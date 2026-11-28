@@ -1,3 +1,4 @@
+import {createK054539Playback} from './k054539_playback.js';
 import {createK053260Playback} from './k053260_playback.js';
 import {createRf5c68Playback} from './rf5c68_playback.js';
 import {Ym3438} from '../js/ym3438.js';
@@ -117,6 +118,7 @@ export class PlaybackError extends Error {
   constructor(code, message, details = {}) { super(message); this.name = 'PlaybackError'; this.code = code; this.details = details; }
 }
 const composition = {
+  k054539:['k054539'],
   k053260:['k053260'],
   rf5c68:['rf5c68'],
   qsound: ['qsound'],
@@ -129,13 +131,13 @@ const composition = {
   ym3812: ['ym3812','psg','okim6295'], ymf262: ['ymf262','psg'],
   huc6280: ['huc6280','msm5205'], msm5205:['msm5205'], segapcm: ['segaPcm','psg'], nes: ['nesApu'], gameboy: ['gameBoyDmg'], wonderswan: ['wonderswan'], pokey:['pokey'], okim6258: ['okim6258'], okim6295: ['okim6295'],
 };
-const dualKinds = new Set(['k053260','ym2612','ym2608','ym2610','gameBoyDmg','psg']);
+const dualKinds = new Set(['k054539','k053260','ym2612','ym2608','ym2610','gameBoyDmg','psg']);
 export function selectPlaybackConfiguration(vgm) {
   const header = {...vgm.header};
   const usage=vgm.analyzeCommandUsage();
   // Preserve the Browser's legacy reserved-header-noise workaround.
   const ignoredClocks=[];
-  for (const [key,command] of [['gameBoyDmgClock','0xb3'],['segaPcmClock','0xc0'],['k053260Clock','0xba']]) {
+  for (const [key,command] of [['gameBoyDmgClock','0xb3'],['segaPcmClock','0xc0'],['k053260Clock','0xba'],['k054539Clock','0xd3']]) {
     if (header[key] && !usage.has(command)) { ignoredClocks.push(key); header[key]=0; }
   }
   let kind = detectPlaybackChipKind(header);
@@ -159,7 +161,7 @@ export function selectPlaybackConfiguration(vgm) {
     if (header.ay8910Clock) validateAyPlaybackHeader({ay8910Clock:header.ay8910Clock,ay8910Type:header.ay8910Type,ay8910Flags:header.ay8910Flags});
     // These are compatibility paths (monitors and snapshots), not an allowlist.
     // Any other combination of supported chips is assembled by the mixer.
-    if (chips.some(c=>dualKinds.has(c.id) && (c.rawClock & 0x40000000)) || header.rf5c68Clock || header.k053260Clock || kind==='msm5205' || !chips.every(c=>composition[kind].includes(c.id) || c.id==='okim6258')) kind='mixed';
+    if (chips.some(c=>dualKinds.has(c.id) && (c.rawClock & 0x40000000)) || header.rf5c68Clock || header.k053260Clock || header.k054539Clock || kind==='msm5205' || !chips.every(c=>composition[kind].includes(c.id) || c.id==='okim6258')) kind='mixed';
   } catch (error) { throw new PlaybackError('UNSUPPORTED_CONFIGURATION', error.message, {kind,header}); }
   const sources = chips.flatMap(chip => {
     if (chip.id === 'ym2612' && header.rf5c68Clock && (chip.rawClock & 0x80000000)) return [{...chip,id:'ym3438'}];
@@ -334,6 +336,7 @@ async function createHeaderMixedEngine(configuration,resource,volume,options){
 }
 
 const recipes = {
+  k054539:async(vgm) => createK054539Playback(vgm.header.k054539Clock,vgm.header.k054539Flags),
   k053260:async(vgm) => createK053260Playback(vgm.header.k053260Clock),
   rf5c68:async(vgm,resource)=>createRf5c68Playback(vgm.header.rf5c68Clock,await resource('rf5c164')),
   ym3438:async(vgm,resource)=>{
@@ -509,8 +512,8 @@ export function createPlaybackPlayer(engine, source, {onWarning=()=>{}, loop=fal
 
 // Existing Browser mute controls, described once for headless callers.
 export function konamiPartChannels(part, header) {
-  if (!header.k053260Clock) return 0;
-  return {k053260:4, ym2151:8, ym3812:9}[part.kind] ?? 0;
+  if (!header.k053260Clock && !header.k054539Clock) return 0;
+  return {k054539:8, k053260:4, ym2151:8, ym3812:9}[part.kind] ?? 0;
 }
 
 export function playbackMuteControls(configuration) {
