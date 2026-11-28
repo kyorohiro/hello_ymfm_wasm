@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createQSoundCursor,decodeQSoundHit,pcmAuditionRange} from './qsound_monitor.js';
+import {createStoredZipBytes} from './stored_zip.js';
 import {encodeStereoWav} from './vgm_wav.js';
 
 // Observe complete PCM settings only after all writes at the same VGM tick.
@@ -28,7 +29,7 @@ export function scanQSoundInstruments(bytes){
         if(!v.volume || !v.rate || cursor.chip.lastWrites[ch*8+5]<0)return;
         const start=v.address&65535,end=v.end&65535,loop=v.loop&65535;
         const range=pcmAuditionRange(cursor,ch);
-        if(range && remember({kind:'PCM',bank:v.bank,start,end,loop,time,rate:v.rate,range},
+        if(range && remember({kind:'PCM',bank:v.bank,start,end,loop,time,rate:v.rate,sourceRate:cursor.pcmTickRate,range},
           cursor.chip.rom,(end-range.frames)&65535,range.frames))retained=true;
       });
       return retained;
@@ -58,9 +59,65 @@ export function instrumentWav(item){
   return encodeStereoWav(pcm,pcm,hz);
 }
 
+// Export the preset's [Start, End) source material at the chip's native rate.
+export function downloadInstrumentWav(item){
+  let length,hz,sampleAt;
+  if(item.kind==='ADPCM'){
+    const wave=decodeQSoundHit({...item.hit,volume:0x7fff});
+    if(!wave)return null;
+    length=wave.pcm.length;hz=Math.round(item.hit.rate);sampleAt=i=>wave.pcm[i];
+  }else{
+    const range=item.range;
+    length=range.frames-range.offset;hz=Math.round(item.sourceRate);
+    sampleAt=i=>range.sampleAt(range.offset+i);
+  }
+  const bytes=new Uint8Array(44+length*2),view=new DataView(bytes.buffer);
+  const tag=(at,name)=>bytes.set(new TextEncoder().encode(name),at);
+  const word=(at,value)=>view.setUint32(at,value,true);
+  tag(0,'RIFF');word(4,bytes.length-8);tag(8,'WAVE');tag(12,'fmt ');word(16,16);
+  view.setUint16(20,1,true);view.setUint16(22,1,true);
+  word(24,hz);word(28,hz*2);view.setUint16(32,2,true);view.setUint16(34,16,true);
+  tag(36,'data');word(40,length*2);
+  for(let i=0;i<length;i++)view.setInt16(44+i*2,sampleAt(i)*32768,true);
+  return bytes;
+}
+
+const hex=n=>n.toString(16).padStart(4,'0');
+
+function wavName(item,index){
+  return 'qsound-'+item.kind.toLowerCase()+'-'+(index+1)+'-bank'+hex(item.bank)+'-'+hex(item.start)+'-'+hex(item.end)+'.wav';
+}
+
+export function instrumentBankZip(items,bank){
+  const files=[],samples=[],variants=new Map();
+  for(const [index,item] of items.entries()){
+    if(item.bank!==bank)continue;
+    const {kind,start,end}=item;
+    const key=[kind,start,end].join(',');
+    const wav=downloadInstrumentWav(item);
+    if(!wav)throw new Error('Incomplete ROM data for '+wavName(item,index));
+    const previous=variants.get(key)??[];
+    if(previous.some(data=>data.length===wav.length && data.every((byte,i)=>byte===wav[i])))continue;
+    previous.push(wav);variants.set(key,previous);
+    const name=wavName(item,index);
+    files.push({name,data:wav});
+    samples.push({file:name,kind,bank,start,endExclusive:end});
+  }
+  files.push({name:'manifest.json',data:new TextEncoder().encode(JSON.stringify({samples},null,2)+'\n')});
+  return createStoredZipBytes(files);
+}
+
+function saveFile(bytes,name,type){
+  const link=document.createElement('a');
+  link.href=URL.createObjectURL(new Blob([bytes],{type}));
+  link.download=name;
+  document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+}
+
 export function mountQSoundInstruments(root,jump){
-  root.innerHTML='<label>Instrument <select></select></label> <button type="button">Audition</button> <button type="button">Go to first use</button><p role="status"></p><audio controls hidden></audio>';
-  const select=root.querySelector('select'),[play,go]=root.querySelectorAll('button');
+  root.innerHTML='<label>Instrument <select></select></label> <button type="button">Audition</button> <button type="button">Download WAV</button> <button type="button">Download bank ZIP</button> <button type="button">Go to first use</button><p role="status"></p><audio controls hidden></audio>';
+  const select=root.querySelector('select'),[play,download,bankZip,go]=root.querySelectorAll('button');
   const audio=root.querySelector('audio'),status=root.querySelector('p');
   let scan=null,done=false,timer,url=null,token=0;
   function stop(){
@@ -70,7 +127,7 @@ export function mountQSoundInstruments(root,jump){
   }
   function reset(){
     clearTimeout(timer);stop();scan=null;done=false;root.hidden=true;
-    select.replaceChildren();select.disabled=play.disabled=go.disabled=true;status.textContent='';
+    select.replaceChildren();select.disabled=play.disabled=download.disabled=bankZip.disabled=go.disabled=true;status.textContent='';
   }
   function read(){
     try{
@@ -82,7 +139,7 @@ export function mountQSoundInstruments(root,jump){
         const settings=item.kind==='PCM'?' · Rate '+item.rate+' · Loop '+item.loop:'';
         select.add(new Option(item.kind+' · Bank '+hex(item.bank)+' · '+hex(item.start)+'–'+hex(item.end)+settings+' · '+seconds+' s',i));
       }
-      select.disabled=play.disabled=go.disabled=!scan.items.length;
+      select.disabled=play.disabled=download.disabled=bankZip.disabled=go.disabled=!scan.items.length;
       status.textContent=scan.items.length?'':'No instruments found.';
     }catch(error){done=true;status.textContent=error.message;}
   }
@@ -95,6 +152,19 @@ export function mountQSoundInstruments(root,jump){
       url=URL.createObjectURL(new Blob([wav],{type:'audio/wav'}));
       audio.src=url;audio.hidden=false;await audio.play();
     }catch(error){if(id===token)status.textContent=error.message;}
+  };
+  download.onclick=()=>{
+    const item=scan.items[select.selectedIndex];
+    const wav=downloadInstrumentWav(item);
+    if(!wav){status.textContent='Incomplete ROM data';return;}
+    saveFile(wav,wavName(item,select.selectedIndex),'audio/wav');
+  };
+  bankZip.onclick=()=>{
+    const {bank}=scan.items[select.selectedIndex];
+    try{
+      saveFile(instrumentBankZip(scan.items,bank),'qsound-bank'+hex(bank)+'.zip','application/zip');
+      status.textContent='';
+    }catch(error){status.textContent=error.message;}
   };
   go.onclick=()=>{stop();jump(scan.items[select.selectedIndex].time);};
   reset();
