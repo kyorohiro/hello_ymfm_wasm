@@ -79,6 +79,13 @@ function reconstruct(bytes,entry) {
  */
 export function restoreMixerCalibrationSynthControlsRevision(path,bytes) {
   if(path!==SYNTH_CONTROLS_REVISION_SOURCE_PATH)return bytes;
+  // CPS2 adds pointer sensitivity and address entry to the shared UI widget.
+  // Reconstruct the reviewed, pre-CPS2 widget before checking older receipts.
+  if (sha(bytes) === 'e6578394892ed21a07a4b3cd1e16ac7e6ae6a25be0be189ca2a8eddd864c2eec') {
+    const revision = JSON.parse(readFileSync(new URL('../docs/issues/cps2_controls_drag_revision.json',import.meta.url),'utf8'));
+    if (revision.before.sha256 !== '4b7b203bfd91089c0a7d29c2c401b489dd9f37987a9b6cb80691383873cc2673') fail('invalid CPS2 controls parent');
+    bytes = reconstruct(bytes,revision);
+  }
   const range=verifiedRangeReceipt().source;
   if(Buffer.byteLength(bytes)===range.after.bytes&&sha(bytes)===range.after.sha256)bytes=reconstruct(bytes,range);
   const entry=verifiedReceipt().source;

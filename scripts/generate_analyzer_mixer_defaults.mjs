@@ -37,6 +37,31 @@ const qsoundRoutingRevision = {
   ]
 };
 
+// Re-rendered NES, extra-chip and PSG references for the Konami release.
+// All measured rows and gains match the retained reports.
+const konamiRoutingRevision = {
+  "docs/js/vgmplayer.js": [
+    "5e0788e0aee5e824b380b54d5d3f499b63c31a9189b3e36d971367aa49208ce3",
+    "7314fe417a3022571087af12276fc5ea9a5fef203fbdd13d99156e3e71e00f30"
+  ],
+  "tetorica_src/cli/render.js": [
+    "802695fdb517e147eeb428c73ea27eecda4ed2e471a31658fb28da4a9f4cee37",
+    "ff09eead2df0d9a9bcab13966d1565f3520e6153a7a12891456eb909faa9db7d"
+  ],
+  "docs/vgm_analyzer/playback_core.js": [
+    "7bf038ca34f106eb73faab86a50d0393c4417dd69e7e17519068855bc73cc97c",
+    "2f0327eca4ef641ef9c51d8c00af29f85068af4f32fcd71fa1dca11afb7c9449"
+  ],
+  "docs/vgm_analyzer/playback_mixer.js": [
+    "fb4262eb580a91b232843dccb38754250262d6576fb06076890ecac3020782c5",
+    "6ab13507963a3297ee26522f81bc4ae52b23c78b5d9daccea72489d2f1982ecd"
+  ],
+  "scripts/measure_analyzer_nes_levels.mjs": [
+    "f0b3307cc33f9643fd23fee356a1cf2812395695efbdd8564832b81605648813",
+    "31a8a05cbd63a00600344439f30924ea6d18bc14d9179688f9b0b8016714cb6b"
+  ]
+};
+
 function isAnalyzerCacheQueryRevision(path, bytes, currentHash, expectedHash) {
   if(!Object.hasOwn(analyzerCacheQueryRevisions,path))return false;
   const revision = analyzerCacheQueryRevisions[path];
@@ -68,6 +93,10 @@ export function isAnalyzerSourceLayoutRevision(path, bytes, expectedHash) {
       source = source.replace("'tetorica_src/cli/render.js'", "'cli/render.js'");
       break;
     case 'cli/render.js':
+      // Remove only the optional YM3438 factory from this exact reviewed body.
+      if (hashSource(bytes) === 'ff09eead2df0d9a9bcab13966d1565f3520e6153a7a12891456eb909faa9db7d') source = source
+        .replace("import ym3438 from '../../docs/generated/ym3438_wasm.js';\n",'')
+        .replace('rf5c164, ym3438, ym2612','rf5c164, ym2612');
       source = source.replaceAll('../../docs/', '../docs/');
       break;
     default: return false;
@@ -137,6 +166,8 @@ export async function verifyAnalyzerCalibrationSources(reports,readSource=path=>
     await Promise.all(sources.map(async source=>{
       const bytes=await readSource(source.path);
       const currentHash=hashSource(bytes);
+      const konamiRevision = konamiRoutingRevision[source.path];
+      if (konamiRevision && konamiRevision[0] === source.sha256 && konamiRevision[1] === currentHash) return;
       const qsoundRevision = qsoundRoutingRevision[source.path];
       if(qsoundRevision && qsoundRevision[0] === source.sha256 && qsoundRevision[1] === currentHash) return;
       if(currentHash!==source.sha256&&!isAnalyzerCacheQueryRevision(source.path,bytes,currentHash,source.sha256)&&

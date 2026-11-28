@@ -427,6 +427,9 @@ export function assertMixerCalibrationSourceFreshness({path,bytes,record,report,
   // QSound VGM commands are outside the direct register calibration programs.
   if (path === 'js/ym2612vgm.js' && record?.sha256 === dualVgmRevision.get(path)[0] &&
       sha(bytes) === '869f1299596ace18716d7962cd6e2b5207843ee1956d855d6dac7bea04cf5f34') return 'qsound-vgm-routing';
+  // RF5C68 and Konami VGM parsing is also outside these direct-chip probes.
+  if (path === 'js/ym2612vgm.js' && record?.sha256 === dualVgmRevision.get(path)[0] &&
+      sha(bytes) === '48c2ea7c125052e9eb1f9479d97f9ecffc76633a0555e7076022666254947ada') return 'konami-vgm-routing';
   const revision = dualVgmRevision.get(path);
   if (revision && record?.sha256 === revision[0] && sha(bytes) === revision[1]) return 'dual-vgm-routing';
   const ym2608Context=createYm2608TimedRevisionReadContext(),ym2608Bytes=ym2608Context.restore(path,bytes);bytes=ym2608Bytes;

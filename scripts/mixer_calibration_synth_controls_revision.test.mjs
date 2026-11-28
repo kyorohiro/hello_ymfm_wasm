@@ -1,4 +1,5 @@
 import {historicalCalibrationModule} from '../test/helpers/historical_calibration_modules.mjs';
+import {createHistoricalGitReader} from '../test/helpers/historical_calibration_git_reader.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -10,9 +11,17 @@ const {restoreMixerCalibrationSynthControlsRevision,SYNTH_CONTROLS_REVISION_SOUR
 import * as current from '../docs/synth/synth_controls.js';
 
 const root=new URL('../',import.meta.url),sha=bytes=>createHash('sha256').update(bytes).digest('hex');
-const bytes=await readFile(new URL('docs/'+path,root));
+const controlsUrl=new URL('docs/'+path,root);
 const receipt=JSON.parse(await readFile(new URL(SYNTH_CONTROLS_REVISION_RECEIPT_PATH,root),'utf8'));
 const rangeReceipt=JSON.parse(await readFile(new URL(SYNTH_CONTROLS_RANGE_REVISION_RECEIPT_PATH,root),'utf8'));
+const bytes=createHistoricalGitReader(rangeReceipt.afterCommit)(controlsUrl);
+test('CPS2 drag controls reconstruct the pinned pre-CPS2 controls for calibration',async()=>{
+  const latest=await readFile(controlsUrl);
+  const revision=JSON.parse(await readFile(new URL('docs/issues/cps2_controls_drag_revision.json',root),'utf8'));
+  const prior=restoreMixerCalibrationSynthControlsRevision(path,latest);
+  assert.equal(sha(prior),revision.before.sha256);
+  assert.equal(assertMixerCalibrationSourceFreshness({path,bytes:latest,record:revision.before}),'ui-synth-controls');
+});
 const original=restoreMixerCalibrationSynthControlsRevision(path,bytes);
 const previous=await import('data:text/javascript;base64,'+original.toString('base64'));
 

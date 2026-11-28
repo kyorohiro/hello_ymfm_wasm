@@ -1,0 +1,48 @@
+{
+  "path": "synth/synth_controls.js",
+  "before": {
+    "bytes": 12416,
+    "sha256": "4b7b203bfd91089c0a7d29c2c401b489dd9f37987a9b6cb80691383873cc2673"
+  },
+  "after": {
+    "bytes": 14553,
+    "sha256": "e6578394892ed21a07a4b3cd1e16ac7e6ae6a25be0be189ca2a8eddd864c2eec"
+  },
+  "reverseHunks": [
+    {
+      "afterOffset": 719,
+      "afterBytes": 98,
+      "beforeText": ""
+    },
+    {
+      "afterOffset": 2492,
+      "afterBytes": 57,
+      "beforeText": "  let dragPointer=null;\n"
+    },
+    {
+      "afterOffset": 4039,
+      "afterBytes": 76,
+      "beforeText": ""
+    },
+    {
+      "afterOffset": 4676,
+      "afterBytes": 197,
+      "beforeText": "      const deltaSteps =\n        Math.round(\n          (deltaX / dragPixelsForFullRange) *\n          (Math.max(step,max-min) / step)\n        );\n"
+    },
+    {
+      "afterOffset": 4874,
+      "afterBytes": 99,
+      "beforeText": ""
+    },
+    {
+      "afterOffset": 5016,
+      "afterBytes": 43,
+      "beforeText": "        deltaSteps * step\n"
+    },
+    {
+      "afterOffset": 5745,
+      "afterBytes": 1761,
+      "beforeText": ""
+    }
+  ]
+}
