@@ -674,6 +674,7 @@ function resetDualFmRegisters() {
 }
 const sourceMutes = { psg: false, ssg: false, rhythm: false, adpcmB: false, pcm: false, pwm: false, oki: false, oki6295: false, segapcm: false, msm5205:false };
 const adpcmAChannelMutes = {ym2608:Array(6).fill(false), ym2610:Array(6).fill(false)};
+const ym3438ChannelMutes = Array(6).fill(false);
 const rf5c68ChannelMutes=Array(8).fill(false);
 const rf5c164ChannelMutes = Array(8).fill(false);
 const ssgChannelMutes = [false, false, false];
@@ -900,6 +901,7 @@ function renderMonitorToggles() {
         });
       }
       if (psg) addChannels(psg.mutes,'dual-psg-channel',['CH1','CH2','CH3','CH4 Noise']);
+      if (part.kind === 'ym3438') addChannels(ym3438ChannelMutes,'ym3438-channel');
       if(part.kind==='rf5c68')addChannels(rf5c68ChannelMutes,'rf5c68-channel');
       if (dmg) addChannels(dmg.mutes,'dual-dmg-channel');
       if (!fm) continue;
@@ -1066,8 +1068,9 @@ function ensureMonitorToggleHandler() {
       toggleDualFmChannel(inspectedFm,Number(target.dataset.channelIndex),true);
       return;
     }
-    if (['rf5c68-channel','rf5c164-channel','ssg-channel','psg-channel','adpcm-a-channel'].includes(kind)) {
+    if (['ym3438-channel','rf5c68-channel','rf5c164-channel','ssg-channel','psg-channel','adpcm-a-channel'].includes(kind)) {
       const channelControls = {
+        'ym3438-channel':[ym3438ChannelMutes,'setYm3438ChannelMuted'],
         'rf5c68-channel':[rf5c68ChannelMutes,'setRf5c68ChannelMuted'],
         'rf5c164-channel':[rf5c164ChannelMutes, 'setRf5c164ChannelMuted'],
         'ssg-channel':[ssgChannelMutes, 'setSsgChannelMuted'],
@@ -3063,6 +3066,9 @@ async function ensurePlaybackReady(vgm) {
     }
   }
   mixerUi.attach(engine.playbackMixer);
+  if (mixedPlaybackParts.some(part => part.kind === 'ym3438')) {
+    ym3438ChannelMutes.forEach((muted,ch) => engine.setYm3438ChannelMuted(ch,muted));
+  }
   if (noteishHeader?.rf5c68Clock)rf5c68ChannelMutes.forEach((muted,ch)=>engine.setRf5c68ChannelMuted(ch,muted));
   if (currentChipKind === 'ym2612' && currentHasPcm) rf5c164ChannelMutes.forEach((muted,index) => engine.setRf5c164ChannelMuted(index,muted));
   if (engine.setAdpcmAChannelMuted) adpcmAChannelMutes[currentChipKind].forEach((muted,index) => engine.setAdpcmAChannelMuted(index,muted));
@@ -4022,6 +4028,7 @@ async function loadTrackFile(file, preserveEditor, requestedAt, progress) {
   try { playbackConfiguration=selectPlaybackConfiguration(vgm); } catch { /* Playback reports unsupported chips; parsing remains available. */ }
   const nextChipKind = playbackConfiguration?.kind ?? detectPlaybackChipKindFromVgm(vgm);
   mixerUi.load(playbackConfiguration);
+  ym3438ChannelMutes.fill(false);
   rf5c68ChannelMutes.fill(false);
   mixedPlaybackParts = playbackConfiguration?.parts ?? [];
   if (engine && currentChipKind !== nextChipKind) {

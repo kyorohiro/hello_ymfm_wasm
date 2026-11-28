@@ -241,10 +241,16 @@ class HeaderMixedAudioEngine extends MultiChipAudioEngine {
     const names={segaPcm:'segapcm',gameBoyDmg:'gameboyDmg'};
     this.fmInstances = [];
     const monitored = dualOpnParts(parts);
+    this.ym3438Index = -1;
+    const ym3438Part = parts.find(part => part.kind === 'ym3438');
+    if (ym3438Part) {
+      this.ym3438Index = monitored.length;
+      monitored.push(ym3438Part);
+    }
     for(const part of parts){
       const index = monitored.indexOf(part);
       if (index >= 0) {
-        const method = {ym2612:'writeYm2612',ym2608:'writeYm2608',ym2610:'writeYm2610B'}[part.kind];
+        const method = {ym3438:'writeYm2612',ym2612:'writeYm2612',ym2608:'writeYm2608',ym2610:'writeYm2610B'}[part.kind];
         installOpnChannelMutes(part.engine,part.kind);
         const pan = new Uint8Array(6).fill(0xc0);
         const muted = new Uint8Array(6);
@@ -281,6 +287,9 @@ class HeaderMixedAudioEngine extends MultiChipAudioEngine {
       fm.muted.forEach((muted,ch) => {if (muted) this.setFmChannelMuted(index,ch,true);});
     }
     this.onFmReset?.();
+  }
+  setYm3438ChannelMuted(ch, muted) {
+    this.setFmChannelMuted(this.ym3438Index, ch, muted);
   }
   setRf5c68ChannelMuted(ch,muted){this.entries.get('rf5c68:0').engine.setChannelMuted(ch,muted);}
   setFmChannelMuted(index,ch,muted) {
@@ -495,6 +504,9 @@ export function createPlaybackPlayer(engine, source, {onWarning=()=>{}, loop=fal
 export function playbackMuteControls(configuration) {
   if(configuration.kind==='mixed'){
     const controls=configuration.parts.map(p=>({id:p.id,method:'setChipMuted',args:[p.id,0]}));
+    if (configuration.parts.some(part => part.kind === 'ym3438')) {
+      for (let ch = 0; ch < 6; ch++) controls.push({id:'ym3438-ch-'+(ch+1),method:'setYm3438ChannelMuted',args:[ch]});
+    }
     if(configuration.header.rf5c68Clock)for(let ch=0;ch<8;ch++)
       controls.push({id:'rf5c68-ch-'+(ch+1),method:'setRf5c68ChannelMuted',args:[ch]});
     return controls;
