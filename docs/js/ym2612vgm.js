@@ -27,6 +27,7 @@ import {
  * @property {number} ym2413Clock
  * @property {number} ym2203Clock
  * @property {number} ym2608Clock
+ * @property {number} rf5c68Clock
  * @property {number} rf5c164Clock
  * @property {number} wonderswanClock
  * @property {number} pokeyClock Raw POKEY clock; bit 30 selects two instances.
@@ -69,7 +70,7 @@ import {
 
 /** @typedef {{ type: "ym2413-write", register: number, value: number }} Ym2413WriteEvent */
 /** @typedef {{ type: "ym2610-write", chipIndex?: number, port: 0|1, register: number, value: number }} Ym2610WriteEvent */
-/** @typedef {{ type: "rf5c164-write", register: number, value: number, chipIndex: number } | { type: "rf5c164-memory-write", offset: number, value: number, chipIndex: number } | { type: "rf5c164-data", offset: number, data: Uint8Array, chipIndex: number }} Rf5c164Event */
+/** @typedef {{ type: "rf5c164-write" | "rf5c68-write", register: number, value: number, chipIndex: number } | { type: "rf5c164-memory-write" | "rf5c68-memory-write", offset: number, value: number, chipIndex: number } | { type: "rf5c164-data" | "rf5c68-data", offset: number, data: Uint8Array, chipIndex: number }} Rf5c164Event */
 /** @typedef {{ type: "ym2608-adpcm-b-data", data: Uint8Array, offset: number, memorySize: number, chipIndex: number }} Ym2608AdpcmBDataEvent */
 /** @typedef {{ type: "pokey-write", register: number, value: number, chipIndex: number }} PokeyWriteEvent */
 
@@ -266,6 +267,7 @@ export class Ym2612VGM {
     const ym2203Clock = extendedClock(0x44);
     const ym2608Clock = extendedClock(0x48);
     const ym2610Clock = extendedClock(0x4c);
+    const rf5c68Clock = version >= 0x151 ? extendedClock(0x40) : 0;
     const rf5c164Clock = version >= 0x151 ? extendedClock(0x6c) : 0;
     const pwmClock = version >= 0x151 ? extendedClock(0x70) : 0;
     const ym3526Clock = version >= 0x151 ? extendedClock(0x54) : 0;
@@ -307,7 +309,7 @@ export class Ym2612VGM {
       ym2203Clock,
       ym2608Clock,
       ym2610Clock,
-      rf5c164Clock,
+      rf5c68Clock, rf5c164Clock,
       pwmClock,
       psgClock,
       totalSamples,
@@ -647,12 +649,13 @@ export class Ym2612VGM {
         this.position += 3;
         return { type: "pwm-write", register: packed >> 4, value };
       }
+      case 0xb0:
       case 0xb1: {
         this.#ensureAvailable(3);
         const register = this.bytes[this.position + 1];
         const value = this.bytes[this.position + 2];
         this.position += 3;
-        return { type: "rf5c164-write", register: register & 0x7f, value, chipIndex: register >>> 7 };
+        return { type: command===0xb0?"rf5c68-write":"rf5c164-write", register: register & 0x7f, value, chipIndex: register >>> 7 };
       }
       case 0x32: {
         this.#ensureAvailable(2);
@@ -701,13 +704,14 @@ export class Ym2612VGM {
         this.position += 4;
         return {type:'wonderswan-memory-write', offset, value, chipIndex:high >>> 7};
       }
+      case 0xc1:
       case 0xc2: {
         this.#ensureAvailable(4);
         const offset = readUint16LE(this.view, this.position + 1);
         const value = this.bytes[this.position + 3];
-        if (offset > 0xfff) throw new RangeError("RF5C164 memory window exceeds 4 KiB");
+        if (offset > 0xfff) throw new RangeError((command === 0xc1 ? "RF5C68" : "RF5C164") + " memory window exceeds 4 KiB");
         this.position += 4;
-        return { type: "rf5c164-memory-write", offset, value, chipIndex: 0 };
+        return { type: command===0xc1?"rf5c68-memory-write":"rf5c164-memory-write", offset, value, chipIndex: 0 };
       }
       case 0xb4: {
         this.#ensureAvailable(3);
@@ -732,16 +736,17 @@ export class Ym2612VGM {
           this.position+=7+size;
           return {type:'nes-apu-data',offset,data,chipIndex:rawSize >>> 31};
         }
-        if (dataType === 0xc1) {
-          if (size < 2) throw new Error("Invalid RF5C164 RAM block header");
+        if (dataType === 0xc0 || dataType === 0xc1) {
+          const chipName = dataType === 0xc0 ? "RF5C68" : "RF5C164";
+          if (size < 2) throw new Error("Invalid " + chipName + " RAM block header");
           const offset = readUint16LE(this.view, this.position + 7);
           const data = this.bytes.slice(this.position + 9, this.position + 7 + size);
-          if (data.length > 65536 - offset) throw new RangeError("RF5C164 RAM block range");
+          if (data.length > 65536 - offset) throw new RangeError(chipName + " RAM block range");
           this.position += 7 + size;
-          return { type: "rf5c164-data", offset, data, chipIndex: rawSize >>> 31 };
+          return { type: dataType===0xc0?"rf5c68-data":"rf5c164-data", offset, data, chipIndex: rawSize >>> 31 };
         }
-        if (dataType === 0x02 && rawSize >>> 31) {
-          this.#warn("Skipping data for unsupported second RF5C164 chip");
+        if ((dataType === 1 || dataType === 2) && rawSize >>> 31) {
+          this.#warn("Skipping data for unsupported second " + (dataType === 1 ? "RF5C68" : "RF5C164") + " chip");
           this.position += 7 + size;
           return this.step();
         }
@@ -832,17 +837,17 @@ export class Ym2612VGM {
       this.#ensureAvailable(12);
       if (this.bytes[this.position + 1] !== 0x66) throw new Error("Invalid PCM RAM write header");
       const dataType = this.bytes[this.position + 2];
-      if ((dataType & 0x7f) === 2) {
+      if ([1,2].includes(dataType & 0x7f)) {
         const offset = readUint24LE(this.bytes, this.position + 6);
         const readOffset = readUint24LE(this.bytes, this.position + 3);
         const size = readUint24LE(this.bytes, this.position + 9) || 0x1000000;
         const chipIndex = dataType >>> 7;
-        const bank = this.dataBanks.get(2);
+        const bank = this.dataBanks.get(dataType & 0x7f);
         if (!chipIndex && (!bank || readOffset > bank.length || size > bank.length - readOffset || offset > 65536 || size > 65536 - offset)) {
-          throw new RangeError("RF5C164 PCM RAM transfer range");
+          throw new RangeError(((dataType & 127) === 1 ? "RF5C68" : "RF5C164") + " PCM RAM transfer range");
         }
         this.position += 12;
-        return { type: "rf5c164-data", offset, data: chipIndex ? new Uint8Array() : bank.slice(readOffset, readOffset + size), chipIndex };
+        return { type: (dataType&127)===1?"rf5c68-data":"rf5c164-data", offset, data: chipIndex ? new Uint8Array() : bank.slice(readOffset, readOffset + size), chipIndex };
       }
       this.#storePcmRamWrite(this.position);
       this.position += 12;
@@ -949,18 +954,14 @@ export class Ym2612VGM {
       else this.#warn("PWM write requires a PWM playback target");
       return event;
     }
-    if (event.type.startsWith("rf5c164-")) {
-      if (event.chipIndex) {
-        this.#warn("Skipping data for unsupported second RF5C164 chip");
-      } else if (!targets.rf5c164) {
-        this.#warn("RF5C164 event requires a PCM playback target");
-      } else if (event.type === "rf5c164-write") {
-        targets.rf5c164.writeRegister(event.register, event.value);
-      } else if (event.type === "rf5c164-memory-write") {
-        targets.rf5c164.writeMemory(event.offset, event.value);
-      } else {
-        targets.rf5c164.loadBankedMemory(event.data, event.offset);
-      }
+    if (event.type.startsWith("rf5c164-") || event.type.startsWith("rf5c68-")) {
+      const [chip,action]=event.type.split('-');
+      const target=targets[chip];
+      if(event.chipIndex)this.#warn('Skipping data for unsupported second '+chip.toUpperCase()+' chip');
+      else if(!target)this.#warn(chip.toUpperCase()+' event requires a PCM playback target');
+      else if(action==='write')target.writeRegister(event.register,event.value);
+      else if(action==='memory')target.writeMemory(event.offset,event.value);
+      else target.loadBankedMemory(event.data,event.offset);
     }
     if (event.type === "ym2608-adpcm-b-data") {
       if (event.chipIndex !== 0) {

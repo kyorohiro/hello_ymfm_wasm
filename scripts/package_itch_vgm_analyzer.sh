@@ -108,6 +108,7 @@ wonderswan_notes.js
 qsound_monitor.js
 qsound_instruments.js
 qsound_preview.js
+rf5c68_playback.js
 pokey_playback.js
 pokey_notes.js
 pokey_monitor.js
@@ -512,7 +513,7 @@ perl -0pi -e "s#(['\"])\\.\\./js/#\$1./js/#g; s#(['\"])\\.\\./generated/#\$1./ge
   "${STAGE_DIR}/spc_noteish.js" "${STAGE_DIR}/spc_noteish_worker.js" "${STAGE_DIR}/snes_notes.js" "${STAGE_DIR}/snes_score.js" \
   "${STAGE_DIR}/osmd_trial.js" "${STAGE_DIR}/note_timeline_worker.js" "${STAGE_DIR}/sample_render.js" "${STAGE_DIR}/sample_core.js" "${STAGE_DIR}/sample_explorer.js" "${STAGE_DIR}/wonderswan_voice_render.js" "${STAGE_DIR}/pwm_samples.js" "${STAGE_DIR}/ym2413_monitor.js" "${STAGE_DIR}/ym2413_notes.js" "${STAGE_DIR}/mgsdrv_mml.js" \
   "${STAGE_DIR}/fm_snapshot.js" "${STAGE_DIR}/vgm_json.js" "${STAGE_DIR}/command_editor.js" "${STAGE_DIR}/ymf262_notes.js" "${STAGE_DIR}/opl_notes.js" "${STAGE_DIR}/msx_notes.js" "${STAGE_DIR}/sbi_export.js" \
-  "${STAGE_DIR}/qsound_preview.js" "${STAGE_DIR}/pokey_playback.js" "${STAGE_DIR}/pokey_notes.js" "${STAGE_DIR}/pokey_monitor.js"
+  "${STAGE_DIR}/qsound_preview.js" "${STAGE_DIR}/rf5c68_playback.js" "${STAGE_DIR}/pokey_playback.js" "${STAGE_DIR}/pokey_notes.js" "${STAGE_DIR}/pokey_monitor.js"
 perl -0pi -e 's#\.\./js/vgm-output-worklet\.js#./js/vgm-output-worklet.js#g' \
   "${STAGE_DIR}/index.html"
 

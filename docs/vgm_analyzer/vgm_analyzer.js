@@ -674,6 +674,7 @@ function resetDualFmRegisters() {
 }
 const sourceMutes = { psg: false, ssg: false, rhythm: false, adpcmB: false, pcm: false, pwm: false, oki: false, oki6295: false, segapcm: false, msm5205:false };
 const adpcmAChannelMutes = {ym2608:Array(6).fill(false), ym2610:Array(6).fill(false)};
+const rf5c68ChannelMutes=Array(8).fill(false);
 const rf5c164ChannelMutes = Array(8).fill(false);
 const ssgChannelMutes = [false, false, false];
 const psgChannelMutes = [false, false, false, false];
@@ -876,7 +877,7 @@ function renderMonitorToggles() {
       const psg = part.chips.includes('psg') && dualPsg[index];
       const label = dualFm[fmIndex]?.label && part.chips.length === 1 ? dualFm[fmIndex].label : part.chips.map(chip => {
         const paired = noteishHeader[chip+'Clock'] & 0x40000000;
-        const name = chip === 'gameBoyDmg' ? 'Game Boy DMG' : chip === 'psg' ? 'Sega PSG' : chip.toUpperCase();
+        const name = part.kind==='ym3438'?'YM3438':chip === 'gameBoyDmg' ? 'Game Boy DMG' : chip === 'psg' ? 'Sega PSG' : chip.toUpperCase();
         return name + (paired ? ' ' + (index+1) : '');
       }).join(' + ');
       button.textContent = 'All';
@@ -899,6 +900,7 @@ function renderMonitorToggles() {
         });
       }
       if (psg) addChannels(psg.mutes,'dual-psg-channel',['CH1','CH2','CH3','CH4 Noise']);
+      if(part.kind==='rf5c68')addChannels(rf5c68ChannelMutes,'rf5c68-channel');
       if (dmg) addChannels(dmg.mutes,'dual-dmg-channel');
       if (!fm) continue;
       addChannels(fm.muted,'dual-fm-channel');
@@ -1064,8 +1066,9 @@ function ensureMonitorToggleHandler() {
       toggleDualFmChannel(inspectedFm,Number(target.dataset.channelIndex),true);
       return;
     }
-    if (['rf5c164-channel','ssg-channel','psg-channel','adpcm-a-channel'].includes(kind)) {
+    if (['rf5c68-channel','rf5c164-channel','ssg-channel','psg-channel','adpcm-a-channel'].includes(kind)) {
       const channelControls = {
+        'rf5c68-channel':[rf5c68ChannelMutes,'setRf5c68ChannelMuted'],
         'rf5c164-channel':[rf5c164ChannelMutes, 'setRf5c164ChannelMuted'],
         'ssg-channel':[ssgChannelMutes, 'setSsgChannelMuted'],
         'psg-channel':[psgChannelMutes, 'setPsgChannelMuted'],
@@ -2402,6 +2405,7 @@ const HEADER_CHIP_FIELDS = [
   ['ym2610Clock', 'YM2610 / YM2610B'],
   ['ym2151Clock', 'YM2151'],
   ['psgClock', 'Sega PSG'],
+  ['rf5c68Clock','RF5C68'],
   ['rf5c164Clock', 'RF5C164'],
   ['pwmClock', '32X PWM'],
   ['ym2413Clock', 'YM2413'],
@@ -2908,7 +2912,7 @@ function downloadSnapshotVgiZip() {
 
 async function ensurePlaybackReady(vgm) {
   const nextChipKind = selectPlaybackConfiguration(vgm).kind;
-  const nextClockKey = JSON.stringify([nextChipKind, vgm.header.qsoundClock, vgm.header.pokeyClock, vgm.header.okim6295Clock, vgm.header.wonderswanClock, vgm.header.huc6280Clock, vgm.header.msm5205Clock, vgm.header.msm5205Flags, vgm.header.okim6258Clock, vgm.header.okim6258Flags, vgm.header.ym2612Clock, vgm.header.psgClock,
+  const nextClockKey = JSON.stringify([nextChipKind, vgm.header.rf5c68Clock, vgm.header.qsoundClock, vgm.header.pokeyClock, vgm.header.okim6295Clock, vgm.header.wonderswanClock, vgm.header.huc6280Clock, vgm.header.msm5205Clock, vgm.header.msm5205Flags, vgm.header.okim6258Clock, vgm.header.okim6258Flags, vgm.header.ym2612Clock, vgm.header.psgClock,
     vgm.header.ymf278bClock, vgm.header.ym3526Clock, vgm.header.ym3812Clock, vgm.header.ymf262Clock, vgm.header.segaPcmClock, vgm.header.segaPcmBankShift, vgm.header.segaPcmBankMask, vgm.header.nesApuClock, vgm.header.gameBoyDmgClock, vgm.header.ym2151Clock, vgm.header.ay8910Clock, vgm.header.ay8910Type, vgm.header.ay8910Flags, vgm.header.y8950Clock, vgm.header.k051649Clock, vgm.header.ym2413Clock, vgm.header.rf5c164Clock, vgm.header.ym2203Clock, vgm.header.ym2608Clock, vgm.header.ym2610Clock]);
 
   if (engine && (currentChipKind !== nextChipKind || engineClockKey !== nextClockKey)) {
@@ -3059,6 +3063,7 @@ async function ensurePlaybackReady(vgm) {
     }
   }
   mixerUi.attach(engine.playbackMixer);
+  if (noteishHeader?.rf5c68Clock)rf5c68ChannelMutes.forEach((muted,ch)=>engine.setRf5c68ChannelMuted(ch,muted));
   if (currentChipKind === 'ym2612' && currentHasPcm) rf5c164ChannelMutes.forEach((muted,index) => engine.setRf5c164ChannelMuted(index,muted));
   if (engine.setAdpcmAChannelMuted) adpcmAChannelMutes[currentChipKind].forEach((muted,index) => engine.setAdpcmAChannelMuted(index,muted));
   if (engine.setSsgChannelMuted) ssgChannelMutes.forEach((muted,index) => engine.setSsgChannelMuted(index,muted));
@@ -4017,6 +4022,7 @@ async function loadTrackFile(file, preserveEditor, requestedAt, progress) {
   try { playbackConfiguration=selectPlaybackConfiguration(vgm); } catch { /* Playback reports unsupported chips; parsing remains available. */ }
   const nextChipKind = playbackConfiguration?.kind ?? detectPlaybackChipKindFromVgm(vgm);
   mixerUi.load(playbackConfiguration);
+  rf5c68ChannelMutes.fill(false);
   mixedPlaybackParts = playbackConfiguration?.parts ?? [];
   if (engine && currentChipKind !== nextChipKind) {
     stopActiveStream();
@@ -5474,6 +5480,7 @@ async function getBrowserPlaybackFactory(name) {
     },
     ym2151: async () => (await import('../generated/ym2151_wasm.js')).default,
     ym2610b: async () => (await import('../generated/ym2610b_wasm.js')).default,
+    ym3438: async () => (await import('../generated/ym3438_wasm.js')).default,
     rf5c164: async () => (await import('../generated/rf5c164_wasm.js')).default,
     ym2612: async () => activeYm2612ModuleFactory,
     segapsg: async () => createAnalyzerSegaPsgModule,

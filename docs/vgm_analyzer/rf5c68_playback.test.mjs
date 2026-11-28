@@ -1,0 +1,29 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {renderSource} from '../../tetorica_src/cli/render.js';
+
+test('RF5C68 standalone VGM can isolate each of its eight PCM voices', async () => {
+  const commands = [0x67,0x66,0xc0,5,0,0,0,0,0,0xe0,0xa0,0xff];
+  for (let channel = 0; channel < 8; channel++) {
+    const registers = [[7,0xc0 | channel],[0,200],[1,0xff],[3,8],[6,0],[8,255 ^ (1 << channel)]];
+    for (const [reg,value] of registers) commands.push(0xb0,reg,value);
+    commands.push(0x61,0,4); // 1024 frames with only this voice enabled.
+  }
+  commands.push(0x66);
+  const vgm = Buffer.alloc(256 + commands.length);
+  vgm.write('Vgm ');
+  vgm.writeUInt32LE(vgm.length-4,4);
+  vgm.writeUInt32LE(0x171,8);
+  vgm.writeUInt32LE(0xcc,0x34);
+  vgm.writeUInt32LE(8000000,0x40);
+  vgm.set(commands,256);
+  for (let channel = 0; channel < 8; channel++) {
+    const {bytes,warnings} = await renderSource(vgm,{mute:['rf5c68-ch-'+(channel+1)]});
+    assert.deepEqual(warnings,[]);
+    for (let segment = 0; segment < 8; segment++) {
+      const audio = bytes.subarray(44+segment*4096+16,44+(segment+1)*4096);
+      assert.equal(audio.some(Boolean),segment !== channel);
+    }
+  }
+});

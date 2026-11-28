@@ -1,3 +1,5 @@
+import {createRf5c68Playback} from './rf5c68_playback.js';
+import {Ym3438} from '../js/ym3438.js';
 import {createQSoundPreview} from './qsound_preview.js';
 import {SegaPSG} from '../js/segapsg.js';
 import {installOpnChannelMutes} from './opn_channel_mutes.js';
@@ -114,6 +116,7 @@ export class PlaybackError extends Error {
   constructor(code, message, details = {}) { super(message); this.name = 'PlaybackError'; this.code = code; this.details = details; }
 }
 const composition = {
+  rf5c68:['rf5c68'],
   qsound: ['qsound'],
   ym2612: ['ym2612','psg','rf5c164','pwm'],
   ym2203: ['ym2203'], ym2608: ['ym2608'], ym2610: ['ym2610'],
@@ -141,7 +144,7 @@ export function selectPlaybackConfiguration(vgm) {
     if (unsupported.length) throw new Error(`Unsupported sound chip: ${unsupported.map(c=>c.id).join(', ')}`);
     for (const {id,rawClock} of chips) {
       const allowDual = id === 'pokey' || dualKinds.has(id);
-      const allowVariant = ['ym2610','ym2151','k051649','nesApu','okim6295'].includes(id);
+      const allowVariant = (id==='ym2612' && header.rf5c68Clock && !(rawClock & 0x40000000)) || ['ym2610','ym2151','k051649','nesApu','okim6295'].includes(id);
       if ((!allowDual && (rawClock & 0x40000000)) || (!allowVariant && (rawClock & 0x80000000))) {
         throw new Error('Dual/variant configuration is not supported');
       }
@@ -154,9 +157,10 @@ export function selectPlaybackConfiguration(vgm) {
     if (header.ay8910Clock) validateAyPlaybackHeader({ay8910Clock:header.ay8910Clock,ay8910Type:header.ay8910Type,ay8910Flags:header.ay8910Flags});
     // These are compatibility paths (monitors and snapshots), not an allowlist.
     // Any other combination of supported chips is assembled by the mixer.
-    if (chips.some(c=>dualKinds.has(c.id) && (c.rawClock & 0x40000000)) || kind==='msm5205' || !chips.every(c=>composition[kind].includes(c.id) || c.id==='okim6258')) kind='mixed';
+    if (chips.some(c=>dualKinds.has(c.id) && (c.rawClock & 0x40000000)) || header.rf5c68Clock || kind==='msm5205' || !chips.every(c=>composition[kind].includes(c.id) || c.id==='okim6258')) kind='mixed';
   } catch (error) { throw new PlaybackError('UNSUPPORTED_CONFIGURATION', error.message, {kind,header}); }
   const sources = chips.flatMap(chip => {
+    if (chip.id === 'ym2612' && header.rf5c68Clock && (chip.rawClock & 0x80000000)) return [{...chip,id:'ym3438'}];
     if (chip.id === 'pokey') return Array.from({length:pokeyPlaybackConfiguration(chip.rawClock).count},
       (_,chipIndex)=>({...chip,id:chipIndex?'pokey:2':'pokey',kind:'pokey',chipIndex}));
     if (dualKinds.has(chip.id) && (chip.rawClock & 0x40000000)) return [chip,{...chip,id:chip.id+':2',chipIndex:1}];
@@ -172,12 +176,14 @@ export function selectPlaybackConfiguration(vgm) {
 const independentKinds = {segaPcm:'segapcm',nesApu:'nes',gameBoyDmg:'gameboy',k051649:'msx'};
 function planPlaybackParts(header) {
   const groups=[];
-  const genesis=['ym2612','psg','rf5c164','pwm'].filter(id=>header[id+'Clock'] && !(id === 'psg' && (header.psgClock & 0x40000000)));
+  const townsFm=header.rf5c68Clock && (header.ym2612Clock & 0x80000000);
+  if(townsFm)groups.push({id:'ym3438',kind:'ym3438',chips:['ym2612']});
+  const genesis=['ym2612','psg','rf5c164','pwm'].filter(id=>header[id+'Clock'] && !(townsFm && id==='ym2612') && !(id === 'psg' && (header.psgClock & 0x40000000)));
   if(genesis.length)groups.push({id:'genesis',kind:'ym2612',chips:genesis});
   for(const [key,value] of Object.entries(header)) {
     if(!key.endsWith('Clock') || !value)continue;
     const id=key.slice(0,-5);
-    if(genesis.includes(id))continue;
+    if(genesis.includes(id) || (townsFm && id==='ym2612'))continue;
     groups.push({id,kind:independentKinds[id]??id,chips:[id]});
   }
   for (const id of dualKinds) {
@@ -276,6 +282,7 @@ class HeaderMixedAudioEngine extends MultiChipAudioEngine {
     }
     this.onFmReset?.();
   }
+  setRf5c68ChannelMuted(ch,muted){this.entries.get('rf5c68:0').engine.setChannelMuted(ch,muted);}
   setFmChannelMuted(index,ch,muted) {
     const fm = this.fmInstances[index];
     fm.muted[ch] = Boolean(muted);
@@ -312,6 +319,16 @@ async function createHeaderMixedEngine(configuration,resource,volume,options){
 }
 
 const recipes = {
+  rf5c68:async(vgm,resource)=>createRf5c68Playback(vgm.header.rf5c68Clock,await resource('rf5c164')),
+  ym3438:async(vgm,resource)=>{
+    const chip=await Ym3438.create({moduleFactory:await resource('ym3438')});
+    const rate=chip.sampleRate(vgm.header.ym2612Clock & 0x3fffffff);
+    return {sampleRate:()=>rate,reset:()=>chip.reset(),dispose:()=>chip.dispose(),
+      playbackMixerSources:[{id:'ym3438',source:chip,method:'generateStereo',rate}],
+      processFrames:frames=>chip.generateStereo(frames),
+      writeYm2612(port,reg,value){chip.write(port*2,reg);chip.write(port*2+1,value);},
+    };
+  },
   qsound: async (vgm,resource,volume) => createQSoundPreview(vgm.header.qsoundClock,volume),
   psg: async (vgm,resource) => {
     const psg = await SegaPSG.create({moduleFactory:await resource('segapsg'),clock:vgm.header.psgClock});
@@ -476,7 +493,12 @@ export function createPlaybackPlayer(engine, source, {onWarning=()=>{}, loop=fal
 
 // Existing Browser mute controls, described once for headless callers.
 export function playbackMuteControls(configuration) {
-  if(configuration.kind==='mixed') return configuration.parts.map(p=>({id:p.id,method:'setChipMuted',args:[p.id,0]}));
+  if(configuration.kind==='mixed'){
+    const controls=configuration.parts.map(p=>({id:p.id,method:'setChipMuted',args:[p.id,0]}));
+    if(configuration.header.rf5c68Clock)for(let ch=0;ch<8;ch++)
+      controls.push({id:'rf5c68-ch-'+(ch+1),method:'setRf5c68ChannelMuted',args:[ch]});
+    return controls;
+  }
   const {kind,header:h}=configuration, controls=[];
   const add=(id,method,...args)=>controls.push({id,method,args});
   const channels=(prefix,count,method)=>{for(let i=0;i<count;i++)add(prefix+'-'+(i+1),method,i);};

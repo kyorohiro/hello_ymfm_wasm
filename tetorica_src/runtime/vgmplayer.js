@@ -631,6 +631,7 @@ export function createVgmTargets(engine) {
     } : undefined,
     msm5205,
     pwm: { writeRegister: (register, value) => engine.writePwm?.(register, value) },
+    rf5c68: engine.rf5c68Target,
     rf5c164: rf5c164Target,
     ym2612: ym2612Target,
     ym2203: ym2203Target,

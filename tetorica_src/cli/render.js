@@ -12,6 +12,7 @@ import rf5c164 from '../../docs/generated/rf5c164_wasm.js';
 import ym2610b from '../../docs/generated/ym2610b_wasm.js';
 import ym2608 from '../../docs/generated/ym2608_wasm.js';
 import ym2203 from '../../docs/generated/ym2203_wasm.js';
+import ym3438 from '../../docs/generated/ym3438_wasm.js';
 import ym2612 from '../../docs/generated/ym2612_wasm.js';
 import segapsg from '../../docs/generated/segapsg_wasm.js';
 import ym2413 from '../../docs/generated/ym2413_wasm.js';
@@ -24,7 +25,7 @@ import gameboy from '../../docs/generated/gameboy_apu_wasm.js';
 import wonderswan from '../../docs/generated/wonderswan_wasm.js';
 import pokey from '../../docs/generated/pokey_wasm.js';
 
-const factories = { pokey,huc6280, wonderswan, k051649, segapcm, ymf278b, y8950, okim6258, ym2610b, ym2608, ym2203, rf5c164, ym2612, segapsg, ym2413, ym2151, ymf262, ym3526, ym3812, ay8910, gameboy_apu: gameboy };
+const factories = { pokey,huc6280, wonderswan, k051649, segapcm, ymf278b, y8950, okim6258, ym2610b, ym2608, ym2203, rf5c164, ym3438, ym2612, segapsg, ym2413, ym2151, ymf262, ym3526, ym3812, ay8910, gameboy_apu: gameboy };
 export async function getNodePlaybackFactory(name) {
   if (!factories[name]) return undefined;
   const wasmBinary = await readFile(new URL(`../../docs/generated/${name}_wasm.wasm`, import.meta.url));
