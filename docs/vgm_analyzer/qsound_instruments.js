@@ -106,7 +106,7 @@ export function mountQSoundInstruments(root,jump){
       const settings=item.kind==='PCM'?' · Rate '+item.rate+' · Loop '+item.loop:'';
       return item.kind+' · Bank '+hex(item.bank)+' · '+hex(item.start)+'–'+hex(item.end)+settings;
     },
-    extraLabel:'Download bank ZIP',
-    extra:(items,item)=>saveFile(instrumentBankZip(items,item.bank),'qsound-bank'+hex(item.bank)+'.zip','application/zip'),
+    downloads:[{label:'Download bank ZIP',
+    save:(items,item)=>saveFile(instrumentBankZip(items,item.bank),'qsound-bank'+hex(item.bank)+'.zip','application/zip')}],
   });
 }

@@ -53,7 +53,7 @@ export function createOki6295Cursor(buffer, onHit) {
       sharedRom = true;
       hits[i] = {sample, attenuation, time, rate:chip.clock / (chip.pin7 ? 132 : 165),
         start,stop:start+count/2-1,address:mapping.romOffset(start),rom:mapping.rom,
-        memory:supplied,bank:mapping.bank,nmkMode:mapping.nmkMode,nmkBanks:mapping.nmkBanks,
+        romOffset:mapping.romOffset,memory:supplied,bank:mapping.bank,nmkMode:mapping.nmkMode,nmkBanks:mapping.nmkBanks,
         bytes:() => supplied.sampleBytes(mapping, sample * 8, 6) && supplied.sampleBytes(mapping, start, count / 2)};
       onHit?.(hits[i]);
     });

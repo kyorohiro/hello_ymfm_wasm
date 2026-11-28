@@ -26,13 +26,25 @@ export function okiSampleWav(hit){
   return encodeMonoSampleWav(pcm.length,Math.round(hit.rate),i=>pcm[i]);
 }
 
+export function activeOkiBank(hit){
+  const bytes=new Uint8Array(0x40000).fill(0xff);
+  // NMK112 table paging can switch mapping every 256 bytes.
+  for(let address=0;address<bytes.length;address+=0x100){
+    const offset=hit.romOffset(address);
+    bytes.set(hit.rom.subarray(offset,offset+0x100),address);
+  }
+  return bytes;
+}
+
 export function mountOkiInstruments(root,jump){
   return mountSampleInstruments(root,jump,{
     name:'MSM6295',scan:scanOkiInstruments,audition:okiSampleWav,wav:okiSampleWav,
     label:h=>'Sample '+h.sample+' · '+hex(h.start)+'–'+hex(h.stop)+' (inclusive) · ROM offset '+hex(h.address),
     wavName:(h,i)=>'msm6295-'+(i+1)+'-sample'+h.sample+'-'+hex(h.address)+'.wav',
-    extraLabel:'Download ROM',
-    extra:(_,h,i)=>saveFile(h.rom,'msm6295-'+(i+1)+'-sample'+h.sample+'.rom','application/octet-stream'),
+    downloads:[
+      {label:'Download ROM',save:(_,h,i)=>saveFile(h.rom,'msm6295-'+(i+1)+'-sample'+h.sample+'.rom','application/octet-stream')},
+      {label:'Download active bank',save:(_,h,i)=>saveFile(activeOkiBank(h),'msm6295-'+(i+1)+'-sample'+h.sample+'-bank.rom','application/octet-stream')},
+    ],
     notice:h=>{
       const supplied=h.memory.ranges.reduce((total,[start,end])=>total+end-start,0);
       return supplied===h.rom.length?'':'Partial ROM: '+supplied+' / '+h.rom.length+' bytes supplied. Missing bytes are saved as 0xFF.';

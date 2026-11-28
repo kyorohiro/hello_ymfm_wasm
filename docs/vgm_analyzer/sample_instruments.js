@@ -8,9 +8,23 @@ export function saveFile(bytes,name,type){
 }
 
 export function mountSampleInstruments(root,jump,config){
-  root.innerHTML='<label>Instrument <select></select></label> <button type="button">Audition</button> <button type="button">Download WAV</button> <button type="button"></button> <button type="button">Go to first use</button><p role="status"></p><audio controls hidden></audio>';
-  const select=root.querySelector('select'),[play,download,extra,go]=root.querySelectorAll('button');
-  extra.textContent=config.extraLabel;
+  root.innerHTML='<label>Instrument <select></select></label> <button type="button">Audition</button> <button type="button">Download WAV</button> <button type="button">Go to first use</button><p role="status"></p><audio controls hidden></audio>';
+  const select=root.querySelector('select'),[play,download,go]=root.querySelectorAll('button');
+  const extraButtons=config.downloads.map(action=>{
+    const button=document.createElement('button');
+    button.type='button';button.textContent=action.label;go.before(button);
+    button.onclick=()=>{
+      const item=scan.items[select.selectedIndex];
+      try{
+        action.save(scan.items,item,select.selectedIndex);
+        status.textContent=config.notice?.(item)??'';
+      }catch(error){status.textContent=error.message;}
+    };
+    return button;
+  });
+  function enableControls(enabled){
+    for(const control of [select,play,download,...extraButtons,go])control.disabled=!enabled;
+  }
   const audio=root.querySelector('audio'),status=root.querySelector('p');
   let scan=null,done=false,timer,url=null,token=0;
   function stop(){
@@ -20,7 +34,7 @@ export function mountSampleInstruments(root,jump,config){
   }
   function reset(){
     clearTimeout(timer);stop();scan=null;done=false;root.hidden=true;
-    select.replaceChildren();select.disabled=play.disabled=download.disabled=extra.disabled=go.disabled=true;status.textContent='';
+    select.replaceChildren();enableControls(false);status.textContent='';
   }
   function read(){
     try{
@@ -29,7 +43,7 @@ export function mountSampleInstruments(root,jump,config){
       for(const [i,item] of scan.items.entries()){
         select.add(new Option(config.label(item)+' · '+(item.time/44100).toFixed(3)+' s',i));
       }
-      select.disabled=play.disabled=download.disabled=extra.disabled=go.disabled=!scan.items.length;
+      enableControls(scan.items.length>0);
       status.textContent=scan.items.length?(config.notice?.(scan.items[0])??''):'No instruments found.';
     }catch(error){done=true;status.textContent=error.message;}
   }
@@ -48,13 +62,6 @@ export function mountSampleInstruments(root,jump,config){
     const wav=config.wav(item);
     if(!wav){status.textContent='Incomplete ROM data';return;}
     saveFile(wav,config.wavName(item,select.selectedIndex),'audio/wav');
-  };
-  extra.onclick=()=>{
-    const item=scan.items[select.selectedIndex];
-    try{
-      config.extra(scan.items,item,select.selectedIndex);
-      status.textContent=config.notice?.(item)??'';
-    }catch(error){status.textContent=error.message;}
   };
   go.onclick=()=>{stop();jump(scan.items[select.selectedIndex].time);};
   reset();
