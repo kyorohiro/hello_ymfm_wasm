@@ -146,7 +146,9 @@ export function createK054539Playback(clock, flags) {
   }
   return {
     k054539Target:{writeRegister,loadSampleMemory}, reset, processFrames,
-    sampleRate:() => clock/384,
+    // Older VGM logs (including X-Men and Salamander 2) store the 48 kHz
+    // output rate in the clock field instead of the 18.432 MHz input clock.
+    sampleRate:() => clock === 48000 ? 48000 : clock/384,
     clearSampleMemory(){rom = new Uint8Array();},
     dispose(){rom = new Uint8Array();},
     setChannelMuted(ch,value) {

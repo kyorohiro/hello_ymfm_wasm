@@ -81,3 +81,13 @@ test('VGM register and partial ROM block routing isolates all 16 voices of a dua
     }
   }
 });
+
+test('legacy 48 kHz and crystal-clock headers render identical stereo PCM on two chips', async () => {
+  const vgm = dualVgm();
+  vgm.writeUInt32LE(0x40000000 + 18432000, 0xa0);
+  const reference = await renderSource(vgm);
+  vgm.writeUInt32LE(0x40000000 + 48000, 0xa0);
+  const legacy = await renderSource(vgm);
+  assert.deepEqual(legacy.warnings, []);
+  assert.deepEqual(legacy.bytes, reference.bytes);
+});
