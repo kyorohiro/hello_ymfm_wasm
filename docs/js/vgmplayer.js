@@ -641,6 +641,7 @@ export function createVgmTargets(engine) {
       writeRegister:(r,v)=>engine.writeHuc6280(r,v),
       writeStream:(p,r,v)=>engine.writeHuc6280Stream(p,r,v),
     } : undefined,
+    k053260: engine.k053260Target,
     qsound: engine.qsoundTarget,
     okim6295: typeof engine.writeOki6295 === 'function' ? {
       writeRegister:(r,v)=>engine.writeOki6295(r,v),

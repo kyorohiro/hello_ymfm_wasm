@@ -108,6 +108,7 @@ wonderswan_notes.js
 qsound_monitor.js
 qsound_instruments.js
 qsound_preview.js
+k053260_playback.js
 rf5c68_playback.js
 pokey_playback.js
 pokey_notes.js
@@ -455,6 +456,8 @@ OKIM6258: MAME adaptation by Barry Rodewald, BSD-3-Clause. See licenses/mame-oki
 MSM5205: libvgm ADPCM adaptation, BSD-3-Clause. See licenses/libvgm-msm5205/.
 
 RF5C164: MAME adaptation, BSD-3-Clause. See licenses/mame-rf5c164/LICENSE and README.md.
+
+K053260: MAME adaptation by Ernesto Corvi and Alex W. Jackson, BSD-3-Clause. See the notice in k053260_playback.js.
 
 K051649 (Konami SCC): MAME adaptation by Bryan McPhail, BSD-3-Clause. See licenses/mame-k051649/LICENSE and README.md.
 

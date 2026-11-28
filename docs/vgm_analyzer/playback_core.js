@@ -1,3 +1,4 @@
+import {createK053260Playback} from './k053260_playback.js';
 import {createRf5c68Playback} from './rf5c68_playback.js';
 import {Ym3438} from '../js/ym3438.js';
 import {createQSoundPreview} from './qsound_preview.js';
@@ -116,6 +117,7 @@ export class PlaybackError extends Error {
   constructor(code, message, details = {}) { super(message); this.name = 'PlaybackError'; this.code = code; this.details = details; }
 }
 const composition = {
+  k053260:['k053260'],
   rf5c68:['rf5c68'],
   qsound: ['qsound'],
   ym2612: ['ym2612','psg','rf5c164','pwm'],
@@ -127,13 +129,13 @@ const composition = {
   ym3812: ['ym3812','psg','okim6295'], ymf262: ['ymf262','psg'],
   huc6280: ['huc6280','msm5205'], msm5205:['msm5205'], segapcm: ['segaPcm','psg'], nes: ['nesApu'], gameboy: ['gameBoyDmg'], wonderswan: ['wonderswan'], pokey:['pokey'], okim6258: ['okim6258'], okim6295: ['okim6295'],
 };
-const dualKinds = new Set(['ym2612','ym2608','ym2610','gameBoyDmg','psg']);
+const dualKinds = new Set(['k053260','ym2612','ym2608','ym2610','gameBoyDmg','psg']);
 export function selectPlaybackConfiguration(vgm) {
   const header = {...vgm.header};
   const usage=vgm.analyzeCommandUsage();
   // Preserve the Browser's legacy reserved-header-noise workaround.
   const ignoredClocks=[];
-  for (const [key,command] of [['gameBoyDmgClock','0xb3'],['segaPcmClock','0xc0']]) {
+  for (const [key,command] of [['gameBoyDmgClock','0xb3'],['segaPcmClock','0xc0'],['k053260Clock','0xba']]) {
     if (header[key] && !usage.has(command)) { ignoredClocks.push(key); header[key]=0; }
   }
   let kind = detectPlaybackChipKind(header);
@@ -157,7 +159,7 @@ export function selectPlaybackConfiguration(vgm) {
     if (header.ay8910Clock) validateAyPlaybackHeader({ay8910Clock:header.ay8910Clock,ay8910Type:header.ay8910Type,ay8910Flags:header.ay8910Flags});
     // These are compatibility paths (monitors and snapshots), not an allowlist.
     // Any other combination of supported chips is assembled by the mixer.
-    if (chips.some(c=>dualKinds.has(c.id) && (c.rawClock & 0x40000000)) || header.rf5c68Clock || kind==='msm5205' || !chips.every(c=>composition[kind].includes(c.id) || c.id==='okim6258')) kind='mixed';
+    if (chips.some(c=>dualKinds.has(c.id) && (c.rawClock & 0x40000000)) || header.rf5c68Clock || header.k053260Clock || kind==='msm5205' || !chips.every(c=>composition[kind].includes(c.id) || c.id==='okim6258')) kind='mixed';
   } catch (error) { throw new PlaybackError('UNSUPPORTED_CONFIGURATION', error.message, {kind,header}); }
   const sources = chips.flatMap(chip => {
     if (chip.id === 'ym2612' && header.rf5c68Clock && (chip.rawClock & 0x80000000)) return [{...chip,id:'ym3438'}];
@@ -291,6 +293,10 @@ class HeaderMixedAudioEngine extends MultiChipAudioEngine {
   setYm3438ChannelMuted(ch, muted) {
     this.setFmChannelMuted(this.ym3438Index, ch, muted);
   }
+  setPartChannelMuted(partId, channel, muted) {
+    const {engine} = this.entries.get(partId+':0');
+    (engine.mixerEngine ?? engine).setChannelMuted(channel, muted);
+  }
   setRf5c68ChannelMuted(ch,muted){this.entries.get('rf5c68:0').engine.setChannelMuted(ch,muted);}
   setFmChannelMuted(index,ch,muted) {
     const fm = this.fmInstances[index];
@@ -328,6 +334,7 @@ async function createHeaderMixedEngine(configuration,resource,volume,options){
 }
 
 const recipes = {
+  k053260:async(vgm) => createK053260Playback(vgm.header.k053260Clock),
   rf5c68:async(vgm,resource)=>createRf5c68Playback(vgm.header.rf5c68Clock,await resource('rf5c164')),
   ym3438:async(vgm,resource)=>{
     const chip=await Ym3438.create({moduleFactory:await resource('ym3438')});
@@ -501,9 +508,18 @@ export function createPlaybackPlayer(engine, source, {onWarning=()=>{}, loop=fal
 }
 
 // Existing Browser mute controls, described once for headless callers.
+export function konamiPartChannels(part, header) {
+  if (!header.k053260Clock) return 0;
+  return {k053260:4, ym2151:8, ym3812:9}[part.kind] ?? 0;
+}
+
 export function playbackMuteControls(configuration) {
   if(configuration.kind==='mixed'){
     const controls=configuration.parts.map(p=>({id:p.id,method:'setChipMuted',args:[p.id,0]}));
+    for (const part of configuration.parts) {
+      const count = konamiPartChannels(part, configuration.header);
+      for (let ch=0; ch<count; ch++) controls.push({id:part.id+'-ch-'+(ch+1),method:'setPartChannelMuted',args:[part.id,ch]});
+    }
     if (configuration.parts.some(part => part.kind === 'ym3438')) {
       for (let ch = 0; ch < 6; ch++) controls.push({id:'ym3438-ch-'+(ch+1),method:'setYm3438ChannelMuted',args:[ch]});
     }

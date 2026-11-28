@@ -87,7 +87,7 @@ export function installPlaybackMixer(engine, configuration) {
       found = true;
     }
     // NES, HuC6280 and OKI render directly rather than through a chip wrapper.
-    if (!found && ids.length === 1) mixer.addSource(ids[0], part, 'processFrames', part.sampleRate(), 1);
+    if (!found && ids.length === 1) mixer.addSource(index ? ids[0]+':2' : ids[0], part, 'processFrames', part.sampleRate(), 1);
   };
   visit(engine, configuration.chips.map(c => c.id).filter(id =>
     !(id === 'okim6258' && !engine.writeOki6258) && !(id === 'okim6295' && !engine.writeOki6295)));

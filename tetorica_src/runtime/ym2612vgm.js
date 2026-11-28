@@ -285,6 +285,7 @@ export class Ym2612VGM {
     const ay8910Flags = version >= 0x151 ? headerByte(0x79) : 0;
     const y8950Clock = version >= 0x151 ? extendedClock(0x58) : 0;
     const huc6280Clock = version >= 0x161 ? extendedClock(0xa4) : 0;
+    const k053260Clock = version >= 0x161 ? extendedClock(0xac) : 0;
     const qsoundClock = version >= 0x161 ? extendedClock(0xb4) : 0;
     const pokeyClock = version >= 0x161 ? extendedClock(0xb0) : 0;
     const wonderswanClock = version >= 0x171 ? extendedClock(0xc0) : 0;
@@ -305,7 +306,7 @@ export class Ym2612VGM {
       ym2612Clock,
       ym2413Clock, ym2151Clock, ym3526Clock, ym3812Clock, ymf262Clock, ymf278bClock, segaPcmClock,
       segaPcmBankShift, segaPcmBankMask,
-      ay8910Clock, ay8910Type, ay8910Flags, y8950Clock, k051649Clock, huc6280Clock, qsoundClock, pokeyClock, wonderswanClock, msm5205Clock, msm5205Flags, nesApuClock, gameBoyDmgClock, okim6295Clock, okim6258Clock, okim6258Flags,
+      ay8910Clock, ay8910Type, ay8910Flags, y8950Clock, k051649Clock, huc6280Clock, k053260Clock, qsoundClock, pokeyClock, wonderswanClock, msm5205Clock, msm5205Flags, nesApuClock, gameBoyDmgClock, okim6295Clock, okim6258Clock, okim6258Flags,
       ym2203Clock,
       ym2608Clock,
       ym2610Clock,
@@ -649,6 +650,12 @@ export class Ym2612VGM {
         this.position += 3;
         return { type: "pwm-write", register: packed >> 4, value };
       }
+      case 0xba: {
+        this.#ensureAvailable(3);
+        const reg = this.bytes[this.position+1], value = this.bytes[this.position+2];
+        this.position += 3;
+        return {type:'k053260-write',register:reg & 127,value,chipIndex:reg >>> 7};
+      }
       case 0xb0:
       case 0xb1: {
         this.#ensureAvailable(3);
@@ -769,6 +776,15 @@ export class Ym2612VGM {
           const data = this.bytes.slice(this.position+15,this.position+7+size);
           this.position += 7+size;
           return { type:'ym2610-rom-data', romType:dataType-0x82, data, offset, memorySize, chipIndex:rawSize >>> 31 };
+        }
+        if (dataType === 0x8e) {
+          if (size < 8) throw new Error('Invalid K053260 ROM block header');
+          const memorySize = readUint32LE(this.view,this.position+7);
+          const offset = readUint32LE(this.view,this.position+11);
+          if (offset > memorySize || size-8 > memorySize-offset) throw new RangeError('Invalid K053260 ROM range');
+          const data = this.bytes.subarray(this.position+15,this.position+7+size);
+          this.position += 7+size;
+          return {type:'k053260-rom-data',data,offset,memorySize,chipIndex:rawSize >>> 31};
         }
         if (dataType === 0x8f) {
           if (size < 8 || rawSize >>> 31) throw new Error('Invalid or dual QSound ROM block');
@@ -1053,6 +1069,14 @@ export class Ym2612VGM {
       if (event.chipIndex) this.#warn("Skipping unsupported second HuC6280 chip");
       else if (!targets.huc6280) this.#warn("HuC6280 playback target unavailable; audio omitted");
       else targets.huc6280.writeRegister(event.register,event.value);
+      return event;
+    }
+    if (event.type === 'k053260-write' || event.type === 'k053260-rom-data') {
+      const target = targets.resolveChip ? targets.resolveChip('k053260',event.chipIndex)
+        : !event.chipIndex && targets.k053260;
+      if (!target) throw new Error('K053260 playback target unavailable');
+      if (event.type === 'k053260-write') target.writeRegister(event.register,event.value);
+      else target.loadSampleMemory(event.data,event.offset,event.memorySize);
       return event;
     }
     if (event.type === 'qsound-write' || event.type === 'qsound-rom-data') {
