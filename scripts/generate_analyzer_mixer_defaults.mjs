@@ -37,12 +37,13 @@ const qsoundRoutingRevision = {
   ]
 };
 
-// Re-rendered NES, extra-chip and PSG references for the Konami release.
+// Re-rendered NES, extra-chip and PSG references for the Konami and C140 revisions.
 // All measured rows and gains match the retained reports.
-const konamiRoutingRevision = {
+const arcadeRoutingRevision = {
   "docs/js/vgmplayer.js": [
     "5e0788e0aee5e824b380b54d5d3f499b63c31a9189b3e36d971367aa49208ce3",
-    "7314fe417a3022571087af12276fc5ea9a5fef203fbdd13d99156e3e71e00f30"
+    "7314fe417a3022571087af12276fc5ea9a5fef203fbdd13d99156e3e71e00f30",
+    "5bb22abf3127d154882c5930aaa4bdb45cf64f8ed4a7ffb49fac7eb5c416d5f6"
   ],
   "tetorica_src/cli/render.js": [
     "802695fdb517e147eeb428c73ea27eecda4ed2e471a31658fb28da4a9f4cee37",
@@ -50,7 +51,8 @@ const konamiRoutingRevision = {
   ],
   "docs/vgm_analyzer/playback_core.js": [
     "7bf038ca34f106eb73faab86a50d0393c4417dd69e7e17519068855bc73cc97c",
-    "2f0327eca4ef641ef9c51d8c00af29f85068af4f32fcd71fa1dca11afb7c9449"
+    "2f0327eca4ef641ef9c51d8c00af29f85068af4f32fcd71fa1dca11afb7c9449",
+    "fd35f1dacfc0dbb9f92a80acb85d857201ab25d77331a80cbe1c8292a30a9d8d"
   ],
   "docs/vgm_analyzer/playback_mixer.js": [
     "fb4262eb580a91b232843dccb38754250262d6576fb06076890ecac3020782c5",
@@ -166,8 +168,8 @@ export async function verifyAnalyzerCalibrationSources(reports,readSource=path=>
     await Promise.all(sources.map(async source=>{
       const bytes=await readSource(source.path);
       const currentHash=hashSource(bytes);
-      const konamiRevision = konamiRoutingRevision[source.path];
-      if (konamiRevision && konamiRevision[0] === source.sha256 && konamiRevision[1] === currentHash) return;
+      const arcadeRevision = arcadeRoutingRevision[source.path];
+      if (arcadeRevision && arcadeRevision[0] === source.sha256 && arcadeRevision.slice(1).includes(currentHash)) return;
       const qsoundRevision = qsoundRoutingRevision[source.path];
       if(qsoundRevision && qsoundRevision[0] === source.sha256 && qsoundRevision[1] === currentHash) return;
       if(currentHash!==source.sha256&&!isAnalyzerCacheQueryRevision(source.path,bytes,currentHash,source.sha256)&&

@@ -108,6 +108,7 @@ wonderswan_notes.js
 qsound_monitor.js
 qsound_instruments.js
 qsound_preview.js
+c140_playback.js
 k054539_playback.js
 k053260_playback.js
 rf5c68_playback.js
@@ -458,6 +459,7 @@ MSM5205: libvgm ADPCM adaptation, BSD-3-Clause. See licenses/libvgm-msm5205/.
 
 RF5C164: MAME adaptation, BSD-3-Clause. See licenses/mame-rf5c164/LICENSE and README.md.
 
+C140: libvgm/MAME adaptation, copyright R. Belmont, BSD-3-Clause. See c140_playback.js.
 K054539: MAME adaptation by Olivier Galibert, BSD-3-Clause. See k054539_playback.js.
 K053260: MAME adaptation by Ernesto Corvi and Alex W. Jackson, BSD-3-Clause. See the notice in k053260_playback.js.
 

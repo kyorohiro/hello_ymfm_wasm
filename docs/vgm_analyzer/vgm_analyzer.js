@@ -25,7 +25,7 @@ import {createOpl3Monitor,applyOpl3Write,describeOpl3Notes} from './ymf262_notes
 import {createNesMonitor,applyNesWrite,describeNesNotes} from './nes_notes.js?v=pokey-vgm-1';
 import {createDefaultTfiPreset, findOperatorFromSlotOffset, cloneTfiPreset, presetSignature, decodeKeyOnChannel, extractTfiPatchesFromVgm} from './tfi_extract.js?v=pokey-vgm-1';
 import {createStoredZipBytes} from './stored_zip.js';
-import { konamiPartChannels, dualOpnParts, createPlaybackEngine, selectPlaybackConfiguration, detectPlaybackChipKindFromVgm, detectPlaybackChipKind } from './playback_core.js?v=pokey-vgm-1&mix=console-songs-1';
+import { arcadePartChannels, dualOpnParts, createPlaybackEngine, selectPlaybackConfiguration, detectPlaybackChipKindFromVgm, detectPlaybackChipKind } from './playback_core.js?v=pokey-vgm-1&mix=console-songs-1';
 import { mountMusicSheet } from "./music_sheet.js?v=snes-score-1";
 import { renderVgmToWav } from "./vgm_wav.js";
 import { createExportTempoSettings } from "./export_tempo.js?v=snes-score-1";
@@ -675,7 +675,7 @@ function resetDualFmRegisters() {
 const sourceMutes = { psg: false, ssg: false, rhythm: false, adpcmB: false, pcm: false, pwm: false, oki: false, oki6295: false, segapcm: false, msm5205:false };
 const adpcmAChannelMutes = {ym2608:Array(6).fill(false), ym2610:Array(6).fill(false)};
 const ym3438ChannelMutes = Array(6).fill(false);
-const konamiChannelMutes = new Map();
+const arcadeChannelMutes = new Map();
 const rf5c68ChannelMutes=Array(8).fill(false);
 const rf5c164ChannelMutes = Array(8).fill(false);
 const ssgChannelMutes = [false, false, false];
@@ -896,7 +896,7 @@ function renderMonitorToggles() {
           toggle.textContent = labels ? labels[ch] : 'CH' + (ch+1);
           toggle.dataset.monitorToggleKind = kind;
           toggle.dataset.chipIndex = (dmg || psg) ? index : fmIndex;
-          if (kind === 'konami-channel') toggle.dataset.partId = part.id;
+          if (kind === 'arcade-channel') toggle.dataset.partId = part.id;
           toggle.dataset.channelIndex = ch;
           toggle.setAttribute('aria-pressed',String(!muted));
           append(toggle,label);
@@ -904,7 +904,7 @@ function renderMonitorToggles() {
       }
       if (psg) addChannels(psg.mutes,'dual-psg-channel',['CH1','CH2','CH3','CH4 Noise']);
       if (part.kind === 'ym3438') addChannels(ym3438ChannelMutes,'ym3438-channel');
-      if (konamiChannelMutes.has(part.id)) addChannels(konamiChannelMutes.get(part.id),'konami-channel');
+      if (arcadeChannelMutes.has(part.id)) addChannels(arcadeChannelMutes.get(part.id),'arcade-channel');
       if(part.kind==='rf5c68')addChannels(rf5c68ChannelMutes,'rf5c68-channel');
       if (dmg) addChannels(dmg.mutes,'dual-dmg-channel');
       if (!fm) continue;
@@ -1071,9 +1071,9 @@ function ensureMonitorToggleHandler() {
       toggleDualFmChannel(inspectedFm,Number(target.dataset.channelIndex),true);
       return;
     }
-    if (kind === 'konami-channel') {
+    if (kind === 'arcade-channel') {
       const id = target.dataset.partId, ch = Number(target.dataset.channelIndex);
-      const mutes = konamiChannelMutes.get(id);
+      const mutes = arcadeChannelMutes.get(id);
       mutes[ch] = !mutes[ch];
       engine?.setPartChannelMuted(id,ch,mutes[ch]);
       renderMonitorToggles();
@@ -2420,6 +2420,7 @@ const HEADER_CHIP_FIELDS = [
   ['ym2610Clock', 'YM2610 / YM2610B'],
   ['ym2151Clock', 'YM2151'],
   ['psgClock', 'Sega PSG'],
+  ['c140Clock','C140'],
   ['k054539Clock','K054539'],
   ['k053260Clock','K053260'],
   ['rf5c68Clock','RF5C68'],
@@ -2929,7 +2930,7 @@ function downloadSnapshotVgiZip() {
 
 async function ensurePlaybackReady(vgm) {
   const nextChipKind = selectPlaybackConfiguration(vgm).kind;
-  const nextClockKey = JSON.stringify([nextChipKind, vgm.header.k054539Clock, vgm.header.k054539Flags, vgm.header.k053260Clock, vgm.header.rf5c68Clock, vgm.header.qsoundClock, vgm.header.pokeyClock, vgm.header.okim6295Clock, vgm.header.wonderswanClock, vgm.header.huc6280Clock, vgm.header.msm5205Clock, vgm.header.msm5205Flags, vgm.header.okim6258Clock, vgm.header.okim6258Flags, vgm.header.ym2612Clock, vgm.header.psgClock,
+  const nextClockKey = JSON.stringify([nextChipKind, vgm.header.c140Clock, vgm.header.c140Banking, vgm.header.k054539Clock, vgm.header.k054539Flags, vgm.header.k053260Clock, vgm.header.rf5c68Clock, vgm.header.qsoundClock, vgm.header.pokeyClock, vgm.header.okim6295Clock, vgm.header.wonderswanClock, vgm.header.huc6280Clock, vgm.header.msm5205Clock, vgm.header.msm5205Flags, vgm.header.okim6258Clock, vgm.header.okim6258Flags, vgm.header.ym2612Clock, vgm.header.psgClock,
     vgm.header.ymf278bClock, vgm.header.ym3526Clock, vgm.header.ym3812Clock, vgm.header.ymf262Clock, vgm.header.segaPcmClock, vgm.header.segaPcmBankShift, vgm.header.segaPcmBankMask, vgm.header.nesApuClock, vgm.header.gameBoyDmgClock, vgm.header.ym2151Clock, vgm.header.ay8910Clock, vgm.header.ay8910Type, vgm.header.ay8910Flags, vgm.header.y8950Clock, vgm.header.k051649Clock, vgm.header.ym2413Clock, vgm.header.rf5c164Clock, vgm.header.ym2203Clock, vgm.header.ym2608Clock, vgm.header.ym2610Clock]);
 
   if (engine && (currentChipKind !== nextChipKind || engineClockKey !== nextClockKey)) {
@@ -3083,7 +3084,7 @@ async function ensurePlaybackReady(vgm) {
   if (mixedPlaybackParts.some(part => part.kind === 'ym3438')) {
     ym3438ChannelMutes.forEach((muted,ch) => engine.setYm3438ChannelMuted(ch,muted));
   }
-  for (const [id,mutes] of konamiChannelMutes) mutes.forEach((muted,ch) => engine.setPartChannelMuted(id,ch,muted));
+  for (const [id,mutes] of arcadeChannelMutes) mutes.forEach((muted,ch) => engine.setPartChannelMuted(id,ch,muted));
   if (noteishHeader?.rf5c68Clock)rf5c68ChannelMutes.forEach((muted,ch)=>engine.setRf5c68ChannelMuted(ch,muted));
   if (currentChipKind === 'ym2612' && currentHasPcm) rf5c164ChannelMutes.forEach((muted,index) => engine.setRf5c164ChannelMuted(index,muted));
   if (engine.setAdpcmAChannelMuted) adpcmAChannelMutes[currentChipKind].forEach((muted,index) => engine.setAdpcmAChannelMuted(index,muted));
@@ -4046,10 +4047,10 @@ async function loadTrackFile(file, preserveEditor, requestedAt, progress) {
   ym3438ChannelMutes.fill(false);
   rf5c68ChannelMutes.fill(false);
   mixedPlaybackParts = playbackConfiguration?.parts ?? [];
-  konamiChannelMutes.clear();
+  arcadeChannelMutes.clear();
   for (const part of mixedPlaybackParts) {
-    const count = konamiPartChannels(part, playbackConfiguration.header);
-    if (count) konamiChannelMutes.set(part.id,Array(count).fill(false));
+    const count = arcadePartChannels(part, playbackConfiguration.header);
+    if (count) arcadeChannelMutes.set(part.id,Array(count).fill(false));
   }
   if (engine && currentChipKind !== nextChipKind) {
     stopActiveStream();

@@ -430,6 +430,9 @@ export function assertMixerCalibrationSourceFreshness({path,bytes,record,report,
   // RF5C68 and Konami VGM parsing is also outside these direct-chip probes.
   if (path === 'js/ym2612vgm.js' && record?.sha256 === dualVgmRevision.get(path)[0] &&
       sha(bytes) === '48c2ea7c125052e9eb1f9479d97f9ecffc76633a0555e7076022666254947ada') return 'konami-vgm-routing';
+  // The C140 parser also leaves these direct-register programs untouched.
+  if (path === 'js/ym2612vgm.js' && record?.sha256 === dualVgmRevision.get(path)[0] &&
+      sha(bytes) === 'e412183db458f44b869c34b99ea4c79a726f95ba1dc16fc1310cc206a90b9679') return 'c140-vgm-routing';
   const revision = dualVgmRevision.get(path);
   if (revision && record?.sha256 === revision[0] && sha(bytes) === revision[1]) return 'dual-vgm-routing';
   const ym2608Context=createYm2608TimedRevisionReadContext(),ym2608Bytes=ym2608Context.restore(path,bytes);bytes=ym2608Bytes;
