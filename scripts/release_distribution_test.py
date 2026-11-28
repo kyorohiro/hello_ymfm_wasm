@@ -246,6 +246,19 @@ class ReleaseDistributionTests(unittest.TestCase):
         with self.assertRaisesRegex(release.ReleaseError, "do not match"):
             release.ci_records(destination, {**commit, "commit": OTHER_COMMIT}, VERSION)
 
+    def test_analyzer_deb_only_from_next_release(self):
+        self.assertEqual(release.ci_formats("vgm-analyzer", "0.100.8"), release.CI_PLATFORMS)
+        self.assertEqual(release.ci_formats("playground", "0.100.9"), release.CI_PLATFORMS)
+        version = "0.100.9"
+        for platform, suffix in [("windows-x86_64", ".exe"), ("linux-x86_64", ".deb"), ("linux-arm64", ".deb")]:
+            self.artifact(f"download/tetorica-vgm-analyzer-{platform}/Analyzer_{version}_{platform}{suffix}", b"installer")
+        destination = self.root / "verified"
+        destination.mkdir()
+        records = release.gather_installers(self.root / "download", destination, version, "vgm-analyzer")
+        self.assertEqual(set(records), {"win-x64", "linux-x64-deb", "linux-arm64-deb"})
+        release.write_state(destination / "artifacts.json", {"commit": COMMIT, "version": version, "files": records})
+        self.assertEqual(set(release.ci_records(destination, {"id": "vgm-analyzer", "commit": COMMIT}, version)), set(records))
+
     def test_gather_rejects_installer_from_another_version(self):
         sources, destination = self.desktop_artifacts()
         original = Path(sources["linux-arm64"]["path"])

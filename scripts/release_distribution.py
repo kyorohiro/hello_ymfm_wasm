@@ -304,16 +304,23 @@ def desktop_ci(version, push, wait, *, batch=None):
             run(*command, capture=False)
             install = Path(stage) / "verified"
             install.mkdir()
-            records = gather_installers(directory_arg, install, version)
+            records = gather_installers(directory_arg, install, version, product["id"])
             write_state(install / "artifacts.json", {
                 "commit": product["commit"], "version": version, "run": row["url"], "files": records,
             })
             install.rename(target)
 
 
-def gather_installers(download, destination, version):
+def ci_formats(product_id, version):
+    if product_id == "vgm-analyzer" and tuple(map(int, version.split("."))) > (0, 100, 8):
+        return {platform: {suffix: channel for suffix, channel in formats.items() if suffix != ".AppImage"}
+                for platform, formats in CI_PLATFORMS.items()}
+    return CI_PLATFORMS
+
+
+def gather_installers(download, destination, version, product_id=None):
     records = {}
-    for platform, suffixes in CI_PLATFORMS.items():
+    for platform, suffixes in ci_formats(product_id, version).items():
         sources = [path for path in download.iterdir()
                    if path.name.startswith("tetorica-") and path.name.endswith("-" + platform)]
         if len(sources) != 1:
@@ -333,7 +340,7 @@ def gather_installers(download, destination, version):
 
 def ci_records(target, product, version):
     evidence = read_json(target / "artifacts.json")
-    expected = {channel: f"{channel}{suffix}" for files in CI_PLATFORMS.values()
+    expected = {channel: f"{channel}{suffix}" for files in ci_formats(product["id"], version).values()
                 for suffix, channel in files.items()}
     if (evidence["commit"], evidence["version"]) != (product["commit"], version) or set(evidence["files"]) != set(expected):
         raise ReleaseError(f"CI artifacts do not match {product['id']} {version}.")
@@ -436,7 +443,7 @@ def github_itch_installers(product, version, folder):
         raise ReleaseError(f"Publish {repo} {tag} on GitHub first.")
     assets = gh_json("api", f"repos/{repo}/releases/{release['databaseId']}")["assets"]
     suffixes = {channel: ".dmg" for _, channel in MAC_DMG_CHANNELS}
-    suffixes.update({channel: suffix for files in CI_PLATFORMS.values() for suffix, channel in files.items()})
+    suffixes.update({channel: suffix for files in ci_formats(product["id"], version).values() for suffix, channel in files.items()})
     names = {channel: desktop_installer_name(product, version, channel, suffix)
              for channel, suffix in suffixes.items()}
     if sorted(asset["name"] for asset in assets) != sorted([*names.values(), "SHA256SUMS"]):
