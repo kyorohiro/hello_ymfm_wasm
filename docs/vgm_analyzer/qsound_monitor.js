@@ -7,30 +7,38 @@ import {drawSampleWave,drawLoopRegion} from '../synth-cps2/bank-wave.js';
 
 // Replay timestamped register and ROM writes at the audible head. Without
 // rendering frames, voice.address retains the last programmed Start register.
-export function createQSoundCursor(bytes){
+export function createQSoundCursor(bytes,observer){
   const parser=new Ym2612VGM(bytes,{logger:null});
   const chip=new QSoundPcm(new Uint8Array(),44100);
   let next=0,loopStart=-1,revision=0;
   const hits=Array(3).fill(null);
   const pcmTickRate=QSOUND_PCM_RATE*parser.header.qsoundClock/4_000_000;
-  let ranges=[],shared=false;
+  let ranges=[],shared=false,pcmChanged=false;
   return {chip,hits,pcmTickRate,get romRanges(){return ranges;},get revision(){return revision;},
-    seek(target,looping){
+    seek(target,looping,budget=32768){
       for(let count=0;next<=target;count++){
         if(parser.ended){
           if(!looping || loopStart<0 || next<=loopStart)break;
           parser.position=parser.header.loopOffset;parser.ended=false;
         }
-        if(count>=32768)return false;
+        if(count>=budget)return false;
         if(parser.hasLoop() && parser.position===parser.header.loopOffset)loopStart=next;
         const e=parser.step();
-        if(e.type==='wait')next+=e.samples;
+        if(e.type==='wait'){
+          if(observer && pcmChanged && e.samples>0){
+            if(observer.pcm(next))shared=true;
+            pcmChanged=false;
+          }
+          next+=e.samples;
+        }
         else if(e.type==='qsound-write'){
           chip.writeRegister(e.register,e.value);
+          if(e.register<0x80)pcmChanged=true;
           const index=e.register-0xd6;
           if(index>=0 && index<3 && e.value){
             const {bank,start,end,volume}=chip.adpcm[index];
             hits[index]={bank,start,end,volume,rom:chip.rom,ranges,rate:pcmTickRate/3,time:next};
+            observer?.adpcm(hits[index]);
             shared=true;
           }
         }
@@ -45,7 +53,7 @@ export function createQSoundCursor(bytes){
             if(last && last[1]>=range[0])last[1]=Math.max(last[1],range[1]);
             else merged.push([...range]);
           }
-          ranges=merged;
+          ranges=merged;pcmChanged=true;
           chip.rom.set(e.data,e.offset);revision++;
         }
       }
@@ -78,12 +86,12 @@ export function pcmAuditionRange(cursor,channel){
   const start=v.address&65535,end=v.end&65535,length=(end-start)&65535;
   if(!v.rate || !length || !pcmTickRate)return null;
   const repeat=v.loop&65535,frames=Math.max(length,repeat);
-  const origin=(end-frames)&65535,base=v.bank*65536;
+  const origin=(end-frames)&65535,base=v.bank*65536,rom=chip.rom;
   const first=Math.min(frames,65536-origin);
   const covered=(at,count)=>!count || romRanges.some(([lo,hi])=>lo<=at && at+count<=hi);
   if(!covered(base+origin,first) || !covered(base,frames-first))return null;
   return {frames,offset:frames-length,repeat,samplesPerSecond:v.rate*pcmTickRate/4096,
-    sampleAt:i=>((chip.rom[base+((origin+i)&65535)]<<24)>>24)/128};
+    sampleAt:i=>((rom[base+((origin+i)&65535)]<<24)>>24)/128};
 }
 
 export function mountQSoundMonitor(root){

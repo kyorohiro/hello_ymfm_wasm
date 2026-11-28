@@ -104,6 +104,7 @@ gameboy_notes.js
 huc6280_notes.js
 wonderswan_notes.js
 qsound_monitor.js
+qsound_instruments.js
 qsound_preview.js
 pokey_playback.js
 pokey_notes.js

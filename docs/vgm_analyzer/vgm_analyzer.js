@@ -1,3 +1,4 @@
+import {mountQSoundInstruments} from './qsound_instruments.js';
 import {mountQSoundMonitor} from './qsound_monitor.js';
 import {mountOki6295Monitor} from './oki6295_monitor.js';
 import {mountFm2612VoiceView,mountOpmEnvelope} from './fm2612_voice_view.js?v=opn-channels-1';
@@ -4889,8 +4890,14 @@ function configureChipMonitorTabs() {
 
 const instrumentTabs = document.getElementById('instrumentChipTabs');
 instrumentTabs.addEventListener('keydown', navigateTabList);
+const qsoundInstruments=mountQSoundInstruments(document.getElementById('qsoundInstrumentPanel'),sample=>{
+  if(player?.isPlaying())pauseButton.click();
+  seekSelection=sample;timelineSelectionPending=true;
+  songTimeline.cursor(sample,false);updateSeekPosition();requestChannelMonitorRender();
+});
 const gbInstrumentViews = [];
 function resetInstrumentTabs() {
+  qsoundInstruments.reset();
   for (const view of gbInstrumentViews) view.reset();
   gbInstrumentViews.length = 0;
   instrumentTabs.replaceChildren();
@@ -4915,6 +4922,8 @@ function configureInstrumentTabs(vgm, buffer, filename) {
       kind === 'ym2610' && (header.ym2610Clock & 0x80000000) ? 'YM2610B' : kind.toUpperCase(),
     panel:kind === 'ym2151' ? 'opmInfoPanel' : oplKinds.includes(kind) ? 'sbiInfoPanel' : 'tfiInfoPanel'
   }));
+  if(currentChipKind==='qsound' && header.qsoundClock)
+    entries.push({kind:'qsound',label:'QSound',panel:'qsoundInstrumentPanel'});
   for (const entry of [...entries]) {
     if (opns.includes(entry.kind) && (header[entry.kind+'Clock'] & 0x40000000)) {
       entries.splice(entries.indexOf(entry)+1,0,{...entry,label:entry.label+' 2',instance:entry.kind+'-2'});
@@ -5020,7 +5029,8 @@ function setOutputTab(tabName) {
   const kind = tfiInfoTab.dataset?.instrumentKind ?? currentChipKind;
   const gb = kind === 'gameboy';
   const oplInstrument = ['ym3526','ym3812','y8950','ymf262','ymf278b'].includes(kind);
-  tfiInfo.setVisible(instrument && !gb && kind !== 'ym2151' && !oplInstrument);
+  if(currentChipKind==='qsound')qsoundInstruments.show(instrument && kind==='qsound',currentBuffer);
+  tfiInfo.setVisible(instrument && kind!=='qsound' && !gb && kind !== 'ym2151' && !oplInstrument);
   opmInfo.setVisible(instrument && kind === 'ym2151');
   sbiInfo.setVisible(instrument && oplInstrument);
   document.getElementById('instrumentPanel').hidden = !instrument;
