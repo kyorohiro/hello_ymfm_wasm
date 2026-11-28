@@ -18,3 +18,17 @@ test('accepted starts retain the sample, attenuation and original ROM across ban
   assert.equal(second.bytes()[0],0xbb);
   assert.equal(c.chip.voices[1].playing,false);
 });
+
+test('instrument export preserves the trigger-time ROM image and full inclusive sample',async()=>{
+  const {scanOkiInstruments,okiSampleWav}=await import('./oki6295_instruments.js');
+  const scan=scanOkiInstruments(bankedSong());
+  while(!scan.step()){}
+  const [a,b]=scan.items;
+  assert.equal(scan.items.length,2);
+  assert.deepEqual([a.time,b.time,a.start,b.stop,b.address],[0,4410,1024,2047,0x40400]);
+  assert.equal(b.rom.length,0x80000);assert.equal(b.rom[0x40400],0xbb);
+  assert.equal(b.rom[0x50000],255);
+  const wav=okiSampleWav(b);
+  assert.equal(wav.length,44+1024*2*2);
+  assert.deepEqual(wav,okiSampleWav({...b,attenuation:8}));
+});

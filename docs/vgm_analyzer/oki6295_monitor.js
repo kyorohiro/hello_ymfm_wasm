@@ -7,7 +7,7 @@ import {encodeStereoWav} from './vgm_wav.js';
 
 // Follow the audible cursor independently of the player's queued writes. Only
 // advance the ADPCM cursors here. Decode a waveform when a voice is inspected.
-export function createOki6295Cursor(buffer) {
+export function createOki6295Cursor(buffer, onHit) {
   const parser = new Ym2612VGM(buffer, {logger:null});
   const chip = new Oki6295AudioEngine({clock:parser.header.okim6295Clock});
   const hits = Array(4).fill(null);
@@ -52,8 +52,10 @@ export function createOki6295Cursor(buffer) {
       const supplied = memory;
       sharedRom = true;
       hits[i] = {sample, attenuation, time, rate:chip.clock / (chip.pin7 ? 132 : 165),
-        address:mapping.romOffset(start),
+        start,stop:start+count/2-1,address:mapping.romOffset(start),rom:mapping.rom,
+        memory:supplied,bank:mapping.bank,nmkMode:mapping.nmkMode,nmkBanks:mapping.nmkBanks,
         bytes:() => supplied.sampleBytes(mapping, sample * 8, 6) && supplied.sampleBytes(mapping, start, count / 2)};
+      onHit?.(hits[i]);
     });
   }
 
@@ -73,7 +75,7 @@ export function createOki6295Cursor(buffer) {
         else if (!event.chipIndex && event.type === 'okim6295-write') command(event.register, event.value);
       }
       if (budget < 0) return false;
-      advance(target);
+      if(Number.isFinite(target))advance(target);
       return true;
     }};
 }

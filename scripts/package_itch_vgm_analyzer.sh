@@ -88,6 +88,8 @@ source_mutes.js
 msx_mutes.js
 opm_monitor.js
 oki6295_monitor.js
+oki6295_instruments.js
+sample_instruments.js
 opm_export.js
 opm_mml.js
 mdx_export.js
@@ -372,7 +374,7 @@ cp "${ROOT_DIR}/docs/synth-cps2/bank-wave.js" "${STAGE_DIR}/synth-cps2/"
 perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./synth-cps2/#./synth-cps2/#g; s#\.\./synth-cps1/#./synth-cps1/#g' "${STAGE_DIR}/qsound_monitor.js"
 mkdir -p "${STAGE_DIR}/synth-cps1"
 cp "${ROOT_DIR}/docs/synth-cps1/song-samples.js" "${ROOT_DIR}/docs/synth-cps1/sample-view.js" "${STAGE_DIR}/synth-cps1/"
-perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./synth-cps1/#./synth-cps1/#g' "${STAGE_DIR}/oki6295_monitor.js"
+perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./synth-cps1/#./synth-cps1/#g' "${STAGE_DIR}/oki6295_monitor.js" "${STAGE_DIR}/oki6295_instruments.js"
 
 # vgi.js is shared with the web runtime; docs/js/vgi.js is a source-tree
 # re-export, while the standalone analyzer package needs the implementation.

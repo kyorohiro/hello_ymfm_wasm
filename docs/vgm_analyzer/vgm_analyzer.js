@@ -1,3 +1,4 @@
+import {mountOkiInstruments} from './oki6295_instruments.js';
 import {mountQSoundInstruments} from './qsound_instruments.js';
 import {mountQSoundMonitor} from './qsound_monitor.js';
 import {mountOki6295Monitor} from './oki6295_monitor.js';
@@ -4890,14 +4891,16 @@ function configureChipMonitorTabs() {
 
 const instrumentTabs = document.getElementById('instrumentChipTabs');
 instrumentTabs.addEventListener('keydown', navigateTabList);
-const qsoundInstruments=mountQSoundInstruments(document.getElementById('qsoundInstrumentPanel'),sample=>{
+function jumpToSampleUse(sample){
   if(player?.isPlaying())pauseButton.click();
   seekSelection=sample;timelineSelectionPending=true;
   songTimeline.cursor(sample,false);updateSeekPosition();requestChannelMonitorRender();
-});
+}
+const qsoundInstruments=mountQSoundInstruments(document.getElementById('qsoundInstrumentPanel'),jumpToSampleUse);
+const okiInstruments=mountOkiInstruments(document.getElementById('okiInstrumentPanel'),jumpToSampleUse);
 const gbInstrumentViews = [];
 function resetInstrumentTabs() {
-  qsoundInstruments.reset();
+  qsoundInstruments.reset();okiInstruments.reset();
   for (const view of gbInstrumentViews) view.reset();
   gbInstrumentViews.length = 0;
   instrumentTabs.replaceChildren();
@@ -4922,6 +4925,8 @@ function configureInstrumentTabs(vgm, buffer, filename) {
       kind === 'ym2610' && (header.ym2610Clock & 0x80000000) ? 'YM2610B' : kind.toUpperCase(),
     panel:kind === 'ym2151' ? 'opmInfoPanel' : oplKinds.includes(kind) ? 'sbiInfoPanel' : 'tfiInfoPanel'
   }));
+  if((header.okim6295Clock & 0x3fffffff) && !(header.okim6295Clock & 0x40000000))
+    entries.push({kind:'okim6295',label:'MSM6295',panel:'okiInstrumentPanel'});
   if(currentChipKind==='qsound' && header.qsoundClock)
     entries.push({kind:'qsound',label:'QSound',panel:'qsoundInstrumentPanel'});
   for (const entry of [...entries]) {
@@ -5030,7 +5035,9 @@ function setOutputTab(tabName) {
   const gb = kind === 'gameboy';
   const oplInstrument = ['ym3526','ym3812','y8950','ymf262','ymf278b'].includes(kind);
   if(currentChipKind==='qsound')qsoundInstruments.show(instrument && kind==='qsound',currentBuffer);
-  tfiInfo.setVisible(instrument && kind!=='qsound' && !gb && kind !== 'ym2151' && !oplInstrument);
+  if(noteishHeader.okim6295Clock && tfiInfoTab.dataset?.instrumentKind)
+    okiInstruments.show(instrument && kind==='okim6295',currentBuffer);
+  tfiInfo.setVisible(instrument && kind!=='okim6295' && kind!=='qsound' && !gb && kind !== 'ym2151' && !oplInstrument);
   opmInfo.setVisible(instrument && kind === 'ym2151');
   sbiInfo.setVisible(instrument && oplInstrument);
   document.getElementById('instrumentPanel').hidden = !instrument;

@@ -81,3 +81,15 @@ export function encodeStereoWav(left,right,sampleRate) {
   const data=encodePcm16(left,right,left.length),bytes=new Uint8Array(44+data.length);
   bytes.set(wavHeader(left.length,sampleRate));bytes.set(data,44);return bytes;
 }
+
+export function encodeMonoSampleWav(length,hz,sampleAt){
+  const bytes=new Uint8Array(44+length*2),view=new DataView(bytes.buffer);
+  const tag=(at,name)=>bytes.set(new TextEncoder().encode(name),at);
+  const word=(at,value)=>view.setUint32(at,value,true);
+  tag(0,'RIFF');word(4,bytes.length-8);tag(8,'WAVE');tag(12,'fmt ');word(16,16);
+  view.setUint16(20,1,true);view.setUint16(22,1,true);
+  word(24,hz);word(28,hz*2);view.setUint16(32,2,true);view.setUint16(34,16,true);
+  tag(36,'data');word(40,length*2);
+  for(let i=0;i<length;i++)view.setInt16(44+i*2,sampleAt(i)*32768,true);
+  return bytes;
+}

@@ -1,7 +1,8 @@
+import {mountSampleInstruments,saveFile} from './sample_instruments.js';
 // SPDX-License-Identifier: BSD-3-Clause
 import {createQSoundCursor,decodeQSoundHit,pcmAuditionRange} from './qsound_monitor.js';
 import {createStoredZipBytes} from './stored_zip.js';
-import {encodeStereoWav} from './vgm_wav.js';
+import {encodeStereoWav,encodeMonoSampleWav} from './vgm_wav.js';
 
 // Observe complete PCM settings only after all writes at the same VGM tick.
 // A new ROM revision may replace the bytes at a previously used address.
@@ -71,16 +72,7 @@ export function downloadInstrumentWav(item){
     length=range.frames-range.offset;hz=Math.round(item.sourceRate);
     sampleAt=i=>range.sampleAt(range.offset+i);
   }
-  const bytes=new Uint8Array(44+length*2),view=new DataView(bytes.buffer);
-  const tag=(at,name)=>bytes.set(new TextEncoder().encode(name),at);
-  const word=(at,value)=>view.setUint32(at,value,true);
-  tag(0,'RIFF');word(4,bytes.length-8);tag(8,'WAVE');tag(12,'fmt ');word(16,16);
-  view.setUint16(20,1,true);view.setUint16(22,1,true);
-  word(24,hz);word(28,hz*2);view.setUint16(32,2,true);view.setUint16(34,16,true);
-  tag(36,'data');word(40,length*2);
-  for(let i=0;i<length;i++)view.setInt16(44+i*2,sampleAt(i)*32768,true);
-  return bytes;
-}
+  return encodeMonoSampleWav(length,hz,sampleAt);}
 
 const hex=n=>n.toString(16).padStart(4,'0');
 
@@ -107,71 +99,14 @@ export function instrumentBankZip(items,bank){
   return createStoredZipBytes(files);
 }
 
-function saveFile(bytes,name,type){
-  const link=document.createElement('a');
-  link.href=URL.createObjectURL(new Blob([bytes],{type}));
-  link.download=name;
-  document.body.append(link);link.click();link.remove();
-  setTimeout(()=>URL.revokeObjectURL(link.href),1000);
-}
-
 export function mountQSoundInstruments(root,jump){
-  root.innerHTML='<label>Instrument <select></select></label> <button type="button">Audition</button> <button type="button">Download WAV</button> <button type="button">Download bank ZIP</button> <button type="button">Go to first use</button><p role="status"></p><audio controls hidden></audio>';
-  const select=root.querySelector('select'),[play,download,bankZip,go]=root.querySelectorAll('button');
-  const audio=root.querySelector('audio'),status=root.querySelector('p');
-  let scan=null,done=false,timer,url=null,token=0;
-  function stop(){
-    token++;
-    if(url){audio.pause();audio.removeAttribute('src');audio.load();URL.revokeObjectURL(url);url=null;}
-    audio.hidden=true;
-  }
-  function reset(){
-    clearTimeout(timer);stop();scan=null;done=false;root.hidden=true;
-    select.replaceChildren();select.disabled=play.disabled=download.disabled=bankZip.disabled=go.disabled=true;status.textContent='';
-  }
-  function read(){
-    try{
-      done=scan.step();
-      if(!done){timer=setTimeout(read,0);return;}
-      const hex=n=>n.toString(16).padStart(4,'0').toUpperCase();
-      for(const [i,item] of scan.items.entries()){
-        const seconds=(item.time/44100).toFixed(3);
-        const settings=item.kind==='PCM'?' · Rate '+item.rate+' · Loop '+item.loop:'';
-        select.add(new Option(item.kind+' · Bank '+hex(item.bank)+' · '+hex(item.start)+'–'+hex(item.end)+settings+' · '+seconds+' s',i));
-      }
-      select.disabled=play.disabled=download.disabled=bankZip.disabled=go.disabled=!scan.items.length;
-      status.textContent=scan.items.length?'':'No instruments found.';
-    }catch(error){done=true;status.textContent=error.message;}
-  }
-  select.onchange=()=>{stop();status.textContent='';};
-  play.onclick=async()=>{
-    stop();const id=token;
-    try{
-      const wav=instrumentWav(scan.items[select.selectedIndex]);
-      if(!wav){status.textContent='Incomplete ROM data';return;}
-      url=URL.createObjectURL(new Blob([wav],{type:'audio/wav'}));
-      audio.src=url;audio.hidden=false;await audio.play();
-    }catch(error){if(id===token)status.textContent=error.message;}
-  };
-  download.onclick=()=>{
-    const item=scan.items[select.selectedIndex];
-    const wav=downloadInstrumentWav(item);
-    if(!wav){status.textContent='Incomplete ROM data';return;}
-    saveFile(wav,wavName(item,select.selectedIndex),'audio/wav');
-  };
-  bankZip.onclick=()=>{
-    const {bank}=scan.items[select.selectedIndex];
-    try{
-      saveFile(instrumentBankZip(scan.items,bank),'qsound-bank'+hex(bank)+'.zip','application/zip');
-      status.textContent='';
-    }catch(error){status.textContent=error.message;}
-  };
-  go.onclick=()=>{stop();jump(scan.items[select.selectedIndex].time);};
-  reset();
-  return {reset,show(visible,bytes){
-    clearTimeout(timer);root.hidden=!visible;
-    if(!visible){stop();return;}
-    if(!scan){scan=scanQSoundInstruments(bytes);status.textContent='Reading QSound instruments…';}
-    if(!done)timer=setTimeout(read,0);
-  }};
+  return mountSampleInstruments(root,jump,{
+    name:'QSound',scan:scanQSoundInstruments,audition:instrumentWav,wav:downloadInstrumentWav,wavName,
+    label:item=>{
+      const settings=item.kind==='PCM'?' · Rate '+item.rate+' · Loop '+item.loop:'';
+      return item.kind+' · Bank '+hex(item.bank)+' · '+hex(item.start)+'–'+hex(item.end)+settings;
+    },
+    extraLabel:'Download bank ZIP',
+    extra:(items,item)=>saveFile(instrumentBankZip(items,item.bank),'qsound-bank'+hex(item.bank)+'.zip','application/zip'),
+  });
 }
