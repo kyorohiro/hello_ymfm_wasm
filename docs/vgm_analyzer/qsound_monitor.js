@@ -12,9 +12,9 @@ export function createQSoundCursor(bytes){
   const chip=new QSoundPcm(new Uint8Array(),44100);
   let next=0,loopStart=-1,revision=0;
   const hits=Array(3).fill(null);
-  const rate=QSOUND_PCM_RATE*parser.header.qsoundClock/4_000_000/3;
+  const pcmTickRate=QSOUND_PCM_RATE*parser.header.qsoundClock/4_000_000;
   let ranges=[],shared=false;
-  return {chip,hits,get revision(){return revision;},
+  return {chip,hits,pcmTickRate,get romRanges(){return ranges;},get revision(){return revision;},
     seek(target,looping){
       for(let count=0;next<=target;count++){
         if(parser.ended){
@@ -30,7 +30,7 @@ export function createQSoundCursor(bytes){
           const index=e.register-0xd6;
           if(index>=0 && index<3 && e.value){
             const {bank,start,end,volume}=chip.adpcm[index];
-            hits[index]={bank,start,end,volume,rom:chip.rom,ranges,rate,time:next};
+            hits[index]={bank,start,end,volume,rom:chip.rom,ranges,rate:pcmTickRate/3,time:next};
             shared=true;
           }
         }
@@ -72,19 +72,79 @@ export function decodeQSoundHit(hit,columns=768){
   return {pcm,min,max};
 }
 
+// The first pass starts at Start; later passes may loop back before Start.
+export function pcmAuditionRange(cursor,channel){
+  const {chip,romRanges,pcmTickRate}=cursor,v=chip.voices[channel];
+  const start=v.address&65535,end=v.end&65535,length=(end-start)&65535;
+  if(!v.rate || !length || !pcmTickRate)return null;
+  const repeat=v.loop&65535,frames=Math.max(length,repeat);
+  const origin=(end-frames)&65535,base=v.bank*65536;
+  const first=Math.min(frames,65536-origin);
+  const covered=(at,count)=>!count || romRanges.some(([lo,hi])=>lo<=at && at+count<=hi);
+  if(!covered(base+origin,first) || !covered(base,frames-first))return null;
+  return {frames,offset:frames-length,repeat,samplesPerSecond:v.rate*pcmTickRate/4096,
+    sampleAt:i=>((chip.rom[base+((origin+i)&65535)]<<24)>>24)/128};
+}
+
 export function mountQSoundMonitor(root){
-  root.innerHTML='<div class="fm-channels" role="group" aria-label="QSound voice type"><button type="button" aria-pressed="true">PCM</button><button type="button" aria-pressed="false">ADPCM</button></div><div class="fm-channels" role="group" aria-label="QSound PCM channel"></div><p></p><canvas width="768" height="112" style="width:100%;max-width:48rem;background:#102c43" aria-label="Selected PCM range with loop region" hidden></canvas><audio controls aria-label="Audition last ADPCM hit" hidden></audio>';
+  root.innerHTML='<div class="fm-channels" role="group" aria-label="QSound voice type"><button type="button" aria-pressed="true">PCM</button><button type="button" aria-pressed="false">ADPCM</button></div><div class="fm-channels" role="group" aria-label="QSound PCM channel"></div><p></p><canvas width="768" height="112" style="width:100%;max-width:48rem;background:#102c43" aria-label="Selected PCM range with loop region" hidden></canvas><button type="button" class="pcm-audition" style="touch-action:none" hidden>Hold to audition</button><audio controls aria-label="Audition last ADPCM hit" hidden></audio>';
   const [modes,group]=root.querySelectorAll('div'),caption=root.querySelector('p'),canvas=root.querySelector('canvas');
   let buffer,cursor,position=0,loop=false,selected=0,previous='',failure=false;
   const audio=root.querySelector('audio');
   let adpcm=false,voice=0,playing=false,url=null;
+  const hold=root.querySelector('.pcm-audition');
+  let context=null,source=null;
+  function stopPcm(){
+    if(!source)return;
+    source.stop();source.disconnect();source=null;
+    hold.setAttribute('aria-pressed','false');
+  }
+  function startPcm(){
+    if(source || hold.disabled || hold.hidden || playing || !cursor)return;
+    const range=pcmAuditionRange(cursor,selected);
+    if(!range)return;
+    const Context=window.AudioContext || window.webkitAudioContext;
+    try{
+      context??=new Context();
+      const hz=context.sampleRate,buffer=context.createBuffer(1,range.frames,hz);
+      const samples=buffer.getChannelData(0);
+      for(let i=0;i<samples.length;i++)samples[i]=range.sampleAt(i)*0.35;
+      const node=context.createBufferSource();
+      node.buffer=buffer;node.playbackRate.value=range.samplesPerSecond/hz;
+      node.loop=range.repeat>0;
+      node.loopStart=(range.frames-range.repeat)/hz;node.loopEnd=range.frames/hz;
+      node.connect(context.destination);
+      node.onended=()=>{
+        if(source===node){node.disconnect();source=null;hold.setAttribute('aria-pressed','false');}
+      };
+      source=node;
+      node.start(0,range.offset/hz);hold.setAttribute('aria-pressed','true');
+      context.resume().catch(error=>{
+        if(source===node){stopPcm();caption.textContent=error.message;}
+      });
+    }catch(error){stopPcm();caption.textContent=error.message;}
+  }
+  hold.setAttribute('aria-pressed','false');
+  hold.onpointerdown=event=>{
+    if(event.button!==0 || !event.isPrimary)return;
+    hold.setPointerCapture(event.pointerId);startPcm();
+  };
+  hold.onpointerup=hold.onpointercancel=hold.onlostpointercapture=hold.onblur=stopPcm;
+  hold.onkeydown=event=>{
+    if(event.key!==' ' && event.key!=='Enter')return;
+    event.preventDefault();if(!event.repeat)startPcm();
+  };
+  hold.onkeyup=event=>{
+    if(event.key===' ' || event.key==='Enter'){event.preventDefault();stopPcm();}
+  };
+  window.addEventListener('blur',stopPcm);
   function clearAudio(){
     if(!url)return;
     audio.pause();audio.removeAttribute('src');audio.load();audio.hidden=true;
     URL.revokeObjectURL(url);url=null;
   }
   function selectMode(value){
-    adpcm=value;previous='';clearAudio();
+    adpcm=value;previous='';clearAudio();stopPcm();hold.hidden=true;
     modes.children[0].setAttribute('aria-pressed',String(!adpcm));
     modes.children[1].setAttribute('aria-pressed',String(adpcm));
     group.setAttribute('aria-label',adpcm?'QSound ADPCM voice':'QSound PCM channel');
@@ -102,6 +162,7 @@ export function mountQSoundMonitor(root){
   selectMode(false);
   const hex=n=>'0x'+n.toString(16).toUpperCase().padStart(4,'0');
   function render(target,looping,active=false){
+    if(active || target!==position)stopPcm();
     playing=active;
     if(!buffer || failure)return;
     try{
@@ -112,7 +173,7 @@ export function mountQSoundMonitor(root){
         if(button.getAttribute('aria-pressed')!==pressed)button.setAttribute('aria-pressed',pressed);
       });
       if(!cursor.seek(target,loop)){
-        clearAudio();caption.textContent='Reading QSound commands…';canvas.hidden=true;previous='';return;
+        clearAudio();hold.hidden=true;caption.textContent='Reading QSound commands…';canvas.hidden=true;previous='';return;
       }
       if(adpcm){
         const hit=cursor.hits[voice];
@@ -134,12 +195,13 @@ export function mountQSoundMonitor(root){
       const {chip}=cursor,v=chip.voices[selected];
       const start=v.address&65535,end=v.end&65535,length=(end-start)&65535,repeat=v.loop&65535;
       const configured=chip.lastWrites[selected*8+5]>=0;
-      const key=[selected,configured,v.bank,start,end,repeat,v.rate,cursor.revision].join(',');
+      const key=[selected,configured,v.bank,start,end,repeat,v.rate,cursor.revision,active].join(',');
       if(key===previous)return;
-      previous=key;canvas.hidden=true;
+      previous=key;canvas.hidden=true;stopPcm();hold.hidden=true;
       if(!configured){caption.textContent='No PCM range configured on CH'+(selected+1)+'.';return;}
       const base=v.bank*65536,first=Math.min(length,65536-start);
       caption.textContent='Bank '+hex(v.bank)+' · Start '+hex(start)+' · End '+hex(end)+' (exclusive) · Loop '+(repeat?hex((end-repeat)&65535)+' ('+repeat+' bytes)':'off')+' · Rate '+v.rate;
+      if(!v.rate)caption.textContent+=' · Stopped at this position';
       if(!length)return;
       if(base+start+first>chip.rom.length || base+length-first>chip.rom.length){
         caption.textContent+=' · Range outside loaded ROM';return;
@@ -152,10 +214,14 @@ export function mountQSoundMonitor(root){
       drawSampleWave(canvas,{kind:'PCM',pcm,length});
       canvas.setAttribute('aria-label','Selected PCM range with loop region');
       drawLoopRegion(canvas,start,length,end,repeat);
-    }catch(error){failure=true;caption.textContent=error.message;canvas.hidden=true;}
+      hold.hidden=active;
+      hold.disabled=!pcmAuditionRange(cursor,selected);
+      if(!active && v.rate && hold.disabled)caption.textContent+=' · Incomplete ROM data';
+    }catch(error){stopPcm();hold.hidden=true;failure=true;caption.textContent=error.message;canvas.hidden=true;}
   }
-  return {render,hide(){if(!audio.paused)audio.pause();},load(bytes){
+  return {render,hide(){stopPcm();if(!audio.paused)audio.pause();},load(bytes){
     if(buffer===bytes)return;
+    stopPcm();if(context){void context.close();context=null;}
     clearAudio();voice=0;playing=false;selectMode(false);buffer=bytes;cursor=null;previous='';selected=position=0;failure=false;loop=false;canvas.hidden=true;caption.textContent='';
   }};
 }
