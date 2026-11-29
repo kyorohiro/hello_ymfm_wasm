@@ -85,6 +85,7 @@ oki6258_samples.js
 dac_samples.js
 pwm_samples.js
 opn_adpcm_monitor.js
+opn_adpcm_a_waves.js
 opn_channel_mutes.js
 psg_monitor.js
 rf5c164_monitor.js
@@ -196,6 +197,7 @@ opn_runtime_synth.js
 opn_ssg_retained.js
 ssgsynth.js
 adpcm_b_sample.js
+adpcm_a_sample.js
 y8950_adpcm_preview.js
 playground_audition_guard.js
 playground_performance_queue.js
@@ -409,7 +411,7 @@ cp "${ROOT_DIR}/docs/synth-cps2/bank-wave.js" "${STAGE_DIR}/synth-cps2/"
 perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./synth-cps2/#./synth-cps2/#g; s#\.\./synth-cps1/#./synth-cps1/#g' "${STAGE_DIR}/qsound_monitor.js"
 mkdir -p "${STAGE_DIR}/synth-cps1"
 cp "${ROOT_DIR}/docs/synth-cps1/song-samples.js" "${ROOT_DIR}/docs/synth-cps1/sample-view.js" "${STAGE_DIR}/synth-cps1/"
-perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./synth-cps1/#./synth-cps1/#g' "${STAGE_DIR}/oki6295_monitor.js" "${STAGE_DIR}/oki6295_instruments.js" "${STAGE_DIR}/rf5c68_monitor.js" "${STAGE_DIR}/pcm_monitor_cursor.js" "${STAGE_DIR}/msm5205_monitor.js" "${STAGE_DIR}/y8950_adpcm_monitor.js" "${STAGE_DIR}/stream_monitor_cursor.js" "${STAGE_DIR}/c140_monitor.js" "${STAGE_DIR}/c352_monitor.js" "${STAGE_DIR}/k053260_monitor.js" "${STAGE_DIR}/k054539_monitor.js" "${STAGE_DIR}/segapcm_monitor.js"
+perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./synth-cps1/#./synth-cps1/#g' "${STAGE_DIR}/opn_adpcm_a_waves.js" "${STAGE_DIR}/ymf278b_pcm_monitor.js" "${STAGE_DIR}/oki6295_monitor.js" "${STAGE_DIR}/oki6295_instruments.js" "${STAGE_DIR}/rf5c68_monitor.js" "${STAGE_DIR}/pcm_monitor_cursor.js" "${STAGE_DIR}/msm5205_monitor.js" "${STAGE_DIR}/y8950_adpcm_monitor.js" "${STAGE_DIR}/stream_monitor_cursor.js" "${STAGE_DIR}/c140_monitor.js" "${STAGE_DIR}/c352_monitor.js" "${STAGE_DIR}/k053260_monitor.js" "${STAGE_DIR}/k054539_monitor.js" "${STAGE_DIR}/segapcm_monitor.js"
 
 # vgi.js is shared with the web runtime; docs/js/vgi.js is a source-tree
 # re-export, while the standalone analyzer package needs the implementation.

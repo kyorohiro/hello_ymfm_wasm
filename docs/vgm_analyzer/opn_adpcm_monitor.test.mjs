@@ -63,3 +63,23 @@ test('OPNA links the external Delta-T start and clears it for CPU, recording or 
   write(12,3); write(13,0); write(0,0xa0,120);
   assert.equal(state.lastTriggers[6],null);
 });
+
+test('ADPCM-A last hits retain their ROM version across stops, ROM patches, chip selection and seek',async()=>{
+  const {createAdpcmAHitCursor}=await import('./opn_adpcm_a_waves.js');
+  const block=(chip,offset,length,byte)=>[0x67,0x66,0x82,(8+length)&255,(8+length)>>8,0,chip?128:0,
+    0,1,0,0,offset,0,0,0,...Array(length).fill(byte)];
+  const commands=[...block(0,0,128,1),0x59,0,1,0x70,
+    ...block(0,128,128,2),0x59,0,3,...block(1,0,256,7),0xa9,0,1,0x70,
+    ...block(0,0,128,3),0x59,0,0x81,0x70,0x59,0,1,0x70,0x66];
+  const bytes=Buffer.alloc(256+commands.length);
+  bytes.write('Vgm ');bytes.writeUInt32LE(bytes.length-4,4);bytes.writeUInt32LE(0x171,8);
+  bytes.writeUInt32LE(204,0x34);bytes.writeUInt32LE(0x40000000+8000000,0x4c);bytes.set(commands,256);
+  const a=createAdpcmAHitCursor(bytes,0),b=createAdpcmAHitCursor(bytes,1);
+  a.seek(0);assert.ok(a.hits[0].present);
+  a.seek(1);const before=a.hits[0];assert.equal(before.present,null);
+  assert.equal(before.bytes[200],2);assert.equal(a.hits[1],before);
+  a.seek(2);assert.equal(a.hits[0],before);
+  a.seek(3);assert.equal(a.hits[0].bytes[0],3);assert.equal(a.hits[1].bytes[0],1);
+  b.seek(3);assert.equal(b.hits[0].bytes[0],7);assert.equal(b.hits[1],null);
+  a.seek(1);assert.deepEqual(a.hits[0].bytes,before.bytes);
+});

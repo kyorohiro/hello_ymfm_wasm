@@ -655,7 +655,7 @@ try {
       command,0,0x23,command,1,1,command,7,0x3e,command,8,9,
       ...(opna ? [0x56,0x11,47,0x56,0x18,0x91,0x56,0x10,3,
         0x57,1,0x40,0x57,2,4,0x57,4,9,0x57,9,0x34,0x57,10,0x12,0x57,11,200,0x57,0,0xb0] : []),
-      ...(chip.startsWith('YM2610') ? [0x67,0x66,0x82,8,8,0,0,0,8,0,0,0,0,0,0,...Array(2048).fill(0x17),0x59,1,47,0x59,8,0x91,0x59,0x10,2,0x59,0x20,5,0x59,0,3,
+      ...(chip.startsWith('YM2610') ? [0x67,0x66,0x82,8,8,0,0,0,8,0,0,0,0,0,0,...Array(2048).fill(0x17).fill(0x80,768,1024),0x59,1,47,0x59,8,0x91,0x59,0x10,2,0x59,0x20,5,0x59,0,3,
         0x58,0x11,0x40,0x58,0x12,4,0x58,0x14,9,0x58,0x19,0x34,0x58,0x1a,0x12,0x58,0x1b,200,0x58,0x10,0x90] : []),
       ...Array(90).fill(0x62),command,0x42,56,command,6,11,command,7,0x36,
       command,11,0x34,command,12,2,command,13,14,command,8,16,
@@ -712,6 +712,20 @@ try {
       assert.deepEqual(await a.first().locator('td').allTextContents(),opna ? ['Stop','17','L'] : ['Stop','0x000200','0x0005FF','17','L','Open sample']);
       assert.equal(await a.nth(1).locator('td').first().innerText(),'Start');
       assert.equal(await page.locator(opna ? '#rhythmTotalLevel' : '#adpcmTotalLevel').innerText(),'47');
+      if (!opna) {
+        const toggle=page.locator('#adpcmAMonitor').getByRole('checkbox',{name:'Show all waveforms'});
+        assert.equal(await toggle.isChecked(),false);
+        await toggle.check();
+        const plot=a.first().getByLabel('ADPCM-A CH1 last hit waveform');
+        await plot.waitFor();
+        assert.equal(await a.locator('canvas:visible').count(),2);
+        const after=await plot.evaluate(canvas=>canvas.toDataURL());
+        await movePosition(.5);
+        await page.waitForFunction(after=>document.querySelector('#adpcmAChannels canvas').toDataURL()!==after,after);
+        await movePosition(3);
+        await page.waitForFunction(after=>document.querySelector('#adpcmAChannels canvas').toDataURL()===after,after);
+        await a.first().getByText('Stop',{exact:true}).waitFor();
+      }
       async function checkSampleJump(range, time, source = a) {
         const open = source.first().getByRole('button',{name:'Open sample'});
         if (source === a) assert(await a.last().getByRole('button',{name:'Open sample'}).isDisabled());

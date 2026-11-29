@@ -75,6 +75,7 @@ import { exportAnalysisMidi, exportNoteAnalysisMidi } from "./analyzer_core.js?v
 import { createRf5c164Monitor, describeRf5c164Monitor, observeRf5c164Engine } from "./rf5c164_monitor.js?v=pcm-jump-1";
 import { sourcesForChip, applySourceMutes, allSourcesMuted } from "./source_mutes.js?v=pokey-vgm-1";
 import {installOpnChannelMutes} from './opn_channel_mutes.js';
+import {mountAdpcmAHitWaves} from './opn_adpcm_a_waves.js';
 import {rhythmNames, createOpnAdpcmMonitor, writeOpnAdpcm, opnAdpcmRows} from './opn_adpcm_monitor.js';
 import { createPsgMonitor, describePsgMonitor, observePsgEngine, applySsgWrite } from "./psg_monitor.js?v=ym2610-vgm-2";
 import { exportMucomMml, exportOpnavoidMml } from "./vgm_mml.js?v=pokey-vgm-1";
@@ -5031,6 +5032,9 @@ function configureChipMonitorTabs(vgm) {
   }
   if (['ym2612','ym2151'].includes(kind) && has('psg')) add('Sega PSG', psg);
   cursorMonitors = [];
+  if (kind === 'ym2610' || dualFm.some(fm => fm.part.kind === 'ym2610')) {
+    cursorMonitors.push(mountAdpcmAHitWaves(adpcmA,currentBuffer,()=>dualFm[inspectedFm]?.part.chipIndex ?? 0));
+  }
   if (['segapcm','ym2151','mixed'].includes(kind) && hasSegaPcmVoices) {
     const root = document.createElement('section');
     cursorMonitors.push(mountSegaPcmMonitor(root, currentBuffer));
