@@ -830,10 +830,16 @@ try {
     const panel=page.locator('#'+await tab.getAttribute('aria-controls'));
     const ch=panel.getByRole('button',{name:'CH8',exact:true});await ch.click();
     await play.click();
-    await panel.getByText('ALG 7',{exact:true}).waitFor();
+    await panel.getByText('Algorithm 7',{exact:true}).waitFor();
     assert(await ch.evaluate(el=>el.classList.contains('is-key-on')));
-    assert.equal(await panel.locator('td').nth(4).innerText(),'37');
-    assert(await panel.locator('[data-operator-envelope]').isVisible());
+    const table = panel.locator('.fm-operator-values table');
+    const tl = (await table.getByRole('columnheader').allTextContents()).indexOf('TL');
+    assert.ok(tl >= 0);
+    const op1 = table.getByRole('row').filter({hasText:'OP1 · M1'});
+    assert.equal(await op1.getByRole('cell').nth(tl).innerText(),'37');
+    const envelope = panel.locator('details').filter({has:page.locator('[data-operator-envelope]')});
+    if (!await envelope.evaluate(el => el.open)) await envelope.locator('summary').click();
+    assert(await envelope.locator('canvas').isVisible());
     await pause.click();
     console.log(chip+' CH8 register table and envelope passed');
   }
