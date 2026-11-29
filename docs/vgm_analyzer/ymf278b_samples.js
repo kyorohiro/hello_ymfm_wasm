@@ -6,14 +6,17 @@ export function readOpl4PcmPitch(registers, channel, clock) {
 }
 
 // Header layout and signed PCM packing follow src/ymfm_pcm.cpp.
-export function createYmf278bSamples(clock, waveRom) {
+export function createYmf278bSamples(clock, waveRom, {collectEvents=true}={}) {
   const samples=[],events=[],warnings=new Set(),regs=new Uint8Array(256);
   if(!clock)return {samples,events,warnings,apply(){},finish(){}};
-  const memory=new Uint8Array(0x400000),present=new Uint8Array(memory.length);
+  const capacity=0x400000;
+  let memory,present;
   const headers=Array(24).fill(null),active=Array(24).fill(null),definitions=new Map();
+  const waveNumbers=new Int16Array(24).fill(-1), previews=Array(24);
   let generation=0,retained=0,address=0;
   function load(data,offset=0){
-    if(offset<0||offset+data.length>memory.length)throw new Error('OPL4 memory exceeds 4 MiB');
+    if(offset<0||offset+data.length>capacity)throw new Error('OPL4 memory exceeds 4 MiB');
+    memory??=new Uint8Array(capacity);present??=new Uint8Array(capacity);
     memory.set(data,offset);present.fill(1,offset,offset+data.length);generation++;
   }
   if(waveRom){if(!(waveRom instanceof Uint8Array)||waveRom.length!==0x200000)throw new Error('YMF278B wave ROM must be 2097152 bytes');load(waveRom);}
@@ -52,11 +55,29 @@ export function createYmf278bSamples(clock, waveRom) {
     if(r>=8&&r<32){
       const ch=r-8,wave=v|((regs[ch+0x20]&1)<<8),bank=(regs[2]>>2)&7;
       const a=wave>=384&&bank?bank*0x80000+(wave-384)*12:wave*12;
-      headers[ch]=present.subarray(a,a+12).every(Boolean)?{wave,format:memory[a]>>6,start:((memory[a]&63)<<16)|(memory[a+1]<<8)|memory[a+2],loop:(memory[a+3]<<8)|memory[a+4],length:(0x10000-((memory[a+5]<<8)|memory[a+6]))&0xffff}:null;
+      waveNumbers[ch]=wave;
+      headers[ch]=present?.subarray(a,a+12).every(Boolean)?{wave,format:memory[a]>>6,start:((memory[a]&63)<<16)|(memory[a+1]<<8)|memory[a+2],loop:(memory[a+3]<<8)|memory[a+4],length:(0x10000-((memory[a+5]<<8)|memory[a+6]))&0xffff}:null;
     }
-    if(r>=0x68&&r<=0x7f){const ch=r-0x68;if(!(v&128))close(ch,time,'key off');else if(!(old&128))begin(ch,time);}
+    if(collectEvents && r>=0x68&&r<=0x7f){const ch=r-0x68;if(!(v&128))close(ch,time,'key off');else if(!(old&128))begin(ch,time);}
   }
-  return {samples,events,warnings,apply,finish(time){for(let ch=0;ch<24;ch++)close(ch,time,'VGM end');if(events.length)warnings.add('OPL4 PCM is a key-on memory snapshot. Preview plays one raw sample pass at the initial pitch; loops, envelope, LFO and later pitch/memory changes are not reproduced. Sample pitch is a playback rate, not an absolute musical note.');}};
+  // Only decode the start of the latched wave. Pitch, level and key writes
+  // can change independently of the bytes in sample memory.
+  function preview(ch){
+    const header=headers[ch],wave=waveNumbers[ch],previous=previews[ch];
+    if(previous && previous.header===header && previous.generation===generation && previous.wave===wave)return previous;
+    const result={header,generation,wave,pcm:null,label:'—'};
+    const missing=!generation ? 'Wave ROM required · import yrw801.rom' : 'Sample data unavailable';
+    if(header && header.length && header.format<3){
+      const format=[8,12,16][header.format],frameCount=Math.min(header.length,160);
+      const size=Math.ceil(frameCount*format/8),end=header.start+size;
+      if(end<=memory.length && present.subarray(header.start,end).every(Boolean)){
+        result.pcm=decodeYmf278bSample({format,frameCount,data:memory.subarray(header.start,end)});
+        result.label=format+'-bit PCM · first '+frameCount+' samples';
+      } else result.label=missing;
+    } else if(wave>=0)result.label=header ? 'Empty or reserved wave' : missing;
+    return previews[ch]=result;
+  }
+  return {samples,events,warnings,apply,registers:regs,waveNumbers,preview,finish(time){for(let ch=0;ch<24;ch++)close(ch,time,'VGM end');if(events.length)warnings.add('OPL4 PCM is a key-on memory snapshot. Preview plays one raw sample pass at the initial pitch; loops, envelope, LFO and later pitch/memory changes are not reproduced. Sample pitch is a playback rate, not an absolute musical note.');}};
 }
 export function decodeYmf278bSample(sample){
   if(!sample.data)throw new Error('Sample has missing/partial data');

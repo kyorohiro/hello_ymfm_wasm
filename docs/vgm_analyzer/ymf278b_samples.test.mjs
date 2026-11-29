@@ -51,3 +51,31 @@ test('PCM monitor preserves latched wave, signed pitch, slot 24 gate and rewind'
  cursor.seek(1);assert.equal(cursor.keyed(23),false);
  cursor.seek(0);assert.equal(cursor.keyed(23),true);
 });
+
+test('live slot preview tracks PCM memory writes while pitch and key gate preserve cached waveforms',()=>{
+  const s=createYmf278bSamples(33868800,null,{collectEvents:false});
+  load(s,0,[0,1,0,0,0,0xff,0xfe,0,0,0,0,0]);
+  load(s,256,[32,128]);write(s,8,0);
+  const first=s.preview(0);
+  assert.deepEqual([...first.pcm],[.25,-1]);
+  write(s,0x68,128);write(s,0x38,0x10);
+  assert.equal(s.preview(0),first);
+  write(s,2,1);write(s,3,0);write(s,4,1);write(s,5,0);write(s,6,64);
+  assert.deepEqual([...s.preview(0).pcm],[.5,-1]);
+  assert.deepEqual([...first.pcm],[.25,-1]);
+  assert.equal(s.samples.length,0);assert.equal(s.events.length,0);
+});
+
+test('importing external Wave ROM restores an already selected wave at the same position',async()=>{
+  const {createOpl4PcmCursor}=await import('./ymf278b_pcm_monitor.js');
+  let rom=null;
+  const cursor=createOpl4PcmCursor(fixture('external'),()=>rom);
+  cursor.seek(0);
+  assert.equal(cursor.voice(0).wave,0);
+  assert.match(cursor.preview(0).label,/yrw801\.rom/);
+  rom=new Uint8Array(0x200000);rom.set([0,1,0,0,0,255,0]);rom[256]=128;
+  cursor.seek(0);
+  assert.equal(cursor.preview(0).pcm.length,160);
+  assert.equal(cursor.preview(0).pcm[0],-1);
+  assert.equal(cursor.preview(23).pcm,null);
+});

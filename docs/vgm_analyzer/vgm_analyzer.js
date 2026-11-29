@@ -5109,7 +5109,7 @@ function configureChipMonitorTabs(vgm) {
   }
   if (kind === 'ymf278b' && has('ymf278b') && !(noteishHeader.ymf278bClock & 0xc0000000)) {
     const root = document.createElement('section');
-    cursorMonitors.push(mountOpl4PcmMonitor(root, currentBuffer, ymf278bPcmChannelMutes));
+    cursorMonitors.push(mountOpl4PcmMonitor(root, currentBuffer, ymf278bPcmChannelMutes, () => ymf278bWaveRomBytes));
     add('YMF278B PCM', root);
   }
   if (has('y8950') && !(noteishHeader.y8950Clock & 0xc0000000)) {

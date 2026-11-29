@@ -395,6 +395,36 @@ try {
   assert.equal(await scspPreviewAt(.2),originalPreview);
   await stop.click();await page.locator('#playlistTab').click();
   console.log('SCSP SSF/miniSSF and VGM/VGZ slot previews, including same-address RAM replacement and backward seek, passed');
+  {
+    // Wave 1 uses a different start within the same embedded sine sample.
+    const demo=await readFile(new URL('../test/fixtures/ymf278b-embedded.vgm',import.meta.url));
+    const start=demo.readUInt32LE(0x34)+0x34+15;
+    demo.copy(demo,start+12,start,start+12);
+    demo[start+14]=8;
+    demo[start+18]=8;
+    const buffer=Buffer.concat([demo.subarray(0,-1),Buffer.from([0xd0,2,8,1,...Array(180).fill(0x62),0x66])]);
+    buffer.writeUInt32LE(buffer.length-4,4);buffer.writeUInt32LE(22050+3*44100,0x18);
+    await page.locator('#fileInput').setInputFiles({name:'opl4-waves.vgm',mimeType:'application/octet-stream',buffer});
+    await page.locator('#operatorInfoTab').click();
+    await page.locator('#chipMonitorTabs').getByRole('tab',{name:'YMF278B PCM'}).click();
+    const panel=page.locator('.ymf278bpcm-monitor');
+    const overview=panel.getByRole('checkbox',{name:'Show all waveforms'});
+    assert.equal(await overview.isChecked(),false);
+    await play.click();await pause.click();await overview.check();
+    assert.equal(await panel.locator('tbody tr').count(),24);
+    const row=panel.locator('tbody tr').first(),wave=row.getByLabel('YMF278B PCM CH1 sample waveform');
+    async function waveAt(seconds,number){
+      await movePosition(seconds);
+      await row.locator('td').nth(1).getByText(String(number),{exact:true}).waitFor();
+      await wave.waitFor();
+      return wave.evaluate(canvas=>canvas.toDataURL());
+    }
+    const first=await waveAt(.2,0);
+    assert.notEqual(await waveAt(1,1),first);
+    assert.equal(await waveAt(.2,0),first);
+    await stop.click();await page.locator('#playlistTab').click();
+    console.log('OPL4 PCM wave number and waveform switch together on forward and backward seek');
+  }
   const writes = [];
   const write = (word,value) => writes.push(0xc7,word >> 8,word & 255,value);
   for (let n=0;n<32;n++) write(n,n < 16 ? 63 : 0);
