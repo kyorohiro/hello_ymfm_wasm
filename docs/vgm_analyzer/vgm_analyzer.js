@@ -1,3 +1,4 @@
+import {mountRf5c68Monitor} from './rf5c68_monitor.js';
 import {mountOkiInstruments} from './oki6295_instruments.js';
 import {mountQSoundInstruments} from './qsound_instruments.js';
 import {mountScspSlotView,mountSpuVoiceView,mountSidVoiceView} from './scsp_slot_view.js';
@@ -1319,6 +1320,9 @@ function ensureChannelMonitorRenderTimer() {
     if (document.hidden || operatorInfoPanel.hidden) return;
     if (currentChipKind === 'nes' && nesMonitorRoot.isConnected && !nesMonitorRoot.closest('[hidden]')) {
       nesVoiceView.render(timelineSelectionPending ? (seekSelection ?? songTimeline.selected()) : playbackHeadSample(), loopCheckbox.checked);
+    }
+    if (noteishHeader.rf5c68Clock && rf5c68Root.isConnected && !rf5c68Root.closest('[hidden]')) {
+      rf5c68Monitor.render(timelineSelectionPending && seekSelection !== null ? seekSelection : playbackHeadSample(),loopCheckbox.checked);
     }
     const recentAdpcm = currentChipKind === 'mixed' ? dualFm[inspectedFm]?.adpcm : opnAdpcm;
     const activePsg = dualPsg[inspectedPsg]?.monitor ?? psgMonitor;
@@ -3864,6 +3868,7 @@ async function loadTrackFile(file, preserveEditor, requestedAt, progress) {
   msxMutes.clear();
   exportAllOpmButton.disabled = exportOpmButton.disabled = true;
   for (const id of ['exportAllSbiButton', 'exportSbiButton', 'exportSnapshotSbiButton']) document.getElementById(id).disabled = true;
+  rf5c68Monitor.load(null);
   okiMonitor.load(null);
   qsoundMonitor.load(null);
   nesVoiceView.load(null);
@@ -4744,6 +4749,9 @@ exportOpmButton.addEventListener('click', () => {
   document.body.append(anchor);anchor.click();anchor.remove();setTimeout(() => URL.revokeObjectURL(url), 1000);
   setStatus('Exported Snapshot OPM: current tones from all 8 channels. Importer support for LFO/noise varies.');
 });
+const rf5c68Root = document.createElement('section');
+rf5c68Root.id = 'rf5c68Monitor';
+const rf5c68Monitor = mountRf5c68Monitor(rf5c68Root);
 const pokeyMonitorRoot = document.createElement('section');
 pokeyMonitorRoot.id = 'pokeyMonitor';
 chipMonitorStorage.append(pokeyMonitorRoot);
@@ -4960,6 +4968,10 @@ function configureChipMonitorTabs() {
     add('MSM6295', okiMonitorRoot);
   }
   if (['ym2612','ym2151'].includes(kind) && has('psg')) add('Sega PSG', psg);
+  if (kind === 'mixed' && has('rf5c68')) {
+    rf5c68Monitor.load(currentBuffer);
+    add('RF5C68',rf5c68Root);
+  }
   if (kind === 'ym2612' && currentHasPcm) add('RF5C164', pcm);
   if (kind === 'ay8910') add(noteishHeader.ay8910Type === 0x10 ? 'YM2149' : 'AY-3-8910', ayMonitorRoot);
   if (kind === 'ym2413' || (kind === 'ay8910' && has('ym2413'))) add('YM2413', ym2413MonitorRoot);

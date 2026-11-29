@@ -27,3 +27,26 @@ test('RF5C68 standalone VGM can isolate each of its eight PCM voices', async () 
     }
   }
 });
+
+test('paused RF5C68 inspection restores a rewritten bank and channel registers at the selected frame', async () => {
+  const {createRf5c68Cursor} = await import('./rf5c68_monitor.js');
+  const commands = [
+    0xb0,7,0x82,                         // RAM window at 0x2000
+    0x67,0x66,0xc0,5,0,0,0,0,0,0x90,0x20,0xff,
+    0xb0,7,0xc7,0xb0,6,0x20,0xb0,0,64,0xb0,8,0x7f,
+    0x61,100,0,0xc1,0,0,0x40,0xb0,0,128,0x66
+  ];
+  const vgm = Buffer.alloc(256 + commands.length);
+  vgm.write('Vgm '); vgm.writeUInt32LE(vgm.length-4,4);
+  vgm.writeUInt32LE(0x171,8); vgm.writeUInt32LE(0xcc,0x34);
+  vgm.writeUInt32LE(8000000,0x40); vgm.set(commands,256);
+  const cursor = createRf5c68Cursor(vgm);
+  for (const [frame,level,first] of [[99,64,0.125],[100,128,-0.5],[0,64,0.125]]) {
+    while (!cursor.seek(frame,false,2)) { /* resume the bounded scan */ }
+    const voice = cursor.state.channels[7], wave = cursor.waveform(voice.registers[6]<<8,640);
+    assert.equal(voice.enabled,true);
+    assert.equal(voice.registers[0],level);
+    assert.equal(wave.length,2);
+    assert.deepEqual([...wave.min],[first,-0.25]);
+  }
+});
