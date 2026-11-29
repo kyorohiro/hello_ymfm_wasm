@@ -64,3 +64,20 @@ test('dual C219 VGM isolates CH4 and CH5 with separate shared banks and chip mut
     assert.equal(Math.sign(wav.readInt16LE(46+64*4)),right);
   }
 });
+
+test('C219 inspection keeps CH4/CH5 bank groups and both chips independent across seeks',async()=>{
+  const {createC140Cursor}=await import('./c140_monitor.js');
+  for (const chip of [0,1]) {
+    const cursor=createC140Cursor(bankBoundaryVgm(),chip);
+    for(const time of [0,1000,5]) {
+      assert(cursor.seek(time));
+      const state=cursor.state;
+      for (const ch of [3,4]) {
+        assert.equal(state.bankFor(ch),ch===3 ? 0 : 1);
+        assert.equal(state.voices[ch].end,8);
+        assert.equal(state.voices[ch].playing,true);
+        assert.equal(state.sampleAt(state.baseAddress(state.bankFor(ch),0),0),(ch===3?1:-1)*(chip+1)*8192);
+      }
+    }
+  }
+});

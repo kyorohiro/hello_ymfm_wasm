@@ -4975,12 +4975,13 @@ function configureChipMonitorTabs() {
   }
   if (['ym2612','ym2151'].includes(kind) && has('psg')) add('Sega PSG', psg);
   c140Monitors = [];
-  if (kind === 'mixed' && has('c140') && [0,1].includes(noteishHeader.c140Banking)) {
+  if (kind === 'mixed' && has('c140') && [0,1,2].includes(noteishHeader.c140Banking)) {
     const count = noteishHeader.c140Clock & 0x40000000 ? 2 : 1;
     for (let i=0;i<count;i++) {
       const root = document.createElement('section');
       c140Monitors.push(mountC140Monitor(root,currentBuffer,i));
-      add(count === 1 ? 'C140' : 'C140 '+(i+1),root);
+      const chip = noteishHeader.c140Banking === 2 ? 'C219' : 'C140';
+      add(count === 1 ? chip : chip+' '+(i+1),root);
     }
   }
   if (kind === 'mixed' && has('rf5c68')) {

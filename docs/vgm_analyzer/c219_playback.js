@@ -29,13 +29,15 @@ for (let i=0, level=0; i<128; i++) {
   level += i<16 ? 1 : i<24 ? 2 : i<48 ? 4 : i<100 ? 8 : 16;
 }
 
-export function createC219Playback(clock) {
+export function c219SampleRate(clock) {
   const crystal = clock === 44100 ? 25056500 : clock < 1000000 ? clock*576 : clock;
+  return crystal/288;
+}
+
+export function createC219State() {
   const registers = new Uint8Array(512);
-  const muted = new Uint8Array(16);
   const voices = Array.from({length:16},()=>({playing:false}));
   const word = addr => (registers[addr]<<8) | registers[addr+1];
-  let random = 0x1234;
   let rom = new Uint8Array();
   let romMask = 0;
 
@@ -47,7 +49,7 @@ export function createC219Playback(clock) {
     const voice = voices[addr>>4];
     voice.playing = Boolean(value&128);
     if (voice.playing) Object.assign(voice,{
-      position:2*word(addr+1), end:2*word(addr+3), loop:2*word(addr+5),
+      start:2*word(addr+1), position:2*word(addr+1), end:2*word(addr+3), loop:2*word(addr+5),
       fraction:65535, previous:0, sample:0,
     });
   }
@@ -66,6 +68,23 @@ export function createC219Playback(clock) {
     }
   }
 
+  function bankFor(ch) {return registers[bankRegisters[ch>>2]];}
+  function baseAddress(bank,position) {return (bank<<17)|position;}
+  function sampleAt(address,mode) {
+    const byte = rom[address & romMask] ?? 0;
+    return mode&1 ? muLaw[byte] : (byte<<24)>>16;
+  }
+  return {regs:registers,voices,word,bankFor,baseAddress,sampleAt,writeRegister,loadSampleMemory,
+    get hasRom() {return rom.length>0;},
+    clearSampleMemory() {rom=new Uint8Array(); romMask=0;}
+  };
+}
+
+export function createC219Playback(clock) {
+  const {regs:registers,voices,word,bankFor,baseAddress,sampleAt,writeRegister,loadSampleMemory,clearSampleMemory} = createC219State();
+  const muted = new Uint8Array(16);
+  let random = 0x1234;
+
   function processFrames(frames) {
     const left = new Float32Array(frames), right = new Float32Array(frames);
     // Frame order matters because all noise voices share one shift register.
@@ -83,9 +102,7 @@ export function createC219Playback(clock) {
             random = (random>>>1) ^ (random&1 ? 0xfff6 : 0);
             voice.sample = (random<<16)>>16;
           } else {
-            const bank = registers[bankRegisters[ch>>2]];
-            const byte = rom[((bank<<17)|voice.position)&romMask] ?? 0;
-            voice.sample = mode&1 ? muLaw[byte] : (byte<<24)>>16;
+            voice.sample = sampleAt(baseAddress(bankFor(ch),voice.position),mode);
             voice.position++;
             if (voice.position===voice.end) {
               if (mode&16) voice.position=voice.loop;
@@ -104,9 +121,8 @@ export function createC219Playback(clock) {
     }
     return {left,right};
   }
-  function clearSampleMemory() { rom=new Uint8Array(); romMask=0; }
   return {
-    c140Target:{writeRegister,loadSampleMemory}, processFrames, sampleRate:()=>crystal/288,
+    c140Target:{writeRegister,loadSampleMemory}, processFrames, sampleRate:()=>c219SampleRate(clock),
     reset(){ registers.fill(0); random=0x1234; for (const voice of voices) voice.playing=false; },
     setChannelMuted(ch,value){
       if (!Number.isInteger(ch) || ch<0 || ch>=16) throw new RangeError('Invalid C219 channel');
