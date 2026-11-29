@@ -83,8 +83,26 @@ export function createK054539Playback(clock, flags) {
     return readByte(pos) << 24 >> 16;
   }
 
-  function processFrames(frames) {
-    const left = new Float32Array(frames), right = new Float32Array(frames);
+  function decode(sample,pos,packed,previous) {
+    return packed ? Math.max(-32768,Math.min(32767,previous + 256*delta[pos & 1 ? sample>>4 : sample & 15])) : sample;
+  }
+  function preview(start,mode,limit=4096) {
+    const format=mode&12, packed=format===8;
+    if (!rom.length || format===12) return [];
+    let pos=start*(packed?2:1),value=0;
+    const step=(mode&32?-1:1)*(format===4?2:1);
+    const samples=[];
+    while(samples.length<limit) {
+      pos+=step;
+      const sample=readSample(pos,format);
+      if(sample===(packed?0x88:-32768)) break;
+      value=decode(sample,pos,packed,value);
+      samples.push(value);
+    }
+    return samples;
+  }
+  function processFrames(frames,inspect=false) {
+    const left = inspect ? null : new Float32Array(frames), right = inspect ? null : new Float32Array(frames);
     if (!rom.length || !(regs[0x22f] & 1)) return {left,right};
     // Interleave the voices and delay return so a write due within this block
     // is heard at the same instant for every host buffer size.
@@ -121,7 +139,7 @@ export function createK054539Playback(clock, flags) {
             fraction &= 65535;
             break;
           }
-          v.value = packed ? Math.max(-32768,Math.min(32767,v.value + 256*delta[pos & 1 ? sample>>4 : sample & 15])) : sample;
+          v.value = decode(sample,pos,packed,v.value);
         }
         v.fraction = packed ? (fraction>>1) | ((pos & 1)<<15) : fraction;
         v.pos = (packed ? pos>>1 : pos) & addrMask;
@@ -130,7 +148,7 @@ export function createK054539Playback(clock, flags) {
           regs[base+13] = v.pos>>8;
           regs[base+14] = v.pos>>16;
         }
-        if (muted[ch]) continue;
+        if (inspect || muted[ch]) continue;
         const panReg = regs[base+5];
         const pan = panReg>=0x81 && panReg<=0x8f ? panReg-0x81 : panReg>=0x11 && panReg<=0x1f ? panReg-0x11 : 7;
         const vol = regs[base+3], dry = v.value * attenuation[vol];
@@ -138,6 +156,7 @@ export function createK054539Playback(clock, flags) {
         const delay = (regs[base+6] | (regs[base+7]<<8)) >> 3;
         reverb[(2*cursor+delay) & reverbMask] += Math.trunc(v.value*attenuation[Math.min(255,vol+regs[base+4])]/2);
       }
+      if (inspect) continue;
       left[i] = (flags & 1 ? r : l)/32768;
       right[i] = (flags & 1 ? l : r)/32768;
       cursor = (cursor+1) & reverbMask;
@@ -145,6 +164,7 @@ export function createK054539Playback(clock, flags) {
     return {left,right};
   }
   return {
+    inspection:{regs,read24,preview,advance:frames=>processFrames(frames,true)},
     k054539Target:{writeRegister,loadSampleMemory}, reset, processFrames,
     // Older VGM logs (including X-Men and Salamander 2) store the 48 kHz
     // output rate in the clock field instead of the 18.432 MHz input clock.

@@ -91,3 +91,31 @@ test('legacy 48 kHz and crystal-clock headers render identical stereo PCM on two
   assert.deepEqual(legacy.warnings, []);
   assert.deepEqual(legacy.bytes, reference.bytes);
 });
+
+test('key-on wave previews use the playback sample order and stop at format-specific markers',()=>{
+  for(const [rom,mode,start,expected] of [
+    [[0,32,224,128],0,0,[8192,-8192]],
+    [[0,0,0x78,0x56,0xcc,0xff,0,128],4,0,[0x5678,-52]],
+    [[0x10,0x32,0x88],8,0,[256,768,1792]],
+    [[0x80,32,64,0x80],32,3,[16384,8192]],
+  ]) {
+    const {engine}=voice(rom,mode);
+    assert.deepEqual(engine.inspection.preview(start,mode),expected);
+    assert.equal(engine.inspection.preview(start,mode,1).length,1);
+  }
+});
+
+test('inspection reproduces the audible register position and key-on start on both chips after rewind',async()=>{
+  const {createK054539Cursor}=await import('./k054539_monitor.js');
+  for(const index of [0,1]) {
+    const cursor=createK054539Cursor(dualVgm(),index);
+    for(const ch of [7,0,4]) {
+      const frame=index*2048+ch*256+1;
+      while(!cursor.seek(frame,false)) { /* bounded replay */ }
+      assert.equal(cursor.state.regs[0x22c],1<<ch);
+      assert.equal(cursor.starts[ch],0);
+      assert.equal(cursor.state.read24(ch*32+12),1);
+      assert.equal(cursor.state.preview(cursor.starts[ch],0)[0],(32+32*index)*256);
+    }
+  }
+});

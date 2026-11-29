@@ -1,3 +1,4 @@
+import {mountK054539Monitor} from './k054539_monitor.js';
 import {mountK053260Monitor} from './k053260_monitor.js';
 import {mountC352Monitor} from './c352_monitor.js';
 import {mountC140Monitor} from './c140_monitor.js';
@@ -4986,7 +4987,7 @@ function configureChipMonitorTabs() {
       add(count === 1 ? chip : chip+' '+(i+1),root);
     }
   }
-  for (const [key,mount] of [['c352',mountC352Monitor],['k053260',mountK053260Monitor]]) {
+  for (const [key,mount] of [['c352',mountC352Monitor],['k053260',mountK053260Monitor],['k054539',mountK054539Monitor]]) {
     if (kind !== 'mixed' || !has(key)) continue;
     const count = noteishHeader[key+'Clock'] & 0x40000000 ? 2 : 1;
     for (let i=0;i<count;i++) {
