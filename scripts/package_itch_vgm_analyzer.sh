@@ -76,6 +76,7 @@ wonderswan_voice_render.js
 wonderswan_voice_view.js
 sample_render.js
 ymf278b_samples.js
+ymf278b_pcm_monitor.js
 rf5c164_samples.js
 segapcm_samples.js
 segapcm_monitor.js

@@ -37,3 +37,17 @@ test('OPL4 partial data cannot be previewed and malformed external ROM is reject
  assert.equal(s.samples[0].data,null);await assert.rejects(renderSamplePreview(s.samples[0],s.events[0]),/missing/);
  assert.throws(()=>createYmf278bSamples(33868800,new Uint8Array(1)),/2097152/);
 });
+
+test('PCM monitor preserves latched wave, signed pitch, slot 24 gate and rewind', async()=>{
+ const {createOpl4PcmCursor}=await import('./ymf278b_pcm_monitor.js');
+ const commands=[0xd0,2,0x37,1,0xd0,2,0x1f,2,0xd0,2,0x37,0,0xd0,2,0x4f,0xf0,
+   0xd0,2,0x67,64,0xd0,2,0x7f,0x89,0x70,0xd0,2,0x7f,0,0x66];
+ const bytes=new Uint8Array(256+commands.length), header=new DataView(bytes.buffer);
+ bytes.set([86,103,109,32]);header.setUint32(8,0x171,true);header.setUint32(0x34,204,true);
+ header.setUint32(0x60,33868800,true);bytes.set(commands,256);
+ const cursor=createOpl4PcmCursor(bytes);cursor.seek(0);
+ assert.deepEqual(cursor.voice(23),{wave:258,oct:-1,fnum:0,rate:11025,level:32,pan:-7});
+ assert.equal(cursor.keyed(23),true);assert.equal(cursor.keyed(0),false);
+ cursor.seek(1);assert.equal(cursor.keyed(23),false);
+ cursor.seek(0);assert.equal(cursor.keyed(23),true);
+});

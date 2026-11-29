@@ -1,3 +1,10 @@
+export function readOpl4PcmPitch(registers, channel, clock) {
+  const high = registers[0x38 + channel];
+  const oct = ((high >> 4) ^ 8) - 8;
+  const fnum = (registers[0x20 + channel] >> 1) | ((high & 7) << 7);
+  return {oct, fnum, rate:clock / 768 * (1024 + fnum) / 2048 * 2 ** oct};
+}
+
 // Header layout and signed PCM packing follow src/ymfm_pcm.cpp.
 export function createYmf278bSamples(clock, waveRom) {
   const samples=[],events=[],warnings=new Set(),regs=new Uint8Array(256);
@@ -28,9 +35,7 @@ export function createYmf278bSamples(clock, waveRom) {
       samples.push(sample);definitions.set(key,sample);
     }
     if(events.length>=100000)throw new Error('OPL4 sample analysis exceeds 100,000 events');
-    const octave=(regs[0x38+ch]>>4)^8,oct=octave-8;
-    const fnum=(regs[0x20+ch]>>1)|((regs[0x38+ch]&7)<<7);
-    const rate=clock/768*(1024+fnum)/2048*2**oct;
+    const {oct,fnum,rate}=readOpl4PcmPitch(regs,ch,clock);
     const event={sampleId:sample.id,chip:'ymf278b',kind:'pcm',channel:ch+1,startTime:time,endTime:null,endReason:'unknown',clock,rate,octave:oct,fnum,level:regs[0x50+ch]>>1,pan:regs[0x68+ch]&15};
     events.push(event);active[ch]=event;
   }
