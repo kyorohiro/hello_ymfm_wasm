@@ -657,7 +657,7 @@ try {
         0x57,1,0x40,0x57,2,4,0x57,4,9,0x57,9,0x34,0x57,10,0x12,0x57,11,200,0x57,0,0xb0] : []),
       ...(chip.startsWith('YM2610') ? [0x67,0x66,0x82,8,8,0,0,0,8,0,0,0,0,0,0,...Array(2048).fill(0x17).fill(0x80,768,1024),0x59,1,47,0x59,8,0x91,0x59,0x10,2,0x59,0x20,5,0x59,0,3,
         0x58,0x11,0x40,0x58,0x12,4,0x58,0x14,9,0x58,0x19,0x34,0x58,0x1a,0x12,0x58,0x1b,200,0x58,0x10,0x90] : []),
-      ...Array(90).fill(0x62),command,0x42,56,command,6,11,command,7,0x36,
+      ...Array(60).fill(0x62),...(chip.startsWith('YM2610') ? [0x58,0x1a,0x18] : []),...Array(30).fill(0x62),command,0x42,56,command,6,11,command,7,0x36,
       command,11,0x34,command,12,2,command,13,14,command,8,16,
       ...(opna ? [0x56,0x10,0x81,0x57,10,0x24,0x57,0,0xb0,0x57,1,0x41,0x57,0,1] : []),
       ...(chip.startsWith('YM2610') ? [0x59,0x10,3,0x59,0,1,0x59,0x10,2,0x59,0,0x81,0x58,0x1a,0x24,0x58,0x10,0x90,0x58,0x10,1] : []),...Array(210).fill(0x62),0x66];
@@ -752,6 +752,23 @@ try {
       await movePosition(.5);
       await b.getByText('Start',{exact:true}).waitFor();
       assert.deepEqual(await b.locator('td').allTextContents(),['Start',opna?'0x000010':'0x000400',opna?'0x000027':'0x0009FF','200','R','4660','On','Open sample']);
+      const deltaWave=page.locator('#adpcmBMonitor [data-delta-wave]');
+      if(opna)assert(await deltaWave.isHidden());
+      else {
+        assert.equal(await deltaWave.evaluate(el=>el.open),false);
+        await deltaWave.locator('summary').click();
+        const graph=deltaWave.locator('canvas');
+        const rateLabel=value=>'Delta-N '+value+' · '+(8000000/144*value/65536).toFixed(1)+' Hz';
+        await deltaWave.locator('output').filter({hasText:rateLabel(0x1234)}).waitFor();
+        await graph.waitFor();
+        const initialWave=await graph.evaluate(el=>el.toDataURL());
+        await movePosition(1.2);
+        await deltaWave.locator('output').filter({hasText:rateLabel(0x1834)}).waitFor();
+        assert.equal(await graph.evaluate(el=>el.toDataURL()),initialWave);
+        await movePosition(.5);
+        await deltaWave.locator('output').filter({hasText:rateLabel(0x1234)}).waitFor();
+        assert.equal(await graph.evaluate(el=>el.toDataURL()),initialWave);
+      }
       const lowDuration = await checkSampleJump(range,/0.000 s/,b);
       assert(lowDuration > highDuration,chip+' lower Delta-N must play the same sample more slowly');
       await sections.getByRole('tab',{name:percussion}).click();

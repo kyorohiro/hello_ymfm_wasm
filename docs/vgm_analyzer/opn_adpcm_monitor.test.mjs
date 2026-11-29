@@ -83,3 +83,24 @@ test('ADPCM-A last hits retain their ROM version across stops, ROM patches, chip
   b.seek(3);assert.equal(b.hits[0].bytes[0],7);assert.equal(b.hits[1],null);
   a.seek(1);assert.deepEqual(a.hits[0].bytes,before.bytes);
 });
+
+test('Delta-T snapshots follow starts while rate changes, resets and ROM edits leave the last wave intact',async()=>{
+  const {createAdpcmBWaveCursor}=await import('./opn_adpcm_a_waves.js');
+  const block=(type,second,value)=>[0x67,0x66,type,8,1,0,second?128:0,0,1,0,0,0,0,0,0,...Array(256).fill(value)];
+  const commands=[...block(0x83,false,1),...block(0x83,true,2),...block(0x82,false,9),
+    0x58,0x1a,0x20,0x58,0x10,0x80,0xa8,0x10,0x80,0x70,
+    0x58,0x1a,0x40,...block(0x83,false,3),0x70,0x58,0x10,0x81,0x70,
+    0x58,0x10,0x80,0x58,0x1a,0,0x70,0x58,0x12,1,0x58,0x10,0x80,0x66];
+  const bytes=Buffer.alloc(256+commands.length);
+  bytes.write('Vgm ');bytes.writeUInt32LE(bytes.length-4,4);bytes.writeUInt32LE(0x171,8);
+  bytes.writeUInt32LE(204,0x34);bytes.writeUInt32LE(0xc0000000+8000000,0x4c);bytes.set(commands,256);
+  const cursor=createAdpcmBWaveCursor(bytes,0),other=createAdpcmBWaveCursor(bytes,1);
+  cursor.seek(0);const original=cursor.hit;
+  assert.equal(original.page.bytes[0],1);assert.equal(cursor.rate,8000000/144/8);
+  other.seek(4);assert.equal(other.hit.page.bytes[0],2);
+  cursor.seek(1);assert.equal(cursor.hit,original);assert.equal(cursor.rate,8000000/144/4);
+  cursor.seek(2);assert.equal(cursor.hit,original);
+  cursor.seek(3);assert.equal(cursor.hit.page.bytes[0],3);assert.equal(cursor.rate,0);
+  cursor.seek(4);assert.equal(cursor.hit.address,256);assert.equal(cursor.hit.page,undefined);
+  cursor.seek(0);assert.equal(cursor.hit.page.bytes[0],1);assert.equal(cursor.deltaN,0x2000);
+});
