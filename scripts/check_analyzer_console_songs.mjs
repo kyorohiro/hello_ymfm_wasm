@@ -631,7 +631,7 @@ try {
         const open = source.first().getByRole('button',{name:'Open sample'});
         if (source === a) assert(await a.last().getByRole('button',{name:'Open sample'}).isDisabled());
         await open.click();
-        const row = page.locator('#sampleExplorerPanel details[open]').filter({has:page.locator('summary',{hasText:range})});
+        const row = page.locator('.inline-sample-detail details[open]').filter({has:page.locator('summary',{hasText:range})});
         await row.locator('summary').waitFor();
         assert(await row.locator('summary').evaluate(el=>el===document.activeElement));
         assert.match(await row.locator('option:checked').innerText(),time);
@@ -641,7 +641,8 @@ try {
         await row.getByRole('button',{name:'Preview centered (up to 10 s)'}).click();
         await page.waitForFunction(()=>window.testPeak>0);
         const duration = await page.evaluate(()=>window.testPreviewDuration);
-        await page.locator('#operatorInfoTab').click();
+        assert.equal(await page.locator('#operatorInfoTab').getAttribute('aria-selected'),'true');
+        await page.getByRole('button',{name:'Close sample'}).click();
         return duration;
       }
       if (!opna) await checkSampleJump('0x300–0x5ff',/1.500 s/);
@@ -688,14 +689,18 @@ try {
       await movePosition(seconds);
       await page.waitForFunction(()=>!document.querySelector('#playbackSeek').disabled);
       await rows.nth(2).getByRole('button',{name:'Open sample'}).click();
-      const detail=page.locator('#sampleExplorerPanel details[open]');
+      const detail=page.locator('.inline-sample-detail details[open]');
       await detail.locator('summary').waitFor();
       assert.match(await detail.locator('option:checked').innerText(),occurrence);
       await page.evaluate(()=>window.testPeak=0);
       await detail.getByRole('button',{name:/Preview centered/}).click();
       await page.waitForFunction(()=>window.testPeak>0);
       const peak=await page.evaluate(()=>window.testPeak);
-      await page.locator('#operatorInfoTab').click();
+      assert.equal(await page.locator('#operatorInfoTab').getAttribute('aria-selected'),'true');
+      await page.getByRole('button',{name:'Close sample'}).click();
+      assert(await rows.nth(2).getByRole('button',{name:'Open sample'}).evaluate(el=>el===document.activeElement));
+      assert.equal(await page.locator('.inline-sample-detail').count(),0);
+      assert(await page.locator('#sampleExplorerPanel details').count()>0);
       return peak;
     }
     const loud=await previewAt(3,/2.000 s/);

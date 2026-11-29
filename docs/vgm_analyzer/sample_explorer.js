@@ -44,7 +44,18 @@ export function mountSampleExplorer(panel, getSource, getOptions = () => ({})) {
   const stop = () => { previewSerial++; voicePreviewController?.abort(); voicePreviewController=null; playing?.stop(); playing = null; };
   const triggers = new Map();
   let analyzed = false, lastOpened = null;
-  const reset = () => { triggers.clear(); analyzed = false; lastOpened = null; controller?.abort(); stop(); output.replaceChildren(); button.disabled = false; };
+  let inline = null;
+  function closeInline() {
+    if (!inline) return;
+    stop();
+    if (inline.placeholder) {
+      inline.row.open = false;
+      inline.placeholder.replaceWith(inline.row);
+    }
+    inline.host.remove();
+    inline = null;
+  }
+  const reset = () => { closeInline(); triggers.clear(); analyzed = false; lastOpened = null; controller?.abort(); stop(); output.replaceChildren(); button.disabled = false; };
   async function analyze() {
     reset(); const source = getSource();
     if (!source) { output.textContent = 'Load a VGM file first.'; return; }
@@ -250,14 +261,33 @@ export function mountSampleExplorer(panel, getSource, getOptions = () => ({})) {
     match.selectOccurrence?.(match.index);
     openRow(match.row);
   }
-  async function openSampleTrigger(trigger) {
-    if (!await readyToOpen()) return;
+  async function openSampleTrigger(trigger, table, opener) {
+    closeInline();
+    // analyze() resets synchronously before it starts extracting the samples.
+    const pending = analyzed ? null : analyze();
+    const host = document.createElement('section');
+    host.className = 'inline-sample-detail';
+    const close = document.createElement('button');
+    close.type = 'button';
+    close.textContent = 'Close sample';
+    close.onclick = () => { closeInline(); opener.focus(); };
+    const status = document.createElement('p');
+    status.setAttribute('role', 'status');
+    status.textContent = 'Loading sample…';
+    host.append(close, status);
+    table.parentElement.after(host);
+    inline = {host};
+    await pending;
+    if (inline?.host !== host) return;
+    if (!analyzed) {
+      status.textContent = output.textContent;
+      return;
+    }
     const match = triggers.get(trigger.commandEnd + '/' + trigger.channel);
     if (!match || match.event.startAddress !== trigger.startAddress || match.event.loopAddress !== trigger.loopAddress ||
         match.event.rawStart !== trigger.rawStart || match.event.rawEnd !== trigger.rawEnd ||
         match.event.deltaN !== trigger.deltaN || (trigger.addressUnit && (match.event.addressUnit ?? 256) !== trigger.addressUnit)) {
-      const note = output.querySelector('p');
-      if (note) note.textContent = 'No matching sample was captured for this trigger.';
+      status.textContent = 'No matching sample was captured for this trigger.';
       return;
     }
     const {row,event,index} = match;
@@ -268,6 +298,14 @@ export function mountSampleExplorer(panel, getSource, getOptions = () => ({})) {
       }
       selection.value = String(index);
     }
+    const placeholder = document.createComment('Sample Explorer row');
+    row.replaceWith(placeholder);
+    inline = {host, row, placeholder};
+    status.replaceWith(row);
+    const stopButton = document.createElement('button');
+    stopButton.textContent = 'Stop preview';
+    stopButton.onclick = stop;
+    host.append(stopButton);
     openRow(row);
   }
   function openRow(row) {
@@ -278,7 +316,7 @@ export function mountSampleExplorer(panel, getSource, getOptions = () => ({})) {
     row.querySelector('summary').focus();
     row.scrollIntoView({block:'nearest'});
   }
-  return { reset, stop, openSampleTrigger, openGameboyInstrument, setChip(chip) {
+  return { reset, stop, closeInline, openSampleTrigger, openGameboyInstrument, setChip(chip) {
     const next = chip === 'gameboy';
     if (next !== gameboyMode) reset();
     gameboyMode = next;

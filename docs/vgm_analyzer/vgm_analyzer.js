@@ -61,7 +61,7 @@ import {mountAy8910Monitor} from './ay8910_monitor.js?v=common-mutes-1';
 import {mountYm2413Monitor} from './ym2413_monitor.js';
 import {mountPokeyMonitor} from './pokey_monitor.js?v=pokey-vgm-1';
 import { mountTfiInfo } from "./tfi_info.js?v=instrument-chips-1";
-import { mountSampleExplorer } from './sample_explorer.js?v=gb-jump-1';
+import { mountSampleExplorer } from './sample_explorer.js?v=inline-sample-1';
 import { renderAllFretboard } from './fretboard_all.js';
 import { createNoteTimeline } from './note_timeline_view.js?v=pokey-vgm-1';
 import { seekPlayback } from './seek_playback.js';
@@ -1480,8 +1480,7 @@ function renderSampleLinks(table, getTrigger) {
       open.onclick = () => {
         const trigger = getTrigger(i);
         if (!trigger || sampleTab.disabled) return;
-        setOutputTab('samples');
-        void sampleExplorer.openSampleTrigger(trigger);
+        void sampleExplorer.openSampleTrigger(trigger, table, open);
       };
       row.insertCell().append(open);
     }
@@ -4895,6 +4894,7 @@ function configureChipMonitorTabs(vgm) {
     tab.setAttribute('aria-controls',panel.id);
     panel.setAttribute('aria-labelledby',tab.id);
     tab.onclick = () => {
+      if (tab.ariaSelected !== 'true') sampleExplorer.closeInline();
       requestChannelMonitorRender();
       for (const button of tabList.children) {
         const selected = button === tab;
@@ -5274,6 +5274,7 @@ function setOutputTab(tabName) {
   spcView.setVisible(tabName === 'samples' && spcView.active);
   sampleTab.setAttribute('aria-selected', String(tabName === 'samples'));
   sampleTab.tabIndex = tabName === 'samples' ? 0 : -1;
+  if (tabName !== 'operator-info') sampleExplorer.closeInline();
   if (tabName !== 'samples') sampleExplorer.stop();
   const isOperatorInfo = tabName === "operator-info";
 

@@ -27,6 +27,17 @@
         box-sizing: border-box;
       }
 
+      .inline-sample-detail {
+        margin-block: .5rem;
+        padding: .5rem;
+        border: 1px solid var(--line);
+        border-radius: .5rem;
+      }
+      .inline-sample-detail pre {
+        max-height: 8em;
+        overflow: auto;
+      }
+
       body {
         margin: 0;
         min-height: 100vh;
@@ -1175,7 +1186,7 @@
         "./playback_core.js?v=pokey-vgm-1&mix=console-songs-1":"./playback_core.js?v=dual-psg-1"
       }}
     </script>
-    <script type="module" src="./vgm_analyzer.js?v=pokey-vgm-1&amp;mix=dual-psg-1"></script>
+    <script type="module" src="./vgm_analyzer.js?v=inline-sample-1"></script>
   <dialog id="scoreGroupDialog"><form method="dialog">
 <h2>Channel Groups</h2><p>Combine notes for scores and the Song timeline. Playback and live physical CH monitors are unchanged. Settings last for this loaded track only.</p>
 <button type="button" data-all>Merge all channels</button> <button type="button" data-clear>Clear groups</button>
