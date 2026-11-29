@@ -7,6 +7,8 @@ import vm from 'node:vm';
 import {NesApu} from '../../tetorica_src/runtime/nesapu.js';
 import {NesApuSynth,NesApuDirectTransport} from '../../tetorica_src/runtime/nesapusynth.js';
 import {createSoundChip} from '../../tetorica_src/runtime/soundchip.js';
+import {createNesTimedProcessor} from '../../tetorica_src/runtime/nes_timed_processor.js';
+import {validateNesOperationState} from '../../tetorica_src/runtime/nes_operation_state.js';
 import {createProcessorPerformance} from '../../tetorica_src/runtime/playground_performance_processor.js';
 import {ChipClockResampler,CHIP_CLOCKS} from '../../tetorica_src/runtime/playground_chip_clock.js';
 import {NesVoiceInspector} from '../../tetorica_src/runtime/playground_native_voice_inspector.js';
@@ -64,7 +66,7 @@ for(const sampleRate of [44100,48000,96000])test(`WASM wrapper PCM matches the s
 async function pendingProcessor(){
   const source=(await readFile(new URL('./playground_nes_worklet.js',runtimeDirectoryUrl),'utf8')).replace(/^import .*;$/gm,'');
   let resolve,reject,Processor;const pending=new Promise((r,j)=>{resolve=r;reject=j;}),messages=[];
-  vm.runInNewContext(source,{sampleRate:48000,factory:{},CHIP_CLOCKS,ChipClockResampler,NesVoiceInspector,receiveChipInspector,
+  vm.runInNewContext(source,{sampleRate:48000,currentFrame:0,createNesTimedProcessor,validateNesOperationState,factory:{},CHIP_CLOCKS,ChipClockResampler,NesVoiceInspector,receiveChipInspector,
     NesApuWasm:{create:()=>pending},createProcessorPerformance:options=>createProcessorPerformance({...options,rate:48000,nowFrame:()=>0}),
     AudioWorkletProcessor:class{constructor(){this.port={postMessage:message=>messages.push(message)};}},registerProcessor(_name,Value){Processor=Value;}});
   const processor=new Processor({processorOptions:{fds:true,wasmBinary}});return {processor,messages,resolve,reject};
