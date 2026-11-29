@@ -44,7 +44,7 @@ export function createRf5cWaveCursor(buffer,chip) {
   };
 }
 
-export function mountRf5cWaveMonitor(root,buffer,chip) {
+export function mountRf5cWaveMonitor(root,buffer,chip,channelTable) {
   root.id = chip+'WaveMonitor';
   root.innerHTML = '<div class="fm-channels" role="group" aria-label="Inspect '+chip.toUpperCase()+' channel"></div><p></p><canvas width="640" height="96" style="max-width:100%" aria-label="Wave RAM from sample start"></canvas><small></small>';
   const group = root.querySelector('div'), info = root.querySelector('p');
@@ -53,6 +53,9 @@ export function mountRf5cWaveMonitor(root,buffer,chip) {
   toggle.type = 'checkbox';
   const label = document.createElement('label');
   label.append(toggle, ' Show all PCM waveforms');
+  const detail = document.createElement('div');
+  detail.append(group, info, canvas, caption);
+  root.append(detail);
   const overview = document.createElement('div');
   overview.hidden = true;
   root.prepend(label);
@@ -61,18 +64,28 @@ export function mountRf5cWaveMonitor(root,buffer,chip) {
   toggle.onchange = () => {
     if (toggle.checked && !plots.length) {
       for (let i = 0; i < 8; i++) {
-        const row = document.createElement('div');
-        const title = document.createElement('div');
-        title.textContent = 'PCM' + (i + 1);
+        const name = 'PCM' + (i + 1);
         const plot = document.createElement('canvas');
-        plot.width = canvas.width;
-        plot.height = 48;
+        plot.width = channelTable ? 160 : canvas.width;
+        plot.height = channelTable ? 24 : 48;
         plot.style.maxWidth = '100%';
-        plot.setAttribute('aria-label', title.textContent + ' sample waveform');
-        row.append(title, plot);
-        overview.append(row);
+        plot.setAttribute('aria-label', name + ' sample waveform');
+        if (channelTable) {
+          plot.style.display = 'block';
+          plot.style.margin = '2px auto 0';
+        } else {
+          const row = document.createElement('div');
+          const title = document.createElement('div');
+          title.textContent = name;
+          row.append(title, plot);
+          overview.append(row);
+        }
         plots.push({plot, key: null});
       }
+    }
+    if (channelTable) {
+      detail.hidden = toggle.checked;
+      if (!toggle.checked) plots.forEach(({plot}) => plot.remove());
     }
     if (ready) display();
   };
@@ -94,11 +107,17 @@ export function mountRf5cWaveMonitor(root,buffer,chip) {
     const text = 'Volume '+ch.volume+' · Pan L/R '+ch.panLeft+'/'+ch.panRight+' · Step '+ch.step+
       ' · Start '+hex(ch.startAddress)+' · Loop '+hex(ch.loopAddress);
     if (info.textContent !== text) info.textContent = text;
-    overview.hidden = !toggle.checked;
+    detail.hidden = Boolean(channelTable) && toggle.checked;
+    overview.hidden = Boolean(channelTable) || !toggle.checked;
     canvas.hidden = caption.hidden = toggle.checked;
     if (toggle.checked) {
       const waves = new Map();
       plots.forEach((entry, i) => {
+        if (channelTable) {
+          const cell = channelTable.tBodies[0].rows[i]?.cells[0];
+          if (!cell) return;
+          if (entry.plot.parentElement !== cell) cell.append(entry.plot);
+        }
         const start = channels[i].startAddress;
         const key = start + '-' + cursor.revision;
         if (entry.key === key) return;
@@ -116,6 +135,14 @@ export function mountRf5cWaveMonitor(root,buffer,chip) {
     drawWave(canvas,wave.min,wave.max);
     caption.textContent = wave.length ? 'Wave RAM · '+wave.length+' bytes from '+hex(ch.startAddress) : 'No sample bytes before the loop marker or unwritten RAM.';
   }
+  function showStatus(message) {
+    if (channelTable) plots.forEach(({plot}) => plot.remove());
+    detail.hidden = false;
+    info.textContent = message;
+    overview.hidden = canvas.hidden = true;
+    caption.textContent = '';
+    waveKey = null;
+  }
   return {
     root,
     render(position,looping) {
@@ -123,8 +150,12 @@ export function mountRf5cWaveMonitor(root,buffer,chip) {
       try {
         ready = cursor.seek(Math.max(0,Math.floor(position)),looping);
         if (ready) display();
-        else {info.textContent = 'Reading '+chip.toUpperCase()+' commands…'; overview.hidden = canvas.hidden = true; caption.textContent = ''; waveKey = null;}
-      } catch (error) {cursor = null; ready = false; info.textContent = error.message; overview.hidden = canvas.hidden = true; caption.textContent = '';}
+        else showStatus('Reading '+chip.toUpperCase()+' commands…');
+      } catch (error) {
+        cursor = null;
+        ready = false;
+        showStatus(error.message);
+      }
     }
   };
 }

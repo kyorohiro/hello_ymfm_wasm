@@ -689,14 +689,15 @@ try {
     assert.equal(await allWaves.isChecked(),false);
     assert.equal(await waveMonitor.locator('canvas').count(),1);
     await allWaves.check();
-    assert.equal(await waveMonitor.locator('canvas:visible').count(),8);
-    const pcm3 = waveMonitor.getByLabel('PCM3 sample waveform');
+    assert.equal(await rows.locator('th canvas:visible').count(),8);
+    const pcm3 = rows.nth(2).getByLabel('PCM3 sample waveform');
     await movePosition(.5);
     await page.waitForTimeout(250);
     const beforeUpload = await pcm3.evaluate(canvas=>canvas.toDataURL());
     await movePosition(3);
     await page.waitForFunction(image=>document.querySelector('[aria-label="PCM3 sample waveform"]').toDataURL()!==image,beforeUpload);
     await allWaves.uncheck();
+    assert.equal(await rows.locator('canvas').count(),0);
     assert.equal(await waveMonitor.locator('canvas:visible').count(),1);
     async function previewAt(seconds, occurrence) {
       await movePosition(seconds);

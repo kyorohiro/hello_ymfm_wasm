@@ -4870,6 +4870,8 @@ function configureChipMonitorTabs(vgm) {
   const previous = chipMonitorTabs.querySelector('[aria-selected="true"]')?.textContent;
   const psg = document.getElementById('psgMonitor');
   const pcm = document.getElementById('pcmMonitor');
+  const pcmChannels = pcm.querySelector('#pcmChannels');
+  pcmChannels.querySelectorAll('canvas').forEach(plot => plot.remove());
   const rhythm = document.getElementById('rhythmMonitor');
   const adpcmA = document.getElementById('adpcmAMonitor');
   const adpcmB = document.getElementById('adpcmBMonitor');
@@ -5081,7 +5083,7 @@ function configureChipMonitorTabs(vgm) {
     add('RF5C68',wave.root);
   }
   if (kind === 'ym2612' && currentHasPcm) {
-    const wave = mountRf5cWaveMonitor(document.createElement('section'),currentBuffer,'rf5c164');
+    const wave = mountRf5cWaveMonitor(document.createElement('section'),currentBuffer,'rf5c164',pcmChannels);
     cursorMonitors.push(wave);
     add('RF5C164',wave.root,pcm);
   }
