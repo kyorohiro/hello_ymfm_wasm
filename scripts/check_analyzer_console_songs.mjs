@@ -691,6 +691,9 @@ try {
       await rows.nth(2).getByRole('button',{name:'Open sample'}).click();
       const detail=page.locator('.inline-sample-detail details[open]');
       await detail.locator('summary').waitFor();
+      const history = detail.locator('.sample-use-history');
+      assert.equal(await history.count(),1);
+      assert(await history.isHidden());
       assert.match(await detail.locator('option:checked').innerText(),occurrence);
       await page.evaluate(()=>window.testPeak=0);
       await detail.getByRole('button',{name:/Preview centered/}).click();
