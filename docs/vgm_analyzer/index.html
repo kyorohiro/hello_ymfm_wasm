@@ -629,7 +629,7 @@
                 <caption>Playback and analysis by sound chip</caption>
                 <thead><tr><th scope="col">Chip</th><th scope="col">Playback</th><th scope="col">Mute / volume</th><th scope="col">State display</th><th scope="col">Note-ish</th><th scope="col">Voice / Export</th></tr></thead>
                 <tbody>
-                  <tr><th scope="row">YM2612</th><td>FM + DAC<br><small>Seek cache</small></td><td>6 FM CH, PSG</td><td>SoundChip</td><td>FM + PSG tone</td><td>TFI / VGI, audition, MIDI, MML, LilyPond</td></tr>
+                  <tr><th scope="row">YM2612</th><td>FM + DAC<br><small>Seek cache</small></td><td>6 FM CH, PSG</td><td>FM channels; CH6 FM/DAC mode and optional 100 ms DAC waveform</td><td>FM + PSG tone</td><td>TFI / VGI, audition, MIDI, MML, LilyPond</td></tr>
                   <tr><th scope="row">YM2203</th><td>FM + SSG<br><small>Seek cache</small></td><td>3 FM CH, SSG A/B/C and group</td><td>SoundChip / SSG</td><td>FM + SSG tone</td><td>TFI / VGI, audition, MIDI, MML, LilyPond</td></tr>
                   <tr><th scope="row">YM2608</th><td>FM + SSG + Rhythm + ADPCM-B<br><small>Seek cache</small></td><td>FM CH, SSG A/B/C and individual rhythm instruments. Gain and mute for FM, SSG, Rhythm and ADPCM-B</td><td>SoundChip / SSG; six rhythm instrument waveforms from the loaded ROM; optional ADPCM-B RAM waveform captured at Start (up to 512 samples), current Delta-N rate and prescaler</td><td>FM + SSG tone</td><td>TFI / VGI, audition, MIDI, MML, LilyPond</td></tr>
                   <tr><th scope="row">YM2610 / YM2610B</th><td>FM + SSG + ADPCM-A/B<br><small>Seek cache</small></td><td>4 / 6 FM CH, SSG A/B/C and six ADPCM-A channels. Gain and mute for FM, SSG, ADPCM-A and ADPCM-B</td><td>SoundChip / SSG; optional ADPCM-A last-hit waveforms and ADPCM-B last-start waveform (first 512 samples) with current Delta-N playback rate</td><td>FM + SSG tone</td><td>TFI / VGI, audition, MIDI, MML, LilyPond</td></tr>
@@ -858,6 +858,12 @@
                       <summary>Operator envelopes</summary>
                       <canvas data-operator-envelope height="128" role="img" aria-label="Programmed envelope curves for OP1 through OP4"></canvas>
                     </details>
+                    <section data-dac-monitor hidden>
+                      <output></output>
+                      <details><summary>CH6 DAC waveform · last 100 ms</summary>
+                        <canvas width="384" height="64" style="max-width:100%" aria-label="YM2612 DAC waveform"></canvas>
+                      </details>
+                    </section>
                     <div class="fm-operator-values"><table aria-label="FM operator parameters"></table></div>
                     <button type="button" data-fm-open>Open in Instrument</button>
                   </div>

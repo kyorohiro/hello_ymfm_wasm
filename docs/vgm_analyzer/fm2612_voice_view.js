@@ -24,6 +24,7 @@ export function mountFm2612VoiceView(root, openInstrument) {
   const details = root.querySelector('details');
   const table = root.querySelector('table');
   const status = root.querySelector('[data-fm-status]');
+  const dacMonitor = root.querySelector('[data-dac-monitor]');
   const readouts = new Map();
   function showStatus(label, value, highlight) {
     let span = readouts.get(label);
@@ -100,8 +101,8 @@ export function mountFm2612VoiceView(root, openInstrument) {
     showStatus('LFO', stereo ? (channel.lfo & 8 ? 'On' : 'Off') : null, highlight);
     showStatus('LFO rate', stereo ? channel.lfo & 7 : null, highlight);
     showStatus('CH3 mode', ch3 ? mode : null, highlight);
-    showStatus('DAC', dacChannel ? (channel.dacEnabled ? 'On' : 'Off') : null, highlight);
-    showStatus('DAC byte', dacChannel && chip === 'ym2612' ? channel.dacValue : null, highlight);
+    if (dacMonitor) dacMonitor.hidden = chip !== 'ym2612' || index !== 5;
+    showStatus('DAC', dacChannel && chip !== 'ym2612' ? (channel.dacEnabled ? 'On' : 'Off') : null, highlight);
     open.disabled = dacChannel && channel.dacEnabled;
     open.title = open.disabled ? 'CH6 is playing DAC samples' : '';
     const pitchColumns = columns.length - 2;

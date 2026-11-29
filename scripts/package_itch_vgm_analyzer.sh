@@ -83,6 +83,8 @@ segapcm_samples.js
 segapcm_monitor.js
 oki6258_samples.js
 dac_samples.js
+sample_window.js
+ym2612_dac_monitor.js
 pwm_samples.js
 opn_adpcm_monitor.js
 opn_adpcm_a_waves.js

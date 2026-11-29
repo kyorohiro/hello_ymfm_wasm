@@ -930,6 +930,35 @@ try {
     console.log('32X PWM left, right and mono waveform windows follow paused forward/backward seeks');
   }
   {
+    const header = Buffer.alloc(256);
+    header.write('Vgm '); header.writeUInt32LE(0x171,8); header.writeUInt32LE(0xcc,0x34);
+    header.writeUInt32LE(7670454,0x2c); header.writeUInt32LE(6*44100,0x18);
+    const wait = Array(60).fill(0x62);
+    const commands = [...wait,0x52,0x2b,128,0x52,0x2a,192,...wait,0x52,0x2a,64,...wait,
+      0x52,0x2b,0,...wait,...wait,...wait,0x66];
+    const buffer = Buffer.concat([header,Buffer.from(commands)]);
+    buffer.writeUInt32LE(buffer.length-4,4);
+    await page.locator('#fileInput').setInputFiles({name:'ch6-dac.vgm',mimeType:'application/octet-stream',buffer});
+    await page.locator('#operatorInfoTab').click();
+    const voice = page.locator('#fm2612Voice'), dac = voice.locator('[data-dac-monitor]');
+    await voice.getByRole('button',{name:'CH6',exact:true}).click();
+    assert.equal(await dac.locator('details').evaluate(d=>d.open),false);
+    await dac.locator('summary').click();
+    await play.click(); await pause.click();
+    async function checkDac(seconds,mode,row) {
+      await movePosition(seconds);
+      await page.waitForFunction(({mode,row})=>{
+        const panel=document.querySelector('#fm2612Voice [data-dac-monitor]');
+        const pixel=panel.querySelector('canvas').getContext('2d').getImageData(192,row,1,1).data;
+        return panel.querySelector('output').textContent.includes('CH6 · '+mode+' ·') && pixel[0]===165;
+      },{mode,row});
+    }
+    await checkDac(.5,'FM',32); await checkDac(1.5,'DAC',16); await checkDac(2.5,'DAC',47);
+    await checkDac(4,'FM',32); await checkDac(1.5,'DAC',16);
+    await stop.click();
+    console.log('YM2612 CH6 mode and DAC waveform follow both hits and paused seeks');
+  }
+  {
     const upload = amplitude => [0x67,0x66,0xc1,5,0,0,0,0,0x35,amplitude,amplitude,0xff];
     const commands = [...upload(0x88),0xb1,7,0xc2,0xb1,0,0xff,0xb1,6,0x35,0xb1,5,0x35,0xb1,3,8,0xb1,1,0xa4,0xb1,8,0xfb,
       ...Array(120).fill(0x62),0xb1,8,0xff,...upload(0xe0),0xb1,8,0xfb,...Array(180).fill(0x62),0x66];

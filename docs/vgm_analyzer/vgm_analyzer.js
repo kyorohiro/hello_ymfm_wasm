@@ -4,6 +4,7 @@ import {mountWonderSwanMonitor} from './wonderswan_monitor.js';
 import {mountOpl3FmMonitor} from './opl3_fm_monitor.js';
 import {mountOpl4PcmMonitor} from './ymf278b_pcm_monitor.js';
 import {mountY8950AdpcmMonitor} from './y8950_adpcm_monitor.js';
+import {mountYm2612DacMonitor} from './ym2612_dac_monitor.js';
 import {mountPwmMonitor} from './pwm_monitor.js';
 import {mountOki6258Monitor} from './oki6258_monitor.js';
 import {mountMsm5205Monitor} from './msm5205_monitor.js';
@@ -5041,6 +5042,10 @@ function configureChipMonitorTabs(vgm) {
   if (['ym2612','ym2151'].includes(kind) && has('psg')) add('Sega PSG', psg);
   for (const monitor of cursorMonitors) monitor.dispose?.();
   cursorMonitors = [];
+  if (kind === 'ym2612' || dualFm.some(fm => fm.part.kind === 'ym2612')) {
+    const panel = voice.querySelector('[data-dac-monitor]');
+    cursorMonitors.push(mountYm2612DacMonitor(panel,currentBuffer,()=>dualFm[inspectedFm]?.part.chipIndex ?? 0));
+  }
   if (['ym2608','ym2610'].includes(kind) || dualFm.some(fm => ['ym2608','ym2610'].includes(fm.part.kind))) {
     const chipIndex=()=>dualFm[inspectedFm]?.part.chipIndex ?? 0;
     const chipKind=()=>dualFm[inspectedFm]?.part.kind ?? kind;
