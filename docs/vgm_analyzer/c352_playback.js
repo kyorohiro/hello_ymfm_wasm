@@ -61,6 +61,11 @@ export function createC352Playback(rawClock, divider) {
     }
   }
 
+  function sampleAt(address,flags) {
+    const byte=rom[address&mask] ?? 0;
+    return flags&MULAW ? muLaw[byte] : (byte<<24)>>16;
+  }
+
   function fetchSample(v) {
     const r=v.regs, flags=r[3], pos=v.position&65535;
     v.previous=v.sample;
@@ -69,8 +74,7 @@ export function createC352Playback(rawClock, divider) {
       v.sample=(noise<<16)>>16;
       return;
     }
-    const byte=rom[v.position&mask] ?? 0;
-    v.sample=flags&MULAW ? muLaw[byte] : (byte<<24)>>16;
+    v.sample=sampleAt(v.position,flags);
     if ((flags&(LOOP|REVERSE))===(LOOP|REVERSE)) {
       if ((flags&DIR) && pos===r[7]) r[3]&=~DIR;
       else if (!(flags&DIR) && pos===r[6]) r[3]|=DIR;
@@ -124,8 +128,36 @@ export function createC352Playback(rawClock, divider) {
     }
     if (offset<size) rom.set(data.subarray(0,size-offset),offset);
   }
+  // An independent inspection core only needs addresses and BUSY/DIR flags.
+  // Jump across runs of ROM bytes, using the playback transition at boundaries.
+  function advanceInspection(frames) {
+    for (const v of voices) {
+      const r=v.regs;
+      if (!(r[3]&BUSY)) continue;
+      const ticks=v.counter+frames*r[2];
+      v.counter=ticks%65536;
+      if (r[3]&NOISE) continue;
+      let steps=Math.floor(ticks/65536);
+      while (steps && (r[3]&BUSY)) {
+        const pingPong=(r[3]&(LOOP|REVERSE))===(LOOP|REVERSE);
+        const backward=Boolean(r[3]&(pingPong ? DIR : REVERSE));
+        const boundary=pingPong && backward ? r[7] : r[6];
+        const distance=(backward ? v.position-boundary : boundary-v.position)&65535;
+        const skip=Math.min(steps,distance);
+        v.position+=backward ? -skip : skip;
+        steps-=skip;
+        if (steps) {
+          fetchSample(v);
+          steps--;
+          // At a forward loop jump the next complete cycles end in the same state.
+          if ((r[3]&(LOOP|REVERSE))===LOOP) steps%=((r[6]-r[7])&65535)+1;
+          if (pingPong && r[6]!==r[7]) steps%=2*((r[6]-r[7])&65535);
+        }
+      }
+    }
+  }
   function clearSampleMemory(){rom=new Uint8Array(); mask=0;}
-  return {c352Target:{writeRegister,loadSampleMemory},processFrames,sampleRate:()=>clock/(divider*4),
+  return {inspection:{voices,sampleAt,advance:advanceInspection,rearEnabled,get hasRom(){return rom.length>0;}},c352Target:{writeRegister,loadSampleMemory},processFrames,sampleRate:()=>clock/(divider*4),
     reset(){ for(const v of voices){v.regs.fill(0);v.volume.fill(0);v.position=v.counter=v.previous=v.sample=0;} noise=0x1234; },
     setChannelMuted(ch,value){
       if (!Number.isInteger(ch)||ch<0||ch>=32) throw new RangeError('Invalid C352 channel');

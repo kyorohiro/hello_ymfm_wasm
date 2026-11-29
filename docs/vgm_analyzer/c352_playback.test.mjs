@@ -55,3 +55,37 @@ test('dual VGM ROM blocks, CH1 front left, CH32 rear right and rear-disable head
     assert.equal(Math.sign(wav.readInt16LE(46+400*4)),r);
   }
 });
+
+test('inspection follows rendered BUSY, position and direction across key strobes and sample boundaries',()=>{
+  for(const [mode,start,end,loop] of [[0,2,17,0],[1,17,2,0],[2,5,17,7],[34,0,9,4],
+    [3,2,11,4],[3,15,4,0xfffb],[3,2,4,4],[3,7,4,8],[16,0,2,0]]) {
+    const engines=[createC352Playback(24576000,144),createC352Playback(24576000,144)];
+    for(const engine of engines) {
+      const {writeRegister:w}=engine.c352Target;
+      w(2,0xd00d);w(4,3);w(5,start);w(6,end);w(7,loop);w(3,0x4000|mode);
+      assert.equal(engine.inspection.voices[0].regs[3]&0x8000,0);w(0x202,0);
+    }
+    for(const frames of [1,7,31,2048,90000]) {
+      engines[0].processFrames(frames);engines[1].inspection.advance(frames);
+      const [a,b]=engines.map(e=>e.inspection.voices[0]);
+      assert.equal(b.position&0xffffff,a.position&0xffffff);
+      assert.equal(b.regs[3],a.regs[3]);
+    }
+  }
+});
+
+test('C352 cursor keeps the two chips and four programmed outputs separate after rewinding',async()=>{
+  const {createC352Cursor}=await import('./c352_monitor.js');
+  for(const index of [0,1]) {
+    const cursor=createC352Cursor(fixture(true),index);
+    for(const target of [0,4000,60]) {
+      while(!cursor.seek(target,false,4)) { /* continue bounded replay */ }
+      const {voices,sampleAt,rearEnabled}=cursor.state;
+      assert.equal(rearEnabled,false);
+      assert.equal(voices[0].regs[0],0xff00);
+      assert.equal(voices[31].regs[1],0x00ff);
+      assert(voices[31].regs[3]&0x8000);
+      assert.equal(sampleAt(0,0),index?-8192:8192);
+    }
+  }
+});
