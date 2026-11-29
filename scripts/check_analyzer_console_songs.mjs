@@ -843,6 +843,36 @@ try {
     console.log('OPNA six rhythm waves, snare solo, key flash and same-track ROM replacement passed');
   }
   {
+    const header = Buffer.alloc(256);
+    header.write('Vgm '); header.writeUInt32LE(0x171,8); header.writeUInt32LE(0xcc,0x34);
+    header.writeUInt32LE(8192000,0x90); header[0x94] = 12;
+    const hit = value => [0xb7,0,2,...Array.from({length:80},()=>[0xb7,1,value,0x61,12,0]).flat(),0xb7,0,1];
+    const commands = [...hit(0x77),...Array(120).fill(0x62),...hit(0xff),...Array(180).fill(0x62),0x66];
+    const buffer = Buffer.concat([header,Buffer.from(commands)]);
+    buffer.writeUInt32LE(buffer.length-4,4); buffer.writeUInt32LE(300*735+1920,0x18);
+    await page.locator('#fileInput').setInputFiles({name:'oki-two-hits.vgm',mimeType:'application/octet-stream',buffer});
+    await page.locator('#operatorInfoTab').click();
+    const panel = page.locator('.oki6258-monitor'), toggle = panel.getByRole('checkbox');
+    const wave = panel.locator('canvas');
+    assert.equal(await toggle.isChecked(),false);
+    await toggle.check();
+    await play.click();
+    await wave.waitFor();
+    await pause.click();
+    await movePosition(0.5);
+    await panel.getByText(/ADPCM at 0.000 s/).waitFor();
+    const first = await wave.evaluate(c => c.toDataURL());
+    await movePosition(3);
+    await panel.getByText(/ADPCM at 2.022 s/).waitFor();
+    assert.notEqual(await wave.evaluate(c => c.toDataURL()),first);
+    await movePosition(0.5);
+    await panel.getByText(/ADPCM at 0.000 s/).waitFor();
+    assert.equal(await wave.evaluate(c => c.toDataURL()),first);
+    await toggle.uncheck(); assert(await wave.isHidden());
+    await stop.click();
+    console.log('OKIM6258 last-hit waveform follows playback and paused forward/backward seeks');
+  }
+  {
     const upload = amplitude => [0x67,0x66,0xc1,5,0,0,0,0,0x35,amplitude,amplitude,0xff];
     const commands = [...upload(0x88),0xb1,7,0xc2,0xb1,0,0xff,0xb1,6,0x35,0xb1,5,0x35,0xb1,3,8,0xb1,1,0xa4,0xb1,8,0xfb,
       ...Array(120).fill(0x62),0xb1,8,0xff,...upload(0xe0),0xb1,8,0xfb,...Array(180).fill(0x62),0x66];

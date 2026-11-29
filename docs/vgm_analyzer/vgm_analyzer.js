@@ -3905,6 +3905,7 @@ async function loadTrackFile(file, preserveEditor, requestedAt, progress) {
   msxMutes.clear();
   exportAllOpmButton.disabled = exportOpmButton.disabled = true;
   for (const id of ['exportAllSbiButton', 'exportSbiButton', 'exportSnapshotSbiButton']) document.getElementById(id).disabled = true;
+  for (const monitor of cursorMonitors) monitor.dispose?.();
   cursorMonitors = [];
   townsVoice.update([], 'ym3438');
   okiMonitor.load(null);
@@ -5038,6 +5039,7 @@ function configureChipMonitorTabs(vgm) {
     add('MSM6295', okiMonitorRoot);
   }
   if (['ym2612','ym2151'].includes(kind) && has('psg')) add('Sega PSG', psg);
+  for (const monitor of cursorMonitors) monitor.dispose?.();
   cursorMonitors = [];
   if (['ym2608','ym2610'].includes(kind) || dualFm.some(fm => ['ym2608','ym2610'].includes(fm.part.kind))) {
     const chipIndex=()=>dualFm[inspectedFm]?.part.chipIndex ?? 0;

@@ -62,3 +62,19 @@ export function oki6258CaptureJson(sample,event){
     startTime:event.startTime,duration:sample.duration,boundary:sample.boundary,clock:sample.clock,flags:sample.flags,
     initial:sample.initial,times:[...sample.times],registers:[...sample.registers],values:[...sample.values]});
 }
+
+// Search the completed play/stop intervals; gaps retain the last hit.
+export function lastOki6258Hit(events, position, duration, loopLength = 0) {
+  const repeated = position >= duration && loopLength > 0 && loopLength <= duration;
+  const loopStart = duration - loopLength;
+  if (repeated) position = loopStart + (position - duration) % loopLength;
+  let low = 0, high = events.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (events[middle].startTime <= position) low = middle + 1;
+    else high = middle;
+  }
+  const hit = events[low - 1];
+  if (repeated && (!hit || hit.startTime < loopStart)) return events.at(-1);
+  return hit;
+}

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {createOki6258Cursor} from './oki6258_monitor.js';
-import {createOki6258Samples} from './oki6258_samples.js';
+import {createOki6258Samples,lastOki6258Hit} from './oki6258_samples.js';
 import {extractSamples,listSamples,exportSamples} from './sample_core.js';
 import {renderSamplePreview} from './sample_render.js';
 import {getNodePlaybackFactory} from '../../tetorica_src/cli/render.js';
@@ -133,4 +133,12 @@ test('CLI OKI inventory, native capture, ZIP and WAV commands succeed',async()=>
   run(['--all','--output',join(dir,'captures.zip')]);assert.equal(readFileSync(join(dir,'captures.zip')).toString('ascii',0,2),'PK');
   run(['--id','1','--format','wav','--output',join(dir,'capture.wav')]);assert.equal(readFileSync(join(dir,'capture.wav')).toString('ascii',0,4),'RIFF');
  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test('last waveform follows seeks, retains hits in silence and across the loop boundary',()=>{
+ const events=[{startTime:10},{startTime:70},{startTime:90}];
+ for(const [position,index] of [[0,-1],[10,0],[89,1],[90,2],[105,2],[130,1],[15,0]]){
+  assert.equal(lastOki6258Hit(events,position,100,60),events[index]);
+ }
+ assert.equal(lastOki6258Hit([],105,100,60),undefined);
 });
