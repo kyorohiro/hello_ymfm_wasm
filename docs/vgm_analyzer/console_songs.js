@@ -122,16 +122,15 @@ export async function createConsoleSong(song, {getMaster, update, connectOutput,
     if (chip === 'VSU') {
       engine = vsuSong(parseVsuVgm(song.bytes),changed,() => muteMask,attach);
     } else if (psf) {
-      engine = createPsfSongPreview({getAudio:audio,onUpdate:changed,async createCore({set,entry,signal}) {
+      engine = createPsfSongPreview({captureRam:false,getAudio:audio,onUpdate:changed,async createCore({set,entry,signal}) {
         const image = await preparePsfSongSource(set,entry,{signal});
         const core = await createPsfPlaybackCore({image,signal});
         psfCores.add(core);
         core.setMuteMask(muteMask);
-        return {...core, get position() {return core.position;},
+        return {...core, observe:core.observeVoiceRegisters, get position() {return core.position;},
           dispose() {psfCores.delete(core); core.dispose();}};
 
       }});
-      engine.setLiveEnabled(false);
       engine.setSource(song.set,song.path);
     } else {
       engine = createScspSongPlayer({observeKeys:true,observeSlots:true,allowSsfSeek:true,getAudio:audio,getMuteMask:() => muteMask,onState:changed,

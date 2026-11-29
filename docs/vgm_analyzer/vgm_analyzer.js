@@ -1,6 +1,6 @@
 import {mountOkiInstruments} from './oki6295_instruments.js';
 import {mountQSoundInstruments} from './qsound_instruments.js';
-import {mountScspSlotView} from './scsp_slot_view.js';
+import {mountScspSlotView,mountSpuVoiceView} from './scsp_slot_view.js';
 import {mountVsuVoiceView} from './vsu_voice_view.js';
 import {mountNesVoiceView} from './nes_voice_view.js';
 import {mountQSoundMonitor} from './qsound_monitor.js';
@@ -132,6 +132,8 @@ function clearSong() {
   songPlayer = null;
   scspSlotPanel.hidden = true;
   scspSlotView.reset();
+  spuVoicePanel.hidden = true;
+  spuVoiceView.reset();
   vsuVoicePanel.hidden = true;
   vsuVoiceView.show(null);
   previous?.dispose();
@@ -144,8 +146,9 @@ function clearSong() {
 function refreshSong() {
   if (!songPlayer) return;
   const state = songPlayer.read();
+  if (!spuVoicePanel.hidden && !document.hidden) spuVoiceView.update(state.liveState?.channels,state.liveState?.activeMask);
   if (songPlayer.chip === 'SCSP') {
-    if (!scspSlotPanel.hidden && !document.hidden) scspSlotView.update(state);
+    if (!scspSlotPanel.hidden && !document.hidden) scspSlotView.update(state.slotRegisters,state.keyOnMask);
     for (const button of monitorToggles.querySelectorAll('[data-scsp-slot]')) {
       const slot = Number(button.dataset.scspSlot);
       if (Number.isInteger(slot)) button.classList.toggle('is-key-on', Boolean(state.keyOnMask & (1 << slot)));
@@ -322,6 +325,8 @@ const audioPreferences = createAudioPreferences();
 const effectSettings = audioPreferences.getEffect();
 let effectsChain = null;
 let masterBoost = null;
+const spuVoicePanel = document.getElementById('spuVoicePanel');
+const spuVoiceView = mountSpuVoiceView(spuVoicePanel);
 const scspSlotPanel = document.getElementById('scspSlotPanel');
 const scspSlotView = mountScspSlotView(scspSlotPanel);
 const vsuVoicePanel = document.getElementById('vsuVoicePanel');
@@ -4359,7 +4364,7 @@ function releaseSongOutput(context) {
   if (masterBoost?.context === context) {masterBoost.disconnect(); masterBoost = null;}
 }
 function hasConsoleSoundChipView() {
-  return Boolean(songPlayer?.watchVoice || songPlayer?.chip === 'SCSP');
+  return Boolean(songPlayer?.watchVoice || ['SCSP','SPU'].includes(songPlayer?.chip));
 }
 function loadConsoleModule() {return import('./console_songs.js?v=slots-1');}
 
@@ -5138,13 +5143,21 @@ function setOutputTab(tabName) {
   );
   noteishTab.tabIndex = tabName === "noteish" ? 0 : -1;
   scspSlotPanel.hidden = !(isOperatorInfo && songPlayer?.chip === 'SCSP');
-  if (!scspSlotPanel.hidden) scspSlotView.update(songPlayer.read());
+  if (!scspSlotPanel.hidden) {
+    const state = songPlayer.read();
+    scspSlotView.update(state.slotRegisters,state.keyOnMask);
+  }
+  spuVoicePanel.hidden = !(isOperatorInfo && songPlayer?.chip === 'SPU');
+  if (!spuVoicePanel.hidden) {
+    const state = songPlayer.read().liveState;
+    spuVoiceView.update(state?.channels,state?.activeMask);
+  }
   vsuVoicePanel.hidden = !(isOperatorInfo && songPlayer?.watchVoice);
   vsuVoiceView.show(songPlayer?.watchVoice ? songPlayer : null);
-  operatorInfoPanel.hidden = !isOperatorInfo || spcView.active || !vsuVoicePanel.hidden || !scspSlotPanel.hidden;
+  operatorInfoPanel.hidden = !isOperatorInfo || spcView.active || !vsuVoicePanel.hidden || !scspSlotPanel.hidden || !spuVoicePanel.hidden;
   const spcVoiceVisible = isOperatorInfo && spcView.active;
   document.getElementById('spcVoicePanel').hidden = !spcVoiceVisible;
-  operatorInfoTab.setAttribute('aria-controls', spcView.active ? 'spcVoicePanel' : songPlayer?.watchVoice ? 'vsuVoicePanel' : songPlayer?.chip === 'SCSP' ? 'scspSlotPanel' : 'operatorInfoPanel');
+  operatorInfoTab.setAttribute('aria-controls', spcView.active ? 'spcVoicePanel' : songPlayer?.watchVoice ? 'vsuVoicePanel' : songPlayer?.chip === 'SCSP' ? 'scspSlotPanel' : songPlayer?.chip === 'SPU' ? 'spuVoicePanel' : 'operatorInfoPanel');
   spcView.setVoiceVisible(spcVoiceVisible);
   if (isOperatorInfo) requestChannelMonitorRender();
   parsedOutputPanel.hidden = tabName !== "parsed-output";

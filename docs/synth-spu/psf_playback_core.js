@@ -124,6 +124,13 @@ export async function createPsfPlaybackCore({image,signal,wasmBinary,moduleOptio
         throw new Error('PSF Capture could not copy SPU RAM.');
       return module.HEAPU8.slice(captureBuffer,captureBuffer+SPU_RAM_BYTES);
     },
+    observeVoiceRegisters() {
+      if(closed)throw new Error('PSF playback core is disposed.');
+      abort(signal);
+      const channels=Array.from({length:24},(_,channel)=>
+        Array.from({length:8},(_,i)=>module._psf_spu_read(handle,channel*16+i*2)));
+      return {nativeFrames:module._psf_spu_frames(handle),activeMask:module._psf_spu_active_mask(handle),channels};
+    },
     observe() {
       if(closed)throw new Error('PSF playback core is disposed.');
       abort(signal);

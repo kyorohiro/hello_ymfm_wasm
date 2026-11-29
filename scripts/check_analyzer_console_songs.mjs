@@ -144,6 +144,22 @@ try {
       await page.locator('#playlistTab').click();
       await play.click();
     }
+    if (count === 24) {
+      await page.locator('#operatorInfoTab').click();
+      const voices = page.locator('#spuVoicePanel');
+      assert.equal(await voices.getByRole('button').count(),24);
+      await voices.locator('button.is-key-on').first().waitFor();
+      await pause.click();
+      await play.filter({hasText:'Resume'}).waitFor();
+      const first = await voices.locator('dl').innerText();
+      assert(first.includes('ADSR1 / ADSR2'));
+      await voices.getByRole('button',{name:'CH24',exact:true}).click();
+      assert.notEqual(await voices.locator('dl').innerText(),first);
+      await voices.getByRole('button',{name:'CH1',exact:true}).click();
+      assert.equal(await voices.locator('dl').innerText(),first);
+      await page.locator('#playlistTab').click();
+      await play.click();
+    }
     await buttons.first().click();
     assert.equal(await buttons.first().getAttribute('aria-pressed'),'false');
     await checkOutput(false);

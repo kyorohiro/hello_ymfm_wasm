@@ -71,7 +71,7 @@ function selectedSource(set,entry) {
  * interrupted. No long PCM/checkpoint cache is created by seeking.
  */
 export function createPsfSongPreview({getAudio,beforePlay=()=>{},beforeSeek=beforePlay,onUpdate=()=>{},createCore,
-  schedule=nativeSchedule,cancel=nativeCancel,lookaheadSeconds=.2,chunkFrames=2048,
+  captureRam=true,schedule=nativeSchedule,cancel=nativeCancel,lookaheadSeconds=.2,chunkFrames=2048,
   refillMilliseconds=25,startDelaySeconds=.01,createOutput=createSynthCodeOutput,
   yieldSeek=nativeYield,seekNowMs=nativeNow,seekChunkFrames=2048,seekMaxSeconds=1800,seekTimeoutMilliseconds=30000}={}) {
   for(const fn of [getAudio,beforePlay,beforeSeek,onUpdate,createCore,schedule,cancel,createOutput,yieldSeek,seekNowMs])if(typeof fn!=='function')throw new TypeError('PSF preview needs host callbacks');
@@ -289,7 +289,7 @@ export function createPsfSongPreview({getAudio,beforePlay=()=>{},beforeSeek=befo
       if(typeof item.core.observe!=='function')throw new Error('this PSF engine does not expose voice observation');
       const state=detachedObservation(item.core.observe(),frame);
       let ram=null,captureError='';
-      try {
+      if(captureRam)try {
         if(typeof item.core.copySpuRam!=='function')throw new Error('this PSF engine does not expose RAM snapshots');
         const value=item.core.copySpuRam();
         if(!(value instanceof Uint8Array)||value.byteLength!==SPU_RAM_BYTES)
