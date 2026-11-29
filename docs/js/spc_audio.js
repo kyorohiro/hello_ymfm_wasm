@@ -6,7 +6,7 @@ const closingContexts = new WeakMap();
 const NATIVE_RATE = 32000;
 /** @typedef {{ready:boolean,loaded:boolean,playing:boolean,paused:boolean,muteMask:number,
  * positionSeconds:number,playbackNativeFrames:number,renderedNativeFrames:number,
- * nativeSampleRate:number,sampleRate?:number,closed?:boolean}} SpcPlaybackState */
+ * nativeSampleRate:number,sampleRate?:number,closed?:boolean,dsp?:Uint8Array}} SpcPlaybackState */
 /** @typedef {{ram:Uint8Array,dsp:Uint8Array,nativeFrames:number,playbackNativeFrames:number,
  * positionSeconds:number,nativeSampleRate:number,muteMask:number}} SpcSnapshot */
 /** Seek progress is 0..1, not a time unit. Resume defaults to the prior playing state.
@@ -222,10 +222,11 @@ export class SpcRuntimeSynth {
     return this.setMuteMask(muted ? this.muteMask | (1 << channel) : this.muteMask & ~(1 << channel));
   }
   /** Current processor clock/state, rather than an extrapolated UI clock.
+   * @param {{includeDsp?:boolean}} [options] Include the 128 DSP registers from the same observation.
    * @returns {Promise<SpcPlaybackState>} */
-  async getState() {
+  async getState({includeDsp = false} = {}) {
     if (!this.readyPromise || this.closed) return {...this.lastState, ready: false, playing: false, closed: this.closed};
-    await this.start(); return this.request('state');
+    await this.start(); return this.request('state', {includeDsp});
   }
   /** Atomic emulator snapshot for BRR/DSP inspection. nativeFrames counts native
    * generation, while playbackNativeFrames/positionSeconds identify audio output.

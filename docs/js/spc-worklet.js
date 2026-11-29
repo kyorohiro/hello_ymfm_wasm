@@ -229,7 +229,14 @@ export class SpcProcessor extends AudioWorkletProcessor {
           nativeSampleRate: NATIVE_RATE, muteMask: this.muteMask,playing:state.playing}}, [snapshot.ram.buffer, snapshot.dsp.buffer]);
         return;
       }
-      case 'state': break;
+      case 'state':
+        if (data.includeDsp && this.loaded) {
+          const dsp = new Uint8Array(128);
+          this.core.readDspRegistersInto(dsp);
+          reply.postMessage({type:'result', id:data.id, value:{...this.state(), dsp}}, [dsp.buffer]);
+          return;
+        }
+        break;
       default: throw new Error(`Unknown SPC command: ${data.type}`);
     }
     reply.postMessage({type: 'result', id: data.id, value: this.state()});

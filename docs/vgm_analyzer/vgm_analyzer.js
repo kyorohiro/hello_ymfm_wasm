@@ -317,7 +317,7 @@ let effectsChain = null;
 let masterBoost = null;
 const spcPanel = document.getElementById('spcInfoPanel');
 const spcView = mountSpcAnalyzer({
-  root:spcPanel,
+  root:spcPanel, voiceRoot:document.getElementById('spcVoicePanel'),
   getAudioContext() {
     if (!audioContext || audioContext.state === 'closed') {
       const Context = window.AudioContext || window.webkitAudioContext;
@@ -3263,7 +3263,8 @@ function updatePlaybackButtons(state = {}) {
       exportSnapshotVgiButton, exportSnapshotButton, exportAllTfiButton, exportAllVgiButton,
       exportAllOpmButton, exportOpmButton, exportLilyPondButton, document.getElementById('exportMusicSheetButton')]) button.disabled = true;
     exportParseInfoButton.disabled = !lastParseInfo;
-    for (const tab of [operatorInfoTab, tfiInfoTab]) tab.disabled = true;
+    tfiInfoTab.disabled = true;
+    operatorInfoTab.disabled = false;
     noteishTab.disabled=sheetMusicTab.disabled=false;
     const ready=!!spcScore;
     exportMidiButton.disabled=exportLilyPondButton.disabled=document.getElementById('exportMusicSheetButton').disabled=document.getElementById('showSheetMusicButton').disabled=!ready;
@@ -3814,6 +3815,7 @@ async function handleFile(file, preserveEditor = false, requestedAt = performanc
 }
 
 async function loadTrackFile(file, preserveEditor, requestedAt, progress) {
+  const previousSpcTab = spcView.active ? selectedOutputTab() : null;
   const enteredAt = performance.now();
   parsedOutputTab.disabled = true;
   if (parsedOutputTab.ariaSelected === 'true') setOutputTab('playlist');
@@ -3980,8 +3982,8 @@ async function loadTrackFile(file, preserveEditor, requestedAt, progress) {
       lastParseInfo = {type:'tetorica-spc-info', sourceFile:file.name, metadata:parsed.metadata, cpu:parsed.cpu, warnings:parsed.warnings};
       tfiInfo.loadVgm(null); opmInfo.loadVgm(null);
       monitorToggles.replaceChildren();
-      updatePlaybackButtons(); setOutputTab(selectedOutputTab());
-      setStatus(`Loaded ${file.name} (SPC). Open Note-ish for estimated pitches or SPC / BRR for samples and voice controls.`);
+      updatePlaybackButtons(); setOutputTab(previousSpcTab ?? selectedOutputTab());
+      setStatus(`Loaded ${file.name} (SPC). Open SoundChip for voice settings or SPC / BRR for samples.`);
     } catch (error) {await spcView.clear(); updatePlaybackButtons(); reportPlaybackError(error); setStatus(`SPC: ${error.message}`);}
     return;
   }
@@ -5052,7 +5054,7 @@ function setOutputTab(tabName) {
   if (tabName === 'export') {
     if (exportTab.disabled) tabName = 'parsed-output';
   } else if (tabName !== 'playlist' && tabName !== 'setting') {
-    if (spcView.active && !['parsed-output', 'samples', 'noteish', 'sheet-music'].includes(tabName)) tabName = 'parsed-output';
+    if (spcView.active && !['operator-info', 'parsed-output', 'samples', 'noteish', 'sheet-music'].includes(tabName)) tabName = 'parsed-output';
     if (!currentBuffer && !spcView.active) tabName = 'parsed-output';
     if (currentChipKind === 'pokey' && !['operator-info', 'parsed-output'].includes(tabName)) tabName = 'operator-info';
     if (!(['mixed','okim6295','qsound'].includes(currentChipKind) && tabName === 'operator-info' && operatorInfoTab.dataset?.noMonitor === 'false') && !(tabName === 'tfi-info' && currentBuffer && (tfiInfoTab.dataset?.instrumentKind || currentChipKind === 'gameboy')) && !(sbi && tabName === 'tfi-info' && currentBuffer && !(noteishHeader[currentChipKind+'Clock'] & 0xc0000000)) && !((["ymf278b","wonderswan"].includes(currentChipKind) || (["segapcm", "ym2151", "okim6258"].includes(currentChipKind) && (noteishHeader.segaPcmClock || noteishHeader.okim6258Clock))) && tabName === "samples") && !(tabName === "sheet-music" && currentBuffer && (midiExportAvailable || (currentChipKind === 'ymf262' && !(noteishHeader.ymf262Clock & 0xc0000000)))) && ((["qsound", "mixed", "okim6295", "okim6258", "segapcm"].includes(currentChipKind) && tabName !== "parsed-output") || (["msx","wonderswan","huc6280","gameboy","nes","ymf278b","ymf262"].includes(currentChipKind) && !(['gameboy','nes'].includes(currentChipKind) && tabName === 'operator-info') && !["parsed-output", "noteish"].includes(tabName)) || (currentChipKind === "ay8910" && !["operator-info", "parsed-output", "noteish"].includes(tabName)) || ((currentChipKind === "ym2413" || isOpl(currentChipKind)) && !["operator-info", "parsed-output", "noteish"].includes(tabName)) || (currentChipKind === "ym2151" && !["operator-info", "parsed-output", "noteish", "tfi-info"].includes(tabName)))) {
@@ -5114,7 +5116,11 @@ function setOutputTab(tabName) {
     String(tabName === "noteish")
   );
   noteishTab.tabIndex = tabName === "noteish" ? 0 : -1;
-  operatorInfoPanel.hidden = !isOperatorInfo;
+  operatorInfoPanel.hidden = !isOperatorInfo || spcView.active;
+  const spcVoiceVisible = isOperatorInfo && spcView.active;
+  document.getElementById('spcVoicePanel').hidden = !spcVoiceVisible;
+  operatorInfoTab.setAttribute('aria-controls', spcView.active ? 'spcVoicePanel' : 'operatorInfoPanel');
+  spcView.setVoiceVisible(spcVoiceVisible);
   if (isOperatorInfo) requestChannelMonitorRender();
   parsedOutputPanel.hidden = tabName !== "parsed-output";
   noteishPanel.hidden = tabName !== "noteish";

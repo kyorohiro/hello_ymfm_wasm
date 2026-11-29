@@ -29,7 +29,7 @@ function download(name, data, type) {
  * Native DSP positions are 32kHz frames; the host seek slider uses milliseconds.
  * RAM is copied only on explicit capture, never for the transport clock poll.
  */
-export function mountSpcAnalyzer({root, getAudioContext, getMasterVolume, onAudioReady, onState, onStatus, onEnded}) {
+export function mountSpcAnalyzer({root, voiceRoot, getAudioContext, getMasterVolume, onAudioReady, onState, onStatus, onEnded}) {
   let revision = 0, parsed = null, runtime = null, initialization = null, timer = null;
   let polling = false, preview = null, output = null, stem = 'sample', visible = false;
   let captureRevision = 0, captureAbort = null, capturing = false;
@@ -38,7 +38,38 @@ export function mountSpcAnalyzer({root, getAudioContext, getMasterVolume, onAudi
   let state = {active:false, playing:false, paused:false, busy:false, positionSeconds:0, durationSeconds:180};
   const title = element('h2', 'SNES / SPC', root);
   const summary = element('p', '', root);
-  const muteControls = element('div', undefined, root); muteControls.className = 'monitor-toggles';
+  let channel = 0, voices = [], voiceVisible = false, voicePosition = null;
+  element('h2', 'S-DSP', voiceRoot);
+  const channels = element('div', undefined, voiceRoot);
+  channels.className = 'fm-channels';
+  channels.setAttribute('role', 'group');
+  channels.setAttribute('aria-label', 'Inspect S-DSP voice');
+  const selectors = Array.from({length:8}, (_, index) => {
+    const button = element('button', 'CH' + (index + 1), channels);
+    button.type = 'button';
+    button.onclick = () => { channel = index; renderVoice(); };
+    return button;
+  });
+  const fields = element('dl', undefined, voiceRoot);
+  function renderVoice() {
+    selectors.forEach((button, i) => button.setAttribute('aria-pressed', String(i === channel)));
+    const v = voices[channel];
+    if (!v) {fields.replaceChildren(); return;}
+    const values = [
+      ['Sample (SRCN)', v.sourceNumber], ['Pitch', hex(v.pitch)], ['Volume L / R', v.volumeLeft + ' / ' + v.volumeRight],
+      v.envelopeMode === 'adsr' ? ['ADSR · AR / DR / SL / SR', [v.attack,v.decay,v.sustainLevel,v.sustainRate].join(' / ')] : ['Gain', v.gainMode + ' · ' + v.gainValue],
+      ['ENVX / OUTX', v.envx + ' / ' + v.outx], ['Noise', v.noise ? 'On' : 'Off'],
+      ['Pitch modulation', v.pitchModulation ? 'On' : 'Off'], ['Echo send', v.echo ? 'On' : 'Off']
+    ];
+    if (!fields.childElementCount) for (const _ of values) {element('dt', '', fields); element('dd', '', fields);}
+    values.flat().forEach((value, i) => {
+      const node = fields.children[i];
+      if (node.textContent !== String(value)) node.textContent = value;
+    });
+  }
+  const muteGroup = element('details', undefined, voiceRoot);
+  element('summary', 'Channel on / off', muteGroup);
+  const muteControls = element('div', undefined, muteGroup); muteControls.className = 'monitor-toggles';
   const toggles = Array.from({length:8}, (_, channel) => {
     const button = element('button', `Voice ${channel + 1}`, muteControls); button.type = 'button';
     button.className = 'channel-toggle';
@@ -65,7 +96,7 @@ export function mountSpcAnalyzer({root, getAudioContext, getMasterVolume, onAudi
   // Reuse one canvas beside the selected sample, even for a long SRCN list.
   const canvas = element('canvas'); canvas.width = 900; canvas.height = 150;
   const samples = element('div', undefined, root);
-  const registers = element('details', undefined, root); element('summary', 'Captured DSP registers', registers);
+  const registers = element('details', undefined, voiceRoot); element('summary', 'Captured DSP registers', registers);
   const registerOutput = element('pre', '', registers);
   function applyTagFade(position, playing = false) {
     if (!output || !runtime) return;
@@ -147,13 +178,19 @@ export function mountSpcAnalyzer({root, getAudioContext, getMasterVolume, onAudi
     try {return await initialization;} finally {if (current === revision) {initialization = null; state.busy = false; emit();}}
   }
   async function poll() {
-    if (!runtime || polling || !state.playing) return;
+    const inspect = voiceVisible && !document.hidden;
+    if (!runtime || initialization || polling || (!state.playing && !(inspect && voicePosition !== state.positionSeconds))) return;
     polling = true; const current = revision, synth = runtime;
     try {
-      const next = await synth.getState();
+      const next = await synth.getState({includeDsp:inspect});
       if (current !== revision || runtime !== synth) return;
+      if (inspect && voiceVisible && next.dsp) {
+        voices = readSnesVoices({ram:parsed.ram, dsp:next.dsp});
+        voicePosition = next.positionSeconds;
+        renderVoice();
+      }
       state.positionSeconds = next.positionSeconds;
-      if (state.positionSeconds >= state.durationSeconds) {
+      if (state.playing && state.positionSeconds >= state.durationSeconds) {
         await synth.pause(); state.playing = false; state.paused = false; emit(); onEnded?.();
       } else emit();
     } catch (error) {if (current === revision) onStatus?.(`SPC: ${error.message}`);} finally {polling = false;}
@@ -307,6 +344,11 @@ export function mountSpcAnalyzer({root, getAudioContext, getMasterVolume, onAudi
   return {
     get active() {return state.active;}, get state() {return {...state};},
     get outputNode() {return output;}, get audioContext() {return runtime?.audioContext;},
+    setVoiceVisible(value) {
+      if (value && !voiceVisible) voicePosition = null;
+      voiceVisible = value;
+      if (value) {renderVoice(); void poll();}
+    },
     setVisible(value) {visible = value; if (!visible) stopPreview();},
     async load(bytes, name) {
       const next = parseSpcFile(bytes), current = ++revision;
@@ -314,6 +356,7 @@ export function mountSpcAnalyzer({root, getAudioContext, getMasterVolume, onAudi
       await closeAudio();
       if (current !== revision) throw new DOMException('SPC selection changed', 'AbortError');
       parsed = next;
+      channel = 0; voices = readSnesVoices(next); voicePosition = null; renderVoice();
       stem = name.replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N} _.-]/gu, '_') || 'sample';
       state = {active:true, playing:false, paused:false, busy:false, positionSeconds:0, durationSeconds:Math.max(1, Math.min(3600, next.metadata.durationSeconds || 180)), muteMask:0};
       for (const button of toggles) {button.setAttribute('aria-pressed', 'true'); button.classList.remove('is-muted');}

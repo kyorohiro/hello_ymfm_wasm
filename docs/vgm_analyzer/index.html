@@ -665,7 +665,7 @@
                   <tr><th scope="row">Saturn SCSP</th><td>SSF / miniSSF or single-chip VGM / VGZ</td><td>32 slot mutes and Key On indicators, Master volume and Effect</td><td>SSF title and loaded library paths</td><td>—</td><td>Stereo WAV with CH mutes and Master</td></tr>
                   <tr><th scope="row">PlayStation SPU</th><td>PSF1 / miniPSF</td><td>24 CH mute, Master volume and Effect</td><td>Track title and path</td><td>—</td><td>Stereo WAV with CH mutes and Master</td></tr>
                   <tr><th scope="row">Virtual Boy VSU</th><td>Single-chip VGM / VGZ</td><td>6 CH mute, Master volume and Effect</td><td>Track path and chip</td><td>—</td><td>Stereo WAV with CH mutes and Master</td></tr>
-                  <tr><th scope="row">SNES SPC700 / S-DSP</th><td>SPC snapshot; CPU + 8-voice DSP at 32,000 Hz</td><td>8 individual voice mutes in SPC / BRR, Master volume and Effect</td><td>Captured DSP / voice registers</td><td>8-voice Live / Pitch / Song Timeline; BRR reference estimates and manual correction</td><td>BRR waveform, decoded preview, BRR / WAV / metadata; normal seeking from original file. Analyzed base-pitch MIDI / Sheet Music / MusicXML / LilyPond; no VGM command conversion.</td></tr>
+                  <tr><th scope="row">SNES SPC700 / S-DSP</th><td>SPC snapshot; CPU + 8-voice DSP at 32,000 Hz</td><td>8 individual voice mutes in SoundChip, Master volume and Effect</td><td>S-DSP voice settings, live envelope and captured registers</td><td>8-voice Live / Pitch / Song Timeline; BRR reference estimates and manual correction</td><td>BRR waveform, decoded preview, BRR / WAV / metadata; normal seeking from original file. Analyzed base-pitch MIDI / Sheet Music / MusicXML / LilyPond; no VGM command conversion.</td></tr>
                 </tbody>
               </table>
             </div>
@@ -809,6 +809,7 @@
           <section id="tfiInfoPanel" role="tabpanel" aria-labelledby="tfiInfoTab" hidden></section>
         </section>
         <section id="sampleExplorerPanel" class="tab-panel" role="tabpanel" aria-labelledby="sampleExplorerTab" hidden></section>
+        <section id="spcVoicePanel" class="tab-panel" role="tabpanel" aria-labelledby="operatorInfoTab" hidden></section>
         <section id="spcInfoPanel" class="tab-panel" role="tabpanel" aria-labelledby="sampleExplorerTab" hidden></section>
         <section id="operatorInfoPanel" class="tab-panel" role="tabpanel" aria-labelledby="operatorInfoTab" hidden>
           <div id="chipMonitorTabs" class="tabbar" role="tablist" aria-label="Sound chips"></div>

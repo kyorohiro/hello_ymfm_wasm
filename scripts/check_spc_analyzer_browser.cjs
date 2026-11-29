@@ -210,7 +210,13 @@ async function verifyVoiceModes(page, original, name) {
         assert.match(await page.locator('#detectedChips').textContent(), /SPC700/);
         await page.locator('#sampleExplorerTab').click();
         assert(await page.locator('#spcInfoPanel').isVisible());
-        assert.equal(await page.locator('#spcInfoPanel .monitor-toggles button').count(), 8);
+        await page.locator('#operatorInfoTab').click();
+        const voicePanel = page.locator('#spcVoicePanel');
+        assert.equal(await voicePanel.getByRole('group').getByRole('button').count(), 8);
+        await voicePanel.getByRole('button', {name:'CH2', exact:true}).click();
+        assert.match(await voicePanel.locator('dl').innerText(), /\$100D/i);
+        await voicePanel.getByText('Channel on / off', {exact:true}).click();
+        await page.locator('#sampleExplorerTab').click();
         assert((await page.locator('#spcInfoPanel').getByRole('button', {name:'WAV', exact:true}).count()) > 0);
         const scan = page.locator('#spcInfoPanel').getByRole('button', {name:'Scan all SRCNs', exact:true});
         await scan.click();
@@ -258,10 +264,15 @@ async function verifyVoiceModes(page, original, name) {
         assert((await signal(page,true)).peak < .00001,'SPC runs through Effect gain');
         await page.locator('#effectEnabled').click();
         assert((await signal(page,true)).range > .001,'Bypassing Effect restores SPC output');
-        for (const button of await page.locator('#spcInfoPanel .monitor-toggles button').all()) await button.click();
+        await page.locator('#operatorInfoTab').click();
+        await page.waitForFunction(() => {
+          const env = [...document.querySelectorAll('#spcVoicePanel dt')].find(dt => dt.textContent === 'ENVX / OUTX');
+          return parseInt(env?.nextElementSibling.textContent, 10) > 0;
+        });
+        for (const button of await page.locator('#spcVoicePanel .monitor-toggles button').all()) await button.click();
         await page.waitForTimeout(100);
         const muted = await signal(page); assert(muted.peak < .00001, JSON.stringify(muted));
-        await page.locator('#spcInfoPanel .monitor-toggles button').first().click();
+        await page.locator('#spcVoicePanel .monitor-toggles button').first().click();
         assert((await signal(page)).range > .001);
         await page.locator('#dockPlayTab').click();
         await page.locator('#pauseButton').click();
@@ -274,6 +285,7 @@ async function verifyVoiceModes(page, original, name) {
         await page.waitForFunction(() => window.__spcTest.view.state.positionSeconds === 0);
         await page.locator('#playButton').click(); assert((await signal(page)).range > .001);
         await page.locator('#stopButton').click();
+        await page.locator('#sampleExplorerTab').click();
         const downloaded = page.waitForEvent('download');
         await page.locator('#spcInfoPanel').getByRole('button', {name:'WAV', exact:true}).first().click();
         const wav = await fs.readFile(await (await downloaded).path());

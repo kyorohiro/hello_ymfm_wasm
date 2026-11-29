@@ -340,13 +340,14 @@ async function checkBrowser(name,engine,url,fixture,musical) {
     await page.locator('#notePitchTab').click();
 
     // Shared SPC voice controls still mute real audio and the Note-ish state.
-    await page.locator('#sampleExplorerTab').click();
-    for (const button of await page.locator('#spcInfoPanel .monitor-toggles button').all()) await button.click();
+    await page.locator('#operatorInfoTab').click();
+    await page.locator('#spcVoicePanel').getByText('Channel on / off', {exact:true}).click();
+    for (const button of await page.locator('#spcVoicePanel .monitor-toggles button').all()) await button.click();
     const muted = await signal(page); assert(muted.peak < .00001 && muted.bad === 0,JSON.stringify(muted));
     await page.locator('#noteishTab').click();
     assert((await channelState(page)).every(channel => channel.muted));
-    await page.locator('#sampleExplorerTab').click();
-    await page.locator('#spcInfoPanel .monitor-toggles button').first().click();
+    await page.locator('#operatorInfoTab').click();
+    await page.locator('#spcVoicePanel .monitor-toggles button').first().click();
     await page.locator('#noteishTab').click();
     assert((await signal(page)).rms > .001);
     await page.locator('#pauseButton').click();
