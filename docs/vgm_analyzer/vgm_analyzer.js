@@ -1,6 +1,7 @@
 import {createPcmMonitorCursor} from './pcm_monitor_cursor.js';
 import {mountSegaPcmMonitor} from './segapcm_monitor.js';
 import {mountWonderSwanMonitor} from './wonderswan_monitor.js';
+import {mountPwmMonitor} from './pwm_monitor.js';
 import {mountOki6258Monitor} from './oki6258_monitor.js';
 import {mountMsm5205Monitor} from './msm5205_monitor.js';
 import {mountHuc6280Monitor} from './huc6280_monitor.js';
@@ -5034,6 +5035,11 @@ function configureChipMonitorTabs(vgm) {
     const root = document.createElement('section');
     cursorMonitors.push(mountHuc6280Monitor(root, currentBuffer));
     add('HuC6280',root);
+  }
+  if (has('pwm') && !(noteishHeader.pwmClock & 0xc0000000)) {
+    const root = document.createElement('section');
+    cursorMonitors.push(mountPwmMonitor(root, currentBuffer));
+    add('32X PWM', root);
   }
   if (has('okim6258') && !(noteishHeader.okim6258Clock & 0xc0000000) && (noteishHeader.okim6258Flags & 4)) {
     const root = document.createElement('section');

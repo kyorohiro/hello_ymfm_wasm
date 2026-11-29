@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createOki6258Registers, oki6258Divisor} from './oki6258_samples.js';
+import {mountRegisterReadout} from './register_readout.js';
 import {createStreamMonitorCursor} from './stream_monitor_cursor.js';
 
 export function createOki6258Cursor(buffer) {
@@ -23,34 +24,11 @@ export function createOki6258Cursor(buffer) {
 }
 
 export function mountOki6258Monitor(root, buffer) {
-  const cursor = createOki6258Cursor(buffer);
-  const fields = document.createElement('dl');
   root.className = 'oki6258-monitor';
-  root.append(fields);
-  const cells = ['Playback command','Output','Input clock','Divider','Sample rate'].map(label => {
-    const term = document.createElement('dt'), value = document.createElement('dd');
-    term.textContent = label;
-    fields.append(term,value);
-    return value;
-  });
-  const status = document.createElement('p');
-  status.hidden = true;
-  root.append(status);
-  let failed = false;
-  return {root, render(position, looping) {
-    if (failed) return;
-    try {
-      const state = cursor.read(Math.max(0,Math.floor(position)),looping);
-      status.hidden = Boolean(state);
-      if (!state) {status.textContent = 'Reading OKIM6258 commands…'; return;}
+  return mountRegisterReadout(root, 'OKIM6258', createOki6258Cursor(buffer),
+    ['Playback command','Output','Input clock','Divider','Sample rate'], state => {
       const divisor = oki6258Divisor(state.divider);
-      const values = [state.playing ? 'Play' : 'Stop', ['Left + right','Left','Right','Off'][state.pan],
+      return [state.playing ? 'Play' : 'Stop', ['Left + right','Left','Right','Off'][state.pan],
         state.clock+' Hz', '÷'+divisor, (state.clock/divisor).toLocaleString('en-US',{maximumFractionDigits:2})+' Hz'];
-      cells.forEach((cell,i) => {if (cell.textContent !== values[i]) cell.textContent = values[i];});
-    } catch (error) {
-      failed = true;
-      status.hidden = false;
-      status.textContent = error.message;
-    }
-  }};
+    });
 }

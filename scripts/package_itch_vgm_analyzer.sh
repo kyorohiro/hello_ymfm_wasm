@@ -109,6 +109,8 @@ stream_monitor_cursor.js
 wonderswan_monitor.js
 msm5205_monitor.js
 oki6258_monitor.js
+register_readout.js
+pwm_monitor.js
 huc6280_monitor.js
 huc6280_notes.js
 wonderswan_notes.js

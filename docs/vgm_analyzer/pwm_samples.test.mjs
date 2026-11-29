@@ -26,3 +26,13 @@ test('extractor captures direct and stream PWM writes through the same target',a
  assert.equal(r.samples.length,1);assert.equal(r.samples[0].kind,'pwm');assert.deepEqual([...renderPwmPreview(r.samples[0]).left],[.5,.5,-.5,0]);
  assert.equal(r.events[0].endTime,4);
 });
+
+test('PWM monitor follows separate pulse registers and timed mono writes across a backward seek',async()=>{
+ const {createPwmCursor}=await import('./pwm_monitor.js');
+ const cursor=createPwmCursor(file([0xb2,0,5,0xb2,0x10,100,0xb2,0x21,2,0xb2,0x32,3,0x71,
+   0x67,0x66,3,4,0,0,0,25,0,50,0,0x90,0,0x11,0,4,0x91,0,3,1,0,
+   0x92,0,0x44,0xac,0,0,0x95,0,0,0,0,0x71,0x66]));
+ assert.deepEqual(cursor.read(1),{clock:23011361,control:5,cycle:100,pulses:[258,515,null]});
+ assert.deepEqual(cursor.read(3).pulses,[258,515,50]);
+ assert.deepEqual(cursor.read(0).pulses,[258,515,null]);
+});
