@@ -119,30 +119,52 @@ export function mountQSoundMonitor(root){
   const detail=document.createElement('div');
   detail.append(group,canvas,hold,audio);
   root.append(label,caption,detail);
-  let table;
-  const rows=[];
+  const overviews=[{},{}];
+  let overview=overviews[0];
   toggle.onchange=()=>{
-    stopPcm();previous='';
-    if(toggle.checked && !table){
-      table=document.createElement('table');
+    stopPcm();clearAudio();previous='';
+    overview.enabled=toggle.checked;
+    if(toggle.checked && !overview.table){
+      const table=document.createElement('table');
       table.className='psg-channels';
-      table.setAttribute('aria-label','QSound PCM channel waveforms');
-      table.innerHTML='<thead><tr><th>Channel</th><th>ROM bank</th><th>Rate</th><th>Pan</th><th>Echo send</th></tr></thead><tbody></tbody>';
-      for(let i=0;i<16;i++){
-        const row=table.tBodies[0].insertRow(),title=document.createElement('th');
-        const plot=document.createElement('canvas');
-        plot.width=160;plot.height=32;
-        plot.setAttribute('aria-label','CH'+(i+1)+' PCM range with loop region');
-        title.scope='row';title.append('CH'+(i+1),plot);row.append(title);
-        for(let j=0;j<4;j++)row.insertCell();
-        rows.push({row,plot,key:null});
+      table.setAttribute('aria-label',adpcm?'QSound ADPCM last hits':'QSound PCM channel waveforms');
+      const headings=adpcm?['Voice','Last hit','ROM bank','Start','End (exclusive)','Volume']:
+        ['Channel','ROM bank','Rate','Pan','Echo send'];
+      const header=table.createTHead().insertRow();
+      for(const text of headings){
+        const th=document.createElement('th');th.scope='col';th.textContent=text;header.append(th);
       }
+      const body=table.createTBody();
+      overview.rows=Array.from({length:adpcm?3:16},(_,i)=>{
+        const row=body.insertRow(),title=document.createElement('th');
+        const plot=document.createElement('canvas'),name=(adpcm?'Voice ':'CH')+(i+1);
+        plot.width=160;plot.height=32;
+        plot.setAttribute('aria-label',name+(adpcm?' last hit waveform':' PCM range with loop region'));
+        title.scope='row';title.append(name,plot);row.append(title);
+        for(let j=1;j<headings.length;j++)row.insertCell();
+        return {row,plot,key:null};
+      });
+      overview.table=table;
       root.append(table);
     }
     render(position,loop,playing);
   };
+  function showHits(){
+    overview.rows.forEach((entry,i)=>{
+      const hit=cursor.hits[i];
+      if(entry.hit===hit)return;
+      entry.hit=hit;
+      const values=hit?[(hit.time/44100).toFixed(3)+' s',hex(hit.bank),hex(hit.start),hex(hit.end),hit.volume]:
+        ['—','—','—','—','—'];
+      values.forEach((value,j)=>{entry.row.cells[j+1].textContent=value;});
+      const wave=hit && decodeQSoundHit(hit,entry.plot.width);
+      entry.plot.hidden=!wave;
+      if(wave)drawWave(entry.plot,wave.min,wave.max);
+      else if(hit)entry.row.cells[1].append(hit.start===hit.end?' · Empty range':' · Incomplete ROM');
+    });
+  }
   function showOverview(){
-    rows.forEach((entry,i)=>{
+    overview.rows.forEach((entry,i)=>{
       const v=cursor.chip.voices[i],configured=cursor.chip.lastWrites[i*8+5]>=0;
       const data=[hex(v.bank),String(v.rate),hex(v.pan),String(v.echoSend)];
       data.forEach((value,j)=>{
@@ -207,7 +229,9 @@ export function mountQSoundMonitor(root){
     URL.revokeObjectURL(url);url=null;
   }
   function selectMode(value){
-    label.hidden=value;
+    if(overview.table)overview.table.hidden=true;
+    overview=overviews[value?1:0];
+    toggle.checked=Boolean(overview.enabled);
     adpcm=value;previous='';clearAudio();stopPcm();hold.hidden=true;
     modes.children[0].setAttribute('aria-pressed',String(!adpcm));
     modes.children[1].setAttribute('aria-pressed',String(adpcm));
@@ -230,21 +254,21 @@ export function mountQSoundMonitor(root){
     playing=active;
     if(!buffer || failure)return;
     try{
-      if(!cursor || target<position){cursor=createQSoundCursor(buffer);previous='';rows.forEach(entry=>entry.key=null);}
+      if(!cursor || target<position){cursor=createQSoundCursor(buffer);previous='';overviews[0].rows?.forEach(entry=>entry.key=null);}
       position=target;loop=looping;
-      const all=!adpcm && toggle.checked;
+      const all=toggle.checked;
       detail.hidden=all;
-      if(table)table.hidden=!all;
+      if(overview.table)overview.table.hidden=!all;
       caption.hidden=all;
       Array.from(group.children).forEach((button,i)=>{
         const pressed=String(i===(adpcm?voice:selected));
         if(button.getAttribute('aria-pressed')!==pressed)button.setAttribute('aria-pressed',pressed);
       });
       if(!cursor.seek(target,loop)){
-        if(table)table.hidden=true;caption.hidden=false;
+        if(overview.table)overview.table.hidden=true;caption.hidden=false;
         clearAudio();hold.hidden=true;caption.textContent='Reading QSound commands…';canvas.hidden=true;previous='';return;
       }
-      if(all){showOverview();return;}
+      if(all){if(adpcm)showHits();else showOverview();return;}
       if(adpcm){
         const hit=cursor.hits[voice];
         const key=['adpcm',voice,hit?.time,active].join(',');
@@ -281,12 +305,15 @@ export function mountQSoundMonitor(root){
       hold.hidden=active;
       hold.disabled=!pcmAuditionRange(cursor,selected);
       if(!active && v.rate && hold.disabled)caption.textContent+=' · Incomplete ROM data';
-    }catch(error){if(table)table.hidden=true;caption.hidden=false;stopPcm();hold.hidden=true;failure=true;caption.textContent=error.message;canvas.hidden=true;}
+    }catch(error){if(overview.table)overview.table.hidden=true;caption.hidden=false;stopPcm();hold.hidden=true;failure=true;caption.textContent=error.message;canvas.hidden=true;}
   }
   return {render,hide(){stopPcm();if(!audio.paused)audio.pause();},load(bytes){
     if(buffer===bytes)return;
     stopPcm();if(context){void context.close();context=null;}
-    toggle.checked=false;detail.hidden=caption.hidden=false;table?.remove();table=null;rows.length=0;
+    for(const state of overviews){
+      state.table?.remove();state.table=null;state.rows=null;state.enabled=false;
+    }
+    detail.hidden=caption.hidden=false;
     clearAudio();voice=0;playing=false;selectMode(false);buffer=bytes;cursor=null;previous='';selected=position=0;failure=false;loop=false;canvas.hidden=true;caption.textContent='';
   }};
 }
