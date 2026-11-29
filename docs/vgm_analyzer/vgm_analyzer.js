@@ -1,6 +1,7 @@
 import {createPcmMonitorCursor} from './pcm_monitor_cursor.js';
 import {mountSegaPcmMonitor} from './segapcm_monitor.js';
 import {mountWonderSwanMonitor} from './wonderswan_monitor.js';
+import {mountY8950AdpcmMonitor} from './y8950_adpcm_monitor.js';
 import {mountPwmMonitor} from './pwm_monitor.js';
 import {mountOki6258Monitor} from './oki6258_monitor.js';
 import {mountMsm5205Monitor} from './msm5205_monitor.js';
@@ -5087,6 +5088,11 @@ function configureChipMonitorTabs(vgm) {
   if (kind === 'ay8910') add(noteishHeader.ay8910Type === 0x10 ? 'YM2149' : 'AY-3-8910', ayMonitorRoot);
   if (kind === 'ym2413' || (kind === 'ay8910' && has('ym2413'))) add('YM2413', ym2413MonitorRoot);
   if (isOpl(kind)) add(kind.toUpperCase(), oplMonitorRoot);
+  if (has('y8950') && !(noteishHeader.y8950Clock & 0xc0000000)) {
+    const root = document.createElement('section');
+    cursorMonitors.push(mountY8950AdpcmMonitor(root, currentBuffer));
+    add('Y8950 ADPCM', root);
+  }
   if (kind === 'pokey') {
     const sections = [...pokeyMonitorRoot.querySelectorAll(':scope > section')];
     const notice = pokeyMonitorRoot.querySelector(':scope > p');
