@@ -1,8 +1,8 @@
 // Mirrors the register window and bank rules in third_party/mame-segapcm/segapcm.cpp.
 // Snapshots describe the programmed range at enable time, not recovered instruments.
-export function createSegaPcmSamples(clock, bankShift=0, bankMask=0) {
+export function createSegaPcmSamples(clock, bankShift=0, bankMask=0, {captureHistory=true}={}) {
   bankMask=(bankMask||0x70)&(bankShift>=32?0:0x1fffff>>>bankShift);
-  const voices=Array.from({length:16},()=>({addr:0xffff00,loop:65535,end:255,freq:255,left:255,right:255,ctrl:255,event:null}));
+  const voices=Array.from({length:16},()=>({addr:0xffff00,loop:65535,end:255,freq:255,left:255,right:255,ctrl:255,start:null,event:null}));
   const samples=[],events=[],warnings=new Set(),definitions=new Map();
   let rom=new Uint8Array(),present=new Uint8Array(),generation=0,retained=0,ticks=0,changes=0;
   const finish=(v,time,reason)=>{if(v.event){v.event.endTime=time;v.event.endReason=reason;v.event=null;}};
@@ -38,10 +38,13 @@ export function createSegaPcmSamples(clock, bankShift=0, bankMask=0) {
     }
     ticks=next;
   }
+  const bankBase = v => bankShift >= 32 ? 0 : (v.ctrl & bankMask) * 2**bankShift;
   function begin(v,index,time){
+    v.start = v.addr >>> 8;
+    if (!captureHistory) return;
     if(events.length>=100000)throw new Error('Sega PCM event limit exceeded.');
     const start=v.addr>>>8,end=(v.end+1)*256,loop=!(v.ctrl&2);
-    const bank=bankShift>=32?0:(v.ctrl&bankMask)*2**bankShift;
+    const bank=bankBase(v);
     const low=loop?Math.min(start,v.loop):start;
     const endPage=(v.end+1)&255;
     const valid=start<end&&(start>>>8)!==endPage&&(!loop||(v.loop<end&&(v.loop>>>8)!==endPage));
@@ -94,12 +97,13 @@ export function createSegaPcmSamples(clock, bankShift=0, bankMask=0) {
       const wasDisabled=!!(v.ctrl&1),old=v.ctrl;v.ctrl=value;
       if(value&1)finish(v,time,'keyOff');
       else if(wasDisabled)begin(v,index,time);
-      else if(old!==value){
+      else if(captureHistory && old!==value){
         if(++changes>100000)throw new Error('Sega PCM live-change limit exceeded.');
         if(v.event)(v.event.changes??=[]).push({time,offset:e.offset,value});
         warnings.add('Sega PCM live bank/loop changes are not applied to previews.');
       }
     }
   }
-  return {samples,events,warnings,apply,advance,finish(time){advance(time);for(const v of voices)finish(v,time,'vgmEnd');}};
+  return {voices,bankBase,get rom(){return rom;},get present(){return present;},get generation(){return generation;},
+    samples,events,warnings,apply,advance,finish(time){advance(time);for(const v of voices)finish(v,time,'vgmEnd');}};
 }

@@ -26,7 +26,7 @@ export function createK053260Cursor(buffer,index) {
 
 export function mountK053260Monitor(root,buffer,index) {
   const cursor=createK053260Cursor(buffer,index);
-  return mountKonamiVoicePanel(root,'K053260',4,cursor,['Source','ROM start','Length (bytes)','Playback rate','Volume / pan','Direction / loop'],
+  return mountPcmVoicePanel(root,'K053260',4,cursor,['Source','ROM start','Length (bytes)','Playback rate','Volume / pan','Direction / loop'],
     i=>cursor.state.voices[i].playing,(selected,canvas,view)=>{
     const {period,start,length,volume,pan,packed,direction,loop}=cursor.state.settings(selected);
     const rows=[packed?'KADPCM':'PCM','0x'+start.toString(16).toUpperCase().padStart(6,'0'),length,
@@ -50,8 +50,8 @@ export function mountK053260Monitor(root,buffer,index) {
   });
 }
 
-export function mountKonamiVoicePanel(root,name,count,cursor,labels,isPlaying,describe) {
-  root.className=name.toLowerCase()+'-monitor';
+export function mountPcmVoicePanel(root,name,count,cursor,labels,isPlaying,describe) {
+  root.className=name.toLowerCase().replaceAll(' ','')+'-monitor';
   root.innerHTML='<div class="fm-channels" role="group" aria-label="Inspect '+name+' voice"></div><dl></dl><canvas width="640" height="96" style="max-width:100%" aria-label="'+name+' sample waveform"></canvas><p hidden></p>';
   const group=root.querySelector('div'),fields=root.querySelector('dl'),canvas=root.querySelector('canvas'),status=root.querySelector('p');
   const values=labels.map(label=>{

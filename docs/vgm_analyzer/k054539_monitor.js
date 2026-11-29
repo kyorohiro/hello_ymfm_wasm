@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createPcmMonitorCursor} from './pcm_monitor_cursor.js';
 import {createK054539Playback} from './k054539_playback.js';
-import {mountKonamiVoicePanel} from './k053260_monitor.js';
+import {mountPcmVoicePanel} from './k053260_monitor.js';
 import {drawWave} from '../synth-cps1/sample-view.js';
 
 export function createK054539Cursor(buffer,index) {
@@ -50,7 +50,7 @@ export function mountK054539Monitor(root,buffer,index) {
   const hex=n=>'0x'+n.toString(16).toUpperCase().padStart(6,'0');
   const labels=['Source','Key-on ROM start','Current position','Playback rate','Direction / loop','Loop address',
     'Dry attenuation / pan code','Reverb send attenuation','Reverb delay (register ticks)','Waveform'];
-  return mountKonamiVoicePanel(root,'K054539',8,cursor,labels,i=>Boolean(cursor.state.regs[0x22c]&(1<<i)),(ch,canvas,view)=>{
+  return mountPcmVoicePanel(root,'K054539',8,cursor,labels,i=>Boolean(cursor.state.regs[0x22c]&(1<<i)),(ch,canvas,view)=>{
     const {regs,read24,preview}=cursor.state, base=ch*32,mode=regs[0x200+2*ch],start=cursor.starts[ch];
     const format=mode&12,delay=(regs[base+6]|regs[base+7]<<8)>>3;
     const rows=[['8-bit PCM','16-bit PCM','4-bit DPCM','Reserved'][format>>2],start===null?'—':hex(start),

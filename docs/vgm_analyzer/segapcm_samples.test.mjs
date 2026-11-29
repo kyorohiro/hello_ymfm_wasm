@@ -110,6 +110,8 @@ test('Samples tab routing opens Sega PCM and OPM mixes, keeps pure OPM unavailab
  const stub=()=>({setAttribute(){}}),visible=()=>({setVisible(){}});
  for(const kind of ['segapcm','ym2151']){
   const c={...chipSupportContext(),currentChipKind:kind,currentBuffer:{},noteishHeader:{segaPcmClock:4000000},
+   songPlayer:null, scspSlotPanel:stub(), sidVoicePanel:stub(), spuVoicePanel:stub(), vsuVoicePanel:stub(),
+   refreshSidVoice(){}, vsuVoiceView:{show(){}}, spcView:{active:false,setVisible(){},setVoiceVisible(){}},
    sampleExplorer:{stop(){}},tfiInfo:visible(),opmInfo:visible(),sbiInfo:visible(),songTimeline:{active(){}},setStatus(){}};
   for(const n of ['sheetMusic','tfiInfo','sample','operatorInfo','parsedOutput','noteish']){c[n+'Tab']=stub();c[n+'Panel']=stub();}
   vm.createContext(c);vm.runInContext(body,c);c.setOutputTab('samples');assert.equal(c.samplePanel.hidden,false);
@@ -128,4 +130,21 @@ test('CLI samples command lists and exports Sega PCM through its public options'
   run(['--id','1','--format','wav','--output',join(dir,'sample.wav')]);assert.equal(readFileSync(join(dir,'sample.wav')).toString('ascii',0,4),'RIFF');
   run(['--all','--output',join(dir,'samples.zip')]);assert.equal(readFileSync(join(dir,'samples.zip')).toString('ascii',0,2),'PK');
  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test('Sega PCM monitor restores the bank and voice on seek without collecting snapshots', async () => {
+  const {createSegaPcmCursor} = await import('./segapcm_monitor.js');
+  const cursor = createSegaPcmCursor(fixture('segapcm-bank1'));
+  for (const sample of [0,200,0]) {
+    assert.equal(cursor.seek(sample),true);
+    const state = cursor.state, voice = state.voices[0];
+    assert.equal(state.voices.length,16);
+    assert.equal(state.bankBase(voice),1024);
+    assert.equal(state.present[1024],1);
+    assert.equal(voice.start,0);
+    assert.equal(voice.addr,sample === 0 ? 0 : 1136);
+    assert.deepEqual([voice.left,voice.right,voice.freq],[64,32,8]);
+    assert.equal(state.events.length,0);
+    assert.equal(state.samples.length,0);
+  }
 });

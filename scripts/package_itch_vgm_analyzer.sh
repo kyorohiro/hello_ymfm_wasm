@@ -78,6 +78,7 @@ sample_render.js
 ymf278b_samples.js
 rf5c164_samples.js
 segapcm_samples.js
+segapcm_monitor.js
 oki6258_samples.js
 dac_samples.js
 pwm_samples.js
@@ -393,7 +394,7 @@ cp "${ROOT_DIR}/docs/synth-cps2/bank-wave.js" "${STAGE_DIR}/synth-cps2/"
 perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./synth-cps2/#./synth-cps2/#g; s#\.\./synth-cps1/#./synth-cps1/#g' "${STAGE_DIR}/qsound_monitor.js"
 mkdir -p "${STAGE_DIR}/synth-cps1"
 cp "${ROOT_DIR}/docs/synth-cps1/song-samples.js" "${ROOT_DIR}/docs/synth-cps1/sample-view.js" "${STAGE_DIR}/synth-cps1/"
-perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./synth-cps1/#./synth-cps1/#g' "${STAGE_DIR}/oki6295_monitor.js" "${STAGE_DIR}/oki6295_instruments.js" "${STAGE_DIR}/rf5c68_monitor.js" "${STAGE_DIR}/pcm_monitor_cursor.js" "${STAGE_DIR}/c140_monitor.js" "${STAGE_DIR}/c352_monitor.js" "${STAGE_DIR}/k053260_monitor.js" "${STAGE_DIR}/k054539_monitor.js"
+perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./synth-cps1/#./synth-cps1/#g' "${STAGE_DIR}/oki6295_monitor.js" "${STAGE_DIR}/oki6295_instruments.js" "${STAGE_DIR}/rf5c68_monitor.js" "${STAGE_DIR}/pcm_monitor_cursor.js" "${STAGE_DIR}/c140_monitor.js" "${STAGE_DIR}/c352_monitor.js" "${STAGE_DIR}/k053260_monitor.js" "${STAGE_DIR}/k054539_monitor.js" "${STAGE_DIR}/segapcm_monitor.js"
 
 # vgi.js is shared with the web runtime; docs/js/vgi.js is a source-tree
 # re-export, while the standalone analyzer package needs the implementation.
