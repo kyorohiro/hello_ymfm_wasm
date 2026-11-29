@@ -1,5 +1,6 @@
 import {mountSegaPcmMonitor} from './segapcm_monitor.js';
 import {mountWonderSwanMonitor} from './wonderswan_monitor.js';
+import {mountMsm5205Monitor} from './msm5205_monitor.js';
 import {mountHuc6280Monitor} from './huc6280_monitor.js';
 import {mountSccMonitor} from './scc_monitor.js';
 import {mountK054539Monitor} from './k054539_monitor.js';
@@ -4212,7 +4213,7 @@ async function loadTrackFile(file, preserveEditor, requestedAt, progress) {
   if (tfiInfoTab.getAttribute('aria-selected') === 'true') setOutputTab('tfi-info');
   exportAllTfiButton.disabled = extractedTfiPatches.length === 0;
   exportAllVgiButton.disabled = extractedTfiPatches.length === 0;
-  configureChipMonitorTabs();
+  configureChipMonitorTabs(vgm);
   const supportMessage = chipSupportMessage(currentChipKind, noteishHeader, mixedPlaybackParts);
   if (supportMessage) console.info(supportMessage);
   updatePlaybackButtons({});
@@ -4840,7 +4841,7 @@ function toggleDualFmChannel(index,ch,ssg = false) {
   flushPendingAudio();
 }
 
-function configureChipMonitorTabs() {
+function configureChipMonitorTabs(vgm) {
   const previous = chipMonitorTabs.querySelector('[aria-selected="true"]')?.textContent;
   const psg = document.getElementById('psgMonitor');
   const pcm = document.getElementById('pcmMonitor');
@@ -5005,6 +5006,11 @@ function configureChipMonitorTabs() {
     const root = document.createElement('section');
     cursorMonitors.push(mountHuc6280Monitor(root, currentBuffer));
     add('HuC6280',root);
+  }
+  if (has('msm5205') && !(noteishHeader.msm5205Clock & 0xc0000000) && vgm.analyzeCommandUsage().has('0x32')) {
+    const root = document.createElement('section');
+    cursorMonitors.push(mountMsm5205Monitor(root,currentBuffer));
+    add('MSM5205',root);
   }
   if (kind === 'msx' && has('k051649') && !(noteishHeader.k051649Clock & 0x40000000)) {
     const root = document.createElement('section');
