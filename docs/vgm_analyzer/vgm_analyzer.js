@@ -1,3 +1,4 @@
+import {mountSccMonitor} from './scc_monitor.js';
 import {mountK054539Monitor} from './k054539_monitor.js';
 import {mountK053260Monitor} from './k053260_monitor.js';
 import {mountC352Monitor} from './c352_monitor.js';
@@ -1328,7 +1329,7 @@ function ensureChannelMonitorRenderTimer() {
     if (noteishHeader.rf5c68Clock && rf5c68Root.isConnected && !rf5c68Root.closest('[hidden]')) {
       rf5c68Monitor.render(timelineSelectionPending && seekSelection !== null ? seekSelection : playbackHeadSample(),loopCheckbox.checked);
     }
-    for (const monitor of arcadePcmMonitors) {
+    for (const monitor of cursorMonitors) {
       if (!monitor.root.closest('[hidden]')) monitor.render(timelineSelectionPending && seekSelection !== null ? seekSelection : playbackHeadSample(),loopCheckbox.checked);
     }
     const recentAdpcm = currentChipKind === 'mixed' ? dualFm[inspectedFm]?.adpcm : opnAdpcm;
@@ -3412,7 +3413,7 @@ function updateChipSupport() {
   const playbackOnly = ['qsound', 'mixed', 'wonderswan', 'huc6280', 'okim6295', 'okim6258', 'msx', 'y8950', 'ymf278b', 'ym3526', 'ym3812', 'ymf262', 'segapcm', 'ym2151', 'ym2413', 'nes', 'gameboy'].includes(currentChipKind) || ay;
   for (const tab of [operatorInfoTab, noteishTab, tfiInfoTab, sampleTab]) {
     tab.disabled = !((['ymf278b','wonderswan'].includes(currentChipKind) || (['segapcm', 'ym2151', 'okim6258'].includes(currentChipKind) && (noteishHeader.segaPcmClock || noteishHeader.okim6258Clock))) && tab === sampleTab) && playbackOnly && !((ay || opll || opl || ['ym2151','gameboy','nes'].includes(currentChipKind)) && tab === operatorInfoTab) && !((currentChipKind === 'ym2151' && (tab === noteishTab || tab === tfiInfoTab)) || ((ay || opll || opl || ['msx','wonderswan','huc6280','gameboy','nes','ymf278b','ymf262'].includes(currentChipKind)) && tab === noteishTab));
-    if (tab === operatorInfoTab && ['mixed','okim6295','qsound'].includes(currentChipKind) && tab.dataset?.noMonitor === 'false') tab.disabled = false;
+    if (tab === operatorInfoTab && ['mixed','okim6295','qsound','msx'].includes(currentChipKind) && tab.dataset?.noMonitor === 'false') tab.disabled = false;
     if (tab === operatorInfoTab && tab.dataset?.noMonitor === 'true') tab.disabled = true;
     if (sbi && tab === tfiInfoTab) tab.disabled = !currentBuffer || !!(noteishHeader[currentChipKind+'Clock'] & 0xc0000000);
     if (tab === tfiInfoTab && tfiInfoTab.dataset?.instrumentKind !== undefined) {
@@ -3469,7 +3470,7 @@ function updateChipSupport() {
   if (sheetMusicTab.getAttribute('aria-selected') === 'true' && !sheetMusicTab.disabled) return;
   if (!tfiInfoTab.disabled && tfiInfoTab.getAttribute('aria-selected') === 'true') return;
   if (!sampleTab.disabled && sampleTab.getAttribute('aria-selected') === 'true') return;
-  if (['mixed','okim6295','qsound'].includes(currentChipKind) && !operatorInfoTab.disabled && operatorInfoTab.getAttribute('aria-selected') === 'true') return;
+  if (['mixed','okim6295','qsound','msx'].includes(currentChipKind) && !operatorInfoTab.disabled && operatorInfoTab.getAttribute('aria-selected') === 'true') return;
   if (['qsound', 'mixed', 'okim6295', 'okim6258', 'segapcm'].includes(currentChipKind)) setOutputTab('parsed-output');
   else if (['msx','wonderswan','huc6280','gameboy','nes','ymf278b','ymf262'].includes(currentChipKind) && noteishTab.getAttribute('aria-selected') !== 'true' && parsedOutputTab.getAttribute('aria-selected') !== 'true' && !(['gameboy','nes'].includes(currentChipKind) && operatorInfoTab.getAttribute('aria-selected') === 'true') && !(currentChipKind === 'ymf278b' && sampleTab.getAttribute('aria-selected') === 'true')) setOutputTab('noteish');
   else if (((ay || opll || opl || currentChipKind === 'ym2151') && noteishTab.getAttribute('aria-selected') !== 'true' && (tfiInfoTab.disabled || tfiInfoTab.getAttribute('aria-selected') !== 'true')) && operatorInfoTab.getAttribute('aria-selected') !== 'true' && parsedOutputTab.getAttribute('aria-selected') !== 'true') setOutputTab('operator-info');
@@ -3875,7 +3876,7 @@ async function loadTrackFile(file, preserveEditor, requestedAt, progress) {
   msxMutes.clear();
   exportAllOpmButton.disabled = exportOpmButton.disabled = true;
   for (const id of ['exportAllSbiButton', 'exportSbiButton', 'exportSnapshotSbiButton']) document.getElementById(id).disabled = true;
-  arcadePcmMonitors = [];
+  cursorMonitors = [];
   rf5c68Monitor.load(null);
   okiMonitor.load(null);
   qsoundMonitor.load(null);
@@ -4757,7 +4758,7 @@ exportOpmButton.addEventListener('click', () => {
   document.body.append(anchor);anchor.click();anchor.remove();setTimeout(() => URL.revokeObjectURL(url), 1000);
   setStatus('Exported Snapshot OPM: current tones from all 8 channels. Importer support for LFO/noise varies.');
 });
-let arcadePcmMonitors = [];
+let cursorMonitors = [];
 const rf5c68Root = document.createElement('section');
 rf5c68Root.id = 'rf5c68Monitor';
 const rf5c68Monitor = mountRf5c68Monitor(rf5c68Root);
@@ -4977,12 +4978,17 @@ function configureChipMonitorTabs() {
     add('MSM6295', okiMonitorRoot);
   }
   if (['ym2612','ym2151'].includes(kind) && has('psg')) add('Sega PSG', psg);
-  arcadePcmMonitors = [];
+  cursorMonitors = [];
+  if (kind === 'msx' && has('k051649') && !(noteishHeader.k051649Clock & 0x40000000)) {
+    const root = document.createElement('section');
+    cursorMonitors.push(mountSccMonitor(root, currentBuffer));
+    add(noteishHeader.k051649Clock & 0x80000000 ? 'SCC+' : 'SCC', root);
+  }
   if (kind === 'mixed' && has('c140') && [0,1,2].includes(noteishHeader.c140Banking)) {
     const count = noteishHeader.c140Clock & 0x40000000 ? 2 : 1;
     for (let i=0;i<count;i++) {
       const root = document.createElement('section');
-      arcadePcmMonitors.push(mountC140Monitor(root,currentBuffer,i));
+      cursorMonitors.push(mountC140Monitor(root,currentBuffer,i));
       const chip = noteishHeader.c140Banking === 2 ? 'C219' : 'C140';
       add(count === 1 ? chip : chip+' '+(i+1),root);
     }
@@ -4992,7 +4998,7 @@ function configureChipMonitorTabs() {
     const count = noteishHeader[key+'Clock'] & 0x40000000 ? 2 : 1;
     for (let i=0;i<count;i++) {
       const root = document.createElement('section');
-      arcadePcmMonitors.push(mount(root,currentBuffer,i));
+      cursorMonitors.push(mount(root,currentBuffer,i));
       add(key.toUpperCase()+(count === 1 ? '' : ' '+(i+1)),root);
     }
   }
@@ -5134,7 +5140,7 @@ function setOutputTab(tabName) {
     if (spcView.active && !['operator-info', 'parsed-output', 'samples', 'noteish', 'sheet-music'].includes(tabName)) tabName = 'parsed-output';
     if (!currentBuffer && !spcView.active && !(hasConsoleSoundChipView() && tabName === 'operator-info')) tabName = 'parsed-output';
     if (currentChipKind === 'pokey' && !['operator-info', 'parsed-output'].includes(tabName)) tabName = 'operator-info';
-    if (!(['mixed','okim6295','qsound'].includes(currentChipKind) && tabName === 'operator-info' && operatorInfoTab.dataset?.noMonitor === 'false') && !(tabName === 'tfi-info' && currentBuffer && (tfiInfoTab.dataset?.instrumentKind || currentChipKind === 'gameboy')) && !(sbi && tabName === 'tfi-info' && currentBuffer && !(noteishHeader[currentChipKind+'Clock'] & 0xc0000000)) && !((["ymf278b","wonderswan"].includes(currentChipKind) || (["segapcm", "ym2151", "okim6258"].includes(currentChipKind) && (noteishHeader.segaPcmClock || noteishHeader.okim6258Clock))) && tabName === "samples") && !(tabName === "sheet-music" && currentBuffer && (midiExportAvailable || (currentChipKind === 'ymf262' && !(noteishHeader.ymf262Clock & 0xc0000000)))) && ((["qsound", "mixed", "okim6295", "okim6258", "segapcm"].includes(currentChipKind) && tabName !== "parsed-output") || (["msx","wonderswan","huc6280","gameboy","nes","ymf278b","ymf262"].includes(currentChipKind) && !(['gameboy','nes'].includes(currentChipKind) && tabName === 'operator-info') && !["parsed-output", "noteish"].includes(tabName)) || (currentChipKind === "ay8910" && !["operator-info", "parsed-output", "noteish"].includes(tabName)) || ((currentChipKind === "ym2413" || isOpl(currentChipKind)) && !["operator-info", "parsed-output", "noteish"].includes(tabName)) || (currentChipKind === "ym2151" && !["operator-info", "parsed-output", "noteish", "tfi-info"].includes(tabName)))) {
+    if (!(['mixed','okim6295','qsound','msx'].includes(currentChipKind) && tabName === 'operator-info' && operatorInfoTab.dataset?.noMonitor === 'false') && !(tabName === 'tfi-info' && currentBuffer && (tfiInfoTab.dataset?.instrumentKind || currentChipKind === 'gameboy')) && !(sbi && tabName === 'tfi-info' && currentBuffer && !(noteishHeader[currentChipKind+'Clock'] & 0xc0000000)) && !((["ymf278b","wonderswan"].includes(currentChipKind) || (["segapcm", "ym2151", "okim6258"].includes(currentChipKind) && (noteishHeader.segaPcmClock || noteishHeader.okim6258Clock))) && tabName === "samples") && !(tabName === "sheet-music" && currentBuffer && (midiExportAvailable || (currentChipKind === 'ymf262' && !(noteishHeader.ymf262Clock & 0xc0000000)))) && ((["qsound", "mixed", "okim6295", "okim6258", "segapcm"].includes(currentChipKind) && tabName !== "parsed-output") || (["msx","wonderswan","huc6280","gameboy","nes","ymf278b","ymf262"].includes(currentChipKind) && !(['gameboy','nes'].includes(currentChipKind) && tabName === 'operator-info') && !["parsed-output", "noteish"].includes(tabName)) || (currentChipKind === "ay8910" && !["operator-info", "parsed-output", "noteish"].includes(tabName)) || ((currentChipKind === "ym2413" || isOpl(currentChipKind)) && !["operator-info", "parsed-output", "noteish"].includes(tabName)) || (currentChipKind === "ym2151" && !["operator-info", "parsed-output", "noteish", "tfi-info"].includes(tabName)))) {
       setStatus('Analysis and instrument editing: Support coming soon.');
       tabName = "parsed-output";
     }

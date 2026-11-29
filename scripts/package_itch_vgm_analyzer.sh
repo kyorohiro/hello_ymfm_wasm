@@ -54,6 +54,7 @@ ym2413_notes.js
 ymf262_notes.js
 opl_notes.js
 scc_notes.js
+scc_monitor.js
 msx_notes.js
 opl_monitor.js
 mgsdrv_mml.js

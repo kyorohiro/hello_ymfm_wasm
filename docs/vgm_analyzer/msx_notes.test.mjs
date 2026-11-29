@@ -72,3 +72,20 @@ test('mixed AY shape writes retrigger envelope tones without retriggering fixed-
  const a=extractMsxNotes(b);
  assert.deepEqual(a.channels[0].notes.map(n=>[n.start,n.end,n.key]),[[0,100,1],[100,400,2]]);
 });
+
+test('SCC voice cursor follows timed wave writes and restores registers on backward seek',async()=>{
+  const {createSccCursor} = await import('./scc_monitor.js');
+  for (const plus of [false,true]) {
+    const port = plus ? 4 : 0;
+    const cursor = createSccCursor(vgm([...w(port,0x60,128),...w(3,0,24),...wait(128),
+      ...w(port,0x60,64),...w(1,6,91),...w(2,3,7),...w(3,0,16),...wait(128)],plus));
+    for (const position of [0,128,127]) {
+      assert.equal(cursor.seek(position),true);
+      const [four,five] = cursor.state.channels.slice(3);
+      const late = position >= 128;
+      assert.deepEqual([four.wave[0],four.key,four.period,four.volume],late?[64,false,91,7]:[128,true,0,15]);
+      assert.equal(five.wave[0],plus ? 0 : four.wave[0]);
+      assert.equal(five.key,true);
+    }
+  }
+});
