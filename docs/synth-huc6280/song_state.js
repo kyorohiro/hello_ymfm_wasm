@@ -30,10 +30,10 @@ function prepareModelState(value){
     ddaFrames:row(value.ddaFrames,8,Number.MAX_SAFE_INTEGER,'DAC frames'),ddaWrites:row(value.ddaWrites,8,Number.MAX_SAFE_INTEGER,'DAC writes')};
 }
 
-function model(clock,onChange=()=>{}) {
-  let selected=null,revision=0,cache=null;
-  const globals=Array(10).fill(null),registers=Array.from({length:8},()=>Array(8).fill(null));
-  const waveforms=Array.from({length:8},()=>Array(32).fill(null)),indices=Array(8).fill(null);
+function model(clock,onChange=()=>{},initial=null) {
+  let selected=initial,revision=0,cache=null;
+  const globals=Array(10).fill(initial),registers=Array.from({length:8},()=>Array(8).fill(initial));
+  const waveforms=Array.from({length:8},()=>Array(32).fill(initial)),indices=Array(8).fill(initial);
   const ddaValues=Array(8).fill(null),ddaFrames=Array(8).fill(null),ddaWrites=Array(8).fill(0);
   function assign(kind,ch,index,value,frame,record=true) {
     const array=kind==='g'?globals:kind==='r'?registers[ch]:kind==='w'?waveforms[ch]:kind==='i'?indices:
@@ -80,8 +80,8 @@ function model(clock,onChange=()=>{}) {
     if(lfo!==null&&(lfo&3)&&carrier!==null&&(carrier&128)&&!(carrier&64))assign('i',1,0,lfo&128?0:null,frame);
   }
   function reset() {
-    selected=null;globals.fill(null);registers.forEach(row=>row.fill(null));waveforms.forEach(row=>row.fill(null));
-    indices.fill(null);ddaValues.fill(null);ddaFrames.fill(null);ddaWrites.fill(0);revision++;cache=null;
+    selected=initial;globals.fill(initial);registers.forEach(row=>row.fill(initial));waveforms.forEach(row=>row.fill(initial));
+    indices.fill(initial);ddaValues.fill(null);ddaFrames.fill(null);ddaWrites.fill(0);revision++;cache=null;
   }
   function snapshot(frame=0) {
     if(!cache)cache=Object.freeze({clock,revision,selectedChannel:selected,globals:Object.freeze([...globals]),
@@ -108,6 +108,11 @@ function model(clock,onChange=()=>{}) {
 export function createHuc6280RegisterState(clock=HUC6280_CLOCK) {
   if(clock!==HUC6280_CLOCK)throw RangeError('HuC6280 observation requires the normal PC Engine clock');
   return model(clock);
+}
+
+// VGM replay begins at the zeroed native chip reset, unlike attaching to an ongoing song.
+export function createHuc6280VgmRegisterState(clock) {
+  return model(clock, undefined, 0);
 }
 
 /** Writes are timestamped at generated PCM boundaries and merged by path at

@@ -105,6 +105,7 @@ vgm_mml.js
 vgm_notes.js
 tone_notes.js
 gameboy_notes.js
+huc6280_monitor.js
 huc6280_notes.js
 wonderswan_notes.js
 scsp_slot_view.js
@@ -162,6 +163,7 @@ msm5205audioengine.js
 soundchip_mixer.js
 soundchip_mixer_presets.js
 playground_audio_endpoint.js
+huc6280synth.js
 soundchip_pitch.js
 playground_chip_clock.js
 playground_chip_inspector_state.js
@@ -386,6 +388,9 @@ for file in synth_output_visualizer.js synth_controls.js synth_keyboard.js synth
 done
 perl -0pi -e 's#../playground/#./playground/#g; s#../js/#./js/#g; s#../generated/#./generated/#g' "${STAGE_DIR}/fm2612_voice_view.js" "${STAGE_DIR}/tfi_info.js" "${STAGE_DIR}/opm_info.js" "${STAGE_DIR}/sbi_info.js"
 
+mkdir -p "${STAGE_DIR}/synth-huc6280"
+cp "${ROOT_DIR}/docs/synth-huc6280/song_state.js" "${STAGE_DIR}/synth-huc6280/"
+perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./synth-huc6280/#./synth-huc6280/#g' "${STAGE_DIR}/huc6280_monitor.js"
 mkdir -p "${STAGE_DIR}/synth-2a03"
 cp "${ROOT_DIR}/docs/synth-2a03/song_state.js" "${ROOT_DIR}/docs/synth-2a03/preset.js" "${STAGE_DIR}/synth-2a03/"
 perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./synth-2a03/#./synth-2a03/#g' "${STAGE_DIR}/nes_voice_view.js"
