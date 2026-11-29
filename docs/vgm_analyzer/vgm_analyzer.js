@@ -4995,7 +4995,7 @@ function configureChipMonitorTabs(vgm) {
         ssgPanel.append(psg);
         samplePanel.append(fm.part.kind === 'ym2608' ? rhythm : adpcmA);
         deltaPanel.append(adpcmB);
-        deltaWave.hidden=fm.part.kind!=='ym2610';
+        deltaWave.hidden=!['ym2608','ym2610'].includes(fm.part.kind);
         renderAdpcmMonitor(fm.adpcm,fm.sampleMutes);
         renderPsgMonitor(fm.ssg,fm.ssgMuted,fm.label);
       }
@@ -5035,9 +5035,12 @@ function configureChipMonitorTabs(vgm) {
   }
   if (['ym2612','ym2151'].includes(kind) && has('psg')) add('Sega PSG', psg);
   cursorMonitors = [];
-  if (kind === 'ym2610' || dualFm.some(fm => fm.part.kind === 'ym2610')) {
+  if (['ym2608','ym2610'].includes(kind) || dualFm.some(fm => ['ym2608','ym2610'].includes(fm.part.kind))) {
     const chipIndex=()=>dualFm[inspectedFm]?.part.chipIndex ?? 0;
-    cursorMonitors.push(mountAdpcmAHitWaves(adpcmA,currentBuffer,chipIndex),mountAdpcmBWave(adpcmB,currentBuffer,chipIndex));
+    const chipKind=()=>dualFm[inspectedFm]?.part.kind ?? kind;
+    cursorMonitors.push(mountAdpcmBWave(adpcmB,currentBuffer,chipIndex,chipKind));
+    if(kind==='ym2610' || dualFm.some(fm=>fm.part.kind==='ym2610'))
+      cursorMonitors.push(mountAdpcmAHitWaves(adpcmA,currentBuffer,chipIndex));
   }
   if (['segapcm','ym2151','mixed'].includes(kind) && hasSegaPcmVoices) {
     const root = document.createElement('section');

@@ -104,3 +104,26 @@ test('Delta-T snapshots follow starts while rate changes, resets and ROM edits l
   cursor.seek(4);assert.equal(cursor.hit.address,256);assert.equal(cursor.hit.page,undefined);
   cursor.seek(0);assert.equal(cursor.hit.page.bytes[0],1);assert.equal(cursor.deltaN,0x2000);
 });
+
+test('OPNA Delta-T captures external RAM at Start across CPU writes, limit wrap, chip instances and rewind',async()=>{
+  const {createOpnaDeltaWaveCursor}=await import('./opn_adpcm_a_waves.js');
+  const block=(second,byte)=>[0x67,0x66,0x81,24,0,0,second?128:0,16,0,0,0,0,0,0,0,...Array(16).fill(byte)];
+  const commands=[...block(false,1),...block(true,2),
+    0x57,2,1,0x57,4,2,0x57,12,1,0x57,13,0,0x57,10,0x20,0x57,0,0xa0,
+    0xa7,0,0xa0,0x70,0x57,0,0x60,0x57,8,7,0x56,0x2e,0,0x70,
+    0x57,0,0xa0,0x70,0x57,0,0x80,0x70,0x57,1,1,0x57,0,0xa0,0x66];
+  const bytes=Buffer.alloc(256+commands.length);
+  bytes.write('Vgm ');bytes.writeUInt32LE(bytes.length-4,4);bytes.writeUInt32LE(0x171,8);
+  bytes.writeUInt32LE(204,0x34);bytes.writeUInt32LE(0x40000000+8000000,0x48);bytes.set(commands,256);
+  const a=createOpnaDeltaWaveCursor(bytes,0),b=createOpnaDeltaWaveCursor(bytes,1);
+  a.seek(0);const first=a.hit;
+  assert.equal(first.address,4);assert.equal(first.page.bytes.length,256);
+  assert.equal(first.page.bytes[0],1);
+  b.seek(4);assert.deepEqual([...b.hit.page.bytes],[2,2,2,2]);
+  a.seek(1);assert.equal(a.hit,first);assert.equal(a.prescale,3);assert.equal(a.rate,8000000/72/8);
+  a.seek(2);assert.equal(a.hit.page.bytes[0],7);assert.equal(a.hit.page.bytes[8],7);
+  assert.equal(first.page.bytes[0],1);
+  a.seek(3);assert.equal(a.hit.mode,'CPU-driven playback');
+  a.seek(4);assert.equal(a.hit.address,32);assert.equal(a.hit.page,undefined);
+  a.seek(0);assert.deepEqual(a.hit.page.bytes,first.page.bytes);assert.equal(a.prescale,6);
+});

@@ -1,4 +1,4 @@
-import {opnaAddressUnit} from './opn_adpcm_monitor.js';
+import {opnaAddressUnit,opnaPrescaleAfterWrite,createOpnaWritePort} from './opn_adpcm_monitor.js';
 import {createGameboyVoices, gameboyVoiceJson} from './gameboy_voices.js';
 import {createGameboyWaves, gameboyWaveJson} from './gameboy_waves.js';
 import {createWonderSwanWaves, wonderswanWaveJson} from './wonderswan_waves.js?v=wonderswan-voice-samples-1';
@@ -34,7 +34,8 @@ export async function extractSamples(source, { signal, roms = {} } = {}) {
   const memories = [0, 1, 2].map(() => ({ data: new Uint8Array(0), present: new Uint8Array(0), generation: 0 }));
   const opna = new Uint8Array(16);
   opna[12] = opna[13] = 255;
-  let prescale = 6, writeAddress = 0, pendingWriteStart = false;
+  let prescale = 6;
+  const writePort = createOpnaWritePort();
   const opnaUnit = () => opnaAddressUnit(opna[1]);
   const bregs = new Uint8Array(16);
   let time = 0;
@@ -94,27 +95,14 @@ export async function extractSamples(source, { signal, roms = {} } = {}) {
     if (e.type === 'ym2608-write') {
       const { register: r, value: v } = e;
       if (e.port === 0) {
-        if (r === 0x2d) prescale = 6;
-        if (r === 0x2e && prescale === 6) prescale = 3;
-        if (r === 0x2f) prescale = 2;
+        prescale = opnaPrescaleAfterWrite(prescale,r);
         return;
       }
       if (r > 15) return;
       opna[r] = v;
-      if (r === 8 && (opna[0] & 0xe0) === 0x60) {
-        // Mirror ymfm's CPU memory-write mode, including its end comparison.
-        if (pendingWriteStart) {
-          writeAddress = (opna[2] | opna[3] << 8) * opnaUnit(); pendingWriteStart = false;
-        }
-        const end = ((opna[4] | opna[5] << 8) + 1) * opnaUnit() - 1;
-        if (writeAddress !== end && writeAddress < 0x200000) {
-          apply({ type: 'ym2608-adpcm-b-data', chipIndex: 0, memorySize: writeAddress + 1,
-            offset: writeAddress++, data: Uint8Array.of(v) });
-        }
-      }
+      const offset=writePort(opna,r);
+      if(offset!==undefined)apply({type:'ym2608-adpcm-b-data',chipIndex:0,memorySize:offset+1,offset,data:Uint8Array.of(v)});
       if (r !== 0) return;
-      pendingWriteStart = Boolean(v & 0x20);
-      if (v & 1) { writeAddress = 0; }
       observe('adpcm-b', 1, v & 1 ? 'reset' : v & 128 ? 'restart' : 'stop', 'ym2608');
       if (!(v & 128) || (v & 1)) return;
       if ((v & 0x60) !== 0x20) {

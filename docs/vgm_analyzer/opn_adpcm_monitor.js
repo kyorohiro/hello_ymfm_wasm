@@ -4,6 +4,28 @@ export const rhythmNames = ['Bass drum','Snare','Cymbal','Hi-hat','Tom','Rim sho
 export function opnaAddressUnit(control2) {
   return control2 & 3 ? 32 : 4;
 }
+export function opnaPrescaleAfterWrite(prescale, reg) {
+  if (reg === 0x2d) return 6;
+  if (reg === 0x2e && prescale === 6) return 3;
+  return reg === 0x2f ? 2 : prescale;
+}
+
+// Mirrors the ymfm ADPCM-B CPU data port. The first data write after
+// selecting external memory latches the programmed start and address unit.
+export function createOpnaWritePort() {
+  let address=0, pending=false;
+  return (regs,reg)=>{
+    if(reg===0){
+      pending=Boolean(regs[0]&0x20);
+      if(regs[0]&1)address=0;
+    }
+    if(reg!==8 || (regs[0]&0xe0)!==0x60)return;
+    const unit=opnaAddressUnit(regs[1]);
+    if(pending){address=(regs[2] | regs[3]<<8)*unit;pending=false;}
+    const end=((regs[4] | regs[5]<<8)+1)*unit-1;
+    if(address!==end && address<0x200000)return address++;
+  };
+}
 export function createOpnAdpcmMonitor(chip = "ym2610") {
   const a = new Uint8Array(0x30);
   a.fill(0xdf, 8, 14);
