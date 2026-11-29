@@ -75,7 +75,7 @@ import { exportAnalysisMidi, exportNoteAnalysisMidi } from "./analyzer_core.js?v
 import { createRf5c164Monitor, describeRf5c164Monitor, observeRf5c164Engine } from "./rf5c164_monitor.js?v=pcm-jump-1";
 import { sourcesForChip, applySourceMutes, allSourcesMuted } from "./source_mutes.js?v=pokey-vgm-1";
 import {installOpnChannelMutes} from './opn_channel_mutes.js';
-import {mountAdpcmAHitWaves,mountAdpcmBWave} from './opn_adpcm_a_waves.js';
+import {mountAdpcmAHitWaves,mountAdpcmBWave,mountOpnaRhythmWaves} from './opn_adpcm_a_waves.js';
 import {rhythmNames, createOpnAdpcmMonitor, writeOpnAdpcm, opnAdpcmRows} from './opn_adpcm_monitor.js';
 import { createPsgMonitor, describePsgMonitor, observePsgEngine, applySsgWrite } from "./psg_monitor.js?v=ym2610-vgm-2";
 import { exportMucomMml, exportOpnavoidMml } from "./vgm_mml.js?v=pokey-vgm-1";
@@ -793,6 +793,7 @@ let ymf278bNeedsWaveRom = false;
 const YMF278B_ROM_WARNING = 'This YMF278B track needs yrw801.rom (2 MiB). Import it using the file selector or drag and drop, then press Play.';
 let ym2608AdpcmARomBytes = null;
 let ym2608AdpcmARomName = "";
+const rhythmWaves=mountOpnaRhythmWaves(document.getElementById('rhythmMonitor'),requestChannelMonitorRender);
 let ym2608NeedsRhythmRom = false;
 const YM2608_RHYTHM_ROM_WARNING = 'This YM2608 track uses rhythm samples. Without ym2608_adpcm_rom.bin the rhythm channel decodes silence as noise. Import it using the file selector or drag and drop.';
 
@@ -1710,7 +1711,8 @@ function renderAdpcmMonitor(monitor,mutes) {
     const rows = opnAdpcmRows(monitor, part);
     rows.forEach((row,i) => { row.active = recentAdpcmStart(monitor.starts[part === 'A' ? i : 6]); });
     renderRegisterRows(table, rows, part === 'A' ? mutes : null);
-    if (!rhythm) renderSampleLinks(table, i => currentChipKind === 'mixed' ? null : opnAdpcm?.lastTriggers[part === 'B' ? 6 : i]);
+    if (rhythm) rhythmWaves.render(ym2608AdpcmARomBytes,ym2608AdpcmARomName);
+    else renderSampleLinks(table, i => currentChipKind === 'mixed' ? null : opnAdpcm?.lastTriggers[part === 'B' ? 6 : i]);
     if (part === 'A') document.getElementById(rhythm ? 'rhythmTotalLevel' : 'adpcmTotalLevel').textContent = monitor.a[1] & 63;
   }
 }
@@ -4273,6 +4275,7 @@ async function handleYm2608RomFile(file) {
   sampleExplorer.reset();
   ym2608AdpcmARomBytes = data;
   ym2608AdpcmARomName = file.name;
+  requestChannelMonitorRender();
 
   if ((currentChipKind === "ym2608" || currentChipKind==="mixed") && engine && typeof engine.loadAdpcmARom === "function") {
     engine.loadAdpcmARom(ym2608AdpcmARomBytes);
@@ -4886,6 +4889,7 @@ function configureChipMonitorTabs(vgm) {
   const pcmChannels = pcm.querySelector('#pcmChannels');
   pcmChannels.querySelectorAll('canvas').forEach(plot => plot.remove());
   const rhythm = document.getElementById('rhythmMonitor');
+  rhythmWaves.reset();
   const adpcmA = document.getElementById('adpcmAMonitor');
   const adpcmB = document.getElementById('adpcmBMonitor');
   const deltaWave = adpcmB.querySelector('[data-delta-wave]');

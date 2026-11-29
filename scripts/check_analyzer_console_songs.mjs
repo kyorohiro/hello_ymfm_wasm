@@ -32,6 +32,7 @@ try {
         const meter = this.context.createAnalyser();
         connect.call(this,meter);
         window.testMeter = meter;
+        (window.testMeters ??= []).push(meter);
       }
       return connect.call(this,destination,...args);
     };
@@ -786,6 +787,60 @@ try {
     }
     console.log(chip+' SSG live settings and paused backward/forward seek passed');
     console.log(chip+' channel list, CH3 slots, key mask and live parameter highlight passed');
+  }
+  {
+    const header=Buffer.from(opn.subarray(0,0xc8));
+    header.writeUInt32LE(0,0x0c);header.writeUInt32LE(0,0x2c);header.writeUInt32LE(8000000,0x48);
+    const rhythmCommands=[0x56,0x11,63,0x56,0x19,0xdf];
+    for(let beat=0;beat<120;beat++)rhythmCommands.push(0x56,0x10,2,...Array(6).fill(0x62));
+    const buffer=Buffer.concat([header,Buffer.from([...rhythmCommands,0x66])]);
+    buffer.writeUInt32LE(buffer.length-4,4);buffer.writeUInt32LE(120*6*735,0x18);
+    const files=page.locator('#fileInput');
+    await files.setInputFiles({name:'rhythm-test.vgm',mimeType:'application/octet-stream',buffer});
+    await page.locator('#operatorInfoTab').click();
+    await page.getByRole('tab',{name:'Rhythm',exact:true}).click();
+    const panel=page.locator('#rhythmMonitor'),toggle=panel.getByRole('checkbox',{name:'Show all waveforms'});
+    assert.equal(await toggle.isChecked(),false);
+    await toggle.check();
+    await panel.getByText('Import an 8 KiB YM2608 rhythm ROM to view waveforms.').waitFor();
+    const rom=await readFile(new URL('../docs/js/tetorica_ym2608_adpcm_rom.bin',import.meta.url));
+    await files.setInputFiles({name:'tetorica-rhythm.bin',mimeType:'application/octet-stream',buffer:rom});
+    await panel.getByText('tetorica-rhythm.bin',{exact:true}).waitFor();
+    const plots=panel.locator('canvas:visible');
+    const images=()=>plots.evaluateAll(nodes=>nodes.map(canvas=>canvas.toDataURL()));
+    const original=await images();
+    assert.equal(new Set(original).size,6);
+    const buttons=panel.locator('tbody th button');
+    for(const i of [0,2,3,4,5])await buttons.nth(i).click();
+    await page.waitForFunction(()=>Array.from(document.querySelectorAll('#rhythmChannels th button'),
+      button=>button.ariaPressed).join(',')==='false,true,false,false,false,false');
+    // Sample Explorer previews can create their own output after the persistent
+    // VGM output was attached. Read all running outputs for this solo check.
+    const hearRhythm=audible=>page.waitForFunction(expected=>{
+      const pcm=new Float32Array(2048);
+      const sounding=window.testMeters.some(meter=>{
+        if(meter.context.state!=='running')return false;
+        meter.getFloatTimeDomainData(pcm);
+        return Math.max(...pcm)-Math.min(...pcm)>.0001;
+      });
+      return sounding===expected;
+    },audible,{timeout:5000,polling:10});
+    await play.click();
+    await panel.locator('tr.is-active').getByRole('button',{name:'Snare',exact:true}).waitFor();
+    await hearRhythm(true);
+    await buttons.nth(1).click();
+    await hearRhythm(false);
+    assert.deepEqual(await images(),original);
+    await stop.click();
+    const modified=Buffer.from(rom);
+    modified.fill(0x80,0x1c0,0x440);
+    await files.setInputFiles({name:'snare-replaced.bin',mimeType:'application/octet-stream',buffer:modified});
+    await panel.getByText('snare-replaced.bin',{exact:true}).waitFor();
+    const changed=await images();
+    assert.deepEqual(changed.map((value,i)=>value!==original[i]),[false,true,false,false,false,false]);
+    await toggle.uncheck();
+    await panel.locator('canvas').first().waitFor({state:'hidden'});
+    console.log('OPNA six rhythm waves, snare solo, key flash and same-track ROM replacement passed');
   }
   {
     const upload = amplitude => [0x67,0x66,0xc1,5,0,0,0,0,0x35,amplitude,amplitude,0xff];

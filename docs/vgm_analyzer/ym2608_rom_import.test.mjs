@@ -13,6 +13,7 @@ function setup(track) {
     player: {stop: () => calls.push(['stop'])},
     stopActiveStream: () => calls.push(['stream-stop']),
     sampleExplorer: {reset() {}},
+    requestChannelMonitorRender: () => calls.push(['refresh-monitor']),
     applySourceMutes: (_, __, mutes) => calls.push(['mutes', mutes.rhythm]),
     sourceChipKind: () => 'ym2608', effectiveSourceMutes: () => ({rhythm: false}), hasOkiSource: () => false,
     playbackWarnings: new Set(['missing']), YM2608_RHYTHM_ROM_WARNING: 'missing',
@@ -31,6 +32,7 @@ test('ROM-only import prompts for music; loaded track import restores playback c
     assert.ok(h.calls.some(c => c[0] === 'rom' && c[1] === 8192));
     assert.ok(h.calls.some(c => c[0] === 'mutes' && c[1] === false));
     assert.ok(h.calls.some(c => c[0] === 'buttons'));
+    assert.ok(h.calls.some(c => c[0] === 'refresh-monitor'));
     assert.ok(h.calls.some(c => c[0] === 'clear-error'));
     assert.match(h.calls.at(-1)[1], track ? /Press Play/ : /Next, select a VGM/);
     assert.equal(h.context.playbackWarnings.size, 0);
@@ -43,5 +45,5 @@ test('invalid ROM does not replace valid bytes or stop playback', async () => {
   h.calls.length = 0;
   await assert.rejects(h.load(8191), /8192/);
   assert.equal(h.context.ym2608AdpcmARomBytes, previous);
-  assert.ok(!h.calls.some(c => c[0] === 'stop' || c[0] === 'rom'));
+  assert.ok(!h.calls.some(c => ['stop','rom','refresh-monitor'].includes(c[0])));
 });

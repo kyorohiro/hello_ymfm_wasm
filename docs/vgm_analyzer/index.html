@@ -631,7 +631,7 @@
                 <tbody>
                   <tr><th scope="row">YM2612</th><td>FM + DAC<br><small>Seek cache</small></td><td>6 FM CH, PSG</td><td>SoundChip</td><td>FM + PSG tone</td><td>TFI / VGI, audition, MIDI, MML, LilyPond</td></tr>
                   <tr><th scope="row">YM2203</th><td>FM + SSG<br><small>Seek cache</small></td><td>3 FM CH, SSG A/B/C and group</td><td>SoundChip / SSG</td><td>FM + SSG tone</td><td>TFI / VGI, audition, MIDI, MML, LilyPond</td></tr>
-                  <tr><th scope="row">YM2608</th><td>FM + SSG + Rhythm + ADPCM-B<br><small>Seek cache</small></td><td>FM CH, SSG A/B/C and individual rhythm instruments. Gain and mute for FM, SSG, Rhythm and ADPCM-B</td><td>SoundChip / SSG; optional ADPCM-B RAM waveform captured at Start (up to 512 samples), current Delta-N rate and prescaler</td><td>FM + SSG tone</td><td>TFI / VGI, audition, MIDI, MML, LilyPond</td></tr>
+                  <tr><th scope="row">YM2608</th><td>FM + SSG + Rhythm + ADPCM-B<br><small>Seek cache</small></td><td>FM CH, SSG A/B/C and individual rhythm instruments. Gain and mute for FM, SSG, Rhythm and ADPCM-B</td><td>SoundChip / SSG; six rhythm instrument waveforms from the loaded ROM; optional ADPCM-B RAM waveform captured at Start (up to 512 samples), current Delta-N rate and prescaler</td><td>FM + SSG tone</td><td>TFI / VGI, audition, MIDI, MML, LilyPond</td></tr>
                   <tr><th scope="row">YM2610 / YM2610B</th><td>FM + SSG + ADPCM-A/B<br><small>Seek cache</small></td><td>4 / 6 FM CH, SSG A/B/C and six ADPCM-A channels. Gain and mute for FM, SSG, ADPCM-A and ADPCM-B</td><td>SoundChip / SSG; optional ADPCM-A last-hit waveforms and ADPCM-B last-start waveform (first 512 samples) with current Delta-N playback rate</td><td>FM + SSG tone</td><td>TFI / VGI, audition, MIDI, MML, LilyPond</td></tr>
                   <tr><th scope="row">YM2151 / YM2164 (OPM / OPP)</th><td>8 FM CH<br><small>Seek cache</small></td><td>8 CH</td><td>SoundChip</td><td>FM</td><td>Instrument (OPM), audition, OPM ZIP / snapshot, approximate TFI ZIP / snapshot, MIDI, MXDRV MML / FM-only MDX file, LilyPond</td></tr>
                   <tr><th scope="row">Sega PSG</th><td>Single or dual SN76489 tone + noise<br><small>Seek cache: standalone / Genesis / YM2151 / YM2164</small></td><td>3 tones, noise and group mute per chip</td><td>One PSG monitor per chip</td><td>Tone</td><td>Single-chip tone MIDI / LilyPond; dual register playback and WAV export</td></tr>
@@ -865,6 +865,8 @@
               </section>
             </section>
             <section id="rhythmMonitor">
+              <label><input type="checkbox" data-rhythm-waves> Show all waveforms</label>
+              <span data-rhythm-wave-status hidden></span>
               <p class="noteish-help">The light flashes when an instrument is triggered.</p>
               <table id="rhythmChannels" data-mute-kind="adpcm-a-channel" class="psg-channels" data-pulse="start" aria-label="YM2608 rhythm registers">
                 <thead><tr><th scope="col">Instrument</th><th scope="col">Last command</th><th scope="col">Level</th><th scope="col">Output</th></tr></thead>

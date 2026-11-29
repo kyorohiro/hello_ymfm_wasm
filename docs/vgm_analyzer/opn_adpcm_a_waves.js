@@ -2,7 +2,7 @@
 import {visitAdpcmAFrames} from '../js/adpcm_a_sample.js';
 import {visitAdpcmBFrames} from '../js/adpcm_b_sample.js';
 import {drawWave} from '../synth-cps1/sample-view.js';
-import {opnaAddressUnit,opnaPrescaleAfterWrite,createOpnaWritePort} from './opn_adpcm_monitor.js';
+import {rhythmNames,opnaAddressUnit,opnaPrescaleAfterWrite,createOpnaWritePort} from './opn_adpcm_monitor.js';
 import {createPcmMonitorCursor} from './pcm_monitor_cursor.js';
 
 function loadPages(pages,event) {
@@ -183,4 +183,42 @@ export function mountAdpcmBWave(root,buffer,getChipIndex,getKind=()=>'ym2610') {
       drawWave(plot,wave.min,wave.max);drawn=page;
     }
   }};
+}
+
+// Fixed byte ranges from ym2608::device_reset in src/ymfm_opn.cpp.
+// Each instrument starts with its own reset ADPCM-A predictor.
+const rhythmOffsets=[0,0x1c0,0x440,0x1b80,0x1d00,0x1f80,0x2000];
+export function mountOpnaRhythmWaves(root,requestRender) {
+  const toggle=root.querySelector('[data-rhythm-waves]');
+  const status=root.querySelector('[data-rhythm-wave-status]');
+  const body=root.querySelector('tbody');
+  const cache=new WeakMap();
+  toggle.onchange=requestRender;
+  return {
+    reset(){
+      toggle.checked=false;status.hidden=true;
+      body.querySelectorAll('canvas').forEach(plot=>{plot.hidden=true;});
+    },
+    render(rom,name){
+      status.hidden=!toggle.checked;
+      if(toggle.checked){
+        const text=rom ? name : 'Import an 8 KiB YM2608 rhythm ROM to view waveforms.';
+        if(status.textContent!==text)status.textContent=text;
+      }
+      Array.from(body.rows).forEach((row,i)=>{
+        let plot=row.cells[0].querySelector('canvas');
+        if(!toggle.checked || !rom){if(plot)plot.hidden=true;return;}
+        if(!plot){
+          plot=document.createElement('canvas');plot.width=128;plot.height=24;
+          plot.setAttribute('aria-label',rhythmNames[i]+' rhythm waveform');
+          row.cells[0].append(plot);
+        }
+        plot.hidden=false;
+        if(cache.get(plot)===rom)return;
+        const bytes=rom.subarray(rhythmOffsets[i],rhythmOffsets[i+1]);
+        const wave=wavePeaks(bytes,visitAdpcmAFrames);
+        drawWave(plot,wave.min,wave.max);cache.set(plot,rom);
+      });
+    }
+  };
 }
