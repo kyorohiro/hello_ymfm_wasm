@@ -919,6 +919,19 @@ try {
   console.log('VSU VGM and OPN tab switching passed');
   await page.locator('#playlistTab').click();
   const mainPlay = page.locator('#playButton');
+  async function inspectPausedSid() {
+    await page.locator('#operatorInfoTab').click();
+    const panel = page.locator('#sidVoicePanel');
+    await panel.locator('dt').filter({hasText:'Oscillator frequency'}).waitFor();
+    await pause.click();
+    await mainPlay.filter({hasText:'Resume'}).waitFor();
+    const first = await panel.locator('dl').innerText();
+    assert(first.includes('Filter inputs'));
+    await panel.getByRole('button',{name:'CH3'}).click();
+    await panel.getByRole('button',{name:'CH1'}).click();
+    assert.equal(await panel.locator('dl').innerText(),first);
+    await page.locator('#playlistTab').click();
+  }
   for (const [path, model] of [['tone.sid','6581'],['rsid/irq.sid','6581'],['tone.sid','8580']]) {
     const buffer = await readFile(new URL('../docs/sid-player/demos/'+path,import.meta.url));
     // Exercise non-first default subtune, selection, and both model-specific WASMs.
@@ -986,7 +999,7 @@ try {
       await checkSignal(true);
     }
     await page.locator('#dockPlayTab').click();
-    await page.locator('#pauseButton').click();
+    await inspectPausedSid();
     await mainPlay.filter({hasText:'Resume'}).click();
     await page.locator('#stopButton').click();
     console.log(model,path,'passed');
@@ -1007,6 +1020,7 @@ try {
         window.testMeter?.getFloatTimeDomainData(pcm);
         return Math.max(...pcm)-Math.min(...pcm) > .001;
       },null,{timeout:15000});
+      await inspectPausedSid();
       await page.locator('#stopButton').click();
       console.log('Local SID passed:',process.argv[3]);
     } else {

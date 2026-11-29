@@ -8,6 +8,7 @@ export function createSidSong(bytes, subtune, getMaster, update, {connectOutput,
     : parsed.timing === 'cia' ? 'psid-cia' : 'psid-vbi';
   let active, controller, phase = 'ready', elapsed = 0, started = 0, error = '';
 
+  let observation, reading;
   let muteMask = 0, progress = '';
   function stop(reason = '') {
     progress = '';
@@ -15,7 +16,7 @@ export function createSidSong(bytes, subtune, getMaster, update, {connectOutput,
     controller?.abort();
     controller = null;
     void active?.dispose();
-    active = null;
+    active = null; observation = null; reading = null;
     phase = 'ready';
     error = reason;
     elapsed = 0;
@@ -61,6 +62,7 @@ export function createSidSong(bytes, subtune, getMaster, update, {connectOutput,
       if (!pause) await audio.resume();
       const state = await audio.command(pause ? 'pause' : 'resume');
       if (audio !== active) return;
+      observation = state;
       elapsed = state.positionFrames / audio.sampleRate;
       started = audio.context.currentTime;
       phase = pause ? 'paused' : 'playing';
@@ -68,6 +70,18 @@ export function createSidSong(bytes, subtune, getMaster, update, {connectOutput,
     } catch (cause) {if (audio === active) stop(cause.message);}
   }
   return {
+    chip:'SID',
+    get observation() {return observation;},
+    async observe(display) {
+      const audio = active;
+      if (!audio || phase !== 'playing' || reading) return;
+      reading = audio;
+      try {
+        const state = await audio.read();
+        if (audio === active && phase === 'playing') {observation = state; display(state);}
+      } catch (cause) {if (audio === active) stop(cause.message);}
+      finally {if (reading === audio) reading = null;}
+    },
     usesOwnAudio:true, play, pause:() => toggle(true), resume:() => toggle(false), stop, dispose:stop,
     get outputNode() {return active?.outputNode;},
     get muteMask() {return muteMask;},

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {decodeScspSlotRegisters} from '../synth-scsp/ssf_snapshot.js';
 
+import {readSidLiveVoice} from '../synth-sid/sid_live_view.js';
 import {decodePs1Envelope} from '../js/ps1_parameters.js';
 
 export function mountScspSlotView(root) {
@@ -34,6 +35,26 @@ export function mountSpuVoiceView(root) {
       ['ADSR1 / ADSR2',hex(adsr1)+' / '+hex(adsr2)]
     ];
   });
+}
+
+export function mountSidVoiceView(root) {
+  const view = mountChannels(root,3,'CH',(state,selected) => {
+    const v = readSidLiveVoice(state,selected), f = v.filter;
+    const routes = ['CH1','CH2','CH3','EXT'].filter((_,i) => state.registers[23] & (1 << i));
+    return [
+      ['Waveform',v.waveforms.join(' + ') || 'None'],
+      ['Oscillator frequency',v.frequencyHz.toFixed(1)+' Hz'],
+      ['Pulse width',v.pulseWidth],['Gate',v.gate ? 'On' : 'Off'],
+      ['Attack / decay / sustain / release',[v.attack,v.decay,v.sustain,v.release].join(' / ')],
+      ['Shared filter · cutoff / resonance',f.cutoff+' / '+f.resonance],
+      ['Filter mode',f.outputs.join(' + ') || 'Off'],['Filter inputs',routes.join(' + ') || 'None']
+    ];
+  });
+  return {reset:() => view.reset(),update(state) {
+    const r = state?.registers;
+    const gates = r ? (r[4]&1) | ((r[11]&1)<<1) | ((r[18]&1)<<2) : 0;
+    view.update(state,gates);
+  }};
 }
 
 function mountChannels(root,count,label,describe) {

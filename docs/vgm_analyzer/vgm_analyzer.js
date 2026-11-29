@@ -1,6 +1,6 @@
 import {mountOkiInstruments} from './oki6295_instruments.js';
 import {mountQSoundInstruments} from './qsound_instruments.js';
-import {mountScspSlotView,mountSpuVoiceView} from './scsp_slot_view.js';
+import {mountScspSlotView,mountSpuVoiceView,mountSidVoiceView} from './scsp_slot_view.js';
 import {mountVsuVoiceView} from './vsu_voice_view.js';
 import {mountNesVoiceView} from './nes_voice_view.js';
 import {mountQSoundMonitor} from './qsound_monitor.js';
@@ -134,6 +134,8 @@ function clearSong() {
   scspSlotView.reset();
   spuVoicePanel.hidden = true;
   spuVoiceView.reset();
+  sidVoicePanel.hidden = true;
+  sidVoiceView.reset();
   vsuVoicePanel.hidden = true;
   vsuVoiceView.show(null);
   previous?.dispose();
@@ -190,6 +192,7 @@ function playbackHeadSample() {
 
 function updateSeekPosition() {
   if (songPlayer) {
+    refreshSidVoice();
     const state = songPlayer.read();
     if (state.seekMax > 0) {
       if (!seekDragging && !state.seeking) renderSeekPosition(Math.round(state.positionSeconds*44100),state.showSeekLimit);
@@ -325,6 +328,13 @@ const audioPreferences = createAudioPreferences();
 const effectSettings = audioPreferences.getEffect();
 let effectsChain = null;
 let masterBoost = null;
+const sidVoicePanel = document.getElementById('sidVoicePanel');
+const sidVoiceView = mountSidVoiceView(sidVoicePanel);
+function refreshSidVoice() {
+  if (sidVoicePanel.hidden || document.hidden || songPlayer?.chip !== 'SID') return;
+  sidVoiceView.update(songPlayer.observation);
+  void songPlayer.observe(state => {if (!sidVoicePanel.hidden) sidVoiceView.update(state);});
+}
 const spuVoicePanel = document.getElementById('spuVoicePanel');
 const spuVoiceView = mountSpuVoiceView(spuVoicePanel);
 const scspSlotPanel = document.getElementById('scspSlotPanel');
@@ -3960,6 +3970,7 @@ async function loadTrackFile(file, preserveEditor, requestedAt, progress) {
           releaseOutput:releaseSongOutput,
         });
         renderMonitorToggles();
+        operatorInfoTab.disabled = false;
         detectedChipsOutput.textContent = songPlayer.description;
         setPlaybackError();
         refreshSong();
@@ -4364,7 +4375,7 @@ function releaseSongOutput(context) {
   if (masterBoost?.context === context) {masterBoost.disconnect(); masterBoost = null;}
 }
 function hasConsoleSoundChipView() {
-  return Boolean(songPlayer?.watchVoice || ['SCSP','SPU'].includes(songPlayer?.chip));
+  return Boolean(songPlayer?.watchVoice || ['SCSP','SPU','SID'].includes(songPlayer?.chip));
 }
 function loadConsoleModule() {return import('./console_songs.js?v=slots-1');}
 
@@ -5147,6 +5158,8 @@ function setOutputTab(tabName) {
     const state = songPlayer.read();
     scspSlotView.update(state.slotRegisters,state.keyOnMask);
   }
+  sidVoicePanel.hidden = !(isOperatorInfo && songPlayer?.chip === 'SID');
+  refreshSidVoice();
   spuVoicePanel.hidden = !(isOperatorInfo && songPlayer?.chip === 'SPU');
   if (!spuVoicePanel.hidden) {
     const state = songPlayer.read().liveState;
@@ -5154,10 +5167,10 @@ function setOutputTab(tabName) {
   }
   vsuVoicePanel.hidden = !(isOperatorInfo && songPlayer?.watchVoice);
   vsuVoiceView.show(songPlayer?.watchVoice ? songPlayer : null);
-  operatorInfoPanel.hidden = !isOperatorInfo || spcView.active || !vsuVoicePanel.hidden || !scspSlotPanel.hidden || !spuVoicePanel.hidden;
+  operatorInfoPanel.hidden = !isOperatorInfo || spcView.active || !vsuVoicePanel.hidden || !scspSlotPanel.hidden || !spuVoicePanel.hidden || !sidVoicePanel.hidden;
   const spcVoiceVisible = isOperatorInfo && spcView.active;
   document.getElementById('spcVoicePanel').hidden = !spcVoiceVisible;
-  operatorInfoTab.setAttribute('aria-controls', spcView.active ? 'spcVoicePanel' : songPlayer?.watchVoice ? 'vsuVoicePanel' : songPlayer?.chip === 'SCSP' ? 'scspSlotPanel' : songPlayer?.chip === 'SPU' ? 'spuVoicePanel' : 'operatorInfoPanel');
+  operatorInfoTab.setAttribute('aria-controls', spcView.active ? 'spcVoicePanel' : songPlayer?.watchVoice ? 'vsuVoicePanel' : songPlayer?.chip === 'SCSP' ? 'scspSlotPanel' : songPlayer?.chip === 'SPU' ? 'spuVoicePanel' : songPlayer?.chip === 'SID' ? 'sidVoicePanel' : 'operatorInfoPanel');
   spcView.setVoiceVisible(spcVoiceVisible);
   if (isOperatorInfo) requestChannelMonitorRender();
   parsedOutputPanel.hidden = tabName !== "parsed-output";

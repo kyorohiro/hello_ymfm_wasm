@@ -12,7 +12,8 @@ const root = fileURLToPath(new URL('../',import.meta.url)), stage = resolve(proc
 await checkScspSsfBuild();
 await copyScspSources(stage);
 for (const [directory, files] of Object.entries({
-  'sid-player':'audio.js models.js model_policy.js processor.js manual.js core.js core8580.js rsid_core.js roms.js',
+  'synth-sid':'sid_live_view.js preset.js',
+  'sid-player':'voice_snapshot.js audio.js models.js model_policy.js processor.js manual.js core.js core8580.js rsid_core.js roms.js',
   'sid8580-lab':'core.js parser.js psid_structure.js',
   'synth-scsp':'ssf_snapshot.js song_player.js song_source.js ssf_source.js scsp_ssf_engine.js scsp_ssf_worker.js scsp_ssf_wasm.js',
   'synth-spu':'psf_song_preview.js psf_song_source.js psf_playback_core.js psf_live_snapshot.js psf_song_interaction.js spu_synth_levels.js',
