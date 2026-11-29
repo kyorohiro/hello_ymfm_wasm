@@ -56,35 +56,59 @@ export function createK053260Playback(clock) {
     if (rom.length !== capacity) rom = new Uint8Array(capacity).fill(0xff);
     if (offset < capacity) rom.set(data.subarray(0, capacity-offset), offset);
   }
+  function settings(ch) {
+    const reg = 8 + 8*ch, bit = 1 << ch;
+    const period = 4096 - (regs[reg] | ((regs[reg+1] & 15) << 8));
+    const length = regs[reg+2] | (regs[reg+3] << 8);
+    const start = regs[reg+4] | (regs[reg+5] << 8) | ((regs[reg+6] & 31) << 16);
+    const packed = Boolean(regs[0x2a] & (bit << 4));
+    const direction = regs[0x28] & (bit << 4) ? -1 : 1;
+    const pan = (regs[0x2c + (ch >> 1)] >> ((ch & 1)*3)) & 7;
+    const volume = regs[reg+7] & 127;
+    return {period,length,start,packed,direction,pan,volume,loop:Boolean(regs[0x2a]&bit)};
+  }
+  function decode(start,direction,packed,position,previous) {
+    const byte = rom[(start+direction*(position >> Number(packed))) & 0x1fffff] ?? 0xff;
+    const sample = packed ? previous+delta[position&1 ? byte>>4 : byte&15] : byte;
+    return (sample << 24) >> 24;
+  }
+  // The inspector tracks key edges and natural ends without rendering audio.
+  function advanceInspection(frames) {
+    if (!frames || !(regs[0x2f]&2)) return;
+    voices.forEach((voice,ch)=>{
+      if (!voice.playing) return;
+      const {period,length,packed,loop}=settings(ch);
+      const counter=voice.counter+64*frames;
+      const steps=counter<4096 ? 0 : 1+Math.floor((counter-4096)/period);
+      voice.counter=counter-steps*period;
+      if (!steps) return;
+      const limit=(length+1)*(packed?2:1);
+      const untilEnd=Math.max(1,limit-voice.position);
+      if (steps<untilEnd) voice.position+=steps;
+      else if (loop) voice.position=(steps-untilEnd)%limit;
+      else voice.playing=false;
+    });
+  }
   function processFrames(frames) {
     const left = new Float32Array(frames), right = new Float32Array(frames);
     if (!(regs[0x2f] & 2)) return {left,right};
     for (const [ch, voice] of voices.entries()) {
       if (!voice.playing) continue;
-      const reg = 8 + 8*ch, bit = 1 << ch;
-      const period = 4096 - (regs[reg] | ((regs[reg+1] & 15) << 8));
-      const length = regs[reg+2] | (regs[reg+3] << 8);
-      const start = regs[reg+4] | (regs[reg+5] << 8) | ((regs[reg+6] & 31) << 16);
-      const packed = Boolean(regs[0x2a] & (bit << 4));
-      const direction = regs[0x28] & (bit << 4) ? -1 : 1;
-      const pan = (regs[0x2c + (ch >> 1)] >> ((ch & 1)*3)) & 7;
-      const volume = muted[ch] ? 0 : regs[reg+7] & 127;
+      const {period,length,start,packed,direction,pan,volume,loop} = settings(ch);
       const [l,r] = panGain[pan];
       for (let i = 0; i < frames; i++) {
         voice.counter += 64;
         while (voice.counter >= 4096) {
           voice.counter -= period;
-          let offset = ++voice.position >> Number(packed);
+          const offset = ++voice.position >> Number(packed);
           if (offset > length) {
-            if (!(regs[0x2a] & bit)) { voice.playing = false; break; }
-            offset = voice.position = voice.output = 0;
+            if (!loop) { voice.playing = false; break; }
+            voice.position = voice.output = 0;
           }
-          const byte = rom[(start + direction*offset) & 0x1fffff] ?? 0xff;
-          const nibble = voice.position & 1 ? byte >> 4 : byte & 15;
-          const sample = packed ? voice.output + delta[nibble] : byte;
-          voice.output = (sample << 24) >> 24;
+          voice.output = decode(start,direction,packed,voice.position,voice.output);
         }
         if (!voice.playing) break;
+        if (muted[ch]) continue;
         left[i] += (voice.output * volume * l) >> 6;
         right[i] += (voice.output * volume * r) >> 6;
       }
@@ -95,6 +119,7 @@ export function createK053260Playback(clock) {
     return {left,right};
   }
   return {
+    inspection:{settings,decode,advance:advanceInspection,get voices(){return voices;},get hasRom(){return rom.length>0;}},
     k053260Target:{writeRegister,loadSampleMemory}, processFrames, reset,
     sampleRate:() => clock/64, dispose(){rom = new Uint8Array();},
     clearSampleMemory(){rom = new Uint8Array();},

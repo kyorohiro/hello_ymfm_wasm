@@ -1,3 +1,4 @@
+import {mountK053260Monitor} from './k053260_monitor.js';
 import {mountC352Monitor} from './c352_monitor.js';
 import {mountC140Monitor} from './c140_monitor.js';
 import {mountRf5c68Monitor} from './rf5c68_monitor.js';
@@ -1326,7 +1327,7 @@ function ensureChannelMonitorRenderTimer() {
     if (noteishHeader.rf5c68Clock && rf5c68Root.isConnected && !rf5c68Root.closest('[hidden]')) {
       rf5c68Monitor.render(timelineSelectionPending && seekSelection !== null ? seekSelection : playbackHeadSample(),loopCheckbox.checked);
     }
-    for (const monitor of namcoPcmMonitors) {
+    for (const monitor of arcadePcmMonitors) {
       if (!monitor.root.closest('[hidden]')) monitor.render(timelineSelectionPending && seekSelection !== null ? seekSelection : playbackHeadSample(),loopCheckbox.checked);
     }
     const recentAdpcm = currentChipKind === 'mixed' ? dualFm[inspectedFm]?.adpcm : opnAdpcm;
@@ -3873,7 +3874,7 @@ async function loadTrackFile(file, preserveEditor, requestedAt, progress) {
   msxMutes.clear();
   exportAllOpmButton.disabled = exportOpmButton.disabled = true;
   for (const id of ['exportAllSbiButton', 'exportSbiButton', 'exportSnapshotSbiButton']) document.getElementById(id).disabled = true;
-  namcoPcmMonitors = [];
+  arcadePcmMonitors = [];
   rf5c68Monitor.load(null);
   okiMonitor.load(null);
   qsoundMonitor.load(null);
@@ -4755,7 +4756,7 @@ exportOpmButton.addEventListener('click', () => {
   document.body.append(anchor);anchor.click();anchor.remove();setTimeout(() => URL.revokeObjectURL(url), 1000);
   setStatus('Exported Snapshot OPM: current tones from all 8 channels. Importer support for LFO/noise varies.');
 });
-let namcoPcmMonitors = [];
+let arcadePcmMonitors = [];
 const rf5c68Root = document.createElement('section');
 rf5c68Root.id = 'rf5c68Monitor';
 const rf5c68Monitor = mountRf5c68Monitor(rf5c68Root);
@@ -4975,22 +4976,23 @@ function configureChipMonitorTabs() {
     add('MSM6295', okiMonitorRoot);
   }
   if (['ym2612','ym2151'].includes(kind) && has('psg')) add('Sega PSG', psg);
-  namcoPcmMonitors = [];
+  arcadePcmMonitors = [];
   if (kind === 'mixed' && has('c140') && [0,1,2].includes(noteishHeader.c140Banking)) {
     const count = noteishHeader.c140Clock & 0x40000000 ? 2 : 1;
     for (let i=0;i<count;i++) {
       const root = document.createElement('section');
-      namcoPcmMonitors.push(mountC140Monitor(root,currentBuffer,i));
+      arcadePcmMonitors.push(mountC140Monitor(root,currentBuffer,i));
       const chip = noteishHeader.c140Banking === 2 ? 'C219' : 'C140';
       add(count === 1 ? chip : chip+' '+(i+1),root);
     }
   }
-  if (kind === 'mixed' && has('c352')) {
-    const count = noteishHeader.c352Clock & 0x40000000 ? 2 : 1;
+  for (const [key,mount] of [['c352',mountC352Monitor],['k053260',mountK053260Monitor]]) {
+    if (kind !== 'mixed' || !has(key)) continue;
+    const count = noteishHeader[key+'Clock'] & 0x40000000 ? 2 : 1;
     for (let i=0;i<count;i++) {
       const root = document.createElement('section');
-      namcoPcmMonitors.push(mountC352Monitor(root,currentBuffer,i));
-      add(count === 1 ? 'C352' : 'C352 '+(i+1),root);
+      arcadePcmMonitors.push(mount(root,currentBuffer,i));
+      add(key.toUpperCase()+(count === 1 ? '' : ' '+(i+1)),root);
     }
   }
   if (kind === 'mixed' && has('rf5c68')) {

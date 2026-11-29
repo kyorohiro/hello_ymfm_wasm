@@ -58,3 +58,30 @@ test('VGM ROM blocks, registers and mutes are independent for all four voices on
     }
   }
 });
+
+test('inspection follows key edges, output enable, natural ends and loop wraps in PCM and KADPCM',()=>{
+  for (const packed of [false,true]) for (const loop of [false,true]) {
+    const engines=[createK053260Playback(44100*64),createK053260Playback(44100*64)];
+    for (const e of engines) {
+      const {writeRegister:w,loadSampleMemory}=e.k053260Target;
+      loadSampleMemory(Uint8Array.of(0,0x21,0x43,0x65),0,4);
+      programVoice(w,0);w(0x2a,(packed?16:0)|(loop?1:0));w(0x28,1);
+    }
+    const [audio,observer]=engines;
+    for(const [enable,frames] of [[0,55],[2,1],[2,2],[0,27],[2,19],[2,2400]]) {
+      for(const e of engines)e.k053260Target.writeRegister(0x2f,enable);
+      audio.processFrames(frames);observer.inspection.advance(frames);
+      const a=audio.inspection.voices[0],b=observer.inspection.voices[0];
+      assert.equal(a.playing,b.playing);
+      if(a.playing){assert.equal(a.position,b.position);assert.equal(a.counter,b.counter);}
+    }
+  }
+});
+
+test('waveform uses reverse ROM addressing and signed KADPCM accumulation in nibble order',()=>{
+  const e=createK053260Playback(44100*64);
+  e.k053260Target.loadSampleMemory(Uint8Array.of(0,0x87,0x77,0),0,4);
+  let previous=0;
+  const samples=[2,3,4,5].map(position=>previous=e.inspection.decode(3,-1,true,position,previous));
+  assert.deepEqual(samples,[64,-128,-64,64]);
+});
