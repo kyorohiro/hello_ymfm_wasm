@@ -25,7 +25,7 @@ for (const [directory, files] of Object.entries({
   await mkdir(join(stage,directory),{recursive:true});
   for (const file of files.split(' ')) await cp(join(root,'docs',directory,file),join(stage,directory,file),{recursive:true});
 }
-for (const name of ['console_songs.js','console_wav_worker.js','sid_song.js']) {
+for (const name of ['console_songs.js','console_wav_worker.js','sid_song.js','vsu_voice_view.js']) {
   const entry = join(stage,name);
   await writeFile(entry,(await readFile(entry,'utf8')).replaceAll("from '../","from './").replaceAll("new URL('../","new URL('./"));
 }

@@ -311,6 +311,10 @@ try {
   const write = (word,value) => writes.push(0xc7,word >> 8,word & 255,value);
   for (let n=0;n<32;n++) write(n,n < 16 ? 63 : 0);
   for (const [word,value] of [[0x101,0xff],[0x102,0xa0],[0x103,6],[0x104,0xf0],[0x100,0x80]]) write(word,value);
+  write(0x146,0); // CH5 bank 0, enabled sweep with an upward shift of 2.
+  write(0x145,0x40);
+  write(0x147,0x3a);
+  write(0x155,0x50); // CH6 noise tap 5.
   writes.push(0x61,0xff,0xff);
   write(0x101,0); // The second half is silent while the transport keeps playing.
   writes.push(0x61,0xff,0xff,0x66);
@@ -835,7 +839,7 @@ try {
   }
   await page.locator('#fileInput').setInputFiles({name:'original-vsu.vgm',mimeType:'application/octet-stream',buffer:vsu});
   await page.waitForFunction(() => document.querySelector('#parsedOutputTab').ariaSelected === 'true' && !document.querySelector('#playButton').disabled);
-  for (const id of ['operatorInfoTab','noteishTab','sheetMusicTab','tfiInfoTab','sampleExplorerTab']) {
+  for (const id of ['noteishTab','sheetMusicTab','tfiInfoTab','sampleExplorerTab']) {
     assert.ok(await page.locator('#'+id).isDisabled(), 'VSU: '+id);
   }
   assert.equal(await page.locator('#parsedOutputTab').getAttribute('aria-selected'),'true');
@@ -849,6 +853,16 @@ try {
   },null,{timeout:5000});
   await pause.click();
   await play.filter({hasText:'Resume'}).waitFor();
+  await page.locator('#operatorInfoTab').click();
+  const vsuPanel = page.locator('#vsuVoicePanel');
+  await vsuPanel.getByRole('button',{name:'CH5',exact:true}).click();
+  await vsuPanel.getByText('up · shift 2',{exact:true}).waitFor();
+  assert.ok(await vsuPanel.locator('canvas').isVisible());
+  await vsuPanel.getByRole('button',{name:'CH6',exact:true}).click();
+  await vsuPanel.getByText('Noise tap',{exact:true}).waitFor();
+  assert.equal(await vsuPanel.locator('dt').filter({hasText:'Noise tap'}).evaluate(dt=>dt.nextElementSibling.textContent),'5');
+  assert.ok(await vsuPanel.locator('canvas').isHidden());
+  await page.locator('#playlistTab').click();
   await stop.click();
   await checkConsoleMixer(6);
   await checkSeek();

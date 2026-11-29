@@ -105,6 +105,7 @@ tone_notes.js
 gameboy_notes.js
 huc6280_notes.js
 wonderswan_notes.js
+vsu_voice_view.js
 nes_voice_view.js
 qsound_monitor.js
 qsound_instruments.js
