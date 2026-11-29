@@ -3,6 +3,42 @@ import {createNesRegisterState} from '../synth-2a03/song_state.js';
 import {fdsAddress} from '../js/fds_audio.js';
 import {Ym2612VGM} from '../js/ym2612vgm.js';
 
+import {NesApuAudioEngine} from '../js/nesapuaudioengine.js';
+import {createStreamMonitorCursor} from './stream_monitor_cursor.js';
+import {drawSampleWindow} from './sample_window.js';
+
+// Sample the playback core's 7-bit DMC DAC before mixing or filtering.
+export function createDmcWaveCursor(buffer) {
+  let engine, wave;
+  return createStreamMonitorCursor(buffer, {
+    reset(header) {
+      engine = new NesApuAudioEngine({clock:header.nesApuClock & 0x3fffffff});
+      engine.apu.nes.opts.onAudioSample = () => {};
+      wave = {ring:new Float32Array(4410).fill(-1),end:0,level:0};
+    },
+    targets:{},
+    onEvent(event) {
+      if (event.chipIndex) return;
+      if (event.type === 'nes-apu-data') engine.loadNesMemory(event.data,event.offset);
+      if (event.type === 'nes-apu-write' && event.register >= 0x10 && event.register <= 0x15) {
+        engine.writeNesApu(event.register,event.value);
+        wave.level = engine.apu.dmc.sample;
+      }
+    },
+    advance(count,time) {
+      const apu = engine.apu;
+      for (let frame=time-count; frame<time; frame++) {
+        const cycles = Math.ceil((apu.sampleTimerMax-apu.sampleTimer)/1024);
+        apu.clockFrameCounter(cycles);
+        wave.level = apu.dmc.sample;
+        wave.ring[frame%wave.ring.length] = wave.level/63.5-1;
+      }
+      wave.end = time;
+    },
+    snapshot() {return wave;},
+  });
+}
+
 const voices = ['Pulse 1', 'Pulse 2', 'Triangle', 'Noise', 'DMC', 'FDS'];
 const onOff = value => value ? 'On' : 'Off';
 
@@ -108,7 +144,18 @@ export function mountNesVoiceView(root) {
   const wave = document.createElement('canvas');
   wave.width = 256; wave.height = 64;
   wave.setAttribute('aria-label', 'FDS Wave RAM');
-  root.append(group, details, wave);
+  const dmc = document.createElement('details');
+  dmc.innerHTML = '<summary>DMC output waveform · last 100 ms</summary><output></output><br><canvas width="384" height="64" style="max-width:100%" aria-label="NES DMC DAC waveform"></canvas>';
+  const plot = dmc.querySelector('canvas'), level = dmc.querySelector('output');
+  root.append(group, details, wave, dmc);
+  let source, waveCursor, drawn;
+  function clearDmc() {
+    waveCursor = undefined;
+    drawn = -1;
+    plot.hidden = true;
+    level.textContent = '';
+  }
+  dmc.ontoggle = () => {if (!dmc.open) clearDmc();};
   let cursor, selected, shown, lastVoice;
   function display(state) {
     if (!state || (shown === state && selected === lastVoice)) return;
@@ -121,6 +168,8 @@ export function mountNesVoiceView(root) {
     rows.flat().forEach((text, i) => {
       if (details.children[i].textContent !== text) details.children[i].textContent = text;
     });
+    dmc.hidden = selected !== 4;
+    if (dmc.hidden && waveCursor) clearDmc();
     wave.hidden = selected !== 5;
     if (!wave.hidden) {
       const ctx = wave.getContext('2d');
@@ -131,6 +180,10 @@ export function mountNesVoiceView(root) {
   }
   return {
     load(buffer) {
+      source = buffer;
+      dmc.hidden = true;
+      dmc.open = false;
+      clearDmc();
       cursor = buffer ? createNesVoiceCursor(buffer) : null;
       selected = 0;
       shown = null;
@@ -154,7 +207,20 @@ export function mountNesVoiceView(root) {
     },
     render(position, loop) {
       if (!cursor) return;
-      try { display(cursor.read(position, loop)); }
+      try {
+        display(cursor.read(position, loop));
+        if (selected === 4 && dmc.open) {
+          waveCursor ??= createDmcWaveCursor(source);
+          const result = waveCursor.read(Math.max(0,Math.floor(position)),loop);
+          const text = result ? 'DAC level '+result.level+' / 127' : 'Reading DMC commands…';
+          if (level.textContent !== text) level.textContent = text;
+          plot.hidden = !result;
+          if (result && result.end !== drawn) {
+            drawSampleWindow(plot,result.ring,result.end);
+            drawn = result.end;
+          }
+        }
+      }
       catch (error) {
         this.load(null);
         details.textContent = 'NES register display unavailable · ' + error.message;

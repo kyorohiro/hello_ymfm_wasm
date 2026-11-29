@@ -959,6 +959,40 @@ try {
     console.log('YM2612 CH6 mode and DAC waveform follow both hits and paused seeks');
   }
   {
+    const header = Buffer.alloc(256);
+    header.write('Vgm '); header.writeUInt32LE(0x171,8); header.writeUInt32LE(0xcc,0x34);
+    header.writeUInt32LE(1789773,0x84); header.writeUInt32LE(6*44100,0x18);
+    const write = (r,v) => [0xb4,r,v], wait = Array(120).fill(0x62);
+    const commands = [0x67,0x66,0xc2,3,0,0,0,0,0xc0,0x0f,...write(16,0x40),...write(17,63),
+      ...write(18,0),...write(19,0),...write(21,16),...wait,...write(21,0),...write(17,19),
+      ...wait,...write(17,100),...wait,0x66];
+    const buffer = Buffer.concat([header,Buffer.from(commands)]);
+    buffer.writeUInt32LE(buffer.length-4,4);
+    await page.locator('#fileInput').setInputFiles({name:'dmc-dac.vgm',mimeType:'application/octet-stream',buffer});
+    await page.locator('#operatorInfoTab').click();
+    const panel = page.locator('#nesVoiceMonitor');
+    await panel.getByRole('button',{name:'DMC',exact:true}).click();
+    assert.equal(await panel.locator('details').evaluate(d=>d.open),false);
+    await panel.locator('summary').click();
+    await play.click(); await pause.click();
+    async function checkDirect(seconds,n) {
+      await movePosition(seconds);
+      await panel.getByText('DAC level '+n+' / 127',{exact:true}).waitFor();
+    }
+    await checkDirect(3,19);
+    const plot=panel.getByLabel('NES DMC DAC waveform'), low=await plot.evaluate(c=>c.toDataURL());
+    await checkDirect(5,100);
+    assert.notEqual(await plot.evaluate(c=>c.toDataURL()),low);
+    await movePosition(1);
+    await page.waitForFunction(()=>/DAC level (6[0-9]|7[01]) /.test(document.querySelector('#nesVoiceMonitor output').textContent));
+    const sample=await plot.evaluate(c=>c.toDataURL());
+    await checkDirect(3,19);
+    await movePosition(1);
+    await page.waitForFunction(image=>document.querySelector('#nesVoiceMonitor details canvas').toDataURL()===image,sample);
+    await stop.click();
+    console.log('NES DMC sample and direct DAC levels follow paused seeks');
+  }
+  {
     const upload = amplitude => [0x67,0x66,0xc1,5,0,0,0,0,0x35,amplitude,amplitude,0xff];
     const commands = [...upload(0x88),0xb1,7,0xc2,0xb1,0,0xff,0xb1,6,0x35,0xb1,5,0x35,0xb1,3,8,0xb1,1,0xa4,0xb1,8,0xfb,
       ...Array(120).fill(0x62),0xb1,8,0xff,...upload(0xe0),0xb1,8,0xfb,...Array(180).fill(0x62),0x66];
