@@ -64,10 +64,10 @@
   "sources": {
     "scripts/measure_analyzer_psg_levels.mjs": "79a0831d39d6f64f313955a418f892ed6c292d49ce3c0567ed1b9b4e92881e47",
     "scripts/measure_analyzer_psg_balance.mjs": "7d12c8817b894ebdc8d828ce7fc06ba8d24cdae2d9b395f5f7f658453f008a54",
-    "tetorica_src/cli/render.js": "802695fdb517e147eeb428c73ea27eecda4ed2e471a31658fb28da4a9f4cee37",
-    "docs/vgm_analyzer/playback_core.js": "7bf038ca34f106eb73faab86a50d0393c4417dd69e7e17519068855bc73cc97c",
-    "docs/vgm_analyzer/playback_mixer.js": "fb4262eb580a91b232843dccb38754250262d6576fb06076890ecac3020782c5",
-    "docs/vgm_analyzer/mixer_defaults.js": "9087fdb8520ea6bcf77bf05114fd7189ef9c2bebeabbfcb2fbb502758ce9b2d1",
+    "tetorica_src/cli/render.js": "ff09eead2df0d9a9bcab13966d1565f3520e6153a7a12891456eb909faa9db7d",
+    "docs/vgm_analyzer/playback_core.js": "b2565cd08ba11d6950eee66215e284bba2dc04bf75cd03713f27c09d66412146",
+    "docs/vgm_analyzer/playback_mixer.js": "44064b74de809818288652b1ae76807e94d286cb64f1562888390715b27da932",
+    "docs/vgm_analyzer/mixer_defaults.js": "7b18239b38864ba98f994e0a8ff2fc940e88c96808c996ae9aaf69c3d95f4fd9",
     "docs/js/ym2608audioengine.js": "35b171162798add0f7c0407daa93b336f05edff9968d1034837d63e25d161c95",
     "docs/js/genesisaudioengine.js": "b94cdf9c52306fa3a67c86c5d656f4da54f0b992c5c191bc8436f0cc571c90ca",
     "docs/js/ay8910audioengine.js": "202020634fe956c486eb42333db0dcfee4f21c2313f59600097d35f15ff8406e",
@@ -79,7 +79,7 @@
     "docs/js/segapsg.js": "c482525bb445b73b03ed35832ca3855f25d29c145267b16ecb9687e0e8e72c46",
     "docs/js/soundchip_pitch.js": "c8bcce0f27c2500d6090b5e56660e697b8b03d7ec011cee4deba05664038bae9",
     "docs/js/soundchip_mixer.js": "9ca40aa5deb3bfe77943d403003465daa364c110fe4471c4d80719075ba266ad",
-    "docs/js/vgmplayer.js": "5e0788e0aee5e824b380b54d5d3f499b63c31a9189b3e36d971367aa49208ce3",
+    "docs/js/vgmplayer.js": "10d951eebb666353ee11a8409076d6c47d8d6122941afadb8aa7db45dd0927a0",
     "docs/generated/ym2608_wasm.js": "881db04bfc01297774b591b1bb5420bbda8894b6508b53eb9c711d23c62e6b6e",
     "docs/generated/ym2608_wasm.wasm": "024dbdd07e30d8a7fece97b266b9b15225922a23d06fe08472e00780f1732f8d",
     "docs/generated/ym2612_wasm.js": "f32abf7d979325d195d9fcf89c12bd69911db854576685e642cc0a73a46a4667",
@@ -93,9 +93,7 @@
     "docs/js/nes_apu_vendor/channel-square.js": "668da0573d064a3c6a7afe777f84d1635c7d541cfae315ee477b2209adbc6317",
     "docs/js/nes_apu_vendor/channel-triangle.js": "4729ea94c099b7c08b6f74c3d96249212261c1f1bbf3ba53dd261e18347c6506",
     "docs/js/nes_apu_vendor/index.js": "04b0d09d5a3a8dad0667d764decc6e261c81c83ab493e2423191f259f2a98122",
-    "docs/js/nes_apu_vendor/utils.js": "3e97884bae801319ac802378ace60591f489dec533aec2e26663685ab08f378c",
-    "scripts/measure_analyzer_ym2608_source_mix.mjs": "cb01ed66165f9f69085018fc2408a20ecf9119872d97d28c60b7cff0bfbad555",
-    "docs/vgm_analyzer/ym2608_source_mix.js": "4e576cfef5ae3dfebc0cc9ccfd99b4ea66e2435a30b51460d4db3d0bd4f1bb60"
+    "docs/js/nes_apu_vendor/utils.js": "3e97884bae801319ac802378ace60591f489dec533aec2e26663685ab08f378c"
   },
   "rows": [
     {

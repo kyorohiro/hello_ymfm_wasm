@@ -143,10 +143,10 @@
   ],
   "sources": {
     "scripts/measure_analyzer_arcade_levels.mjs": "5419073e06794a9d7b547868f49e4c8e751759083bdeb016ecda4c2a3d585627",
-    "docs/vgm_analyzer/playback_core.js": "aa25968af29d2c923b8dd209040f3d209de1dbc24b37e26544300f49d747a4a9",
+    "docs/vgm_analyzer/playback_core.js": "b2565cd08ba11d6950eee66215e284bba2dc04bf75cd03713f27c09d66412146",
     "docs/vgm_analyzer/playback_mixer.js": "44064b74de809818288652b1ae76807e94d286cb64f1562888390715b27da932",
     "docs/js/soundchip_mixer.js": "9ca40aa5deb3bfe77943d403003465daa364c110fe4471c4d80719075ba266ad",
-    "docs/js/vgmplayer.js": "3f1c0d9ac1ac8922f94b07b4ab6e0594ec65951d31ca2c41258d73906308b3fd",
+    "docs/js/vgmplayer.js": "10d951eebb666353ee11a8409076d6c47d8d6122941afadb8aa7db45dd0927a0",
     "docs/vgm_analyzer/c352_playback.js": "7698d2e7a56a2d027327bfd96e086e196595a5cc907498003e010ab3536b9896",
     "docs/vgm_analyzer/rf5c68_playback.js": "b313ee747b3b436db551a4fb0e87bb323cddceb67c676be655c60230f5062cea",
     "docs/vgm_analyzer/c140_playback.js": "e6bb2bdc91fdd285300e21192d1c4681025217f2076384fb21b6c1f39c149589",

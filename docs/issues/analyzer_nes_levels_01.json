@@ -49,10 +49,10 @@
     },
     {
       "path": "scripts/measure_analyzer_nes_levels.mjs",
-      "sha256": "f0b3307cc33f9643fd23fee356a1cf2812395695efbdd8564832b81605648813"
+      "sha256": "31a8a05cbd63a00600344439f30924ea6d18bc14d9179688f9b0b8016714cb6b"
     },
     {
-      "path": "web/nesapusynth.js",
+      "path": "tetorica_src/runtime/nesapusynth.js",
       "sha256": "29e45e817b0d419ef875a537333802516bcf508103161d08a6f07d1ece01bde6"
     }
   ],

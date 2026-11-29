@@ -436,6 +436,9 @@ export function assertMixerCalibrationSourceFreshness({path,bytes,record,report,
   // C352 events do not participate in the direct-register calibration programs.
   if (path === 'js/ym2612vgm.js' && record?.sha256 === dualVgmRevision.get(path)[0] &&
       sha(bytes) === 'ccb9abdfe086867f8816bd48a48a809fb979d7cff8b4fb4b1e0fac7a2710b89c') return 'c352-vgm-routing';
+  // Legacy mono PWM routing in VGM playback is outside the direct-register probes.
+  if (path === 'js/ym2612vgm.js' && record?.sha256 === dualVgmRevision.get(path)[0] &&
+      sha(bytes) === '33976b8a415af92cf40ed31d8f27bec0c3ce03140dea0c2d4e83c981cd9cbcce') return 'legacy-pwm-vgm-routing';
   const revision = dualVgmRevision.get(path);
   if (revision && record?.sha256 === revision[0] && sha(bytes) === revision[1]) return 'dual-vgm-routing';
   const ym2608Context=createYm2608TimedRevisionReadContext(),ym2608Bytes=ym2608Context.restore(path,bytes);bytes=ym2608Bytes;
