@@ -879,7 +879,7 @@ function renderMonitorToggles() {
       const psg = part.chips.includes('psg') && dualPsg[index];
       const label = dualFm[fmIndex]?.label && part.chips.length === 1 ? dualFm[fmIndex].label : part.chips.map(chip => {
         const paired = noteishHeader[chip+'Clock'] & 0x40000000;
-        const name = part.kind==='ym3438'?'YM3438':chip === 'gameBoyDmg' ? 'Game Boy DMG' : chip === 'psg' ? 'Sega PSG' : chip.toUpperCase();
+        const name = part.kind==='c219'?'C219':part.kind==='ym3438'?'YM3438':chip === 'gameBoyDmg' ? 'Game Boy DMG' : chip === 'psg' ? 'Sega PSG' : chip.toUpperCase();
         return name + (paired ? ' ' + (index+1) : '');
       }).join(' + ');
       button.textContent = 'All';
@@ -2447,6 +2447,7 @@ const HEADER_CHIP_FIELDS = [
 ];
 function detectHeaderChips(header) {
   return HEADER_CHIP_FIELDS
+    .map(([key,label]) => [key, key==='c140Clock' && header.c140Banking===2 ? 'C219' : label])
     .map(([key, label]) => [['psgClock','pokeyClock','ym2612Clock','ym2608Clock','ym2610Clock','gameBoyDmgClock'].includes(key) && (header[key] & 0x40000000) ? (key === 'ym2610Clock' ? (header[key] & 0x80000000 ? 'YM2610B' : 'YM2610') : label) + ' × 2' : key === 'ym2151Clock' && (header[key] & 0x80000000) ? 'YM2164 (OPP)' : key === 'nesApuClock' && (header[key] & 0x80000000) ? 'NES APU + FDS' : key === 'k051649Clock' && (header[key] & 0x80000000) ? 'K052539 (SCC+)' : label, header[key] & 0x3fffffff])
     .filter(([, hz]) => hz > 0)
     .map(([label, hz]) => `${label} (${formatClockHz(hz)})`);

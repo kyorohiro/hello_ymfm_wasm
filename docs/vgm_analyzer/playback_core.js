@@ -1,3 +1,4 @@
+import {createC219Playback} from './c219_playback.js';
 import {createC140Playback} from './c140_playback.js';
 import {createK054539Playback} from './k054539_playback.js';
 import {createK053260Playback} from './k053260_playback.js';
@@ -155,7 +156,7 @@ export function selectPlaybackConfiguration(vgm) {
         throw new Error('Dual/variant configuration is not supported');
       }
     }
-    if (header.c140Clock && ![0,1].includes(header.c140Banking)) throw new Error('Unsupported C140 banking type: '+header.c140Banking);
+    if (header.c140Clock && ![0,1,2].includes(header.c140Banking)) throw new Error('Unsupported C140 banking type: '+header.c140Banking);
     if (header.qsoundClock && (chips.length !== 1 || header.qsoundClock > 8_000_000))
       throw new Error('QSound PCM preview supports one QSound chip and input clocks up to 8 MHz');
     if (header.pokeyClock) pokeyPlaybackConfiguration(header.pokeyClock);
@@ -167,6 +168,10 @@ export function selectPlaybackConfiguration(vgm) {
     if (chips.some(c=>dualKinds.has(c.id) && (c.rawClock & 0x40000000)) || header.rf5c68Clock || header.k053260Clock || header.k054539Clock || header.c140Clock || kind==='msm5205' || !chips.every(c=>composition[kind].includes(c.id) || c.id==='okim6258')) kind='mixed';
   } catch (error) { throw new PlaybackError('UNSUPPORTED_CONFIGURATION', error.message, {kind,header}); }
   const sources = chips.flatMap(chip => {
+    if (chip.id === 'c140' && header.c140Banking===2) {
+      const first={...chip,id:'c219'};
+      return chip.rawClock & 0x40000000 ? [first,{...first,id:'c219:2',chipIndex:1}] : [first];
+    }
     if (chip.id === 'ym2612' && header.rf5c68Clock && (chip.rawClock & 0x80000000)) return [{...chip,id:'ym3438'}];
     if (chip.id === 'pokey') return Array.from({length:pokeyPlaybackConfiguration(chip.rawClock).count},
       (_,chipIndex)=>({...chip,id:chipIndex?'pokey:2':'pokey',kind:'pokey',chipIndex}));
@@ -204,6 +209,8 @@ function planPlaybackParts(header) {
       if (!part.chips.includes(id)) clocks[key] = 0;
       else if (dualKinds.has(id)) clocks[key] = (clocks[key] & ~0x40000000) >>> 0;
     }
+    if (part.kind==='c140' && header.c140Banking===2)
+      return {...part,id:part.chipIndex?'c219-2':'c219',kind:'c219',mixerChips:['c219'],header:clocks};
     return {...part,header:clocks};
   });
 }
@@ -339,6 +346,7 @@ async function createHeaderMixedEngine(configuration,resource,volume,options){
 }
 
 const recipes = {
+  c219:async(vgm) => createC219Playback(vgm.header.c140Clock),
   c140:async(vgm) => createC140Playback(vgm.header.c140Clock,vgm.header.c140Banking),
   k054539:async(vgm) => createK054539Playback(vgm.header.k054539Clock,vgm.header.k054539Flags),
   k053260:async(vgm) => createK053260Playback(vgm.header.k053260Clock),
@@ -518,7 +526,7 @@ export function createPlaybackPlayer(engine, source, {onWarning=()=>{}, loop=fal
 export {arcadePartChannels as konamiPartChannels};
 export function arcadePartChannels(part, header) {
   if (!header.k053260Clock && !header.k054539Clock && !header.c140Clock) return 0;
-  return {c140:24, k054539:8, k053260:4, ym2151:8, ym3812:9}[part.kind] ?? 0;
+  return {c219:16, c140:24, k054539:8, k053260:4, ym2151:8, ym3812:9}[part.kind] ?? 0;
 }
 
 export function playbackMuteControls(configuration) {

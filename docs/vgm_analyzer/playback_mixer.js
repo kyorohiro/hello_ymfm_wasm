@@ -64,7 +64,7 @@ export function installPlaybackMixer(engine, configuration) {
       for (const [key, entry] of part.entries) {
         const type = key.split(':')[0];
         const descriptor = configuration.parts?.find(p => p.id === type);
-        const subset = descriptor?.chips ??
+        const subset = descriptor?.mixerChips ?? descriptor?.chips ??
           ids.filter(id => id === type);
         visit(entry.engine, subset, descriptor?.chipIndex);
       }

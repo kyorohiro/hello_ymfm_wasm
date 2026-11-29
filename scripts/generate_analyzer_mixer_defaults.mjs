@@ -37,7 +37,7 @@ const qsoundRoutingRevision = {
   ]
 };
 
-// Re-rendered NES, extra-chip and PSG references for the Konami and C140 revisions.
+// Re-rendered NES, extra-chip and PSG references for the Konami, C140 and C219 revisions.
 // All measured rows and gains match the retained reports.
 const arcadeRoutingRevision = {
   "docs/js/vgmplayer.js": [
@@ -52,11 +52,13 @@ const arcadeRoutingRevision = {
   "docs/vgm_analyzer/playback_core.js": [
     "7bf038ca34f106eb73faab86a50d0393c4417dd69e7e17519068855bc73cc97c",
     "2f0327eca4ef641ef9c51d8c00af29f85068af4f32fcd71fa1dca11afb7c9449",
-    "fd35f1dacfc0dbb9f92a80acb85d857201ab25d77331a80cbe1c8292a30a9d8d"
+    "fd35f1dacfc0dbb9f92a80acb85d857201ab25d77331a80cbe1c8292a30a9d8d",
+    "8743cf2c7dea038044bc00e9b19b4c51e15259106306fa19ca6a75d96c905abc"
   ],
   "docs/vgm_analyzer/playback_mixer.js": [
     "fb4262eb580a91b232843dccb38754250262d6576fb06076890ecac3020782c5",
-    "6ab13507963a3297ee26522f81bc4ae52b23c78b5d9daccea72489d2f1982ecd"
+    "6ab13507963a3297ee26522f81bc4ae52b23c78b5d9daccea72489d2f1982ecd",
+    "44064b74de809818288652b1ae76807e94d286cb64f1562888390715b27da932"
   ],
   "scripts/measure_analyzer_nes_levels.mjs": [
     "f0b3307cc33f9643fd23fee356a1cf2812395695efbdd8564832b81605648813",
