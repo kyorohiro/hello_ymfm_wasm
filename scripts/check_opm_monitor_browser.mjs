@@ -126,6 +126,31 @@ try {
     await panel.getByRole('button',{name:/Voice 1/}).click();
     assert.match(await panel.locator('p').innerText(),/0x400$/);
     assert.ok(await audition.evaluate(a=>a.paused));
+    const toggle = panel.getByRole('checkbox',{name:'Show all waveforms'});
+    assert.equal(await toggle.isChecked(),false);
+    await toggle.check();
+    const rows = panel.locator('tbody tr');
+    assert.equal(await rows.count(),4);
+    const seek = sample => page.locator('#playbackSeek').evaluate((input,value)=>{
+      input.value=String(value);
+      for(const type of ['input','change'])input.dispatchEvent(new Event(type,{bubbles:true}));
+    },sample);
+    await seek(48510);
+    await rows.nth(1).getByText('Idle',{exact:true}).waitFor();
+    assert.deepEqual(await rows.nth(0).locator('td').allTextContents(),['Idle','0','0','0']);
+    assert.deepEqual(await rows.nth(1).locator('td').allTextContents(),['Idle','0','1','2']);
+    const image = i => rows.nth(i).locator('canvas').evaluate(c=>c.toDataURL());
+    const secondImage = await image(1);
+    assert.notEqual(await image(0),secondImage);
+    await seek(0);
+    await rows.first().getByText('Playing',{exact:true}).waitFor();
+    assert.deepEqual(await rows.nth(1).locator('td').allTextContents(),['Idle','—','—','—']);
+    await page.click('#playButton');
+    await rows.nth(1).getByText('Playing',{exact:true}).waitFor();
+    assert.equal(await image(1),secondImage);
+    await page.click('#pauseButton');
+    await toggle.uncheck();
+    await panel.locator('canvas:visible').waitFor();
   }
   assert.deepEqual(errors,[]);
   console.log('YM2151 captured keyboard audio and MSM6295 banked waveform auditions passed');
