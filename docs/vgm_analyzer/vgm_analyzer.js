@@ -867,8 +867,8 @@ function renderMonitorToggles() {
       const muted = Boolean(songPlayer.muteMask & bit);
       button.type = 'button'; button.className = 'channel-toggle' + (muted ? ' is-muted' : '');
       button.textContent = 'CH' + (channel+1);
-      button.setAttribute('aria-label','Mute '+currentChipKind.toUpperCase()+' CH'+(channel+1));
-      button.setAttribute('aria-pressed',String(muted));
+      button.setAttribute('aria-label',currentChipKind.toUpperCase()+' CH'+(channel+1));
+      button.setAttribute('aria-pressed',String(!muted));
       if (currentChipKind === 'scsp') {
         button.dataset.scspSlot = String(channel);
         button.title = 'SCSP slot ' + (channel + 1) + ' · Indicator: Key On';

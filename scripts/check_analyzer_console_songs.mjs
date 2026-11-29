@@ -120,6 +120,7 @@ try {
   async function checkConsoleMixer(count) {
     const buttons = page.locator('#monitorToggles button');
     assert.equal(await buttons.count(),count);
+    assert.equal(await buttons.first().getAttribute('aria-pressed'),'true');
     // The fixtures sound on CH1. Muting the highest physical CH first also
     // exercises SCSP slot 32 (the sign bit) and mute state before Play.
     await buttons.last().click();
@@ -130,9 +131,11 @@ try {
       assert.equal(await buttons.last().getAttribute('class').then(cls => cls.includes('is-key-on')),false);
     }
     await buttons.first().click();
+    assert.equal(await buttons.first().getAttribute('aria-pressed'),'false');
     await checkOutput(false);
     if (count === 32) await page.waitForSelector('#monitorToggles .is-muted.is-key-on',{state:'attached'});
     await buttons.first().click();
+    assert.equal(await buttons.first().getAttribute('aria-pressed'),'true');
     await checkOutput(true);
     const effects = page.locator('#dockEffectPane');
     await page.locator('#dockEffectTab').click();
@@ -178,7 +181,7 @@ try {
       const range = document.querySelector('#playbackSeek');
       return !range.disabled && +range.value > 4410 && !document.querySelector('#pauseButton').disabled;
     });
-    assert.equal(await voice.getAttribute('aria-pressed'),'true');
+    assert.equal(await voice.getAttribute('aria-pressed'),'false');
     await checkOutput(false);
     await page.locator('#dockPlayTab').click();
     await voice.click();
@@ -197,7 +200,7 @@ try {
       const buttons = () => document.querySelectorAll('#monitorToggles button');
       for (let i=0;i<buttons().length;i++) {
         const muted = mode === 'all' || (mode === 'solo' && i !== 0);
-        if ((buttons()[i].getAttribute('aria-pressed') === 'true') !== muted) buttons()[i].click();
+        if ((buttons()[i].getAttribute('aria-pressed') === 'false') !== muted) buttons()[i].click();
       }
     },mode);
     const save = async () => {
@@ -925,7 +928,7 @@ try {
         window.testMeter.getFloatTimeDomainData(pcm);
         return (Math.max(...pcm)-Math.min(...pcm) > .001) === expected;
       },audible,{timeout:5000});
-      const ch1 = page.locator('#monitorToggles [aria-label="Mute SID CH1"]');
+      const ch1 = page.locator('#monitorToggles [aria-label="SID CH1"]');
       await ch1.click();
       await checkSignal(false);
       const outputTab = page.locator('#dockOutputTab');
@@ -939,7 +942,7 @@ try {
       const silentWave = await captureScope('waveform');
       const silentSpectrum = await captureScope('spectrum');
       await page.locator('#dockPlayTab').click();
-      assert.equal(await page.locator('#monitorToggles [aria-label="Mute SID CH1"]').getAttribute('aria-pressed'),'true');
+      assert.equal(await ch1.getAttribute('aria-pressed'),'false');
       await ch1.click();
       await checkSignal(true);
       await outputTab.click();
