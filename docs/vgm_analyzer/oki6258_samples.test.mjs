@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
+import {createOki6258Cursor} from './oki6258_monitor.js';
 import {createOki6258Samples} from './oki6258_samples.js';
 import {extractSamples,listSamples,exportSamples} from './sample_core.js';
 import {renderSamplePreview} from './sample_render.js';
@@ -16,6 +17,20 @@ function file(commands,flags=12,clock=8192000){
  const b=new Uint8Array(256+commands.length);b.set([86,103,109,32]);const v=new DataView(b.buffer);
  v.setUint32(8,0x171,true);v.setUint32(0x34,0xcc,true);v.setUint32(0x90,clock,true);b[0x94]=flags;b.set(commands,256);return b;
 }
+test('SoundChip cursor follows direct and streamed controls, clock latch and backward seek',()=>{
+ const bytes=file([...write(0,2),...write(2,1),...write(12,2),...write(10,0x3e),
+   0x67,0x66,0,2,0,0,0,2,3,0x90,0,0x17,0,2,0x91,0,0,1,0,0x92,0,0x22,0x56,0,0,
+   0x93,0,0,0,0,0,1,2,0,0,0,0x61,6,0,...write(0,1),...write(11,0),0x66]);
+ const cursor=createOki6258Cursor(bytes);
+ assert.equal(cursor.read(1).pan,2);
+ assert.equal(cursor.read(3).pan,3);
+ assert.equal(cursor.read(3).clock,8192000);
+ assert.equal(cursor.read(6).playing,false);
+ assert.equal(cursor.read(6).clock,0x3e0000);
+ assert.equal(cursor.read(1).playing,true);
+ assert.equal(cursor.read(1).divider,2);
+ assert.equal(cursor.read(1).clock,8192000);
+});
 test('OKI captures separate play/stop intervals, repeated play, initial settings and same-time ordering',()=>{
  const t=createOki6258Samples(8192000,12);t.write(2,1,0);t.write(12,2,0);t.write(1,0x77,0);
  t.write(0,2,100);t.write(1,0x12,100);t.write(0,2,100);t.write(1,0x34,100);t.write(0,1,200);
@@ -80,7 +95,7 @@ test('Analyzer opens and retains OKI samples for standalone and YM2151 mixtures'
  const source=readFileSync(new URL('./vgm_analyzer.js',import.meta.url),'utf8');
  const start=source.indexOf('function updateChipSupport('),body=source.slice(start,source.indexOf('\n}',start)+2);
  for(const kind of ['okim6258','ym2151']){
-  const c={...chipSupportContext(),currentChipKind:kind,currentBuffer:{},noteishHeader:{okim6258Clock:8192000},setOutputTab(n){c.selected=n;}};
+  const c={...chipSupportContext(),songPlayer:null,scspSlotPanel:{},sidVoicePanel:{},spuVoicePanel:{},vsuVoicePanel:{},vsuVoiceView:{show(){}},refreshSidVoice(){},spcView:{active:false,setVisible(){},setVoiceVisible(){}},currentChipKind:kind,currentBuffer:{},noteishHeader:{okim6258Clock:8192000},setOutputTab(n){c.selected=n;}};
   vm.createContext(c);vm.runInContext(body,c);c.updateChipSupport();assert.equal(c.sampleTab.disabled,false);
   c.sampleTab.getAttribute=()=> 'true';c.selected='samples';c.updateChipSupport();assert.equal(c.selected,'samples');
  }
@@ -102,7 +117,7 @@ test('OKI Explorer waveform, timed JSON, WAV, audition and reset use the shared 
 test('OKI Samples tab routing allows standalone and OPM while pure OPM remains unavailable',()=>{
  const source=readFileSync(new URL('./vgm_analyzer.js',import.meta.url),'utf8'),start=source.indexOf('function setOutputTab('),body=source.slice(start,source.indexOf('\n}',start)+2);
  for(const kind of ['okim6258','ym2151']){
-  const c={...chipSupportContext(),currentChipKind:kind,currentBuffer:{},noteishHeader:{okim6258Clock:8192000},sampleExplorer:{stop(){}},tfiInfo:{setVisible(){}},opmInfo:{setVisible(){}},sbiInfo:{setVisible(){}},songTimeline:{active(){}},setStatus(){}};
+  const c={...chipSupportContext(),songPlayer:null,scspSlotPanel:{},sidVoicePanel:{},spuVoicePanel:{},vsuVoicePanel:{},vsuVoiceView:{show(){}},refreshSidVoice(){},spcView:{active:false,setVisible(){},setVoiceVisible(){}},currentChipKind:kind,currentBuffer:{},noteishHeader:{okim6258Clock:8192000},sampleExplorer:{stop(){}},tfiInfo:{setVisible(){}},opmInfo:{setVisible(){}},sbiInfo:{setVisible(){}},songTimeline:{active(){}},setStatus(){}};
   for(const n of ['sheetMusic','tfiInfo','sample','operatorInfo','parsedOutput','noteish']){c[n+'Tab']={setAttribute(){}};c[n+'Panel']={};}
   vm.createContext(c);vm.runInContext(body,c);c.setOutputTab('samples');assert.equal(c.samplePanel.hidden,false);
   if(kind==='ym2151'){c.noteishHeader={};c.setOutputTab('samples');assert.equal(c.samplePanel.hidden,true);}

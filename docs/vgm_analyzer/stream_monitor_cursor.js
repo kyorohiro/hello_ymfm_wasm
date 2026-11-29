@@ -2,7 +2,7 @@
 import {Ym2612VGM} from '../js/ym2612vgm.js';
 
 // Consume partial VGM waits so DAC stream writes are delivered up to the cursor.
-export function createStreamMonitorCursor(buffer,{reset,targets,advance,snapshot}) {
+export function createStreamMonitorCursor(buffer,{reset,targets,advance,snapshot,onEvent}) {
   const parser = new Ym2612VGM(buffer,{logger:null});
   let time, remaining, loopStart, lastTarget;
   function rewind() {
@@ -31,7 +31,8 @@ export function createStreamMonitorCursor(buffer,{reset,targets,advance,snapshot
         parser.ended = false;
       }
       if (parser.hasLoop() && parser.position === parser.header.loopOffset) loopStart=time;
-      const event = parser.playStep(targets);
+      const event = onEvent ? parser.step() : parser.playStep(targets);
+      onEvent?.(event);
       if (event.type === 'wait') remaining=event.samples;
     }
     return null;

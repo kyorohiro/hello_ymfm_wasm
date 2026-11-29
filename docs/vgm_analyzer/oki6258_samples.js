@@ -1,9 +1,27 @@
+const dividers = [1024,768,512,512];
+
+export function createOki6258Registers(clock, flags) {
+  const state = {clock, clockBuffer:clock, divider:flags & 3, pan:0, playing:false};
+  return {state, write(register, value) {
+    if (register === 0) state.playing = (value & 3) === 2;
+    if (register === 2) state.pan = value & 3;
+    if (register >= 8 && register <= 11) {
+      const shift = (register-8)*8;
+      state.clockBuffer = ((state.clockBuffer & ~(255 << shift)) | (value << shift)) >>> 0;
+      if (register === 11) state.clock = state.clockBuffer & 0x3fffffff;
+    }
+    if (register === 12) state.divider = value & 3;
+  }};
+}
+export const oki6258Divisor = code => dividers[code];
+
 // A play/stop capture of register writes, not inferred instrument boundaries.
 // Recording, 3-bit ADPCM and a second chip are deliberately excluded.
 export function createOki6258Samples(headerClock,flags) {
   const samples=[],events=[],warnings=new Set();
-  const clock=headerClock&0x3fffffff,dividers=[1024,768,512,512];
-  let committedClock=clock,clockBuffer=clock,divider=flags&3,pan=0,active=null,count=0;
+  const clock=headerClock&0x3fffffff;
+  const registers=createOki6258Registers(clock,flags);
+  let active=null,count=0;
   const supported=clock>0&&!(headerClock&0xc0000000)&&!!(flags&4);
   if(headerClock&&!supported)warnings.add('OKIM6258 sample capture requires single-chip 4-bit ADPCM; dual/variant and 3-bit data are omitted.');
   function record(r,v,time){
@@ -27,15 +45,15 @@ export function createOki6258Samples(headerClock,flags) {
   }
   function write(r,v,time){
     if(!supported)return;
+    registers.write(r,v);
     if(r===0){
       if(v&4){warnings.add('OKIM6258 recording commands are omitted.');finish(time,'recording command');return;}
       if((v&1)||!(v&2)){if(active)record(r,v,time);finish(time,'stop');return;}
-      if(!active)active={startTime:time,times:[],registers:[],values:[],data:[],initial:{clock:committedClock,clockBuffer,divider,pan}};
+      const {clock,clockBuffer,divider,pan}=registers.state;
+      if(!active)active={startTime:time,times:[],registers:[],values:[],data:[],initial:{clock,clockBuffer,divider,pan}};
     }
     if(active)record(r,v,time);
-    if(r===2)pan=v&3;
-    if(r>=8&&r<=11){const shift=(r-8)*8;clockBuffer=((clockBuffer&~(255<<shift))|(v<<shift))>>>0;if(r===11)committedClock=clockBuffer&0x3fffffff;}
-    if(r===12)divider=v&3;
+
   }
   return {samples,events,warnings,write,finish};
 }

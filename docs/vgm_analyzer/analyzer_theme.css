@@ -403,3 +403,5 @@ pre { border: 1px solid var(--line); border-radius: 7px; background: #fffaf1; co
 .msm5205-monitor dl { display: grid; grid-template-columns: max-content 1fr; gap: .15em 1em; }
 .msm5205-monitor dd, .msm5205-monitor figure { margin: 0; }
 .msm5205-monitor svg { display: block; width: 100%; height: 4rem; background: #fff9f0; color: #a52118; }
+.oki6258-monitor dl { display:grid; grid-template-columns:max-content 1fr; gap:.25em 1em; font-variant-numeric:tabular-nums; }
+.oki6258-monitor dd { margin:0; }
