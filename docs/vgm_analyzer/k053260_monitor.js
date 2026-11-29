@@ -47,7 +47,7 @@ export function mountK053260Monitor(root,buffer,index) {
     }
     drawWave(canvas,min,max);
     return rows;
-  });
+  }, ['Source','ROM start','Volume / pan','Direction / loop']);
 }
 
 export function mountPcmVoicePanel(root,name,count,cursor,labels,isPlaying,describe,overviewLabels) {
