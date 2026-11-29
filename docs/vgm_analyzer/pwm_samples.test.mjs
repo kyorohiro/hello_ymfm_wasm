@@ -51,3 +51,20 @@ test('early PWM-only mono logs get playback routing while raw writes and explici
    }
  }
 });
+
+test('PWM waveform retains the last 4410 stereo frames and restores both sides after rewinding',async()=>{
+ const {createPwmCursor}=await import('./pwm_monitor.js');
+ const write=(r,v)=>[0xb2,(r<<4)|(v>>8),v&255], wait=[0x61,0x74,0x11];
+ const cursor=createPwmCursor(file([...write(0,5),...write(1,1000),...write(2,750),...wait,
+   ...write(2,500),...write(3,750),...wait,...write(4,250),...wait,0x66]),true);
+ const at=frame=>{
+   const wave=cursor.read(frame);
+   return [wave.left,wave.right].map(side=>side[(wave.end-1)%side.length]);
+ };
+ assert.deepEqual(at(4410),[.5,0]);
+ const transition=cursor.read(4500);
+ assert.equal(transition.left[(transition.end+300)%4410],.5);
+ assert.deepEqual(at(8820),[0,.5]);
+ assert.deepEqual(at(13230),[-.5,-.5]);
+ assert.deepEqual(at(4410),[.5,0]);
+});

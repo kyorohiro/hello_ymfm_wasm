@@ -898,6 +898,38 @@ try {
     console.log('Y8950 external waveform follows start-time memory through replacement and paused seeks');
   }
   {
+    const header = Buffer.alloc(256);
+    header.write('Vgm '); header.writeUInt32LE(0x171,8); header.writeUInt32LE(0xcc,0x34);
+    header.writeUInt32LE(23011361,0x70); header.writeUInt32LE(6*44100,0x18);
+    const write = (reg,value) => [0xb2,reg*16+(value>>8),value&255];
+    const wait = Array(120).fill(0x62);
+    const commands = [...write(0,5),...write(1,1000),...write(2,750),...wait,
+      ...write(2,500),...write(3,750),...wait,...write(4,250),...wait,0x66];
+    const buffer = Buffer.concat([header,Buffer.from(commands)]);
+    buffer.writeUInt32LE(buffer.length-4,4);
+    await page.locator('#fileInput').setInputFiles({name:'pwm-stereo.vgm',mimeType:'application/octet-stream',buffer});
+    await page.locator('#operatorInfoTab').click();
+    await page.locator('#chipMonitorTabs').getByRole('tab',{name:'32X PWM'}).click();
+    const panel = page.locator('.pwm-monitor');
+    assert.equal(await panel.locator('details').evaluate(d=>d.open),false);
+    await panel.locator('summary').click();
+    await play.click(); await pause.click();
+    async function checkWave(seconds,expectedRows) {
+      await movePosition(seconds);
+      await page.waitForFunction(rows=>[...document.querySelectorAll('.pwm-monitor canvas')].every((c,i)=>{
+        if (c.hidden) return false;
+        const pixel=c.getContext('2d').getImageData(192,rows[i],1,1).data;
+        return pixel[0]===165 && pixel[1]===223;
+      }),expectedRows);
+    }
+    await checkWave(1,[12,24]);
+    await checkWave(3,[24,12]);
+    await checkWave(5,[35,35]);
+    await checkWave(1,[12,24]);
+    await stop.click();
+    console.log('32X PWM left, right and mono waveform windows follow paused forward/backward seeks');
+  }
+  {
     const upload = amplitude => [0x67,0x66,0xc1,5,0,0,0,0,0x35,amplitude,amplitude,0xff];
     const commands = [...upload(0x88),0xb1,7,0xc2,0xb1,0,0xff,0xb1,6,0x35,0xb1,5,0x35,0xb1,3,8,0xb1,1,0xa4,0xb1,8,0xfb,
       ...Array(120).fill(0x62),0xb1,8,0xff,...upload(0xe0),0xb1,8,0xfb,...Array(180).fill(0x62),0x66];
