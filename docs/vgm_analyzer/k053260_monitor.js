@@ -50,7 +50,7 @@ export function mountK053260Monitor(root,buffer,index) {
   });
 }
 
-export function mountPcmVoicePanel(root,name,count,cursor,labels,isPlaying,describe) {
+export function mountPcmVoicePanel(root,name,count,cursor,labels,isPlaying,describe,overviewLabels) {
   root.className=name.toLowerCase().replaceAll(' ','')+'-monitor';
   root.innerHTML='<div class="fm-channels" role="group" aria-label="Inspect '+name+' voice"></div><dl></dl><canvas width="640" height="96" style="max-width:100%" aria-label="'+name+' sample waveform"></canvas><p hidden></p>';
   const group=root.querySelector('div'),fields=root.querySelector('dl'),canvas=root.querySelector('canvas'),status=root.querySelector('p');
@@ -64,7 +64,58 @@ export function mountPcmVoicePanel(root,name,count,cursor,labels,isPlaying,descr
     const b=document.createElement('button');b.type='button';b.textContent='CH'+(i+1);
     b.onclick=()=>{selected=i;if(ready) display();};group.append(b);return b;
   });
+  let overview, table;
+  const channels=[];
+  if (overviewLabels) {
+    const detail=document.createElement('div');
+    detail.append(group,fields,canvas);
+    overview=document.createElement('input');
+    overview.type='checkbox';
+    const label=document.createElement('label');
+    label.append(overview,' Show all waveforms');
+    root.prepend(label,detail);
+    overview.onchange=()=>{
+      if (overview.checked && !table) {
+        table=document.createElement('table');
+        table.className='psg-channels';
+        table.setAttribute('aria-label',name+' channel waveforms');
+        const header=table.createTHead().insertRow();
+        for (const title of ['Channel','State',...overviewLabels]) {
+          const th=document.createElement('th');
+          th.scope='col';th.textContent=title;header.append(th);
+        }
+        const body=table.createTBody();
+        for(let i=0;i<count;i++) {
+          const row=body.insertRow(), th=document.createElement('th');
+          const plot=document.createElement('canvas');
+          plot.width=160;plot.height=24;
+          plot.setAttribute('aria-label',name+' CH'+(i+1)+' sample waveform');
+          th.scope='row';th.append('CH'+(i+1),plot);row.append(th);
+          for(let j=0;j<=overviewLabels.length;j++)row.insertCell();
+          channels.push({row,plot,view:{}});
+        }
+        root.append(table);
+      }
+      detail.hidden=overview.checked;
+      table.hidden=!ready || !overview.checked;
+      if(ready)display();
+    };
+  }
+  const overviewIndices=overviewLabels?.map(label=>labels.indexOf(label));
   function display() {
+    if (overview?.checked) {
+      table.hidden=false;
+      channels.forEach(({row,plot,view},i)=>{
+        const active=isPlaying(i);
+        const data=describe(i,plot,view);
+        row.classList.toggle('is-active',active);
+        const cells=[active?'Playing':'Idle',...overviewIndices.map(index=>data[index])];
+        cells.forEach((value,j)=>{
+          if(row.cells[j+1].textContent!==value)row.cells[j+1].textContent=value;
+        });
+      });
+      return;
+    }
     buttons.forEach((b,i)=>{
       b.setAttribute('aria-pressed',String(i===selected));
       b.classList.toggle('is-key-on',isPlaying(i));
@@ -79,7 +130,7 @@ export function mountPcmVoicePanel(root,name,count,cursor,labels,isPlaying,descr
       ready=cursor.seek(Math.max(0,Math.floor(position)),looping);
       fields.hidden=!ready;status.hidden=ready;
       if(ready)display();
-      else {canvas.hidden=true;status.textContent='Reading '+name+' commands…';}
-    }catch(error){failed=true;ready=false;canvas.hidden=fields.hidden=true;status.hidden=false;status.textContent=error.message;}
+      else {if(table)table.hidden=true;canvas.hidden=true;status.textContent='Reading '+name+' commands…';}
+    }catch(error){if(table)table.hidden=true;failed=true;ready=false;canvas.hidden=fields.hidden=true;status.hidden=false;status.textContent=error.message;}
   }};
 }

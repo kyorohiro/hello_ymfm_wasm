@@ -41,8 +41,9 @@ export function mountSegaPcmMonitor(root, buffer) {
           min[col] = Math.min(min[col],sample); max[col] = Math.max(max[col],sample);
         }
         if (view.hasWave) drawWave(canvas,min,max);
+        else canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height);
       }
       canvas.hidden = !view.hasWave;
       return values;
-    });
+    }, ['ROM bank base','Position','Volume L / R']);
 }
