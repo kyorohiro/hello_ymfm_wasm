@@ -164,7 +164,7 @@ function clearSong() {
 function refreshSong() {
   if (!songPlayer) return;
   const state = songPlayer.read();
-  if (!spuVoicePanel.hidden && !document.hidden) spuVoiceView.update(state.liveState?.channels,state.liveState?.activeMask);
+  if (!spuVoicePanel.hidden && !document.hidden) spuVoiceView.update(state.liveState);
   if (songPlayer.chip === 'SCSP') {
     if (!scspSlotPanel.hidden && !document.hidden) scspSlotView.update(state.slotRegisters,state.keyOnMask);
     for (const button of monitorToggles.querySelectorAll('[data-scsp-slot]')) {
@@ -352,7 +352,13 @@ function refreshSidVoice() {
   void songPlayer.observe(state => {if (!sidVoicePanel.hidden) sidVoiceView.update(state);});
 }
 const spuVoicePanel = document.getElementById('spuVoicePanel');
-const spuVoiceView = mountSpuVoiceView(spuVoicePanel);
+const spuVoiceView = mountSpuVoiceView(spuVoicePanel,syncSpuWaveforms);
+function syncSpuWaveforms() {
+  const track = songPlayer;
+  if (track?.chip === 'SPU') void track.setSpuWaveforms(spuVoiceView.enabled && !spuVoicePanel.hidden && !document.hidden)
+    .catch(error => {if (songPlayer === track) reportPlaybackError(error);});
+}
+document.addEventListener('visibilitychange',syncSpuWaveforms);
 const scspSlotPanel = document.getElementById('scspSlotPanel');
 const scspSlotView = mountScspSlotView(scspSlotPanel);
 const vsuVoicePanel = document.getElementById('vsuVoicePanel');
@@ -5302,9 +5308,10 @@ function setOutputTab(tabName) {
   sidVoicePanel.hidden = !(isOperatorInfo && songPlayer?.chip === 'SID');
   refreshSidVoice();
   spuVoicePanel.hidden = !(isOperatorInfo && songPlayer?.chip === 'SPU');
+  syncSpuWaveforms();
   if (!spuVoicePanel.hidden) {
     const state = songPlayer.read().liveState;
-    spuVoiceView.update(state?.channels,state?.activeMask);
+    spuVoiceView.update(state);
   }
   vsuVoicePanel.hidden = !(isOperatorInfo && songPlayer?.watchVoice);
   vsuVoiceView.show(songPlayer?.watchVoice ? songPlayer : null);

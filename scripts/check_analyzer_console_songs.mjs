@@ -157,6 +157,19 @@ try {
       assert.notEqual(await voices.locator('dl').innerText(),first);
       await voices.getByRole('button',{name:'CH1',exact:true}).click();
       assert.equal(await voices.locator('dl').innerText(),first);
+      const overview = voices.getByRole('checkbox');
+      assert.equal(await overview.isChecked(),false);
+      assert.equal(await voices.locator('table').count(),0);
+      await overview.check();
+      const preview = voices.getByLabel('Voice 1 ADPCM preview');
+      await preview.waitFor();
+      assert.equal(await voices.locator('tbody tr').count(),24);
+      assert.match(await voices.locator('tbody tr').first().innerText(),/2000/);
+      const captured = await preview.evaluate(canvas=>canvas.toDataURL());
+      await movePosition(.5);
+      await preview.waitFor();
+      assert.equal(await preview.evaluate(canvas=>canvas.toDataURL()),captured);
+      await overview.uncheck();
       await page.locator('#playlistTab').click();
       await play.click();
     }

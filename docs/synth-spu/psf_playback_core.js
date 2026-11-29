@@ -124,12 +124,26 @@ export async function createPsfPlaybackCore({image,signal,wasmBinary,moduleOptio
         throw new Error('PSF Capture could not copy SPU RAM.');
       return module.HEAPU8.slice(captureBuffer,captureBuffer+SPU_RAM_BYTES);
     },
-    observeVoiceRegisters() {
+    observeVoiceRegisters(includeWaveforms=false) {
       if(closed)throw new Error('PSF playback core is disposed.');
       abort(signal);
       const channels=Array.from({length:24},(_,channel)=>
         Array.from({length:8},(_,i)=>module._psf_spu_read(handle,channel*16+i*2)));
-      return {nativeFrames:module._psf_spu_frames(handle),activeMask:module._psf_spu_active_mask(handle),channels};
+      const state={nativeFrames:module._psf_spu_frames(handle),activeMask:module._psf_spu_active_mask(handle),channels};
+      if(includeWaveforms){
+        state.noiseMask=module._psf_spu_read(handle,0x194)|(module._psf_spu_read(handle,0x196)<<16);
+        state.packets={};
+        channels.forEach((regs,ch)=>{
+          const start=regs[3]*8;
+          if(start<0x1000 || (state.noiseMask&(1<<ch)) || start in state.packets)return;
+          // Plain arrays can be retained by the audible-frame observation history.
+          const count=Math.min(64,SPU_RAM_BYTES-start);
+          if(!module._psf_spu_read_ram(handle,start,observationBuffer,count))return;
+          if(count<64 && !module._psf_spu_read_ram(handle,0,observationBuffer+count,64-count))return;
+          state.packets[start]=Array.from(module.HEAPU8.subarray(observationBuffer,observationBuffer+64));
+        });
+      }
+      return state;
     },
     observe() {
       if(closed)throw new Error('PSF playback core is disposed.');

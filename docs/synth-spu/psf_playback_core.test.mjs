@@ -44,6 +44,24 @@ test('original PSF MIPS program executes and produces finite stereo PCM',async()
   } finally {core.dispose();}
 });
 
+test('optional Analyzer previews follow SPU RAM rewrites at the same voice start',async()=>{
+  const address=PSF_FIXTURE_SPU_ADDRESS;
+  const writes=[[0x1aa,0xc010],[0x1a6,address/8],[0x1a8,0x0602],
+    ...Array.from({length:31},()=>[0x1a8,0x7777])];
+  const core=await create(await featureImage(createPsfSpuFeatureFixture({steps:[{delay:65535,writes}]})));
+  try {
+    core.render(32);
+    assert.equal(core.observeVoiceRegisters().packets,undefined);
+    const before=core.observeVoiceRegisters(true);
+    assert.equal(before.packets[address].length,64);
+    core.render(8192);
+    const after=core.observeVoiceRegisters(true);
+    assert.equal(after.channels[0][3],before.channels[0][3]);
+    assert.equal(after.packets[address][2],0x77);
+    assert.notDeepEqual(after.packets[address],before.packets[address]);
+  } finally { core.dispose(); }
+});
+
 test('MiniPSF instruction overlay changes the executed sample pitch',async()=>{
   const plain=await create(),patched=await create(mini);
   try {

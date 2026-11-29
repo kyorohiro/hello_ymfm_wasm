@@ -76,6 +76,7 @@ export async function createConsoleSong(song, {getMaster, update, connectOutput,
   const psfCores = new Set();
   let context, output, engine, disposed = false, muteMask = 0;
   let message = '', finished = false, fadeGain = 1, playRevision = 0;
+  let spuWaves = false;
   const psf = song.format === 'PSF1';
   const chip = psf ? 'SPU' : song.format === 'VSU' ? 'VSU' : 'SCSP';
   const tags = psf && song.set.records.get(song.path)?.tags;
@@ -127,7 +128,7 @@ export async function createConsoleSong(song, {getMaster, update, connectOutput,
         const core = await createPsfPlaybackCore({image,signal});
         psfCores.add(core);
         core.setMuteMask(muteMask);
-        return {...core, observe:core.observeVoiceRegisters, get position() {return core.position;},
+        return {...core, observe:() => core.observeVoiceRegisters(spuWaves), get position() {return core.position;},
           dispose() {psfCores.delete(core); core.dispose();}};
 
       }});
@@ -140,6 +141,15 @@ export async function createConsoleSong(song, {getMaster, update, connectOutput,
     }
     return {
       watchVoice:engine.watchVoice,
+      async setSpuWaveforms(enabled) {
+        if (!psf || spuWaves === enabled) return;
+        spuWaves = enabled;
+        const state = engine.read();
+        // The running core can be ahead of the frozen audible frame. Reuse
+        // the seek path to reconstruct that frame when first opened on Pause.
+        if (enabled && state.paused && state.canSeek && !state.liveState?.packets &&
+            state.positionSeconds <= state.seekMaxSeconds) await engine.seek(state.positionSeconds);
+      },
       channelCount:chip === 'VSU' ? 6 : psf ? 24 : 32, chip,
       get loadedFiles() {return engine.read().loadedFiles;},
       get outputNode() {return output;}, get muteMask() {return muteMask;},
