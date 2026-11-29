@@ -105,6 +105,7 @@ tone_notes.js
 gameboy_notes.js
 huc6280_notes.js
 wonderswan_notes.js
+nes_voice_view.js
 qsound_monitor.js
 qsound_instruments.js
 qsound_preview.js
@@ -375,6 +376,9 @@ for file in synth_output_visualizer.js synth_controls.js synth_keyboard.js synth
 done
 perl -0pi -e 's#../playground/#./playground/#g; s#../js/#./js/#g; s#../generated/#./generated/#g' "${STAGE_DIR}/fm2612_voice_view.js" "${STAGE_DIR}/tfi_info.js" "${STAGE_DIR}/opm_info.js" "${STAGE_DIR}/sbi_info.js"
 
+mkdir -p "${STAGE_DIR}/synth-2a03"
+cp "${ROOT_DIR}/docs/synth-2a03/song_state.js" "${ROOT_DIR}/docs/synth-2a03/preset.js" "${STAGE_DIR}/synth-2a03/"
+perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./synth-2a03/#./synth-2a03/#g' "${STAGE_DIR}/nes_voice_view.js"
 mkdir -p "${STAGE_DIR}/synth-cps2"
 cp "${ROOT_DIR}/docs/synth-cps2/bank-wave.js" "${STAGE_DIR}/synth-cps2/"
 perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./synth-cps2/#./synth-cps2/#g; s#\.\./synth-cps1/#./synth-cps1/#g' "${STAGE_DIR}/qsound_monitor.js"
