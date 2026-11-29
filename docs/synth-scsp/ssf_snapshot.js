@@ -22,12 +22,15 @@ export function decodeScspSsfDspSnapshot(words,frame){
 		outputs:Int16Array.from(words.subarray(616,632),value=>value&0x8000?value-0x10000:value)};
 }
 
-export function decodeScspSlotRegisters(r) {
+export function decodeScspSlotRegisters(r, {mamePitch = false} = {}) {
 	const sourceMode = (r[0] >> 7) & 3;
 	const bits = r[0] & 16 ? 8 : 16;
 	const rawOctave = (r[8] >> 11) & 15;
 	const octave = rawOctave >= 8 ? rawOctave - 16 : rawOctave;
-	const frequencyHz = RATE * ((1024 ^ (r[8] & 2047)) / 1024) * 2 ** octave;
+	// The Analyzer's MAME renderer ignores pitch bit 10; the Synth's
+	// Mednafen live snapshot retains its native zero-rate behavior.
+	const step = mamePitch ? 1024 + (r[8] & 1023) : 1024 ^ (r[8] & 2047);
+	const frequencyHz = RATE * (step / 1024) * 2 ** octave;
 	const voice = {
 		frequencyHz,
 		totalLevel: r[6] & 255,
@@ -183,4 +186,32 @@ export function readScspSsfPcmPreview(snapshot, slot, { maxSamples = 256 } = {})
 		});
 	}
 	return { pcm, sample, reason: '' };
+}
+
+// Capture only the beginning of each configured PCM range, in sound RAM byte order.
+export function captureScspSlotWaves(registers, readRam) {
+	const ranges = new Map();
+	return Array.from({length:32}, (_,slot) => {
+		const offset = slot * 16, control = registers[offset];
+		if (control & 0x180) return null;
+		const end = registers[offset+3];
+		if (!end && !control && !registers[offset+1] && !registers[offset+2]) return null;
+		const frames = Math.min(96, Math.max(1, end));
+		// This renderer mirrors 512 KiB RAM and accepts unaligned big-endian words.
+		const address = ((control & 7) << 16) | registers[offset+1];
+		const size = frames * (control & 16 ? 1 : 2);
+		const key = address * 256 + size;
+		if (!ranges.has(key)) {
+			const first = Math.min(size, SCSP_SSF_RAM_BYTES-address);
+			let bytes = readRam(address, first);
+			if (first < size) {
+				const wrapped = new Uint8Array(size);
+				wrapped.set(bytes);
+				wrapped.set(readRam(0, size-first), first);
+				bytes = wrapped;
+			}
+			ranges.set(key, bytes);
+		}
+		return ranges.get(key);
+	});
 }

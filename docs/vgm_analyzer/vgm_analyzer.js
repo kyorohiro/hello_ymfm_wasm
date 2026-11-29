@@ -166,7 +166,7 @@ function refreshSong() {
   const state = songPlayer.read();
   if (!spuVoicePanel.hidden && !document.hidden) spuVoiceView.update(state.liveState);
   if (songPlayer.chip === 'SCSP') {
-    if (!scspSlotPanel.hidden && !document.hidden) scspSlotView.update(state.slotRegisters,state.keyOnMask);
+    if (!scspSlotPanel.hidden && !document.hidden) scspSlotView.update(state.slotRegisters,state.keyOnMask,state.slotWaves);
     for (const button of monitorToggles.querySelectorAll('[data-scsp-slot]')) {
       const slot = Number(button.dataset.scspSlot);
       if (Number.isInteger(slot)) button.classList.toggle('is-key-on', Boolean(state.keyOnMask & (1 << slot)));
@@ -360,7 +360,13 @@ function syncSpuWaveforms() {
 }
 document.addEventListener('visibilitychange',syncSpuWaveforms);
 const scspSlotPanel = document.getElementById('scspSlotPanel');
-const scspSlotView = mountScspSlotView(scspSlotPanel);
+const scspSlotView = mountScspSlotView(scspSlotPanel,syncScspWaveforms);
+function syncScspWaveforms() {
+  const track = songPlayer;
+  if (track?.chip === 'SCSP') void track.setScspWaveforms(scspSlotView.enabled && !scspSlotPanel.hidden && !document.hidden)
+    .catch(error => {if (songPlayer === track) reportPlaybackError(error);});
+}
+document.addEventListener('visibilitychange',syncScspWaveforms);
 const vsuVoicePanel = document.getElementById('vsuVoicePanel');
 const vsuVoiceView = mountVsuVoiceView(vsuVoicePanel);
 const spcPanel = document.getElementById('spcInfoPanel');
@@ -5301,14 +5307,15 @@ function setOutputTab(tabName) {
   );
   noteishTab.tabIndex = tabName === "noteish" ? 0 : -1;
   scspSlotPanel.hidden = !(isOperatorInfo && songPlayer?.chip === 'SCSP');
+  if (songPlayer?.chip === 'SCSP') syncScspWaveforms();
   if (!scspSlotPanel.hidden) {
     const state = songPlayer.read();
-    scspSlotView.update(state.slotRegisters,state.keyOnMask);
+    scspSlotView.update(state.slotRegisters,state.keyOnMask,state.slotWaves);
   }
   sidVoicePanel.hidden = !(isOperatorInfo && songPlayer?.chip === 'SID');
   refreshSidVoice();
   spuVoicePanel.hidden = !(isOperatorInfo && songPlayer?.chip === 'SPU');
-  syncSpuWaveforms();
+  if (songPlayer?.chip === 'SPU') syncSpuWaveforms();
   if (!spuVoicePanel.hidden) {
     const state = songPlayer.read().liveState;
     spuVoiceView.update(state);

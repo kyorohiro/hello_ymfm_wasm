@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {captureScspSlotWaves} from './ssf_snapshot.js';
 export const SSF_RENDER_FRAMES = 2048;
 const RAM_BYTES = 512 * 1024;
 
@@ -17,6 +18,7 @@ export async function createScspSsfWasmRenderer(wasmBinary, source) {
 		left = 0,
 		right = 0,
 		slots = 0,
+		preview = 0,
 		position = 0,
 		disposed = false;
 
@@ -27,6 +29,7 @@ export async function createScspSsfWasmRenderer(wasmBinary, source) {
 		if (left) native.free(left);
 		if (right) native.free(right);
 		if (slots) native.free(slots);
+		if (preview) native.free(preview);
 	}
 	try {
 		const input = native.malloc(RAM_BYTES);
@@ -51,7 +54,7 @@ export async function createScspSsfWasmRenderer(wasmBinary, source) {
 		? Math.round(lengthSeconds * 44100)
 		: totalSamples;
 	return {
-		process(frames, muteMask = 0, observeKeys = false, observeSlots = false) {
+		process(frames, muteMask = 0, observeKeys = false, observeSlots = false, observeWaves = false) {
 			if (disposed) throw new Error('SSF renderer has been disposed');
 			if (!Number.isInteger(frames) || frames < 1 || frames > SSF_RENDER_FRAMES)
 				throw new RangeError(`SSF render request must have 1–${SSF_RENDER_FRAMES} frames`);
@@ -86,7 +89,16 @@ export async function createScspSsfWasmRenderer(wasmBinary, source) {
 				native.scsp_ssf_copy_slots(handle, slots);
 				slotRegisters = new Uint16Array(native.memory.buffer, slots, 512).slice();
 			}
-			return { left: pcmLeft, right: pcmRight, frames: count, slotRegisters, keyOnMask: observeKeys ? native.scsp_ssf_key_on_mask(handle) >>> 0 : undefined, ended: position === totalSamples };
+			let slotWaves;
+			if (observeWaves && slotRegisters) {
+				preview ||= native.malloc(192);
+				if (!preview) throw new Error('Could not allocate SCSP preview buffer');
+				slotWaves = captureScspSlotWaves(slotRegisters,(address,size) => {
+					if (!native.scsp_ssf_copy_ram(handle,address,preview,size)) throw new Error('SCSP preview read failed');
+					return new Uint8Array(native.memory.buffer,preview,size).slice();
+				});
+			}
+			return { slotWaves, left: pcmLeft, right: pcmRight, frames: count, slotRegisters, keyOnMask: observeKeys ? native.scsp_ssf_key_on_mask(handle) >>> 0 : undefined, ended: position === totalSamples };
 		},
 		dispose,
 	};

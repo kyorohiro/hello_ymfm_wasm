@@ -76,7 +76,7 @@ export async function createConsoleSong(song, {getMaster, update, connectOutput,
   const psfCores = new Set();
   let context, output, engine, disposed = false, muteMask = 0;
   let message = '', finished = false, fadeGain = 1, playRevision = 0;
-  let spuWaves = false;
+  let spuWaves = false, scspWaves = false;
   const psf = song.format === 'PSF1';
   const chip = psf ? 'SPU' : song.format === 'VSU' ? 'VSU' : 'SCSP';
   const tags = psf && song.set.records.get(song.path)?.tags;
@@ -134,13 +134,20 @@ export async function createConsoleSong(song, {getMaster, update, connectOutput,
       }});
       engine.setSource(song.set,song.path);
     } else {
-      engine = createScspSongPlayer({observeKeys:true,observeSlots:true,allowSsfSeek:true,getAudio:audio,getMuteMask:() => muteMask,onState:changed,
+      engine = createScspSongPlayer({observeKeys:true,observeSlots:true,observeWaves:() => scspWaves,allowSsfSeek:true,getAudio:audio,getMuteMask:() => muteMask,onState:changed,
         onStatus(value) {message = value; changed();}});
       if (song.bytes) await engine.load(new Uint8Array(song.bytes),song.path);
       else await engine.loadSsf(song.set,song.path);
     }
     return {
       watchVoice:engine.watchVoice,
+      async setScspWaveforms(enabled) {
+        if (chip !== 'SCSP' || enabled === scspWaves) return;
+        scspWaves = enabled;
+        const state = engine.read();
+        if (enabled && state.paused && state.canSeek && !state.slotWaves && state.positionFrames > 0)
+          await engine.seek(state.positionSeconds);
+      },
       async setSpuWaveforms(enabled) {
         if (!psf || spuWaves === enabled) return;
         spuWaves = enabled;

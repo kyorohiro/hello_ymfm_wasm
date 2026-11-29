@@ -14,6 +14,7 @@ extern "C" {
 void *scsp_ssf_create(const uint8_t *ram, uint32_t size);
 /* Sample the 32 slot KYONB register bits without changing the monitor selector. */
 uint32_t scsp_ssf_key_on_mask(const void *handle);
+int scsp_ssf_copy_ram(void *handle, uint32_t address, uint8_t *out, uint32_t count);
 void scsp_ssf_copy_slots(void *handle, uint16_t *out);
 void scsp_ssf_set_mute(void *handle, uint32_t mask);
 void scsp_ssf_destroy(void *handle);

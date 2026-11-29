@@ -64,7 +64,7 @@ export async function createScspSsfEngine(source, { signal } = {}) {
 		const { totalSamples, lengthSeconds, fadeSeconds, volume } = source;
 		const ram = source.ram.slice();
 		await ask('open', { source: { ram, totalSamples, lengthSeconds, fadeSeconds, volume } }, [ram.buffer]);
-		return { process: (frames, muteMask = 0, observeKeys = false, observeSlots = false) => ask('render', { frames, muteMask, observeKeys, observeSlots }), dispose };
+		return { process: (frames, muteMask = 0, observeKeys = false, observeSlots = false, observeWaves = false) => ask('render', { frames, muteMask, observeKeys, observeSlots, observeWaves }), dispose };
 	} catch (error) {
 		dispose(error);
 		throw error;

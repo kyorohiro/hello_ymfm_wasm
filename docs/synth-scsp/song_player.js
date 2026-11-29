@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {captureScspSlotWaves} from './ssf_snapshot.js';
 import factory from '../generated/scsp_wasm.js';
 import { Scsp } from '../js/scsp.js';
 import { prepareScspSongSource } from './song_source.js';
@@ -153,6 +154,7 @@ export function createScspSongPlayer({
 	allowSsfSeek = false,
 	observeKeys = false,
 	observeSlots = false,
+	observeWaves = () => false,
 	schedule = nativeSchedule,
 	cancel = nativeCancel,
 	yieldTask = later,
@@ -205,6 +207,9 @@ export function createScspSongPlayer({
 		}
 		return value;
 	}
+	function vgmWaves(run) {
+		if (observeSlots && observeWaves()) return captureScspSlotWaves(run.renderer.slotRegisters,(at,size)=>run.core.readRam(at,size));
+	}
 	function vgmKeys(core) {
 		let mask = 0;
 		for (let slot = 0; slot < 32; slot++)
@@ -230,6 +235,7 @@ export function createScspSongPlayer({
 			positionFrames: frames,
 			positionSeconds: frames / RATE,
 			keyOnMask: observeKeys ? (heardValue(active, frames, 'keyOnMask') ?? 0) : undefined,
+			slotWaves: observeSlots ? heardValue(active, frames, 'slotWaves') : undefined,
 			slotRegisters: observeSlots ? heardValue(active, frames, 'slotRegisters') : undefined,
 			totalSamples: source?.totalSamples ?? 0,
 			durationSeconds: (source?.totalSamples ?? 0) / RATE,
@@ -446,7 +452,7 @@ export function createScspSongPlayer({
 		node.start(at, offset / RATE);
 		run.nextTime = at + (segment.frames - offset) / RATE;
 	}
-	function append(run, left, right, frames, keyOnMask, slotRegisters) {
+	function append(run, left, right, frames, keyOnMask, slotRegisters, slotWaves) {
 		for (let index = 0; index < frames; index++)
 			if (!Number.isFinite(left[index]) || !Number.isFinite(right[index]))
 				throw new Error('SCSP renderer produced non-finite PCM');
@@ -457,6 +463,7 @@ export function createScspSongPlayer({
 			buffer,
 			frames,
 			firstFrame: run.renderedFrames,
+			slotWaves,
 			slotRegisters,
 			keyOnMask,
 			node: null,
@@ -474,6 +481,7 @@ export function createScspSongPlayer({
 		positionFrames = consumed;
 		run.basePosition = consumed;
 		if (observeKeys) run.keyOnMask = heardValue(run, consumed, 'keyOnMask');
+		if (observeSlots) run.slotWaves = heardValue(run, consumed, 'slotWaves');
 		if (observeSlots) run.slotRegisters = heardValue(run, consumed, 'slotRegisters');
 		run.segments = run.segments.filter((segment) => segment.firstFrame + segment.frames > consumed);
 	}
@@ -504,9 +512,9 @@ export function createScspSongPlayer({
 			consume(run);
 			for (let count = 0; count < 6 && !run.eof && playback === 'playing'; count++) {
 				if ((run.renderedFrames - position()) / RATE >= SSF_LOOKAHEAD) break;
-				const { left, right, frames, ended, keyOnMask, slotRegisters } = await run.renderer.process(SSF_CHUNK, getMuteMask(), observeKeys, observeSlots);
+				const { left, right, frames, ended, keyOnMask, slotRegisters, slotWaves } = await run.renderer.process(SSF_CHUNK, getMuteMask(), observeKeys, observeSlots, observeWaves());
 				if (active !== run) return;
-				if (frames) append(run, left, right, frames, keyOnMask, slotRegisters);
+				if (frames) append(run, left, right, frames, keyOnMask, slotRegisters, slotWaves);
 				run.eof = ended;
 				if (!frames) break;
 			}
@@ -535,7 +543,7 @@ export function createScspSongPlayer({
 				const left = new Float32Array(CHUNK),
 					right = new Float32Array(CHUNK),
 					frames = run.renderer.process(left, right, CHUNK);
-				if (frames) append(run, left, right, frames, observeKeys ? vgmKeys(run.core) : undefined, run.renderer.slotRegisters);
+				if (frames) append(run, left, right, frames, observeKeys ? vgmKeys(run.core) : undefined, run.renderer.slotRegisters, vgmWaves(run));
 				run.eof = run.renderer.ended;
 				if (!frames) break;
 			}
@@ -585,6 +593,7 @@ export function createScspSongPlayer({
 		run.basePosition = position();
 		positionFrames = run.basePosition;
 		if (observeKeys) run.keyOnMask = heardValue(run, positionFrames, 'keyOnMask');
+		if (observeSlots) run.slotWaves = heardValue(run, positionFrames, 'slotWaves');
 		if (observeSlots) run.slotRegisters = heardValue(run, positionFrames, 'slotRegisters');
 		cancelNodes(run);
 		run.segments = run.segments.filter(
@@ -653,13 +662,15 @@ export function createScspSongPlayer({
 				const observeTarget = observeKeys && frame + count === target;
 				let frames;
 				if (source.kind === 'ssf') {
-					const block = await next.renderer.process(count, getMuteMask(), observeTarget, observeSlots && frame + count === target);
+					const block = await next.renderer.process(count, getMuteMask(), observeTarget, observeSlots && frame + count === target, observeWaves() && frame + count === target);
 					frames = block.frames;
+					if (block.slotWaves) next.slotWaves = block.slotWaves;
 					if (block.slotRegisters) next.slotRegisters = block.slotRegisters;
 					if (observeTarget) next.keyOnMask = block.keyOnMask;
 				} else {
 					frames = next.renderer.process(left, right, count);
 					if (observeSlots && frame + count === target) next.slotRegisters = next.renderer.slotRegisters;
+					if (frame + count === target) next.slotWaves = vgmWaves(next);
 					if (observeTarget) next.keyOnMask = vgmKeys(next.core);
 				}
 				if (!current(ticket) || controller.signal.aborted) throw aborted();

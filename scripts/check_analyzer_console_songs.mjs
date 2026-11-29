@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile,mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
 import {extname,resolve,join,dirname,sep} from 'node:path';
+import {gzipSync} from 'node:zlib';
 import {tmpdir} from 'node:os';
 import {chromium} from 'playwright';
 import {createScspSsfPlaybackFixture} from '../test/helpers/scsp_ssf_fixture.mjs';
@@ -141,6 +142,21 @@ try {
       assert.notEqual(await slots.locator('dl').innerText(),first);
       await slots.getByRole('button',{name:'Slot 1', exact:true}).click();
       assert.equal(await slots.locator('dl').innerText(),first);
+      const overview=slots.getByRole('checkbox',{name:'Show all waveforms'});
+      assert.equal(await overview.isChecked(),false);
+      await overview.check();
+      const preview=slots.getByLabel('Slot 1 PCM preview');
+      await preview.waitFor();
+      assert.equal(await slots.locator('tbody tr').count(),32);
+      const image=await preview.evaluate(canvas=>canvas.toDataURL());
+      for(const seconds of [.2,.1]){
+        await movePosition(seconds);
+        await page.waitForFunction(ticks=>!document.querySelector('#playbackSeek').disabled &&
+          +document.querySelector('#playbackSeek').value===ticks,Math.round(seconds*44100));
+        await preview.waitFor();
+        assert.equal(await preview.evaluate(canvas=>canvas.toDataURL()),image);
+      }
+      await overview.uncheck();
       await page.locator('#playlistTab').click();
       await play.click();
     }
@@ -297,7 +313,7 @@ try {
       await stop.click();
     }
     await playAudible();
-    if (index < 2) await checkConsoleMixer(index === 0 ? 32 : 24);
+    if (index !== 3) await checkConsoleMixer(index === 1 ? 24 : 32);
     await checkSeek();
     await checkWav();
     console.log(await tracks.nth(index).textContent());
@@ -352,7 +368,33 @@ try {
   await stop.click();
   await checkSeek();
   await checkWav();
-  console.log('SCSP VGM passed');
+  // Replace PCM at the same address after the first note in an original VGZ.
+  const demo=Buffer.from(buildScspSongDemo());
+  const firstWait=demo.indexOf(Buffer.from([0x61,0x11,0x2b]),256)+3;
+  assert(firstWait>258);
+  const replacement=Buffer.from(demo.subarray(256,256+7+demo.readUInt32LE(259)));
+  replacement.fill(0,11);
+  const rewritten=Buffer.concat([demo.subarray(0,firstWait),replacement,demo.subarray(firstWait)]);
+  rewritten.writeUInt32LE(rewritten.length-4,4);
+  await page.locator('#fileInput').setInputFiles({name:'rewrite.vgz',mimeType:'application/gzip',buffer:gzipSync(rewritten)});
+  await play.click();await pause.click();
+  await page.locator('#operatorInfoTab').click();
+  const slotView=page.locator('#scspSlotPanel');
+  await slotView.getByRole('checkbox').check();
+  const preview=slotView.getByLabel('Slot 1 PCM preview');
+  async function scspPreviewAt(seconds){
+    await page.waitForFunction(()=>!document.querySelector('#playbackSeek').disabled);
+    await movePosition(seconds);
+    await page.waitForFunction(ticks=>!document.querySelector('#playbackSeek').disabled &&
+      +document.querySelector('#playbackSeek').value===ticks,Math.round(seconds*44100));
+    await preview.waitFor();
+    return preview.evaluate(canvas=>canvas.toDataURL());
+  }
+  const originalPreview=await scspPreviewAt(.2);
+  assert.notEqual(await scspPreviewAt(.4),originalPreview);
+  assert.equal(await scspPreviewAt(.2),originalPreview);
+  await stop.click();await page.locator('#playlistTab').click();
+  console.log('SCSP SSF/miniSSF and VGM/VGZ slot previews, including same-address RAM replacement and backward seek, passed');
   const writes = [];
   const write = (word,value) => writes.push(0xc7,word >> 8,word & 255,value);
   for (let n=0;n<32;n++) write(n,n < 16 ? 63 : 0);

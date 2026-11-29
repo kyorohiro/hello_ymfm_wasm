@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+	captureScspSlotWaves, decodeScspSlotRegisters,
 	decodeScspSsfSnapshot,
 	readScspSsfPcmPreview,
 	SCSP_SSF_SNAPSHOT_WORDS,
@@ -107,4 +108,22 @@ test('the native memory-mode flag retains direct 512 KiB addressing in the previ
 	const large = readScspSsfPcmPreview(decodeScspSsfSnapshot(words, ram), 0).pcm;
 	assert.deepEqual([...small], [1, 2, 3, 4]);
 	assert.deepEqual(large, small);
+});
+
+test('Analyzer captures bounded shared PCM, wrapping live RAM and skipping internal sources',()=>{
+	const regs=new Uint16Array(512),ram=new Uint8Array(512*1024);
+	regs.set([7,0xffff,0,150]);regs.set(regs.slice(0,16),16);
+	regs.set([0x80,0,0,10],32);regs.set([16,1,0,3],48);
+	ram[ram.length-1]=0xff;ram[0]=0x80;
+	const reads=[];
+	const read=(at,size)=>{reads.push([at,size]);return ram.slice(at,at+size);};
+	const first=captureScspSlotWaves(regs,read);
+	assert.deepEqual(reads,[[0x7ffff,1],[0,191],[1,3]]);
+	assert.equal(first.length,32);assert.equal(first[0],first[1]);assert.equal(first[2],null);
+	assert.equal(first[0][0],255);assert.equal(first[0][1],128);
+	ram[0]=0x40;
+	assert.equal(captureScspSlotWaves(regs,read)[0][1],64);
+	assert.equal(first[0][1],128);
+	regs[8]=0x400;
+	assert.equal(decodeScspSlotRegisters(regs,{mamePitch:true}).voice.frequencyHz,44100);
 });

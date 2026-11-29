@@ -5,9 +5,9 @@ import {readSidLiveVoice} from '../synth-sid/sid_live_view.js';
 import {decodePsfAdpcmPreview} from '../synth-spu/psf_live_snapshot.js?v=psf-live-spu-1';
 import {decodePs1Envelope} from '../js/ps1_parameters.js';
 
-export function mountScspSlotView(root) {
-  return mountChannels(root,32,'Slot ',(registers,selected) => {
-    const {voice, sample} = decodeScspSlotRegisters(registers.subarray(selected * 16, selected * 16 + 16));
+export function mountScspSlotView(root,onToggle) {
+  const single = mountChannels(root,32,'Slot ',(registers,selected) => {
+    const {voice, sample} = decodeScspSlotRegisters(registers.subarray(selected * 16, selected * 16 + 16),{mamePitch:true});
     const env = voice.envelope;
     const hex = n => '$' + n.toString(16).toUpperCase().padStart(4,'0');
     return [
@@ -20,6 +20,67 @@ export function mountScspSlotView(root) {
       ['Decay level', env.decayLevel]
     ];
   });
+  const toggle=document.createElement('input'),label=document.createElement('label');
+  toggle.type='checkbox';label.append(toggle,' Show all waveforms');
+  const detail=document.createElement('div');
+  detail.append(root.querySelector('[role="group"]'),root.querySelector('dl'));
+  root.append(label,detail);
+  let regs,keys,waves,table;
+  const rows=[];
+  function createTable() {
+    table=document.createElement('table');table.className='psg-channels';
+    table.innerHTML='<caption>PCM from slot start · first 96 samples</caption><thead><tr><th>Slot</th><th>Key</th><th>Source</th><th>Start</th><th>Playback Hz</th><th>Loop (samples)</th></tr></thead><tbody></tbody>';
+    for(let i=0;i<32;i++){
+      const row=table.tBodies[0].insertRow(),title=document.createElement('th'),canvas=document.createElement('canvas');
+      title.scope='row';canvas.width=96;canvas.height=24;canvas.hidden=true;
+      canvas.setAttribute('aria-label','Slot '+(i+1)+' PCM preview');
+      title.append('Slot '+(i+1),canvas);row.append(title);
+      for(let j=0;j<5;j++)row.insertCell().textContent='—';
+      rows.push({row,canvas});
+    }
+    root.append(table);
+  }
+  function display() {
+    if (!toggle.checked) return;
+    rows.forEach((entry,i)=>{
+      const slot=regs && decodeScspSlotRegisters(regs.subarray(i*16,i*16+16),{mamePitch:true});
+      const sample=slot?.sample;
+      const keyed=Boolean(keys & (1<<i));
+      const fields=sample ? [keyed?'On':'Off',[sample.bits+'-bit PCM','Noise','Zero','Reserved'][sample.sourceMode],
+        '$'+sample.startAddress.toString(16).toUpperCase(),slot.voice.frequencyHz.toFixed(1),
+        ['Off','Forward','Reverse','Alternating'][sample.loopMode]+' · '+sample.loopStart+'–'+sample.loopEnd] : Array(5).fill('—');
+      fields.forEach((v,j)=>{const cell=entry.row.cells[j+1];if(cell.textContent!==v)cell.textContent=v;});
+      entry.row.classList.toggle('is-active',keyed);
+      const bytes=waves?.[i];
+      entry.canvas.hidden=!bytes;
+      if(!bytes){entry.bytes=null;return;}
+      if(entry.bits===sample.bits && entry.bytes?.length===bytes.length && bytes.every((v,j)=>entry.bytes[j]===v))return;
+      entry.bytes=bytes;entry.bits=sample.bits;
+      const data=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+      const stride=sample.bits/8,frames=bytes.length/stride;
+      const ctx=entry.canvas.getContext('2d');
+      ctx.clearRect(0,0,96,24);ctx.strokeStyle='#17614b';ctx.beginPath();
+      for(let j=0;j<frames;j++){
+        const value=stride===1 ? data.getInt8(j)/128 : data.getInt16(j*2,false)/32768;
+        const x=j*95/Math.max(1,frames-1),y=(1-value)*11.5;
+        if(!j)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+        if(frames===1)ctx.lineTo(95,y);
+      }
+      ctx.stroke();
+    });
+  }
+  toggle.onchange=()=>{
+    if(toggle.checked && !table)createTable();
+    if(table)table.hidden=!toggle.checked;
+    detail.hidden=toggle.checked;display();onToggle();
+  };
+  return {get enabled(){return toggle.checked;},
+    update(next,mask,previews){
+      if(next===regs && mask===keys && previews===waves)return;
+      regs=next;keys=mask;waves=previews;single.update(regs,keys);display();
+    },
+    reset(){toggle.checked=false;detail.hidden=false;table?.remove();table=null;rows.length=0;
+      regs=keys=waves=undefined;single.reset();}};
 }
 
 export function mountSpuVoiceView(root,onToggle) {
