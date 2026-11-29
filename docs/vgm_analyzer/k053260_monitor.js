@@ -111,7 +111,7 @@ export function mountPcmVoicePanel(root,name,count,cursor,labels,isPlaying,descr
         row.classList.toggle('is-active',active);
         const cells=[active?'Playing':'Idle',...overviewIndices.map(index=>data[index])];
         cells.forEach((value,j)=>{
-          if(row.cells[j+1].textContent!==value)row.cells[j+1].textContent=value;
+          if(row.cells[j+1].textContent!==String(value))row.cells[j+1].textContent=value;
         });
       });
       return;

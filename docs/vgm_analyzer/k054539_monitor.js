@@ -72,5 +72,5 @@ export function mountK054539Monitor(root,buffer,index) {
     }
     canvas.hidden=!view.count;
     return [...rows,view.count?'First '+view.count+' samples from key-on':'—'];
-  });
+  }, ['Source','Current position','Dry attenuation / pan code','Reverb send attenuation']);
 }
