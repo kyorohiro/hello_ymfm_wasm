@@ -57,6 +57,7 @@ scc_notes.js
 scc_monitor.js
 msx_notes.js
 opl_monitor.js
+opl3_fm_monitor.js
 mgsdrv_mml.js
 tfi_info.css
 vgm_analyzer.js

@@ -368,17 +368,17 @@ pre { border: 1px solid var(--line); border-radius: 7px; background: #fffaf1; co
 
 .fm-operator-values .op-key-on {font-weight:700;color:#174b26;box-shadow:inset 3px 0 #429553}
 
-:is(#qsoundMonitor, #nesVoiceMonitor, #spcVoicePanel, #vsuVoicePanel, #scspSlotPanel, #spuVoicePanel, #sidVoicePanel, #rf5c68Monitor, .c140-monitor, .c352-monitor, .ymf278bpcm-monitor, .k053260-monitor, .k054539-monitor, .segapcm-monitor) .fm-channels { display: flex; flex-wrap: wrap; }
-:is(#qsoundMonitor, #nesVoiceMonitor, #spcVoicePanel, #vsuVoicePanel, #scspSlotPanel, #spuVoicePanel, #sidVoicePanel, #rf5c68Monitor, .c140-monitor, .c352-monitor, .ymf278bpcm-monitor, .k053260-monitor, .k054539-monitor, .segapcm-monitor) .fm-channels button { min-width: 3em; min-height: 28px; padding: 2px 5px; font-size: .8rem; }
-:is(#qsoundMonitor, #nesVoiceMonitor, #spcVoicePanel, #vsuVoicePanel, #scspSlotPanel, #spuVoicePanel, #sidVoicePanel, #rf5c68Monitor, .c140-monitor, .c352-monitor, .ymf278bpcm-monitor, .k053260-monitor, .k054539-monitor, .segapcm-monitor) .fm-channels button::before { content: none; }
+:is(#qsoundMonitor, #nesVoiceMonitor, #spcVoicePanel, #vsuVoicePanel, #scspSlotPanel, #spuVoicePanel, #sidVoicePanel, #rf5c68Monitor, .c140-monitor, .c352-monitor, .opl3fm-monitor, .ymf278bpcm-monitor, .k053260-monitor, .k054539-monitor, .segapcm-monitor) .fm-channels { display: flex; flex-wrap: wrap; }
+:is(#qsoundMonitor, #nesVoiceMonitor, #spcVoicePanel, #vsuVoicePanel, #scspSlotPanel, #spuVoicePanel, #sidVoicePanel, #rf5c68Monitor, .c140-monitor, .c352-monitor, .opl3fm-monitor, .ymf278bpcm-monitor, .k053260-monitor, .k054539-monitor, .segapcm-monitor) .fm-channels button { min-width: 3em; min-height: 28px; padding: 2px 5px; font-size: .8rem; }
+:is(#qsoundMonitor, #nesVoiceMonitor, #spcVoicePanel, #vsuVoicePanel, #scspSlotPanel, #spuVoicePanel, #sidVoicePanel, #rf5c68Monitor, .c140-monitor, .c352-monitor, .opl3fm-monitor, .ymf278bpcm-monitor, .k053260-monitor, .k054539-monitor, .segapcm-monitor) .fm-channels button::before { content: none; }
 #oki6295Monitor .oki-recent-start { box-shadow: inset 0 0 0 3px #dc862b; }
 
-:is(#nesVoiceMonitor, #spcVoicePanel, #vsuVoicePanel, #scspSlotPanel, #spuVoicePanel, #sidVoicePanel, #rf5c68Monitor, .c140-monitor, .c352-monitor, .ymf278bpcm-monitor, .k053260-monitor, .k054539-monitor, .segapcm-monitor) dl { display: grid; grid-template-columns: max-content auto; gap: .25em 1em; }
-:is(#nesVoiceMonitor, #spcVoicePanel, #vsuVoicePanel, #scspSlotPanel, #spuVoicePanel, #sidVoicePanel, #rf5c68Monitor, .c140-monitor, .c352-monitor, .ymf278bpcm-monitor, .k053260-monitor, .k054539-monitor, .segapcm-monitor) dd { margin: 0; font-variant-numeric: tabular-nums; }
+:is(#nesVoiceMonitor, #spcVoicePanel, #vsuVoicePanel, #scspSlotPanel, #spuVoicePanel, #sidVoicePanel, #rf5c68Monitor, .c140-monitor, .c352-monitor, .opl3fm-monitor, .ymf278bpcm-monitor, .k053260-monitor, .k054539-monitor, .segapcm-monitor) dl { display: grid; grid-template-columns: max-content auto; gap: .25em 1em; }
+:is(#nesVoiceMonitor, #spcVoicePanel, #vsuVoicePanel, #scspSlotPanel, #spuVoicePanel, #sidVoicePanel, #rf5c68Monitor, .c140-monitor, .c352-monitor, .opl3fm-monitor, .ymf278bpcm-monitor, .k053260-monitor, .k054539-monitor, .segapcm-monitor) dd { margin: 0; font-variant-numeric: tabular-nums; }
 
 #vsuVoicePanel dl[hidden] { display: none; }
 
-:is(#scspSlotPanel, #spuVoicePanel, #sidVoicePanel, #rf5c68Monitor, .c140-monitor, .c352-monitor, .ymf278bpcm-monitor, .k053260-monitor, .k054539-monitor, .segapcm-monitor) .fm-channels button.is-key-on { box-shadow: inset 0 -4px #45a54c; }
+:is(#scspSlotPanel, #spuVoicePanel, #sidVoicePanel, #rf5c68Monitor, .c140-monitor, .c352-monitor, .opl3fm-monitor, .ymf278bpcm-monitor, .k053260-monitor, .k054539-monitor, .segapcm-monitor) .fm-channels button.is-key-on { box-shadow: inset 0 -4px #45a54c; }
 
 :is(.scc-monitor, .huc6280-monitor, .wonderswan-monitor) table { width: 100%; max-width: 48rem; border-collapse: collapse; }
 :is(.scc-monitor, .huc6280-monitor, .wonderswan-monitor) th, :is(.scc-monitor, .huc6280-monitor, .wonderswan-monitor) td { padding: .2rem .35rem; text-align: center; }
@@ -405,3 +405,9 @@ pre { border: 1px solid var(--line); border-radius: 7px; background: #fffaf1; co
 .msm5205-monitor svg { display: block; width: 100%; height: 4rem; background: #fff9f0; color: #a52118; }
 .register-readout dl { display:grid; grid-template-columns:max-content 1fr; gap:.25em 1em; font-variant-numeric:tabular-nums; }
 .register-readout dd { margin:0; }
+
+.opl3fm-monitor .operator-table { overflow-x:auto; }
+.opl3fm-monitor table { border-collapse:collapse; font-variant-numeric:tabular-nums; }
+.opl3fm-monitor th, .opl3fm-monitor td { padding:.15em .4em; text-align:center; }
+.opl3fm-monitor table { table-layout:fixed; width:100%; max-width:44rem; min-width:31rem; }
+.opl3fm-monitor dd { min-width:0; overflow-x:auto; white-space:nowrap; }

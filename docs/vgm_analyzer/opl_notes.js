@@ -6,6 +6,15 @@ export const createOplMonitor = () => new Uint8Array(256);
 export function applyOplWrite(regs, register, value) { if (register >= 0 && register < 256) regs[register] = value; }
 // Register layout and operator mapping: src/ymfm_opl.h and src/ymfm_opl.cpp.
 const slots = [0,1,2,8,9,10,16,17,18];
+export function readOplOperators(regs, channel, waveMask) {
+  const base = (channel >= 9 ? 256 : 0) + slots[channel % 9];
+  return [base, base+3].map(offset => {
+    const a=regs[0x20+offset], b=regs[0x40+offset], c=regs[0x60+offset], d=regs[0x80+offset];
+    return {offset, am:!!(a&128), vibrato:!!(a&64), sustain:!!(a&32), ksr:!!(a&16), multiplier:a&15,
+      ksl:b>>6, totalLevel:b&63, attack:c>>4, decay:c&15, sustainLevel:d>>4, release:d&15,
+      waveform:regs[0xe0+offset]&waveMask, waveformRegister:regs[0xe0+offset]};
+  });
+}
 export function describeOplNotes(regs, clock) {
   return Array.from({length:9}, (_, ch) => {
     const fnum = regs[0xa0+ch] | (regs[0xb0+ch]&3)<<8, block = regs[0xb0+ch]>>2&7;
@@ -23,12 +32,7 @@ export function snapshotOpl(regs, kind, clock) {
     registers:Array.from(regs), rhythm:regs[0xbd], csm:!!(regs[8]&128), waveformEnabled:waveEnabled,
     channels:describeOplNotes(regs,clock).map((note,ch) => ({channel:ch+1,...note,
       connection:regs[0xc0+ch]&1, feedback:regs[0xc0+ch]>>1&7,
-      operators:[slots[ch],slots[ch]+3].map(offset => {
-        const a=regs[0x20+offset], b=regs[0x40+offset], c=regs[0x60+offset], d=regs[0x80+offset];
-        return {offset, am:!!(a&128), vibrato:!!(a&64), sustain:!!(a&32), ksr:!!(a&16), multiplier:a&15,
-          ksl:b>>6, totalLevel:b&63, attack:c>>4, decay:c&15, sustainLevel:d>>4, release:d&15,
-          waveform:waveEnabled ? regs[0xe0+offset]&3 : 0, waveformRegister:regs[0xe0+offset]};
-      })}))};
+      operators:readOplOperators(regs,ch,waveEnabled ? 3 : 0)}))};
 }
 export function extractOplNotes(source) {
   const warnings=new Map(), warn=message=>warnings.set(message,{count:(warnings.get(message)?.count??0)+1});
