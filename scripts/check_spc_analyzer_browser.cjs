@@ -203,6 +203,43 @@ async function verifyVoiceModes(page, original, name) {
         page.on('console', message => {if (message.type() === 'error') console.error(name + ': ' + message.text());});
         await page.goto(`http://127.0.0.1:${server.address().port}${analyzerPath}/`);
         await page.waitForFunction(() => window.__spcTest);
+        // The SMP changes one BRR byte without changing SRCN, then increments
+        // the voice pitch register while leaving the sample data alone.
+        const rewriting = Buffer.from(original);
+        rewriting.set([0xe8,0x88,0xc5,0x01,0x20,0x8f,0x02,0xf2,0xfe,0xfe,0xbc,0xc4,0xf3,0x2f,0xf9],0x300);
+        rewriting[0x10100+0x3d] = 2;
+        await page.locator('#fileInput').setInputFiles({name:'rewrite.spc',mimeType:'application/octet-stream',buffer:rewriting});
+        await page.locator('#operatorInfoTab').click();
+        const overviewSwitch = page.locator('#spcVoicePanel').getByRole('checkbox',{name:'Show all waveforms'});
+        assert.equal(await overviewSwitch.isChecked(),false);
+        await overviewSwitch.check();
+        const table = page.getByRole('table',{name:'S-DSP voice waveforms'});
+        assert.equal(await table.locator('tbody tr').count(),8);
+        assert.match(await table.locator('tbody tr').nth(1).innerText(),/Noise/);
+        const plot = table.locator('tbody canvas').first();
+        const initial = await plot.evaluate(c=>c.toDataURL());
+        await page.locator('#playButton').click();
+        await page.waitForFunction(image=>document.querySelector('#spcVoicePanel tbody canvas').toDataURL()!==image,initial);
+        const changed = await plot.evaluate(c=>{
+          window.__brrDraws=0;
+          const ctx=c.getContext('2d'),original=ctx.clearRect.bind(ctx);
+          ctx.clearRect=(...args)=>{window.__brrDraws++;original(...args);};
+          return c.toDataURL();
+        });
+        const pitch = await table.locator('tbody tr').first().locator('td').nth(2).innerText();
+        await page.waitForFunction(p=>document.querySelector('#spcVoicePanel tbody tr').cells[3].textContent!==p,pitch);
+        assert.equal(await page.evaluate(()=>window.__brrDraws),0);
+        await page.locator('#pauseButton').click();
+        await page.waitForFunction(()=>window.__spcTest.view.state.paused);
+        await page.waitForTimeout(450);
+        const pausedRows = await table.innerText();
+        await page.waitForTimeout(450);
+        assert.equal(await table.innerText(),pausedRows);
+        await page.evaluate(()=>window.__spcTest.view.seek(0));
+        await page.waitForFunction(image=>document.querySelector('#spcVoicePanel tbody canvas').toDataURL()===image,initial);
+        await page.evaluate(()=>window.__spcTest.view.seek(1));
+        await page.waitForFunction(image=>document.querySelector('#spcVoicePanel tbody canvas').toDataURL()===image,changed);
+        await overviewSwitch.uncheck();
         await page.locator('#fileInput').setInputFiles({name:'original.spc', mimeType:'application/octet-stream', buffer:fixture});
         await page.waitForFunction(() => window.__spcTest.view.active && !document.querySelector('#playButton').disabled).catch(async error => {
           console.error({errors, status:await page.locator('body').innerText()}); throw error;

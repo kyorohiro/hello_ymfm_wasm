@@ -27,7 +27,7 @@ function download(name, data, type) {
 
 /** SPC-specific view composed with the Analyzer's existing transport and FX.
  * Native DSP positions are 32kHz frames; the host seek slider uses milliseconds.
- * RAM is copied only on explicit capture, never for the transport clock poll.
+ * RAM is copied for sample capture and while the waveform overview is visible.
  */
 export function mountSpcAnalyzer({root, voiceRoot, getAudioContext, getMasterVolume, onAudioReady, onState, onStatus, onEnded}) {
   let revision = 0, parsed = null, runtime = null, initialization = null, timer = null;
@@ -51,6 +51,77 @@ export function mountSpcAnalyzer({root, voiceRoot, getAudioContext, getMasterVol
     return button;
   });
   const fields = element('dl', undefined, voiceRoot);
+  const overviewLabel = element('label'), allWaves = element('input', undefined, overviewLabel);
+  allWaves.type = 'checkbox'; overviewLabel.append(' Show all waveforms');
+  const detail = element('div');
+  detail.append(channels,fields);
+  voiceRoot.append(overviewLabel,detail);
+  const table = element('table', undefined, voiceRoot);
+  table.className = 'psg-channels'; table.hidden = true;
+  table.setAttribute('aria-label','S-DSP voice waveforms');
+  const header = table.createTHead().insertRow();
+  for (const name of ['Voice','Source','SRCN','Pitch','Volume L / R','ENVX']) element('th',name,header).scope = 'col';
+  const body = table.createTBody(), rows = [];
+  let cache = new Map();
+  function matchesSample(saved, ram, start) {
+    if (!saved) return false;
+    if (saved.brr) return saved.brr.every((byte,j)=>byte===ram[(start+j)&65535]);
+    // An unterminated chain stays invalid unless a block acquires an END flag.
+    for (let offset=0; offset+9<=65536; offset+=9) {
+      if (ram[(start+offset)&65535]&1) return false;
+    }
+    return true;
+  }
+  function renderOverview(snapshot) {
+    const {ram,dsp} = snapshot, nextCache = new Map();
+    voices.forEach((voice,i) => {
+      if (!rows[i]) {
+        const row = body.insertRow(), title = element('th','Voice '+(i+1),row);
+        title.scope = 'row';
+        const plot = element('canvas',undefined,title);
+        plot.width = 160; plot.height = 24;
+        plot.setAttribute('aria-label','Voice '+(i+1)+' BRR waveform');
+        for (let j=1;j<header.cells.length;j++) row.insertCell();
+        rows[i] = {row,plot};
+      }
+      const {row,plot} = rows[i], src = voice.sourceNumber;
+      let sample = null;
+      if (!voice.noise) {
+        const addr = (dsp[0x5d]*256 + src*4) & 65535;
+        const start = ram[addr] | ram[(addr+1)&65535]<<8;
+        const loop = ram[(addr+2)&65535] | ram[(addr+3)&65535]<<8;
+        const key = start+'/'+loop;
+        let saved = nextCache.get(key);
+        if (!saved) {
+          saved = cache.get(key);
+          if (!matchesSample(saved,ram,start)) {
+            const entry = extractBrrSamples(snapshot,{sourceNumbers:[src]}).samples[0];
+            saved = {sample:entry,brr:entry?.brr};
+          }
+          nextCache.set(key,saved);
+        }
+        sample = saved.sample;
+      }
+      const values = [voice.noise?'Noise':sample?'BRR':'Invalid BRR',src,hex(voice.pitch),
+        voice.volumeLeft+' / '+voice.volumeRight,voice.envx];
+      values.forEach((value,j)=>{
+        if (row.cells[j+1].textContent !== String(value)) row.cells[j+1].textContent = value;
+      });
+      row.classList.toggle('is-active',voice.active);
+      plot.hidden = !sample;
+      if (sample && sample !== rows[i].sample) draw(sample,plot);
+      rows[i].sample = sample;
+    });
+    cache = nextCache;
+  }
+  allWaves.onchange = () => {
+    table.hidden = !allWaves.checked;
+    detail.hidden = allWaves.checked;
+    voicePosition = null;
+    if (allWaves.checked && parsed && !runtime) renderOverview(parsed);
+    else if (!allWaves.checked) renderVoice();
+    void poll();
+  };
   function renderVoice() {
     selectors.forEach((button, i) => button.setAttribute('aria-pressed', String(i === channel)));
     const v = voices[channel];
@@ -196,12 +267,13 @@ export function mountSpcAnalyzer({root, voiceRoot, getAudioContext, getMasterVol
     if (!runtime || initialization || polling || (!state.playing && !(inspect && voicePosition !== state.positionSeconds))) return;
     polling = true; const current = revision, synth = runtime;
     try {
-      const next = await synth.getState({includeDsp:inspect});
+      const overview = inspect && allWaves.checked;
+      const next = overview ? await synth.snapshot() : await synth.getState({includeDsp:inspect});
       if (current !== revision || runtime !== synth) return;
-      if (inspect && voiceVisible && next.dsp) {
+      if (inspect && voiceVisible && overview === allWaves.checked && next.dsp) {
         voices = readSnesVoices({ram:parsed.ram, dsp:next.dsp});
         voicePosition = next.positionSeconds;
-        renderVoice();
+        if (overview) renderOverview(next); else renderVoice();
       }
       state.positionSeconds = next.positionSeconds;
       if (state.playing && state.positionSeconds >= state.durationSeconds) {
@@ -209,21 +281,21 @@ export function mountSpcAnalyzer({root, voiceRoot, getAudioContext, getMasterVol
       } else emit();
     } catch (error) {if (current === revision) onStatus?.(`SPC: ${error.message}`);} finally {polling = false;}
   }
-  function draw(entry) {
-    const context = canvas.getContext('2d'); context.clearRect(0, 0, canvas.width, canvas.height);
-    context.fillStyle = '#f2f7f4'; context.fillRect(0, 0, canvas.width, canvas.height);
+  function draw(entry, target = canvas) {
+    const context = target.getContext('2d'); context.clearRect(0, 0, target.width, target.height);
+    context.fillStyle = '#f2f7f4'; context.fillRect(0, 0, target.width, target.height);
     const channels = entry?.channels ?? [entry?.pcm];
     const frames = channels[0]?.length ?? 0;
     if (!frames) return;
     if (entry.loopStartSamples !== null) {
-      context.fillStyle = '#cce2d9'; context.fillRect(entry.loopStartSamples / frames * canvas.width, 0, canvas.width, canvas.height);
+      context.fillStyle = '#cce2d9'; context.fillRect(entry.loopStartSamples / frames * target.width, 0, target.width, target.height);
     }
     context.strokeStyle = '#17614b'; context.beginPath();
-    for (let x = 0; x < canvas.width; x++) {
-      const from = Math.floor(x * frames / canvas.width), to = Math.max(from + 1, Math.floor((x + 1) * frames / canvas.width));
+    for (let x = 0; x < target.width; x++) {
+      const from = Math.floor(x * frames / target.width), to = Math.max(from + 1, Math.floor((x + 1) * frames / target.width));
       let low = 0, high = 0;
       for (const pcm of channels) for (let i = from; i < Math.min(to, frames); i++) {low = Math.min(low, pcm[i]); high = Math.max(high, pcm[i]);}
-      context.moveTo(x, (1 - high) * canvas.height / 2); context.lineTo(x, (1 - low) * canvas.height / 2);
+      context.moveTo(x, (1 - high) * target.height / 2); context.lineTo(x, (1 - low) * target.height / 2);
     }
     context.stroke();
   }
@@ -371,6 +443,8 @@ export function mountSpcAnalyzer({root, voiceRoot, getAudioContext, getMasterVol
       await closeAudio();
       if (current !== revision) throw new DOMException('SPC selection changed', 'AbortError');
       parsed = next;
+      allWaves.checked = false; table.hidden = true; detail.hidden = false;
+      cache.clear(); body.replaceChildren(); rows.length = 0;
       channel = 0; voices = readSnesVoices(next); voicePosition = null; renderVoice();
       stem = name.replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N} _.-]/gu, '_') || 'sample';
       state = {active:true, playing:false, paused:false, busy:false, positionSeconds:0, durationSeconds:Math.max(1, Math.min(3600, next.metadata.durationSeconds || 180)), muteMask:0};
