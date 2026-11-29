@@ -50,3 +50,17 @@ test('paused RF5C68 inspection restores a rewritten bank and channel registers a
     assert.deepEqual([...wave.min],[first,-0.25]);
   }
 });
+
+test('the YM3438 clock flag selects the FM engine independently of RF5C68',async()=>{
+  const {selectPlaybackConfiguration}=await import('./playback_core.js');
+  const config=(ym2612Clock,rf5c68Clock=0)=>selectPlaybackConfiguration({
+    header:{ym2612Clock,rf5c68Clock},analyzeCommandUsage:()=>new Map([['0x52',1]])});
+  for(const pcmClock of [0,8000000]){
+    const c=config(0x807a1200,pcmClock);
+    const ids=pcmClock?['ym3438','rf5c68']:['ym3438'];
+    assert.deepEqual(c.parts.map(p=>p.kind),ids);
+    assert.deepEqual(c.chips.map(p=>p.id),ids);
+  }
+  assert.equal(config(8000000).kind,'ym2612');
+  assert.throws(()=>config(0xc07a1200),/Dual\/variant/);
+});
