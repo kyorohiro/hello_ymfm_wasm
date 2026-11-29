@@ -285,6 +285,8 @@ export class Ym2612VGM {
     const ay8910Flags = version >= 0x151 ? headerByte(0x79) : 0;
     const y8950Clock = version >= 0x151 ? extendedClock(0x58) : 0;
     const huc6280Clock = version >= 0x161 ? extendedClock(0xa4) : 0;
+    const c352Clock = version >= 0x171 ? extendedClock(0xdc) : 0;
+    const c352Divider = c352Clock ? this.bytes[0xd6] : 0;
     const c140Clock = version >= 0x161 ? extendedClock(0xa8) : 0;
     const c140Banking = c140Clock ? this.bytes[0x96] : 0;
     const k054539Clock = version >= 0x161 ? extendedClock(0xa0) : 0;
@@ -310,7 +312,7 @@ export class Ym2612VGM {
       ym2612Clock,
       ym2413Clock, ym2151Clock, ym3526Clock, ym3812Clock, ymf262Clock, ymf278bClock, segaPcmClock,
       segaPcmBankShift, segaPcmBankMask,
-      ay8910Clock, ay8910Type, ay8910Flags, y8950Clock, k051649Clock, huc6280Clock, c140Clock, c140Banking, k054539Clock, k054539Flags, k053260Clock, qsoundClock, pokeyClock, wonderswanClock, msm5205Clock, msm5205Flags, nesApuClock, gameBoyDmgClock, okim6295Clock, okim6258Clock, okim6258Flags,
+      ay8910Clock, ay8910Type, ay8910Flags, y8950Clock, k051649Clock, huc6280Clock, c352Clock, c352Divider, c140Clock, c140Banking, k054539Clock, k054539Flags, k053260Clock, qsoundClock, pokeyClock, wonderswanClock, msm5205Clock, msm5205Flags, nesApuClock, gameBoyDmgClock, okim6295Clock, okim6258Clock, okim6258Flags,
       ym2203Clock,
       ym2608Clock,
       ym2610Clock,
@@ -532,6 +534,13 @@ export class Ym2612VGM {
         const value = this.bytes[this.position + 2];
         this.position += 3;
         return { type: "ym3526-write", register, value, chipIndex: command === 0xab ? 1 : 0 };
+      }
+      case 0xe1: {
+        this.#ensureAvailable(5);
+        const address = this.view.getUint16(this.position+1,false);
+        const value = this.view.getUint16(this.position+3,false);
+        this.position += 5;
+        return {type:'c352-write',register:address&0x7fff,value,chipIndex:address>>>15};
       }
       case 0xd4:
       case 0xd3: {
@@ -789,8 +798,8 @@ export class Ym2612VGM {
           this.position += 7+size;
           return { type:'ym2610-rom-data', romType:dataType-0x82, data, offset, memorySize, chipIndex:rawSize >>> 31 };
         }
-        if (dataType === 0x8d || dataType === 0x8e || dataType === 0x8c) {
-          const chip = dataType === 0x8d ? 'c140' : dataType === 0x8c ? 'k054539' : 'k053260';
+        if (dataType === 0x92 || dataType === 0x8d || dataType === 0x8e || dataType === 0x8c) {
+          const chip = dataType === 0x92 ? 'c352' : dataType === 0x8d ? 'c140' : dataType === 0x8c ? 'k054539' : 'k053260';
           if (size < 8) throw new Error('Invalid '+chip.toUpperCase()+' ROM block header');
           const memorySize = readUint32LE(this.view,this.position+7);
           const offset = readUint32LE(this.view,this.position+11);
@@ -1084,7 +1093,7 @@ export class Ym2612VGM {
       else targets.huc6280.writeRegister(event.register,event.value);
       return event;
     }
-    if (event.type.startsWith('c140-') || event.type.startsWith('k053260-') || event.type.startsWith('k054539-')) {
+    if (event.type.startsWith('c352-') || event.type.startsWith('c140-') || event.type.startsWith('k053260-') || event.type.startsWith('k054539-')) {
       const chip = event.type.split('-',1)[0];
       const target = targets.resolveChip ? targets.resolveChip(chip,event.chipIndex)
         : !event.chipIndex && targets[chip];

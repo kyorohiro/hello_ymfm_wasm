@@ -433,6 +433,9 @@ export function assertMixerCalibrationSourceFreshness({path,bytes,record,report,
   // The C140 parser also leaves these direct-register programs untouched.
   if (path === 'js/ym2612vgm.js' && record?.sha256 === dualVgmRevision.get(path)[0] &&
       sha(bytes) === 'e412183db458f44b869c34b99ea4c79a726f95ba1dc16fc1310cc206a90b9679') return 'c140-vgm-routing';
+  // C352 events do not participate in the direct-register calibration programs.
+  if (path === 'js/ym2612vgm.js' && record?.sha256 === dualVgmRevision.get(path)[0] &&
+      sha(bytes) === 'ccb9abdfe086867f8816bd48a48a809fb979d7cff8b4fb4b1e0fac7a2710b89c') return 'c352-vgm-routing';
   const revision = dualVgmRevision.get(path);
   if (revision && record?.sha256 === revision[0] && sha(bytes) === revision[1]) return 'dual-vgm-routing';
   const ym2608Context=createYm2608TimedRevisionReadContext(),ym2608Bytes=ym2608Context.restore(path,bytes);bytes=ym2608Bytes;

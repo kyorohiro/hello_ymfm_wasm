@@ -641,6 +641,7 @@ export function createVgmTargets(engine) {
       writeRegister:(r,v)=>engine.writeHuc6280(r,v),
       writeStream:(p,r,v)=>engine.writeHuc6280Stream(p,r,v),
     } : undefined,
+    c352: engine.c352Target,
     c140: engine.c140Target,
     k054539: engine.k054539Target,
     k053260: engine.k053260Target,

@@ -6,6 +6,7 @@ import {createPlaybackEngine} from '../docs/vgm_analyzer/playback_core.js';
 import {getNodePlaybackFactory} from '../tetorica_src/cli/render.js';
 
 const routes = [
+  ['c352',{c352Clock:24576000,c352Divider:144},'0xe1'],
   ['c140',{c140Clock:12288000,c140Banking:0},'0xd4'],
   ['c219',{c140Clock:25056500,c140Banking:2},'0xd4'],
   ['k053260',{k053260Clock:3579545},'0xba'],
@@ -18,6 +19,12 @@ function program(id, header, targets, hz) {
   const target=targets[{ym3438:'ym2612',c219:'c140'}[id] ?? id];
   const write=target.writeRegister;
   const wave=Uint8Array.from({length:32},(_,i)=>Math.round(127*Math.sin(i*Math.PI/16)));
+  if (id==='c352') {
+    target.loadSampleMemory(wave,0,wave.length);
+    write(0,0xffff); write(2,Math.round(hz*32*65536*header.c352Divider*4/header.c352Clock));
+    write(6,31); write(3,0x4002); write(0x202,0);
+    return;
+  }
   if (id==='ym3438') {
     // Algorithm 7, one audible carrier, maximum TL on the other three.
     for(const offset of [0,4,8,12]){
@@ -86,7 +93,7 @@ for (const [id,header,command] of routes) {
 const sources={};
 for(const path of ['scripts/measure_analyzer_arcade_levels.mjs','docs/vgm_analyzer/playback_core.js',
   'docs/vgm_analyzer/playback_mixer.js','docs/js/soundchip_mixer.js','docs/js/vgmplayer.js',
-  ...['rf5c68','c140','c219','k053260','k054539'].map(id=>'docs/vgm_analyzer/'+id+'_playback.js'),
+  ...['c352','rf5c68','c140','c219','k053260','k054539'].map(id=>'docs/vgm_analyzer/'+id+'_playback.js'),
   ...['rf5c164','ym3438'].flatMap(id=>['docs/js/'+id+'.js','docs/generated/'+id+'_wasm.js','docs/generated/'+id+'_wasm.wasm'])]) {
   sources[path]=createHash('sha256').update(await readFile(new URL(path,root))).digest('hex');
 }
