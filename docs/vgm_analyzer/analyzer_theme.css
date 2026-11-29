@@ -380,18 +380,21 @@ pre { border: 1px solid var(--line); border-radius: 7px; background: #fffaf1; co
 
 :is(#scspSlotPanel, #spuVoicePanel, #sidVoicePanel, #rf5c68Monitor, .c140-monitor, .c352-monitor, .k053260-monitor, .k054539-monitor, .segapcm-monitor) .fm-channels button.is-key-on { box-shadow: inset 0 -4px #45a54c; }
 
-:is(.scc-monitor, .huc6280-monitor) table { width: 100%; max-width: 48rem; border-collapse: collapse; }
-:is(.scc-monitor, .huc6280-monitor) th, :is(.scc-monitor, .huc6280-monitor) td { padding: .2rem .35rem; text-align: center; }
-:is(.scc-monitor, .huc6280-monitor) tbody tr + tr { border-top: 1px solid #d9c9bb; }
+:is(.scc-monitor, .huc6280-monitor, .wonderswan-monitor) table { width: 100%; max-width: 48rem; border-collapse: collapse; }
+:is(.scc-monitor, .huc6280-monitor, .wonderswan-monitor) th, :is(.scc-monitor, .huc6280-monitor, .wonderswan-monitor) td { padding: .2rem .35rem; text-align: center; }
+:is(.scc-monitor, .huc6280-monitor, .wonderswan-monitor) tbody tr + tr { border-top: 1px solid #d9c9bb; }
 .scc-monitor td:nth-child(2) { width: 52%; }
-:is(.scc-monitor, .huc6280-monitor) svg { display: block; width: 100%; height: 2.5rem; color: #a52118; background: #fff9f0; }
+:is(.scc-monitor, .huc6280-monitor, .wonderswan-monitor) svg { display: block; width: 100%; height: 2.5rem; color: #a52118; background: #fff9f0; }
 
-.huc6280-monitor { overflow-x: auto; }
-.huc6280-monitor table { table-layout: fixed; min-width: 34em; font-variant-numeric: tabular-nums; }
-.huc6280-monitor tbody :is(th, td) { white-space: nowrap; }
-.huc6280-monitor thead th:first-child { width: 3em; }
-.huc6280-monitor thead th:nth-child(2) { width: 6.5em; }
-.huc6280-monitor thead th:nth-child(4),
-.huc6280-monitor thead th:nth-child(5),
-.huc6280-monitor thead th:nth-child(6) { width: 4em; }
-.huc6280-monitor thead th:last-child { width: 3em; }
+:is(.huc6280-monitor, .wonderswan-monitor) { overflow-x: auto; }
+:is(.huc6280-monitor, .wonderswan-monitor) table { table-layout: fixed; min-width: 34em; font-variant-numeric: tabular-nums; }
+:is(.huc6280-monitor, .wonderswan-monitor) tbody :is(th, td) { white-space: nowrap; }
+:is(.huc6280-monitor, .wonderswan-monitor) thead th:first-child { width: 3em; }
+:is(.huc6280-monitor, .wonderswan-monitor) thead th:nth-child(2) { width: 6.5em; }
+:is(.huc6280-monitor, .wonderswan-monitor) thead th:nth-child(4),
+:is(.huc6280-monitor, .wonderswan-monitor) thead th:nth-child(5),
+:is(.huc6280-monitor, .wonderswan-monitor) thead th:nth-child(6) { width: 4em; }
+:is(.huc6280-monitor, .wonderswan-monitor) thead th:last-child { width: 3em; }
+
+.wonderswan-monitor table { min-width: 39em; }
+.wonderswan-monitor thead th:nth-child(4) { width: 9em; }

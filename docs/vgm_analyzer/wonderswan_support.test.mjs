@@ -27,7 +27,7 @@ test('WonderSwan exposes four independent channel mute controls',()=>{
   const mutes=Array(4).fill(false),context=vm.createContext({wonderswanChannelMutes:mutes});
   vm.runInContext(fn('channelMutesForChip'),context);
   assert.equal(context.channelMutesForChip('wonderswan'),mutes);
-  assert.match(source,/const CHANNEL_MUTE_CHIPS = \['wonderswan'/);
+  assert.match(source,/const CHANNEL_MUTE_CHIPS = \[[^\]]*'wonderswan'/);
 });
 
 test('header display and Song file loading identify WonderSwan',()=>{
