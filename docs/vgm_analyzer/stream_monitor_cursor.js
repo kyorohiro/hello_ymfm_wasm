@@ -9,7 +9,7 @@ export function createStreamMonitorCursor(buffer,{reset,targets,advance,snapshot
     parser.reset();
     time = remaining = 0;
     loopStart = lastTarget = -1;
-    reset(parser.header);
+    reset(parser.header, parser);
   }
   rewind();
   return {read(target,looping=false) {

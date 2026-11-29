@@ -630,7 +630,7 @@ export function createVgmTargets(engine) {
       loadMemory:(data,offset)=>engine.loadWonderSwanMemory(data,offset),
     } : undefined,
     msm5205,
-    pwm: { writeRegister: (register, value) => engine.writePwm?.(register, value) },
+    pwm: { legacyMonoPlayback:true, writeRegister: (register, value) => engine.writePwm?.(register, value) },
     rf5c68: engine.rf5c68Target,
     rf5c164: rf5c164Target,
     ym2612: ym2612Target,

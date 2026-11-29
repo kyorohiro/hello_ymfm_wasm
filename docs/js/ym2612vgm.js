@@ -389,6 +389,28 @@ export class Ym2612VGM {
     return blocks;
   }
 
+  // Some early PWM-only mono stream logs write the interrupt period but omit
+  // speaker routing throughout. A later explicit mute must still take effect.
+  usesLegacyPwmMonoRouting() {
+    if (this.legacyPwmMonoRouting !== undefined) return this.legacyPwmMonoRouting;
+    let mono = false, control = false, compatible = this.header.version <= 0x160 &&
+      this.header.pwmClock > 0 && !Object.entries(this.header).some(([key,hz]) => key.endsWith('Clock') && key !== 'pwmClock' && hz);
+    if (compatible) this.#scanRawCommands((command, pos) => {
+      const register = this.bytes[pos+1] >> 4;
+      if (command === 0xb2 && register === 0) {
+        control = true;
+        if (((this.bytes[pos+1] & 15) << 8 | this.bytes[pos+2]) !== 0x300) compatible = false;
+      }
+      if (command === 0x90 && this.bytes[pos+2] === 0x11) {
+        if (this.bytes[pos+4] === 4) mono = true;
+        else compatible = false;
+      }
+      if (command === 0xb2 && (register === 2 || register === 3)) compatible = false;
+    });
+    this.legacyPwmMonoRouting = compatible && mono && control;
+    return this.legacyPwmMonoRouting;
+  }
+
   /**
    * @returns {Map<string, number>}
    */
@@ -988,7 +1010,11 @@ export class Ym2612VGM {
       }
     }
     if (event.type === "pwm-write") {
-      if (targets.pwm) targets.pwm.writeRegister(event.register, event.value);
+      if (targets.pwm) {
+        const legacy = event.register === 0 && event.value === 0x300 &&
+          targets.pwm.legacyMonoPlayback && this.usesLegacyPwmMonoRouting();
+        targets.pwm.writeRegister(event.register, legacy ? event.value | 5 : event.value);
+      }
       else this.#warn("PWM write requires a PWM playback target");
       return event;
     }

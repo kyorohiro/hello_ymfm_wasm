@@ -36,3 +36,18 @@ test('PWM monitor follows separate pulse registers and timed mono writes across 
  assert.deepEqual(cursor.read(3).pulses,[258,515,50]);
  assert.deepEqual(cursor.read(0).pulses,[258,515,null]);
 });
+
+test('early PWM-only mono logs get playback routing while raw writes and explicit mutes are preserved',async()=>{
+ const {Ym2612VGM}=await import('../js/ym2612vgm.js');
+ for(const [laterControl,expected] of [[[],0x305],[[0xb2,0,5,0xb2,3,0],0x300]]){
+   const bytes=file([0xb2,3,0,0x90,0,0x11,0,4,...laterControl,0x66]);
+   new DataView(bytes.buffer).setUint32(8,0x160,true);
+   for(const playback of [false,true]){
+     const parser=new Ym2612VGM(bytes);
+     let applied;
+     const event=parser.playStep({pwm:{legacyMonoPlayback:playback,writeRegister:(_,v)=>{applied=v;}}});
+     assert.equal(event.value,0x300);
+     assert.equal(applied,playback?expected:0x300);
+   }
+ }
+});
