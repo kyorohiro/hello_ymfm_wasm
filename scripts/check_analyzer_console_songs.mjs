@@ -684,6 +684,20 @@ try {
     assert.deepEqual(await rows.nth(2).locator('td').allTextContents(),['ON','255','4','10','2048','0x3500','0x3500','Open sample']);
     await pause.click();
     assert(await rows.first().getByRole('button',{name:'Open sample'}).isDisabled());
+    const waveMonitor = page.locator('#rf5c164WaveMonitor');
+    const allWaves = waveMonitor.getByRole('checkbox',{name:'Show all PCM waveforms'});
+    assert.equal(await allWaves.isChecked(),false);
+    assert.equal(await waveMonitor.locator('canvas').count(),1);
+    await allWaves.check();
+    assert.equal(await waveMonitor.locator('canvas:visible').count(),8);
+    const pcm3 = waveMonitor.getByLabel('PCM3 sample waveform');
+    await movePosition(.5);
+    await page.waitForTimeout(250);
+    const beforeUpload = await pcm3.evaluate(canvas=>canvas.toDataURL());
+    await movePosition(3);
+    await page.waitForFunction(image=>document.querySelector('[aria-label="PCM3 sample waveform"]').toDataURL()!==image,beforeUpload);
+    await allWaves.uncheck();
+    assert.equal(await waveMonitor.locator('canvas:visible').count(),1);
     async function previewAt(seconds, occurrence) {
       await movePosition(seconds);
       await page.waitForFunction(()=>!document.querySelector('#playbackSeek').disabled);

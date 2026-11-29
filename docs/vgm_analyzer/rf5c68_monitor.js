@@ -49,6 +49,33 @@ export function mountRf5cWaveMonitor(root,buffer,chip) {
   root.innerHTML = '<div class="fm-channels" role="group" aria-label="Inspect '+chip.toUpperCase()+' channel"></div><p></p><canvas width="640" height="96" style="max-width:100%" aria-label="Wave RAM from sample start"></canvas><small></small>';
   const group = root.querySelector('div'), info = root.querySelector('p');
   const canvas = root.querySelector('canvas'), caption = root.querySelector('small');
+  const toggle = document.createElement('input');
+  toggle.type = 'checkbox';
+  const label = document.createElement('label');
+  label.append(toggle, ' Show all PCM waveforms');
+  const overview = document.createElement('div');
+  overview.hidden = true;
+  root.prepend(label);
+  root.append(overview);
+  const plots = [];
+  toggle.onchange = () => {
+    if (toggle.checked && !plots.length) {
+      for (let i = 0; i < 8; i++) {
+        const row = document.createElement('div');
+        const title = document.createElement('div');
+        title.textContent = 'PCM' + (i + 1);
+        const plot = document.createElement('canvas');
+        plot.width = canvas.width;
+        plot.height = 48;
+        plot.style.maxWidth = '100%';
+        plot.setAttribute('aria-label', title.textContent + ' sample waveform');
+        row.append(title, plot);
+        overview.append(row);
+        plots.push({plot, key: null});
+      }
+    }
+    if (ready) display();
+  };
   let cursor = createRf5cWaveCursor(buffer,chip), selected = 0, waveKey, ready = false;
   const buttons = Array.from({length:8},(_,i) => {
     const button = document.createElement('button');
@@ -67,6 +94,21 @@ export function mountRf5cWaveMonitor(root,buffer,chip) {
     const text = 'Volume '+ch.volume+' · Pan L/R '+ch.panLeft+'/'+ch.panRight+' · Step '+ch.step+
       ' · Start '+hex(ch.startAddress)+' · Loop '+hex(ch.loopAddress);
     if (info.textContent !== text) info.textContent = text;
+    overview.hidden = !toggle.checked;
+    canvas.hidden = caption.hidden = toggle.checked;
+    if (toggle.checked) {
+      const waves = new Map();
+      plots.forEach((entry, i) => {
+        const start = channels[i].startAddress;
+        const key = start + '-' + cursor.revision;
+        if (entry.key === key) return;
+        if (!waves.has(start)) waves.set(start, cursor.waveform(start, entry.plot.width));
+        const wave = waves.get(start);
+        drawWave(entry.plot, wave.min, wave.max);
+        entry.key = key;
+      });
+      return;
+    }
     const key = ch.startAddress+'-'+cursor.revision;
     if (waveKey === key) return;
     waveKey = key;
@@ -80,9 +122,9 @@ export function mountRf5cWaveMonitor(root,buffer,chip) {
       if (!cursor) return;
       try {
         ready = cursor.seek(Math.max(0,Math.floor(position)),looping);
-        if (ready) {canvas.hidden = false; display();}
-        else {info.textContent = 'Reading '+chip.toUpperCase()+' commands…'; canvas.hidden = true; caption.textContent = ''; waveKey = null;}
-      } catch (error) {cursor = null; ready = false; info.textContent = error.message; canvas.hidden = true; caption.textContent = '';}
+        if (ready) display();
+        else {info.textContent = 'Reading '+chip.toUpperCase()+' commands…'; overview.hidden = canvas.hidden = true; caption.textContent = ''; waveKey = null;}
+      } catch (error) {cursor = null; ready = false; info.textContent = error.message; overview.hidden = canvas.hidden = true; caption.textContent = '';}
     }
   };
 }
