@@ -255,6 +255,10 @@ public:
         return mask;
     }
 
+    void copySlots(uint16_t *out) {
+        for (unsigned i = 0; i < 512; ++i) out[i] = readRegister(2 * i);
+    }
+
     void setMuteMask(uint32_t next) {
         for (unsigned slot = 0; slot < 32; ++slot) {
             const uint32_t bit = 1u << slot;
@@ -362,6 +366,10 @@ void *scsp_ssf_create(const uint8_t *ram, uint32_t size) {
 
 uint32_t scsp_ssf_key_on_mask(const void *handle) {
     return handle ? static_cast<const SoundBoard *>(handle)->keyOnMask() : 0;
+}
+
+void scsp_ssf_copy_slots(void *handle, uint16_t *out) {
+    if (handle && out) static_cast<SoundBoard *>(handle)->copySlots(out);
 }
 
 void scsp_ssf_set_mute(void *handle, uint32_t mask) {

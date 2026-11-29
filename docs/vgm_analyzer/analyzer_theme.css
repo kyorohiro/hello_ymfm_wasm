@@ -368,12 +368,14 @@ pre { border: 1px solid var(--line); border-radius: 7px; background: #fffaf1; co
 
 .fm-operator-values .op-key-on {font-weight:700;color:#174b26;box-shadow:inset 3px 0 #429553}
 
-:is(#qsoundMonitor, #nesVoiceMonitor, #spcVoicePanel, #vsuVoicePanel) .fm-channels { display: flex; flex-wrap: wrap; }
-:is(#qsoundMonitor, #nesVoiceMonitor, #spcVoicePanel, #vsuVoicePanel) .fm-channels button { min-width: 3em; min-height: 28px; padding: 2px 5px; font-size: .8rem; }
-:is(#qsoundMonitor, #nesVoiceMonitor, #spcVoicePanel, #vsuVoicePanel) .fm-channels button::before { content: none; }
+:is(#qsoundMonitor, #nesVoiceMonitor, #spcVoicePanel, #vsuVoicePanel, #scspSlotPanel) .fm-channels { display: flex; flex-wrap: wrap; }
+:is(#qsoundMonitor, #nesVoiceMonitor, #spcVoicePanel, #vsuVoicePanel, #scspSlotPanel) .fm-channels button { min-width: 3em; min-height: 28px; padding: 2px 5px; font-size: .8rem; }
+:is(#qsoundMonitor, #nesVoiceMonitor, #spcVoicePanel, #vsuVoicePanel, #scspSlotPanel) .fm-channels button::before { content: none; }
 #oki6295Monitor .oki-recent-start { box-shadow: inset 0 0 0 3px #dc862b; }
 
-:is(#nesVoiceMonitor, #spcVoicePanel, #vsuVoicePanel) dl { display: grid; grid-template-columns: max-content auto; gap: .25em 1em; }
-:is(#nesVoiceMonitor, #spcVoicePanel, #vsuVoicePanel) dd { margin: 0; font-variant-numeric: tabular-nums; }
+:is(#nesVoiceMonitor, #spcVoicePanel, #vsuVoicePanel, #scspSlotPanel) dl { display: grid; grid-template-columns: max-content auto; gap: .25em 1em; }
+:is(#nesVoiceMonitor, #spcVoicePanel, #vsuVoicePanel, #scspSlotPanel) dd { margin: 0; font-variant-numeric: tabular-nums; }
 
 #vsuVoicePanel dl[hidden] { display: none; }
+
+#scspSlotPanel .fm-channels button.is-key-on { box-shadow: inset 0 -4px #45a54c; }

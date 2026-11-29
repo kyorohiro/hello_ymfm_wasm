@@ -129,6 +129,20 @@ try {
     if (count === 32) {
       await page.waitForSelector('#monitorToggles [data-scsp-slot="0"].is-key-on',{state:'attached'});
       assert.equal(await buttons.last().getAttribute('class').then(cls => cls.includes('is-key-on')),false);
+      await page.locator('#operatorInfoTab').click();
+      const slots = page.locator('#scspSlotPanel');
+      await slots.getByRole('button', {name:'Slot 1',exact:true}).click();
+      await slots.locator('dt').filter({hasText:'Sample start'}).waitFor();
+      assert.equal(await slots.getByRole('button').count(),32);
+      await pause.click();
+      await play.filter({hasText:'Resume'}).waitFor();
+      const first = await slots.locator('dl').innerText();
+      await slots.getByRole('button',{name:'Slot 32', exact:true}).click();
+      assert.notEqual(await slots.locator('dl').innerText(),first);
+      await slots.getByRole('button',{name:'Slot 1', exact:true}).click();
+      assert.equal(await slots.locator('dl').innerText(),first);
+      await page.locator('#playlistTab').click();
+      await play.click();
     }
     await buttons.first().click();
     assert.equal(await buttons.first().getAttribute('aria-pressed'),'false');

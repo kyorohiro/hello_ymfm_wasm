@@ -14,7 +14,7 @@ await copyScspSources(stage);
 for (const [directory, files] of Object.entries({
   'sid-player':'audio.js models.js model_policy.js processor.js manual.js core.js core8580.js rsid_core.js roms.js',
   'sid8580-lab':'core.js parser.js psid_structure.js',
-  'synth-scsp':'song_player.js song_source.js ssf_source.js scsp_ssf_engine.js scsp_ssf_worker.js scsp_ssf_wasm.js',
+  'synth-scsp':'ssf_snapshot.js song_player.js song_source.js ssf_source.js scsp_ssf_engine.js scsp_ssf_worker.js scsp_ssf_wasm.js',
   'synth-spu':'psf_song_preview.js psf_song_source.js psf_playback_core.js psf_live_snapshot.js psf_song_interaction.js spu_synth_levels.js',
   playground:'playground_ps1_psf.js playground_ps1_vab.js',
   synth:'synth_code_output.js',
@@ -25,7 +25,7 @@ for (const [directory, files] of Object.entries({
   await mkdir(join(stage,directory),{recursive:true});
   for (const file of files.split(' ')) await cp(join(root,'docs',directory,file),join(stage,directory,file),{recursive:true});
 }
-for (const name of ['console_songs.js','console_wav_worker.js','sid_song.js','vsu_voice_view.js']) {
+for (const name of ['console_songs.js','console_wav_worker.js','sid_song.js','vsu_voice_view.js','scsp_slot_view.js']) {
   const entry = join(stage,name);
   await writeFile(entry,(await readFile(entry,'utf8')).replaceAll("from '../","from './").replaceAll("new URL('../","new URL('./"));
 }

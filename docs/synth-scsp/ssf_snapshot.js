@@ -22,6 +22,54 @@ export function decodeScspSsfDspSnapshot(words,frame){
 		outputs:Int16Array.from(words.subarray(616,632),value=>value&0x8000?value-0x10000:value)};
 }
 
+export function decodeScspSlotRegisters(r) {
+	const sourceMode = (r[0] >> 7) & 3;
+	const bits = r[0] & 16 ? 8 : 16;
+	const rawOctave = (r[8] >> 11) & 15;
+	const octave = rawOctave >= 8 ? rawOctave - 16 : rawOctave;
+	const frequencyHz = RATE * ((1024 ^ (r[8] & 2047)) / 1024) * 2 ** octave;
+	const voice = {
+		frequencyHz,
+		totalLevel: r[6] & 255,
+		directLevel: (r[11] >> 13) & 7,
+		pan: (r[11] >> 8) & 31,
+		envelope: {
+			attackRate: r[4] & 31,
+			decay1Rate: (r[4] >> 6) & 31,
+			decay2Rate: (r[4] >> 11) & 31,
+			decayLevel: (r[5] >> 5) & 31,
+			releaseRate: r[5] & 31,
+			keyRateScaling: (r[5] >> 10) & 15,
+			loopLink: Boolean(r[5] & 0x4000),
+		},
+		lfo: {
+			frequencyCode: (r[9] >> 10) & 31,
+			pitchWave: (r[9] >> 8) & 3,
+			pitchDepth: (r[9] >> 5) & 7,
+			amplitudeWave: (r[9] >> 3) & 3,
+			amplitudeDepth: r[9] & 7,
+			reset: Boolean(r[9] & 0x8000),
+		},
+		modulation: {
+			depth: (r[7] >> 12) & 15,
+			xOffset: (r[7] >> 6) & 63,
+			yOffset: r[7] & 63,
+			writeInhibit: Boolean(r[6] & 0x200),
+		},
+	};
+	return {voice,
+		sample: {
+			bits,
+			startAddress: (r[0] & 15) * 65536 + r[1],
+			loopStart: r[2],
+			loopEnd: r[3],
+			loopMode: (r[0] >> 5) & 3,
+			sourceMode,
+			sourceBitControl: (r[0] >> 9) & 3,
+		},
+	};
+}
+
 export function decodeScspSsfSnapshot(words, ram) {
 	if (
 		!(words instanceof Uint32Array) ||
@@ -36,45 +84,13 @@ export function decodeScspSsfSnapshot(words, ram) {
 		const at = 16 + index * 32;
 		const registers = Uint16Array.from(words.subarray(at, at + 16));
 		const r = registers;
-		const sourceMode = (r[0] >> 7) & 3;
-		const bits = r[0] & 16 ? 8 : 16;
-		const rawOctave = (r[8] >> 11) & 15;
-		const octave = rawOctave >= 8 ? rawOctave - 16 : rawOctave;
-		const frequencyHz = RATE * ((1024 ^ (r[8] & 2047)) / 1024) * 2 ** octave;
+		const {voice, sample} = decodeScspSlotRegisters(r);
+		const {sourceMode} = sample;
 		const attenuation = words[at + 17];
 		const effectiveAttenuation = words[at + 28];
 		const waveAccess = Boolean(words[at + 21]);
 		const active =
 			sourceMode === 0 ? waveAccess : sourceMode === 1 && effectiveAttenuation < 960;
-		const voice = {
-			frequencyHz,
-			totalLevel: r[6] & 255,
-			directLevel: (r[11] >> 13) & 7,
-			pan: (r[11] >> 8) & 31,
-			envelope: {
-				attackRate: r[4] & 31,
-				decay1Rate: (r[4] >> 6) & 31,
-				decay2Rate: (r[4] >> 11) & 31,
-				decayLevel: (r[5] >> 5) & 31,
-				releaseRate: r[5] & 31,
-				keyRateScaling: (r[5] >> 10) & 15,
-				loopLink: Boolean(r[5] & 0x4000),
-			},
-			lfo: {
-				frequencyCode: (r[9] >> 10) & 31,
-				pitchWave: (r[9] >> 8) & 3,
-				pitchDepth: (r[9] >> 5) & 7,
-				amplitudeWave: (r[9] >> 3) & 3,
-				amplitudeDepth: r[9] & 7,
-				reset: Boolean(r[9] & 0x8000),
-			},
-			modulation: {
-				depth: (r[7] >> 12) & 15,
-				xOffset: (r[7] >> 6) & 63,
-				yOffset: r[7] & 63,
-				writeInhibit: Boolean(r[6] & 0x200),
-			},
-		};
 		return {
 			index,
 			active,
@@ -91,15 +107,7 @@ export function decodeScspSsfSnapshot(words, ram) {
 			lfoCounter: words[at + 26],
 			lfoTimeCounter: words[at + 27],
 			voice,
-			sample: {
-				bits,
-				startAddress: (r[0] & 15) * 65536 + r[1],
-				loopStart: r[2],
-				loopEnd: r[3],
-				loopMode: (r[0] >> 5) & 3,
-				sourceMode,
-				sourceBitControl: (r[0] >> 9) & 3,
-			},
+			sample,
 			flags: {
 				attackHold: Boolean(r[4] & 32),
 				loopLink: Boolean(r[5] & 0x4000),

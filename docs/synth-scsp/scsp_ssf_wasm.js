@@ -16,6 +16,7 @@ export async function createScspSsfWasmRenderer(wasmBinary, source) {
 	let handle = 0,
 		left = 0,
 		right = 0,
+		slots = 0,
 		position = 0,
 		disposed = false;
 
@@ -25,6 +26,7 @@ export async function createScspSsfWasmRenderer(wasmBinary, source) {
 		if (handle) native.scsp_ssf_destroy(handle);
 		if (left) native.free(left);
 		if (right) native.free(right);
+		if (slots) native.free(slots);
 	}
 	try {
 		const input = native.malloc(RAM_BYTES);
@@ -49,7 +51,7 @@ export async function createScspSsfWasmRenderer(wasmBinary, source) {
 		? Math.round(lengthSeconds * 44100)
 		: totalSamples;
 	return {
-		process(frames, muteMask = 0, observeKeys = false) {
+		process(frames, muteMask = 0, observeKeys = false, observeSlots = false) {
 			if (disposed) throw new Error('SSF renderer has been disposed');
 			if (!Number.isInteger(frames) || frames < 1 || frames > SSF_RENDER_FRAMES)
 				throw new RangeError(`SSF render request must have 1–${SSF_RENDER_FRAMES} frames`);
@@ -77,7 +79,14 @@ export async function createScspSsfWasmRenderer(wasmBinary, source) {
 				}
 			}
 			position += count;
-			return { left: pcmLeft, right: pcmRight, frames: count, keyOnMask: observeKeys ? native.scsp_ssf_key_on_mask(handle) >>> 0 : undefined, ended: position === totalSamples };
+			let slotRegisters;
+			if (observeSlots) {
+				slots ||= native.malloc(1024);
+				if (!slots) throw new Error('Could not allocate slot register buffer');
+				native.scsp_ssf_copy_slots(handle, slots);
+				slotRegisters = new Uint16Array(native.memory.buffer, slots, 512).slice();
+			}
+			return { left: pcmLeft, right: pcmRight, frames: count, slotRegisters, keyOnMask: observeKeys ? native.scsp_ssf_key_on_mask(handle) >>> 0 : undefined, ended: position === totalSamples };
 		},
 		dispose,
 	};

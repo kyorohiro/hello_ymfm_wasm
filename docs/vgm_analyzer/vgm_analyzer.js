@@ -1,5 +1,6 @@
 import {mountOkiInstruments} from './oki6295_instruments.js';
 import {mountQSoundInstruments} from './qsound_instruments.js';
+import {mountScspSlotView} from './scsp_slot_view.js';
 import {mountVsuVoiceView} from './vsu_voice_view.js';
 import {mountNesVoiceView} from './nes_voice_view.js';
 import {mountQSoundMonitor} from './qsound_monitor.js';
@@ -129,6 +130,8 @@ function clearSong() {
   setLoadProgress('song');
   const previous = songPlayer;
   songPlayer = null;
+  scspSlotPanel.hidden = true;
+  scspSlotView.reset();
   vsuVoicePanel.hidden = true;
   vsuVoiceView.show(null);
   previous?.dispose();
@@ -142,6 +145,7 @@ function refreshSong() {
   if (!songPlayer) return;
   const state = songPlayer.read();
   if (songPlayer.chip === 'SCSP') {
+    if (!scspSlotPanel.hidden && !document.hidden) scspSlotView.update(state);
     for (const button of monitorToggles.querySelectorAll('[data-scsp-slot]')) {
       const slot = Number(button.dataset.scspSlot);
       if (Number.isInteger(slot)) button.classList.toggle('is-key-on', Boolean(state.keyOnMask & (1 << slot)));
@@ -318,6 +322,8 @@ const audioPreferences = createAudioPreferences();
 const effectSettings = audioPreferences.getEffect();
 let effectsChain = null;
 let masterBoost = null;
+const scspSlotPanel = document.getElementById('scspSlotPanel');
+const scspSlotView = mountScspSlotView(scspSlotPanel);
 const vsuVoicePanel = document.getElementById('vsuVoicePanel');
 const vsuVoiceView = mountVsuVoiceView(vsuVoicePanel);
 const spcPanel = document.getElementById('spcInfoPanel');
@@ -3316,11 +3322,11 @@ function updatePlaybackButtons(state = {}) {
       tab.disabled = true;
       tab.title = '';
     }
-    operatorInfoTab.disabled = !songPlayer?.watchVoice;
+    operatorInfoTab.disabled = !hasConsoleSoundChipView();
     sampleTab.textContent = 'Sample Explorer';
     for (const button of [exportAllTfiButton, exportAllVgiButton, exportLilyPondButton,
       document.getElementById('showSheetMusicButton'), document.getElementById('exportMusicSheetButton')]) button.disabled = true;
-    if (!(songPlayer?.watchVoice && operatorInfoTab.ariaSelected === 'true') && !isLibraryOrSettingTab() && parsedOutputTab.ariaSelected !== 'true' && (exportTab.disabled || exportTab.ariaSelected !== 'true')) setOutputTab('parsed-output');
+    if (!(hasConsoleSoundChipView() && operatorInfoTab.ariaSelected === 'true') && !isLibraryOrSettingTab() && parsedOutputTab.ariaSelected !== 'true' && (exportTab.disabled || exportTab.ariaSelected !== 'true')) setOutputTab('parsed-output');
   }
   if (songPlayer) refreshSong();
 }
@@ -4352,7 +4358,10 @@ function releaseSongOutput(context) {
   if (effectsChain?.context === context) releaseEffectsChain();
   if (masterBoost?.context === context) {masterBoost.disconnect(); masterBoost = null;}
 }
-function loadConsoleModule() {return import('./console_songs.js?v=keys-1');}
+function hasConsoleSoundChipView() {
+  return Boolean(songPlayer?.watchVoice || songPlayer?.chip === 'SCSP');
+}
+function loadConsoleModule() {return import('./console_songs.js?v=slots-1');}
 
 async function prepareConsoleTrack(song) {
   const module = await loadConsoleModule();
@@ -5067,7 +5076,7 @@ function setOutputTab(tabName) {
     if (exportTab.disabled) tabName = 'parsed-output';
   } else if (tabName !== 'playlist' && tabName !== 'setting') {
     if (spcView.active && !['operator-info', 'parsed-output', 'samples', 'noteish', 'sheet-music'].includes(tabName)) tabName = 'parsed-output';
-    if (!currentBuffer && !spcView.active && !(songPlayer?.watchVoice && tabName === 'operator-info')) tabName = 'parsed-output';
+    if (!currentBuffer && !spcView.active && !(hasConsoleSoundChipView() && tabName === 'operator-info')) tabName = 'parsed-output';
     if (currentChipKind === 'pokey' && !['operator-info', 'parsed-output'].includes(tabName)) tabName = 'operator-info';
     if (!(['mixed','okim6295','qsound'].includes(currentChipKind) && tabName === 'operator-info' && operatorInfoTab.dataset?.noMonitor === 'false') && !(tabName === 'tfi-info' && currentBuffer && (tfiInfoTab.dataset?.instrumentKind || currentChipKind === 'gameboy')) && !(sbi && tabName === 'tfi-info' && currentBuffer && !(noteishHeader[currentChipKind+'Clock'] & 0xc0000000)) && !((["ymf278b","wonderswan"].includes(currentChipKind) || (["segapcm", "ym2151", "okim6258"].includes(currentChipKind) && (noteishHeader.segaPcmClock || noteishHeader.okim6258Clock))) && tabName === "samples") && !(tabName === "sheet-music" && currentBuffer && (midiExportAvailable || (currentChipKind === 'ymf262' && !(noteishHeader.ymf262Clock & 0xc0000000)))) && ((["qsound", "mixed", "okim6295", "okim6258", "segapcm"].includes(currentChipKind) && tabName !== "parsed-output") || (["msx","wonderswan","huc6280","gameboy","nes","ymf278b","ymf262"].includes(currentChipKind) && !(['gameboy','nes'].includes(currentChipKind) && tabName === 'operator-info') && !["parsed-output", "noteish"].includes(tabName)) || (currentChipKind === "ay8910" && !["operator-info", "parsed-output", "noteish"].includes(tabName)) || ((currentChipKind === "ym2413" || isOpl(currentChipKind)) && !["operator-info", "parsed-output", "noteish"].includes(tabName)) || (currentChipKind === "ym2151" && !["operator-info", "parsed-output", "noteish", "tfi-info"].includes(tabName)))) {
       setStatus('Analysis and instrument editing: Support coming soon.');
@@ -5128,12 +5137,14 @@ function setOutputTab(tabName) {
     String(tabName === "noteish")
   );
   noteishTab.tabIndex = tabName === "noteish" ? 0 : -1;
+  scspSlotPanel.hidden = !(isOperatorInfo && songPlayer?.chip === 'SCSP');
+  if (!scspSlotPanel.hidden) scspSlotView.update(songPlayer.read());
   vsuVoicePanel.hidden = !(isOperatorInfo && songPlayer?.watchVoice);
   vsuVoiceView.show(songPlayer?.watchVoice ? songPlayer : null);
-  operatorInfoPanel.hidden = !isOperatorInfo || spcView.active || !vsuVoicePanel.hidden;
+  operatorInfoPanel.hidden = !isOperatorInfo || spcView.active || !vsuVoicePanel.hidden || !scspSlotPanel.hidden;
   const spcVoiceVisible = isOperatorInfo && spcView.active;
   document.getElementById('spcVoicePanel').hidden = !spcVoiceVisible;
-  operatorInfoTab.setAttribute('aria-controls', spcView.active ? 'spcVoicePanel' : songPlayer?.watchVoice ? 'vsuVoicePanel' : 'operatorInfoPanel');
+  operatorInfoTab.setAttribute('aria-controls', spcView.active ? 'spcVoicePanel' : songPlayer?.watchVoice ? 'vsuVoicePanel' : songPlayer?.chip === 'SCSP' ? 'scspSlotPanel' : 'operatorInfoPanel');
   spcView.setVoiceVisible(spcVoiceVisible);
   if (isOperatorInfo) requestChannelMonitorRender();
   parsedOutputPanel.hidden = tabName !== "parsed-output";

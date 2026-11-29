@@ -26,20 +26,20 @@
       "sha256": "2d2e9213c170a9866c616fa85b6da993a6724e10befc61f468ed9bfb84c4691c"
     },
     "scripts/build_scsp_ssf_wasm.sh": {
-      "bytes": 1429,
-      "sha256": "6c1a2fcfbe54f022319e9f0e73aa7d02edf45eab06e9f07c43099c17d028fe53"
+      "bytes": 1452,
+      "sha256": "fdb0d3ae92d87cf6e7f5542fb5d70d83da9e0ebd649cc0b8877ef8632a9f821c"
     },
     "scripts/scsp_ssf_artifacts.mjs": {
-      "bytes": 7572,
-      "sha256": "938d76c7bb0ff23e3d4f21d5dd3bbbedc88667339e22f26774ee666ad1ad3a06"
+      "bytes": 7595,
+      "sha256": "e38c887e9007ce1dac1774736ce9741e21e4c99237c2818e1706a2f83ae7877d"
     },
     "tetorica_src/native/scsp_ssf/scsp_ssf.cpp": {
-      "bytes": 14906,
-      "sha256": "511af3e019973123c137dabb6a279820973d671d31f739ba4333442ceb629d99"
+      "bytes": 15155,
+      "sha256": "0ec2b04785cae00feb1ba31960559cb5d986ddc64881267705f3d7be3213dca6"
     },
     "tetorica_src/native/scsp_ssf/scsp_ssf.h": {
-      "bytes": 1161,
-      "sha256": "d7add471c5ea1a57c089caf2316e5e994be9b916acf934257628e9488668199b"
+      "bytes": 1216,
+      "sha256": "2c73122fe137f20468c3ac19589e91f7e492e7629deefe90e7d552d12e9caba9"
     },
     "third_party/atari-audio/LICENSE": {
       "bytes": 1070,
@@ -135,8 +135,8 @@
     }
   },
   "output": {
-    "bytes": 250272,
-    "sha256": "7ee937a5d9c9f01428096909b17cee0e0842f143bf3de68fe54cffbd69c101ee"
+    "bytes": 250347,
+    "sha256": "b13d3975756276b0ad6d427d690d9b04d51fc0de97fdfea431a9fbce572d79a6"
   },
   "notices": {
     "bytes": 5438,
