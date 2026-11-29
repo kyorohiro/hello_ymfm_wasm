@@ -873,6 +873,31 @@ try {
     console.log('OKIM6258 last-hit waveform follows playback and paused forward/backward seeks');
   }
   {
+    const header = Buffer.alloc(256);
+    header.write('Vgm '); header.writeUInt32LE(0x171,8); header.writeUInt32LE(0xcc,0x34);
+    header.writeUInt32LE(3579545,0x58); header.writeUInt32LE(5*44100,0x18);
+    const block = value => [0x67,0x66,0x88,40,0,0,0,32,0,0,0,0,0,0,0,...Array(32).fill(value)];
+    const playHit = [0x5c,7,0xb0];
+    const commands = [...block(0x17),0x5c,8,1,0x5c,17,0x80,0x5c,18,255,...playHit,
+      ...Array(60).fill(0x62),...block(0x89),...Array(60).fill(0x62),...playHit,...Array(180).fill(0x62),0x66];
+    const buffer = Buffer.concat([header,Buffer.from(commands)]);
+    buffer.writeUInt32LE(buffer.length-4,4);
+    await page.locator('#fileInput').setInputFiles({name:'y8950-replaced.vgm',mimeType:'application/octet-stream',buffer});
+    await page.locator('#operatorInfoTab').click();
+    await page.locator('#chipMonitorTabs').getByRole('tab',{name:'Y8950 ADPCM'}).click();
+    const panel = page.locator('.y8950-adpcm-monitor'), wave = panel.locator('canvas');
+    assert(await wave.isHidden());
+    await panel.locator('summary').click();
+    await play.click(); await wave.waitFor(); await pause.click();
+    const first = await wave.evaluate(c => c.toDataURL());
+    await movePosition(3);
+    await page.waitForFunction(image => document.querySelector('.y8950-adpcm-monitor canvas').toDataURL()!==image,first);
+    await movePosition(1.5);
+    await page.waitForFunction(image => document.querySelector('.y8950-adpcm-monitor canvas').toDataURL()===image,first);
+    await stop.click();
+    console.log('Y8950 external waveform follows start-time memory through replacement and paused seeks');
+  }
+  {
     const upload = amplitude => [0x67,0x66,0xc1,5,0,0,0,0,0x35,amplitude,amplitude,0xff];
     const commands = [...upload(0x88),0xb1,7,0xc2,0xb1,0,0xff,0xb1,6,0x35,0xb1,5,0x35,0xb1,3,8,0xb1,1,0xa4,0xb1,8,0xfb,
       ...Array(120).fill(0x62),0xb1,8,0xff,...upload(0xe0),0xb1,8,0xfb,...Array(180).fill(0x62),0x66];
