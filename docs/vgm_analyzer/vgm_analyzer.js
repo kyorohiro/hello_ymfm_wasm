@@ -13,7 +13,7 @@ import {mountK054539Monitor} from './k054539_monitor.js';
 import {mountK053260Monitor} from './k053260_monitor.js';
 import {mountC352Monitor} from './c352_monitor.js';
 import {mountC140Monitor} from './c140_monitor.js';
-import {mountRf5c68Monitor} from './rf5c68_monitor.js';
+import {mountRf5cWaveMonitor} from './rf5c68_monitor.js';
 import {mountOkiInstruments} from './oki6295_instruments.js';
 import {mountQSoundInstruments} from './qsound_instruments.js';
 import {mountScspSlotView,mountSpuVoiceView,mountSidVoiceView} from './scsp_slot_view.js';
@@ -1341,9 +1341,6 @@ function ensureChannelMonitorRenderTimer() {
     if (document.hidden || operatorInfoPanel.hidden) return;
     if (currentChipKind === 'nes' && nesMonitorRoot.isConnected && !nesMonitorRoot.closest('[hidden]')) {
       nesVoiceView.render(timelineSelectionPending ? (seekSelection ?? songTimeline.selected()) : playbackHeadSample(), loopCheckbox.checked);
-    }
-    if (noteishHeader.rf5c68Clock && rf5c68Root.isConnected && !rf5c68Root.closest('[hidden]')) {
-      rf5c68Monitor.render(timelineSelectionPending && seekSelection !== null ? seekSelection : playbackHeadSample(),loopCheckbox.checked);
     }
     for (const monitor of cursorMonitors) {
       if (!monitor.root.closest('[hidden]')) monitor.render(timelineSelectionPending && seekSelection !== null ? seekSelection : playbackHeadSample(),loopCheckbox.checked);
@@ -3895,7 +3892,6 @@ async function loadTrackFile(file, preserveEditor, requestedAt, progress) {
   for (const id of ['exportAllSbiButton', 'exportSbiButton', 'exportSnapshotSbiButton']) document.getElementById(id).disabled = true;
   cursorMonitors = [];
   townsVoice.update([], 'ym3438');
-  rf5c68Monitor.load(null);
   okiMonitor.load(null);
   qsoundMonitor.load(null);
   nesVoiceView.load(null);
@@ -4804,9 +4800,6 @@ exportOpmButton.addEventListener('click', () => {
   setStatus('Exported Snapshot OPM: current tones from all 8 channels. Importer support for LFO/noise varies.');
 });
 let cursorMonitors = [];
-const rf5c68Root = document.createElement('section');
-rf5c68Root.id = 'rf5c68Monitor';
-const rf5c68Monitor = mountRf5c68Monitor(rf5c68Root);
 const pokeyMonitorRoot = document.createElement('section');
 pokeyMonitorRoot.id = 'pokeyMonitor';
 chipMonitorStorage.append(pokeyMonitorRoot);
@@ -5083,10 +5076,15 @@ function configureChipMonitorTabs(vgm) {
     add('YM3438', monitor.root);
   }
   if (kind === 'mixed' && has('rf5c68')) {
-    rf5c68Monitor.load(currentBuffer);
-    add('RF5C68',rf5c68Root);
+    const wave = mountRf5cWaveMonitor(document.createElement('section'),currentBuffer,'rf5c68');
+    cursorMonitors.push(wave);
+    add('RF5C68',wave.root);
   }
-  if (kind === 'ym2612' && currentHasPcm) add('RF5C164', pcm);
+  if (kind === 'ym2612' && currentHasPcm) {
+    const wave = mountRf5cWaveMonitor(document.createElement('section'),currentBuffer,'rf5c164');
+    cursorMonitors.push(wave);
+    add('RF5C164',wave.root,pcm);
+  }
   if (kind === 'ay8910') add(noteishHeader.ay8910Type === 0x10 ? 'YM2149' : 'AY-3-8910', ayMonitorRoot);
   if (kind === 'ym2413' || (kind === 'ay8910' && has('ym2413'))) add('YM2413', ym2413MonitorRoot);
   if (isOpl(kind)) add(kind.toUpperCase(), oplMonitorRoot);

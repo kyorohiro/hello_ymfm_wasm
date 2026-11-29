@@ -5,7 +5,8 @@ import {createRf5c164Monitor,applyRf5c164Write,describeRf5c164Monitor} from './r
 
 // Replay the chip writes up to the audible sample. Keep one RAM image even for
 // tracks that repeatedly upload different instruments to the same address.
-export function createRf5c68Cursor(buffer) {
+export function createRf5cWaveCursor(buffer,chip) {
+  const write = chip+'-write', data = chip+'-data', memoryWrite = chip+'-memory-write';
   let state, ram, present, revision = 0;
   const cursor = createPcmMonitorCursor(buffer,() => {
     state = createRf5c164Monitor();
@@ -13,9 +14,9 @@ export function createRf5c68Cursor(buffer) {
     present = new Uint8Array(65536);
     revision++;
   },(event,next,parser) => {
-    if (!event.chipIndex && event.type === 'rf5c68-write') {
+    if (!event.chipIndex && event.type === write) {
       applyRf5c164Write(state,event.register,event.value,next,parser.position);
-    } else if (!event.chipIndex && (event.type === 'rf5c68-data' || event.type === 'rf5c68-memory-write')) {
+    } else if (!event.chipIndex && (event.type === data || event.type === memoryWrite)) {
       const offset = (state.ramBank << 12) | event.offset;
       const bytes = event.data ?? Uint8Array.of(event.value);
       ram.set(bytes,offset); present.fill(1,offset,offset+bytes.length); revision++;
@@ -43,11 +44,12 @@ export function createRf5c68Cursor(buffer) {
   };
 }
 
-export function mountRf5c68Monitor(root) {
-  root.innerHTML = '<div class="fm-channels" role="group" aria-label="Inspect RF5C68 channel"></div><p></p><canvas width="640" height="96" style="max-width:100%" aria-label="Wave RAM from sample start"></canvas><small></small>';
+export function mountRf5cWaveMonitor(root,buffer,chip) {
+  root.id = chip+'WaveMonitor';
+  root.innerHTML = '<div class="fm-channels" role="group" aria-label="Inspect '+chip.toUpperCase()+' channel"></div><p></p><canvas width="640" height="96" style="max-width:100%" aria-label="Wave RAM from sample start"></canvas><small></small>';
   const group = root.querySelector('div'), info = root.querySelector('p');
   const canvas = root.querySelector('canvas'), caption = root.querySelector('small');
-  let cursor, selected = 0, waveKey, ready = false;
+  let cursor = createRf5cWaveCursor(buffer,chip), selected = 0, waveKey, ready = false;
   const buttons = Array.from({length:8},(_,i) => {
     const button = document.createElement('button');
     button.type = 'button'; button.textContent = 'CH'+(i+1);
@@ -73,13 +75,13 @@ export function mountRf5c68Monitor(root) {
     caption.textContent = wave.length ? 'Wave RAM · '+wave.length+' bytes from '+hex(ch.startAddress) : 'No sample bytes before the loop marker or unwritten RAM.';
   }
   return {
-    load(buffer) {cursor = buffer ? createRf5c68Cursor(buffer) : null; selected = 0; waveKey = null; ready = false;},
+    root,
     render(position,looping) {
       if (!cursor) return;
       try {
         ready = cursor.seek(Math.max(0,Math.floor(position)),looping);
         if (ready) {canvas.hidden = false; display();}
-        else {info.textContent = 'Reading RF5C68 commands…'; canvas.hidden = true; caption.textContent = ''; waveKey = null;}
+        else {info.textContent = 'Reading '+chip.toUpperCase()+' commands…'; canvas.hidden = true; caption.textContent = ''; waveKey = null;}
       } catch (error) {cursor = null; ready = false; info.textContent = error.message; canvas.hidden = true; caption.textContent = '';}
     }
   };
