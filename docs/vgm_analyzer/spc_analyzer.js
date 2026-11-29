@@ -70,18 +70,32 @@ export function mountSpcAnalyzer({root, voiceRoot, getAudioContext, getMasterVol
   const muteGroup = element('details', undefined, voiceRoot);
   element('summary', 'Channel on / off', muteGroup);
   const muteControls = element('div', undefined, muteGroup); muteControls.className = 'monitor-toggles';
-  const toggles = Array.from({length:8}, (_, channel) => {
-    const button = element('button', `Voice ${channel + 1}`, muteControls); button.type = 'button';
-    button.className = 'channel-toggle';
-    button.setAttribute('aria-pressed', 'true');
-    button.addEventListener('click', () => {
-      const bit = 1 << channel; state.muteMask ^= bit;
-      button.setAttribute('aria-pressed', String(!(state.muteMask & bit)));
-      button.classList.toggle('is-muted', Boolean(state.muteMask & bit));
-      void perform(async () => {if (runtime) await runtime.setMuteMask(state.muteMask);});
-    });
-    return button;
+  const dockControls = element('fieldset');
+  element('legend', 'S-DSP', dockControls);
+  const toggles = Array.from({length:8}, (_, index) => {
+    const pair = [element('button', 'Voice ' + (index + 1), muteControls), element('button', 'CH' + (index + 1), dockControls)];
+    for (const button of pair) {
+      button.type = 'button';
+      button.className = 'channel-toggle';
+      button.onclick = () => {
+        if (!state.active) return;
+        state.muteMask ^= 1 << index;
+        renderMuteControls();
+        emit();
+        void perform(async () => {if (runtime) await runtime.setMuteMask(state.muteMask);});
+      };
+    }
+    return pair;
   });
+  function renderMuteControls() {
+    toggles.forEach((pair, index) => {
+      const muted = Boolean(state.muteMask & (1 << index));
+      for (const button of pair) {
+        button.setAttribute('aria-pressed', String(!muted));
+        button.classList.toggle('is-muted', muted);
+      }
+    });
+  }
   const actions = element('div', undefined, root); actions.className = 'actions';
   const capture = element('button', 'Capture BRR samples', actions); capture.type = 'button';
   const scan = element('button', 'Scan all SRCNs', actions); scan.type = 'button';
@@ -342,6 +356,7 @@ export function mountSpcAnalyzer({root, voiceRoot, getAudioContext, getMasterVol
   scan.addEventListener('click', () => {void perform(() => captureSamples(undefined, {scanAll:true}));});
   extract.addEventListener('click', () => {void perform(() => captureSamples([Number(source.value)]));});
   return {
+    dockControls,
     get active() {return state.active;}, get state() {return {...state};},
     get outputNode() {return output;}, get audioContext() {return runtime?.audioContext;},
     setVoiceVisible(value) {
@@ -359,10 +374,10 @@ export function mountSpcAnalyzer({root, voiceRoot, getAudioContext, getMasterVol
       channel = 0; voices = readSnesVoices(next); voicePosition = null; renderVoice();
       stem = name.replace(/\.[^.]+$/, '').replace(/[^\p{L}\p{N} _.-]/gu, '_') || 'sample';
       state = {active:true, playing:false, paused:false, busy:false, positionSeconds:0, durationSeconds:Math.max(1, Math.min(3600, next.metadata.durationSeconds || 180)), muteMask:0};
-      for (const button of toggles) {button.setAttribute('aria-pressed', 'true'); button.classList.remove('is-muted');}
+      renderMuteControls();
       emit(); await captureSamples(); return next;
     },
-    async clear() {const current = ++revision; cancelCapture(); resetWaveform(); state.active = false; await closeAudio(); if (current !== revision) return; parsed = null; samples.replaceChildren(); emit();},
+    async clear() {dockControls.remove(); const current = ++revision; cancelCapture(); resetWaveform(); state.active = false; await closeAudio(); if (current !== revision) return; parsed = null; samples.replaceChildren(); emit();},
     async play() {
       stopPreview(); const current = revision, synth = await ready();
       if (current !== revision) return;

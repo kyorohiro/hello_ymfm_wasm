@@ -846,6 +846,12 @@ function createDockButtonAppender(root, chip) {
 
 function renderMonitorToggles() {
   ensureMonitorToggleHandler();
+  if (currentChipKind === 'snes') {
+    if (spcView.active) {
+      if (spcView.dockControls.parentNode !== monitorToggles) monitorToggles.replaceChildren(spcView.dockControls);
+    } else monitorToggles.replaceChildren();
+    return;
+  }
   monitorToggles.innerHTML = "";
   const append = createDockButtonAppender(monitorToggles,currentChipKind);
   if (['sid','vsu','scsp','spu'].includes(currentChipKind)) {
@@ -3981,7 +3987,7 @@ async function loadTrackFile(file, preserveEditor, requestedAt, progress) {
       parsedOutputTab.disabled = false;
       lastParseInfo = {type:'tetorica-spc-info', sourceFile:file.name, metadata:parsed.metadata, cpu:parsed.cpu, warnings:parsed.warnings};
       tfiInfo.loadVgm(null); opmInfo.loadVgm(null);
-      monitorToggles.replaceChildren();
+      renderMonitorToggles();
       updatePlaybackButtons(); setOutputTab(previousSpcTab ?? selectedOutputTab());
       setStatus(`Loaded ${file.name} (SPC). Open SoundChip for voice settings or SPC / BRR for samples.`);
     } catch (error) {await spcView.clear(); updatePlaybackButtons(); reportPlaybackError(error); setStatus(`SPC: ${error.message}`);}
