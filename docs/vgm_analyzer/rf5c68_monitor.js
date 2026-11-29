@@ -1,44 +1,29 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {Ym2612VGM} from '../js/ym2612vgm.js';
+import {createPcmMonitorCursor} from './pcm_monitor_cursor.js';
 import {drawWave} from '../synth-cps1/sample-view.js';
 import {createRf5c164Monitor,applyRf5c164Write,describeRf5c164Monitor} from './rf5c164_monitor.js';
 
 // Replay the chip writes up to the audible sample. Keep one RAM image even for
 // tracks that repeatedly upload different instruments to the same address.
 export function createRf5c68Cursor(buffer) {
-  let parser, state, ram, present, next, loopStart, lastTarget, revision = 0;
-  function reset() {
-    parser = new Ym2612VGM(buffer,{logger:null});
+  let state, ram, present, revision = 0;
+  const cursor = createPcmMonitorCursor(buffer,() => {
     state = createRf5c164Monitor();
     ram = new Uint8Array(65536);
     present = new Uint8Array(65536);
-    next = 0; loopStart = -1; lastTarget = -1; revision++;
-  }
-  reset();
+    revision++;
+  },(event,next,parser) => {
+    if (!event.chipIndex && event.type === 'rf5c68-write') {
+      applyRf5c164Write(state,event.register,event.value,next,parser.position);
+    } else if (!event.chipIndex && (event.type === 'rf5c68-data' || event.type === 'rf5c68-memory-write')) {
+      const offset = (state.ramBank << 12) | event.offset;
+      const bytes = event.data ?? Uint8Array.of(event.value);
+      ram.set(bytes,offset); present.fill(1,offset,offset+bytes.length); revision++;
+    }
+  });
   return {
     get state() {return state;}, get revision() {return revision;},
-    seek(target,looping=false,budget=32768) {
-      if (target < lastTarget) reset();
-      lastTarget = target;
-      while (next <= target) {
-        if (parser.ended) {
-          if (!looping || loopStart < 0 || next <= loopStart) break;
-          parser.position = parser.header.loopOffset; parser.ended = false;
-        }
-        if (budget-- <= 0) return false;
-        if (parser.hasLoop() && parser.position === parser.header.loopOffset) loopStart = next;
-        const event = parser.step();
-        if (event.type === 'wait') next += event.samples;
-        else if (!event.chipIndex && event.type === 'rf5c68-write') {
-          applyRf5c164Write(state,event.register,event.value,next,parser.position);
-        } else if (!event.chipIndex && (event.type === 'rf5c68-data' || event.type === 'rf5c68-memory-write')) {
-          const offset = (state.ramBank << 12) | event.offset;
-          const bytes = event.data ?? Uint8Array.of(event.value);
-          ram.set(bytes,offset); present.fill(1,offset,offset+bytes.length); revision++;
-        }
-      }
-      return true;
-    },
+    seek:cursor.seek,
     waveform(start,width) {
       let length = 0;
       while (length < ram.length) {

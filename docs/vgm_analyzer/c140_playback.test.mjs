@@ -59,3 +59,29 @@ test('two C140s keep ROM, stereo and channel mutes independent in rendered VGM',
     assert.equal(Math.sign(wav.readInt16LE(46+64*4)),right);
   }
 });
+
+test('inspection follows per-chip ROM, latched addresses and natural voice ends through a backward seek', async () => {
+  const {createC140Cursor} = await import('./c140_monitor.js');
+  const commands=[];
+  for (let chip=0;chip<2;chip++) {
+    commands.push(0x67,0x66,0x8d,12,0,0,chip<<7,4,0,0,0,0,0,0,0,
+      ...Array(4).fill(chip ? 0xe1 : 0x21));
+    const write=(reg,value)=>commands.push(0xd4,(chip<<7)|(reg>>8),reg&255,value);
+    voice(write,23,true,0,chip ? 0x98 : 0x80);
+    write(23*16+9,2); // Programmed for the next trigger.
+  }
+  commands.push(0x61,100,0,0x66);
+  const vgm=Buffer.alloc(256+commands.length);
+  vgm.write('Vgm ');vgm.writeUInt32LE(0x161,8);vgm.writeUInt32LE(204,0x34);
+  vgm.writeUInt32LE(12288000+0x40000000,0xa8);vgm.set(commands,256);
+  for(let chip=0;chip<2;chip++) {
+    const cursor=createC140Cursor(vgm,chip);
+    for(const frame of [1,20,1]) {
+      while(!cursor.seek(frame,false,3)) { /* resume bounded scan */ }
+      const {voices,sampleAt,regs}=cursor.state;
+      assert.equal(voices[23].end,4);
+      assert.equal(voices[23].playing,frame===1 || chip===1);
+      assert.equal(sampleAt(1,regs[23*16+5]),chip ? -320 : 33*256);
+    }
+  }
+});

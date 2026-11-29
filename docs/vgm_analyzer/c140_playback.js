@@ -28,13 +28,10 @@ const compressed = Int16Array.from({length:256}, (_, byte) => {
   return byte & 128 ? -sample : sample;
 });
 
-export function createC140Playback(clock, banking = 0) {
+export function createC140State(banking = 0) {
   if (banking !== 0 && banking !== 1) throw new Error('Unsupported C140 banking type: '+banking);
-  // Old VGM logs store the sample rate; libvgm maps 21390 to the Namco crystal.
-  const crystal = clock === 21390 ? 12288000 : clock < 1000000 ? clock * 576 : clock;
   const capacity = banking === 0 ? 0x100000 : 0x200000;
   const regs = new Uint8Array(512);
-  const muted = new Uint8Array(24);
   const voices = Array.from({length:24}, () => ({playing:false}));
   let rom = new Uint8Array();
   let romMask = 0;
@@ -61,13 +58,36 @@ export function createC140Playback(clock, banking = 0) {
     if (offset < size) rom.set(bytes.subarray(0,size-offset),offset);
   }
 
+  function baseAddress(bank,start) {
+    const raw = (bank << 16) | start;
+    return (raw & 0x7ffff) + (banking ? (raw & 0x300000) >> 1 : (raw & 0x200000) >> 2);
+  }
+  function sampleAt(address,mode) {
+    const byte = rom[address & romMask] ?? 255;
+    return mode & 8 ? compressed[byte] : ((byte << 24) >> 16);
+  }
+  return {regs,voices,word,baseAddress,sampleAt,writeRegister,loadSampleMemory,
+    get hasRom() {return rom.length > 0;},
+    clearSampleMemory() {rom = new Uint8Array();}
+  };
+}
+
+export function c140SampleRate(clock) {
+  // Old VGM logs store the sample rate; libvgm maps 21390 to the Namco crystal.
+  const crystal = clock === 21390 ? 12288000 : clock < 1000000 ? clock * 576 : clock;
+  return crystal/288;
+}
+
+export function createC140Playback(clock, banking = 0) {
+  const state = createC140State(banking);
+  const {regs,voices,word,baseAddress,sampleAt,writeRegister,loadSampleMemory,clearSampleMemory} = state;
+  const muted = new Uint8Array(24);
   function processFrames(frames) {
     const left = new Float32Array(frames), right = new Float32Array(frames);
     for (let ch=0; ch<24; ch++) {
       const v = voices[ch], reg = ch*16, step = word(reg+2);
-      if (!v.playing || !step || !rom.length) continue;
-      const raw = (regs[reg+4] << 16) | v.start;
-      const base = (raw & 0x7ffff) + (banking ? (raw & 0x300000) >> 1 : (raw & 0x200000) >> 2);
+      if (!v.playing || !step || !state.hasRom) continue;
+      const base = baseAddress(regs[reg+4],v.start);
       const mode = regs[reg+5];
       for (let i=0; i<frames; i++) {
         v.fraction += step;
@@ -79,9 +99,8 @@ export function createC140Playback(clock, banking = 0) {
           v.position = v.loop-v.start;
         }
         if (advance) {
-          const byte = rom[(base+v.position) & romMask] ?? 255;
           v.previous = v.sample;
-          v.sample = mode & 8 ? compressed[byte] : ((byte << 24) >> 16);
+          v.sample = sampleAt(base+v.position,mode);
         }
         if (!muted[ch]) {
           const sample = v.previous + Math.floor((v.sample-v.previous)*v.fraction/65536);
@@ -92,9 +111,8 @@ export function createC140Playback(clock, banking = 0) {
     }
     return {left,right};
   }
-  function clearSampleMemory() { rom = new Uint8Array(); }
   return {
-    c140Target:{writeRegister,loadSampleMemory}, processFrames, sampleRate:() => crystal/288,
+    c140Target:{writeRegister,loadSampleMemory}, processFrames, sampleRate:() => c140SampleRate(clock),
     reset(){ regs.fill(0); for (const voice of voices) voice.playing = false; },
     setChannelMuted(ch,value){
       if (!Number.isInteger(ch) || ch<0 || ch>=24) throw new RangeError('Invalid C140 channel');
