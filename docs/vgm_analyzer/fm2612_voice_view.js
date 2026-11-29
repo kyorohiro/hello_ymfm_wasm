@@ -88,7 +88,7 @@ export function mountFm2612VoiceView(root, openInstrument) {
     paint(routing, routes[channel.algorithm], highlight);
     paint(feedback, 'Feedback ' + channel.feedback, highlight);
     const stereo = chip !== 'ym2203';
-    const dacChannel = chip === 'ym2612' && index === 5;
+    const dacChannel = ['ym2612','ym3438'].includes(chip) && index === 5;
     const ch3 = index === 2;
     const mode = [channel.specialMode && '3-slot', channel.csm && 'CSM'].filter(Boolean).join(' + ') || 'Normal';
     const pan = (channel.panLeft ? 'L' : '–') + (channel.panRight ? 'R' : '–');
@@ -101,7 +101,7 @@ export function mountFm2612VoiceView(root, openInstrument) {
     showStatus('LFO rate', stereo ? channel.lfo & 7 : null, highlight);
     showStatus('CH3 mode', ch3 ? mode : null, highlight);
     showStatus('DAC', dacChannel ? (channel.dacEnabled ? 'On' : 'Off') : null, highlight);
-    showStatus('DAC byte', dacChannel ? channel.dacValue : null, highlight);
+    showStatus('DAC byte', dacChannel && chip === 'ym2612' ? channel.dacValue : null, highlight);
     open.disabled = dacChannel && channel.dacEnabled;
     open.title = open.disabled ? 'CH6 is playing DAC samples' : '';
     const pitchColumns = columns.length - 2;

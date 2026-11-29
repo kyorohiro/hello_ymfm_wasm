@@ -344,8 +344,8 @@ pre { border: 1px solid var(--line); border-radius: 7px; background: #fffaf1; co
 }
 .channel-toggle[data-scsp-slot].is-key-on::before { background: currentColor; }
 
-#fm2612Voice { margin-bottom: 16px; }
-#fm2612Voice p { margin: 8px 0; }
+:is(#fm2612Voice, #ym3438Voice) { margin-bottom: 16px; }
+:is(#fm2612Voice, #ym3438Voice) p { margin: 8px 0; }
 .fm-channels button[aria-pressed="true"] { background: var(--red-enamel); color: white; }
 .fm-channel-detail canvas { display: block; width: 100%; height: 128px; background: #241d19; }
 .fm-operator-values { overflow-x: auto; margin-block: 8px; }
@@ -363,7 +363,7 @@ pre { border: 1px solid var(--line); border-radius: 7px; background: #fffaf1; co
 .fm-channels button::before { content: ""; display: inline-block; width: .6rem; height: .6rem; margin-right: 5px; border: 1px solid #897d73; border-radius: 50%; background: #ddd4ca; transition: background-color .25s; }
 .fm-channels button.is-key-on::before { background: #7ddd86; border-color: #306a3d; }
 .fm-channels button.is-key-on::before { transition-duration: 0s; }
-#fm2612Voice [hidden] { display: none; }
+:is(#fm2612Voice, #ym3438Voice) [hidden] { display: none; }
 .fm-channel-detail { min-width: 0; }
 
 .fm-operator-values .op-key-on {font-weight:700;color:#174b26;box-shadow:inset 3px 0 #429553}

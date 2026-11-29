@@ -1,3 +1,4 @@
+import {createPcmMonitorCursor} from './pcm_monitor_cursor.js';
 import {mountSegaPcmMonitor} from './segapcm_monitor.js';
 import {mountWonderSwanMonitor} from './wonderswan_monitor.js';
 import {mountMsm5205Monitor} from './msm5205_monitor.js';
@@ -2614,7 +2615,7 @@ function applyYm2612WriteToMonitor(port, register, value, channels = channelMoni
     const channel = decodeKeyOnChannel(value);
     if (channel !== null) {
       const wasKeyOn = channels[channel].keyOn;
-      beginNoteishOnset(channels[channel], wasKeyOn, (value >> 4) & 15);
+      if (channels === channelMonitor) beginNoteishOnset(channels[channel], wasKeyOn, (value >> 4) & 15);
       channels[channel].keyMask = (value >> 4) & 15;
       channels[channel].keyOn = ((value >> 4) & 0x0f) !== 0;
       channels[channel].changedAt.keyOn = now;
@@ -2645,7 +2646,7 @@ function applyYm2612WriteToMonitor(port, register, value, channels = channelMoni
   if (register >= 0xa0 && register <= 0xa2) {
     const channel = channelBase + (register - 0xa0);
     const state = channels[channel];
-    settleNoteishOnset(state);
+    if (channels === channelMonitor) settleNoteishOnset(state);
     state.block = high[0] >> 3;
     state.fnum = ((high[0] & 7) << 8) | value;
     state.changedAt.block = now;
@@ -2702,7 +2703,7 @@ function applyYm2612WriteToMonitor(port, register, value, channels = channelMoni
     return;
   }
 
-  if (kind === 'ym2612' && port === 0 && register === 0x2b && channels[5]) {
+  if ((kind === 'ym2612' || kind === 'ym3438') && port === 0 && register === 0x2b && channels[5]) {
     channels[5].dacEnabled = (value & 0x80) !== 0;
     channels[5].changedAt.dacEnabled = now;
     requestChannelMonitorRender();
@@ -3888,6 +3889,7 @@ async function loadTrackFile(file, preserveEditor, requestedAt, progress) {
   exportAllOpmButton.disabled = exportOpmButton.disabled = true;
   for (const id of ['exportAllSbiButton', 'exportSbiButton', 'exportSnapshotSbiButton']) document.getElementById(id).disabled = true;
   cursorMonitors = [];
+  townsVoice.update([], 'ym3438');
   rf5c68Monitor.load(null);
   okiMonitor.load(null);
   qsoundMonitor.load(null);
@@ -4711,6 +4713,31 @@ const chipMonitorStorage = document.getElementById('chipMonitorStorage');
 const chipMonitorTabs = document.getElementById('chipMonitorTabs');
 const chipMonitorPanels = document.getElementById('chipMonitorPanels');
 const opnMonitorRoot = document.getElementById('opnMonitor');
+const townsVoiceRoot = document.getElementById('fm2612Voice').cloneNode(true);
+townsVoiceRoot.id = 'ym3438Voice';
+townsVoiceRoot.querySelector('.noteish-help').textContent = 'FM register settings at the playback position.';
+townsVoiceRoot.querySelector('[data-fm-open]').hidden = true;
+const townsVoice = mountFm2612VoiceView(townsVoiceRoot);
+function createTownsMonitor(buffer) {
+  const root = document.createElement('div');
+  root.append(townsVoiceRoot);
+  let channels, high, dirty;
+  const cursor = createPcmMonitorCursor(buffer, () => {
+    channels = Array.from({length:6}, (_,index) => buildMonitorChannel(index, 'ym3438'));
+    high = [0,0];
+    dirty = true;
+  }, event => {
+    if (event.type !== 'ym2612-write' || event.chipIndex) return;
+    applyYm2612WriteToMonitor(event.port, event.register, event.value, channels, high, 'ym3438');
+    dirty = true;
+  });
+  return {root, render(position, looping) {
+    if (cursor.seek(position, looping) && dirty) {
+      townsVoice.update(channels, 'ym3438');
+      dirty = false;
+    }
+  }};
+}
 const fm2612Voice = mountFm2612VoiceView(document.getElementById('fm2612Voice'), channel => {
   const name = lastLoadedFileName.replace(/\.[^.]+$/, '') + '_ch' + (channel.channel + 1) + '.tfi';
   const bytes = createTfiFromPreset(createTfiPresetFromChannelSnapshot(channel));
@@ -5035,6 +5062,11 @@ function configureChipMonitorTabs(vgm) {
       add(key.toUpperCase()+(count === 1 ? '' : ' '+(i+1)),root);
     }
   }
+  if (kind === 'mixed' && mixedPlaybackParts.some(part => part.kind === 'ym3438')) {
+    const monitor = createTownsMonitor(currentBuffer);
+    cursorMonitors.push(monitor);
+    add('YM3438', monitor.root);
+  }
   if (kind === 'mixed' && has('rf5c68')) {
     rf5c68Monitor.load(currentBuffer);
     add('RF5C68',rf5c68Root);
@@ -5147,7 +5179,7 @@ const sbiInfo = mountSbiInfo({root:document.getElementById('sbiInfoPanel'),onSta
 const tfiInfo = mountTfiInfo({ root: document.getElementById('tfiInfoPanel'), onStatus: setStatus,
 });
 tfiInfoTab.addEventListener('click', () => setOutputTab('tfi-info'));
-window.addEventListener('pagehide', event => { if (!event.persisted) {fm2612Voice.dispose();opmMonitor.dispose();clearSong();spcNoteish.clear();void tfiInfo.dispose(); void opmInfo.dispose(); void sbiInfo.dispose(); void spcView.dispose(); } });
+window.addEventListener('pagehide', event => { if (!event.persisted) {fm2612Voice.dispose();townsVoice.dispose();opmMonitor.dispose();clearSong();spcNoteish.clear();void tfiInfo.dispose(); void opmInfo.dispose(); void sbiInfo.dispose(); void spcView.dispose(); } });
 
 function isLibraryOrSettingTab() {
   return document.getElementById('playlistTab').ariaSelected === 'true' || document.getElementById('settingTab').ariaSelected === 'true';
