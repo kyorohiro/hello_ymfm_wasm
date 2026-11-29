@@ -412,5 +412,7 @@ pre { border: 1px solid var(--line); border-radius: 7px; background: #fffaf1; co
 .opl3fm-monitor table { table-layout:fixed; width:100%; max-width:44rem; min-width:31rem; }
 .opl3fm-monitor dd { min-width:0; overflow-x:auto; white-space:nowrap; }
 
-:is(.segapcm-monitor, .k053260-monitor, .k054539-monitor, .c140-monitor, .c352-monitor) tbody th { min-width: 7em; height: 3em; }
-:is(.segapcm-monitor, .k053260-monitor, .k054539-monitor, .c140-monitor, .c352-monitor) tbody canvas:not([hidden]) { display: block; max-width: 100%; margin: 0 auto; }
+:is(.segapcm-monitor, .k053260-monitor, .k054539-monitor, .c140-monitor, .c352-monitor, #qsoundMonitor) tbody th { min-width: 7em; height: 3em; }
+:is(.segapcm-monitor, .k053260-monitor, .k054539-monitor, .c140-monitor, .c352-monitor, #qsoundMonitor) tbody canvas:not([hidden]) { display: block; max-width: 100%; margin: 0 auto; }
+
+#qsoundMonitor tbody canvas { background: #102c43; }
