@@ -1,3 +1,4 @@
+import {nesPulseSweepFixture} from '../../test/helpers/nes_pulse_sweep_fixture.mjs';
 import {nesTriangleGateFixture} from '../../test/helpers/nes_triangle_gate_fixture.mjs';
 import {nesPulseLengthFixture} from '../../test/helpers/nes_pulse_length_fixture.mjs';
 import {dmgSweepFixture} from '../../test/helpers/dmg_sweep_fixture.mjs';
@@ -452,4 +453,18 @@ test('NES triangle exports equal-pitch notes with distinct linear and length cut
   const {tracks}=decode(exportAnalysisMidi(nesTriangleGateFixture().buffer).bytes);
   const events=notes(tracks[3]).map(e=>[e.tick,e.status&0xf0,e.data[0]]);
   assert.deepEqual(events,[[8,144,69],[392,128,69],[1920,144,69],[2224,128,69]]);
+});
+
+test('NES pulse sweeps bend each held MIDI key independently',()=>{
+  const result=exportAnalysisMidi(nesPulseSweepFixture().buffer);
+  const {tracks}=decode(result.bytes);
+  for(const [ch,period] of [221,222].entries()){
+    const track=tracks[ch+1];
+    assert.deepEqual(notes(track).map(e=>[e.tick,e.status&0xf0]),[[0,144],[960,128],[1920,144],[2880,128]]);
+    const bend=track.find(e=>e.tick===16 && e.status===(0xe0|ch));
+    const value=(bend.data[1]<<7)|bend.data[0];
+    const pitch=notes(track)[0].data[0]+(value-8192)*result.bendRanges[ch]/8192;
+    assert(Math.abs(pitch-(69+12*Math.log2(1789773/(16*(period+1)*440))))<.003);
+    assert.equal(track.some(e=>(e.status&0xf0)===0xe0 && e.tick>1920 && e.tick<2880),ch===0);
+  }
 });

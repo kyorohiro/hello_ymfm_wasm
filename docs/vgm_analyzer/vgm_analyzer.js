@@ -1609,7 +1609,7 @@ function updateApuNoteMonitor(now=songTimeMs()) {
   if (!apuNoteChannels.length) apuNoteChannels = Array.from({length:currentChipKind==='msx'?describeMsxNotes(apuNoteMonitor).length:currentChipKind==='wonderswan'?4:currentChipKind==='huc6280'?6:isOpl(currentChipKind)?9:['ymf262','ymf278b'].includes(currentChipKind)?18:currentChipKind==='nes'&&(noteishHeader.nesApuClock&0x80000000)?4:3}, (_,index)=>({...buildMonitorChannel(index), apu:true, toneMidi:null, label:`${isOpl(currentChipKind)?currentChipKind.toUpperCase():['ymf262','ymf278b'].includes(currentChipKind)?`${currentChipKind.toUpperCase()}${currentChipKind==='ymf278b'?' FM':''}`:currentChipKind==='nes'?'NES':'GB'} CH${index+1}`, apuType: index===2?(currentChipKind==='nes'?'Triangle':'Wave'):(currentChipKind==='nes'?'Pulse':'Square')}));
   (currentChipKind==='msx'?describeMsxNotes(apuNoteMonitor):currentChipKind==='wonderswan'?describeWonderSwanNotes(apuNoteMonitor,noteishHeader.wonderswanClock & 0x3fffffff):currentChipKind==='huc6280'?describeHuc6280Notes(apuNoteMonitor,noteishHeader.huc6280Clock & 0x3fffffff):isOpl(currentChipKind)?describeOplNotes(apuNoteMonitor,noteishHeader[`${currentChipKind}Clock`]&0x3fffffff):['ymf262','ymf278b'].includes(currentChipKind)?describeOpl3Notes(apuNoteMonitor,noteishHeader[`${currentChipKind}Clock`] & 0x3fffffff,currentChipKind):currentChipKind==='nes'?describeNesNotes(apuNoteMonitor,noteishHeader.nesApuClock & 0x3fffffff):describeGameboyNotes(apuNoteMonitor)).forEach((note,i)=>{
     const ch = apuNoteChannels[i];
-    ch.dmgSweep = currentChipKind === "gameboy" && i === 0;
+    ch.steppedPitch = (currentChipKind === "gameboy" && i === 0) || (currentChipKind === "nes" && i < 2);
     if(currentChipKind==='nes'||currentChipKind==='msx'){ch.label=note.name;ch.apuType=note.type;}
     const modeChanged = ["wonderswan","huc6280"].includes(currentChipKind) && ch.apuType !== note.type;
     if (["wonderswan","huc6280"].includes(currentChipKind)) {
@@ -1861,8 +1861,8 @@ function pruneChannelNoteHistory(channel, now = songTimeMs()) {
   // O(n*k) here specifically (pruning runs on every note/pitch push).
   let dropCount = 0;
   while (dropCount < history.length && history[dropCount].time < cutoff) dropCount++;
-  // Keep the pitch held across the left edge of the Game Boy sweep graph.
-  if (channel.dmgSweep && dropCount && history[dropCount-1].midiFloat !== null) dropCount--;
+  // Keep the pitch held across the left edge of the sweep graph.
+  if (channel.steppedPitch && dropCount && history[dropCount-1].midiFloat !== null) dropCount--;
   if (dropCount > 0) history.splice(0, dropCount);
 }
 
@@ -2202,7 +2202,7 @@ function renderNoteishOverviewGraph() {
     let lastPoint = null;
     let path = "";
 
-    const stepped = channel.dmgSweep;
+    const stepped = channel.steppedPitch;
     for (const point of channel.noteHistory) {
       const age = now - point.time;
       const x = 42 + (694 * (1 - clamp(age / NOTEISH_HISTORY_WINDOW_MS, 0, 1)));

@@ -6,7 +6,7 @@ import {Ym2612VGM} from '../js/ym2612vgm.js';
 import {NesApuAudioEngine} from '../js/nesapuaudioengine.js';
 import {createStreamMonitorCursor} from './stream_monitor_cursor.js';
 import {mountChannelLevelHistory} from './channel_level_history.js';
-import {createNesFrameCounters,writeNesFrameCounter,advanceNesFrameCounters} from './nes_frame_counters.js';
+import {pulseSweepMuted,createNesFrameCounters,writeNesFrameCounter,advanceNesFrameCounters} from './nes_frame_counters.js';
 import {drawSampleWindow} from './sample_window.js';
 
 // Sample the playback core's 7-bit DMC DAC before mixing or filtering.
@@ -262,11 +262,21 @@ export function mountNesVoiceView(root) {
   const envelopes=document.createElement('section');
   const fdsHistoryRoot=document.createElement('section');
   const length=document.createElement('output');
-  root.append(group, details, length, envelopes, wave, fdsHistoryRoot, dmc);
+  const pitches=document.createElement('div');pitches.setAttribute('aria-label','Current pulse timers');
+  root.append(group, details, pitches, length, envelopes, wave, fdsHistoryRoot, dmc);
   let fdsHistory;
   let history,lengthCursor,lengthState;
   function showLength(){
     length.hidden=selected>2 || !source;
+    pitches.hidden=length.hidden || selected>1;
+    if(!pitches.hidden && lengthState){
+      const text=lengthState.sweeps.map((s,ch)=>{
+        const hz=lengthState.clock/(16*(s.progTimerMax+1));
+        const pitch=pulseSweepMuted(s)?'sweep muted':hz.toFixed(1)+' Hz';
+        return 'Pulse '+(ch+1)+' · Timer '+s.progTimerMax+' · '+pitch;
+      }).join(' | ');
+      if(pitches.textContent!==text)pitches.textContent=text;
+    }else if(!pitches.hidden)pitches.textContent='';
     if(length.hidden)return;
     const count=lengthState?.remaining[selected];
     const text=count==null?'Reading length…':lengthState.expired[selected]?'Length expired':

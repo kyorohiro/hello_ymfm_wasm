@@ -1,4 +1,4 @@
-import {createNesFrameCounters,writeNesFrameCounter,advanceNesFrameCounters} from './nes_frame_counters.js';
+import {pulseSweepMuted,createNesFrameCounters,writeNesFrameCounter,advanceNesFrameCounters} from './nes_frame_counters.js';
 import {FdsAudio} from '../js/fds_audio.js';
 import {Ym2612VGM} from '../js/ym2612vgm.js?v=pokey-vgm-1';
 export function createNesMonitor(fds=false,clock=1789773){return {lengths:createNesFrameCounters(clock),fds:fds?new FdsAudio():null,fdsTrigger:0,fdsGate:false,enabled:0,registers:new Uint8Array(32),channels:Array.from({length:3},()=>({freq:0,trigger:0,keyOn:false}))};}
@@ -10,12 +10,12 @@ export function applyNesWrite(state,register,value){
     if(gate&&!state.fdsGate)state.fdsTrigger++;
     state.fdsGate=gate;return true;
   }
-  writeNesFrameCounter(state.lengths,register,value,ch=>{state.channels[ch].keyOn=false;});
+  writeNesFrameCounter(state.lengths,register,value,(ch,offset,open)=>{state.channels[ch].keyOn=open;});
   state.registers[register]=value;
   if(register===0x15)state.enabled=value;
   state.channels.forEach((ch,i)=>{
     const base=i*4;
-    ch.freq=state.registers[base+2]|((state.registers[base+3]&7)<<8);
+    ch.freq=i<2?state.lengths.sweeps[i].progTimerMax:state.registers[base+2]|((state.registers[base+3]&7)<<8);
     if(register===base+3 && (state.enabled&(1<<i))){ch.keyOn=true;ch.trigger++;}
     if(!(state.enabled&(1<<i)))ch.keyOn=false;
   });
@@ -25,6 +25,7 @@ export function applyNesWrite(state,register,value){
 }
 export function advanceNesNotes(state,frames,onChange){
   advanceNesFrameCounters(state.lengths,frames,(ch,offset,open=false)=>{
+    if(ch<2)state.channels[ch].freq=state.lengths.sweeps[ch].progTimerMax;
     state.channels[ch].keyOn=open;
     onChange(ch,offset);
   });
@@ -32,7 +33,7 @@ export function advanceNesNotes(state,frames,onChange){
 export function describeNesNotes(state,clock=1789773){
   const notes=state.channels.map((ch,i)=>{
     const control=state.registers[i*4];
-    const audible=ch.keyOn && (i===2 ? ch.freq>1 : ch.freq>=8 && (!(control&16)||(control&15)>0));
+    const audible=ch.keyOn && (i===2 ? ch.freq>1 : !pulseSweepMuted(state.lengths.sweeps[i]) && (!(control&16)||(control&15)>0));
     return {name:`NES CH${i+1}`,type:i===2?'Triangle':'Pulse',freq:ch.freq,trigger:ch.trigger,keyOn:audible,midi:audible?69+12*Math.log2(clock/((i===2?32:16)*(ch.freq+1))/440):null};
   });
   if(state.fds){
@@ -61,7 +62,7 @@ export function extractNesNotes(source){
     update();
   }}};
   if(state.fds)warn('FDS base frequency only; modulation, waveform harmonics and timed envelope/release are not transcribed. Envelope-controlled gates are approximate.');
-  warn('NES noise/DMC omitted from pitched notes; pulse lengths and triangle length/linear gates are tracked. Envelope and pulse sweep timing are approximate.');
+  warn('NES noise/DMC omitted from pitched notes; pulse lengths and triangle length/linear gates are tracked. Pulse pitch follows the sweep divider; volume envelopes are approximate.');
   while(true){const event=parser.playStep(targets);if(event.type==='wait')parser.consumeWait(targets,event.samples,n=>{advanceNesNotes(state,n,(_ch,offset)=>update(time+offset));time+=n;});else if(event.type==='end')break;}
   channels.forEach(ch=>close(ch));return {channels,warnings,time,parserHeader:parser.header};
 }

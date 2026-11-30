@@ -110,3 +110,41 @@ test('triangle intervals match the playback core gate and the stopped waveform p
  }
  core.dispose();
 });
+
+test('pulse sweep intervals match both playback oscillators, including opposite-direction overflow',async()=>{
+ const {nesPulseSweepFixture}=await import('../../test/helpers/nes_pulse_sweep_fixture.mjs');
+ const {extractNesNotes}=await import('./nes_notes.js');
+ const {NesApuAudioEngine}=await import('../js/nesapuaudioengine.js');
+ const {buffer,setup}=nesPulseSweepFixture();
+ const channels=extractNesNotes(buffer).channels;
+ const core=new NesApuAudioEngine();
+ for(const [r,v] of setup)core.writeNesApu(r,v);
+ let now=0;
+ for(const [i,n] of channels[0].notes.filter(n=>n.key===1).entries()){
+   core.processFrames(n.start-now);now=n.start;
+   for(const [ch,square] of [core.apu.square1,core.apu.square2].entries()){
+     const step=channels[ch].notes[i];
+     assert.equal(step.start,now);
+     assert(Math.abs(step.midi-(69+12*Math.log2(core.clock/(16*(square.progTimerMax+1)*440))))<1e-9);
+   }
+ }
+ for(let ch=0;ch<2;ch++){
+   core.reset();
+   for(const [r,v] of setup)core.writeNesApu(r,v);
+   core.setChannelMuted(ch,false);core.setChannelMuted(1-ch,true);
+   core.processFrames(500);
+   const pcm=core.processFrames(2500).left;
+   const slope=pcm.map((v,i)=>i?v-pcm[i-1]:0),threshold=Math.max(...slope)*0.3,edges=[];
+   for(let i=1;i<slope.length-1;i++){
+     if(slope[i]>threshold && slope[i]>=slope[i-1] && slope[i]>slope[i+1])edges.push(i);
+   }
+   assert(edges.length>20);
+   const hz=44100*(edges.length-1)/(edges.at(-1)-edges[0]);
+   assert(Math.abs(hz-440*2**((channels[ch].notes[1].midi-69)/12))<0.5);
+ }
+ const monitor=createNesMonitor();
+ for(const [r,v] of [[21,1],[0,0xb8],[1,0x81],[2,0],[3,14]])applyNesWrite(monitor,r,v);
+ assert.equal(describeNesNotes(monitor)[0].keyOn,false);
+ applyNesWrite(monitor,1,0x89);assert.equal(describeNesNotes(monitor)[0].keyOn,true);
+ core.dispose();
+});

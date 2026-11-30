@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import ChannelSquare from '../js/nes_apu_vendor/channel-square.js';
 import {LENGTH_TABLE} from '../synth-2a03/preset.js';
 
 // Quarter-frame CPU cycle positions used by the Analyzer's NES playback engine.
@@ -8,15 +9,24 @@ const pal = [[8313,16627,24939,33253],[8313,16627,24939,41565]];
 export function createNesFrameCounters(clock=1789773){
   return {clock,cyclesPerFrame:Math.floor(1024*clock/44100),remainder:0,parity:0,position:0,
     mode:0,enabled:0,remaining:[0,0],halt:[false,false],expired:[false,false],
+    sweeps:[true,false].map(sqr1=>({sqr1,progTimerMax:0,sweepCounter:0,sweepCounterMax:0,sweepMode:0,
+      sweepShiftAmount:0,sweepActive:false,updateSweepPeriod:false,sweepCarry:false})),
     triangle:{length:0,linear:0,reload:0,pending:true,control:false,stopped:null}};
+}
+
+export function pulseSweepMuted(s){
+  return s.progTimerMax<8 || (!s.sweepMode && s.progTimerMax+(s.progTimerMax>>s.sweepShiftAmount)>2047);
 }
 
 function halfFrame(state,offset,onExpire){
   for(let ch=0;ch<2;ch++){
+    const sweep=state.sweeps[ch],previous=sweep.progTimerMax;
+    // Use the playback core's divider, negate and overflow rules. Plain state survives seek checkpoints.
+    ChannelSquare.prototype.clockSweep.call(sweep);
     if(state.remaining[ch] && !state.halt[ch] && --state.remaining[ch]===0){
       state.expired[ch]=true;
-      onExpire?.(ch,offset);
-    }
+      onExpire?.(ch,offset,false);
+    }else if(previous!==sweep.progTimerMax && state.remaining[ch])onExpire?.(ch,offset,true);
   }
 }
 
@@ -38,6 +48,20 @@ function clockFrame(state,half,offset,onChange){
 }
 
 export function writeNesFrameCounter(state,r,v,onExpire){
+  if(r>=0 && r<8){
+    const sweep=state.sweeps[r>>2];
+    switch(r&3){
+      case 1:
+        sweep.sweepActive=Boolean(v&128);
+        sweep.sweepCounterMax=(v>>4)&7;
+        sweep.sweepMode=(v>>3)&1;
+        sweep.sweepShiftAmount=v&7;
+        sweep.updateSweepPeriod=true;
+        break;
+      case 2:sweep.progTimerMax=(sweep.progTimerMax&0x700)|v;break;
+      case 3:sweep.progTimerMax=(sweep.progTimerMax&255)|((v&7)<<8);break;
+    }
+  }
   if(r===0x17){
     state.mode=v>>>7;
     state.position=-7+((state.parity+1)&1);

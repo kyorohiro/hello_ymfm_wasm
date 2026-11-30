@@ -1,3 +1,4 @@
+import {nesPulseSweepFixture} from '../test/helpers/nes_pulse_sweep_fixture.mjs';
 import {nesTriangleGateFixture} from '../test/helpers/nes_triangle_gate_fixture.mjs';
 import {nesPulseLengthFixture} from '../test/helpers/nes_pulse_length_fixture.mjs';
 // SPDX-License-Identifier: BSD-3-Clause
@@ -1262,6 +1263,21 @@ try {
       await gates.nth(0).filter({hasText:gate}).waitFor();await gates.nth(1).filter({hasText:'key on'}).waitFor();
     }
     await stop.click();console.log('NES pulse length expiry, held counter and retrigger follow playback and seeks');
+  }
+  {
+    const {buffer}=nesPulseSweepFixture();
+    await page.locator('#fileInput').setInputFiles({name:'nes-pulse-sweep.vgm',mimeType:'application/octet-stream',buffer});
+    await page.locator('#operatorInfoTab').click();
+    const pitches=page.getByLabel('Current pulse timers');
+    await play.click();await pause.click();await movePosition(.1);
+    await pitches.filter({hasText:/Pulse 1 · Timer 193 .*Pulse 2 · Timer 195 /}).waitFor();
+    await movePosition(1.3);await pitches.filter({hasText:/Pulse 2 · Timer 253 /}).waitFor();
+    await page.locator('#noteishTab').click();await page.locator('#notePitchTab').click();
+    const freq=page.locator('#noteishGrid .noteish-meta');
+    await movePosition(.1);
+    await freq.nth(0).filter({hasText:'FREQ 193'}).waitFor();
+    await freq.nth(1).filter({hasText:'FREQ 195'}).waitFor();
+    await stop.click();console.log('NES pulse sweep timers and Note-ish pitches follow paused seeks');
   }
   {
     const {buffer}=nesTriangleGateFixture();
