@@ -1,3 +1,4 @@
+import {mountK053260Instruments} from './k053260_instruments.js';
 import {createPcmMonitorCursor} from './pcm_monitor_cursor.js';
 import {mountSegaPcmMonitor} from './segapcm_monitor.js';
 import {createWonderSwanNoteCursor,mountWonderSwanMonitor} from './wonderswan_monitor.js';
@@ -5304,9 +5305,10 @@ const qsoundInstruments=mountQSoundInstruments(document.getElementById('qsoundIn
 const okiInstruments=mountOkiInstruments(document.getElementById('okiInstrumentPanel'),jumpToSampleUse);
 const c140Instruments=[0,1].map(i=>mountNamcoPcmInstruments(document.getElementById('c140Instrument'+i),jumpToSampleUse,i));
 const c352Instruments=[0,1].map(i=>mountNamcoPcmInstruments(document.getElementById('c352Instrument'+i),jumpToSampleUse,i,scanC352Instruments));
+const k053260Instruments=[0,1].map(i=>mountK053260Instruments(document.getElementById('k053260Instrument'+i),jumpToSampleUse,i));
 const gbInstrumentViews = [];
 function resetInstrumentTabs() {
-  for(const view of [...c140Instruments,...c352Instruments])view.reset();
+  for(const view of [...c140Instruments,...c352Instruments,...k053260Instruments])view.reset();
   qsoundInstruments.reset();okiInstruments.reset();
   for (const view of gbInstrumentViews) view.reset();
   gbInstrumentViews.length = 0;
@@ -5340,6 +5342,10 @@ function configureInstrumentTabs(vgm, buffer, filename) {
   if(header.c352Clock & 0x3fffffff){
     const count=header.c352Clock & 0x40000000 ? 2 : 1;
     for(let i=0;i<count;i++)entries.push({kind:'c352-'+i,label:count===1?'C352':'C352 '+(i+1),panel:'c352Instrument'+i});
+  }
+  if(header.k053260Clock & 0x3fffffff){
+    const count=header.k053260Clock & 0x40000000 ? 2 : 1;
+    for(let i=0;i<count;i++)entries.push({kind:'k053260-'+i,label:count===1?'K053260':'K053260 '+(i+1),panel:'k053260Instrument'+i});
   }
   if((header.okim6295Clock & 0x3fffffff) && !(header.okim6295Clock & 0x40000000))
     entries.push({kind:'okim6295',label:'MSM6295',panel:'okiInstrumentPanel'});
@@ -5460,7 +5466,9 @@ function setOutputTab(tabName) {
     c140Instruments.forEach((view,i)=>view.show(instrument && kind==='c140-'+i,currentBuffer));
   if(noteishHeader.c352Clock)
     c352Instruments.forEach((view,i)=>view.show(instrument && kind==='c352-'+i,currentBuffer));
-  tfiInfo.setVisible(instrument && kind!=='c352-0' && kind!=='c352-1' && kind!=='c140-0' && kind!=='c140-1' && kind!=='okim6295' && kind!=='qsound' && !gb && kind !== 'ym2151' && !oplInstrument);
+  if(noteishHeader.k053260Clock)
+    k053260Instruments.forEach((view,i)=>view.show(instrument && kind==='k053260-'+i,currentBuffer));
+  tfiInfo.setVisible(instrument && kind!=='k053260-0' && kind!=='k053260-1' && kind!=='c352-0' && kind!=='c352-1' && kind!=='c140-0' && kind!=='c140-1' && kind!=='okim6295' && kind!=='qsound' && !gb && kind !== 'ym2151' && !oplInstrument);
   opmInfo.setVisible(instrument && kind === 'ym2151');
   sbiInfo.setVisible(instrument && oplInstrument);
   document.getElementById('instrumentPanel').hidden = !instrument;

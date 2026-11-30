@@ -102,6 +102,8 @@ source_mutes.js
 msx_mutes.js
 opm_monitor.js
 oki6295_monitor.js
+k053260_instruments.js
+pcm_instrument_samples.js
 c140_instruments.js
 oki6295_instruments.js
 sample_instruments.js
@@ -425,7 +427,7 @@ cp "${ROOT_DIR}/docs/synth-cps2/bank-wave.js" "${STAGE_DIR}/synth-cps2/"
 perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./synth-cps2/#./synth-cps2/#g; s#\.\./synth-cps1/#./synth-cps1/#g' "${STAGE_DIR}/qsound_monitor.js"
 mkdir -p "${STAGE_DIR}/synth-cps1"
 cp "${ROOT_DIR}/docs/synth-cps1/song-samples.js" "${ROOT_DIR}/docs/synth-cps1/sample-view.js" "${STAGE_DIR}/synth-cps1/"
-perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./synth-cps1/#./synth-cps1/#g; s#\.\./generated/#./generated/#g' "${STAGE_DIR}/pwm_monitor.js" "${STAGE_DIR}/oki6258_monitor.js" "${STAGE_DIR}/opn_adpcm_a_waves.js" "${STAGE_DIR}/ymf278b_pcm_monitor.js" "${STAGE_DIR}/oki6295_monitor.js" "${STAGE_DIR}/c140_instruments.js" "${STAGE_DIR}/oki6295_instruments.js" "${STAGE_DIR}/rf5c68_monitor.js" "${STAGE_DIR}/pcm_monitor_cursor.js" "${STAGE_DIR}/msm5205_monitor.js" "${STAGE_DIR}/y8950_adpcm_monitor.js" "${STAGE_DIR}/stream_monitor_cursor.js" "${STAGE_DIR}/c140_monitor.js" "${STAGE_DIR}/c352_monitor.js" "${STAGE_DIR}/k053260_monitor.js" "${STAGE_DIR}/k054539_monitor.js" "${STAGE_DIR}/segapcm_monitor.js"
+perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./synth-cps1/#./synth-cps1/#g; s#\.\./generated/#./generated/#g' "${STAGE_DIR}/pwm_monitor.js" "${STAGE_DIR}/oki6258_monitor.js" "${STAGE_DIR}/opn_adpcm_a_waves.js" "${STAGE_DIR}/ymf278b_pcm_monitor.js" "${STAGE_DIR}/oki6295_monitor.js" "${STAGE_DIR}/pcm_instrument_samples.js" "${STAGE_DIR}/c140_instruments.js" "${STAGE_DIR}/oki6295_instruments.js" "${STAGE_DIR}/rf5c68_monitor.js" "${STAGE_DIR}/pcm_monitor_cursor.js" "${STAGE_DIR}/msm5205_monitor.js" "${STAGE_DIR}/y8950_adpcm_monitor.js" "${STAGE_DIR}/stream_monitor_cursor.js" "${STAGE_DIR}/c140_monitor.js" "${STAGE_DIR}/c352_monitor.js" "${STAGE_DIR}/k053260_monitor.js" "${STAGE_DIR}/k054539_monitor.js" "${STAGE_DIR}/segapcm_monitor.js"
 
 # vgi.js is shared with the web runtime; docs/js/vgi.js is a source-tree
 # re-export, while the standalone analyzer package needs the implementation.
