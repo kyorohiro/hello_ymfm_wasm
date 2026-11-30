@@ -1,3 +1,5 @@
+import {unzipSync} from '../docs/playground/vendor/fflate.js';
+import {validateVsuPatch} from '../docs/synth-vsu/patch.js';
 import {analyzerMuteFixture} from '../test/helpers/analyzer_mute_fixture.mjs';
 import {wonderSwanSweepFixture} from '../test/helpers/wonderswan_sweep_fixture.mjs';
 import {nesPulseSweepFixture} from '../test/helpers/nes_pulse_sweep_fixture.mjs';
@@ -1802,6 +1804,15 @@ try {
   }
   assert.equal(await page.locator('#parsedOutputTab').getAttribute('aria-selected'),'true');
   assert.ok(await page.locator('#operatorInfoPanel').isHidden());
+  await page.locator('#exportTab').click();
+  const [vsuArchive] = await Promise.all([page.waitForEvent('download'),page.locator('#exportVsuPresets').click()]);
+  assert.equal(vsuArchive.suggestedFilename(),'original-vsu_vsu_presets.zip');
+  const patches = Object.entries(unzipSync(await readFile(await vsuArchive.path()))).map(([name,bytes]) => {
+    assert.match(name,/^\d{3} (Wave|Noise|Sweep|Modulation) CH[1-6]\.vsu\.json$/);
+    return validateVsuPatch(JSON.parse(new TextDecoder().decode(bytes)));
+  });
+  assert.deepEqual(patches.map(p => p.preferredChannel),[0,1,5,5]);
+  assert.deepEqual(patches.slice(-2).map(p => p.noise.frequency),[0,64]);
   await page.locator('#playlistTab').click();
   await play.click();
   await page.waitForFunction(() => {

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {extractVsuVgmPresets, MAX_VSU_VGM_PRESETS, VSU_VGM_PRESET_SCAN_TICKS} from '../synth-vsu/vgm-presets.js';
+import {extractVsuVgmPresets, vsuPresetFile, MAX_VSU_VGM_PRESETS, VSU_VGM_PRESET_SCAN_TICKS} from '../synth-vsu/vgm-presets.js';
+
+import {createStoredZipBytes} from './stored_zip.js';
 
 function wavePreview(samples) {
   const canvas = document.createElement('canvas');
@@ -19,7 +21,7 @@ function wavePreview(samples) {
   return canvas;
 }
 
-export function mountVsuInstruments(root, inspectVoice) {
+export function mountVsuInstruments(root, inspectVoice, exportButton, exportMessage) {
   const body = root.querySelector('tbody'), status = root.querySelector('[role=status]');
   const table = root.querySelector('table');
   const cache = new WeakMap();
@@ -64,7 +66,59 @@ export function mountVsuInstruments(root, inspectVoice) {
     body.replaceChildren(...rows);
   }
 
-  return {async show(track) {
+  async function presetsFor(track, signal) {
+    if (cache.has(track)) return cache.get(track);
+    const presets = await extractVsuVgmPresets(track.timelinePlan, {signal});
+    signal.throwIfAborted();
+    cache.set(track, presets);
+    return presets;
+  }
+
+  let exportTrack = null, exportRequest = null, filename = '';
+  exportButton.onclick = async () => {
+    if (!exportTrack || exportRequest) return;
+    const controller = exportRequest = new AbortController();
+    exportButton.disabled = true;
+    exportMessage.textContent = 'Preparing VSU presets…';
+    try {
+      const presets = await presetsFor(exportTrack, controller.signal);
+      controller.signal.throwIfAborted();
+      if (!presets.length) {
+        exportMessage.textContent = 'No audible instrument triggers found.';
+        return;
+      }
+      const encoder = new TextEncoder();
+      const files = presets.map(({channel, patch}, i) => {
+        const {name, data} = vsuPresetFile(channel, patch, i);
+        return {name, data:encoder.encode(data)};
+      });
+      const zip = new Blob([createStoredZipBytes(files, new Date())], {type:'application/zip'});
+      const url = URL.createObjectURL(zip);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename + '_vsu_presets.zip';
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      exportMessage.textContent = files.length + ' presets exported. Unzip and import the .vsu.json files in VSU Synth.';
+    } catch (error) {
+      if (!controller.signal.aborted) exportMessage.textContent = error.message;
+    } finally {
+      if (exportRequest === controller) {
+        exportRequest = null;
+        exportButton.disabled = !exportTrack;
+      }
+    }
+  };
+  return {setExportTrack(track, name) {
+    exportRequest?.abort();
+    exportRequest = null;
+    exportTrack = track;
+    exportButton.disabled = exportButton.hidden = !track;
+    exportMessage.textContent = '';
+    filename = (name || 'VSU').split(/[\\/]/).pop().replace(/\.vg[mz]$/i, '').replace(/[<>:"|?*]/g, '_') || 'VSU';
+  }, async show(track) {
     root.hidden = !track;
     if (current === track) return;
     current = track;
@@ -77,9 +131,8 @@ export function mountVsuInstruments(root, inspectVoice) {
     const controller = request = new AbortController();
     status.textContent = 'Finding VSU instruments…';
     try {
-      const presets = await extractVsuVgmPresets(track.timelinePlan, {signal:controller.signal});
+      const presets = await presetsFor(track, controller.signal);
       if (controller.signal.aborted) return;
-      cache.set(track, presets);
       render(track, presets);
     } catch (error) {
       if (!controller.signal.aborted) status.textContent = error.message;

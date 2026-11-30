@@ -164,6 +164,7 @@ function clearSong() {
   vsuVoiceView.show(null);
   vsuNotes.show(null);
   vsuInstruments.show(null);
+  vsuInstruments.setExportTrack(null);
   previous?.dispose();
   if (previous) renderMonitorToggles();
   clearInterval(songClock);
@@ -386,7 +387,8 @@ function inspectVsuChannel(channel) {
   operatorInfoTab.focus();
 }
 const vsuNotes = mountVsuNotes(document.getElementById('vsuNotesPanel'), noteNameFromMidiFloat, inspectVsuChannel);
-const vsuInstruments = mountVsuInstruments(document.getElementById('vsuInstrumentPanel'), inspectVsuChannel);
+const vsuInstruments = mountVsuInstruments(document.getElementById('vsuInstrumentPanel'), inspectVsuChannel,
+  document.getElementById('exportVsuPresets'), document.getElementById('vsuPresetExportStatus'));
 const spcPanel = document.getElementById('spcInfoPanel');
 const spcView = mountSpcAnalyzer({
   root:spcPanel, voiceRoot:document.getElementById('spcVoicePanel'),
@@ -4486,6 +4488,7 @@ async function prepareConsoleTrack(song) {
     onEnded:() => {if (songPlayer === track) void advancePlaylist();},
   });
   songPlayer = track;
+  vsuInstruments.setExportTrack(track.timelinePlan ? track : null, song.path);
   currentChipKind = track.chip.toLowerCase();
   loopCheckbox.disabled = true;
   detectedChipsOutput.hidden = false;

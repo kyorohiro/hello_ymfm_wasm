@@ -12,7 +12,7 @@ import { looksLikeGzip } from '../js/vgm_file.js';
 import { VSU_TIMED_MODULATION_NOISE } from './code_examples.js';
 import { createDefaultVsuPatch } from './patch.js?v=vsu-noise';
 import { loadVsuVgm } from './vgm.js';
-import { extractVsuVgmPresets } from './vgm-presets.js?v=vsu-noise';
+import { extractVsuVgmPresets, vsuPresetFile } from './vgm-presets.js?v=vsu-noise';
 
 const ENTRY_PATH = '/index.js';
 const PROJECT_FORMAT = 'tetorica-vsu-project';
@@ -108,11 +108,8 @@ function presetFolder(source, paths) {
 }
 
 function presetEntry(folder, { channel, patch }, index, validatePatch) {
-  const tone = validatePatch(patch);
-  const labels = { sweep: 'Sweep', modulation: 'Modulation' };
-  const kind = channel === 5 ? 'Noise' : channel === 4 ? labels[tone.ch5.mode] ?? 'Wave' : 'Wave';
-  const fileName = `${String(index + 1).padStart(3, '0')} ${kind} CH${channel + 1}.vsu.json`;
-  return { path: userPath(join(folder, fileName)), data: JSON.stringify(tone, null, 2) + '\n' };
+  const {name, data} = vsuPresetFile(channel, validatePatch(patch), index);
+  return {path:userPath(join(folder, name)), data};
 }
 
 function base64(bytes) {

@@ -140,3 +140,10 @@ export async function extractVsuVgmPresets(plan, { signal, limit = MAX_VSU_VGM_P
     catch (error) { fail(error); }
   });
 }
+
+export function vsuPresetFile(channel, tone, index) {
+  const labels = { sweep: 'Sweep', modulation: 'Modulation' };
+  const kind = channel === 5 ? 'Noise' : channel === 4 ? labels[tone.ch5.mode] ?? 'Wave' : 'Wave';
+  const fileName = `${String(index + 1).padStart(3, '0')} ${kind} CH${channel + 1}.vsu.json`;
+  return { name: fileName, data: JSON.stringify(tone, null, 2) + '\n' };
+}
