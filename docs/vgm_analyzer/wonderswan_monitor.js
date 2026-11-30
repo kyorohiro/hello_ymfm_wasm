@@ -11,10 +11,24 @@ function dacLevel(byte,gain) {
   return 0;
 }
 
-export function createWonderSwanVoiceCursor(buffer,showWave=false) {
+export function createWonderSwanVoiceCursor(buffer,showWave=false,showPitch=false) {
   const ram = new Uint8Array(0x4000), registers = new Uint8Array(32), pcm = [];
   const wave=showWave?{left:new Float32Array(windowFrames),right:new Float32Array(windowFrames),end:0}:null;
-  let state, clock, phase, heldLeft, heldRight;
+  // One period sample per 90 VGM frames, spanning exactly half a second.
+  const pitch=showPitch?new Uint16Array(245):null;
+  let state, clock, phase, heldLeft, heldRight, sweepPhase, sweepCycles;
+  function advanceSweep(frames){
+    sweepPhase+=frames*Math.floor(clock/128);
+    const ticks=Math.floor(sweepPhase/44100);
+    sweepPhase%=44100;
+    if((registers[16]&0x44)!==0x44 || !(registers[17]&8) || !ticks)return;
+    sweepCycles+=ticks*128;
+    const interval=8192*((registers[13]&31)+1);
+    const steps=Math.floor(sweepCycles/interval);
+    sweepCycles%=interval;
+    const channel=state.channels[2];
+    channel.freq=(channel.freq+steps*((registers[12]<<24)>>24))&0x7ff;
+  }
   const targets = {wonderswan:{
     writeRegister(address,value) {
       const r = address >= 0x80 ? address-0x80 : address;
@@ -32,10 +46,21 @@ export function createWonderSwanVoiceCursor(buffer,showWave=false) {
   const cursor=createStreamMonitorCursor(buffer,{targets,reset(header) {
     clock=header.wonderswanClock & 0x3fffffff;
     state=createWonderSwanMonitor();
-    phase=heldLeft=heldRight=0;
+    phase=heldLeft=heldRight=sweepPhase=sweepCycles=0;
+    pitch?.fill(0);
     if(wave){wave.left.fill(0);wave.right.fill(0);wave.end=0;}
     registers.fill(0); ram.fill(0); pcm.length=0;
-  },advance:showWave ? (frames,time)=>{
+  },advance(frames,time){
+    let start=time-frames;
+    if(pitch){
+      for(let next=start-start%90+90;next<=time;next+=90){
+        advanceSweep(next-start);
+        pitch[(next/90-1)%pitch.length]=2048-state.channels[2].freq;
+        start=next;
+      }
+    }
+    advanceSweep(time-start);
+    if(!wave)return;
     const enabled=(registers[16]&0x22)===0x22 && (registers[17]&8)!==0;
     const left=dacLevel(registers[9],registers[20]>>2),right=dacLevel(registers[9],registers[20]);
     const rate=Math.floor(clock/128);
@@ -48,7 +73,7 @@ export function createWonderSwanVoiceCursor(buffer,showWave=false) {
       wave.left[index]=enabled?heldLeft:0;wave.right[index]=enabled?heldRight:0;
     }
     wave.end=time;
-  }:undefined,snapshot() {
+  },snapshot(time) {
     return describeWonderSwanNotes(state,clock).map((note,i)=>{
       const address=(registers[15]<<6)+16*i;
       const voice=note.type==='Voice PCM', noise=note.type==='Noise';
@@ -68,10 +93,29 @@ export function createWonderSwanVoiceCursor(buffer,showWave=false) {
       const recentWrites=voice && !showWave;
       const samples=recentWrites?pcm.slice():noise?[]:Array.from({length:32},(_,j)=>(ram[address+(j>>1)]>>((j&1)*4))&15);
       return {mode:note.type,detail,frequency:voice?'—':String(note.freq),balance:left+' / '+right,
+        sweep:i===2?{period:2048-note.freq,hz:clock/(32*(2048-note.freq)),time}:null,
         enabled:note.enabled,samples,maximum:recentWrites?255:15};
     });
   }});
-  return {read:cursor.read,wave};
+  return {read:cursor.read,wave,pitch};
+}
+
+function drawPitch(plot,ring,time){
+  const ctx=plot.getContext('2d'),end=Math.floor(time/90);
+  ctx.clearRect(0,0,plot.width,plot.height);
+  const count=Math.min(end,ring.length);
+  if(!count)return;
+  const values=Array.from({length:count},(_,i)=>-Math.log2(ring[(end-count+i)%ring.length]));
+  const low=Math.min(...values),high=Math.max(...values);
+  ctx.strokeStyle='#a52118';ctx.beginPath();
+  let previous;
+  values.forEach((value,i)=>{
+    const x=(ring.length-count+i)*plot.width/ring.length;
+    const y=high===low?plot.height/2:3+(high-value)/(high-low)*(plot.height-6);
+    if(i)ctx.lineTo(x,previous);else ctx.moveTo(x,y);
+    ctx.lineTo(x,y);previous=y;
+  });
+  ctx.lineTo(plot.width,previous);ctx.stroke();
 }
 
 export function mountWonderSwanMonitor(root,buffer) {
@@ -99,8 +143,29 @@ export function mountWonderSwanMonitor(root,buffer) {
     panel.append(side,document.createElement('br'),plot,document.createElement('br'));
     return plot;
   });
+  const sweepPanel=document.createElement('section'),current=document.createElement('output');
+  const inspect=document.createElement('button'),historyLabel=document.createElement('label');
+  inspect.type='button';inspect.textContent='CH3';inspect.setAttribute('aria-expanded','false');
+  table.tBodies[0].rows[2].cells[0].replaceChildren(inspect);
+  const history=document.createElement('input'),plot=document.createElement('canvas');
+  history.type='checkbox';historyLabel.append(history,' Show pitch history · last 500 ms');
+  plot.width=480;plot.height=64;plot.style.maxWidth='100%';
+  plot.setAttribute('aria-label','CH3 pitch history');
+  sweepPanel.append(current,' ',historyLabel,document.createElement('br'),plot);
+  sweepPanel.hidden=plot.hidden=true;table.after(sweepPanel);
+  let pitchTime=-1;
+  function refreshCursor(){
+    cursor=createWonderSwanVoiceCursor(buffer,toggle.checked,!sweepPanel.hidden && history.checked);
+    drawnTime=pitchTime=-1;plot.hidden=true;
+  }
+  inspect.onclick=()=>{
+    sweepPanel.hidden=!sweepPanel.hidden;
+    inspect.setAttribute('aria-expanded',String(!sweepPanel.hidden));
+    refreshCursor();
+  };
+  history.onchange=refreshCursor;
   toggle.onchange=()=>{
-    cursor=createWonderSwanVoiceCursor(buffer,toggle.checked);drawnTime=-1;
+    refreshCursor();
     panel.hidden=true;heading.textContent=toggle.checked?'Wave RAM / Voice PCM':'Wave RAM / last 32 PCM writes';
   };
   let failed=false;
@@ -109,12 +174,20 @@ export function mountWonderSwanMonitor(root,buffer) {
     try {
       const voices=cursor.read(Math.max(0,Math.floor(position)),looping);
       status.hidden=!!voices;
-      if(!voices){panel.hidden=true;drawnTime=-1;status.textContent='Reading WonderSwan commands…';return;}
+      if(!voices){plot.hidden=true;current.textContent='';panel.hidden=true;drawnTime=-1;status.textContent='Reading WonderSwan commands…';return;}
       if(cursor.wave && drawnTime!==cursor.wave.end){
         drawnTime=cursor.wave.end;
         drawSampleWindow(plots[0],cursor.wave.left,drawnTime);
         drawSampleWindow(plots[1],cursor.wave.right,drawnTime);
         panel.hidden=false;
+      }
+      if(!sweepPanel.hidden){
+        const {period,hz,time}=voices[2].sweep;
+        const text='CH3 · Period '+period+' clocks · '+hz.toFixed(1)+' Hz';
+        if(current.textContent!==text)current.textContent=text;
+        if(cursor.pitch && pitchTime!==time){
+          drawPitch(plot,cursor.pitch,time);plot.hidden=false;pitchTime=time;
+        }
       }
       voices.forEach((v,i)=>{
         const row=rows[i];

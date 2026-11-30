@@ -1,3 +1,4 @@
+import {wonderSwanSweepFixture} from '../test/helpers/wonderswan_sweep_fixture.mjs';
 import {nesPulseSweepFixture} from '../test/helpers/nes_pulse_sweep_fixture.mjs';
 import {nesTriangleGateFixture} from '../test/helpers/nes_triangle_gate_fixture.mjs';
 import {nesNoiseLengthFixture} from '../test/helpers/nes_noise_length_fixture.mjs';
@@ -1043,7 +1044,7 @@ try {
     buffer.writeUInt32LE(buffer.length-4,4);
     await page.locator('#fileInput').setInputFiles({name:'ws-stereo-voice.vgm',mimeType:'application/octet-stream',buffer});
     await page.locator('#operatorInfoTab').click();
-    const panel=page.locator('.wonderswan-monitor'),toggle=panel.getByRole('checkbox');
+    const panel=page.locator('.wonderswan-monitor'),toggle=panel.getByRole('checkbox',{name:/Voice PCM/});
     assert.equal(await toggle.isChecked(),false);
     await toggle.check();
     await play.click();
@@ -1070,6 +1071,29 @@ try {
     await toggle.uncheck();assert(await panel.locator('canvas').first().isHidden());
     await stop.click();
     console.log('WonderSwan CH2 stereo Voice PCM follows mode changes and paused seeks');
+  }
+  {
+    const {buffer}=wonderSwanSweepFixture();
+    await page.locator('#fileInput').setInputFiles({name:'ws-sweep.vgm',mimeType:'application/octet-stream',buffer});
+    await page.locator('#operatorInfoTab').click();
+    const panel=page.locator('.wonderswan-monitor');
+    await panel.getByRole('button',{name:'CH3',exact:true}).click();
+    const history=panel.getByRole('checkbox',{name:/Show pitch history/});
+    assert.equal(await history.isChecked(),false);
+    await play.click();await panel.locator('output').filter({hasText:/Period .* Hz/}).waitFor();await pause.click();
+    await history.check();
+    for(const [seconds,period] of [[.4,412],[.5,404],[1.6,412],[.4,412]]){
+      await movePosition(seconds);
+      await panel.locator('output').filter({hasText:'Period '+period+' clocks'}).waitFor();
+      await page.waitForFunction(()=>{
+        const plot=document.querySelector('canvas[aria-label="CH3 pitch history"]');
+        if(!plot?.offsetWidth)return false;
+        const pixels=plot.getContext('2d').getImageData(0,0,plot.width,plot.height).data;
+        return pixels.some((v,i)=>i%4===3 && v>0);
+      });
+    }
+    await stop.click();
+    console.log('WonderSwan CH3 rising and falling sweep periods and history follow paused seeks');
   }
   {
     const header=Buffer.alloc(256);
