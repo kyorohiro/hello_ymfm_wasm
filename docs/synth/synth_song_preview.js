@@ -23,6 +23,8 @@ import {createSynthPcmSongInteraction} from './synth_song_pcm_interaction.js?v=p
 const LOOKAHEAD_SECONDS = 0.045;
 const START_DELAY_SECONDS = 0.01;
 const REFILL_MILLISECONDS = 10;
+const PCM_DISPLAY_INTERVAL_MS = 50;
+const PCM_LOOKAHEAD_SECONDS = 0.060;
 const CHUNK_FRAMES = 2048;
 const CACHE_INTERVAL_SECONDS = 5;
 const CACHE_MAX_BYTES = 32 * 1024 * 1024;
@@ -440,7 +442,7 @@ export function createSynthSongPreview({getAudio, onState=()=>{}, onStatus=()=>{
       let generated = 0;
       while (!run.eof && generated++ < 8 && performance.now() < deadline) {
         const queuedSeconds = (run.renderedFrames - currentPosition(run)) / run.sampleRate;
-        if (queuedSeconds >= LOOKAHEAD_SECONDS) break;
+        if (queuedSeconds >= (run.pcmTimeline ? PCM_LOOKAHEAD_SECONDS : LOOKAHEAD_SECONDS)) break;
         const left = new Float32Array(CHUNK_FRAMES), right = new Float32Array(CHUNK_FRAMES);
         updateCachePolicy(run);
         const frames = run.player.process(left, right, CHUNK_FRAMES, {budgetMs:4});
@@ -467,7 +469,12 @@ export function createSynthSongPreview({getAudio, onState=()=>{}, onStatus=()=>{
         emit();
         return;
       }
-      emit();
+      // Keep the audio refill deadline independent of PCM RAM and editor updates.
+      const now = performance.now();
+      if (!run.pcmTimeline || run.lastDisplayTime === undefined || now - run.lastDisplayTime >= PCM_DISPLAY_INTERVAL_MS) {
+        run.lastDisplayTime = now;
+        emit();
+      }
     } catch (error) { fail(error, run); }
   }
   function requestAudio() {
@@ -579,6 +586,7 @@ export function createSynthSongPreview({getAudio, onState=()=>{}, onStatus=()=>{
     run.clockStart=run.context.currentTime+START_DELAY_SECONDS;
     playback='playing';run.player.play();
     for(const segment of run.segments)schedule(run,segment);
+    run.lastDisplayTime = undefined;
     pump(run);
     if(active===run&&playback==='playing')run.timer=setInterval(()=>pump(run),REFILL_MILLISECONDS);
   }
@@ -697,6 +705,7 @@ export function createSynthSongPreview({getAudio, onState=()=>{}, onStatus=()=>{
     playback = 'playing';
     run.player.play();
     for (const segment of run.segments) schedule(run, segment);
+    run.lastDisplayTime = undefined;
     pump(run);
     if(active===run&&playback==='playing'&&!run.timer)run.timer=setInterval(()=>pump(run),REFILL_MILLISECONDS);
     return true;

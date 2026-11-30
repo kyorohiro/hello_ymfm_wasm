@@ -20,7 +20,7 @@ import {createSynthPcmAudio} from './synth_pcm_audio.js?v=channel-view-1';
 import {setupSynthPcmControls} from './synth_pcm_controls.js?v=pcm-frames-1';
 import {createSynthPcmSongVoice,describeSynthPcmSongVoice,createSynthPcmSongDisplay} from './synth_song_pcm_voice.js?v=pcm-live-draw-1';
 import {createPsgPreset, isPsgPreset, normalizePsgPreset, serializePsgPreset} from './synth_psg_preset.js?v=psg-envelope-1';
-import {setupSynthSongControls} from './synth_song_controls.js?v=megacd-cdda-1';
+import {setupSynthSongControls} from './synth_song_controls.js?v=pcm-display-1';
 import {createSynthPsgSongVoice,describeSynthPsgSongVoice} from './synth_song_psg_voice.js?v=psg-live-1';
 import {createSynthLiveHighlighter} from './synth_live_highlight.js';
 import {createSynthSongVoice, describeSynthSongVoice} from './synth_song_voice.js?v=vgm-mix-copy-1';
@@ -1560,6 +1560,7 @@ function setSongLiveView(next) {
   const hadView=Boolean(songLiveView||songPsgLiveView||songPcmLiveView);
   const hadPsgView=Boolean(songPsgLiveView);
   const hadPsgEditable=Boolean(songPsgLiveView?.editable);
+  const previousPcmRam=songPcmLiveView?.snapshot.ram;
   const hadPcmView=Boolean(songPcmLiveView);
   const hadPcmEditable=Boolean(songPcmLiveView?.editable);
   songPsgLiveView=next?.chip==='psg'?next:null;
@@ -1576,10 +1577,10 @@ function setSongLiveView(next) {
   psgLiveHighlighter?.update(songPsgLiveView);
   if(hadPsgView!==Boolean(songPsgLiveView)||hadPsgEditable!==Boolean(songPsgLiveView?.editable))synthFiles?.refresh();
   const pcmObserving=isSongChannelTarget()&&songTargetState.chip==='pcm';
-  const pcmSignature=songPcmLiveView?JSON.stringify([songPcmLiveView.channel,songPcmLiveView.snapshot.revision,
+  const pcmSignature=songPcmLiveView?JSON.stringify([songPcmLiveView.channel,songPcmLiveView.snapshot.clockHz,songPcmLiveView.snapshot.enabled,
     songPcmLiveView.snapshot.channels[songPcmLiveView.channel],songPcmLiveView.editable,songPcmLiveView.paused]):
     pcmObserving?`unavailable:${songTargetState.target}:${songTargetState.playback}`:'';
-  if(pcmSignature!==songPcmLiveSignature||hadPcmView&&!songPcmLiveView) {
+  if(pcmSignature!==songPcmLiveSignature||previousPcmRam!==songPcmLiveView?.snapshot.ram||hadPcmView&&!songPcmLiveView) {
     songPcmLiveSignature=pcmSignature;
     pcmControls?.update(songPcmLiveView?{...createSynthPcmSongDisplay(songPcmLiveView.snapshot,songPcmLiveView.channel),
       editable:songPcmLiveView.editable,referenceStep:songPcmLiveView.snapshot.channels[songPcmLiveView.channel].referenceStep}:
@@ -3111,8 +3112,8 @@ function toggleParamHelp(config) {
 }
 
 function updateVisuals() {
-  drawEnvelopeGuide();
-  renderChannel3SpecialMonitor();
+  if (!document.getElementById('synthChipYm2612').hidden) renderChannel3SpecialMonitor();
+  if (editorChip !== 'pcm' || !document.getElementById('synthChipPcm').hidden) drawEnvelopeGuide();
   if (activeLooper()?.running) {
     updateLooperUi();
   }
