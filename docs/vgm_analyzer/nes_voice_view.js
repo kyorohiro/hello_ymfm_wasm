@@ -42,8 +42,8 @@ export function createDmcWaveCursor(buffer) {
 }
 
 // Clock the playback core's frame sequencer without rendering oscillator PCM.
-export function createNesEnvelopeCursor(buffer) {
-  const rings=Array.from({length:3},()=>new Float32Array(4410));
+export function createNesEnvelopeCursor(buffer, {history=true}={}) {
+  const rings=Array.from({length:history?3:0},()=>new Float32Array(4410));
   let engine,channels,remainder;
   return createStreamMonitorCursor(buffer,{
     targets:{},
@@ -59,6 +59,13 @@ export function createNesEnvelopeCursor(buffer) {
     },
     advance(frames,end){
       const apu=engine.apu;
+      if(!history){
+        const units=frames*apu.sampleTimerMax;
+        const cycles=Math.ceil((units-remainder)/1024);
+        remainder+=cycles*1024-units;
+        apu.advanceFrameCounter(cycles);
+        return;
+      }
       for(let i=end-frames;i<end;i++){
         const cycles=Math.ceil((apu.sampleTimerMax-remainder)/1024);
         remainder+=cycles*1024-apu.sampleTimerMax;
@@ -66,7 +73,7 @@ export function createNesEnvelopeCursor(buffer) {
         for(let ch=0;ch<3;ch++)rings[ch][i%4410]=2*channels[ch].masterVolume/15-1;
       }
     },
-    snapshot:end=>({end,rings,levels:channels.map(c=>c.masterVolume),
+    snapshot:end=>({end,rings,noiseLength:engine.apu.noise.lengthCounter,levels:channels.map(c=>c.masterVolume),
       modes:channels.map(c=>c.envDecayDisable?'Fixed':c.envDecayLoopEnable?'Envelope · Loop':'Envelope')}),
   });
 }
@@ -265,9 +272,9 @@ export function mountNesVoiceView(root) {
   const pitches=document.createElement('div');pitches.setAttribute('aria-label','Current pulse timers');
   root.append(group, details, pitches, length, envelopes, wave, fdsHistoryRoot, dmc);
   let fdsHistory;
-  let history,lengthCursor,lengthState;
+  let history,lengthCursor,lengthState,noiseCursor,noiseState;
   function showLength(){
-    length.hidden=selected>2 || !source;
+    length.hidden=selected>3 || !source;
     pitches.hidden=length.hidden || selected>1;
     if(!pitches.hidden && lengthState){
       const text=lengthState.sweeps.map((s,ch)=>{
@@ -278,6 +285,11 @@ export function mountNesVoiceView(root) {
       if(pitches.textContent!==text)pitches.textContent=text;
     }else if(!pitches.hidden)pitches.textContent='';
     if(length.hidden)return;
+    if(selected===3){
+      const text=noiseState?'Length '+noiseState.noiseLength+' · '+noiseState.modes[2]+' '+noiseState.levels[2]:'Reading noise…';
+      if(length.textContent!==text)length.textContent=text;
+      return;
+    }
     const count=lengthState?.remaining[selected];
     const text=count==null?'Reading length…':lengthState.expired[selected]?'Length expired':
       'Length · '+count+(count===1?' tick':' ticks')+(count && lengthState.halt[selected]?' · held':'');
@@ -320,7 +332,7 @@ export function mountNesVoiceView(root) {
   }
   return {
     load(buffer) {
-      source = buffer;lengthState=null;lengthCursor=buffer && createLengthCursor(buffer);
+      source = buffer;noiseState=null;noiseCursor=null;lengthState=null;lengthCursor=buffer && createLengthCursor(buffer);
       envelopes.replaceChildren();
       envelopes.hidden = true;
       history = buffer && mountChannelLevelHistory(envelopes,['Pulse 1','Pulse 2','Noise'],
@@ -344,7 +356,7 @@ export function mountNesVoiceView(root) {
         button.setAttribute('aria-pressed', String(i === selected));
         button.onclick = () => {
           group.children[selected].setAttribute('aria-pressed', 'false');
-          selected = i;
+          selected = i;noiseState=null;
           button.setAttribute('aria-pressed', 'true');
           display(shown);showLength();
         };
@@ -356,6 +368,11 @@ export function mountNesVoiceView(root) {
       try {
         display(cursor.read(position, loop));
         if(selected<=2){lengthState=lengthCursor.read(Math.max(0,Math.floor(position)),loop);showLength();}
+        if(selected===3){
+          noiseCursor??=createNesEnvelopeCursor(source,{history:false});
+          noiseState=noiseCursor.read(Math.max(0,Math.floor(position)),loop);
+          showLength();
+        }
         if(selected===5 && fdsHistory)fdsHistory.render(position,loop);
         if(!envelopes.hidden)history.render(position,loop);
         if (selected === 4 && dmc.open) {

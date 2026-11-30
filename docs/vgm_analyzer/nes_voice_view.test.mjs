@@ -111,3 +111,37 @@ test('FDS gain and effective pitch follow the playing engine across vibrato, rin
   }
   engine.dispose();
 });
+
+test('Noise length expiry and envelope fade match audio and paused seeks',async()=>{
+  const {nesNoiseLengthFixture}=await import('../../test/helpers/nes_noise_length_fixture.mjs');
+  const {createNesEnvelopeCursor}=await import('./nes_voice_view.js');
+  const {NesApuAudioEngine}=await import('../js/nesapuaudioengine.js');
+  const {buffer,first,second}=nesNoiseLengthFixture();
+  const cursor=createNesEnvelopeCursor(buffer,{history:false});
+  const engine=new NesApuAudioEngine({clock:1789773});
+  let position=0;
+  for(const [writes,start] of [[first,0],[second,44100]]){
+    for(const [reg,value] of writes)engine.writeNesApu(reg,value);
+    for(const offset of [882,17640,44100]){
+      const frames=start+offset-position;
+      const left=new Float32Array(frames),right=new Float32Array(frames);
+      engine.process(left,right,frames);
+      position+=frames;
+      if(offset===44100)continue;
+      const state=cursor.read(position);
+      assert.equal(state.noiseLength,engine.apu.noise.lengthCounter);
+      assert.equal(state.levels[2],engine.apu.noise.masterVolume);
+      const tail=left.slice(-256);
+      const variation=Math.max(...tail)-Math.min(...tail);
+      if(offset===882)assert(variation>0.001);
+      else {
+        assert(variation<0.0001);
+        if(start===0){assert.equal(state.noiseLength,0);assert.equal(state.levels[2],8);}
+        else {assert(state.noiseLength>0);assert.equal(state.levels[2],0);}
+      }
+    }
+  }
+  assert.equal(cursor.read(8820).noiseLength,0);
+  assert.equal(cursor.read(8820).levels[2],8);
+  engine.dispose();
+});

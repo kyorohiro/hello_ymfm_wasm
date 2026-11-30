@@ -1,5 +1,6 @@
 import {nesPulseSweepFixture} from '../test/helpers/nes_pulse_sweep_fixture.mjs';
 import {nesTriangleGateFixture} from '../test/helpers/nes_triangle_gate_fixture.mjs';
+import {nesNoiseLengthFixture} from '../test/helpers/nes_noise_length_fixture.mjs';
 import {nesPulseLengthFixture} from '../test/helpers/nes_pulse_length_fixture.mjs';
 // SPDX-License-Identifier: BSD-3-Clause
 import {dmgLengthFixture} from '../test/helpers/dmg_length_fixture.mjs';
@@ -1244,6 +1245,19 @@ try {
     await movePosition(1.5);await checkLoop(false);await movePosition(.5);await checkLoop(true);
     await toggle.uncheck();await stop.click();
     console.log('NES fixed pulse and looping noise envelope graphs follow playback and paused seeks');
+  }
+  {
+    const {buffer}=nesNoiseLengthFixture();
+    await page.locator('#fileInput').setInputFiles({name:'nes-noise-length.vgm',mimeType:'application/octet-stream',buffer});
+    await page.locator('#operatorInfoTab').click();
+    const root=page.locator('#nesVoiceMonitor'),length=root.locator(':scope > output');
+    await root.getByRole('button',{name:'Noise',exact:true}).click();
+    assert.equal(await page.getByRole('checkbox',{name:/Show envelope history/}).isChecked(),false);
+    await play.click();await length.filter({hasText:'Length 0 · Fixed 8'}).waitFor();await pause.click();
+    await movePosition(1.4);await length.filter({hasText:/Length [1-9][0-9]* · Envelope 0/}).waitFor();
+    await movePosition(.2);await length.filter({hasText:'Length 0 · Fixed 8'}).waitFor();
+    await stop.click();
+    console.log('NES Noise length and envelope distinguish two silence causes with history off');
   }
   {
     const {buffer}=nesPulseLengthFixture();
