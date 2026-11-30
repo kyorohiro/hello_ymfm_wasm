@@ -103,6 +103,7 @@ test('dialog recommends BPM, excludes silent channels, retains edits and exports
  const bpm={value:'120',reportValidity:()=>true};const help={};const anchor={click(){clicked++;}};
  const context=vm.createContext({
   getScoreGroups:source=>{groupSource=source;return [];},currentBuffer:new Uint8Array(1),midiExportAvailable:true,lastLoadedFileName:'music.vgz',
+  songPlayer:null, vsuLilyJob:null, notationSource:()=>context.scoreExportSource(),
   scoreExportAvailable:()=>available,
   scoreExportSource:()=>sourceOverride??context.currentBuffer,
   scoreExportBuffer:()=>context.currentBuffer,
@@ -116,19 +117,19 @@ test('dialog recommends BPM, excludes silent channels, retains edits and exports
   URL:{createObjectURL:()=> 'blob:test',revokeObjectURL(){}},Blob:class{},setTimeout(){},setStatus:message=>statuses.push(message),
  });
  vm.runInContext(source.slice(source.indexOf('let lilyPondPrepared ='),source.indexOf('void loadSidModule()')),context);
- open();assert.equal(bpm.value,137);assert.deepEqual(inputs.map(i=>i.checked),[true,false]);
- bpm.value='90';open();assert.equal(bpm.value,'90');assert.equal(scans,1);
+ await open();assert.equal(bpm.value,137);assert.deepEqual(inputs.map(i=>i.checked),[true,false]);
+ bpm.value='90';await open();assert.equal(bpm.value,'90');assert.equal(scans,1);
  submit({submitter:{value:'cancel'}});assert.equal(clicked,0);
  submit({submitter:{value:'export'}});assert.equal(opts.bpm,90);assert.deepEqual(Array.from(opts.channelIndices),[0]);assert.equal(anchor.download,'music.ly');
  submit({submitter:{value:'preview'}});assert.equal(clicked,1); // Preview is no longer an action.
  inputs[0].checked=false;let prevented=false;submit({submitter:{value:'export'},preventDefault(){prevented=true;}});assert.equal(prevented,true);assert.equal(clicked,1);
- context.currentBuffer=new Uint8Array(2);open();assert.equal(scans,2);assert.equal(bpm.value,137);
+ context.currentBuffer=new Uint8Array(2);await open();assert.equal(scans,2);assert.equal(bpm.value,137);
  const originalBuffer=context.currentBuffer;
- sourceOverride={referenceRevision:1};open();assert.equal(scans,3);
+ sourceOverride={referenceRevision:1};await open();assert.equal(scans,3);
  sourceOverride={referenceRevision:2};
  submit({submitter:{value:'export'},preventDefault(){}});
  assert.equal(clicked,1);assert.match(statuses.at(-1),/current analysis/);
- open();assert.equal(scans,4);assert.equal(context.currentBuffer,originalBuffer);
+ await open();assert.equal(scans,4);assert.equal(context.currentBuffer,originalBuffer);
  submit({submitter:{value:'export'},preventDefault(){}});
  assert.equal(clicked,2);assert.equal(groupSource,originalBuffer);
  available=false;let unavailablePrevented=false;

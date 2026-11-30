@@ -1819,6 +1819,14 @@ try {
   assert.deepEqual([...xml.matchAll(/<part-name>(.*?)<\/part-name>/g)].map(m=>m[1]),['VSU CH5']);
   assert.ok(xml.includes('<pitch>'));
   await page.locator('#exportTab').click();
+  await page.locator('#exportLilyPondButton').click();
+  const lilyChannels = page.locator('#lilyPondChannels input');
+  assert.equal(await lilyChannels.count(),5);
+  for (let i = 0; i < 5; i++) await lilyChannels.nth(i).setChecked(i === 4);
+  const [lily] = await Promise.all([page.waitForEvent('download'),page.locator('#lilyPondExportDialog [value=export]').click()]);
+  assert.equal(lily.suggestedFilename(),'original-vsu.ly');
+  const notation = await readFile(await lily.path(),'utf8');
+  assert.deepEqual([...notation.matchAll(/instrumentName = "([^"]+)"/g)].map(m=>m[1]),['VSU CH5']);
   await page.locator('#exportMidiButton').click();
   const [vsuMidi] = await Promise.all([page.waitForEvent('download',{timeout:10000}),
     page.locator('#midiExportDialog [value=export]').click()]);
