@@ -66,18 +66,47 @@ test('pulse expiry agrees with rendered APU samples; halted pulse sustains', asy
  engine.dispose();
 });
 
-test('pulse counters follow frame-mode changes, halt/resume and disable across uneven waits',async()=>{
+test('pulse and triangle counters follow frame-mode changes, halt/reload and disable across uneven waits',async()=>{
  const {NesApuAudioEngine}=await import('../js/nesapuaudioengine.js');
- const {createPulseLengths,writePulseLength,advancePulseLengths}=await import('./nes_pulse_length.js');
+ const {createNesFrameCounters,writeNesFrameCounter,advanceNesFrameCounters}=await import('./nes_frame_counters.js');
  for(const clock of [1789773,1662607]){
-   const core=new NesApuAudioEngine({clock}),state=createPulseLengths(clock);
-   const check=()=>assert.deepEqual(state.remaining,[core.apu.square1.lengthCounter,core.apu.square2.lengthCounter]);
-   const write=(r,v)=>{core.writeNesApu(r,v);writePulseLength(state,r,v);check();};
-   const advance=n=>{core.processFrames(n);advancePulseLengths(state,n);check();};
-   write(21,3);write(0,0x18);write(4,0x38);write(3,0);write(7,0);
-   advance(387);write(23,128);advance(1);advance(575);write(4,0x18);advance(44);
+   const core=new NesApuAudioEngine({clock}),state=createNesFrameCounters(clock);
+   const check=()=>{
+     assert.deepEqual(state.remaining,[core.apu.square1.lengthCounter,core.apu.square2.lengthCounter]);
+     const tri=core.apu.triangle;
+     assert.deepEqual([state.triangle.length,state.triangle.linear,state.triangle.pending],
+       [tri.lengthCounter,tri.linearCounter,tri.lcHalt]);
+   };
+   const write=(r,v)=>{core.writeNesApu(r,v);writeNesFrameCounter(state,r,v);check();};
+   const advance=n=>{core.processFrames(n);advanceNesFrameCounters(state,n);check();};
+   write(8,0x82);write(11,24);advance(51);write(21,7);write(11,24);write(0,0x18);write(4,0x38);write(3,0);write(7,0);
+   advance(387);write(23,128);advance(1);advance(575);write(8,0);write(4,0x18);advance(44);
    write(23,0);advance(1799);write(0,0x38);advance(400);write(21,2);write(3,32);
-   advance(1100);write(21,3);write(3,32);advance(501);write(23,128);advance(20000);
+   advance(1100);write(21,3);write(3,32);advance(501);write(21,7);write(8,1);write(11,32);write(23,128);advance(20000);
    core.dispose();
  }
+});
+
+test('triangle intervals match the playback core gate and the stopped waveform phase',async()=>{
+ const {nesTriangleGateFixture}=await import('../../test/helpers/nes_triangle_gate_fixture.mjs');
+ const {extractNesNotes}=await import('./nes_notes.js');
+ const {NesApuAudioEngine}=await import('../js/nesapuaudioengine.js');
+ const {first,secondNote,buffer}=nesTriangleGateFixture();
+ const notes=extractNesNotes(buffer).channels[2].notes;
+ assert.equal(notes.length,2);assert.equal(notes[0].midi,notes[1].midi);
+ const core=new NesApuAudioEngine(),tri=core.apu.triangle;
+ let frame=0;
+ const advanceTo=end=>{const block=core.processFrames(end-frame);frame=end;return block.left;};
+ for(const [i,n] of notes.entries()){
+   advanceTo(i*44100);
+   for(const [r,v] of i?secondNote:first)core.writeNesApu(r,v);
+   advanceTo(n.start-1);assert.equal(tri.sampleCondition,false);
+   advanceTo(n.start);assert.equal(tri.sampleCondition,true);
+   const pcm=advanceTo(n.end-1);assert(Math.max(...pcm)-Math.min(...pcm)>.01);
+   assert.equal(tri.sampleCondition,true);
+   advanceTo(n.end);assert.equal(tri.sampleCondition,false);
+   assert.equal(tri.linearCounter===0,i===0);assert.equal(tri.lengthCounter===0,i===1);
+   const phase=tri.triangleCounter;advanceTo(n.end+100);assert.equal(tri.triangleCounter,phase);
+ }
+ core.dispose();
 });

@@ -1,3 +1,4 @@
+import {nesTriangleGateFixture} from '../test/helpers/nes_triangle_gate_fixture.mjs';
 import {nesPulseLengthFixture} from '../test/helpers/nes_pulse_length_fixture.mjs';
 // SPDX-License-Identifier: BSD-3-Clause
 import {dmgLengthFixture} from '../test/helpers/dmg_length_fixture.mjs';
@@ -1261,6 +1262,22 @@ try {
       await gates.nth(0).filter({hasText:gate}).waitFor();await gates.nth(1).filter({hasText:'key on'}).waitFor();
     }
     await stop.click();console.log('NES pulse length expiry, held counter and retrigger follow playback and seeks');
+  }
+  {
+    const {buffer}=nesTriangleGateFixture();
+    await page.locator('#fileInput').setInputFiles({name:'nes-triangle-gates.vgm',mimeType:'application/octet-stream',buffer});
+    await page.locator('#operatorInfoTab').click();
+    const root=page.locator('#nesVoiceMonitor'),length=root.locator(':scope > output');
+    await root.getByRole('button',{name:'Triangle',exact:true}).click();
+    await play.click();await length.filter({hasText:'Linear expired'}).waitFor();await pause.click();
+    await movePosition(1.3);await length.filter({hasText:/Length 0 · Linear [1-9][0-9]* · Length expired/}).waitFor();
+    await movePosition(.3);await length.filter({hasText:/Length [1-9][0-9]* · Linear 0 · Linear expired/}).waitFor();
+    await page.locator('#noteishTab').click();await page.locator('#notePitchTab').click();
+    const gate=page.locator('#noteishGrid .noteish-state').nth(2);
+    for(const [time,label] of [[.1,'key on'],[.3,'key off'],[1.1,'key on'],[1.3,'key off']]){
+      await movePosition(time);await gate.filter({hasText:label}).waitFor();
+    }
+    await stop.click();console.log('NES Triangle length and linear gates follow playback and paused seeks');
   }
   {
     const {buffer}=fdsModulationFixture();

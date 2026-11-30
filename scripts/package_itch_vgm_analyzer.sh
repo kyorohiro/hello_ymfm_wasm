@@ -149,7 +149,7 @@ pokey_playback.js
 pokey_notes.js
 pokey_monitor.js
 nes_notes.js
-nes_pulse_length.js
+nes_frame_counters.js
 fretboard.js
 fretboard_all.js
 vgm_midi.js
@@ -415,7 +415,7 @@ cp "${ROOT_DIR}/docs/synth-huc6280/song_state.js" "${STAGE_DIR}/synth-huc6280/"
 perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./synth-huc6280/#./synth-huc6280/#g' "${STAGE_DIR}/huc6280_monitor.js"
 mkdir -p "${STAGE_DIR}/synth-2a03"
 cp "${ROOT_DIR}/docs/synth-2a03/song_state.js" "${ROOT_DIR}/docs/synth-2a03/preset.js" "${STAGE_DIR}/synth-2a03/"
-perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./synth-2a03/#./synth-2a03/#g' "${STAGE_DIR}/nes_voice_view.js" "${STAGE_DIR}/nes_pulse_length.js"
+perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./synth-2a03/#./synth-2a03/#g' "${STAGE_DIR}/nes_voice_view.js" "${STAGE_DIR}/nes_frame_counters.js"
 mkdir -p "${STAGE_DIR}/synth-cps2"
 cp "${ROOT_DIR}/docs/synth-cps2/bank-wave.js" "${STAGE_DIR}/synth-cps2/"
 perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./synth-cps2/#./synth-cps2/#g; s#\.\./synth-cps1/#./synth-cps1/#g' "${STAGE_DIR}/qsound_monitor.js"

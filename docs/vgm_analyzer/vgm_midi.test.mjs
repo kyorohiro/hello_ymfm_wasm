@@ -1,3 +1,4 @@
+import {nesTriangleGateFixture} from '../../test/helpers/nes_triangle_gate_fixture.mjs';
 import {nesPulseLengthFixture} from '../../test/helpers/nes_pulse_length_fixture.mjs';
 import {dmgSweepFixture} from '../../test/helpers/dmg_sweep_fixture.mjs';
 import {dmgLengthFixture} from '../../test/helpers/dmg_length_fixture.mjs';
@@ -445,4 +446,10 @@ test('NES pulse length ends each MIDI note at expiry and leaves the held pulse s
   const gates=track=>notes(track).map(e=>[e.tick,e.status&0xf0]);
   assert.deepEqual(gates(tracks[1]),[[0,144],[640,128],[1920,144],[2544,128]]);
   assert.deepEqual(gates(tracks[2]),[[0,144],[3840,128]]);
+});
+
+test('NES triangle exports equal-pitch notes with distinct linear and length cutoffs',()=>{
+  const {tracks}=decode(exportAnalysisMidi(nesTriangleGateFixture().buffer).bytes);
+  const events=notes(tracks[3]).map(e=>[e.tick,e.status&0xf0,e.data[0]]);
+  assert.deepEqual(events,[[8,144,69],[392,128,69],[1920,144,69],[2224,128,69]]);
 });

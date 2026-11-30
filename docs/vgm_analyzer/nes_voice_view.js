@@ -6,7 +6,7 @@ import {Ym2612VGM} from '../js/ym2612vgm.js';
 import {NesApuAudioEngine} from '../js/nesapuaudioengine.js';
 import {createStreamMonitorCursor} from './stream_monitor_cursor.js';
 import {mountChannelLevelHistory} from './channel_level_history.js';
-import {createPulseLengths,writePulseLength,advancePulseLengths} from './nes_pulse_length.js';
+import {createNesFrameCounters,writeNesFrameCounter,advanceNesFrameCounters} from './nes_frame_counters.js';
 import {drawSampleWindow} from './sample_window.js';
 
 // Sample the playback core's 7-bit DMC DAC before mixing or filtering.
@@ -193,9 +193,9 @@ function createLengthCursor(buffer){
   let state;
   return createStreamMonitorCursor(buffer,{
     targets:{},
-    reset(header){state=createPulseLengths(header.nesApuClock&0x3fffffff);},
-    onEvent(e){if(e.type==='nes-apu-write' && !e.chipIndex)writePulseLength(state,e.register,e.value);},
-    advance(frames){advancePulseLengths(state,frames);},
+    reset(header){state=createNesFrameCounters(header.nesApuClock&0x3fffffff);},
+    onEvent(e){if(e.type==='nes-apu-write' && !e.chipIndex)writeNesFrameCounter(state,e.register,e.value);},
+    advance(frames){advanceNesFrameCounters(state,frames);},
     snapshot(){return state;},
   });
 }
@@ -266,12 +266,15 @@ export function mountNesVoiceView(root) {
   let fdsHistory;
   let history,lengthCursor,lengthState;
   function showLength(){
-    length.hidden=selected>=2 || !source;
+    length.hidden=selected>2 || !source;
     if(length.hidden)return;
     const count=lengthState?.remaining[selected];
     const text=count==null?'Reading length…':lengthState.expired[selected]?'Length expired':
       'Length · '+count+(count===1?' tick':' ticks')+(count && lengthState.halt[selected]?' · held':'');
-    if(length.textContent!==text)length.textContent=text;
+    const tri=lengthState?.triangle;
+    const value=selected===2 && tri ? 'Length '+tri.length+' · Linear '+tri.linear+
+      (tri.stopped?' · '+tri.stopped+' expired':'') : text;
+    if(length.textContent!==value)length.textContent=value;
   }
   let source, waveCursor, drawn;
   function clearDmc() {
@@ -342,7 +345,7 @@ export function mountNesVoiceView(root) {
       if (!cursor) return;
       try {
         display(cursor.read(position, loop));
-        if(selected<2){lengthState=lengthCursor.read(Math.max(0,Math.floor(position)),loop);showLength();}
+        if(selected<=2){lengthState=lengthCursor.read(Math.max(0,Math.floor(position)),loop);showLength();}
         if(selected===5 && fdsHistory)fdsHistory.render(position,loop);
         if(!envelopes.hidden)history.render(position,loop);
         if (selected === 4 && dmc.open) {
