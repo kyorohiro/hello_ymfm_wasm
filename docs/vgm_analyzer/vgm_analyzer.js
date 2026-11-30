@@ -378,7 +378,11 @@ function syncScspWaveforms() {
 document.addEventListener('visibilitychange',syncScspWaveforms);
 const vsuVoicePanel = document.getElementById('vsuVoicePanel');
 const vsuVoiceView = mountVsuVoiceView(vsuVoicePanel);
-const vsuNotes = mountVsuNotes(document.getElementById('vsuNotesPanel'), noteNameFromMidiFloat);
+const vsuNotes = mountVsuNotes(document.getElementById('vsuNotesPanel'), noteNameFromMidiFloat, channel => {
+  setOutputTab('operator-info');
+  vsuVoiceView.select(channel);
+  operatorInfoTab.focus();
+});
 const spcPanel = document.getElementById('spcInfoPanel');
 const spcView = mountSpcAnalyzer({
   root:spcPanel, voiceRoot:document.getElementById('spcVoicePanel'),

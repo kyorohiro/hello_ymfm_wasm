@@ -427,3 +427,7 @@ pre { border: 1px solid var(--line); border-radius: 7px; background: #fffaf1; co
 #vsuNotesPanel canvas { display: block; width: 100%; height: 240px; cursor: crosshair; }
 #vsuNotesPanel [data-chart-cursor] { position: absolute; top: 0; height: 240px; border-left: 2px solid var(--accent-dark); pointer-events: none; }
 #vsuNotesPanel input[type=range] { width: 100%; }
+
+.vsu-timeline-channels button { display: block; height: 40px; padding: 0 .25em; font: inherit; line-height: normal; }
+.vsu-timeline-channels button[aria-pressed="true"] { background: var(--red-enamel); color: white; }
+#vsuNotesPanel [data-selected-row] { position: absolute; left: 0; right: 0; height: 40px; box-sizing: border-box; border: 2px solid var(--accent-dark); pointer-events: none; }

@@ -961,10 +961,12 @@
           <div data-vsu-song hidden>
             <p data-chart-status role="status"></p>
             <div data-chart-area hidden>
-              <div class="vsu-timeline-channels">CH1<br>CH2<br>CH3<br>CH4<br>CH5<br>CH6</div>
+              <div class="vsu-timeline-channels" role="group" aria-label="Select timeline channel"></div>
+              <div data-selected-row></div>
               <canvas width="1536" height="240" aria-label="Channel gate durations and oscillator pitches"></canvas>
               <i data-chart-cursor></i>
               <input type="range" aria-label="Seek and pause VSU timeline" min="0" step="1" value="0">
+              <button type="button" data-inspect-voice></button>
             </div>
             <small data-chart-time></small>
           </div>

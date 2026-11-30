@@ -1852,6 +1852,16 @@ try {
   const box = await chart.boundingBox();
   await chart.click({position:{x:box.width * .71,y:180}});
   await play.filter({hasText:'Resume'}).waitFor();
+  const selectedTick = await views.locator('input[type=range]').inputValue();
+  const row = views.getByRole('button',{name:'CH5',exact:true});
+  assert.equal(await row.getAttribute('aria-pressed'),'true');
+  await views.getByRole('button',{name:'Open CH5 in SoundChip'}).click();
+  await vsuPanel.getByText('Modulation RAM',{exact:true}).waitFor();
+  assert.equal(await vsuPanel.getByRole('button',{name:'CH5',exact:true}).getAttribute('aria-pressed'),'true');
+  await page.locator('#noteishTab').click();
+  await chart.waitFor();
+  assert.equal(await row.getAttribute('aria-pressed'),'true');
+  assert.equal(await views.locator('input[type=range]').inputValue(),selectedTick);
   await views.getByRole('button',{name:'Live',exact:true}).click();
   await vsuNotes.nth(4).filter({hasText:/^[DEF]/}).waitFor();
   assert.equal(await vsuNotes.nth(5).textContent(),'—');

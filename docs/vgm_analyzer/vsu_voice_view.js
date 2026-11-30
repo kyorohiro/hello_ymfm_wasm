@@ -102,6 +102,12 @@ export function mountVsuVoiceView(root) {
     render(null);
     next?.watchVoice(selected, render, selected === 4 && toggle.checked);
   }
+  function select(channel) {
+    buttons.children[selected].setAttribute('aria-pressed', 'false');
+    selected = channel;
+    buttons.children[selected].setAttribute('aria-pressed', 'true');
+    sync();
+  }
   toggle.onchange = () => {
     subscribedChannel = -1;
     sync();
@@ -110,16 +116,11 @@ export function mountVsuVoiceView(root) {
     const button = document.createElement('button');
     button.type = 'button'; button.textContent = 'CH' + (i + 1);
     button.setAttribute('aria-pressed', String(i === selected));
-    button.onclick = () => {
-      buttons.children[selected].setAttribute('aria-pressed', 'false');
-      selected = i;
-      button.setAttribute('aria-pressed', 'true');
-      sync();
-    };
+    button.onclick = () => select(i);
     buttons.append(button);
   }
   document.addEventListener('visibilitychange', sync);
-  return {show(next) {
+  return {select, show(next) {
     if (next && next !== track) {
       buttons.children[selected].setAttribute('aria-pressed', 'false');
       selected = 0;
@@ -155,7 +156,7 @@ function drawSongTimeline(canvas, {columns, min, max, attacks}) {
   }
 }
 
-export function mountVsuNotes(root, noteName) {
+export function mountVsuNotes(root, noteName, inspectVoice) {
   const grid = root.querySelector('.noteish-grid');
   const cards = Array.from({length:6}, (_, i) => {
     const card = document.createElement('div'), title = document.createElement('div');
@@ -177,6 +178,26 @@ export function mountVsuNotes(root, noteName) {
   const canvas = area.querySelector('canvas'), slider = area.querySelector('input');
   const marker = area.querySelector('[data-chart-cursor]'), time = song.querySelector('[data-chart-time]');
   const buttons = root.querySelectorAll('[data-vsu-view]');
+  const selectedChannels = new WeakMap();
+  const channels = area.querySelector('.vsu-timeline-channels');
+  const highlight = area.querySelector('[data-selected-row]');
+  const inspect = song.querySelector('[data-inspect-voice]');
+  function selectRow(channel) {
+    selectedChannels.set(track, channel);
+    Array.from(channels.children).forEach((button, i) => {
+      button.setAttribute('aria-pressed', String(i === channel));
+    });
+    highlight.style.top = channel * 40 + 'px';
+    inspect.textContent = 'Open CH' + (channel + 1) + ' in SoundChip';
+  }
+  for (let i = 0; i < 6; i++) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = 'CH' + (i + 1);
+    button.onclick = () => selectRow(i);
+    channels.append(button);
+  }
+  inspect.onclick = () => inspectVoice(selectedChannels.get(track));
   let dragging = false;
   function position(seconds) {
     if (mode !== 'song' || !track || area.hidden) return;
@@ -194,6 +215,7 @@ export function mountVsuNotes(root, noteName) {
   }
   function showChart(chart) {
     drawSongTimeline(canvas, chart);
+    selectRow(selectedChannels.get(track) ?? 0);
     area.hidden = false;
     slider.max = track.timelinePlan.durationTicks - 1;
     status.textContent = 'Select a time to pause. Shaded bars show open gates; lines show pitch within each channel.';
@@ -238,6 +260,7 @@ export function mountVsuNotes(root, noteName) {
   }
   canvas.onclick = event => {
     const box = canvas.getBoundingClientRect();
+    selectRow(Math.max(0, Math.min(5, Math.floor((event.clientY - box.top) * 6 / box.height))));
     void seekAt(Math.floor((event.clientX - box.left) / box.width * track.timelinePlan.durationTicks));
   };
   slider.onpointerdown = () => { dragging = true; };
