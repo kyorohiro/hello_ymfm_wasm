@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {createWonderSwanVoiceCursor} from './wonderswan_monitor.js';
 import factory from '../generated/wonderswan_wasm.js';
 import {WonderSwanAudioEngine} from '../../tetorica_src/runtime/wonderswanaudioengine.js';
 import {createWonderSwanVoiceSamples} from './wonderswan_voice_samples.js';
@@ -112,4 +113,28 @@ test('WonderSwan Voice renderer cancellation and success each release the actual
   assert.equal(creates,1);assert.equal(destroys,1);
   const first=await renderWonderSwanVoicePreview(sample,{getFactory}),saved=first.left.slice();
   await renderWonderSwanVoicePreview(sample,{getFactory});assert.equal(creates,3);assert.equal(destroys,3);assert.deepEqual(first.left,saved,'subsequent render/disposal cannot overwrite an exported recording');
+});
+
+test('CH2 monitor matches the isolated WASM speaker output on both sides and on rewind',async()=>{
+  const source=fixture({clock:3200011});
+  source.writes.push([51,20,8],[102,20,2],[153,20,5],[205,17,0],[235,17,8]);
+  source.writes.sort((a,b)=>a[0]-b[0]);
+  const original=await originalPcm(source);
+  const header=Buffer.alloc(256),commands=[];
+  header.write('Vgm ');header.writeUInt32LE(0x171,8);header.writeUInt32LE(0xcc,0x34);
+  header.writeUInt32LE(source.clock,0xc0);
+  let last=0;
+  for(const [time,reg,value] of source.writes){
+    if(time>last)commands.push(0x61,(time-last)&255,(time-last)>>8);
+    commands.push(0xbc,reg,value);last=time;
+  }
+  const buffer=Buffer.concat([header,Buffer.from([...commands,0x66])]);
+  buffer.writeUInt32LE(buffer.length-4,4);
+  const cursor=createWonderSwanVoiceCursor(buffer,true);
+  for(const end of [source.end,120,source.end]){
+    assert(cursor.read(end));
+    for(const side of ['left','right']){
+      assert.deepEqual(cursor.wave[side].slice(0,end),original[side].slice(0,end).map(x=>x*8));
+    }
+  }
 });

@@ -1025,6 +1025,46 @@ try {
     console.log('HuC6280 Wave/DDA transitions and independent CH2 survive paused seeks');
   }
   {
+    const header=Buffer.alloc(256);
+    header.write('Vgm ');header.writeUInt32LE(0x171,8);header.writeUInt32LE(0xcc,0x34);
+    header.writeUInt32LE(3072000,0xc0);header.writeUInt32LE(6*44100,0x18);
+    const w=(r,v)=>[0xbc,r,v],wait=Array(60).fill(0x62);
+    const ram=Array.from({length:32},(_,i)=>[0xc6,0,i,(i*11)&255]).flat();
+    const commands=[...ram,...w(0,192),...w(1,7),...w(8,136),...w(17,8),...w(16,3),...wait,
+      ...w(16,35),...w(20,8),...w(9,192),...wait,...w(20,2),...wait,...w(16,3),...wait,...wait,...wait,0x66];
+    const buffer=Buffer.concat([header,Buffer.from(commands)]);
+    buffer.writeUInt32LE(buffer.length-4,4);
+    await page.locator('#fileInput').setInputFiles({name:'ws-stereo-voice.vgm',mimeType:'application/octet-stream',buffer});
+    await page.locator('#operatorInfoTab').click();
+    const panel=page.locator('.wonderswan-monitor'),toggle=panel.getByRole('checkbox');
+    assert.equal(await toggle.isChecked(),false);
+    await toggle.check();
+    await play.click();
+    await page.waitForFunction(()=>{
+      const row=document.querySelector('.wonderswan-monitor tbody tr:nth-child(2)');
+      if(row?.cells[1].textContent!=='Voice PCM')return false;
+      const plots=row.querySelectorAll('canvas');
+      const pixel=(plot,y)=>plot.getContext('2d').getImageData(96,y,1,1).data[0];
+      return pixel(plots[0],10)===165 && pixel(plots[1],20)===165;
+    });
+    await pause.click();
+    for(const [seconds,mode,left,right] of [[.5,'Wave',20,20],[1.5,'Voice PCM',10,20],
+      [2.5,'Voice PCM',20,10],[4,'Wave',20,20],[1.5,'Voice PCM',10,20]]){
+      await movePosition(seconds);
+      await page.waitForFunction(({mode,left,right})=>{
+        const rows=document.querySelectorAll('.wonderswan-monitor tbody tr');
+        const plots=rows[1].querySelectorAll('canvas');
+        const pixel=(plot,y)=>plot.getContext('2d').getImageData(96,y,1,1).data[0];
+        return rows[0].cells[1].textContent==='Wave' && rows[0].cells[6].textContent==='On'
+          && rows[1].cells[1].textContent===mode && plots[0].offsetWidth>0
+          && pixel(plots[0],left)===165 && pixel(plots[1],right)===165;
+      },{mode,left,right});
+    }
+    await toggle.uncheck();assert(await panel.locator('canvas').first().isHidden());
+    await stop.click();
+    console.log('WonderSwan CH2 stereo Voice PCM follows mode changes and paused seeks');
+  }
+  {
     const upload = amplitude => [0x67,0x66,0xc1,5,0,0,0,0,0x35,amplitude,amplitude,0xff];
     const commands = [...upload(0x88),0xb1,7,0xc2,0xb1,0,0xff,0xb1,6,0x35,0xb1,5,0x35,0xb1,3,8,0xb1,1,0xa4,0xb1,8,0xfb,
       ...Array(120).fill(0x62),0xb1,8,0xff,...upload(0xe0),0xb1,8,0xfb,...Array(180).fill(0x62),0x66];
