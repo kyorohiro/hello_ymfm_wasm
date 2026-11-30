@@ -5142,7 +5142,10 @@ function configureChipMonitorTabs(vgm) {
   if (kind === 'pokey') {
     const sections = [...pokeyMonitorRoot.querySelectorAll(':scope > section')];
     const notice = pokeyMonitorRoot.querySelector(':scope > p');
-    sections.forEach((section,i) => add(sections.length === 1 ? 'POKEY' : 'POKEY ' + (i+1), section, notice.cloneNode(true)));
+    sections.forEach((section,i) => {
+      cursorMonitors.push(pokeyMonitor.mountDacWaves(section,currentBuffer,i));
+      add(sections.length === 1 ? 'POKEY' : 'POKEY ' + (i+1), section, notice.cloneNode(true));
+    });
   }
   operatorInfoTab.dataset.noMonitor = String(!chipMonitorTabs.childElementCount);
   const selected = [...chipMonitorTabs.children].find(tab => tab.textContent === previous);

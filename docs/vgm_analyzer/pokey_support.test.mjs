@@ -58,7 +58,7 @@ test('POKEY detection labels both physical chips and renders unique 4/8 output m
   for (const count of [4, 8]) {
     const controls = [], pokeyChannelMutes = Array(count).fill(false), applied = [];
     const context = vm.createContext({createDockButtonAppender:root=>button=>root.append(button),currentChipKind: 'pokey', noteishHeader: {}, pokeyChannelMutes,
-      CHANNEL_MUTE_CHIPS: ['pokey'], channelMonitor: [], monitorToggles: {append: b => controls.push(b)},
+      hasSegaPcmVoices: false, CHANNEL_MUTE_CHIPS: ['pokey'], channelMonitor: [], monitorToggles: {append: b => controls.push(b)},
       ensureMonitorToggleHandler() {},
       sourcesForChip: () => [], sourceChipKind: () => 'pokey', hasOkiSource: () => false,
       document: {createElement: () => ({attrs: {}, setAttribute(k, v) {this.attrs[k] = v;}, cloneNode() {return this;}})},

@@ -1065,6 +1065,36 @@ try {
     console.log('WonderSwan CH2 stereo Voice PCM follows mode changes and paused seeks');
   }
   {
+    const header=Buffer.alloc(256);
+    header.write('Vgm ');header.writeUInt32LE(0x171,8);header.writeUInt32LE(0xcc,0x34);
+    header.writeUInt32LE(0x40000000+1789773,0xb0);header.writeUInt32LE(6*44100,0x18);
+    const wait=Array(60).fill(0x62),write=(address,value)=>[0xbb,address,value];
+    const commands=[...write(0,80),...write(1,0xaa),...write(0x81,0x10),...wait,
+      ...write(0,65),...write(0x81,0x15),...wait,...write(0,55),...write(0x81,0x1f),...wait,
+      ...write(0x81,0xaf),...wait,...wait,...wait,0x66];
+    const buffer=Buffer.concat([header,Buffer.from(commands)]);buffer.writeUInt32LE(buffer.length-4,4);
+    await page.locator('#fileInput').setInputFiles({name:'dual-pokey-levels.vgm',mimeType:'application/octet-stream',buffer});
+    await page.locator('#operatorInfoTab').click();
+    const selectChip=i=>page.locator('#chipMonitorTabs').getByRole('tab',{name:'POKEY '+i,exact:true}).click();
+    const toggle=page.getByRole('checkbox',{name:/Show volume-only DAC levels/});
+    async function checkLevels(chip,firstY){
+      await page.waitForFunction(({chip,firstY})=>[1,2,3,4].every(ch=>{
+        const plot=document.querySelector(`canvas[aria-label="POKEY ${chip} CH${ch} volume-only DAC level"]`);
+        return plot?.offsetWidth && plot.getContext('2d').getImageData(128,ch===1?firstY:20,1,1).data[0]===165;
+      }),{chip,firstY});
+    }
+    await selectChip(2);assert.equal(await toggle.isChecked(),false);await toggle.check();
+    await play.click();await checkLevels(2,13);await pause.click();
+    for(const [seconds,y] of [[2.5,1],[4,20],[1.5,13]]){
+      await movePosition(seconds);await checkLevels(2,y);
+    }
+    await selectChip(1);assert.equal(await toggle.isChecked(),false);await toggle.check();
+    await checkLevels(1,20);await selectChip(2);await checkLevels(2,13);
+    await toggle.uncheck();assert(await page.locator('canvas[aria-label="POKEY 2 CH1 volume-only DAC level"]').isHidden());
+    await stop.click();
+    console.log('Dual POKEY per-channel DAC levels follow playback, chip switches and paused seeks');
+  }
+  {
     const upload = amplitude => [0x67,0x66,0xc1,5,0,0,0,0,0x35,amplitude,amplitude,0xff];
     const commands = [...upload(0x88),0xb1,7,0xc2,0xb1,0,0xff,0xb1,6,0x35,0xb1,5,0x35,0xb1,3,8,0xb1,1,0xa4,0xb1,8,0xfb,
       ...Array(120).fill(0x62),0xb1,8,0xff,...upload(0xe0),0xb1,8,0xfb,...Array(180).fill(0x62),0x66];

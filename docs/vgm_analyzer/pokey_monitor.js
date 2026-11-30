@@ -1,5 +1,72 @@
 import {createPokeyMonitor, applyPokeyWrite, describePokeyNotes} from './pokey_notes.js?v=pokey-vgm-1';
 
+import {createStreamMonitorCursor} from './stream_monitor_cursor.js';
+import {drawSampleWindow} from './sample_window.js';
+
+const windowFrames = 4410;
+export function createPokeyDacCursor(buffer, chipIndex) {
+  const levels = new Uint8Array(4);
+  const rings = Array.from({length:4}, () => new Float32Array(windowFrames));
+  const dac = {writeRegister(register,value) {
+    if (register < 8 && (register & 1)) levels[register >> 1] = value & 16 ? value & 15 : 0;
+  }};
+  const unused = {writeRegister() {}};
+  return createStreamMonitorCursor(buffer,{
+    targets:{resolveChip:(type,index) => type === 'pokey' && index === chipIndex ? dac : unused},
+    reset() {levels.fill(0); for (const ring of rings) ring.fill(0);},
+    advance(count,end) {
+      const offset = (end-count) % windowFrames;
+      const first = Math.min(count,windowFrames-offset);
+      for (const [ch,ring] of rings.entries()) {
+        const value = levels[ch]/15;
+        ring.fill(value,offset,offset+first);
+        if (first<count) ring.fill(value,0,count-first);
+      }
+    },
+    snapshot:end => ({rings,end}),
+  });
+}
+
+function mountDacWaves(root, rows, buffer, chipIndex) {
+  const label = document.createElement('label'), toggle = document.createElement('input');
+  toggle.type = 'checkbox';
+  label.append(toggle,' Show volume-only DAC levels · last 100 ms (before mixer)');
+  rows[0].before(label);
+  const plots = rows.map((row,i) => {
+    const plot = document.createElement('canvas');
+    plot.width = 256; plot.height = 40; plot.style.maxWidth = '100%';
+    plot.setAttribute('aria-label',`POKEY ${chipIndex+1} CH${i+1} volume-only DAC level`);
+    plot.hidden = true; row.after(plot);
+    return plot;
+  });
+  const status = document.createElement('small');
+  label.after(status);
+  let cursor, drawn;
+  toggle.onchange = () => {
+    cursor = toggle.checked ? createPokeyDacCursor(buffer,chipIndex) : null;
+    drawn = undefined;
+    status.textContent = '';
+    for (const plot of plots) plot.hidden = true;
+  };
+  return {root, render(position,looping) {
+    if (!cursor) return;
+    const wave = cursor.read(Math.max(0,Math.floor(position)),looping);
+    if (!wave) {
+      status.textContent = ' Reading POKEY commands…';
+      drawn = undefined;
+      for (const plot of plots) plot.hidden = true;
+      return;
+    }
+    if (drawn === wave.end) return;
+    drawn = wave.end;
+    status.textContent = '';
+    plots.forEach((plot,i) => {
+      drawSampleWindow(plot,wave.rings[i],wave.end);
+      plot.hidden = false;
+    });
+  }};
+}
+
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 const hex = value => `$${value.toString(16).padStart(2, '0').toUpperCase()}`;
 function noteName(midi) {
@@ -43,6 +110,7 @@ export function mountPokeyMonitor(root, {isMuted = () => false} = {}) {
   }
   rebuild(); render();
   return {
+    mountDacWaves(section,buffer,index) {return mountDacWaves(section,sections[index].rows,buffer,index);},
     load(next) {header = next; state = createPokeyMonitor(header); rebuild(); render();},
     reset() {state = createPokeyMonitor(header); render();},
     write(register, value, chipIndex = 0) {return applyPokeyWrite(state, register, value, chipIndex);},
