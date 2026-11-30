@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {dmgSweepFixture} from '../test/helpers/dmg_sweep_fixture.mjs';
 import {fdsModulationFixture} from '../test/helpers/fds_modulation_fixture.mjs';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
@@ -1267,6 +1268,30 @@ try {
     await movePosition(.5);await checkShape(false);await movePosition(1.8);await checkShape(true);
     await toggle.uncheck();await stop.click();
     console.log('FDS wave RAM stays fixed while gain and pitch histories follow playback and seeks');
+  }
+  {
+    const {buffer}=dmgSweepFixture();
+    await page.locator('#fileInput').setInputFiles({name:'dmg-ch1-sweep.vgm',mimeType:'application/octet-stream',buffer});
+    await page.locator('#operatorInfoTab').click();
+    const ch1=page.locator('#gameboyChannels section.channel-card').first();
+    const toggle=ch1.getByRole('checkbox',{name:/Show sweep history/}),output=ch1.locator('output');
+    assert.equal(await toggle.isChecked(),false);await toggle.check();
+    await play.click();await output.filter({hasText:'Sweep overflow'}).waitFor();await pause.click();
+    await movePosition(.3);await output.filter({hasText:/Sweep overflow.*Last 239.2 Hz/}).waitFor();
+    const plot=ch1.locator('canvas');
+    await page.waitForFunction(c=>{
+      const {data}=c.getContext('2d').getImageData(0,0,c.width,c.height);
+      const marker=Array.from({length:c.width},(_,x)=>x).find(x=>data[x*4]===255);
+      if(!marker || marker>c.width-4)return false;
+      for(let y=1;y<c.height;y++)for(let x=marker+2;x<c.width;x++){
+        if(data[4*(y*c.width+x)+1]>100)return false;
+      }
+      return true;
+    },await plot.elementHandle());
+    await movePosition(.1);await output.filter({hasText:/^154.6 Hz$/}).waitFor();
+    await movePosition(1.3);await output.filter({hasText:/Sweep overflow · 1\./}).waitFor();
+    await toggle.uncheck();await stop.click();
+    console.log('DMG CH1 sweep staircase and overflow cutoff follow playback and paused seeks');
   }
   {
     const upload = amplitude => [0x67,0x66,0xc1,5,0,0,0,0,0x35,amplitude,amplitude,0xff];

@@ -58,6 +58,7 @@ import {exportOpm, extractOpmPatches} from './opm_export.js?v=pokey-vgm-1';
 import {createOpmNoteTracker} from './opm_notes.js?v=pokey-vgm-1';
 import {mountOpmMonitor, observeOpmEngine} from './opm_monitor.js?v=channel-list-1';
 import { msxMuteControls, applyMsxMute } from './msx_mutes.js';
+import {mountDmgSweep} from './gameboy_sweep_history.js';
 import {mountDmgEnvelopeHistory} from './gameboy_envelope_history.js';
 import {mountPsgVolumeHistory} from './psg_volume_history.js';
 import {createOpnEnvelopeCursor} from './opn_ssg_envelope.js';
@@ -1681,6 +1682,7 @@ function renderGameboySettings(monitor,mutes,chipIndex) {
         void gbInstrumentViews[chipIndex].openGameboyInstrument(key);
       };
       card.append(button, open, list);
+      if(i===0)card.append(document.getElementById('gameboySweepHistory'));
       cards.append(card);
     }
     const open = card.children[1];
@@ -1696,7 +1698,7 @@ function renderGameboySettings(monitor,mutes,chipIndex) {
     button.setAttribute('aria-pressed', String(!mutes[i]));
     button.classList.toggle('is-muted', mutes[i]);
     fields.forEach(([,value], index) => {
-      const cell = card.lastElementChild.children[index * 2 + 1];
+      const cell = card.children[2].children[index * 2 + 1];
       if (cell.textContent === value) return;
       if (cell.textContent && !cards.closest('[hidden]')) {
         for (const animation of cell.getAnimations()) animation.cancel();
@@ -4936,6 +4938,7 @@ function configureChipMonitorTabs(vgm) {
   const add = (label, ...monitors) => addMonitorTab(chipMonitorTabs, chipMonitorPanels, 'chipMonitor', label, ...monitors);
   for (const monitor of cursorMonitors) monitor.dispose?.();
   cursorMonitors = [];
+  if(currentChipKind==='gameboy' || dualDmg.length)cursorMonitors.push(mountDmgSweep(document.getElementById('gameboySweepHistory'),currentBuffer,()=>inspectedDmg??0));
   function dmgHistory(chipIndex=0) {
     const root=document.createElement('section');
     cursorMonitors.push(mountDmgEnvelopeHistory(root,currentBuffer,chipIndex));
