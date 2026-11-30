@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createNesRegisterState} from '../synth-2a03/song_state.js';
-import {fdsAddress} from '../js/fds_audio.js';
+import {FdsAudio,fdsAddress} from '../js/fds_audio.js';
 import {Ym2612VGM} from '../js/ym2612vgm.js';
 
 import {NesApuAudioEngine} from '../js/nesapuaudioengine.js';
@@ -68,6 +68,75 @@ export function createNesEnvelopeCursor(buffer) {
     snapshot:end=>({end,rings,levels:channels.map(c=>c.masterVolume),
       modes:channels.map(c=>c.envDecayDisable?'Fixed':c.envDecayLoopEnable?'Envelope · Loop':'Envelope')}),
   });
+}
+
+export function createFdsHistoryCursor(buffer) {
+  const gain=new Float32Array(22050),pitch=new Float32Array(22050);
+  let chip,cyclesPerFrame,remainder,lastOffset;
+  return createStreamMonitorCursor(buffer,{
+    targets:{},
+    reset(header){
+      chip=new FdsAudio();
+      // Match the APU playback scheduler's fixed-point CPU cycles per PCM frame.
+      cyclesPerFrame=Math.floor(1024*(header.nesApuClock&0x3fffffff)/44100);
+      remainder=0;lastOffset=null;gain.fill(-1);pitch.fill(0);
+    },
+    onEvent(event){
+      if(event.type==='nes-apu-write' && !event.chipIndex && event.register>=0x20)
+        chip.write(event.register,event.value);
+    },
+    advance(frames,end){
+      for(let i=end-frames;i<end;i++){
+        const cycles=Math.ceil((cyclesPerFrame-remainder)/1024);
+        remainder+=cycles*1024-cyclesPerFrame;
+        // Every supported NES clock advances more than 16 CPU cycles per frame.
+        // The last 16 contain exactly one carrier phase update, including wrap.
+        chip.tick(cycles-16);
+        const before=chip.accumulator;
+        chip.tick(16);
+        const delta=(chip.accumulator-before)&0xffffff;
+        lastOffset=chip.enabled && chip.freq ? delta/(64*chip.freq)-1 : null;
+        const slot=i%gain.length;
+        gain[slot]=Math.min(32,chip.volGain)/16-1;
+        pitch[slot]=lastOffset??0;
+      }
+    },
+    snapshot:end=>({end,gain,pitch,level:Math.min(32,chip.volGain),
+      offset:lastOffset}),
+  });
+}
+
+function mountFdsHistory(root,buffer) {
+  const label=document.createElement('label'),toggle=document.createElement('input');
+  toggle.type='checkbox';label.append(toggle,' Show modulation history · last 500 ms');
+  const panel=document.createElement('div'),status=document.createElement('small');
+  root.append(label,status,panel);panel.hidden=true;
+  const rows=['Volume gain','Pitch offset'].map(name=>{
+    const row=document.createElement('div'),caption=document.createElement('span'),plot=document.createElement('canvas');
+    plot.width=320;plot.height=48;plot.style.maxWidth='100%';plot.setAttribute('aria-label','FDS '+name.toLowerCase()+' history');
+    row.append(caption,document.createElement('br'),plot);panel.append(row);
+    return {caption,plot};
+  });
+  let cursor,drawn;
+  toggle.onchange=()=>{
+    cursor=toggle.checked?createFdsHistoryCursor(buffer):null;
+    drawn=undefined;panel.hidden=true;status.textContent='';
+  };
+  return {render(position,loop){
+    if(!cursor)return;
+    const state=cursor.read(Math.max(0,Math.floor(position)),loop);
+    if(!state){panel.hidden=true;drawn=undefined;status.textContent=' Reading FDS commands…';return;}
+    if(drawn===state.end)return;
+    drawn=state.end;panel.hidden=false;status.textContent='';
+    // A minimum ±12.5% scale keeps subtle vibrato legible and silence stable.
+    let range=0.125;
+    for(const offset of state.pitch)while(Math.abs(offset)>range)range*=2;
+    rows[0].caption.textContent='Volume gain · '+state.level+'/32 (before master volume)';
+    const offset=state.offset===null?'—':(state.offset>0?'+':'')+(100*state.offset).toFixed(1)+'%';
+    rows[1].caption.textContent='Pitch offset · '+offset+' · scale ±'+(100*range)+'%';
+    drawSampleWindow(rows[0].plot,state.gain,drawn);
+    drawSampleWindow(rows[1].plot,state.pitch,drawn,1/range);
+  }};
 }
 
 const voices = ['Pulse 1', 'Pulse 2', 'Triangle', 'Noise', 'DMC', 'FDS'];
@@ -179,7 +248,9 @@ export function mountNesVoiceView(root) {
   dmc.innerHTML = '<summary>DMC output waveform · last 100 ms</summary><output></output><br><canvas width="384" height="64" style="max-width:100%" aria-label="NES DMC DAC waveform"></canvas>';
   const plot = dmc.querySelector('canvas'), level = dmc.querySelector('output');
   const envelopes=document.createElement('section');
-  root.append(group, details, envelopes, wave, dmc);
+  const fdsHistoryRoot=document.createElement('section');
+  root.append(group, details, envelopes, wave, fdsHistoryRoot, dmc);
+  let fdsHistory;
   let history;
   let source, waveCursor, drawn;
   function clearDmc() {
@@ -205,6 +276,7 @@ export function mountNesVoiceView(root) {
     dmc.hidden = selected !== 4;
     if (dmc.hidden && waveCursor) clearDmc();
     wave.hidden = selected !== 5;
+    fdsHistoryRoot.hidden=wave.hidden;
     if (!wave.hidden) {
       const ctx = wave.getContext('2d');
       ctx.clearRect(0, 0, 256, 64);
@@ -223,6 +295,8 @@ export function mountNesVoiceView(root) {
       dmc.open = false;
       clearDmc();
       cursor = buffer ? createNesVoiceCursor(buffer) : null;
+      fdsHistoryRoot.replaceChildren();fdsHistoryRoot.hidden=true;
+      fdsHistory=cursor?.hasFds && mountFdsHistory(fdsHistoryRoot,buffer);
       selected = 0;
       shown = null;
       group.replaceChildren();
@@ -247,6 +321,7 @@ export function mountNesVoiceView(root) {
       if (!cursor) return;
       try {
         display(cursor.read(position, loop));
+        if(selected===5 && fdsHistory)fdsHistory.render(position,loop);
         if(!envelopes.hidden)history.render(position,loop);
         if (selected === 4 && dmc.open) {
           waveCursor ??= createDmcWaveCursor(source);

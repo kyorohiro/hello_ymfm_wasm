@@ -81,3 +81,33 @@ test('Pulse and noise envelope history matches each rendered frame across loop, 
   assert(expected.slice(1,4200).some((v,i)=>expected[i][2]===0 && v[2]===15 && i>1000));
   engine.dispose();
 });
+
+test('FDS gain and effective pitch follow the playing engine across vibrato, ring wrap and rewind',async()=>{
+  const {fdsModulationFixture}=await import('../../test/helpers/fds_modulation_fixture.mjs');
+  const {createFdsHistoryCursor}=await import('./nes_voice_view.js');
+  const {NesApuAudioEngine}=await import('../js/nesapuaudioengine.js');
+  const {buffer,clock,writes}=fdsModulationFixture();
+  const engine=new NesApuAudioEngine({clock,fds:true}),expectedGain=[],expectedPitch=[];
+  const left=new Float32Array(1),right=new Float32Array(1);
+  let w=0;
+  for(let i=0;i<72000;i++){
+    while(w<writes.length && writes[w].time===i){engine.writeNesApu(writes[w].reg,writes[w].value);w++;}
+    engine.process(left,right,1);
+    expectedGain.push(Math.min(engine.fds.volGain,32)/16-1);
+    let product=engine.fds.modCounter*engine.fds.sweepGain;
+    if((product&15) && !(product&0x800))product+=32;
+    expectedPitch.push((((product+1024)>>4)&255)/64-1);
+  }
+  assert(new Set(expectedGain.slice(0,22050)).size>10);
+  assert(expectedPitch.slice(0,44100).every(x=>x===0));
+  assert(Math.min(...expectedPitch.slice(44100))<0 && Math.max(...expectedPitch.slice(44100))>0);
+  const cursor=createFdsHistoryCursor(buffer);
+  for(const end of [22050,72000,22050]){
+    let state;while(!(state=cursor.read(end))){}
+    for(let i=end-22050;i<end;i++){
+      assert.equal(state.gain[i%22050],expectedGain[i]);
+      assert.equal(state.pitch[i%22050],expectedPitch[i]);
+    }
+  }
+  engine.dispose();
+});

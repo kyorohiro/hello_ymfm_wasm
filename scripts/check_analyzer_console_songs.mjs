@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {fdsModulationFixture} from '../test/helpers/fds_modulation_fixture.mjs';
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile,mkdtemp,mkdir,writeFile,rm} from 'node:fs/promises';
@@ -1238,6 +1239,34 @@ try {
     await movePosition(1.5);await checkLoop(false);await movePosition(.5);await checkLoop(true);
     await toggle.uncheck();await stop.click();
     console.log('NES fixed pulse and looping noise envelope graphs follow playback and paused seeks');
+  }
+  {
+    const {buffer}=fdsModulationFixture();
+    await page.locator('#fileInput').setInputFiles({name:'fds-swell-vibrato.vgm',mimeType:'application/octet-stream',buffer});
+    await page.locator('#operatorInfoTab').click();
+    await page.getByRole('button',{name:'FDS',exact:true}).click();
+    const toggle=page.getByRole('checkbox',{name:/Show modulation history/});
+    assert.equal(await toggle.isChecked(),false);await toggle.check();
+    const wave=page.locator('canvas[aria-label="FDS Wave RAM"]');
+    const original=await wave.evaluate(c=>c.toDataURL());
+    async function checkShape(vibrato){
+      await page.waitForFunction(vibrato=>{
+        function bounds(label){
+          const c=document.querySelector('canvas[aria-label="'+label+'"]');
+          if(!c?.offsetWidth)return [];
+          const pix=c.getContext('2d').getImageData(0,0,c.width,c.height).data,ys=[];
+          for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++)if(pix[(y*c.width+x)*4]===165){ys.push(y);break;}
+          return [ys[0],ys.at(-1)];
+        }
+        const [g0,g1]=bounds('FDS volume gain history'),[p0,p1]=bounds('FDS pitch offset history');
+        return vibrato ? g0===1 && g1===1 && p0<20 && p1>28 : g1-g0>12 && p0===24 && p1===24;
+      },vibrato);
+      assert.equal(await wave.evaluate(c=>c.toDataURL()),original);
+    }
+    await play.click();await checkShape(false);await checkShape(true);await pause.click();
+    await movePosition(.5);await checkShape(false);await movePosition(1.8);await checkShape(true);
+    await toggle.uncheck();await stop.click();
+    console.log('FDS wave RAM stays fixed while gain and pitch histories follow playback and seeks');
   }
   {
     const upload = amplitude => [0x67,0x66,0xc1,5,0,0,0,0,0x35,amplitude,amplitude,0xff];
