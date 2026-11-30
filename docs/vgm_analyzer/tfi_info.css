@@ -442,4 +442,4 @@
 }
 .tfi-info-keyboard .playground-keyboard-tools > div { display: flex; gap: 5px; }
 .tfi-info-keyboard .is-selected { border-color: var(--accent); background: #f4d7b8; }
-body:has(#tfiInfoTab[aria-selected="true"]) .playback-dock { display: none; }
+body:has(#tfiInfoTab[aria-selected="true"]:not([data-instrument-kind="gameboy"])) .playback-dock { display: none; }

@@ -5,10 +5,26 @@ import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 const source=readFileSync(new URL('./vgm_analyzer.js',import.meta.url),'utf8');
 function setup(chip) {
- const node=()=>({attrs:{},append(child){this.child=child;},setAttribute(k,v){this.attrs[k]=v;},getAttribute(k){return this.attrs[k];}});
+ const node=()=>({attrs:{},dataset:{},append(child){this.child=child;},setAttribute(k,v){this.attrs[k]=v;},getAttribute(k){return this.attrs[k];}});
  const elements=new Map(),getElementById=id=>{if(!elements.has(id))elements.set(id,node());return elements.get(id);};
- const ctx={isOpl,spcView:{active:false,setVisible(value){this.visible=value;}},spcNoteish:{setVisible(value){this.visible=value;}},spcPanel:node(),musicSheet:undefined,OPM_TFI_NOTICE:'Approximate conversion',currentBuffer:new Uint8Array(1),midiExportAvailable:true,currentChipKind:chip,noteishViewMode:'live',noteishHeader:{},document:{getElementById,querySelectorAll:()=>[]},tfiInfo:{setVisible(){}},opmInfo:{setVisible(){}},sampleExplorer:{stop(){}},songTimeline:{active(){}},requestChannelMonitorRender(){},setStatus(){},requestNoteishRender(){},renderNoteishGrid(){}};
- for(const name of ['sheetMusicTab','sheetMusicPanel','exportAllOpmButton','exportOpmButton','operatorInfoTab','noteishTab','tfiInfoTab','sampleTab','parsedOutputTab','exportMidiButton','exportLilyPondButton','exportMmlButton','exportSnapshotTfiButton','exportSnapshotVgiButton','exportSnapshotButton','exportAllTfiButton','exportAllVgiButton','opnMonitorRoot','opmMonitorRoot','ayMonitorRoot','ym2413MonitorRoot','oplMonitorRoot','samplePanel','operatorInfoPanel','parsedOutputPanel','noteishPanel'])ctx[name]=node();
+ // Console players share the SoundChip tab but are inactive for VGM tracks.
+ const ctx={
+  isOpl,songPlayer:null,hasConsoleSoundChipView:()=>false,refreshSidVoice(){},vsuVoiceView:{show(){}},
+  spcView:{active:false,setVoiceVisible(value){this.voiceVisible=value;},setVisible(value){this.visible=value;}},
+  spcNoteish:{setVisible(value){this.visible=value;}},spcPanel:node(),musicSheet:undefined,
+  OPM_TFI_NOTICE:'Approximate conversion',currentBuffer:new Uint8Array(1),midiExportAvailable:true,
+  currentChipKind:chip,noteishViewMode:'live',noteishHeader:{},document:{getElementById,querySelectorAll:()=>[]},
+  tfiInfo:{setVisible(){}},opmInfo:{setVisible(){}},sampleExplorer:{stop(){}},songTimeline:{active(){}},
+  requestChannelMonitorRender(){},setStatus(){},requestNoteishRender(){},renderNoteishGrid(){}
+ };
+ for(const name of [
+  'scspSlotPanel','sidVoicePanel','spuVoicePanel','vsuVoicePanel','sheetMusicTab','sheetMusicPanel',
+  'exportAllOpmButton','exportOpmButton','operatorInfoTab','noteishTab','tfiInfoTab','sampleTab',
+  'parsedOutputTab','exportMidiButton','exportLilyPondButton','exportMmlButton','exportSnapshotTfiButton',
+  'exportSnapshotVgiButton','exportSnapshotButton','exportAllTfiButton','exportAllVgiButton',
+  'opnMonitorRoot','opmMonitorRoot','ayMonitorRoot','ym2413MonitorRoot','oplMonitorRoot',
+  'samplePanel','operatorInfoPanel','parsedOutputPanel','noteishPanel'
+ ])ctx[name]=node();
  ctx.sbiInfo={setVisible(value){this.visible=value;}};
  vm.createContext(ctx);
  vm.runInContext(source.slice(source.indexOf('function updateChipSupport()'),source.indexOf('function buildParseInfo(')),ctx);
@@ -84,6 +100,13 @@ for(const chip of ['ym3526','ym3812','y8950','ymf262','ymf278b'])test(`${chip} S
  assert.equal(context.tfiInfoTab.disabled,true);assert.equal(context.sbiInfo.visible,false);
 });
 
+test('Game Boy SoundChip, Note-ish and Instrument open their own panels',()=>{
+ const c=setup('gameboy');c.updateChipSupport();
+ for(const [tab,panel] of [['operator-info',c.operatorInfoPanel],['noteish',c.noteishPanel],['tfi-info',c.document.getElementById('gameboyInstruments')]]){
+  c.setOutputTab(tab);assert.equal(panel.hidden,false,tab);assert.equal(c.parsedOutputPanel.hidden,true);
+ }
+});
+
 test('Game Boy instruments stay selected through playback UI refresh',()=>{
  const c=setup('gameboy');c.updateChipSupport();
  assert.equal(c.sampleTab.disabled,true);assert.equal(c.tfiInfoTab.disabled,false);
@@ -103,12 +126,13 @@ test('SPC shares analysis controls across Note-ish and Sheet Music while rejecti
  c.setOutputTab('sheet-music');
  assert.equal(c.sheetMusicPanel.hidden,false);assert.equal(c.spcNoteish.visible,true,'Sheet Music keeps the same analysis active');
  assert.equal(c.document.getElementById('spcSheetControls').child,c.document.getElementById('spcNoteishControls'));
- for(const tab of ['operator-info','tfi-info']){
-  c.setOutputTab(tab);
-  assert.equal(c.parsedOutputPanel.hidden,false,`${tab} falls back to parsed-output for SPC`);
-  assert.equal(c.operatorInfoPanel.hidden,true);assert.equal(c.sheetMusicPanel.hidden,true);
-  assert.equal(c.spcNoteish.visible,false);
- }
+ c.setOutputTab('operator-info');
+ assert.equal(c.spcView.voiceVisible,true);
+ assert.equal(c.document.getElementById('spcVoicePanel').hidden,false);
+ c.setOutputTab('tfi-info');
+ assert.equal(c.parsedOutputPanel.hidden,false,'Instrument falls back to VGM for SPC');
+ assert.equal(c.operatorInfoPanel.hidden,true);assert.equal(c.sheetMusicPanel.hidden,true);
+ assert.equal(c.spcNoteish.visible,false);
  c.setOutputTab('samples');
  assert.equal(c.spcPanel.hidden,false);assert.equal(c.samplePanel.hidden,true);
  assert.equal(c.spcView.visible,true);assert.equal(c.spcNoteish.visible,false);

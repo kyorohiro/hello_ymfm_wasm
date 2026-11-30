@@ -85,21 +85,6 @@ test('segapcm also switches away from a stale operator-info tab to parsed-output
   assert.equal(context.selected,'parsed-output');
   for(const name of tabNames) assert.equal(context[name].disabled,true,name);
 });
-test('Game Boy SoundChip and Note-ish are accessible; Instrument is reachable',()=>{
-  const stub=()=>({setAttribute(){},hidden:false,tabIndex:0});
-  const context=vm.createContext({isOpl,requestChannelMonitorRender(){},currentChipKind:'gameboy',currentBuffer:new Uint8Array(1),midiExportAvailable:false,status:{textContent:'',hidden:true},
-    document:{getElementById:stub,querySelectorAll:()=>[]},spcNoteish:{setVisible(){}},
-    noteishViewMode:'live',sampleExplorer:{stop(){}},songTimeline:{active(){}},requestNoteishRender(){},renderNoteishGrid(){},
-    sheetMusicPanel:stub(),sheetMusicTab:stub(),musicSheet:null,tfiInfo:{setVisible(){}},opmInfo:{setVisible(){}},sbiInfo:{setVisible(){}},
-    tfiInfoTab:stub(),samplePanel:stub(),sampleTab:stub(),spcPanel:stub(),spcView:{active:false,setVisible(){}},operatorInfoPanel:stub(),operatorInfoTab:stub(),
-    parsedOutputPanel:stub(),parsedOutputTab:stub(),noteishPanel:stub(),noteishTab:stub(),
-    setStatus(message){context.status.textContent=message;}});
-  vm.runInContext(fn('setOutputTab'),context);
-  context.setOutputTab('noteish');assert.equal(context.noteishPanel.hidden,false,'noteish stays reachable');
-  context.setOutputTab('operator-info');assert.equal(context.operatorInfoPanel.hidden,false);
-  context.setOutputTab('tfi-info');assert.equal(context.parsedOutputPanel.hidden,true);
-  assert.equal(context.operatorInfoPanel.hidden,true);
-});
 test('YM2413 + PSG does not enter the OPN tone monitor',()=>{
   const context=vm.createContext({isOpl,currentChipKind:'ym2413',toneChannels:[{old:true}]});
   vm.runInContext(fn('updateToneMonitor'),context);

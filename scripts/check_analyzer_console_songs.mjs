@@ -1654,6 +1654,36 @@ try {
     await pause.click();
     console.log(chip+' CH8 register table and envelope passed');
   }
+  {
+    async function loadTabFixture(chip,clockOffset,clock,writes){
+      const header=Buffer.alloc(256);
+      header.write('Vgm ');header.writeUInt32LE(0x171,8);header.writeUInt32LE(0xcc,0x34);
+      header.writeUInt32LE(clock,clockOffset);header.writeUInt32LE(44100*5,0x18);
+      const buffer=Buffer.concat([header,Buffer.from([...writes,...Array(300).fill(0x62),0x66])]);
+      buffer.writeUInt32LE(buffer.length-4,4);
+      const name='tabs-'+chip+'.vgm';
+      await page.locator('#fileInput').setInputFiles({name,mimeType:'application/octet-stream',buffer});
+      await page.locator('#status').filter({hasText:'Parsed '+name}).waitFor({state:'attached'});
+    }
+    await loadTabFixture('opm',0x30,4000000,[0x54,0x20,0xc7]);
+    const sound=page.locator('#operatorInfoTab'),instrument=page.locator('#tfiInfoTab');
+    await sound.click();await play.click();await pause.click();
+    assert.equal(await sound.getAttribute('aria-selected'),'true');
+    await stop.click();await instrument.click();
+    await page.locator('#opmInfoPanel').waitFor();
+    await loadTabFixture('opl',0x50,3579545,[0x5b,0x20,1]);
+    await page.locator('#sbiInfoPanel').waitFor();
+    assert.equal(await instrument.getAttribute('aria-selected'),'true');
+    assert(await page.locator('#opmInfoPanel').isHidden());
+    await loadTabFixture('dmg',0x80,4194304,[0xb3,1,0x80,0xb3,2,0xa2,0xb3,4,0x80]);
+    await page.locator('#gbInstrument0').waitFor();
+    await play.click();await pause.click();
+    assert.equal(await instrument.getAttribute('aria-selected'),'true');
+    assert(await page.locator('#gbInstrument0').isVisible());
+    assert(await page.locator('#sbiInfoPanel').isHidden());
+    await stop.click();
+    console.log('YM2151 SoundChip, OPM to OPL Instrument switching and Game Boy Instrument persist');
+  }
   await page.locator('#fileInput').setInputFiles({name:'original-vsu.vgm',mimeType:'application/octet-stream',buffer:vsu});
   await page.waitForFunction(() => document.querySelector('#parsedOutputTab').ariaSelected === 'true' && !document.querySelector('#playButton').disabled);
   for (const id of ['noteishTab','sheetMusicTab','tfiInfoTab','sampleExplorerTab']) {
