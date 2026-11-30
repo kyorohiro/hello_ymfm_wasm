@@ -70,3 +70,58 @@ export function describePokeyNotes(state) {
     });
   });
 }
+
+// Each physical output has its own lane. Joined pitches belong to the upper
+// output, which is also the channel Play/Ch mutes. DAC changes within a
+// volume-only interval do not create thousands of separate pitch events.
+export function extractPokeyTimeline(parser) {
+  const state = createPokeyMonitor(parser.header);
+  const lanes = describePokeyNotes(state).map(ch => ({name: ch.name, rows: []}));
+  const modes = ['Tone'];
+  const dacLanes = new Set();
+  const active = Array(lanes.length).fill(null);
+  let time = 0, dirty = true;
+  const targets = state.chips.map((chip, index) => ({
+    writeRegister(reg, value) {
+      const previous = chip.registers[reg];
+      if (previous === value) return;
+      applyPokeyWrite(state, reg, value, index);
+      if (reg < 8 && (reg & 1)) {
+        const lane = index*4 + (reg >> 1);
+        if (value & 16) {
+          if (dacLanes.has(lane)) return;
+          if (value & 15) dacLanes.add(lane);
+        } else dacLanes.delete(lane);
+      }
+      dirty = true;
+    },
+  }));
+  const routing = {resolveChip: (kind,index) => kind === 'pokey' ? targets[index] : null};
+  function advance(frames) {
+    if (dirty) {
+      for (const ch of describePokeyNotes(state)) {
+        const i = ch.flatChannel;
+        let label = ch.type;
+        if (ch.joined && !ch.helper && !ch.volumeOnly) label = 'CH' + ch.channel + '+' + (ch.channel+1) + ' ' + label;
+        const audible = ch.volumeOnly ? dacLanes.has(i) : ch.volume && ch.running;
+        const old = active[i];
+        if (old && audible && old.label === label && old.midi === ch.midi) continue;
+        if (old) lanes[i].rows.push(old.start,time,old.midi ?? NaN,modes.indexOf(old.label));
+        if (audible && !modes.includes(label)) modes.push(label);
+        active[i] = audible ? {label,midi:ch.midi,start:time} : null;
+      }
+      dirty = false;
+    }
+    time += frames;
+  }
+  while (!parser.ended) {
+    const event = parser.playStep(routing);
+    if (event.type === 'wait') parser.consumeWait(routing,event.samples,advance);
+  }
+  const channels = lanes.map((lane,i) => {
+    const last = active[i];
+    if (last) lane.rows.push(last.start,time,last.midi ?? NaN,modes.indexOf(last.label));
+    return {name:lane.name,data:Float64Array.from(lane.rows)};
+  });
+  return {channels,modes,time};
+}

@@ -1387,6 +1387,9 @@ function ensureChannelMonitorRenderTimer() {
     if(!document.hidden && !operatorInfoPanel.hidden && currentChipKind==='qsound' && qsoundMonitorRoot.isConnected && !qsoundMonitorRoot.closest('[hidden]')){
       qsoundMonitor.render(timelineSelectionPending && seekSelection!==null?seekSelection:playbackHeadSample(),loopCheckbox.checked,!!player?.isPlaying());
     } else qsoundMonitor.hide();
+    if (!document.hidden && currentChipKind === 'pokey' && !noteishPanel.hidden) {
+      songTimeline.cursor(timelineSelectionPending ? (seekSelection ?? songTimeline.selected()) : playbackHeadSample(), !!player?.isPlaying(), loopCheckbox.checked);
+    }
     if (!document.hidden && townsMonitor && !townsNotesPanel.hidden) {
       townsMonitor.render(timelineSelectionPending && seekSelection !== null ? seekSelection : playbackHeadSample(), loopCheckbox.checked, true);
     }
@@ -3453,7 +3456,7 @@ function updatePlaybackButtons(state = {}) {
 }
 
 function chipSupportMessage(currentChipKind, noteishHeader, mixedPlaybackParts) {
-  if (currentChipKind === 'pokey') return 'POKEY: one or two independent chips, four physical outputs each. SoundChip shows written AUDF/AUDC/AUDCTL/SKCTL state and nominal plain-square pitch. Noise, volume-only DAC, joined helpers, high-pass and two-tone modes are labelled without inferred notes. Physical channel mute preserves timer/filter dependencies. Normal seeking and WAV export are available; no seek checkpoints, Song, Sheet Music, MIDI/MML or FM instrument exports.';
+  if (currentChipKind === 'pokey') return 'POKEY: one or two independent chips, four physical outputs each. SoundChip shows written AUDF/AUDC/AUDCTL/SKCTL state and nominal plain-square pitch. Noise, volume-only DAC, joined helpers, high-pass and two-tone modes are labelled without inferred notes. Physical channel mute preserves timer/filter dependencies. Normal seeking and WAV export are available; Note-ish shows the song by physical output. No seek checkpoints, Sheet Music, MIDI/MML or FM instrument exports.';
   let message = currentChipKind === 'wonderswan' ? 'WonderSwan Note-ish: four-channel wavetable base pitches, Live / Song, Sheet Music, MIDI / MusicXML / LilyPond and WAV. CH3 sweep steps are included as MIDI pitch bends. CH2 Voice PCM and CH4 noise intervals are omitted from notes. Waveform harmonics and RAM rewriting are not inferred. Sample Explorer exports Wave RAM and timed Voice PCM as JSON / WAV. Instrument editing is unavailable; normal seeking only. Hyper Voice / DMA and dual-chip / variant files are unsupported.' : currentChipKind === 'msx' ? 'MSX AY / OPLL / Y8950 / SCC / SCC+ / OPM / OPP: Live and Song Note-ish, Sheet Music, MIDI / MusicXML / LilyPond use base pitches. ADPCM, noise, partial OPM keys, CSM, timbre and modulation are omitted. SCC waveform harmonics and rewriting are not transcribed. More than 15 channels require multi-port MIDI playback.' : currentChipKind === 'ymf278b' ? 'YMF278B FM Note-ish: 18-channel 2op/4op base pitches; pairs use the leading CH. PCM voices, rhythm, timbre, modulation and release are omitted. FM Sheet Music / MIDI / MusicXML / LilyPond export available. PCM Sample Explorer provides key-on snapshots, waveform, raw preview and WAV; load Wave ROM when required.' : currentChipKind === 'huc6280' ? 'HuC6280 Note-ish: 6-channel wavetable base pitches. PCM/DDA, noise and LFO CH1/CH2 intervals are omitted from notes. MIDI / MusicXML / LilyPond and WAV export available. Original timbres and PCM pitch are not reconstructed; instrument editing: Support coming soon.' : isOpl(currentChipKind) ? 'OPL / OPL2 / Y8950: 9-channel base-pitch Note-ish, MIDI, MusicXML and LilyPond. Rhythm CH7–9, CSM and Y8950 ADPCM are omitted. SoundChip includes a register-state JSON snapshot export; no TFI/VGI conversion or instrument editing.' : currentChipKind === 'ymf262' ? 'YMF262 Note-ish / Sheet Music / MIDI / MusicXML / LilyPond: 2op and 4op base pitches; pairs use the leading CH. Rhythm, timbre, modulation and release are omitted. MIDI playback requires multi-port support.' : currentChipKind === 'ym2151' ? 'YM2151 register monitor available. Base-pitch Note-ish available; noise/partial keys/CSM are omitted. MIDI base-pitch export available. OPM snapshots are available in the Export group. MXDRV MML / MDX file export available. Instrument editing: Support coming soon.' : currentChipKind === 'ay8910' ? 'AY / YM2149 register monitor and base-pitch Note-ish available; noise/envelope shape are omitted. MIDI and LilyPond/Music Sheet base-pitch export available. Instrument editing and MML export: Support coming soon.' : currentChipKind === 'ym2413' ? 'YM2413 register monitor and base-pitch Note-ish available: FNUM/BLOCK base pitch, instrument number, volume and rhythm mode state; rhythm channels other than Bass Drum have no single pitch. MIDI and LilyPond/Music Sheet base-pitch export available. Instrument editing and MML export: Support coming soon.' : ['gameboy','nes','ymf278b','ymf262'].includes(currentChipKind) ? (currentChipKind==='nes'?'NES APU / FDS: pulse, triangle and optional FDS base-pitch notes, MIDI and Music Sheet. FDS modulation and envelope timing are not transcribed. Noise/DMC are omitted from scores; time-based modulation is approximate.': 'Game Boy DMG base-pitch Note-ish available for CH1/CH2 (square) and CH3 (wave); CH4 (noise) has no pitch, and note durations include length-counter expiry and CH1 sweep cutoff. CH1 sweep steps are exported as pitch bends. MIDI and LilyPond/Music Sheet base-pitch export available. SoundChip shows all four channels. Instrument lists written pulse, wave and noise settings per APU. Dual DMG playback and independent instrument analysis are available.') : ['okim6258','segapcm'].includes(currentChipKind) ? `${currentChipKind.toUpperCase()} analysis and instrument editing: Support coming soon.` : '';
   if(currentChipKind==='mixed')message='Multi-chip playback: '+mixedPlaybackParts.map(p=>p.chips.join(' + ')).join(' + ')+'. Source mute and WAV export are available. Per-chip Instrument tabs are available for supported chips. Combined scores and seek checkpoints are unavailable.';
   if (noteishHeader.okim6295Clock) message += ' MSM6295: four-voice sample monitor, banked ROM waveforms and paused sample audition.';
@@ -3486,11 +3489,13 @@ function updateChipSupport() {
   const ayWithOpll = ay && Boolean(noteishHeader.ym2413Clock & 0x3fffffff);
   document.getElementById('pokeyMonitor').hidden = currentChipKind !== 'pokey';
   if (currentChipKind === 'pokey') {
-    // Live register state has no Song/score or FM-instrument extractor. Do not
+    // The POKEY song timeline describes physical outputs. Do not
     // inherit enabled exports or a selected tab from the preceding file.
-    for (const tab of [noteishTab, tfiInfoTab, sampleTab, sheetMusicTab]) {
+    noteishTab.disabled = !currentBuffer;
+    noteishTab.title = 'Song timeline of POKEY output channels';
+    for (const tab of [tfiInfoTab, sampleTab, sheetMusicTab]) {
       tab.disabled = true;
-      tab.title = 'POKEY live register state only; Song, score and instrument analysis are unavailable.';
+      tab.title = 'POKEY score and instrument analysis are unavailable.';
     }
     operatorInfoTab.disabled = false; operatorInfoTab.title = 'Live POKEY register state';
     for (const button of [exportMidiButton, exportMmlButton, exportSnapshotTfiButton,
@@ -3500,7 +3505,7 @@ function updateChipSupport() {
       button.disabled = true; button.title = 'POKEY note, score and instrument exports are unavailable.';
     }
     for (const root of [opnMonitorRoot, opmMonitorRoot, ayMonitorRoot, ym2413MonitorRoot, oplMonitorRoot]) root.hidden = true;
-    if (keepMainTab || document.getElementById('exportTab').ariaSelected === 'true') return;
+    if (keepMainTab || noteishTab.getAttribute('aria-selected') === 'true' || document.getElementById('exportTab').ariaSelected === 'true') return;
     if (operatorInfoTab.getAttribute('aria-selected') !== 'true' && parsedOutputTab.getAttribute('aria-selected') !== 'true') setOutputTab('operator-info');
     return;
   }
@@ -4284,7 +4289,7 @@ async function loadTrackFile(file, preserveEditor, requestedAt, progress) {
   }
   currentBuffer = buffer;
   wonderSwanNoteCursor=null;
-  if (!["qsound", "pokey", "mixed", "okim6295", "okim6258", "segapcm"].includes(currentChipKind)) songTimeline.load(buffer);
+  if (!["qsound", "mixed", "okim6295", "okim6258", "segapcm"].includes(currentChipKind)) songTimeline.load(buffer);
   playbackSeek.max = String(Math.max(0, vgm.header.totalSamples));
   if(currentChipKind==='wonderswan'){
     wonderSwanNoteCursor=createWonderSwanNoteCursor(buffer,(state,time,rewound)=>{
@@ -4644,6 +4649,8 @@ async function resumeTimelinePlayback() {
   setStatus("Resumed.");
 }
 var songTimeline = createNoteTimeline(document.getElementById('noteTimeline'), {
+  isPokey: () => currentChipKind === 'pokey',
+  isMuted: channel => pokeyChannelMutes[channel],
   onSelect() {
     seekSelection = null;
     timelineSelectionPending = true;
@@ -5405,7 +5412,7 @@ function setOutputTab(tabName) {
   } else if (tabName !== 'playlist' && tabName !== 'setting') {
     if (spcView.active && !['operator-info', 'parsed-output', 'samples', 'noteish', 'sheet-music'].includes(tabName)) tabName = 'parsed-output';
     if (!currentBuffer && !spcView.active && !(songPlayer?.timelinePlan && ['tfi-info','sheet-music'].includes(tabName)) && !(songPlayer?.watchNotes && tabName === 'noteish') && !(hasConsoleSoundChipView() && tabName === 'operator-info')) tabName = 'parsed-output';
-    if (currentChipKind === 'pokey' && !['operator-info', 'parsed-output'].includes(tabName)) tabName = 'operator-info';
+    if (currentChipKind === 'pokey' && !['operator-info', 'parsed-output', 'noteish'].includes(tabName)) tabName = 'operator-info';
     if (!townsLive && !(['mixed','ymf262','ymf278b','okim6258','okim6295','qsound','msx','segapcm','huc6280','wonderswan'].includes(currentChipKind) && tabName === 'operator-info' && operatorInfoTab.dataset?.noMonitor === 'false') && !(tabName === 'tfi-info' && currentBuffer && (tfiInfoTab.dataset?.instrumentKind || currentChipKind === 'gameboy')) && !(sbi && tabName === 'tfi-info' && currentBuffer && !(noteishHeader[currentChipKind+'Clock'] & 0xc0000000)) && !((["ymf278b","wonderswan"].includes(currentChipKind) || (["segapcm", "ym2151", "okim6258"].includes(currentChipKind) && (noteishHeader.segaPcmClock || noteishHeader.okim6258Clock))) && tabName === "samples") && !(tabName === "sheet-music" && currentBuffer && (midiExportAvailable || (currentChipKind === 'ymf262' && !(noteishHeader.ymf262Clock & 0xc0000000)))) && ((["qsound", "mixed", "okim6295", "okim6258", "segapcm"].includes(currentChipKind) && tabName !== "parsed-output") || (["msx","wonderswan","huc6280","gameboy","nes","ymf278b","ymf262"].includes(currentChipKind) && !(['gameboy','nes'].includes(currentChipKind) && tabName === 'operator-info') && !["parsed-output", "noteish"].includes(tabName)) || (currentChipKind === "ay8910" && !["operator-info", "parsed-output", "noteish"].includes(tabName)) || ((currentChipKind === "ym2413" || isOpl(currentChipKind)) && !["operator-info", "parsed-output", "noteish"].includes(tabName)) || (currentChipKind === "ym2151" && !["operator-info", "parsed-output", "noteish", "tfi-info"].includes(tabName)))) {
       setStatus('Analysis and instrument editing: Support coming soon.');
       tabName = "parsed-output";
@@ -5496,6 +5503,11 @@ function setOutputTab(tabName) {
   if (townsLive) ensureChannelMonitorRenderTimer();
   noteishTab.setAttribute('aria-controls', townsLive ? 'townsNotesPanel' : vsuLive ? 'vsuNotesPanel' : 'noteishPanel');
   noteishPanel.hidden = tabName !== "noteish" || vsuLive || townsLive;
+  document.getElementById('noteishViewTabs').hidden = currentChipKind === 'pokey';
+  if (!noteishPanel.hidden && currentChipKind === 'pokey') {
+    if (noteishViewMode !== 'song') setNoteishView('song');
+    ensureChannelMonitorRenderTimer();
+  }
   if(spcView.active){
     const host=document.getElementById(tabName==='sheet-music'?'spcSheetControls':'spcNoteishHome');
     host.append(document.getElementById('spcNoteishControls'));

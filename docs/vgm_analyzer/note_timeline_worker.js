@@ -1,3 +1,4 @@
+import {extractPokeyTimeline} from './pokey_notes.js?v=pokey-vgm-1';
 import {extractWonderSwanNotes} from './wonderswan_notes.js?v=pokey-vgm-1';
 import {extractHuc6280Notes} from './huc6280_notes.js?v=pokey-vgm-1';
 import {analyzeLilyPondSource} from './vgm_lilypond.js?v=pokey-vgm-1';
@@ -8,7 +9,14 @@ let channels=[];
 self.onmessage=({data})=>{
   try{
     if(data.type==='load'){
-      const header=new Ym2612VGM(data.buffer).header;
+      const parser=new Ym2612VGM(data.buffer);
+      const header=parser.header;
+      if (data.pokey) {
+        const song=extractPokeyTimeline(parser);
+        channels=song.channels;
+        self.postMessage({type:'ready',duration:song.time,loopSamples:header.loopSamples,names:channels.map(ch=>ch.name),pokeyModes:song.modes});
+        return;
+      }
       const score=header.wonderswanClock ? extractWonderSwanNotes(data.buffer) : header.huc6280Clock ? extractHuc6280Notes(data.buffer) : analyzeLilyPondSource(data.buffer);
       const raw=groupScoreChannels(score.channels,data.groups);
       channels=raw.map(ch=>{

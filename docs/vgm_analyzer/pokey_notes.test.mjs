@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {createPokeyMonitor, applyPokeyWrite, describePokeyNotes} from './pokey_notes.js';
+import {createPokeyMonitor, applyPokeyWrite, describePokeyNotes, extractPokeyTimeline} from './pokey_notes.js';
 import {PokeySynth} from '../../tetorica_src/runtime/pokeysynth.js';
 
 test('POKEY reset shadow matches the pinned core, with independent physical chips', () => {
@@ -95,4 +95,35 @@ test('high-pass, helper, SKCTL stop/two-tone/serial modes suppress inferred note
   assert.ok(channels.slice(2).every(ch => ch.midi !== null));
   applyPokeyWrite(state, 15, 0x13);
   assert.ok(describePokeyNotes(state).every(ch => ch.type === 'Serial clock mode' && ch.midi === null));
+});
+
+import {Ym2612VGM} from '../js/ym2612vgm.js';
+import {createPokeyVgm,createPokeyStreamVgm} from '../../test/helpers/pokey_vgm_fixture.mjs';
+
+test('joined pitch belongs to the upper physical output and changes to noise at the wait boundary', () => {
+  const header=createPokeyVgm({dual:true,loop:false}).slice(0,256);
+  const commands=[0xbb,0x88,0x50,0xbb,0x80,100,0xbb,0x82,2,0xbb,0x83,0xae,0x62,
+    0xbb,0x83,0x0e,0x62,0xbb,0x83,0,0x62,0x66];
+  const bytes=Uint8Array.from([...header,...commands]);
+  new DataView(bytes.buffer).setUint32(4,bytes.length-4,true);
+  const {channels,modes,time}=extractPokeyTimeline(new Ym2612VGM(bytes));
+  assert.equal(time,2205);
+  assert.equal(channels.length,8);
+  assert.ok(channels.every((ch,i)=>i===5 || ch.data.length===0));
+  const [start,end,pitch,mode,start2,end2,noise,mode2]=channels[5].data;
+  assert.deepEqual([start,end,start2,end2],[0,735,735,1470]);
+  assert.ok(Number.isFinite(pitch));
+  assert.equal(modes[mode],'CH1+2 Tone');
+  assert.ok(Number.isNaN(noise));
+  assert.match(modes[mode2],/Noise/);
+});
+
+test('streamed DAC has one unpitched interval on its physical output including zero-valued samples',()=>{
+  const {channels,modes,time}=extractPokeyTimeline(new Ym2612VGM(createPokeyStreamVgm({dual:true,chip:1,channel:2})));
+  assert.ok(channels.every((ch,i)=>i===6 || !ch.data.length));
+  const data=channels[6].data;
+  assert.equal(data.length,4);
+  assert.equal(data[1],time);
+  assert.ok(Number.isNaN(data[2]));
+  assert.equal(modes[data[3]],'Volume-only DAC');
 });

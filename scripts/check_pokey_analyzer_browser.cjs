@@ -106,7 +106,8 @@ async function runBrowser(name,type,origin,createFixture,createStreamFixture) {
       assert.equal(state.channels.length,dual?8:4,'Every physical POKEY channel must have a live state');
       assert.deepEqual(Object.keys(state.configuration.chips.reduce((all,{id})=>(all[id]=true,all),{})),dual?['pokey','pokey:2']:['pokey']);
       assert.equal(await page.locator('#operatorInfoTab').isDisabled(),false,'POKEY register/channel monitor must be available');
-      for(const selector of ['#noteishTab','#tfiInfoTab'])assert.equal(await page.locator(selector).isDisabled(),true,selector+' should not promise unsupported note/instrument extraction');
+      assert.equal(await page.locator('#noteishTab').isEnabled(),true);
+      for(const selector of ['#tfiInfoTab'])assert.equal(await page.locator(selector).isDisabled(),true,selector+' should not promise unsupported note/instrument extraction');
       await page.locator('#operatorInfoTab').click();assert.equal(await page.locator('#chipMonitorPanels > div:visible').count(),1,'SoundChip shows one POKEY at a time');
       assert.equal(await page.locator('#chipMonitorPanels > div > section').count(),dual?2:1,'One visible state section per physical chip');
       for(let index=0;index<(dual?2:1);index++)assert.equal(await page.locator('#chipMonitorPanels > div > section').nth(index).locator('p').count(),5,'Shared control plus four physical channel rows');
@@ -126,9 +127,12 @@ async function runBrowser(name,type,origin,createFixture,createStreamFixture) {
       assert.equal(state.channels[active].chipIndex,chip);assert.equal(state.channels[active].channel,channel);
       for(let index=0;index<state.channels.length;index++)if(index!==active)assert.equal(state.channels[index].volume,0,`Inactive physical channel ${index} must remain off`);
       await page.waitForFunction(({chip,channel})=>document.querySelectorAll('#chipMonitorPanels > div > section')[chip]?.querySelectorAll('p')[channel+1]?.textContent.includes('Volume 12/15'),{chip,channel});
-      await page.locator('#playlistTab').click();
+      await page.locator('#noteishTab').click();
+      const row=page.locator('#noteTimeline [data-role="legend"] span').nth(chip*4+channel);
+      await page.waitForFunction(index=>/ · [A-G]/.test(document.querySelectorAll('#noteTimeline [data-role="legend"] span')[index]?.textContent),chip*4+channel);
       const button=page.locator(`#monitorToggles [data-monitor-toggle-kind="opm-channel"][data-channel-index="${active}"]`);
       await button.click();assert.equal(await button.getAttribute('aria-pressed'),'false');await page.waitForTimeout(250);
+      assert.match(await row.innerText(),/muted/);
       const muted=await signal(page);assert(muted.peak<1e-7,`POKEY${chip+1} CH${channel+1} channel mute leaked audio: ${JSON.stringify(muted)}`);
       await button.click();await page.waitForTimeout(180);const resumed=await signal(page);assert(resumed.acRms>.001,'Unmute must restore actual audio');
       scenes.push({dual,chip:chip+1,channel:channel+1,audible,muted,resumed,outputRate:state.outputRate,stream:(await snapshot(page)).stream});await stop(page);

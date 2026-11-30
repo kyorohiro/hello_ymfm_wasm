@@ -16,8 +16,9 @@ test('POKEY live monitor permits only Operator Info / parsed data and rejects al
   vm.createContext(context); vm.runInContext(functionSource('updateChipSupport'), context);
   context.updateChipSupport();
   assert.equal(context.selected, 'operator-info');
+  assert.equal(context.noteishTab.disabled,false);
   assert.equal(context.operatorInfoTab.disabled, false);
-  for (const key of ['noteishTab', 'tfiInfoTab', 'sampleTab', 'sheetMusicTab', 'exportMidiButton', 'exportMmlButton',
+  for (const key of ['tfiInfoTab', 'sampleTab', 'sheetMusicTab', 'exportMidiButton', 'exportMmlButton',
     'exportLilyPondButton', 'exportSnapshotButton', 'exportSnapshotTfiButton', 'exportSnapshotVgiButton', 'exportAllTfiButton', 'exportAllVgiButton']) {
     assert.equal(context[key].disabled, true, key);
   }
@@ -30,7 +31,7 @@ test('POKEY live monitor permits only Operator Info / parsed data and rejects al
   assert.equal(context.document.getElementById('pokeyMonitor').hidden, true);
 });
 
-test('POKEY never falls through to an FM monitor, Song timeline or direct FM export handler', () => {
+test('POKEY loads its Song timeline without enabling an FM monitor or FM export handler', () => {
   const mutes = Array(8).fill(false);
   const context = vm.createContext({currentChipKind: 'pokey', pokeyChannelMutes: mutes, noteishHeader: {pokeyClock: 1789773 | 0x40000000}});
   for (const name of ['channelMutesForChip', 'createChannelMonitorState', 'noteishChannels', 'scoreExportAvailable',
@@ -47,7 +48,7 @@ test('POKEY never falls through to an FM monitor, Song timeline or direct FM exp
   const start = source.indexOf('  currentBuffer = buffer;'), end = source.indexOf('  playbackSeek.max', start);
   let loads = 0;
   vm.runInNewContext(source.slice(start, end), {currentBuffer: null, currentChipKind: 'pokey', buffer: {}, songTimeline: {load() {loads++;}}});
-  assert.equal(loads, 0);
+  assert.equal(loads, 1);
 });
 
 test('POKEY detection labels both physical chips and renders unique 4/8 output mute controls', () => {

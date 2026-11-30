@@ -437,3 +437,6 @@ pre { border: 1px solid var(--line); border-radius: 7px; background: #fffaf1; co
 #vsuInstrumentPanel canvas { width: min(128px, 100%); vertical-align: middle; }
 #vsuInstrumentPanel tbody tr { cursor: pointer; }
 #vsuInstrumentPanel tbody tr:is(:hover, :focus-within) { background: #f5ede2; }
+
+#noteishViewTabs[hidden],
+#noteishPanel:has(#noteishViewTabs[hidden]) > [data-score-groups] { display: none; }
