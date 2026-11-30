@@ -58,6 +58,7 @@ import {exportOpm, extractOpmPatches} from './opm_export.js?v=pokey-vgm-1';
 import {createOpmNoteTracker} from './opm_notes.js?v=pokey-vgm-1';
 import {mountOpmMonitor, observeOpmEngine} from './opm_monitor.js?v=channel-list-1';
 import { msxMuteControls, applyMsxMute } from './msx_mutes.js';
+import {mountPsgVolumeHistory} from './psg_volume_history.js';
 import {createOpnEnvelopeCursor} from './opn_ssg_envelope.js';
 import {mountAy8910Monitor,mountAyEnvelope} from './ay8910_monitor.js?v=shared-envelope-1';
 import {mountYm2413Monitor} from './ym2413_monitor.js';
@@ -4934,6 +4935,11 @@ function configureChipMonitorTabs(vgm) {
   const add = (label, ...monitors) => addMonitorTab(chipMonitorTabs, chipMonitorPanels, 'chipMonitor', label, ...monitors);
   for (const monitor of cursorMonitors) monitor.dispose?.();
   cursorMonitors = [];
+  function psgHistory(chipIndex=0) {
+    const root=document.createElement('section');
+    cursorMonitors.push(mountPsgVolumeHistory(root,currentBuffer,chipIndex));
+    return root;
+  }
   function ssgEnvelope(chip,chipIndex=0) {
     const root=document.createElement('section');
     cursorMonitors.push(mountAyEnvelope(root,currentBuffer,buffer=>createOpnEnvelopeCursor(buffer,chip,chipIndex)));
@@ -5018,7 +5024,7 @@ function configureChipMonitorTabs(vgm) {
   });
   if (kind === 'mixed') dualPsg.forEach((chip,index) => {
     const panel = document.createElement('div');
-    add(chip.label,panel).addEventListener('click',() => {
+    add(chip.label,panel,psgHistory(chip.part.chipIndex ?? index)).addEventListener('click',() => {
       inspectedDmg = null;
       inspectedPsg = index;
       panel.append(psg);
@@ -5047,7 +5053,7 @@ function configureChipMonitorTabs(vgm) {
     okiMonitor.load(currentBuffer);
     add('MSM6295', okiMonitorRoot);
   }
-  if (['ym2612','ym2151'].includes(kind) && has('psg')) add('Sega PSG', psg);
+  if (['ym2612','ym2151'].includes(kind) && has('psg')) add('Sega PSG', psg,psgHistory());
   if (kind === 'ym2612' || dualFm.some(fm => fm.part.kind === 'ym2612')) {
     const panel = voice.querySelector('[data-dac-monitor]');
     cursorMonitors.push(mountYm2612DacMonitor(panel,currentBuffer,()=>dualFm[inspectedFm]?.part.chipIndex ?? 0));

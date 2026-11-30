@@ -91,6 +91,7 @@ opn_adpcm_monitor.js
 opn_adpcm_a_waves.js
 opn_channel_mutes.js
 psg_monitor.js
+psg_volume_history.js
 rf5c164_monitor.js
 source_mutes.js
 msx_mutes.js

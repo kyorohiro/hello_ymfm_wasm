@@ -1155,6 +1155,34 @@ try {
     console.log('Dual OPNA shared envelopes retain independent retriggers during playback and seeks');
   }
   {
+    const header=(await readFile('test/fixtures/dual-psg.vgm')).subarray(0,256);
+    header.writeUInt32LE(4*44100,0x18);
+    const wait=Array(60).fill(0x62);
+    const commands=[0x30,0x84,0x30,12,0x30,0x95,0x50,0xe4,0x50,0xf0,...wait,
+      0x50,5,...wait,0x50,10,...wait,0x50,15,...wait,0x66];
+    const buffer=Buffer.concat([header,Buffer.from(commands)]);buffer.writeUInt32LE(buffer.length-4,4);
+    await page.locator('#fileInput').setInputFiles({name:'dual-psg-noise-fade.vgm',mimeType:'application/octet-stream',buffer});
+    await page.locator('#operatorInfoTab').click();
+    const selectChip=i=>page.locator('#chipMonitorTabs').getByRole('tab',{name:'Sega PSG '+i,exact:true}).click();
+    const toggle=page.getByRole('checkbox',{name:/Show volume history/});
+    async function levels(expected){
+      await page.waitForFunction(values=>values.every((value,ch)=>{
+        const name=['Tone 1','Tone 2','Tone 3','Noise'][ch];
+        const plot=[...document.querySelectorAll('canvas[aria-label="'+name+' attenuation history"]')].find(p=>p.offsetWidth);
+        if(!plot || plot.parentNode.firstChild.textContent!==name+' · Attenuation '+value)return false;
+        const y=Math.floor(16-Math.fround(1-2*value/15)*15);
+        return plot.getContext('2d').getImageData(128,y,1,1).data[0]===165;
+      }),expected);
+    }
+    await selectChip(1);assert.equal(await toggle.isChecked(),false);await toggle.check();
+    await play.click();await levels([15,15,15,5]);await pause.click();
+    await movePosition(2.5);await levels([15,15,15,10]);
+    await selectChip(2);assert.equal(await toggle.isChecked(),false);await toggle.check();await levels([5,15,15,15]);
+    await movePosition(.5);await levels([5,15,15,15]);await selectChip(1);await levels([15,15,15,0]);
+    await toggle.uncheck();await stop.click();
+    console.log('Dual Sega PSG noise attenuation and independent tone history follow playback and paused seeks');
+  }
+  {
     const upload = amplitude => [0x67,0x66,0xc1,5,0,0,0,0,0x35,amplitude,amplitude,0xff];
     const commands = [...upload(0x88),0xb1,7,0xc2,0xb1,0,0xff,0xb1,6,0x35,0xb1,5,0x35,0xb1,3,8,0xb1,1,0xa4,0xb1,8,0xfb,
       ...Array(120).fill(0x62),0xb1,8,0xff,...upload(0xe0),0xb1,8,0xfb,...Array(180).fill(0x62),0x66];
