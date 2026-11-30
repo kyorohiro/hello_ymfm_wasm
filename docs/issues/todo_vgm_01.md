@@ -25,7 +25,7 @@
 | C219（次回配布） | Instrument で発音開始時の共有バンクとバイト範囲を記録し、線形 PCM と μ-law ごとに波形、初出位置、試聴、1回分の WAV を提供。Tinkle Pit と Knuckle Heads で初出の SoundChip 表示と照合済み | 発音後のバンク切り替えは SoundChip で確認する。ノイズは ROM 音色一覧の対象外 |
 | C352（次回配布） | Instrument で発音確定時の線形／μ-law PCM と演奏方向を表示。初出位置、波形、試聴、ROM 順の終端を含む WAV に対応。Ridge Racer と The Outfoxies で SoundChip と照合済み | リンク先の音声やループの繰り返しは WAV に含めない |
 | K053260（次回配布） | Instrument で ROM 範囲・PCM／KADPCM 方式ごとにまとめ、使用された向きごとに波形・初出 CH と位置・試聴・WAV 保存に対応。Sunset Riders、Rollergames、Turtles in Time の実曲と双方向 KADPCM の合成 VGM で確認 | 発音開始時の設定で1回分を抽出。ROM 範囲が不足するときは初出位置のみ確認可能 |
-| K054539 | SoundChip に各声の状態と波形を表示 | 音源ごとに使用範囲の一覧、初出への移動、試聴・保存の対応状況を点検する |
+| K054539（次回配布） | Instrument に 8-bit／16-bit PCM・4-bit DPCM の発音開始位置と向きを一覧表示。初出 CH への位置合わせ、波形、試聴、終了マーカー直前までの1回分の WAV 保存を確認。X-Men と Salamander 2（2基目）で SoundChip と照合済み | 部分 ROM と終了マーカーなしを区別して表示。逆再生・DPCM の終端は合成 VGM で確認済み |
 | YM2608 リズム / Y8950 ADPCM | 読み込んだリズム ROM の6波形、Y8950 の開始時外部メモリーの波形を表示 | 使用履歴と抽出を点検する。メモリー差し替えや CPU 供給型の範囲を区別する |
 | NES DMC / HuC6280 DDA | 再生中の出力波形を表示 | 使用履歴や時刻付きキャプチャの保存範囲を検討する |
 | Game Boy CH3 / SCC / FDS / HuC6280 | Wave RAM を表示。Game Boy は Instrument から波形を選べる | 波形の更新履歴や再利用用の保存形式を音源別に確認する |
