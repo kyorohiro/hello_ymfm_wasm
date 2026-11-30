@@ -993,6 +993,38 @@ try {
     console.log('NES DMC sample and direct DAC levels follow paused seeks');
   }
   {
+    const header = Buffer.alloc(256);
+    header.write('Vgm '); header.writeUInt32LE(0x171,8); header.writeUInt32LE(0xcc,0x34);
+    header.writeUInt32LE(3579545,0xa4); header.writeUInt32LE(6*44100,0x18);
+    const w=(r,v)=>[0xb9,r,v], wait=Array(60).fill(0x62);
+    const voice=ch=>[...w(0,ch),...Array.from({length:32},(_,i)=>w(6,(i+ch)%32)).flat(),
+      ...w(2,254),...w(5,255),...w(4,0x9f)];
+    const commands=[...w(1,255),...voice(1),...voice(0),...wait,...w(4,0xdf),...w(6,24),...wait,
+      ...w(6,8),...wait,...w(4,0x9f),...wait,...wait,...wait,0x66];
+    const buffer=Buffer.concat([header,Buffer.from(commands)]);
+    buffer.writeUInt32LE(buffer.length-4,4);
+    await page.locator('#fileInput').setInputFiles({name:'huc-wave-dda.vgm',mimeType:'application/octet-stream',buffer});
+    await page.locator('#operatorInfoTab').click();
+    const panel=page.locator('.huc6280-monitor'), toggle=panel.getByRole('checkbox');
+    assert.equal(await toggle.isChecked(),false);
+    await toggle.check();
+    await play.click(); await pause.click();
+    async function checkDda(seconds,mode,y) {
+      await movePosition(seconds);
+      await page.waitForFunction(({mode,y})=>{
+        const rows=document.querySelectorAll('.huc6280-monitor tbody tr');
+        const pixel=(i,row)=>rows[i].querySelector('canvas').getContext('2d').getImageData(96,row,1,1).data[0];
+        return rows[0].cells[1].textContent===mode && rows[1].cells[1].textContent==='Wave'
+          && pixel(0,y)===165 && pixel(1,20)===165;
+      },{mode,y});
+    }
+    await checkDda(.5,'Wave',20); await checkDda(1.5,'PCM/DDA',10);
+    await checkDda(2.5,'PCM/DDA',29); await checkDda(4,'Wave',20); await checkDda(1.5,'PCM/DDA',10);
+    await toggle.uncheck(); assert(await panel.locator('canvas').first().isHidden());
+    await stop.click();
+    console.log('HuC6280 Wave/DDA transitions and independent CH2 survive paused seeks');
+  }
+  {
     const upload = amplitude => [0x67,0x66,0xc1,5,0,0,0,0,0x35,amplitude,amplitude,0xff];
     const commands = [...upload(0x88),0xb1,7,0xc2,0xb1,0,0xff,0xb1,6,0x35,0xb1,5,0x35,0xb1,3,8,0xb1,1,0xa4,0xb1,8,0xfb,
       ...Array(120).fill(0x62),0xb1,8,0xff,...upload(0xe0),0xb1,8,0xfb,...Array(180).fill(0x62),0x66];
