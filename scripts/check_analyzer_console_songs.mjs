@@ -1125,6 +1125,36 @@ try {
     console.log('AY shared envelope retriggers on the same shape while B retains fixed volume');
   }
   {
+    const header=Buffer.alloc(256),wait=Array(60).fill(0x62);
+    header.write('Vgm ');header.writeUInt32LE(0x171,8);header.writeUInt32LE(0xcc,0x34);
+    header.writeUInt32LE(0x40000000+8000000,0x48);header.writeUInt32LE(4*44100,0x18);
+    const setup=op=>[op,0,100,op,7,56,op,8,16,op,9,8,op,10,16,op,11,196,op,12,9,op,13,0];
+    const buffer=Buffer.concat([header,Buffer.from([...setup(0x56),...setup(0xa6),...wait,
+      0x56,13,0,...wait,...wait,...wait,0x66])]);buffer.writeUInt32LE(buffer.length-4,4);
+    await page.locator('#fileInput').setInputFiles({name:'dual-opna-envelope.vgm',mimeType:'application/octet-stream',buffer});
+    await page.locator('#operatorInfoTab').click();
+    async function selectChip(index){
+      await page.locator('#chipMonitorTabs').getByRole('tab',{name:'YM2608 '+index}).click();
+      await page.getByRole('tab',{name:'SSG',exact:true}).click();
+    }
+    const toggle=page.getByRole('checkbox',{name:/Show shared envelope/});
+    const level=n=>page.waitForFunction(n=>{
+      const plot=[...document.querySelectorAll('canvas[aria-label="Shared envelope level"]')].find(p=>p.offsetWidth);
+      return plot?.previousElementSibling.textContent.includes('A · ENV　B · Vol 8　C · ENV　 Envelope '+n+'/31');
+    },n);
+    await selectChip(1);assert.equal(await toggle.isChecked(),false);await toggle.check();
+    await play.click();await level(0);
+    await page.waitForFunction(()=>[...document.querySelectorAll('canvas[aria-label="Shared envelope level"]')]
+      .some(p=>p.offsetWidth && /Envelope [1-9][0-9]*\/31/.test(p.previousElementSibling.textContent)));
+    await pause.click();
+    await movePosition(1.1);await level(21);
+    await selectChip(2);await toggle.check();await level(0);
+    await movePosition(.1);await level(21);
+    await movePosition(1.1);await level(0);
+    await selectChip(1);await level(21);await stop.click();
+    console.log('Dual OPNA shared envelopes retain independent retriggers during playback and seeks');
+  }
+  {
     const upload = amplitude => [0x67,0x66,0xc1,5,0,0,0,0,0x35,amplitude,amplitude,0xff];
     const commands = [...upload(0x88),0xb1,7,0xc2,0xb1,0,0xff,0xb1,6,0x35,0xb1,5,0x35,0xb1,3,8,0xb1,1,0xa4,0xb1,8,0xfb,
       ...Array(120).fill(0x62),0xb1,8,0xff,...upload(0xe0),0xb1,8,0xfb,...Array(180).fill(0x62),0x66];

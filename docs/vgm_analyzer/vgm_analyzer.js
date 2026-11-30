@@ -58,6 +58,7 @@ import {exportOpm, extractOpmPatches} from './opm_export.js?v=pokey-vgm-1';
 import {createOpmNoteTracker} from './opm_notes.js?v=pokey-vgm-1';
 import {mountOpmMonitor, observeOpmEngine} from './opm_monitor.js?v=channel-list-1';
 import { msxMuteControls, applyMsxMute } from './msx_mutes.js';
+import {createOpnEnvelopeCursor} from './opn_ssg_envelope.js';
 import {mountAy8910Monitor,mountAyEnvelope} from './ay8910_monitor.js?v=shared-envelope-1';
 import {mountYm2413Monitor} from './ym2413_monitor.js';
 import {mountPokeyMonitor} from './pokey_monitor.js?v=pokey-vgm-1';
@@ -4931,6 +4932,13 @@ function configureChipMonitorTabs(vgm) {
     return tab;
   }
   const add = (label, ...monitors) => addMonitorTab(chipMonitorTabs, chipMonitorPanels, 'chipMonitor', label, ...monitors);
+  for (const monitor of cursorMonitors) monitor.dispose?.();
+  cursorMonitors = [];
+  function ssgEnvelope(chip,chipIndex=0) {
+    const root=document.createElement('section');
+    cursorMonitors.push(mountAyEnvelope(root,currentBuffer,buffer=>createOpnEnvelopeCursor(buffer,chip,chipIndex)));
+    return root;
+  }
   const kind = currentChipKind;
   const has = key => Boolean(noteishHeader[key+'Clock'] & 0x3fffffff);
   if (['ym2203','ym2608','ym2610'].includes(kind)) {
@@ -4944,7 +4952,7 @@ function configureChipMonitorTabs(vgm) {
     const panels = document.createElement('div');
     add(label, sections, panels);
     const fmTab = addMonitorTab(sections, panels, 'opnSection', 'FM', opnMonitorRoot);
-    addMonitorTab(sections, panels, 'opnSection', 'SSG', psg);
+    addMonitorTab(sections, panels, 'opnSection', 'SSG', psg,ssgEnvelope(kind));
     if (kind !== 'ym2203') {
       addMonitorTab(sections, panels, 'opnSection', opna ? 'Rhythm' : 'ADPCM-A', opna ? rhythm : adpcmA);
       addMonitorTab(sections, panels, 'opnSection', 'ADPCM-B', adpcmB);
@@ -4979,7 +4987,7 @@ function configureChipMonitorTabs(vgm) {
       tab = add(fm.label,sections,panels);
       const prefix = 'dualOpn' + index;
       const fmTab = addMonitorTab(sections,panels,prefix,'FM',section);
-      addMonitorTab(sections,panels,prefix,'SSG',ssgPanel);
+      addMonitorTab(sections,panels,prefix,'SSG',ssgPanel,ssgEnvelope(fm.part.kind,fm.part.chipIndex));
       addMonitorTab(sections,panels,prefix,fm.part.kind === 'ym2608' ? 'Rhythm' : 'ADPCM-A',samplePanel);
       addMonitorTab(sections,panels,prefix,'ADPCM-B',deltaPanel);
       const delta = document.createElement('button');
@@ -5040,8 +5048,6 @@ function configureChipMonitorTabs(vgm) {
     add('MSM6295', okiMonitorRoot);
   }
   if (['ym2612','ym2151'].includes(kind) && has('psg')) add('Sega PSG', psg);
-  for (const monitor of cursorMonitors) monitor.dispose?.();
-  cursorMonitors = [];
   if (kind === 'ym2612' || dualFm.some(fm => fm.part.kind === 'ym2612')) {
     const panel = voice.querySelector('[data-dac-monitor]');
     cursorMonitors.push(mountYm2612DacMonitor(panel,currentBuffer,()=>dualFm[inspectedFm]?.part.chipIndex ?? 0));

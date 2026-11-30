@@ -60,7 +60,7 @@ export function createAyEnvelopeCursor(buffer) {
   });
 }
 
-export function mountAyEnvelope(root,buffer) {
+export function mountAyEnvelope(root,buffer,createCursor=createAyEnvelopeCursor) {
   const label=document.createElement('label'),toggle=document.createElement('input');
   toggle.type='checkbox';label.append(toggle,' Show shared envelope · last 100 ms');
   const panel=document.createElement('div'),legend=document.createElement('div'),plot=document.createElement('canvas');
@@ -69,7 +69,7 @@ export function mountAyEnvelope(root,buffer) {
   panel.append(legend,plot);root.append(label,panel);panel.hidden=true;
   let cursor,drawn;
   toggle.onchange=()=>{
-    cursor=toggle.checked?createAyEnvelopeCursor(buffer):null;
+    cursor=toggle.checked?createCursor(buffer):null;
     drawn=undefined;panel.hidden=!cursor;plot.hidden=true;
     legend.textContent=cursor?'Reading envelope…':'';
   };

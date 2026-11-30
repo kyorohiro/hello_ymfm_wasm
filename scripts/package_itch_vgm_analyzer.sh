@@ -49,6 +49,7 @@ support.html
 analyzer_theme.css
 tfi_info.js
 ay8910_monitor.js
+opn_ssg_envelope.js
 ym2413_monitor.js
 ym2413_notes.js
 ymf262_notes.js
