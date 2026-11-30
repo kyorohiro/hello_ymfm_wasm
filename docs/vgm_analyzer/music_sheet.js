@@ -30,13 +30,28 @@ export function mountMusicSheet({getTrack, tempoSettings, setStatus}) {
     return !!track.available && track.buffer === expectedBuffer && identity(track) === expectedSource;
   };
   preview.addEventListener('close', () => { if (target === preview) generation++; });
-  function openSettings(destination) {
+  let pending;
+  async function openSettings(destination) {
     const track = getTrack(); if (!track.buffer || !track.available) return;
+    if (pending) return;
+    let job;
     try {
       const nextSource = identity(track);
       if (source !== nextSource || sourceBuffer !== track.buffer) {
-        analysis = tempoSettings.getAnalysis(nextSource);
-        tempoSettings.prepare(nextSource, bpm, $('musicSheetTempoHelp'));
+        if (track.prepareSheet) {
+          job = {controller:new AbortController(), track};
+          pending = job;
+          setStatus('Preparing VSU sheet music…');
+          const prepared = await track.prepareSheet(job.controller.signal);
+          if (job.controller.signal.aborted || !current(nextSource, track.buffer)) return;
+          analysis = prepared;
+          bpm.value = '120';
+          $('musicSheetTempoHelp').textContent = 'VSU CH1–5 use the pitch at key-on. Choose channels and a BPM for the 1/16 grid.';
+          setStatus('');
+        } else {
+          analysis = tempoSettings.getAnalysis(nextSource);
+          tempoSettings.prepare(nextSource, bpm, $('musicSheetTempoHelp'));
+        }
         source = nextSource; sourceBuffer = track.buffer; fileName = track.fileName;
         list.replaceChildren();
         analysis.channels.forEach((ch, i) => {
@@ -47,7 +62,8 @@ export function mountMusicSheet({getTrack, tempoSettings, setStatus}) {
         });
       }
       target = destination; settings.showModal();
-    } catch(e) { setStatus(`Music sheet analysis failed: ${e.message}`); }
+    } catch(e) { if (!job?.controller.signal.aborted) setStatus(`Music sheet analysis failed: ${e.message}`); }
+    finally { if (pending === job) pending = undefined; }
   }
   $('exportMusicSheetButton').addEventListener('click', () => openSettings(preview));
   $('showSheetMusicButton').addEventListener('click', () => openSettings(panel));
@@ -87,6 +103,10 @@ export function mountMusicSheet({getTrack, tempoSettings, setStatus}) {
   return {setVisible(visible) {
     if (visible && current(panelSource, panelBuffer)) renderers.get(panel)?.render();
   }, updateTrack() {
+    if (pending && !current(identity(pending.track), pending.track.buffer)) {
+      pending.controller.abort();
+      pending = undefined;
+    }
     if (source && !current(source, sourceBuffer)) {
       generation++;
       if (preview.open) preview.close();

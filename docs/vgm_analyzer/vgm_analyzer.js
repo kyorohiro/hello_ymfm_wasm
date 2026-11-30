@@ -3367,7 +3367,7 @@ function updatePlaybackButtons(state = {}) {
   musicSheet?.updateTrack();
   if(midiPreparedSource&&midiPreparedSource!==midiSource()){midiPreparedSource=null;if(midiExportDialog.open)midiExportDialog.close();}
   if(lilyPondSource&&lilyPondSource!==scoreSource){lilyPondSource=null;lilyPondPrepared=null;if(lilyPondExportDialog.open)lilyPondExportDialog.close();}
-  for(const button of document.querySelectorAll('[data-score-groups]'))button.disabled=spcView.active&&!spcScore;
+  for(const button of document.querySelectorAll('[data-score-groups]'))button.disabled=!!songPlayer?.timelinePlan || (spcView.active&&!spcScore);
   if (spcView.active) {
     const info = spcView.state;
     playButton.disabled = info.playing || info.busy;
@@ -3427,9 +3427,10 @@ function updatePlaybackButtons(state = {}) {
     noteishTab.disabled = !songPlayer?.watchNotes;
     tfiInfoTab.disabled = !songPlayer?.timelinePlan;
     sampleTab.textContent = 'Sample Explorer';
-    for (const button of [exportAllTfiButton, exportAllVgiButton, exportLilyPondButton,
-      document.getElementById('showSheetMusicButton'), document.getElementById('exportMusicSheetButton')]) button.disabled = true;
-    if (!(songPlayer?.timelinePlan && tfiInfoTab.ariaSelected === 'true') && !(songPlayer?.watchNotes && noteishTab.ariaSelected === 'true') && !(hasConsoleSoundChipView() && operatorInfoTab.ariaSelected === 'true') && !isLibraryOrSettingTab() && parsedOutputTab.ariaSelected !== 'true' && (exportTab.disabled || exportTab.ariaSelected !== 'true')) setOutputTab('parsed-output');
+    for (const button of [exportAllTfiButton, exportAllVgiButton, exportLilyPondButton]) button.disabled = true;
+    sheetMusicTab.disabled = !songPlayer?.timelinePlan;
+    for (const id of ['showSheetMusicButton','exportMusicSheetButton']) document.getElementById(id).disabled = sheetMusicTab.disabled;
+    if (!(songPlayer?.timelinePlan && (tfiInfoTab.ariaSelected === 'true' || sheetMusicTab.ariaSelected === 'true')) && !(songPlayer?.watchNotes && noteishTab.ariaSelected === 'true') && !(hasConsoleSoundChipView() && operatorInfoTab.ariaSelected === 'true') && !isLibraryOrSettingTab() && parsedOutputTab.ariaSelected !== 'true' && (exportTab.disabled || exportTab.ariaSelected !== 'true')) setOutputTab('parsed-output');
   }
   if (songPlayer) refreshSong();
 }
@@ -5351,7 +5352,7 @@ function setOutputTab(tabName) {
     if (exportTab.disabled) tabName = 'parsed-output';
   } else if (tabName !== 'playlist' && tabName !== 'setting') {
     if (spcView.active && !['operator-info', 'parsed-output', 'samples', 'noteish', 'sheet-music'].includes(tabName)) tabName = 'parsed-output';
-    if (!currentBuffer && !spcView.active && !(songPlayer?.timelinePlan && tabName === 'tfi-info') && !(songPlayer?.watchNotes && tabName === 'noteish') && !(hasConsoleSoundChipView() && tabName === 'operator-info')) tabName = 'parsed-output';
+    if (!currentBuffer && !spcView.active && !(songPlayer?.timelinePlan && ['tfi-info','sheet-music'].includes(tabName)) && !(songPlayer?.watchNotes && tabName === 'noteish') && !(hasConsoleSoundChipView() && tabName === 'operator-info')) tabName = 'parsed-output';
     if (currentChipKind === 'pokey' && !['operator-info', 'parsed-output'].includes(tabName)) tabName = 'operator-info';
     if (!(['mixed','ymf262','ymf278b','okim6258','okim6295','qsound','msx','segapcm','huc6280','wonderswan'].includes(currentChipKind) && tabName === 'operator-info' && operatorInfoTab.dataset?.noMonitor === 'false') && !(tabName === 'tfi-info' && currentBuffer && (tfiInfoTab.dataset?.instrumentKind || currentChipKind === 'gameboy')) && !(sbi && tabName === 'tfi-info' && currentBuffer && !(noteishHeader[currentChipKind+'Clock'] & 0xc0000000)) && !((["ymf278b","wonderswan"].includes(currentChipKind) || (["segapcm", "ym2151", "okim6258"].includes(currentChipKind) && (noteishHeader.segaPcmClock || noteishHeader.okim6258Clock))) && tabName === "samples") && !(tabName === "sheet-music" && currentBuffer && (midiExportAvailable || (currentChipKind === 'ymf262' && !(noteishHeader.ymf262Clock & 0xc0000000)))) && ((["qsound", "mixed", "okim6295", "okim6258", "segapcm"].includes(currentChipKind) && tabName !== "parsed-output") || (["msx","wonderswan","huc6280","gameboy","nes","ymf278b","ymf262"].includes(currentChipKind) && !(['gameboy','nes'].includes(currentChipKind) && tabName === 'operator-info') && !["parsed-output", "noteish"].includes(tabName)) || (currentChipKind === "ay8910" && !["operator-info", "parsed-output", "noteish"].includes(tabName)) || ((currentChipKind === "ym2413" || isOpl(currentChipKind)) && !["operator-info", "parsed-output", "noteish"].includes(tabName)) || (currentChipKind === "ym2151" && !["operator-info", "parsed-output", "noteish", "tfi-info"].includes(tabName)))) {
       setStatus('Analysis and instrument editing: Support coming soon.');
@@ -5574,7 +5575,12 @@ mountScoreGroups({getTrack:()=>({buffer:scoreExportBuffer()}), getAnalysis:buffe
   return currentChipKind === 'wonderswan' ? extractWonderSwanNotes(buffer) : currentChipKind === 'huc6280' ? extractHuc6280Notes(buffer) : exportTempo.getAnalysis(buffer);
 },
   onChange:()=>{if(currentBuffer)songTimeline.load(currentBuffer);setStatus('Groups updated. Regenerate the sheet to apply changes.');},setStatus});
-musicSheet = mountMusicSheet({getTrack: () => ({buffer:scoreExportBuffer(), source:scoreExportSource(),available:scoreExportAvailable(),fileName:lastLoadedFileName}), tempoSettings:exportTempo, setStatus});
+musicSheet = mountMusicSheet({getTrack: () => {
+  const plan = songPlayer?.timelinePlan;
+  if (plan) return {buffer:plan, available:true, fileName:lastLoadedFileName,
+    prepareSheet:signal => analyzeVsuInWorker(plan, {sheet:true}, signal)};
+  return {buffer:scoreExportBuffer(), source:scoreExportSource(), available:scoreExportAvailable(), fileName:lastLoadedFileName};
+}, tempoSettings:exportTempo, setStatus});
 
 function downloadMml(format) {
   if (!currentBuffer || !mmlBpmInput.reportValidity()) return;
@@ -5644,18 +5650,18 @@ exportMidiButton.addEventListener("click", () => {
   } catch (error) { setStatus(`Tempo analysis failed: ${error.message}`); }
 });
 
-function renderVsuMidi(plan, options, signal) {
+function analyzeVsuInWorker(plan, request, signal) {
   const worker = new Worker(new URL('./vsu_song_worker.js', import.meta.url), {type:'module'});
   return new Promise((resolve, reject) => {
     const abort = () => reject(signal.reason);
     signal.addEventListener('abort', abort, {once:true});
-    worker.onerror = event => reject(new Error(event.message || 'VSU MIDI worker failed.'));
+    worker.onerror = event => reject(new Error(event.message || 'VSU analysis worker failed.'));
     worker.onmessage = ({data}) => {
       if (data.error) reject(new Error(data.error));
       else if (data.result) resolve(data.result);
-      else setLoadProgress('vsu-midi', 'Preparing VSU MIDI… ' + Math.floor(data.progress * 100) + '%');
+      else if (request.midi) setLoadProgress('vsu-midi', 'Preparing VSU MIDI… ' + Math.floor(data.progress * 100) + '%');
     };
-    worker.postMessage({plan, midi:options});
+    worker.postMessage({plan, ...request});
   }).finally(() => worker.terminate());
 }
 
@@ -5672,7 +5678,7 @@ midiExportDialog.querySelector("form").addEventListener("submit", async (event) 
       exportMidiButton.disabled = true;
       setLoadProgress('vsu-midi', 'Preparing VSU MIDI…');
     }
-    const result = vsu ? await renderVsuMidi(vsu, options, job.signal) :
+    const result = vsu ? await analyzeVsuInWorker(vsu, {midi:options}, job.signal) :
       spcView.active ? exportNoteAnalysisMidi(midiPreparedSource,options) : exportAnalysisMidi(currentBuffer,options);
     if (job?.signal.aborted) return;
     const url = URL.createObjectURL(new Blob([result.bytes], { type: "audio/midi" }));

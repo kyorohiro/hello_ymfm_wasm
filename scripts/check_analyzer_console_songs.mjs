@@ -1799,11 +1799,25 @@ try {
   await page.waitForFunction(() => document.querySelector('#parsedOutputTab').ariaSelected === 'true' && !document.querySelector('#playButton').disabled);
   assert.ok(await page.locator('#noteishTab').isEnabled());
   assert.ok(await page.locator('#tfiInfoTab').isEnabled());
-  for (const id of ['sheetMusicTab','sampleExplorerTab']) {
-    assert.ok(await page.locator('#'+id).isDisabled(), 'VSU: '+id);
-  }
+  assert.ok(await page.locator('#sheetMusicTab').isEnabled());
+  assert.ok(await page.locator('#sampleExplorerTab').isDisabled());
   assert.equal(await page.locator('#parsedOutputTab').getAttribute('aria-selected'),'true');
   assert.ok(await page.locator('#operatorInfoPanel').isHidden());
+  await page.locator('#sheetMusicTab').click();
+  await page.locator('#showSheetMusicButton').click();
+  const channels = page.locator('#musicSheetChannels input');
+  await page.locator('#musicSheetExportDialog').waitFor();
+  assert.equal(await channels.count(),5);
+  for (let i = 0; i < 5; i++) await channels.nth(i).setChecked(i === 0);
+  await page.locator('#musicSheetExportDialog [value=preview]').click();
+  await page.locator('#sheetMusicPanel [data-pages] svg').first().waitFor();
+  await page.locator('#showSheetMusicButton').click();
+  await channels.nth(0).uncheck();
+  await channels.nth(4).check();
+  const [sheet] = await Promise.all([page.waitForEvent('download'), page.locator('#musicSheetExportDialog [value=export]').click()]);
+  const xml = await readFile(await sheet.path(),'utf8');
+  assert.deepEqual([...xml.matchAll(/<part-name>(.*?)<\/part-name>/g)].map(m=>m[1]),['VSU CH5']);
+  assert.ok(xml.includes('<pitch>'));
   await page.locator('#exportTab').click();
   await page.locator('#exportMidiButton').click();
   const [vsuMidi] = await Promise.all([page.waitForEvent('download',{timeout:10000}),

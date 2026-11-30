@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {analyzeVsuTimeline} from './vsu_song_timeline.js';
+import {analyzeVsuTimeline, analyzeVsuNotes} from './vsu_song_timeline.js';
 
 test('VSU timeline preserves held CH5 sweep and signed modulation, retriggers, short gates and noise', async () => {
   const bytes = await readFile(new URL('../synth-vsu/vsu.wasm', import.meta.url));
@@ -24,4 +24,17 @@ test('VSU timeline preserves held CH5 sweep and signed modulation, retriggers, s
   assert.deepEqual([...attacks.slice(i,i+columns)].reduce((a,v,k)=>v?[...a,k]:a,[]),[0,201]);
   assert.equal(max[5*columns+600],0);
   assert.equal(max[5*columns+601],-1);
+});
+
+test('sheet uses one onset pitch for a held sweep and separates same-pitch retriggers', async () => {
+  const {instance} = await WebAssembly.instantiate(await readFile(new URL('../synth-vsu/vsu.wasm', import.meta.url)));
+  const plan = {durationTicks:22050, writes:Uint32Array.of(
+    0,0x508,128, 0,0x514,0x40, 0,0x51c,0x11, 0,0x500,128,
+    5513,0x500,0, 11025,0x508,128, 11025,0x500,128, 16538,0x500,128
+  )};
+  const result = analyzeVsuNotes(instance.exports, plan, undefined, {onsetsOnly:true});
+  const gates = result.channels[4].notes;
+  assert.deepEqual(gates.map(n=>[n.start,n.end]),[[0,5513],[11025,16538],[16538,22050]]);
+  assert.equal(gates[0].midi,gates[1].midi);
+  assert.ok(analyzeVsuNotes(instance.exports,plan).channels[4].notes.length > gates.length);
 });

@@ -7,6 +7,11 @@ self.onmessage = async ({data}) => {
     if (!response.ok) throw Error('Could not load the VSU core.');
     const {instance} = await WebAssembly.instantiate(await response.arrayBuffer());
     const report = progress => self.postMessage({progress});
+    if (data.sheet) {
+      const result = analyzeVsuNotes(instance.exports, data.plan, report, {onsetsOnly:true});
+      self.postMessage({result});
+      return;
+    }
     if (data.midi) {
       const {exportNoteAnalysisMidi} = await import('./vgm_midi.js');
       const result = exportNoteAnalysisMidi(analyzeVsuNotes(instance.exports, data.plan, report), data.midi);

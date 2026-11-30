@@ -61,14 +61,14 @@ export function analyzeVsuTimeline(core, plan, progress = () => {}) {
   return {columns, min, max, attacks};
 }
 
-export function analyzeVsuNotes(core, plan, progress = () => {}) {
+export function analyzeVsuNotes(core, plan, progress = () => {}, {onsetsOnly = false} = {}) {
   const channels = Array.from({length:5}, (_, i) => ({name:'VSU CH' + (i + 1), notes:[]}));
   let count = 0;
   scanVoices(core, plan, (ch, start, end, pitch, attack) => {
     if (ch === 5) return;
     const notes = channels[ch].notes, previous = notes.at(-1);
     const held = !attack && previous?.end === start;
-    if (held && pitch === previous.pitch) { previous.end = end; return; }
+    if (held && (onsetsOnly || pitch === previous.pitch)) { previous.end = end; return; }
     if (++count > 1000000) throw new RangeError('VSU MIDI exceeds 1,000,000 pitch intervals.');
     const midi = 69 + 12 * Math.log2(5000000 / (32 * (2048 - pitch)) / 440);
     notes.push({start, end, pitch, midi, key:held ? previous.key : start});
