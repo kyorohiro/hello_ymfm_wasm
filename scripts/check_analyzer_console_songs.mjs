@@ -1295,11 +1295,17 @@ try {
     await page.locator('#noteishTab').click();
     await page.locator('#notePitchTab').click();
     const gates=page.locator('#noteishGrid .noteish-state');
-    for(const [position,gate] of [[.1,'key on'],[.3,'key off'],[1.1,'key on'],[1.3,'key off']]){
+    for(const [position,gate,freq] of [[.1,'key on',1200],[.3,'key off'],[1.1,'key on',1200],[1.3,'key off']]){
       await movePosition(position);
       await gates.nth(0).filter({hasText:gate}).waitFor();
+      if(freq)await page.locator('#noteishGrid .noteish-meta').first().filter({hasText:'FREQ '+freq}).waitFor();
       await gates.nth(1).filter({hasText:'key on'}).waitFor();
     }
+    await page.locator('#noteLiveTab').click();
+    await page.waitForFunction(()=>{
+      const path=document.querySelector('#noteishOverview path')?.getAttribute('d') ?? '';
+      return (path.match(/H/g) ?? []).length>=4;
+    });
     await stop.click();
     console.log('DMG CH1 sweep staircase and overflow cutoff follow playback and paused seeks');
   }

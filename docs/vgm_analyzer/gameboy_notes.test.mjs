@@ -103,7 +103,7 @@ test('extractGameboyNotes tracks a triggered square note interval and reports th
   assert.equal(result.channels[1].notes.length, 0);
   assert.equal(result.channels[2].notes.length, 0);
   assert.equal(result.time, 1500);
-  assert.ok([...result.warnings.keys()].some(text => /channel 1 sweep/.test(text)));
+  assert.ok([...result.warnings.keys()].some(text => /Channel 4/.test(text)));
 });
 
 test('extractGameboyNotes closes all active notes on NR52 power-off', () => {
@@ -166,4 +166,16 @@ test('when length expires before sweep overflow, one long wait preserves the ear
     ...wait(15000),0x66,
   ]));
   assert.deepEqual(result.channels[0].notes.map(n=>[n.start,n.end]),[[0,173]]);
+});
+
+test('down sweep uses the header clock and a low-register write leaves the held pitch intact',()=>{
+  const clock=2097152;
+  const source=vgm([...w(22,128),...w(0,0x19),...w(2,240),...w(3,0),...w(4,132),
+    ...wait(400),...w(3,255),...wait(700),0x66],{gameBoyDmgClock:clock});
+  const notes=extractGameboyNotes(source).channels[0].notes;
+  assert.deepEqual(notes.map(n=>n.key),[1,1,1]);
+  for(const [i,reg] of [1024,512,256].entries()){
+    const hz=clock/(32*(2048-reg));
+    assert(Math.abs(440*2**((notes[i].midi-69)/12)-hz)<1e-8);
+  }
 });

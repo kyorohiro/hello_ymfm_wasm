@@ -423,7 +423,17 @@ test('Game Boy length expiry and retrigger set independent SMF note-offs',()=>{
 });
 
 test('DMG sweep closes CH1 twice while CH2 sustains without extra note events',()=>{
-  const {tracks}=decode(exportAnalysisMidi(dmgSweepFixture().buffer).bytes);
+  const midi=exportAnalysisMidi(dmgSweepFixture().buffer);
+  const {tracks}=decode(midi.bytes);
+  const base=notes(tracks[1])[0].data[0];
+  const bends=tracks[1].filter(e=>e.status===0xe0 && e.tick<293).slice(1);
+  assert.deepEqual(bends.map(e=>e.tick),[0,68,143,218]);
+  for(const [i,reg] of [768,960,1200,1500].entries()){
+    const [lo,hi]=bends[i].data;
+    const pitch=base+(((hi<<7)|lo)-8192)*midi.bendRanges[0]/8192;
+    assert(Math.abs(pitch-(69+12*Math.log2(131072/(2048-reg)/440)))<0.002);
+  }
+  assert.equal(tracks[2].filter(e=>e.status===0xe1 && e.tick>0 && e.tick<5760).length,0);
   const gates=track=>notes(track).map(e=>[e.tick,e.status&0xf0]);
   assert.deepEqual(gates(tracks[1]),[[0,144],[293,128],[1920,144],[2213,128]]);
   assert.deepEqual(gates(tracks[2]),[[0,144],[5760,128]]);

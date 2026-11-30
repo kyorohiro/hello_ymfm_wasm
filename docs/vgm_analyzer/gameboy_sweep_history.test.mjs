@@ -18,8 +18,9 @@ test('CH1 sweep plateaus and overflow agree with isolated WASM PCM while CH2 kee
     const lastSample=right.findLastIndex(v=>v!==0);
     assert(Math.abs(lastSample-result.overflow)<=1);
     const [ch1,ch2]=extractGameboyNotes(buffer).channels;
-    assert(Math.abs(ch1.notes[0].end-(lastSample+1))<=1);
-    assert.equal(ch1.notes.length,2);
+    const first=ch1.notes.filter(n=>n.key===1);
+    assert(Math.abs(first.at(-1).end-(lastSample+1))<=1);
+    assert.equal(first.length,4);
     assert.equal(ch2.notes[0].end,3*44100);
     assert.equal(result.lastHz,clock/(32*(2048-1500)));
     assert(new Set(left.slice(lastSample+2)).size>2);
@@ -28,6 +29,9 @@ test('CH1 sweep plateaus and overflow agree with isolated WASM PCM while CH2 kee
       for(let i=1;i<12000;i++){
         if(result.pitches[i]===hz && right[i]>0 && right[i-1]<=0)edges.push(i);
       }
+      const note=first.find(n=>Math.abs(440*2**((n.midi-69)/12)-hz)<0.001);
+      assert(note);
+      assert(Math.abs(result.pitches.indexOf(hz)-note.start)<=1);
       assert(edges.length>=3);
       assert(Math.abs((edges.at(-1)-edges[0])/(edges.length-1)-44100/hz)<2);
     }

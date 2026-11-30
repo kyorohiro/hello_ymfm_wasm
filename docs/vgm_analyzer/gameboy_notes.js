@@ -7,7 +7,7 @@ import {DmgLengths} from './gameboy_length.js';
 // Channel 4 (noise) has no pitch and is intentionally not tracked here,
 // matching how other chips' noise sources are excluded from note-ish.
 //
-// Pitches follow frequency writes; gate duration includes length-counter expiry.
+// CH1 also follows the APU’s clocked sweep updates between register writes.
 
 const FREQ_LO = [0x03, 0x08, 0x0d]; // NR13, NR23, NR33
 const FREQ_HI = [0x04, 0x09, 0x0e]; // NR14, NR24, NR34: trigger, length-enable, freq bits 8-10
@@ -62,22 +62,30 @@ export function applyGameboyWrite(state, register, value, commandEnd) {
     for (const channel of state.channels) channel.keyOn = false;
     changed = true;
   }
-  if(state.lengths.powered && writeDmgSweep(state.sweep,register,value)){
-    state.channels[0].keyOn=false;
-    changed=true;
+  if(state.lengths.powered && register<=4){
+    if(writeDmgSweep(state.sweep,register,value)){
+      state.channels[0].keyOn=false;
+      changed=true;
+    }
+    state.channels[0].freq=state.sweep.frequency;
   }
   return changed;
 }
 
-export function advanceGameboyNotes(state,frames,onCut){
+export function advanceGameboyNotes(state,frames,onChange){
   function cut(ch,offset){
     if(state.channels[ch]?.keyOn){
       state.channels[ch].keyOn=false;
-      onCut(ch,offset);
+      onChange(ch,offset);
     }
   }
   state.lengths.advance(frames,cut,state.sweep.enabled && (offset=>{
-    if(tickDmgSweep(state.sweep,state.channels[0].keyOn))cut(0,offset);
+    const pulse=state.channels[0];
+    if(tickDmgSweep(state.sweep,pulse.keyOn))cut(0,offset);
+    else if(pulse.keyOn && pulse.freq!==state.sweep.frequency){
+      pulse.freq=state.sweep.frequency;
+      onChange(0,offset);
+    }
   }));
 }
 
@@ -111,7 +119,7 @@ const TYPES = ["Square", "Square", "Wave"];
 
 export function describeGameboyNotes(state) {
   return state.channels.map((channel, index) => {
-    const hz = index === 2 ? 65536 / Math.max(1, 2048 - channel.freq) : 131072 / Math.max(1, 2048 - channel.freq);
+    const hz = state.lengths.clock / ((index === 2 ? 64 : 32) * (2048 - channel.freq));
     const midi = channel.keyOn ? 69 + 12 * Math.log2(hz / 440) : null;
     return { name: LABELS[index], type: TYPES[index], midi, keyOn: channel.keyOn, freq: channel.freq, trigger: channel.trigger };
   });
@@ -128,23 +136,23 @@ export function extractGameboyNotes(source) {
   const state = createGameboyMonitor(parser.header.gameBoyDmgClock);
   const channels = [0, 1, 2].map(i => ({ name: LABELS[i], notes: [], active: null }));
   function close(ch,end=time) { if (ch.active) ch.notes.push({ ...ch.active, end }); ch.active = null; }
-  function update() {
+  function update(at=time) {
     describeGameboyNotes(state).forEach((n, i) => {
       const ch = channels[i];
       if (ch.active && n.keyOn && ch.active.midi === n.midi && ch.active.key === n.trigger) return;
-      close(ch);
+      close(ch,at);
       if (n.keyOn) {
-        ch.active = { start: time, midi: n.midi, key: n.trigger };
+        ch.active = { start: at, midi: n.midi, key: n.trigger };
       }
     });
   }
-  warn('Channel 4 (noise) has no pitch and is omitted; channel 1 sweep pitch changes are omitted.');
+  warn('Channel 4 (noise) has no pitch and is omitted.');
   const target = { writeRegister: (register, value) => { if (applyGameboyWrite(state, register, value)) update(); } };
   const targets = { gameboyDmg: target };
   while (true) {
     const event = parser.playStep(targets);
     if (event.type === 'wait') parser.consumeWait(targets, event.samples, n => {
-      advanceGameboyNotes(state,n,(ch,offset)=>close(channels[ch],time+offset));
+      advanceGameboyNotes(state,n,(_ch,offset)=>update(time+offset));
       time += n;
     });
     else if (event.type === 'end') break;
