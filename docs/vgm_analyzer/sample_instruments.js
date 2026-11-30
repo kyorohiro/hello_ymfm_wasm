@@ -26,6 +26,18 @@ export function mountSampleInstruments(root,jump,config){
     for(const control of [select,play,download,...extraButtons,go])control.disabled=!enabled;
   }
   const audio=root.querySelector('audio'),status=root.querySelector('p');
+  let wave;
+  if(config.draw){
+    wave=document.createElement('canvas');wave.width=640;wave.height=96;
+    wave.style.maxWidth='100%';wave.setAttribute('aria-label',config.name+' instrument waveform');
+    root.append(wave);
+  }
+  function selectionChanged(){
+    const item=scan?.items[select.selectedIndex];
+    status.textContent=item?(config.notice?.(item)??''):'No instruments found.';
+    if(wave)config.draw(wave,item);
+    if(config.canPreview)play.disabled=download.disabled=!item || !config.canPreview(item);
+  }
   let scan=null,done=false,timer,url=null,token=0;
   function stop(){
     token++;
@@ -33,6 +45,7 @@ export function mountSampleInstruments(root,jump,config){
     audio.hidden=true;
   }
   function reset(){
+    if(wave)wave.hidden=true;
     clearTimeout(timer);stop();scan=null;done=false;root.hidden=true;
     select.replaceChildren();enableControls(false);status.textContent='';
   }
@@ -44,10 +57,10 @@ export function mountSampleInstruments(root,jump,config){
         select.add(new Option(config.label(item)+' · '+(item.time/44100).toFixed(3)+' s',i));
       }
       enableControls(scan.items.length>0);
-      status.textContent=scan.items.length?(config.notice?.(scan.items[0])??''):'No instruments found.';
+      selectionChanged();
     }catch(error){done=true;status.textContent=error.message;}
   }
-  select.onchange=()=>{stop();status.textContent=config.notice?.(scan.items[select.selectedIndex])??'';};
+  select.onchange=()=>{stop();selectionChanged();};
   play.onclick=async()=>{
     stop();const id=token;
     try{
