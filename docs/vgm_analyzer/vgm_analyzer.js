@@ -4215,9 +4215,9 @@ async function loadTrackFile(file, preserveEditor, requestedAt, progress) {
   }
   if (["msx","y8950","wonderswan","huc6280","gameboy","nes","ymf278b","ymf262","ym3526","ym3812"].includes(currentChipKind)) resetApuNoteChannels();
   currentHasPcm = Boolean(vgm.header.rf5c164Clock);
-  if (['gameboy','qsound'].includes(currentChipKind)) renderMonitorToggles();
   currentPcmClock = vgm.header.rf5c164Clock & 0x3fffffff;
   channelMonitor = createChannelMonitorState();
+  if (['gameboy','qsound','ym2151'].includes(currentChipKind)) renderMonitorToggles();
   monitorFrequencyHigh = [0, 0];
   resetPsgMonitor();
   renderChannelMonitor();

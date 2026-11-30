@@ -1,3 +1,4 @@
+import {analyzerMuteFixture} from '../test/helpers/analyzer_mute_fixture.mjs';
 import {wonderSwanSweepFixture} from '../test/helpers/wonderswan_sweep_fixture.mjs';
 import {nesPulseSweepFixture} from '../test/helpers/nes_pulse_sweep_fixture.mjs';
 import {nesTriangleGateFixture} from '../test/helpers/nes_triangle_gate_fixture.mjs';
@@ -92,6 +93,50 @@ try {
   assert.match(await page.locator('#headerOutput').textContent(),/Failed to (decode|parse)/);
   assert(await page.locator('#playlistPanel').isVisible());
   assert(await page.locator('#parsedOutputTab').isDisabled());
+  for(const chip of ['ym2151','ymf262','ym2413','ym3526','ym3812','gameboy','nes','ay8910','msx']){
+    const name=chip+'-two-tones.vgm';
+    await page.locator('#fileInput').setInputFiles({name,mimeType:'application/octet-stream',buffer:analyzerMuteFixture(chip)});
+    await page.locator('#status').filter({hasText:'Parsed '+name}).waitFor({state:'attached'});
+    const channels=page.locator('#dockChannels');
+    if(!await channels.evaluate(el=>el.open))await channels.locator('summary').click();
+    const names=chip==='msx'?['AY A','Y8950 CH1']:chip==='ay8910'?['CH A','CH B']:['CH1','CH2'];
+    const buttons=names.map(name=>channels.getByRole('button',{name,exact:true}));
+    // Compare each fundamental at the master output to its own unmuted level.
+    async function checkChannels(enabled,reference){
+      for(let ch=0;ch<2;ch++){
+        assert.equal(await buttons[ch].getAttribute('aria-pressed'),String(enabled[ch]),chip+' '+names[ch]);
+        assert.equal(await buttons[ch].evaluate(el=>el.classList.contains('is-muted')),!enabled[ch]);
+      }
+      const handle=await page.waitForFunction(({enabled,reference})=>{
+        const meter=window.testMeter;
+        if(!meter)return false;
+        meter.fftSize=4096;meter.smoothingTimeConstant=0;
+        const bins=new Float32Array(meter.frequencyBinCount);
+        meter.getFloatFrequencyData(bins);
+        const peaks=[220,554].map(hz=>{
+          const center=hz*meter.fftSize/meter.context.sampleRate;
+          return Math.max(...bins.slice(Math.floor(center*.92),Math.ceil(center*1.08)+1));
+        });
+        const matches=peaks.every((db,i)=>{
+          if(!reference)return db>-70;
+          const delta=db-reference[i];
+          return enabled[i]?delta>-8:delta< -22;
+        });
+        return matches && peaks;
+      },{enabled,reference},{timeout:6000,polling:40}).catch(error=>{throw Error(chip+' '+enabled+': '+error.message);});
+      try{return await handle.jsonValue();}finally{await handle.dispose();}
+    }
+    for(const button of buttons)await button.waitFor();
+    await play.click();
+    const reference=await checkChannels([true,true],null);
+    await buttons[0].click();await checkChannels([false,true],reference);
+    await buttons[1].click();await checkChannels([false,false],reference);
+    await buttons[0].click();await checkChannels([true,false],reference);
+    await buttons[1].click();await checkChannels([true,true],reference);
+    await stop.click();
+    console.log(chip+' two-tone dock mutes and restored output passed');
+  }
+  await page.locator('#dockChannels > summary').click();
   const ssf = createScspSsfPlaybackFixture(), psf = createPsfPlaybackFixture();
   const elapsed = await page.evaluate(async ({image,prefix}) => {
     const {createScspSsfEngine} = await import(prefix+'synth-scsp/scsp_ssf_engine.js');
