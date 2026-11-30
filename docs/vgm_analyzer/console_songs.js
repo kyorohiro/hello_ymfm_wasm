@@ -22,7 +22,7 @@ function vsuSong(plan, update, getMuteMask, setOutput) {
   }, onError(error) {state = 'stopped'; message = error.message; update();}});
   return {
     usesOwnAudio:true,
-    watchVoice(channel, callback) {observer = callback; engine.setLiveChannel(channel);},
+    watchVoice(channel, callback, pitchHistory = false) {observer = callback; engine.setLiveChannel(channel, pitchHistory);},
     setMuteMask(mask) {if (engine.output) engine.setVgmMask(63 & ~mask);},
     read:() => ({state,seeking,canSeek:!seeking && state !== 'starting',durationSeconds:plan.durationTicks / 44100,canPlay:['stopped','ended'].includes(state),canPause:state === 'playing',
       canResume:state === 'paused',paused:state === 'paused',canStop:['starting','playing','paused'].includes(state),

@@ -101,3 +101,27 @@ test('aborting a seek does not poison the current plan or the next plan', async 
 	assert.notDeepEqual(first.bytes, second.bytes);
 	assert.equal(second.cursor, 3);
 });
+
+test('CH5 pitch history survives seek restoration, including signed modulation and key-off gaps', async () => {
+	const plan = makePlan();
+	const core = makeCore();
+	const seek = createVgmSeekRenderer(core, 48000);
+	const state = core.__heap_base.value;
+	const output = state + Math.ceil(core.vsu_size() / 4) * 4;
+	async function historyAt(tick) {
+		await seek.seek(plan, tick);
+		const size = core.vsu_snapshot_pitch_history(state, output, 1024);
+		assert.equal(size, 1024);
+		return new Int16Array(core.memory.buffer, output, size).slice();
+	}
+	assert.ok((await historyAt(0)).every(value => value === -1));
+	const nearStart = await historyAt(9000);
+	assert.ok(nearStart.includes(-1));
+	assert.ok(nearStart.includes(0x546 - 16));
+	await historyAt(216001);
+	assert.deepEqual(await historyAt(9000), nearStart);
+	const gated = {...plan, writes: Uint32Array.from([...plan.writes, 220500, 0x500, 0])};
+	await seek.seek(gated, 246960);
+	core.vsu_snapshot_pitch_history(state, output, 1024);
+	assert.ok(new Int16Array(core.memory.buffer, output, 1024).every(value => value === -1));
+});

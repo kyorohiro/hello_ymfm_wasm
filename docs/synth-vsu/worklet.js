@@ -42,7 +42,8 @@ class VsuProcessor extends AudioWorkletProcessor {
 			this.captureAddress = this.vgmState + stateSize;
 			this.liveValuesAddress = this.captureAddress + exports.vsu_snapshot_size();
 			this.liveEnvelopeWord = (this.liveValuesAddress - this.captureAddress) / Uint32Array.BYTES_PER_ELEMENT + 1;
-			this.pcm = this.captureAddress + Math.ceil(exports.vsu_live_snapshot_size() / 4) * 4;
+			this.pitchHistoryAddress = this.captureAddress + Math.ceil(exports.vsu_live_snapshot_size() / 4) * 4;
+			this.pcm = this.pitchHistoryAddress + 1024 * Int16Array.BYTES_PER_ELEMENT;
 			this.liveChannel = null;
 			this.liveWriteSequence = 0;
 			this.nextLiveReport = 0;
@@ -469,6 +470,10 @@ class VsuProcessor extends AudioWorkletProcessor {
 		const source = playbackId === null ? 'synth' : 'vgm';
 		const channel = this.liveChannel;
 		const voice = this.readVoice(source === 'synth' ? this.state : this.vgmState, channel, true);
+		if (voice && source === 'vgm' && channel === MODULATION_CHANNEL && this.watchPitchHistory) {
+			const length = this.core.vsu_snapshot_pitch_history(this.vgmState, this.pitchHistoryAddress, 1024);
+			voice.pitchHistory = new Int16Array(this.core.memory.buffer, this.pitchHistoryAddress, length).slice();
+		}
 		this.port.postMessage({
 			type: 'live-state', source, channel, voice, playbackId, revision: this.liveRevision,
 			sequence: this.liveWriteSequence, ...(edit ? { edit } : {}),
@@ -569,6 +574,7 @@ class VsuProcessor extends AudioWorkletProcessor {
 				break;
 			case 'live-watch':
 				this.liveChannel = message.channel;
+				this.watchPitchHistory = message.pitchHistory;
 				this.liveRevision = message.revision;
 				this.liveDirty = true;
 				break;

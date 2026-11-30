@@ -3,11 +3,51 @@ import {decodeCh5Settings, ch5StepMs} from '../synth-vsu/ch5.js';
 import {decodeVsuEnvelope, envelopeStepMs} from '../synth-vsu/envelope.js';
 import {vsuNoiseShiftRate, VSU_NOISE_PATTERN_LENGTHS, VSU_WAVE_LENGTH} from '../synth-vsu/vsu.js';
 
+const pitchHz = frequency => 5000000 / VSU_WAVE_LENGTH / (2048 - frequency);
+
+function drawPitch(graph, caption, history) {
+  const ctx = graph.getContext('2d');
+  ctx.clearRect(0, 0, graph.width, graph.height);
+  let low = Infinity, high = -Infinity;
+  for (const frequency of history) {
+    if (frequency < 0) continue;
+    low = Math.min(low, frequency);
+    high = Math.max(high, frequency);
+  }
+  const label = low === Infinity ? 'CH5 idle' : low === high ? pitchHz(low).toFixed(1) + ' Hz' :
+    pitchHz(low).toFixed(1) + ' – ' + pitchHz(high).toFixed(1) + ' Hz';
+  caption.textContent = 'Last 492 ms · ' + label;
+  if (low === Infinity) return;
+  const base = Math.log2(pitchHz(low));
+  const span = Math.log2(pitchHz(high)) - base;
+  ctx.strokeStyle = '#387642';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  let connected = false, previousY = 0;
+  history.forEach((frequency, i) => {
+    if (frequency < 0) { connected = false; return; }
+    const x = i * (graph.width - 1) / (history.length - 1);
+    const y = span ? 2 + (1 - (Math.log2(pitchHz(frequency)) - base) / span) * (graph.height - 4) : graph.height / 2;
+    if (connected) ctx.lineTo(x, previousY);
+    else ctx.moveTo(x, y);
+    ctx.lineTo(x + 0.5, y);
+    previousY = y;
+    connected = true;
+  });
+  ctx.stroke();
+}
+
 export function mountVsuVoiceView(root) {
   const buttons = root.querySelector('[role="group"]');
   const fields = root.querySelector('dl'), wave = root.querySelector('canvas'), status = root.querySelector('p');
+  const controls = root.querySelector('[data-pitch-controls]');
+  const toggle = controls.querySelector('input'), figure = controls.querySelector('figure');
+  const graph = figure.querySelector('canvas'), caption = figure.querySelector('figcaption');
   let track = null, selected = 0, subscribed = null, subscribedChannel = -1;
   function render(voice) {
+    controls.hidden = selected !== 4;
+    figure.hidden = !toggle.checked || !voice?.pitchHistory;
+    if (!figure.hidden) drawPitch(graph, caption, voice.pitchHistory);
     fields.hidden = !voice;
     wave.hidden = !voice?.wave;
     status.hidden = !!voice;
@@ -23,7 +63,7 @@ export function mountVsuVoiceView(root) {
       rows.push(['Noise tap', tap], ['Pattern length', VSU_NOISE_PATTERN_LENGTHS[tap]],
         ['Shift rate', vsuNoiseShiftRate(voice.frequency).toFixed(1) + ' Hz']);
     } else {
-      rows.push(['Working pitch', (5000000 / VSU_WAVE_LENGTH / (2048 - voice.workingFrequency)).toFixed(1) + ' Hz'],
+      rows.push(['Working pitch', pitchHz(voice.workingFrequency).toFixed(1) + ' Hz'],
         ['Wave RAM bank', voice.waveBank ?? '—']);
       if (selected === 4) {
         const ch5 = decodeCh5Settings(voice.ev1, voice.swp, voice.modulation);
@@ -60,8 +100,12 @@ export function mountVsuVoiceView(root) {
     subscribed = next;
     subscribedChannel = selected;
     render(null);
-    next?.watchVoice(selected, render);
+    next?.watchVoice(selected, render, selected === 4 && toggle.checked);
   }
+  toggle.onchange = () => {
+    subscribedChannel = -1;
+    sync();
+  };
   for (let i = 0; i < 6; i++) {
     const button = document.createElement('button');
     button.type = 'button'; button.textContent = 'CH' + (i + 1);

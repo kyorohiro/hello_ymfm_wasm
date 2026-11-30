@@ -486,8 +486,14 @@ try {
   write(0x146,0); // CH5 bank 0, enabled sweep with an upward shift of 2.
   write(0x145,0x40);
   write(0x147,0x3a);
+  write(0x142,0x80);
+  write(0x140,0x80);
   write(0x155,0x50); // CH6 noise tap 5.
   writes.push(0x61,0xff,0xff);
+  write(0x140,0);
+  for (let i=0;i<32;i++) write(0xa0+i,i%2 ? 64 : 0xc0);
+  write(0x145,0x70);
+  write(0x140,0x80);
   write(0x101,0); // The second half is silent while the transport keeps playing.
   writes.push(0x61,0xff,0xff,0x66);
   const vsu = Buffer.alloc(0xc8 + writes.length);
@@ -1794,11 +1800,26 @@ try {
   const vsuPanel = page.locator('#vsuVoicePanel');
   await vsuPanel.getByRole('button',{name:'CH5',exact:true}).click();
   await vsuPanel.getByText('up · shift 2',{exact:true}).waitFor();
-  assert.ok(await vsuPanel.locator('canvas').isVisible());
+  assert.ok(await vsuPanel.locator('canvas').first().isVisible());
+  const pitchToggle = vsuPanel.getByRole('checkbox',{name:'Show CH5 pitch history'});
+  assert.equal(await pitchToggle.isChecked(),false);
+  await pitchToggle.check();
+  const trace = vsuPanel.locator('figure canvas');
+  await trace.waitFor();
+  async function pitchTraceAt(seconds, label) {
+    await movePosition(seconds);
+    await vsuPanel.locator('figcaption').filter({hasText:label}).waitFor();
+    return trace.evaluate(canvas => canvas.toDataURL());
+  }
+  await pitchTraceAt(.8,'CH5 idle');
+  const sweepTrace = await pitchTraceAt(.25,'81.4 –');
+  const modulationTrace = await pitchTraceAt(2.1,'78.8 – 84.2 Hz');
+  assert.notEqual(modulationTrace,sweepTrace);
+  assert.equal(await pitchTraceAt(.25,'81.4 –'),sweepTrace);
   await vsuPanel.getByRole('button',{name:'CH6',exact:true}).click();
   await vsuPanel.getByText('Noise tap',{exact:true}).waitFor();
   assert.equal(await vsuPanel.locator('dt').filter({hasText:'Noise tap'}).evaluate(dt=>dt.nextElementSibling.textContent),'5');
-  assert.ok(await vsuPanel.locator('canvas').isHidden());
+  assert.ok(await vsuPanel.locator('canvas').first().isHidden());
   await page.locator('#playlistTab').click();
   await stop.click();
   await checkConsoleMixer(6);

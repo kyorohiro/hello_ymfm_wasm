@@ -62,6 +62,9 @@ typedef struct {
 uint32_t vsu_live_snapshot_size(void);
 uint32_t vsu_snapshot_live_voice(const void *state, uint32_t channel, vsu_live_voice_snapshot *output);
 
+/* CH5 working pitch at 0.48 ms intervals, oldest first; -1 means idle. */
+uint32_t vsu_snapshot_pitch_history(const void *state, int16_t *output, uint32_t capacity);
+
 /* Average the held VSU stereo output over each host sample interval.
  * Output is normalized around the waveform midpoint for audition. */
 void vsu_render(void *state, float *left, float *right, uint32_t frames, uint32_t sample_rate);

@@ -112,7 +112,16 @@ struct vsu {
     int32_t held_left = 0;
     int32_t held_right = 0;
 
+    // Keep the trace in the voice state so an existing seek checkpoint also
+    // restores the half second before a paused cursor. One sample per 20 DAC ticks.
+    static constexpr uint32_t history_size = 1024;
+    int16_t pitch_history[history_size];
+    uint32_t history_cursor = 0;
+    uint8_t history_countdown = 0;
+
     vsu() {
+        for (volatile int16_t &value : pitch_history)
+            value = -1;
         // Preserve a deterministic synth reset on freestanding builds as well.
         for (volatile uint8_t &value : waves)
             value = 0;
@@ -385,6 +394,13 @@ struct vsu {
     }
 
     void sample_dac() {
+        if (!history_countdown) {
+            const channel &voice = channels[sweep_channel];
+            pitch_history[history_cursor] = voice.enabled ? voice.working_frequency : -1;
+            history_cursor = (history_cursor + 1) % history_size;
+            history_countdown = 20;
+        }
+        --history_countdown;
         for (uint32_t index = 0; index < channel_count; ++index) {
             const channel &voice = channels[index];
             dac_voice &output = held[index];
@@ -483,6 +499,15 @@ uint32_t vsu_live_snapshot_size(void) {
 
 uint32_t vsu_snapshot_live_voice(const void *state, uint32_t channel, vsu_live_voice_snapshot *output) {
     return state && output && static_cast<const vsu *>(state)->snapshot_live_voice(channel, *output);
+}
+
+uint32_t vsu_snapshot_pitch_history(const void *state, int16_t *output, uint32_t capacity) {
+    if (!state || !output || capacity < vsu::history_size)
+        return 0;
+    const auto &chip = *static_cast<const vsu *>(state);
+    for (uint32_t i = 0; i < vsu::history_size; ++i)
+        output[i] = chip.pitch_history[(chip.history_cursor + i) % vsu::history_size];
+    return vsu::history_size;
 }
 
 void vsu_render(void *state, float *left, float *right, uint32_t frames, uint32_t sample_rate) {
