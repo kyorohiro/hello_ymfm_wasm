@@ -65,7 +65,7 @@ export function exportAnalysisMidi(source, { bpm = 120, fileName = 'VGM' } = {})
   if (['ym2203','ym2608','ym2610'].includes(chipKind)) extractionWarnings.delete('SSG writes omitted');
   if (parserHeader.psgClock & 0x3fffffff) extractionWarnings.delete('PSG writes omitted');
   const warnings = chipKind === 'wonderswan' ? [
-    'WonderSwan wavetable base pitches; CH2 voice PCM, CH3 sweep, CH4 noise and original timbres are not reproduced.',
+    'WonderSwan wavetable base pitches; CH3 sweep uses pitch bend. CH2 voice PCM, CH4 noise and original timbres are not reproduced.',
     'Pitch changes become Pitch Bend. Velocity is fixed at 100.',
   ] : chipKind === 'huc6280' ? [
     'HuC6280 wavetable base pitches; PCM/DDA, noise, LFO CH1/CH2 intervals and original timbres are not reproduced.',
@@ -146,7 +146,11 @@ function writeNoteMidi({channels,time,chipKind,chipName,warnings},{tempo,fileNam
         i++;
       }
       if (n.end <= n.start) continue;
-      const pitch = n.midi === null ? null : Math.round(n.midi);
+      // CH3 can sweep past MIDI key 127 while the same key is held. Anchor
+      // its note to a legal key and retain the full pitch in the bend points.
+      let pitch = n.midi === null ? null : Math.round(n.midi);
+      if (chipKind === 'wonderswan' && index === 2 && Number.isFinite(pitch))
+        pitch = Math.max(0, Math.min(127, pitch));
       if (pitch === null || !Number.isFinite(pitch) || pitch < 0 || pitch > 127) { skippedNotes++; continue; }
       const previous = notes.at(-1);
       // The extractor splits pitches for MML; restore each continuous KEY interval for MIDI.

@@ -39,7 +39,7 @@ test('four wavetable pitches use the 11-bit period and relative or absolute port
   assert.equal(applyWonderSwanWrite(state,0x40,255),false);
 });
 
-test('mode exclusions, gate and pan silence do not invent PCM or sweep notes',()=>{
+test('mode exclusions, gate and pan silence do not invent PCM or noise notes',()=>{
   const state=createWonderSwanMonitor();
   for(const i of [0,1,2,3])applyWonderSwanWrite(state,0x88+i,255);
   applyWonderSwanWrite(state,0x90,255);
@@ -47,7 +47,7 @@ test('mode exclusions, gate and pan silence do not invent PCM or sweep notes',()
   applyWonderSwanWrite(state,0x91,8);
   const notes=describeWonderSwanNotes(state,clock);
   assert.deepEqual(notes.map(n=>n.type),['Wave','Voice PCM','Sweep','Noise']);
-  assert.equal(notes[0].keyOn,true);assert(notes.slice(1).every(n=>n.keyOn===false&&n.midi===null));
+  assert.equal(notes[0].keyOn,true);assert(notes[2].keyOn);assert([notes[1],notes[3]].every(n=>n.keyOn===false&&n.midi===null));
   applyWonderSwanWrite(state,0x90,15);
   applyWonderSwanWrite(state,0x88,0);assert.equal(describeWonderSwanNotes(state,clock)[0].reason,'Silent');
   applyWonderSwanWrite(state,0x88,0xf0);assert.equal(describeWonderSwanNotes(state,clock)[0].keyOn,true);
@@ -56,11 +56,12 @@ test('mode exclusions, gate and pan silence do not invent PCM or sweep notes',()
 });
 
 const switching=()=>vgm([...setup(),...wait(100),...w(0x90,0xef),...wait(100),...w(0x90,15),...wait(100),...w(0x91,0),...wait(100),...w(0x91,8),...wait(100),...w(0x90,0),0x66]);
-test('Song notes close during Voice PCM, sweep, noise and output-off gaps',()=>{
+test('Song notes close during Voice PCM, noise and output-off gaps',()=>{
   const result=extractWonderSwanNotes(switching());
   assert.equal(result.time,500);
+  assert.deepEqual(result.channels[2].notes.map(n=>[n.start,n.end]),[[0,300],[400,500]]);
   assert.deepEqual(result.channels[0].notes.map(n=>[n.start,n.end]),[[0,300],[400,500]]);
-  for(const ch of result.channels.slice(1))assert.deepEqual(ch.notes.map(n=>[n.start,n.end]),[[0,100],[200,300],[400,500]]);
+  for(const ch of [result.channels[1],result.channels[3]])assert.deepEqual(ch.notes.map(n=>[n.start,n.end]),[[0,100],[200,300],[400,500]]);
   assert([...result.warnings.keys()].some(s=>/Voice|voice/.test(s)&&/sweep/.test(s)&&/noise/.test(s)));
   assert.throws(()=>extractWonderSwanNotes(vgm([0x66],{chipClock:clock|0x40000000})),/single WonderSwan/);
   assert.throws(()=>extractWonderSwanNotes(vgm([0x66],{chipClock:0})),/single WonderSwan/);
@@ -78,7 +79,7 @@ test('DAC stream register writes update notes without assigning sample bytes a p
     ...wait(20),0x66]);
   const result=extractWonderSwanNotes(bytes);
   assert.deepEqual(result.channels[0].notes.map(n=>[n.start,n.end]),[[0,20]]);
-  for(const ch of result.channels.slice(1))assert.deepEqual(ch.notes.map(n=>[n.start,n.end]),[[10,20]]);
+  for(const ch of [result.channels[1],result.channels[3]])assert.deepEqual(ch.notes.map(n=>[n.start,n.end]),[[10,20]]);
 });
 
 test('Song worker routes WonderSwan with the same silent mode gaps',()=>{
@@ -105,4 +106,12 @@ test('MIDI, LilyPond and MusicXML use four base-pitch parts with explicit omissi
   assert.match(ly.text,/WonderSwan CH4/);assert.match(xml.text,/voice PCM/);
   const midi=exportAnalysisMidi(bytes);assert.equal(midi.noteCount,4);assert.equal(midi.chipKind,'wonderswan');
   assert(midi.warnings.some(w=>/CH3 sweep/.test(w)));
+});
+
+test('CH3 retains one MIDI key while sweeping across the upper MIDI key boundary',()=>{
+  const bytes=vgm([...w(0x84,0xf6),...w(0x85,7),...w(0x8a,255),...w(0x8c,1),
+    ...w(0x90,0x44),...w(0x91,8),...wait(1412),0x66]);
+  assert(extractWonderSwanNotes(bytes).channels[2].notes.some(n=>n.midi>127));
+  const midi=exportAnalysisMidi(bytes);
+  assert.equal(midi.noteCount,1);assert.equal(midi.skippedNotes,0);
 });

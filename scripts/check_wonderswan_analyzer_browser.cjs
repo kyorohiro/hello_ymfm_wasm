@@ -127,8 +127,12 @@ async function runBrowser(name,type,origin,createFixture) {
     for(const mode of ['noise','sweep','voice']){
       await load(0,mode);await play();await page.waitForTimeout(150);const pcm=await signal(page);assert(pcm.acRms>.001,`${mode} must produce finite changing audio`);
       const notes=(await snapshot(page)).notes,channel={voice:1,sweep:2,noise:3}[mode];
-      assert.equal(notes[channel].keyOn,false,mode+' should not invent a pitched note');assert.equal(notes[channel].midi,null);
-      assert.equal(notes[channel].reason,{voice:'Voice PCM',sweep:'Sweep',noise:'Noise'}[mode]);
+      if(mode==='sweep'){
+        assert.equal(notes[channel].keyOn,true);assert(Number.isFinite(notes[channel].midi));
+      }else{
+        assert.equal(notes[channel].keyOn,false);assert.equal(notes[channel].midi,null);
+        assert.equal(notes[channel].reason,mode==='voice'?'Voice PCM':'Noise');
+      }
       modeResults.push({mode,pcm,notes});await stop(page);
     }
     assert.deepEqual(errors,[],'Analyzer page errors');

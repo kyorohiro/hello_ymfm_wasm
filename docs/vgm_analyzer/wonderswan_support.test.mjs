@@ -16,7 +16,7 @@ test('WonderSwan opens Note-ish, enables score exports and disables unsupported 
   for(const key of ['sampleTab','noteishTab','sheetMusicTab','exportMidiButton','exportLilyPondButton'])assert.equal(context[key].disabled,false,key);
   vm.runInContext(fn('chipSupportMessage'),context);
   const message = context.chipSupportMessage(context.currentChipKind,context.noteishHeader,[]);
-  assert.match(message,/CH2 Voice PCM, CH3 sweep and CH4 noise/);
+  assert.match(message,/CH3 sweep steps are included as MIDI pitch bends/);
   assert.match(message,/Sample Explorer exports Wave RAM and timed Voice PCM/);
   context.currentBuffer=null;context.updateChipSupport();
   for(const key of ['sheetMusicTab','exportMidiButton','exportLilyPondButton'])assert.equal(context[key].disabled,true,key);
@@ -36,7 +36,7 @@ test('header display and Song file loading identify WonderSwan',()=>{
   assert.deepEqual([...context.detectHeaderChips({wonderswanClock:3072000})],['WonderSwan (3.07 MHz)']);
   const start=source.indexOf('  currentBuffer = buffer;'),end=source.indexOf('  playbackSeek.max',start);
   const buffer=new Uint8Array(1),loads=[];
-  vm.runInNewContext(source.slice(start,end),{buffer,currentBuffer:null,currentChipKind:'wonderswan',songTimeline:{load:value=>loads.push(value)}});
+  vm.runInNewContext(source.slice(start,end),{buffer,wonderSwanNoteCursor:null,currentBuffer:null,currentChipKind:'wonderswan',songTimeline:{load:value=>loads.push(value)}});
   assert.deepEqual(loads,[buffer]);
 });
 
@@ -59,21 +59,23 @@ test('deployed Analyzer entry, Worker, player and score graph invalidate older p
   assert(!read('../../tetorica_src/runtime/vgmplayer.js').includes(token));
 });
 
-test('live monitor follows relative engine writes, mode labels, history and replay reset',()=>{
-  const writes=[],engine={writeWonderSwan:(r,v)=>writes.push([r,v]),reset(){}},context=vm.createContext({engine,
-    createWonderSwanMonitor,applyWonderSwanWrite,describeWonderSwanNotes,currentChipKind:'wonderswan',
+test('live Note-ish restores sweep pitch and history across paused seeks inside long waits',async()=>{
+  const {createWonderSwanNoteCursor}=await import('./wonderswan_monitor.js');
+  const {wonderSwanSweepFixture}=await import('../../test/helpers/wonderswan_sweep_fixture.mjs');
+  const context=vm.createContext({describeWonderSwanNotes,currentChipKind:'wonderswan',
     noteishHeader:{wonderswanClock:3072000},apuNoteChannels:[],apuNoteMonitor:null,isOpl:()=>false,
-    songTimeMs:()=>0,requestNoteishRender(){},pruneChannelNoteHistory(){},
+    requestNoteishRender(){},pruneChannelNoteHistory(){},
     buildMonitorChannel:()=>({noteHistory:[],noteMinMidi:null,noteMaxMidi:null})});
-  vm.runInContext(fn('updateApuNoteMonitor')+'\n'+fn('resetApuNoteChannels')+'\nresetApuNoteChannels();',context);
-  const start=source.indexOf("      if (chip === 'wonderswan') {");
-  const end=source.indexOf("      if (chip === 'huc6280') {",start);
-  vm.runInContext("const chip='wonderswan';\n"+source.slice(start,end),context);
-  engine.writeWonderSwan(0x11,8);engine.writeWonderSwan(9,255);engine.writeWonderSwan(0x10,2);
-  assert.equal(context.apuNoteChannels.length,4);assert.equal(context.apuNoteChannels[1].label,'WonderSwan CH2');
-  assert.equal(context.apuNoteChannels[1].apuType,'Wave');assert(context.apuNoteChannels[1].toneMidi!==null);
-  engine.writeWonderSwan(0x10,0x22);assert.equal(context.apuNoteChannels[1].apuType,'Voice PCM');assert.equal(context.apuNoteChannels[1].toneMidi,null);
-  assert(context.apuNoteChannels[1].noteHistory.some(n=>n.midiFloat===null));
-  engine.reset();assert(context.apuNoteChannels.every(ch=>ch.toneMidi===null));
-  assert.equal(writes.length,4);
+  vm.runInContext(fn('updateApuNoteMonitor'),context);
+  const cursor=createWonderSwanNoteCursor(wonderSwanSweepFixture().buffer,(state,time,rewound)=>{
+    context.apuNoteMonitor=state;
+    if(rewound)context.apuNoteChannels=[];
+    context.updateApuNoteMonitor(time/44.1);
+  });
+  for(const [seconds,freq] of [[.5,1644],[1.6,1636],[.4,1636]]){
+    while(cursor.read(seconds*44100)===null){}
+    const ch=context.apuNoteChannels[2];
+    assert.equal(ch.freq,freq);assert(ch.steppedPitch);assert(ch.keyOn);
+    assert(ch.noteHistory.at(-1).time<=seconds*1000);
+  }
 });

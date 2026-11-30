@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createStreamMonitorCursor} from './stream_monitor_cursor.js';
-import {applyWonderSwanWrite,createWonderSwanMonitor,describeWonderSwanNotes} from './wonderswan_notes.js';
+import {advanceWonderSwanSweep,applyWonderSwanWrite,createWonderSwanMonitor,describeWonderSwanNotes} from './wonderswan_notes.js';
 
 import {drawSampleWindow} from './sample_window.js';
 
@@ -11,24 +11,35 @@ function dacLevel(byte,gain) {
   return 0;
 }
 
+// Read only up to the audible cursor. The player may already have rendered
+// the rest of a long wait into its queue, especially after a paused seek.
+export function createWonderSwanNoteCursor(buffer,onChange){
+  let state,time;
+  const targets={wonderswan:{
+    writeRegister(reg,value){
+      if(applyWonderSwanWrite(state,reg,value))onChange(state,time);
+    },
+    writeMemory(){}
+  }};
+  return createStreamMonitorCursor(buffer,{targets,
+    reset(header){
+      time=0;state=createWonderSwanMonitor(header.wonderswanClock&0x3fffffff);
+      onChange(state,0,true);
+    },
+    advance(frames,end){
+      advanceWonderSwanSweep(state,frames,(_ch,offset)=>onChange(state,end-frames+offset));
+      time=end;
+    },
+    snapshot(){return time;}
+  });
+}
+
 export function createWonderSwanVoiceCursor(buffer,showWave=false,showPitch=false) {
   const ram = new Uint8Array(0x4000), registers = new Uint8Array(32), pcm = [];
   const wave=showWave?{left:new Float32Array(windowFrames),right:new Float32Array(windowFrames),end:0}:null;
   // One period sample per 90 VGM frames, spanning exactly half a second.
   const pitch=showPitch?new Uint16Array(245):null;
-  let state, clock, phase, heldLeft, heldRight, sweepPhase, sweepCycles;
-  function advanceSweep(frames){
-    sweepPhase+=frames*Math.floor(clock/128);
-    const ticks=Math.floor(sweepPhase/44100);
-    sweepPhase%=44100;
-    if((registers[16]&0x44)!==0x44 || !(registers[17]&8) || !ticks)return;
-    sweepCycles+=ticks*128;
-    const interval=8192*((registers[13]&31)+1);
-    const steps=Math.floor(sweepCycles/interval);
-    sweepCycles%=interval;
-    const channel=state.channels[2];
-    channel.freq=(channel.freq+steps*((registers[12]<<24)>>24))&0x7ff;
-  }
+  let state, clock, phase, heldLeft, heldRight;
   const targets = {wonderswan:{
     writeRegister(address,value) {
       const r = address >= 0x80 ? address-0x80 : address;
@@ -45,8 +56,8 @@ export function createWonderSwanVoiceCursor(buffer,showWave=false,showPitch=fals
   }};
   const cursor=createStreamMonitorCursor(buffer,{targets,reset(header) {
     clock=header.wonderswanClock & 0x3fffffff;
-    state=createWonderSwanMonitor();
-    phase=heldLeft=heldRight=sweepPhase=sweepCycles=0;
+    state=createWonderSwanMonitor(clock);
+    phase=heldLeft=heldRight=0;
     pitch?.fill(0);
     if(wave){wave.left.fill(0);wave.right.fill(0);wave.end=0;}
     registers.fill(0); ram.fill(0); pcm.length=0;
@@ -54,12 +65,12 @@ export function createWonderSwanVoiceCursor(buffer,showWave=false,showPitch=fals
     let start=time-frames;
     if(pitch){
       for(let next=start-start%90+90;next<=time;next+=90){
-        advanceSweep(next-start);
+        advanceWonderSwanSweep(state,next-start);
         pitch[(next/90-1)%pitch.length]=2048-state.channels[2].freq;
         start=next;
       }
     }
-    advanceSweep(time-start);
+    advanceWonderSwanSweep(state,time-start);
     if(!wave)return;
     const enabled=(registers[16]&0x22)===0x22 && (registers[17]&8)!==0;
     const left=dacLevel(registers[9],registers[20]>>2),right=dacLevel(registers[9],registers[20]);

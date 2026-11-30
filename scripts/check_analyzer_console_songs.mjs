@@ -1092,6 +1092,12 @@ try {
         return pixels.some((v,i)=>i%4===3 && v>0);
       });
     }
+    await page.locator('#noteishTab').click();await page.locator('#notePitchTab').click();
+    const ch3=page.locator('#noteishGrid .noteish-meta').nth(2);
+    for(const [seconds,reg] of [[.5,1644],[1.6,1636],[.4,1636]]){
+      await movePosition(seconds);
+      await ch3.filter({hasText:'FREQ '+reg}).waitFor();
+    }
     await stop.click();
     console.log('WonderSwan CH3 rising and falling sweep periods and history follow paused seeks');
   }

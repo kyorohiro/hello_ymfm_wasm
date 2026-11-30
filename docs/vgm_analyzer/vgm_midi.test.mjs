@@ -468,3 +468,25 @@ test('NES pulse sweeps bend each held MIDI key independently',()=>{
     assert.equal(track.some(e=>(e.status&0xf0)===0xe0 && e.tick>1920 && e.tick<2880),ch===0);
   }
 });
+
+test('WonderSwan CH3 sweep in Song and SMF follows each SoundChip step with one note-on',async()=>{
+  const {wonderSwanSweepFixture}=await import('../../test/helpers/wonderswan_sweep_fixture.mjs');
+  const {extractWonderSwanNotes}=await import('./wonderswan_notes.js');
+  const {createWonderSwanVoiceCursor}=await import('./wonderswan_monitor.js');
+  const {buffer}=wonderSwanSweepFixture(),cursor=createWonderSwanVoiceCursor(buffer);
+  const intervals=extractWonderSwanNotes(buffer).channels[2].notes;
+  const midi=exportAnalysisMidi(buffer),track=decode(midi.bytes).tracks[3];
+  const keys=notes(track);
+  assert.equal(intervals.length,47);
+  assert.deepEqual(keys.map(e=>[e.tick,e.status]),[[0,0x92],[3840,0x82]]);
+  for(const [index,n] of intervals.entries()){
+    assert.equal(n.start,Math.ceil(index*131072*44100/3072000));
+    const hz=cursor.read(n.start)[2].sweep.hz;
+    assert.equal(n.midi,69+12*Math.log2(hz/440));
+    const tick=Math.round(n.start*1920/44100);
+    const bend=track.filter(e=>e.status===0xe2 && e.tick===tick).at(-1);
+    assert(bend,'missing bend at tick '+tick);
+    const pitch=keys[0].data[0]+((bend.data[0]+128*bend.data[1])-8192)*midi.bendRanges[2]/8192;
+    assert(Math.abs(pitch-n.midi)<0.001);
+  }
+});
