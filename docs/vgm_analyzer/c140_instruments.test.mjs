@@ -32,3 +32,45 @@ test('C140 groups key-ons across pitches, voices and loop settings, preserving f
   bytes[256+11]=2; // move the first block from offset 1 to 2
   assert.equal(c140SampleWav(scan(0)[0]),null);
 });
+
+test('C219 samples use the group bank at key-on, word addresses and complete swapped ROM pairs',()=>{
+  const data=[];
+  function block(chip,offset,bytes){
+    data.push(0x67,0x66,0x8d,8+bytes.length,0,0,chip<<7,0,0,4,0,
+      offset&255,(offset>>8)&255,offset>>16,0,...bytes);
+  }
+  function write(chip,address,value){
+    data.push(0xd4,(chip<<7)|(address>>8),address&255,value);
+  }
+  function start(chip,ch,mode){
+    write(chip,ch*16+7,1);write(chip,ch*16+9,3);write(chip,ch*16+5,mode);
+  }
+  block(0,2,[2,1,4,3]);block(0,0x20002,[6,5,8,7]);block(1,2,[10,9,12,11]);
+  start(0,0,0x84); // Noise has no ROM sample.
+  start(0,4,0x80);start(0,7,0x98); // Same group and range; loop/pan do not split the item.
+  data.push(0x62);write(0,0x1f9,1); // Alias of the second group's bank register.
+  start(0,5,0x80);start(0,5,0x81);start(1,15,0x80);
+  block(1,0x20002,[1,2,3]);write(1,0x1f5,1);start(1,15,0x80);
+  data.push(0x66);
+  const file=Buffer.alloc(256+data.length);
+  file.write('Vgm ');file.writeUInt32LE(file.length-4,4);file.writeUInt32LE(0x171,8);
+  file.writeUInt32LE(204,0x34);file.writeUInt32LE(44100+0x40000000,0xa8);
+  file[0x96]=2;file.set(data,256);
+  function items(index){
+    const scan=scanC140Instruments(file,index);
+    while(!scan.step()){}
+    return scan.items;
+  }
+  const first=items(0),second=items(1);
+  assert.deepEqual(first.map(h=>[h.bank,h.start,h.end,h.channel,h.time,h.codec]),[
+    [0,2,6,4,0,0],[1,2,6,5,735,0],[1,2,6,5,735,1]]);
+  assert.deepEqual([...first[0].pcm],[256,512,768,1024]);
+  assert.deepEqual([...first[1].pcm],[1280,1536,1792,2048]);
+  assert.deepEqual([...first[2].pcm],[160,192,224,256]);
+  assert.deepEqual([...second[0].pcm],[2304,2560,2816,3072]);
+  assert.equal(second.length,2);assert.equal(second[1].pcm,null);
+  const wav=Buffer.from(c140SampleWav(first[2]));
+  assert.equal(wav.readUInt32LE(24),Math.round(25056500/288));
+  assert.equal(wav.readUInt32LE(40),8);
+  assert.equal(wav.readInt16LE(50),256);
+});

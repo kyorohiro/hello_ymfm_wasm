@@ -5331,9 +5331,10 @@ function configureInstrumentTabs(vgm, buffer, filename) {
       kind === 'ym2610' && (header.ym2610Clock & 0x80000000) ? 'YM2610B' : kind.toUpperCase(),
     panel:kind === 'ym2151' ? 'opmInfoPanel' : oplKinds.includes(kind) ? 'sbiInfoPanel' : 'tfiInfoPanel'
   }));
-  if((header.c140Clock & 0x3fffffff) && [0,1].includes(header.c140Banking)){
+  if((header.c140Clock & 0x3fffffff) && [0,1,2].includes(header.c140Banking)){
     const count=header.c140Clock & 0x40000000 ? 2 : 1;
-    for(let i=0;i<count;i++)entries.push({kind:'c140-'+i,label:count===1?'C140':'C140 '+(i+1),panel:'c140Instrument'+i});
+    const name=header.c140Banking===2 ? 'C219' : 'C140';
+    for(let i=0;i<count;i++)entries.push({kind:'c140-'+i,label:count===1?name:name+' '+(i+1),panel:'c140Instrument'+i});
   }
   if((header.okim6295Clock & 0x3fffffff) && !(header.okim6295Clock & 0x40000000))
     entries.push({kind:'okim6295',label:'MSM6295',panel:'okiInstrumentPanel'});
@@ -5450,7 +5451,7 @@ function setOutputTab(tabName) {
   if(currentChipKind==='qsound')qsoundInstruments.show(instrument && kind==='qsound',currentBuffer);
   if(noteishHeader.okim6295Clock && tfiInfoTab.dataset?.instrumentKind)
     okiInstruments.show(instrument && kind==='okim6295',currentBuffer);
-  if(noteishHeader.c140Clock && noteishHeader.c140Banking!==2)
+  if(noteishHeader.c140Clock)
     c140Instruments.forEach((view,i)=>view.show(instrument && kind==='c140-'+i,currentBuffer));
   tfiInfo.setVisible(instrument && kind!=='c140-0' && kind!=='c140-1' && kind!=='okim6295' && kind!=='qsound' && !gb && kind !== 'ym2151' && !oplInstrument);
   opmInfo.setVisible(instrument && kind === 'ym2151');
