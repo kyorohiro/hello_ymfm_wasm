@@ -3,70 +3,47 @@ import {createStreamMonitorCursor} from './stream_monitor_cursor.js';
 
 import {createDmgLengthCounter} from './gameboy_length.js';
 
+import {createDmgSweep,writeDmgSweep,tickDmgSweep} from './gameboy_sweep.js';
+
 const windowFrames=22050;
 
 // Follow CH1 gate and frequency updates in mame-gameboy/gameboy_apu.cpp.
 export function createDmgSweepCursor(buffer,chipIndex=0){
-  const regs=new Uint8Array(5), pitches=new Float32Array(windowFrames);
-  let clock,power,on,sweep,negativeUsed,shadow,frequency,count,length;
+  const pitches=new Float32Array(windowFrames);
+  let clock,power,on,sweep,dac,length;
   let phase,frameStep,frameCycle,time,overflow,lastHz;
   function stop(isOverflow=false){
     if(on)overflow=isOverflow?time:null;
     on=false;
   }
-  function candidate(){
-    negativeUsed=Boolean(regs[0]&8);
-    const delta=shadow>>(regs[0]&7);
-    const next=shadow+(negativeUsed?-delta:delta);
-    if(next>2047)stop(true);
-    return next;
-  }
   function sequencer(){
     frameStep=(frameStep+1)&7;
-    if(frameStep===2 || frameStep===6){
-      count=(count-1)&7;
-      if(!count){
-        count=(regs[0]>>4)&7;
-        if(sweep && count){
-          const next=candidate();
-          if(on && (regs[0]&7)){
-            frequency=shadow=next;
-            regs[3]=next&255;regs[4]=(regs[4]&248)|(next>>8);
-          }
-          candidate(); // The second check can close the gate immediately.
-        }
-      }
-    }
+    if((frameStep===2 || frameStep===6) && tickDmgSweep(sweep,on))stop(true);
     if(!(frameStep&1) && length.tick())stop();
   }
   function write(r,v){
     if(r===22){
       power=Boolean(v&128);
-      if(!power){on=false;regs.fill(0);frequency=shadow=0;negativeUsed=false;length.powerOff();overflow=lastHz=null;}
+      if(!power){on=dac=false;sweep=createDmgSweep();length.powerOff();overflow=lastHz=null;}
       return;
     }
     if(r>4 || (!power && r!==1))return;
-    const old=regs[r];regs[r]=v;
-    if(r===0 && (old&8) && !(v&8) && negativeUsed)stop();
     if(r===1)length.load(v);
-    if(r===2 && !(v&248))stop();
-    if(r===4 || (r===3 && !sweep))frequency=regs[3]+((regs[4]&7)<<8);
-    if(r!==4)return;
-    if(length.control(v,!(frameStep&1)))stop();
-    if(v&128){
-      overflow=lastHz=null;on=Boolean(regs[2]&248);
-      count=(regs[0]>>4)&7;negativeUsed=false;
-      shadow=frequency;sweep=Boolean(count || (regs[0]&7));
-      if(regs[0]&7)candidate();
+    if(r===2){dac=Boolean(v&248);if(!dac)stop();}
+    if(r===4){
+      if(length.control(v,!(frameStep&1)))stop();
+      if(v&128){overflow=lastHz=null;on=dac;}
     }
+    const cut=writeDmgSweep(sweep,r,v);
+    if(cut)stop(cut==='overflow');
   }
   return createStreamMonitorCursor(buffer,{
     targets:{},
     reset(header){
       clock=header.gameBoyDmgClock&0x3fffffff;
-      power=on=sweep=negativeUsed=false;length=createDmgLengthCounter(63);
-      frameStep=frameCycle=phase=time=count=shadow=frequency=0;
-      overflow=lastHz=null;regs.fill(0);pitches.fill(0);
+      power=on=dac=false;sweep=createDmgSweep();length=createDmgLengthCounter(63);
+      frameStep=frameCycle=phase=time=0;
+      overflow=lastHz=null;pitches.fill(0);
     },
     onEvent(e){if(e.type==='gameboy-dmg-write' && e.chipIndex===chipIndex)write(e.register,e.value);},
     advance(frames,end){
@@ -78,7 +55,7 @@ export function createDmgSweepCursor(buffer,chipIndex=0){
           frameCycle+=ticks;
           while(frameCycle>=8192){frameCycle-=8192;sequencer();}
         }
-        if(on)lastHz=clock/(32*(2048-frequency));
+        if(on)lastHz=clock/(32*(2048-sweep.frequency));
         pitches[i%windowFrames]=on?lastHz:0;
       }
       time=end;

@@ -94,6 +94,7 @@ psg_monitor.js
 psg_volume_history.js
 channel_level_history.js
 gameboy_length.js
+gameboy_sweep.js
 gameboy_sweep_history.js
 gameboy_envelope_history.js
 rf5c164_monitor.js

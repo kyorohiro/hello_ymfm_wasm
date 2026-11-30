@@ -1291,7 +1291,16 @@ try {
     },await plot.elementHandle());
     await movePosition(.1);await output.filter({hasText:/^154.6 Hz$/}).waitFor();
     await movePosition(1.3);await output.filter({hasText:/Sweep overflow · 1\./}).waitFor();
-    await toggle.uncheck();await stop.click();
+    await toggle.uncheck();
+    await page.locator('#noteishTab').click();
+    await page.locator('#notePitchTab').click();
+    const gates=page.locator('#noteishGrid .noteish-state');
+    for(const [position,gate] of [[.1,'key on'],[.3,'key off'],[1.1,'key on'],[1.3,'key off']]){
+      await movePosition(position);
+      await gates.nth(0).filter({hasText:gate}).waitFor();
+      await gates.nth(1).filter({hasText:'key on'}).waitFor();
+    }
+    await stop.click();
     console.log('DMG CH1 sweep staircase and overflow cutoff follow playback and paused seeks');
   }
   {

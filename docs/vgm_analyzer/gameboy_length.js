@@ -54,7 +54,7 @@ export class DmgLengths {
     }
     return -1;
   }
-  advance(frames,onExpire){
+  advance(frames,onExpire,onSweep){
     const cycles=Math.ceil((frames*this.clock-this.phase)/44100);
     const previousPhase=this.phase;
     this.phase+=cycles*44100-frames*this.clock;
@@ -63,12 +63,22 @@ export class DmgLengths {
     const steps=Math.floor(elapsed/8192);
     const parity=this.step&1;
     const ticks=Math.floor((parity+steps)/2);
-    if(ticks)for(const [ch,counter] of this.counters.entries()){
+    const frameOffset=cyclesUntilStep=>Math.floor(((cyclesUntilStep-1)*44100+previousPhase)/this.clock)+1;
+    if(onSweep){
+      // On steps 2 and 6 the APU clocks sweep before length at the same instant.
+      for(let step=2-parity;step<=steps;step+=2){
+        const offset=frameOffset(step*8192-this.frameCycles);
+        if(((this.step+step)&3)===2)onSweep(offset);
+        for(const [ch,counter] of this.counters.entries()){
+          if(counter.tick())onExpire(ch,offset);
+        }
+      }
+    }else if(ticks)for(const [ch,counter] of this.counters.entries()){
       const remaining=counter.remaining;
       if(onExpire && remaining>0 && remaining<=ticks){
         const untilCut=(2*remaining-parity)*8192-this.frameCycles;
         // First 44.1 kHz frame whose accumulated chip cycles reach the cutoff.
-        const offset=Math.floor(((untilCut-1)*44100+previousPhase)/this.clock)+1;
+        const offset=frameOffset(untilCut);
         onExpire(ch,offset);
       }
       counter.tick(ticks);

@@ -151,3 +151,19 @@ test('enabling length on a held pulse can close it at the write itself', () => {
     ...wait(10), ...w(4,64), ...wait(1000), 0x66]);
   assert.equal(extractGameboyNotes(source).channels[0].notes[0].end,10);
 });
+
+test('sweep overflow at trigger omits the silent note; a later valid trigger plays',()=>{
+  const result=extractGameboyNotes(vgm([
+    ...w(22,128),...w(2,240),...w(0,0x11),...w(3,255),...w(4,135),
+    ...wait(100),...w(0,0),...w(3,0),...w(4,131),...wait(100),0x66,
+  ]));
+  assert.deepEqual(result.channels[0].notes.map(n=>[n.start,n.end]),[[100,200]]);
+});
+
+test('when length expires before sweep overflow, one long wait preserves the earlier cutoff',()=>{
+  const result=extractGameboyNotes(vgm([
+    ...w(22,128),...w(2,240),...w(1,62),...w(0,0x52),...w(3,0),...w(4,195),
+    ...wait(15000),0x66,
+  ]));
+  assert.deepEqual(result.channels[0].notes.map(n=>[n.start,n.end]),[[0,173]]);
+});

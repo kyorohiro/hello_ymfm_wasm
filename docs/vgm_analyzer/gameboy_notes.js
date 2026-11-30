@@ -1,5 +1,6 @@
 import { Ym2612VGM } from '../js/ym2612vgm.js?v=pokey-vgm-1';
 
+import {createDmgSweep,writeDmgSweep,tickDmgSweep} from './gameboy_sweep.js';
 import {DmgLengths} from './gameboy_length.js';
 
 // Live note-ish tracking for Game Boy DMG channels 1-3 (square, square, wave).
@@ -15,7 +16,7 @@ const NR30 = 0x0a;
 const NR52 = 0x16;
 
 export function createGameboyMonitor(clock=4194304) {
-  return { lengths:new DmgLengths(clock), lastVoiceCommands:Array(4).fill(null), registers: new Int16Array(0x17).fill(-1), wave: new Int8Array(32).fill(-1), channels: [0, 1, 2].map(() => ({ freq: 0, keyOn: false, dacEnabled: false, trigger: 0 })) };
+  return { sweep:createDmgSweep(), lengths:new DmgLengths(clock), lastVoiceCommands:Array(4).fill(null), registers: new Int16Array(0x17).fill(-1), wave: new Int8Array(32).fill(-1), channels: [0, 1, 2].map(() => ({ freq: 0, keyOn: false, dacEnabled: false, trigger: 0 })) };
 }
 
 export function applyGameboyWrite(state, register, value, commandEnd) {
@@ -57,19 +58,27 @@ export function applyGameboyWrite(state, register, value, commandEnd) {
     changed = true;
   }
   if (register === NR52 && !(value & 0x80)) {
+    state.sweep=createDmgSweep();
     for (const channel of state.channels) channel.keyOn = false;
     changed = true;
+  }
+  if(state.lengths.powered && writeDmgSweep(state.sweep,register,value)){
+    state.channels[0].keyOn=false;
+    changed=true;
   }
   return changed;
 }
 
 export function advanceGameboyNotes(state,frames,onCut){
-  state.lengths.advance(frames,(ch,offset)=>{
+  function cut(ch,offset){
     if(state.channels[ch]?.keyOn){
       state.channels[ch].keyOn=false;
       onCut(ch,offset);
     }
-  });
+  }
+  state.lengths.advance(frames,cut,state.sweep.enabled && (offset=>{
+    if(tickDmgSweep(state.sweep,state.channels[0].keyOn))cut(0,offset);
+  }));
 }
 
 // Display the written settings, including the envelope's starting volume.

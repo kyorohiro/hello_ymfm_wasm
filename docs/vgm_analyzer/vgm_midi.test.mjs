@@ -1,3 +1,4 @@
+import {dmgSweepFixture} from '../../test/helpers/dmg_sweep_fixture.mjs';
 import {dmgLengthFixture} from '../../test/helpers/dmg_length_fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -418,5 +419,12 @@ test('Game Boy length expiry and retrigger set independent SMF note-offs',()=>{
   const {tracks}=decode(exportAnalysisMidi(dmgLengthFixture().buffer).bytes);
   const gates=track=>notes(track).map(e=>[e.tick,e.status&0xf0]);
   assert.deepEqual(gates(tracks[1]),[[0,144],[473,128],[1920,144],[2160,128]]);
+  assert.deepEqual(gates(tracks[2]),[[0,144],[5760,128]]);
+});
+
+test('DMG sweep closes CH1 twice while CH2 sustains without extra note events',()=>{
+  const {tracks}=decode(exportAnalysisMidi(dmgSweepFixture().buffer).bytes);
+  const gates=track=>notes(track).map(e=>[e.tick,e.status&0xf0]);
+  assert.deepEqual(gates(tracks[1]),[[0,144],[293,128],[1920,144],[2213,128]]);
   assert.deepEqual(gates(tracks[2]),[[0,144],[5760,128]]);
 });

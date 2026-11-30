@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {dmgSweepFixture} from '../../test/helpers/dmg_sweep_fixture.mjs';
 import {createDmgSweepCursor} from './gameboy_sweep_history.js';
+import {extractGameboyNotes} from './gameboy_notes.js';
 import {GameboyApu} from '../js/gameboyapu.js';
 import factory from '../generated/gameboy_apu_wasm.js';
 
@@ -16,6 +17,10 @@ test('CH1 sweep plateaus and overflow agree with isolated WASM PCM while CH2 kee
     const result=cursor.read(12000);
     const lastSample=right.findLastIndex(v=>v!==0);
     assert(Math.abs(lastSample-result.overflow)<=1);
+    const [ch1,ch2]=extractGameboyNotes(buffer).channels;
+    assert(Math.abs(ch1.notes[0].end-(lastSample+1))<=1);
+    assert.equal(ch1.notes.length,2);
+    assert.equal(ch2.notes[0].end,3*44100);
     assert.equal(result.lastHz,clock/(32*(2048-1500)));
     assert(new Set(left.slice(lastSample+2)).size>2);
     for(const reg of [768,960,1200,1500]){
