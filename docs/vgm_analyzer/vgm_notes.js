@@ -17,6 +17,10 @@ export function midiChipKind(header) {
     ?? ((header.gameBoyDmgClock & 0x3fffffff) ? 'gameboy' : null);
 }
 
+export function opnBaseFrequency(fnum, block, clock, divider = 144) {
+  return fnum * clock * 2 ** (block - 1) / (divider * 2 ** 20);
+}
+
 export function extractYm2612Notes(source) {
   return extractOpnNotes(source, { chipKind: 'ym2612' });
 }
@@ -63,7 +67,7 @@ export function extractOpnNotes(source, { chipKind = null } = {}) {
     if (!patches.has(patch)) patches.set(patch, patches.size + 1);
     const id = patches.get(patch);
 
-    const hz = ch.fnum * clock * 2 ** (ch.block - 1) / (prescale * channelCount * 4 * 2 ** 20);
+    const hz = opnBaseFrequency(ch.fnum, ch.block, clock, prescale * channelCount * 4);
     const midi = hz > 0 ? 69 + 12 * Math.log2(hz / 440) : NaN;
     const rounded = Math.round(midi);
     const uncertain = ch.mask !== 15 || (index === 2 && mode !== 0) || (index === 5 && dac) || !Number.isFinite(midi);

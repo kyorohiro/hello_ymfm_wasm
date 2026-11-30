@@ -76,7 +76,7 @@ import { timelinePlaybackPosition } from './note_timeline.js';
 import { describeToneNotes } from './tone_notes.js?v=pokey-vgm-1';
 import {drawGameboyWave} from '../js/gameboy_wave_canvas.js';
 import { advanceGameboyNotes, createGameboyMonitor, gameboyChannelSettings, applyGameboyWrite, describeGameboyNotes } from './gameboy_notes.js?v=gb-jump-1';
-import { midiChipKind } from "./vgm_notes.js?v=pokey-vgm-1";
+import { midiChipKind, opnBaseFrequency } from "./vgm_notes.js?v=pokey-vgm-1";
 import { renderFretboard, FRET_TRAIL_MS, createFretboardTracker } from "./fretboard.js?v=hand-position-2";
 import { exportAnalysisMidi, exportNoteAnalysisMidi } from "./analyzer_core.js?v=pokey-vgm-1&mix=console-songs-1";
 import { createRf5c164Monitor, describeRf5c164Monitor, observeRf5c164Engine } from "./rf5c164_monitor.js?v=pcm-jump-1";
@@ -1387,6 +1387,9 @@ function ensureChannelMonitorRenderTimer() {
     if(!document.hidden && !operatorInfoPanel.hidden && currentChipKind==='qsound' && qsoundMonitorRoot.isConnected && !qsoundMonitorRoot.closest('[hidden]')){
       qsoundMonitor.render(timelineSelectionPending && seekSelection!==null?seekSelection:playbackHeadSample(),loopCheckbox.checked,!!player?.isPlaying());
     } else qsoundMonitor.hide();
+    if (!document.hidden && townsMonitor && !townsNotesPanel.hidden) {
+      townsMonitor.render(timelineSelectionPending && seekSelection !== null ? seekSelection : playbackHeadSample(), loopCheckbox.checked, true);
+    }
     if (document.hidden || operatorInfoPanel.hidden) return;
     if (currentChipKind === 'nes' && nesMonitorRoot.isConnected && !nesMonitorRoot.closest('[hidden]')) {
       nesVoiceView.render(timelineSelectionPending ? (seekSelection ?? songTimeline.selected()) : playbackHeadSample(), loopCheckbox.checked);
@@ -3504,6 +3507,7 @@ function updateChipSupport() {
   const playbackOnly = ['qsound', 'mixed', 'wonderswan', 'huc6280', 'okim6295', 'okim6258', 'msx', 'y8950', 'ymf278b', 'ym3526', 'ym3812', 'ymf262', 'segapcm', 'ym2151', 'ym2413', 'nes', 'gameboy'].includes(currentChipKind) || ay;
   for (const tab of [operatorInfoTab, noteishTab, tfiInfoTab, sampleTab]) {
     tab.disabled = !((['ymf278b','wonderswan'].includes(currentChipKind) || (['segapcm', 'ym2151', 'okim6258'].includes(currentChipKind) && (noteishHeader.segaPcmClock || noteishHeader.okim6258Clock))) && tab === sampleTab) && playbackOnly && !((ay || opll || opl || ['ym2151','gameboy','nes'].includes(currentChipKind)) && tab === operatorInfoTab) && !((currentChipKind === 'ym2151' && (tab === noteishTab || tab === tfiInfoTab)) || ((ay || opll || opl || ['msx','wonderswan','huc6280','gameboy','nes','ymf278b','ymf262'].includes(currentChipKind)) && tab === noteishTab));
+    if (tab === noteishTab && currentChipKind === 'mixed' && (noteishHeader.ym2612Clock & 0x80000000)) tab.disabled = false;
     if (tab === operatorInfoTab && ['mixed','ymf262','ymf278b','okim6258','okim6295','qsound','msx','segapcm','huc6280','wonderswan'].includes(currentChipKind) && tab.dataset?.noMonitor === 'false') tab.disabled = false;
     if (tab === operatorInfoTab && tab.dataset?.noMonitor === 'true') tab.disabled = true;
     if (sbi && tab === tfiInfoTab) tab.disabled = !currentBuffer || !!(noteishHeader[currentChipKind+'Clock'] & 0xc0000000);
@@ -3562,6 +3566,7 @@ function updateChipSupport() {
   if (!tfiInfoTab.disabled && tfiInfoTab.getAttribute('aria-selected') === 'true') return;
   if (!sampleTab.disabled && sampleTab.getAttribute('aria-selected') === 'true') return;
   if (['mixed','ymf262','ymf278b','okim6258','okim6295','qsound','msx','segapcm','huc6280','wonderswan'].includes(currentChipKind) && !operatorInfoTab.disabled && operatorInfoTab.getAttribute('aria-selected') === 'true') return;
+  if (currentChipKind === 'mixed' && !noteishTab.disabled && noteishTab.ariaSelected === 'true') return;
   if (['qsound', 'mixed', 'okim6295', 'okim6258', 'segapcm'].includes(currentChipKind)) setOutputTab('parsed-output');
   else if (['msx','wonderswan','huc6280','gameboy','nes','ymf278b','ymf262'].includes(currentChipKind) && noteishTab.getAttribute('aria-selected') !== 'true' && parsedOutputTab.getAttribute('aria-selected') !== 'true' && !(['gameboy','nes'].includes(currentChipKind) && operatorInfoTab.getAttribute('aria-selected') === 'true') && !(currentChipKind === 'ymf278b' && sampleTab.getAttribute('aria-selected') === 'true')) setOutputTab('noteish');
   else if (((ay || opll || opl || currentChipKind === 'ym2151') && noteishTab.getAttribute('aria-selected') !== 'true' && (tfiInfoTab.disabled || tfiInfoTab.getAttribute('aria-selected') !== 'true')) && operatorInfoTab.getAttribute('aria-selected') !== 'true' && parsedOutputTab.getAttribute('aria-selected') !== 'true') setOutputTab('operator-info');
@@ -4809,23 +4814,55 @@ townsVoiceRoot.id = 'ym3438Voice';
 townsVoiceRoot.querySelector('.noteish-help').textContent = 'FM register settings at the playback position.';
 townsVoiceRoot.querySelector('[data-fm-open]').hidden = true;
 const townsVoice = mountFm2612VoiceView(townsVoiceRoot);
+const townsNotesPanel = document.getElementById('townsNotesPanel');
+let townsMonitor;
 function createTownsMonitor(buffer) {
+  const clock = noteishHeader.ym2612Clock & 0x3fffffff;
+  const body = townsNotesPanel.querySelector('tbody');
+  body.replaceChildren();
+  const rows = Array.from({length:6}, (_,i) => {
+    const row = body.insertRow();
+    row.insertCell().textContent = 'CH' + (i+1);
+    return [row.insertCell(), row.insertCell()];
+  });
+  const pitch = ({fnum,block}) => {
+    if (!fnum) return '—';
+    const hz = opnBaseFrequency(fnum,block,clock);
+    return midiToNoteName(Math.round(69 + 12*Math.log2(hz/440)));
+  };
+  function renderNotes() {
+    channels.forEach((ch,i) => {
+      const split = i === 2 && (ch.specialMode || ch.csm);
+      const mode = ch.csm ? 'CSM' : split ? '3-slot' : '';
+      const gate = ch.keyMask ? 'On' : 'Off';
+      const state = mode ? gate + ' · ' + mode : gate;
+      let value = ch.keyMask ? pitch(ch) : '—';
+      if (i === 5 && ch.dacEnabled) value = 'DAC';
+      if (split) value = [1,2,3,4].map(op => 'OP' + op + ' ' +
+        (ch.keyMask & (1 << (op-1)) ? pitch(op===4 ? ch : ch.specialFrequencies[op]) : '—')).join(' · ');
+      const [gateCell,noteCell] = rows[i];
+      if (gateCell.textContent !== state) gateCell.textContent = state;
+      if (noteCell.textContent !== value) noteCell.textContent = value;
+    });
+  }
   const root = document.createElement('div');
   root.append(townsVoiceRoot);
-  let channels, high, dirty;
+  let channels, high, voiceDirty, notesDirty;
   const cursor = createPcmMonitorCursor(buffer, () => {
     channels = Array.from({length:6}, (_,index) => buildMonitorChannel(index, 'ym3438'));
     high = [0,0];
-    dirty = true;
+    voiceDirty = notesDirty = true;
   }, event => {
     if (event.type !== 'ym2612-write' || event.chipIndex) return;
     applyYm2612WriteToMonitor(event.port, event.register, event.value, channels, high, 'ym3438');
-    dirty = true;
+    voiceDirty = notesDirty = true;
   });
-  return {root, render(position, looping) {
-    if (cursor.seek(position, looping) && dirty) {
+  return {root, dispose() { townsMonitor = null; body.replaceChildren(); }, render(position, looping, notes = false) {
+    if (!cursor.seek(position, looping)) return;
+    if (notes && notesDirty) { renderNotes(); notesDirty = false; }
+    if (!notes && voiceDirty) {
       townsVoice.update(channels, 'ym3438');
-      dirty = false;
+      voiceDirty = false;
     }
   }};
 }
@@ -5199,9 +5236,9 @@ function configureChipMonitorTabs(vgm) {
     }
   }
   if (kind === 'mixed' && mixedPlaybackParts.some(part => part.kind === 'ym3438')) {
-    const monitor = createTownsMonitor(currentBuffer);
-    cursorMonitors.push(monitor);
-    add('YM3438', monitor.root);
+    townsMonitor = createTownsMonitor(currentBuffer);
+    cursorMonitors.push(townsMonitor);
+    add('YM3438', townsMonitor.root);
   }
   if (kind === 'mixed' && has('rf5c68')) {
     const wave = mountRf5cWaveMonitor(document.createElement('section'),currentBuffer,'rf5c68');
@@ -5360,6 +5397,7 @@ function selectedOutputTab() {
 }
 
 function setOutputTab(tabName) {
+  const townsLive = tabName === 'noteish' && currentChipKind === 'mixed' && !!(noteishHeader.ym2612Clock & 0x80000000);
   const sbi = ['ym3526','ym3812','y8950','ymf262','ymf278b'].includes(currentChipKind);
   const exportTab = document.getElementById('exportTab');
   if (tabName === 'export') {
@@ -5368,7 +5406,7 @@ function setOutputTab(tabName) {
     if (spcView.active && !['operator-info', 'parsed-output', 'samples', 'noteish', 'sheet-music'].includes(tabName)) tabName = 'parsed-output';
     if (!currentBuffer && !spcView.active && !(songPlayer?.timelinePlan && ['tfi-info','sheet-music'].includes(tabName)) && !(songPlayer?.watchNotes && tabName === 'noteish') && !(hasConsoleSoundChipView() && tabName === 'operator-info')) tabName = 'parsed-output';
     if (currentChipKind === 'pokey' && !['operator-info', 'parsed-output'].includes(tabName)) tabName = 'operator-info';
-    if (!(['mixed','ymf262','ymf278b','okim6258','okim6295','qsound','msx','segapcm','huc6280','wonderswan'].includes(currentChipKind) && tabName === 'operator-info' && operatorInfoTab.dataset?.noMonitor === 'false') && !(tabName === 'tfi-info' && currentBuffer && (tfiInfoTab.dataset?.instrumentKind || currentChipKind === 'gameboy')) && !(sbi && tabName === 'tfi-info' && currentBuffer && !(noteishHeader[currentChipKind+'Clock'] & 0xc0000000)) && !((["ymf278b","wonderswan"].includes(currentChipKind) || (["segapcm", "ym2151", "okim6258"].includes(currentChipKind) && (noteishHeader.segaPcmClock || noteishHeader.okim6258Clock))) && tabName === "samples") && !(tabName === "sheet-music" && currentBuffer && (midiExportAvailable || (currentChipKind === 'ymf262' && !(noteishHeader.ymf262Clock & 0xc0000000)))) && ((["qsound", "mixed", "okim6295", "okim6258", "segapcm"].includes(currentChipKind) && tabName !== "parsed-output") || (["msx","wonderswan","huc6280","gameboy","nes","ymf278b","ymf262"].includes(currentChipKind) && !(['gameboy','nes'].includes(currentChipKind) && tabName === 'operator-info') && !["parsed-output", "noteish"].includes(tabName)) || (currentChipKind === "ay8910" && !["operator-info", "parsed-output", "noteish"].includes(tabName)) || ((currentChipKind === "ym2413" || isOpl(currentChipKind)) && !["operator-info", "parsed-output", "noteish"].includes(tabName)) || (currentChipKind === "ym2151" && !["operator-info", "parsed-output", "noteish", "tfi-info"].includes(tabName)))) {
+    if (!townsLive && !(['mixed','ymf262','ymf278b','okim6258','okim6295','qsound','msx','segapcm','huc6280','wonderswan'].includes(currentChipKind) && tabName === 'operator-info' && operatorInfoTab.dataset?.noMonitor === 'false') && !(tabName === 'tfi-info' && currentBuffer && (tfiInfoTab.dataset?.instrumentKind || currentChipKind === 'gameboy')) && !(sbi && tabName === 'tfi-info' && currentBuffer && !(noteishHeader[currentChipKind+'Clock'] & 0xc0000000)) && !((["ymf278b","wonderswan"].includes(currentChipKind) || (["segapcm", "ym2151", "okim6258"].includes(currentChipKind) && (noteishHeader.segaPcmClock || noteishHeader.okim6258Clock))) && tabName === "samples") && !(tabName === "sheet-music" && currentBuffer && (midiExportAvailable || (currentChipKind === 'ymf262' && !(noteishHeader.ymf262Clock & 0xc0000000)))) && ((["qsound", "mixed", "okim6295", "okim6258", "segapcm"].includes(currentChipKind) && tabName !== "parsed-output") || (["msx","wonderswan","huc6280","gameboy","nes","ymf278b","ymf262"].includes(currentChipKind) && !(['gameboy','nes'].includes(currentChipKind) && tabName === 'operator-info') && !["parsed-output", "noteish"].includes(tabName)) || (currentChipKind === "ay8910" && !["operator-info", "parsed-output", "noteish"].includes(tabName)) || ((currentChipKind === "ym2413" || isOpl(currentChipKind)) && !["operator-info", "parsed-output", "noteish"].includes(tabName)) || (currentChipKind === "ym2151" && !["operator-info", "parsed-output", "noteish", "tfi-info"].includes(tabName)))) {
       setStatus('Analysis and instrument editing: Support coming soon.');
       tabName = "parsed-output";
     }
@@ -5454,8 +5492,10 @@ function setOutputTab(tabName) {
   parsedOutputPanel.hidden = tabName !== "parsed-output";
   const vsuLive = tabName === 'noteish' && Boolean(songPlayer?.watchNotes);
   vsuNotes.show(vsuLive ? songPlayer : null);
-  noteishTab.setAttribute('aria-controls', vsuLive ? 'vsuNotesPanel' : 'noteishPanel');
-  noteishPanel.hidden = tabName !== "noteish" || vsuLive;
+  document.getElementById('townsNotesPanel').hidden = !townsLive;
+  if (townsLive) ensureChannelMonitorRenderTimer();
+  noteishTab.setAttribute('aria-controls', townsLive ? 'townsNotesPanel' : vsuLive ? 'vsuNotesPanel' : 'noteishPanel');
+  noteishPanel.hidden = tabName !== "noteish" || vsuLive || townsLive;
   if(spcView.active){
     const host=document.getElementById(tabName==='sheet-music'?'spcSheetControls':'spcNoteishHome');
     host.append(document.getElementById('spcNoteishControls'));
