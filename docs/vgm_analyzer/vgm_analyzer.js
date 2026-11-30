@@ -58,7 +58,7 @@ import {exportOpm, extractOpmPatches} from './opm_export.js?v=pokey-vgm-1';
 import {createOpmNoteTracker} from './opm_notes.js?v=pokey-vgm-1';
 import {mountOpmMonitor, observeOpmEngine} from './opm_monitor.js?v=channel-list-1';
 import { msxMuteControls, applyMsxMute } from './msx_mutes.js';
-import {mountAy8910Monitor} from './ay8910_monitor.js?v=common-mutes-1';
+import {mountAy8910Monitor,mountAyEnvelope} from './ay8910_monitor.js?v=shared-envelope-1';
 import {mountYm2413Monitor} from './ym2413_monitor.js';
 import {mountPokeyMonitor} from './pokey_monitor.js?v=pokey-vgm-1';
 import { mountTfiInfo } from "./tfi_info.js?v=instrument-chips-1";
@@ -5121,7 +5121,11 @@ function configureChipMonitorTabs(vgm) {
     cursorMonitors.push(wave);
     add('RF5C164',wave.root,pcm);
   }
-  if (kind === 'ay8910') add(noteishHeader.ay8910Type === 0x10 ? 'YM2149' : 'AY-3-8910', ayMonitorRoot);
+  if (kind === 'ay8910') {
+    const envelope=document.createElement('section');
+    cursorMonitors.push(mountAyEnvelope(envelope,currentBuffer));
+    add(noteishHeader.ay8910Type === 0x10 ? 'YM2149' : 'AY-3-8910', ayMonitorRoot,envelope);
+  }
   if (kind === 'ym2413' || (kind === 'ay8910' && has('ym2413'))) add('YM2413', ym2413MonitorRoot);
   if (isOpl(kind)) add(kind.toUpperCase(), oplMonitorRoot);
   if (['ymf262','ymf278b'].includes(kind) && has(kind) && !(noteishHeader[kind+'Clock'] & 0xc0000000)) {

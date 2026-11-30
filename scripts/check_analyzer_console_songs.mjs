@@ -1095,6 +1095,36 @@ try {
     console.log('Dual POKEY per-channel DAC levels follow playback, chip switches and paused seeks');
   }
   {
+    const header=Buffer.alloc(256),write=(r,v)=>[0xa0,r,v],wait=Array(60).fill(0x62);
+    header.write('Vgm ');header.writeUInt32LE(0x171,8);header.writeUInt32LE(0xcc,0x34);
+    header.writeUInt32LE(1411200,0x74);header[0x79]=1;header.writeUInt32LE(4*44100,0x18);
+    const commands=[...write(0,100),...write(2,150),...write(4,200),...write(7,56),
+      ...write(8,16),...write(9,8),...write(10,16),...write(11,157),...write(12,8),
+      ...write(13,0),...wait,...write(13,0),...wait,...wait,...wait,0x66];
+    const buffer=Buffer.concat([header,Buffer.from(commands)]);buffer.writeUInt32LE(buffer.length-4,4);
+    await page.locator('#fileInput').setInputFiles({name:'shared-envelope.vgm',mimeType:'application/octet-stream',buffer});
+    await page.locator('#operatorInfoTab').click();
+    const toggle=page.getByRole('checkbox',{name:/Show shared envelope/});
+    assert.equal(await toggle.isChecked(),false);await toggle.check();
+    const plot=page.locator('canvas[aria-label="Shared envelope level"]');
+    await play.click();
+    const level=n=>page.waitForFunction(n=>{
+      const plot=document.querySelector('canvas[aria-label="Shared envelope level"]');
+      return plot?.offsetWidth && plot.previousElementSibling.textContent.includes('A · ENV　B · Vol 8　C · ENV　 Envelope '+n+'/15');
+    },n);
+    await level(0);
+    await page.waitForFunction(()=>/Envelope (?:[1-9]|1[0-5])\/15/.test(document.querySelector('canvas[aria-label="Shared envelope level"]').previousElementSibling.textContent));
+    await pause.click();
+    for(const [seconds,n] of [[1.11,11],[.8,0],[.11,11]]){
+      await movePosition(seconds);await level(n);
+      // At the middle of the 100 ms plot the ramp is two steps higher.
+      const y=n===0?63:Math.floor(32-(2*(n+2)/15-1)*31);
+      assert(await plot.evaluate((p,y)=>p.getContext('2d').getImageData(160,y,1,1).data[0]===165,y));
+    }
+    await toggle.uncheck();assert(await plot.isHidden());await stop.click();
+    console.log('AY shared envelope retriggers on the same shape while B retains fixed volume');
+  }
+  {
     const upload = amplitude => [0x67,0x66,0xc1,5,0,0,0,0,0x35,amplitude,amplitude,0xff];
     const commands = [...upload(0x88),0xb1,7,0xc2,0xb1,0,0xff,0xb1,6,0x35,0xb1,5,0x35,0xb1,3,8,0xb1,1,0xa4,0xb1,8,0xfb,
       ...Array(120).fill(0x62),0xb1,8,0xff,...upload(0xe0),0xb1,8,0xfb,...Array(180).fill(0x62),0x66];
