@@ -87,9 +87,9 @@ test('live UI monitor follows real engine writes, mode labels, history and repla
     isOpl:()=>false,songTimeMs:()=>0,requestNoteishRender(){},pruneChannelNoteHistory(){},
     buildMonitorChannel:()=>({noteHistory:[],noteMinMidi:null,noteMaxMidi:null})});
   vm.runInContext(fn('updateApuNoteMonitor')+'\n'+fn('resetApuNoteChannels')+'\nresetApuNoteChannels();',context);
-  const start=source.indexOf("      if (chip === 'huc6280') {");
-  const end=source.indexOf("      if (chip === 'nes') {",start);
-  vm.runInContext("const chip='huc6280';\n"+source.slice(start,end),context);
+  const branch=source.match(/^      if \(chip === 'huc6280'\) \{[\s\S]*?^      \}/m);
+  assert(branch,'HuC6280 playback observer');
+  vm.runInContext("const chip='huc6280';\n"+branch[0],context);
   try {
     const player=new VgmPlayer(engine);player.setPrefetchFactor(1);player.load(switching);player.play();
     const process=n=>player.process(new Float32Array(n),new Float32Array(n),n);

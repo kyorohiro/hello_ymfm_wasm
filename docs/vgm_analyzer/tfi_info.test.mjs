@@ -1,4 +1,3 @@
-import {isOpl} from './opl_notes.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -23,7 +22,7 @@ test('TFI selection, edit download, independent audition volume, and tab visibil
   let extractionCalls = 0;
   const source = readFileSync(new URL('./tfi_info.js', import.meta.url), 'utf8')
     .replace(/^import .*;\n/gm, '').replace('export function', 'function');
-  const context = vm.createContext({isOpl,
+  const context = vm.createContext({
     document: { createElement: element },
     Blob: class { constructor(parts) { blob = parts[0]; } },
     URL: { createObjectURL: () => 'blob:test', revokeObjectURL() {} }, setTimeout() {},
@@ -58,47 +57,4 @@ test('TFI selection, edit download, independent audition volume, and tab visibil
   info.loadVgm(null, 'next.vgm');
   assert.equal(extractionCalls, 1, 'clearing the source must not parse a null VGM');
   assert.equal(root.querySelector('button').disabled, true);
-});
-
-test('TFI tab switching and first audition leave VGM playback running', () => {
-  const source = readFileSync(new URL('./vgm_analyzer.js', import.meta.url), 'utf8');
-  const nodes = new Map();
-  const element = () => ({
-    setAttribute() {}, addEventListener() {}, prepend() {},
-    querySelector(selector) { if (!nodes.has(selector)) nodes.set(selector, element()); return nodes.get(selector); },
-  });
-  const panelSource = readFileSync(new URL('./tfi_info.js', import.meta.url), 'utf8')
-    .replace(/^import .*;\n/gm, '').replace('export function', 'function');
-  let editorOptions;
-  const synths = [];
-  let stopped = 0;
-  const context = vm.createContext({isOpl,
-    document: { getElementById: element, createElement: element, querySelectorAll: () => [] }, window: { addEventListener() {} },
-    createTfiFileEditor(options) { editorOptions = options; return { setVisible() {}, dispose() {} }; },
-    MegaSynth: class { constructor(options) { this.options = options; synths.push(this); } },
-    mountOpmInfo() { return {setVisible() {},dispose() {}}; },
-    mountSbiInfo() { return {setVisible() {},dispose() {}}; },
-    chipMonitorStorage: {append() {}}, chipMonitorTabs: element(),
-    mountYm2413Monitor() { return {}; },
-    mountOplMonitor() { return {}; },
-    sheetMusicPanel:element(),sheetMusicTab:element(),musicSheet:null,currentBuffer:null,midiExportAvailable:false,
-    requestChannelMonitorRender() {}, setStatus() {}, currentChipKind: 'ym2612',
-    player: { isPlaying: () => true, pause: () => stopped++, stop: () => stopped++ },
-    pauseButton: { click: () => stopped++ },
-    samplePanel: element(), sampleTab: element(), sampleExplorer: { stop() {} },
-    spcPanel: element(), spcView: {active:false,setVisible(){}}, spcNoteish: {setVisible(){}},
-    operatorInfoTab: element(), parsedOutputTab: element(), noteishTab: element(),
-    operatorInfoPanel: element(), parsedOutputPanel: element(), noteishPanel: element(),
-    songTimeline: { active() {} }, noteishViewMode: 'song',
-  });
-  vm.runInContext(panelSource, context);
-  vm.runInContext(source.slice(source.indexOf('const tfiInfoTab ='), source.indexOf('\noperatorInfoTab.addEventListener', source.indexOf('const tfiInfoTab ='))), context);
-  context.setOutputTab('tfi-info');
-  const audition = editorOptions.createAudio();
-  assert.equal(synths.length, 1);
-  assert.notEqual(audition, context.player);
-  assert.equal(audition.options.audioContext, undefined); // Own context, not the VGM context.
-  context.setOutputTab('operator-info');
-  context.setOutputTab('tfi-info');
-  assert.equal(stopped, 0);
 });

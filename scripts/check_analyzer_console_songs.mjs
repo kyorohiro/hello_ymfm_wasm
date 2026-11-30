@@ -694,6 +694,42 @@ try {
   const patch = await readFile(await snapshot.path());
   assert.equal(patch.length,42);
   assert.deepEqual([patch[0],patch[1],patch[6]],[3,5,19]); // ALG, FB, OP1 AR
+  {
+    // A sustained PSG tone keeps the VGM output measurable while FM is auditioned.
+    const header=Buffer.alloc(256);
+    header.write('Vgm ');header.writeUInt32LE(0x171,8);header.writeUInt32LE(0xcc,0x34);
+    header.writeUInt32LE(7670454,0x2c);header.writeUInt32LE(3579545,0x0c);
+    header.writeUInt32LE(20*44100,0x18);
+    const buffer=Buffer.concat([header,Buffer.from([0x52,0xb0,7,0x50,0x85,0x50,0x12,0x50,0x91,...Array(1200).fill(0x62),0x66])]);
+    buffer.writeUInt32LE(buffer.length-4,4);
+    await page.locator('#fileInput').setInputFiles({name:'audition.vgm',mimeType:'application/octet-stream',buffer});
+    await page.locator('#status').filter({hasText:'Parsed audition.vgm'}).waitFor({state:'attached'});
+    await page.locator('#operatorInfoTab').click();
+    await play.click();await checkOutput(true);
+    await page.evaluate(()=>{window.vgmMeter=window.testMeter;window.metersBeforeAudition=window.testMeters.length;});
+    await page.locator('#tfiInfoTab').click();
+    const tone=Buffer.from([7,0,...Array(4).fill([1,3,32,0,31,0,0,15,0,0]).flat()]);
+    await instrument.locator('input[type=file]').setInputFiles({name:'audition.tfi',mimeType:'application/octet-stream',buffer:tone});
+    await instrument.locator('select[aria-label="TFI instrument"]').selectOption({label:'audition.tfi'});
+    const key=await instrument.locator('.tfi-info-keyboard [data-key]').first().getAttribute('data-key');
+    await page.keyboard.down(key);
+    try{
+      await page.waitForFunction(()=>{
+        const audible=meter=>{
+          const pcm=new Float32Array(meter.fftSize);
+          meter.getFloatTimeDomainData(pcm);
+          return meter.context.state==='running' && Math.max(...pcm)-Math.min(...pcm)>.001;
+        };
+        return audible(window.vgmMeter) && window.testMeters.slice(window.metersBeforeAudition).some(m=>m.context!==window.vgmMeter.context && audible(m));
+      },null,{timeout:10000});
+      const position=Number(await page.locator('#playbackSeek').inputValue());
+      await page.waitForFunction(start=>Number(document.querySelector('#playbackSeek').value)>start+4410,position);
+    }finally{await page.keyboard.up(key);}
+    await page.locator('#operatorInfoTab').click();
+    await page.waitForFunction(()=>window.testMeter.context.state==='suspended' && window.vgmMeter.context.state==='running');
+    await stop.click();
+    console.log('First TFI keyboard audition sounds independently while VGM playback continues');
+  }
   await page.locator('#operatorInfoTab').click();
   for (const [chip,offset,command,clock,expected] of [
     ['YM2203',0x44,0x55,4000000,[1,2,3]], ['YM2608',0x48,0x56,8000000,[1,2,3,4,5,6]],
@@ -1075,7 +1111,16 @@ try {
     await checkDda(2.5,'PCM/DDA',29); await checkDda(4,'Wave',20); await checkDda(1.5,'PCM/DDA',10);
     await toggle.uncheck(); assert(await panel.locator('canvas').first().isHidden());
     await stop.click();
-    console.log('HuC6280 Wave/DDA transitions and independent CH2 survive paused seeks');
+    await page.locator('#noteishTab').click();await page.locator('#notePitchTab').click();
+    const cards=page.locator('#noteishGrid .noteish-card');
+    await play.click();
+    await cards.nth(0).locator('.noteish-state').filter({hasText:'PCM/DDA'}).waitFor();
+    assert.equal(await cards.nth(0).locator('.noteish-cents').textContent(),'no base note');
+    assert.equal(await cards.nth(1).locator('.noteish-state').textContent(),'Wave');
+    await cards.nth(0).locator('.noteish-state').filter({hasText:'Wave'}).waitFor();
+    assert.match(await cards.nth(0).locator('.noteish-cents').textContent(),/cents/);
+    await stop.click();
+    console.log('HuC6280 live Note-ish follows Wave/DDA/Wave and SoundChip restores both channels on seek');
   }
   {
     const header=Buffer.alloc(256);
