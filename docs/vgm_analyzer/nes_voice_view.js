@@ -6,6 +6,7 @@ import {Ym2612VGM} from '../js/ym2612vgm.js';
 import {NesApuAudioEngine} from '../js/nesapuaudioengine.js';
 import {createStreamMonitorCursor} from './stream_monitor_cursor.js';
 import {mountChannelLevelHistory} from './channel_level_history.js';
+import {createPulseLengths,writePulseLength,advancePulseLengths} from './nes_pulse_length.js';
 import {drawSampleWindow} from './sample_window.js';
 
 // Sample the playback core's 7-bit DMC DAC before mixing or filtering.
@@ -188,6 +189,17 @@ export function createNesVoiceCursor(buffer) {
   }};
 }
 
+function createLengthCursor(buffer){
+  let state;
+  return createStreamMonitorCursor(buffer,{
+    targets:{},
+    reset(header){state=createPulseLengths(header.nesApuClock&0x3fffffff);},
+    onEvent(e){if(e.type==='nes-apu-write' && !e.chipIndex)writePulseLength(state,e.register,e.value);},
+    advance(frames){advancePulseLengths(state,frames);},
+    snapshot(){return state;},
+  });
+}
+
 function fields(state, index) {
   const voice = state.channels[index], settings = voice.preset[voice.source];
   const rows = [];
@@ -249,9 +261,18 @@ export function mountNesVoiceView(root) {
   const plot = dmc.querySelector('canvas'), level = dmc.querySelector('output');
   const envelopes=document.createElement('section');
   const fdsHistoryRoot=document.createElement('section');
-  root.append(group, details, envelopes, wave, fdsHistoryRoot, dmc);
+  const length=document.createElement('output');
+  root.append(group, details, length, envelopes, wave, fdsHistoryRoot, dmc);
   let fdsHistory;
-  let history;
+  let history,lengthCursor,lengthState;
+  function showLength(){
+    length.hidden=selected>=2 || !source;
+    if(length.hidden)return;
+    const count=lengthState?.remaining[selected];
+    const text=count==null?'Reading length…':lengthState.expired[selected]?'Length expired':
+      'Length · '+count+(count===1?' tick':' ticks')+(count && lengthState.halt[selected]?' · held':'');
+    if(length.textContent!==text)length.textContent=text;
+  }
   let source, waveCursor, drawn;
   function clearDmc() {
     waveCursor = undefined;
@@ -286,7 +307,7 @@ export function mountNesVoiceView(root) {
   }
   return {
     load(buffer) {
-      source = buffer;
+      source = buffer;lengthState=null;lengthCursor=buffer && createLengthCursor(buffer);
       envelopes.replaceChildren();
       envelopes.hidden = true;
       history = buffer && mountChannelLevelHistory(envelopes,['Pulse 1','Pulse 2','Noise'],
@@ -297,7 +318,7 @@ export function mountNesVoiceView(root) {
       cursor = buffer ? createNesVoiceCursor(buffer) : null;
       fdsHistoryRoot.replaceChildren();fdsHistoryRoot.hidden=true;
       fdsHistory=cursor?.hasFds && mountFdsHistory(fdsHistoryRoot,buffer);
-      selected = 0;
+      selected = 0;showLength();
       shown = null;
       group.replaceChildren();
       details.replaceChildren();
@@ -312,7 +333,7 @@ export function mountNesVoiceView(root) {
           group.children[selected].setAttribute('aria-pressed', 'false');
           selected = i;
           button.setAttribute('aria-pressed', 'true');
-          display(shown);
+          display(shown);showLength();
         };
         group.append(button);
       });
@@ -321,6 +342,7 @@ export function mountNesVoiceView(root) {
       if (!cursor) return;
       try {
         display(cursor.read(position, loop));
+        if(selected<2){lengthState=lengthCursor.read(Math.max(0,Math.floor(position)),loop);showLength();}
         if(selected===5 && fdsHistory)fdsHistory.render(position,loop);
         if(!envelopes.hidden)history.render(position,loop);
         if (selected === 4 && dmc.open) {

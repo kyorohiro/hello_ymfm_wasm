@@ -42,7 +42,7 @@ import {mountOplMonitor} from './opl_monitor.js?v=pokey-vgm-1';
 import {mountSbiExports} from './sbi_ui.js?v=pokey-vgm-1';
 import {mountScoreGroups,getScoreGroups} from './score_group_ui.js';
 import {createOpl3Monitor,applyOpl3Write,describeOpl3Notes} from './ymf262_notes.js?v=pokey-vgm-1';
-import {createNesMonitor,applyNesWrite,describeNesNotes} from './nes_notes.js?v=pokey-vgm-1';
+import {advanceNesNotes,createNesMonitor,applyNesWrite,describeNesNotes} from './nes_notes.js?v=pokey-vgm-1';
 import {createDefaultTfiPreset, findOperatorFromSlotOffset, cloneTfiPreset, presetSignature, decodeKeyOnChannel, extractTfiPatchesFromVgm} from './tfi_extract.js?v=pokey-vgm-1';
 import {createStoredZipBytes} from './stored_zip.js';
 import { arcadePartChannels, dualOpnParts, createPlaybackEngine, selectPlaybackConfiguration, detectPlaybackChipKindFromVgm, detectPlaybackChipKind } from './playback_core.js?v=pokey-vgm-1&mix=console-songs-1';
@@ -1633,7 +1633,7 @@ function updateApuNoteMonitor(now=songTimeMs()) {
 
 function resetApuNoteChannels() {
   if(currentChipKind==='nes'){nesChannelMutes.length=(noteishHeader.nesApuClock&0x80000000)?6:5;if(nesChannelMutes.length===6)nesChannelMutes[5]??=false;}
-  apuNoteMonitor = currentChipKind==='msx'?createMsxNoteMonitor(noteishHeader):currentChipKind==='wonderswan'?createWonderSwanMonitor():currentChipKind==='huc6280'?createHuc6280Monitor():isOpl(currentChipKind)?createOplMonitor():['ymf262','ymf278b'].includes(currentChipKind)?createOpl3Monitor():currentChipKind==='nes'?createNesMonitor(!!(noteishHeader.nesApuClock & 0x80000000)):createGameboyMonitor(noteishHeader.gameBoyDmgClock);
+  apuNoteMonitor = currentChipKind==='msx'?createMsxNoteMonitor(noteishHeader):currentChipKind==='wonderswan'?createWonderSwanMonitor():currentChipKind==='huc6280'?createHuc6280Monitor():isOpl(currentChipKind)?createOplMonitor():['ymf262','ymf278b'].includes(currentChipKind)?createOpl3Monitor():currentChipKind==='nes'?createNesMonitor(!!(noteishHeader.nesApuClock & 0x80000000),noteishHeader.nesApuClock&0x3fffffff):createGameboyMonitor(noteishHeader.gameBoyDmgClock);
   apuNoteChannels = [];
   updateApuNoteMonitor();
   requestNoteishRender();
@@ -2309,7 +2309,7 @@ function renderNoteishGrid() {
     text('.noteish-cents', centsText);
     updateNoteishHtml(card.querySelector('.noteish-meta'), `
         RANGE ${rangeText}<br>
-        ${channel.snes ? `SRCN ${channel.sourceNumber??'—'} / BRR ${channel.sampleId??'—'} · PITCH ${channel.pitch??0}<br>${channel.referenceKind??'provisional'} reference${Number.isFinite(channel.referenceHz)?` · ${channel.referenceHz.toFixed(2)} Hz at PITCH 4096`:''}${channel.pitchModulation?' · before pitch modulation':''}${channel.inferred?' · inferred initial note':''}<br>Key requests; audible envelope/release and echo are not transcribed.` : channel.opm ? `KC ${channel.kc} / KF ${channel.kf}<br>Base pitch; LFO/DT/MUL and audible release are not reconstructed.` : channel.opll ? `FNUM ${channel.fnum} / BLOCK ${channel.block}<br>Instrument ${channel.instrument === 0 ? "Custom" : channel.instrument} / Volume ${channel.volume}${channel.isRhythmChannel ? "<br>Repurposed for rhythm; base pitch not shown." : ""}` : channel.tone ? `PERIOD ${channel.period}<br>Envelope ${channel.envelope ? "on (estimated)" : "off"} / Noise ${channel.noise ? "mixed" : "off"}` : channel.apu ? `${channel.apuType} · FREQ ${channel.freq}<br>${channel.wonderswan ? "Wavetable base pitch only; Voice PCM, sweep and noise intervals have no note. Waveform harmonics are not inferred." : channel.huc6280 ? "Base pitch only; PCM/DDA, noise and LFO intervals have no note." : (currentChipKind === "msx" || isOpl(currentChipKind) || ["ymf262","ymf278b"].includes(currentChipKind)) ? "Base pitch only; rhythm, timbre, modulation and release omitted." : currentChipKind==="gameboy" ? "Length expiry or CH1 sweep cutoff ends the note. CH1 pitch follows the sweep." : "Length counter and channel 1 sweep are time-based and not reconstructed."}` : `BLOCK ${channel.block}<br>
+        ${channel.snes ? `SRCN ${channel.sourceNumber??'—'} / BRR ${channel.sampleId??'—'} · PITCH ${channel.pitch??0}<br>${channel.referenceKind??'provisional'} reference${Number.isFinite(channel.referenceHz)?` · ${channel.referenceHz.toFixed(2)} Hz at PITCH 4096`:''}${channel.pitchModulation?' · before pitch modulation':''}${channel.inferred?' · inferred initial note':''}<br>Key requests; audible envelope/release and echo are not transcribed.` : channel.opm ? `KC ${channel.kc} / KF ${channel.kf}<br>Base pitch; LFO/DT/MUL and audible release are not reconstructed.` : channel.opll ? `FNUM ${channel.fnum} / BLOCK ${channel.block}<br>Instrument ${channel.instrument === 0 ? "Custom" : channel.instrument} / Volume ${channel.volume}${channel.isRhythmChannel ? "<br>Repurposed for rhythm; base pitch not shown." : ""}` : channel.tone ? `PERIOD ${channel.period}<br>Envelope ${channel.envelope ? "on (estimated)" : "off"} / Noise ${channel.noise ? "mixed" : "off"}` : channel.apu ? `${channel.apuType} · FREQ ${channel.freq}<br>${channel.wonderswan ? "Wavetable base pitch only; Voice PCM, sweep and noise intervals have no note. Waveform harmonics are not inferred." : channel.huc6280 ? "Base pitch only; PCM/DDA, noise and LFO intervals have no note." : (currentChipKind === "msx" || isOpl(currentChipKind) || ["ymf262","ymf278b"].includes(currentChipKind)) ? "Base pitch only; rhythm, timbre, modulation and release omitted." : currentChipKind==="gameboy" ? "Length expiry or CH1 sweep cutoff ends the note. CH1 pitch follows the sweep." : "Pulse length expiry ends the note. Triangle length and linear-counter timing are approximate."}` : `BLOCK ${channel.block}<br>
         FNUM ${channel.fnum}<br>
         ALG ${channel.algorithm} / FB ${channel.feedback}`}
     `);
@@ -3106,22 +3106,22 @@ async function ensurePlaybackReady(vgm) {
         engine.writeHuc6280=(r,v)=>{write(r,v);if(applyHuc6280Write(apuNoteMonitor,r,v))updateApuNoteMonitor();};
         engine.reset=()=>{reset();resetApuNoteChannels();};
       }
-      if (chip === 'nes') {
-        const write=engine.writeNesApu.bind(engine), reset=engine.reset.bind(engine);
-        engine.writeNesApu=(r,v)=>{write(r,v);if(applyNesWrite(apuNoteMonitor,r,v))updateApuNoteMonitor();};
-        engine.reset=()=>{reset();resetApuNoteChannels();};
-      }
-      if (chip === 'gameboy') {
+      if (chip === 'gameboy' || chip === 'nes') {
+        const advanceNotes = chip === 'nes' ? advanceNesNotes : advanceGameboyNotes;
         const advanceToPlayer = () => {
           const end = player?.processedWaitSamples ?? 0;
           const start = apuNoteMonitor.lengthPosition ?? 0;
-          if (end > start) advanceGameboyNotes(apuNoteMonitor,end-start,
+          if (end > start) advanceNotes(apuNoteMonitor,end-start,
             (_ch,offset)=>updateApuNoteMonitor((start+offset)/44.1));
           apuNoteMonitor.lengthPosition=end;
         };
         const process = engine.processFrames.bind(engine);
         engine.processFrames = frames => {advanceToPlayer();return process(frames);};
-        observeDmg(engine,() => {advanceToPlayer();return apuNoteMonitor;},updateApuNoteMonitor,resetApuNoteChannels);
+        if(chip==='nes'){
+          const write=engine.writeNesApu.bind(engine), reset=engine.reset.bind(engine);
+          engine.writeNesApu=(r,v)=>{advanceToPlayer();write(r,v);if(applyNesWrite(apuNoteMonitor,r,v))updateApuNoteMonitor();};
+          engine.reset=()=>{reset();resetApuNoteChannels();};
+        }else observeDmg(engine,() => {advanceToPlayer();return apuNoteMonitor;},updateApuNoteMonitor,resetApuNoteChannels);
       }
       observePsgPlaybackEngine();
     } else if (currentChipKind === "ym2151") {
@@ -4632,7 +4632,7 @@ playbackSeek.addEventListener("change", async () => {
   timelineSelectionPending = true;
   songTimeline.cursor(sample, false);
   if (wasPlaying) await playCurrentVgm(sample);
-  else if (player?.isPaused() && ((currentChipKind === 'mixed' && (dualFm.length || dualDmg.length || dualPsg.length)) || ['ym2203', 'ym2608', 'ym2610', 'ym2151', 'gameboy'].includes(currentChipKind) ||
+  else if (player?.isPaused() && ((currentChipKind === 'mixed' && (dualFm.length || dualDmg.length || dualPsg.length)) || ['ym2203', 'ym2608', 'ym2610', 'ym2151', 'gameboy', 'nes'].includes(currentChipKind) ||
            (currentChipKind === 'ym2612' && currentHasPcm) ||
            ((noteishHeader.psgClock & 0x3fffffff) && ['ym2612', 'ym2151'].includes(currentChipKind)))) {
     // The suspended output stream still contains audio from the old position.

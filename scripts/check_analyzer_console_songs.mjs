@@ -1,3 +1,4 @@
+import {nesPulseLengthFixture} from '../test/helpers/nes_pulse_length_fixture.mjs';
 // SPDX-License-Identifier: BSD-3-Clause
 import {dmgLengthFixture} from '../test/helpers/dmg_length_fixture.mjs';
 import {dmgSweepFixture} from '../test/helpers/dmg_sweep_fixture.mjs';
@@ -987,7 +988,7 @@ try {
     await checkDirect(5,100);
     assert.notEqual(await plot.evaluate(c=>c.toDataURL()),low);
     await movePosition(1);
-    await page.waitForFunction(()=>/DAC level (6[0-9]|7[01]) /.test(document.querySelector('#nesVoiceMonitor output').textContent));
+    await page.waitForFunction(()=>/DAC level (6[0-9]|7[01]) /.test(document.querySelector('#nesVoiceMonitor details output').textContent));
     const sample=await plot.evaluate(c=>c.toDataURL());
     await checkDirect(3,19);
     await movePosition(1);
@@ -1241,6 +1242,25 @@ try {
     await movePosition(1.5);await checkLoop(false);await movePosition(.5);await checkLoop(true);
     await toggle.uncheck();await stop.click();
     console.log('NES fixed pulse and looping noise envelope graphs follow playback and paused seeks');
+  }
+  {
+    const {buffer}=nesPulseLengthFixture();
+    await page.locator('#fileInput').setInputFiles({name:'nes-pulse-length.vgm',mimeType:'application/octet-stream',buffer});
+    await page.locator('#operatorInfoTab').click();
+    const root=page.locator('#nesVoiceMonitor'),length=root.locator(':scope > output');
+    await play.click();await length.filter({hasText:'Length expired'}).waitFor();await pause.click();
+    await movePosition(.5);await length.filter({hasText:'Length expired'}).waitFor();
+    await root.getByRole('button',{name:'Pulse 2'}).click();
+    await length.filter({hasText:'40 ticks · held'}).waitFor();
+    await root.getByRole('button',{name:'Pulse 1'}).click();
+    await movePosition(.1);await length.filter({hasText:/Length · [1-9]/}).waitFor();
+    await page.locator('#noteishTab').click();await page.locator('#notePitchTab').click();
+    const gates=page.locator('#noteishGrid .noteish-state');
+    for(const [time,gate] of [[.5,'key off'],[1.1,'key on'],[1.5,'key off']]){
+      await movePosition(time);
+      await gates.nth(0).filter({hasText:gate}).waitFor();await gates.nth(1).filter({hasText:'key on'}).waitFor();
+    }
+    await stop.click();console.log('NES pulse length expiry, held counter and retrigger follow playback and seeks');
   }
   {
     const {buffer}=fdsModulationFixture();

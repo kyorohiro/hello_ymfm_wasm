@@ -46,3 +46,38 @@ test('FDS live UI adds its note row and sixth mute, then returns to standard APU
  c.resetApuNoteChannels();assert.equal(c.apuNoteChannels[3].toneMidi,null);
  c.noteishHeader.nesApuClock=1789773;c.resetApuNoteChannels();assert.equal(c.apuNoteChannels.length,3);assert.equal(c.nesChannelMutes.length,5);
 });
+
+test('pulse expiry agrees with rendered APU samples; halted pulse sustains', async()=>{
+ const {nesPulseLengthFixture}=await import('../../test/helpers/nes_pulse_length_fixture.mjs');
+ const {NesApuAudioEngine}=await import('../js/nesapuaudioengine.js');
+ const {extractNesNotes}=await import('./nes_notes.js');
+ const {buffer,setup}=nesPulseLengthFixture(),[first,held]=extractNesNotes(buffer).channels;
+ const engine=new NesApuAudioEngine();
+ for(const [r,v] of setup)engine.writeNesApu(r,v);
+ const end=first.notes[0].end;
+ engine.processFrames(end-1);assert.equal(engine.apu.square1.lengthCounter,1);
+ engine.processFrames(1);assert.equal(engine.apu.square1.lengthCounter,0);
+ engine.processFrames(2000);
+ assert.equal(engine.apu.square2.lengthCounter,40);
+ assert.equal(engine.apu.square1.sampleValue,0);
+ const pcm=engine.processFrames(1000).left;
+ assert(Math.max(...pcm)-Math.min(...pcm)>.01);
+ assert.deepEqual(held.notes.map(n=>[n.start,n.end]),[[0,88200]]);
+ engine.dispose();
+});
+
+test('pulse counters follow frame-mode changes, halt/resume and disable across uneven waits',async()=>{
+ const {NesApuAudioEngine}=await import('../js/nesapuaudioengine.js');
+ const {createPulseLengths,writePulseLength,advancePulseLengths}=await import('./nes_pulse_length.js');
+ for(const clock of [1789773,1662607]){
+   const core=new NesApuAudioEngine({clock}),state=createPulseLengths(clock);
+   const check=()=>assert.deepEqual(state.remaining,[core.apu.square1.lengthCounter,core.apu.square2.lengthCounter]);
+   const write=(r,v)=>{core.writeNesApu(r,v);writePulseLength(state,r,v);check();};
+   const advance=n=>{core.processFrames(n);advancePulseLengths(state,n);check();};
+   write(21,3);write(0,0x18);write(4,0x38);write(3,0);write(7,0);
+   advance(387);write(23,128);advance(1);advance(575);write(4,0x18);advance(44);
+   write(23,0);advance(1799);write(0,0x38);advance(400);write(21,2);write(3,32);
+   advance(1100);write(21,3);write(3,32);advance(501);write(23,128);advance(20000);
+   core.dispose();
+ }
+});
