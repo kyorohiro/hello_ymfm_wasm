@@ -15,7 +15,7 @@ import {mountK053260Monitor} from './k053260_monitor.js';
 import {mountC352Monitor} from './c352_monitor.js';
 import {mountC140Monitor} from './c140_monitor.js';
 import {mountRf5cWaveMonitor} from './rf5c68_monitor.js';
-import {mountC140Instruments} from './c140_instruments.js';
+import {mountNamcoPcmInstruments,scanC352Instruments} from './c140_instruments.js';
 import {mountOkiInstruments} from './oki6295_instruments.js';
 import {mountQSoundInstruments} from './qsound_instruments.js';
 import {mountScspSlotView,mountSpuVoiceView,mountSidVoiceView} from './scsp_slot_view.js';
@@ -5302,10 +5302,11 @@ function jumpToSampleUse(sample){
 }
 const qsoundInstruments=mountQSoundInstruments(document.getElementById('qsoundInstrumentPanel'),jumpToSampleUse);
 const okiInstruments=mountOkiInstruments(document.getElementById('okiInstrumentPanel'),jumpToSampleUse);
-const c140Instruments=[0,1].map(i=>mountC140Instruments(document.getElementById('c140Instrument'+i),jumpToSampleUse,i));
+const c140Instruments=[0,1].map(i=>mountNamcoPcmInstruments(document.getElementById('c140Instrument'+i),jumpToSampleUse,i));
+const c352Instruments=[0,1].map(i=>mountNamcoPcmInstruments(document.getElementById('c352Instrument'+i),jumpToSampleUse,i,scanC352Instruments));
 const gbInstrumentViews = [];
 function resetInstrumentTabs() {
-  for(const view of c140Instruments)view.reset();
+  for(const view of [...c140Instruments,...c352Instruments])view.reset();
   qsoundInstruments.reset();okiInstruments.reset();
   for (const view of gbInstrumentViews) view.reset();
   gbInstrumentViews.length = 0;
@@ -5335,6 +5336,10 @@ function configureInstrumentTabs(vgm, buffer, filename) {
     const count=header.c140Clock & 0x40000000 ? 2 : 1;
     const name=header.c140Banking===2 ? 'C219' : 'C140';
     for(let i=0;i<count;i++)entries.push({kind:'c140-'+i,label:count===1?name:name+' '+(i+1),panel:'c140Instrument'+i});
+  }
+  if(header.c352Clock & 0x3fffffff){
+    const count=header.c352Clock & 0x40000000 ? 2 : 1;
+    for(let i=0;i<count;i++)entries.push({kind:'c352-'+i,label:count===1?'C352':'C352 '+(i+1),panel:'c352Instrument'+i});
   }
   if((header.okim6295Clock & 0x3fffffff) && !(header.okim6295Clock & 0x40000000))
     entries.push({kind:'okim6295',label:'MSM6295',panel:'okiInstrumentPanel'});
@@ -5453,7 +5458,9 @@ function setOutputTab(tabName) {
     okiInstruments.show(instrument && kind==='okim6295',currentBuffer);
   if(noteishHeader.c140Clock)
     c140Instruments.forEach((view,i)=>view.show(instrument && kind==='c140-'+i,currentBuffer));
-  tfiInfo.setVisible(instrument && kind!=='c140-0' && kind!=='c140-1' && kind!=='okim6295' && kind!=='qsound' && !gb && kind !== 'ym2151' && !oplInstrument);
+  if(noteishHeader.c352Clock)
+    c352Instruments.forEach((view,i)=>view.show(instrument && kind==='c352-'+i,currentBuffer));
+  tfiInfo.setVisible(instrument && kind!=='c352-0' && kind!=='c352-1' && kind!=='c140-0' && kind!=='c140-1' && kind!=='okim6295' && kind!=='qsound' && !gb && kind !== 'ym2151' && !oplInstrument);
   opmInfo.setVisible(instrument && kind === 'ym2151');
   sbiInfo.setVisible(instrument && oplInstrument);
   document.getElementById('instrumentPanel').hidden = !instrument;

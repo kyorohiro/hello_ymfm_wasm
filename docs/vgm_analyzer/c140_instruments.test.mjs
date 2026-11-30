@@ -74,3 +74,31 @@ test('C219 samples use the group bank at key-on, word addresses and complete swa
   assert.equal(wav.readUInt32LE(40),8);
   assert.equal(wav.readInt16LE(50),256);
 });
+
+test('C352 commit captures both endpoints in ROM order across directions and isolates the second chip',async()=>{
+  const {scanC352Instruments}=await import('./c140_instruments.js');
+  const commands=[];
+  const write=(chip,reg,value)=>commands.push(0xe1,(chip<<7)|(reg>>8),reg&255,value>>8,value&255);
+  for(const chip of [0,1]){
+    commands.push(0x67,0x66,0x92,12,0,0,chip<<7,4,0,0,0,0,0,0,0,1,2,3,4);
+    for(const [ch,start,end,flags] of [[0,3,1,0x4001],[1,1,3,0x4003],[2,0,3,0x4010],[3,1,2,0x6000]]){
+      write(chip,ch*8+5,start);write(chip,ch*8+6,end);write(chip,ch*8+3,flags|(chip?8:0));
+    }
+    commands.push(0x62);
+    write(chip,0x202,0);
+    write(chip,5,0);write(chip,3,0x4000); // Never committed again.
+  }
+  commands.push(0x66);
+  const file=Buffer.alloc(256+commands.length);
+  file.write('Vgm ');file.writeUInt32LE(file.length-4,4);file.writeUInt32LE(0x171,8);
+  file.writeUInt32LE(204,0x34);file[0xd6]=144;file.writeUInt32LE(24576000+0x40000000,0xdc);file.set(commands,256);
+  for(const chip of [0,1]){
+    const scan=scanC352Instruments(file,chip);while(!scan.step()){}
+    assert.equal(scan.items.length,1);
+    const item=scan.items[0];
+    assert.deepEqual([item.address,item.time,item.start,item.end,item.channel],[1,735*(chip+1),3,1,0]);
+    assert.deepEqual([...item.directions],['Reverse','Ping-pong']);
+    assert.deepEqual([...item.pcm],chip?[64,96,128]:[512,768,1024]);
+    assert.equal(Buffer.from(c140SampleWav(item)).readUInt32LE(40),6);
+  }
+});
