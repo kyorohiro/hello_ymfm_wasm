@@ -52,3 +52,32 @@ test('DMC history matches the playback core through a loop, direct DAC loads and
   assert.deepEqual(snapshot(),expected.slice(589,4999));
   engine.dispose();
 });
+
+test('Pulse and noise envelope history matches each rendered frame across loop, mode change and seek',async()=>{
+  const {createNesEnvelopeCursor}=await import('./nes_voice_view.js');
+  const {NesApuAudioEngine}=await import('../js/nesapuaudioengine.js');
+  const clock=1789773,header=Buffer.alloc(256);
+  header.write('Vgm ');header.writeUInt32LE(0x171,8);header.writeUInt32LE(0xcc,0x34);header.writeUInt32LE(clock,0x84);
+  const engine=new NesApuAudioEngine({clock}),commands=[],expected=[];
+  function write(reg,value){engine.writeNesApu(reg,value);commands.push(0xb4,reg,value);}
+  function advance(frames){
+    commands.push(0x61,frames&255,frames>>8);
+    for(let i=0;i<frames;i++){
+      engine.processFrames(1);
+      expected.push([engine.apu.square1,engine.apu.square2,engine.apu.noise].map(ch=>ch.masterVolume));
+    }
+  }
+  write(0x15,11);write(0,0x98);write(3,8);write(4,1);write(7,8);write(12,32);write(15,8);
+  advance(4200);write(23,128);advance(900);write(12,0x14);advance(500);write(12,32);advance(1500);
+  const bytes=Buffer.concat([header,Buffer.from([...commands,0x66])]);
+  const cursor=createNesEnvelopeCursor(bytes);
+  for(const end of [4200,5550,7100,4200]){
+    const s=cursor.read(end);
+    for(let i=Math.max(0,end-4410);i<end;i++){
+      assert.deepEqual(s.rings.map(r=>Math.round((r[i%4410]+1)*7.5)),expected[i]);
+    }
+    assert.deepEqual(s.modes,['Fixed','Envelope',end===5550?'Fixed':'Envelope · Loop']);
+  }
+  assert(expected.slice(1,4200).some((v,i)=>expected[i][2]===0 && v[2]===15 && i>1000));
+  engine.dispose();
+});

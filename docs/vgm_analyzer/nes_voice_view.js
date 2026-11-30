@@ -5,6 +5,7 @@ import {Ym2612VGM} from '../js/ym2612vgm.js';
 
 import {NesApuAudioEngine} from '../js/nesapuaudioengine.js';
 import {createStreamMonitorCursor} from './stream_monitor_cursor.js';
+import {mountChannelLevelHistory} from './channel_level_history.js';
 import {drawSampleWindow} from './sample_window.js';
 
 // Sample the playback core's 7-bit DMC DAC before mixing or filtering.
@@ -36,6 +37,36 @@ export function createDmcWaveCursor(buffer) {
       wave.end = time;
     },
     snapshot() {return wave;},
+  });
+}
+
+// Clock the playback core's frame sequencer without rendering oscillator PCM.
+export function createNesEnvelopeCursor(buffer) {
+  const rings=Array.from({length:3},()=>new Float32Array(4410));
+  let engine,channels,remainder;
+  return createStreamMonitorCursor(buffer,{
+    targets:{},
+    reset(header){
+      engine=new NesApuAudioEngine({clock:header.nesApuClock&0x3fffffff});
+      channels=[engine.apu.square1,engine.apu.square2,engine.apu.noise];
+      remainder=0;
+      for(const ring of rings)ring.fill(-1);
+    },
+    onEvent(event){
+      if(event.type==='nes-apu-write' && !event.chipIndex && event.register<0x18)
+        engine.writeNesApu(event.register,event.value);
+    },
+    advance(frames,end){
+      const apu=engine.apu;
+      for(let i=end-frames;i<end;i++){
+        const cycles=Math.ceil((apu.sampleTimerMax-remainder)/1024);
+        remainder+=cycles*1024-apu.sampleTimerMax;
+        apu.advanceFrameCounter(cycles);
+        for(let ch=0;ch<3;ch++)rings[ch][i%4410]=2*channels[ch].masterVolume/15-1;
+      }
+    },
+    snapshot:end=>({end,rings,levels:channels.map(c=>c.masterVolume),
+      modes:channels.map(c=>c.envDecayDisable?'Fixed':c.envDecayLoopEnable?'Envelope · Loop':'Envelope')}),
   });
 }
 
@@ -147,7 +178,9 @@ export function mountNesVoiceView(root) {
   const dmc = document.createElement('details');
   dmc.innerHTML = '<summary>DMC output waveform · last 100 ms</summary><output></output><br><canvas width="384" height="64" style="max-width:100%" aria-label="NES DMC DAC waveform"></canvas>';
   const plot = dmc.querySelector('canvas'), level = dmc.querySelector('output');
-  root.append(group, details, wave, dmc);
+  const envelopes=document.createElement('section');
+  root.append(group, details, envelopes, wave, dmc);
+  let history;
   let source, waveCursor, drawn;
   function clearDmc() {
     waveCursor = undefined;
@@ -168,6 +201,7 @@ export function mountNesVoiceView(root) {
     rows.flat().forEach((text, i) => {
       if (details.children[i].textContent !== text) details.children[i].textContent = text;
     });
+    envelopes.hidden = ![0,1,3].includes(selected);
     dmc.hidden = selected !== 4;
     if (dmc.hidden && waveCursor) clearDmc();
     wave.hidden = selected !== 5;
@@ -181,6 +215,10 @@ export function mountNesVoiceView(root) {
   return {
     load(buffer) {
       source = buffer;
+      envelopes.replaceChildren();
+      envelopes.hidden = true;
+      history = buffer && mountChannelLevelHistory(envelopes,['Pulse 1','Pulse 2','Noise'],
+        'Show envelope history','Envelope',()=>createNesEnvelopeCursor(buffer));
       dmc.hidden = true;
       dmc.open = false;
       clearDmc();
@@ -209,6 +247,7 @@ export function mountNesVoiceView(root) {
       if (!cursor) return;
       try {
         display(cursor.read(position, loop));
+        if(!envelopes.hidden)history.render(position,loop);
         if (selected === 4 && dmc.open) {
           waveCursor ??= createDmcWaveCursor(source);
           const result = waveCursor.read(Math.max(0,Math.floor(position)),loop);

@@ -1210,6 +1210,36 @@ try {
     console.log('DMG noise envelope decay and retrigger follow playback and paused seeks with CH2 held');
   }
   {
+    const header=Buffer.alloc(256),wait=Array(60).fill(0x62),w=(r,v)=>[0xb4,r,v];
+    header.write('Vgm ');header.writeUInt32LE(0x171,8);header.writeUInt32LE(0xcc,0x34);
+    header.writeUInt32LE(1789773,0x84);header.writeUInt32LE(3*44100,0x18);
+    const commands=[...w(21,11),...w(0,0xb8),...w(2,253),...w(3,8),...w(12,32),...w(14,5),
+      ...w(15,8),...wait,...w(12,0x14),...wait,...w(12,32),...wait,0x66];
+    const buffer=Buffer.concat([header,Buffer.from(commands)]);buffer.writeUInt32LE(buffer.length-4,4);
+    await page.locator('#fileInput').setInputFiles({name:'nes-envelope-loop.vgm',mimeType:'application/octet-stream',buffer});
+    await page.locator('#operatorInfoTab').click();
+    const toggle=page.getByRole('checkbox',{name:/Show envelope history/});
+    assert.equal(await toggle.isChecked(),false);await toggle.check();
+    async function checkLoop(loop){
+      await page.waitForFunction(loop=>{
+        const plot=document.querySelector('canvas[aria-label="Noise envelope history"]');
+        if(!plot?.offsetWidth || !plot.parentNode.textContent.includes(loop?'Envelope · Loop':'Fixed 4'))return false;
+        const ctx=plot.getContext('2d');
+        const pixels=ctx.getImageData(0,0,256,32).data;
+        const green=(x,y)=>pixels[(y*256+x)*4]===165;
+        if(!loop)return green(16,23) && green(240,23);
+        // With no new trigger, verify a bottom-to-top jump within the 100 ms window.
+        for(let x=0;x<254;x++)if(green(x,31) && (green(x+1,1)||green(x+2,1)))return true;
+        return false;
+      },loop);
+      assert(await page.getByText('Pulse 1 · Fixed 8',{exact:true}).isVisible());
+    }
+    await play.click();await checkLoop(true);await pause.click();
+    await movePosition(1.5);await checkLoop(false);await movePosition(.5);await checkLoop(true);
+    await toggle.uncheck();await stop.click();
+    console.log('NES fixed pulse and looping noise envelope graphs follow playback and paused seeks');
+  }
+  {
     const upload = amplitude => [0x67,0x66,0xc1,5,0,0,0,0,0x35,amplitude,amplitude,0xff];
     const commands = [...upload(0x88),0xb1,7,0xc2,0xb1,0,0xff,0xb1,6,0x35,0xb1,5,0x35,0xb1,3,8,0xb1,1,0xa4,0xb1,8,0xfb,
       ...Array(120).fill(0x62),0xb1,8,0xff,...upload(0xe0),0xb1,8,0xfb,...Array(180).fill(0x62),0x66];

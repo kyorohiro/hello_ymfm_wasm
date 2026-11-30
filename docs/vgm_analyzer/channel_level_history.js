@@ -25,7 +25,7 @@ export function mountChannelLevelHistory(root,voices,title,metric,makeCursor) {
     if(drawn===result.end)return;
     drawn=result.end;status.textContent='';panel.hidden=false;
     rows.forEach(({caption,plot,name},ch)=>{
-      caption.textContent=name+' · '+metric+' '+result.levels[ch];
+      caption.textContent=name+' · '+(result.modes?.[ch] ?? metric)+' '+result.levels[ch];
       drawSampleWindow(plot,result.rings[ch],result.end);
     });
   }};
