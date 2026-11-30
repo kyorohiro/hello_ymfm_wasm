@@ -128,9 +128,9 @@
       #synthMainColumn { min-width:0; }
       .synth-editor[hidden] { display:none; }
       #synthExpandedTabsSlot[hidden] { display:none; }
-      #synthExpandedVolumeSlot { display:flex; justify-content:flex-end; margin-bottom:10px; }
+      #synthExpandedVolumeSlot { grid-column:1 / -1; justify-self:end; }
       #synthExpandedVolumeSlot[hidden] { display:none; }
-      .synth-workspace-actions { display:flex; flex-wrap:wrap; align-items:center; justify-content:flex-end; gap:8px; }
+      .synth-workspace-actions { display:grid; grid-template-columns:auto auto; justify-content:end; align-items:center; justify-items:end; gap:4px 8px; margin-left:auto; }
       .synth-workspace-switch { display:inline-flex; }
       .synth-workspace-switch .toolbar-button { border-radius:0; }
       .synth-workspace-switch .toolbar-button:first-child { border-radius:999px 0 0 999px; }
@@ -1526,6 +1526,7 @@
               <button id="synthWorkspaceCodeButton" class="toolbar-button" type="button" aria-pressed="false" aria-controls="synthExpandedCodeSlot" title="Open the Code workspace beside Files">Code</button>
               <button id="synthWorkspaceSynthButton" class="toolbar-button" type="button" aria-pressed="true" aria-controls="synthMainColumn" title="Return to the Synth layout without stopping Code">Synth</button>
             </div>
+            <div id="synthExpandedVolumeSlot" hidden></div>
           </div>
         </div>
         <div id="synthWorkspace" class="synth-workspace">
@@ -1550,7 +1551,6 @@
             <p id="synthFileSelectionInfo" class="synth-files-caption">Choose an instrument or JavaScript file to edit. Other files stay in the Cassette.</p>
           </aside>
           <div id="synthMainColumn">
-          <div id="synthExpandedVolumeSlot" hidden></div>
           <div id="synthExpandedTabsSlot" hidden></div>
           <div class="synth-editor">
             <p id="presetImportError" class="preset-import-error" role="alert" hidden></p>
