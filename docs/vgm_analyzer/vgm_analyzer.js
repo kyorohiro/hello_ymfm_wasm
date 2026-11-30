@@ -761,6 +761,8 @@ const segaPcmChannelMutes = Array(16).fill(false);
 let hasSegaPcmVoices = false;
 const rf5c164ChannelMutes = Array(8).fill(false);
 const ssgChannelMutes = [false, false, false];
+const oki6295VoiceMutes = Array(4).fill(false);
+const oki6295VoiceLabels = ['Voice 1','Voice 2','Voice 3','Voice 4'];
 const psgChannelMutes = [false, false, false, false];
 // Without the rhythm ROM, decoding its all-zero sample stream is audible
 // noise, not silence (see YM2608_RHYTHM_ROM_WARNING) - force the source
@@ -991,6 +993,7 @@ function renderMonitorToggles() {
           append(toggle,label);
         });
       }
+      if (part.kind === 'okim6295') addChannels(oki6295VoiceMutes,'oki6295-voice',oki6295VoiceLabels);
       if (psg) addChannels(psg.mutes,'dual-psg-channel',['CH1','CH2','CH3','CH4 Noise']);
       if (part.kind === 'ym3438') addChannels(ym3438ChannelMutes,'ym3438-channel');
       if (arcadeChannelMutes.has(part.id)) addChannels(arcadeChannelMutes.get(part.id),'arcade-channel');
@@ -1071,6 +1074,13 @@ function renderMonitorToggles() {
     button.textContent = source.label;
     button.setAttribute("aria-pressed", String(!muted));
     button.setAttribute("data-monitor-toggle-kind", source.key);
+    if (source.key === 'oki6295') {
+      button.textContent = 'All';
+      button.setAttribute('aria-label','OKIM6295 All');
+      append(button,'OKIM6295');
+      appendChannelToggles(oki6295VoiceMutes,'oki6295-voice',oki6295VoiceLabels,'OKIM6295');
+      continue;
+    }
     append(button,({psg:"Sega PSG",pcm:"RF5C164",pwm:"PWM",oki:"OKIM6258",oki6295:"OKIM6295",msm5205:"MSM5205",segapcm:"Sega PCM"})[source.key]);
   }
 
@@ -1172,8 +1182,9 @@ function ensureMonitorToggleHandler() {
       flushPendingAudio();
       return;
     }
-    if (['ym3438-channel','rf5c68-channel','rf5c164-channel','segapcm-channel','ssg-channel','psg-channel','adpcm-a-channel'].includes(kind)) {
+    if (['oki6295-voice','ym3438-channel','rf5c68-channel','rf5c164-channel','segapcm-channel','ssg-channel','psg-channel','adpcm-a-channel'].includes(kind)) {
       const channelControls = {
+        'oki6295-voice':[oki6295VoiceMutes,'setOki6295VoiceMuted'],
         'ym3438-channel':[ym3438ChannelMutes,'setYm3438ChannelMuted'],
         'rf5c68-channel':[rf5c68ChannelMutes,'setRf5c68ChannelMuted'],
         'segapcm-channel':[segaPcmChannelMutes,'setSegaPcmChannelMuted'],
@@ -3208,6 +3219,7 @@ async function ensurePlaybackReady(vgm) {
     ym3438ChannelMutes.forEach((muted,ch) => engine.setYm3438ChannelMuted(ch,muted));
   }
   for (const [id,mutes] of arcadeChannelMutes) mutes.forEach((muted,ch) => engine.setPartChannelMuted(id,ch,muted));
+  if (noteishHeader?.okim6295Clock) oki6295VoiceMutes.forEach((muted,ch) => engine.setOki6295VoiceMuted(ch,muted));
   if (noteishHeader?.rf5c68Clock)rf5c68ChannelMutes.forEach((muted,ch)=>engine.setRf5c68ChannelMuted(ch,muted));
   if (hasSegaPcmVoices && engine.setSegaPcmChannelMuted) segaPcmChannelMutes.forEach((muted,ch) => engine.setSegaPcmChannelMuted(ch,muted));
   if (currentChipKind === 'ym2612' && currentHasPcm) rf5c164ChannelMutes.forEach((muted,index) => engine.setRf5c164ChannelMuted(index,muted));

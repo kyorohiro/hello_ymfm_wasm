@@ -25,6 +25,7 @@ export class Oki6295AudioEngine {
   getMasterVolume(){return this.volume;}
   /** @param {boolean} v */
   setOki6295Muted(v){this.muted=Boolean(v);}
+  setOki6295VoiceMuted(voice, muted) { this.setVoiceMuted(voice, muted); }
   setVoiceMuted(voice, muted) {
     if (!Number.isInteger(voice) || voice < 0 || voice >= 4) throw new RangeError('Invalid OKIM6295 voice');
     this.voiceMutes[voice] = Boolean(muted);
@@ -148,6 +149,7 @@ export function attachOki6295(engine,oki){
   engine.loadOki6295Rom=(data,offset,size)=>oki.loadOki6295Rom(data,offset,size);
   engine.clearOki6295Rom=()=>oki.clearOki6295Rom();
   engine.setOki6295Muted=v=>oki.setOki6295Muted(v);
+  engine.setOki6295VoiceMuted=oki.setVoiceMuted.bind(oki);
   // An OPM-only snapshot would lose ADPCM voices, bank and divider phase.
   engine.supportsState=()=>false;
   engine.processFrames=frames=>{

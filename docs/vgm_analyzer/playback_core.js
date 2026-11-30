@@ -312,6 +312,9 @@ class HeaderMixedAudioEngine extends MultiChipAudioEngine {
     const {engine} = this.entries.get(partId+':0');
     (engine.mixerEngine ?? engine).setChannelMuted(channel, muted);
   }
+  setOki6295VoiceMuted(ch, muted) {
+    this.entries.get('okim6295:0').engine.setOki6295VoiceMuted(ch, muted);
+  }
   setRf5c68ChannelMuted(ch,muted){this.entries.get('rf5c68:0').engine.setChannelMuted(ch,muted);}
   setFmChannelMuted(index,ch,muted) {
     const fm = this.fmInstances[index];
@@ -543,6 +546,8 @@ export function playbackMuteControls(configuration) {
     if (configuration.parts.some(part => part.kind === 'ym3438')) {
       for (let ch = 0; ch < 6; ch++) controls.push({id:'ym3438-ch-'+(ch+1),method:'setYm3438ChannelMuted',args:[ch]});
     }
+    if(configuration.header.okim6295Clock)for(let ch=0;ch<4;ch++)
+      controls.push({id:'okim6295-voice-'+(ch+1),method:'setOki6295VoiceMuted',args:[ch]});
     if(configuration.header.rf5c68Clock)for(let ch=0;ch<8;ch++)
       controls.push({id:'rf5c68-ch-'+(ch+1),method:'setRf5c68ChannelMuted',args:[ch]});
     return controls;
@@ -562,7 +567,7 @@ export function playbackMuteControls(configuration) {
   if(['ym2203','ym2608','ym2610'].includes(kind))add('ssg','setSsgMuted');
   if(['ym2608','ym2610'].includes(kind)){add(kind==='ym2608'?'rhythm':'adpcm-a','setRhythmMuted');add('adpcm-b','setAdpcmBMuted');}
   if(kind==='y8950')add('y8950-adpcm','setAdpcmMuted');
-  if(h.okim6295Clock)add('okim6295','setOki6295Muted');
+  if(h.okim6295Clock){add('okim6295','setOki6295Muted');channels('okim6295-voice',4,'setOki6295VoiceMuted');}
   if(h.okim6258Clock)add('okim6258','setOkiMuted');
   if(h.msm5205Clock)add('msm5205','setMsm5205Muted');
   if(h.segaPcmClock && ['segapcm','ym2151'].includes(kind)){add('segapcm','setSegaPcmMuted');channels('segapcm-ch',16,'setSegaPcmChannelMuted');}

@@ -138,6 +138,32 @@ try {
     await stop.click();
     console.log(chip+' two-tone dock mutes and restored output passed');
   }
+  // The same four voice controls work with and without the CPS-1 FM chip.
+  for (const fmClock of [0,3579545]) {
+    const header = Buffer.alloc(256);
+    header.write('Vgm '); header.writeUInt32LE(0x171,8); header.writeUInt32LE(204,0x34);
+    header.writeUInt32LE(fmClock,0x30); header.writeUInt32LE(1000000,0x98);
+    const wave = Buffer.alloc(8192,0x17);
+    wave.set([0,4,0,0,31,255]);
+    const block = Buffer.alloc(15);
+    block.set([0x67,0x66,0x8b]); block.writeUInt32LE(wave.length+8,3); block.writeUInt32LE(wave.length,7);
+    const bytes = Buffer.concat([header,block,wave,Buffer.from([0xb8,0,128,0xb8,0,0xf0,0x61,255,255,0x66])]);
+    bytes.writeUInt32LE(bytes.length-4,4);
+    const name = fmClock ? 'cps1-voices.vgm' : 'oki-voices.vgm';
+    await page.locator('#fileInput').setInputFiles({name,mimeType:'application/octet-stream',buffer:bytes});
+    await page.locator('#status').filter({hasText:'Parsed '+name}).waitFor({state:'attached'});
+    const voices = page.locator('#dockChannels [data-monitor-toggle-kind="oki6295-voice"]');
+    assert.equal(await voices.count(),4);
+    await play.click();
+    await voices.nth(1).click();
+    assert.equal(await voices.nth(1).getAttribute('aria-pressed'),'false');
+    const all = page.locator('#dockChannels [aria-label="OKIM6295 All"]');
+    await all.click(); await all.click();
+    assert.equal(await voices.nth(1).getAttribute('aria-pressed'),'false');
+    await voices.nth(1).click();
+    assert.equal(await voices.nth(1).getAttribute('aria-pressed'),'true');
+    await stop.click();
+  }
   await page.locator('#dockChannels > summary').click();
   const ssf = createScspSsfPlaybackFixture(), psf = createPsfPlaybackFixture();
   const elapsed = await page.evaluate(async ({image,prefix}) => {

@@ -148,3 +148,30 @@ test('voice mute isolates the mix while decoder position and busy bits advance',
     assert.equal(mix.readStatus(),0xf0);
   }
 });
+
+test('Analyzer WAV keeps exactly the selected OKIM6295 voices, standalone and with YM2151', async()=>{
+  const {renderVgmToWav}=await import('../../docs/vgm_analyzer/vgm_wav.js');
+  for(const fm of [0,3579545]){
+    const wav=async(mask,mutes)=>{
+      const triggers=[];
+      for(let ch=0;ch<4;ch++) if(mask & (1<<ch)) triggers.push(0xb8,0,128,0xb8,0,(16<<ch)|ch);
+      const bytes=file([...block(),...triggers,0x61,255,127,0x66],{fm});
+      const vgm=new Ym2612VGM(bytes);
+      const chip=await createPlaybackEngine(vgm,{getFactory:getNodePlaybackFactory});
+      try {
+        const player=new VgmPlayer(chip);
+        player.load(bytes);
+        applyPlaybackMutes(chip,selectPlaybackConfiguration(vgm),mutes);
+        player.play();
+        return (await renderVgmToWav(player,{maxSeconds:.02})).bytes.slice(44);
+      } finally {chip.dispose();}
+    };
+    const ids=Array.from({length:4},(_,i)=>'okim6295-voice-'+(i+1));
+    for(let i=0;i<4;i++){
+      const expected=await wav(1<<i,[]);
+      assert.ok(expected.some(v=>v!==0));
+      assert.deepEqual(await wav(15,ids.filter((_,j)=>j!==i)),expected);
+    }
+    assert.ok((await wav(15,ids)).every(v=>v===0));
+  }
+});
