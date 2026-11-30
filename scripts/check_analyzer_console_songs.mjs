@@ -1183,6 +1183,33 @@ try {
     console.log('Dual Sega PSG noise attenuation and independent tone history follow playback and paused seeks');
   }
   {
+    const header=Buffer.alloc(256),wait=Array(60).fill(0x62);
+    header.write('Vgm ');header.writeUInt32LE(0x171,8);header.writeUInt32LE(0xcc,0x34);
+    header.writeUInt32LE(4194304,0x80);header.writeUInt32LE(4*44100,0x18);
+    const w=(r,v)=>[0xb3,r,v];
+    const commands=[...w(22,128),...w(20,119),...w(21,170),...w(6,128),...w(7,128),...w(8,180),...w(9,134),
+      ...w(17,241),...w(18,35),...w(19,128),...wait,...w(19,128),...wait,...wait,...wait,0x66];
+    const buffer=Buffer.concat([header,Buffer.from(commands)]);buffer.writeUInt32LE(buffer.length-4,4);
+    await page.locator('#fileInput').setInputFiles({name:'dmg-envelope-retrigger.vgm',mimeType:'application/octet-stream',buffer});
+    await page.locator('#operatorInfoTab').click();
+    const toggle=page.getByRole('checkbox',{name:/Show envelope history/});
+    assert.equal(await toggle.isChecked(),false);await toggle.check();
+    const noise=page.locator('canvas[aria-label="CH4 Noise envelope history"]');
+    const label=noise.locator('..').locator('span');
+    await play.click();await label.filter({hasText:'CH4 Noise · Envelope 0'}).waitFor();
+    await page.waitForFunction(()=>/Envelope [1-9]/.test(document.querySelector('canvas[aria-label="CH4 Noise envelope history"]').parentNode.textContent));
+    await pause.click();
+    for(const [seconds,value,mid] of [[1.1,9,12],[.5,0,0],[.1,9,12]]){
+      await movePosition(seconds);
+      await label.filter({hasText:'CH4 Noise · Envelope '+value}).waitFor();
+      const y=Math.floor(16-Math.fround(2*mid/15-1)*15);
+      assert(await noise.evaluate((p,y)=>p.getContext('2d').getImageData(128,y,1,1).data[0]===165,y));
+      assert(await page.getByText('CH2 Pulse · Envelope 8',{exact:true}).isVisible());
+    }
+    await toggle.uncheck();assert(await noise.isHidden());await stop.click();
+    console.log('DMG noise envelope decay and retrigger follow playback and paused seeks with CH2 held');
+  }
+  {
     const upload = amplitude => [0x67,0x66,0xc1,5,0,0,0,0,0x35,amplitude,amplitude,0xff];
     const commands = [...upload(0x88),0xb1,7,0xc2,0xb1,0,0xff,0xb1,6,0x35,0xb1,5,0x35,0xb1,3,8,0xb1,1,0xa4,0xb1,8,0xfb,
       ...Array(120).fill(0x62),0xb1,8,0xff,...upload(0xe0),0xb1,8,0xfb,...Array(180).fill(0x62),0x66];

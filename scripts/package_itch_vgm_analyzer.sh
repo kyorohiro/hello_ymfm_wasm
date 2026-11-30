@@ -92,6 +92,8 @@ opn_adpcm_a_waves.js
 opn_channel_mutes.js
 psg_monitor.js
 psg_volume_history.js
+channel_level_history.js
+gameboy_envelope_history.js
 rf5c164_monitor.js
 source_mutes.js
 msx_mutes.js

@@ -58,6 +58,7 @@ import {exportOpm, extractOpmPatches} from './opm_export.js?v=pokey-vgm-1';
 import {createOpmNoteTracker} from './opm_notes.js?v=pokey-vgm-1';
 import {mountOpmMonitor, observeOpmEngine} from './opm_monitor.js?v=channel-list-1';
 import { msxMuteControls, applyMsxMute } from './msx_mutes.js';
+import {mountDmgEnvelopeHistory} from './gameboy_envelope_history.js';
 import {mountPsgVolumeHistory} from './psg_volume_history.js';
 import {createOpnEnvelopeCursor} from './opn_ssg_envelope.js';
 import {mountAy8910Monitor,mountAyEnvelope} from './ay8910_monitor.js?v=shared-envelope-1';
@@ -4935,6 +4936,11 @@ function configureChipMonitorTabs(vgm) {
   const add = (label, ...monitors) => addMonitorTab(chipMonitorTabs, chipMonitorPanels, 'chipMonitor', label, ...monitors);
   for (const monitor of cursorMonitors) monitor.dispose?.();
   cursorMonitors = [];
+  function dmgHistory(chipIndex=0) {
+    const root=document.createElement('section');
+    cursorMonitors.push(mountDmgEnvelopeHistory(root,currentBuffer,chipIndex));
+    return root;
+  }
   function psgHistory(chipIndex=0) {
     const root=document.createElement('section');
     cursorMonitors.push(mountPsgVolumeHistory(root,currentBuffer,chipIndex));
@@ -5033,7 +5039,7 @@ function configureChipMonitorTabs(vgm) {
   });
   if (kind === 'mixed') dualDmg.forEach((dmg,index) => {
     const panel = document.createElement('div');
-    const tab = add('Game Boy DMG ' + (index+1),panel);
+    const tab = add('Game Boy DMG ' + (index+1),panel,dmgHistory(index));
     tab.addEventListener('click',() => {
       inspectedPsg = null;
       inspectedDmg = index;
@@ -5047,7 +5053,7 @@ function configureChipMonitorTabs(vgm) {
     qsoundMonitor.load(currentBuffer);
     add('QSound',qsoundMonitorRoot);
   }
-  if (kind === 'gameboy') add('Game Boy DMG', gameboy);
+  if (kind === 'gameboy') add('Game Boy DMG', gameboy,dmgHistory());
   if (kind === 'ym2151') add(noteishHeader.ym2151Clock & 0x80000000 ? 'YM2164' : 'YM2151', opmMonitorRoot);
   if (has('okim6295') && !(noteishHeader.okim6295Clock & 0x40000000)) {
     okiMonitor.load(currentBuffer);

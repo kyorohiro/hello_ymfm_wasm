@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createPsgMonitor,applyPsgWrite} from './psg_monitor.js';
 import {createStreamMonitorCursor} from './stream_monitor_cursor.js';
-import {drawSampleWindow} from './sample_window.js';
+import {mountChannelLevelHistory} from './channel_level_history.js';
 
 const frames = 4410;
 const voices = ['Tone 1','Tone 2','Tone 3','Noise'];
@@ -29,36 +29,10 @@ export function createPsgVolumeCursor(buffer,chipIndex=0) {
         if(first<count) ring.fill(height,0,count-first);
       });
     },
-    snapshot:end=>({rings,end,registers:state.registers}),
+    snapshot:end=>({rings,end,levels:voices.map((_,i)=>state.registers[2*i+1])}),
   });
 }
 
 export function mountPsgVolumeHistory(root,buffer,chipIndex) {
-  const label=document.createElement('label'), toggle=document.createElement('input');
-  toggle.type='checkbox';label.append(toggle,' Show volume history · last 100 ms');
-  const panel=document.createElement('div'), status=document.createElement('small');
-  panel.hidden=true;root.append(label,status,panel);
-  const rows=voices.map(name=>{
-    const row=document.createElement('div'), caption=document.createElement('span'), plot=document.createElement('canvas');
-    plot.width=256;plot.height=32;plot.style.maxWidth='100%';
-    plot.setAttribute('aria-label',name+' attenuation history');
-    row.append(caption,document.createElement('br'),plot);panel.append(row);
-    return {caption,plot,name};
-  });
-  let cursor,drawn;
-  toggle.onchange=()=>{
-    cursor=toggle.checked?createPsgVolumeCursor(buffer,chipIndex):null;
-    drawn=undefined;panel.hidden=true;status.textContent='';
-  };
-  return {root,render(position,looping){
-    if(!cursor)return;
-    const result=cursor.read(Math.max(0,Math.floor(position)),looping);
-    if(!result){panel.hidden=true;drawn=undefined;status.textContent=' Reading PSG commands…';return;}
-    if(drawn===result.end)return;
-    drawn=result.end;status.textContent='';panel.hidden=false;
-    rows.forEach(({caption,plot,name},ch)=>{
-      caption.textContent=name+' · Attenuation '+result.registers[2*ch+1];
-      drawSampleWindow(plot,result.rings[ch],result.end);
-    });
-  }};
+  return mountChannelLevelHistory(root,voices,'Show volume history','Attenuation',()=>createPsgVolumeCursor(buffer,chipIndex));
 }
