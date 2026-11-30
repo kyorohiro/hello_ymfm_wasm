@@ -19,14 +19,14 @@ for (const [directory, files] of Object.entries({
   'synth-spu':'psf_song_preview.js psf_song_source.js psf_playback_core.js psf_live_snapshot.js psf_song_interaction.js spu_synth_levels.js',
   playground:'playground_ps1_psf.js playground_ps1_vab.js',
   synth:'synth_code_output.js',
-  'synth-vsu':'audio.js vgm.js worklet.js vsu.js vsu.wasm ch5.js envelope.js timed-processor.js timed-operations.js vgm-transport.js vgm-seek.js vgm-seek-client.js vgm-seek-worker.js',
+  'synth-vsu':'vgm-presets.js vgm-presets-worker.js patch.js capture.js auto-source.js audio.js vgm.js worklet.js vsu.js vsu.wasm ch5.js envelope.js timed-processor.js timed-operations.js vgm-transport.js vgm-seek.js vgm-seek-client.js vgm-seek-worker.js',
   js:'sid_rsid.js sid_psid.js sid_waveforms.js scsp.js soundchip_pitch.js register_timed_processor.js register_plan_validation.js playground_performance_queue.js',
   generated:'sid-analyzer sid-rsid sid-player sid8580-machine scsp_wasm.js scsp_wasm.wasm psf-player scsp-ssf',
 })) {
   await mkdir(join(stage,directory),{recursive:true});
   for (const file of files.split(' ')) await cp(join(root,'docs',directory,file),join(stage,directory,file),{recursive:true});
 }
-for (const name of ['console_songs.js','console_wav_worker.js','sid_song.js','vsu_voice_view.js','vsu_song_worker.js','scsp_slot_view.js']) {
+for (const name of ['console_songs.js','console_wav_worker.js','sid_song.js','vsu_voice_view.js','vsu_instruments.js','vsu_song_worker.js','scsp_slot_view.js']) {
   const entry = join(stage,name);
   await writeFile(entry,(await readFile(entry,'utf8')).replaceAll("from '../","from './").replaceAll("new URL('../","new URL('./"));
 }

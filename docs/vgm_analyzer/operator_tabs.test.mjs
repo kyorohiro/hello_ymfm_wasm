@@ -9,7 +9,7 @@ function setup(chip) {
  const elements=new Map(),getElementById=id=>{if(!elements.has(id))elements.set(id,node());return elements.get(id);};
  // Console players share the SoundChip tab but are inactive for VGM tracks.
  const ctx={
-  isOpl,songPlayer:null,hasConsoleSoundChipView:()=>false,refreshSidVoice(){},vsuVoiceView:{show(){}},vsuNotes:{show(){}},
+  isOpl,songPlayer:null,hasConsoleSoundChipView:()=>false,refreshSidVoice(){},vsuVoiceView:{show(){}},vsuNotes:{show(){}},vsuInstruments:{show(){}},
   spcView:{active:false,setVoiceVisible(value){this.voiceVisible=value;},setVisible(value){this.visible=value;}},
   spcNoteish:{setVisible(value){this.visible=value;}},spcPanel:node(),musicSheet:undefined,
   OPM_TFI_NOTICE:'Approximate conversion',currentBuffer:new Uint8Array(1),midiExportAvailable:true,

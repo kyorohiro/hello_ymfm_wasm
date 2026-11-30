@@ -107,7 +107,7 @@ export function scanVsuVgmPresets(core, plan, { limit = MAX_VSU_VGM_PRESETS } = 
       if (keys.has(key)) continue;
       keys.add(key);
       const { patch } = captureVsuVoice(base, voice);
-      presets.push({ channel, patch: { ...patch, preferredChannel: channel } });
+      presets.push({ channel, firstTick: tick, waveBank: voice.waveBank, patch: { ...patch, preferredChannel: channel } });
       if (presets.length === limit) return presets;
     }
   }

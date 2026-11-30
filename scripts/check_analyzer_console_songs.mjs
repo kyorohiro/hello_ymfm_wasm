@@ -496,7 +496,10 @@ try {
   write(0x150,0x80);
   write(0x155,0x50); // CH6 noise tap 5.
   // Short opening chord, followed by isolated CH1 for the mixer audition.
-  writes.push(0x61,0x00,0x40);
+  writes.push(0x61,0x00,0x10);
+  write(0x152,0x40);
+  write(0x150,0x80);
+  writes.push(0x61,0x00,0x30);
   write(0x110,0);
   write(0x150,0);
   writes.push(0x61,0xff,0xbf);
@@ -1793,7 +1796,8 @@ try {
   await page.locator('#fileInput').setInputFiles({name:'original-vsu.vgm',mimeType:'application/octet-stream',buffer:vsu});
   await page.waitForFunction(() => document.querySelector('#parsedOutputTab').ariaSelected === 'true' && !document.querySelector('#playButton').disabled);
   assert.ok(await page.locator('#noteishTab').isEnabled());
-  for (const id of ['sheetMusicTab','tfiInfoTab','sampleExplorerTab']) {
+  assert.ok(await page.locator('#tfiInfoTab').isEnabled());
+  for (const id of ['sheetMusicTab','sampleExplorerTab']) {
     assert.ok(await page.locator('#'+id).isDisabled(), 'VSU: '+id);
   }
   assert.equal(await page.locator('#parsedOutputTab').getAttribute('aria-selected'),'true');
@@ -1870,7 +1874,19 @@ try {
   await views.getByRole('button',{name:'Live',exact:true}).click();
   await vsuNotes.nth(5).filter({hasText:'Noise'}).waitFor();
   assert.deepEqual(await vsuNotes.allTextContents(),chord);
-  console.log('VSU song timeline click pauses playback and restores Live chord and CH5 modulation');
+  await page.locator('#tfiInfoTab').click();
+  const instruments = page.locator('#vsuInstrumentPanel');
+  await instruments.getByRole('button',{name:'Inspect CH6 at 0.093 s'}).click();
+  await vsuPanel.getByText('Noise tap',{exact:true}).waitFor();
+  assert.equal(await vsuPanel.getByText('Frequency register',{exact:true}).evaluate(dt => dt.nextElementSibling.textContent),'64');
+  assert.equal(await vsuPanel.getByRole('button',{name:'CH6',exact:true}).getAttribute('aria-pressed'),'true');
+  await page.locator('#tfiInfoTab').click();
+  await instruments.getByRole('button',{name:'Inspect CH1 at 0.000 s'}).waitFor();
+  await page.locator('#noteishTab').click();
+  await views.getByRole('button',{name:'Song Timeline'}).click();
+  await chart.waitFor();
+  assert.equal(await views.locator('input[type=range]').inputValue(),'4096');
+  console.log('VSU Instrument first trigger, SoundChip channel and Song Timeline verified');
   await page.locator('#playlistTab').click();
   await stop.click();
   await checkConsoleMixer(6);

@@ -49,6 +49,7 @@ test('progresses hardware intervals and ignores wave RAM writes while a channel 
     write(300, 0, 'INT', 0xa0),
   ];
   const tones = scanVsuVgmPresets(chip(), plan(events));
+  assert.deepEqual(tones.map(tone => [tone.firstTick, tone.waveBank]), [[0,0],[300,0]]);
   assert.deepEqual(tones.map(tone => waveform(tone, 0)[0]), [13, 33]);
 });
 

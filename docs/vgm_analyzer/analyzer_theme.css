@@ -431,3 +431,9 @@ pre { border: 1px solid var(--line); border-radius: 7px; background: #fffaf1; co
 .vsu-timeline-channels button { display: block; height: 40px; padding: 0 .25em; font: inherit; line-height: normal; }
 .vsu-timeline-channels button[aria-pressed="true"] { background: var(--red-enamel); color: white; }
 #vsuNotesPanel [data-selected-row] { position: absolute; left: 0; right: 0; height: 40px; box-sizing: border-box; border: 2px solid var(--accent-dark); pointer-events: none; }
+
+#vsuInstrumentPanel table { border-collapse: collapse; width: 100%; }
+#vsuInstrumentPanel :is(th, td) { text-align: left; padding: .3em; border-bottom: 1px solid var(--line); }
+#vsuInstrumentPanel canvas { width: min(128px, 100%); vertical-align: middle; }
+#vsuInstrumentPanel tbody tr { cursor: pointer; }
+#vsuInstrumentPanel tbody tr:is(:hover, :focus-within) { background: #f5ede2; }
