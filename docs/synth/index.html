@@ -1050,7 +1050,36 @@
       #synthCodeEditor { display:block; width:100%; min-height:280px; height:320px; resize:vertical; padding:14px; border:0; border-radius:0; box-sizing:border-box; color:#dcebe5; background:#111b1c; font:13px/1.6 ui-monospace,SFMono-Regular,Consolas,monospace; tab-size:2; }
       #synthCodeEditorHost { height:320px; min-width:0; }
       #synthCodeEditorHost:not([data-ready="true"]) { display:none; }
-      #synthExpandedCodeSlot #synthCodeEditor, #synthExpandedCodeSlot #synthCodeEditorHost { height:clamp(360px, calc(100dvh - 330px), 1000px); }
+      main:has(.is-code-expanded) { height:100dvh; }
+      main:has(.is-code-expanded) > .panel {
+        height:100%; display:grid; grid-template-rows:auto minmax(0,1fr);
+      }
+      .synth-workspace.is-code-expanded {
+        min-height:0; align-items:stretch; grid-template-rows:minmax(0,1fr);
+      }
+      .is-code-expanded #synthFilesPanel { min-height:0; overflow:auto; }
+      .is-code-expanded #synthFilesTree { max-height:none; overflow:visible; }
+      .is-code-expanded #synthMainColumn {
+        min-height:0; display:flex; flex-direction:column; overflow:auto;
+      }
+      .is-code-expanded #synthMainColumn > * { flex:none; }
+      .is-code-expanded #synthExpandedCodeSlot:has(#synthCodePanel:not([hidden])) {
+        flex:1; min-height:0; display:flex; flex-direction:column;
+      }
+      #synthExpandedCodeSlot #synthInputSection:has(#synthCodePanel:not([hidden])),
+      #synthExpandedCodeSlot #synthCodePanel:not([hidden]) {
+        flex:1; min-height:0; display:flex; flex-direction:column;
+      }
+      #synthExpandedCodeSlot .synth-code-editor-wrap { flex:1; min-height:0; }
+      #synthExpandedCodeSlot #synthCodeEditor, #synthExpandedCodeSlot #synthCodeEditorHost {
+        height:100%; min-height:0; resize:none;
+      }
+      #synthExpandedCodeSlot .synth-code-log { max-height:min(130px,20%); }
+      @media(max-width:850px) {
+        .synth-workspace.is-code-expanded.has-files {
+          grid-template-rows:fit-content(24dvh) minmax(0,1fr);
+        }
+      }
       .synth-code-note { color:#9ab6ad; font-size:.66rem; line-height:1.5; margin:6px 0; }
       .synth-code-log { white-space:pre-wrap; overflow-wrap:anywhere; max-height:130px; overflow:auto; margin:8px 0 0; padding:8px 10px; border:1px solid #2e4943; border-radius:8px; color:#b9d3c8; background:#101818; font:12px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace; }
       .synth-code-log:empty { display:none; }
