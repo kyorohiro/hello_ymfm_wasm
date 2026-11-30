@@ -151,6 +151,7 @@ function setLoadProgress(owner, message = '') {
   indicator.hidden = !message;
 }
 function clearSong() {
+  vsuMidiJob?.abort();
   setLoadProgress('song');
   const previous = songPlayer;
   songPlayer = null;
@@ -338,6 +339,8 @@ const notesDialogCloseButton = document.getElementById("notesDialogCloseButton")
 
 let currentBuffer = null;
 let spcScoreSource = null, spcScore = null, midiPreparedSource = null;
+let vsuMidiJob = null;
+function midiSource() {return songPlayer?.timelinePlan ?? scoreExportSource();}
 function scoreExportSource() {return spcView.active ? spcScore : currentBuffer;}
 function scoreExportBuffer() {return spcView.active ? spcScoreSource : currentBuffer;}
 function scoreExportAvailable() {
@@ -3362,7 +3365,7 @@ function updatePlaybackButtons(state = {}) {
   exportTab.disabled = !(currentBuffer || songPlayer?.exportWav || spcView.active);
   const scoreSource=scoreExportSource();
   musicSheet?.updateTrack();
-  if(midiPreparedSource&&midiPreparedSource!==scoreSource){midiPreparedSource=null;if(midiExportDialog.open)midiExportDialog.close();}
+  if(midiPreparedSource&&midiPreparedSource!==midiSource()){midiPreparedSource=null;if(midiExportDialog.open)midiExportDialog.close();}
   if(lilyPondSource&&lilyPondSource!==scoreSource){lilyPondSource=null;lilyPondPrepared=null;if(lilyPondExportDialog.open)lilyPondExportDialog.close();}
   for(const button of document.querySelectorAll('[data-score-groups]'))button.disabled=spcView.active&&!spcScore;
   if (spcView.active) {
@@ -3396,7 +3399,7 @@ function updatePlaybackButtons(state = {}) {
   playbackSeek.disabled = !hasBuffer || Number(playbackSeek.max) <= 0 || Boolean(timelineSeekController);
   updateSeekPosition();
   exportMmlButton.disabled = !hasBuffer || (!opmExport && (currentChipKind==='mixed' || !(currentChipKind === "ay8910" || currentChipKind === "ym2413" || ["ym2612", "ym2203", "ym2608", "ym2610"].includes(midiChipKind(noteishHeader)))));
-  exportMidiButton.disabled = !hasBuffer || !midiExportAvailable;
+  exportMidiButton.disabled = songPlayer?.timelinePlan ? !!vsuMidiJob : !hasBuffer || !midiExportAvailable;
   exportMidiButton.title='Base-pitch notes with Pitch Bend and original timing; original timbres are not reproduced.';
   exportLilyPondButton.title='Editable reference transcription: semitone pitches, 1/16 grid, assumed 4/4.';
   const playing = Boolean(state.playing);
@@ -5625,6 +5628,14 @@ mmlFormatDialog.querySelector("form").addEventListener("submit", (event) => {
 });
 
 exportMidiButton.addEventListener("click", () => {
+  if (songPlayer?.timelinePlan) {
+    if (vsuMidiJob) return;
+    if (midiPreparedSource !== midiSource()) midiBpmInput.value = '120';
+    midiPreparedSource = midiSource();
+    document.getElementById('midiBpmHelp').textContent = 'VSU CH1–5 with pitch bends. BPM sets the beat grid. CH6 noise is omitted.';
+    midiExportDialog.showModal();
+    return;
+  }
   if (!scoreExportAvailable()) return;
   try {
     midiPreparedSource=scoreExportSource();
@@ -5633,13 +5644,37 @@ exportMidiButton.addEventListener("click", () => {
   } catch (error) { setStatus(`Tempo analysis failed: ${error.message}`); }
 });
 
-midiExportDialog.querySelector("form").addEventListener("submit", (event) => {
+function renderVsuMidi(plan, options, signal) {
+  const worker = new Worker(new URL('./vsu_song_worker.js', import.meta.url), {type:'module'});
+  return new Promise((resolve, reject) => {
+    const abort = () => reject(signal.reason);
+    signal.addEventListener('abort', abort, {once:true});
+    worker.onerror = event => reject(new Error(event.message || 'VSU MIDI worker failed.'));
+    worker.onmessage = ({data}) => {
+      if (data.error) reject(new Error(data.error));
+      else if (data.result) resolve(data.result);
+      else setLoadProgress('vsu-midi', 'Preparing VSU MIDI… ' + Math.floor(data.progress * 100) + '%');
+    };
+    worker.postMessage({plan, midi:options});
+  }).finally(() => worker.terminate());
+}
+
+midiExportDialog.querySelector("form").addEventListener("submit", async (event) => {
   if (event.submitter?.value !== "export") return;
-  if (!scoreExportAvailable() || !midiBpmInput.reportValidity()) {event.preventDefault();return;}
+  const vsu = songPlayer?.timelinePlan;
+  if ((!vsu && !scoreExportAvailable()) || vsuMidiJob || !midiBpmInput.reportValidity()) {event.preventDefault();return;}
+  let job;
   try {
-    if(!midiPreparedSource||midiPreparedSource!==scoreExportSource())throw new Error('Reopen MIDI export for the current analysis');
+    if(!midiPreparedSource||midiPreparedSource!==midiSource())throw new Error('Reopen MIDI export for the current analysis');
     const options={bpm:Number(midiBpmInput.value),fileName:lastLoadedFileName};
-    const result = spcView.active ? exportNoteAnalysisMidi(midiPreparedSource,options) : exportAnalysisMidi(currentBuffer,options);
+    if (vsu) {
+      vsuMidiJob = job = new AbortController();
+      exportMidiButton.disabled = true;
+      setLoadProgress('vsu-midi', 'Preparing VSU MIDI…');
+    }
+    const result = vsu ? await renderVsuMidi(vsu, options, job.signal) :
+      spcView.active ? exportNoteAnalysisMidi(midiPreparedSource,options) : exportAnalysisMidi(currentBuffer,options);
+    if (job?.signal.aborted) return;
     const url = URL.createObjectURL(new Blob([result.bytes], { type: "audio/midi" }));
     const anchor = document.createElement("a");
     anchor.href = url;
@@ -5647,7 +5682,15 @@ midiExportDialog.querySelector("form").addEventListener("submit", (event) => {
     anchor.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     setStatus(`Exported MIDI: ${result.noteCount} notes, ${result.bendCount} pitch bends, ${result.skippedNotes} omitted intervals. ${result.chipName} base-pitch notes; no grid quantization. ${spcView.active?'Analyzed SPC interval only; original BRR timbres and audible release are not reproduced.':'Noise, PCM and original timbres are omitted.'} Details are in MIDI text events.`);
-  } catch (error) { setStatus(`MIDI export failed: ${error.message}`); }
+  } catch (error) {
+    if (!job?.signal.aborted) setStatus(`MIDI export failed: ${error.message}`);
+  } finally {
+    if (job && vsuMidiJob === job) {
+      vsuMidiJob = null;
+      setLoadProgress('vsu-midi');
+      updatePlaybackButtons();
+    }
+  }
 });
 
 let wavSong, wavFilename;

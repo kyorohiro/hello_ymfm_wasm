@@ -510,6 +510,24 @@ uint32_t vsu_snapshot_pitch_history(const void *state, int16_t *output, uint32_t
     return vsu::history_size;
 }
 
+uint32_t vsu_next_gate_or_pitch_frame(const void *state, uint32_t rate) {
+    if (!state || !rate)
+        return UINT32_MAX;
+    const auto &chip = *static_cast<const vsu *>(state);
+    uint32_t clocks = UINT32_MAX;
+    for (const auto &voice : chip.channels)
+        if (voice.enabled && voice.length_left && voice.length_left < clocks)
+            clocks = voice.length_left;
+    if (chip.channels[sweep_channel].enabled && chip.sweep_left && chip.sweep_left < clocks)
+        clocks = chip.sweep_left;
+    if (clocks == UINT32_MAX)
+        return UINT32_MAX;
+    const uint64_t fraction = chip.previous_rate
+        ? static_cast<uint64_t>(chip.fraction) * rate / chip.previous_rate : 0;
+    const uint64_t frames = (static_cast<uint64_t>(clocks) * rate - fraction + clock_hz - 1) / clock_hz;
+    return frames < UINT32_MAX ? static_cast<uint32_t>(frames) : UINT32_MAX;
+}
+
 void vsu_render(void *state, float *left, float *right, uint32_t frames, uint32_t sample_rate) {
     if (state && left && right && frames && sample_rate)
         static_cast<vsu *>(state)->render(left, right, frames, sample_rate);

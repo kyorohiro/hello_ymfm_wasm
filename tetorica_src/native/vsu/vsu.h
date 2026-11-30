@@ -65,6 +65,10 @@ uint32_t vsu_snapshot_live_voice(const void *state, uint32_t channel, vsu_live_v
 /* CH5 working pitch at 0.48 ms intervals, oldest first; -1 means idle. */
 uint32_t vsu_snapshot_pitch_history(const void *state, int16_t *output, uint32_t capacity);
 
+/* Frames until the next length or CH5 effect timer expires at the current
+ * render rate. UINT32_MAX when no timer is running. */
+uint32_t vsu_next_gate_or_pitch_frame(const void *state, uint32_t rate);
+
 /* Average the held VSU stereo output over each host sample interval.
  * Output is normalized around the waveform midpoint for audition. */
 void vsu_render(void *state, float *left, float *right, uint32_t frames, uint32_t sample_rate);

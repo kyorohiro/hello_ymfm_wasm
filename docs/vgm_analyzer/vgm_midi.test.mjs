@@ -490,3 +490,22 @@ test('WonderSwan CH3 sweep in Song and SMF follows each SoundChip step with one 
     assert(Math.abs(pitch-n.midi)<0.001);
   }
 });
+
+test('VSU MIDI preserves repeated keys, hardware length expiry and held CH5 pitch bends', async () => {
+  const {readFile} = await import('node:fs/promises');
+  const {analyzeVsuNotes} = await import('./vsu_song_timeline.js');
+  const {instance} = await WebAssembly.instantiate(await readFile(new URL('../synth-vsu/vsu.wasm',import.meta.url)));
+  const plan = {durationTicks:1000, writes:Uint32Array.of(
+    0,0x400,128, 0,0x508,128, 0,0x514,0x40, 0,0x51c,0x1a, 0,0x500,128, 0,0x540,128,
+    256,0x400,0xa0
+  )};
+  const analysis = analyzeVsuNotes(instance.exports,plan);
+  assert.deepEqual(analysis.channels[0].notes.map(n=>[n.start,n.end]),[[0,256],[256,426]]);
+  const result = exportNoteAnalysisMidi(analysis), {tracks} = decode(result.bytes);
+  assert.equal(tracks.length,6);
+  assert.equal(result.noteCount,3);
+  assert.deepEqual(notes(tracks[1]).map(e=>[e.status,e.tick]),[[0x90,0],[0x80,11],[0x90,11],[0x80,19]]);
+  assert.equal(notes(tracks[1])[0].data[0],notes(tracks[1])[2].data[0]);
+  assert.deepEqual(notes(tracks[5]).map(e=>e.status),[0x94,0x84]);
+  assert.ok(tracks[5].some(e=>e.status===0xe4 && e.tick>0 && e.tick<notes(tracks[5])[1].tick));
+});

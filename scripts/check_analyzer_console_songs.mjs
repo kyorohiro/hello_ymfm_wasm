@@ -1805,6 +1805,13 @@ try {
   assert.equal(await page.locator('#parsedOutputTab').getAttribute('aria-selected'),'true');
   assert.ok(await page.locator('#operatorInfoPanel').isHidden());
   await page.locator('#exportTab').click();
+  await page.locator('#exportMidiButton').click();
+  const [vsuMidi] = await Promise.all([page.waitForEvent('download',{timeout:10000}),
+    page.locator('#midiExportDialog [value=export]').click()]);
+  const smf = await readFile(await vsuMidi.path());
+  assert.equal(vsuMidi.suggestedFilename(),'original-vsu.mid');
+  assert.equal(smf.toString('ascii',0,4),'MThd');
+  assert.equal(smf.readUInt16BE(10),6);
   const [vsuArchive] = await Promise.all([page.waitForEvent('download'),page.locator('#exportVsuPresets').click()]);
   assert.equal(vsuArchive.suggestedFilename(),'original-vsu_vsu_presets.zip');
   const patches = Object.entries(unzipSync(await readFile(await vsuArchive.path()))).map(([name,bytes]) => {

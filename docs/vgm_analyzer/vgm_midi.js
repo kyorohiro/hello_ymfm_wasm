@@ -149,7 +149,7 @@ function writeNoteMidi({channels,time,chipKind,chipName,warnings},{tempo,fileNam
       // CH3 can sweep past MIDI key 127 while the same key is held. Anchor
       // its note to a legal key and retain the full pitch in the bend points.
       let pitch = n.midi === null ? null : Math.round(n.midi);
-      if (chipKind === 'wonderswan' && index === 2 && Number.isFinite(pitch))
+      if (((chipKind === 'wonderswan' && index === 2) || chipKind === 'vsu') && Number.isFinite(pitch))
         pitch = Math.max(0, Math.min(127, pitch));
       if (pitch === null || !Number.isFinite(pitch) || pitch < 0 || pitch > 127) { skippedNotes++; continue; }
       const previous = notes.at(-1);
