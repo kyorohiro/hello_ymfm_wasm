@@ -306,7 +306,7 @@ try {
     await page.locator('#dockPlayTab').click();
     await stop.click();
   }
-  async function checkWav() {
+  async function checkWav(hasChord = false) {
     const volume = page.locator('#dockVolumeRange');
     const level = n => volume.evaluate((el,value) => {el.value=value; el.dispatchEvent(new Event('input'));},n);
     const mutes = mode => page.evaluate(mode => {
@@ -338,11 +338,13 @@ try {
     assert(full.subarray(44).some(v=>v));
     await page.locator('#dockEffectTab').click();
     await page.locator('#effectEnabled').click(); // Effect gain is zero from checkSeek.
+    assert.ok((await save()).equals(full),'WAV export bypasses FX');
     await mutes('solo');
-    assert.deepEqual(await save(),full,'the single sounding voice is preserved and FX bypassed');
+    const solo = await save();
+    assert.equal(solo.equals(full), !hasChord, 'solo keeps only the first voice');
     await level(50);
     const half = await save();
-    for (let i=44;i<full.length;i+=2) assert(Math.abs(2*half.readInt16LE(i)-full.readInt16LE(i))<=2);
+    for (let i=44;i<full.length;i+=2) assert(Math.abs(2*half.readInt16LE(i)-solo.readInt16LE(i))<=2);
     await mutes('all');
     assert((await save()).subarray(44).every(v=>v===0));
     assert.equal(await page.locator('#playbackSeek').inputValue(),'22050');
@@ -483,13 +485,21 @@ try {
   const write = (word,value) => writes.push(0xc7,word >> 8,word & 255,value);
   for (let n=0;n<32;n++) write(n,n < 16 ? 63 : 0);
   for (const [word,value] of [[0x101,0xff],[0x102,0xa0],[0x103,6],[0x104,0xf0],[0x100,0x80]]) write(word,value);
+  for (const [word,value] of [[0x111,0x88],[0x112,0xd6],[0x113,6],[0x114,0xf0],[0x110,0x80]]) write(word,value);
   write(0x146,0); // CH5 bank 0, enabled sweep with an upward shift of 2.
   write(0x145,0x40);
   write(0x147,0x3a);
   write(0x142,0x80);
   write(0x140,0x80);
+  write(0x154,0xf0);
+  write(0x151,0x11);
+  write(0x150,0x80);
   write(0x155,0x50); // CH6 noise tap 5.
-  writes.push(0x61,0xff,0xff);
+  // Short opening chord, followed by isolated CH1 for the mixer audition.
+  writes.push(0x61,0x00,0x40);
+  write(0x110,0);
+  write(0x150,0);
+  writes.push(0x61,0xff,0xbf);
   write(0x140,0);
   for (let i=0;i<32;i++) write(0xa0+i,i%2 ? 64 : 0xc0);
   write(0x145,0x70);
@@ -1782,7 +1792,8 @@ try {
   }
   await page.locator('#fileInput').setInputFiles({name:'original-vsu.vgm',mimeType:'application/octet-stream',buffer:vsu});
   await page.waitForFunction(() => document.querySelector('#parsedOutputTab').ariaSelected === 'true' && !document.querySelector('#playButton').disabled);
-  for (const id of ['noteishTab','sheetMusicTab','tfiInfoTab','sampleExplorerTab']) {
+  assert.ok(await page.locator('#noteishTab').isEnabled());
+  for (const id of ['sheetMusicTab','tfiInfoTab','sampleExplorerTab']) {
     assert.ok(await page.locator('#'+id).isDisabled(), 'VSU: '+id);
   }
   assert.equal(await page.locator('#parsedOutputTab').getAttribute('aria-selected'),'true');
@@ -1820,6 +1831,19 @@ try {
   await vsuPanel.getByText('Noise tap',{exact:true}).waitFor();
   assert.equal(await vsuPanel.locator('dt').filter({hasText:'Noise tap'}).evaluate(dt=>dt.nextElementSibling.textContent),'5');
   assert.ok(await vsuPanel.locator('canvas').first().isHidden());
+  await page.locator('#noteishTab').click();
+  const vsuNotes = page.locator('#vsuNotesPanel .noteish-note');
+  await vsuNotes.nth(1).filter({hasText:'C5'}).waitFor();
+  const chord = await vsuNotes.allTextContents();
+  assert.deepEqual(chord, ['A4','C5','—','—','—','Noise']);
+  await movePosition(2.1);
+  await vsuNotes.nth(1).filter({hasText:'—'}).waitFor();
+  assert.match(await vsuNotes.nth(4).textContent(), /^[DEF]/);
+  assert.equal(await vsuNotes.nth(5).textContent(),'—');
+  await movePosition(.25);
+  await vsuNotes.nth(5).filter({hasText:'Noise'}).waitFor();
+  assert.deepEqual(await vsuNotes.allTextContents(),chord);
+  console.log('VSU live chord, CH5 working pitch, noise gate and paused rewind passed');
   await page.locator('#playlistTab').click();
   await stop.click();
   await checkConsoleMixer(6);
@@ -1833,7 +1857,7 @@ try {
   await movePosition(.2);
   await checkOutput(true);
   await stop.click();
-  await checkWav();
+  await checkWav(true);
   await openOpnMonitor();
   console.log('VSU VGM and OPN tab switching passed');
   await page.locator('#playlistTab').click();

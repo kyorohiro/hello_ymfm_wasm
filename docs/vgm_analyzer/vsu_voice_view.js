@@ -129,3 +129,45 @@ export function mountVsuVoiceView(root) {
     sync();
   }};
 }
+
+export function mountVsuNotes(root, noteName) {
+  const grid = root.querySelector('.noteish-grid');
+  const cards = Array.from({length:6}, (_, i) => {
+    const card = document.createElement('div'), title = document.createElement('div');
+    const note = document.createElement('strong'), hz = document.createElement('div');
+    card.className = 'noteish-card';
+    title.className = 'noteish-title';
+    title.textContent = 'CH' + (i + 1);
+    note.className = 'noteish-note';
+    hz.className = 'noteish-meta';
+    card.append(title, note, hz);
+    grid.append(card);
+    return {card, note, hz};
+  });
+  let track = null, subscription = null;
+  function render(states) {
+    cards.forEach(({card, note, hz}, i) => {
+      const state = states?.[i], active = Boolean(state?.active);
+      const frequency = active && i < 5 ? pitchHz(state.pitch) : null;
+      const label = frequency ? noteName(69 + 12 * Math.log2(frequency / 440)) : active ? 'Noise' : '—';
+      const detail = frequency ? frequency.toFixed(1) + ' Hz' : '';
+      if (note.textContent !== label) note.textContent = label;
+      if (hz.textContent !== detail) hz.textContent = detail;
+      card.classList.toggle('is-key-on', active);
+    });
+  }
+  function sync() {
+    const next = document.hidden ? null : track;
+    if (next === subscription) return;
+    subscription?.watchNotes(null);
+    subscription = next;
+    render(null);
+    next?.watchNotes(render);
+  }
+  document.addEventListener('visibilitychange', sync);
+  return {show(next) {
+    track = next;
+    root.hidden = !next;
+    sync();
+  }};
+}

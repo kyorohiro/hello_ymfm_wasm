@@ -83,7 +83,7 @@ export function createVsuAudio({ volume = .6, onError = () => {}, onVgmState = (
 	let liveChannel = null;
 	let pitchHistory = false;
 	let liveRevision = 0;
-	let envelopeMonitor = false;
+	let envelopeMonitor = false, envelopePitch = false;
 	let envelopeRevision = 0;
 
 	function takeRequest(requests, request) {
@@ -165,7 +165,7 @@ export function createVsuAudio({ volume = .6, onError = () => {}, onVgmState = (
 				return response.arrayBuffer();
 			});
 			const [wasmBinary] = await Promise.all([
-				bytes, context.resume(), context.audioWorklet.addModule(new URL('./worklet.js?v=vsu-pitch-history', import.meta.url)),
+				bytes, context.resume(), context.audioWorklet.addModule(new URL('./worklet.js?v=vsu-live-notes', import.meta.url)),
 			]);
 			current.abort.signal.throwIfAborted();
 			current.wasmBinary = wasmBinary;
@@ -227,7 +227,7 @@ export function createVsuAudio({ volume = .6, onError = () => {}, onVgmState = (
 				if (gain !== 1) send({ type: 'channel-gain', channel, gain });
 			}
 			if (liveChannel !== null) send({ type: 'live-watch', channel: liveChannel, pitchHistory, revision: liveRevision });
-			if (envelopeMonitor) send({ type: 'envelope-watch', enabled: true, revision: envelopeRevision });
+			if (envelopeMonitor) send({ type: 'envelope-watch', enabled: true, includePitch: envelopePitch, revision: envelopeRevision });
 		})();
 		current.ready = Promise.race([load, failure]).catch(async error => {
 			await close(current, error).catch(() => {});
@@ -356,11 +356,12 @@ export function createVsuAudio({ volume = .6, onError = () => {}, onVgmState = (
 			liveRevision++;
 			if (session?.active) send({ type: 'live-watch', channel, pitchHistory, revision: liveRevision });
 		},
-		setEnvelopeMonitor(enabled) {
-			if (enabled === envelopeMonitor) return;
+		setEnvelopeMonitor(enabled, includePitch = false) {
+			if (enabled === envelopeMonitor && includePitch === envelopePitch) return;
+			envelopePitch = includePitch;
 			envelopeMonitor = enabled;
 			envelopeRevision++;
-			if (session?.active) send({ type: 'envelope-watch', enabled, revision: envelopeRevision });
+			if (session?.active) send({ type: 'envelope-watch', enabled, includePitch: envelopePitch, revision: envelopeRevision });
 		},
 		writeLiveChannel({ source, channel, playbackId, register, mask, value }) {
 			const current = session;

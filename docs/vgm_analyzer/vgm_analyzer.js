@@ -18,7 +18,7 @@ import {mountRf5cWaveMonitor} from './rf5c68_monitor.js';
 import {mountOkiInstruments} from './oki6295_instruments.js';
 import {mountQSoundInstruments} from './qsound_instruments.js';
 import {mountScspSlotView,mountSpuVoiceView,mountSidVoiceView} from './scsp_slot_view.js';
-import {mountVsuVoiceView} from './vsu_voice_view.js';
+import {mountVsuNotes, mountVsuVoiceView} from './vsu_voice_view.js';
 import {mountNesVoiceView} from './nes_voice_view.js';
 import {mountQSoundMonitor} from './qsound_monitor.js';
 import {mountOki6295Monitor} from './oki6295_monitor.js';
@@ -161,6 +161,7 @@ function clearSong() {
   sidVoiceView.reset();
   vsuVoicePanel.hidden = true;
   vsuVoiceView.show(null);
+  vsuNotes.show(null);
   previous?.dispose();
   if (previous) renderMonitorToggles();
   clearInterval(songClock);
@@ -376,6 +377,7 @@ function syncScspWaveforms() {
 document.addEventListener('visibilitychange',syncScspWaveforms);
 const vsuVoicePanel = document.getElementById('vsuVoicePanel');
 const vsuVoiceView = mountVsuVoiceView(vsuVoicePanel);
+const vsuNotes = mountVsuNotes(document.getElementById('vsuNotesPanel'), noteNameFromMidiFloat);
 const spcPanel = document.getElementById('spcInfoPanel');
 const spcView = mountSpcAnalyzer({
   root:spcPanel, voiceRoot:document.getElementById('spcVoicePanel'),
@@ -3408,10 +3410,11 @@ function updatePlaybackButtons(state = {}) {
       tab.title = '';
     }
     operatorInfoTab.disabled = !hasConsoleSoundChipView();
+    noteishTab.disabled = !songPlayer?.watchNotes;
     sampleTab.textContent = 'Sample Explorer';
     for (const button of [exportAllTfiButton, exportAllVgiButton, exportLilyPondButton,
       document.getElementById('showSheetMusicButton'), document.getElementById('exportMusicSheetButton')]) button.disabled = true;
-    if (!(hasConsoleSoundChipView() && operatorInfoTab.ariaSelected === 'true') && !isLibraryOrSettingTab() && parsedOutputTab.ariaSelected !== 'true' && (exportTab.disabled || exportTab.ariaSelected !== 'true')) setOutputTab('parsed-output');
+    if (!(songPlayer?.watchNotes && noteishTab.ariaSelected === 'true') && !(hasConsoleSoundChipView() && operatorInfoTab.ariaSelected === 'true') && !isLibraryOrSettingTab() && parsedOutputTab.ariaSelected !== 'true' && (exportTab.disabled || exportTab.ariaSelected !== 'true')) setOutputTab('parsed-output');
   }
   if (songPlayer) refreshSong();
 }
@@ -5332,7 +5335,7 @@ function setOutputTab(tabName) {
     if (exportTab.disabled) tabName = 'parsed-output';
   } else if (tabName !== 'playlist' && tabName !== 'setting') {
     if (spcView.active && !['operator-info', 'parsed-output', 'samples', 'noteish', 'sheet-music'].includes(tabName)) tabName = 'parsed-output';
-    if (!currentBuffer && !spcView.active && !(hasConsoleSoundChipView() && tabName === 'operator-info')) tabName = 'parsed-output';
+    if (!currentBuffer && !spcView.active && !(songPlayer?.watchNotes && tabName === 'noteish') && !(hasConsoleSoundChipView() && tabName === 'operator-info')) tabName = 'parsed-output';
     if (currentChipKind === 'pokey' && !['operator-info', 'parsed-output'].includes(tabName)) tabName = 'operator-info';
     if (!(['mixed','ymf262','ymf278b','okim6258','okim6295','qsound','msx','segapcm','huc6280','wonderswan'].includes(currentChipKind) && tabName === 'operator-info' && operatorInfoTab.dataset?.noMonitor === 'false') && !(tabName === 'tfi-info' && currentBuffer && (tfiInfoTab.dataset?.instrumentKind || currentChipKind === 'gameboy')) && !(sbi && tabName === 'tfi-info' && currentBuffer && !(noteishHeader[currentChipKind+'Clock'] & 0xc0000000)) && !((["ymf278b","wonderswan"].includes(currentChipKind) || (["segapcm", "ym2151", "okim6258"].includes(currentChipKind) && (noteishHeader.segaPcmClock || noteishHeader.okim6258Clock))) && tabName === "samples") && !(tabName === "sheet-music" && currentBuffer && (midiExportAvailable || (currentChipKind === 'ymf262' && !(noteishHeader.ymf262Clock & 0xc0000000)))) && ((["qsound", "mixed", "okim6295", "okim6258", "segapcm"].includes(currentChipKind) && tabName !== "parsed-output") || (["msx","wonderswan","huc6280","gameboy","nes","ymf278b","ymf262"].includes(currentChipKind) && !(['gameboy','nes'].includes(currentChipKind) && tabName === 'operator-info') && !["parsed-output", "noteish"].includes(tabName)) || (currentChipKind === "ay8910" && !["operator-info", "parsed-output", "noteish"].includes(tabName)) || ((currentChipKind === "ym2413" || isOpl(currentChipKind)) && !["operator-info", "parsed-output", "noteish"].includes(tabName)) || (currentChipKind === "ym2151" && !["operator-info", "parsed-output", "noteish", "tfi-info"].includes(tabName)))) {
       setStatus('Analysis and instrument editing: Support coming soon.');
@@ -5416,15 +5419,18 @@ function setOutputTab(tabName) {
   spcView.setVoiceVisible(spcVoiceVisible);
   if (isOperatorInfo) requestChannelMonitorRender();
   parsedOutputPanel.hidden = tabName !== "parsed-output";
-  noteishPanel.hidden = tabName !== "noteish";
+  const vsuLive = tabName === 'noteish' && Boolean(songPlayer?.watchNotes);
+  vsuNotes.show(vsuLive ? songPlayer : null);
+  noteishTab.setAttribute('aria-controls', vsuLive ? 'vsuNotesPanel' : 'noteishPanel');
+  noteishPanel.hidden = tabName !== "noteish" || vsuLive;
   if(spcView.active){
     const host=document.getElementById(tabName==='sheet-music'?'spcSheetControls':'spcNoteishHome');
     host.append(document.getElementById('spcNoteishControls'));
   }
   document.getElementById('spcSheetControls').hidden=!spcView.active;
   spcNoteish.setVisible(['noteish','sheet-music'].includes(tabName)&&spcView.active);
-  songTimeline.active(tabName === "noteish" && noteishViewMode === "song");
-  if (tabName === "noteish") {
+  songTimeline.active(!noteishPanel.hidden && noteishViewMode === "song");
+  if (!noteishPanel.hidden) {
     requestNoteishRender();
     renderNoteishGrid();
   }

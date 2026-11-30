@@ -95,7 +95,7 @@ test('Analyzer opens and retains OKI samples for standalone and YM2151 mixtures'
  const source=readFileSync(new URL('./vgm_analyzer.js',import.meta.url),'utf8');
  const start=source.indexOf('function updateChipSupport('),body=source.slice(start,source.indexOf('\n}',start)+2);
  for(const kind of ['okim6258','ym2151']){
-  const c={...chipSupportContext(),songPlayer:null,scspSlotPanel:{},sidVoicePanel:{},spuVoicePanel:{},vsuVoicePanel:{},vsuVoiceView:{show(){}},refreshSidVoice(){},spcView:{active:false,setVisible(){},setVoiceVisible(){}},currentChipKind:kind,currentBuffer:{},noteishHeader:{okim6258Clock:8192000},setOutputTab(n){c.selected=n;}};
+  const c={...chipSupportContext(),songPlayer:null,scspSlotPanel:{},sidVoicePanel:{},spuVoicePanel:{},vsuVoicePanel:{},vsuVoiceView:{show(){}},vsuNotes:{show(){}},refreshSidVoice(){},spcView:{active:false,setVisible(){},setVoiceVisible(){}},currentChipKind:kind,currentBuffer:{},noteishHeader:{okim6258Clock:8192000},setOutputTab(n){c.selected=n;}};
   vm.createContext(c);vm.runInContext(body,c);c.updateChipSupport();assert.equal(c.sampleTab.disabled,false);
   c.sampleTab.getAttribute=()=> 'true';c.selected='samples';c.updateChipSupport();assert.equal(c.selected,'samples');
  }
@@ -117,7 +117,7 @@ test('OKI Explorer waveform, timed JSON, WAV, audition and reset use the shared 
 test('OKI Samples tab routing allows standalone and OPM while pure OPM remains unavailable',()=>{
  const source=readFileSync(new URL('./vgm_analyzer.js',import.meta.url),'utf8'),start=source.indexOf('function setOutputTab('),body=source.slice(start,source.indexOf('\n}',start)+2);
  for(const kind of ['okim6258','ym2151']){
-  const c={...chipSupportContext(),songPlayer:null,scspSlotPanel:{},sidVoicePanel:{},spuVoicePanel:{},vsuVoicePanel:{},vsuVoiceView:{show(){}},refreshSidVoice(){},spcView:{active:false,setVisible(){},setVoiceVisible(){}},currentChipKind:kind,currentBuffer:{},noteishHeader:{okim6258Clock:8192000},sampleExplorer:{stop(){}},tfiInfo:{setVisible(){}},opmInfo:{setVisible(){}},sbiInfo:{setVisible(){}},songTimeline:{active(){}},setStatus(){}};
+  const c={...chipSupportContext(),songPlayer:null,scspSlotPanel:{},sidVoicePanel:{},spuVoicePanel:{},vsuVoicePanel:{},vsuVoiceView:{show(){}},vsuNotes:{show(){}},refreshSidVoice(){},spcView:{active:false,setVisible(){},setVoiceVisible(){}},currentChipKind:kind,currentBuffer:{},noteishHeader:{okim6258Clock:8192000},sampleExplorer:{stop(){}},tfiInfo:{setVisible(){}},opmInfo:{setVisible(){}},sbiInfo:{setVisible(){}},songTimeline:{active(){}},setStatus(){}};
   for(const n of ['sheetMusic','tfiInfo','sample','operatorInfo','parsedOutput','noteish']){c[n+'Tab']={setAttribute(){}};c[n+'Panel']={};}
   vm.createContext(c);vm.runInContext(body,c);c.setOutputTab('samples');assert.equal(c.samplePanel.hidden,false);
   if(kind==='ym2151'){c.noteishHeader={};c.setOutputTab('samples');assert.equal(c.samplePanel.hidden,true);}

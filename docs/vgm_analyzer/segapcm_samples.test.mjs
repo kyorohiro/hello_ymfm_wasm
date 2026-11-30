@@ -111,7 +111,7 @@ test('Samples tab routing opens Sega PCM and OPM mixes, keeps pure OPM unavailab
  for(const kind of ['segapcm','ym2151']){
   const c={...chipSupportContext(),currentChipKind:kind,currentBuffer:{},noteishHeader:{segaPcmClock:4000000},
    songPlayer:null, scspSlotPanel:stub(), sidVoicePanel:stub(), spuVoicePanel:stub(), vsuVoicePanel:stub(),
-   refreshSidVoice(){}, vsuVoiceView:{show(){}}, spcView:{active:false,setVisible(){},setVoiceVisible(){}},
+   refreshSidVoice(){}, vsuVoiceView:{show(){}},vsuNotes:{show(){}}, spcView:{active:false,setVisible(){},setVoiceVisible(){}},
    sampleExplorer:{stop(){}},tfiInfo:visible(),opmInfo:visible(),sbiInfo:visible(),songTimeline:{active(){}},setStatus(){}};
   for(const n of ['sheetMusic','tfiInfo','sample','operatorInfo','parsedOutput','noteish']){c[n+'Tab']=stub();c[n+'Panel']=stub();}
   vm.createContext(c);vm.runInContext(body,c);c.setOutputTab('samples');assert.equal(c.samplePanel.hidden,false);

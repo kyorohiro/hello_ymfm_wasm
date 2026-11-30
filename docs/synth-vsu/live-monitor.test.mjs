@@ -868,3 +868,23 @@ test('VGM play and seek retain output gain alongside the VGM audition mask', asy
 	const [full] = stereoPeaks();
 	assert.ok(full > quieter);
 });
+
+test('six-channel pitch observer follows a sweep without another register write', () => {
+	const {send, render, envelopes} = setup();
+	send({type:'envelope-watch', enabled:true, includePitch:true, revision:1});
+	send({type:'batch', writes:[
+		0x408, 123, 0x400, 0x80,
+		0x508, 128, 0x514, 0x40, 0x51c, 0x9f, 0x500, 0x80,
+		0x540, 0x80
+	]});
+	render();
+	const initial = envelopes().at(-1).states;
+	assert.equal(initial[0].pitch, 123);
+	assert.equal(initial[4].pitch, 128);
+	assert.equal(initial[5].active, true);
+	assert.equal(initial[5].pitch, undefined);
+	render(20);
+	const next = envelopes().at(-1).states;
+	assert.equal(next[0].pitch, initial[0].pitch);
+	assert.ok(next[4].pitch > initial[4].pitch);
+});
