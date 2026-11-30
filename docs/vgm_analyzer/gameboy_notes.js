@@ -1,14 +1,12 @@
 import { Ym2612VGM } from '../js/ym2612vgm.js?v=pokey-vgm-1';
 
+import {DmgLengths} from './gameboy_length.js';
+
 // Live note-ish tracking for Game Boy DMG channels 1-3 (square, square, wave).
 // Channel 4 (noise) has no pitch and is intentionally not tracked here,
 // matching how other chips' noise sources are excluded from note-ish.
 //
-// This mirrors tone_notes.js's write-driven approximation rather than
-// simulating the chip: keyOn/off is inferred from trigger and DAC-enable
-// writes only. Length-counter timeout and channel-1 sweep are time-based
-// (see third_party/mame-gameboy/README.md) and are not reproduced here, the
-// same class of approximation already accepted for SSG envelope phase.
+// Pitches follow frequency writes; gate duration includes length-counter expiry.
 
 const FREQ_LO = [0x03, 0x08, 0x0d]; // NR13, NR23, NR33
 const FREQ_HI = [0x04, 0x09, 0x0e]; // NR14, NR24, NR34: trigger, length-enable, freq bits 8-10
@@ -16,8 +14,8 @@ const ENVELOPE_REG = [0x02, 0x07]; // NR12, NR22 (channel 3 uses NR30 below inst
 const NR30 = 0x0a;
 const NR52 = 0x16;
 
-export function createGameboyMonitor() {
-  return { lastVoiceCommands:Array(4).fill(null), registers: new Int16Array(0x17).fill(-1), wave: new Int8Array(32).fill(-1), channels: [0, 1, 2].map(() => ({ freq: 0, keyOn: false, dacEnabled: false, trigger: 0 })) };
+export function createGameboyMonitor(clock=4194304) {
+  return { lengths:new DmgLengths(clock), lastVoiceCommands:Array(4).fill(null), registers: new Int16Array(0x17).fill(-1), wave: new Int8Array(32).fill(-1), channels: [0, 1, 2].map(() => ({ freq: 0, keyOn: false, dacEnabled: false, trigger: 0 })) };
 }
 
 export function applyGameboyWrite(state, register, value, commandEnd) {
@@ -33,7 +31,9 @@ export function applyGameboyWrite(state, register, value, commandEnd) {
       state.lastVoiceCommands[channel] = state.registers[shape] >= 0 && state.registers[base+2] >= 0 ? commandEnd : null;
     }
   }
-  let changed = false;
+  const cut=state.lengths.write(register,value);
+  let changed=cut>=0 && cut<3;
+  if(changed)state.channels[cut].keyOn=false;
   for (let ch = 0; ch < 3; ch++) {
     if (register === FREQ_LO[ch]) {
       state.channels[ch].freq = (state.channels[ch].freq & 0x700) | value;
@@ -61,6 +61,15 @@ export function applyGameboyWrite(state, register, value, commandEnd) {
     changed = true;
   }
   return changed;
+}
+
+export function advanceGameboyNotes(state,frames,onCut){
+  state.lengths.advance(frames,(ch,offset)=>{
+    if(state.channels[ch]?.keyOn){
+      state.channels[ch].keyOn=false;
+      onCut(ch,offset);
+    }
+  });
 }
 
 // Display the written settings, including the envelope's starting volume.
@@ -107,9 +116,9 @@ export function extractGameboyNotes(source) {
   const warnings = new Map();
   const warn = text => warnings.set(text, { count: (warnings.get(text)?.count ?? 0) + 1 });
   const parser = new Ym2612VGM(source, { logger: { warn } });
-  const state = createGameboyMonitor();
+  const state = createGameboyMonitor(parser.header.gameBoyDmgClock);
   const channels = [0, 1, 2].map(i => ({ name: LABELS[i], notes: [], active: null }));
-  function close(ch) { if (ch.active) ch.notes.push({ ...ch.active, end: time }); ch.active = null; }
+  function close(ch,end=time) { if (ch.active) ch.notes.push({ ...ch.active, end }); ch.active = null; }
   function update() {
     describeGameboyNotes(state).forEach((n, i) => {
       const ch = channels[i];
@@ -120,14 +129,17 @@ export function extractGameboyNotes(source) {
       }
     });
   }
-  warn('Channel 4 (noise) has no pitch and is omitted; length-counter timeout and channel 1 sweep are time-based and not reconstructed from register writes.');
+  warn('Channel 4 (noise) has no pitch and is omitted; channel 1 sweep pitch changes are omitted.');
   const target = { writeRegister: (register, value) => { if (applyGameboyWrite(state, register, value)) update(); } };
   const targets = { gameboyDmg: target };
   while (true) {
     const event = parser.playStep(targets);
-    if (event.type === 'wait') parser.consumeWait(targets, event.samples, n => { time += n; });
+    if (event.type === 'wait') parser.consumeWait(targets, event.samples, n => {
+      advanceGameboyNotes(state,n,(ch,offset)=>close(channels[ch],time+offset));
+      time += n;
+    });
     else if (event.type === 'end') break;
   }
-  channels.forEach(close);
+  channels.forEach(ch=>close(ch));
   return { channels, warnings, time, parserHeader: parser.header };
 }

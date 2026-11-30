@@ -1,3 +1,4 @@
+import {dmgLengthFixture} from '../../test/helpers/dmg_length_fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { exportAnalysisMidi, exportNoteAnalysisMidi } from './vgm_midi.js';
@@ -411,4 +412,11 @@ test('dense SNES capture exports twenty thousand key intervals without argument-
   assert.equal(result.noteCount,count); assert.equal(result.skippedNotes,0);
   assert.equal(notes(decoded.tracks[1]).length,count*2);
   assert.equal(decoded.tracks[1].at(-1).tick,Math.round(count*length*1920/44100));
+});
+
+test('Game Boy length expiry and retrigger set independent SMF note-offs',()=>{
+  const {tracks}=decode(exportAnalysisMidi(dmgLengthFixture().buffer).bytes);
+  const gates=track=>notes(track).map(e=>[e.tick,e.status&0xf0]);
+  assert.deepEqual(gates(tracks[1]),[[0,144],[473,128],[1920,144],[2160,128]]);
+  assert.deepEqual(gates(tracks[2]),[[0,144],[5760,128]]);
 });

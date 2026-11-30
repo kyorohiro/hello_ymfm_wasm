@@ -14,7 +14,7 @@ test('NES live notes report pulse A4, preserve repeated keys and honor channel d
 });
 test('Browser APU Note-ish reset and update support both NES and GB labels',()=>{
  const source=readFileSync(new URL('./vgm_analyzer.js',import.meta.url),'utf8');
- const start=source.indexOf('function updateApuNoteMonitor()');
+ const start=source.indexOf('function updateApuNoteMonitor(');
  const end=source.indexOf('\n}',source.indexOf('function resetApuNoteChannels()'))+2;
  assert(start>0&&end>start);
  for(const chip of ['nes','gameboy']){
@@ -35,7 +35,7 @@ test('Browser APU Note-ish reset and update support both NES and GB labels',()=>
 });
 test('FDS live UI adds its note row and sixth mute, then returns to standard APU',()=>{
  const source=readFileSync(new URL('./vgm_analyzer.js',import.meta.url),'utf8');
- const start=source.indexOf('function updateApuNoteMonitor()'),end=source.indexOf('\n}',source.indexOf('function resetApuNoteChannels()'))+2;
+ const start=source.indexOf('function updateApuNoteMonitor('),end=source.indexOf('\n}',source.indexOf('function resetApuNoteChannels()'))+2;
  const c=vm.createContext({isOpl,currentChipKind:'nes',nesChannelMutes:Array(5).fill(false),apuNoteChannels:[],apuNoteMonitor:null,
   createNesMonitor,describeNesNotes,noteishHeader:{nesApuClock:(1789773|0x80000000)>>>0},
   songTimeMs:()=>0,pruneChannelNoteHistory(){},requestNoteishRender(){},buildMonitorChannel:()=>({noteHistory:[],noteMinMidi:null,noteMaxMidi:null})});

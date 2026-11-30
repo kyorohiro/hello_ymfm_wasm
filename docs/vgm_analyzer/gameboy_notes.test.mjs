@@ -103,7 +103,7 @@ test('extractGameboyNotes tracks a triggered square note interval and reports th
   assert.equal(result.channels[1].notes.length, 0);
   assert.equal(result.channels[2].notes.length, 0);
   assert.equal(result.time, 1500);
-  assert.ok([...result.warnings.keys()].some(text => /length-counter timeout/.test(text)));
+  assert.ok([...result.warnings.keys()].some(text => /channel 1 sweep/.test(text)));
 });
 
 test('extractGameboyNotes closes all active notes on NR52 power-off', () => {
@@ -135,4 +135,19 @@ test('APU power off invalidates written settings without erasing the captured wa
   applyGameboyWrite(state, 22, 0);
   assert.ok(gameboyChannelSettings(state).flat().every(([,value]) => value === '—'));
   assert.equal(state.wave[0], 12);
+});
+
+test('wave length expiry inside a single long wait survives different wait chunking', () => {
+  const setup = [...w(22,128), ...w(10,128), ...w(11,128), ...w(14,192)];
+  for (const waits of [[30000], [17, 10000, 19983]]) {
+    const source = vgm([...setup, ...waits.flatMap(wait), 0x66]);
+    const wave = extractGameboyNotes(source).channels[2];
+    assert.deepEqual(wave.notes.map(n => [n.start,n.end]), [[0,21878]]);
+  }
+});
+
+test('enabling length on a held pulse can close it at the write itself', () => {
+  const source = vgm([...w(22,128), ...w(1,63), ...w(2,128), ...w(4,128),
+    ...wait(10), ...w(4,64), ...wait(1000), 0x66]);
+  assert.equal(extractGameboyNotes(source).channels[0].notes[0].end,10);
 });

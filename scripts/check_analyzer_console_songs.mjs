@@ -1308,6 +1308,13 @@ try {
     await movePosition(.1);await counters.first().filter({hasText:'38 ticks'}).waitFor();
     await movePosition(1.1);await counters.first().filter({hasText:'7 ticks'}).waitFor();
     await movePosition(.3);await counters.first().filter({hasText:'Length expired'}).waitFor();
+    await page.locator('#noteishTab').click();
+    await page.locator('#notePitchTab').click();
+    const gates=page.locator('#noteishGrid .noteish-state');
+    await gates.nth(0).filter({hasText:'key off'}).waitFor();
+    await gates.nth(1).filter({hasText:'key on'}).waitFor();
+    await movePosition(.1);
+    await gates.nth(0).filter({hasText:'key on'}).waitFor();
     await stop.click();
     console.log('DMG length cutoff with both pulse envelopes at 8 follows playback, reload and seeks');
   }
