@@ -129,6 +129,8 @@ huc6280_notes.js
 wonderswan_notes.js
 scsp_slot_view.js
 vsu_voice_view.js
+vsu_song_worker.js
+vsu_song_timeline.js
 nes_voice_view.js
 qsound_monitor.js
 qsound_instruments.js

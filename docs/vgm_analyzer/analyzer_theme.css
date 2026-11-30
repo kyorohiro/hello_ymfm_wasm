@@ -416,3 +416,14 @@ pre { border: 1px solid var(--line); border-radius: 7px; background: #fffaf1; co
 :is(.segapcm-monitor, .k053260-monitor, .k054539-monitor, .c140-monitor, .c352-monitor, #qsoundMonitor, #spcVoicePanel, #spuVoicePanel, #scspSlotPanel, .ymf278bpcm-monitor, #adpcmAMonitor, #rhythmMonitor) tbody canvas:not([hidden]) { display: block; max-width: 100%; margin: 0 auto; }
 
 #qsoundMonitor tbody canvas { background: #102c43; }
+
+#vsuNotesPanel .tab-button[aria-pressed="true"] {
+  background: var(--red-enamel);
+  color: white;
+}
+
+#vsuNotesPanel [data-chart-area] { position: relative; margin-left: 3em; }
+.vsu-timeline-channels { position: absolute; right: 100%; padding-right: .5em; line-height: 40px; }
+#vsuNotesPanel canvas { display: block; width: 100%; height: 240px; cursor: crosshair; }
+#vsuNotesPanel [data-chart-cursor] { position: absolute; top: 0; height: 240px; border-left: 2px solid var(--accent-dark); pointer-events: none; }
+#vsuNotesPanel input[type=range] { width: 100%; }

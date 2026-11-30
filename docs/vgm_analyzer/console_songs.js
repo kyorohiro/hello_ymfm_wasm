@@ -21,7 +21,7 @@ function vsuSong(plan, update, getMuteMask, setOutput) {
     update();
   }, onError(error) {state = 'stopped'; message = error.message; update();}});
   return {
-    usesOwnAudio:true,
+    usesOwnAudio:true, timelinePlan:plan,
     watchNotes(callback) {noteObserver = callback; engine.setEnvelopeMonitor(Boolean(callback), Boolean(callback));},
     watchVoice(channel, callback, pitchHistory = false) {observer = callback; engine.setLiveChannel(channel, pitchHistory);},
     setMuteMask(mask) {if (engine.output) engine.setVgmMask(63 & ~mask);},
@@ -38,8 +38,8 @@ function vsuSong(plan, update, getMuteMask, setOutput) {
         engine.playVgm(plan,{mask:63 & ~getMuteMask()});
       } catch (error) {if (ticket === revision) {state = 'stopped'; message = error.message; update();}}
     },
-    async seek(seconds) {
-      const ticket = ++revision, paused = state !== 'playing';
+    async seek(seconds, {paused = state !== 'playing'} = {}) {
+      const ticket = ++revision;
       seeking = true; message = ''; update();
       try {
         await engine.ensureReady();
@@ -141,7 +141,7 @@ export async function createConsoleSong(song, {getMaster, update, connectOutput,
       else await engine.loadSsf(song.set,song.path);
     }
     return {
-      watchVoice:engine.watchVoice, watchNotes:engine.watchNotes,
+      watchVoice:engine.watchVoice, watchNotes:engine.watchNotes, timelinePlan:engine.timelinePlan,
       async setScspWaveforms(enabled) {
         if (chip !== 'SCSP' || enabled === scspWaves) return;
         scspWaves = enabled;
@@ -192,11 +192,11 @@ export async function createConsoleSong(song, {getMaster, update, connectOutput,
           });
         } finally {worker.terminate();}
       },
-      async seek(seconds) {
+      async seek(seconds, options) {
         const revision = ++playRevision;
         finished = false;
         if (chip !== 'VSU') await audio();
-        if (!disposed && revision === playRevision) await engine.seek(seconds);
+        if (!disposed && revision === playRevision) await engine.seek(seconds, options);
       },
       async play() {
         const revision = ++playRevision;

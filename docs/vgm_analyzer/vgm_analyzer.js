@@ -172,6 +172,7 @@ function clearSong() {
 function refreshSong() {
   if (!songPlayer) return;
   const state = songPlayer.read();
+  if (songPlayer.timelinePlan) vsuNotes.position(state.positionSeconds);
   if (!spuVoicePanel.hidden && !document.hidden) spuVoiceView.update(state.liveState);
   if (songPlayer.chip === 'SCSP') {
     if (!scspSlotPanel.hidden && !document.hidden) scspSlotView.update(state.slotRegisters,state.keyOnMask,state.slotWaves);

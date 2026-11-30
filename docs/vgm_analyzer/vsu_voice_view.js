@@ -130,6 +130,31 @@ export function mountVsuVoiceView(root) {
   }};
 }
 
+function drawSongTimeline(canvas, {columns, min, max, attacks}) {
+  canvas.width = columns;
+  const ctx = canvas.getContext('2d');
+  for (let ch = 0; ch < 6; ch++) {
+    const offset = ch * columns, top = ch * 40;
+    ctx.fillStyle = ch % 2 ? '#f5ede2' : '#fcf8f1';
+    ctx.fillRect(0, top, columns, 40);
+    const lo = Math.min(...min.subarray(offset, offset + columns));
+    const hi = Math.max(...max.subarray(offset, offset + columns));
+    if (hi < 0) continue;
+    const base = Math.log2(pitchHz(lo)), span = Math.log2(pitchHz(hi)) - base;
+    const y = pitch => span ? top + 31 - 24 * (Math.log2(pitchHz(pitch)) - base) / span : top + 18;
+    for (let x = 0; x < columns; x++) {
+      const i = offset + x;
+      if (max[i] < 0) continue;
+      ctx.fillStyle = '#bfdaca';
+      ctx.fillRect(x, top + 5, 1, 30);
+      ctx.fillStyle = ch === 5 ? '#78609c' : '#246042';
+      const high = y(max[i]);
+      ctx.fillRect(x, high, 1, Math.max(2, y(min[i]) - high + 1));
+      if (attacks[i]) ctx.fillRect(x, top + 5, 1, 30);
+    }
+  }
+}
+
 export function mountVsuNotes(root, noteName) {
   const grid = root.querySelector('.noteish-grid');
   const cards = Array.from({length:6}, (_, i) => {
@@ -145,6 +170,83 @@ export function mountVsuNotes(root, noteName) {
     return {card, note, hz};
   });
   let track = null, subscription = null;
+  let mode = 'live', worker = null, loaded = null;
+  const cache = new WeakMap();
+  const live = root.querySelector('[data-vsu-live]'), song = root.querySelector('[data-vsu-song]');
+  const area = song.querySelector('[data-chart-area]'), status = song.querySelector('[data-chart-status]');
+  const canvas = area.querySelector('canvas'), slider = area.querySelector('input');
+  const marker = area.querySelector('[data-chart-cursor]'), time = song.querySelector('[data-chart-time]');
+  const buttons = root.querySelectorAll('[data-vsu-view]');
+  let dragging = false;
+  function position(seconds) {
+    if (mode !== 'song' || !track || area.hidden) return;
+    const tick = Math.round(seconds * 44100);
+    if (!dragging) {
+      slider.value = tick;
+      slider.setAttribute('aria-valuetext', seconds.toFixed(2) + ' seconds');
+    }
+    marker.style.left = (100 * tick / track.timelinePlan.durationTicks) + '%';
+    time.textContent = seconds.toFixed(2) + ' / ' + (track.timelinePlan.durationTicks / 44100).toFixed(2) + ' s';
+  }
+  function closeWorker() {
+    worker?.terminate();
+    worker = null;
+  }
+  function showChart(chart) {
+    drawSongTimeline(canvas, chart);
+    area.hidden = false;
+    slider.max = track.timelinePlan.durationTicks - 1;
+    status.textContent = 'Select a time to pause. Shaded bars show open gates; lines show pitch within each channel.';
+    position(track.read().positionSeconds);
+  }
+  function syncChart(next) {
+    if (loaded === next) return;
+    closeWorker();
+    loaded = next;
+    area.hidden = true;
+    time.textContent = '';
+    if (!next) return;
+    if (cache.has(next)) { showChart(cache.get(next)); return; }
+    status.textContent = 'Analyzing VSU timeline…';
+    worker = new Worker(new URL('./vsu_song_worker.js', import.meta.url), {type:'module'});
+    function fail(message) {
+      if (loaded !== next) return;
+      closeWorker();
+      status.textContent = message;
+    }
+    worker.onerror = event => fail(event.message || 'VSU timeline analysis failed.');
+    worker.onmessage = ({data}) => {
+      if (loaded !== next) return;
+      if (data.error) { fail(data.error); return; }
+      if (!data.chart) {
+        status.textContent = 'Analyzing VSU timeline… ' + Math.floor(data.progress * 100) + '%';
+        return;
+      }
+      closeWorker();
+      cache.set(next, data.chart);
+      showChart(data.chart);
+    };
+    worker.postMessage(next.timelinePlan);
+  }
+  async function seekAt(tick) {
+    const target = track;
+    const bounded = Math.max(0, Math.min(target.timelinePlan.durationTicks - 1, tick));
+    try { await target.seek(bounded / 44100, {paused:true}); }
+    catch (error) {
+      if (track === target && error.name !== 'AbortError') status.textContent = error.message;
+    }
+  }
+  canvas.onclick = event => {
+    const box = canvas.getBoundingClientRect();
+    void seekAt(Math.floor((event.clientX - box.left) / box.width * track.timelinePlan.durationTicks));
+  };
+  slider.onpointerdown = () => { dragging = true; };
+  slider.onpointerup = slider.onpointercancel = slider.onblur = () => { dragging = false; };
+  slider.onchange = () => void seekAt(Number(slider.value));
+  for (const button of buttons) button.onclick = () => {
+    mode = button.dataset.vsuView;
+    sync();
+  };
   function render(states) {
     cards.forEach(({card, note, hz}, i) => {
       const state = states?.[i], active = Boolean(state?.active);
@@ -157,7 +259,15 @@ export function mountVsuNotes(root, noteName) {
     });
   }
   function sync() {
-    const next = document.hidden ? null : track;
+    live.hidden = mode !== 'live';
+    song.hidden = mode !== 'song';
+    for (const button of buttons) {
+      const selected = button.dataset.vsuView === mode;
+      button.setAttribute('aria-pressed', String(selected));
+      button.classList.toggle('is-active', selected);
+    }
+    syncChart(!document.hidden && mode === 'song' ? track : null);
+    const next = document.hidden || mode !== 'live' ? null : track;
     if (next === subscription) return;
     subscription?.watchNotes(null);
     subscription = next;
@@ -165,7 +275,7 @@ export function mountVsuNotes(root, noteName) {
     next?.watchNotes(render);
   }
   document.addEventListener('visibilitychange', sync);
-  return {show(next) {
+  return {position, show(next) {
     track = next;
     root.hidden = !next;
     sync();
