@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {dmgLengthFixture} from '../test/helpers/dmg_length_fixture.mjs';
 import {dmgSweepFixture} from '../test/helpers/dmg_sweep_fixture.mjs';
 import {fdsModulationFixture} from '../test/helpers/fds_modulation_fixture.mjs';
 import assert from 'node:assert/strict';
@@ -1292,6 +1293,23 @@ try {
     await movePosition(1.3);await output.filter({hasText:/Sweep overflow · 1\./}).waitFor();
     await toggle.uncheck();await stop.click();
     console.log('DMG CH1 sweep staircase and overflow cutoff follow playback and paused seeks');
+  }
+  {
+    const {buffer}=dmgLengthFixture();
+    await page.locator('#fileInput').setInputFiles({name:'dmg-length-cut.vgm',mimeType:'application/octet-stream',buffer});
+    await page.locator('#operatorInfoTab').click();
+    const counters=page.locator('#gameboyChannels [data-length-counter]');
+    await page.getByRole('checkbox',{name:/Show envelope history/}).check();
+    await play.click();
+    await counters.first().filter({hasText:'Length expired'}).waitFor();await pause.click();
+    await movePosition(.3);
+    for(const ch of [1,2])assert(await page.getByText('CH'+ch+' Pulse · Envelope 8',{exact:true}).isVisible());
+    assert(await counters.nth(1).isHidden());
+    await movePosition(.1);await counters.first().filter({hasText:'38 ticks'}).waitFor();
+    await movePosition(1.1);await counters.first().filter({hasText:'7 ticks'}).waitFor();
+    await movePosition(.3);await counters.first().filter({hasText:'Length expired'}).waitFor();
+    await stop.click();
+    console.log('DMG length cutoff with both pulse envelopes at 8 follows playback, reload and seeks');
   }
   {
     const upload = amplitude => [0x67,0x66,0xc1,5,0,0,0,0,0x35,amplitude,amplitude,0xff];

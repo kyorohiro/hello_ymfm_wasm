@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createStreamMonitorCursor} from './stream_monitor_cursor.js';
 
+import {createDmgLengthCounter} from './gameboy_length.js';
+
 const windowFrames=22050;
 
 // Follow CH1 gate and frequency updates in mame-gameboy/gameboy_apu.cpp.
 export function createDmgSweepCursor(buffer,chipIndex=0){
   const regs=new Uint8Array(5), pitches=new Float32Array(windowFrames);
-  let clock,power,on,sweep,negativeUsed,shadow,frequency,count,length,countLength;
+  let clock,power,on,sweep,negativeUsed,shadow,frequency,count,length;
   let phase,frameStep,frameCycle,time,overflow,lastHz;
   function stop(isOverflow=false){
     if(on)overflow=isOverflow?time:null;
@@ -18,12 +20,6 @@ export function createDmgSweepCursor(buffer,chipIndex=0){
     const next=shadow+(negativeUsed?-delta:delta);
     if(next>2047)stop(true);
     return next;
-  }
-  function lengthTick(){
-    if(regs[4]&64){
-      length=(length+1)&63;
-      if(!length){stop();countLength=false;}
-    }
   }
   function sequencer(){
     frameStep=(frameStep+1)&7;
@@ -41,36 +37,35 @@ export function createDmgSweepCursor(buffer,chipIndex=0){
         }
       }
     }
-    if(!(frameStep&1))lengthTick();
+    if(!(frameStep&1) && length.tick())stop();
   }
   function write(r,v){
     if(r===22){
       power=Boolean(v&128);
-      if(!power){on=false;regs.fill(0);frequency=shadow=0;negativeUsed=countLength=false;overflow=lastHz=null;}
+      if(!power){on=false;regs.fill(0);frequency=shadow=0;negativeUsed=false;length.powerOff();overflow=lastHz=null;}
       return;
     }
     if(r>4 || (!power && r!==1))return;
     const old=regs[r];regs[r]=v;
     if(r===0 && (old&8) && !(v&8) && negativeUsed)stop();
-    if(r===1){length=v&63;countLength=true;}
+    if(r===1)length.load(v);
     if(r===2 && !(v&248))stop();
     if(r===4 || (r===3 && !sweep))frequency=regs[3]+((regs[4]&7)<<8);
     if(r!==4)return;
-    if(!(old&64) && !(frameStep&1) && countLength)lengthTick();
+    if(length.control(v,!(frameStep&1)))stop();
     if(v&128){
       overflow=lastHz=null;on=Boolean(regs[2]&248);
-      count=(regs[0]>>4)&7;negativeUsed=false;countLength=true;
+      count=(regs[0]>>4)&7;negativeUsed=false;
       shadow=frequency;sweep=Boolean(count || (regs[0]&7));
       if(regs[0]&7)candidate();
-      if(!length && !(frameStep&1))lengthTick();
     }
   }
   return createStreamMonitorCursor(buffer,{
     targets:{},
     reset(header){
       clock=header.gameBoyDmgClock&0x3fffffff;
-      power=on=sweep=negativeUsed=countLength=false;
-      frameStep=frameCycle=phase=time=length=count=shadow=frequency=0;
+      power=on=sweep=negativeUsed=false;length=createDmgLengthCounter(63);
+      frameStep=frameCycle=phase=time=count=shadow=frequency=0;
       overflow=lastHz=null;regs.fill(0);pitches.fill(0);
     },
     onEvent(e){if(e.type==='gameboy-dmg-write' && e.chipIndex===chipIndex)write(e.register,e.value);},

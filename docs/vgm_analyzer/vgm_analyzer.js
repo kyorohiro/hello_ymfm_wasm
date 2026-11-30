@@ -58,6 +58,7 @@ import {exportOpm, extractOpmPatches} from './opm_export.js?v=pokey-vgm-1';
 import {createOpmNoteTracker} from './opm_notes.js?v=pokey-vgm-1';
 import {mountOpmMonitor, observeOpmEngine} from './opm_monitor.js?v=channel-list-1';
 import { msxMuteControls, applyMsxMute } from './msx_mutes.js';
+import {mountDmgLengths} from './gameboy_length.js';
 import {mountDmgSweep} from './gameboy_sweep_history.js';
 import {mountDmgEnvelopeHistory} from './gameboy_envelope_history.js';
 import {mountPsgVolumeHistory} from './psg_volume_history.js';
@@ -1681,7 +1682,9 @@ function renderGameboySettings(monitor,mutes,chipIndex) {
         tab.click();
         void gbInstrumentViews[chipIndex].openGameboyInstrument(key);
       };
-      card.append(button, open, list);
+      const length=document.createElement('div');
+      length.dataset.lengthCounter='';length.hidden=true;
+      card.append(button, open, list,length);
       if(i===0)card.append(document.getElementById('gameboySweepHistory'));
       cards.append(card);
     }
@@ -4938,7 +4941,11 @@ function configureChipMonitorTabs(vgm) {
   const add = (label, ...monitors) => addMonitorTab(chipMonitorTabs, chipMonitorPanels, 'chipMonitor', label, ...monitors);
   for (const monitor of cursorMonitors) monitor.dispose?.();
   cursorMonitors = [];
-  if(currentChipKind==='gameboy' || dualDmg.length)cursorMonitors.push(mountDmgSweep(document.getElementById('gameboySweepHistory'),currentBuffer,()=>inspectedDmg??0));
+  if(currentChipKind==='gameboy' || dualDmg.length){
+    const chipIndex=()=>inspectedDmg??0;
+    cursorMonitors.push(mountDmgSweep(document.getElementById('gameboySweepHistory'),currentBuffer,chipIndex));
+    cursorMonitors.push(mountDmgLengths(document.getElementById('gameboyChannels'),currentBuffer,chipIndex));
+  }
   function dmgHistory(chipIndex=0) {
     const root=document.createElement('section');
     cursorMonitors.push(mountDmgEnvelopeHistory(root,currentBuffer,chipIndex));
