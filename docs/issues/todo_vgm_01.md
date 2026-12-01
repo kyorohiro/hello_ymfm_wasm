@@ -5,6 +5,7 @@
 ## 次回配布候補
 
 - SETA X1-010 の PCM・波形再生、Mixer、16声ミュートを実装。2基構成は合成 VGM で検証。SoundChip で16声の PCM／Wave と発音状態を表示。Cal.50「Area 1」の7.5秒地点（CH6・Wave 16・Envelope 21）と Blandia「Stage BGM 1」の5秒地点（CH7・PCM）で、再生・Pause・逆シーク・ミュート同期を確認。
+- X1-010 の Instrument にPCM範囲と発音時の波形／左右エンベロープを記録。SoundChip から該当音色を開き、曲停止後も試聴・WAV保存可能。波形音色の試聴は初回発音設定で最大2秒。
 
 ## 0.100.16 の変更履歴
 

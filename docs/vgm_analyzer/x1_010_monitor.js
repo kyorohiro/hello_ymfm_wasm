@@ -2,11 +2,14 @@
 import {createPcmMonitorCursor} from './pcm_monitor_cursor.js';
 import {drawWave} from '../synth-cps1/sample-view.js';
 
-export function createX1010Cursor(buffer,index=0) {
+import {SongSampleMemory} from '../synth-cps1/song-samples.js';
+
+export function createX1010Cursor(buffer,index=0,onKey) {
   const ram=new Uint8Array(8192),phase=new Uint32Array(16),envPhase=new Uint32Array(16);
   const waveVersions=new Uint32Array(32);
-  let rom,romVersion=0,clock,frame;
+  let coverage,rom,romVersion=0,clock,frame;
   function advance(time) {
+    if (!Number.isFinite(time)) return;
     const until=Math.floor(time*clock/(44100*512)),frames=until-frame;
     if (!frames) return;
     frame=until;
@@ -36,27 +39,30 @@ export function createX1010Cursor(buffer,index=0) {
   }
   const cursor=createPcmMonitorCursor(buffer,header=>{
     clock=header.x1010Clock & 0x3fffffff;
-    frame=0;rom=new Int8Array();romVersion++;
+    coverage=new SongSampleMemory();frame=0;rom=new Int8Array();romVersion++;
     ram.fill(0);phase.fill(0);envPhase.fill(0);waveVersions.fill(0);
   },(event,time)=>{
     if (event.chipIndex!==index) return;
     if (event.type==='x1010-rom-data') {
       const size=Math.min(event.memorySize,0x100000);
+      coverage.observe(event.offset,Math.max(0,Math.min(event.data.length,size-event.offset)),size);
       if (rom.length!==size) rom=new Int8Array(size);
       if (event.offset<size) rom.set(event.data.subarray(0,size-event.offset),event.offset);
       romVersion++;
     } else if (event.type==='x1010-write') {
       const {register:r,value}=event;
       if(r>=ram.length)return;
+      let keyOn=false;
       if (r<128) {
         advance(time);
-        if (!(r&7) && (value&1) && !(ram[r]&1)) phase[r>>3]=envPhase[r>>3]=0;
+        if (!(r&7) && (value&1) && !(ram[r]&1)) {phase[r>>3]=envPhase[r>>3]=0;keyOn=true;}
       }
       if (r>=4096 && ram[r]!==value) waveVersions[(r-4096)>>7]++;
       ram[r]=value;
+      if(keyOn) onKey?.(r>>3,time);
     }
   },advance);
-  return {seek:cursor.seek,ram,envPhase,waveVersions,get rom(){return rom;},get romVersion(){return romVersion;}};
+  return {seek:cursor.seek,ram,envPhase,waveVersions,get coverage(){return coverage;},get clock(){return clock;},get rom(){return rom;},get romVersion(){return romVersion;}};
 }
 
 const hex=n=>'0x'+n.toString(16).toUpperCase().padStart(5,'0');
@@ -76,18 +82,23 @@ function drawLevels(canvas,left,right) {
   }
 }
 
-export function mountX1010Monitor(root,buffer,index,mutes,toggleMute) {
-  const cursor=createX1010Cursor(buffer,index);
+export function mountX1010Monitor(root,buffer,index,mutes,toggleMute,openInstrument,instrumentMatch) {
+  const waveAtKeyOn=Array(16);
+  const cursor=createX1010Cursor(buffer,index,ch=>{
+    waveAtKeyOn[ch]=cursor.ram[ch*8]&2 ? instrumentMatch?.(cursor,ch) : null;
+  });
   root.className='x1010-monitor';
-  root.innerHTML='<div class="x1010-channels" role="group" aria-label="Inspect X1-010 channel"></div><div><strong></strong> <button type="button" class="mute">Mute</button></div><div class="x1010-plots"><figure><figcaption></figcaption><canvas width="512" height="88"></canvas></figure><figure><figcaption></figcaption><canvas width="512" height="88"></canvas></figure></div>';
+  root.innerHTML='<div class="x1010-channels" role="group" aria-label="Inspect X1-010 channel"></div><div><strong></strong> <button type="button" class="mute">Mute</button> <button type="button" class="open-instrument" disabled>Open in Instrument</button></div><div class="x1010-plots"><figure><figcaption></figcaption><canvas width="512" height="88"></canvas></figure><figure><figcaption></figcaption><canvas width="512" height="88"></canvas></figure></div>';
   const group=root.firstElementChild,title=root.querySelector('strong'),mute=root.querySelector('.mute');
   const [wave,levels]=root.querySelectorAll('canvas'),[source,volume]=root.querySelectorAll('figcaption');
-  let selected=0,ready=false,failed=false,lastWave='';
+  let lastTime=-1,selected=0,ready=false,failed=false,lastWave='';
   const buttons=Array.from({length:16},(_,ch)=>{
     const button=document.createElement('button');
     button.type='button';button.setAttribute('aria-label','CH'+(ch+1));
     button.onclick=()=>{selected=ch;if(ready)display();};group.append(button);return button;
   });
+  const open=root.querySelector('.open-instrument');
+  open.onclick=()=>openInstrument((cursor.ram[selected*8]&2 && waveAtKeyOn[selected]) || instrumentMatch(cursor,selected));
   mute.onclick=()=>{toggleMute(selected);display();};
   function display(){
     const {ram}=cursor,b=8*selected,status=ram[b],isWave=Boolean(status&2);
@@ -102,6 +113,7 @@ export function mountX1010Monitor(root,buffer,index,mutes,toggleMute) {
     const waveId=ram[b+1],envId=ram[b+5],env=envId<<7;
     const level=isWave?ram[env+((cursor.envPhase[selected]>>>10)&127)]??0:ram[b+1];
     title.textContent='CH'+(selected+1)+' · '+(status&1?'Playing':'Idle')+' · '+(isWave?'Wave':'PCM');
+    open.disabled=!ready || !openInstrument;
     mute.setAttribute('aria-pressed',String(mutes[selected]));
     source.textContent=isWave?'Wave RAM · '+waveId:'PCM · '+hex(start)+'–'+hex(end)+' (end exclusive)';
     volume.textContent=isWave?'Envelope '+envId+' · '+(status&4?'Once':'Repeat')+' · L / R':'Volume · L '+(level>>>4)+' / R '+(level&15);
@@ -123,6 +135,8 @@ export function mountX1010Monitor(root,buffer,index,mutes,toggleMute) {
   return {root,render(time,looping){
     if(failed)return;
     try {
+      if(time<lastTime)waveAtKeyOn.fill(null);
+      lastTime=time;
       ready=cursor.seek(Math.max(0,Math.floor(time)),looping);
       if(ready)display();else title.textContent='Reading X1-010 commands…';
     }catch(error){failed=true;ready=false;title.textContent=error.message;}

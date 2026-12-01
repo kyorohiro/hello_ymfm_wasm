@@ -148,6 +148,7 @@ k054539_playback.js
 ymz280b_instruments.js
 ymz280b_monitor.js
 x1_010_monitor.js
+x1_010_instruments.js
 x1_010_playback.js
 ymz280b_playback.js
 k053260_playback.js
