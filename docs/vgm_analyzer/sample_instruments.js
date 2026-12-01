@@ -131,6 +131,7 @@ export function mountUsedPcmList(root,config){
   status.setAttribute('role','status');grid.className='used-pcm-list '+config.className;
   panel.hidden=true;panel.append(heading,status,grid);root.append(label,panel);
 
+  config.setupPanel?.(panel,grid);
   const audio=config.audition ? document.createElement('audio') : null;
   let url,scan,timer,count=0,scanned=false,finished=false,plotWork;
   if(audio){audio.controls=true;audio.hidden=true;grid.before(audio);}
@@ -143,6 +144,7 @@ export function mountUsedPcmList(root,config){
     const card=document.createElement('figure'),caption=document.createElement('figcaption');
     caption.textContent=config.label(item,count);
     card.append(caption);grid.append(card);
+    config.onCard?.(card,item);
     const problem=config.problem?.(item) || (!item.bytes && 'Incomplete ROM data');
     if(problem){card.append(problem);return;}
     const plot=document.createElement('canvas');

@@ -75,7 +75,7 @@ export function drawX1010Wave(canvas,bytes) {
   drawWave(canvas,min,max);
 }
 
-function drawLevels(canvas,left,right) {
+export function drawLevels(canvas,left,right) {
   const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
   ctx.fillStyle='#10191a';ctx.fillRect(0,0,w,h);
   for (const [lane,values] of [left,right].entries()) {
@@ -91,7 +91,7 @@ function drawLevels(canvas,left,right) {
   }
 }
 
-export function mountX1010Monitor(root,buffer,index,mutes,toggleMute,openInstrument,instrumentMatch) {
+export function mountX1010Monitor(root,buffer,index,mutes,toggleMute,openInstrument,instrumentMatch,mountList) {
   const waveAtKeyOn=Array(16);
   const cursor=createX1010Cursor(buffer,index,ch=>{
     waveAtKeyOn[ch]=cursor.ram[ch*8]&2 ? instrumentMatch?.(cursor,ch) : null;
@@ -100,6 +100,7 @@ export function mountX1010Monitor(root,buffer,index,mutes,toggleMute,openInstrum
   root.innerHTML='<div class="x1010-channels" role="group" aria-label="Inspect X1-010 channel"></div><div><strong></strong> <button type="button" class="mute">Mute</button> <button type="button" class="open-instrument" disabled>Open in Instrument</button></div><div class="x1010-plots"><figure><figcaption></figcaption><canvas width="512" height="88"></canvas></figure><figure><figcaption></figcaption><canvas width="512" height="88"></canvas></figure></div>';
   const group=root.firstElementChild,title=root.querySelector('strong'),mute=root.querySelector('.mute');
   const [wave,levels]=root.querySelectorAll('canvas'),[source,volume]=root.querySelectorAll('figcaption');
+  const list=mountList?.(root,buffer,index);
   let lastTime=-1,selected=0,ready=false,failed=false,lastWave='';
   const buttons=Array.from({length:16},(_,ch)=>{
     const button=document.createElement('button');
@@ -110,6 +111,7 @@ export function mountX1010Monitor(root,buffer,index,mutes,toggleMute,openInstrum
   open.onclick=()=>openInstrument((cursor.ram[selected*8]&2 && waveAtKeyOn[selected]) || instrumentMatch(cursor,selected));
   mute.onclick=()=>{toggleMute(selected);display();};
   function display(){
+    list?.update(cursor,mutes);
     const {ram}=cursor,b=8*selected,status=ram[b],isWave=Boolean(status&2);
     buttons.forEach((button,ch)=>{
       const s=ram[8*ch],label='CH'+(ch+1)+' · '+(s&2?'Wave':'PCM');
@@ -136,13 +138,13 @@ export function mountX1010Monitor(root,buffer,index,mutes,toggleMute,openInstrum
     const values=isWave?ram.subarray(env,env+128):Uint8Array.of(level);
     drawLevels(levels,values.map(v=>v>>>4),values.map(v=>v&15));
   }
-  return {root,render(time,looping){
+  return {root,dispose:list?.dispose,render(time,looping){
     if(failed)return;
     try {
       if(time<lastTime)waveAtKeyOn.fill(null);
       lastTime=time;
       ready=cursor.seek(Math.max(0,Math.floor(time)),looping);
-      if(ready)display();else title.textContent='Reading X1-010 commands…';
-    }catch(error){failed=true;ready=false;title.textContent=error.message;}
+      if(ready)display();else {list?.update(null,mutes);title.textContent='Reading X1-010 commands…';}
+    }catch(error){failed=true;ready=false;list?.update(null,mutes);title.textContent=error.message;}
   }};
 }

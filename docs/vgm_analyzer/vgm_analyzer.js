@@ -5254,8 +5254,7 @@ function configureChipMonitorTabs(vgm) {
       const tab=instrumentTabs.querySelector('[aria-controls="x1010Instrument'+index+'"]');
       if(!tab)return;
       tab.click();x1010Instruments[index].selectMatching(match);tab.focus();
-    },x1010InstrumentMatch));
-    mountX1010PcmList(root,currentBuffer,index);
+    },x1010InstrumentMatch,mountX1010PcmList));
     add(noteishHeader.x1010Clock & 0x40000000 ? 'X1-010 '+(index+1) : 'X1-010',root);
   }
   for (const part of mixedPlaybackParts.filter(part=>part.kind==='ymz280b')) {
