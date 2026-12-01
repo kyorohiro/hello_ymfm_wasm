@@ -2,18 +2,18 @@
 import {Ym2612VGM} from '../js/ym2612vgm.js';
 import {createK054539Playback} from './k054539_playback.js';
 import {drawInstrumentWave,instrumentWav} from './pcm_instrument_samples.js';
-import {mountSampleInstruments} from './sample_instruments.js';
+import {mountSampleInstruments,mountUsedPcmList} from './sample_instruments.js';
 
 const formats=['8-bit PCM','16-bit PCM','4-bit DPCM'];
 const hex=n=>'0x'+n.toString(16).toUpperCase().padStart(6,'0');
 const byteAddress=(pos,packed)=>(packed ? pos>>1 : pos)&0xffffff;
 
-export function scanK054539Instruments(buffer,index=0){
+export function scanK054539Instruments(buffer,index=0,onCapture){
   const parser=new Ym2612VGM(buffer,{logger:null});
   const header=parser.header,core=createK054539Playback(header.k054539Clock&0x3fffffff,header.k054539Flags);
   const {regs,read24,preview}=core.inspection;
   const items=[],seen=new Set(),versions=new Map();
-  let supplied=new Uint8Array(),mask=0,time=0,frame=0,stored=0;
+  let supplied=new Uint8Array(),mask=0,time=0,frame=0,stored=0,generation=0;
 
   function* capture(channel){
     const mode=regs[0x200+channel*2],format=mode&12,packed=format===8;
@@ -51,11 +51,12 @@ export function scanK054539Instruments(buffer,index=0){
       reason=count?'':'Empty sample';
     }
     const previous=versions.get(key)??[];
-    if(previous.some(h=>h.reason===reason && h.marker===marker && (pcm ? h.pcm?.length===count && pcm.every((v,i)=>v===h.pcm[i]) : !h.pcm)))return;
+    const existing=previous.find(h=>h.reason===reason && h.marker===marker && (pcm ? h.pcm?.length===count && pcm.every((v,i)=>v===h.pcm[i]) : !h.pcm));
+    if(existing){onCapture?.(existing,generation);return;}
     stored+=pcm?.byteLength??0;
     if(stored>64*1024*1024 || items.length>=16384)throw Error('K054539 instrument scan exceeded the sample storage limit.');
     const item={channel,start,first,last,marker,format,direction,reason,time,pcm,rate:Math.round(core.sampleRate())};
-    items.push(item);previous.push(item);versions.set(key,previous);
+    items.push(item);previous.push(item);versions.set(key,previous);onCapture?.(item,generation);
   }
 
   function* scan(){
@@ -80,7 +81,7 @@ export function scanK054539Instruments(buffer,index=0){
             if(i%65536===65535)yield;
           }
           mask=2**Math.ceil(Math.log2(Math.max(1,supplied.length)))-1;
-          seen.clear();
+          seen.clear();generation++;
         }else{
           core.k054539Target.writeRegister(event.register,event.value);
           if(event.register===0x214 && !(regs[0x22f]&128)){
@@ -108,4 +109,68 @@ export function mountK054539Instruments(root,jump,index){
     audition:instrumentWav,wav:instrumentWav,
     wavName:h=>'k054539-'+(index+1)+'-'+hex(h.start)+'-'+['pcm8','pcm16','dpcm4'][h.format>>2]+'-'+(h.direction===1?'forward':'reverse')+'.wav',
   });
+}
+
+const directionLabel=item=>item.direction===1?'▶ Forward':'◀ Reverse';
+const voiceKey=(generation,start,format,direction)=>[generation,start,format,direction].join('/');
+
+export function scanK054539Gallery(buffer,index){
+  const items=[],byRange=new Map(),byInstrument=new Map(),byVoice=new Map();
+  const scan=scanK054539Instruments(buffer,index,(item,generation)=>{
+    const low=item.direction===1?item.first:item.last,high=item.direction===1?item.last:item.first;
+    const key=voiceKey(generation,item.start,item.format,item.direction);
+    // A shared range in the same ROM generation can be auditioned from either
+    // end. Keep the chip's separate DPCM decodes (nibble order and predictor).
+    const rangeKey=item.reason?key:[generation,item.format,low,high].join(':');
+    let card=byInstrument.get(item)??byRange.get(rangeKey);
+    if(!card){
+      card={low,high,variants:[],reason:item.reason};items.push(card);
+    }
+    if(!byInstrument.has(item))card.variants.push(item);
+    byInstrument.set(item,card);byRange.set(rangeKey,card);byVoice.set(key,card);
+    if(byVoice.size>65536)throw Error('K054539 instrument list exceeded the ROM revision limit.');
+  });
+  // Finish collecting both directions before creating their audition controls.
+  return {items:[],byVoice,step(){if(!scan.step())return false;this.items=items;return true;}};
+}
+
+export function mountK054539PcmList(root,buffer,index){
+  const cards=new Map();
+  let scan,panel,active=new Set();
+  const dispose=mountUsedPcmList(root,{
+    name:'K054539',className:'k054539-pcm-list',
+    scan:()=>scan=scanK054539Gallery(buffer,index),
+    setupPanel(container){panel=container;},
+    label:card=>formats[card.variants[0].format>>2]+' · '+(card.reason?'Start '+hex(card.variants[0].start):
+      hex(card.low)+'–'+hex((card.high+(card.variants[0].format===4?1:0))&0xffffff)),
+    problem:card=>card.reason,variants:card=>card.variants,variantLabel:directionLabel,
+    onCard(figure,card){
+      const state=document.createElement('small');state.textContent='Idle';
+      figure.append(state);cards.set(card,{figure,state});
+    },
+    audition:instrumentWav,draw:drawInstrumentWave,
+  });
+  function update(cursor,mutes){
+    if(!panel || panel.hidden || !scan)return;
+    const playing=new Map();
+    if(cursor){
+      const {regs}=cursor.state;
+      for(let ch=0;ch<8;ch++){
+        if(!(regs[0x22f]&1) || !(regs[0x22c]&(1<<ch)))continue;
+        const mode=regs[0x200+ch*2],direction=mode&32?-1:1;
+        const card=cards.get(scan.byVoice.get(voiceKey(cursor.startGenerations[ch],cursor.starts[ch],mode&12,direction)));
+        if(!card)continue;
+        const voices=playing.get(card)??[];
+        voices.push('CH'+(ch+1)+(direction===1?' ▶':' ◀')+' · Pan '+'0x'+regs[ch*32+5].toString(16).toUpperCase()+(mutes?.[ch]?' · Muted':''));
+        playing.set(card,voices);
+      }
+    }
+    for(const card of active)if(!playing.has(card)){card.figure.classList.remove('is-playing');card.state.textContent='Idle';}
+    for(const [card,voices] of playing){
+      card.figure.classList.add('is-playing');
+      const text=voices.join(' ｜ ');if(card.state.textContent!==text)card.state.textContent=text;
+    }
+    active=new Set(playing.keys());
+  }
+  return {dispose,update};
 }

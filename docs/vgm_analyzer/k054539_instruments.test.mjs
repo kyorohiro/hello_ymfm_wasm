@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {scanK054539Instruments} from './k054539_instruments.js';
+import {scanK054539Instruments,scanK054539Gallery} from './k054539_instruments.js';
 import {instrumentWav} from './pcm_instrument_samples.js';
 
 function song(rom,mode,start,size=rom.length){
@@ -45,4 +45,22 @@ test('missing byte in a 16-bit marker and a fully supplied markerless ROM have d
   assert.equal(partial.reason,'Incomplete ROM data');assert.equal(partial.pcm,null);
   const complete=capture(song([0,1,2,3],0,0));
   assert.equal(complete.reason,'End marker not found');assert.equal(complete.pcm,null);
+});
+
+test('gallery groups the same ROM range and preserves both audition directions',()=>{
+  const commands=[];
+  const write=(r,v)=>commands.push(0xd3,r>>8,r&255,v);
+  const rom=[128,32,16,64,128];
+  commands.push(0x67,0x66,0x8c,8+rom.length,0,0,0,rom.length,0,0,0,0,0,0,0,...rom);
+  write(0x22f,1);write(12,0);write(44,4);write(0x202,32);
+  write(5,0x11);write(37,0x1f);write(0x214,3);commands.push(0x62,0x66);
+  const file=Buffer.alloc(256+commands.length);
+  file.write('Vgm ');file.writeUInt32LE(file.length-4,4);file.writeUInt32LE(0x171,8);
+  file.writeUInt32LE(204,0x34);file.writeUInt32LE(48000,0xa0);file.set(commands,256);
+  const scan=scanK054539Gallery(file,0);while(!scan.step()){}
+  assert.equal(scan.items.length,1);
+  const card=scan.items[0];
+  assert.deepEqual([card.low,card.high],[1,3]);
+  assert.deepEqual(card.variants.map(v=>[v.direction,...v.pcm]),[[1,8192,4096,16384],[-1,16384,4096,8192]]);
+  assert.equal(scan.byVoice.get('1/0/0/1'),card);assert.equal(scan.byVoice.get('1/4/0/-1'),card);
 });

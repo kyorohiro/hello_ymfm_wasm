@@ -134,7 +134,7 @@ export function mountYmz280bPcmList(root,buffer,index){
     },
     name:'YMZ280B',className:'ymz280b-pcm-list',scan:()=>scanYmz280bInstruments(buffer,index),
     label:item=>formats[item.mode]+' · '+hex(item.start)+'–'+hex(item.end)+' · First use CH'+(item.channel+1),
-    problem:item=>item.mode===3 && item.bytes?.length%2 ? 'Incomplete PCM16 word' : null,
+    problem:item=>!item.bytes ? 'Incomplete ROM data' : item.mode===3 && item.bytes.length%2 ? 'Incomplete PCM16 word' : null,
     audition:item=>instrumentWav(decodeYmz280bInstrument(item)),
     *draw(canvas,item){
       const reader=sampleReader(item),width=Math.min(canvas.width,reader.count);

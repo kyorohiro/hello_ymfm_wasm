@@ -169,13 +169,23 @@ export function mountUsedPcmList(root,config){
     caption.textContent=config.label(item,count);
     card.append(caption);grid.append(card);
     config.onCard?.(card,item);
-    const problem=config.problem?.(item) || (!item.bytes && 'Incomplete ROM data');
+    const problem=config.problem ? config.problem(item) : (!item.bytes && 'Incomplete ROM data');
     if(problem){card.append(problem);return;}
+    if(!config.variants)return appendPlot(card,item,'Audition',caption.textContent);
+    return (function*(){
+      for(const variant of config.variants(item)){
+        const work=appendPlot(card,variant,config.variantLabel(variant),caption.textContent);
+        if(work)yield* work;
+        yield;
+      }
+    })();
+  }
+  function appendPlot(card,item,label,caption){
     const plot=document.createElement('canvas');
-    plot.width=240;plot.height=40;plot.setAttribute('aria-label',caption.textContent);
+    plot.width=240;plot.height=40;plot.setAttribute('aria-label',caption+' '+label);
     if(audio){
       const play=document.createElement('button');
-      play.type='button';play.textContent='Audition';play.setAttribute('aria-label','Audition '+caption.textContent);
+      play.type='button';play.textContent=label;play.setAttribute('aria-label',label+' '+caption);
       play.append(plot);card.append(play);
       play.onclick=async()=>{
         stopAudio();

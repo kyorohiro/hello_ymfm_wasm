@@ -1,5 +1,5 @@
 import {mountHuc6280Instruments} from './huc6280_instruments.js';
-import {mountK054539Instruments} from './k054539_instruments.js';
+import {mountK054539Instruments,mountK054539PcmList} from './k054539_instruments.js';
 import {mountYmz280bInstruments,mountYmz280bPcmList} from './ymz280b_instruments.js';
 import {mountK053260Instruments} from './k053260_instruments.js';
 import {createPcmMonitorCursor} from './pcm_monitor_cursor.js';
@@ -5278,7 +5278,10 @@ function configureChipMonitorTabs(vgm) {
     const count = noteishHeader[key+'Clock'] & 0x40000000 ? 2 : 1;
     for (let i=0;i<count;i++) {
       const root = document.createElement('section');
-      cursorMonitors.push(mount(root,currentBuffer,i));
+      if(key==='k054539'){
+        const part=mixedPlaybackParts.find(p=>p.kind===key && (p.chipIndex??0)===i);
+        cursorMonitors.push(mount(root,currentBuffer,i,mountK054539PcmList,arcadeChannelMutes.get(part?.id)));
+      }else cursorMonitors.push(mount(root,currentBuffer,i));
       add(key.toUpperCase()+(count === 1 ? '' : ' '+(i+1)),root);
     }
   }

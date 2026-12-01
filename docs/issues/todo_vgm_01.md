@@ -1,8 +1,12 @@
 # VGM Analyzer の作業一覧
 
-2026-12-01 更新。itch.io のブラウザー版は 0.100.19。音源別の現状は [Sound chip support](../vgm_analyzer/support.html) に掲載する。
+2026-12-01 更新。itch.io のブラウザー版は 0.100.20。音源別の現状は [Sound chip support](../vgm_analyzer/support.html) に掲載する。
 
 ## 次回配布候補
+
+- K054539 の SoundChip に使用音色一覧を追加。発音CH・順逆・パンコードを表示し、同じROM範囲は実際に使われた向きごとに試聴できる。
+
+## 0.100.20 の変更履歴
 
 - X1-010 の使用済みPCM一覧から直接試聴。発音中のPCMに現在のCH・左右音量・ミュート状態を表示し、波形メモリ音源は発音CHごとの左右エンベロープと現在位置を表示。
 

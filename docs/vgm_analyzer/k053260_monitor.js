@@ -50,7 +50,7 @@ export function mountK053260Monitor(root,buffer,index) {
   }, ['Source','ROM start','Volume / pan','Direction / loop']);
 }
 
-export function mountPcmVoicePanel(root,name,count,cursor,labels,isPlaying,describe,overviewLabels) {
+export function mountPcmVoicePanel(root,name,count,cursor,labels,isPlaying,describe,overviewLabels,onReady) {
   root.className=name.toLowerCase().replaceAll(' ','')+'-monitor';
   root.innerHTML='<div class="fm-channels" role="group" aria-label="Inspect '+name+' voice"></div><dl></dl><canvas width="640" height="96" style="max-width:100%" aria-label="'+name+' sample waveform"></canvas><p hidden></p>';
   const group=root.querySelector('div'),fields=root.querySelector('dl'),canvas=root.querySelector('canvas'),status=root.querySelector('p');
@@ -128,9 +128,10 @@ export function mountPcmVoicePanel(root,name,count,cursor,labels,isPlaying,descr
     if(failed)return;
     try{
       ready=cursor.seek(Math.max(0,Math.floor(position)),looping);
+      onReady?.(ready);
       fields.hidden=!ready;status.hidden=ready;
       if(ready)display();
       else {if(table)table.hidden=true;canvas.hidden=true;status.textContent='Reading '+name+' commands…';}
-    }catch(error){if(table)table.hidden=true;failed=true;ready=false;canvas.hidden=fields.hidden=true;status.hidden=false;status.textContent=error.message;}
+    }catch(error){onReady?.(false);if(table)table.hidden=true;failed=true;ready=false;canvas.hidden=fields.hidden=true;status.hidden=false;status.textContent=error.message;}
   }};
 }

@@ -6,7 +6,8 @@ import {drawWave} from '../synth-cps1/sample-view.js';
 
 export function createK054539Cursor(buffer,index) {
   let core,frame,time,revision=0,flags;
-  const starts=new Array(8);
+  const starts=new Array(8),startGenerations=new Uint32Array(8);
+  let generation=0;
   function advance(t) {
     const end=Math.floor(t*core.sampleRate()/44100);
     if(end>frame) core.inspection.advance(end-frame);
@@ -15,17 +16,17 @@ export function createK054539Cursor(buffer,index) {
   const cursor=createPcmMonitorCursor(buffer,header=>{
     flags=header.k054539Flags;
     core=createK054539Playback(header.k054539Clock&0x3fffffff,flags);
-    frame=0;starts.fill(null);revision++;
+    frame=0;generation=0;startGenerations.fill(0);starts.fill(null);revision++;
   },(event,t)=>{
     if(event.chipIndex!==index) return;
     if(event.type==='k054539-write') {
       advance(t);
       core.k054539Target.writeRegister(event.register,event.value);
       if(event.register===0x214 && !(core.inspection.regs[0x22f]&128)) {
-        for(let ch=0;ch<8;ch++) if(event.value&(1<<ch)) starts[ch]=core.inspection.read24(ch*32+12);
+        for(let ch=0;ch<8;ch++) if(event.value&(1<<ch)) {starts[ch]=core.inspection.read24(ch*32+12);startGenerations[ch]=generation;}
       }
     } else if(event.type==='k054539-rom-data') {
-      advance(t);core.k054539Target.loadSampleMemory(event.data,event.offset,event.memorySize);revision++;
+      advance(t);core.k054539Target.loadSampleMemory(event.data,event.offset,event.memorySize);revision++;generation++;
     }
   },advance);
   time=0;
@@ -40,17 +41,17 @@ export function createK054539Cursor(buffer,index) {
       } while(time<target && performance.now()<deadline);
       return time===target;
     },
-    starts,get state(){return core.inspection;},get rate(){return core.sampleRate();},
+    starts,startGenerations,get state(){return core.inspection;},get rate(){return core.sampleRate();},
     get flags(){return flags;},get revision(){return revision;}
   };
 }
 
-export function mountK054539Monitor(root,buffer,index) {
+export function mountK054539Monitor(root,buffer,index,mountList,mutes) {
   const cursor=createK054539Cursor(buffer,index);
   const hex=n=>'0x'+n.toString(16).toUpperCase().padStart(6,'0');
   const labels=['Source','Key-on ROM start','Current position','Playback rate','Direction / loop','Loop address',
     'Dry attenuation / pan code','Reverb send attenuation','Reverb delay (register ticks)','Waveform'];
-  return mountPcmVoicePanel(root,'K054539',8,cursor,labels,i=>Boolean(cursor.state.regs[0x22c]&(1<<i)),(ch,canvas,view)=>{
+  const monitor=mountPcmVoicePanel(root,'K054539',8,cursor,labels,i=>Boolean(cursor.state.regs[0x22c]&(1<<i)),(ch,canvas,view)=>{
     const {regs,read24,preview}=cursor.state, base=ch*32,mode=regs[0x200+2*ch],start=cursor.starts[ch];
     const format=mode&12,delay=(regs[base+6]|regs[base+7]<<8)>>3;
     const rows=[['8-bit PCM','16-bit PCM','4-bit DPCM','Reserved'][format>>2],start===null?'—':hex(start),
@@ -72,5 +73,7 @@ export function mountK054539Monitor(root,buffer,index) {
     }
     canvas.hidden=!view.count;
     return [...rows,view.count?'First '+view.count+' samples from key-on':'—'];
-  }, ['Source','Current position','Dry attenuation / pan code','Reverb send attenuation']);
+  }, ['Source','Current position','Dry attenuation / pan code','Reverb send attenuation'],ready=>list?.update(ready?cursor:null,mutes));
+  const list=mountList?.(root,buffer,index);
+  return {...monitor,dispose:list?.dispose};
 }
