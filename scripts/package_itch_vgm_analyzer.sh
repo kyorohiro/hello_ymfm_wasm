@@ -129,6 +129,7 @@ register_readout.js
 pwm_monitor.js
 y8950_adpcm_monitor.js
 huc6280_monitor.js
+huc6280_instruments.js
 huc6280_notes.js
 wonderswan_notes.js
 scsp_slot_view.js
@@ -419,7 +420,7 @@ perl -0pi -e 's#../playground/#./playground/#g; s#../js/#./js/#g; s#../generated
 
 mkdir -p "${STAGE_DIR}/synth-huc6280"
 cp "${ROOT_DIR}/docs/synth-huc6280/song_state.js" "${STAGE_DIR}/synth-huc6280/"
-perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./synth-huc6280/#./synth-huc6280/#g' "${STAGE_DIR}/huc6280_monitor.js"
+perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./synth-huc6280/#./synth-huc6280/#g' "${STAGE_DIR}/huc6280_monitor.js" "${STAGE_DIR}/huc6280_instruments.js"
 mkdir -p "${STAGE_DIR}/synth-2a03"
 cp "${ROOT_DIR}/docs/synth-2a03/song_state.js" "${ROOT_DIR}/docs/synth-2a03/preset.js" "${STAGE_DIR}/synth-2a03/"
 perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./synth-2a03/#./synth-2a03/#g' "${STAGE_DIR}/nes_voice_view.js" "${STAGE_DIR}/nes_frame_counters.js"

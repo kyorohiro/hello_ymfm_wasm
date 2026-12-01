@@ -1,3 +1,4 @@
+import {mountHuc6280Instruments} from './huc6280_instruments.js';
 import {mountK054539Instruments} from './k054539_instruments.js';
 import {mountK053260Instruments} from './k053260_instruments.js';
 import {createPcmMonitorCursor} from './pcm_monitor_cursor.js';
@@ -5308,10 +5309,11 @@ const c140Instruments=[0,1].map(i=>mountNamcoPcmInstruments(document.getElementB
 const c352Instruments=[0,1].map(i=>mountNamcoPcmInstruments(document.getElementById('c352Instrument'+i),jumpToSampleUse,i,scanC352Instruments));
 const k053260Instruments=[0,1].map(i=>mountK053260Instruments(document.getElementById('k053260Instrument'+i),jumpToSampleUse,i));
 const k054539Instruments=[0,1].map(i=>mountK054539Instruments(document.getElementById('k054539Instrument'+i),jumpToSampleUse,i));
+const hucInstruments=mountHuc6280Instruments(document.getElementById('hucInstrumentPanel'),jumpToSampleUse);
 const gbInstrumentViews = [];
 function resetInstrumentTabs() {
   for(const view of [...c140Instruments,...c352Instruments,...k053260Instruments,...k054539Instruments])view.reset();
-  qsoundInstruments.reset();okiInstruments.reset();
+  hucInstruments.reset();qsoundInstruments.reset();okiInstruments.reset();
   for (const view of gbInstrumentViews) view.reset();
   gbInstrumentViews.length = 0;
   instrumentTabs.replaceChildren();
@@ -5355,6 +5357,8 @@ function configureInstrumentTabs(vgm, buffer, filename) {
   }
   if((header.okim6295Clock & 0x3fffffff) && !(header.okim6295Clock & 0x40000000))
     entries.push({kind:'okim6295',label:'MSM6295',panel:'okiInstrumentPanel'});
+  if(currentChipKind==='huc6280' && header.huc6280Clock && !(header.huc6280Clock & 0xc0000000))
+    entries.push({kind:'huc6280',label:'HuC6280',panel:'hucInstrumentPanel'});
   if(currentChipKind==='qsound' && header.qsoundClock)
     entries.push({kind:'qsound',label:'QSound',panel:'qsoundInstrumentPanel'});
   for (const entry of [...entries]) {
@@ -5465,6 +5469,7 @@ function setOutputTab(tabName) {
   const kind = tfiInfoTab.dataset?.instrumentKind ?? currentChipKind;
   const gb = kind === 'gameboy';
   const oplInstrument = ['ym3526','ym3812','y8950','ymf262','ymf278b'].includes(kind);
+  if(currentChipKind==='huc6280')hucInstruments.show(instrument && kind==='huc6280',currentBuffer);
   if(currentChipKind==='qsound')qsoundInstruments.show(instrument && kind==='qsound',currentBuffer);
   if(noteishHeader.okim6295Clock && tfiInfoTab.dataset?.instrumentKind)
     okiInstruments.show(instrument && kind==='okim6295',currentBuffer);
@@ -5476,7 +5481,7 @@ function setOutputTab(tabName) {
     k053260Instruments.forEach((view,i)=>view.show(instrument && kind==='k053260-'+i,currentBuffer));
   if(noteishHeader.k054539Clock)
     k054539Instruments.forEach((view,i)=>view.show(instrument && kind==='k054539-'+i,currentBuffer));
-  tfiInfo.setVisible(instrument && kind!=='k054539-0' && kind!=='k054539-1' && kind!=='k053260-0' && kind!=='k053260-1' && kind!=='c352-0' && kind!=='c352-1' && kind!=='c140-0' && kind!=='c140-1' && kind!=='okim6295' && kind!=='qsound' && !gb && kind !== 'ym2151' && !oplInstrument);
+  tfiInfo.setVisible(instrument && kind!=='huc6280' && kind!=='k054539-0' && kind!=='k054539-1' && kind!=='k053260-0' && kind!=='k053260-1' && kind!=='c352-0' && kind!=='c352-1' && kind!=='c140-0' && kind!=='c140-1' && kind!=='okim6295' && kind!=='qsound' && !gb && kind !== 'ym2151' && !oplInstrument);
   opmInfo.setVisible(instrument && kind === 'ym2151');
   sbiInfo.setVisible(instrument && oplInstrument);
   document.getElementById('instrumentPanel').hidden = !instrument;
