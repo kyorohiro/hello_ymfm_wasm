@@ -111,23 +111,24 @@ import { isGymFile, convertGymToVgm } from "./gym_file.js";
 import { looksLikeS98, convertS98ToVgm } from "../js/s98_file.js";
 import { maybeDecodeVgmFile, parseVgmMetadata, VGM_METADATA_FIELDS } from "../js/vgm_file.js";
 
-// Experimental: ?engine=nuked swaps the YM2612 core for Nuked-OPN2
-// (https://github.com/nukeykt/Nuked-OPN2) instead of the default ymfm
-// backend. Same web/ym2612.js and web/ym2612synth.js code either way.
-const useNukedEngine =
-  new URLSearchParams(window.location.search).get("engine") ===
-  "nuked";
-const activeYm2612ModuleFactory = useNukedEngine
-  ? nukedOpn2ModuleFactory
-  : ym2612ModuleFactory;
-
-if (useNukedEngine) {
-  const pageTitle = document.getElementById("pageTitle");
-  const badge = document.createElement("span");
-  badge.className = "engine-badge";
-  badge.textContent = "Nuked-OPN2 engine";
-  pageTitle?.appendChild(badge);
+const ym2612EngineSelect = document.getElementById("ym2612EngineSelect");
+const engineStorageKey = "tetorica-vgm-analyzer.ym2612-engine";
+const engineParameter = new URLSearchParams(window.location.search).get("engine");
+let selectedYm2612Engine = "ymfm";
+try {
+  if (window.localStorage.getItem(engineStorageKey) === "nuked") selectedYm2612Engine = "nuked";
+} catch { /* Storage may be unavailable in embedded players. */ }
+if (engineParameter === "ymfm" || engineParameter === "nuked") selectedYm2612Engine = engineParameter;
+const engineBadge = document.createElement("span");
+engineBadge.className = "engine-badge";
+engineBadge.textContent = "Nuked-OPN2 engine";
+function showEngineSelection() {
+  ym2612EngineSelect.value = selectedYm2612Engine;
+  if (selectedYm2612Engine === "nuked") document.getElementById("pageTitle")?.appendChild(engineBadge);
+  else engineBadge.remove();
 }
+showEngineSelection();
+let preparingVgmPlay = false;
 
 const fileInput = document.getElementById("fileInput");
 const playlistList = document.getElementById("playlistList");
@@ -3078,9 +3079,14 @@ function downloadSnapshotVgiZip() {
   setStatus("Exported snapshot VGI ZIP.");
 }
 
+function usesSelectableYm2612(header) {
+  const clock = header?.ym2612Clock;
+  return Boolean(clock & 0x3fffffff) && !(clock & 0x80000000);
+}
+
 async function ensurePlaybackReady(vgm) {
   const nextChipKind = selectPlaybackConfiguration(vgm).kind;
-  const nextClockKey = JSON.stringify([nextChipKind, vgm.header.x1010Clock, vgm.header.ymz280bClock, vgm.header.c352Clock, vgm.header.c352Divider, vgm.header.c140Clock, vgm.header.c140Banking, vgm.header.k054539Clock, vgm.header.k054539Flags, vgm.header.k053260Clock, vgm.header.rf5c68Clock, vgm.header.qsoundClock, vgm.header.pokeyClock, vgm.header.okim6295Clock, vgm.header.wonderswanClock, vgm.header.huc6280Clock, vgm.header.msm5205Clock, vgm.header.msm5205Flags, vgm.header.okim6258Clock, vgm.header.okim6258Flags, vgm.header.ym2612Clock, vgm.header.psgClock,
+  const nextClockKey = JSON.stringify([nextChipKind, usesSelectableYm2612(vgm.header) ? selectedYm2612Engine : null, vgm.header.x1010Clock, vgm.header.ymz280bClock, vgm.header.c352Clock, vgm.header.c352Divider, vgm.header.c140Clock, vgm.header.c140Banking, vgm.header.k054539Clock, vgm.header.k054539Flags, vgm.header.k053260Clock, vgm.header.rf5c68Clock, vgm.header.qsoundClock, vgm.header.pokeyClock, vgm.header.okim6295Clock, vgm.header.wonderswanClock, vgm.header.huc6280Clock, vgm.header.msm5205Clock, vgm.header.msm5205Flags, vgm.header.okim6258Clock, vgm.header.okim6258Flags, vgm.header.ym2612Clock, vgm.header.psgClock,
     vgm.header.ymf278bClock, vgm.header.ym3526Clock, vgm.header.ym3812Clock, vgm.header.ymf262Clock, vgm.header.segaPcmClock, vgm.header.segaPcmBankShift, vgm.header.segaPcmBankMask, vgm.header.nesApuClock, vgm.header.gameBoyDmgClock, vgm.header.ym2151Clock, vgm.header.ay8910Clock, vgm.header.ay8910Type, vgm.header.ay8910Flags, vgm.header.y8950Clock, vgm.header.k051649Clock, vgm.header.ym2413Clock, vgm.header.rf5c164Clock, vgm.header.ym2203Clock, vgm.header.ym2608Clock, vgm.header.ym2610Clock]);
 
   if (engine && (currentChipKind !== nextChipKind || engineClockKey !== nextClockKey)) {
@@ -3334,6 +3340,7 @@ function isPlaybackReady() {
   return Boolean(
     currentBuffer &&
     engine &&
+    engineClockKey !== null &&
     player &&
     audioContext &&
     audioContext.state === "running"
@@ -3396,6 +3403,7 @@ function stopActiveStream() {
 }
 
 function updatePlaybackButtons(state = {}) {
+  ym2612EngineSelect.disabled = preparingVgmPlay || Boolean(timelineSeekController) || wavExportBusy;
   const exportTab = document.getElementById('exportTab');
   exportTab.disabled = !(currentBuffer || songPlayer?.exportWav || spcView.active);
   const scoreSource=notationSource();
@@ -3678,6 +3686,8 @@ async function playCurrentVgm(startSample = 0) {
 
   const parser = new Ym2612VGM(currentBuffer);
   const wasReady = isPlaybackReady();
+  preparingVgmPlay = true;
+  ym2612EngineSelect.disabled = true;
   // Give instant feedback before the (possibly slow, first-time WASM) prep
   // await below, so the button doesn't look frozen while nothing is playing yet.
   playButton.disabled = true;
@@ -3783,6 +3793,7 @@ async function playCurrentVgm(startSample = 0) {
     if (error.name === 'AbortError') setStatus('Seek cancelled. Cursor retained.');
     else { reportPlaybackError(error); }
   } finally {
+    preparingVgmPlay = false;
     updatePlaybackButtons(player ? player.stats() : {});
   }
 }
@@ -4645,6 +4656,29 @@ document.addEventListener("drop", (event) => {
 
 let timelineSelectionPending = false;
 let timelineSeekController = null;
+ym2612EngineSelect.addEventListener("change", async () => {
+  selectedYm2612Engine = ym2612EngineSelect.value;
+  try { window.localStorage.setItem(engineStorageKey, selectedYm2612Engine); } catch {}
+  const url = new URL(window.location.href);
+  if (url.searchParams.has("engine")) {
+    url.searchParams.set("engine", selectedYm2612Engine);
+    try { history.replaceState(history.state, "", url); } catch {}
+  }
+  showEngineSelection();
+  if (!currentBuffer || !usesSelectableYm2612(noteishHeader) || !engine) return;
+  engineClockKey = null; // Also rebuild on a subsequent WAV export or paused Play.
+  if (!player?.isPlaying() && !player?.isPaused()) return;
+  const playing = player.isPlaying();
+  const position = timelineSelectionPending ? (seekSelection ?? songTimeline.selected()) :
+    timelinePlaybackPosition(Math.floor(playbackHeadSample()), Number(playbackSeek.max),
+      noteishHeader.loopSamples || 0, loopCheckbox.checked);
+  seekSelection = position;
+  timelineSelectionPending = true;
+  stopActiveStream();
+  if (playing) await playCurrentVgm(position);
+  else updateSeekPosition();
+});
+
 function resetTimelineToStart() {
   seekSelection = null;
   seekDragging = false;
@@ -6080,7 +6114,7 @@ async function getBrowserPlaybackFactory(name) {
     ym2610b: async () => (await import('../generated/ym2610b_wasm.js')).default,
     ym3438: async () => (await import('../generated/ym3438_wasm.js')).default,
     rf5c164: async () => (await import('../generated/rf5c164_wasm.js')).default,
-    ym2612: async () => activeYm2612ModuleFactory,
+    ym2612: async () => selectedYm2612Engine === "nuked" ? nukedOpn2ModuleFactory : ym2612ModuleFactory,
     segapsg: async () => createAnalyzerSegaPsgModule,
     ym2203: loadYm2203ModuleFactory,
     ym2608: loadYm2608ModuleFactory,

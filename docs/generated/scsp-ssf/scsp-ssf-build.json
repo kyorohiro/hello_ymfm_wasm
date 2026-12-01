@@ -90,12 +90,12 @@
       "sha256": "f02488a97d8da4a520ec7260dc48433b06500c2bd198c2541845af40314aed8b"
     },
     "third_party/soundchip-sdk.json": {
-      "bytes": 2402,
-      "sha256": "32e10524b96aabf9c4bd1df2ff898a0273f2bef1d811372e127e3a7bd0f78d7c"
+      "bytes": 2476,
+      "sha256": "98ab7dd53aa94167d691b5c6a023e5ae09225922167a71d4c4df8506d1992dc4"
     },
     "third_party/tetorica-soundchip-native/RELEASE-MANIFEST.json": {
       "bytes": 74258,
-      "sha256": "efc71316454f97480a31d749a52f324d9c90d9c27f241780ad43d17764cd6bc0"
+      "sha256": "409a243744db8251d55795f5225632749b8de5016aa6ba6361aadf1a6c554b6f"
     },
     "third_party/tetorica-soundchip-native/vendor/mame-scsp/LICENSE": {
       "bytes": 1593,

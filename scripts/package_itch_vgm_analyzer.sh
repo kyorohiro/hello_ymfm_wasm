@@ -552,7 +552,8 @@ This package includes two YM2612 engine options:
     - ./licenses/nuked-opn2/README.md
   - Corresponding source and rebuild recipe: ./sources/Nuked-OPN2.md
 
-Use ?engine=nuked only if you want the optional Nuked-OPN2 backend.
+Select ymfm or Nuked-OPN2 under Setting → YM2612 engine. The default is ymfm.
+An explicit ?engine=nuked or ?engine=ymfm selects the engine when opening the app.
 EOF
 
 mkdir -p "${STAGE_DIR}/vendor/osmd"

@@ -403,6 +403,14 @@ const cps1GuideRevisions = new Map([
 
 export function assertMixerCalibrationSourceFreshness({path,bytes,record,report,reportSha256,receipt,receiptObjectSha256}){
   if(record&&Buffer.byteLength(bytes)===record.bytes&&sha(bytes)===record.sha256)return 'raw';
+  // The Playground measurements used the default YM2612 constructor. Only
+  // the Analyzer's timed Nuked path selects the new optional WASM constructor.
+  if (path === 'js/ym2612.js' && !report?.sources?.['generated/nuked_opn2_wasm.wasm'] &&
+      sha(bytes) === 'a0d0bc321d636e3a2dfc8387b412f012c4764394a7c1c639c86647281899792d') {
+    bytes = Buffer.from(bytes.toString().replace('   * @param {boolean} [options.timedWrites] Include Nuked bus cycles in timestamped playback audio.\n', '')
+      .replace(/    const handle = options\.timedWrites[^;]+;\n    if \(!handle\) throw new Error\("Could not allocate YM2612"\);/, '    const handle = api.create();'));
+    if (record && bytes.length === record.bytes && sha(bytes) === record.sha256) return 'ymfm-default-constructor';
+  }
   // CPS1 customizes canvas labels and the visibility predicate of its editor.
   // The calibration programs never draw or edit an operator envelope.
   const guide = cps1GuideRevisions.get(path);
