@@ -119,3 +119,73 @@ export function mountSampleInstruments(root,jump,config){
     if(!done)timer=setTimeout(read,0);
   }};
 }
+
+// Scan only on demand. A plot may yield between blocks when a codec needs
+// sequential decoding (ADPCM); hiding the list suspends the unfinished work.
+export function mountUsedPcmList(root,config){
+  const label=document.createElement('label'),toggle=document.createElement('input');
+  toggle.type='checkbox';label.append(toggle,' Show all PCM waveforms');
+  const panel=document.createElement('section'),heading=document.createElement('h4');
+  heading.textContent=config.name+' PCM · Used';
+  const status=document.createElement('p'),grid=document.createElement('div');
+  status.setAttribute('role','status');grid.className='used-pcm-list '+config.className;
+  panel.hidden=true;panel.append(heading,status,grid);root.append(label,panel);
+
+  const audio=config.audition ? document.createElement('audio') : null;
+  let url,scan,timer,count=0,scanned=false,finished=false,plotWork;
+  if(audio){audio.controls=true;audio.hidden=true;grid.before(audio);}
+  function stopAudio(){
+    if(!url)return;
+    audio.pause();audio.removeAttribute('src');audio.load();audio.hidden=true;
+    URL.revokeObjectURL(url);url=null;
+  }
+  function appendSample(item){
+    const card=document.createElement('figure'),caption=document.createElement('figcaption');
+    caption.textContent=config.label(item,count);
+    card.append(caption);grid.append(card);
+    const problem=config.problem?.(item) || (!item.bytes && 'Incomplete ROM data');
+    if(problem){card.append(problem);return;}
+    const plot=document.createElement('canvas');
+    plot.width=240;plot.height=40;plot.setAttribute('aria-label',caption.textContent);
+    if(audio){
+      const play=document.createElement('button');
+      play.type='button';play.textContent='Audition';play.setAttribute('aria-label','Audition '+caption.textContent);
+      play.append(plot);card.append(play);
+      play.onclick=async()=>{
+        stopAudio();
+        let source;
+        try{
+          source=URL.createObjectURL(new Blob([config.audition(item)],{type:'audio/wav'}));
+          url=source;audio.src=source;audio.hidden=false;
+          await audio.play();
+        }catch(error){if(source===url){stopAudio();status.textContent=error.message;}}
+      };
+    }else card.append(plot);
+    return config.draw(plot,item);
+  }
+  function read(){
+    if(!toggle.checked || !root.isConnected)return;
+    try{
+      if(!scanned)scanned=scan.step();
+      const deadline=performance.now()+5;
+      do{
+        if(plotWork){
+          if(!plotWork.next().done)break;
+          plotWork=null;
+        }
+        if(count===scan.items.length)break;
+        plotWork=appendSample(scan.items[count]);count++;
+      }while(performance.now()<deadline);
+      finished=scanned && count===scan.items.length && !plotWork;
+      if(finished){status.textContent=count?'':'No PCM samples used in this track.';scan=null;}
+      else timer=setTimeout(read,0);
+    }catch(error){finished=true;scan=null;status.textContent=error.message;}
+  }
+  toggle.onchange=()=>{
+    clearTimeout(timer);panel.hidden=!toggle.checked;
+    if(!toggle.checked){stopAudio();return;}
+    if(finished)return;
+    scan??=config.scan();status.textContent='Reading PCM samples…';timer=setTimeout(read,0);
+  };
+  return ()=>{clearTimeout(timer);stopAudio();};
+}

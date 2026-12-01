@@ -1,6 +1,6 @@
 import {mountHuc6280Instruments} from './huc6280_instruments.js';
 import {mountK054539Instruments} from './k054539_instruments.js';
-import {mountYmz280bInstruments} from './ymz280b_instruments.js';
+import {mountYmz280bInstruments,mountYmz280bPcmList} from './ymz280b_instruments.js';
 import {mountK053260Instruments} from './k053260_instruments.js';
 import {createPcmMonitorCursor} from './pcm_monitor_cursor.js';
 import {mountSegaPcmMonitor} from './segapcm_monitor.js';
@@ -5261,7 +5261,7 @@ function configureChipMonitorTabs(vgm) {
   for (const part of mixedPlaybackParts.filter(part=>part.kind==='ymz280b')) {
     const root = document.createElement('section');
     const index=part.chipIndex ?? 0;
-    cursorMonitors.push(mountYmz280bMonitor(root,currentBuffer,index,
+    const monitor=mountYmz280bMonitor(root,currentBuffer,index,
       arcadeChannelMutes.get(part.id),ch=>toggleArcadeChannel(part.id,ch),sample=>{
         const tab=instrumentTabs.querySelector('[aria-controls="ymz280bInstrument'+index+'"]');
         if (!tab) return;
@@ -5270,7 +5270,9 @@ function configureChipMonitorTabs(vgm) {
           item.start===sample.start && item.end===sample.end &&
           item.bytes?.every((value,i)=>value===sample.bytes[i]));
         tab.focus();
-      }));
+      });
+    const closeList=mountYmz280bPcmList(root,currentBuffer,index);
+    cursorMonitors.push({...monitor,dispose(){closeList();monitor.dispose();}});
     add(noteishHeader.ymz280bClock & 0x40000000 ? 'YMZ280B '+((part.chipIndex ?? 0)+1) : 'YMZ280B',root);
   }
   for (const [key,mount] of [['c352',mountC352Monitor],['k053260',mountK053260Monitor],['k054539',mountK054539Monitor]]) {

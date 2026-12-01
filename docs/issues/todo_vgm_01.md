@@ -2,6 +2,10 @@
 
 2026-12-01 更新。itch.io のブラウザー版は 0.100.19。音源別の現状は [Sound chip support](../vgm_analyzer/support.html) に掲載する。
 
+## 次回配布候補
+
+- YMZ280B の SoundChip に使用済みPCM波形一覧と試聴を追加。ADPCM4／PCM8／PCM16を区別し、チェックを入れたときだけ曲全体を解析する。
+
 ## 0.100.19 の変更履歴
 
 - SETA X1-010 の PCM・波形再生、Mixer、16声ミュートを実装。2基構成は合成 VGM で検証。SoundChip で16声の PCM／Wave と発音状態を表示。Cal.50「Area 1」の7.5秒地点（CH6・Wave 16・Envelope 21）と Blandia「Stage BGM 1」の5秒地点（CH7・PCM）で、再生・Pause・逆シーク・ミュート同期を確認。

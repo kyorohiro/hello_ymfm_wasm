@@ -2,7 +2,8 @@
 import {createPcmMonitorCursor} from './pcm_monitor_cursor.js';
 import {createYmz280bPlayback,createYmz280bSampleReader} from './ymz280b_playback.js';
 import {SongSampleMemory} from '../synth-cps1/song-samples.js';
-import {mountSampleInstruments} from './sample_instruments.js';
+import {drawWave} from '../synth-cps1/sample-view.js';
+import {mountSampleInstruments,mountUsedPcmList} from './sample_instruments.js';
 import {drawInstrumentWave,instrumentWav} from './pcm_instrument_samples.js';
 
 const formats=['','ADPCM4','PCM8','PCM16'];
@@ -59,9 +60,14 @@ export function scanYmz280bInstruments(buffer,index=0) {
 }
 
 // Snapshot bytes are relative to Start. Ignore the loop and stop exactly at End.
-export function decodeYmz280bInstrument(item) {
+function sampleReader(item) {
   if (!item?.bytes || (item.mode===3 && item.bytes.length%2)) return null;
-  const reader=createYmz280bSampleReader({mode:item.mode,addresses:[0,0,0,item.bytes.length*2]},item.bytes);
+  return createYmz280bSampleReader({mode:item.mode,addresses:[0,0,0,item.bytes.length*2]},item.bytes);
+}
+
+export function decodeYmz280bInstrument(item) {
+  const reader=sampleReader(item);
+  if(!reader)return null;
   return {...item,pcm:Int16Array.from({length:reader.count},()=>reader.read()*32768)};
 }
 
@@ -91,4 +97,23 @@ export function mountYmz280bInstruments(root,jump,index) {
     wavName:(h,i)=>'ymz280b-'+(index+1)+'-'+(i+1)+'-'+formats[h.mode]+'-'+hex(h.start)+'.wav',
   });
   return {...panel,reset(){decoded=null;panel.reset();}};
+}
+
+export function mountYmz280bPcmList(root,buffer,index){
+  return mountUsedPcmList(root,{
+    name:'YMZ280B',className:'ymz280b-pcm-list',scan:()=>scanYmz280bInstruments(buffer,index),
+    label:item=>formats[item.mode]+' · '+hex(item.start)+'–'+hex(item.end)+' · First use CH'+(item.channel+1),
+    problem:item=>item.mode===3 && item.bytes?.length%2 ? 'Incomplete PCM16 word' : null,
+    audition:item=>instrumentWav(decodeYmz280bInstrument(item)),
+    *draw(canvas,item){
+      const reader=sampleReader(item),width=Math.min(canvas.width,reader.count);
+      const min=new Float32Array(width).fill(1),max=new Float32Array(width).fill(-1);
+      for(let i=0;i<reader.count;i++){
+        const col=Math.floor(i*width/reader.count),v=reader.read();
+        min[col]=Math.min(min[col],v);max[col]=Math.max(max[col],v);
+        if((i+1)%32768===0)yield;
+      }
+      drawWave(canvas,min,max);
+    },
+  });
 }
