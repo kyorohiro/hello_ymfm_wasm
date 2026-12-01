@@ -120,6 +120,30 @@ export function mountSampleInstruments(root,jump,config){
   }};
 }
 
+// One address range can hold multiple instruments over a song. Compare the
+// captured bytes only when a new card appears or the playback ROM changes.
+export function createLivePcmCardIndex(){
+  const ranges=new Map();
+  return {
+    add(key,entry){
+      const group=ranges.get(key)??{entries:[]};
+      group.entries.push(entry);group.revision=undefined;ranges.set(key,group);
+    },
+    find(key,start,end,rom,coverage,revision){
+      const group=ranges.get(key);
+      if(!group)return null;
+      if(group.revision!==revision){
+        const covered=coverage.ranges.some(([a,b])=>a<=start && end<=b);
+        const bytes=covered?rom.subarray(start,end):null;
+        group.current=group.entries.find(({item})=>item.bytes===bytes ||
+          (item.bytes && bytes && item.bytes.length===bytes.length && item.bytes.every((v,i)=>v===bytes[i])));
+        group.revision=revision;
+      }
+      return group.current;
+    },
+  };
+}
+
 // Scan only on demand. A plot may yield between blocks when a codec needs
 // sequential decoding (ADPCM); hiding the list suspends the unfinished work.
 export function mountUsedPcmList(root,config){

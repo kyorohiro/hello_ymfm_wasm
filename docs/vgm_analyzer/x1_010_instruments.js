@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createX1010Cursor,drawX1010Wave,drawLevels} from './x1_010_monitor.js';
 import {createX1010Playback} from './x1_010_playback.js';
-import {mountSampleInstruments,mountUsedPcmList} from './sample_instruments.js';
+import {mountSampleInstruments,mountUsedPcmList,createLivePcmCardIndex} from './sample_instruments.js';
 import {drawInstrumentWave} from './pcm_instrument_samples.js';
 import {encodeMonoSampleWav,encodeStereoWav} from './vgm_wav.js';
 
@@ -96,8 +96,8 @@ export function mountX1010Instruments(root,jump,index){
 }
 
 export function mountX1010PcmList(root,buffer,index){
-  const ranges=new Map(), waveRows=new Map();
-  let panel,waves,active=new Set(),romVersion;
+  const ranges=createLivePcmCardIndex(), waveRows=new Map();
+  let panel,waves,active=new Set();
   const dispose=mountUsedPcmList(root,{
     name:'X1-010',className:'x1010-pcm-list',scan:()=>scanX1010Instruments(buffer,index,{pcmOnly:true}),
     label:(item,i)=>'PCM '+(i+1)+' · '+hex(item.start)+'–'+hex(item.end)+' · First use CH'+(item.channel+1),
@@ -110,24 +110,10 @@ export function mountX1010PcmList(root,buffer,index){
       const state=document.createElement('small');
       state.className='x1010-live-voice';state.textContent='Idle';card.append(state);
       const key=item.start+'/'+item.end;
-      const group=ranges.get(key)??{entries:[],resolved:false};
-      group.entries.push({card,item,state});group.resolved=false;ranges.set(key,group);
+      ranges.add(key,{card,item,state});
     },
   });
 
-  // ROM uploads can replace a sample at the same addresses. Match its bytes
-  // once per revision, not on every display tick or for every channel.
-  function pcmEntry(cursor,start,end){
-    const group=ranges.get(start+'/'+end);
-    if(!group)return null;
-    if(!group.resolved){
-      const covered=cursor.coverage.ranges.some(([a,b])=>a<=start && end<=b);
-      const bytes=covered?cursor.rom.subarray(start,end):null;
-      group.current=group.entries.find(entry=>equal(entry.item.bytes,bytes));
-      group.resolved=true;
-    }
-    return group.current;
-  }
   function waveRow(ch,cursor,muted){
     let row=waveRows.get(ch);
     if(!row){
@@ -150,16 +136,13 @@ export function mountX1010PcmList(root,buffer,index){
   }
   function update(cursor,mutes){
     if(panel.hidden)return;
-    if(cursor && cursor.romVersion!==romVersion){
-      romVersion=cursor.romVersion;
-      for(const group of ranges.values())group.resolved=false;
-    }
     const playing=new Map(),waveChannels=new Set();
     for(let ch=0;cursor && ch<16;ch++){
       const b=ch*8,ram=cursor.ram;
       if(!(ram[b]&1))continue;
       if(ram[b]&2){waveRow(ch,cursor,mutes[ch]);waveChannels.add(ch);continue;}
-      const entry=pcmEntry(cursor,ram[b+4]<<12,(256-ram[b+5])<<12);
+      const start=ram[b+4]<<12,end=(256-ram[b+5])<<12;
+      const entry=ranges.find(start+'/'+end,start,end,cursor.rom,cursor.coverage,cursor.romVersion);
       if(!entry)continue;
       const voices=playing.get(entry)??[];
       const level=ram[b+1];

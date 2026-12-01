@@ -5269,9 +5269,8 @@ function configureChipMonitorTabs(vgm) {
           item.start===sample.start && item.end===sample.end &&
           item.bytes?.every((value,i)=>value===sample.bytes[i]));
         tab.focus();
-      });
-    const closeList=mountYmz280bPcmList(root,currentBuffer,index);
-    cursorMonitors.push({...monitor,dispose(){closeList();monitor.dispose();}});
+      },mountYmz280bPcmList);
+    cursorMonitors.push(monitor);
     add(noteishHeader.ymz280bClock & 0x40000000 ? 'YMZ280B '+((part.chipIndex ?? 0)+1) : 'YMZ280B',root);
   }
   for (const [key,mount] of [['c352',mountC352Monitor],['k053260',mountK053260Monitor],['k054539',mountK054539Monitor]]) {

@@ -3,7 +3,7 @@ import {createPcmMonitorCursor} from './pcm_monitor_cursor.js';
 import {createYmz280bPlayback,createYmz280bSampleReader} from './ymz280b_playback.js';
 import {SongSampleMemory} from '../synth-cps1/song-samples.js';
 import {drawWave} from '../synth-cps1/sample-view.js';
-import {mountSampleInstruments,mountUsedPcmList} from './sample_instruments.js';
+import {mountSampleInstruments,mountUsedPcmList,createLivePcmCardIndex} from './sample_instruments.js';
 import {drawInstrumentWave,instrumentWav} from './pcm_instrument_samples.js';
 
 const formats=['','ADPCM4','PCM8','PCM16'];
@@ -100,7 +100,38 @@ export function mountYmz280bInstruments(root,jump,index) {
 }
 
 export function mountYmz280bPcmList(root,buffer,index){
-  return mountUsedPcmList(root,{
+  const ranges=createLivePcmCardIndex(),cards=new WeakMap();
+  let panel,active=new Set();
+  function drawCard(entry){
+    if(!entry.plot)return;
+    const {canvas,min,max}=entry.plot;
+    drawWave(canvas,min,max);
+    const {start,end}=entry.item,scale=canvas.width/(end-start);
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='rgba(65,175,229,.38)';
+    for(const range of entry.loops){
+      const a=Math.max(start,range[0]),b=Math.min(end,range[1]);
+      if(b>a)ctx.fillRect((a-start)*scale,0,Math.max(1,(b-a)*scale),canvas.height);
+    }
+  }
+  function setCard(entry,voices){
+    const {item,state,card}=entry;
+    const text=voices.length ? voices.map(v=>v.label).join(' ｜ ') : 'Idle';
+    if(state.textContent!==text)state.textContent=text;
+    card.classList.toggle('is-playing',voices.length>0);
+    const loops=voices.length ? [...new Map(voices.filter(v=>v.loop).map(v=>[v.loop.join('/'),v.loop])).values()] :
+      (item.loop ? [[item.loopStart,item.loopEnd]] : []);
+    const key=loops.join('/');
+    if(entry.loopKey!==key){entry.loopKey=key;entry.loops=loops;drawCard(entry);}
+  }
+  const dispose=mountUsedPcmList(root,{
+    setupPanel(container){panel=container;},
+    onCard(card,item){
+      const state=document.createElement('small');card.append(state);
+      const entry={card,state,item};
+      cards.set(item,entry);ranges.add([item.mode,item.start,item.end].join('/'),entry);
+      setCard(entry,[]);
+    },
     name:'YMZ280B',className:'ymz280b-pcm-list',scan:()=>scanYmz280bInstruments(buffer,index),
     label:item=>formats[item.mode]+' · '+hex(item.start)+'–'+hex(item.end)+' · First use CH'+(item.channel+1),
     problem:item=>item.mode===3 && item.bytes?.length%2 ? 'Incomplete PCM16 word' : null,
@@ -113,7 +144,26 @@ export function mountYmz280bPcmList(root,buffer,index){
         min[col]=Math.min(min[col],v);max[col]=Math.max(max[col],v);
         if((i+1)%32768===0)yield;
       }
-      drawWave(canvas,min,max);
+      const entry=cards.get(item);
+      entry.plot={canvas,min,max};drawCard(entry);
     },
   });
+  function update(cursor,mutes){
+    if(panel.hidden)return;
+    const playing=new Map();
+    cursor?.state.voices.forEach((v,ch)=>{
+      if(!v.playing)return;
+      const [start,loopStart,loopEnd,end]=v.addresses.map(n=>n>>>1);
+      const entry=ranges.find([v.mode,start,end].join('/'),start,end,cursor.state.rom,cursor.coverage,cursor.revision);
+      if(!entry)return;
+      const label='CH'+(ch+1)+' · '+formats[v.mode]+' · Level '+v.level+' · Pan '+v.pan+
+        ' · Loop '+(v.loop?hex(loopStart)+'–'+hex(loopEnd):'Off')+(mutes[ch]?' · Muted':'');
+      const voices=playing.get(entry)??[];
+      voices.push({label,loop:v.loop?[loopStart,loopEnd]:null});playing.set(entry,voices);
+    });
+    for(const entry of active)if(!playing.has(entry))setCard(entry,[]);
+    for(const [entry,voices] of playing)setCard(entry,voices);
+    active=new Set(playing.keys());
+  }
+  return {update,dispose};
 }
