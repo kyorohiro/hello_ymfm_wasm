@@ -57,6 +57,7 @@ export function mountSampleInstruments(root,jump,config){
     if(wave)config.draw(wave,item);
     if(config.canPreview)play.disabled=download.disabled=!item || !config.canPreview(item);
   }
+  let pendingMatch=null;
   let scan=null,done=false,timer,url=null,token=0;
   function stop(){
     token++;
@@ -66,8 +67,17 @@ export function mountSampleInstruments(root,jump,config){
   function reset(){
     if(wave)wave.hidden=true;
     if(direction){direction.replaceChildren();direction.disabled=true;}
-    clearTimeout(timer);stop();scan=null;done=false;root.hidden=true;
+    clearTimeout(timer);stop();pendingMatch=null;scan=null;done=false;root.hidden=true;
     select.replaceChildren();enableControls(false);status.textContent='';
+  }
+  function applyMatch() {
+    const index=scan.items.findIndex(pendingMatch);
+    pendingMatch=null;
+    stop();
+    select.selectedIndex=index;
+    go.disabled=index<0;
+    selectInstrument();
+    if(index<0)status.textContent='No recorded instrument matches this waveform.';
   }
   function read(){
     try{
@@ -77,10 +87,10 @@ export function mountSampleInstruments(root,jump,config){
         select.add(new Option(config.label(item)+' · '+(item.time/44100).toFixed(3)+' s',i));
       }
       enableControls(scan.items.length>0);
-      selectInstrument();
-    }catch(error){done=true;status.textContent=error.message;}
+      if(pendingMatch)applyMatch();else selectInstrument();
+    }catch(error){pendingMatch=null;done=true;status.textContent=error.message;}
   }
-  select.onchange=()=>{stop();selectInstrument();};
+  select.onchange=()=>{go.disabled=select.selectedIndex<0;stop();selectInstrument();};
   play.onclick=async()=>{
     stop();const id=token;
     try{
@@ -98,7 +108,11 @@ export function mountSampleInstruments(root,jump,config){
   };
   go.onclick=()=>{stop();jump(selected().time);};
   reset();
-  return {reset,show(visible,bytes){
+  return {reset,selectMatching(predicate){
+    pendingMatch=predicate;
+    if(done && !select.disabled)applyMatch();
+    else if(done)pendingMatch=null;
+  },show(visible,bytes){
     clearTimeout(timer);root.hidden=!visible;
     if(!visible){stop();return;}
     if(!scan){scan=config.scan(bytes);status.textContent='Reading '+config.name+' instruments…';}

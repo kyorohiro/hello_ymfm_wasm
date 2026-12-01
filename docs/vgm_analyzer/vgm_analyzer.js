@@ -5247,8 +5247,17 @@ function configureChipMonitorTabs(vgm) {
   }
   for (const part of mixedPlaybackParts.filter(part=>part.kind==='ymz280b')) {
     const root = document.createElement('section');
-    cursorMonitors.push(mountYmz280bMonitor(root,currentBuffer,part.chipIndex ?? 0,
-      arcadeChannelMutes.get(part.id),ch=>toggleArcadeChannel(part.id,ch)));
+    const index=part.chipIndex ?? 0;
+    cursorMonitors.push(mountYmz280bMonitor(root,currentBuffer,index,
+      arcadeChannelMutes.get(part.id),ch=>toggleArcadeChannel(part.id,ch),sample=>{
+        const tab=instrumentTabs.querySelector('[aria-controls="ymz280bInstrument'+index+'"]');
+        if (!tab) return;
+        tab.click();
+        ymz280bInstruments[index].selectMatching(item=>item.mode===sample.mode &&
+          item.start===sample.start && item.end===sample.end &&
+          item.bytes?.every((value,i)=>value===sample.bytes[i]));
+        tab.focus();
+      }));
     add(noteishHeader.ymz280bClock & 0x40000000 ? 'YMZ280B '+((part.chipIndex ?? 0)+1) : 'YMZ280B',root);
   }
   for (const [key,mount] of [['c352',mountC352Monitor],['k053260',mountK053260Monitor],['k054539',mountK054539Monitor]]) {

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createPcmMonitorCursor} from './pcm_monitor_cursor.js';
 import {createYmz280bPlayback} from './ymz280b_playback.js';
+import {SongSampleMemory} from '../synth-cps1/song-samples.js';
 import {drawWave} from '../synth-cps1/sample-view.js';
 
 export function createYmz280bCursor(buffer,index) {
-  let core, frame, revision=0;
+  let core, frame, coverage, revision=0;
   function advance(time) {
     const until=Math.floor(time*core.sampleRate()/44100);
     core.inspection.advance(until-frame);
@@ -12,30 +13,42 @@ export function createYmz280bCursor(buffer,index) {
   }
   const cursor=createPcmMonitorCursor(buffer,header=>{
     core=createYmz280bPlayback(header.ymz280bClock & 0x3fffffff);
+    coverage=new SongSampleMemory();
     frame=0;
     revision++;
   },(event,time)=>{
     if (event.chipIndex!==index) return;
     if (event.type==='ymz280b-write') {
       advance(time);
-      core.ymz280bTarget.writeRegister(event.register,event.value);
-      if (event.register===0x87) revision++;
+      const address=core.ymz280bTarget.writeRegister(event.register,event.value);
+      if (address!==undefined) {
+        coverage.observe(address,1,core.inspection.rom.length);
+        revision++;
+      }
     } else if (event.type==='ymz280b-rom-data') {
       core.ymz280bTarget.loadSampleMemory(event.data,event.offset,event.memorySize);
+      coverage.observe(event.offset,event.data.length,event.memorySize);
       revision++;
     }
   },advance);
-  return {seek:cursor.seek,get state(){return core.inspection;},get revision(){return revision;}};
+  return {seek:cursor.seek,get coverage(){return coverage;},get state(){return core.inspection;},get revision(){return revision;}};
 }
 
 const formats=['—','ADPCM4','PCM8','PCM16'];
 const address=nibble=>'0x'+(nibble>>>1).toString(16).toUpperCase().padStart(6,'0');
 
-export function mountYmz280bMonitor(root,buffer,index,mutes,toggleMute) {
+export function mountYmz280bMonitor(root,buffer,index,mutes,toggleMute,openInstrument) {
   const cursor=createYmz280bCursor(buffer,index);
   root.className='ymz280b-monitor';
-  root.innerHTML='<table class="psg-channels" aria-label="YMZ280B voices"><thead><tr><th>Channel</th><th>State</th><th>Format</th><th>Level</th><th>Pan</th><th>Mute</th></tr></thead><tbody></tbody></table><p aria-live="off"></p><canvas width="640" height="96" style="max-width:100%" aria-label="Selected YMZ280B waveform"></canvas>';
+  root.innerHTML='<table class="psg-channels" aria-label="YMZ280B voices"><thead><tr><th>Channel</th><th>State</th><th>Format</th><th>Level</th><th>Pan</th><th>Mute</th></tr></thead><tbody></tbody></table><p aria-live="off"></p><canvas width="640" height="96" style="max-width:100%" aria-label="Selected YMZ280B waveform"></canvas> <button type="button" disabled>Open in Instrument</button>';
   const tbody=root.querySelector('tbody'),caption=root.querySelector('p'),canvas=root.querySelector('canvas');
+  const open=root.lastElementChild;
+  open.onclick=()=>{
+    if (!ready || open.disabled) return;
+    const voice=cursor.state.voices[selected];
+    const start=voice.addresses[0]>>>1,end=voice.addresses[3]>>>1;
+    openInstrument({mode:voice.mode,start,end,bytes:cursor.state.rom.slice(start,end)});
+  };
   let selected=0, ready=false, waveKey='', pending=0;
   function setText(node,text) {
     if (node.textContent!==String(text)) node.textContent=text;
@@ -102,6 +115,8 @@ export function mountYmz280bMonitor(root,buffer,index,mutes,toggleMute) {
     const v=cursor.state.voices[selected], [start,loopStart,loopEnd,end]=v.addresses;
     const loop=v.loop ? address(loopStart)+'–'+address(loopEnd) : 'Off';
     setText(caption,'CH'+(selected+1)+' · ROM '+address(start)+'–'+address(end)+' · Loop '+loop+' · End exclusive');
+    open.disabled=!v.mode || end<=start ||
+      !cursor.coverage.ranges.some(([a,b])=>a<=start/2 && end/2<=b);
     updateWave(v);
   }
   let failed=false;
@@ -110,9 +125,9 @@ export function mountYmz280bMonitor(root,buffer,index,mutes,toggleMute) {
     try {
       ready=cursor.seek(Math.max(0,Math.floor(position)),looping);
       if (ready) display();
-      else setText(caption,'Reading YMZ280B commands…');
+      else {open.disabled=true;setText(caption,'Reading YMZ280B commands…');}
     } catch(error) {
-      failed=true;ready=false;cancelAnimationFrame(pending);setText(caption,error.message);
+      failed=true;ready=false;open.disabled=true;cancelAnimationFrame(pending);setText(caption,error.message);
     }
   }};
 }
