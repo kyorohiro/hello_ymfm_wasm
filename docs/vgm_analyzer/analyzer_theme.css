@@ -440,3 +440,8 @@ pre { border: 1px solid var(--line); border-radius: 7px; background: #fffaf1; co
 
 #noteishViewTabs[hidden],
 #noteishPanel:has(#noteishViewTabs[hidden]) > [data-score-groups] { display: none; }
+
+.ymz280b-monitor table { font-variant-numeric: tabular-nums; }
+.ymz280b-monitor td { white-space: nowrap; }
+.ymz280b-monitor button { min-height: 28px; padding: 2px 6px; }
+.ymz280b-monitor button[aria-pressed="true"] { background: var(--accent, #bc190f); color: white; }

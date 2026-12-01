@@ -111,6 +111,39 @@ export function createYmz280bPlayback(clock) {
     return sample;
   }
 
+  // The monitor needs the address counter and natural end, but no audio buffers.
+  function advanceInspection(frames) {
+    if (!frames) return;
+    for (const v of voices) {
+      if (!v.playing) continue;
+      const step = 1+(v.pitch & (v.mode===1 ? 255 : 511));
+      const count = Math.floor((v.phase+(frames-1)*step)/512);
+      v.phase += frames*step-count*512;
+      if (!count) continue;
+      const stride = 1 << (v.mode-1);
+      const [,loopStart,loopEnd,end] = v.addresses;
+      const looping = v.loop && loopEnd <= end && loopStart < end;
+      const untilBoundary = Math.max(1,Math.ceil(((looping ? loopEnd : end)-v.position)/stride));
+      if (count < untilBoundary) v.position += count*stride;
+      else if (looping) {
+        const period = Math.max(1,Math.ceil((loopEnd-loopStart)/stride));
+        v.position = loopStart+((count-untilBoundary)%period)*stride;
+      } else {
+        v.position += untilBoundary*stride;
+        v.playing = false;
+      }
+    }
+  }
+
+  // Decode one pass in ROM order, using the playback decoder on a private voice.
+  function sampleReader(v) {
+    const [start,,,end] = v.addresses;
+    if (!v.mode || start>=end || end>rom.length*2) return null;
+    const voice = {...v, playing:true, position:start, signal:0, step:127, loop:false};
+    const count = Math.ceil((end-start)/(1 << (v.mode-1)));
+    return {count, read:()=>nextSample(voice)/32768};
+  }
+
   function processFrames(frames) {
     const left = new Float32Array(frames), right = new Float32Array(frames);
     for (let ch=0;ch<8;ch++) {
@@ -142,7 +175,8 @@ export function createYmz280bPlayback(clock) {
     rom.set(data,offset);
   }
   function clearSampleMemory() { rom = new Uint8Array(); }
-  return {ymz280bTarget:{writeRegister,loadSampleMemory}, processFrames, reset,
+  return {inspection:{get voices(){return voices;},advance:advanceInspection,sampleReader},
+    ymz280bTarget:{writeRegister,loadSampleMemory}, processFrames, reset,
     sampleRate:()=>clock/192, clearSampleMemory, dispose:clearSampleMemory,
     setChannelMuted(ch,value) {
       if (!Number.isInteger(ch) || ch<0 || ch>=8) throw new RangeError('Invalid YMZ280B channel');

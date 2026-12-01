@@ -14,6 +14,7 @@ import {mountMsm5205Monitor} from './msm5205_monitor.js';
 import {mountHuc6280Monitor} from './huc6280_monitor.js';
 import {mountSccMonitor} from './scc_monitor.js';
 import {mountK054539Monitor} from './k054539_monitor.js';
+import {mountYmz280bMonitor} from './ymz280b_monitor.js';
 import {mountK053260Monitor} from './k053260_monitor.js';
 import {mountC352Monitor} from './c352_monitor.js';
 import {mountC140Monitor} from './c140_monitor.js';
@@ -932,6 +933,15 @@ function createDockButtonAppender(root, chip) {
   };
 }
 
+function toggleArcadeChannel(id,ch) {
+  const mutes = arcadeChannelMutes.get(id);
+  if (!mutes) return;
+  mutes[ch] = !mutes[ch];
+  engine?.setPartChannelMuted(id,ch,mutes[ch]);
+  renderMonitorToggles();
+  flushPendingAudio();
+}
+
 function renderMonitorToggles() {
   ensureMonitorToggleHandler();
   if (currentChipKind === 'snes') {
@@ -1179,11 +1189,7 @@ function ensureMonitorToggleHandler() {
     }
     if (kind === 'arcade-channel') {
       const id = target.dataset.partId, ch = Number(target.dataset.channelIndex);
-      const mutes = arcadeChannelMutes.get(id);
-      mutes[ch] = !mutes[ch];
-      engine?.setPartChannelMuted(id,ch,mutes[ch]);
-      renderMonitorToggles();
-      flushPendingAudio();
+      toggleArcadeChannel(id,ch);
       return;
     }
     if (['oki6295-voice','ym3438-channel','rf5c68-channel','rf5c164-channel','segapcm-channel','ssg-channel','psg-channel','adpcm-a-channel'].includes(kind)) {
@@ -5237,6 +5243,12 @@ function configureChipMonitorTabs(vgm) {
       const chip = noteishHeader.c140Banking === 2 ? 'C219' : 'C140';
       add(count === 1 ? chip : chip+' '+(i+1),root);
     }
+  }
+  for (const part of mixedPlaybackParts.filter(part=>part.kind==='ymz280b')) {
+    const root = document.createElement('section');
+    cursorMonitors.push(mountYmz280bMonitor(root,currentBuffer,part.chipIndex ?? 0,
+      arcadeChannelMutes.get(part.id),ch=>toggleArcadeChannel(part.id,ch)));
+    add(noteishHeader.ymz280bClock & 0x40000000 ? 'YMZ280B '+((part.chipIndex ?? 0)+1) : 'YMZ280B',root);
   }
   for (const [key,mount] of [['c352',mountC352Monitor],['k053260',mountK053260Monitor],['k054539',mountK054539Monitor]]) {
     if (kind !== 'mixed' || !has(key)) continue;

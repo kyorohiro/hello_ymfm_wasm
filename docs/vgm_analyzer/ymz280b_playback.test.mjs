@@ -59,3 +59,21 @@ test('VGM routes ROM and writes to independent chips and all 16 mute targets',as
     }
   }
 });
+
+test('monitor advances to the playback address across fractional waits, loop wraps and natural ends',()=>{
+  for (const mode of [1,2,3]) for (const loop of [false,true]) {
+    const audio=createYmz280bPlayback(16934400), monitor=createYmz280bPlayback(16934400);
+    for (const core of [audio,monitor]) {
+      const w=core.ymz280bTarget.writeRegister;
+      w(0xff,128);w(0,139);w(0x61,2);w(0x62,10);w(0x63,14);
+      w(1,128+(mode<<5)+(loop?16:0));
+    }
+    for (const frames of [1,2,19,101,7,2048]) {
+      audio.processFrames(frames);
+      monitor.inspection.advance(frames);
+      const a=audio.inspection.voices[0],b=monitor.inspection.voices[0];
+      assert.equal(b.position,a.position);
+      assert.equal(b.playing,a.playing);
+    }
+  }
+});
