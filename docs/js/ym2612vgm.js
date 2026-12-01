@@ -291,6 +291,7 @@ export class Ym2612VGM {
     const c140Banking = c140Clock ? this.bytes[0x96] : 0;
     const k054539Clock = version >= 0x161 ? extendedClock(0xa0) : 0;
     const k054539Flags = k054539Clock ? this.bytes[0x95] : 0;
+    const ymz280bClock = version >= 0x151 ? extendedClock(0x68) : 0;
     const k053260Clock = version >= 0x161 ? extendedClock(0xac) : 0;
     const qsoundClock = version >= 0x161 ? extendedClock(0xb4) : 0;
     const pokeyClock = version >= 0x161 ? extendedClock(0xb0) : 0;
@@ -312,7 +313,7 @@ export class Ym2612VGM {
       ym2612Clock,
       ym2413Clock, ym2151Clock, ym3526Clock, ym3812Clock, ymf262Clock, ymf278bClock, segaPcmClock,
       segaPcmBankShift, segaPcmBankMask,
-      ay8910Clock, ay8910Type, ay8910Flags, y8950Clock, k051649Clock, huc6280Clock, c352Clock, c352Divider, c140Clock, c140Banking, k054539Clock, k054539Flags, k053260Clock, qsoundClock, pokeyClock, wonderswanClock, msm5205Clock, msm5205Flags, nesApuClock, gameBoyDmgClock, okim6295Clock, okim6258Clock, okim6258Flags,
+      ay8910Clock, ay8910Type, ay8910Flags, y8950Clock, k051649Clock, huc6280Clock, c352Clock, c352Divider, c140Clock, c140Banking, k054539Clock, k054539Flags, ymz280bClock, k053260Clock, qsoundClock, pokeyClock, wonderswanClock, msm5205Clock, msm5205Flags, nesApuClock, gameBoyDmgClock, okim6295Clock, okim6258Clock, okim6258Flags,
       ym2203Clock,
       ym2608Clock,
       ym2610Clock,
@@ -693,6 +694,13 @@ export class Ym2612VGM {
         this.position += 3;
         return { type: "pwm-write", register: packed >> 4, value };
       }
+      case 0x5d:
+      case 0xad: {
+        this.#ensureAvailable(3);
+        const register = this.bytes[this.position+1], value = this.bytes[this.position+2];
+        this.position += 3;
+        return {type:'ymz280b-write',register,value,chipIndex:Number(command === 0xad)};
+      }
       case 0xba: {
         this.#ensureAvailable(3);
         const reg = this.bytes[this.position+1], value = this.bytes[this.position+2];
@@ -820,8 +828,8 @@ export class Ym2612VGM {
           this.position += 7+size;
           return { type:'ym2610-rom-data', romType:dataType-0x82, data, offset, memorySize, chipIndex:rawSize >>> 31 };
         }
-        if (dataType === 0x92 || dataType === 0x8d || dataType === 0x8e || dataType === 0x8c) {
-          const chip = dataType === 0x92 ? 'c352' : dataType === 0x8d ? 'c140' : dataType === 0x8c ? 'k054539' : 'k053260';
+        if (dataType === 0x86 || dataType === 0x92 || dataType === 0x8d || dataType === 0x8e || dataType === 0x8c) {
+          const chip = dataType === 0x86 ? 'ymz280b' : dataType === 0x92 ? 'c352' : dataType === 0x8d ? 'c140' : dataType === 0x8c ? 'k054539' : 'k053260';
           if (size < 8) throw new Error('Invalid '+chip.toUpperCase()+' ROM block header');
           const memorySize = readUint32LE(this.view,this.position+7);
           const offset = readUint32LE(this.view,this.position+11);
@@ -1119,7 +1127,7 @@ export class Ym2612VGM {
       else targets.huc6280.writeRegister(event.register,event.value);
       return event;
     }
-    if (event.type.startsWith('c352-') || event.type.startsWith('c140-') || event.type.startsWith('k053260-') || event.type.startsWith('k054539-')) {
+    if (event.type.startsWith('ymz280b-') || event.type.startsWith('c352-') || event.type.startsWith('c140-') || event.type.startsWith('k053260-') || event.type.startsWith('k054539-')) {
       const chip = event.type.split('-',1)[0];
       const target = targets.resolveChip ? targets.resolveChip(chip,event.chipIndex)
         : !event.chipIndex && targets[chip];
@@ -2981,7 +2989,7 @@ function ignoredCommandLength(command) {
   if ((command >= 0x30 && command <= 0x3f) || command === 0x4f) {
     return 2;
   }
-  if ((command >= 0x40 && command <= 0x4e) || command === 0x5d || (command >= 0xb0 && command <= 0xbf)) {
+  if ((command >= 0x40 && command <= 0x4e) || command === 0x5d || command === 0xad || (command >= 0xb0 && command <= 0xbf)) {
     return 3;
   }
   if ((command >= 0xc0 && command <= 0xcf) || (command >= 0xd0 && command <= 0xdf)) {

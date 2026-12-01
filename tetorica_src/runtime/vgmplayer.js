@@ -644,6 +644,7 @@ export function createVgmTargets(engine) {
     c352: engine.c352Target,
     c140: engine.c140Target,
     k054539: engine.k054539Target,
+    ymz280b: engine.ymz280bTarget,
     k053260: engine.k053260Target,
     qsound: engine.qsoundTarget,
     okim6295: typeof engine.writeOki6295 === 'function' ? {
