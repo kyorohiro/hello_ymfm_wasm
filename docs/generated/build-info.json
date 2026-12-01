@@ -601,7 +601,7 @@
     {
       "id": "nuked_opn2",
       "format": "emscripten-es-module",
-      "sourceFingerprint": "fa67457a71aa60643bbac68a2f4dba75db0fbd7a5e3d374c9bcbe39387c6b971",
+      "sourceFingerprint": "6e3a26c3d8a52abe81073ae7c5ef1d598cf25f1311cae126522797c94a1207fa",
       "sourceFiles": [
         {
           "path": "scripts/build-wasm.sh",
@@ -610,8 +610,8 @@
         },
         {
           "path": "scripts/build_nuked_opn2_wasm.sh",
-          "sha256": "660cf46f1ad9fc17aacb83e8a897a95abe31b85024d23f430e7214009e5452c9",
-          "size": 862
+          "sha256": "8c38835644b414cb6aa88965bb456f673b840bed6320cc314425182f5a63e69e",
+          "size": 885
         },
         {
           "path": "scripts/record_wasm_build.mjs",
@@ -630,20 +630,20 @@
         },
         {
           "path": "wasm/nuked_opn2_wasm.c",
-          "sha256": "85cb336960d5bfbff1265268f732a48a426ecb943810e0165a1bbb1750839115",
-          "size": 4618
+          "sha256": "1bd26cc8233ac8a442c8e66db1e345b1a935cb67a51d1ff7c975236484083c43",
+          "size": 5763
         }
       ],
       "outputs": [
         {
           "path": "nuked_opn2_wasm.js",
-          "sha256": "cff4c49f6db3f3aebd8f990d1e80efd6d686ab296bc1706734dc6d9d1fbd581a",
-          "size": 32804
+          "sha256": "d5fbb0cffc1f40c7d796498dee37469af1ce89ffb7961d609485b4c38acae3c6",
+          "size": 33145
         },
         {
           "path": "nuked_opn2_wasm.wasm",
-          "sha256": "de4eb53660a8fd98230509efe038c4b75dcfd7dc57424a25a5be3db277a468c1",
-          "size": 21071
+          "sha256": "945e1e9e017cc383226edb9a6a556fc34cd0ebc2eda317e6b623bd80ed10e4c4",
+          "size": 21418
         }
       ],
       "compiler": {

@@ -12,6 +12,10 @@
 typedef struct
 {
     ym3438_t chip;
+    /* Allocated only for timestamped playback. Two output frames per
+       register transaction, since each bus write occupies 24 clocks. */
+    float (*bus_audio)[2];
+    unsigned first, count;
 } ym2612_handle;
 
 static float normalize_sample(int32_t value)
@@ -63,22 +67,35 @@ void *ym2612_create(void)
     return handle;
 }
 
+enum { bus_capacity = 4096 };
+
+void *ym2612_create_timed(void)
+{
+    ym2612_handle *handle = ym2612_create();
+    if (handle != NULL) {
+        handle->bus_audio = calloc(bus_capacity, sizeof(*handle->bus_audio));
+        if (handle->bus_audio == NULL) { free(handle); return NULL; }
+    }
+    return handle;
+}
+
 void ym2612_destroy(void *ptr)
 {
+    if (ptr != NULL) free(((ym2612_handle *)ptr)->bus_audio);
     free(ptr);
 }
 
 void ym2612_reset(void *ptr)
 {
     ym2612_handle *handle = (ym2612_handle *)ptr;
+    handle->first = handle->count = 0;
     OPN2_Reset(&handle->chip);
 }
 
 void ym2612_write(void *ptr, uint32_t offset, uint8_t data)
 {
     ym2612_handle *handle = (ym2612_handle *)ptr;
-    int16_t discard[2];
-    int cycle;
+    float left, right;
 
     OPN2_Write(&handle->chip, offset, data);
 
@@ -94,9 +111,12 @@ void ym2612_write(void *ptr, uint32_t offset, uint8_t data)
      * the address and data write of web/ym2612.js's writeRegister() pattern
      * -- before the caller can issue the next register's address write.
      */
-    for (cycle = 0; cycle < 24; cycle++)
-    {
-        OPN2_Clock(&handle->chip, discard);
+    generate_one_frame(&handle->chip, &left, &right);
+    if (handle->bus_audio && handle->count < bus_capacity) {
+        unsigned end = (handle->first + handle->count) % bus_capacity;
+        handle->bus_audio[end][0] = left;
+        handle->bus_audio[end][1] = right;
+        handle->count++;
     }
 }
 
@@ -125,6 +145,18 @@ uint32_t ym2612_sample_rate(void *ptr, uint32_t clock)
     return clock / 144;
 }
 
+static void output_frame(ym2612_handle *handle, float *left, float *right)
+{
+    if (handle->count) {
+        *left = handle->bus_audio[handle->first][0];
+        *right = handle->bus_audio[handle->first][1];
+        handle->first = (handle->first + 1) % bus_capacity;
+        handle->count--;
+    } else {
+        generate_one_frame(&handle->chip, left, right);
+    }
+}
+
 void ym2612_generate(void *ptr, float *left, float *right, uint32_t frames)
 {
     ym2612_handle *handle = (ym2612_handle *)ptr;
@@ -132,7 +164,7 @@ void ym2612_generate(void *ptr, float *left, float *right, uint32_t frames)
 
     for (index = 0; index < frames; index++)
     {
-        generate_one_frame(&handle->chip, &left[index], &right[index]);
+        output_frame(handle, &left[index], &right[index]);
     }
 }
 
@@ -159,7 +191,7 @@ void ym2612_generate_with_internal_envelope(
 
     for (index = 0; index < frames; index++)
     {
-        generate_one_frame(&handle->chip, &left[index], &right[index]);
+        output_frame(handle, &left[index], &right[index]);
         env0[index] = 0.0f;
         env1[index] = 0.0f;
         env2[index] = 0.0f;

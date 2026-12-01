@@ -7,6 +7,7 @@ import {exportSbiSnapshot, exportSbiZip} from './sbi_export.js?v=pokey-vgm-1';
 import {exportOpmZip} from './opm_export.js?v=pokey-vgm-1';
 import {exportVoiceSnapshot,exportTfiZip,exportVgiZip} from './tfi_archive.js?v=pokey-vgm-1';
 // Environment-neutral API shared by the browser, Node adapter and future MCP server.
+import { isGymFile, convertGymToVgm } from "./gym_file.js";
 import { looksLikeS98, convertS98ToVgm } from '../js/s98_file.js';
 import { Ym2612VGM } from '../js/ym2612vgm.js?v=pokey-vgm-1';
 import { maybeDecodeVgmFile, parseVgmMetadata } from '../js/vgm_file.js';
@@ -24,15 +25,15 @@ export { renderVgmToWav } from './vgm_wav.js';
 export const exportFormats = Object.freeze(['sbi', 'sbi-zip', 'tfi', 'vgi', 'opm', 'tfi-zip', 'vgi-zip', 'opm-zip', 'midi', 'musicxml', 'lilypond', 'mucom', 'opnavoid', 'mxdrv', 'mdx', 'mgsdrv']);
 
 /** Decode and normalize input, preserving original S98 information explicitly. */
-export async function decodeSourceDocument(input) {
+export async function decodeSourceDocument(input, filename = "") {
   const decoded = await maybeDecodeVgmFile(input);
-  const normalized = looksLikeS98(decoded) ? convertS98ToVgm(decoded) : {buffer:decoded};
+  const normalized = isGymFile(decoded, filename) ? await convertGymToVgm(decoded) : looksLikeS98(decoded) ? convertS98ToVgm(decoded) : {buffer:decoded};
   const bytes = new Uint8Array(normalized.buffer);
   new Ym2612VGM(bytes);
   return {bytes, ...(normalized.sourceHeader ? {sourceHeader:normalized.sourceHeader} : {})};
 }
 /** Backward-compatible byte API; use decodeSourceDocument to retain S98 metadata. */
-export async function decodeSource(input) { return (await decodeSourceDocument(input)).bytes; }
+export async function decodeSource(input, filename) { return (await decodeSourceDocument(input, filename)).bytes; }
 export function sourceBytes(source) {
   return source instanceof Uint8Array || source instanceof ArrayBuffer ? source : source.bytes;
 }

@@ -600,7 +600,7 @@
               <div class="menu-import" role="group" aria-labelledby="menuImportLabel">
                 <span id="menuImportLabel" class="file-input-label">Import</span>
                 <button type="button" data-import-input="fileInput">Files…</button>
-                <input hidden id="fileInput" type="file" multiple aria-label="Music or ROM files" accept=".vgm,.vgz,.s98,.spc,.ssf,.minissf,.ssflib,.psf,.minipsf,.psflib,.sid,.psf1lib,.bin,.rom,application/octet-stream">
+                <input hidden id="fileInput" type="file" multiple aria-label="Music or ROM files" accept=".vgm,.vgz,.s98,.gym,.spc,.ssf,.minissf,.ssflib,.psf,.minipsf,.psflib,.sid,.psf1lib,.bin,.rom,application/octet-stream">
                 <button type="button" data-import-input="consoleFolder" title="Choose the folder containing the songs and their libraries">Folder…</button>
                 <input hidden type="file" multiple webkitdirectory id="consoleFolder" aria-label="Music folder">
               </div>
@@ -622,7 +622,7 @@
           <div class="notes-dialog-body">
             <div class="notes-dialog-head"><h3 id="chipSupportTitle">Sound chip support</h3><form method="dialog"><button type="submit" autofocus>Close</button></form></div>
             <p><a href="./support.html" target="_blank" rel="noopener">Open the shareable support page ↗</a></p>
-            <p><strong>Music formats</strong> · VGM / VGZ / S98 / SPC / SID / SSF / miniSSF / PSF1 / miniPSF</p>
+            <p><strong>Music formats</strong> · VGM / VGZ / S98 / GYM / SPC / SID / SSF / miniSSF / PSF1 / miniPSF</p>
             <p>Playback and analysis have different coverage. “—” means the feature is not currently available. This list describes implemented features, not a guarantee for every track or chip combination.</p>
             <div class="chip-support-scroll" tabindex="0" role="region" aria-label="Chip support table">
               <table class="chip-support-table">
@@ -677,6 +677,7 @@
               <li><strong>Mixer:</strong> Master and chip volume reach 480%. YM2608 has separate FM, SSG, Rhythm and ADPCM controls. YM2610 and YM2610B have FM, SSG, ADPCM-A and ADPCM-B. Each source retains its volume (0–380%) when muted.</li>
               <li><strong>Seek cache:</strong> speeds up seeking by restoring a saved playback position and replaying only the remaining interval. Available for OPN (YM2203 / YM2608 / YM2610 / YM2610B), Genesis configurations (YM2612 / Sega PSG / RF5C164 / 32X PWM), YM2151 / YM2164 with optional Sega PSG / Sega PCM / OKIM6258, Game Boy DMG, and NES APU with optional FDS (NTSC). Every active chip must support restoration. Genesis or OPN mixed with OKIM6258, standalone Sega PCM / OKIM6258, and rows without a Seek cache label use normal seeking. Previously visited positions may be faster while their checkpoints remain cached; uncached sections still need replay. Changing the track, ROM or playback settings can invalidate the cache.</li>
               <li><strong>YM2164 (OPP):</strong> selected by the VGM YM2151 clock field's bit 31. Shares the OPM analysis/export path; Timer B runs at half the YM2151 rate. Undocumented registers 0x00–0x07 are not emulated specially. Mixing with MSX AY / OPLL / Y8950 / SCC / SCC+ is supported. A second OPM/OPP chip is not supported. Playback, seeking, Timer B and note/voice extraction are covered by synthetic VGM tests; real SFG tracks have not yet been verified.</li>
+              <li><strong>Genesis GYM:</strong> YM2612 and PSG command logs, including headerless and compressed GYMX files. DAC writes are spaced evenly within each 60 Hz frame.</li>
               <li><strong>S98:</strong> one YM2203, YM2608 or YM2612 device. Compressed S98 and multiple devices are not supported.</li>
               <li><strong>SPC:</strong> accurate snes_spc CPU/DSP core. Tag length and fade are used; untagged files default to 180 seconds, with a one-hour transport limit. Note-ish and Sheet Music share background interval analysis and BRR fundamental estimates; uncertain samples use provisional C4. Reference corrections apply to displays and MIDI / MusicXML / LilyPond, never SPC playback. Only the completed analyzed interval is exported. MIDI retains timing and pitch bends; scores use semitone pitches, a 1/16 grid and assumed 4/4 with adjustable BPM. Noise has no note; pitch modulation shows its base pitch. Audible envelopes, release, echo and later held-sample RAM edits are not transcribed. Raw BRR previews omit DSP envelopes and echo. Host transfers, complete IPL ROM requirements, and real-game compatibility need individual verification. No game data or Nintendo IPL ROM is bundled.</li>
               <li><strong>MSX mix:</strong> YM2151 / YM2164 + Y8950 + AY + YM2413 + K051649 / K052539 (SCC / SCC+) playback, per-chip/channel controls, Live / Song Note-ish and MIDI / MusicXML / LilyPond export. AY noise, Y8950 ADPCM/rhythm/CSM and OPLL rhythm other than Bass Drum are omitted. SCC uses waveform repeat pitch; constant waves, halted periods and test frequency modes are omitted. More than 15 melodic tracks require multi-port MIDI playback. OPM/OPP noise, partial key masks and CSM are omitted. MSX mixtures use normal seeking; SoundChip displays SCC / SCC+ wave RAM. Mixed voice export is unavailable. When OPM/OPP is present, its FM-only MXDRV MML / MDX export is available. A second instance of any chip and mixtures with YMF278B (OPL4) are not supported.</li>
@@ -742,7 +743,7 @@
             <button type="button" data-import-input="fileInput" aria-describedby="importFormatHint">Select files…</button>
             <button type="button" data-import-input="consoleFolder" aria-describedby="importFormatHint" title="Choose the folder containing the songs and their libraries">Select folder…</button>
           </div>
-          <p id="importFormatHint" class="file-drop-hint"><strong>Music formats</strong> · VGM / VGZ / S98 / SPC / SID / SSF / miniSSF / PSF1 / miniPSF<br><strong>ROM files</strong> · ym2608_adpcm_rom.bin / yrw801.rom</p>
+          <p id="importFormatHint" class="file-drop-hint"><strong>Music formats</strong> · VGM / VGZ / S98 / GYM / SPC / SID / SSF / miniSSF / PSF1 / miniPSF<br><strong>ROM files</strong> · ym2608_adpcm_rom.bin / yrw801.rom</p>
           <section class="playlist" aria-label="Playlist">
             <p id="playlistSummary" aria-live="polite">Playlist — no tracks imported</p>
             <p id="detectedChips" class="file-drop-hint" aria-live="polite" hidden></p>

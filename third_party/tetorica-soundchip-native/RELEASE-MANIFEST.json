@@ -45,7 +45,7 @@
       "size": 54056
     },
     "catalog/source_inventory.json": {
-      "sha256": "c96d421579e51bee4cdcc4bf4488fb41dfa06c1de86e3ea7cfb4f4b946554905",
+      "sha256": "cf7993cdbe160eaed024ce1b16f1f681fa1fd82ea75c30baa4a8d42e2823a236",
       "size": 157517
     },
     "docs/architecture.md": {
@@ -761,8 +761,8 @@
       "size": 1072
     },
     "scripts/build_nuked_opn2_wasm.sh": {
-      "sha256": "660cf46f1ad9fc17aacb83e8a897a95abe31b85024d23f430e7214009e5452c9",
-      "size": 862
+      "sha256": "8c38835644b414cb6aa88965bb456f673b840bed6320cc314425182f5a63e69e",
+      "size": 885
     },
     "scripts/build_okim6258_wasm.sh": {
       "sha256": "a66e21b3a33ad04d445447a3b68ba1c08f08d2b7826a8514db0b4e8e1a610b05",
@@ -1861,8 +1861,8 @@
       "size": 2389
     },
     "wasm/nuked_opn2_wasm.c": {
-      "sha256": "85cb336960d5bfbff1265268f732a48a426ecb943810e0165a1bbb1750839115",
-      "size": 4618
+      "sha256": "1bd26cc8233ac8a442c8e66db1e345b1a935cb67a51d1ff7c975236484083c43",
+      "size": 5763
     },
     "wasm/okim6258_wasm.cpp": {
       "sha256": "0110baff438a0fb270b7ef0426c658d560967968bc8fa16008f1d79807f31815",

@@ -108,6 +108,7 @@ export class Ym2612 {
    * @param {(filename: string, prefix: string) => string} [options.moduleOptions.locateFile]
    *   Resolve an asset path and loader prefix to a URL or filesystem path,
    *   when the WASM asset is hosted separately from the generated JavaScript.
+   * @param {boolean} [options.timedWrites] Include Nuked bus cycles in timestamped playback audio.
    * @returns {Promise<Ym2612>} A chip ready for register writes and PCM generation.
    * @throws {Error} Rejects if moduleFactory is missing or module initialization fails.
    * @example
@@ -145,7 +146,9 @@ export class Ym2612 {
       ),
     };
 
-    const handle = api.create();
+    const handle = options.timedWrites && module._ym2612_create_timed
+      ? module._ym2612_create_timed() : api.create();
+    if (!handle) throw new Error("Could not allocate YM2612");
     return new Ym2612(module, handle, api);
   }
 

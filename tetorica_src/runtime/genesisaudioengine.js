@@ -72,6 +72,7 @@ export class GenesisAudioEngine {
 
     const ym2612 = await Ym2612.create({
       moduleFactory: ym2612ModuleFactory,
+      timedWrites: true,
       moduleOptions: ym2612ModuleOptions,
     });
     const sampleRate = ym2612.sampleRate(ym2612Clock);

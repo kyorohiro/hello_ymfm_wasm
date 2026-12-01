@@ -8,8 +8,8 @@
     "version": "0.1.8-fm2610-source-mixer",
     "sourceCommit": "95cf71a857b15d0ea932ebf97d5fde80b5e80a95",
     "archiveName": "tetorica-soundchip-native-0.1.8-fm2610-source-mixer-sources.zip",
-    "archiveSha256": "584e552d71fe94360a89731be2e39c730ec92029a8370fca2206d82dcddcefd7",
-    "manifestSha256": "efc71316454f97480a31d749a52f324d9c90d9c27f241780ad43d17764cd6bc0",
+    "archiveSha256": "359f85eab79626057f241a97ba65ad6774af0a021b95f25adfc2ca604321ae94",
+    "manifestSha256": "409a243744db8251d55795f5225632749b8de5016aa6ba6361aadf1a6c554b6f",
     "fileCount": 490,
     "unpublished": true,
     "localCandidate": {
@@ -39,6 +39,7 @@
         "native/tests/fm21290_fixture.cpp",
         "native/tests/huc6280_state_fixture.cpp",
         "scripts/build_huc6280_wasm.sh",
+        "scripts/build_nuked_opn2_wasm.sh",
         "scripts/build_spc_wasm.sh",
         "scripts/build_ym2413_wasm.sh",
         "scripts/build_ym2608_wasm.sh",
@@ -60,6 +61,7 @@
         "vendor/snes-spc/snes_spc/SNES_SPC.h",
         "wasm/ay8910_wasm.cpp",
         "wasm/huc6280_wasm.cpp",
+        "wasm/nuked_opn2_wasm.c",
         "wasm/spc_wasm.cpp",
         "wasm/ym2413_wasm.cpp",
         "wasm/ym2608_wasm.cpp",
@@ -414,8 +416,8 @@
           "mirrors": [
             "docs/generated/nuked_opn2_wasm.js"
           ],
-          "size": 32804,
-          "sha256": "cff4c49f6db3f3aebd8f990d1e80efd6d686ab296bc1706734dc6d9d1fbd581a"
+          "size": 33145,
+          "sha256": "d5fbb0cffc1f40c7d796498dee37469af1ce89ffb7961d609485b4c38acae3c6"
         },
         {
           "path": "nuked_opn2_wasm.wasm",
@@ -423,8 +425,8 @@
           "mirrors": [
             "docs/generated/nuked_opn2_wasm.wasm"
           ],
-          "size": 21071,
-          "sha256": "de4eb53660a8fd98230509efe038c4b75dcfd7dc57424a25a5be3db277a468c1"
+          "size": 21418,
+          "sha256": "945e1e9e017cc383226edb9a6a556fc34cd0ebc2eda317e6b623bd80ed10e4c4"
         }
       ],
       "sourceFiles": [
@@ -1813,7 +1815,7 @@
         "docs/generated/build-info.json"
       ],
       "size": 145466,
-      "sha256": "40a85430e27adda473ab9a15f440a7f4782ce5b5d62586027958065d2cda351a"
+      "sha256": "7cace2f73770236c615575a9c7448c65c0a1fdd16237f9d6ef4b5779c90c8c09"
     },
     {
       "path": "ps1_spu_build.json",
@@ -1821,8 +1823,8 @@
       "mirrors": [
         "docs/generated/ps1_spu_build.json"
       ],
-      "size": 6694,
-      "sha256": "df5303f4a4a00c9d43fcd6951628c054f947f227afd3b8adb34001cff1f4f6e3"
+      "size": 6772,
+      "sha256": "a2fbaf0052d6e472f3a28020c77311c3487004102944c067b8dec915da6df117"
     }
   ]
 }

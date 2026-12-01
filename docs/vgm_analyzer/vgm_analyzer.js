@@ -107,6 +107,7 @@ import segaPsgModuleFactory from "../generated/segapsg_wasm.js?v=channel-mute-1"
 const segaPsgWasmUrl = new URL('../generated/segapsg_wasm.wasm?v=channel-mute-1', import.meta.url);
 const gameboyApuWasmUrl = new URL('../generated/gameboy_apu_wasm.wasm?v=seek-state-1', import.meta.url);
 import { VgmPlayer } from "../js/vgmplayer.js?v=pokey-vgm-1";
+import { isGymFile, convertGymToVgm } from "./gym_file.js";
 import { looksLikeS98, convertS98ToVgm } from "../js/s98_file.js";
 import { maybeDecodeVgmFile, parseVgmMetadata, VGM_METADATA_FIELDS } from "../js/vgm_file.js";
 
@@ -4159,12 +4160,14 @@ async function loadTrackFile(file, preserveEditor, requestedAt, progress) {
   let sourceHeader = null;
   try {
     buffer = await maybeDecodeVgmFile(rawBuffer);
-    if (looksLikeS98(buffer)) {
+    if (isGymFile(buffer, file.name)) {
+      ({ buffer, sourceHeader } = await convertGymToVgm(buffer));
+    } else if (looksLikeS98(buffer)) {
       ({ buffer, sourceHeader } = convertS98ToVgm(buffer));
     }
   } catch (error) {
     console.error(error);
-    headerOutput.textContent = "Failed to decode VGM/VGZ/S98 file.";
+    headerOutput.textContent = "Failed to decode VGM/VGZ/S98/GYM file.";
     metadataOutput.textContent = "Metadata unavailable: file could not be decoded.";
     pauseButton.disabled = true;
     replayButton.disabled = true;
@@ -4319,7 +4322,7 @@ async function loadTrackFile(file, preserveEditor, requestedAt, progress) {
   lastParseInfo = buildParseInfo(buffer, file.name, vgm);
   if (sourceHeader) {
     lastParseInfo.sourceHeader = sourceHeader;
-    lastParseInfo.commandFormat = "VGM (normalized from S98)";
+    lastParseInfo.commandFormat = `VGM (normalized from ${sourceHeader.format})`;
   }
   extractedTfiPatches = ["qsound", "pokey", "mixed", "wonderswan", "huc6280", "okim6295", "okim6258", "msx", "y8950", "ymf278b", "ym3526", "ym3812", "ymf262", "segapcm", "nes", "gameboy", "ym2151", "ym2413", "ay8910"].includes(currentChipKind) ? [] : extractTfiPatchesFromVgm(buffer);
   tfiInfo.loadVgm(null,file.name);
@@ -4390,7 +4393,7 @@ async function handleYm2608RomFile(file) {
   updatePlaybackButtons({});
   setStatus(`Loaded YM2608 ADPCM-A ROM: ${file.name} (${ym2608AdpcmARomBytes.length} bytes). ${currentBuffer
     ? 'Press Play to start the loaded track from the beginning.'
-    : 'Next, select a VGM / VGZ / S98 music file. A ROM contains instrument sounds, not a song.'}`);
+    : 'Next, select a VGM / VGZ / S98 / GYM music file. A ROM contains instrument sounds, not a song.'}`);
 }
 
 // Playlist operations share a queue so imports and track changes finish in order.
@@ -4543,7 +4546,7 @@ async function prepareConsoleTrack(song) {
 }
 
 document.getElementById('consoleFolder').onchange = event => {
-  const files = Array.from(event.target.files).filter(file => /\.(sid|ssf|minissf|ssflib|psf|minipsf|psf1?lib|vgm|vgz|s98|spc)$/i.test(file.name));
+  const files = Array.from(event.target.files).filter(file => /\.(sid|ssf|minissf|ssflib|psf|minipsf|psf1?lib|vgm|vgz|s98|gym|spc)$/i.test(file.name));
   event.target.value = '';
   if (files.length) void importPlaylistFiles(files);
 };
@@ -4551,7 +4554,7 @@ document.getElementById('consoleFolder').onchange = event => {
 function importPlaylistFiles(files) {
   const requestedAt = performance.now();
   files = Array.from(files);
-  const tracks = files.filter(file => /\.(vgm|vgz|s98|spc|sid)$/i.test(file.name));
+  const tracks = files.filter(file => /\.(vgm|vgz|s98|gym|spc|sid)$/i.test(file.name));
   for (const [members, playable] of [[/\.(ssf|minissf|ssflib)$/i,/\.(ssf|minissf)$/i],
       [/\.(psf|minipsf|psf1?lib)$/i,/\.(psf|minipsf)$/i]]) {
     const set = files.filter(file => members.test(file.name));
@@ -4591,13 +4594,13 @@ function importPlaylistFiles(files) {
         await loadRomFile(file, handleYmf278bRomFile);
       } else if (/\.bin$/i.test(file.name)) {
         await loadRomFile(file, handleYm2608RomFile);
-      } else if (!/\.(vgm|vgz|s98|spc|sid|ssf|minissf|ssflib|psf|minipsf|psf1?lib)$/i.test(file.name)) {
+      } else if (!/\.(vgm|vgz|s98|gym|spc|sid|ssf|minissf|ssflib|psf|minipsf|psf1?lib)$/i.test(file.name)) {
         rejected.push(file.name);
       }
     }
     if (tracks.length) await loadPlaylistTrack(0, false, revision, requestedAt);
     if (!tracks.length && files.some(file => /\.(ssflib|psf1?lib)$/i.test(file.name))) setStatus('Choose a song together with its library files.');
-    if (rejected.length) setStatus(`Unsupported files: ${rejected.join(", ")}. Import VGM, VGZ, S98, SPC, SID, SSF/miniSSF, PSF1/miniPSF, yrw801.rom or a YM2608 ROM .bin file.`);
+    if (rejected.length) setStatus(`Unsupported files: ${rejected.join(", ")}. Import VGM, VGZ, S98, GYM, SPC, SID, SSF/miniSSF, PSF1/miniPSF, yrw801.rom or a YM2608 ROM .bin file.`);
   });
 }
 
