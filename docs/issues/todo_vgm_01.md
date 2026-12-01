@@ -1,12 +1,13 @@
 # VGM Analyzer の作業一覧
 
-2026-12-01 更新。公開版は 0.100.17。音源別の現状は [Sound chip support](../vgm_analyzer/support.html) に掲載する。
+2026-12-01 更新。itch.io のブラウザー版は 0.100.19。音源別の現状は [Sound chip support](../vgm_analyzer/support.html) に掲載する。
 
-## 0.100.18 配布候補
+## 0.100.19 の変更履歴
 
 - SETA X1-010 の PCM・波形再生、Mixer、16声ミュートを実装。2基構成は合成 VGM で検証。SoundChip で16声の PCM／Wave と発音状態を表示。Cal.50「Area 1」の7.5秒地点（CH6・Wave 16・Envelope 21）と Blandia「Stage BGM 1」の5秒地点（CH7・PCM）で、再生・Pause・逆シーク・ミュート同期を確認。
 - X1-010 の Instrument にPCM範囲と発音時の波形／左右エンベロープを記録。SoundChip から該当音色を開き、曲停止後も試聴・WAV保存可能。波形音色の試聴は初回発音設定で最大2秒。
 
+- SoundChip → X1-010 の「Show all PCM waveforms」を有効にすると、曲中の使用済みPCMを波形・ROM範囲・初出CHとともに表示。初期状態はオフ。配布用HTMLで『Cal.50』Area 1 の39件を確認。
 - 既定Mixerで『Cal.50』Area 1 の冒頭30秒は peak 0.194、stereo RMS −31.28 dBFS。『Blandia』Stage BGM 1 の1周（173,460フレーム）は peak 0.129、RMS −31.36 dBFS。いずれもクリップ0、ゲイン変更なし。それぞれCH6／CH7だけを有効にし、512フレームずつ取り出した再生音を16-bit化した結果と同区間のWAV出力が左右全サンプルで一致。
 
 ## 0.100.16 の変更履歴
