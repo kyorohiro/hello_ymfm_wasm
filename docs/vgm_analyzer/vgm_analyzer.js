@@ -985,7 +985,7 @@ function renderMonitorToggles() {
       const psg = part.chips.includes('psg') && dualPsg[index];
       const label = dualFm[fmIndex]?.label && part.chips.length === 1 ? dualFm[fmIndex].label : part.chips.map(chip => {
         const paired = noteishHeader[chip+'Clock'] & 0x40000000;
-        const name = part.kind==='c219'?'C219':part.kind==='ym3438'?'YM3438':chip === 'gameBoyDmg' ? 'Game Boy DMG' : chip === 'psg' ? 'Sega PSG' : chip.toUpperCase();
+        const name = part.kind==='x1010'?'X1-010':part.kind==='c219'?'C219':part.kind==='ym3438'?'YM3438':chip === 'gameBoyDmg' ? 'Game Boy DMG' : chip === 'psg' ? 'Sega PSG' : chip.toUpperCase();
         return name + (paired ? ' ' + (index+1) : '');
       }).join(' + ');
       button.textContent = 'All';
@@ -2566,6 +2566,7 @@ const HEADER_CHIP_FIELDS = [
   ['c352Clock','C352'],
   ['c140Clock','C140'],
   ['k054539Clock','K054539'],
+  ['x1010Clock','X1-010'],
   ['ymz280bClock','YMZ280B'],
   ['k053260Clock','K053260'],
   ['rf5c68Clock','RF5C68'],
@@ -3076,7 +3077,7 @@ function downloadSnapshotVgiZip() {
 
 async function ensurePlaybackReady(vgm) {
   const nextChipKind = selectPlaybackConfiguration(vgm).kind;
-  const nextClockKey = JSON.stringify([nextChipKind, vgm.header.ymz280bClock, vgm.header.c352Clock, vgm.header.c352Divider, vgm.header.c140Clock, vgm.header.c140Banking, vgm.header.k054539Clock, vgm.header.k054539Flags, vgm.header.k053260Clock, vgm.header.rf5c68Clock, vgm.header.qsoundClock, vgm.header.pokeyClock, vgm.header.okim6295Clock, vgm.header.wonderswanClock, vgm.header.huc6280Clock, vgm.header.msm5205Clock, vgm.header.msm5205Flags, vgm.header.okim6258Clock, vgm.header.okim6258Flags, vgm.header.ym2612Clock, vgm.header.psgClock,
+  const nextClockKey = JSON.stringify([nextChipKind, vgm.header.x1010Clock, vgm.header.ymz280bClock, vgm.header.c352Clock, vgm.header.c352Divider, vgm.header.c140Clock, vgm.header.c140Banking, vgm.header.k054539Clock, vgm.header.k054539Flags, vgm.header.k053260Clock, vgm.header.rf5c68Clock, vgm.header.qsoundClock, vgm.header.pokeyClock, vgm.header.okim6295Clock, vgm.header.wonderswanClock, vgm.header.huc6280Clock, vgm.header.msm5205Clock, vgm.header.msm5205Flags, vgm.header.okim6258Clock, vgm.header.okim6258Flags, vgm.header.ym2612Clock, vgm.header.psgClock,
     vgm.header.ymf278bClock, vgm.header.ym3526Clock, vgm.header.ym3812Clock, vgm.header.ymf262Clock, vgm.header.segaPcmClock, vgm.header.segaPcmBankShift, vgm.header.segaPcmBankMask, vgm.header.nesApuClock, vgm.header.gameBoyDmgClock, vgm.header.ym2151Clock, vgm.header.ay8910Clock, vgm.header.ay8910Type, vgm.header.ay8910Flags, vgm.header.y8950Clock, vgm.header.k051649Clock, vgm.header.ym2413Clock, vgm.header.rf5c164Clock, vgm.header.ym2203Clock, vgm.header.ym2608Clock, vgm.header.ym2610Clock]);
 
   if (engine && (currentChipKind !== nextChipKind || engineClockKey !== nextClockKey)) {

@@ -1,0 +1,183 @@
+{
+  "schemaVersion": 1,
+  "passed": true,
+  "sampleRate": 44100,
+  "targetAmplitude": 0.12881777435541153,
+  "method": "One centered looping PCM sine or YM3438 carrier at full channel level, unity strip and master, 200 ms warmup and 400 ms capture. Stereo mean half peak-to-peak at 440 Hz sets the gain.",
+  "defaults": {
+    "x1010": 1.03891,
+    "c352": 1.042746,
+    "c140": 0.260682,
+    "c219": 0.260682,
+    "k053260": 0.186103,
+    "k054539": 0.734441,
+    "rf5c68": 0.278878,
+    "ym3438": 0.774443
+  },
+  "rows": [
+    {
+      "id": "x1010",
+      "frequencyHz": 220,
+      "measuredHz": 222.5,
+      "amplitude": 0.1239931583404541
+    },
+    {
+      "id": "x1010",
+      "frequencyHz": 440,
+      "measuredHz": 440,
+      "amplitude": 0.1239931583404541
+    },
+    {
+      "id": "x1010",
+      "frequencyHz": 880,
+      "measuredHz": 880,
+      "amplitude": 0.1239931583404541
+    },
+    {
+      "id": "c352",
+      "frequencyHz": 220,
+      "measuredHz": 220,
+      "amplitude": 0.12353706359863281
+    },
+    {
+      "id": "c352",
+      "frequencyHz": 440,
+      "measuredHz": 440,
+      "amplitude": 0.12353706359863281
+    },
+    {
+      "id": "c352",
+      "frequencyHz": 880,
+      "measuredHz": 880,
+      "amplitude": 0.12353706359863281
+    },
+    {
+      "id": "c140",
+      "frequencyHz": 220,
+      "measuredHz": 220,
+      "amplitude": 0.4941558837890625
+    },
+    {
+      "id": "c140",
+      "frequencyHz": 440,
+      "measuredHz": 440,
+      "amplitude": 0.4941558837890625
+    },
+    {
+      "id": "c140",
+      "frequencyHz": 880,
+      "measuredHz": 880,
+      "amplitude": 0.4941558837890625
+    },
+    {
+      "id": "c219",
+      "frequencyHz": 220,
+      "measuredHz": 220,
+      "amplitude": 0.4941558837890625
+    },
+    {
+      "id": "c219",
+      "frequencyHz": 440,
+      "measuredHz": 440,
+      "amplitude": 0.4941558837890625
+    },
+    {
+      "id": "c219",
+      "frequencyHz": 880,
+      "measuredHz": 880,
+      "amplitude": 0.4941558837890625
+    },
+    {
+      "id": "k053260",
+      "frequencyHz": 220,
+      "measuredHz": 220,
+      "amplitude": 0.6921844482421875
+    },
+    {
+      "id": "k053260",
+      "frequencyHz": 440,
+      "measuredHz": 440,
+      "amplitude": 0.6921844482421875
+    },
+    {
+      "id": "k053260",
+      "frequencyHz": 880,
+      "measuredHz": 880,
+      "amplitude": 0.6921844482421875
+    },
+    {
+      "id": "k054539",
+      "frequencyHz": 220,
+      "measuredHz": 220,
+      "amplitude": 0.17539562284946442
+    },
+    {
+      "id": "k054539",
+      "frequencyHz": 440,
+      "measuredHz": 440,
+      "amplitude": 0.17539562284946442
+    },
+    {
+      "id": "k054539",
+      "frequencyHz": 880,
+      "measuredHz": 880,
+      "amplitude": 0.17539562284946442
+    },
+    {
+      "id": "rf5c68",
+      "frequencyHz": 220,
+      "measuredHz": 220,
+      "amplitude": 0.4619140625
+    },
+    {
+      "id": "rf5c68",
+      "frequencyHz": 440,
+      "measuredHz": 435,
+      "amplitude": 0.4619140625
+    },
+    {
+      "id": "rf5c68",
+      "frequencyHz": 880,
+      "measuredHz": 867.5,
+      "amplitude": 0.4619140625
+    },
+    {
+      "id": "ym3438",
+      "frequencyHz": 220,
+      "measuredHz": 220,
+      "amplitude": 0.1663360595703125
+    },
+    {
+      "id": "ym3438",
+      "frequencyHz": 440,
+      "measuredHz": 440,
+      "amplitude": 0.1663360595703125
+    },
+    {
+      "id": "ym3438",
+      "frequencyHz": 880,
+      "measuredHz": 880,
+      "amplitude": 0.1663360595703125
+    }
+  ],
+  "sources": {
+    "scripts/measure_analyzer_arcade_levels.mjs": "30590388e20d8c48d3fddbbb9266788c45dc50929d6299f272f10cea04d9d10f",
+    "docs/vgm_analyzer/playback_core.js": "fc374f56d93eb317d2b81eaf5fa647fbf282eeb6637d890b076d3a911f796888",
+    "docs/vgm_analyzer/playback_mixer.js": "44064b74de809818288652b1ae76807e94d286cb64f1562888390715b27da932",
+    "docs/js/soundchip_mixer.js": "9ca40aa5deb3bfe77943d403003465daa364c110fe4471c4d80719075ba266ad",
+    "docs/js/vgmplayer.js": "e051ba529a1e2197d5abd2b4480ad9619feaaeeafad6b331171ddb67ab610f4d",
+    "docs/vgm_analyzer/x1_010_playback.js": "0427fa7606c9cbf942ad719b27ed51004e7686d89a8e63200666de5031ca410b",
+    "docs/vgm_analyzer/c352_playback.js": "7698d2e7a56a2d027327bfd96e086e196595a5cc907498003e010ab3536b9896",
+    "docs/vgm_analyzer/rf5c68_playback.js": "b313ee747b3b436db551a4fb0e87bb323cddceb67c676be655c60230f5062cea",
+    "docs/vgm_analyzer/c140_playback.js": "e6bb2bdc91fdd285300e21192d1c4681025217f2076384fb21b6c1f39c149589",
+    "docs/vgm_analyzer/c219_playback.js": "040ed1339600afc72ce86aa7cd70eb29799c67aae4b08a442d7f665e733afa06",
+    "docs/vgm_analyzer/k053260_playback.js": "82db7067ef8672a073e5c634586d5dfb181073d511df1daca7e4f3c138a53a8e",
+    "docs/vgm_analyzer/k054539_playback.js": "bd341e538a1cdbc6f89750526e069534f01a18ee3822c5e83041fbc334f1e723",
+    "docs/js/rf5c164.js": "0ea1b5f03533b7537548e0bee277b5b01f0636474797f4b5469c2acef52f3203",
+    "docs/generated/rf5c164_wasm.js": "f699dde7bb5115516c9ab36156bac7e9e775babe478af10fcf90cc5e3088ad58",
+    "docs/generated/rf5c164_wasm.wasm": "ea8111862c69e5441a594720979c3adbfa134b1946e21b097f2dc3395bd1d818",
+    "docs/js/ym3438.js": "2047551436fddce9d32f6c0cd78bbcd556572c33e080583de465f306008720fb",
+    "docs/generated/ym3438_wasm.js": "023cf6770e2cd0b9983f7a6793d55cc21c2de47750a19458567b6ccb11c3f81e",
+    "docs/generated/ym3438_wasm.wasm": "a6c49e22d9b5ff703a7f4da6df877e067dd494dc3e4354987e23151297b1d984"
+  }
+}

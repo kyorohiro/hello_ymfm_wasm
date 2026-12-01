@@ -147,6 +147,7 @@ c352_playback.js
 k054539_playback.js
 ymz280b_instruments.js
 ymz280b_monitor.js
+x1_010_playback.js
 ymz280b_playback.js
 k053260_playback.js
 pcm_monitor_cursor.js
@@ -517,6 +518,7 @@ C352: libvgm/MAME adaptation, copyright R. Belmont and superctr, BSD-3-Clause. S
 C219: libvgm/MAME adaptation, copyright R. Belmont, superctr and Valley Bell, BSD-3-Clause. See c219_playback.js.
 C140: libvgm/MAME adaptation, copyright R. Belmont, BSD-3-Clause. See c140_playback.js.
 K054539: MAME adaptation by Olivier Galibert, BSD-3-Clause. See k054539_playback.js.
+X1-010: MAME adaptation by Luca Elia and Manbow-J, BSD-3-Clause. See x1_010_playback.js.
 YMZ280B: MAME adaptation by Aaron Giles, BSD-3-Clause. See the notice in ymz280b_playback.js.
 K053260: MAME adaptation by Ernesto Corvi and Alex W. Jackson, BSD-3-Clause. See the notice in k053260_playback.js.
 

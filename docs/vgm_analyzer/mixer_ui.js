@@ -1,7 +1,7 @@
 import {mixerDefaults} from './playback_mixer.js?v=console-songs-1';
 import {SOURCE_LABELS, ym2608SourceDefaults} from './ym2608_source_mix.js?v=console-songs-1';
 
-const names = {pokey:'POKEY 1','pokey:2':'POKEY 2',wonderswan: 'WonderSwan', psg: 'Sega PSG', gameBoyDmg: 'Game Boy', segaPcm: 'Sega PCM', nesApu: 'NES APU',
+const names = {x1010:'X1-010',pokey:'POKEY 1','pokey:2':'POKEY 2',wonderswan: 'WonderSwan', psg: 'Sega PSG', gameBoyDmg: 'Game Boy', segaPcm: 'Sega PCM', nesApu: 'NES APU',
   rf5c164: 'RF5C164', pwm: 'PWM', k051649: 'SCC / SCC+', ay8910: 'AY8910'};
 export function createMixerUi({container, resetButton, onChange, preferences, onReset = () => {}, onError = error => {throw error;}}) {
   let mixer = null;

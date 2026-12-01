@@ -1,6 +1,10 @@
 # VGM Analyzer の作業一覧
 
-2026-12-01 更新。公開版は 0.100.16。音源別の現状は [Sound chip support](../vgm_analyzer/support.html) に掲載する。
+2026-12-01 更新。Web・Windows・Linux DEB の公開版は 0.100.17。音源別の現状は [Sound chip support](../vgm_analyzer/support.html) に掲載する。
+
+## 次回配布候補
+
+- SETA X1-010 の PCM・波形再生、Mixer、16声ミュートを実装。2基構成は合成 VGM で検証。実曲での確認と SoundChip の各声表示は残作業。
 
 ## 0.100.16 の変更履歴
 

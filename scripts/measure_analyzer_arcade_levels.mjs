@@ -6,6 +6,7 @@ import {createPlaybackEngine} from '../docs/vgm_analyzer/playback_core.js';
 import {getNodePlaybackFactory} from '../tetorica_src/cli/render.js';
 
 const routes = [
+  ['x1010',{x1010Clock:16000000},'0xc8'],
   ['c352',{c352Clock:24576000,c352Divider:144},'0xe1'],
   ['c140',{c140Clock:12288000,c140Banking:0},'0xd4'],
   ['c219',{c140Clock:25056500,c140Banking:2},'0xd4'],
@@ -19,6 +20,15 @@ function program(id, header, targets, hz) {
   const target=targets[{ym3438:'ym2612',c219:'c140'}[id] ?? id];
   const write=target.writeRegister;
   const wave=Uint8Array.from({length:32},(_,i)=>Math.round(127*Math.sin(i*Math.PI/16)));
+  if (id==='x1010') {
+    for (let i=0;i<128;i++) {
+      write(0x1000+i,Math.round(127*Math.sin(i*Math.PI/64))&255);
+      write(128+i,255);
+    }
+    const pitch=Math.round(hz*128*1024*512/header.x1010Clock);
+    write(2,pitch&255);write(3,pitch>>8);write(5,1);write(0,3);
+    return;
+  }
   if (id==='c352') {
     target.loadSampleMemory(wave,0,wave.length);
     write(0,0xffff); write(2,Math.round(hz*32*65536*header.c352Divider*4/header.c352Clock));
@@ -93,7 +103,7 @@ for (const [id,header,command] of routes) {
 const sources={};
 for(const path of ['scripts/measure_analyzer_arcade_levels.mjs','docs/vgm_analyzer/playback_core.js',
   'docs/vgm_analyzer/playback_mixer.js','docs/js/soundchip_mixer.js','docs/js/vgmplayer.js',
-  ...['c352','rf5c68','c140','c219','k053260','k054539'].map(id=>'docs/vgm_analyzer/'+id+'_playback.js'),
+  ...['x1_010','c352','rf5c68','c140','c219','k053260','k054539'].map(id=>'docs/vgm_analyzer/'+id+'_playback.js'),
   ...['rf5c164','ym3438'].flatMap(id=>['docs/js/'+id+'.js','docs/generated/'+id+'_wasm.js','docs/generated/'+id+'_wasm.wasm'])]) {
   sources[path]=createHash('sha256').update(await readFile(new URL(path,root))).digest('hex');
 }

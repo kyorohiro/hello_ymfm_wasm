@@ -442,6 +442,9 @@ export function assertMixerCalibrationSourceFreshness({path,bytes,record,report,
   // YMZ280B VGM commands are outside the direct-register calibration programs.
   if (path === 'js/ym2612vgm.js' && record?.sha256 === dualVgmRevision.get(path)[0] &&
       sha(bytes) === '73719fd6c1de2c3d39298491ac337b60789e159fcb7c696819bd21ca2c97df83') return 'ymz280b-vgm-routing';
+  // SETA X1-010 VGM events are also outside the direct-register probes.
+  if (path === 'js/ym2612vgm.js' && record?.sha256 === dualVgmRevision.get(path)[0] &&
+      sha(bytes) === '483634c23d44e4870159597843a454046b818ec8251bf457189281a2c7447078') return 'x1010-vgm-routing';
   const revision = dualVgmRevision.get(path);
   if (revision && record?.sha256 === revision[0] && sha(bytes) === revision[1]) return 'dual-vgm-routing';
   const ym2608Context=createYm2608TimedRevisionReadContext(),ym2608Bytes=ym2608Context.restore(path,bytes);bytes=ym2608Bytes;
