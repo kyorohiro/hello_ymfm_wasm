@@ -15,6 +15,7 @@ import {mountMsm5205Monitor} from './msm5205_monitor.js';
 import {mountHuc6280Monitor} from './huc6280_monitor.js';
 import {mountSccMonitor} from './scc_monitor.js';
 import {mountK054539Monitor} from './k054539_monitor.js';
+import {mountX1010Monitor} from './x1_010_monitor.js';
 import {mountYmz280bMonitor} from './ymz280b_monitor.js';
 import {mountK053260Monitor} from './k053260_monitor.js';
 import {mountC352Monitor} from './c352_monitor.js';
@@ -5245,6 +5246,11 @@ function configureChipMonitorTabs(vgm) {
       const chip = noteishHeader.c140Banking === 2 ? 'C219' : 'C140';
       add(count === 1 ? chip : chip+' '+(i+1),root);
     }
+  }
+  for (const part of mixedPlaybackParts.filter(part=>part.kind==='x1010')) {
+    const root=document.createElement('section'),index=part.chipIndex ?? 0;
+    cursorMonitors.push(mountX1010Monitor(root,currentBuffer,index,arcadeChannelMutes.get(part.id),ch=>toggleArcadeChannel(part.id,ch)));
+    add(noteishHeader.x1010Clock & 0x40000000 ? 'X1-010 '+(index+1) : 'X1-010',root);
   }
   for (const part of mixedPlaybackParts.filter(part=>part.kind==='ymz280b')) {
     const root = document.createElement('section');
