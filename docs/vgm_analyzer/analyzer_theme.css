@@ -446,6 +446,9 @@ pre { border: 1px solid var(--line); border-radius: 7px; background: #fffaf1; co
 .ymz280b-monitor button { min-height: 28px; padding: 2px 6px; }
 .ymz280b-monitor button[aria-pressed="true"] { background: var(--accent, #bc190f); color: white; }
 
+.x1010-pcm-list { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(100%,16rem),1fr)); gap: .5rem; }
+.x1010-pcm-list figure { min-width: 0; margin: 0; }
+.x1010-pcm-list canvas { display: block; width: 100%; height: 40px; }
 .x1010-channels { display: flex; flex-wrap: wrap; gap: .25rem; margin-bottom: .5rem; }
 .x1010-channels button { min-width: 8em; min-height: 28px; padding: 2px 5px; font-size: .8rem; }
 .x1010-monitor button[aria-pressed="true"] { background: #bc190f; color: white; }

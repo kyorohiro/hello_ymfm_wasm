@@ -66,6 +66,15 @@ export function createX1010Cursor(buffer,index=0,onKey) {
 }
 
 const hex=n=>'0x'+n.toString(16).toUpperCase().padStart(5,'0');
+export function drawX1010Wave(canvas,bytes) {
+  const width=Math.min(bytes.length,canvas.width),min=new Float32Array(width).fill(1),max=new Float32Array(width).fill(-1);
+  for(let i=0;i<bytes.length;i++){
+    const col=Math.floor(i*width/bytes.length),v=bytes[i]/128;
+    min[col]=Math.min(min[col],v);max[col]=Math.max(max[col],v);
+  }
+  drawWave(canvas,min,max);
+}
+
 function drawLevels(canvas,left,right) {
   const ctx=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
   ctx.fillStyle='#10191a';ctx.fillRect(0,0,w,h);
@@ -122,12 +131,7 @@ export function mountX1010Monitor(root,buffer,index,mutes,toggleMute,openInstrum
     if (key!==lastWave){
       lastWave=key;
       const bytes=isWave?new Int8Array(ram.buffer).subarray(4096+128*waveId,4096+128*(waveId+1)):cursor.rom.subarray(start,end);
-      const width=Math.min(bytes.length,wave.width),min=new Float32Array(width).fill(1),max=new Float32Array(width).fill(-1);
-      for(let i=0;i<bytes.length;i++){
-        const col=Math.floor(i*width/bytes.length),v=bytes[i]/128;
-        min[col]=Math.min(min[col],v);max[col]=Math.max(max[col],v);
-      }
-      drawWave(wave,min,max);
+      drawX1010Wave(wave,bytes);
     }
     const values=isWave?ram.subarray(env,env+128):Uint8Array.of(level);
     drawLevels(levels,values.map(v=>v>>>4),values.map(v=>v&15));

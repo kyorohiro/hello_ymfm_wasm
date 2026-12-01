@@ -15,7 +15,7 @@ import {mountMsm5205Monitor} from './msm5205_monitor.js';
 import {mountHuc6280Monitor} from './huc6280_monitor.js';
 import {mountSccMonitor} from './scc_monitor.js';
 import {mountK054539Monitor} from './k054539_monitor.js';
-import {mountX1010Instruments,x1010InstrumentMatch} from './x1_010_instruments.js';
+import {mountX1010Instruments,mountX1010PcmList,x1010InstrumentMatch} from './x1_010_instruments.js';
 import {mountX1010Monitor} from './x1_010_monitor.js';
 import {mountYmz280bMonitor} from './ymz280b_monitor.js';
 import {mountK053260Monitor} from './k053260_monitor.js';
@@ -5255,6 +5255,7 @@ function configureChipMonitorTabs(vgm) {
       if(!tab)return;
       tab.click();x1010Instruments[index].selectMatching(match);tab.focus();
     },x1010InstrumentMatch));
+    mountX1010PcmList(root,currentBuffer,index);
     add(noteishHeader.x1010Clock & 0x40000000 ? 'X1-010 '+(index+1) : 'X1-010',root);
   }
   for (const part of mixedPlaybackParts.filter(part=>part.kind==='ymz280b')) {
