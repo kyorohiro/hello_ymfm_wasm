@@ -1,5 +1,6 @@
 import {mountHuc6280Instruments} from './huc6280_instruments.js';
 import {mountK054539Instruments} from './k054539_instruments.js';
+import {mountYmz280bInstruments} from './ymz280b_instruments.js';
 import {mountK053260Instruments} from './k053260_instruments.js';
 import {createPcmMonitorCursor} from './pcm_monitor_cursor.js';
 import {mountSegaPcmMonitor} from './segapcm_monitor.js';
@@ -5320,12 +5321,13 @@ const qsoundInstruments=mountQSoundInstruments(document.getElementById('qsoundIn
 const okiInstruments=mountOkiInstruments(document.getElementById('okiInstrumentPanel'),jumpToSampleUse);
 const c140Instruments=[0,1].map(i=>mountNamcoPcmInstruments(document.getElementById('c140Instrument'+i),jumpToSampleUse,i));
 const c352Instruments=[0,1].map(i=>mountNamcoPcmInstruments(document.getElementById('c352Instrument'+i),jumpToSampleUse,i,scanC352Instruments));
+const ymz280bInstruments=[0,1].map(i=>mountYmz280bInstruments(document.getElementById('ymz280bInstrument'+i),jumpToSampleUse,i));
 const k053260Instruments=[0,1].map(i=>mountK053260Instruments(document.getElementById('k053260Instrument'+i),jumpToSampleUse,i));
 const k054539Instruments=[0,1].map(i=>mountK054539Instruments(document.getElementById('k054539Instrument'+i),jumpToSampleUse,i));
 const hucInstruments=mountHuc6280Instruments(document.getElementById('hucInstrumentPanel'),jumpToSampleUse);
 const gbInstrumentViews = [];
 function resetInstrumentTabs() {
-  for(const view of [...c140Instruments,...c352Instruments,...k053260Instruments,...k054539Instruments])view.reset();
+  for(const view of [...c140Instruments,...c352Instruments,...ymz280bInstruments,...k053260Instruments,...k054539Instruments])view.reset();
   hucInstruments.reset();qsoundInstruments.reset();okiInstruments.reset();
   for (const view of gbInstrumentViews) view.reset();
   gbInstrumentViews.length = 0;
@@ -5359,6 +5361,10 @@ function configureInstrumentTabs(vgm, buffer, filename) {
   if(header.c352Clock & 0x3fffffff){
     const count=header.c352Clock & 0x40000000 ? 2 : 1;
     for(let i=0;i<count;i++)entries.push({kind:'c352-'+i,label:count===1?'C352':'C352 '+(i+1),panel:'c352Instrument'+i});
+  }
+  if(header.ymz280bClock & 0x3fffffff){
+    const count=header.ymz280bClock & 0x40000000 ? 2 : 1;
+    for(let i=0;i<count;i++)entries.push({kind:'ymz280b-'+i,label:count===1?'YMZ280B':'YMZ280B '+(i+1),panel:'ymz280bInstrument'+i});
   }
   if(header.k053260Clock & 0x3fffffff){
     const count=header.k053260Clock & 0x40000000 ? 2 : 1;
@@ -5490,11 +5496,13 @@ function setOutputTab(tabName) {
     c140Instruments.forEach((view,i)=>view.show(instrument && kind==='c140-'+i,currentBuffer));
   if(noteishHeader.c352Clock)
     c352Instruments.forEach((view,i)=>view.show(instrument && kind==='c352-'+i,currentBuffer));
+  if(noteishHeader.ymz280bClock)
+    ymz280bInstruments.forEach((view,i)=>view.show(instrument && kind==='ymz280b-'+i,currentBuffer));
   if(noteishHeader.k053260Clock)
     k053260Instruments.forEach((view,i)=>view.show(instrument && kind==='k053260-'+i,currentBuffer));
   if(noteishHeader.k054539Clock)
     k054539Instruments.forEach((view,i)=>view.show(instrument && kind==='k054539-'+i,currentBuffer));
-  tfiInfo.setVisible(instrument && kind!=='huc6280' && kind!=='k054539-0' && kind!=='k054539-1' && kind!=='k053260-0' && kind!=='k053260-1' && kind!=='c352-0' && kind!=='c352-1' && kind!=='c140-0' && kind!=='c140-1' && kind!=='okim6295' && kind!=='qsound' && !gb && kind !== 'ym2151' && !oplInstrument);
+  tfiInfo.setVisible(instrument && !kind?.startsWith('ymz280b-') && kind!=='huc6280' && kind!=='k054539-0' && kind!=='k054539-1' && kind!=='k053260-0' && kind!=='k053260-1' && kind!=='c352-0' && kind!=='c352-1' && kind!=='c140-0' && kind!=='c140-1' && kind!=='okim6295' && kind!=='qsound' && !gb && kind !== 'ym2151' && !oplInstrument);
   opmInfo.setVisible(instrument && kind === 'ym2151');
   sbiInfo.setVisible(instrument && oplInstrument);
   document.getElementById('instrumentPanel').hidden = !instrument;

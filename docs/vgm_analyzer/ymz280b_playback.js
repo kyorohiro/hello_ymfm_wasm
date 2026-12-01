@@ -23,6 +23,46 @@
 // POSSIBILITY OF SUCH DAMAGE.
 const stepScale = [230,230,230,230,307,409,512,614];
 
+function nextSample(v,rom) {
+  if (!v.playing) return Math.trunc(v.current*15/16);
+  const byte = v.position >>> 1;
+  const low = rom[byte] ?? 0;
+  let sample;
+  if (v.mode === 1) {
+    const n = v.position & 1 ? low & 15 : low >> 4;
+    const delta = Math.trunc(v.step*((n & 7)*2+1)/8);
+    v.signal = Math.max(-32768,Math.min(32767,v.signal+(n & 8 ? -delta : delta)));
+    v.step = Math.max(127,Math.min(0x6000,(v.step*stepScale[n & 7])>>8));
+    sample = v.signal;
+    v.position++;
+    if (v.position === v.addresses[1]) {
+      v.loopSignal = v.signal;
+      v.loopStep = v.step;
+    }
+  } else if (v.mode === 2) {
+    sample = (low<<24)>>16;
+    v.position += 2;
+  } else {
+    sample = (((rom[byte+1] ?? 0)<<24) | (low<<16)) >> 16;
+    v.position += 4;
+  }
+  if (v.loop && v.position >= v.addresses[2]) {
+    v.position = v.addresses[1];
+    v.signal = v.loopSignal;
+    v.step = v.loopStep;
+  }
+  if (v.position >= v.addresses[3]) v.playing = false;
+  return sample;
+}
+
+export function createYmz280bSampleReader(v,rom) {
+  const [start,,,end] = v.addresses;
+  if (!v.mode || start>=end || end>rom.length*2) return null;
+  const voice = {...v, playing:true, position:start, signal:0, step:127, loop:false};
+  const count = Math.ceil((end-start)/(1 << (v.mode-1)));
+  return {count, read:()=>nextSample(voice,rom)/32768};
+}
+
 export function createYmz280bPlayback(clock) {
   const muted = new Uint8Array(8);
   let voices, enabled, memoryEnabled, memoryAddress, rom = new Uint8Array();
@@ -49,8 +89,10 @@ export function createYmz280bPlayback(clock) {
       const shift = (0x86-reg)*8;
       memoryAddress = (memoryAddress & ~(255<<shift)) | (data<<shift);
     } else if (reg === 0x87 && memoryEnabled) {
-      if (memoryAddress < rom.length) rom[memoryAddress] = data;
+      const address = memoryAddress;
+      if (address < rom.length) rom[address] = data;
       memoryAddress = (memoryAddress+1) & 0xffffff;
+      if (address < rom.length) return address;
     } else if (reg < 0x80) {
       const v = voices[(reg >> 2) & 7];
       const field = reg & 3;
@@ -79,38 +121,6 @@ export function createYmz280bPlayback(clock) {
     }
   }
 
-  function nextSample(v) {
-    if (!v.playing) return Math.trunc(v.current*15/16);
-    const byte = v.position >>> 1;
-    const low = rom[byte] ?? 0;
-    let sample;
-    if (v.mode === 1) {
-      const n = v.position & 1 ? low & 15 : low >> 4;
-      const delta = Math.trunc(v.step*((n & 7)*2+1)/8);
-      v.signal = Math.max(-32768,Math.min(32767,v.signal+(n & 8 ? -delta : delta)));
-      v.step = Math.max(127,Math.min(0x6000,(v.step*stepScale[n & 7])>>8));
-      sample = v.signal;
-      v.position++;
-      if (v.position === v.addresses[1]) {
-        v.loopSignal = v.signal;
-        v.loopStep = v.step;
-      }
-    } else if (v.mode === 2) {
-      sample = (low<<24)>>16;
-      v.position += 2;
-    } else {
-      sample = (((rom[byte+1] ?? 0)<<24) | (low<<16)) >> 16;
-      v.position += 4;
-    }
-    if (v.loop && v.position >= v.addresses[2]) {
-      v.position = v.addresses[1];
-      v.signal = v.loopSignal;
-      v.step = v.loopStep;
-    }
-    if (v.position >= v.addresses[3]) v.playing = false;
-    return sample;
-  }
-
   // The monitor needs the address counter and natural end, but no audio buffers.
   function advanceInspection(frames) {
     if (!frames) return;
@@ -137,11 +147,7 @@ export function createYmz280bPlayback(clock) {
 
   // Decode one pass in ROM order, using the playback decoder on a private voice.
   function sampleReader(v) {
-    const [start,,,end] = v.addresses;
-    if (!v.mode || start>=end || end>rom.length*2) return null;
-    const voice = {...v, playing:true, position:start, signal:0, step:127, loop:false};
-    const count = Math.ceil((end-start)/(1 << (v.mode-1)));
-    return {count, read:()=>nextSample(voice)/32768};
+    return createYmz280bSampleReader(v,rom);
   }
 
   function processFrames(frames) {
@@ -157,7 +163,7 @@ export function createYmz280bPlayback(clock) {
         if (v.phase>=512) {
           v.phase -= 512;
           v.previous = v.current;
-          v.current = nextSample(v);
+          v.current = nextSample(v,rom);
         }
         const value = v.previous+(v.current-v.previous)*v.phase/512;
         left[i] += value*l;
@@ -175,7 +181,7 @@ export function createYmz280bPlayback(clock) {
     rom.set(data,offset);
   }
   function clearSampleMemory() { rom = new Uint8Array(); }
-  return {inspection:{get voices(){return voices;},advance:advanceInspection,sampleReader},
+  return {inspection:{get voices(){return voices;},get rom(){return rom;},advance:advanceInspection,sampleReader},
     ymz280bTarget:{writeRegister,loadSampleMemory}, processFrames, reset,
     sampleRate:()=>clock/192, clearSampleMemory, dispose:clearSampleMemory,
     setChannelMuted(ch,value) {
