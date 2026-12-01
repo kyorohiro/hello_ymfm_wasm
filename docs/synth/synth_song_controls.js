@@ -1,4 +1,4 @@
-import {createSynthSongPreview} from './synth_song_preview.js?v=pcm-display-1';
+import {createSynthSongPreview} from './synth_song_preview.js?v=engine-setting-1';
 import {setupSynthSongSeekControls} from './synth_song_seek_controls.js?v=song-seek-1';
 import {setupSynthSongMixControls} from './synth_song_mix_controls.js?v=expanded-tabs-cassette-1';
 import {createSynthSongCopyPreset} from './synth_song_copy.js';
@@ -18,7 +18,7 @@ const isVgmPlayback=state=>['loading','playing','paused','seeking'].includes(sta
 const projectLocalSnapshot=(local,chip,snapshot)=>snapshot?(local?.projectSnapshot?.(chip,snapshot)??snapshot):null;
 
 /** Keep reference-song selection separate from the instrument editor. */
-export function setupSynthSongControls({project, getAudio, getVolume, getLocalState=()=>null, onFileSelected, onLiveView=()=>{}, onTargetState=()=>{}, onCopyToSynth=async()=>false, onStatus=()=>{}, beforeResume,mix,
+export function setupSynthSongControls({project, useNukedEngine=false, getAudio, getVolume, getLocalState=()=>null, onFileSelected, onLiveView=()=>{}, onTargetState=()=>{}, onCopyToSynth=async()=>false, onStatus=()=>{}, beforeResume,mix,
   scheduleLocal=(callback,delay)=>setTimeout(callback,delay),unscheduleLocal=timer=>clearTimeout(timer),
   createPreview=createSynthSongPreview,setupSeek=setupSynthSongSeekControls,setupMix=setupSynthSongMixControls}) {
   const root = document.getElementById('synthSongPlayer');
@@ -211,7 +211,7 @@ export function setupSynthSongControls({project, getAudio, getVolume, getLocalSt
   }
   setChipOptions(selectedChip,channel.value||'synth');
   rememberChannel();
-  const preview = createPreview({getAudio, onState:showState, onStatus, beforeResume,...(mix===undefined?{}:{mix})});
+  const preview = createPreview({getAudio, useNukedEngine, onState:showState, onStatus, beforeResume,...(mix===undefined?{}:{mix})});
   mixControls=setupMix({preview});
   seekControls=setupSeek({preview,onStatus});
   preview.setVolume(getVolume());

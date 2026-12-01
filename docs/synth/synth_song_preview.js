@@ -84,8 +84,11 @@ export function inspectGenesisPreview(bytes) {
   return header;
 }
 
-async function createPreviewEngine(header) {
-  const ym2612 = await Ym2612.create({moduleFactory:ym2612ModuleFactory});
+async function createPreviewEngine(header, useNukedEngine) {
+  const moduleFactory = useNukedEngine
+    ? (await import('../generated/nuked_opn2_wasm.js')).default
+    : ym2612ModuleFactory;
+  const ym2612 = await Ym2612.create({moduleFactory, timedWrites:useNukedEngine});
   let psg, pcm, pwm;
   try {
     const rate = ym2612.sampleRate(header.ym2612Clock || YM2612_CLOCK);
@@ -122,7 +125,7 @@ async function createPreviewEngine(header) {
  * PCM, including the exact offset into the current buffer; the parser is never
  * advanced again to reconstruct Pause. Master gain is outside those buffers.
  */
-export function createSynthSongPreview({getAudio, onState=()=>{}, onStatus=()=>{}, createEngine=createPreviewEngine, beforeResume=()=>{},seekCacheEnabled=true,mix=createSynthSongMix()}={}) {
+export function createSynthSongPreview({getAudio, onState=()=>{}, onStatus=()=>{}, useNukedEngine=false, createEngine=header=>createPreviewEngine(header, useNukedEngine), beforeResume=()=>{},seekCacheEnabled=true,mix=createSynthSongMix()}={}) {
   if (typeof getAudio !== 'function') throw new TypeError('getAudio is required');
   if (typeof seekCacheEnabled !== 'boolean') throw new TypeError('Seek cache enabled must be a boolean');
   let source = null, name = '', active = null, generation = 0, disposed = false;

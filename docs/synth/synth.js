@@ -20,7 +20,7 @@ import {createSynthPcmAudio} from './synth_pcm_audio.js?v=channel-view-1';
 import {setupSynthPcmControls} from './synth_pcm_controls.js?v=pcm-frames-1';
 import {createSynthPcmSongVoice,describeSynthPcmSongVoice,createSynthPcmSongDisplay} from './synth_song_pcm_voice.js?v=pcm-live-draw-1';
 import {createPsgPreset, isPsgPreset, normalizePsgPreset, serializePsgPreset} from './synth_psg_preset.js?v=psg-envelope-1';
-import {setupSynthSongControls} from './synth_song_controls.js?v=pcm-display-1';
+import {setupSynthSongControls} from './synth_song_controls.js?v=engine-setting-1';
 import {createSynthPsgSongVoice,describeSynthPsgSongVoice} from './synth_song_psg_voice.js?v=psg-live-1';
 import {createSynthLiveHighlighter} from './synth_live_highlight.js';
 import {createSynthSongVoice, describeSynthSongVoice} from './synth_song_voice.js?v=vgm-mix-copy-1';
@@ -82,13 +82,27 @@ import {
 
 const status = document.getElementById("status");
 
-// Experimental: ?engine=nuked swaps the YM2612 core for Nuked-OPN2
-// (https://github.com/nukeykt/Nuked-OPN2) instead of the default ymfm
-// backend.
-const useNukedEngine =
-  new URLSearchParams(
-    window.location.search
-  ).get("engine") === "nuked";
+const enginePreferenceKey = 'tetorica.fm2612-synth.engine';
+const engineUrl = new URL(window.location.href);
+let engine = engineUrl.searchParams.get('engine');
+if (engine !== 'ymfm' && engine !== 'nuked') {
+  try { engine = localStorage.getItem(enginePreferenceKey); } catch {}
+}
+const useNukedEngine = engine === 'nuked';
+const engineSelect = document.getElementById('synthEngine');
+const restartEngine = document.getElementById('synthRestartEngine');
+const currentEngine = useNukedEngine ? 'nuked' : 'ymfm';
+engineSelect.value = currentEngine;
+engineSelect.addEventListener('change', () => {
+  restartEngine.disabled = engineSelect.value === currentEngine;
+});
+restartEngine.addEventListener('click', () => {
+  const nextEngine = engineSelect.value;
+  try { localStorage.setItem(enginePreferenceKey, nextEngine); } catch {}
+  const url = new URL(window.location.href);
+  url.searchParams.set('engine', nextEngine);
+  window.location.replace(url.href);
+});
 const activeWorkletUrl = useNukedEngine
   ? "./synth_fm_worklet_nuked.js?v=channel-switch-1"
   : "./synth_fm_worklet.js?v=channel-switch-1";
@@ -576,7 +590,7 @@ function showEditorTab(button) {
   expandedTabs?.showChip(button);
 }
 function selectEditorChip(button) {
-  if(button.dataset.synthChip==='mixer'){
+  if(['mixer','setting'].includes(button.dataset.synthChip)){
     showEditorTab(button);songControls?.setVisible(false);operatorEnvelopeView.setVisible(false);return;
   }
   const changed = editorChip !== button.dataset.synthChip;
@@ -606,7 +620,7 @@ function selectEditorChip(button) {
 async function switchEditorChip(button) {
   if (editorSwitchPending||button.disabled) return false;
   const chip = button.dataset.synthChip;
-  if(chip==='mixer'){selectEditorChip(button);return true;}
+  if(['mixer','setting'].includes(chip)){selectEditorChip(button);return true;}
   const kind = chip === 'ym2612' ? 'fm' : chip === 'psg' ? 'psg' : chip === 'pcm' ? 'pcm' : null;
   if (kind && (isSongChannelTarget()||isLocalChannelTarget())) {
     selectEditorChip(button);
@@ -4293,6 +4307,7 @@ synthFiles = setupSynthFiles({
 });
 void synthFiles.ready.then(()=>applySavedAuthors({initial:true})).catch(error=>setStatus(`Saved sounds: ${error.message}`));
 songControls = setupSynthSongControls({
+  useNukedEngine,
   getLocalState:getLocalChannelState,
   mix:commonMix,
   project:synthProject,
@@ -4344,7 +4359,7 @@ codeControls=setupSynthCodeControls({
   },
   setStatus,
 });
-expandedTabs=setupSynthExpandedTabs({codeControls,selectChip:button=>switchEditorChip(button)});
+expandedTabs=setupSynthExpandedTabs({codeControls,elements:{chipTabs:editorChipTabs},selectChip:button=>switchEditorChip(button)});
 const cddaFiles=createSynthCodeProject(synthProject);
 cddaHost=setupSynthCdda({
   project:synthProject,ready:synthFiles.ready,readFile:cddaFiles.readFile,
