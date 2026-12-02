@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-export function prepareHes(buffer, track, seconds) {
+export function prepareHes(buffer, track, seconds, fadeSeconds) {
   const worker = new Worker(new URL('./worker.js', import.meta.url), {type:'module'});
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => finish(null, 'HES driver exceeded the capture time limit'), 30000);
@@ -11,6 +11,6 @@ export function prepareHes(buffer, track, seconds) {
     }
     worker.onerror = event => finish(null, event.message || 'Could not load HES driver');
     worker.onmessage = ({data}) => finish(data, data.error);
-    worker.postMessage({buffer, track, seconds});
+    worker.postMessage({buffer, track, seconds, fadeSeconds});
   });
 }

@@ -1,3 +1,4 @@
+import {processWithHesFade} from './hes/fade.js';
 // Offline-renders a VgmPlayer to a 16-bit stereo WAV file by pulling
 // process() the same way the AudioWorklet output stream does, just without
 // real-time pacing.
@@ -38,7 +39,7 @@ export function encodePcm16(left, right, frames) {
  * @param {{maxSeconds?: number, startSeconds?: number, blockFrames?: number, outputGain?: number, onProgress?: (fraction: number) => void}} [options]
  * @returns {Promise<{bytes: Uint8Array, seconds: number, truncated: boolean}>}
  */
-export async function renderVgmToWav(player, { maxSeconds = 120, blockFrames = 8192, outputGain = 1, onProgress, startSeconds = 0 } = {}) {
+export async function renderVgmToWav(player, { maxSeconds = 120, blockFrames = 8192, outputGain = 1, onProgress, startSeconds = 0, sourceHeader } = {}) {
   if (!Number.isFinite(maxSeconds) || !(maxSeconds > 0)) throw new RangeError('maxSeconds must be finite and positive');
   if (!Number.isFinite(startSeconds) || startSeconds < 0 || startSeconds + maxSeconds > 600) throw new RangeError('startSeconds must be nonnegative; startSeconds + maxSeconds must be <= 600');
   if (!Number.isSafeInteger(blockFrames) || blockFrames < 1 || blockFrames > 1048576) throw new RangeError('Invalid blockFrames');
@@ -49,7 +50,7 @@ export async function renderVgmToWav(player, { maxSeconds = 120, blockFrames = 8
   const left = new Float32Array(blockFrames), right = new Float32Array(blockFrames);
   let framesRendered = 0, framesProcessed = 0, blocksSinceYield = 0;
   while (framesRendered < maxFrames && (player.isPlaying() || player.queuedFrames > 0)) {
-    player.process(left, right, blockFrames);
+    processWithHesFade(player, left, right, blockFrames, undefined, sourceHeader);
     const from = Math.min(blockFrames, Math.max(0, startFrame - framesProcessed));
     const frames = Math.min(blockFrames - from, maxFrames - framesRendered);
     if (outputGain !== 1) for (let i=from; i<from+frames; i++) {

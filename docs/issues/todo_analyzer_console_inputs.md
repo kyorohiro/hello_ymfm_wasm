@@ -23,7 +23,7 @@ SID, SPC, Saturn SSF/miniSSF, PSF1/miniPSF and SCSP/VSU VGM/VGZ use the main pla
 - Basic selects raw subtune IDs. The worker captures the M3U duration (120 seconds when unspecified) of PSG writes per selection for the HuC6280 playback and monitor paths.
 - SoundChip can retain the last six Wave RAM changes on each channel and inspect their timestamps. Both HES and VGM use the same monitor.
 - Local checks used HE93003, HECD4010 and KMCD3005. Test recordings and song lists stay outside the repository.
-- Follow-up candidates include M3U loop and fade timing, CD ADPCM, and a user-selectable capture length.
+- Follow-up candidates include M3U loop timing, CD ADPCM, and a user-selectable capture length.
 
 ## Next work
 

@@ -1,3 +1,4 @@
+import {processWithHesFade} from './hes/fade.js';
 import {mountHuc6280Instruments} from './huc6280_instruments.js';
 import {mountK054539Instruments,mountK054539PcmList} from './k054539_instruments.js';
 import {mountYmz280bInstruments,mountYmz280bPcmList} from './ymz280b_instruments.js';
@@ -3855,7 +3856,7 @@ function pumpWorkletChunks(targetFrames = currentWorkletTargetFrames()) {
     const left = new Float32Array(frames);
     const right = new Float32Array(frames);
     const renderStarted = performance.now();
-    const copied = player.process(left, right, frames, {budgetMs: 8}) ?? frames;
+    const copied = processWithHesFade(player, left, right, frames, {budgetMs: 8}, lastParseInfo?.sourceHeader) ?? frames;
     activeStream.renderMs = performance.now() - renderStarted;
     activeStream.maxRenderMs = Math.max(activeStream.maxRenderMs, activeStream.renderMs);
     applyAnalyzerMuteToBuffer(left, right, frames);
@@ -3954,7 +3955,7 @@ function startScriptProcessorStream() {
     const left = event.outputBuffer.getChannelData(0);
     const right = event.outputBuffer.getChannelData(1);
     if (player.isPaused()) { left.fill(0); right.fill(0); return; }
-    const copied = player.process(left, right, bufferSize) ?? bufferSize;
+    const copied = processWithHesFade(player, left, right, bufferSize, undefined, lastParseInfo?.sourceHeader) ?? bufferSize;
     applyAnalyzerMuteToBuffer(left, right, bufferSize);
     const stats = player.stats();
     const ended = !stats.playing && !stats.paused && stats.queuedFrames === 0;
@@ -4213,7 +4214,8 @@ async function loadTrackFile(file, preserveEditor, requestedAt, progress) {
         else showSubtunes(track);
       };
       const {prepareHes} = await import('./hes/import.js');
-      ({buffer, sourceHeader} = await prepareHes(rawBuffer, track, listed?.find(entry => entry.id === track)?.seconds));
+      const entry = listed?.find(item => item.id === track);
+      ({buffer, sourceHeader} = await prepareHes(rawBuffer, track, entry?.seconds, entry?.fadeSeconds));
     } else {
       buffer = await maybeDecodeVgmFile(rawBuffer);
       if (isGymFile(buffer, file.name)) {
@@ -5975,7 +5977,7 @@ async function renderCurrentVgmWav(maxSeconds,onProgress) {
   player.play();
   const hesDuration = lastParseInfo?.sourceHeader?.format === 'HES' ? lastParseInfo.sourceHeader.captureSeconds : null;
   if (hesDuration && !loopCheckbox.checked) maxSeconds = Math.min(maxSeconds, hesDuration);
-  const result = await renderVgmToWav(player,{outputGain:Math.max(1,masterVolume/3.8),maxSeconds,onProgress});
+  const result = await renderVgmToWav(player,{sourceHeader:lastParseInfo?.sourceHeader,outputGain:Math.max(1,masterVolume/3.8),maxSeconds,onProgress});
   player.stop();
   return {...result,sampleRate:player.sampleRate()};
 }

@@ -40,8 +40,10 @@ export async function readHesPlaylists(files, tracks) {
       const id = match[2].startsWith('$') ? parseInt(match[2].slice(1),16) : Number(match[2]);
       if (!track || id > 255) continue;
       if (!lists.has(track)) lists.set(track, []);
-      const duration = playSeconds(line.slice(match[0].length).split(',')[1]);
-      lists.get(track).push({id, ...(duration === null ? {} : {seconds:duration}), title:match[3].replaceAll('\\,', ',').trim()});
+      const [, play, , fade] = line.slice(match[0].length).split(',');
+      const duration = playSeconds(play);
+      const fadeSeconds = playSeconds(fade) ?? 0;
+      lists.get(track).push({id, ...(duration === null ? {} : {seconds:duration}), ...(fadeSeconds ? {fadeSeconds} : {}), title:match[3].replaceAll('\\,', ',').trim()});
     }
   }
   return lists;

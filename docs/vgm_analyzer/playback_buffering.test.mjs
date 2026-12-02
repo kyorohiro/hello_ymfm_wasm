@@ -1,3 +1,4 @@
+import {processWithHesFade} from './hes/fade.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -42,6 +43,7 @@ for(const length of [0,13,4096,5000])test(`Analyzer pump completes ${length}-sam
   stats:()=>({playing:cursor<length,paused:false,queuedFrames:0}),
   process(l,r,n){const count=Math.min(n,length-cursor);l.set(expected.subarray(cursor,cursor+count));r.set(expected.subarray(cursor,cursor+count));cursor+=count;}},
   activeStream:{mode:'worklet',renderMs:0,maxRenderMs:0,chunkFrames:2048,workletQueuedFrames:0,endSent:false,node:{port:{postMessage:data=>w.send(data)}}},
+  processWithHesFade, lastParseInfo:null,
   currentWorkletTargetFrames:()=>4096,applyAnalyzerMuteToBuffer(){},requestPlaybackUiRender(){},scheduleWorkletPump(){pending.push(true);},
  });
  vm.runInContext(source.slice(start,end),context);

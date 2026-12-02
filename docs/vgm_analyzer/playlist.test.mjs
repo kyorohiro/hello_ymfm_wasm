@@ -1,3 +1,4 @@
+import {processWithHesFade} from './hes/fade.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -163,6 +164,7 @@ for (const mode of ['worklet', 'script']) {
     await p.add(['first.vgm', 'second.vgm']);
     const node = { port: {}, connect() {}, disconnect() {} };
     Object.assign(p.context, {
+      processWithHesFade, lastParseInfo:null,
       playbackFade: {checked: true}, setTimeout: fn => fn(),
       audioContext: { sampleRate: 44100, audioWorklet: {}, destination: {}, createScriptProcessor: () => node },
       AudioWorkletNode: function () { return node; }, workletModuleReady: true,

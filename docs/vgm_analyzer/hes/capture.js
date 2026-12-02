@@ -8,7 +8,9 @@ const vblankPeriod = Math.round(clock / 59.826);
 const sentinel = 0x1ff0;
 
 // Capture a bounded performance. HES does not declare a song length or loop point.
-export function captureHes(input, {track, seconds = 120} = {}) {
+export function captureHes(input, {track, seconds: playSeconds = 120, fadeSeconds = 0} = {}) {
+  if (!Number.isFinite(playSeconds) || playSeconds <= 0 || !Number.isFinite(fadeSeconds) || fadeSeconds < 0) throw Error('Invalid HES play or fade time');
+  const seconds = playSeconds + fadeSeconds;
   const bytes = new Uint8Array(input);
   if (bytes.length > 4 * 1024 * 1024) throw Error('HES image exceeds 4 MiB');
   const song = parseHES(bytes);
@@ -69,5 +71,5 @@ export function captureHes(input, {track, seconds = 120} = {}) {
   output.set([0x56,0x67,0x6d,0x20]);
   const header = new DataView(output.buffer);
   for (const [offset,value] of [[4,pos-4],[8,0x161],[0x34,0xcc],[0x18,lastSample],[0xa4,clock/2]]) header.setUint32(offset,value,true);
-  return {buffer:output.buffer.slice(0,pos), sourceHeader:{format:'HES',track, captureSeconds:seconds, psgWrites:writes, audio:'HuC6280 PSG'}};
+  return {buffer:output.buffer.slice(0,pos), sourceHeader:{format:'HES',track, captureSeconds:seconds, playSeconds, fadeSeconds, psgWrites:writes, audio:'HuC6280 PSG'}};
 }
