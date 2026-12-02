@@ -13,7 +13,7 @@ const validId = id => {
 };
 
 // Install on a fresh engine, before playback reset / source writes / timeline.
-export function installSynthSongOutputMix(engine) {
+export function installSynthSongOutputMix(engine, {captureDac=false, capturePwm=false}={}) {
   const original = {ym:engine.writeYm2612, pcm:engine.writeRf5c164, reset:engine.reset,
     ymGenerate:engine.ym2612?.generateStereo, psgGenerate:engine.psg?.generateStereo, pcmGenerate:engine.pcm?.generateStereo,
     pwmGenerate:engine.pwm?.generateStereo, pwmOutput:engine.pwm?.output};
@@ -24,7 +24,29 @@ export function installSynthSongOutputMix(engine) {
   const rawYm = (...args) => original.ym?.call(engine, ...args);
   const rawPcm = (...args) => original.pcm?.call(engine, ...args);
 
+  // Keep the audible window behind the player's render-ahead buffers.
+  const capacity = 16384;
+  const dac = captureDac ? new Float32Array(capacity) : null;
+  const pwm = capturePwm ? [new Float32Array(capacity), new Float32Array(capacity)] : null;
+  let frame = 0, validFrom = 0, dacLevel = 0, dacEnabled = false;
+  function readWave(kind, end, traces) {
+    const sources = kind === 'dac' ? dac && [dac] : pwm;
+    if (!sources) return false;
+    const first = Math.max(validFrom, frame - capacity, 0);
+    for (const [lane, target] of traces.entries()) {
+      for (let i = 0; i < target.length; i++) {
+        const sample = end - target.length + i;
+        target[i] = sample >= first && sample < frame ? sources[lane][sample % capacity] : 0;
+      }
+    }
+    return true;
+  }
+
   function writeYm(port, register, value) {
+    if (dac && port === 0) {
+      if (register === 0x2a) dacLevel = (value - 128) / 128;
+      if (register === 0x2b) dacEnabled = Boolean(value & 128);
+    }
     if (register >= 0xb4 && register <= 0xb6) {
       const channel = port * 3 + register - 0xb4;
       ymPan[channel] = value;
@@ -65,12 +87,21 @@ export function installSynthSongOutputMix(engine) {
   }
   function reset(...args) {
     const result = original.reset.apply(this, args);
+    frame = validFrom = dacLevel = 0; dacEnabled = false;
     ymPan.fill(0); pcmPan.fill(0); pcmChannel = pcmControl = 0;
     applyYm(); applyPcm(); applyPsg();
     return result;
   }
   function ymGenerate(frames) {
     const output = original.ymGenerate.call(this, frames);
+    if (dac) {
+      const length = Math.min(frames, capacity);
+      const start = (frame + frames - length) % capacity;
+      const level = dacEnabled ? dacLevel : 0;
+      dac.fill(level, start, Math.min(capacity, start + length));
+      if (start + length > capacity) dac.fill(level, 0, start + length - capacity);
+    }
+    frame += frames;
     // ymfm models the YM2612's DC discontinuity even with both pan bits off.
     // Complete mute suppresses that residual output, while clocking the core.
     // GenesisAudioEngine applies its legacy .9/.35 balance after these
@@ -85,7 +116,16 @@ export function installSynthSongOutputMix(engine) {
     return scaleOutput(output, volumes.pcm, masks.pcm === 255);
   }
   function pwmGenerate(frames) {
-    const output = scaleOutput(original.pwmGenerate.call(this, frames), volumes.pwm, false);
+    const raw = original.pwmGenerate.call(this, frames);
+    if (pwm) {
+      // GenesisAudioEngine generates YM first, then PWM for the same frames.
+      for (let i = Math.max(0, frames - capacity); i < frames; i++) {
+        const index = (frame - frames + i) % capacity;
+        pwm[0][index] = raw.left[i];
+        pwm[1][index] = raw.right[i];
+      }
+    }
+    const output = scaleOutput(raw, volumes.pwm, false);
     if (masks.pwm & 1) output.left.fill(0);
     if (masks.pwm & 2) output.right.fill(0);
     return output;
@@ -104,9 +144,10 @@ export function installSynthSongOutputMix(engine) {
   if (original.pwmOutput) engine.pwm.output = pwmOutput;
 
   return {
+    readWave,
     saveState() {
       if(disposed)throw new Error('Reference output mixer is disposed');
-      return {version:1,ymPan:ymPan.slice(),pcmPan:pcmPan.slice(),pcmChannel,pcmControl};
+      return {version:1,frame,dacLevel,dacEnabled,ymPan:ymPan.slice(),pcmPan:pcmPan.slice(),pcmChannel,pcmControl};
     },
     loadState(state) {
       if(disposed)throw new Error('Reference output mixer is disposed');
@@ -123,6 +164,8 @@ export function installSynthSongOutputMix(engine) {
       // The native checkpoint already contains the masked hardware pan. Only
       // restore original source shadows here; writing registers would create
       // false Live events or replace the saved native channel/bank selection.
+      validFrom = frame = state.frame ?? 0;
+      dacLevel = state.dacLevel ?? 0; dacEnabled = state.dacEnabled ?? false;
       ymPan.set(nextYm);pcmPan.set(nextPcm);pcmChannel=state.pcmChannel;pcmControl=state.pcmControl;
     },
     setGroupVolume(id, gain) {

@@ -8,7 +8,7 @@ test('missing timed example is editable project data, without changing selection
   const project = createSynthProject();
   project.fs.writeText('/index.js', 'saved melody');
   project.select('/index.js');
-  assert.deepEqual(addFmCodeExamples(project), ['/examples/cdda.js','/examples/timed-operators.js']);
+  assert.deepEqual(addFmCodeExamples(project), ['/examples/cdda.js','/examples/round-start.js','/examples/ch6-dac.js','/examples/ch3-special.js','/examples/psg-tone3-noise.js','/examples/rf5c164-loop.js','/examples/pwm-stereo.js','/examples/timed-operators.js']);
   assert.equal(project.selectedPath, '/index.js');
   assert.equal(project.fs.get('/index.js').data, 'saved melody');
   const path = '/examples/timed-operators.js';
@@ -21,8 +21,10 @@ test('missing timed example is editable project data, without changing selection
 test('case variants and occupied parent paths are kept', () => {
   const occupied = createSynthProject();
   occupied.fs.writeText('/EXAMPLES/Timed-Operators.js', 'saved');
+  occupied.fs.writeText('/EXAMPLES/PWM-STEREO.js', 'saved PWM');
   occupied.fs.writeText('/EXAMPLES/CDDA.js', 'saved CD audio');
-  assert.deepEqual(addFmCodeExamples(occupied), []);
+  assert.equal(addFmCodeExamples(occupied).length, 5);
+  assert.equal(occupied.fs.get('/EXAMPLES/Timed-Operators.js').data,'saved');
   const parent = createSynthProject();
   parent.fs.writeText('/Examples', 'my file');
   assert.deepEqual(addFmCodeExamples(parent), []);

@@ -20,7 +20,7 @@ import {createSynthPcmAudio} from './synth_pcm_audio.js?v=channel-view-1';
 import {setupSynthPcmControls} from './synth_pcm_controls.js?v=pcm-frames-1';
 import {createSynthPcmSongVoice,describeSynthPcmSongVoice,createSynthPcmSongDisplay} from './synth_song_pcm_voice.js?v=pcm-live-draw-1';
 import {createPsgPreset, isPsgPreset, normalizePsgPreset, serializePsgPreset} from './synth_psg_preset.js?v=psg-envelope-1';
-import {setupSynthSongControls} from './synth_song_controls.js?v=engine-setting-1';
+import {setupSynthSongControls} from './synth_song_controls.js?v=chip-scopes-1';
 import {createSynthPsgSongVoice,describeSynthPsgSongVoice} from './synth_song_psg_voice.js?v=psg-live-1';
 import {createSynthLiveHighlighter} from './synth_live_highlight.js';
 import {createSynthSongVoice, describeSynthSongVoice} from './synth_song_voice.js?v=vgm-mix-copy-1';
@@ -588,6 +588,8 @@ function showEditorTab(button) {
   for(const tab of editorChipTabs){const selected=tab===button;tab.classList.toggle('is-selected',selected);tab.setAttribute('aria-selected',String(selected));tab.tabIndex=selected?0:-1;}
   for(const panel of editorChipPanels)panel.hidden=panel.id!==button.getAttribute('aria-controls');
   expandedTabs?.showChip(button);
+  lastScopeKey = null;
+  if (lastScopeState) updateSongScope(lastScopeView, lastScopeState);
 }
 function selectEditorChip(button) {
   if(['mixer','setting'].includes(button.dataset.synthChip)){
@@ -1566,7 +1568,110 @@ function setFmSongLiveView(next) {
   refreshVisualizerDescription();
 }
 
-function setSongLiveView(next) {
+const dacScope = document.getElementById('synthDacScope');
+const dacStatus = document.getElementById('synthDacStatus');
+let heldDacSource = null, dacPeak = 0;
+const heldDacSamples = new Float32Array(512);
+const fmVisual = document.getElementById('synthFmVisual');
+const pwmPanel = document.getElementById('synthChipPwm');
+const pwmHint = document.getElementById('synthPwmHint');
+const scopeCanvases = {dac:[dacScope.querySelector('canvas')], pwm:[...pwmPanel.querySelectorAll('canvas')]};
+const scopeSamples = {dac:[new Float32Array(512)], pwm:[new Float32Array(512), new Float32Array(512)]};
+let lastScopeKey = null, lastScopeDraw = -Infinity;
+let lastScopeView = null, lastScopeState = null;
+
+let dacScopePort = null, nextDacRequest = 0, codeDacWave = null;
+function receiveDacWave(event) {
+  if (event.data?.type === 'synth-dac-wave') codeDacWave = event.data;
+}
+function pollCodeDacScope() {
+  const wanted = codeActive && !document.hidden && !document.getElementById('synthChipYm2612').hidden &&
+    document.getElementById('synthSongChannelSelect').value === '5' && lastScopeView?.source !== 'vgm' &&
+    fmVisual.parentElement.getClientRects().length;
+  const port = wanted ? megaSynth?.node?.port : null;
+  if (port !== dacScopePort) {
+    dacScopePort?.removeEventListener('message', receiveDacWave);
+    dacScopePort = port;
+    codeDacWave = null;
+    nextDacRequest = 0;
+    port?.addEventListener('message', receiveDacWave);
+  }
+  if (port && performance.now() >= nextDacRequest) {
+    nextDacRequest = performance.now() + 50;
+    port.postMessage({type:'synth-read-dac-wave'});
+  }
+}
+
+function updateSongScope(view, state) {
+  const showDac = document.getElementById('synthSongChannelSelect').value === '5';
+  const vgmRunning = ['playing','paused'].includes(state.playback);
+  const codeDac = codeActive && !vgmRunning && Boolean(codeDacWave?.enabled);
+  const dacEnabled = codeDac || vgmRunning && Boolean(state.liveState?.dacEnabled);
+  const source = vgmRunning ? 'vgm/' + state.name : codeActive ? 'code' : null;
+  if (heldDacSource !== source || !showDac) {
+    heldDacSource = null;
+    dacPeak = 0;
+  }
+  dacScope.hidden = !showDac;
+  const kind = !pwmPanel.hidden ? 'pwm' : showDac ? 'dac' : null;
+  if (!kind || document.hidden || !scopeCanvases[kind][0].getClientRects().length) return;
+  if (kind === 'dac') {
+    const status = dacEnabled ? (state.playback === 'paused' ? 'Paused' : 'Live') :
+      heldDacSource ? 'Last DAC waveform' : 'Waiting for DAC';
+    if (dacStatus.textContent !== status) dacStatus.textContent = status;
+    if (!dacEnabled) dacPeak = 0;
+  }
+  const useCode = kind === 'dac' ? codeDac :
+    codeActive && !['playing','paused','seeking','loading'].includes(state.playback);
+  const key = useCode ? 'code-' + kind : [kind,state.name,state.playback,state.consumedFrames].join('/');
+  const now = performance.now();
+  if (!useCode && key === lastScopeKey) return;
+  if ((useCode || state.playback === 'playing') && lastScopeKey && now - lastScopeDraw < 50) return;
+  lastScopeKey = key;
+  lastScopeDraw = now;
+  const traces = scopeSamples[kind];
+  if (codeDac && kind === 'dac') {
+    for (let i=0; i<512; i++) traces[0][i]=codeDacWave.samples[(codeDacWave.cursor+i)%512];
+  }
+  let available = codeDac && kind === 'dac' ? true : useCode ? codeAudio?.readPwmWave(traces) : ['playing','paused'].includes(state.playback) && songControls?.readWave(kind,state.consumedFrames,traces);
+  if (kind === 'dac') {
+    const samples = traces[0];
+    const span = dacEnabled && available ? Math.max(...samples) - Math.min(...samples) : 0;
+    if (span >= dacPeak && span > (heldDacSource ? 0.02 : 0)) {
+      heldDacSamples.set(samples);
+      heldDacSource = source;
+      dacPeak = span;
+    }
+    if (span < 0.02) {
+      dacPeak = 0;
+      if (heldDacSource) {
+        samples.set(heldDacSamples);
+        available = true;
+      }
+    }
+  }
+  if (kind === 'pwm') pwmHint.hidden = Boolean(available);
+  scopeCanvases[kind].forEach((canvas, lane) => {
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = '#415453';
+    ctx.beginPath();
+    ctx.moveTo(0,36); ctx.lineTo(canvas.width,36); ctx.stroke();
+    if (!available) return;
+    ctx.strokeStyle = lane ? '#eea263' : '#70d4c5';
+    ctx.beginPath();
+    traces[lane].forEach((sample,x) => {
+      const y = 36 - 34 * Math.max(-1, Math.min(1,sample));
+      if (x) ctx.lineTo(x,y); else ctx.moveTo(x,y);
+    });
+    ctx.stroke();
+  });
+}
+
+function setSongLiveView(next, state) {
+  lastScopeView = next;
+  lastScopeState = state;
+  updateSongScope(next, state);
   for(const [chip,id]of [['ym2612','synthChipYm2612'],['psg','synthChipPsg'],['pcm','synthChipPcm']]){
     const waiting=isLocalChannelTarget()&&songTargetState.chip===chip&&!next;
     document.getElementById(id).inert=waiting;
@@ -3126,6 +3231,10 @@ function toggleParamHelp(config) {
 }
 
 function updateVisuals() {
+  pollCodeDacScope();
+  if (lastScopeState && (dacScopePort || lastScopeKey === 'code-dac' || !pwmPanel.hidden && (codeActive || lastScopeKey === 'code-pwm'))) {
+    updateSongScope(lastScopeView, lastScopeState);
+  }
   if (!document.getElementById('synthChipYm2612').hidden) renderChannel3SpecialMonitor();
   if (editorChip !== 'pcm' || !document.getElementById('synthChipPcm').hidden) drawEnvelopeGuide();
   if (activeLooper()?.running) {
@@ -4321,12 +4430,12 @@ songControls = setupSynthSongControls({
   onFileSelected:path=>synthFiles.selectFile(path),
   onLiveView:setSongLiveView,
   onTargetState:state => {
-    if (editorChip!=='cdda'&&state.target !== 'synth' && ['loading','playing','paused','seeking'].includes(state.playback)) {
+    if (!['cdda','pwm'].includes(editorChip)&&state.target !== 'synth' && ['loading','playing','paused','seeking'].includes(state.playback)) {
       const chip = state.chip === 'pcm'?'pcm':state.chip === 'psg' ? 'psg' : 'ym2612';
       if (editorChip !== chip) selectEditorChip(editorButtonForKind(chip==='ym2612'?'fm':chip));
     }
     setSongTargetState(state);
-    if(editorChip!=='cdda'&&state.target==='synth'&&!editorSwitchPending){
+    if(!['cdda','pwm'].includes(editorChip)&&state.target==='synth'&&!editorSwitchPending){
       const kind=state.chip==='pcm'?'pcm':state.chip==='psg'?'psg':'fm';
       if(kind!==activeInstrumentKind)void switchEditorChip(editorButtonForKind(kind));
     }

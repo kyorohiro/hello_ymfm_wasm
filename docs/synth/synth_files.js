@@ -6,6 +6,7 @@ import {createVirtualFileSystem,isCheckpointPath} from '../js/tetorica_virtual_f
 import {createCddaWavTrackSource,parseCddaTrackManifest} from '../js/cdda_source.js';
 import {createToneRecovery, parseToneRecovery} from './synth_recovery.js?v=working-saved-1';
 import {openSynthDraftStore} from './synth_draft_store.js?v=draft-reconnect-1';
+import {addDacPwmDemo} from './synth_dac_pwm_demo.js';
 import {addFmCodeExamples} from './synth_code_examples.js?v=megacd-cdda-1';
 
 const basename = path => path.split('/').pop();
@@ -693,7 +694,7 @@ export function setupSynthFiles({project,getPreset,getPresetId,applyPreset,apply
       // Prepare and validate away from the live project, before stopping audio.
       const starter=codeControls?.getStarterCode?.();
       if(typeof starter!=='string'||starter.length>2*1024*1024)throw Error('Starter Code is unavailable.');
-      const prepared=createSynthProject();prepared.fs.writeText('/index.js',starter);addFmCodeExamples(prepared);prepared.setAutoApply(project.autoApply);
+      const prepared=createSynthProject();prepared.fs.writeText('/index.js',starter);addFmCodeExamples(prepared);addDacPwmDemo(prepared);prepared.setAutoApply(project.autoApply);
       if(!await flushEdits())throw Error('Could not save the current local draft. Export Cassette before creating a new project.');
       if(!current())return false;
       // Protect the latest source and all editor drafts before retiring playback.
@@ -867,6 +868,7 @@ export function setupSynthFiles({project,getPreset,getPresetId,applyPreset,apply
         }
       }catch(error){setStatus(`Could not restore the last tone edit: ${error.message}. The local Cassette draft is still available.`);}
       addFmCodeExamples(project);
+      if (!saved?.project && !recovered) addDacPwmDemo(project);
       selectedPath=activeTonePath||project.selectedPath;
       if(activeTonePath){project.readTone(activeTonePath);editorKind=kindOfPath(activeTonePath);setEditorKind(editorKind);applyPreset('vfs:'+activeTonePath);setBaseline();reveal(activeTonePath);}
       updateVisibility();

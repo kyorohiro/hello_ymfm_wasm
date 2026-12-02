@@ -399,13 +399,10 @@
       #cddaControls .huc-test-pcm-parameters > label { flex:1 1 160px; flex-direction:column; align-items:stretch; }
       #cddaControls .huc-test-pcm-parameters input { width:100%; min-width:0; }
       #cddaControls .huc-test-pcm-parameters output { font-variant-numeric:tabular-nums; }
-      #synthChipSetting, .synth-chip-panel.synth-chip-placeholder { min-height: 230px; }
-      #synthChipSetting { align-content: start; justify-items: start; }
-      .synth-chip-panel.synth-chip-placeholder { align-content: center; justify-items: center; text-align: center; border-style: dashed; }
-      .synth-chip-placeholder::before { content: ""; width: 120px; height: 6px; margin-bottom: 10px; background: repeating-linear-gradient(-45deg, #dfaf60 0 8px, #263331 8px 16px); }
-      .synth-chip-placeholder h2 { margin: 0; font-size: 1rem; color: #dfaf60; }
-      .synth-chip-placeholder p { margin: 0; font-size: .8rem; }
-      .synth-chip-placeholder .subtext { color: #a8bfba; font-size: .7rem; }
+      #synthChipSetting, #synthChipPwm { min-height: 230px; align-content: start; }
+      #synthChipSetting { justify-items: start; }
+      .chip-scope { width: 100%; height: 72px; display: block; background: #10191a; border-radius: 6px; }
+      #synthDacScope[hidden], #synthFmVisual[hidden] { display: none; }
       .synth-psg-canvas { display: block; width: 100%; height: 160px; border-radius: 6px; background: #10191a; }
       .synth-psg-description { margin: 4px 0 6px; color: #a8bfba; font-size: .68rem; }
       .synth-psg-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
@@ -1601,7 +1598,11 @@
               <output id="synthSongLiveStatus">Auto · edit and play</output>
             </div>
             <div id="synthChipYm2612" class="synth-chip-panel" role="tabpanel" aria-labelledby="synthChipTabYm2612">
-            <div class="card visual-card">
+            <div id="synthDacScope" class="card" hidden>
+              <strong>CH6 · DAC</strong> <small id="synthDacStatus">Waiting for DAC</small>
+              <canvas class="chip-scope" width="512" height="72" aria-label="CH6 8-bit DAC samples"></canvas>
+            </div>
+            <div id="synthFmVisual" class="card visual-card">
               <div class="visual-mode-controls" role="group" aria-label="Audio visualization">
                 <button type="button" class="toolbar-button is-selected" data-visual-mode="envelope" aria-pressed="true">Envelope</button>
                 <button type="button" class="toolbar-button" data-visual-mode="waveform" aria-pressed="false">Waveform</button>
@@ -1824,9 +1825,11 @@
                 <div id="cddaTestPcm"></div>
               </div>
             </div>
-            <div id="synthChipPwm" class="card synth-chip-panel synth-chip-placeholder" role="tabpanel" aria-labelledby="synthChipTabPwm" tabindex="0" hidden>
-              <h2>32X PWM</h2><p>Under construction</p>
-              <p class="subtext">Editor preview · Keyboard plays YM2612.</p>
+            <div id="synthChipPwm" class="card synth-chip-panel" role="tabpanel" aria-labelledby="synthChipTabPwm" tabindex="0" hidden>
+              <strong>32X PWM</strong>
+              <span>Left</span><canvas class="chip-scope" width="512" height="72" aria-label="PWM left output"></canvas>
+              <span>Right</span><canvas class="chip-scope" width="512" height="72" aria-label="PWM right output"></canvas>
+              <small id="synthPwmHint">Play a 32X PWM VGM or run /examples/pwm-stereo.js.</small>
             </div>
             <div id="synthChipSetting" class="card synth-chip-panel" role="tabpanel" aria-labelledby="synthSettingButton" hidden>
               <label>YM2612 engine
@@ -1957,7 +1960,7 @@
     </div>
 
     <script type="module">
-      import "./synth.js?v=engine-setting-1";
+      import "./synth.js?v=dac-panel-2";
     </script>
   </body>
 </html>

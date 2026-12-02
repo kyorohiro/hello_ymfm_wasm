@@ -1,4 +1,4 @@
-import {createSynthSongPreview} from './synth_song_preview.js?v=engine-setting-1';
+import {createSynthSongPreview} from './synth_song_preview.js?v=chip-scopes-1';
 import {setupSynthSongSeekControls} from './synth_song_seek_controls.js?v=song-seek-1';
 import {setupSynthSongMixControls} from './synth_song_mix_controls.js?v=expanded-tabs-cassette-1';
 import {createSynthSongCopyPreset} from './synth_song_copy.js';
@@ -206,7 +206,7 @@ export function setupSynthSongControls({project, useNukedEngine=false, getAudio,
     // The keyboard owner needs transport/target changes even before a chip
     // snapshot exists. Notify it first so stale held notes cannot cross modes.
     onTargetState({source:vgm?'vgm':'local',target,chip:selectedChip, playback:state.playback, manualReady:Boolean(state.manualReady),psgManualReady:Boolean(state.psgManualReady),pcmManualReady:Boolean(state.pcmManualReady), view});
-    onLiveView(view);
+    onLiveView(view, state);
     updateLocalPolling();
   }
   setChipOptions(selectedChip,channel.value||'synth');
@@ -315,6 +315,7 @@ export function setupSynthSongControls({project, useNukedEngine=false, getAudio,
   refresh();
   showState(preview.getState());
   return {
+    readWave:(...args)=>preview.readWave?.(...args),
     refreshLocal:()=>showState(preview.getState()),
     setVisible(value){localRoot.hidden=!value;updateLocalPolling();},
     stop: () => preview.stop(),

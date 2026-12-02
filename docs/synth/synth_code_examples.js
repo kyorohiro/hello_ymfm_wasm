@@ -1,5 +1,25 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Editable source only. Adding these files never starts an audio engine.
+// Inlined in both starter files so each remains editable and self-contained.
+const dacDrumBuilder = `/** @param {boolean} snare */
+function makeDrum(snare) {
+  const rate = 4000;
+  let seed = 17;
+  return fm.build(b => {
+    b.setPan(CH6, true, true);
+    b.writeDac(128);
+    b.setDacEnabled(true);
+    for (let i = 0; i < 800; i++) {
+      const t = i / rate;
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const wave = snare ? seed / 2147483648 - 1 :
+        Math.sin(2 * Math.PI * (65 * t + 2 * (1 - Math.exp(-42 * t))));
+      b.atSeconds(t).writeDac(128 + Math.round(70 * wave * Math.exp(-24 * t)));
+    }
+    b.atSeconds(0.2).writeDac(128);
+    b.setDacEnabled(false);
+  });
+}`;
 export const FM_CODE_EXAMPLES = Object.freeze({
   '/examples/cdda.js': `const cd = await useSoundChip("cdda");
 setBpm(120);
@@ -9,6 +29,7 @@ setBpm(120);
 const rate = 44100, seconds = 2, frames = rate * seconds;
 const wav = new Uint8Array(44 + frames * 4);
 const view = new DataView(wav.buffer);
+/** @param {number} offset @param {string} text */
 function tag(offset, text) { for (let i = 0; i < text.length; i++) wav[offset + i] = text.charCodeAt(i); }
 tag(0, "RIFF"); view.setUint32(4, wav.length - 8, true); tag(8, "WAVE");
 tag(12, "fmt "); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
@@ -27,6 +48,143 @@ liveLoop("cd-audio", async () => {
   await beat(4);
 });
 `,
+  '/examples/round-start.js': `const fm = await useSoundChip("ym2612");
+const psg = await useSoundChip("segapsg");
+setBpm(120);
+
+// Select YM2612 / CH1 and play brass over the bass, drums and hats.
+fm.setPreset(CH1, FM_PRESETS["four-op-brass"]);
+fm.setPreset(CH2, FM_PRESETS["fm-bass"]);
+fm.setPreset(CH4, FM_PRESETS["four-op-brass"]);
+${dacDrumBuilder}
+const kick = makeDrum(false), snare = makeDrum(true);
+let step = 0;
+liveLoop("round-start", async () => {
+  if (step < 4) {
+    fm.noteOn(CH4, [67, 72, 74, 79][step]);
+    await beat(0.35);
+    fm.noteOff(CH4);
+    await beat(0.15);
+  } else {
+    const n = (step - 4) % 8;
+    fm.noteOn(CH2, [36, 36, 43, 46, 41, 41, 43, 34][n]);
+    if (n % 2 === 0) await fm.schedule(n % 4 === 0 ? kick : snare, {name:"round-drums"});
+    psg.noise({type:"white", rate:"high", attenuation:12});
+    await beat(0.09);
+    psg.noiseOff();
+    await beat(0.26);
+    fm.noteOff(CH2);
+    await beat(0.15);
+  }
+  step++;
+});
+`,
+  '/examples/ch6-dac.js': `const fm = await useSoundChip("ym2612");
+fm.setPreset(CH6, FM_PRESETS["fm-bass"]);
+${dacDrumBuilder}
+const kick = makeDrum(false);
+// Watch YM2612 / CH6 alternate between the bass and the 8-bit DAC.
+liveLoop("bass-to-dac", async () => {
+  for (const note of [36, 43]) {
+    fm.noteOn(CH6, note);
+    await sleep(0.24);
+    fm.noteOff(CH6);
+    await sleep(0.06);
+  }
+  for (let hit = 0; hit < 2; hit++) {
+    await fm.schedule(kick, {name:"ch6-hit"});
+    await sleep(0.3);
+  }
+});
+`,
+  '/examples/ch3-special.js': `const fm = await useSoundChip("ym2612");
+const notes = ["C4", "E4", "G4", "C5"]; // Try B4 for the last operator.
+const operators = [OP1, OP2, OP3, OP4];
+fm.setAlgo(CH3, 7, 0);
+fm.setPan(CH3, true, true);
+for (const op of operators) {
+  fm.setOperator(CH3, op, {dt:0, multi:1, tl:38, ar:31, d1r:0, d2r:0, sl:0, rr:10});
+}
+liveLoop("one-channel-chord", async () => {
+  for (const special of [false, true]) {
+    fm.setChannel3SpecialMode(special);
+    for (let i = 0; i < 4; i++) {
+      const {block, fnum} = noteToBlockFnum(special ? notes[i] : notes[0]);
+      if (i === 3) fm.setBlockFnum(CH3, block, fnum);
+      else if (special) fm.setChannel3SpecialFrequency(operators[i], block, fnum);
+    }
+    fm.keyOn(CH3, operators);
+    await sleep(0.8);
+    fm.keyOff(CH3);
+    fm.setChannel3SpecialMode(false);
+    await sleep(0.2);
+  }
+});
+`,
+  '/examples/psg-tone3-noise.js': `const psg = await useSoundChip("segapsg");
+const periods = [96, 192, 288, 384]; // Edit these and compare both phrases.
+psg.setAttenuation(2, 15); // Silent Tone 3 still clocks the noise generator.
+liveLoop("noise-clock", async () => {
+  for (const rate of /** @type {const} */ (["medium", "tone3"])) {
+    for (const period of periods) {
+      psg.setPeriod(2, period);
+      psg.noise({type:"periodic", rate, attenuation:7});
+      await sleep(0.18);
+      psg.noiseOff();
+      await sleep(0.07);
+    }
+  }
+});
+`,
+  '/examples/rf5c164-loop.js': `const pcm = await useSoundChip("rf5c164");
+const sampleRate = 8192;
+const attackEnd = 1024;
+const wave = Float32Array.from({length:2048}, (_, i) => {
+  const phase = 2 * Math.PI * i / 64;
+  const attack = i < attackEnd ? (1 - i / attackEnd) * Math.sin(phase * 5) : 0;
+  return 0.35 * Math.sin(phase) + 0.45 * attack;
+});
+// End marker jumps to loopStart. Try 0 to hear the bright attack on every pass.
+const sample = await pcm.loadSample({sampleRate, channels:[wave]}, {loopStart:attackEnd});
+pcm.setChannel(0, {...sample, volume:180, pan:{left:12, right:12}});
+liveLoop("loop-point", async () => {
+  await pcm.keyOn(0);
+  await sleep(1.4);
+  pcm.keyOff(0);
+  await sleep(0.25);
+});
+`,
+  '/examples/pwm-stereo.js': `const pwm = await useSoundChip("pwm");
+const { sampleRate, clock } = await pwm.getState();
+const cycle = 2048;
+const tickRate = clock / (cycle - 1);
+const midpoint = cycle / 2;
+
+// Edit rightHz and Apply. Watch Left and Right in the 32X PWM tab.
+const leftHz = 120;
+const rightHz = 180;
+let hit = 0;
+liveLoop("pwm-stereo", async () => {
+  const side = hit++ % 3; // Left, right, then both.
+  /** @type {Parameters<typeof pwm.scheduleWrites>[0]} */
+  const writes = [
+    { frame: 0, register: 1, value: cycle },
+    { frame: 0, register: 0, value: 5 },
+  ];
+  for (let i = 0; i < tickRate * 0.3; i++) {
+    const t = i / tickRate;
+    const frame = Math.round(t * sampleRate);
+    const level = 420 * Math.min(1, t / 0.005) * Math.exp(-14 * t);
+    /** @param {number} hz */
+    const pulse = hz => midpoint + Math.round(level * Math.sin(2 * Math.PI * hz * t));
+    writes.push({ frame, register: 2, value: side === 1 ? midpoint : pulse(leftHz) });
+    writes.push({ frame, register: 3, value: side === 0 ? midpoint : pulse(rightHz) });
+  }
+  writes.push({ frame: Math.ceil(sampleRate * 0.3), register: 4, value: midpoint });
+  await pwm.scheduleWrites(writes);
+  await sleep(0.5);
+});
+`,
   '/examples/timed-operators.js': `const fm = await useSoundChip("ym2612");
 setBpm(120);
 
@@ -41,6 +199,7 @@ fm.setOperators(CH1, [
 // Software timing; the hardware operator registers still make the sound.
 // Recording does not read or change the chip. MULT shares a register with DT:
 // changing MULT alone keeps the DT value present when the operation executes.
+/** @param {number} seconds */
 function operatorMotion(seconds) {
   return fm.build(b => {
     for (let i = 0; i < 32; i++) {

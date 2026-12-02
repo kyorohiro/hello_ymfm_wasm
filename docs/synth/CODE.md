@@ -37,6 +37,18 @@ differences as recovery metadata. Import restores both; unchanged audio is not
 duplicated. A Save updates the in-memory accepted version even when browser
 storage is unavailable: use Export Cassette if the local-draft warning appears.
 
+## Play the starter examples
+
+Open a file in **Files → /examples**, then press **Run**. You can switch tabs while it plays.
+
+| File | Try it |
+| --- | --- |
+| `round-start.js` | After the four-note fanfare, select YM2612 CH1 and play brass over the CH2 bass, CH6 DAC drums and PSG hats. |
+| `ch6-dac.js` | Select YM2612 CH6. Two bass notes alternate with two DAC hits. The CH6 DAC panel above Envelope shows the sample writes and holds the last hit between notes. |
+| `ch3-special.js` | Listen to CH3 alternate between unison and a four-note chord. Change the final C5 to B4 and Apply. |
+| `psg-tone3-noise.js` | Change the Tone 3 periods. Only the second noise phrase uses Tone 3 as its clock. |
+| `rf5c164-loop.js` | Change `loopStart:attackEnd` to `loopStart:0` and Apply to repeat the bright attack along with the sustained tone. |
+
 ## Timed YM2612 operations
 
 Files includes **examples/timed-operators.js**. Open it in Code and Run to hear

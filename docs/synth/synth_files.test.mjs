@@ -370,7 +370,7 @@ test('confirmed New Cassette resets all author editors and files, persists start
     h.byId('newCassetteButton').click();h.byId('synthNewCassetteCreate').click();await until(()=>h.byId('newCassetteButton').disabled===false);
     const fresh=h.project.snapshot();
     assert.equal(beforeReplace,1);assert.notEqual(h.files.workspaceId,oldIdentity);assert.equal(h.project.cassetteName,'cassette');
-    assert.deepEqual(fresh.files.map(file=>file.path).sort(),['/examples/cdda.js','/examples/timed-operators.js','/index.js']);
+    assert.deepEqual(fresh.files.map(file=>file.path).sort(),['/examples/cdda.js','/examples/ch3-special.js','/examples/ch6-dac.js','/examples/psg-tone3-noise.js','/examples/pwm-stereo.js','/examples/rf5c164-loop.js','/examples/round-start.js','/examples/timed-operators.js','/index.js','/vgm/CH6 Relay - FM DAC and Stereo PWM.vgm']);
     assert.equal(h.project.fs.get('/index.js').data,'// Fresh starter Code\n');
     assert.equal(h.kind,'fm');assert.equal(h.files.activeTonePath,null);assert.equal(h.files.dirty,false);
     assert.deepEqual(h.patches.fm,fm());assert.deepEqual(h.patches.psg,normalizePsgPreset(createPsgPreset({})));assert.deepEqual(h.patches.pcm,normalizePcmPreset(createPcmBuiltinPreset('sine')));

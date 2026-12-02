@@ -21,6 +21,7 @@ synth_code_controls.js
 synth_expanded_tabs.js
 synth_cdda.js
 synth_code_examples.js
+synth_dac_pwm_demo.js
 synth_code_project.js
 synth_code_audio.js
 synth_fm_mute.js

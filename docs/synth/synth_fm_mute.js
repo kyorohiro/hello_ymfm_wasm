@@ -14,7 +14,10 @@ export function installSynthFmChannelMute(chip) {
   if (!chip||typeof chip.writeRegister!=='function'||typeof chip.reset!=='function') throw new TypeError('FM mute needs a native register chip');
   const authored = new Uint8Array(6),muted = new Array(6).fill(false),addresses = new Uint8Array(2);
   const writeRegister = chip.writeRegister.bind(chip),reset = chip.reset.bind(chip);
+  const dac = {enabled:false, level:0};
   const filter = (register,value,port) => {
+    if (!port && register === 0x2a) dac.level = (value - 128) / 128;
+    if (!port && register === 0x2b) dac.enabled = Boolean(value & 128);
     const channel=channelIndex(register,port);
     if (channel<0) return value;
     authored[channel]=value;
@@ -35,10 +38,12 @@ export function installSynthFmChannelMute(chip) {
   }
   chip.reset=(...args)=>{
     const result=reset(...args);
+    dac.enabled=false; dac.level=0;
     authored.fill(0);addresses.fill(0);
     return result;
   };
   const api={
+    dac,
     setMuted(channel,value) {
       validate(channel,value);
       if (muted[channel]===value) return false;
@@ -70,6 +75,23 @@ export function decorateSynthFmProcessor(Type) {
     processors.set(processor,{chip:processor.ym2612,mask});
     return mask;
   };
+  // A visible Code CH6 view renews a short lease. All samples are taken at
+  // render boundaries, after timed register writes and before further audio.
+  const renderFrames = Type.prototype.renderFrames;
+  Type.prototype.renderFrames=function(left,right,offset,frames) {
+    const scope = this.synthDacScope;
+    if (scope && frames > 0) {
+      if (currentFrame >= scope.until) this.synthDacScope = null;
+      else {
+        const count = Math.min(frames, scope.samples.length);
+        const end = scope.cursor + count;
+        scope.samples.fill(scope.mask.dac.level, scope.cursor, end);
+        if (end > 512) scope.samples.fill(scope.mask.dac.level, 0, end - 512);
+        scope.cursor = end % 512;
+      }
+    }
+    return renderFrames.call(this,left,right,offset,frames);
+  };
   Type.prototype.init=async function(...args) {
     const result=await init.apply(this,args);
     ensure(this);
@@ -77,6 +99,13 @@ export function decorateSynthFmProcessor(Type) {
   };
   Type.prototype.applyCommand=function(command,...args) {
     const mask=ensure(this);
+    if (command?.type === 'synth-read-dac-wave' && mask) {
+      const scope = this.synthDacScope ??= {samples:new Float32Array(512),cursor:0,mask};
+      scope.until = currentFrame + sampleRate / 4;
+      this.port.postMessage({type:'synth-dac-wave',enabled:mask.dac.enabled,
+        samples:scope.samples,cursor:scope.cursor});
+      return;
+    }
     if (command?.type==='synth-channel-mute') {
       validate(command.channel,command.muted);
       this.synthChannelMuted[command.channel]=command.muted;

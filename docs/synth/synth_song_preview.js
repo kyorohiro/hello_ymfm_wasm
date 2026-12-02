@@ -12,7 +12,7 @@ import {createYm2612SongTimeline} from './synth_song_state.js?v=song-seek-1';
 import {createPsgSongTimeline} from './synth_song_psg_state.js?v=psg-live-1';
 import {createPcmSongTimeline} from './synth_song_pcm_state.js?v=pcm-live-1';
 import {createSynthSongMix} from './synth_song_mix.js?v=megacd-cdda-1';
-import {installSynthSongOutputMix} from './synth_song_output_mix.js?v=channel-mixer-1';
+import {installSynthSongOutputMix} from './synth_song_output_mix.js?v=chip-scopes-1';
 import {seekPlayback} from '../vgm_analyzer/seek_playback.js';
 import {createSynthSongInteraction} from './synth_song_interaction.js?v=vgm-manual-1';
 import {createSynthPsgSongInteraction} from './synth_song_psg_interaction.js?v=psg-manual-1';
@@ -529,7 +529,7 @@ export function createSynthSongPreview({getAudio, onState=()=>{}, onStatus=()=>{
       }
       // Filter only native output routing. Install before the Live observer so
       // it still records the VGM's original register values, including pan.
-      outputMix = installSynthSongOutputMix(engine);
+      outputMix = installSynthSongOutputMix(engine, {captureDac:Boolean(header.ym2612Clock), capturePwm:Boolean(header.pwmClock)});
       outputMix.setMutedChannels(mix.getMutedChannels());
       for (const [id,value] of Object.entries(mix.getReferenceGroupVolumes())) outputMix.setGroupVolume(id,value);
       // Track source writes against native generated frames before the player
@@ -721,7 +721,10 @@ export function createSynthSongPreview({getAudio, onState=()=>{}, onStatus=()=>{
     disposed = true;
     releaseMix();
   }
-  return {load, clear, play, pause, resume, stop, setVolume,
+  function readWave(kind, end, traces) {
+    return active?.outputMix.readWave(kind, end, traces) ?? false;
+  }
+  return {readWave, load, clear, play, pause, resume, stop, setVolume,
     setChannelMuted, setGroupVolume, resetMix,seek,setSeekCacheEnabled,dispose,getState,
     editFm,applyFmPreset,noteOnFm,noteOffFm,releaseFmKeyboard,setFmPitch,readFmSnapshot,describeFm,
     editPsg,applyPsgPreset,noteOnPsg,noteOffPsg,releasePsgKeyboard,setPsgPitch,readPsgSnapshot,describePsg,

@@ -436,3 +436,26 @@ test('real WASM PWM source volumes and stereo masks preserve FIFO, timer phase a
     nearStereo(pwm.generateStereo(1000),reference.generateStereo(1000));
   } finally {mix.dispose();pwm.dispose();reference.dispose();}
 });
+
+test('DAC preview uses the audible frame and clears future samples on checkpoint restore', async () => {
+  const engine = await createEngine();
+  const mix = installSynthSongOutputMix(engine, {captureDac:true});
+  const samples = new Float32Array(4);
+  try {
+    engine.writeYm2612(0, 0x2b, 128);
+    engine.writeYm2612(0, 0x2a, 64);
+    engine.processFrames(4);
+    const saved = mix.saveState();
+    engine.writeYm2612(0, 0x2a, 192);
+    engine.processFrames(4);
+    mix.readWave('dac', 6, [samples]);
+    assert.deepEqual([...samples], [-.5, -.5, .5, .5]);
+    mix.loadState(saved);
+    engine.processFrames(2);
+    mix.readWave('dac', 6, [samples]);
+    assert.deepEqual([...samples], [0, 0, -.5, -.5]);
+  } finally {
+    mix.dispose();
+    engine.dispose();
+  }
+});

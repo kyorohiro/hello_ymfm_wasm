@@ -146,12 +146,33 @@ export function createSynthCodeAudio({ensureChip=async()=>{},getContext,getInput
   }});
   function retirePwm(owner) {
     if(!owner||owner.closed)return;
+    if (owner.scope) {
+      owner.scope.splitter.disconnect();
+      for (const analyser of owner.scope.analysers) analyser.disconnect();
+    }
     owner.closed=true;owner.abort.abort(cancelled());owner.gain.gain.value=0;
     try {owner.api?.dispose();}
     finally {
       try {owner.device?.dispose();}
       finally {owner.gain.disconnect();owner.gate.dispose();if(pwmOwner===owner)pwmOwner=null;}
     }
+  }
+  function readPwmWave(traces) {
+    const owner = pwmOwner;
+    if (!owner?.device?.node || owner.closed) return false;
+    if (!owner.scope) {
+      const splitter = owner.context.createChannelSplitter(2);
+      const analysers = traces.map((trace, channel) => {
+        const analyser = owner.context.createAnalyser();
+        analyser.fftSize = trace.length;
+        splitter.connect(analyser, channel);
+        return analyser;
+      });
+      owner.device.node.connect(splitter);
+      owner.scope = {splitter, analysers};
+    }
+    owner.scope.analysers.forEach((analyser, channel) => analyser.getFloatTimeDomainData(traces[channel]));
+    return true;
   }
   async function preparePwm() {
     const context=getContext(),output=getInput();
@@ -548,7 +569,7 @@ export function createSynthCodeAudio({ensureChip=async()=>{},getContext,getInput
     }).finally(()=>{if(stopping===task)stopping=null;});
     stopping=task;return task;
   }
-  return {prepare,useSoundChip,fx,keyboardTarget,
+  return {prepare,useSoundChip,fx,keyboardTarget,readPwmWave,
     claimKeyboard(chip,channel){
       const maximum={ym2612:5,segapsg:3,rf5c164:7}[chip];
       if(maximum===undefined)throw TypeError('Unknown keyboard chip');integer(channel,maximum,'keyboard channel');

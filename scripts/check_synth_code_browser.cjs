@@ -554,7 +554,7 @@ async function run(browser,name,origin){const {page,errors}=await open(browser,o
     await field(page,'synthPcmLoopEnd',180);const edited=await sounding(page);assert(edited.left.rms<1e-7&&edited.right.rms>.001,'End RAM edit keeps Code voice sounding');await stop(page);result.pcm={pcm,pcmHalf,right,edited};
     steps.push('PSG / PCM use the same authoring chips; upper attenuation, volume, pan and End controls alter the actual Code output');
 
-    await chip(page,'pwm');assert.match(await page.locator('#synthChipPwm').textContent(),/Under construction/);await code(page,PWM_SOURCE);await execute(page);const pwm=await sounding(page);assert(pwm.left.rms>.001&&pwm.right.rms>.001);await stop(page);result.pwm=pwm;steps.push('PWM remains a placeholder editor while Code schedules real stereo PWM FIFO output');
+    await chip(page,'pwm');assert.equal(await page.locator('#synthChipPwm canvas').count(),2);await code(page,PWM_SOURCE);await execute(page);const pwm=await sounding(page);assert(pwm.left.rms>.001&&pwm.right.rms>.001);await stop(page);result.pwm=pwm;steps.push('PWM tab shows stereo scopes and Code schedules real stereo PWM FIFO output');
 
     await chip(page,'fm');await code(page,`const fm=await useSoundChip('ym2612');globalThis.__oldCodeHandle=()=>fm.noteOn(0,4,644);fm.noteOn(0,4,644);liveLoop('hold',async()=>{await sleep(1);});`);await execute(page);await sounding(page);await stop(page);
     assert.equal(await evaluate(page,()=>{try{__oldCodeHandle();return 'accepted';}catch(error){return error.name;}}),'AbortError');await silence(page);
