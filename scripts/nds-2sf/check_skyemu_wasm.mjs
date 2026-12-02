@@ -68,6 +68,35 @@ function render(rom, frameCount, blockSize, snapshots) {
 	return pcm;
 }
 
+function checkChannelMute(rom) {
+	const { core, output } = openRenderer(rom);
+	const frames = 2048;
+	function block() {
+		assert.equal(core.nds_2sf_render(output, frames), frames);
+		return Buffer.from(new Uint8Array(core.memory.buffer, output, frames * 4));
+	}
+	try {
+		const reference = render(rom, frames * 12, frames);
+		for (let index = 0; index < 12; index++) {
+			if (index === 4) core.nds_2sf_set_mute_mask(1);
+			if (index === 8) core.nds_2sf_set_mute_mask(0xfffe);
+			const actual = block();
+			// Allow the emulator's already-rendered ring to drain after each change.
+			if (index === 4 || index === 8) continue;
+			const original = reference.subarray(index * frames * 4, (index + 1) * frames * 4);
+			if (index > 4 && index < 8) {
+				assert(original.some(byte => byte !== 0));
+				assert(actual.every(byte => byte === 0), 'Mute silences CH1');
+			} else {
+				assert.deepEqual(actual, original, 'Unmuted CH1 stays sample-aligned with uninterrupted playback');
+			}
+		}
+	} finally {
+		core.nds_2sf_close();
+		core.free(output);
+	}
+}
+
 function checkSnapshots(track, pcm, snapshots) {
 	assert(snapshots.length >= 2, 'Expected a baseline and emulator-tick snapshots');
 	assert.equal(snapshots[0][0], 0, 'Baseline snapshot should start at output frame zero');
@@ -485,6 +514,7 @@ function checkDemo(work) {
 		assert(render(rom, frames, 257, small).equals(native), `${track}: 257-frame blocks differed from Native PCM`);
 		assert.deepEqual(small, regular, `${track}: snapshots changed with browser render-block size`);
 		checkSnapshots(track, native, regular);
+		checkChannelMute(rom);
 		checkSharedSound(track, rom, reference, regular.at(-1));
 		console.log(`${track}: ${frames} stereo frames match native PCM and ${regular.length} snapshots agree across block sizes`);
 	}

@@ -8,7 +8,7 @@ import {parseVsuVgm} from '../synth-vsu/vgm.js';
 import {createVgmTransport} from '../synth-vsu/vgm-transport.js';
 import {wavHeader,encodePcm16} from './vgm_wav.js';
 
-const rate = 44100, block = 2048;
+const block = 2048;
 
 async function binary(url) {
   const response = await fetch(url);
@@ -16,7 +16,7 @@ async function binary(url) {
   return response.arrayBuffer();
 }
 
-async function vsuRenderer(bytes, mask) {
+async function vsuRenderer(bytes, mask, rate) {
   const plan = parseVsuVgm(bytes);
   const wasm = await binary(new URL('../synth-vsu/vsu.wasm',import.meta.url));
   const {instance:{exports:core}} = await WebAssembly.instantiate(wasm);
@@ -36,8 +36,17 @@ async function vsuRenderer(bytes, mask) {
   }};
 }
 
-async function renderer({song,mask,length,fade,maxFrames}) {
-  if (song.format === 'VSU') return vsuRenderer(song.bytes,mask);
+async function renderer({song,mask,length,fade,maxFrames,rate}) {
+  if (song.format === '2SF') {
+    const {openTwoSfRenderer} = await import('../synth-nitro-ds/2sf-renderer.js');
+    const engine = await openTwoSfRenderer(song.path, song.set);
+    return {frames:engine.totalFrames, render(left,right,count) {
+      const pcm = engine.process(mask, count, false);
+      left.set(pcm.left); right.set(pcm.right);
+      return pcm.left.length;
+    }};
+  }
+  if (song.format === 'VSU') return vsuRenderer(song.bytes,mask,rate);
   if (song.format === 'SCSP') {
     const source = await prepareScspSongSource(song.bytes), core = await createScspSongCore();
     const engine = createScspSongRenderer(core,source,()=>mask);
@@ -69,9 +78,10 @@ async function renderer({song,mask,length,fade,maxFrames}) {
 self.onmessage = async ({data}) => {
   let engine;
   try {
+    const rate = data.song.format === '2SF' ? 48000 : 44100;
     const maxFrames = Math.round(data.maxSeconds*rate);
     if (!Number.isSafeInteger(maxFrames) || maxFrames < 1 || maxFrames > 600*rate) throw Error('Choose up to 600 seconds.');
-    engine = await renderer({...data,maxFrames});
+    engine = await renderer({...data,maxFrames,rate});
     const frames = Math.min(engine.frames ?? maxFrames,maxFrames);
     if (!frames) throw Error('Nothing to render for this track.');
     const bytes = new Uint8Array(44+frames*4);

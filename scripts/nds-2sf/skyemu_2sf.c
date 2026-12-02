@@ -95,6 +95,8 @@ typedef struct {
 } SynthMix;
 
 static SynthVoiceSlot synth_voice_slots[SYNTH_VOICE_SLOTS];
+static uint16_t song_mute_mask;
+static bool capture_configured_channels;
 static SynthMix synth_mix[CHANNELS];
 static float *synth_float_output;
 static unsigned synth_float_remaining;
@@ -144,7 +146,8 @@ static void stop_synth_voice(nds_t *nds, unsigned channel, uint32_t cnt) {
 static bool tetorica_synth_mix(nds_t *nds, unsigned channel, uint32_t *cnt,
                               float value, uint32_t volume, float divider, uint32_t pan,
                               float *left, float *right) {
-	if (!synth_open) return false;
+	// Skip only the stereo contribution. The channel timer and decoder still advance.
+	if (!synth_open) return (song_mute_mask & (1u << channel)) != 0;
 	SynthMix *mix = &synth_mix[channel];
 	const bool floating = synth_float_output != NULL;
 	if (!floating && mix->left == 1 && mix->right == 1 && !mix->release_remaining) return false;
@@ -381,7 +384,7 @@ static const uint8_t *capture_source(uint32_t address, size_t length) {
 }
 
 static int retain_sample(uint32_t frame, uint32_t cnt, uint32_t sad, uint32_t tmr_pnt, uint32_t len) {
-	if (!(cnt >> 31)) return CAPTURE_INACTIVE;
+	if (!(cnt >> 31) && (!capture_configured_channels || !len)) return CAPTURE_INACTIVE;
 	const unsigned format = (cnt >> 29) & 3;
 	const unsigned repeat = (cnt >> 27) & 3;
 	const uint32_t start = tmr_pnt >> 16;
@@ -508,6 +511,10 @@ static bool valid_segment(const uint8_t *rom, size_t size, size_t field) {
 	return offset >= 0x200 && offset < size && length > 0 && length <= size - offset;
 }
 
+void nds_2sf_set_mute_mask(unsigned mask) {
+	song_mute_mask = (uint16_t)mask;
+}
+
 void nds_2sf_close(void) {
 	if (synth_open) return;
 	if (emu.rom_loaded) nds_unload(&console, &scratch);
@@ -522,10 +529,12 @@ void nds_2sf_close(void) {
 	capture_result = NULL;
 }
 
-int nds_2sf_open(const uint8_t *rom, size_t size) {
+int nds_2sf_open(const uint8_t *rom, size_t size, unsigned capture_idle) {
 	if (!rom || emu.rom_loaded || synth_open || size < 1024 || size > MAX_ROM_BYTES ||
 	    !valid_segment(rom, size, 0x20) || !valid_segment(rom, size, 0x30))
 		return 0;
+	song_mute_mask = 0;
+	capture_configured_channels = capture_idle != 0;
 	emu.rom_data = malloc(size);
 	if (!emu.rom_data) return 0;
 	memcpy(emu.rom_data, rom, size);

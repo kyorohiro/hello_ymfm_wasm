@@ -27,6 +27,7 @@ import {mountOkiInstruments} from './oki6295_instruments.js';
 import {mountQSoundInstruments} from './qsound_instruments.js';
 import {mountScspSlotView,mountSpuVoiceView,mountSidVoiceView} from './scsp_slot_view.js';
 import {mountVsuInstruments} from './vsu_instruments.js';
+import {mountDsVoices} from './ds_voice_view.js';
 import {mountVsuNotes, mountVsuVoiceView} from './vsu_voice_view.js';
 import {mountNesVoiceView} from './nes_voice_view.js';
 import {mountQSoundMonitor} from './qsound_monitor.js';
@@ -170,6 +171,8 @@ function clearSong() {
   scspSlotView.reset();
   spuVoicePanel.hidden = true;
   spuVoiceView.reset();
+  dsVoicePanel.hidden = true;
+  dsVoices.update(null);
   sidVoicePanel.hidden = true;
   sidVoiceView.reset();
   vsuVoicePanel.hidden = true;
@@ -232,6 +235,7 @@ function playbackHeadSample() {
 
 function updateSeekPosition() {
   if (songPlayer) {
+    refreshDsVoices();
     refreshSidVoice();
     const state = songPlayer.read();
     if (state.seekMax > 0) {
@@ -372,6 +376,11 @@ let effectsChain = null;
 let masterBoost = null;
 const sidVoicePanel = document.getElementById('sidVoicePanel');
 const sidVoiceView = mountSidVoiceView(sidVoicePanel);
+const dsVoicePanel = document.getElementById('dsVoicePanel');
+const dsVoices = mountDsVoices(dsVoicePanel, refreshDsVoices);
+function refreshDsVoices() {
+  if (!dsVoicePanel.hidden && !document.hidden && songPlayer?.chip === 'NDS') dsVoices.update(songPlayer);
+}
 function refreshSidVoice() {
   if (sidVoicePanel.hidden || document.hidden || songPlayer?.chip !== 'SID') return;
   sidVoiceView.update(songPlayer.observation);
@@ -957,7 +966,7 @@ function renderMonitorToggles() {
   }
   monitorToggles.innerHTML = "";
   const append = createDockButtonAppender(monitorToggles,currentChipKind);
-  if (['sid','vsu','scsp','spu'].includes(currentChipKind)) {
+  if (['sid','vsu','scsp','spu','nds'].includes(currentChipKind)) {
     const keyOnMask = currentChipKind === 'scsp' ? songPlayer?.read().keyOnMask : 0;
     for (let channel = 0; songPlayer && channel < (songPlayer.channelCount ?? 3); channel++) {
       const button = document.createElement('button');
@@ -4533,7 +4542,7 @@ function releaseSongOutput(context) {
   if (masterBoost?.context === context) {masterBoost.disconnect(); masterBoost = null;}
 }
 function hasConsoleSoundChipView() {
-  return Boolean(songPlayer?.watchVoice || ['SCSP','SPU','SID'].includes(songPlayer?.chip));
+  return Boolean(songPlayer?.watchVoice || ['SCSP','SPU','SID','NDS'].includes(songPlayer?.chip));
 }
 function loadConsoleModule() {return import('./console_songs.js?v=slots-1');}
 
@@ -4557,7 +4566,7 @@ async function prepareConsoleTrack(song) {
 }
 
 document.getElementById('consoleFolder').onchange = event => {
-  const files = Array.from(event.target.files).filter(file => /\.(sid|ssf|minissf|ssflib|psf|minipsf|psf1?lib|vgm|vgz|s98|gym|spc)$/i.test(file.name));
+  const files = Array.from(event.target.files).filter(file => /\.(sid|2sf|mini2sf|2sflib|ssf|minissf|ssflib|psf|minipsf|psf1?lib|vgm|vgz|s98|gym|spc)$/i.test(file.name));
   event.target.value = '';
   if (files.length) void importPlaylistFiles(files);
 };
@@ -4566,7 +4575,8 @@ function importPlaylistFiles(files) {
   const requestedAt = performance.now();
   files = Array.from(files);
   const tracks = files.filter(file => /\.(vgm|vgz|s98|gym|spc|sid)$/i.test(file.name));
-  for (const [members, playable] of [[/\.(ssf|minissf|ssflib)$/i,/\.(ssf|minissf)$/i],
+  for (const [members, playable] of [[/\.(2sf|mini2sf|2sflib)$/i,/\.(2sf|mini2sf)$/i],
+      [/\.(ssf|minissf|ssflib)$/i,/\.(ssf|minissf)$/i],
       [/\.(psf|minipsf|psf1?lib)$/i,/\.(psf|minipsf)$/i]]) {
     const set = files.filter(file => members.test(file.name));
     let entries;
@@ -4605,13 +4615,13 @@ function importPlaylistFiles(files) {
         await loadRomFile(file, handleYmf278bRomFile);
       } else if (/\.bin$/i.test(file.name)) {
         await loadRomFile(file, handleYm2608RomFile);
-      } else if (!/\.(vgm|vgz|s98|gym|spc|sid|ssf|minissf|ssflib|psf|minipsf|psf1?lib)$/i.test(file.name)) {
+      } else if (!/\.(vgm|vgz|s98|gym|spc|sid|2sf|mini2sf|2sflib|ssf|minissf|ssflib|psf|minipsf|psf1?lib)$/i.test(file.name)) {
         rejected.push(file.name);
       }
     }
     if (tracks.length) await loadPlaylistTrack(0, false, revision, requestedAt);
-    if (!tracks.length && files.some(file => /\.(ssflib|psf1?lib)$/i.test(file.name))) setStatus('Choose a song together with its library files.');
-    if (rejected.length) setStatus(`Unsupported files: ${rejected.join(", ")}. Import VGM, VGZ, S98, GYM, SPC, SID, SSF/miniSSF, PSF1/miniPSF, yrw801.rom or a YM2608 ROM .bin file.`);
+    if (!tracks.length && files.some(file => /\.(2sflib|ssflib|psf1?lib)$/i.test(file.name))) setStatus('Choose a song together with its library files.');
+    if (rejected.length) setStatus(`Unsupported files: ${rejected.join(", ")}. Import VGM, VGZ, S98, GYM, SPC, SID, SSF/miniSSF, PSF1/miniPSF, 2SF/mini2SF, yrw801.rom or a YM2608 ROM .bin file.`);
   });
 }
 
@@ -5608,6 +5618,8 @@ function setOutputTab(tabName) {
     const state = songPlayer.read();
     scspSlotView.update(state.slotRegisters,state.keyOnMask,state.slotWaves);
   }
+  dsVoicePanel.hidden = !(isOperatorInfo && songPlayer?.chip === 'NDS');
+  refreshDsVoices();
   sidVoicePanel.hidden = !(isOperatorInfo && songPlayer?.chip === 'SID');
   refreshSidVoice();
   spuVoicePanel.hidden = !(isOperatorInfo && songPlayer?.chip === 'SPU');
@@ -5618,10 +5630,10 @@ function setOutputTab(tabName) {
   }
   vsuVoicePanel.hidden = !(isOperatorInfo && songPlayer?.watchVoice);
   vsuVoiceView.show(songPlayer?.watchVoice ? songPlayer : null);
-  operatorInfoPanel.hidden = !isOperatorInfo || spcView.active || !vsuVoicePanel.hidden || !scspSlotPanel.hidden || !spuVoicePanel.hidden || !sidVoicePanel.hidden;
+  operatorInfoPanel.hidden = !isOperatorInfo || spcView.active || !vsuVoicePanel.hidden || !scspSlotPanel.hidden || !spuVoicePanel.hidden || !sidVoicePanel.hidden || !dsVoicePanel.hidden;
   const spcVoiceVisible = isOperatorInfo && spcView.active;
   document.getElementById('spcVoicePanel').hidden = !spcVoiceVisible;
-  operatorInfoTab.setAttribute('aria-controls', spcView.active ? 'spcVoicePanel' : songPlayer?.watchVoice ? 'vsuVoicePanel' : songPlayer?.chip === 'SCSP' ? 'scspSlotPanel' : songPlayer?.chip === 'SPU' ? 'spuVoicePanel' : songPlayer?.chip === 'SID' ? 'sidVoicePanel' : 'operatorInfoPanel');
+  operatorInfoTab.setAttribute('aria-controls', spcView.active ? 'spcVoicePanel' : songPlayer?.watchVoice ? 'vsuVoicePanel' : songPlayer?.chip === 'SCSP' ? 'scspSlotPanel' : songPlayer?.chip === 'SPU' ? 'spuVoicePanel' : songPlayer?.chip === 'NDS' ? 'dsVoicePanel' : songPlayer?.chip === 'SID' ? 'sidVoicePanel' : 'operatorInfoPanel');
   spcView.setVoiceVisible(spcVoiceVisible);
   if (isOperatorInfo) requestChannelMonitorRender();
   parsedOutputPanel.hidden = tabName !== "parsed-output";

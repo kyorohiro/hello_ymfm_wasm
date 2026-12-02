@@ -12,6 +12,7 @@ const root = fileURLToPath(new URL('../',import.meta.url)), stage = resolve(proc
 await checkScspSsfBuild();
 await copyScspSources(stage);
 for (const [directory, files] of Object.entries({
+  'synth-nitro-ds':'2sf-player.js 2sf-worker.js 2sf-renderer.js 2sf_source.js 2sf-channel-monitor.js 2sf-waveform.js nds-core.js nds-sample.js nds-skyemu-wasm.js generated',
   'synth-sid':'sid_live_view.js preset.js',
   'sid-player':'voice_snapshot.js audio.js models.js model_policy.js processor.js manual.js core.js core8580.js rsid_core.js roms.js',
   'sid8580-lab':'core.js parser.js psid_structure.js',
@@ -26,9 +27,9 @@ for (const [directory, files] of Object.entries({
   await mkdir(join(stage,directory),{recursive:true});
   for (const file of files.split(' ')) await cp(join(root,'docs',directory,file),join(stage,directory,file),{recursive:true});
 }
-for (const name of ['console_songs.js','console_wav_worker.js','sid_song.js','vsu_voice_view.js','vsu_instruments.js','vsu_song_worker.js','scsp_slot_view.js']) {
+for (const name of ['console_songs.js','ds_song.js','ds_voice_view.js','console_wav_worker.js','sid_song.js','vsu_voice_view.js','vsu_instruments.js','vsu_song_worker.js','scsp_slot_view.js']) {
   const entry = join(stage,name);
-  await writeFile(entry,(await readFile(entry,'utf8')).replaceAll("from '../","from './").replaceAll("new URL('../","new URL('./"));
+  await writeFile(entry,(await readFile(entry,'utf8')).replaceAll("from '../","from './").replaceAll("import('../","import('./").replaceAll("new URL('../","new URL('./"));
 }
 await mkdir(join(stage,'sources'),{recursive:true});
 execFileSync('zip',['-q','-r',join(stage,'sources/console-song-engines.zip'),...SCSP_SSF_BUILD_INPUTS,

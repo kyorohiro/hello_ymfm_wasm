@@ -52,6 +52,15 @@ test('music selections replace the playlist and load their first track', async (
   assert.deepEqual(p.calls, [['load', 'first.vgm'], ['load', 'fourth.vgm']]);
 });
 
+test('DS tracks share their library and only playable files appear in the playlist', async () => {
+  const p = setup();
+  await p.add(['B.mini2SF', 'shared.2sflib', 'A.2sf']);
+  assert.deepEqual(p.list.children.map(row => row.children[0].textContent), ['A.2sf', 'B.mini2SF']);
+  assert.deepEqual(p.calls, [['load', 'A.2sf']]);
+  await p.add(['shared.2sflib']);
+  assert.match(p.calls.at(-1)[1], /Choose a song together with its library/);
+});
+
 test('BIN is loaded as ROM, not listed; unsupported ROM extension is rejected', async () => {
   const p = setup();
   await p.add(['ym2608_adpcm_rom.BIN', 'unsupported.rom', 'first.vgm']);

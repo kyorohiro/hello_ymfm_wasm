@@ -57,8 +57,29 @@ function vsuSong(plan, update, getMuteMask, setOutput) {
   };
 }
 
+export async function exportConsoleWav(job, onProgress) {
+  const worker = new Worker(new URL('./console_wav_worker.js',import.meta.url),{type:'module'});
+  try {
+    return await new Promise((resolve,reject) => {
+      worker.onerror = event => reject(new Error(event.message || 'WAV renderer failed to start'));
+      worker.onmessageerror = () => reject(new Error('Invalid WAV renderer response'));
+      worker.onmessage = ({data}) => {
+        if (data.error) reject(new Error(data.error));
+        else if (data.bytes) resolve(data);
+        else onProgress(data.progress);
+      };
+      worker.postMessage(job);
+    });
+  } finally {worker.terminate();}
+}
+
 export async function consoleSongEntries(files, signal) {
   const songs = [];
+  const dsFiles = files.filter(file => /\.(?:2sf|mini2sf|2sflib)$/i.test(file.name))
+    .map(file => ({path:(file.webkitRelativePath || file.name).replaceAll('\\','/'), file}));
+  for (const {path,file} of dsFiles) {
+    if (/\.(?:2sf|mini2sf)$/i.test(path)) songs.push({format:'2SF',path,title:file.name,set:dsFiles});
+  }
   const ssf = files.filter(file => /\.(ssf|minissf|ssflib)$/i.test(file.name));
   if (ssf.length) {
     const set = await readScspSsfSet(ssf,{signal});
@@ -74,6 +95,17 @@ export async function consoleSongEntries(files, signal) {
 
 /** One selected playlist track owns its engine, output and mute state. */
 export async function createConsoleSong(song, {getMaster, update, connectOutput, releaseOutput, onEnded}) {
+  if (song.format === '2SF') {
+    const {createDsSong} = await import('./ds_song.js');
+    // Desktop entries read through native tokens and cannot cross a Worker boundary.
+    if (song.set.some(entry => !(entry.file instanceof Blob))) {
+      const {assembleTwoSf} = await import('../synth-nitro-ds/2sf_source.js');
+      const sources = song.set.map(({path,file}) => ({path,size:file.size,arrayBuffer:() => file.arrayBuffer()}));
+      const {rom,tags} = await assembleTwoSf(song.path,sources,{maxRomBytes:64*1024*1024});
+      song = {...song,set:{rom,tags}};
+    }
+    return createDsSong(song, {getMaster, update, connectOutput, releaseOutput, onEnded});
+  }
   const psfCores = new Set();
   let context, output, engine, disposed = false, muteMask = 0;
   let message = '', finished = false, fadeGain = 1, playRevision = 0;
@@ -178,19 +210,7 @@ export async function createConsoleSong(song, {getMaster, update, connectOutput,
           const {ram,totalSamples,lengthSeconds,fadeSeconds,volume} = await prepareScspSsfSource(song.set,song.path);
           job.song = {format:'SSF',source:{ram,totalSamples,lengthSeconds,fadeSeconds,volume}};
         }
-        const worker = new Worker(new URL('./console_wav_worker.js',import.meta.url),{type:'module'});
-        try {
-          return await new Promise((resolve,reject) => {
-            worker.onerror = event => reject(new Error(event.message || 'WAV renderer failed to start'));
-            worker.onmessageerror = () => reject(new Error('Invalid WAV renderer response'));
-            worker.onmessage = ({data}) => {
-              if (data.error) reject(new Error(data.error));
-              else if (data.bytes) resolve(data);
-              else onProgress(data.progress);
-            };
-            worker.postMessage(job);
-          });
-        } finally {worker.terminate();}
+        return exportConsoleWav(job, onProgress);
       },
       async seek(seconds, options) {
         const revision = ++playRevision;

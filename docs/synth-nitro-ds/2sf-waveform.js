@@ -7,7 +7,7 @@ const MAX_PEAK_COLUMNS = 256;
 
 /** Decode a bounded prefix and send only its peak columns to the UI. */
 export function buildTwoSfWaveform(bytes, mode) {
-	const { frames: frameCount } = getNdsSampleLayout(bytes, mode);
+	const { frames: frameCount, framesPerWord } = getNdsSampleLayout(bytes, mode);
 	const previewFrames = Math.min(frameCount, MAX_PREVIEW_FRAMES);
 	const columns = Math.min(previewFrames, MAX_PEAK_COLUMNS);
 	const peaks = new Float32Array(columns * 2);
@@ -28,5 +28,5 @@ export function buildTwoSfWaveform(bytes, mode) {
 		peaks[column * 2] = low;
 		peaks[column * 2 + 1] = high;
 	}
-	return { peaks, frameCount, previewFrames };
+	return { peaks, frameCount, previewFrames, framesPerWord };
 }
