@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {useContinuousHes} from './hes/continuous.js';
 import {createStreamMonitorCursor} from './stream_monitor_cursor.js';
 import {createHuc6280VgmRegisterState} from '../synth-huc6280/song_state.js';
 
@@ -59,7 +60,7 @@ export function createHuc6280Cursor(buffer, showDda = false) {
     writeRegister(register&15,value);
     if (port !== 255) writeRegister(register>>>4,saved);
   }}};
-  const cursor = createStreamMonitorCursor(buffer,{reset,targets,
+  const cursor = createStreamMonitorCursor(buffer,{reset,targets,configureParser:useContinuousHes,
     advance(n,position){
       if (showDda) {
         windows.forEach((ring,ch) => {

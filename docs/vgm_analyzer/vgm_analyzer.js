@@ -1,3 +1,5 @@
+import {registerContinuousHes, useContinuousHes} from './hes/continuous.js';
+import {expandHesPlaylist, hesPlaylistRow, readHesPlaylists} from './hes/subtunes.js';
 import {processWithHesFade} from './hes/fade.js';
 import {mountHuc6280Instruments} from './huc6280_instruments.js';
 import {mountK054539Instruments,mountK054539PcmList} from './k054539_instruments.js';
@@ -144,8 +146,6 @@ let seekSelection = null;
 let seekDragging = false;
 
 let songPlayer = null, songClock = null;
-const hesTracks = new WeakMap();
-const hesLists = new WeakMap();
 const hesShowAll = new WeakSet();
 const hesAllNumbers = document.getElementById('hesAllNumbers');
 const sidSubtune = document.getElementById('sidSubtune');
@@ -223,6 +223,8 @@ function refreshSong() {
 }
 
 function renderSeekPosition(sample, showSeekLimit = false) {
+  const untimed = currentBuffer && lastParseInfo?.sourceHeader?.untimed;
+  if (untimed && sample > Number(playbackSeek.max)) playbackSeek.max = String(Math.ceil(sample));
   const duration = Number(playbackSeek.max);
   const position = Math.max(0, Math.min(duration, sample || 0));
   playbackSeek.value = String(position);
@@ -230,7 +232,7 @@ function renderSeekPosition(sample, showSeekLimit = false) {
     const seconds = Math.floor(value / (spcView.active ? 1000 : 44100));
     return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
   };
-  playbackSeekTime.textContent = showSeekLimit ? `${time(position)} (seek limit ${time(duration)})` : `${time(position)} / ${time(duration)}`;
+  playbackSeekTime.textContent = untimed ? time(position)+' / ∞' : showSeekLimit ? `${time(position)} (seek limit ${time(duration)})` : `${time(position)} / ${time(duration)}`;
   playbackSeek.setAttribute("aria-valuetext", playbackSeekTime.textContent);
 }
 
@@ -263,7 +265,7 @@ function updateSeekPosition() {
     renderSeekPosition(seekSelection ?? songTimeline.selected());
   } else if (player) {
     const sample = playbackHeadSample();
-    renderSeekPosition(timelinePlaybackPosition(sample, Number(playbackSeek.max), noteishHeader?.loopSamples || 0, loopCheckbox.checked));
+    renderSeekPosition(lastParseInfo?.sourceHeader?.untimed ? sample : timelinePlaybackPosition(sample, Number(playbackSeek.max), noteishHeader?.loopSamples || 0, loopCheckbox.checked));
   }
 }
 const pauseButton = document.getElementById("pauseButton");
@@ -3347,6 +3349,7 @@ async function ensurePlaybackReady(vgm) {
   // Keep same-track checkpoints across Play/seek. A new player or buffer starts fresh.
   if (!['ym2612', 'ym2203', 'ym2608', 'ym2610', 'ym2151', 'gameboy', 'nes'].includes(currentChipKind) || player.loadedSource !== currentBuffer) {
     player.load(currentBuffer, {logger:{warn:reportPlaybackWarning}});
+    useContinuousHes(player.parser, currentBuffer);
     player.loadedSource = currentBuffer;
   }
   return { sampleRate };
@@ -4188,15 +4191,21 @@ async function loadTrackFile(file, preserveEditor, requestedAt, progress) {
   try {
     if (/\.hes$/i.test(file.name)) {
       progress('Tracing HuC6280 PSG writes for');
-      const listed = hesLists.get(file);
-      const defaultTrack = new Uint8Array(rawBuffer)[5] ?? 0;
-      const track = hesTracks.get(file) ?? listed?.[0].id ?? defaultTrack;
+      const source = file.source ?? file;
+      const listed = file.listed;
+      const track = file.entry?.id ?? new Uint8Array(rawBuffer)[5] ?? 0;
       const selectTrack = id => {
-        hesTracks.set(file, id);
-        void selectPlaylistTrack(playlistIndex, false);
+        let index = playlistFiles.findIndex(row => row.source === source && row.entry.id === id);
+        if (index < 0) {
+          index = playlistIndex + 1;
+          playlistFiles.splice(index, 0, hesPlaylistRow(source, {id}, listed));
+          matchingTracks = null;
+          playlistSearch.value = '';
+        }
+        void selectPlaylistTrack(index, false);
       };
       function showSubtunes(current) {
-        const options = listed && !hesShowAll.has(file) ? listed :
+        const options = listed && !hesShowAll.has(source) ? listed :
           Array.from({length:256}, (_, id) => ({id, title:listed?.find(entry => entry.id === id)?.title}));
         sidSubtune.replaceChildren(...options.map(({id,title}) =>
           new Option(title ? id+' · '+title : String(id), String(id))));
@@ -4206,16 +4215,20 @@ async function loadTrackFile(file, preserveEditor, requestedAt, progress) {
       sidSubtune.parentElement.hidden = false;
       sidSubtune.onchange = () => selectTrack(Number(sidSubtune.value));
       hesAllNumbers.parentElement.hidden = !listed;
-      hesAllNumbers.checked = hesShowAll.has(file);
+      hesAllNumbers.checked = hesShowAll.has(source);
       hesAllNumbers.onchange = () => {
-        if (hesAllNumbers.checked) hesShowAll.add(file);
-        else hesShowAll.delete(file);
+        if (hesAllNumbers.checked) hesShowAll.add(source);
+        else hesShowAll.delete(source);
         if (!hesAllNumbers.checked && !listed.some(entry => entry.id === track)) selectTrack(listed[0].id);
         else showSubtunes(track);
       };
       const {prepareHes} = await import('./hes/import.js');
-      const entry = listed?.find(item => item.id === track);
-      ({buffer, sourceHeader} = await prepareHes(rawBuffer, track, entry?.seconds, entry?.fadeSeconds));
+      const entry = file.entry;
+      ({buffer, sourceHeader} = await prepareHes(rawBuffer, track, entry?.seconds ?? 5, entry?.seconds ? entry.fadeSeconds : 0));
+      if (!entry?.seconds) {
+        registerContinuousHes(buffer, rawBuffer, track);
+        sourceHeader = {format:'HES', track, untimed:true, analysisPreviewSeconds:5};
+      }
     } else {
       buffer = await maybeDecodeVgmFile(rawBuffer);
       if (isGymFile(buffer, file.name)) {
@@ -4480,7 +4493,7 @@ playlistSearch.oninput = () => {
   if (query) {
     matchingTracks = [];
     playlistFiles.forEach((file,index) => {
-      if ((file.webkitRelativePath || file.name).toLowerCase().includes(query)) matchingTracks.push(index);
+      if ([file.webkitRelativePath || file.name, file.playlistLabel || ''].some(text => text.toLowerCase().includes(query))) matchingTracks.push(index);
     });
   }
   playlistPage = 0;
@@ -4512,7 +4525,7 @@ function renderPlaylist() {
     const row = document.createElement("li");
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = file.name;
+    button.textContent = file.playlistLabel ?? file.name;
     button.title = `Play ${file.webkitRelativePath || file.name}`;
     button.setAttribute("aria-current", index === playlistIndex ? "true" : "false");
     button.addEventListener("click", () => selectPlaylistTrack(index, true));
@@ -4649,11 +4662,14 @@ function importPlaylistFiles(files) {
   }
   return queuePlaylistTask(async () => {
     const rejected = [];
-    if (files.some(file => /\.m3u$/i.test(file.name))) {
-      if (tracks.some(file => /\.hes$/i.test(file.name))) {
-        const {readHesPlaylists} = await import('./hes/subtunes.js');
-        for (const [file, entries] of await readHesPlaylists(files, tracks)) hesLists.set(file, entries);
-      } else if (!tracks.length) setStatus('Select the HES file and its M3U track list together.');
+    if (tracks.some(file => /\.hes$/i.test(file.name))) {
+      const lists = await readHesPlaylists(files, tracks);
+      if (revision !== playlistRevision) return;
+      playlistFiles.length = 0;
+      for (const row of expandHesPlaylist(tracks, lists)) playlistFiles.push(row);
+      renderPlaylist();
+    } else if (!tracks.length && files.some(file => /\.m3u$/i.test(file.name))) {
+      setStatus('Select the HES file and its M3U track list together.');
     }
     for (const file of files) {
       if (/^yrw801\.(rom|bin)$/i.test(file.name)) {
@@ -5972,6 +5988,7 @@ async function renderCurrentVgmWav(maxSeconds,onProgress) {
       throw new Error("Playback could not be prepared for this track.");
     }
   }
+  if (player.loadedSource !== currentBuffer) await ensurePlaybackReady(new Ym2612VGM(currentBuffer));
   player.stop();
   player.setLoopEnabled(loopCheckbox.checked);
   player.play();
@@ -5990,7 +6007,13 @@ exportWavButton.addEventListener("click", () => {
   help.hidden = Boolean(wavSong);
   document.getElementById('consoleWavHelp').hidden = !wavSong;
   wavExportStatus.textContent = "";
-  if (wavSong) {
+  const untimed = Boolean(lastParseInfo?.sourceHeader?.untimed && !wavSong);
+  document.getElementById('hesUntimedWavHelp').hidden = !untimed;
+  if (untimed) {
+    wavMaxSecondsInput.max = '600';
+    wavMaxSecondsInput.value = '120';
+    help.hidden = true;
+  } else if (wavSong) {
     wavMaxSecondsInput.max = '600';
     const seconds = wavSong.wavDuration;
     wavMaxSecondsInput.value = String(seconds == null ? 120 : Math.min(600,Math.max(1,Math.ceil(seconds))));

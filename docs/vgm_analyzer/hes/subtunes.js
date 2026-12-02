@@ -48,3 +48,19 @@ export async function readHesPlaylists(files, tracks) {
   }
   return lists;
 }
+
+export function hesPlaylistRow(source, entry, listed) {
+  const label = entry.title ? entry.id+' · '+entry.title : 'Subtune '+entry.id;
+  return {name:source.name, webkitRelativePath:source.webkitRelativePath,
+    playlistLabel:source.name+' · '+label, source, entry, listed,
+    arrayBuffer:()=>source.arrayBuffer()};
+}
+
+export function expandHesPlaylist(files, lists) {
+  return files.flatMap(file => {
+    if (!/\.hes$/i.test(file.name)) return [file];
+    const listed = lists.get(file);
+    const entries = listed ?? Array.from({length:256}, (_,id)=>({id}));
+    return entries.map(entry=>hesPlaylistRow(file,entry,listed));
+  });
+}

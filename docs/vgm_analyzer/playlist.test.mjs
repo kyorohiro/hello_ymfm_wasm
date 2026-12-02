@@ -1,3 +1,4 @@
+import {expandHesPlaylist,readHesPlaylists} from './hes/subtunes.js';
 import {processWithHesFade} from './hes/fade.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -19,7 +20,7 @@ function setup(load = async () => true, desktopHost = {}) {
   const input = element();
   const context = vm.createContext({
     connectDesktop: options => connectDesktop(options, desktopHost),
-    console, performance, songPlayer:null, playlistList: list, playlistSummary: element(), fileInput: input,
+    expandHesPlaylist,readHesPlaylists,console, performance, songPlayer:null, playlistList: list, playlistSummary: element(), fileInput: input,
     playlistLoopCheckbox: Object.assign(element(), { checked: false }), playlistLoopControl: element(),
     playlistPrevButton: element(), playlistNextButton: element(), wavExportBusy: false,
     document: { createElement: element, getElementById: element }, currentBuffer: null, spcView:{active:false},
@@ -291,4 +292,18 @@ test('large playlist paginates and a filename search plays the matching track', 
   await p.add(['second.sid']);
   assert.equal(query.value,'');
   assert.equal(p.list.children.length,1);
+});
+
+test('HES exposes every driver number or its M3U order and advances across entries',async()=>{
+  const p=setup();
+  await p.add(['music.hes']);
+  assert.equal(p.context.playlistSummary.textContent,'Playlist — 256 tracks · 1 selected');
+  assert.equal(p.list.children[0].children[0].textContent,'music.hes · Subtune 0');
+  await p.context.selectPlaylistTrack(255,true);
+  assert.equal(p.list.children.at(-1).children[0].textContent,'music.hes · Subtune 255');
+  const list=new TextEncoder().encode('music.hes::HES,$03,Stage Clear,7,,0\nmusic.hes::HES,$02,Poison Mind,15,-,10');
+  await p.context.importPlaylistFiles([{name:'music.hes'},{name:'music.m3u',arrayBuffer:async()=>list.buffer}]);
+  assert.deepEqual(p.list.children.map(r=>r.children[0].textContent),['music.hes · 3 · Stage Clear','music.hes · 2 · Poison Mind']);
+  await p.context.advancePlaylist();
+  assert.equal(p.list.children[1].children[0].attributes['aria-current'],'true');
 });
