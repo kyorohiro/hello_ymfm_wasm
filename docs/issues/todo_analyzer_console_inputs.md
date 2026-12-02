@@ -18,11 +18,18 @@ SID, SPC, Saturn SSF/miniSSF, PSF1/miniPSF and SCSP/VSU VGM/VGZ use the main pla
 - Console WAV export runs a separate renderer from frame zero at 44,100 Hz. It snapshots physical CH mutes and Master, bypasses the Analyzer Effect, honors finite track lengths and fades, and bounds untimed PSFs by the selected seconds. The packaged browser check downloads WAVs and compares PCM at full/half Master, with all channels muted and with one physical channel enabled.
 - SNES SPC regression checks cover 8-voice monitoring, mute, raw and voice-configured BRR preview and returning to VGM.
 
+## HES
+
+- Basic selects raw subtune IDs. The worker captures the M3U duration (120 seconds when unspecified) of PSG writes per selection for the HuC6280 playback and monitor paths.
+- SoundChip can retain the last six Wave RAM changes on each channel and inspect their timestamps. Both HES and VGM use the same monitor.
+- Local checks used HE93003, HECD4010 and KMCD3005. Test recordings and song lists stay outside the repository.
+- Follow-up candidates include M3U loop and fade timing, CD ADPCM, and a user-selectable capture length.
+
 ## Next work
 
 - Evaluate periodic SSF machine checkpoints if long, CPU-heavy songs approach the reconstruction deadline.
 - Expose PS1 live voice observations and dry audition. Evaluate a passive per-slot envelope API for the SCSP cores if release-phase levels are needed.
-- Evaluate NSF/NSFe (NES), GBS (Game Boy), HES (PC Engine) and SAP (Atari). Each needs a music-driver execution environment. Compare its generated PCM with a reference and determine which register/voice observations can be exposed. Game_Music_Emu provides reference implementations for these formats.
+- Evaluate NSF/NSFe (NES), GBS (Game Boy) and SAP (Atari). Each needs a music-driver execution environment. Compare its generated PCM with a reference and determine which register/voice observations can be exposed. Game_Music_Emu provides reference implementations for these formats.
 - Evaluate MIDI + DX7 SysEx as a paired input for FM21290. Track program/patch selection and distinguish MIDI events from register writes synthesized by Tetorica.
 
 Reference: [Game_Music_Emu](https://github.com/libgme/game-music-emu).

@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: BSD-3-Clause
+const pathOf = file => (file.webkitRelativePath || file.name).replaceAll('\\', '/').toLowerCase();
+
+function relativePath(directory, name) {
+  const parts = directory.split('/').filter(Boolean);
+  for (const part of name.replaceAll('\\', '/').toLowerCase().split('/')) {
+    if (part === '..') {
+      if (!parts.length) return null;
+      parts.pop();
+    } else if (part && part !== '.') parts.push(part);
+  }
+  return parts.join('/');
+}
+
+function playSeconds(value) {
+  const text = value?.trim() ?? '';
+  if (!/^\d+(?::[0-5]\d){0,2}(?:\.\d+)?$/.test(text)) return null;
+  const seconds = text.split(':').reduce((total, field) => total * 60 + Number(field), 0);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
+}
+
+export async function readHesPlaylists(files, tracks) {
+  const byPath = new Map(tracks.filter(f => /\.hes$/i.test(f.name)).map(f => [pathOf(f), f]));
+  const lists = new Map();
+  if (!byPath.size) return lists;
+  for (const file of files.filter(f => /\.m3u$/i.test(f.name))) {
+    if (file.size > 2 * 1024 * 1024) continue;
+    const path = pathOf(file);
+    const directory = path.slice(0, path.lastIndexOf('/') + 1);
+    let bytes;
+    try { bytes = await file.arrayBuffer(); }
+    catch (error) { console.warn('Could not read HES playlist', file.name, error); continue; }
+    let text;
+    try { text = new TextDecoder('utf-8', {fatal:true}).decode(bytes); }
+    catch { text = new TextDecoder('shift_jis').decode(bytes); }
+    for (const line of text.split(/\r\n?|\n/)) {
+      const match = /^\s*([^#].*?\.hes)::hes,\s*(\$[\da-f]+|\d+)\s*,((?:\\,|[^,])*)/i.exec(line);
+      if (!match) continue;
+      const track = byPath.get(relativePath(directory, match[1].trim()));
+      const id = match[2].startsWith('$') ? parseInt(match[2].slice(1),16) : Number(match[2]);
+      if (!track || id > 255) continue;
+      if (!lists.has(track)) lists.set(track, []);
+      const duration = playSeconds(line.slice(match[0].length).split(',')[1]);
+      lists.get(track).push({id, ...(duration === null ? {} : {seconds:duration}), title:match[3].replaceAll('\\,', ',').trim()});
+    }
+  }
+  return lists;
+}

@@ -39,3 +39,26 @@ test('DDA output holds the latch, respects key and noise priority, and survives 
     assert(cursor.windows[5].every(v=>v===0));
   }
 });
+
+test('wave history groups writes per shape and keeps A → B → A between screen refreshes',()=>{
+  const header=readFileSync(new URL('../../test/fixtures/huc6280-tone.vgm',import.meta.url)).subarray(0,256);
+  const commands=[];
+  const write=(r,v)=>commands.push(0xb9,r,v);
+  for(const level of [3,7,3]){
+    write(4,64);write(4,0);
+    for(let i=0;i<32;i++)write(6,level);
+    write(4,159);
+    commands.push(0x61,100,0);
+  }
+  const bytes=Buffer.concat([header,Buffer.from([...commands,0x66])]);
+  bytes.writeUInt32LE(bytes.length-4,4);
+  const cursor=createHuc6280Cursor(bytes);
+  cursor.recordStartingAt(0);
+  cursor.read(300);
+  assert.deepEqual(cursor.changes[0].map(e=>[e.frame,e.wave[0]]),[[0,3],[100,7],[200,3]]);
+  assert(cursor.changes[0].every(e=>e.wave.every(v=>v===e.wave[0])));
+  cursor.recordStartingAt(Infinity);
+  cursor.read(0);
+  cursor.read(300);
+  assert.equal(cursor.changes[0].length,0);
+});

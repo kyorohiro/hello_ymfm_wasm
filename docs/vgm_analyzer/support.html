@@ -15,7 +15,7 @@ body{font:16px/1.6 system-ui,sans-serif;margin:0;background:#faf8f3;color:#24242
 <nav><a href="./index.html">Open VGM Analyzer</a></nav>
 <h1>Tetorica VGM Analyzer — Sound chip support</h1>
 <p>This is the browser Analyzer's support table, also available in the app's Sound chip support dialog. It can be read without running the player or loading a music file.</p>
-<p><strong>Music formats</strong> · VGM / VGZ / S98 / GYM / SPC / SID / SSF / miniSSF / PSF1 / miniPSF / 2SF / mini2SF</p>
+<p><strong>Music formats</strong> · VGM / VGZ / S98 / GYM / HES / SPC / SID / SSF / miniSSF / PSF1 / miniPSF / 2SF / mini2SF</p>
             <p>Playback and analysis have different coverage. “—” means the feature is not currently available. This list describes implemented features, not a guarantee for every track or chip combination.</p>
             <div class="chip-support-scroll" tabindex="0" role="region" aria-label="Chip support table">
               <table class="chip-support-table">
@@ -67,6 +67,7 @@ body{font:16px/1.6 system-ui,sans-serif;margin:0;background:#faf8f3;color:#24242
               </table>
             </div>
             <ul>
+              <li><strong>PC Engine HES:</strong> Import a .hes file with its .m3u track list to select named subtunes in Basic. Show all numbers exposes IDs 0–255. M3U play times set the PSG capture length. The default is 120 seconds. CD audio and CD ADPCM are unsupported. <a href="./hes/LICENSE.md">hes-js · ISC license</a></li>
               <li><strong>Console songs:</strong> C64 PSID/RSID v2 (single SID, PAL, built-in IRQ environment, 6581 or 8580 Preview) uses the main playlist, playback controls, and subtune selector. Saturn SCSP and Virtual Boy VSU single-chip VGM/VGZ, Saturn SSF/miniSSF, and PlayStation PSF1/miniPSF support playback, pause, resume and Position seeking. Select folders to preserve relative library paths. These formats share the main playlist, transport, channel mutes and Effect controls. SCSP, VSU and PSF1 songs support stereo WAV export. VSU supports Sheet Music, MusicXML, LilyPond and MIDI. SID, SSF and PSF1 have no score export.</li>
               <li><strong>Mixer:</strong> Master and chip volume reach 480%. YM2608 has separate FM, SSG, Rhythm and ADPCM controls. YM2610 and YM2610B have FM, SSG, ADPCM-A and ADPCM-B. Each source retains its volume (0–380%) when muted.</li>
               <li><strong>Seek cache:</strong> speeds up seeking by restoring a saved playback position and replaying only the remaining interval. Available for OPN (YM2203 / YM2608 / YM2610 / YM2610B), Genesis configurations (YM2612 / Sega PSG / RF5C164 / 32X PWM), YM2151 / YM2164 with optional Sega PSG / Sega PCM / OKIM6258, Game Boy DMG, and NES APU with optional FDS (NTSC). Every active chip must support restoration. Genesis or OPN mixed with OKIM6258, standalone Sega PCM / OKIM6258, and rows without a Seek cache label use normal seeking. Previously visited positions may be faster while their checkpoints remain cached; uncached sections still need replay. Changing the track, ROM or playback settings can invalidate the cache.</li>

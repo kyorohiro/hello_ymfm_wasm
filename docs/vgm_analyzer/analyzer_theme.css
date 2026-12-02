@@ -463,3 +463,7 @@ pre { border: 1px solid var(--line); border-radius: 7px; background: #fffaf1; co
 .used-pcm-list .is-playing { outline: 2px solid currentColor; outline-offset: 1px; }
 .x1010-live-envelopes { display: flex; flex-wrap: wrap; gap: .5rem; }
 .x1010-live-envelopes figure { margin: .25rem 0; }
+
+.huc-wave-strip:not([hidden]) { display:flex; flex-wrap:wrap; gap:.15rem; }
+.huc-wave-strip button { width:2.4rem; padding:.1rem; }
+.huc-wave-strip button svg { height:1.1rem; }

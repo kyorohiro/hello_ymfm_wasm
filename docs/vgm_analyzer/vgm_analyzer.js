@@ -143,6 +143,10 @@ let seekSelection = null;
 let seekDragging = false;
 
 let songPlayer = null, songClock = null;
+const hesTracks = new WeakMap();
+const hesLists = new WeakMap();
+const hesShowAll = new WeakSet();
+const hesAllNumbers = document.getElementById('hesAllNumbers');
 const sidSubtune = document.getElementById('sidSubtune');
 let sidModulePromise;
 function loadSidModule() {
@@ -184,6 +188,8 @@ function clearSong() {
   if (previous) renderMonitorToggles();
   clearInterval(songClock);
   songClock = null;
+  hesAllNumbers.parentElement.hidden = true;
+  hesAllNumbers.onchange = null;
   sidSubtune.onchange = null;
   sidSubtune.parentElement.hidden = true;
 }
@@ -4179,15 +4185,46 @@ async function loadTrackFile(file, preserveEditor, requestedAt, progress) {
   let buffer;
   let sourceHeader = null;
   try {
-    buffer = await maybeDecodeVgmFile(rawBuffer);
-    if (isGymFile(buffer, file.name)) {
-      ({ buffer, sourceHeader } = await convertGymToVgm(buffer));
-    } else if (looksLikeS98(buffer)) {
-      ({ buffer, sourceHeader } = convertS98ToVgm(buffer));
+    if (/\.hes$/i.test(file.name)) {
+      progress('Tracing HuC6280 PSG writes for');
+      const listed = hesLists.get(file);
+      const defaultTrack = new Uint8Array(rawBuffer)[5] ?? 0;
+      const track = hesTracks.get(file) ?? listed?.[0].id ?? defaultTrack;
+      const selectTrack = id => {
+        hesTracks.set(file, id);
+        void selectPlaylistTrack(playlistIndex, false);
+      };
+      function showSubtunes(current) {
+        const options = listed && !hesShowAll.has(file) ? listed :
+          Array.from({length:256}, (_, id) => ({id, title:listed?.find(entry => entry.id === id)?.title}));
+        sidSubtune.replaceChildren(...options.map(({id,title}) =>
+          new Option(title ? id+' · '+title : String(id), String(id))));
+        sidSubtune.value = String(current);
+      }
+      showSubtunes(track);
+      sidSubtune.parentElement.hidden = false;
+      sidSubtune.onchange = () => selectTrack(Number(sidSubtune.value));
+      hesAllNumbers.parentElement.hidden = !listed;
+      hesAllNumbers.checked = hesShowAll.has(file);
+      hesAllNumbers.onchange = () => {
+        if (hesAllNumbers.checked) hesShowAll.add(file);
+        else hesShowAll.delete(file);
+        if (!hesAllNumbers.checked && !listed.some(entry => entry.id === track)) selectTrack(listed[0].id);
+        else showSubtunes(track);
+      };
+      const {prepareHes} = await import('./hes/import.js');
+      ({buffer, sourceHeader} = await prepareHes(rawBuffer, track, listed?.find(entry => entry.id === track)?.seconds));
+    } else {
+      buffer = await maybeDecodeVgmFile(rawBuffer);
+      if (isGymFile(buffer, file.name)) {
+        ({ buffer, sourceHeader } = await convertGymToVgm(buffer));
+      } else if (looksLikeS98(buffer)) {
+        ({ buffer, sourceHeader } = convertS98ToVgm(buffer));
+      }
     }
   } catch (error) {
     console.error(error);
-    headerOutput.textContent = "Failed to decode VGM/VGZ/S98/GYM file.";
+    headerOutput.textContent = "Failed to decode music file.";
     metadataOutput.textContent = "Metadata unavailable: file could not be decoded.";
     pauseButton.disabled = true;
     replayButton.disabled = true;
@@ -4566,7 +4603,7 @@ async function prepareConsoleTrack(song) {
 }
 
 document.getElementById('consoleFolder').onchange = event => {
-  const files = Array.from(event.target.files).filter(file => /\.(sid|2sf|mini2sf|2sflib|ssf|minissf|ssflib|psf|minipsf|psf1?lib|vgm|vgz|s98|gym|spc)$/i.test(file.name));
+  const files = Array.from(event.target.files).filter(file => /\.(sid|2sf|mini2sf|2sflib|ssf|minissf|ssflib|psf|minipsf|psf1?lib|vgm|vgz|s98|gym|hes|m3u|spc)$/i.test(file.name));
   event.target.value = '';
   if (files.length) void importPlaylistFiles(files);
 };
@@ -4574,7 +4611,7 @@ document.getElementById('consoleFolder').onchange = event => {
 function importPlaylistFiles(files) {
   const requestedAt = performance.now();
   files = Array.from(files);
-  const tracks = files.filter(file => /\.(vgm|vgz|s98|gym|spc|sid)$/i.test(file.name));
+  const tracks = files.filter(file => /\.(vgm|vgz|s98|gym|hes|spc|sid)$/i.test(file.name));
   for (const [members, playable] of [[/\.(2sf|mini2sf|2sflib)$/i,/\.(2sf|mini2sf)$/i],
       [/\.(ssf|minissf|ssflib)$/i,/\.(ssf|minissf)$/i],
       [/\.(psf|minipsf|psf1?lib)$/i,/\.(psf|minipsf)$/i]]) {
@@ -4610,18 +4647,24 @@ function importPlaylistFiles(files) {
   }
   return queuePlaylistTask(async () => {
     const rejected = [];
+    if (files.some(file => /\.m3u$/i.test(file.name))) {
+      if (tracks.some(file => /\.hes$/i.test(file.name))) {
+        const {readHesPlaylists} = await import('./hes/subtunes.js');
+        for (const [file, entries] of await readHesPlaylists(files, tracks)) hesLists.set(file, entries);
+      } else if (!tracks.length) setStatus('Select the HES file and its M3U track list together.');
+    }
     for (const file of files) {
       if (/^yrw801\.(rom|bin)$/i.test(file.name)) {
         await loadRomFile(file, handleYmf278bRomFile);
       } else if (/\.bin$/i.test(file.name)) {
         await loadRomFile(file, handleYm2608RomFile);
-      } else if (!/\.(vgm|vgz|s98|gym|spc|sid|2sf|mini2sf|2sflib|ssf|minissf|ssflib|psf|minipsf|psf1?lib)$/i.test(file.name)) {
+      } else if (!/\.(vgm|vgz|s98|gym|hes|m3u|spc|sid|2sf|mini2sf|2sflib|ssf|minissf|ssflib|psf|minipsf|psf1?lib)$/i.test(file.name)) {
         rejected.push(file.name);
       }
     }
     if (tracks.length) await loadPlaylistTrack(0, false, revision, requestedAt);
     if (!tracks.length && files.some(file => /\.(2sflib|ssflib|psf1?lib)$/i.test(file.name))) setStatus('Choose a song together with its library files.');
-    if (rejected.length) setStatus(`Unsupported files: ${rejected.join(", ")}. Import VGM, VGZ, S98, GYM, SPC, SID, SSF/miniSSF, PSF1/miniPSF, 2SF/mini2SF, yrw801.rom or a YM2608 ROM .bin file.`);
+    if (rejected.length) setStatus(`Unsupported files: ${rejected.join(", ")}. Import VGM, VGZ, S98, GYM, HES, SPC, SID, SSF/miniSSF, PSF1/miniPSF, 2SF/mini2SF, yrw801.rom or a YM2608 ROM .bin file.`);
   });
 }
 
@@ -5930,6 +5973,8 @@ async function renderCurrentVgmWav(maxSeconds,onProgress) {
   player.stop();
   player.setLoopEnabled(loopCheckbox.checked);
   player.play();
+  const hesDuration = lastParseInfo?.sourceHeader?.format === 'HES' ? lastParseInfo.sourceHeader.captureSeconds : null;
+  if (hesDuration && !loopCheckbox.checked) maxSeconds = Math.min(maxSeconds, hesDuration);
   const result = await renderVgmToWav(player,{outputGain:Math.max(1,masterVolume/3.8),maxSeconds,onProgress});
   player.stop();
   return {...result,sampleRate:player.sampleRate()};
@@ -5953,7 +5998,8 @@ exportWavButton.addEventListener("click", () => {
       // VGM sample counts are always in 44100Hz-reference units regardless of
       // the engine's actual output rate. Add slack for release tails / a
       // margin beyond one loop pass rather than guessing a fixed number.
-      const seconds = Math.ceil(totalSamples / 44100) + 30;
+      const hes = lastParseInfo?.sourceHeader?.format === 'HES';
+      const seconds = hes ? Math.min(600, Math.ceil(totalSamples / 44100)) : Math.ceil(totalSamples / 44100) + 30;
       wavMaxSecondsInput.max = String(Math.max(600, seconds));
       wavMaxSecondsInput.value = String(seconds);
     }

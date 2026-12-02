@@ -1,0 +1,5 @@
+# HES input
+
+The Analyzer executes one HES subtune on a Worker and captures HuC6280 PSG writes at the VGM time resolution (44,100 frames/s). Basic displays names in companion M3U order when the files are imported together. Show all numbers exposes raw driver song numbers 0–255. Some numbers can be silent or play effects. The capture has no inferred loop point. The M3U play time sets the capture duration, defaulting to 120 seconds when unspecified. CD-DA, CD ADPCM and M3U loop/fade timing are outside this implementation.
+
+CPU, MMU/timer/IRQ bus and HES container parsing in huc6280.js, bus.js and hes-file.js come from [hes-js at 9b9d20c](https://github.com/digital-sound-antiques/hes-js/tree/9b9d20c/src), copyright 2026 Mitsutaka Okazaki. They were transpiled to JavaScript. The bus routes PSG writes to Tetorica and allows additional RAM banks. The [ISC license](LICENSE.md) accompanies the files. The register capture and worker adapter are Tetorica code under BSD-3-Clause. The resulting trace plays through the existing Analyzer HuC6280 engine. Commercial HES files and accompanying playlists are not distributed.

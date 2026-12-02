@@ -386,6 +386,8 @@ rm -rf "${STAGE_DIR}"
 rm -f "${ZIP_PATH}"
 mkdir -p "${STAGE_DIR}/js" "${STAGE_DIR}/generated" "${STAGE_DIR}/licenses/nuked-opn2"
 
+cp -R "${ANALYZER_DIR}/hes" "${STAGE_DIR}/hes"
+
 for file in ${ANALYZER_FILES}; do
   src="${ANALYZER_DIR}/${file}"
   dst="${STAGE_DIR}/${file}"
@@ -503,6 +505,7 @@ mkdir -p "${STAGE_DIR}/licenses/mame-ps1-spu"
 cp "${ROOT_DIR}/third_party/tetorica-soundchip-native/vendor/mame-ps1-spu/LICENSE" "${STAGE_DIR}/licenses/mame-ps1-spu/"
 
 cat > "${STAGE_DIR}/THIRD_PARTY_LICENSES.txt" <<EOF
+HES CPU, bus and file reader: hes-js by Mitsutaka Okazaki, ISC. See hes/LICENSE.md and hes/README.md.
 Sega PSG: original Tetorica implementation, BSD-3-Clause. See licenses/tetorica_sega_psg/ and sources/SegaPSG.md. Hardware reference: SMS Power! SN76489 documentation by Maxim and contributors.
 NES APU: JSNES, Apache-2.0. See licenses/jsnes/ for authors and licenses.
 FDS: fixNES-derived, MIT. See licenses/fixnes-fds/.

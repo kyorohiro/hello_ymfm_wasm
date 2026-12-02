@@ -600,7 +600,7 @@
               <div class="menu-import" role="group" aria-labelledby="menuImportLabel">
                 <span id="menuImportLabel" class="file-input-label">Import</span>
                 <button type="button" data-import-input="fileInput">Files…</button>
-                <input hidden id="fileInput" type="file" multiple aria-label="Music or ROM files" accept=".vgm,.vgz,.s98,.gym,.spc,.ssf,.minissf,.ssflib,.psf,.minipsf,.psflib,.sid,.psf1lib,.2sf,.mini2sf,.2sflib,.bin,.rom,application/octet-stream">
+                <input hidden id="fileInput" type="file" multiple aria-label="Music or ROM files" accept=".vgm,.vgz,.s98,.gym,.hes,.m3u,.spc,.ssf,.minissf,.ssflib,.psf,.minipsf,.psflib,.sid,.psf1lib,.2sf,.mini2sf,.2sflib,.bin,.rom,application/octet-stream">
                 <button type="button" data-import-input="consoleFolder" title="Choose the folder containing the songs and their libraries">Folder…</button>
                 <input hidden type="file" multiple webkitdirectory id="consoleFolder" aria-label="Music folder">
               </div>
@@ -622,7 +622,7 @@
           <div class="notes-dialog-body">
             <div class="notes-dialog-head"><h3 id="chipSupportTitle">Sound chip support</h3><form method="dialog"><button type="submit" autofocus>Close</button></form></div>
             <p><a href="./support.html" target="_blank" rel="noopener">Open the shareable support page ↗</a></p>
-            <p><strong>Music formats</strong> · VGM / VGZ / S98 / GYM / SPC / SID / SSF / miniSSF / PSF1 / miniPSF / 2SF / mini2SF</p>
+            <p><strong>Music formats</strong> · VGM / VGZ / S98 / GYM / HES / SPC / SID / SSF / miniSSF / PSF1 / miniPSF / 2SF / mini2SF</p>
             <p>Playback and analysis have different coverage. “—” means the feature is not currently available. This list describes implemented features, not a guarantee for every track or chip combination.</p>
             <div class="chip-support-scroll" tabindex="0" role="region" aria-label="Chip support table">
               <table class="chip-support-table">
@@ -674,6 +674,7 @@
               </table>
             </div>
             <ul>
+              <li><strong>PC Engine HES:</strong> Import a .hes file with its .m3u track list to select named subtunes in Basic. Show all numbers exposes IDs 0–255. M3U play times set the PSG capture length. The default is 120 seconds. CD audio and CD ADPCM are unsupported. <a href="./hes/LICENSE.md">hes-js · ISC license</a></li>
               <li><strong>Console songs:</strong> C64 PSID/RSID v2 (single SID, PAL, built-in IRQ environment, 6581 or 8580 Preview) uses the main playlist, playback controls, and subtune selector. Saturn SCSP and Virtual Boy VSU single-chip VGM/VGZ, Saturn SSF/miniSSF, and PlayStation PSF1/miniPSF support playback, pause, resume and Position seeking. Select folders to preserve relative library paths. These formats share the main playlist, transport, channel mutes and Effect controls. SCSP, VSU and PSF1 songs support stereo WAV export. VSU supports Sheet Music, MusicXML, LilyPond and MIDI. SID, SSF and PSF1 have no score export.</li>
               <li><strong>Mixer:</strong> Master and chip volume reach 480%. YM2608 has separate FM, SSG, Rhythm and ADPCM controls. YM2610 and YM2610B have FM, SSG, ADPCM-A and ADPCM-B. Each source retains its volume (0–380%) when muted.</li>
               <li><strong>Seek cache:</strong> speeds up seeking by restoring a saved playback position and replaying only the remaining interval. Available for OPN (YM2203 / YM2608 / YM2610 / YM2610B), Genesis configurations (YM2612 / Sega PSG / RF5C164 / 32X PWM), YM2151 / YM2164 with optional Sega PSG / Sega PCM / OKIM6258, Game Boy DMG, and NES APU with optional FDS (NTSC). Every active chip must support restoration. Genesis or OPN mixed with OKIM6258, standalone Sega PCM / OKIM6258, and rows without a Seek cache label use normal seeking. Previously visited positions may be faster while their checkpoints remain cached; uncached sections still need replay. Changing the track, ROM or playback settings can invalidate the cache.</li>
@@ -744,11 +745,12 @@
             <button type="button" data-import-input="fileInput" aria-describedby="importFormatHint">Select files…</button>
             <button type="button" data-import-input="consoleFolder" aria-describedby="importFormatHint" title="Choose the folder containing the songs and their libraries">Select folder…</button>
           </div>
-          <p id="importFormatHint" class="file-drop-hint"><strong>Music formats</strong> · VGM / VGZ / S98 / GYM / SPC / SID / SSF / miniSSF / PSF1 / miniPSF / 2SF / mini2SF<br><strong>ROM files</strong> · ym2608_adpcm_rom.bin / yrw801.rom</p>
+          <p id="importFormatHint" class="file-drop-hint"><strong>Music formats</strong> · VGM / VGZ / S98 / GYM / HES (+ optional .m3u) / SPC / SID / SSF / miniSSF / PSF1 / miniPSF / 2SF / mini2SF<br><strong>ROM files</strong> · ym2608_adpcm_rom.bin / yrw801.rom</p>
           <section class="playlist" aria-label="Playlist">
             <p id="playlistSummary" aria-live="polite">Playlist — no tracks imported</p>
             <p id="detectedChips" class="file-drop-hint" aria-live="polite" hidden></p>
             <label hidden id="sidSubtuneLabel">Subtune <select id="sidSubtune"></select></label>
+            <label hidden><input id="hesAllNumbers" type="checkbox"> Show all numbers (0–255)</label>
             <label hidden>Find track <input id="playlistSearch" type="search" placeholder="Filename or folder"></label>
             <label hidden id="playlistPageLabel">Playlist page <input id="playlistPage" type="number" min="1" value="1"></label>
             <ol id="playlistList"></ol>
