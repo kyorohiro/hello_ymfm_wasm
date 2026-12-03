@@ -4,17 +4,20 @@
 <link rel="stylesheet" href="synth.css">
 <main><header><details id="synthMenu"><summary id="synthMenuButton" aria-label="Cassette menu" aria-expanded="false">☰</summary><div class="synth-menu-panel">
 <button id="new-cassette" data-close-synth-menu>New Cassette…</button><button id="import-cassette" data-close-synth-menu>Import Cassette…</button><button id="export-cassette" data-close-synth-menu>Export Cassette</button></div></details>
-<input type="file" id="cassette-file" accept=".zip" hidden><h1>Tetorica MEA8000 Synth</h1><nav><button id="toggle-files" aria-pressed="true">Files</button> <button id="synth-mode" aria-pressed="true">Synth</button><button id="code-mode" aria-pressed="false">Code</button></nav></header>
-<div class="workspace"><aside id="sidebar"><h2>Files <button id="new-js">+ JS</button></h2>
+<input type="file" id="cassette-file" accept=".zip" hidden><h1>Tetorica MEA8000 Synth</h1><nav><button id="toggle-files" aria-pressed="true">Files</button> <span class="mode-switch" role="group" aria-label="Workspace mode"><button id="synth-mode" aria-pressed="true">Synth</button><button id="code-mode" aria-pressed="false">Code</button></span></nav><label class="master-volume">Master <input id="master-volume" type="range" min="0" max="480" value="100"><output id="master-value">100%</output></label></header>
+<div class="workspace"><aside id="sidebar"><div class="files-heading"><h2>Files</h2><button id="new-js">+ JS</button></div>
+<div class="files-save-controls" role="group" aria-label="File saving">
 <label><input type="checkbox" id="auto"> Auto apply</label>
-<p><button id="save">Save</button> <button id="save-all">Save all</button> <button id="discard">Discard</button></p>
+<button id="save">Save</button> <button id="save-all">Save all</button> <button id="discard">Discard</button></div>
 <div id="files"></div><output id="file-status" role="status"></output></aside>
-<article><section id="output"><div><strong>Output</strong> <span class="audition-modes" role="group" aria-label="Output view"><button id="waveform" aria-pressed="true">Waveform</button><button id="spectrum" aria-pressed="false">Spectrum</button></span></div>
-<canvas id="output-plot" aria-label="Output waveform"></canvas></section><nav id="top-tabs" aria-label="Instrument panels"></nav>
+<article><nav id="top-tabs" aria-label="Instrument panels"></nav>
+<section id="setting" hidden><label><input type="checkbox" id="protect-presets" checked> Write preset edits only to /presets/ch1.json</label></section>
 <section id="mixer" hidden><label>MEA8000 volume <input type="range" id="volume" min="0" max="480" value="100"> <output id="volume-value">100%</output></label></section>
-<nav id="bottom-tabs" aria-label="Performance panels"></nav><section id="code" hidden><button id="run">Run</button> <button id="apply" disabled>Apply</button> <button id="stop" disabled>Stop</button> <output id="code-status">Idle</output>
-<p id="code-path"></p><div id="editor"></div><textarea id="source" aria-label="JavaScript" spellcheck="false"></textarea><small id="editor-note"></small><output id="code-log"></output></section>
-<section id="instrument"><label>Preset <select id="presets"></select></label> <button id="save-as">Save preset as…</button><h2>Speech frames</h2><div id="timeline"></div><svg id="plot" viewBox="0 0 700 96" role="img" aria-label="Pitch, amplitude and first two formant frequencies over time"></svg>
+<nav id="bottom-tabs" aria-label="Performance panels"></nav><section id="code" hidden><div class="code-toolbar"><button id="run">Run</button> <button id="apply" disabled>Apply</button> <button id="stop" disabled>Stop</button> <output id="code-status">Idle</output>
+<span id="code-path"></span></div><pre id="file-preview" hidden></pre><div id="script-body"><div id="editor"></div><textarea id="source" aria-label="JavaScript" spellcheck="false"></textarea><small id="editor-note"></small></div><output id="code-log"></output></section>
+<section id="instrument"><div id="output"><div><strong>Output</strong> <span class="audition-modes" role="group" aria-label="Output view"><button id="waveform" aria-pressed="true">Waveform</button><button id="spectrum" aria-pressed="false">Spectrum</button></span></div>
+<canvas id="output-plot" aria-label="Output waveform"></canvas></div>
+<label>Preset <select id="presets"></select></label> <button id="save-as">Save preset as…</button><h2>Speech frames</h2><div id="timeline"></div><svg id="plot" viewBox="0 0 700 96" role="img" aria-label="Pitch, amplitude and first two formant frequencies over time"></svg>
 <small><b>Amplitude</b> · <i>F1</i> · <em>F2</em> · <span>Pitch</span></small>
 <p><button id="earlier">← Earlier</button> <button id="later">Later →</button> <button id="add">Duplicate frame</button> <button id="del">Delete frame</button></p>
 <label>Formant pad · F1 ↑ / F2 → · Numbers mark frame starting positions.</label><canvas id="pad" width="480" height="100" aria-label="Set first and second formants. The same values are available in the selectors below."></canvas><div id="fields"></div><nav class="byte-modes" aria-label="Frame byte source"><button id="bytes-edit" aria-pressed="true">Edit</button><button id="bytes-live" aria-pressed="false">Live</button></nav>

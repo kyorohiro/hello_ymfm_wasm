@@ -19,7 +19,7 @@ A preset stores version 1, its initial pitch byte and an array of four-byte fram
 
 Synth mode pairs the MEA8000 / Mixer row with a separate Keyboard / Code row.
 Code mode puts Code, MEA8000, Mixer and Keyboard in one row. Changing panels
-keeps live loops running. Mixer adjusts the chip output from 0 to 480 percent.
+keeps live loops running. Mixer sets the chip level and the header Master sets the final output level. Each ranges from 0 to 480 percent and starts at 100 percent. Selecting a preset in Files updates the visible instrument panel. An open Code panel shows its JSON as a read-only preview. Selecting a script returns to the editor.
 
 The hamburger menu exports a .cassette.zip with the saved presets and scripts
 at their Files paths. Import restores the working drafts, Auto apply setting,
@@ -123,3 +123,9 @@ recorded speaker's values in Table 3 of [Kitamura et al. (2009)](https://doi.org
 F4 is fixed at 3500 Hz. Bandwidth, excitation, level, timing and consonant
 transitions are original synthesis estimates. Nasals and voiced frication
 are especially approximate. Listening-based identification is still unverified.
+
+Setting → **Write preset edits only to /presets/ch1.json** is enabled by default.
+Select any preset to audition it. The first edit (including a change of saved
+pitch) switches the editor to the CH1 working copy. Auto apply, Save and Discard
+operate on that copy. To tune a library file directly, clear the checkbox and
+select that file. This browser preference also applies to imported cassettes.

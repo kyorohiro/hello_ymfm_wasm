@@ -4,13 +4,13 @@ import {createVirtualFileWorkspace} from '../js/tetorica_virtual_files/workspace
 import {validatePreset} from './project.js';
 
 // Accepted files stay directly editable in the ZIP. Metadata only adds working-copy differences.
-export function exportCassette(workspace,instrument,script,volume) {
+export function exportCassette(workspace,instrument,script,volume,masterVolume=100) {
   const {working,saved,autoSave}=workspace.snapshot();
   const baseline=new Map(saved.files.map(f=>[f.path,f.data]));
   const edits=working.files.filter(f=>baseline.get(f.path)!==f.data);
   const deleted=saved.files.filter(f=>!workspace.working.has(f.path)).map(f=>f.path);
   return createPlaygroundCassetteZip(saved.files,{directories:saved.directories,metadata:{
-    mea8000:{version:1,autoSave,instrument,script,volume,edits,deleted,directories:working.directories}
+    mea8000:{version:1,autoSave,instrument,script,volume,masterVolume,edits,deleted,directories:working.directories}
   }});
 }
 
@@ -19,6 +19,7 @@ export async function importCassette(bytes) {
   const meta=archive.metadata.mea8000;
   if (meta?.version!==1 || typeof meta.autoSave!=='boolean' || !Array.isArray(meta.edits) ||
       !Array.isArray(meta.deleted) || !Array.isArray(meta.directories) ||
+      (meta.masterVolume!==undefined && (!Number.isInteger(meta.masterVolume)||meta.masterVolume<0||meta.masterVolume>480)) ||
       !Number.isInteger(meta.volume) || meta.volume<0 || meta.volume>480)
     throw Error('Choose a Tetorica MEA8000 cassette.');
   function checkFile(path,text) {
@@ -50,5 +51,5 @@ export async function importCassette(bytes) {
   if (!workspace.saved.has('/index.js') || !workspace.working.has('/index.js') ||
       !working.has(meta.instrument)||!meta.instrument.endsWith('.json') ||
       !working.has(meta.script)||!meta.script.endsWith('.js')) throw Error('Missing cassette instrument or script.');
-  return {snapshot:workspace.snapshot(), instrument:meta.instrument, script:meta.script, volume:meta.volume};
+  return {snapshot:workspace.snapshot(), instrument:meta.instrument, script:meta.script, volume:meta.volume, masterVolume:meta.masterVolume??100};
 }

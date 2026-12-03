@@ -6,7 +6,7 @@ import { setupKeyboard } from './keyboard.js';
 import { setupByteEditor } from './byte-editor.js';
 import { setupLiveFrames } from './live-frames.js';
 import { setupCode } from './code.js';
-import { factoryWorkspace, loadProject, starter, validatePreset } from './project.js';
+import { channelPreset, defaultMixerVolume, factoryWorkspace, loadProject, starter, validatePreset } from './project.js';
 import { renderFileTree } from '../playground/playground_file_tree.js';
 import { installSpuFileContextMenu } from '../synth-spu/file_context_menu.js';
 import { transferVirtualFiles } from '../js/tetorica_virtual_files/filesystem.js';
@@ -26,7 +26,16 @@ try {
 const workspace = project.workspace;
 const fs = workspace.working;
 let current, activeFile, frames, selected, context, loading, node, held, activeButton;
-let gain;
+let gain, masterGain;
+let masterVolume=project.masterVolume;
+function setMaster(value) {
+  masterVolume=value;
+  el('master-volume').value=value;
+  el('master-value').textContent=value+'%';
+  masterGain?.gain.setTargetAtTime(value/100,context.currentTime,0.01);
+}
+setMaster(masterVolume);
+el('master-volume').oninput=()=>{setMaster(el('master-volume').valueAsNumber);persist();};
 let volume=project.volume;
 function setVolume(value) {
   volume=value;
@@ -86,8 +95,10 @@ function audio() {
     node = new AudioWorkletNode(context,'mea-voice',{outputChannelCount:[1]});
     gain=context.createGain();
     gain.gain.value=volume/100;
-    node.connect(gain).connect(context.destination);
-    monitor.connect(context,[gain]);
+    masterGain=context.createGain();
+    masterGain.gain.value=masterVolume/100;
+    node.connect(gain).connect(masterGain).connect(context.destination);
+    monitor.connect(context,[masterGain]);
     node.port.onmessage = ({data}) => {
       if(data.sequence!==sequence) return;
       playing=data.index<0?-1:frameOffset+data.index;
@@ -112,10 +123,11 @@ async function press(id,pitch,label,button) {
     await audio();
     if (held!==id) return;
     startVoice(id,pitch,auditionBytes(),button);
+    const pitchChanged=current.pitch!==pitch;
     current.pitch=pitch;
     showPitch();
     draw();
-    writePreset();
+    if(pitchChanged) writePreset();
     el('status').textContent=label+' · Initial pitch '+pitch*2+' Hz';
   } catch(error) { el('status').textContent=error.message; }
 }
@@ -317,11 +329,25 @@ function showPitch() {
 }
 function currentPreset() { return {version:1,pitch:current.pitch,frames:bytes()}; }
 function writePreset() {
-  fs.writeText(activeFile,JSON.stringify(currentPreset()));
+  const path=project.protectPresets?channelPreset:activeFile;
+  const switched=path!==activeFile;
+  if(switched && !fs.has(path) && !workspace.saved.has(path) && !workspace.autoSave) {
+    // Older cassettes can lack CH1. Give its first draft a baseline for Discard.
+    fs.writeText(path,fs.get(activeFile).data);
+    workspace.save(path);
+  }
+  activeFile=path;
+  if(switched) {
+    pickedPath=path;
+    if(previewPath && !el('code').hidden) previewPath=path;
+  }
+  fs.writeText(path,JSON.stringify(currentPreset()));
+  if(switched) {persist();renderLayout();}
+
 }
 function report(message) { el('file-status').textContent=message; }
 function persist() {
-  try { project.persist(activeFile,volume); } catch(error) { report('Browser storage: '+error.message); }
+  try { project.persist(activeFile,volume,undefined,masterVolume); } catch(error) { report('Browser storage: '+error.message); }
 }
 function selectPreset(path,saveSelection=true,frameIndex=0) {
   const data=validatePreset(JSON.parse(fs.get(path).data));
@@ -336,7 +362,8 @@ function selectPreset(path,saveSelection=true,frameIndex=0) {
 }
 const expanded=new Map([['/presets',true]]);
 let mode='synth', upper='instrument', lower='keyboard', single='code', fileKind='instrument';
-function selection() { return fileKind==='code'?code.path:activeFile; }
+let previewPath, pickedPath;
+function selection() { return pickedPath ?? (fileKind==='code'?(previewPath??code.path):activeFile); }
 function listFiles() {
   const entries=fs.list();
   renderFileTree(el('files'),entries,{expanded,selectedPath:selection(),onOpen:openFile});
@@ -357,7 +384,7 @@ function toggleFiles(show) {
   el('sidebar').hidden=!show;
   el('toggle-files').setAttribute('aria-pressed',show);
 }
-const labels={instrument:'MEA8000',mixer:'Mixer',keyboard:'Keyboard',code:'Code'};
+const labels={instrument:'MEA8000',mixer:'Mixer',keyboard:'Keyboard',code:'Code',setting:'Setting'};
 function tabs(root,panels,selected,choose) {
   root.hidden=!panels.length;
   root.replaceChildren(...panels.map(id=>{
@@ -365,32 +392,42 @@ function tabs(root,panels,selected,choose) {
     button.textContent=labels[id];
     button.setAttribute('aria-controls',id);
     button.setAttribute('aria-pressed',id===selected);
-    button.onclick=()=>{choose(id);if(id==='code'||id==='instrument') fileKind=id;renderLayout();};
+    button.onclick=()=>{pickedPath=undefined;choose(id);if(id==='code'||id==='instrument') fileKind=id;renderLayout();};
     return button;
   }));
 }
 function renderLayout() {
   const one=mode==='code';
   document.querySelector('article').dataset.mode=mode;
-  tabs(el('top-tabs'),one?['code','instrument','mixer','keyboard']:['instrument','mixer'],
+  document.documentElement.classList.toggle('code-mode',one);
+  tabs(el('top-tabs'),one?['code','instrument','mixer','keyboard','setting']:['instrument','mixer','setting'],
     one?single:upper,id=>{if(one) single=id; else upper=id;});
   tabs(el('bottom-tabs'),one?[]:['keyboard','code'],lower,id=>{lower=id;});
   for(const id of Object.keys(labels)) el(id).hidden=one?id!==single:id!==upper&&id!==lower;
   el('synth-mode').setAttribute('aria-pressed',!one);
   el('code-mode').setAttribute('aria-pressed',one);
-  if(!el('code').hidden) code.show();
+  if(previewPath && !fs.has(previewPath)) previewPath=undefined;
+  el('script-body').hidden=!!previewPath;
+  el('file-preview').hidden=!previewPath;
+  el('run').hidden=el('apply').hidden=!!previewPath;
+  el('code-path').title=el('code-path').textContent=previewPath??code.path;
+  if(previewPath) {
+    const text=fs.get(previewPath).data;
+    el('file-preview').textContent=previewPath.endsWith('.json')?JSON.stringify(JSON.parse(text),null,2):text;
+  } else if(!el('code').hidden) code.show();
   liveFrames.schedule();
   listFiles();
 }
 function setMode(isCode) {
   mode=isCode?'code':'synth';
+  pickedPath=undefined;
   if(isCode) {single='code';toggleFiles(true);}
   fileKind=isCode?'code':upper==='instrument'?'instrument':fileKind;
   renderLayout();
 }
 function openFile(path,frameIndex=0) {
   try {
-    if(path.endsWith('.md')) {
+    if(path.endsWith('.md') && el('code').hidden) {
       const dialog=el('readme');
       const body=dialog.querySelector('pre');
       body.replaceChildren();
@@ -410,15 +447,19 @@ function openFile(path,frameIndex=0) {
       return;
     }
     if (path.endsWith('.js')) {
+      previewPath=undefined;
       code.open(path);
       el('code-path').textContent=path;
       fileKind='code';
       if(mode==='code') single='code'; else lower='code';
     } else {
-      selectPreset(path,true,frameIndex);
-      fileKind='instrument';
-      if(mode==='code') single='instrument'; else upper='instrument';
+      if(path.endsWith('.json') && !el('instrument').hidden) {
+        selectPreset(path,true,frameIndex);
+        fileKind='instrument';
+      }
+      if(!el('code').hidden) previewPath=path;
     }
+    pickedPath=path;
     renderLayout();
   } catch(error) { report(error.message); }
 }
@@ -455,6 +496,11 @@ const code=setupCode({workspace,audio,now:()=>context?.currentTime??0,currentPre
   start:(pitch,raw)=>{startVoice('code',pitch,raw);el('status').textContent='Code · '+pitch*2+' Hz';},
   update:raw=>{if(held==='code') sendFrames(raw);},
   stop:immediate=>release('code',immediate),openFile});
+el('protect-presets').checked=project.protectPresets;
+el('protect-presets').onchange=()=>{
+  project.protectPresets=el('protect-presets').checked;
+  persist();
+};
 el('auto').onchange=()=>workspace.setAutoSave(el('auto').checked);
 el('save').onclick=()=>workspace.save(selection());
 el('save-all').onclick=()=>workspace.saveAll();
@@ -475,8 +521,11 @@ installSpuFileContextMenu({root:el('files'),onError:error=>report(error.message)
     if(action==='delete') {
       if(!confirm('Delete '+path+'?')) return;
       if(path===code.path) openFile('/index.js');
-      if(path===activeFile) openFile(fs.list().find(f=>f.path.endsWith('.json')&&f.path!==path).path);
+      if(path===activeFile) selectPreset(fs.list().find(f=>f.path.endsWith('.json')&&f.path!==path).path);
+      if(path===previewPath) previewPath=undefined;
+      if(path===pickedPath) pickedPath=undefined;
       fs.delete(path);
+      renderLayout();
       if(workspace.saved.has(path)) workspace.save(path);
       return;
     }
@@ -559,12 +608,14 @@ async function replaceCassette(record) {
     await code.stop();
     release();
     clearTimeout(savedPitchTimer);
-    project.persist(record.instrument,record.volume,record.snapshot);
+    project.persist(record.instrument,record.volume,record.snapshot,record.masterVolume);
     restoring=true;
     workspace.restore(record.snapshot);
     code.resetPreset();
     liveFrames.clear();
     setVolume(record.volume);
+    setMaster(record.masterVolume);
+    previewPath=undefined;
     selectPreset(record.instrument,false);
     code.open(record.script);
     el('code-path').textContent=record.script;
@@ -579,10 +630,10 @@ async function replaceCassette(record) {
 }
 function cassetteError(error) { toggleFiles(true); report(error.message); }
 el('new-cassette').onclick=()=>replaceCassette({snapshot:factoryWorkspace().snapshot(),
-  instrument:'/presets/あ.json',script:'/index.js',volume:100}).catch(cassetteError);
+  instrument:'/presets/あ.json',script:'/index.js',volume:defaultMixerVolume,masterVolume:100}).catch(cassetteError);
 el('export-cassette').onclick=()=>{
   try {
-    const zip=exportCassette(workspace,activeFile,code.path,volume);
+    const zip=exportCassette(workspace,activeFile,code.path,volume,masterVolume);
     const url=URL.createObjectURL(new Blob([zip],{type:'application/zip'}));
     const a=document.createElement('a');
     a.href=url;a.download='tetorica-mea8000.cassette.zip';a.click();

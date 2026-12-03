@@ -4,6 +4,8 @@ import { presets, pack } from './frames.js';
 
 import { japanesePresetFiles, japaneseReadme } from './japanese-presets.js';
 
+export const defaultMixerVolume=100;
+
 export const starter = `const speech = await useSoundChip("mea8000");
 liveLoop("voice", async () => {
   speech.noteOn(CH1, "C3", speech.selectedPreset());
@@ -100,23 +102,28 @@ export function validatePreset(data) {
   return data;
 }
 
+export const channelPreset='/presets/ch1.json';
+
 export function factoryWorkspace() {
   const entries = [{path:'/index.js',data:starter},{path:'/examples/noise-length.js',data:noiseExample},...factoryExamples.map(({path,data})=>({path,data}))];
   for (const [name, frames] of Object.entries(presets)) {
     entries.push({path:'/presets/'+name+'.json',data:JSON.stringify({version:1,pitch:65,frames:frames.map(pack)})});
   }
+  entries.push({path:channelPreset,data:JSON.stringify({version:1,pitch:65,frames:presets['あ'].map(pack)})});
   return createVirtualFileWorkspace([...entries,...japanesePresetFiles(),japaneseReadme]);
 }
 
 export function loadProject(storage) {
   const key = 'tetorica.mea8000.project.v1';
   const workspace = factoryWorkspace();
-  let volume=100;
+  let volume=defaultMixerVolume, masterVolume=100;
+  let protectPresets=true;
   let previous = storage.getItem(key);
   let instrument = '/presets/あ.json';
   if (previous) {
     const record = JSON.parse(previous);
     workspace.restore(record.workspace);
+    protectPresets=record.protectPresets!==false;
     // Update only the original two factory frames, keeping the audition pitch.
     const path='/presets/さ.json';
     const file=workspace.working.get(path);
@@ -164,6 +171,7 @@ export function loadProject(storage) {
       workspace.working.writeText(japaneseReadme.path,japaneseReadme.data);
       workspace.save(japaneseReadme.path);
     }
+    if(Number.isInteger(record.masterVolume) && record.masterVolume>=0 && record.masterVolume<=480) masterVolume=record.masterVolume;
     instrument = record.instrument;
     if (Number.isInteger(record.volume) && record.volume>=0 && record.volume<=480) volume=record.volume;
   } else {
@@ -175,9 +183,9 @@ export function loadProject(storage) {
       if (storage.getItem('tetorica.mea8000.selection') === name) instrument = path;
     }
   }
-  return { workspace, instrument, volume, persist(instrument,volume=100,snapshot=workspace.snapshot()) {
+  return { workspace, instrument, volume, masterVolume, protectPresets, persist(instrument,volume=defaultMixerVolume,snapshot=workspace.snapshot(),master=100) {
     if (storage.getItem(key)!==previous) throw Error('Another tab saved this project. Reload to use its changes.');
-    const next=JSON.stringify({workspace:snapshot,instrument,volume,factoryRevision:8});
+    const next=JSON.stringify({workspace:snapshot,instrument,volume,masterVolume:master,protectPresets:this.protectPresets,factoryRevision:8});
     storage.setItem(key,next);
     previous=next;
   }};

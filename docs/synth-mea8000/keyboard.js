@@ -41,12 +41,22 @@ export function setupKeyboard(press, release) {
   }
   el('octave').append(createParamControl({label:'Octave',min:-2,max:2,step:1,value:0,
     onChange:value=>{octave=value;render();}}).element);
+  const volumeBars='#master-volume, #volume';
+  for(const bar of document.querySelectorAll(volumeBars)) {
+    // Let native range dragging finish, then return arrow keys to the fretboard.
+    const releaseFocus=()=>bar.blur();
+    bar.addEventListener('pointerup',releaseFocus);
+    bar.addEventListener('pointercancel',releaseFocus);
+    bar.addEventListener('click',event=>{if(event.detail>0) releaseFocus();});
+  }
   window.addEventListener('keydown',e=>{
     if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey ||
-        e.target.closest?.('input,select,textarea,.monaco-editor,[contenteditable],dialog[open]')) return;
+        e.target.closest?.('select,textarea,.monaco-editor,[contenteditable],dialog[open]')) return;
+    const volumeBar=e.target.matches?.(volumeBars);
+    if(e.target.closest?.('input') && !volumeBar) return;
     const key=e.key.toLowerCase();
     if (key.startsWith('arrow')) {
-      if (e.target.closest?.('button,[role=slider]')) return;
+      if (volumeBar || e.target.closest?.('button,[role=slider]')) return;
       e.preventDefault();
       if (key==='arrowup'||key==='arrowdown') shiftStringWindowIndex(state,key==='arrowup'?1:-1);
       else setFretPosition(state,Math.min(24,state.horizontalFretPosition+(key==='arrowright'?1:-1)));
