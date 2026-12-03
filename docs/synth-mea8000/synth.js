@@ -1,17 +1,24 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import { frequencies, bandwidths, levels, durations, presets, pack, unpack, editableFrame } from './frames.js';
+import { frequencies, bandwidths, levels, durations, pack, unpack, editableFrame } from './frames.js';
+import { setupKeyboard } from './keyboard.js';
+import { setupCode } from './code.js';
+import { loadProject, starter, validatePreset } from './project.js';
+import { renderFileTree } from '../playground/playground_file_tree.js';
+import { installSpuFileContextMenu } from '../synth-spu/file_context_menu.js';
+import { transferVirtualFiles } from '../js/tetorica_virtual_files/filesystem.js';
+
 const el = id => document.getElementById(id);
-const keyboard = 'asdfghjk';
-const notes = [48,50,52,53,55,57,59,60];
-const names = ['C3','D3','E3','F3','G3','A3','B3','C4'];
-const patches = new Map(Object.entries(presets).map(([name, source]) => [
-  name, { frames: source.map(frame => structuredClone(frame)), pitch: 65 }
-]));
-const filePrefix = 'tetorica.mea8000.file/';
-const selectionKey = 'tetorica.mea8000.selection';
-let current;
-let activeFile;
-let frames, selected, context, loading, node, held;
+let project;
+try {
+  project=loadProject(localStorage);
+} catch(error) {
+  report('Could not open browser storage. Edits are temporary. '+error.message);
+  const temporary=new Map();
+  project=loadProject({getItem:key=>temporary.get(key)??null,setItem:(key,value)=>temporary.set(key,value)});
+}
+const workspace = project.workspace;
+const fs = workspace.working;
+let current, activeFile, frames, selected, context, loading, node, held, activeButton;
 let playing = -1;
 let initialPitch = 130;
 const bytes = () => frames.map(pack);
@@ -27,25 +34,35 @@ function audio() {
   }).catch(error => { loading = undefined; throw error; });
   return Promise.all([loading, context.resume()]);
 }
-async function press(i) {
-  held = i;
+function startVoice(owner,pitch,raw,button) {
+  activeButton?.removeAttribute('aria-pressed');
+  held=owner;
+  activeButton=button;
+  button?.setAttribute('aria-pressed','true');
+  node.port.postMessage({frames:raw,pitch});
+}
+async function press(id,pitch,label,button) {
+  held=id;
   try {
     await audio();
-    if (held !== i) return;
-    const pitch = i === -1 ? current.pitch : Math.round(440 * 2**((notes[i]-69)/12)/2);
-    node.port.postMessage({frames:bytes(),pitch});
-    for (const [index,button] of Array.from(el('keys').children).entries()) button.setAttribute('aria-pressed',index===i);
-    current.pitch = pitch;
+    if (held!==id) return;
+    startVoice(id,pitch,bytes(),button);
+    current.pitch=pitch;
     showPitch();
     draw();
-    el('status').textContent = (names[i] ?? 'Preset') + ' · Initial pitch ' + pitch*2 + ' Hz';
-  } catch(error) { el('status').textContent = error.message; }
+    writePreset();
+    el('status').textContent=label+' · Initial pitch '+pitch*2+' Hz';
+  } catch(error) { el('status').textContent=error.message; }
 }
-function release(i) {
-  if (i !== held) return;
-  held = undefined;
+function release(owner=held) {
+  if (owner!==held) return;
+  held=undefined;
   node?.port.postMessage({stop:true});
-  for (const button of el('keys').children) button.setAttribute('aria-pressed','false');
+  activeButton?.removeAttribute('aria-pressed');
+  activeButton=undefined;
+}
+function updateVoice() {
+  if (held!=='code') node?.port.postMessage({frames:bytes()});
 }
 function draw() {
   const decoded = bytes().map(unpack);
@@ -102,7 +119,8 @@ function refresh() {
   el('del').disabled = frames.length===1;
 }
 function changed() {
-  node?.port.postMessage({frames:bytes()});
+  updateVoice();
+  writePreset();
   refresh();
 }
 function render() {
@@ -137,7 +155,8 @@ function movePad(event) {
   const f = frames[selected];
   f.f2 = quantize((event.clientX-bounds.left)/bounds.width);
   f.f1 = quantize(1-(event.clientY-bounds.top)/bounds.height);
-  node?.port.postMessage({frames:bytes()});
+  updateVoice();
+  writePreset();
   render();
 }
 el('pad').onpointerdown = event => {
@@ -151,74 +170,130 @@ function showPitch() {
   initialPitch = current.pitch*2;
   el('pitch').textContent = initialPitch + ' Hz';
 }
-function showPatch(patch, name) {
-  release(held);
-  current = patch;
-  activeFile = name;
-  frames = patch.frames;
-  selected = 0;
+function currentPreset() { return {version:1,pitch:current.pitch,frames:bytes()}; }
+function writePreset() {
+  fs.writeText(activeFile,JSON.stringify(currentPreset()));
+}
+function report(message) { el('file-status').textContent=message; }
+function persist() {
+  try { project.persist(activeFile); } catch(error) { report('Browser storage: '+error.message); }
+}
+function selectPreset(path) {
+  const data=validatePreset(JSON.parse(fs.get(path).data));
+  release();
+  current={pitch:data.pitch};
+  activeFile=path;
+  frames=data.frames.map(editableFrame);
+  selected=0;
   showPitch();
-  el('filename').value = name ?? '';
-  el('save').disabled = !name;
   render();
+  persist();
 }
-function report(message) { el('file-status').textContent = message; }
+const expanded=new Map([['/presets',true]]);
+function inCode() { return !el('code').hidden; }
+function selection() { return inCode()?code.path:activeFile; }
 function listFiles() {
-  el('files').replaceChildren();
-  for (const key of Object.keys(localStorage).filter(key=>key.startsWith(filePrefix)).sort()) {
-    const name = key.slice(filePrefix.length);
-    const button = document.createElement('button');
-    button.textContent = name;
-    button.setAttribute('aria-pressed',name===activeFile);
-    button.onclick = () => openFile(name);
-    el('files').append(button);
+  const entries=fs.list();
+  renderFileTree(el('files'),entries,{expanded,selectedPath:selection(),onOpen:openFile});
+  const dirty=new Set(workspace.getDirtyPaths());
+  for(const row of el('files').querySelectorAll('[data-file-path]')) {
+    const path=row.dataset.filePath;
+    if ([...dirty].some(p=>p===path || p.startsWith(path+'/'))) row.textContent+=' *';
   }
+  const options=entries.filter(e=>e.path.endsWith('.json'));
+  el('presets').replaceChildren(...options.map(e=>new Option(e.path.replace(/^\/presets\//,'').replace(/\.json$/,''),e.path)));
+  el('presets').value=activeFile;
+  el('auto').checked=workspace.autoSave;
+  el('save').disabled=!dirty.has(selection());
+  el('save-all').disabled=!dirty.size;
+  el('discard').disabled=!dirty.has(selection());
 }
-function openFile(name) {
+function toggleFiles(show) {
+  el('sidebar').hidden=!show;
+  el('toggle-files').setAttribute('aria-pressed',show);
+}
+function setMode(isCode) {
+  el('code').hidden=!isCode;
+  el('instrument').hidden=isCode;
+  el('synth-mode').setAttribute('aria-pressed',!isCode);
+  el('code-mode').setAttribute('aria-pressed',isCode);
+  if(isCode) { toggleFiles(true); code.show(); }
+  listFiles();
+}
+function openFile(path) {
   try {
-    const data = JSON.parse(localStorage.getItem(filePrefix+name));
-    const byte = n => Number.isInteger(n) && n>=0 && n<=255;
-    if (data?.version!==1 || !byte(data.pitch) || !Array.isArray(data.frames) || !data.frames.length ||
-      !data.frames.every(row=>Array.isArray(row) && row.length===4 && row.every(byte))) {
-      throw new Error('Invalid preset file');
+    if (path.endsWith('.js')) {
+      code.open(path);
+      el('code-path').textContent=path;
+      setMode(true);
+    } else { selectPreset(path); setMode(false); }
+  } catch(error) { report(error.message); }
+}
+function requestPath(folder,name,extension) {
+  const answer=window.prompt('File name',name);
+  if(!answer?.trim()) return;
+  const leaf=answer.trim();
+  if(leaf.includes('/') || leaf==='.' || leaf==='..') throw Error('Enter a file name without slashes.');
+  const path=folder+leaf+(leaf.endsWith(extension)?'':extension);
+  if(fs.has(path)) throw Error('Name already in use.');
+  return path;
+}
+function newFile(script,folder=script?'/':'/presets/') {
+  try {
+    const path=requestPath(folder,script?'untitled.js':'voice.json',script?'.js':'.json');
+    if(!path) return;
+    fs.writeText(path,script?starter:JSON.stringify(currentPreset()));
+    workspace.save(path);
+    openFile(path);
+  } catch(error) { report(error.message); }
+}
+const code=setupCode({workspace,audio,now:()=>context?.currentTime??0,currentPreset,
+  start:(pitch,raw)=>{startVoice('code',pitch,raw);el('status').textContent='Code · '+pitch*2+' Hz';},
+  stop:()=>release('code'),openFile});
+el('auto').onchange=()=>workspace.setAutoSave(el('auto').checked);
+el('save').onclick=()=>workspace.save(selection());
+el('save-all').onclick=()=>workspace.saveAll();
+el('discard').onclick=()=>{const path=selection();workspace.discard(path);openFile(path);};
+el('new-js').onclick=()=>newFile(true);
+el('save-as').onclick=()=>newFile(false);
+el('toggle-files').onclick=()=>toggleFiles(el('sidebar').hidden);
+el('synth-mode').onclick=()=>setMode(false);
+el('code-mode').onclick=()=>setMode(true);
+el('presets').onchange=()=>{openFile(el('presets').value);el('presets').blur();};
+installSpuFileContextMenu({root:el('files'),onError:error=>report(error.message),
+  getActions:path=>fs.has(path)?[{id:'open',label:'Open'},{id:'duplicate',label:'Duplicate…'},
+    {id:'rename',label:'Rename…',disabled:path==='/index.js'},
+    {id:'delete',label:'Delete…',disabled:path==='/index.js'||(path.endsWith('.json') && fs.list().filter(f=>f.path.endsWith('.json')).length===1)}]:
+    [{id:'new',label:'New script…'},{id:'preset',label:'Save preset here…'}],
+  onAction:(action,path)=>{
+    if(action==='new'||action==='preset') return newFile(action==='new',path==='/'?'/':path+'/');
+    if(action==='delete') {
+      if(!confirm('Delete '+path+'?')) return;
+      if(path===code.path) openFile('/index.js');
+      if(path===activeFile) openFile(fs.list().find(f=>f.path.endsWith('.json')&&f.path!==path).path);
+      fs.delete(path);
+      if(workspace.saved.has(path)) workspace.save(path);
+      return;
     }
-    showPatch({pitch:data.pitch, frames:data.frames.map(editableFrame)},name);
-    el('presets').selectedIndex = -1;
-    listFiles();
-    localStorage.setItem(selectionKey,name);
-    report('Opened '+name);
-  } catch (error) { report(error.message); }
-}
-function saveFile(name, asNew) {
-  try {
-    if (!name) throw new Error('Enter a file name.');
-    if (asNew && localStorage.getItem(filePrefix+name)!==null) throw new Error('Name already in use.');
-    localStorage.setItem(filePrefix+name,JSON.stringify({version:1,pitch:current.pitch,frames:bytes()}));
-    openFile(name);
-  } catch (error) { report(error.message); }
-}
-el('save-form').onsubmit = event => {
-  event.preventDefault();
-  saveFile(el('filename').value.trim(),true);
-};
-el('save').onclick = () => saveFile(activeFile,false);
-el('original-pitch').onclick = () => {
-  release(held);
-  press(-1);
+    if(action==='open') return openFile(path);
+    const slash=path.lastIndexOf('/')+1;
+    const ext=path.endsWith('.js')?'.js':'.json';
+    const leaf=path.slice(slash,-ext.length);
+    const dest=requestPath(path.slice(0,slash),leaf+(action==='duplicate'?' copy':'')+ext,ext);
+    if(!dest) return;
+    transferVirtualFiles(fs,path,dest,{copy:action==='duplicate'});
+    if(action==='rename' && workspace.saved.has(path)) workspace.saveMany([path,dest]);
+    else workspace.save(dest);
+    if(action==='rename' && activeFile===path) selectPreset(dest);
+    openFile(dest);
+  }});
+el('original-pitch').onclick=()=>{
+  release();
+  press('preview',current.pitch,'Preset');
   clearTimeout(savedPitchTimer);
-  savedPitchTimer = setTimeout(()=>release(-1),frames.reduce((sum,f)=>sum+durations[f.duration],0)+400);
+  savedPitchTimer=setTimeout(()=>release('preview'),frames.reduce((sum,f)=>sum+durations[f.duration],0)+400);
 };
 let savedPitchTimer;
-for (const key of patches.keys()) el('presets').add(new Option(key));
-function switchPreset() {
-  showPatch(patches.get(el('presets').value),null);
-  try {
-    localStorage.removeItem(selectionKey);
-    listFiles();
-    report('');
-  } catch (error) { report(error.message); }
-}
-el('presets').onchange = () => { switchPreset(); el('presets').blur(); };
 function moveFrame(step) {
   const to = selected + step;
   if (to < 0 || to >= frames.length) return;
@@ -228,7 +303,8 @@ function moveFrame(step) {
   frameListChanged();
 }
 function frameListChanged() {
-  node?.port.postMessage({frames:bytes()});
+  updateVoice();
+  writePreset();
   render();
 }
 el('earlier').onclick = () => moveFrame(-1);
@@ -243,29 +319,19 @@ el('del').onclick = () => {
   selected=Math.min(selected,frames.length-1);
   frameListChanged();
 };
-for (let i=0;i<notes.length;i++) {
-  const button = document.createElement('button');
-  button.textContent = names[i]+' · '+keyboard[i].toUpperCase();
-  button.onpointerdown = event => { button.setPointerCapture(event.pointerId); press(i); };
-  button.onlostpointercapture = () => release(i);
-  button.onclick = event => {
-    if (event.detail===0) { press(i); setTimeout(()=>release(i),400); }
-  };
-  el('keys').append(button);
-}
-window.addEventListener('keydown',event => {
-  if (event.ctrlKey||event.metaKey||event.altKey||event.target.closest('select,input,textarea')) return;
-  const i = keyboard.indexOf(event.key.toLowerCase());
-  if (i>=0 && !event.repeat) { release(held); press(i); }
-});
-window.addEventListener('keyup',event=>{
-  const i = keyboard.indexOf(event.key.toLowerCase());
-  if (i>=0) release(i);
-});
-window.addEventListener('blur',()=>release(held));
-showPatch(patches.values().next().value,null);
+code.open('/index.js');
+el('code-path').textContent='/index.js';
 try {
-  listFiles();
-  const last = localStorage.getItem(selectionKey);
-  if (last && localStorage.getItem(filePrefix+last)) openFile(last);
-} catch (error) { report(error.message); }
+  selectPreset(project.instrument);
+} catch(error) {
+  report('Could not restore the selected voice. '+error.message);
+  const valid=fs.list().find(file=>{
+    if (!file.path.endsWith('.json')) return false;
+    try { validatePreset(JSON.parse(file.data)); return true; } catch { return false; }
+  });
+  if (!valid) throw error;
+  selectPreset(valid.path);
+}
+workspace.onDidChange(()=>{persist();listFiles();});
+listFiles();
+setupKeyboard(press,release);

@@ -1,18 +1,32 @@
 # Tetorica MEA8000 Synth
 
 Serve the repository's docs directory over localhost and open /synth-mea8000/.
-Hold A–K (or a screen key) to audition a single voice. Select a frame to edit its
-target values. Earlier and Later move the selected frame by one position. Duplicate inserts a copy after it, and Delete removes it. Changes take
-effect when the renderer next enters that frame. Retrigger to hear an edited onset.
-Use Files → Save as… to keep a named voice in this browser. Save updates the
-open file. Reloading opens the last selected file. Factory presets keep their
-own drafts during the session. Each saved JSON record contains version 1, the
-last auditioned initial pitch byte (65 by default), and the ordered array of
-four-byte frames. Play saved pitch auditions that byte directly; the A–K keys
-choose a new initial pitch. Browser storage is scoped to the site's origin.
+Keyboard shares the FM2612 Guitar, Bass and Ukulele fretboard. Select strings,
+fret position and octave, or use Left/Right for the fret and Up/Down for the
+string window. Play using a physical key or pointer. Out-of-range initial pitch
+bytes are disabled. One hardware voice is shared by Keyboard and Code; the
+most recent trigger takes the voice. Play saved pitch uses the preset byte.
+
+Select a speech frame to edit it. Earlier/Later move it, Duplicate inserts a
+copy, and Delete removes it. Retrigger to hear a changed onset.
+
+Files shows presets and JavaScript together. Save preset as… creates a named
+copy. + JS creates a script. Right-click a file for Duplicate, Rename and Delete.
+Auto apply accepts edits immediately; switching it off keeps a working copy
+(marked *) until Save, Save all or Discard. Both layers survive a reload in the
+same browser origin. Presets from the earlier prototype appear in /presets/saved/.
+A preset stores version 1, its initial pitch byte and an array of four-byte frames.
+
+Code uses the Playground runtime and FM2612 Monaco adapter (textarea fallback).
+Run starts the saved script, Apply updates its named live loops, and Stop releases
+the Code-owned note. With Auto apply off, save a script before running edits.
+The default /index.js plays the current voice. /examples/noise-length.js reads
+/presets/さ.json and alternates short and long noise frames. Scripts can read
+another saved preset by absolute Files path with speech.readPreset(path).
+The editor consumes typing; the physical fretboard works outside text fields.
 
 The initial pitch byte and 32-bit frames follow the nominal-clock Philips format.
-The original examples approximate Japanese vowel sounds. The eight keyboard notes,
+The original examples approximate Japanese vowel sounds. The keyboard mapping,
 last-frame sustain with stable pitch, and 6 ms release are instrument behavior.
 The floating-point filter model, noise source, clipping and output gain have not
 been calibrated against hardware. The command/status interface and REQ timing are
@@ -24,4 +38,4 @@ buffer” and the frame tables; MAME mea8000.cpp for comparison of field decodin
 - https://bitsavers.trailing-edge.com/components/philips/_dataBooks/1986_IC01_Philips_Radio_Audio_and_Associated_Systems.pdf#page=44
 - https://github.com/mamedev/mame/blob/master/src/devices/sound/mea8000.cpp
 
-Run the model checks with `node --test docs/synth-mea8000/voice.test.mjs` from the repository root.
+Run the model checks with `node --test docs/synth-mea8000/*.test.mjs` from the repository root.

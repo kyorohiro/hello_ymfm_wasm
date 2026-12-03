@@ -2,14 +2,16 @@
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tetorica MEA8000 Synth</title>
 <link rel="icon" type="image/webp" href="../tetorica_mea8000_synth.webp">
 <link rel="stylesheet" href="synth.css">
-<main><header><h1>Tetorica MEA8000 Synth</h1><label>Preset <select id="presets"></select></label></header>
-<section aria-label="Files"><h2>Files</h2><form id="save-form">
-<label>Name <input id="filename" required maxlength="100" autocomplete="off"></label>
-<button>Save as…</button> <button type="button" id="save" disabled>Save</button></form>
-<div id="files"></div><output id="file-status" role="status"></output></section>
-<section><h2>Speech frames</h2><div id="timeline"></div><svg id="plot" viewBox="0 0 700 96" role="img" aria-label="Pitch, amplitude and first two formant frequencies over time"></svg>
+<main><header><h1>Tetorica MEA8000 Synth</h1><nav><button id="toggle-files" aria-pressed="true">Files</button> <button id="synth-mode" aria-pressed="true">Synth</button><button id="code-mode" aria-pressed="false">Code</button></nav></header>
+<div class="workspace"><aside id="sidebar"><h2>Files <button id="new-js">+ JS</button></h2>
+<label><input type="checkbox" id="auto"> Auto apply</label>
+<p><button id="save">Save</button> <button id="save-all">Save all</button> <button id="discard">Discard</button></p>
+<div id="files"></div><output id="file-status" role="status"></output></aside>
+<article><section id="code" hidden><button id="run">Run</button> <button id="apply" disabled>Apply</button> <button id="stop" disabled>Stop</button> <output id="code-status">Idle</output>
+<p id="code-path"></p><div id="editor"></div><textarea id="source" aria-label="JavaScript" spellcheck="false"></textarea><small id="editor-note"></small><output id="code-log"></output></section>
+<section id="instrument"><label>Preset <select id="presets"></select></label> <button id="save-as">Save preset as…</button><h2>Speech frames</h2><div id="timeline"></div><svg id="plot" viewBox="0 0 700 96" role="img" aria-label="Pitch, amplitude and first two formant frequencies over time"></svg>
 <small><b>Amplitude</b> · <i>F1</i> · <em>F2</em> · <span>Pitch</span></small>
 <p><button id="earlier">← Earlier</button> <button id="later">Later →</button> <button id="add">Duplicate frame</button> <button id="del">Delete frame</button></p>
 <label>Vowel pad · F1 ↑ / F2 →</label><canvas id="pad" width="480" height="100" aria-label="Set first and second formants. The same values are available in the selectors below."></canvas><div id="fields"></div><p>Frame bytes <output id="bytes"></output></p></section>
-<section><h2>Keyboard</h2><button id="original-pitch">Play saved pitch</button> <output id="pitch"></output><div id="keys"></div><p>Hold to play. The last frame sustains until release.</p><output id="status" role="status"></output></section></main>
+<section><h2>Keyboard</h2><button id="original-pitch">Play saved pitch</button> <output id="pitch"></output><div id="board-controls"><div id="instruments"></div><div id="positions"></div><span id="fret"></span><div id="strings"></div><div id="octave"></div></div><div id="keys"></div><p>Hold to play. The last frame sustains until release.</p><output id="status" role="status"></output></section></article></div></main>
 <script type="module" src="synth.js"></script></html>
