@@ -9,7 +9,7 @@ psg.setNoise("white", 38);
 liveLoop("pocket-groove", async () => {
   for (const note of ["C3", "G2", "Bb2", "G2"]) {
     psg.noteOn(CH3, note);
-    dac.play("left", "kick");
+    dac.play("left", "/presets/dac/kick.wav");
     await sleep(0.15);
     psg.noteOff(CH3);
     psg.keyOn(CH4);

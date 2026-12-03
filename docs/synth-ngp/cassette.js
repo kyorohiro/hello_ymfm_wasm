@@ -1,8 +1,8 @@
-import {defaults,prepareSamples} from './samples.js';
+import {defaults,isSamplePath,prepareSamples} from './samples.js';
 // SPDX-License-Identifier: BSD-3-Clause
 import {createPlaygroundCassetteZip,loadPlaygroundCassette} from '../playground/playground_cassette.js';
 import {createVirtualFileSystem} from '../js/tetorica_virtual_files/filesystem.js';
-import {draftKey,entryScript,examples,isUserScript,userScriptsKey} from './code.js';
+import {draftKey,examples,isUserScript,userScriptsKey} from './code.js';
 import {channelPaths,presetStorageKey,validatePreset} from './presets.js';
 
 async function readCassette(file){
@@ -15,7 +15,7 @@ async function readCassette(file){
   for(const [name,bytes] of archive.files){
     if(name==='metadata.json')continue;
     const path='/'+name;
-    if(name.startsWith('samples/')){wav.push({path,data:bytes});continue;}
+    if(isSamplePath(path)){wav.push({path,data:bytes});continue;}
     const data=decoder.decode(bytes);
     if(path==='/dac.json'){assignments=JSON.parse(data);continue;}
     if(examples.includes(path))scripts.set(path,data);
@@ -27,9 +27,9 @@ async function readCassette(file){
       presets.push({path,data});
     }else throw Error('Unexpected cassette file: '+name);
   }
-  if(examples.some(file=>file!==entryScript&&!scripts.has(file)))throw Error('Cassette is missing an example script.');
+  if(['/examples/noise-clock.js','/examples/pocket-groove.js'].some(file=>!scripts.has(file)))throw Error('Cassette is missing an example script.');
   const entries=Array.from(scripts,([path,text])=>[draftKey(path),text]);
-  if(!scripts.has(entryScript))entries.push([draftKey(entryScript),null]);
+  for(const path of examples)if(!scripts.has(path))entries.push([draftKey(path),null]);
   entries.push([userScriptsKey,JSON.stringify(userScripts)]);
   entries.push([presetStorageKey,JSON.stringify(createVirtualFileSystem(presets).snapshot())]);
   await prepareSamples(wav,assignments);

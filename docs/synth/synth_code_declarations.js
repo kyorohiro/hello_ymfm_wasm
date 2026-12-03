@@ -111,8 +111,9 @@ declare const pg:SynthCodeAPI;
 export function selectCodeHostDeclarations(source,{globals:globalNames,customTypes='',apiName,banner,transformTypes=()=>{}}) {
   const shared=declarations(source),custom=declarations(customTypes);
   const globals=shared.filter(value=>value.kind==='global'&&globalNames.includes(value.name));
-  const overrides=new Map(custom.filter(value=>value.kind==='global').map(value=>[value.name,value]));
-  const roots=globals.filter(value=>!overrides.has(value.name)).concat([...overrides.values()]);
+  const overrides=custom.filter(value=>value.kind==='global');
+  const overriddenNames=new Set(overrides.map(value=>value.name));
+  const roots=globals.filter(value=>!overriddenNames.has(value.name)).concat(overrides);
   const types=new Map(shared.filter(value=>value.kind!=='global').map(value=>[value.name,value]));
   for(const value of custom.filter(value=>value.kind!=='global'))types.set(value.name,value);
   transformTypes(types);

@@ -9,7 +9,7 @@ import {installSpuFileContextMenu} from '../synth-spu/file_context_menu.js';
 import {createParamControl} from '../synth/synth_controls.js';
 import {setupCode,entryScript} from './code.js';
 import {CLOCK,T6W28} from './t6w28.js';
-import {setupSamples} from './samples.js';
+import {setupSamples,isSamplePath} from './samples.js';
 const el=id=>document.getElementById(id);
 const channels=['AUTO','CH1','CH2','CH3','Noise'];
 const registerRows=channels.slice(1).map(name=>{
@@ -160,7 +160,7 @@ async function hit(side){
   const id=++nextHit;
   dacIds[side]=id;
   try{
-    await audio();
+    await Promise.all([audio(),samples.idle()]);
     if(dacIds[side]!==id)return;
     const sample=samples.voice(side).path;
     triggerDac(side,sample,id);
@@ -478,8 +478,6 @@ const presetFiles=setupPresetFiles({
     return {preset:currentPreset(selected-1),name:name+'-'+channels[selected]};
   },
   apply(p,path){
-    if(['/samples','/vgm','/presets','/examples'].includes(path))return [{id:'open',label:'Toggle folder'}];
-    if(path.startsWith('/samples/'))return [{id:'open',label:'Open'}];
     const fixed=channelPaths.indexOf(path);
     const ch=fixed>=0?fixed:p.kind==='noise'?3:selected>=1&&selected<=3?selected-1:0;
     targets[ch]=path;select(ch+1);applyPreset(ch,p);
@@ -531,7 +529,7 @@ const dac={play(side,sample){
   codeDacIds[index]=dacIds[index]=id;
   triggerDac(index,sample,id);
 }};
-const scripts=setupCode({audio,now:()=>ctx?.currentTime??0,chip,dac,stop(){
+const scripts=setupCode({audio:()=>Promise.all([audio(),samples.idle()]),now:()=>ctx?.currentTime??0,chip,dac,stop(){
   owners.forEach((_,ch)=>chip.noteOff(ch));
   codeDacIds.forEach((id,side)=>{
     if(id!==null&&dacIds[side]===id)node.port.postMessage({type:'stop-pcm',side,id});
@@ -544,8 +542,8 @@ installSpuFileContextMenu({
   root:files,onError:error=>{el('script-status').textContent=error.message;},
   getActions(path){
     if(path==='/')return [{id:'new',label:'New script…'}];
-    if(['/samples','/vgm','/presets','/examples'].includes(path))return [{id:'open',label:'Toggle folder'}];
-    if(path.startsWith('/samples/'))return [{id:'open',label:'Open'}];
+    if(['/samples','/vgm','/presets','/presets/dac','/examples'].includes(path))return [{id:'open',label:'Toggle folder'}];
+    if(isSamplePath(path))return [{id:'open',label:'Open'}];
     const fixed=path===entryScript||channelPaths.includes(path)||path.startsWith('/examples/');
     return [{id:'open',label:'Open'},...path.startsWith('/vgm/')?[]:[
       {id:'duplicate',label:'Duplicate…'},{id:'rename',label:'Rename…',disabled:fixed},{id:'delete',label:'Delete…',disabled:fixed}]];

@@ -1,19 +1,40 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {decodeSampleWav} from '../js/playground_sample_edit.js';
-import {makePercussion,PCM_RATE} from './dac.js';
 import {registerFile} from './files.js';
 
-const kit=makePercussion();
-export const defaults=()=>['kick','rim'].map(sample=>({sample,rate:PCM_RATE}));
+const factoryPaths=['/presets/dac/kick.wav','/presets/dac/rim.flac'];
+const resolvePath=path=>path==='kick'?factoryPaths[0]:path==='rim'?factoryPaths[1]:path;
+export const defaults=()=>factoryPaths.map(sample=>({sample,rate:8000}));
+export const isSamplePath=path=>factoryPaths.includes(path)||/^\/samples\/[^/\\]+\.(wav|flac)$/iu.test(path);
+
+async function decodeFile(path,data){
+  if(!/\.flac$/i.test(path))return decodeSampleWav(data);
+  // Native FLAC starts with STREAMINFO. Decode at its source rate so that a
+  // stored DAC rate also reproduces the original duration after re-import.
+  if(data.length<42||String.fromCharCode(...data.subarray(0,4))!=='fLaC'||
+     (data[4]&127)!==0||data[5]!==0||data[6]!==0||data[7]!==34)throw Error('Invalid FLAC header: '+path);
+  const rate=(data[18]<<12)|(data[19]<<4)|(data[20]>>4);
+  try{
+    const context=new OfflineAudioContext(1,1,rate);
+    const audio=await context.decodeAudioData(data.slice().buffer);
+    return {sampleRate:audio.sampleRate,channels:Array.from({length:audio.numberOfChannels},(_,i)=>audio.getChannelData(i))};
+  }catch(error){throw Error('Could not decode '+path+' ('+rate+' Hz): '+error.message);}
+}
+
 export async function prepareSamples(files,assignments=defaults()){
-  const library=new Map();
+  const library=new Map(),all=[...files];
+  for(const path of factoryPaths){
+    if(all.some(file=>file.path===path))continue;
+    const response=await fetch(new URL('.'+path,import.meta.url));
+    if(!response.ok)throw Error('Could not load '+path);
+    all.push({path,data:new Uint8Array(await response.arrayBuffer())});
+  }
   let size=0;
-  for(const {path,data} of files){
-    if(!/^\/samples\/[^/\\]+\.wav$/iu.test(path)||library.has(path))throw Error('Invalid sample path: '+path);
+  for(const {path,data} of all){
+    if(!isSamplePath(path)||library.has(path))throw Error('Invalid sample path: '+path);
     size+=data.byteLength;
     if(size>15*1024*1024)throw Error('Sample library exceeds 15 MiB.');
-    if(String.fromCharCode(...data.subarray(8,12))!=='WAVE')throw Error('Choose a WAV file: '+path);
-    const {channels,sampleRate}=await decodeSampleWav(data);
+    const {channels,sampleRate}=await decodeFile(path,data);
     const pcm=Uint8Array.from(channels[0],(_,i)=>{
       let sum=0;
       for(const channel of channels)sum+=channel[i];
@@ -22,9 +43,9 @@ export async function prepareSamples(files,assignments=defaults()){
     library.set(path,{data,pcm,rate:sampleRate});
   }
   if(!Array.isArray(assignments)||assignments.length!==2||assignments.some(a=>!a||
-    !(Object.hasOwn(kit,a.sample)||library.has(a.sample))||
+    !library.has(resolvePath(a.sample))||
     !Number.isInteger(a.rate)||a.rate<1||a.rate>768000))throw Error('Invalid DAC assignments.');
-  return {library,assignments};
+  return {library,assignments:assignments.map(a=>({...a,sample:resolvePath(a.sample)}))};
 }
 
 function database(){
@@ -53,7 +74,7 @@ export function setupSamples(){
   function render(){
     for(const [i,side] of sides.entries()){
       const select=el('sample-'+side),rate=el('rate-'+side);
-      select.replaceChildren(...[...Object.keys(kit),...library.keys()].map(path=>new Option(path.split('/').pop(),path)));
+      select.replaceChildren(...[...library.keys()].map(path=>new Option(path.split('/').pop(),path)));
       select.value=assignments[i].sample;rate.value=assignments[i].rate;
     }
     for(const path of library.keys())registerFile(path,()=>{
@@ -64,7 +85,7 @@ export function setupSamples(){
     const read=conn.transaction('project').objectStore('project').get('dac');
     read.onsuccess=()=>resolve(read.result);read.onerror=()=>reject(read.error);
   })).then(async state=>{
-    if(state)({library,assignments}=await prepareSamples(state.files,state.assignments));
+    ({library,assignments}=await prepareSamples(state?.files??[],state?.assignments));
     render();
   }).catch(error=>{render();el('sample-info').textContent=error.message;});
   let queue=ready;
@@ -80,7 +101,7 @@ export function setupSamples(){
         await store(state);assignments=state.assignments;render();
       });
     }
-    select.onchange=()=>{change(select.value,library.get(select.value)?.rate??PCM_RATE);select.blur();};
+    select.onchange=()=>{change(select.value,library.get(select.value)?.rate??8000);select.blur();};
     rate.onchange=()=>change(select.value,rate.valueAsNumber);
   }
   const picker=el('wav-file');
@@ -103,9 +124,10 @@ export function setupSamples(){
   };
   return {idle:()=>queue,snapshot,store,files,
     voice(side,path=assignments[side].sample){
-      const data=library.get(path),pcm=data?.pcm??(Object.hasOwn(kit,path)?kit[path]:null);
-      if(!pcm)throw Error('Unknown DAC sample: '+path);
-      return {path,pcm,rate:path===assignments[side].sample?assignments[side].rate:data?.rate??PCM_RATE};
+      path=resolvePath(path);
+      const data=library.get(path);
+      if(!data)throw Error('Unknown DAC sample: '+path);
+      return {path,pcm:data.pcm,rate:path===assignments[side].sample?assignments[side].rate:data.rate};
     }
   };
 }
