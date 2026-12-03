@@ -2,9 +2,14 @@
 
 Serve the repository's docs directory over localhost and open /synth-mea8000/.
 Hold A–K (or a screen key) to audition a single voice. Select a frame to edit its
-target values. Duplicate and delete change their order and timing. Changes take
+target values. Earlier and Later move the selected frame by one position. Duplicate inserts a copy after it, and Delete removes it. Changes take
 effect when the renderer next enters that frame. Retrigger to hear an edited onset.
-Each preset keeps its own edits until the page reloads.
+Use Files → Save as… to keep a named voice in this browser. Save updates the
+open file. Reloading opens the last selected file. Factory presets keep their
+own drafts during the session. Each saved JSON record contains version 1, the
+last auditioned initial pitch byte (65 by default), and the ordered array of
+four-byte frames. Play saved pitch auditions that byte directly; the A–K keys
+choose a new initial pitch. Browser storage is scoped to the site's origin.
 
 The initial pitch byte and 32-bit frames follow the nominal-clock Philips format.
 The original examples approximate Japanese vowel sounds. The eight keyboard notes,

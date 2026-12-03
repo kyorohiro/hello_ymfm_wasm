@@ -19,14 +19,23 @@ export function pack(f) {
   ];
 }
 
-export function unpack([b, formants, amplitude, last]) {
+export function editableFrame([b, formants, amplitude, last]) {
   const pi = last & 31;
   return {
-    bw: [6,4,2,0].map(shift => bandwidths[(b >> shift) & 3]),
-    hz: [frequencies[0][amplitude >> 3], frequencies[1][formants & 31], frequencies[2][formants >> 5], 3500],
-    amp: levels[(amplitude & 7) * 2 + (last >> 7)] / 1000,
+    bw: [6,4,2,0].map(shift => (b >> shift) & 3),
+    f1: amplitude >> 3, f2: formants & 31, f3: formants >> 5,
+    amp: (amplitude & 7) * 2 + (last >> 7),
     noise: pi === 16, delta: pi === 16 ? 0 : pi > 16 ? pi - 32 : pi,
-    ms: durations[(last >> 5) & 3]
+    duration: (last >> 5) & 3
+  };
+}
+
+export function unpack(bytes) {
+  const f = editableFrame(bytes);
+  return {
+    bw: f.bw.map(index => bandwidths[index]),
+    hz: [frequencies[0][f.f1], frequencies[1][f.f2], frequencies[2][f.f3], 3500],
+    amp: levels[f.amp] / 1000, noise: f.noise, delta: f.delta, ms: durations[f.duration]
   };
 }
 

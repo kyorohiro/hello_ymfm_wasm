@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import { frequencies, bandwidths, levels, durations, presets, pack, unpack } from './frames.js';
+import { frequencies, bandwidths, levels, durations, presets, pack, unpack, editableFrame } from './frames.js';
 const el = id => document.getElementById(id);
 const keyboard = 'asdfghjk';
 const notes = [48,50,52,53,55,57,59,60];
 const names = ['C3','D3','E3','F3','G3','A3','B3','C4'];
-const patches = structuredClone(presets);
+const patches = new Map(Object.entries(presets).map(([name, source]) => [
+  name, { frames: source.map(frame => structuredClone(frame)), pitch: 65 }
+]));
+const filePrefix = 'tetorica.mea8000.file/';
+const selectionKey = 'tetorica.mea8000.selection';
+let current;
+let activeFile;
 let frames, selected, context, loading, node, held;
 let playing = -1;
 let initialPitch = 130;
@@ -26,12 +32,13 @@ async function press(i) {
   try {
     await audio();
     if (held !== i) return;
-    const pitch = Math.round(440 * 2**((notes[i]-69)/12)/2);
+    const pitch = i === -1 ? current.pitch : Math.round(440 * 2**((notes[i]-69)/12)/2);
     node.port.postMessage({frames:bytes(),pitch});
     for (const [index,button] of Array.from(el('keys').children).entries()) button.setAttribute('aria-pressed',index===i);
-    initialPitch = pitch*2;
+    current.pitch = pitch;
+    showPitch();
     draw();
-    el('status').textContent = names[i] + ' · Initial pitch ' + pitch*2 + ' Hz';
+    el('status').textContent = (names[i] ?? 'Preset') + ' · Initial pitch ' + pitch*2 + ' Hz';
   } catch(error) { el('status').textContent = error.message; }
 }
 function release(i) {
@@ -90,6 +97,8 @@ function refresh() {
   ctx.fillStyle = '#f7b362';
   ctx.beginPath(); ctx.arc(x,y,4,0,2*Math.PI); ctx.fill();
   el('bytes').textContent = pack(f).map(n=>n.toString(16).toUpperCase().padStart(2,'0')).join(' ');
+  el('earlier').disabled = selected === 0;
+  el('later').disabled = selected === frames.length - 1;
   el('del').disabled = frames.length===1;
 }
 function changed() {
@@ -138,23 +147,101 @@ el('pad').onpointerdown = event => {
 el('pad').onpointermove = event => {
   if (el('pad').hasPointerCapture(event.pointerId)) movePad(event);
 };
-for (const key of Object.keys(patches)) el('presets').add(new Option(key));
-function switchPreset() {
+function showPitch() {
+  initialPitch = current.pitch*2;
+  el('pitch').textContent = initialPitch + ' Hz';
+}
+function showPatch(patch, name) {
   release(held);
-  frames = patches[el('presets').value];
+  current = patch;
+  activeFile = name;
+  frames = patch.frames;
   selected = 0;
+  showPitch();
+  el('filename').value = name ?? '';
+  el('save').disabled = !name;
   render();
 }
+function report(message) { el('file-status').textContent = message; }
+function listFiles() {
+  el('files').replaceChildren();
+  for (const key of Object.keys(localStorage).filter(key=>key.startsWith(filePrefix)).sort()) {
+    const name = key.slice(filePrefix.length);
+    const button = document.createElement('button');
+    button.textContent = name;
+    button.setAttribute('aria-pressed',name===activeFile);
+    button.onclick = () => openFile(name);
+    el('files').append(button);
+  }
+}
+function openFile(name) {
+  try {
+    const data = JSON.parse(localStorage.getItem(filePrefix+name));
+    const byte = n => Number.isInteger(n) && n>=0 && n<=255;
+    if (data?.version!==1 || !byte(data.pitch) || !Array.isArray(data.frames) || !data.frames.length ||
+      !data.frames.every(row=>Array.isArray(row) && row.length===4 && row.every(byte))) {
+      throw new Error('Invalid preset file');
+    }
+    showPatch({pitch:data.pitch, frames:data.frames.map(editableFrame)},name);
+    el('presets').selectedIndex = -1;
+    listFiles();
+    localStorage.setItem(selectionKey,name);
+    report('Opened '+name);
+  } catch (error) { report(error.message); }
+}
+function saveFile(name, asNew) {
+  try {
+    if (!name) throw new Error('Enter a file name.');
+    if (asNew && localStorage.getItem(filePrefix+name)!==null) throw new Error('Name already in use.');
+    localStorage.setItem(filePrefix+name,JSON.stringify({version:1,pitch:current.pitch,frames:bytes()}));
+    openFile(name);
+  } catch (error) { report(error.message); }
+}
+el('save-form').onsubmit = event => {
+  event.preventDefault();
+  saveFile(el('filename').value.trim(),true);
+};
+el('save').onclick = () => saveFile(activeFile,false);
+el('original-pitch').onclick = () => {
+  release(held);
+  press(-1);
+  clearTimeout(savedPitchTimer);
+  savedPitchTimer = setTimeout(()=>release(-1),frames.reduce((sum,f)=>sum+durations[f.duration],0)+400);
+};
+let savedPitchTimer;
+for (const key of patches.keys()) el('presets').add(new Option(key));
+function switchPreset() {
+  showPatch(patches.get(el('presets').value),null);
+  try {
+    localStorage.removeItem(selectionKey);
+    listFiles();
+    report('');
+  } catch (error) { report(error.message); }
+}
 el('presets').onchange = () => { switchPreset(); el('presets').blur(); };
+function moveFrame(step) {
+  const to = selected + step;
+  if (to < 0 || to >= frames.length) return;
+  const [frame] = frames.splice(selected, 1);
+  frames.splice(to, 0, frame);
+  selected = to;
+  frameListChanged();
+}
+function frameListChanged() {
+  node?.port.postMessage({frames:bytes()});
+  render();
+}
+el('earlier').onclick = () => moveFrame(-1);
+el('later').onclick = () => moveFrame(1);
 el('add').onclick = () => {
   const copy = structuredClone(frames[selected]);
   frames.splice(++selected,0,copy);
-  changed(); render();
+  frameListChanged();
 };
 el('del').onclick = () => {
   frames.splice(selected,1);
   selected=Math.min(selected,frames.length-1);
-  changed(); render();
+  frameListChanged();
 };
 for (let i=0;i<notes.length;i++) {
   const button = document.createElement('button');
@@ -171,6 +258,14 @@ window.addEventListener('keydown',event => {
   const i = keyboard.indexOf(event.key.toLowerCase());
   if (i>=0 && !event.repeat) { release(held); press(i); }
 });
-window.addEventListener('keyup',event=>release(keyboard.indexOf(event.key.toLowerCase())));
+window.addEventListener('keyup',event=>{
+  const i = keyboard.indexOf(event.key.toLowerCase());
+  if (i>=0) release(i);
+});
 window.addEventListener('blur',()=>release(held));
-switchPreset();
+showPatch(patches.values().next().value,null);
+try {
+  listFiles();
+  const last = localStorage.getItem(selectionKey);
+  if (last && localStorage.getItem(filePrefix+last)) openFile(last);
+} catch (error) { report(error.message); }
