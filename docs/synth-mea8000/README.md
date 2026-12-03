@@ -134,3 +134,8 @@ Run `/examples/iroha.js` for a kana-by-kana recital of the Iroha poem.
 Change `const lines = iroha` to `const lines = gojuon` and Apply for the
 modern rows including final n. Adjust holdSeconds, gapSeconds and linePause
 to change the recitation speed.
+
+Run `/examples/jp-compare.js` to hear all 71 mora presets, starting with the
+pa, ba, da, ga and za rows. The note and hold time are shared, and the log names
+each sound. For pa/ba, pi/bi and the remaining vowel pairs, set `byVowel = true`
+and `selectedRows = rows.slice(0, 2)`, then Apply.

@@ -111,7 +111,69 @@ liveLoop("kana-recital", async () => {
   await sleep(linePause);
 });
 `;
+const previousCompareExample = `const speech = await useSoundChip("mea8000");
+const pair = ["ra", "pa"]; // Try ["su", "tsu"] or ["sa", "shi"], then Apply.
+const note = "C3";
+const holdSeconds = 0.5;
+const gapSeconds = 0.25;
+
+liveLoop("jp-compare", async () => {
+  for (const name of pair) {
+    const preset = await speech.readPreset("/presets/jp/" + name + ".json");
+    log(name);
+    speech.noteOn(CH1, note, preset);
+    await sleep(holdSeconds);
+    speech.noteOff(CH1);
+    await sleep(gapSeconds);
+  }
+});
+`;
+const compareExample = `const speech = await useSoundChip("mea8000");
+const byVowel = false; // true: compare the selected rows at the same vowel.
+const rows = [
+  "pa pi pu pe po",    // パピプペポ
+  "ba bi bu be bo",    // バビブベボ
+  "da di du de do",    // ダヂヅデド
+  "ga gi gu ge go",    // ガギグゲゴ
+  "za ji zu ze zo",    // ザジズゼゾ
+  "ra ri ru re ro",    // ラリルレロ
+  "ha hi fu he ho",    // ハヒフヘホ
+  "ta chi tsu te to",  // タチツテト
+  "ka ki ku ke ko",    // カキクケコ
+  "sa shi su se so",   // サシスセソ
+  "na ni nu ne no",    // ナニヌネノ
+  "ma mi mu me mo",    // マミムメモ
+  "ya yu yo",          // ヤユヨ
+  "wa wo",             // ワヲ
+  "a i u e o",         // アイウエオ
+  "n",                 // ン
+];
+// For just pa/ba, pi/bi, ... set byVowel to true and use rows.slice(0, 2).
+const selectedRows = rows;
+const holdSeconds = 0.5;
+const gapSeconds = 0.10;
+const groups = selectedRows.map(row => row.split(" "));
+const sounds = groups.flat();
+const sequence = byVowel
+  ? ["a", "i", "u", "e", "o", "n"].map(v => sounds.filter(s => s.endsWith(v))).filter(group => group.length)
+  : groups;
+let groupIndex = 0;
+
+liveLoop("jp-compare", async () => {
+  for (const name of sequence[groupIndex]) {
+    const preset = await speech.readPreset("/presets/jp/" + name + ".json");
+    log(name);
+    speech.noteOn(CH1, "C3", preset);
+    await sleep(holdSeconds);
+    speech.noteOff(CH1);
+    await sleep(gapSeconds);
+  }
+  groupIndex = (groupIndex + 1) % sequence.length;
+  await sleep(0.4);
+});
+`;
 const factoryExamples=[
+  {revision:11,path:'/examples/jp-compare.js',data:compareExample},
   {revision:10,path:'/examples/iroha.js',data:irohaExample},
   {revision:5,path:sweepPath,data:sweepExample},
   {revision:6,path:'/examples/held-frame.js',data:heldFrameExample},
@@ -196,6 +258,12 @@ export function loadProject(storage) {
         workspace.save(path);
       }
     }
+    const comparePath='/examples/jp-compare.js';
+    if ((record.factoryRevision ?? 1)<12 && !workspace.isDirty(comparePath) &&
+        workspace.working.get(comparePath)?.data===previousCompareExample) {
+      workspace.working.writeText(comparePath,compareExample);
+      workspace.save(comparePath);
+    }
     if((record.factoryRevision ?? 1)<7 && [workspace.working,workspace.saved].every(fs=>
       fs.listDirectories().includes('/presets') && !fs.has('/presets/jp'))) {
       for(const {path,data} of japanesePresetFiles()) {
@@ -241,7 +309,7 @@ export function loadProject(storage) {
   }
   return { workspace, instrument, volume, masterVolume, protectPresets, persist(instrument,volume=defaultMixerVolume,snapshot=workspace.snapshot(),master=100) {
     if (storage.getItem(key)!==previous) throw Error('Another tab saved this project. Reload to use its changes.');
-    const next=JSON.stringify({workspace:snapshot,instrument,volume,masterVolume:master,protectPresets:this.protectPresets,factoryRevision:10});
+    const next=JSON.stringify({workspace:snapshot,instrument,volume,masterVolume:master,protectPresets:this.protectPresets,factoryRevision:12});
     storage.setItem(key,next);
     previous=next;
   }};
