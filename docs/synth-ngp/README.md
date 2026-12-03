@@ -90,3 +90,7 @@ For a browser check with a local rip, import **Samurai Shodown! → 11 Image Scr
 Switch **Waveform / Spectrum** above the scope to inspect either the stereo mix or the dedicated DAC signal selected in Setting. The static DAC sample previews remain visible in both modes.
 
 Run `/examples/scheduled-noise.js` for CH3 tone on the left and gated Noise on the right. The first four beats change the noise divider, the next four change CH3’s period. Both direct Code and the timed builder support `setNoise(type, period)`, `keyOn(ch)` and `keyOff(ch)`.
+
+The stereo Spectrum plots level in dB on a logarithmic frequency axis, using the same display as FM2612 Synth. Each side decays to the floor after note-off.
+
+Pause a VGM, then run [play-captured-voice.js](examples/play-captured-voice.js) to hear CH1 at its captured period followed by four keyboard pitches. With Auto apply off, save the CH1 draft first. If both sides were silent at capture, the example raises the level for the phrase and then restores the preset.

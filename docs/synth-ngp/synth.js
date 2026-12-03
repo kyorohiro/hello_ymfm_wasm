@@ -1,3 +1,4 @@
+import {createSynthOutputVisualizer} from '../synth/synth_output_visualizer.js';
 import {createSamplePreview} from './sample-preview.js';
 import {attachRegisterTimedClient} from '../js/register_timed_client.js';
 import {pocketPlanTools} from './timed.js';
@@ -70,7 +71,18 @@ const active=new Map(), owners=Array(4).fill(null);
 let selected=0, next=0, ctx, ready, node, ports, scopes=[];
 const canvas=document.querySelector('canvas'), pen=canvas.getContext('2d');
 const trace=new Float32Array(512);
-const bins=new Uint8Array(trace.length/2);
+const spectrumView=createSynthOutputVisualizer({
+  background:'#aaa99a',grid:'#8c8e80',labels:'#363a31',trace:'#272c23'
+});
+function stereoAnalysers(split){
+  return [0,1].map(side=>{
+    const analyser=ctx.createAnalyser();
+    analyser.fftSize=2048;
+    analyser.smoothingTimeConstant=.75;
+    split.connect(analyser,side);
+    return analyser;
+  });
+}
 let spectrum=false;
 for(const id of ['waveform','spectrum']){
   el(id).onclick=()=>{
@@ -88,7 +100,7 @@ function syncScope(){
   const dedicated=waveSetting.checked&&!el('dac-panel').hidden;
   if(dedicated&&node&&!dacSplit){
     dacSplit=ctx.createChannelSplitter(2);node.connect(dacSplit,1);
-    dacScopes=[0,1].map(side=>{const analyser=ctx.createAnalyser();analyser.fftSize=trace.length;dacSplit.connect(analyser,side);return analyser;});
+    dacScopes=stereoAnalysers(dacSplit);
   }else if(!dedicated&&dacSplit){
     node.disconnect(dacSplit,1);dacSplit.disconnect();dacSplit=null;dacScopes=[];
   }
@@ -108,23 +120,27 @@ function draw(){
   if(canvas.width!==w)canvas.width=w;
   if(canvas.height!==h)canvas.height=h;
   pen.fillStyle='#aaa99a';pen.fillRect(0,0,w,h);
+  if(spectrum){
+    const stacked=canvas.clientWidth<520;
+    const width=canvas.clientWidth/(stacked?1:2),height=canvas.clientHeight/(stacked?2:1);
+    let aboveFloor=false;
+    for(let side=0;side<2;side++){
+      pen.save();
+      pen.scale(devicePixelRatio,devicePixelRatio);
+      pen.translate(stacked?0:width*side,stacked?height*side:0);
+      pen.beginPath();pen.rect(0,0,width,height);pen.clip();
+      const visible=spectrumView.draw({width,height},pen,'spectrum',[],sources[side]);
+      aboveFloor ||= visible;
+      pen.fillText((dedicated?'DAC ':'')+(side?'R':'L')+' · dB',38,11);
+      pen.restore();
+    }
+    return aboveFloor;
+  }
   const inset=(dedicated?48:22)*devicePixelRatio;
   for(let side=0;side<2;side++){
     const mid=h*(side+.5)/2;
     pen.fillStyle=pen.strokeStyle='#30342e';pen.font='bold '+12*devicePixelRatio+'px monospace';
     pen.fillText((dedicated?'DAC ':'')+(side?'R':'L'),6*devicePixelRatio,mid);
-    if(spectrum){
-      if(!sources[side]||!scopeActive(dedicated))continue;
-      sources[side].getFloatTimeDomainData(trace);
-      if(!trace.some(value=>Math.abs(value)>0.00001))continue;
-      sources[side].getByteFrequencyData(bins);
-      const width=(w-inset)/64,baseline=h*(side+1)/2;
-      for(let bar=0;bar<64;bar++){
-        const i=bar*4, peak=Math.max(bins[i],bins[i+1],bins[i+2],bins[i+3]);
-        pen.fillRect(inset+width*bar,baseline,width*.85,-peak/255*(h/2-3));
-      }
-      continue;
-    }
     if(sources[side])sources[side].getFloatTimeDomainData(trace);else trace.fill(0);
     pen.beginPath();
     for(let i=0;i<trace.length;i++){
@@ -203,7 +219,7 @@ async function audio(){
     gainNodes.dac.connect(gainNodes.master);
     gainNodes.master.connect(split);
     gainNodes.master.connect(ctx.destination);
-    scopes=[0,1].map(side=>{const a=ctx.createAnalyser();a.fftSize=trace.length;split.connect(a,side);return a;});
+    scopes=stereoAnalysers(split);
     syncScope();
   }).catch(error=>{ready=undefined;throw error;});
   await Promise.all([ready,ctx.resume()]);
@@ -258,9 +274,9 @@ function scopeActive(dacOnly){
   return dacIds.some(Boolean)||(!dacOnly&&(trackState==='Playing'||scheduledActive||owners.some(Boolean)));
 }
 function refreshScope(){
-  draw();
+  const spectrumDecaying=draw();
   if(ctx&&!el('dac-panel').hidden)for(const preview of previews)preview.update(ctx.currentTime);
-  if(scopeActive(false)) timer=setTimeout(refreshScope,40);
+  if(scopeActive(false)||spectrumDecaying) timer=setTimeout(refreshScope,40);
   else timer=undefined;
 }
 async function play(id,entry){

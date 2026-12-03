@@ -41,7 +41,7 @@ declare function useSoundChip(name:"t6w28"):Promise<PocketPSG>;
 declare function useSoundChip(name:"ngpdac"):Promise<{play(side:"left"|"right",sample?:string):void}>;
 `;
 export const entryScript='/index.js';
-export const examples=[entryScript,'/examples/pocket-groove.js','/examples/noise-clock.js','/examples/stereo-pan.js','/examples/dac-files.js','/examples/scheduled-echo.js','/examples/scheduled-noise.js'];
+export const examples=[entryScript,'/examples/play-captured-voice.js','/examples/pocket-groove.js','/examples/noise-clock.js','/examples/stereo-pan.js','/examples/dac-files.js','/examples/scheduled-echo.js','/examples/scheduled-noise.js'];
 export const userScriptsKey='tetorica-ngp-t6w28:user-scripts';
 export function isUserScript(path){
   return typeof path==='string'&&/^\/[\p{L}\p{N}_-][\p{L}\p{N} ._-]*\.js$/u.test(path)&&path!==entryScript&&path!=='/cassette.metadata.js';

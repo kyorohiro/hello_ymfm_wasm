@@ -130,3 +130,8 @@ article{min-width:0}
 .code-mode #workspace-toolbar .vgm-controls{margin:0;min-width:0;max-width:100%}
 .code-mode #workspace-toolbar .vgm-controls:not(.empty){flex-basis:100%}
 .code-mode #chip-section.tabs-only{display:none}
+
+.bezel{container-type:inline-size}
+@container (max-width:519px){
+  .scope-switch:has(#spectrum[aria-pressed="true"]) + canvas{height:204px}
+}
