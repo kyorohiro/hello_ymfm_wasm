@@ -102,3 +102,24 @@ A complete version-1 preset still replaces the whole sequence.
 speech.setFrame(CH1, 0, {f2Hz: 2400, bw1Hz: 125});
 speech.setPreset(CH1, {pitch: 65, frames: {0: {durationMs: 64}}});
 ```
+
+Run `/examples/held-frame.js` with Spectrum open. Each loop holds one note:
+first listen to the starting frame, then watch F2 move, then hear the change in
+BW2 while the F2 marker stays still. Edit `targetF2Hz` or `targetBW2Hz` and
+press Apply to use the new values on the next loop.
+
+### Japanese preset sketches
+
+Files includes 71 romaji-named basic mora presets in `/presets/jp/` and 19
+isolated consonant beginnings in `onsets/`. The latter are building blocks:
+append their frames before a vowel in JavaScript. Keyboard sustains the last
+frame, so release a standalone noise onset promptly. Try `/examples/jp-phrase.js`
+and edit the three mora names. Names include shi, chi, tsu and fu. The labels
+di and du correspond to ぢ and づ. Contracted syllables, gemination and word
+pitch accents are outside this starter set.
+
+F1–F3 for the five vowels use the nearest available MEA8000 steps to one
+recorded speaker's values in Table 3 of [Kitamura et al. (2009)](https://doi.org/10.1250/ast.30.288).
+F4 is fixed at 3500 Hz. Bandwidth, excitation, level, timing and consonant
+transitions are original synthesis estimates. Nasals and voiced frication
+are especially approximate. Listening-based identification is still unverified.

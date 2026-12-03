@@ -2,6 +2,8 @@
 import { createVirtualFileWorkspace } from '../js/tetorica_virtual_files/workspace.js';
 import { presets, pack } from './frames.js';
 
+import { japanesePresetFiles } from './japanese-presets.js';
+
 export const starter = `const speech = await useSoundChip("mea8000");
 liveLoop("voice", async () => {
   speech.noteOn(CH1, "C3", speech.selectedPreset());
@@ -50,6 +52,46 @@ liveLoop("formant-sweep", async () => {
 });
 `;
 
+const heldFrameExample = `const speech = await useSoundChip("mea8000");
+const targetF2Hz = 2400; // Try 1179 or 1639 Hz, then Apply.
+const targetBW2Hz = 50;  // Choose 50, 125, 309 or 726 Hz.
+const holdSeconds = 0.6;
+
+liveLoop("held-frame", async () => {
+  // One quiet voiced frame: F2 starts at 740 Hz, BW2 at 309 Hz.
+  speech.setPreset(CH1, {version: 1, pitch: 65, frames: [[0x95, 0xa9, 0x94, 0xc0]]});
+  speech.keyOn(CH1);
+  await sleep(holdSeconds);
+
+  speech.setFrame(CH1, 0, {f2Hz: targetF2Hz});
+  await sleep(holdSeconds);
+  speech.setFrame(CH1, 0, {bw2Hz: targetBW2Hz});
+  await sleep(holdSeconds);
+
+  speech.noteOff(CH1); // Release with a short fade before repeating.
+  await sleep(0.25);
+});
+`;
+const factoryExamples=[
+  {revision:5,path:sweepPath,data:sweepExample},
+  {revision:6,path:'/examples/held-frame.js',data:heldFrameExample},
+  {revision:7,path:'/examples/jp-phrase.js',data:`const speech = await useSoundChip("mea8000");
+const syllables = ["sa", "ku", "ra"]; // Edit the romaji names and Apply.
+const frames = [];
+for (const name of syllables) {
+  const preset = await speech.readPreset("/presets/jp/" + name + ".json");
+  frames.push(...preset.frames);
+}
+const ms = frames.reduce((sum, row) => sum + (8 << ((row[3] >> 5) & 3)), 0);
+liveLoop("jp-phrase", async () => {
+  speech.noteOn(CH1, "C3", {version: 1, pitch: 65, frames});
+  await sleep(ms / 1000);
+  speech.noteOff(CH1);
+  await sleep(0.45);
+});
+`}
+];
+
 export function validatePreset(data) {
   const byte = n => Number.isInteger(n) && n >= 0 && n <= 255;
   if (data?.version !== 1 || !byte(data.pitch) || !Array.isArray(data.frames) ||
@@ -59,11 +101,11 @@ export function validatePreset(data) {
 }
 
 export function factoryWorkspace() {
-  const entries = [{path:'/index.js',data:starter},{path:'/examples/noise-length.js',data:noiseExample},{path:sweepPath,data:sweepExample}];
+  const entries = [{path:'/index.js',data:starter},{path:'/examples/noise-length.js',data:noiseExample},...factoryExamples.map(({path,data})=>({path,data}))];
   for (const [name, frames] of Object.entries(presets)) {
     entries.push({path:'/presets/'+name+'.json',data:JSON.stringify({version:1,pitch:65,frames:frames.map(pack)})});
   }
-  return createVirtualFileWorkspace(entries);
+  return createVirtualFileWorkspace([...entries,...japanesePresetFiles()]);
 }
 
 export function loadProject(storage) {
@@ -98,10 +140,24 @@ export function loadProject(storage) {
         workspace.save(glide);
       }
     }
-    if ((record.factoryRevision ?? 1)<5 && [workspace.working,workspace.saved].every(fs=>
-      fs.listDirectories().includes('/examples') && !fs.listDirectories().includes(sweepPath) && !fs.has(sweepPath))) {
-      workspace.working.writeText(sweepPath,sweepExample);
-      workspace.save(sweepPath);
+    for(const {revision,path,data} of factoryExamples) {
+      if((record.factoryRevision ?? 1)>=revision) continue;
+      const available=[workspace.working,workspace.saved].every(fs=>{
+        const directories=fs.listDirectories();
+        return directories.includes('/examples') && !directories.includes(path) && !fs.has(path);
+      });
+      if(available) {
+        workspace.working.writeText(path,data);
+        workspace.save(path);
+      }
+    }
+    if((record.factoryRevision ?? 1)<7 && [workspace.working,workspace.saved].every(fs=>
+      fs.listDirectories().includes('/presets') && !fs.has('/presets/jp'))) {
+      for(const {path,data} of japanesePresetFiles()) {
+        if([workspace.working,workspace.saved].some(fs=>fs.has(path)||fs.has(path.slice(0,path.lastIndexOf('/')))||fs.listDirectories().includes(path))) continue;
+        workspace.working.writeText(path,data);
+        workspace.save(path);
+      }
     }
     instrument = record.instrument;
     if (Number.isInteger(record.volume) && record.volume>=0 && record.volume<=480) volume=record.volume;
@@ -116,7 +172,7 @@ export function loadProject(storage) {
   }
   return { workspace, instrument, volume, persist(instrument,volume=100,snapshot=workspace.snapshot()) {
     if (storage.getItem(key)!==previous) throw Error('Another tab saved this project. Reload to use its changes.');
-    const next=JSON.stringify({workspace:snapshot,instrument,volume,factoryRevision:5});
+    const next=JSON.stringify({workspace:snapshot,instrument,volume,factoryRevision:7});
     storage.setItem(key,next);
     previous=next;
   }};
