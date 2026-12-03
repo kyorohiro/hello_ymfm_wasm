@@ -2,6 +2,7 @@
 import { createVirtualFileWorkspace } from '../js/tetorica_virtual_files/workspace.js';
 import { presets, pack } from './frames.js';
 
+import { englishPresetFiles, englishExample } from './english-presets.js';
 import { japanesePresetFiles, japaneseReadme } from './japanese-presets.js';
 
 export const defaultMixerVolume=100;
@@ -173,6 +174,7 @@ liveLoop("jp-compare", async () => {
 });
 `;
 const factoryExamples=[
+  {revision:13,path:'/examples/en-vowels.js',data:englishExample},
   {revision:11,path:'/examples/jp-compare.js',data:compareExample},
   {revision:10,path:'/examples/iroha.js',data:irohaExample},
   {revision:5,path:sweepPath,data:sweepExample},
@@ -210,7 +212,7 @@ export function factoryWorkspace() {
     entries.push({path:'/presets/'+name+'.json',data:JSON.stringify({version:1,pitch:65,frames:frames.map(pack)})});
   }
   entries.push({path:channelPreset,data:JSON.stringify({version:1,pitch:65,frames:presets['あ'].map(pack)})});
-  return createVirtualFileWorkspace([...entries,...japanesePresetFiles(),japaneseReadme]);
+  return createVirtualFileWorkspace([...entries,...japanesePresetFiles(),japaneseReadme,...englishPresetFiles()]);
 }
 
 export function loadProject(storage) {
@@ -264,6 +266,14 @@ export function loadProject(storage) {
       workspace.working.writeText(comparePath,compareExample);
       workspace.save(comparePath);
     }
+    if((record.factoryRevision ?? 1)<13 && [workspace.working,workspace.saved].every(fs=>
+      fs.listDirectories().includes('/presets') && !fs.has('/presets/en'))) {
+      for(const {path,data} of englishPresetFiles()) {
+        if([workspace.working,workspace.saved].some(fs=>fs.has(path)||fs.listDirectories().includes(path))) continue;
+        workspace.working.writeText(path,data);
+        workspace.save(path);
+      }
+    }
     if((record.factoryRevision ?? 1)<7 && [workspace.working,workspace.saved].every(fs=>
       fs.listDirectories().includes('/presets') && !fs.has('/presets/jp'))) {
       for(const {path,data} of japanesePresetFiles()) {
@@ -309,7 +319,7 @@ export function loadProject(storage) {
   }
   return { workspace, instrument, volume, masterVolume, protectPresets, persist(instrument,volume=defaultMixerVolume,snapshot=workspace.snapshot(),master=100) {
     if (storage.getItem(key)!==previous) throw Error('Another tab saved this project. Reload to use its changes.');
-    const next=JSON.stringify({workspace:snapshot,instrument,volume,masterVolume:master,protectPresets:this.protectPresets,factoryRevision:12});
+    const next=JSON.stringify({workspace:snapshot,instrument,volume,masterVolume:master,protectPresets:this.protectPresets,factoryRevision:13});
     storage.setItem(key,next);
     previous=next;
   }};

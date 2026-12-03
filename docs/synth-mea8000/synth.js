@@ -354,8 +354,9 @@ function showPitch() {
   el('pitch').textContent = initialPitch + ' Hz';
 }
 function currentPreset() { return {version:1,pitch:current.pitch,frames:bytes()}; }
+function editTarget() { return project.protectPresets||codeVoice?channelPreset:activeFile; }
 function writePreset() {
-  const path=project.protectPresets||codeVoice?channelPreset:activeFile;
+  const path=editTarget();
   codeVoice=false;
   const switched=path!==activeFile;
   if(switched && !fs.has(path) && !workspace.saved.has(path) && !workspace.autoSave) {
@@ -395,6 +396,7 @@ let mode='synth', upper='instrument', lower='keyboard', single='code', fileKind=
 let previewPath, pickedPath;
 function selection() { return pickedPath ?? (fileKind==='code'?(previewPath??code.path):activeFile); }
 function showPresetSelection() {
+  el('edit-target').textContent=editTarget();
   const menu=el('presets');
   if(codeVoice && !menu.querySelector('option[value=""]')) {
     const option=new Option('Code · CH1','');
@@ -542,6 +544,7 @@ const code=setupCode({workspace,audio,now:()=>context?.currentTime??0,currentPre
 el('protect-presets').checked=project.protectPresets;
 el('protect-presets').onchange=()=>{
   project.protectPresets=el('protect-presets').checked;
+  showPresetSelection();
   persist();
 };
 el('auto').onchange=()=>workspace.setAutoSave(el('auto').checked);

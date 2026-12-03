@@ -57,3 +57,5 @@ article{display:flex;flex-direction:column}article>nav{display:flex;flex-wrap:wr
 .mode-switch { display:inline-flex; }
 .mode-switch button:first-child { border-radius:4px 0 0 4px; }
 .mode-switch button:last-child { border-radius:0 4px 4px 0; border-left:0; }
+
+.edit-target { display:inline-block; max-width:100%; overflow-wrap:anywhere; }
