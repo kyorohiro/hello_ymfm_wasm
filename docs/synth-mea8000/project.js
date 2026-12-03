@@ -32,19 +32,25 @@ export function validatePreset(data) {
   return data;
 }
 
-export function loadProject(storage) {
-  const key = 'tetorica.mea8000.project.v1';
+export function factoryWorkspace() {
   const entries = [{path:'/index.js',data:starter},{path:'/examples/noise-length.js',data:noiseExample}];
   for (const [name, frames] of Object.entries(presets)) {
     entries.push({path:'/presets/'+name+'.json',data:JSON.stringify({version:1,pitch:65,frames:frames.map(pack)})});
   }
-  const workspace = createVirtualFileWorkspace(entries);
+  return createVirtualFileWorkspace(entries);
+}
+
+export function loadProject(storage) {
+  const key = 'tetorica.mea8000.project.v1';
+  const workspace = factoryWorkspace();
+  let volume=100;
   let previous = storage.getItem(key);
   let instrument = '/presets/あ.json';
   if (previous) {
     const record = JSON.parse(previous);
     workspace.restore(record.workspace);
     instrument = record.instrument;
+    if (Number.isInteger(record.volume) && record.volume>=0 && record.volume<=480) volume=record.volume;
   } else {
     const prefix = 'tetorica.mea8000.file/';
     for (const item of Object.keys(storage).filter(item => item.startsWith(prefix))) {
@@ -54,9 +60,9 @@ export function loadProject(storage) {
       if (storage.getItem('tetorica.mea8000.selection') === name) instrument = path;
     }
   }
-  return { workspace, instrument, persist(instrument) {
+  return { workspace, instrument, volume, persist(instrument,volume=100,snapshot=workspace.snapshot()) {
     if (storage.getItem(key)!==previous) throw Error('Another tab saved this project. Reload to use its changes.');
-    const next=JSON.stringify({workspace:workspace.snapshot(),instrument});
+    const next=JSON.stringify({workspace:snapshot,instrument,volume});
     storage.setItem(key,next);
     previous=next;
   }};

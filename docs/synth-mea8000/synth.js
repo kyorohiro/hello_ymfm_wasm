@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import { frequencies, bandwidths, levels, durations, pack, unpack, editableFrame } from './frames.js';
 import { setupKeyboard } from './keyboard.js';
+import { setupByteEditor } from './byte-editor.js';
 import { setupCode } from './code.js';
-import { loadProject, starter, validatePreset } from './project.js';
+import { factoryWorkspace, loadProject, starter, validatePreset } from './project.js';
 import { renderFileTree } from '../playground/playground_file_tree.js';
 import { installSpuFileContextMenu } from '../synth-spu/file_context_menu.js';
 import { transferVirtualFiles } from '../js/tetorica_virtual_files/filesystem.js';
+
+import { setupSynthMenu } from '../synth/synth_menu.js';
+import { exportCassette, importCassette } from './cassette.js';
 
 const el = id => document.getElementById(id);
 let project;
@@ -19,6 +23,16 @@ try {
 const workspace = project.workspace;
 const fs = workspace.working;
 let current, activeFile, frames, selected, context, loading, node, held, activeButton;
+let gain;
+let volume=project.volume;
+function setVolume(value) {
+  volume=value;
+  el('volume').value=value;
+  el('volume-value').textContent=value+'%';
+  if(gain) gain.gain.setTargetAtTime(value/100,context.currentTime,0.01);
+}
+setVolume(volume);
+el('volume').oninput=()=>{setVolume(el('volume').valueAsNumber);persist();};
 let playing = -1;
 let initialPitch = 130;
 const bytes = () => frames.map(pack);
@@ -29,7 +43,9 @@ function audio() {
   context ??= new AudioContext();
   loading ??= context.audioWorklet.addModule('./worklet.js').then(() => {
     node = new AudioWorkletNode(context,'mea-voice',{outputChannelCount:[1]});
-    node.connect(context.destination);
+    gain=context.createGain();
+    gain.gain.value=volume/100;
+    node.connect(gain).connect(context.destination);
     node.port.onmessage = ({data}) => { playing = data; indicate(); };
   }).catch(error => { loading = undefined; throw error; });
   return Promise.all([loading, context.resume()]);
@@ -89,6 +105,7 @@ function draw() {
     return line;
   }));
 }
+const byteEditor=setupByteEditor(()=>frames[selected],()=>{ updateVoice(); writePreset(); render(); });
 function refresh() {
   const f = frames[selected];
   el('timeline').replaceChildren(...frames.map((frame,i) => {
@@ -113,7 +130,7 @@ function refresh() {
   ctx.stroke();
   ctx.fillStyle = '#f7b362';
   ctx.beginPath(); ctx.arc(x,y,4,0,2*Math.PI); ctx.fill();
-  el('bytes').textContent = pack(f).map(n=>n.toString(16).toUpperCase().padStart(2,'0')).join(' ');
+  byteEditor.render(f);
   el('earlier').disabled = selected === 0;
   el('later').disabled = selected === frames.length - 1;
   el('del').disabled = frames.length===1;
@@ -133,7 +150,13 @@ function render() {
     const select = document.createElement('select');
     for (const text of options) select.add(new Option(text));
     select.selectedIndex = index;
-    select.onchange = () => { set(select.selectedIndex); changed(); select.blur(); };
+    select.onchange = () => {
+      const before=structuredClone(f);
+      set(select.selectedIndex);
+      byteEditor.remember(f,before);
+      changed();
+      select.blur();
+    };
     label.append(select);
     el('fields').append(label);
     return select;
@@ -149,23 +172,29 @@ function render() {
     field('BW'+(i+1)+' (Hz)',bandwidths,f.bw[i],v=>f.bw[i]=v);
   }
 }
+let gesture;
 function movePad(event) {
   const bounds = el('pad').getBoundingClientRect();
   const quantize = value => Math.max(0,Math.min(31,Math.round(value*31)));
   const f = frames[selected];
+  if (gesture?.frame!==f || gesture.pointer!==event.pointerId) return;
   f.f2 = quantize((event.clientX-bounds.left)/bounds.width);
   f.f1 = quantize(1-(event.clientY-bounds.top)/bounds.height);
+  byteEditor.remember(f,gesture.before);
   updateVoice();
   writePreset();
   render();
 }
 el('pad').onpointerdown = event => {
+  if (gesture) return;
+  gesture={pointer:event.pointerId,frame:frames[selected],before:structuredClone(frames[selected])};
   el('pad').setPointerCapture(event.pointerId);
   movePad(event);
 };
 el('pad').onpointermove = event => {
   if (el('pad').hasPointerCapture(event.pointerId)) movePad(event);
 };
+el('pad').onlostpointercapture = event => { if(gesture?.pointer===event.pointerId) gesture=undefined; };
 function showPitch() {
   initialPitch = current.pitch*2;
   el('pitch').textContent = initialPitch + ' Hz';
@@ -176,9 +205,9 @@ function writePreset() {
 }
 function report(message) { el('file-status').textContent=message; }
 function persist() {
-  try { project.persist(activeFile); } catch(error) { report('Browser storage: '+error.message); }
+  try { project.persist(activeFile,volume); } catch(error) { report('Browser storage: '+error.message); }
 }
-function selectPreset(path) {
+function selectPreset(path,saveSelection=true) {
   const data=validatePreset(JSON.parse(fs.get(path).data));
   release();
   current={pitch:data.pitch};
@@ -187,11 +216,11 @@ function selectPreset(path) {
   selected=0;
   showPitch();
   render();
-  persist();
+  if(saveSelection) persist();
 }
 const expanded=new Map([['/presets',true]]);
-function inCode() { return !el('code').hidden; }
-function selection() { return inCode()?code.path:activeFile; }
+let mode='synth', upper='instrument', lower='keyboard', single='code', fileKind='instrument';
+function selection() { return fileKind==='code'?code.path:activeFile; }
 function listFiles() {
   const entries=fs.list();
   renderFileTree(el('files'),entries,{expanded,selectedPath:selection(),onOpen:openFile});
@@ -212,21 +241,49 @@ function toggleFiles(show) {
   el('sidebar').hidden=!show;
   el('toggle-files').setAttribute('aria-pressed',show);
 }
-function setMode(isCode) {
-  el('code').hidden=!isCode;
-  el('instrument').hidden=isCode;
-  el('synth-mode').setAttribute('aria-pressed',!isCode);
-  el('code-mode').setAttribute('aria-pressed',isCode);
-  if(isCode) { toggleFiles(true); code.show(); }
+const labels={instrument:'MEA8000',mixer:'Mixer',keyboard:'Keyboard',code:'Code'};
+function tabs(root,panels,selected,choose) {
+  root.hidden=!panels.length;
+  root.replaceChildren(...panels.map(id=>{
+    const button=document.createElement('button');
+    button.textContent=labels[id];
+    button.setAttribute('aria-controls',id);
+    button.setAttribute('aria-pressed',id===selected);
+    button.onclick=()=>{choose(id);if(id==='code'||id==='instrument') fileKind=id;renderLayout();};
+    return button;
+  }));
+}
+function renderLayout() {
+  const one=mode==='code';
+  document.querySelector('article').dataset.mode=mode;
+  tabs(el('top-tabs'),one?['code','instrument','mixer','keyboard']:['instrument','mixer'],
+    one?single:upper,id=>{if(one) single=id; else upper=id;});
+  tabs(el('bottom-tabs'),one?[]:['keyboard','code'],lower,id=>{lower=id;});
+  for(const id of Object.keys(labels)) el(id).hidden=one?id!==single:id!==upper&&id!==lower;
+  el('synth-mode').setAttribute('aria-pressed',!one);
+  el('code-mode').setAttribute('aria-pressed',one);
+  if(!el('code').hidden) code.show();
   listFiles();
+}
+function setMode(isCode) {
+  mode=isCode?'code':'synth';
+  if(isCode) {single='code';toggleFiles(true);}
+  fileKind=isCode?'code':upper==='instrument'?'instrument':fileKind;
+  renderLayout();
 }
 function openFile(path) {
   try {
     if (path.endsWith('.js')) {
       code.open(path);
       el('code-path').textContent=path;
-      setMode(true);
-    } else { selectPreset(path); setMode(false); }
+      fileKind='code';
+      if(mode==='code') single='code'; else lower='code';
+    } else {
+      selectPreset(path);
+      fileKind='instrument';
+      if(mode==='code') single='instrument'; else upper='instrument';
+    }
+    renderLayout();
   } catch(error) { report(error.message); }
 }
 function requestPath(folder,name,extension) {
@@ -332,6 +389,54 @@ try {
   if (!valid) throw error;
   selectPreset(valid.path);
 }
-workspace.onDidChange(()=>{persist();listFiles();});
-listFiles();
+let restoring=false;
+workspace.onDidChange(()=>{if(!restoring){persist();listFiles();}});
+renderLayout();
 setupKeyboard(press,release);
+setupSynthMenu({document,window});
+
+async function replaceCassette(record) {
+  if(!confirm('Replace the current cassette, including its drafts?')) return;
+  document.querySelector('main').inert=true;
+  try {
+    await code.stop();
+    release();
+    clearTimeout(savedPitchTimer);
+    project.persist(record.instrument,record.volume,record.snapshot);
+    restoring=true;
+    workspace.restore(record.snapshot);
+    setVolume(record.volume);
+    selectPreset(record.instrument,false);
+    code.open(record.script);
+    el('code-path').textContent=record.script;
+    el('code-log').textContent='';
+    upper='instrument'; lower='keyboard'; single='code';
+    setMode(false);
+    report('Cassette loaded.');
+  } finally {
+    restoring=false;
+    document.querySelector('main').inert=false;
+  }
+}
+function cassetteError(error) { toggleFiles(true); report(error.message); }
+el('new-cassette').onclick=()=>replaceCassette({snapshot:factoryWorkspace().snapshot(),
+  instrument:'/presets/あ.json',script:'/index.js',volume:100}).catch(cassetteError);
+el('export-cassette').onclick=()=>{
+  try {
+    const zip=exportCassette(workspace,activeFile,code.path,volume);
+    const url=URL.createObjectURL(new Blob([zip],{type:'application/zip'}));
+    const a=document.createElement('a');
+    a.href=url;a.download='tetorica-mea8000.cassette.zip';a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
+  } catch(error) { cassetteError(error); }
+};
+el('import-cassette').onclick=()=>el('cassette-file').click();
+el('cassette-file').onchange=async event=>{
+  const [file]=event.target.files;
+  event.target.value='';
+  if(!file) return;
+  try {
+    if(file.size>16*1024*1024) throw Error('Cassette exceeds 16 MiB.');
+    await replaceCassette(await importCassette(await file.arrayBuffer()));
+  } catch(error) { cassetteError(error); }
+};

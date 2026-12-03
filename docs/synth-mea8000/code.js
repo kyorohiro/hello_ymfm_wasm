@@ -65,6 +65,7 @@ export function setupCode({workspace, audio, now, currentPreset, start, stop, op
   return {
     open(next) { path=next; editor.setSource(workspace.working.get(path).data,path); },
     show() { editor.load().then(()=>editor.layout()); },
+    stop:()=>runtime.stop(),
     get path(){return path;}
   };
 }
