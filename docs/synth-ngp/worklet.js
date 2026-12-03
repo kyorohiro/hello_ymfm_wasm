@@ -31,7 +31,6 @@ class PocketProcessor extends AudioWorkletProcessor {
         this.trackId=data.id;
         this.frame=0;this.cursor=0;this.nextReport=0;
         this.resetChip();
-        if(this.range)this.gotoRangeStart();
         this.playing=true;
       }else if(data.type==='seek-vgm'){
         this.track=data.track??this.track;this.trackId=data.id;
@@ -89,12 +88,14 @@ class PocketProcessor extends AudioWorkletProcessor {
     return released;
   }
   gotoRangeStart(){
-    this.clearOwners();
     const {tick,cursor,regs,latch}=this.range.start;
-    this.frame=Math.ceil(tick*sampleRate/44100);
+    this.frame=Math.min(Math.ceil(tick*sampleRate/44100),Math.ceil(this.track.ticks*sampleRate/44100)-1);
     this.cursor=cursor;
-    regs.forEach((bank,i)=>this.chip.reg[i].set(bank));
-    this.chip.latch[0]=latch[0];this.chip.latch[1]=latch[1];
+    if(regs){
+      this.clearOwners();
+      regs.forEach((bank,i)=>this.chip.reg[i].set(bank));
+      this.chip.latch=[...latch];
+    }
   }
   report(state){
     this.registersDirty=false;
@@ -110,19 +111,16 @@ class PocketProcessor extends AudioWorkletProcessor {
   }
   renderTrack(left,right,offset,end){
     const {events,ticks}=this.track;
-    const startFrame=this.range?Math.ceil(this.range.start.tick*sampleRate/44100):0;
-    const boundary=this.range?Math.max(startFrame+1,Math.ceil(this.range.end*sampleRate/44100)):Infinity;
     while(offset<end){
-      if(this.range&&(this.frame<startFrame||this.frame>=boundary))this.gotoRangeStart();
       const exhausted=this.cursor>=events.length;
       const tick=exhausted?ticks:events[this.cursor];
-      const at=Math.min(boundary,Math.ceil(tick*sampleRate/44100));
+      const at=Math.ceil(tick*sampleRate/44100);
       const count=Math.min(end-offset,Math.max(0,at-this.frame));
       this.chip.render(left,right,offset,offset+count);
       this.frame+=count;offset+=count;
       if(this.frame<at)break;
-      if(this.frame===boundary)continue;
       if(exhausted){
+        if(this.range){this.gotoRangeStart();continue;}
         this.freeze('Ended');
         break;
       }

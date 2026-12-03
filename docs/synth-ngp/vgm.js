@@ -10,10 +10,13 @@ export function parsePocketVgm(bytes){
   const eof=view.getUint32(4,true);
   const limit=eof?Math.min(4+eof,bytes.length):bytes.length;
   const events=[];
-  let ticks=0;
+  const relativeLoop=view.getUint32(0x1c,true);
+  const loopPos=relativeLoop?0x1c+relativeLoop:-1;
+  let ticks=0,loop=null;
   while(pos<limit){
+    if(pos===loopPos)loop={tick:ticks,cursor:events.length};
     const op=bytes[pos++];
-    if(op===0x66)return {events:Float64Array.from(events),ticks};
+    if(op===0x66)return {events:Float64Array.from(events),ticks,loop:loop&&loop.tick<ticks?loop:null};
     if(op===0x50||op===0x30){
       if(pos>=limit)break;
       events.push(ticks, (op===0x50?256:0)+bytes[pos++]);

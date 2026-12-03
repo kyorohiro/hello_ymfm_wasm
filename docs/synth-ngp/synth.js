@@ -328,8 +328,15 @@ function snapshotAt(tick){
   return {tick,cursor,regs:state.reg,latch:state.latch};
 }
 let repeatRange=null;
+const loopPointSetting=el('vgm-loop-point');
+const loopPointKey='tetorica-ngp-t6w28:vgm-loop-point';
+try{loopPointSetting.checked=localStorage.getItem(loopPointKey)!=='off';}catch{}
+loopPointSetting.onchange=()=>{
+  try{localStorage.setItem(loopPointKey,loopPointSetting.checked?'on':'off');}catch{}
+  updateRange(Boolean(repeatRange));
+};
 function updateRange(enabled=false){
-  repeatRange=enabled&&track?.ticks>0?{start:snapshotAt(0),end:track.ticks}:null;
+  repeatRange=enabled&&track?.ticks>0?{start:loopPointSetting.checked&&track.loop?track.loop:snapshotAt(0)}:null;
   el('repeat').disabled=!track?.ticks;
   el('repeat').setAttribute('aria-pressed',Boolean(repeatRange));
   node?.port.postMessage({type:'vgm-range',range:repeatRange});

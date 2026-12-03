@@ -28,7 +28,7 @@ Edit the bass notes or noise period and press Apply while the loop runs. Stop re
 
 ## Play a T6W28 VGM
 
-Choose a local VGM or VGZ, then press Play. Both PSG ports share the keyboard and Code sound chip. The worklet applies writes on the audio timeline and reports tone periods, noise clock and stereo attenuation to the panel up to 15 times per second. Pause silences the track and keeps the displayed settings for audition. Select a physical channel (e.g. CH2) to play it with the captured L/R levels. Attenuation 15 on both sides is silent. Resume continues from the paused position. Play restarts from the beginning, and Stop silences playback and returns the transport to zero. Repeat plays the entire track again when it reaches the end. This player accepts the 3.072 MHz T6W28 header, PSG writes and standard waits.
+Choose a local VGM or VGZ, then press Play. Both PSG ports share the keyboard and Code sound chip. The worklet applies writes on the audio timeline and reports tone periods, noise clock and stereo attenuation to the panel up to 15 times per second. Pause silences the track and keeps the displayed settings for audition. Select a physical channel (e.g. CH2) to play it with the captured L/R levels. Attenuation 15 on both sides is silent. Resume continues from the paused position. Play restarts from the beginning, and Stop silences playback and returns the transport to zero. Repeat defaults to off. When enabled, playback starts with the intro and jumps at the end to the loop point stored in the VGM. Files without a valid loop point repeat from the beginning. Turn off **Setting → Use the VGM loop point when Repeat is on** for whole-track repeats. Switching Repeat off finishes the current pass. This player accepts the 3.072 MHz T6W28 header, PSG writes and standard waits.
 
 ## Capture a voice
 
@@ -76,3 +76,9 @@ Keyboard uses the FM2612 Guitar/Bass fretboard, including fret position, string 
 Use `/examples/scheduled-echo.js` to hear a single held note bounce between the speakers. `psg.build(b => …)` records noteOn, noteOff, setPeriod and stereo attenuation, with `atSeconds` or `atSample` offsets. Set attenuation before noteOn for the initial level, or after it to move a held note. `await psg.compile(plan)` returns the timed port writes. `await psg.schedule(plan,{name,repeatSeconds})` plays them on the audio clock; omit repeatSeconds for one pass. Clear a named pattern with `await psg.clearSchedule(name)`.
 
 In the DAC tab, the scope shows the left and right DAC output before the mixer. **Setting → Show DAC waveforms in the DAC tab** defaults to on. Turn it off to show the mixed output. The NGP VGM reader currently handles PSG writes only. Its tracks can show activity in the mixed scope while the dedicated DAC scope stays flat.
+
+### Checking VGM repeat
+
+Run `node --test docs/synth-ngp/vgm-loop.test.mjs` from the repository root. It generates a tiny VGM in memory and checks the exact command where playback resumes, including two writes that share a timestamp.
+
+For a browser check with a local rip, import **Samurai Shodown! → 11 Image Screen 2.vgz**. With Repeat off it ends at 4.61 s. Turn Repeat on and press Play. It starts at zero, plays the intro once and returns to 0.90 s. Switch off **Use the VGM loop point** during playback: the next repeat starts at zero. Switch Repeat off to finish the current pass. **Rockman Battle & Fighters → 06 Stage Clear.vgz** has no loop point: with Repeat on it returns to zero after 3.26 s under either setting.

@@ -17,7 +17,7 @@
 
 <table id="voice-registers" aria-label="T6W28 voice registers"><thead><tr><th>Voice</th><th>Period / clock</th><th>Noise mode</th><th>L att.</th><th>R att.</th></tr></thead><tbody></tbody></table><small id="edit-target"></small><output id="preset-status" role="status"></output>
 <div id="tone-controls"></div><div id="levels"></div><div id="noise" hidden><div id="noise-controls"></div><label id="period-lock" hidden><input type="checkbox" id="use-period"> Use preset period <output id="preset-period"></output></label></div></div>
-<div id="setting-panel" hidden><label><input type="checkbox" id="dac-wave" checked> Show DAC waveforms in the DAC tab</label><label><input type="checkbox" id="protect-presets" checked> Save edits to CH1, CH2, CH3 and Noise presets only</label></div>
+<div id="setting-panel" hidden><label><input type="checkbox" id="vgm-loop-point" checked> Use the VGM loop point when Repeat is on</label><label><input type="checkbox" id="dac-wave" checked> Show DAC waveforms in the DAC tab</label><label><input type="checkbox" id="protect-presets" checked> Save edits to CH1, CH2, CH3 and Noise presets only</label></div>
 <div id="dac-panel" hidden><button id="pick-wav">Import WAV / FLAC…</button><input id="wav-file" type="file" accept=".wav,.flac,audio/wav,audio/flac" multiple hidden><div class="dac-pads">
 <div><button id="dac-left">Left <kbd>1</kbd></button> <label>Sample <select id="sample-left"></select></label> <label>Rate (Hz) <input id="rate-left" type="number" min="1" max="768000"></label></div>
 <div><button id="dac-right">Right <kbd>2</kbd></button> <label>Sample <select id="sample-right"></select></label> <label>Rate (Hz) <input id="rate-right" type="number" min="1" max="768000"></label></div>
