@@ -3,10 +3,11 @@ export class DacStream{
   constructor(outputRate){this.outputRate=outputRate;}
   start(samples,rate,id){
     this.samples=samples;
-    this.step=rate/this.outputRate;
+    this.setRate(rate);
     this.position=0;
     this.id=id;
   }
+  setRate(rate){this.step=rate/this.outputRate;}
   mix(output){
     if(!this.samples)return;
     for(let i=0;i<output.length;i++){

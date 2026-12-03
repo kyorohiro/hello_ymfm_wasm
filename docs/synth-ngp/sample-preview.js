@@ -21,7 +21,7 @@ function waveform(pcm){
 
 export function createSamplePreview(root){
   const shape=root.querySelector('path'),cursor=root.querySelector('i'),caption=root.querySelector('figcaption');
-  let assigned,playing,currentPcm;
+  let assigned,playing,currentPcm,onDisplay;
   function display(){
     const voice=playing?.voice??assigned;
     if(!voice)return;
@@ -29,15 +29,23 @@ export function createSamplePreview(root){
       shape.setAttribute('d',waveform(voice.pcm));
       currentPcm=voice.pcm;
     }
+    onDisplay?.(voice);
     caption.textContent=voice.path.split('/').pop()+' · '+(voice.pcm.length/voice.rate).toFixed(3)+' s';
   }
   return {
-    assign(voice){assigned=voice;display();},
-    start(voice){playing={voice};cursor.hidden=true;display();},
+    observeVoice(listener){onDisplay=listener;display();},
+    get sourceRate(){return (playing?.voice??assigned)?.sourceRate;},
+    assign(voice){assigned=voice;if(!playing)display();},
+    start(voice){playing={voice,position:0};cursor.hidden=true;display();},
     started(time){if(playing)playing.time=time;},
+    rateChanged({time,position,rate}){
+      if(!playing)return;
+      playing={time,position,voice:{...playing.voice,rate}};
+      display();
+    },
     update(now){
       if(playing?.time===undefined)return;
-      const fraction=Math.min(1,Math.max(0,(now-playing.time)*playing.voice.rate/playing.voice.pcm.length));
+      const fraction=Math.min(1,Math.max(0,(playing.position+Math.max(0,now-playing.time)*playing.voice.rate)/playing.voice.pcm.length));
       cursor.style.left=(fraction*100)+'%';
       cursor.hidden=false;
     },

@@ -197,6 +197,10 @@ async function audio(){
       if(data.type==='timed-error'){el('code-log').textContent=data.error;return;}
       if(data.type==='registers'){displayRegisters(data.regs);scheduledActive=data.scheduled;if(!timer)refreshScope();return;}
       if(data.type==='vgm'){receiveTrack(data);return;}
+      if(data.type==='dac-rate'){
+        if(dacIds[data.side]===data.id)previews[data.side].rateChanged(data);
+        return;
+      }
       if(data.type==='dac-started'){
         if(dacIds[data.side]===data.id)previews[data.side].started(data.time);
         return;
@@ -228,7 +232,9 @@ const dacPads=[el('dac-left'),el('dac-right')];
 const dacIds=[null,null];
 let nextHit=0;
 const previews=['left','right'].map(side=>createSamplePreview(el('preview-'+side)));
-const samples=setupSamples(previews);
+const samples=setupSamples(previews,(side,rate)=>{
+  if(dacIds[side])node?.port.postMessage({type:'pcm-rate',side,rate,id:dacIds[side]});
+});
 function triggerDac(side,sample,id){
   const voice=samples.voice(side,sample);
   const {rate,pcm}=voice;
@@ -345,12 +351,27 @@ const toneControl=field('Tone period',0,1023,256,String,v=>{
 },el('tone-controls'));
 const modeControl=field('Noise mode',0,1,mode,v=>['White','Periodic'][v],v=>{mode=v;editNoise();});
 const clockControl=field('Clock',0,3,clock,v=>['CLK / 512','CLK / 1024','CLK / 2048','Variable'][v],v=>{clock=v;editNoise();});
-const periodControl=field('Period',0,1023,32,String,v=>{
-  noisePeriod=v;el('use-period').checked=true;editNoise();
-});
+const periodSlider=el('noise-period');
+periodSlider.oninput=()=>{
+  noisePeriod=periodSlider.valueAsNumber;
+  el('use-period').checked=true;
+  el('period-lock').hidden=false;
+  el('preset-period').value=periodSlider.value;
+  displayNoiseClock();
+  // A noise-control write would restart the shift register on every drag step.
+  ports?.[0].setPeriod(2,noisePeriod);
+};
+periodSlider.onchange=()=>saveEdit(3);
+function displayNoiseClock(){
+  const divider=clock===3?32*Math.max(1,noisePeriod??32):512<<clock;
+  const hz=(CLOCK/divider).toLocaleString('en-US',{maximumFractionDigits:1});
+  el('noise-clock-hz').textContent='Noise clock · '+hz+' Hz';
+}
 function syncNoise(){
+  displayNoiseClock();
   modeControl.updateVisual(mode);clockControl.updateVisual(clock);
-  periodControl.updateVisual(noisePeriod??32);periodControl.element.hidden=clock!==3;
+  periodSlider.value=String(noisePeriod??32);
+  el('noise-period-control').hidden=clock!==3;
   el('period-lock').hidden=clock!==3||noisePeriod===null;
   el('preset-period').value=String(noisePeriod??32);
 }
@@ -618,13 +639,19 @@ attachRegisterTimedClient(chip,payload=>new Promise((resolve,reject)=>{
   node.port.postMessage({type:'timed',id,payload});
 }),pocketPlanTools(()=>levels.slice(1)));
 const codeDacIds=[null,null];
-const dac={play(side,sample){
+function dacSide(side){
   if(!['left','right'].includes(side))throw Error('Choose left or right');
-  const index=side==='left'?0:1;
-  const id=++nextHit;
-  codeDacIds[index]=dacIds[index]=id;
-  triggerDac(index,sample,id);
-}};
+  return side==='left'?0:1;
+}
+const dac={
+  play(side,sample){
+    const index=dacSide(side);
+    const id=++nextHit;
+    codeDacIds[index]=dacIds[index]=id;
+    triggerDac(index,sample,id);
+  },
+  setRate(side,hz){samples.setRate(dacSide(side),hz);}
+};
 const scripts=setupCode({audio:()=>Promise.all([audio(),samples.idle()]),now:()=>ctx?.currentTime??0,chip,dac,stop(){
   owners.forEach((_,ch)=>chip.noteOff(ch));
   codeDacIds.forEach((id,side)=>{

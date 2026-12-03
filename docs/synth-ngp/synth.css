@@ -135,3 +135,6 @@ article{min-width:0}
 @container (max-width:519px){
   .scope-switch:has(#spectrum[aria-pressed="true"]) + canvas{height:204px}
 }
+
+#noise-period{width:clamp(8rem,20vw,16rem)}
+#noise-period-control output{min-width:4ch;margin:0;font-variant-numeric:tabular-nums}

@@ -33,8 +33,8 @@ export function setupKeyboard(press, release, hit) {
   }
   el('octave').append(createParamControl({label:'Octave',min:-2,max:2,step:1,value:0,
     onChange:value=>{octave=value;render();}}).element);
-  const volumeBars='#master-gain, #psg-gain, #dac-gain';
-  for(const bar of document.querySelectorAll(volumeBars)) {
+  const rangeControls='#master-gain, #psg-gain, #dac-gain, #noise-period, #sweep-left, #sweep-right';
+  for(const bar of document.querySelectorAll(rangeControls)) {
     // Let native range dragging finish, then return arrow keys to the fretboard.
     const releaseFocus=()=>bar.blur();
     bar.addEventListener('pointerup',releaseFocus);
@@ -44,11 +44,11 @@ export function setupKeyboard(press, release, hit) {
   window.addEventListener('keydown',e=>{
     if (e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey ||
         e.target.closest?.('select,textarea,.monaco-editor,[contenteditable],dialog[open]')) return;
-    const volumeBar=e.target.matches?.(volumeBars);
-    if(e.target.closest?.('input') && !volumeBar) return;
+    const rangeControl=e.target.matches?.(rangeControls);
+    if(e.target.closest?.('input') && !rangeControl) return;
     const key=e.key.toLowerCase();
     if (key.startsWith('arrow')) {
-      if (volumeBar || e.target.closest?.('button,[role=slider]')) return;
+      if (rangeControl || e.target.closest?.('button,[role=slider]')) return;
       e.preventDefault();
       if (key==='arrowup'||key==='arrowdown') shiftStringWindowIndex(state,key==='arrowup'?1:-1);
       else setFretPosition(state,Math.min(24,state.horizontalFretPosition+(key==='arrowright'?1:-1)));

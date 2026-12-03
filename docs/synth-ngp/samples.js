@@ -2,9 +2,9 @@
 import {decodeSampleWav} from '../js/playground_sample_edit.js';
 import {registerFile} from './files.js';
 
-const factoryPaths=['/presets/dac/kick.wav','/presets/dac/rim.flac'];
+const factoryPaths=['/presets/dac/kick.wav','/presets/dac/rim.flac','/presets/dac/phrase.wav'];
 const resolvePath=path=>path==='kick'?factoryPaths[0]:path==='rim'?factoryPaths[1]:path;
-export const defaults=()=>factoryPaths.map(sample=>({sample,rate:8000}));
+export const defaults=()=>factoryPaths.slice(0,2).map(sample=>({sample,rate:8000}));
 export const isSamplePath=path=>factoryPaths.includes(path)||/^\/samples\/[^/\\]+\.(wav|flac)$/iu.test(path);
 
 async function decodeFile(path,data){
@@ -56,10 +56,26 @@ function database(){
     request.onerror=()=>reject(request.error);
   });
 }
-export function setupSamples(previews){
+const maxDacRate=768000;
+function displaySweep(slider,hz){
+  slider.value=Math.round(1000*Math.log(hz)/Math.log(maxDacRate));
+  slider.setAttribute('aria-valuetext',hz+' Hz');
+}
+export function setupSamples(previews,onLiveRate){
   const el=id=>document.getElementById(id);
   let library=new Map(),assignments=defaults();
   const sides=['left','right'];
+  const liveRates=[null,null];
+  function setRate(side,hz){
+    if(!Number.isInteger(hz)||hz<1||hz>maxDacRate)throw RangeError('Rate must be 1–768000 Hz.');
+    liveRates[side]=hz;
+    el('rate-'+sides[side]).value=hz;
+    displaySweep(el('sweep-'+sides[side]),hz);
+    const path=assignments[side].sample;
+    const sample=library.get(path);
+    if(sample)previews[side].assign({path,pcm:sample.pcm,sourceRate:sample.rate,rate:hz});
+    onLiveRate(side,hz);
+  }
   const files=()=>Array.from(library,([path,{data}])=>({path,data,type:'binary'}));
   const db=database();
   async function store(state){
@@ -73,11 +89,12 @@ export function setupSamples(previews){
   const snapshot=()=>({files:files(),assignments:structuredClone(assignments)});
   function render(){
     for(const [i,side] of sides.entries()){
-      const select=el('sample-'+side),rate=el('rate-'+side);
+      const select=el('sample-'+side);
       select.replaceChildren(...[...library.keys()].map(path=>new Option(path.split('/').pop(),path)));
-      select.value=assignments[i].sample;rate.value=assignments[i].rate;
+      select.value=assignments[i].sample;
+      const rate=liveRates[i]??assignments[i].rate;
       const data=library.get(select.value);
-      if(data)previews[i].assign({path:select.value,pcm:data.pcm,rate:assignments[i].rate});
+      if(data)previews[i].assign({path:select.value,pcm:data.pcm,sourceRate:data.rate,rate});
     }
     for(const path of library.keys())registerFile(path,()=>{
       el('dac-tab').click();el('sample-info').textContent=path+' · '+library.get(path).rate+' Hz';
@@ -96,6 +113,20 @@ export function setupSamples(previews){
   }
   for(const [i,side] of sides.entries()){
     const select=el('sample-'+side),rate=el('rate-'+side);
+    const original=el('original-'+side),ratio=el('ratio-'+side);
+    previews[i].observeVoice(voice=>{
+      const multiple=voice.rate/voice.sourceRate;
+      ratio.textContent=Number(multiple.toPrecision(4))+'×';
+      original.disabled=false;
+      original.title='Restore '+voice.sourceRate+' Hz · '+voice.path.split('/').pop();
+      if(document.activeElement!==rate)rate.value=voice.rate;
+      displaySweep(el('sweep-'+side),voice.rate);
+    });
+    original.onclick=()=>{
+      const hz=previews[i].sourceRate;
+      setRate(i,hz);
+      change(select.value,hz);
+    };
     function change(sample,hz){
       edit(async()=>{
         if(!Number.isInteger(hz)||hz<1||hz>768000)throw Error('Rate must be 1–768000 Hz.');
@@ -103,8 +134,19 @@ export function setupSamples(previews){
         await store(state);assignments=state.assignments;render();
       });
     }
-    select.onchange=()=>{change(select.value,library.get(select.value)?.rate??8000);select.blur();};
+    select.onchange=()=>{liveRates[i]=null;change(select.value,library.get(select.value)?.rate??8000);select.blur();};
+    const sweep=el('sweep-'+side);
+    function liveRate(){
+      if(!rate.validity.valid||!rate.value)return;
+      setRate(i,rate.valueAsNumber);
+    }
+    rate.oninput=liveRate;
     rate.onchange=()=>change(select.value,rate.valueAsNumber);
+    sweep.oninput=()=>{
+      rate.value=Math.round(maxDacRate**(sweep.valueAsNumber/1000));
+      liveRate();
+    };
+    sweep.onchange=()=>change(select.value,liveRates[i]);
   }
   const picker=el('wav-file');
   for(const id of ['pick-wav','import-wav'])el(id).onclick=()=>{el('menu').open=false;picker.click();};
@@ -124,12 +166,13 @@ export function setupSamples(previews){
       el('sample-info').textContent=incoming.map(f=>f.name).join(', ');
     });
   };
-  return {idle:()=>queue,snapshot,store,files,
+  return {setRate,idle:()=>queue,snapshot,store,files,
     voice(side,path=assignments[side].sample){
       path=resolvePath(path);
       const data=library.get(path);
       if(!data)throw Error('Unknown DAC sample: '+path);
-      return {path,pcm:data.pcm,rate:path===assignments[side].sample?assignments[side].rate:data.rate};
+      const rate=assignments[side].rate;
+      return {path,pcm:data.pcm,sourceRate:data.rate,rate:liveRates[side]??(path===assignments[side].sample?rate:data.rate)};
     }
   };
 }

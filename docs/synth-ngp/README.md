@@ -94,3 +94,11 @@ Run `/examples/scheduled-noise.js` for CH3 tone on the left and gated Noise on t
 The stereo Spectrum plots level in dB on a logarithmic frequency axis, using the same display as FM2612 Synth. Each side decays to the floor after note-off.
 
 Pause a VGM, then run [play-captured-voice.js](examples/play-captured-voice.js) to hear CH1 at its captured period followed by four keyboard pitches. With Auto apply off, save the CH1 draft first. If both sides were silent at capture, the example raises the level for the phrase and then restores the preset.
+
+**Noise clock** shows the shift-register clock in Hz. At the default 3.072 MHz chip clock, Variable period 32 and CLK / 1024 both give 3,000 Hz. This clock sets the noise sequence speed.
+
+On the DAC tab, drag a side’s Rate slider while its WAV or FLAC is playing, or enter an exact rate in Hz. The stream continues from its current sample position. Doubling the write rate doubles playback speed and raises pitched sounds one octave. The controls set the synth’s sample feed rate for each DAC pad.
+
+Run [dac-rate.js](examples/dac-rate.js), then open DAC. Both sides play the original 8 kHz [phrase.wav](presets/dac/phrase.wav). Left takes 3.2 seconds and Right initially takes 6.4 seconds. Sweep Right Rate during a note to compare pitch and duration. In Code, `dac.setRate("right", 4000)` sets the live rate for current and subsequent hits on that side, including explicitly named samples. Choosing another sample in that side’s selector restores its source rate.
+
+The multiplier beside each DAC Rate compares playback Hz with the WAV or FLAC source rate. Click **1×** to resume the original speed from the current position. During Code playback the reference follows the sounding file, then returns to the pad’s assigned sample when playback ends.
