@@ -3,7 +3,8 @@
 export const CLOCK = 3072000;
 const gain = Array.from({length:16}, (_, n) => n === 15 ? 0 : 0.2 * 10 ** (-n / 10));
 export class T6W28 {
-  constructor(rate) {
+  constructor(rate, mutedVoices=0) {
+    this.mutedVoices=mutedVoices;
     this.ticksPerSample = CLOCK / (16 * rate);
     this.latch = [0,0];
     this.reg = [new Uint16Array(8), new Uint16Array(8)];
@@ -18,11 +19,11 @@ export class T6W28 {
     else bank[r] = byte & 128 ? (bank[r] & 1008) | (byte & 15) : (bank[r] & 15) | ((byte & 63) << 4);
     if (port === 0 && r === 6) this.shift = 0x8000;
   }
-  render(left, right) {
+  render(left, right, start=0, endSample=left.length) {
     const [r,l] = this.reg;
     const mode = r[6] & 3;
     const noisePeriod = mode === 3 ? 2 * (r[4] || 1) : 32 << mode;
-    for (let i=0; i<left.length; i++) {
+    for (let i=start; i<endSample; i++) {
       let a=0, b=0;
       for (let ch=0; ch<3; ch++) {
         const reg=2*ch;
@@ -31,6 +32,7 @@ export class T6W28 {
         const from=this.phase[ch], to=from+step, end=to-Math.floor(to);
         const wave=(Math.min(end,1-end)-Math.min(from,1-from))/step;
         this.phase[ch]=end;
+        if(this.mutedVoices & (1<<ch))continue;
         a+=gain[l[reg+1]]*wave;
         b+=gain[r[reg+1]]*wave;
       }
@@ -40,7 +42,7 @@ export class T6W28 {
         const bit=(r[6]&4 ? (this.shift>>1)^(this.shift>>2) : this.shift)&1;
         this.shift=(this.shift>>>1)|(bit<<15);
       }
-      const noise=(this.shift&1)*2-1;
+      const noise=(this.mutedVoices & 8)?0:(this.shift&1)*2-1;
       left[i]=a+gain[l[7]]*noise;
       right[i]=b+gain[r[7]]*noise;
     }

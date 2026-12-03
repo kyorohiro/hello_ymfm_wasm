@@ -13,3 +13,46 @@ The icon was generated with the built-in image generator using this prompt:
 Final icon edit (built-in image generator):
 
 > Edit this exact square app icon. On the monochrome LCD add large bold dark pixel lettering reading exactly T6W28, centered and easy to read at app-icon size. Fit one thin square-wave trace above and another below the lettering. Preserve the charcoal dotted case, dark background, joystick, two diagonal buttons, red square-wave emblem and Tetorica wordmark. Same square framing and material finish.
+
+## Stereo DAC
+
+Use 1 for left and 2 for right while holding a PSG key. The DAC panel selects the synthesized Kick or Rim and provides pointer controls. Each side has its own stream; triggering it again restarts only that side. The demo sends unsigned PCM at 8 kHz, holds each value until the next write, and returns to the midpoint at the end. The write rate and sample playback are software choices. The byte-level model follows the [MAME NGP driver](https://github.com/mamedev/mame/blob/master/src/mame/snk/ngp.cpp), which labels the physical DAC type unknown. Analog resolution and output gain are unverified.
+
+The Mixer sets independent T6W28 and stereo DAC gains before Master. All three default to 100% and reach 480%. Mute preserves each source’s level and keeps its audio running. The two LCD traces follow the post-master signal.
+
+## Live coding
+
+Open Code and press Run to play the Pocket Groove example. CH3 plays bass, CH4 supplies noise percussion, and the left DAC plays a kick. Switch to Keyboard and use A–K on AUTO for a two-channel melody, or press 1 and 2 for DAC hits. Keyboard shortcuts are suspended while typing in the editor.
+
+Edit the bass notes or noise period and press Apply while the loop runs. Stop releases code-owned voices and restores AUTO to CH1–CH3. The synth keeps edited source in this browser. The original [Pocket Groove example](examples/pocket-groove.js) is also available as JavaScript.
+
+## Play a T6W28 VGM
+
+Choose a local VGM or VGZ, then press Play. Both PSG ports share the keyboard and Code sound chip. The worklet applies writes on the audio timeline and reports tone periods, noise clock and stereo attenuation to the panel up to 15 times per second. Pause silences the track and keeps the displayed settings for audition. Select a physical channel (e.g. CH2) to play it with the captured L/R levels. Attenuation 15 on both sides is silent. Play resumes from the pause with the captured registers. Playback runs once to the end command. This player accepts the 3.072 MHz T6W28 header, PSG writes and standard waits.
+
+## Capture a voice
+
+Pause playback, select CH1–CH3 or Noise, and press **Save preset**. Files lists the resulting JSON under `/presets/`. Repeated saves get distinct names. The list persists in this browser. Capture reads the registers at the pause point, including attenuation 15 if the voice was silent.
+
+Click a saved tone to load it onto the selected tone channel (CH1 by default). Keyboard notes supply their own pitch. A noise preset selects Noise and restores its mode, clock, and independent divider. For a variable clock, leave **Use preset period** checked to hear the captured rate or uncheck it to pitch the noise with the keyboard.
+
+In Code, use the path displayed in Files. For example, after saving CH2 from Stage Start:
+
+```js
+const psg = await useSoundChip("t6w28");
+const voice = psg.readPreset("/presets/02-Stage-Start-CH2.json");
+psg.setPreset(CH2, voice);
+psg.keyOn(CH2); // Original period. Use noteOn(CH2, "C4") to supply a pitch.
+await sleep(0.4);
+psg.noteOff(CH2);
+```
+
+Open **Files** and choose [noise-clock.js](examples/noise-clock.js), then press **Run**. First the left CH3 tone stays steady while the right noise divider changes through 32, 64 and 128. Then the noise stays steady while CH3 changes. Use stereo headphones or speakers to follow each side. Opening an example selects its editor without starting it. Both examples keep their own edits in this browser.
+
+Use `psg.setPeriod(CH3, 256)` to write a raw tone period (integer 0–1023) to CH1, CH2 or CH3. It changes pitch during a held tone and preserves the channel's left and right attenuation. Use `keyOn` to hear a silent channel. The independent variable noise clock uses `setNoise(type, period)`.
+
+The T6W28 tab shows CH1–CH3 and Noise for keyboard, Code and VGM playback. Each row shows the raw period or fixed noise clock and the left/right attenuation (15 is silent). Changed cells briefly light up. Updates are sampled at up to 15 Hz, so very short writes between snapshots can be missed. Pausing a VGM holds the snapshot used for preset capture until the next performance write.
+
+In Mixer, press a voice under **Mute voices** to silence its stereo output. Press it again to hear its current position. The four switches apply to keyboard, Code and VGM playback, independently of the T6W28 master mute and the DAC. Muted voices continue advancing and their register values remain available for inspection and preset capture.
+
+The header menu’s **Export cassette** downloads the two current JavaScript drafts and all saved preset JSON files together in an editable ZIP. **Import cassette…** validates the NGP cassette and asks before replacing those files and reloading the synth. VGM playback, audio controls and the selected local track are session state.

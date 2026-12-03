@@ -1,10 +1,30 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Tetorica NGP T6W28 Synth</title>
 <link rel="icon" href="../tetorica_ngp_t6w28_synth.webp"><link rel="stylesheet" href="synth.css"></head>
-<body><main><header><img src="../tetorica_ngp_t6w28_synth.webp" alt=""><h1>Tetorica NGP T6W28 Synth</h1></header>
+<body><main><header><details id="menu"><summary aria-label="Menu">☰</summary><div><button id="import-cassette">Import cassette…</button><button id="export-cassette">Export cassette</button></div></details>
+<input id="cassette-file" type="file" accept=".zip" hidden><img src="../tetorica_ngp_t6w28_synth.webp" alt=""><h1>Tetorica NGP T6W28 Synth</h1>
+<label class="master">Master <input id="master-gain" type="range" min="0" max="480" value="100"><output id="master-value">100%</output></label></header><output id="cassette-status" role="status"></output>
+<section class="vgm-controls" aria-label="VGM playback"><label>VGM <input id="vgm-file" type="file" accept=".vgm,.vgz"></label>
+<button id="vgm-play" disabled>Play</button><button id="vgm-pause" disabled>Pause</button><output id="vgm-status" role="status">No track selected</output></section>
+<details id="files"><summary>Files</summary><div id="example-files"></div><div id="preset-files"></div></details>
 <section class="bezel"><canvas aria-label="Left and right output waveforms"></canvas><div class="mark" aria-hidden="true">▁▔▁▔▁</div></section>
-<section><h2>T6W28</h2><nav aria-label="Voice" id="channels"></nav>
+<section><nav class="chip-tabs" aria-label="Sound chip"><button id="psg-tab" aria-controls="psg-panel" aria-pressed="true">T6W28</button><button id="dac-tab" aria-controls="dac-panel" aria-pressed="false">DAC</button><button id="mixer-tab" aria-controls="mixer-panel" aria-pressed="false">Mixer</button></nav>
+<div id="psg-panel"><nav aria-label="Voice" id="channels"></nav>
+<button id="save-preset" disabled title="Pause a VGM and select CH1–CH3 or Noise">Save preset</button>
+<output id="preset-status" role="status"></output>
+<table id="voice-registers" aria-label="T6W28 voice registers"><thead><tr><th>Voice</th><th>Period / clock</th><th>Noise mode</th><th>L att.</th><th>R att.</th></tr></thead><tbody></tbody></table>
 <div id="levels"></div><div id="noise" hidden><label>Noise mode <select id="mode"><option>White</option><option>Periodic</option></select></label>
-<label>Clock <select id="clock"><option>Clock / 512</option><option>Clock / 1024</option><option>Clock / 2048</option><option selected>Keyboard period</option></select></label></div></section>
-<section><h2>Keyboard</h2><div id="keys"></div><output id="status" role="status">Hold a key to play.</output></section>
+<label>Clock <select id="clock"><option>Clock / 512</option><option>Clock / 1024</option><option>Clock / 2048</option><option selected>Variable period</option></select></label><label id="period-lock" hidden><input type="checkbox" id="use-period"> Use preset period <output id="preset-period"></output></label></div></div>
+<div id="dac-panel" hidden><label>PCM <select id="sample"><option value="kick">Kick</option><option value="rim">Rim</option></select></label>
+<div class="dac-pads"><button id="dac-left">Left <kbd>1</kbd></button><button id="dac-right">Right <kbd>2</kbd></button></div>
+<p>Tap a pad to send the sample to one DAC. Keys 1 and 2 also work while playing the PSG.</p></div>
+<div id="mixer-panel" hidden>
+<div class="mix-row"><label>T6W28 <input id="psg-gain" type="range" min="0" max="480" value="100"><output id="psg-value">100%</output></label><button id="psg-mute" aria-label="Mute T6W28" aria-pressed="false">Mute</button></div>
+<div id="voice-mutes" role="group" aria-label="Mute individual T6W28 voices"><span>Mute voices</span></div>
+<div class="mix-row"><label>DAC <input id="dac-gain" type="range" min="0" max="480" value="100"><output id="dac-value">100%</output></label><button id="dac-mute" aria-label="Mute DAC" aria-pressed="false">Mute</button></div>
+</div></section>
+<section><nav class="chip-tabs" aria-label="Performance"><button id="keyboard-tab" aria-controls="keyboard-panel" aria-pressed="true">Keyboard</button><button id="code-tab" aria-controls="code-panel" aria-pressed="false">Code</button></nav>
+<div id="code-panel" hidden><div class="code-tools"><button id="run" disabled>Run</button><button id="apply" disabled>Apply</button><button id="stop" disabled>Stop</button><small id="code-path"></small><span id="code-status">Idle</span></div>
+<div id="editor"></div><textarea id="source" aria-label="JavaScript" spellcheck="false"></textarea><small id="editor-note"></small><output id="code-log" role="status"></output></div>
+<div id="keyboard-panel"><div id="keys"></div></div><output id="status" role="status">Hold a key to play.</output></section>
 </main><script type="module" src="synth.js"></script></body></html>

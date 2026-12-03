@@ -1,13 +1,91 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {T6W28} from './t6w28.js';
+import {DacStream} from './dac.js';
 class PocketProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
     this.chip=new T6W28(sampleRate);
-    this.port.onmessage=({data:[port,byte]})=>this.chip.write(port,byte);
+    this.registersDirty=false;
+    this.nextRegisterFrame=0;
+    this.dacs=[new DacStream(sampleRate),new DacStream(sampleRate)];
+    this.port.onmessage=({data})=>{
+      if(data.type==='mute-voices')this.chip.mutedVoices=data.mask;
+      else if(data.type==='start-vgm'){
+        this.track=data.track;
+        this.trackId=data.id;
+        this.frame=0;this.cursor=0;this.nextReport=0;
+        this.chip=new T6W28(sampleRate,this.chip.mutedVoices);
+        this.playing=true;
+      }else if(data.type==='pause-vgm'&&this.playing)this.freeze('Paused');
+      else if(data.type==='resume-vgm'&&this.track&&!this.playing){
+        this.savedRegs.forEach((bank,i)=>this.chip.reg[i].set(bank));
+        this.chip.latch=[...this.savedLatch];
+        this.playing=true;
+      }else if(data.type==='clear-vgm'){
+        if(this.playing)this.freeze('Stopped');
+        this.track=null;
+      }else if (data.type==='pcm') this.dacs[data.side].start(data.samples,data.rate,data.id);
+      else if(data.type==='stop-pcm'){
+        const dac=this.dacs[data.side];
+        if(dac.id===data.id){
+          dac.samples=null;
+          this.port.postMessage({side:data.side,finished:data.id});
+        }
+      }else if(Array.isArray(data)){
+        this.chip.write(...data);
+        this.registersDirty=true;
+      }
+    };
+  }
+  report(state){
+    this.registersDirty=false;
+    this.port.postMessage({type:'vgm',id:this.trackId,state,seconds:this.frame/sampleRate,regs:this.chip.reg});
+  }
+  freeze(state){
+    this.report(state);
+    this.savedRegs=this.chip.reg.map(bank=>bank.slice());
+    this.savedLatch=[...this.chip.latch];
+    for(const bank of this.chip.reg)for(const r of [1,3,5,7])bank[r]=15;
+    this.playing=false;
+  }
+  renderTrack(left,right){
+    const {events,ticks}=this.track;
+    let offset=0;
+    while(offset<left.length){
+      const exhausted=this.cursor>=events.length;
+      const tick=exhausted?ticks:events[this.cursor];
+      const at=Math.ceil(tick*sampleRate/44100);
+      const count=Math.min(left.length-offset,Math.max(0,at-this.frame));
+      this.chip.render(left,right,offset,offset+count);
+      this.frame+=count;offset+=count;
+      if(this.frame<at)break;
+      if(exhausted){
+        this.freeze('Ended');
+        this.track=null;
+        break;
+      }
+      const value=events[this.cursor+1];
+      this.chip.write(value>>8,value&255);
+      this.cursor+=2;
+    }
+    if(this.playing&&this.frame>=this.nextReport){
+      this.report('Playing');this.nextReport=this.frame+sampleRate/15;
+    }
   }
   process(_,outputs) {
-    this.chip.render(outputs[0][0],outputs[0][1]);
+    if(this.playing)this.renderTrack(...outputs[0]);
+    else{
+      this.chip.render(outputs[0][0],outputs[0][1]);
+      if(this.registersDirty&&currentFrame>=this.nextRegisterFrame){
+        this.port.postMessage({type:'registers',regs:this.chip.reg});
+        this.registersDirty=false;
+        this.nextRegisterFrame=currentFrame+sampleRate/15;
+      }
+    }
+    for(let side=0; side<2; side++){
+      const finished=this.dacs[side].mix(outputs[1][side]);
+      if(finished!==undefined)this.port.postMessage({side,finished});
+    }
     return true;
   }
 }
