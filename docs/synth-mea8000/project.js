@@ -24,6 +24,32 @@ liveLoop("syllable", async () => {
 });
 `;
 
+const sweepPath='/examples/formant-sweep.js';
+const sweepExample = `const speech = await useSoundChip("mea8000");
+const targetF2 = 27; // F2 table index 0–31. Try 17, then Apply.
+const frameMs = 32;  // Choose 8, 16, 32 or 64 ms per frame.
+
+const durationCode = [8, 16, 32, 64].indexOf(frameMs);
+if (durationCode < 0 || !Number.isInteger(targetF2) || targetF2 < 0 || targetF2 > 31) {
+  throw Error("Use an F2 index from 0 to 31 and a frame duration of 8, 16, 32 or 64 ms.");
+}
+const startF2 = 9; // 740 Hz
+const frames = [];
+for (let step = 0; step <= 16; step++) {
+  const fraction = 1 - Math.abs(step - 8) / 8;
+  const f2 = Math.round(startF2 + (targetF2 - startF2) * fraction);
+  // Four chip bytes: bandwidths, F3/F2, F1/amplitude, amplitude/duration/pitch delta.
+  frames.push([0xa5, (5 << 5) | f2, (18 << 3) | 4, 0x80 | (durationCode << 5)]);
+}
+
+liveLoop("formant-sweep", async () => {
+  speech.noteOn(CH1, "C3", {version: 1, pitch: 65, frames});
+  await sleep(frames.length * frameMs / 1000);
+  speech.noteOff(CH1);
+  await sleep(0.20);
+});
+`;
+
 export function validatePreset(data) {
   const byte = n => Number.isInteger(n) && n >= 0 && n <= 255;
   if (data?.version !== 1 || !byte(data.pitch) || !Array.isArray(data.frames) ||
@@ -33,7 +59,7 @@ export function validatePreset(data) {
 }
 
 export function factoryWorkspace() {
-  const entries = [{path:'/index.js',data:starter},{path:'/examples/noise-length.js',data:noiseExample}];
+  const entries = [{path:'/index.js',data:starter},{path:'/examples/noise-length.js',data:noiseExample},{path:sweepPath,data:sweepExample}];
   for (const [name, frames] of Object.entries(presets)) {
     entries.push({path:'/presets/'+name+'.json',data:JSON.stringify({version:1,pitch:65,frames:frames.map(pack)})});
   }
@@ -49,6 +75,34 @@ export function loadProject(storage) {
   if (previous) {
     const record = JSON.parse(previous);
     workspace.restore(record.workspace);
+    // Update only the original two factory frames, keeping the audition pitch.
+    const path='/presets/さ.json';
+    const file=workspace.working.get(path);
+    if ((record.factoryRevision ?? 1)<3 && file && !workspace.isDirty(path)) {
+      const oldFrames=[157,154].map(ampByte=>JSON.stringify([[21,254,ampByte,112],[165,177,206,96]]));
+      let voice;
+      try { voice=JSON.parse(file.data); } catch { /* Keep unrecognized presets. */ }
+      if (voice?.version===1 && oldFrames.includes(JSON.stringify(voice.frames))) {
+        workspace.working.writeText(path,JSON.stringify({...voice,frames:presets['さ'].map(pack)}));
+        workspace.save(path);
+      }
+    }
+    const glide='/presets/あ → い.json';
+    const glideFile=workspace.working.get(glide);
+    if ((record.factoryRevision ?? 1)<4 && glideFile && !workspace.isDirty(glide)) {
+      let preset;
+      try { preset=JSON.parse(glideFile.data); } catch { /* Preserve custom files. */ }
+      const previousFrames=[[165,177,206,96],[165,219,78,96]];
+      if (preset?.version===1 && JSON.stringify(preset.frames)===JSON.stringify(previousFrames)) {
+        workspace.working.writeText(glide,JSON.stringify({...preset,frames:presets['あ → い'].map(pack)}));
+        workspace.save(glide);
+      }
+    }
+    if ((record.factoryRevision ?? 1)<5 && [workspace.working,workspace.saved].every(fs=>
+      fs.listDirectories().includes('/examples') && !fs.listDirectories().includes(sweepPath) && !fs.has(sweepPath))) {
+      workspace.working.writeText(sweepPath,sweepExample);
+      workspace.save(sweepPath);
+    }
     instrument = record.instrument;
     if (Number.isInteger(record.volume) && record.volume>=0 && record.volume<=480) volume=record.volume;
   } else {
@@ -62,7 +116,7 @@ export function loadProject(storage) {
   }
   return { workspace, instrument, volume, persist(instrument,volume=100,snapshot=workspace.snapshot()) {
     if (storage.getItem(key)!==previous) throw Error('Another tab saved this project. Reload to use its changes.');
-    const next=JSON.stringify({workspace:snapshot,instrument,volume});
+    const next=JSON.stringify({workspace:snapshot,instrument,volume,factoryRevision:5});
     storage.setItem(key,next);
     previous=next;
   }};

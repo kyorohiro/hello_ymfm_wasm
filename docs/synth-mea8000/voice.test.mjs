@@ -23,3 +23,14 @@ test('a held note advances at the specified time and sustains the edited final f
   assert.equal(voice.index,0);
   assert.ok(Math.abs(voice.sample())<0.001);
 });
+test('editing the sustained frame changes pitch once without another key-on',()=>{
+  const v=new Voice();
+  const base={...presets['あ'][0], duration:0,delta:0};
+  v.setFrames([pack(base)]);
+  v.start(65);
+  for(let i=0;i<100;i++) v.sample();
+  v.setFrames([pack({...base,delta:5})]);
+  for(let i=0;i<256;i++) v.sample();
+  assert.equal(v.pitch,135);
+  assert.equal(v.active,true);
+});

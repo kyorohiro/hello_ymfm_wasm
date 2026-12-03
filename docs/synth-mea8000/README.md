@@ -32,6 +32,9 @@ the Code-owned note. With Auto apply off, save a script before running edits.
 The default /index.js plays the current voice. /examples/noise-length.js reads
 /presets/さ.json and alternates short and long noise frames. Scripts can read
 another saved preset by absolute Files path with speech.readPreset(path).
+Open `/examples/formant-sweep.js`, select Spectrum and press Run. Follow F2 from
+740 Hz to 2400 Hz and back. Change `targetF2` from 27 to 17 (1179 Hz) and press
+Apply to shorten the sweep. Set `frameMs` to 64 to double its duration.
 The editor consumes typing; the physical fretboard works outside text fields.
 
 The initial pitch byte and 32-bit frames follow the nominal-clock Philips format.
@@ -54,3 +57,13 @@ the selected frame. The bit map groups the fields from bit 7 to bit 0 and
 underlines the bits changed by the last edit. Undo frame edit restores the
 selected frame's previous settings, including a whole vowel-pad drag. Its
 history is local to the open voice.
+
+Switch the byte inspector from Edit to Live to inspect the last frame sequence
+sent by Code, Keyboard or the preset preview. The playback marker follows the
+processor; click a frame to inspect its bits independently. Underlined bits
+differ from the same frame position in the previous transmission. Stop retains
+the last sequence. Live inspection leaves the preset and its undo history intact.
+
+Keyboard defaults to **Phrase**. Choose **Frame** to sustain the selected frame and edit it while holding a key. F4 is fixed at 3500 Hz. BW4 controls its bandwidth.
+
+Open `/presets/あ → い.json` and hold a key in Phrase to hear the two vowel targets at one pitch. In Frame, select the first frame and hold the same key while dragging the dot from marker 1 to marker 2. For each preset, the numbered rings show the starting F1/F2 positions of its frames.

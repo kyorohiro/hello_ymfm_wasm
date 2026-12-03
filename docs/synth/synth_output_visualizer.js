@@ -2,7 +2,7 @@
 // routing audio through the canvas monitor or adding another speaker edge.
 export function createSynthOutputVisualizer({
   background = '#10191a', grid = '#284642', labels = '#a8bfba', trace = '#7be0d6',
-  waveformMinRange = 1, spectrumFloor = -90,
+  waveformMinRange = 1, spectrumFloor = -90, spectrumMaxHz = 20000,
 } = {}) {
   let analyser = null;
   let sources = [];
@@ -29,7 +29,7 @@ export function createSynthOutputVisualizer({
     for (const source of sources) source.connect(analyser);
   }
 
-  function draw({width, height}, context, mode) {
+  function draw({width, height}, context, mode, formants = []) {
     const left = 38, right = width - 18, top = 14, bottom = height - 25;
     const w = right - left, h = bottom - top;
     const count = waveform.length / 2;
@@ -81,7 +81,7 @@ export function createSynthOutputVisualizer({
       spectrum.fill(-Infinity);
       analyser?.getFloatFrequencyData(spectrum);
       const rate = analyser?.context.sampleRate ?? 48000;
-      const maxHz = Math.min(20000, rate / 2);
+      const maxHz = Math.min(spectrumMaxHz, rate / 2);
       const logRange = Math.log(maxHz / 20);
       for (let pixel = 0; pixel <= Math.ceil(w); pixel++) {
         const hz = 20 * Math.exp(logRange * pixel / w);
@@ -94,6 +94,14 @@ export function createSynthOutputVisualizer({
         if (pixel === 0) context.moveTo(left, y); else context.lineTo(Math.min(right, left + pixel), y);
       }
       context.stroke();
+      for (const [index,hz] of formants.entries()) {
+        if (hz < 20 || hz > maxHz) continue;
+        const x = left + w * Math.log(hz / 20) / logRange;
+        context.lineWidth = 1;
+        context.strokeStyle = '#b8cabe88';
+        context.beginPath(); context.moveTo(x,top); context.lineTo(x,bottom); context.stroke();
+        context.fillText('F'+(index+1),x+2,top+11*(index%2));
+      }
       for (const hz of [20, 100, 1000, 10000]) {
         if (hz > maxHz) continue;
         const x = left + w * Math.log(hz / 20) / logRange;

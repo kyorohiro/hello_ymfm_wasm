@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import { frequencies, bandwidths, levels, durations, pack, unpack, editableFrame } from './frames.js';
+import { createSynthOutputVisualizer } from '../synth/synth_output_visualizer.js';
+import { createParamControl } from '../synth/synth_controls.js';
 import { setupKeyboard } from './keyboard.js';
 import { setupByteEditor } from './byte-editor.js';
+import { setupLiveFrames } from './live-frames.js';
 import { setupCode } from './code.js';
 import { factoryWorkspace, loadProject, starter, validatePreset } from './project.js';
 import { renderFileTree } from '../playground/playground_file_tree.js';
@@ -33,6 +36,44 @@ function setVolume(value) {
 }
 setVolume(volume);
 el('volume').oninput=()=>{setVolume(el('volume').valueAsNumber);persist();};
+const liveFrames=setupLiveFrames();
+let sequence=0, sentPitch, sentSource, frameOffset=0;
+let frameOnly=false;
+const auditionBytes=()=>frameOnly?[pack(frames[selected])]:bytes();
+const monitor=createSynthOutputVisualizer({spectrumMaxHz:4000});
+const scope=el('output-plot');
+const scopeContext=scope.getContext('2d');
+let scopeMode='waveform', transmitted=[], activeFormants, scopeTimer;
+function drawScope() {
+  clearTimeout(scopeTimer);
+  const width=scope.clientWidth, height=scope.clientHeight;
+  if(!width || !height || document.hidden) return;
+  const scale=window.devicePixelRatio || 1;
+  if(scope.width!==Math.round(width*scale) || scope.height!==Math.round(height*scale)) {
+    scope.width=Math.round(width*scale);
+    scope.height=Math.round(height*scale);
+  }
+  scopeContext.setTransform(scale,0,0,scale,0,0);
+  const markers=activeFormants ?? (frames?.[selected]?unpack(pack(frames[selected])).hz:[]);
+  monitor.draw({width,height},scopeContext,scopeMode,markers);
+  if(activeFormants) scopeTimer=setTimeout(drawScope,40);
+}
+new ResizeObserver(drawScope).observe(scope);
+document.addEventListener('visibilitychange',drawScope);
+for(const view of ['waveform','spectrum']) el(view).onclick=()=>{
+  scopeMode=view;
+  el('waveform').setAttribute('aria-pressed',view==='waveform');
+  el('spectrum').setAttribute('aria-pressed',view==='spectrum');
+  scope.setAttribute('aria-label',view==='spectrum'?'Output spectrum with frame formant targets':'Output waveform');
+  drawScope();
+};
+function sendFrames(raw,pitch,source) {
+  frameOffset=held!=='code' && frameOnly ? selected : 0;
+  if(pitch!==undefined) { sentPitch=pitch; sentSource=source; }
+  transmitted=raw;
+  node.port.postMessage({sequence:++sequence,frames:raw,pitch});
+  liveFrames.sent(sequence,raw,sentPitch,sentSource);
+}
 let playing = -1;
 let initialPitch = 130;
 const bytes = () => frames.map(pack);
@@ -46,7 +87,15 @@ function audio() {
     gain=context.createGain();
     gain.gain.value=volume/100;
     node.connect(gain).connect(context.destination);
-    node.port.onmessage = ({data}) => { playing = data; indicate(); };
+    monitor.connect(context,[gain]);
+    node.port.onmessage = ({data}) => {
+      if(data.sequence!==sequence) return;
+      playing=data.index<0?-1:frameOffset+data.index;
+      indicate();
+      liveFrames.position(sequence,data.index);
+      activeFormants=transmitted[data.index]?unpack(transmitted[data.index]).hz:undefined;
+      drawScope();
+    };
   }).catch(error => { loading = undefined; throw error; });
   return Promise.all([loading, context.resume()]);
 }
@@ -55,14 +104,14 @@ function startVoice(owner,pitch,raw,button) {
   held=owner;
   activeButton=button;
   button?.setAttribute('aria-pressed','true');
-  node.port.postMessage({frames:raw,pitch});
+  sendFrames(raw,pitch,owner==='code'?'Code':owner==='preview'?'Preset':'Keyboard');
 }
 async function press(id,pitch,label,button) {
   held=id;
   try {
     await audio();
     if (held!==id) return;
-    startVoice(id,pitch,bytes(),button);
+    startVoice(id,pitch,auditionBytes(),button);
     current.pitch=pitch;
     showPitch();
     draw();
@@ -78,7 +127,7 @@ function release(owner=held) {
   activeButton=undefined;
 }
 function updateVoice() {
-  if (held!=='code') node?.port.postMessage({frames:bytes()});
+  if (node && held!==undefined && held!=='code') sendFrames(auditionBytes());
 }
 function draw() {
   const decoded = bytes().map(unpack);
@@ -106,14 +155,16 @@ function draw() {
   }));
 }
 const byteEditor=setupByteEditor(()=>frames[selected],()=>{ updateVoice(); writePreset(); render(); });
+const padOrigins=new WeakMap();
 function refresh() {
   const f = frames[selected];
+  if(!activeFormants) drawScope();
   el('timeline').replaceChildren(...frames.map((frame,i) => {
     const button = document.createElement('button');
-    button.textContent = (frame.noise?'Noise':'Voice')+' · '+durations[frame.duration]+' ms';
+    button.textContent = (i+1)+' · '+(frame.noise?'Noise':'Voice')+' · '+durations[frame.duration]+' ms';
     button.style.flexGrow = durations[frame.duration];
     button.setAttribute('aria-pressed',i===selected);
-    button.onclick = () => { selected=i; render(); };
+    button.onclick = () => { selected=i; if(frameOnly) updateVoice(); render(); };
     return button;
   }));
   indicate();
@@ -121,8 +172,27 @@ function refresh() {
   const pad = el('pad');
   const ctx = pad.getContext('2d');
   ctx.clearRect(0,0,pad.width,pad.height);
-  const x = 5+f.f2/31*(pad.width-10);
-  const y = 5+(1-f.f1/31)*(pad.height-10);
+  const padX=frame=>5+frame.f2/31*(pad.width-10);
+  const padY=frame=>5+(1-frame.f1/31)*(pad.height-10);
+  const x=padX(f), y=padY(f);
+  const markers=new Map();
+  frames.forEach((frame,index)=>{
+    if(!padOrigins.has(frame)) padOrigins.set(frame,{f1:frame.f1,f2:frame.f2});
+    const origin=padOrigins.get(frame);
+    const key=origin.f1*32+origin.f2;
+    if(!markers.has(key)) markers.set(key,{reference:origin,numbers:[]});
+    markers.get(key).numbers.push(index+1);
+  });
+  for(const {reference,numbers} of markers.values()) {
+    const px=padX(reference), py=padY(reference);
+    ctx.strokeStyle='#a1b9b0';
+    ctx.fillStyle='#c2d5cd';
+    ctx.beginPath(); ctx.arc(px,py,8,0,2*Math.PI); ctx.stroke();
+    ctx.font='14px sans-serif';
+    const label=numbers.join('/');
+    const width=ctx.measureText(label).width;
+    ctx.fillText(label,px+11+width<=pad.width?px+11:Math.max(2,px-11-width),Math.max(14,Math.min(pad.height-2,py+5)));
+  }
   ctx.strokeStyle = '#629284';
   ctx.beginPath();
   ctx.moveTo(x,0); ctx.lineTo(x,pad.height);
@@ -144,32 +214,75 @@ function render() {
   refresh();
   const f = frames[selected];
   el('fields').replaceChildren();
-  function field(name, options, index, set) {
-    const label = document.createElement('label');
-    label.textContent = name;
-    const select = document.createElement('select');
-    for (const text of options) select.add(new Option(text));
-    select.selectedIndex = index;
-    select.onchange = () => {
-      const before=structuredClone(f);
-      set(select.selectedIndex);
-      byteEditor.remember(f,before);
-      changed();
-      select.blur();
-    };
-    label.append(select);
-    el('fields').append(label);
-    return select;
+  function field(name, options, index, set, disabled=false) {
+    // Use the displayed step index: the chip's frequency table is non-linear.
+    let value=index, dragBefore;
+    const control=createParamControl({
+      label:name, min:0, max:options.length-1, step:1, value,
+      formatValue:i=>String(options[i]), dragPixelsPerStep:9, wheelAdjust:false,
+      onChange:next=>{
+        if (next===value || disabled) return;
+        const before=dragBefore ?? structuredClone(f);
+        value=next;
+        set(next);
+        byteEditor.remember(f,before);
+        changed();
+      }
+    });
+    const root=control.element;
+    root.addEventListener('pointerdown',event=>{
+      if(event.target.closest('.param-value')) dragBefore=structuredClone(f);
+    },true);
+    root.addEventListener('lostpointercapture',()=>{dragBefore=undefined;});
+    for(const button of root.querySelectorAll('button')) {
+      button.disabled=disabled;
+      if(button.classList.contains('param-button')) {
+        button.setAttribute('aria-label',name+' '+button.textContent);
+      }
+    }
+    el('fields').append(root);
+    return root;
   }
-  field('Duration (ms)', durations,f.duration,v=>f.duration=v);
-  field('Excitation',['Voiced','Noise'],Number(f.noise),v=>{ f.noise=Boolean(v); delta.disabled=f.noise; });
-  const delta = field('Pitch Δ (Hz / 8 ms)',Array.from({length:31},(_,i)=>i-15),f.delta+15,v=>f.delta=v-15);
-  delta.disabled=f.noise;
+  field('Duration (ms)',durations,f.duration,v=>f.duration=v);
+  const excitation=document.createElement('button');
+  excitation.type='button';
+  excitation.setAttribute('aria-label','Excitation');
+  excitation.textContent=f.noise?'Noise':'Voiced';
+  excitation.onclick=()=>{
+    const before=structuredClone(f);
+    f.noise=!f.noise;
+    byteEditor.remember(f,before);
+    updateVoice();
+    writePreset();
+    render();
+  };
+  const label=document.createElement('div');
+  label.className='param-control excitation';
+  const title=document.createElement('span');
+  title.className='param-label';
+  title.textContent='Excitation';
+  label.append(title,excitation);
+  el('fields').append(label);
+  field('Pitch Δ (Hz / 8 ms)',f.noise?['—']:Array.from({length:31},(_,i)=>i-15),
+    f.noise?0:f.delta+15,v=>f.delta=v-15,f.noise);
   field('Amplitude (code)',levels.map((_,i)=>i),f.amp,v=>f.amp=v);
   for (let i=0;i<4;i++) {
-    const key = 'f'+(i+1);
-    field('F'+(i+1)+' (Hz)',frequencies[i],f[key]??0,v=>f[key]=v).disabled=i===3;
-    field('BW'+(i+1)+' (Hz)',bandwidths,f.bw[i],v=>f.bw[i]=v);
+    const key='f'+(i+1);
+    if(i===3) {
+      const fixed=document.createElement('div');
+      fixed.className='param-control';
+      const caption=document.createElement('span');
+      caption.className='param-label';
+      caption.textContent='F4 (fixed)';
+      const value=document.createElement('span');
+      value.className='fixed-value';
+      value.textContent=frequencies[i][0]+' Hz';
+      fixed.append(caption,value);
+      el('fields').append(fixed);
+    } else {
+      field('F'+(i+1)+' (Hz)',frequencies[i],f[key],v=>f[key]=v);
+    }
+    field('BW'+(i+1)+' (Hz)',bandwidths.slice().reverse(),3-f.bw[i],v=>f.bw[i]=3-v);
   }
 }
 let gesture;
@@ -178,8 +291,11 @@ function movePad(event) {
   const quantize = value => Math.max(0,Math.min(31,Math.round(value*31)));
   const f = frames[selected];
   if (gesture?.frame!==f || gesture.pointer!==event.pointerId) return;
-  f.f2 = quantize((event.clientX-bounds.left)/bounds.width);
-  f.f1 = quantize(1-(event.clientY-bounds.top)/bounds.height);
+  const pad=el('pad');
+  const x=(event.clientX-bounds.left)*pad.width/bounds.width;
+  const y=(event.clientY-bounds.top)*pad.height/bounds.height;
+  f.f2 = quantize((x-5)/(pad.width-10));
+  f.f1 = quantize(1-(y-5)/(pad.height-10));
   byteEditor.remember(f,gesture.before);
   updateVoice();
   writePreset();
@@ -263,6 +379,7 @@ function renderLayout() {
   el('synth-mode').setAttribute('aria-pressed',!one);
   el('code-mode').setAttribute('aria-pressed',one);
   if(!el('code').hidden) code.show();
+  liveFrames.schedule();
   listFiles();
 }
 function setMode(isCode) {
@@ -344,11 +461,20 @@ installSpuFileContextMenu({root:el('files'),onError:error=>report(error.message)
     if(action==='rename' && activeFile===path) selectPreset(dest);
     openFile(dest);
   }});
+for(const mode of ['phrase','frame']) {
+  el('audition-'+mode).onclick=()=>{
+    if(frameOnly===(mode==='frame')) return;
+    frameOnly=mode==='frame';
+    el('audition-phrase').setAttribute('aria-pressed',!frameOnly);
+    el('audition-frame').setAttribute('aria-pressed',frameOnly);
+    if(node && held!==undefined && held!=='code') sendFrames(auditionBytes(),sentPitch,sentSource);
+  };
+}
 el('original-pitch').onclick=()=>{
   release();
   press('preview',current.pitch,'Preset');
   clearTimeout(savedPitchTimer);
-  savedPitchTimer=setTimeout(()=>release('preview'),frames.reduce((sum,f)=>sum+durations[f.duration],0)+400);
+  savedPitchTimer=setTimeout(()=>release('preview'),(frameOnly?durations[frames[selected].duration]:frames.reduce((sum,f)=>sum+durations[f.duration],0))+400);
 };
 let savedPitchTimer;
 function moveFrame(step) {
@@ -405,6 +531,7 @@ async function replaceCassette(record) {
     project.persist(record.instrument,record.volume,record.snapshot);
     restoring=true;
     workspace.restore(record.snapshot);
+    liveFrames.clear();
     setVolume(record.volume);
     selectPreset(record.instrument,false);
     code.open(record.script);

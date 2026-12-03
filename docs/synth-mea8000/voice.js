@@ -27,7 +27,11 @@ export class Voice {
     const sustain = this.index >= this.frames.length - 1;
     this.index = Math.min(this.index + 1, this.frames.length - 1);
     this.target = this.frames[this.index];
-    this.pitch = Math.max(0, this.pitch + (sustain ? 0 : this.target.delta * this.target.ms / 8));
+    // A held final frame flattens its glide. Changing its programmed glide
+    // moves to the revised endpoint once, without accumulating on each repeat.
+    const glide=this.target.delta*this.target.ms/8;
+    const priorGlide=sustain ? this.previous.delta*this.previous.ms/8 : 0;
+    this.pitch = Math.max(0, this.pitch + glide-priorGlide);
     this.position = 0;
     this.length = this.target.ms * 8;
   }

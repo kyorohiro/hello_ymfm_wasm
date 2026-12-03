@@ -7,7 +7,11 @@ class SpeechProcessor extends AudioWorkletProcessor {
     this.clock = 0;
     this.value = this.previous = this.gain = 0;
     this.port.onmessage = ({data}) => {
-      if (data.frames) this.voice.setFrames(data.frames);
+      if (data.frames) {
+        this.voice.setFrames(data.frames);
+        this.sequence=data.sequence;
+        this.reported=undefined;
+      }
       if (data.pitch !== undefined) {
         this.voice.start(data.pitch);
         this.held = true;
@@ -30,7 +34,7 @@ class SpeechProcessor extends AudioWorkletProcessor {
     const index = this.voice.active ? this.voice.index : -1;
     if (index !== this.reported) {
       this.reported = index;
-      this.port.postMessage(index);
+      this.port.postMessage({sequence:this.sequence,index});
     }
     return true;
   }

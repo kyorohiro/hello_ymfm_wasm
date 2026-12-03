@@ -41,5 +41,5 @@ export function unpack(bytes) {
 
 const a = { f1:25, f2:17, f3:5, amp:12, duration:3, delta:0, noise:false, bw:[2,2,1,1] };
 const i = { ...a, f1:9, f2:27, f3:6 };
-const s = { ...i, noise:true, amp:10, f1:19, f2:30, f3:7, bw:[0,1,1,1] };
-export const presets = { 'あ': [a], 'あ → い': [a,i], 'さ': [s,a] };
+const s = { ...i, noise:true, amp:4, duration:2, f1:19, f2:24, f3:6, bw:[0,0,0,0] };
+export const presets = { 'あ': [a], 'あ → い': [a,i].map(frame=>({...frame, amp:9, f3:a.f3})), 'さ': [s,a] };

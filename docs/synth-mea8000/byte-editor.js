@@ -15,11 +15,7 @@ export function parseFrameHex(text) {
   return value.match(/[0-9a-f]{2}/gi).map(byte=>parseInt(byte,16));
 }
 
-export function setupByteEditor(getFrame,onChange) {
-  const el=id=>document.getElementById(id);
-  const controls=el('frame-hex');
-  const histories=new WeakMap();
-  let shown, lastHex;
+export function createBitMap(root) {
   const bits=fields.map((groups,index)=>{
     const byte=document.createElement('div');
     const heading=document.createElement('strong');
@@ -39,9 +35,24 @@ export function setupByteEditor(getFrame,onChange) {
       group.append(label,binary);
       byte.append(group);
     }
-    el('bit-map').append(byte);
+    root.append(byte);
     return digits;
   });
+  return (bytes,before)=>{
+    bytes.forEach((value,i)=>bits[i].forEach((digit,j)=>{
+      const mask=1<<(7-j);
+      digit.textContent=value & mask?'1':'0';
+      digit.classList.toggle('flipped',Boolean(before && ((value^before[i]) & mask)));
+    }));
+  };
+}
+
+export function setupByteEditor(getFrame,onChange) {
+  const el=id=>document.getElementById(id);
+  const controls=el('frame-hex');
+  const histories=new WeakMap();
+  let shown, lastHex;
+  const showBits=createBitMap(el('bit-map'));
   function render(frame) {
     const bytes=pack(frame);
     const hex=bytes.map(n=>n.toString(16).toUpperCase().padStart(2,'0')).join(' ');
@@ -52,11 +63,7 @@ export function setupByteEditor(getFrame,onChange) {
     shown=frame;
     lastHex=hex;
     const state=histories.get(frame);
-    bytes.forEach((value,i)=>bits[i].forEach((digit,j)=>{
-      const mask=1<<(7-j);
-      digit.textContent=value & mask?'1':'0';
-      digit.classList.toggle('flipped',Boolean(state && ((value^state.before[i]) & mask)));
-    }));
+    showBits(bytes,state?.before);
     el('undo-frame').disabled=!state?.undo.length;
   }
   function remember(frame,before) {
