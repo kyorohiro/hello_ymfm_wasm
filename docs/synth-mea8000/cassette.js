@@ -23,7 +23,7 @@ export async function importCassette(bytes) {
     throw Error('Choose a Tetorica MEA8000 cassette.');
   function checkFile(path,text) {
     if (typeof path!=='string' || !path.startsWith('/') || path.split('/').slice(1).some(s=>!s||s==='.'||s==='..') ||
-        typeof text!=='string' || !/\.(json|js)$/.test(path)) throw Error('Invalid cassette file.');
+        typeof text!=='string' || !/\.(json|js|md)$/.test(path)) throw Error('Invalid cassette file.');
     if (path.endsWith('.json')) validatePreset(JSON.parse(text));
   }
   const decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});

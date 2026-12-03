@@ -390,6 +390,25 @@ function setMode(isCode) {
 }
 function openFile(path,frameIndex=0) {
   try {
+    if(path.endsWith('.md')) {
+      const dialog=el('readme');
+      const body=dialog.querySelector('pre');
+      body.replaceChildren();
+      const text=fs.get(path).data;
+      let from=0;
+      for(const match of text.matchAll(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g)) {
+        const link=document.createElement('a');
+        link.textContent=match[1];
+        link.href=match[2];
+        link.target='_blank';
+        link.rel='noopener noreferrer';
+        body.append(text.slice(from,match.index),link);
+        from=match.index+match[0].length;
+      }
+      body.append(text.slice(from));
+      dialog.showModal();
+      return;
+    }
     if (path.endsWith('.js')) {
       code.open(path);
       el('code-path').textContent=path;
@@ -463,7 +482,7 @@ installSpuFileContextMenu({root:el('files'),onError:error=>report(error.message)
     }
     if(action==='open') return openFile(path);
     const slash=path.lastIndexOf('/')+1;
-    const ext=path.endsWith('.js')?'.js':'.json';
+    const ext=path.slice(path.lastIndexOf('.'));
     const leaf=path.slice(slash,-ext.length);
     const dest=requestPath(path.slice(0,slash),leaf+(action==='duplicate'?' copy':'')+ext,ext);
     if(!dest) return;

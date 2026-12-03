@@ -2,7 +2,7 @@
 import { createVirtualFileWorkspace } from '../js/tetorica_virtual_files/workspace.js';
 import { presets, pack } from './frames.js';
 
-import { japanesePresetFiles } from './japanese-presets.js';
+import { japanesePresetFiles, japaneseReadme } from './japanese-presets.js';
 
 export const starter = `const speech = await useSoundChip("mea8000");
 liveLoop("voice", async () => {
@@ -105,7 +105,7 @@ export function factoryWorkspace() {
   for (const [name, frames] of Object.entries(presets)) {
     entries.push({path:'/presets/'+name+'.json',data:JSON.stringify({version:1,pitch:65,frames:frames.map(pack)})});
   }
-  return createVirtualFileWorkspace([...entries,...japanesePresetFiles()]);
+  return createVirtualFileWorkspace([...entries,...japanesePresetFiles(),japaneseReadme]);
 }
 
 export function loadProject(storage) {
@@ -159,6 +159,11 @@ export function loadProject(storage) {
         workspace.save(path);
       }
     }
+    if((record.factoryRevision ?? 1)<8 && [workspace.saved,workspace.working].every(fs=>
+      fs.listDirectories().includes('/presets/jp') && !fs.has(japaneseReadme.path) && !fs.listDirectories().includes(japaneseReadme.path))) {
+      workspace.working.writeText(japaneseReadme.path,japaneseReadme.data);
+      workspace.save(japaneseReadme.path);
+    }
     instrument = record.instrument;
     if (Number.isInteger(record.volume) && record.volume>=0 && record.volume<=480) volume=record.volume;
   } else {
@@ -172,7 +177,7 @@ export function loadProject(storage) {
   }
   return { workspace, instrument, volume, persist(instrument,volume=100,snapshot=workspace.snapshot()) {
     if (storage.getItem(key)!==previous) throw Error('Another tab saved this project. Reload to use its changes.');
-    const next=JSON.stringify({workspace:snapshot,instrument,volume,factoryRevision:7});
+    const next=JSON.stringify({workspace:snapshot,instrument,volume,factoryRevision:8});
     storage.setItem(key,next);
     previous=next;
   }};

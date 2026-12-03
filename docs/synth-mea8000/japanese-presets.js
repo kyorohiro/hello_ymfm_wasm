@@ -1,6 +1,28 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {frequencies,pack} from './frames.js';
 
+export const japaneseReadme={
+  path:'/presets/jp/README.md',
+  data:`# Japanese speech presets
+
+Files use romaji. Try a.json, i.json, u.json, e.json and o.json for the five vowels.
+Open /examples/jp-phrase.js to play sa, ku and ra together. The onsets/ folder
+contains consonant beginnings you can join to a vowel in JavaScript.
+
+## How the sounds were made
+
+The starting F1, F2 and F3 for each vowel use one speaker's measured frequencies
+from Table 3, rounded to the nearest available MEA8000 setting. F4 stays at the
+chip's fixed 3500 Hz. The bandwidths, excitation, levels, durations and consonant
+transitions are synthesis estimates. Pronunciation has yet to be listening-tested.
+
+## Reference
+
+Kitamura et al. (2009), Table 3.
+[Transfer functions of solid vocal-tract models constructed from ATR MRI database of Japanese vowel production](https://www.jstage.jst.go.jp/article/ast/30/4/30_4_288/_article)
+`
+};
+
 // F1–F3 nearest chip steps to Kitamura et al. (2009), Table 3.
 // The excitation, levels, bandwidths and consonant transitions are synthesis choices.
 const vowelHz={a:[516,1055,2250],i:[234,2039,2672],u:[304,984,2203],e:[375,1641,2320],o:[375,656,2227]};
