@@ -92,6 +92,10 @@ export function setupCode({audio,now,chip,dac,stop}){
       userScripts.set(file,text);
     }else localStorage.setItem(draftKey(file),text);
     savedText.set(file,text);
+  },file=>{
+    const text=savedText.get(file);
+    drafts.set(file,text);
+    if(file===path)editor.setSource(text,file);
   });
   document.addEventListener('keydown',event=>{
     if((!event.metaKey&&!event.ctrlKey)||event.shiftKey||event.altKey||event.key.toLowerCase()!=='s'||
@@ -154,9 +158,11 @@ export function setupCode({audio,now,chip,dac,stop}){
     el('mode-code').setAttribute('aria-pressed',code);
     el('mode-synth').setAttribute('aria-pressed',!code);
     if(code){
+      el('workspace-toolbar').prepend(el('chip-tabs'));
       el('chip-tabs').prepend(el('code-tab'));
       el('chip-tabs').append(el('keyboard-tab'));
     }else{
+      chipSection.prepend(el('chip-tabs'));
       el('performance-tabs').append(el('keyboard-tab'),el('code-tab'));
       showPanel(lastChip);showPanel('keyboard');
     }

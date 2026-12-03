@@ -121,3 +121,12 @@ article{min-width:0}
 .file-save-tools{margin:.3rem 0}
 .file-save-tools input{width:auto}
 .file-entry[data-dirty]::after{content:" *"}
+
+.vgm-controls.empty{gap:.35rem;padding:.18rem .45rem;font-size:.75rem}
+.vgm-controls.empty #pick-vgm{font-size:inherit;padding:.12rem .4rem}
+.vgm-controls.empty #track-name:empty{display:none}
+.code-mode #workspace-toolbar{display:flex;align-items:center;flex-wrap:wrap;gap:.25rem .6rem;margin-top:12px}
+.code-mode #workspace-toolbar .chip-tabs{flex:1 0 auto;max-width:100%;margin:0;flex-wrap:wrap}
+.code-mode #workspace-toolbar .vgm-controls{margin:0;min-width:0;max-width:100%}
+.code-mode #workspace-toolbar .vgm-controls:not(.empty){flex-basis:100%}
+.code-mode #chip-section.tabs-only{display:none}

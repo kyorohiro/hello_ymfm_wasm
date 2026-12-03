@@ -6,13 +6,13 @@ let selectedPath='/index.js',pending=false;
 export const workingKey='tetorica-ngp-t6w28:working-text';
 const autoKey='tetorica-ngp-t6w28:auto-apply';
 const el=id=>document.getElementById(id);
-const toggle=el('auto-apply'),writers=new Map();
+const toggle=el('auto-apply'),writers=new Map(),restorers=new Map();
 let pendingText=new Map();
 try{
   pendingText=new Map(JSON.parse(localStorage.getItem(workingKey)??'[]'));
   toggle.checked=localStorage.getItem(autoKey)!=='off';
 }catch{ /* Files remain available with browser storage disabled. */ }
-export function registerWriter(extension,writer){writers.set(extension,writer);}
+export function registerWriter(extension,writer,restore){writers.set(extension,writer);restorers.set(extension,restore);}
 export function workingText(path,saved){return pendingText.get(path)??saved;}
 export function modified(path){return pendingText.has(path);}
 function persistDrafts(){
@@ -38,6 +38,15 @@ function report(action){
   catch(error){el('script-status').textContent=error.message;}
 }
 el('file-save').onclick=()=>report(()=>saveText(selectedPath));
+el('file-discard').onclick=()=>report(()=>{
+  const path=selectedPath;
+  if(!modified(path))return;
+  const text=pendingText.get(path);
+  pendingText.delete(path);
+  try{persistDrafts();}catch(error){pendingText.set(path,text);throw error;}
+  updateSaveControls();
+  restorers.get(path.slice(path.lastIndexOf('.')))(path);
+});
 el('file-save-all').onclick=()=>report(saveAll);
 toggle.onchange=()=>report(()=>{
   try{if(toggle.checked)saveAll();localStorage.setItem(autoKey,toggle.checked?'on':'off');}
@@ -45,7 +54,7 @@ toggle.onchange=()=>report(()=>{
 });
 function updateSaveControls(){
   for(const button of el('file-tree').querySelectorAll('.file-entry'))button.toggleAttribute('data-dirty',modified(button.dataset.filePath));
-  el('file-save').disabled=!modified(selectedPath);
+  el('file-discard').disabled=el('file-save').disabled=!modified(selectedPath);
   el('file-save-all').disabled=!pendingText.size;
 }
 function refresh(){

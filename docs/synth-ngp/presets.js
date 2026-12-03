@@ -18,7 +18,7 @@ export function validatePreset(p){
 
 export const presetStorageKey='tetorica-ngp-t6w28:presets';
 export const channelPaths=['ch1','ch2','ch3','noise'].map(name=>'/presets/'+name+'.json');
-export function setupPresetFiles({capture,apply}){
+export function setupPresetFiles({capture,apply,restore}){
   const el=id=>document.getElementById(id);
   const fs=createVirtualFileSystem(), key=presetStorageKey;
   function read(path,working=true){
@@ -45,7 +45,7 @@ export function setupPresetFiles({capture,apply}){
     const before=fs.get(path);
     fs.writeText(path,text);
     try{persist();}catch(error){if(before)fs.writeText(path,before.data);else fs.delete(path);throw error;}
-  });
+  },path=>restore(read(path,false),path));
   function edit(path,preset){
     editText(path,JSON.stringify(validatePreset(preset),null,2),fs.get(path)?.data);
   }

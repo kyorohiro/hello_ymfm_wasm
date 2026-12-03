@@ -114,7 +114,10 @@ function draw(){
     pen.fillStyle=pen.strokeStyle='#30342e';pen.font='bold '+12*devicePixelRatio+'px monospace';
     pen.fillText((dedicated?'DAC ':'')+(side?'R':'L'),6*devicePixelRatio,mid);
     if(spectrum){
-      if(sources[side])sources[side].getByteFrequencyData(bins);else bins.fill(0);
+      if(!sources[side]||!scopeActive(dedicated))continue;
+      sources[side].getFloatTimeDomainData(trace);
+      if(!trace.some(value=>Math.abs(value)>0.00001))continue;
+      sources[side].getByteFrequencyData(bins);
       const width=(w-inset)/64,baseline=h*(side+1)/2;
       for(let bar=0;bar<64;bar++){
         const i=bar*4, peak=Math.max(bins[i],bins[i+1],bins[i+2],bins[i+3]);
@@ -251,10 +254,13 @@ function highlight(){
     button.setAttribute('aria-pressed',owners.some(press=>press?.key===button.dataset.key));
 }
 let timer,scheduledActive=false;
+function scopeActive(dacOnly){
+  return dacIds.some(Boolean)||(!dacOnly&&(trackState==='Playing'||scheduledActive||owners.some(Boolean)));
+}
 function refreshScope(){
   draw();
   if(ctx&&!el('dac-panel').hidden)for(const preview of previews)preview.update(ctx.currentTime);
-  if(trackState==='Playing' || scheduledActive || owners.some(Boolean) || dacIds.some(Boolean)) timer=setTimeout(refreshScope,40);
+  if(scopeActive(false)) timer=setTimeout(refreshScope,40);
   else timer=undefined;
 }
 async function play(id,entry){
@@ -535,6 +541,9 @@ function applyPreset(ch,p){
   if(selected===ch+1)select(selected);
 }
 const presetFiles=setupPresetFiles({
+  restore(preset,path){
+    for(let ch=0;ch<4;ch++)if(target(ch)===path)applyPreset(ch,preset);
+  },
   capture(){
     if(!selected)throw Error('Choose a channel.');
     const name=currentFile?.name.replace(/\.vg[zm]$/i,'').replace(/[^\p{L}\p{N}_-]+/gu,'-')??'Pocket';
