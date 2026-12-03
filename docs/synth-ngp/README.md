@@ -104,3 +104,5 @@ Run [dac-rate.js](examples/dac-rate.js), then open DAC. Both sides play the orig
 The multiplier beside each DAC Rate compares playback Hz with the WAV or FLAC source rate. Click **1×** to resume the original speed from the current position. During Code playback the reference follows the sounding file, then returns to the pad’s assigned sample when playback ends.
 
 Select CH1–CH3 or Noise and use **L**, **L+R**, or **R** beside attenuation to audition that voice during keyboard, Code or VGM playback. The register table shows effective attenuation (15 on the silenced side). The sliders, saved presets and VGM captures retain the underlying stereo levels. **L+R** restores both sides even if the levels changed during audition.
+
+Run [pocket-title.js](examples/pocket-title.js) and select **AUTO** to play along in C major on CH1. The four-bar title tune puts the answering melody on CH2, bass on CH3 and hi-hat on Noise. In the last bar, select **Noise** to watch its clock rise from 1,000 to 6,000 Hz while CH3 holds G2. Select **AUTO** again to play the lead.
