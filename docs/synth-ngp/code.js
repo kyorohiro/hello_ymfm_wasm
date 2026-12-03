@@ -1,4 +1,4 @@
-import {registerFile,removeFile,selectFile} from './files.js';
+import {registerFile,removeFile,selectFile,editText,saveText,workingText,modified,registerWriter} from './files.js';
 // SPDX-License-Identifier: BSD-3-Clause
 import {createPlaygroundCodeRuntime} from '../js/playground_code_runtime.js';
 import {setupSynthMonacoEditor} from '../synth/synth_monaco_editor.js';
@@ -13,6 +13,9 @@ type PocketPlan = {chip:"t6w28";version:1;referenceSampleRate:number;writes:Pock
 interface PocketBuilder {
   atSeconds(offset:number):PocketBuilder;
   atSample(offset:number):PocketBuilder;
+  setNoise(type:"white"|"periodic",period:number):PocketBuilder;
+  keyOn(ch:ToneChannel|typeof CH4):PocketBuilder;
+  keyOff(ch:ToneChannel|typeof CH4):PocketBuilder;
   setPeriod(ch:ToneChannel,period:number):PocketBuilder;
   setAttenuation(ch:ToneChannel|typeof CH4,left:number,right:number):PocketBuilder;
   noteOn(ch:ToneChannel,note:string|number):PocketBuilder;
@@ -31,13 +34,14 @@ interface PocketPSG {
   setNoise(type:"white"|"periodic",period:number):void;
   noteOn(ch:ToneChannel,note:string|number):void;
   keyOn(ch:ToneChannel|typeof CH4):void;
+  keyOff(ch:ToneChannel|typeof CH4):void;
   noteOff(ch:ToneChannel|typeof CH4):void;
 }
 declare function useSoundChip(name:"t6w28"):Promise<PocketPSG>;
 declare function useSoundChip(name:"ngpdac"):Promise<{play(side:"left"|"right",sample?:string):void}>;
 `;
 export const entryScript='/index.js';
-export const examples=[entryScript,'/examples/pocket-groove.js','/examples/noise-clock.js','/examples/stereo-pan.js','/examples/dac-files.js','/examples/scheduled-echo.js'];
+export const examples=[entryScript,'/examples/pocket-groove.js','/examples/noise-clock.js','/examples/stereo-pan.js','/examples/dac-files.js','/examples/scheduled-echo.js','/examples/scheduled-noise.js'];
 export const userScriptsKey='tetorica-ngp-t6w28:user-scripts';
 export function isUserScript(path){
   return typeof path==='string'&&/^\/[\p{L}\p{N}_-][\p{L}\p{N} ._-]*\.js$/u.test(path)&&path!==entryScript&&path!=='/cassette.metadata.js';
@@ -58,7 +62,8 @@ export function setupCode({audio,now,chip,dac,stop}){
     }
   }catch(error){el('script-status').textContent='Could not read saved scripts: '+error.message;}
   if(legacyIndex!==undefined&&localStorage.getItem(draftKey(entryScript))===null) localStorage.setItem(draftKey(entryScript),legacyIndex);
-  const drafts=new Map(userScripts), source=el('source');
+  const savedText=new Map(userScripts);
+  const drafts=new Map([...userScripts].map(([file,text])=>[file,workingText(file,text)])), source=el('source');
   let path=examples[0], requested=path, initialized;
   let ready=false,busy=false;
   function updateRun(){el('run').disabled=!ready||busy;}
@@ -75,19 +80,33 @@ export function setupCode({audio,now,chip,dac,stop}){
   });
   async function execute(apply){
     if(!ready||busy)return;
+    if(modified(path)){el('code-log').textContent='Save '+path+' before Run or Apply.';return;}
+    el('code-log').textContent='';
     try{await runtime[apply?'apply':'run'](source.value,{path});}
     catch(error){el('code-log').textContent=error.message;}
   }
+  registerWriter('.js',(file,text)=>{
+    if(userScripts.has(file)){
+      const next=new Map(userScripts).set(file,text);
+      localStorage.setItem(userScriptsKey,JSON.stringify([...next]));
+      userScripts.set(file,text);
+    }else localStorage.setItem(draftKey(file),text);
+    savedText.set(file,text);
+  });
+  document.addEventListener('keydown',event=>{
+    if((!event.metaKey&&!event.ctrlKey)||event.shiftKey||event.altKey||event.key.toLowerCase()!=='s'||
+        !ready||el('code-panel').hidden||el('performance').hidden)return;
+    event.preventDefault();event.stopPropagation();
+    try{saveText(path);el('script-status').textContent='Saved '+path;}
+    catch(error){el('script-status').textContent=error.message;}
+  },true);
   const editor=setupSynthMonacoEditor({
     textarea:source,editorHost:el('editor'),editorNote:el('editor-note'),getPath:()=>path,
     listFiles:()=>Array.from(drafts,([path,data])=>({path,type:'text',data})),openFile:openScript,
     onEdit(){
       drafts.set(path,source.value);
       try{
-        if(userScripts.has(path)){
-          userScripts.set(path,source.value);
-          localStorage.setItem(userScriptsKey,JSON.stringify([...userScripts]));
-        }else localStorage.setItem(draftKey(path),source.value);
+        editText(path,source.value,savedText.get(path));
       }catch(error){el('script-status').textContent='Could not save '+path+': '+error.message;}
     },
     run:execute,visible:()=>!el('code-panel').hidden,chip:'t6w28',declarationsOnly:true,
@@ -106,7 +125,7 @@ export function setupCode({audio,now,chip,dac,stop}){
       }
       return [file,text];
     }));
-    for(const [file,text] of entries)drafts.set(file,text);
+    for(const [file,text] of entries){savedText.set(file,text);drafts.set(file,workingText(file,text));}
   }
   function ensureExamples(){
     return initialized??=loadExamples().catch(error=>{initialized=null;throw error;});
@@ -181,7 +200,7 @@ export function setupCode({audio,now,chip,dac,stop}){
     try{
       localStorage.setItem(userScriptsKey,JSON.stringify([...userScripts,[file,text]]));
     }catch(error){el('script-status').textContent=error.message;return;}
-    userScripts.set(file,text);drafts.set(file,text);addFileButton(file);
+    userScripts.set(file,text);savedText.set(file,text);drafts.set(file,text);addFileButton(file);
     el('script-status').textContent='';
     await openScript(file);
   };
@@ -194,10 +213,10 @@ export function setupCode({audio,now,chip,dac,stop}){
     await ensureExamples();
     if(dest){
       if(!isUserScript(dest)||drafts.has(dest))throw Error('Choose an unused JavaScript filename in the project root.');
-      userScripts.set(dest,drafts.get(file));drafts.set(dest,drafts.get(file));addFileButton(dest);
+      savedText.set(dest,drafts.get(file));userScripts.set(dest,drafts.get(file));drafts.set(dest,drafts.get(file));addFileButton(dest);
     }
     if(action!=='duplicate'){
-      userScripts.delete(file);drafts.delete(file);
+      userScripts.delete(file);savedText.delete(file);drafts.delete(file);
       removeFile(file);
     }
     localStorage.setItem(userScriptsKey,JSON.stringify([...userScripts]));

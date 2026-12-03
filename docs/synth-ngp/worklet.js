@@ -49,7 +49,10 @@ class PocketProcessor extends AudioWorkletProcessor {
       }else if(data.type==='clear-vgm'){
         if(this.playing)this.freeze('Stopped');
         this.track=null;this.range=null;
-      }else if (data.type==='pcm') this.dacs[data.side].start(data.samples,data.rate,data.id);
+      }else if(data.type==='pcm'){
+        this.dacs[data.side].start(data.samples,data.rate,data.id);
+        this.port.postMessage({type:'dac-started',side:data.side,id:data.id,time:currentFrame/sampleRate});
+      }
       else if(data.type==='stop-pcm'){
         const dac=this.dacs[data.side];
         if(dac.id===data.id){

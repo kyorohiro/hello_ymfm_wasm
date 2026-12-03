@@ -107,3 +107,17 @@ article{min-width:0}
 .vgm-controls.empty :is(#vgm-play,#vgm-pause,#vgm-stop,#repeat,#seek){display:none}
 .vgm-controls.empty{flex-wrap:nowrap}.vgm-controls.empty output,#track-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #setting-panel label{display:flex}
+
+.dac-pads>div{flex:1 1 16rem;align-content:start}
+.sample-preview{flex-basis:100%;min-width:0;margin:0}
+.sample-preview>div{position:relative;background:#171d20;border-radius:4px;overflow:hidden}
+.sample-preview svg{display:block;width:100%;height:3.25rem;background:linear-gradient(transparent 49%,#424a49 50%,transparent 51%)}
+.sample-preview path{fill:#bfc9b4;stroke:#bfc9b4;stroke-width:1;vector-effect:non-scaling-stroke}
+.sample-preview i{position:absolute;top:0;bottom:0;width:2px;background:#ff8272;pointer-events:none}
+.sample-preview figcaption{font-size:.76rem;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+
+.scope-switch,.file-save-tools{display:flex;align-items:center;gap:.2rem;font-size:.8rem;flex-wrap:wrap}
+.scope-switch{margin-bottom:.3rem}
+.file-save-tools{margin:.3rem 0}
+.file-save-tools input{width:auto}
+.file-entry[data-dirty]::after{content:" *"}

@@ -1,4 +1,4 @@
-import {registerFile,removeFile,selectFile} from './files.js';
+import {registerFile,removeFile,selectFile,registerWriter,editText,workingText} from './files.js';
 // SPDX-License-Identifier: BSD-3-Clause
 import {createVirtualFileSystem} from '../js/tetorica_virtual_files/filesystem.js';
 
@@ -21,10 +21,10 @@ export const channelPaths=['ch1','ch2','ch3','noise'].map(name=>'/presets/'+name
 export function setupPresetFiles({capture,apply}){
   const el=id=>document.getElementById(id);
   const fs=createVirtualFileSystem(), key=presetStorageKey;
-  function read(path){
+  function read(path,working=true){
     const file=fs.get(path);
     if(!file)throw Error('Preset file not found: '+path);
-    return validatePreset(JSON.parse(file.data));
+    return validatePreset(JSON.parse(working?workingText(path,file.data):file.data));
   }
   function render(){
     for(const {path} of fs.list())registerFile(path,()=>{
@@ -41,6 +41,14 @@ export function setupPresetFiles({capture,apply}){
     if(fs.get(path)?.data!==data)fs.writeText(path,data);
   }
   function persist(){localStorage.setItem(key,JSON.stringify(fs.snapshot()));}
+  registerWriter('.json',(path,text)=>{
+    const before=fs.get(path);
+    fs.writeText(path,text);
+    try{persist();}catch(error){if(before)fs.writeText(path,before.data);else fs.delete(path);throw error;}
+  });
+  function edit(path,preset){
+    editText(path,JSON.stringify(validatePreset(preset),null,2),fs.get(path)?.data);
+  }
   const restoredNoise=fs.has(channelPaths[3]);
   for(const [ch,path] of channelPaths.entries()){
     if(!fs.has(path))write(path,ch<3?{version:1,kind:'tone',period:256,attenuation:[5,5]}:
@@ -61,7 +69,7 @@ export function setupPresetFiles({capture,apply}){
     el('preset-status').textContent='Saved '+path;
   }
   el('save-preset').onclick=()=>{try{saveCopy();}catch(error){el('preset-status').textContent=error.message;}};
-  return {read,restoredNoise,list:()=>fs.list(),write,persist,editFile(action,path,dest){
+  return {read,restoredNoise,list:()=>fs.list().map(file=>({...file,data:workingText(file.path,file.data)})),edit,editFile(action,path,dest){
     if(dest){
       if(fs.has(dest)||!/^\/presets\/[^/\\]+\.json$/u.test(dest))throw Error('Choose an unused preset filename.');
       write(dest,read(path));

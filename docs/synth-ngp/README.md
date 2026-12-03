@@ -32,7 +32,7 @@ Choose a local VGM or VGZ, then press Play. Both PSG ports share the keyboard an
 
 ## Capture a voice
 
-Pausing or seeking captures all four voices into `/presets/ch1.json` through `ch3.json` and `noise.json`. Tone period, noise mode, clock, variable period and attenuation edits save automatically to the channel file. Setting defaults to protecting named presets. Uncheck it to edit a preset selected in Files directly. **Save preset…** at the right of the voice selector keeps a named copy. Right-click a preset or script in Files to open, duplicate, rename or delete it. The built-in channel files and examples can be duplicated and keep their original names.
+Pausing or seeking captures all four voices into `/presets/ch1.json` through `ch3.json` and `noise.json`. With Auto apply enabled, tone period, noise mode, clock, variable period and attenuation edits save automatically to the channel file. Setting defaults to protecting named presets. Uncheck it to edit a preset selected in Files directly. **Save preset…** at the right of the voice selector keeps a named copy. Right-click a preset or script in Files to open, duplicate, rename or delete it. The built-in channel files and examples can be duplicated and keep their original names.
 
 Click a saved tone to load it onto the selected tone channel (CH1 by default). Keyboard notes supply their own pitch. A noise preset selects Noise and restores its mode, clock, and independent divider. For a variable clock, leave **Use preset period** checked to hear the captured rate or uncheck it to pitch the noise with the keyboard.
 
@@ -55,7 +55,7 @@ The T6W28 tab shows CH1–CH3 and Noise for keyboard, Code and VGM playback. Eac
 
 In Mixer, press a voice under **Mute voices** to silence its stereo output. Press it again to hear its current position. The four switches apply to keyboard, Code and VGM playback, independently of the T6W28 master mute and the DAC. Muted voices continue advancing and their register values remain available for inspection and preset capture.
 
-The header menu’s **Export cassette** downloads all user scripts and edited examples and all saved preset JSON files together in an editable ZIP. **Import cassette…** validates the NGP cassette and asks before replacing those files and reloading the synth. VGM playback, audio controls and the selected local track are session state.
+The header menu’s **Export cassette** downloads all user scripts and edited examples and the working preset JSON files together in an editable ZIP. **Import cassette…** validates the NGP cassette and asks before replacing those files and reloading the synth. VGM playback, audio controls and the selected local track are session state.
 
 Choose **Files → + JS** to create a root-level script such as `/my-song.js`. It opens in Code with a playable liveLoop. Run starts it, Apply updates it, and switching files keeps each draft. Reference a saved voice by its Files path using `psg.readPreset("/presets/your-voice.json")`. The cassette carries both the script and its saved voices.
 
@@ -75,6 +75,8 @@ Keyboard uses the FM2612 Guitar/Bass fretboard, including fret position, string 
 
 Use `/examples/scheduled-echo.js` to hear a single held note bounce between the speakers. `psg.build(b => …)` records noteOn, noteOff, setPeriod and stereo attenuation, with `atSeconds` or `atSample` offsets. Set attenuation before noteOn for the initial level, or after it to move a held note. `await psg.compile(plan)` returns the timed port writes. `await psg.schedule(plan,{name,repeatSeconds})` plays them on the audio clock; omit repeatSeconds for one pass. Clear a named pattern with `await psg.clearSchedule(name)`.
 
+Each DAC pad shows the full sample and its duration at the selected rate. Press **1** or **2** to follow the playhead. For a speed comparison, assign `kick.wav` to both sides and set Left to 8000 Hz and Right to 4000 Hz. The same waveform takes 0.280 s on the left and 0.560 s on the right. The waveform remains visible after playback.
+
 In the DAC tab, the scope shows the left and right DAC output before the mixer. **Setting → Show DAC waveforms in the DAC tab** defaults to on. Turn it off to show the mixed output. The NGP VGM reader currently handles PSG writes only. Its tracks can show activity in the mixed scope while the dedicated DAC scope stays flat.
 
 ### Checking VGM repeat
@@ -82,3 +84,9 @@ In the DAC tab, the scope shows the left and right DAC output before the mixer. 
 Run `node --test docs/synth-ngp/vgm-loop.test.mjs` from the repository root. It generates a tiny VGM in memory and checks the exact command where playback resumes, including two writes that share a timestamp.
 
 For a browser check with a local rip, import **Samurai Shodown! → 11 Image Screen 2.vgz**. With Repeat off it ends at 4.61 s. Turn Repeat on and press Play. It starts at zero, plays the intro once and returns to 0.90 s. Switch off **Use the VGM loop point** during playback: the next repeat starts at zero. Switch Repeat off to finish the current pass. **Rockman Battle & Fighters → 06 Stage Clear.vgz** has no loop point: with Repeat on it returns to zero after 3.26 s under either setting.
+
+**Files → Auto apply** defaults to on for JavaScript and T6W28 voice preset edits. Switch it off to keep a working draft, marked with an asterisk in Files. Drafts survive reload. Save accepts the selected file; Save all accepts every draft. Turning Auto apply on also accepts pending edits. In Code, ⌘S or Ctrl+S saves the open script. Use Run or Apply to perform saved code. A cassette export includes the working text, which is accepted as saved when imported.
+
+Switch **Waveform / Spectrum** above the scope to inspect either the stereo mix or the dedicated DAC signal selected in Setting. The static DAC sample previews remain visible in both modes.
+
+Run `/examples/scheduled-noise.js` for CH3 tone on the left and gated Noise on the right. The first four beats change the noise divider, the next four change CH3’s period. Both direct Code and the timed builder support `setNoise(type, period)`, `keyOn(ch)` and `keyOff(ch)`.

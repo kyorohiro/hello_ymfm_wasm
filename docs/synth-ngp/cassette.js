@@ -1,3 +1,4 @@
+import {workingKey} from './files.js';
 import {defaults,isSamplePath,prepareSamples} from './samples.js';
 // SPDX-License-Identifier: BSD-3-Clause
 import {createPlaygroundCassetteZip,loadPlaygroundCassette} from '../playground/playground_cassette.js';
@@ -61,7 +62,7 @@ export function setupCassette(listScripts,listPresets,samples){
     await samples.idle();
     const previous=samples.snapshot();
     await samples.store(state);
-    try{storeCassette(entries);}catch(error){await samples.store(previous);throw error;}
+    try{storeCassette([...entries,[workingKey,null]]);}catch(error){await samples.store(previous);throw error;}
     location.reload();
   }
   el('new-cassette').onclick=async()=>{

@@ -1,3 +1,4 @@
+import {createSamplePreview} from './sample-preview.js';
 import {attachRegisterTimedClient} from '../js/register_timed_client.js';
 import {pocketPlanTools} from './timed.js';
 import {registerFile,selectFile} from './files.js';
@@ -55,8 +56,9 @@ function currentPreset(ch){
   return ch<3?{version:1,kind:'tone',period:tonePeriods[ch]??256,attenuation}:
     {version:1,kind:'noise',mode:mode===0?'white':'periodic',clock,period:noisePeriod??32,attenuation};
 }
-function saveEdit(ch){
-  presetFiles.write(target(ch),currentPreset(ch));presetFiles.persist();
+function saveEdit(ch,focus=true){
+  const path=target(ch);presetFiles.edit(path,currentPreset(ch));
+  if(focus)selectFile(path);
 }
 const tonePeriods=[null,null,null];
 function updateSave(){
@@ -68,6 +70,16 @@ const active=new Map(), owners=Array(4).fill(null);
 let selected=0, next=0, ctx, ready, node, ports, scopes=[];
 const canvas=document.querySelector('canvas'), pen=canvas.getContext('2d');
 const trace=new Float32Array(512);
+const bins=new Uint8Array(trace.length/2);
+let spectrum=false;
+for(const id of ['waveform','spectrum']){
+  el(id).onclick=()=>{
+    spectrum=id==='spectrum';
+    el('waveform').setAttribute('aria-pressed',!spectrum);
+    el('spectrum').setAttribute('aria-pressed',spectrum);
+    syncScope();
+  };
+}
 const waveSetting=el('dac-wave');
 const waveKey='tetorica-ngp-t6w28:dac-wave';
 try{waveSetting.checked=localStorage.getItem(waveKey)!=='off';}catch{}
@@ -80,7 +92,7 @@ function syncScope(){
   }else if(!dedicated&&dacSplit){
     node.disconnect(dacSplit,1);dacSplit.disconnect();dacSplit=null;dacScopes=[];
   }
-  canvas.setAttribute('aria-label',dedicated?'Left and right DAC waveforms':'Left and right output waveforms');
+  canvas.setAttribute('aria-label','Left and right '+(dedicated?'DAC':'output')+(spectrum?' spectra':' waveforms'));
   draw();
 }
 waveSetting.onchange=()=>{
@@ -99,9 +111,18 @@ function draw(){
   const inset=(dedicated?48:22)*devicePixelRatio;
   for(let side=0;side<2;side++){
     const mid=h*(side+.5)/2;
-    if(sources[side])sources[side].getFloatTimeDomainData(trace);else trace.fill(0);
     pen.fillStyle=pen.strokeStyle='#30342e';pen.font='bold '+12*devicePixelRatio+'px monospace';
     pen.fillText((dedicated?'DAC ':'')+(side?'R':'L'),6*devicePixelRatio,mid);
+    if(spectrum){
+      if(sources[side])sources[side].getByteFrequencyData(bins);else bins.fill(0);
+      const width=(w-inset)/64,baseline=h*(side+1)/2;
+      for(let bar=0;bar<64;bar++){
+        const i=bar*4, peak=Math.max(bins[i],bins[i+1],bins[i+2],bins[i+3]);
+        pen.fillRect(inset+width*bar,baseline,width*.85,-peak/255*(h/2-3));
+      }
+      continue;
+    }
+    if(sources[side])sources[side].getFloatTimeDomainData(trace);else trace.fill(0);
     pen.beginPath();
     for(let i=0;i<trace.length;i++){
       const x=inset+i*(w-inset)/(trace.length-1);
@@ -157,8 +178,13 @@ async function audio(){
       if(data.type==='timed-error'){el('code-log').textContent=data.error;return;}
       if(data.type==='registers'){displayRegisters(data.regs);scheduledActive=data.scheduled;if(!timer)refreshScope();return;}
       if(data.type==='vgm'){receiveTrack(data);return;}
+      if(data.type==='dac-started'){
+        if(dacIds[data.side]===data.id)previews[data.side].started(data.time);
+        return;
+      }
       const {side,finished}=data;
       if(dacIds[side]===finished) {
+        previews[side].finish();
         dacIds[side]=null;
         dacPads[side].setAttribute('aria-pressed','false');
       }
@@ -182,9 +208,12 @@ async function audio(){
 const dacPads=[el('dac-left'),el('dac-right')];
 const dacIds=[null,null];
 let nextHit=0;
-const samples=setupSamples();
+const previews=['left','right'].map(side=>createSamplePreview(el('preview-'+side)));
+const samples=setupSamples(previews);
 function triggerDac(side,sample,id){
-  const {rate,pcm}=samples.voice(side,sample);
+  const voice=samples.voice(side,sample);
+  const {rate,pcm}=voice;
+  previews[side].start(voice);
   node.port.postMessage({type:'pcm',side,id,rate,samples:pcm});
   dacPads[side].setAttribute('aria-pressed','true');
   if(!timer)refreshScope();
@@ -224,6 +253,7 @@ function highlight(){
 let timer,scheduledActive=false;
 function refreshScope(){
   draw();
+  if(ctx&&!el('dac-panel').hidden)for(const preview of previews)preview.update(ctx.currentTime);
   if(trackState==='Playing' || scheduledActive || owners.some(Boolean) || dacIds.some(Boolean)) timer=setTimeout(refreshScope,40);
   else timer=undefined;
 }
@@ -375,8 +405,8 @@ function receiveTrack({id,state,seconds,regs}){
   syncNoise();
   if(state==='Paused'){
     el('use-period').checked=true;
-    for(let ch=0;ch<4;ch++)presetFiles.write(channelPaths[ch],capturePreset(regs,ch));
-    presetFiles.persist();targets.splice(0,4,...channelPaths);
+    for(let ch=0;ch<4;ch++)presetFiles.edit(channelPaths[ch],capturePreset(regs,ch));
+    targets.splice(0,4,...channelPaths);
   }
   displayRegisters(regs);
   if(selected)select(selected);
@@ -514,13 +544,13 @@ const presetFiles=setupPresetFiles({
     const fixed=channelPaths.indexOf(path);
     const ch=fixed>=0?fixed:p.kind==='noise'?3:selected>=1&&selected<=3?selected-1:0;
     targets[ch]=path;select(ch+1);applyPreset(ch,p);
-    if(protect.checked)saveEdit(ch);
+    if(protect.checked)saveEdit(ch,false);
   }
 });
 channelPaths.forEach((path,ch)=>applyPreset(ch,presetFiles.read(path)));
 el('use-period').checked=presetFiles.restoredNoise;
 const chip={
-  readPreset:presetFiles.read,setPreset:applyPreset,
+  readPreset:path=>presetFiles.read(path,false),setPreset:applyPreset,
   setKeyboardChannels,
   setPeriod(ch,period){
     checkChannel(ch,2);
@@ -549,6 +579,7 @@ const chip={
     if(ch===3&&noisePeriod!==null){ports[0].setPeriod(2,noisePeriod);noiseMode();}
     codeKeyOn(ch);
   },
+  keyOff(ch){chip.noteOff(ch);},
   noteOff(ch){
     checkChannel(ch);
     if(owners[ch]?.code){owners[ch]=null;volume(ch,[15,15]);highlight();}

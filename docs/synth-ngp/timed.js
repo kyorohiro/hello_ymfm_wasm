@@ -45,7 +45,15 @@ export function pocketPlanTools(currentLevels){
         if(gates.has(ch))volume(ch,left,right);
         return b;
       },
-      noteOn(ch,note){ports[1].setNote(ch,note);volume(ch,...levels[ch]);gates.add(ch);return b;},
+      setNoise(type,period){
+        if(!['white','periodic'].includes(type)||!Number.isInteger(period)||period<1||period>1023)throw RangeError('Invalid noise mode or period');
+        ports[0].setPeriod(2,period);
+        ports[0].write(0xe3|(type==='white'?4:0));
+        return b;
+      },
+      keyOn(ch){integer(ch,3,'channel');volume(ch,...levels[ch]);gates.add(ch);return b;},
+      keyOff(ch){return b.noteOff(ch);},
+      noteOn(ch,note){ports[1].setNote(ch,note);return b.keyOn(ch);},
       noteOff(ch){integer(ch,3,'channel');volume(ch,15,15);gates.delete(ch);return b;}
     };
     try{

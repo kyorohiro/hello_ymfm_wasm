@@ -56,7 +56,7 @@ function database(){
     request.onerror=()=>reject(request.error);
   });
 }
-export function setupSamples(){
+export function setupSamples(previews){
   const el=id=>document.getElementById(id);
   let library=new Map(),assignments=defaults();
   const sides=['left','right'];
@@ -76,6 +76,8 @@ export function setupSamples(){
       const select=el('sample-'+side),rate=el('rate-'+side);
       select.replaceChildren(...[...library.keys()].map(path=>new Option(path.split('/').pop(),path)));
       select.value=assignments[i].sample;rate.value=assignments[i].rate;
+      const data=library.get(select.value);
+      if(data)previews[i].assign({path:select.value,pcm:data.pcm,rate:assignments[i].rate});
     }
     for(const path of library.keys())registerFile(path,()=>{
       el('dac-tab').click();el('sample-info').textContent=path+' · '+library.get(path).rate+' Hz';
