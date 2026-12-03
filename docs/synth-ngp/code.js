@@ -8,7 +8,21 @@ const declarations = `
 type ToneChannel = typeof CH1 | typeof CH2 | typeof CH3;
 type PocketPreset = {version:1;period:number;attenuation:[number,number]} &
   ({kind:"tone"} | {kind:"noise";mode:"white"|"periodic";clock:0|1|2|3});
+type PocketWrite = {offsetSeconds:number;port:number;value:number};
+type PocketPlan = {chip:"t6w28";version:1;referenceSampleRate:number;writes:PocketWrite[]};
+interface PocketBuilder {
+  atSeconds(offset:number):PocketBuilder;
+  atSample(offset:number):PocketBuilder;
+  setPeriod(ch:ToneChannel,period:number):PocketBuilder;
+  setAttenuation(ch:ToneChannel|typeof CH4,left:number,right:number):PocketBuilder;
+  noteOn(ch:ToneChannel,note:string|number):PocketBuilder;
+  noteOff(ch:ToneChannel|typeof CH4):PocketBuilder;
+}
 interface PocketPSG {
+  build(record:(builder:PocketBuilder)=>void,options?:{referenceSampleRate?:number}):PocketPlan;
+  compile(plan:PocketPlan):Promise<PocketWrite[]>;
+  schedule(plan:PocketPlan,options:{name:string;repeatSeconds?:number}):Promise<unknown>;
+  clearSchedule(name:string):Promise<unknown>;
   readPreset(path:string):PocketPreset;
   setPreset(ch:ToneChannel|typeof CH4,preset:PocketPreset):void;
   setKeyboardChannels(channels:ToneChannel[]):void;
@@ -23,7 +37,7 @@ declare function useSoundChip(name:"t6w28"):Promise<PocketPSG>;
 declare function useSoundChip(name:"ngpdac"):Promise<{play(side:"left"|"right",sample?:string):void}>;
 `;
 export const entryScript='/index.js';
-export const examples=[entryScript,'/examples/pocket-groove.js','/examples/noise-clock.js','/examples/stereo-pan.js','/examples/dac-files.js'];
+export const examples=[entryScript,'/examples/pocket-groove.js','/examples/noise-clock.js','/examples/stereo-pan.js','/examples/dac-files.js','/examples/scheduled-echo.js'];
 export const userScriptsKey='tetorica-ngp-t6w28:user-scripts';
 export function isUserScript(path){
   return typeof path==='string'&&/^\/[\p{L}\p{N}_-][\p{L}\p{N} ._-]*\.js$/u.test(path)&&path!==entryScript&&path!=='/cassette.metadata.js';

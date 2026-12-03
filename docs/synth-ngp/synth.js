@@ -1,3 +1,5 @@
+import {attachRegisterTimedClient} from '../js/register_timed_client.js';
+import {pocketPlanTools} from './timed.js';
 import {registerFile,selectFile} from './files.js';
 import {setupKeyboard} from './keyboard.js';
 // SPDX-License-Identifier: BSD-3-Clause
@@ -66,19 +68,43 @@ const active=new Map(), owners=Array(4).fill(null);
 let selected=0, next=0, ctx, ready, node, ports, scopes=[];
 const canvas=document.querySelector('canvas'), pen=canvas.getContext('2d');
 const trace=new Float32Array(512);
+const waveSetting=el('dac-wave');
+const waveKey='tetorica-ngp-t6w28:dac-wave';
+try{waveSetting.checked=localStorage.getItem(waveKey)!=='off';}catch{}
+let dacSplit=null,dacScopes=[];
+function syncScope(){
+  const dedicated=waveSetting.checked&&!el('dac-panel').hidden;
+  if(dedicated&&node&&!dacSplit){
+    dacSplit=ctx.createChannelSplitter(2);node.connect(dacSplit,1);
+    dacScopes=[0,1].map(side=>{const analyser=ctx.createAnalyser();analyser.fftSize=trace.length;dacSplit.connect(analyser,side);return analyser;});
+  }else if(!dedicated&&dacSplit){
+    node.disconnect(dacSplit,1);dacSplit.disconnect();dacSplit=null;dacScopes=[];
+  }
+  canvas.setAttribute('aria-label',dedicated?'Left and right DAC waveforms':'Left and right output waveforms');
+  draw();
+}
+waveSetting.onchange=()=>{
+  try{localStorage.setItem(waveKey,waveSetting.checked?'on':'off');}catch{}
+  syncScope();
+};
+new MutationObserver(syncScope).observe(el('dac-panel'),{attributes:true,attributeFilter:['hidden']});
 function draw(){
+  if(!canvas.clientWidth)return;
+  const dedicated=waveSetting.checked&&!el('dac-panel').hidden;
+  const sources=dedicated?dacScopes:scopes;
   const w=Math.round(canvas.clientWidth*devicePixelRatio), h=Math.round(canvas.clientHeight*devicePixelRatio);
   if(canvas.width!==w)canvas.width=w;
   if(canvas.height!==h)canvas.height=h;
   pen.fillStyle='#aaa99a';pen.fillRect(0,0,w,h);
+  const inset=(dedicated?48:22)*devicePixelRatio;
   for(let side=0;side<2;side++){
     const mid=h*(side+.5)/2;
-    if(scopes[side]) scopes[side].getFloatTimeDomainData(trace);
+    if(sources[side])sources[side].getFloatTimeDomainData(trace);else trace.fill(0);
     pen.fillStyle=pen.strokeStyle='#30342e';pen.font='bold '+12*devicePixelRatio+'px monospace';
-    pen.fillText(side?'R':'L',6*devicePixelRatio,mid);
+    pen.fillText((dedicated?'DAC ':'')+(side?'R':'L'),6*devicePixelRatio,mid);
     pen.beginPath();
     for(let i=0;i<trace.length;i++){
-      const x=22*devicePixelRatio+i*(w-22*devicePixelRatio)/(trace.length-1);
+      const x=inset+i*(w-inset)/(trace.length-1);
       const y=mid-trace[i]*h*.7;
       if(i)pen.lineTo(x,y);else pen.moveTo(x,y);
     }
@@ -123,7 +149,13 @@ async function audio(){
     node.port.postMessage({type:'mute-voices',mask:mutedVoices});
     ports=[0,1].map(port=>new SegaPSGSynth({transport:{clock:CLOCK,write:byte=>node.port.postMessage([port,byte])}}));
     node.port.onmessage=({data})=>{
-      if(data.type==='registers'){displayRegisters(data.regs);return;}
+      if(data.type==='timed-reply'){
+        const call=pendingTimed.get(data.id);
+        if(call){pendingTimed.delete(data.id);if(data.error)call.reject(Error(data.error));else call.resolve(data.value);}
+        return;
+      }
+      if(data.type==='timed-error'){el('code-log').textContent=data.error;return;}
+      if(data.type==='registers'){displayRegisters(data.regs);scheduledActive=data.scheduled;if(!timer)refreshScope();return;}
       if(data.type==='vgm'){receiveTrack(data);return;}
       const {side,finished}=data;
       if(dacIds[side]===finished) {
@@ -143,6 +175,7 @@ async function audio(){
     gainNodes.master.connect(split);
     gainNodes.master.connect(ctx.destination);
     scopes=[0,1].map(side=>{const a=ctx.createAnalyser();a.fftSize=trace.length;split.connect(a,side);return a;});
+    syncScope();
   }).catch(error=>{ready=undefined;throw error;});
   await Promise.all([ready,ctx.resume()]);
 }
@@ -188,10 +221,10 @@ function highlight(){
   for(const button of el('keys').querySelectorAll('[data-key]'))
     button.setAttribute('aria-pressed',owners.some(press=>press?.key===button.dataset.key));
 }
-let timer;
+let timer,scheduledActive=false;
 function refreshScope(){
   draw();
-  if(trackState==='Playing' || owners.some(Boolean) || dacIds.some(Boolean)) timer=setTimeout(refreshScope,40);
+  if(trackState==='Playing' || scheduledActive || owners.some(Boolean) || dacIds.some(Boolean)) timer=setTimeout(refreshScope,40);
   else timer=undefined;
 }
 async function play(id,entry){
@@ -294,22 +327,13 @@ function snapshotAt(tick){
   }
   return {tick,cursor,regs:state.reg,latch:state.latch};
 }
-let markA=null,markB=null,repeatRange=null;
+let repeatRange=null;
 function updateRange(enabled=false){
-  const valid=markA!==null&&markB!==null&&markB>markA;
-  repeatRange=enabled&&valid?{start:snapshotAt(markA),end:markB}:null;
-  for(const [id,tick] of [['a',markA],['b',markB]]){
-    const button=el('mark-'+id);
-    const label=id==='a'?'loop start':'loop end';
-    button.textContent=tick===null?'Set '+label:(id==='a'?'Loop start':'Loop end')+' '+(tick/44100).toFixed(2)+' s';
-    button.disabled=!track;
-  }
-  el('repeat').disabled=!valid;
+  repeatRange=enabled&&track?.ticks>0?{start:snapshotAt(0),end:track.ticks}:null;
+  el('repeat').disabled=!track?.ticks;
   el('repeat').setAttribute('aria-pressed',Boolean(repeatRange));
   node?.port.postMessage({type:'vgm-range',range:repeatRange});
 }
-el('mark-a').onclick=()=>{markA=seek.valueAsNumber;updateRange(Boolean(repeatRange));};
-el('mark-b').onclick=()=>{markB=seek.valueAsNumber;updateRange(Boolean(repeatRange));};
 el('repeat').onclick=()=>updateRange(!repeatRange);
 
 function showPosition(seconds){
@@ -317,6 +341,7 @@ function showPosition(seconds){
 }
 function transport(state,seconds=0){
   trackState=state;
+  seek.closest('.vgm-controls').classList.toggle('empty',!track);
   seek.disabled=!track||state==='Starting';
   seek.max=String(track?.ticks??0);
   if(!dragging)seek.value=String(Math.round(seconds*44100));
@@ -330,6 +355,7 @@ function transport(state,seconds=0){
 }
 function receiveTrack({id,state,seconds,regs}){
   if(id!==trackId)return;
+  scheduledActive=false;
   for(let ch=0;ch<3;ch++)tonePeriods[ch]=regs[1][ch*2];
   noisePeriod=regs[0][4];
   el('period-lock').hidden=true;
@@ -354,7 +380,7 @@ const trackFiles=new Map();
 let currentFile=null;
 async function selectTrack(entry){
   if(currentFile&&track){
-    currentFile.a=markA;currentFile.b=markB;currentFile.repeat=Boolean(repeatRange);
+    currentFile.repeat=Boolean(repeatRange);
   }
 
   currentFile=entry;
@@ -362,12 +388,12 @@ async function selectTrack(entry){
   el('track-name').textContent=entry.name;
   const id=++trackId;
   node?.port.postMessage({type:'clear-vgm'});
-  track=null;sentTrack=null;dragging=false;markA=markB=null;updateRange();
+  track=null;sentTrack=null;dragging=false;updateRange();
   transport('Loading');
   try{
     const result=await readPocketVgm(entry.file);
     if(id!==trackId)return;
-    track=result;markA=entry.a;markB=entry.b;
+    track=result;
     transport('Ready');updateRange(entry.repeat);
   }catch(error){if(id===trackId)transport(error.message);}
 }
@@ -383,7 +409,7 @@ el('vgm-file').onchange=event=>{
       const stem=dot>0?file.name.slice(0,dot):file.name;
       name=stem+' ('+n+')'+(dot>0?file.name.slice(dot):'');
     }
-    const entry={name,file,a:null,b:null,repeat:false};
+    const entry={name,file,repeat:false};
     trackFiles.set(name,entry);
     registerFile('/vgm/'+name,()=>selectTrack(entry));
     first??=entry;
@@ -521,6 +547,13 @@ const chip={
     if(owners[ch]?.code){owners[ch]=null;volume(ch,[15,15]);highlight();}
   }
 };
+let nextRequest=0;
+const pendingTimed=new Map();
+attachRegisterTimedClient(chip,payload=>new Promise((resolve,reject)=>{
+  const id=++nextRequest;
+  pendingTimed.set(id,{resolve,reject});
+  node.port.postMessage({type:'timed',id,payload});
+}),pocketPlanTools(()=>levels.slice(1)));
 const codeDacIds=[null,null];
 const dac={play(side,sample){
   if(!['left','right'].includes(side))throw Error('Choose left or right');

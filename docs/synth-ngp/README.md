@@ -28,7 +28,7 @@ Edit the bass notes or noise period and press Apply while the loop runs. Stop re
 
 ## Play a T6W28 VGM
 
-Choose a local VGM or VGZ, then press Play. Both PSG ports share the keyboard and Code sound chip. The worklet applies writes on the audio timeline and reports tone periods, noise clock and stereo attenuation to the panel up to 15 times per second. Pause silences the track and keeps the displayed settings for audition. Select a physical channel (e.g. CH2) to play it with the captured L/R levels. Attenuation 15 on both sides is silent. Resume continues from the paused position. Play restarts from the beginning (or the loop start when Repeat is enabled), and Stop silences playback and returns the transport to zero. Use Set loop start and Set loop end to mark positions on the slider and enable Repeat to audition that interval. This player accepts the 3.072 MHz T6W28 header, PSG writes and standard waits.
+Choose a local VGM or VGZ, then press Play. Both PSG ports share the keyboard and Code sound chip. The worklet applies writes on the audio timeline and reports tone periods, noise clock and stereo attenuation to the panel up to 15 times per second. Pause silences the track and keeps the displayed settings for audition. Select a physical channel (e.g. CH2) to play it with the captured L/R levels. Attenuation 15 on both sides is silent. Resume continues from the paused position. Play restarts from the beginning, and Stop silences playback and returns the transport to zero. Repeat plays the entire track again when it reaches the end. This player accepts the 3.072 MHz T6W28 header, PSG writes and standard waits.
 
 ## Capture a voice
 
@@ -65,10 +65,14 @@ Files sits to the left of the instrument. Synth mode has separate instrument and
 
 The header Files button hides or shows the entire sidebar. **Menu → Import VGM / VGZ…** opens the same picker as the transport. In Code mode the T6W28 and DAC tabs display the shared stereo output scope inside the selected tab.
 
-Import multiple VGM/VGZ files together using **Menu → Import → VGM / VGZ…** or the transport picker. Select tracks in **Files → /vgm/**. Selecting a track stops playback and recalls that track’s A/B markers and Repeat setting. The track list and markers last for this session and are omitted from cassette ZIPs.
+Import multiple VGM/VGZ files together using **Menu → Import → VGM / VGZ…** or the transport picker. Select tracks in **Files → /vgm/**. Selecting a track stops playback and recalls that track’s Repeat setting. The track list and Repeat settings last for this session and are omitted from cassette ZIPs.
 
 **Menu → New → New Cassette…** asks before clearing the NGP project and restoring the two factory JavaScript examples. Export first to keep your scripts and presets.
 
 Keyboard uses the FM2612 Guitar/Bass fretboard, including fret position, string window and octave. Keys 1 and 2 trigger the left and right DAC. In the DAC tab, choose a sample and playback rate for each side. Import WAV / FLAC adds the original file to `/samples/`. Cassette export includes the original audio files and `/dac.json` with the two assignments and rates. Older cassettes start with Kick and Rim.
 
 **Stereo and DAC examples.** Run `/examples/stereo-pan.js` and open T6W28 to follow a held note from left to centre to right. Run `/examples/dac-files.js` to hear the two original Tetorica percussion samples, `/presets/dac/kick.wav` and `/presets/dac/rim.flac`. To use your own recording, choose **Menu → Import → WAV / FLAC…**, replace a path in the example with its path under `/samples/`, and press Apply. Each DAC plays mono, so stereo imports are mixed down for playback. The cassette keeps the original encoded files alongside `dac.json`, which records each side’s path and playback rate.
+
+Use `/examples/scheduled-echo.js` to hear a single held note bounce between the speakers. `psg.build(b => …)` records noteOn, noteOff, setPeriod and stereo attenuation, with `atSeconds` or `atSample` offsets. Set attenuation before noteOn for the initial level, or after it to move a held note. `await psg.compile(plan)` returns the timed port writes. `await psg.schedule(plan,{name,repeatSeconds})` plays them on the audio clock; omit repeatSeconds for one pass. Clear a named pattern with `await psg.clearSchedule(name)`.
+
+In the DAC tab, the scope shows the left and right DAC output before the mixer. **Setting → Show DAC waveforms in the DAC tab** defaults to on. Turn it off to show the mixed output. The NGP VGM reader currently handles PSG writes only. Its tracks can show activity in the mixed scope while the dedicated DAC scope stays flat.
