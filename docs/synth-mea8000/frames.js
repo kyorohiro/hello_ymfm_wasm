@@ -30,6 +30,30 @@ export function editableFrame([b, formants, amplitude, last]) {
   };
 }
 
+// Patch decoded chip fields, then repack shared bytes without changing their neighbours.
+export function patchFrame(bytes,params) {
+  if(!params || typeof params!=='object' || Array.isArray(params)) throw TypeError('Expected frame parameters.');
+  const frame=editableFrame(bytes);
+  for(const [key,value] of Object.entries(params)) {
+    const formant=/^f([1-3])Hz$/.exec(key);
+    const width=/^bw([1-4])Hz$/.exec(key);
+    if(formant || width || key==='durationMs') {
+      const table=formant?frequencies[Number(formant[1])-1]:width?bandwidths:durations;
+      const index=table.indexOf(value);
+      if(index<0) throw RangeError(key+' must be one of '+table.join(', '));
+      if(formant) frame['f'+formant[1]]=index;
+      else if(width) frame.bw[Number(width[1])-1]=index;
+      else frame.duration=index;
+    } else if(key==='amp' || key==='delta') {
+      if(!Number.isInteger(value) || value<(key==='amp'?0:-15) || value>15) throw RangeError('Invalid '+key);
+      frame[key]=value;
+    } else if(key==='noise' && typeof value==='boolean') frame.noise=value;
+    else throw TypeError('Invalid frame parameter: '+key);
+  }
+  if(frame.noise && params.delta!==undefined) throw Error('Pitch delta requires voiced excitation.');
+  return pack(frame);
+}
+
 export function unpack(bytes) {
   const f = editableFrame(bytes);
   return {

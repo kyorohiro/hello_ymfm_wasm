@@ -36,7 +36,7 @@ function setVolume(value) {
 }
 setVolume(volume);
 el('volume').oninput=()=>{setVolume(el('volume').valueAsNumber);persist();};
-const liveFrames=setupLiveFrames();
+const liveFrames=setupLiveFrames(editLivePreset);
 let sequence=0, sentPitch, sentSource, frameOffset=0;
 let frameOnly=false;
 const auditionBytes=()=>frameOnly?[pack(frames[selected])]:bytes();
@@ -119,10 +119,10 @@ async function press(id,pitch,label,button) {
     el('status').textContent=label+' · Initial pitch '+pitch*2+' Hz';
   } catch(error) { el('status').textContent=error.message; }
 }
-function release(owner=held) {
+function release(owner=held,immediate=false) {
   if (owner!==held) return;
   held=undefined;
-  node?.port.postMessage({stop:true});
+  node?.port.postMessage({stop:true,immediate:immediate===true});
   activeButton?.removeAttribute('aria-pressed');
   activeButton=undefined;
 }
@@ -323,13 +323,13 @@ function report(message) { el('file-status').textContent=message; }
 function persist() {
   try { project.persist(activeFile,volume); } catch(error) { report('Browser storage: '+error.message); }
 }
-function selectPreset(path,saveSelection=true) {
+function selectPreset(path,saveSelection=true,frameIndex=0) {
   const data=validatePreset(JSON.parse(fs.get(path).data));
   release();
   current={pitch:data.pitch};
   activeFile=path;
   frames=data.frames.map(editableFrame);
-  selected=0;
+  selected=frameIndex;
   showPitch();
   render();
   if(saveSelection) persist();
@@ -388,7 +388,7 @@ function setMode(isCode) {
   fileKind=isCode?'code':upper==='instrument'?'instrument':fileKind;
   renderLayout();
 }
-function openFile(path) {
+function openFile(path,frameIndex=0) {
   try {
     if (path.endsWith('.js')) {
       code.open(path);
@@ -396,7 +396,7 @@ function openFile(path) {
       fileKind='code';
       if(mode==='code') single='code'; else lower='code';
     } else {
-      selectPreset(path);
+      selectPreset(path,true,frameIndex);
       fileKind='instrument';
       if(mode==='code') single='instrument'; else upper='instrument';
     }
@@ -412,6 +412,17 @@ function requestPath(folder,name,extension) {
   if(fs.has(path)) throw Error('Name already in use.');
   return path;
 }
+function editLivePreset(preset,index) {
+  try {
+    const path=requestPath('/presets/','live-phrase.json','.json');
+    if(!path) return false;
+    if(workspace.saved.has(path)) throw Error('Name already in use.');
+    fs.writeText(path,JSON.stringify(preset));
+    workspace.save(path);
+    openFile(path,index);
+    return true;
+  } catch(error) { report(error.message); return false; }
+}
 function newFile(script,folder=script?'/':'/presets/') {
   try {
     const path=requestPath(folder,script?'untitled.js':'voice.json',script?'.js':'.json');
@@ -423,7 +434,8 @@ function newFile(script,folder=script?'/':'/presets/') {
 }
 const code=setupCode({workspace,audio,now:()=>context?.currentTime??0,currentPreset,
   start:(pitch,raw)=>{startVoice('code',pitch,raw);el('status').textContent='Code · '+pitch*2+' Hz';},
-  stop:()=>release('code'),openFile});
+  update:raw=>{if(held==='code') sendFrames(raw);},
+  stop:immediate=>release('code',immediate),openFile});
 el('auto').onchange=()=>workspace.setAutoSave(el('auto').checked);
 el('save').onclick=()=>workspace.save(selection());
 el('save-all').onclick=()=>workspace.saveAll();
@@ -531,6 +543,7 @@ async function replaceCassette(record) {
     project.persist(record.instrument,record.volume,record.snapshot);
     restoring=true;
     workspace.restore(record.snapshot);
+    code.resetPreset();
     liveFrames.clear();
     setVolume(record.volume);
     selectPreset(record.instrument,false);

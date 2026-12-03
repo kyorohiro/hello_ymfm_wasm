@@ -2,7 +2,7 @@
 import {createBitMap} from './byte-editor.js';
 import {unpack} from './frames.js';
 
-export function setupLiveFrames() {
+export function setupLiveFrames(editPreset) {
   const el=id=>document.getElementById(id);
   const rows=el('live-frames');
   const showBits=createBitMap(el('live-bits'));
@@ -51,8 +51,16 @@ export function setupLiveFrames() {
   }
   el('bytes-edit').onclick=()=>switchView(false);
   el('bytes-live').onclick=()=>switchView(true);
+  const capture=el('capture-preset');
+  capture.onclick=()=>{
+    if (!current) return;
+    const preset={version:1,pitch:current.pitch,frames:current.frames.map(bytes=>Array.from(bytes))};
+    const index=Math.min(selected,preset.frames.length-1);
+    if(editPreset(preset,index)) switchView(false);
+  };
   return {
     sent(sequence,frames,pitch,source) {
+      capture.disabled=false;
       previous=current;
       current={sequence,frames,pitch,source};
       active=-1;
@@ -66,6 +74,7 @@ export function setupLiveFrames() {
     },
     schedule,
     clear() {
+      capture.disabled=true;
       current=previous=undefined;
       active=-1;selected=0;dirty=false;
       rows.replaceChildren();

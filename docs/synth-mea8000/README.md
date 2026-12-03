@@ -60,10 +60,45 @@ history is local to the open voice.
 
 Switch the byte inspector from Edit to Live to inspect the last frame sequence
 sent by Code, Keyboard or the preset preview. The playback marker follows the
-processor; click a frame to inspect its bits independently. Underlined bits
+processor. Select a frame and choose **Edit as new preset…** to save the entire
+last transmission (initial pitch and all frame bytes) under a new name in
+`/presets/`. The editor opens at the selected frame, including after Stop.
+Click a frame to inspect its bits independently. Underlined bits
 differ from the same frame position in the previous transmission. Stop retains
 the last sequence. Live inspection leaves the preset and its undo history intact.
 
 Keyboard defaults to **Phrase**. Choose **Frame** to sustain the selected frame and edit it while holding a key. F4 is fixed at 3500 Hz. BW4 controls its bandwidth.
 
 Open `/presets/あ → い.json` and hold a key in Phrase to hear the two vowel targets at one pitch. In Frame, select the first frame and hold the same key while dragging the dot from marker 1 to marker 2. For each preset, the numbered rings show the starting F1/F2 positions of its frames.
+
+In Code, `setPreset(CH1, preset)` prepares a copy for the next `keyOn(CH1)`.
+During a Code-owned note it also replaces the frame sequence, keeping the current
+pitch and playback position. At the next frame boundary the voice advances to
+the next index, capped at the new final frame. A one-frame preset therefore
+updates a sustained sound. Its initial pitch byte takes effect on the next key-on.
+`keyOff(CH1)` cuts immediately. `noteOff(CH1)` applies the 6 ms release.
+These gates are Tetorica instrument controls. `noteOn` still defaults to the
+editor selection and leaves its preset and starting pitch available for keyOn.
+
+```js
+const speech = await useSoundChip("mea8000");
+const preset = speech.selectedPreset();
+preset.frames = [preset.frames[0]];
+speech.setPreset(CH1, preset);
+speech.keyOn(CH1);
+await sleep(0.25);
+preset.frames[0][1] = (preset.frames[0][1] & 0xe0) | 27; // F2 index
+speech.setPreset(CH1, preset);
+await sleep(0.25);
+speech.keyOff(CH1);
+```
+
+Like the YM2612 preset and operator setters, MEA8000 accepts partial updates.
+Frame indices start at zero. Frequency and bandwidth fields accept exact chip
+table values in Hz. A pitch-only change sets the next key-on pitch byte.
+A complete version-1 preset still replaces the whole sequence.
+
+```js
+speech.setFrame(CH1, 0, {f2Hz: 2400, bw1Hz: 125});
+speech.setPreset(CH1, {pitch: 65, frames: {0: {durationMs: 64}}});
+```

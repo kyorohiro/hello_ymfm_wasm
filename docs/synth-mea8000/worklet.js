@@ -16,7 +16,13 @@ class SpeechProcessor extends AudioWorkletProcessor {
         this.voice.start(data.pitch);
         this.held = true;
       }
-      if (data.stop) this.held = false;
+      if (data.stop) {
+        this.held = false;
+        if (data.immediate) {
+          this.gain = this.value = this.previous = 0;
+          this.voice.active = false;
+        }
+      }
     };
   }
   process(inputs, outputs) {
