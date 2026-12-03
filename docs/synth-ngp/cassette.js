@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createPlaygroundCassetteZip,loadPlaygroundCassette} from '../playground/playground_cassette.js';
 import {createVirtualFileSystem} from '../js/tetorica_virtual_files/filesystem.js';
-import {draftKey,examples} from './code.js';
+import {draftKey,examples,isUserScript,userScriptsKey} from './code.js';
 import {presetStorageKey,validatePreset} from './presets.js';
 
 async function readCassette(file){
@@ -9,11 +9,12 @@ async function readCassette(file){
   const archive=await loadPlaygroundCassette(await file.arrayBuffer());
   if(archive.metadata.ngpT6w28?.version!==1)throw Error('Choose a Tetorica NGP T6W28 cassette.');
   const decoder=new TextDecoder('utf-8',{fatal:true});
-  const scripts=new Map(), presets=[];
+  const scripts=new Map(), userScripts=[], presets=[];
   for(const [name,bytes] of archive.files){
     if(name==='metadata.json')continue;
     const path='/'+name,data=decoder.decode(bytes);
     if(examples.includes(path))scripts.set(path,data);
+    else if(isUserScript(path))userScripts.push([path,data]);
     else if(/^presets\/[^/]+\.json$/u.test(name)){
       validatePreset(JSON.parse(data));
       presets.push({path,data});
@@ -21,6 +22,7 @@ async function readCassette(file){
   }
   if(scripts.size!==examples.length)throw Error('Cassette is missing an example script.');
   const entries=Array.from(scripts,([path,text])=>[draftKey(path),text]);
+  entries.push([userScriptsKey,JSON.stringify(userScripts)]);
   entries.push([presetStorageKey,JSON.stringify(createVirtualFileSystem(presets).snapshot())]);
   return entries;
 }
@@ -30,7 +32,8 @@ function storeCassette(entries){
   try{
     for(const [key,value] of entries){
       const old=localStorage.getItem(key);
-      localStorage.setItem(key,value);
+      if(value===null)localStorage.removeItem(key);
+      else localStorage.setItem(key,value);
       previous.push([key,old]);
     }
   }catch(error){
@@ -45,6 +48,14 @@ function storeCassette(entries){
 export function setupCassette(listScripts,listPresets){
   const el=id=>document.getElementById(id);
   const status=el('cassette-status'),picker=el('cassette-file');
+  el('new-cassette').onclick=()=>{
+    if(!confirm('Start a new cassette? This clears saved presets, scripts and loaded tracks, and restores the factory examples.'))return;
+    try{
+      const keys=[...examples.map(draftKey),userScriptsKey,presetStorageKey];
+      storeCassette(keys.map(key=>[key,null]));
+      location.reload();
+    }catch(error){status.textContent=error.message;}
+  };
   el('export-cassette').onclick=async()=>{
     try{
       const files=[...await listScripts(),...listPresets()];
@@ -62,7 +73,7 @@ export function setupCassette(listScripts,listPresets){
     if(!file)return;
     try{
       const entries=await readCassette(file);
-      if(!confirm('Replace saved presets and example drafts, then reload the synth?'))return;
+      if(!confirm('Replace saved presets and JavaScript files, then reload the synth?'))return;
       storeCassette(entries);
       location.reload();
     }catch(error){status.textContent=error.message;}

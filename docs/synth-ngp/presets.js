@@ -47,7 +47,7 @@ export function setupPresetFiles({capture,apply}){
       for(let n=2;fs.has(path);n++)path='/presets/'+name+'-'+n+'.json';
       fs.writeText(path,JSON.stringify(preset,null,2));
       render();
-      el('files').open=true;
+      el('files').hidden=false;el('files').open=true;
       localStorage.setItem(key,JSON.stringify(fs.snapshot()));
       el('preset-status').textContent='Saved '+path;
     }catch(error){el('preset-status').textContent=error.message;}

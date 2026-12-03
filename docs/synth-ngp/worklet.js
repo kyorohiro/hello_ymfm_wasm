@@ -10,20 +10,32 @@ class PocketProcessor extends AudioWorkletProcessor {
     this.dacs=[new DacStream(sampleRate),new DacStream(sampleRate)];
     this.port.onmessage=({data})=>{
       if(data.type==='mute-voices')this.chip.mutedVoices=data.mask;
+      else if(data.type==='vgm-range')this.range=data.range;
       else if(data.type==='start-vgm'){
+        this.range=data.range;
         this.track=data.track;
         this.trackId=data.id;
         this.frame=0;this.cursor=0;this.nextReport=0;
         this.chip=new T6W28(sampleRate,this.chip.mutedVoices);
+        if(this.range)this.gotoRangeStart();
         this.playing=true;
+      }else if(data.type==='seek-vgm'){
+        this.track=data.track??this.track;this.trackId=data.id;
+        this.frame=Math.ceil(data.tick*sampleRate/44100);
+        this.cursor=data.cursor;this.nextReport=0;
+        this.chip=new T6W28(sampleRate,this.chip.mutedVoices);
+        data.regs.forEach((bank,i)=>this.chip.reg[i].set(bank));
+        this.chip.latch=data.latch;
+        this.freeze('Paused');
       }else if(data.type==='pause-vgm'&&this.playing)this.freeze('Paused');
       else if(data.type==='resume-vgm'&&this.track&&!this.playing){
+        this.trackId=data.id;this.nextReport=0;
         this.savedRegs.forEach((bank,i)=>this.chip.reg[i].set(bank));
         this.chip.latch=[...this.savedLatch];
         this.playing=true;
       }else if(data.type==='clear-vgm'){
         if(this.playing)this.freeze('Stopped');
-        this.track=null;
+        this.track=null;this.range=null;
       }else if (data.type==='pcm') this.dacs[data.side].start(data.samples,data.rate,data.id);
       else if(data.type==='stop-pcm'){
         const dac=this.dacs[data.side];
@@ -36,6 +48,13 @@ class PocketProcessor extends AudioWorkletProcessor {
         this.registersDirty=true;
       }
     };
+  }
+  gotoRangeStart(){
+    const {tick,cursor,regs,latch}=this.range.start;
+    this.frame=Math.ceil(tick*sampleRate/44100);
+    this.cursor=cursor;
+    regs.forEach((bank,i)=>this.chip.reg[i].set(bank));
+    this.chip.latch[0]=latch[0];this.chip.latch[1]=latch[1];
   }
   report(state){
     this.registersDirty=false;
@@ -50,26 +69,29 @@ class PocketProcessor extends AudioWorkletProcessor {
   }
   renderTrack(left,right){
     const {events,ticks}=this.track;
+    const startFrame=this.range?Math.ceil(this.range.start.tick*sampleRate/44100):0;
+    const boundary=this.range?Math.max(startFrame+1,Math.ceil(this.range.end*sampleRate/44100)):Infinity;
     let offset=0;
     while(offset<left.length){
+      if(this.range&&(this.frame<startFrame||this.frame>=boundary))this.gotoRangeStart();
       const exhausted=this.cursor>=events.length;
       const tick=exhausted?ticks:events[this.cursor];
-      const at=Math.ceil(tick*sampleRate/44100);
+      const at=Math.min(boundary,Math.ceil(tick*sampleRate/44100));
       const count=Math.min(left.length-offset,Math.max(0,at-this.frame));
       this.chip.render(left,right,offset,offset+count);
       this.frame+=count;offset+=count;
       if(this.frame<at)break;
+      if(this.frame===boundary)continue;
       if(exhausted){
         this.freeze('Ended');
-        this.track=null;
         break;
       }
       const value=events[this.cursor+1];
       this.chip.write(value>>8,value&255);
       this.cursor+=2;
     }
-    if(this.playing&&this.frame>=this.nextReport){
-      this.report('Playing');this.nextReport=this.frame+sampleRate/15;
+    if(this.playing&&currentFrame>=this.nextReport){
+      this.report('Playing');this.nextReport=currentFrame+sampleRate/15;
     }
   }
   process(_,outputs) {

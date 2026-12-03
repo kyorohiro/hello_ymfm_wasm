@@ -147,14 +147,6 @@ async function hit(side){
   }catch(error){dacIds[side]=null;el('status').textContent=error.message;}
 }
 dacPads.forEach((pad,side)=>{pad.onclick=()=>hit(side);});
-for(const name of ['psg','dac','mixer']){
-  el(name+'-tab').onclick=()=>{
-    for(const panel of ['psg','dac','mixer']){
-      el(panel+'-panel').hidden=panel!==name;
-      el(panel+'-tab').setAttribute('aria-pressed',panel===name);
-    }
-  };
-}
 function volume(ch,pair){
   ports[1].setAttenuation(ch,pair[0]);ports[0].setAttenuation(ch,pair[1]);
 }
@@ -241,13 +233,59 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>release(e.code));
 window.addEventListener('blur',()=>{for(const id of active.keys())release(id);});
-let track=null, trackId=0, trackState='Empty';
+let track=null, trackId=0, trackState='Empty', sentTrack=null, dragging=false;
+const seek=el('seek');
+const files=el('files'),filesToggle=el('files-toggle');
+filesToggle.onclick=()=>{
+  const show=files.hidden||!files.open;
+  files.hidden=!show;files.open=show;
+  filesToggle.setAttribute('aria-expanded',show);
+};
+files.ontoggle=()=>filesToggle.setAttribute('aria-expanded',!files.hidden&&files.open);
+el('pick-vgm').onclick=()=>el('vgm-file').click();
+el('import-vgm').onclick=()=>{el('menu').open=false;el('vgm-file').click();};
+
+function snapshotAt(tick){
+  const state=new T6W28(44100),events=track.events;
+  let cursor=0;
+  while(cursor<events.length&&events[cursor]<=tick){
+    const word=events[cursor+1];
+    state.write(word>>8,word&255);cursor+=2;
+  }
+  return {tick,cursor,regs:state.reg,latch:state.latch};
+}
+let markA=null,markB=null,repeatRange=null;
+function updateRange(enabled=false){
+  const valid=markA!==null&&markB!==null&&markB>markA;
+  repeatRange=enabled&&valid?{start:snapshotAt(markA),end:markB}:null;
+  for(const [id,tick] of [['a',markA],['b',markB]]){
+    const button=el('mark-'+id);
+    button.textContent=id.toUpperCase()+(tick===null?'':' '+(tick/44100).toFixed(2));
+    button.disabled=!track;
+  }
+  el('repeat').disabled=!valid;
+  el('repeat').setAttribute('aria-pressed',Boolean(repeatRange));
+  node?.port.postMessage({type:'vgm-range',range:repeatRange});
+}
+el('mark-a').onclick=()=>{markA=seek.valueAsNumber;updateRange(Boolean(repeatRange));};
+el('mark-b').onclick=()=>{markB=seek.valueAsNumber;updateRange(Boolean(repeatRange));};
+el('repeat').onclick=()=>updateRange(!repeatRange);
+
+function showPosition(seconds){
+  el('vgm-status').textContent=trackState+(track?' · '+seconds.toFixed(2)+' / '+(track.ticks/44100).toFixed(2)+' s':'');
+}
 function transport(state,seconds=0){
   trackState=state;
+  seek.disabled=!track||state==='Starting';
+  seek.max=String(track?.ticks??0);
+  if(!dragging)seek.value=String(Math.round(seconds*44100));
+  seek.setAttribute('aria-valuetext',(Number(seek.value)/44100).toFixed(2)+' seconds');
   if(state!=='Paused'){pausedRegs=null;updateSave();}
-  el('vgm-play').disabled=!track||!['Ready','Paused','Ended'].includes(state);
-  el('vgm-pause').disabled=state!=='Playing';
-  el('vgm-status').textContent=state+(track?' · '+seconds.toFixed(1)+' / '+(track.ticks/44100).toFixed(1)+' s':'');
+  el('vgm-play').disabled=!track||!['Ready','Paused','Stopped','Ended'].includes(state);
+  el('vgm-pause').disabled=!['Playing','Paused'].includes(state);
+  el('vgm-pause').textContent=state==='Paused'?'Resume':'Pause';
+  el('vgm-stop').disabled=!track||['Ready','Stopped'].includes(state);
+  showPosition(dragging?seek.valueAsNumber/44100:seconds);
 }
 function receiveTrack({id,state,seconds,regs}){
   if(id!==trackId)return;
@@ -265,30 +303,90 @@ function receiveTrack({id,state,seconds,regs}){
   transport(state,seconds);
   if(!timer)refreshScope();
 }
-el('vgm-file').onchange=async event=>{
-  const file=event.target.files[0];if(!file)return;
+const trackFiles=new Map();
+let currentFile=null;
+async function selectTrack(entry){
+  if(currentFile&&track){
+    currentFile.a=markA;currentFile.b=markB;currentFile.repeat=Boolean(repeatRange);
+  }
+  currentFile?.button.setAttribute('aria-pressed','false');
+  currentFile=entry;
+  entry.button.setAttribute('aria-pressed','true');
+  el('track-name').textContent=entry.name;
   const id=++trackId;
   node?.port.postMessage({type:'clear-vgm'});
-  track=null;
+  track=null;sentTrack=null;dragging=false;markA=markB=null;updateRange();
   transport('Loading');
   try{
-    const result=await readPocketVgm(file);
+    const result=await readPocketVgm(entry.file);
     if(id!==trackId)return;
-    track=result;transport('Ready');
+    track=result;markA=entry.a;markB=entry.b;
+    transport('Ready');updateRange(entry.repeat);
   }catch(error){if(id===trackId)transport(error.message);}
+}
+el('vgm-file').onchange=event=>{
+  const imported=Array.from(event.target.files);
+  event.target.value='';
+  if(!imported.length)return;
+  let first;
+  for(const file of imported){
+    let name=file.name;
+    for(let n=2;trackFiles.has(name);n++){
+      const dot=file.name.lastIndexOf('.');
+      const stem=dot>0?file.name.slice(0,dot):file.name;
+      name=stem+' ('+n+')'+(dot>0?file.name.slice(dot):'');
+    }
+    const button=document.createElement('button');
+    const entry={name,file,button,a:null,b:null,repeat:false};
+    button.textContent='/vgm/'+name;button.setAttribute('aria-pressed','false');
+    button.onclick=()=>selectTrack(entry);
+    trackFiles.set(name,entry);el('vgm-files').append(button);
+    first??=entry;
+  }
+  selectTrack(first);
 };
-el('vgm-play').onclick=async()=>{
-  const id=trackId,resume=trackState==='Paused';
+async function startPlayback(resume){
+  const id=++trackId;
   transport('Starting');
   try{
     await audio();
     if(id!==trackId)return;
-    node.port.postMessage(resume?{type:'resume-vgm'}:{type:'start-vgm',track,id});
+    sentTrack=track;
+    node.port.postMessage(resume?{type:'resume-vgm',id}:{type:'start-vgm',track,id,range:repeatRange});
   }catch(error){
     if(id===trackId){transport(resume?'Paused':'Ready');el('vgm-status').textContent=error.message;}
   }
+}
+el('vgm-play').onclick=()=>startPlayback(false);
+seek.oninput=()=>{
+  dragging=true;
+  const seconds=seek.valueAsNumber/44100;
+  seek.setAttribute('aria-valuetext',seconds.toFixed(2)+' seconds');
+  showPosition(seconds);
 };
-el('vgm-pause').onclick=()=>{el('vgm-pause').disabled=true;node.port.postMessage({type:'pause-vgm'});};
+seek.onpointercancel=()=>{dragging=false;};
+seek.onchange=async()=>{
+  if(!track)return;
+  const tick=seek.valueAsNumber,id=++trackId;
+  dragging=false;
+  transport('Seeking',tick/44100);
+  try{
+    await audio();
+    if(id!==trackId)return;
+    node.port.postMessage({type:'seek-vgm',track:sentTrack===track?null:track,id,...snapshotAt(tick)});
+    node.port.postMessage({type:'vgm-range',range:repeatRange});
+    sentTrack=track;
+  }catch(error){if(id===trackId){transport('Ready');el('vgm-status').textContent=error.message;}}
+};
+el('vgm-pause').onclick=()=>{
+  if(trackState==='Paused')return startPlayback(true);
+  el('vgm-pause').disabled=true;node.port.postMessage({type:'pause-vgm'});
+};
+el('vgm-stop').onclick=()=>{
+  ++trackId;
+  node?.port.postMessage({type:'clear-vgm'});
+  sentTrack=null;dragging=false;transport('Stopped');
+};
 select(0);highlight();
 
 function setKeyboardChannels(channels){
@@ -330,7 +428,7 @@ function applyPreset(ch,p){
 const presetFiles=setupPresetFiles({
   capture(){
     if(!pausedRegs||!selected)throw Error('Pause playback and select a voice.');
-    const name=el('vgm-file').files[0].name.replace(/\.vg[zm]$/i,'').replace(/[^\p{L}\p{N}_-]+/gu,'-');
+    const name=currentFile.name.replace(/\.vg[zm]$/i,'').replace(/[^\p{L}\p{N}_-]+/gu,'-');
     return {preset:capturePreset(pausedRegs,selected-1),name:name+'-'+channels[selected]};
   },
   apply(p){

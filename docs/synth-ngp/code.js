@@ -22,13 +22,24 @@ declare function useSoundChip(name:"t6w28"):Promise<PocketPSG>;
 declare function useSoundChip(name:"ngpdac"):Promise<{play(side:"left"|"right",sample:"kick"|"rim"):void}>;
 `;
 export const examples=['/examples/pocket-groove.js','/examples/noise-clock.js'];
+export const userScriptsKey='tetorica-ngp-t6w28:user-scripts';
+export function isUserScript(path){
+  return typeof path==='string'&&/^\/[\p{L}\p{N}_-][\p{L}\p{N} ._-]*\.js$/u.test(path)&&path!=='/cassette.metadata.js';
+}
 export function draftKey(file){
   const key='tetorica-ngp-t6w28:code';
   return file===examples[0]?key:key+file;
 }
 export function setupCode({audio,now,chip,dac,stop}){
   const el=id=>document.getElementById(id);
-  const drafts=new Map(), source=el('source');
+  const userScripts=new Map();
+  try{
+    const saved=JSON.parse(localStorage.getItem(userScriptsKey)??'[]');
+    for(const [file,text] of saved){
+      if(isUserScript(file)&&typeof text==='string')userScripts.set(file,text);
+    }
+  }catch(error){el('script-status').textContent='Could not read saved scripts: '+error.message;}
+  const drafts=new Map(userScripts), source=el('source');
   let path=examples[0], requested=path, initialized;
   let ready=false,busy=false;
   function updateRun(){el('run').disabled=!ready||busy;}
@@ -50,10 +61,15 @@ export function setupCode({audio,now,chip,dac,stop}){
   }
   const editor=setupSynthMonacoEditor({
     textarea:source,editorHost:el('editor'),editorNote:el('editor-note'),getPath:()=>path,
-    listFiles:()=>Array.from(drafts,([path,data])=>({path,type:'text',data})),openFile:openExample,
+    listFiles:()=>Array.from(drafts,([path,data])=>({path,type:'text',data})),openFile:openScript,
     onEdit(){
       drafts.set(path,source.value);
-      try{localStorage.setItem(draftKey(path),source.value);}catch{}
+      try{
+        if(userScripts.has(path)){
+          userScripts.set(path,source.value);
+          localStorage.setItem(userScriptsKey,JSON.stringify([...userScripts]));
+        }else localStorage.setItem(draftKey(path),source.value);
+      }catch(error){el('script-status').textContent='Could not save '+path+': '+error.message;}
     },
     run:execute,visible:()=>!el('code-panel').hidden,chip:'t6w28',declarationsOnly:true,
     transformDeclarations:source=>selectCodeHostDeclarations(source,{
@@ -76,15 +92,44 @@ export function setupCode({audio,now,chip,dac,stop}){
   function ensureExamples(){
     return initialized??=loadExamples().catch(error=>{initialized=null;throw error;});
   }
+  const chips=['psg','dac','mixer'];
+  let codeMode=false, lastChip='psg';
+  const output=document.querySelector('.bezel');
+  const chipSection=el('chip-section');
   function showPanel(name){
-    for(const panel of ['keyboard','code']){
+    if(codeMode&&(name==='psg'||name==='dac'))el(name+'-panel').prepend(output);
+    else chipSection.before(output);
+    const instrument=chips.includes(name);
+    if(instrument)lastChip=name;
+    const group=codeMode?[...chips,'keyboard','code']:instrument?chips:['keyboard','code'];
+    for(const panel of group){
       el(panel+'-panel').hidden=panel!==name;
       el(panel+'-tab').setAttribute('aria-pressed',panel===name);
     }
+    el('performance').hidden=codeMode&&instrument;
+    el('chip-section').classList.toggle('tabs-only',codeMode&&!instrument);
+    el('status').hidden=codeMode&&name!=='keyboard';
   }
-  async function openExample(file){
-    if(!examples.includes(file))return;
+  function setMode(code){
+    codeMode=code;
+    document.documentElement.classList.toggle('code-mode',code);
+    el('mode-code').setAttribute('aria-pressed',code);
+    el('mode-synth').setAttribute('aria-pressed',!code);
+    if(code){
+      el('chip-tabs').prepend(el('code-tab'));
+      el('chip-tabs').append(el('keyboard-tab'));
+    }else{
+      el('performance-tabs').append(el('keyboard-tab'),el('code-tab'));
+      showPanel(lastChip);showPanel('keyboard');
+    }
+  }
+  el('mode-code').onclick=()=>{setMode(true);openScript(requested,false);};
+  el('mode-synth').onclick=()=>setMode(false);
+  for(const name of chips)el(name+'-tab').onclick=()=>showPanel(name);
+  async function openScript(file,fromFiles=true){
+    if(!examples.includes(file)&&!userScripts.has(file))return;
     requested=file;
+    if(fromFiles)setMode(true);
     showPanel('code');
     try{
       source.readOnly=!ready;
@@ -99,13 +144,33 @@ export function setupCode({audio,now,chip,dac,stop}){
       await editor.load();editor.layout();
     }catch(error){el('code-log').textContent=error.message;}
   }
-  for(const file of examples){
+  function addFileButton(file){
     const button=document.createElement('button');
-    button.textContent=file;button.onclick=()=>openExample(file);
+    button.textContent=file;button.onclick=()=>openScript(file);
     el('example-files').append(button);
   }
+  for(const file of [...examples,...userScripts.keys()])addFileButton(file);
+  el('new-script').onclick=async()=>{
+    let suggestion='my-song';
+    for(let i=2;userScripts.has('/'+suggestion+'.js');i++)suggestion='my-song-'+i;
+    const name=prompt('JavaScript filename',suggestion+'.js')?.trim();
+    if(!name)return;
+    let file=name.startsWith('/')?name:'/'+name;
+    if(!file.endsWith('.js'))file+='.js';
+    if(!isUserScript(file)||userScripts.has(file)){
+      el('script-status').textContent=userScripts.has(file)?'File already exists: '+file:'Choose a JavaScript filename in the project root.';
+      return;
+    }
+    const text='const psg = await useSoundChip("t6w28");\n\nliveLoop("melody", async () => {\n  psg.noteOn(CH1, "C4");\n  await sleep(0.25);\n  psg.noteOff(CH1);\n  await sleep(0.25);\n});\n';
+    try{
+      localStorage.setItem(userScriptsKey,JSON.stringify([...userScripts,[file,text]]));
+    }catch(error){el('script-status').textContent=error.message;return;}
+    userScripts.set(file,text);drafts.set(file,text);addFileButton(file);
+    el('script-status').textContent='';
+    await openScript(file);
+  };
   el('keyboard-tab').onclick=()=>showPanel('keyboard');
-  el('code-tab').onclick=()=>openExample(requested);
+  el('code-tab').onclick=()=>openScript(requested,false);
   el('run').onclick=()=>execute(false);
   el('apply').onclick=()=>execute(true);
   el('stop').onclick=()=>runtime.stop();

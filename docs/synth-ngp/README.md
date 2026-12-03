@@ -28,7 +28,7 @@ Edit the bass notes or noise period and press Apply while the loop runs. Stop re
 
 ## Play a T6W28 VGM
 
-Choose a local VGM or VGZ, then press Play. Both PSG ports share the keyboard and Code sound chip. The worklet applies writes on the audio timeline and reports tone periods, noise clock and stereo attenuation to the panel up to 15 times per second. Pause silences the track and keeps the displayed settings for audition. Select a physical channel (e.g. CH2) to play it with the captured L/R levels. Attenuation 15 on both sides is silent. Play resumes from the pause with the captured registers. Playback runs once to the end command. This player accepts the 3.072 MHz T6W28 header, PSG writes and standard waits.
+Choose a local VGM or VGZ, then press Play. Both PSG ports share the keyboard and Code sound chip. The worklet applies writes on the audio timeline and reports tone periods, noise clock and stereo attenuation to the panel up to 15 times per second. Pause silences the track and keeps the displayed settings for audition. Select a physical channel (e.g. CH2) to play it with the captured L/R levels. Attenuation 15 on both sides is silent. Resume continues from the paused position. Play restarts from the beginning (or A when Repeat is enabled), and Stop silences playback and returns the transport to zero. Use A and B to mark positions on the slider and enable Repeat to audition that interval. This player accepts the 3.072 MHz T6W28 header, PSG writes and standard waits.
 
 ## Capture a voice
 
@@ -55,4 +55,16 @@ The T6W28 tab shows CH1–CH3 and Noise for keyboard, Code and VGM playback. Eac
 
 In Mixer, press a voice under **Mute voices** to silence its stereo output. Press it again to hear its current position. The four switches apply to keyboard, Code and VGM playback, independently of the T6W28 master mute and the DAC. Muted voices continue advancing and their register values remain available for inspection and preset capture.
 
-The header menu’s **Export cassette** downloads the two current JavaScript drafts and all saved preset JSON files together in an editable ZIP. **Import cassette…** validates the NGP cassette and asks before replacing those files and reloading the synth. VGM playback, audio controls and the selected local track are session state.
+The header menu’s **Export cassette** downloads all user scripts and edited examples and all saved preset JSON files together in an editable ZIP. **Import cassette…** validates the NGP cassette and asks before replacing those files and reloading the synth. VGM playback, audio controls and the selected local track are session state.
+
+Choose **Files → + JS** to create a root-level script such as `/my-song.js`. It opens in Code with a playable liveLoop. Run starts it, Apply updates it, and switching files keeps each draft. Reference a saved voice by its Files path using `psg.readPreset("/presets/your-voice.json")`. The cassette carries both the script and its saved voices.
+
+Drag the VGM position slider and release to pause at that point. The synth reconstructs both register banks and their latches through the selected tick, ready for preset capture or audition. Resume continues from there. Seeking resets oscillator phase and noise shift history.
+
+Files sits to the left of the instrument. Synth mode has separate instrument and keyboard/code tabs. In Code mode the editor fills the available height and Files scrolls independently. Click the Files heading to collapse the sidebar.
+
+The header Files button hides or shows the entire sidebar. **Menu → Import VGM / VGZ…** opens the same picker as the transport. In Code mode the T6W28 and DAC tabs display the shared stereo output scope inside the selected tab.
+
+Import multiple VGM/VGZ files together using **Menu → Import → VGM / VGZ…** or the transport picker. Select tracks in **Files → /vgm/**. Selecting a track stops playback and recalls that track’s A/B markers and Repeat setting. The track list and markers last for this session and are omitted from cassette ZIPs.
+
+**Menu → New → New Cassette…** asks before clearing the NGP project and restoring the two factory JavaScript examples. Export first to keep your scripts and presets.
