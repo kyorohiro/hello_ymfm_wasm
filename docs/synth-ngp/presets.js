@@ -1,3 +1,4 @@
+import {registerFile,removeFile,selectFile} from './files.js';
 // SPDX-License-Identifier: BSD-3-Clause
 import {createVirtualFileSystem} from '../js/tetorica_virtual_files/filesystem.js';
 
@@ -16,6 +17,7 @@ export function validatePreset(p){
 }
 
 export const presetStorageKey='tetorica-ngp-t6w28:presets';
+export const channelPaths=['ch1','ch2','ch3','noise'].map(name=>'/presets/'+name+'.json');
 export function setupPresetFiles({capture,apply}){
   const el=id=>document.getElementById(id);
   const fs=createVirtualFileSystem(), key=presetStorageKey;
@@ -25,32 +27,46 @@ export function setupPresetFiles({capture,apply}){
     return validatePreset(JSON.parse(file.data));
   }
   function render(){
-    el('preset-files').replaceChildren(...fs.list().map(({path})=>{
-      const button=document.createElement('button');
-      button.textContent=path;
-      button.onclick=()=>{
-        try{apply(read(path));el('preset-status').textContent='Loaded '+path;}
+    for(const {path} of fs.list())registerFile(path,()=>{
+        try{apply(read(path),path);el('preset-status').textContent='Loaded '+path;}
         catch(error){el('preset-status').textContent=error.message;}
-      };
-      return button;
-    }));
+    });
   }
   try{
     const saved=localStorage.getItem(key);
     if(saved)fs.restore(JSON.parse(saved));
   }catch(error){el('preset-status').textContent=error.message;}
+  function write(path,p){
+    const data=JSON.stringify(validatePreset(p),null,2);
+    if(fs.get(path)?.data!==data)fs.writeText(path,data);
+  }
+  function persist(){localStorage.setItem(key,JSON.stringify(fs.snapshot()));}
+  const restoredNoise=fs.has(channelPaths[3]);
+  for(const [ch,path] of channelPaths.entries()){
+    if(!fs.has(path))write(path,ch<3?{version:1,kind:'tone',period:256,attenuation:[5,5]}:
+      {version:1,kind:'noise',mode:'white',clock:3,period:32,attenuation:[5,5]});
+  }
   render();
-  el('save-preset').onclick=()=>{
-    try{
-      const {preset,name}=capture();
-      let path='/presets/'+name+'.json';
-      for(let n=2;fs.has(path);n++)path='/presets/'+name+'-'+n+'.json';
-      fs.writeText(path,JSON.stringify(preset,null,2));
-      render();
-      el('files').hidden=false;el('files').open=true;
-      localStorage.setItem(key,JSON.stringify(fs.snapshot()));
-      el('preset-status').textContent='Saved '+path;
-    }catch(error){el('preset-status').textContent=error.message;}
-  };
-  return {read,list:()=>fs.list()};
+  function saveCopy(){
+    const {preset,name}=capture();
+    let leaf=prompt('Preset filename',name+'.json')?.trim();
+    if(!leaf)return;
+    if(!leaf.endsWith('.json'))leaf+='.json';
+    const path='/presets/'+leaf;
+    if(/[\/\\]/u.test(leaf)||fs.has(path))throw Error('Choose an unused preset filename.');
+    write(path,preset);persist();render();
+    if(el('files').hidden)el('files-toggle').click();
+    selectFile(path);
+    apply(read(path),path);
+    el('preset-status').textContent='Saved '+path;
+  }
+  el('save-preset').onclick=()=>{try{saveCopy();}catch(error){el('preset-status').textContent=error.message;}};
+  return {read,restoredNoise,list:()=>fs.list(),write,persist,editFile(action,path,dest){
+    if(dest){
+      if(fs.has(dest)||!/^\/presets\/[^/\\]+\.json$/u.test(dest))throw Error('Choose an unused preset filename.');
+      write(dest,read(path));
+    }
+    if(action!=='duplicate'){fs.delete(path);removeFile(path);}
+    persist();render();
+  }};
 }

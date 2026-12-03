@@ -1,11 +1,15 @@
+import {registerFile,selectFile} from './files.js';
+import {setupKeyboard} from './keyboard.js';
 // SPDX-License-Identifier: BSD-3-Clause
 import {SegaPSGSynth} from '../js/segapsgsynth.js';
-import {capturePreset,validatePreset,setupPresetFiles} from './presets.js';
+import {channelPaths,capturePreset,validatePreset,setupPresetFiles} from './presets.js';
 import {readPocketVgm} from './vgm.js';
 import {setupCassette} from './cassette.js';
-import {setupCode} from './code.js';
+import {installSpuFileContextMenu} from '../synth-spu/file_context_menu.js';
+import {createParamControl} from '../synth/synth_controls.js';
+import {setupCode,entryScript} from './code.js';
 import {CLOCK,T6W28} from './t6w28.js';
-import {makePercussion,PCM_RATE} from './dac.js';
+import {setupSamples} from './samples.js';
 const el=id=>document.getElementById(id);
 const channels=['AUTO','CH1','CH2','CH3','Noise'];
 const registerRows=channels.slice(1).map(name=>{
@@ -33,13 +37,29 @@ function displayRegisters([right,left]){
   });
 }
 displayRegisters(new T6W28(44100).reg);
-const keys='awsedftgyhujk';
-const notes=['C4','C#4','D4','D#4','E4','F4','F#4','G4','G#4','A4','A#4','B4','C5'];
+
 const levels=channels.map(()=>[5,5]);
-let pausedRegs=null, noisePeriod=null;
+let noisePeriod=null,mode=0,clock=3;
+const targets=[...channelPaths],protect=el('protect-presets');
+const protectionKey='tetorica-ngp-t6w28:protect-presets';
+try{protect.checked=localStorage.getItem(protectionKey)!=='false';}catch{}
+function target(ch){return protect.checked?channelPaths[ch]:targets[ch];}
+protect.onchange=()=>{
+  try{localStorage.setItem(protectionKey,String(protect.checked));}catch{}
+  updateSave();
+};
+function currentPreset(ch){
+  const attenuation=[...levels[ch+1]];
+  return ch<3?{version:1,kind:'tone',period:tonePeriods[ch]??256,attenuation}:
+    {version:1,kind:'noise',mode:mode===0?'white':'periodic',clock,period:noisePeriod??32,attenuation};
+}
+function saveEdit(ch){
+  presetFiles.write(target(ch),currentPreset(ch));presetFiles.persist();
+}
 const tonePeriods=[null,null,null];
 function updateSave(){
-  el('save-preset').disabled=!pausedRegs||selected===0;
+  el('save-preset').disabled=selected===0;
+  el('edit-target').textContent=selected?'Edit target · '+target(selected-1):'';
 }
 let autoChannels=[0,1,2];
 const active=new Map(), owners=Array(4).fill(null);
@@ -129,18 +149,20 @@ async function audio(){
 const dacPads=[el('dac-left'),el('dac-right')];
 const dacIds=[null,null];
 let nextHit=0;
-const percussion=makePercussion();
+const samples=setupSamples();
 function triggerDac(side,sample,id){
-  node.port.postMessage({type:'pcm',side,id,rate:PCM_RATE,samples:percussion[sample]});
+  const {rate,pcm}=samples.voice(side,sample);
+  node.port.postMessage({type:'pcm',side,id,rate,samples:pcm});
   dacPads[side].setAttribute('aria-pressed','true');
   if(!timer)refreshScope();
 }
 async function hit(side){
-  const id=++nextHit, sample=el('sample').value;
+  const id=++nextHit;
   dacIds[side]=id;
   try{
     await audio();
     if(dacIds[side]!==id)return;
+    const sample=samples.voice(side).path;
     triggerDac(side,sample,id);
     el('status').textContent=(side?'Right':'Left')+' DAC · '+sample;
     if(!timer)refreshScope();
@@ -151,7 +173,7 @@ function volume(ch,pair){
   ports[1].setAttenuation(ch,pair[0]);ports[0].setAttenuation(ch,pair[1]);
 }
 function noiseMode(){
-  ports[0].write(0xe0 | (el('mode').selectedIndex===0?4:0) | el('clock').selectedIndex);
+  ports[0].write(0xe0 | (mode===0?4:0) | clock);
 }
 function release(id){
   const press=active.get(id);if(!press)return;
@@ -163,7 +185,8 @@ function release(id){
   highlight();
 }
 function highlight(){
-  [...el('keys').children].forEach((button,i)=>button.setAttribute('aria-pressed',owners.some(press=>press?.i===i)));
+  for(const button of el('keys').querySelectorAll('[data-key]'))
+    button.setAttribute('aria-pressed',owners.some(press=>press?.key===button.dataset.key));
 }
 let timer;
 function refreshScope(){
@@ -171,21 +194,24 @@ function refreshScope(){
   if(trackState==='Playing' || owners.some(Boolean) || dacIds.some(Boolean)) timer=setTimeout(refreshScope,40);
   else timer=undefined;
 }
-async function play(id,i){
+async function play(id,entry){
   if(active.has(id))return;
   const ch=selected?selected-1:autoChannels[next];
   if(!selected)next=(next+1)%autoChannels.length;
-  const press={i,ch,source:selected};
+  const press={key:entry.key,ch,source:selected};
   active.set(id,press);owners[ch]=press;
   try{
     await audio();
     if(owners[ch]!==press)return;
     if(ch===3){if(noisePeriod!==null&&el('use-period').checked)ports[0].setPeriod(2,noisePeriod);
-      else ports[0].setNote(2,notes[i]);
-      noiseMode();}
-    else ports[1].setNote(ch,notes[i]);
+      else noisePeriod=ports[0].setNote(2,entry.noteName);
+      noiseMode();syncNoise();
+    }else{
+      tonePeriods[ch]=ports[1].setNote(ch,entry.noteName);
+      if(selected===ch+1)toneControl.updateVisual(tonePeriods[ch]);
+    }
     volume(ch,levels[press.source]);highlight();
-    el('status').textContent=channels[ch+1]+' · '+notes[i];
+    el('status').textContent=channels[ch+1]+' · '+entry.noteName;
     if(!timer)refreshScope();
   }catch(error){release(id);el('status').textContent=error.message;}
 }
@@ -193,6 +219,8 @@ function select(i){
   selected=i;updateSave();
   [...el('channels').children].forEach((b,j)=>b.setAttribute('aria-pressed',j===i));
   el('noise').hidden=i!==4;
+  toneControl.element.hidden=i===0||i===4;
+  if(i>0&&i<4)toneControl.updateVisual(tonePeriods[i-1]??256);
   [...el('levels').children].forEach((label,j)=>{
     label.querySelector('input').value=levels[i][j];
     label.querySelector('output').value=levels[i][j];
@@ -207,41 +235,53 @@ channels.forEach((name,i)=>{
   input.type='range';input.min=0;input.max=15;
   input.oninput=()=>{
     levels[selected][side]=input.valueAsNumber;out.value=input.value;
+    if(selected)saveEdit(selected-1);
     owners.forEach((p,ch)=>{if(ports && p && (selected===ch+1 || (!selected && !p.source)))volume(ch,levels[selected]);});
   };
 });
-for(const id of ['mode','clock'])el(id).onchange=()=>{
-  el('period-lock').hidden=noisePeriod===null||el('clock').selectedIndex!==3;
-  if(ports && owners[3])noiseMode();
-};
-notes.forEach((note,i)=>{
-  const b=document.createElement('button'),small=document.createElement('small');small.textContent=keys[i].toUpperCase();
-  b.append(note,small);el('keys').append(b);
-  b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);play('p'+e.pointerId,i);};
-  b.onlostpointercapture=e=>release('p'+e.pointerId);
-  b.onclick=e=>{if(e.detail===0){const id='click'+i;play(id,i);setTimeout(()=>release(id),250);}};
-});
-window.addEventListener('keydown',e=>{
-  if(e.ctrlKey||e.altKey||e.metaKey||e.target.closest?.('#editor, textarea, [contenteditable=true]'))return;
-  if(e.key==='1'||e.key==='2'){
-    e.preventDefault();
-    if(!e.repeat)hit(Number(e.key)-1);
-    return;
+function field(label,min,max,value,formatValue,onChange,host=el('noise-controls')){
+  const control=createParamControl({label,min,max,step:1,value,formatValue,wheelAdjust:false,
+    dragPixelsPerStep:8,directEntry:max>10,onChange});
+  for(const btn of control.element.querySelectorAll('.param-button'))btn.setAttribute('aria-label',label+' '+btn.textContent);
+  host.append(control.element);
+  return control;
+}
+function editNoise(){
+  syncNoise();
+  if(ports){
+    if(clock===3&&noisePeriod!==null)ports[0].setPeriod(2,noisePeriod);
+    noiseMode();
   }
-  const i=keys.indexOf(e.key.toLowerCase());if(i<0)return;
-  e.preventDefault();if(!e.repeat)play(e.code,i);
+  saveEdit(3);
+}
+const toneControl=field('Tone period',0,1023,256,String,v=>{
+  const ch=selected-1;
+  tonePeriods[ch]=v;ports?.[1].setPeriod(ch,v);saveEdit(ch);
+},el('tone-controls'));
+const modeControl=field('Noise mode',0,1,mode,v=>['White','Periodic'][v],v=>{mode=v;editNoise();});
+const clockControl=field('Clock',0,3,clock,v=>['CLK / 512','CLK / 1024','CLK / 2048','Variable'][v],v=>{clock=v;editNoise();});
+const periodControl=field('Period',0,1023,32,String,v=>{
+  noisePeriod=v;el('use-period').checked=true;editNoise();
 });
-window.addEventListener('keyup',e=>release(e.code));
-window.addEventListener('blur',()=>{for(const id of active.keys())release(id);});
+function syncNoise(){
+  modeControl.updateVisual(mode);clockControl.updateVisual(clock);
+  periodControl.updateVisual(noisePeriod??32);periodControl.element.hidden=clock!==3;
+  el('period-lock').hidden=clock!==3||noisePeriod===null;
+  el('preset-period').value=String(noisePeriod??32);
+}
+setupKeyboard(play,id=>{
+  if(id===undefined){for(const held of active.keys())release(held);}
+  else release(id);
+},hit);
 let track=null, trackId=0, trackState='Empty', sentTrack=null, dragging=false;
 const seek=el('seek');
 const files=el('files'),filesToggle=el('files-toggle');
 filesToggle.onclick=()=>{
-  const show=files.hidden||!files.open;
-  files.hidden=!show;files.open=show;
+  const show=files.hidden;
+  files.hidden=!show;
   filesToggle.setAttribute('aria-expanded',show);
 };
-files.ontoggle=()=>filesToggle.setAttribute('aria-expanded',!files.hidden&&files.open);
+
 el('pick-vgm').onclick=()=>el('vgm-file').click();
 el('import-vgm').onclick=()=>{el('menu').open=false;el('vgm-file').click();};
 
@@ -260,7 +300,8 @@ function updateRange(enabled=false){
   repeatRange=enabled&&valid?{start:snapshotAt(markA),end:markB}:null;
   for(const [id,tick] of [['a',markA],['b',markB]]){
     const button=el('mark-'+id);
-    button.textContent=id.toUpperCase()+(tick===null?'':' '+(tick/44100).toFixed(2));
+    const label=id==='a'?'loop start':'loop end';
+    button.textContent=tick===null?'Set '+label:(id==='a'?'Loop start':'Loop end')+' '+(tick/44100).toFixed(2)+' s';
     button.disabled=!track;
   }
   el('repeat').disabled=!valid;
@@ -280,7 +321,7 @@ function transport(state,seconds=0){
   seek.max=String(track?.ticks??0);
   if(!dragging)seek.value=String(Math.round(seconds*44100));
   seek.setAttribute('aria-valuetext',(Number(seek.value)/44100).toFixed(2)+' seconds');
-  if(state!=='Paused'){pausedRegs=null;updateSave();}
+
   el('vgm-play').disabled=!track||!['Ready','Paused','Stopped','Ended'].includes(state);
   el('vgm-pause').disabled=!['Playing','Paused'].includes(state);
   el('vgm-pause').textContent=state==='Paused'?'Resume':'Pause';
@@ -289,15 +330,21 @@ function transport(state,seconds=0){
 }
 function receiveTrack({id,state,seconds,regs}){
   if(id!==trackId)return;
-  pausedRegs=state==='Paused'?regs:null;
-  tonePeriods.fill(null);noisePeriod=null;
+  for(let ch=0;ch<3;ch++)tonePeriods[ch]=regs[1][ch*2];
+  noisePeriod=regs[0][4];
   el('period-lock').hidden=true;
   updateSave();
   const [right,left]=regs;
   for(let ch=0;ch<4;ch++)levels[ch+1]=[left[2*ch+1],right[2*ch+1]];
   const noise=right[6];
-  el('mode').selectedIndex=(noise&4)?0:1;
-  el('clock').selectedIndex=noise&3;
+  mode=(noise&4)?0:1;
+  clock=noise&3;
+  syncNoise();
+  if(state==='Paused'){
+    el('use-period').checked=true;
+    for(let ch=0;ch<4;ch++)presetFiles.write(channelPaths[ch],capturePreset(regs,ch));
+    presetFiles.persist();targets.splice(0,4,...channelPaths);
+  }
   displayRegisters(regs);
   if(selected)select(selected);
   transport(state,seconds);
@@ -309,9 +356,9 @@ async function selectTrack(entry){
   if(currentFile&&track){
     currentFile.a=markA;currentFile.b=markB;currentFile.repeat=Boolean(repeatRange);
   }
-  currentFile?.button.setAttribute('aria-pressed','false');
+
   currentFile=entry;
-  entry.button.setAttribute('aria-pressed','true');
+  selectFile('/vgm/'+entry.name);
   el('track-name').textContent=entry.name;
   const id=++trackId;
   node?.port.postMessage({type:'clear-vgm'});
@@ -336,11 +383,9 @@ el('vgm-file').onchange=event=>{
       const stem=dot>0?file.name.slice(0,dot):file.name;
       name=stem+' ('+n+')'+(dot>0?file.name.slice(dot):'');
     }
-    const button=document.createElement('button');
-    const entry={name,file,button,a:null,b:null,repeat:false};
-    button.textContent='/vgm/'+name;button.setAttribute('aria-pressed','false');
-    button.onclick=()=>selectTrack(entry);
-    trackFiles.set(name,entry);el('vgm-files').append(button);
+    const entry={name,file,a:null,b:null,repeat:false};
+    trackFiles.set(name,entry);
+    registerFile('/vgm/'+name,()=>selectTrack(entry));
     first??=entry;
   }
   selectTrack(first);
@@ -412,11 +457,12 @@ function applyPreset(ch,p){
   levels[ch+1]=[...p.attenuation];
   if(ch===3){
     noisePeriod=p.period;
-    el('clock').selectedIndex=p.clock;
-    el('mode').selectedIndex=p.mode==='white'?0:1;
+    clock=p.clock;
+    mode=p.mode==='white'?0:1;
     el('period-lock').hidden=p.clock!==3;
     el('preset-period').value=String(p.period);
     el('use-period').checked=true;
+    syncNoise();
     if(ports){ports[0].setPeriod(2,p.period);noiseMode();}
   }else{
     tonePeriods[ch]=p.period;
@@ -427,15 +473,21 @@ function applyPreset(ch,p){
 }
 const presetFiles=setupPresetFiles({
   capture(){
-    if(!pausedRegs||!selected)throw Error('Pause playback and select a voice.');
-    const name=currentFile.name.replace(/\.vg[zm]$/i,'').replace(/[^\p{L}\p{N}_-]+/gu,'-');
-    return {preset:capturePreset(pausedRegs,selected-1),name:name+'-'+channels[selected]};
+    if(!selected)throw Error('Choose a channel.');
+    const name=currentFile?.name.replace(/\.vg[zm]$/i,'').replace(/[^\p{L}\p{N}_-]+/gu,'-')??'Pocket';
+    return {preset:currentPreset(selected-1),name:name+'-'+channels[selected]};
   },
-  apply(p){
-    const ch=p.kind==='noise'?3:selected>=1&&selected<=3?selected-1:0;
-    select(ch+1);applyPreset(ch,p);
+  apply(p,path){
+    if(['/samples','/vgm','/presets','/examples'].includes(path))return [{id:'open',label:'Toggle folder'}];
+    if(path.startsWith('/samples/'))return [{id:'open',label:'Open'}];
+    const fixed=channelPaths.indexOf(path);
+    const ch=fixed>=0?fixed:p.kind==='noise'?3:selected>=1&&selected<=3?selected-1:0;
+    targets[ch]=path;select(ch+1);applyPreset(ch,p);
+    if(protect.checked)saveEdit(ch);
   }
 });
+channelPaths.forEach((path,ch)=>applyPreset(ch,presetFiles.read(path)));
+el('use-period').checked=presetFiles.restoredNoise;
 const chip={
   readPreset:presetFiles.read,setPreset:applyPreset,
   setKeyboardChannels,
@@ -453,9 +505,9 @@ const chip={
   },
   setNoise(type,period){
     if(!['white','periodic'].includes(type)||!Number.isInteger(period)||period<1||period>1023)throw RangeError('Choose white or periodic noise and period 1–1023');
-    el('mode').selectedIndex=type==='white'?0:1;
-    el('clock').selectedIndex=3;
-    noisePeriod=null;el('period-lock').hidden=true;
+    mode=type==='white'?0:1;
+    clock=3;
+    noisePeriod=period;syncNoise();
     ports[0].setPeriod(2,period);
     noiseMode();
   },
@@ -473,13 +525,13 @@ const chip={
 };
 const codeDacIds=[null,null];
 const dac={play(side,sample){
-  if(!['left','right'].includes(side)||!Object.hasOwn(percussion,sample))throw Error('Choose left/right and kick/rim');
+  if(!['left','right'].includes(side))throw Error('Choose left or right');
   const index=side==='left'?0:1;
   const id=++nextHit;
   codeDacIds[index]=dacIds[index]=id;
   triggerDac(index,sample,id);
 }};
-const listScripts=setupCode({audio,now:()=>ctx?.currentTime??0,chip,dac,stop(){
+const scripts=setupCode({audio,now:()=>ctx?.currentTime??0,chip,dac,stop(){
   owners.forEach((_,ch)=>chip.noteOff(ch));
   codeDacIds.forEach((id,side)=>{
     if(id!==null&&dacIds[side]===id)node.port.postMessage({type:'stop-pcm',side,id});
@@ -487,4 +539,34 @@ const listScripts=setupCode({audio,now:()=>ctx?.currentTime??0,chip,dac,stop(){
   setKeyboardChannels([0,1,2]);
 }});
 
-setupCassette(listScripts,presetFiles.list);
+setupCassette(scripts.listScripts,presetFiles.list,samples);
+installSpuFileContextMenu({
+  root:files,onError:error=>{el('script-status').textContent=error.message;},
+  getActions(path){
+    if(path==='/')return [{id:'new',label:'New script…'}];
+    if(['/samples','/vgm','/presets','/examples'].includes(path))return [{id:'open',label:'Toggle folder'}];
+    if(path.startsWith('/samples/'))return [{id:'open',label:'Open'}];
+    const fixed=path===entryScript||channelPaths.includes(path)||path.startsWith('/examples/');
+    return [{id:'open',label:'Open'},...path.startsWith('/vgm/')?[]:[
+      {id:'duplicate',label:'Duplicate…'},{id:'rename',label:'Rename…',disabled:fixed},{id:'delete',label:'Delete…',disabled:fixed}]];
+  },
+  async onAction(action,path){
+    if(action==='new')return el('new-script').click();
+    if(action==='open')return [...files.querySelectorAll('[data-file-path]')].find(b=>b.dataset.filePath===path)?.click();
+    const preset=path.startsWith('/presets/');
+    let dest=null;
+    if(action==='delete'){
+      if(!confirm('Delete '+path+'?'))return;
+    }else{
+      const ext=preset?'.json':'.js',base=path.split('/').pop().slice(0,-ext.length);
+      let leaf=prompt('Filename',base+(action==='duplicate'?' copy':'')+ext)?.trim();
+      if(!leaf)return;
+      if(!leaf.endsWith(ext))leaf+=ext;
+      dest=(preset?'/presets/':'/')+leaf;
+    }
+    if(!preset)return scripts.editFile(action,path,dest);
+    presetFiles.editFile(action,path,dest);
+    targets.forEach((value,ch)=>{if(value===path&&action!=='duplicate')targets[ch]=dest??channelPaths[ch];});
+    updateSave();
+  }
+});

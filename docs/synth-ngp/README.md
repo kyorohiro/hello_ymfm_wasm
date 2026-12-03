@@ -22,17 +22,17 @@ The Mixer sets independent T6W28 and stereo DAC gains before Master. All three d
 
 ## Live coding
 
-Open Code and press Run to play the Pocket Groove example. CH3 plays bass, CH4 supplies noise percussion, and the left DAC plays a kick. Switch to Keyboard and use A–K on AUTO for a two-channel melody, or press 1 and 2 for DAC hits. Keyboard shortcuts are suspended while typing in the editor.
+Code opens the editable project entry point `/index.js`. Run plays its short melody on CH1. To play Pocket Groove, choose `/examples/pocket-groove.js` in Files and press Run. CH3 plays bass, CH4 supplies noise percussion, and the left DAC plays a kick. Switch to Keyboard and use A–K on AUTO for a two-channel melody, or press 1 and 2 for DAC hits. Keyboard shortcuts are suspended while typing in the editor.
 
 Edit the bass notes or noise period and press Apply while the loop runs. Stop releases code-owned voices and restores AUTO to CH1–CH3. The synth keeps edited source in this browser. The original [Pocket Groove example](examples/pocket-groove.js) is also available as JavaScript.
 
 ## Play a T6W28 VGM
 
-Choose a local VGM or VGZ, then press Play. Both PSG ports share the keyboard and Code sound chip. The worklet applies writes on the audio timeline and reports tone periods, noise clock and stereo attenuation to the panel up to 15 times per second. Pause silences the track and keeps the displayed settings for audition. Select a physical channel (e.g. CH2) to play it with the captured L/R levels. Attenuation 15 on both sides is silent. Resume continues from the paused position. Play restarts from the beginning (or A when Repeat is enabled), and Stop silences playback and returns the transport to zero. Use A and B to mark positions on the slider and enable Repeat to audition that interval. This player accepts the 3.072 MHz T6W28 header, PSG writes and standard waits.
+Choose a local VGM or VGZ, then press Play. Both PSG ports share the keyboard and Code sound chip. The worklet applies writes on the audio timeline and reports tone periods, noise clock and stereo attenuation to the panel up to 15 times per second. Pause silences the track and keeps the displayed settings for audition. Select a physical channel (e.g. CH2) to play it with the captured L/R levels. Attenuation 15 on both sides is silent. Resume continues from the paused position. Play restarts from the beginning (or the loop start when Repeat is enabled), and Stop silences playback and returns the transport to zero. Use Set loop start and Set loop end to mark positions on the slider and enable Repeat to audition that interval. This player accepts the 3.072 MHz T6W28 header, PSG writes and standard waits.
 
 ## Capture a voice
 
-Pause playback, select CH1–CH3 or Noise, and press **Save preset**. Files lists the resulting JSON under `/presets/`. Repeated saves get distinct names. The list persists in this browser. Capture reads the registers at the pause point, including attenuation 15 if the voice was silent.
+Pausing or seeking captures all four voices into `/presets/ch1.json` through `ch3.json` and `noise.json`. Tone period, noise mode, clock, variable period and attenuation edits save automatically to the channel file. Setting defaults to protecting named presets. Uncheck it to edit a preset selected in Files directly. **Save preset…** at the right of the voice selector keeps a named copy. Right-click a preset or script in Files to open, duplicate, rename or delete it. The built-in channel files and examples can be duplicated and keep their original names.
 
 Click a saved tone to load it onto the selected tone channel (CH1 by default). Keyboard notes supply their own pitch. A noise preset selects Noise and restores its mode, clock, and independent divider. For a variable clock, leave **Use preset period** checked to hear the captured rate or uncheck it to pitch the noise with the keyboard.
 
@@ -61,10 +61,12 @@ Choose **Files → + JS** to create a root-level script such as `/my-song.js`. I
 
 Drag the VGM position slider and release to pause at that point. The synth reconstructs both register banks and their latches through the selected tick, ready for preset capture or audition. Resume continues from there. Seeking resets oscillator phase and noise shift history.
 
-Files sits to the left of the instrument. Synth mode has separate instrument and keyboard/code tabs. In Code mode the editor fills the available height and Files scrolls independently. Click the Files heading to collapse the sidebar.
+Files sits to the left of the instrument. Synth mode has separate instrument and keyboard/code tabs. In Code mode the editor fills the available height and Files scrolls independently. Expand folders to browse examples, presets, samples and imported tracks.
 
 The header Files button hides or shows the entire sidebar. **Menu → Import VGM / VGZ…** opens the same picker as the transport. In Code mode the T6W28 and DAC tabs display the shared stereo output scope inside the selected tab.
 
 Import multiple VGM/VGZ files together using **Menu → Import → VGM / VGZ…** or the transport picker. Select tracks in **Files → /vgm/**. Selecting a track stops playback and recalls that track’s A/B markers and Repeat setting. The track list and markers last for this session and are omitted from cassette ZIPs.
 
 **Menu → New → New Cassette…** asks before clearing the NGP project and restoring the two factory JavaScript examples. Export first to keep your scripts and presets.
+
+Keyboard uses the FM2612 Guitar/Bass fretboard, including fret position, string window and octave. Keys 1 and 2 trigger the left and right DAC. In the DAC tab, choose a sample and playback rate for each side. Import WAV adds the original file to `/samples/`. Cassette export includes those WAVs and `/dac.json` with the two assignments and rates. Older cassettes start with Kick and Rim.

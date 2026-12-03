@@ -1,3 +1,4 @@
+import {registerFile,removeFile,selectFile} from './files.js';
 // SPDX-License-Identifier: BSD-3-Clause
 import {createPlaygroundCodeRuntime} from '../js/playground_code_runtime.js';
 import {setupSynthMonacoEditor} from '../synth/synth_monaco_editor.js';
@@ -19,26 +20,30 @@ interface PocketPSG {
   noteOff(ch:ToneChannel|typeof CH4):void;
 }
 declare function useSoundChip(name:"t6w28"):Promise<PocketPSG>;
-declare function useSoundChip(name:"ngpdac"):Promise<{play(side:"left"|"right",sample:"kick"|"rim"):void}>;
+declare function useSoundChip(name:"ngpdac"):Promise<{play(side:"left"|"right",sample?:string):void}>;
 `;
-export const examples=['/examples/pocket-groove.js','/examples/noise-clock.js'];
+export const entryScript='/index.js';
+export const examples=[entryScript,'/examples/pocket-groove.js','/examples/noise-clock.js'];
 export const userScriptsKey='tetorica-ngp-t6w28:user-scripts';
 export function isUserScript(path){
-  return typeof path==='string'&&/^\/[\p{L}\p{N}_-][\p{L}\p{N} ._-]*\.js$/u.test(path)&&path!=='/cassette.metadata.js';
+  return typeof path==='string'&&/^\/[\p{L}\p{N}_-][\p{L}\p{N} ._-]*\.js$/u.test(path)&&path!==entryScript&&path!=='/cassette.metadata.js';
 }
 export function draftKey(file){
   const key='tetorica-ngp-t6w28:code';
-  return file===examples[0]?key:key+file;
+  return file==='/examples/pocket-groove.js'?key:key+file;
 }
 export function setupCode({audio,now,chip,dac,stop}){
   const el=id=>document.getElementById(id);
   const userScripts=new Map();
+  let legacyIndex;
   try{
     const saved=JSON.parse(localStorage.getItem(userScriptsKey)??'[]');
     for(const [file,text] of saved){
-      if(isUserScript(file)&&typeof text==='string')userScripts.set(file,text);
+      if(file===entryScript&&typeof text==='string')legacyIndex=text;
+      else if(isUserScript(file)&&typeof text==='string')userScripts.set(file,text);
     }
   }catch(error){el('script-status').textContent='Could not read saved scripts: '+error.message;}
+  if(legacyIndex!==undefined&&localStorage.getItem(draftKey(entryScript))===null) localStorage.setItem(draftKey(entryScript),legacyIndex);
   const drafts=new Map(userScripts), source=el('source');
   let path=examples[0], requested=path, initialized;
   let ready=false,busy=false;
@@ -92,7 +97,7 @@ export function setupCode({audio,now,chip,dac,stop}){
   function ensureExamples(){
     return initialized??=loadExamples().catch(error=>{initialized=null;throw error;});
   }
-  const chips=['psg','dac','mixer'];
+  const chips=['psg','dac','mixer','setting'];
   let codeMode=false, lastChip='psg';
   const output=document.querySelector('.bezel');
   const chipSection=el('chip-section');
@@ -138,16 +143,13 @@ export function setupCode({audio,now,chip,dac,stop}){
       path=file;
       editor.setSource(drafts.get(path),path);
       el('code-path').textContent=path;
-      for(const button of el('example-files').children)
-        button.setAttribute('aria-pressed',button.textContent===path);
+      selectFile(path);
       ready=true;source.readOnly=false;updateRun();
       await editor.load();editor.layout();
     }catch(error){el('code-log').textContent=error.message;}
   }
   function addFileButton(file){
-    const button=document.createElement('button');
-    button.textContent=file;button.onclick=()=>openScript(file);
-    el('example-files').append(button);
+    registerFile(file,()=>openScript(file));
   }
   for(const file of [...examples,...userScripts.keys()])addFileButton(file);
   el('new-script').onclick=async()=>{
@@ -174,8 +176,21 @@ export function setupCode({audio,now,chip,dac,stop}){
   el('run').onclick=()=>execute(false);
   el('apply').onclick=()=>execute(true);
   el('stop').onclick=()=>runtime.stop();
-  return async function listScripts(){
+  async function editFile(action,file,dest){
+    await ensureExamples();
+    if(dest){
+      if(!isUserScript(dest)||drafts.has(dest))throw Error('Choose an unused JavaScript filename in the project root.');
+      userScripts.set(dest,drafts.get(file));drafts.set(dest,drafts.get(file));addFileButton(dest);
+    }
+    if(action!=='duplicate'){
+      userScripts.delete(file);drafts.delete(file);
+      removeFile(file);
+    }
+    localStorage.setItem(userScriptsKey,JSON.stringify([...userScripts]));
+    if(dest||file===path)await openScript(dest??examples[0]);
+  }
+  return {editFile,async listScripts(){
     await ensureExamples();
     return Array.from(drafts,([path,data])=>({path,type:'text',data}));
-  };
+  }};
 }
