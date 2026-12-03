@@ -74,7 +74,45 @@ liveLoop("held-frame", async () => {
   await sleep(0.25);
 });
 `;
+const irohaExample = `const speech = await useSoundChip("mea8000");
+const holdSeconds = 0.5;
+const gapSeconds = 0.05;
+const linePause = 0.45;
+
+// Recite each written kana. The factory voice uses i for ゐ and e for ゑ.
+const iroha = [
+  "i ro ha ni ho he to",  // いろはにほへと
+  "chi ri nu ru wo",      // ちりぬるを
+  "wa ka yo ta re so",    // わかよたれそ
+  "tsu ne na ra mu",      // つねならむ
+  "u i no o ku ya ma",    // うゐのおくやま
+  "ke fu ko e te",        // けふこえて
+  "a sa ki yu me mi shi", // あさきゆめみし
+  "e hi mo se su",        // ゑひもせす
+];
+const gojuon = [
+  "a i u e o", "ka ki ku ke ko", "sa shi su se so",
+  "ta chi tsu te to", "na ni nu ne no", "ha hi fu he ho",
+  "ma mi mu me mo", "ya yu yo", "ra ri ru re ro", "wa wo n",
+];
+const lines = iroha; // Change to gojuon and Apply for the modern kana rows.
+let line = 0;
+
+liveLoop("kana-recital", async () => {
+  for (const name of lines[line].split(" ")) {
+    const preset = await speech.readPreset("/presets/jp/" + name + ".json");
+    speech.setPreset(CH1, preset);
+    speech.keyOn(CH1);
+    await sleep(holdSeconds);
+    speech.noteOff(CH1);
+    await sleep(gapSeconds);
+  }
+  line = (line + 1) % lines.length;
+  await sleep(linePause);
+});
+`;
 const factoryExamples=[
+  {revision:10,path:'/examples/iroha.js',data:irohaExample},
   {revision:5,path:sweepPath,data:sweepExample},
   {revision:6,path:'/examples/held-frame.js',data:heldFrameExample},
   {revision:7,path:'/examples/jp-phrase.js',data:`const speech = await useSoundChip("mea8000");
@@ -171,6 +209,24 @@ export function loadProject(storage) {
       workspace.working.writeText(japaneseReadme.path,japaneseReadme.data);
       workspace.save(japaneseReadme.path);
     }
+    if((record.factoryRevision ?? 1)<9) {
+      const previousTapFrames={
+        "ra.json":[[85,179,43,0],[85,175,152,128],[85,175,156,96]],
+        "ri.json":[[85,211,43,0],[85,217,48,128],[85,217,52,96]],
+        "ru.json":[[85,147,43,0],[85,142,80,128],[85,142,84,96]],
+        "re.json":[[85,179,43,0],[85,182,104,128],[85,182,108,96]],
+        "ro.json":[[85,179,43,0],[85,167,104,128],[85,167,108,96]],
+        "onsets/r.json":[[85,179,43,0],[85,175,152,128]]
+      };
+      for(const {path,data} of japanesePresetFiles()) {
+        const old=previousTapFrames[path.slice('/presets/jp/'.length)];
+        if(!old || workspace.isDirty(path)) continue;
+        const original=JSON.stringify({version:1,pitch:65,frames:old});
+        if(workspace.working.get(path)?.data!==original) continue;
+        workspace.working.writeText(path,data);
+        workspace.save(path);
+      }
+    }
     if(Number.isInteger(record.masterVolume) && record.masterVolume>=0 && record.masterVolume<=480) masterVolume=record.masterVolume;
     instrument = record.instrument;
     if (Number.isInteger(record.volume) && record.volume>=0 && record.volume<=480) volume=record.volume;
@@ -185,7 +241,7 @@ export function loadProject(storage) {
   }
   return { workspace, instrument, volume, masterVolume, protectPresets, persist(instrument,volume=defaultMixerVolume,snapshot=workspace.snapshot(),master=100) {
     if (storage.getItem(key)!==previous) throw Error('Another tab saved this project. Reload to use its changes.');
-    const next=JSON.stringify({workspace:snapshot,instrument,volume,masterVolume:master,protectPresets:this.protectPresets,factoryRevision:8});
+    const next=JSON.stringify({workspace:snapshot,instrument,volume,masterVolume:master,protectPresets:this.protectPresets,factoryRevision:10});
     storage.setItem(key,next);
     previous=next;
   }};

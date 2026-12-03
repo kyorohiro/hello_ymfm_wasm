@@ -50,7 +50,11 @@ function onset(c,v) {
     }
     case 'h': case 'f': return [{...hiss,f2:c==='f'?12:v.f2}];
     case 'm': case 'n': return [{...short,f1:4,f2:c==='m'?8:18,amp:6,duration:2}];
-    case 'r': return [{...short,f1:5,f2:19,amp:6},{...short,amp:1}];
+    case 'r':
+      // Keep voicing through a brief dip, then move toward the vowel over 16 ms.
+      return [{...short,f1:9,f2:21,amp:7,duration:1},
+        {...short,f1:6,f2:21,amp:5},
+        {...short,f1:v.f1,f2:v.f2,amp:8,duration:1}];
     case 'y': case 'w': return [{...vowel(c==='y'?'i':'u'),duration:2,amp:6}];
     default: return [];
   }

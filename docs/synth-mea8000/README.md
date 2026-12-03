@@ -129,3 +129,8 @@ Select any preset to audition it. The first edit (including a change of saved
 pitch) switches the editor to the CH1 working copy. Auto apply, Save and Discard
 operate on that copy. To tune a library file directly, clear the checkbox and
 select that file. This browser preference also applies to imported cassettes.
+
+Run `/examples/iroha.js` for a kana-by-kana recital of the Iroha poem.
+Change `const lines = iroha` to `const lines = gojuon` and Apply for the
+modern rows including final n. Adjust holdSeconds, gapSeconds and linePause
+to change the recitation speed.
