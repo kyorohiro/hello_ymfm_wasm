@@ -23,12 +23,16 @@ const registerRows=channels.slice(1).map(name=>{
   return Array.from({length:4},()=>row.insertCell());
 });
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
-function displayRegisters([right,left]){
+const sideMutes=[0,0];
+let latestRegisters;
+function displayRegisters(regs){
+  latestRegisters=regs;
+  const [right,left]=regs;
   const noise=right[6],clock=noise&3;
   registerRows.forEach((cells,ch)=>{
     const period=ch<3?left[ch*2]:clock===3?right[4]:'CLK / '+(512<<clock);
     const mode=ch<3?'—':noise&4?'White':'Periodic';
-    const values=[period,mode,left[ch*2+1],right[ch*2+1]];
+    const values=[period,mode,(sideMutes[0] & (1<<ch))?15:left[ch*2+1],(sideMutes[1] & (1<<ch))?15:right[ch*2+1]];
     cells.forEach((cell,i)=>{
       const value=String(values[i]);
       if(cell.textContent===value)return;
@@ -187,6 +191,7 @@ async function audio(){
   ready??=ctx.audioWorklet.addModule('./worklet.js').then(()=>{
     node=new AudioWorkletNode(ctx,'tetorica-t6w28',{numberOfOutputs:2,outputChannelCount:[2,2]});
     node.port.postMessage({type:'mute-voices',mask:mutedVoices});
+    node.port.postMessage({type:'side-mutes',masks:sideMutes});
     ports=[0,1].map(port=>new SegaPSGSynth({transport:{clock:CLOCK,write:byte=>node.port.postMessage([port,byte])}}));
     node.port.onmessage=({data})=>{
       if(data.type==='timed-reply'){
@@ -312,7 +317,8 @@ function select(i){
   el('noise').hidden=i!==4;
   toneControl.element.hidden=i===0||i===4;
   if(i>0&&i<4)toneControl.updateVisual(tonePeriods[i-1]??256);
-  [...el('levels').children].forEach((label,j)=>{
+  syncListenSides();
+  [...el('levels').querySelectorAll('label')].forEach((label,j)=>{
     label.querySelector('input').value=levels[i][j];
     label.querySelector('output').value=levels[i][j];
   });
@@ -322,7 +328,7 @@ channels.forEach((name,i)=>{
 });
 ['L attenuation','R attenuation'].forEach((name,side)=>{
   const label=document.createElement('label'), input=document.createElement('input'), out=document.createElement('output');
-  label.append(name,input,out);el('levels').append(label);
+  label.append(name,input,out);el('listen-sides').before(label);
   input.type='range';input.min=0;input.max=15;
   input.oninput=()=>{
     levels[selected][side]=input.valueAsNumber;out.value=input.value;
@@ -330,6 +336,23 @@ channels.forEach((name,i)=>{
     owners.forEach((p,ch)=>{if(ports && p && (selected===ch+1 || (!selected && !p.source)))volume(ch,levels[selected]);});
   };
 });
+const listenSides=el('listen-sides');
+function syncListenSides(){
+  listenSides.hidden=selected===0;
+  if(!selected)return;
+  const bit=1<<(selected-1);
+  const side=(sideMutes[0]&bit)?'R':(sideMutes[1]&bit)?'L':'both';
+  for(const button of listenSides.children)button.setAttribute('aria-pressed',String(button.dataset.side===side));
+}
+for(const button of listenSides.children)button.onclick=()=>{
+  if(!selected)return;
+  const bit=1<<(selected-1);
+  sideMutes[0]=(sideMutes[0]&~bit)|(button.dataset.side==='R'?bit:0);
+  sideMutes[1]=(sideMutes[1]&~bit)|(button.dataset.side==='L'?bit:0);
+  node?.port.postMessage({type:'side-mutes',masks:sideMutes});
+  syncListenSides();
+  displayRegisters(latestRegisters);
+};
 function field(label,min,max,value,formatValue,onChange,host=el('noise-controls')){
   const control=createParamControl({label,min,max,step:1,value,formatValue,wheelAdjust:false,
     dragPixelsPerStep:8,directEntry:max>10,onChange});

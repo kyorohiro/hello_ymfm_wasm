@@ -138,3 +138,6 @@ article{min-width:0}
 
 #noise-period{width:clamp(8rem,20vw,16rem)}
 #noise-period-control output{min-width:4ch;margin:0;font-variant-numeric:tabular-nums}
+
+#listen-sides{display:inline-flex;align-items:center;gap:2px}
+#listen-sides button{padding:.2em .55em}

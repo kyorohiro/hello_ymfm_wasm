@@ -24,6 +24,7 @@ class PocketProcessor extends AudioWorkletProcessor {
         this.port.postMessage(reply);return;
       }
       if(data.type==='mute-voices')this.chip.mutedVoices=data.mask;
+      else if(data.type==='side-mutes')this.chip.sideMutes=data.masks;
       else if(data.type==='vgm-range')this.range=data.range;
       else if(data.type==='start-vgm'){
         this.range=data.range;
@@ -72,7 +73,7 @@ class PocketProcessor extends AudioWorkletProcessor {
     };
   }
   resetChip(){
-    this.chip=new T6W28(sampleRate,this.chip.mutedVoices);
+    this.chip=new T6W28(sampleRate,this.chip.mutedVoices,this.chip.sideMutes);
     this.clearOwners();
   }
   clearOwners(){for(const bank of this.voiceOwners)bank.fill(null);}
