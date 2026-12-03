@@ -27,6 +27,28 @@ const workspace = project.workspace;
 const fs = workspace.working;
 let current, activeFile, frames, selected, context, loading, node, held, activeButton;
 let gain, masterGain;
+let codeVoice=false, panelDirty=false, panelRequest;
+function schedulePanel() {
+  panelDirty=true;
+  if(panelRequest || el('instrument').hidden) return;
+  panelRequest=requestAnimationFrame(()=>{
+    panelRequest=undefined;
+    if(!panelDirty || el('instrument').hidden) return;
+    panelDirty=false;
+    showPitch();
+    render();
+  });
+}
+function reflectCodeVoice(pitch,raw) {
+  current.pitch=pitch;
+  frames=raw.map(editableFrame);
+  selected=Math.min(selected,frames.length-1);
+  if(!codeVoice) {
+    codeVoice=true;
+    showPresetSelection();
+  }
+  schedulePanel();
+}
 let masterVolume=project.masterVolume;
 function setMaster(value) {
   masterVolume=value;
@@ -102,6 +124,10 @@ function audio() {
     node.port.onmessage = ({data}) => {
       if(data.sequence!==sequence) return;
       playing=data.index<0?-1:frameOffset+data.index;
+      if(held==='code' && playing>=0 && playing<frames.length && selected!==playing) {
+        selected=playing;
+        schedulePanel();
+      }
       indicate();
       liveFrames.position(sequence,data.index);
       activeFormants=transmitted[data.index]?unpack(transmitted[data.index]).hz:undefined;
@@ -139,7 +165,7 @@ function release(owner=held,immediate=false) {
   activeButton=undefined;
 }
 function updateVoice() {
-  if (node && held!==undefined && held!=='code') sendFrames(auditionBytes());
+  if (node && held!==undefined) sendFrames(held==='code'?bytes():auditionBytes());
 }
 function draw() {
   const decoded = bytes().map(unpack);
@@ -329,7 +355,8 @@ function showPitch() {
 }
 function currentPreset() { return {version:1,pitch:current.pitch,frames:bytes()}; }
 function writePreset() {
-  const path=project.protectPresets?channelPreset:activeFile;
+  const path=project.protectPresets||codeVoice?channelPreset:activeFile;
+  codeVoice=false;
   const switched=path!==activeFile;
   if(switched && !fs.has(path) && !workspace.saved.has(path) && !workspace.autoSave) {
     // Older cassettes can lack CH1. Give its first draft a baseline for Discard.
@@ -342,6 +369,7 @@ function writePreset() {
     if(previewPath && !el('code').hidden) previewPath=path;
   }
   fs.writeText(path,JSON.stringify(currentPreset()));
+  showPresetSelection();
   if(switched) {persist();renderLayout();}
 
 }
@@ -352,6 +380,8 @@ function persist() {
 function selectPreset(path,saveSelection=true,frameIndex=0) {
   const data=validatePreset(JSON.parse(fs.get(path).data));
   release();
+  codeVoice=false;
+  panelDirty=false;
   current={pitch:data.pitch};
   activeFile=path;
   frames=data.frames.map(editableFrame);
@@ -364,6 +394,15 @@ const expanded=new Map([['/presets',true]]);
 let mode='synth', upper='instrument', lower='keyboard', single='code', fileKind='instrument';
 let previewPath, pickedPath;
 function selection() { return pickedPath ?? (fileKind==='code'?(previewPath??code.path):activeFile); }
+function showPresetSelection() {
+  const menu=el('presets');
+  if(codeVoice && !menu.querySelector('option[value=""]')) {
+    const option=new Option('Code · CH1','');
+    option.disabled=true;
+    menu.prepend(option);
+  } else if(!codeVoice) menu.querySelector('option[value=""]')?.remove();
+  menu.value=codeVoice?'':activeFile;
+}
 function listFiles() {
   const entries=fs.list();
   renderFileTree(el('files'),entries,{expanded,selectedPath:selection(),onOpen:openFile});
@@ -374,7 +413,7 @@ function listFiles() {
   }
   const options=entries.filter(e=>e.path.endsWith('.json'));
   el('presets').replaceChildren(...options.map(e=>new Option(e.path.replace(/^\/presets\//,'').replace(/\.json$/,''),e.path)));
-  el('presets').value=activeFile;
+  showPresetSelection();
   el('auto').checked=workspace.autoSave;
   el('save').disabled=!dirty.has(selection());
   el('save-all').disabled=!dirty.size;
@@ -415,6 +454,7 @@ function renderLayout() {
     const text=fs.get(previewPath).data;
     el('file-preview').textContent=previewPath.endsWith('.json')?JSON.stringify(JSON.parse(text),null,2):text;
   } else if(!el('code').hidden) code.show();
+  if(panelDirty) schedulePanel();
   liveFrames.schedule();
   listFiles();
 }
@@ -493,8 +533,11 @@ function newFile(script,folder=script?'/':'/presets/') {
   } catch(error) { report(error.message); }
 }
 const code=setupCode({workspace,audio,now:()=>context?.currentTime??0,currentPreset,
-  start:(pitch,raw)=>{startVoice('code',pitch,raw);el('status').textContent='Code · '+pitch*2+' Hz';},
-  update:raw=>{if(held==='code') sendFrames(raw);},
+  start:(pitch,raw)=>{reflectCodeVoice(pitch,raw);startVoice('code',pitch,raw);el('status').textContent='Code · '+pitch*2+' Hz';},
+  update:(preset,framesChanged)=>{
+    reflectCodeVoice(preset.pitch,preset.frames);
+    if(framesChanged) updateVoice();
+  },
   stop:immediate=>release('code',immediate),openFile});
 el('protect-presets').checked=project.protectPresets;
 el('protect-presets').onchange=()=>{
@@ -611,7 +654,6 @@ async function replaceCassette(record) {
     project.persist(record.instrument,record.volume,record.snapshot,record.masterVolume);
     restoring=true;
     workspace.restore(record.snapshot);
-    code.resetPreset();
     liveFrames.clear();
     setVolume(record.volume);
     setMaster(record.masterVolume);

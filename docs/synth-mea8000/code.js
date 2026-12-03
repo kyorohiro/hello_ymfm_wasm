@@ -35,7 +35,6 @@ export function setupCode({workspace, audio, now, currentPreset, start, update, 
   function copyPreset(preset,pitch=preset.pitch) {
     return {version:1,pitch,frames:Array.from(preset.frames,row=>Array.from(row))};
   }
-  let configured;
   const chip = {
     selectedPreset:currentPreset,
     async readPreset(name) {
@@ -46,11 +45,10 @@ export function setupCode({workspace, audio, now, currentPreset, start, update, 
       checkChannel(channel);
       if (!preset || typeof preset!=='object' || Array.isArray(preset)) throw TypeError('Expected a preset or patch.');
       if ('version' in preset || Array.isArray(preset.frames)) {
-        configured=copyPreset(validatePreset(preset));
-        update(configured.frames);
+        update(copyPreset(validatePreset(preset)),true);
         return;
       }
-      const next=copyPreset(configured ?? currentPreset());
+      const next=copyPreset(currentPreset());
       for(const key of Object.keys(preset)) {
         if(key!=='pitch' && key!=='frames') throw Error('Unknown preset field: '+key);
       }
@@ -64,8 +62,7 @@ export function setupCode({workspace, audio, now, currentPreset, start, update, 
           next.frames[index]=patchFrame(next.frames[index],params);
         }
       }
-      configured=validatePreset(next);
-      if(preset.frames!==undefined) update(configured.frames);
+      update(validatePreset(next),preset.frames!==undefined);
     },
     setFrame(channel,index,params) {
       if(!Number.isInteger(index)) throw RangeError('Expected a zero-based frame index.');
@@ -73,7 +70,7 @@ export function setupCode({workspace, audio, now, currentPreset, start, update, 
     },
     keyOn(channel) {
       checkChannel(channel);
-      const preset=configured ?? currentPreset();
+      const preset=currentPreset();
       start(preset.pitch,preset.frames);
     },
     keyOff(channel) { checkChannel(channel); stop(true); },
@@ -81,8 +78,7 @@ export function setupCode({workspace, audio, now, currentPreset, start, update, 
       checkChannel(channel);
       validatePreset(preset);
       const pitch=note===undefined ? preset.pitch : pitchByte(note);
-      configured=copyPreset(preset,pitch);
-      start(pitch,configured.frames);
+      start(pitch,copyPreset(preset,pitch).frames);
     },
     noteOff(channel) { checkChannel(channel); stop(); },
   };
@@ -118,7 +114,6 @@ export function setupCode({workspace, audio, now, currentPreset, start, update, 
     open(next) { path=next; editor.setSource(workspace.working.get(path).data,path); },
     show() { editor.load().then(()=>editor.layout()); },
     stop:()=>runtime.stop(),
-    resetPreset:()=>{configured=undefined;},
     get path(){return path;}
   };
 }

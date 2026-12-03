@@ -78,7 +78,10 @@ the next index, capped at the new final frame. A one-frame preset therefore
 updates a sustained sound. Its initial pitch byte takes effect on the next key-on.
 `keyOff(CH1)` cuts immediately. `noteOff(CH1)` applies the 6 ms release.
 These gates are Tetorica instrument controls. `noteOn` still defaults to the
-editor selection and leaves its preset and starting pitch available for keyOn.
+current channel settings. Code and Keyboard share the frame editor. While Code plays,
+the MEA8000 panel follows the sounding frame. After Stop, the last settings are
+available for keyboard audition. Code writes update the instrument in memory;
+use Save preset as… to keep a copy in Files.
 
 ```js
 const speech = await useSoundChip("mea8000");
