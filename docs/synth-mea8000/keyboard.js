@@ -4,14 +4,8 @@ import { buildKeyboard, createFretboardLayout, createFretboardState, findLayoutE
   shiftStringWindowIndex } from '../synth/synth_keyboard.js';
 import { createParamControl } from '../synth/synth_controls.js';
 
-import { noteToHz } from '../js/soundchip_pitch.js';
-
-export function pitchByte(note) {
-  const pitch = Math.round(noteToHz(note)/2);
-  if (pitch < 1 || pitch > 255)
-    throw RangeError('Note exceeds the MEA8000 initial pitch range (2–510 Hz).');
-  return pitch;
-}
+import { pitchByte } from './speech-controls.js';
+export { pitchByte };
 
 export function setupKeyboard(press, release) {
   const el = id => document.getElementById(id);

@@ -174,6 +174,21 @@ liveLoop("jp-compare", async () => {
 });
 `;
 const factoryExamples=[
+  {revision:14,path:'/examples/scheduled-vowel.js',data:`const speech = await useSoundChip("mea8000");
+const vowel = await speech.readPreset("/presets/en/iy.json");
+const phrase = speech.build(b => {
+  b.setPreset(CH1, vowel);
+  b.setFrame(CH1, 0, { durationMs: 8, amp: 4 });
+  b.keyOn(CH1);
+  b.atSeconds(0.08).setFrame(CH1, 0, { amp: 8 });
+  b.atSeconds(0.20).setFrame(CH1, 0, { f1Hz: 440, amp: 6 });
+  b.atSeconds(0.34).setFrame(CH1, 0, { amp: 3 });
+  b.atSeconds(0.40).noteOff(CH1);
+});
+const changes = await speech.compile(phrase);
+log(changes.length + " timed voice changes");
+await speech.schedule(phrase, { name: "vowel", repeatSeconds: 0.7 });
+`},
   {revision:13,path:'/examples/en-vowels.js',data:englishExample},
   {revision:11,path:'/examples/jp-compare.js',data:compareExample},
   {revision:10,path:'/examples/iroha.js',data:irohaExample},
@@ -196,14 +211,7 @@ liveLoop("jp-phrase", async () => {
 `}
 ];
 
-export function validatePreset(data) {
-  const byte = n => Number.isInteger(n) && n >= 0 && n <= 255;
-  if (data?.version !== 1 || !byte(data.pitch) || !Array.isArray(data.frames) ||
-      !data.frames.length || !data.frames.every(row => Array.isArray(row) && row.length === 4 && row.every(byte)))
-    throw Error('Expected a version 1 MEA8000 preset with an initial pitch byte and four bytes per frame.');
-  return data;
-}
-
+export { validatePreset } from './frames.js';
 export const channelPreset='/presets/ch1.json';
 
 export function factoryWorkspace() {
@@ -319,7 +327,7 @@ export function loadProject(storage) {
   }
   return { workspace, instrument, volume, masterVolume, protectPresets, persist(instrument,volume=defaultMixerVolume,snapshot=workspace.snapshot(),master=100) {
     if (storage.getItem(key)!==previous) throw Error('Another tab saved this project. Reload to use its changes.');
-    const next=JSON.stringify({workspace:snapshot,instrument,volume,masterVolume:master,protectPresets:this.protectPresets,factoryRevision:13});
+    const next=JSON.stringify({workspace:snapshot,instrument,volume,masterVolume:master,protectPresets:this.protectPresets,factoryRevision:14});
     storage.setItem(key,next);
     previous=next;
   }};

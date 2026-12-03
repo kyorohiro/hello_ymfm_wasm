@@ -144,3 +144,12 @@ each sound. For pa/ba, pi/bi and the remaining vowel pairs, set `byVowel = true`
 and `selectedRows = rows.slice(0, 2)`, then Apply.
 
 English: open `/examples/en-vowels.js` to compare heed, hid, head and had. The source measurements and chip approximations are documented in Files at `/presets/en/README.md`.
+
+### Timed speech from Code
+
+Run `/examples/scheduled-vowel.js` to hear a single sustained vowel change level and formant without retriggering. Edit the times or amplitudes and press Apply.
+
+- `speech.build(b => { ... })` records the same CH1 preset, frame and gate operations available in live Code. It starts with a copy of the current voice. Use `b.atSeconds(t)` or `b.atSample(n)` in chronological order. Sample offsets use the build option `referenceSampleRate` (default 48000).
+- `await speech.compile(plan)` returns a list of timed voice actions for inspection. `await speech.schedule(plan, {name, repeatSeconds})` plays them on the audio clock. Omit `repeatSeconds` to play once. `await speech.clearSchedule(name)` cancels a pattern.
+- During a held note, the next chip frame picks up new frame parameters. The shortest frame is 8 ms. Multiple edits before the next frame can therefore produce just one audible change. For a sustained single-frame preset, use `setFrame(CH1, 0, {amp: 8})` to change its amplitude code (0–15). The master and chip mixer gains are independent.
+- `pitch` sets the initial pitch for a new note. For a glide within a voiced frame, edit its `delta`. F4 stays at 3500 Hz while its bandwidth is editable.

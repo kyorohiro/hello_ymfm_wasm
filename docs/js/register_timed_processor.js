@@ -5,10 +5,13 @@ const MAX_TRANSACTIONS = 128;
 const MAX_STAGED_WRITES = 65536;
 
 /** Host-clock write queue. The supplied renderer advances the existing register core. */
-export function createRegisterTimedProcessor({ nowFrame, sampleRate, write, release, checkAvailable, reportError, defaultOwner }, {validateOperations,validateScheduleName,validateScheduleOptions,validateScheduleOwner,validateScheduleTransaction}) {
+export function createRegisterTimedProcessor({ nowFrame, sampleRate, write, commandFor, applyCommand, release, checkAvailable, reportError, defaultOwner }, {validateOperations,validateScheduleName,validateScheduleOptions,validateScheduleOwner,validateScheduleTransaction}) {
 	const timeline = createPerformanceQueue({
 		nowFrame, sampleRate,
-		apply({ register, value, mask, fadeMs }, _reply, _frame, owner) { write(register, value, owner, mask, fadeMs); },
+		apply(command, _reply, _frame, owner) {
+			if (applyCommand) applyCommand(command, owner);
+			else write(command.register, command.value, owner, command.mask, command.fadeMs);
+		},
 		onReleasePattern: release,
 	});
 	const staged = new Map();
@@ -23,9 +26,8 @@ export function createRegisterTimedProcessor({ nowFrame, sampleRate, write, rele
 		return {
 			...options,
 			performance: { session, owner, time },
-			entries: plan.writes.map(({ offsetSeconds, register, value, mask, fadeMs }) => ({
-				offsetSeconds, command: { type: 'write', register, value,
-					...(mask === undefined ? {} : { mask }), ...(fadeMs === undefined ? {} : { fadeMs }) },
+			entries: plan.writes.map(({ offsetSeconds, ...entry }) => ({
+				offsetSeconds, command: commandFor ? commandFor(entry) : { type: 'write', ...entry },
 			})),
 		};
 	}

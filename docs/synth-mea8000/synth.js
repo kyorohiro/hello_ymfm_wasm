@@ -122,7 +122,27 @@ function audio() {
     node.connect(gain).connect(masterGain).connect(context.destination);
     monitor.connect(context,[masterGain]);
     node.port.onmessage = ({data}) => {
+      if(data.timedError) { el('code-log').textContent=data.timedError; return; }
       if(data.sequence!==sequence) return;
+      if(data.timedState) {
+        const {action,preset,held:sounding}=data.timedState;
+        if(action==='start' || !sounding) {
+          activeButton?.removeAttribute('aria-pressed');
+          activeButton=undefined;
+          held=sounding?'code':undefined;
+        }
+        if(preset) {
+          reflectCodeVoice(preset.pitch,preset.frames);
+          if(sounding && action!=='preset') {
+            transmitted=preset.frames;
+            frameOffset=0;
+            if(action==='start') sentPitch=preset.pitch;
+            sentSource='Code';
+            liveFrames.sent(sequence,transmitted,sentPitch,sentSource);
+          }
+        }
+        return;
+      }
       playing=data.index<0?-1:frameOffset+data.index;
       if(held==='code' && playing>=0 && playing<frames.length && selected!==playing) {
         selected=playing;
@@ -535,6 +555,17 @@ function newFile(script,folder=script?'/':'/presets/') {
   } catch(error) { report(error.message); }
 }
 const code=setupCode({workspace,audio,now:()=>context?.currentTime??0,currentPreset,
+  async requestTimed(payload) {
+    await audio();
+    const {port1,port2}=new MessageChannel();
+    return new Promise((resolve,reject)=>{
+      port1.onmessage=({data})=>{
+        port1.close();
+        if(data.error) reject(Error(data.error)); else resolve(data.value);
+      };
+      node.port.postMessage({timedRequest:payload},[port2]);
+    });
+  },
   start:(pitch,raw)=>{reflectCodeVoice(pitch,raw);startVoice('code',pitch,raw);el('status').textContent='Code · '+pitch*2+' Hz';},
   update:(preset,framesChanged)=>{
     reflectCodeVoice(preset.pitch,preset.frames);
