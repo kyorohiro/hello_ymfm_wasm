@@ -106,3 +106,7 @@ The multiplier beside each DAC Rate compares playback Hz with the WAV or FLAC so
 Select CH1–CH3 or Noise and use **L**, **L+R**, or **R** beside attenuation to audition that voice during keyboard, Code or VGM playback. The register table shows effective attenuation (15 on the silenced side). The sliders, saved presets and VGM captures retain the underlying stereo levels. **L+R** restores both sides even if the levels changed during audition.
 
 Run [pocket-title.js](examples/pocket-title.js) and select **AUTO** to play along in C major on CH1. The four-bar title tune puts the answering melody on CH2, bass on CH3 and hi-hat on Noise. In the last bar, select **Noise** to watch its clock rise from 1,000 to 6,000 Hz while CH3 holds G2. Select **AUTO** again to play the lead.
+
+## Browser distribution
+
+From the repository root, run `sh scripts/package_itch_ngp_t6w28_synth.sh VERSION` (omit VERSION for a dev build). The script creates `release/tetorica_ngp_t6w28_synth_VERSION_itch.zip`. The same editable ZIP works as an itch.io HTML upload and a source download. Extract it and run `python3 -m http.server 8000` there to try the packaged app locally.
