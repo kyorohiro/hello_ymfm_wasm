@@ -21,6 +21,7 @@ console.error(name, 'assembled SHA256', hash);
 const input = voices ? (await import('./stimulus.mjs')).stimulus(rom,hash,Number(voices),mode) : rom;
 const probe = fileURLToPath(new URL('../../build/mp2k-reference/fifo-probe', import.meta.url));
 const args = [blocks];
+if (mode?.startsWith('lookup-')) args.push('lookup');
 if (mode?.startsWith('players-')) args.push('players');
 if (hash===guiltyHash && /^short-loop-3-(72|79)-/.test(mode)) args.push('cursor',String(0x08000000+rom.length+112));
 else if (mode?.startsWith('short-loop-') || mode?.includes('key-') || mode?.startsWith('sweep-')) args.push('pitch');

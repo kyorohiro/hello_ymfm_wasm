@@ -44,8 +44,9 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const second = hash===guiltyHash;
   const ace=hash===aceHash;
   const shortLoop=/^short-loop-(1|2|3)-(67|72|79)(?:-(512|1024|2048|4096|8192|13379))?$/.exec(mode);
+  const lookup=/^lookup-(35|36|37|72|79|80|81)-(2|6|12)(-control)?$/.exec(mode);
   const extraSweep=(second || ace) && /^sweep-(?:up-)?\d+(?:-\d+)?$/.test(mode);
-  if ((hash!==titleHash && !extraSweep && !(second && shortLoop) && !(second && mode==='tail-48-24')) || ![1,2,3].includes(voices))
+  if ((hash!==titleHash && !extraSweep && !(second && (shortLoop || lookup)) && !(second && mode==='tail-48-24')) || ![1,2,3].includes(voices))
     throw Error('Unsupported stimulus or driver image');
   if (mode.startsWith('players-')) return twoPlayers(source,mode);
   const sweep = /^sweep-(?:up-)?(3[3-9]|40|48|60|67|72)(?:-(\d+))?$/.exec(mode);
@@ -64,8 +65,8 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const kit = /^kit-(60|62)-(60|67)(?:-off-(60|62)|-(repeat))?$/.exec(mode);
   const split=/^split-(58|59|60|61)$/.exec(mode);
   const fixedHit=/^fixed-hit-(48|60|72)$/.exec(mode);
-  const inputKey = shortLoop ? Number(shortLoop[2]) : sweep ? Number(sweep[1]) : fixedHit ? Number(fixedHit[1]) : split ? Number(split[1]) : kit ? Number(kit[1]) : pitchedKey ? Number(pitchedKey[1]) : pitchKeys.get(mode) ?? (oneShot ? 53 : 60);
-  const pitched = !!shortLoop || !!sweep || !!pitchedKey || pitchKeys.has(mode) || oneShot || bend || !!kit || !!split;
+  const inputKey = lookup ? Number(lookup[1]) : shortLoop ? Number(shortLoop[2]) : sweep ? Number(sweep[1]) : fixedHit ? Number(fixedHit[1]) : split ? Number(split[1]) : kit ? Number(kit[1]) : pitchedKey ? Number(pitchedKey[1]) : pitchKeys.get(mode) ?? (oneShot ? 53 : 60);
+  const pitched = !!lookup || !!shortLoop || !!sweep || !!pitchedKey || pitchKeys.has(mode) || oneShot || bend || !!kit || !!split;
   const tail = mode.startsWith('tail-');
   const envelope = (!pitchedKey && envelopeWaits.has(mode)) || !!tail;
   const tonePan = /^(direct|drum)-pan-(\d+)$/.exec(mode);
@@ -77,7 +78,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const denseEcho = mode === 'dense-echo';
   if (!fixedLoop && !fixedHit && !denseEcho && !echo && !live && !gain && !envelope && !pair && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
   const base = source.length;
-  const rom = new Uint8Array(base + (sweep ? 800 : fixedHit ? 112+2048+1 : denseEcho ? 112 + 2304 + 1 : split ? 576 : drum ? 384 + 63*12 + (pair ? 32 : 0) : 384));
+  const rom = new Uint8Array(base + (sweep || lookup ? 800 : fixedHit ? 112+2048+1 : denseEcho ? 112 + 2304 + 1 : split ? 576 : drum ? 384 + 63*12 + (pair ? 32 : 0) : 384));
   rom.set(source);
   const view = new DataView(rom.buffer);
   if (alternateRate) {
@@ -99,10 +100,17 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   put(36,addr(96));
   rom.set([gain || live ? 37 : mode === 'attack' ? 32 : 255,255,255,128],base+40);
   rom.set([0xbd,0,0xbe,gain?.volume ?? 127,0xbf,echo?.pan ?? gain?.pan ?? 64,0xcf,inputKey,gain?.velocity ?? 127,0xb0,0xb1],base+64);
-  if (sweep) {
+  if (lookup?.[3]) {
+    // Independent intervention in the private test copy: halve one zero-coded endpoint.
+    const offset=second ? 0x743a4c+82 : 0x117a74+35;
+    if (rom[offset]!==0) throw Error('Unexpected boundary selector');
+    rom[offset]=0x10;
+  }
+  if (sweep || lookup) {
     put(8,addr(384));
-    const track=[0xbd,0,0xbe,127,0xbf,64,0xc1,2,0xcf,inputKey,127];
-    const bends=mode.startsWith('sweep-up-') ? returnBends : sweepBends;
+    const track=[0xbd,0,0xbe,127,0xbf,64,0xc1,lookup ? Number(lookup[2]) : 2,0xcf,inputKey,127];
+    const bends=lookup ? (inputKey>=72 ? returnBends : [...sweepBends,...sweepBends.slice(0,-1).reverse()]) :
+      mode.startsWith('sweep-up-') ? returnBends : sweepBends;
     for (const bend of bends.slice(1)) track.push(0x81,0xc0,64+bend);
     rom.set([...track,0xb0,0xb1],base+384);
   }

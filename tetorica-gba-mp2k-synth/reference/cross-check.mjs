@@ -287,3 +287,46 @@ for(let pos=416;pos<a.length;pos+=96) {
 assert.deepEqual(a,bytes(tail,'A'));assert.deepEqual(b,bytes(tail,'B'));
 assert.ok(tail.state.some(e=>(e.status&4) && e.level===48));
 console.log('Guilty Gear: 24-update pseudo echo matches through silence.');
+
+for (const [archive,track,selectorBase,ratioBase,keys,widths] of [
+  [guilty,dealer,0x08743a4c,0x08743b00,[72,79,80,81],[2,6,12]],
+  [klonoa,title,0x08117a74,0x08117b28,[35,36,37],[2,6]]
+]) {
+  const high=archive===guilty;
+  const bends=high ? returnBends : [...sweepBends,...sweepBends.slice(0,-1).reverse()];
+  const equivalent=new Map();
+  for (const key of keys) for(const width of widths) for(const control of [false,true]) {
+    const mode='lookup-'+key+'-'+width+(control?'-control':'');
+    const t=captureTrace(archive,track,1,mode,60);
+    assert.equal(t.lookups.length,bends.length,mode);
+    for(const [i,bend] of bends.entries()) {
+      const {hz,accesses}=t.lookups[i];
+      const position=key+bend*width/64, lower=Math.floor(position);
+      const endpoints=[];
+      assert.equal(accesses.length,4,mode);
+      for(let n=0;n<2;n++) {
+        const selector=accesses[2*n],ratio=accesses[2*n+1];
+        assert.equal(selector.width,1);
+        assert.equal(selector.address,selectorBase+lower+n);
+        assert.equal(ratio.width,4);
+        assert.equal(ratio.address,ratioBase+4*(selector.value&15));
+        const index=lower+n;
+        if(high ? index>=82 : index<=35) {
+          const edited=control && index===(high?82:35);
+          assert.equal(selector.value,edited?0x10:0);
+          assert.equal(ratio.value,0x80000000);
+        }
+        endpoints.push(BigInt(ratio.value) >> BigInt(selector.value>>4));
+      }
+      const fraction=BigInt((position-lower)*256);
+      const delta=BigInt.asUintN(32,endpoints[1]-endpoints[0]);
+      const scale=BigInt.asUintN(32,endpoints[0]+(delta*fraction>>8n));
+      assert.equal(hz,Number((scale*BigInt(13379*1024))>>32n),mode+' bend '+bend);
+      const common=position+'/'+control;
+      if(equivalent.has(common)) assert.equal(hz,equivalent.get(common));
+      equivalent.set(common,hz);
+      if(position===(high?82:35)) assert.equal(hz,13379*(control?256:512));
+    }
+  }
+  console.log(track+' boundary sweep and single-byte control match all pitch writes.');
+}

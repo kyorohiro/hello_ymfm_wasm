@@ -5,7 +5,9 @@
 static void observe_voice(uint64_t clock);
 static void record_sample_read(uint32_t address);
 static uint32_t sample_address;
-static int trace_cursor;
+static int trace_cursor, trace_lookup;
+static void record_lookup(uint32_t address,uint32_t value,unsigned width);
+static void record_pitch_write(uint32_t address,uint32_t value);
 static int trace_voice, trace_pitch;
 static int trace_slots, trace_players;
 static unsigned info_offset=0x54a0, track_offset=8;
@@ -32,6 +34,30 @@ static void record_sample_read(uint32_t address) {
     if (!entry_pc) entry_pc=pc;
     fprintf(stdout,"%llu,P,%u,%u,%u,%d\n",(unsigned long long)gba.rtc.total_clocks_ticked,
             address-sample_address,arm7_reg_read(&gba.cpu,14),arm7_reg_read(&gba.cpu,4),pc==entry_pc);
+}
+
+struct lookup_read { uint32_t address,value,width; };
+static struct lookup_read recent[16];
+static unsigned read_count;
+
+static void record_lookup(uint32_t address,uint32_t value,unsigned width) {
+    if (!trace_lookup) return;
+    // Limit the trace to the two data tables identified in the baseline runs.
+    uint32_t key_base=info_offset==0x1650 ? 0x08743a4c : 0x08117a74;
+    uint32_t ratio_base=info_offset==0x1650 ? 0x08743b00 : 0x08117b28;
+    if (!(width==1 && address-key_base<128) && !(width==4 && address-ratio_base<48)) return;
+    recent[read_count++ % 16]=(struct lookup_read){address,value,width};
+}
+
+static void record_pitch_write(uint32_t address,uint32_t value) {
+    if (!trace_lookup || address!=0x03000000+info_offset+80+32 || !value) return;
+    fprintf(stdout,"%llu,T,%u",(unsigned long long)gba.rtc.total_clocks_ticked,value);
+    for (unsigned i=read_count>16?read_count-16:0;i<read_count;i++) {
+        struct lookup_read r=recent[i%16];
+        fprintf(stdout,",%x:%x:%u",r.address,r.value,r.width);
+    }
+    fprintf(stdout,"\n");
+    read_count=0;
 }
 
 // Snapshot CH1 at FIFO writes for the fingerprinted Klonoa experiment.
@@ -117,6 +143,7 @@ int main(int argc, char **argv) {
     const char *profile=getenv("MP2K_REFERENCE_PROFILE");
     if (profile && strcmp(profile,"agxe")==0) {info_offset=0x1650; track_offset=0x890;}
     if (profile && strcmp(profile,"baee")==0) {info_offset=0x2000; track_offset=0x10;}
+    trace_lookup=argc==3 && strcmp(argv[2],"lookup")==0;
     trace_players=argc==3 && strcmp(argv[2],"players")==0;
     trace_slots=trace_players;
     allocation_tail = argc == 4 && strcmp(argv[2],"tail-slots") == 0;

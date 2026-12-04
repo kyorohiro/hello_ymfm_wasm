@@ -32,6 +32,17 @@ with tempfile.TemporaryDirectory() as tmp:
     if text.count(anchor) != 1:
         raise ValueError('SkyEmu CPU byte read instrumentation point changed')
     text = text.replace(anchor, 'record_sample_read(address); ' + anchor)
+    for anchor, replacement in [
+        ('return gba_read8((gba_t*)user_data,address);',
+         'uint8_t value=gba_read8((gba_t*)user_data,address); record_lookup(address,value,1); return value;'),
+        ('uint32_t value = gba_read32((gba_t*)user_data,address);',
+         'uint32_t value = gba_read32((gba_t*)user_data,address); record_lookup(address,value,4);'),
+        ('gba_dma_write32((gba_t*)user_data,address,data);',
+         'record_pitch_write(address,data); gba_dma_write32((gba_t*)user_data,address,data);'),
+    ]:
+        if text.count(anchor) != 1:
+            raise ValueError('SkyEmu pitch instrumentation point changed')
+        text=text.replace(anchor,replacement)
     header.write_text(text)
     subprocess.run(['cc', '-std=gnu11', '-O2', '-w', '-fwrapv', '-fno-strict-aliasing', '-I', tmp,
                     str(here / 'probe.c'), '-lm', '-o', str(out)], check=True)
