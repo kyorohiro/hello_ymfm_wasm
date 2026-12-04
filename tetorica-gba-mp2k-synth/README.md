@@ -252,6 +252,8 @@ SkyEmu の参照試験 split-58〜61 ではキー選択表を59/60で分け、�
 
 ### Playback rate · Pitched / Fixed
 
+Code の Example で「Kick · Pitched / Fixed」を選んで Run。前半は C3 → C4 → C5 の順にキックが高く短くなり、後半は同じ高さ・長さで3回鳴る。Setting で出力レートを下げてもう一度 Run すると、後半のキックが低く長くなる。`setPreset(CH3, "/demo-kick.wav.json", {playbackRate})` の第3引数で、同じWAVプリセットの再生方式をそのトラックに指定できる。Files に保存した値はそのまま鍵盤や他のトラックで使える。
+
 Files で demo-kick.wav を選び、Pitched と Fixed を切り替えて A（C4）と K（C5）を押す。Pitched は WAV のサンプルレートと rootKey を使って移調する。Fixed はミキサーが1サンプル出すごとに符号付き PCM を1バイト読む。入力キー・ルートキー・ピッチベンドで速度は変化せず、出力レートを上げると同じ波形が速くなり音も高くなる。ループと ADSR は引き続き使える。設定変更は次の発音から有効。キットやスプリットでは入力キーで子音色を選び、そのプリセットの playbackRate に従う。JSON は `"playbackRate":"fixed"` または `"pitched"`。省略時は従来の Pitched。
 
 参照試験 fixed-hit-48/60/72 は、固定レート音色（type 8）、基準13379 Hz、2048バイトの同一ワンショットを C3/C4/C5 で発音。保持中に BENDR 12 で +63、−64 のベンドを与えた。3鍵とも元波形を出力1サンプルにつき1バイトずつ消費し、2,048サンプル後に無音になった。各構成で起動時・末尾の無音を含め、独自音源と参照ドライバーの FIFO A/B が全バイト一致した。

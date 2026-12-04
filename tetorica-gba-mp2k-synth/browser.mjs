@@ -82,10 +82,13 @@ function client(node,audition=false) {
     setBendRange(track,value) {setControl(track,'bendRange',value);},
     setPitchBend(track,value) {setControl(track,'bend',value);},
     setPan(track,value) {setControl(track,'pan',value);},
-    setPreset(track,path) {
+    setPreset(track,path,{playbackRate}={}) {
       if (!Number.isInteger(track)||track<0||track>15) throw Error('Expected CH1 through CH16');
       const sample=path===null ? null : files.resolvePreset(path);
-      node.port.postMessage({type:'trackSample',track,sample});
+      if (playbackRate!==undefined) {
+        if (!sample || sample.keys || !['pitched','fixed'].includes(playbackRate)) throw Error('Expected a WAV preset and pitched or fixed playbackRate');
+      }
+      node.port.postMessage({type:'trackSample',track,sample:playbackRate===undefined ? sample : {...sample,playbackRate}});
     },
     noteOn(track,note,{priority=8,velocity=100}={}) {
       const key=midi(note);
@@ -171,7 +174,7 @@ function stop() {
 }
 const example=el('example');
 let selectedExample=example.value;
-const drafts=new Map([['tail',el('tail-code').content.textContent.trim()],['reverb',el('reverb-code').content.textContent.trim()],['voices',el('voices-code').content.textContent.trim()],['kit',el('kit-code').content.textContent.trim()],['split',el('split-code').content.textContent.trim()]]);
+const drafts=new Map([['playback',el('playback-code').content.textContent.trim()],['tail',el('tail-code').content.textContent.trim()],['reverb',el('reverb-code').content.textContent.trim()],['voices',el('voices-code').content.textContent.trim()],['kit',el('kit-code').content.textContent.trim()],['split',el('split-code').content.textContent.trim()]]);
 example.onchange=()=>{
   if (session) stop();
   drafts.set(selectedExample,el('code').value);
