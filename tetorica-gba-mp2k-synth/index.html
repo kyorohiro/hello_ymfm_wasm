@@ -8,6 +8,7 @@
 <header><h1>Tetorica <strong>GBA MP2K</strong> Synth</h1><details><summary>Setting</summary><label>PCM output rate <select id="output-rate"><option value="176">10.51 kHz</option><option value="224" selected>13.38 kHz</option><option value="352">21.02 kHz</option></select></label> <label>PCM voices <select id="voice-limit"><option>4</option><option selected>8</option></select></label></details></header>
 <section><h2>PCM voices</h2><div id="voices"></div><output id="allocation-result" aria-live="polite"></output></section>
 <section><h2>Files</h2>
+<details><summary>Cassette</summary><button id="new-cassette">New cassette…</button> <button id="import-cassette">Import cassette…</button> <button id="export-cassette">Export cassette</button><input id="cassette-file" type="file" accept=".zip" hidden></details>
 <label>Import WAV or preset JSON <input id="import" type="file" multiple accept=".wav,.json"></label>
 <div id="files"></div><output id="file-status" aria-live="polite"></output>
 <div id="sample-editor" hidden>

@@ -1,0 +1,116 @@
+// SPDX-License-Identifier: BSD-3-Clause
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const http=require('node:http');
+const {chromium}=require('playwright');
+
+async function main() {
+  const browser=await chromium.launch({args:['--mute-audio']});
+  const server=http.createServer();
+  try {
+    const page=await browser.newPage();
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    page.on('dialog',d=>d.accept());
+    server.on('request',async (req,res)=>{
+      try {
+        const pathname=new URL(req.url,'http://localhost').pathname;
+        if (!['/synth-gba-mp2k/','/playground/'].some(prefix=>pathname.startsWith(prefix))) throw Error();
+        const file=path.join(__dirname,'../docs',pathname);
+        let body=await fs.readFile(file);
+        if (file.endsWith('/worklet.mjs')) {
+          // Tap the production render's two integer FIFOs before host resampling.
+          body=body.toString().replace('let cursor = 0;',
+            'this.port.postMessage({capture:[this.a.slice(0,count),this.b.slice(0,count)]}); let cursor = 0;');
+        }
+        res.setHeader('Content-Type',file.endsWith('.html')?'text/html':
+          file.endsWith('.css')?'text/css':file.endsWith('.webp')?'image/webp':'application/javascript');
+        res.end(body);
+      } catch {res.writeHead(404).end();}
+    });
+    await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+    await page.addInitScript(()=>{
+      window.pcm=[[],[]];
+      window.AudioWorkletNode=class extends AudioWorkletNode {
+        constructor(...args) {
+          super(...args);
+          const target=window.pcm;
+          this.port.addEventListener('message',({data})=>{
+            if (data.capture) data.capture.forEach((samples,i)=>target[i].push(...samples));
+          });
+        }
+      };
+    });
+    await page.goto('http://127.0.0.1:'+server.address().port+'/synth-gba-mp2k/index.html');
+    const wav=await page.evaluate(async()=>{
+      const {demoFiles}=await import('./pcm-demo.mjs');
+      return [...new Uint8Array(demoFiles().get('demo-bell.wav'))];
+    });
+    await page.locator('#import').setInputFiles({name:'my-bell.wav',mimeType:'audio/wav',buffer:Buffer.from(wav)});
+    await page.waitForFunction(()=>document.querySelector('#sample-name').textContent==='my-bell.wav');
+    const fields={'#root':'58','#start':'37','#end':'680','[aria-label="attack"]':'76',
+      '[aria-label="decay"]':'203','[aria-label="sustain"]':'141','[aria-label="release"]':'128'};
+    await page.locator('#loop').check();
+    for (const [selector,value] of Object.entries(fields)) {
+      await page.locator(selector).fill(value);await page.locator(selector).press('Tab');
+    }
+    const code=`const chip=await useSoundChip('mp2k');
+chip.setReverb(0);chip.setPreset(CH1,'/my-bell.wav.json');chip.setPan(CH1,42);
+await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67},
+  {frame:11,track:CH1,note:60,off:true},{frame:18,track:CH1,note:67,off:true}]);`;
+    await page.locator('#code').fill(code);
+    async function render() {
+      await page.locator('#run').click();
+      await page.waitForFunction(()=>document.querySelector('#status').textContent!=='Running');
+      assert.equal(await page.locator('#status').textContent(),'Done');
+      await page.waitForFunction(()=>window.pcm[0].some(Boolean) &&
+        window.pcm.every(ch=>ch.length>6000 && !ch.slice(-900).some(Boolean)));
+      return page.evaluate(()=>{
+        const [a,b]=window.pcm;
+        const audible=(_,i)=>a[i]!==0 || b[i]!==0;
+        const start=a.findIndex(audible),end=a.findLastIndex(audible)+1;
+        return [a.slice(start,end),b.slice(start,end)];
+      });
+    }
+    const before=await render();
+    assert.ok(before[0].length>18*224);assert.notDeepEqual(before[0],before[1]);
+    await page.getByText('Cassette',{exact:true}).click();
+    const downloaded=page.waitForEvent('download');
+    await page.locator('#export-cassette').click();
+    const zip=await fs.readFile(await (await downloaded).path());
+    const original=await page.evaluate(async bytes=>{
+      const {loadPlaygroundCassette}=await import('../playground/playground_cassette.js');
+      const archive=await loadPlaygroundCassette(Uint8Array.from(bytes));
+      return [...archive.files.get('files/my-bell.wav')];
+    },[...zip]);
+    assert.deepEqual(original,wav);
+    await page.locator('#new-cassette').click();
+    await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='New cassette.');
+    assert.equal(await page.getByRole('button',{name:'my-bell.wav',exact:true}).count(),0);
+    assert.notEqual(await page.locator('#code').inputValue(),code);
+    await page.locator('#cassette-file').setInputFiles({name:'test.zip',mimeType:'application/zip',buffer:zip});
+    await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='Cassette imported.');
+    await page.reload();
+    await page.waitForFunction(()=>document.querySelector('#sample-name').textContent==='my-bell.wav');
+    for (const [selector,value] of Object.entries(fields)) assert.equal(await page.locator(selector).inputValue(),value);
+    assert.equal(await page.locator('#loop').isChecked(),true);
+    assert.equal(await page.locator('#code').inputValue(),code);
+    const restoredWav=await page.evaluate(async()=>{
+      const db=await new Promise((resolve,reject)=>{
+        const req=indexedDB.open('tetorica-gba-mp2k-files');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+      });
+      try {
+        const data=await new Promise((resolve,reject)=>{
+          const req=db.transaction('files').objectStore('files').get('my-bell.wav');
+          req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
+        });
+        return [...new Uint8Array(data)];
+      } finally {db.close();}
+    });
+    assert.deepEqual(restoredWav,wav);
+    const after=await render();assert.deepEqual(after,before);assert.deepEqual(errors,[]);
+    console.log('Cassette round trip: WAV, settings, Code and '+after[0].length+' stereo sample pairs match through release.');
+  } finally {await browser.close();server.close();}
+}
+main().catch(error=>{console.error(error);process.exitCode=1;});

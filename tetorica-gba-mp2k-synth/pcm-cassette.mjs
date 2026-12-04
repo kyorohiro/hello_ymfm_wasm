@@ -1,0 +1,72 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import {createPlaygroundCassetteZip,loadPlaygroundCassette} from '../docs/playground/playground_cassette.js';
+import {demoFiles} from './pcm-demo.mjs';
+
+export async function setupProject(files,factoryScripts,snapshot,apply) {
+  const el=id=>document.getElementById(id);
+  const actions=['new-cassette','export-cassette','import-cassette'].map(el);
+  const defaults={scripts:Object.fromEntries(factoryScripts),example:'bass',selected:'',rate:'224',voices:'8',keyboard:'60'};
+  function validate(session) {
+    if (!session || !factoryScripts.has(session.example) || typeof session.selected!=='string' ||
+        !['176','224','352'].includes(session.rate) || !['4','8'].includes(session.voices) ||
+        !['48','60'].includes(session.keyboard) || [...factoryScripts.keys()].some(k=>typeof session.scripts?.[k]!=='string'))
+      throw Error('Invalid MP2K cassette settings or missing script');
+  }
+  actions.forEach(b=>b.disabled=true);
+  await files.ready;
+  const saved=files.session();
+  if (saved) {validate(saved);files.select(saved.selected);apply(saved);}
+  actions.forEach(b=>b.disabled=false);
+  const picker=el('cassette-file');
+  const status=el('file-status');
+  async function action(run) {
+    actions.forEach(b=>b.disabled=true);
+    const main=document.querySelector('main');
+    main.inert=true;
+    try {available();await run();} catch(error) {status.textContent=error.message;}
+    finally {main.inert=false;actions.forEach(b=>b.disabled=false);}
+  }
+  // A loose WAV import and a project replacement must not update Files concurrently.
+  const available=()=>{
+    if (el('import').disabled) throw Error('Wait for the current import to finish');
+  };
+  actions[0].onclick=()=>action(async()=>{
+    if (!confirm('Replace this project with the factory cassette?')) return;
+    await files.replace(demoFiles(),defaults);apply(defaults);status.textContent='New cassette.';
+  });
+  actions[1].onclick=()=>action(()=>{
+    const {scripts,...session}=snapshot();
+    const entries=Object.entries(scripts).map(([id,data])=>({path:'code/'+id+'.js',type:'text',data}));
+    for (const [path,item] of files.entries()) {
+      const binary=item instanceof ArrayBuffer;
+      entries.push({path:'files/'+path,type:binary?'binary':'text',data:binary?item:JSON.stringify(item)});
+    }
+    const zip=createPlaygroundCassetteZip(entries,{metadata:{mp2k:{version:1,...session}}});
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([zip],{type:'application/zip'}));a.download='tetorica-gba-mp2k.cassette.zip';
+    a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);status.textContent='Cassette exported.';
+  });
+  actions[2].onclick=()=>picker.click();
+  picker.onchange=()=>action(async()=>{
+    const file=picker.files[0];picker.value='';
+    if (!file) return;
+    if (file.size>16*1024*1024) throw Error('Cassette exceeds 16 MiB');
+    const archive=await loadPlaygroundCassette(await file.arrayBuffer());
+    if (archive.metadata.mp2k?.version!==1) throw Error('Expected a Tetorica GBA MP2K cassette');
+    const decoder=new TextDecoder('utf-8',{fatal:true});
+    const scripts={}, entries=new Map();
+    for (const [path,bytes] of archive.files) {
+      if (path==='metadata.json') continue;
+      const [dir,name,...rest]=path.split('/');
+      if (rest.length) throw Error('Unexpected cassette path: '+path);
+      if (dir==='code' && name.endsWith('.js') && factoryScripts.has(name.slice(0,-3)))
+        scripts[name.slice(0,-3)]=decoder.decode(bytes);
+      else if (dir==='files' && /\.wav$/i.test(name)) entries.set(name,bytes.slice().buffer);
+      else if (dir==='files' && /\.json$/i.test(name)) entries.set(name,JSON.parse(decoder.decode(bytes)));
+      else throw Error('Unexpected cassette path: '+path);
+    }
+    const session={...archive.metadata.mp2k,scripts};validate(session);
+    if (!confirm('Replace this project with the imported cassette?')) return;
+    await files.replace(entries,session);apply(session);status.textContent='Cassette imported.';
+  });
+}

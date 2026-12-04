@@ -6,3 +6,4 @@ dest=../docs/synth-gba-mp2k
 mkdir -p "$dest"
 cp index.html synth.css browser.mjs instrument.mjs worklet.mjs pcm-*.mjs "$dest/"
 cp icon.webp "$dest/icon.webp"
+sed 's|../docs/playground/playground_cassette.js|../playground/playground_cassette.js|' pcm-cassette.mjs > "$dest/pcm-cassette.mjs"

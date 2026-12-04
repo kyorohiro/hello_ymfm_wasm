@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {setupSamples} from './pcm-files.mjs';
+import {setupProject} from './pcm-cassette.mjs';
 let audioNode;
 const files=setupSamples(message=>audioNode?.port.postMessage(message));
 const el = id => document.getElementById(id);
@@ -241,3 +242,31 @@ el('run').onclick=async()=>{
   } catch(e) {if(run.active) el('status').textContent=e.message;}
   finally {run.chip?.releaseAll();run.active=false;if(session===run){session=null;el('stop').disabled=true;}}
 };
+
+setupCassette().catch(error=>{el('file-status').textContent=error.message;});
+async function setupCassette() {
+  drafts.set(selectedExample,el('code').value);
+  const factoryScripts=new Map(drafts);
+  const snapshot=()=>{
+    drafts.set(selectedExample,el('code').value);
+    return {scripts:Object.fromEntries(drafts),example:selectedExample,selected:files.selected(),
+      rate:rateSetting.value,voices:voiceSetting.value,keyboard:el('key-base').value};
+  };
+  function apply(project) {
+    stop();
+    for (const token of [...held.keys()]) lift(token);
+    if (audioNode) audioNode.disconnect();
+    if (audio) void audio.close();
+    audio=null; audioNode=null; ready=null; consoleChip=null;
+    for (const div of indicators) {
+      div.className='voice';div.lastChild.textContent='—';div.title='Idle';div.dataset.stage='idle';
+    }
+    for (const [key,code] of Object.entries(project.scripts)) drafts.set(key,code);
+    selectedExample=example.value=project.example;
+    el('code').value=drafts.get(selectedExample);
+    rateSetting.value=project.rate; voiceSetting.value=project.voices;voiceSetting.onchange();
+    el('key-base').value=project.keyboard;el('key-base').onchange();
+    el('allocation-result').textContent='';
+  }
+  await setupProject(files,factoryScripts,snapshot,apply);
+}

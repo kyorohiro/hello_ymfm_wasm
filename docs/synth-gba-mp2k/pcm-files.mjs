@@ -38,7 +38,7 @@ export function setupSamples(send) {
   const library=demoFiles();
   const status=el('file-status');
   const canvas=el('wave'), ctx=canvas.getContext('2d');
-  let name='', source=null, db, peaks;
+  let name='', source=null, db, peaks, savedSession;
   const presetName=wav=>wav+'.json';
   const settings=()=>library.get(presetName(name));
   let selectedMapping=null;
@@ -201,7 +201,7 @@ export function setupSamples(send) {
     db=result;
     await new Promise((resolve,reject)=>{
       const req=db.transaction('files').objectStore('files').openCursor();
-      req.onsuccess=()=>{const c=req.result;if (!c) return resolve();library.set(c.key,c.value);c.continue();};
+      req.onsuccess=()=>{const c=req.result;if (!c) return resolve();if (c.key===':session') savedSession=c.value; else library.set(c.key,c.value);c.continue();};
       req.onerror=()=>reject(req.error);
     });
   }).catch(()=>{status.textContent='Browser storage unavailable. Samples will last for this session.';})
@@ -269,5 +269,37 @@ export function setupSamples(send) {
     }
     return {...preset,...decoded};
   }
-  return {current,resolvePreset,ready};
+  function validateLibrary(entries,selected) {
+    for (const [path,item] of entries) {
+      if (item instanceof ArrayBuffer) {
+        const length=decodeWav(item).samples.length-1;
+        const preset=entries.get(presetName(path));
+        if (preset?.version!==1 || preset.wav!==path || !valid(preset,length))
+          throw Error('Invalid or missing preset for '+path);
+      } else if (isMapping(item)) {
+        resolveMapping(item,key=>entries.get(key));
+      } else if (path!==presetName(item?.wav) || !(entries.get(item.wav) instanceof ArrayBuffer)) {
+        throw Error('Missing matching WAV for '+path);
+      }
+    }
+    if (selected && !(entries.get(selected) instanceof ArrayBuffer) && !isMapping(entries.get(selected)))
+      throw Error('Missing selected instrument');
+  }
+
+  async function replace(entries,session) {
+    validateLibrary(entries,session.selected);
+    if (db) await new Promise((resolve,reject)=>{
+      const tx=db.transaction('files','readwrite'), store=tx.objectStore('files');
+      tx.oncomplete=resolve; tx.onabort=()=>reject(tx.error);
+      store.clear();
+      for (const [path,data] of entries) store.put(data,path);
+      store.put(session,':session');
+    });
+    library.clear();
+    for (const [path,data] of entries) library.set(path,data);
+    select(session.selected);
+  }
+  return {current,resolvePreset,ready,replace,select,
+    entries:()=>library.entries(),selected:()=>name,session:()=>savedSession};
+
 }
