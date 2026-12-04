@@ -52,7 +52,8 @@ The following inventory covers the strips created by the browser Analyzer for VG
 - PS1 live voice registers and selected-voice dry audition are available in SoundChip for PSF1/miniPSF. Leaving the panel restores the track mix. The monitor uses Synth voice PCM independently of WAV export.
 - Evaluate a passive per-slot envelope API for the SCSP cores if release-phase levels are needed.
 - NTSC NSF v1 now runs INIT/PLAY through the existing chips/m6502 CPU with decimal arithmetic disabled. Playback, register analysis, DPCM sample memory, Mixer and 5 channel mutes use the NES APU path. M3U rows provide titles and durations. Untimed rows run continuously with a five-second static analysis preview. CPU reads of $4015 approximate enable bits. IRQ-driven drivers, DMA stalls, PAL and expansion audio remain outside this subset.
-- Evaluate NSFe (NES), GBS (Game Boy) and SAP (Atari). Each needs a music-driver execution environment. Compare its generated PCM with a reference and determine which register/voice observations can be exposed. Game_Music_Emu provides reference implementations for these formats.
+- NSFe reads INFO/DATA/BANK/RATE and embedded plst/tlbl/time/fade for the same NTSC APU playback path. Unknown durations remain untimed. See https://www.nesdev.org/wiki/NSFe.
+- Evaluate GBS (Game Boy) and SAP (Atari). Each needs a music-driver execution environment. Compare its generated PCM with a reference and determine which register/voice observations can be exposed. Game_Music_Emu provides reference implementations for these formats.
 - Evaluate MIDI + DX7 SysEx as a paired input for FM21290. Track program/patch selection and distinguish MIDI events from register writes synthesized by Tetorica.
 
 Reference: [Game_Music_Emu](https://github.com/libgme/game-music-emu).

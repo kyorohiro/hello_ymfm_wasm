@@ -2,7 +2,7 @@
 import {createNsfDriver} from './driver.js';
 const continuous=new WeakMap();
 let cpu;
-export async function prepareNsf(raw,track,seconds,fadeSeconds){
+export async function prepareNsf(raw,track,seconds,fadeSeconds,banked=false){
   cpu ??= fetch(new URL('./driver.wasm',import.meta.url)).then(async response=>{
     if(!response.ok)throw Error('NSF CPU could not load: HTTP '+response.status);
     return WebAssembly.compile(await response.arrayBuffer());
@@ -15,10 +15,10 @@ export async function prepareNsf(raw,track,seconds,fadeSeconds){
       timeout=setTimeout(()=>reject(Error('NSF driver exceeded the capture time limit')),30000);
       worker.onmessage=({data})=>data.error?reject(Error(data.error)):resolve(data);
       worker.onerror=event=>reject(Error(event.message));
-      worker.postMessage({module,bytes,track,seconds:seconds??5,fadeSeconds:seconds?fadeSeconds:0});
+      worker.postMessage({module,bytes,track,banked,seconds:seconds??5,fadeSeconds:seconds != null ? fadeSeconds : 0});
     });
-    if(!seconds){
-      continuous.set(result.buffer,()=>createNsfDriver(module,bytes,track));
+    if(seconds == null){
+      continuous.set(result.buffer,()=>createNsfDriver(module,bytes,track,banked));
       result.sourceHeader={format:'NSF',track,untimed:true,analysisPreviewSeconds:5};
     }
     return result;

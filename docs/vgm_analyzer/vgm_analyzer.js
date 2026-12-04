@@ -1,4 +1,5 @@
 import {prepareNsf,useContinuousNsf} from './nsf/import.js';
+import {loadNsfe} from './nsf/nsfe.js';
 import {readNsfHeader} from './nsf/driver.js';
 import {registerContinuousHes, useContinuousHes} from './hes/continuous.js';
 import {expandHesPlaylist, hesPlaylistRow, readHesPlaylists} from './hes/subtunes.js';
@@ -4092,7 +4093,8 @@ async function loadTrackFile(file, preserveEditor, requestedAt, progress) {
   const moduleAt = performance.now();
   if (isSid && file.size > sidModule.PSID_MAX_FILE_BYTES) throw new Error('SID exceeds the maximum C64 program size.');
   progress('Reading');
-  const rawBuffer = file.consoleEntry ? null : await file.arrayBuffer();
+  const isNsfe = /\.nsfe$/i.test(file.name);
+  const rawBuffer = file.consoleEntry || isNsfe ? null : await file.arrayBuffer();
   const fileAt = performance.now();
   progress('Analyzing');
   // Give the indicator a paint opportunity before synchronous parsing of large tracks.
@@ -4227,11 +4229,14 @@ async function loadTrackFile(file, preserveEditor, requestedAt, progress) {
   let buffer;
   let sourceHeader = null;
   try {
-    if (/\.nsf$/i.test(file.name)) {
+    if (/\.nsfe?$/i.test(file.name)) {
       progress('Tracing NES APU writes for');
-      const entry = file.entry;
-      const track = entry?.id ?? readNsfHeader(new Uint8Array(rawBuffer)).first;
-      ({buffer,sourceHeader} = await prepareNsf(rawBuffer,track,entry?.seconds,entry?.fadeSeconds));
+      const nsfe = isNsfe ? await loadNsfe(file.source ?? file) : null;
+      const data = nsfe?.nsf ?? rawBuffer;
+      const entry = file.entry ?? nsfe?.entries[0];
+      const track = entry?.id ?? readNsfHeader(new Uint8Array(data)).first;
+      ({buffer,sourceHeader} = await prepareNsf(data,track,entry?.seconds,entry?.fadeSeconds,nsfe?.banked));
+      if (nsfe) sourceHeader.format = 'NSFe';
     } else if (/\.hes$/i.test(file.name)) {
       progress('Tracing HuC6280 PSG writes for');
       const source = file.source ?? file;
@@ -4676,7 +4681,7 @@ async function prepareConsoleTrack(song) {
 }
 
 document.getElementById('consoleFolder').onchange = event => {
-  const files = Array.from(event.target.files).filter(file => /\.(sid|2sf|mini2sf|2sflib|ssf|minissf|ssflib|psf|minipsf|psf1?lib|zip|vgm|vgz|s98|gym|nsf|hes|m3u|spc)$/i.test(file.name));
+  const files = Array.from(event.target.files).filter(file => /\.(sid|2sf|mini2sf|2sflib|ssf|minissf|ssflib|psf|minipsf|psf1?lib|zip|vgm|vgz|s98|gym|nsfe?|hes|m3u|spc)$/i.test(file.name));
   event.target.value = '';
   if (files.length) void importPlaylistFiles(files);
 };
@@ -4708,7 +4713,7 @@ async function importPlaylistFiles(selection) {
 }
 
 function importExpandedPlaylist(files, requestedAt) {
-  const tracks = files.filter(file => /\.(vgm|vgz|s98|gym|nsf|hes|spc|sid)$/i.test(file.name));
+  const tracks = files.filter(file => /\.(vgm|vgz|s98|gym|nsfe?|hes|spc|sid)$/i.test(file.name));
   for (const [members, playable] of [[/\.(2sf|mini2sf|2sflib)$/i,/\.(2sf|mini2sf)$/i],
       [/\.(ssf|minissf|ssflib)$/i,/\.(ssf|minissf)$/i],
       [/\.(psf|minipsf|psf1?lib)$/i,/\.(psf|minipsf)$/i]]) {
@@ -4744,11 +4749,20 @@ function importExpandedPlaylist(files, requestedAt) {
   }
   return queuePlaylistTask(async () => {
     const rejected = [];
-    if (tracks.some(file => /\.(hes|nsf)$/i.test(file.name))) {
+    if (tracks.some(file => /\.(hes|nsfe?)$/i.test(file.name))) {
       const lists = await readHesPlaylists(files, tracks);
       if (revision !== playlistRevision) return;
       const rows = [];
       for (const file of expandHesPlaylist(tracks, lists)) {
+        if (/\.nsfe$/i.test(file.name)) {
+          try {
+            const nsfe = await loadNsfe(file);
+            for (const entry of nsfe.entries) {
+              rows.push(hesPlaylistRow(file, entry, nsfe.entries));
+            }
+          } catch {rows.push(file);} // Selecting the original file reports the parser error.
+          continue;
+        }
         if (!/\.nsf$/i.test(file.name)) {rows.push(file);continue;}
         try {
           const headerBytes = await (file.slice?.(0,128) ?? file).arrayBuffer();
@@ -4770,13 +4784,13 @@ function importExpandedPlaylist(files, requestedAt) {
         await loadRomFile(file, handleYmf278bRomFile);
       } else if (/\.bin$/i.test(file.name)) {
         await loadRomFile(file, handleYm2608RomFile);
-      } else if (!/\.(vgm|vgz|s98|gym|nsf|hes|m3u|spc|sid|2sf|mini2sf|2sflib|ssf|minissf|ssflib|psf|minipsf|psf1?lib)$/i.test(file.name)) {
+      } else if (!/\.(vgm|vgz|s98|gym|nsfe?|hes|m3u|spc|sid|2sf|mini2sf|2sflib|ssf|minissf|ssflib|psf|minipsf|psf1?lib)$/i.test(file.name)) {
         rejected.push(file.name);
       }
     }
     if (tracks.length) await loadPlaylistTrack(0, false, revision, requestedAt);
     if (!tracks.length && files.some(file => /\.(2sflib|ssflib|psf1?lib)$/i.test(file.name))) setStatus('Choose a song together with its library files.');
-    if (rejected.length) setStatus(`Unsupported files: ${rejected.join(", ")}. Import VGM, VGZ, S98, GYM, HES, NSF, SPC, SID, SSF/miniSSF, PSF1/miniPSF, 2SF/mini2SF, yrw801.rom or a YM2608 ROM .bin file.`);
+    if (rejected.length) setStatus(`Unsupported files: ${rejected.join(", ")}. Import VGM, VGZ, S98, GYM, HES, NSF/NSFe, SPC, SID, SSF/miniSSF, PSF1/miniPSF, 2SF/mini2SF, yrw801.rom or a YM2608 ROM .bin file.`);
   });
 }
 
@@ -6102,7 +6116,7 @@ async function renderCurrentVgmWav(maxSeconds,onProgress) {
   player.stop();
   player.setLoopEnabled(loopCheckbox.checked);
   player.play();
-  const hesDuration = ['HES','NSF'].includes(lastParseInfo?.sourceHeader?.format) ? lastParseInfo.sourceHeader.captureSeconds : null;
+  const hesDuration = ['HES','NSF','NSFe'].includes(lastParseInfo?.sourceHeader?.format) ? lastParseInfo.sourceHeader.captureSeconds : null;
   if (hesDuration && !loopCheckbox.checked) maxSeconds = Math.min(maxSeconds, hesDuration);
   const result = await renderVgmToWav(player,{sourceHeader:lastParseInfo?.sourceHeader,outputGain:Math.max(1,masterVolume/3.8),maxSeconds,onProgress});
   player.stop();
@@ -6133,7 +6147,7 @@ exportWavButton.addEventListener("click", () => {
       // VGM sample counts are always in 44100Hz-reference units regardless of
       // the engine's actual output rate. Add slack for release tails / a
       // margin beyond one loop pass rather than guessing a fixed number.
-      const hes = ['HES','NSF'].includes(lastParseInfo?.sourceHeader?.format);
+      const hes = ['HES','NSF','NSFe'].includes(lastParseInfo?.sourceHeader?.format);
       const seconds = hes ? Math.min(600, Math.ceil(totalSamples / 44100)) : Math.ceil(totalSamples / 44100) + 30;
       wavMaxSecondsInput.max = String(Math.max(600, seconds));
       wavMaxSecondsInput.value = String(seconds);

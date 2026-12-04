@@ -15,7 +15,7 @@ body{font:16px/1.6 system-ui,sans-serif;margin:0;background:#faf8f3;color:#24242
 <nav><a href="./index.html">Open VGM Analyzer</a></nav>
 <h1>Tetorica VGM Analyzer — Sound chip support</h1>
 <p>This is the browser Analyzer's support table, also available in the app's Sound chip support dialog. It can be read without running the player or loading a music file.</p>
-<p><strong>Music formats</strong> · VGM / VGZ / S98 / GYM / NSF / HES / SPC / SID / SSF / miniSSF / PSF1 / miniPSF / 2SF / mini2SF</p>
+<p><strong>Music formats</strong> · VGM / VGZ / S98 / GYM / NSF / NSFe / HES / SPC / SID / SSF / miniSSF / PSF1 / miniPSF / 2SF / mini2SF</p>
             <p>Playback and analysis have different coverage. “—” means the feature is not currently available. This list describes implemented features, not a guarantee for every track or chip combination.</p>
             <div class="chip-support-scroll" tabindex="0" role="region" aria-label="Chip support table">
               <table class="chip-support-table">
@@ -68,7 +68,7 @@ body{font:16px/1.6 system-ui,sans-serif;margin:0;background:#faf8f3;color:#24242
               </table>
             </div>
             <ul>
-              <li><strong>NES NSF:</strong> NTSC NSF v1 with the internal 5-channel APU. Each subtune has a playlist row. Import its M3U for titles and timing. Untimed subtunes play until stopped. Expansion audio and NSFe are unsupported.</li>
+              <li><strong>NES NSF:</strong> NTSC NSF v1 with the internal 5-channel APU. Each subtune has a playlist row. Import its M3U for titles and timing. Untimed subtunes play until stopped. NSFe reads embedded track order, names, durations and fades. PAL-only and expansion audio are unsupported.</li>
               <li><strong>PC Engine HES:</strong> A HES file adds subtunes 0–255 to the playlist. A companion M3U supplies titles, order, first-pass duration, loop length or start, and loop count. A specified loop plays twice by default. Untimed subtunes play until stopped. Static analyses preview the first five seconds. A listed fade extends playback and WAV output by its duration. CD audio and CD ADPCM are unsupported. <a href="./hes/LICENSE.md">hes-js · ISC license</a></li>
               <li><strong>Console songs:</strong> C64 PSID/RSID v2 (single SID, PAL, built-in IRQ environment, 6581 or 8580 Preview) uses the main playlist, playback controls, and subtune selector. Saturn SCSP and Virtual Boy VSU single-chip VGM/VGZ, Saturn SSF/miniSSF, and PlayStation PSF1/miniPSF support playback, pause, resume and Position seeking. Select folders to preserve relative library paths. These formats share the main playlist, transport, channel mutes and Effect controls. SCSP, VSU and PSF1 songs support stereo WAV export. VSU supports Sheet Music, MusicXML, LilyPond and MIDI. SID, SSF and PSF1 have no score export.</li>
               <li><strong>Mixer:</strong> Master and chip volume reach 480%. YM2608 has separate FM, SSG, Rhythm and ADPCM controls. YM2610 and YM2610B have FM, SSG, ADPCM-A and ADPCM-B. Each source retains its volume (0–380%) when muted.</li>

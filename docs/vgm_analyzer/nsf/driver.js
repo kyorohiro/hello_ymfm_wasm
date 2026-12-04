@@ -9,11 +9,11 @@ export function readNsfHeader(bytes) {
   return {count,first,load,init,play,period:(word(110)||16639)*44100/1e6};
 }
 
-export function createNsfDriver(module, bytes, track) {
+export function createNsfDriver(module, bytes, track, forceBanked=false) {
   const {count,load,init,play,period} = readNsfHeader(bytes);
   if (!Number.isInteger(track) || track<1 || track>count) throw Error('Invalid NSF subtune');
   const payload = bytes.subarray(128), banks = bytes.slice(112,120);
-  const banked = banks.some(Boolean);
+  const banked = forceBanked || banks.some(Boolean);
   if (!payload.length || payload.length>0x100000 || (!banked && payload.length>65536-load) || (banked && load<0x8000)) throw Error('Unsupported NSF memory layout');
   let events, at = 0, frame = 0, calls = 0;
   function waitUntil(target){
@@ -59,10 +59,10 @@ export function createNsfDriver(module, bytes, track) {
   };
 }
 
-export function captureNsf(module,bytes,track,seconds,fadeSeconds=0) {
+export function captureNsf(module,bytes,track,seconds,fadeSeconds=0,forceBanked=false) {
   const total=Math.round((seconds+fadeSeconds)*44100);
-  if(!Number.isSafeInteger(total)||total<1||total>0xffffffff)throw Error('Invalid NSF capture duration');
-  const next=createNsfDriver(module,bytes,track);
+  if(!Number.isSafeInteger(total)||total<0||total>0xffffffff)throw Error('Invalid NSF capture duration');
+  const next=createNsfDriver(module,bytes,track,forceBanked);
   let frame=0, pos=256, out=new Uint8Array(65536);
   function emit(...values){
     if(pos+values.length>out.length){
