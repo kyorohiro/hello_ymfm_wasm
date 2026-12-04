@@ -52,6 +52,7 @@ function client(node,audition=false) {
   }
   return {
     setVolume(track,value) {setControl(track,'volume',value);},
+    setBendRange(track,value) {setControl(track,'bendRange',value);},
     setPitchBend(track,value) {setControl(track,'bend',value);},
     setPan(track,value) {setControl(track,'pan',value);},
     setPreset(track,path) {
@@ -147,7 +148,7 @@ el('run').onclick=async()=>{
   try {
     const node=await startAudio(); check();
     const chip=run.chip=client(node);
-    const api={setPitchBend(...args){check();chip.setPitchBend(...args);},setVolume(...args){check();chip.setVolume(...args);},setPan(...args){check();chip.setPan(...args);},setPreset(...args){check();chip.setPreset(...args);},noteOn(...args){check();return chip.noteOn(...args);},noteOff(...args){check();chip.noteOff(...args);}};
+    const api={setBendRange(...args){check();chip.setBendRange(...args);},setPitchBend(...args){check();chip.setPitchBend(...args);},setVolume(...args){check();chip.setVolume(...args);},setPan(...args){check();chip.setPan(...args);},setPreset(...args){check();chip.setPreset(...args);},noteOn(...args){check();return chip.noteOn(...args);},noteOff(...args){check();chip.noteOff(...args);}};
     const get=async name=>{check();if(name!=='mp2k')throw Error('Expected mp2k');return api;};
     const sleep=async seconds=>{await new Promise(resolve=>setTimeout(resolve,seconds*1000));check();};
     const AsyncFunction=Object.getPrototypeOf(async()=>{}).constructor;

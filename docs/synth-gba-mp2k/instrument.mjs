@@ -19,7 +19,7 @@ export class Mp2kInstrument {
   constructor() {
     this.sample = null;
     this.trackSamples = Array(16).fill(null);
-    this.trackControls = Array.from({length:16},()=>({volume:127,pan:64,bend:0}));
+    this.trackControls = Array.from({length:16},()=>({volume:127,pan:64,bend:0,bendRange:2}));
     this.slots = Array(8).fill(null);
     this.events = [];
     this.remaining = 0;
@@ -42,12 +42,12 @@ export class Mp2kInstrument {
         const source = e.sample;
         const rate = source ? source.rate*1024 : sampleRate1024;
         const root = source?.rootKey ?? 60;
-        const bend = this.trackControls[e.track].bend;
+        const {bend,bendRange} = this.trackControls[e.track];
         const reader = createSampleVoice(source?.samples ?? reed,source && !source.loop ? null : source?.loopStart ?? 0,
-          keyFrequency(rate,e.key,root,bend),627);
+          keyFrequency(rate,e.key,root,bend,bendRange),627);
         const channel = new PcmChannel(reader,source?.adsr ?? defaultAdsr,
           {...this.trackControls[e.track],velocity:e.velocity});
-        this.slots[index] = {...e,releasing:false,channel,rate,root,bend};
+        this.slots[index] = {...e,releasing:false,channel,rate,root,bend,bendRange};
       } else {
         const voice = this.slots.find(slot => slot?.id === e.id);
         if (voice) {
@@ -60,9 +60,10 @@ export class Mp2kInstrument {
     for (const [i,voice] of this.slots.entries()) {
       if (!voice) continue;
       const controls = this.trackControls[voice.track];
-      if (voice.bend !== controls.bend) {
-        voice.channel.readSample.setFrequency(keyFrequency(voice.rate,voice.key,voice.root,controls.bend));
+      if (voice.bend !== controls.bend || voice.bendRange !== controls.bendRange) {
+        voice.channel.readSample.setFrequency(keyFrequency(voice.rate,voice.key,voice.root,controls.bend,controls.bendRange));
         voice.bend = controls.bend;
+        voice.bendRange = controls.bendRange;
       }
       voice.channel.advanceFrame(controls);
       if (voice.channel.envelope.stage === 'idle') this.slots[i] = null;

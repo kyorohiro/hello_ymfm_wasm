@@ -76,3 +76,24 @@ test('track controls affect all held voices only at the next driver update',()=>
   assert.deepEqual(channels[0].gains,{right:0,left:0});
   assert.ok(channels[2].gains.right>0 && channels[2].gains.left>0);
 });
+
+test('changing only bend width retunes the held track at the driver boundary',()=>{
+  function play(width,bend) {
+    const chip=new Mp2kInstrument();
+    chip.trackControls[0].bend=32;
+    chip.trackControls[1].bend=-32;
+    chip.noteOn(1,0,60);
+    chip.noteOn(2,1,67);
+    const right=new Int8Array(700),left=new Int8Array(700);
+    chip.render(right.subarray(0,100),left.subarray(0,100));
+    chip.trackControls[0].bendRange=width;
+    chip.trackControls[0].bend=bend;
+    chip.render(right.subarray(100),left.subarray(100));
+    assert.equal(chip.slots[1].bendRange,2);
+    return right;
+  }
+  const changed=play(1,32),unchanged=play(2,32);
+  assert.deepEqual(changed,play(2,16));
+  assert.deepEqual(changed.slice(0,224),unchanged.slice(0,224));
+  assert.notDeepEqual(changed.slice(224),unchanged.slice(224));
+});

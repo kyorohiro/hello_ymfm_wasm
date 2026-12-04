@@ -104,20 +104,21 @@ for (const [mode,key] of pitchKeys) {
 }
 
 // One tied note, retuned every two driver updates without resetting phase.
-{
-  const fifo = capture(1,'bend');
-  const bends = [0,32,-17,63,-64,0];
+for (const mode of ['bend','range-up','range-down','range-wide']) {
+  const fifo = capture(1,mode);
+  const ranges = mode==='bend' ? Array(6).fill(2) : [2,12,0,1,mode==='range-wide' ? 127 : 24,2];
+  const bends = mode==='bend' ? [0,32,-17,63,-64,0] : Array(6).fill(mode==='range-wide' ? 1 : mode==='range-up' ? 32 : -32);
   const next = createSampleVoice(Int8Array.from([...loopWave,99]),loopStart,13379,627);
   for (let i=0;i<fifo.A.length;i++) {
     const position=i-480;
     if (position>=0 && position%448===0 && position/448<bends.length) {
-      next.setFrequency(keyFrequency(13379*1024,60,60,bends[position/448]));
+      next.setFrequency(keyFrequency(13379*1024,60,60,bends[position/448],ranges[position/448]));
     }
     const value=position<0 ? 0 : next();
     assert.equal(value*centerGains.right >> 8,fifo.A[i].value,'bend FIFO A byte '+i);
     assert.equal(value*centerGains.left >> 8,fifo.B[i].value,'bend FIFO B byte '+i);
   }
-  console.log('Held bend: phase, timing and all 13056 FIFO bytes match.');
+  console.log(mode+': phase, timing and all 13056 FIFO bytes match.');
 }
 
 for (const [mode,offFrame] of envelopeWaits) {

@@ -39,7 +39,8 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   if (hash !== titleHash || ![1,2,3].includes(voices)) throw Error('Unsupported stimulus or driver image');
   if (mode.startsWith('alloc-')) return installAllocationSong(source,mode.slice(6));
   const oneShot = mode === 'oneshot-short' || mode === 'oneshot-long';
-  const bend = mode === 'bend';
+  const rangeTest = ['range-up','range-down','range-wide'].includes(mode);
+  const bend = mode === 'bend' || rangeTest;
   const pitched = pitchKeys.has(mode) || oneShot || bend;
   const envelope = envelopeWaits.has(mode);
   const live = mode === 'live-gain';
@@ -64,7 +65,11 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   put(36,addr(96));
   rom.set([gain || live ? 37 : mode === 'attack' ? 32 : 255,255,255,128],base+40);
   rom.set([0xbd,0,0xbe,gain?.volume ?? 127,0xbf,echo?.pan ?? gain?.pan ?? 64,0xcf,pitchKeys.get(mode) ?? (oneShot ? 53 : 60),gain?.velocity ?? 127,0xb0,0xb1],base+64);
-  if (bend) {
+  if (rangeTest) {
+    // After two updates change only BENDR while BEND stays latched.
+    rom.set([0xc1,2,0xc0,mode==='range-wide' ? 65 : mode==='range-up' ? 96 : 32,0x82,0xc1,12,
+      0x82,0xc1,0,0x82,0xc1,1,0x82,0xc1,mode==='range-wide' ? 127 : 24,0x82,0xc1,2,0xb0,0xb1],base+73);
+  } else if (bend) {
     // BENDR 2, then BEND +32, -17, +63, -64 and centre on a held C4.
     rom.set([0xc1,2,0x82,0xc0,96,0x82,0xc0,47,0x82,0xc0,127,0x82,0xc0,0,0x82,0xc0,64,0xb0,0xb1],base+73);
   }

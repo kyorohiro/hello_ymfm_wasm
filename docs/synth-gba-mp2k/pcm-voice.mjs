@@ -3,8 +3,8 @@ const phaseUnit = 2 ** 23;
 
 // Nominal rate stored in the sample header in units of 1/1024 Hz.
 // This pitch conversion is verified for keys 53, 60 and 67 at root 60.
-export function keyFrequency(rate1024, key, rootKey, bend=0) {
-  const offset = key - rootKey + bend / 32; // BENDR 2
+export function keyFrequency(rate1024, key, rootKey, bend=0, bendRange=2) {
+  const offset = key - rootKey + bend * bendRange / 64;
   const lower = Math.floor(offset);
   const fraction = offset - lower;
   const ratio = 2 ** (lower / 12);

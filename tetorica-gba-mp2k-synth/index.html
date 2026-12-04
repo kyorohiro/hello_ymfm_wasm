@@ -25,9 +25,11 @@ pcm.setPan(CH3, 64);
 pcm.setVolume(CH3, 100);
 pcm.setVolume(CH2, 110);
 pcm.setPan(CH2, 0);
+pcm.setBendRange(CH2, 2);
 pcm.setPitchBend(CH2, 0);
 pcm.noteOn(CH2, "C2");
 for (let step = 0; step &lt; 32; step++) {
+  if (step === 12) pcm.setBendRange(CH2, 12);
   pcm.setPitchBend(CH2, Math.round(63 * Math.sin(step * 2 * Math.PI / 31)));
   pcm.setPan(CH2, Math.round(127 * step / 31));
   pcm.setVolume(CH2, Math.round(110 * (1 - step / 31)));
