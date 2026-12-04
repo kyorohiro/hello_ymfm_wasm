@@ -7,14 +7,15 @@ import {wave, loopWave, loopStart, pitchKeys, envelopeWaits} from './stimulus.mj
 import {mixPcm8} from '../pcm-mixer.mjs';
 
 import {pcmVoiceVolumes, pcmEnvelopeGains} from '../pcm-gain.mjs';
+import {PcmReverb} from '../pcm-reverb.mjs';
 import {PcmChannel} from '../pcm-channel.mjs';
 import {PcmEnvelope} from '../pcm-envelope.mjs';
 
 const archive = process.argv[2];
 if (!archive) throw Error('Pass the local Klonoa GSF ZIP path');
 const script = fileURLToPath(new URL('./capture.mjs', import.meta.url));
-function capture(voices,mode) {
-  const run = spawnSync(process.execPath, [script,archive,'01b Title.minigsf','12',String(voices),mode], {encoding:'utf8',maxBuffer:8*1024*1024});
+function capture(voices,mode,blocks = 12) {
+  const run = spawnSync(process.execPath, [script,archive,'01b Title.minigsf',String(blocks),String(voices),mode], {encoding:'utf8',maxBuffer:8*1024*1024});
   assert.equal(run.status,0,run.stderr);
   const fifo = {A:[],B:[],state:[],gains:[],gainClocks:[]};
   for (const line of run.stdout.trimEnd().split('\n')) {
@@ -26,7 +27,7 @@ function capture(voices,mode) {
     if (event === 'E') fifo.state.push({clock:Number(clock),status:Number(side),level:Number(value)});
     if (event === 'W') fifo[side].push({clock,value:Number(value)});
   }
-  for (const bytes of [fifo.A,fifo.B]) assert.equal(bytes.length,6528);
+  for (const bytes of [fifo.A,fifo.B]) assert.equal(bytes.length,blocks === 60 ? 34080 : 6528);
   return fifo;
 }
 
@@ -178,4 +179,34 @@ console.log(controls.length+' volume/pan/master cases match voice RAM and both F
     assert.equal(b[i],fifo.B[i].value,'live gain: FIFO B byte '+i);
   }
   console.log('Held note: all gain transitions and 13056 FIFO bytes match through mute and restore.');
+}
+
+// Isolate each side, then combine both signs, dry voices and delayed output.
+// Run beyond the last reflection by at least one full delay line.
+for (const [mode,depth,pan,amplitude,offset] of [
+  ['echo-0-0-127',0,0,127,0], ['echo-64-0-127',64,0,127,0],
+  ['echo-64-127--128',64,127,-128,0], ['echo-32-127--1',32,127,-1,0],
+  ['echo-127-64--128',127,64,-128,0], ['echo-73-37--91-239',73,37,-91,239],
+  ['dense-echo',91,64,0,0],
+]) {
+  const voices = mode === 'dense-echo' ? 3 : 1;
+  const fifo = capture(voices,mode,60);
+  const right = new Int8Array(fifo.A.length);
+  const left = new Int8Array(fifo.B.length);
+  const gain = pcmEnvelopeGains(pcmVoiceVolumes(127,pan),255,15);
+  for (let i=0; i<(voices === 3 ? 2304 : 1); i++) {
+    const sample = voices === 3 ? wave[i % 256] : amplitude;
+    right[480+offset+i] = voices * ((sample*gain.right) >> 8);
+    left[480+offset+i] = voices * ((sample*gain.left) >> 8);
+  }
+  const reverb = new PcmReverb(depth);
+  for (let i=0;i<right.length;i+=317) {
+    reverb.process(right.subarray(i,i+317),left.subarray(i,i+317));
+  }
+  for (let i=0;i<right.length;i++) {
+    assert.equal(right[i],fifo.A[i].value,mode+' FIFO A byte '+i);
+    assert.equal(left[i],fifo.B[i].value,mode+' FIFO B byte '+i);
+  }
+  assert.ok(right.subarray(-1568).every(x=>x===0) && left.subarray(-1568).every(x=>x===0));
+  console.log(mode+': 68160 FIFO writes match through silence.');
 }

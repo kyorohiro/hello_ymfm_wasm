@@ -16,22 +16,33 @@ export function gainSettings(mode) {
   if (volume > 127 || pan > 127 || master > 15 || velocity > 127) throw Error('Invalid gain controls');
   return {volume, pan, master, velocity};
 }
+// echo-DEPTH-PAN-AMPLITUDE, with an optional offset in the one-shot sample.
+function echoSettings(mode) {
+  const match = /^echo-(\d+)-(\d+)-(-?\d+)(?:-(\d+))?$/.exec(mode);
+  if (!match) return null;
+  const [depth,pan,amplitude] = match.slice(1,4).map(Number);
+  const offset = Number(match[4] ?? 0);
+  if (depth > 127 || pan > 127 || amplitude < -128 || amplitude > 127 || offset > 255) throw Error('Invalid echo stimulus');
+  return {depth,pan,amplitude,offset};
+}
 export function stimulus(source, hash, voices, mode = 'fixed') {
   if (hash !== titleHash || ![1,2,3].includes(voices)) throw Error('Unsupported stimulus or driver image');
   const pitched = pitchKeys.has(mode);
   const envelope = envelopeWaits.has(mode);
   const live = mode === 'live-gain';
   const gain = gainSettings(mode);
-  if (!live && !gain && !envelope && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
+  const echo = echoSettings(mode);
+  const denseEcho = mode === 'dense-echo';
+  if (!denseEcho && !echo && !live && !gain && !envelope && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
   const base = source.length;
-  const rom = new Uint8Array(base+384);
+  const rom = new Uint8Array(base + (denseEcho ? 112 + 2304 + 1 : 384));
   rom.set(source);
   const view = new DataView(rom.buffer);
   const addr = offset => 0x08000000+base+offset;
   const put = (offset, value) => view.setUint32(base+offset,value,true);
   view.setUint32(0x118ae4,addr(0),true); // Song table, entry selected by Title.
   rom[base] = voices;
-  rom[base+3] = 128 + (mode === 'reverb' ? 64 : 0);
+  rom[base+3] = 128 + (echo?.depth ?? (denseEcho ? 91 : mode === 'reverb' ? 64 : 0));
   put(4,addr(32));
   for (let i=0;i<voices;i++) {
     put(8+4*i,addr(64));
@@ -39,7 +50,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   rom.set([pitched || mode === 'half' ? 0 : 8,60,0,0],base+32); // Fixed-rate sample.
   put(36,addr(96));
   rom.set([gain || live ? 37 : mode === 'attack' ? 32 : 255,255,255,128],base+40);
-  rom.set([0xbd,0,0xbe,gain?.volume ?? 127,0xbf,gain?.pan ?? 64,0xcf,pitchKeys.get(mode) ?? 60,gain?.velocity ?? 127,0xb0,0xb1],base+64);
+  rom.set([0xbd,0,0xbe,gain?.volume ?? 127,0xbf,echo?.pan ?? gain?.pan ?? 64,0xcf,pitchKeys.get(mode) ?? 60,gain?.velocity ?? 127,0xb0,0xb1],base+64);
   if (live) {
     // One tied note. Edit volume in attack, then pan at sustain. Mute and
     // restore with two controls in the same tick while the sample keeps looping.
@@ -51,14 +62,16 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     const wait = envelopeWaits.get(mode);
     if (wait !== null) rom.set([0x80+wait,0xce,60,0xb0,0xb1],base+73);
   }
-  const impulse = mode === 'impulse' || mode === 'reverb';
+  const impulse = denseEcho || echo || mode === 'impulse' || mode === 'reverb';
   rom[base+99]=impulse ? 0 : 0x40;
   put(100,13379*(mode === 'half' ? 512 : 1024));
   put(104,pitched ? loopStart : 0);
-  put(108,pitched ? loopWave.length : wave.length);
-  const data = pitched ? loopWave : impulse ? wave.map((_,i) => i === 0 ? 127 : 0)
+
+  const data = denseEcho ? Array.from({length:2304}, (_,i) => wave[i % 256])
+    : pitched ? loopWave : impulse ? wave.map((_,i) => i === (echo?.offset ?? 0) ? (echo?.amplitude ?? 127) : 0)
     : gain || envelope || mode === 'attack' ? wave.map(() => 127)
     : mode === 'half' ? wave.map((_,i) => i%2 ? 80 : -80) : wave;
+  put(108,data.length);
   rom.set(data,base+112);
   if (pitched) rom[base+112+data.length] = 99; // Distinguish physical lookahead from wrapping.
   return rom;
