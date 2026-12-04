@@ -1,3 +1,4 @@
+import {extractPocketTimeline} from './t6w28_notes.js';
 import {extractPokeyTimeline} from './pokey_notes.js?v=pokey-vgm-1';
 import {extractWonderSwanNotes} from './wonderswan_notes.js?v=pokey-vgm-1';
 import {extractHuc6280Notes} from './huc6280_notes.js?v=pokey-vgm-1';
@@ -11,10 +12,10 @@ self.onmessage=({data})=>{
     if(data.type==='load'){
       const parser=new Ym2612VGM(data.buffer);
       const header=parser.header;
-      if (data.pokey) {
-        const song=extractPokeyTimeline(parser);
+      if (data.laneChip === 'pokey' || data.laneChip === 't6w28') {
+        const song=data.laneChip === 'pokey' ? extractPokeyTimeline(parser) : extractPocketTimeline(parser);
         channels=song.channels;
-        self.postMessage({type:'ready',duration:song.time,loopSamples:header.loopSamples,names:channels.map(ch=>ch.name),pokeyModes:song.modes});
+        self.postMessage({type:'ready',duration:song.time,loopSamples:header.loopSamples,names:channels.map(ch=>ch.name),laneModes:song.modes});
         return;
       }
       const score=header.wonderswanClock ? extractWonderSwanNotes(data.buffer) : header.huc6280Clock ? extractHuc6280Notes(data.buffer) : analyzeLilyPondSource(data.buffer);

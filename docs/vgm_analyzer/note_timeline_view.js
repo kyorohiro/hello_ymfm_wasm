@@ -2,7 +2,7 @@ import {getScoreGroups} from './score_group_ui.js';
 import {packTimeline,timelineWindow,timelineScrollWidth,timelinePlaybackPosition} from './note_timeline.js';
 const rate=44100, colors=['#e77f67','#f2b15c','#7fdc86','#72a8ff','#bd86ff','#62d7dd','#25794b','#a85520','#506fbd'];
 const name=n=>['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'][((n%12)+12)%12]+(Math.floor(n/12)-1);
-export function createNoteTimeline(root,{onSelect, onPlay,onPause,onCancel,isPokey=()=>false,isMuted=()=>false}) {
+export function createNoteTimeline(root,{onSelect, onPlay,onPause,onCancel,laneChip=()=>null,isMuted=()=>false}) {
   root.innerHTML=`<div class="timeline-controls">
     <button data-action="play" disabled>Play from cursor</button><button data-action="pause">Pause</button>
     <button data-action="cancel" hidden>Cancel seek</button>
@@ -18,12 +18,12 @@ export function createNoteTimeline(root,{onSelect, onPlay,onPause,onCancel,isPok
   const play=root.querySelector('[data-action="play"]'),cancel=root.querySelector('[data-action="cancel"]');
   let loopSamples=0,active=false,pendingBuffer=null,analysisBuffer=null,localChannels=null;
   let worker=null,duration=0,start=0,cursor=0,pps=100,width=700,height=230,detailed=false,ready=false;
-  let pokeyModes=null;
+  let laneModes=null;
   let request=0,channels=[],names=[],frame=0,busy=false;
   const span=()=>Math.max(1,width-48)/pps*rate;
   function resize(){
     if(!active)return;
-    width=Math.max(260,scroll.clientWidth);height=pokeyModes ? 50 + names.length*34 : detailed?1810:230;
+    width=Math.max(260,scroll.clientWidth);height=laneModes ? 50 + names.length*34 : detailed?1810:230;
     canvas.style.width=width+'px';canvas.style.height=height+'px';scroll.style.height=height+'px';
     const dpr=Math.min(2,devicePixelRatio||1);canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
     canvas.getContext('2d').setTransform(dpr,0,0,dpr,0,0);
@@ -48,7 +48,7 @@ export function createNoteTimeline(root,{onSelect, onPlay,onPause,onCancel,isPok
       const ctx=canvas.getContext('2d'),bottom=height-30;
       ctx.clearRect(0,0,width,height);ctx.fillStyle='#fffdf7';ctx.fillRect(0,0,width,height);
       const y=p=>24+(96-p)/72*(bottom-24),x=s=>48+(s-start)/rate*pps;
-      for(let n=24;!pokeyModes && n<=96;n++){
+      for(let n=24;!laneModes && n<=96;n++){
         if(detailed){
           ctx.fillStyle=[1,3,6,8,10].includes(n%12)?'#e4dcd1':'#fffdf7';
           ctx.fillRect(48,y(n)-(bottom-24)/144,width-48,(bottom-24)/72);
@@ -63,7 +63,7 @@ export function createNoteTimeline(root,{onSelect, onPlay,onPause,onCancel,isPok
         ctx.strokeStyle='#ddd';ctx.beginPath();ctx.moveTo(x(s*rate),18);ctx.lineTo(x(s*rate),bottom);ctx.stroke();
         ctx.fillStyle='#705d47';ctx.fillText(s.toFixed(secondsStep<1?1:0)+'s',x(s*rate)+3,height-8);
       }
-      if (pokeyModes) {
+      if (laneModes) {
         names.forEach((label,i)=>{
           ctx.fillStyle='#705d47';ctx.font='11px sans-serif';
           ctx.fillText(label.replace('POKEY ', '').replace(' CH', ':CH'),3,37+i*34);
@@ -72,12 +72,12 @@ export function createNoteTimeline(root,{onSelect, onPlay,onPause,onCancel,isPok
       ctx.save();ctx.beginPath();ctx.rect(48,0,width-48,bottom+1);ctx.clip();
       channels.forEach((ch,i)=>{
         ctx.strokeStyle=ctx.fillStyle=colors[i%colors.length];
-        if (pokeyModes) {
+        if (laneModes) {
           const top=20+i*34;
           let current=cursor<start || cursor>start+span() ? 'Cursor outside view' : '—';
           for (const [a,b,pitch,mode] of ch.rows) {
             const left=Math.max(48,x(a)),right=Math.min(width,x(b));
-            const modeName=pokeyModes[mode];
+            const modeName=laneModes[mode];
             const text=Number.isFinite(pitch) ? modeName.replace(/Tone$/,name(Math.round(pitch))) : modeName;
             if (cursor>=a && cursor<b) current=text;
             ctx.globalAlpha=isMuted(i) ? .18 : .65;
@@ -108,7 +108,7 @@ export function createNoteTimeline(root,{onSelect, onPlay,onPause,onCancel,isPok
     if(notify)onSelect(cursor);draw();
   }
   function clear(){
-    pendingBuffer=null;analysisBuffer=null;localChannels=null;pokeyModes=null;
+    pendingBuffer=null;analysisBuffer=null;localChannels=null;laneModes=null;
     worker?.terminate();worker=null;ready=false;duration=0;channels=[];names=[];cursor=0;scroll.scrollLeft=0;
     el('legend').textContent='';status.textContent='Load a file to inspect notes.';play.disabled=true;resize();
   }
@@ -166,7 +166,7 @@ export function createNoteTimeline(root,{onSelect, onPlay,onPause,onCancel,isPok
         if(data.type==='error'){status.textContent=data.message;return;}
         if(data.type==='ready'){
           analysisBuffer=null;
-          duration=data.duration;loopSamples=data.loopSamples||0;names=data.names;pokeyModes=data.pokeyModes??null;readyDisplay();
+          duration=data.duration;loopSamples=data.loopSamples||0;names=data.names;laneModes=data.laneModes??null;readyDisplay();
         }else if(data.type==='view'&&data.id===request){
           channels=data.channels;
           status.textContent=channels.some(ch=>ch.dense)?'Dense region: zoom in to see all pitch changes.':`${(duration/rate).toFixed(2)} seconds · click to set cursor`;
@@ -174,7 +174,7 @@ export function createNoteTimeline(root,{onSelect, onPlay,onPause,onCancel,isPok
         }
       };
       const copy=buffer instanceof ArrayBuffer?buffer.slice(0):buffer.slice().buffer;
-      worker.postMessage({type:'load',buffer:copy,pokey:isPokey(),groups:isPokey()?[]:getScoreGroups(buffer)},[copy]);
+      worker.postMessage({type:'load',buffer:copy,laneChip:laneChip(),groups:laneChip()?[]:getScoreGroups(buffer)},[copy]);
     },
     mode(value){if(detailed!==(value==='detail')){detailed=value==='detail';resize();}},
     cursor(sample,playing,looping=false){

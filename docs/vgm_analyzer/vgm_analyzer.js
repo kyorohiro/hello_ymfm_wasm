@@ -1422,7 +1422,7 @@ function ensureChannelMonitorRenderTimer() {
     if(!document.hidden && !operatorInfoPanel.hidden && currentChipKind==='qsound' && qsoundMonitorRoot.isConnected && !qsoundMonitorRoot.closest('[hidden]')){
       qsoundMonitor.render(timelineSelectionPending && seekSelection!==null?seekSelection:playbackHeadSample(),loopCheckbox.checked,!!player?.isPlaying());
     } else qsoundMonitor.hide();
-    if (!document.hidden && currentChipKind === 'pokey' && !noteishPanel.hidden) {
+    if (!document.hidden && ['pokey','t6w28'].includes(currentChipKind) && !noteishPanel.hidden) {
       songTimeline.cursor(timelineSelectionPending ? (seekSelection ?? songTimeline.selected()) : playbackHeadSample(), !!player?.isPlaying(), loopCheckbox.checked);
     }
     if (!document.hidden && townsMonitor && !townsNotesPanel.hidden) {
@@ -3557,6 +3557,7 @@ function updateChipSupport() {
   const playbackOnly = ['t6w28', 'qsound', 'mixed', 'wonderswan', 'huc6280', 'okim6295', 'okim6258', 'msx', 'y8950', 'ymf278b', 'ym3526', 'ym3812', 'ymf262', 'segapcm', 'ym2151', 'ym2413', 'nes', 'gameboy'].includes(currentChipKind) || ay;
   for (const tab of [operatorInfoTab, noteishTab, tfiInfoTab, sampleTab]) {
     tab.disabled = !((['ymf278b','wonderswan'].includes(currentChipKind) || (['segapcm', 'ym2151', 'okim6258'].includes(currentChipKind) && (noteishHeader.segaPcmClock || noteishHeader.okim6258Clock))) && tab === sampleTab) && playbackOnly && !((ay || opll || opl || ['ym2151','gameboy','nes'].includes(currentChipKind)) && tab === operatorInfoTab) && !((currentChipKind === 'ym2151' && (tab === noteishTab || tab === tfiInfoTab)) || ((ay || opll || opl || ['msx','wonderswan','huc6280','gameboy','nes','ymf278b','ymf262'].includes(currentChipKind)) && tab === noteishTab));
+    if (tab === noteishTab && currentChipKind === 't6w28') tab.disabled = !currentBuffer;
     if (tab === noteishTab && currentChipKind === 'mixed' && (noteishHeader.ym2612Clock & 0x80000000)) tab.disabled = false;
     if (tab === operatorInfoTab && ['t6w28','mixed','ymf262','ymf278b','okim6258','okim6295','qsound','msx','segapcm','huc6280','wonderswan'].includes(currentChipKind) && tab.dataset?.noMonitor === 'false') tab.disabled = false;
     if (tab === operatorInfoTab && tab.dataset?.noMonitor === 'true') tab.disabled = true;
@@ -4391,7 +4392,7 @@ async function loadTrackFile(file, preserveEditor, requestedAt, progress) {
     });
   }
   renderSeekPosition(0);
-  midiExportAvailable = !['pokey','mixed'].includes(currentChipKind) && Boolean(midiChipKind(vgm.header) || ((vgm.header.ym2151Clock & 0x3fffffff) && !(vgm.header.ym2151Clock & 0x40000000)));
+  midiExportAvailable = !['pokey','mixed','t6w28'].includes(currentChipKind) && Boolean(midiChipKind(vgm.header) || ((vgm.header.ym2151Clock & 0x3fffffff) && !(vgm.header.ym2151Clock & 0x40000000)));
   if ((isOpl(currentChipKind) || ['wonderswan','ymf262','ymf278b'].includes(currentChipKind)) && (vgm.header[`${currentChipKind}Clock`]&0xc0000000)) midiExportAvailable = false;
   lastParseInfo = buildParseInfo(buffer, file.name, vgm);
   if (sourceHeader) {
@@ -4774,8 +4775,8 @@ async function resumeTimelinePlayback() {
   setStatus("Resumed.");
 }
 var songTimeline = createNoteTimeline(document.getElementById('noteTimeline'), {
-  isPokey: () => currentChipKind === 'pokey',
-  isMuted: channel => pokeyChannelMutes[channel],
+  laneChip: () => ['pokey','t6w28'].includes(currentChipKind) ? currentChipKind : null,
+  isMuted: channel => (currentChipKind === 't6w28' ? psgChannelMutes : pokeyChannelMutes)[channel],
   onSelect() {
     seekSelection = null;
     timelineSelectionPending = true;
@@ -5063,7 +5064,7 @@ const pokeyMonitorRoot = document.createElement('section');
 pokeyMonitorRoot.id = 'pokeyMonitor';
 chipMonitorStorage.append(pokeyMonitorRoot);
 pokeyMonitorRoot.hidden = true;
-const pokeyMonitor = mountPokeyMonitor(pokeyMonitorRoot, {isMuted: channel => pokeyChannelMutes[channel] ?? false});
+const pokeyMonitor = mountPokeyMonitor(pokeyMonitorRoot, {isMuted: channel => (currentChipKind === 't6w28' ? psgChannelMutes : pokeyChannelMutes)[channel] ?? false});
 const ayMonitorRoot = document.createElement('section');
 chipMonitorStorage.append(ayMonitorRoot);
 ayMonitorRoot.hidden = true;
@@ -5711,8 +5712,8 @@ function setOutputTab(tabName) {
   if (townsLive) ensureChannelMonitorRenderTimer();
   noteishTab.setAttribute('aria-controls', townsLive ? 'townsNotesPanel' : vsuLive ? 'vsuNotesPanel' : 'noteishPanel');
   noteishPanel.hidden = tabName !== "noteish" || vsuLive || townsLive;
-  document.getElementById('noteishViewTabs').hidden = currentChipKind === 'pokey';
-  if (!noteishPanel.hidden && currentChipKind === 'pokey') {
+  document.getElementById('noteishViewTabs').hidden = ['pokey','t6w28'].includes(currentChipKind);
+  if (!noteishPanel.hidden && ['pokey','t6w28'].includes(currentChipKind)) {
     if (noteishViewMode !== 'song') setNoteishView('song');
     ensureChannelMonitorRenderTimer();
   }

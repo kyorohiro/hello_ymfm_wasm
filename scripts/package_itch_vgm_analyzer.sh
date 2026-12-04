@@ -95,6 +95,7 @@ opn_channel_mutes.js
 psg_monitor.js
 psg_volume_history.js
 t6w28_monitor.js
+t6w28_notes.js
 t6w28_playback.js
 channel_level_history.js
 gameboy_length.js
@@ -433,7 +434,7 @@ perl -0pi -e 's#../playground/#./playground/#g; s#../js/#./js/#g; s#../generated
 
 mkdir -p "${STAGE_DIR}/synth-ngp"
 cp "${ROOT_DIR}/docs/synth-ngp/t6w28.js" "${STAGE_DIR}/synth-ngp/"
-perl -0pi -e 's#\.\./synth-ngp/#./synth-ngp/#g' "${STAGE_DIR}/t6w28_monitor.js" "${STAGE_DIR}/t6w28_playback.js"
+perl -0pi -e 's#\.\./synth-ngp/#./synth-ngp/#g' "${STAGE_DIR}/t6w28_notes.js" "${STAGE_DIR}/t6w28_monitor.js" "${STAGE_DIR}/t6w28_playback.js"
 mkdir -p "${STAGE_DIR}/synth-huc6280"
 cp "${ROOT_DIR}/docs/synth-huc6280/song_state.js" "${STAGE_DIR}/synth-huc6280/"
 perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./synth-huc6280/#./synth-huc6280/#g' "${STAGE_DIR}/huc6280_monitor.js" "${STAGE_DIR}/huc6280_instruments.js"
