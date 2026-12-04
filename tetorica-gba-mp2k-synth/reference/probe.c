@@ -19,7 +19,7 @@ static int tail_volume = -1, tail_length;
 static int master = -1;
 static int trace_modulation, scan_song, trace_square;
 static unsigned position;
-static void record_square_output(float sample,unsigned rate,int level,int frequency) {
+static void record_square_output(float sample,unsigned rate,int level,int frequency,int level2) {
     if (!trace_square) return;
     static int previous,last_level=-1;
     static int last_frequency=-1;
@@ -30,12 +30,17 @@ static void record_square_output(float sample,unsigned rate,int level,int freque
     int sign=(sample>0)-(sample<0);
     if (sign!=previous) printf("%u,Y,%u,%d\n",position,rate,sign);
     previous=sign;
+    static int last_level2=-1;
+    if (trace_square==2 && level2!=last_level2) printf("%u,H,%u,%d\n",position,rate,level2);
+    last_level2=level2;
     position++;
 }
 static void record_square(uint64_t clock,uint32_t addr,uint8_t data) {
     if (trace_square && addr==0x04000065 && (data&128))
         printf("%llu,Z,%u,0\n",(unsigned long long)clock,position);
-    if (trace_square && addr>=0x04000060 && addr<=0x04000065)
+    if (trace_square==2 && addr==0x0400006d && (data&128))
+        printf("%llu,J,%u,0\n",(unsigned long long)clock,position);
+    if (trace_square && addr>=0x04000060 && (addr<=0x04000065 || (trace_square==2 && addr>=0x04000068 && addr<=0x0400006d)))
         printf("%llu,Q,%u,%u\n",(unsigned long long)clock,addr-0x04000060,data);
 }
 
@@ -245,7 +250,7 @@ int main(int argc, char **argv) {
     if (!rom) return 2;
     size_t size = fread(rom, 1, capacity, stdin);
     if (ferror(stdin) || fgetc(stdin) != EOF || !gsf_open(rom, size)) return 2;
-    trace_square=argc==3 && strcmp(argv[2],"square1")==0;
+    trace_square=argc==3 ? (strcmp(argv[2],"square2")==0 ? 2 : strcmp(argv[2],"square1")==0) : 0;
     scan_song=argc==3 && strcmp(argv[2],"scan-song")==0;
     if (scan_song) {
         int16_t drain[4096];

@@ -23,7 +23,7 @@ async function main() {
           // Tap the production render's two integer FIFOs before host resampling.
           body=body.toString().replace('let cursor = 0;',
             'this.port.postMessage({capture:[this.a.slice(0,count),this.b.slice(0,count)]}); let cursor = 0;').replace('if (currentFrame >= this.nextPosition)',
-              'this.port.postMessage({squarePeak:this.squareState ? Math.max(...left) : 0}); if (currentFrame >= this.nextPosition)');
+              'this.port.postMessage({squarePeak:this.psg.some(ch=>ch.state) ? Math.max(...left) : 0}); if (currentFrame >= this.nextPosition)');
         }
         res.setHeader('Content-Type',file.endsWith('.html')?'text/html':
           file.endsWith('.css')?'text/css':file.endsWith('.webp')?'image/webp':'application/javascript');
@@ -253,6 +253,15 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.keyboard.down('a');
     await page.waitForFunction(()=>document.querySelector('#square-state').textContent.includes('Sweep overflow') && window.squarePeak===0);
     await page.keyboard.up('a');
+    await tab('group');
+    await page.locator('#group-square2').click();
+    await tab('psg');
+    assert.equal(await page.locator('#psg-name').textContent(),'Square 2');
+    assert.ok(await page.locator('#square-sweep').isHidden());
+    await page.keyboard.down('a');
+    await page.waitForFunction(()=>window.squarePeak>0);
+    await page.keyboard.up('a');
+    await page.waitForFunction(()=>window.squarePeak===0 && document.querySelector('#square-state').textContent==='Idle');
     await tab('group');
     await page.locator('#group-pcm').click();
     assert.equal(await page.locator('#sample-name').textContent(),'demo-bell.wav');

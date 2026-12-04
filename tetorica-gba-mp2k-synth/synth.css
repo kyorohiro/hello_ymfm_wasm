@@ -87,3 +87,5 @@ main.code-mode {height:100dvh;box-sizing:border-box;display:flex;flex-direction:
 
 #square-sweep {display:flex;align-items:center;flex-wrap:wrap;gap:.65rem;margin:.45rem 0}
 #square-sweep label {display:inline-flex;align-items:center;gap:.3rem}
+
+#square-sweep[hidden] {display:none}

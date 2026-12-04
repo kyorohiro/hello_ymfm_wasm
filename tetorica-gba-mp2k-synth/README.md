@@ -627,3 +627,23 @@ PSG タブの Frequency sweep で Period・方向・Shift を指定すると次�
 Klonoaの同じ参照ドライバーで、音色の第4バイトを変えNR10書き込みを採取した。0〜15および128以上の試験値では0x08が書かれた。キー60・Duty 50%・一定音量で18条件を比較。48 kHzで、発音中の周波数値の遷移と消音位置が4サンプル以内、同じ周波数で比較できる矩形波の周期は2サンプル以内で一致した。例えば0x13では周波数値1547 → 1740 → 1957と進み、その次の計算が2047を超える段階で消音した。0x21では発音開始時の計算ですでに上限を超え、最初から無音だった。
 
 再検証は `python3 reference/build.py` の後に `node reference/check-square-sweep.mjs "<Klonoa ZIP>"`。周波数値・レベルと矩形波の符号変化を観測する。ADSRの途中での再トリガーとスイープを組み合わせた条件、実機のアナログ出力は未比較。
+
+### Square 1 と Square 2 の二声演奏
+
+Voice GroupでCH1にSquare 1、CH2にSquare 2を割り当てる。DutyとADSRを個別に指定でき、スイープはSquare 1に表示する。旧カセットの矩形波割り当てはSquare 1として読み込む。次の例では先にリードが止まり、ベースだけが残る。
+
+```js
+const mp2k = await useSoundChip("mp2k");
+mp2k.setSquare1(CH1, 1, undefined, 0x1b);
+mp2k.setSquare2(CH2, 2);
+await mp2k.scheduleNotes([
+  {frame: 0, track: CH1, note: 60},
+  {frame: 4, track: CH2, note: 48},
+  {frame: 16, track: CH1, note: 60, off: true},
+  {frame: 32, track: CH2, note: 48, off: true}
+]);
+```
+
+Klonoa参照の同一プレイヤーで、Square 1と2のキー・Duty・発音レベルを比較した。試験ではフレーム0でSquare 1、4でSquare 2が発音し、8でSquare 1だけが消音、12でSquare 2も消音した。両トラックがSquare 2を要求する同優先度の3条件では、CH1先着・同時ならCH1が保持し、CH2先着なら後から来たCH1が置換した。異なる優先度や別プレイヤー同士のSquare 2競合は未比較。
+
+再現は参照プローブの再ビルド後に `node reference/check-square1.mjs "<Klonoa ZIP>"`。さらに `node reference/check-square-envelope.mjs "<Klonoa ZIP>"` で、各SquareのADSRを43条件ずつ比較した。音量レジスタの書き込みフレームと遷移付近を除くPSGレベルを対象とする。2声を加算した最終出力の絶対ゲインとPanは未較正。

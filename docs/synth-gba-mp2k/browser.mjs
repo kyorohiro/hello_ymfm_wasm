@@ -41,8 +41,8 @@ function sendPreset(track) {
   const item=assignments[track];
   if (!audioNode) return;
   const path=item?.path;
-  const sample=item?.squareDuty!==undefined ? {type:"square1",duty:item.squareDuty,sweep:item.squareSweep ?? 0,adsr:item.squareAdsr ?? squareAdsr} : path ? files.resolvePreset(/\.wav$/i.test(path) ? path+'.json' : path) : files.reedPreset();
-  if (sample && item?.release!==undefined) sample.adsr={...sample.adsr,release:item.release};
+  const sample=item?.squareDuty!==undefined ? {type:"square"+(item.square ?? 1),duty:item.squareDuty,sweep:item.squareSweep ?? 0,adsr:item.squareAdsr ?? squareAdsr} : path ? files.resolvePreset(/\.wav$/i.test(path) ? path+'.json' : path) : files.reedPreset();
+  if (sample && item?.squareDuty===undefined && item?.release!==undefined) sample.adsr={...sample.adsr,release:item.release};
   if (sample && item?.playbackRate) sample.playbackRate=item.playbackRate;
   audioNode.port.postMessage({type:'trackSample',track,sample});
 }
@@ -65,17 +65,21 @@ function setPitchLfo(track,speed,depth) {
 for (const field of ['speed','depth']) el('lfo-'+field).oninput=()=>{
   setPitchLfo(trackIndex(),el('lfo-speed').valueAsNumber,el('lfo-depth').valueAsNumber);
 };
-function setSquare(track,duty=2,live=false,adsr=assignments[track]?.squareAdsr ?? squareAdsr,sweep=assignments[track]?.squareSweep ?? 0) {
+function setSquare(track,duty=2,live=false,adsr=assignments[track]?.squareAdsr ?? squareAdsr,sweep=assignments[track]?.squareSweep ?? 0,square=assignments[track]?.square ?? 1) {
   if (!Number.isInteger(track)||track<0||track>15||!Number.isInteger(duty)||duty<0||duty>3)
     throw RangeError('Expected CH1–CH16 and duty 0–3');
   if (!Number.isInteger(sweep)||sweep<0||sweep>127) throw RangeError("Expected Square 1 sweep byte 0–127");
   if (!validSquareAdsr(adsr)) throw RangeError('Expected PSG attack, decay, release 0–7 and sustain 0–15');
-  assignments[track]={...assignments[track],squareSweep:sweep,squareAdsr:{...adsr},path:assignments[track]?.path ?? '',squareDuty:duty};
+  assignments[track]={...assignments[track],square,squareSweep:sweep,squareAdsr:{...adsr},path:assignments[track]?.path ?? '',squareDuty:duty};
   sendPreset(track);
-  if (live) audioNode?.port.postMessage({type:'squareDuty',track,duty});
+  if (live) audioNode?.port.postMessage({type:'squareDuty',square,track,duty});
   showTrack();
 }
-el('assign-square').onclick=el('group-square').onclick=()=>setSquare(trackIndex());
+for (const square of [1,2]) {
+  const suffix=square===1 ? '' : '2';
+  el('assign-square'+suffix).onclick=el('group-square'+suffix).onclick=()=>
+    setSquare(trackIndex(),2,false,undefined,undefined,square);
+}
 el('group-pcm').onclick=()=>files.select(assignments[trackIndex()]?.path ?? '');
 for (const [duty,width] of pulseWidths.entries()) {
   const button=document.createElement('button');
@@ -93,8 +97,12 @@ function editSweep(field) {
 }
 el('sweep-direction').onclick=()=>editSweep('direction');
 for (const field of ['period','shift']) el('sweep-'+field).oninput=()=>editSweep(field);
-let squarePlaying;
+const squareStates=[null,null];
 function showSquareEnvelope(track) {
+  const squarePlaying=squareStates[(assignments[track]?.square ?? 1)-1];
+  el('square-state').textContent=squarePlaying
+    ? 'CH'+(squarePlaying.track+1)+' · '+noteName(squarePlaying.key)+' · '+(pulseWidths[squarePlaying.duty]*100)+'%'+(squarePlaying.sweepMuted?' · Sweep overflow':'')
+    : 'Idle';
   el('square-env-state').textContent=squarePlaying?.track===track
     ? squarePlaying.stage+' · '+squarePlaying.level+'/15' : 'Idle';
 }
@@ -107,7 +115,7 @@ for (const [field,max] of Object.entries(squareLimits)) {
     if (item?.squareDuty===undefined) return;
     const adsr={...(item.squareAdsr ?? squareAdsr),[field]:slider.valueAsNumber};
     setSquare(track,item.squareDuty,false,adsr);
-    audioNode?.port.postMessage({type:'squareAdsr',track,adsr});
+    audioNode?.port.postMessage({type:'squareAdsr',square:item.square ?? 1,track,adsr});
   };
   el('square-adsr').append(label);
 }
@@ -130,9 +138,16 @@ function showTrack() {
     slider.value=slider.nextElementSibling.value=(assignments[track]?.squareAdsr ?? squareAdsr)[field];
   }
   el('body-pane').classList.toggle('square-track',duty!==undefined);
-  el('sample-name').textContent=duty!==undefined ? 'Square 1' : (assignments[track]?.path || 'Reed');
-  el('assign-square').textContent='Assign to CH'+(track+1);
-  el('assign-square').disabled=el('group-square').disabled=duty!==undefined;
+  const square=assignments[track]?.square ?? 1;
+  const name='Square '+square;
+  el('psg-name').textContent=duty===undefined ? 'PSG' : name;
+  el('env-name').textContent=name;
+  el('square-sweep').hidden=duty===undefined || square!==1;
+  el('sample-name').textContent=duty!==undefined ? name : (assignments[track]?.path || 'Reed');
+  for (const n of [1,2]) {
+    const suffix=n===1 ? '' : '2';
+    el('assign-square'+suffix).disabled=el('group-square'+suffix).disabled=duty!==undefined && square===n;
+  }
   el('group-pcm').disabled=duty===undefined;
   const canvas=el('square-wave'),ctx=canvas.getContext('2d');
   ctx.clearRect(0,0,canvas.width,canvas.height);
@@ -151,7 +166,7 @@ function showTrack() {
   }
   el('track-name').textContent='CH'+(track+1);
   for (const [i,b] of [...el('tracks').children].entries()) b.setAttribute('aria-pressed',i-1===selectedTrack);
-  for (const [i,b] of [...el('assignments').children].entries()) b.textContent='CH'+(i+1)+' · '+(assignments[i]?.squareDuty!==undefined ? 'Square 1' : assignments[i]?.path || 'Reed');
+  for (const [i,b] of [...el('assignments').children].entries()) b.textContent='CH'+(i+1)+' · '+(assignments[i]?.squareDuty!==undefined ? 'Square '+(assignments[i].square ?? 1) : assignments[i]?.path || 'Reed');
 }
 function inspectTrack() {
   const track=trackIndex(),path=assignments[track]?.path ?? '';
@@ -210,10 +225,7 @@ async function startAudio() {
     node.port.addEventListener('message',({data})=>{
       if (node!==audioNode) return;
       if (data.type==='squareState') {
-        squarePlaying=data.state;showSquareEnvelope(trackIndex());
-        el('square-state').textContent=data.state
-        ? 'CH'+(data.state.track+1)+' · '+noteName(data.state.key)+' · '+(pulseWidths[data.state.duty]*100)+'%'+(data.state.sweepMuted?' · Sweep overflow':'')
-        : 'Idle';
+        squareStates[data.square-1]=data.state;showSquareEnvelope(trackIndex());
       }
       if (data.type==='followTrack') {
         const changed=followedTrack!==data.track;
@@ -267,7 +279,8 @@ function client(node,audition=false) {
       node.port.postMessage({type:'trackControl',track,control:'pseudoEcho',value:{level,frames}});
     },
     setPitchLfo,
-    setSquare1:(track,duty=2,adsr,sweep)=>setSquare(track,duty,false,adsr,sweep),
+    setSquare1:(track,duty=2,adsr,sweep)=>setSquare(track,duty,false,adsr,sweep,1),
+    setSquare2:(track,duty=2,adsr)=>setSquare(track,duty,false,adsr,0,2),
     setVolume(track,value) {setControl(track,'volume',value);},
     setBendRange(track,value) {setControl(track,'bendRange',value);},
     setPitchBend(track,value) {setControl(track,'bend',value);},
@@ -489,7 +502,7 @@ async function setupCassette() {
     rateSetting.value=project.rate; voiceSetting.value=project.voices;voiceSetting.onchange();
     el('key-base').value=project.keyboard;el('key-base').onchange();
     el('allocation-result').textContent='';
-    squarePlaying=null;showSquareEnvelope(trackIndex());el('square-state').textContent='Idle';
+    squareStates.fill(null);showSquareEnvelope(trackIndex());el('square-state').textContent='Idle';
   }
   await setupProject(files,factoryScripts,snapshot,apply);
 }

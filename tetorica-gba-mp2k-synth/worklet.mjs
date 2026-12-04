@@ -5,8 +5,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
     this.chip = new Mp2kInstrument({trackPresetsOnly:true});
-    this.squareOutput=new SquareOutput();
-    this.squareStates=[];
+    this.psg=Array.from({length:2},()=>({output:new SquareOutput(),states:[]}));
     this.phase = 0;
     this.a = new Int8Array(0);
     this.b = new Int8Array(0);
@@ -35,8 +34,13 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       else if (e.type === 'reverb') this.chip.reverbDepth = e.depth;
       else if (e.type === 'pitchLfo') this.chip.setPitchLfo(e.track,e.speed,e.depth);
       else if (e.type === 'trackControl') this.chip.trackControls[e.track][e.control] = e.value;
-      else if (e.type==='squareAdsr' && this.chip.square?.track===e.track) this.chip.square.env.edit(e.adsr);
-      else if (e.type==='squareDuty' && this.chip.square?.track===e.track) this.chip.square.duty=e.duty;
+      else if (e.type==='squareAdsr' || e.type==='squareDuty') {
+        const voice=this.chip.squares[e.square-1];
+        if (voice?.track===e.track) {
+          if (e.type==='squareAdsr') voice.env.edit(e.adsr);
+          else voice.duty=e.duty;
+        }
+      }
       else if (e.type === 'trackSample') this.chip.trackSamples[e.track] = e.sample;
       else if (e.type === 'settings') this.chip.editSample(e.settings);
       else if (e.type === 'releaseNotes') this.chip.releaseNotes(e.owner,e.track,e.key);
@@ -83,23 +87,28 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       this.a = new Int8Array(count);
       this.b = new Int8Array(count);
     }
-    this.squareStates.length=count;
-    this.chip.render(this.a.subarray(0,count),this.b.subarray(0,count),this.squareStates);
+    for (const channel of this.psg) channel.states.length=count;
+    this.chip.render(this.a.subarray(0,count),this.b.subarray(0,count),this.psg[0].states,this.psg[1].states);
     let cursor = 0;
     for (let i=0;i<left.length;i++) {
       this.phase += clockHz;
       while (this.phase >= period) {
         this.phase -= period;
-        this.squareState=this.squareStates[cursor];
+        for (const channel of this.psg) channel.state=channel.states[cursor];
         this.right = this.a[cursor]/128;
         this.left = this.b[cursor++]/128;
       }
-      const square=this.squareState;
-      const pulse=this.squareOutput.next(square,sampleRate);
-      const controls=square && this.chip.trackControls[square.track];
-      const level=square ? pulse*0.18*square.velocity*controls.volume/(127*127) : 0;
-      left[i]=this.left+(controls ? level*Math.min(1,(127-controls.pan)/63) : 0);
-      right[i]=this.right+(controls ? level*Math.min(1,controls.pan/64) : 0);
+      let l=this.left,r=this.right;
+      for (let n=0;n<2;n++) {
+        const channel=this.psg[n],square=channel.state;
+        const pulse=channel.output.next(square,sampleRate);
+        if (!square) continue;
+        const controls=this.chip.trackControls[square.track];
+        const level=pulse*0.18*square.velocity*controls.volume/(127*127);
+        l+=level*Math.min(1,(127-controls.pan)/63);
+        r+=level*Math.min(1,controls.pan/64);
+      }
+      left[i]=l;right[i]=r;
     }
     if (currentFrame >= this.nextPosition) {
       this.nextPosition = currentFrame + sampleRate/20;
@@ -121,14 +130,14 @@ class Mp2kProcessor extends AudioWorkletProcessor {
         this.followOrder=this.chip.attackOrder;
         if (this.chip.lastTrack!==undefined) this.port.postMessage({type:'followTrack',track:this.chip.lastTrack});
       }
-      const sounding=this.chip.square;
-      const stage=sounding?.env.stage,level=this.squareOutput.level;
-      const sweepMuted=Boolean(sounding && this.squareOutput.sweepMuted);
-      if (sweepMuted!==this.reportedSweepMute || sounding!==this.reportedSquare || sounding?.duty!==this.reportedDuty || stage!==this.reportedStage || level!==this.reportedLevel) {
-        this.reportedSweepMute=sweepMuted;
-        this.reportedStage=stage;this.reportedLevel=level;
-        this.reportedSquare=sounding;this.reportedDuty=sounding?.duty;
-        this.port.postMessage({type:'squareState',state:sounding && {track:sounding.track,key:sounding.key,duty:sounding.duty,stage,level,sweepMuted}});
+      for (const [i,channel] of this.psg.entries()) {
+        const voice=this.chip.squares[i],stage=voice?.env.stage,level=channel.output.level;
+        const sweepMuted=Boolean(voice && channel.output.sweepMuted);
+        if (channel.voice===voice && channel.stage===stage && channel.level===level &&
+            channel.duty===voice?.duty && channel.sweepMuted===sweepMuted) continue;
+        Object.assign(channel,{voice,stage,level,duty:voice?.duty,sweepMuted});
+        this.port.postMessage({type:'squareState',square:i+1,state:voice && {
+          track:voice.track,key:voice.key,duty:voice.duty,stage,level,sweepMuted}});
       }
       const state = this.chip.slots.map(v => v ? [v.key,v.channel.envelope.stage,v.track,v.sample?.wav || 'Reed'] : null);
       const signature = JSON.stringify(state);

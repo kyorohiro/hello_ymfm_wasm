@@ -21,7 +21,7 @@ console.error(name, 'assembled SHA256', hash);
 const input = voices ? (await import('./stimulus.mjs')).stimulus(rom,hash,Number(voices),mode) : rom;
 const probe = fileURLToPath(new URL('../../build/mp2k-reference/fifo-probe', import.meta.url));
 const args = [blocks];
-if (mode?.startsWith('square1-')) args.push('square1');
+if (/^square[12]-/.test(mode)) args.push(mode.startsWith('square2-') || mode.endsWith('-duet') ? 'square2' : 'square1');
 if (mode?.startsWith('lookup-')) args.push('lookup');
 const trioPriority = /-trio-[0-5]-[01]-(low-first|low-second|equal)$/.exec(mode);
 if (trioPriority) {

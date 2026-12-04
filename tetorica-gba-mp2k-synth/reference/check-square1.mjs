@@ -79,3 +79,44 @@ for (const [order,expected] of [['first',[0]],['second',[3,0]],['together',[0]],
   assert.deepEqual(observed,duties);
 }
 console.log('PSG output edges, gate duration, track contention and held program changes match.');
+
+for (const order of ['duet','first','second','together']) {
+  const duet=order==='duet';
+  const mode=(duet?'square1':'square2')+'-60-0-'+order;
+  const trace=execFileSync(process.execPath,[capture,archive,'01b Title.minigsf','28','1',mode],
+    {encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim().split('\n').map(row=>row.split(','));
+  const writes=trace.filter(r=>r[1]==='Q');
+  const start=Number(writes.find(r=>['2','8'].includes(r[2]))[0]);
+  const chip=new Mp2kInstrument({trackPresetsOnly:true});
+  chip.trackSamples[0]={type:duet?'square1':'square2',duty:0};
+  chip.trackSamples[1]={type:'square2',duty:3};
+  const notes=[[],[]],gates=[[],[]],previous=[null,null];
+  const late=order==='first' || duet;
+  for (let f=0;f<14;f++) {
+    if (f===(order==='second'?4:0)) chip.noteOn(1,0,60);
+    if (f===(late?4:0)) chip.noteOn(2,1,72);
+    if (f===(order==='second'?12:8)) chip.noteOff(1);
+    if (f===(late?12:8)) chip.noteOff(2);
+    chip.advance();
+    chip.squares.forEach((v,i)=>{
+      if (!!v!==!!previous[i]) gates[i].push([f,v?15:0]);
+      if (v && v!==previous[i]) notes[i].push([f,v.duty,2048-Math.round(131072/v.hz)]);
+      previous[i]=v;
+    });
+  }
+  for (let i=0;i<2;i++) {
+    const dutyAddr=i===0?2:8;
+    const ref=[];
+    writes.forEach((r,j)=>{
+      if (+r[2]!==dutyAddr) return;
+      assert.equal(+writes[j+1][2],i===0 ? 4 : 12);
+      assert.equal(+writes[j+2][2],i===0 ? 5 : 13);
+      ref.push([Math.round((+r[0]-start)/280896),+r[3]>>6,+writes[j+1][3]+256*(+writes[j+2][3]&7)]);
+    });
+    assert.deepEqual(notes[i],ref,mode+' note writes');
+    const levels=trace.filter(r=>r[1]===(i===0?'V':'H') && +r[0]>0).map(r=>[
+      Math.round((+r[0]/48000*clockHz-start)/280896),+r[3]]);
+    assert.deepEqual(gates[i],levels,mode+' output levels');
+  }
+}
+console.log('Independent Square 1/2 gates and Square 2 track contention match SkyEmu.');
