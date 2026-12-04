@@ -4549,6 +4549,17 @@ function renderPlaylist() {
     button.type = "button";
     button.textContent = file.playlistLabel ?? file.name;
     button.title = `Play ${file.webkitRelativePath || file.name}`;
+    if (file.playlistSeconds !== undefined) {
+      const seconds = Math.ceil(file.playlistSeconds);
+      const untimed = seconds === Infinity;
+      const duration = document.createElement("small");
+      duration.className = "playlist-duration";
+      duration.textContent = untimed ? "∞" : Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2,"0");
+      duration.title = untimed ? "Plays until stopped" : "Total duration including fade";
+      button.className = "playlist-timed-row";
+      button.setAttribute("aria-label", file.playlistLabel + ", " + (untimed ? duration.title : duration.textContent));
+      button.appendChild(duration);
+    }
     button.setAttribute("aria-current", index === playlistIndex ? "true" : "false");
     button.addEventListener("click", () => selectPlaylistTrack(index, true));
     row.appendChild(button);

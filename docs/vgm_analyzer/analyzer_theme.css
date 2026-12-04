@@ -217,6 +217,8 @@ body { padding-bottom: calc(260px + env(safe-area-inset-bottom)); }
 .playlist ol { margin: 0; padding-left: 2.5em; }
 .playlist li { padding: 3px 0; }
 .playlist button { width: 100%; text-align: left; overflow-wrap: anywhere; }
+.playlist .playlist-timed-row { display: flex; align-items: center; justify-content: space-between; gap: .75em; }
+.playlist-duration { flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .playlist button[aria-current="true"] { border-color: var(--accent); background: #f4d7b8; font-weight: 700; }
 .file-drag-active #playlistTab, .file-drag-active .playlist {
   outline: 2px dashed var(--accent);

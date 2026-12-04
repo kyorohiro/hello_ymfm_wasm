@@ -299,10 +299,13 @@ test('HES exposes every driver number or its M3U order and advances across entri
   await p.add(['music.hes']);
   assert.equal(p.context.playlistSummary.textContent,'Playlist — 256 tracks · 1 selected');
   assert.equal(p.list.children[0].children[0].textContent,'music.hes · Subtune 0');
+  assert.equal(p.list.children[0].children[0].children[0].textContent,'∞');
+  assert.equal(p.list.children[0].children[0].children[0].title,'Plays until stopped');
   await p.context.selectPlaylistTrack(255,true);
   assert.equal(p.list.children.at(-1).children[0].textContent,'music.hes · Subtune 255');
   const list=new TextEncoder().encode('music.hes::HES,$03,Stage Clear,7,,0\nmusic.hes::HES,$02,Poison Mind,15,-,10');
   await p.context.importPlaylistFiles([{name:'music.hes'},{name:'music.m3u',arrayBuffer:async()=>list.buffer}]);
+  assert.deepEqual(p.list.children.map(r=>r.children[0].children[0].textContent),['0:07','0:40']);
   assert.deepEqual(p.list.children.map(r=>r.children[0].textContent),['music.hes · 3 · Stage Clear','music.hes · 2 · Poison Mind']);
   await p.context.advancePlaylist();
   assert.equal(p.list.children[1].children[0].attributes['aria-current'],'true');

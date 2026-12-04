@@ -72,6 +72,7 @@ export function hesPlaylistRow(source, entry, listed) {
   const label = entry.title ? entry.id+' · '+entry.title : 'Subtune '+entry.id;
   return {name:source.name, webkitRelativePath:source.webkitRelativePath,
     playlistLabel:source.name+' · '+label, source, entry, listed,
+    playlistSeconds:entry.seconds === undefined ? Infinity : entry.seconds + (entry.fadeSeconds ?? 0),
     arrayBuffer:()=>source.arrayBuffer()};
 }
 
