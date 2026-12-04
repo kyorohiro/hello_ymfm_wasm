@@ -8,6 +8,15 @@ export const loopStart = 2;
 export const pitchKeys = new Map([['low',53], ['base',60], ['high',67]]);
 // Track waits are sequence ticks; the observed key-off frame is tested separately.
 export const envelopeWaits = new Map([['held', null], ['off-attack', 2], ['off-decay', 6], ['off-sustain', 14], ['off-quiet', 22]]);
+for (const byte of [0,1,255]) {
+  envelopeWaits.set('att-'+byte,6);
+  envelopeWaits.set('rel-'+byte,6);
+}
+export function envelopeBytes(mode) {
+  if (mode.startsWith('att-')) return [Number(mode.slice(4)),192,80,128];
+  if (mode.startsWith('rel-')) return [255,0,8,Number(mode.slice(4))];
+  return [64,192,mode === 'off-quiet' ? 3 : 80,mode === 'off-quiet' ? 192 : 128];
+}
 // gain-VOLUME-PAN-MASTER[-VELOCITY] for ordinary PCM voices.
 export function gainSettings(mode) {
   const match = /^gain-(\d+)-(\d+)-(\d+)(?:-(\d+))?$/.exec(mode);
@@ -61,7 +70,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
              0x82,0xbe,0, 0x82,0xbe,98,0xbf,46, 0xb0,0xb1],base+73);
   }
   if (envelope) {
-    rom.set([64,192,mode === 'off-quiet' ? 3 : 80,mode === 'off-quiet' ? 192 : 128],base+40);
+    rom.set(envelopeBytes(mode),base+40);
     const wait = envelopeWaits.get(mode);
     if (wait !== null) rom.set([0x80+wait,0xce,60,0xb0,0xb1],base+73);
   }

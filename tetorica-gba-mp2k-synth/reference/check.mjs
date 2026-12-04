@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {createSampleVoice, createLoopVoice, keyFrequency} from '../pcm-voice.mjs';
-import {wave, loopWave, loopStart, pitchKeys, envelopeWaits} from './stimulus.mjs';
+import {wave, loopWave, loopStart, pitchKeys, envelopeWaits, envelopeBytes} from './stimulus.mjs';
 import {mixPcm8} from '../pcm-mixer.mjs';
 
 import {pcmVoiceVolumes, pcmEnvelopeGains} from '../pcm-gain.mjs';
@@ -105,8 +105,8 @@ for (const [mode,key] of pitchKeys) {
 
 for (const [mode,offFrame] of envelopeWaits) {
   const fifo = capture(1, mode);
-  const env = new PcmEnvelope({attack:64, decay:192, sustain:mode === 'off-quiet' ? 3 : 80,
-    release:mode === 'off-quiet' ? 192 : 128});
+  const [attack,decay,sustain,release] = envelopeBytes(mode);
+  const env = new PcmEnvelope({attack,decay,sustain,release});
   const events = fifo.state;
   assert.equal(events[0].status,0);
   const startClock = events[1].clock;

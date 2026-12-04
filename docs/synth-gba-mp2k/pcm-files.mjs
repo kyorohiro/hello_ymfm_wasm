@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {decodeWav} from './pcm-wav.mjs';
 
+import {defaultAdsr} from './pcm-envelope.mjs';
+
 function openLibrary() {
   return new Promise((resolve,reject)=>{
     const request=indexedDB.open('tetorica-gba-mp2k-files',1);
@@ -18,7 +20,32 @@ export function setupSamples(send) {
   let name='', source=null, db, peaks;
   const presetName=wav=>wav+'.json';
   const settings=()=>library.get(presetName(name));
-  const current=()=>source && {...source,...settings()};
+  const current=()=>source && {...settings(),...source};
+  const controls={};
+  for (const key of Object.keys(defaultAdsr)) {
+    const group=document.createElement('div');
+    group.append(key[0].toUpperCase()+key.slice(1));
+    const row=document.createElement('span');
+    const input=document.createElement('input');
+    input.type='number'; input.min='0'; input.max='255';input.setAttribute('aria-label',key);
+    controls[key]=input;
+    const stepButton=(label,amount)=>{
+      const button=document.createElement('button');
+      button.textContent=label;
+      button.setAttribute('aria-label',(amount>0?'Increase ':'Decrease ')+key);
+      button.onclick=()=>{
+        input.value=Math.max(0,Math.min(255,Number(input.value)+amount));
+        edit();
+      };
+      return button;
+    };
+    input.onchange=()=>{
+      if (!input.value || !input.validity.valid) input.value=(settings().adsr ?? defaultAdsr)[key];
+      edit();
+    };
+    row.append(stepButton('−',-1),input,stepButton('+',1));
+    group.append(row);el('adsr').append(group);
+  }
   function save(entries) {
     for (const [path,data] of entries) library.set(path,data);
     if (!db) return;
@@ -55,6 +82,7 @@ export function setupSamples(send) {
         for (let i=from;i<end;i++) {min=Math.min(min,source.samples[i]);max=Math.max(max,source.samples[i]);}
         peaks.set([min,max],x*2);
       }
+      for (const [key,input] of Object.entries(controls)) input.value=(settings().adsr ?? defaultAdsr)[key];
       el('root').value=settings().rootKey; el('loop').checked=settings().loop;
       el('start').max=length-1; el('start').value=settings().loopStart;
       draw();
@@ -70,13 +98,16 @@ export function setupSamples(send) {
   }
   function edit(commit=true) {
     if (!source) return;
-    const data={...settings(),rootKey:Number(el('root').value),loop:el('loop').checked,loopStart:Number(el('start').value)};
+    const adsr=Object.fromEntries(Object.entries(controls).map(([key,input])=>[key,input.valueAsNumber]));
+    const data={...settings(),adsr,rootKey:Number(el('root').value),loop:el('loop').checked,loopStart:Number(el('start').value)};
     if (!valid(data,source.samples.length-1) || !el('root').value || !el('start').value) return;
     library.set(presetName(name),data);
     send({type:'settings',settings:data});draw();
     if (commit) save([[presetName(name),data]]);
   }
   function valid(data,length) {
+    const adsr=data.adsr;
+    if (adsr!==undefined && !Object.keys(defaultAdsr).every(key=>Number.isInteger(adsr?.[key]) && adsr[key]>=0 && adsr[key]<=255)) return false;
     return Number.isInteger(data.rootKey) && data.rootKey>=0 && data.rootKey<=127 && typeof data.loop==='boolean' &&
       Number.isInteger(data.loopStart) && data.loopStart>=0 && data.loopStart<length;
   }
@@ -114,15 +145,16 @@ export function setupSamples(send) {
       for (const file of files.filter(f=>/\.wav$/i.test(f.name))) {
         const buffer=await file.arrayBuffer();decodeWav(buffer);
         pending.set(file.name,buffer);
-        pending.set(presetName(file.name),{version:1,wav:file.name,rootKey:60,loop:false,loopStart:0});
+        pending.set(presetName(file.name),{version:1,wav:file.name,rootKey:60,loop:false,loopStart:0,adsr:{...defaultAdsr}});
         selected ||= file.name;
       }
       for (const file of files.filter(f=>/\.json$/i.test(f.name))) {
         const data=JSON.parse(await file.text());
         const buffer=pending.get(data.wav) ?? library.get(data.wav);
         if (data.version!==1 || !(buffer instanceof ArrayBuffer) || !valid(data,decodeWav(buffer).samples.length-1))
-          throw Error('Preset needs its matching WAV and valid root key / loop settings');
-        pending.set(presetName(data.wav),data);selected=data.wav;
+          throw Error('Check the matching WAV, root key, loop and ADSR bytes (0–255)');
+        const {version,wav,rootKey,loop,loopStart,adsr=defaultAdsr}=data;
+        pending.set(presetName(wav),{version,wav,rootKey,loop,loopStart,adsr});selected=wav;
       }
       if (!selected) throw Error('Choose a WAV or its preset JSON');
       save(pending);select(selected);status.textContent='';

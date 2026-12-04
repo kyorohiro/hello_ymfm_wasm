@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // One advance per driver envelope update. Coefficients are unsigned bytes.
+export const defaultAdsr = Object.freeze({attack:80,decay:224,sustain:164,release:180});
+
 export class PcmEnvelope {
   constructor({attack, decay, sustain, release}) {
     for (const value of [attack, decay, sustain, release]) {

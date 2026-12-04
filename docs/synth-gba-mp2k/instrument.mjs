@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {defaultAdsr} from './pcm-envelope.mjs';
 import {PcmChannel} from './pcm-channel.mjs';
 import {choosePcmSlot} from './pcm-allocation.mjs';
 import {createSampleVoice, keyFrequency} from './pcm-voice.mjs';
@@ -40,7 +41,7 @@ export class Mp2kInstrument {
         const reader = source
           ? createSampleVoice(source.samples,source.loop ? source.loopStart : null,keyFrequency(source.rate*1024,e.key,source.rootKey),627)
           : createSampleVoice(reed,0,keyFrequency(sampleRate1024,e.key,60),627);
-        const channel = new PcmChannel(reader,{attack:80,decay:224,sustain:164,release:180},
+        const channel = new PcmChannel(reader,source?.adsr ?? defaultAdsr,
           {pan:64,volume:127,velocity:e.velocity});
         this.slots[index] = {...e,releasing:false,channel};
       } else {
