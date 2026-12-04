@@ -84,3 +84,6 @@ main.code-mode {height:100dvh;box-sizing:border-box;display:flex;flex-direction:
 #square-adsr {display:flex;flex-wrap:wrap;gap:.6rem}
 #square-adsr label {display:grid;font-size:.85rem}
 #square-adsr input {max-width:7rem}
+
+#square-sweep {display:flex;align-items:center;flex-wrap:wrap;gap:.65rem;margin:.45rem 0}
+#square-sweep label {display:inline-flex;align-items:center;gap:.3rem}

@@ -248,6 +248,11 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.keyboard.up('a');
     await page.waitForFunction(()=>document.querySelector('#square-env-state').textContent.startsWith('release'));
     await page.waitForFunction(()=>window.squarePeak===0 && document.querySelector('#square-env-state').textContent==='Idle');
+    await page.locator('#sweep-period').fill('1');
+    await page.locator('#sweep-shift').fill('1');
+    await page.keyboard.down('a');
+    await page.waitForFunction(()=>document.querySelector('#square-state').textContent.includes('Sweep overflow') && window.squarePeak===0);
+    await page.keyboard.up('a');
     await tab('group');
     await page.locator('#group-pcm').click();
     assert.equal(await page.locator('#sample-name').textContent(),'demo-bell.wav');

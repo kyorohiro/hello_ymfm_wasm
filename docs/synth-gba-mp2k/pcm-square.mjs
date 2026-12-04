@@ -67,22 +67,40 @@ export class SquareEnvelope {
 export class SquareOutput {
   phase=0;
   envelopeClock=0;
+  sweepPhase=0.25;
   level=0;
   next(voice,rate) {
+    this.sweepPhase+=128/rate;
+    const sweepTick=this.sweepPhase>=1;
+    if (sweepTick) this.sweepPhase-=1;
     this.envelopeClock+=64;
     const tick=this.envelopeClock>=rate;
     if (tick) this.envelopeClock-=rate;
     if (!voice) {this.voice=null;this.level=0;return 0;}
     const reg=voice.register ?? voice.env?.register ?? 0xf8;
+    const sweep=voice.sweep ?? 0;
     if (voice.id!==this.voice?.id || !this.voice || reg!==this.register) {
       this.phase=0;this.register=reg;this.level=reg>>4;this.timer=1;
+      this.frequency=2048-Math.round(131072/voice.hz);
+      this.sweepTimer=sweep>>4;
+      this.sweepMuted=false;
+      if ((sweep>>4) && (sweep&7) && !(sweep&8))
+        this.sweepMuted=this.frequency+(this.frequency>>(sweep&7))>2047;
     }
     this.voice=voice;
     if (tick && (reg&7) && --this.timer===0) {
       this.timer=reg&7;
       this.level=Math.max(0,Math.min(15,this.level+((reg&8)?1:-1)));
     }
-    const width=pulseWidths[voice.duty],step=voice.hz/rate;
+    if (sweepTick && !this.sweepMuted && (sweep>>4) && (sweep&7) && --this.sweepTimer===0) {
+      this.sweepTimer=sweep>>4;
+      const shift=sweep&7;
+      const delta=this.frequency>>shift;
+      this.frequency+=(sweep&8) ? -delta : delta;
+      if (!(sweep&8)) this.sweepMuted=this.frequency+(this.frequency>>shift)>2047;
+    }
+    if (this.sweepMuted) {this.level=0;return 0;}
+    const width=pulseWidths[voice.duty],step=131072/(2048-this.frequency)/rate;
     const end=this.phase+step,whole=Math.floor(end),fraction=end-whole;
     const low=whole*width+Math.min(fraction,width)-Math.min(this.phase,width);
     this.phase=fraction;

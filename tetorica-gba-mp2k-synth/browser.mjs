@@ -41,7 +41,7 @@ function sendPreset(track) {
   const item=assignments[track];
   if (!audioNode) return;
   const path=item?.path;
-  const sample=item?.squareDuty!==undefined ? {type:"square1",duty:item.squareDuty,adsr:item.squareAdsr ?? squareAdsr} : path ? files.resolvePreset(/\.wav$/i.test(path) ? path+'.json' : path) : files.reedPreset();
+  const sample=item?.squareDuty!==undefined ? {type:"square1",duty:item.squareDuty,sweep:item.squareSweep ?? 0,adsr:item.squareAdsr ?? squareAdsr} : path ? files.resolvePreset(/\.wav$/i.test(path) ? path+'.json' : path) : files.reedPreset();
   if (sample && item?.release!==undefined) sample.adsr={...sample.adsr,release:item.release};
   if (sample && item?.playbackRate) sample.playbackRate=item.playbackRate;
   audioNode.port.postMessage({type:'trackSample',track,sample});
@@ -65,11 +65,12 @@ function setPitchLfo(track,speed,depth) {
 for (const field of ['speed','depth']) el('lfo-'+field).oninput=()=>{
   setPitchLfo(trackIndex(),el('lfo-speed').valueAsNumber,el('lfo-depth').valueAsNumber);
 };
-function setSquare(track,duty=2,live=false,adsr=assignments[track]?.squareAdsr ?? squareAdsr) {
+function setSquare(track,duty=2,live=false,adsr=assignments[track]?.squareAdsr ?? squareAdsr,sweep=assignments[track]?.squareSweep ?? 0) {
   if (!Number.isInteger(track)||track<0||track>15||!Number.isInteger(duty)||duty<0||duty>3)
     throw RangeError('Expected CH1–CH16 and duty 0–3');
+  if (!Number.isInteger(sweep)||sweep<0||sweep>127) throw RangeError("Expected Square 1 sweep byte 0–127");
   if (!validSquareAdsr(adsr)) throw RangeError('Expected PSG attack, decay, release 0–7 and sustain 0–15');
-  assignments[track]={...assignments[track],squareAdsr:{...adsr},path:assignments[track]?.path ?? '',squareDuty:duty};
+  assignments[track]={...assignments[track],squareSweep:sweep,squareAdsr:{...adsr},path:assignments[track]?.path ?? '',squareDuty:duty};
   sendPreset(track);
   if (live) audioNode?.port.postMessage({type:'squareDuty',track,duty});
   showTrack();
@@ -82,6 +83,16 @@ for (const [duty,width] of pulseWidths.entries()) {
   button.onclick=()=>setSquare(trackIndex(),duty,true);
   el('square-duty').append(button);
 }
+function editSweep(field) {
+  const track=trackIndex(),item=assignments[track];
+  if (item?.squareDuty===undefined) return;
+  const current=item.squareSweep ?? 0;
+  const sweep=field==='direction' ? current^8 :
+    (el('sweep-period').valueAsNumber<<4)|(current&8)|el('sweep-shift').valueAsNumber;
+  setSquare(track,item.squareDuty,false,item.squareAdsr,sweep);
+}
+el('sweep-direction').onclick=()=>editSweep('direction');
+for (const field of ['period','shift']) el('sweep-'+field).oninput=()=>editSweep(field);
 let squarePlaying;
 function showSquareEnvelope(track) {
   el('square-env-state').textContent=squarePlaying?.track===track
@@ -104,6 +115,15 @@ function showTrack() {
   const track=trackIndex();
   showControls(track);
   const duty=assignments[track]?.squareDuty;
+  const sweep=assignments[track]?.squareSweep ?? 0;
+  el('sweep-direction').textContent=(sweep&8) ? 'Down' : 'Up';
+  for (const [field,value] of [['period',sweep>>4],['shift',sweep&7]]) {
+    const input=el('sweep-'+field);
+    input.disabled=duty===undefined;
+    input.value=value;
+    input.nextElementSibling.value=value || '0 (off)';
+  }
+  el('sweep-direction').disabled=duty===undefined;
   showSquareEnvelope(track);
   for (const field of Object.keys(squareLimits)) {
     const slider=el('sq-'+field);
@@ -192,7 +212,7 @@ async function startAudio() {
       if (data.type==='squareState') {
         squarePlaying=data.state;showSquareEnvelope(trackIndex());
         el('square-state').textContent=data.state
-        ? 'CH'+(data.state.track+1)+' · '+noteName(data.state.key)+' · '+(pulseWidths[data.state.duty]*100)+'%'
+        ? 'CH'+(data.state.track+1)+' · '+noteName(data.state.key)+' · '+(pulseWidths[data.state.duty]*100)+'%'+(data.state.sweepMuted?' · Sweep overflow':'')
         : 'Idle';
       }
       if (data.type==='followTrack') {
@@ -247,7 +267,7 @@ function client(node,audition=false) {
       node.port.postMessage({type:'trackControl',track,control:'pseudoEcho',value:{level,frames}});
     },
     setPitchLfo,
-    setSquare1:(track,duty=2,adsr)=>setSquare(track,duty,false,adsr),
+    setSquare1:(track,duty=2,adsr,sweep)=>setSquare(track,duty,false,adsr,sweep),
     setVolume(track,value) {setControl(track,'volume',value);},
     setBendRange(track,value) {setControl(track,'bendRange',value);},
     setPitchBend(track,value) {setControl(track,'bend',value);},

@@ -19,9 +19,12 @@ static int tail_volume = -1, tail_length;
 static int master = -1;
 static int trace_modulation, scan_song, trace_square;
 static unsigned position;
-static void record_square_output(float sample,unsigned rate,int level) {
+static void record_square_output(float sample,unsigned rate,int level,int frequency) {
     if (!trace_square) return;
     static int previous,last_level=-1;
+    static int last_frequency=-1;
+    if (frequency!=last_frequency) printf("%u,F,%u,%d\n",position,rate,frequency);
+    last_frequency=frequency;
     if (level!=last_level) printf("%u,V,%u,%d\n",position,rate,level);
     last_level=level;
     int sign=(sample>0)-(sample<0);

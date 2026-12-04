@@ -20,6 +20,7 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
       throw Error('Invalid MP2K pitch LFO settings');
     if (session.assignments!==undefined && (!Array.isArray(session.assignments) || session.assignments.length!==16 ||
         session.assignments.some(item=>item!==null && (typeof item?.path!=='string' ||
+          (item.squareSweep!==undefined && (!Number.isInteger(item.squareSweep)||item.squareSweep<0||item.squareSweep>127)) ||
           (item.squareAdsr!==undefined && !validSquareAdsr(item.squareAdsr)) ||
           (item.squareDuty!==undefined && (!Number.isInteger(item.squareDuty)||item.squareDuty<0||item.squareDuty>3)) ||
           (item.playbackRate!==undefined && !['pitched','fixed'].includes(item.playbackRate)) ||

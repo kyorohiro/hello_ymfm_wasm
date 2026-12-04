@@ -43,6 +43,10 @@
 <label>Depth <input id="lfo-depth" type="range" min="0" max="127" value="0"> <output for="lfo-depth">0</output></label></section>
 <section id="psg-panel" hidden><h2>Square 1</h2><button id="assign-square">Assign to CH1</button>
 <output id="square-state">Idle</output><div id="square-duty" role="group" aria-label="Duty"></div>
+<fieldset id="square-sweep"><legend>Frequency sweep · next note</legend>
+<label>Period <input id="sweep-period" type="range" min="0" max="7"><output></output></label>
+<button id="sweep-direction" type="button">Up</button>
+<label>Shift <input id="sweep-shift" type="range" min="0" max="7"><output></output></label></fieldset>
 <canvas id="square-wave" width="640" height="80" aria-label="Square 1 duty waveform"></canvas></section>
 <section id="group-panel" hidden><h2>Voice Group</h2><button id="group-square">Assign Square 1</button> <button id="group-pcm">Use PCM</button><p id="kit-keys" hidden></p><div id="assignments"></div></section>
 <nav id="bottom-tabs" aria-label="Performance"></nav>

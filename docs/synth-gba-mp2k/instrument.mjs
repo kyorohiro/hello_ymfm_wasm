@@ -109,7 +109,7 @@ export class Mp2kInstrument {
         if (e.sample?.type==='square1') {
           const held=this.square;
           if (held && held.env.stage!=='release' && (held.priority>e.priority || (held.priority===e.priority && held.track<e.track))) continue;
-          this.square={...e,hz:squareFrequency(e.key),duty:e.sample.duty,env:new SquareEnvelope(e.sample.adsr)};
+          this.square={...e,hz:squareFrequency(e.key),sweep:e.sample.sweep ?? 0,duty:e.sample.duty,env:new SquareEnvelope(e.sample.adsr)};
           newStage=true;
           this.lastTrack=e.track;
           this.attackOrder++;
@@ -213,7 +213,7 @@ export class Mp2kInstrument {
       if (squareStates) {
         const v=this.square;
         if (v && (v.output?.register!==v.env.register || v.output?.duty!==v.duty))
-          v.output={id:v.id,hz:v.hz,duty:v.duty,track:v.track,velocity:v.velocity,register:v.env.register};
+          v.output={id:v.id,sweep:v.sweep,hz:v.hz,duty:v.duty,track:v.track,velocity:v.velocity,register:v.env.register};
         squareStates.fill(v?.output,start,start+count);
       }
       const right = this.voiceA.subarray(0,count);

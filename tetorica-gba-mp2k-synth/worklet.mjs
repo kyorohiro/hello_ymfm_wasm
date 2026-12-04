@@ -123,10 +123,12 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       }
       const sounding=this.chip.square;
       const stage=sounding?.env.stage,level=this.squareOutput.level;
-      if (sounding!==this.reportedSquare || sounding?.duty!==this.reportedDuty || stage!==this.reportedStage || level!==this.reportedLevel) {
+      const sweepMuted=Boolean(sounding && this.squareOutput.sweepMuted);
+      if (sweepMuted!==this.reportedSweepMute || sounding!==this.reportedSquare || sounding?.duty!==this.reportedDuty || stage!==this.reportedStage || level!==this.reportedLevel) {
+        this.reportedSweepMute=sweepMuted;
         this.reportedStage=stage;this.reportedLevel=level;
         this.reportedSquare=sounding;this.reportedDuty=sounding?.duty;
-        this.port.postMessage({type:'squareState',state:sounding && {track:sounding.track,key:sounding.key,duty:sounding.duty,stage,level}});
+        this.port.postMessage({type:'squareState',state:sounding && {track:sounding.track,key:sounding.key,duty:sounding.duty,stage,level,sweepMuted}});
       }
       const state = this.chip.slots.map(v => v ? [v.key,v.channel.envelope.stage,v.track,v.sample?.wav || 'Reed'] : null);
       const signature = JSON.stringify(state);
