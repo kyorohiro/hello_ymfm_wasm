@@ -1,10 +1,11 @@
 --- gba.h
 +++ gba.h
-@@ -3662,6 +3662,7 @@
-     float sample_volume_l = 0;
-     float sample_volume_r = 0;
-     for(int i=0;i<6;++i){
-+      if (gsf_mute_mask & (1u << i)) continue;
+@@ -3664,4 +3664,8 @@
        float l = channels[i]*chan_l[i];
        float r = channels[i]*chan_r[i];
++      unsigned slot = (emu->audio_ring_buff.write_ptr % SB_AUDIO_RING_BUFFER_SIZE) / 2;
++      voice_samples[slot][2*i] = l * 0.25f;
++      voice_samples[slot][2*i+1] = r * 0.25f;
++      if (gsf_mute_mask & (1u << i)) continue;
        if(l>=-2.&&l<=2)sample_volume_l+=l;
+       if(r>=-2.&&r<=2)sample_volume_r+=r;

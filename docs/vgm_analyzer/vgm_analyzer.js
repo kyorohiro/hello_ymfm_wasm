@@ -185,6 +185,7 @@ function clearSong() {
   scspSlotView.reset();
   spuVoicePanel.hidden = true;
   spuVoiceView.reset();
+  gbaVoicePanel.hidden = true;
   dsVoicePanel.hidden = true;
   dsVoices.update(null);
   sidVoicePanel.hidden = true;
@@ -253,6 +254,7 @@ function playbackHeadSample() {
 
 function updateSeekPosition() {
   if (songPlayer) {
+    refreshGbaVoices();
     refreshDsVoices();
     refreshSidVoice();
     const state = songPlayer.read();
@@ -394,6 +396,37 @@ let effectsChain = null;
 let masterBoost = null;
 const sidVoicePanel = document.getElementById('sidVoicePanel');
 const sidVoiceView = mountSidVoiceView(sidVoicePanel);
+const gbaVoicePanel = document.getElementById('gbaVoicePanel');
+function refreshGbaVoices() {
+  if (gbaVoicePanel.hidden || document.hidden || songPlayer?.chip !== 'GBA') return;
+  const body = gbaVoicePanel.querySelector('tbody');
+  if (!body.rows.length) {
+    for (const name of songPlayer.channelLabels) {
+      const row = body.insertRow();
+      row.insertCell().textContent = name;
+      for (const side of ['Left','Right']) {
+        const meter = document.createElement('meter');
+        meter.min = -60;
+        meter.max = 0;
+        meter.setAttribute('aria-label',name + ' ' + side);
+        row.insertCell().append(meter);
+      }
+      row.insertCell();
+    }
+  }
+  const levels = songPlayer.readLevels();
+  for (let ch=0; ch<body.rows.length; ++ch) {
+    const cells = body.rows[ch].cells;
+    for (let side=0; side<2; ++side) {
+      const peak = levels?.[2*ch+side] || 0;
+      const db = Math.max(-60,Math.min(0,Math.round(20*Math.log10(peak))));
+      const meter = cells[1+side].firstChild;
+      if (meter.value !== db) meter.value = db;
+    }
+    const status = (songPlayer.muteMask & (1 << ch)) ? 'Muted' : '—';
+    if (cells[3].textContent !== status) cells[3].textContent = status;
+  }
+}
 const dsVoicePanel = document.getElementById('dsVoicePanel');
 const dsVoices = mountDsVoices(dsVoicePanel, refreshDsVoices);
 function refreshDsVoices() {
@@ -1009,7 +1042,7 @@ function renderMonitorToggles() {
         button.title = 'SCSP slot ' + (channel + 1) + ' · Indicator: Key On';
         button.classList.toggle('is-key-on', Boolean(keyOnMask & bit));
       }
-      button.onclick = () => {songPlayer.setMuteMask(songPlayer.muteMask ^ bit); renderMonitorToggles();};
+      button.onclick = () => {songPlayer.setMuteMask(songPlayer.muteMask ^ bit); renderMonitorToggles(); refreshGbaVoices();};
       append(button);
     }
     return;
@@ -4667,7 +4700,7 @@ function releaseSongOutput(context) {
   if (masterBoost?.context === context) {masterBoost.disconnect(); masterBoost = null;}
 }
 function hasConsoleSoundChipView() {
-  return Boolean(songPlayer?.watchVoice || ['SCSP','SPU','SID','NDS'].includes(songPlayer?.chip));
+  return Boolean(songPlayer?.watchVoice || ['SCSP','SPU','SID','NDS','GBA'].includes(songPlayer?.chip));
 }
 function loadConsoleModule() {return import('./console_songs.js?v=slots-1');}
 
@@ -5818,6 +5851,8 @@ function setOutputTab(tabName) {
     const state = songPlayer.read();
     scspSlotView.update(state.slotRegisters,state.keyOnMask,state.slotWaves);
   }
+  gbaVoicePanel.hidden = !(isOperatorInfo && songPlayer?.chip === 'GBA');
+  refreshGbaVoices();
   dsVoicePanel.hidden = !(isOperatorInfo && songPlayer?.chip === 'NDS');
   refreshDsVoices();
   sidVoicePanel.hidden = !(isOperatorInfo && songPlayer?.chip === 'SID');
@@ -5831,10 +5866,10 @@ function setOutputTab(tabName) {
   }
   vsuVoicePanel.hidden = !(isOperatorInfo && songPlayer?.watchVoice);
   vsuVoiceView.show(songPlayer?.watchVoice ? songPlayer : null);
-  operatorInfoPanel.hidden = !isOperatorInfo || spcView.active || !vsuVoicePanel.hidden || !scspSlotPanel.hidden || !spuVoicePanel.hidden || !sidVoicePanel.hidden || !dsVoicePanel.hidden;
+  operatorInfoPanel.hidden = !isOperatorInfo || spcView.active || !vsuVoicePanel.hidden || !scspSlotPanel.hidden || !spuVoicePanel.hidden || !sidVoicePanel.hidden || !dsVoicePanel.hidden || !gbaVoicePanel.hidden;
   const spcVoiceVisible = isOperatorInfo && spcView.active;
   document.getElementById('spcVoicePanel').hidden = !spcVoiceVisible;
-  operatorInfoTab.setAttribute('aria-controls', spcView.active ? 'spcVoicePanel' : songPlayer?.watchVoice ? 'vsuVoicePanel' : songPlayer?.chip === 'SCSP' ? 'scspSlotPanel' : songPlayer?.chip === 'SPU' ? 'spuVoicePanel' : songPlayer?.chip === 'NDS' ? 'dsVoicePanel' : songPlayer?.chip === 'SID' ? 'sidVoicePanel' : 'operatorInfoPanel');
+  operatorInfoTab.setAttribute('aria-controls', spcView.active ? 'spcVoicePanel' : songPlayer?.watchVoice ? 'vsuVoicePanel' : songPlayer?.chip === 'SCSP' ? 'scspSlotPanel' : songPlayer?.chip === 'SPU' ? 'spuVoicePanel' : songPlayer?.chip === 'NDS' ? 'dsVoicePanel' : songPlayer?.chip === 'GBA' ? 'gbaVoicePanel' : songPlayer?.chip === 'SID' ? 'sidVoicePanel' : 'operatorInfoPanel');
   spcView.setVoiceVisible(spcVoiceVisible);
   if (isOperatorInfo) requestChannelMonitorRender();
   parsedOutputPanel.hidden = tabName !== "parsed-output";

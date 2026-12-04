@@ -101,14 +101,17 @@ export function createTwoSfPlayer({ onChange, onError, connectOutput, captureIdl
 
 	// An AudioBufferSource can finish rendering before the output device plays
 	// its last samples. Keep a small timeline separate from the source nodes.
-	function snapshotAt(session, time) {
-		let frame = -1;
+	function blockAt(session, time) {
 		for (let index = session.timeline.length - 1; index >= 0; index--) {
 			const block = session.timeline[index];
 			if (time < block.start) continue;
-			frame = block.frame + Math.min(block.frames - 1, Math.floor((time - block.start) * RATE));
-			break;
+			return block;
 		}
+	}
+	function snapshotAt(session, time) {
+		const block = blockAt(session, time);
+		if (!block) return null;
+		const frame = block.frame + Math.min(block.frames - 1, Math.floor((time - block.start) * RATE));
 		return session.snapshots.findLast(row => row[0] <= frame) ?? null;
 	}
 
@@ -266,7 +269,7 @@ export function createTwoSfPlayer({ onChange, onError, connectOutput, captureIdl
 		notify();
 	}
 
-	function schedule(session, { left, right, snapshots, ended }) {
+	function schedule(session, { left, right, snapshots, levels, ended }) {
 		const buffer = audio.createBuffer(2, left.length, RATE);
 		buffer.copyToChannel(left, 0);
 		buffer.copyToChannel(right, 1);
@@ -276,8 +279,8 @@ export function createTwoSfPlayer({ onChange, onError, connectOutput, captureIdl
 		const start = Math.max(session.next, audio.currentTime);
 		const block = { node, start, frames: buffer.length };
 		session.nodes.add(block);
-		if (session.monitorSupported) {
-			session.timeline.push({ start, frames: block.frames, frame: session.scheduledFrames });
+		if (levels || session.monitorSupported) {
+			session.timeline.push({ start, frames: block.frames, frame: session.scheduledFrames, levels });
 			if (session.timeline.length > MONITOR_BLOCK_LIMIT) session.timeline.shift();
 			for (let offset = 0; offset < (snapshots?.length ?? 0); offset += TWO_SF_SNAPSHOT_WORDS) {
 				session.snapshots.push(snapshots.subarray(offset, offset + TWO_SF_SNAPSHOT_WORDS));
@@ -379,6 +382,7 @@ export function createTwoSfPlayer({ onChange, onError, connectOutput, captureIdl
 			for (const block of blocks) schedule(session, block);
 			if (paused) {
 				session.phase = 'paused';
+				session.pausedLevels = session.timeline[0]?.levels;
 				session.pausedSnapshot = snapshotAt(session, session.timeline[0]?.start) ?? session.pausedSnapshot;
 			}
 			notify();
@@ -401,7 +405,9 @@ export function createTwoSfPlayer({ onChange, onError, connectOutput, captureIdl
 		notify();
 		try {
 			if (session.phase === 'playing') {
-				const row = snapshotAt(session, monitorTime());
+				const time = monitorTime();
+				session.pausedLevels = blockAt(session, time)?.levels;
+				const row = snapshotAt(session, time);
 				session.pausedSnapshot = withChannelEdits(session, row)?.slice() ?? null;
 				session.phase = 'paused';
 				clearTimeout(session.timer);
@@ -432,6 +438,10 @@ export function createTwoSfPlayer({ onChange, onError, connectOutput, captureIdl
 	}
 
 	return {
+		getLevels() {
+			if (!current) return null;
+			return current.phase === 'paused' ? current.pausedLevels : blockAt(current, monitorTime())?.levels;
+		},
 		getState, getMonitorState, readPausedSample, readLiveWaveform, editChannel, play, togglePause, stop,
 		matches(path, files) { return current?.path === path && current.files === files; },
 		setMuteMask(mask) { muteMask = mask & 0xffff; },

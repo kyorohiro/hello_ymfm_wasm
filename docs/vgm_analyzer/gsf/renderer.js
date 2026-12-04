@@ -9,14 +9,15 @@ export async function openGsfRenderer(path, files, module) {
   }));
   const {rom,tags} = entries ? await assembleTwoSf(path, entries, {gsf:true}) : files;
   if (!module) {
-    const response = await fetch(new URL('./skyemu-gsf.wasm?v=mutes-1', import.meta.url));
+    const response = await fetch(new URL('./skyemu-gsf.wasm?v=levels-1', import.meta.url));
     if (!response.ok) throw new Error('Could not load the GBA audio renderer.');
     module = await WebAssembly.compile(await response.arrayBuffer());
   }
   const core = instantiateSkyEmu(module);
   const image = core.malloc(rom.length);
   const output = core.malloc(2048 * 4);
-  if (!image || !output) throw new Error('Could not allocate GBA cartridge and audio buffers.');
+  const peakBuffer = core.malloc(12 * Float32Array.BYTES_PER_ELEMENT);
+  if (!image || !output || !peakBuffer) throw new Error('Could not allocate GBA cartridge and audio buffers.');
   new Uint8Array(core.memory.buffer, image, rom.length).set(rom);
   if (!core.gsf_open(image, rom.length)) throw new Error('Could not boot this GSF cartridge.');
   const length = parseScspSsfTime(tags.get('length')) || 180;
@@ -24,8 +25,8 @@ export async function openGsfRenderer(path, files, module) {
   const fadeStart = Math.round(length * RATE);
   const totalFrames = Math.round(Math.min(3600, length + fade) * RATE);
   let frame = 0;
-  function render(frames, muteMask) {
-    if (core.gsf_render(output, frames, muteMask) !== frames) throw new Error('GBA driver failed to produce audio.');
+  function render(frames, muteMask, peaks = 0) {
+    if (core.gsf_render(output, frames, muteMask, peaks) !== frames) throw new Error('GBA driver failed to produce audio.');
     frame += frames;
   }
   return {
@@ -38,7 +39,7 @@ export async function openGsfRenderer(path, files, module) {
     process(muteMask = 0) {
       const start = frame;
       const frames = Math.min(2048, totalFrames - frame);
-      render(frames, muteMask);
+      render(frames, muteMask, peakBuffer);
       const pcm = new Int16Array(core.memory.buffer, output, frames * 2);
       const left = new Float32Array(frames), right = new Float32Array(frames);
       for (let i = 0; i < frames; ++i) {
@@ -46,7 +47,8 @@ export async function openGsfRenderer(path, files, module) {
         left[i] = pcm[2*i] * gain / 32768;
         right[i] = pcm[2*i+1] * gain / 32768;
       }
-      return {left,right,ended:frame === totalFrames};
+      const levels = new Float32Array(core.memory.buffer,peakBuffer,12).slice();
+      return {left,right,levels,ended:frame === totalFrames};
     },
   };
 }

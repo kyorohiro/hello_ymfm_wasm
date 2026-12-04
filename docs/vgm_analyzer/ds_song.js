@@ -25,6 +25,7 @@ export function createDsSong(song, {getMaster, update, connectOutput, releaseOut
     chip:gba ? 'GBA' : 'NDS', channelCount:gba ? 6 : 16,
     channelLabels:gba ? ['Pulse 1','Pulse 2','Wave','Noise','Direct Sound A','Direct Sound B'] : undefined,
     setMuteMask(mask) { muteMask = mask & (gba ? 0x3f : 0xffff); player.setMuteMask(muteMask); },
+    readLevels:gba ? player.getLevels : undefined,
     get muteMask() { return muteMask; },
     get wavDuration() { return durationSeconds || null; },
     ...(!gba && {
