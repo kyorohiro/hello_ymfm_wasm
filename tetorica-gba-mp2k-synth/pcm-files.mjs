@@ -323,12 +323,13 @@ export function setupSamples(send) {
     for (const [path,data] of entries) library.set(path,data);
     select(session.selected);
   }
-  function showPlayback({wav,position,stage,level}) {
+  function showPlayback({wav,position,stage,level,playbackRate}) {
     const active=source && wav===name && position!==null;
     const marker=el('playhead');
     marker.hidden=!active;
     if (active) marker.style.left=Math.min(100,100*position/(source.samples.length-1))+'%';
     const value=active ? level : 0;
+    el('voice-rate').textContent=active ? playbackRate : '';
     el('envelope-stage').textContent=active ? stage : 'idle';
     el('envelope-meter').value=value;
     el('envelope-value').textContent=value;

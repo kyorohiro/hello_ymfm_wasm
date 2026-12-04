@@ -159,6 +159,22 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.locator('#playhead').waitFor({state:'hidden'});
     assert.deepEqual(errors,[]);
     console.log('Keyboard and Code show the selected WAV cursor and clear it after release.');
+    await page.locator('#example').selectOption('loop-bass');
+    await page.locator('#run').click();
+    for (const mode of ['Pitched','Fixed']) {
+      for (const note of ['C3','C4']) {
+        await page.waitForFunction(([mode,note])=>
+          document.querySelector('#sample-name').textContent==='demo-loop-bass.wav' &&
+          document.querySelector('#voice-rate').textContent===mode &&
+          !document.querySelector('#playhead').hidden &&
+          [...document.querySelectorAll('.voice.active b')].some(b=>b.textContent.startsWith(note+' ·')),
+          [mode,note]);
+      }
+      await page.waitForFunction(()=>document.querySelector('#envelope-stage').textContent==='release');
+    }
+    await page.waitForFunction(()=>document.querySelector('#status').textContent==='Done');
+    assert.deepEqual(errors,[]);
+    console.log('Loop bass example shows its WAV, both keys and release in each playback mode.');
     console.log('Copied preset JS plays the named WAV after the keyboard switches to Reed.');
   } finally {await browser.close();server.close();}
 }

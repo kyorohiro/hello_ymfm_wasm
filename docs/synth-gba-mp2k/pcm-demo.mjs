@@ -19,6 +19,14 @@ export function demoFiles() {
   const bass='demo-bass.wav', kick='demo-kick.wav', tick='demo-metal-tick.wav';
   const files=new Map();
   files.set(bass,wav(128,8372,i=>76*Math.sin(i*Math.PI/64)+22*Math.sin(i*Math.PI/32)));
+  // A one-second bass sample makes the travel of the read cursor visible.
+  const loopBass='demo-loop-bass.wav';
+  files.set(loopBass,wav(8192,8192,i=>{
+    const phase=2*Math.PI*i/64;
+    return 76*Math.sin(phase)+(12+10*Math.cos(2*Math.PI*i/2048))*Math.sin(2*phase);
+  }));
+  files.set(loopBass+'.json',{version:1,wav:loopBass,rootKey:48,loop:true,loopStart:2048,loopEnd:8192,
+    adsr:{attack:96,decay:224,sustain:160,release:230}});
   files.set(kick,wav(2048,8192,i=>{
     const t=i/8192;
     const cycles=50*t+2.8*(1-Math.exp(-40*t));

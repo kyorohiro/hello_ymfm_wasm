@@ -7,6 +7,9 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
   const actions=['new-cassette','export-cassette','import-cassette'].map(el);
   const defaults={scripts:Object.fromEntries(factoryScripts),example:'bass',selected:'',rate:'224',voices:'8',keyboard:'60'};
   function validate(session) {
+    // Version 1 cassettes made before the loop-bass example omit this script.
+    if (session?.scripts && !Object.hasOwn(session.scripts,'loop-bass'))
+      session.scripts['loop-bass']=factoryScripts.get('loop-bass');
     if (!session || !factoryScripts.has(session.example) || typeof session.selected!=='string' ||
         !['176','224','352'].includes(session.rate) || !['4','8'].includes(session.voices) ||
         !['48','60'].includes(session.keyboard) || [...factoryScripts.keys()].some(k=>typeof session.scripts?.[k]!=='string'))
@@ -64,6 +67,10 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
       else if (dir==='files' && /\.wav$/i.test(name)) entries.set(name,bytes.slice().buffer);
       else if (dir==='files' && /\.json$/i.test(name)) entries.set(name,JSON.parse(decoder.decode(bytes)));
       else throw Error('Unexpected cassette path: '+path);
+    }
+    if (!Object.hasOwn(scripts,'loop-bass') && !entries.has('demo-loop-bass.wav') && !entries.has('demo-loop-bass.wav.json')) {
+      const factory=demoFiles();
+      for (const path of ['demo-loop-bass.wav','demo-loop-bass.wav.json']) entries.set(path,factory.get(path));
     }
     const session={...archive.metadata.mp2k,scripts};validate(session);
     if (!confirm('Replace this project with the imported cassette?')) return;

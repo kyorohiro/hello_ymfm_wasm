@@ -17,7 +17,7 @@
 <div class="envelope-row"><div id="adsr" aria-label="Amplitude envelope" role="group"></div>
 <div class="envelope-readout"><span id="envelope-stage">idle</span>
 <meter id="envelope-meter" aria-label="Envelope level" min="0" max="255" value="0"></meter>
-<span id="envelope-value">0</span></div></div>
+<span id="envelope-value">0</span><span id="voice-rate"></span></div></div>
 <label>Drum pan <input id="drum-pan" type="range" min="0" max="127" value="64"></label> <output id="drum-pan-value" for="drum-pan">64</output>
 <label>Playback rate <select id="playback-rate"><option value="pitched">Pitched</option><option value="fixed">Fixed</option></select></label>
 <label>Root key (MIDI) <input id="root" type="number" min="0" max="127"></label>
@@ -28,7 +28,7 @@
 <button id="copy-preset-js" hidden>Copy preset JS</button></div>
 <textarea id="preset-js" readonly hidden aria-label="Preset JavaScript to copy" rows="5"></textarea></section>
 <section><h2>Keyboard <small id="sample-name">Reed</small></h2><label>Keyboard range <select id="key-base"><option value="48">C3–C4</option><option selected value="60">C4–C5</option></select></label><div id="keys"></div></section>
-<section><h2><label for="code">Code</label></h2><label>Example <select id="example"><option value="bass">Stereo bass</option><option value="playback">Kick · Pitched / Fixed</option><option value="reverb">Kick · reverb comparison</option><option value="tail">Bass · pseudo echo</option><option value="split">Bass / bell split</option><option value="kit">Two-key drum kit</option><option value="boundary">Voice allocation · Release / Idle</option><option value="voices">Voice priority · 4 vs 8</option></select></label>
+<section><h2><label for="code">Code</label></h2><label>Example <select id="example"><option value="bass">Stereo bass</option><option value="loop-bass">Loop bass · Pitched / Fixed</option><option value="playback">Kick · Pitched / Fixed</option><option value="reverb">Kick · reverb comparison</option><option value="tail">Bass · pseudo echo</option><option value="split">Bass / bell split</option><option value="kit">Two-key drum kit</option><option value="boundary">Voice allocation · Release / Idle</option><option value="voices">Voice priority · 4 vs 8</option></select></label>
 <textarea id="code" spellcheck="false">const pcm = await useSoundChip("mp2k");
 pcm.setPreset(CH2, "/demo-bass.wav.json");
 pcm.setPreset(CH3, "/demo-kick.wav.json");
@@ -48,6 +48,23 @@ for (let step = 0; step &lt; 32; step++) {
   await sleep(0.1);
 }
 pcm.noteOff(CH2);</textarea>
+<template id="loop-bass-code">const pcm = await useSoundChip("mp2k");
+pcm.setVolume(CH1, 105);
+pcm.setPan(CH1, 64);
+pcm.setPitchBend(CH1, 0);
+pcm.setPseudoEcho(CH1, 0, 0);
+pcm.setReverb(0);
+for (const playbackRate of ["pitched", "fixed"]) {
+  pcm.setPreset(CH1, "/demo-loop-bass.wav.json", {playbackRate, show: true});
+  // Compare C3 and C4. Watch the cursor keep looping during release.
+  await pcm.scheduleNotes([
+    {frame: 0, track: CH1, note: "C3"},
+    {frame: 45, track: CH1, note: "C3", off: true},
+    {frame: 98, track: CH1, note: "C4"},
+    {frame: 175, track: CH1, note: "C4", off: true}
+  ]);
+  await sleep(0.85);
+}</template>
 <template id="playback-code">const pcm = await useSoundChip("mp2k");
 pcm.setReverb(0);
 pcm.setVolume(CH3, 110);

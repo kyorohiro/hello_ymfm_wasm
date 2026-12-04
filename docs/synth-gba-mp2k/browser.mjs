@@ -89,7 +89,7 @@ function client(node,audition=false) {
     setBendRange(track,value) {setControl(track,'bendRange',value);},
     setPitchBend(track,value) {setControl(track,'bend',value);},
     setPan(track,value) {setControl(track,'pan',value);},
-    setPreset(track,path,{playbackRate,release}={}) {
+    setPreset(track,path,{playbackRate,release,show=false}={}) {
       if (!Number.isInteger(track)||track<0||track>15) throw Error('Expected CH1 through CH16');
       const sample=path===null ? null : files.resolvePreset(path);
       if (playbackRate!==undefined) {
@@ -99,6 +99,10 @@ function client(node,audition=false) {
       const preset = sample && {...sample};
       if (release!==undefined) preset.adsr = {...sample.adsr,release};
       if (playbackRate!==undefined) preset.playbackRate = playbackRate;
+      if (show) {
+        const selected=sample?.wav ?? path?.replace(/^\//,'') ?? '';
+        if (files.selected()!==selected) files.select(selected);
+      }
       node.port.postMessage({type:'trackSample',track,sample:preset});
     },
     noteOn(track,note,{priority=8,velocity=100}={}) {
@@ -217,7 +221,7 @@ function stop() {
 }
 const example=el('example');
 let selectedExample=example.value;
-const drafts=new Map([['boundary',el('boundary-code').content.textContent.trim()],['playback',el('playback-code').content.textContent.trim()],['tail',el('tail-code').content.textContent.trim()],['reverb',el('reverb-code').content.textContent.trim()],['voices',el('voices-code').content.textContent.trim()],['kit',el('kit-code').content.textContent.trim()],['split',el('split-code').content.textContent.trim()]]);
+const drafts=new Map([['loop-bass',el('loop-bass-code').content.textContent.trim()],['boundary',el('boundary-code').content.textContent.trim()],['playback',el('playback-code').content.textContent.trim()],['tail',el('tail-code').content.textContent.trim()],['reverb',el('reverb-code').content.textContent.trim()],['voices',el('voices-code').content.textContent.trim()],['kit',el('kit-code').content.textContent.trim()],['split',el('split-code').content.textContent.trim()]]);
 example.onchange=()=>{
   if (session) stop();
   drafts.set(selectedExample,el('code').value);
