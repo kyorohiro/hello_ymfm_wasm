@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {waveAdsr} from './pcm-wave.mjs';
 import {squareFrequency,SquareEnvelope} from './pcm-square.mjs';
 import {defaultAdsr} from './pcm-envelope.mjs';
 import {PcmChannel} from './pcm-channel.mjs';
@@ -113,7 +114,7 @@ export class Mp2kInstrument {
           const index=e.sample.type==='wave' ? 2 : e.sample.type==='square1' ? 0 : 1;
           const held=this.psgVoices[index];
           if (held && held.env.stage!=='release' && (held.priority>e.priority || (held.priority===e.priority && held.track<e.track))) continue;
-          this.psgVoices[index]={...e,hz:squareFrequency(e.key)/(index===2?2:1),points:e.sample.points,sweep:index===0 ? e.sample.sweep ?? 0 : 0,duty:e.sample.duty,env:new SquareEnvelope(e.sample.adsr)};
+          this.psgVoices[index]={...e,hz:squareFrequency(e.key)/(index===2?2:1),points:e.sample.points,sweep:index===0 ? e.sample.sweep ?? 0 : 0,duty:e.sample.duty,env:new SquareEnvelope(e.sample.adsr ?? (index===2 ? waveAdsr : undefined))};
           changedSquares|=1<<index;
           this.lastTrack=e.track;
           this.attackOrder++;
@@ -220,8 +221,8 @@ export class Mp2kInstrument {
         const states=index===0 ? squareStates : index===1 ? square2States : waveStates;
         if (!states) continue;
         const v=this.psgVoices[index];
-        if (v && (v.output?.register!==v.env.register || v.output?.duty!==v.duty))
-          v.output={id:v.id,points:v.points,sweep:v.sweep,hz:v.hz,duty:v.duty,track:v.track,velocity:v.velocity,register:v.env.register};
+        if (v && (v.output?.register!==v.env.register || v.output?.duty!==v.duty || (index===2 && v.output.waveLevel!==v.env.level)))
+          v.output={id:v.id,waveLevel:index===2 ? v.env.level : undefined,points:v.points,sweep:v.sweep,hz:v.hz,duty:v.duty,track:v.track,velocity:v.velocity,register:v.env.register};
         states.fill(v?.output,start,start+count);
       }
       const right = this.voiceA.subarray(0,count);

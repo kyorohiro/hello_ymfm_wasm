@@ -18,9 +18,11 @@ static unsigned track_priorities[3];
 static int tail_volume = -1, tail_length;
 static int master = -1;
 static int trace_modulation, scan_song, trace_square;
-static unsigned position;
+static unsigned position,wave_lookup,wave_value;
+static int scan_wave;
 static void record_square_output(float sample,unsigned rate,int level,int frequency,int level2) {
     if (!trace_square) return;
+    if (scan_wave) {position++;return;}
     static int previous,last_level=-1;
     static int last_frequency=-1;
     if (frequency!=last_frequency) printf("%u,F,%u,%d\n",position,rate,frequency);
@@ -35,14 +37,27 @@ static void record_square_output(float sample,unsigned rate,int level,int freque
     last_level2=level2;
     position++;
 }
-static void record_wave_sample(int active,int value) {
-    static int last=-2;
+static void record_wave_sample(int active,int value,int output) {
+    static int last=-2,last_output=99;
     if (trace_square!=3) return;
+    if (scan_wave) {
+        static int found_output;
+        if (!found_output && active && output) {
+            printf("%u,A,0,%d\n",position,output);
+            found_output=1;
+        }
+        return;
+    }
     if (!active) value=-1;
+    if (output!=last_output) printf("%u,O,0,%d\n",position-1,output);
+    last_output=output;
     if (value!=last) printf("%u,N,0,%d\n",position-1,value);
     last=value;
 }
 static void record_square(uint64_t clock,uint32_t addr,uint8_t data) {
+    if (trace_square==3 && addr==0x04000073)
+        printf("%llu,L,%u,%u,%u\n",(unsigned long long)clock,wave_lookup,wave_value,data);
+    if (scan_wave) return;
     if (trace_square==3 && ((addr>=0x04000070 && addr<=0x04000075) || (addr>=0x04000090 && addr<=0x0400009f)))
         printf("%llu,W,%u,%u\n",(unsigned long long)clock,addr-0x04000000,data);
     if (trace_square && addr==0x04000065 && (data&128))
@@ -77,6 +92,9 @@ static struct lookup_read recent[16];
 static unsigned read_count;
 
 static void record_lookup(uint32_t address,uint32_t value,unsigned width) {
+    if (trace_square==3 && width==1 && address>=0x08000000 && address<0x0a000000) {
+        wave_lookup=address;wave_value=value;
+    }
     if (!trace_lookup) return;
     // Limit the trace to the two data tables identified in the baseline runs.
     uint32_t key_base=info_offset==0x1650 ? 0x08743a4c : 0x08117a74;
@@ -260,6 +278,8 @@ int main(int argc, char **argv) {
     size_t size = fread(rom, 1, capacity, stdin);
     if (ferror(stdin) || fgetc(stdin) != EOF || !gsf_open(rom, size)) return 2;
     trace_square=argc==3 ? (strcmp(argv[2],"wave")==0 ? 3 : strcmp(argv[2],"square2")==0 ? 2 : strcmp(argv[2],"square1")==0) : 0;
+    scan_wave=argc==3 && strcmp(argv[2],"scan-wave")==0;
+    if (scan_wave) trace_square=3;
     scan_song=argc==3 && strcmp(argv[2],"scan-song")==0;
     if (scan_song) {
         int16_t drain[4096];

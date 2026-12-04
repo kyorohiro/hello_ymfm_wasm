@@ -44,7 +44,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const second = hash===guiltyHash;
   const ace=hash===aceHash;
   const shortLoop=/^short-loop-(1|2|3)-(67|72|79)(?:-(512|1024|2048|4096|8192|13379))?$/.exec(mode);
-  const waveMode=/^wave-(switch|repeat|duet)$/.exec(mode);
+  const waveMode=/^wave-(switch|repeat|duet|env-([0-7])-([0-7])-(1[0-5]|[0-9])-([0-7])-(short|long|again)(-marker)?)$/.exec(mode);
   const square=/^square[12]-([0-9]{1,3})-([0-3])(?:-(first|second|together|switch|duet)|-env-([0-7])-([0-7])-(1[0-5]|[0-9])-([0-7])-(short|long|again)|-sweep-([0-9]{1,3}))?$/.exec(mode);
   const tremolo=/^tremolo-(0|1)-(0|16)-(0|64)-(95|127)-(17|64|127)$/.exec(mode);
   const lfo=/^lfo-(0|8|16)-(0|4|8)-(0|1|4)(?:-(gap|overlap|repeat))?$/.exec(mode);
@@ -274,6 +274,17 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
       rom.set([0xbd,1,0xbe,127,0xbf,64,0x84,0xcf,48,127,0x88,0xce,48,0xb0,0xb1],base+272);
       rom.set([0x88,0xce,60,0xb0,0xb1],base+73);
     }
+  }
+  if (waveMode?.[7]) {
+    // Controlled input in the local capture copy only. Test the lookup causally.
+    const level15=second ? 0x743c2f : 0x117c57;
+    if (rom[level15]!==0) throw Error('Unexpected reference Wave volume entry');
+    rom[level15]=0x20;
+  }
+  if (waveMode?.[2]) {
+    rom.set(waveMode.slice(2,6).map(Number),base+40);
+    rom.set([waveMode[6]==='short'?0x88:0xb0,0xce,60,
+      ...(waveMode[6]==='again'?[0x83,0xcf,60,127]:[]),0xb0,0xb0,0xb1],base+73);
   }
   return rom;
 }

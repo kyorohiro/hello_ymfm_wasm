@@ -276,9 +276,16 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.keyboard.up('a');
     await page.waitForFunction(()=>document.querySelector('#square-state').textContent==='Idle');
     assert.notEqual(await drawing(),stairs);
+    await tab('adsr');
+    assert.equal(await page.locator('#sq-sustain').inputValue(),'8');
+    await page.locator('#sq-release').fill('3');
     await page.keyboard.down('a');
+    await page.waitForFunction(()=>document.querySelector('#square-env-state').textContent.includes('0x40'));
+    await page.locator('#sq-sustain').fill('5');
+    await page.waitForFunction(()=>document.querySelector('#square-env-state').textContent.includes('0x60'));
     await page.waitForFunction(()=>window.squarePeak>0);
     await page.keyboard.up('a');
+    await page.waitForFunction(()=>document.querySelector('#square-env-state').textContent.startsWith('release'));
     await tab('group');
     await page.locator('#group-pcm').click();
     assert.equal(await page.locator('#sample-name').textContent(),'demo-bell.wav');
