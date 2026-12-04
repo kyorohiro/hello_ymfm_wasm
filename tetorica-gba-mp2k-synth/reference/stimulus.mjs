@@ -43,13 +43,13 @@ function echoSettings(mode) {
 export function stimulus(source, hash, voices, mode = 'fixed') {
   const second = hash===guiltyHash;
   const ace=hash===aceHash;
-  const shortLoop=/^short-loop-(1|2|3)-(67|72|79)$/.exec(mode);
+  const shortLoop=/^short-loop-(1|2|3)-(67|72|79)(?:-(512|1024|2048|4096|8192|13379))?$/.exec(mode);
   const extraSweep=(second || ace) && /^sweep-(?:up-)?\d+(?:-\d+)?$/.test(mode);
   if ((hash!==titleHash && !extraSweep && !(second && shortLoop) && !(second && mode==='tail-48-24')) || ![1,2,3].includes(voices))
     throw Error('Unsupported stimulus or driver image');
   if (mode.startsWith('players-')) return twoPlayers(source,mode);
   const sweep = /^sweep-(?:up-)?(3[3-9]|40|48|60|67|72)(?:-(\d+))?$/.exec(mode);
-  const rawRate=sweep?.[2]===undefined ? 13379*1024 : Number(sweep[2]);
+  const rawRate=shortLoop ? Number(shortLoop[3] ?? 13379)*1024 : Number(sweep?.[2] ?? 13379*1024);
   if (!Number.isInteger(rawRate) || rawRate<1 || rawRate>0xffffffff) throw Error('Invalid sample rate header');
   const alternateRate = /^f(176|352|304|448)-/.exec(mode);
   if (alternateRate) mode = mode.slice(5);

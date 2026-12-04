@@ -28,6 +28,10 @@ with tempfile.TemporaryDirectory() as tmp:
         if text.count(anchor) != 1:
             raise ValueError('SkyEmu FIFO instrumentation point changed')
         text = text.replace(anchor, anchor + '\n' + event)
+    anchor = 'return gba_read8((gba_t*)user_data,address);'
+    if text.count(anchor) != 1:
+        raise ValueError('SkyEmu CPU byte read instrumentation point changed')
+    text = text.replace(anchor, 'record_sample_read(address); ' + anchor)
     header.write_text(text)
     subprocess.run(['cc', '-std=gnu11', '-O2', '-w', '-fwrapv', '-fno-strict-aliasing', '-I', tmp,
                     str(here / 'probe.c'), '-lm', '-o', str(out)], check=True)

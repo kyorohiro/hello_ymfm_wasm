@@ -33,7 +33,7 @@ export function createSampleVoice(bytes, loopStart, frequency, rateCoefficient, 
       throw new RangeError('Invalid phase increment');
     }
     rateCoefficient = coefficient;
-    step = increment;
+    step = increment >>> 0;
   }
   let index = 0;
   let phase = 0;
@@ -42,10 +42,11 @@ export function createSampleVoice(bytes, loopStart, frequency, rateCoefficient, 
   function nextSample() {
     if (index >= length) return 0;
     const first = bytes[index];
-    const sample = first + Math.floor((bytes[index + 1] - first) * phase / phaseUnit);
-    phase += step;
-    index += Math.floor(phase / phaseUnit);
-    phase %= phaseUnit;
+    const sample = first + (Math.imul(bytes[index + 1] - first, phase) >> 23);
+    const advanced = (phase + step) >>> 0;
+    index += advanced >>> 23;
+    // The mixer clears bits 23–29 and carries bits 30–31 into the next sample.
+    phase = advanced & 0xc07fffff;
     if (loopStart !== null && index >= length) index = loopStart + (index - length) % (length - loopStart);
     return sample;
   }

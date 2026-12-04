@@ -195,12 +195,51 @@ for(const [archive,track,length,start,coefficient] of [
     const firstMismatch=unusual ? start+(key===79?2:4)*length+1 : -1;
     assert.deepEqual(compareFifo(hz),[firstMismatch,firstMismatch],track+' model FIFO, key '+key+' loop '+loop);
     if(unusual) {
-      const residual=loop===3 ? firstMismatch : -1;
-      assert.deepEqual(compareFifo(observed),[residual,residual],track+' measured pitch FIFO, key '+key+' loop '+loop);
+      assert.deepEqual(compareFifo(observed),[-1,-1],track+' measured pitch FIFO, key '+key+' loop '+loop);
     }
   }
 }
 console.log('Short loops: 18 traces checked including six Guilty Gear high-bend divergences.');
+
+// Examine actual ROM fetches on the first anomalous bend update. At these
+// speeds the driver reads a new pair for every output sample.
+for(const key of [72,79]) for(const rate of [512,1024,2048,4096,8192,13379]) {
+  const t=captureTrace(guilty,dealer,1,'short-loop-3-'+key+'-'+rate,12);
+  const bends=[0,32,63,-17,0], critical=key===72 ? 4 : 2;
+  const frequency=bends.map((bend,i)=>i===2 || (key===79 && i===1) ? rate*512 : keyFrequency(rate*1024,key,60,bend,12));
+  assert.deepEqual(t.pitch,frequency.filter((v,i)=>!i || frequency[i-1]!==v));
+  const reads=t.sampleReads;
+  const entries=reads.flatMap((r,i)=>r[3] ? [i] : []);
+  const start=entries[critical];
+  assert.ok(start!==undefined && entries[critical+1]-start>=96*2);
+  const wave=Int8Array.from([...loopWave,99]);
+  const read=createSampleVoice(wave,4,frequency[0],1463);
+  const channel=new PcmChannel(read,{attack:255,decay:255,sustain:255,release:128},{volume:127,pan:64});
+  const a=new Int8Array(t.A.length),b=new Int8Array(a.length);
+  let index=0,phase=0;
+  for(let frame=0,pos=224;pos<a.length;frame++,pos+=96) {
+    const hz=frequency[Math.min(4,Math.floor(frame/2))];
+    read.setFrequency(hz);
+    channel.advanceFrame();
+    channel.renderInto(a.subarray(pos,pos+96),b.subarray(pos,pos+96));
+    if(frame>critical) continue;
+    for(let j=0;j<96;j++) {
+      const step=(hz*1463)>>>0;
+      if(frame===critical) {
+        for(let neighbor=0;neighbor<=1;neighbor++) {
+          const [offset,accumulator,increment]=reads[start+2*j+neighbor];
+          assert.deepEqual([offset,accumulator,increment],[index+neighbor,phase,step]);
+        }
+      }
+      const advance=(phase+step)>>>0;
+      index+=advance>>>23;
+      if(index>=7) index=4+(index-7)%3;
+      phase=(advance & 0xc07fffff)>>>0;
+    }
+  }
+  assert.deepEqual(a,bytes(t,'A'));assert.deepEqual(b,bytes(t,'B'));
+}
+console.log('Guilty Gear cursor: six sample rates at two keys match ROM addresses, accumulator and FIFO.');
 
 for(let rotation=0;rotation<3;rotation++) for(const reverse of [0,1]) {
   const t=run('players-bg-first-trio-'+rotation+'-'+reverse);

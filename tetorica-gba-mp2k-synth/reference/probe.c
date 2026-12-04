@@ -3,6 +3,9 @@
 #include <stdio.h>
 
 static void observe_voice(uint64_t clock);
+static void record_sample_read(uint32_t address);
+static uint32_t sample_address;
+static int trace_cursor;
 static int trace_voice, trace_pitch;
 static int trace_slots, trace_players;
 static unsigned info_offset=0x54a0, track_offset=8;
@@ -20,6 +23,16 @@ static void record_event(uint64_t clock, char op, int fifo, int8_t value) {
 
 #include "../../scripts/gba-gsf/skyemu_gsf.c"
 #undef fprintf
+
+
+static void record_sample_read(uint32_t address) {
+    if (!trace_cursor || address < sample_address || address-sample_address>7) return;
+    static uint32_t entry_pc;
+    uint32_t pc=arm7_reg_read(&gba.cpu,15);
+    if (!entry_pc) entry_pc=pc;
+    fprintf(stdout,"%llu,P,%u,%u,%u,%d\n",(unsigned long long)gba.rtc.total_clocks_ticked,
+            address-sample_address,arm7_reg_read(&gba.cpu,14),arm7_reg_read(&gba.cpu,4),pc==entry_pc);
+}
 
 // Snapshot CH1 at FIFO writes for the fingerprinted Klonoa experiment.
 static void observe_voice(uint64_t clock) {
@@ -125,9 +138,15 @@ int main(int argc, char **argv) {
         long value = strtol(argv[3], &tail, 10);
         if (*tail || value < 0 || value > 15) return 1;
         master = (int)value;
+    } else if (argc==4 && strcmp(argv[2],"cursor")==0) {
+        char *end;
+        unsigned long base=strtoul(argv[3],&end,10);
+        if (*end || base<0x08000000 || base>0x09fffff8) return 1;
+        sample_address=(uint32_t)base;
+        trace_cursor=1;
     } else if (argc != 2 && argc != 3) return 1;
     live_reverb = argc == 3 && strcmp(argv[2], "live-reverb") == 0;
-    trace_pitch = argc==3 && strcmp(argv[2],"pitch")==0;
+    trace_pitch = trace_cursor || (argc==3 && strcmp(argv[2],"pitch")==0);
     trace_voice = trace_pitch || tail_volume >= 0 || live_reverb || trace_slots || master >= 0 || (argc == 3 && strcmp(argv[2], "voice") == 0);
     char *end;
     long blocks = strtol(argv[1], &end, 10);

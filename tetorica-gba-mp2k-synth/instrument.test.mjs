@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createSampleVoice} from './pcm-voice.mjs';
 import {Mp2kInstrument} from './instrument.mjs';
 
 test('FIFO and allocation are independent of host block size', () => {
@@ -155,4 +156,16 @@ test('held keyboard WAV follows loop and envelope edits while Code retains its v
   chip.noteOff(1);
   chip.advance();
   assert.equal(chip.slots[0],null);
+});
+
+
+test('three-sample loop keeps the observed high phase bits on a large frequency change',()=>{
+  const read=createSampleVoice(Int8Array.of(-110,77,53,-91,118,7,-73,99),4,26758,1463);
+  for(const hz of [26758,37841]) {
+    read.setFrequency(hz);
+    for(let i=0;i<192;i++) read();
+  }
+  read.setFrequency(6850048);
+  // Right FIFO at offsets 608–610 in the synthetic Guilty Gear stimulus.
+  assert.deepEqual(Int8Array.from({length:3},()=>(read()*125)>>8),Int8Array.of(-26,-28,-99));
 });
