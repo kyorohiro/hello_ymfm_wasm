@@ -46,6 +46,9 @@ async function startAudio() {
   const resumed = audio.resume();
   if (!ready) ready = audio.audioWorklet.addModule(new URL('./worklet.mjs',import.meta.url)).then(()=>{
     const node = new AudioWorkletNode(audio,'tetorica-mp2k',{numberOfInputs:0,outputChannelCount:[2]});
+    node.port.addEventListener('message',({data})=>{
+      if (node===audioNode && data.type==='playhead') files.showPosition(data.wav,data.position);
+    });
     node.port.onmessage = ({data}) => Array.isArray(data) && data.forEach((voice,i)=>{
       indicators[i].className='voice'+(voice ? voice[1]==='release' ? ' release' : ' active' : '');
       indicators[i].lastChild.textContent=voice ? noteName(voice[0])+' · CH'+(voice[2]+1)+' · '+voice[3] : '—';

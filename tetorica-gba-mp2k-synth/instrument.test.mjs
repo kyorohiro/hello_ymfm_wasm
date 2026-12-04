@@ -169,3 +169,20 @@ test('three-sample loop keeps the observed high phase bits on a large frequency 
   // Right FIFO at offsets 608–610 in the synthetic Guilty Gear stimulus.
   assert.deepEqual(Int8Array.from({length:3},()=>(read()*125)>>8),Int8Array.of(-26,-28,-99));
 });
+
+test('WAV read position follows key pitch, fixed playback and loop wrap',()=>{
+  function position(playbackRate,key,count) {
+    const chip=new Mp2kInstrument();
+    chip.sample={samples:new Int8Array(401),rate:8192,rootKey:60,
+      playbackRate,loop:true,loopStart:37,loopEnd:200,adsr:{attack:255,decay:255,sustain:255,release:128}};
+    chip.noteOn(1,0,key);
+    chip.render(new Int8Array(count),new Int8Array(count));
+    return chip.slots[0].channel.readSample.position;
+  }
+  assert.equal(position('pitched',60,100),61);
+  assert.equal(position('pitched',72,100),122);
+  for (const key of [60,72]) {
+    assert.equal(position('fixed',key,100),100);
+    assert.equal(position('fixed',key,200),37);
+  }
+});

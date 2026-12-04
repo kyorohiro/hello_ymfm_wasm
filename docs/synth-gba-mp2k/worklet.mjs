@@ -9,6 +9,8 @@ class Mp2kProcessor extends AudioWorkletProcessor {
     this.b = new Int8Array(0);
     this.right = this.left = 0;
     this.nextStatus = 0;
+    this.nextPosition = 0;
+    this.positionVisible = false;
     this.lastStatus = '';
     this.port.onmessage = ({data:e}) => {
       if (e.type === 'schedule') {
@@ -84,6 +86,18 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       }
       left[i] = this.left;
       right[i] = this.right;
+    }
+    if (currentFrame >= this.nextPosition) {
+      this.nextPosition = currentFrame + sampleRate/20;
+      const wav=this.chip.sample?.wav;
+      let newest;
+      if (wav) for (const voice of this.chip.slots) {
+        if (voice?.sample?.wav===wav && (!newest || voice.order>newest.order)) newest=voice;
+      }
+      if (newest || this.positionVisible) {
+        this.port.postMessage({type:'playhead',wav,position:newest?.channel.readSample.position ?? null});
+      }
+      this.positionVisible=!!newest;
     }
     if (currentFrame >= this.nextStatus) {
       this.nextStatus = currentFrame + sampleRate/40;

@@ -52,6 +52,7 @@ export function createSampleVoice(bytes, loopStart, frequency, rateCoefficient, 
   }
   nextSample.setLoop = setLoop;
   nextSample.setFrequency = setFrequency;
+  Object.defineProperty(nextSample, 'position', {get: () => index});
   Object.defineProperty(nextSample, 'finished', {get: () => index >= length});
   return nextSample;
 }

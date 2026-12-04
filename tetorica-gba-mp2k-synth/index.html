@@ -12,7 +12,7 @@
 <label>Import WAV or preset JSON <input id="import" type="file" multiple accept=".wav,.json"></label>
 <div id="files"></div><output id="file-status" aria-live="polite"></output>
 <div id="sample-editor" hidden>
-<canvas id="wave" width="900" height="100" aria-label="Sample waveform and draggable loop boundaries"></canvas>
+<div class="wave-view"><canvas id="wave" width="900" height="100" aria-label="Sample waveform and draggable loop boundaries"></canvas><span id="playhead" aria-hidden="true" hidden></span></div>
 <small>Drag the start or end of the loop on the waveform.</small>
 <div id="adsr" aria-label="Amplitude envelope" role="group"></div>
 <label>Drum pan <input id="drum-pan" type="range" min="0" max="127" value="64"></label> <output id="drum-pan-value" for="drum-pan">64</output>

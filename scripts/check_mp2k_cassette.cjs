@@ -127,6 +127,21 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.waitForFunction(name=>[...document.querySelectorAll('.voice.active b')].some(b=>b.textContent.includes(name)),sampleName);
     await page.waitForFunction(()=>document.querySelector('#status').textContent==='Done');
     assert.deepEqual(errors,[]);
+    assert.equal(await page.locator('#playhead').isVisible(),false);
+    await page.getByRole('button',{name:sampleName,exact:true}).click();
+    await page.locator('#loop').check();
+    await page.getByRole('button',{name:sampleName,exact:true}).focus();
+    await page.keyboard.down('a');
+    await page.locator('#playhead').waitFor({state:'visible'});
+    const left=await page.locator('#playhead').evaluate(el=>el.style.left);
+    await page.waitForFunction(first=>document.querySelector('#playhead').style.left!==first,left);
+    await page.keyboard.up('a');
+    await page.locator('#playhead').waitFor({state:'hidden'});
+    await page.locator('#run').click();
+    await page.locator('#playhead').waitFor({state:'visible'});
+    await page.locator('#playhead').waitFor({state:'hidden'});
+    assert.deepEqual(errors,[]);
+    console.log('Keyboard and Code show the selected WAV cursor and clear it after release.');
     console.log('Copied preset JS plays the named WAV after the keyboard switches to Reed.');
   } finally {await browser.close();server.close();}
 }

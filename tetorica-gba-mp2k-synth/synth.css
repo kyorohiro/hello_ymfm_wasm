@@ -9,7 +9,9 @@ textarea{width:100%;height:12em;resize:vertical;background:#282433;color:#f3eee4
 @media(max-width:620px){#voices{grid-template-columns:repeat(4,minmax(0,1fr))}section{padding:12px}}
 #files {display:flex;gap:.35rem;flex-wrap:wrap;margin:.45rem 0}
 #files button[aria-pressed=true] {outline:2px solid currentColor}
-#wave {display:block;width:100%;height:6rem;background:#252641;touch-action:none;margin:.6rem 0;cursor:crosshair}
+.wave-view {position:relative;margin:.6rem 0}
+#playhead {position:absolute;top:0;bottom:0;width:2px;background:white;box-shadow:0 0 2px #252641;pointer-events:none}
+#wave {display:block;width:100%;height:6rem;background:#252641;touch-action:none;cursor:crosshair}
 #sample-editor label {display:inline-block;margin:.2rem .5rem .2rem 0}
 #sample-editor input[type=number] {width:6em}
 #adsr {display:flex;flex-wrap:wrap;gap:.45rem;margin:.5rem 0}

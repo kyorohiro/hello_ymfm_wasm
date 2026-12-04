@@ -104,6 +104,7 @@ export function setupSamples(send) {
     const item=library.get(path);
     selectedMapping=isMapping(item) ? resolvePreset(path) : null;
     const decoded=item instanceof ArrayBuffer ? decodeWav(item) : null;
+    el('playhead').hidden=true;
     name=path; source=decoded;
     el('sample-name').textContent=name || 'Reed';
     el('sample-editor').hidden=!source;
@@ -322,7 +323,16 @@ export function setupSamples(send) {
     for (const [path,data] of entries) library.set(path,data);
     select(session.selected);
   }
-  return {current,resolvePreset,ready,replace,select,
+  function showPosition(wav,position) {
+    const marker=el('playhead');
+    if (!source || wav!==name || position===null) {
+      marker.hidden=true;
+      return;
+    }
+    marker.style.left=Math.min(100,100*position/(source.samples.length-1))+'%';
+    marker.hidden=false;
+  }
+  return {current,resolvePreset,ready,replace,select,showPosition,
     entries:()=>library.entries(),selected:()=>name,session:()=>savedSession};
 
 }
