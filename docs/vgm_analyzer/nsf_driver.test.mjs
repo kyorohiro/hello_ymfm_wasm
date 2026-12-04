@@ -6,6 +6,10 @@ import {captureNsf, readNsfHeader} from './nsf/driver.js';
 import {Ym2612VGM} from '../js/ym2612vgm.js';
 import {NesApuAudioEngine} from '../js/nesapuaudioengine.js';
 
+import {applyPlaybackMutes, createPlaybackEngine, createPlaybackPlayer, selectPlaybackConfiguration} from './playback_core.js';
+import {createDmcWaveCursor} from './nes_voice_view.js';
+import {renderVgmToWav} from './vgm_wav.js';
+
 const module=new WebAssembly.Module(readFileSync(new URL('./nsf/driver.wasm',import.meta.url)));
 function bankedSong(){
   const bytes=new Uint8Array(128+9*4096);
@@ -50,4 +54,36 @@ test('NSF rejects PAL-only, expansion audio, invalid subtunes and a stalled driv
   assert.throws(()=>captureNsf(module,bytes,3,1),/subtune/);
   bytes.set([0x4c,0x00,0x80],128);
   assert.throws(()=>captureNsf(module,bytes,1,1),/INIT/);
+});
+
+test('CH5 solo preserves the banked NSF sample and CH5 mute removes it from WAV', async () => {
+  // The only difference between the two performances is the DPCM sample in bank 8.
+  const capture = pattern => {
+    const song = bankedSong();
+    song.fill(pattern, 128 + 8 * 4096);
+    return captureNsf(module, song, 2, 0.08).buffer;
+  };
+  const first = capture(0xf0);
+  const second = capture(0xff);
+  const wave = buffer => createDmcWaveCursor(buffer).read(3000).ring.slice(1000, 3000);
+  assert.notDeepEqual(wave(first), wave(second), 'SoundChip history follows the selected sample');
+
+  async function wav(buffer, muted) {
+    const vgm = new Ym2612VGM(buffer);
+    const engine = await createPlaybackEngine(vgm);
+    try {
+      const player = createPlaybackPlayer(engine, buffer);
+      applyPlaybackMutes(engine, selectPlaybackConfiguration(vgm), muted);
+      player.play();
+      const {bytes} = await renderVgmToWav(player, {startSeconds: 0.03, maxSeconds: 0.04, blockFrames: 256});
+      assert.equal(bytes.length, 44 + 1764 * 4);
+      return bytes.subarray(44);
+    } finally {
+      engine.dispose();
+    }
+  }
+
+  const solo = [1, 2, 3, 4].map(ch => 'nes-ch-' + ch);
+  assert.notDeepEqual(await wav(first, solo), await wav(second, solo));
+  assert.deepEqual(await wav(first, ['nes-ch-5']), await wav(second, ['nes-ch-5']));
 });
