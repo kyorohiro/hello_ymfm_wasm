@@ -6,7 +6,7 @@
 <link rel="stylesheet" href="./synth.css">
 <main>
 <header><h1>Tetorica <strong>GBA MP2K</strong> Synth</h1><details><summary>Setting</summary><label>PCM output rate <select id="output-rate"><option value="176">10.51 kHz</option><option value="224" selected>13.38 kHz</option><option value="352">21.02 kHz</option></select></label> <label>PCM voices <select id="voice-limit"><option>4</option><option selected>8</option></select></label></details></header>
-<section><h2>PCM voices</h2><div id="voices"></div></section>
+<section><h2>PCM voices</h2><div id="voices"></div><output id="allocation-result" aria-live="polite"></output></section>
 <section><h2>Files</h2>
 <label>Import WAV or preset JSON <input id="import" type="file" multiple accept=".wav,.json"></label>
 <div id="files"></div><output id="file-status" aria-live="polite"></output>
@@ -20,7 +20,7 @@
 <label>Loop start (sample) <input id="start" type="number" min="0"></label>
 </div><p id="kit-keys" hidden></p><button id="export" hidden>Export preset JSON</button></section>
 <section><h2>Keyboard <small id="sample-name">Reed</small></h2><label>Keyboard range <select id="key-base"><option value="48">C3–C4</option><option selected value="60">C4–C5</option></select></label><div id="keys"></div></section>
-<section><h2><label for="code">Code</label></h2><label>Example <select id="example"><option value="bass">Stereo bass</option><option value="playback">Kick · Pitched / Fixed</option><option value="reverb">Kick · reverb comparison</option><option value="tail">Bass · pseudo echo</option><option value="split">Bass / bell split</option><option value="kit">Two-key drum kit</option><option value="voices">Voice priority · 4 vs 8</option></select></label>
+<section><h2><label for="code">Code</label></h2><label>Example <select id="example"><option value="bass">Stereo bass</option><option value="playback">Kick · Pitched / Fixed</option><option value="reverb">Kick · reverb comparison</option><option value="tail">Bass · pseudo echo</option><option value="split">Bass / bell split</option><option value="kit">Two-key drum kit</option><option value="boundary">Voice allocation · Release / Idle</option><option value="voices">Voice priority · 4 vs 8</option></select></label>
 <textarea id="code" spellcheck="false">const pcm = await useSoundChip("mp2k");
 pcm.setPreset(CH2, "/demo-bass.wav.json");
 pcm.setPreset(CH3, "/demo-kick.wav.json");
@@ -69,6 +69,35 @@ for (const note of ["C4", "D4", "D4", "C4"]) {
   pcm.noteOn(CH1, note);
   await sleep(0.25);
 }</template>
+<template id="boundary-code">const pcm = await useSoundChip("mp2k");
+pcm.setVoiceLimit(4);
+pcm.setReverb(0);
+for (const track of [CH1, CH2, CH3]) {
+  pcm.setPreset(track, "/demo-bass.wav.json", {release: 128});
+  pcm.setPseudoEcho(track, 0, 0);
+  pcm.setVolume(track, 90);
+  pcm.setPan(track, 64);
+  pcm.setPitchBend(track, 0);
+}
+const results = [];
+for (const request of [15, 16]) { // Move the C5 request by one mixer update.
+  const events = [
+    {frame: 0, track: CH2, note: "C3"},
+    {frame: 1, track: CH3, note: "C#3"},
+    {frame: 2, track: CH2, note: "D3"},
+    {frame: 3, track: CH3, note: "D#3"},
+    {frame: 8, track: CH2, note: "C3", off: true},
+    {frame: 12, track: CH3, note: "D#3", off: true},
+    {frame: request, track: CH1, note: "C5", priority: 1, inspect: true},
+    {frame: 36, track: CH3, note: "C#3", off: true},
+    {frame: 36, track: CH2, note: "D3", off: true},
+    {frame: 36, track: CH1, note: "C5", off: true},
+  ];
+  // Leave 16 updates for the previous chord to finish releasing.
+  const [hit] = await pcm.scheduleNotes(events.map(e => ({...e, frame: e.frame + 16})));
+  results.push("Update " + request + (hit.voice ? " → Voice " + hit.voice : " → rejected"));
+}
+return results.join(" · ");</template>
 <template id="voices-code">const pcm = await useSoundChip("mp2k");
 for (const track of [CH1, CH2, CH3]) {
   pcm.setPreset(track, "/demo-bass.wav.json");

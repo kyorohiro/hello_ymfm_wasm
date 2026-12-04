@@ -20,6 +20,7 @@ function midi(note) {
 const indicators = Array.from({length:8},(_,i)=>{
   const div = document.createElement('div');
   div.className='voice';
+  div.dataset.stage='idle';
   div.append('Voice '+(i+1),document.createElement('b'));
   div.lastChild.textContent='—';
   el('voices').append(div);
@@ -32,7 +33,7 @@ voiceSetting.onchange=()=>{
   indicators.forEach((div,i)=>{
     div.hidden=i>=message.count;
     if (div.hidden) {
-      div.className='voice';div.lastChild.textContent='—';div.title='Idle';
+      div.className='voice';div.lastChild.textContent='—';div.title='Idle';div.dataset.stage='idle';
     }
   });
   el('voices').dataset.count=String(message.count);
@@ -44,10 +45,11 @@ async function startAudio() {
   const resumed = audio.resume();
   if (!ready) ready = audio.audioWorklet.addModule(new URL('./worklet.mjs',import.meta.url)).then(()=>{
     const node = new AudioWorkletNode(audio,'tetorica-mp2k',{numberOfInputs:0,outputChannelCount:[2]});
-    node.port.onmessage = ({data}) => data.forEach((voice,i)=>{
+    node.port.onmessage = ({data}) => Array.isArray(data) && data.forEach((voice,i)=>{
       indicators[i].className='voice'+(voice ? voice[1]==='release' ? ' release' : ' active' : '');
       indicators[i].lastChild.textContent=voice ? noteName(voice[0])+' · CH'+(voice[2]+1)+' · '+voice[3] : '—';
       indicators[i].title=voice?.[1] ?? 'Idle';
+      indicators[i].dataset.stage=voice?.[1] ?? 'idle';
     });
     audioNode=node;
     node.port.postMessage(rateMessage());
@@ -62,6 +64,7 @@ async function startAudio() {
 let serial=0;
 function client(node,audition=false) {
   const notes=new Map();
+  let cancelSchedule;
   function setControl(track,control,value) {
     if (!Number.isInteger(track)||track<0||track>15) throw Error('Expected CH1 through CH16');
     const [min,max]=control==='bend' ? [-64,63] : [0,127];
@@ -82,13 +85,17 @@ function client(node,audition=false) {
     setBendRange(track,value) {setControl(track,'bendRange',value);},
     setPitchBend(track,value) {setControl(track,'bend',value);},
     setPan(track,value) {setControl(track,'pan',value);},
-    setPreset(track,path,{playbackRate}={}) {
+    setPreset(track,path,{playbackRate,release}={}) {
       if (!Number.isInteger(track)||track<0||track>15) throw Error('Expected CH1 through CH16');
       const sample=path===null ? null : files.resolvePreset(path);
       if (playbackRate!==undefined) {
         if (!sample || sample.keys || !['pitched','fixed'].includes(playbackRate)) throw Error('Expected a WAV preset and pitched or fixed playbackRate');
       }
-      node.port.postMessage({type:'trackSample',track,sample:playbackRate===undefined ? sample : {...sample,playbackRate}});
+      if (release!==undefined && (!sample || sample.keys || !Number.isInteger(release) || release<0 || release>255)) throw Error('Expected a WAV preset and release byte');
+      const preset = sample && {...sample};
+      if (release!==undefined) preset.adsr = {...sample.adsr,release};
+      if (playbackRate!==undefined) preset.playbackRate = playbackRate;
+      node.port.postMessage({type:'trackSample',track,sample:preset});
     },
     noteOn(track,note,{priority=8,velocity=100}={}) {
       const key=midi(note);
@@ -106,7 +113,46 @@ function client(node,audition=false) {
         notes.delete(id);
       }
     },
+    scheduleNotes(events) {
+      if (cancelSchedule || !Array.isArray(events) || !events.length) throw Error('Expected one nonempty note sequence');
+      const sequence=++serial, held=new Map(), started=[];
+      let previous=-1;
+      const batch=events.map(({frame,track,note,off=false,inspect=false,priority=8,velocity=100})=>{
+        if (!Number.isSafeInteger(frame)||frame<0||frame<previous) throw Error('Expected ascending update numbers');
+        if (!Number.isInteger(track)||track<0||track>15||!Number.isInteger(priority)||priority<0||priority>255||
+            !Number.isInteger(velocity)||velocity<0||velocity>127) throw Error('Invalid scheduled note');
+        previous=frame;
+        const key=midi(note), token=track+':'+key;
+        const id=off ? held.get(token) : ++serial;
+        if (off) {
+          if (!id) throw Error('Scheduled note-off needs an earlier note-on');
+          held.delete(token);
+        } else {
+          if (held.has(token)) throw Error('Release the scheduled note before repeating it');
+          held.set(token,id);
+          started.push([id,{track,key}]);
+        }
+        return {frame,track,key,id,off,inspect,priority,velocity};
+      });
+      for (const [id,note] of started) notes.set(id,note);
+      return new Promise((resolve,reject)=>{
+        const cleanup=()=>{node.port.removeEventListener('message',receive);cancelSchedule=null;};
+        const receive=({data})=>{
+          if (data.sequence!==sequence) return;
+          cleanup();
+          for (const e of batch) if (e.off || data.error) notes.delete(e.id);
+          if (data.error) reject(Error(data.error)); else resolve(data.results);
+        };
+        cancelSchedule=()=>{
+          node.port.postMessage({type:'cancelSchedule',sequence});
+          cleanup(); reject(Error('Stopped'));
+        };
+        node.port.addEventListener('message',receive);
+        node.port.postMessage({type:'schedule',sequence,events:batch});
+      });
+    },
     releaseAll() {
+      cancelSchedule?.();
       for (const id of notes.keys()) node.port.postMessage({on:false,id});
       notes.clear();
     }
@@ -174,28 +220,31 @@ function stop() {
 }
 const example=el('example');
 let selectedExample=example.value;
-const drafts=new Map([['playback',el('playback-code').content.textContent.trim()],['tail',el('tail-code').content.textContent.trim()],['reverb',el('reverb-code').content.textContent.trim()],['voices',el('voices-code').content.textContent.trim()],['kit',el('kit-code').content.textContent.trim()],['split',el('split-code').content.textContent.trim()]]);
+const drafts=new Map([['boundary',el('boundary-code').content.textContent.trim()],['playback',el('playback-code').content.textContent.trim()],['tail',el('tail-code').content.textContent.trim()],['reverb',el('reverb-code').content.textContent.trim()],['voices',el('voices-code').content.textContent.trim()],['kit',el('kit-code').content.textContent.trim()],['split',el('split-code').content.textContent.trim()]]);
 example.onchange=()=>{
   if (session) stop();
   drafts.set(selectedExample,el('code').value);
   selectedExample=example.value;
+  el('allocation-result').textContent='';
   el('code').value=drafts.get(selectedExample);
 };
 el('stop').onclick=stop;
 el('run').onclick=async()=>{
   stop();
+  el('allocation-result').textContent='';
   const run=session={active:true};
   const check=()=>{if (!run.active) throw Error('Stopped');};
   el('stop').disabled=false; el('status').textContent='Running';
   try {
     const node=await startAudio(); check();
     const chip=run.chip=client(node);
-    const api={setPseudoEcho(...args){check();chip.setPseudoEcho(...args);},setReverb(...args){check();chip.setReverb(...args);},setBendRange(...args){check();chip.setBendRange(...args);},setPitchBend(...args){check();chip.setPitchBend(...args);},setVolume(...args){check();chip.setVolume(...args);},setPan(...args){check();chip.setPan(...args);},setPreset(...args){check();chip.setPreset(...args);},noteOn(...args){check();return chip.noteOn(...args);},noteOff(...args){check();chip.noteOff(...args);}};
+    const api={scheduleNotes(events){check();return chip.scheduleNotes(events);},setVoiceLimit(count){check();if(count!==4 && count!==8) throw Error('Expected 4 or 8 voices');voiceSetting.value=String(count);voiceSetting.onchange();},setPseudoEcho(...args){check();chip.setPseudoEcho(...args);},setReverb(...args){check();chip.setReverb(...args);},setBendRange(...args){check();chip.setBendRange(...args);},setPitchBend(...args){check();chip.setPitchBend(...args);},setVolume(...args){check();chip.setVolume(...args);},setPan(...args){check();chip.setPan(...args);},setPreset(...args){check();chip.setPreset(...args);},noteOn(...args){check();return chip.noteOn(...args);},noteOff(...args){check();chip.noteOff(...args);}};
     const get=async name=>{check();if(name!=='mp2k')throw Error('Expected mp2k');return api;};
     const sleep=async seconds=>{await new Promise(resolve=>setTimeout(resolve,seconds*1000));check();};
     const AsyncFunction=Object.getPrototypeOf(async()=>{}).constructor;
-    await new AsyncFunction('useSoundChip','sleep',el('code').value)(get,sleep);
-    check(); el('status').textContent='Done';
+    const result=await new AsyncFunction('useSoundChip','sleep',el('code').value)(get,sleep);
+    check(); if (typeof result==='string') el('allocation-result').textContent=result;
+    el('status').textContent='Done';
   } catch(e) {if(run.active) el('status').textContent=e.message;}
   finally {run.chip?.releaseAll();run.active=false;if(session===run){session=null;el('stop').disabled=true;}}
 };

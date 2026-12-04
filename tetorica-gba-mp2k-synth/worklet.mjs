@@ -11,7 +11,14 @@ class Mp2kProcessor extends AudioWorkletProcessor {
     this.nextStatus = 0;
     this.lastStatus = '';
     this.port.onmessage = ({data:e}) => {
-      if (e.type === 'sample') this.chip.sample = e.sample;
+      if (e.type === 'schedule') {
+        if (this.sequence) this.port.postMessage({sequence:e.sequence,error:'Another sequence is playing'});
+        else this.startSequence(e);
+      }
+      else if (e.type === 'cancelSchedule') {
+        if (this.sequence?.sequence===e.sequence) this.endSequence();
+      }
+      else if (e.type === 'sample') this.chip.sample = e.sample;
       else if (e.type === 'voices') this.chip.setVoiceLimit(e.count);
       else if (e.type === 'rate') {
         const oldDivider=this.chip.mode.divider;
@@ -25,6 +32,34 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       else if (e.on) this.chip.noteOn(e.id,e.track,e.key,e.priority,e.velocity,e.audition);
       else this.chip.noteOff(e.id);
     };
+  }
+  startSequence(sequence) {
+    this.sequence = sequence;
+    let frame = 0, next = 0, first = 0;
+    const results = [];
+    this.chip.beforeUpdate = () => {
+      first = next;
+      while (next < sequence.events.length && sequence.events[next].frame === frame) {
+        const e = sequence.events[next++];
+        if (e.off) this.chip.noteOff(e.id);
+        else this.chip.noteOn(e.id,e.track,e.key,e.priority,e.velocity);
+      }
+    };
+    this.chip.afterUpdate = () => {
+      for (let i=first; i<next; i++) {
+        const e = sequence.events[i];
+        if (e.inspect) results.push({frame,voice:this.chip.slots.findIndex(v=>v?.id===e.id)+1});
+      }
+      frame++;
+      if (next === sequence.events.length) {
+        this.port.postMessage({sequence:sequence.sequence,results});
+        this.endSequence();
+      }
+    };
+  }
+  endSequence() {
+    this.sequence = null;
+    this.chip.beforeUpdate = this.chip.afterUpdate = null;
   }
   process(_,outputs) {
     const [left,right] = outputs[0];

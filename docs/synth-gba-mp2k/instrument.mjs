@@ -108,7 +108,9 @@ export class Mp2kInstrument {
     b.fill(0);
     for (let start=0; start<a.length;) {
       if (!this.remaining) {
+        this.beforeUpdate?.();
         this.advance();
+        this.afterUpdate?.();
         this.remaining = this.frameLength;
       }
       const count = Math.min(this.remaining,a.length-start);

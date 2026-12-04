@@ -360,3 +360,10 @@ Klonoa 参照イメージで固定レートの7バイト波形を3更新保持�
 | 21.02 kHz | 1,792 | 3,902 | 20,480 |
 
 位置は各FIFOの先頭から0始まり。起動直後と解放後の無音も含む全43,776バイトが一致した。
+
+
+### Code で Release と Idle の割り当てを聴き比べる
+
+Example の「Voice allocation · Release / Idle」を Run すると4声設定になり、同じ和音を2回演奏する。C5を要求するのは最初の音から15更新目と16更新目。標準のベース音色では、PCM voices の下に実際の割り当て結果 `Update 15 → Voice 4 · Update 16 → Voice 1` が残る。コード中の `[15, 16]` を編集して比較できる。
+
+`await pcm.scheduleNotes(events)` は先頭のミキサー更新を0として、frameの昇順にnote-on / note-offを実行する。offを指定したイベントは同じ列のtrack・noteを解放する。inspectを指定すると、その更新後に観測した物理枠（voiceは1始まり、割り当てなしは0）を返す。Stopで残りの予定を取り消し、そのRunの発音を解放する。
