@@ -7,11 +7,21 @@ export const loopStart = 2;
 export const pitchKeys = new Map([['low',53], ['base',60], ['high',67]]);
 // Track waits are sequence ticks; the observed key-off frame is tested separately.
 export const envelopeWaits = new Map([['held', null], ['off-attack', 2], ['off-decay', 6], ['off-sustain', 14], ['off-quiet', 22]]);
+// gain-VOLUME-PAN-MASTER[-VELOCITY] for ordinary PCM voices.
+export function gainSettings(mode) {
+  const match = /^gain-(\d+)-(\d+)-(\d+)(?:-(\d+))?$/.exec(mode);
+  if (!match) return null;
+  const [volume,pan,master] = match.slice(1,4).map(Number);
+  const velocity = Number(match[4] ?? 127);
+  if (volume > 127 || pan > 127 || master > 15 || velocity > 127) throw Error('Invalid gain controls');
+  return {volume, pan, master, velocity};
+}
 export function stimulus(source, hash, voices, mode = 'fixed') {
   if (hash !== titleHash || ![1,2,3].includes(voices)) throw Error('Unsupported stimulus or driver image');
   const pitched = pitchKeys.has(mode);
   const envelope = envelopeWaits.has(mode);
-  if (!envelope && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
+  const gain = gainSettings(mode);
+  if (!gain && !envelope && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
   const base = source.length;
   const rom = new Uint8Array(base+384);
   rom.set(source);
@@ -27,8 +37,8 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   }
   rom.set([pitched || mode === 'half' ? 0 : 8,60,0,0],base+32); // Fixed-rate sample.
   put(36,addr(96));
-  rom.set([mode === 'attack' ? 32 : 255,255,255,128],base+40);
-  rom.set([0xbd,0,0xbe,127,0xbf,64,0xcf,pitchKeys.get(mode) ?? 60,127,0xb0,0xb1],base+64);
+  rom.set([gain ? 37 : mode === 'attack' ? 32 : 255,255,255,128],base+40);
+  rom.set([0xbd,0,0xbe,gain?.volume ?? 127,0xbf,gain?.pan ?? 64,0xcf,pitchKeys.get(mode) ?? 60,gain?.velocity ?? 127,0xb0,0xb1],base+64);
   if (envelope) {
     rom.set([64,192,mode === 'off-quiet' ? 3 : 80,mode === 'off-quiet' ? 192 : 128],base+40);
     const wait = envelopeWaits.get(mode);
@@ -40,7 +50,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   put(104,pitched ? loopStart : 0);
   put(108,pitched ? loopWave.length : wave.length);
   const data = pitched ? loopWave : impulse ? wave.map((_,i) => i === 0 ? 127 : 0)
-    : envelope || mode === 'attack' ? wave.map(() => 127)
+    : gain || envelope || mode === 'attack' ? wave.map(() => 127)
     : mode === 'half' ? wave.map((_,i) => i%2 ? 80 : -80) : wave;
   rom.set(data,base+112);
   if (pitched) rom[base+112+data.length] = 99; // Distinguish physical lookahead from wrapping.

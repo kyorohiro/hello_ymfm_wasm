@@ -6,6 +6,7 @@ import {createLoopVoice, keyFrequency} from '../pcm-voice.mjs';
 import {wave, loopWave, loopStart, pitchKeys, envelopeWaits} from './stimulus.mjs';
 import {mixPcm8} from '../pcm-mixer.mjs';
 
+import {pcmVoiceVolumes, pcmEnvelopeGains} from '../pcm-gain.mjs';
 import {PcmEnvelope} from '../pcm-envelope.mjs';
 
 const archive = process.argv[2];
@@ -14,9 +15,10 @@ const script = fileURLToPath(new URL('./capture.mjs', import.meta.url));
 function capture(voices,mode) {
   const run = spawnSync(process.execPath, [script,archive,'01b Title.minigsf','12',String(voices),mode], {encoding:'utf8',maxBuffer:8*1024*1024});
   assert.equal(run.status,0,run.stderr);
-  const fifo = {A:[],B:[],state:[]};
+  const fifo = {A:[],B:[],state:[],gains:[]};
   for (const line of run.stdout.trimEnd().split('\n')) {
     const [clock,event,side,value] = line.split(',');
+    if (event === 'G') fifo.gains.push(line.split(',').slice(2).map(Number));
     if (event === 'E') fifo.state.push({clock:Number(clock),status:Number(side),level:Number(value)});
     if (event === 'W') fifo[side].push({clock,value:Number(value)});
   }
@@ -24,10 +26,12 @@ function capture(voices,mode) {
   return fifo;
 }
 
+const centerVolumes = pcmVoiceVolumes(127,64);
+const centerGains = pcmEnvelopeGains(centerVolumes,255,15);
 for (const voices of [1,2,3]) {
   const fifo = capture(voices,'fixed');
   const samples = Array(voices);
-  const gains = {A:Array(voices).fill(125), B:Array(voices).fill(123)};
+  const gains = {A:Array(voices).fill(centerGains.right), B:Array(voices).fill(centerGains.left)};
   for (const side of ['A','B']) {
     fifo[side].forEach(({clock,value},index) => {
       samples.fill(index < 480 ? 0 : wave[(index-480)%wave.length]);
@@ -69,7 +73,7 @@ for (const [mode,key] of pitchKeys) {
   const next = createLoopVoice(Int8Array.from([...loopWave,99]),loopStart,frequency,627);
   for (let index = 0; index < fifo.A.length; index++) {
     const sample = index < 480 ? 0 : next();
-    for (const [side,gain] of [['A',125],['B',123]]) {
+    for (const [side,gain] of [['A',centerGains.right],['B',centerGains.left]]) {
       const event = fifo[side][index];
       assert.equal(mixPcm8([sample],[gain]),event.value,
         `Key ${key}, FIFO ${side} byte ${index}, tick ${event.clock}`);
@@ -101,8 +105,9 @@ for (const [mode,offFrame] of envelopeWaits) {
       assert.equal(env.stage,stage,`${mode} stage at frame ${frame}`);
       if (status !== 0) assert.equal(env.level,level,`${mode} level at frame ${frame}`);
     }
-    for (const [side,volume] of [['A',126],['B',124]]) {
-      const expected = mixPcm8([127],[(volume * env.level) >> 8]);
+    const gains = pcmEnvelopeGains(centerVolumes,env.level,15);
+    for (const [side,gain] of [['A',gains.right],['B',gains.left]]) {
+      const expected = mixPcm8([127],[gain]);
       assert.equal(expected,fifo[side][i].value,`${mode}: FIFO ${side} byte ${i}`);
     }
   }
@@ -110,3 +115,33 @@ for (const [mode,offFrame] of envelopeWaits) {
   assert.equal(env.stage,offFrame === null ? 'sustain' : 'idle');
   console.log(`${mode}: envelope state and all 13056 FIFO writes match.`);
 }
+
+// Calibration points plus independent off-center, low-level and velocity cases.
+const controls = [
+  [127,0,15], [127,63,15], [127,64,15], [127,65,15], [127,127,15],
+  [64,32,15], [127,64,0], [127,64,7], [127,64,14],
+  [83,97,5], [41,9,11,73], [106,116,2,101], [2,33,4], [0,70,15],
+];
+for (const [volume,pan,master,velocity=127] of controls) {
+  const mode = ['gain',volume,pan,master,velocity].join('-');
+  const fifo = capture(1,mode);
+  const volumes = pcmVoiceVolumes(volume,pan,velocity);
+  const envelope = new PcmEnvelope({attack:37,decay:255,sustain:255,release:128});
+  let gains = {right:0,left:0};
+  let observation = 0;
+  for (let i=0; i<fifo.A.length; i++) {
+    if (i >= 480 && (i-480)%224 === 0) {
+      const previous = envelope.level;
+      envelope.advance();
+      gains = pcmEnvelopeGains(volumes,envelope.level,master);
+      if (previous !== envelope.level) {
+        assert.deepEqual(fifo.gains[observation++],
+          [master,envelope.level,volumes.right,volumes.left,gains.right,gains.left],mode);
+      }
+    }
+    assert.equal(fifo.A[i].value,mixPcm8([127],[gains.right]),mode+' FIFO A byte '+i);
+    assert.equal(fifo.B[i].value,mixPcm8([127],[gains.left]),mode+' FIFO B byte '+i);
+  }
+  assert.equal(observation,fifo.gains.length);
+}
+console.log(controls.length+' volume/pan/master cases match voice RAM and both FIFOs.');
