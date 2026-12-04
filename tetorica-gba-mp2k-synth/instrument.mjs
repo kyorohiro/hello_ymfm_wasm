@@ -31,7 +31,7 @@ export class Mp2kInstrument {
     this.slots = Array(8).fill(null);
     this.events = [];
     this.attackOrder = 0;
-    this.pitchLfo=Array.from({length:16},()=>({speed:0,depth:0,phase:0,offset:0}));
+    this.pitchLfo=Array.from({length:16},()=>({speed:0,depth:0,phase:0,offset:0,running:false}));
     this.remaining = 0;
     this.reverbDepth = 64;
     this.setFrameLength(frameLength);
@@ -140,13 +140,14 @@ export class Mp2kInstrument {
       }
     }
     this.events.length = 0;
-    let sounding=0;
-    for (const voice of this.slots) if (voice && !voice.fixed) sounding |= 1<<voice.track;
-    for (const [track,lfo] of this.pitchLfo.entries()) {
-      if (!(sounding & (1<<track)) || !lfo.speed || !lfo.depth) {
+    for (const voice of this.slots) if (voice && !voice.fixed) this.pitchLfo[voice.track].running=true;
+    for (const lfo of this.pitchLfo) {
+      if (!lfo.speed || !lfo.depth) {
+        lfo.running=false;
         lfo.phase=0;lfo.offset=0;
         continue;
       }
+      if (!lfo.running) continue;
       lfo.phase=(lfo.phase+lfo.speed)&255;
       const phase=lfo.phase;
       const triangle=phase<64 ? phase : phase<192 ? 128-phase : phase-256;

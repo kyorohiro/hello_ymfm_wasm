@@ -44,7 +44,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const second = hash===guiltyHash;
   const ace=hash===aceHash;
   const shortLoop=/^short-loop-(1|2|3)-(67|72|79)(?:-(512|1024|2048|4096|8192|13379))?$/.exec(mode);
-  const lfo=/^lfo-(0|8|16)-(0|4|8)-(0|1|4)$/.exec(mode);
+  const lfo=/^lfo-(0|8|16)-(0|4|8)-(0|1|4)(?:-(gap|overlap|repeat))?$/.exec(mode);
   const lookup=/^lookup-(35|36|37|72|79|80|81)-(2|6|12)(-control)?$/.exec(mode);
   const extraSweep=(second || ace) && /^sweep-(?:up-)?\d+(?:-\d+)?$/.test(mode);
   if ((hash!==titleHash && !extraSweep && !(second && (shortLoop || lookup)) && !(second && mode==='tail-48-24')) || ![1,2,3].includes(voices))
@@ -103,7 +103,11 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   rom.set([0xbd,0,0xbe,gain?.volume ?? 127,0xbf,echo?.pan ?? gain?.pan ?? 64,0xcf,inputKey,gain?.velocity ?? 127,0xb0,0xb1],base+64);
   if (lfo) {
     const [speed,depth,delay]=lfo.slice(1).map(Number);
-    rom.set([0xbd,0,0xbe,127,0xbf,64,0xc2,speed,0xc3,delay,0xc4,depth,0xcf,inputKey,127,0xb0,0xb1],base+64);
+    const notes=[0xcf,inputKey,127];
+    if (lfo[4]==='gap') notes.push(0x84,0xce,inputKey,0x89,0xcf,inputKey,127);
+    if (lfo[4]==='overlap') notes.push(0x8d,0xcf,64,127);
+    if (lfo[4]==='repeat') notes.push(0x8d,0xce,inputKey,0xcf,inputKey,127);
+    rom.set([0xbd,0,0xbe,127,0xbf,64,0xc2,speed,0xc3,delay,0xc4,depth,...notes,0xb0,0xb1],base+64);
   }
   if (lookup?.[3]) {
     // Independent intervention in the private test copy: halve one zero-coded endpoint.

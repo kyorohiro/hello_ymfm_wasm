@@ -71,6 +71,15 @@ static void observe_voice(uint64_t clock) {
         memcpy(&hz,ch+32,sizeof hz);
         if (ch[0] && hz!=last) fprintf(stdout,"%llu,F,%u,0\n",(unsigned long long)clock,hz);
         last=hz;
+        static uint32_t pitch_hz[12];
+        for (unsigned i=0;i<info[6] && i<12;i++) {
+            const uint8_t *slot=ch+i*64;
+            uint32_t current;
+            memcpy(&current,slot+32,sizeof current);
+            if (!slot[0]) current=0;
+            if (current!=pitch_hz[i]) fprintf(stdout,"%llu,H,%u,%u\n",(unsigned long long)clock,i,current);
+            pitch_hz[i]=current;
+        }
         return;
     }
     if (tail_volume >= 0) {

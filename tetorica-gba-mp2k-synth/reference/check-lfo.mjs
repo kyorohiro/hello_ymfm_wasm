@@ -8,16 +8,20 @@ import {Mp2kInstrument} from '../instrument.mjs';
 const [archive]=process.argv.slice(2);
 if (!archive) throw Error('Pass the Klonoa GSF ZIP path');
 const frames=64, frameLength=224, firstSample=480;
-let compared=0;
-for (const speed of [0,8,16]) for (const depth of [0,4,8]) for (const delay of [0,1,4]) {
-  const mode='lfo-'+[speed,depth,delay].join('-');
-  const t=captureTrace(archive,'01b Title.minigsf',1,mode,36);
-  const changes=new Map(t.pitchClocks.map((clock,i)=>[Math.round((clock-t.pitchClocks[0])/280896),t.pitch[i]]));
+function makeInstrument(speed,depth) {
   const chip=new Mp2kInstrument();
   chip.reverbDepth=0;
   chip.trackSamples[0]={samples:Int8Array.from([...loopWave,99]),rate:13379,rootKey:60,loop:true,loopStart,
     adsr:{attack:255,decay:255,sustain:255,release:128}};
   chip.setPitchLfo(0,speed,depth);
+  return chip;
+}
+let compared=0;
+for (const speed of [0,8,16]) for (const depth of [0,4,8]) for (const delay of [0,1,4]) {
+  const mode='lfo-'+[speed,depth,delay].join('-');
+  const t=captureTrace(archive,'01b Title.minigsf',1,mode,36);
+  const changes=new Map(t.pitchClocks.map((clock,i)=>[Math.round((clock-t.pitchClocks[0])/280896),t.pitch[i]]));
+  const chip=makeInstrument(speed,depth);
   chip.noteOn(1,0,60,8,127);
   const right=new Int8Array(frames*frameLength),left=new Int8Array(right.length);
   let observed;
@@ -38,3 +42,37 @@ for (const speed of [0,8,16]) for (const depth of [0,4,8]) for (const delay of [
   }
 }
 console.log('27 held-note LFO conditions: 64 pitch updates each and '+compared+' FIFO bytes match.');
+
+let pairBytes=0;
+for (const shape of ['gap','overlap','repeat']) for (const speed of [8,16]) for (const delay of [0,1,4]) {
+  const mode='lfo-'+[speed,8,delay,shape].join('-');
+  const t=captureTrace(archive,'01b Title.minigsf',1,mode,36);
+  const chip=makeInstrument(speed,8);
+  const slotHz=Array(chip.slots.length).fill(0);
+  let cursor=0;
+  for (let frame=0;frame<frames;frame++) {
+    if (frame===0) chip.noteOn(1,0,60,8,127);
+    if (shape==='gap' && frame===4) chip.noteOff(1);
+    if (frame===13) {
+      if (shape==='repeat') chip.noteOff(1);
+      chip.noteOn(2,0,shape==='overlap' ? 64 : 60,8,127);
+    }
+    const right=new Int8Array(frameLength),left=new Int8Array(frameLength);
+    chip.render(right,left);
+    const start=firstSample+frame*frameLength;
+    for (const [side,out] of [['A',right],['B',left]]) {
+      const expected=Int8Array.from(t[side].slice(start,start+frameLength),e=>e.value);
+      assert.deepEqual(out,expected,mode+' FIFO '+side+' update '+frame);
+      pairBytes+=out.length;
+    }
+    while (cursor<t.slotPitch.length) {
+      const event=t.slotPitch[cursor];
+      if (Math.round((event.clock-t.pitchClocks[0])/280896)>frame) break;
+      slotHz[event.slot]=event.hz;
+      cursor++;
+    }
+    assert.deepEqual(chip.slots.map(v=>v ? keyFrequency(v.rate,v.playKey+(v.pitchOffset ?? 0),v.root) : 0),
+      slotHz,mode+' slot pitch update '+frame);
+  }
+}
+console.log('18 repeated and overlapping note conditions: slot frequencies and '+pairBytes+' FIFO bytes match.');
