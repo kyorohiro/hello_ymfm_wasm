@@ -19,7 +19,7 @@ export class Mp2kInstrument {
   constructor() {
     this.sample = null;
     this.trackSamples = Array(16).fill(null);
-    this.trackControls = Array.from({length:16},()=>({volume:127,pan:64}));
+    this.trackControls = Array.from({length:16},()=>({volume:127,pan:64,bend:0}));
     this.slots = Array(8).fill(null);
     this.events = [];
     this.remaining = 0;
@@ -40,12 +40,14 @@ export class Mp2kInstrument {
         const index = choosePcmSlot(this.slots,e.track,e.priority);
         if (index < 0) continue;
         const source = e.sample;
-        const reader = source
-          ? createSampleVoice(source.samples,source.loop ? source.loopStart : null,keyFrequency(source.rate*1024,e.key,source.rootKey),627)
-          : createSampleVoice(reed,0,keyFrequency(sampleRate1024,e.key,60),627);
+        const rate = source ? source.rate*1024 : sampleRate1024;
+        const root = source?.rootKey ?? 60;
+        const bend = this.trackControls[e.track].bend;
+        const reader = createSampleVoice(source?.samples ?? reed,source && !source.loop ? null : source?.loopStart ?? 0,
+          keyFrequency(rate,e.key,root,bend),627);
         const channel = new PcmChannel(reader,source?.adsr ?? defaultAdsr,
           {...this.trackControls[e.track],velocity:e.velocity});
-        this.slots[index] = {...e,releasing:false,channel};
+        this.slots[index] = {...e,releasing:false,channel,rate,root,bend};
       } else {
         const voice = this.slots.find(slot => slot?.id === e.id);
         if (voice) {
@@ -57,7 +59,12 @@ export class Mp2kInstrument {
     this.events.length = 0;
     for (const [i,voice] of this.slots.entries()) {
       if (!voice) continue;
-      voice.channel.advanceFrame(this.trackControls[voice.track]);
+      const controls = this.trackControls[voice.track];
+      if (voice.bend !== controls.bend) {
+        voice.channel.readSample.setFrequency(keyFrequency(voice.rate,voice.key,voice.root,controls.bend));
+        voice.bend = controls.bend;
+      }
+      voice.channel.advanceFrame(controls);
       if (voice.channel.envelope.stage === 'idle') this.slots[i] = null;
     }
   }

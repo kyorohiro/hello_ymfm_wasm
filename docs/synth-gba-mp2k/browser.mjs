@@ -46,11 +46,13 @@ function client(node,audition=false) {
   const notes=new Map();
   function setControl(track,control,value) {
     if (!Number.isInteger(track)||track<0||track>15) throw Error('Expected CH1 through CH16');
-    if (!Number.isInteger(value)||value<0||value>127) throw Error('Expected '+control+' from 0 to 127');
+    const [min,max]=control==='bend' ? [-64,63] : [0,127];
+    if (!Number.isInteger(value)||value<min||value>max) throw Error('Expected '+control+' from '+min+' to '+max);
     node.port.postMessage({type:'trackControl',track,control,value});
   }
   return {
     setVolume(track,value) {setControl(track,'volume',value);},
+    setPitchBend(track,value) {setControl(track,'bend',value);},
     setPan(track,value) {setControl(track,'pan',value);},
     setPreset(track,path) {
       if (!Number.isInteger(track)||track<0||track>15) throw Error('Expected CH1 through CH16');
@@ -145,7 +147,7 @@ el('run').onclick=async()=>{
   try {
     const node=await startAudio(); check();
     const chip=run.chip=client(node);
-    const api={setVolume(...args){check();chip.setVolume(...args);},setPan(...args){check();chip.setPan(...args);},setPreset(...args){check();chip.setPreset(...args);},noteOn(...args){check();return chip.noteOn(...args);},noteOff(...args){check();chip.noteOff(...args);}};
+    const api={setPitchBend(...args){check();chip.setPitchBend(...args);},setVolume(...args){check();chip.setVolume(...args);},setPan(...args){check();chip.setPan(...args);},setPreset(...args){check();chip.setPreset(...args);},noteOn(...args){check();return chip.noteOn(...args);},noteOff(...args){check();chip.noteOff(...args);}};
     const get=async name=>{check();if(name!=='mp2k')throw Error('Expected mp2k');return api;};
     const sleep=async seconds=>{await new Promise(resolve=>setTimeout(resolve,seconds*1000));check();};
     const AsyncFunction=Object.getPrototypeOf(async()=>{}).constructor;

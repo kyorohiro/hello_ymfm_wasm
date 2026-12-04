@@ -3,8 +3,13 @@ const phaseUnit = 2 ** 23;
 
 // Nominal rate stored in the sample header in units of 1/1024 Hz.
 // This pitch conversion is verified for keys 53, 60 and 67 at root 60.
-export function keyFrequency(rate1024, key, rootKey) {
-  return Math.floor(rate1024 / 1024 * 2 ** ((key - rootKey) / 12));
+export function keyFrequency(rate1024, key, rootKey, bend=0) {
+  const offset = key - rootKey + bend / 32; // BENDR 2
+  const lower = Math.floor(offset);
+  const fraction = offset - lower;
+  const ratio = 2 ** (lower / 12);
+  const nextRatio = 2 ** ((lower + 1) / 12);
+  return Math.floor(rate1024 / 1024 * (ratio + fraction * (nextRatio - ratio)));
 }
 
 // The last physical byte supplies the interpolation neighbour of the last
@@ -13,10 +18,15 @@ export function createSampleVoice(bytes, loopStart, frequency, rateCoefficient) 
   if (!(bytes instanceof Int8Array) || bytes.length < 2) throw new RangeError('Expected signed PCM with a lookahead byte');
   const length = bytes.length - 1;
   if (loopStart !== null && (!Number.isInteger(loopStart) || loopStart < 0 || loopStart >= length)) throw new RangeError('Invalid loop start');
-  const step = frequency * rateCoefficient;
-  if (!Number.isSafeInteger(step) || step < 0 || !Number.isSafeInteger(step + phaseUnit * length)) {
-    throw new RangeError('Invalid phase increment');
+  let step;
+  function setFrequency(hz) {
+    const increment = hz * rateCoefficient;
+    if (!Number.isSafeInteger(increment) || increment < 0 || !Number.isSafeInteger(increment + phaseUnit * length)) {
+      throw new RangeError('Invalid phase increment');
+    }
+    step = increment;
   }
+  setFrequency(frequency);
   let index = 0;
   let phase = 0;
   function nextSample() {
@@ -29,6 +39,7 @@ export function createSampleVoice(bytes, loopStart, frequency, rateCoefficient) 
     if (loopStart !== null && index >= length) index = loopStart + (index - length) % (length - loopStart);
     return sample;
   }
+  nextSample.setFrequency = setFrequency;
   Object.defineProperty(nextSample, 'finished', {get: () => index >= length});
   return nextSample;
 }
