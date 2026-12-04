@@ -31,14 +31,13 @@ The following inventory covers the strips created by the browser Analyzer for VG
 
 | Factory gain source | Chips |
 | --- | --- |
-| Analyzer reference measurement | T6W28, YMZ280B, X1-010, C352, C140, C219, K053260, K054539, RF5C68, Sega PCM, SCC/SCC+, MSM5205, OKIM6295, YM3438, YMF278B |
+| Analyzer reference measurement | QSound, T6W28, YMZ280B, X1-010, C352, C140, C219, K053260, K054539, RF5C68, Sega PCM, SCC/SCC+, MSM5205, OKIM6295, YM3438, YMF278B |
 | Shared listening level | Sega PSG, AY-3-8910, NES APU, Game Boy DMG, HuC6280. The first three also have Analyzer measurements. |
 | Shared calibrated chip level | YM2612, YM2203, YM2608, YM2610(B), YM2151 and its YM2164 variant, YM2413, YM3526, YM3812, Y8950, YMF262, RF5C164, PWM, OKIM6258, WonderSwan, POKEY |
-| Unity fallback (100%) | QSound |
 
 - [x] Check factory levels for every supported second-chip strip. Dual POKEY now starts both chips at 41% while keeping independent saved gain, pan and mute. Regression coverage is in `vgm_analyzer/mixer_defaults.test.mjs` under `docs/`.
 - [x] Check T6W28 and YMZ280B track changes in the browser with real files. At factory settings the controls showed 46% and 26%. Set them to 67% and 78% during playback, then opened a second track per chip and verified its attached engine gain. Mixer Reset restored YMZ280B to 26% and the next T6W28 load to 46%. Music files remain outside the repository.
-- [ ] Measure QSound on the Analyzer playback path with a centered PCM reference and echo send at zero. Check ADPCM against that balance before changing the single chip gain.
+- [x] QSound uses a single 0.259664 gain (26% on the slider). A centered 440 Hz PCM sine at volume 0x4000 with zero echo send peaks at 0.128818 after the Mixer. The centered factory ADPCM pulse peaks at 0.059032 alone and 0.185758 with the sine. The combined samples match the sum of the isolated captures. During playback of two Street Fighter Alpha VGZ tracks the 67% override persisted across the track change and Reset restored 26%.
 - [ ] Review separate-player routes for per-chip Mixer integration. SPC, SID, SCSP/VSU VGM, SSF, PSF1 and 2SF bypass the VGM chip-strip setup. Check each player's output scaling before applying a shared level, including SCSP, SPU and S-DSP where shared reference values already exist.
 
 ## Next work
