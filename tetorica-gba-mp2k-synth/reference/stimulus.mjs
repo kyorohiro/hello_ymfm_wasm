@@ -45,8 +45,9 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const rangeTest = ['range-up','range-down','range-wide'].includes(mode);
   const bend = mode === 'bend' || rangeTest;
   const kit = /^kit-(60|62)-(60|67)$/.exec(mode);
-  const inputKey = kit ? Number(kit[1]) : pitchKeys.get(mode) ?? (oneShot ? 53 : 60);
-  const pitched = pitchKeys.has(mode) || oneShot || bend || !!kit;
+  const split=/^split-(58|59|60|61)$/.exec(mode);
+  const inputKey = split ? Number(split[1]) : kit ? Number(kit[1]) : pitchKeys.get(mode) ?? (oneShot ? 53 : 60);
+  const pitched = pitchKeys.has(mode) || oneShot || bend || !!kit || !!split;
   const envelope = envelopeWaits.has(mode);
   const tonePan = /^(direct|drum)-pan-(\d+)$/.exec(mode);
   const drum = tonePan?.[1] === 'drum' || !!kit;
@@ -56,7 +57,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const denseEcho = mode === 'dense-echo';
   if (!denseEcho && !echo && !live && !gain && !envelope && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
   const base = source.length;
-  const rom = new Uint8Array(base + (denseEcho ? 112 + 2304 + 1 : drum ? 384 + 63*12 : 384));
+  const rom = new Uint8Array(base + (denseEcho ? 112 + 2304 + 1 : split ? 576 : drum ? 384 + 63*12 : 384));
   rom.set(source);
   const view = new DataView(rom.buffer);
   if (alternateRate) {
@@ -91,6 +92,19 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     rom[base+32]=0x80;
     put(36,addr(384));
   }
+  if (split) {
+    // Two ordinary tones and a 128-byte MIDI-key-to-tone-index table.
+    for (const [index,key,waveOffset] of [[0,53,96],[1,67,544]]) {
+      const child=base+384+12*index;
+      rom.copyWithin(child,base+32,base+44);
+      rom[child+1]=key;
+      rom[child+3]=255; // Check whether drum pan applies to a split child.
+      put(384+12*index+4,addr(waveOffset));
+    }
+    rom[base+32]=0x40;
+    put(36,addr(384));put(40,addr(408));
+    rom.fill(1,base+408+60,base+408+128);
+  }
   if (rangeTest) {
     // After two updates change only BENDR while BEND stays latched.
     rom.set([0xc1,2,0xc0,mode==='range-wide' ? 65 : mode==='range-up' ? 96 : 32,0x82,0xc1,12,
@@ -123,5 +137,9 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   put(108,data.length);
   rom.set(data,base+112);
   if (pitched) rom[base+112+data.length] = 99; // Distinguish physical lookahead from wrapping.
+  if (split) {
+    rom.copyWithin(base+544,base+96,base+112+loopWave.length+1);
+    for (let i=0;i<=loopWave.length;i++) rom[base+560+i]=-rom[base+112+i];
+  }
   return rom;
 }

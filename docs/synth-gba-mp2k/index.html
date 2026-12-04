@@ -18,8 +18,8 @@
 <label><input id="loop" type="checkbox"> Loop</label>
 <label>Loop start (sample) <input id="start" type="number" min="0"></label>
 </div><p id="kit-keys" hidden></p><button id="export" hidden>Export preset JSON</button></section>
-<section><h2>Keyboard <small id="sample-name">Reed</small></h2><div id="keys"></div></section>
-<section><h2><label for="code">Code</label></h2><label>Example <select id="example"><option value="bass">Stereo bass</option><option value="reverb">Kick · reverb comparison</option><option value="kit">Two-key drum kit</option><option value="voices">Voice priority · 4 vs 8</option></select></label>
+<section><h2>Keyboard <small id="sample-name">Reed</small></h2><label>Keyboard range <select id="key-base"><option value="48">C3–C4</option><option selected value="60">C4–C5</option></select></label><div id="keys"></div></section>
+<section><h2><label for="code">Code</label></h2><label>Example <select id="example"><option value="bass">Stereo bass</option><option value="reverb">Kick · reverb comparison</option><option value="split">Bass / bell split</option><option value="kit">Two-key drum kit</option><option value="voices">Voice priority · 4 vs 8</option></select></label>
 <textarea id="code" spellcheck="false">const pcm = await useSoundChip("mp2k");
 pcm.setPreset(CH2, "/demo-bass.wav.json");
 pcm.setPreset(CH3, "/demo-kick.wav.json");
@@ -39,6 +39,14 @@ for (let step = 0; step &lt; 32; step++) {
   await sleep(0.1);
 }
 pcm.noteOff(CH2);</textarea>
+<template id="split-code">const pcm = await useSoundChip("mp2k");
+pcm.setPreset(CH1, "/demo-split.json");
+for (const note of ["A#3", "B3", "C4", "C#4", "C4", "B3"]) {
+  pcm.noteOn(CH1, note);
+  await sleep(0.25);
+  pcm.noteOff(CH1, note);
+  await sleep(0.05);
+}</template>
 <template id="kit-code">const pcm = await useSoundChip("mp2k");
 pcm.setPreset(CH1, "/demo-kit.json");
 for (const note of ["C4", "D4", "D4", "C4"]) {

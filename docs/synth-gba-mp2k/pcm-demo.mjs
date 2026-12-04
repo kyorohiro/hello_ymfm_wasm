@@ -28,7 +28,12 @@ export function demoFiles() {
     const t=i/32000;
     return Math.exp(-76*t)*(42*Math.sin(2*Math.PI*5100*t)+36*Math.sin(2*Math.PI*8800*t));
   }));
-  for (const name of [bass,kick,tick]) {
+  const bell='demo-bell.wav';
+  files.set(bell,wav(8192,16384,i=>{
+    const t=i/16384, phase=2*Math.PI*261.625565*t;
+    return 70*Math.exp(-7*t)*Math.sin(phase)+32*Math.exp(-14*t)*Math.sin(phase*3);
+  }));
+  for (const name of [bass,kick,tick,bell]) {
     files.set(name+'.json',{version:1,wav:name,rootKey:name===bass?36:60,
       loop:name===bass,loopStart:0,drumPan:name===tick ? 84 : 64,adsr:{attack:255,decay:255,sustain:255,release:160}});
   }
@@ -36,5 +41,9 @@ export function demoFiles() {
     60:{preset:'/demo-kick.wav.json',playKey:60},
     62:{preset:'/demo-metal-tick.wav.json',playKey:60}
   }});
+  files.set('demo-split.json',{version:1,type:'key-split',ranges:[
+    {low:0,high:59,preset:'/demo-bass.wav.json'},
+    {low:60,high:127,preset:'/demo-bell.wav.json'}
+  ]});
   return files;
 }

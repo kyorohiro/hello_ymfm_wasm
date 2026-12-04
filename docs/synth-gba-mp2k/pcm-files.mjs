@@ -13,6 +13,26 @@ function openLibrary() {
   });
 }
 
+function isMapping(item) {
+  return item?.type==='drum-kit' || item?.type==='key-split';
+}
+
+export function resolveSplit(preset,load) {
+  if (preset.version!==1 || !Array.isArray(preset.ranges) || !preset.ranges.length) throw Error('Expected split ranges');
+  const keys={};
+  for (const range of preset.ranges) {
+    const {low,high,preset:path}=range ?? {};
+    if (!Number.isInteger(low) || !Number.isInteger(high) || low<0 || high>127 || low>high || typeof path!=='string')
+      throw Error('Expected inclusive MIDI range and WAV preset path');
+    const sample={...load(path),drumPan:64};
+    for (let key=low;key<=high;key++) {
+      if (keys[key]) throw Error('Overlapping split ranges at key '+key);
+      keys[key]={sample,playKey:key};
+    }
+  }
+  return {keys};
+}
+
 export function setupSamples(send) {
   const el=id=>document.getElementById(id);
   const library=demoFiles();
@@ -21,8 +41,8 @@ export function setupSamples(send) {
   let name='', source=null, db, peaks;
   const presetName=wav=>wav+'.json';
   const settings=()=>library.get(presetName(name));
-  let selectedKit=null;
-  const current=()=>selectedKit ?? (source && {...settings(),...source});
+  let selectedMapping=null;
+  const current=()=>selectedMapping ?? (source && {...settings(),...source});
   const controls={};
   for (const key of Object.keys(defaultAdsr)) {
     const group=document.createElement('div');
@@ -71,17 +91,20 @@ export function setupSamples(send) {
   }
   function select(path) {
     const item=library.get(path);
-    selectedKit=item?.type==='drum-kit' ? resolvePreset(path) : null;
+    selectedMapping=isMapping(item) ? resolvePreset(path) : null;
     const decoded=item instanceof ArrayBuffer ? decodeWav(item) : null;
     name=path; source=decoded;
     el('sample-name').textContent=name || 'Reed';
     el('sample-editor').hidden=!source;
     el('export').hidden=!path;
-    el('kit-keys').hidden=!selectedKit;
-    if (selectedKit) {
+    el('kit-keys').hidden=!selectedMapping;
+    if (selectedMapping) {
       const notes=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
-      el('kit-keys').textContent=Object.entries(selectedKit.keys).map(([key,child])=>
-        notes[key%12]+(Math.floor(key/12)-1)+' · '+child.sample.wav).join(' / ');
+      const note=key=>notes[key%12]+(Math.floor(key/12)-1);
+      const labels=item.type==='key-split'
+        ? item.ranges.map(({low,high})=>note(low)+'–'+note(high)+' · '+selectedMapping.keys[low].sample.wav)
+        : Object.entries(selectedMapping.keys).map(([key,child])=>note(key)+' · '+child.sample.wav);
+      el('kit-keys').textContent=labels.join(' / ');
     }
     if (source) {
       const length=source.samples.length-1;
@@ -102,9 +125,9 @@ export function setupSamples(send) {
     }
     send({type:'sample',sample:current()});
     const files=el('files');files.replaceChildren();
-    const items=[...library.keys()].filter(n=>/\.wav$/i.test(n) || library.get(n)?.type==='drum-kit').sort();
+    const items=[...library.keys()].filter(n=>/\.wav$/i.test(n) || isMapping(library.get(n))).sort();
     for (const wav of ['',...items]) {
-      const labels=library.get(wav)?.type==='drum-kit' ? [wav] : wav ? [wav,presetName(wav)] : ['Reed'];
+      const labels=isMapping(library.get(wav)) ? [wav] : wav ? [wav,presetName(wav)] : ['Reed'];
       for (const path of labels) {
         const b=document.createElement('button');b.textContent=path;b.setAttribute('aria-pressed',String(name===wav));
         b.onclick=()=>select(wav);files.append(b);
@@ -143,8 +166,8 @@ export function setupSamples(send) {
   canvas.onlostpointercapture=()=>edit();
   el('export').onclick=()=>{
     const a=document.createElement('a');
-    a.href=URL.createObjectURL(new Blob([JSON.stringify(selectedKit ? library.get(name) : settings(),null,2)+'\n'],{type:'application/json'}));
-    a.download=selectedKit ? name : presetName(name);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(selectedMapping ? library.get(name) : settings(),null,2)+'\n'],{type:'application/json'}));
+    a.download=selectedMapping ? name : presetName(name);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
   };
   const input=el('import');
   input.disabled=true;
@@ -168,12 +191,12 @@ export function setupSamples(send) {
         pending.set(presetName(file.name),{version:1,wav:file.name,drumPan:64,rootKey:60,loop:false,loopStart:0,adsr:{...defaultAdsr}});
         selected ||= file.name;
       }
-      const kits=[];
+      const mappings=[];
       for (const file of files.filter(f=>/\.json$/i.test(f.name))) {
         const data=JSON.parse(await file.text());
-        if (data?.type==='drum-kit') {
-          if (/\.wav\.json$/i.test(file.name)) throw Error('Kit name conflicts with a WAV preset');
-          kits.push([file.name,data]);continue;
+        if (isMapping(data)) {
+          if (/\.wav\.json$/i.test(file.name)) throw Error('Mapping name conflicts with a WAV preset');
+          mappings.push([file.name,data]);continue;
         }
         const buffer=pending.get(data.wav) ?? library.get(data.wav);
         if (data.version!==1 || !(buffer instanceof ArrayBuffer) || !valid(data,decodeWav(buffer).samples.length-1))
@@ -181,8 +204,8 @@ export function setupSamples(send) {
         const {version,wav,rootKey,loop,loopStart,drumPan=64,adsr=defaultAdsr}=data;
         pending.set(presetName(wav),{version,wav,rootKey,loop,loopStart,drumPan,adsr});selected=wav;
       }
-      for (const [path,kit] of kits) {
-        resolveKit(kit,key=>pending.get(key) ?? library.get(key));
+      for (const [path,kit] of mappings) {
+        resolveMapping(kit,key=>pending.get(key) ?? library.get(key));
         pending.set(path,kit);selected=path;
       }
       if (!selected) throw Error('Choose a WAV or its preset JSON');
@@ -194,10 +217,11 @@ export function setupSamples(send) {
   function resolvePreset(path) {
     if (typeof path!=='string') throw Error('Expected a preset JSON path');
     const preset=library.get(path.replace(/^\//,''));
-    if (preset?.type==='drum-kit') return resolveKit(preset,key=>library.get(key));
+    if (isMapping(preset)) return resolveMapping(preset,key=>library.get(key));
     return resolveSample(preset,key=>library.get(key),path);
   }
-  function resolveKit(kit,get) {
+  function resolveMapping(kit,get) {
+    if (kit.type==='key-split') return resolveSplit(kit,path=>resolveSample(get(path.replace(/^\//,'')),get,path));
     if (kit.version!==1 || !kit.keys || typeof kit.keys!=='object' || Array.isArray(kit.keys)) throw Error('Invalid drum kit keys');
     const keys={};
     for (const [key,entry] of Object.entries(kit.keys)) {

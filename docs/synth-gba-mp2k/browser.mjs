@@ -123,14 +123,14 @@ function lift(token) {
 }
 async function press(token,i) {
   if (held.has(token)) return;
-  const state={i};
+  const state={i,key:Number(el('key-base').value)+i};
   held.set(token,state);
   buttons[i].classList.add('down');
   try {
     const node=await startAudio();
     if (held.get(token)!==state) return;
     state.chip=client(node,true);
-    state.chip.noteOn(0,60+i);
+    state.chip.noteOn(0,state.key);
   } catch(e) {lift(token); el('status').textContent=e.message;}
 }
 let whites=0;
@@ -148,6 +148,9 @@ for (const [i,k] of [...layout].entries()) {
   b.onlostpointercapture=e=>lift(e.pointerId);
   b.onpointerup=b.onpointercancel=e=>lift(e.pointerId);
 }
+el('key-base').onchange=()=>buttons.forEach((button,i)=>{
+  button.lastChild.textContent=noteName(Number(el('key-base').value)+i);
+});
 window.addEventListener('keydown',e=>{
   if (e.target.closest('textarea,input[type=number],[contenteditable=true]')||e.metaKey||e.ctrlKey||e.altKey) return;
   const i=layout.indexOf(e.key.toLowerCase());
@@ -163,7 +166,7 @@ function stop() {
 }
 const example=el('example');
 let selectedExample=example.value;
-const drafts=new Map([['reverb',el('reverb-code').content.textContent.trim()],['voices',el('voices-code').content.textContent.trim()],['kit',el('kit-code').content.textContent.trim()]]);
+const drafts=new Map([['reverb',el('reverb-code').content.textContent.trim()],['voices',el('voices-code').content.textContent.trim()],['kit',el('kit-code').content.textContent.trim()],['split',el('split-code').content.textContent.trim()]]);
 example.onchange=()=>{
   if (session) stop();
   drafts.set(selectedExample,el('code').value);

@@ -233,3 +233,18 @@ Files で `demo-kit.json` を選ぶと、PC キーボードの A（C4）でキ�
 ```
 
 参照試験では同じ7バイトの可変速度ループ波形をドラムテーブルの60・62に配置。両方の子音色の第2バイトを60にすると、どちらを押してもキー60の通常PCMと同じ FIFO 出力になった。62の子だけ67に変えると、62を押した出力は通常PCMのキー67と一致。3条件とも独自音源と各13,056バイトが一致した。JSON は Tetorica の音色参照形式。
+
+### キースプリット
+
+Files の `demo-split.json` は B3 までをベース、C4 以上をベルに割り当てる。Keyboard range を C3–C4 にして J（B3）と K（C4）を弾くと境界を比較できる。Code の **Bass / bell split** は A♯3・B3・C4・C♯4 を順に鳴らす。トラックへの割り当ては `pcm.setPreset(CH1, "/demo-split.json")`。Export preset JSON で設定を取り出し、WAV プリセットと一緒に再インポートできる。
+
+```json
+{"version":1,"type":"key-split","ranges":[
+  {"low":0,"high":59,"preset":"/demo-bass.wav.json"},
+  {"low":60,"high":127,"preset":"/demo-bell.wav.json"}
+]}
+```
+
+low と high は両端を含む MIDI キー。重複はインポート時にエラー、範囲外のキーは無音。各音は押したキーと参照先の WAV の rootKey から再生速度を決める。スプリット内では子音色の Drum pan は中央として扱い、トラックの setPan は有効。
+
+SkyEmu の参照試験 split-58〜61 ではキー選択表を59/60で分け、極性の違う2つのループ波形を用意した。子音色のキー指定は53と67、パンのバイトはともに0xFF。4音とも入力キーでピッチを計算し、通常PCMの中央ゲインを使った場合に FIFO A/B 各条件合計13,056バイトが一致した。JSON は Tetorica の参照形式。
