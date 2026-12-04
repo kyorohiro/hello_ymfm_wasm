@@ -95,7 +95,9 @@ class Mp2kProcessor extends AudioWorkletProcessor {
         if (voice?.sample?.wav===wav && (!newest || voice.order>newest.order)) newest=voice;
       }
       if (newest || this.positionVisible) {
-        this.port.postMessage({type:'playhead',wav,position:newest?.channel.readSample.position ?? null});
+        const envelope=newest?.channel.envelope;
+        this.port.postMessage({type:'playhead',wav,position:newest?.channel.readSample.position ?? null,
+          stage:envelope?.stage ?? 'idle',level:envelope?.level ?? 0});
       }
       this.positionVisible=!!newest;
     }

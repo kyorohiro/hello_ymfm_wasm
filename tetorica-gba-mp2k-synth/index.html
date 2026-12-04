@@ -14,7 +14,10 @@
 <div id="sample-editor" hidden>
 <div class="wave-view"><canvas id="wave" width="900" height="100" aria-label="Sample waveform and draggable loop boundaries"></canvas><span id="playhead" aria-hidden="true" hidden></span></div>
 <small>Drag the start or end of the loop on the waveform.</small>
-<div id="adsr" aria-label="Amplitude envelope" role="group"></div>
+<div class="envelope-row"><div id="adsr" aria-label="Amplitude envelope" role="group"></div>
+<div class="envelope-readout"><span id="envelope-stage">idle</span>
+<meter id="envelope-meter" aria-label="Envelope level" min="0" max="255" value="0"></meter>
+<span id="envelope-value">0</span></div></div>
 <label>Drum pan <input id="drum-pan" type="range" min="0" max="127" value="64"></label> <output id="drum-pan-value" for="drum-pan">64</output>
 <label>Playback rate <select id="playback-rate"><option value="pitched">Pitched</option><option value="fixed">Fixed</option></select></label>
 <label>Root key (MIDI) <input id="root" type="number" min="0" max="127"></label>

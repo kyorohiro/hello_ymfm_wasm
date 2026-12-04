@@ -130,15 +130,32 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     assert.equal(await page.locator('#playhead').isVisible(),false);
     await page.getByRole('button',{name:sampleName,exact:true}).click();
     await page.locator('#loop').check();
+    await page.locator('[aria-label="release"]').fill('240');
+    await page.locator('[aria-label="release"]').press('Tab');
     await page.getByRole('button',{name:sampleName,exact:true}).focus();
     await page.keyboard.down('a');
     await page.locator('#playhead').waitFor({state:'visible'});
     const left=await page.locator('#playhead').evaluate(el=>el.style.left);
     await page.waitForFunction(first=>document.querySelector('#playhead').style.left!==first,left);
+    await page.waitForFunction(()=>document.querySelector('#envelope-stage').textContent==='sustain');
+    assert.equal(await page.locator('#envelope-meter').evaluate(m=>m.value),164);
     await page.keyboard.up('a');
+    await page.waitForFunction(()=>document.querySelector('#envelope-stage').textContent==='release');
+    const firstRelease=await page.evaluate(()=>({
+      level:document.querySelector('#envelope-meter').value,
+      left:document.querySelector('#playhead').style.left
+    }));
+    await page.waitForFunction(first=>{
+      const bar=document.querySelector('#envelope-meter'),cursor=document.querySelector('#playhead');
+      return !cursor.hidden && cursor.style.left!==first.left && bar.value>0 && bar.value<first.level &&
+        document.querySelector('#envelope-value').textContent===String(bar.value);
+    },firstRelease);
     await page.locator('#playhead').waitFor({state:'hidden'});
+    assert.equal(await page.locator('#envelope-stage').textContent(),'idle');
+    assert.equal(await page.locator('#envelope-meter').evaluate(m=>m.value),0);
     await page.locator('#run').click();
     await page.locator('#playhead').waitFor({state:'visible'});
+    await page.waitForFunction(()=>document.querySelector('#envelope-meter').value>0);
     await page.locator('#playhead').waitFor({state:'hidden'});
     assert.deepEqual(errors,[]);
     console.log('Keyboard and Code show the selected WAV cursor and clear it after release.');

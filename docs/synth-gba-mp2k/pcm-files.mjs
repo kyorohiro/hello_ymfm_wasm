@@ -104,7 +104,7 @@ export function setupSamples(send) {
     const item=library.get(path);
     selectedMapping=isMapping(item) ? resolvePreset(path) : null;
     const decoded=item instanceof ArrayBuffer ? decodeWav(item) : null;
-    el('playhead').hidden=true;
+    showPlayback({position:null});
     name=path; source=decoded;
     el('sample-name').textContent=name || 'Reed';
     el('sample-editor').hidden=!source;
@@ -323,16 +323,17 @@ export function setupSamples(send) {
     for (const [path,data] of entries) library.set(path,data);
     select(session.selected);
   }
-  function showPosition(wav,position) {
+  function showPlayback({wav,position,stage,level}) {
+    const active=source && wav===name && position!==null;
     const marker=el('playhead');
-    if (!source || wav!==name || position===null) {
-      marker.hidden=true;
-      return;
-    }
-    marker.style.left=Math.min(100,100*position/(source.samples.length-1))+'%';
-    marker.hidden=false;
+    marker.hidden=!active;
+    if (active) marker.style.left=Math.min(100,100*position/(source.samples.length-1))+'%';
+    const value=active ? level : 0;
+    el('envelope-stage').textContent=active ? stage : 'idle';
+    el('envelope-meter').value=value;
+    el('envelope-value').textContent=value;
   }
-  return {current,resolvePreset,ready,replace,select,showPosition,
+  return {current,resolvePreset,ready,replace,select,showPlayback,
     entries:()=>library.entries(),selected:()=>name,session:()=>savedSession};
 
 }
