@@ -149,3 +149,21 @@ Files に WAV を読み込むと、元のサンプルレートを維持してモ
 波形の下で Attack / Decay / Sustain / Release を 0〜255 の整数で設定する。WAV の音声はそのまま保ち、隣の JSON の `adsr` に係数を保存する。鍵盤と Code の次の発音から有効。以前の JSON の既定値は順に 80 / 224 / 164 / 180。ワンショットは波形の終端でも停止する。長い Release を試すには Loop を有効にする。
 
 上記の参照ドライバー、224サンプル更新、ループPCMで、Attack と Release 各 0 / 1 / 255 を測定した。6条件とも、観測できる枠の状態・発音中のレベルと FIFO A/B 全13,056バイトが各条件で一致。Attack 0 はキーを保持している間レベル0のまま枠を使用し、1 は毎更新 +1、255 は最初の更新で最大に達する。Release は毎更新 floor(level × release / 256)。レベル8でキーを離した試験では 0 と 1 は最初の更新で枠を解放し、255 は 7, 6, …, 0 と8更新で解放した。
+
+### 論理トラックに音色を割り当てる
+
+Files に bass.wav と kick.wav を読み込み、ベースだけ Loop を有効にしてから Code で実行する。
+
+```js
+const pcm = await useSoundChip("mp2k");
+pcm.setPreset(CH1, "/bass.wav.json");
+pcm.setPreset(CH2, "/kick.wav.json");
+pcm.noteOn(CH1, "C3");
+for (let i = 0; i < 4; i++) {
+  pcm.noteOn(CH2, "C4");
+  await sleep(0.25);
+}
+pcm.noteOff(CH1);
+```
+
+CH1〜CH16 の割り当てはページを開いている間、Code とコンソールで共有する。setPreset は呼び出した時点の設定を使う。再指定は次の発音から有効。Files で編集した音色を再取得する場合も同じパスを指定する。未指定のトラックと `pcm.setPreset(CH1, null)` で解除したトラックは Files の選択に追従する。鍵盤は常に Files の音色を試奏する。PCM voices の各枠には発音中の音名・論理トラック・WAV 名が表示される。

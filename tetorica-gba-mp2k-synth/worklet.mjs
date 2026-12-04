@@ -12,8 +12,9 @@ class Mp2kProcessor extends AudioWorkletProcessor {
     this.lastStatus = '';
     this.port.onmessage = ({data:e}) => {
       if (e.type === 'sample') this.chip.sample = e.sample;
+      else if (e.type === 'trackSample') this.chip.trackSamples[e.track] = e.sample;
       else if (e.type === 'settings' && this.chip.sample) this.chip.sample = {...this.chip.sample,...e.settings};
-      else if (e.on) this.chip.noteOn(e.id,e.track,e.key,e.priority,e.velocity);
+      else if (e.on) this.chip.noteOn(e.id,e.track,e.key,e.priority,e.velocity,e.audition);
       else this.chip.noteOff(e.id);
     };
   }
@@ -39,7 +40,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
     }
     if (currentFrame >= this.nextStatus) {
       this.nextStatus = currentFrame + sampleRate/40;
-      const state = this.chip.slots.map(v => v ? [v.key,v.channel.envelope.stage] : null);
+      const state = this.chip.slots.map(v => v ? [v.key,v.channel.envelope.stage,v.track,v.sample?.wav ?? 'Reed'] : null);
       const signature = JSON.stringify(state);
       if (signature !== this.lastStatus) this.port.postMessage(state);
       this.lastStatus = signature;

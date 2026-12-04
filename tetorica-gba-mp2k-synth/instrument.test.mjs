@@ -35,3 +35,22 @@ test('FIFO and allocation are independent of host block size', () => {
   const expected = play(8192);
   for (const size of [1,127,224,317]) assert.deepEqual(play(size),expected);
 });
+
+test('queued and held notes keep their preset while keyboard auditions Files',()=>{
+  const chip=new Mp2kInstrument();
+  const sample=value=>({samples:Int8Array.of(value,value),loop:true,loopStart:0,rootKey:60,rate:8000});
+  const bass=sample(80), kick=sample(-20), selected=sample(10);
+  chip.sample=selected;
+  chip.trackSamples[0]=bass;
+  chip.trackSamples[1]=kick;
+  chip.noteOn(1,0,60);
+  chip.noteOn(2,1,60);
+  chip.trackSamples[0]=kick;
+  chip.noteOn(3,0,60);
+  chip.noteOn(4,0,60,8,100,true);
+  chip.render(new Int8Array(224),new Int8Array(224));
+  chip.trackSamples[1]=null;
+  chip.noteOn(5,1,61);
+  chip.render(new Int8Array(224),new Int8Array(224));
+  assert.deepEqual(chip.slots.slice(0,5).map(v=>v.channel.readSample()),[80,-20,-20,10,10]);
+});

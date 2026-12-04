@@ -18,6 +18,7 @@ const sampleRate1024 = Math.round(261.625565 * 64 * 1024);
 export class Mp2kInstrument {
   constructor() {
     this.sample = null;
+    this.trackSamples = Array(16).fill(null);
     this.slots = Array(8).fill(null);
     this.events = [];
     this.remaining = 0;
@@ -26,8 +27,8 @@ export class Mp2kInstrument {
     this.voiceB = new Int8Array(frameLength);
   }
 
-  noteOn(id,track,key,priority=8,velocity=100) {
-    this.events.push({on:true,id,track,key,priority,velocity,sample:this.sample});
+  noteOn(id,track,key,priority=8,velocity=100,audition=false) {
+    this.events.push({on:true,id,track,key,priority,velocity,sample:(audition ? null : this.trackSamples[track]) ?? this.sample});
   }
   noteOff(id) {
     this.events.push({on:false,id});

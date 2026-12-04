@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {setupSamples} from './pcm-files.mjs';
 let audioNode;
-const currentSample=setupSamples(message=>audioNode?.port.postMessage(message));
+const files=setupSamples(message=>audioNode?.port.postMessage(message));
 const el = id => document.getElementById(id);
 const names = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 function noteName(n) { return names[n%12]+(Math.floor(n/12)-1); }
@@ -17,7 +17,7 @@ function midi(note) {
 const indicators = Array.from({length:8},(_,i)=>{
   const div = document.createElement('div');
   div.className='voice';
-  div.append('CH'+(i+1),document.createElement('b'));
+  div.append('Voice '+(i+1),document.createElement('b'));
   div.lastChild.textContent='—';
   el('voices').append(div);
   return div;
@@ -30,28 +30,33 @@ async function startAudio() {
     const node = new AudioWorkletNode(audio,'tetorica-mp2k',{numberOfInputs:0,outputChannelCount:[2]});
     node.port.onmessage = ({data}) => data.forEach((voice,i)=>{
       indicators[i].className='voice'+(voice ? voice[1]==='release' ? ' release' : ' active' : '');
-      indicators[i].lastChild.textContent=voice ? noteName(voice[0]) : '—';
+      indicators[i].lastChild.textContent=voice ? noteName(voice[0])+' · CH'+(voice[2]+1)+' · '+voice[3] : '—';
       indicators[i].title=voice?.[1] ?? 'Idle';
     });
     audioNode=node;
-    node.port.postMessage({type:"sample",sample:currentSample()});
+    node.port.postMessage({type:"sample",sample:files.current()});
     node.connect(audio.destination);
     return node;
   }).catch(error=>{ready=null; throw error;});
-  const [node] = await Promise.all([ready,resumed]);
+  const [node] = await Promise.all([ready,resumed,files.ready]);
   return node;
 }
 let serial=0;
-function client(node) {
+function client(node,audition=false) {
   const notes=new Map();
   return {
+    setPreset(track,path) {
+      if (!Number.isInteger(track)||track<0||track>15) throw Error('Expected CH1 through CH16');
+      const sample=path===null ? null : files.resolvePreset(path);
+      node.port.postMessage({type:'trackSample',track,sample});
+    },
     noteOn(track,note,{priority=8,velocity=100}={}) {
       const key=midi(note);
       if (!Number.isInteger(track)||track<0||track>15||!Number.isInteger(priority)||priority<0||priority>255||
           !Number.isInteger(velocity)||velocity<0||velocity>127) throw Error('Invalid track, priority or velocity');
       const id=++serial;
       notes.set(id,{track,key});
-      node.port.postMessage({on:true,id,track,key,priority,velocity});
+      node.port.postMessage({on:true,id,track,key,priority,velocity,audition});
       return id;
     },
     noteOff(track,note) {
@@ -92,7 +97,7 @@ async function press(token,i) {
   try {
     const node=await startAudio();
     if (held.get(token)!==state) return;
-    state.chip=client(node);
+    state.chip=client(node,true);
     state.chip.noteOn(0,60+i);
   } catch(e) {lift(token); el('status').textContent=e.message;}
 }
@@ -133,7 +138,7 @@ el('run').onclick=async()=>{
   try {
     const node=await startAudio(); check();
     const chip=run.chip=client(node);
-    const api={noteOn(...args){check();return chip.noteOn(...args);},noteOff(...args){check();chip.noteOff(...args);}};
+    const api={setPreset(...args){check();chip.setPreset(...args);},noteOn(...args){check();return chip.noteOn(...args);},noteOff(...args){check();chip.noteOff(...args);}};
     const get=async name=>{check();if(name!=='mp2k')throw Error('Expected mp2k');return api;};
     const sleep=async seconds=>{await new Promise(resolve=>setTimeout(resolve,seconds*1000));check();};
     const AsyncFunction=Object.getPrototypeOf(async()=>{}).constructor;

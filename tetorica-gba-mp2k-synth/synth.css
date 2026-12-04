@@ -18,3 +18,4 @@ textarea{width:100%;height:12em;resize:vertical;background:#282433;color:#f3eee4
 #adsr button {padding:.18rem .45rem}
 #sample-editor #adsr input {width:3ch;text-align:center;appearance:textfield}
 #adsr input::-webkit-inner-spin-button {appearance:none}
+.voice b {overflow-wrap:anywhere}

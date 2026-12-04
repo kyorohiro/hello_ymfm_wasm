@@ -128,7 +128,7 @@ export function setupSamples(send) {
   };
   const input=el('import');
   input.disabled=true;
-  openLibrary().then(async result=>{
+  const ready=openLibrary().then(async result=>{
     db=result;
     await new Promise((resolve,reject)=>{
       const req=db.transaction('files').objectStore('files').openCursor();
@@ -161,5 +161,18 @@ export function setupSamples(send) {
     } catch(e) {status.textContent=e.message;}
     finally {input.disabled=false;}
   };
-  return current;
+  const decodedFiles=new WeakMap();
+  function resolvePreset(path) {
+    if (typeof path!=='string') throw Error('Expected a preset JSON path');
+    const preset=library.get(path.replace(/^\//,''));
+    const buffer=library.get(preset?.wav);
+    if (!(buffer instanceof ArrayBuffer)) throw Error('Preset not found in Files: '+path);
+    let decoded=decodedFiles.get(buffer);
+    if (!decoded) {
+      decoded=decodeWav(buffer);
+      decodedFiles.set(buffer,decoded);
+    }
+    return {...preset,...decoded};
+  }
+  return {current,resolvePreset,ready};
 }
