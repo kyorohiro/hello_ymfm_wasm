@@ -43,8 +43,9 @@ function echoSettings(mode) {
 export function stimulus(source, hash, voices, mode = 'fixed') {
   const second = hash===guiltyHash;
   const ace=hash===aceHash;
+  const shortLoop=/^short-loop-(1|2|3)-(67|72|79)$/.exec(mode);
   const extraSweep=(second || ace) && /^sweep-(?:up-)?\d+(?:-\d+)?$/.test(mode);
-  if ((hash!==titleHash && !extraSweep && !(second && mode==='tail-48-24')) || ![1,2,3].includes(voices))
+  if ((hash!==titleHash && !extraSweep && !(second && shortLoop) && !(second && mode==='tail-48-24')) || ![1,2,3].includes(voices))
     throw Error('Unsupported stimulus or driver image');
   if (mode.startsWith('players-')) return twoPlayers(source,mode);
   const sweep = /^sweep-(?:up-)?(3[3-9]|40|48|60|67|72)(?:-(\d+))?$/.exec(mode);
@@ -63,8 +64,8 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const kit = /^kit-(60|62)-(60|67)(?:-off-(60|62)|-(repeat))?$/.exec(mode);
   const split=/^split-(58|59|60|61)$/.exec(mode);
   const fixedHit=/^fixed-hit-(48|60|72)$/.exec(mode);
-  const inputKey = sweep ? Number(sweep[1]) : fixedHit ? Number(fixedHit[1]) : split ? Number(split[1]) : kit ? Number(kit[1]) : pitchedKey ? Number(pitchedKey[1]) : pitchKeys.get(mode) ?? (oneShot ? 53 : 60);
-  const pitched = !!sweep || !!pitchedKey || pitchKeys.has(mode) || oneShot || bend || !!kit || !!split;
+  const inputKey = shortLoop ? Number(shortLoop[2]) : sweep ? Number(sweep[1]) : fixedHit ? Number(fixedHit[1]) : split ? Number(split[1]) : kit ? Number(kit[1]) : pitchedKey ? Number(pitchedKey[1]) : pitchKeys.get(mode) ?? (oneShot ? 53 : 60);
+  const pitched = !!shortLoop || !!sweep || !!pitchedKey || pitchKeys.has(mode) || oneShot || bend || !!kit || !!split;
   const tail = mode.startsWith('tail-');
   const envelope = (!pitchedKey && envelopeWaits.has(mode)) || !!tail;
   const tonePan = /^(direct|drum)-pan-(\d+)$/.exec(mode);
@@ -104,6 +105,9 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     const bends=mode.startsWith('sweep-up-') ? returnBends : sweepBends;
     for (const bend of bends.slice(1)) track.push(0x81,0xc0,64+bend);
     rom.set([...track,0xb0,0xb1],base+384);
+  }
+  if (shortLoop) {
+    rom.set([0xc1,12,0x82,0xc0,96,0x82,0xc0,127,0x82,0xc0,47,0x82,0xc0,64,0xb0,0xb1],base+73);
   }
   if (tonePan) {
     if (+tonePan[2]>255) throw Error('Invalid tone pan byte');
@@ -179,7 +183,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const impulse = denseEcho || echo || mode === 'impulse' || mode === 'reverb';
   rom[base+99]=impulse || oneShot || fixedHit ? 0 : 0x40;
   put(100,mode === 'half' ? rawRate/2 : rawRate);
-  put(104,pitched || fixedLoop ? loopStart : 0);
+  put(104,shortLoop ? loopWave.length-Number(shortLoop[1]) : pitched || fixedLoop ? loopStart : 0);
 
   const data = fixedHit ? Array.from({length:2048},(_,i)=>wave[i%256])
     : denseEcho ? Array.from({length:2304}, (_,i) => wave[i % 256])
@@ -199,7 +203,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
 
 // Start two original music players through the rip's song-start entry point.
 function twoPlayers(source,mode) {
-  const match=/^players-(bg-first|fx-first)-(1|8|12|spare|release-(?:5|11|12|13)|pair-[01]-[01])$/.exec(mode);
+  const match=/^players-(bg-first|fx-first)-(1|8|12|spare|release-(?:5|11|12|13)|pair-[01]-[01]|trio-[0-2]-[01])$/.exec(mode);
   if (!match) throw Error('Unknown two-player stimulus');
   const base=source.length, rom=new Uint8Array(base+384);
   rom.set(source);
@@ -207,6 +211,7 @@ function twoPlayers(source,mode) {
   const word=(offset,value)=>view.setUint32(offset,value,true);
   const address=offset=>0x08000000+base+offset;
   const pair=match[2].startsWith('pair-') ? match[2].split('-').slice(1).map(Number) : null;
+  const trio=match[2].startsWith('trio-');
   const release=match[2].startsWith('release-');
   const first=Number(match[1]==='fx-first');
   word(0x4ffac,0x94f400);
@@ -214,7 +219,7 @@ function twoPlayers(source,mode) {
     const off=i*16;
     word(0x118ae4+i*8,address(off));
     word(0x118ae8+i*8,first^i);
-    rom.set([1,0,i && !pair ? (release || match[2]==='spare' ? 1 : Number(match[2])) : 8,128],base+off);
+    rom.set([1,0,i && !pair && !trio ? (release || match[2]==='spare' ? 1 : Number(match[2])) : 8,128],base+off);
     word(base+off+4,address(32));word(base+off+8,address(i ? 160 : 96));
   }
   rom.set([8,60,0,0],base+32);word(base+36,address(64));
@@ -234,6 +239,23 @@ function twoPlayers(source,mode) {
       seq.push(0xcf,48+i,40+16*i,0x80+held-onset,0xcf,50+i,80+16*i,0x80+off-held,0xce,48+i);
       if(i===1) seq.push(0x80+8-off,0xcf,72,127);
       rom.set([...seq,0xb0,0xb1],base+(i ? 160 : 96));
+    }
+  }
+  if(trio) {
+    const [rotation,reverse]=match[2].slice(5).split('-').map(Number);
+    // Player 0 has space for multiple tracks in this reference image.
+    if(first!==0) throw Error('Expected the two-track BGM on player 0');
+    rom[base]=2; word(base+12,address(208));
+    for(let track=0;track<3;track++) {
+      const on=(track+rotation)%3, off=4+(reverse ? 2-track : track);
+      const seq=[...controls];
+      if(on) seq.push(0x80+on);
+      seq.push(0xcf,48+track,48+16*track);
+      if(track===0) seq.push(0x80+3-on,0xcf,51,96,0x80+off-3);
+      else seq.push(0x80+off-on);
+      seq.push(0xce,48+track);
+      if(track===2) seq.push(0x80+8-off,0xcf,72,127,0x81,0xcf,73,110);
+      rom.set([...seq,0xb0,0xb1],base+[96,208,160][track]);
     }
   }
   const entry=0x60eb4+0xd8;

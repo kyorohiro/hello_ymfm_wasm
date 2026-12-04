@@ -167,6 +167,62 @@ for (const bg of [0,1]) for(const firstOn of [0,1]) for(const firstOff of [0,1])
 }
 console.log('Two simultaneous releases: eight onset, release and track-order permutations match both FIFOs.');
 
+for(const [archive,track,length,start,coefficient] of [
+  [klonoa,title,224,480,627],[guilty,dealer,96,224,1463]]) {
+  for(const key of [67,72,79]) for(const loop of [1,2,3]) {
+    const t=captureTrace(archive,track,1,'short-loop-'+loop+'-'+key,12);
+    const bends=[0,32,63,-17,0];
+    const hz=bends.map(b=>keyFrequency(13379*1024,key,60,b,12));
+    const observed=hz.slice();
+    const unusual=archive===guilty && key>=72;
+    if(unusual) {
+      observed[2]=6850048;
+      if(key===79) observed[1]=6850048;
+    }
+    assert.deepEqual(t.pitch,observed.filter((v,i)=>!i || observed[i-1]!==v));
+    function compareFifo(frequencies) {
+      const reader=createSampleVoice(Int8Array.from([...loopWave,99]),loopWave.length-loop,frequencies[0],coefficient);
+      const channel=new PcmChannel(reader,{attack:255,decay:255,sustain:255,release:128},{volume:127,pan:64});
+      const a=new Int8Array(t.A.length),b=new Int8Array(a.length);
+      for(let frame=0;start+frame*length<a.length;frame++) {
+        reader.setFrequency(frequencies[Math.min(Math.floor(frame/2),frequencies.length-1)]);
+        channel.advanceFrame();
+        const pos=start+frame*length;
+        channel.renderInto(a.subarray(pos,pos+length),b.subarray(pos,pos+length));
+      }
+      return [a,b].map((v,i)=>v.findIndex((sample,j)=>sample!==t[i?'B':'A'][j].value));
+    }
+    const firstMismatch=unusual ? start+(key===79?2:4)*length+1 : -1;
+    assert.deepEqual(compareFifo(hz),[firstMismatch,firstMismatch],track+' model FIFO, key '+key+' loop '+loop);
+    if(unusual) {
+      const residual=loop===3 ? firstMismatch : -1;
+      assert.deepEqual(compareFifo(observed),[residual,residual],track+' measured pitch FIFO, key '+key+' loop '+loop);
+    }
+  }
+}
+console.log('Short loops: 18 traces checked including six Guilty Gear high-bend divergences.');
+
+for(let rotation=0;rotation<3;rotation++) for(const reverse of [0,1]) {
+  const t=run('players-bg-first-trio-'+rotation+'-'+reverse);
+  const chip=playerInstrument();
+  const a=new Int8Array(t.A.length), b=new Int8Array(a.length);
+  for(let frame=0;frame<=9;frame++) {
+    for(let track=0;track<3;track++) {
+      if(frame===(track+rotation)%3) chip.noteOn(48+track,track,48+track,8,48+16*track);
+      if(frame===4+(reverse ? 2-track : track)) chip.noteOff(48+track);
+    }
+    if(frame===3) chip.noteOn(51,0,51,8,96);
+    if(frame>=8) chip.noteOn(64+frame,2,64+frame,8,frame===8?127:110);
+    const pos=480+frame*224;
+    chip.render(a.subarray(pos,frame===9?a.length:pos+224),b.subarray(pos,frame===9?b.length:pos+224));
+  }
+  const attacks=t.slotEvents.filter(r=>r[2]===18).map(r=>[r[1],r[3]]);
+  for(let track=0;track<3;track++) assert.ok(attacks.some(([slot,key])=>slot===(track+rotation)%3 && key===48+track));
+  assert.deepEqual(attacks.slice(-2),[[(2+rotation)%3,72],[(1+rotation)%3,73]]);
+  assert.deepEqual(a,bytes(t,'A'));assert.deepEqual(b,bytes(t,'B'));
+}
+console.log('Three release candidates: six physical-slot and release orders match both FIFOs.');
+
 for (const [length,short,long] of [[304,1216,1520],[448,896,1344]]) {
   const dry=run('f'+length+'-impulse'),wet=run('f'+length+'-reverb');
   const right=bytes(dry,'A'),left=bytes(dry,'B');
