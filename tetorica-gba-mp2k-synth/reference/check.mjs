@@ -18,7 +18,7 @@ import {PcmEnvelope} from '../pcm-envelope.mjs';
 const archive = process.argv[2];
 if (!archive) throw Error('Pass the local Klonoa GSF ZIP path');
 const script = fileURLToPath(new URL('./capture.mjs', import.meta.url));
-function capture(voices,mode,blocks = 12) {
+function capture(voices,mode,blocks = 12,expectedSamples) {
   const run = spawnSync(process.execPath, [script,archive,'01b Title.minigsf',String(blocks),String(voices),mode], {encoding:'utf8',maxBuffer:8*1024*1024});
   assert.equal(run.status,0,run.stderr);
   const fifo = {A:[],B:[],readIntervals:new Map(),state:[],gains:[],gainClocks:[],slotEvents:[],depths:[]};
@@ -39,7 +39,7 @@ function capture(voices,mode,blocks = 12) {
     if (event === 'E') fifo.state.push({clock:Number(clock),status:Number(side),level:Number(value)});
     if (event === 'W') fifo[side].push({clock,value:Number(value)});
   }
-  for (const bytes of [fifo.A,fifo.B]) assert.equal(bytes.length,mode.startsWith('f352-') ? 10240 : blocks === 60 ? 34080 : 6528);
+  for (const bytes of [fifo.A,fifo.B]) assert.equal(bytes.length,expectedSamples ?? (mode.startsWith('f352-') ? 10240 : blocks === 60 ? 34080 : 6528));
   return fifo;
 }
 
@@ -251,6 +251,36 @@ for (const [mode,offFrame] of [...envelopeWaits,...tails]) {
   assert.equal(cursor,events.length-1);
   assert.equal(env.stage,offFrame === null && !tail ? 'sustain' : 'idle');
   console.log(`${mode}: envelope state and all 13056 FIFO writes match.`);
+}
+
+// The private tail fixture waits two extra updates before starting the note.
+for (const [length,divider,firstNote,total] of [[224,1254,928,11232],[352,798,1440,17632]]) {
+  const fifo = capture(1,(length === 352 ? 'f352-' : '')+'tail-48-24',20,total);
+  const chip = new Mp2kInstrument();
+  chip.setFrameLength(length);
+  chip.reverbDepth = 0;
+  chip.sample = {samples:new Int8Array(257).fill(127),rate:13379,rootKey:60,
+    loop:true,loopStart:0,playbackRate:'fixed',adsr:{attack:64,decay:192,sustain:80,release:128}};
+  chip.trackControls[0].pseudoEcho = {level:48,frames:24};
+  chip.noteOn(1,0,60,8,127);
+  const a = new Int8Array(total), b = new Int8Array(total);
+  const off = firstNote + 6*length;
+  chip.render(a.subarray(firstNote,off),b.subarray(firstNote,off));
+  chip.noteOff(1);
+  chip.render(a.subarray(off),b.subarray(off));
+  const [observedDivider] = [...fifo.readIntervals].sort((a,b)=>b[1]-a[1])[0];
+  assert.equal(observedDivider,divider);
+  assert.ok(fifo.state.some(event=>(event.status & 4) && event.level===48));
+  for (const [side,actual] of [['A',a],['B',b]]) {
+    const bytes = Int8Array.from(fifo[side],e=>e.value);
+    assert.deepEqual(actual,bytes);
+    const start = bytes.indexOf(11,off);
+    assert.equal(start,off+length);
+    const end = bytes.findIndex((v,i)=>i>=start && v!==11);
+    assert.equal(bytes[end],0);
+    assert.equal(end-start,24*length);
+  }
+  console.log(`Pseudo echo at ${length} samples/update: ${24*length} samples held, ${25*length} from key-off to silence per FIFO.`);
 }
 
 // Calibration points plus independent off-center, low-level and velocity cases.
