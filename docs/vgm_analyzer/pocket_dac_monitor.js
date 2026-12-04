@@ -35,16 +35,18 @@ export function fillDacWindow(events,end,out) {
   }
 }
 
-export function mountPocketDac(root,header) {
+export function mountPocketDac(root,header,importHost,onLoaded) {
   const label=document.createElement('label'),input=document.createElement('input');
   label.textContent='DAC write log ';
   input.type='file';input.accept='.csv';label.append(input);
   const info=document.createElement('p'),plot=document.createElement('canvas');
-  info.textContent='No DAC data in this VGM. Open a matching DAC log to view the waveforms.';
+  const errorMessage=document.createElement('span');
+  errorMessage.setAttribute('role','status');
   info.setAttribute('role','status');
   plot.style.width='100%';plot.style.height='96px';
   plot.setAttribute('aria-label','Left and right DAC waveforms');
-  root.append(label,info,plot);
+  importHost.append(label,errorMessage);
+  root.append(info,plot);
   const channels=[new Float32Array(512),new Float32Array(512)];
   let events=[[],[]],last=-1,request=0;
   input.onchange=async()=>{
@@ -54,11 +56,14 @@ export function mountPocketDac(root,header) {
     try {
       const next=parsePocketDacLog(await file.text());
       if(token!==request)return;
+      if (!next[0].length && !next[1].length) throw Error('The log contains no DAC writes.');
+      errorMessage.textContent='';
       events=next;last=-1;
       info.textContent=file.name+' · L '+events[0].length/2+' writes · R '+events[1].length/2+' writes';
+      onLoaded();
     } catch(error) {
       if(token!==request)return;
-      events=[[],[]];last=-1;info.textContent=error.message;
+      errorMessage.textContent=error.message;
     }
     input.value='';
   };

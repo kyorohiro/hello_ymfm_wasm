@@ -5329,8 +5329,15 @@ function configureChipMonitorTabs(vgm) {
     cursorMonitors.push(mountPocketMonitor(root,currentBuffer));
     add('T6W28',root);
     const dac=document.createElement('section');
-    cursorMonitors.push(mountPocketDac(dac,vgm.header));
-    add('DAC',dac);
+    let dacTab;
+    const monitor = mountPocketDac(dac, vgm.header, root, () => {
+      if (!root.isConnected) return;
+      if (!dacTab) {
+        cursorMonitors.push(monitor);
+        dacTab = add('DAC', dac);
+      }
+      dacTab.click();
+    });
   }
   if (kind === 'wonderswan' && has('wonderswan') && !(noteishHeader.wonderswanClock & 0xc0000000)) {
     const root = document.createElement('section');
