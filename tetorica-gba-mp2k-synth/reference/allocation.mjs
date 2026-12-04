@@ -2,7 +2,7 @@
 // Each row addresses a separate track in the same music player.
 export const allocationCases = ['low','equal','high','late','reverse','same','quiet','released','free','mixed','two-release','free-and-release','mixed-mid','mixed-high','high-reverse','release-reverse','late-high'];
 export function trackPriorities(name) {
-  const requested = ['low','quiet','released','free','tail'].includes(name) ? 1 : ['high','high-reverse','mixed-high'].includes(name) ? 12 : name === 'mixed-mid' ? 4 : 8;
+  const requested = ['low','quiet','released','free','tail','silent-release','just-idle'].includes(name) ? 1 : ['high','high-reverse','mixed-high'].includes(name) ? 12 : name === 'mixed-mid' ? 4 : 8;
   if (name === 'late-high') return [8,8,12];
   return [requested, name.startsWith('mixed') ? 2 : 8, 8];
 }
@@ -13,12 +13,19 @@ export function allocationEvents(name,limit=8) {
       frame,track:0,key:48+frame,priority,velocity:32+frame*10
     }));
   }
-  if (name !== 'tail' && !allocationCases.includes(name)) throw Error('Unknown allocation experiment');
+  const releaseBoundary = name === 'silent-release' || name === 'just-idle';
+  if (releaseBoundary && limit !== 4) throw Error('Expected four slots');
+  if (!releaseBoundary && name !== 'tail' && !allocationCases.includes(name)) throw Error('Unknown allocation experiment');
   const events = [];
   for (let i=0; i<limit; ++i) {
     const track = name === 'same' || name.startsWith('late') ? 0 : 1 + (i + Number(name.endsWith('reverse') && name !== 'release-reverse')) % 2;
     const priority = trackPriorities(name)[track];
     events.push({frame:i,track,key:48+i,priority,velocity:32+i*10});
+  }
+  if (releaseBoundary) {
+    events.push({frame:8,track:1,key:48,off:true}, {frame:12,track:2,key:51,off:true});
+    events.push({frame:name==='silent-release' ? 15 : 16,track:0,key:72,priority:trackPriorities(name)[0],velocity:127});
+    return events;
   }
   if (['quiet','released','free','tail'].includes(name)) {
     events.push({frame:8,track:2,key:51,off:true});
