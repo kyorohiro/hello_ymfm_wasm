@@ -84,6 +84,8 @@ export function setupSamples(send) {
         peaks.set([min,max],x*2);
       }
       for (const [key,input] of Object.entries(controls)) input.value=(settings().adsr ?? defaultAdsr)[key];
+      el('drum-pan').value=settings().drumPan ?? 64;
+      el('drum-pan-value').value=el('drum-pan').value;
       el('root').value=settings().rootKey; el('loop').checked=settings().loop;
       el('start').max=length-1; el('start').value=settings().loopStart;
       draw();
@@ -100,19 +102,24 @@ export function setupSamples(send) {
   function edit(commit=true) {
     if (!source) return;
     const adsr=Object.fromEntries(Object.entries(controls).map(([key,input])=>[key,input.valueAsNumber]));
-    const data={...settings(),adsr,rootKey:Number(el('root').value),loop:el('loop').checked,loopStart:Number(el('start').value)};
+    const data={...settings(),adsr,drumPan:el('drum-pan').valueAsNumber,rootKey:Number(el('root').value),loop:el('loop').checked,loopStart:Number(el('start').value)};
     if (!valid(data,source.samples.length-1) || !el('root').value || !el('start').value) return;
     library.set(presetName(name),data);
     send({type:'settings',settings:data});draw();
     if (commit) save([[presetName(name),data]]);
   }
   function valid(data,length) {
+    if (data.drumPan!==undefined && (!Number.isInteger(data.drumPan) || data.drumPan<0 || data.drumPan>127)) return false;
     const adsr=data.adsr;
     if (adsr!==undefined && !Object.keys(defaultAdsr).every(key=>Number.isInteger(adsr?.[key]) && adsr[key]>=0 && adsr[key]<=255)) return false;
     return Number.isInteger(data.rootKey) && data.rootKey>=0 && data.rootKey<=127 && typeof data.loop==='boolean' &&
       Number.isInteger(data.loopStart) && data.loopStart>=0 && data.loopStart<length;
   }
-  for (const id of ['root','loop','start']) el(id).onchange=()=>edit();
+  el('drum-pan').oninput=()=>{
+    el('drum-pan-value').value=el('drum-pan').value;
+    edit(false);
+  };
+  for (const id of ['drum-pan','root','loop','start']) el(id).onchange=()=>edit();
   function move(e) {
     const rect=canvas.getBoundingClientRect();
     const length=source.samples.length-1;
@@ -146,16 +153,16 @@ export function setupSamples(send) {
       for (const file of files.filter(f=>/\.wav$/i.test(f.name))) {
         const buffer=await file.arrayBuffer();decodeWav(buffer);
         pending.set(file.name,buffer);
-        pending.set(presetName(file.name),{version:1,wav:file.name,rootKey:60,loop:false,loopStart:0,adsr:{...defaultAdsr}});
+        pending.set(presetName(file.name),{version:1,wav:file.name,drumPan:64,rootKey:60,loop:false,loopStart:0,adsr:{...defaultAdsr}});
         selected ||= file.name;
       }
       for (const file of files.filter(f=>/\.json$/i.test(f.name))) {
         const data=JSON.parse(await file.text());
         const buffer=pending.get(data.wav) ?? library.get(data.wav);
         if (data.version!==1 || !(buffer instanceof ArrayBuffer) || !valid(data,decodeWav(buffer).samples.length-1))
-          throw Error('Check the matching WAV, root key, loop and ADSR bytes (0–255)');
-        const {version,wav,rootKey,loop,loopStart,adsr=defaultAdsr}=data;
-        pending.set(presetName(wav),{version,wav,rootKey,loop,loopStart,adsr});selected=wav;
+          throw Error('Check the matching WAV, root key, loop, drum pan and ADSR bytes (0–255)');
+        const {version,wav,rootKey,loop,loopStart,drumPan=64,adsr=defaultAdsr}=data;
+        pending.set(presetName(wav),{version,wav,rootKey,loop,loopStart,drumPan,adsr});selected=wav;
       }
       if (!selected) throw Error('Choose a WAV or its preset JSON');
       save(pending);select(selected);status.textContent='';

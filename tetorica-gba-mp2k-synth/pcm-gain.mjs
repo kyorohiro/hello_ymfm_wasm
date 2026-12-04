@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// Ordinary PCM tone, default track scaling and centered instrument pan.
-export function pcmVoiceVolumes(volume, pan, velocity = 127) {
-  for (const value of [volume, pan, velocity]) {
+// Track scaling followed by optional drum-tone pan; the driver stores byte gains.
+export function pcmVoiceVolumes(volume, pan, velocity = 127, drumPan = 64) {
+  for (const value of [volume, pan, velocity, drumPan]) {
     if (!Number.isInteger(value) || value < 0 || value > 127) throw new RangeError('Expected a 7-bit track control');
   }
   const right = (volume * (2 * pan)) >> 7;
   const left = (volume * (255 - 2 * pan)) >> 7;
   return {
-    right: (right * velocity * 128) >> 14,
-    left: (left * velocity * 127) >> 14,
+    right: ((right * velocity * (2 * drumPan)) >> 14) & 255,
+    left: ((left * velocity * (255 - 2 * drumPan)) >> 14) & 255,
   };
 }
 

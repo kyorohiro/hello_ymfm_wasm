@@ -71,7 +71,7 @@ export class Mp2kInstrument {
         const reader = createSampleVoice(source?.samples ?? reed,source && !source.loop ? null : source?.loopStart ?? 0,
           keyFrequency(rate,e.key,root,bend,bendRange),this.mode.coefficient);
         const channel = new PcmChannel(reader,source?.adsr ?? defaultAdsr,
-          {...this.trackControls[e.track],velocity:e.velocity});
+          {...this.trackControls[e.track],velocity:e.velocity,drumPan:source?.drumPan});
         this.slots[index] = {...e,releasing:false,channel,rate,root,bend,bendRange};
       } else {
         const voice = this.slots.find(slot => slot?.id === e.id);

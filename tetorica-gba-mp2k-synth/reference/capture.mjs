@@ -25,7 +25,7 @@ const allocation = /^alloc4?-(.+)$/.exec(mode);
 if (allocation) args.push('slots',trackPriorities(allocation[1]).join(','));
 if (envelopeWaits.has(mode) || mode?.startsWith('oneshot-')) args.push('voice');
 const gain = voices && gainSettings(mode);
-if (mode === 'live-gain') args.push('gain','15');
+if (mode === 'live-gain' || /^(direct|drum)-pan-/.test(mode)) args.push('gain','15');
 if (mode === 'live-reverb') args.push(mode);
 if (gain) args.push('gain',String(gain.master));
 const result = spawnSync(probe, args, {input, stdio:['pipe','inherit','inherit']});

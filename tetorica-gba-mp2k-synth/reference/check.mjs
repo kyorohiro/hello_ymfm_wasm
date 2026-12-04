@@ -218,22 +218,28 @@ console.log(controls.length+' volume/pan/master cases match voice RAM and both F
 
 // One fixed-rate ramp note, including two fully muted frames. Continuing to
 // advance the reader during mute matters when the same note becomes audible.
-{
-  const fifo = capture(1,'live-gain');
+for (const [mode,drumPan] of [
+  ['live-gain',64],['direct-pan-128',64],['direct-pan-255',64],
+  ['drum-pan-63',64],['drum-pan-128',0],['drum-pan-160',32],['drum-pan-192',64],['drum-pan-255',127],
+]) {
+  const fifo = capture(1,mode);
   const edits = new Map([[2,{volume:75}], [8,{pan:0}], [9,{pan:127}],
     [11,{volume:0}], [13,{volume:98,pan:46}]]);
   let position = 0;
   const channel = new PcmChannel(() => wave[position++ % wave.length],
-    {attack:37,decay:255,sustain:255,release:128}, {volume:127,pan:64});
+    {attack:37,decay:255,sustain:255,release:128}, {volume:127,pan:64,drumPan});
   const a = new Int8Array(fifo.A.length);
   const b = new Int8Array(fifo.B.length);
-  const observedFrames = [0,1,2,3,4,5,6,8,9,11,13];
+  let previousRow;
   let observation = 0;
   for (let start=480, frame=0; start<a.length; start+=224, frame++) {
     channel.advanceFrame(edits.get(frame));
-    if (frame === observedFrames[observation]) {
+    const volumes=pcmVoiceVolumes(channel.volume,channel.pan,127,drumPan);
+    const row=[15,channel.envelope.level,volumes.right,volumes.left,channel.gains.right,channel.gains.left];
+    if (!previousRow || row.some((value,i)=>value!==previousRow[i])) {
+      previousRow=row;
       assert.equal(fifo.gainClocks[observation],fifo.gainClocks[0]+frame*280896);
-      assert.deepEqual(fifo.gains[observation].slice(4),[channel.gains.right,channel.gains.left]);
+      assert.deepEqual(fifo.gains[observation],row,mode);
       observation++;
     }
     channel.renderInto(a.subarray(start,start+224),b.subarray(start,start+224));
@@ -243,7 +249,7 @@ console.log(controls.length+' volume/pan/master cases match voice RAM and both F
     assert.equal(a[i],fifo.A[i].value,'live gain: FIFO A byte '+i);
     assert.equal(b[i],fifo.B[i].value,'live gain: FIFO B byte '+i);
   }
-  console.log('Held note: all gain transitions and 13056 FIFO bytes match through mute and restore.');
+  console.log(mode+': all gain transitions and 13056 FIFO bytes match through mute and restore.');
 }
 
 // Isolate each side, then combine both signs, dry voices and delayed output.

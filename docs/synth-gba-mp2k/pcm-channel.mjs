@@ -4,18 +4,19 @@ import {pcmEnvelopeGains, pcmVoiceVolumes} from './pcm-gain.mjs';
 
 // One active note. The driver supplies update boundaries and the PCM reader.
 export class PcmChannel {
-  constructor(readSample, adsr, {volume, pan, velocity = 127, master = 15}) {
+  constructor(readSample, adsr, {volume, pan, velocity = 127, master = 15, drumPan = 64}) {
     this.readSample = readSample;
     this.envelope = new PcmEnvelope(adsr);
     this.volume = volume;
     this.pan = pan;
     this.velocity = velocity;
     this.master = master;
+    this.drumPan = drumPan;
     this.gains = {right:0,left:0};
   }
 
   advanceFrame({volume = this.volume, pan = this.pan} = {}) {
-    const volumes = pcmVoiceVolumes(volume, pan, this.velocity);
+    const volumes = pcmVoiceVolumes(volume, pan, this.velocity, this.drumPan);
     this.volume = volume;
     this.pan = pan;
     this.gains = pcmEnvelopeGains(volumes, this.envelope.advance(), this.master);

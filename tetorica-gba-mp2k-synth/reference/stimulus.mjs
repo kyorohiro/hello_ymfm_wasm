@@ -46,13 +46,15 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const bend = mode === 'bend' || rangeTest;
   const pitched = pitchKeys.has(mode) || oneShot || bend;
   const envelope = envelopeWaits.has(mode);
-  const live = mode === 'live-gain';
+  const tonePan = /^(direct|drum)-pan-(\d+)$/.exec(mode);
+  const drum = tonePan?.[1] === 'drum';
+  const live = mode === 'live-gain' || !!tonePan;
   const gain = gainSettings(mode);
   const echo = echoSettings(mode === 'live-reverb' ? 'echo-64-64-127' : mode);
   const denseEcho = mode === 'dense-echo';
   if (!denseEcho && !echo && !live && !gain && !envelope && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
   const base = source.length;
-  const rom = new Uint8Array(base + (denseEcho ? 112 + 2304 + 1 : 384));
+  const rom = new Uint8Array(base + (denseEcho ? 112 + 2304 + 1 : drum ? 384 + 61*12 : 384));
   rom.set(source);
   const view = new DataView(rom.buffer);
   if (alternateRate) {
@@ -74,6 +76,15 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   put(36,addr(96));
   rom.set([gain || live ? 37 : mode === 'attack' ? 32 : 255,255,255,128],base+40);
   rom.set([0xbd,0,0xbe,gain?.volume ?? 127,0xbf,echo?.pan ?? gain?.pan ?? 64,0xcf,pitchKeys.get(mode) ?? (oneShot ? 53 : 60),gain?.velocity ?? 127,0xb0,0xb1],base+64);
+  if (tonePan) {
+    if (+tonePan[2]>255) throw Error('Invalid tone pan byte');
+    rom[base+35]=Number(tonePan[2]);
+    if (drum) {
+      rom.copyWithin(base+384+60*12,base+32,base+44);
+      rom[base+32]=0x80;
+      put(36,addr(384));
+    }
+  }
   if (rangeTest) {
     // After two updates change only BENDR while BEND stays latched.
     rom.set([0xc1,2,0xc0,mode==='range-wide' ? 65 : mode==='range-up' ? 96 : 32,0x82,0xc1,12,
