@@ -27,6 +27,7 @@ export class Mp2kInstrument {
     this.trackControls = Array.from({length:16},()=>({volume:127,pan:64,bend:0,bendRange:2}));
     this.slots = Array(8).fill(null);
     this.events = [];
+    this.attackOrder = 0;
     this.remaining = 0;
     this.reverbDepth = 64;
     this.setFrameLength(frameLength);
@@ -53,14 +54,19 @@ export class Mp2kInstrument {
     while (this.slots.length<limit) this.slots.push(null);
   }
 
-  noteOn(id,track,key,priority=8,velocity=100,audition=false) {
+  noteOn(id,track,key,priority=8,velocity=100,audition=false,owner=0,sequence=0) {
     const preset=(audition ? null : this.trackSamples[track]) ?? this.sample;
     const child=preset?.keys?.[key];
     if (preset?.keys && !child) return;
-    this.events.push({on:true,id,track,key,priority,velocity,pseudoEcho:this.trackControls[track].pseudoEcho,sample:child?.sample ?? preset,playKey:child?.playKey ?? key});
+    this.events.push({on:true,id,track,key,owner,sequence,priority,velocity,pseudoEcho:this.trackControls[track].pseudoEcho,sample:child?.sample ?? preset,playKey:child?.playKey ?? key});
   }
   noteOff(id) {
     this.events.push({on:false,id});
+  }
+  releaseNotes(owner,track,key,sequence) {
+    const event = {match:true,owner,track,key,sequence};
+    this.events.push(event);
+    return event;
   }
   advance() {
     this.reverb.depth = this.reverbDepth;
@@ -79,8 +85,21 @@ export class Mp2kInstrument {
           : createSampleVoice(bytes,loopStart,keyFrequency(rate,e.playKey,root,bend,bendRange),this.mode.coefficient);
         const channel = new PcmChannel(reader,source?.adsr ?? defaultAdsr,
           {...this.trackControls[e.track],pseudoEcho:e.pseudoEcho,velocity:e.velocity,drumPan:source?.drumPan});
-        this.slots[index] = {...e,releasing:false,channel,rate,root,bend,bendRange,fixed};
+        this.slots[index] = {...e,order:++this.attackOrder,releasing:false,channel,rate,root,bend,bendRange,fixed};
       } else {
+        if (e.match) {
+          let newest;
+          for (const v of this.slots) {
+            if (!v || v.releasing || v.owner!==e.owner || (e.track!==undefined && v.track!==e.track) ||
+                (e.sequence!==undefined && v.sequence!==e.sequence)) continue;
+            if (e.key===undefined) {
+              v.releasing=true;
+              v.channel.envelope.keyOff();
+            } else if (v.key===e.key && (!newest || v.order>newest.order)) newest=v;
+          }
+          if (!newest) continue;
+          e.id=newest.id;
+        }
         const voice = this.slots.find(slot => slot?.id === e.id);
         if (voice) {
           voice.releasing = true;

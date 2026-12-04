@@ -63,7 +63,7 @@ async function startAudio() {
 }
 let serial=0;
 function client(node,audition=false) {
-  const notes=new Map();
+  const owner=++serial;
   let cancelSchedule;
   function setControl(track,control,value) {
     if (!Number.isInteger(track)||track<0||track>15) throw Error('Expected CH1 through CH16');
@@ -102,20 +102,17 @@ function client(node,audition=false) {
       if (!Number.isInteger(track)||track<0||track>15||!Number.isInteger(priority)||priority<0||priority>255||
           !Number.isInteger(velocity)||velocity<0||velocity>127) throw Error('Invalid track, priority or velocity');
       const id=++serial;
-      notes.set(id,{track,key});
-      node.port.postMessage({on:true,id,track,key,priority,velocity,audition});
+      node.port.postMessage({on:true,id,track,key,priority,velocity,audition,owner});
       return id;
     },
     noteOff(track,note) {
       const key=note===undefined ? undefined : midi(note);
-      for (const [id,held] of notes) if (held.track===track && (key===undefined || held.key===key)) {
-        node.port.postMessage({on:false,id});
-        notes.delete(id);
-      }
+      if (!Number.isInteger(track)||track<0||track>15) throw Error('Expected CH1 through CH16');
+      node.port.postMessage({type:'releaseNotes',owner,track,key});
     },
     scheduleNotes(events) {
       if (cancelSchedule || !Array.isArray(events) || !events.length) throw Error('Expected one nonempty note sequence');
-      const sequence=++serial, held=new Map(), started=[];
+      const sequence=++serial, held=new Map();
       let previous=-1;
       const batch=events.map(({frame,track,note,off=false,inspect=false,priority=8,velocity=100})=>{
         if (!Number.isSafeInteger(frame)||frame<0||frame<previous) throw Error('Expected ascending update numbers');
@@ -123,24 +120,21 @@ function client(node,audition=false) {
             !Number.isInteger(velocity)||velocity<0||velocity>127) throw Error('Invalid scheduled note');
         previous=frame;
         const key=midi(note), token=track+':'+key;
-        const id=off ? held.get(token) : ++serial;
+        const count=held.get(token) ?? 0;
+        const id=off ? undefined : ++serial;
         if (off) {
-          if (!id) throw Error('Scheduled note-off needs an earlier note-on');
-          held.delete(token);
+          if (!count) throw Error('Scheduled note-off needs an earlier note-on');
+          held.set(token,count-1);
         } else {
-          if (held.has(token)) throw Error('Release the scheduled note before repeating it');
-          held.set(token,id);
-          started.push([id,{track,key}]);
+          held.set(token,count+1);
         }
         return {frame,track,key,id,off,inspect,priority,velocity};
       });
-      for (const [id,note] of started) notes.set(id,note);
       return new Promise((resolve,reject)=>{
         const cleanup=()=>{node.port.removeEventListener('message',receive);cancelSchedule=null;};
         const receive=({data})=>{
           if (data.sequence!==sequence) return;
           cleanup();
-          for (const e of batch) if (e.off || data.error) notes.delete(e.id);
           if (data.error) reject(Error(data.error)); else resolve(data.results);
         };
         cancelSchedule=()=>{
@@ -148,13 +142,12 @@ function client(node,audition=false) {
           cleanup(); reject(Error('Stopped'));
         };
         node.port.addEventListener('message',receive);
-        node.port.postMessage({type:'schedule',sequence,events:batch});
+        node.port.postMessage({type:'schedule',owner,sequence,events:batch});
       });
     },
     releaseAll() {
       cancelSchedule?.();
-      for (const id of notes.keys()) node.port.postMessage({on:false,id});
-      notes.clear();
+      node.port.postMessage({type:'releaseNotes',owner});
     }
   };
 }

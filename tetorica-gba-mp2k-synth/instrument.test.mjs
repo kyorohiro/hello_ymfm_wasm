@@ -113,3 +113,24 @@ test('shrinking the voice pool keeps the first four notes and growing starts wit
   assert.equal(chip.slots[4].id,8);
   assert.equal(chip.slots[4].releasing,false);
 });
+
+test('key-off skips rejected attacks and respects input owner and track', () => {
+  const chip=new Mp2kInstrument();
+  chip.setVoiceLimit(4);
+  for (const [id,track,owner] of [[1,0,1],[2,0,2],[3,1,1],[4,0,1]]) {
+    chip.noteOn(id,track,62,8,100,false,owner);
+  }
+  chip.noteOn(5,0,62,1,100,false,1); // No free slot.
+  chip.releaseNotes(1,0,62);
+  chip.advance();
+  assert.deepEqual(chip.slots.filter(v=>v?.releasing).map(v=>v.id),[]);
+  // The newly attacked slot released before the first envelope step is already idle.
+  assert.deepEqual(chip.slots.map(v=>v?.id),[1,2,3,undefined]);
+  chip.releaseNotes(1,0);
+  chip.advance();
+  assert.deepEqual(chip.slots.filter(v=>v?.releasing).map(v=>v.id),[1]);
+  chip.releaseNotes(1);
+  chip.advance();
+  assert.equal(chip.slots[1].releasing,false);
+  assert.equal(chip.slots[2].releasing,true);
+});

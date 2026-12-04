@@ -270,6 +270,34 @@ for (const [key,secondKey,offKey] of [[60,60],[62,60],[62,67],[62,60,62],[62,60,
 }
 console.log('Drum input/play keys and both key-off comparisons match both FIFOs.');
 
+// Two tied D4s in one track, both playing C4. Velocity identifies each in the mix.
+{
+  const fifo=capture(1,'kit-62-60-repeat');
+  const chip=new Mp2kInstrument();
+  chip.reverbDepth=0;
+  const sample={samples:Int8Array.from([...loopWave,99]),rate:13379,rootKey:60,loop:true,loopStart,
+    adsr:{attack:255,decay:255,sustain:255,release:128}};
+  chip.trackSamples[0]={keys:{62:{sample,playKey:60}}};
+  const a=new Int8Array(fifo.A.length), b=new Int8Array(fifo.B.length);
+  let pos=480;
+  function until(end) {
+    chip.render(a.subarray(pos,end),b.subarray(pos,end));
+    pos=end;
+  }
+  chip.noteOn(1,0,62,0,48);
+  until(480+3*224);
+  chip.noteOn(2,0,62,0,112);
+  until(480+7*224);
+  chip.releaseNotes(0,0,62);
+  until(480+10*224);
+  chip.releaseNotes(0,0,62);
+  until(a.length);
+  assert.deepEqual(fifo.slotEvents.filter(row=>row[2]===81 && row[5]===127).map(row=>row[1]),[1,0]);
+  assert.deepEqual(a,Int8Array.from(fifo.A,e=>e.value));
+  assert.deepEqual(b,Int8Array.from(fifo.B,e=>e.value));
+  console.log('Repeated D4: newest then oldest release; all 13056 FIFO bytes match.');
+}
+
 for (const key of [58,59,60,61]) {
   const fifo=capture(1,'split-'+key);
   const chip=new Mp2kInstrument();

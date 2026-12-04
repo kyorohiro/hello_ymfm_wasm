@@ -29,7 +29,8 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       else if (e.type === 'trackControl') this.chip.trackControls[e.track][e.control] = e.value;
       else if (e.type === 'trackSample') this.chip.trackSamples[e.track] = e.sample;
       else if (e.type === 'settings' && this.chip.sample) this.chip.sample = {...this.chip.sample,...e.settings};
-      else if (e.on) this.chip.noteOn(e.id,e.track,e.key,e.priority,e.velocity,e.audition);
+      else if (e.type === 'releaseNotes') this.chip.releaseNotes(e.owner,e.track,e.key);
+      else if (e.on) this.chip.noteOn(e.id,e.track,e.key,e.priority,e.velocity,e.audition,e.owner);
       else this.chip.noteOff(e.id);
     };
   }
@@ -41,14 +42,17 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       first = next;
       while (next < sequence.events.length && sequence.events[next].frame === frame) {
         const e = sequence.events[next++];
-        if (e.off) this.chip.noteOff(e.id);
-        else this.chip.noteOn(e.id,e.track,e.key,e.priority,e.velocity);
+        if (e.off) e.release=this.chip.releaseNotes(sequence.owner,e.track,e.key,sequence.sequence);
+        else this.chip.noteOn(e.id,e.track,e.key,e.priority,e.velocity,false,sequence.owner,sequence.sequence);
       }
     };
     this.chip.afterUpdate = () => {
       for (let i=first; i<next; i++) {
         const e = sequence.events[i];
-        if (e.inspect) results.push({frame,voice:this.chip.slots.findIndex(v=>v?.id===e.id)+1});
+        if (e.inspect) {
+          const id=e.off ? e.release.id : e.id;
+          results.push({frame,voice:this.chip.slots.findIndex(v=>v && v.id===id)+1});
+        }
       }
       frame++;
       if (next === sequence.events.length) {
