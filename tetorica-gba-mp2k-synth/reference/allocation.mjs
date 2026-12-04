@@ -2,26 +2,26 @@
 // Each row addresses a separate track in the same music player.
 export const allocationCases = ['low','equal','high','late','reverse','same','quiet','released','free','mixed','two-release','free-and-release','mixed-mid','mixed-high','high-reverse','release-reverse','late-high'];
 export function trackPriorities(name) {
-  const requested = ['low','quiet','released','free'].includes(name) ? 1 : ['high','high-reverse','mixed-high'].includes(name) ? 12 : name === 'mixed-mid' ? 4 : 8;
+  const requested = ['low','quiet','released','free','tail'].includes(name) ? 1 : ['high','high-reverse','mixed-high'].includes(name) ? 12 : name === 'mixed-mid' ? 4 : 8;
   if (name === 'late-high') return [8,8,12];
   return [requested, name.startsWith('mixed') ? 2 : 8, 8];
 }
 export function allocationEvents(name,limit=8) {
-  if (!allocationCases.includes(name)) throw Error('Unknown allocation experiment');
+  if (name !== 'tail' && !allocationCases.includes(name)) throw Error('Unknown allocation experiment');
   const events = [];
   for (let i=0; i<limit; ++i) {
     const track = name === 'same' || name.startsWith('late') ? 0 : 1 + (i + Number(name.endsWith('reverse') && name !== 'release-reverse')) % 2;
     const priority = trackPriorities(name)[track];
     events.push({frame:i,track,key:48+i,priority,velocity:32+i*10});
   }
-  if (['quiet','released','free'].includes(name)) {
+  if (['quiet','released','free','tail'].includes(name)) {
     events.push({frame:8,track:2,key:51,off:true});
   }
   if (['two-release','free-and-release','release-reverse'].includes(name)) {
     events.push({frame:8,track:2,key:name === 'release-reverse' ? 49 : 53,off:true});
     events.push({frame:name === 'free-and-release' ? 16 : 8,track:1,key:50,off:true});
   }
-  const frame = name === 'free-and-release' ? 18 : name === 'quiet' ? 14 : name === 'free' ? 19 : limit+1;
+  const frame = name === 'free-and-release' ? 18 : name === 'quiet' || name === 'tail' ? 14 : name === 'free' ? 19 : limit+1;
   events.push({frame,track:name.startsWith('late') ? 2 : 0,key:72,
     priority:trackPriorities(name)[name.startsWith('late') ? 2 : 0],velocity:127});
   return events;

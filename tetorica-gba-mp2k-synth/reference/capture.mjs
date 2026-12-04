@@ -22,8 +22,9 @@ const input = voices ? (await import('./stimulus.mjs')).stimulus(rom,hash,Number
 const probe = fileURLToPath(new URL('../../build/mp2k-reference/fifo-probe', import.meta.url));
 const args = [blocks];
 const allocation = /^alloc4?-(.+)$/.exec(mode);
-if (allocation) args.push('slots',trackPriorities(allocation[1]).join(','));
+if (allocation) args.push(allocation[1]==='tail' ? 'tail-slots' : 'slots',trackPriorities(allocation[1]).join(','));
 if (envelopeWaits.has(mode) || mode?.startsWith('oneshot-')) args.push('voice');
+if (mode?.startsWith('tail-')) args.push('tail',mode.split('-').slice(1,3).join('-'));
 const gain = voices && gainSettings(mode);
 if (mode === 'live-gain' || /^(direct|drum)-pan-/.test(mode)) args.push('gain','15');
 if (mode === 'live-reverb') args.push(mode);

@@ -49,7 +49,8 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const fixedHit=/^fixed-hit-(48|60|72)$/.exec(mode);
   const inputKey = fixedHit ? Number(fixedHit[1]) : split ? Number(split[1]) : kit ? Number(kit[1]) : pitchKeys.get(mode) ?? (oneShot ? 53 : 60);
   const pitched = pitchKeys.has(mode) || oneShot || bend || !!kit || !!split;
-  const envelope = envelopeWaits.has(mode);
+  const tail = mode.startsWith('tail-');
+  const envelope = envelopeWaits.has(mode) || !!tail;
   const tonePan = /^(direct|drum)-pan-(\d+)$/.exec(mode);
   const drum = tonePan?.[1] === 'drum' || !!kit;
   const live = mode === 'live-gain' || !!tonePan;
@@ -126,7 +127,9 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   if (envelope) {
     rom.set(envelopeBytes(mode),base+40);
     const wait = envelopeWaits.get(mode);
-    if (wait !== null) rom.set([0x80+wait,0xce,60,0xb0,0xb1],base+73);
+    if (mode.endsWith('-natural')) rom.set([255,128,0,128],base+40);
+    if (tail) rom.set([0x82,0xcf,60,127,mode.endsWith('-natural') ? 0xaf : 0x86,0xce,60,0xb0,0xb1],base+70);
+    else if (wait !== null) rom.set([0x80+wait,0xce,60,0xb0,0xb1],base+73);
   }
   const impulse = denseEcho || echo || mode === 'impulse' || mode === 'reverb';
   rom[base+99]=impulse || oneShot || fixedHit ? 0 : 0x40;

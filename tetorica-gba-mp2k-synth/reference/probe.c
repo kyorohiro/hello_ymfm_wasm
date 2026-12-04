@@ -5,8 +5,10 @@
 static void observe_voice(uint64_t clock);
 static int trace_voice;
 static int trace_slots;
+static int allocation_tail;
 static int live_reverb;
 static unsigned track_priorities[3];
+static int tail_volume = -1, tail_length;
 static int master = -1;
 
 static void record_event(uint64_t clock, char op, int fifo, int8_t value) {
@@ -22,6 +24,10 @@ static void observe_voice(uint64_t clock) {
     uint8_t *info = gba.mem.wram1 + 0x54a0;
     if (memcmp(info, "Smsh", 4)) return;
     const uint8_t *ch = info + 80;
+    if (tail_volume >= 0) {
+        uint8_t *track = gba.mem.wram1 + 8;
+        if (track[0] == 0x80) { track[30] = ch[0] ? 0 : tail_volume; track[31] = ch[0] ? 0 : tail_length; }
+    }
     if (live_reverb) {
         // Alter only the shared depth byte, after completed mixer updates.
         static uint64_t start;
@@ -40,7 +46,10 @@ static void observe_voice(uint64_t clock) {
         for (int t=0;t<3;++t) {
             uint8_t *track = gba.mem.wram1 + 8 + 80*t;
             // Only change initialized, running tracks during the private fixture.
-            if (track[0] == 0x80) track[29] = track_priorities[t];
+            if (track[0] == 0x80) {
+                track[29] = track_priorities[t];
+                if (allocation_tail && t == 2) { track[30] = 64; track[31] = 12; }
+            }
         }
         static uint8_t previous[12][4];
         for (int i=0; i<info[6] && i<12; ++i) {
@@ -76,9 +85,12 @@ static void observe_voice(uint64_t clock) {
 }
 
 int main(int argc, char **argv) {
-    if (argc == 4 && strcmp(argv[2],"slots") == 0) {
+    allocation_tail = argc == 4 && strcmp(argv[2],"tail-slots") == 0;
+    if (argc == 4 && (allocation_tail || strcmp(argv[2],"slots") == 0)) {
         if (sscanf(argv[3],"%u,%u,%u",&track_priorities[0],&track_priorities[1],&track_priorities[2]) != 3) return 1;
         trace_slots = 1;
+    } else if (argc == 4 && strcmp(argv[2], "tail") == 0) {
+        if (sscanf(argv[3],"%d-%d",&tail_volume,&tail_length) != 2 || tail_volume < 0 || tail_volume > 255 || tail_length < 0 || tail_length > 255) return 1;
     } else if (argc == 4 && strcmp(argv[2], "gain") == 0) {
         char *tail;
         long value = strtol(argv[3], &tail, 10);
@@ -86,7 +98,7 @@ int main(int argc, char **argv) {
         master = (int)value;
     } else if (argc != 2 && argc != 3) return 1;
     live_reverb = argc == 3 && strcmp(argv[2], "live-reverb") == 0;
-    trace_voice = live_reverb || trace_slots || master >= 0 || (argc == 3 && strcmp(argv[2], "voice") == 0);
+    trace_voice = tail_volume >= 0 || live_reverb || trace_slots || master >= 0 || (argc == 3 && strcmp(argv[2], "voice") == 0);
     char *end;
     long blocks = strtol(argv[1], &end, 10);
     if (*end || blocks < 1 || blocks > 4096) return 1;

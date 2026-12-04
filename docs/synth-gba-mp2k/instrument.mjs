@@ -56,7 +56,7 @@ export class Mp2kInstrument {
     const preset=(audition ? null : this.trackSamples[track]) ?? this.sample;
     const child=preset?.keys?.[key];
     if (preset?.keys && !child) return;
-    this.events.push({on:true,id,track,key,priority,velocity,sample:child?.sample ?? preset,playKey:child?.playKey ?? key});
+    this.events.push({on:true,id,track,key,priority,velocity,pseudoEcho:this.trackControls[track].pseudoEcho,sample:child?.sample ?? preset,playKey:child?.playKey ?? key});
   }
   noteOff(id) {
     this.events.push({on:false,id});
@@ -77,7 +77,7 @@ export class Mp2kInstrument {
         const reader=fixed ? createFixedVoice(bytes,loopStart)
           : createSampleVoice(bytes,loopStart,keyFrequency(rate,e.playKey,root,bend,bendRange),this.mode.coefficient);
         const channel = new PcmChannel(reader,source?.adsr ?? defaultAdsr,
-          {...this.trackControls[e.track],velocity:e.velocity,drumPan:source?.drumPan});
+          {...this.trackControls[e.track],pseudoEcho:e.pseudoEcho,velocity:e.velocity,drumPan:source?.drumPan});
         this.slots[index] = {...e,releasing:false,channel,rate,root,bend,bendRange,fixed};
       } else {
         const voice = this.slots.find(slot => slot?.id === e.id);

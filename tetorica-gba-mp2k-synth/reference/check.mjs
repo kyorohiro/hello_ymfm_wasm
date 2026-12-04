@@ -216,17 +216,20 @@ for (const mode of ['bend','range-up','range-down','range-wide']) {
   console.log(mode+': phase, timing and all 13056 FIFO bytes match.');
 }
 
-for (const [mode,offFrame] of envelopeWaits) {
+const tails = ['32-4','32-0','1-1','64-7','40-4-natural'].map(args=>['tail-'+args,args.endsWith('natural') ? null : 6]);
+for (const [mode,offFrame] of [...envelopeWaits,...tails]) {
+  const tail = mode.startsWith('tail-');
+  const startSample = tail ? 928 : 480;
   const fifo = capture(1, mode);
-  const [attack,decay,sustain,release] = envelopeBytes(mode);
-  const env = new PcmEnvelope({attack,decay,sustain,release});
+  const [attack,decay,sustain,release] = mode.endsWith('-natural') ? [255,128,0,128] : envelopeBytes(mode);
+  const env = new PcmEnvelope({attack,decay,sustain,release},tail ? {level:+mode.split('-')[1],frames:+mode.split('-')[2]} : undefined);
   const events = fifo.state;
   assert.equal(events[0].status,0);
   const startClock = events[1].clock;
   let cursor = 1;
   for (let i = 0; i < fifo.A.length; ++i) {
-    if (i >= 480 && (i-480)%224 === 0) {
-      const frame = (i-480)/224;
+    if (i >= startSample && (i-startSample)%224 === 0) {
+      const frame = (i-startSample)/224;
       if (frame === offFrame) env.keyOff();
       env.advance();
       const clock = startClock + frame*280896;
@@ -235,7 +238,7 @@ for (const [mode,offFrame] of envelopeWaits) {
         assert.equal(events[cursor].clock,clock);
       }
       const {status,level} = events[cursor];
-      const stage = status === 0 ? 'idle' : status & 64 ? 'release' : ['','sustain','decay','attack'][status & 3];
+      const stage = status === 0 ? 'idle' : status & 4 ? 'tail' : status & 64 ? 'release' : ['','sustain','decay','attack'][status & 3];
       assert.equal(env.stage,stage,`${mode} stage at frame ${frame}`);
       if (status !== 0) assert.equal(env.level,level,`${mode} level at frame ${frame}`);
     }
@@ -246,7 +249,7 @@ for (const [mode,offFrame] of envelopeWaits) {
     }
   }
   assert.equal(cursor,events.length-1);
-  assert.equal(env.stage,offFrame === null ? 'sustain' : 'idle');
+  assert.equal(env.stage,offFrame === null && !tail ? 'sustain' : 'idle');
   console.log(`${mode}: envelope state and all 13056 FIFO writes match.`);
 }
 
@@ -377,7 +380,7 @@ for (const [mode,depth,pan,amplitude,offset] of [
 // Compare the complete sequence of physical note assignments and the mix,
 // including a rejected request (no new slot and no change in its FIFO bytes).
 const slotCases = [...allocationCases.map(name=>({name,limit:8})),
-  ...['low','equal','high'].map(name=>({name,limit:4}))];
+  ...['low','equal','high','tail'].map(name=>({name,limit:4}))];
 for (const {name,limit} of slotCases) {
   const fifo = capture(1,(limit===4?'alloc4-':'alloc-')+name);
   const notes = allocationEvents(name,limit);
@@ -397,7 +400,7 @@ for (const {name,limit} of slotCases) {
           const slot = choosePcmSlot(slots,event.track,event.priority);
           if (slot < 0) continue;
           slots[slot] = {...event, releasing:false, volumes:pcmVoiceVolumes(127,64,event.velocity),
-            env:new PcmEnvelope({attack:255,decay:255,sustain:255,release:128})};
+            env:new PcmEnvelope({attack:255,decay:255,sustain:255,release:128},name==='tail' && event.track===2 ? {level:64,frames:12} : undefined)};
           assignments.push([limit,slot,18,event.key,event.priority,255]);
         }
       }

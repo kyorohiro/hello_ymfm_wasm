@@ -73,6 +73,11 @@ function client(node,audition=false) {
       if (!Number.isInteger(depth)||depth<0||depth>127) throw Error('Expected reverb depth from 0 to 127');
       node.port.postMessage({type:'reverb',depth});
     },
+    setPseudoEcho(track,level,frames) {
+      if (!Number.isInteger(track)||track<0||track>15) throw Error('Expected CH1 through CH16');
+      if (![level,frames].every(v=>Number.isInteger(v)&&v>=0&&v<=255)) throw Error('Expected pseudo echo level and frames from 0 to 255');
+      node.port.postMessage({type:'trackControl',track,control:'pseudoEcho',value:{level,frames}});
+    },
     setVolume(track,value) {setControl(track,'volume',value);},
     setBendRange(track,value) {setControl(track,'bendRange',value);},
     setPitchBend(track,value) {setControl(track,'bend',value);},
@@ -166,7 +171,7 @@ function stop() {
 }
 const example=el('example');
 let selectedExample=example.value;
-const drafts=new Map([['reverb',el('reverb-code').content.textContent.trim()],['voices',el('voices-code').content.textContent.trim()],['kit',el('kit-code').content.textContent.trim()],['split',el('split-code').content.textContent.trim()]]);
+const drafts=new Map([['tail',el('tail-code').content.textContent.trim()],['reverb',el('reverb-code').content.textContent.trim()],['voices',el('voices-code').content.textContent.trim()],['kit',el('kit-code').content.textContent.trim()],['split',el('split-code').content.textContent.trim()]]);
 example.onchange=()=>{
   if (session) stop();
   drafts.set(selectedExample,el('code').value);
@@ -182,7 +187,7 @@ el('run').onclick=async()=>{
   try {
     const node=await startAudio(); check();
     const chip=run.chip=client(node);
-    const api={setReverb(...args){check();chip.setReverb(...args);},setBendRange(...args){check();chip.setBendRange(...args);},setPitchBend(...args){check();chip.setPitchBend(...args);},setVolume(...args){check();chip.setVolume(...args);},setPan(...args){check();chip.setPan(...args);},setPreset(...args){check();chip.setPreset(...args);},noteOn(...args){check();return chip.noteOn(...args);},noteOff(...args){check();chip.noteOff(...args);}};
+    const api={setPseudoEcho(...args){check();chip.setPseudoEcho(...args);},setReverb(...args){check();chip.setReverb(...args);},setBendRange(...args){check();chip.setBendRange(...args);},setPitchBend(...args){check();chip.setPitchBend(...args);},setVolume(...args){check();chip.setVolume(...args);},setPan(...args){check();chip.setPan(...args);},setPreset(...args){check();chip.setPreset(...args);},noteOn(...args){check();return chip.noteOn(...args);},noteOff(...args){check();chip.noteOff(...args);}};
     const get=async name=>{check();if(name!=='mp2k')throw Error('Expected mp2k');return api;};
     const sleep=async seconds=>{await new Promise(resolve=>setTimeout(resolve,seconds*1000));check();};
     const AsyncFunction=Object.getPrototypeOf(async()=>{}).constructor;

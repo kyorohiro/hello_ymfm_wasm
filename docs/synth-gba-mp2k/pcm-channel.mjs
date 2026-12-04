@@ -4,9 +4,9 @@ import {pcmEnvelopeGains, pcmVoiceVolumes} from './pcm-gain.mjs';
 
 // One active note. The driver supplies update boundaries and the PCM reader.
 export class PcmChannel {
-  constructor(readSample, adsr, {volume, pan, velocity = 127, master = 15, drumPan = 64}) {
+  constructor(readSample, adsr, {volume, pan, velocity = 127, master = 15, drumPan = 64, pseudoEcho}) {
     this.readSample = readSample;
-    this.envelope = new PcmEnvelope(adsr);
+    this.envelope = new PcmEnvelope(adsr,pseudoEcho);
     this.volume = volume;
     this.pan = pan;
     this.velocity = velocity;
