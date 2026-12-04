@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {SquareOutput} from './pcm-square.mjs';
 import {Mp2kInstrument,clockHz} from './instrument.mjs';
 class Mp2kProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
     this.chip = new Mp2kInstrument({trackPresetsOnly:true});
+    this.squareOutput=new SquareOutput();
+    this.squareStates=[];
     this.phase = 0;
     this.a = new Int8Array(0);
     this.b = new Int8Array(0);
@@ -32,6 +35,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       else if (e.type === 'reverb') this.chip.reverbDepth = e.depth;
       else if (e.type === 'pitchLfo') this.chip.setPitchLfo(e.track,e.speed,e.depth);
       else if (e.type === 'trackControl') this.chip.trackControls[e.track][e.control] = e.value;
+      else if (e.type==='squareDuty' && this.chip.square?.track===e.track) this.chip.square.duty=e.duty;
       else if (e.type === 'trackSample') this.chip.trackSamples[e.track] = e.sample;
       else if (e.type === 'settings') this.chip.editSample(e.settings);
       else if (e.type === 'releaseNotes') this.chip.releaseNotes(e.owner,e.track,e.key);
@@ -78,17 +82,23 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       this.a = new Int8Array(count);
       this.b = new Int8Array(count);
     }
-    this.chip.render(this.a.subarray(0,count),this.b.subarray(0,count));
+    this.squareStates.length=count;
+    this.chip.render(this.a.subarray(0,count),this.b.subarray(0,count),this.squareStates);
     let cursor = 0;
     for (let i=0;i<left.length;i++) {
       this.phase += clockHz;
       while (this.phase >= period) {
         this.phase -= period;
+        this.squareState=this.squareStates[cursor];
         this.right = this.a[cursor]/128;
         this.left = this.b[cursor++]/128;
       }
-      left[i] = this.left;
-      right[i] = this.right;
+      const square=this.squareState;
+      const pulse=this.squareOutput.next(square,sampleRate);
+      const controls=square && this.chip.trackControls[square.track];
+      const level=square ? pulse*0.18*square.velocity*controls.volume/(127*127) : 0;
+      left[i]=this.left+(controls ? level*Math.min(1,(127-controls.pan)/63) : 0);
+      right[i]=this.right+(controls ? level*Math.min(1,controls.pan/64) : 0);
     }
     if (currentFrame >= this.nextPosition) {
       this.nextPosition = currentFrame + sampleRate/20;
@@ -109,6 +119,11 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       if (this.followOrder!==this.chip.attackOrder) {
         this.followOrder=this.chip.attackOrder;
         if (this.chip.lastTrack!==undefined) this.port.postMessage({type:'followTrack',track:this.chip.lastTrack});
+      }
+      const sounding=this.chip.square;
+      if (sounding!==this.reportedSquare || sounding?.duty!==this.reportedDuty) {
+        this.reportedSquare=sounding;this.reportedDuty=sounding?.duty;
+        this.port.postMessage({type:'squareState',state:sounding && {track:sounding.track,key:sounding.key,duty:sounding.duty}});
       }
       const state = this.chip.slots.map(v => v ? [v.key,v.channel.envelope.stage,v.track,v.sample?.wav || 'Reed'] : null);
       const signature = JSON.stringify(state);

@@ -33,6 +33,8 @@ with tempfile.TemporaryDirectory() as tmp:
         raise ValueError('SkyEmu CPU byte read instrumentation point changed')
     text = text.replace(anchor, 'record_sample_read(address); ' + anchor)
     for anchor, replacement in [
+        ('channels[1] = sb_bandlimited_square',
+         'record_square_output(channels[0],SE_AUDIO_SAMPLE_RATE); channels[1] = sb_bandlimited_square'),
         ('uint8_t data =gba_audio_process_byte_write',
          'record_square(gba->rtc.total_clocks_ticked,address_u32+i,SB_BFE(word_data,i*8,8)); uint8_t data =gba_audio_process_byte_write'),
         ('return gba_read8((gba_t*)user_data,address);',

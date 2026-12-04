@@ -10,6 +10,7 @@ textarea{width:100%;height:12em;resize:vertical;background:#282433;color:#f3eee4
 #files {display:flex;gap:.35rem;flex-wrap:wrap;margin:.45rem 0}
 #files button[aria-pressed=true] {outline:2px solid currentColor}
 .wave-view {position:relative;margin:.6rem 0}
+#square-wave {display:block;width:100%;height:5rem;background:#252641;margin-top:.5rem}
 #playhead {position:absolute;top:0;bottom:0;width:2px;background:white;box-shadow:0 0 2px #252641;pointer-events:none}
 #wave {display:block;width:100%;height:6rem;background:#252641;touch-action:none;cursor:crosshair}
 #sample-editor label {display:inline-block;margin:.2rem .5rem .2rem 0}
@@ -71,3 +72,9 @@ main.code-mode {height:100dvh;box-sizing:border-box;display:flex;flex-direction:
 .file-folder button {border:0;background:transparent;padding:.15rem .35rem;overflow-wrap:anywhere}
 .file-folder button[aria-pressed=true] {background:#564972;color:white;outline:none!important}
 #file-status:empty {display:none}
+
+.square-hint {display:none}
+.square-track .square-hint {display:block}
+.square-track #sample-editor,.square-track #pcm-panel .preset-actions,.square-track #preset-js,
+.square-track #adsr-panel .envelope-row,.square-track #mapped-envelope {display:none}
+#square-state {margin-inline-start:.5rem}

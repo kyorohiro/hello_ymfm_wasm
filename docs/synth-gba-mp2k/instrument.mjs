@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {squareFrequency} from './pcm-square.mjs';
 import {defaultAdsr} from './pcm-envelope.mjs';
 import {PcmChannel} from './pcm-channel.mjs';
 import {choosePcmSlot} from './pcm-allocation.mjs';
@@ -103,6 +104,14 @@ export class Mp2kInstrument {
     this.reverb.depth = this.reverbDepth;
     for (const e of this.events) {
       if (e.on) {
+        if (e.sample?.type==='square1') {
+          const held=this.square;
+          if (held && (held.priority>e.priority || (held.priority===e.priority && held.track<e.track))) continue;
+          this.square={...e,hz:squareFrequency(e.key),duty:e.sample.duty};
+          this.lastTrack=e.track;
+          this.attackOrder++;
+          continue;
+        }
         const index = choosePcmSlot(this.slots,e.track,e.priority);
         if (index < 0) continue;
         const source = e.sample;
@@ -119,6 +128,13 @@ export class Mp2kInstrument {
         this.lastTrack=e.track;
         this.slots[index] = {...e,order:++this.attackOrder,releasing:false,channel,rate,root,bend,bendRange,fixed};
       } else {
+        const square=this.square;
+        if (square && (e.match ? square.owner===e.owner &&
+            (e.track===undefined || square.track===e.track) &&
+            (e.key===undefined || square.key===e.key) &&
+            (e.sequence===undefined || square.sequence===e.sequence) : square.id===e.id)) {
+          this.square=null;
+        }
         if (e.match) {
           let newest;
           for (const v of this.slots) {
@@ -168,7 +184,7 @@ export class Mp2kInstrument {
     }
   }
   // A is right, B is left for this configuration.
-  render(a,b) {
+  render(a,b,squareStates) {
     if (a.length !== b.length) throw new RangeError('Expected equal FIFO lengths');
     a.fill(0);
     b.fill(0);
@@ -180,6 +196,7 @@ export class Mp2kInstrument {
         this.remaining = this.frameLength;
       }
       const count = Math.min(this.remaining,a.length-start);
+      squareStates?.fill(this.square,start,start+count);
       const right = this.voiceA.subarray(0,count);
       const left = this.voiceB.subarray(0,count);
       for (let slot=0;slot<this.slots.length;slot++) {

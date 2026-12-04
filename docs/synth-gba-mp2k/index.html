@@ -19,6 +19,7 @@
 <div class="track-summary"><strong id="track-name">CH1</strong><span id="sample-name">Reed</span><span id="track-controls"></span></div></section>
 <nav id="top-tabs" aria-label="Editor"></nav>
 <section id="pcm-panel"><h2>PCM voices</h2><div id="voices"></div><output id="allocation-result" aria-live="polite"></output>
+<p class="square-hint">Square 1 is assigned. Use the PSG tab to edit it.</p>
 <div id="sample-editor" hidden>
 <div class="wave-view"><canvas id="wave" width="900" height="100" aria-label="Sample waveform and draggable loop boundaries"></canvas><span id="playhead" aria-hidden="true" hidden></span></div>
 <small>Drag the start or end of the loop on the waveform.</small>
@@ -31,7 +32,7 @@
 </div><div class="preset-actions"><button id="export" hidden>Export preset JSON</button>
 <button id="copy-preset-js" hidden>Copy preset JS</button></div>
 <textarea id="preset-js" readonly hidden aria-label="Preset JavaScript to copy" rows="5"></textarea></section>
-<section id="adsr-panel" hidden><h2>Amplitude envelope</h2><p id="mapped-envelope" hidden>Select a mapped WAV in Files to edit its envelope.</p>
+<section id="adsr-panel" hidden><h2>Amplitude envelope</h2><p class="square-hint">Square 1 is assigned. Use the PSG tab to edit it.</p><p id="mapped-envelope" hidden>Select a mapped WAV in Files to edit its envelope.</p>
 <div class="envelope-row"><div id="adsr" aria-label="Amplitude envelope" role="group"></div>
 <div class="envelope-readout"><span id="envelope-stage">idle</span>
 <meter id="envelope-meter" aria-label="Envelope level" min="0" max="255" value="0"></meter>
@@ -40,7 +41,10 @@
 <section id="lfo-panel" hidden><h2>Pitch LFO</h2>
 <label>Speed <input id="lfo-speed" type="range" min="0" max="127" value="0"> <output for="lfo-speed">0</output></label>
 <label>Depth <input id="lfo-depth" type="range" min="0" max="127" value="0"> <output for="lfo-depth">0</output></label></section>
-<section id="group-panel" hidden><h2>Voice Group</h2><p id="kit-keys" hidden></p><div id="assignments"></div></section>
+<section id="psg-panel" hidden><h2>Square 1</h2><button id="assign-square">Assign to CH1</button>
+<output id="square-state">Idle</output><div id="square-duty" role="group" aria-label="Duty"></div>
+<canvas id="square-wave" width="640" height="80" aria-label="Square 1 duty waveform"></canvas></section>
+<section id="group-panel" hidden><h2>Voice Group</h2><button id="group-square">Assign Square 1</button> <button id="group-pcm">Use PCM</button><p id="kit-keys" hidden></p><div id="assignments"></div></section>
 <nav id="bottom-tabs" aria-label="Performance"></nav>
 <section id="keyboard-panel"><label>Keyboard range <select id="key-base"><option value="48">C3–C4</option><option selected value="60">C4–C5</option></select></label><div id="keys"></div></section>
 <section id="code-panel" hidden><h2><label for="code">Code</label></h2><label>Example <select id="example"><option value="bass">Stereo bass</option><option value="loop-bass">Loop bass · Pitched / Fixed</option><option value="playback">Kick · Pitched / Fixed</option><option value="reverb">Kick · reverb comparison</option><option value="tail">Bass · pseudo echo</option><option value="split">Bass / bell split</option><option value="kit">Two-key drum kit</option><option value="boundary">Voice allocation · Release / Idle</option><option value="voices">Voice priority · 4 vs 8</option></select></label>

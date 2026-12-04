@@ -22,7 +22,8 @@ async function main() {
         if (file.endsWith('/worklet.mjs')) {
           // Tap the production render's two integer FIFOs before host resampling.
           body=body.toString().replace('let cursor = 0;',
-            'this.port.postMessage({capture:[this.a.slice(0,count),this.b.slice(0,count)]}); let cursor = 0;');
+            'this.port.postMessage({capture:[this.a.slice(0,count),this.b.slice(0,count)]}); let cursor = 0;').replace('if (currentFrame >= this.nextPosition)',
+              'this.port.postMessage({squarePeak:this.squareState ? Math.max(...left) : 0}); if (currentFrame >= this.nextPosition)');
         }
         res.setHeader('Content-Type',file.endsWith('.html')?'text/html':
           file.endsWith('.css')?'text/css':file.endsWith('.webp')?'image/webp':'application/javascript');
@@ -37,6 +38,7 @@ async function main() {
           super(...args);
           const target=window.pcm;
           this.port.addEventListener('message',({data})=>{
+            if ('squarePeak' in data) window.squarePeak=data.squarePeak;
             if (data.capture) data.capture.forEach((samples,i)=>target[i].push(...samples));
           });
         }
@@ -224,9 +226,21 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
       document.querySelector('#sample-name').textContent==='demo-bell.wav');
     assert.match(await page.locator('#track-controls').textContent(),/Pan 17/);
     await page.locator('#code-mode').click();
-    assert.deepEqual(await page.locator('#top-tabs button').allTextContents(),['Code','PCM','ADSR','LFO','Voice Group','Keyboard']);
+    assert.deepEqual(await page.locator('#top-tabs button').allTextContents(),['Code','PCM','PSG','ADSR','LFO','Voice Group','Keyboard']);
     await page.locator('#top-tabs [data-panel=group]').click();
     assert.match(await page.locator('#assignments button').nth(4).textContent(),/demo-loop-bass.wav/);
+    await page.locator('#group-square').click();
+    await tab('psg');
+    await page.keyboard.down('a');
+    await page.waitForFunction(()=>window.squarePeak>0);
+    await page.getByRole('button',{name:'25%',exact:true}).click();
+    assert.equal(await page.getByRole('button',{name:'25%',exact:true}).getAttribute('aria-pressed'),'true');
+    await page.waitForFunction(()=>document.querySelector('#square-state').textContent.includes('25%'));
+    await page.keyboard.up('a');
+    await page.waitForFunction(()=>window.squarePeak===0);
+    await tab('group');
+    await page.locator('#group-pcm').click();
+    assert.equal(await page.locator('#sample-name').textContent(),'demo-bell.wav');
     await page.getByText('code/',{exact:true}).click();
     await page.getByRole('button',{name:'tail.js',exact:true}).click();
     assert.equal(await page.locator('#example').inputValue(),'tail');

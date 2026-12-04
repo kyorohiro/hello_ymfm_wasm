@@ -18,6 +18,15 @@ static unsigned track_priorities[3];
 static int tail_volume = -1, tail_length;
 static int master = -1;
 static int trace_modulation, scan_song, trace_square;
+static void record_square_output(float sample,unsigned rate) {
+    if (!trace_square) return;
+    static unsigned position;
+    static int previous;
+    int sign=(sample>0)-(sample<0);
+    if (sign!=previous) printf("%u,Y,%u,%d\n",position,rate,sign);
+    previous=sign;
+    position++;
+}
 static void record_square(uint64_t clock,uint32_t addr,uint8_t data) {
     if (trace_square && addr>=0x04000060 && addr<=0x04000065)
         printf("%llu,Q,%u,%u\n",(unsigned long long)clock,addr-0x04000060,data);
