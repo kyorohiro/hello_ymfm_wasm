@@ -28,7 +28,7 @@ if (trioPriority) {
   args.push('slots',priorities[trioPriority[1]]);
 } else if (mode?.startsWith('players-')) args.push('players');
 if (hash===guiltyHash && /^short-loop-3-(72|79)-/.test(mode)) args.push('cursor',String(0x08000000+rom.length+112));
-else if (mode?.startsWith('short-loop-') || mode?.includes('key-') || mode?.startsWith('sweep-')) args.push('pitch');
+else if (mode?.startsWith('short-loop-') || mode?.includes('key-') || mode?.startsWith('lfo-') || mode?.startsWith('sweep-')) args.push('pitch');
 const allocation = /^alloc4?-(.+)$/.exec(mode);
 if (mode === 'alloc4-per-note') args.push('note-slots',...allocationEvents('per-note',4).map(e=>String(e.priority)));
 else if (allocation) args.push(allocation[1]==='tail' ? 'tail-slots' : 'slots',trackPriorities(allocation[1]).join(','));
