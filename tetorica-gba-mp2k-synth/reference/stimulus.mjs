@@ -44,12 +44,13 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const second = hash===guiltyHash;
   const ace=hash===aceHash;
   const shortLoop=/^short-loop-(1|2|3)-(67|72|79)(?:-(512|1024|2048|4096|8192|13379))?$/.exec(mode);
+  const waveMode=/^wave-(switch|repeat|duet)$/.exec(mode);
   const square=/^square[12]-([0-9]{1,3})-([0-3])(?:-(first|second|together|switch|duet)|-env-([0-7])-([0-7])-(1[0-5]|[0-9])-([0-7])-(short|long|again)|-sweep-([0-9]{1,3}))?$/.exec(mode);
   const tremolo=/^tremolo-(0|1)-(0|16)-(0|64)-(95|127)-(17|64|127)$/.exec(mode);
   const lfo=/^lfo-(0|8|16)-(0|4|8)-(0|1|4)(?:-(gap|overlap|repeat))?$/.exec(mode);
   const lookup=/^lookup-(35|36|37|72|79|80|81)-(2|6|12)(-control)?$/.exec(mode);
   const extraSweep=(second || ace) && /^sweep-(?:up-)?\d+(?:-\d+)?$/.test(mode);
-  if ((hash!==titleHash && !extraSweep && !(second && (shortLoop || lookup)) && !(second && mode==='tail-48-24')) || ![1,2,3].includes(voices))
+  if ((hash!==titleHash && !(second && waveMode) && !extraSweep && !(second && (shortLoop || lookup)) && !(second && mode==='tail-48-24')) || ![1,2,3].includes(voices))
     throw Error('Unsupported stimulus or driver image');
   if (mode.startsWith('players-')) return twoPlayers(source,mode);
   const sweep = /^sweep-(?:up-)?(3[3-9]|40|48|60|67|72)(?:-(\d+))?$/.exec(mode);
@@ -79,7 +80,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const gain = gainSettings(mode);
   const echo = echoSettings(mode === 'live-reverb' ? 'echo-64-64-127' : mode);
   const denseEcho = mode === 'dense-echo';
-  if (!square && !fixedLoop && !fixedHit && !denseEcho && !echo && !live && !gain && !envelope && !pair && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
+  if (!waveMode && !square && !fixedLoop && !fixedHit && !denseEcho && !echo && !live && !gain && !envelope && !pair && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
   const base = source.length;
   const rom = new Uint8Array(base + (sweep || lookup ? 800 : fixedHit ? 112+2048+1 : denseEcho ? 112 + 2304 + 1 : split ? 576 : drum ? 384 + 63*12 + (pair ? 32 : 0) : 384));
   rom.set(source);
@@ -251,6 +252,27 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
         0xcf,key,127,0x88,0xce,key,0xb0,0xb1];
       rom.set(sequence(60,0,square[3]==='second'),base+64);
       rom.set(sequence(72,1,square[3]==='first' || square[3]==='duet'),base+272);
+    }
+  }
+  if (waveMode) {
+    const duet=waveMode[1]==='duet';
+    rom.set([duet?1:3,60,0,0],base+32);
+    put(36,duet?2:addr(304));
+    rom.set([0,0,15,0],base+40);
+    rom.copyWithin(base+44,base+32,base+44);
+    rom[base+44]=3;
+    put(48,addr(320));
+    for (let i=0;i<16;i++) {
+      rom[base+304+i]=i*17;
+      rom[base+320+i]=i<8 ? i*34+1 : (15-i)*34+16;
+    }
+    rom.set([0xbd,0,0xbe,127,0xbf,64,0xcf,60,127,0x84,0xbd,waveMode[1]==='repeat'?0:1,
+      0x84,0xce,60,0x82,0xcf,60,127,0x88,0xce,60,0xb0,0xb1],base+64);
+    if (duet) {
+      rom[base]=2;
+      put(12,addr(272));
+      rom.set([0xbd,1,0xbe,127,0xbf,64,0x84,0xcf,48,127,0x88,0xce,48,0xb0,0xb1],base+272);
+      rom.set([0x88,0xce,60,0xb0,0xb1],base+73);
     }
   }
   return rom;

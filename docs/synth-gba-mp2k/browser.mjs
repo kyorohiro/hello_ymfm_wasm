@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {waveShapes,validWave} from './pcm-wave.mjs';
 import {pulseWidths,squareAdsr,squareLimits,validSquareAdsr} from './pcm-square.mjs';
 import {setupSamples} from './pcm-files.mjs';
 import {setupProject} from './pcm-cassette.mjs';
@@ -41,8 +42,8 @@ function sendPreset(track) {
   const item=assignments[track];
   if (!audioNode) return;
   const path=item?.path;
-  const sample=item?.squareDuty!==undefined ? {type:"square"+(item.square ?? 1),duty:item.squareDuty,sweep:item.squareSweep ?? 0,adsr:item.squareAdsr ?? squareAdsr} : path ? files.resolvePreset(/\.wav$/i.test(path) ? path+'.json' : path) : files.reedPreset();
-  if (sample && item?.squareDuty===undefined && item?.release!==undefined) sample.adsr={...sample.adsr,release:item.release};
+  const sample=item?.wave ? {type:"wave",points:item.wave} : item?.squareDuty!==undefined ? {type:"square"+(item.square ?? 1),duty:item.squareDuty,sweep:item.squareSweep ?? 0,adsr:item.squareAdsr ?? squareAdsr} : path ? files.resolvePreset(/\.wav$/i.test(path) ? path+'.json' : path) : files.reedPreset();
+  if (sample && !item?.wave && item?.squareDuty===undefined && item?.release!==undefined) sample.adsr={...sample.adsr,release:item.release};
   if (sample && item?.playbackRate) sample.playbackRate=item.playbackRate;
   audioNode.port.postMessage({type:'trackSample',track,sample});
 }
@@ -70,11 +71,21 @@ function setSquare(track,duty=2,live=false,adsr=assignments[track]?.squareAdsr ?
     throw RangeError('Expected CH1–CH16 and duty 0–3');
   if (!Number.isInteger(sweep)||sweep<0||sweep>127) throw RangeError("Expected Square 1 sweep byte 0–127");
   if (!validSquareAdsr(adsr)) throw RangeError('Expected PSG attack, decay, release 0–7 and sustain 0–15');
-  assignments[track]={...assignments[track],square,squareSweep:sweep,squareAdsr:{...adsr},path:assignments[track]?.path ?? '',squareDuty:duty};
+  assignments[track]={...assignments[track],wave:undefined,square,squareSweep:sweep,squareAdsr:{...adsr},path:assignments[track]?.path ?? '',squareDuty:duty};
   sendPreset(track);
   if (live) audioNode?.port.postMessage({type:'squareDuty',square,track,duty});
   showTrack();
 }
+function setWave(track,shape='stairs') {
+  const points=typeof shape==='string' ? waveShapes[shape] : shape;
+  if (!Number.isInteger(track)||track<0||track>15||!validWave(points))
+    throw RangeError('Expected CH1–CH16 and 32 wave samples (0–15)');
+  assignments[track]={path:assignments[track]?.path ?? '',wave:[...points]};
+  sendPreset(track);
+  showTrack();
+}
+el('assign-wave').onclick=el('group-wave').onclick=()=>setWave(trackIndex());
+for (const shape of Object.keys(waveShapes)) el('wave-'+shape).onclick=()=>setWave(trackIndex(),shape);
 for (const square of [1,2]) {
   const suffix=square===1 ? '' : '2';
   el('assign-square'+suffix).onclick=el('group-square'+suffix).onclick=()=>
@@ -97,12 +108,25 @@ function editSweep(field) {
 }
 el('sweep-direction').onclick=()=>editSweep('direction');
 for (const field of ['period','shift']) el('sweep-'+field).oninput=()=>editSweep(field);
-const squareStates=[null,null];
+const squareStates=[null,null,null];
 function showSquareEnvelope(track) {
-  const squarePlaying=squareStates[(assignments[track]?.square ?? 1)-1];
+  const wave=assignments[track]?.wave;
+  const squarePlaying=squareStates[wave ? 2 : (assignments[track]?.square ?? 1)-1];
   el('square-state').textContent=squarePlaying
-    ? 'CH'+(squarePlaying.track+1)+' · '+noteName(squarePlaying.key)+' · '+(pulseWidths[squarePlaying.duty]*100)+'%'+(squarePlaying.sweepMuted?' · Sweep overflow':'')
+    ? 'CH'+(squarePlaying.track+1)+' · '+noteName(squarePlaying.key)+(wave?' · Wave':' · '+(pulseWidths[squarePlaying.duty]*100)+'%')+(squarePlaying.sweepMuted?' · Sweep overflow':'')
     : 'Idle';
+  if (wave) {
+    const canvas=el('square-wave'),ctx=canvas.getContext('2d');
+    const points=squarePlaying?.points ?? wave;
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.beginPath();ctx.strokeStyle='#b5e0db';ctx.lineWidth=2;
+    points.forEach((n,i)=>{
+      const y=72-n*4,x=i*20;
+      if (!i) ctx.moveTo(x,y);else ctx.lineTo(x,y);
+      ctx.lineTo(x+20,y);
+    });
+    ctx.stroke();
+  }
   el('square-env-state').textContent=squarePlaying?.track===track
     ? squarePlaying.stage+' · '+squarePlaying.level+'/15' : 'Idle';
 }
@@ -137,20 +161,27 @@ function showTrack() {
     const slider=el('sq-'+field);
     slider.value=slider.nextElementSibling.value=(assignments[track]?.squareAdsr ?? squareAdsr)[field];
   }
-  el('body-pane').classList.toggle('square-track',duty!==undefined);
+  const wave=assignments[track]?.wave;
+  el('body-pane').classList.toggle('wave-track',!!wave);
+  el('body-pane').classList.toggle('square-track',!!wave || duty!==undefined);
   const square=assignments[track]?.square ?? 1;
-  const name='Square '+square;
-  el('psg-name').textContent=duty===undefined ? 'PSG' : name;
+  const name=wave?'Wave':'Square '+square;
+  el('psg-name').textContent=!wave && duty===undefined ? 'PSG' : name;
   el('env-name').textContent=name;
   el('square-sweep').hidden=duty===undefined || square!==1;
-  el('sample-name').textContent=duty!==undefined ? name : (assignments[track]?.path || 'Reed');
+  el('sample-name').textContent=wave || duty!==undefined ? name : (assignments[track]?.path || 'Reed');
   for (const n of [1,2]) {
     const suffix=n===1 ? '' : '2';
     el('assign-square'+suffix).disabled=el('group-square'+suffix).disabled=duty!==undefined && square===n;
   }
-  el('group-pcm').disabled=duty===undefined;
+  el('group-pcm').disabled=!wave && duty===undefined;
+  el('assign-wave').disabled=el('group-wave').disabled=!!wave;
+  el('wave-options').hidden=!wave;
+  for (const [shape,points] of Object.entries(waveShapes))
+    el('wave-'+shape).setAttribute('aria-pressed',!!wave && points.every((v,i)=>v===wave[i]));
+  el('square-duty').hidden=!!wave;
   const canvas=el('square-wave'),ctx=canvas.getContext('2d');
-  ctx.clearRect(0,0,canvas.width,canvas.height);
+  if (!wave) ctx.clearRect(0,0,canvas.width,canvas.height);
   [...el('square-duty').children].forEach((button,i)=>{
     button.disabled=duty===undefined;
     button.setAttribute('aria-pressed',i===duty);
@@ -166,7 +197,7 @@ function showTrack() {
   }
   el('track-name').textContent='CH'+(track+1);
   for (const [i,b] of [...el('tracks').children].entries()) b.setAttribute('aria-pressed',i-1===selectedTrack);
-  for (const [i,b] of [...el('assignments').children].entries()) b.textContent='CH'+(i+1)+' · '+(assignments[i]?.squareDuty!==undefined ? 'Square '+(assignments[i].square ?? 1) : assignments[i]?.path || 'Reed');
+  for (const [i,b] of [...el('assignments').children].entries()) b.textContent='CH'+(i+1)+' · '+(assignments[i]?.wave ? 'Wave' : assignments[i]?.squareDuty!==undefined ? 'Square '+(assignments[i].square ?? 1) : assignments[i]?.path || 'Reed');
 }
 function inspectTrack() {
   const track=trackIndex(),path=assignments[track]?.path ?? '';
@@ -279,6 +310,7 @@ function client(node,audition=false) {
       node.port.postMessage({type:'trackControl',track,control:'pseudoEcho',value:{level,frames}});
     },
     setPitchLfo,
+    setWave,
     setSquare1:(track,duty=2,adsr,sweep)=>setSquare(track,duty,false,adsr,sweep,1),
     setSquare2:(track,duty=2,adsr)=>setSquare(track,duty,false,adsr,0,2),
     setVolume(track,value) {setControl(track,'volume',value);},

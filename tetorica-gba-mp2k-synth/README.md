@@ -647,3 +647,25 @@ await mp2k.scheduleNotes([
 Klonoa参照の同一プレイヤーで、Square 1と2のキー・Duty・発音レベルを比較した。試験ではフレーム0でSquare 1、4でSquare 2が発音し、8でSquare 1だけが消音、12でSquare 2も消音した。両トラックがSquare 2を要求する同優先度の3条件では、CH1先着・同時ならCH1が保持し、CH2先着なら後から来たCH1が置換した。異なる優先度や別プレイヤー同士のSquare 2競合は未比較。
 
 再現は参照プローブの再ビルド後に `node reference/check-square1.mjs "<Klonoa ZIP>"`。さらに `node reference/check-square-envelope.mjs "<Klonoa ZIP>"` で、各SquareのADSRを43条件ずつ比較した。音量レジスタの書き込みフレームと遷移付近を除くPSGレベルを対象とする。2声を加算した最終出力の絶対ゲインとPanは未較正。
+
+### PSG Wave（物理CH3）
+
+Voice Groupで演奏トラックに **Assign Wave** を選ぶ。PSGタブには32点・各4ビットの波形を表示する。発音中にStairsとTriangleを切り替えると、保持音と図は現在の波形を維持し、次の発音に選択を適用する。鍵盤を離すと図は次に使う波形へ戻る。波形はカセットのトラック割り当てに保存される。
+
+```js
+const mp2k = await useSoundChip("mp2k");
+mp2k.setSquare1(CH1, 1);
+mp2k.setWave(CH2, "triangle"); // "stairs" または 0〜15 の整数32個の配列も指定できる
+await mp2k.scheduleNotes([
+  {frame:0, track:CH1, note:60},
+  {frame:4, track:CH2, note:48},
+  {frame:16, track:CH1, note:60, off:true},
+  {frame:24, track:CH2, note:48, off:true}
+]);
+```
+
+KlonoaのTitleとGuilty GearのSoul Dealerを使い、SkyEmuでWave RAMへの書き込みと音量処理前の4ビット値を記録した。両参照で、最初のキーオン時に16バイトを転送。更新4で音色を変更しても保持中は転送せず、更新10で別波形をキーオンすると新しい16バイトを転送した。同じ波形を再発音した条件では転送は初回だけだった。Square 1とWaveを4更新ずらして重ね、Squareだけを離した後もWaveが続くことを確認した。
+
+キー60で周波数設定値は1547。階段波の周期は48 kHz出力で約367サンプル（約131 Hz）。先頭500サンプルの段の値と遷移位置を独自発振器と比較した。今回の参照条件ではWave音量レジスタへの書き込みは0で、音量処理後の可聴振幅は検証できなかった。Synthでは試聴用の固定ゲートを使用する。Wave固有のADSR、音量段階、実機の出力ゲインは未検証。
+
+再現は `python3 reference/build.py` の後に `node reference/check-wave.mjs "<Klonoa ZIP>" "<Guilty Gear ZIP>"`。比較用の波形と演奏は自作で、配布版に参照ゲームのデータは含まない。

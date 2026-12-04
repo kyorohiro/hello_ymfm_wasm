@@ -35,7 +35,16 @@ static void record_square_output(float sample,unsigned rate,int level,int freque
     last_level2=level2;
     position++;
 }
+static void record_wave_sample(int active,int value) {
+    static int last=-2;
+    if (trace_square!=3) return;
+    if (!active) value=-1;
+    if (value!=last) printf("%u,N,0,%d\n",position-1,value);
+    last=value;
+}
 static void record_square(uint64_t clock,uint32_t addr,uint8_t data) {
+    if (trace_square==3 && ((addr>=0x04000070 && addr<=0x04000075) || (addr>=0x04000090 && addr<=0x0400009f)))
+        printf("%llu,W,%u,%u\n",(unsigned long long)clock,addr-0x04000000,data);
     if (trace_square && addr==0x04000065 && (data&128))
         printf("%llu,Z,%u,0\n",(unsigned long long)clock,position);
     if (trace_square==2 && addr==0x0400006d && (data&128))
@@ -250,7 +259,7 @@ int main(int argc, char **argv) {
     if (!rom) return 2;
     size_t size = fread(rom, 1, capacity, stdin);
     if (ferror(stdin) || fgetc(stdin) != EOF || !gsf_open(rom, size)) return 2;
-    trace_square=argc==3 ? (strcmp(argv[2],"square2")==0 ? 2 : strcmp(argv[2],"square1")==0) : 0;
+    trace_square=argc==3 ? (strcmp(argv[2],"wave")==0 ? 3 : strcmp(argv[2],"square2")==0 ? 2 : strcmp(argv[2],"square1")==0) : 0;
     scan_song=argc==3 && strcmp(argv[2],"scan-song")==0;
     if (scan_song) {
         int16_t drain[4096];

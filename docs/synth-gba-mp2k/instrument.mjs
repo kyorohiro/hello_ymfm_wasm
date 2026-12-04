@@ -32,7 +32,7 @@ export class Mp2kInstrument {
     this.slots = Array(8).fill(null);
     this.events = [];
     this.attackOrder = 0;
-    this.squares=[null,null];
+    this.psgVoices=[null,null,null];
     this.squareFrame=0;
     this.pitchLfo=Array.from({length:16},()=>({speed:0,depth:0,phase:0,offset:0,running:false}));
     this.remaining = 0;
@@ -102,17 +102,18 @@ export class Mp2kInstrument {
     this.events.push(event);
     return event;
   }
-  get square() {return this.squares[0];}
+  get squares() {return this.psgVoices.slice(0,2);}
+  get square() {return this.psgVoices[0];}
   advance() {
     this.reverb.depth = this.reverbDepth;
     let changedSquares=0;
     for (const e of this.events) {
       if (e.on) {
-        if (e.sample?.type==='square1' || e.sample?.type==='square2') {
-          const index=e.sample.type==='square1' ? 0 : 1;
-          const held=this.squares[index];
+        if (e.sample?.type==='square1' || e.sample?.type==='square2' || e.sample?.type==='wave') {
+          const index=e.sample.type==='wave' ? 2 : e.sample.type==='square1' ? 0 : 1;
+          const held=this.psgVoices[index];
           if (held && held.env.stage!=='release' && (held.priority>e.priority || (held.priority===e.priority && held.track<e.track))) continue;
-          this.squares[index]={...e,hz:squareFrequency(e.key),sweep:index===0 ? e.sample.sweep ?? 0 : 0,duty:e.sample.duty,env:new SquareEnvelope(e.sample.adsr)};
+          this.psgVoices[index]={...e,hz:squareFrequency(e.key)/(index===2?2:1),points:e.sample.points,sweep:index===0 ? e.sample.sweep ?? 0 : 0,duty:e.sample.duty,env:new SquareEnvelope(e.sample.adsr)};
           changedSquares|=1<<index;
           this.lastTrack=e.track;
           this.attackOrder++;
@@ -134,7 +135,7 @@ export class Mp2kInstrument {
         this.lastTrack=e.track;
         this.slots[index] = {...e,order:++this.attackOrder,releasing:false,channel,rate,root,bend,bendRange,fixed};
       } else {
-        for (const [index,square] of this.squares.entries()) {
+        for (const [index,square] of this.psgVoices.entries()) {
           if (square && (e.match ? square.owner===e.owner &&
               (e.track===undefined || square.track===e.track) &&
               (e.key===undefined || square.key===e.key) &&
@@ -142,7 +143,7 @@ export class Mp2kInstrument {
             if (square.env.stage!=='release') {
               square.env.release();
               changedSquares|=1<<index;
-              if (square.env.stage==='idle') this.squares[index]=null;
+              if (square.env.stage==='idle') this.psgVoices[index]=null;
             }
           }
         }
@@ -166,12 +167,12 @@ export class Mp2kInstrument {
         }
       }
     }
-    for (const [index,square] of this.squares.entries()) {
+    for (const [index,square] of this.psgVoices.entries()) {
       if (!square) continue;
       const env=square.env;
       if (!(changedSquares & (1<<index))) env.tick();
       if (this.squareFrame===14) env.tick();
-      if (env.stage==='idle') this.squares[index]=null;
+      if (env.stage==='idle') this.psgVoices[index]=null;
     }
     this.squareFrame=(this.squareFrame+1)%15;
     this.events.length = 0;
@@ -203,7 +204,7 @@ export class Mp2kInstrument {
     }
   }
   // A is right, B is left for this configuration.
-  render(a,b,squareStates,square2States) {
+  render(a,b,squareStates,square2States,waveStates) {
     if (a.length !== b.length) throw new RangeError('Expected equal FIFO lengths');
     a.fill(0);
     b.fill(0);
@@ -215,12 +216,12 @@ export class Mp2kInstrument {
         this.remaining = this.frameLength;
       }
       const count = Math.min(this.remaining,a.length-start);
-      for (let index=0;index<2;index++) {
-        const states=index===0 ? squareStates : square2States;
+      for (let index=0;index<3;index++) {
+        const states=index===0 ? squareStates : index===1 ? square2States : waveStates;
         if (!states) continue;
-        const v=this.squares[index];
+        const v=this.psgVoices[index];
         if (v && (v.output?.register!==v.env.register || v.output?.duty!==v.duty))
-          v.output={id:v.id,sweep:v.sweep,hz:v.hz,duty:v.duty,track:v.track,velocity:v.velocity,register:v.env.register};
+          v.output={id:v.id,points:v.points,sweep:v.sweep,hz:v.hz,duty:v.duty,track:v.track,velocity:v.velocity,register:v.env.register};
         states.fill(v?.output,start,start+count);
       }
       const right = this.voiceA.subarray(0,count);
