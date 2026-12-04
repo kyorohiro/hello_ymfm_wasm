@@ -6,7 +6,7 @@ import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {openMusicArchive} from '../../docs/vgm_analyzer/archive_import.js';
 import {trackPriorities, allocationEvents} from './allocation.mjs';
-import {envelopeWaits, gainSettings, guiltyHash} from './stimulus.mjs';
+import {envelopeWaits, gainSettings, guiltyHash, aceHash} from './stimulus.mjs';
 import {assembleTwoSf} from '../../docs/synth-nitro-ds/2sf_source.js';
 
 const [archivePath, name, blocks = '32', voices, mode] = process.argv.slice(2);
@@ -34,7 +34,7 @@ const gain = voices && gainSettings(mode);
 if (mode === 'live-gain' || /^(direct|drum)-pan-/.test(mode)) args.push('gain','15');
 if (mode === 'live-reverb') args.push(mode);
 if (gain) args.push('gain',String(gain.master));
-const env={...process.env, MP2K_REFERENCE_PROFILE:hash===guiltyHash ? 'agxe' : 'akle'};
+const env={...process.env, MP2K_REFERENCE_PROFILE:hash===aceHash ? 'baee' : hash===guiltyHash ? 'agxe' : 'akle'};
 const result = spawnSync(probe, args, {input, env, stdio:['pipe','inherit','inherit']});
 if (result.error) throw result.error;
 process.exitCode = result.status ?? 1;

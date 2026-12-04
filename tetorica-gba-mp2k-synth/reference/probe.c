@@ -103,6 +103,7 @@ static void observe_voice(uint64_t clock) {
 int main(int argc, char **argv) {
     const char *profile=getenv("MP2K_REFERENCE_PROFILE");
     if (profile && strcmp(profile,"agxe")==0) {info_offset=0x1650; track_offset=0x890;}
+    if (profile && strcmp(profile,"baee")==0) {info_offset=0x2000; track_offset=0x10;}
     trace_players=argc==3 && strcmp(argv[2],"players")==0;
     trace_slots=trace_players;
     allocation_tail = argc == 4 && strcmp(argv[2],"tail-slots") == 0;

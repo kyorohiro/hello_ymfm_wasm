@@ -2,14 +2,16 @@
 const phaseUnit = 2 ** 23;
 
 // Nominal rate stored in the sample header in units of 1/1024 Hz.
-// This pitch conversion is verified for keys 53, 60 and 67 at root 60.
+// RAM sweeps resolve 22 fractional bits before and after ratio interpolation.
 export function keyFrequency(rate1024, key, rootKey, bend=0, bendRange=2) {
   const offset = key - rootKey + bend * bendRange / 64;
   const lower = Math.floor(offset);
   const fraction = offset - lower;
-  const ratio = 2 ** (lower / 12);
-  const nextRatio = 2 ** ((lower + 1) / 12);
-  return Math.floor(rate1024 / 1024 * (ratio + fraction * (nextRatio - ratio)));
+  const unit = 2 ** 22;
+  const ratio = Math.floor(unit * 2 ** (lower / 12));
+  const nextRatio = Math.floor(unit * 2 ** ((lower + 1) / 12));
+  const interpolated = ratio + Math.floor(fraction * (nextRatio - ratio));
+  return Math.floor(rate1024 * interpolated / (1024 * unit));
 }
 
 // The last physical byte supplies the interpolation neighbour of the last

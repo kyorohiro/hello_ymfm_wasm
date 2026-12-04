@@ -13,10 +13,30 @@ const title='01b Title.minigsf', dealer='01 Soul Dealer.minigsf';
 const bytes=(trace,side)=>Int8Array.from(trace[side],e=>e.value);
 const run=(mode)=>captureTrace(klonoa,title,1,mode,36);
 
+// Select candidate arithmetic on Klonoa only; do not use the two held-out rates here.
+function roundingCandidates() {
+  const result=[];
+  for(let bits=12;bits<=32;bits++) for(const endpoint of [Math.floor,Math.round,Math.ceil])
+    for(const interpolate of [v=>v,Math.floor,Math.round]) {
+      const scale=2**bits;
+      result.push({bits,endpoint,interpolate,predict(raw,offset) {
+        const lower=Math.floor(offset);
+        const ratio=n=>endpoint(scale*2**(n/12));
+        const value=ratio(lower)+(offset-lower)*(ratio(lower+1)-ratio(lower));
+        return Math.floor(raw*interpolate(value)/(1024*scale));
+      }});
+    }
+  return result;
+}
+let candidates=roundingCandidates();
 for (const [archive,track,length,start,divider,floorKey] of [
   [klonoa,title,224,480,1254,36],[guilty,dealer,96,224,2926,35]]) {
-  for (let key=33;key<=40;key++) {
-    const t=captureTrace(archive,track,1,'sweep-'+key,36);
+  const cases=Array.from({length:8},(_,i)=>[i+33,13379*1024]);
+  // The final two sample headers were reserved for validation after choosing the model.
+  for (const raw of [44100*1024+341,22050*1024+777,96000*1024+127,32000*1024+511,11025*1024])
+    for (const key of [39,48,60,67,72]) cases.push([key,raw]);
+  for (const [key,raw] of cases) {
+    const t=captureTrace(archive,track,1,'sweep-'+key+'-'+raw,36);
     const timer=[...t.readIntervals].sort((a,b)=>b[1]-a[1])[0][0];
     assert.equal(timer,divider);
     const first=t.pitchClocks[0];
@@ -25,25 +45,24 @@ for (const [archive,track,length,start,divider,floorKey] of [
     const channel=new PcmChannel(reader,{attack:255,decay:255,sustain:255,release:128},{volume:127,pan:64});
     const a=new Int8Array(t.A.length),b=new Int8Array(a.length);
     let hz,firstDifference=-1;
-    const rounding=[];
+
     for (const [frame,bend] of sweepBends.entries()) {
       hz=changes.get(frame) ?? hz;
-      const model=keyFrequency(13379*1024,key,60,bend);
-      
+      const model=keyFrequency(raw,key,60,bend);
+
       const outside=key+bend/32<floorKey;
+      if (archive===klonoa && !outside && raw!==32000*1024+511 && raw!==11025*1024) {
+        candidates=candidates.filter(c=>c.predict(raw,key-60+bend/32)===hz);
+      }
       if (outside) {
         assert.ok(hz>60000);
         if(firstDifference<0) firstDifference=frame;
-      } else if(hz!==model) {
-        rounding.push([bend,hz,model]);
-      }
-      reader.setFrequency(outside ? model : hz);
+      } else assert.equal(hz,model,track+' key '+key+' bend '+bend+' header '+raw);
+      reader.setFrequency(model);
       channel.advanceFrame();
       const pos=start+frame*length;
       channel.renderInto(a.subarray(pos,pos+length),b.subarray(pos,pos+length));
     }
-    const expectedRounding=key===39 ? [[-17,3858,3859]] : key===40 ? [[-49,3858,3859]] : [];
-    assert.deepEqual(rounding,expectedRounding);
     const boundary=sweepBends.findIndex(v=>key+v/32<floorKey);
     assert.equal(firstDifference,boundary);
     for (const [side,actual] of [['A',a],['B',b]]) {
@@ -54,16 +73,25 @@ for (const [archive,track,length,start,divider,floorKey] of [
       else assert.ok(mismatch>=start+boundary*length && mismatch<start+(boundary+1)*length,track+' '+key+' '+side+' '+mismatch);
     }
   }
-  console.log(track+' keys 33–40, 65 bends each: RAM and first divergent FIFO update checked.');
+  console.log(track+' '+cases.length+' sweeps: RAM and both FIFOs checked using the Synth pitch model.');
 }
 
-for (const bg of [0,1]) for (const request of [1,8,12,'spare']) {
-  const spare=request==='spare', priority=spare ? 1 : request;
-  const t=run('players-'+(bg===0?'bg-first':'fx-first')+'-'+request);
+assert.equal(candidates.length,1);
+assert.equal(candidates[0].bits,22);
+assert.equal(candidates[0].endpoint,Math.floor);
+assert.equal(candidates[0].interpolate,Math.floor);
+
+function playerInstrument() {
   const chip=new Mp2kInstrument();
   chip.setVoiceLimit(4);chip.reverbDepth=0;
   chip.sample={samples:new Int8Array(5).fill(127),rate:13379,rootKey:60,playbackRate:'fixed',
     loop:true,loopStart:0,adsr:{attack:255,decay:255,sustain:255,release:128}};
+  return chip;
+}
+for (const bg of [0,1]) for (const request of [1,8,12,'spare']) {
+  const spare=request==='spare', priority=spare ? 1 : request;
+  const t=run('players-'+(bg===0?'bg-first':'fx-first')+'-'+request);
+  const chip=playerInstrument();
   const a=new Int8Array(t.A.length),b=new Int8Array(a.length);
   for (let frame=0;frame<=5;frame++) {
     if (frame<(spare ? 3 : 4)) chip.noteOn(frame,bg,48+frame,8,32+16*frame);
@@ -79,6 +107,29 @@ for (const bg of [0,1]) for (const request of [1,8,12,'spare']) {
   assert.deepEqual(a,bytes(t,'A'));assert.deepEqual(b,bytes(t,'B'));
 }
 console.log('Two players: all eight BGM/SFX allocation and FIFO comparisons match.');
+
+// Note 49 releases on update 4. Inspect its physical slot immediately before reuse.
+for (const bg of [0,1]) for (const when of [5,11,12,13]) {
+  const t=run('players-'+(bg===0?'bg-first':'fx-first')+'-release-'+when);
+  const history=t.slotEvents.filter(r=>r[1]===1);
+  const index=history.findIndex(r=>r[2]===18 && r[3]===72 && r[4]===1);
+  assert.ok(index>0);
+  const previous=history[index-1];
+  assert.deepEqual([previous[2],previous[3],previous[5]],
+    [when<12 ? 81 : 0,49,when===5 ? 127 : 1]);
+  const chip=playerInstrument();
+  const a=new Int8Array(t.A.length), b=new Int8Array(a.length);
+  for (let frame=0;frame<=when;frame++) {
+    if(frame<4) chip.noteOn(frame,bg,48+frame,8,32+16*frame);
+    if(frame===4) chip.noteOff(1);
+    if(frame===when) chip.noteOn(10,1-bg,72,1,127);
+    const start=480+224*frame, end=frame===when?a.length:start+224;
+    chip.render(a.subarray(start,end),b.subarray(start,end));
+  }
+  assert.deepEqual(chip.slots.map(v=>v.key),[48,72,50,51]);
+  assert.deepEqual(a,bytes(t,'A'));assert.deepEqual(b,bytes(t,'B'));
+}
+console.log('Two players: eight key-off boundary cases match slots and both FIFOs.');
 
 for (const [length,short,long] of [[304,1216,1520],[448,896,1344]]) {
   const dry=run('f'+length+'-impulse'),wet=run('f'+length+'-reverb');
