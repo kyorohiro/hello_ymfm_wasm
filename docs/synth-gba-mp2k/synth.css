@@ -57,3 +57,17 @@ main.code-mode {height:100dvh;box-sizing:border-box;display:flex;flex-direction:
 .code-mode textarea#code {resize:none}
 [hidden] {display:none!important}
 @media(max-width:650px){.workspace {grid-template-columns:minmax(6rem,27%) minmax(0,1fr)}main{padding:4px}section{padding:.5rem}#voices{grid-template-columns:repeat(4,1fr)}}
+
+#project-menu {position:relative}
+#project-menu summary,.file-folder summary {cursor:pointer}
+#project-menu summary {list-style:none;padding:.1rem .45rem;border:1px solid #afa4c4;border-radius:.3rem}
+#project-menu summary::-webkit-details-marker {display:none}
+#project-menu .menu-body {position:absolute;top:100%;left:0;z-index:5;width:max-content;padding:.45rem;background:#fffcf6;color:#292439;border:1px solid #afa4c4;border-radius:.3rem}
+.menu-body fieldset {display:grid;gap:.2rem;margin:.15rem;border:1px solid #ccc4be}
+.menu-body button,.file-folder button {text-align:left;font-size:.83rem}
+#files-pane section {padding:.6rem}
+.file-folder {font-size:.85rem}
+.file-folder #files,#script-files {display:grid;gap:1px;margin:.15rem 0 .4rem .45rem;justify-items:stretch}
+.file-folder button {border:0;background:transparent;padding:.15rem .35rem;overflow-wrap:anywhere}
+.file-folder button[aria-pressed=true] {background:#564972;color:white;outline:none!important}
+#file-status:empty {display:none}

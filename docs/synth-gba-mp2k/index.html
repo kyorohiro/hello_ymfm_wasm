@@ -5,11 +5,16 @@
 <link rel="icon" href="./icon.webp" type="image/webp">
 <link rel="stylesheet" href="./synth.css">
 <main>
-<header><h1>Tetorica <strong>GBA MP2K</strong> Synth</h1><details><summary>Setting</summary><label>PCM output rate <select id="output-rate"><option value="176">10.51 kHz</option><option value="224" selected>13.38 kHz</option><option value="352">21.02 kHz</option></select></label> <label>PCM voices <select id="voice-limit"><option>4</option><option selected>8</option></select></label></details><div class="switches"><button id="files-toggle" aria-pressed="true">Files</button><button id="synth-mode" aria-pressed="true">Synth</button><button id="code-mode" aria-pressed="false">Code</button></div></header>
-<div class="workspace"><aside id="files-pane"><section><h2>Files</h2>
-<details><summary>Cassette</summary><button id="new-cassette">New cassette…</button> <button id="import-cassette">Import cassette…</button> <button id="export-cassette">Export cassette</button><input id="cassette-file" type="file" accept=".zip" hidden></details>
-<label>Import WAV or preset JSON <input id="import" type="file" multiple accept=".wav,.json"></label>
-<div id="files"></div><output id="file-status" aria-live="polite"></output>
+<header><details id="project-menu"><summary aria-label="Menu">☰</summary><div class="menu-body">
+<fieldset><legend>New</legend><button id="new-cassette">New cassette…</button></fieldset>
+<fieldset><legend>Import</legend><button id="import-sample">WAV / preset JSON…</button><button id="import-cassette">Import cassette…</button></fieldset>
+<fieldset><legend>Export</legend><button id="export-cassette">Export cassette</button></fieldset></div></details><h1>Tetorica <strong>GBA MP2K</strong> Synth</h1><details><summary>Setting</summary><label>PCM output rate <select id="output-rate"><option value="176">10.51 kHz</option><option value="224" selected>13.38 kHz</option><option value="352">21.02 kHz</option></select></label> <label>PCM voices <select id="voice-limit"><option>4</option><option selected>8</option></select></label></details><div class="switches"><button id="files-toggle" aria-pressed="true">Files</button><button id="synth-mode" aria-pressed="true">Synth</button><button id="code-mode" aria-pressed="false">Code</button></div></header>
+<input id="cassette-file" type="file" accept=".zip" hidden>
+<input id="import" type="file" multiple accept=".wav,.json" hidden>
+<output id="file-status" aria-live="polite"></output>
+<div class="workspace"><aside id="files-pane" aria-label="Files"><section><h2>Files</h2>
+<details class="file-folder" open><summary>files/</summary><div id="files"></div></details>
+<details class="file-folder"><summary>code/</summary><div id="script-files"></div></details>
 </section></aside><div id="body-pane"><section><div id="tracks" aria-label="Track"></div>
 <div class="track-summary"><strong id="track-name">CH1</strong><span id="sample-name">Reed</span><span id="track-controls"></span></div></section>
 <nav id="top-tabs" aria-label="Editor"></nav>

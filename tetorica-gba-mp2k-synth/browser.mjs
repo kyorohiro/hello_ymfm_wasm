@@ -22,6 +22,20 @@ const files=setupSamples(message=>{
   else audioNode?.port.postMessage(message);
 },trackIndex);
 const el = id => document.getElementById(id);
+const menu=el('project-menu');
+el('import-sample').onclick=()=>el('import').click();
+menu.addEventListener('click',event=>{
+  if (event.target.closest('button')) menu.open=false;
+});
+document.addEventListener('pointerdown',event=>{
+  if (menu.open && !menu.contains(event.target)) menu.open=false;
+});
+document.addEventListener('keydown',event=>{
+  if (event.key==='Escape' && menu.open) {
+    menu.open=false;
+    menu.querySelector('summary').focus();
+  }
+});
 function sendPreset(track) {
   const item=assignments[track];
   if (!audioNode) return;
@@ -311,6 +325,28 @@ el('run').onclick=async()=>{
   finally {run.chip?.releaseAll();run.active=false;if(session===run){session=null;el('stop').disabled=true;}}
 };
 
+const scriptFiles=el('script-files');
+function highlightScript() {
+  for (const button of scriptFiles.children)
+    button.setAttribute('aria-pressed',button.dataset.example===example.value);
+}
+for (const option of example.options) {
+  const button=document.createElement('button');
+  button.textContent=option.value+'.js';
+  button.dataset.example=option.value;
+  button.onclick=()=>{
+    if (example.value!==option.value) {
+      example.value=option.value;
+      example.dispatchEvent(new Event('change'));
+    }
+    const tabs=document.querySelector('main').classList.contains('code-mode') ? 'top-tabs' : 'bottom-tabs';
+    el(tabs).querySelector('[data-panel="code"]').click();
+  };
+  scriptFiles.append(button);
+}
+example.addEventListener('change',highlightScript);
+highlightScript();
+
 setupCassette().catch(error=>{el('file-status').textContent=error.message;});
 async function setupCassette() {
   drafts.set(selectedExample,el('code').value);
@@ -337,6 +373,7 @@ async function setupCassette() {
     }
     for (const [key,code] of Object.entries(project.scripts)) drafts.set(key,code);
     selectedExample=example.value=project.example;
+    highlightScript();
     el('code').value=drafts.get(selectedExample);
     rateSetting.value=project.rate; voiceSetting.value=project.voices;voiceSetting.onchange();
     el('key-base').value=project.keyboard;el('key-base').onchange();

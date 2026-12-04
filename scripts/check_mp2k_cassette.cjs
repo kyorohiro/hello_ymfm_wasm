@@ -44,7 +44,7 @@ async function main() {
     });
     await page.goto('http://127.0.0.1:'+server.address().port+'/synth-gba-mp2k/index.html');
     const tab=name=>page.locator('#top-tabs [data-panel='+name+']').click();
-    await page.locator('#import:not([disabled])').waitFor();
+    await page.waitForFunction(()=>!document.querySelector('#import').disabled);
     assert.ok(await page.locator('#wave').isVisible());
     await tab('adsr');
     assert.ok(await page.locator('#adsr').isVisible());
@@ -58,7 +58,7 @@ async function main() {
     await tab('pcm');
     assert.ok(await page.locator('#adsr').isHidden());
     await page.reload(); // Start the FIFO comparison with a fresh reverb buffer.
-    await page.locator('#import:not([disabled])').waitFor();
+    await page.waitForFunction(()=>!document.querySelector('#import').disabled);
     assert.equal(Number(await page.getByLabel('sustain',{exact:true}).inputValue()),sustain);
     const wav=await page.evaluate(async()=>{
       const {demoFiles}=await import('./pcm-demo.mjs');
@@ -95,7 +95,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     }
     const before=await render();
     assert.ok(before[0].length>18*224);assert.notDeepEqual(before[0],before[1]);
-    await page.getByText('Cassette',{exact:true}).click();
+    await page.getByLabel('Menu',{exact:true}).click();
     const downloaded=page.waitForEvent('download');
     await page.locator('#export-cassette').click();
     const zip=await fs.readFile(await (await downloaded).path());
@@ -105,6 +105,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
       return [...archive.files.get('files/my-bell.wav')];
     },[...zip]);
     assert.deepEqual(original,wav);
+    await page.getByLabel('Menu',{exact:true}).click();
     await page.locator('#new-cassette').click();
     await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='New cassette.');
     assert.equal(await page.getByRole('button',{name:'my-bell.wav',exact:true}).count(),0);
@@ -219,6 +220,15 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     assert.deepEqual(await page.locator('#top-tabs button').allTextContents(),['Code','PCM','ADSR','Voice Group','Keyboard']);
     await page.locator('#top-tabs [data-panel=group]').click();
     assert.match(await page.locator('#assignments button').nth(4).textContent(),/demo-loop-bass.wav/);
+    await page.getByText('code/',{exact:true}).click();
+    await page.getByRole('button',{name:'tail.js',exact:true}).click();
+    assert.equal(await page.locator('#example').inputValue(),'tail');
+    assert.ok(await page.locator('#code').isVisible());
+    await page.locator('#files-toggle').click();
+    await page.getByLabel('Menu',{exact:true}).click();
+    assert.ok(await page.locator('#import-cassette').isVisible());
+    await page.keyboard.press('Escape');
+    assert.ok(await page.locator('#import-cassette').isHidden());
     console.log('CH5 chord, key-up after track change, scheduled CH7 AUTO follow and workspace tabs pass.');
     console.log('Loop bass example shows its WAV, both keys and release in each playback mode.');
     console.log('Copied preset JS plays the named WAV after the keyboard switches to Reed.');
