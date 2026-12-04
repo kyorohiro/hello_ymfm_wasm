@@ -36,10 +36,10 @@ export async function openGsfRenderer(path, files, module) {
       while (frame < target) render(Math.min(2048, target - frame), muteMask);
       return {frame};
     },
-    process(muteMask = 0) {
+    process(muteMask = 0, limit = 2048, observe = true) {
       const start = frame;
-      const frames = Math.min(2048, totalFrames - frame);
-      render(frames, muteMask, peakBuffer);
+      const frames = Math.min(limit, 2048, totalFrames - frame);
+      render(frames, muteMask, observe ? peakBuffer : 0);
       const pcm = new Int16Array(core.memory.buffer, output, frames * 2);
       const left = new Float32Array(frames), right = new Float32Array(frames);
       for (let i = 0; i < frames; ++i) {
@@ -47,7 +47,7 @@ export async function openGsfRenderer(path, files, module) {
         left[i] = pcm[2*i] * gain / 32768;
         right[i] = pcm[2*i+1] * gain / 32768;
       }
-      const levels = new Float32Array(core.memory.buffer,peakBuffer,12).slice();
+      const levels = observe ? new Float32Array(core.memory.buffer,peakBuffer,12).slice() : null;
       return {left,right,levels,ended:frame === totalFrames};
     },
   };

@@ -80,7 +80,7 @@ function openWorker(url = new URL('./2sf-worker.js?v=wave-2', import.meta.url)) 
 
 // The preview owns its output context. Suspending it retains queued PCM and
 // freezes the audio clock while the Worker and its emulated DS remain alive.
-export function createTwoSfPlayer({ onChange, onError, connectOutput, captureIdle = false, workerUrl }) {
+export function createTwoSfPlayer({ onChange, onError, connectOutput, captureIdle = false, workerUrl, mixerId = 'nds' }) {
 	const mixer = new SoundChipMixer();
 	let muteMask = 0;
 	let audio, master, analyser, volume = 0.7;
@@ -237,7 +237,7 @@ export function createTwoSfPlayer({ onChange, onError, connectOutput, captureIdl
 		master.gain.value = volume;
 		analyser = audio.createAnalyser();
 		analyser.fftSize = 2048;
-		mixer.connect('nds', 'nds', master, analyser);
+		mixer.connect(mixerId, mixerId, master, analyser);
 		if (connectOutput) connectOutput(analyser);
 		else analyser.connect(audio.destination);
 	}
@@ -450,7 +450,7 @@ export function createTwoSfPlayer({ onChange, onError, connectOutput, captureIdl
 			master?.gain.setTargetAtTime(value, audio.currentTime, 0.008);
 		},
 		setOutputMix(settings) {
-			mixer.set('nds', settings);
+			mixer.set(mixerId, settings);
 		},
 		dispose() {
 			stop();

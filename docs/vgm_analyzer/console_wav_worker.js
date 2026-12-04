@@ -55,9 +55,11 @@ async function renderer({song,mask,length,fade,duration,maxFrames,rate}) {
       return n;
     }};
   }
-  if (song.format === '2SF') {
-    const {openTwoSfRenderer} = await import('../synth-nitro-ds/2sf-renderer.js');
-    const engine = await openTwoSfRenderer(song.path, song.set);
+  if (song.format === '2SF' || song.format === 'GSF') {
+    const open = song.format === 'GSF'
+      ? (await import('./gsf/renderer.js')).openGsfRenderer
+      : (await import('../synth-nitro-ds/2sf-renderer.js')).openTwoSfRenderer;
+    const engine = await open(song.path, song.set);
     return {frames:engine.totalFrames, render(left,right,count) {
       const pcm = engine.process(mask, count, false);
       left.set(pcm.left); right.set(pcm.right);
@@ -96,7 +98,7 @@ async function renderer({song,mask,length,fade,duration,maxFrames,rate}) {
 self.onmessage = async ({data}) => {
   let engine;
   try {
-    const rate = data.song.format === '2SF' ? 48000 : data.song.format === 'SPC' ? 32000 : 44100;
+    const rate = ['2SF','GSF'].includes(data.song.format) ? 48000 : data.song.format === 'SPC' ? 32000 : 44100;
     const maxFrames = Math.round(data.maxSeconds*rate);
     if (!Number.isSafeInteger(maxFrames) || maxFrames < 1 || maxFrames > 600*rate) throw Error('Choose up to 600 seconds.');
     engine = await renderer({...data,maxFrames,rate});

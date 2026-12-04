@@ -6,10 +6,12 @@ import {createTwoSfPlayer} from '../synth-nitro-ds/2sf-player.js?v=wave-2';
 export function createDsSong(song, {getMaster, update, connectOutput, releaseOutput, onEnded}) {
   const gba = song.format === 'GSF';
   const system = gba ? 'Game Boy Advance' : 'Nintendo DS';
+  const mixerId = gba ? 'gba' : 'nds';
   let muteMask = 0, durationSeconds = 0;
   let channelGains = [1, 1];
   let output, error = '', disposed = false;
   const player = createTwoSfPlayer({
+    mixerId,
     workerUrl:gba ? new URL('./gsf/worker.js', import.meta.url) : undefined,
     captureIdle:!gba,
     connectOutput(node) { output = node; connectOutput(); },
@@ -28,17 +30,15 @@ export function createDsSong(song, {getMaster, update, connectOutput, releaseOut
     readLevels:gba ? player.getLevels : undefined,
     get muteMask() { return muteMask; },
     get wavDuration() { return durationSeconds || null; },
-    ...(!gba && {
-      mixerId:'nds',
-      setChipMix({gain, pan, muted}) {
-        const settings = {volume:gain, pan, muted};
-        player.setOutputMix(settings);
-        channelGains = chipMixGains(settings);
-      },
-      exportWav({maxSeconds,onProgress}) {
-        return exportConsoleWav({song, mask:muteMask, master:getMaster(), channelGains, maxSeconds}, onProgress);
-      },
-    }),
+    mixerId,
+    setChipMix({gain, pan, muted}) {
+      const settings = {volume:gain, pan, muted};
+      player.setOutputMix(settings);
+      channelGains = chipMixGains(settings);
+    },
+    exportWav({maxSeconds,onProgress}) {
+      return exportConsoleWav({song, mask:muteMask, master:getMaster(), channelGains, maxSeconds}, onProgress);
+    },
     get outputNode() { return output; },
     seek(seconds) {
       if (!Number.isFinite(seconds) || seconds < 0) throw new RangeError('Invalid playback position');
