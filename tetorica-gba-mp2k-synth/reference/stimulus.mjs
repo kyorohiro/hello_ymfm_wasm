@@ -5,10 +5,13 @@ export const wave = Array.from({length:256}, (_, i) => i - 128);
 export const loopWave = [-110, 77, 53, -91, 118, 7, -73];
 export const loopStart = 2;
 export const pitchKeys = new Map([['low',53], ['base',60], ['high',67]]);
+// Track waits are sequence ticks; the observed key-off frame is tested separately.
+export const envelopeWaits = new Map([['held', null], ['off-attack', 2], ['off-decay', 6], ['off-sustain', 14], ['off-quiet', 22]]);
 export function stimulus(source, hash, voices, mode = 'fixed') {
   if (hash !== titleHash || ![1,2,3].includes(voices)) throw Error('Unsupported stimulus or driver image');
   const pitched = pitchKeys.has(mode);
-  if (!pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
+  const envelope = envelopeWaits.has(mode);
+  if (!envelope && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
   const base = source.length;
   const rom = new Uint8Array(base+384);
   rom.set(source);
@@ -26,13 +29,18 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   put(36,addr(96));
   rom.set([mode === 'attack' ? 32 : 255,255,255,128],base+40);
   rom.set([0xbd,0,0xbe,127,0xbf,64,0xcf,pitchKeys.get(mode) ?? 60,127,0xb0,0xb1],base+64);
+  if (envelope) {
+    rom.set([64,192,mode === 'off-quiet' ? 3 : 80,mode === 'off-quiet' ? 192 : 128],base+40);
+    const wait = envelopeWaits.get(mode);
+    if (wait !== null) rom.set([0x80+wait,0xce,60,0xb0,0xb1],base+73);
+  }
   const impulse = mode === 'impulse' || mode === 'reverb';
   rom[base+99]=impulse ? 0 : 0x40;
   put(100,13379*(mode === 'half' ? 512 : 1024));
   put(104,pitched ? loopStart : 0);
   put(108,pitched ? loopWave.length : wave.length);
   const data = pitched ? loopWave : impulse ? wave.map((_,i) => i === 0 ? 127 : 0)
-    : mode === 'attack' ? wave.map(() => 127)
+    : envelope || mode === 'attack' ? wave.map(() => 127)
     : mode === 'half' ? wave.map((_,i) => i%2 ? 80 : -80) : wave;
   rom.set(data,base+112);
   if (pitched) rom[base+112+data.length] = 99; // Distinguish physical lookahead from wrapping.

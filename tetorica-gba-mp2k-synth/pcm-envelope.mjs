@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// One advance per driver envelope update. Coefficients are unsigned bytes.
+export class PcmEnvelope {
+  constructor({attack, decay, sustain, release}) {
+    for (const value of [attack, decay, sustain, release]) {
+      if (!Number.isInteger(value) || value < 0 || value > 255) throw new RangeError('Expected an envelope byte');
+    }
+    Object.assign(this, {attack, decay, sustain, release});
+    this.level = 0;
+    this.stage = 'attack';
+  }
+
+  keyOff() {
+    if (this.stage !== 'idle') this.stage = 'release';
+  }
+
+  advance() {
+    switch (this.stage) {
+      case 'attack':
+        this.level = Math.min(255, this.level + this.attack);
+        if (this.level === 255) this.stage = 'decay';
+        break;
+      case 'decay':
+        this.level = Math.max(this.sustain, (this.level * this.decay) >> 8);
+        if (this.level === this.sustain) this.stage = this.level ? 'sustain' : 'idle';
+        break;
+      case 'release':
+        this.level = (this.level * this.release) >> 8;
+        if (this.level === 0) this.stage = 'idle';
+        break;
+    }
+    return this.level;
+  }
+}

@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {createLoopVoice, keyFrequency} from '../pcm-voice.mjs';
-import {wave, loopWave, loopStart, pitchKeys} from './stimulus.mjs';
+import {wave, loopWave, loopStart, pitchKeys, envelopeWaits} from './stimulus.mjs';
 import {mixPcm8} from '../pcm-mixer.mjs';
+
+import {PcmEnvelope} from '../pcm-envelope.mjs';
 
 const archive = process.argv[2];
 if (!archive) throw Error('Pass the local Klonoa GSF ZIP path');
@@ -12,12 +14,13 @@ const script = fileURLToPath(new URL('./capture.mjs', import.meta.url));
 function capture(voices,mode) {
   const run = spawnSync(process.execPath, [script,archive,'01b Title.minigsf','12',String(voices),mode], {encoding:'utf8',maxBuffer:8*1024*1024});
   assert.equal(run.status,0,run.stderr);
-  const fifo = {A:[],B:[]};
+  const fifo = {A:[],B:[],state:[]};
   for (const line of run.stdout.trimEnd().split('\n')) {
     const [clock,event,side,value] = line.split(',');
+    if (event === 'E') fifo.state.push({clock:Number(clock),status:Number(side),level:Number(value)});
     if (event === 'W') fifo[side].push({clock,value:Number(value)});
   }
-  for (const bytes of Object.values(fifo)) assert.equal(bytes.length,6528);
+  for (const bytes of [fifo.A,fifo.B]) assert.equal(bytes.length,6528);
   return fifo;
 }
 
@@ -73,4 +76,37 @@ for (const [mode,key] of pitchKeys) {
     }
   }
   console.log(`Key ${key} (${frequency} Hz): all 13056 FIFO writes match.`);
+}
+
+for (const [mode,offFrame] of envelopeWaits) {
+  const fifo = capture(1, mode);
+  const env = new PcmEnvelope({attack:64, decay:192, sustain:mode === 'off-quiet' ? 3 : 80,
+    release:mode === 'off-quiet' ? 192 : 128});
+  const events = fifo.state;
+  assert.equal(events[0].status,0);
+  const startClock = events[1].clock;
+  let cursor = 1;
+  for (let i = 0; i < fifo.A.length; ++i) {
+    if (i >= 480 && (i-480)%224 === 0) {
+      const frame = (i-480)/224;
+      if (frame === offFrame) env.keyOff();
+      env.advance();
+      const clock = startClock + frame*280896;
+      if (cursor+1 < events.length && events[cursor+1].clock <= clock) {
+        ++cursor;
+        assert.equal(events[cursor].clock,clock);
+      }
+      const {status,level} = events[cursor];
+      const stage = status === 0 ? 'idle' : status & 64 ? 'release' : ['','sustain','decay','attack'][status & 3];
+      assert.equal(env.stage,stage,`${mode} stage at frame ${frame}`);
+      if (status !== 0) assert.equal(env.level,level,`${mode} level at frame ${frame}`);
+    }
+    for (const [side,volume] of [['A',126],['B',124]]) {
+      const expected = mixPcm8([127],[(volume * env.level) >> 8]);
+      assert.equal(expected,fifo[side][i].value,`${mode}: FIFO ${side} byte ${i}`);
+    }
+  }
+  assert.equal(cursor,events.length-1);
+  assert.equal(env.stage,offFrame === null ? 'sustain' : 'idle');
+  console.log(`${mode}: envelope state and all 13056 FIFO writes match.`);
 }
