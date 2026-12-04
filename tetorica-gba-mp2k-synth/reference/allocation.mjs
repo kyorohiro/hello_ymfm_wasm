@@ -7,6 +7,12 @@ export function trackPriorities(name) {
   return [requested, name.startsWith('mixed') ? 2 : 8, 8];
 }
 export function allocationEvents(name,limit=8) {
+  if (name === 'per-note') {
+    if (limit !== 4) throw Error('Expected four slots');
+    return [8,2,10,6,1,7,12,2,8].map((priority,frame)=>({
+      frame,track:0,key:48+frame,priority,velocity:32+frame*10
+    }));
+  }
   if (name !== 'tail' && !allocationCases.includes(name)) throw Error('Unknown allocation experiment');
   const events = [];
   for (let i=0; i<limit; ++i) {

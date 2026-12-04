@@ -452,10 +452,27 @@ for (const [mode,depth,pan,amplitude,offset] of [
 // Compare the complete sequence of physical note assignments and the mix,
 // including a rejected request (no new slot and no change in its FIFO bytes).
 const slotCases = [...allocationCases.map(name=>({name,limit:8})),
-  ...['low','equal','high','tail'].map(name=>({name,limit:4}))];
+  ...['low','equal','high','tail','per-note'].map(name=>({name,limit:4}))];
 for (const {name,limit} of slotCases) {
   const fifo = capture(1,(limit===4?'alloc4-':'alloc-')+name);
   const notes = allocationEvents(name,limit);
+  if (name === 'per-note') {
+    const chip = new Mp2kInstrument();
+    chip.setVoiceLimit(limit);
+    chip.reverbDepth = 0;
+    chip.sample = {samples:new Int8Array(5).fill(127),rate:13379,rootKey:60,playbackRate:'fixed',
+      loop:true,loopStart:0,adsr:{attack:255,decay:255,sustain:255,release:128}};
+    const a = new Int8Array(fifo.A.length), b = new Int8Array(fifo.B.length);
+    let pos = 928;
+    for (const e of notes) {
+      chip.noteOn(e.key,e.track,e.key,e.priority,e.velocity);
+      chip.render(a.subarray(pos,pos+frameLength),b.subarray(pos,pos+frameLength));
+      pos += frameLength;
+    }
+    chip.render(a.subarray(pos),b.subarray(pos));
+    assert.deepEqual(a,Int8Array.from(fifo.A,e=>e.value));
+    assert.deepEqual(b,Int8Array.from(fifo.B,e=>e.value));
+  }
   const slots = Array(limit).fill(null);
   const assignments = [];
   let right = 0, left = 0;

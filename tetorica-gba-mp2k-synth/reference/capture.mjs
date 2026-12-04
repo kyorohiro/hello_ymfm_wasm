@@ -5,7 +5,7 @@ import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {openMusicArchive} from '../../docs/vgm_analyzer/archive_import.js';
-import {trackPriorities} from './allocation.mjs';
+import {trackPriorities, allocationEvents} from './allocation.mjs';
 import {envelopeWaits, gainSettings} from './stimulus.mjs';
 import {assembleTwoSf} from '../../docs/synth-nitro-ds/2sf_source.js';
 
@@ -22,7 +22,8 @@ const input = voices ? (await import('./stimulus.mjs')).stimulus(rom,hash,Number
 const probe = fileURLToPath(new URL('../../build/mp2k-reference/fifo-probe', import.meta.url));
 const args = [blocks];
 const allocation = /^alloc4?-(.+)$/.exec(mode);
-if (allocation) args.push(allocation[1]==='tail' ? 'tail-slots' : 'slots',trackPriorities(allocation[1]).join(','));
+if (mode === 'alloc4-per-note') args.push('note-slots',...allocationEvents('per-note',4).map(e=>String(e.priority)));
+else if (allocation) args.push(allocation[1]==='tail' ? 'tail-slots' : 'slots',trackPriorities(allocation[1]).join(','));
 if (envelopeWaits.has(mode) || mode?.startsWith('oneshot-')) args.push('voice');
 const tail = /^(?:f352-)?tail-(\d+-\d+)(?:-natural)?$/.exec(mode);
 if (tail) args.push('tail',tail[1]);

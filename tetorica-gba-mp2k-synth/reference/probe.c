@@ -5,6 +5,7 @@
 static void observe_voice(uint64_t clock);
 static int trace_voice;
 static int trace_slots;
+static unsigned note_priorities[32], note_count;
 static int allocation_tail;
 static int live_reverb;
 static unsigned track_priorities[3];
@@ -43,11 +44,17 @@ static void observe_voice(uint64_t clock) {
         return;
     }
     if (trace_slots) {
+        // Set the next request midway between updates, without touching any slot.
+        static uint64_t first_note;
+        if (note_count && !first_note && ch[0]) first_note = clock;
         for (int t=0;t<3;++t) {
             uint8_t *track = gba.mem.wram1 + 8 + 80*t;
             // Only change initialized, running tracks during the private fixture.
             if (track[0] == 0x80) {
-                track[29] = track_priorities[t];
+                if (note_count && t == 0) {
+                    unsigned frame = first_note ? (clock-first_note+140448)/280896 : 0;
+                    track[29] = note_priorities[frame < note_count ? frame : note_count-1];
+                } else track[29] = track_priorities[t];
                 if (allocation_tail && t == 2) { track[30] = 64; track[31] = 12; }
             }
         }
@@ -88,6 +95,14 @@ int main(int argc, char **argv) {
     allocation_tail = argc == 4 && strcmp(argv[2],"tail-slots") == 0;
     if (argc == 4 && (allocation_tail || strcmp(argv[2],"slots") == 0)) {
         if (sscanf(argv[3],"%u,%u,%u",&track_priorities[0],&track_priorities[1],&track_priorities[2]) != 3) return 1;
+        trace_slots = 1;
+    } else if (argc >= 4 && argc <= 35 && strcmp(argv[2],"note-slots") == 0) {
+        for (int i=3; i<argc; i++) {
+            char *end;
+            long priority = strtol(argv[i],&end,10);
+            if (*end || end == argv[i] || priority < 0 || priority > 255) return 1;
+            note_priorities[note_count++] = (unsigned)priority;
+        }
         trace_slots = 1;
     } else if (argc == 4 && strcmp(argv[2], "tail") == 0) {
         if (sscanf(argv[3],"%d-%d",&tail_volume,&tail_length) != 2 || tail_volume < 0 || tail_volume > 255 || tail_length < 0 || tail_length > 255) return 1;
