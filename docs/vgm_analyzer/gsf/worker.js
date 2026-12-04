@@ -11,8 +11,8 @@ self.onmessage = async ({data}) => {
     } else if (method === 'skip') {
       self.postMessage({id,value:renderer.skip(data.frames,data.muteMask)});
     } else if (method === 'render') {
-      const value = renderer.process(data.muteMask);
-      self.postMessage({id,value},[value.left.buffer,value.right.buffer]);
+      const value = renderer.process(data.muteMask,2048,true,data.captureWaves);
+      self.postMessage({id,value},value.waves ? [value.left.buffer,value.right.buffer,value.waves.buffer] : [value.left.buffer,value.right.buffer]);
     } else throw new Error('Unknown GSF worker operation.');
   } catch (error) {
     self.postMessage({id,error:error.message});

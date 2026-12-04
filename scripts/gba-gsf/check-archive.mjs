@@ -42,7 +42,10 @@ const renderers = await Promise.all(masks.map(() => openGsfRenderer(songs[0].pat
 const peaks = new Array(6).fill(0);
 let maxError = 0;
 for (let block = 0; block < 64; ++block) {
-  const [mix,muted,...solo] = renderers.map((renderer,i) => renderer.process(masks[i]));
+  const [mix,muted,...solo] = renderers.map((renderer,i) => renderer.process(masks[i],2048,true,i < 2));
+  assert.equal(mix.waves.length,mix.left.length*2);
+  assert.deepEqual(mix.waves,muted.waves,'Mute must preserve the FIFO waveforms');
+  assert.equal(solo[0].waves,null,'Disabled capture should omit waveform data');
   for (const side of ['left','right']) {
     for (let i = 0; i < mix[side].length; ++i) {
       assert.equal(muted[side][i],0,'All-muted output must be silent');

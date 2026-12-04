@@ -397,7 +397,32 @@ let masterBoost = null;
 const sidVoicePanel = document.getElementById('sidVoicePanel');
 const sidVoiceView = mountSidVoiceView(sidVoicePanel);
 const gbaVoicePanel = document.getElementById('gbaVoicePanel');
+const gbaDirectWaves = document.getElementById('gbaDirectWaves');
+gbaDirectWaves.addEventListener('change',refreshGbaVoices);
+
+function drawGbaWave(canvas, samples, fifo) {
+  const ctx = canvas.getContext('2d'), width = canvas.width, half = canvas.height/2;
+  ctx.clearRect(0,0,width,canvas.height);
+  ctx.strokeStyle = '#857971';
+  ctx.beginPath(); ctx.moveTo(0,half); ctx.lineTo(width,half); ctx.stroke();
+  if (!samples) return;
+  ctx.strokeStyle = '#9c2819';
+  ctx.beginPath();
+  for (let x=0; x<width; ++x) {
+    const begin = Math.floor(x*4800/width), end = Math.floor((x+1)*4800/width);
+    let low = 127, high = -128;
+    for (let i=begin; i<end; ++i) {
+      const value = samples[2*i+fifo];
+      low = Math.min(low,value); high = Math.max(high,value);
+    }
+    ctx.lineTo(x,half-high*half/128);
+    ctx.lineTo(x,half-low*half/128);
+  }
+  ctx.stroke();
+}
 function refreshGbaVoices() {
+  const show = gbaDirectWaves.checked && !gbaVoicePanel.hidden && !document.hidden;
+  songPlayer?.setWaveCapture?.(show);
   if (gbaVoicePanel.hidden || document.hidden || songPlayer?.chip !== 'GBA') return;
   const body = gbaVoicePanel.querySelector('tbody');
   if (!body.rows.length) {
@@ -412,11 +437,22 @@ function refreshGbaVoices() {
         row.insertCell().append(meter);
       }
       row.insertCell();
+      const waveCell = row.insertCell();
+      if (body.rows.length > 4) {
+        const canvas = document.createElement('canvas');
+        canvas.width = 256; canvas.height = 54;
+        canvas.setAttribute('aria-label',name+' PCM waveform');
+        waveCell.append(canvas);
+      }
     }
   }
+  gbaVoicePanel.querySelector('thead th:last-child').hidden = !show;
+  const samples = show ? songPlayer.readDirectSoundWaves() : null;
   const levels = songPlayer.readLevels();
   for (let ch=0; ch<body.rows.length; ++ch) {
     const cells = body.rows[ch].cells;
+    cells[4].hidden = !show;
+    if (show && ch >= 4) drawGbaWave(cells[4].firstChild,samples,ch-4);
     for (let side=0; side<2; ++side) {
       const peak = levels?.[2*ch+side] || 0;
       const db = Math.max(-60,Math.min(0,Math.round(20*Math.log10(peak))));

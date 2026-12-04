@@ -20,6 +20,8 @@ static unsigned gsf_mute_mask;
 // gba_tick can queue samples beyond this render call. Keep routed voice
 // amplitudes beside the PCM until both are consumed at the same ring position.
 static float voice_samples[SB_AUDIO_RING_BUFFER_SIZE / 2][12];
+static bool capture_fifo;
+static int8_t fifo_samples[SB_AUDIO_RING_BUFFER_SIZE / 2][2];
 #include "gba.h"
 
 bool se_load_bios_file(const char *name,const char *path,const char *file,uint8_t *data,size_t size) {
@@ -43,13 +45,23 @@ int gsf_open(uint8_t *rom, unsigned size) {
     return emu.rom_loaded;
 }
 
-int gsf_render(int16_t *out, unsigned frames, unsigned mute_mask, float *peaks) {
+int gsf_render(int16_t *out, unsigned frames, unsigned mute_mask, float *peaks, int8_t *waves) {
     if (!emu.rom_loaded || !out || !frames || frames > 2048) return 0;
     gsf_mute_mask = mute_mask & 0x3f;
     sb_ring_buffer_t *ring = &emu.audio_ring_buff;
+    if (waves && !capture_fifo) memset(fifo_samples, 0, sizeof fifo_samples);
+    capture_fifo = waves != NULL;
     for (unsigned tick=0; sb_ring_buffer_size(ring) < frames*2; ++tick) {
         if (tick == 8) return 0;
         gba_tick(&emu, &gba, &scratch);
+    }
+    if (waves) {
+        unsigned first = ring->read_ptr % SB_AUDIO_RING_BUFFER_SIZE;
+        unsigned count = frames * 2;
+        unsigned contiguous = SB_AUDIO_RING_BUFFER_SIZE - first;
+        if (contiguous > count) contiguous = count;
+        memcpy(waves, (int8_t *)fifo_samples + first, contiguous);
+        memcpy(waves + contiguous, fifo_samples, count - contiguous);
     }
     if (peaks) {
         memset(peaks, 0, 12 * sizeof(*peaks));
