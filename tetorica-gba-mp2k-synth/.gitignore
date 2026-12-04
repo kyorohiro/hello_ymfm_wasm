@@ -9,3 +9,5 @@
 !/reference/allocation.mjs
 !/reference/cross-check.mjs
 !/reference/trace.mjs
+
+!/reference/check-tremolo.mjs
