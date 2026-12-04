@@ -5,6 +5,7 @@ import {spawnSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {openMusicArchive} from '../../docs/vgm_analyzer/archive_import.js';
+import {trackPriorities} from './allocation.mjs';
 import {envelopeWaits, gainSettings} from './stimulus.mjs';
 import {assembleTwoSf} from '../../docs/synth-nitro-ds/2sf_source.js';
 
@@ -20,6 +21,7 @@ console.error(name, 'assembled SHA256', hash);
 const input = voices ? (await import('./stimulus.mjs')).stimulus(rom,hash,Number(voices),mode) : rom;
 const probe = fileURLToPath(new URL('../../build/mp2k-reference/fifo-probe', import.meta.url));
 const args = [blocks];
+if (mode?.startsWith('alloc-')) args.push('slots',trackPriorities(mode.slice(6)).join(','));
 if (envelopeWaits.has(mode)) args.push('voice');
 const gain = voices && gainSettings(mode);
 if (mode === 'live-gain') args.push('gain','15');

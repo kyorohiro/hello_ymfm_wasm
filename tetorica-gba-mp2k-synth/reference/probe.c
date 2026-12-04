@@ -4,6 +4,8 @@
 
 static void observe_voice(uint64_t clock);
 static int trace_voice;
+static int trace_slots;
+static unsigned track_priorities[3];
 static int master = -1;
 
 static void record_event(uint64_t clock, char op, int fifo, int8_t value) {
@@ -19,6 +21,24 @@ static void observe_voice(uint64_t clock) {
     uint8_t *info = gba.mem.wram1 + 0x54a0;
     if (memcmp(info, "Smsh", 4)) return;
     const uint8_t *ch = info + 80;
+    if (trace_slots) {
+        for (int t=0;t<3;++t) {
+            uint8_t *track = gba.mem.wram1 + 8 + 80*t;
+            // Only change initialized, running tracks during the private fixture.
+            if (track[0] == 0x80) track[29] = track_priorities[t];
+        }
+        static uint8_t previous[12][4];
+        for (int i=0; i<info[6] && i<12; ++i) {
+            const uint8_t *slot = ch + i*64;
+            uint8_t now[] = {slot[0], slot[17], slot[19], slot[9]};
+            if (memcmp(previous[i],now,sizeof now)) {
+                fprintf(stdout,"%llu,S,%d,%d,%u,%u,%u,%u\n",
+                        (unsigned long long)clock,info[6],i,now[0],now[1],now[2],now[3]);
+                memcpy(previous[i],now,sizeof now);
+            }
+        }
+        return;
+    }
     if (master >= 0) {
         // Local reference stimulus: set the driver's master nibble before CH1 starts.
         static int started;
@@ -41,13 +61,16 @@ static void observe_voice(uint64_t clock) {
 }
 
 int main(int argc, char **argv) {
-    if (argc == 4 && strcmp(argv[2], "gain") == 0) {
+    if (argc == 4 && strcmp(argv[2],"slots") == 0) {
+        if (sscanf(argv[3],"%u,%u,%u",&track_priorities[0],&track_priorities[1],&track_priorities[2]) != 3) return 1;
+        trace_slots = 1;
+    } else if (argc == 4 && strcmp(argv[2], "gain") == 0) {
         char *tail;
         long value = strtol(argv[3], &tail, 10);
         if (*tail || value < 0 || value > 15) return 1;
         master = (int)value;
     } else if (argc != 2 && argc != 3) return 1;
-    trace_voice = master >= 0 || (argc == 3 && strcmp(argv[2], "voice") == 0);
+    trace_voice = trace_slots || master >= 0 || (argc == 3 && strcmp(argv[2], "voice") == 0);
     char *end;
     long blocks = strtol(argv[1], &end, 10);
     if (*end || blocks < 1 || blocks > 4096) return 1;

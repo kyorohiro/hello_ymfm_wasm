@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Private in-memory experiment for a single fingerprinted rip.
+import {installAllocationSong} from './allocation.mjs';
 export const titleHash = '3c9f37ed7a707c140ad83a69603283d47aabc80569f73411c0c19be34c1e5cd1';
 export const wave = Array.from({length:256}, (_, i) => i - 128);
 export const loopWave = [-110, 77, 53, -91, 118, 7, -73];
@@ -27,6 +28,7 @@ function echoSettings(mode) {
 }
 export function stimulus(source, hash, voices, mode = 'fixed') {
   if (hash !== titleHash || ![1,2,3].includes(voices)) throw Error('Unsupported stimulus or driver image');
+  if (mode.startsWith('alloc-')) return installAllocationSong(source,mode.slice(6));
   const pitched = pitchKeys.has(mode);
   const envelope = envelopeWaits.has(mode);
   const live = mode === 'live-gain';

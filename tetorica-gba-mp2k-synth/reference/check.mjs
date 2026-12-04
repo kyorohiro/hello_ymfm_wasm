@@ -8,6 +8,8 @@ import {mixPcm8} from '../pcm-mixer.mjs';
 
 import {pcmVoiceVolumes, pcmEnvelopeGains} from '../pcm-gain.mjs';
 import {PcmReverb} from '../pcm-reverb.mjs';
+import {allocationCases, allocationEvents} from './allocation.mjs';
+import {choosePcmSlot} from '../pcm-allocation.mjs';
 import {PcmChannel} from '../pcm-channel.mjs';
 import {PcmEnvelope} from '../pcm-envelope.mjs';
 
@@ -17,9 +19,10 @@ const script = fileURLToPath(new URL('./capture.mjs', import.meta.url));
 function capture(voices,mode,blocks = 12) {
   const run = spawnSync(process.execPath, [script,archive,'01b Title.minigsf',String(blocks),String(voices),mode], {encoding:'utf8',maxBuffer:8*1024*1024});
   assert.equal(run.status,0,run.stderr);
-  const fifo = {A:[],B:[],state:[],gains:[],gainClocks:[]};
+  const fifo = {A:[],B:[],state:[],gains:[],gainClocks:[],slotEvents:[]};
   for (const line of run.stdout.trimEnd().split('\n')) {
     const [clock,event,side,value] = line.split(',');
+    if (event === 'S') fifo.slotEvents.push(line.split(',').slice(2).map(Number));
     if (event === 'G') {
       fifo.gainClocks.push(Number(clock));
       fifo.gains.push(line.split(',').slice(2).map(Number));
@@ -210,3 +213,44 @@ for (const [mode,depth,pan,amplitude,offset] of [
   assert.ok(right.subarray(-1568).every(x=>x===0) && left.subarray(-1568).every(x=>x===0));
   console.log(mode+': 68160 FIFO writes match through silence.');
 }
+
+// Compare the complete sequence of physical note assignments and the mix,
+// including a rejected request (no new slot and no change in its FIFO bytes).
+for (const name of allocationCases) {
+  const fifo = capture(1,'alloc-'+name);
+  const notes = allocationEvents(name);
+  const slots = Array(8).fill(null);
+  const assignments = [];
+  let right = 0, left = 0;
+  for (let i=0; i<fifo.A.length; ++i) {
+    if (i >= 928 && (i-928)%224 === 0) {
+      const frame = (i-928)/224;
+      for (const event of notes.filter(e=>e.frame === frame)) {
+        if (event.off) {
+          const voice = slots.find(v=>v && v.track===event.track && v.key===event.key);
+          assert.ok(voice);
+          voice.releasing = true;
+          voice.env.keyOff();
+        } else {
+          const slot = choosePcmSlot(slots,event.track,event.priority);
+          if (slot < 0) continue;
+          slots[slot] = {...event, releasing:false, volumes:pcmVoiceVolumes(127,64,event.velocity),
+            env:new PcmEnvelope({attack:255,decay:255,sustain:255,release:128})};
+          assignments.push([8,slot,18,event.key,event.priority,255]);
+        }
+      }
+      right = left = 0;
+      for (const [slot,v] of slots.entries()) {
+        if (!v) continue;
+        const gains = pcmEnvelopeGains(v.volumes,v.env.advance(),15);
+        right += (127 * gains.right) >> 8;
+        left += (127 * gains.left) >> 8;
+        if (v.env.stage === 'idle') slots[slot] = null;
+      }
+    }
+    assert.equal(fifo.A[i].value,(right<<24)>>24,name+' A byte '+i);
+    assert.equal(fifo.B[i].value,(left<<24)>>24,name+' B byte '+i);
+  }
+  assert.deepEqual(assignments,fifo.slotEvents.filter(row=>row[2]===18),name+' assignments');
+}
+console.log(allocationCases.length+' allocation cases match physical assignments and FIFO A/B.');
