@@ -12,6 +12,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
     this.lastStatus = '';
     this.port.onmessage = ({data:e}) => {
       if (e.type === 'sample') this.chip.sample = e.sample;
+      else if (e.type === 'reverb') this.chip.reverbDepth = e.depth;
       else if (e.type === 'trackControl') this.chip.trackControls[e.track][e.control] = e.value;
       else if (e.type === 'trackSample') this.chip.trackSamples[e.track] = e.sample;
       else if (e.type === 'settings' && this.chip.sample) this.chip.sample = {...this.chip.sample,...e.settings};

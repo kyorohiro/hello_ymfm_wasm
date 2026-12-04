@@ -23,7 +23,8 @@ export class Mp2kInstrument {
     this.slots = Array(8).fill(null);
     this.events = [];
     this.remaining = 0;
-    this.reverb = new PcmReverb(64);
+    this.reverbDepth = 64;
+    this.reverb = new PcmReverb(this.reverbDepth);
     this.voiceA = new Int8Array(frameLength);
     this.voiceB = new Int8Array(frameLength);
   }
@@ -35,6 +36,7 @@ export class Mp2kInstrument {
     this.events.push({on:false,id});
   }
   advance() {
+    this.reverb.depth = this.reverbDepth;
     for (const e of this.events) {
       if (e.on) {
         const index = choosePcmSlot(this.slots,e.track,e.priority);
@@ -92,9 +94,9 @@ export class Mp2kInstrument {
           b[start+i] += left[i];
         }
       }
+      this.reverb.process(a.subarray(start,start+count),b.subarray(start,start+count));
       start += count;
       this.remaining -= count;
     }
-    this.reverb.process(a,b);
   }
 }

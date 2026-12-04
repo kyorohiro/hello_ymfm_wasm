@@ -7,6 +7,7 @@ import {wave, loopWave, loopStart, pitchKeys, envelopeWaits, envelopeBytes} from
 import {mixPcm8} from '../pcm-mixer.mjs';
 
 import {pcmVoiceVolumes, pcmEnvelopeGains} from '../pcm-gain.mjs';
+import {Mp2kInstrument,frameLength} from '../instrument.mjs';
 import {PcmReverb} from '../pcm-reverb.mjs';
 import {allocationCases, allocationEvents} from './allocation.mjs';
 import {choosePcmSlot} from '../pcm-allocation.mjs';
@@ -19,9 +20,10 @@ const script = fileURLToPath(new URL('./capture.mjs', import.meta.url));
 function capture(voices,mode,blocks = 12) {
   const run = spawnSync(process.execPath, [script,archive,'01b Title.minigsf',String(blocks),String(voices),mode], {encoding:'utf8',maxBuffer:8*1024*1024});
   assert.equal(run.status,0,run.stderr);
-  const fifo = {A:[],B:[],state:[],gains:[],gainClocks:[],slotEvents:[]};
+  const fifo = {A:[],B:[],state:[],gains:[],gainClocks:[],slotEvents:[],depths:[]};
   for (const line of run.stdout.trimEnd().split('\n')) {
     const [clock,event,side,value] = line.split(',');
+    if (event === 'D') fifo.depths.push(Number(side));
     if (event === 'S') fifo.slotEvents.push(line.split(',').slice(2).map(Number));
     if (event === 'G') {
       fifo.gainClocks.push(Number(clock));
@@ -243,6 +245,34 @@ for (const [mode,depth,pan,amplitude,offset] of [
   }
   assert.ok(right.subarray(-1568).every(x=>x===0) && left.subarray(-1568).every(x=>x===0));
   console.log(mode+': 68160 FIFO writes match through silence.');
+}
+
+// Change the shared depth after renders 6, 7 and 12 of a single impulse.
+{
+  const fifo=capture(1,'live-reverb',60);
+  assert.deepEqual(fifo.depths,[0,127,32]);
+  const chip=new Mp2kInstrument();
+  const samples=new Int8Array(257);
+  samples[0]=127;
+  chip.sample={samples,rootKey:60,rate:13379,loop:false,adsr:{attack:255,decay:255,sustain:255,release:128}};
+  chip.noteOn(1,0,60,8,127);
+  const a=new Int8Array(fifo.A.length), b=new Int8Array(a.length);
+  let pos=480;
+  function until(end) {
+    while (pos<end) {
+      const next=Math.min(end,pos+317);
+      chip.render(a.subarray(pos,next),b.subarray(pos,next));
+      pos=next;
+    }
+  }
+  for (const [frame,depth] of [[6,0],[7,127],[12,32]]) {
+    until(480+frame*frameLength+1);
+    chip.reverbDepth=depth;
+  }
+  until(a.length);
+  assert.deepEqual(a,Int8Array.from(fifo.A,e=>e.value));
+  assert.deepEqual(b,Int8Array.from(fifo.B,e=>e.value));
+  console.log('Live reverb depth: 68160 FIFO writes match through mute, restore and decay.');
 }
 
 // Compare the complete sequence of physical note assignments and the mix,

@@ -18,7 +18,8 @@
 <label>Loop start (sample) <input id="start" type="number" min="0"></label>
 <button id="export">Export preset JSON</button></div></section>
 <section><h2>Keyboard <small id="sample-name">Reed</small></h2><div id="keys"></div></section>
-<section><h2><label for="code">Code</label></h2><textarea id="code" spellcheck="false">const pcm = await useSoundChip("mp2k");
+<section><h2><label for="code">Code</label></h2><label>Example <select id="example"><option value="bass">Stereo bass</option><option value="reverb">Kick · reverb comparison</option></select></label>
+<textarea id="code" spellcheck="false">const pcm = await useSoundChip("mp2k");
 pcm.setPreset(CH2, "/demo-bass.wav.json");
 pcm.setPreset(CH3, "/demo-kick.wav.json");
 pcm.setPan(CH3, 64);
@@ -37,5 +38,15 @@ for (let step = 0; step &lt; 32; step++) {
   await sleep(0.1);
 }
 pcm.noteOff(CH2);</textarea>
+<template id="reverb-code">const pcm = await useSoundChip("mp2k");
+pcm.setPreset(CH3, "/demo-kick.wav.json");
+pcm.setVolume(CH3, 110);
+pcm.setPan(CH3, 64);
+pcm.setPitchBend(CH3, 0);
+for (const depth of [0, 32, 64]) {
+  pcm.setReverb(depth);
+  pcm.noteOn(CH3, "C4");
+  await sleep(1);
+}</template>
 <div class="transport"><button id="run">Run</button><button id="stop" disabled>Stop</button><output id="status" aria-live="polite"></output></div></section>
 </main><script type="module" src="./browser.mjs"></script></html>

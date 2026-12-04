@@ -45,7 +45,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const envelope = envelopeWaits.has(mode);
   const live = mode === 'live-gain';
   const gain = gainSettings(mode);
-  const echo = echoSettings(mode);
+  const echo = echoSettings(mode === 'live-reverb' ? 'echo-64-64-127' : mode);
   const denseEcho = mode === 'dense-echo';
   if (!denseEcho && !echo && !live && !gain && !envelope && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
   const base = source.length;

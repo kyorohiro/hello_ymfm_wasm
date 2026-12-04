@@ -51,6 +51,10 @@ function client(node,audition=false) {
     node.port.postMessage({type:'trackControl',track,control,value});
   }
   return {
+    setReverb(depth) {
+      if (!Number.isInteger(depth)||depth<0||depth>127) throw Error('Expected reverb depth from 0 to 127');
+      node.port.postMessage({type:'reverb',depth});
+    },
     setVolume(track,value) {setControl(track,'volume',value);},
     setBendRange(track,value) {setControl(track,'bendRange',value);},
     setPitchBend(track,value) {setControl(track,'bend',value);},
@@ -139,6 +143,15 @@ function stop() {
   if (session) {session.active=false; session.chip?.releaseAll();}
   session=null; el('stop').disabled=true; el('status').textContent='Stopped';
 }
+const example=el('example');
+let selectedExample=example.value;
+const drafts=new Map([['reverb',el('reverb-code').content.textContent.trim()]]);
+example.onchange=()=>{
+  if (session) stop();
+  drafts.set(selectedExample,el('code').value);
+  selectedExample=example.value;
+  el('code').value=drafts.get(selectedExample);
+};
 el('stop').onclick=stop;
 el('run').onclick=async()=>{
   stop();
@@ -148,7 +161,7 @@ el('run').onclick=async()=>{
   try {
     const node=await startAudio(); check();
     const chip=run.chip=client(node);
-    const api={setBendRange(...args){check();chip.setBendRange(...args);},setPitchBend(...args){check();chip.setPitchBend(...args);},setVolume(...args){check();chip.setVolume(...args);},setPan(...args){check();chip.setPan(...args);},setPreset(...args){check();chip.setPreset(...args);},noteOn(...args){check();return chip.noteOn(...args);},noteOff(...args){check();chip.noteOff(...args);}};
+    const api={setReverb(...args){check();chip.setReverb(...args);},setBendRange(...args){check();chip.setBendRange(...args);},setPitchBend(...args){check();chip.setPitchBend(...args);},setVolume(...args){check();chip.setVolume(...args);},setPan(...args){check();chip.setPan(...args);},setPreset(...args){check();chip.setPreset(...args);},noteOn(...args){check();return chip.noteOn(...args);},noteOff(...args){check();chip.noteOff(...args);}};
     const get=async name=>{check();if(name!=='mp2k')throw Error('Expected mp2k');return api;};
     const sleep=async seconds=>{await new Promise(resolve=>setTimeout(resolve,seconds*1000));check();};
     const AsyncFunction=Object.getPrototypeOf(async()=>{}).constructor;

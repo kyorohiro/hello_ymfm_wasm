@@ -5,6 +5,7 @@
 static void observe_voice(uint64_t clock);
 static int trace_voice;
 static int trace_slots;
+static int live_reverb;
 static unsigned track_priorities[3];
 static int master = -1;
 
@@ -21,6 +22,20 @@ static void observe_voice(uint64_t clock) {
     uint8_t *info = gba.mem.wram1 + 0x54a0;
     if (memcmp(info, "Smsh", 4)) return;
     const uint8_t *ch = info + 80;
+    if (live_reverb) {
+        // Alter only the shared depth byte, after completed mixer updates.
+        static uint64_t start;
+        static unsigned edits;
+        if (!start && ch[9] == 255 && info[5] == 64) start = clock;
+        if (!start) return;
+        static const unsigned after_frame[] = {6, 7, 12};
+        static const uint8_t depths[] = {0, 127, 32};
+        if (edits < 3 && clock >= start + after_frame[edits] * 280896u) {
+            info[5] = depths[edits++];
+            fprintf(stdout,"%llu,D,%u,0\n",(unsigned long long)clock,info[5]);
+        }
+        return;
+    }
     if (trace_slots) {
         for (int t=0;t<3;++t) {
             uint8_t *track = gba.mem.wram1 + 8 + 80*t;
@@ -70,7 +85,8 @@ int main(int argc, char **argv) {
         if (*tail || value < 0 || value > 15) return 1;
         master = (int)value;
     } else if (argc != 2 && argc != 3) return 1;
-    trace_voice = trace_slots || master >= 0 || (argc == 3 && strcmp(argv[2], "voice") == 0);
+    live_reverb = argc == 3 && strcmp(argv[2], "live-reverb") == 0;
+    trace_voice = live_reverb || trace_slots || master >= 0 || (argc == 3 && strcmp(argv[2], "voice") == 0);
     char *end;
     long blocks = strtol(argv[1], &end, 10);
     if (*end || blocks < 1 || blocks > 4096) return 1;
