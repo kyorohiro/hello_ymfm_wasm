@@ -44,7 +44,14 @@ async function startAudio() {
 let serial=0;
 function client(node,audition=false) {
   const notes=new Map();
+  function setControl(track,control,value) {
+    if (!Number.isInteger(track)||track<0||track>15) throw Error('Expected CH1 through CH16');
+    if (!Number.isInteger(value)||value<0||value>127) throw Error('Expected '+control+' from 0 to 127');
+    node.port.postMessage({type:'trackControl',track,control,value});
+  }
   return {
+    setVolume(track,value) {setControl(track,'volume',value);},
+    setPan(track,value) {setControl(track,'pan',value);},
     setPreset(track,path) {
       if (!Number.isInteger(track)||track<0||track>15) throw Error('Expected CH1 through CH16');
       const sample=path===null ? null : files.resolvePreset(path);
@@ -138,7 +145,7 @@ el('run').onclick=async()=>{
   try {
     const node=await startAudio(); check();
     const chip=run.chip=client(node);
-    const api={setPreset(...args){check();chip.setPreset(...args);},noteOn(...args){check();return chip.noteOn(...args);},noteOff(...args){check();chip.noteOff(...args);}};
+    const api={setVolume(...args){check();chip.setVolume(...args);},setPan(...args){check();chip.setPan(...args);},setPreset(...args){check();chip.setPreset(...args);},noteOn(...args){check();return chip.noteOn(...args);},noteOff(...args){check();chip.noteOff(...args);}};
     const get=async name=>{check();if(name!=='mp2k')throw Error('Expected mp2k');return api;};
     const sleep=async seconds=>{await new Promise(resolve=>setTimeout(resolve,seconds*1000));check();};
     const AsyncFunction=Object.getPrototypeOf(async()=>{}).constructor;

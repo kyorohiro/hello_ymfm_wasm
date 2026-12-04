@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {demoFiles} from './pcm-demo.mjs';
 import {decodeWav} from './pcm-wav.mjs';
 
 import {defaultAdsr} from './pcm-envelope.mjs';
@@ -14,7 +15,7 @@ function openLibrary() {
 
 export function setupSamples(send) {
   const el=id=>document.getElementById(id);
-  const library=new Map();
+  const library=demoFiles();
   const status=el('file-status');
   const canvas=el('wave'), ctx=canvas.getContext('2d');
   let name='', source=null, db, peaks;

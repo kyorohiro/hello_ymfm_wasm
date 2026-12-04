@@ -19,6 +19,7 @@ export class Mp2kInstrument {
   constructor() {
     this.sample = null;
     this.trackSamples = Array(16).fill(null);
+    this.trackControls = Array.from({length:16},()=>({volume:127,pan:64}));
     this.slots = Array(8).fill(null);
     this.events = [];
     this.remaining = 0;
@@ -43,7 +44,7 @@ export class Mp2kInstrument {
           ? createSampleVoice(source.samples,source.loop ? source.loopStart : null,keyFrequency(source.rate*1024,e.key,source.rootKey),627)
           : createSampleVoice(reed,0,keyFrequency(sampleRate1024,e.key,60),627);
         const channel = new PcmChannel(reader,source?.adsr ?? defaultAdsr,
-          {pan:64,volume:127,velocity:e.velocity});
+          {...this.trackControls[e.track],velocity:e.velocity});
         this.slots[index] = {...e,releasing:false,channel};
       } else {
         const voice = this.slots.find(slot => slot?.id === e.id);
@@ -56,7 +57,7 @@ export class Mp2kInstrument {
     this.events.length = 0;
     for (const [i,voice] of this.slots.entries()) {
       if (!voice) continue;
-      voice.channel.advanceFrame();
+      voice.channel.advanceFrame(this.trackControls[voice.track]);
       if (voice.channel.envelope.stage === 'idle') this.slots[i] = null;
     }
   }

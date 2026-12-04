@@ -54,3 +54,25 @@ test('queued and held notes keep their preset while keyboard auditions Files',()
   chip.render(new Int8Array(224),new Int8Array(224));
   assert.deepEqual(chip.slots.slice(0,5).map(v=>v.channel.readSample()),[80,-20,-20,10,10]);
 });
+
+test('track controls affect all held voices only at the next driver update',()=>{
+  const chip=new Mp2kInstrument();
+  chip.noteOn(1,1,48);chip.noteOn(2,1,55);chip.noteOn(3,2,60);
+  const render=n=>chip.render(new Int8Array(n),new Int8Array(n));
+  render(1);
+  chip.trackControls[1].pan=0;
+  chip.trackControls[1].volume=70;
+  render(223);
+  const channels=chip.slots.slice(0,3).map(v=>v.channel);
+  assert.deepEqual(channels.map(c=>c.pan),[64,64,64]);
+  render(224);
+  assert.deepEqual(channels.map(c=>c.volume),[70,70,127]);
+  assert.deepEqual(channels.map(c=>c.pan),[0,0,64]);
+  for(const c of channels.slice(0,2)) {
+    assert.equal(c.gains.right,0);assert.ok(c.gains.left>0);
+  }
+  chip.trackControls[1].volume=0;
+  render(224);
+  assert.deepEqual(channels[0].gains,{right:0,left:0});
+  assert.ok(channels[2].gains.right>0 && channels[2].gains.left>0);
+});

@@ -19,11 +19,19 @@
 <button id="export">Export preset JSON</button></div></section>
 <section><h2>Keyboard <small id="sample-name">Reed</small></h2><div id="keys"></div></section>
 <section><h2><label for="code">Code</label></h2><textarea id="code" spellcheck="false">const pcm = await useSoundChip("mp2k");
-for (const note of ["C4", "E4", "G4", "B4"]) {
-  pcm.noteOn(CH1, note);
-  await sleep(0.18);
+pcm.setPreset(CH2, "/demo-bass.wav.json");
+pcm.setPreset(CH3, "/demo-kick.wav.json");
+pcm.setPan(CH3, 64);
+pcm.setVolume(CH3, 100);
+pcm.setVolume(CH2, 110);
+pcm.setPan(CH2, 0);
+pcm.noteOn(CH2, "C2");
+for (let step = 0; step &lt; 32; step++) {
+  pcm.setPan(CH2, Math.round(127 * step / 31));
+  pcm.setVolume(CH2, Math.round(110 * (1 - step / 31)));
+  if (step % 4 === 0) pcm.noteOn(CH3, "C4");
+  await sleep(0.1);
 }
-await sleep(0.5);
-pcm.noteOff(CH1);</textarea>
+pcm.noteOff(CH2);</textarea>
 <div class="transport"><button id="run">Run</button><button id="stop" disabled>Stop</button><output id="status" aria-live="polite"></output></div></section>
 </main><script type="module" src="./browser.mjs"></script></html>
