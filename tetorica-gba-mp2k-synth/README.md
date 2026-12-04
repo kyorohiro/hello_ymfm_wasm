@@ -4,11 +4,13 @@ MP2K の PCM 音源を独立に再現するための実験。自作の Reed 音�
 
 ## ブラウザーで試す
 
-リポジトリ直下で起動して http://localhost:8056/ を開く。
+リポジトリ直下で起動して http://localhost:8056/synth-gba-mp2k/ を開く。
 
 ```sh
-python3 -m http.server 8056 --bind 127.0.0.1 --directory tetorica-gba-mp2k-synth
+python3 -m http.server 8056 --bind 127.0.0.1 --directory docs
 ```
+
+Files は左、Track と編集画面は右。固定CHではFilesで選んだ音色をそのトラックに割り当て、鍵盤もそこへ送る。AUTOは最初CH1で、直近に発音枠を獲得したトラックへ追従する。キーを離すと、表示中のCHにかかわらず押したときの音がReleaseに入る。CHは論理トラックで、PCM voicesの各枠は同時発音に使われる。Volume・Pan・Bendは表示中のトラックの値。Voice Groupで割り当てと選択したキット・スプリットの内訳を確認できる。カセットには16トラックの音色割り当ても保存する。
 
 A〜Kの白鍵、W・E・T・Y・Uの黒鍵で C4〜C5 を演奏できる。画面の鍵盤も利用可能。8個の表示は物理ボイスで、紫は発音中、黄は Release。Code の Run は同じ8声を鍵盤と共有し、Stop はその実行が保持する音を離す。基本 API は `await useSoundChip("mp2k")`、`noteOn(CH1,"C4",{priority:8,velocity:100})`、`noteOff(CH1,"C4")`。CH1〜CH16 は論理トラック。noteOff の音程を省略すると、その入力元がトラックで保持している全音を離す。Code の sleep の単位は秒。
 

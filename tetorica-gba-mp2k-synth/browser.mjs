@@ -1,9 +1,59 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {setupSamples} from './pcm-files.mjs';
 import {setupProject} from './pcm-cassette.mjs';
+import {setupWorkspace} from './pcm-workspace.mjs';
 let audioNode;
-const files=setupSamples(message=>audioNode?.port.postMessage(message));
+let selectedTrack=-1, followedTrack=0;
+const trackIndex=()=>selectedTrack<0 ? followedTrack : selectedTrack;
+const assignments=Array(16).fill(null);
+const controls=Array.from({length:16},()=>({volume:127,pan:64,bend:0}));
+const files=setupSamples(message=>{
+  const track=trackIndex();
+  if (message.type==='sample' && !message.displayOnly) {
+    assignments[track]={path:message.path};
+    audioNode?.port.postMessage({type:'trackSample',track,sample:message.sample});
+    showTrack();
+  } else if (message.type==='settings') {
+    for (const [i,item] of assignments.entries()) {
+      if (item?.path===message.settings.wav) sendPreset(i);
+    }
+  }
+  if (message.type==='sample') audioNode?.port.postMessage({type:'inspectWav',wav:message.sample?.wav});
+  else audioNode?.port.postMessage(message);
+},trackIndex);
 const el = id => document.getElementById(id);
+function sendPreset(track) {
+  const item=assignments[track];
+  if (!audioNode || !item) return;
+  const path=item.path;
+  const sample=path ? files.resolvePreset(/\.wav$/i.test(path) ? path+'.json' : path) : null;
+  if (sample && item.release!==undefined) sample.adsr={...sample.adsr,release:item.release};
+  if (sample && item.playbackRate) sample.playbackRate=item.playbackRate;
+  audioNode.port.postMessage({type:'trackSample',track,sample});
+}
+function showControls(track) {
+  const {volume,pan,bend}=controls[track];
+  el('track-controls').textContent='Volume '+volume+' · Pan '+pan+' · Bend '+bend;
+}
+function showTrack() {
+  const track=trackIndex();
+  showControls(track);
+  el('track-name').textContent='CH'+(track+1);
+  for (const [i,b] of [...el('tracks').children].entries()) b.setAttribute('aria-pressed',i-1===selectedTrack);
+  for (const [i,b] of [...el('assignments').children].entries()) b.textContent='CH'+(i+1)+' · '+(assignments[i]?.path || 'Reed');
+}
+function inspectTrack() {
+  const track=trackIndex(),path=assignments[track]?.path ?? '';
+  audioNode?.port.postMessage({type:'inspectTrack',track});
+  if (files.selected()!==path) files.select(path,true);
+  showTrack();
+}
+function chooseTrack(track) {selectedTrack=track;inspectTrack();}
+setupWorkspace(chooseTrack);
+for (let i=0;i<16;i++) {
+  const b=document.createElement('button');b.onclick=()=>chooseTrack(i);el('assignments').append(b);
+}
+showTrack();
 const rateSetting=el('output-rate');
 const rateMessage=()=>({type:'rate',length:Number(rateSetting.value)});
 rateSetting.onchange=()=>audioNode?.port.postMessage(rateMessage());
@@ -47,7 +97,13 @@ async function startAudio() {
   if (!ready) ready = audio.audioWorklet.addModule(new URL('./worklet.mjs',import.meta.url)).then(()=>{
     const node = new AudioWorkletNode(audio,'tetorica-mp2k',{numberOfInputs:0,outputChannelCount:[2]});
     node.port.addEventListener('message',({data})=>{
-      if (node===audioNode && data.type==='playhead') files.showPlayback(data);
+      if (node!==audioNode) return;
+      if (data.type==='followTrack') {
+        const changed=followedTrack!==data.track;
+        followedTrack=data.track;
+        if (selectedTrack<0 && changed) inspectTrack();
+      }
+      if (data.type==='playhead') files.showPlayback(data);
     });
     node.port.onmessage = ({data}) => Array.isArray(data) && data.forEach((voice,i)=>{
       indicators[i].className='voice'+(voice ? voice[1]==='release' ? ' release' : ' active' : '');
@@ -56,9 +112,11 @@ async function startAudio() {
       indicators[i].dataset.stage=voice?.[1] ?? 'idle';
     });
     audioNode=node;
+    assignments.forEach((_,i)=>sendPreset(i));
+    inspectTrack();
     node.port.postMessage(rateMessage());
     node.port.postMessage(voiceMessage());
-    node.port.postMessage({type:"sample",sample:files.current()});
+    node.port.postMessage({type:'inspectWav',wav:files.current()?.wav});
     node.connect(audio.destination);
     return node;
   }).catch(error=>{ready=null; throw error;});
@@ -73,6 +131,8 @@ function client(node,audition=false) {
     if (!Number.isInteger(track)||track<0||track>15) throw Error('Expected CH1 through CH16');
     const [min,max]=control==='bend' ? [-64,63] : [0,127];
     if (!Number.isInteger(value)||value<min||value>max) throw Error('Expected '+control+' from '+min+' to '+max);
+    controls[track][control]=value;
+    if (track===trackIndex()) showControls(track);
     node.port.postMessage({type:'trackControl',track,control,value});
   }
   return {
@@ -99,10 +159,11 @@ function client(node,audition=false) {
       const preset = sample && {...sample};
       if (release!==undefined) preset.adsr = {...sample.adsr,release};
       if (playbackRate!==undefined) preset.playbackRate = playbackRate;
-      if (show) {
-        const selected=sample?.wav ?? path?.replace(/^\//,'') ?? '';
-        if (files.selected()!==selected) files.select(selected);
-      }
+      const selected=sample?.wav ?? path?.replace(/^\//,'') ?? '';
+      assignments[track]={path:selected,playbackRate,release};
+      if (show && selectedTrack<0) followedTrack=track;
+      if (track===trackIndex()) inspectTrack();
+      else showTrack();
       node.port.postMessage({type:'trackSample',track,sample:preset});
     },
     noteOn(track,note,{priority=8,velocity=100}={}) {
@@ -178,14 +239,14 @@ function lift(token) {
 }
 async function press(token,i) {
   if (held.has(token)) return;
-  const state={i,key:Number(el('key-base').value)+i};
+  const state={i,track:trackIndex(),key:Number(el('key-base').value)+i};
   held.set(token,state);
   buttons[i].classList.add('down');
   try {
     const node=await startAudio();
     if (held.get(token)!==state) return;
     state.chip=client(node,true);
-    state.chip.noteOn(0,state.key);
+    state.chip.noteOn(state.track,state.key);
   } catch(e) {lift(token); el('status').textContent=e.message;}
 }
 let whites=0;
@@ -257,7 +318,7 @@ async function setupCassette() {
   const snapshot=()=>{
     drafts.set(selectedExample,el('code').value);
     return {scripts:Object.fromEntries(drafts),example:selectedExample,selected:files.selected(),
-      rate:rateSetting.value,voices:voiceSetting.value,keyboard:el('key-base').value};
+      rate:rateSetting.value,voices:voiceSetting.value,keyboard:el('key-base').value,assignments,selectedTrack,followedTrack};
   };
   function apply(project) {
     stop();
@@ -265,6 +326,12 @@ async function setupCassette() {
     if (audioNode) audioNode.disconnect();
     if (audio) void audio.close();
     audio=null; audioNode=null; ready=null; consoleChip=null;
+    selectedTrack=project.selectedTrack ?? -1;followedTrack=project.followedTrack ?? 0;
+    assignments.fill(null);
+    if (project.assignments) project.assignments.forEach((item,i)=>assignments[i]=item);
+    else assignments[0]={path:project.selected};
+    for (const c of controls) Object.assign(c,{volume:127,pan:64,bend:0});
+    inspectTrack();
     for (const div of indicators) {
       div.className='voice';div.lastChild.textContent='—';div.title='Idle';div.dataset.stage='idle';
     }

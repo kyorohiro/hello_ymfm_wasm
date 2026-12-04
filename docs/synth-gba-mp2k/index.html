@@ -5,12 +5,15 @@
 <link rel="icon" href="./icon.webp" type="image/webp">
 <link rel="stylesheet" href="./synth.css">
 <main>
-<header><h1>Tetorica <strong>GBA MP2K</strong> Synth</h1><details><summary>Setting</summary><label>PCM output rate <select id="output-rate"><option value="176">10.51 kHz</option><option value="224" selected>13.38 kHz</option><option value="352">21.02 kHz</option></select></label> <label>PCM voices <select id="voice-limit"><option>4</option><option selected>8</option></select></label></details></header>
-<section><h2>PCM voices</h2><div id="voices"></div><output id="allocation-result" aria-live="polite"></output></section>
-<section><h2>Files</h2>
+<header><h1>Tetorica <strong>GBA MP2K</strong> Synth</h1><details><summary>Setting</summary><label>PCM output rate <select id="output-rate"><option value="176">10.51 kHz</option><option value="224" selected>13.38 kHz</option><option value="352">21.02 kHz</option></select></label> <label>PCM voices <select id="voice-limit"><option>4</option><option selected>8</option></select></label></details><div class="switches"><button id="files-toggle" aria-pressed="true">Files</button><button id="synth-mode" aria-pressed="true">Synth</button><button id="code-mode" aria-pressed="false">Code</button></div></header>
+<div class="workspace"><aside id="files-pane"><section><h2>Files</h2>
 <details><summary>Cassette</summary><button id="new-cassette">New cassette…</button> <button id="import-cassette">Import cassette…</button> <button id="export-cassette">Export cassette</button><input id="cassette-file" type="file" accept=".zip" hidden></details>
 <label>Import WAV or preset JSON <input id="import" type="file" multiple accept=".wav,.json"></label>
 <div id="files"></div><output id="file-status" aria-live="polite"></output>
+</section></aside><div id="body-pane"><section><div id="tracks" aria-label="Track"></div>
+<div class="track-summary"><strong id="track-name">CH1</strong><span id="sample-name">Reed</span><span id="track-controls"></span></div></section>
+<nav id="top-tabs" aria-label="Editor"></nav>
+<section id="pcm-panel"><h2>PCM voices</h2><div id="voices"></div><output id="allocation-result" aria-live="polite"></output>
 <div id="sample-editor" hidden>
 <div class="wave-view"><canvas id="wave" width="900" height="100" aria-label="Sample waveform and draggable loop boundaries"></canvas><span id="playhead" aria-hidden="true" hidden></span></div>
 <small>Drag the start or end of the loop on the waveform.</small>
@@ -24,11 +27,13 @@
 <label><input id="loop" type="checkbox"> Loop</label>
 <label>Loop start (sample) <input id="start" type="number" min="0"></label>
 <label>Loop end (exclusive) <input id="end" type="number" min="1"></label>
-</div><p id="kit-keys" hidden></p><div class="preset-actions"><button id="export" hidden>Export preset JSON</button>
+</div><div class="preset-actions"><button id="export" hidden>Export preset JSON</button>
 <button id="copy-preset-js" hidden>Copy preset JS</button></div>
 <textarea id="preset-js" readonly hidden aria-label="Preset JavaScript to copy" rows="5"></textarea></section>
-<section><h2>Keyboard <small id="sample-name">Reed</small></h2><label>Keyboard range <select id="key-base"><option value="48">C3–C4</option><option selected value="60">C4–C5</option></select></label><div id="keys"></div></section>
-<section><h2><label for="code">Code</label></h2><label>Example <select id="example"><option value="bass">Stereo bass</option><option value="loop-bass">Loop bass · Pitched / Fixed</option><option value="playback">Kick · Pitched / Fixed</option><option value="reverb">Kick · reverb comparison</option><option value="tail">Bass · pseudo echo</option><option value="split">Bass / bell split</option><option value="kit">Two-key drum kit</option><option value="boundary">Voice allocation · Release / Idle</option><option value="voices">Voice priority · 4 vs 8</option></select></label>
+<section id="group-panel" hidden><h2>Voice Group</h2><p id="kit-keys" hidden></p><div id="assignments"></div></section>
+<nav id="bottom-tabs" aria-label="Performance"></nav>
+<section id="keyboard-panel"><label>Keyboard range <select id="key-base"><option value="48">C3–C4</option><option selected value="60">C4–C5</option></select></label><div id="keys"></div></section>
+<section id="code-panel" hidden><h2><label for="code">Code</label></h2><label>Example <select id="example"><option value="bass">Stereo bass</option><option value="loop-bass">Loop bass · Pitched / Fixed</option><option value="playback">Kick · Pitched / Fixed</option><option value="reverb">Kick · reverb comparison</option><option value="tail">Bass · pseudo echo</option><option value="split">Bass / bell split</option><option value="kit">Two-key drum kit</option><option value="boundary">Voice allocation · Release / Idle</option><option value="voices">Voice priority · 4 vs 8</option></select></label>
 <textarea id="code" spellcheck="false">const pcm = await useSoundChip("mp2k");
 pcm.setPreset(CH2, "/demo-bass.wav.json");
 pcm.setPreset(CH3, "/demo-kick.wav.json");
@@ -161,4 +166,4 @@ for (const depth of [0, 32, 64]) {
   await sleep(1);
 }</template>
 <div class="transport"><button id="run">Run</button><button id="stop" disabled>Stop</button><output id="status" aria-live="polite"></output></div></section>
-</main><script type="module" src="./browser.mjs"></script></html>
+</div></div></main><script type="module" src="./browser.mjs"></script></html>

@@ -21,7 +21,8 @@ const reed = Int8Array.from({length:65}, (_,i) => {
 const sampleRate1024 = Math.round(261.625565 * 64 * 1024);
 
 export class Mp2kInstrument {
-  constructor() {
+  constructor({trackPresetsOnly=false}={}) {
+    this.trackPresetsOnly=trackPresetsOnly;
     this.sample = null;
     this.trackSamples = Array(16).fill(null);
     this.trackControls = Array.from({length:16},()=>({volume:127,pan:64,bend:0,bendRange:2}));
@@ -55,27 +56,29 @@ export class Mp2kInstrument {
   }
 
   noteOn(id,track,key,priority=8,velocity=100,audition=false,owner=0,sequence=0) {
-    const preset=(audition ? null : this.trackSamples[track]) ?? this.sample;
+    const preset=this.trackPresetsOnly ? this.trackSamples[track] : (audition ? null : this.trackSamples[track]) ?? this.sample;
     const child=preset?.keys?.[key];
     if (preset?.keys && !child) return;
     this.events.push({on:true,id,track,key,audition,owner,sequence,priority,velocity,pseudoEcho:this.trackControls[track].pseudoEcho,sample:child?.sample ?? preset,playKey:child?.playKey ?? key});
   }
   editSample(settings) {
-    if (!this.sample?.samples) return;
+    if (!this.sample?.samples && !this.trackPresetsOnly) return;
     const previous=this.sample;
-    this.sample={...previous,...settings};
-    for (const e of this.events) if (e.on && e.audition && e.sample===previous) e.sample=this.sample;
+    if (previous) this.sample={...previous,...settings};
+    const matches=sample=>this.trackPresetsOnly ? sample?.wav===settings.wav : sample===previous;
+    for (const e of this.events) if (e.on && e.audition && matches(e.sample)) e.sample=this.trackPresetsOnly ? {...e.sample,...settings} : this.sample;
     for (const v of this.slots) {
-      if (!v?.audition || v.sample!==previous) continue;
+      if (!v?.audition || !matches(v.sample)) continue;
       const env=v.channel.envelope;
-      const adsr=this.sample.adsr ?? defaultAdsr;
+      const updated={...v.sample,...settings};
+      const adsr=updated.adsr ?? defaultAdsr;
       if (env.stage==='sustain' && adsr.sustain!==env.sustain) {
         env.level=adsr.sustain;
         if (!env.level) env.enterTail();
       }
       Object.assign(env,adsr);
-      v.channel.readSample.setLoop(this.sample.loop ? this.sample.loopStart : null,this.sample.loopEnd);
-      v.sample=this.sample;
+      v.channel.readSample.setLoop(updated.loop ? updated.loopStart : null,updated.loopEnd);
+      v.sample=this.trackPresetsOnly ? updated : this.sample;
     }
   }
   noteOff(id) {
@@ -103,6 +106,7 @@ export class Mp2kInstrument {
           : createSampleVoice(bytes,loopStart,keyFrequency(rate,e.playKey,root,bend,bendRange),this.mode.coefficient,source?.loopEnd);
         const channel = new PcmChannel(reader,source?.adsr ?? defaultAdsr,
           {...this.trackControls[e.track],pseudoEcho:e.pseudoEcho,velocity:e.velocity,drumPan:source?.drumPan});
+        this.lastTrack=e.track;
         this.slots[index] = {...e,order:++this.attackOrder,releasing:false,channel,rate,root,bend,bendRange,fixed};
       } else {
         if (e.match) {

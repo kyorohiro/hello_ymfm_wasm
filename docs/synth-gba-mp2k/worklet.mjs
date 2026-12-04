@@ -3,7 +3,7 @@ import {Mp2kInstrument,clockHz} from './instrument.mjs';
 class Mp2kProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.chip = new Mp2kInstrument();
+    this.chip = new Mp2kInstrument({trackPresetsOnly:true});
     this.phase = 0;
     this.a = new Int8Array(0);
     this.b = new Int8Array(0);
@@ -20,6 +20,8 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       else if (e.type === 'cancelSchedule') {
         if (this.sequence?.sequence===e.sequence) this.endSequence();
       }
+      else if (e.type === 'inspectTrack') this.inspectTrack=e.track;
+      else if (e.type === 'inspectWav') this.inspectWav=e.wav;
       else if (e.type === 'sample') this.chip.sample = e.sample;
       else if (e.type === 'voices') this.chip.setVoiceLimit(e.count);
       else if (e.type === 'rate') {
@@ -89,10 +91,10 @@ class Mp2kProcessor extends AudioWorkletProcessor {
     }
     if (currentFrame >= this.nextPosition) {
       this.nextPosition = currentFrame + sampleRate/20;
-      const wav=this.chip.sample?.wav;
+      const wav=this.inspectWav;
       let newest;
       if (wav) for (const voice of this.chip.slots) {
-        if (voice?.sample?.wav===wav && (!newest || voice.order>newest.order)) newest=voice;
+        if (voice && voice.track===this.inspectTrack && voice.sample?.wav===wav && (!newest || voice.order>newest.order)) newest=voice;
       }
       if (newest || this.positionVisible) {
         const envelope=newest?.channel.envelope;
@@ -103,6 +105,10 @@ class Mp2kProcessor extends AudioWorkletProcessor {
     }
     if (currentFrame >= this.nextStatus) {
       this.nextStatus = currentFrame + sampleRate/40;
+      if (this.followOrder!==this.chip.attackOrder) {
+        this.followOrder=this.chip.attackOrder;
+        if (this.chip.lastTrack!==undefined) this.port.postMessage({type:'followTrack',track:this.chip.lastTrack});
+      }
       const state = this.chip.slots.map(v => v ? [v.key,v.channel.envelope.stage,v.track,v.sample?.wav ?? 'Reed'] : null);
       const signature = JSON.stringify(state);
       if (signature !== this.lastStatus) this.port.postMessage(state);

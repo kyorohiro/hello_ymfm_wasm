@@ -33,7 +33,7 @@ export function resolveSplit(preset,load) {
   return {keys};
 }
 
-export function setupSamples(send) {
+export function setupSamples(send,trackIndex) {
   const el=id=>document.getElementById(id);
   const library=demoFiles();
   const status=el('file-status');
@@ -100,10 +100,12 @@ export function setupSamples(send) {
       ctx.fillStyle='#b5e0db';ctx.fillRect(Math.min(width-2,end),0,2,height);
     }
   }
-  function select(path) {
+  const waveCache=new WeakMap();
+  function select(path,displayOnly=false) {
     const item=library.get(path);
     selectedMapping=isMapping(item) ? resolvePreset(path) : null;
-    const decoded=item instanceof ArrayBuffer ? decodeWav(item) : null;
+    const cached=waveCache.get(item);
+    const decoded=item instanceof ArrayBuffer ? cached?.decoded ?? decodeWav(item) : null;
     showPlayback({position:null});
     name=path; source=decoded;
     el('sample-name').textContent=name || 'Reed';
@@ -124,13 +126,14 @@ export function setupSamples(send) {
     if (source) {
       const length=source.samples.length-1;
       const width=canvas.width;
-      peaks=new Int8Array(width*2);
-      for (let x=0;x<width;x++) {
+      peaks=cached?.peaks ?? new Int8Array(width*2);
+      if (!cached) for (let x=0;x<width;x++) {
         const from=Math.floor(x*length/width),end=Math.max(from+1,Math.floor((x+1)*length/width));
         let min=127,max=-128;
         for (let i=from;i<end;i++) {min=Math.min(min,source.samples[i]);max=Math.max(max,source.samples[i]);}
         peaks.set([min,max],x*2);
       }
+      if (!cached) waveCache.set(item,{decoded,peaks});
       for (const [key,input] of Object.entries(controls)) input.value=sliders[key].value=(settings().adsr ?? defaultAdsr)[key];
       el('drum-pan').value=settings().drumPan ?? 64;
       el('drum-pan-value').value=el('drum-pan').value;
@@ -142,16 +145,23 @@ export function setupSamples(send) {
       el('start').max=Number(el('end').value)-1; el('start').value=settings().loopStart;
       draw();
     }
-    send({type:'sample',sample:current()});
-    const files=el('files');files.replaceChildren();
+    send({type:'sample',sample:current(),displayOnly,path});
+    const files=el('files');
+    const previous=new Map([...files.children].map(button=>[button.dataset.path,button]));
+    let index=0;
     const items=[...library.keys()].filter(n=>/\.wav$/i.test(n) || isMapping(library.get(n))).sort();
     for (const wav of ['',...items]) {
       const labels=isMapping(library.get(wav)) ? [wav] : wav ? [wav,presetName(wav)] : ['Reed'];
       for (const path of labels) {
-        const b=document.createElement('button');b.textContent=path;b.setAttribute('aria-pressed',String(name===wav));
-        b.onclick=()=>select(wav);files.append(b);
+        const key=wav ? path : '';
+        const b=previous.get(key) ?? document.createElement('button');
+        b.dataset.path=key;b.textContent=path;b.setAttribute('aria-pressed',String(name===wav));
+        b.onclick=()=>select(wav);
+        if (files.children[index]!==b) files.insertBefore(b,files.children[index] ?? null);
+        index++;
       }
     }
+    while (files.children.length>index) files.lastChild.remove();
   }
   function edit(commit=true) {
     if (!source) return;
@@ -197,12 +207,13 @@ export function setupSamples(send) {
   el('copy-preset-js').onclick=async()=>{
     const path=selectedMapping ? name : presetName(name);
     const note=selectedMapping ? Number(Object.keys(selectedMapping.keys)[0]) : settings().rootKey;
+    const ch='CH'+(trackIndex()+1);
     const code=[
       'const pcm = await useSoundChip("mp2k");',
-      'pcm.setPreset(CH1, '+JSON.stringify('/'+path)+');',
-      'pcm.noteOn(CH1, '+note+');',
+      'pcm.setPreset('+ch+', '+JSON.stringify('/'+path)+');',
+      'pcm.noteOn('+ch+', '+note+');',
       'await sleep(0.5);',
-      'pcm.noteOff(CH1, '+note+');'
+      'pcm.noteOff('+ch+', '+note+');'
     ].join('\n');
     const fallback=el('preset-js');
     try {
@@ -312,6 +323,10 @@ export function setupSamples(send) {
 
   async function replace(entries,session) {
     validateLibrary(entries,session.selected);
+    for (const item of session.assignments ?? []) {
+      if (item?.path && !(entries.get(item.path) instanceof ArrayBuffer) && !isMapping(entries.get(item.path)))
+        throw Error('Missing assigned instrument: '+item.path);
+    }
     if (db) await new Promise((resolve,reject)=>{
       const tx=db.transaction('files','readwrite'), store=tx.objectStore('files');
       tx.oncomplete=resolve; tx.onabort=()=>reject(tx.error);

@@ -14,6 +14,13 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
         !['176','224','352'].includes(session.rate) || !['4','8'].includes(session.voices) ||
         !['48','60'].includes(session.keyboard) || [...factoryScripts.keys()].some(k=>typeof session.scripts?.[k]!=='string'))
       throw Error('Invalid MP2K cassette settings or missing script');
+    if (session.assignments!==undefined && (!Array.isArray(session.assignments) || session.assignments.length!==16 ||
+        session.assignments.some(item=>item!==null && (typeof item?.path!=='string' ||
+          (item.playbackRate!==undefined && !['pitched','fixed'].includes(item.playbackRate)) ||
+          (item.release!==undefined && (!Number.isInteger(item.release)||item.release<0||item.release>255)))) ||
+        !Number.isInteger(session.selectedTrack) || session.selectedTrack< -1 || session.selectedTrack>15 ||
+        !Number.isInteger(session.followedTrack) || session.followedTrack<0 || session.followedTrack>15))
+      throw Error('Invalid MP2K track assignments');
   }
   actions.forEach(b=>b.disabled=true);
   await files.ready;

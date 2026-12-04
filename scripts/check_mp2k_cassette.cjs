@@ -59,6 +59,8 @@ async function main() {
 chip.setReverb(0);chip.setPreset(CH1,'/my-bell.wav.json');chip.setPan(CH1,42);
 await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67},
   {frame:11,track:CH1,note:60,off:true},{frame:18,track:CH1,note:67,off:true}]);`;
+    const openCode=()=>page.locator('#bottom-tabs [data-panel=code]').click();
+    await openCode();
     await page.locator('#code').fill(code);
     async function render() {
       await page.locator('#run').click();
@@ -109,6 +111,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
       } finally {db.close();}
     });
     assert.deepEqual(restoredWav,wav);
+    await openCode();
     const after=await render();assert.deepEqual(after,before);assert.deepEqual(errors,[]);
     console.log('Cassette round trip: WAV, settings, Code and '+after[0].length+' stereo sample pairs match through release.');
     const sampleName='私の ベル "A".wav';
@@ -127,7 +130,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.waitForFunction(name=>[...document.querySelectorAll('.voice.active b')].some(b=>b.textContent.includes(name)),sampleName);
     await page.waitForFunction(()=>document.querySelector('#status').textContent==='Done');
     assert.deepEqual(errors,[]);
-    assert.equal(await page.locator('#playhead').isVisible(),false);
+    await page.locator('#playhead').waitFor({state:'hidden'});
     await page.getByRole('button',{name:sampleName,exact:true}).click();
     await page.locator('#loop').check();
     await page.locator('[aria-label="release"]').fill('240');
@@ -174,6 +177,29 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     }
     await page.waitForFunction(()=>document.querySelector('#status').textContent==='Done');
     assert.deepEqual(errors,[]);
+    const choose=id=>page.locator('#tracks').getByRole('button',{name:id,exact:true}).click();
+    await choose('CH5');
+    await page.getByRole('button',{name:'demo-loop-bass.wav',exact:true}).click();
+    await page.keyboard.down('a');await page.keyboard.down('d');
+    await page.waitForFunction(()=>[...document.querySelectorAll('.voice.active b')].filter(b=>b.textContent.includes('CH5')).length===2);
+    await choose('CH6');
+    assert.equal(await page.locator('#sample-name').textContent(),'Reed');
+    await page.keyboard.up('a');await page.keyboard.up('d');
+    await page.waitForFunction(()=>!document.querySelector('.voice.active'));
+    await choose('CH5');assert.equal(await page.locator('#sample-name').textContent(),'demo-loop-bass.wav');
+    await choose('AUTO');
+    await page.locator('#code').fill(`const p=await useSoundChip("mp2k");
+      p.setPreset(CH7,"/demo-bell.wav.json");p.setPan(CH7,17);
+      await p.scheduleNotes([{frame:0,track:CH7,note:60},{frame:20,track:CH7,note:60,off:true}]);`);
+    await page.locator('#run').click();
+    await page.waitForFunction(()=>document.querySelector('#track-name').textContent==='CH7' &&
+      document.querySelector('#sample-name').textContent==='demo-bell.wav');
+    assert.match(await page.locator('#track-controls').textContent(),/Pan 17/);
+    await page.locator('#code-mode').click();
+    assert.deepEqual(await page.locator('#top-tabs button').allTextContents(),['Code','PCM','ADSR','Voice Group','Keyboard']);
+    await page.locator('#top-tabs [data-panel=group]').click();
+    assert.match(await page.locator('#assignments button').nth(4).textContent(),/demo-loop-bass.wav/);
+    console.log('CH5 chord, key-up after track change, scheduled CH7 AUTO follow and workspace tabs pass.');
     console.log('Loop bass example shows its WAV, both keys and release in each playback mode.');
     console.log('Copied preset JS plays the named WAV after the keyboard switches to Reed.');
   } finally {await browser.close();server.close();}
