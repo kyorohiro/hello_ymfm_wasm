@@ -9,7 +9,7 @@ export async function openGsfRenderer(path, files, module) {
   }));
   const {rom,tags} = entries ? await assembleTwoSf(path, entries, {gsf:true}) : files;
   if (!module) {
-    const response = await fetch(new URL('./skyemu-gsf.wasm', import.meta.url));
+    const response = await fetch(new URL('./skyemu-gsf.wasm?v=mutes-1', import.meta.url));
     if (!response.ok) throw new Error('Could not load the GBA audio renderer.');
     module = await WebAssembly.compile(await response.arrayBuffer());
   }
@@ -24,21 +24,21 @@ export async function openGsfRenderer(path, files, module) {
   const fadeStart = Math.round(length * RATE);
   const totalFrames = Math.round(Math.min(3600, length + fade) * RATE);
   let frame = 0;
-  function render(frames) {
-    if (core.gsf_render(output, frames) !== frames) throw new Error('GBA driver failed to produce audio.');
+  function render(frames, muteMask) {
+    if (core.gsf_render(output, frames, muteMask) !== frames) throw new Error('GBA driver failed to produce audio.');
     frame += frames;
   }
   return {
     totalFrames,
-    skip(frames) {
+    skip(frames, muteMask = 0) {
       const target = Math.min(totalFrames, frame + frames);
-      while (frame < target) render(Math.min(2048, target - frame));
+      while (frame < target) render(Math.min(2048, target - frame), muteMask);
       return {frame};
     },
-    process() {
+    process(muteMask = 0) {
       const start = frame;
       const frames = Math.min(2048, totalFrames - frame);
-      render(frames);
+      render(frames, muteMask);
       const pcm = new Int16Array(core.memory.buffer, output, frames * 2);
       const left = new Float32Array(frames), right = new Float32Array(frames);
       for (let i = 0; i < frames; ++i) {

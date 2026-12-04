@@ -994,15 +994,15 @@ function renderMonitorToggles() {
   }
   monitorToggles.innerHTML = "";
   const append = createDockButtonAppender(monitorToggles,currentChipKind);
-  if (['sid','vsu','scsp','spu','nds'].includes(currentChipKind)) {
+  if (['sid','vsu','scsp','spu','nds','gba'].includes(currentChipKind)) {
     const keyOnMask = currentChipKind === 'scsp' ? songPlayer?.read().keyOnMask : 0;
     for (let channel = 0; songPlayer && channel < (songPlayer.channelCount ?? 3); channel++) {
       const button = document.createElement('button');
       const bit = 1 << channel;
       const muted = Boolean(songPlayer.muteMask & bit);
       button.type = 'button'; button.className = 'channel-toggle' + (muted ? ' is-muted' : '');
-      button.textContent = 'CH' + (channel+1);
-      button.setAttribute('aria-label',currentChipKind.toUpperCase()+' CH'+(channel+1));
+      button.textContent = songPlayer.channelLabels?.[channel] ?? ('CH' + (channel+1));
+      button.setAttribute('aria-label',currentChipKind.toUpperCase()+' '+button.textContent);
       button.setAttribute('aria-pressed',String(!muted));
       if (currentChipKind === 'scsp') {
         button.dataset.scspSlot = String(channel);

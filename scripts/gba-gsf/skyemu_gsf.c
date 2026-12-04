@@ -14,6 +14,8 @@ static struct tm rtc = {.tm_year=100,.tm_mday=1};
 #define time(timer) ((time_t)0)
 #define localtime(timer) (&rtc)
 #include "shared.h"
+// Mask the final six channel contributions while timers, FIFO and DMA keep running.
+static unsigned gsf_mute_mask;
 #include "gba.h"
 
 bool se_load_bios_file(const char *name,const char *path,const char *file,uint8_t *data,size_t size) {
@@ -37,8 +39,9 @@ int gsf_open(uint8_t *rom, unsigned size) {
     return emu.rom_loaded;
 }
 
-int gsf_render(int16_t *out, unsigned frames) {
+int gsf_render(int16_t *out, unsigned frames, unsigned mute_mask) {
     if (!emu.rom_loaded || !out || !frames || frames > 2048) return 0;
+    gsf_mute_mask = mute_mask & 0x3f;
     sb_ring_buffer_t *ring = &emu.audio_ring_buff;
     for (unsigned tick=0; sb_ring_buffer_size(ring) < frames*2; ++tick) {
         if (tick == 8) return 0;

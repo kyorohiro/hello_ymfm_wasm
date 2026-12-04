@@ -16,6 +16,7 @@ echo "219841cf0239ad219d7d1d5b4b1d177dfbdd2e82ecf056dc57dfb3a7a4886a7e  $archive
 for header in gba.h arm7.h shared.h sb_types.h gba_bios.h; do
     tar -xzf "$archive" -C "$stage" "SkyEmu-$rev/src/$header"
 done
+patch -s -F 0 "$stage/SkyEmu-$rev/src/gba.h" < "$repo/scripts/gba-gsf/skyemu-channel-mutes.patch"
 EM_CACHE="${EM_CACHE:-$cache/emscripten-cache}" emcc "$repo/scripts/gba-gsf/skyemu_gsf.c" -I "$stage/SkyEmu-$rev/src" \
     -std=gnu11 -O3 -w -fwrapv -fno-strict-aliasing -DNDEBUG -s STANDALONE_WASM=1 -s FILESYSTEM=0 \
     -s ALLOW_MEMORY_GROWTH=1 -s MAXIMUM_MEMORY=134217728 -s STACK_SIZE=262144 \

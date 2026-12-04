@@ -9,9 +9,9 @@ self.onmessage = async ({data}) => {
       renderer = await openGsfRenderer(data.path,data.files);
       self.postMessage({id,value:{totalFrames:renderer.totalFrames}});
     } else if (method === 'skip') {
-      self.postMessage({id,value:renderer.skip(data.frames)});
+      self.postMessage({id,value:renderer.skip(data.frames,data.muteMask)});
     } else if (method === 'render') {
-      const value = renderer.process();
+      const value = renderer.process(data.muteMask);
       self.postMessage({id,value},[value.left.buffer,value.right.buffer]);
     } else throw new Error('Unknown GSF worker operation.');
   } catch (error) {

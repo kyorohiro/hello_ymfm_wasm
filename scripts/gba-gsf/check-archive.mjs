@@ -34,3 +34,30 @@ const first = await fingerprint(songs[0]);
 assert.notEqual(await fingerprint(songs[1]),first,'Two song selections produced identical PCM');
 assert.equal(await fingerprint(songs[0]),first,'Restart produced different PCM');
 console.log(archive.name, songs.length, 'tracks. First two PCM captures differ and restart is repeatable.');
+
+// Independent emulator instances start in phase. Compare both stereo sides
+// before Master/FX so downstream gain and panning cannot hide a routing error.
+const masks = [0, 63, ...Array.from({length:6}, (_,ch) => 63 ^ (1 << ch))];
+const renderers = await Promise.all(masks.map(() => openGsfRenderer(songs[0].path,set,module)));
+const peaks = new Array(6).fill(0);
+let maxError = 0;
+for (let block = 0; block < 64; ++block) {
+  const [mix,muted,...solo] = renderers.map((renderer,i) => renderer.process(masks[i]));
+  for (const side of ['left','right']) {
+    for (let i = 0; i < mix[side].length; ++i) {
+      assert.equal(muted[side][i],0,'All-muted output must be silent');
+      let sum = 0;
+      for (let ch = 0; ch < solo.length; ++ch) {
+        const sample = solo[ch][side][i];
+        peaks[ch] = Math.max(peaks[ch],Math.abs(sample));
+        sum += sample;
+      }
+      maxError = Math.max(maxError,Math.abs(sum-mix[side][i]));
+    }
+  }
+  if (mix.ended) break;
+}
+// The independent int16 conversions can round differently from the full mix.
+// Use an unclipped song for this comparison.
+assert.ok(maxError <= 6/32768, 'Isolated channels did not reconstruct the full mix: '+maxError);
+console.log('Solo peaks (Pulse 1/2, Wave, Noise, Direct Sound A/B):',peaks,'max reconstruction error:',maxError);
