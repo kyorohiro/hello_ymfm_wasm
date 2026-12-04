@@ -6,7 +6,7 @@ let audioNode;
 let selectedTrack=-1, followedTrack=0;
 const trackIndex=()=>selectedTrack<0 ? followedTrack : selectedTrack;
 const assignments=Array(16).fill(null);
-const controls=Array.from({length:16},()=>({volume:127,pan:64,bend:0}));
+const controls=Array.from({length:16},()=>({volume:127,pan:64,bend:0,speed:0,depth:0}));
 const files=setupSamples(message=>{
   const track=trackIndex();
   if (message.type==='sample' && !message.displayOnly) {
@@ -47,8 +47,23 @@ function sendPreset(track) {
 }
 function showControls(track) {
   const {volume,pan,bend}=controls[track];
+  for (const field of ['speed','depth']) {
+    el('lfo-'+field).value=controls[track][field];
+    el('lfo-'+field).nextElementSibling.value=controls[track][field];
+  }
   el('track-controls').textContent='Volume '+volume+' · Pan '+pan+' · Bend '+bend;
 }
+function setPitchLfo(track,speed,depth) {
+  if (!Number.isInteger(track) || track<0 || track>15 ||
+      ![speed,depth].every(n=>Number.isInteger(n) && n>=0 && n<=127))
+    throw RangeError('Expected a track and 7-bit LFO speed and depth');
+  Object.assign(controls[track],{speed,depth});
+  audioNode?.port.postMessage({type:'pitchLfo',track,speed,depth});
+  if (track===trackIndex()) showControls(track);
+}
+for (const field of ['speed','depth']) el('lfo-'+field).oninput=()=>{
+  setPitchLfo(trackIndex(),el('lfo-speed').valueAsNumber,el('lfo-depth').valueAsNumber);
+};
 function showTrack() {
   const track=trackIndex();
   showControls(track);
@@ -126,7 +141,11 @@ async function startAudio() {
       indicators[i].dataset.stage=voice?.[1] ?? 'idle';
     });
     audioNode=node;
-    assignments.forEach((_,i)=>sendPreset(i));
+    assignments.forEach((_,i)=>{
+      sendPreset(i);
+      const {speed,depth}=controls[i];
+      node.port.postMessage({type:'pitchLfo',track:i,speed,depth});
+    });
     inspectTrack();
     node.port.postMessage(rateMessage());
     node.port.postMessage(voiceMessage());
@@ -159,6 +178,7 @@ function client(node,audition=false) {
       if (![level,frames].every(v=>Number.isInteger(v)&&v>=0&&v<=255)) throw Error('Expected pseudo echo level and frames from 0 to 255');
       node.port.postMessage({type:'trackControl',track,control:'pseudoEcho',value:{level,frames}});
     },
+    setPitchLfo,
     setVolume(track,value) {setControl(track,'volume',value);},
     setBendRange(track,value) {setControl(track,'bendRange',value);},
     setPitchBend(track,value) {setControl(track,'bend',value);},
@@ -354,6 +374,7 @@ async function setupCassette() {
   const snapshot=()=>{
     drafts.set(selectedExample,el('code').value);
     return {scripts:Object.fromEntries(drafts),example:selectedExample,selected:files.selected(),reed:files.reedSettings(),
+      pitchLfo:controls.map(({speed,depth})=>({speed,depth})),
       rate:rateSetting.value,voices:voiceSetting.value,keyboard:el('key-base').value,assignments,selectedTrack,followedTrack};
   };
   function apply(project) {
@@ -366,7 +387,8 @@ async function setupCassette() {
     assignments.fill(null);
     if (project.assignments) project.assignments.forEach((item,i)=>assignments[i]=item);
     else assignments[0]={path:project.selected};
-    for (const c of controls) Object.assign(c,{volume:127,pan:64,bend:0});
+    for (const c of controls) Object.assign(c,{volume:127,pan:64,bend:0,speed:0,depth:0});
+    project.pitchLfo?.forEach(({speed,depth},i)=>Object.assign(controls[i],{speed,depth}));
     inspectTrack();
     for (const div of indicators) {
       div.className='voice';div.lastChild.textContent='—';div.title='Idle';div.dataset.stage='idle';

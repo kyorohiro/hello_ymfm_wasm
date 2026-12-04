@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 export function setupWorkspace(chooseTrack) {
   const el=id=>document.getElementById(id);
-  const names={pcm:'PCM',adsr:'ADSR',group:'Voice Group',keyboard:'Keyboard',code:'Code'};
+  const names={pcm:'PCM',adsr:'ADSR',lfo:'LFO',group:'Voice Group',keyboard:'Keyboard',code:'Code'};
   let codeMode=false,editor='pcm',performance='keyboard',single='code';
   function tabBar(bar,ids,selected,change) {
     bar.replaceChildren();
@@ -16,14 +16,14 @@ export function setupWorkspace(chooseTrack) {
     el('synth-mode').setAttribute('aria-pressed',!codeMode);
     el('code-mode').setAttribute('aria-pressed',codeMode);
     const editing=codeMode ? single : editor;
-    for (const id of ['pcm','adsr','group','keyboard','code']) {
+    for (const id of ['pcm','adsr','lfo','group','keyboard','code']) {
       const visible=id===editing || (!codeMode && id===performance);
       el(id+'-panel').hidden=!visible;
     }
     el('bottom-tabs').hidden=codeMode;
-    if (codeMode) tabBar(el('top-tabs'),['code','pcm','adsr','group','keyboard'],single,id=>single=id);
+    if (codeMode) tabBar(el('top-tabs'),['code','pcm','adsr','lfo','group','keyboard'],single,id=>single=id);
     else {
-      tabBar(el('top-tabs'),['pcm','adsr','group'],editor,id=>editor=id);
+      tabBar(el('top-tabs'),['pcm','adsr','lfo','group'],editor,id=>editor=id);
       tabBar(el('bottom-tabs'),['keyboard','code'],performance,id=>performance=id);
     }
   }

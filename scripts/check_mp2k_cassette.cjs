@@ -93,6 +93,9 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
         return [a.slice(start,end),b.slice(start,end)];
       });
     }
+    await tab('lfo');
+    await page.locator('#lfo-speed').fill('16');
+    await page.locator('#lfo-depth').fill('8');
     const before=await render();
     assert.ok(before[0].length>18*224);assert.notDeepEqual(before[0],before[1]);
     await page.getByLabel('Menu',{exact:true}).click();
@@ -117,6 +120,10 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     for (const [selector,value] of Object.entries(fields)) assert.equal(await page.locator(selector).inputValue(),value);
     assert.equal(await page.locator('#loop').isChecked(),true);
     assert.equal(await page.locator('#code').inputValue(),code);
+    await tab('lfo');
+    assert.equal(await page.locator('#lfo-speed').inputValue(),'16');
+    assert.equal(await page.locator('#lfo-depth').inputValue(),'8');
+    await tab('pcm');
     const restoredWav=await page.evaluate(async()=>{
       const db=await new Promise((resolve,reject)=>{
         const req=indexedDB.open('tetorica-gba-mp2k-files');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
@@ -217,7 +224,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
       document.querySelector('#sample-name').textContent==='demo-bell.wav');
     assert.match(await page.locator('#track-controls').textContent(),/Pan 17/);
     await page.locator('#code-mode').click();
-    assert.deepEqual(await page.locator('#top-tabs button').allTextContents(),['Code','PCM','ADSR','Voice Group','Keyboard']);
+    assert.deepEqual(await page.locator('#top-tabs button').allTextContents(),['Code','PCM','ADSR','LFO','Voice Group','Keyboard']);
     await page.locator('#top-tabs [data-panel=group]').click();
     assert.match(await page.locator('#assignments button').nth(4).textContent(),/demo-loop-bass.wav/);
     await page.getByText('code/',{exact:true}).click();

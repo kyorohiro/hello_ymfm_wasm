@@ -14,6 +14,9 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
         !['176','224','352'].includes(session.rate) || !['4','8'].includes(session.voices) ||
         !['48','60'].includes(session.keyboard) || [...factoryScripts.keys()].some(k=>typeof session.scripts?.[k]!=='string'))
       throw Error('Invalid MP2K cassette settings or missing script');
+    if (session.pitchLfo!==undefined && (!Array.isArray(session.pitchLfo) || session.pitchLfo.length!==16 ||
+        session.pitchLfo.some(lfo=>![lfo?.speed,lfo?.depth].every(n=>Number.isInteger(n) && n>=0 && n<=127))))
+      throw Error('Invalid MP2K pitch LFO settings');
     if (session.assignments!==undefined && (!Array.isArray(session.assignments) || session.assignments.length!==16 ||
         session.assignments.some(item=>item!==null && (typeof item?.path!=='string' ||
           (item.playbackRate!==undefined && !['pitched','fixed'].includes(item.playbackRate)) ||

@@ -30,6 +30,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
         this.phase=Math.floor(this.phase*this.chip.mode.divider/oldDivider);
       }
       else if (e.type === 'reverb') this.chip.reverbDepth = e.depth;
+      else if (e.type === 'pitchLfo') this.chip.setPitchLfo(e.track,e.speed,e.depth);
       else if (e.type === 'trackControl') this.chip.trackControls[e.track][e.control] = e.value;
       else if (e.type === 'trackSample') this.chip.trackSamples[e.track] = e.sample;
       else if (e.type === 'settings') this.chip.editSample(e.settings);

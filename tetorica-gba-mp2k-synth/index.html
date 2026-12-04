@@ -37,6 +37,9 @@
 <meter id="envelope-meter" aria-label="Envelope level" min="0" max="255" value="0"></meter>
 <span id="envelope-value">0</span><span id="voice-rate"></span></div></div>
 </section>
+<section id="lfo-panel" hidden><h2>Pitch LFO</h2>
+<label>Speed <input id="lfo-speed" type="range" min="0" max="127" value="0"> <output for="lfo-speed">0</output></label>
+<label>Depth <input id="lfo-depth" type="range" min="0" max="127" value="0"> <output for="lfo-depth">0</output></label></section>
 <section id="group-panel" hidden><h2>Voice Group</h2><p id="kit-keys" hidden></p><div id="assignments"></div></section>
 <nav id="bottom-tabs" aria-label="Performance"></nav>
 <section id="keyboard-panel"><label>Keyboard range <select id="key-base"><option value="48">C3–C4</option><option selected value="60">C4–C5</option></select></label><div id="keys"></div></section>
