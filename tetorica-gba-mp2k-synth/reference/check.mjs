@@ -7,6 +7,7 @@ import {wave, loopWave, loopStart, pitchKeys, envelopeWaits} from './stimulus.mj
 import {mixPcm8} from '../pcm-mixer.mjs';
 
 import {pcmVoiceVolumes, pcmEnvelopeGains} from '../pcm-gain.mjs';
+import {PcmChannel} from '../pcm-channel.mjs';
 import {PcmEnvelope} from '../pcm-envelope.mjs';
 
 const archive = process.argv[2];
@@ -15,10 +16,13 @@ const script = fileURLToPath(new URL('./capture.mjs', import.meta.url));
 function capture(voices,mode) {
   const run = spawnSync(process.execPath, [script,archive,'01b Title.minigsf','12',String(voices),mode], {encoding:'utf8',maxBuffer:8*1024*1024});
   assert.equal(run.status,0,run.stderr);
-  const fifo = {A:[],B:[],state:[],gains:[]};
+  const fifo = {A:[],B:[],state:[],gains:[],gainClocks:[]};
   for (const line of run.stdout.trimEnd().split('\n')) {
     const [clock,event,side,value] = line.split(',');
-    if (event === 'G') fifo.gains.push(line.split(',').slice(2).map(Number));
+    if (event === 'G') {
+      fifo.gainClocks.push(Number(clock));
+      fifo.gains.push(line.split(',').slice(2).map(Number));
+    }
     if (event === 'E') fifo.state.push({clock:Number(clock),status:Number(side),level:Number(value)});
     if (event === 'W') fifo[side].push({clock,value:Number(value)});
   }
@@ -145,3 +149,33 @@ for (const [volume,pan,master,velocity=127] of controls) {
   assert.equal(observation,fifo.gains.length);
 }
 console.log(controls.length+' volume/pan/master cases match voice RAM and both FIFOs.');
+
+// One fixed-rate ramp note, including two fully muted frames. Continuing to
+// advance the reader during mute matters when the same note becomes audible.
+{
+  const fifo = capture(1,'live-gain');
+  const edits = new Map([[2,{volume:75}], [8,{pan:0}], [9,{pan:127}],
+    [11,{volume:0}], [13,{volume:98,pan:46}]]);
+  let position = 0;
+  const channel = new PcmChannel(() => wave[position++ % wave.length],
+    {attack:37,decay:255,sustain:255,release:128}, {volume:127,pan:64});
+  const a = new Int8Array(fifo.A.length);
+  const b = new Int8Array(fifo.B.length);
+  const observedFrames = [0,1,2,3,4,5,6,8,9,11,13];
+  let observation = 0;
+  for (let start=480, frame=0; start<a.length; start+=224, frame++) {
+    channel.advanceFrame(edits.get(frame));
+    if (frame === observedFrames[observation]) {
+      assert.equal(fifo.gainClocks[observation],fifo.gainClocks[0]+frame*280896);
+      assert.deepEqual(fifo.gains[observation].slice(4),[channel.gains.right,channel.gains.left]);
+      observation++;
+    }
+    channel.renderInto(a.subarray(start,start+224),b.subarray(start,start+224));
+  }
+  assert.equal(observation,fifo.gains.length);
+  for (let i=0;i<a.length;i++) {
+    assert.equal(a[i],fifo.A[i].value,'live gain: FIFO A byte '+i);
+    assert.equal(b[i],fifo.B[i].value,'live gain: FIFO B byte '+i);
+  }
+  console.log('Held note: all gain transitions and 13056 FIFO bytes match through mute and restore.');
+}

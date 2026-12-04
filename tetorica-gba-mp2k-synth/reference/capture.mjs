@@ -22,6 +22,7 @@ const probe = fileURLToPath(new URL('../../build/mp2k-reference/fifo-probe', imp
 const args = [blocks];
 if (envelopeWaits.has(mode)) args.push('voice');
 const gain = voices && gainSettings(mode);
+if (mode === 'live-gain') args.push('gain','15');
 if (gain) args.push('gain',String(gain.master));
 const result = spawnSync(probe, args, {input, stdio:['pipe','inherit','inherit']});
 if (result.error) throw result.error;

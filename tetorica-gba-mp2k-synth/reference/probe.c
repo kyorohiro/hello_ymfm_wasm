@@ -25,10 +25,11 @@ static void observe_voice(uint64_t clock) {
         if (ch[0]) started = 1;
         if (!started) info[7] = (uint8_t)master;
         if (ch[0] && ch[9]) {
-            static int last_level = -1;
-            if (ch[9] != last_level) fprintf(stdout,"%llu,G,%u,%u,%u,%u,%u,%u\n",
+            static uint8_t last[5];
+            uint8_t now[] = {ch[9], ch[2], ch[3], ch[10], ch[11]};
+            if (memcmp(last, now, sizeof last)) fprintf(stdout,"%llu,G,%u,%u,%u,%u,%u,%u\n",
                 (unsigned long long)clock,info[7],ch[9],ch[2],ch[3],ch[10],ch[11]);
-            last_level = ch[9];
+            memcpy(last, now, sizeof last);
         }
         return;
     }
