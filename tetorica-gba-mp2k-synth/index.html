@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tetorica GBA MP2K Synth</title>
+<link rel="icon" href="./icon.webp" type="image/webp">
+<link rel="stylesheet" href="./synth.css">
+<main>
+<header><h1>Tetorica <strong>GBA MP2K</strong> Synth</h1><span>PCM · 13.38 kHz</span></header>
+<section><h2>PCM voices</h2><div id="voices"></div></section>
+<section><h2>Keyboard <small>Reed</small></h2><div id="keys"></div></section>
+<section><h2><label for="code">Code</label></h2><textarea id="code" spellcheck="false">const pcm = await useSoundChip("mp2k");
+for (const note of ["C4", "E4", "G4", "B4"]) {
+  pcm.noteOn(CH1, note);
+  await sleep(0.18);
+}
+await sleep(0.5);
+pcm.noteOff(CH1);</textarea>
+<div class="transport"><button id="run">Run</button><button id="stop" disabled>Stop</button><output id="status" aria-live="polite"></output></div></section>
+</main><script type="module" src="./browser.mjs"></script></html>

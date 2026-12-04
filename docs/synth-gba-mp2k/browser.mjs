@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: BSD-3-Clause
+const el = id => document.getElementById(id);
+const names = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+function noteName(n) { return names[n%12]+(Math.floor(n/12)-1); }
+function midi(note) {
+  if (typeof note === 'string') {
+    const m = /^([A-G]#?)(-?\d+)$/i.exec(note);
+    const pitch = m ? names.indexOf(m[1].toUpperCase()) : -1;
+    note = pitch < 0 ? NaN : (+m[2]+1)*12+pitch;
+  }
+  if (!Number.isInteger(note) || note<0 || note>127) throw Error('Expected a MIDI key or note name');
+  return note;
+}
+const indicators = Array.from({length:8},(_,i)=>{
+  const div = document.createElement('div');
+  div.className='voice';
+  div.append('CH'+(i+1),document.createElement('b'));
+  div.lastChild.textContent='—';
+  el('voices').append(div);
+  return div;
+});
+let audio, ready;
+async function startAudio() {
+  if (!audio) audio = new AudioContext();
+  const resumed = audio.resume();
+  if (!ready) ready = audio.audioWorklet.addModule(new URL('./worklet.mjs',import.meta.url)).then(()=>{
+    const node = new AudioWorkletNode(audio,'tetorica-mp2k',{numberOfInputs:0,outputChannelCount:[2]});
+    node.port.onmessage = ({data}) => data.forEach((voice,i)=>{
+      indicators[i].className='voice'+(voice ? voice[1]==='release' ? ' release' : ' active' : '');
+      indicators[i].lastChild.textContent=voice ? noteName(voice[0]) : '—';
+      indicators[i].title=voice?.[1] ?? 'Idle';
+    });
+    node.connect(audio.destination);
+    return node;
+  }).catch(error=>{ready=null; throw error;});
+  const [node] = await Promise.all([ready,resumed]);
+  return node;
+}
+let serial=0;
+function client(node) {
+  const notes=new Map();
+  return {
+    noteOn(track,note,{priority=8,velocity=100}={}) {
+      const key=midi(note);
+      if (!Number.isInteger(track)||track<0||track>15||!Number.isInteger(priority)||priority<0||priority>255||
+          !Number.isInteger(velocity)||velocity<0||velocity>127) throw Error('Invalid track, priority or velocity');
+      const id=++serial;
+      notes.set(id,{track,key});
+      node.port.postMessage({on:true,id,track,key,priority,velocity});
+      return id;
+    },
+    noteOff(track,note) {
+      const key=note===undefined ? undefined : midi(note);
+      for (const [id,held] of notes) if (held.track===track && (key===undefined || held.key===key)) {
+        node.port.postMessage({on:false,id});
+        notes.delete(id);
+      }
+    },
+    releaseAll() {
+      for (const id of notes.keys()) node.port.postMessage({on:false,id});
+      notes.clear();
+    }
+  };
+}
+for (let i=1;i<=16;i++) window['CH'+i]=i-1;
+let consoleChip;
+window.useSoundChip=async name=>{
+  if (name!=='mp2k') throw Error('Expected mp2k');
+  const node=await startAudio();
+  return consoleChip ??= client(node);
+};
+const layout='awsedftgyhujk';
+const held=new Map();
+const buttons=[];
+function lift(token) {
+  const press=held.get(token);
+  if (!press) return;
+  held.delete(token);
+  press.chip?.releaseAll();
+  buttons[press.i].classList.toggle('down',[...held.values()].some(v=>v.i===press.i));
+}
+async function press(token,i) {
+  if (held.has(token)) return;
+  const state={i};
+  held.set(token,state);
+  buttons[i].classList.add('down');
+  try {
+    const node=await startAudio();
+    if (held.get(token)!==state) return;
+    state.chip=client(node);
+    state.chip.noteOn(0,60+i);
+  } catch(e) {lift(token); el('status').textContent=e.message;}
+}
+let whites=0;
+for (const [i,k] of [...layout].entries()) {
+  const b=document.createElement('button');
+  const black=names[i%12].endsWith('#');
+  b.className=black?'black':'white';
+  if (black) b.style.left=(whites*12.5)+'%';
+  else whites++;
+  b.textContent=k.toUpperCase();
+  const label=document.createElement('span');
+  label.className='key-note'; label.textContent=noteName(60+i); b.append(label);
+  el('keys').append(b); buttons.push(b);
+  b.onpointerdown=e=>{e.preventDefault(); b.setPointerCapture(e.pointerId); press(e.pointerId,i);};
+  b.onlostpointercapture=e=>lift(e.pointerId);
+  b.onpointerup=b.onpointercancel=e=>lift(e.pointerId);
+}
+window.addEventListener('keydown',e=>{
+  if (e.target.closest('textarea,input,[contenteditable=true]')||e.metaKey||e.ctrlKey||e.altKey) return;
+  const i=layout.indexOf(e.key.toLowerCase());
+  if (i<0 || e.key.length!==1) return;
+  e.preventDefault(); if (!e.repeat) press(e.code,i);
+});
+window.addEventListener('keyup',e=>lift(e.code));
+window.addEventListener('blur',()=>{for (const token of held.keys()) lift(token);});
+let session;
+function stop() {
+  if (session) {session.active=false; session.chip?.releaseAll();}
+  session=null; el('stop').disabled=true; el('status').textContent='Stopped';
+}
+el('stop').onclick=stop;
+el('run').onclick=async()=>{
+  stop();
+  const run=session={active:true};
+  const check=()=>{if (!run.active) throw Error('Stopped');};
+  el('stop').disabled=false; el('status').textContent='Running';
+  try {
+    const node=await startAudio(); check();
+    const chip=run.chip=client(node);
+    const api={noteOn(...args){check();return chip.noteOn(...args);},noteOff(...args){check();chip.noteOff(...args);}};
+    const get=async name=>{check();if(name!=='mp2k')throw Error('Expected mp2k');return api;};
+    const sleep=async seconds=>{await new Promise(resolve=>setTimeout(resolve,seconds*1000));check();};
+    const AsyncFunction=Object.getPrototypeOf(async()=>{}).constructor;
+    await new AsyncFunction('useSoundChip','sleep',el('code').value)(get,sleep);
+    check(); el('status').textContent='Done';
+  } catch(e) {if(run.active) el('status').textContent=e.message;}
+  finally {run.chip?.releaseAll();run.active=false;if(session===run){session=null;el('stop').disabled=true;}}
+};

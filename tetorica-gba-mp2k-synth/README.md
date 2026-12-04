@@ -1,6 +1,18 @@
 # tetorica-gba-mp2k-synth
 
-MP2K の PCM 音源を独立に再現するための実験。現在使えるのは整数ミキサー・ループ付き PCM ボイス・PCM エンベロープと、元ドライバーを実行するオフライン比較試験。新規コードは BSD-3-Clause。実験には利用者がローカルで用意した GSF を使う。本ディレクトリにゲームデータ、SDK、派生した ROM、録音、サードパーティーのミキサー実装は含めない。
+MP2K の PCM 音源を独立に再現するための実験。自作の Reed 音色を鍵盤と JavaScript で演奏できるブラウザー試作と、元ドライバーを実行するオフライン比較試験を収録。新規コードは BSD-3-Clause。実験には利用者がローカルで用意した GSF を使う。本ディレクトリにゲームデータ、SDK、派生した ROM、録音、サードパーティーのミキサー実装は含めない。
+
+## ブラウザーで試す
+
+リポジトリ直下で起動して http://localhost:8056/ を開く。
+
+```sh
+python3 -m http.server 8056 --bind 127.0.0.1 --directory tetorica-gba-mp2k-synth
+```
+
+A〜Kの白鍵、W・E・T・Y・Uの黒鍵で C4〜C5 を演奏できる。画面の鍵盤も利用可能。8個の表示は物理ボイスで、紫は発音中、黄は Release。Code の Run は同じ8声を鍵盤と共有し、Stop はその実行が保持する音を離す。基本 API は `await useSoundChip("mp2k")`、`noteOn(CH1,"C4",{priority:8,velocity:100})`、`noteOff(CH1,"C4")`。CH1〜CH16 は論理トラック。noteOff の音程を省略すると、その入力元がトラックで保持している全音を離す。Code の sleep の単位は秒。
+
+参照構成の内部レート（16777216 / 1254 Hz）で224サンプルずつ状態を更新する。FIFO A/B の後でのみホストのサンプルレートに変換する（ゼロ次ホールド）。GSFや外部音色の読み込みは演奏に不要。`node --test tetorica-gba-mp2k-synth/instrument.test.mjs` でブロック分割と割り当てを検証できる。
 
 ## 比較対象
 
@@ -122,4 +134,4 @@ Klonoa 参照イメージで、固定レートの一定値PCMを異なる veloci
 - 音色側のパンと複数トラックを同時に動かした場合の挙動を測定する。
 - 別の出力レートでのリバーブ遅延長と、演奏中のdepth変更を検証する。
 - 別プレイヤー間の競合、発音後の優先度変更、異なる発音数設定を検証する。
-- 検証済み音源を Tetorica JavaScript API、Keyboard と Files につなぐ。
+- Files から自作 PCM を選んで演奏できるようにする。

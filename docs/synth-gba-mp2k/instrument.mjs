@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import {PcmChannel} from './pcm-channel.mjs';
+import {choosePcmSlot} from './pcm-allocation.mjs';
+import {createLoopVoice, keyFrequency} from './pcm-voice.mjs';
+import {PcmReverb} from './pcm-reverb.mjs';
+
+export const frameLength = 224;
+export const clockHz = 16777216;
+export const fifoDivider = 1254;
+// Original one-cycle reed, with the first byte repeated as physical lookahead.
+const reed = Int8Array.from({length:65}, (_,i) => {
+  const angle = i % 64 * Math.PI / 32;
+  return Math.round(57*Math.sin(angle) + 24*Math.sin(2*angle) + 12*Math.sin(3*angle));
+});
+const sampleRate1024 = Math.round(261.625565 * 64 * 1024);
+
+export class Mp2kInstrument {
+  constructor() {
+    this.slots = Array(8).fill(null);
+    this.events = [];
+    this.remaining = 0;
+    this.reverb = new PcmReverb(64);
+    this.voiceA = new Int8Array(frameLength);
+    this.voiceB = new Int8Array(frameLength);
+  }
+
+  noteOn(id,track,key,priority=8,velocity=100) {
+    this.events.push({on:true,id,track,key,priority,velocity});
+  }
+  noteOff(id) {
+    this.events.push({on:false,id});
+  }
+  advance() {
+    for (const e of this.events) {
+      if (e.on) {
+        const index = choosePcmSlot(this.slots,e.track,e.priority);
+        if (index < 0) continue;
+        const reader = createLoopVoice(reed,0,keyFrequency(sampleRate1024,e.key,60),627);
+        const channel = new PcmChannel(reader,{attack:80,decay:224,sustain:164,release:180},
+          {pan:64,volume:127,velocity:e.velocity});
+        this.slots[index] = {...e,releasing:false,channel};
+      } else {
+        const voice = this.slots.find(slot => slot?.id === e.id);
+        if (voice) {
+          voice.releasing = true;
+          voice.channel.envelope.keyOff();
+        }
+      }
+    }
+    this.events.length = 0;
+    for (const [i,voice] of this.slots.entries()) {
+      if (!voice) continue;
+      voice.channel.advanceFrame();
+      if (voice.channel.envelope.stage === 'idle') this.slots[i] = null;
+    }
+  }
+  // A is right, B is left for this configuration.
+  render(a,b) {
+    if (a.length !== b.length) throw new RangeError('Expected equal FIFO lengths');
+    a.fill(0);
+    b.fill(0);
+    for (let start=0; start<a.length;) {
+      if (!this.remaining) {
+        this.advance();
+        this.remaining = frameLength;
+      }
+      const count = Math.min(this.remaining,a.length-start);
+      const right = this.voiceA.subarray(0,count);
+      const left = this.voiceB.subarray(0,count);
+      for (const voice of this.slots) {
+        if (!voice) continue;
+        voice.channel.renderInto(right,left);
+        for (let i=0;i<count;i++) {
+          a[start+i] += right[i];
+          b[start+i] += left[i];
+        }
+      }
+      start += count;
+      this.remaining -= count;
+    }
+    this.reverb.process(a,b);
+  }
+}

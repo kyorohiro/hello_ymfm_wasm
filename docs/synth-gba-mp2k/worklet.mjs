@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import {Mp2kInstrument,clockHz,fifoDivider} from './instrument.mjs';
+class Mp2kProcessor extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.chip = new Mp2kInstrument();
+    this.phase = 0;
+    this.a = new Int8Array(0);
+    this.b = new Int8Array(0);
+    this.right = this.left = 0;
+    this.nextStatus = 0;
+    this.lastStatus = '';
+    this.port.onmessage = ({data:e}) => {
+      if (e.on) this.chip.noteOn(e.id,e.track,e.key,e.priority,e.velocity);
+      else this.chip.noteOff(e.id);
+    };
+  }
+  process(_,outputs) {
+    const [left,right] = outputs[0];
+    const period = sampleRate * fifoDivider;
+    const count = Math.floor((this.phase + left.length*clockHz)/period);
+    if (this.a.length < count) {
+      this.a = new Int8Array(count);
+      this.b = new Int8Array(count);
+    }
+    this.chip.render(this.a.subarray(0,count),this.b.subarray(0,count));
+    let cursor = 0;
+    for (let i=0;i<left.length;i++) {
+      this.phase += clockHz;
+      while (this.phase >= period) {
+        this.phase -= period;
+        this.right = this.a[cursor]/128;
+        this.left = this.b[cursor++]/128;
+      }
+      left[i] = this.left;
+      right[i] = this.right;
+    }
+    if (currentFrame >= this.nextStatus) {
+      this.nextStatus = currentFrame + sampleRate/40;
+      const state = this.chip.slots.map(v => v ? [v.key,v.channel.envelope.stage] : null);
+      const signature = JSON.stringify(state);
+      if (signature !== this.lastStatus) this.port.postMessage(state);
+      this.lastStatus = signature;
+    }
+    return true;
+  }
+}
+registerProcessor('tetorica-mp2k',Mp2kProcessor);
