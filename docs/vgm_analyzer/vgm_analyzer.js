@@ -58,6 +58,7 @@ import {createOpl3Monitor,applyOpl3Write,describeOpl3Notes} from './ymf262_notes
 import {advanceNesNotes,createNesMonitor,applyNesWrite,describeNesNotes} from './nes_notes.js?v=pokey-vgm-1';
 import {createDefaultTfiPreset, findOperatorFromSlotOffset, cloneTfiPreset, presetSignature, decodeKeyOnChannel, extractTfiPatchesFromVgm} from './tfi_extract.js?v=pokey-vgm-1';
 import {createStoredZipBytes} from './stored_zip.js';
+import {mountPocketDac} from './pocket_dac_monitor.js';
 import {mountPocketMonitor} from './t6w28_monitor.js';
 import {isPocketClock} from './t6w28_playback.js';
 import { arcadePartChannels, dualOpnParts, createPlaybackEngine, selectPlaybackConfiguration, detectPlaybackChipKindFromVgm, detectPlaybackChipKind } from './playback_core.js?v=pokey-vgm-1&mix=console-songs-1';
@@ -782,7 +783,7 @@ function resetDualFmRegisters() {
     }
   }
 }
-const sourceMutes = { psg: false, ssg: false, rhythm: false, adpcmB: false, pcm: false, pwm: false, oki: false, oki6295: false, segapcm: false, msm5205:false };
+const sourceMutes = { t6w28: false, psg: false, ssg: false, rhythm: false, adpcmB: false, pcm: false, pwm: false, oki: false, oki6295: false, segapcm: false, msm5205:false };
 const adpcmAChannelMutes = {ym2608:Array(6).fill(false), ym2610:Array(6).fill(false)};
 const ym3438ChannelMutes = Array(6).fill(false);
 const arcadeChannelMutes = new Map();
@@ -1063,8 +1064,10 @@ function renderMonitorToggles() {
   }
   if (['ym2203','ym2608','ym2610'].includes(currentChipKind)) {
     appendChannelToggles(ssgChannelMutes, 'ssg-channel', ['SSG A','SSG B','SSG C']);
+  } else if (currentChipKind === 't6w28') {
+    appendChannelToggles(psgChannelMutes, 'psg-channel', ['CH1','CH2','CH3','Noise'], 'T6W28');
   } else if (noteishHeader?.psgClock & 0x3fffffff) {
-    appendChannelToggles(psgChannelMutes, 'psg-channel', ['PSG CH1','PSG CH2','PSG CH3','PSG CH4 Noise'], currentChipKind === 't6w28' ? 'T6W28' : 'Sega PSG');
+    appendChannelToggles(psgChannelMutes, 'psg-channel', ['PSG CH1','PSG CH2','PSG CH3','PSG CH4 Noise'], 'Sega PSG');
   }
   if (currentChipKind === 'ym2608' || currentChipKind === 'ym2610') {
     const labels = currentChipKind === 'ym2608' ? rhythmNames : Array.from({length:6}, (_,i) => 'ADPCM-A CH' + (i+1));
@@ -1120,7 +1123,7 @@ function renderMonitorToggles() {
       appendChannelToggles(oki6295VoiceMutes,'oki6295-voice',oki6295VoiceLabels,'OKIM6295');
       continue;
     }
-    append(button,({psg:"Sega PSG",pcm:"RF5C164",pwm:"PWM",oki:"OKIM6258",oki6295:"OKIM6295",msm5205:"MSM5205",segapcm:"Sega PCM"})[source.key]);
+    append(button,({t6w28:"T6W28",psg:"Sega PSG",pcm:"RF5C164",pwm:"PWM",oki:"OKIM6258",oki6295:"OKIM6295",msm5205:"MSM5205",segapcm:"Sega PCM"})[source.key]);
   }
 
   if (CHANNEL_MUTE_CHIPS.includes(currentChipKind)) {
@@ -1284,7 +1287,7 @@ function ensureMonitorToggleHandler() {
 function createChannelMonitorState() {
   // PSG-only / PWM-only inputs share the Genesis renderer, but have no FM channels.
   if (currentChipKind === 'ym2612' && !(noteishHeader.ym2612Clock & 0x3fffffff)) return [];
-  if (["qsound", "pokey", "mixed", "wonderswan", "huc6280", "okim6295", "okim6258", "msx", "y8950", "ymf278b", "ym3526", "ym3812", "ymf262", "segapcm", "nes", "gameboy", "ym2151", "ym2413", "ay8910"].includes(currentChipKind)) return [];
+  if (["t6w28", "qsound", "pokey", "mixed", "wonderswan", "huc6280", "okim6295", "okim6258", "msx", "y8950", "ymf278b", "ym3526", "ym3812", "ymf262", "segapcm", "nes", "gameboy", "ym2151", "ym2413", "ay8910"].includes(currentChipKind)) return [];
   const channelCount = currentChipKind === "ym2203" ? 3 : 6;
   return Array.from({ length: channelCount }, (_, index) => buildMonitorChannel(index));
 }
@@ -2508,6 +2511,7 @@ function toggleSourceMute(kind) {
 }
 
 function allAudibleSourcesMuted() {
+  if(currentChipKind==='t6w28')return sourceMutes.t6w28 || psgChannelMutes.every(Boolean);
   if(currentChipKind==='mixed')return mixedPlaybackParts.length>0 && mixedPlaybackParts.every(p=>sourceMutes[p.id]);
   // ym2151/ym2413/ymf262/ym3526/ym3812 track channel mutes in their own arrays,
   // not channelMonitor (which is empty for these chip kinds); okim6258 standalone
@@ -5324,6 +5328,9 @@ function configureChipMonitorTabs(vgm) {
     const root = document.createElement('section');
     cursorMonitors.push(mountPocketMonitor(root,currentBuffer));
     add('T6W28',root);
+    const dac=document.createElement('section');
+    cursorMonitors.push(mountPocketDac(dac,vgm.header));
+    add('DAC',dac);
   }
   if (kind === 'wonderswan' && has('wonderswan') && !(noteishHeader.wonderswanClock & 0xc0000000)) {
     const root = document.createElement('section');

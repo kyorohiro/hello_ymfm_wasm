@@ -1,3 +1,4 @@
+import {drawPocketWave} from './stereo-scope.js';
 import {createSynthOutputVisualizer} from '../synth/synth_output_visualizer.js';
 import {createSamplePreview} from './sample-preview.js';
 import {attachRegisterTimedClient} from '../js/register_timed_client.js';
@@ -74,7 +75,7 @@ let autoChannels=[0,1,2];
 const active=new Map(), owners=Array(4).fill(null);
 let selected=0, next=0, ctx, ready, node, ports, scopes=[];
 const canvas=document.querySelector('canvas'), pen=canvas.getContext('2d');
-const trace=new Float32Array(512);
+const traces=[new Float32Array(512),new Float32Array(512)];
 const spectrumView=createSynthOutputVisualizer({
   background:'#aaa99a',grid:'#8c8e80',labels:'#363a31',trace:'#272c23'
 });
@@ -140,20 +141,10 @@ function draw(){
     }
     return aboveFloor;
   }
-  const inset=(dedicated?48:22)*devicePixelRatio;
-  for(let side=0;side<2;side++){
-    const mid=h*(side+.5)/2;
-    pen.fillStyle=pen.strokeStyle='#30342e';pen.font='bold '+12*devicePixelRatio+'px monospace';
-    pen.fillText((dedicated?'DAC ':'')+(side?'R':'L'),6*devicePixelRatio,mid);
+  traces.forEach((trace,side)=>{
     if(sources[side])sources[side].getFloatTimeDomainData(trace);else trace.fill(0);
-    pen.beginPath();
-    for(let i=0;i<trace.length;i++){
-      const x=inset+i*(w-inset)/(trace.length-1);
-      const y=mid-trace[i]*h*.7;
-      if(i)pen.lineTo(x,y);else pen.moveTo(x,y);
-    }
-    pen.stroke();
-  }
+  });
+  drawPocketWave(pen,w,h,devicePixelRatio,traces[0],traces[1],dedicated);
 }
 const observer=new ResizeObserver(draw);observer.observe(canvas);
 let mutedVoices=0;

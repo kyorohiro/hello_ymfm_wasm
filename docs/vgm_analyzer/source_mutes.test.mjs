@@ -59,3 +59,12 @@ test("Genesis PSG mute removes PSG mix, keeps FM and continues PSG clock/writes"
   engine.reset(); assert.ok(Math.abs(engine.processFrames(4).left[0]-0.225)<1e-6);
   engine.setPsgMuted(false); assert.equal(engine.processFrames(4).left[0],on);
 });
+
+test('the Pocket group mute is independent of the Genesis PSG group',()=>{
+  const engine={setPsgMuted(value){this.muted=value;}};
+  const mutes={psg:true,t6w28:false};
+  applySourceMutes(engine,'t6w28',mutes);
+  assert.equal(engine.muted,false);
+  applySourceMutes(engine,'ym2612',mutes);
+  assert.equal(engine.muted,true);
+});

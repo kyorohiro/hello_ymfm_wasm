@@ -169,4 +169,5 @@ test('PSG-only Game Gear uses no phantom FM monitor channels',()=>{
  assert.equal(c.createChannelMonitorState().length,0);
  c.noteishHeader.ym2612Clock=7670454;assert.equal(c.createChannelMonitorState().length,6);
  c.currentChipKind='ym2203';c.noteishHeader={ym2203Clock:4000000};assert.equal(c.createChannelMonitorState().length,3);
+ c.currentChipKind='t6w28';c.noteishHeader={psgClock:0xc02ee000};assert.equal(c.createChannelMonitorState().length,0);
 });
