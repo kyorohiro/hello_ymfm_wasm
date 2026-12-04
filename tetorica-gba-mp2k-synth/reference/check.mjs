@@ -1,0 +1,76 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import {createLoopVoice, keyFrequency} from '../pcm-voice.mjs';
+import {wave, loopWave, loopStart, pitchKeys} from './stimulus.mjs';
+import {mixPcm8} from '../pcm-mixer.mjs';
+
+const archive = process.argv[2];
+if (!archive) throw Error('Pass the local Klonoa GSF ZIP path');
+const script = fileURLToPath(new URL('./capture.mjs', import.meta.url));
+function capture(voices,mode) {
+  const run = spawnSync(process.execPath, [script,archive,'01b Title.minigsf','12',String(voices),mode], {encoding:'utf8',maxBuffer:8*1024*1024});
+  assert.equal(run.status,0,run.stderr);
+  const fifo = {A:[],B:[]};
+  for (const line of run.stdout.trimEnd().split('\n')) {
+    const [clock,event,side,value] = line.split(',');
+    if (event === 'W') fifo[side].push({clock,value:Number(value)});
+  }
+  for (const bytes of Object.values(fifo)) assert.equal(bytes.length,6528);
+  return fifo;
+}
+
+for (const voices of [1,2,3]) {
+  const fifo = capture(voices,'fixed');
+  const samples = Array(voices);
+  const gains = {A:Array(voices).fill(125), B:Array(voices).fill(123)};
+  for (const side of ['A','B']) {
+    fifo[side].forEach(({clock,value},index) => {
+      samples.fill(index < 480 ? 0 : wave[(index-480)%wave.length]);
+      const predicted = mixPcm8(samples,gains[side]);
+      assert.equal(predicted,value,`${voices} voices: FIFO ${side} byte ${index}, tick ${clock}, predicted ${predicted}, observed ${value}`);
+    });
+  }
+  console.log(`${voices} voice(s): all 13056 FIFO writes match.`);
+}
+
+// Regression witnesses from the reference. These do not implement the effects.
+for (const mode of ['attack','half','impulse','reverb']) {
+  const fifo = capture(1,mode);
+  for (const side of ['A','B']) {
+    const values = fifo[side].map(event => event.value);
+    const isA = side === 'A';
+    if (mode === 'attack') {
+      const levels = isA ? [7,15,23,31,38,46,54,62] : [7,15,22,30,38,46,53,61];
+      values.forEach((value,i) => assert.equal(value,i<480 ? 0 : levels[Math.min(7,Math.floor((i-480)/224))]));
+    } else if (mode === 'half') {
+      const cycle = isA ? [-40,-1,38,0] : [-39,-1,37,0];
+      assert.deepEqual(values.slice(480,496),Array(4).fill(cycle).flat());
+    } else {
+      const expected = Array(values.length).fill(0);
+      expected[480] = isA ? 62 : 61;
+      if (mode === 'reverb') {
+        for (const [i,level] of [[1824,15],[2048,15],[3168,3],[3392,7],[3616,3],[4736,2],[4960,2],[6304,1]]) expected[i] = level;
+      }
+      assert.deepEqual(values,expected);
+    }
+  }
+  console.log(mode+' reference observation reproduced.');
+}
+
+// Compare the whole capture including initial silence, the attack and wraps.
+for (const [mode,key] of pitchKeys) {
+  const fifo = capture(1,mode);
+  const frequency = keyFrequency(13379*1024,key,60);
+  const next = createLoopVoice(Int8Array.from([...loopWave,99]),loopStart,frequency,627);
+  for (let index = 0; index < fifo.A.length; index++) {
+    const sample = index < 480 ? 0 : next();
+    for (const [side,gain] of [['A',125],['B',123]]) {
+      const event = fifo[side][index];
+      assert.equal(mixPcm8([sample],[gain]),event.value,
+        `Key ${key}, FIFO ${side} byte ${index}, tick ${event.clock}`);
+    }
+  }
+  console.log(`Key ${key} (${frequency} Hz): all 13056 FIFO writes match.`);
+}

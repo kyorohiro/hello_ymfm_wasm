@@ -1,0 +1,8 @@
+# Keep only the project's own reference tooling under version control.
+!/reference/
+/reference/*
+!/reference/build.py
+!/reference/capture.mjs
+!/reference/check.mjs
+!/reference/probe.c
+!/reference/stimulus.mjs

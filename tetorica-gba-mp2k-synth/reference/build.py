@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: BSD-3-Clause
+"""Build a local trace probe from the Analyzer's pinned MIT source archive."""
+from pathlib import Path
+import hashlib
+import subprocess
+import tarfile
+import tempfile
+
+here = Path(__file__).resolve().parent
+root = here.parents[1]
+rev = 'b64903f0fde8104d0796546b96859e9f682311b7'
+archive = root / f'build/nds-2sf/skyemu-{rev}.tar.gz'
+if hashlib.sha256(archive.read_bytes()).hexdigest() != '219841cf0239ad219d7d1d5b4b1d177dfbdd2e82ecf056dc57dfb3a7a4886a7e':
+    raise ValueError('Unexpected SkyEmu archive')
+out = root / 'build/mp2k-reference/fifo-probe'
+out.parent.mkdir(parents=True, exist_ok=True)
+with tempfile.TemporaryDirectory() as tmp:
+    stage = Path(tmp)
+    with tarfile.open(archive) as source:
+        for name in ('gba.h', 'arm7.h', 'shared.h', 'sb_types.h', 'gba_bios.h'):
+            (stage / name).write_bytes(source.extractfile(f'SkyEmu-{rev}/src/{name}').read())
+    header = stage / 'gba.h'
+    text = header.read_text()
+    for anchor, event in [
+        ('gba->audio.fifo[fifo].data[gba->audio.fifo[fifo].write_ptr]= data;', "record_event(gba->rtc.total_clocks_ticked, 'W', fifo, data);"),
+        ('gba->audio.fifo[i].read_ptr=(gba->audio.fifo[i].read_ptr+1)&0x1f;', "record_event(gba->rtc.total_clocks_ticked, 'R', i, gba->audio.fifo[i].data[gba->audio.fifo[i].read_ptr]);"),
+    ]:
+        if text.count(anchor) != 1:
+            raise ValueError('SkyEmu FIFO instrumentation point changed')
+        text = text.replace(anchor, anchor + '\n' + event)
+    header.write_text(text)
+    subprocess.run(['cc', '-std=gnu11', '-O2', '-w', '-fwrapv', '-fno-strict-aliasing', '-I', tmp,
+                    str(here / 'probe.c'), '-lm', '-o', str(out)], check=True)
+print(out)
