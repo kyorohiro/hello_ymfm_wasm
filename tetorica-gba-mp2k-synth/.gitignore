@@ -11,3 +11,5 @@
 !/reference/trace.mjs
 
 !/reference/check-tremolo.mjs
+!/reference/scan-tremolo.mjs
+!/reference/check-square1.mjs

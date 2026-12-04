@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import assert from 'node:assert/strict';
+import {stimulus,titleHash} from './stimulus.mjs';
+import {readFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import {spawn} from 'node:child_process';
+import {createInterface} from 'node:readline';
+import {fileURLToPath} from 'node:url';
+import {basename} from 'node:path';
+import {openMusicArchive} from '../../docs/vgm_analyzer/archive_import.js';
+import {assembleTwoSf} from '../../docs/synth-nitro-ds/2sf_source.js';
+
+const profiles=new Map([
+  ['5c2e4ecd8a6864915976f89b4307c5f87b1d645a8b68792ad37b29816eef71dc','agxe'],
+  ['c69e6d8b142105546ded11df8bf9e8c1946458cf067dfb8a8eddd1e958cd9a4c','baee'],
+  ['f9cc39dc1bb79ced7996381cef078d1e2ed0c55c31e3e58a8c52ab377555aa01','akle'],
+]);
+const probe=fileURLToPath(new URL('../../build/mp2k-reference/fifo-probe',import.meta.url));
+async function scan(rom,profile,frames) {
+  const child=spawn(probe,[String(frames),'scan-song'],{env:{...process.env,MP2K_REFERENCE_PROFILE:profile},stdio:['pipe','pipe','inherit']});
+  const done=new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',resolve);});
+  child.stdin.end(rom);
+  const slots=[],counts={rows:0,unowned:0,target1:0,phaseChanges:0,gainCycles:0,volumeWrites:0,candidates:0};
+  const hits=[];
+  for await (const line of createInterface({input:child.stdout})) {
+    const [frame,i,status,key,wave,hz,env,r,l,owner,velocity,volume,pan,target,mod,phase]=line.split(',').map(Number);
+    counts.rows++;
+    if (volume<0) counts.unowned++;
+    if (target===1) counts.target1++;
+    const id=[status,key,wave,hz,env,owner,velocity,pan,target].join('/');
+    let s=slots[i];
+    if (!s || frame!==s.frame+1 || id!==s.id) {
+      s=slots[i]={id,frame,start:frame,last:r+l,dir:0,turns:0,volume,mod,phase};
+    }
+    if (phase!==s.phase) counts.phaseChanges++;
+    if (volume!==s.volume) s.written=true;
+    if (mod!==s.mod) s.modulated=true;
+    const direction=Math.sign(r+l-s.last);
+    if (direction && s.dir && direction!==s.dir && ++s.turns===3) {
+      counts.gainCycles++;
+      if (s.written) counts.volumeWrites++;
+      if (!s.written && s.modulated && target===1) {
+        counts.candidates++;
+        hits.push({slot:i+1,from:s.start,to:frame,key});
+      }
+    }
+    if (direction) s.dir=direction;
+    Object.assign(s,{last:r+l,frame,volume,mod,phase});
+  }
+  if (await done!==0) throw Error('Probe failed');
+  return {frames,...counts,hits};
+}
+if (!process.argv[2]) throw Error('Pass the GSF ZIP archives');
+for (const path of process.argv.slice(2)) {
+  const members=await openMusicArchive(new File([await readFile(path)],basename(path)),0);
+  const lib=members.find(f=>/\.gsflib$/i.test(f.name));
+  const profile=profiles.get(createHash('sha256').update(Buffer.from(await lib.arrayBuffer())).digest('hex'));
+  if (!profile) throw Error('Unrecognized reference library');
+  const entries=members.map(f=>({path:f.webkitRelativePath,size:f.size,arrayBuffer:()=>f.arrayBuffer()}));
+  for (const e of entries.filter(f=>/\.minigsf$/i.test(f.path))) {
+    const {rom,tags}=await assembleTwoSf(e.path,entries,{gsf:true});
+    if (profile==='akle' && basename(e.path)==='01b Title.minigsf') {
+      const hash=createHash('sha256').update(rom).digest('hex');
+      assert.equal(hash,titleHash);
+      const control=await scan(stimulus(rom,hash,1,'scan-volume-control'),profile,90);
+      assert.equal(control.volumeWrites,1);
+      assert.equal(control.candidates,0);
+    }
+    const time=tags.get('length')?.split(':').reduce((a,b)=>a*60+Number(b),0);
+    if (!(time>0)) throw Error('Missing duration: '+e.path);
+    const frames=Math.ceil(time*16777216/280896);
+    console.log(JSON.stringify({profile,track:basename(e.path),...await scan(rom,profile,frames)}));
+  }
+}

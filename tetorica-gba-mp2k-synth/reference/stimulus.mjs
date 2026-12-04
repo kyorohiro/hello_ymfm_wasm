@@ -44,6 +44,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const second = hash===guiltyHash;
   const ace=hash===aceHash;
   const shortLoop=/^short-loop-(1|2|3)-(67|72|79)(?:-(512|1024|2048|4096|8192|13379))?$/.exec(mode);
+  const square=/^square1-(48|60|72)-([0-3])$/.exec(mode);
   const tremolo=/^tremolo-(0|1)-(0|16)-(0|64)-(95|127)-(17|64|127)$/.exec(mode);
   const lfo=/^lfo-(0|8|16)-(0|4|8)-(0|1|4)(?:-(gap|overlap|repeat))?$/.exec(mode);
   const lookup=/^lookup-(35|36|37|72|79|80|81)-(2|6|12)(-control)?$/.exec(mode);
@@ -68,7 +69,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const split=/^split-(58|59|60|61)$/.exec(mode);
   const fixedHit=/^fixed-hit-(48|60|72)$/.exec(mode);
   const inputKey = lookup ? Number(lookup[1]) : shortLoop ? Number(shortLoop[2]) : sweep ? Number(sweep[1]) : fixedHit ? Number(fixedHit[1]) : split ? Number(split[1]) : kit ? Number(kit[1]) : pitchedKey ? Number(pitchedKey[1]) : pitchKeys.get(mode) ?? (oneShot ? 53 : 60);
-  const pitched = !!tremolo || !!lfo || !!lookup || !!shortLoop || !!sweep || !!pitchedKey || pitchKeys.has(mode) || oneShot || bend || !!kit || !!split;
+  const pitched = mode==='scan-volume-control' || !!tremolo || !!lfo || !!lookup || !!shortLoop || !!sweep || !!pitchedKey || pitchKeys.has(mode) || oneShot || bend || !!kit || !!split;
   const tail = mode.startsWith('tail-');
   const envelope = (!pitchedKey && envelopeWaits.has(mode)) || !!tail;
   const tonePan = /^(direct|drum)-pan-(\d+)$/.exec(mode);
@@ -78,7 +79,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const gain = gainSettings(mode);
   const echo = echoSettings(mode === 'live-reverb' ? 'echo-64-64-127' : mode);
   const denseEcho = mode === 'dense-echo';
-  if (!fixedLoop && !fixedHit && !denseEcho && !echo && !live && !gain && !envelope && !pair && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
+  if (!square && !fixedLoop && !fixedHit && !denseEcho && !echo && !live && !gain && !envelope && !pair && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
   const base = source.length;
   const rom = new Uint8Array(base + (sweep || lookup ? 800 : fixedHit ? 112+2048+1 : denseEcho ? 112 + 2304 + 1 : split ? 576 : drum ? 384 + 63*12 + (pair ? 32 : 0) : 384));
   rom.set(source);
@@ -102,6 +103,17 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   put(36,addr(96));
   rom.set([gain || live ? 37 : mode === 'attack' ? 32 : 255,255,255,128],base+40);
   rom.set([0xbd,0,0xbe,gain?.volume ?? 127,0xbf,echo?.pan ?? gain?.pan ?? 64,0xcf,inputKey,gain?.velocity ?? 127,0xb0,0xb1],base+64);
+  if (mode==='scan-volume-control') {
+    const notes=[0xbd,0,0xbe,96,0xbf,64,0xcf,60,127];
+    for (const volume of [48,96,48,96,48,96]) notes.push(0x82,0xbe,volume);
+    rom.set([...notes,0xb0,0xb1],base+64);
+  }
+  if (square) {
+    rom.set([1,60,0,0],base+32);
+    put(36,Number(square[2]));
+    rom.set([0,0,15,0],base+40);
+    rom.set([0xbd,0,0xbe,127,0xbf,64,0xcf,Number(square[1]),127,0x88,0xce,Number(square[1]),0xb0,0xb1],base+64);
+  }
   if (tremolo) {
     const [target,speed,depth,volume,pan]=tremolo.slice(1).map(Number);
     rom.set([0xbd,0,0xbe,volume,0xbf,pan,0xc5,target,0xc2,speed,0xc4,depth,0xcf,60,127,0xb0,0xb1],base+64);

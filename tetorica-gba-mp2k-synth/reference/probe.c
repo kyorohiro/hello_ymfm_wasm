@@ -17,9 +17,14 @@ static int live_reverb;
 static unsigned track_priorities[3];
 static int tail_volume = -1, tail_length;
 static int master = -1;
-static int trace_modulation;
+static int trace_modulation, scan_song, trace_square;
+static void record_square(uint64_t clock,uint32_t addr,uint8_t data) {
+    if (trace_square && addr>=0x04000060 && addr<=0x04000065)
+        printf("%llu,Q,%u,%u\n",(unsigned long long)clock,addr-0x04000060,data);
+}
 
 static void record_event(uint64_t clock, char op, int fifo, int8_t value) {
+    if (scan_song || trace_square) return;
     if (trace_voice && op == 'W') observe_voice(clock);
     printf("%llu,%c,%c,%d\n", (unsigned long long)clock, op, 'A'+fifo, (int)value);
 }
@@ -160,6 +165,24 @@ static void observe_voice(uint64_t clock) {
     fprintf(stdout,"%llu,E,%u,%u\n",(unsigned long long)clock,ch[0],ch[9]);
 }
 
+// Read original song state once per video frame, including silence between notes.
+static void scan_frame(unsigned frame) {
+    const uint8_t *info=gba.mem.wram1+info_offset;
+    if (memcmp(info,"Smsh",4)) return;
+    for (unsigned i=0;i<info[6] && i<12;i++) {
+        const uint8_t *ch=info+80+64*i;
+        if (!ch[0]) continue;
+        uint32_t hz,owner,wave;
+        memcpy(&hz,ch+32,4); memcpy(&wave,ch+36,4); memcpy(&owner,ch+44,4);
+        const uint8_t *t=NULL;
+        if (owner>=0x03000000 && owner<=0x03008000-80) t=gba.mem.wram1+(owner-0x03000000);
+        if (owner>=0x02000000 && owner<=0x02040000-80) t=gba.mem.wram0+(owner-0x02000000);
+        fprintf(stdout,"%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%d,%d,%d,%d,%d\n",
+                frame,i,ch[0],ch[17],wave,hz,ch[9],ch[2],ch[3],owner,ch[18],
+                t?t[18]:-1,t?t[20]:-1,t?t[24]:-1,t?(int)(int8_t)t[22]:0,t?t[26]:-1);
+    }
+}
+
 int main(int argc, char **argv) {
     const char *profile=getenv("MP2K_REFERENCE_PROFILE");
     if (profile && strcmp(profile,"agxe")==0) {info_offset=0x1650; track_offset=0x890;}
@@ -200,12 +223,24 @@ int main(int argc, char **argv) {
     trace_voice = trace_pitch || tail_volume >= 0 || live_reverb || trace_slots || master >= 0 || (argc == 3 && strcmp(argv[2], "voice") == 0);
     char *end;
     long blocks = strtol(argv[1], &end, 10);
-    if (*end || blocks < 1 || blocks > 4096) return 1;
+    if (*end || blocks < 1 || blocks > ((argc==3 && strcmp(argv[2],"scan-song")==0) ? 60000 : 4096)) return 1;
     size_t capacity = 32u * 1024 * 1024;
     uint8_t *rom = malloc(capacity);
     if (!rom) return 2;
     size_t size = fread(rom, 1, capacity, stdin);
     if (ferror(stdin) || fgetc(stdin) != EOF || !gsf_open(rom, size)) return 2;
+    trace_square=argc==3 && strcmp(argv[2],"square1")==0;
+    scan_song=argc==3 && strcmp(argv[2],"scan-song")==0;
+    if (scan_song) {
+        int16_t drain[4096];
+        for (unsigned f=0;f<(unsigned)blocks;f++) {
+            gba_tick(&emu,&gba,&scratch);
+            scan_frame(f);
+            unsigned count=sb_ring_buffer_size(&emu.audio_ring_buff)/2;
+            if (count>2048 || (count && gsf_render(drain,count,0,NULL,NULL)!=(int)count)) return 3;
+        }
+        return fflush(stdout)!=0;
+    }
     int16_t output[4096];
     for (long block = 0; block < blocks; ++block)
         if (gsf_render(output, 2048, 0, NULL, NULL) != 2048) return 3;
