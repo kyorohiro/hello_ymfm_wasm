@@ -5,7 +5,7 @@
 <link rel="icon" href="./icon.webp" type="image/webp">
 <link rel="stylesheet" href="./synth.css">
 <main>
-<header><h1>Tetorica <strong>GBA MP2K</strong> Synth</h1><details><summary>Setting</summary><label>PCM output rate <select id="output-rate"><option value="224">13.38 kHz</option><option value="352">21.02 kHz</option></select></label></details></header>
+<header><h1>Tetorica <strong>GBA MP2K</strong> Synth</h1><details><summary>Setting</summary><label>PCM output rate <select id="output-rate"><option value="224">13.38 kHz</option><option value="352">21.02 kHz</option></select></label> <label>PCM voices <select id="voice-limit"><option>4</option><option selected>8</option></select></label></details></header>
 <section><h2>PCM voices</h2><div id="voices"></div></section>
 <section><h2>Files</h2>
 <label>Import WAV or preset JSON <input id="import" type="file" multiple accept=".wav,.json"></label>
@@ -18,7 +18,7 @@
 <label>Loop start (sample) <input id="start" type="number" min="0"></label>
 <button id="export">Export preset JSON</button></div></section>
 <section><h2>Keyboard <small id="sample-name">Reed</small></h2><div id="keys"></div></section>
-<section><h2><label for="code">Code</label></h2><label>Example <select id="example"><option value="bass">Stereo bass</option><option value="reverb">Kick · reverb comparison</option></select></label>
+<section><h2><label for="code">Code</label></h2><label>Example <select id="example"><option value="bass">Stereo bass</option><option value="reverb">Kick · reverb comparison</option><option value="voices">Voice priority · 4 vs 8</option></select></label>
 <textarea id="code" spellcheck="false">const pcm = await useSoundChip("mp2k");
 pcm.setPreset(CH2, "/demo-bass.wav.json");
 pcm.setPreset(CH3, "/demo-kick.wav.json");
@@ -38,6 +38,22 @@ for (let step = 0; step &lt; 32; step++) {
   await sleep(0.1);
 }
 pcm.noteOff(CH2);</textarea>
+<template id="voices-code">const pcm = await useSoundChip("mp2k");
+for (const track of [CH1, CH2, CH3]) {
+  pcm.setPreset(track, "/demo-bass.wav.json");
+  pcm.setVolume(track, 90);
+  pcm.setPan(track, 64);
+  pcm.setPitchBend(track, 0);
+}
+pcm.noteOn(CH1, "C2", {priority: 12});
+for (const note of ["E3", "G3", "B3"]) pcm.noteOn(CH3, note, {priority: 8});
+await sleep(0.7);
+pcm.noteOn(CH2, "D4", {priority: 1});  // Only sounds with a free slot.
+await sleep(0.8);
+pcm.noteOff(CH2, "D4");
+pcm.noteOn(CH2, "C4", {priority: 12}); // With four slots, replaces B3.
+await sleep(1);
+for (const track of [CH1, CH2, CH3]) pcm.noteOff(track);</template>
 <template id="reverb-code">const pcm = await useSoundChip("mp2k");
 pcm.setPreset(CH3, "/demo-kick.wav.json");
 pcm.setVolume(CH3, 110);

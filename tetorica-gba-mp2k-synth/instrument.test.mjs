@@ -97,3 +97,19 @@ test('changing only bend width retunes the held track at the driver boundary',()
   assert.deepEqual(changed.slice(0,224),unchanged.slice(0,224));
   assert.notDeepEqual(changed.slice(224),unchanged.slice(224));
 });
+
+test('shrinking the voice pool keeps the first four notes and growing starts with idle slots',()=>{
+  const chip=new Mp2kInstrument();
+  for(let i=0;i<8;i++) chip.noteOn(i,1,55+i);
+  chip.render(new Int8Array(224),new Int8Array(224));
+  const kept=chip.slots.slice(0,4);
+  chip.setVoiceLimit(4);
+  assert.deepEqual(chip.slots,kept);
+  chip.setVoiceLimit(8);
+  assert.deepEqual(chip.slots,[...kept,null,null,null,null]);
+  chip.noteOn(8,1,72);
+  chip.noteOff(4);
+  chip.render(new Int8Array(224),new Int8Array(224));
+  assert.equal(chip.slots[4].id,8);
+  assert.equal(chip.slots[4].releasing,false);
+});

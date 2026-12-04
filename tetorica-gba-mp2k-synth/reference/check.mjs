@@ -306,10 +306,12 @@ for (const [mode,depth,pan,amplitude,offset] of [
 
 // Compare the complete sequence of physical note assignments and the mix,
 // including a rejected request (no new slot and no change in its FIFO bytes).
-for (const name of allocationCases) {
-  const fifo = capture(1,'alloc-'+name);
-  const notes = allocationEvents(name);
-  const slots = Array(8).fill(null);
+const slotCases = [...allocationCases.map(name=>({name,limit:8})),
+  ...['low','equal','high'].map(name=>({name,limit:4}))];
+for (const {name,limit} of slotCases) {
+  const fifo = capture(1,(limit===4?'alloc4-':'alloc-')+name);
+  const notes = allocationEvents(name,limit);
+  const slots = Array(limit).fill(null);
   const assignments = [];
   let right = 0, left = 0;
   for (let i=0; i<fifo.A.length; ++i) {
@@ -326,7 +328,7 @@ for (const name of allocationCases) {
           if (slot < 0) continue;
           slots[slot] = {...event, releasing:false, volumes:pcmVoiceVolumes(127,64,event.velocity),
             env:new PcmEnvelope({attack:255,decay:255,sustain:255,release:128})};
-          assignments.push([8,slot,18,event.key,event.priority,255]);
+          assignments.push([limit,slot,18,event.key,event.priority,255]);
         }
       }
       right = left = 0;
@@ -343,4 +345,4 @@ for (const name of allocationCases) {
   }
   assert.deepEqual(assignments,fifo.slotEvents.filter(row=>row[2]===18),name+' assignments');
 }
-console.log(allocationCases.length+' allocation cases match physical assignments and FIFO A/B.');
+console.log(slotCases.length+' allocation cases match physical assignments and FIFO A/B.');

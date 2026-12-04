@@ -46,6 +46,12 @@ export class Mp2kInstrument {
     }
   }
 
+  setVoiceLimit(limit) {
+    if (limit!==4 && limit!==8) throw new RangeError('Expected 4 or 8 PCM voices');
+    if (limit<this.slots.length) this.slots.length=limit;
+    while (this.slots.length<limit) this.slots.push(null);
+  }
+
   noteOn(id,track,key,priority=8,velocity=100,audition=false) {
     this.events.push({on:true,id,track,key,priority,velocity,sample:(audition ? null : this.trackSamples[track]) ?? this.sample});
   }

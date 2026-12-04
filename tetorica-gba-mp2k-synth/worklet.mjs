@@ -12,6 +12,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
     this.lastStatus = '';
     this.port.onmessage = ({data:e}) => {
       if (e.type === 'sample') this.chip.sample = e.sample;
+      else if (e.type === 'voices') this.chip.setVoiceLimit(e.count);
       else if (e.type === 'rate') {
         const oldDivider=this.chip.mode.divider;
         this.chip.setFrameLength(e.length);

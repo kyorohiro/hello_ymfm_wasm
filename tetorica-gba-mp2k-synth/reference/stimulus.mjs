@@ -39,6 +39,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   if (hash !== titleHash || ![1,2,3].includes(voices)) throw Error('Unsupported stimulus or driver image');
   const alternateRate = mode.startsWith('f352-');
   if (alternateRate) mode = mode.slice(5);
+  if (mode.startsWith('alloc4-')) return installAllocationSong(source,mode.slice(7),4);
   if (mode.startsWith('alloc-')) return installAllocationSong(source,mode.slice(6));
   const oneShot = mode === 'oneshot-short' || mode === 'oneshot-long';
   const rangeTest = ['range-up','range-down','range-wide'].includes(mode);

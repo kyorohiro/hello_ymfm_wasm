@@ -6,10 +6,10 @@ export function trackPriorities(name) {
   if (name === 'late-high') return [8,8,12];
   return [requested, name.startsWith('mixed') ? 2 : 8, 8];
 }
-export function allocationEvents(name) {
+export function allocationEvents(name,limit=8) {
   if (!allocationCases.includes(name)) throw Error('Unknown allocation experiment');
   const events = [];
-  for (let i=0; i<8; ++i) {
+  for (let i=0; i<limit; ++i) {
     const track = name === 'same' || name.startsWith('late') ? 0 : 1 + (i + Number(name.endsWith('reverse') && name !== 'release-reverse')) % 2;
     const priority = trackPriorities(name)[track];
     events.push({frame:i,track,key:48+i,priority,velocity:32+i*10});
@@ -21,18 +21,22 @@ export function allocationEvents(name) {
     events.push({frame:8,track:2,key:name === 'release-reverse' ? 49 : 53,off:true});
     events.push({frame:name === 'free-and-release' ? 16 : 8,track:1,key:50,off:true});
   }
-  const frame = name === 'free-and-release' ? 18 : name === 'quiet' ? 14 : name === 'free' ? 19 : 9;
+  const frame = name === 'free-and-release' ? 18 : name === 'quiet' ? 14 : name === 'free' ? 19 : limit+1;
   events.push({frame,track:name.startsWith('late') ? 2 : 0,key:72,
     priority:trackPriorities(name)[name.startsWith('late') ? 2 : 0],velocity:127});
   return events;
 }
 
-export function installAllocationSong(source,name) {
+export function installAllocationSong(source,name,limit=8) {
   const base = source.length;
   const rom = new Uint8Array(base+384);
   rom.set(source);
   const word = (offset,value) => new DataView(rom.buffer).setUint32(offset,value,true);
   const address = offset => 0x08000000+base+offset;
+  if (limit===4) {
+    if (new DataView(rom.buffer).getUint32(0x4ffac,true)!==0x94f800) throw Error('Unexpected sound mode');
+    word(0x4ffac,0x94f400);
+  }
   word(0x118ae4,address(0));
   rom[base]=3;
   rom[base+3]=128;
@@ -49,7 +53,7 @@ export function installAllocationSong(source,name) {
     word(base+8+4*track,address(offset));
     const bytes=[0xbd,0,0xbe,127,0xbf,64,0x82];
     let frame=0;
-    for (const e of allocationEvents(name).filter(e=>e.track===track)) {
+    for (const e of allocationEvents(name,limit).filter(e=>e.track===track)) {
       if (e.frame>frame) bytes.push(0x80+e.frame-frame);
       frame=e.frame;
       if (e.off) bytes.push(0xce,e.key);

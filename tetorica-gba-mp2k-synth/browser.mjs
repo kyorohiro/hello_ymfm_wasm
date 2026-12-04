@@ -25,6 +25,19 @@ const indicators = Array.from({length:8},(_,i)=>{
   el('voices').append(div);
   return div;
 });
+const voiceSetting=el('voice-limit');
+const voiceMessage=()=>({type:'voices',count:Number(voiceSetting.value)});
+voiceSetting.onchange=()=>{
+  const message=voiceMessage();
+  indicators.forEach((div,i)=>{
+    div.hidden=i>=message.count;
+    if (div.hidden) {
+      div.className='voice';div.lastChild.textContent='—';div.title='Idle';
+    }
+  });
+  el('voices').dataset.count=String(message.count);
+  audioNode?.port.postMessage(message);
+};
 let audio, ready;
 async function startAudio() {
   if (!audio) audio = new AudioContext();
@@ -38,6 +51,7 @@ async function startAudio() {
     });
     audioNode=node;
     node.port.postMessage(rateMessage());
+    node.port.postMessage(voiceMessage());
     node.port.postMessage({type:"sample",sample:files.current()});
     node.connect(audio.destination);
     return node;
@@ -149,7 +163,7 @@ function stop() {
 }
 const example=el('example');
 let selectedExample=example.value;
-const drafts=new Map([['reverb',el('reverb-code').content.textContent.trim()]]);
+const drafts=new Map([['reverb',el('reverb-code').content.textContent.trim()],['voices',el('voices-code').content.textContent.trim()]]);
 example.onchange=()=>{
   if (session) stop();
   drafts.set(selectedExample,el('code').value);
