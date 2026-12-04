@@ -9,6 +9,7 @@ export const frameLength = 224;
 export const clockHz = 16777216;
 export const fifoDivider = 1254;
 const outputModes = new Map([
+  [176,{divider:1596,coefficient:798,shortDelay:1408,longDelay:1584}],
   [224,{divider:fifoDivider,coefficient:627,shortDelay:1344,longDelay:1568}],
   [352,{divider:798,coefficient:399,shortDelay:1056,longDelay:1408}],
 ]);

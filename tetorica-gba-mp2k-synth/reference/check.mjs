@@ -68,6 +68,21 @@ for (const mode of ['high','off-decay','reverb']) {
   assert.deepEqual(b,Int8Array.from(fifo.B,e=>e.value));
   console.log('352 samples/update: '+mode+' matches both FIFOs.');
 }
+// The final interpolation neighbour (99) differs from the loop start (53).
+for (const [mode,key] of pitchKeys) {
+  const fifo = capture(1,'f176-'+mode,12,5120);
+  const chip = new Mp2kInstrument();
+  chip.setFrameLength(176);
+  chip.reverbDepth = 0;
+  chip.sample = {samples:Int8Array.from([...loopWave,99]),rate:13379,rootKey:60,
+    loop:true,loopStart,adsr:{attack:255,decay:255,sustain:255,release:128}};
+  chip.noteOn(1,0,key,8,127);
+  const a = new Int8Array(fifo.A.length), b = new Int8Array(fifo.B.length);
+  chip.render(a.subarray(384),b.subarray(384));
+  assert.deepEqual(a,Int8Array.from(fifo.A,e=>e.value),'176 FIFO A, key '+key);
+  assert.deepEqual(b,Int8Array.from(fifo.B,e=>e.value),'176 FIFO B, key '+key);
+  console.log('176 samples/update: key '+key+' matches both FIFOs, including loop boundaries.');
+}
 // Isolate the shared reverb by feeding its independently captured dry output
 // through the two delays measured at 176 samples per update.
 {
