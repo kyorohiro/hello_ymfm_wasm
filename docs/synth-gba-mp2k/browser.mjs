@@ -15,7 +15,7 @@ const files=setupSamples(message=>{
     showTrack();
   } else if (message.type==='settings') {
     for (const [i,item] of assignments.entries()) {
-      if (item?.path===message.settings.wav) sendPreset(i);
+      if ((item?.path ?? '')===message.settings.wav) sendPreset(i);
     }
   }
   if (message.type==='sample') audioNode?.port.postMessage({type:'inspectWav',wav:message.sample?.wav});
@@ -24,11 +24,11 @@ const files=setupSamples(message=>{
 const el = id => document.getElementById(id);
 function sendPreset(track) {
   const item=assignments[track];
-  if (!audioNode || !item) return;
-  const path=item.path;
-  const sample=path ? files.resolvePreset(/\.wav$/i.test(path) ? path+'.json' : path) : null;
-  if (sample && item.release!==undefined) sample.adsr={...sample.adsr,release:item.release};
-  if (sample && item.playbackRate) sample.playbackRate=item.playbackRate;
+  if (!audioNode) return;
+  const path=item?.path;
+  const sample=path ? files.resolvePreset(/\.wav$/i.test(path) ? path+'.json' : path) : files.reedPreset();
+  if (sample && item?.release!==undefined) sample.adsr={...sample.adsr,release:item.release};
+  if (sample && item?.playbackRate) sample.playbackRate=item.playbackRate;
   audioNode.port.postMessage({type:'trackSample',track,sample});
 }
 function showControls(track) {
@@ -164,7 +164,7 @@ function client(node,audition=false) {
       if (show && selectedTrack<0) followedTrack=track;
       if (track===trackIndex()) inspectTrack();
       else showTrack();
-      node.port.postMessage({type:'trackSample',track,sample:preset});
+      node.port.postMessage({type:'trackSample',track,sample:preset ?? files.reedPreset()});
     },
     noteOn(track,note,{priority=8,velocity=100}={}) {
       const key=midi(note);
@@ -317,7 +317,7 @@ async function setupCassette() {
   const factoryScripts=new Map(drafts);
   const snapshot=()=>{
     drafts.set(selectedExample,el('code').value);
-    return {scripts:Object.fromEntries(drafts),example:selectedExample,selected:files.selected(),
+    return {scripts:Object.fromEntries(drafts),example:selectedExample,selected:files.selected(),reed:files.reedSettings(),
       rate:rateSetting.value,voices:voiceSetting.value,keyboard:el('key-base').value,assignments,selectedTrack,followedTrack};
   };
   function apply(project) {

@@ -43,6 +43,23 @@ async function main() {
       };
     });
     await page.goto('http://127.0.0.1:'+server.address().port+'/synth-gba-mp2k/index.html');
+    const tab=name=>page.locator('#top-tabs [data-panel='+name+']').click();
+    await page.locator('#import:not([disabled])').waitFor();
+    assert.ok(await page.locator('#wave').isVisible());
+    await tab('adsr');
+    assert.ok(await page.locator('#adsr').isVisible());
+    assert.ok(await page.locator('#wave').isHidden());
+    await page.keyboard.down('a');
+    await page.waitForFunction(()=>document.querySelector('#envelope-stage').textContent==='sustain');
+    await page.getByRole('button',{name:'Decrease sustain'}).click();
+    const sustain=Number(await page.getByLabel('sustain',{exact:true}).inputValue());
+    await page.waitForFunction(value=>document.querySelector('#envelope-meter').value===value,sustain);
+    await page.keyboard.up('a');
+    await tab('pcm');
+    assert.ok(await page.locator('#adsr').isHidden());
+    await page.reload(); // Start the FIFO comparison with a fresh reverb buffer.
+    await page.locator('#import:not([disabled])').waitFor();
+    assert.equal(Number(await page.getByLabel('sustain',{exact:true}).inputValue()),sustain);
     const wav=await page.evaluate(async()=>{
       const {demoFiles}=await import('./pcm-demo.mjs');
       return [...new Uint8Array(demoFiles().get('demo-bell.wav'))];
@@ -53,6 +70,7 @@ async function main() {
       '[aria-label="decay"]':'203','[aria-label="sustain"]':'141','[aria-label="release"]':'128'};
     await page.locator('#loop').check();
     for (const [selector,value] of Object.entries(fields)) {
+      if (selector.includes('attack')) await tab('adsr');
       await page.locator(selector).fill(value);await page.locator(selector).press('Tab');
     }
     const code=`const chip=await useSoundChip('mp2k');
@@ -133,8 +151,10 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.locator('#playhead').waitFor({state:'hidden'});
     await page.getByRole('button',{name:sampleName,exact:true}).click();
     await page.locator('#loop').check();
+    await tab('adsr');
     await page.locator('[aria-label="release"]').fill('240');
     await page.locator('[aria-label="release"]').press('Tab');
+    await tab('pcm');
     await page.getByRole('button',{name:sampleName,exact:true}).focus();
     await page.keyboard.down('a');
     await page.locator('#playhead').waitFor({state:'visible'});

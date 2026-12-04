@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {demoFiles} from './pcm-demo.mjs';
+import {reedSource} from './instrument.mjs';
 import {decodeWav} from './pcm-wav.mjs';
 
 import {defaultAdsr} from './pcm-envelope.mjs';
@@ -40,7 +41,10 @@ export function setupSamples(send,trackIndex) {
   const canvas=el('wave'), ctx=canvas.getContext('2d');
   let name='', source=null, db, peaks, savedSession;
   const presetName=wav=>wav+'.json';
-  const settings=()=>library.get(presetName(name));
+  const factoryReed={wav:'',rootKey:60,loop:true,loopStart:0,adsr:defaultAdsr};
+  let reedSettings=factoryReed;
+  const settings=()=>name ? library.get(presetName(name)) : reedSettings;
+  const reedPreset=()=>({...reedSettings,...reedSource});
   let selectedMapping=null;
   const current=()=>selectedMapping ?? (source && {...settings(),...source});
   const controls={};
@@ -76,7 +80,10 @@ export function setupSamples(send,trackIndex) {
     group.append(row,slider);el('adsr').append(group);
   }
   function save(entries) {
-    for (const [path,data] of entries) library.set(path,data);
+    for (const [path,data] of entries) {
+      if (path===':reed') reedSettings=data;
+      else library.set(path,data);
+    }
     if (!db) return;
     const tx=db.transaction('files','readwrite');
     for (const [path,data] of entries) tx.objectStore('files').put(data,path);
@@ -102,16 +109,18 @@ export function setupSamples(send,trackIndex) {
   }
   const waveCache=new WeakMap();
   function select(path,displayOnly=false) {
-    const item=library.get(path);
+    const item=path ? library.get(path) : reedSource;
     selectedMapping=isMapping(item) ? resolvePreset(path) : null;
     const cached=waveCache.get(item);
-    const decoded=item instanceof ArrayBuffer ? cached?.decoded ?? decodeWav(item) : null;
+    const decoded=item instanceof ArrayBuffer ? cached?.decoded ?? decodeWav(item) : path ? null : reedSource;
     showPlayback({position:null});
     name=path; source=decoded;
     el('sample-name').textContent=name || 'Reed';
     el('sample-editor').hidden=!source;
+    el('adsr').parentElement.hidden=!source;
+    el('mapped-envelope').hidden=!!source;
     el('export').hidden=!path;
-    el('copy-preset-js').hidden=!source && !Object.keys(selectedMapping?.keys ?? {}).length;
+    el('copy-preset-js').hidden=!path || (!source && !Object.keys(selectedMapping?.keys ?? {}).length);
     el('preset-js').hidden=true;
     el('preset-js').value='';
     el('kit-keys').hidden=!selectedMapping;
@@ -169,9 +178,10 @@ export function setupSamples(send,trackIndex) {
     const data={...settings(),adsr,playbackRate:el('playback-rate').value,drumPan:el('drum-pan').valueAsNumber,rootKey:Number(el('root').value),loop:el('loop').checked,loopStart:el('start').valueAsNumber,loopEnd:el('end').valueAsNumber};
     if (!valid(data,source.samples.length-1) || !el('root').value || !el('start').value) return;
     el('end').min=data.loopStart+1; el('start').max=data.loopEnd-1;
-    library.set(presetName(name),data);
+    if (name) library.set(presetName(name),data);
+    else reedSettings=data;
     send({type:'settings',settings:data});draw();
-    if (commit) save([[presetName(name),data]]);
+    if (commit) save([[name ? presetName(name) : ':reed',data]]);
   }
   function valid(data,length) {
     if (data.playbackRate!==undefined && !['pitched','fixed'].includes(data.playbackRate)) return false;
@@ -236,7 +246,7 @@ export function setupSamples(send,trackIndex) {
     db=result;
     await new Promise((resolve,reject)=>{
       const req=db.transaction('files').objectStore('files').openCursor();
-      req.onsuccess=()=>{const c=req.result;if (!c) return resolve();if (c.key===':session') savedSession=c.value; else library.set(c.key,c.value);c.continue();};
+      req.onsuccess=()=>{const c=req.result;if (!c) return resolve();if (c.key===':session') savedSession=c.value; else if (c.key===':reed') reedSettings=c.value; else library.set(c.key,c.value);c.continue();};
       req.onerror=()=>reject(req.error);
     });
   }).catch(()=>{status.textContent='Browser storage unavailable. Samples will last for this session.';})
@@ -323,6 +333,8 @@ export function setupSamples(send,trackIndex) {
 
   async function replace(entries,session) {
     validateLibrary(entries,session.selected);
+    const reed=session.reed ?? factoryReed;
+    if (reed.wav!=='' || !valid(reed,reedSource.samples.length-1)) throw Error('Invalid Reed preset');
     for (const item of session.assignments ?? []) {
       if (item?.path && !(entries.get(item.path) instanceof ArrayBuffer) && !isMapping(entries.get(item.path)))
         throw Error('Missing assigned instrument: '+item.path);
@@ -332,8 +344,9 @@ export function setupSamples(send,trackIndex) {
       tx.oncomplete=resolve; tx.onabort=()=>reject(tx.error);
       store.clear();
       for (const [path,data] of entries) store.put(data,path);
-      store.put(session,':session');
+      store.put(session,':session');store.put(reed,':reed');
     });
+    reedSettings=reed;
     library.clear();
     for (const [path,data] of entries) library.set(path,data);
     select(session.selected);
@@ -349,7 +362,7 @@ export function setupSamples(send,trackIndex) {
     el('envelope-meter').value=value;
     el('envelope-value').textContent=value;
   }
-  return {current,resolvePreset,ready,replace,select,showPlayback,
+  return {current,reedPreset,reedSettings:()=>reedSettings,resolvePreset,ready,replace,select,showPlayback,
     entries:()=>library.entries(),selected:()=>name,session:()=>savedSession};
 
 }

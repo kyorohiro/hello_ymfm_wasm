@@ -20,6 +20,8 @@ const reed = Int8Array.from({length:65}, (_,i) => {
 });
 const sampleRate1024 = Math.round(261.625565 * 64 * 1024);
 
+export const reedSource={samples:reed,rate:sampleRate1024/1024};
+
 export class Mp2kInstrument {
   constructor({trackPresetsOnly=false}={}) {
     this.trackPresetsOnly=trackPresetsOnly;

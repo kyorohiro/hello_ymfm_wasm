@@ -16,11 +16,10 @@ export function setupWorkspace(chooseTrack) {
     el('synth-mode').setAttribute('aria-pressed',!codeMode);
     el('code-mode').setAttribute('aria-pressed',codeMode);
     const editing=codeMode ? single : editor;
-    for (const id of ['pcm','group','keyboard','code']) {
-      const visible=id===editing || (id==='pcm' && editing==='adsr') || (!codeMode && id===performance);
+    for (const id of ['pcm','adsr','group','keyboard','code']) {
+      const visible=id===editing || (!codeMode && id===performance);
       el(id+'-panel').hidden=!visible;
     }
-    el('pcm-panel').classList.toggle('adsr-only',editing==='adsr');
     el('bottom-tabs').hidden=codeMode;
     if (codeMode) tabBar(el('top-tabs'),['code','pcm','adsr','group','keyboard'],single,id=>single=id);
     else {

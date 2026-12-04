@@ -93,7 +93,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       this.nextPosition = currentFrame + sampleRate/20;
       const wav=this.inspectWav;
       let newest;
-      if (wav) for (const voice of this.chip.slots) {
+      if (typeof wav==='string') for (const voice of this.chip.slots) {
         if (voice && voice.track===this.inspectTrack && voice.sample?.wav===wav && (!newest || voice.order>newest.order)) newest=voice;
       }
       if (newest || this.positionVisible) {
@@ -109,7 +109,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
         this.followOrder=this.chip.attackOrder;
         if (this.chip.lastTrack!==undefined) this.port.postMessage({type:'followTrack',track:this.chip.lastTrack});
       }
-      const state = this.chip.slots.map(v => v ? [v.key,v.channel.envelope.stage,v.track,v.sample?.wav ?? 'Reed'] : null);
+      const state = this.chip.slots.map(v => v ? [v.key,v.channel.envelope.stage,v.track,v.sample?.wav || 'Reed'] : null);
       const signature = JSON.stringify(state);
       if (signature !== this.lastStatus) this.port.postMessage(state);
       this.lastStatus = signature;

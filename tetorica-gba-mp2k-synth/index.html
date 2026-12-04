@@ -17,10 +17,6 @@
 <div id="sample-editor" hidden>
 <div class="wave-view"><canvas id="wave" width="900" height="100" aria-label="Sample waveform and draggable loop boundaries"></canvas><span id="playhead" aria-hidden="true" hidden></span></div>
 <small>Drag the start or end of the loop on the waveform.</small>
-<div class="envelope-row"><div id="adsr" aria-label="Amplitude envelope" role="group"></div>
-<div class="envelope-readout"><span id="envelope-stage">idle</span>
-<meter id="envelope-meter" aria-label="Envelope level" min="0" max="255" value="0"></meter>
-<span id="envelope-value">0</span><span id="voice-rate"></span></div></div>
 <label>Drum pan <input id="drum-pan" type="range" min="0" max="127" value="64"></label> <output id="drum-pan-value" for="drum-pan">64</output>
 <label>Playback rate <select id="playback-rate"><option value="pitched">Pitched</option><option value="fixed">Fixed</option></select></label>
 <label>Root key (MIDI) <input id="root" type="number" min="0" max="127"></label>
@@ -30,6 +26,12 @@
 </div><div class="preset-actions"><button id="export" hidden>Export preset JSON</button>
 <button id="copy-preset-js" hidden>Copy preset JS</button></div>
 <textarea id="preset-js" readonly hidden aria-label="Preset JavaScript to copy" rows="5"></textarea></section>
+<section id="adsr-panel" hidden><h2>Amplitude envelope</h2><p id="mapped-envelope" hidden>Select a mapped WAV in Files to edit its envelope.</p>
+<div class="envelope-row"><div id="adsr" aria-label="Amplitude envelope" role="group"></div>
+<div class="envelope-readout"><span id="envelope-stage">idle</span>
+<meter id="envelope-meter" aria-label="Envelope level" min="0" max="255" value="0"></meter>
+<span id="envelope-value">0</span><span id="voice-rate"></span></div></div>
+</section>
 <section id="group-panel" hidden><h2>Voice Group</h2><p id="kit-keys" hidden></p><div id="assignments"></div></section>
 <nav id="bottom-tabs" aria-label="Performance"></nav>
 <section id="keyboard-panel"><label>Keyboard range <select id="key-base"><option value="48">C3–C4</option><option selected value="60">C4–C5</option></select></label><div id="keys"></div></section>
