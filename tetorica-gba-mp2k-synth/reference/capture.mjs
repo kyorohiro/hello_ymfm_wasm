@@ -22,7 +22,7 @@ const input = voices ? (await import('./stimulus.mjs')).stimulus(rom,hash,Number
 const probe = fileURLToPath(new URL('../../build/mp2k-reference/fifo-probe', import.meta.url));
 const args = [blocks];
 if (mode?.startsWith('alloc-')) args.push('slots',trackPriorities(mode.slice(6)).join(','));
-if (envelopeWaits.has(mode)) args.push('voice');
+if (envelopeWaits.has(mode) || mode?.startsWith('oneshot-')) args.push('voice');
 const gain = voices && gainSettings(mode);
 if (mode === 'live-gain') args.push('gain','15');
 if (gain) args.push('gain',String(gain.master));

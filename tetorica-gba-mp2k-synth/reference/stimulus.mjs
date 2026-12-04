@@ -29,7 +29,8 @@ function echoSettings(mode) {
 export function stimulus(source, hash, voices, mode = 'fixed') {
   if (hash !== titleHash || ![1,2,3].includes(voices)) throw Error('Unsupported stimulus or driver image');
   if (mode.startsWith('alloc-')) return installAllocationSong(source,mode.slice(6));
-  const pitched = pitchKeys.has(mode);
+  const oneShot = mode === 'oneshot-short' || mode === 'oneshot-long';
+  const pitched = pitchKeys.has(mode) || oneShot;
   const envelope = envelopeWaits.has(mode);
   const live = mode === 'live-gain';
   const gain = gainSettings(mode);
@@ -52,7 +53,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   rom.set([pitched || mode === 'half' ? 0 : 8,60,0,0],base+32); // Fixed-rate sample.
   put(36,addr(96));
   rom.set([gain || live ? 37 : mode === 'attack' ? 32 : 255,255,255,128],base+40);
-  rom.set([0xbd,0,0xbe,gain?.volume ?? 127,0xbf,echo?.pan ?? gain?.pan ?? 64,0xcf,pitchKeys.get(mode) ?? 60,gain?.velocity ?? 127,0xb0,0xb1],base+64);
+  rom.set([0xbd,0,0xbe,gain?.volume ?? 127,0xbf,echo?.pan ?? gain?.pan ?? 64,0xcf,pitchKeys.get(mode) ?? (oneShot ? 53 : 60),gain?.velocity ?? 127,0xb0,0xb1],base+64);
   if (live) {
     // One tied note. Edit volume in attack, then pan at sustain. Mute and
     // restore with two controls in the same tick while the sample keeps looping.
@@ -65,11 +66,12 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     if (wait !== null) rom.set([0x80+wait,0xce,60,0xb0,0xb1],base+73);
   }
   const impulse = denseEcho || echo || mode === 'impulse' || mode === 'reverb';
-  rom[base+99]=impulse ? 0 : 0x40;
+  rom[base+99]=impulse || oneShot ? 0 : 0x40;
   put(100,13379*(mode === 'half' ? 512 : 1024));
   put(104,pitched ? loopStart : 0);
 
   const data = denseEcho ? Array.from({length:2304}, (_,i) => wave[i % 256])
+    : mode === 'oneshot-long' ? Array.from({length:250}, (_,i) => loopWave[i % loopWave.length])
     : pitched ? loopWave : impulse ? wave.map((_,i) => i === (echo?.offset ?? 0) ? (echo?.amplitude ?? 127) : 0)
     : gain || envelope || mode === 'attack' ? wave.map(() => 127)
     : mode === 'half' ? wave.map((_,i) => i%2 ? 80 : -80) : wave;

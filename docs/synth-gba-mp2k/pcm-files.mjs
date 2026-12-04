@@ -1,0 +1,133 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import {decodeWav} from './pcm-wav.mjs';
+
+function openLibrary() {
+  return new Promise((resolve,reject)=>{
+    const request=indexedDB.open('tetorica-gba-mp2k-files',1);
+    request.onupgradeneeded=()=>request.result.createObjectStore('files');
+    request.onsuccess=()=>resolve(request.result);
+    request.onerror=()=>reject(request.error);
+  });
+}
+
+export function setupSamples(send) {
+  const el=id=>document.getElementById(id);
+  const library=new Map();
+  const status=el('file-status');
+  const canvas=el('wave'), ctx=canvas.getContext('2d');
+  let name='', source=null, db, peaks;
+  const presetName=wav=>wav+'.json';
+  const settings=()=>library.get(presetName(name));
+  const current=()=>source && {...source,...settings()};
+  function save(entries) {
+    for (const [path,data] of entries) library.set(path,data);
+    if (!db) return;
+    const tx=db.transaction('files','readwrite');
+    for (const [path,data] of entries) tx.objectStore('files').put(data,path);
+    tx.onabort=()=>{status.textContent='Browser storage failed. Export your preset before closing.';};
+  }
+  function draw() {
+    const width=canvas.width,height=canvas.height;
+    ctx.clearRect(0,0,width,height);
+    ctx.strokeStyle='#b5e0db';ctx.beginPath();
+    for (let x=0;x<width;x++) {
+      ctx.moveTo(x,height/2-peaks[x*2+1]*height/256);
+      ctx.lineTo(x,height/2-peaks[x*2]*height/256+1);
+    }
+    ctx.stroke();
+    if (settings().loop) {
+      const x=settings().loopStart/(source.samples.length-1)*width;
+      ctx.fillStyle='#ffb978';ctx.fillRect(Math.min(width-2,x),0,2,height);
+    }
+  }
+  function select(path) {
+    const decoded=path ? decodeWav(library.get(path)) : null;
+    name=path; source=decoded;
+    el('sample-name').textContent=name || 'Reed';
+    el('sample-editor').hidden=!source;
+    if (source) {
+      const length=source.samples.length-1;
+      const width=canvas.width;
+      peaks=new Int8Array(width*2);
+      for (let x=0;x<width;x++) {
+        const from=Math.floor(x*length/width),end=Math.max(from+1,Math.floor((x+1)*length/width));
+        let min=127,max=-128;
+        for (let i=from;i<end;i++) {min=Math.min(min,source.samples[i]);max=Math.max(max,source.samples[i]);}
+        peaks.set([min,max],x*2);
+      }
+      el('root').value=settings().rootKey; el('loop').checked=settings().loop;
+      el('start').max=length-1; el('start').value=settings().loopStart;
+      draw();
+    }
+    send({type:'sample',sample:current()});
+    const files=el('files');files.replaceChildren();
+    for (const wav of ['',...[...library.keys()].filter(n=>/\.wav$/i.test(n)).sort()]) {
+      for (const path of wav ? [wav,presetName(wav)] : ['Reed']) {
+        const b=document.createElement('button');b.textContent=path;b.setAttribute('aria-pressed',String(name===wav));
+        b.onclick=()=>select(wav);files.append(b);
+      }
+    }
+  }
+  function edit(commit=true) {
+    if (!source) return;
+    const data={...settings(),rootKey:Number(el('root').value),loop:el('loop').checked,loopStart:Number(el('start').value)};
+    if (!valid(data,source.samples.length-1) || !el('root').value || !el('start').value) return;
+    library.set(presetName(name),data);
+    send({type:'settings',settings:data});draw();
+    if (commit) save([[presetName(name),data]]);
+  }
+  function valid(data,length) {
+    return Number.isInteger(data.rootKey) && data.rootKey>=0 && data.rootKey<=127 && typeof data.loop==='boolean' &&
+      Number.isInteger(data.loopStart) && data.loopStart>=0 && data.loopStart<length;
+  }
+  for (const id of ['root','loop','start']) el(id).onchange=()=>edit();
+  function move(e) {
+    const rect=canvas.getBoundingClientRect();
+    const length=source.samples.length-1;
+    el('start').value=Math.max(0,Math.min(length-1,Math.floor((e.clientX-rect.left)/rect.width*length)));
+    el('loop').checked=true; edit(false);
+  }
+  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);move(e);};
+  canvas.onpointermove=e=>{if (canvas.hasPointerCapture(e.pointerId)) move(e);};
+  canvas.onlostpointercapture=()=>edit();
+  el('export').onclick=()=>{
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(settings(),null,2)+'\n'],{type:'application/json'}));
+    a.download=presetName(name);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  };
+  const input=el('import');
+  input.disabled=true;
+  openLibrary().then(async result=>{
+    db=result;
+    await new Promise((resolve,reject)=>{
+      const req=db.transaction('files').objectStore('files').openCursor();
+      req.onsuccess=()=>{const c=req.result;if (!c) return resolve();library.set(c.key,c.value);c.continue();};
+      req.onerror=()=>reject(req.error);
+    });
+  }).catch(()=>{status.textContent='Browser storage unavailable. Samples will last for this session.';})
+    .finally(()=>{select('');input.disabled=false;});
+  input.onchange=async()=>{
+    const files=[...input.files];input.value='';input.disabled=true;
+    const pending=new Map();
+    let selected='';
+    try {
+      for (const file of files.filter(f=>/\.wav$/i.test(f.name))) {
+        const buffer=await file.arrayBuffer();decodeWav(buffer);
+        pending.set(file.name,buffer);
+        pending.set(presetName(file.name),{version:1,wav:file.name,rootKey:60,loop:false,loopStart:0});
+        selected ||= file.name;
+      }
+      for (const file of files.filter(f=>/\.json$/i.test(f.name))) {
+        const data=JSON.parse(await file.text());
+        const buffer=pending.get(data.wav) ?? library.get(data.wav);
+        if (data.version!==1 || !(buffer instanceof ArrayBuffer) || !valid(data,decodeWav(buffer).samples.length-1))
+          throw Error('Preset needs its matching WAV and valid root key / loop settings');
+        pending.set(presetName(data.wav),data);selected=data.wav;
+      }
+      if (!selected) throw Error('Choose a WAV or its preset JSON');
+      save(pending);select(selected);status.textContent='';
+    } catch(e) {status.textContent=e.message;}
+    finally {input.disabled=false;}
+  };
+  return current;
+}

@@ -7,7 +7,16 @@
 <main>
 <header><h1>Tetorica <strong>GBA MP2K</strong> Synth</h1><span>PCM · 13.38 kHz</span></header>
 <section><h2>PCM voices</h2><div id="voices"></div></section>
-<section><h2>Keyboard <small>Reed</small></h2><div id="keys"></div></section>
+<section><h2>Files</h2>
+<label>Import WAV or preset JSON <input id="import" type="file" multiple accept=".wav,.json"></label>
+<div id="files"></div><output id="file-status" aria-live="polite"></output>
+<div id="sample-editor" hidden>
+<canvas id="wave" width="900" height="100" aria-label="Sample waveform and loop start"></canvas>
+<label>Root key (MIDI) <input id="root" type="number" min="0" max="127"></label>
+<label><input id="loop" type="checkbox"> Loop</label>
+<label>Loop start (sample) <input id="start" type="number" min="0"></label>
+<button id="export">Export preset JSON</button></div></section>
+<section><h2>Keyboard <small id="sample-name">Reed</small></h2><div id="keys"></div></section>
 <section><h2><label for="code">Code</label></h2><textarea id="code" spellcheck="false">const pcm = await useSoundChip("mp2k");
 for (const note of ["C4", "E4", "G4", "B4"]) {
   pcm.noteOn(CH1, note);

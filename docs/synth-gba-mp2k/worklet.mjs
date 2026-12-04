@@ -11,7 +11,9 @@ class Mp2kProcessor extends AudioWorkletProcessor {
     this.nextStatus = 0;
     this.lastStatus = '';
     this.port.onmessage = ({data:e}) => {
-      if (e.on) this.chip.noteOn(e.id,e.track,e.key,e.priority,e.velocity);
+      if (e.type === 'sample') this.chip.sample = e.sample;
+      else if (e.type === 'settings' && this.chip.sample) Object.assign(this.chip.sample,e.settings);
+      else if (e.on) this.chip.noteOn(e.id,e.track,e.key,e.priority,e.velocity);
       else this.chip.noteOff(e.id);
     };
   }

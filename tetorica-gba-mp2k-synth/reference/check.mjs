@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {createLoopVoice, keyFrequency} from '../pcm-voice.mjs';
+import {createSampleVoice, createLoopVoice, keyFrequency} from '../pcm-voice.mjs';
 import {wave, loopWave, loopStart, pitchKeys, envelopeWaits} from './stimulus.mjs';
 import {mixPcm8} from '../pcm-mixer.mjs';
 
@@ -72,6 +72,19 @@ for (const mode of ['attack','half','impulse','reverb']) {
     }
   }
   console.log(mode+' reference observation reproduced.');
+}
+
+for (const length of [7,250]) {
+  const fifo = capture(1,length === 7 ? 'oneshot-short' : 'oneshot-long');
+  const bytes = Int8Array.from({length:length+1}, (_,i) => i === length ? 99 : loopWave[i % loopWave.length]);
+  const next = createSampleVoice(bytes,null,keyFrequency(13379*1024,53,60),627);
+  for (let i=0;i<fifo.A.length;i++) {
+    const sample = i < 480 ? 0 : next();
+    assert.equal((sample*centerGains.right)>>8,fifo.A[i].value,'one-shot A byte '+i);
+    assert.equal((sample*centerGains.left)>>8,fifo.B[i].value,'one-shot B byte '+i);
+  }
+  assert.deepEqual(fifo.state.map(e=>e.status),length === 7 ? [0,0] : [0,2,0]);
+  assert.ok(next.finished);
 }
 
 // Compare the whole capture including initial silence, the attack and wraps.

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {PcmChannel} from './pcm-channel.mjs';
 import {choosePcmSlot} from './pcm-allocation.mjs';
-import {createLoopVoice, keyFrequency} from './pcm-voice.mjs';
+import {createSampleVoice, keyFrequency} from './pcm-voice.mjs';
 import {PcmReverb} from './pcm-reverb.mjs';
 
 export const frameLength = 224;
@@ -16,6 +16,7 @@ const sampleRate1024 = Math.round(261.625565 * 64 * 1024);
 
 export class Mp2kInstrument {
   constructor() {
+    this.sample = null;
     this.slots = Array(8).fill(null);
     this.events = [];
     this.remaining = 0;
@@ -25,7 +26,7 @@ export class Mp2kInstrument {
   }
 
   noteOn(id,track,key,priority=8,velocity=100) {
-    this.events.push({on:true,id,track,key,priority,velocity});
+    this.events.push({on:true,id,track,key,priority,velocity,sample:this.sample});
   }
   noteOff(id) {
     this.events.push({on:false,id});
@@ -35,7 +36,10 @@ export class Mp2kInstrument {
       if (e.on) {
         const index = choosePcmSlot(this.slots,e.track,e.priority);
         if (index < 0) continue;
-        const reader = createLoopVoice(reed,0,keyFrequency(sampleRate1024,e.key,60),627);
+        const source = e.sample;
+        const reader = source
+          ? createSampleVoice(source.samples,source.loop ? source.loopStart : null,keyFrequency(source.rate*1024,e.key,source.rootKey),627)
+          : createSampleVoice(reed,0,keyFrequency(sampleRate1024,e.key,60),627);
         const channel = new PcmChannel(reader,{attack:80,decay:224,sustain:164,release:180},
           {pan:64,volume:127,velocity:e.velocity});
         this.slots[index] = {...e,releasing:false,channel};
@@ -67,9 +71,11 @@ export class Mp2kInstrument {
       const count = Math.min(this.remaining,a.length-start);
       const right = this.voiceA.subarray(0,count);
       const left = this.voiceB.subarray(0,count);
-      for (const voice of this.slots) {
+      for (let slot=0;slot<this.slots.length;slot++) {
+        const voice=this.slots[slot];
         if (!voice) continue;
         voice.channel.renderInto(right,left);
+        if (voice.channel.readSample.finished) this.slots[slot]=null;
         for (let i=0;i<count;i++) {
           a[start+i] += right[i];
           b[start+i] += left[i];

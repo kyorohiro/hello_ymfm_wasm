@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {setupSamples} from './pcm-files.mjs';
+let audioNode;
+const currentSample=setupSamples(message=>audioNode?.port.postMessage(message));
 const el = id => document.getElementById(id);
 const names = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 function noteName(n) { return names[n%12]+(Math.floor(n/12)-1); }
@@ -30,6 +33,8 @@ async function startAudio() {
       indicators[i].lastChild.textContent=voice ? noteName(voice[0]) : '—';
       indicators[i].title=voice?.[1] ?? 'Idle';
     });
+    audioNode=node;
+    node.port.postMessage({type:"sample",sample:currentSample()});
     node.connect(audio.destination);
     return node;
   }).catch(error=>{ready=null; throw error;});
@@ -107,7 +112,7 @@ for (const [i,k] of [...layout].entries()) {
   b.onpointerup=b.onpointercancel=e=>lift(e.pointerId);
 }
 window.addEventListener('keydown',e=>{
-  if (e.target.closest('textarea,input,[contenteditable=true]')||e.metaKey||e.ctrlKey||e.altKey) return;
+  if (e.target.closest('textarea,input[type=number],[contenteditable=true]')||e.metaKey||e.ctrlKey||e.altKey) return;
   const i=layout.indexOf(e.key.toLowerCase());
   if (i<0 || e.key.length!==1) return;
   e.preventDefault(); if (!e.repeat) press(e.code,i);
