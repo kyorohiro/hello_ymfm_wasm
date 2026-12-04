@@ -109,9 +109,10 @@ for (const [mode,key] of pitchKeys) {
   console.log('176 samples/update: both reverb taps and all 53536 wet FIFO bytes match.');
 }
 // Fixed one-shot with BENDR 12 and opposite bends while the note is held.
-for (const length of [224,352]) {
+for (const [length,start,total] of [[176,384,5120],[224,480,6528],[352,736,10240]]) {
+  const prefix = length === 224 ? '' : 'f'+length+'-';
   for (const key of [48,60,72]) {
-    const fifo=capture(1,(length===352 ? 'f352-' : '')+'fixed-hit-'+key);
+    const fifo=capture(1,prefix+'fixed-hit-'+key,12,total);
     const chip=new Mp2kInstrument();
     chip.setFrameLength(length);
     chip.reverbDepth=0;
@@ -121,7 +122,6 @@ for (const length of [224,352]) {
     chip.trackControls[0].bendRange=12;
     chip.noteOn(1,0,key,8,127);
     const a=new Int8Array(fifo.A.length),b=new Int8Array(a.length);
-    const start=length===352 ? 736 : 480;
     let pos=start;
     for (const bend of [63,-64]) {
       const end=pos+2*length;
@@ -132,11 +132,13 @@ for (const length of [224,352]) {
     chip.render(a.subarray(pos),b.subarray(pos));
     assert.deepEqual(a,Int8Array.from(fifo.A,e=>e.value));
     assert.deepEqual(b,Int8Array.from(fifo.B,e=>e.value));
-    assert.notEqual(a[start+2047],0);
-    assert.ok(a.subarray(start+2048).every(x=>x===0));
+    for (const [output,gain] of [[a,centerGains.right],[b,centerGains.left]]) {
+      for (let i=0;i<2048;i++) assert.equal(output[start+i],samples[i]*gain >> 8);
+      assert.ok(output.subarray(start+2048).every(x=>x===0));
+    }
   }
 }
-console.log('Fixed-rate one-shot: three keys and two mixer rates match both FIFOs through bend and sample end.');
+console.log('Fixed-rate one-shot: three keys and three mixer rates match both FIFOs through bend and sample end.');
 
 for (const voices of [1,2,3]) {
   const fifo = capture(voices,'fixed');
