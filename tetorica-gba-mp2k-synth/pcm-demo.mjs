@@ -30,7 +30,11 @@ export function demoFiles() {
   }));
   for (const name of [bass,kick,tick]) {
     files.set(name+'.json',{version:1,wav:name,rootKey:name===bass?36:60,
-      loop:name===bass,loopStart:0,adsr:{attack:255,decay:255,sustain:255,release:160}});
+      loop:name===bass,loopStart:0,drumPan:name===tick ? 84 : 64,adsr:{attack:255,decay:255,sustain:255,release:160}});
   }
+  files.set('demo-kit.json',{version:1,type:'drum-kit',keys:{
+    60:{preset:'/demo-kick.wav.json',playKey:60},
+    62:{preset:'/demo-metal-tick.wav.json',playKey:60}
+  }});
   return files;
 }

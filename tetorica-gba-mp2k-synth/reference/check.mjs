@@ -134,6 +134,21 @@ for (const [mode,key] of pitchKeys) {
   console.log(`Key ${key} (${frequency} Hz): all 13056 FIFO writes match.`);
 }
 
+for (const [key,secondKey] of [[60,60],[62,60],[62,67]]) {
+  const fifo=capture(1,'kit-'+key+'-'+secondKey);
+  const sample={samples:Int8Array.from([...loopWave,99]),rate:13379,rootKey:60,loop:true,loopStart,
+    adsr:{attack:255,decay:255,sustain:255,release:128}};
+  const chip=new Mp2kInstrument();
+  chip.reverbDepth=0;
+  chip.trackSamples[0]={keys:{60:{sample,playKey:60},62:{sample,playKey:secondKey}}};
+  chip.noteOn(1,0,key,8,127);
+  const a=new Int8Array(fifo.A.length), b=new Int8Array(a.length);
+  chip.render(a.subarray(480),b.subarray(480));
+  assert.deepEqual(a,Int8Array.from(fifo.A,e=>e.value));
+  assert.deepEqual(b,Int8Array.from(fifo.B,e=>e.value));
+}
+console.log('Three drum input/play-key combinations match both FIFOs.');
+
 // One tied note, retuned every two driver updates without resetting phase.
 for (const mode of ['bend','range-up','range-down','range-wide']) {
   const fifo = capture(1,mode);

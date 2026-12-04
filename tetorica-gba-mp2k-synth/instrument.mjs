@@ -42,7 +42,7 @@ export class Mp2kInstrument {
     this.voiceA=new Int8Array(length);
     this.voiceB=new Int8Array(length);
     for (const voice of this.slots) {
-      if (voice) voice.channel.readSample.setFrequency(keyFrequency(voice.rate,voice.key,voice.root,voice.bend,voice.bendRange),mode.coefficient);
+      if (voice) voice.channel.readSample.setFrequency(keyFrequency(voice.rate,voice.playKey,voice.root,voice.bend,voice.bendRange),mode.coefficient);
     }
   }
 
@@ -53,7 +53,10 @@ export class Mp2kInstrument {
   }
 
   noteOn(id,track,key,priority=8,velocity=100,audition=false) {
-    this.events.push({on:true,id,track,key,priority,velocity,sample:(audition ? null : this.trackSamples[track]) ?? this.sample});
+    const preset=(audition ? null : this.trackSamples[track]) ?? this.sample;
+    const child=preset?.keys?.[key];
+    if (preset?.keys && !child) return;
+    this.events.push({on:true,id,track,key,priority,velocity,sample:child?.sample ?? preset,playKey:child?.playKey ?? key});
   }
   noteOff(id) {
     this.events.push({on:false,id});
@@ -69,7 +72,7 @@ export class Mp2kInstrument {
         const root = source?.rootKey ?? 60;
         const {bend,bendRange} = this.trackControls[e.track];
         const reader = createSampleVoice(source?.samples ?? reed,source && !source.loop ? null : source?.loopStart ?? 0,
-          keyFrequency(rate,e.key,root,bend,bendRange),this.mode.coefficient);
+          keyFrequency(rate,e.playKey,root,bend,bendRange),this.mode.coefficient);
         const channel = new PcmChannel(reader,source?.adsr ?? defaultAdsr,
           {...this.trackControls[e.track],velocity:e.velocity,drumPan:source?.drumPan});
         this.slots[index] = {...e,releasing:false,channel,rate,root,bend,bendRange};
@@ -86,7 +89,7 @@ export class Mp2kInstrument {
       if (!voice) continue;
       const controls = this.trackControls[voice.track];
       if (voice.bend !== controls.bend || voice.bendRange !== controls.bendRange) {
-        voice.channel.readSample.setFrequency(keyFrequency(voice.rate,voice.key,voice.root,controls.bend,controls.bendRange));
+        voice.channel.readSample.setFrequency(keyFrequency(voice.rate,voice.playKey,voice.root,controls.bend,controls.bendRange));
         voice.bend = controls.bend;
         voice.bendRange = controls.bendRange;
       }

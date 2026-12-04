@@ -163,7 +163,7 @@ function stop() {
 }
 const example=el('example');
 let selectedExample=example.value;
-const drafts=new Map([['reverb',el('reverb-code').content.textContent.trim()],['voices',el('voices-code').content.textContent.trim()]]);
+const drafts=new Map([['reverb',el('reverb-code').content.textContent.trim()],['voices',el('voices-code').content.textContent.trim()],['kit',el('kit-code').content.textContent.trim()]]);
 example.onchange=()=>{
   if (session) stop();
   drafts.set(selectedExample,el('code').value);

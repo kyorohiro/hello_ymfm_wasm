@@ -17,9 +17,9 @@
 <label>Root key (MIDI) <input id="root" type="number" min="0" max="127"></label>
 <label><input id="loop" type="checkbox"> Loop</label>
 <label>Loop start (sample) <input id="start" type="number" min="0"></label>
-<button id="export">Export preset JSON</button></div></section>
+</div><p id="kit-keys" hidden></p><button id="export" hidden>Export preset JSON</button></section>
 <section><h2>Keyboard <small id="sample-name">Reed</small></h2><div id="keys"></div></section>
-<section><h2><label for="code">Code</label></h2><label>Example <select id="example"><option value="bass">Stereo bass</option><option value="reverb">Kick · reverb comparison</option><option value="voices">Voice priority · 4 vs 8</option></select></label>
+<section><h2><label for="code">Code</label></h2><label>Example <select id="example"><option value="bass">Stereo bass</option><option value="reverb">Kick · reverb comparison</option><option value="kit">Two-key drum kit</option><option value="voices">Voice priority · 4 vs 8</option></select></label>
 <textarea id="code" spellcheck="false">const pcm = await useSoundChip("mp2k");
 pcm.setPreset(CH2, "/demo-bass.wav.json");
 pcm.setPreset(CH3, "/demo-kick.wav.json");
@@ -39,6 +39,12 @@ for (let step = 0; step &lt; 32; step++) {
   await sleep(0.1);
 }
 pcm.noteOff(CH2);</textarea>
+<template id="kit-code">const pcm = await useSoundChip("mp2k");
+pcm.setPreset(CH1, "/demo-kit.json");
+for (const note of ["C4", "D4", "D4", "C4"]) {
+  pcm.noteOn(CH1, note);
+  await sleep(0.25);
+}</template>
 <template id="voices-code">const pcm = await useSoundChip("mp2k");
 for (const track of [CH1, CH2, CH3]) {
   pcm.setPreset(track, "/demo-bass.wav.json");
