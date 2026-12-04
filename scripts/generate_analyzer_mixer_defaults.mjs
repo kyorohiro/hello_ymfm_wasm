@@ -90,6 +90,10 @@ function isAnalyzerCacheQueryRevision(path, bytes, currentHash, expectedHash) {
 export function isAnalyzerSourceLayoutRevision(path, bytes, expectedHash) {
   let source = Buffer.from(bytes).toString('utf8');
   switch (path) {
+    case 'docs/vgm_analyzer/mixer_defaults.js':
+      // The historical measurements used only first-chip IDs.
+      source = source.replace("{'pokey:2':'pokey',psg:", "{psg:");
+      break;
     case 'scripts/measure_analyzer_nes_levels.mjs':
       source = source.replace("from '../tetorica_src/runtime/nesapusynth.js'", "from '../web/nesapusynth.js'")
         .replace("'tetorica_src/runtime/nesapusynth.js'", "'web/nesapusynth.js'");

@@ -25,6 +25,22 @@ SID, SPC, Saturn SSF/miniSSF, PSF1/miniPSF and SCSP/VSU VGM/VGZ use the main pla
 - Local checks used HE93003, HECD4010 and KMCD3005. Test recordings and song lists stay outside the repository.
 - Follow-up candidates include M3U loop timing, CD ADPCM, and a user-selectable capture length.
 
+## Chip Mixer audit (2026-12-04)
+
+The following inventory covers the strips created by the browser Analyzer for VGM playback. GYM, S98 and traced HES use the corresponding VGM chip configuration. The rows describe the factory gain used when the listener has no saved volume for the strip.
+
+| Factory gain source | Chips |
+| --- | --- |
+| Analyzer reference measurement | T6W28, YMZ280B, X1-010, C352, C140, C219, K053260, K054539, RF5C68, Sega PCM, SCC/SCC+, MSM5205, OKIM6295, YM3438, YMF278B |
+| Shared listening level | Sega PSG, AY-3-8910, NES APU, Game Boy DMG, HuC6280. The first three also have Analyzer measurements. |
+| Shared calibrated chip level | YM2612, YM2203, YM2608, YM2610(B), YM2151 and its YM2164 variant, YM2413, YM3526, YM3812, Y8950, YMF262, RF5C164, PWM, OKIM6258, WonderSwan, POKEY |
+| Unity fallback (100%) | QSound |
+
+- [x] Check factory levels for every supported second-chip strip. Dual POKEY now starts both chips at 41% while keeping independent saved gain, pan and mute. Regression coverage is in `vgm_analyzer/mixer_defaults.test.mjs` under `docs/`.
+- [x] Check T6W28 and YMZ280B track changes in the browser with real files. At factory settings the controls showed 46% and 26%. Set them to 67% and 78% during playback, then opened a second track per chip and verified its attached engine gain. Mixer Reset restored YMZ280B to 26% and the next T6W28 load to 46%. Music files remain outside the repository.
+- [ ] Measure QSound on the Analyzer playback path with a centered PCM reference and echo send at zero. Check ADPCM against that balance before changing the single chip gain.
+- [ ] Review separate-player routes for per-chip Mixer integration. SPC, SID, SCSP/VSU VGM, SSF, PSF1 and 2SF bypass the VGM chip-strip setup. Check each player's output scaling before applying a shared level, including SCSP, SPU and S-DSP where shared reference values already exist.
+
 ## Next work
 
 - Evaluate periodic SSF machine checkpoints if long, CPU-heavy songs approach the reconstruction deadline.

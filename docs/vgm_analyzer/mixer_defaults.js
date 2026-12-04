@@ -1,7 +1,7 @@
 import {SOUNDCHIP_MIXER_PRESETS, SOUNDCHIP_MIXER_LISTENING_LEVELS} from '../js/soundchip_mixer_presets.js';
 import {ANALYZER_MIXER_DEFAULTS} from './mixer_calibration_data.js';
 
-const canonicalKinds = {psg:'segapsg',gameBoyDmg:'gameboy',nesApu:'nes',segaPcm:'segapcm'};
+const canonicalKinds = {'pokey:2':'pokey',psg:'segapsg',gameBoyDmg:'gameboy',nesApu:'nes',segaPcm:'segapcm'};
 const measured = new Map(SOUNDCHIP_MIXER_PRESETS.calibrated.factoryDefaults.kinds.map(({name,volume})=>[name,volume]));
 
 /** Legacy engine balance used only to interpret saved renderer-relative gains. */

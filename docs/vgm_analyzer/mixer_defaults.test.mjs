@@ -110,3 +110,9 @@ test('historical PSG measurements and OPN balance remain intact beneath shared l
  assert.equal(ayAlternate.canonical,false,'A different AY DAC model must not set or clamp the common AY default');
  assert.ok(ayAlternate.after.acRms<psgLevels.reference.targetAcRms);
 });
+
+test('second Analyzer chips start at the same factory level as the first',()=>{
+  for(const id of ['pokey','psg','gameBoyDmg','ym2612','ym2608','ym2610','ymz280b','x1010','c352','c140','c219','k053260','k054539']){
+    assert.deepEqual(mixerDefaults(id+':2'),mixerDefaults(id),id);
+  }
+});
