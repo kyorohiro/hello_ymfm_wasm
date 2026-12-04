@@ -37,7 +37,7 @@ function echoSettings(mode) {
 }
 export function stimulus(source, hash, voices, mode = 'fixed') {
   if (hash !== titleHash || ![1,2,3].includes(voices)) throw Error('Unsupported stimulus or driver image');
-  const alternateRate = mode.startsWith('f352-');
+  const alternateRate = /^f(176|352)-/.exec(mode);
   if (alternateRate) mode = mode.slice(5);
   if (mode.startsWith('alloc4-')) return installAllocationSong(source,mode.slice(7),4);
   if (mode.startsWith('alloc-')) return installAllocationSong(source,mode.slice(6));
@@ -66,7 +66,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     if (view.getUint32(0x4ffac,true)!==0x94f800) throw Error('Unexpected sound mode');
     // The rip retains only its active rate table entry. Supply a test frame length.
     if (view.getUint16(0x117b5e,true)!==224) throw Error('Unexpected frame length');
-    view.setUint16(0x117b5e,352,true);
+    view.setUint16(0x117b5e,Number(alternateRate[1]),true);
   }
   const addr = offset => 0x08000000+base+offset;
   const put = (offset, value) => view.setUint32(base+offset,value,true);

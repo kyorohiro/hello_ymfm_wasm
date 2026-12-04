@@ -68,6 +68,31 @@ for (const mode of ['high','off-decay','reverb']) {
   assert.deepEqual(b,Int8Array.from(fifo.B,e=>e.value));
   console.log('352 samples/update: '+mode+' matches both FIFOs.');
 }
+// Isolate the shared reverb by feeding its independently captured dry output
+// through the two delays measured at 176 samples per update.
+{
+  const dry = capture(1,'f176-impulse',60,26768);
+  const wet = capture(1,'f176-reverb',60,26768);
+  const [divider] = [...wet.readIntervals].sort((a,b)=>b[1]-a[1])[0];
+  assert.equal(divider,1596);
+  const right = Int8Array.from(dry.A,e=>e.value);
+  const left = Int8Array.from(dry.B,e=>e.value);
+  for (const [input,output,amplitude] of [[right,wet.A,62],[left,wet.B,61]]) {
+    const direct = input.findIndex(v=>v!==0);
+    assert.equal(direct,384);
+    assert.equal(input[direct],amplitude);
+    assert.equal(input.filter(v=>v!==0).length,1);
+    const arrivals = [];
+    for (let i=direct+1; arrivals.length<2 && i<output.length; i++) {
+      if (output[i].value) arrivals.push([i-direct,output[i].value]);
+    }
+    assert.deepEqual(arrivals,[[1408,15],[1584,15]]);
+  }
+  new PcmReverb(64,1408,1584).process(right,left);
+  assert.deepEqual(right,Int8Array.from(wet.A,e=>e.value));
+  assert.deepEqual(left,Int8Array.from(wet.B,e=>e.value));
+  console.log('176 samples/update: both reverb taps and all 53536 wet FIFO bytes match.');
+}
 // Fixed one-shot with BENDR 12 and opposite bends while the note is held.
 for (const length of [224,352]) {
   for (const key of [48,60,72]) {
