@@ -10,6 +10,7 @@ import {Ym3438} from '../js/ym3438.js';
 import {createQSoundPreview} from './qsound_preview.js';
 import {SegaPSG} from '../js/segapsg.js';
 import {installOpnChannelMutes} from './opn_channel_mutes.js';
+import {isPocketClock, createPocketPlayback} from './t6w28_playback.js';
 import {installPlaybackMixer} from './playback_mixer.js?v=console-songs-1';
 import {Msm5205AudioEngine,attachMsm5205} from '../js/msm5205audioengine.js';
 import {Oki6295AudioEngine, attachOki6295} from '../js/okim6295audioengine.js';
@@ -151,6 +152,9 @@ export function selectPlaybackConfiguration(vgm) {
   }
   let kind = detectPlaybackChipKind(header);
   const chips=Object.entries(header).filter(([k,v])=>k.endsWith('Clock') && v).map(([k,v])=>({id:k.slice(0,-5),rawClock:v>>>0}));
+  if (chips.length === 1 && isPocketClock(header.psgClock)) {
+    return {kind:'t6w28', header, chips:[{id:'t6w28',rawClock:header.psgClock >>> 0}], ignoredClocks, requiredRoms:[]};
+  }
   try {
     const supported = new Set(Object.values(composition).flat());
     const unsupported=chips.filter(c=>!supported.has(c.id));
@@ -356,6 +360,7 @@ async function createHeaderMixedEngine(configuration,resource,volume,options){
 }
 
 const recipes = {
+  t6w28:async (_vgm,_resource,volume) => createPocketPlayback(volume),
   c352:async(vgm) => createC352Playback(vgm.header.c352Clock,vgm.header.c352Divider),
   c219:async(vgm) => createC219Playback(vgm.header.c140Clock),
   c140:async(vgm) => createC140Playback(vgm.header.c140Clock,vgm.header.c140Banking),
