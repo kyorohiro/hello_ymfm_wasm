@@ -24,7 +24,7 @@ const args = [blocks];
 const allocation = /^alloc4?-(.+)$/.exec(mode);
 if (mode === 'alloc4-per-note') args.push('note-slots',...allocationEvents('per-note',4).map(e=>String(e.priority)));
 else if (allocation) args.push(allocation[1]==='tail' ? 'tail-slots' : 'slots',trackPriorities(allocation[1]).join(','));
-if (/^(?:f(?:176|352)-)?fixed-loop-release$/.test(mode) || envelopeWaits.has(mode) || mode?.startsWith('oneshot-')) args.push('voice');
+if (/^(?:f(?:176|352)-)?fixed-loop-release$/.test(mode) || /^kit-.*-off-/.test(mode) || envelopeWaits.has(mode) || mode?.startsWith('oneshot-')) args.push('voice');
 const tail = /^(?:f352-)?tail-(\d+-\d+)(?:-natural)?$/.exec(mode);
 if (tail) args.push('tail',tail[1]);
 const gain = voices && gainSettings(mode);

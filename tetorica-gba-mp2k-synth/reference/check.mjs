@@ -238,8 +238,9 @@ for (const [mode,key] of pitchKeys) {
   console.log(`Key ${key} (${frequency} Hz): all 13056 FIFO writes match.`);
 }
 
-for (const [key,secondKey] of [[60,60],[62,60],[62,67]]) {
-  const fifo=capture(1,'kit-'+key+'-'+secondKey);
+for (const [key,secondKey,offKey] of [[60,60],[62,60],[62,67],[62,60,62],[62,60,60]]) {
+  const mode = 'kit-'+key+'-'+secondKey+(offKey===undefined ? '' : '-off-'+offKey);
+  const fifo=capture(1,mode);
   const sample={samples:Int8Array.from([...loopWave,99]),rate:13379,rootKey:60,loop:true,loopStart,
     adsr:{attack:255,decay:255,sustain:255,release:128}};
   const chip=new Mp2kInstrument();
@@ -247,11 +248,27 @@ for (const [key,secondKey] of [[60,60],[62,60],[62,67]]) {
   chip.trackSamples[0]={keys:{60:{sample,playKey:60},62:{sample,playKey:secondKey}}};
   chip.noteOn(1,0,key,8,127);
   const a=new Int8Array(fifo.A.length), b=new Int8Array(a.length);
-  chip.render(a.subarray(480),b.subarray(480));
-  assert.deepEqual(a,Int8Array.from(fifo.A,e=>e.value));
-  assert.deepEqual(b,Int8Array.from(fifo.B,e=>e.value));
+  let pos = 480;
+  if (offKey!==undefined) {
+    const releaseFrame = offKey===key ? 3 : 12;
+    const startClock = fifo.state.find(e=>e.status!==0).clock;
+    const clockAt = frame=>startClock+280896*frame;
+    assert.equal(fifo.state.find(e=>e.status & 64).clock,clockAt(releaseFrame));
+    assert.equal(fifo.state.at(-1).status,0);
+    assert.equal(fifo.state.at(-1).clock,clockAt(releaseFrame+7));
+    // The instrument accepts note IDs. The browser resolves IDs by input key.
+    for (const [frame,releasedKey] of [[3,offKey],[12,key]]) {
+      const end = 480+224*frame;
+      chip.render(a.subarray(pos,end),b.subarray(pos,end));
+      if (releasedKey===key) chip.noteOff(1);
+      pos = end;
+    }
+  }
+  chip.render(a.subarray(pos),b.subarray(pos));
+  assert.deepEqual(a,Int8Array.from(fifo.A,e=>e.value),mode+' FIFO A');
+  assert.deepEqual(b,Int8Array.from(fifo.B,e=>e.value),mode+' FIFO B');
 }
-console.log('Three drum input/play-key combinations match both FIFOs.');
+console.log('Drum input/play keys and both key-off comparisons match both FIFOs.');
 
 for (const key of [58,59,60,61]) {
   const fifo=capture(1,'split-'+key);

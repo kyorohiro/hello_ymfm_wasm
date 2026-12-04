@@ -45,7 +45,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const oneShot = mode === 'oneshot-short' || mode === 'oneshot-long';
   const rangeTest = ['range-up','range-down','range-wide'].includes(mode);
   const bend = mode === 'bend' || rangeTest;
-  const kit = /^kit-(60|62)-(60|67)$/.exec(mode);
+  const kit = /^kit-(60|62)-(60|67)(?:-off-(60|62))?$/.exec(mode);
   const split=/^split-(58|59|60|61)$/.exec(mode);
   const fixedHit=/^fixed-hit-(48|60|72)$/.exec(mode);
   const inputKey = fixedHit ? Number(fixedHit[1]) : split ? Number(split[1]) : kit ? Number(kit[1]) : pitchKeys.get(mode) ?? (oneShot ? 53 : 60);
@@ -96,6 +96,10 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     }
     rom[base+32]=0x80;
     put(36,addr(384));
+  }
+  if (kit?.[3]) {
+    // Try the requested key after three updates, then the input key after nine more.
+    rom.set([0x83,0xce,Number(kit[3]),0x89,0xce,inputKey,0xb0,0xb1],base+73);
   }
   if (pair) {
     const rightTrack = 384+63*12;
