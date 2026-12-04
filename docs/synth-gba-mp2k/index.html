@@ -11,13 +11,15 @@
 <label>Import WAV or preset JSON <input id="import" type="file" multiple accept=".wav,.json"></label>
 <div id="files"></div><output id="file-status" aria-live="polite"></output>
 <div id="sample-editor" hidden>
-<canvas id="wave" width="900" height="100" aria-label="Sample waveform and loop start"></canvas>
+<canvas id="wave" width="900" height="100" aria-label="Sample waveform and draggable loop boundaries"></canvas>
+<small>Drag the start or end of the loop on the waveform.</small>
 <div id="adsr" aria-label="Amplitude envelope" role="group"></div>
 <label>Drum pan <input id="drum-pan" type="range" min="0" max="127" value="64"></label> <output id="drum-pan-value" for="drum-pan">64</output>
 <label>Playback rate <select id="playback-rate"><option value="pitched">Pitched</option><option value="fixed">Fixed</option></select></label>
 <label>Root key (MIDI) <input id="root" type="number" min="0" max="127"></label>
 <label><input id="loop" type="checkbox"> Loop</label>
 <label>Loop start (sample) <input id="start" type="number" min="0"></label>
+<label>Loop end (exclusive) <input id="end" type="number" min="1"></label>
 </div><p id="kit-keys" hidden></p><button id="export" hidden>Export preset JSON</button></section>
 <section><h2>Keyboard <small id="sample-name">Reed</small></h2><label>Keyboard range <select id="key-base"><option value="48">C3–C4</option><option selected value="60">C4–C5</option></select></label><div id="keys"></div></section>
 <section><h2><label for="code">Code</label></h2><label>Example <select id="example"><option value="bass">Stereo bass</option><option value="playback">Kick · Pitched / Fixed</option><option value="reverb">Kick · reverb comparison</option><option value="tail">Bass · pseudo echo</option><option value="split">Bass / bell split</option><option value="kit">Two-key drum kit</option><option value="boundary">Voice allocation · Release / Idle</option><option value="voices">Voice priority · 4 vs 8</option></select></label>

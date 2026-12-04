@@ -16,9 +16,10 @@ textarea{width:100%;height:12em;resize:vertical;background:#282433;color:#f3eee4
 #adsr > div {text-align:center;font-size:.8rem}
 #adsr span {display:flex;align-items:center}
 #adsr button {padding:.18rem .45rem}
-#sample-editor #adsr input {width:3ch;text-align:center;appearance:textfield}
+#sample-editor #adsr input[type=range] {display:block;width:100%;max-width:7rem;margin:.25rem auto}
+#sample-editor #adsr input[type=number] {width:3ch;text-align:center;appearance:textfield}
 #adsr input::-webkit-inner-spin-button {appearance:none}
-.voice b {overflow-wrap:anywhere}
+.voice b {height:3.6em;line-height:1.2;overflow-wrap:anywhere;overflow:hidden}
 #voices[data-count="4"] {grid-template-columns:repeat(4,minmax(0,1fr))}
 
 .voice::after {content:attr(data-stage);display:block;text-transform:capitalize}

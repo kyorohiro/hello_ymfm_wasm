@@ -21,7 +21,7 @@ const script = fileURLToPath(new URL('./capture.mjs', import.meta.url));
 function capture(voices,mode,blocks = 12,expectedSamples) {
   const run = spawnSync(process.execPath, [script,archive,'01b Title.minigsf',String(blocks),String(voices),mode], {encoding:'utf8',maxBuffer:8*1024*1024});
   assert.equal(run.status,0,run.stderr);
-  const fifo = {A:[],B:[],readIntervals:new Map(),state:[],gains:[],gainClocks:[],slotEvents:[],depths:[]};
+  const fifo = {A:[],B:[],readIntervals:new Map(),state:[],gains:[],gainClocks:[],pitch:[],slotEvents:[],depths:[]};
   let previousRead;
   for (const line of run.stdout.trimEnd().split('\n')) {
     const [clock,event,side,value] = line.split(',');
@@ -30,6 +30,7 @@ function capture(voices,mode,blocks = 12,expectedSamples) {
       if (previousRead!==undefined) fifo.readIntervals.set(interval,(fifo.readIntervals.get(interval) ?? 0)+1);
       previousRead=Number(clock);
     }
+    if (event === 'F') fifo.pitch.push(Number(side));
     if (event === 'D') fifo.depths.push(Number(side));
     if (event === 'S') fifo.slotEvents.push(line.split(',').slice(2).map(Number));
     if (event === 'G') {
@@ -316,22 +317,41 @@ for (const key of [58,59,60,61]) {
 }
 console.log('Four split boundary notes match both FIFOs.');
 
-// One tied note, retuned every two driver updates without resetting phase.
-for (const mode of ['bend','range-up','range-down','range-wide']) {
-  const fifo = capture(1,mode);
-  const ranges = mode==='bend' ? Array(6).fill(2) : [2,12,0,1,mode==='range-wide' ? 127 : 24,2];
-  const bends = mode==='bend' ? [0,32,-17,63,-64,0] : Array(6).fill(mode==='range-wide' ? 1 : mode==='range-up' ? 32 : -32);
-  const next = createSampleVoice(Int8Array.from([...loopWave,99]),loopStart,13379,627);
-  for (let i=0;i<fifo.A.length;i++) {
-    const position=i-480;
-    if (position>=0 && position%448===0 && position/448<bends.length) {
-      next.setFrequency(keyFrequency(13379*1024,60,60,bends[position/448],ranges[position/448]));
+// Sweep held keys and live bends through the same instrument used by the worklet.
+for (const [length,start,total] of [[176,384,5120],[224,480,6528],[352,736,10240]]) {
+  const prefix = length===224 ? '' : 'f'+length+'-';
+  for (const [key,mode] of [[36,'held'],[84,'held'],[36,'bend'],[84,'bend'],[60,'bend'],
+      [60,'range-up'],[60,'range-down'],[60,'range-wide']]) {
+    const name = prefix+(key===60 ? mode : 'key-'+key+'-'+mode);
+    const fifo = capture(1,name,12,total);
+    const chip = new Mp2kInstrument();
+    chip.setFrameLength(length);
+    chip.reverbDepth = 0;
+    chip.sample = {samples:Int8Array.from([...loopWave,99]),rate:13379,rootKey:60,loop:true,loopStart,
+      adsr:{attack:255,decay:255,sustain:255,release:128}};
+    chip.noteOn(1,0,key,8,127);
+    const a = new Int8Array(total), b = new Int8Array(total);
+    let pos = start;
+    const bends = mode==='bend' ? [0,32,-17,63,-64,0] :
+      mode==='held' ? [0] : Array(6).fill(mode==='range-wide' ? 1 : mode==='range-up' ? 32 : -32);
+    const widths = [2,12,0,1,mode==='range-wide' ? 127 : 24,2];
+    for (const [i,bend] of bends.entries()) {
+      chip.trackControls[0].bend=bend;
+      chip.trackControls[0].bendRange=mode.startsWith('range-') ? widths[i] : 2;
+      const end = pos+2*length;
+      chip.render(a.subarray(pos,end),b.subarray(pos,end));
+      pos=end;
     }
-    const value=position<0 ? 0 : next();
-    assert.equal(value*centerGains.right >> 8,fifo.A[i].value,'bend FIFO A byte '+i);
-    assert.equal(value*centerGains.left >> 8,fifo.B[i].value,'bend FIFO B byte '+i);
+    chip.render(a.subarray(pos),b.subarray(pos));
+    const anomalous = key===36 && mode==='bend';
+    if (anomalous) assert.deepEqual(fifo.pitch,[3344,3543,10062575,3747,6850048,3344]);
+    for (const [side,output] of [['A',a],['B',b]]) {
+      const mismatch=output.findIndex((v,i)=>v!==fifo[side][i].value);
+      if (anomalous) assert.ok(mismatch>=start+4*length && mismatch<start+5*length,name+' divergence at negative bend');
+      else assert.equal(mismatch,-1,name+' FIFO '+side+' first mismatch');
+    }
   }
-  console.log(mode+': phase, timing and all 13056 FIFO bytes match.');
+  console.log(length+' samples/update: seven pitch cases match both FIFOs; C2 negative bend divergence reproduced.');
 }
 
 const tails = ['32-4','32-0','1-1','64-7','40-4-natural'].map(args=>['tail-'+args,args.endsWith('natural') ? null : 6]);

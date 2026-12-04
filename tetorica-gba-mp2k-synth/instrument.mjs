@@ -58,7 +58,25 @@ export class Mp2kInstrument {
     const preset=(audition ? null : this.trackSamples[track]) ?? this.sample;
     const child=preset?.keys?.[key];
     if (preset?.keys && !child) return;
-    this.events.push({on:true,id,track,key,owner,sequence,priority,velocity,pseudoEcho:this.trackControls[track].pseudoEcho,sample:child?.sample ?? preset,playKey:child?.playKey ?? key});
+    this.events.push({on:true,id,track,key,audition,owner,sequence,priority,velocity,pseudoEcho:this.trackControls[track].pseudoEcho,sample:child?.sample ?? preset,playKey:child?.playKey ?? key});
+  }
+  editSample(settings) {
+    if (!this.sample?.samples) return;
+    const previous=this.sample;
+    this.sample={...previous,...settings};
+    for (const e of this.events) if (e.on && e.audition && e.sample===previous) e.sample=this.sample;
+    for (const v of this.slots) {
+      if (!v?.audition || v.sample!==previous) continue;
+      const env=v.channel.envelope;
+      const adsr=this.sample.adsr ?? defaultAdsr;
+      if (env.stage==='sustain' && adsr.sustain!==env.sustain) {
+        env.level=adsr.sustain;
+        if (!env.level) env.enterTail();
+      }
+      Object.assign(env,adsr);
+      v.channel.readSample.setLoop(this.sample.loop ? this.sample.loopStart : null,this.sample.loopEnd);
+      v.sample=this.sample;
+    }
   }
   noteOff(id) {
     this.events.push({on:false,id});
@@ -81,8 +99,8 @@ export class Mp2kInstrument {
         const bytes=source?.samples ?? reed;
         const loopStart=source && !source.loop ? null : source?.loopStart ?? 0;
         const fixed=source?.playbackRate==='fixed';
-        const reader=fixed ? createFixedVoice(bytes,loopStart)
-          : createSampleVoice(bytes,loopStart,keyFrequency(rate,e.playKey,root,bend,bendRange),this.mode.coefficient);
+        const reader=fixed ? createFixedVoice(bytes,loopStart,source?.loopEnd)
+          : createSampleVoice(bytes,loopStart,keyFrequency(rate,e.playKey,root,bend,bendRange),this.mode.coefficient,source?.loopEnd);
         const channel = new PcmChannel(reader,source?.adsr ?? defaultAdsr,
           {...this.trackControls[e.track],pseudoEcho:e.pseudoEcho,velocity:e.velocity,drumPan:source?.drumPan});
         this.slots[index] = {...e,order:++this.attackOrder,releasing:false,channel,rate,root,bend,bendRange,fixed};

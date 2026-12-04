@@ -134,3 +134,25 @@ test('key-off skips rejected attacks and respects input owner and track', () => 
   assert.equal(chip.slots[1].releasing,false);
   assert.equal(chip.slots[2].releasing,true);
 });
+
+test('held keyboard WAV follows loop and envelope edits while Code retains its voice',()=>{
+  const chip=new Mp2kInstrument();
+  chip.sample={samples:Int8Array.of(10,20,30,40,50,0),rate:8000,rootKey:60,playbackRate:'fixed',
+    loop:true,loopStart:0,adsr:{attack:255,decay:0,sustain:128,release:128}};
+  chip.noteOn(1,0,60,8,100,true);
+  chip.noteOn(2,1,60);
+  chip.editSample({loopStart:1,loopEnd:3});
+  chip.advance();
+  chip.advance();
+  const [held,code]=chip.slots;
+  const read=voice=>Array.from({length:5},()=>voice.channel.readSample());
+  assert.deepEqual(read(held),[10,20,30,20,30]);
+  assert.deepEqual(read(code),[10,20,30,40,50]);
+  chip.editSample({loopStart:3,loopEnd:5,adsr:{attack:255,decay:0,sustain:64,release:0}});
+  assert.deepEqual(read(held),[20,30,40,50,40]);
+  assert.equal(held.channel.envelope.level,64);
+  assert.equal(code.channel.envelope.level,128);
+  chip.noteOff(1);
+  chip.advance();
+  assert.equal(chip.slots[0],null);
+});

@@ -44,6 +44,7 @@ export function setupSamples(send) {
   let selectedMapping=null;
   const current=()=>selectedMapping ?? (source && {...settings(),...source});
   const controls={};
+  const sliders={};
   for (const key of Object.keys(defaultAdsr)) {
     const group=document.createElement('div');
     group.append(key[0].toUpperCase()+key.slice(1));
@@ -51,22 +52,28 @@ export function setupSamples(send) {
     const input=document.createElement('input');
     input.type='number'; input.min='0'; input.max='255';input.setAttribute('aria-label',key);
     controls[key]=input;
+    const slider=document.createElement('input');
+    slider.type='range'; slider.min='0'; slider.max='255';
+    slider.setAttribute('aria-label',key+' amount');
+    sliders[key]=slider;
+    slider.oninput=()=>{input.value=slider.value;edit(false);};
+    slider.onchange=()=>edit();
     const stepButton=(label,amount)=>{
       const button=document.createElement('button');
       button.textContent=label;
       button.setAttribute('aria-label',(amount>0?'Increase ':'Decrease ')+key);
       button.onclick=()=>{
         input.value=Math.max(0,Math.min(255,Number(input.value)+amount));
-        edit();
+        slider.value=input.value;edit();
       };
       return button;
     };
     input.onchange=()=>{
       if (!input.value || !input.validity.valid) input.value=(settings().adsr ?? defaultAdsr)[key];
-      edit();
+      slider.value=input.value;edit();
     };
     row.append(stepButton('−',-1),input,stepButton('+',1));
-    group.append(row);el('adsr').append(group);
+    group.append(row,slider);el('adsr').append(group);
   }
   function save(entries) {
     for (const [path,data] of entries) library.set(path,data);
@@ -85,8 +92,12 @@ export function setupSamples(send) {
     }
     ctx.stroke();
     if (settings().loop) {
-      const x=settings().loopStart/(source.samples.length-1)*width;
-      ctx.fillStyle='#ffb978';ctx.fillRect(Math.min(width-2,x),0,2,height);
+      const length=source.samples.length-1;
+      const x=settings().loopStart/length*width;
+      const end=(settings().loopEnd ?? length)/length*width;
+      ctx.fillStyle='rgba(150,138,174,.27)';ctx.fillRect(x,0,end-x,height);
+      ctx.fillStyle='#ffb978';ctx.fillRect(x,0,2,height);
+      ctx.fillStyle='#b5e0db';ctx.fillRect(Math.min(width-2,end),0,2,height);
     }
   }
   function select(path) {
@@ -116,13 +127,15 @@ export function setupSamples(send) {
         for (let i=from;i<end;i++) {min=Math.min(min,source.samples[i]);max=Math.max(max,source.samples[i]);}
         peaks.set([min,max],x*2);
       }
-      for (const [key,input] of Object.entries(controls)) input.value=(settings().adsr ?? defaultAdsr)[key];
+      for (const [key,input] of Object.entries(controls)) input.value=sliders[key].value=(settings().adsr ?? defaultAdsr)[key];
       el('drum-pan').value=settings().drumPan ?? 64;
       el('drum-pan-value').value=el('drum-pan').value;
       el('playback-rate').value=settings().playbackRate ?? 'pitched';
       el('root').disabled=el('playback-rate').value==='fixed';
       el('root').value=settings().rootKey; el('loop').checked=settings().loop;
-      el('start').max=length-1; el('start').value=settings().loopStart;
+      el('end').max=length; el('end').value=settings().loopEnd ?? length;
+      el('end').min=settings().loopStart+1;
+      el('start').max=Number(el('end').value)-1; el('start').value=settings().loopStart;
       draw();
     }
     send({type:'sample',sample:current()});
@@ -139,8 +152,9 @@ export function setupSamples(send) {
   function edit(commit=true) {
     if (!source) return;
     const adsr=Object.fromEntries(Object.entries(controls).map(([key,input])=>[key,input.valueAsNumber]));
-    const data={...settings(),adsr,playbackRate:el('playback-rate').value,drumPan:el('drum-pan').valueAsNumber,rootKey:Number(el('root').value),loop:el('loop').checked,loopStart:Number(el('start').value)};
+    const data={...settings(),adsr,playbackRate:el('playback-rate').value,drumPan:el('drum-pan').valueAsNumber,rootKey:Number(el('root').value),loop:el('loop').checked,loopStart:el('start').valueAsNumber,loopEnd:el('end').valueAsNumber};
     if (!valid(data,source.samples.length-1) || !el('root').value || !el('start').value) return;
+    el('end').min=data.loopStart+1; el('start').max=data.loopEnd-1;
     library.set(presetName(name),data);
     send({type:'settings',settings:data});draw();
     if (commit) save([[presetName(name),data]]);
@@ -151,7 +165,8 @@ export function setupSamples(send) {
     const adsr=data.adsr;
     if (adsr!==undefined && !Object.keys(defaultAdsr).every(key=>Number.isInteger(adsr?.[key]) && adsr[key]>=0 && adsr[key]<=255)) return false;
     return Number.isInteger(data.rootKey) && data.rootKey>=0 && data.rootKey<=127 && typeof data.loop==='boolean' &&
-      Number.isInteger(data.loopStart) && data.loopStart>=0 && data.loopStart<length;
+      Number.isInteger(data.loopStart) && data.loopStart>=0 && data.loopStart<(data.loopEnd ?? length) &&
+      (data.loopEnd===undefined || (Number.isInteger(data.loopEnd) && data.loopEnd<=length));
   }
   el('playback-rate').onchange=()=>{
     el('root').disabled=el('playback-rate').value==='fixed';
@@ -161,14 +176,18 @@ export function setupSamples(send) {
     el('drum-pan-value').value=el('drum-pan').value;
     edit(false);
   };
-  for (const id of ['drum-pan','root','loop','start']) el(id).onchange=()=>edit();
-  function move(e) {
+  for (const id of ['drum-pan','root','loop','start','end']) el(id).onchange=()=>edit();
+  let handle;
+  function move(e,choose=false) {
     const rect=canvas.getBoundingClientRect();
     const length=source.samples.length-1;
-    el('start').value=Math.max(0,Math.min(length-1,Math.floor((e.clientX-rect.left)/rect.width*length)));
+    const pos=Math.round((e.clientX-rect.left)/rect.width*length);
+    if (choose) handle=Math.abs(pos-el('end').valueAsNumber)<Math.abs(pos-el('start').valueAsNumber) ? 'end' : 'start';
+    const field=el(handle);
+    field.value=Math.max(Number(field.min),Math.min(Number(field.max),pos));
     el('loop').checked=true; edit(false);
   }
-  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);move(e);};
+  canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);move(e,true);};
   canvas.onpointermove=e=>{if (canvas.hasPointerCapture(e.pointerId)) move(e);};
   canvas.onlostpointercapture=()=>edit();
   el('export').onclick=()=>{
@@ -208,8 +227,8 @@ export function setupSamples(send) {
         const buffer=pending.get(data.wav) ?? library.get(data.wav);
         if (data.version!==1 || !(buffer instanceof ArrayBuffer) || !valid(data,decodeWav(buffer).samples.length-1))
           throw Error('Check the matching WAV, root key, loop, playback rate, drum pan and ADSR bytes (0–255)');
-        const {version,wav,rootKey,loop,loopStart,playbackRate='pitched',drumPan=64,adsr=defaultAdsr}=data;
-        pending.set(presetName(wav),{version,wav,rootKey,loop,loopStart,playbackRate,drumPan,adsr});selected=wav;
+        const {version,wav,rootKey,loop,loopStart,loopEnd,playbackRate='pitched',drumPan=64,adsr=defaultAdsr}=data;
+        pending.set(presetName(wav),{version,wav,rootKey,loop,loopStart,loopEnd,playbackRate,drumPan,adsr});selected=wav;
       }
       for (const [path,kit] of mappings) {
         resolveMapping(kit,key=>pending.get(key) ?? library.get(key));

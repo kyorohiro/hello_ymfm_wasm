@@ -3,7 +3,7 @@
 #include <stdio.h>
 
 static void observe_voice(uint64_t clock);
-static int trace_voice;
+static int trace_voice, trace_pitch;
 static int trace_slots;
 static unsigned note_priorities[32], note_count;
 static int allocation_tail;
@@ -25,6 +25,14 @@ static void observe_voice(uint64_t clock) {
     uint8_t *info = gba.mem.wram1 + 0x54a0;
     if (memcmp(info, "Smsh", 4)) return;
     const uint8_t *ch = info + 80;
+    if (trace_pitch) {
+        static uint32_t last;
+        uint32_t hz;
+        memcpy(&hz,ch+32,sizeof hz);
+        if (ch[0] && hz!=last) fprintf(stdout,"%llu,F,%u,0\n",(unsigned long long)clock,hz);
+        last=hz;
+        return;
+    }
     if (tail_volume >= 0) {
         uint8_t *track = gba.mem.wram1 + 8;
         if (track[0] == 0x80) { track[30] = ch[0] ? 0 : tail_volume; track[31] = ch[0] ? 0 : tail_length; }
@@ -113,7 +121,8 @@ int main(int argc, char **argv) {
         master = (int)value;
     } else if (argc != 2 && argc != 3) return 1;
     live_reverb = argc == 3 && strcmp(argv[2], "live-reverb") == 0;
-    trace_voice = tail_volume >= 0 || live_reverb || trace_slots || master >= 0 || (argc == 3 && strcmp(argv[2], "voice") == 0);
+    trace_pitch = argc==3 && strcmp(argv[2],"pitch")==0;
+    trace_voice = trace_pitch || tail_volume >= 0 || live_reverb || trace_slots || master >= 0 || (argc == 3 && strcmp(argv[2], "voice") == 0);
     char *end;
     long blocks = strtol(argv[1], &end, 10);
     if (*end || blocks < 1 || blocks > 4096) return 1;

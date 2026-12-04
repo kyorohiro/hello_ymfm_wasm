@@ -48,7 +48,7 @@ async function startAudio() {
     node.port.onmessage = ({data}) => Array.isArray(data) && data.forEach((voice,i)=>{
       indicators[i].className='voice'+(voice ? voice[1]==='release' ? ' release' : ' active' : '');
       indicators[i].lastChild.textContent=voice ? noteName(voice[0])+' · CH'+(voice[2]+1)+' · '+voice[3] : '—';
-      indicators[i].title=voice?.[1] ?? 'Idle';
+      indicators[i].title=voice ? indicators[i].lastChild.textContent+' · '+voice[1] : 'Idle';
       indicators[i].dataset.stage=voice?.[1] ?? 'idle';
     });
     audioNode=node;
