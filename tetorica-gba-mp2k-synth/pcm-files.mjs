@@ -108,6 +108,9 @@ export function setupSamples(send) {
     el('sample-name').textContent=name || 'Reed';
     el('sample-editor').hidden=!source;
     el('export').hidden=!path;
+    el('copy-preset-js').hidden=!source && !Object.keys(selectedMapping?.keys ?? {}).length;
+    el('preset-js').hidden=true;
+    el('preset-js').value='';
     el('kit-keys').hidden=!selectedMapping;
     if (selectedMapping) {
       const notes=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
@@ -190,6 +193,26 @@ export function setupSamples(send) {
   canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);move(e,true);};
   canvas.onpointermove=e=>{if (canvas.hasPointerCapture(e.pointerId)) move(e);};
   canvas.onlostpointercapture=()=>edit();
+  el('copy-preset-js').onclick=async()=>{
+    const path=selectedMapping ? name : presetName(name);
+    const note=selectedMapping ? Number(Object.keys(selectedMapping.keys)[0]) : settings().rootKey;
+    const code=[
+      'const pcm = await useSoundChip("mp2k");',
+      'pcm.setPreset(CH1, '+JSON.stringify('/'+path)+');',
+      'pcm.noteOn(CH1, '+note+');',
+      'await sleep(0.5);',
+      'pcm.noteOff(CH1, '+note+');'
+    ].join('\n');
+    const fallback=el('preset-js');
+    try {
+      await navigator.clipboard.writeText(code);
+      fallback.hidden=true;
+      status.textContent='Preset JavaScript copied.';
+    } catch {
+      fallback.value=code;fallback.hidden=false;fallback.focus();fallback.select();
+      status.textContent='Copy the selected JavaScript.';
+    }
+  };
   el('export').onclick=()=>{
     const a=document.createElement('a');
     a.href=URL.createObjectURL(new Blob([JSON.stringify(selectedMapping ? library.get(name) : settings(),null,2)+'\n'],{type:'application/json'}));

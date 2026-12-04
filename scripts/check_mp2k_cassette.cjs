@@ -111,6 +111,23 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     assert.deepEqual(restoredWav,wav);
     const after=await render();assert.deepEqual(after,before);assert.deepEqual(errors,[]);
     console.log('Cassette round trip: WAV, settings, Code and '+after[0].length+' stereo sample pairs match through release.');
+    const sampleName='私の ベル "A".wav';
+    await page.context().grantPermissions(['clipboard-read','clipboard-write'],{origin:new URL(page.url()).origin});
+    await page.locator('#import').setInputFiles({name:sampleName,mimeType:'audio/wav',buffer:Buffer.from(wav)});
+    await page.waitForFunction(name=>document.querySelector('#sample-name').textContent===name,sampleName);
+    await page.locator('#root').fill('62');await page.locator('#root').press('Tab');
+    await page.locator('#copy-preset-js').click();
+    await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='Preset JavaScript copied.');
+    const snippet=await page.evaluate(()=>navigator.clipboard.readText());
+    assert.ok(snippet.includes(JSON.stringify('/'+sampleName+'.json')));
+    assert.ok(snippet.includes('pcm.noteOn(CH1, 62)'));
+    await page.getByRole('button',{name:'Reed',exact:true}).click();
+    await page.locator('#code').fill(snippet);
+    await page.locator('#run').click();
+    await page.waitForFunction(name=>[...document.querySelectorAll('.voice.active b')].some(b=>b.textContent.includes(name)),sampleName);
+    await page.waitForFunction(()=>document.querySelector('#status').textContent==='Done');
+    assert.deepEqual(errors,[]);
+    console.log('Copied preset JS plays the named WAV after the keyboard switches to Reed.');
   } finally {await browser.close();server.close();}
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});
