@@ -211,7 +211,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
 
 // Start two original music players through the rip's song-start entry point.
 function twoPlayers(source,mode) {
-  const match=/^players-(bg-first|fx-first)-(1|8|12|spare|release-(?:5|11|12|13)|pair-[01]-[01]|trio-[0-2]-[01])$/.exec(mode);
+  const match=/^players-(bg-first|fx-first)-(1|8|12|spare|release-(?:5|11|12|13)|pair-[01]-[01]|trio-[0-5]-[01](?:-(?:low-first|low-second|equal))?)$/.exec(mode);
   if (!match) throw Error('Unknown two-player stimulus');
   const base=source.length, rom=new Uint8Array(base+384);
   rom.set(source);
@@ -220,6 +220,7 @@ function twoPlayers(source,mode) {
   const address=offset=>0x08000000+base+offset;
   const pair=match[2].startsWith('pair-') ? match[2].split('-').slice(1).map(Number) : null;
   const trio=match[2].startsWith('trio-');
+  const comparePriority=trio && match[2].split('-').length>3;
   const release=match[2].startsWith('release-');
   const first=Number(match[1]==='fx-first');
   word(0x4ffac,0x94f400);
@@ -227,7 +228,7 @@ function twoPlayers(source,mode) {
     const off=i*16;
     word(0x118ae4+i*8,address(off));
     word(0x118ae8+i*8,first^i);
-    rom.set([1,0,i && !pair && !trio ? (release || match[2]==='spare' ? 1 : Number(match[2])) : 8,128],base+off);
+    rom.set([1,0,comparePriority ? (i ? 8 : 0) : i && !pair && !trio ? (release || match[2]==='spare' ? 1 : Number(match[2])) : 8,128],base+off);
     word(base+off+4,address(32));word(base+off+8,address(i ? 160 : 96));
   }
   rom.set([8,60,0,0],base+32);word(base+36,address(64));
@@ -255,11 +256,12 @@ function twoPlayers(source,mode) {
     if(first!==0) throw Error('Expected the two-track BGM on player 0');
     rom[base]=2; word(base+12,address(208));
     for(let track=0;track<3;track++) {
-      const on=(track+rotation)%3, off=4+(reverse ? 2-track : track);
+      const on=((rotation<3 ? track : 2-track)+rotation)%3, off=4+(reverse ? 2-track : track);
       const seq=[...controls];
       if(on) seq.push(0x80+on);
+      if(comparePriority) seq.push(0x81);
       seq.push(0xcf,48+track,48+16*track);
-      if(track===0) seq.push(0x80+3-on,0xcf,51,96,0x80+off-3);
+      if(track===(comparePriority ? 2 : 0)) seq.push(0x80+3-on,0xcf,51,96,0x80+off-3);
       else seq.push(0x80+off-on);
       seq.push(0xce,48+track);
       if(track===2) seq.push(0x80+8-off,0xcf,72,127,0x81,0xcf,73,110);

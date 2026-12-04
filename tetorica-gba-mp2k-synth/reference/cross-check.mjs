@@ -262,6 +262,46 @@ for(let rotation=0;rotation<3;rotation++) for(const reverse of [0,1]) {
 }
 console.log('Three release candidates: six physical-slot and release orders match both FIFOs.');
 
+// The reference trace records the stored attack priority and physical slot.
+for (const [pattern, priorities] of Object.entries({
+  'low-first':[2,12,8], 'low-second':[12,2,8], equal:[8,8,8]
+})) {
+  for (let order=0; order<6; order++) for (const reverse of [0,1]) {
+    const mode='players-bg-first-trio-'+order+'-'+reverse+'-'+pattern;
+    const t=run(mode);
+    const chip=playerInstrument();
+    const a=new Int8Array(t.A.length), b=new Int8Array(a.length);
+    const attacks=t.slotEvents.filter(row=>row[2]===18);
+    assert.equal(attacks.length,6,mode);
+    for (let frame=0; frame<=9; frame++) {
+      let attack;
+      for (let track=0; track<3; track++) {
+        if (frame===((order<3 ? track : 2-track)+order)%3) {
+          attack=48+track;
+          chip.noteOn(attack,track,attack,priorities[track],48+16*track);
+        }
+        if (frame===4+(reverse ? 2-track : track)) chip.noteOff(48+track);
+      }
+      if (frame===3 || frame>=8) {
+        attack=frame===3 ? 51 : 64+frame;
+        chip.noteOn(attack,2,attack,8,frame===3 ? 96 : frame===8 ? 127 : 110);
+      }
+      const pos=480+(frame+1)*224; // Allow one update for track initialization.
+      chip.render(a.subarray(pos,frame===9 ? a.length : pos+224),
+                  b.subarray(pos,frame===9 ? b.length : pos+224));
+      if (attack!==undefined) {
+        const ref=attacks.find(row=>row[3]===attack);
+        assert.ok(ref,mode+' key '+attack);
+        assert.equal(ref[4],attack<=50 ? priorities[attack-48] : 8);
+        assert.equal(chip.slots.findIndex(slot=>slot?.id===attack),ref[1],mode+' key '+attack);
+      }
+    }
+    assert.deepEqual(a,bytes(t,'A'),mode);
+    assert.deepEqual(b,bytes(t,'B'),mode);
+  }
+}
+console.log('Mixed release priorities: 36 cases match physical slots and both FIFOs.');
+
 for (const [length,short,long] of [[304,1216,1520],[448,896,1344]]) {
   const dry=run('f'+length+'-impulse'),wet=run('f'+length+'-reverb');
   const right=bytes(dry,'A'),left=bytes(dry,'B');
