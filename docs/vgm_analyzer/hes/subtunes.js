@@ -16,7 +16,26 @@ function playSeconds(value) {
   const text = value?.trim() ?? '';
   if (!/^\d+(?::[0-5]\d){0,2}(?:\.\d+)?$/.test(text)) return null;
   const seconds = text.split(':').reduce((total, field) => total * 60 + Number(field), 0);
-  return Number.isFinite(seconds) && seconds > 0 ? seconds : null;
+  return Number.isFinite(seconds) ? seconds : null;
+}
+
+// NEZplug counts the loop in the first traversal. The HES driver keeps running
+// through subsequent loops, so only the time at which to begin fading changes.
+function playlistPlayTime(play, loop, count) {
+  const firstPass = playSeconds(play);
+  if (!firstPass) return null;
+  const field = loop?.trim() ?? '';
+  let loopLength;
+  if (field === '-') loopLength = firstPass;
+  else if (field.endsWith('-')) {
+    const start = playSeconds(field.slice(0,-1));
+    if (start !== null) loopLength = firstPass - start;
+  } else loopLength = playSeconds(field);
+  if (!(loopLength > 0 && loopLength <= firstPass)) return firstPass;
+
+  const repeats = count?.trim() || '2';
+  if (!/^\d+$/.test(repeats) || !Number.isSafeInteger(Number(repeats))) return firstPass;
+  return Number(repeats) === 0 ? null : firstPass + (Number(repeats) - 1) * loopLength;
 }
 
 export async function readHesPlaylists(files, tracks) {
@@ -40,10 +59,10 @@ export async function readHesPlaylists(files, tracks) {
       const id = match[2].startsWith('$') ? parseInt(match[2].slice(1),16) : Number(match[2]);
       if (!track || id > 255) continue;
       if (!lists.has(track)) lists.set(track, []);
-      const [, play, , fade] = line.slice(match[0].length).split(',');
-      const duration = playSeconds(play);
+      const [, play, loop, fade, count] = line.slice(match[0].length).split(',');
+      const duration = playlistPlayTime(play,loop,count);
       const fadeSeconds = playSeconds(fade) ?? 0;
-      lists.get(track).push({id, ...(duration === null ? {} : {seconds:duration}), ...(fadeSeconds ? {fadeSeconds} : {}), title:match[3].replaceAll('\\,', ',').trim()});
+      lists.get(track).push({id, ...(duration === null ? {} : {seconds:duration}), ...(duration !== null && fadeSeconds ? {fadeSeconds} : {}), title:match[3].replaceAll('\\,', ',').trim()});
     }
   }
   return lists;

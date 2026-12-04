@@ -23,7 +23,8 @@ SID, SPC, Saturn SSF/miniSSF, PSF1/miniPSF and SCSP/VSU VGM/VGZ use the main pla
 - Standalone HES lists all 256 subtunes. M3U entries supply order, names and optional timings. Untimed playback and the live HuC6280 monitor continue until stopped.
 - SoundChip can retain the last six Wave RAM changes on each channel and inspect their timestamps. Both HES and VGM use the same monitor.
 - Local checks used HE93003, HECD4010 and KMCD3005. Test recordings and song lists stay outside the repository.
-- Follow-up candidates include M3U loop timing, CD ADPCM, and a user-selectable capture length.
+- M3U timing follows the [NEZplug extended playlist format](https://github.com/BouKiCHi/nezplay/blob/master/in_nez.txt). A loop length, a loop start with a trailing hyphen, or a lone hyphen for a whole-track loop extends driver playback. The count includes the first loop (default 2, zero continues until stopped). A missing first-pass duration stays untimed. Fade is applied once after finite playback.
+- Follow-up candidates include CD ADPCM and a user-selectable capture length.
 
 ## Chip Mixer audit (2026-12-04)
 
