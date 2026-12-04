@@ -36,7 +36,25 @@ async function vsuRenderer(bytes, mask, rate) {
   }};
 }
 
-async function renderer({song,mask,length,fade,maxFrames,rate}) {
+async function renderer({song,mask,length,fade,duration,maxFrames,rate}) {
+  if (song.format === 'SPC') {
+    const {SpcCore} = await import('../js/spc.js');
+    const {default:moduleFactory} = await import('../generated/spc_wasm.js');
+    const wasmBinary = await binary(new URL('../generated/spc_wasm.wasm', import.meta.url));
+    const core = await SpcCore.create({moduleFactory,moduleOptions:{wasmBinary}});
+    core.load(song.bytes);
+    core.setMuteMask(mask);
+    let position = 0;
+    return {frames:Math.round(duration * rate), dispose:() => core.dispose(), render(left,right,n) {
+      core.renderInto(left,right,n);
+      if (fade > 0 && length !== undefined) for (let i=0;i<n;i++) {
+        const gain = Math.min(1,Math.max(0,1-((position+i)/rate-length)/fade));
+        left[i] *= gain; right[i] *= gain;
+      }
+      position += n;
+      return n;
+    }};
+  }
   if (song.format === '2SF') {
     const {openTwoSfRenderer} = await import('../synth-nitro-ds/2sf-renderer.js');
     const engine = await openTwoSfRenderer(song.path, song.set);
@@ -78,7 +96,7 @@ async function renderer({song,mask,length,fade,maxFrames,rate}) {
 self.onmessage = async ({data}) => {
   let engine;
   try {
-    const rate = data.song.format === '2SF' ? 48000 : 44100;
+    const rate = data.song.format === '2SF' ? 48000 : data.song.format === 'SPC' ? 32000 : 44100;
     const maxFrames = Math.round(data.maxSeconds*rate);
     if (!Number.isSafeInteger(maxFrames) || maxFrames < 1 || maxFrames > 600*rate) throw Error('Choose up to 600 seconds.');
     engine = await renderer({...data,maxFrames,rate});
@@ -87,11 +105,12 @@ self.onmessage = async ({data}) => {
     const bytes = new Uint8Array(44+frames*4);
     bytes.set(wavHeader(frames,rate));
     const left = new Float32Array(block), right = new Float32Array(block);
+    const [leftGain, rightGain] = (data.channelGains ?? [1, 1]).map(gain => gain * data.master);
     let percent = -1;
     for (let at=0;at<frames;) {
       const n = Math.min(block,frames-at);
       if (engine.render(left,right,n) !== n) throw Error('Song ended before its declared duration.');
-      for (let i=0;i<n;i++) {left[i]*=data.master; right[i]*=data.master;}
+      for (let i=0;i<n;i++) {left[i]*=leftGain; right[i]*=rightGain;}
       bytes.set(encodePcm16(left,right,n),44+at*4);
       at+=n;
       const next = Math.floor(at*100/frames);

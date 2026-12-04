@@ -434,7 +434,7 @@ const spcView = mountSpcAnalyzer({
     }
     return audioContext;
   },
-  getMasterVolume:() => Math.min(masterVolume,3.8),
+  getMasterVolume:() => masterVolume,
   onAudioReady:() => rewireAudioGraph(),
   onState:state => {updatePlaybackButtons(state); if(state.active)requestNoteishRender();},
   onStatus:setStatus,
@@ -834,7 +834,12 @@ const mixerUi = createMixerUi({
   resetButton: document.getElementById('mixerReset'),
   preferences: audioPreferences,
   onError(error) {setStatus(`Source Mixer update failed: ${error.message}`);},
-  onChange() { player?.clearCheckpoints(); flushPendingAudio(); },
+  onChange() {
+    if (spcView.active) spcView.setChipMix(audioPreferences.getChip('spc'));
+    if (songPlayer?.setChipMix) songPlayer.setChipMix(audioPreferences.getChip(songPlayer.mixerId));
+    player?.clearCheckpoints();
+    flushPendingAudio();
+  },
   onReset() {masterVolume = 1; updateMasterVolumeUi(); applyMasterVolume(); flushPendingAudio();},
 });
 document.getElementById('mixerMaster').addEventListener('input', event => {
@@ -3445,7 +3450,8 @@ function updatePlaybackButtons(state = {}) {
     replayButton.disabled = info.busy;
     playbackSeek.disabled = info.busy;
     updateSeekPosition();
-    for (const button of [exportMmlButton, exportMidiButton, exportWavButton, exportSnapshotTfiButton,
+    exportWavButton.disabled = wavExportBusy;
+    for (const button of [exportMmlButton, exportMidiButton, exportSnapshotTfiButton,
       exportSnapshotVgiButton, exportSnapshotButton, exportAllTfiButton, exportAllVgiButton,
       exportAllOpmButton, exportOpmButton, exportLilyPondButton, document.getElementById('exportMusicSheetButton')]) button.disabled = true;
     exportParseInfoButton.disabled = !lastParseInfo;
@@ -4140,6 +4146,8 @@ async function loadTrackFile(file, preserveEditor, requestedAt, progress) {
           connectOutput:rewireAudioGraph,
           releaseOutput:releaseSongOutput,
         });
+        mixerUi.load({chips:[{id:songPlayer.mixerId}]});
+        songPlayer.setChipMix(audioPreferences.getChip(songPlayer.mixerId));
         renderMonitorToggles();
         operatorInfoTab.disabled = false;
         detectedChipsOutput.textContent = songPlayer.description;
@@ -4167,6 +4175,8 @@ async function loadTrackFile(file, preserveEditor, requestedAt, progress) {
     currentChipKind = 'snes'; noteishHeader = {}; currentHasPcm = false;
     try {
       const parsed = await spcView.load(new Uint8Array(rawBuffer), file.name);
+      mixerUi.load({chips:[{id:'spc'}]});
+      spcView.setChipMix(audioPreferences.getChip('spc'));
       const info = spcView.state;
       spcScoreSource=new Uint8Array(rawBuffer);
       spcNoteish.load(new Uint8Array(rawBuffer),{durationSeconds:Math.min(120,info.durationSeconds)});
@@ -4613,6 +4623,10 @@ async function prepareConsoleTrack(song) {
     onEnded:() => {if (songPlayer === track) void advancePlaylist();},
   });
   songPlayer = track;
+  if (track.chip === 'NDS') {
+    mixerUi.load({chips:[{id:'nds'}]});
+    track.setChipMix(audioPreferences.getChip('nds'));
+  }
   vsuInstruments.setExportTrack(track.timelinePlan ? track : null, song.path);
   currentChipKind = track.chip.toLowerCase();
   loopCheckbox.disabled = true;
@@ -6022,7 +6036,7 @@ async function renderCurrentVgmWav(maxSeconds,onProgress) {
 }
 
 exportWavButton.addEventListener("click", () => {
-  wavSong = songPlayer?.exportWav ? songPlayer : null;
+  wavSong = spcView.active ? spcView : songPlayer?.exportWav ? songPlayer : null;
   if (!currentBuffer && !wavSong) return;
   wavFilename = lastLoadedFileName;
   const help = document.getElementById('wavMaxSecondsHelp');

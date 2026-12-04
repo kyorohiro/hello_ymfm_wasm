@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {SoundChipMixer} from '../js/soundchip_mixer.js';
 import {createAudio} from '../sid-player/audio.js?sid-mixer=1';
 import {validatePlayerSid} from '../sid-player/models.js';
 
@@ -8,11 +9,18 @@ export function createSidSong(bytes, subtune, getMaster, update, {connectOutput,
     : parsed.timing === 'cia' ? 'psid-cia' : 'psid-vbi';
   let active, controller, phase = 'ready', elapsed = 0, started = 0, error = '';
 
+  const mixer = new SoundChipMixer();
+  const mixerId = 'sid' + parsed.selectedModel;
+  let output, disconnectStrip;
   let observation, reading;
   let muteMask = 0, progress = '';
   function stop(reason = '') {
     progress = '';
     if (active) releaseOutput?.(active.context);
+    disconnectStrip?.();
+    disconnectStrip = null;
+    output?.disconnect();
+    output = null;
     controller?.abort();
     controller = null;
     void active?.dispose();
@@ -40,7 +48,11 @@ export function createSidSong(bytes, subtune, getMaster, update, {connectOutput,
       if (attempt.signal.aborted) {await audio.dispose(); return;}
       active = audio;
       audio.outputNode.gain.value = getMaster();
-      connectOutput?.();
+      audio.outputNode.disconnect();
+      output = audio.context.createGain();
+      disconnectStrip = mixer.connect(mixerId, mixerId, audio.outputNode, output);
+      if (connectOutput) connectOutput();
+      else output.connect(audio.context.destination);
       progress = 'Initializing '+parsed.format+' subtune '+parsed.subtune+'…'; update();
       await audio.command('load',[bytes,{...parsed.playerOptions,subtune:parsed.subtune,environment:'minimal'}]);
       attempt.signal.throwIfAborted();
@@ -70,7 +82,8 @@ export function createSidSong(bytes, subtune, getMaster, update, {connectOutput,
     } catch (cause) {if (audio === active) stop(cause.message);}
   }
   return {
-    chip:'SID',
+    chip:'SID', mixerId,
+    setChipMix({gain,pan,muted}) {mixer.set(mixerId,{volume:gain,pan,muted});},
     get observation() {return observation;},
     async observe(display) {
       const audio = active;
@@ -83,7 +96,7 @@ export function createSidSong(bytes, subtune, getMaster, update, {connectOutput,
       finally {if (reading === audio) reading = null;}
     },
     usesOwnAudio:true, play, pause:() => toggle(true), resume:() => toggle(false), stop, dispose:stop,
-    get outputNode() {return active?.outputNode;},
+    get outputNode() {return output;},
     get muteMask() {return muteMask;},
     setMuteMask(mask) {
       muteMask = mask;

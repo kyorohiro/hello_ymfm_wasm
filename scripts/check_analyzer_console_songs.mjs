@@ -2023,6 +2023,13 @@ try {
         window.testMeter.getFloatTimeDomainData(pcm);
         return (Math.max(...pcm)-Math.min(...pcm) > .001) === expected;
       },audible,{timeout:5000});
+      await page.locator('#dockMixerTab').click();
+      const strip = page.locator('[data-chip="sid'+model+'"]');
+      await strip.getByRole('button').click();
+      await checkSignal(false);
+      await strip.getByRole('button').click();
+      await checkSignal(true);
+      await page.locator('#dockPlayTab').click();
       const ch1 = page.locator('#monitorToggles [aria-label="SID CH1"]');
       await ch1.click();
       await checkSignal(false);

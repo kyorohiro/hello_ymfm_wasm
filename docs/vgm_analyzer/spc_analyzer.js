@@ -1,3 +1,4 @@
+import {chipMixGains} from '../js/soundchip_mixer.js';
 import {parseSpcFile} from '../js/spc_file.js';
 import {extractBrrSamples, exportBrrSample, readSnesVoices} from '../js/snes_brr.js';
 import {scanSpcBrrCandidates} from './spc_brr_candidates.js?v=all-srcns-1';
@@ -31,6 +32,7 @@ function download(name, data, type) {
  */
 export function mountSpcAnalyzer({root, voiceRoot, getAudioContext, getMasterVolume, onAudioReady, onState, onStatus, onEnded}) {
   let revision = 0, parsed = null, runtime = null, initialization = null, timer = null;
+  let strip = {volume:1, pan:0, muted:false};
   let polling = false, preview = null, output = null, stem = 'sample', visible = false;
   let captureRevision = 0, captureAbort = null, capturing = false;
   let selectedWaveform = null, waveformSerial = 0;
@@ -249,7 +251,8 @@ export function mountSpcAnalyzer({root, voiceRoot, getAudioContext, getMasterVol
       if (current !== revision) throw new DOMException('SPC selection changed', 'AbortError');
       const context = getAudioContext();
       output = context.createGain();
-      const synth = new SpcRuntimeSynth({audioContext:context, outputNode:output, masterVolume:getMasterVolume()});
+      const synth = new SpcRuntimeSynth({audioContext:context, outputNode:output, masterVolume:Math.min(3.8,getMasterVolume())});
+      synth.mixer.set('snes_spc',strip);
       runtime = synth;
       try {
         await synth.loadSPC(bytes);
@@ -431,6 +434,18 @@ export function mountSpcAnalyzer({root, voiceRoot, getAudioContext, getMasterVol
     dockControls,
     get active() {return state.active;}, get state() {return {...state};},
     get outputNode() {return output;}, get audioContext() {return runtime?.audioContext;},
+    setChipMix({gain, pan, muted}) {
+      strip = {volume:gain, pan, muted};
+      runtime?.mixer.set('snes_spc', strip);
+    },
+    get wavDuration() {return state.durationSeconds;},
+    async exportWav({maxSeconds,onProgress}) {
+      const job = {song:{format:'SPC',bytes:parsed.originalBytes}, mask:state.muteMask,
+        master:getMasterVolume(), channelGains:chipMixGains(strip), maxSeconds,
+        duration:state.durationSeconds, length:parsed.metadata.playSeconds, fade:parsed.metadata.fadeSeconds};
+      const {exportConsoleWav} = await import('./console_songs.js');
+      return exportConsoleWav(job,onProgress);
+    },
     setVoiceVisible(value) {
       if (value && !voiceVisible) voicePosition = null;
       voiceVisible = value;
