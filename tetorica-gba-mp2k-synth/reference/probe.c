@@ -4,7 +4,8 @@
 
 static void observe_voice(uint64_t clock);
 static int trace_voice, trace_pitch;
-static int trace_slots;
+static int trace_slots, trace_players;
+static unsigned info_offset=0x54a0, track_offset=8;
 static unsigned note_priorities[32], note_count;
 static int allocation_tail;
 static int live_reverb;
@@ -22,7 +23,7 @@ static void record_event(uint64_t clock, char op, int fifo, int8_t value) {
 
 // Snapshot CH1 at FIFO writes for the fingerprinted Klonoa experiment.
 static void observe_voice(uint64_t clock) {
-    uint8_t *info = gba.mem.wram1 + 0x54a0;
+    uint8_t *info = gba.mem.wram1 + info_offset;
     if (memcmp(info, "Smsh", 4)) return;
     const uint8_t *ch = info + 80;
     if (trace_pitch) {
@@ -34,7 +35,7 @@ static void observe_voice(uint64_t clock) {
         return;
     }
     if (tail_volume >= 0) {
-        uint8_t *track = gba.mem.wram1 + 8;
+        uint8_t *track = gba.mem.wram1 + track_offset;
         if (track[0] == 0x80) { track[30] = ch[0] ? 0 : tail_volume; track[31] = ch[0] ? 0 : tail_length; }
     }
     if (live_reverb) {
@@ -56,9 +57,9 @@ static void observe_voice(uint64_t clock) {
         static uint64_t first_note;
         if (note_count && !first_note && ch[0]) first_note = clock;
         for (int t=0;t<3;++t) {
-            uint8_t *track = gba.mem.wram1 + 8 + 80*t;
+            uint8_t *track = gba.mem.wram1 + track_offset + 80*t;
             // Only change initialized, running tracks during the private fixture.
-            if (track[0] == 0x80) {
+            if (!trace_players && track[0] == 0x80) {
                 if (note_count && t == 0) {
                     unsigned frame = first_note ? (clock-first_note+140448)/280896 : 0;
                     track[29] = note_priorities[frame < note_count ? frame : note_count-1];
@@ -100,6 +101,10 @@ static void observe_voice(uint64_t clock) {
 }
 
 int main(int argc, char **argv) {
+    const char *profile=getenv("MP2K_REFERENCE_PROFILE");
+    if (profile && strcmp(profile,"agxe")==0) {info_offset=0x1650; track_offset=0x890;}
+    trace_players=argc==3 && strcmp(argv[2],"players")==0;
+    trace_slots=trace_players;
     allocation_tail = argc == 4 && strcmp(argv[2],"tail-slots") == 0;
     if (argc == 4 && (allocation_tail || strcmp(argv[2],"slots") == 0)) {
         if (sscanf(argv[3],"%u,%u,%u",&track_priorities[0],&track_priorities[1],&track_priorities[2]) != 3) return 1;

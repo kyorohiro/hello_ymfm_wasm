@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import assert from 'node:assert/strict';
-import {spawnSync} from 'node:child_process';
-import {fileURLToPath} from 'node:url';
+import {captureTrace} from './trace.mjs';
 import {createSampleVoice, createLoopVoice, keyFrequency} from '../pcm-voice.mjs';
 import {wave, loopWave, loopStart, pitchKeys, envelopeWaits, envelopeBytes} from './stimulus.mjs';
 import {mixPcm8} from '../pcm-mixer.mjs';
@@ -17,29 +16,8 @@ import {PcmEnvelope} from '../pcm-envelope.mjs';
 
 const archive = process.argv[2];
 if (!archive) throw Error('Pass the local Klonoa GSF ZIP path');
-const script = fileURLToPath(new URL('./capture.mjs', import.meta.url));
-function capture(voices,mode,blocks = 12,expectedSamples) {
-  const run = spawnSync(process.execPath, [script,archive,'01b Title.minigsf',String(blocks),String(voices),mode], {encoding:'utf8',maxBuffer:8*1024*1024});
-  assert.equal(run.status,0,run.stderr);
-  const fifo = {A:[],B:[],readIntervals:new Map(),state:[],gains:[],gainClocks:[],pitch:[],slotEvents:[],depths:[]};
-  let previousRead;
-  for (const line of run.stdout.trimEnd().split('\n')) {
-    const [clock,event,side,value] = line.split(',');
-    if (event==='R' && side==='A') {
-      const interval=Number(clock)-previousRead;
-      if (previousRead!==undefined) fifo.readIntervals.set(interval,(fifo.readIntervals.get(interval) ?? 0)+1);
-      previousRead=Number(clock);
-    }
-    if (event === 'F') fifo.pitch.push(Number(side));
-    if (event === 'D') fifo.depths.push(Number(side));
-    if (event === 'S') fifo.slotEvents.push(line.split(',').slice(2).map(Number));
-    if (event === 'G') {
-      fifo.gainClocks.push(Number(clock));
-      fifo.gains.push(line.split(',').slice(2).map(Number));
-    }
-    if (event === 'E') fifo.state.push({clock:Number(clock),status:Number(side),level:Number(value)});
-    if (event === 'W') fifo[side].push({clock,value:Number(value)});
-  }
+function capture(voices,mode,blocks=12,expectedSamples) {
+  const fifo=captureTrace(archive,'01b Title.minigsf',voices,mode,blocks);
   for (const bytes of [fifo.A,fifo.B]) assert.equal(bytes.length,expectedSamples ?? (mode.startsWith('f352-') ? 10240 : blocks === 60 ? 34080 : 6528));
   return fifo;
 }

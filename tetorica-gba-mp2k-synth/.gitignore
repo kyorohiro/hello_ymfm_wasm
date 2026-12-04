@@ -7,3 +7,5 @@
 !/reference/probe.c
 !/reference/stimulus.mjs
 !/reference/allocation.mjs
+!/reference/cross-check.mjs
+!/reference/trace.mjs
