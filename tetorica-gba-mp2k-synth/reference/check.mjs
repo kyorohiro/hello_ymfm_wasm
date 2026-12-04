@@ -567,7 +567,7 @@ for (const [mode,depth,pan,amplitude,offset] of [
 // Compare the complete sequence of physical note assignments and the mix,
 // including a rejected request (no new slot and no change in its FIFO bytes).
 const slotCases = [...allocationCases.map(name=>({name,limit:8})),
-  ...['low','equal','high','tail','per-note','silent-release','just-idle'].map(name=>({name,limit:4}))];
+  ...['low','equal','high','tail','per-note','silent-release','just-idle','stolen-repeat'].map(name=>({name,limit:4}))];
 for (const {name,limit} of slotCases) {
   const fifo = capture(1,(limit===4?'alloc4-':'alloc-')+name);
   const notes = allocationEvents(name,limit);
@@ -578,7 +578,15 @@ for (const {name,limit} of slotCases) {
     const firstSlot = fifo.slotEvents.filter(row=>row[1]===0 && row[3]===48);
     assert.deepEqual(firstSlot.slice(-2).map(row=>[row[2],row[5]]),[[81,1],[0,1]]);
   }
-  if (name === 'per-note' || releaseBoundary) {
+  if (name === 'stolen-repeat') {
+    const slotKeys = fifo.slotEvents.filter(row=>row[2]===18).map(row=>[row[1]+1,row[3]]);
+    assert.deepEqual(slotKeys,[[1,62],[2,48],[3,55],[4,62],[4,72]]);
+    const releasing = fifo.slotEvents.filter(row=>row[2] & 64);
+    assert.deepEqual(releasing.map(row=>[row[1]+1,row[3],row[5]]),
+      [127,63,31,15,7,3,1].map(level=>[1,62,level]));
+    assert.deepEqual(fifo.slotEvents.filter(row=>row[2]===0).map(row=>row[1]+1),[1]);
+  }
+  if (name === 'per-note' || releaseBoundary || name === 'stolen-repeat') {
     const chip = new Mp2kInstrument();
     chip.setVoiceLimit(limit);
     chip.reverbDepth = 0;
@@ -589,8 +597,8 @@ for (const {name,limit} of slotCases) {
     for (const e of notes) {
       const end = 928 + e.frame*frameLength;
       chip.render(a.subarray(pos,end),b.subarray(pos,end));
-      if (e.off) chip.noteOff(e.key);
-      else chip.noteOn(e.key,e.track,e.key,e.priority,e.velocity);
+      if (e.off) chip.releaseNotes(0,e.track,e.key);
+      else chip.noteOn(e.frame,e.track,e.key,e.priority,e.velocity);
       pos = end;
     }
     chip.render(a.subarray(pos),b.subarray(pos));

@@ -7,6 +7,14 @@ export function trackPriorities(name) {
   return [requested, name.startsWith('mixed') ? 2 : 8, 8];
 }
 export function allocationEvents(name,limit=8) {
+  if (name === 'stolen-repeat') {
+    if (limit !== 4) throw Error('Expected four slots');
+    const notes = [[62,48],[48,64],[55,80],[62,112],[72,96]].map(([key,velocity],frame)=>({
+      frame,track:0,key,priority:8,velocity
+    }));
+    notes.push({frame:8,track:0,key:62,off:true});
+    return notes;
+  }
   if (name === 'per-note') {
     if (limit !== 4) throw Error('Expected four slots');
     return [8,2,10,6,1,7,12,2,8].map((priority,frame)=>({
