@@ -17,6 +17,7 @@ static int live_reverb;
 static unsigned track_priorities[3];
 static int tail_volume = -1, tail_length;
 static int master = -1;
+static int trace_modulation;
 
 static void record_event(uint64_t clock, char op, int fifo, int8_t value) {
     if (trace_voice && op == 'W') observe_voice(clock);
@@ -133,6 +134,17 @@ static void observe_voice(uint64_t clock) {
         if (ch[0]) started = 1;
         if (!started) info[7] = (uint8_t)master;
         if (ch[0] && ch[9]) {
+            if (trace_modulation) {
+                const uint8_t *track=gba.mem.wram1+track_offset;
+                static int last_phase=-1;
+                if (last_phase!=track[26]) {
+                    uint32_t hz;
+                    memcpy(&hz,ch+32,sizeof hz);
+                    fprintf(stdout,"%llu,M,%u,%u,%d,%u,%u,%u\n",(unsigned long long)clock,
+                            track[26],track[24],(int)(int8_t)track[22],hz,ch[2],ch[3]);
+                    last_phase=track[26];
+                }
+            }
             static uint8_t last[5];
             uint8_t now[] = {ch[9], ch[2], ch[3], ch[10], ch[11]};
             if (memcmp(last, now, sizeof last)) fprintf(stdout,"%llu,G,%u,%u,%u,%u,%u,%u\n",
@@ -152,6 +164,8 @@ int main(int argc, char **argv) {
     const char *profile=getenv("MP2K_REFERENCE_PROFILE");
     if (profile && strcmp(profile,"agxe")==0) {info_offset=0x1650; track_offset=0x890;}
     if (profile && strcmp(profile,"baee")==0) {info_offset=0x2000; track_offset=0x10;}
+    trace_modulation=argc==3 && strcmp(argv[2],"modulation")==0;
+    if (trace_modulation) master=15;
     trace_lookup=argc==3 && strcmp(argv[2],"lookup")==0;
     trace_players=argc==3 && strcmp(argv[2],"players")==0;
     trace_slots=trace_players;

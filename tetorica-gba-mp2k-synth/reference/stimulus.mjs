@@ -44,6 +44,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const second = hash===guiltyHash;
   const ace=hash===aceHash;
   const shortLoop=/^short-loop-(1|2|3)-(67|72|79)(?:-(512|1024|2048|4096|8192|13379))?$/.exec(mode);
+  const tremolo=/^tremolo-(0|1)-(0|16)-(0|64)-(95|127)-(17|64|127)$/.exec(mode);
   const lfo=/^lfo-(0|8|16)-(0|4|8)-(0|1|4)(?:-(gap|overlap|repeat))?$/.exec(mode);
   const lookup=/^lookup-(35|36|37|72|79|80|81)-(2|6|12)(-control)?$/.exec(mode);
   const extraSweep=(second || ace) && /^sweep-(?:up-)?\d+(?:-\d+)?$/.test(mode);
@@ -67,7 +68,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const split=/^split-(58|59|60|61)$/.exec(mode);
   const fixedHit=/^fixed-hit-(48|60|72)$/.exec(mode);
   const inputKey = lookup ? Number(lookup[1]) : shortLoop ? Number(shortLoop[2]) : sweep ? Number(sweep[1]) : fixedHit ? Number(fixedHit[1]) : split ? Number(split[1]) : kit ? Number(kit[1]) : pitchedKey ? Number(pitchedKey[1]) : pitchKeys.get(mode) ?? (oneShot ? 53 : 60);
-  const pitched = !!lfo || !!lookup || !!shortLoop || !!sweep || !!pitchedKey || pitchKeys.has(mode) || oneShot || bend || !!kit || !!split;
+  const pitched = !!tremolo || !!lfo || !!lookup || !!shortLoop || !!sweep || !!pitchedKey || pitchKeys.has(mode) || oneShot || bend || !!kit || !!split;
   const tail = mode.startsWith('tail-');
   const envelope = (!pitchedKey && envelopeWaits.has(mode)) || !!tail;
   const tonePan = /^(direct|drum)-pan-(\d+)$/.exec(mode);
@@ -101,6 +102,10 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   put(36,addr(96));
   rom.set([gain || live ? 37 : mode === 'attack' ? 32 : 255,255,255,128],base+40);
   rom.set([0xbd,0,0xbe,gain?.volume ?? 127,0xbf,echo?.pan ?? gain?.pan ?? 64,0xcf,inputKey,gain?.velocity ?? 127,0xb0,0xb1],base+64);
+  if (tremolo) {
+    const [target,speed,depth,volume,pan]=tremolo.slice(1).map(Number);
+    rom.set([0xbd,0,0xbe,volume,0xbf,pan,0xc5,target,0xc2,speed,0xc4,depth,0xcf,60,127,0xb0,0xb1],base+64);
+  }
   if (lfo) {
     const [speed,depth,delay]=lfo.slice(1).map(Number);
     const notes=[0xcf,inputKey,127];
@@ -202,7 +207,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   put(100,mode === 'half' ? rawRate/2 : rawRate);
   put(104,shortLoop ? loopWave.length-Number(shortLoop[1]) : pitched || fixedLoop ? loopStart : 0);
 
-  const data = fixedHit ? Array.from({length:2048},(_,i)=>wave[i%256])
+  const data = tremolo ? loopWave.map(()=>127) : fixedHit ? Array.from({length:2048},(_,i)=>wave[i%256])
     : denseEcho ? Array.from({length:2304}, (_,i) => wave[i % 256])
     : mode === 'oneshot-long' ? Array.from({length:250}, (_,i) => loopWave[i % loopWave.length])
     : pitched || fixedLoop ? loopWave : impulse ? wave.map((_,i) => i === (echo?.offset ?? 0) ? (echo?.amplitude ?? 127) : 0)
@@ -210,7 +215,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     : mode === 'half' ? wave.map((_,i) => i%2 ? 80 : -80) : wave;
   put(108,data.length);
   rom.set(data,base+112);
-  if (pitched || fixedLoop) rom[base+112+data.length] = 99; // Distinguish physical lookahead from wrapping.
+  if (pitched || fixedLoop) rom[base+112+data.length] = tremolo ? 127 : 99; // Distinguish physical lookahead from wrapping.
   if (split) {
     rom.copyWithin(base+544,base+96,base+112+loopWave.length+1);
     for (let i=0;i<=loopWave.length;i++) rom[base+560+i]=-rom[base+112+i];

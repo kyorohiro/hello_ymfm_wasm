@@ -37,6 +37,7 @@ if (mode==='kit-62-60-repeat') args.push('slots','0,0,0');
 const tail = /^(?:f352-)?tail-(\d+-\d+)(?:-natural)?$/.exec(mode);
 if (tail) args.push('tail',tail[1]);
 const gain = voices && gainSettings(mode);
+if (mode?.startsWith('tremolo-')) args.push('modulation');
 if (mode === 'live-gain' || /^(direct|drum)-pan-/.test(mode)) args.push('gain','15');
 if (mode === 'live-reverb') args.push(mode);
 if (gain) args.push('gain',String(gain.master));

@@ -6,7 +6,7 @@ const script = fileURLToPath(new URL('./capture.mjs', import.meta.url));
 export function captureTrace(archive,track,voices,mode,blocks) {
   const run = spawnSync(process.execPath, [script,archive,track,String(blocks),String(voices),mode], {encoding:'utf8',maxBuffer:8*1024*1024});
   assert.equal(run.status,0,run.stderr);
-  const fifo = {A:[],B:[],readIntervals:new Map(),state:[],gains:[],gainClocks:[],slotPitch:[],pitch:[],pitchClocks:[],sampleReads:[],lookups:[],slotEvents:[],depths:[]};
+  const fifo = {A:[],B:[],readIntervals:new Map(),state:[],gains:[],gainClocks:[],modulation:[],slotPitch:[],pitch:[],pitchClocks:[],sampleReads:[],lookups:[],slotEvents:[],depths:[]};
   let previousRead;
   for (const line of run.stdout.trimEnd().split('\n')) {
     const [clock,event,side,value] = line.split(',');
@@ -23,6 +23,7 @@ export function captureTrace(archive,track,voices,mode,blocks) {
       fifo.lookups.push({hz:Number(side),accesses});
     }
     if (event === 'P') fifo.sampleReads.push(line.split(',').slice(2).map(Number));
+    if (event === 'M') fifo.modulation.push(line.split(',').slice(2).map(Number));
     if (event === 'H') fifo.slotPitch.push({clock:Number(clock),slot:Number(side),hz:Number(value)});
     if (event === 'F') {fifo.pitch.push(Number(side));fifo.pitchClocks.push(Number(clock));}
     if (event === 'D') fifo.depths.push(Number(side));
