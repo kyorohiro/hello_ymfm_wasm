@@ -1,5 +1,6 @@
 import {createPlaybackEngine} from '../docs/vgm_analyzer/playback_core.js';
 import {measureAnalyzerSidLevels} from './measure_analyzer_sid_levels.mjs';
+import {measureAnalyzerVsu} from './measure_analyzer_vsu_level.mjs';
 import {measureAnalyzerSpc} from './measure_analyzer_spc_level.mjs';
 import {measureAnalyzerNds} from './measure_analyzer_nds_level.mjs';
 import {measureAnalyzerQSound} from './measure_analyzer_qsound_level.mjs';
@@ -257,6 +258,7 @@ export async function generateAnalyzerMixerDefaults({check=false} = {}) {
   const defaults = Object.fromEntries(Object.entries({...buildAnalyzerMixerDefaults(reports,baseline.calibration.targetAmplitude),
     ...buildAnalyzerPsgDefaults(psgReport,referenceGain),
     ...await measureAnalyzerSidLevels(baseline.calibration.targetAmplitude),
+    vsu:await measureAnalyzerVsu(baseline.calibration.targetAmplitude),
     spc:await measureAnalyzerSpc(baseline.calibration.targetAmplitude),
     nds:await measureAnalyzerNds(baseline.calibration.targetAmplitude),
     qsound:(await measureAnalyzerQSound(baseline.calibration.targetAmplitude)).gain,

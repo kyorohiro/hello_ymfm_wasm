@@ -7,6 +7,7 @@ import {preparePsfSongSource} from '../synth-spu/psf_song_source.js';
 import {createPsfPlaybackCore} from '../synth-spu/psf_playback_core.js';
 import {SPU_SYNTH_MIX_HEADROOM} from '../synth-spu/spu_synth_levels.js';
 
+import {SoundChipMixer, chipMixGains} from '../js/soundchip_mixer.js';
 import {createVsuAudio} from '../synth-vsu/audio.js';
 import {parseVsuVgm} from '../synth-vsu/vgm.js';
 
@@ -20,7 +21,24 @@ function vsuSong(plan, update, getMuteMask, setOutput) {
     position = event.positionTicks / 44100;
     update();
   }, onError(error) {state = 'stopped'; message = error.message; update();}});
+  const mixer = new SoundChipMixer();
+  let mixSource, disconnectStrip, channelGains = [1,1];
+  function attachMixer() {
+    if (mixSource === engine.output) return;
+    disconnectStrip?.();
+    mixSource = engine.output;
+    mixSource.disconnect();
+    const master = mixSource.context.createGain();
+    disconnectStrip = mixer.connect('vsu','vsu',mixSource,master);
+    setOutput(master);
+  }
   return {
+    setChipMix({gain,pan,muted}) {
+      const settings = {volume:gain,pan,muted};
+      mixer.set('vsu',settings);
+      channelGains = chipMixGains(settings);
+    },
+    get channelGains() {return channelGains;},
     usesOwnAudio:true, timelinePlan:plan,
     watchNotes(callback) {noteObserver = callback; engine.setEnvelopeMonitor(Boolean(callback), Boolean(callback));},
     watchVoice(channel, callback, pitchHistory = false) {observer = callback; engine.setLiveChannel(channel, pitchHistory);},
@@ -34,7 +52,7 @@ function vsuSong(plan, update, getMuteMask, setOutput) {
       try {
         await engine.ensureReady();
         if (ticket !== revision) return;
-        setOutput(engine.output);
+        attachMixer();
         engine.playVgm(plan,{mask:63 & ~getMuteMask()});
       } catch (error) {if (ticket === revision) {state = 'stopped'; message = error.message; update();}}
     },
@@ -44,7 +62,7 @@ function vsuSong(plan, update, getMuteMask, setOutput) {
       try {
         await engine.ensureReady();
         if (ticket !== revision) return;
-        setOutput(engine.output);
+        attachMixer();
         const tick = Math.min(plan.durationTicks, Math.round(seconds*44100));
         await engine.seekVgm(plan,tick,{mask:63 & ~getMuteMask(),paused});
       } finally {
@@ -53,7 +71,7 @@ function vsuSong(plan, update, getMuteMask, setOutput) {
     },
     resume:() => engine.pauseVgm(false), pause:() => engine.pauseVgm(true),
     stop() {revision++; seeking = false; engine.stopVgm(); state = 'stopped'; position = 0; update();},
-    dispose() {revision++; engine.dispose();},
+    dispose() {revision++; disconnectStrip?.(); engine.dispose();},
   };
 }
 
@@ -173,6 +191,7 @@ export async function createConsoleSong(song, {getMaster, update, connectOutput,
       else await engine.loadSsf(song.set,song.path);
     }
     return {
+      ...(chip === 'VSU' ? {mixerId:'vsu',setChipMix:engine.setChipMix} : {}),
       watchVoice:engine.watchVoice, watchNotes:engine.watchNotes, timelinePlan:engine.timelinePlan,
       async setScspWaveforms(enabled) {
         if (chip !== 'SCSP' || enabled === scspWaves) return;
@@ -206,6 +225,7 @@ export async function createConsoleSong(song, {getMaster, update, connectOutput,
       get wavDuration() {return psf ? duration : engine.read().durationSeconds;},
       async exportWav({maxSeconds,onProgress}) {
         const job = {maxSeconds,mask:muteMask,master:getMaster(),song,length,fade:duration === null ? 0 : duration-length};
+        if (chip === 'VSU') job.channelGains = engine.channelGains;
         if (song.format === 'SSF') {
           const {ram,totalSamples,lengthSeconds,fadeSeconds,volume} = await prepareScspSsfSource(song.set,song.path);
           job.song = {format:'SSF',source:{ram,totalSamples,lengthSeconds,fadeSeconds,volume}};

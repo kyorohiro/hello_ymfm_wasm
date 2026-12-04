@@ -23,6 +23,7 @@ export const ANALYZER_MIXER_DEFAULTS = Object.freeze({
   "sid8580": 0.768532,
   "spc": 0.150657,
   "t6w28": 0.458472,
+  "vsu": 1.1571,
   "x1010": 1.03891,
   "ym3438": 0.774443,
   "ymf278b": 1.465915,

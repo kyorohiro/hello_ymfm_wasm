@@ -4623,9 +4623,9 @@ async function prepareConsoleTrack(song) {
     onEnded:() => {if (songPlayer === track) void advancePlaylist();},
   });
   songPlayer = track;
-  if (track.chip === 'NDS') {
-    mixerUi.load({chips:[{id:'nds'}]});
-    track.setChipMix(audioPreferences.getChip('nds'));
+  if (track.mixerId) {
+    mixerUi.load({chips:[{id:track.mixerId}]});
+    track.setChipMix(audioPreferences.getChip(track.mixerId));
   }
   vsuInstruments.setExportTrack(track.timelinePlan ? track : null, song.path);
   currentChipKind = track.chip.toLowerCase();
