@@ -39,7 +39,7 @@ function playlistPlayTime(play, loop, count) {
 }
 
 export async function readHesPlaylists(files, tracks) {
-  const byPath = new Map(tracks.filter(f => /\.hes$/i.test(f.name)).map(f => [pathOf(f), f]));
+  const byPath = new Map(tracks.filter(f => /\.(hes|nsf)$/i.test(f.name)).map(f => [pathOf(f), f]));
   const lists = new Map();
   if (!byPath.size) return lists;
   for (const file of files.filter(f => /\.m3u$/i.test(f.name))) {
@@ -53,16 +53,18 @@ export async function readHesPlaylists(files, tracks) {
     try { text = new TextDecoder('utf-8', {fatal:true}).decode(bytes); }
     catch { text = new TextDecoder('shift_jis').decode(bytes); }
     for (const line of text.split(/\r\n?|\n/)) {
-      const match = /^\s*([^#].*?\.hes)::hes,\s*(\$[\da-f]+|\d+)\s*,((?:\\,|[^,])*)/i.exec(line);
+      const match = /^\s*([^#].*?\.(?:hes|nsf))::(hes|nsf),\s*(\$[\da-f]+|\d+)\s*,((?:\\,|[^,])*)/i.exec(line);
       if (!match) continue;
       const track = byPath.get(relativePath(directory, match[1].trim()));
-      const id = match[2].startsWith('$') ? parseInt(match[2].slice(1),16) : Number(match[2]);
-      if (!track || id > 255) continue;
+      const nsf = match[2].toLowerCase() === 'nsf';
+      if (nsf !== /\.nsf$/i.test(match[1])) continue;
+      const id = match[3].startsWith('$') ? parseInt(match[3].slice(1),16) + Number(nsf) : Number(match[3]);
+      if (!track || id > 255 || (nsf && !id)) continue;
       if (!lists.has(track)) lists.set(track, []);
       const [, play, loop, fade, count] = line.slice(match[0].length).split(',');
       const duration = playlistPlayTime(play,loop,count);
       const fadeSeconds = playSeconds(fade) ?? 0;
-      lists.get(track).push({id, ...(duration === null ? {} : {seconds:duration}), ...(duration !== null && fadeSeconds ? {fadeSeconds} : {}), title:match[3].replaceAll('\\,', ',').trim()});
+      lists.get(track).push({id, ...(duration === null ? {} : {seconds:duration}), ...(duration !== null && fadeSeconds ? {fadeSeconds} : {}), title:match[4].replaceAll('\\,', ',').trim()});
     }
   }
   return lists;

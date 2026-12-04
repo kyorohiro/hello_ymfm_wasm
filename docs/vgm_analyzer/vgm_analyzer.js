@@ -1,3 +1,5 @@
+import {prepareNsf,useContinuousNsf} from './nsf/import.js';
+import {readNsfHeader} from './nsf/driver.js';
 import {registerContinuousHes, useContinuousHes} from './hes/continuous.js';
 import {expandHesPlaylist, hesPlaylistRow, readHesPlaylists} from './hes/subtunes.js';
 import {processWithHesFade} from './hes/fade.js';
@@ -3147,6 +3149,19 @@ async function ensurePlaybackReady(vgm) {
   if (!engine) {
     engine = await createPlaybackEngine(vgm, {getFactory: getBrowserPlaybackFactory, masterVolume:Math.min(masterVolume,3.8), allowMissingYm2608RhythmRom: true,
       roms: {ym2608AdpcmA:ym2608AdpcmARomBytes, ymf278bWave:ymf278bWaveRomBytes}});
+    if (currentChipKind === 'nes') {
+      const nes = engine;
+      const process = nes.process.bind(nes);
+      nes.process = (left, right, frames) => {
+        process(left, right, frames);
+        // Keep the chip clock running but silence the mixer filter tail on full mute.
+        const allChannels = nes.fdsEnabled ? 0x3f : 0x1f;
+        if ((nes.mask & allChannels) === allChannels) {
+          left.fill(0, 0, frames);
+          right.fill(0, 0, frames);
+        }
+      };
+    }
     installOpnChannelMutes(engine, currentChipKind);
     for (const [index,psg] of dualPsg.entries()) {
       const part = engine.entries.get(psg.part.id+':0').engine;
@@ -3322,7 +3337,7 @@ async function ensurePlaybackReady(vgm) {
   if (!player) {
     player = new VgmPlayer(engine);
     if (['ym2612', 'ym2203', 'ym2608', 'ym2610', 'ym2151', 'gameboy', 'nes'].includes(currentChipKind)) {
-      player.checkpointIntervalSeconds = 5;
+      player.checkpointIntervalSeconds = lastParseInfo?.sourceHeader?.untimed ? 0 : 5;
       player.captureSeekState = () => structuredClone({channelMonitor, monitorFrequencyHigh, psgMonitor, pcmMonitor, opnAdpcm, lastYm2612DacEnable,
         ...(currentChipKind === 'ym2151' ? {opm:opmMonitor.saveState(),opmTracker:opmNoteTracker.saveState(),opmNoteChannels} : {}),
         ...(['gameboy','nes'].includes(currentChipKind) ? {apuNoteMonitor,apuNoteChannels} : {})});
@@ -3366,6 +3381,7 @@ async function ensurePlaybackReady(vgm) {
   if (!['ym2612', 'ym2203', 'ym2608', 'ym2610', 'ym2151', 'gameboy', 'nes'].includes(currentChipKind) || player.loadedSource !== currentBuffer) {
     player.load(currentBuffer, {logger:{warn:reportPlaybackWarning}});
     useContinuousHes(player.parser, currentBuffer);
+    useContinuousNsf(player.parser, currentBuffer);
     player.loadedSource = currentBuffer;
   }
   return { sampleRate };
@@ -4211,7 +4227,12 @@ async function loadTrackFile(file, preserveEditor, requestedAt, progress) {
   let buffer;
   let sourceHeader = null;
   try {
-    if (/\.hes$/i.test(file.name)) {
+    if (/\.nsf$/i.test(file.name)) {
+      progress('Tracing NES APU writes for');
+      const entry = file.entry;
+      const track = entry?.id ?? readNsfHeader(new Uint8Array(rawBuffer)).first;
+      ({buffer,sourceHeader} = await prepareNsf(rawBuffer,track,entry?.seconds,entry?.fadeSeconds));
+    } else if (/\.hes$/i.test(file.name)) {
       progress('Tracing HuC6280 PSG writes for');
       const source = file.source ?? file;
       const listed = file.listed;
@@ -4655,15 +4676,39 @@ async function prepareConsoleTrack(song) {
 }
 
 document.getElementById('consoleFolder').onchange = event => {
-  const files = Array.from(event.target.files).filter(file => /\.(sid|2sf|mini2sf|2sflib|ssf|minissf|ssflib|psf|minipsf|psf1?lib|vgm|vgz|s98|gym|hes|m3u|spc)$/i.test(file.name));
+  const files = Array.from(event.target.files).filter(file => /\.(sid|2sf|mini2sf|2sflib|ssf|minissf|ssflib|psf|minipsf|psf1?lib|zip|vgm|vgz|s98|gym|nsf|hes|m3u|spc)$/i.test(file.name));
   event.target.value = '';
   if (files.length) void importPlaylistFiles(files);
 };
 
-function importPlaylistFiles(files) {
+let importRequest = 0;
+
+async function importPlaylistFiles(selection) {
+  const request = ++importRequest;
   const requestedAt = performance.now();
-  files = Array.from(files);
-  const tracks = files.filter(file => /\.(vgm|vgz|s98|gym|hes|spc|sid)$/i.test(file.name));
+  const files = [];
+  const errors = [];
+  for (const [index, file] of Array.from(selection).entries()) {
+    if (!/\.zip$/i.test(file.name)) {
+      files.push(file);
+      continue;
+    }
+    setStatus('Opening ' + file.name + '…');
+    try {
+      const {openMusicArchive} = await import('./archive_import.js');
+      const members = await openMusicArchive(file, index);
+      for (const member of members) files.push(member);
+    } catch (error) {
+      errors.push(file.name + ' · ' + error.message);
+    }
+    if (request !== importRequest) return;
+  }
+  if (files.length) await importExpandedPlaylist(files, requestedAt);
+  if (errors.length && request === importRequest) setStatus(errors.join(' / '));
+}
+
+function importExpandedPlaylist(files, requestedAt) {
+  const tracks = files.filter(file => /\.(vgm|vgz|s98|gym|nsf|hes|spc|sid)$/i.test(file.name));
   for (const [members, playable] of [[/\.(2sf|mini2sf|2sflib)$/i,/\.(2sf|mini2sf)$/i],
       [/\.(ssf|minissf|ssflib)$/i,/\.(ssf|minissf)$/i],
       [/\.(psf|minipsf|psf1?lib)$/i,/\.(psf|minipsf)$/i]]) {
@@ -4699,27 +4744,39 @@ function importPlaylistFiles(files) {
   }
   return queuePlaylistTask(async () => {
     const rejected = [];
-    if (tracks.some(file => /\.hes$/i.test(file.name))) {
+    if (tracks.some(file => /\.(hes|nsf)$/i.test(file.name))) {
       const lists = await readHesPlaylists(files, tracks);
       if (revision !== playlistRevision) return;
+      const rows = [];
+      for (const file of expandHesPlaylist(tracks, lists)) {
+        if (!/\.nsf$/i.test(file.name)) {rows.push(file);continue;}
+        try {
+          const headerBytes = await (file.slice?.(0,128) ?? file).arrayBuffer();
+          const {count,first} = readNsfHeader(new Uint8Array(headerBytes));
+          const entries = lists.get(file)?.filter(e=>e.id<=count);
+          const order = entries?.length ? entries : Array.from({length:count},(_,i)=>({id:(first-1+i)%count+1}));
+          for (const entry of order) rows.push(hesPlaylistRow(file,entry,entries));
+        } catch {rows.push(file);} // Selecting an unsupported file reports its header error.
+      }
+      if (revision !== playlistRevision) return;
       playlistFiles.length = 0;
-      for (const row of expandHesPlaylist(tracks, lists)) playlistFiles.push(row);
+      for (const row of rows) playlistFiles.push(row);
       renderPlaylist();
     } else if (!tracks.length && files.some(file => /\.m3u$/i.test(file.name))) {
-      setStatus('Select the HES file and its M3U track list together.');
+      setStatus('Select the HES or NSF file and its M3U track list together.');
     }
     for (const file of files) {
       if (/^yrw801\.(rom|bin)$/i.test(file.name)) {
         await loadRomFile(file, handleYmf278bRomFile);
       } else if (/\.bin$/i.test(file.name)) {
         await loadRomFile(file, handleYm2608RomFile);
-      } else if (!/\.(vgm|vgz|s98|gym|hes|m3u|spc|sid|2sf|mini2sf|2sflib|ssf|minissf|ssflib|psf|minipsf|psf1?lib)$/i.test(file.name)) {
+      } else if (!/\.(vgm|vgz|s98|gym|nsf|hes|m3u|spc|sid|2sf|mini2sf|2sflib|ssf|minissf|ssflib|psf|minipsf|psf1?lib)$/i.test(file.name)) {
         rejected.push(file.name);
       }
     }
     if (tracks.length) await loadPlaylistTrack(0, false, revision, requestedAt);
     if (!tracks.length && files.some(file => /\.(2sflib|ssflib|psf1?lib)$/i.test(file.name))) setStatus('Choose a song together with its library files.');
-    if (rejected.length) setStatus(`Unsupported files: ${rejected.join(", ")}. Import VGM, VGZ, S98, GYM, HES, SPC, SID, SSF/miniSSF, PSF1/miniPSF, 2SF/mini2SF, yrw801.rom or a YM2608 ROM .bin file.`);
+    if (rejected.length) setStatus(`Unsupported files: ${rejected.join(", ")}. Import VGM, VGZ, S98, GYM, HES, NSF, SPC, SID, SSF/miniSSF, PSF1/miniPSF, 2SF/mini2SF, yrw801.rom or a YM2608 ROM .bin file.`);
   });
 }
 
@@ -6045,7 +6102,7 @@ async function renderCurrentVgmWav(maxSeconds,onProgress) {
   player.stop();
   player.setLoopEnabled(loopCheckbox.checked);
   player.play();
-  const hesDuration = lastParseInfo?.sourceHeader?.format === 'HES' ? lastParseInfo.sourceHeader.captureSeconds : null;
+  const hesDuration = ['HES','NSF'].includes(lastParseInfo?.sourceHeader?.format) ? lastParseInfo.sourceHeader.captureSeconds : null;
   if (hesDuration && !loopCheckbox.checked) maxSeconds = Math.min(maxSeconds, hesDuration);
   const result = await renderVgmToWav(player,{sourceHeader:lastParseInfo?.sourceHeader,outputGain:Math.max(1,masterVolume/3.8),maxSeconds,onProgress});
   player.stop();
@@ -6076,7 +6133,7 @@ exportWavButton.addEventListener("click", () => {
       // VGM sample counts are always in 44100Hz-reference units regardless of
       // the engine's actual output rate. Add slack for release tails / a
       // margin beyond one loop pass rather than guessing a fixed number.
-      const hes = lastParseInfo?.sourceHeader?.format === 'HES';
+      const hes = ['HES','NSF'].includes(lastParseInfo?.sourceHeader?.format);
       const seconds = hes ? Math.min(600, Math.ceil(totalSamples / 44100)) : Math.ceil(totalSamples / 44100) + 30;
       wavMaxSecondsInput.max = String(Math.max(600, seconds));
       wavMaxSecondsInput.value = String(seconds);

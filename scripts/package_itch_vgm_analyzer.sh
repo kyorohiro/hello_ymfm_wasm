@@ -34,6 +34,8 @@ fm_snapshot.js
 fm2612_voice_view.js
 tfi_archive.js
 stored_zip.js
+archive_import.js
+zip_reader.js
 analyzer_core.js
 vgm_json.js
 score_groups.js
@@ -384,12 +386,15 @@ if [ ! -d "${NUKED_LICENSE_DIR}" ]; then
 fi
 
 node "${ROOT_DIR}/scripts/build_analyzer_support.mjs" --check
+node "${ROOT_DIR}/scripts/build_analyzer_zip_reader.mjs" --check
 
 mkdir -p "${RELEASE_DIR}"
 rm -rf "${STAGE_DIR}"
 rm -f "${ZIP_PATH}"
 mkdir -p "${STAGE_DIR}/js" "${STAGE_DIR}/generated" "${STAGE_DIR}/licenses/nuked-opn2"
 
+cp -R "${ANALYZER_DIR}/nsf" "${STAGE_DIR}/nsf"
+cp "${ROOT_DIR}/third_party/chips-m6502/upstream/m6502.h" "${ROOT_DIR}/scripts/build_analyzer_nsf.sh" "${STAGE_DIR}/nsf/"
 cp -R "${ANALYZER_DIR}/hes" "${STAGE_DIR}/hes"
 
 for file in ${ANALYZER_FILES}; do
@@ -512,6 +517,7 @@ mkdir -p "${STAGE_DIR}/licenses/mame-ps1-spu"
 cp "${ROOT_DIR}/third_party/tetorica-soundchip-native/vendor/mame-ps1-spu/LICENSE" "${STAGE_DIR}/licenses/mame-ps1-spu/"
 
 cat > "${STAGE_DIR}/THIRD_PARTY_LICENSES.txt" <<EOF
+NSF CPU: chips/m6502 by Andre Weissflog, zlib/libpng. See nsf/LICENSE-m6502.
 HES CPU, bus and file reader: hes-js by Mitsutaka Okazaki, ISC. See hes/LICENSE.md and hes/README.md.
 Sega PSG: original Tetorica implementation, BSD-3-Clause. See licenses/tetorica_sega_psg/ and sources/SegaPSG.md. Hardware reference: SMS Power! SN76489 documentation by Maxim and contributors.
 NES APU: JSNES, Apache-2.0. See licenses/jsnes/ for authors and licenses.

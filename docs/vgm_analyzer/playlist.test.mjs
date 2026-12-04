@@ -1,4 +1,5 @@
-import {expandHesPlaylist,readHesPlaylists} from './hes/subtunes.js';
+import {readNsfHeader} from './nsf/driver.js';
+import {hesPlaylistRow,expandHesPlaylist,readHesPlaylists} from './hes/subtunes.js';
 import {processWithHesFade} from './hes/fade.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -20,7 +21,7 @@ function setup(load = async () => true, desktopHost = {}) {
   const input = element();
   const context = vm.createContext({
     connectDesktop: options => connectDesktop(options, desktopHost),
-    expandHesPlaylist,readHesPlaylists,console, performance, songPlayer:null, playlistList: list, playlistSummary: element(), fileInput: input,
+    readNsfHeader,hesPlaylistRow,expandHesPlaylist,readHesPlaylists,console, performance, songPlayer:null, playlistList: list, playlistSummary: element(), fileInput: input,
     playlistLoopCheckbox: Object.assign(element(), { checked: false }), playlistLoopControl: element(),
     playlistPrevButton: element(), playlistNextButton: element(), wavExportBusy: false,
     document: { createElement: element, getElementById: element }, currentBuffer: null, spcView:{active:false},
@@ -309,4 +310,17 @@ test('HES exposes every driver number or its M3U order and advances across entri
   assert.deepEqual(p.list.children.map(r=>r.children[0].textContent),['music.hes · 3 · Stage Clear','music.hes · 2 · Poison Mind']);
   await p.context.advancePlaylist();
   assert.equal(p.list.children[1].children[0].attributes['aria-current'],'true');
+});
+
+test('NSF default song, M3U ordering, hex IDs and timing select the right playlist rows',async()=>{
+  const p=setup(),header=new Uint8Array(128);
+  header.set([78,69,83,77,26,1,3,2,0,128,0,128,32,128]);
+  const song={name:'test.nsf',arrayBuffer:async()=>header.buffer};
+  await p.context.importPlaylistFiles([song]);
+  assert.deepEqual(p.list.children.map(row=>row.children[0].textContent),
+    ['test.nsf · Subtune 2','test.nsf · Subtune 3','test.nsf · Subtune 1']);
+  const list=new TextEncoder().encode('test.nsf::NSF,$00,First,1,0.5,1,2\ntest.nsf::NSF,3,Last');
+  await p.context.importPlaylistFiles([song,{name:'test.m3u',arrayBuffer:async()=>list.buffer}]);
+  assert.deepEqual(p.list.children.map(row=>row.children[0].textContent),['test.nsf · 1 · First','test.nsf · 3 · Last']);
+  assert.deepEqual(p.list.children.map(row=>row.children[0].children[0].textContent),['0:03','∞']);
 });

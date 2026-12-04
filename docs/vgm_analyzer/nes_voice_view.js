@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createNesRegisterState} from '../synth-2a03/song_state.js';
 import {FdsAudio,fdsAddress} from '../js/fds_audio.js';
+import {useContinuousNsf} from './nsf/import.js';
 import {Ym2612VGM} from '../js/ym2612vgm.js';
 
 import {NesApuAudioEngine} from '../js/nesapuaudioengine.js';
@@ -12,7 +13,8 @@ import {drawSampleWindow} from './sample_window.js';
 // Sample the playback core's 7-bit DMC DAC before mixing or filtering.
 export function createDmcWaveCursor(buffer) {
   let engine, wave;
-  return createStreamMonitorCursor(buffer, {
+  return createStreamMonitorCursor(buffer,{
+    configureParser:useContinuousNsf,
     reset(header) {
       engine = new NesApuAudioEngine({clock:header.nesApuClock & 0x3fffffff});
       engine.apu.nes.opts.onAudioSample = () => {};
@@ -46,6 +48,7 @@ export function createNesEnvelopeCursor(buffer, {history=true}={}) {
   const rings=Array.from({length:history?3:0},()=>new Float32Array(4410));
   let engine,channels,remainder;
   return createStreamMonitorCursor(buffer,{
+    configureParser:useContinuousNsf,
     targets:{},
     reset(header){
       engine=new NesApuAudioEngine({clock:header.nesApuClock&0x3fffffff});
@@ -82,6 +85,7 @@ export function createFdsHistoryCursor(buffer) {
   const gain=new Float32Array(22050),pitch=new Float32Array(22050);
   let chip,cyclesPerFrame,remainder,lastOffset;
   return createStreamMonitorCursor(buffer,{
+    configureParser:useContinuousNsf,
     targets:{},
     reset(header){
       chip=new FdsAudio();
@@ -151,7 +155,7 @@ const voices = ['Pulse 1', 'Pulse 2', 'Triangle', 'Noise', 'DMC', 'FDS'];
 const onOff = value => value ? 'On' : 'Off';
 
 export function createNesVoiceCursor(buffer) {
-  const parser = new Ym2612VGM(buffer, {logger:null});
+  const parser = useContinuousNsf(new Ym2612VGM(buffer, {logger:null}),buffer);
   const clock = parser.header.nesApuClock;
   const hasFds = Boolean(clock & 0x80000000);
   const state = createNesRegisterState(clock & 0x3fffffff);
@@ -199,6 +203,7 @@ export function createNesVoiceCursor(buffer) {
 function createLengthCursor(buffer){
   let state;
   return createStreamMonitorCursor(buffer,{
+    configureParser:useContinuousNsf,
     targets:{},
     reset(header){state=createNesFrameCounters(header.nesApuClock&0x3fffffff);},
     onEvent(e){if(e.type==='nes-apu-write' && !e.chipIndex)writeNesFrameCounter(state,e.register,e.value);},

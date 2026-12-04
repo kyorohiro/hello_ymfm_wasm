@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Apply the playlist envelope to drained stereo samples; the PSG register trace stays intact.
 export function processWithHesFade(player, left, right, frames, options, header) {
-  if (!header?.fadeSeconds || header.format !== 'HES') return player.process(left, right, frames, options);
+  if (!header?.fadeSeconds || !['HES','NSF'].includes(header.format)) return player.process(left, right, frames, options);
   const rate = player.sampleRate();
   const end = Math.round(header.captureSeconds * rate);
   const start = Math.round(header.playSeconds * rate);

@@ -600,7 +600,7 @@
               <div class="menu-import" role="group" aria-labelledby="menuImportLabel">
                 <span id="menuImportLabel" class="file-input-label">Import</span>
                 <button type="button" data-import-input="fileInput">Files…</button>
-                <input hidden id="fileInput" type="file" multiple aria-label="Music or ROM files" accept=".vgm,.vgz,.s98,.gym,.hes,.m3u,.spc,.ssf,.minissf,.ssflib,.psf,.minipsf,.psflib,.sid,.psf1lib,.2sf,.mini2sf,.2sflib,.bin,.rom,application/octet-stream">
+                <input hidden id="fileInput" type="file" multiple aria-label="Music or ROM files" accept=".zip,.vgm,.vgz,.s98,.gym,.nsf,.hes,.m3u,.spc,.ssf,.minissf,.ssflib,.psf,.minipsf,.psflib,.sid,.psf1lib,.2sf,.mini2sf,.2sflib,.bin,.rom,application/octet-stream">
                 <button type="button" data-import-input="consoleFolder" title="Choose the folder containing the songs and their libraries">Folder…</button>
                 <input hidden type="file" multiple webkitdirectory id="consoleFolder" aria-label="Music folder">
               </div>
@@ -622,7 +622,7 @@
           <div class="notes-dialog-body">
             <div class="notes-dialog-head"><h3 id="chipSupportTitle">Sound chip support</h3><form method="dialog"><button type="submit" autofocus>Close</button></form></div>
             <p><a href="./support.html" target="_blank" rel="noopener">Open the shareable support page ↗</a></p>
-            <p><strong>Music formats</strong> · VGM / VGZ / S98 / GYM / HES / SPC / SID / SSF / miniSSF / PSF1 / miniPSF / 2SF / mini2SF</p>
+            <p><strong>Music formats</strong> · VGM / VGZ / S98 / GYM / NSF / HES / SPC / SID / SSF / miniSSF / PSF1 / miniPSF / 2SF / mini2SF</p>
             <p>Playback and analysis have different coverage. “—” means the feature is not currently available. This list describes implemented features, not a guarantee for every track or chip combination.</p>
             <div class="chip-support-scroll" tabindex="0" role="region" aria-label="Chip support table">
               <table class="chip-support-table">
@@ -675,6 +675,7 @@
               </table>
             </div>
             <ul>
+              <li><strong>NES NSF:</strong> NTSC NSF v1 with the internal 5-channel APU. Each subtune has a playlist row. Import its M3U for titles and timing. Untimed subtunes play until stopped. Expansion audio and NSFe are unsupported.</li>
               <li><strong>PC Engine HES:</strong> A HES file adds subtunes 0–255 to the playlist. A companion M3U supplies titles, order, first-pass duration, loop length or start, and loop count. A specified loop plays twice by default. Untimed subtunes play until stopped. Static analyses preview the first five seconds. A listed fade extends playback and WAV output by its duration. CD audio and CD ADPCM are unsupported. <a href="./hes/LICENSE.md">hes-js · ISC license</a></li>
               <li><strong>Console songs:</strong> C64 PSID/RSID v2 (single SID, PAL, built-in IRQ environment, 6581 or 8580 Preview) uses the main playlist, playback controls, and subtune selector. Saturn SCSP and Virtual Boy VSU single-chip VGM/VGZ, Saturn SSF/miniSSF, and PlayStation PSF1/miniPSF support playback, pause, resume and Position seeking. Select folders to preserve relative library paths. These formats share the main playlist, transport, channel mutes and Effect controls. SCSP, VSU and PSF1 songs support stereo WAV export. VSU supports Sheet Music, MusicXML, LilyPond and MIDI. SID, SSF and PSF1 have no score export.</li>
               <li><strong>Mixer:</strong> Master and chip volume reach 480%. YM2608 has separate FM, SSG, Rhythm and ADPCM controls. YM2610 and YM2610B have FM, SSG, ADPCM-A and ADPCM-B. Each source retains its volume (0–380%) when muted.</li>
@@ -746,7 +747,7 @@
             <button type="button" data-import-input="fileInput" aria-describedby="importFormatHint">Select files…</button>
             <button type="button" data-import-input="consoleFolder" aria-describedby="importFormatHint" title="Choose the folder containing the songs and their libraries">Select folder…</button>
           </div>
-          <p id="importFormatHint" class="file-drop-hint"><strong>Music formats</strong> · VGM / VGZ / S98 / GYM / HES (+ optional .m3u) / SPC / SID / SSF / miniSSF / PSF1 / miniPSF / 2SF / mini2SF<br><strong>ROM files</strong> · ym2608_adpcm_rom.bin / yrw801.rom</p>
+          <p id="importFormatHint" class="file-drop-hint"><strong>Music formats</strong> · VGM / VGZ / S98 / GYM / NSF / HES (+ optional .m3u) / SPC / SID / SSF / miniSSF / PSF1 / miniPSF / 2SF / mini2SF<br><strong>ZIP</strong> · Music and companion files, up to 16 MiB expanded<br><strong>ROM files</strong> · ym2608_adpcm_rom.bin / yrw801.rom</p>
           <section class="playlist" aria-label="Playlist">
             <p id="playlistSummary" aria-live="polite">Playlist — no tracks imported</p>
             <p id="detectedChips" class="file-drop-hint" aria-live="polite" hidden></p>
@@ -1174,7 +1175,7 @@
               <label for="wavMaxSecondsInput">Max length (seconds)</label>
               <input id="wavMaxSecondsInput" type="number" min="1" max="600" step="1" value="120" required style="width: 5em" aria-describedby="wavMaxSecondsHelp consoleWavHelp">
             </p>
-            <p id="hesUntimedWavHelp" hidden>Choose how many seconds of this untimed HES subtune to export (up to 600).</p>
+            <p id="hesUntimedWavHelp" hidden>Choose how many seconds of this untimed subtune to export (up to 600).</p>
             <p id="consoleWavHelp" hidden>Export up to 600 seconds at 44,100 Hz (Nintendo DS: 48,000 Hz, SPC: 32,000 Hz) using the current channel mutes, applicable chip Mixer and Master volume. Playback continues independently. Analyzer Effect is bypassed.</p>
             <p id="wavMaxSecondsHelp">Defaults to this track's own length from the VGM header. Rendering stops early once the track ends (when Loop is off). With Loop on, rendering stops at this limit — raise it to capture extra loop passes.</p>
             <p id="wavExportStatus" role="status"></p>
