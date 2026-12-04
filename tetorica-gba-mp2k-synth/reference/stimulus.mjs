@@ -5,6 +5,7 @@ export const titleHash = '3c9f37ed7a707c140ad83a69603283d47aabc80569f73411c0c19b
 // Additional fingerprinted reference, 01 Soul Dealer from AGB-AGXE-USA.
 export const guiltyHash = '5ac50aa60a628341af739f6ffd010c69ae7a4aef98aa8116d1199c63dac33340';
 export const aceHash = 'f2db5b2775161734a693667de371b16dcbf066be6a87bfc8be40d663cc6693c6';
+export const returnBends=Array.from({length:127},(_,i)=>i<=63 ? i : 126-i);
 export const sweepBends = Array.from({length:65},(_,i)=>-i);
 export const wave = Array.from({length:256}, (_, i) => i - 128);
 export const loopWave = [-110, 77, 53, -91, 118, 7, -73];
@@ -42,11 +43,11 @@ function echoSettings(mode) {
 export function stimulus(source, hash, voices, mode = 'fixed') {
   const second = hash===guiltyHash;
   const ace=hash===aceHash;
-  const extraSweep=(second || ace) && /^sweep-\d+(?:-\d+)?$/.test(mode);
+  const extraSweep=(second || ace) && /^sweep-(?:up-)?\d+(?:-\d+)?$/.test(mode);
   if ((hash!==titleHash && !extraSweep && !(second && mode==='tail-48-24')) || ![1,2,3].includes(voices))
     throw Error('Unsupported stimulus or driver image');
   if (mode.startsWith('players-')) return twoPlayers(source,mode);
-  const sweep = /^sweep-(3[3-9]|40|48|60|67|72)(?:-(\d+))?$/.exec(mode);
+  const sweep = /^sweep-(?:up-)?(3[3-9]|40|48|60|67|72)(?:-(\d+))?$/.exec(mode);
   const rawRate=sweep?.[2]===undefined ? 13379*1024 : Number(sweep[2]);
   if (!Number.isInteger(rawRate) || rawRate<1 || rawRate>0xffffffff) throw Error('Invalid sample rate header');
   const alternateRate = /^f(176|352|304|448)-/.exec(mode);
@@ -75,7 +76,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const denseEcho = mode === 'dense-echo';
   if (!fixedLoop && !fixedHit && !denseEcho && !echo && !live && !gain && !envelope && !pair && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
   const base = source.length;
-  const rom = new Uint8Array(base + (sweep ? 640 : fixedHit ? 112+2048+1 : denseEcho ? 112 + 2304 + 1 : split ? 576 : drum ? 384 + 63*12 + (pair ? 32 : 0) : 384));
+  const rom = new Uint8Array(base + (sweep ? 800 : fixedHit ? 112+2048+1 : denseEcho ? 112 + 2304 + 1 : split ? 576 : drum ? 384 + 63*12 + (pair ? 32 : 0) : 384));
   rom.set(source);
   const view = new DataView(rom.buffer);
   if (alternateRate) {
@@ -100,7 +101,8 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   if (sweep) {
     put(8,addr(384));
     const track=[0xbd,0,0xbe,127,0xbf,64,0xc1,2,0xcf,inputKey,127];
-    for (const bend of sweepBends.slice(1)) track.push(0x81,0xc0,64+bend);
+    const bends=mode.startsWith('sweep-up-') ? returnBends : sweepBends;
+    for (const bend of bends.slice(1)) track.push(0x81,0xc0,64+bend);
     rom.set([...track,0xb0,0xb1],base+384);
   }
   if (tonePan) {
@@ -197,13 +199,14 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
 
 // Start two original music players through the rip's song-start entry point.
 function twoPlayers(source,mode) {
-  const match=/^players-(bg-first|fx-first)-(1|8|12|spare|release-(?:5|11|12|13))$/.exec(mode);
+  const match=/^players-(bg-first|fx-first)-(1|8|12|spare|release-(?:5|11|12|13)|pair-[01]-[01])$/.exec(mode);
   if (!match) throw Error('Unknown two-player stimulus');
   const base=source.length, rom=new Uint8Array(base+384);
   rom.set(source);
   const view=new DataView(rom.buffer);
   const word=(offset,value)=>view.setUint32(offset,value,true);
   const address=offset=>0x08000000+base+offset;
+  const pair=match[2].startsWith('pair-') ? match[2].split('-').slice(1).map(Number) : null;
   const release=match[2].startsWith('release-');
   const first=Number(match[1]==='fx-first');
   word(0x4ffac,0x94f400);
@@ -211,7 +214,7 @@ function twoPlayers(source,mode) {
     const off=i*16;
     word(0x118ae4+i*8,address(off));
     word(0x118ae8+i*8,first^i);
-    rom.set([1,0,i ? (release || match[2]==='spare' ? 1 : Number(match[2])) : 8,128],base+off);
+    rom.set([1,0,i && !pair ? (release || match[2]==='spare' ? 1 : Number(match[2])) : 8,128],base+off);
     word(base+off+4,address(32));word(base+off+8,address(i ? 160 : 96));
   }
   rom.set([8,60,0,0],base+32);word(base+36,address(64));
@@ -220,6 +223,19 @@ function twoPlayers(source,mode) {
   const controls=[0xbd,0,0xbe,127,0xbf,64];
   rom.set([...controls,0xcf,48,32,0x81,0xcf,49,48,0x81,0xcf,50,64,0x81,...(match[2]==='spare' ? [] : [0xcf,51,80]),...(release ? [0x81,0xce,49] : []),0xb0,0xb1],base+96);
   rom.set([...controls,release ? 0x80+Number(match[2].slice(8)) : 0x85,0xcf,72,127,0xb0,0xb1],base+160);
+  if (pair) {
+    // The two candidates belong to different players. Independently reverse the
+    // onset order and key-off order, keeping both priorities fixed at eight.
+    const [firstOn,firstOff]=pair;
+    for (let i=0;i<2;i++) {
+      const onset=Number(i!==firstOn), held=2+i, off=i===firstOff ? 4 : 6;
+      const seq=[...controls];
+      if(onset) seq.push(0x81);
+      seq.push(0xcf,48+i,40+16*i,0x80+held-onset,0xcf,50+i,80+16*i,0x80+off-held,0xce,48+i);
+      if(i===1) seq.push(0x80+8-off,0xcf,72,127);
+      rom.set([...seq,0xb0,0xb1],base+(i ? 160 : 96));
+    }
+  }
   const entry=0x60eb4+0xd8;
   const songStart=view.getUint32(entry,true);
   if (songStart!==0x0804ffc9) throw Error('Unexpected reference entry');

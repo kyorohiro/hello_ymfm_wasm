@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import assert from 'node:assert/strict';
 import {captureTrace} from './trace.mjs';
-import {loopWave,loopStart,sweepBends} from './stimulus.mjs';
+import {loopWave,loopStart,sweepBends,returnBends} from './stimulus.mjs';
 import {keyFrequency,createSampleVoice} from '../pcm-voice.mjs';
 import {Mp2kInstrument} from '../instrument.mjs';
 import {PcmChannel} from '../pcm-channel.mjs';
@@ -35,8 +35,11 @@ for (const [archive,track,length,start,divider,floorKey] of [
   // The final two sample headers were reserved for validation after choosing the model.
   for (const raw of [44100*1024+341,22050*1024+777,96000*1024+127,32000*1024+511,11025*1024])
     for (const key of [39,48,60,67,72]) cases.push([key,raw]);
-  for (const [key,raw] of cases) {
-    const t=captureTrace(archive,track,1,'sweep-'+key+'-'+raw,36);
+  for(const key of [39,48,60,67,72]) for (const raw of [13379*1024,32000*1024+511])
+    cases.push([key,raw,true]);
+  for (const [key,raw,up] of cases) {
+    const bends=up ? returnBends : sweepBends;
+    const t=captureTrace(archive,track,1,(up ? 'sweep-up-' : 'sweep-')+key+'-'+raw,up ? 60 : 36);
     const timer=[...t.readIntervals].sort((a,b)=>b[1]-a[1])[0][0];
     assert.equal(timer,divider);
     const first=t.pitchClocks[0];
@@ -46,12 +49,12 @@ for (const [archive,track,length,start,divider,floorKey] of [
     const a=new Int8Array(t.A.length),b=new Int8Array(a.length);
     let hz,firstDifference=-1;
 
-    for (const [frame,bend] of sweepBends.entries()) {
+    for (const [frame,bend] of bends.entries()) {
       hz=changes.get(frame) ?? hz;
       const model=keyFrequency(raw,key,60,bend);
 
       const outside=key+bend/32<floorKey;
-      if (archive===klonoa && !outside && raw!==32000*1024+511 && raw!==11025*1024) {
+      if (!up && archive===klonoa && !outside && raw!==32000*1024+511 && raw!==11025*1024) {
         candidates=candidates.filter(c=>c.predict(raw,key-60+bend/32)===hz);
       }
       if (outside) {
@@ -63,10 +66,10 @@ for (const [archive,track,length,start,divider,floorKey] of [
       const pos=start+frame*length;
       channel.renderInto(a.subarray(pos,pos+length),b.subarray(pos,pos+length));
     }
-    const boundary=sweepBends.findIndex(v=>key+v/32<floorKey);
+    const boundary=bends.findIndex(v=>key+v/32<floorKey);
     assert.equal(firstDifference,boundary);
     for (const [side,actual] of [['A',a],['B',b]]) {
-      const end=start+sweepBends.length*length;
+      const end=start+bends.length*length;
       assert.ok(t[side].length>=end);
       const mismatch=actual.subarray(0,end).findIndex((v,i)=>v!==t[side][i].value);
       if (boundary<0) assert.equal(mismatch,-1);
@@ -130,6 +133,39 @@ for (const bg of [0,1]) for (const when of [5,11,12,13]) {
   assert.deepEqual(a,bytes(t,'A'));assert.deepEqual(b,bytes(t,'B'));
 }
 console.log('Two players: eight key-off boundary cases match slots and both FIFOs.');
+
+// Two concurrent releases on different player tracks at equal priority.
+for (const bg of [0,1]) for(const firstOn of [0,1]) for(const firstOff of [0,1]) {
+  const t=run('players-'+(bg===0?'bg-first':'fx-first')+'-pair-'+firstOn+'-'+firstOff);
+  const chip=playerInstrument();
+  const a=new Int8Array(t.A.length),b=new Int8Array(a.length);
+  for(let frame=0;frame<=8;frame++) {
+    if(frame<4) {
+      const player=frame<2 ? (firstOn^frame) : frame-2;
+      const key=frame<2 ? 48+player : 50+player;
+      chip.noteOn(key,player^bg,key,8,(frame<2 ? 40 : 80)+16*player);
+    }
+    if(frame===4 || frame===6) chip.noteOff(48+(firstOff^Number(frame===6)));
+    if(frame===8) chip.noteOn(72,1-bg,72,8,127);
+    const pos=480+frame*224;
+    chip.render(a.subarray(pos,frame===8?a.length:pos+224),b.subarray(pos,frame===8?b.length:pos+224));
+  }
+  const hit=t.slotEvents.findIndex(r=>r[2]===18 && r[3]===72);
+  assert.ok(hit>=0);
+  const chosen=t.slotEvents[hit][1];
+  const higherTrack=1-bg;
+  assert.equal(chosen,firstOn^higherTrack);
+  for(const player of [0,1]) {
+    const slot=firstOn^player;
+    const before=t.slotEvents.slice(0,hit).filter(r=>r[1]===slot && r[3]===48+player);
+    // Frame 7 is the last completed envelope update before the request. The
+    // other slot can also be sampled at frame 8 in the probe's scan order.
+    assert.ok(before.some(r=>r[2]===81 && r[5]===(player===firstOff ? 15 : 63)));
+  }
+  assert.equal(chip.slots[chosen].key,72);
+  assert.deepEqual(a,bytes(t,'A'));assert.deepEqual(b,bytes(t,'B'));
+}
+console.log('Two simultaneous releases: eight onset, release and track-order permutations match both FIFOs.');
 
 for (const [length,short,long] of [[304,1216,1520],[448,896,1344]]) {
   const dry=run('f'+length+'-impulse'),wet=run('f'+length+'-reverb');
