@@ -247,6 +247,14 @@ try {
       const voices = page.locator('#spuVoicePanel');
       assert.equal(await voices.getByRole('button').count(),24);
       await voices.locator('button.is-key-on').first().waitFor();
+      const audition = voices.getByLabel('Listen to selected voice (dry)');
+      await audition.check();
+      await voices.getByRole('button',{name:'CH2',exact:true}).click();
+      await checkOutput(false);
+      assert.equal(await buttons.first().getAttribute('aria-pressed'),'true');
+      await voices.getByRole('button',{name:'CH1',exact:true}).click();
+      await checkOutput(true);
+      await audition.uncheck();
       await pause.click();
       await play.filter({hasText:'Resume'}).waitFor();
       const first = await voices.locator('dl').innerText();
@@ -255,7 +263,7 @@ try {
       assert.notEqual(await voices.locator('dl').innerText(),first);
       await voices.getByRole('button',{name:'CH1',exact:true}).click();
       assert.equal(await voices.locator('dl').innerText(),first);
-      const overview = voices.getByRole('checkbox');
+      const overview = voices.getByRole('checkbox',{name:'Show all waveforms'});
       assert.equal(await overview.isChecked(),false);
       assert.equal(await voices.locator('table').count(),0);
       await overview.check();

@@ -48,7 +48,8 @@ The following inventory covers the strips created by the browser Analyzer for VG
 ## Next work
 
 - Evaluate periodic SSF machine checkpoints if long, CPU-heavy songs approach the reconstruction deadline.
-- Expose PS1 live voice observations and dry audition. Evaluate a passive per-slot envelope API for the SCSP cores if release-phase levels are needed.
+- PS1 live voice registers and selected-voice dry audition are available in SoundChip for PSF1/miniPSF. Leaving the panel restores the track mix. The monitor uses Synth voice PCM independently of WAV export.
+- Evaluate a passive per-slot envelope API for the SCSP cores if release-phase levels are needed.
 - Evaluate NSF/NSFe (NES), GBS (Game Boy) and SAP (Atari). Each needs a music-driver execution environment. Compare its generated PCM with a reference and determine which register/voice observations can be exposed. Game_Music_Emu provides reference implementations for these formats.
 - Evaluate MIDI + DX7 SysEx as a paired input for FM21290. Track program/patch selection and distinguish MIDI events from register writes synthesized by Tetorica.
 

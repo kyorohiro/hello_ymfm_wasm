@@ -83,7 +83,7 @@ export function mountScspSlotView(root,onToggle) {
       regs=keys=waves=undefined;single.reset();}};
 }
 
-export function mountSpuVoiceView(root,onToggle) {
+export function mountSpuVoiceView(root,onToggle,onSelect,onAudition) {
   const single = mountChannels(root,24,'CH',(channels,selected) => {
     const [left,right,pitch,start,adsr1,adsr2,level,repeat] = channels[selected];
     const env = decodePs1Envelope(adsr1,adsr2);
@@ -96,12 +96,19 @@ export function mountSpuVoiceView(root,onToggle) {
       ['Sustain level',env.sustainLevel],['Current envelope level',hex(level)],
       ['ADSR1 / ADSR2',hex(adsr1)+' / '+hex(adsr2)]
     ];
-  });
+  },onSelect);
   const toggle=document.createElement('input'),label=document.createElement('label');
   toggle.type='checkbox';label.append(toggle,' Show all waveforms');
   const detail=document.createElement('div');
-  detail.append(root.querySelector('[role="group"]'),root.querySelector('dl'));
-  root.append(label,detail);
+  const group=root.querySelector('[role="group"]');
+  const audition=document.createElement('input'),listen=document.createElement('label');
+  audition.type='checkbox';listen.append(audition,' Listen to selected voice (dry)');
+  audition.onchange=()=>onAudition(audition.checked);
+  function stopAudition(){
+    if(audition.checked){audition.checked=false;onAudition(false);}
+  }
+  detail.append(root.querySelector('dl'));
+  root.append(label,group,listen,detail);
   let table,latest,displayed,cache=new Map();
   const rows=[];
   function createTable(){
@@ -169,7 +176,7 @@ export function mountSpuVoiceView(root,onToggle) {
     detail.hidden=toggle.checked;displayed=null;display();onToggle?.();
   };
   return {get enabled(){return toggle.checked;},update(state){latest=state;display();},
-    reset(){toggle.checked=false;detail.hidden=false;table?.remove();table=null;rows.length=0;
+    stopAudition,reset(){stopAudition();toggle.checked=false;detail.hidden=false;table?.remove();table=null;rows.length=0;
       cache.clear();latest=displayed=null;single.reset();}};
 
 }
@@ -194,7 +201,7 @@ export function mountSidVoiceView(root) {
   }};
 }
 
-function mountChannels(root,count,label,describe) {
+function mountChannels(root,count,label,describe,onSelect) {
   const group = root.querySelector('[role="group"]'), fields = root.querySelector('dl');
   let selected = 0, registers, keys;
   function display() {
@@ -209,7 +216,7 @@ function mountChannels(root,count,label,describe) {
     b.setAttribute('aria-pressed', String(i === selected));
     b.onclick = () => {
       buttons[selected].setAttribute('aria-pressed','false');
-      selected = i; b.setAttribute('aria-pressed','true'); display();
+      selected = i; b.setAttribute('aria-pressed','true'); display(); onSelect?.(i);
     };
     group.append(b); return b;
   });

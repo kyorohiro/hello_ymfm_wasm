@@ -399,7 +399,12 @@ function refreshSidVoice() {
   void songPlayer.observe(state => {if (!sidVoicePanel.hidden) sidVoiceView.update(state);});
 }
 const spuVoicePanel = document.getElementById('spuVoicePanel');
-const spuVoiceView = mountSpuVoiceView(spuVoicePanel,syncSpuWaveforms);
+const spuVoiceView = mountSpuVoiceView(spuVoicePanel,syncSpuWaveforms,
+  voice => songPlayer?.setSpuVoice?.(voice),
+  enabled => {
+    const track = songPlayer;
+    track?.setSpuAudition?.(enabled).catch(error => {if (songPlayer === track) reportPlaybackError(error);});
+  });
 function syncSpuWaveforms() {
   const track = songPlayer;
   if (track?.chip === 'SPU') void track.setSpuWaveforms(spuVoiceView.enabled && !spuVoicePanel.hidden && !document.hidden)
@@ -5720,6 +5725,7 @@ function setOutputTab(tabName) {
   sidVoicePanel.hidden = !(isOperatorInfo && songPlayer?.chip === 'SID');
   refreshSidVoice();
   spuVoicePanel.hidden = !(isOperatorInfo && songPlayer?.chip === 'SPU');
+  if (spuVoicePanel.hidden) spuVoiceView.stopAudition();
   if (songPlayer?.chip === 'SPU') syncSpuWaveforms();
   if (!spuVoicePanel.hidden) {
     const state = songPlayer.read().liveState;

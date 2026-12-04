@@ -189,6 +189,7 @@ export async function createConsoleSong(song, {getMaster, update, connectOutput,
     }
     return {
       mixerId, setChipMix,
+      setSpuVoice:engine.setLiveVoice, setSpuAudition:engine.setMonitorEnabled,
       watchVoice:engine.watchVoice, watchNotes:engine.watchNotes, timelinePlan:engine.timelinePlan,
       async setScspWaveforms(enabled) {
         if (chip !== 'SCSP' || enabled === scspWaves) return;
