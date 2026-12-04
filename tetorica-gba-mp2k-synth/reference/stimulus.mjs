@@ -41,6 +41,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   if (alternateRate) mode = mode.slice(5);
   if (mode.startsWith('alloc4-')) return installAllocationSong(source,mode.slice(7),4);
   if (mode.startsWith('alloc-')) return installAllocationSong(source,mode.slice(6));
+  const fixedLoop = mode === 'fixed-loop-release';
   const oneShot = mode === 'oneshot-short' || mode === 'oneshot-long';
   const rangeTest = ['range-up','range-down','range-wide'].includes(mode);
   const bend = mode === 'bend' || rangeTest;
@@ -52,14 +53,15 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const tail = mode.startsWith('tail-');
   const envelope = envelopeWaits.has(mode) || !!tail;
   const tonePan = /^(direct|drum)-pan-(\d+)$/.exec(mode);
-  const drum = tonePan?.[1] === 'drum' || !!kit;
+  const pair = /^drum-pair-(left|right|both)$/.exec(mode);
+  const drum = tonePan?.[1] === 'drum' || !!kit || !!pair;
   const live = mode === 'live-gain' || !!tonePan;
   const gain = gainSettings(mode);
   const echo = echoSettings(mode === 'live-reverb' ? 'echo-64-64-127' : mode);
   const denseEcho = mode === 'dense-echo';
-  if (!fixedHit && !denseEcho && !echo && !live && !gain && !envelope && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
+  if (!fixedLoop && !fixedHit && !denseEcho && !echo && !live && !gain && !envelope && !pair && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
   const base = source.length;
-  const rom = new Uint8Array(base + (fixedHit ? 112+2048+1 : denseEcho ? 112 + 2304 + 1 : split ? 576 : drum ? 384 + 63*12 : 384));
+  const rom = new Uint8Array(base + (fixedHit ? 112+2048+1 : denseEcho ? 112 + 2304 + 1 : split ? 576 : drum ? 384 + 63*12 + (pair ? 32 : 0) : 384));
   rom.set(source);
   const view = new DataView(rom.buffer);
   if (alternateRate) {
@@ -86,13 +88,26 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     rom[base+35]=Number(tonePan[2]);
   }
   if (drum) {
-    for (const key of (kit ? [60,62] : [60])) {
+    for (const key of (kit || pair ? [60,62] : [60])) {
       const child=base+384+key*12;
       rom.copyWithin(child,base+32,base+44);
+      if (pair) rom[child+3]=128+(key===60 ? 32 : 96);
       if (kit) rom[child+1]=key===62 ? Number(kit[2]) : 60;
     }
     rom[base+32]=0x80;
     put(36,addr(384));
+  }
+  if (pair) {
+    const rightTrack = 384+63*12;
+    const left = [0xbd,0,0xbe,119,0xbf,64,0xcf,60,117,0x83,0xbf,17,0x84,0xbf,107,0x84,0xbf,64,0xb0,0xb1];
+    const right = [0xbd,0,0xbe,119,0xbf,80,0xcf,62,111,0xb0,0xb1];
+    // Keep both track positions and command timing identical in the solo runs.
+    rom[base]=2;
+    put(12,addr(rightTrack));
+    if (pair[1]==='left') right[3]=0;
+    if (pair[1]==='right') left[3]=0;
+    rom.set(left,base+64);
+    rom.set(right,base+rightTrack);
   }
   if (split) {
     // Two ordinary tones and a 128-byte MIDI-key-to-tone-index table.
@@ -107,6 +122,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     put(36,addr(384));put(40,addr(408));
     rom.fill(1,base+408+60,base+408+128);
   }
+  if (fixedLoop) rom.set([0x83,0xce,60,0xb0,0xb1],base+73);
   if (fixedHit) {
     rom.set([0xc1,12,0x82,0xc0,127,0x82,0xc0,0,0xb0,0xb1],base+73);
   }
@@ -134,17 +150,17 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const impulse = denseEcho || echo || mode === 'impulse' || mode === 'reverb';
   rom[base+99]=impulse || oneShot || fixedHit ? 0 : 0x40;
   put(100,13379*(mode === 'half' ? 512 : 1024));
-  put(104,pitched ? loopStart : 0);
+  put(104,pitched || fixedLoop ? loopStart : 0);
 
   const data = fixedHit ? Array.from({length:2048},(_,i)=>wave[i%256])
     : denseEcho ? Array.from({length:2304}, (_,i) => wave[i % 256])
     : mode === 'oneshot-long' ? Array.from({length:250}, (_,i) => loopWave[i % loopWave.length])
-    : pitched ? loopWave : impulse ? wave.map((_,i) => i === (echo?.offset ?? 0) ? (echo?.amplitude ?? 127) : 0)
-    : gain || envelope || mode === 'attack' ? wave.map(() => 127)
+    : pitched || fixedLoop ? loopWave : impulse ? wave.map((_,i) => i === (echo?.offset ?? 0) ? (echo?.amplitude ?? 127) : 0)
+    : pair || gain || envelope || mode === 'attack' ? wave.map(() => 127)
     : mode === 'half' ? wave.map((_,i) => i%2 ? 80 : -80) : wave;
   put(108,data.length);
   rom.set(data,base+112);
-  if (pitched) rom[base+112+data.length] = 99; // Distinguish physical lookahead from wrapping.
+  if (pitched || fixedLoop) rom[base+112+data.length] = 99; // Distinguish physical lookahead from wrapping.
   if (split) {
     rom.copyWithin(base+544,base+96,base+112+loopWave.length+1);
     for (let i=0;i<=loopWave.length;i++) rom[base+560+i]=-rom[base+112+i];

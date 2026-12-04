@@ -140,6 +140,37 @@ for (const [length,start,total] of [[176,384,5120],[224,480,6528],[352,736,10240
 }
 console.log('Fixed-rate one-shot: three keys and three mixer rates match both FIFOs through bend and sample end.');
 
+// Fixed reader: two intro bytes, then five repeating bytes, including after key-off.
+for (const [length,start,total] of [[176,384,5120],[224,480,6528],[352,736,10240]]) {
+  const prefix = length === 224 ? '' : 'f'+length+'-';
+  const fifo = capture(1,prefix+'fixed-loop-release',12,total);
+  const chip = new Mp2kInstrument();
+  chip.setFrameLength(length);
+  chip.reverbDepth = 0;
+  chip.sample = {samples:Int8Array.from([...loopWave,99]),rate:13379,rootKey:60,playbackRate:'fixed',
+    loop:true,loopStart,adsr:{attack:255,decay:255,sustain:255,release:128}};
+  chip.noteOn(1,0,60,8,127);
+  const a = new Int8Array(total), b = new Int8Array(total);
+  const off = start+3*length;
+  chip.render(a.subarray(start,off),b.subarray(start,off));
+  chip.noteOff(1);
+  chip.render(a.subarray(off),b.subarray(off));
+  assert.deepEqual(a,Int8Array.from(fifo.A,e=>e.value));
+  assert.deepEqual(b,Int8Array.from(fifo.B,e=>e.value));
+  const releaseLevels = [127,63,31,15,7,3,1];
+  assert.deepEqual(fifo.state.filter(e=>e.status & 64).map(e=>e.level),releaseLevels);
+  assert.equal(fifo.state.at(-1).status,0);
+  for (let i=start;i<total;i++) {
+    const n = i-start;
+    const index = n<loopStart ? n : loopStart+(n-loopStart)%(loopWave.length-loopStart);
+    const level = i<off ? 255 : releaseLevels[Math.floor((i-off)/length)] ?? 0;
+    const gain = pcmEnvelopeGains(centerVolumes,level,15);
+    assert.equal(a[i],loopWave[index]*gain.right >> 8);
+    assert.equal(b[i],loopWave[index]*gain.left >> 8);
+  }
+  console.log(length+' samples/update: fixed loop and release match both FIFOs.');
+}
+
 for (const voices of [1,2,3]) {
   const fifo = capture(voices,'fixed');
   const samples = Array(voices);
@@ -389,6 +420,45 @@ for (const [mode,drumPan] of [
     assert.equal(b[i],fifo.B[i].value,'live gain: FIFO B byte '+i);
   }
   console.log(mode+': all gain transitions and 13056 FIFO bytes match through mute and restore.');
+}
+
+// Compare each drum separately before testing the signed sum of their outputs.
+{
+  const recordings = {};
+  for (const mix of ['left','right','both']) {
+    const fifo = capture(1,'drum-pair-'+mix);
+    recordings[mix] = fifo;
+    const chip = new Mp2kInstrument();
+    chip.reverbDepth = 0;
+    const sample = {samples:new Int8Array(257).fill(127),rate:13379,rootKey:60,
+      loop:true,loopStart:0,playbackRate:'fixed',adsr:{attack:255,decay:255,sustain:255,release:128}};
+    chip.sample = {keys:{
+      60:{sample:{...sample,drumPan:32},playKey:60},
+      62:{sample:{...sample,drumPan:96},playKey:60}
+    }};
+    chip.trackControls[0].volume = mix==='right' ? 0 : 119;
+    chip.trackControls[1].volume = mix==='left' ? 0 : 119;
+    chip.trackControls[1].pan = 80;
+    chip.noteOn(1,0,60,8,117);
+    chip.noteOn(2,1,62,8,111);
+    const a = new Int8Array(fifo.A.length), b = new Int8Array(a.length);
+    let pos = 480;
+    for (const [frame,pan] of [[3,17],[7,107],[11,64]]) {
+      const end = 480 + frame*224;
+      chip.render(a.subarray(pos,end),b.subarray(pos,end));
+      chip.trackControls[0].pan = pan;
+      pos = end;
+    }
+    chip.render(a.subarray(pos),b.subarray(pos));
+    assert.deepEqual(a,Int8Array.from(fifo.A,e=>e.value),mix+' FIFO A');
+    assert.deepEqual(b,Int8Array.from(fifo.B,e=>e.value),mix+' FIFO B');
+  }
+  for (const side of ['A','B']) {
+    const sum = Int8Array.from(recordings.left[side],(e,i)=>e.value+recordings.right[side][i].value);
+    assert.deepEqual(sum,Int8Array.from(recordings.both[side],e=>e.value));
+  }
+  assert.equal(recordings.both.A[2048].value,-118);
+  console.log('Two drum pans: isolated tracks and their wrapped sum match all 39168 FIFO bytes.');
 }
 
 // Isolate each side, then combine both signs, dry voices and delayed output.
