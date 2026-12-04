@@ -44,7 +44,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const second = hash===guiltyHash;
   const ace=hash===aceHash;
   const shortLoop=/^short-loop-(1|2|3)-(67|72|79)(?:-(512|1024|2048|4096|8192|13379))?$/.exec(mode);
-  const square=/^square1-([0-9]{1,3})-([0-3])(?:-(first|second|together|switch))?$/.exec(mode);
+  const square=/^square1-([0-9]{1,3})-([0-3])(?:-(first|second|together|switch)|-env-([0-7])-([0-7])-(1[0-5]|[0-9])-([0-7])-(short|long|again))?$/.exec(mode);
   const tremolo=/^tremolo-(0|1)-(0|16)-(0|64)-(95|127)-(17|64|127)$/.exec(mode);
   const lfo=/^lfo-(0|8|16)-(0|4|8)-(0|1|4)(?:-(gap|overlap|repeat))?$/.exec(mode);
   const lookup=/^lookup-(35|36|37|72|79|80|81)-(2|6|12)(-control)?$/.exec(mode);
@@ -111,7 +111,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   if (square) {
     rom.set([1,60,0,0],base+32);
     put(36,Number(square[2]));
-    rom.set([0,0,15,0],base+40);
+    rom.set(square[4] ? square.slice(4,8).map(Number) : [0,0,15,0],base+40);
     rom.set([0xbd,0,0xbe,127,0xbf,64,0xcf,Number(square[1]),127,0x88,0xce,Number(square[1]),0xb0,0xb1],base+64);
   }
   if (tremolo) {
@@ -231,6 +231,11 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   if (split) {
     rom.copyWithin(base+544,base+96,base+112+loopWave.length+1);
     for (let i=0;i<=loopWave.length;i++) rom[base+560+i]=-rom[base+112+i];
+  }
+  if (square?.[4]) {
+    const key=Number(square[1]);
+    rom.set([square[8]==='short' ? 0x88 : 0xb0,0xce,key,
+      ...(square[8]==='again' ? [0x83,0xcf,key,127] : []),0xb0,0xb0,0xb1],base+73);
   }
   if (square?.[3]) {
     // A second instrument has the same oscillator and a different duty.

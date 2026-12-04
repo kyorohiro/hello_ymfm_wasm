@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {squareFrequency} from './pcm-square.mjs';
+import {squareFrequency,SquareEnvelope} from './pcm-square.mjs';
 import {defaultAdsr} from './pcm-envelope.mjs';
 import {PcmChannel} from './pcm-channel.mjs';
 import {choosePcmSlot} from './pcm-allocation.mjs';
@@ -32,6 +32,7 @@ export class Mp2kInstrument {
     this.slots = Array(8).fill(null);
     this.events = [];
     this.attackOrder = 0;
+    this.squareFrame=0;
     this.pitchLfo=Array.from({length:16},()=>({speed:0,depth:0,phase:0,offset:0,running:false}));
     this.remaining = 0;
     this.reverbDepth = 64;
@@ -102,12 +103,14 @@ export class Mp2kInstrument {
   }
   advance() {
     this.reverb.depth = this.reverbDepth;
+    let newStage=false;
     for (const e of this.events) {
       if (e.on) {
         if (e.sample?.type==='square1') {
           const held=this.square;
-          if (held && (held.priority>e.priority || (held.priority===e.priority && held.track<e.track))) continue;
-          this.square={...e,hz:squareFrequency(e.key),duty:e.sample.duty};
+          if (held && held.env.stage!=='release' && (held.priority>e.priority || (held.priority===e.priority && held.track<e.track))) continue;
+          this.square={...e,hz:squareFrequency(e.key),duty:e.sample.duty,env:new SquareEnvelope(e.sample.adsr)};
+          newStage=true;
           this.lastTrack=e.track;
           this.attackOrder++;
           continue;
@@ -133,7 +136,11 @@ export class Mp2kInstrument {
             (e.track===undefined || square.track===e.track) &&
             (e.key===undefined || square.key===e.key) &&
             (e.sequence===undefined || square.sequence===e.sequence) : square.id===e.id)) {
-          this.square=null;
+          if (square.env.stage!=='release') {
+            square.env.release();
+            newStage=true;
+            if (square.env.stage==='idle') this.square=null;
+          }
         }
         if (e.match) {
           let newest;
@@ -155,6 +162,13 @@ export class Mp2kInstrument {
         }
       }
     }
+    if (this.square) {
+      const env=this.square.env;
+      if (!newStage) env.tick();
+      if (this.squareFrame===14) env.tick();
+      if (env.stage==='idle') this.square=null;
+    }
+    this.squareFrame=(this.squareFrame+1)%15;
     this.events.length = 0;
     for (const voice of this.slots) if (voice && !voice.fixed) this.pitchLfo[voice.track].running=true;
     for (const lfo of this.pitchLfo) {
@@ -196,7 +210,12 @@ export class Mp2kInstrument {
         this.remaining = this.frameLength;
       }
       const count = Math.min(this.remaining,a.length-start);
-      squareStates?.fill(this.square,start,start+count);
+      if (squareStates) {
+        const v=this.square;
+        if (v && (v.output?.register!==v.env.register || v.output?.duty!==v.duty))
+          v.output={id:v.id,hz:v.hz,duty:v.duty,track:v.track,velocity:v.velocity,register:v.env.register};
+        squareStates.fill(v?.output,start,start+count);
+      }
       const right = this.voiceA.subarray(0,count);
       const left = this.voiceB.subarray(0,count);
       for (let slot=0;slot<this.slots.length;slot++) {

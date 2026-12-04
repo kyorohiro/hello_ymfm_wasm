@@ -7,16 +7,85 @@ export function squareFrequency(key) {
   return 131072/Math.ceil(divisors[steps%12]/2**Math.floor(steps/12));
 }
 
+export const squareAdsr=Object.freeze({attack:0,decay:0,sustain:15,release:0});
+export const squareLimits=Object.freeze({attack:7,decay:7,sustain:15,release:7});
+
+export function validSquareAdsr(value) {
+  return value && Object.entries(squareLimits).every(([key,max])=>
+    Number.isInteger(value[key]) && value[key]>=0 && value[key]<=max);
+}
+
+// The driver tracks a software level. At stage boundaries it reloads NR12
+// and triggers the PSG, whose own 64 Hz timer then changes the audible level.
+export class SquareEnvelope {
+  constructor(params=squareAdsr) {
+    this.params=params;
+    if (params.attack) this.enter('attack',0,params.attack);
+    else this.decay();
+  }
+  enter(stage,level,period) {
+    Object.assign(this,{stage,level,period,remaining:period});
+    this.register=(level<<4)|(stage==='attack'||stage==='sustain'||stage==='idle' ? 8 : 0)|period;
+  }
+  decay() {
+    if (this.params.decay) this.enter('decay',15,this.params.decay);
+    else this.sustain();
+  }
+  sustain() {
+    const level=this.params.sustain;
+    this.enter(level?'sustain':'idle',level,0);
+  }
+  release() {
+    if (this.stage==='release' || this.stage==='idle') return;
+    if (this.params.release && this.level) this.enter('release',this.level,this.params.release);
+    else this.enter('idle',0,0);
+  }
+  edit(params) {
+    const previous=this.params;
+    this.params=params;
+    if (this.stage==='sustain') this.sustain();
+    else if (this.period && previous[this.stage]!==params[this.stage]) {
+      const period=params[this.stage];
+      if (period) this.enter(this.stage,this.level,period);
+      else if (this.stage==='attack') this.decay();
+      else if (this.stage==='decay') this.sustain();
+      else this.enter('idle',0,0);
+    }
+  }
+  tick() {
+    if (!this.period || --this.remaining>0) return;
+    this.remaining=this.period;
+    if (this.stage==='attack') {
+      if (++this.level===15) this.decay();
+    } else if (this.stage==='decay') {
+      if (--this.level<=this.params.sustain) this.sustain();
+    } else if (--this.level===0) this.enter('idle',0,0);
+  }
+}
+
 // Integrate the rectangular wave over each host sample's phase interval.
 export class SquareOutput {
   phase=0;
+  envelopeClock=0;
+  level=0;
   next(voice,rate) {
-    if (!voice) {this.voice=null;return 0;}
-    if (voice!==this.voice) {this.phase=0;this.voice=voice;}
+    this.envelopeClock+=64;
+    const tick=this.envelopeClock>=rate;
+    if (tick) this.envelopeClock-=rate;
+    if (!voice) {this.voice=null;this.level=0;return 0;}
+    const reg=voice.register ?? voice.env?.register ?? 0xf8;
+    if (voice.id!==this.voice?.id || !this.voice || reg!==this.register) {
+      this.phase=0;this.register=reg;this.level=reg>>4;this.timer=1;
+    }
+    this.voice=voice;
+    if (tick && (reg&7) && --this.timer===0) {
+      this.timer=reg&7;
+      this.level=Math.max(0,Math.min(15,this.level+((reg&8)?1:-1)));
+    }
     const width=pulseWidths[voice.duty],step=voice.hz/rate;
     const end=this.phase+step,whole=Math.floor(end),fraction=end-whole;
     const low=whole*width+Math.min(fraction,width)-Math.min(this.phase,width);
     this.phase=fraction;
-    return 1-2*low/step;
+    return (1-2*low/step)*this.level/15;
   }
 }

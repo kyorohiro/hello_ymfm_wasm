@@ -32,7 +32,7 @@
 </div><div class="preset-actions"><button id="export" hidden>Export preset JSON</button>
 <button id="copy-preset-js" hidden>Copy preset JS</button></div>
 <textarea id="preset-js" readonly hidden aria-label="Preset JavaScript to copy" rows="5"></textarea></section>
-<section id="adsr-panel" hidden><h2>Amplitude envelope</h2><p class="square-hint">Square 1 is assigned. Use the PSG tab to edit it.</p><p id="mapped-envelope" hidden>Select a mapped WAV in Files to edit its envelope.</p>
+<section id="adsr-panel" hidden><h2>Amplitude envelope</h2><div id="square-envelope"><strong>Square 1</strong><div id="square-adsr"></div><output id="square-env-state">Idle</output></div><p id="mapped-envelope" hidden>Select a mapped WAV in Files to edit its envelope.</p>
 <div class="envelope-row"><div id="adsr" aria-label="Amplitude envelope" role="group"></div>
 <div class="envelope-readout"><span id="envelope-stage">idle</span>
 <meter id="envelope-meter" aria-label="Envelope level" min="0" max="255" value="0"></meter>

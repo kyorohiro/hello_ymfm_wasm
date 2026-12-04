@@ -78,3 +78,9 @@ main.code-mode {height:100dvh;box-sizing:border-box;display:flex;flex-direction:
 .square-track #sample-editor,.square-track #pcm-panel .preset-actions,.square-track #preset-js,
 .square-track #adsr-panel .envelope-row,.square-track #mapped-envelope {display:none}
 #square-state {margin-inline-start:.5rem}
+
+#square-envelope {display:none}
+.square-track #square-envelope {display:block}
+#square-adsr {display:flex;flex-wrap:wrap;gap:.6rem}
+#square-adsr label {display:grid;font-size:.85rem}
+#square-adsr input {max-width:7rem}

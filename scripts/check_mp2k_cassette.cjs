@@ -230,14 +230,24 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.locator('#top-tabs [data-panel=group]').click();
     assert.match(await page.locator('#assignments button').nth(4).textContent(),/demo-loop-bass.wav/);
     await page.locator('#group-square').click();
+    await tab('adsr');
+    assert.equal(await page.locator('#sq-sustain').inputValue(),'15');
+    for (const [field,value] of Object.entries({attack:1,decay:2,sustain:5,release:3}))
+      await page.locator('#sq-'+field).fill(String(value));
     await tab('psg');
     await page.keyboard.down('a');
     await page.waitForFunction(()=>window.squarePeak>0);
+    await tab('adsr');
+    await page.waitForFunction(()=>document.querySelector('#square-env-state').textContent==='sustain · 5/15');
+    await page.locator('#sq-sustain').fill('8');
+    await page.waitForFunction(()=>document.querySelector('#square-env-state').textContent==='sustain · 8/15');
+    await tab('psg');
     await page.getByRole('button',{name:'25%',exact:true}).click();
     assert.equal(await page.getByRole('button',{name:'25%',exact:true}).getAttribute('aria-pressed'),'true');
     await page.waitForFunction(()=>document.querySelector('#square-state').textContent.includes('25%'));
     await page.keyboard.up('a');
-    await page.waitForFunction(()=>window.squarePeak===0);
+    await page.waitForFunction(()=>document.querySelector('#square-env-state').textContent.startsWith('release'));
+    await page.waitForFunction(()=>window.squarePeak===0 && document.querySelector('#square-env-state').textContent==='Idle');
     await tab('group');
     await page.locator('#group-pcm').click();
     assert.equal(await page.locator('#sample-name').textContent(),'demo-bell.wav');

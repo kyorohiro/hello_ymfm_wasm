@@ -35,6 +35,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       else if (e.type === 'reverb') this.chip.reverbDepth = e.depth;
       else if (e.type === 'pitchLfo') this.chip.setPitchLfo(e.track,e.speed,e.depth);
       else if (e.type === 'trackControl') this.chip.trackControls[e.track][e.control] = e.value;
+      else if (e.type==='squareAdsr' && this.chip.square?.track===e.track) this.chip.square.env.edit(e.adsr);
       else if (e.type==='squareDuty' && this.chip.square?.track===e.track) this.chip.square.duty=e.duty;
       else if (e.type === 'trackSample') this.chip.trackSamples[e.track] = e.sample;
       else if (e.type === 'settings') this.chip.editSample(e.settings);
@@ -121,9 +122,11 @@ class Mp2kProcessor extends AudioWorkletProcessor {
         if (this.chip.lastTrack!==undefined) this.port.postMessage({type:'followTrack',track:this.chip.lastTrack});
       }
       const sounding=this.chip.square;
-      if (sounding!==this.reportedSquare || sounding?.duty!==this.reportedDuty) {
+      const stage=sounding?.env.stage,level=this.squareOutput.level;
+      if (sounding!==this.reportedSquare || sounding?.duty!==this.reportedDuty || stage!==this.reportedStage || level!==this.reportedLevel) {
+        this.reportedStage=stage;this.reportedLevel=level;
         this.reportedSquare=sounding;this.reportedDuty=sounding?.duty;
-        this.port.postMessage({type:'squareState',state:sounding && {track:sounding.track,key:sounding.key,duty:sounding.duty}});
+        this.port.postMessage({type:'squareState',state:sounding && {track:sounding.track,key:sounding.key,duty:sounding.duty,stage,level}});
       }
       const state = this.chip.slots.map(v => v ? [v.key,v.channel.envelope.stage,v.track,v.sample?.wav || 'Reed'] : null);
       const signature = JSON.stringify(state);
