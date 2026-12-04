@@ -16,7 +16,7 @@ function wav(length,rate,sample) {
 }
 
 export function demoFiles() {
-  const bass='demo-bass.wav', kick='demo-kick.wav';
+  const bass='demo-bass.wav', kick='demo-kick.wav', tick='demo-metal-tick.wav';
   const files=new Map();
   files.set(bass,wav(128,8372,i=>76*Math.sin(i*Math.PI/64)+22*Math.sin(i*Math.PI/32)));
   files.set(kick,wav(2048,8192,i=>{
@@ -24,7 +24,11 @@ export function demoFiles() {
     const cycles=50*t+2.8*(1-Math.exp(-40*t));
     return 110*Math.exp(-22*t)*Math.sin(2*Math.PI*cycles);
   }));
-  for (const name of [bass,kick]) {
+  files.set(tick,wav(2400,32000,i=>{
+    const t=i/32000;
+    return Math.exp(-76*t)*(42*Math.sin(2*Math.PI*5100*t)+36*Math.sin(2*Math.PI*8800*t));
+  }));
+  for (const name of [bass,kick,tick]) {
     files.set(name+'.json',{version:1,wav:name,rootKey:name===bass?36:60,
       loop:name===bass,loopStart:0,adsr:{attack:255,decay:255,sustain:255,release:160}});
   }

@@ -37,6 +37,8 @@ function echoSettings(mode) {
 }
 export function stimulus(source, hash, voices, mode = 'fixed') {
   if (hash !== titleHash || ![1,2,3].includes(voices)) throw Error('Unsupported stimulus or driver image');
+  const alternateRate = mode.startsWith('f352-');
+  if (alternateRate) mode = mode.slice(5);
   if (mode.startsWith('alloc-')) return installAllocationSong(source,mode.slice(6));
   const oneShot = mode === 'oneshot-short' || mode === 'oneshot-long';
   const rangeTest = ['range-up','range-down','range-wide'].includes(mode);
@@ -52,6 +54,12 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const rom = new Uint8Array(base + (denseEcho ? 112 + 2304 + 1 : 384));
   rom.set(source);
   const view = new DataView(rom.buffer);
+  if (alternateRate) {
+    if (view.getUint32(0x4ffac,true)!==0x94f800) throw Error('Unexpected sound mode');
+    // The rip retains only its active rate table entry. Supply a test frame length.
+    if (view.getUint16(0x117b5e,true)!==224) throw Error('Unexpected frame length');
+    view.setUint16(0x117b5e,352,true);
+  }
   const addr = offset => 0x08000000+base+offset;
   const put = (offset, value) => view.setUint32(base+offset,value,true);
   view.setUint32(0x118ae4,addr(0),true); // Song table, entry selected by Title.

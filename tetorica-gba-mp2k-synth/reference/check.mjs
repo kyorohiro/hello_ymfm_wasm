@@ -20,9 +20,15 @@ const script = fileURLToPath(new URL('./capture.mjs', import.meta.url));
 function capture(voices,mode,blocks = 12) {
   const run = spawnSync(process.execPath, [script,archive,'01b Title.minigsf',String(blocks),String(voices),mode], {encoding:'utf8',maxBuffer:8*1024*1024});
   assert.equal(run.status,0,run.stderr);
-  const fifo = {A:[],B:[],state:[],gains:[],gainClocks:[],slotEvents:[],depths:[]};
+  const fifo = {A:[],B:[],readIntervals:new Map(),state:[],gains:[],gainClocks:[],slotEvents:[],depths:[]};
+  let previousRead;
   for (const line of run.stdout.trimEnd().split('\n')) {
     const [clock,event,side,value] = line.split(',');
+    if (event==='R' && side==='A') {
+      const interval=Number(clock)-previousRead;
+      if (previousRead!==undefined) fifo.readIntervals.set(interval,(fifo.readIntervals.get(interval) ?? 0)+1);
+      previousRead=Number(clock);
+    }
     if (event === 'D') fifo.depths.push(Number(side));
     if (event === 'S') fifo.slotEvents.push(line.split(',').slice(2).map(Number));
     if (event === 'G') {
@@ -32,12 +38,35 @@ function capture(voices,mode,blocks = 12) {
     if (event === 'E') fifo.state.push({clock:Number(clock),status:Number(side),level:Number(value)});
     if (event === 'W') fifo[side].push({clock,value:Number(value)});
   }
-  for (const bytes of [fifo.A,fifo.B]) assert.equal(bytes.length,blocks === 60 ? 34080 : 6528);
+  for (const bytes of [fifo.A,fifo.B]) assert.equal(bytes.length,mode.startsWith('f352-') ? 10240 : blocks === 60 ? 34080 : 6528);
   return fifo;
 }
 
 const centerVolumes = pcmVoiceVolumes(127,64);
 const centerGains = pcmEnvelopeGains(centerVolumes,255,15);
+for (const mode of ['high','off-decay','reverb']) {
+  const fifo=capture(1,'f352-'+mode);
+  const mostFrequent=[...fifo.readIntervals.entries()].sort((a,b)=>b[1]-a[1])[0];
+  assert.equal(mostFrequent[0],798);
+  const chip=new Mp2kInstrument();
+  chip.setFrameLength(352);
+  chip.reverbDepth=mode==='reverb' ? 64 : 0;
+  const samples=mode==='high' ? Int8Array.from([...loopWave,99]) : new Int8Array(257);
+  if (mode==='off-decay') samples.fill(127);
+  if (mode==='reverb') samples[0]=127;
+  chip.sample={samples,rate:mode==='high' ? 13379 : 21025,rootKey:60,loop:mode!=='reverb',
+    loopStart:mode==='high' ? loopStart : 0,adsr:mode==='off-decay' ? {attack:64,decay:192,sustain:80,release:128}
+      : {attack:255,decay:255,sustain:255,release:128}};
+  chip.noteOn(1,0,mode==='high' ? 67 : 60,8,127);
+  const a=new Int8Array(fifo.A.length),b=new Int8Array(a.length);
+  const split=736+6*352;
+  chip.render(a.subarray(736,split),b.subarray(736,split));
+  if (mode==='off-decay') chip.noteOff(1);
+  chip.render(a.subarray(split),b.subarray(split));
+  assert.deepEqual(a,Int8Array.from(fifo.A,e=>e.value));
+  assert.deepEqual(b,Int8Array.from(fifo.B,e=>e.value));
+  console.log('352 samples/update: '+mode+' matches both FIFOs.');
+}
 for (const voices of [1,2,3]) {
   const fifo = capture(voices,'fixed');
   const samples = Array(voices);

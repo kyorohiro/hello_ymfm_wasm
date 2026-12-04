@@ -19,11 +19,12 @@ export function createSampleVoice(bytes, loopStart, frequency, rateCoefficient) 
   const length = bytes.length - 1;
   if (loopStart !== null && (!Number.isInteger(loopStart) || loopStart < 0 || loopStart >= length)) throw new RangeError('Invalid loop start');
   let step;
-  function setFrequency(hz) {
-    const increment = hz * rateCoefficient;
+  function setFrequency(hz,coefficient=rateCoefficient) {
+    const increment = hz * coefficient;
     if (!Number.isSafeInteger(increment) || increment < 0 || !Number.isSafeInteger(increment + phaseUnit * length)) {
       throw new RangeError('Invalid phase increment');
     }
+    rateCoefficient = coefficient;
     step = increment;
   }
   setFrequency(frequency);

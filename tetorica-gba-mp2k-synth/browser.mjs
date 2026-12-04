@@ -3,6 +3,9 @@ import {setupSamples} from './pcm-files.mjs';
 let audioNode;
 const files=setupSamples(message=>audioNode?.port.postMessage(message));
 const el = id => document.getElementById(id);
+const rateSetting=el('output-rate');
+const rateMessage=()=>({type:'rate',length:Number(rateSetting.value)});
+rateSetting.onchange=()=>audioNode?.port.postMessage(rateMessage());
 const names = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 function noteName(n) { return names[n%12]+(Math.floor(n/12)-1); }
 function midi(note) {
@@ -34,6 +37,7 @@ async function startAudio() {
       indicators[i].title=voice?.[1] ?? 'Idle';
     });
     audioNode=node;
+    node.port.postMessage(rateMessage());
     node.port.postMessage({type:"sample",sample:files.current()});
     node.connect(audio.destination);
     return node;

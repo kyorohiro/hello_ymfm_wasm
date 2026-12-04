@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {Mp2kInstrument,clockHz,fifoDivider} from './instrument.mjs';
+import {Mp2kInstrument,clockHz} from './instrument.mjs';
 class Mp2kProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
@@ -12,6 +12,11 @@ class Mp2kProcessor extends AudioWorkletProcessor {
     this.lastStatus = '';
     this.port.onmessage = ({data:e}) => {
       if (e.type === 'sample') this.chip.sample = e.sample;
+      else if (e.type === 'rate') {
+        const oldDivider=this.chip.mode.divider;
+        this.chip.setFrameLength(e.length);
+        this.phase=Math.floor(this.phase*this.chip.mode.divider/oldDivider);
+      }
       else if (e.type === 'reverb') this.chip.reverbDepth = e.depth;
       else if (e.type === 'trackControl') this.chip.trackControls[e.track][e.control] = e.value;
       else if (e.type === 'trackSample') this.chip.trackSamples[e.track] = e.sample;
@@ -22,7 +27,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
   }
   process(_,outputs) {
     const [left,right] = outputs[0];
-    const period = sampleRate * fifoDivider;
+    const period = sampleRate * this.chip.mode.divider;
     const count = Math.floor((this.phase + left.length*clockHz)/period);
     if (this.a.length < count) {
       this.a = new Int8Array(count);

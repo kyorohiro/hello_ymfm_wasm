@@ -8,6 +8,10 @@ import {PcmReverb} from './pcm-reverb.mjs';
 export const frameLength = 224;
 export const clockHz = 16777216;
 export const fifoDivider = 1254;
+const outputModes = new Map([
+  [224,{divider:fifoDivider,coefficient:627,shortDelay:1344,longDelay:1568}],
+  [352,{divider:798,coefficient:399,shortDelay:1056,longDelay:1408}],
+]);
 // Original one-cycle reed, with the first byte repeated as physical lookahead.
 const reed = Int8Array.from({length:65}, (_,i) => {
   const angle = i % 64 * Math.PI / 32;
@@ -24,9 +28,22 @@ export class Mp2kInstrument {
     this.events = [];
     this.remaining = 0;
     this.reverbDepth = 64;
-    this.reverb = new PcmReverb(this.reverbDepth);
-    this.voiceA = new Int8Array(frameLength);
-    this.voiceB = new Int8Array(frameLength);
+    this.setFrameLength(frameLength);
+  }
+
+  setFrameLength(length) {
+    if (length===this.frameLength) return;
+    const mode=outputModes.get(length);
+    if (!mode) throw new RangeError('Unknown MP2K output rate');
+    this.remaining=this.frameLength ? Math.round(this.remaining*length/this.frameLength) : 0;
+    this.frameLength=length;
+    this.mode=mode;
+    this.reverb=new PcmReverb(this.reverbDepth,mode.shortDelay,mode.longDelay);
+    this.voiceA=new Int8Array(length);
+    this.voiceB=new Int8Array(length);
+    for (const voice of this.slots) {
+      if (voice) voice.channel.readSample.setFrequency(keyFrequency(voice.rate,voice.key,voice.root,voice.bend,voice.bendRange),mode.coefficient);
+    }
   }
 
   noteOn(id,track,key,priority=8,velocity=100,audition=false) {
@@ -46,7 +63,7 @@ export class Mp2kInstrument {
         const root = source?.rootKey ?? 60;
         const {bend,bendRange} = this.trackControls[e.track];
         const reader = createSampleVoice(source?.samples ?? reed,source && !source.loop ? null : source?.loopStart ?? 0,
-          keyFrequency(rate,e.key,root,bend,bendRange),627);
+          keyFrequency(rate,e.key,root,bend,bendRange),this.mode.coefficient);
         const channel = new PcmChannel(reader,source?.adsr ?? defaultAdsr,
           {...this.trackControls[e.track],velocity:e.velocity});
         this.slots[index] = {...e,releasing:false,channel,rate,root,bend,bendRange};
@@ -79,7 +96,7 @@ export class Mp2kInstrument {
     for (let start=0; start<a.length;) {
       if (!this.remaining) {
         this.advance();
-        this.remaining = frameLength;
+        this.remaining = this.frameLength;
       }
       const count = Math.min(this.remaining,a.length-start);
       const right = this.voiceA.subarray(0,count);
