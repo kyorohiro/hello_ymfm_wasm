@@ -31,6 +31,8 @@ for (const name of ['console_songs.js','ds_song.js','ds_voice_view.js','console_
   const entry = join(stage,name);
   await writeFile(entry,(await readFile(entry,'utf8')).replaceAll("from '../","from './").replaceAll("import('../","import('./").replaceAll("new URL('../","new URL('./"));
 }
+const gbaRenderer = join(stage,'gsf/renderer.js');
+await writeFile(gbaRenderer,(await readFile(gbaRenderer,'utf8')).replaceAll("from '../../","from '../"));
 await mkdir(join(stage,'sources'),{recursive:true});
 execFileSync('zip',['-q','-r',join(stage,'sources/console-song-engines.zip'),...SCSP_SSF_BUILD_INPUTS,
   'third_party/play-psf','tetorica_src/wasm/psf_player','scripts/build_psf_player.mjs',

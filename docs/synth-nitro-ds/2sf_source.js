@@ -76,9 +76,9 @@ function readLibraries(tags) {
 	return { before: libraries.get(1), after: after.map(([, value]) => value) };
 }
 
-async function readContainer(bytes, maxRomBytes, expandedBudget, inflate, signal) {
+async function readContainer(bytes, maxRomBytes, expandedBudget, inflate, signal, gsf) {
 	if (bytes.length < 16) fail('truncated 16-byte PSF header');
-	if (!signature(bytes, 0, 'PSF') || bytes[3] !== 0x24) fail('expected PSF version 0x24');
+	if (!signature(bytes, 0, 'PSF') || bytes[3] !== (gsf ? 0x22 : 0x24)) fail(gsf ? 'expected PSF version 0x22' : 'expected PSF version 0x24');
 	const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
 	const reservedLength = view.getUint32(4, true);
 	const programStart = 16 + reservedLength;
@@ -103,13 +103,19 @@ async function readContainer(bytes, maxRomBytes, expandedBudget, inflate, signal
 		fail(`invalid zlib program or expanded budget exceeded: ${error.message}`);
 	}
 	if (inflated.length > expandedBudget) fail('dependency programs exceed the expanded budget');
-	if (inflated.length < 8) fail('truncated ROM overlay header');
+	const header = gsf ? 12 : 8;
+	if (inflated.length < header) fail('truncated ROM overlay header');
 	const overlay = new DataView(inflated.buffer, inflated.byteOffset, inflated.byteLength);
-	const offset = overlay.getUint32(0, true);
-	const length = overlay.getUint32(4, true);
-	if (inflated.length !== 8 + length) fail('ROM overlay length does not match the decompressed program');
+	let offset = overlay.getUint32(header - 8, true);
+	if (gsf) {
+		const entry = overlay.getUint32(0, true);
+		if (entry !== 0 && entry !== 0x08000000) fail('unsupported GSF entry point (cartridge boot required)');
+		if (offset >= 0x08000000) offset -= 0x08000000;
+	}
+	const length = overlay.getUint32(header - 4, true);
+	if (inflated.length !== header + length) fail('ROM overlay length does not match the decompressed program');
 	if (offset + length > maxRomBytes) fail(`ROM overlay exceeds the ${maxRomBytes}-byte ROM limit`);
-	return { tags, libraries, offset, data: inflated.subarray(8), expandedSize: inflated.length };
+	return { tags, libraries, offset, data: inflated.subarray(header), expandedSize: inflated.length };
 }
 
 async function inflateProgram(compressed, limit, signal) {
@@ -154,11 +160,11 @@ async function inflateProgram(compressed, limit, signal) {
 
 /** Apply the common PSF loader to a set backed by portable Files or the Node CLI. */
 export async function composeTwoSf(main, {
-	readSource, resolveLibrary, displayPath, inflate = inflateProgram, maxRomBytes = MAX_ROM, signal,
+	readSource, resolveLibrary, displayPath, inflate = inflateProgram, maxRomBytes = MAX_ROM, signal, gsf = false,
 }) {
 	if (!Number.isSafeInteger(maxRomBytes) || maxRomBytes < 1 || maxRomBytes > MAX_ROM)
 		throw new RangeError('2SF ROM limit must be an integer from 1 to 256 MiB in bytes');
-	const maxExpanded = maxRomBytes + 8;
+	const maxExpanded = maxRomBytes + (gsf ? 12 * MAX_VISITS + MIB : 8);
 	const overlays = [];
 	const containers = new Map();
 	const files = [];
@@ -180,7 +186,7 @@ export async function composeTwoSf(main, {
 				const bytes = await readSource(path, remaining);
 				signal?.throwIfAborted();
 				if (bytes.length > remaining) fail(`set exceeds the ${MAX_COMPRESSED / MIB} MiB source budget`);
-				record = await readContainer(bytes, maxRomBytes, maxExpanded - expandedBytes, inflate, signal);
+				record = await readContainer(bytes, maxRomBytes, maxExpanded - expandedBytes, inflate, signal, gsf);
 				sourceBytes += bytes.length;
 			} catch (error) {
 				signal?.throwIfAborted();
@@ -192,7 +198,7 @@ export async function composeTwoSf(main, {
 
 		const next = [...stack, path];
 		async function loadLibrary(name) {
-			const dependency = await resolveLibrary(name);
+			const dependency = await resolveLibrary(name, path);
 			if (dependency === undefined) fail(`missing library ${name} (from ${local})`);
 			await load(dependency, next);
 		}
@@ -235,9 +241,9 @@ function normalizePath(value, base = '') {
 }
 
 /** Read one song from portable {path,data} entries or browser Files. */
-export async function assembleTwoSf(entryPath, entries, { setRoot = '', maxRomBytes, signal } = {}) {
+export async function assembleTwoSf(entryPath, entries, { setRoot = '', maxRomBytes, signal, gsf = false } = {}) {
 	signal?.throwIfAborted();
-	if (!isTwoSfPath(entryPath)) fail('choose a .2sf or .mini2sf song entry');
+	if (gsf ? !/\.(mini)?gsf$/i.test(entryPath) : !isTwoSfPath(entryPath)) fail('choose a .2sf or .mini2sf song entry');
 	const main = normalizePath(entryPath);
 	const base = main.split('/').slice(0, -1).join('/');
 	const root = setRoot ? normalizePath(setRoot) : '';
@@ -248,7 +254,7 @@ export async function assembleTwoSf(entryPath, entries, { setRoot = '', maxRomBy
 	for (const entry of entries) {
 		signal?.throwIfAborted();
 		const displayPath = entry.path || entry.webkitRelativePath || entry.name;
-		if (!isTwoSfSourcePath(displayPath)) continue;
+		if (gsf ? !/\.(gsf|minigsf|gsflib)$/i.test(displayPath) : !isTwoSfSourcePath(displayPath)) continue;
 		const path = normalizePath(displayPath);
 		if (!inside(path)) continue;
 		if (records.has(path)) fail(`duplicate file path: ${displayPath}`);
@@ -259,11 +265,11 @@ export async function assembleTwoSf(entryPath, entries, { setRoot = '', maxRomBy
 	if (!records.has(main)) fail(`song entry is absent from the selected set: ${entryPath}`);
 
 	return composeTwoSf(main, {
-		maxRomBytes,
-		signal,
+		maxRomBytes: gsf ? Math.min(maxRomBytes ?? 32 * MIB, 32 * MIB) : maxRomBytes,
+		gsf, signal,
 		displayPath: (path) => records.get(path).displayPath,
-		resolveLibrary(name) {
-			const requested = normalizePath(name, base);
+		resolveLibrary(name, parent) {
+			const requested = normalizePath(name, gsf ? parent.split('/').slice(0, -1).join('/') : base);
 			if (!inside(requested)) fail('library path escapes the selected set');
 			if (records.has(requested)) return requested;
 			const match = folded.get(requested.toLowerCase());

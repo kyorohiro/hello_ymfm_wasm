@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import {openGsfRenderer} from './renderer.js';
+
+let renderer;
+self.onmessage = async ({data}) => {
+  const {id,method} = data;
+  try {
+    if (method === 'open') {
+      renderer = await openGsfRenderer(data.path,data.files);
+      self.postMessage({id,value:{totalFrames:renderer.totalFrames}});
+    } else if (method === 'skip') {
+      self.postMessage({id,value:renderer.skip(data.frames)});
+    } else if (method === 'render') {
+      const value = renderer.process();
+      self.postMessage({id,value},[value.left.buffer,value.right.buffer]);
+    } else throw new Error('Unknown GSF worker operation.');
+  } catch (error) {
+    self.postMessage({id,error:error.message});
+  }
+};

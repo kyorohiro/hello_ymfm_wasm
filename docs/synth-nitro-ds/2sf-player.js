@@ -33,8 +33,8 @@ function patchSnapshot(row, { channel, mask, control, timer }) {
 	if (timer !== KEEP_TIMER) row[base + 2] = (row[base + 2] & 0xffff0000) | timer;
 }
 
-function openWorker() {
-	const worker = new Worker(new URL('./2sf-worker.js?v=wave-2', import.meta.url), { type: 'module' });
+function openWorker(url = new URL('./2sf-worker.js?v=wave-2', import.meta.url)) {
+	const worker = new Worker(url, { type: 'module' });
 	let pending = null, id = 0, closed = false;
 	function close(error = new DOMException('Playback stopped', 'AbortError')) {
 		if (closed) return;
@@ -80,7 +80,7 @@ function openWorker() {
 
 // The preview owns its output context. Suspending it retains queued PCM and
 // freezes the audio clock while the Worker and its emulated DS remain alive.
-export function createTwoSfPlayer({ onChange, onError, connectOutput, captureIdle = false }) {
+export function createTwoSfPlayer({ onChange, onError, connectOutput, captureIdle = false, workerUrl }) {
 	const mixer = new SoundChipMixer();
 	let muteMask = 0;
 	let audio, master, analyser, volume = 0.7;
@@ -321,7 +321,7 @@ export function createTwoSfPlayer({ onChange, onError, connectOutput, captureIdl
 		pending = null;
 		let worker;
 		try {
-			worker = openWorker();
+			worker = openWorker(workerUrl);
 		} catch (error) {
 			onError(error);
 			notify();

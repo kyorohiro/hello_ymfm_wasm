@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// One ROM per worker. The JS caller owns the ROM until the worker exits.
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <stdint.h>
+#include <math.h>
+#include <string.h>
+#include <time.h>
+static struct tm rtc = {.tm_year=100,.tm_mday=1};
+#define fopen(path, mode) ((FILE *)NULL)
+#define printf(...) ((void)0)
+#define fprintf(...) ((void)0)
+#define time(timer) ((time_t)0)
+#define localtime(timer) (&rtc)
+#include "shared.h"
+#include "gba.h"
+
+bool se_load_bios_file(const char *name,const char *path,const char *file,uint8_t *data,size_t size) {
+    return false; // Select SkyEmu's bundled MIT replacement BIOS.
+}
+
+static sb_emu_state_t emu;
+static gba_t gba;
+static gba_scratch_t scratch;
+
+int gsf_open(uint8_t *rom, unsigned size) {
+    if (!rom || size < 256 || size > 32 * 1024 * 1024 || emu.rom_loaded) return 0;
+    emu.rom_data = rom;
+    emu.rom_size = size;
+    emu.system = SYSTEM_GBA;
+    strcpy(emu.rom_path, "input.gba");
+    emu.rom_loaded = gba_load_rom(&emu, &gba, &scratch);
+    // ROM-boot GSF drivers install their VBlank handler and enter BIOS Halt.
+    // SkyEmu's skip-intro state masks CPU IRQs; allow cartridge IRQ dispatch.
+    if (emu.rom_loaded) gba.cpu.registers[CPSR] &= ~(1u << 7);
+    return emu.rom_loaded;
+}
+
+int gsf_render(int16_t *out, unsigned frames) {
+    if (!emu.rom_loaded || !out || !frames || frames > 2048) return 0;
+    sb_ring_buffer_t *ring = &emu.audio_ring_buff;
+    for (unsigned tick=0; sb_ring_buffer_size(ring) < frames*2; ++tick) {
+        if (tick == 8) return 0;
+        gba_tick(&emu, &gba, &scratch);
+    }
+    for (unsigned i=0; i<frames*2; ++i)
+        out[i] = ring->data[ring->read_ptr++ % SB_AUDIO_RING_BUFFER_SIZE];
+    return frames;
+}

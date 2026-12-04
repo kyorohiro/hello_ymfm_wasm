@@ -1,3 +1,4 @@
+import {useContinuousDriver} from './continuous_driver.js';
 // SPDX-License-Identifier: BSD-3-Clause
 import {createStreamMonitorCursor} from './stream_monitor_cursor.js';
 
@@ -38,7 +39,7 @@ export function createDmgSweepCursor(buffer,chipIndex=0){
     if(cut)stop(cut==='overflow');
   }
   return createStreamMonitorCursor(buffer,{
-    targets:{},
+    configureParser:useContinuousDriver, targets:{},
     reset(header){
       clock=header.gameBoyDmgClock&0x3fffffff;
       power=on=dac=false;sweep=createDmgSweep();length=createDmgLengthCounter(63);

@@ -4,11 +4,14 @@ import {exportConsoleWav} from './console_songs.js';
 import {createTwoSfPlayer} from '../synth-nitro-ds/2sf-player.js?v=wave-2';
 
 export function createDsSong(song, {getMaster, update, connectOutput, releaseOutput, onEnded}) {
+  const gba = song.format === 'GSF';
+  const system = gba ? 'Game Boy Advance' : 'Nintendo DS';
   let muteMask = 0, durationSeconds = 0;
   let channelGains = [1, 1];
   let output, error = '', disposed = false;
   const player = createTwoSfPlayer({
-    captureIdle:true,
+    workerUrl:gba ? new URL('./gsf/worker.js', import.meta.url) : undefined,
+    captureIdle:!gba,
     connectOutput(node) { output = node; connectOutput(); },
     onError(cause) { error = cause.message; },
     onChange(state) {
@@ -19,21 +22,24 @@ export function createDsSong(song, {getMaster, update, connectOutput, releaseOut
     },
   });
   return {
-    chip:'NDS', mixerId:'nds', channelCount:16,
-    setChipMix({gain, pan, muted}) {
-      const settings = {volume:gain, pan, muted};
-      player.setOutputMix(settings);
-      channelGains = chipMixGains(settings);
-    },
-    get outputNode() { return output; },
+    chip:gba ? 'GBA' : 'NDS', channelCount:gba ? 0 : 16,
     get muteMask() { return muteMask; },
-    setMuteMask(mask) { muteMask = mask & 0xffff; player.setMuteMask(muteMask); },
     get wavDuration() { return durationSeconds || null; },
-    exportWav({maxSeconds,onProgress}) {
-      return exportConsoleWav({song, mask:muteMask, master:getMaster(), channelGains, maxSeconds}, onProgress);
-    },
+    ...(!gba && {
+      mixerId:'nds',
+      setChipMix({gain, pan, muted}) {
+        const settings = {volume:gain, pan, muted};
+        player.setOutputMix(settings);
+        channelGains = chipMixGains(settings);
+      },
+      setMuteMask(mask) { muteMask = mask & 0xffff; player.setMuteMask(muteMask); },
+      exportWav({maxSeconds,onProgress}) {
+        return exportConsoleWav({song, mask:muteMask, master:getMaster(), channelGains, maxSeconds}, onProgress);
+      },
+    }),
+    get outputNode() { return output; },
     seek(seconds) {
-      if (!Number.isFinite(seconds) || seconds < 0) throw new RangeError('Invalid DS playback position');
+      if (!Number.isFinite(seconds) || seconds < 0) throw new RangeError('Invalid playback position');
       error = '';
       player.setVolume(getMaster());
       return player.play(song.path, song.set, {startSeconds:seconds, paused:player.getState().phase !== 'playing', seeking:true});
@@ -50,7 +56,7 @@ export function createDsSong(song, {getMaster, update, connectOutput, releaseOut
         canStop:loading || paused || phase === 'playing',
         canPause:!switching && phase === 'playing', canResume:!switching && paused,
         paused, positionSeconds:position, seekMax:durationSeconds, canSeek:durationSeconds > 0 && !loading && !switching, seeking:seekProgress != null, loading, error,
-        message:error || (seekProgress != null ? 'Seeking Nintendo DS · ' + Math.round(seekProgress * 100) + '%' : loading ? 'Loading Nintendo DS song and libraries…' : 'Nintendo DS · ' + phase),
+        message:error || (seekProgress != null ? 'Seeking ' + system + ' · ' + Math.round(seekProgress * 100) + '%' : loading ? 'Loading ' + system + ' song and libraries…' : system + ' · ' + phase),
       };
     },
     play() { error = ''; player.setVolume(getMaster()); return player.play(song.path, song.set); },

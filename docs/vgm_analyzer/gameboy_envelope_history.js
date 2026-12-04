@@ -1,3 +1,4 @@
+import {useContinuousDriver} from './continuous_driver.js';
 // SPDX-License-Identifier: BSD-3-Clause
 import {createStreamMonitorCursor} from './stream_monitor_cursor.js';
 import {mountChannelLevelHistory} from './channel_level_history.js';
@@ -20,7 +21,7 @@ export function createDmgEnvelopeCursor(buffer,chipIndex=0) {
     }
   }
   return createStreamMonitorCursor(buffer,{
-    targets:{},
+    configureParser:useContinuousDriver, targets:{},
     reset(header){
       clock=header.gameBoyDmgClock&0x3fffffff;
       powered=false;tickRemaining=0;untilEnvelope=7*8192;

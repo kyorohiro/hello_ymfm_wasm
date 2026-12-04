@@ -34,6 +34,7 @@ fm_snapshot.js
 fm2612_voice_view.js
 tfi_archive.js
 stored_zip.js
+continuous_driver.js
 archive_import.js
 zip_reader.js
 analyzer_core.js
@@ -393,6 +394,8 @@ rm -rf "${STAGE_DIR}"
 rm -f "${ZIP_PATH}"
 mkdir -p "${STAGE_DIR}/js" "${STAGE_DIR}/generated" "${STAGE_DIR}/licenses/nuked-opn2"
 
+cp -R "${ANALYZER_DIR}/gsf" "${STAGE_DIR}/gsf"
+cp -R "${ANALYZER_DIR}/gbs" "${STAGE_DIR}/gbs"
 cp -R "${ANALYZER_DIR}/nsf" "${STAGE_DIR}/nsf"
 cp "${ROOT_DIR}/third_party/chips-m6502/upstream/m6502.h" "${ROOT_DIR}/scripts/build_analyzer_nsf.sh" "${STAGE_DIR}/nsf/"
 cp -R "${ANALYZER_DIR}/hes" "${STAGE_DIR}/hes"
@@ -523,6 +526,7 @@ Sega PSG: original Tetorica implementation, BSD-3-Clause. See licenses/tetorica_
 NES APU: JSNES, Apache-2.0. See licenses/jsnes/ for authors and licenses.
 FDS: fixNES-derived, MIT. See licenses/fixnes-fds/.
 NES/FDS shared WASM port: Apache-2.0 and MIT. See licenses/tetorica-nes/ and sources/NES-FDS.md for source and rebuilding.
+Game Boy Advance GSF: SkyEmu and Cult-of-GBA replacement BIOS (MIT). See gsf/NOTICES.txt.
 Nintendo DS 2SF: SkyEmu. See synth-nitro-ds/generated/skyemu-2sf-notices.txt.
 SNES SPC700 / S-DSP: snes_spc, LGPL-2.1-or-later. See licenses/snes-spc and sources/SNES-SPC.md for source and rebuilding.
 C64 SID common-factory dependency: chips/m6581 6581 approximation (zlib) and MIT sidera 8580 Preview, with BSD-3-Clause Tetorica hosts. See licenses/chips-m6581/, sources/SID.md and sources/SID8580.md for matching WASMs, source kits, original licenses and toolchain notices. The main playlist runs PAL PSID/RSID v2 using the C64 machine. Additional machine sources and notices are in sources/sid-song-engines.zip.

@@ -39,7 +39,7 @@ function playlistPlayTime(play, loop, count) {
 }
 
 export async function readHesPlaylists(files, tracks) {
-  const byPath = new Map(tracks.filter(f => /\.(hes|nsf)$/i.test(f.name)).map(f => [pathOf(f), f]));
+  const byPath = new Map(tracks.filter(f => /\.(hes|nsf|gbs)$/i.test(f.name)).map(f => [pathOf(f), f]));
   const lists = new Map();
   if (!byPath.size) return lists;
   for (const file of files.filter(f => /\.m3u$/i.test(f.name))) {
@@ -51,14 +51,20 @@ export async function readHesPlaylists(files, tracks) {
     catch (error) { console.warn('Could not read HES playlist', file.name, error); continue; }
     let text;
     try { text = new TextDecoder('utf-8', {fatal:true}).decode(bytes); }
-    catch { text = new TextDecoder('shift_jis').decode(bytes); }
+    catch {
+      // Some Zophar lists are ASCII with a Latin-1 copyright date.
+      const western = new TextDecoder('windows-1252').decode(bytes);
+      const onlyCopyright = /^[\x00-\x7f]*$/.test(western.replace(/©(?=\s*\d{4})/g, ''));
+      text = onlyCopyright ? western : new TextDecoder('shift_jis').decode(bytes);
+    }
     for (const line of text.split(/\r\n?|\n/)) {
-      const match = /^\s*([^#].*?\.(?:hes|nsf))::(hes|nsf),\s*(\$[\da-f]+|\d+)\s*,((?:\\,|[^,])*)/i.exec(line);
+      const match = /^\s*([^#].*?\.(?:hes|nsf|gbs))::(hes|nsf|gbs),\s*(\$[\da-f]+|\d+)\s*,((?:\\,|[^,])*)/i.exec(line);
       if (!match) continue;
       const track = byPath.get(relativePath(directory, match[1].trim()));
       const nsf = match[2].toLowerCase() === 'nsf';
-      if (nsf !== /\.nsf$/i.test(match[1])) continue;
-      const id = match[3].startsWith('$') ? parseInt(match[3].slice(1),16) + Number(nsf) : Number(match[3]);
+      const gbs = match[2].toLowerCase() === 'gbs';
+      if (!match[1].toLowerCase().endsWith('.' + match[2].toLowerCase())) continue;
+      const id = Number(gbs) + (match[3].startsWith('$') ? parseInt(match[3].slice(1),16) + Number(nsf) : Number(match[3]));
       if (!track || id > 255 || (nsf && !id)) continue;
       if (!lists.has(track)) lists.set(track, []);
       const [, play, loop, fade, count] = line.slice(match[0].length).split(',');

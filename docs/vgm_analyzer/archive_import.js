@@ -2,7 +2,7 @@
 import {readZipEntries, MAX_CASSETTE_BYTES} from './zip_reader.js';
 import {crc32} from './stored_zip.js';
 
-const musicMember = /\.(?:vgm|vgz|s98|gym|nsfe?|hes|m3u|spc|sid|2sf|mini2sf|2sflib|ssf|minissf|ssflib|psf|minipsf|psf1?lib)$/i;
+const musicMember = /\.(?:vgm|vgz|s98|gym|gbs|nsfe?|hes|m3u|spc|sid|gsf|minigsf|gsflib|2sf|mini2sf|2sflib|ssf|minissf|ssflib|psf|minipsf|psf1?lib)$/i;
 
 export async function openMusicArchive(archive, index) {
   if (archive.size > MAX_CASSETTE_BYTES) throw new Error('ZIP exceeds the 16 MiB input limit.');
@@ -21,6 +21,7 @@ export async function openMusicArchive(archive, index) {
     Object.defineProperty(file, 'webkitRelativePath', {
       value: index + '/' + archive.name + '/' + entry.path,
     });
+    Object.defineProperty(file, 'archiveRoot', {value:index + '/' + archive.name});
     files.push(file);
   }
   if (!files.length) throw new Error('No supported music or companion files in this ZIP.');

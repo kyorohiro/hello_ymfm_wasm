@@ -81,6 +81,17 @@ export async function consoleSongEntries(files, signal) {
   for (const {path,file} of dsFiles) {
     if (/\.(?:2sf|mini2sf)$/i.test(path)) songs.push({format:'2SF',path,title:file.name,set:dsFiles});
   }
+  const gbaSets = new Map();
+  for (const file of files.filter(file => /\.(?:gsf|minigsf|gsflib)$/i.test(file.name))) {
+    if (!gbaSets.has(file.archiveRoot)) gbaSets.set(file.archiveRoot, []);
+    const path = (file.webkitRelativePath || file.name).replaceAll('\\','/');
+    gbaSets.get(file.archiveRoot).push({path,file});
+  }
+  for (const set of gbaSets.values()) {
+    for (const {path,file} of set) {
+      if (/\.(?:mini)?gsf$/i.test(path)) songs.push({format:'GSF',path,title:file.name,set});
+    }
+  }
   const ssf = files.filter(file => /\.(ssf|minissf|ssflib)$/i.test(file.name));
   if (ssf.length) {
     const set = await readScspSsfSet(ssf,{signal});
@@ -96,13 +107,13 @@ export async function consoleSongEntries(files, signal) {
 
 /** One selected playlist track owns its engine, output and mute state. */
 export async function createConsoleSong(song, {getMaster, update, connectOutput, releaseOutput, onEnded}) {
-  if (song.format === '2SF') {
+  if (song.format === '2SF' || song.format === 'GSF') {
     const {createDsSong} = await import('./ds_song.js');
     // Desktop entries read through native tokens and cannot cross a Worker boundary.
     if (song.set.some(entry => !(entry.file instanceof Blob))) {
       const {assembleTwoSf} = await import('../synth-nitro-ds/2sf_source.js');
       const sources = song.set.map(({path,file}) => ({path,size:file.size,arrayBuffer:() => file.arrayBuffer()}));
-      const {rom,tags} = await assembleTwoSf(song.path,sources,{maxRomBytes:64*1024*1024});
+      const {rom,tags} = await assembleTwoSf(song.path,sources,{maxRomBytes:64*1024*1024, gsf:song.format === 'GSF'});
       song = {...song,set:{rom,tags}};
     }
     return createDsSong(song, {getMaster, update, connectOutput, releaseOutput, onEnded});
