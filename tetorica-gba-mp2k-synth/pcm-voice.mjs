@@ -45,4 +45,9 @@ export function createSampleVoice(bytes, loopStart, frequency, rateCoefficient) 
   return nextSample;
 }
 
+// A fixed voice consumes exactly one PCM byte per mixer output sample.
+export function createFixedVoice(bytes,loopStart) {
+  return createSampleVoice(bytes,loopStart,phaseUnit,1);
+}
+
 export const createLoopVoice = createSampleVoice;

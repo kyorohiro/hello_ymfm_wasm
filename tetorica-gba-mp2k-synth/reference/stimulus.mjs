@@ -46,7 +46,8 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const bend = mode === 'bend' || rangeTest;
   const kit = /^kit-(60|62)-(60|67)$/.exec(mode);
   const split=/^split-(58|59|60|61)$/.exec(mode);
-  const inputKey = split ? Number(split[1]) : kit ? Number(kit[1]) : pitchKeys.get(mode) ?? (oneShot ? 53 : 60);
+  const fixedHit=/^fixed-hit-(48|60|72)$/.exec(mode);
+  const inputKey = fixedHit ? Number(fixedHit[1]) : split ? Number(split[1]) : kit ? Number(kit[1]) : pitchKeys.get(mode) ?? (oneShot ? 53 : 60);
   const pitched = pitchKeys.has(mode) || oneShot || bend || !!kit || !!split;
   const envelope = envelopeWaits.has(mode);
   const tonePan = /^(direct|drum)-pan-(\d+)$/.exec(mode);
@@ -55,9 +56,9 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const gain = gainSettings(mode);
   const echo = echoSettings(mode === 'live-reverb' ? 'echo-64-64-127' : mode);
   const denseEcho = mode === 'dense-echo';
-  if (!denseEcho && !echo && !live && !gain && !envelope && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
+  if (!fixedHit && !denseEcho && !echo && !live && !gain && !envelope && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
   const base = source.length;
-  const rom = new Uint8Array(base + (denseEcho ? 112 + 2304 + 1 : split ? 576 : drum ? 384 + 63*12 : 384));
+  const rom = new Uint8Array(base + (fixedHit ? 112+2048+1 : denseEcho ? 112 + 2304 + 1 : split ? 576 : drum ? 384 + 63*12 : 384));
   rom.set(source);
   const view = new DataView(rom.buffer);
   if (alternateRate) {
@@ -105,6 +106,9 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     put(36,addr(384));put(40,addr(408));
     rom.fill(1,base+408+60,base+408+128);
   }
+  if (fixedHit) {
+    rom.set([0xc1,12,0x82,0xc0,127,0x82,0xc0,0,0xb0,0xb1],base+73);
+  }
   if (rangeTest) {
     // After two updates change only BENDR while BEND stays latched.
     rom.set([0xc1,2,0xc0,mode==='range-wide' ? 65 : mode==='range-up' ? 96 : 32,0x82,0xc1,12,
@@ -125,11 +129,12 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     if (wait !== null) rom.set([0x80+wait,0xce,60,0xb0,0xb1],base+73);
   }
   const impulse = denseEcho || echo || mode === 'impulse' || mode === 'reverb';
-  rom[base+99]=impulse || oneShot ? 0 : 0x40;
+  rom[base+99]=impulse || oneShot || fixedHit ? 0 : 0x40;
   put(100,13379*(mode === 'half' ? 512 : 1024));
   put(104,pitched ? loopStart : 0);
 
-  const data = denseEcho ? Array.from({length:2304}, (_,i) => wave[i % 256])
+  const data = fixedHit ? Array.from({length:2048},(_,i)=>wave[i%256])
+    : denseEcho ? Array.from({length:2304}, (_,i) => wave[i % 256])
     : mode === 'oneshot-long' ? Array.from({length:250}, (_,i) => loopWave[i % loopWave.length])
     : pitched ? loopWave : impulse ? wave.map((_,i) => i === (echo?.offset ?? 0) ? (echo?.amplitude ?? 127) : 0)
     : gain || envelope || mode === 'attack' ? wave.map(() => 127)

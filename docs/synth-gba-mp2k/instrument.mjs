@@ -2,7 +2,7 @@
 import {defaultAdsr} from './pcm-envelope.mjs';
 import {PcmChannel} from './pcm-channel.mjs';
 import {choosePcmSlot} from './pcm-allocation.mjs';
-import {createSampleVoice, keyFrequency} from './pcm-voice.mjs';
+import {createFixedVoice,createSampleVoice, keyFrequency} from './pcm-voice.mjs';
 import {PcmReverb} from './pcm-reverb.mjs';
 
 export const frameLength = 224;
@@ -42,7 +42,7 @@ export class Mp2kInstrument {
     this.voiceA=new Int8Array(length);
     this.voiceB=new Int8Array(length);
     for (const voice of this.slots) {
-      if (voice) voice.channel.readSample.setFrequency(keyFrequency(voice.rate,voice.playKey,voice.root,voice.bend,voice.bendRange),mode.coefficient);
+      if (voice && !voice.fixed) voice.channel.readSample.setFrequency(keyFrequency(voice.rate,voice.playKey,voice.root,voice.bend,voice.bendRange),mode.coefficient);
     }
   }
 
@@ -71,11 +71,14 @@ export class Mp2kInstrument {
         const rate = source ? source.rate*1024 : sampleRate1024;
         const root = source?.rootKey ?? 60;
         const {bend,bendRange} = this.trackControls[e.track];
-        const reader = createSampleVoice(source?.samples ?? reed,source && !source.loop ? null : source?.loopStart ?? 0,
-          keyFrequency(rate,e.playKey,root,bend,bendRange),this.mode.coefficient);
+        const bytes=source?.samples ?? reed;
+        const loopStart=source && !source.loop ? null : source?.loopStart ?? 0;
+        const fixed=source?.playbackRate==='fixed';
+        const reader=fixed ? createFixedVoice(bytes,loopStart)
+          : createSampleVoice(bytes,loopStart,keyFrequency(rate,e.playKey,root,bend,bendRange),this.mode.coefficient);
         const channel = new PcmChannel(reader,source?.adsr ?? defaultAdsr,
           {...this.trackControls[e.track],velocity:e.velocity,drumPan:source?.drumPan});
-        this.slots[index] = {...e,releasing:false,channel,rate,root,bend,bendRange};
+        this.slots[index] = {...e,releasing:false,channel,rate,root,bend,bendRange,fixed};
       } else {
         const voice = this.slots.find(slot => slot?.id === e.id);
         if (voice) {
@@ -88,7 +91,7 @@ export class Mp2kInstrument {
     for (const [i,voice] of this.slots.entries()) {
       if (!voice) continue;
       const controls = this.trackControls[voice.track];
-      if (voice.bend !== controls.bend || voice.bendRange !== controls.bendRange) {
+      if (!voice.fixed && (voice.bend !== controls.bend || voice.bendRange !== controls.bendRange)) {
         voice.channel.readSample.setFrequency(keyFrequency(voice.rate,voice.playKey,voice.root,controls.bend,controls.bendRange));
         voice.bend = controls.bend;
         voice.bendRange = controls.bendRange;
