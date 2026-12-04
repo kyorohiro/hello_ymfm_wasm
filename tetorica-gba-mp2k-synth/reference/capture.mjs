@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {readFile} from 'node:fs/promises';
 import {basename} from 'node:path';
-import {spawnSync} from 'node:child_process';
+import {spawn} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {openMusicArchive} from '../../docs/vgm_analyzer/archive_import.js';
@@ -37,6 +37,9 @@ if (mode === 'live-gain' || /^(direct|drum)-pan-/.test(mode)) args.push('gain','
 if (mode === 'live-reverb') args.push(mode);
 if (gain) args.push('gain',String(gain.master));
 const env={...process.env, MP2K_REFERENCE_PROFILE:hash===aceHash ? 'baee' : hash===guiltyHash ? 'agxe' : 'akle'};
-const result = spawnSync(probe, args, {input, env, stdio:['pipe','inherit','inherit']});
-if (result.error) throw result.error;
-process.exitCode = result.status ?? 1;
+const child = spawn(probe, args, {env, stdio:['pipe','inherit','inherit']});
+child.stdin.end(input);
+process.exitCode = await new Promise((resolve,reject)=>{
+  child.once('error',reject);
+  child.once('close',code=>resolve(code ?? 1));
+});
