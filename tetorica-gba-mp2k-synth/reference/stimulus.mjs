@@ -76,9 +76,10 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const rangeTest = ['range-up','range-down','range-wide'].includes(mode);
   const bend = mode === 'bend' || rangeTest;
   const kit = /^kit-(60|62)-(60|67)(?:-off-(60|62)|-(repeat))?$/.exec(mode);
+  const squareSplit=/^split-square([12])(?:-regs)?$/.exec(mode);
   const mixedSplit=/^split-wave-(pcm|wave)-off$/.exec(mode);
   const regions=/^regions-(59|60|71|72|boundary-run|low-first|wave-first|high-first|low-reverse|wave-reverse|high-reverse|reattack-(?:2|10|24)|overlap-(?:older|newer)-off|bend-(?:59|60|71|72)-(?:up|down|center))(?:-balance|-wave-regs|-levels)?$/.exec(mode);
-  const splitKey=mixedSplit || regions ? 59 : Number(/^split-(58|59|60|61)$/.exec(mode)?.[1]);
+  const splitKey=squareSplit || mixedSplit || regions ? 59 : Number(/^split-(58|59|60|61)$/.exec(mode)?.[1]);
   const fixedHit=/^fixed-hit-(48|60|72)$/.exec(mode);
   const inputKey = lookup ? Number(lookup[1]) : shortLoop ? Number(shortLoop[2]) : sweep ? Number(sweep[1]) : fixedHit ? Number(fixedHit[1]) : splitKey ? splitKey : kit ? Number(kit[1]) : pitchedKey ? Number(pitchedKey[1]) : pitchKeys.get(mode) ?? (oneShot ? 53 : 60);
   const pitched = mode==='scan-volume-control' || !!tremolo || !!lfo || !!lookup || !!shortLoop || !!sweep || !!pitchedKey || pitchKeys.has(mode) || oneShot || bend || !!kit || !!splitKey;
@@ -213,6 +214,14 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     rom[base+32]=0x40;
     put(36,addr(384));put(40,addr(408));
     rom.fill(1,base+408+60,base+408+128);
+  }
+  if (squareSplit) {
+    rom.set([Number(squareSplit[1]),60,0,0],base+396);
+    put(400,2); // 50% duty
+    rom.set([0,0,8,0],base+404);
+    rom[base+395]=0;
+    rom.set([0xbd,0,0xbe,127,0xbf,64,0xcf,59,127,0x84,0xcf,60,127,0x84,0xcf,64,127,
+      0x84,0xce,60,0x84,0xce,64,0x84,0xce,59,0xb0,0xb1],base+64);
   }
   if (mixedSplit) {
     rom.set([3,60,0,0],base+396);

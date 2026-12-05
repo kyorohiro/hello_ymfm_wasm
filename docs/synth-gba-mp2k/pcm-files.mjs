@@ -28,16 +28,23 @@ export function resolveSplit(preset,load) {
     const {low,high,preset:path}=range ?? {};
     if (!Number.isInteger(low) || !Number.isInteger(high) || low<0 || high>127 || low>high)
       throw Error('Expected inclusive MIDI range');
+    if (range.savedWave!==undefined && (!validWave(range.savedWave?.wave) || !validSquareAdsr(range.savedWave?.adsr)))
+      throw Error('Invalid saved Wave in split range');
     let sample;
-    if (range.wave!==undefined) {
+    if (range.square!==undefined) {
+      const {square,duty=2,sweep=0,adsr=squareAdsr}=range;
+      if (![1,2].includes(square) || path!==undefined || range.wave!==undefined ||
+          !Number.isInteger(duty) || duty<0 || duty>3 || !validSquareAdsr(adsr) ||
+          !Number.isInteger(sweep) || sweep<0 || sweep>127 || (square===2 && sweep!==0))
+        throw Error('Invalid Square range, duty, sweep or PSG ADSR');
+      sample={type:'square'+square,duty,sweep,adsr:{...adsr}};
+    } else if (range.wave!==undefined) {
       const adsr=range.adsr ?? waveAdsr;
       if (path!==undefined || !validWave(range.wave) || !validSquareAdsr(adsr))
         throw Error('Expected 32 Wave levels (0–15) and PSG ADSR');
       sample={type:'wave',points:[...range.wave],adsr:{...adsr}};
     } else {
       if (typeof path!=='string') throw Error('Expected WAV preset path');
-      if (range.savedWave!==undefined && (!validWave(range.savedWave?.wave) || !validSquareAdsr(range.savedWave?.adsr)))
-        throw Error('Invalid saved Wave in PCM range');
       sample={...load(path),drumPan:64};
     }
     for (let key=low;key<=high;key++) {
@@ -191,7 +198,7 @@ export function setupSamples(send,trackIndex) {
     return ranges.filter(other=>other.high+1===range.low || other.low===range.high+1);
   }
   function rangeLabel(range,low=range.low,high=range.high) {
-    const sound=selectedMapping.keys[range.low].sample.wav ?? 'PSG Wave';
+    const sound=selectedMapping.keys[range.low].sample.wav ?? psgLabel(range);
     return note(low)+'–'+note(high)+' · '+sound;
   }
   const mergeDialog=el('merge-dialog'),neighborSelect=el('merge-neighbor');
@@ -241,9 +248,13 @@ export function setupSamples(send,trackIndex) {
     read:()=>currentRange()?.wave,
     write:wave=>editRange({wave})
   });
+  function psgLabel(range) {
+    return range.square ? 'Square '+range.square : 'PSG Wave';
+  }
   function currentEnvelope() {
     const range=currentRange();
     if (!range) return settings()?.adsr ?? defaultAdsr;
+    if (range.square) return range.adsr ?? squareAdsr;
     if (range.wave) return range.adsr ?? waveAdsr;
     return library.get(range.preset.replace(/^\//,''))?.adsr ?? defaultAdsr;
   }
@@ -253,11 +264,11 @@ export function setupSamples(send,trackIndex) {
     const target=el('split-env-target');
     target.hidden=!range;
     el('envelope-meter').parentElement.hidden=!!range;
-    if (range) target.textContent=range.wave ? 'PSG Wave · '+name : 'PCM · '+range.preset+' (shared WAV preset)';
+    if (range) target.textContent=(range.wave || range.square) ? psgLabel(range)+' · '+name : 'PCM · '+range.preset+' (shared WAV preset)';
     if (!source && !range) return;
     const adsr=currentEnvelope();
     for (const [field,input] of Object.entries(controls)) {
-      input.max=sliders[field].max=range?.wave ? squareLimits[field] : 255;
+      input.max=sliders[field].max=(range?.wave || range?.square) ? squareLimits[field] : 255;
       input.value=sliders[field].value=adsr[field];
     }
   }
@@ -265,7 +276,7 @@ export function setupSamples(send,trackIndex) {
     const range=currentRange();
     if (!range) return edit(commit);
     const adsr=Object.fromEntries(Object.entries(controls).map(([field,input])=>[field,input.valueAsNumber]));
-    if (range.wave) {
+    if (range.wave || range.square) {
       if (commit) editRange({adsr});
       return;
     }
@@ -281,16 +292,36 @@ export function setupSamples(send,trackIndex) {
     const entries=item?.ranges ?? Object.values(item?.keys ?? {});
     return entries.some(entry=>entry.preset?.replace(/^\//,'')===path);
   }
+  function rangeSound(value,range={}) {
+    const savedWave=range.wave ? {wave:range.wave,adsr:range.adsr ?? waveAdsr} : range.savedWave;
+    if (value==='wave') return savedWave ?? {wave:[...waveShapes.triangle],adsr:{...waveAdsr}};
+    const keep=savedWave ? {savedWave} : {};
+    if (value==='square1' || value==='square2') {
+      return {...keep,square:Number(value.at(-1)),duty:range.duty ?? 2,
+        adsr:range.square ? range.adsr ?? squareAdsr : {...squareAdsr},
+        ...(value==='square1' ? {sweep:range.sweep ?? 0} : {})};
+    }
+    return {...keep,preset:'/'+value};
+  }
+  function psgOptions() {
+    return [new Option('PSG Wave','wave'),new Option('Square 1','square1'),new Option('Square 2','square2')];
+  }
   el('split-sound').onchange=event=>{
     const item=library.get(name),range=currentRange();
     if (!range) return;
-    const {wave,adsr,preset,savedWave,...bounds}=range;
-    const sound=event.target.value;
-    const updated=sound==='wave'
-      ? {...bounds,wave:savedWave?.wave ?? [...waveShapes.triangle],adsr:savedWave?.adsr ?? {...waveAdsr}}
-      : {...bounds,preset:'/'+sound,savedWave:wave ? {wave,adsr:adsr ?? waveAdsr} : savedWave};
+    const updated={low:range.low,high:range.high,...rangeSound(event.target.value,range)};
     saveSplit({...item,ranges:item.ranges.map(r=>r===range ? updated : r)});
   };
+  el('split-duty').onchange=e=>editRange({duty:Number(e.target.value)});
+  for (const id of ['split-sweep-period','split-sweep-shift','split-sweep-down']) {
+    el(id).onchange=()=>{
+      const period=el('split-sweep-period'),shift=el('split-sweep-shift');
+      if (period.value==='' || shift.value==='' || !period.validity.valid || !shift.validity.valid) {
+        showMapping(library.get(name));return;
+      }
+      editRange({sweep:(period.valueAsNumber<<4)|(el('split-sweep-down').checked ? 8 : 0)|shift.valueAsNumber});
+    };
+  }
   function wavPresetChoices() {
     return [...library].filter(([path,file])=>file instanceof ArrayBuffer && library.has(presetName(path)))
       .map(([path])=>presetName(path)).sort();
@@ -326,9 +357,18 @@ export function setupSamples(send,trackIndex) {
       el('split-divide').disabled=range.low===range.high;
       el('split-merge').disabled=!neighbors(ranges,rangeIndex).length;
       const select=el('split-sound'),choices=wavPresetChoices();
-      if (select.length!==choices.length+1 || choices.some((path,i)=>select.options[i+1].value!==path))
-        select.replaceChildren(new Option('PSG Wave','wave'),...choices.map(path=>new Option('PCM · '+path,path)));
-      select.value=range.wave ? 'wave' : range.preset.replace(/^\//,'');
+      if (select.length!==choices.length+3 || choices.some((path,i)=>select.options[i+3].value!==path))
+        select.replaceChildren(...psgOptions(),...choices.map(path=>new Option('PCM · '+path,path)));
+      el('split-square-field').hidden=!range.square;
+      el('split-sweep-field').hidden=range.square!==1;
+      if (range.square) el('split-duty').value=String(range.duty ?? 2);
+      if (range.square===1) {
+        const sweep=range.sweep ?? 0;
+        el('split-sweep-period').value=sweep>>4;
+        el('split-sweep-down').checked=!!(sweep&8);
+        el('split-sweep-shift').value=sweep&7;
+      }
+      select.value=range.square ? 'square'+range.square : range.wave ? 'wave' : range.preset.replace(/^\//,'');
       showEnvelope(range);
       el('split-wave-field').hidden=!range.wave;
       if (range.wave) renderSplitWave();
@@ -369,7 +409,7 @@ export function setupSamples(send,trackIndex) {
       lower.replaceChildren(...choices.map(path=>new Option(path,path)));
       const selected=presetName(name);
       if (choices.includes(selected)) lower.value=selected;
-      upper.replaceChildren(...choices.map(path=>new Option('PCM · '+path,path)),new Option('PSG Wave','wave'));
+      upper.replaceChildren(...choices.map(path=>new Option('PCM · '+path,path)),...psgOptions());
       upper.value=choices.find(path=>path!==lower.value) ?? 'wave';
       const boundary=el('split-new-note');
       if (!boundary.length) {
@@ -398,7 +438,7 @@ export function setupSamples(send,trackIndex) {
     dialog.close();
     if (!splitFields.hidden) {
       const upper=el('split-new-upper').value;
-      const sound=upper==='wave' ? {wave:[...waveShapes.triangle],adsr:{...waveAdsr}} : {preset:'/'+upper};
+      const sound=rangeSound(upper);
       createSplit(path,el('split-new-lower').value,Number(el('split-new-note').value),sound);
     } else {
       save([[path,{version:1,type:'drum-kit',keys:{}}]]);

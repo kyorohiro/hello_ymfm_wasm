@@ -38,6 +38,9 @@ async function main() {
           super(...args);
           const target=window.pcm;
           this.port.addEventListener('message',({data})=>{
+            if (data.type==='squareState' && data.square<=2) {
+              (window.squareChannels ??= {})[data.square]=data.state;
+            }
             if (data.type==='squareState' && data.square===4) window.kitNoise=data.state?.nr43;
             if (data.type==='squareState' && data.square===3) {
               window.soundingWave=data.state?.points;
@@ -526,6 +529,44 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     assert.equal(await page.locator('#files button[aria-pressed=true]').first().textContent(),'two WAVs.json');
     await playDirectSplit(false);
     console.log('Created PCM/PCM and PCM/Wave splits from Voice Group and replayed the restored cassette.');
+    await tab('group');
+    await createFromGroup('bass and pulse','square1');
+    await page.locator('#split-ranges button').nth(1).click();
+    await page.locator('#split-duty').selectOption('1');
+    await page.locator('#split-sweep-period').fill('1');
+    await page.locator('#split-sweep-down').check();
+    await page.locator('#split-sweep-shift').fill('3');
+    await page.locator('#split-sweep-shift').press('Tab');
+    await setRangeRelease(2);
+    await tab('group');
+    await page.getByLabel('Menu',{exact:true}).click();
+    const pulseDownload=page.waitForEvent('download');
+    await page.locator('#export-cassette').click();
+    const pulseZip=await fs.readFile(await (await pulseDownload).path());
+    const playSquareSplit=async square=>{
+      await tab('keyboard');
+      await page.keyboard.down('w');
+      await page.keyboard.down('s');
+      await page.waitForFunction(ch=>window.squareChannels?.[ch]?.key===62 &&
+        window.squareChannels[ch].duty===1 && window.pcmVoices.some(([wav,key])=>wav==='demo-loop-bass.wav' && key===61),square);
+      await page.keyboard.up('s');
+      await page.keyboard.up('w');
+    };
+    await upperSound.selectOption('square2');
+    assert.ok(await page.locator('#split-sweep-field').isHidden());
+    await playSquareSplit(2);
+    await page.locator('#cassette-file').setInputFiles({name:'pulse.zip',mimeType:'application/zip',buffer:pulseZip});
+    await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='Cassette imported.');
+    await tab('group');
+    await page.locator('#split-ranges button').nth(1).click();
+    assert.equal(await upperSound.inputValue(),'square1');
+    assert.equal(await page.locator('#split-sweep-period').inputValue(),'1');
+    assert.ok(await page.locator('#split-sweep-down').isChecked());
+    assert.equal(await page.locator('#split-sweep-shift').inputValue(),'3');
+    await tab('adsr');
+    assert.equal(await releaseField.inputValue(),'2');
+    await playSquareSplit(1);
+    console.log('Square split duty, envelope and sweep survive cassette restore and replay.');
     await tab('group');
     await createFromGroup('three registers','wave',60);
     const regions=page.locator('#split-ranges button');

@@ -329,6 +329,10 @@ PSG Wave を割り当てた音域では波形の32点をドラッグで描ける
 
 Filesで `demo-pcm-wave-split.json` を選び、Keyboard rangeをC3–C4にすると、J（B3）を押したままK（C4）を押して両音を保持できる。Jを離すとベースがReleaseに入り、KのWaveが続く。逆順ならベースが続く。Codeからは `pcm.setPreset(CH1, "/demo-pcm-wave-split.json")` で割り当てられる。
 
+**矩形波の鍵域**　Voice Group → New key split で低域に WAV、高域に Square 1 または Square 2 を選ぶ。既存のスプリットでも、鍵域を選んで Sound を変更できる。Duty は鍵域ごとに 12.5 / 25 / 50 / 75% を選び、ADSR は同じ鍵域を選んだまま ADSR タブで編集する。Square 1 は Sweep period、Down、Shift にも対応する。編集は次の押鍵から適用される。鍵域の JSON には `square`（1/2）、`duty`（0–3）、`adsr` と Square 1 の `sweep`（0–127）を保存する。Code からは他のスプリットと同じく `setPreset` で割り当てる。
+
+Klonoa Title の参照で、B3 のループ PCM を押したまま、上側の C4 → E4 を4更新間隔で押した。Square 1 と Square 2 ともに周期レジスタ値は1547 → 1650。古い C4 を離した更新では再トリガーされず、E4 を離した更新で消音した。その間の PCM は B3 を離すまで各更新で出力があり、左右 FIFO が各条件17,984バイトずつ現行 Synth と一致した。この比較は Duty 50%、Sweep 無効、即時 Release の条件。再現は `node reference/check-mixed-split.mjs "<Klonoa ZIP>"`。
+
 自分の波形では、PSGタブの **Assign Wave** で描き、**PCM below C4** で下側のWAVを選んで **Create PCM / Wave split** を押す。選んだWAVプリセットの参照、上側の32点とそのPSG ADSRを新しいJSONに保存し、現在のトラックに割り当てる。Voice Groupに両方の範囲が表示される。隣り合う音域では **Boundary** の−／＋で境界を半音ずつ動かせる。C4からD4へ上げるとC4とC♯4がPCM側に移る。保持音はそのまま鳴り、次の押鍵から新しい割り当てを使う。各範囲には最低1鍵が残る。カセットにはJSONと参照先WAVが入る。JSONのWave範囲は `low`、`high`、32個の0〜15を並べた `wave`、任意の `adsr` を持つ。
 
 Klonoa Titleの参照イメージで、PCMキー59の8更新後に同じトラックでWaveキー60を追加し、さらに8更新ずつ離してキーオフした。2通りの解放順で、SkyEmuのFIFO出力とPSG出力の有音区間を独自音源と照合。PCM単独 → 同時発音 → 保持した側のみ → 無音の順で一致し、Wave発音中のNR32は0x40だった。音の有無の比較で、サンプル単位の位相は比較していない。再現は `python3 reference/build.py` と `node reference/check-mixed-split.mjs "<Klonoa ZIP>"`。

@@ -76,6 +76,10 @@
 <h3 id="split-divide-title">Split range</h3><label>New range starts at <select id="split-divide-note"></select></label>
 <button type="button" id="split-divide-cancel">Cancel</button> <button>Split</button></form></dialog>
 <div><label>Sound <select id="split-sound"></select></label></div>
+<div id="split-square-field" hidden><label>Duty <select id="split-duty"><option value="0">12.5%</option><option value="1">25%</option><option value="2">50%</option><option value="3">75%</option></select></label>
+<span id="split-sweep-field"><label>Sweep period <input id="split-sweep-period" type="number" min="0" max="7"></label>
+<label>Down <input id="split-sweep-down" type="checkbox"></label>
+<label>Shift <input id="split-sweep-shift" type="number" min="0" max="7"></label></span></div>
 <div id="split-wave-field" hidden><small>Drag to draw · ←/→ point · ↑/↓ level</small> <output id="split-wave-point"></output>
 <canvas id="split-wave" width="640" height="80" tabindex="0" aria-label="Edit split Wave"></canvas></div></div>
 <p id="kit-keys" hidden></p><div id="kit-editor" hidden>
