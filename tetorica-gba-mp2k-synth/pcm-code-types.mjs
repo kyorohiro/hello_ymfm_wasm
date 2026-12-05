@@ -6,7 +6,7 @@ declare function sleep(seconds:number):Promise<void>;
 declare function useSoundChip(name:"mp2k"):Promise<Mp2k>;
 interface Mp2kEnvelope { attack:number; decay:number; sustain:number; release:number }
 interface Mp2kSongNote {
-  tick:number; duration:number; note:string|number; velocity?:number; priority?:number;
+  tick:number; duration:number; note:string|number; tie?:boolean; velocity?:number; priority?:number;
 }
 interface Mp2kSong {
   version:1; ppq?:number; bpm?:number; endTick?:number;

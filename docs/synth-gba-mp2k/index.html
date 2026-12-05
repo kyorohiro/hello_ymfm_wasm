@@ -255,7 +255,8 @@ await mp2k.playSong({
   tempos: [{tick: 48, bpm: 96}],
   tracks: [
     {channel: CH1, bank: 0, program: 0, notes: [
-      {tick: 0, duration: 32, note: "C3"},
+      {tick: 0, duration: 24, note: "C3"},
+      {tick: 24, duration: 8, note: "C3", tie: true}, // Keep the bass sounding.
       {tick: 48, duration: 36, note: "G2"}
     ]},
     {channel: CH2, bank: 0, program: 2, notes: [

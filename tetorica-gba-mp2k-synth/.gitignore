@@ -23,3 +23,4 @@
 !/reference/check-psg-priority.mjs
 !/reference/check-transpose.mjs
 !/reference/check-program-switch.mjs
+!/reference/check-song-tail.mjs

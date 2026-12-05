@@ -42,6 +42,12 @@ export function compileSong(song,length=frameLength) {
     const bank=integer(track.bank===undefined?0:track.bank,0,127,label+' bank');
     const program=integer(track.program===undefined?0:track.program,0,127,label+' program');
     if (!Array.isArray(track.notes)) throw Error(label+' needs a notes array');
+    const ends=new Map(),continuations=[];
+    // Multiple notes may end at the same key and tick. A tie needs exactly one.
+    function rememberEnd(edge) {
+      const key=edge.note+':'+edge.tick;
+      ends.set(key,ends.has(key) ? null : edge);
+    }
     for (const [j,event] of track.notes.entries()) {
       const where=label+' note '+j;
       const start=tick(event?.tick,where+' tick');
@@ -49,12 +55,28 @@ export function compileSong(song,length=frameLength) {
       const stop=tick(start+duration,where+' end');
       let note;
       try {note=midi(event.note);} catch {throw RangeError('Invalid '+where+' pitch');}
+      lastTick=Math.max(lastTick,stop);
+      if (event.tie!==undefined && typeof event.tie!=='boolean') throw TypeError(where+' tie must be boolean');
+      if (event.tie) {
+        if (event.velocity!==undefined || event.priority!==undefined)
+          throw Error(where+' tie inherits velocity and priority from the attack');
+        continuations.push({start,stop,note,where});
+        continue;
+      }
       const velocity=integer(event.velocity===undefined?100:event.velocity,0,127,where+' velocity');
       const priority=integer(event.priority===undefined?8:event.priority,0,255,where+' priority');
       const noteId=nextId++;
-      edges.push({tick:start,track:channel,note,bank,program,velocity,priority,noteId},
-        {tick:stop,track:channel,note,off:true,noteId});
-      lastTick=Math.max(lastTick,stop);
+      const release={tick:stop,track:channel,note,off:true,noteId};
+      edges.push({tick:start,track:channel,note,bank,program,velocity,priority,noteId},release);
+      rememberEnd(release);
+    }
+    for (const {start,stop,note,where} of continuations.sort((a,b)=>a.start-b.start)) {
+      const key=note+':'+start;
+      const release=ends.get(key);
+      if (!release) throw Error(where+' tie requires exactly one matching note ending at tick '+start);
+      ends.delete(key);
+      release.tick=stop;
+      rememberEnd(release);
     }
   }
   lastTick=Math.max(lastTick,changes.at(-1)?.tick ?? 0);

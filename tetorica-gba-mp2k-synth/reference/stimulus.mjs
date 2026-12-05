@@ -58,6 +58,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     return rom;
   }
   const balance=/^balance-([1-4])-(64|127)$/.exec(mode);
+  const wetLoop=mode==='fixed-loop-release-reverb';
   const programSwitch=mode==='pcm-program-switch';
   const second = hash===guiltyHash;
   const ace=hash===aceHash;
@@ -79,7 +80,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const lfo=/^lfo-(0|8|16)-(0|4|8)-(0|1|4)(?:-(gap|overlap|repeat|controls|write-(0|1|4|12)-(held|overlap)))?$/.exec(mode);
   const lookup=/^lookup-(35|36|37|72|79|80|81)-(2|6|12)(-control)?$/.exec(mode);
   const extraSweep=(second || ace) && /^sweep-(?:up-)?\d+(?:-\d+)?$/.test(mode);
-  if ((hash!==titleHash && !(second && (waveMode || noise || balance || programSwitch)) && !extraSweep && !(second && (shortLoop || lookup)) && !(second && mode==='tail-48-24')) || ![1,2,3].includes(voices))
+  if ((hash!==titleHash && !(second && (waveMode || noise || balance || programSwitch || wetLoop || mode==='fixed-loop-release')) && !extraSweep && !(second && (shortLoop || lookup)) && !(second && mode==='tail-48-24')) || ![1,2,3].includes(voices))
     throw Error('Unsupported stimulus or driver image');
   if (mode.startsWith('players-')) return twoPlayers(source,mode);
   const sweep = /^sweep-(?:up-)?(3[3-9]|40|48|60|67|72)(?:-(\d+))?$/.exec(mode);
@@ -90,7 +91,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const allocation=/^alloc(1[0-2]|[1-9])-(.+)$/.exec(mode);
   if (allocation) return installAllocationSong(source,allocation[2],Number(allocation[1]));
   if (mode.startsWith('alloc-')) return installAllocationSong(source,mode.slice(6));
-  const fixedLoop = mode === 'fixed-loop-release';
+  const fixedLoop = mode === 'fixed-loop-release' || wetLoop;
   const oneShot = mode === 'oneshot-short' || mode === 'oneshot-long';
   const pitchedKey = /^key-(36|84)-(held|bend)$/.exec(mode);
   if (pitchedKey) mode = pitchedKey[2];
@@ -129,7 +130,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const put = (offset, value) => view.setUint32(base+offset,value,true);
   view.setUint32(ace ? 0x30318+8 : second ? 0x744cbc+20*8 : 0x118ae4,addr(0),true); // Song table, entry selected by Title.
   rom[base] = voices;
-  rom[base+3] = 128 + (echo?.depth ?? (denseEcho ? 91 : mode === 'reverb' ? 64 : 0));
+  rom[base+3] = 128 + (echo?.depth ?? (denseEcho ? 91 : (mode === 'reverb' || wetLoop) ? 64 : 0));
   put(4,addr(32));
   for (let i=0;i<voices;i++) {
     put(8+4*i,addr(64));

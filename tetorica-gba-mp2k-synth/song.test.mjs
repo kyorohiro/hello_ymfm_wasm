@@ -67,3 +67,15 @@ test('worklet completes on the same update at 44.1, 48 and 96 kHz',async()=>{
     assert.deepEqual(released,[[2],[]]);
   }
 });
+
+test('ties span tempo changes and preserve the original attack within a chord',()=>{
+  const score=notes=>({version:1,tempos:[{tick:24,bpm:72}],tracks:[track(0,notes),track(1,[note(24,12)])]});
+  const joined=[{...note(24,12,'C4'),tie:true},{...note(36,4),tie:true}];
+  assert.deepEqual(compileSong(score([...joined,{...note(0,24),velocity:88},note(0,9,67)])),
+    compileSong(score([{...note(0,40),velocity:88},note(0,9,67)])));
+  const tie={...note(4,2),tie:true};
+  for (const notes of [[tie],[note(0,3),tie],[note(0,4,61),tie],[note(0,4),note(1,3),tie],
+    [note(0,4),tie,tie],[note(0,4),{...tie,velocity:80}],[{...tie,tie:'yes'}]]) {
+    assert.throws(()=>compileSong(score(notes)),/track 0 note \d+ tie/);
+  }
+});
