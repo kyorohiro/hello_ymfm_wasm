@@ -4,6 +4,22 @@ MP2K の PCM 音源を独立に再現するための実験。自作の Reed 音�
 
 各機能の再現範囲は[機能別の検証表](#verification-matrix)、音源・UI・Sequencer・配布の進捗は [全体 TODO](TODO.md) で管理する。
 
+## ブラウザー版 ZIP を作成・検証する
+
+リポジトリ直下で実行する。下の `dev` は配布候補の識別子で、同名の ZIP がすでにある場合は上書きしない。
+
+```sh
+sh tetorica-gba-mp2k-synth/publish-docs.sh
+sh scripts/package_itch_gba_mp2k_synth.sh dev
+unpacked=$(mktemp -d)
+unzip -q release/tetorica_gba_mp2k_synth_dev_itch.zip -d "$unpacked"
+MP2K_WEB_ROOT="$unpacked" node scripts/check_mp2k_cassette.cjs
+```
+
+ZIP の入口はルートの index.html。配布候補は42ファイルで、ブラウザー本体と AudioWorklet の依存をたどって編集可能なソースを収録した。配布時の利用案内、同梱物の出典、確認済みの再現範囲は [配布版 README の原稿](DISTRIBUTION.md) に記載した。
+
+展開先を指定した試験は、そのディレクトリだけを配信する。ルートから初回起動し、鍵盤の C4 が FIFO に出力されることを確認してから、Sequencer 編集、Code 演奏、ZIP カセットの往復を検証する。Chromium は外部 CDN を遮断し、Code はローカルのテキストエディターで操作する。
+
 ## ブラウザーで試す
 
 リポジトリ直下で起動して http://localhost:8056/synth-gba-mp2k/ を開く。

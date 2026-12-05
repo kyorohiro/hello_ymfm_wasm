@@ -1,0 +1,13 @@
+# Tetorica GBA MP2K Synth
+
+Extract the ZIP, run `python3 -m http.server 8000` in the extracted directory and open http://localhost:8000/. Play the factory Reed with the Keyboard. Open the first duet in Files to edit or play the score. The Code tab runs JavaScript. Use Export cassette in the menu to keep your WAVs, instruments, score and scripts together.
+
+## Source and notices
+
+The editable MP2K renderer, sound controls, sequencer, shared Tetorica browser modules and factory examples are distributed under the project's [BSD 3-Clause license](LICENSE). The factory WAVs are generated locally by pcm-demo.mjs. icon.webp is the Tetorica application artwork.
+
+Cassette ZIP handling uses fflate. Its [MIT license](playground/vendor/fflate-LICENSE) accompanies the module. The optional Monaco editor (Microsoft, MIT) loads version 0.52.2 from cdnjs. Offline, the Code tab uses the built-in text editor. SkyEmu, reference recordings, game data and Nintendo SDK code are outside the browser distribution.
+
+## Scope
+
+The renderer models observed MP2K PCM and PSG behavior. Reference comparisons use two GBA titles, Klonoa and Guilty Gear X Advance Edition. Their exact SDK revisions have not been identified. Track pitch modulation was verified under the tested conditions. Volume and pan modulation and delayed LFO onset still need an effective reference stimulus. The sequencer reads Tetorica JSON scores and JavaScript. It does not load original song binaries or GSF files.

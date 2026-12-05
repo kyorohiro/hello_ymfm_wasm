@@ -7,6 +7,7 @@ const {chromium}=require('playwright');
 
 async function main() {
   const stress=process.argv.includes('--monitor-load');
+  const webRoot=process.env.MP2K_WEB_ROOT ?? path.join(__dirname,'../docs');
   const browser=await chromium.launch({args:['--mute-audio']});
   const server=http.createServer();
   try {
@@ -18,8 +19,8 @@ async function main() {
     server.on('request',async (req,res)=>{
       try {
         const pathname=new URL(req.url,'http://localhost').pathname;
-        if (!['/synth-gba-mp2k/','/playground/','/synth/synth_','/js/soundchip_pitch.js','/js/megasynth-fm-presets.js'].some(prefix=>pathname.startsWith(prefix))) throw Error();
-        const file=path.join(__dirname,'../docs',pathname);
+        if (!(process.env.MP2K_WEB_ROOT && pathname==='/') && !['/synth-gba-mp2k/','/playground/','/synth/synth_','/js/soundchip_pitch.js','/js/megasynth-fm-presets.js'].some(prefix=>pathname.startsWith(prefix))) throw Error();
+        const file=path.join(webRoot,pathname==='/'?'index.html':pathname);
         let body=await fs.readFile(file);
         if (!stress && file.endsWith('/worklet.mjs')) {
           // Tap the production render's two integer FIFOs before host resampling.
@@ -89,7 +90,17 @@ async function main() {
         };
       });
     }
-    await page.goto('http://127.0.0.1:'+server.address().port+'/synth-gba-mp2k/index.html');
+    const entry=process.env.MP2K_WEB_ROOT ? '/' : '/synth-gba-mp2k/index.html';
+    await page.goto('http://127.0.0.1:'+server.address().port+entry);
+    if (process.env.MP2K_WEB_ROOT) {
+      await page.waitForURL('**/synth-gba-mp2k/index.html');
+      await page.locator('#piano').click();
+      await page.keyboard.down('a');
+      await page.waitForFunction(()=>window.pcmVoices?.some(v=>v[1]===60) && window.pcm.some(side=>side.some(Boolean)));
+      await page.keyboard.up('a');
+      // Return to factory keyboard defaults for the rest of the suite.
+      await page.reload();
+    }
     const tab=async name=>{
       if (['pcm','psg','adsr','lfo','group'].includes(name)) {
         await page.locator('#top-tabs [data-panel=mp2k]').click();
