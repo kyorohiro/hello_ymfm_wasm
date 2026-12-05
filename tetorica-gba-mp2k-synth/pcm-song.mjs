@@ -21,6 +21,21 @@ function quarter(bpm,label) {
   return BigInt(Math.round(60000000/bpm));
 }
 
+const noteDefaults=new Set(['bank','program','velocity','priority']);
+export const trackControlLimits={volume:[0,127],pan:[0,127],bend:[-64,63],bendRange:[0,127],keyShift:[-128,127],tune:[-64,63]};
+
+export function controlValue(control,value,where) {
+  if (typeof control==='string' && Object.hasOwn(trackControlLimits,control)) return integer(value,...trackControlLimits[control],where+' '+control);
+  if (control==='pitchLfo') return {
+    speed:integer(value?.speed,0,127,where+' LFO speed'),depth:integer(value?.depth,0,127,where+' LFO depth')
+  };
+  if (control==='pseudoEcho') return {
+    level:integer(value?.level,0,255,where+' echo level'),frames:integer(value?.frames,0,255,where+' echo frames')
+  };
+  throw Error(where+' unknown track control '+String(control));
+}
+function order(edge) {return edge.off ? 0 : edge.control!==undefined ? 1 : 2;}
+
 export function compileSong(song,length=frameLength) {
   if (song?.version!==1 || !Array.isArray(song.tracks)) throw Error('Expected version 1 song with tracks');
   if (!outputModes.has(length)) throw RangeError('Unknown PCM output mode');
@@ -32,15 +47,25 @@ export function compileSong(song,length=frameLength) {
     tick:tick(entry?.tick,'tempo '+i+' tick'),micros:quarter(entry?.bpm,'tempo '+i)
   })).sort((a,b)=>a.tick-b.tick);
   const edges=[];
-  const channels=new Set();
+  const defaults=new Map();
   let lastTick=0,nextId=0;
   for (const [i,track] of song.tracks.entries()) {
     const label='track '+i;
     const channel=integer(track?.channel,0,15,label+' channel');
-    if (channels.has(channel)) throw Error(label+' duplicates channel '+channel);
-    channels.add(channel);
+    if (defaults.has(channel)) throw Error(label+' duplicates channel '+channel);
     const bank=integer(track.bank===undefined?0:track.bank,0,127,label+' bank');
     const program=integer(track.program===undefined?0:track.program,0,127,label+' program');
+    defaults.set(channel,{bank,program,velocity:100,priority:8});
+    const controls=track.changes===undefined ? [] : track.changes;
+    if (!Array.isArray(controls)) throw Error(label+' needs a changes array');
+    for (const [j,change] of controls.entries()) {
+      const where=label+' change '+j,at=tick(change?.tick,where+' tick');
+      const {control,value}=change;
+      const checked=noteDefaults.has(control) ? integer(value,0,control==='priority'?255:127,where+' '+control)
+        : controlValue(control,value,where);
+      edges.push({tick:at,track:channel,control,value:checked});
+      lastTick=Math.max(lastTick,at);
+    }
     if (!Array.isArray(track.notes)) throw Error(label+' needs a notes array');
     const ends=new Map(),continuations=[];
     // Multiple notes may end at the same key and tick. A tie needs exactly one.
@@ -63,11 +88,11 @@ export function compileSong(song,length=frameLength) {
         continuations.push({start,stop,note,where});
         continue;
       }
-      const velocity=integer(event.velocity===undefined?100:event.velocity,0,127,where+' velocity');
-      const priority=integer(event.priority===undefined?8:event.priority,0,255,where+' priority');
+      const velocity=event.velocity===undefined ? undefined : integer(event.velocity,0,127,where+' velocity');
+      const priority=event.priority===undefined ? undefined : integer(event.priority,0,255,where+' priority');
       const noteId=nextId++;
       const release={tick:stop,track:channel,note,off:true,noteId};
-      edges.push({tick:start,track:channel,note,bank,program,velocity,priority,noteId},release);
+      edges.push({tick:start,track:channel,note,velocity,priority,noteId},release);
       rememberEnd(release);
     }
     for (const {start,stop,note,where} of continuations.sort((a,b)=>a.start-b.start)) {
@@ -82,7 +107,7 @@ export function compileSong(song,length=frameLength) {
   lastTick=Math.max(lastTick,changes.at(-1)?.tick ?? 0);
   const endTick=song.endTick===undefined ? lastTick : integer(song.endTick,lastTick,Number.MAX_SAFE_INTEGER,'song endTick');
   // Stable sort preserves track and source order within each group.
-  edges.sort((a,b)=>a.tick-b.tick || Number(!!b.off)-Number(!!a.off));
+  edges.sort((a,b)=>a.tick-b.tick || order(a)-order(b));
   const denominator=BigInt(ppq)*1000000n*BigInt(length*outputModes.get(length).divider);
   let cursor=0,elapsed=0n,tempoIndex=0;
   function advance(to) {
@@ -100,6 +125,20 @@ export function compileSong(song,length=frameLength) {
     const frame=Number((elapsed*BigInt(clockHz)+denominator-1n)/denominator);
     return tick(frame,'compiled update number');
   }
-  const events=edges.map(({tick:at,...event})=>({frame:frameAt(at),...event}));
+  const events=[];
+  for (const {tick:at,...event} of edges) {
+    const state=defaults.get(event.track);
+    if (noteDefaults.has(event.control)) {
+      state[event.control]=event.value;
+      continue;
+    }
+    if (!event.off && event.control===undefined) {
+      event.bank=state.bank;
+      event.program=state.program;
+      event.velocity??=state.velocity;
+      event.priority??=state.priority;
+    }
+    events.push({frame:frameAt(at),...event});
+  }
   return {events,endFrame:frameAt(endTick)};
 }

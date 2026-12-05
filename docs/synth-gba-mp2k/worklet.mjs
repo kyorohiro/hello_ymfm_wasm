@@ -9,6 +9,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
     this.chip = new Mp2kInstrument({trackPresetsOnly:true});
     this.psg=[new SquareOutput(),new SquareOutput(),new WaveOutput(),new NoiseOutput()].map(output=>({output,states:[]}));
     this.keyboardPresets=Array.from({length:16},()=>({psg:{type:'square1',duty:2}}));
+    this.modWheels=new Uint8Array(16);
     this.phase = 0;
     this.a = new Int8Array(0);
     this.b = new Int8Array(0);
@@ -52,7 +53,10 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       }
       else if (e.type === 'pcmMaster') this.chip.pcmMaster = e.value;
       else if (e.type === 'reverb') this.chip.reverbDepth = e.depth;
-      else if (e.type === 'pitchLfo') this.chip.setPitchLfo(e.track,e.speed,e.depth);
+      else if (e.type === 'pitchLfo') {
+        this.modWheels[e.track]=e.wheel ?? 0;
+        this.applyControl(e.track,'pitchLfo',e);
+      }
       else if (e.type === 'trackControl') this.chip.setTrackControl(e.track,e.control,e.value);
       else if (e.type==='squareAdsr' || e.type==='squareDuty') {
         const voice=this.chip.psgVoices[e.square-1];
@@ -104,6 +108,12 @@ class Mp2kProcessor extends AudioWorkletProcessor {
     }
     return this.keyboardPresets[track][family] ?? {...reedSource,wav:'',rootKey:60,loop:true,loopStart:0};
   }
+  applyControl(track,control,value) {
+    if (control==='pitchLfo') {
+      const wheel=this.modWheels[track];
+      this.chip.setPitchLfo(track,value.speed || (wheel ? 16 : 0),Math.min(127,value.depth+wheel));
+    } else this.chip.setTrackControl(track,control,value);
+  }
   startSequence(sequence) {
     this.sequence = sequence;
     let frame = 0, next = 0, first = 0;
@@ -112,7 +122,10 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       first = next;
       while (next < sequence.events.length && sequence.events[next].frame === frame) {
         const e = sequence.events[next++];
-        if (e.off && e.id!==undefined) this.chip.noteOff(e.id);
+        if (e.control!==undefined) {
+          this.applyControl(e.track,e.control,e.value);
+          this.port.postMessage({type:'songControl',track:e.track,control:e.control,value:e.value});
+        } else if (e.off && e.id!==undefined) this.chip.noteOff(e.id);
         else if (e.off) e.release=this.chip.releaseNotes(sequence.owner,e.track,e.key,sequence.sequence);
         else this.chip.noteOn(e.id,e.track,e.key,e.priority,e.velocity,false,sequence.owner,sequence.sequence,sequence.sounds?.get(e.sound));
       }

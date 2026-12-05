@@ -144,6 +144,7 @@ async function main() {
     await page.locator('#run').click();
     await page.waitForFunction(()=>window.pcmVoices?.some(([,key])=>key===48));
     await page.waitForFunction(()=>window.squareChannels?.[2]?.key===67);
+    await page.waitForFunction(()=>window.squareChannels?.[1]?.key===60);
     await page.waitForFunction(()=>document.querySelector('#status').textContent==='Done');
     await page.locator('#example').selectOption('bass');
     const autoApply=page.locator('#auto-apply');

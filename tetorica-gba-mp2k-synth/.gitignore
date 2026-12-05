@@ -24,3 +24,4 @@
 !/reference/check-transpose.mjs
 !/reference/check-program-switch.mjs
 !/reference/check-song-tail.mjs
+!/reference/check-song-controls.mjs

@@ -8,12 +8,19 @@ interface Mp2kEnvelope { attack:number; decay:number; sustain:number; release:nu
 interface Mp2kSongNote {
   tick:number; duration:number; note:string|number; tie?:boolean; velocity?:number; priority?:number;
 }
+type Mp2kLiveChange =
+  | {control:"volume"|"pan"|"bend"|"bendRange"|"keyShift"|"tune";value:number}
+  | {control:"pitchLfo";value:{speed:number;depth:number}}
+  | {control:"pseudoEcho";value:{level:number;frames:number}};
+type Mp2kSongChange = {tick:number} & (Mp2kLiveChange |
+  {control:"bank"|"program"|"velocity"|"priority";value:number});
 interface Mp2kSong {
   version:1; ppq?:number; bpm?:number; endTick?:number;
   tempos?:{tick:number;bpm:number}[];
-  tracks:{channel:number;bank?:number;program?:number;notes:Mp2kSongNote[]}[];
+  tracks:{channel:number;bank?:number;program?:number;changes?:Mp2kSongChange[];notes:Mp2kSongNote[]}[];
 }
-interface Mp2kEvent {
+type Mp2kEvent = ({frame:number; track:number} & Mp2kLiveChange) | Mp2kNoteEvent;
+interface Mp2kNoteEvent {
   frame:number; track:number; note:string|number;
   bank?:number; program?:number;
   noteId?:number; off?:boolean; inspect?:boolean; priority?:number; velocity?:number;

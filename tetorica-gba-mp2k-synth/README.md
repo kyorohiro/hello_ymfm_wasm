@@ -1100,7 +1100,7 @@ Klonoa Title（224サンプル/更新）と Guilty Gear Soul Dealer（96サン�
 
 ### Sequencer の曲形式 v1
 
-Files の `/examples/tempo-duet.js` を開いて Run を押すと、PCM と Square 2 の二重奏が鳴る。コードの tick 48 にある BPM を変えると、両トラックが同じ位置でテンポを変える。
+Files の `/examples/tempo-duet.js` を開いて Run を押すと、PCM と Square 2 の二重奏が鳴る。コードの tick 48 にある BPM を変えると、両トラックが同じ位置でテンポを変える。CH2 は左右に定位を変え、最後の C4 を中央の Square 1 で鳴らす。
 
 ```js
 const mp2k = await useSoundChip("mp2k");
@@ -1118,8 +1118,11 @@ await mp2k.playSong({
 - `channel` は CH1〜CH16（JSON の数値では0〜15）。各 CH を1トラックに割り当てる。bank と program は各0〜127、既定は両方0。曲の開始時に音色を解決する。鍵盤用の CH 割当は維持される。
 - `tick` は押鍵位置、`duration` はキーを保持する tick 数。音程は MIDI キーか音名。既定の velocity は100、priority は8。休符は次の押鍵までの空きで表せる。同音が重なっても各音符は自分のキーオフで解放される。
 - **タイ**は後ろの音符に `tie:true` を付ける。例えば `{tick:0,duration:24,note:"C3"}` と `{tick:24,duration:8,note:"C3",tie:true}` は、最初の発音を tick 32 まで保持する。Velocity と Priority は最初の音符に指定する。タイの開始位置で同じ CH・同じ音程の音符がちょうど1つ終わる必要がある。候補がない場合と複数ある場合は、トラック・音符の位置を示すエラーになる。
-- 同じ tick では古い音の解放、次の押鍵の順。各グループ内はトラックの記載順、次に音符の記載順。別の tick が同じ音源更新に収まる場合も tick 順を維持する。1回の音源更新の中で押鍵と解放が完結する短い音符は、可聴の長さを保証しない。
-- `endTick` は任意。省略時は最後の解放またはテンポ指定まで。末尾に余白を置く場合や休符だけの曲では明示する。`playSong` は終端の音源更新を処理すると完了する。Release とリバーブは通常の音源処理で減衰する。
+- 各トラックの `changes` に、たとえば `{tick: 24, control: "pan", value: 0}` を書く。同じ tick の変更は配列順。Volume・Pan（0〜127）、Bend（−64〜63）、Bend Range（0〜127）、Key Shift（−128〜127）、Tune（−64〜63）、Pitch LFO（`pitchLfo: {speed,depth}` の各値0〜127）はその CH の演奏制御で、保持音にも適用される。オブジェクト指定の例は `{tick: 12, control: "pitchLfo", value: {speed: 16, depth: 4}}`。
+- Bank・Program・Velocity（0〜127）と Priority（0〜255）は以後の曲中の押鍵に使う。音符に明記した Velocity・Priority を優先する。疑似エコーは `{tick: 8, control: "pseudoEcho", value: {level: 32, frames: 6}}` のように指定し、各値0〜255。発音時のボイスが値を保持する。テンポは曲全体の `tempos`、PCM Master とリバーブ深度は音源全体の設定。
+- 参照比較は `node reference/check-song-controls.mjs <Klonoa ZIP> <Guilty Gear ZIP>`。自作の音符と変更列で、音量・定位、ベンド、保持中の音色番号変更を個別に比較した。FIFO A/B は各条件とも Klonoa Title で片側8,992バイト、Guilty Gear Soul Dealer で片側3,872バイト一致した。この比較範囲に LFO・疑似エコーの時刻指定は含まれない。
+- 同じ tick では古い音の解放、トラック変更、次の押鍵の順。各グループ内はトラックの記載順、次に音符の記載順。別の tick が同じ音源更新に収まる場合も tick 順を維持する。1回の音源更新の中で押鍵と解放が完結する短い音符は、可聴の長さを保証しない。
+- `endTick` は任意。省略時は最後のキー解放・トラック変更・テンポ指定のうち、最も遅い tick まで。末尾に余白を置く場合や休符だけの曲では明示する。`playSong` は終端の音源更新を処理すると完了する。Release とリバーブは通常の音源処理で減衰する。
 - `const {events,endFrame} = mp2k.compileSong(song)` で、音源更新番号に変換した結果を確認できる。`await mp2k.scheduleNotes(events,endFrame)` でも同じ内容を演奏できる。更新境界の端数は区間をまたいで保持し、各イベントをその時刻以降の最初の更新に置く。従来の `scheduleNotes` の frame は引き続き音源更新番号。
 
 この形式とテンポ規則は Tetorica の演奏用。時間変換は `node --test song.test.mjs` で検証する。120・60 BPM を4,000区間交互に指定した50分の曲で終端と同時刻のイベントを検査し、短い重音は44.1・48・96 kHzの AudioWorklet レンダリングで解放と終端の更新番号を照合する。元の MP2K シーケンサーとのイベント時刻比較は別途行う。

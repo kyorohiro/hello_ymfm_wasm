@@ -38,11 +38,17 @@ test('invalid input and premature song endings report the failing field',()=>{
   assert.equal(compileSong({version:1,tracks:[],endTick:24}).endFrame,30);
 });
 
-test('worklet completes on the same update at 44.1, 48 and 96 kHz',async()=>{
-  let Processor;
+let Processor;
+async function workletClass() {
+  if (Processor) return Processor;
   globalThis.AudioWorkletProcessor=class {port={postMessage(){}}};
   globalThis.registerProcessor=(_,value)=>{Processor=value;};
   await import('./worklet.mjs');
+  return Processor;
+}
+
+test('worklet completes on the same update at 44.1, 48 and 96 kHz',async()=>{
+  const Processor=await workletClass();
   const {events,endFrame}=compileSong({version:1,endTick:24,tracks:[track(0,[note(0,8),note(4,12)])]});
   for (const rate of [44100,48000,96000]) {
     const processor=new Processor();
@@ -78,4 +84,41 @@ test('ties span tempo changes and preserve the original attack within a chord',(
     [note(0,4),tie,tie],[note(0,4),{...tie,velocity:80}],[{...tie,tie:'yes'}]]) {
     assert.throws(()=>compileSong(score(notes)),/track 0 note \d+ tie/);
   }
+});
+
+test('track changes separate held notes, same-tick retriggers and other tracks',()=>{
+  const change=(tick,control,value)=>({tick,control,value});
+  const changes=[change(4,'program',2),change(4,'pan',0),change(4,'velocity',50),
+    change(4,'priority',9),change(4,'pan',127),change(4,'bank',1),change(20,'program',3)];
+  const score={version:1,tracks:[{channel:0,changes,notes:[
+    note(0,4),note(4,4),{...note(4,4,62),priority:21,velocity:12},{...note(8,2),tie:true}
+  ]},track(1,[note(4,4)])]};
+  const {events,endFrame}=compileSong(score);
+  assert.deepEqual(events.filter(e=>!e.off && !e.control).map(e=>[e.track,e.bank,e.program,e.velocity,e.priority]),
+    [[0,0,0,100,8],[0,1,2,50,9],[0,1,2,12,21],[1,0,0,100,8]]);
+  assert.deepEqual(events.slice(1,4).map(e=>e.off || [e.control,e.value]),[true,['pan',0],['pan',127]]);
+  assert.ok(endFrame>events.at(-1).frame);
+  for (const [control,value] of [[['pan'],63],['volume',128],['pitchLfo',{speed:1}],['pseudoEcho',{level:256,frames:0}]]) {
+    assert.throws(()=>compileSong({version:1,tracks:[{channel:0,changes:[change(0,control,value)],notes:[]}]}),/track 0 change 0/);
+  }
+});
+
+
+test('scheduled LFO combines with the wheel and each PCM attack keeps its echo settings',async()=>{
+  const Processor=await workletClass();
+  const processor=new Processor();
+  processor.port.onmessage({data:{type:'pitchLfo',track:0,speed:0,depth:0,wheel:20}});
+  const echo={level:32,frames:6},nextEcho={level:64,frames:8};
+  processor.startSequence({owner:1,sequence:1,endFrame:4,events:[
+    {frame:0,track:0,control:'pseudoEcho',value:echo},
+    {frame:0,track:0,id:1,key:60,priority:8,velocity:100},
+    {frame:1,track:0,control:'pseudoEcho',value:nextEcho},
+    {frame:1,track:0,control:'pitchLfo',value:{speed:3,depth:120}},
+    {frame:1,track:0,id:2,key:64,priority:8,velocity:100}
+  ]});
+  processor.chip.render(new Int8Array(2*processor.chip.frameLength),new Int8Array(2*processor.chip.frameLength));
+  assert.deepEqual(processor.chip.slots.filter(Boolean).map(v=>v.pseudoEcho),[echo,nextEcho]);
+  assert.equal(processor.chip.pitchLfo[0].speed,3);
+  assert.equal(processor.chip.pitchLfo[0].depth,127);
+  assert.equal(processor.chip.pitchLfo[1].depth,0);
 });

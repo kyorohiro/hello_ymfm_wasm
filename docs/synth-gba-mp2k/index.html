@@ -259,7 +259,12 @@ await mp2k.playSong({
       {tick: 24, duration: 8, note: "C3", tie: true}, // Keep the bass sounding.
       {tick: 48, duration: 36, note: "G2"}
     ]},
-    {channel: CH2, bank: 0, program: 2, notes: [
+    {channel: CH2, bank: 0, program: 2, changes: [
+      {tick: 36, control: "pan", value: 0},
+      {tick: 60, control: "pan", value: 127},
+      {tick: 72, control: "pan", value: 64},
+      {tick: 72, control: "program", value: 1} // Last answer on Square 1.
+    ], notes: [
       {tick: 12, duration: 8, note: "G4", velocity: 80},
       {tick: 36, duration: 8, note: "E4", velocity: 70},
       {tick: 60, duration: 8, note: "D4", velocity: 80},

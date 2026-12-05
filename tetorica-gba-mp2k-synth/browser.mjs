@@ -8,7 +8,7 @@ import {exampleScripts,setupProject} from './pcm-cassette.mjs';
 import {setupSynthMonacoEditor} from '../docs/synth/synth_monaco_editor.js';
 import {mp2kDeclarations} from './pcm-code-types.mjs';
 import {clockHz,frameLength,maxPcmVoices,outputModes,validVoiceLimit} from './instrument.mjs';
-import {compileSong,midi} from './pcm-song.mjs';
+import {compileSong,controlValue,midi,trackControlLimits as trackLimits} from './pcm-song.mjs';
 import {setupWorkspace} from './pcm-workspace.mjs';
 let audioNode,codeEditor;
 let selectedTrack=-1, followedTrack=0;
@@ -59,7 +59,6 @@ function storeProgram(track,bank,program) {
       useProgram(i,bank,program);
 }
 const trackDefaults={volume:127,pan:64,bend:0,bendRange:2,keyShift:0,tune:0,echoLevel:0,echoFrames:0};
-const trackLimits={volume:[0,127],pan:[0,127],bend:[-64,63],bendRange:[0,127],keyShift:[-128,127],tune:[-64,63]};
 const controls=Array.from({length:16},()=>({...trackDefaults,speed:0,depth:0}));
 const performanceMods=Array(16).fill(0);
 const files=setupSamples(message=>{
@@ -206,7 +205,7 @@ function setPitchLfo(track,speed,depth) {
 }
 function sendLfo(track) {
   const {speed,depth}=controls[track],wheel=performanceMods[track];
-  audioNode?.port.postMessage({type:'pitchLfo',track,speed:speed || (wheel ? 16 : 0),depth:Math.min(127,depth+wheel)});
+  audioNode?.port.postMessage({type:'pitchLfo',track,speed,depth,wheel});
 }
 el('key-mod').oninput=()=>{
   const track=trackIndex();
@@ -545,6 +544,13 @@ async function startAudio() {
     const node = new AudioWorkletNode(audio,'tetorica-mp2k',{numberOfInputs:0,outputChannelCount:[2]});
     node.port.addEventListener('message',({data})=>{
       if (node!==audioNode) return;
+      if (data.type==='songControl') {
+        const {track,control,value}=data;
+        if (control==='pitchLfo') Object.assign(controls[track],value);
+        else if (control==='pseudoEcho') Object.assign(controls[track],{echoLevel:value.level,echoFrames:value.frames});
+        else controls[track][control]=value;
+        if (track===trackIndex()) showControls(track);
+      }
       if (data.type==='squareState') {
         squareStates[data.square-1]=data.state;showSquareEnvelope(trackIndex());
         if (!el('dmgapu-panel').hidden) showApuVoice(data.square-1);
@@ -643,11 +649,16 @@ function client(node,audition=false,family) {
     const sequence=++serial, held=new Map();
     let previous=-1;
     const sounds=new Map(),noteIds=new Map();
-    const batch=events.map(({frame,track,note,bank,program,noteId,off=false,inspect=false,priority=8,velocity=100})=>{
+    const batch=events.map(({frame,track,note,bank,program,noteId,control,value,off=false,inspect=false,priority=8,velocity=100})=>{
       if (!Number.isSafeInteger(frame)||frame<0||frame<previous) throw Error('Expected ascending update numbers');
       if (!Number.isInteger(track)||track<0||track>15||!Number.isInteger(priority)||priority<0||priority>255||
           !Number.isInteger(velocity)||velocity<0||velocity>127) throw Error('Invalid scheduled note');
       previous=frame;
+      if (control!==undefined) {
+        if (note!==undefined || bank!==undefined || program!==undefined || off || inspect || noteId!==undefined)
+          throw Error('Scheduled control cannot include a note');
+        return {frame,track,control,value:controlValue(control,value,'frame '+frame)};
+      }
       const key=midi(note), token=track+':'+key;
       const count=held.get(token) ?? 0;
       let id=off ? undefined : ++serial;
