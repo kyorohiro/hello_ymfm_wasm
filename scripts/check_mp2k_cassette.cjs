@@ -486,6 +486,43 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.waitForFunction(()=>window.soundingWave?.[0]===15 && window.soundingWave[31]===0);
     await page.keyboard.up('s');
     console.log('PCM split retains held notes, WAV assignments, split point and alternate Wave across cassette restore.');
+    await tab('group');
+    const splitTrack=await page.locator('#track-name').textContent();
+    const createFromGroup=async (name,sound)=>{
+      await page.locator('#split-new').click();
+      await page.locator('#kit-new-name').fill(name);
+      await page.locator('#split-new-lower').selectOption('demo-loop-bass.wav.json');
+      await page.locator('#split-new-upper').selectOption(sound);
+      await page.locator('#split-new-note').selectOption('62');
+      await page.locator('#kit-new-name').press('Enter');
+      assert.ok(await page.locator('#kit-new-dialog').isHidden());
+      assert.equal(await page.locator('#split-note').textContent(),'D4');
+      assert.equal(await page.locator('#track-name').textContent(),splitTrack);
+    };
+    const playDirectSplit=async wave=>{
+      await tab('keyboard');
+      await page.keyboard.down('w');
+      await page.keyboard.down('s');
+      if (wave) await page.waitForFunction(()=>window.soundingWave?.[15]===15 &&
+        window.pcmVoices.some(([wav,key])=>wav==='demo-loop-bass.wav' && key===61));
+      else await expectSplitNotes('demo-bass.wav');
+      await page.keyboard.up('s');
+      await page.keyboard.up('w');
+    };
+    await createFromGroup('two WAVs','demo-bass.wav.json');
+    await playDirectSplit(false);
+    await page.getByLabel('Menu',{exact:true}).click();
+    const directDownload=page.waitForEvent('download');
+    await page.locator('#export-cassette').click();
+    const directZip=await fs.readFile(await (await directDownload).path());
+    await tab('group');
+    await createFromGroup('bass and wave','wave');
+    await playDirectSplit(true);
+    await page.locator('#cassette-file').setInputFiles({name:'direct.zip',mimeType:'application/zip',buffer:directZip});
+    await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='Cassette imported.');
+    assert.equal(await page.locator('#files button[aria-pressed=true]').first().textContent(),'two WAVs.json');
+    await playDirectSplit(false);
+    console.log('Created PCM/PCM and PCM/Wave splits from Voice Group and replayed the restored cassette.');
     if (await page.locator('#files-pane').isHidden()) await page.locator('#files-toggle').click();
     await page.getByRole('button',{name:'demo-kick-noise-kit.json',exact:true}).click();
     await page.locator('#key-base').selectOption('60');

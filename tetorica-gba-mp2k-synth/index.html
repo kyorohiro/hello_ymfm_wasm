@@ -50,10 +50,14 @@
 <button id="sweep-direction" type="button">Up</button>
 <label>Shift <input id="sweep-shift" type="range" min="0" max="7"><output></output></label></fieldset>
 <canvas id="square-wave" width="640" height="80" aria-label="PSG waveform"></canvas></section>
-<section id="group-panel" hidden><h2>Voice Group</h2><button id="group-square">Assign Square 1</button> <button id="group-square2">Assign Square 2</button> <button id="group-wave">Assign Wave</button> <button id="group-noise">Assign Noise</button> <button id="group-pcm">Use PCM</button><button id="kit-new" disabled>New drum kit…</button>
+<section id="group-panel" hidden><h2>Voice Group</h2><button id="group-square">Assign Square 1</button> <button id="group-square2">Assign Square 2</button> <button id="group-wave">Assign Wave</button> <button id="group-noise">Assign Noise</button> <button id="group-pcm">Use PCM</button><button id="kit-new" disabled>New drum kit…</button> <button id="split-new" disabled>New key split…</button>
 <dialog id="kit-new-dialog" aria-labelledby="kit-new-title"><form id="kit-new-form">
 <h3 id="kit-new-title">New drum kit</h3>
 <label>File name <input id="kit-new-name" required autocomplete="off" autofocus></label>
+<div id="split-new-fields" hidden>
+<label>Lower WAV <select id="split-new-lower"></select></label>
+<label>Upper sound <select id="split-new-upper"></select></label>
+<label>Upper range starts at <select id="split-new-note"></select></label></div>
 <button type="button" id="kit-new-cancel">Cancel</button> <button>Create</button>
 </form></dialog><details id="kit-add" hidden><summary>+ Add key</summary>
 <label>Input key <select id="kit-free-key"></select></label>

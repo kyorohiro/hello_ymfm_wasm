@@ -292,12 +292,32 @@ export function setupSamples(send,trackIndex) {
     showKitKey(item.keys[kitKey] ? kitKey : list.querySelector('button')?.dataset.key);
   }
   const newKit=el('kit-new'),dialog=el('kit-new-dialog'),filename=el('kit-new-name');
-  newKit.onclick=()=>{
-    filename.value='drum-kit';
+  const newSplit=el('split-new'), splitFields=el('split-new-fields');
+  function openMappingDialog(split) {
+    const title=split ? 'New key split' : 'New drum kit';
+    el('kit-new-title').textContent=title;
+    splitFields.hidden=!split;
+    filename.value=split ? 'key-split' : 'drum-kit';
+    if (split) {
+      const choices=wavPresetChoices();
+      const lower=el('split-new-lower'),upper=el('split-new-upper');
+      lower.replaceChildren(...choices.map(path=>new Option(path,path)));
+      const selected=presetName(name);
+      if (choices.includes(selected)) lower.value=selected;
+      upper.replaceChildren(...choices.map(path=>new Option('PCM · '+path,path)),new Option('PSG Wave','wave'));
+      upper.value=choices.find(path=>path!==lower.value) ?? 'wave';
+      const boundary=el('split-new-note');
+      if (!boundary.length) {
+        for (let key=1;key<128;key++) boundary.add(new Option(note(key),String(key)));
+      }
+      boundary.value='60';
+    }
     filename.setCustomValidity('');
     dialog.showModal();
     filename.select();
-  };
+  }
+  newKit.onclick=()=>openMappingDialog(false);
+  newSplit.onclick=()=>openMappingDialog(true);
   el('kit-new-cancel').onclick=()=>dialog.close();
   filename.oninput=()=>filename.setCustomValidity('');
   el('kit-new-form').onsubmit=event=>{
@@ -305,15 +325,21 @@ export function setupSamples(send,trackIndex) {
     const stem=filename.value.trim().replace(/\.json$/i,'').trim();
     const path=stem+'.json';
     if (!stem || /[\/\\]/.test(stem) || /\.wav$/i.test(stem)) {
-      filename.setCustomValidity('Enter a kit file name. The .wav.json suffix is reserved for WAV presets.');
+      filename.setCustomValidity('Enter a file name. The .wav.json suffix is reserved for WAV presets.');
     } else if (library.has(path)) {
       filename.setCustomValidity('A file with this name already exists.');
     }
     if (!filename.reportValidity()) return;
-    save([[path,{version:1,type:'drum-kit',keys:{}}]]);
     dialog.close();
-    select(path);
-    el('kit-add').open=true;
+    if (!splitFields.hidden) {
+      const upper=el('split-new-upper').value;
+      const sound=upper==='wave' ? {wave:[...waveShapes.triangle],adsr:{...waveAdsr}} : {preset:'/'+upper};
+      createSplit(path,el('split-new-lower').value,Number(el('split-new-note').value),sound);
+    } else {
+      save([[path,{version:1,type:'drum-kit',keys:{}}]]);
+      select(path);
+      el('kit-add').open=true;
+    }
   };
   function saveKitKeys(kit,keys,selected) {
     const updated={...kit,keys};
@@ -407,6 +433,7 @@ export function setupSamples(send,trackIndex) {
     const preferred=[path,previousWav,'demo-bass.wav'].find(n=>library.get(n) instanceof ArrayBuffer);
     if (preferred) lower.value=preferred;
     el('create-wave-split').disabled=!lower.value;
+    newSplit.disabled=newKit.disabled || !lower.value;
     for (const wav of ['',...items]) {
       const labels=isMapping(library.get(wav)) ? [wav] : wav ? [wav,presetName(wav)] : ['Reed'];
       for (const path of labels) {
@@ -498,9 +525,9 @@ export function setupSamples(send,trackIndex) {
       req.onerror=()=>reject(req.error);
     });
   }).catch(()=>{status.textContent='Browser storage unavailable. Samples will last for this session.';})
-    .finally(()=>{select('');input.disabled=newKit.disabled=false;});
+    .finally(()=>{input.disabled=newKit.disabled=false;select('');});
   input.onchange=async()=>{
-    const files=[...input.files];input.value='';input.disabled=newKit.disabled=true;
+    const files=[...input.files];input.value='';input.disabled=newKit.disabled=newSplit.disabled=true;
     const pending=new Map();
     let selected='';
     try {
@@ -530,7 +557,7 @@ export function setupSamples(send,trackIndex) {
       if (!selected) throw Error('Choose a WAV or its preset JSON');
       save(pending);select(selected);status.textContent='';
     } catch(e) {status.textContent=e.message;}
-    finally {input.disabled=newKit.disabled=false;}
+    finally {input.disabled=newKit.disabled=false;newSplit.disabled=!wavPresetChoices().length;}
   };
   const decodedFiles=new WeakMap();
   function resolvePreset(path) {
@@ -571,17 +598,20 @@ export function setupSamples(send,trackIndex) {
     }
     return {...preset,...decoded};
   }
-  function createWaveSplit(points,adsr) {
-    const wav=el('split-lower').value;
+  function createSplit(path,lower,boundary,upper) {
     const split={version:1,type:'key-split',ranges:[
-      {low:0,high:59,preset:'/'+presetName(wav)},
-      {low:60,high:127,wave:[...points],adsr:{...adsr}}
+      {low:0,high:boundary-1,preset:'/'+lower},
+      {low:boundary,high:127,...upper}
     ]};
     resolveMapping(split,key=>library.get(key));
-    let name='pcm-wave-split.json';
-    for (let i=2;library.has(name);i++) name='pcm-wave-split-'+i+'.json';
-    save([[name,split]]);
-    select(name);
+    save([[path,split]]);
+    rangeKind='lower';
+    select(path);
+  }
+  function createWaveSplit(points,adsr) {
+    let path='pcm-wave-split.json';
+    for (let i=2;library.has(path);i++) path='pcm-wave-split-'+i+'.json';
+    createSplit(path,presetName(el('split-lower').value),60,{wave:[...points],adsr:{...adsr}});
   }
   function validateLibrary(entries,selected) {
     for (const [path,item] of entries) {
