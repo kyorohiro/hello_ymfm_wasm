@@ -118,14 +118,17 @@ export function setupSamples(send,trackIndex) {
       ctx.fillStyle='#b5e0db';ctx.fillRect(Math.min(width-2,end),0,2,height);
     }
   }
-  let noiseKey;
+  let kitKey;
   const notes=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
   const note=key=>notes[key%12]+(Math.floor(key/12)-1);
-  function showNoiseKey(key) {
-    noiseKey=key;
+  function showKitKey(key) {
+    kitKey=key;
     const entry=library.get(name)?.keys?.[key];
-    el('kit-noise-editor').hidden=!entry?.noiseWidth;
-    if (!entry?.noiseWidth) return;
+    el('kit-editor').hidden=!entry;
+    if (!entry) return;
+    el('kit-pcm-field').hidden=!entry.preset;
+    el('kit-noise-field').hidden=!entry.noiseWidth;
+    if (entry.preset) el('kit-wav').value=entry.preset.replace(/^\//,'');
     for (const button of el('kit-keys').querySelectorAll('button')) {
       button.setAttribute('aria-pressed',button.dataset.key===key);
     }
@@ -138,36 +141,43 @@ export function setupSamples(send,trackIndex) {
     const list=el('kit-keys');
     list.hidden=!selectedMapping;
     list.replaceChildren();
-    if (!selectedMapping) {showNoiseKey(undefined);return;}
+    if (!selectedMapping) {showKitKey(undefined);return;}
     if (item.type==='key-split') {
       list.textContent=item.ranges.map(({low,high})=>note(low)+'–'+note(high)+' · '+(selectedMapping.keys[low].sample.wav ?? 'PSG Wave')).join(' / ');
-      showNoiseKey(undefined);
+      showKitKey(undefined);
       return;
     }
     for (const [key,child] of Object.entries(selectedMapping.keys)) {
       if (list.childNodes.length) list.append(' / ');
-      if (child.sample.type!=='noise') {list.append(note(key)+' · '+child.sample.wav);continue;}
       const button=document.createElement('button');
-      button.textContent=note(key)+' · Noise';
+      button.textContent=note(key)+' · '+(child.sample.wav ?? 'Noise');
       button.dataset.key=key;
-      button.onclick=()=>showNoiseKey(key);
+      button.onclick=()=>showKitKey(key);
       list.append(button);
     }
-    showNoiseKey(item.keys[noiseKey]?.noiseWidth ? noiseKey : list.querySelector('button')?.dataset.key);
+    const choices=[];
+    for (const [path,file] of library) {
+      if (file instanceof ArrayBuffer && library.has(presetName(path))) choices.push(presetName(path));
+    }
+    el('kit-wav').replaceChildren(...choices.sort().map(path=>new Option(path,path)));
+    showKitKey(item.keys[kitKey] ? kitKey : list.querySelector('button')?.dataset.key);
   }
-  function editKitNoise(change) {
-    const kit=library.get(name),entry=kit?.keys?.[noiseKey];
-    if (!entry?.noiseWidth) return;
-    const updated={...kit,keys:{...kit.keys,[noiseKey]:{...entry,...change}}};
+  function editKitEntry(change) {
+    const kit=library.get(name),entry=kit?.keys?.[kitKey];
+    if (!entry) return;
+    const updated={...kit,keys:{...kit.keys,[kitKey]:{...entry,...change}}};
     selectedMapping=resolveMapping(updated,key=>library.get(key));
     save([[name,updated]]);
-    showNoiseKey(noiseKey);
+    if (change.preset) el('kit-keys').querySelector('[data-key="'+kitKey+'"]').textContent=
+      note(kitKey)+' · '+selectedMapping.keys[kitKey].sample.wav;
+    showKitKey(kitKey);
     send({type:'kitEdited',path:name});
   }
   for (const [id,delta] of [['kit-key-down',-1],['kit-key-up',1]]) {
-    el(id).onclick=()=>editKitNoise({playKey:library.get(name).keys[noiseKey].playKey+delta});
+    el(id).onclick=()=>editKitEntry({playKey:library.get(name).keys[kitKey].playKey+delta});
   }
-  for (const width of [7,15]) el('kit-width-'+width).onclick=()=>editKitNoise({noiseWidth:width});
+  for (const width of [7,15]) el('kit-width-'+width).onclick=()=>editKitEntry({noiseWidth:width});
+  el('kit-wav').onchange=event=>editKitEntry({preset:'/'+event.target.value});
   const waveCache=new WeakMap();
   function select(path,displayOnly=false) {
     const item=path ? library.get(path) : reedSource;
@@ -175,7 +185,7 @@ export function setupSamples(send,trackIndex) {
     const cached=waveCache.get(item);
     const decoded=item instanceof ArrayBuffer ? cached?.decoded ?? decodeWav(item) : path ? null : reedSource;
     showPlayback({position:null});
-    if (name!==path) noiseKey=undefined;
+    if (name!==path) kitKey=undefined;
     name=path; source=decoded;
     el('sample-name').textContent=name || 'Reed';
     el('sample-editor').hidden=!source;

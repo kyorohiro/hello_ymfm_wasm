@@ -23,7 +23,7 @@ async function main() {
           // Tap the production render's two integer FIFOs before host resampling.
           body=body.toString().replace('let cursor = 0;',
             'this.port.postMessage({capture:[this.a.slice(0,count),this.b.slice(0,count)]}); let cursor = 0;').replace('if (currentFrame >= this.nextPosition)',
-              'this.port.postMessage({squarePeak:this.psg.some(ch=>ch.state) ? Math.max(...left) : 0}); if (currentFrame >= this.nextPosition)');
+              'this.port.postMessage({pcmVoices:this.chip.slots.filter(v=>v && !v.releasing).map(v=>[v.sample?.wav,v.playKey]),squarePeak:this.psg.some(ch=>ch.state) ? Math.max(...left) : 0}); if (currentFrame >= this.nextPosition)');
         }
         res.setHeader('Content-Type',file.endsWith('.html')?'text/html':
           file.endsWith('.css')?'text/css':file.endsWith('.webp')?'image/webp':'application/javascript');
@@ -40,6 +40,7 @@ async function main() {
           this.port.addEventListener('message',({data})=>{
             if (data.type==='squareState' && data.square===4) window.kitNoise=data.state?.nr43;
             if (data.type==='squareState' && data.square===3) window.soundingWave=data.state?.points;
+            if (data.pcmVoices) {window.pcmVoices=data.pcmVoices;window.voiceReports=(window.voiceReports ?? 0)+1;}
             if ('squarePeak' in data) window.squarePeak=data.squarePeak;
             if (data.capture) data.capture.forEach((samples,i)=>target[i].push(...samples));
           });
@@ -387,6 +388,24 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.getByRole('button',{name:'E4 · Noise',exact:true}).click();
     assert.equal(await page.locator('#kit-play-key').textContent(),'72 (C5)');
     assert.equal(await page.locator('#kit-width-15').getAttribute('aria-pressed'),'true');
+    await page.getByRole('button',{name:'C4 · demo-kick.wav',exact:true}).click();
+    assert.equal(await page.locator('#kit-wav').inputValue(),'demo-kick.wav.json');
+    assert.ok(await page.locator('#kit-noise-field').isHidden());
+    // Hold a looping sample so the voice survives the UI interactions.
+    await page.locator('#kit-wav').selectOption('demo-loop-bass.wav.json');
+    const expectPlaying=(wav,key)=>page.waitForFunction(([wav,key])=>
+      window.pcmVoices.some(([sample,pitch])=>sample===wav && pitch===key),[wav,key]);
+    await page.keyboard.down('a');
+    await expectPlaying('demo-loop-bass.wav',60);
+    await page.locator('#kit-key-up').click();
+    await page.locator('#kit-wav').selectOption('demo-bass.wav.json');
+    const reports=await page.evaluate(()=>window.voiceReports);
+    await page.waitForFunction(n=>window.voiceReports>=n+4,reports);
+    await expectPlaying('demo-loop-bass.wav',60);
+    await page.keyboard.up('a');
+    await page.keyboard.down('a');
+    await expectPlaying('demo-bass.wav',61);
+    await page.keyboard.up('a');
     await page.getByLabel('Menu',{exact:true}).click();
     const kitDownload=page.waitForEvent('download');
     await page.locator('#export-cassette').click();
@@ -403,6 +422,12 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.keyboard.down('s');
     await page.waitForFunction(()=>window.kitNoise===0x2c);
     await page.keyboard.up('s');
+    await page.getByRole('button',{name:'C4 · demo-bass.wav',exact:true}).click();
+    assert.equal(await page.locator('#kit-play-key').textContent(),'61 (C#4)');
+    assert.equal(await page.locator('#kit-wav').inputValue(),'demo-bass.wav.json');
+    await page.keyboard.down('a');
+    await expectPlaying('demo-bass.wav',61);
+    await page.keyboard.up('a');
     assert.deepEqual(errors,[]);
     console.log('Factory kick / Noise kit plays three keys with PCM and both mapped Noise pitches.');
     console.log('Custom PCM / Wave split plays B3 and C4 independently on one track.');

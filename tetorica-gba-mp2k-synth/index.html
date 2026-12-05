@@ -50,9 +50,10 @@
 <button id="sweep-direction" type="button">Up</button>
 <label>Shift <input id="sweep-shift" type="range" min="0" max="7"><output></output></label></fieldset>
 <canvas id="square-wave" width="640" height="80" aria-label="PSG waveform"></canvas></section>
-<section id="group-panel" hidden><h2>Voice Group</h2><button id="group-square">Assign Square 1</button> <button id="group-square2">Assign Square 2</button> <button id="group-wave">Assign Wave</button> <button id="group-noise">Assign Noise</button> <button id="group-pcm">Use PCM</button><p id="kit-keys" hidden></p><div id="kit-noise-editor" hidden>
-<span>Play key <button id="kit-key-down" aria-label="Decrease Noise play key">−</button> <output id="kit-play-key"></output> <button id="kit-key-up" aria-label="Increase Noise play key">+</button></span>
-<span role="group" aria-label="Noise width">Width <button id="kit-width-7">7-bit</button> <button id="kit-width-15">15-bit</button></span>
+<section id="group-panel" hidden><h2>Voice Group</h2><button id="group-square">Assign Square 1</button> <button id="group-square2">Assign Square 2</button> <button id="group-wave">Assign Wave</button> <button id="group-noise">Assign Noise</button> <button id="group-pcm">Use PCM</button><p id="kit-keys" hidden></p><div id="kit-editor" hidden>
+<span>Play key <button id="kit-key-down" aria-label="Decrease play key">−</button> <output id="kit-play-key"></output> <button id="kit-key-up" aria-label="Increase play key">+</button></span>
+<label id="kit-pcm-field" hidden>WAV preset <select id="kit-wav"></select></label>
+<span id="kit-noise-field" role="group" aria-label="Noise width">Width <button id="kit-width-7">7-bit</button> <button id="kit-width-15">15-bit</button></span>
 </div><div id="assignments"></div></section>
 <nav id="bottom-tabs" aria-label="Performance"></nav>
 <section id="keyboard-panel"><label>Keyboard range <select id="key-base"><option value="48">C3–C4</option><option selected value="60">C4–C5</option></select></label><div id="keys"></div></section>

@@ -97,4 +97,4 @@ main.code-mode {height:100dvh;box-sizing:border-box;display:flex;flex-direction:
 
 .wave-track #square-wave {touch-action:none;cursor:crosshair}
 
-.square-track #kit-keys,.square-track #kit-noise-editor {display:none}
+.square-track #kit-keys,.square-track #kit-editor {display:none}

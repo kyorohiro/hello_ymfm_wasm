@@ -280,7 +280,7 @@ Files で `demo-kit.json` を選ぶと、PC キーボードの A（C4）でキ�
 
 ### PCMキックとPSG Noiseのドラムキット
 
-Filesの `demo-kick-noise-kit.json` を選び、Keyboard rangeをC4–C5にする。A（C4）はPCMキック、S（D4）とD（E4）は15-bit Noise。Noiseは同じADSRで、D4は発音キー67、E4は72に割り当てている。Codeでは `pcm.setPreset(CH1, "/demo-kick-noise-kit.json")` で使える。Voice Groupで「D4 · Noise」または「E4 · Noise」を選ぶと、Play key（0〜127）とWidth（7-bit／15-bit）を編集できる。Sキーを押したままD4の設定を変え、離して押し直すと新しい打音になる。変更は選択中のキットJSONの該当キーに保存され、同じキットを割り当てた各トラックとカセットに反映される。
+Filesの `demo-kick-noise-kit.json` を選び、Keyboard rangeをC4–C5にする。A（C4）はPCMキック、S（D4）とD（E4）は15-bit Noise。Noiseは同じADSRで、D4は発音キー67、E4は72に割り当てている。Codeでは `pcm.setPreset(CH1, "/demo-kick-noise-kit.json")` で使える。Voice Groupで「C4 · demo-kick.wav」を選ぶと、FilesにあるWAVプリセットとPlay keyを打音単位で変更できる。発音中のサンプルと音程は保持され、次の押鍵で編集結果が鳴る。FixedのWAVプリセットはPlay keyによらず固定速度で鳴る。Voice Groupで「D4 · Noise」または「E4 · Noise」を選ぶと、Play key（0〜127）とWidth（7-bit／15-bit）を編集できる。Sキーを押したままD4の設定を変え、離して押し直すと新しい打音になる。変更は選択中のキットJSONの該当キーに保存され、同じキットを割り当てた各トラックとカセットに反映される。
 
 ドラムキットJSONではNoiseのエントリを `{"noiseWidth":15,"playKey":67,"adsr":{"attack":0,"decay":2,"sustain":0,"release":1}}` と書く。noiseWidthは7か15。adsrを省略すると通常のPSG ADSRを使う。キーオフには押した側のキーを指定する。
 
