@@ -1097,3 +1097,28 @@ Klonoa Title（224サンプル/更新）と Guilty Gear Soul Dealer（96サン�
 更新4の音色変更後も最初の音は正のまま続き、更新8から2音が重なった。両音のリリースまで含めた独自実装の FIFO A/B は、Klonoa で各8,992バイト、Guilty Gear で各3,872バイトが参照と一致した。Wave の既存比較でも、保持中の番号変更では Wave RAM は書き換わらず、次に押したときに新しい32点が読み込まれた。これは音色番号を選ぶ操作の観測結果。共有の音色表そのものを編集する操作は Tetorica 側で検証している。
 
 再現はプローブをビルド後、`node reference/check-program-switch.mjs "<Klonoa ZIP>" "<Guilty Gear ZIP>"`。Wave RAM の比較は同じ引数で `reference/check-wave.mjs` を実行する。
+
+### Sequencer の曲形式 v1
+
+Files の `/examples/tempo-duet.js` を開いて Run を押すと、PCM と Square 2 の二重奏が鳴る。コードの tick 48 にある BPM を変えると、両トラックが同じ位置でテンポを変える。
+
+```js
+const mp2k = await useSoundChip("mp2k");
+await mp2k.playSong({
+  version: 1, ppq: 24, bpm: 120, endTick: 96,
+  tempos: [{tick: 48, bpm: 90}],
+  tracks: [{channel: CH1, bank: 0, program: 0, notes: [
+    {tick: 0, duration: 24, note: "C3"},
+    {tick: 24, duration: 48, note: "G3", velocity: 92}
+  ]}]
+});
+```
+
+- `ppq` は四分音符あたりの tick 数（既定24、1〜65,535）。`bpm` は四分音符毎分（既定120、1〜1,000）。曲全体でテンポを共有する。各テンポの四分音符長を最も近い整数マイクロ秒に丸め、そのテンポの区間に使う。同じ tick にテンポ指定が複数あれば、記載順で最後の値を以後の区間に使う。
+- `channel` は CH1〜CH16（JSON の数値では0〜15）。各 CH を1トラックに割り当てる。bank と program は各0〜127、既定は両方0。曲の開始時に音色を解決する。鍵盤用の CH 割当は維持される。
+- `tick` は押鍵位置、`duration` はキーを保持する tick 数。音程は MIDI キーか音名。既定の velocity は100、priority は8。休符は次の押鍵までの空きで表せる。同音が重なっても各音符は自分のキーオフで解放される。
+- 同じ tick では古い音の解放、次の押鍵の順。各グループ内はトラックの記載順、次に音符の記載順。別の tick が同じ音源更新に収まる場合も tick 順を維持する。1回の音源更新の中で押鍵と解放が完結する短い音符は、可聴の長さを保証しない。
+- `endTick` は任意。省略時は最後の解放またはテンポ指定まで。末尾に余白を置く場合や休符だけの曲では明示する。`playSong` は終端の音源更新を処理すると完了する。Release とリバーブは通常の音源処理で減衰する。
+- `const {events,endFrame} = mp2k.compileSong(song)` で、音源更新番号に変換した結果を確認できる。`await mp2k.scheduleNotes(events,endFrame)` でも同じ内容を演奏できる。更新境界の端数は区間をまたいで保持し、各イベントをその時刻以降の最初の更新に置く。従来の `scheduleNotes` の frame は引き続き音源更新番号。
+
+この形式とテンポ規則は Tetorica の演奏用。時間変換は `node --test song.test.mjs` で検証する。120・60 BPM を4,000区間交互に指定した50分の曲で終端と同時刻のイベントを検査し、短い重音は44.1・48・96 kHzの AudioWorklet レンダリングで解放と終端の更新番号を照合する。元の MP2K シーケンサーとのイベント時刻比較は別途行う。

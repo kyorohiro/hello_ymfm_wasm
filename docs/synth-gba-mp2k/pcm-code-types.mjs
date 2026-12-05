@@ -5,10 +5,18 @@ export const mp2kDeclarations = Array.from({length:16},(_,i)=>
 declare function sleep(seconds:number):Promise<void>;
 declare function useSoundChip(name:"mp2k"):Promise<Mp2k>;
 interface Mp2kEnvelope { attack:number; decay:number; sustain:number; release:number }
+interface Mp2kSongNote {
+  tick:number; duration:number; note:string|number; velocity?:number; priority?:number;
+}
+interface Mp2kSong {
+  version:1; ppq?:number; bpm?:number; endTick?:number;
+  tempos?:{tick:number;bpm:number}[];
+  tracks:{channel:number;bank?:number;program?:number;notes:Mp2kSongNote[]}[];
+}
 interface Mp2kEvent {
   frame:number; track:number; note:string|number;
   bank?:number; program?:number;
-  off?:boolean; inspect?:boolean; priority?:number; velocity?:number;
+  noteId?:number; off?:boolean; inspect?:boolean; priority?:number; velocity?:number;
 }
 interface Mp2k {
   noteOn(track:number,note:string|number,options?:{priority?:number;velocity?:number}):number;
@@ -32,6 +40,8 @@ interface Mp2k {
   setReverb(depth:number):void;
   setVoiceLimit(count:1|2|3|4|5|6|7|8|9|10|11|12):void;
   /** Schedule notes at ascending MP2K update frames. Inspected events report their voice. */
-  scheduleNotes(events:Mp2kEvent[]):Promise<{frame:number;voice:number}[]>;
+  compileSong(song:Mp2kSong):{events:Mp2kEvent[];endFrame:number};
+  playSong(song:Mp2kSong):Promise<{frame:number;voice:number}[]>;
+  scheduleNotes(events:Mp2kEvent[],endFrame?:number):Promise<{frame:number;voice:number}[]>;
 }
 `;

@@ -112,7 +112,8 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       first = next;
       while (next < sequence.events.length && sequence.events[next].frame === frame) {
         const e = sequence.events[next++];
-        if (e.off) e.release=this.chip.releaseNotes(sequence.owner,e.track,e.key,sequence.sequence);
+        if (e.off && e.id!==undefined) this.chip.noteOff(e.id);
+        else if (e.off) e.release=this.chip.releaseNotes(sequence.owner,e.track,e.key,sequence.sequence);
         else this.chip.noteOn(e.id,e.track,e.key,e.priority,e.velocity,false,sequence.owner,sequence.sequence,sequence.sounds?.get(e.sound));
       }
     };
@@ -120,12 +121,12 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       for (let i=first; i<next; i++) {
         const e = sequence.events[i];
         if (e.inspect) {
-          const id=e.off ? e.release.id : e.id;
+          const id=e.release ? e.release.id : e.id;
           results.push({frame,voice:this.chip.slots.findIndex(v=>v && v.id===id)+1});
         }
       }
       frame++;
-      if (next === sequence.events.length) {
+      if (next === sequence.events.length && frame>(sequence.endFrame ?? -1)) {
         this.port.postMessage({sequence:sequence.sequence,results});
         this.endSequence();
       }

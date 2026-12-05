@@ -1,0 +1,83 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import {clockHz,frameLength,outputModes} from './instrument.mjs';
+
+const noteNames=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+export function midi(note) {
+  if (typeof note==='string') {
+    const match=/^([A-G]#?)(-?\d+)$/i.exec(note);
+    const pitch=match ? noteNames.indexOf(match[1].toUpperCase()) : -1;
+    note=pitch<0 ? NaN : (+match[2]+1)*12+pitch;
+  }
+  return integer(note,0,127,'MIDI key or note name');
+}
+
+function integer(n,min,max,label) {
+  if (!Number.isSafeInteger(n) || n<min || n>max) throw RangeError('Invalid '+label);
+  return n;
+}
+const tick=(n,label)=>integer(n,0,Number.MAX_SAFE_INTEGER,label);
+function quarter(bpm,label) {
+  if (!Number.isFinite(bpm) || bpm<1 || bpm>1000) throw RangeError('Invalid '+label+' BPM (1–1000)');
+  return BigInt(Math.round(60000000/bpm));
+}
+
+export function compileSong(song,length=frameLength) {
+  if (song?.version!==1 || !Array.isArray(song.tracks)) throw Error('Expected version 1 song with tracks');
+  if (!outputModes.has(length)) throw RangeError('Unknown PCM output mode');
+  const ppq=integer(song.ppq===undefined?24:song.ppq,1,65535,'ticks per quarter');
+  let micros=quarter(song.bpm===undefined?120:song.bpm,'initial');
+  const tempos=song.tempos===undefined ? [] : song.tempos;
+  if (!Array.isArray(tempos)) throw Error('Expected tempos array');
+  const changes=tempos.map((entry,i)=>({
+    tick:tick(entry?.tick,'tempo '+i+' tick'),micros:quarter(entry?.bpm,'tempo '+i)
+  })).sort((a,b)=>a.tick-b.tick);
+  const edges=[];
+  const channels=new Set();
+  let lastTick=0,nextId=0;
+  for (const [i,track] of song.tracks.entries()) {
+    const label='track '+i;
+    const channel=integer(track?.channel,0,15,label+' channel');
+    if (channels.has(channel)) throw Error(label+' duplicates channel '+channel);
+    channels.add(channel);
+    const bank=integer(track.bank===undefined?0:track.bank,0,127,label+' bank');
+    const program=integer(track.program===undefined?0:track.program,0,127,label+' program');
+    if (!Array.isArray(track.notes)) throw Error(label+' needs a notes array');
+    for (const [j,event] of track.notes.entries()) {
+      const where=label+' note '+j;
+      const start=tick(event?.tick,where+' tick');
+      const duration=integer(event.duration,1,Number.MAX_SAFE_INTEGER,where+' duration');
+      const stop=tick(start+duration,where+' end');
+      let note;
+      try {note=midi(event.note);} catch {throw RangeError('Invalid '+where+' pitch');}
+      const velocity=integer(event.velocity===undefined?100:event.velocity,0,127,where+' velocity');
+      const priority=integer(event.priority===undefined?8:event.priority,0,255,where+' priority');
+      const noteId=nextId++;
+      edges.push({tick:start,track:channel,note,bank,program,velocity,priority,noteId},
+        {tick:stop,track:channel,note,off:true,noteId});
+      lastTick=Math.max(lastTick,stop);
+    }
+  }
+  lastTick=Math.max(lastTick,changes.at(-1)?.tick ?? 0);
+  const endTick=song.endTick===undefined ? lastTick : integer(song.endTick,lastTick,Number.MAX_SAFE_INTEGER,'song endTick');
+  // Stable sort preserves track and source order within each group.
+  edges.sort((a,b)=>a.tick-b.tick || Number(!!b.off)-Number(!!a.off));
+  const denominator=BigInt(ppq)*1000000n*BigInt(length*outputModes.get(length).divider);
+  let cursor=0,elapsed=0n,tempoIndex=0;
+  function advance(to) {
+    elapsed+=BigInt(to-cursor)*micros;
+    cursor=to;
+  }
+  function frameAt(to) {
+    while (tempoIndex<changes.length && changes[tempoIndex].tick<=to) {
+      const change=changes[tempoIndex++];
+      advance(change.tick);
+      micros=change.micros;
+    }
+    advance(to);
+    // First sound update at or after the event. Never feed frame rounding back into the clock.
+    const frame=Number((elapsed*BigInt(clockHz)+denominator-1n)/denominator);
+    return tick(frame,'compiled update number');
+  }
+  const events=edges.map(({tick:at,...event})=>({frame:frameAt(at),...event}));
+  return {events,endFrame:frameAt(endTick)};
+}
