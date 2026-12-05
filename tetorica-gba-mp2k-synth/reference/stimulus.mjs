@@ -76,7 +76,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const bend = mode === 'bend' || rangeTest;
   const kit = /^kit-(60|62)-(60|67)(?:-off-(60|62)|-(repeat))?$/.exec(mode);
   const mixedSplit=/^split-wave-(pcm|wave)-off$/.exec(mode);
-  const regions=/^regions-(59|60|71|72|boundary-run|low-first|wave-first|high-first|low-reverse|wave-reverse|high-reverse)(?:-balance)?$/.exec(mode);
+  const regions=/^regions-(59|60|71|72|boundary-run|low-first|wave-first|high-first|low-reverse|wave-reverse|high-reverse|bend-(?:59|60|71|72)-(?:up|down|center))(?:-balance|-wave-regs)?$/.exec(mode);
   const splitKey=mixedSplit || regions ? 59 : Number(/^split-(58|59|60|61)$/.exec(mode)?.[1]);
   const fixedHit=/^fixed-hit-(48|60|72)$/.exec(mode);
   const inputKey = lookup ? Number(lookup[1]) : shortLoop ? Number(shortLoop[2]) : sweep ? Number(sweep[1]) : fixedHit ? Number(fixedHit[1]) : splitKey ? splitKey : kit ? Number(kit[1]) : pitchedKey ? Number(pitchedKey[1]) : pitchKeys.get(mode) ?? (oneShot ? 53 : 60);
@@ -406,7 +406,11 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
       'low-reverse':[59,72,60],'wave-reverse':[60,59,72],'high-reverse':[72,60,59]}[regions[1]];
     const notes=order ? [59,60,72] : [Number(regions[1])];
     const track=[0xbd,0,0xbe,127,0xbf,64];
-    if (regions[1]==='boundary-run') {
+    const slide=/^bend-(\d+)-(up|down|center)$/.exec(regions[1]);
+    if (slide) {
+      const key=Number(slide[1]),bend={up:96,down:32,center:64}[slide[2]];
+      track.push(0xc1,2,0xcf,key,127,0x88,0xc0,bend,0x88,0xc0,64,0x88,0xce,key);
+    } else if (regions[1]==='boundary-run') {
       for (const key of [59,60,71,72]) track.push(0xcf,key,127,0x88,0xce,key);
     } else {
       for (const key of notes) track.push(0xcf,key,127);
