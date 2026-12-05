@@ -75,7 +75,7 @@ export class PsgAmplitude {
     if (tick) this.envelopeClock-=rate;
     if (!voice) {this.voice=null;this.level=0;return false;}
     const reg=voice.register ?? voice.env?.register ?? 0xf8;
-    const trigger=!this.voice || voice.id!==this.voice.id || reg!==this.register;
+    const trigger=!this.voice || voice.id!==this.voice.id || reg!==this.register || voice.trigger!==this.voice.trigger;
     if (trigger) {this.register=reg;this.level=reg>>4;this.timer=1;}
     this.voice=voice;
     if (tick && (reg&7) && --this.timer===0) {

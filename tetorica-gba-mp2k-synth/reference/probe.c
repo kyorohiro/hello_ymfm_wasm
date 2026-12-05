@@ -79,6 +79,8 @@ static void record_square(uint64_t clock,uint32_t addr,uint8_t data) {
     if (gain_chip) {
         if (addr==0x04000081 || addr==0x04000000+(unsigned[]){0,0x63,0x69,0x73,0x79}[gain_chip])
             printf("%llu,G,%u,%u\n",(unsigned long long)clock,addr-0x04000000,data);
+        if (addr==0x04000000+(unsigned[]){0,0x65,0x6d,0x75,0x7d}[gain_chip] && (data&128))
+            printf("%llu,T,%u,%u\n",(unsigned long long)clock,addr-0x04000000,data);
         return;
     }
     if (trace_square==4 && addr>=0x04000078 && addr<=0x0400007d)

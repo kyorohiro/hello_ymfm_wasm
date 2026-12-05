@@ -16,11 +16,14 @@ const psgTypes=['square1','square2','wave','noise'];
 function updatePsgGain(voice,controls) {
   const {right,left}=pcmVoiceVolumes(controls.volume,controls.pan,voice.velocity);
   voice.peak=(right+left)>>4;
-  voice.route=right>=2*left ? 1 : left>=2*right ? 16 : 17;
-  if (voice.env) {
-    voice.env.peak=voice.peak;
-    if (voice.env.stage==='sustain') voice.env.sustain();
-  }
+  voice.nextRoute=right>=2*left ? 1 : left>=2*right ? 16 : 17;
+  if (voice.env) voice.env.peak=voice.peak;
+}
+function writePsgLevel(voice) {
+  const env=voice.env;
+  voice.route=voice.nextRoute;
+  voice.register=(env.level<<4)|(env.register&15);
+  voice.trigger=(voice.trigger ?? 0)+1;
 }
 const outputModes = new Map([
   [176,{divider:1596,coefficient:798,shortDelay:1408,longDelay:1584}],
@@ -126,9 +129,10 @@ export class Mp2kInstrument {
         if (indexPsg>=0) {
           const held=this.psgVoices[indexPsg];
           if (held && held.env.stage!=='release' && (held.priority>e.priority || (held.priority===e.priority && held.track<e.track))) continue;
-          const voice={...e,gainTicks:0,nr43:indexPsg===3 ? noiseRegister(e.key,e.sample.width) : undefined,hz:squareFrequency(e.key)/(indexPsg===2?2:1),points:e.sample.points,sweep:indexPsg===0 ? e.sample.sweep ?? 0 : 0,duty:e.sample.duty};
+          const voice={...e,sustainTicks:0,nr43:indexPsg===3 ? noiseRegister(e.key,e.sample.width) : undefined,hz:squareFrequency(e.key)/(indexPsg===2?2:1),points:e.sample.points,sweep:indexPsg===0 ? e.sample.sweep ?? 0 : 0,duty:e.sample.duty};
           updatePsgGain(voice,this.trackControls[e.track]);
           voice.env=new SquareEnvelope(e.sample.adsr ?? (indexPsg===2 ? waveAdsr : undefined),voice.peak);
+          writePsgLevel(voice);
           this.psgVoices[indexPsg]=voice;
           changedSquares|=1<<indexPsg;
           this.lastTrack=e.track;
@@ -157,7 +161,9 @@ export class Mp2kInstrument {
               (e.key===undefined || square.key===e.key) &&
               (e.sequence===undefined || square.sequence===e.sequence) : square.id===e.id)) {
             if (square.env.stage!=='release') {
+              updatePsgGain(square,this.trackControls[square.track]);
               square.env.release();
+              writePsgLevel(square);
               changedSquares|=1<<index;
               if (square.env.stage==='idle') this.psgVoices[index]=null;
             }
@@ -186,14 +192,32 @@ export class Mp2kInstrument {
     for (const [index,square] of this.psgVoices.entries()) {
       if (!square) continue;
       const env=square.env;
+      const controls=this.trackControls[square.track];
+      const edited=square.volume!==undefined && (square.volume!==controls.volume ||
+        square.pan!==controls.pan || square.gainRevision!==controls.gainRevision);
+      square.volume=controls.volume;
+      square.pan=controls.pan;
+      square.gainRevision=controls.gainRevision;
+      let write=edited;
       const ticks=Number(!(changedSquares & (1<<index)))+Number(this.squareFrame===14);
       for (let tick=0;tick<ticks;tick++) {
-        if (++square.gainTicks===7) {
-          updatePsgGain(square,this.trackControls[square.track]);
-          square.gainTicks=0;
+        const stage=env.stage;
+        if (stage==='sustain') {
+          if (++square.sustainTicks<7) continue;
+          square.sustainTicks=0;
+          updatePsgGain(square,controls);
+          env.sustain();
+          if (index===2) write=true;
+        } else {
+          if (env.remaining===1) {
+            updatePsgGain(square,controls);
+            if (index===2) write=true;
+          }
+          env.tick();
+          if (env.stage!==stage) write=true;
         }
-        env.tick();
       }
+      if (write) writePsgLevel(square);
       if (env.stage==='idle') this.psgVoices[index]=null;
     }
     this.squareFrame=(this.squareFrame+1)%15;
@@ -242,8 +266,8 @@ export class Mp2kInstrument {
         const states=index===0 ? squareStates : index===1 ? square2States : index===2 ? waveStates : noiseStates;
         if (!states) continue;
         const v=this.psgVoices[index];
-        if (v && (v.output?.register!==v.env.register || v.output?.route!==v.route || v.output?.duty!==v.duty || (index===2 && v.output.waveLevel!==v.env.level)))
-          v.output={id:v.id,route:v.route,nr43:v.nr43,waveLevel:index===2 ? v.env.level : undefined,points:v.points,sweep:v.sweep,hz:v.hz,duty:v.duty,track:v.track,velocity:v.velocity,register:v.env.register};
+        if (v && (v.output?.trigger!==v.trigger || v.output?.route!==v.route || v.output?.duty!==v.duty || (index===2 && v.output.waveLevel!==v.env.level)))
+          v.output={id:v.id,route:v.route,nr43:v.nr43,waveLevel:index===2 ? v.env.level : undefined,points:v.points,sweep:v.sweep,hz:v.hz,duty:v.duty,track:v.track,velocity:v.velocity,register:v.register,trigger:v.trigger};
         states.fill(v?.output,start,start+count);
       }
       const right = this.voiceA.subarray(0,count);

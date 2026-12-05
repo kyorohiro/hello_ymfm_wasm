@@ -201,8 +201,13 @@ test('held square retains its slot at zero volume and picks up the new route', (
   chip.advance();
   assert.equal(chip.square,held);
   assert.equal(held.env.register,0xf8);
-  assert.equal(held.route,0x10);
+  assert.equal(held.register,0x08);
   chip.trackControls[0].pan=85;
+  chip.advance();
+  assert.equal(held.route,0x10);
+  assert.equal(held.register,0xf8);
   for (let i=0;i<7;i++) chip.advance();
+  chip.trackControls[0].volume=126;
+  chip.advance();
   assert.equal(held.route,0x01);
 });
