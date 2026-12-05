@@ -4,8 +4,10 @@ import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {waveShapes} from '../pcm-wave.mjs';
 
-const archive=process.argv[2];
-if (!archive) throw Error('Pass the Klonoa GSF ZIP path');
+const [klonoa,guilty]=process.argv.slice(2);
+if (!klonoa) throw Error('Pass Klonoa ZIP and optionally Guilty Gear ZIP');
+const references=[[klonoa,'01b Title.minigsf']];
+if (guilty) references.push([guilty,'01 Soul Dealer.minigsf']);
 const capture=fileURLToPath(new URL('./capture.mjs',import.meta.url));
 let Processor;
 globalThis.AudioWorkletProcessor=class {port={postMessage(){}}};
@@ -16,16 +18,6 @@ await import('../worklet.mjs');
 for (const [i,type] of ['square1','square2','wave','noise'].entries()) {
   for (const volume of [64,127]) {
     const mode='balance-'+(i+1)+'-'+volume;
-    const csv=execFileSync(process.execPath,[capture,archive,'01b Title.minigsf','10','2',mode],
-      {encoding:'utf8',stdio:['ignore','pipe','pipe']});
-    const reference=[0,0];
-    for (const line of csv.trim().split('\n')) {
-      const [sample,event,psg,pcm]=line.split(',');
-      if (event==='M' && +sample>12288 && +sample<=20480) {
-        reference[0]=Math.max(reference[0],+pcm);
-        reference[1]=Math.max(reference[1],+psg);
-      }
-    }
     const processor=new Processor();
     const {chip}=processor;
     chip.reverbDepth=0;
@@ -45,10 +37,35 @@ for (const [i,type] of ['square1','square2','wave','noise'].entries()) {
       if (start>=12288) for (const [side,buffer] of stereo.entries())
         for (const sample of buffer) peaks[side]=Math.max(peaks[side],Math.abs(sample));
     }
-    assert.ok(reference.every(v=>v>0),mode+' missing reference signal');
-    // Compare relative level independently of the reference emulator's common master gain.
-    const ratio=peaks[1]/peaks[0], expected=reference[1]/reference[0];
-    console.log(mode,'PCM / PSG peaks',reference,peaks);
-    assert.ok(Math.abs(ratio-expected)<1e-6,mode+' relative peak level');
+    let previous;
+    for (const [archive,track] of references) {
+      const reference=measureReference(archive,track,mode,i);
+      const label=track+' '+mode;
+      assert.ok(reference.every(v=>v>0),label+' missing reference signal');
+      const ratio=peaks[1]/peaks[0], expected=reference[1]/reference[0];
+      assert.ok(Math.abs(ratio-expected)<1e-6,label+' relative peak level');
+      if (previous) assert.deepEqual(reference,previous,label+' cross-title peaks');
+      previous=reference;
+      console.log(label,'PCM / PSG peaks',reference);
+    }
   }
+}
+
+function measureReference(archive,track,mode,index) {
+  const csv=execFileSync(process.execPath,[capture,archive,track,'10','2',mode],
+    {encoding:'utf8',stdio:['ignore','pipe','pipe']});
+  const peaks=[0,0];
+  let last=12288;
+  for (const line of csv.trim().split('\n')) {
+    const [sample,event,psg,pcm,low,high]=line.split(',');
+    if (event!=='M' || +sample<=12288 || +sample>20480) continue;
+    assert.equal(+sample,last+128,mode+' measurement window');
+    last=+sample;
+    assert.equal(+low,0x77 | (0x100<<index),mode+' SOUNDCNT_L');
+    assert.equal(+high,0x210e,mode+' SOUNDCNT_H');
+    peaks[0]=Math.max(peaks[0],+pcm);
+    peaks[1]=Math.max(peaks[1],+psg);
+  }
+  assert.equal(last,20480,mode+' incomplete capture');
+  return peaks;
 }

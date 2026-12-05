@@ -22,6 +22,7 @@ static int trace_modulation, scan_song, trace_square;
 static unsigned position,wave_lookup,wave_value;
 static int scan_wave, gain_chip;
 static int trace_balance;
+static void record_balance(unsigned frames,float psg,float pcm);
 static void record_psg_stereo(int chip,float left,float right) {
     if (trace_balance) {
         static float peaks[2];
@@ -29,7 +30,7 @@ static void record_psg_stereo(int chip,float left,float right) {
         unsigned source=chip>=4;
         peaks[source]=fmaxf(peaks[source],fmaxf(fabsf(left),fabsf(right)));
         if (chip==5 && ++frames%128==0) {
-            printf("%u,M,%.8f,%.8f\n",frames,peaks[0],peaks[1]);
+            record_balance(frames,peaks[0],peaks[1]);
             peaks[0]=peaks[1]=0;
         }
         return;
@@ -120,6 +121,11 @@ static void record_event(uint64_t clock, char op, int fifo, int8_t value) {
 
 #include "../../scripts/gba-gsf/skyemu_gsf.c"
 #undef fprintf
+
+static void record_balance(unsigned frames,float psg,float pcm) {
+    fprintf(stdout,"%u,M,%.8f,%.8f,%u,%u\n",frames,psg,pcm,
+           (unsigned)gba_io_read16(&gba,GBA_SOUNDCNT_L),(unsigned)gba_io_read16(&gba,GBA_SOUNDCNT_H));
+}
 
 
 static void record_sample_read(uint32_t address) {

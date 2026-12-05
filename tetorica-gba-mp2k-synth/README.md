@@ -802,3 +802,7 @@ Klonoa Title の参照イメージで、自作の固定レートPCM（−128〜1
 従来はVolume 64のSquare 1が0.048だった。AudioWorkletのPSG係数を0.18から0.25に変更すると、4音源×2音量で相対ピークの差がすべて0.000001未満になった。これは対象ドライバーのサウンド設定でのデジタル出力比。実機のアナログ出力や、別のサウンド設定での音量比は未計測。
 
 再現は `python3 reference/build.py` と `node reference/check-output-balance.mjs "<Klonoa ZIP>"`。
+
+同じ刺激を Guilty Gear X – Advance Edition の Soul Dealer（参照イメージの指紋は「2タイトルの低音ベンド、プレイヤー間競合、残響の比較」参照）でも実行した。4音源×2音量の全8組で、PSGとPCMそれぞれのピークが上表のKlonoaの結果と一致した。各128サンプル窓の末尾で読み戻した SOUNDCNT_H は両タイトルとも `0x210E`。SOUNDCNT_L は Square 1、Square 2、Wave、Noise の順に `0x0177`、`0x0277`、`0x0477`、`0x0877` だった。両参照イメージのこの設定では係数0.25を共用できる。他のゲイン設定やSDK版全体への一般化は未検証。
+
+2タイトル比較は `node reference/check-output-balance.mjs "<Klonoa ZIP>" "<Guilty Gear ZIP>"`。各条件64窓のレジスタ値、測定区間全体のタイトル間ピーク、AudioWorkletとの相対音量比を検査する。
