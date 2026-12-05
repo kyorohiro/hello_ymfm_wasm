@@ -7,16 +7,27 @@ import {demoFiles} from '../pcm-demo.mjs';
 import {NoiseOutput,noiseRegister} from '../pcm-noise.mjs';
 
 const capture=fileURLToPath(new URL('./capture.mjs',import.meta.url));
-const archive=process.argv[2];
+const [archive,guilty]=process.argv.slice(2);
 if (!archive) throw Error('Pass the Klonoa GSF ZIP path');
-function trace(key,width,gate,blocks,mode=['noise',key,width===7?1:0,gate].join('-')) {
-  return execFileSync(process.execPath,[capture,archive,'01b Title.minigsf',String(blocks),'1',mode],
+function trace(key,width,gate,blocks,mode=['noise',key,width===7?1:0,gate].join('-'),
+    source=archive,track='01b Title.minigsf') {
+  return execFileSync(process.execPath,[capture,source,track,String(blocks),'1',mode],
     {encoding:'utf8',stdio:['ignore','pipe','pipe'],maxBuffer:12*1024*1024}).trim().split('\n')
     .map(l=>l.split(',').map((v,i)=>i===1?v:Number(v)));
 }
-for (let key=0;key<128;key++) {
-  const writes=trace(key,15,'short',4).filter(r=>r[1]==='D' && r[2]===124);
-  assert.equal(writes.at(-1)[3],noiseRegister(key,15),'key '+key);
+for (const [source,track] of [[archive,'01b Title.minigsf'],[guilty,'01 Soul Dealer.minigsf']]) {
+  if (!source) continue;
+  for (let key=0;key<128;key++) {
+    const rows=trace(key,15,'short',4,undefined,source,track);
+    const pitch=rows.filter(r=>r[1]==='D' && r[2]===124).at(-1);
+    const label=track+' key '+key;
+    assert.ok(pitch,label+' missing NR43 write');
+    // The second reference image had one nonzero entry across the same 128-key scan.
+    const expected=track==='01b Title.minigsf' ? noiseRegister(key,15) : (key===56 ? 0x54 : 0);
+    assert.equal(pitch[3],expected,label+' NR43');
+    assert.ok(rows.some(r=>r[1]==='D' && r[0]>=pitch[0] && r[2]===125 && (r[3]&128)),label+' trigger');
+    assert.ok(rows.some(r=>r[1]==='E' && r[3]>0),label+' active noise level');
+  }
 }
 for (const key of [48,67,72,84]) for (const width of [7,15]) for (const gate of ['short','long','env']) {
   checkEnvelope(key,width,gate);

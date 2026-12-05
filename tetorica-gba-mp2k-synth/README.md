@@ -1049,3 +1049,20 @@ Klonoa Title の参照イメージで、自作の固定レートPCM（−128〜1
 同じ刺激を Guilty Gear X – Advance Edition の Soul Dealer（参照イメージの指紋は「2タイトルの低音ベンド、プレイヤー間競合、残響の比較」参照）でも実行した。4音源×2音量の全8組で、PSGとPCMそれぞれのピークが上表のKlonoaの結果と一致した。各128サンプル窓の末尾で読み戻した SOUNDCNT_H は両タイトルとも `0x210E`。SOUNDCNT_L は Square 1、Square 2、Wave、Noise の順に `0x0177`、`0x0277`、`0x0477`、`0x0877` だった。両参照イメージのこの設定では係数0.25を共用できる。他のゲイン設定やSDK版全体への一般化は未検証。
 
 2タイトル比較は `node reference/check-output-balance.mjs "<Klonoa ZIP>" "<Guilty Gear ZIP>"`。各条件64窓のレジスタ値、測定区間全体のタイトル間ピーク、AudioWorkletとの相対音量比を検査する。
+
+### 音程・音量表の参照構成別比較
+
+同じ自作の刺激を SkyEmu に入力した。下表は組立イメージの SHA-256 で識別した結果で、両ドライバーとも SDK 版番号は未同定。
+
+| 測定条件 | Klonoa Title（224 PCM サンプル/更新） | Guilty Gear Soul Dealer（96 PCM サンプル/更新） |
+| --- | --- | --- |
+| PCM 極端域、基準 13,379 Hz | 低域キー35で基準の512倍 | 高域キー82で基準の512倍 |
+| Wave 音量表からの NR32 書き込み | レベル9〜15でゼロ | レベル9で 0x40、10〜12で 0x80、15でゼロ |
+| Noise、全128キー・15-bit の NR43 | 8キーで非ゼロ（67・68・69・70・72・75・76・78） | キー56だけ 0x54、他127キーはゼロ |
+| PCM 左、PSG 右のピーク比 | 4音源 × Volume 64・127 が Worklet と一致（差 0.000001 未満） | 同じ8条件が96サンプル/更新の Worklet と一致（同じ許容差） |
+
+Wave の NR32 がゼロなら振幅はゼロになる。Noise の NR43 は周期と幅を指定するので、ゼロでも発音する。Noise 試験ではキーごとに NR43 の最終書き込み、後続のトリガー、発音レベルを検査する。音量比はキー67、48 kHz 出力、上記のサウンド制御値でのピーク測定。Noise の周期が異なる2曲でピークが一致しても波形の一致を意味しない。
+
+Synth の Wave・Noise は Klonoa の観測表を使用し、PCM の境界値は参照試験に保持している。同じドライバーの完全な音程表・音量表を保持する別資料を同定できたら、境界前後と全128キーを再測定する。別の SOUNDCNT_H 設定または実機の出力を取得できたら、その条件で相対ゲインも再測定する。
+
+再検証は `reference/build.py` でプローブを準備し、`reference/cross-check.mjs`、`reference/check-wave.mjs`、`reference/check-noise.mjs`、`reference/check-output-balance.mjs` をそれぞれ Node で実行する。引数は順に Klonoa ZIP、Guilty Gear ZIP。

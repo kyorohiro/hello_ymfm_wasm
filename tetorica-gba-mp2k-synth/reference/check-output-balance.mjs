@@ -6,8 +6,8 @@ import {waveShapes} from '../pcm-wave.mjs';
 
 const [klonoa,guilty]=process.argv.slice(2);
 if (!klonoa) throw Error('Pass Klonoa ZIP and optionally Guilty Gear ZIP');
-const references=[[klonoa,'01b Title.minigsf']];
-if (guilty) references.push([guilty,'01 Soul Dealer.minigsf']);
+const references=[[klonoa,'01b Title.minigsf',224]];
+if (guilty) references.push([guilty,'01 Soul Dealer.minigsf',96]);
 const capture=fileURLToPath(new URL('./capture.mjs',import.meta.url));
 let Processor;
 globalThis.AudioWorkletProcessor=class {port={postMessage(){}}};
@@ -18,27 +18,9 @@ await import('../worklet.mjs');
 for (const [i,type] of ['square1','square2','wave','noise'].entries()) {
   for (const volume of [64,127]) {
     const mode='balance-'+(i+1)+'-'+volume;
-    const processor=new Processor();
-    const {chip}=processor;
-    chip.reverbDepth=0;
-    chip.trackSamples[0]={samples:Int8Array.from({length:256},(_,i)=>i-128),rate:13379,
-      loop:true,loopStart:0,playbackRate:'fixed',adsr:{attack:255,decay:255,sustain:255,release:128}};
-    chip.trackSamples[1]={type,duty:2,width:15,points:waveShapes.stairs,adsr:{attack:0,decay:0,sustain:8,release:0}};
-    for (const track of [0,1]) {
-      chip.setTrackControl(track,'volume',volume);
-      chip.setTrackControl(track,'pan',track?127:0);
-      chip.noteOn(track+1,track,67,0,127);
-    }
-    const peaks=[0,0];
-    const stereo=[new Float32Array(128),new Float32Array(128)];
-    for (let start=0;start<20480;start+=128) {
-      globalThis.currentFrame=start;
-      processor.process([],[stereo]);
-      if (start>=12288) for (const [side,buffer] of stereo.entries())
-        for (const sample of buffer) peaks[side]=Math.max(peaks[side],Math.abs(sample));
-    }
     let previous;
-    for (const [archive,track] of references) {
+    for (const [archive,track,length] of references) {
+      const peaks=measureSynth(type,volume,length);
       const reference=measureReference(archive,track,mode,i);
       const label=track+' '+mode;
       assert.ok(reference.every(v=>v>0),label+' missing reference signal');
@@ -49,6 +31,30 @@ for (const [i,type] of ['square1','square2','wave','noise'].entries()) {
       console.log(label,'PCM / PSG peaks',reference);
     }
   }
+}
+
+function measureSynth(type,volume,length) {
+  const processor=new Processor();
+  const {chip}=processor;
+  chip.setFrameLength(length);
+  chip.reverbDepth=0;
+  chip.trackSamples[0]={samples:Int8Array.from({length:256},(_,i)=>i-128),rate:13379,
+    loop:true,loopStart:0,playbackRate:'fixed',adsr:{attack:255,decay:255,sustain:255,release:128}};
+  chip.trackSamples[1]={type,duty:2,width:15,points:waveShapes.stairs,adsr:{attack:0,decay:0,sustain:8,release:0}};
+  for (const track of [0,1]) {
+    chip.setTrackControl(track,'volume',volume);
+    chip.setTrackControl(track,'pan',track?127:0);
+    chip.noteOn(track+1,track,67,0,127);
+  }
+  const peaks=[0,0];
+  const stereo=[new Float32Array(128),new Float32Array(128)];
+  for (let start=0;start<20480;start+=128) {
+    globalThis.currentFrame=start;
+    processor.process([],[stereo]);
+    if (start>=12288) for (const [side,buffer] of stereo.entries())
+      for (const sample of buffer) peaks[side]=Math.max(peaks[side],Math.abs(sample));
+  }
+  return peaks;
 }
 
 function measureReference(archive,track,mode,index) {
