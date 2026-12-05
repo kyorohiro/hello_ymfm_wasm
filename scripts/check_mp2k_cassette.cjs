@@ -6,6 +6,7 @@ const http=require('node:http');
 const {chromium}=require('playwright');
 
 async function main() {
+  const stress=process.argv.includes('--monitor-load');
   const browser=await chromium.launch({args:['--mute-audio']});
   const server=http.createServer();
   try {
@@ -20,7 +21,7 @@ async function main() {
         if (!['/synth-gba-mp2k/','/playground/','/synth/synth_','/js/soundchip_pitch.js','/js/megasynth-fm-presets.js'].some(prefix=>pathname.startsWith(prefix))) throw Error();
         const file=path.join(__dirname,'../docs',pathname);
         let body=await fs.readFile(file);
-        if (file.endsWith('/worklet.mjs')) {
+        if (!stress && file.endsWith('/worklet.mjs')) {
           // Tap the production render's two integer FIFOs before host resampling.
           body=body.toString().replace('let cursor = 0;',
             'this.port.postMessage({capture:[this.a.slice(0,count),this.b.slice(0,count)]}); let cursor = 0;').replace('if (currentFrame >= this.nextPosition)',
@@ -32,7 +33,7 @@ async function main() {
       } catch {res.writeHead(404).end();}
     });
     await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-    await page.addInitScript(()=>{
+    if (!stress) await page.addInitScript(()=>{
       window.pcm=[[],[]];
       window.AudioWorkletNode=class extends AudioWorkletNode {
         constructor(...args) {
@@ -60,6 +61,34 @@ async function main() {
         }
       };
     });
+    const devtools=stress && await page.context().newCDPSession(page);
+    let contextId;
+    if (stress) {
+      await devtools.send('WebAudio.enable');
+      devtools.on('WebAudio.contextCreated',({context})=>{contextId=context.contextId;});
+      await page.addInitScript(()=>{
+        window.monitorCounts={};
+        window.updateCosts={};
+        window.AudioWorkletNode=class extends AudioWorkletNode {
+          constructor(...args) {
+            super(...args);
+            window.testAudio=args[0];
+            this.addEventListener('processorerror',()=>window.processorFailed=true);
+            this.port.addEventListener('message',({data})=>{
+              if (data.type) window.monitorCounts[data.type]=(window.monitorCounts[data.type] ?? 0)+1;
+            });
+            const listen=this.port.addEventListener.bind(this.port);
+            this.port.addEventListener=(type,callback,...options)=>listen(type,event=>{
+              const kind=event.data?.type;
+              if (!['fifoWave','lfoState','slotState','playhead'].includes(kind)) return callback(event);
+              const start=performance.now();
+              callback(event);
+              (window.updateCosts[kind] ??= []).push(performance.now()-start);
+            },...options);
+          }
+        };
+      });
+    }
     await page.goto('http://127.0.0.1:'+server.address().port+'/synth-gba-mp2k/index.html');
     const tab=async name=>{
       if (['pcm','psg','adsr','lfo','group'].includes(name)) {
@@ -67,6 +96,61 @@ async function main() {
         await page.locator('#mp2k-tabs [data-panel='+name+']').click();
       } else await page.locator('button[data-panel='+name+']:visible').click();
     };
+    if (stress) {
+      await tab('setting');
+      await page.locator('#voice-limit').selectOption('12');
+      await page.locator('#output-rate').selectOption('704');
+      await tab('pcm');
+      await page.locator('#tracks').getByRole('button',{name:'CH1',exact:true}).click();
+      await page.evaluate(async()=>{
+        const chip=await useSoundChip('mp2k');
+        for (let track=0;track<12;track++) chip.setPreset(track,'/demo-loop-bass.wav.json');
+        chip.setSquare1(12);chip.setSquare2(13);chip.setWave(14);chip.setNoise(15,7);
+        chip.setPitchLfo(CH1,13,16);
+        for (let track=0;track<16;track++) chip.noteOn(track,48+track);
+      });
+      await page.waitForFunction(()=>document.querySelectorAll('#voices .voice.active').length===12);
+      await page.locator('#voices button').first().click();
+      await tab('dmgapu');
+      await page.waitForFunction(()=>document.querySelectorAll('#apu-voices tr[data-active]').length===4);
+      const views={setting:[],direct:['fifoWave'],lfo:['lfoState'],pcm:['slotState','playhead']};
+      const stats=[];
+      const playback=()=>page.evaluate(()=>{
+        const s=window.testAudio.playbackStats;
+        return s ? {underruns:s.underrunEvents,duration:s.underrunDuration} : null;
+      });
+      const before=await playback();
+      for (let round=0;round<8;round++) for (const [view,active] of Object.entries(views)) {
+        await tab(view);
+        await page.waitForTimeout(150); // Drain messages posted before the tab changed.
+        const snapshot=()=>page.evaluate(()=>({...window.monitorCounts}));
+        const start=await snapshot();
+        await page.waitForTimeout(850);
+        const end=await snapshot();
+        for (const type of ['slotState','playhead','lfoState','fifoWave']) {
+          assert.equal((end[type]??0)>(start[type]??0),active.includes(type),view+' / '+type);
+        }
+        const {realtimeData}=await devtools.send('WebAudio.getRealtimeData',{contextId});
+        stats.push({view,...realtimeData});
+      }
+      assert.equal(await page.evaluate(()=>window.processorFailed===true),false);
+      assert.deepEqual(errors,[]);
+      for (const view of Object.keys(views)) {
+        const group=stats.filter(row=>row.view===view);
+        console.log(view,'max sampled render capacity',Math.max(...group.map(row=>row.renderCapacity)),
+          'mean callback interval (s)',group.reduce((sum,row)=>sum+row.callbackIntervalMean,0)/group.length);
+      }
+      console.log('Main-thread update handler times (ms)',await page.evaluate(()=>Object.fromEntries(
+        Object.entries(window.updateCosts).map(([kind,costs])=>{
+          costs.sort((a,b)=>a-b);
+          return [kind,{count:costs.length,p95:costs[Math.ceil(costs.length*.95)-1],max:costs.at(-1)}];
+        }))));
+      const after=await playback();
+      if (before?.underruns!==undefined) assert.equal(after.underruns,before.underruns,'new browser underruns');
+      console.log('Chromium',browser.version(),'sample rate',await page.evaluate(()=>testAudio.sampleRate),
+        'playback stats before / after',before,after);
+      return;
+    }
     async function checkAllocationDisplay() {
       await tab('setting');
       await page.locator('#voice-limit').selectOption('1');

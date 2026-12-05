@@ -1258,3 +1258,13 @@ MP2K → PCM の Voice ボタンを押すと、その物理枠の現在値を約
 - **Envelope / A・D・S・R** は現在の段階とレベル、適用中の4係数です。**Echo level / frames left** は疑似エコーのレベルと残り更新数を示します。**Gain L / R** は各サンプルに乗算して8ビット右シフトする直前の左右ゲインです。
 
 `node scripts/check_mp2k_cassette.cjs --slot-inspector` では同じループ WAV を CH1 と CH2 に割り当て、左右に振って C3（8,192 Hz）と C4（16,384 Hz）を同時に鳴らし、選択した声の表示を照合します。
+
+<a id="monitor-load"></a>
+
+### PCM 12声＋PSG 4声での表示負荷
+
+`node tetorica-gba-mp2k-synth/check-monitor-load.mjs` は本番の AudioWorklet を同じクロックで2回走らせる。一方はモニターを閉じ、もう一方は閉じた状態・FIFO・LFO・PCM 枠詳細と WAV 再生位置を5秒ごとに切り替える。自作 Reed をループする12枠と、Square 1・Square 2・Wave・Noise を180秒間保持した。出力モードは最大の704サンプル/更新、ホストは48 kHz。FIFO A/B は全7,568,668組、PSG 合成後のステレオ出力は全8,640,000フレームが一致した。各区間で必要な通知が届き、閉じたモニターの通知が止まること、FIFO を閉じると採取バッファが解放されることも検査する。
+
+`node scripts/check_mp2k_cassette.cjs --monitor-load` はブラウザー版でループ WAV 12声と PSG 4声を鳴らし、Setting → GBA Direct Sound → LFO → PCM を8周する。通常の回帰試験で使う毎ブロックの FIFO コピーを無効にし、表示の通知件数、メインスレッドの各通知ハンドラーの所要時間、ブラウザーのオーディオ統計を測定する。画面描画の時間は Canvas や DOM を更新する JavaScript が戻るまでで、GPU の合成時間は含まない。
+
+消音した Chromium 153.0.8010.12、48 kHz の測定では、開始・終了時の `playbackStats.underrunEvents` と `underrunDuration` はともに0。音声コールバックの平均間隔は各画面で約5.33 ms。FIFO 波形の表示更新は128回で95パーセンタイル0.5 ms、最大0.8 ms。PCM 枠詳細は185回で同0.3 ms、最大2.0 ms。再生位置と LFO はともに同0.2 ms だった。表示専用の4種類の通知は、対応するタブを閉じた各計測区間で0件。これらはこの環境での測定値で、物理スピーカーの出力は計測していない。

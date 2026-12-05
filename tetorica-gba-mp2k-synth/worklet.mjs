@@ -62,6 +62,11 @@ class Mp2kProcessor extends AudioWorkletProcessor {
         this.fifoCursor=0;
         this.nextFifoReport=0;
       }
+      else if (e.type==='monitorPlayhead') {
+        this.monitorPlayhead=e.enabled;
+        this.positionVisible=false;
+        this.reportPlayhead();
+      }
       else if (e.type==='monitorLfo') {
         this.monitorLfo=e.enabled;
         this.lastLfoPhase=undefined;
@@ -76,6 +81,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
         this.inspectWav=e.wav;
         this.inspectLow=e.low ?? 0;
         this.inspectHigh=e.high ?? 127;
+        if (this.paused) this.reportPlayhead();
       }
       else if (e.type === 'sample') this.chip.sample = e.sample;
       else if (e.type === 'voices') this.chip.setVoiceLimit(e.count);
@@ -329,6 +335,22 @@ class Mp2kProcessor extends AudioWorkletProcessor {
     this.run=null;
     this.bindPlayers();
   }
+  reportPlayhead() {
+    if (!this.monitorPlayhead) return;
+    const wav=this.inspectWav;
+    let newest;
+    if (typeof wav==='string') for (const voice of this.chip.slots) {
+      if (!voice || voice.track!==this.inspectTrack || voice.sample?.wav!==wav) continue;
+      if (voice.key<this.inspectLow || voice.key>this.inspectHigh) continue;
+      if (!newest || voice.order>newest.order) newest=voice;
+    }
+    if (newest || this.positionVisible) {
+      const envelope=newest?.channel.envelope;
+      this.port.postMessage({type:'playhead',wav,position:newest?.channel.readSample.position ?? null,
+        playbackRate:newest?.fixed ? 'Fixed' : 'Pitched',stage:envelope?.stage ?? 'idle',level:envelope?.level ?? 0});
+    }
+    this.positionVisible=!!newest;
+  }
   reportLfo() {
     if (!this.monitorLfo) return;
     const track=this.inspectTrack ?? 0;
@@ -389,19 +411,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       if (this.sequence?.transport) this.reportTransport();
       this.nextPosition = currentFrame + sampleRate/20;
       this.reportLfo();
-      const wav=this.inspectWav;
-      let newest;
-      if (typeof wav==='string') for (const voice of this.chip.slots) {
-        if (!voice || voice.track!==this.inspectTrack || voice.sample?.wav!==wav) continue;
-        if (voice.key<this.inspectLow || voice.key>this.inspectHigh) continue;
-        if (!newest || voice.order>newest.order) newest=voice;
-      }
-      if (newest || this.positionVisible) {
-        const envelope=newest?.channel.envelope;
-        this.port.postMessage({type:'playhead',wav,position:newest?.channel.readSample.position ?? null,
-          playbackRate:newest?.fixed ? 'Fixed' : 'Pitched',stage:envelope?.stage ?? 'idle',level:envelope?.level ?? 0});
-      }
-      this.positionVisible=!!newest;
+      this.reportPlayhead();
     }
     if (currentFrame >= this.nextStatus) {
       this.nextStatus = currentFrame + sampleRate/40;

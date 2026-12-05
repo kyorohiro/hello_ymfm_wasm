@@ -488,7 +488,7 @@ function drawFifos(pairs,start=0,length=frameLength,remaining=0) {
     ctx.stroke();
   });
 }
-let captureFifos=false,monitorLfo=false,monitorAllocation=false;
+let monitorPlayhead=false,captureFifos=false,monitorLfo=false,monitorAllocation=false;
 let selectedSlot=null,monitoredSlot=null;
 function showSlotDetail(state) {
   const values={
@@ -557,6 +557,12 @@ function monitorPanel() {
   watchAllocation();
   showGroupTone();
   if (codeEditor && !el('code-panel').hidden) {codeEditor.load();codeEditor.layout();}
+  const showPlayhead=(!el('pcm-panel').hidden || !el('adsr-panel').hidden) && !document.hidden;
+  if (showPlayhead!==monitorPlayhead) {
+    monitorPlayhead=showPlayhead;
+    audioNode?.port.postMessage({type:'monitorPlayhead',enabled:showPlayhead});
+    files.showPlayback({position:null});
+  }
   const lfoVisible=!el('lfo-panel').hidden && !document.hidden;
   if (monitorLfo!==lfoVisible) {
     monitorLfo=lfoVisible;
@@ -659,12 +665,13 @@ async function startAudio() {
       }
       if (data.type==='lfoState' && monitorLfo && data.track===trackIndex()) showLfoState(data.phase,data.offset,data.effective);
       if (data.type==='fifoWave' && captureFifos) drawFifos(data.pairs,data.start,data.length,data.remaining);
-      if (data.type==='playhead') files.showPlayback(data);
+      if (data.type==='playhead' && monitorPlayhead) files.showPlayback(data);
     });
     node.port.onmessage=({data})=>{
       if (audioNode===node && Array.isArray(data)) data.forEach((voice,i)=>displaySlot(indicators[i],voice));
     };
     audioNode=node;
+    if (monitorPlayhead) node.port.postMessage({type:'monitorPlayhead',enabled:true});
     if (monitorAllocation) node.port.postMessage({type:'monitorAllocation',enabled:true});
     if (monitorLfo) node.port.postMessage({type:'monitorLfo',enabled:true});
     setPcmMaster(el('pcm-master').valueAsNumber);
