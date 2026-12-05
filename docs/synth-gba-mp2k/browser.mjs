@@ -119,6 +119,64 @@ function editSweep(field) {
 el('sweep-direction').onclick=()=>editSweep('direction');
 for (const field of ['period','shift']) el('sweep-'+field).oninput=()=>editSweep(field);
 const squareStates=[null,null,null,null];
+const waveCanvas=el('square-wave');
+let wavePoint=0, stroke=null;
+function drawWave(ctx,points,color,dashed=false) {
+  const {width,height}=ctx.canvas;
+  ctx.beginPath();
+  ctx.strokeStyle=color;
+  ctx.lineWidth=2;
+  ctx.setLineDash(dashed?[5,4]:[]);
+  points.forEach((level,i)=>{
+    const x=i*width/32,y=2+(15-level)*(height-4)/15;
+    if (i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    ctx.lineTo((i+1)*width/32,y);
+  });
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+function drawPoint(event) {
+  const track=trackIndex(),wave=assignments[track]?.wave;
+  if (!stroke || stroke.id!==event.pointerId || !wave || stroke.track!==track) return;
+  const rect=waveCanvas.getBoundingClientRect();
+  const index=Math.max(0,Math.min(31,Math.floor((event.clientX-rect.left)*32/rect.width)));
+  const y=(event.clientY-rect.top)*waveCanvas.height/rect.height;
+  const level=Math.max(0,Math.min(15,Math.round(15*(1-(y-2)/(waveCanvas.height-4)))));
+  const points=[...wave];
+  const distance=stroke.index===undefined ? 0 : Math.abs(index-stroke.index);
+  for (let step=1;step<distance;step++) {
+    points[stroke.index+Math.sign(index-stroke.index)*step]=Math.round(stroke.level+(level-stroke.level)*step/distance);
+  }
+  points[index]=level;
+  wavePoint=index;
+  Object.assign(stroke,{index,level});
+  setWave(track,points);
+}
+waveCanvas.onpointerdown=event=>{
+  if (!assignments[trackIndex()]?.wave || event.button!==0 || stroke) return;
+  event.preventDefault();
+  waveCanvas.focus({preventScroll:true});
+  waveCanvas.setPointerCapture(event.pointerId);
+  stroke={id:event.pointerId,track:trackIndex()};
+  drawPoint(event);
+};
+waveCanvas.onpointermove=drawPoint;
+waveCanvas.onpointerup=event=>{if (stroke?.id===event.pointerId) drawPoint(event);};
+waveCanvas.onlostpointercapture=()=>{stroke=null;};
+waveCanvas.onkeydown=event=>{
+  const track=trackIndex(),points=assignments[track]?.wave;
+  if (!points || !['ArrowLeft','ArrowRight','ArrowDown','ArrowUp'].includes(event.key)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  if (event.key==='ArrowLeft' || event.key==='ArrowRight') {
+    wavePoint=Math.max(0,Math.min(31,wavePoint+(event.key==='ArrowRight'?1:-1)));
+    showSquareEnvelope(track);
+  } else {
+    const next=[...points];
+    next[wavePoint]=Math.max(0,Math.min(15,next[wavePoint]+(event.key==='ArrowUp'?1:-1)));
+    setWave(track,next);
+  }
+};
 function showSquareEnvelope(track) {
   const wave=assignments[track]?.wave;
   const noise=assignments[track]?.noiseWidth;
@@ -128,15 +186,17 @@ function showSquareEnvelope(track) {
     : 'Idle';
   if (wave) {
     const canvas=el('square-wave'),ctx=canvas.getContext('2d');
-    const points=squarePlaying?.points ?? wave;
     ctx.clearRect(0,0,canvas.width,canvas.height);
-    ctx.beginPath();ctx.strokeStyle='#b5e0db';ctx.lineWidth=2;
-    points.forEach((n,i)=>{
-      const y=72-n*4,x=i*20;
-      if (!i) ctx.moveTo(x,y);else ctx.lineTo(x,y);
-      ctx.lineTo(x+20,y);
-    });
-    ctx.stroke();
+    const sounding=squarePlaying?.points;
+    const different=sounding && sounding.some((v,i)=>v!==wave[i]);
+    drawWave(ctx,wave,'#b5e0db');
+    if (different) drawWave(ctx,sounding,'#ffc477',true);
+    el('wave-playing').hidden=!different;
+    el('wave-point').textContent='Point '+(wavePoint+1)+'/32 · '+wave[wavePoint]+'/15';
+    if (document.activeElement===canvas) {
+      ctx.fillStyle='#ffc477';
+      ctx.fillRect(wavePoint*canvas.width/32,canvas.height-3,canvas.width/32,3);
+    }
   }
   el('square-env-state').textContent=squarePlaying?.track===track
     ? squarePlaying.stage+' · '+squarePlaying.level+'/15'+(wave?' · NR32 0x'+waveVolumeCode(squarePlaying.level).toString(16).padStart(2,'0'):'') : 'Idle';
@@ -206,6 +266,8 @@ function showTrack() {
   el('group-pcm').disabled=!noise && !wave && duty===undefined;
   el('assign-wave').disabled=el('group-wave').disabled=!!wave;
   el('wave-options').hidden=!wave;
+  waveCanvas.tabIndex=wave ? 0 : -1;
+  waveCanvas.setAttribute('aria-label',wave ? 'Edit next Wave note' : 'PSG waveform');
   for (const [shape,points] of Object.entries(waveShapes))
     el('wave-'+shape).setAttribute('aria-pressed',!!wave && points.every((v,i)=>v===wave[i]));
   el('square-duty').hidden=!!noise || !!wave;

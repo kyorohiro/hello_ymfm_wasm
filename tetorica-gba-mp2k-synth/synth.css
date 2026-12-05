@@ -94,3 +94,5 @@ main.code-mode {height:100dvh;box-sizing:border-box;display:flex;flex-direction:
 .wave-track #wave-envelope-note {display:block}
 
 #square-wave[hidden] {display:none}
+
+.wave-track #square-wave {touch-action:none;cursor:crosshair}
