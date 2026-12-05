@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {Mp2kInstrument} from '../instrument.mjs';
+import {Mp2kInstrument,clockHz} from '../instrument.mjs';
 import {resolveSplit} from '../pcm-files.mjs';
 import {waveShapes,waveVolumeCode} from '../pcm-wave.mjs';
 import {captureTrace} from './trace.mjs';
@@ -24,11 +24,11 @@ function waveWrites(mode) {
     {encoding:'utf8',stdio:['ignore','pipe','pipe']});
   return csv.trim().split('\n').map(line=>line.split(',')).filter(row=>row[1]==='P');
 }
-function splitInstrument() {
+function splitInstrument(waveAdsr) {
   const chip=new Mp2kInstrument({trackPresetsOnly:true});
   chip.reverbDepth=0;
   chip.trackSamples[0]=resolveSplit({version:1,ranges:[
-    {low:0,high:59,preset:'low'},{low:60,high:71,wave:waveShapes.stairs},{low:72,high:127,preset:'high'}
+    {low:0,high:59,preset:'low'},{low:60,high:71,wave:waveShapes.stairs,adsr:waveAdsr},{low:72,high:127,preset:'high'}
   ]},path=>({samples:Int8Array.from([...loopWave,99],v=>path==='low'?v:-v),rate:13379,
     rootKey:60,loop:true,loopStart,adsr:{attack:255,decay:255,sustain:255,release:0}}));
   return chip;
@@ -171,4 +171,65 @@ for (const olderFirst of [true,false]) {
     assert.equal(actual.findIndex((v,i)=>v!==fifo[side][i].value),-1,mode+' FIFO '+side);
   }
   console.log(mode+': 17984 FIFO bytes, six gate windows and Wave triggers ['+[...triggers.values()]+'] matched.');
+}
+
+// Compare a new Wave's slow attack against the old Wave's releasing level.
+for (const gap of [2,10,24]) {
+  const mode='regions-reattack-'+gap,count=40;
+  const fifo=captureTrace(archive,track,1,mode,count);
+  const csv=execFileSync(process.execPath,[script,archive,track,String(count),'1',mode+'-levels'],
+    {encoding:'utf8',stdio:['ignore','pipe','pipe'],maxBuffer:8*1024*1024});
+  const rows=csv.trim().split('\n').map(line=>line.split(','));
+  const start=Number(rows.find(([,event,addr])=>event==='W' && addr==='144')[0]);
+  const update=clock=>4+Math.round((clock-start)/280896);
+  const chip=splitInstrument({attack:2,decay:0,sustain:8,release:2});
+  const a=new Int8Array(fifo.A.length),b=new Int8Array(a.length);
+  const newOn=20+gap,newOff=newOn+12,bassOff=newOff+20,states=[];
+  assert.ok(a.length>=480+(bassOff+2)*chip.frameLength);
+  for (let offset=480,frame=0;offset<a.length;offset+=chip.frameLength,frame++) {
+    if (frame===0) chip.noteOn(1,0,59,0,127);
+    if (frame===4) chip.noteOn(2,0,60,0,127);
+    if (frame===20) chip.releaseNotes(0,0,60);
+    if (frame===newOn) chip.noteOn(3,0,64,0,127);
+    if (frame===newOff) chip.releaseNotes(0,0,64);
+    if (frame===bassOff) chip.releaseNotes(0,0,59);
+    const end=Math.min(a.length,offset+chip.frameLength);
+    chip.render(a.subarray(offset,end),b.subarray(offset,end));
+    const v=chip.psgVoices[2];
+    states.push({key:v?.key,level:v?.env.level ?? 0,stage:v?.env.stage,
+      period:v && 2048-Math.round(65536/v.hz)});
+    assert.equal(a.subarray(offset,end).some(Boolean),frame<bassOff,mode+' PCM update '+frame);
+  }
+  for (const [side,actual] of [['A',a],['B',b]]) {
+    assert.equal(actual.findIndex((v,i)=>v!==fifo[side][i].value),-1,mode+' FIFO '+side);
+  }
+  let low,lastLevel=0;
+  const triggers=new Set(),observed=new Map();
+  let firstSound,activeBeforeNewNote;
+  for (const [t,event,addr,data,code] of rows) {
+    const f=update(+t);
+    if (event==='L') {
+      const level=Number(addr)-0x08117c48; // Klonoa Title's NR32 lookup.
+      assert.equal(level,states[f].level,mode+' envelope at '+f);
+      assert.equal(+data,+code);
+      assert.equal(+code,waveVolumeCode(level),mode+' NR32 at '+f);
+      observed.set(f,level);
+      if (f<newOn) lastLevel=level;
+    }
+    if (event==='W' && +addr===116) low=+data;
+    if (event==='W' && +addr===117 && (+data&128)) {
+      assert.equal(low+256*(+data&7),states[f].period,mode+' trigger pitch at '+f);
+      triggers.add(f);
+    }
+    if (event==='N' && update(Number(t)*clockHz/48000)<newOn) activeBeforeNewNote=+data>=0;
+    if (event==='O' && triggers.has(newOn) && +data!==0) firstSound ??= update(Number(t)*clockHz/48000);
+  }
+  assert.deepEqual([...triggers],[4,newOn]);
+  assert.equal(observed.get(newOn),0);
+  assert.equal(states[newOn].stage,'attack');
+  assert.equal(firstSound,states.findIndex((s,f)=>f>=newOn && waveVolumeCode(s.level)!==0));
+  assert.equal(activeBeforeNewNote,gap!==24,mode+' Wave gate before E4');
+  assert.ok(gap===24 ? !states[newOn-1].key : states[newOn-1].stage==='release');
+  console.log(mode+': FIFO '+(2*a.length)+' bytes, '+observed.size+' envelope updates; last C4 NR32 level '+
+    lastLevel+', E4 trigger '+newOn+', first audible update '+firstSound+'.');
 }
