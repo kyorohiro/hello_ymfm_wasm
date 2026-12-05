@@ -465,6 +465,28 @@ for (const [mode,drumPan] of [
   console.log(mode+': all gain transitions and 13056 FIFO bytes match through mute and restore.');
 }
 
+// Same-track overlaps keep each child's pan and release by input key.
+{
+  const fifo=capture(1,'drum-pair-keys');
+  const chip=new Mp2kInstrument();
+  chip.reverbDepth=0;
+  const sample={samples:new Int8Array(257).fill(127),rate:13379,rootKey:60,loop:true,loopStart:0,
+    playbackRate:'fixed',adsr:{attack:255,decay:255,sustain:255,release:128}};
+  chip.sample={keys:{60:{playKey:60,sample:{...sample,drumPan:32}},
+    62:{playKey:60,sample:{...sample,drumPan:96}}}};
+  chip.trackControls[0].volume=119;
+  const a=new Int8Array(fifo.A.length),b=new Int8Array(a.length);
+  for (let frame=0,pos=480;pos<a.length;frame++,pos+=224) {
+    if (frame===0) chip.noteOn(1,0,60,8,117);
+    if (frame===4) chip.noteOn(2,0,62,8,117);
+    if (frame===8) chip.releaseNotes(0,0,60);
+    if (frame===12) chip.releaseNotes(0,0,62);
+    chip.render(a.subarray(pos,pos+224),b.subarray(pos,pos+224));
+  }
+  assert.deepEqual(a,Int8Array.from(fifo.A,e=>e.value),'same-track drum pan FIFO A');
+  assert.deepEqual(b,Int8Array.from(fifo.B,e=>e.value),'same-track drum pan FIFO B');
+  console.log('Same-track PCM drum pans match 13,056 FIFO bytes through both releases.');
+}
 // Compare each drum separately before testing the signed sum of their outputs.
 {
   const recordings = {};

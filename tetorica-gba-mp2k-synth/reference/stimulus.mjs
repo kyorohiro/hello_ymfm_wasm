@@ -90,7 +90,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const tail = mode.startsWith('tail-');
   const envelope = (!pitchedKey && envelopeWaits.has(mode)) || !!tail;
   const tonePan = /^(direct|drum)-pan-(\d+)$/.exec(mode);
-  const pair = /^drum-pair-(left|right|both)$/.exec(mode);
+  const pair = /^drum-pair-(left|right|both|keys)$/.exec(mode);
   const drum = tonePan?.[1] === 'drum' || !!kit || !!pair || !!noiseKit || !!squareKit || !!waveKit || squareDrumPair;
   const live = mode === 'live-gain' || !!tonePan;
   const gain = gainSettings(mode);
@@ -217,7 +217,11 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     // Try the requested key after three updates, then the input key after nine more.
     rom.set([0x83,0xce,Number(kit[3]),0x89,0xce,inputKey,0xb0,0xb1],base+73);
   }
-  if (pair) {
+  if (pair?.[1]==='keys') {
+    // One track, one sample pointer, two drum descriptors. Listen to each alone and together.
+    rom.set([0xbd,0,0xbe,119,0xbf,64,0xcf,60,117,0x84,0xcf,62,117,
+      0x84,0xce,60,0x84,0xce,62,0xb0,0xb1],base+64);
+  } else if (pair) {
     const rightTrack = 384+63*12;
     const left = [0xbd,0,0xbe,119,0xbf,64,0xcf,60,117,0x83,0xbf,17,0x84,0xbf,107,0x84,0xbf,64,0xb0,0xb1];
     const right = [0xbd,0,0xbe,119,0xbf,80,0xcf,62,111,0xb0,0xb1];
