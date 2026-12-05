@@ -392,6 +392,9 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.keyboard.down('j');
     await page.keyboard.down('k');
     await page.waitForFunction(()=>window.soundingWave?.[15]===15 && window.pcm[0].slice(-224).some(Boolean));
+    await tab('pcm');
+    assert.match(await page.locator('#kit-wave-target').textContent(),/B3 · \/demo-bass.wav.json/);
+    await page.locator('#playhead').waitFor({state:'visible'});
     await page.keyboard.up('j');
     await page.waitForFunction(()=>window.soundingWave?.[15]===15 && !window.pcm[0].slice(-448).some(Boolean));
     await tab('group');
@@ -445,6 +448,15 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.keyboard.down('w');
     await page.keyboard.down('s');
     await page.waitForFunction(()=>window.soundingWave?.[0]===15 && window.soundingWave[31]===0 && window.pcmVoices.some(([wav,key])=>wav==='demo-loop-bass.wav' && key===61));
+    await tab('pcm');
+    await page.locator('#end').fill('4096');
+    await page.locator('#end').press('Tab');
+    await page.waitForFunction(()=>{
+      const marker=document.querySelector('#playhead');
+      const position=parseFloat(marker.style.left)*Number(document.querySelector('#end').max)/100;
+      return !marker.hidden && position>=2048 && position<4096 && window.soundingWave?.[0]===15;
+    });
+    await tab('group');
     await page.keyboard.up('w');
     await page.keyboard.up('s');
     await page.getByLabel('Menu',{exact:true}).click();
@@ -457,6 +469,9 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='Cassette imported.');
     await tab('group');
     assert.equal(await page.locator('#split-note').textContent(),'D4');
+    await page.locator('#split-ranges button').first().click();
+    await tab('pcm');
+    assert.equal(await page.locator('#end').inputValue(),'4096');
     await tab('keyboard');
     await page.locator('#key-base').selectOption('60');
     await page.keyboard.down('w');
@@ -476,7 +491,13 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
       window.pcmVoices.some(([name,key])=>name===wav && key===62),upper);
     await tab('keyboard');
     await page.keyboard.down('w');
+    await tab('pcm');
+    await page.waitForFunction(()=>window.pcmVoices.some(([wav,key])=>wav==='demo-loop-bass.wav' && key===61));
+    const lowerOnly=await page.evaluate(()=>window.voiceReports);
+    await page.waitForFunction(n=>window.voiceReports>=n+6,lowerOnly);
+    assert.ok(await page.locator('#playhead').isHidden());
     await page.keyboard.down('s');
+    await page.locator('#playhead').waitFor({state:'visible'});
     await expectSplitNotes('demo-loop-bass.wav');
     await tab('group');
     await upperSound.selectOption('demo-bass.wav.json');

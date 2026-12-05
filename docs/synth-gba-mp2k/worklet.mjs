@@ -27,7 +27,8 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       else if (e.type === 'inspectTrack') this.inspectTrack=e.track;
       else if (e.type === 'inspectWav') {
         this.inspectWav=e.wav;
-        this.inspectKey=e.key;
+        this.inspectLow=e.low ?? 0;
+        this.inspectHigh=e.high ?? 127;
       }
       else if (e.type === 'sample') this.chip.sample = e.sample;
       else if (e.type === 'voices') this.chip.setVoiceLimit(e.count);
@@ -128,7 +129,9 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       const wav=this.inspectWav;
       let newest;
       if (typeof wav==='string') for (const voice of this.chip.slots) {
-        if (voice && voice.track===this.inspectTrack && voice.sample?.wav===wav && (this.inspectKey===undefined || voice.key===this.inspectKey) && (!newest || voice.order>newest.order)) newest=voice;
+        if (!voice || voice.track!==this.inspectTrack || voice.sample?.wav!==wav) continue;
+        if (voice.key<this.inspectLow || voice.key>this.inspectHigh) continue;
+        if (!newest || voice.order>newest.order) newest=voice;
       }
       if (newest || this.positionVisible) {
         const envelope=newest?.channel.envelope;

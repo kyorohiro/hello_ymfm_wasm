@@ -173,7 +173,7 @@ export function setupSamples(send,trackIndex) {
     const entry=library.get(name)?.keys?.[key];
     el('kit-editor').hidden=!entry;
     const target=currentRange() ?? currentKitEntry();
-    showPcmEditor(entry?.preset?.replace(/^\//,''));
+    showPcmEditor(target?.preset?.replace(/^\//,''));
     el('split-wave-field').hidden=!target?.wave;
     if (target?.wave) renderMappedWave();
     showSquareFields(target);
@@ -558,7 +558,11 @@ export function setupSamples(send,trackIndex) {
     el('sample-editor').hidden=!source;
     el('direct-pcm-controls').hidden=!!mappedPath;
     el('kit-wave-target').hidden=!mappedPath;
-    if (mappedPath) el('kit-wave-target').textContent=note(kitKey)+' · /'+mappedPath+' (shared WAV preset)';
+    if (mappedPath) {
+      const range=currentRange();
+      const label=range ? note(range.low)+'–'+note(range.high) : note(kitKey);
+      el('kit-wave-target').textContent=label+' · /'+mappedPath+' (shared WAV preset)';
+    }
     if (source) {
       const length=source.samples.length-1;
       const width=canvas.width;
@@ -845,7 +849,9 @@ export function setupSamples(send,trackIndex) {
     select(session.selected);
   }
   function inspectWav() {
-    return {type:'inspectWav',wav:source ? settings().wav : undefined,key:currentKitEntry()?.preset ? Number(kitKey) : undefined};
+    const range=currentRange();
+    const key=currentKitEntry()?.preset ? Number(kitKey) : undefined;
+    return {type:'inspectWav',wav:source ? settings().wav : undefined,low:range?.low ?? key,high:range?.high ?? key};
   }
   function showPlayback({wav,position,stage,level,playbackRate}) {
     const active=source && wav===settings().wav && position!==null;
