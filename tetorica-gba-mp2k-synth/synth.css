@@ -179,3 +179,10 @@ main.code-mode {height:100dvh;box-sizing:border-box;display:flex;flex-direction:
 #voices .voice[aria-pressed=true] {outline:2px solid #997bba;outline-offset:-2px}
 #pcm-slot-detail dl {display:grid;grid-template-columns:auto 1fr;gap:.1rem .65rem;margin:.3rem 0;font-variant-numeric:tabular-nums}
 #pcm-slot-detail dd {margin:0}
+
+#output-panel,#reference-panel {margin-top:.35rem}
+#output-panel summary {cursor:pointer}
+#output-panel button,#reference-panel {font-size:.8rem}
+#output-plot {display:block;width:100%;height:5.5rem}
+#reference-track {max-width:min(22rem,100%)}
+.code-mode #output-panel,.code-mode #reference-panel {flex:none}

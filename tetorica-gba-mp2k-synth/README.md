@@ -6,6 +6,8 @@ MP2K の PCM 音源を独立に再現するための実験。自作の Reed 音�
 
 MP2K → PSG では鍵盤を押したまま **Live registers** のバーを動かせる。Square 1・2 と Wave は11ビットの Frequency register と対応する Hz、Noise は NR43 のクロックシフト・分周コード・LFSR 幅を扱う。DMG APU タブでは4声を並べて操作できる。バーは今鳴っている物理音声を対象にする。次の押鍵や曲からのピッチ書き込みで、MP2K の指定値が再び適用される。
 
+☰ → Import → GSF / DMG VGM で参考曲を選び、Play で再生する。miniGSF は対応する GSFLIB と一緒に選択する。VGM/VGZ は Game Boy DMG 単体用に対応。取り込んだ曲はセッション内で試聴できる。Output の Waveform / Spectrum は手弾き・Code・参考曲を合わせた Master 出力を表示する。
+
 ## ブラウザー版 ZIP を作成・検証する
 
 リポジトリ直下で実行する。下の `dev` は配布候補の識別子で、同名の ZIP がすでにある場合は上書きしない。
@@ -18,7 +20,7 @@ unzip -q release/tetorica_gba_mp2k_synth_dev_itch.zip -d "$unpacked"
 MP2K_WEB_ROOT="$unpacked" node scripts/check_mp2k_cassette.cjs
 ```
 
-ZIP の入口はルートの index.html。配布候補は42ファイルで、ブラウザー本体と AudioWorklet の依存をたどって編集可能なソースを収録した。配布時の利用案内、同梱物の出典、確認済みの再現範囲は [配布版 README の原稿](DISTRIBUTION.md) に記載した。
+ZIP の入口はルートの index.html。ブラウザー本体と AudioWorklet の依存をたどって編集可能なソースを収録した。配布時の利用案内、同梱物の出典、確認済みの再現範囲は [配布版 README の原稿](DISTRIBUTION.md) に記載した。
 
 展開先を指定した試験は、そのディレクトリだけを配信する。ルートから初回起動し、鍵盤の C4 が FIFO に出力されることを確認してから、Sequencer 編集、Code 演奏、ZIP カセットの往復を検証する。Chromium は外部 CDN を遮断し、Code はローカルのテキストエディターで操作する。
 

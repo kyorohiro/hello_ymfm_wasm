@@ -19,7 +19,7 @@ async function main() {
     server.on('request',async (req,res)=>{
       try {
         const pathname=new URL(req.url,'http://localhost').pathname;
-        if (!(process.env.MP2K_WEB_ROOT && pathname==='/') && !['/synth-gba-mp2k/','/playground/','/synth/synth_','/js/soundchip_pitch.js','/js/megasynth-fm-presets.js'].some(prefix=>pathname.startsWith(prefix))) throw Error();
+        if (!(process.env.MP2K_WEB_ROOT && pathname==='/') && !['/synth-gba-mp2k/','/playground/','/synth/synth_','/js/','/generated/','/synth-dmg/','/vgm_analyzer/gsf/','/synth-nitro-ds/','/synth-scsp/'].some(prefix=>pathname.startsWith(prefix))) throw Error();
         const file=path.join(webRoot,pathname==='/'?'index.html':pathname);
         let body=await fs.readFile(file);
         if (!stress && file.endsWith('/worklet.mjs')) {
@@ -29,7 +29,7 @@ async function main() {
               'this.port.postMessage({track1:this.chip.trackControls[0],ch1Bend:this.chip.trackControls[0].bend,overlappingThird:this.chip.slots.some(v=>v?.releasing && v.playKey===60) && this.chip.slots.some(v=>v && !v.releasing && v.playKey===64),pcmVoices:this.chip.slots.filter(v=>v && !v.releasing).map(v=>[v.sample?.wav,v.playKey,v.sample?.adsr?.release,v.velocity,v.priority,v.channel.readSample.frequency,v.id]),squarePeak:this.psg.some(ch=>ch.state) ? Math.max(...left) : 0}); if (currentFrame >= this.nextPosition)');
         }
         res.setHeader('Content-Type',file.endsWith('.html')?'text/html':
-          file.endsWith('.css')?'text/css':file.endsWith('.webp')?'image/webp':'application/javascript');
+          file.endsWith('.css')?'text/css':file.endsWith('.webp')?'image/webp':file.endsWith('.wasm')?'application/wasm':'application/javascript');
         res.end(body);
       } catch {res.writeHead(404).end();}
     });
@@ -107,6 +107,37 @@ async function main() {
         await page.locator('#mp2k-tabs [data-panel='+name+']').click();
       } else await page.locator('button[data-panel='+name+']:visible').click();
     };
+    if (process.argv.includes('--reference-tracks')) {
+      // Monitor the final mixed bus, including imported songs, after Master.
+      await page.evaluate(()=>{
+        const create=AudioContext.prototype.createAnalyser;
+        AudioContext.prototype.createAnalyser=function(){return window.referenceScope=create.call(this);};
+      });
+      const audible=()=>page.waitForFunction(()=>{
+        if (!window.referenceScope) return false;
+        const block=new Float32Array(2048);window.referenceScope.getFloatTimeDomainData(block);
+        return block.some(v=>Math.abs(v)>.001);
+      });
+      const commands=[0xb3,22,128,0xb3,20,119,0xb3,21,17,0xb3,1,128,0xb3,2,240,0xb3,3,192,0xb3,4,135,0x61,255,255,0x66];
+      const vgm=Buffer.alloc(256+commands.length);
+      vgm.write('Vgm ');vgm.writeUInt32LE(vgm.length-4,4);vgm.writeUInt32LE(0x171,8);
+      vgm.writeUInt32LE(204,0x34);vgm.writeUInt32LE(4194304,0x80);vgm.set(commands,256);
+      await page.locator('#reference-files').setInputFiles({name:'pulse.vgz',mimeType:'application/gzip',buffer:require('node:zlib').gzipSync(vgm)});
+      assert.equal(await page.locator('#reference-status').textContent(),'Ready');
+      await page.locator('#reference-play').click();await audible();
+      await page.locator('#spectrum').click();
+      assert.equal(await page.locator('#output-plot').getAttribute('aria-label'),'Output spectrum');
+      await page.locator('#reference-stop').click();
+      const tracks=process.argv.slice(process.argv.indexOf('--reference-tracks')+1);
+      if (tracks.length) {
+        await page.waitForTimeout(120);
+        await page.locator('#reference-files').setInputFiles(tracks);
+        await page.locator('#reference-play').click();
+        await page.waitForFunction(()=>document.querySelector('#reference-status').textContent==='Playing');
+        await audible();await page.locator('#reference-stop').click();
+      }
+      assert.deepEqual(errors,[]);console.log('Reference playback reaches the shared output analyser.');return;
+    }
     if (process.argv.includes('--master-volume')) {
       for (const width of [390,768,1280]) {
         await page.setViewportSize({width,height:800});
@@ -1118,6 +1149,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.waitForFunction(()=>document.querySelector('#envelope-stage').textContent==='sustain');
     assert.equal(await page.locator('#envelope-meter').evaluate(m=>m.value),164);
     await page.locator('#wave').scrollIntoViewIfNeeded();
+    await page.locator('#wave').scrollIntoViewIfNeeded();
     const waveBox=await page.locator('#wave').boundingBox();
     const waveY=waveBox.y+waveBox.height/2;
     await page.mouse.move(waveBox.x+waveBox.width-2,waveY);
@@ -1266,6 +1298,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.locator('#wave-triangle').click();
     assert.notEqual(await drawing(),stairs);
     assert.ok(await page.locator('#wave-playing').isVisible());
+    await waveCanvas.scrollIntoViewIfNeeded();
     const bounds=await waveCanvas.boundingBox();
     await page.mouse.move(bounds.x+1,bounds.y+1);
     await page.mouse.down();
@@ -1375,6 +1408,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.locator('#split-ranges button').nth(0).click();
     await page.locator('#split-sound').selectOption('demo-loop-bass.wav.json');
     await page.locator('#split-ranges button').nth(1).click();
+    await page.locator('#split-wave').scrollIntoViewIfNeeded();
     const splitCanvas=await page.locator('#split-wave').boundingBox();
     await page.mouse.move(splitCanvas.x+1,splitCanvas.y+2);
     await page.mouse.down();
@@ -1987,6 +2021,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     assert.ok(await page.locator('#playhead').isHidden());
     await page.keyboard.down('s');
     await page.locator('#playhead').waitFor({state:'visible'});
+    await page.locator('#wave').scrollIntoViewIfNeeded();
     await page.locator('#wave').scrollIntoViewIfNeeded();
     const drumWave=await page.locator('#wave').boundingBox();
     const sampleCount=Number(await page.locator('#end').getAttribute('max'));

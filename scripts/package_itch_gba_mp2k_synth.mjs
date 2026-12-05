@@ -15,6 +15,12 @@ const tmp=await mkdtemp(join(release,'.mp2k-'));
 const web=join(tmp,'web');
 const app='synth-gba-mp2k';
 const shared=new Set([
+  'js/gameboyapu.js','js/gameboyapuaudioengine.js','js/gameboysynth.js','js/opn_fm_vgm.js',
+  'js/vgm_file.js','js/vgmplayer.js','js/ym2612vgm.js','synth-dmg/channel_bank.js','synth-dmg/code_live.js',
+  'synth-dmg/code_parameter_edit.js','synth-dmg/preset.js','synth-dmg/song_interaction.js',
+  'synth-dmg/song_preview.js','synth-dmg/song_state.js','synth-nitro-ds/2sf_source.js',
+  'synth-nitro-ds/nds-skyemu-wasm.js','synth-scsp/ssf_source.js','synth/synth_output_visualizer.js',
+  'vgm_analyzer/gsf/renderer.js','vgm_analyzer/gsf/worker.js',
   'synth/synth_keyboard.js','synth/synth_monaco_editor.js','js/soundchip_pitch.js','js/megasynth-fm-presets.js',
   'playground/playground_cassette.js','playground/playground_monaco.js','playground/playground_monaco_completion.js',
   'playground/playground_monaco_definitions.js','playground/playground_declarations.js','playground/vendor/fflate.js'
@@ -25,14 +31,17 @@ async function copy(source,destination) {
 }
 try {
   const entries=['browser','worklet'].map(name=>'docs/'+app+'/'+name+'.mjs');
-  const {modules}=await copyReadableModules({root,stage:web,entries,factories:[]});
+  entries.push('docs/vgm_analyzer/gsf/worker.js');
+  const {modules}=await copyReadableModules({root,stage:web,entries,factories:['docs/generated/gameboy_apu_wasm.js']});
   for (const {path} of modules) {
     if (!/^synth-gba-mp2k\/(?:browser|worklet|instrument|pcm-[a-z-]+)\.mjs$/.test(path) && !shared.has(path))
       throw Error('Review new browser dependency and its license: '+path);
   }
-  for (const name of [app+'/index.html',app+'/icon.webp',app+'/synth.css',
+  for (const name of [app+'/index.html',app+'/icon.webp',app+'/synth.css','generated/gameboy_apu_wasm.js','generated/gameboy_apu_wasm.wasm',
+    'vgm_analyzer/gsf/skyemu-gsf.wasm','vgm_analyzer/gsf/NOTICES.txt',
     'playground/tetorica-playground-globals.d.ts','playground/vendor/fflate-LICENSE'])
     await copy('docs/'+name,name);
+  await copy('third_party/tetorica-soundchip-native/vendor/mame-gameboy/LICENSE','licenses/gameboy-LICENSE');
   await copy('LICENSE','LICENSE');
   await copy('tetorica-gba-mp2k-synth/DISTRIBUTION.md','README.md');
   await writeFile(join(web,'index.html'),`<!doctype html>

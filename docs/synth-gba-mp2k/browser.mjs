@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {setupReferencePlayer} from './pcm-reference.mjs';
+import {createSynthOutputVisualizer} from '../synth/synth_output_visualizer.js';
 import {createFretboardState,createFretboardLayout,setInstrument,setFretPosition,setStringWindowIndex,renderFretboardControls,buildKeyboard} from '../synth/synth_keyboard.js';
 import {setupWaveEditor} from './pcm-wave-editor.mjs';
 import {waveShapes,validWave,waveAdsr,waveVolumeCode} from './pcm-wave.mjs';
@@ -680,6 +682,32 @@ voiceSetting.onchange=()=>{
 };
 voiceSetting.onchange();
 let audio, ready, mixGain, masterGain;
+const resetReference=setupReferencePlayer(async()=>{
+  await startAudio();
+  return {context:audio,output:mixGain};
+});
+const scope=createSynthOutputVisualizer({waveformMinRange:.0625});
+const plot=el('output-plot'),plotContext=plot.getContext('2d');
+let scopeMode='waveform',scopeTimer;
+function drawOutput() {
+  clearTimeout(scopeTimer);
+  if (document.hidden || !plot.clientWidth || !el('output-panel').open) return;
+  const w=plot.clientWidth,h=plot.clientHeight,scale=devicePixelRatio || 1;
+  if (plot.width!==Math.round(w*scale) || plot.height!==Math.round(h*scale)) {
+    plot.width=Math.round(w*scale);plot.height=Math.round(h*scale);
+  }
+  plotContext.setTransform(scale,0,0,scale,0,0);
+  scope.draw({width:w,height:h},plotContext,scopeMode);
+  if (audio?.state==='running') scopeTimer=setTimeout(drawOutput,50);
+}
+for (const mode of ['waveform','spectrum']) el(mode).onclick=()=>{
+  scopeMode=mode;
+  for (const button of ['waveform','spectrum']) el(button).setAttribute('aria-pressed',button===mode);
+  plot.setAttribute('aria-label','Output '+mode);drawOutput();
+};
+new ResizeObserver(drawOutput).observe(plot);
+el('output-panel').ontoggle=drawOutput;
+document.addEventListener('visibilitychange',drawOutput);
 function volumeControl(name,getGain) {
   const input=el(name+'-volume');
   input.oninput=()=>{
@@ -750,6 +778,7 @@ async function startAudio() {
     masterGain=audio.createGain();
     masterGain.gain.value=el('master-volume').valueAsNumber/100;
     node.connect(mixGain).connect(masterGain).connect(audio.destination);
+    scope.connect(audio,[masterGain]);audio.onstatechange=drawOutput;drawOutput();
     return node;
   }).catch(error=>{ready=null; throw error;});
   const [node] = await Promise.all([ready,resumed,files.ready]);
@@ -1218,6 +1247,7 @@ async function setupCassette() {
       rate:rateSetting.value,voices:voiceSetting.value,keyboard:el('key-base').value,programs,assignments,selectedTrack,followedTrack};
   };
   function apply(project) {
+    resetReference();scope.disconnect();clearTimeout(scopeTimer);
     stop();
     activeSong?.stop();
     for (const token of [...held.keys()]) lift(token);
