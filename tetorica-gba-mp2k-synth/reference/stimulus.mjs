@@ -55,7 +55,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const waveMode=/^wave-(switch|repeat|duet|env-([0-7])-([0-7])-(1[0-5]|[0-9])-([0-7])-(short|long|again)(-marker)?)$/.exec(mode);
   const square=/^square[12]-([0-9]{1,3})-([0-3])(?:-(first|second|together|switch|duet)|-env-([0-7])-([0-7])-(1[0-5]|[0-9])-([0-7])-(short|long|again)|-sweep-([0-9]{1,3})(?:-(bend|lfo))?)?$/.exec(mode);
   const tremolo=/^tremolo-(0|1)-(0|16)-(0|64)-(95|127)-(17|64|127)$/.exec(mode);
-  const lfo=/^lfo-(0|8|16)-(0|4|8)-(0|1|4)(?:-(gap|overlap|repeat|controls))?$/.exec(mode);
+  const lfo=/^lfo-(0|8|16)-(0|4|8)-(0|1|4)(?:-(gap|overlap|repeat|controls|write-(0|1|4|12)-(held|overlap)))?$/.exec(mode);
   const lookup=/^lookup-(35|36|37|72|79|80|81)-(2|6|12)(-control)?$/.exec(mode);
   const extraSweep=(second || ace) && /^sweep-(?:up-)?\d+(?:-\d+)?$/.test(mode);
   if ((hash!==titleHash && !(second && (waveMode || noise || balance)) && !extraSweep && !(second && (shortLoop || lookup)) && !(second && mode==='tail-48-24')) || ![1,2,3].includes(voices))
@@ -132,6 +132,10 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   if (lfo) {
     const [speed,depth,delay]=lfo.slice(1).map(Number);
     const notes=[0xcf,inputKey,127];
+    if (lfo[5]!==undefined) {
+      notes.push(0x87,0xc3,Number(lfo[5])); // Update 7.
+      if (lfo[6]==='overlap') notes.push(0x86,0xcf,64,127); // Update 13.
+    }
     if (lfo[4]==='gap') notes.push(0x84,0xce,inputKey,0x89,0xcf,inputKey,127);
     if (lfo[4]==='overlap') notes.push(0x8d,0xcf,64,127);
     if (lfo[4]==='controls') notes.push(0x87,0xc2,0,0x88,0xc2,speed,0x87,0xc4,0,0x88,0xc4,depth);

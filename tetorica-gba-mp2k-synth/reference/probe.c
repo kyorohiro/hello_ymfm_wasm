@@ -9,7 +9,7 @@ static uint32_t sample_address;
 static int trace_cursor, trace_lookup;
 static void record_lookup(uint32_t address,uint32_t value,unsigned width);
 static void record_pitch_write(uint32_t address,uint32_t value);
-static int trace_voice, trace_pitch;
+static int trace_voice, trace_pitch, trace_phase;
 static int trace_slots, trace_players;
 static unsigned info_offset=0x54a0, track_offset=8;
 static unsigned note_priorities[32], note_count;
@@ -171,6 +171,12 @@ static void observe_voice(uint64_t clock) {
     if (memcmp(info, "Smsh", 4)) return;
     const uint8_t *ch = info + 80;
     if (trace_pitch) {
+        if (trace_phase) {
+            static int last_phase=-1;
+            unsigned phase=gba.mem.wram1[track_offset+26];
+            if (phase!=last_phase) fprintf(stdout,"%llu,L,%u\n",(unsigned long long)clock,phase);
+            last_phase=phase;
+        }
         static uint32_t last;
         uint32_t hz;
         memcpy(&hz,ch+32,sizeof hz);
@@ -334,7 +340,8 @@ int main(int argc, char **argv) {
         trace_slots=1;
     } else if (argc != 2 && argc != 3) return 1;
     live_reverb = argc == 3 && strcmp(argv[2], "live-reverb") == 0;
-    trace_pitch = trace_cursor || (argc==3 && strcmp(argv[2],"pitch")==0);
+    trace_phase = argc==3 && strcmp(argv[2],"pitch-phase")==0;
+    trace_pitch = trace_phase || trace_cursor || (argc==3 && strcmp(argv[2],"pitch")==0);
     trace_voice = trace_pitch || tail_volume >= 0 || live_reverb || trace_slots || master >= 0 || (argc == 3 && strcmp(argv[2], "voice") == 0);
     char *end;
     long blocks = strtol(argv[1], &end, 10);

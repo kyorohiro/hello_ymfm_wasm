@@ -42,6 +42,7 @@ if (trioPriority) {
   args.push('psg-gain'+mode.split('-')[4],'players');
 } else if (mode?.startsWith('players-')) args.push('players');
 if (hash===guiltyHash && /^short-loop-3-(72|79)-/.test(mode)) args.push('cursor',String(0x08000000+rom.length+112));
+else if (mode?.startsWith('lfo-') && mode.includes('-write-')) args.push('pitch-phase');
 else if (mode?.startsWith('short-loop-') || mode?.includes('key-') || mode?.startsWith('lfo-') || mode?.startsWith('sweep-')) args.push('pitch');
 const allocation = /^alloc4?-(.+)$/.exec(mode);
 if (mode === 'alloc4-per-note') args.push('note-slots',...allocationEvents('per-note',4).map(e=>String(e.priority)));

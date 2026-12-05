@@ -43,37 +43,44 @@ for (const speed of [0,8,16]) for (const depth of [0,4,8]) for (const delay of [
 }
 console.log('27 held-note LFO conditions: 64 pitch updates each and '+compared+' FIFO bytes match.');
 
-let pairBytes=0;
-for (const shape of ['gap','overlap','repeat']) for (const speed of [8,16]) for (const delay of [0,1,4]) {
-  const mode='lfo-'+[speed,8,delay,shape].join('-');
+function compareNoteSequence(mode,speed,shape,checkPhase=false) {
+  let bytes=0;
   const t=captureTrace(archive,'01b Title.minigsf',1,mode,36);
   const chip=makeInstrument(speed,8);
   const slotHz=Array(chip.slots.length).fill(0);
+  const frameOf=clock=>Math.round((clock-t.pitchClocks[0])/280896);
+  const phases=new Map(t.phaseChanges.map(e=>[frameOf(e.clock),e.phase]));
   let cursor=0;
   for (let frame=0;frame<frames;frame++) {
     if (frame===0) chip.noteOn(1,0,60,8,127);
     if (shape==='gap' && frame===4) chip.noteOff(1);
-    if (frame===13) {
+    if (frame===13 && shape!=='held') {
       if (shape==='repeat') chip.noteOff(1);
       chip.noteOn(2,0,shape==='overlap' ? 64 : 60,8,127);
     }
     const right=new Int8Array(frameLength),left=new Int8Array(frameLength);
     chip.render(right,left);
+    if (checkPhase) assert.equal(phases.get(frame),chip.pitchLfo[0].phase,mode+' phase update '+frame);
     const start=firstSample+frame*frameLength;
     for (const [side,out] of [['A',right],['B',left]]) {
       const expected=Int8Array.from(t[side].slice(start,start+frameLength),e=>e.value);
       assert.deepEqual(out,expected,mode+' FIFO '+side+' update '+frame);
-      pairBytes+=out.length;
+      bytes+=out.length;
     }
     while (cursor<t.slotPitch.length) {
       const event=t.slotPitch[cursor];
-      if (Math.round((event.clock-t.pitchClocks[0])/280896)>frame) break;
+      if (frameOf(event.clock)>frame) break;
       slotHz[event.slot]=event.hz;
       cursor++;
     }
     assert.deepEqual(chip.slots.map(v=>v ? keyFrequency(v.rate,v.playKey+(v.pitchOffset ?? 0),v.root) : 0),
       slotHz,mode+' slot pitch update '+frame);
   }
+  return bytes;
+}
+let pairBytes=0;
+for (const shape of ['gap','overlap','repeat']) for (const speed of [8,16]) for (const delay of [0,1,4]) {
+  pairBytes+=compareNoteSequence('lfo-'+[speed,8,delay,shape].join('-'),speed,shape);
 }
 console.log('18 repeated and overlapping note conditions: slot frequencies and '+pairBytes+' FIFO bytes match.');
 
@@ -91,3 +98,12 @@ for (let f=0;f<frames;f++) {
     assert.deepEqual(actual,Int8Array.from(held[side].slice(start,start+frameLength),e=>e.value),'live LFO '+side+' frame '+f);
 }
 console.log('Held PCM speed freeze/resume and depth reset match both FIFOs.');
+
+let liveDelayBytes=0;
+for (const speed of [8,16]) for (const shape of ['held','overlap']) {
+  for (const delay of [0,1,4,12]) {
+    const mode='lfo-'+speed+'-8-0-write-'+delay+'-'+shape;
+    liveDelayBytes+=compareNoteSequence(mode,speed,shape,true);
+  }
+}
+console.log('16 mid-note delay conditions: track phase, slot frequencies and '+liveDelayBytes+' FIFO bytes match.');
