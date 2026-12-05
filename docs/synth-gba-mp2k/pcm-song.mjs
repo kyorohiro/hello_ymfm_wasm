@@ -171,8 +171,14 @@ function compileArrangement(song,length,monitor) {
   for (const [name,pattern] of Object.entries(patterns)) {
     if (!pattern || !Array.isArray(pattern.tracks)) throw Error('Invalid pattern '+name);
     const timing={times:[]};
-    const phrase=compileTracks({version:1,ppq,bpm:song.bpm,tracks:pattern.tracks,
-      tempos:pattern.tempos,endTick:pattern.endTick},length,timing,monitor);
+    let phrase;
+    try {
+      phrase=compileTracks({version:1,ppq,bpm:song.bpm,tracks:pattern.tracks,
+        tempos:pattern.tempos,endTick:pattern.endTick},length,timing,monitor);
+    } catch(error) {
+      const Type=error instanceof RangeError ? RangeError : error instanceof TypeError ? TypeError : Error;
+      throw new Type('Pattern '+name+': '+error.message,{cause:error});
+    }
     const duration=timing.times.pop();
     phrases.set(name,{events:phrase.events,times:timing.times,duration});
   }

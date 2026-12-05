@@ -52,12 +52,13 @@ interface Mp2k {
   setPcmMaster(value:number):void;
   setReverb(depth:number):void;
   setVoiceLimit(count:1|2|3|4|5|6|7|8|9|10|11|12):void;
-  /** Schedule notes at ascending MP2K update frames. Inspected events report their voice. */
   readSong(path:string):Mp2kSong;
+  /** Validate the score and convert musical ticks to sound updates. */
   compileSong(song:Mp2kSong):{events:Mp2kEvent[];endFrame:number;loop?:{index:number;duration:bigint;denominator:bigint;times:bigint[]}};
   playEffect(song:Mp2kSong):Promise<{frame:number;voice:number}[]>; stopEffect():void;
   stopSong():void; pauseSong():void; resumeSong():void; replaySong():void; seekSong(update:number):void;
   playSong(song:Mp2kSong):Promise<{frame:number;voice:number}[]>;
+  /** Schedule ascending sound updates starting at zero. Inspected events report their voice. */
   scheduleNotes(events:Mp2kEvent[],endFrame?:number):Promise<{frame:number;voice:number}[]>;
 }
 `;

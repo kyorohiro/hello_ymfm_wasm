@@ -67,6 +67,31 @@ async function main() {
         await page.locator('#mp2k-tabs [data-panel='+name+']').click();
       } else await page.locator('button[data-panel='+name+']:visible').click();
     };
+    async function checkCompiledScore() {
+      await tab('code');
+      const errorsByEvent=await page.evaluate(async()=>{
+        const chip=await useSoundChip('mp2k');
+        const start={frame:0,track:CH1,note:'C4'};
+        const messages=[];
+        for (const bad of [null,{frame:2,track:CH3,note:'H4'},
+          {frame:2,track:CH3,note:'E4',bank:127,program:127}]) {
+          try {await chip.scheduleNotes([start,bad]);}
+          catch(error) {messages.push(error.message);}
+        }
+        return messages;
+      });
+      assert.match(errorsByEvent[0],/Scheduled event 1: Expected an event object/);
+      assert.match(errorsByEvent[1],/event 1 · CH3 · update 2.*MIDI key/);
+      assert.match(errorsByEvent[2],/event 1 · CH3 · update 2.*Empty voice program 127\/127/);
+      await page.locator('#example').selectOption('scheduled-echo');
+      await page.locator('#run').click();
+      await page.waitForFunction(()=>window.pcmVoices?.some(([,key])=>key===60));
+      await page.waitForFunction(()=>window.squareChannels?.[2]?.key===67);
+      await page.waitForFunction(()=>document.querySelector('#status').textContent==='Done');
+      assert.deepEqual(errors,[]);
+      console.log('Compiled Reed and Square 2 phrase plays after malformed batches are rejected with event locations.');
+    }
+    if (process.argv.includes('--compiled-score')) {await checkCompiledScore();return;}
     async function checkSongFiles() {
       await page.locator('#song-files button').first().click();
       assert.ok(await page.locator('#sequencer-panel').isVisible());
@@ -262,6 +287,7 @@ async function main() {
     await page.locator('#synth-preset').selectOption({label:'Reed'});
     await page.locator('#tracks').getByRole('button',{name:'AUTO',exact:true}).click();
     await tab('code');
+    await checkCompiledScore();
     await page.locator('#example').selectOption('tempo-duet');
     await page.locator('#run').click();
     await page.waitForFunction(()=>window.pcmVoices?.some(([,key])=>key===48));

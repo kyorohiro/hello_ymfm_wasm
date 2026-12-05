@@ -686,7 +686,9 @@ function client(node,audition=false,family,effect=false) {
     const sequence=++serial, held=new Map();
     let previous=-1;
     const sounds=new Map(),noteIds=new Map();
-    const batch=events.map(({frame,track,bpm,voice,note,bank,program,noteId,control,value,off=false,inspect=false,priority=8,velocity=100})=>{
+    function prepareEvent(event) {
+      if (!event || typeof event!=='object') throw Error('Expected an event object');
+      const {frame,track,bpm,voice,note,bank,program,noteId,control,value,off=false,inspect=false,priority=8,velocity=100}=event;
       if (!Number.isSafeInteger(frame)||frame<0||frame<previous) throw Error('Expected ascending update numbers');
       if (song && (bpm!==undefined || voice)) {previous=frame;return {frame,track,bpm,voice};}
       if (!Number.isInteger(track)||track<0||track>15||!Number.isInteger(priority)||priority<0||priority>255||
@@ -725,6 +727,15 @@ function client(node,audition=false,family,effect=false) {
         if (!sounds.has(sound)) sounds.set(sound,assignmentSample(programAt(bank,program)));
       }
       return {frame,track,key,id,off,inspect,priority,velocity,sound};
+    }
+    const batch=Array.from(events,(event,index)=>{
+      try {return prepareEvent(event);}
+      catch(error) {
+        const track=Number.isInteger(event?.track) ? ' · CH'+(event.track+1) : '';
+        const frame=Number.isSafeInteger(event?.frame) ? ' · update '+event.frame : '';
+        const Type=error instanceof RangeError ? RangeError : Error;
+        throw new Type('Scheduled event '+index+track+frame+': '+error.message,{cause:error});
+      }
     });
     if (endFrame!==undefined && (!Number.isSafeInteger(endFrame) || endFrame<Math.max(0,previous))) throw RangeError('Invalid sequence end frame');
     return new Promise((resolve,reject)=>{

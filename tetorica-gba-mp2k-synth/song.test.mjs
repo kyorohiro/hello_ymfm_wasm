@@ -342,3 +342,10 @@ test('transport markers follow tempo and program changes without moving musical 
   assert.equal(tracked.events.find(e=>e.bpm===73).frame,plain.events[0].frame);
   assert.equal(tracked.loop.times.length,tracked.events.length);
 });
+
+test('invalid pattern note identifies pattern, track, note and field',()=>{
+  const song={version:1,patterns:{
+    verse:{tracks:[track(0,[]),track(5,[note(0,1),note(4,0)])]}
+  },order:[{call:'verse'}]};
+  assert.throws(()=>compileSong(song),/Pattern verse: Invalid track 1 note 1 duration/);
+});

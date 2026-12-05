@@ -1226,3 +1226,9 @@ Sequencer の Track events では、CH と Notes または Controls を選びま
 Sequencer の Arrangement で名前を入力し、New pattern を押すと、元の曲を Main として残し、新しいパターンを Track events で編集できます。新しいパターンには元の CH と音色番号が入り、音符は空です。Add to order で演奏順に追加し、Move up / Move down で隣り合う呼び出しの順を変えます。Set repeat は選択した呼び出しの反復回数です。
 
 Loop from と through は両端の呼び出しを含みます。Set loop でその範囲を繰り返し、Clear loop で後続のステップまで演奏できます。複数のジャンプや前方ジャンプを含む曲は Edit song JSON で制御フローを編集できます。演奏中の変更は次回の Play から反映されます。
+
+### Code で生成した音符を予約する
+
+Files の `/examples/scheduled-echo.js` は、配列から CH1 の旋律を組み立て、その6 tick 後に CH2 の Square 2 で応答します。Code の Run で演奏できます。音名や BPM を変えて試せます。
+
+`compileSong(song)` は曲の構造と値を検証し、音楽上の tick を音源の更新番号に変換します。有限の曲は返り値の `events` と `endFrame` をそのまま `scheduleNotes(events, endFrame)` に渡せます。バンク・プログラムを現在のカセットの音色に解決するのは予約時です。予約に失敗すると、エラーにイベントの配列インデックス（0始まり）と、有効な値が指定されていれば CH（1始まり）と更新番号が出ます。ループや Sequencer のトランスポートを使う曲は `playSong(song)` で演奏します。
