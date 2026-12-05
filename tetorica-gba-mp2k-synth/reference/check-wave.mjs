@@ -128,3 +128,48 @@ for (const [archive,name,table] of [[klonoa,'01b Title.minigsf',0x08117c48],[gui
   assert.match(marker,/,O,0,[1-7]$/m);
   console.log(name+' '+settings.length+' Wave ADSR settings match observed lookup levels.');
 }
+
+// Two drum keys share the physical Wave. Compare both play orders.
+for (const order of ['forward','reverse']) {
+  const mode='kit-wave-'+order;
+  const csv=execFileSync(process.execPath,[capture,klonoa,'01b Title.minigsf','16','1',mode],
+    {encoding:'utf8',stdio:['ignore','pipe','pipe']});
+  const writes=csv.trim().split('\n').map(row=>row.split(',')).filter(r=>r[1]==='W' && +r[0]>500000);
+  const base=Number(writes.find(r=>+r[2]===144)[0]);
+  const update=clock=>Math.round((clock-base)/280896);
+  const loads=[],triggers=new Map(),enable=new Map();
+  let low;
+  for (const [clock,,address,value] of writes) {
+    const f=update(+clock),reg=+address;
+    if (reg>=144) loads.push([f,reg,+value]);
+    if (reg===116) low=+value;
+    if (reg===117 && (+value&128)) triggers.set(f,low+256*(+value&7));
+    if (reg===112) enable.set(f,!!(+value&128));
+  }
+  const chip=new Mp2kInstrument({trackPresetsOnly:true});
+  const keys={};
+  for (const [key,playKey] of [[62,60],[64,67]]) {
+    const points=Array.from(waveShapes.stairs,v=>key===62 ? v : 15-v);
+    keys[key]={playKey,sample:{type:'wave',points,adsr:{attack:0,decay:0,sustain:8,release:0}}};
+  }
+  chip.trackSamples[0]={keys};
+  const [first,second]=order==='forward' ? [62,64] : [64,62];
+  const expectedLoads=[],expectedTriggers=new Map();
+  let enabled=false;
+  for (let f=0;f<=15;f++) {
+    if (f===0 || f===4) chip.noteOn(f+1,0,f===0 ? first : second,8,127);
+    if (f===8 || f===12) chip.releaseNotes(0,0,f===8 ? first : second);
+    chip.advance();
+    const voice=chip.psgVoices[2];
+    enabled=enable.get(f) ?? enabled;
+    assert.equal(!!voice,enabled,mode+' gate '+f);
+    assert.equal(voice?.key,f<4 ? first : f<12 ? second : undefined);
+    if (f===0 || f===4) {
+      expectedTriggers.set(f,2048-Math.round(65536/voice.hz));
+      for (let i=0;i<32;i+=2) expectedLoads.push([f,144+i/2,16*voice.points[i]+voice.points[i+1]]);
+    }
+  }
+  assert.deepEqual(triggers,expectedTriggers);
+  assert.deepEqual(loads,expectedLoads);
+  console.log(mode+': both Wave RAM uploads, trigger periods and input-key releases matched.');
+}

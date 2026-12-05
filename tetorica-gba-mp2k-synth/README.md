@@ -278,6 +278,12 @@ Files で `demo-kit.json` を選ぶと、PC キーボードの A（C4）でキ�
 
 参照試験では同じ7バイトの可変速度ループ波形をドラムテーブルの60・62に配置。両方の子音色の第2バイトを60にすると、どちらを押してもキー60の通常PCMと同じ FIFO 出力になった。62の子だけ67に変えると、62を押した出力は通常PCMのキー67と一致。3条件とも独自音源と各13,056バイトが一致した。JSON は Tetorica の音色参照形式。
 
+### Wave の打音
+
+Files の `demo-wave-kit.json` を選び、Keyboard を C4–C5 にすると、S（D4）は階段波を Play key 60、D（E4）は三角波を Play key 67 で鳴らす。Voice Group の **+ Add key → Wave** で自分のキットにも追加できる。打音を選び、32点の波形をドラッグして描く。矢印キーでも点とレベルを変更できる。Play key と ADSR は打音ごとに設定でき、波形と一緒にカセットに保存される。編集結果は次の押鍵から使う。
+
+同じ Klonoa Title の参照ドライバーで D4 と E4 に順方向・逆方向の階段波を割り当て、4更新間隔で重ねた。両方の押鍵順で、押した更新に該当する16バイトが Wave RAM に入り、その直後に Play key に対応する周期（60 は1547、67 は1713）で再トリガーした。更新8で先に押した入力キーを離しても、後の打音が継続した。更新12で後の入力キーを離すと消音した。検証には Attack 0 / Decay 0 / Sustain 8 / Release 0 を用い、音量を保持した状態でキーオフを区別した。再現は `node reference/check-wave.mjs "<Klonoa ZIP>"`。
+
 ### Square 1 のスイープタム
 
 Files の `demo-tom-kit.json` を選び、Keyboard を C4–C5 にすると、A が PCM キック、S が Square 1 タム、D が Noise スネアになる。Voice Group で「D4 · Square 1」を選ぶと Play key、Duty、Sweep period / Down / Shift を変更できる。ADSR タブの設定も選んだ打音に保存される。自分のキットには **+ Add key → Square 1** で追加する。変更は次の押鍵から使われ、カセットには各打音の設定が入る。

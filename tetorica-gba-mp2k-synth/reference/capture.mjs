@@ -33,7 +33,7 @@ if (mode?.startsWith('psg-priority-')) {
 if (mode?.startsWith('noise-') || mode?.startsWith('kit-noise-')) args.push('noise');
 if (mode?.startsWith('regions-reattack-') && mode.endsWith('-levels')) args.push('wave');
 if (mode==='scan-wave') args.push('scan-wave');
-if (mode?.startsWith('wave-')) args.push('wave');
+if (mode?.startsWith('wave-') || mode?.startsWith('kit-wave-')) args.push('wave');
 if (mode?.startsWith('kit-square1-')) args.push('square1');
 if (/^square[12]-/.test(mode)) args.push(mode.startsWith('square2-') || mode.endsWith('-duet') ? 'square2' : 'square1');
 if (mode?.startsWith('lookup-')) args.push('lookup');

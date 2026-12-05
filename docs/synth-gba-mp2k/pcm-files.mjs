@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {setupWaveEditor} from './pcm-wave-editor.mjs';
-import {demoFiles,squareTom} from './pcm-demo.mjs';
+import {demoFiles,squareTom,waveDrum} from './pcm-demo.mjs';
 import {reedSource} from './instrument.mjs';
 import {decodeWav} from './pcm-wav.mjs';
 
@@ -30,6 +30,14 @@ function resolveSquare(entry) {
   return {type:'square'+square,duty,sweep,adsr:{...adsr}};
 }
 
+function resolveWave(entry) {
+  const adsr=entry.adsr ?? waveAdsr;
+  if (entry.preset!==undefined || entry.noiseWidth!==undefined || entry.square!==undefined ||
+      !validWave(entry.wave) || !validSquareAdsr(adsr))
+    throw Error('Expected 32 Wave levels (0–15) and PSG ADSR');
+  return {type:'wave',points:[...entry.wave],adsr:{...adsr}};
+}
+
 export function resolveSplit(preset,load) {
   if (preset.version!==1 || !Array.isArray(preset.ranges) || !preset.ranges.length) throw Error('Expected split ranges');
   const keys={};
@@ -49,10 +57,7 @@ export function resolveSplit(preset,load) {
     } else if (range.square!==undefined) {
       sample=resolveSquare(range);
     } else if (range.wave!==undefined) {
-      const adsr=range.adsr ?? waveAdsr;
-      if (path!==undefined || !validWave(range.wave) || !validSquareAdsr(adsr))
-        throw Error('Expected 32 Wave levels (0–15) and PSG ADSR');
-      sample={type:'wave',points:[...range.wave],adsr:{...adsr}};
+      sample=resolveWave(range);
     } else {
       if (typeof path!=='string') throw Error('Expected WAV preset path');
       sample={...load(path),drumPan:64};
@@ -152,19 +157,21 @@ export function setupSamples(send,trackIndex) {
       el('split-sweep-shift').value=sweep&7;
     }
   }
-  function kitSquare() {
+  function editableKitPsg() {
     const entry=library.get(name)?.keys?.[kitKey];
-    return entry?.square===1 ? entry : null;
+    return entry?.square===1 || entry?.wave ? entry : null;
   }
   function editMappedPsg(patch) {
-    if (kitSquare()) editKitEntry(patch);
+    if (editableKitPsg()) editKitEntry(patch);
     else editRange(patch);
   }
   function showKitKey(key) {
     kitKey=key;
     const entry=library.get(name)?.keys?.[key];
     el('kit-editor').hidden=!entry;
-    const target=currentRange() ?? kitSquare();
+    const target=currentRange() ?? editableKitPsg();
+    el('split-wave-field').hidden=!target?.wave;
+    if (target?.wave) renderMappedWave();
     showSquareFields(target);
     showEnvelope(target);
     if (!entry) return;
@@ -275,17 +282,17 @@ export function setupSamples(send,trackIndex) {
     const item=library.get(name),range=currentRange();
     if (range) saveSplit({...item,ranges:item.ranges.map(r=>r===range ? {...r,...patch} : r)});
   }
-  const renderSplitWave=setupWaveEditor(el('split-wave'),el('split-wave-point'),{
-    identity:()=>JSON.stringify([trackIndex(),name,rangeIndex]),
-    read:()=>currentRange()?.wave,
-    write:wave=>editRange({wave})
+  const renderMappedWave=setupWaveEditor(el('split-wave'),el('split-wave-point'),{
+    identity:()=>JSON.stringify([trackIndex(),name,rangeIndex,kitKey]),
+    read:()=>(currentRange() ?? editableKitPsg())?.wave,
+    write:wave=>editMappedPsg({wave})
   });
   function psgLabel(range) {
     if (range.noiseWidth) return 'Noise · '+range.noiseWidth+'-bit';
     return range.square ? 'Square '+range.square : 'PSG Wave';
   }
   function currentEnvelope() {
-    const range=currentRange() ?? kitSquare();
+    const range=currentRange() ?? editableKitPsg();
     if (!range) return settings()?.adsr ?? defaultAdsr;
     if (range.square || range.noiseWidth) return range.adsr ?? squareAdsr;
     if (range.wave) return range.adsr ?? waveAdsr;
@@ -298,7 +305,7 @@ export function setupSamples(send,trackIndex) {
     target.hidden=!range;
     el('envelope-meter').parentElement.hidden=!!range;
     if (range) {
-      const label=range===kitSquare() ? note(kitKey)+' · '+psgLabel(range) : psgLabel(range);
+      const label=range===editableKitPsg() ? note(kitKey)+' · '+psgLabel(range) : psgLabel(range);
       target.textContent=range.preset ? 'PCM · '+range.preset+' (shared WAV preset)' : label+' · '+name;
     }
     if (!source && !range) return;
@@ -309,7 +316,7 @@ export function setupSamples(send,trackIndex) {
     }
   }
   function editEnvelope(commit) {
-    const range=currentRange() ?? kitSquare();
+    const range=currentRange() ?? editableKitPsg();
     if (!range) return edit(commit);
     const adsr=Object.fromEntries(Object.entries(controls).map(([field,input])=>[field,input.valueAsNumber]));
     if (!range.preset) {
@@ -400,15 +407,13 @@ export function setupSamples(send,trackIndex) {
       el('split-noise-field').hidden=!range.noiseWidth;
       for (const width of [7,15]) el('split-width-'+width).setAttribute('aria-pressed',String(range.noiseWidth===width));
       select.value=range.noiseWidth ? 'noise' : range.square ? 'square'+range.square : range.wave ? 'wave' : range.preset.replace(/^\//,'');
-      el('split-wave-field').hidden=!range.wave;
-      if (range.wave) renderSplitWave();
       showKitKey(undefined);
       return;
     }
     for (const [key,child] of Object.entries(selectedMapping.keys)) {
       if (list.childNodes.length) list.append(' / ');
       const button=document.createElement('button');
-      button.textContent=note(key)+' · '+(child.sample.wav ?? (child.sample.type==='square1' ? 'Square 1' : 'Noise'));
+      button.textContent=note(key)+' · '+(child.sample.wav ?? (item.keys[key].noiseWidth ? 'Noise' : psgLabel(item.keys[key])));
       button.dataset.key=key;
       button.onclick=()=>showKitKey(key);
       list.append(button);
@@ -489,6 +494,7 @@ export function setupSamples(send,trackIndex) {
     if (kit?.type!=='drum-kit' || !key || Object.hasOwn(kit.keys,key)) return;
     let entry;
     if (el('kit-sound').value==='square1') entry=squareTom();
+    else if (el('kit-sound').value==='wave') entry=waveDrum();
     else if (el('kit-sound').value==='noise') {
       entry={noiseWidth:15,playKey:67,adsr:{attack:0,decay:2,sustain:0,release:1}};
     } else {
@@ -711,7 +717,8 @@ export function setupSamples(send,trackIndex) {
           !Number.isInteger(entry?.playKey) || entry.playKey<0 || entry.playKey>127)
         throw Error('Expected a MIDI key and playKey');
       let sample;
-      if (entry.square!==undefined) {
+      if (entry.wave!==undefined) sample=resolveWave(entry);
+      else if (entry.square!==undefined) {
         if (entry.square!==1) throw Error('Expected Square 1 drum');
         sample=resolveSquare(entry);
       } else if (entry.noiseWidth!==undefined) {

@@ -20,6 +20,10 @@ export function squareTom() {
   return {square:1,playKey:60,duty:2,sweep:0x1b,adsr:{attack:0,decay:2,sustain:0,release:1}};
 }
 
+export function waveDrum(playKey=60,shape=waveShapes.triangle) {
+  return {playKey,wave:[...shape],adsr:{attack:0,decay:1,sustain:0,release:1}};
+}
+
 export function demoFiles() {
   const bass='demo-bass.wav', kick='demo-kick.wav', tick='demo-metal-tick.wav';
   const files=new Map();
@@ -58,6 +62,10 @@ export function demoFiles() {
     60:{preset:'/demo-kick.wav.json',playKey:60},
     62:{noiseWidth:15,playKey:67,adsr:{attack:0,decay:2,sustain:0,release:1}},
     64:{noiseWidth:15,playKey:72,adsr:{attack:0,decay:2,sustain:0,release:1}}
+  }});
+  files.set('demo-wave-kit.json',{version:1,type:'drum-kit',keys:{
+    62:waveDrum(60,waveShapes.stairs),
+    64:waveDrum(67)
   }});
   files.set('demo-tom-kit.json',{version:1,type:'drum-kit',keys:{
     60:{preset:'/demo-kick.wav.json',playKey:60},

@@ -62,7 +62,7 @@
 <button type="button" id="kit-new-cancel">Cancel</button> <button>Create</button>
 </form></dialog><details id="kit-add" hidden><summary>+ Add key</summary>
 <label>Input key <select id="kit-free-key"></select></label>
-<label>Sound <select id="kit-sound"><option value="pcm">PCM</option><option value="noise">Noise</option><option value="square1">Square 1</option></select></label>
+<label>Sound <select id="kit-sound"><option value="pcm">PCM</option><option value="noise">Noise</option><option value="square1">Square 1</option><option value="wave">Wave</option></select></label>
 <button id="kit-add-confirm">Add</button></details><div id="split-editor" hidden><div id="split-ranges" role="group" aria-label="Key ranges"></div>
 <span id="split-boundary">Boundary <button id="split-down" aria-label="Lower split point">−</button> <output id="split-note"></output>
 <button id="split-up" aria-label="Raise split point">+</button></span>
@@ -77,8 +77,7 @@
 <button type="button" id="split-divide-cancel">Cancel</button> <button>Split</button></form></dialog>
 <div><label>Sound <select id="split-sound"></select></label></div>
 <span id="split-noise-field" role="group" aria-label="Split noise width" hidden>Width <button id="split-width-7">7-bit</button> <button id="split-width-15">15-bit</button></span>
-<div id="split-wave-field" hidden><small>Drag to draw · ←/→ point · ↑/↓ level</small> <output id="split-wave-point"></output>
-<canvas id="split-wave" width="640" height="80" tabindex="0" aria-label="Edit split Wave"></canvas></div></div>
+</div>
 <p id="kit-keys" hidden></p><div id="kit-editor" hidden>
 <button id="kit-delete"></button> <span>Play key <button id="kit-key-down" aria-label="Decrease play key">−</button> <output id="kit-play-key"></output> <button id="kit-key-up" aria-label="Increase play key">+</button></span>
 <label id="kit-pcm-field" hidden>WAV preset <select id="kit-wav"></select></label>
@@ -87,6 +86,8 @@
 <span id="split-sweep-field"><label>Sweep period <input id="split-sweep-period" type="number" min="0" max="7"></label>
 <label>Down <input id="split-sweep-down" type="checkbox"></label>
 <label>Shift <input id="split-sweep-shift" type="number" min="0" max="7"></label></span></div>
+<div id="split-wave-field" hidden><small>Drag to draw · ←/→ point · ↑/↓ level</small> <output id="split-wave-point"></output>
+<canvas id="split-wave" width="640" height="80" tabindex="0" aria-label="Edit mapped Wave"></canvas></div>
 <div id="assignments"></div></section>
 <nav id="bottom-tabs" aria-label="Performance"></nav>
 <section id="keyboard-panel"><label>Keyboard range <select id="key-base"><option value="48">C3–C4</option><option selected value="60">C4–C5</option></select></label><div id="keys"></div></section>
