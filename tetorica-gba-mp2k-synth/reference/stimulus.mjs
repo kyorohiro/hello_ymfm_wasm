@@ -41,6 +41,16 @@ function echoSettings(mode) {
   return {depth,pan,amplitude,offset};
 }
 export function stimulus(source, hash, voices, mode = 'fixed') {
+  if (mode==='song-duet' || mode==='song-duet-square') {
+    const rom=stimulus(source,hash,voices,'balance-2-127');
+    // Fixed-rate PCM left of centre, two overlapping bass notes.
+    rom.set([0xbd,0,0xbe,127,0xbf,40,0xcf,48,100,0x84,0xcf,55,80,
+      0x82,0xce,48,0x86,0xce,55,0x90,0xb1],source.length+64);
+    // Square 2 answers, rests, then returns to the octave.
+    rom.set([0xbd,1,0xbe,127,0xbf,127,0xcf,72,127,0x84,0xce,72,
+      0x84,0xcf,67,127,0x87,0xce,67,0x81,0xcf,72,127,0x84,0xce,72,0x88,0xb1],source.length+384);
+    return rom;
+  }
   const tuning=/^transpose-(low|wave|drum|fixed|root)(-regs)?$/.exec(mode);
   if (tuning) {
     // Reuse our split and drum fixtures; append a new track after their sample data.

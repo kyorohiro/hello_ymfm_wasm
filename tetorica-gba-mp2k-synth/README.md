@@ -1176,6 +1176,26 @@ Files の `/examples/bgm-effect.js` を Run すると、100 BPM の PCM ベー�
 
 **検証範囲**　Klonoa Title の2つの参照プレイヤーに自作の音符を渡し、同じ発音要求を AudioWorklet の2つのスケジュールに流した。PCM では空き枠あり・4枠使用中と優先度の組合せ8条件で FIFO A/B の全バイトが一致した（`reference/cross-check.mjs`）。PSG では4音源・96条件で物理枠の所有者、音程、優先度、Release、ルーティングを照合した（`reference/check-psg-priority.mjs`）。プレイヤー間の参照比較は両者の先頭トラックが対象。異なるテンポ、開始時刻のずれ、個別 Stop と BGM Seek 後の効果音の継続は Synth の回帰試験で確認する。
 
+### PCM と Square 2 の短い曲を通して比較
+
+SkyEmu 上の参照ドライバーには自作の2トラックの演奏列、Synth には同じ楽譜を Tetorica の曲形式 v1 で渡した。曲長は28更新。PCM は固定レートの256バイトのランプ波、Pan 40、リリース係数128。Square 2 は Duty 50%、右定位。全体リバーブは0。
+
+| 音源 | キー | 押鍵 → 解放（音源更新） |
+| --- | --- | --- |
+| PCM | 48、55 | 0 → 6、4 → 12 |
+| Square 2 | 72、67、72 | 0 → 4、8 → 15、16 → 20 |
+
+同じ参照イメージと曲を2回実行し、片方で PCM 枠と左右 FIFO、もう片方で Square 2 のレジスター書き込みを採取した。PCM 第1枠の最初の発音を両記録の共通原点とし、280,896 CPU クロックを1更新として書き込み時刻を最も近い更新に割り当てた。Synth 側は `compileSong` の結果を AudioWorklet の Sequencer に渡し、毎更新の物理枠・キー・Release・音量段階と、Square 2 の Duty・周波数・エンベロープ・トリガーから導いたレジスター列を照合した。
+
+| 参照イメージ | サンプル/更新 | 一致したバイト数（FIFO A、B 各々） | PCM 枠の変化 | 一致した Square 2 書き込み |
+| --- | ---: | ---: | ---: | ---: |
+| Klonoa · 01b Title | 224 | 13,472 | 20 | 21 |
+| Guilty Gear X · 01 Soul Dealer | 96 | 5,792 | 20 | 21 |
+
+FIFO は既測の先頭待ち（480／224サンプル）を含む全バイトで一致し、末尾の無音と全発音枠の解放も確認した。Square 2 は書き込み値・順序・更新番号を比較した。更新内の CPU サイクル差、PSG を合成した最終アナログ波形、他の音色やテンポでの挙動はこの試験の対象外。参照版は組み立てた GSF イメージの SHA-256（`reference/stimulus.mjs` の `titleHash` と `guiltyHash`）で識別する。SDK の版番号は未特定。
+
+再現は Synth ディレクトリで `python3 reference/build.py`、続いて `node reference/check-song-duet.mjs "<Klonoa ZIP>" "<Guilty Gear ZIP>"`。参照曲と波形は試験時にメモリー上で用意する。
+
 ### タイと曲末の PCM 出力
 
 SkyEmu 上の元ドライバーには1音を3更新保持して解放する自作の演奏を渡した。Synth では同じキー60の3音符をタイでつなぎ、同じ更新で解放した。固定レートの7バイト波形（ループ開始2）、中央定位、Velocity 127、ADSR 255/255/255/128 を使用。Sequencer の終了後も FIFO の記録を続けた。各試験で発音は1回だった。
