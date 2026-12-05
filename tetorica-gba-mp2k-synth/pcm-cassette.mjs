@@ -20,8 +20,11 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
         !['48','60'].includes(session.keyboard) || [...factoryScripts.keys()].some(k=>typeof session.scripts?.[k]!=='string'))
       throw Error('Invalid MP2K cassette settings or missing script');
     const integer=(v,min,max)=>Number.isInteger(v) && v>=min && v<=max;
+    if ((session.pcmMaster!==undefined && !integer(session.pcmMaster,0,15)) ||
+        (session.reverbDepth!==undefined && !integer(session.reverbDepth,0,127))) throw Error('Invalid PCM sound mode');
     if (session.trackControls!==undefined && (!Array.isArray(session.trackControls) || session.trackControls.length!==16 ||
       session.trackControls.some(c=>!integer(c?.volume,0,127) || !integer(c.pan,0,127) || !integer(c.bend,-64,63) || !integer(c.bendRange,0,127) ||
+        (c.echoLevel!==undefined && !integer(c.echoLevel,0,255)) || (c.echoFrames!==undefined && !integer(c.echoFrames,0,255)) ||
         (c.keyShift!==undefined && !integer(c.keyShift,-128,127)) || (c.tune!==undefined && !integer(c.tune,-64,63)))))
       throw Error('Invalid track controls');
     if ((session.keyVelocity!==undefined && !integer(session.keyVelocity,0,127)) ||

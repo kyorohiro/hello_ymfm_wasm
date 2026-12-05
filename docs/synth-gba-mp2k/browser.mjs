@@ -12,7 +12,7 @@ let audioNode,codeEditor;
 let selectedTrack=-1, followedTrack=0;
 const trackIndex=()=>selectedTrack<0 ? followedTrack : selectedTrack;
 const assignments=Array(16).fill(null);
-const trackDefaults={volume:127,pan:64,bend:0,bendRange:2,keyShift:0,tune:0};
+const trackDefaults={volume:127,pan:64,bend:0,bendRange:2,keyShift:0,tune:0,echoLevel:0,echoFrames:0};
 const trackLimits={volume:[0,127],pan:[0,127],bend:[-64,63],bendRange:[0,127],keyShift:[-128,127],tune:[-64,63]};
 const controls=Array.from({length:16},()=>({...trackDefaults,speed:0,depth:0}));
 const performanceMods=Array(16).fill(0);
@@ -91,7 +91,9 @@ for (const [field,title] of Object.entries({volume:'Volume',pan:'Pan',bend:'Bend
   trackSliders.set(field,{slider,value});
 }
 function showControls(track) {
-  const {bend}=controls[track];
+  const {bend,echoLevel,echoFrames}=controls[track];
+  showSlider('echo-level',echoLevel);
+  showSlider('echo-frames',echoFrames);
   for (const field of ['speed','depth']) {
     el('lfo-'+field).value=controls[track][field];
     el('lfo-'+field).nextElementSibling.value=controls[track][field];
@@ -452,6 +454,8 @@ async function startAudio() {
       indicators[i].dataset.stage=voice?.[1] ?? 'idle';
     });
     audioNode=node;
+    setPcmMaster(el('pcm-master').valueAsNumber);
+    setReverb(el('reverb-depth').valueAsNumber);
     if (captureFifos) node.port.postMessage({type:'monitorFifos',enabled:true});
     assignments.forEach((item,i)=>{
       if (item?.squareDuty!==undefined || item?.wave || item?.noiseWidth) {
@@ -460,6 +464,7 @@ async function startAudio() {
       }
       sendPreset(i);
       sendLfo(i);
+      setPseudoEcho(i,controls[i].echoLevel,controls[i].echoFrames);
       for (const control of trackSliders.keys()) node.port.postMessage({type:'trackControl',track:i,control,value:controls[i][control]});
     });
     inspectTrack();
@@ -483,19 +488,46 @@ function setControl(track,control,value) {
   if (track===trackIndex()) showControls(track);
   audioNode?.port.postMessage({type:'trackControl',track,control,value});
 }
+function showSlider(id,value) {
+  const slider=el(id);
+  slider.value=value;
+  slider.nextElementSibling.value=value;
+}
+function setPcmMaster(value) {
+  if (!Number.isInteger(value) || value<0 || value>15) throw RangeError('Expected PCM master from 0 to 15');
+  showSlider('pcm-master',value);
+  audioNode?.port.postMessage({type:'pcmMaster',value});
+}
+function setReverb(depth) {
+  if (!Number.isInteger(depth) || depth<0 || depth>127) throw RangeError('Expected reverb depth from 0 to 127');
+  showSlider('reverb-depth',depth);
+  audioNode?.port.postMessage({type:'reverb',depth});
+}
+function setPseudoEcho(track,level,frames) {
+  if (!Number.isInteger(track)||track<0||track>15) throw RangeError('Expected CH1 through CH16');
+  if (![level,frames].every(v=>Number.isInteger(v)&&v>=0&&v<=255)) throw RangeError('Expected pseudo echo level and frames from 0 to 255');
+  Object.assign(controls[track],{echoLevel:level,echoFrames:frames});
+  audioNode?.port.postMessage({type:'trackControl',track,control:'pseudoEcho',value:{level,frames}});
+  if (track===trackIndex()) showControls(track);
+}
+el('pcm-master').oninput=e=>setPcmMaster(e.target.valueAsNumber);
+el('reverb-depth').oninput=e=>setReverb(e.target.valueAsNumber);
+for (const field of ['level','frames']) {
+  const slider=el('echo-'+field);
+  let dragTrack;
+  slider.onpointerdown=e=>{dragTrack=trackIndex();slider.setPointerCapture(e.pointerId);};
+  slider.onlostpointercapture=()=>{dragTrack=undefined;showControls(trackIndex());};
+  slider.oninput=()=>{
+    const track=dragTrack ?? trackIndex();
+    const {echoLevel,echoFrames}=controls[track];
+    setPseudoEcho(track,field==='level'?slider.valueAsNumber:echoLevel,field==='frames'?slider.valueAsNumber:echoFrames);
+  };
+}
 function client(node,audition=false,family) {
   const owner=++serial;
   let cancelSchedule;
   return {
-    setReverb(depth) {
-      if (!Number.isInteger(depth)||depth<0||depth>127) throw Error('Expected reverb depth from 0 to 127');
-      node.port.postMessage({type:'reverb',depth});
-    },
-    setPseudoEcho(track,level,frames) {
-      if (!Number.isInteger(track)||track<0||track>15) throw Error('Expected CH1 through CH16');
-      if (![level,frames].every(v=>Number.isInteger(v)&&v>=0&&v<=255)) throw Error('Expected pseudo echo level and frames from 0 to 255');
-      node.port.postMessage({type:'trackControl',track,control:'pseudoEcho',value:{level,frames}});
-    },
+    setPcmMaster,setReverb,setPseudoEcho,
     setPitchLfo,
     setNoise,setWave,
     setSquare1:(track,duty=2,adsr,sweep)=>setSquare(track,duty,false,adsr,sweep,1),
@@ -737,7 +769,7 @@ el('run').onclick=async()=>{
     const node=await startAudio(); check();
     const chip=run.chip=client(node);
     const api={scheduleNotes(events){check();return chip.scheduleNotes(events);},setVoiceLimit(count){check();if(count!==4 && count!==8) throw Error('Expected 4 or 8 voices');voiceSetting.value=String(count);voiceSetting.onchange();},setPseudoEcho(...args){check();chip.setPseudoEcho(...args);},setReverb(...args){check();chip.setReverb(...args);},setBendRange(...args){check();chip.setBendRange(...args);},setPitchBend(...args){check();chip.setPitchBend(...args);},setVolume(...args){check();chip.setVolume(...args);},setPan(...args){check();chip.setPan(...args);},setPreset(...args){check();chip.setPreset(...args);},noteOn(...args){check();return chip.noteOn(...args);},noteOff(...args){check();chip.noteOff(...args);}};
-    for (const method of ['setKeyShift','setTune','setPitchLfo','setSquare1','setSquare2','setWave','setNoise']) api[method]=(...args)=>{check();return chip[method](...args);};
+    for (const method of ['setPcmMaster','setKeyShift','setTune','setPitchLfo','setSquare1','setSquare2','setWave','setNoise']) api[method]=(...args)=>{check();return chip[method](...args);};
     const get=async name=>{check();if(name!=='mp2k')throw Error('Expected mp2k');return api;};
     const sleep=async seconds=>{await new Promise(resolve=>setTimeout(resolve,seconds*1000));check();};
     const AsyncFunction=Object.getPrototypeOf(async()=>{}).constructor;
@@ -778,7 +810,8 @@ async function setupCassette() {
   const snapshot=()=>{
     drafts.set(selectedExample,el('code').value);
     return {scripts:Object.fromEntries([...drafts].map(([id,text])=>[id,files.savedScript(id,text)])),example:selectedExample,selected:files.selected(),reed:files.reedSettings(),
-      trackControls:controls.map(({volume,pan,bend,bendRange,keyShift,tune})=>({volume,pan,bend,bendRange,keyShift,tune})),
+      trackControls:controls.map(({volume,pan,bend,bendRange,keyShift,tune,echoLevel,echoFrames})=>({volume,pan,bend,bendRange,keyShift,tune,echoLevel,echoFrames})),
+      pcmMaster:el('pcm-master').valueAsNumber,reverbDepth:el('reverb-depth').valueAsNumber,
       keyVelocity:el('key-velocity').valueAsNumber,keyPriority:el('key-priority').valueAsNumber,
       pitchLfo:controls.map(({speed,depth})=>({speed,depth})),
       fretboard:{...board,piano,octave},mixVolume:el('mix-volume').valueAsNumber,
@@ -800,6 +833,8 @@ async function setupCassette() {
       const index=psgIndex(item);
       if (index>=0) psgSettings[track][index]=item;
     });
+    setPcmMaster(project.pcmMaster ?? 15);
+    setReverb(project.reverbDepth ?? 64);
     controls.forEach((c,i)=>Object.assign(c,trackDefaults,{speed:0,depth:0},project.trackControls?.[i]));
     el('key-velocity').value=project.keyVelocity ?? 100;el('key-velocity').oninput();
     el('key-priority').value=project.keyPriority ?? 8;el('key-priority').oninput();

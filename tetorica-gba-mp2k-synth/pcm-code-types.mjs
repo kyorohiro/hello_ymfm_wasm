@@ -25,6 +25,7 @@ interface Mp2k {
   setBendRange(track:number,value:number):void;
   setPitchLfo(track:number,speed:number,depth:number):void;
   setPseudoEcho(track:number,level:number,frames:number):void;
+  setPcmMaster(value:number):void;
   setReverb(depth:number):void;
   setVoiceLimit(count:4|8):void;
   /** Schedule notes at ascending MP2K update frames. Inspected events report their voice. */

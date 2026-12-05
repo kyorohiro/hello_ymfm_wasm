@@ -67,6 +67,7 @@ export class Mp2kInstrument {
     this.squareFrame=0;
     this.pitchLfo=Array.from({length:16},()=>({speed:0,depth:0,phase:0,offset:0,running:false}));
     this.remaining = 0;
+    this.pcmMaster = 15;
     this.reverbDepth = 64;
     this.setFrameLength(frameLength);
   }
@@ -278,6 +279,7 @@ export class Mp2kInstrument {
         voice.bend = controls.bend;
         voice.bendRange = controls.bendRange;
       }
+      voice.channel.master=this.pcmMaster;
       voice.channel.advanceFrame(controls);
       if (voice.channel.envelope.stage === 'idle') this.slots[i] = null;
     }

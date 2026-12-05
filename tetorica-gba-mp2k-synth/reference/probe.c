@@ -14,7 +14,7 @@ static int trace_slots, trace_players;
 static unsigned info_offset=0x54a0, track_offset=8;
 static unsigned note_priorities[32], note_count;
 static int allocation_tail;
-static int live_reverb;
+static int live_reverb, live_master;
 static unsigned track_priorities[3];
 static int tail_volume = -1, tail_length;
 static int master = -1;
@@ -197,17 +197,20 @@ static void observe_voice(uint64_t clock) {
         uint8_t *track = gba.mem.wram1 + track_offset;
         if (track[0] == 0x80) { track[30] = ch[0] ? 0 : tail_volume; track[31] = ch[0] ? 0 : tail_length; }
     }
-    if (live_reverb) {
-        // Alter only the shared depth byte, after completed mixer updates.
+    if (live_reverb || live_master) {
+        // Change one shared driver field after completed mixer updates.
         static uint64_t start;
         static unsigned edits;
-        if (!start && ch[9] == 255 && info[5] == 64) start = clock;
+        if (!start && (live_master ? ch[9] == 37 : ch[9] == 255 && info[5] == 64)) start = clock;
         if (!start) return;
         static const unsigned after_frame[] = {6, 7, 12};
         static const uint8_t depths[] = {0, 127, 32};
         if (edits < 3 && clock >= start + after_frame[edits] * 280896u) {
-            info[5] = depths[edits++];
-            fprintf(stdout,"%llu,D,%u,0\n",(unsigned long long)clock,info[5]);
+            static const uint8_t masters[] = {0, 7, 15};
+            const unsigned field = live_master ? 7 : 5;
+            info[field] = live_master ? masters[edits] : depths[edits];
+            edits++;
+            fprintf(stdout,"%llu,D,%u,0\n",(unsigned long long)clock,info[field]);
         }
         return;
     }
@@ -339,10 +342,11 @@ int main(int argc, char **argv) {
         if (!trace_players && sscanf(argv[3],"%u,%u",&track_priorities[0],&track_priorities[1])!=2) return 1;
         trace_slots=1;
     } else if (argc != 2 && argc != 3) return 1;
+    live_master = argc == 3 && strcmp(argv[2], "live-master") == 0;
     live_reverb = argc == 3 && strcmp(argv[2], "live-reverb") == 0;
     trace_phase = argc==3 && strcmp(argv[2],"pitch-phase")==0;
     trace_pitch = trace_phase || trace_cursor || (argc==3 && strcmp(argv[2],"pitch")==0);
-    trace_voice = trace_pitch || tail_volume >= 0 || live_reverb || trace_slots || master >= 0 || (argc == 3 && strcmp(argv[2], "voice") == 0);
+    trace_voice = trace_pitch || tail_volume >= 0 || live_reverb || live_master || trace_slots || master >= 0 || (argc == 3 && strcmp(argv[2], "voice") == 0);
     char *end;
     long blocks = strtol(argv[1], &end, 10);
     if (*end || blocks < 1 || blocks > ((argc==3 && strcmp(argv[2],"scan-song")==0) ? 60000 : 4096)) return 1;

@@ -38,6 +38,9 @@
 <button id="copy-preset-js" hidden>Copy preset JS</button></div>
 <textarea id="preset-js" readonly hidden aria-label="Preset JavaScript to copy" rows="5"></textarea></section>
 <section id="adsr-panel" hidden><h2>Amplitude envelope</h2><p id="wave-envelope-note">Klonoa Wave levels · 2–5 quarter volume · 6–8 half volume · 0–1 and 9–15 silent.</p><div id="square-envelope"><strong id="env-name">Square 1</strong><div id="square-adsr"></div><output id="square-env-state">Idle</output></div><p id="mapped-envelope" hidden>Select a mapped WAV in Files to edit its envelope.</p>
+<fieldset><legend>PCM pseudo echo · next note on this track</legend>
+<label>Level <input id="echo-level" type="range" min="0" max="255" value="0"> <output for="echo-level">0</output></label>
+<label>Frames <input id="echo-frames" type="range" min="0" max="255" value="0"> <output for="echo-frames">0</output></label></fieldset>
 <strong id="split-env-target" hidden></strong><div class="envelope-row"><div id="adsr" aria-label="Amplitude envelope" role="group"></div>
 <div class="envelope-readout"><span id="envelope-stage">idle</span>
 <meter id="envelope-meter" aria-label="Envelope level" min="0" max="255" value="0"></meter>
@@ -96,7 +99,9 @@
 <div id="split-wave-field" hidden><small>Drag to draw · ←/→ point · ↑/↓ level</small> <output id="split-wave-point"></output>
 <canvas id="split-wave" width="640" height="80" tabindex="0" aria-label="Edit mapped Wave"></canvas></div>
 <div id="assignments"></div></section>
-<section id="setting-panel" hidden><label>PCM output rate <select id="output-rate"><option value="176">10.51 kHz</option><option value="224" selected>13.38 kHz</option><option value="352">21.02 kHz</option></select></label> <label>PCM voices <select id="voice-limit"><option>4</option><option selected>8</option></select></label></section>
+<section id="setting-panel" hidden><fieldset><legend>MP2K sound mode · all PCM voices</legend>
+<label>PCM master <input id="pcm-master" type="range" min="0" max="15" value="15"> <output for="pcm-master">15</output></label>
+<label>Reverb depth <input id="reverb-depth" type="range" min="0" max="127" value="64"> <output for="reverb-depth">64</output></label></fieldset><label>PCM output rate <select id="output-rate"><option value="176">10.51 kHz</option><option value="224" selected>13.38 kHz</option><option value="352">21.02 kHz</option></select></label> <label>PCM voices <select id="voice-limit"><option>4</option><option selected>8</option></select></label></section>
 <section id="mixer-panel" hidden><label>MP2K volume <input id="mix-volume" type="range" min="0" max="480" value="100"><output id="mix-value">100%</output></label></section>
 <section id="dmgapu-panel" aria-label="DMG APU" hidden>
 <table id="apu-voices"><thead><tr><th>Voice</th><th>MP2K track</th><th>Note</th><th>Envelope</th><th>Level</th></tr></thead><tbody></tbody></table></section>

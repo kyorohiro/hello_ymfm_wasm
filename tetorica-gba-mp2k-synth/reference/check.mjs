@@ -556,6 +556,30 @@ for (const [mode,depth,pan,amplitude,offset] of [
   console.log(mode+': 68160 FIFO writes match through silence.');
 }
 
+// Measure the PCM master on one continuously sounding note.
+{
+  const fifo=capture(1,'live-master');
+  assert.deepEqual(fifo.depths,[0,7,15]);
+  const chip=new Mp2kInstrument();
+  chip.reverbDepth=0;
+  chip.sample={samples:new Int8Array(257).fill(127),rootKey:60,rate:13379,loop:true,
+    adsr:{attack:37,decay:255,sustain:255,release:128}};
+  chip.noteOn(1,0,60,8,127);
+  const a=new Int8Array(fifo.A.length),b=new Int8Array(a.length);
+  let at=480;
+  for (const [frame,master] of [[6,0],[7,7],[12,15]]) {
+    const end=480+frame*frameLength+1;
+    chip.render(a.subarray(at,end),b.subarray(at,end));
+    chip.pcmMaster=master;
+    at=end;
+  }
+  chip.render(a.subarray(at),b.subarray(at));
+  for (const [side,actual] of [['A',a],['B',b]]) {
+    assert.equal(actual.findIndex((v,i)=>v!==fifo[side][i].value),-1,'live master FIFO '+side);
+  }
+  console.log('Live PCM master: 15 → 0 → 7 → 15 matches both FIFOs.');
+}
+
 // Change the shared depth after renders 6, 7 and 12 of a single impulse.
 {
   const fifo=capture(1,'live-reverb',60);

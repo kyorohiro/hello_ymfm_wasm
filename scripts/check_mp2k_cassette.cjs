@@ -213,7 +213,7 @@ async function main() {
       await page.locator(selector).fill(value);await page.locator(selector).press('Tab');
     }
     const code=`const chip=await useSoundChip('mp2k');
-chip.setReverb(0);chip.setPreset(CH1,'/my-bell.wav.json');chip.setPan(CH1,42);
+chip.setPreset(CH1,'/my-bell.wav.json');chip.setPan(CH1,42);
 await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67},
   {frame:11,track:CH1,note:60,off:true},{frame:18,track:CH1,note:67,off:true}]);`;
     const openCode=()=>page.locator('button[data-panel=code]:visible').click();
@@ -238,6 +238,12 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.locator('#track-bendRange').fill('9');
     await page.locator('#track-keyShift').fill('4');
     await page.locator('#track-tune').fill('-24');
+    await tab('adsr');
+    await page.locator('#echo-level').fill('18');
+    await page.locator('#echo-frames').fill('5');
+    await tab('setting');
+    await page.locator('#pcm-master').fill('9');
+    await page.locator('#reverb-depth').fill('37');
     await tab('keyboard');
     await page.locator('#key-velocity').fill('99');
     await page.locator('#key-priority').fill('7');
@@ -272,6 +278,8 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     assert.equal(await page.locator('#track-bendRange').inputValue(),'9');
     assert.equal(await page.locator('#track-keyShift').inputValue(),'4');
     assert.equal(await page.locator('#track-tune').inputValue(),'-24');
+    for (const [id,value] of Object.entries({'pcm-master':9,'reverb-depth':37,'echo-level':18,'echo-frames':5}))
+      assert.equal(await page.locator('#'+id).inputValue(),String(value));
     assert.equal(await page.locator('#track-pan').inputValue(),'42');
     assert.equal(await page.locator('#key-velocity').inputValue(),'99');
     assert.equal(await page.locator('#key-priority').inputValue(),'7');
@@ -294,6 +302,12 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     assert.deepEqual(restoredWav,wav);
     await openCode();
     const after=await render();assert.deepEqual(after,before);assert.deepEqual(errors,[]);
+    await tab('setting');
+    await page.locator('#pcm-master').fill('15');
+    await page.locator('#reverb-depth').fill('0');
+    await tab('adsr');
+    await page.locator('#echo-level').fill('0');
+    await page.locator('#echo-frames').fill('0');
     await tab('pcm');
     await page.locator('#track-keyShift').fill('0');
     await page.locator('#track-tune').fill('0');
@@ -400,7 +414,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await choose('CH5');assert.equal(await page.locator('#sample-name').textContent(),'demo-loop-bass.wav');
     await choose('AUTO');
     await page.locator('#code').fill(`const p=await useSoundChip("mp2k");
-      p.setPreset(CH7,"/demo-bell.wav.json");p.setPan(CH7,17);p.setKeyShift(CH7,-1);p.setTune(CH7,8);
+      p.setPreset(CH7,"/demo-bell.wav.json");p.setPan(CH7,17);p.setKeyShift(CH7,-1);p.setTune(CH7,8);p.setPseudoEcho(CH7,21,3);p.setPcmMaster(11);p.setReverb(7);
       await p.scheduleNotes([{frame:0,track:CH7,note:60},{frame:20,track:CH7,note:60,off:true}]);`);
     await page.locator('#run').click();
     await page.waitForFunction(()=>document.querySelector('#track-name').textContent==='CH7' &&
@@ -408,6 +422,8 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     assert.equal(await page.locator('#track-pan').inputValue(),'17');
     assert.equal(await page.locator('#track-keyShift').inputValue(),'-1');
     assert.equal(await page.locator('#track-tune').inputValue(),'8');
+    for (const [id,value] of Object.entries({'pcm-master':11,'reverb-depth':7,'echo-level':21,'echo-frames':3}))
+      assert.equal(await page.locator('#'+id).inputValue(),String(value));
     await page.locator('#track-keyShift').fill('0');
     await page.locator('#track-tune').fill('0');
     await page.locator('#code-mode').click();

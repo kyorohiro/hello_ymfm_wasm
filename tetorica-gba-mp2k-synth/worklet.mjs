@@ -43,6 +43,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
         this.chip.setFrameLength(e.length);
         this.phase=Math.floor(this.phase*this.chip.mode.divider/oldDivider);
       }
+      else if (e.type === 'pcmMaster') this.chip.pcmMaster = e.value;
       else if (e.type === 'reverb') this.chip.reverbDepth = e.depth;
       else if (e.type === 'pitchLfo') this.chip.setPitchLfo(e.track,e.speed,e.depth);
       else if (e.type === 'trackControl') this.chip.setTrackControl(e.track,e.control,e.value);

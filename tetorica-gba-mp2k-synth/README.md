@@ -12,7 +12,7 @@ MP2K の PCM 音源を独立に再現するための実験。自作の Reed 音�
 python3 -m http.server 8056 --bind 127.0.0.1 --directory docs
 ```
 
-Files は左、Track と編集画面は右。Synth モードの上段は MP2K / GBA Direct Sound / DMG APU / Mixer / Setting、下段は Keyboard / Code。Code モードでは同じ上段タブの先頭に Code、末尾に Keyboard が並ぶ。GBA Direct Sound は MP2K が FIFO A/B に送る符号付き8ビット PCM を2段の波形で表示する。各波形は直近1,024サンプルで、PSG の合成とブラウザーの出力レート変換の前に採取する。DMG APU は Square 1・Square 2・Wave・Noise の4声について、発音元トラック・音名・エンベロープ段階・レベルを表示する。現在の音色編集は MP2K 内の PCM・PSG・ADSR・LFO・Voice Group を使う。Setting は出力レートと発音枠数、Mixer はブラウザーでの MP2K 出力音量（0〜480%）を扱う。Files の presets/ と MP2K の Preset 欄は同じ音色一覧を使う。カセット内の音色 JSON は presets/、波形は files/。Code は /presets/ 以下を指定でき、従来のパスも使える。PCM・PSG の各タブでは、手弾きにその系統の音色を使う。Code の音色割り当てはそのまま。固定CHではFilesで選んだ音色をそのトラックに割り当て、鍵盤もそこへ送る。AUTOは最初CH1で、直近に発音枠を獲得したトラックへ追従する。キーを離すと、表示中のCHにかかわらず押したときの音がReleaseに入る。CHは論理トラックで、PCM voicesの各枠は同時発音に使われる。Volume・Pan・Bendは表示中のトラックの値。Voice Groupで割り当てと選択したキット・スプリットの内訳を確認できる。カセットには16トラックの音色割り当ても保存する。
+Files は左、Track と編集画面は右。Synth モードの上段は MP2K / GBA Direct Sound / DMG APU / Mixer / Setting、下段は Keyboard / Code。Code モードでは同じ上段タブの先頭に Code、末尾に Keyboard が並ぶ。GBA Direct Sound は MP2K が FIFO A/B に送る符号付き8ビット PCM を2段の波形で表示する。各波形は直近1,024サンプルで、PSG の合成とブラウザーの出力レート変換の前に採取する。DMG APU は Square 1・Square 2・Wave・Noise の4声について、発音元トラック・音名・エンベロープ段階・レベルを表示する。現在の音色編集は MP2K 内の PCM・PSG・ADSR・LFO・Voice Group を使う。Setting は PCM Master・共有 Reverb・出力レート・発音枠数、Mixer はブラウザーでの MP2K 出力音量（0〜480%）を扱う。Files の presets/ と MP2K の Preset 欄は同じ音色一覧を使う。カセット内の音色 JSON は presets/、波形は files/。Code は /presets/ 以下を指定でき、従来のパスも使える。PCM・PSG の各タブでは、手弾きにその系統の音色を使う。Code の音色割り当てはそのまま。固定CHではFilesで選んだ音色をそのトラックに割り当て、鍵盤もそこへ送る。AUTOは最初CH1で、直近に発音枠を獲得したトラックへ追従する。キーを離すと、表示中のCHにかかわらず押したときの音がReleaseに入る。CHは論理トラックで、PCM voicesの各枠は同時発音に使われる。Volume・Pan・Bendは表示中のトラックの値。Voice Groupで割り当てと選択したキット・スプリットの内訳を確認できる。カセットには16トラックの音色割り当ても保存する。
 
 Files の **Auto apply** は初期状態でオン。Code とプリセットファイルの編集を自動保存する。オフでも下書きの音色は鍵盤で試せ、コードは Run で実行できる。下書きのあるファイルには `*` が付き、**Save** と **Discard** は選択中のファイル、**Save all** は全ファイルに適用される。コード編集では Cmd+S / Ctrl+S でも保存できる。下書きはブラウザーに保持される。カセットには保存済みのファイルを書き出すので、下書きも含めたいときは先に Save all を押す。
 
@@ -174,15 +174,22 @@ SkyEmu 上の Klonoa Title（組立 SHA-256 `3c9f37ed7a707c140ad83a69603283d47aa
 
 再現コマンドは `node reference/check-transpose.mjs "<Klonoa GSF ZIP>"`。5条件で FIFO A/B 各10,112バイトを比較し、Wave は音程レジスタ書き込みの時刻と値も照合する。極端な移調での上下限と他のドライバー版での結果は未確認。
 
+### PCM Master・共有 Reverb・疑似エコー
+
+Setting の **PCM master**（0〜15、初期値15）は全 PCM ボイスのエンベロープレベルに掛かる。押鍵中に変えると次のミキサー更新で反映される。整数演算は `(level × (master + 1)) >> 4` なので、0でも強い音は小さく残る。DMG APU の4声はこのゲインを通らない。Mixer の音量は合成後の出力に掛かる。
+
+同じ Setting の **Reverb depth**（0〜127、初期値64）は全 PCM ボイスが共有する残響の深さ。ADSR の **PCM pseudo echo** は選択トラックが次に発音する PCM の余韻を決める。Level（0〜255）は保持するレベル、Frames（0〜255）は音源更新の回数で、どちらも初期値0。保持中に設定を変えても、すでに発音した音はキーオン時の設定でリリースする。
+
+Code では `setPcmMaster(7)`、`setReverb(32)`、`setPseudoEcho(CH2, 48, 24)` で同じ値を操作する。カセットは共有値2個と各トラックの疑似エコー設定を保存する。旧カセットは欠けた項目に初期値を使う。
+
+Klonoa Title の参照イメージで1音を保持し、共有 Master を15から更新6で0、更新7で7、更新12で15へ変更した。SkyEmu の FIFO A/B と Synth の出力は先頭から計13,056バイト一致。共有 Reverb の演奏中変更は計68,160バイトを比較。疑似エコーの参照条件は同文書の実験記録に記載した。再現は `python3 reference/build.py` と `node reference/check.mjs "<Klonoa GSF ZIP>"`。
+
 ## Synth から操作・観察できない MP2K 機能
 
 ブラウザーの鍵盤・各タブを基準にした一覧。Code の作例で鳴らせる項目も、操作や表示に足りない部分を記載した。
 
 | 対象 | 現状 | Synth 側の TODO |
 |---|---|---|
-| 共有 Reverb | setReverb で深さを設定できる | 全 CH 共通の深さを表示・編集する |
-| PCM 疑似エコー | setPseudoEcho でトラックに level / frames を指定できる | 共有リバーブと別に、キーオフ後のレベル・持続更新数を操作する |
-| PCM Master | 内部ゲインに 0〜15 の計算があり通常は15 | ドライバーのマスター値を表示・変更する |
 | LFO Delay / 変調先 | Pitch の Speed / Depth は編集可能。Delay、Volume・Pan 変調は操作できない | 対象ドライバーで効果を観測できる条件を明記する。位相・現在の変調量も未表示 |
 | Voice Group の番号選択 | 音色をパスで割り当て、キットやスプリットを編集できる | バンク内の音色番号とトラックの選択番号を対応づける |
 | 発音枠と優先度 | PCM 枠には入力キー・CH・WAV・段階を表示。PSG に個別の状態表示あり | 実発音キー・速度・優先度・割り当て拒否／奪取を対応づける。PSG 4枠の所有 CH を一覧化する |
