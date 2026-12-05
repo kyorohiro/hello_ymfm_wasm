@@ -267,6 +267,66 @@ async function main() {
       assert.deepEqual(errors,[]);
       console.log('Sequencer and Code follow the same PCM/PSG program, notes, volume and pan. Paused score edits take effect on the next play.');
     }
+    async function checkPatternCassette() {
+      await page.getByLabel('Menu',{exact:true}).click();
+      await page.locator('#new-cassette').click();
+      await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='New cassette.');
+      await page.locator('#auto-apply').check();
+      await page.locator('#song-files button').first().click();
+      const editor=page.locator('#score-json');
+      if (!await editor.isVisible()) await page.locator('#sequencer-panel summary').click();
+      const song={version:1,patterns:{hit:{tracks:[{channel:0,bank:1,program:5,
+        changes:[{tick:0,control:'pan',value:28}],notes:[{tick:0,duration:4,note:'C3'}]}],endTick:10}},
+        order:[{call:'hit',repeat:2}]};
+      await editor.fill(JSON.stringify(song));
+      await page.locator('#score-apply').click();
+      await page.evaluate(async()=>{
+        const chip=await useSoundChip('mp2k');
+        chip.setPreset(CH1,'/demo-loop-bass.wav.json');
+        chip.storeProgram(CH1,1,5);
+      });
+      await tab('code');
+      const source='const chip=await useSoundChip("mp2k");chip.setReverb(0);await chip.playSong(chip.readSong("/songs/first-duet.json"));';
+      await page.locator('#code').fill(source);
+      async function bounce() {
+        await page.evaluate(()=>window.pcm.forEach(side=>side.length=0));
+        await page.locator('#run').click();
+        await page.waitForFunction(()=>document.querySelector('#status').textContent==='Done' &&
+          window.pcm[0].some(Boolean) && window.pcm.every(side=>!side.slice(-1024).some(Boolean)));
+        return page.evaluate(()=>{
+          const [a,b]=window.pcm;
+          const audible=(_,i)=>a[i]!==0 || b[i]!==0;
+          const start=a.findIndex(audible),end=a.findLastIndex(audible)+1;
+          return [a.slice(start,end),b.slice(start,end)];
+        });
+      }
+      const before=await bounce();
+      await page.getByLabel('Menu',{exact:true}).click();
+      const downloading=page.waitForEvent('download');
+      await page.locator('#export-cassette').click();
+      const zip=await fs.readFile(await (await downloading).path());
+      async function upload(buffer) {
+        await page.locator('#cassette-file').setInputFiles({name:'pattern.zip',mimeType:'application/zip',buffer});
+      }
+      const broken=await page.evaluate(async bytes=>{
+        const {loadPlaygroundCassette,createPlaygroundCassetteZip}=await import('../playground/playground_cassette.js');
+        const {metadata,files}=await loadPlaygroundCassette(Uint8Array.from(bytes));
+        const entries=[...files].filter(([path])=>path!=='metadata.json' && !path.startsWith('songs/'))
+          .map(([path,data])=>({path,type:'binary',data}));
+        return [...createPlaygroundCassetteZip(entries,{metadata})];
+      },[...zip]);
+      await upload(Buffer.from(broken));
+      await page.waitForFunction(()=>document.querySelector('#file-status').textContent.includes('Missing selected song: first-duet.json'));
+      assert.deepEqual(JSON.parse(await editor.inputValue()),song);
+      await upload(zip);
+      await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='Cassette imported.');
+      assert.equal(await page.locator('#code').inputValue(),source);
+      assert.deepEqual(JSON.parse(await editor.inputValue()),song);
+      assert.deepEqual(await bounce(),before);
+      assert.deepEqual(errors,[]);
+      console.log('Restored pattern, WAV program and Code reproduce '+before[0].length+' FIFO A/B sample pairs; missing song leaves project intact.');
+    }
+    if (process.argv.includes('--pattern-cassette')) {await checkPatternCassette();return;}
     if (process.argv.includes('--transport-parity')) {await checkTransportParity();return;}
     if (process.argv.includes('--songs')) {await checkSongFiles();return;}
     async function usePiano() {
@@ -1630,7 +1690,8 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:1,track:CH1,note:60
         const {metadata,files}=await loadPlaygroundCassette(Uint8Array.from(bytes));
         const project=metadata.mp2k;
         if (mode==='legacy') {
-          delete project.programs;
+          delete project.programs;delete project.selectedSong;
+          for (const path of files.keys()) if (path.startsWith('songs/')) files.delete(path);
           for (const item of project.assignments) if (item) {delete item.bank;delete item.program;}
         } else project.programs['9/99']={path:'absent.wav'};
         const entries=[...files].filter(([path])=>path!=='metadata.json').map(([path,data])=>({path,type:'binary',data}));
@@ -1650,6 +1711,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:1,track:CH1,note:60
     assert.deepEqual(errors,[]);
     await checkSongFiles();
     await checkTransportParity();
+    await checkPatternCassette();
     console.log('Factory kick / Noise kit plays three keys with PCM and both mapped Noise pitches.');
     console.log('Custom PCM / Wave split plays B3 and C4 independently on one track.');
     console.log('CH5 chord, key-up after track change, scheduled CH7 AUTO follow and workspace tabs pass.');

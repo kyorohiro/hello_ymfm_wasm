@@ -1232,3 +1232,9 @@ Loop from と through は両端の呼び出しを含みます。Set loop でそ�
 Files の `/examples/scheduled-echo.js` は、配列から CH1 の旋律を組み立て、その6 tick 後に CH2 の Square 2 で応答します。Code の Run で演奏できます。音名や BPM を変えて試せます。
 
 `compileSong(song)` は曲の構造と値を検証し、音楽上の tick を音源の更新番号に変換します。有限の曲は返り値の `events` と `endFrame` をそのまま `scheduleNotes(events, endFrame)` に渡せます。バンク・プログラムを現在のカセットの音色に解決するのは予約時です。予約に失敗すると、エラーにイベントの配列インデックス（0始まり）と、有効な値が指定されていれば CH（1始まり）と更新番号が出ます。ループや Sequencer のトランスポートを使う曲は `playSong(song)` で演奏します。
+
+### Sequencer とカセットの回帰試験
+
+- `node scripts/check_mp2k_cassette.cjs --transport-parity` は Files の同じ曲を画面の Play と Code の `playSong` で演奏する。CH1 の Reed（C3、Volume 96、Pan 20）から Square 2（E4、Volume 73、Pan 114）への切替を、トラック表と実際の PCM 枠・PSG レジスター状態で照合する。Pause 中に後半の音量を 38 に編集しても、Resume は 73、次の Play は 38。
+- `node scripts/check_mp2k_cassette.cjs --pattern-cassette` は WAV をバンク 1・プログラム 5 に割り当て、パターンを2回呼ぶ曲を Code で演奏する。ZIP を読み戻して同じ Code を実行し、前後の無音を除く左右 FIFO の符号付き8ビット値を全サンプルで比較する。この条件で 10,960 組が一致。比較対象はブラウザーでの保存前後の PCM 出力。
+- 曲ファイルのない旧形式には初期曲を補う。選択曲を記録したカセットでそのファイルが欠けている場合は、ファイル名を表示してインポートを中止し、開いているプロジェクトを保持する。

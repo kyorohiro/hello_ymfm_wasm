@@ -137,10 +137,10 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
         if (!entries.has(path)) entries.set(path,factory.get(path));
       }
     }
-    if (!songs.size) songs.set(firstSong,firstScore);
+    if (!songs.size && !Object.hasOwn(archive.metadata.mp2k,'selectedSong')) songs.set(firstSong,firstScore);
     const session={...archive.metadata.mp2k,scripts,songs:Object.fromEntries(songs)};
     session.selectedSong??=songs.keys().next().value;
-    if (!songs.has(session.selectedSong)) throw Error('Missing selected song');
+    if (!songs.has(session.selectedSong)) throw Error('Missing selected song: '+session.selectedSong);
     validate(session);
     if (!confirm('Replace this project with the imported cassette?')) return;
     await files.replace(entries,session);apply(session);status.textContent='Cassette imported.';
