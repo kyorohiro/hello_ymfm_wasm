@@ -122,3 +122,63 @@ test('scheduled LFO combines with the wheel and each PCM attack keeps its echo s
   assert.equal(processor.chip.pitchLfo[0].depth,127);
   assert.equal(processor.chip.pitchLfo[1].depth,0);
 });
+
+const motif={endTick:7,tracks:[track(0,[note(0,7)])]};
+const arrange=order=>({version:1,ppq:24,bpm:113,patterns:{motif},order});
+
+test('calls return, repeat exactly and jump over unused phrases without cumulative rounding',()=>{
+  const compiled=compileSong(arrange([{call:'motif',repeat:99},{jump:'coda'},
+    {call:'motif'},{label:'coda'},{call:'motif'},{end:true},{call:'motif'}]));
+  const flat=compileSong({version:1,ppq:24,bpm:113,tracks:[track(0,Array.from({length:100},(_,i)=>note(i*7,7)))]});
+  assert.deepEqual(compiled,flat);
+});
+test('invalid order references and zero-time cycles fail before playback',()=>{
+  for (const [order,reason] of [
+    [[{jump:'missing'}],/jump label/],[[{end:true},{call:'absent'}],/Unknown pattern/],
+    [[{label:'x'},{label:'x'}],/duplicate/],[[{label:'x'},{jump:'x'}],/advance time/],
+    [[{call:'motif',repeat:0}],/repeat/],[[{call:'motif',end:true}],/step/]
+  ]) assert.throws(()=>compileSong(arrange(order)),reason);
+});
+
+test('looped worklet matches 120 written phrases and Stop preserves a separate held note',async()=>{
+  const Processor=await workletClass();
+  const order=[{call:'motif'},{label:'loop'},{call:'motif',repeat:3},{jump:'loop'}];
+  const loop=compileSong(arrange(order));
+  const flat=compileSong(arrange([{call:'motif',repeat:121}]));
+  const setup=score=>{
+    const processor=new Processor();
+    processor.chip.noteOn(9999,1,64,8,100,false,2);
+    processor.startSequence({...score,owner:1,sequence:1,events:score.events.map(e=>({...e,id:e.noteId+1,key:e.note}))});
+    return processor;
+  };
+  const actual=setup(loop),expected=setup(flat);
+  const count=flat.endFrame*actual.chip.frameLength;
+  const render=(p,n)=>{
+    const a=new Int8Array(n),b=new Int8Array(n);
+    p.chip.render(a,b);
+    return [a,b];
+  };
+  const out=render(actual,count);
+  assert.ok(out[0].some(Boolean));
+  assert.deepEqual(out,render(expected,count));
+  assert.ok(actual.sequence);
+  actual.port.onmessage({data:{type:'cancelSchedule',sequence:1}});
+  actual.port.onmessage({data:{type:'releaseNotes',owner:1}});
+  render(actual,224);
+  assert.equal(actual.sequence,null);
+  assert.deepEqual(actual.chip.slots.filter(v=>v && !v.releasing).map(v=>v.owner),[2]);
+});
+
+test('a silent loop remains stoppable and a sub-update cycle is rejected',async()=>{
+  const song={version:1,ppq:24,patterns:{rest:{tracks:[],endTick:24}},
+    order:[{label:'wait'},{call:'rest'},{jump:'wait'}]};
+  const compiled=compileSong(song);
+  assert.deepEqual(compiled.events,[]);
+  const Processor=await workletClass(),processor=new Processor();
+  processor.startSequence({...compiled,owner:1,sequence:3});
+  processor.chip.render(new Int8Array(16000),new Int8Array(16000));
+  assert.equal(processor.sequence.sequence,3);
+  processor.port.onmessage({data:{type:'cancelSchedule',sequence:3}});
+  assert.equal(processor.sequence,null);
+  assert.throws(()=>compileSong({...song,ppq:65535}),/at least one sound update/);
+});

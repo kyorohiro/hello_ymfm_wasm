@@ -644,7 +644,7 @@ for (const field of ['level','frames']) {
 function client(node,audition=false,family) {
   const owner=++serial;
   let cancelSchedule;
-  function scheduleNotes(events,endFrame) {
+  function scheduleNotes(events,endFrame,loop) {
     if (cancelSchedule || !Array.isArray(events) || (!events.length && endFrame===undefined)) throw Error('Expected one note sequence with events or an end frame');
     const sequence=++serial, held=new Map();
     let previous=-1;
@@ -701,7 +701,7 @@ function client(node,audition=false,family) {
         cleanup(); reject(Error('Stopped'));
       };
       node.port.addEventListener('message',receive);
-      node.port.postMessage({type:'schedule',owner,sequence,events:batch,sounds,endFrame});
+      node.port.postMessage({type:'schedule',owner,sequence,events:batch,sounds,endFrame,loop});
     });
   }
   return {
@@ -748,10 +748,10 @@ function client(node,audition=false,family) {
     },
     compileSong:song=>compileSong(song,Number(rateSetting.value)),
     playSong(song) {
-      const {events,endFrame}=compileSong(song,Number(rateSetting.value));
-      return scheduleNotes(events,endFrame);
+      const {events,endFrame,loop}=compileSong(song,Number(rateSetting.value));
+      return scheduleNotes(events,endFrame,loop);
     },
-    scheduleNotes,
+    scheduleNotes:(events,endFrame)=>scheduleNotes(events,endFrame),
     releaseAll() {
       cancelSchedule?.();
       node.port.postMessage({type:'releaseNotes',owner});

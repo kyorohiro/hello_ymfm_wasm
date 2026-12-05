@@ -146,6 +146,14 @@ async function main() {
     await page.waitForFunction(()=>window.squareChannels?.[2]?.key===67);
     await page.waitForFunction(()=>window.squareChannels?.[1]?.key===60);
     await page.waitForFunction(()=>document.querySelector('#status').textContent==='Done');
+    await page.locator('#example').selectOption('pattern-round');
+    await page.locator('#run').click();
+    for (let cycle=0;cycle<2;cycle++) {
+      await page.waitForFunction(()=>window.squareChannels?.[2]?.key===67);
+      await page.waitForFunction(()=>!window.squareChannels?.[2]);
+    }
+    await page.locator('#stop').click();
+    await page.waitForFunction(()=>!window.pcmVoices.length && !window.squareChannels?.[2]);
     await page.locator('#example').selectOption('bass');
     const autoApply=page.locator('#auto-apply');
     assert.ok(await autoApply.isChecked());

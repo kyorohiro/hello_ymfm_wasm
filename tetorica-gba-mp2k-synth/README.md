@@ -1127,6 +1127,35 @@ await mp2k.playSong({
 
 この形式とテンポ規則は Tetorica の演奏用。時間変換は `node --test song.test.mjs` で検証する。120・60 BPM を4,000区間交互に指定した50分の曲で終端と同時刻のイベントを検査し、短い重音は44.1・48・96 kHzの AudioWorklet レンダリングで解放と終端の更新番号を照合する。元の MP2K シーケンサーとのイベント時刻比較は別途行う。
 
+### パターンと演奏順
+
+Files の `/examples/pattern-round.js` を Run すると、イントロを1回鳴らし、ベース2回と Square 2 の返答を繰り返す。Stop で終了する。最後の `{jump:"verse"}` を `{end:true}` に変えると、同じ作例が1周で終わる。
+
+```js
+await mp2k.playSong({
+  version: 1, ppq: 24, bpm: 112,
+  patterns: {
+    answer: {endTick: 24, tracks: [
+      {channel: CH1, program: 2, notes: [{tick: 0, duration: 12, note: "G4"}]}
+    ]}
+  },
+  order: [{call: "answer", repeat: 2}, {end: true}]
+});
+```
+
+各パターンは複数 CH をまとめたフレーズで、先頭を tick 0 として `tracks` と任意の `tempos`・`endTick` を持つ。呼び出しごとに曲の初期 BPM とそのフレーズの Bank・Program・Velocity・Priority から始める。Volume・Pan・LFO など音源側の CH 設定とリリース中の音は引き継ぐ。毎周同じ定位に戻す場合は、フレーズの tick 0 に Pan を指定する。
+
+| order の項目 | 動作 |
+| --- | --- |
+| `{call:"answer", repeat:2}` | フレーズを指定回数演奏して次の項目に戻る。repeat の既定値は1。 |
+| `{label:"verse"}` | ジャンプ先に名前を付ける。 |
+| `{jump:"verse"}` | 名前のある位置に移る。前方へのスキップにも後方への繰り返しにも使える。 |
+| `{end:true}` | 曲を終了する。最後の項目を過ぎても終了する。 |
+
+パターンの終端で最後の音符を解放してから次のフレーズに入る。端数は音源更新に丸める前に加算する。無限ループでは導入とループ1周分だけを準備し、AudioWorklet が以後の周回を演奏する。存在しない参照、重複ラベル、時間が進まない循環は再生前にエラーになる。リアルタイム処理用の上限は、展開後100万イベント、無限ループ1周につき最低1音源更新。有限曲の `compileSong` は従来どおり全イベントを返す。無限曲は導入と1周分の `events`・`endFrame` と繰返し位置・精密時刻の `loop` を返す。繰返しを含めて演奏するには `playSong(song)` を使う。
+
+`node --test song.test.mjs` で、同じフレーズを100回呼ぶ有限曲と全音符を並べた曲の時刻を比較する。無限曲はイントロ後の120フレーズを個別に並べた曲と FIFO A/B の全サンプルを照合し、Stop 後に別の所有者の保持音が残ることを確認する。これは Tetorica の曲形式・演奏順の試験。
+
 ### タイと曲末の PCM 出力
 
 SkyEmu 上の元ドライバーには1音を3更新保持して解放する自作の演奏を渡した。Synth では同じキー60の3音符をタイでつなぎ、同じ更新で解放した。固定レートの7バイト波形（ループ開始2）、中央定位、Velocity 127、ADSR 255/255/255/128 を使用。Sequencer の終了後も FIFO の記録を続けた。各試験で発音は1回だった。

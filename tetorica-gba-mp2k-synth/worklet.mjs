@@ -10,6 +10,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
     this.psg=[new SquareOutput(),new SquareOutput(),new WaveOutput(),new NoiseOutput()].map(output=>({output,states:[]}));
     this.keyboardPresets=Array.from({length:16},()=>({psg:{type:'square1',duty:2}}));
     this.modWheels=new Uint8Array(16);
+    this.loopNoteId=0;
     this.phase = 0;
     this.a = new Int8Array(0);
     this.b = new Int8Array(0);
@@ -116,30 +117,40 @@ class Mp2kProcessor extends AudioWorkletProcessor {
   }
   startSequence(sequence) {
     this.sequence = sequence;
-    let frame = 0, next = 0, first = 0;
-    const results = [];
+    const {events,loop}=sequence;
+    let frame=0,next=0,offset=0n,due=events[0]?.frame;
+    const loopIds=new Map(),results=[],inspections=[];
     this.chip.beforeUpdate = () => {
-      first = next;
-      while (next < sequence.events.length && sequence.events[next].frame === frame) {
-        const e = sequence.events[next++];
+      while (due===frame) {
+        const e=events[next++];
+        let id=e.id;
+        if (offset && id!==undefined) {
+          if (!e.off) loopIds.set(id,--this.loopNoteId);
+          id=loopIds.get(e.id);
+          if (e.off) loopIds.delete(e.id);
+        }
         if (e.control!==undefined) {
           this.applyControl(e.track,e.control,e.value);
           this.port.postMessage({type:'songControl',track:e.track,control:e.control,value:e.value});
-        } else if (e.off && e.id!==undefined) this.chip.noteOff(e.id);
-        else if (e.off) e.release=this.chip.releaseNotes(sequence.owner,e.track,e.key,sequence.sequence);
-        else this.chip.noteOn(e.id,e.track,e.key,e.priority,e.velocity,false,sequence.owner,sequence.sequence,sequence.sounds?.get(e.sound));
+        } else if (e.off && id!==undefined) this.chip.noteOff(id);
+        else if (e.off) {
+          const release=this.chip.releaseNotes(sequence.owner,e.track,e.key,sequence.sequence);
+          if (e.inspect) inspections.push(release);
+        } else this.chip.noteOn(id,e.track,e.key,e.priority,e.velocity,false,sequence.owner,sequence.sequence,sequence.sounds?.get(e.sound));
+        if (e.inspect && id!==undefined) inspections.push({id});
+        if (next===events.length && loop && loop.index<events.length) {
+          next=loop.index;
+          offset+=loop.duration;
+        }
+        due=offset ? Number((loop.times[next-loop.index]+offset+loop.denominator-1n)/loop.denominator) : events[next]?.frame;
       }
     };
     this.chip.afterUpdate = () => {
-      for (let i=first; i<next; i++) {
-        const e = sequence.events[i];
-        if (e.inspect) {
-          const id=e.release ? e.release.id : e.id;
-          results.push({frame,voice:this.chip.slots.findIndex(v=>v && v.id===id)+1});
-        }
-      }
+      for (const {id} of inspections)
+        results.push({frame,voice:this.chip.slots.findIndex(v=>v && v.id===id)+1});
+      inspections.length=0;
       frame++;
-      if (next === sequence.events.length && frame>(sequence.endFrame ?? -1)) {
+      if (!loop && next === sequence.events.length && frame>(sequence.endFrame ?? -1)) {
         this.port.postMessage({sequence:sequence.sequence,results});
         this.endSequence();
       }

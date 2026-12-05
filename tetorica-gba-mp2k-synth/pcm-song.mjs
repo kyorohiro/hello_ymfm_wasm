@@ -37,6 +37,11 @@ export function controlValue(control,value,where) {
 function order(edge) {return edge.off ? 0 : edge.control!==undefined ? 1 : 2;}
 
 export function compileSong(song,length=frameLength) {
+  if (song?.version===1 && song.order!==undefined) return compileArrangement(song,length);
+  return compileTracks(song,length);
+}
+
+function compileTracks(song,length,timing) {
   if (song?.version!==1 || !Array.isArray(song.tracks)) throw Error('Expected version 1 song with tracks');
   if (!outputModes.has(length)) throw RangeError('Unknown PCM output mode');
   const ppq=integer(song.ppq===undefined?24:song.ppq,1,65535,'ticks per quarter');
@@ -122,7 +127,9 @@ export function compileSong(song,length=frameLength) {
     }
     advance(to);
     // First sound update at or after the event. Never feed frame rounding back into the clock.
-    const frame=Number((elapsed*BigInt(clockHz)+denominator-1n)/denominator);
+    const exact=elapsed*BigInt(clockHz);
+    if (timing) timing.times.push(exact);
+    const frame=Number((exact+denominator-1n)/denominator);
     return tick(frame,'compiled update number');
   }
   const events=[];
@@ -141,4 +148,74 @@ export function compileSong(song,length=frameLength) {
     events.push({frame:frameAt(at),...event});
   }
   return {events,endFrame:frameAt(endTick)};
+}
+
+// Each pattern is a complete multi-track phrase. Returning from it resumes the order list.
+function compileArrangement(song,length) {
+  const {patterns,order}=song;
+  if (!patterns || typeof patterns!=='object' || Array.isArray(patterns) || !Array.isArray(order))
+    throw Error('Expected named patterns and an order array');
+  if (song.tracks!==undefined || song.tempos!==undefined || song.endTick!==undefined)
+    throw Error('Place tracks, tempos and endTick inside each pattern');
+  if (!outputModes.has(length)) throw Error('Unknown PCM output mode');
+  const ppq=integer(song.ppq ?? 24,1,65535,'ticks per quarter');
+  const denominator=BigInt(ppq)*1000000n*BigInt(length*outputModes.get(length).divider);
+  const labels=new Map(),visited=new Map(),phrases=new Map();
+  for (const [name,pattern] of Object.entries(patterns)) {
+    if (!pattern || !Array.isArray(pattern.tracks)) throw Error('Invalid pattern '+name);
+    const timing={times:[]};
+    const phrase=compileTracks({version:1,ppq,bpm:song.bpm,tracks:pattern.tracks,
+      tempos:pattern.tempos,endTick:pattern.endTick},length,timing);
+    const duration=timing.times.pop();
+    phrases.set(name,{events:phrase.events,times:timing.times,duration});
+  }
+  for (const [i,step] of order.entries()) {
+    if (!step || typeof step!=='object' ||
+        ['label','call','jump','end'].filter(key=>Object.hasOwn(step,key)).length!==1)
+      throw Error('Invalid order step '+i);
+    if (Object.hasOwn(step,'call')) {
+      if (!phrases.has(step.call)) throw Error('Unknown pattern at step '+i);
+      integer(step.repeat===undefined?1:step.repeat,1,Number.MAX_SAFE_INTEGER,'repeat at step '+i);
+    } else if (step.repeat!==undefined) throw Error('Only a pattern call can repeat at step '+i);
+    if ('label' in step) {
+      if (typeof step.label!=='string' || !step.label || labels.has(step.label)) throw Error('Invalid or duplicate label at step '+i);
+      labels.set(step.label,i);
+    }
+    if ('end' in step && step.end!==true) throw Error('Invalid end at step '+i);
+  }
+  for (const step of order) if ('jump' in step && !labels.has(step.jump)) throw Error('Unknown jump label '+step.jump);
+  const events=[],times=[];
+  let now=0n,nextId=0,pc=0;
+  const frame=time=>tick(Number((time+denominator-1n)/denominator),'arrangement frame');
+  while (pc<order.length) {
+    const previous=visited.get(pc);
+    if (previous) {
+      const duration=now-previous.time;
+      if (!duration) throw Error('Order cycle does not advance time at step '+pc);
+      if (duration<denominator) throw Error('Loop must span at least one sound update');
+      return {events,endFrame:frame(now),loop:{index:previous.index,duration,denominator,times:times.slice(previous.index)}};
+    }
+    visited.set(pc,{index:events.length,time:now});
+    const step=order[pc++];
+    if (step.end) break;
+    if ('jump' in step) {pc=labels.get(step.jump);continue;}
+    if (!('call' in step)) continue;
+    const phrase=phrases.get(step.call),repeat=step.repeat ?? 1;
+    if (phrase.events.length*repeat>1000000-events.length) throw Error('Arrangement exceeds one million scheduled events');
+    if (!phrase.events.length) {now+=phrase.duration*BigInt(repeat);continue;}
+    for (let r=0;r<repeat;r++) {
+      const ids=new Map();
+      for (const [i,event] of phrase.events.entries()) {
+        const at=now+phrase.times[i],copy={...event,frame:frame(at)};
+        if (event.noteId!==undefined) {
+          if (!event.off) ids.set(event.noteId,nextId++);
+          copy.noteId=ids.get(event.noteId);
+        }
+        events.push(copy);
+        times.push(at);
+      }
+      now+=phrase.duration;
+    }
+  }
+  return {events,endFrame:frame(now)};
 }
