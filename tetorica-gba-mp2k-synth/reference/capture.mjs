@@ -21,7 +21,7 @@ console.error(name, 'assembled SHA256', hash);
 const input = voices ? (await import('./stimulus.mjs')).stimulus(rom,hash,Number(voices),mode) : rom;
 const probe = fileURLToPath(new URL('../../build/mp2k-reference/fifo-probe', import.meta.url));
 const args = [blocks];
-if (mode?.startsWith('psg-gain-')) args.push('psg-gain'+mode.split('-')[2]);
+if (/^psg-(gain|bend)-/.test(mode)) args.push('psg-gain'+mode.split('-')[2]);
 if (mode?.startsWith('noise-')) args.push('noise');
 if (mode==='scan-wave') args.push('scan-wave');
 if (mode?.startsWith('wave-')) args.push('wave');

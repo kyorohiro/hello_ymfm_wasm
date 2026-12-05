@@ -13,6 +13,14 @@ export const frameLength = 224;
 export const clockHz = 16777216;
 export const fifoDivider = 1254;
 const psgTypes=['square1','square2','wave','noise'];
+function updatePsgPitch(voice,index,controls) {
+  if (voice.bend===controls.bend && voice.bendRange===controls.bendRange) return;
+  voice.bend=controls.bend;
+  voice.bendRange=controls.bendRange;
+  const pitch=voice.key+voice.bend*voice.bendRange/64;
+  if (index===3) voice.nr43=noiseRegister(Math.floor(pitch),voice.sample.width);
+  else voice.hz=squareFrequency(pitch)/(index===2 ? 2 : 1);
+}
 function updatePsgGain(voice,controls) {
   const {right,left}=pcmVoiceVolumes(controls.volume,controls.pan,voice.velocity);
   voice.peak=(right+left)>>4;
@@ -129,7 +137,7 @@ export class Mp2kInstrument {
         if (indexPsg>=0) {
           const held=this.psgVoices[indexPsg];
           if (held && held.env.stage!=='release' && (held.priority>e.priority || (held.priority===e.priority && held.track<e.track))) continue;
-          const voice={...e,sustainTicks:0,nr43:indexPsg===3 ? noiseRegister(e.key,e.sample.width) : undefined,hz:squareFrequency(e.key)/(indexPsg===2?2:1),points:e.sample.points,sweep:indexPsg===0 ? e.sample.sweep ?? 0 : 0,duty:e.sample.duty};
+          const voice={...e,sustainTicks:0,points:e.sample.points,sweep:indexPsg===0 ? e.sample.sweep ?? 0 : 0,duty:e.sample.duty};
           updatePsgGain(voice,this.trackControls[e.track]);
           voice.env=new SquareEnvelope(e.sample.adsr ?? (indexPsg===2 ? waveAdsr : undefined),voice.peak);
           writePsgLevel(voice);
@@ -193,6 +201,7 @@ export class Mp2kInstrument {
       if (!square) continue;
       const env=square.env;
       const controls=this.trackControls[square.track];
+      updatePsgPitch(square,index,controls);
       const edited=square.volume!==undefined && (square.volume!==controls.volume ||
         square.pan!==controls.pan || square.gainRevision!==controls.gainRevision);
       square.volume=controls.volume;
@@ -266,7 +275,7 @@ export class Mp2kInstrument {
         const states=index===0 ? squareStates : index===1 ? square2States : index===2 ? waveStates : noiseStates;
         if (!states) continue;
         const v=this.psgVoices[index];
-        if (v && (v.output?.trigger!==v.trigger || v.output?.route!==v.route || v.output?.duty!==v.duty || (index===2 && v.output.waveLevel!==v.env.level)))
+        if (v && (v.output?.hz!==v.hz || v.output?.nr43!==v.nr43 || v.output?.trigger!==v.trigger || v.output?.route!==v.route || v.output?.duty!==v.duty || (index===2 && v.output.waveLevel!==v.env.level)))
           v.output={id:v.id,route:v.route,nr43:v.nr43,waveLevel:index===2 ? v.env.level : undefined,points:v.points,sweep:v.sweep,hz:v.hz,duty:v.duty,track:v.track,velocity:v.velocity,register:v.register,trigger:v.trigger};
         states.fill(v?.output,start,start+count);
       }

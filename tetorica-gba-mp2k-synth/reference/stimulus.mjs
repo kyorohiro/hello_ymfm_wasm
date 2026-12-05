@@ -44,6 +44,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const second = hash===guiltyHash;
   const ace=hash===aceHash;
   const shortLoop=/^short-loop-(1|2|3)-(67|72|79)(?:-(512|1024|2048|4096|8192|13379))?$/.exec(mode);
+  const psgBend=/^psg-bend-([1-4])-(\d+)-(\d+)$/.exec(mode);
   const stageGain=/^psg-gain-([1-4])-(attack|decay|release)-(pan|vol)$/.exec(mode);
   const psgGain=/^psg-gain-([1-4])-(pan|vol)-(\d+)-(\d+)-(\d+)(-keys)?$/.exec(mode);
   const noise=/^noise-(\d{1,3})-(0|1)-(short|long|env)$/.exec(mode);
@@ -83,9 +84,9 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const gain = gainSettings(mode);
   const echo = echoSettings(mode === 'live-reverb' ? 'echo-64-64-127' : mode);
   const denseEcho = mode === 'dense-echo';
-  if (!stageGain && !psgGain && !noise && !waveMode && !square && !fixedLoop && !fixedHit && !denseEcho && !echo && !live && !gain && !envelope && !pair && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
+  if (!psgBend && !stageGain && !psgGain && !noise && !waveMode && !square && !fixedLoop && !fixedHit && !denseEcho && !echo && !live && !gain && !envelope && !pair && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
   const base = source.length;
-  const rom = new Uint8Array(base + (stageGain || psgGain ? 2048 : sweep || lookup ? 800 : fixedHit ? 112+2048+1 : denseEcho ? 112 + 2304 + 1 : split ? 576 : drum ? 384 + 63*12 + (pair ? 32 : 0) : 384));
+  const rom = new Uint8Array(base + (psgBend || stageGain || psgGain ? 2048 : sweep || lookup ? 800 : fixedHit ? 112+2048+1 : denseEcho ? 112 + 2304 + 1 : split ? 576 : drum ? 384 + 63*12 + (pair ? 32 : 0) : 384));
   rom.set(source);
   const view = new DataView(rom.buffer);
   if (alternateRate) {
@@ -297,6 +298,19 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     rom.set(noise[3]==='env' ? [1,2,5,3] : [0,0,15,0],base+40);
     rom.set([0xbd,0,0xbe,127,0xbf,64,0xcf,key,127,noise[3]==='short'?0x88:0xb0,
       0xce,key,0xb0,0xb1],base+64);
+  }
+  if (psgBend) {
+    const [type,key,range]=psgBend.slice(1).map(Number);
+    if (key>127 || range>127) throw Error('Invalid PSG bend stimulus');
+    rom.set([type,60,0,0],base+32);
+    put(36,type===3 ? addr(1920) : type===4 ? 0 : 2);
+    for (let i=0;i<16;i++) rom[base+1920+i]=17*i;
+    rom.set([0,0,8,0],base+40);
+    const events=[0xbd,0,0xbe,127,0xbf,64,0xc1,range,0xcf,key,127];
+    for (const bend of [32,-17,...Array.from({length:128},(_,i)=>i-64),0]) events.push(0x81,0xc0,64+bend);
+    // Change the range on the same note with the bend latched.
+    events.push(0x81,0xc0,96,0x81,0xc1,12,0x81,0xc1,0,0x81,0xce,key,0xb1);
+    rom.set(events,base+64);
   }
   if (psgGain || stageGain) {
     const type=Number((psgGain ?? stageGain)[1]),panSweep=(stageGain?.[3] ?? psgGain?.[2])==='pan';

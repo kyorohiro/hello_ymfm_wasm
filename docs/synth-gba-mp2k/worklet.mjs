@@ -143,8 +143,8 @@ class Mp2kProcessor extends AudioWorkletProcessor {
         const voice=this.chip.psgVoices[i],stage=voice?.env.stage,level=channel.output.level;
         const sweepMuted=Boolean(voice && channel.output.sweepMuted);
         if (channel.voice===voice && channel.stage===stage && channel.level===level &&
-            channel.duty===voice?.duty && channel.sweepMuted===sweepMuted) continue;
-        Object.assign(channel,{voice,stage,level,duty:voice?.duty,sweepMuted});
+            channel.nr43===voice?.nr43 && channel.duty===voice?.duty && channel.sweepMuted===sweepMuted) continue;
+        Object.assign(channel,{voice,stage,level,nr43:voice?.nr43,duty:voice?.duty,sweepMuted});
         this.port.postMessage({type:'squareState',square:i+1,state:voice && {
           track:voice.track,key:voice.key,nr43:voice.nr43,duty:voice.duty,points:voice.points,stage,level,sweepMuted}});
       }

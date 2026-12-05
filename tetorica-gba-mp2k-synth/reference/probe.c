@@ -77,6 +77,8 @@ static void record_wave_sample(int active,int value,int output) {
 }
 static void record_square(uint64_t clock,uint32_t addr,uint8_t data) {
     if (gain_chip) {
+        unsigned low=0x04000000+(unsigned[]){0,0x64,0x6c,0x74,0x7c}[gain_chip];
+        if (addr==low || addr==low+1) printf("%llu,P,%u,%u\n",(unsigned long long)clock,addr-low,data);
         if (addr==0x04000081 || addr==0x04000000+(unsigned[]){0,0x63,0x69,0x73,0x79}[gain_chip])
             printf("%llu,G,%u,%u\n",(unsigned long long)clock,addr-0x04000000,data);
         if (addr==0x04000000+(unsigned[]){0,0x65,0x6d,0x75,0x7d}[gain_chip] && (data&128))

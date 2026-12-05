@@ -10,12 +10,15 @@ export function noiseRegister(key,width) {
 export class NoiseOutput extends PsgAmplitude {
   phase=0;
   next(voice,rate) {
+    const changedPitch=voice && voice.nr43!==this.voice?.nr43;
     const trigger=this.updateAmplitude(voice,rate);
     if (!voice) return 0;
     const reg=voice.nr43;
     if (trigger) {
       this.bits=0x7fff;
       this.phase=0;
+    }
+    if (trigger || changedPitch) {
       // The reference advances at most once per 48 kHz output sample.
       this.clock=Math.min(48000,262144/((reg&7)||0.5)/2**(reg>>4));
     }

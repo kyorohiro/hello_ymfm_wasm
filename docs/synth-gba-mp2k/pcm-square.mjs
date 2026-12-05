@@ -2,9 +2,25 @@
 // One octave of divisors measured at keys 36..47 in the Klonoa fixture.
 const divisors=[2004,1891,1785,1685,1591,1501,1417,1337,1262,1192,1125,1062];
 export const pulseWidths=[0.125,0.25,0.5,0.75];
-export function squareFrequency(key) {
-  const steps=Math.max(0,key-36);
-  return 131072/Math.ceil(divisors[steps%12]/2**Math.floor(steps/12));
+// Integer endpoints observed in Klonoa Title. 24..27 write 0x800
+// before the PSG masks the period to 11 bits.
+function pitchEndpoint(key) {
+  if (key<2) return 2016;
+  if (key<5) return 1922;
+  if (key<12 || key===89 || key>=94) return 44;
+  if (key>=24 && key<28) return 2048;
+  const steps=key<24 ? key-12 : key<36 ? key-16 : key-36;
+  return 2048-Math.ceil(divisors[steps%12]/2**Math.floor(steps/12));
+}
+
+export function squareFrequency(pitch) {
+  const bounded=Math.max(0,Math.min(127,pitch));
+  const key=Math.floor(bounded);
+  const start=pitchEndpoint(key);
+  // The interval below key 36 approaches the divisor for key 56.
+  const end=pitchEndpoint(key===35 ? 56 : key+1);
+  const register=Math.floor(start+(end-start)*(bounded-key))&2047;
+  return 131072/(2048-register);
 }
 
 export const squareAdsr=Object.freeze({attack:0,decay:0,sustain:15,release:0});
@@ -94,12 +110,13 @@ export class SquareOutput extends PsgAmplitude {
     this.sweepPhase+=128/rate;
     const sweepTick=this.sweepPhase>=1;
     if (sweepTick) this.sweepPhase-=1;
+    const changedPitch=voice && voice.hz!==this.voice?.hz;
     const trigger=this.updateAmplitude(voice,rate);
     if (!voice) return 0;
     const sweep=voice.sweep ?? 0;
+    if (trigger || changedPitch) this.frequency=2048-Math.round(131072/voice.hz);
     if (trigger) {
       this.phase=0;
-      this.frequency=2048-Math.round(131072/voice.hz);
       this.sweepTimer=sweep>>4;
       this.sweepMuted=false;
       if ((sweep>>4) && (sweep&7) && !(sweep&8))

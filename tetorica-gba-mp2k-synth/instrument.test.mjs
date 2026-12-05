@@ -2,6 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSampleVoice} from './pcm-voice.mjs';
+import {SquareOutput,squareFrequency} from './pcm-square.mjs';
+import {NoiseOutput} from './pcm-noise.mjs';
 import {Mp2kInstrument} from './instrument.mjs';
 
 test('FIFO and allocation are independent of host block size', () => {
@@ -210,4 +212,25 @@ test('held square retains its slot at zero volume and picks up the new route', (
   chip.trackControls[0].volume=126;
   chip.advance();
   assert.equal(held.route,0x01);
+});
+
+test('held PSG pitch writes preserve square phase and noise shift state', () => {
+  const osc=new SquareOutput();
+  const held={id:1,duty:2,hz:squareFrequency(67),register:0x88,trigger:1};
+  for (let i=0;i<17;i++) osc.next(held,48000);
+  const phase=osc.phase,hz=squareFrequency(67.5);
+  osc.next({...held,hz},48000);
+  assert.ok(Math.abs(osc.phase-(phase+hz/48000)%1)<1e-10);
+  assert.equal(osc.level,8);
+
+  const noise=new NoiseOutput();
+  const voice={...held,nr43:0x25};
+  for (let i=0;i<100;i++) noise.next(voice,48000);
+  const bits=noise.bits,oldPhase=noise.phase;
+  const clock=262144/4/4;
+  noise.next({...voice,nr43:0x24},48000);
+  assert.equal(noise.clock,clock);
+  const stepped=oldPhase+clock/48000>=1;
+  const feedback=(bits^(bits>>1))&1;
+  assert.equal(noise.bits,stepped ? (bits>>1)|(feedback<<14) : bits);
 });
