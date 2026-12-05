@@ -2,7 +2,7 @@
 
 MP2K の PCM 音源を独立に再現するための実験。自作の Reed 音色を鍵盤と JavaScript で演奏できるブラウザー試作と、元ドライバーを実行するオフライン比較試験を収録。新規コードは BSD-3-Clause。実験には利用者がローカルで用意した GSF を使う。本ディレクトリにゲームデータ、SDK、派生した ROM、録音、サードパーティーのミキサー実装は含めない。
 
-音源・UI・Sequencer・配布の進捗は [全体 TODO](TODO.md) で管理する。
+各機能の再現範囲は[機能別の検証表](#verification-matrix)、音源・UI・Sequencer・配布の進捗は [全体 TODO](TODO.md) で管理する。
 
 ## ブラウザーで試す
 
@@ -209,19 +209,40 @@ PCM voices は1〜12。Code の `setVoiceLimit(6)` でも変更できる。既�
 
 演奏中の Setting の切り替えは Tetorica の操作仕様。枠数を減らすと先頭から指定数の枠を残し、増やした枠は空で始まる。レート変更では保持音の読み取り位置を維持し、共有リバーブの履歴を初期化する。再現は `node reference/check.mjs "<Klonoa GSF ZIP>"`、切り替え操作の回帰試験は `node --test instrument.test.mjs`。
 
-## Synth から操作・観察できない MP2K 機能
+<a id="verification-matrix"></a>
 
-ブラウザーの鍵盤・各タブを基準にした一覧。Code の作例で鳴らせる項目も、操作や表示に足りない部分を記載した。
+## 機能別の検証表
 
-| 対象 | 現状 | Synth 側の TODO |
+参照環境は [SkyEmu の固定コミットと代替 BIOS](#比較対象)。下表の SHA-256 は gsflib と指定曲を結合したイメージを識別する。3件とも正式な MP2K／SDK 版は未同定。原曲の横断探索では曲別イメージとは別にライブラリを識別する。[試験側のハッシュ定義](reference/stimulus.mjs)
+
+| 表中の参照名 | タイトル・曲（識別子） | 結合イメージ SHA-256 |
 |---|---|---|
-| LFO Delay / 変調先 | Pitch の Speed / Depth は編集可能。Delay、Volume・Pan 変調は操作できない | 選択 CH の位相とピッチ変化量は表示済み。音量・定位の変化または遅延の効く参照が必要 |
-| Voice Group の番号選択 | 音色をパスで割り当て、キットやスプリットを編集できる | バンク内の音色番号とトラックの選択番号を対応づける |
-| 発音枠と優先度 | PCM 枠には入力キー・CH・WAV・段階を表示。PSG に個別の状態表示あり | 実発音キー・速度・優先度・割り当て拒否／奪取を対応づける。PSG 4枠の所有 CH を一覧化する |
-| PCM の実効値 | 選択音のカーソルと一部のエンベロープ表示あり | 選択ボイスの再生周波数、補間位相、左右ゲイン、整数ミックス後の FIFO A/B を観察する |
-| PSG の実効値 | Duty・Sweep・Wave・Noise・ADSR の編集と部分的なライブ表示あり | 保持音の周期、左右出力、エンベロープの実効値を物理4声で比較する |
+| Klonoa | Klonoa – Empire of Dreams、01b Title（AGB-AKLE-USA） | `3c9f37ed7a707c140ad83a69603283d47aabc80569f73411c0c19be34c1e5cd1` |
+| Guilty Gear | Guilty Gear X – Advance Edition、01 Soul Dealer（AGB-AGXE-USA） | `5ac50aa60a628341af739f6ffd010c69ae7a4aef98aa8116d1199c63dac33340` |
+| Ace Combat | Ace Combat Advance、01 BGM #01（AGB-BAEE-USA） | `f2db5b2775161734a693667de371b16dcbf066be6a87bfc8be40d663cc6693c6` |
 
-KEYSH・TUNE・LFODL・MODT・VOICE は MP2K の演奏命令のうち、音源へ渡る状態を確認するための項目。Sequencer の実装とこれらの音源制御を全体 TODO に含める。[MP2K の命令・音色形式の解析資料](https://loveemu.github.io/vgmdocs/Summary_of_GBA_Standard_Sound_Driver_MusicPlayer2000.html)
+各行末の実験記録に、入力条件・比較量・再現コマンドを示す。FIFO の一致は PSG 合成前の符号付き8ビット値、PSG の一致は各行に記載したレジスター・時刻・出力について判定したもの。
+
+| 機能・実装 | Synth / JavaScript の入口 | 照合した条件と結果 | 差分・適用範囲 |
+|---|---|---|---|
+| PCM 波形・ループ・補間 [リーダー](pcm-voice.mjs) | MP2K → PCM で WAV、Loop start / end、Pitched / Fixed を設定。`setPreset` | Klonoa の7サンプルループ・3音程で FIFO 39,168バイト一致。末尾では物理的な次のバイトに向けて補間する。[ループ境界](#可変レートのループ実験) | Guilty Gear の短いループでも、観測周波数を入力した12条件で FIFO が一致。周波数の選択は次行で扱う。[読出し位相](#guilty-gearの3サンプルループで最初に異なる読み出し) |
+| Pitch・Bend・Key shift・Tune [音程計算](pcm-voice.mjs) | Track の Bend / Range・Key shift・Tune、`setPitchBend`、`setTune` | Klonoa の保持音で移調・微調整・ベンドの組合せと枠周波数を照合。入力キーで選んだ鍵域を維持する。[移調の順序](#key-shift-と-tune) | Klonoa の低域と Guilty Gear の高域で観測した急変は参照試験に保存。通常の鍵盤への適用は保留。Ace Combat の対照刺激は無音で判定不能。[極端域の境界](#高域低域で再生周波数が跳ぶ境界) |
+| PCM ADSR [エンベロープ](pcm-envelope.mjs) | MP2K → ADSR、PCM → Voice 詳細、`setPreset` | Klonoa の持続と4通りのキーオフで RAM の段階・レベルと FIFO 65,280バイトを照合。[5条件の遷移](#エンベロープとキーオフ) | 内部レベルが正でも整数ゲインが0になる場合がある。無音と枠の解放を個別に判定。 |
+| Volume・Pan・Master [ゲイン](pcm-gain.mjs) | Track、Setting → PCM master、`setVolume` / `setPan` / `setPcmMaster` | Klonoa の14条件で RAM の中間ゲインと FIFO 182,784バイトが一致。[丸めの順序](#通常-pcm-音色の-volumepanmaster) | 全入力の総当たりは未実施。Mixer のアプリ出力音量は FIFO 合成後に掛かる。 |
+| 整数ミックス [音源](instrument.mjs) | GBA Direct Sound → FIFO A/B、Code で同時発音 | Klonoa の符号付きランプを1〜3声で加算。声ごとに切り下げて下位8ビットに収めると全39,168バイトが一致。[折返しの観測](#観測結果) | 比較位置はホスト出力への変換前。実機のアナログ出力は未測定。 |
+| サンプリングレート・更新周期 [モード表](instrument.mjs) | Setting → PCM output rate、Direct Sound の更新境界 | Klonoa の実験用構成で12レートを比較。各更新は280,896クロックで、サンプル数・タイマー分周・残響遅延は構成に依存。[12構成の内訳](#setting-の-pcm-出力レートと発音枠) | 全レート×全枠数の組合せ、実機 CPU の負荷限界は未測定。 |
+| 共有リバーブ／ボイスの疑似エコー [残響](pcm-reverb.mjs)・[テール](pcm-envelope.mjs) | Setting の Reverb、MP2K → ADSR の疑似エコー、`setReverb` / `setPseudoEcho` | Klonoa のインパルスで左右 FIFO の遅延・帰還を比較。疑似エコーはキーオフ後のレベル・保持更新数を比較し、Guilty Gear の96サンプル/更新でも48を24更新保持。[共有残響](#左右をまたぐ-pcm-リバーブ)・[疑似エコー](#pcm-ボイスの疑似エコー)・[別レート](#2タイトルの低音ベンドプレイヤー間競合残響の比較) | 疑似エコー試験ではトラック RAM に設定値を与えた。元ドライバーへその値を渡す演奏命令の互換性は対象外。 |
+| 発音数・Priority・枠割当て [割当て](pcm-allocation.mjs) | Setting → PCM voices、Keyboard → Priority、PCM → Allocation history、`noteOn` | Klonoa の1〜12枠で低・同・高優先度を要求し、空き枠、拒否、奪取、Release 枠再利用と FIFO を照合。[枠数](#setting-の-pcm-出力レートと発音枠)・[プレイヤー間競合](#別プレイヤーから-release-中の枠を使う) | PCM は物理枠を共有。PSG は種類ごとの専用枠で競合を比較。[PSG の優先度](#psg-の発音枠と優先度) |
+| ピッチ LFO [トラック更新](instrument.mjs) | MP2K → LFO、`setPitchLfo`、`examples/pitch-lfo.js` | Klonoa の先頭持続音27条件で64更新の周波数と FIFO 774,144バイトが一致。PSG は別にレジスターを比較。[PCM 持続音](#pcmトラックのピッチlfo最初の持続音)・[PSG](#psg-のビブラート) | Fixed PCM はピッチ変調の対象外。画面は選択トラックを最大20回/秒で表示する。 |
+| 音量・Pan LFO／開始遅延 | **有効例待ち。対応する操作・API は未実装** | Klonoa で変調先引数0・1・2を比較した54条件では通常命令で変調先は0のまま。遅延値を変えた6条件でも発音後の待ち区間は現れなかった。[対照試験](#lfo-変調先と開始遅延の対照試験) | 3作品71曲の探索でも判定条件に合う持続音は0件。短い音やフレーム内の変化は対象外。再開にはゲインまたは開始更新が実際に変わる参照が必要。[探索条件](#原曲のpcm音量lfo探索) |
+| PSG Square 1 / 2 [矩形波](pcm-square.mjs) | MP2K → PSG・ADSR、DMG APU、`setSquare1` / `setSquare2` | Klonoa で各声43条件の ADSR、2声の独立発音と競合を比較。Square 1 の Sweep 18条件では48 kHz 出力の周波数遷移・消音位置の差が4サンプル以内。[2声と ADSR](#square-1-と-square-2-の二声演奏)・[Sweep](#square-1の周波数スイープ) | Sweep は Square 1 に割り当てる。実機のアナログ波形は未比較。 |
+| PSG Wave [波形・音量表](pcm-wave.mjs) | PSG → Wave で32点を編集、DMG APU、`setWave` | Klonoa / Guilty Gear 各19条件でエンベロープの段階と音量書込みを比較。[Wave の ADSR](#waveの音量とadsr) | 同じレベルでも NR32 が異なる。Synth は Klonoa の表を採用。[2構成の差](#音程音量表の参照構成別比較) |
+| PSG Noise [ノイズ](pcm-noise.mjs) | PSG → Noise で7/15-bit を選択、DMG APU、`setNoise` | Klonoa の128キーで NR43 を観測。4キー×2モード×3ゲート／ADSR 条件で書込みとレベルを比較。[Noise の比較](#psg-noise物理ch4) | Guilty Gear の音程表には差があり、Synth は Klonoa の表を使用。高域スペクトルの実機比較は未実施。[構成差と相対ゲイン](#音程音量表の参照構成別比較) |
+| PSG の左右経路・PCM との出力比 [合成](worklet.mjs) | DMG APU の Route・Output gain L / R、Track の Pan・Volume | Klonoa の4音源・32条件で経路とレベルを比較。Klonoa / Guilty Gear のキー67、48 kHz、各8条件で PSG と PCM のピーク比が許容差内。[左右経路](#psg-の-volumevelocitypan)・[ピーク比と条件](#音程音量表の参照構成別比較) | 別の SOUNDCNT_H 設定や実機の絶対音量は未較正。ピーク比だけでは波形一致を判定できない。 |
+| Voice Group・キット・鍵域 [音色管理](pcm-files.mjs) | MP2K → Voice Group、`storeProgram` / `setProgram` | Klonoa / Guilty Gear で保持中に音色番号を変更。保持音は継続し、次の押鍵だけが新音色になり、両 FIFO が一致。[番号切替](#保持音と次の押鍵をまたぐ音色変更)・[3鍵域の比較](#3音域の境界とキーオフ順の参照試験) | バンク編集、Files の参照、カセット復元は Tetorica のブラウザー試験で検証。 |
+| Sequencer [曲のコンパイル](pcm-song.mjs)・[演奏](worklet.mjs) | Sequencer、`compileSong` / `playSong` / `scheduleNotes` | 自作の28更新の2トラック曲で、Klonoa / Guilty Gear とも PCM 枠の変化20件・Square 2 書込み21件・両 FIFO が一致。[曲全体の比較](#pcm-と-square-2-の短い曲を通して比較)・[タイと曲末](#タイと曲末の-pcm-出力) | 比較単位は音源更新。曲形式は Tetorica v1。パターン編集・Pause・Seek はアプリ側で検証し、市販曲バイナリと ARM API の互換性は対象外。 |
+
+演奏命令名（KEYSH・TUNE・LFODL・MODT・VOICE）を調べる際の補助資料は [MP2K の命令・音色形式の解析資料](https://loveemu.github.io/vgmdocs/Summary_of_GBA_Standard_Sound_Driver_MusicPlayer2000.html)。
 
 ## カセットと音色の復元検証
 
