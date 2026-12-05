@@ -4,7 +4,7 @@ import { initializePlaygroundMonaco } from '../playground/playground_monaco.js?v
 /** Keep the same source in Files, Run and the fallback textarea. */
 export function setupSynthMonacoEditor({
   textarea, editorHost, editorNote, whenReady, getPath, listFiles, openFile, onEdit, run, visible,
-  chip, transformDeclarations, declarationsOnly = false, initialize = initializePlaygroundMonaco,
+  chip, transformDeclarations, declarationsOnly = false, allowTopLevelReturn = false, initialize = initializePlaygroundMonaco,
 }) {
   let loading, adapter, editor, modelPath, selection;
   let syncing = false, disposed = false;
@@ -51,7 +51,7 @@ export function setupSynthMonacoEditor({
         playgroundHints: false,
         requireJavaScriptWorker: true,
         declarationFiles: ['tetorica-playground-globals'],
-        transformDeclarations, declarationsOnly,
+        transformDeclarations, declarationsOnly, allowTopLevelReturn,
         definitionRuntimeFile: 'playground_code_runtime.js',
         getEditorValue() {
           selection = textarea.ownerDocument.activeElement === textarea

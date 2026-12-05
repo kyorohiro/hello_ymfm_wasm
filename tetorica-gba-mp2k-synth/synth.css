@@ -141,3 +141,7 @@ main.code-mode {height:100dvh;box-sizing:border-box;display:flex;flex-direction:
 .transport label {min-width:0;font-size:.75rem}
 .transport select {max-width:100%;font:inherit}
 .transport output {margin-left:auto;font-size:.7rem;overflow-wrap:anywhere}
+
+#code-editor {height:0;min-width:0;overflow:hidden}
+#code-editor[data-ready=true] {height:18rem}
+.code-mode #code-editor[data-ready=true] {flex:1;min-height:0}

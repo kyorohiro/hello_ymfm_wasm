@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: BSD-3-Clause
+export const mp2kDeclarations = Array.from({length:16},(_,i)=>
+  'declare const CH'+(i+1)+': '+i+';'
+).join('\n') + `
+declare function sleep(seconds:number):Promise<void>;
+declare function useSoundChip(name:"mp2k"):Promise<Mp2k>;
+interface Mp2kEnvelope { attack:number; decay:number; sustain:number; release:number }
+interface Mp2kEvent {
+  frame:number; track:number; note:string|number;
+  off?:boolean; inspect?:boolean; priority?:number; velocity?:number;
+}
+interface Mp2k {
+  noteOn(track:number,note:string|number,options?:{priority?:number;velocity?:number}):number;
+  noteOff(track:number,note?:string|number):void;
+  setPreset(track:number,path:string|null,options?:{playbackRate?:"pitched"|"fixed";release?:number;show?:boolean}):void;
+  setSquare1(track:number,duty?:0|1|2|3,adsr?:Mp2kEnvelope,sweep?:number):void;
+  setSquare2(track:number,duty?:0|1|2|3,adsr?:Mp2kEnvelope):void;
+  setWave(track:number,shape?:"stairs"|"triangle"|number[],adsr?:Mp2kEnvelope):void;
+  setNoise(track:number,width?:7|15,adsr?:Mp2kEnvelope):void;
+  setVolume(track:number,value:number):void;
+  setPan(track:number,value:number):void;
+  setPitchBend(track:number,value:number):void;
+  setBendRange(track:number,value:number):void;
+  setPitchLfo(track:number,speed:number,depth:number):void;
+  setPseudoEcho(track:number,level:number,frames:number):void;
+  setReverb(depth:number):void;
+  setVoiceLimit(count:4|8):void;
+  /** Schedule notes at ascending MP2K update frames. Inspected events report their voice. */
+  scheduleNotes(events:Mp2kEvent[]):Promise<{frame:number;voice:number}[]>;
+}
+`;

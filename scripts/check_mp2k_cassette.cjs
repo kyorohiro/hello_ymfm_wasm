@@ -10,13 +10,14 @@ async function main() {
   const server=http.createServer();
   try {
     const page=await browser.newPage();
+    await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     page.on('dialog',d=>d.accept());
     server.on('request',async (req,res)=>{
       try {
         const pathname=new URL(req.url,'http://localhost').pathname;
-        if (!['/synth-gba-mp2k/','/playground/','/synth/synth_keyboard.js','/js/soundchip_pitch.js'].some(prefix=>pathname.startsWith(prefix))) throw Error();
+        if (!['/synth-gba-mp2k/','/playground/','/synth/synth_','/js/soundchip_pitch.js','/js/megasynth-fm-presets.js'].some(prefix=>pathname.startsWith(prefix))) throw Error();
         const file=path.join(__dirname,'../docs',pathname);
         let body=await fs.readFile(file);
         if (file.endsWith('/worklet.mjs')) {

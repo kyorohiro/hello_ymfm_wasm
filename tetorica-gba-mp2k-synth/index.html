@@ -128,9 +128,12 @@ for (let step = 0; step &lt; 32; step++) {
   await sleep(0.1);
 }
 pcm.noteOff(CH2);</textarea>
+<div id="code-editor"></div><small id="editor-note" role="status" hidden></small>
 <template id="noise-code">const mp2k = await useSoundChip("mp2k");
 const envelope = {attack:0, decay:1, sustain:3, release:1};
-for (const width of [15, 7, 15, 7]) {
+/** @type {(7|15)[]} */
+const widths = [15, 7, 15, 7];
+for (const width of widths) {
   mp2k.setNoise(CH4, width, envelope);
   await mp2k.scheduleNotes([
     {frame:0, track:CH4, note:67},
@@ -144,7 +147,9 @@ pcm.setPan(CH1, 64);
 pcm.setPitchBend(CH1, 0);
 pcm.setPseudoEcho(CH1, 0, 0);
 pcm.setReverb(0);
-for (const playbackRate of ["pitched", "fixed"]) {
+/** @type {("pitched"|"fixed")[]} */
+const rates = ["pitched", "fixed"];
+for (const playbackRate of rates) {
   pcm.setPreset(CH1, "/demo-loop-bass.wav.json", {playbackRate, show: true});
   // Compare C3 and C4. Watch the cursor keep looping during release.
   await pcm.scheduleNotes([
@@ -161,7 +166,9 @@ pcm.setVolume(CH3, 110);
 pcm.setPan(CH3, 64);
 pcm.setPitchBend(CH3, 0);
 // Run again at a different PCM output rate to compare the fixed kicks.
-for (const playbackRate of ["pitched", "fixed"]) {
+/** @type {("pitched"|"fixed")[]} */
+const rates = ["pitched", "fixed"];
+for (const playbackRate of rates) {
   pcm.setPreset(CH3, "/demo-kick.wav.json", {playbackRate});
   for (const note of ["C3", "C4", "C5"]) {
     pcm.noteOn(CH3, note);
@@ -236,6 +243,7 @@ mp2k.setPan(CH1, 64);
 
 // Eight eighth-notes per bar. Each step lasts this many MP2K updates.
 const step = 12;
+/** @type {[number, number[], [number, number][]][]} */
 const bars = [
   // Held PCM bass, Square melody (0 = rest), Noise hits [step, key].
   [48, [64,0,67,0,69,67,0,64], [[2,72],[6,74]]],

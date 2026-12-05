@@ -557,6 +557,7 @@ export async function initializePlaygroundMonaco(
         diagnosticCodesToIgnore: [
           1375,
           1378,
+          ...(options.allowTopLevelReturn ? [1108] : []),
         ],
       }
     );

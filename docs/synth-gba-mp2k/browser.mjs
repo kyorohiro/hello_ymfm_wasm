@@ -5,8 +5,10 @@ import {waveShapes,validWave,waveAdsr,waveVolumeCode} from './pcm-wave.mjs';
 import {pulseWidths,squareAdsr,squareLimits,validSquareAdsr} from './pcm-square.mjs';
 import {setupSamples,presetKey} from './pcm-files.mjs';
 import {exampleScripts,setupProject} from './pcm-cassette.mjs';
+import {setupSynthMonacoEditor} from '../synth/synth_monaco_editor.js';
+import {mp2kDeclarations} from './pcm-code-types.mjs';
 import {setupWorkspace} from './pcm-workspace.mjs';
-let audioNode;
+let audioNode,codeEditor;
 let selectedTrack=-1, followedTrack=0;
 const trackIndex=()=>selectedTrack<0 ? followedTrack : selectedTrack;
 const assignments=Array(16).fill(null);
@@ -16,7 +18,7 @@ const files=setupSamples(message=>{
   const track=trackIndex();
   if (message.type==='restoreScript') {
     drafts.set(message.id,message.data);
-    if (selectedExample===message.id) {el('code').value=message.data;updateRunLabel();}
+    if (selectedExample===message.id) {codeEditor.setSource(message.data);updateRunLabel();}
     return;
   }
   if (message.type==='refreshAssignments') {
@@ -350,6 +352,7 @@ function drawFifos(pairs,start=0) {
 }
 let captureFifos=false;
 function monitorPanel() {
+  if (codeEditor && !el('code-panel').hidden) {codeEditor.load();codeEditor.layout();}
   const enabled=!el('direct-panel').hidden && !document.hidden;
   if (captureFifos!==enabled) {
     captureFifos=enabled;
@@ -632,7 +635,7 @@ el('oct-down').onclick=()=>{octave--;refreshKeyboard();};
 el('oct-up').onclick=()=>{octave++;refreshKeyboard();};
 refreshKeyboard();
 window.addEventListener('keydown',e=>{
-  if (e.target.closest('dialog,textarea,select,input:not([type=range]):not([type=checkbox]),[contenteditable=true]')||e.metaKey||e.ctrlKey||e.altKey) return;
+  if (e.target.closest('dialog,.monaco-editor,textarea,select,input:not([type=range]):not([type=checkbox]),[contenteditable=true]')||e.metaKey||e.ctrlKey||e.altKey) return;
   if (!piano && !e.target.closest('input') && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)) {
     e.preventDefault();
     if (e.key==='ArrowLeft' || e.key==='ArrowRight') setFretPosition(board,Math.min(24,board.horizontalFretPosition+(e.key==='ArrowLeft'?-1:1)));
@@ -663,23 +666,40 @@ let lastRunCode=null;
 function updateRunLabel() {
   el('run').textContent=lastRunCode!==null && el('code').value!==lastRunCode ? 'Apply' : 'Run';
 }
-el('code').addEventListener('input',()=>{
-  files.stage(':js:'+selectedExample,el('code').value);updateRunLabel();
+
+el('code-panel').addEventListener('focusin',event=>{
+  if (event.target.closest('#code,#code-editor')) files.selectFile(':js:'+selectedExample);
 });
-el('code').onfocus=()=>files.selectFile(':js:'+selectedExample);
-el('code').onkeydown=event=>{
+el('code-panel').addEventListener('keydown',event=>{
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase()==='s') {
-    event.preventDefault();files.selectFile(':js:'+selectedExample);el('file-save').click();
+    event.preventDefault();event.stopPropagation();files.selectFile(':js:'+selectedExample);el('file-save').click();
   }
-};
+},true);
 const drafts=new Map(Array.from(example.options,option=>[option.value,option.value==='bass'
   ? el('code').value : el(option.value+'-code').content.textContent.trim()]));
+const scriptPath=id=>(exampleScripts.includes(id)?'/examples/':'/code/')+id+'.js';
+codeEditor=setupSynthMonacoEditor({
+  textarea:el('code'),editorHost:el('code-editor'),editorNote:el('editor-note'),
+  getPath:()=>scriptPath(selectedExample),
+  listFiles:()=>Array.from(drafts,([id,data])=>({path:scriptPath(id),type:'text',data})),
+  openFile:path=>{
+    for (const id of drafts.keys()) if (scriptPath(id)===path && id!==selectedExample) {
+      example.value=id;example.dispatchEvent(new Event('change'));break;
+    }
+  },
+  onEdit:()=>{
+    drafts.set(selectedExample,el('code').value);
+    files.stage(':js:'+selectedExample,el('code').value);updateRunLabel();
+  },
+  run:()=>el('run').click(),visible:()=>!el('code-panel').hidden,chip:'mp2k',
+  declarationsOnly:true,allowTopLevelReturn:true,transformDeclarations:()=>mp2kDeclarations
+});
 example.onchange=()=>{
   if (session) stop();
   drafts.set(selectedExample,el('code').value);
   selectedExample=example.value;files.selectFile(':js:'+selectedExample);
   el('allocation-result').textContent='';
-  el('code').value=drafts.get(selectedExample);
+  codeEditor.setSource(drafts.get(selectedExample));
   lastRunCode=null; updateRunLabel();
 };
 el('stop').onclick=stop;
@@ -768,7 +788,7 @@ async function setupCassette() {
     }
     selectedExample=example.value=project.example;
     highlightScript();
-    el('code').value=drafts.get(selectedExample);
+    codeEditor.setSource(drafts.get(selectedExample));
     lastRunCode=null; updateRunLabel();
     rateSetting.value=project.rate; voiceSetting.value=project.voices;voiceSetting.onchange();
     const stored=project.fretboard;
@@ -786,6 +806,6 @@ async function setupCassette() {
       files.initScript(id,text);
       drafts.set(id,files.workingScript(id,text));
     }
-    el('code').value=drafts.get(selectedExample);
+    codeEditor.setSource(drafts.get(selectedExample));
   }
 }
