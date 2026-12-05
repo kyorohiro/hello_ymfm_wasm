@@ -98,6 +98,20 @@ class Mp2kProcessor extends AudioWorkletProcessor {
         this.applyControl(e.track,'pitchLfo',e);
       }
       else if (e.type === 'trackControl') this.chip.setTrackControl(e.track,e.control,e.value);
+      else if (e.type==='psgRegister') {
+        const voice=this.chip.psgVoices[e.index];
+        if (!voice || voice.id!==e.id || !Number.isInteger(e.value)) return;
+        if (e.index<3 && e.field==='frequency' && e.value>=0 && e.value<=2047) {
+          voice.hz=(e.index===2 ? 65536 : 131072)/(2048-e.value);
+        } else if (e.index===3 && e.field==='shift' && e.value>=0 && e.value<=15) {
+          voice.nr43=(voice.nr43&15)|(e.value<<4);
+        } else if (e.index===3 && e.field==='divider' && e.value>=0 && e.value<=7) {
+          voice.nr43=(voice.nr43&0xf8)|e.value;
+        } else if (e.index===3 && e.field==='width' && (e.value===0 || e.value===1)) {
+          voice.nr43=(voice.nr43&0xf7)|(e.value<<3);
+        } else return;
+        voice.pitchWrite++;
+      }
       else if (e.type==='squareAdsr' || e.type==='squareDuty') {
         const voice=this.chip.psgVoices[e.square-1];
         if (voice?.track===e.track) {
@@ -428,7 +442,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
             channel.nr43===voice?.nr43 && channel.duty===voice?.duty && channel.sweepMuted===sweepMuted) continue;
         Object.assign(channel,{voice,stage,level,period,route,nr43:voice?.nr43,duty:voice?.duty,sweepMuted});
         this.port.postMessage({type:'squareState',square:i+1,state:voice && {
-          track:voice.track,key:voice.key,period,route,sweep:voice.sweep,nr43:voice.nr43,duty:voice.duty,points:voice.points,stage,level,sweepMuted}});
+          id:voice.id,track:voice.track,key:voice.key,period,route,sweep:voice.sweep,nr43:voice.nr43,duty:voice.duty,points:voice.points,stage,level,sweepMuted}});
       }
       if (this.pendingConflicts?.length) {
         this.port.postMessage({type:'pcmConflicts',events:this.pendingConflicts});

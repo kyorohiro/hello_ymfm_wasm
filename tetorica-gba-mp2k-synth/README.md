@@ -4,6 +4,8 @@ MP2K の PCM 音源を独立に再現するための実験。自作の Reed 音�
 
 各機能の再現範囲は[機能別の検証表](#verification-matrix)、音源・UI・Sequencer・配布の進捗は [全体 TODO](TODO.md) で管理する。
 
+MP2K → PSG では鍵盤を押したまま **Live registers** のバーを動かせる。Square 1・2 と Wave は11ビットの Frequency register と対応する Hz、Noise は NR43 のクロックシフト・分周コード・LFSR 幅を扱う。DMG APU タブでは4声を並べて操作できる。バーは今鳴っている物理音声を対象にする。次の押鍵や曲からのピッチ書き込みで、MP2K の指定値が再び適用される。
+
 ## ブラウザー版 ZIP を作成・検証する
 
 リポジトリ直下で実行する。下の `dev` は配布候補の識別子で、同名の ZIP がすでにある場合は上書きしない。

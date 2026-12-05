@@ -257,11 +257,33 @@ async function main() {
           rows[0][7]==='0x00' && rows[1][7]==='—' && Number(rows[2][5])>0 &&
           rows[3][5]==='NR43 0x1C · 7 bit';
       });
+      for (const index of [0,1,2]) await page.locator('#apu-'+index+'-frequency').fill('1536');
+      await page.locator('#apu-3-shift').fill('4');
+      await page.locator('#apu-3-divider').fill('2');
+      await page.locator('#apu-3-width').fill('0');
+      await page.waitForFunction(()=>{
+        const rows=document.querySelector('#apu-voices tbody').rows;
+        return [0,1,2].every(i=>rows[i].cells[5].textContent==='512') &&
+          rows[3].cells[5].textContent==='NR43 0x42 · 15 bit';
+      });
       await page.evaluate(async()=>{const chip=await useSoundChip('mp2k');chip.setPan(CH3,127);});
       await page.waitForFunction(()=>document.querySelector('#apu-voices tbody').rows[2].cells[6].textContent==='R');
       await page.evaluate(async()=>{const chip=await useSoundChip('mp2k');for (const ch of [CH1,CH2,CH3,CH4]) chip.noteOff(ch);});
       await page.waitForFunction(()=>!document.querySelector('#apu-voices tr[data-active]'));
       assert.deepEqual(errors,[]);
+      await tab('psg');
+      await page.locator('#tracks').getByRole('button',{name:'CH4',exact:true}).click();
+      await page.locator('#assign-noise').click();
+      await usePiano();
+      await page.keyboard.down('a');
+      await page.locator('#psg-live #apu-3-shift').fill('5');
+      await page.waitForFunction(()=>window.kitNoise>>4===5);
+      await page.keyboard.up('a');
+      await page.waitForFunction(()=>document.querySelector('#apu-3-shift').matches(':disabled'));
+      await page.keyboard.down('a');
+      await page.waitForFunction(()=>window.kitNoise!==undefined && window.kitNoise>>4===0);
+      await page.keyboard.up('a');
+      console.log('PSG register sliders edit held voices; the next keyboard note uses the preset.');
       console.log('DMG APU overview reports four owners, period, noise width, sweep and live stereo routing.');
     }
     if (process.argv.includes('--apu-overview')) {await checkApuOverview();return;}

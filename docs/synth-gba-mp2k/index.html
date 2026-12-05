@@ -90,7 +90,7 @@
 <button id="assign-square" role="tab" aria-controls="psg-editor">Square 1</button><button id="assign-square2" role="tab" aria-controls="psg-editor">Square 2</button><button id="assign-wave" role="tab" aria-controls="psg-editor">Wave</button><button id="assign-noise" role="tab" aria-controls="psg-editor">Noise</button></nav>
 <div id="psg-editor" role="tabpanel"><div id="wave-options" hidden>Next note <button id="wave-stairs">Stairs</button> <button id="wave-triangle">Triangle</button> <small id="wave-help">Drag to draw · ←/→ point · ↑/↓ level</small> <output id="wave-point"></output> <small id="wave-playing" hidden>Dashed: sounding wave</small><div><label>PCM below C4 <select id="split-lower"></select></label> <button id="create-wave-split">Create PCM / Wave split</button></div></div>
 <div id="noise-options" hidden>Next note <button id="noise-15">15-bit</button> <button id="noise-7">7-bit</button></div>
-<output id="square-state">Idle</output><div id="square-duty" role="group" aria-label="Duty"></div>
+<div id="psg-live"></div><output id="square-state">Idle</output><div id="square-duty" role="group" aria-label="Duty"></div>
 <fieldset id="square-sweep"><legend>Frequency sweep · next note</legend>
 <label>Period <input id="sweep-period" type="range" min="0" max="7"><output></output></label>
 <button id="sweep-direction" type="button">Up</button>
@@ -146,7 +146,7 @@
 <label>Reverb depth <input id="reverb-depth" type="range" min="0" max="127" value="64"> <output for="reverb-depth">64</output></label></fieldset><label>PCM output rate <select id="output-rate"></select></label> <label>PCM voices <select id="voice-limit"></select></label></section>
 <section id="mixer-panel" hidden><label>MP2K volume <input id="mix-volume" type="range" min="0" max="480" value="100"><output id="mix-value">100%</output></label></section>
 <section id="dmgapu-panel" aria-label="DMG APU" hidden>
-<table id="apu-voices"><thead><tr><th>Voice</th><th>MP2K track</th><th>Note</th><th>Envelope</th><th>Level</th><th>Period / Noise</th><th>Route</th><th>Sweep</th><th>Output gain L / R</th></tr></thead><tbody></tbody></table></section>
+<div id="apu-live"></div><table id="apu-voices"><thead><tr><th>Voice</th><th>MP2K track</th><th>Note</th><th>Envelope</th><th>Level</th><th>Period / Noise</th><th>Route</th><th>Sweep</th><th>Output gain L / R</th></tr></thead><tbody></tbody></table></section>
 <section id="direct-panel" aria-label="GBA Direct Sound" hidden>
 <p>Signed 8-bit PCM (−128…127) · grid = one mixer update · <span id="fifo-timing"></span></p>
 <figure><figcaption>FIFO A · Right</figcaption><canvas id="fifo-a" width="512" height="72" aria-label="FIFO A signed 8-bit PCM waveform"></canvas></figure>

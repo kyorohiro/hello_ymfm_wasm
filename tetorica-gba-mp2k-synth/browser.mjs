@@ -393,6 +393,7 @@ function showTrack() {
   el('square-sweep').hidden=selected!==0;
   el('sample-name').textContent=noise || wave || duty!==undefined ? name : (assignments[track]?.path || 'Reed');
   el('noise-options').hidden=!noise;
+  placeRegisterControls();
   for (const width of [7,15]) el('noise-'+width).setAttribute('aria-pressed',noise===width);
   el('square-wave').hidden=!!noise;
   el('group-pcm').disabled=!noise && !wave && duty===undefined;
@@ -442,6 +443,49 @@ const apuRows=['Square 1','Square 2','Wave','Noise'].map(name=>{
   for (let i=1;i<row.parentNode.parentNode.tHead.rows[0].cells.length;i++) row.insertCell();
   return row;
 });
+// Direct edits target the sounding physical voice. A new note starts from the MP2K preset.
+const registerControls=['Square 1','Square 2','Wave','Noise'].map((name,index)=>{
+  const box=document.createElement('fieldset'),legend=document.createElement('legend');
+  legend.textContent=name+' · live registers';
+  box.title='Hold a note to edit. The next note uses its preset.';
+  box.append(legend);
+  const fields=index===3 ? [['shift','Clock shift',15],['divider','Divider code',7],['width','LFSR width',1]]
+    : [['frequency','Frequency register',2047]];
+  const widgets=fields.map(([field,title,max])=>{
+    const label=document.createElement('label'),input=document.createElement('input'),value=document.createElement('output');
+    input.type='range';input.min=0;input.max=max;input.id='apu-'+index+'-'+field;
+    let dragId;
+    input.onpointerdown=event=>{dragId=squareStates[index]?.id;input.setPointerCapture(event.pointerId);};
+    input.onlostpointercapture=()=>{dragId=undefined;};
+    input.oninput=()=>audioNode?.port.postMessage({type:'psgRegister',index,id:dragId ?? squareStates[index]?.id,field,value:input.valueAsNumber});
+    label.append(title+' ',input,' ',value);box.append(label);
+    return {field,input,value};
+  });
+  return {box,widgets};
+});
+function refreshRegisterControls(index) {
+  const state=squareStates[index],{box,widgets}=registerControls[index];
+  if (box.hidden) return;
+  box.disabled=!state || (box.parentNode===el('psg-live') && state.track!==trackIndex());
+  for (const {field,input,value} of widgets) {
+    if (!state) {value.value='—';continue;}
+    const reg=state.nr43;
+    const n=field==='frequency' ? 2048-state.period : field==='width' ? (reg>>3)&1 : field==='divider' ? reg&7 : reg>>4;
+    input.value=n;
+    value.value=field==='frequency' ? n+' · '+((index===2?65536:131072)/state.period).toFixed(1)+' Hz'
+      : field==='width' ? (n?'7-bit':'15-bit') : String(n);
+  }
+}
+function placeRegisterControls() {
+  const overview=!el('dmgapu-panel').hidden;
+  const parent=el(overview?'apu-live':'psg-live');
+  const selected=Math.max(0,psgIndex(assignments[trackIndex()]));
+  registerControls.forEach(({box},i)=>{
+    if (box.parentNode!==parent) parent.append(box);
+    box.hidden=!overview && i!==selected;
+    refreshRegisterControls(i);
+  });
+}
 function showApuVoice(i) {
   const state=squareStates[i],row=apuRows[i];
   row.toggleAttribute('data-active',!!state);
@@ -553,6 +597,7 @@ function showLfoState(phase,offset,effective=effectiveTrackShift(controls[trackI
   el('lfo-offset').textContent=(offset>0?'+':'')+offset;
 }
 function monitorPanel() {
+  placeRegisterControls();
   watchSlot();
   watchAllocation();
   showGroupTone();
@@ -656,6 +701,7 @@ async function startAudio() {
       }
       if (data.type==='squareState') {
         squareStates[data.square-1]=data.state;showSquareEnvelope(trackIndex());
+        refreshRegisterControls(data.square-1);
         if (!el('dmgapu-panel').hidden) showApuVoice(data.square-1);
       }
       if (data.type==='followTrack') {
