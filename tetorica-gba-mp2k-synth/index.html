@@ -22,11 +22,11 @@
 <section id="pcm-panel"><h2>PCM voices</h2><div id="voices"></div><output id="allocation-result" aria-live="polite"></output>
 <p class="square-hint">A PSG voice is assigned. Use the PSG tab to edit it.</p>
 <div id="sample-editor" hidden>
-<div class="wave-view"><canvas id="wave" width="900" height="100" aria-label="Sample waveform and draggable loop boundaries"></canvas><span id="playhead" aria-hidden="true" hidden></span></div>
+<strong id="kit-wave-target" hidden></strong><div class="wave-view"><canvas id="wave" width="900" height="100" aria-label="Sample waveform and draggable loop boundaries"></canvas><span id="playhead" aria-hidden="true" hidden></span></div>
 <small>Hold a keyboard note and drag a loop boundary to hear the range change. Root key and playback rate apply on the next note.</small>
-<label>Drum pan <input id="drum-pan" type="range" min="0" max="127" value="64"></label> <output id="drum-pan-value" for="drum-pan">64</output>
+<div id="direct-pcm-controls"><label>Drum pan <input id="drum-pan" type="range" min="0" max="127" value="64"></label> <output id="drum-pan-value" for="drum-pan">64</output>
 <label>Playback rate <select id="playback-rate"><option value="pitched">Pitched</option><option value="fixed">Fixed</option></select></label>
-<label>Root key (MIDI) <input id="root" type="number" min="0" max="127"></label>
+<label>Root key (MIDI) <input id="root" type="number" min="0" max="127"></label></div>
 <label><input id="loop" type="checkbox"> Loop</label>
 <label>Loop start (sample) <input id="start" type="number" min="0"></label>
 <label>Loop end (exclusive) <input id="end" type="number" min="1"></label>

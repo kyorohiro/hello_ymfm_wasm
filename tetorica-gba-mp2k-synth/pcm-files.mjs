@@ -79,7 +79,8 @@ export function setupSamples(send,trackIndex) {
   const presetName=wav=>wav+'.json';
   const factoryReed={wav:'',rootKey:60,loop:true,loopStart:0,adsr:defaultAdsr};
   let reedSettings=factoryReed;
-  const settings=()=>name ? library.get(presetName(name)) : reedSettings;
+  let editorPath='';
+  const settings=()=>editorPath ? library.get(editorPath) : reedSettings;
   const reedPreset=()=>({...reedSettings,...reedSource});
   let selectedMapping=null;
   const current=()=>selectedMapping ?? (source && {...settings(),...source});
@@ -172,6 +173,7 @@ export function setupSamples(send,trackIndex) {
     const entry=library.get(name)?.keys?.[key];
     el('kit-editor').hidden=!entry;
     const target=currentRange() ?? currentKitEntry();
+    showPcmEditor(entry?.preset?.replace(/^\//,''));
     el('split-wave-field').hidden=!target?.wave;
     if (target?.wave) renderMappedWave();
     showSquareFields(target);
@@ -337,7 +339,7 @@ export function setupSamples(send,trackIndex) {
     const path=range.preset.replace(/^\//,'');
     save([[path,{...library.get(path),adsr}]]);
     selectedMapping=resolvePreset(name);
-    send({type:'presetEnvelopeEdited',path});
+    send({type:'sharedPresetEdited',path});
   }
   function usesPreset(assignment,path) {
     if (assignment===path || presetName(assignment)===path) return true;
@@ -544,22 +546,19 @@ export function setupSamples(send,trackIndex) {
   el('kit-pan').onchange=e=>editKitEntry({drumPan:e.target.valueAsNumber});
   el('kit-wav').onchange=event=>editKitEntry({preset:'/'+event.target.value});
   const waveCache=new WeakMap();
-  function select(path,displayOnly=false) {
-    const item=path ? library.get(path) : reedSource;
-    selectedMapping=isMapping(item) ? resolvePreset(path) : null;
+  function showPcmEditor(mappedPath) {
+    editorPath=mappedPath ?? (selectedMapping || !name ? '' : presetName(name));
+    const wav=mappedPath ? settings().wav : name;
+    const item=selectedMapping && !mappedPath ? null : wav ? library.get(wav) : reedSource;
     const cached=waveCache.get(item);
-    const decoded=item instanceof ArrayBuffer ? cached?.decoded ?? decodeWav(item) : path ? null : reedSource;
+    const decoded=item instanceof ArrayBuffer ? cached?.decoded ?? decodeWav(item) : item;
+    source=decoded;
     showPlayback({position:null});
-    if (name!==path) {kitKey=undefined;rangeIndex=0;}
-    name=path; source=decoded;
-    el('sample-name').textContent=name || 'Reed';
+    send(inspectWav());
     el('sample-editor').hidden=!source;
-    showEnvelope(currentRange());
-    el('export').hidden=!path;
-    el('copy-preset-js').hidden=!path || (!source && !Object.keys(selectedMapping?.keys ?? {}).length);
-    el('preset-js').hidden=true;
-    el('preset-js').value='';
-    showMapping(item);
+    el('direct-pcm-controls').hidden=!!mappedPath;
+    el('kit-wave-target').hidden=!mappedPath;
+    if (mappedPath) el('kit-wave-target').textContent=note(kitKey)+' · /'+mappedPath+' (shared WAV preset)';
     if (source) {
       const length=source.samples.length-1;
       const width=canvas.width;
@@ -581,6 +580,18 @@ export function setupSamples(send,trackIndex) {
       el('start').max=Number(el('end').value)-1; el('start').value=settings().loopStart;
       draw();
     }
+  }
+  function select(path,displayOnly=false) {
+    const item=path ? library.get(path) : reedSource;
+    selectedMapping=isMapping(item) ? resolvePreset(path) : null;
+    if (name!==path) {kitKey=undefined;rangeIndex=0;}
+    name=path;
+    el('sample-name').textContent=name || 'Reed';
+    el('export').hidden=!path;
+    el('copy-preset-js').hidden=!path || (selectedMapping && !Object.keys(selectedMapping.keys).length);
+    el('preset-js').hidden=true;
+    el('preset-js').value='';
+    showMapping(item);
     send({type:'sample',sample:current(),displayOnly,path});
     const files=el('files');
     const previous=new Map([...files.children].map(button=>[button.dataset.path,button]));
@@ -607,14 +618,27 @@ export function setupSamples(send,trackIndex) {
   }
   function edit(commit=true) {
     if (!source) return;
-    const adsr=Object.fromEntries(Object.entries(controls).map(([key,input])=>[key,input.valueAsNumber]));
-    const data={...settings(),adsr,playbackRate:el('playback-rate').value,drumPan:el('drum-pan').valueAsNumber,rootKey:Number(el('root').value),loop:el('loop').checked,loopStart:el('start').valueAsNumber,loopEnd:el('end').valueAsNumber};
-    if (!valid(data,source.samples.length-1) || !el('root').value || !el('start').value) return;
-    el('end').min=data.loopStart+1; el('start').max=data.loopEnd-1;
-    if (name) library.set(presetName(name),data);
-    else reedSettings=data;
-    send({type:'settings',settings:data});draw();
-    if (commit) save([[name ? presetName(name) : ':reed',data]]);
+    const preset=settings();
+    const patch={wav:preset.wav,loop:el('loop').checked,loopStart:el('start').valueAsNumber,loopEnd:el('end').valueAsNumber};
+    if (!selectedMapping) {
+      patch.adsr=Object.fromEntries(Object.entries(controls).map(([key,input])=>[key,input.valueAsNumber]));
+      patch.playbackRate=el('playback-rate').value;
+      patch.drumPan=el('drum-pan').valueAsNumber;
+      patch.rootKey=el('root').valueAsNumber;
+    }
+    const updated={...preset,...patch};
+    if (!valid(updated,source.samples.length-1)) return;
+    el('end').min=patch.loopStart+1;
+    el('start').max=patch.loopEnd-1;
+    if (editorPath) library.set(editorPath,updated);
+    else reedSettings=updated;
+    send({type:'settings',settings:patch});
+    draw();
+    if (commit) {
+      save([[editorPath || ':reed',updated]]);
+      if (selectedMapping) selectedMapping=resolvePreset(name);
+      if (editorPath) send({type:'sharedPresetEdited',path:editorPath,mappingsOnly:true});
+    }
   }
   function valid(data,length) {
     if (data.playbackRate!==undefined && !['pitched','fixed'].includes(data.playbackRate)) return false;
@@ -820,8 +844,11 @@ export function setupSamples(send,trackIndex) {
     for (const [path,data] of entries) library.set(path,data);
     select(session.selected);
   }
+  function inspectWav() {
+    return {type:'inspectWav',wav:source ? settings().wav : undefined,key:currentKitEntry()?.preset ? Number(kitKey) : undefined};
+  }
   function showPlayback({wav,position,stage,level,playbackRate}) {
-    const active=source && wav===name && position!==null;
+    const active=source && wav===settings().wav && position!==null;
     const marker=el('playhead');
     marker.hidden=!active;
     if (active) marker.style.left=Math.min(100,100*position/(source.samples.length-1))+'%';
@@ -831,7 +858,7 @@ export function setupSamples(send,trackIndex) {
     el('envelope-meter').value=value;
     el('envelope-value').textContent=value;
   }
-  return {current,usesPreset,createWaveSplit,reedPreset,reedSettings:()=>reedSettings,resolvePreset,ready,replace,select,showPlayback,
+  return {current,inspectWav,usesPreset,createWaveSplit,reedPreset,reedSettings:()=>reedSettings,resolvePreset,ready,replace,select,showPlayback,
     entries:()=>library.entries(),selected:()=>name,session:()=>savedSession};
 
 }

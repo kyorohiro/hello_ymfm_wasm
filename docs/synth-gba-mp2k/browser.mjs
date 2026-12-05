@@ -12,9 +12,10 @@ const assignments=Array(16).fill(null);
 const controls=Array.from({length:16},()=>({volume:127,pan:64,bend:0,speed:0,depth:0}));
 const files=setupSamples(message=>{
   const track=trackIndex();
-  if (message.type==='presetEnvelopeEdited') {
+  if (message.type==='sharedPresetEdited') {
     for (const [i,item] of assignments.entries()) {
-      if (item?.path && files.usesPreset(item.path,message.path)) sendPreset(i);
+      if (!item?.path || (message.mappingsOnly && /\.wav$/i.test(item.path))) continue;
+      if (files.usesPreset(item.path,message.path)) sendPreset(i);
     }
     return;
   }
@@ -30,13 +31,12 @@ const files=setupSamples(message=>{
     for (const [i,item] of assignments.entries()) {
       if ((item?.path ?? '')!==message.settings.wav) continue;
       const settings={...message.settings};
-      if (item?.release!==undefined) settings.adsr={...settings.adsr,release:item.release};
+      if (settings.adsr && item?.release!==undefined) settings.adsr={...settings.adsr,release:item.release};
       if (item?.playbackRate) settings.playbackRate=item.playbackRate;
       audioNode?.port.postMessage({type:'trackSampleSettings',track:i,settings});
     }
   }
-  if (message.type==='sample') audioNode?.port.postMessage({type:'inspectWav',wav:message.sample?.wav});
-  else audioNode?.port.postMessage(message);
+  if (message.type!=='sample') audioNode?.port.postMessage(message);
 },trackIndex);
 const el = id => document.getElementById(id);
 const menu=el('project-menu');
@@ -327,7 +327,7 @@ async function startAudio() {
     inspectTrack();
     node.port.postMessage(rateMessage());
     node.port.postMessage(voiceMessage());
-    node.port.postMessage({type:'inspectWav',wav:files.current()?.wav});
+    node.port.postMessage(files.inspectWav());
     node.connect(audio.destination);
     return node;
   }).catch(error=>{ready=null; throw error;});

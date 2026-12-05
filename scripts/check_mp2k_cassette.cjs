@@ -986,6 +986,44 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
         await kitPan.press(edge);
       }
     }
+    await page.locator('#kit-keys [data-key="60"]').click();
+    await tab('pcm');
+    assert.match(await page.locator('#kit-wave-target').textContent(),/C4 .*demo-metal-tick.wav.json/);
+    assert.equal(await page.locator('#sample-name').textContent(),'demo-kit.json');
+    await page.locator('#loop').check();
+    await page.locator('#start').fill('32');
+    await page.locator('#start').press('Tab');
+    await page.locator('#end').fill('512');
+    await page.locator('#end').press('Tab');
+    await tab('group');
+    await page.locator('#kit-keys [data-key="62"]').click();
+    await tab('pcm');
+    assert.equal(await page.locator('#start').inputValue(),'32');
+    assert.equal(await page.locator('#end').inputValue(),'512');
+    await page.getByRole('button',{name:'demo-kit.json',exact:true}).focus();
+    await page.keyboard.down('a');
+    await page.waitForFunction(()=>window.pcmVoices.some(([wav])=>wav==='demo-metal-tick.wav'));
+    assert.ok(await page.locator('#playhead').isHidden());
+    await page.keyboard.down('s');
+    await page.locator('#playhead').waitFor({state:'visible'});
+    await page.locator('#wave').scrollIntoViewIfNeeded();
+    const drumWave=await page.locator('#wave').boundingBox();
+    const sampleCount=Number(await page.locator('#end').getAttribute('max'));
+    const atSample=n=>drumWave.x+n/sampleCount*drumWave.width;
+    const middle=drumWave.y+drumWave.height/2;
+    await page.mouse.move(atSample(512),middle);
+    await page.mouse.down();
+    await page.mouse.move(atSample(256),middle,{steps:4});
+    await page.waitForFunction(()=> {
+      const end=document.querySelector('#end'),marker=document.querySelector('#playhead');
+      const position=parseFloat(marker.style.left)*Number(end.max)/100;
+      return !marker.hidden && end.valueAsNumber<265 && position>=32 && position<=end.valueAsNumber;
+    });
+    await page.mouse.up();
+    const drumLoopEnd=await page.locator('#end').inputValue();
+    await page.keyboard.up('s');
+    await page.keyboard.up('a');
+    await page.locator('#playhead').waitFor({state:'hidden'});
     await openCode();
     await page.locator('#code').fill(`const chip=await useSoundChip('mp2k');
 chip.setReverb(0);chip.setPreset(CH1,'/demo-kit.json');
@@ -994,6 +1032,8 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:1,track:CH1,note:60
   {frame:36,track:CH1,note:60,off:true},{frame:36,track:CH1,note:62,off:true}]);`);
     async function bouncedKit() {
       await openCode();
+      // Keep the preceding keyboard note's release and reverb out of the FIFO comparison.
+      await page.waitForFunction(()=>window.pcm.every(stream=>!stream.slice(-2048).some(Boolean)));
       await page.evaluate(()=>window.pcm.forEach(stream=>{stream.length=0;}));
       return render();
     }
@@ -1037,6 +1077,12 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:1,track:CH1,note:60
     await page.locator('#cassette-file').setInputFiles({name:'drum-pan.zip',mimeType:'application/zip',buffer:panZip});
     await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='Cassette imported.');
     assert.deepEqual(await bouncedKit(),dryKit);
+    await tab('group');
+    await page.locator('#kit-keys [data-key="60"]').click();
+    await tab('pcm');
+    assert.equal(await page.locator('#end').inputValue(),drumLoopEnd);
+    assert.equal(await page.locator('#start').inputValue(),'32');
+    console.log('Two PCM drum keys share a draggable loop, report their own playhead and recall the edited range.');
     console.log('PCM drum keys inherit WAV pan 84, switch to opposite sides, overlap and reproduce both streams after restore.');
     assert.deepEqual(errors,[]);
     console.log('Factory kick / Noise kit plays three keys with PCM and both mapped Noise pitches.');
