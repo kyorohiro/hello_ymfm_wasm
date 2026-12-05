@@ -58,7 +58,10 @@
 </form></dialog><details id="kit-add" hidden><summary>+ Add key</summary>
 <label>Input key <select id="kit-free-key"></select></label>
 <label>Sound <select id="kit-sound"><option value="pcm">PCM</option><option value="noise">Noise</option></select></label>
-<button id="kit-add-confirm">Add</button></details><p id="kit-keys" hidden></p><div id="kit-editor" hidden>
+<button id="kit-add-confirm">Add</button></details><p id="split-editor" hidden><span id="split-pcm-range"></span> · Wave starts at
+<button id="split-down" aria-label="Lower Wave start">−</button> <output id="split-note"></output>
+<button id="split-up" aria-label="Raise Wave start">+</button> · <span id="split-wave-range"></span></p>
+<p id="kit-keys" hidden></p><div id="kit-editor" hidden>
 <button id="kit-delete"></button> <span>Play key <button id="kit-key-down" aria-label="Decrease play key">−</button> <output id="kit-play-key"></output> <button id="kit-key-up" aria-label="Increase play key">+</button></span>
 <label id="kit-pcm-field" hidden>WAV preset <select id="kit-wav"></select></label>
 <span id="kit-noise-field" role="group" aria-label="Noise width">Width <button id="kit-width-7">7-bit</button> <button id="kit-width-15">15-bit</button></span>

@@ -138,14 +138,43 @@ export function setupSamples(send,trackIndex) {
     el('kit-key-up').disabled=entry.playKey===127;
     for (const width of [7,15]) el('kit-width-'+width).setAttribute('aria-pressed',width===entry.noiseWidth);
   }
+  function editableSplit(item) {
+    if (item?.type!=='key-split' || item.ranges.length!==2) return null;
+    const pcm=item.ranges.find(range=>range.preset);
+    const wave=item.ranges.find(range=>range.wave);
+    return pcm && wave && pcm.high+1===wave.low ? {pcm,wave} : null;
+  }
+  for (const [id,delta] of [['split-down',-1],['split-up',1]]) {
+    el(id).onclick=()=>{
+      const item=library.get(name),pair=editableSplit(item);
+      if (!pair) return;
+      const boundary=pair.wave.low+delta;
+      if (boundary<=pair.pcm.low || boundary>pair.wave.high) return;
+      const updated={...item,ranges:item.ranges.map(range=>range===pair.pcm
+        ? {...range,high:boundary-1} : {...range,low:boundary})};
+      selectedMapping=resolveMapping(updated,key=>library.get(key));
+      save([[name,updated]]);
+      showMapping(updated);
+      send({type:'mappingEdited',path:name});
+    };
+  }
   function showMapping(item) {
     const list=el('kit-keys');
     el('kit-add').hidden=item?.type!=='drum-kit';
-    list.hidden=!selectedMapping;
+    const pair=editableSplit(item);
+    el('split-editor').hidden=!pair;
+    list.hidden=!selectedMapping || !!pair;
     list.replaceChildren();
     if (!selectedMapping) {showKitKey(undefined);return;}
     if (item.type==='key-split') {
-      list.textContent=item.ranges.map(({low,high})=>note(low)+'–'+note(high)+' · '+(selectedMapping.keys[low].sample.wav ?? 'PSG Wave')).join(' / ');
+      const label=({low,high})=>note(low)+'–'+note(high)+' · '+(selectedMapping.keys[low].sample.wav ?? 'PSG Wave');
+      if (pair) {
+        el('split-pcm-range').textContent=label(pair.pcm);
+        el('split-wave-range').textContent=label(pair.wave);
+        el('split-note').textContent=note(pair.wave.low);
+        el('split-down').disabled=pair.pcm.low===pair.pcm.high;
+        el('split-up').disabled=pair.wave.low===pair.wave.high;
+      } else list.textContent=item.ranges.map(label).join(' / ');
       showKitKey(undefined);
       return;
     }
@@ -203,7 +232,7 @@ export function setupSamples(send,trackIndex) {
     kitKey=selected;
     select(name,true);
     el('kit-add').open=false;
-    send({type:'kitEdited',path:name});
+    send({type:'mappingEdited',path:name});
   }
   el('kit-add-confirm').onclick=()=>{
     const kit=library.get(name),key=el('kit-free-key').value;
@@ -234,7 +263,7 @@ export function setupSamples(send,trackIndex) {
     if (change.preset) el('kit-keys').querySelector('[data-key="'+kitKey+'"]').textContent=
       note(kitKey)+' · '+selectedMapping.keys[kitKey].sample.wav;
     showKitKey(kitKey);
-    send({type:'kitEdited',path:name});
+    send({type:'mappingEdited',path:name});
   }
   for (const [id,delta] of [['kit-key-down',-1],['kit-key-up',1]]) {
     el(id).onclick=()=>editKitEntry({playKey:library.get(name).keys[kitKey].playKey+delta});
