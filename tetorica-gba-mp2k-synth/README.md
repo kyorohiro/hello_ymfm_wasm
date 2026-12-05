@@ -1220,3 +1220,5 @@ const mp2k = await useSoundChip("mp2k");
 const duet = mp2k.readSong("/songs/first-duet.json");
 await mp2k.playSong(duet);
 ```
+
+Sequencer の Track events では、CH と Notes または Controls を選びます。New event… を選んで Add で追加し、登録済みのイベントを選んで Update または Delete で編集します。開始位置と音の長さは tick 単位です。Velocity を空欄にするとトラックの値を引き継ぎます。パターンを含む曲では Pattern で編集対象を選べます。

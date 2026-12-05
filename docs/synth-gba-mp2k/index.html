@@ -41,6 +41,21 @@
 <section id="sequencer-panel" hidden><label>Song <select id="score-select"></select></label>
 <div class="transport"><button id="score-play">Play</button><button id="score-pause" disabled>Pause</button><button id="score-stop" disabled>Stop</button><output id="score-position">Idle</output></div>
 <table><thead><tr><th>Track</th><th>Bank / Program</th><th>Sounding notes</th></tr></thead><tbody id="score-tracks"></tbody></table>
+<form id="score-events"><fieldset id="event-fields"><legend>Track events</legend>
+<label id="event-pattern-label">Pattern <select id="event-pattern"></select></label>
+<label>Track <select id="event-track"></select></label>
+<label>Type <select id="event-kind"><option value="notes">Notes</option><option value="changes">Controls</option></select></label>
+<label>Event <select id="event-index"></select></label>
+<div id="event-data">
+<label>Start (ticks) <input id="event-tick" type="number" required min="0"></label>
+<span id="event-note-fields"><label>Length (ticks) <input id="event-duration" type="number" required min="1"></label>
+<label>Pitch <input id="event-pitch" required></label>
+<label>Velocity <input id="event-velocity" type="number" min="0" max="127" placeholder="Inherit"></label></span>
+<span id="event-control-fields"><label>Control <select id="event-control"></select></label>
+<label><span id="event-value-name">Value</span> <input id="event-value" type="number" required></label>
+<label id="event-second-label"><span id="event-second-name"></span> <input id="event-second" type="number" required></label></span>
+<button id="event-apply" type="submit">Add</button> <button id="event-delete" type="button">Delete</button>
+</div></fieldset></form>
 <details><summary>Edit song JSON</summary><textarea id="score-json" rows="12" aria-label="Song JSON" spellcheck="false"></textarea><button id="score-apply">Apply JSON</button></details><output id="score-message" aria-live="polite"></output>
 </section>
 <section id="adsr-panel" hidden><h2>Amplitude envelope</h2><p id="wave-envelope-note">Klonoa Wave levels · 2–5 quarter volume · 6–8 half volume · 0–1 and 9–15 silent.</p><div id="square-envelope"><strong id="env-name">Square 1</strong><div id="square-adsr"></div><output id="square-env-state">Idle</output></div><p id="mapped-envelope" hidden>Select a mapped WAV in Files to edit its envelope.</p>

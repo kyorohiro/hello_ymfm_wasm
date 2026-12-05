@@ -91,6 +91,29 @@ async function main() {
       console.log('Song file playback follows both tempos, reports sounding keys and supports pause, resume and stop.');
       await page.locator('#new-song').click();
       assert.equal(await page.locator('#score-select').inputValue(),'song-1.json');
+      const score=async()=>JSON.parse(await page.locator('#score-json').inputValue());
+      await page.locator('#event-track').selectOption('1');
+      await page.locator('#event-pitch').fill('F#4');
+      await page.locator('#event-tick').fill('2');
+      await page.locator('#event-duration').fill('6');
+      await page.locator('#event-velocity').fill('87');
+      await page.locator('#event-apply').click();
+      assert.deepEqual((await score()).tracks[1].notes.at(-1),{tick:2,note:'F#4',duration:6,velocity:87});
+      await page.locator('#event-pitch').fill('invalid');
+      await page.locator('#event-apply').click();
+      assert.match(await page.locator('#score-message').textContent(),/pitch/);
+      assert.equal((await score()).tracks[1].notes.at(-1).note,'F#4');
+      await page.locator('#event-pitch').fill('66');
+      await page.locator('#event-apply').click();
+      assert.equal((await score()).tracks[1].notes.at(-1).note,66);
+      await page.locator('#event-delete').click();
+      assert.equal((await score()).tracks[1].notes.length,2);
+      await page.locator('#event-kind').selectOption('changes');
+      await page.locator('#event-control').selectOption('pitchLfo');
+      await page.locator('#event-value').fill('4');
+      await page.locator('#event-second').fill('17');
+      await page.locator('#event-apply').click();
+      assert.deepEqual((await score()).tracks[1].changes,[{tick:0,control:'pitchLfo',value:{speed:4,depth:17}}]);
       await page.locator('#sequencer-panel summary').click();
       const edited=JSON.parse(await page.locator('#score-json').inputValue());
       edited.bpm=99;
@@ -106,12 +129,30 @@ async function main() {
       await page.waitForFunction(()=>document.querySelector('#score-select').length===1);
       await page.locator('#cassette-file').setInputFiles({name:'score.zip',mimeType:'application/zip',buffer:restored});
       await page.waitForFunction(()=>document.querySelector('#score-select').value==='song-1.json');
+      assert.equal((await score()).tracks[1].changes[0].value.depth,17);
       await tab('code');
       await page.locator('#code').fill('const m=await useSoundChip("mp2k");await m.playSong(m.readSong("/songs/song-1.json"));');
       await page.locator('#run').click();
       await page.waitForFunction(()=>document.querySelector('#score-position').textContent.includes('song-1.json') &&
         document.querySelector('#score-position').textContent.includes('99 BPM'));
       await page.waitForFunction(()=>document.querySelector('#status').textContent==='Done');
+      await tab('sequencer');
+      const patternSong={version:1,patterns:{
+        rest:{tracks:[],endTick:24},
+        lead:{tracks:[{channel:3,notes:[{tick:0,note:'C4',duration:8,priority:9},{tick:8,note:'C4',duration:4,tie:true}]}]}
+      },order:[{call:'rest'},{call:'lead'}]};
+      await page.locator('#score-json').fill(JSON.stringify(patternSong));
+      assert.ok(await page.locator('#event-apply').isDisabled());
+      await page.locator('#score-apply').click();
+      await page.locator('#event-pattern').selectOption('lead');
+      await page.locator('#event-kind').selectOption('notes');
+      await page.locator('#event-index').selectOption('1');
+      assert.ok(await page.locator('#event-velocity').isDisabled());
+      await page.locator('#event-duration').fill('12');
+      await page.locator('#event-apply').click();
+      patternSong.patterns.lead.tracks[0].notes[1].duration=12;
+      assert.deepEqual(await score(),patternSong);
+      console.log('Note and control editing, cassette playback and tied notes in patterns pass.');
       assert.deepEqual(errors,[]);
     }
     if (process.argv.includes('--songs')) {await checkSongFiles();return;}

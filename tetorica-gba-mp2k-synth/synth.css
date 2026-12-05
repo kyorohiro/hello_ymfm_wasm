@@ -157,3 +157,7 @@ main.code-mode {height:100dvh;box-sizing:border-box;display:flex;flex-direction:
 #sequencer-panel table {margin:.5rem 0;border-collapse:collapse}
 #sequencer-panel th,#sequencer-panel td {padding:.2rem .65rem;text-align:left}
 #score-json {display:block;box-sizing:border-box}
+#event-fields {margin:.5rem 0;min-width:0}
+#event-fields label {display:inline-flex;align-items:center;gap:.25rem;margin:.15rem .35rem .15rem 0}
+#event-fields [hidden] {display:none}
+#event-data input {width:5.2em}
