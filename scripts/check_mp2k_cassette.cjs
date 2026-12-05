@@ -406,6 +406,28 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.keyboard.down('a');
     await expectPlaying('demo-bass.wav',61);
     await page.keyboard.up('a');
+    async function addF4(sound) {
+      await page.locator('#kit-add summary').click();
+      assert.equal(await page.locator('#kit-free-key option[value="60"]').count(),0);
+      await page.locator('#kit-free-key').selectOption('65');
+      await page.locator('#kit-sound').selectOption(sound);
+      await page.locator('#kit-add-confirm').click();
+      assert.equal(await page.locator('#kit-delete').textContent(),'Delete F4');
+      assert.equal(await page.locator('#kit-free-key option[value="65"]').count(),0);
+    }
+    await addF4('pcm');
+    await page.locator('#kit-wav').selectOption('demo-metal-tick.wav.json');
+    const tickKey=parseInt(await page.locator('#kit-play-key').textContent(),10);
+    await page.keyboard.down('f');
+    await expectPlaying('demo-metal-tick.wav',tickKey);
+    await page.keyboard.up('f');
+    await page.locator('#kit-delete').click();
+    assert.equal(await page.locator('#kit-keys button[data-key="65"]').count(),0);
+    await addF4('noise');
+    await page.locator('#kit-width-7').click();
+    await page.keyboard.down('f');
+    await page.waitForFunction(()=>window.kitNoise===0x2d);
+    await page.keyboard.up('f');
     await page.getByLabel('Menu',{exact:true}).click();
     const kitDownload=page.waitForEvent('download');
     await page.locator('#export-cassette').click();
@@ -428,6 +450,12 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.keyboard.down('a');
     await expectPlaying('demo-bass.wav',61);
     await page.keyboard.up('a');
+    await page.getByRole('button',{name:'F4 · Noise',exact:true}).click();
+    assert.equal(await page.locator('#kit-width-7').getAttribute('aria-pressed'),'true');
+    await page.keyboard.down('f');
+    await page.waitForFunction(()=>window.kitNoise===0x2d);
+    await page.keyboard.up('f');
+    console.log('Added PCM and Noise on F4, deleted the PCM assignment, and recalled the Noise from cassette.');
     assert.deepEqual(errors,[]);
     console.log('Factory kick / Noise kit plays three keys with PCM and both mapped Noise pitches.');
     console.log('Custom PCM / Wave split plays B3 and C4 independently on one track.');

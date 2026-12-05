@@ -126,6 +126,7 @@ export function setupSamples(send,trackIndex) {
     const entry=library.get(name)?.keys?.[key];
     el('kit-editor').hidden=!entry;
     if (!entry) return;
+    el('kit-delete').textContent='Delete '+note(key);
     el('kit-pcm-field').hidden=!entry.preset;
     el('kit-noise-field').hidden=!entry.noiseWidth;
     if (entry.preset) el('kit-wav').value=entry.preset.replace(/^\//,'');
@@ -139,6 +140,7 @@ export function setupSamples(send,trackIndex) {
   }
   function showMapping(item) {
     const list=el('kit-keys');
+    el('kit-add').hidden=item?.type!=='drum-kit';
     list.hidden=!selectedMapping;
     list.replaceChildren();
     if (!selectedMapping) {showKitKey(undefined);return;}
@@ -160,8 +162,45 @@ export function setupSamples(send,trackIndex) {
       if (file instanceof ArrayBuffer && library.has(presetName(path))) choices.push(presetName(path));
     }
     el('kit-wav').replaceChildren(...choices.sort().map(path=>new Option(path,path)));
+    const free=el('kit-free-key');
+    const available=[];
+    for (let key=0;key<128;key++) if (!Object.hasOwn(item.keys,key)) available.push(key);
+    free.replaceChildren(...available.map(key=>new Option(note(key)+' ('+key+')',String(key))));
+    if (available.length) free.value=String(available.find(key=>key>=60) ?? available[0]);
+    else free.add(new Option('All keys assigned',''));
+    free.disabled=el('kit-add-confirm').disabled=!available.length;
+    el('kit-sound').options[0].disabled=!choices.length;
+    if (!choices.length) el('kit-sound').value='noise';
     showKitKey(item.keys[kitKey] ? kitKey : list.querySelector('button')?.dataset.key);
   }
+  function saveKitKeys(kit,keys,selected) {
+    const updated={...kit,keys};
+    save([[name,updated]]);
+    kitKey=selected;
+    select(name,true);
+    el('kit-add').open=false;
+    send({type:'kitEdited',path:name});
+  }
+  el('kit-add-confirm').onclick=()=>{
+    const kit=library.get(name),key=el('kit-free-key').value;
+    if (kit?.type!=='drum-kit' || !key || Object.hasOwn(kit.keys,key)) return;
+    let entry;
+    if (el('kit-sound').value==='noise') {
+      entry={noiseWidth:15,playKey:67,adsr:{attack:0,decay:2,sustain:0,release:1}};
+    } else {
+      const preset=el('kit-wav').value || el('kit-wav').options[0]?.value;
+      if (!preset) return;
+      entry={preset:'/'+preset,playKey:library.get(preset).rootKey ?? 60};
+    }
+    saveKitKeys(kit,{...kit.keys,[key]:entry},key);
+  };
+  el('kit-delete').onclick=()=>{
+    const kit=library.get(name);
+    if (kit?.type!=='drum-kit' || !Object.hasOwn(kit.keys,kitKey)) return;
+    const keys={...kit.keys};
+    delete keys[kitKey];
+    saveKitKeys(kit,keys,undefined);
+  };
   function editKitEntry(change) {
     const kit=library.get(name),entry=kit?.keys?.[kitKey];
     if (!entry) return;
