@@ -90,7 +90,7 @@
 </div><div id="assignments"></div></section>
 <nav id="bottom-tabs" aria-label="Performance"></nav>
 <section id="keyboard-panel"><label>Keyboard range <select id="key-base"><option value="48">C3–C4</option><option selected value="60">C4–C5</option></select></label><div id="keys"></div></section>
-<section id="code-panel" hidden><h2><label for="code">Code</label></h2><label>Example <select id="example"><option value="bass">Stereo bass</option><option value="noise">Noise · long / short pattern</option><option value="loop-bass">Loop bass · Pitched / Fixed</option><option value="playback">Kick · Pitched / Fixed</option><option value="reverb">Kick · reverb comparison</option><option value="tail">Bass · pseudo echo</option><option value="split">Bass / bell split</option><option value="split-bend">Split bend · PCM / Wave</option><option value="split-release">Release · PCM / Wave</option><option value="kit">Two-key drum kit</option><option value="boundary">Voice allocation · Release / Idle</option><option value="voices">Voice priority · 4 vs 8</option></select></label>
+<section id="code-panel" hidden><h2><label for="code">Code</label></h2><label>Example <select id="example"><option value="bass">Stereo bass</option><option value="noise">Noise · long / short pattern</option><option value="loop-bass">Loop bass · Pitched / Fixed</option><option value="playback">Kick · Pitched / Fixed</option><option value="reverb">Kick · reverb comparison</option><option value="tail">Bass · pseudo echo</option><option value="split">Bass / bell split</option><option value="split-bend">Split bend · PCM / Wave</option><option value="split-release">Release · PCM / Wave</option><option value="pocket-relay">Pocket Relay · PCM / Square / Noise</option><option value="kit">Two-key drum kit</option><option value="boundary">Voice allocation · Release / Idle</option><option value="voices">Voice priority · 4 vs 8</option></select></label>
 <textarea id="code" spellcheck="false">const pcm = await useSoundChip("mp2k");
 pcm.setPreset(CH2, "/demo-bass.wav.json");
 pcm.setPreset(CH3, "/demo-kick.wav.json");
@@ -209,6 +209,42 @@ await phrase();
 // Wave: E4 takes the single Wave voice and starts its own attack.
 pcm.setWave(CH1, "stairs", {attack:2, decay:0, sustain:15, release:2});
 await phrase();</template>
+<template id="pocket-relay-code">const mp2k = await useSoundChip("mp2k");
+mp2k.setPreset(CH1, "/pocket-relay.json", {show:true});
+mp2k.setPitchBend(CH1, 0);
+mp2k.setPitchLfo(CH1, 0, 0);
+mp2k.setVolume(CH1, 100);
+mp2k.setPan(CH1, 64);
+
+// Eight eighth-notes per bar. Each step lasts this many MP2K updates.
+const step = 12;
+const bars = [
+  // Held PCM bass, Square melody (0 = rest), Noise hits [step, key].
+  [48, [64,0,67,0,69,67,0,64], [[2,72],[6,74]]],
+  [43, [62,0,67,69,0,67,62,0], [[2,72],[7,74]]],
+  [45, [64,0,69,0,71,69,67,0], [[2,72],[6,74]]],
+  [41, [65,0,69,67,0,65,64,0], [[2,72],[5,74],[7,72]]],
+  [48, [],                     [[0,72],[2,74],[4,72],[6,74]]],
+  [43, [0,0,0,0,62,64,67,0],   [[0,72],[2,74],[6,72]]],
+  [41, [65,69,0,67,65,0,64,62], [[2,72],[6,74]]],
+  [43, [67,0,62,0,64,0,0,0],    [[2,72],[5,74],[7,72]]]
+];
+const events = [];
+function add(frame, duration, note, velocity) {
+  events.push({track:CH1, frame, note, velocity},
+              {track:CH1, frame:frame + duration, note, off:true});
+}
+for (const [bar, [bass, melody, hits]] of bars.entries()) {
+  const start = bar * 8 * step;
+  add(start, 8 * step, bass, 96);
+  melody.forEach((key, i) => {
+    if (key) add(start + i * step, step - 2, key, 84);
+  });
+  for (const [i, key] of hits) add(start + i * step, 4, key, 88);
+}
+events.sort((a, b) => a.frame - b.frame);
+// Stop leaves the split on CH1 for the keyboard.
+while (true) await mp2k.scheduleNotes(events);</template>
 <template id="kit-code">const pcm = await useSoundChip("mp2k");
 pcm.setPreset(CH1, "/demo-kit.json");
 for (const note of ["C4", "D4", "D4", "C4"]) {

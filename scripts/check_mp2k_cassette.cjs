@@ -836,6 +836,27 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.waitForFunction(()=>window.waveKey===64 && window.squarePeak>0);
     await page.waitForFunction(()=>document.querySelector('#status').textContent==='Done');
     console.log('Release comparison overlaps PCM voices, retriggers Wave and replays the edited gap.');
+    await choose('CH1');
+    await page.getByRole('button',{name:'pocket-relay.js',exact:true}).click();
+    await page.locator('#run').click();
+    const bassAt=key=>page.waitForFunction(k=>window.pcmVoices.some(([wav,n])=>wav==='demo-bass.wav' && n===k),key);
+    await bassAt(48);
+    await page.waitForFunction(()=>window.squareChannels?.[2]?.key===67 && window.kitNoise===0x14);
+    await bassAt(45); // Third bar.
+    await bassAt(48); // Bass and noise break, fifth bar.
+    await page.waitForFunction(()=>!window.squareChannels[2] && window.kitNoise===0);
+    await bassAt(41); // Seventh bar.
+    await bassAt(43);
+    await bassAt(48); // The eight bars repeat.
+    await page.locator('#stop').click();
+    await page.waitForFunction(()=>!window.pcmVoices.length && !window.squareChannels[2] && window.kitNoise===undefined);
+    await tab('keyboard');
+    await page.locator('#key-base').selectOption('60');
+    for (const key of ['a','d','k']) await page.keyboard.down(key);
+    await page.waitForFunction(()=>window.squareChannels[2]?.key===64 && window.kitNoise===0x14 &&
+      window.pcmVoices.some(([wav,key])=>wav==='demo-bass.wav' && key===60));
+    for (const key of ['k','d','a']) await page.keyboard.up(key);
+    console.log('Pocket Relay loops eight bars, stops, and plays all three ranges from the keyboard.');
     assert.deepEqual(errors,[]);
     console.log('Factory kick / Noise kit plays three keys with PCM and both mapped Noise pitches.');
     console.log('Custom PCM / Wave split plays B3 and C4 independently on one track.');

@@ -366,6 +366,8 @@ Klonoa Titleの参照イメージで、PCMキー59の8更新後に同じトラ�
 
 Files の **examples/ → split-bend.js** を開いて **Run** を押すと、CH1 で B3 の PCM を C4 へ上げ、C4 を Wave で直接鳴らし、最後に Wave を B3 へ下げる。音色を選ぶのは押鍵時。Voice Group で境界を動かしたらコードの `boundary` をその MIDI キーに合わせ、`amount` でベンド量を変えて比較できる。
 
+**Pocket Relay**　Files の `examples/pocket-relay.js` を Run すると、CH1 の `/pocket-relay.json` で8小節を繰り返す。低域（C4 以下）はループ PCM、中域（C♯4〜B4）は Square 2、高域（C5 以上）は Noise。5小節目はベースを伸ばして旋律を休み、C5 と D5 の打音を交互に鳴らす。Stop 後も CH1 に同じ音色が残る。Keyboard を C4–C5 にすると、A（PCM）、D（Square）、K（Noise）を一緒に弾ける。Voice Group で中域の Duty または高域の 7-bit / 15-bit を変更し、もう一度押鍵すると変更を聴ける。Code の `step` は八分音符あたりの更新数。
+
 **余韻の聴き比べ**　Files の `examples/split-release.js` を Run すると、CH1 で C4 → E4 を PCM、Wave の順に演奏する。PCM はループするベースに長い Release を設定し、C4 が減衰する間に E4 が重なる。Wave は E4 で同じ発音枠を使い、Attack から始まる。冒頭の `gap` は C4 を離してから E4 を押すまでの秒数。値を編集して Apply を押すと、変更した間隔で最初から比較できる。
 
 同じ Klonoa Title の3音域を使い、B3→C4、C4→B3、B4→C5、C5→B4 の4方向と、各到達音を最初から押してベンドを中央に保つ4対照を比較した。ベンド幅2、ベンド値 ±32 で半音移動し、8更新ずつでベンド、中央戻し、元の入力キーでのキーオフを行った。

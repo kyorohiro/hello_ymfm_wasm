@@ -4,13 +4,15 @@ import {validWave} from './pcm-wave.mjs';
 import {validSquareAdsr} from './pcm-square.mjs';
 import {demoFiles} from './pcm-demo.mjs';
 
+export const exampleScripts=['split-bend','split-release','pocket-relay'];
+
 export async function setupProject(files,factoryScripts,snapshot,apply) {
   const el=id=>document.getElementById(id);
   const actions=['new-cassette','export-cassette','import-cassette'].map(el);
   const defaults={scripts:Object.fromEntries(factoryScripts),example:'bass',selected:'',rate:'224',voices:'8',keyboard:'60'};
   function validate(session) {
     // These examples were added after the original version 1 cassette format.
-    for (const id of ['noise','loop-bass','split-bend','split-release']) {
+    for (const id of ['noise','loop-bass',...exampleScripts]) {
       if (session?.scripts && !Object.hasOwn(session.scripts,id)) session.scripts[id]=factoryScripts.get(id);
     }
     if (!session || !factoryScripts.has(session.example) || typeof session.selected!=='string' ||
@@ -60,7 +62,7 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
   });
   actions[1].onclick=()=>action(()=>{
     const {scripts,...session}=snapshot();
-    const entries=Object.entries(scripts).map(([id,data])=>({path:(['split-bend','split-release'].includes(id)?'examples/':'code/')+id+'.js',type:'text',data}));
+    const entries=Object.entries(scripts).map(([id,data])=>({path:(exampleScripts.includes(id)?'examples/':'code/')+id+'.js',type:'text',data}));
     for (const [path,item] of files.entries()) {
       const binary=item instanceof ArrayBuffer;
       entries.push({path:'files/'+path,type:binary?'binary':'text',data:binary?item:JSON.stringify(item)});
@@ -83,7 +85,7 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
       if (path==='metadata.json') continue;
       const [dir,name,...rest]=path.split('/');
       if (rest.length) throw Error('Unexpected cassette path: '+path);
-      if ((dir==='code' || ['examples/split-bend.js','examples/split-release.js'].includes(path)) && name.endsWith('.js') && factoryScripts.has(name.slice(0,-3)))
+      if ((dir==='code' || (dir==='examples' && exampleScripts.includes(name.slice(0,-3)))) && name.endsWith('.js') && factoryScripts.has(name.slice(0,-3)))
         scripts[name.slice(0,-3)]=decoder.decode(bytes);
       else if (dir==='files' && /\.wav$/i.test(name)) entries.set(name,bytes.slice().buffer);
       else if (dir==='files' && /\.json$/i.test(name)) entries.set(name,JSON.parse(decoder.decode(bytes)));
@@ -92,6 +94,12 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
     if (!Object.hasOwn(scripts,'loop-bass') && !entries.has('demo-loop-bass.wav') && !entries.has('demo-loop-bass.wav.json')) {
       const factory=demoFiles();
       for (const path of ['demo-loop-bass.wav','demo-loop-bass.wav.json']) entries.set(path,factory.get(path));
+    }
+    if (!Object.hasOwn(scripts,'pocket-relay') && !entries.has('pocket-relay.json')) {
+      const factory=demoFiles();
+      for (const path of ['demo-bass.wav','demo-bass.wav.json','pocket-relay.json']) {
+        if (!entries.has(path)) entries.set(path,factory.get(path));
+      }
     }
     const session={...archive.metadata.mp2k,scripts};validate(session);
     if (!confirm('Replace this project with the imported cassette?')) return;

@@ -63,5 +63,10 @@ export function demoFiles() {
     {low:0,high:59,preset:'/demo-bass.wav.json'},
     {low:60,high:127,wave:[...waveShapes.stairs]}
   ]});
+  files.set('pocket-relay.json',{version:1,type:'key-split',ranges:[
+    {low:0,high:60,preset:'/demo-bass.wav.json'},
+    {low:61,high:71,square:2,duty:1,adsr:{attack:0,decay:2,sustain:6,release:1}},
+    {low:72,high:127,noiseWidth:15,adsr:{attack:0,decay:1,sustain:0,release:1}}
+  ]});
   return files;
 }

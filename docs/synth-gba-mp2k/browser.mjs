@@ -3,7 +3,7 @@ import {setupWaveEditor} from './pcm-wave-editor.mjs';
 import {waveShapes,validWave,waveAdsr,waveVolumeCode} from './pcm-wave.mjs';
 import {pulseWidths,squareAdsr,squareLimits,validSquareAdsr} from './pcm-square.mjs';
 import {setupSamples} from './pcm-files.mjs';
-import {setupProject} from './pcm-cassette.mjs';
+import {exampleScripts,setupProject} from './pcm-cassette.mjs';
 import {setupWorkspace} from './pcm-workspace.mjs';
 let audioNode;
 let selectedTrack=-1, followedTrack=0;
@@ -549,7 +549,7 @@ for (const option of example.options) {
     const tabs=document.querySelector('main').classList.contains('code-mode') ? 'top-tabs' : 'bottom-tabs';
     el(tabs).querySelector('[data-panel="code"]').click();
   };
-  (['split-bend','split-release'].includes(option.value) ? el('example-files') : scriptFiles).append(button);
+  (exampleScripts.includes(option.value) ? el('example-files') : scriptFiles).append(button);
 }
 example.addEventListener('change',highlightScript);
 highlightScript();
