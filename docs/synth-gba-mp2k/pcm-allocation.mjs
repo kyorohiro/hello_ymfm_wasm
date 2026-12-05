@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// Slots belong to one player. null = idle. Track indices follow memory order.
+// Players share the physical slots. null = idle. Track indices follow memory order.
 // keyOff marks a voice releasing; the envelope's idle transition frees it.
 export function choosePcmSlot(slots, track, priority) {
   let best = -1;

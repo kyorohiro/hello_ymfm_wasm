@@ -72,17 +72,26 @@ export class Mp2kInstrument {
     this.trackPresetsOnly=trackPresetsOnly;
     this.sample = null;
     this.trackSamples = Array(16).fill(null);
-    this.trackControls = Array.from({length:16},()=>({volume:127,pan:64,bend:0,bendRange:2,keyShift:0,tune:0}));
+    this.trackControls=[];
     this.slots = Array(8).fill(null);
     this.events = [];
     this.attackOrder = 0;
     this.psgVoices=[null,null,null,null];
     this.squareFrame=0;
-    this.pitchLfo=Array.from({length:16},()=>({speed:0,depth:0,phase:0,offset:0,running:false}));
+    this.pitchLfo=[];
+    this.resetPlayerTracks(0);
+    this.resetPlayerTracks(16);
     this.remaining = 0;
     this.pcmMaster = 15;
     this.reverbDepth = 64;
     this.setFrameLength(frameLength);
+  }
+
+  resetPlayerTracks(first) {
+    for (let i=first;i<first+16;i++) {
+      this.trackControls[i]={volume:127,pan:64,bend:0,bendRange:2,keyShift:0,tune:0};
+      this.pitchLfo[i]={speed:0,depth:0,phase:0,offset:0,running:false};
+    }
   }
 
   setFrameLength(length) {
@@ -101,7 +110,7 @@ export class Mp2kInstrument {
   }
 
   setPitchLfo(track,speed,depth) {
-    if (!Number.isInteger(track) || track<0 || track>=16 ||
+    if (!Number.isInteger(track) || track<0 || track>=this.pitchLfo.length ||
         ![speed,depth].every(n=>Number.isInteger(n) && n>=0 && n<=127))
       throw RangeError('Expected a track and 7-bit LFO speed and depth');
     Object.assign(this.pitchLfo[track],{speed,depth});

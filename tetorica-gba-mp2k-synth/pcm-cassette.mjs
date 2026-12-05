@@ -5,7 +5,7 @@ import {validWave} from './pcm-wave.mjs';
 import {validSquareAdsr} from './pcm-square.mjs';
 import {demoFiles} from './pcm-demo.mjs';
 
-export const exampleScripts=['split-bend','split-release','pocket-relay','tempo-duet','pattern-round'];
+export const exampleScripts=['split-bend','split-release','pocket-relay','tempo-duet','pattern-round','bgm-effect'];
 
 export async function setupProject(files,factoryScripts,snapshot,apply) {
   const el=id=>document.getElementById(id);

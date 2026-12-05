@@ -5,6 +5,11 @@ import {fileURLToPath} from 'node:url';
 import {Mp2kInstrument,clockHz} from '../instrument.mjs';
 import {waveShapes} from '../pcm-wave.mjs';
 
+let Processor;
+globalThis.AudioWorkletProcessor=class {port={postMessage(){}}};
+globalThis.registerProcessor=(_,value)=>{Processor=value;};
+await import('../worklet.mjs');
+
 const archive=process.argv[2];
 if (!archive) throw Error('Pass the Klonoa GSF ZIP path');
 const capture=fileURLToPath(new URL('./capture.mjs',import.meta.url));
@@ -30,7 +35,8 @@ function compare(i,type,release,priority,first,bg=null) {
     write[+addr===129?'route':'level']=+value;
     changes.set(f,write);
   }
-  const chip=new Mp2kInstrument({trackPresetsOnly:true});
+  const processor=twoPlayers ? new Processor() : null;
+  const chip=processor?.chip ?? new Mp2kInstrument({trackPresetsOnly:true});
   for (const track of [0,1]) {
     chip.trackSamples[track]={type,duty:2,width:15,points:waveShapes.stairs,adsr:{attack:0,decay:0,sustain:8,release:twoPlayers?1:3}};
     chip.setTrackControl(track,'pan',track===leftTrack?0:127);
@@ -39,15 +45,28 @@ function compare(i,type,release,priority,first,bg=null) {
   let replaced=false;
   const lateOff=twoPlayers?12:16;
   const earlyOff=release?4:twoPlayers?24:12;
+  if (twoPlayers) {
+    for (const player of [0,1]) {
+      const early=player===first;
+      const events=[{frame:0,track:0,control:'pan',value:player===leftTrack?0:127},
+        {frame:early?0:8,track:0,key:early?earlyKey:lateKey,id:early?1:2,velocity:127,priority:early?8:priority,sound:0},
+        {frame:early?earlyOff:lateOff,track:0,key:early?earlyKey:lateKey,id:early?1:2,off:true}];
+      if (player===bg) events.push({frame:32,track:0,key:75,id:3,priority:bg===first?8:priority,velocity:127,sound:0},
+        {frame:36,track:0,key:75,id:3,off:true});
+      processor.port.onmessage({data:{type:'schedule',sequence:player+1,owner:player+1,effect:player===1,
+        sounds:new Map([[0,chip.trackSamples[player]]]),events,endFrame:47}});
+    }
+  }
   const ref={},slot={};
   for (let f=0;f<48;f++) {
-    if (!f) chip.noteOn(1,first,earlyKey,8,127);
-    if (f===earlyOff) chip.releaseNotes(0,first,earlyKey);
-    if (f===8) chip.noteOn(2,1-first,lateKey,priority,127);
-    if (f===lateOff) chip.releaseNotes(0,1-first,lateKey);
-    if (twoPlayers && f===32) chip.noteOn(3,bg,75,bg===first?8:priority,127);
-    if (twoPlayers && f===36) chip.releaseNotes(0,bg,75);
-    chip.advance();
+    if (twoPlayers) chip.render(new Int8Array(224),new Int8Array(224));
+    else {
+      if (!f) chip.noteOn(1,first,earlyKey,8,127);
+      if (f===earlyOff) chip.releaseNotes(0,first,earlyKey);
+      if (f===8) chip.noteOn(2,1-first,lateKey,priority,127);
+      if (f===lateOff) chip.releaseNotes(0,1-first,lateKey);
+      chip.advance();
+    }
     Object.assign(ref,changes.get(f));
     Object.assign(slot,slots.get(f));
     const voice=chip.psgVoices[i],label=mode+' frame '+f;
@@ -62,13 +81,14 @@ function compare(i,type,release,priority,first,bg=null) {
     assert.ok(peak,label+' missing stereo window');
     if (voice) {
       assert.equal(voice.route<<i,ref.route,label+' routing');
-      assert.equal(voice.track,ref.route===(16<<i)?leftTrack:1-leftTrack,label+' owner');
+      const player=twoPlayers ? voice.track/16 : voice.track;
+      assert.equal(player,ref.route===(16<<i)?leftTrack:1-leftTrack,label+' owner');
       if (i!==2) assert.equal(voice.register,ref.level,label+' envelope');
-      assert.equal(peak[voice.track===leftTrack?0:1],0,label+' inactive side');
+      assert.equal(peak[player===leftTrack?0:1],0,label+' inactive side');
     } else assert.deepEqual(peak,[0,0],label+' idle');
     if (f===8) {
       assert.ok(peak.some(v=>v>0),label+' audible decision');
-      replaced=voice.track!==first;
+      replaced=voice.track!==(twoPlayers?first*16:first);
       assert.equal(replaced,release || first===1 || priority>8,label+' arbitration');
     }
     if (twoPlayers && replaced && f>=21 && f<32) assert.equal(slot.status,0,label+' no automatic return');

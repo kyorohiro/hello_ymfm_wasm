@@ -21,14 +21,20 @@ class Mp2kProcessor extends AudioWorkletProcessor {
     this.lastStatus = '';
     this.port.onmessage = ({data:e}) => {
       if (e.type === 'schedule') {
-        if (this.sequence) this.port.postMessage({sequence:e.sequence,error:'Another sequence is playing'});
+        if (e.effect) {
+          if (this.effect) this.port.postMessage({sequence:e.sequence,error:'An effect is already playing'});
+          else this.startEffect(e);
+        } else if (this.sequence) this.port.postMessage({sequence:e.sequence,error:'Another sequence is playing'});
         else this.startSequence(e);
       }
       else if (e.type==='songTransport') {
         if (this.sequence?.transport && e.sequence===this.sequence.sequence) this.transport(e);
       }
       else if (e.type === 'cancelSchedule') {
-        if (this.sequence?.sequence===e.sequence) {
+        if (this.effect?.sequence===e.sequence) {
+          this.chip.releaseNotes(this.effect.owner,undefined,undefined,e.sequence);
+          this.endEffect();
+        } else if (this.sequence?.sequence===e.sequence) {
           this.chip.releaseNotes(this.sequence.owner,undefined,undefined,e.sequence);
           this.endSequence();
         }
@@ -117,9 +123,33 @@ class Mp2kProcessor extends AudioWorkletProcessor {
   }
   applyControl(track,control,value,chip=this.chip) {
     if (control==='pitchLfo') {
-      const wheel=this.modWheels[track];
+      const wheel=this.modWheels[track] ?? 0;
       chip.setPitchLfo(track,value.speed || (wheel ? 16 : 0),Math.min(127,value.depth+wheel));
     } else chip.setTrackControl(track,control,value);
+  }
+  startEffect(sequence) {
+    this.effect=sequence;
+    // Both players address CH1..16; the second block follows the first in track priority order.
+    this.chip.resetPlayerTracks(16);
+    this.effectRun=this.attachSequence(sequence);
+    this.bindPlayers();
+  }
+  endEffect() {
+    this.effect=null;
+    this.effectRun=null;
+    this.bindPlayers();
+  }
+  bindPlayers() {
+    const chip=this.chip;
+    if (!this.run && !this.effectRun) {chip.beforeUpdate=chip.afterUpdate=null;return;}
+    chip.beforeUpdate=()=>{
+      this.run?.before(chip);
+      this.effectRun?.before(chip);
+    };
+    chip.afterUpdate=()=>{
+      this.run?.after(chip);
+      this.effectRun?.after(chip);
+    };
   }
   startSequence(sequence) {
     this.sequence = sequence;
@@ -133,7 +163,8 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       this.initialSquareFrame=this.chip.squareFrame;
       this.songTracks=new Set(sequence.events.map(e=>e.track));
     }
-    this.run=this.attachSequence(this.chip,sequence);
+    this.run=this.attachSequence(sequence);
+    this.bindPlayers();
     if (sequence.transport) this.reportTransport();
   }
   reportTransport() {
@@ -155,7 +186,10 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       chip.pitchLfo=this.initialLfo.map(state=>({...state}));
       chip.squareFrame=this.initialSquareFrame;
       const target=this.sequence.loop ? position : Math.min(position,this.sequence.endFrame);
-      this.seek={chip,target,run:this.attachSequence(chip,this.sequence),
+      const run=this.attachSequence(this.sequence);
+      chip.beforeUpdate=()=>run.before(chip);
+      chip.afterUpdate=()=>run.after(chip);
+      this.seek={chip,target,run,
         a:new Int8Array(chip.frameLength),b:new Int8Array(chip.frameLength)};
     }
     this.reportTransport();
@@ -174,13 +208,14 @@ class Mp2kProcessor extends AudioWorkletProcessor {
     for (const [i,v] of old.psgVoices.entries()) if (v && v.sequence!==seq) chip.psgVoices[i]=v;
     chip.events.push(...old.events.filter(e=>e.sequence!==seq));
     chip.trackSamples=old.trackSamples;
-    for (let i=0;i<16;i++) if (!this.songTracks.has(i)) {
+    for (let i=0;i<old.trackControls.length;i++) if (!this.songTracks.has(i)) {
       chip.trackControls[i]=old.trackControls[i];
       chip.pitchLfo[i]=old.pitchLfo[i];
     }
     chip.attackOrder=Math.max(chip.attackOrder,old.attackOrder)+1;
     this.chip=chip;
     this.run=run;
+    this.bindPlayers();
     this.seek=null;
     this.phase=0;
     this.left=this.right=0;
@@ -194,14 +229,15 @@ class Mp2kProcessor extends AudioWorkletProcessor {
     }
     this.reportTransport();
   }
-  attachSequence(chip,sequence) {
+  attachSequence(sequence) {
     const {events,loop}=sequence;
     let frame=0,next=0,offset=0n,due=events[0]?.frame;
     const loopIds=new Map(),results=[],inspections=[];
     const run={position:0,changed:new Map()};
-    chip.beforeUpdate = () => {
+    run.before = chip => {
       while (due===frame) {
         const e=events[next++];
+        const track=e.track+(sequence.effect ? 16 : 0);
         let id=e.id;
         if (offset && id!==undefined) {
           if (!e.off) loopIds.set(id,--this.loopNoteId);
@@ -209,14 +245,14 @@ class Mp2kProcessor extends AudioWorkletProcessor {
           if (e.off) loopIds.delete(e.id);
         }
         if (e.control!==undefined) {
-          this.applyControl(e.track,e.control,e.value,chip);
+          this.applyControl(track,e.control,e.value,chip);
           if (chip!==this.chip) run.changed.set(e.track+':'+e.control,e);
-          else this.port.postMessage({type:'songControl',track:e.track,control:e.control,value:e.value});
+          else if (!sequence.effect) this.port.postMessage({type:'songControl',track:e.track,control:e.control,value:e.value});
         } else if (e.off && id!==undefined) chip.noteOff(id);
         else if (e.off) {
-          const release=chip.releaseNotes(sequence.owner,e.track,e.key,sequence.sequence);
+          const release=chip.releaseNotes(sequence.owner,track,e.key,sequence.sequence);
           if (e.inspect) inspections.push(release);
-        } else chip.noteOn(id,e.track,e.key,e.priority,e.velocity,false,sequence.owner,sequence.sequence,sequence.sounds?.get(e.sound));
+        } else chip.noteOn(id,track,e.key,e.priority,e.velocity,false,sequence.owner,sequence.sequence,sequence.sounds?.get(e.sound));
         if (e.inspect && id!==undefined) inspections.push({id});
         if (next===events.length && loop && loop.index<events.length) {
           next=loop.index;
@@ -225,14 +261,14 @@ class Mp2kProcessor extends AudioWorkletProcessor {
         due=offset ? Number((loop.times[next-loop.index]+offset+loop.denominator-1n)/loop.denominator) : events[next]?.frame;
       }
     };
-    chip.afterUpdate = () => {
+    run.after = chip => {
       for (const {id} of inspections)
         results.push({frame,voice:chip.slots.findIndex(v=>v && v.id===id)+1});
       inspections.length=0;
       run.position=++frame;
       if (!loop && next === sequence.events.length && frame>(sequence.endFrame ?? -1)) {
         this.port.postMessage({sequence:sequence.sequence,results});
-        this.endSequence();
+        if (sequence.effect) this.endEffect(); else this.endSequence();
       }
     };
     return run;
@@ -242,7 +278,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
     this.seek=null;
     this.paused=false;
     this.run=null;
-    this.chip.beforeUpdate=this.chip.afterUpdate=null;
+    this.bindPlayers();
   }
   process(_,outputs) {
     const [left,right] = outputs[0];
@@ -318,7 +354,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       this.nextStatus = currentFrame + sampleRate/40;
       if (this.followOrder!==this.chip.attackOrder) {
         this.followOrder=this.chip.attackOrder;
-        if (this.chip.lastTrack!==undefined) this.port.postMessage({type:'followTrack',track:this.chip.lastTrack});
+        if (this.chip.lastTrack<16) this.port.postMessage({type:'followTrack',track:this.chip.lastTrack});
       }
       for (const [i,channel] of this.psg.entries()) {
         const voice=this.chip.psgVoices[i],stage=voice?.env.stage,level=channel.output.level;

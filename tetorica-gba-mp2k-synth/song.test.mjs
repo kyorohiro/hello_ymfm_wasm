@@ -285,3 +285,46 @@ test('seek across loop turns keeps a separately played voice and its track setti
   assert.ok(p.chip.slots.includes(held));
   assert.equal(held.releasing,false);
 });
+
+test('BGM and SFX share PCM slots but keep independent clocks, CH1 controls and Stop',async()=>{
+  const Processor=await workletClass();
+  for (const stopEffect of [true,false]) {
+    const p=new Processor(),done=[];
+    p.port.postMessage=m=>{if (m.results) done.push(m.sequence);};
+    const tick=()=>p.chip.render(new Int8Array(224),new Int8Array(224));
+    const start=(effect,id,key,pan)=>p.port.onmessage({data:{type:'schedule',effect,sequence:id,owner:id,endFrame:20,
+      events:[{frame:0,track:0,control:'pan',value:pan},{frame:0,track:0,id,key,velocity:127,priority:8},
+        {frame:6,track:0,control:'pitchLfo',value:{speed:3,depth:7}},{frame:16,track:0,off:true,id,key}]}});
+    start(false,1,60,12);
+    for (let i=0;i<4;i++) tick();
+    start(true,2,67,109);
+    tick();
+    assert.deepEqual([p.run.position,p.effectRun.position],[5,1]);
+    assert.deepEqual(p.chip.slots.filter(Boolean).map(v=>[v.key,p.chip.trackControls[v.track].pan]),[[60,12],[67,109]]);
+    p.port.onmessage({data:{type:'cancelSchedule',sequence:stopEffect?2:1}});
+    tick();
+    assert.deepEqual(p.chip.slots.filter(v=>v && !v.releasing).map(v=>v.key),[stopEffect?60:67]);
+    for (let i=0;i<21;i++) tick();
+    assert.deepEqual(done,[stopEffect?1:2]);
+    assert.equal(p.chip.pitchLfo[stopEffect?0:16].depth,7);
+  }
+});
+
+test('seeking the BGM preserves the effect clock, voice and remaining events',async()=>{
+  const Processor=await workletClass(),p=new Processor();
+  const tick=()=>p.chip.render(new Int8Array(224),new Int8Array(224));
+  p.startSequence({transport:true,sequence:1,owner:1,events:[],endFrame:100,initialChanges:[]});
+  p.startEffect({effect:true,sequence:2,owner:2,endFrame:12,events:[
+    {frame:0,track:0,id:8,key:72,priority:8,velocity:120},
+    {frame:3,track:0,key:72,id:8,off:true}]});
+  tick();
+  const v=p.chip.slots.find(Boolean);
+  p.transport({action:'seek',position:40});
+  while (p.seek) p.advanceSeek();
+  assert.equal(p.effectRun.position,1);
+  assert.ok(p.chip.slots.includes(v));
+  tick();tick();tick();
+  assert.equal(v.releasing,true);
+  assert.equal(p.effectRun.position,4);
+  assert.equal(p.run.position,43);
+});

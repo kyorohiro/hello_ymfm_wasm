@@ -318,7 +318,7 @@ function showSquareEnvelope(track) {
   const noise=assignments[track]?.noiseWidth;
   const squarePlaying=squareStates[noise ? 3 : wave ? 2 : (assignments[track]?.square ?? 1)-1];
   el('square-state').textContent=squarePlaying
-    ? 'CH'+(squarePlaying.track+1)+' · '+noteName(squarePlaying.key)+(noise?' · NR43 0x'+squarePlaying.nr43.toString(16).toUpperCase().padStart(2,'0'):wave?' · Wave':' · '+(pulseWidths[squarePlaying.duty]*100)+'%')+(squarePlaying.sweepMuted?' · Sweep overflow':'')
+    ? trackLabel(squarePlaying.track)+' · '+noteName(squarePlaying.key)+(noise?' · NR43 0x'+squarePlaying.nr43.toString(16).toUpperCase().padStart(2,'0'):wave?' · Wave':' · '+(pulseWidths[squarePlaying.duty]*100)+'%')+(squarePlaying.sweepMuted?' · Sweep overflow':'')
     : 'Idle';
   if (wave) {
     renderWave();
@@ -442,7 +442,7 @@ const apuRows=['Square 1','Square 2','Wave','Noise'].map(name=>{
 function showApuVoice(i) {
   const state=squareStates[i],row=apuRows[i];
   row.toggleAttribute('data-active',!!state);
-  row.cells[1].textContent=state ? 'CH'+(state.track+1) : '—';
+  row.cells[1].textContent=state ? trackLabel(state.track) : '—';
   row.cells[2].textContent=state ? noteName(state.key) : '—';
   row.cells[3].textContent=state?.stage ?? 'Idle';
   row.cells[4].textContent=String(state?.level ?? 0);
@@ -566,7 +566,7 @@ async function startAudio() {
     });
     node.port.onmessage = ({data}) => Array.isArray(data) && data.forEach((voice,i)=>{
       indicators[i].className='voice'+(voice ? voice[1]==='release' ? ' release' : ' active' : '');
-      indicators[i].lastChild.textContent=voice ? noteName(voice[0])+' · CH'+(voice[2]+1)+' · '+voice[3] : '—';
+      indicators[i].lastChild.textContent=voice ? noteName(voice[0])+' · '+trackLabel(voice[2])+' · '+voice[3] : '—';
       indicators[i].title=voice ? indicators[i].lastChild.textContent+' · '+voice[1] : 'Idle';
       indicators[i].dataset.stage=voice?.[1] ?? 'idle';
     });
@@ -668,9 +668,10 @@ el('song-replay').onclick=async()=>{
   catch(e){if(run.active) el('status').textContent=e.message;}
   finally {if(session===run){session=null;el('stop').disabled=true;displayTransport();}}
 };
-function client(node,audition=false,family) {
+function trackLabel(track) {return (track>=16 ? 'SFX CH' : 'CH')+(track%16+1);}
+function client(node,audition=false,family,effect=false) {
   const owner=++serial;
-  let cancelSchedule,songCommand;
+  let cancelSchedule,songCommand,effectPlayer;
   function command(action,position) {
     if (!songCommand) throw Error('No active song for this player');
     songCommand(action,position);
@@ -742,7 +743,7 @@ function client(node,audition=false,family) {
         if (finish) resolve([]); else reject(Error('Stopped'));
       };
       node.port.addEventListener('message',receive);
-      node.port.postMessage({type:'schedule',owner,sequence,events:batch,sounds,endFrame,loop,transport:!!song,initialChanges:song?.initialChanges});
+      node.port.postMessage({type:'schedule',effect,owner,sequence,events:batch,sounds,endFrame,loop,transport:!!song,initialChanges:song?.initialChanges});
     });
   }
   const api={
@@ -790,6 +791,7 @@ function client(node,audition=false,family) {
     compileSong:song=>compileSong(song,Number(rateSetting.value)),
     playSong(song) {
       const {events,endFrame,loop}=compileSong(song,Number(rateSetting.value));
+      if (effect) return scheduleNotes(events,endFrame,loop);
       const initialChanges=new Map();
       for (const {track,control} of events) if (control!==undefined) {
         const state=controls[track];
@@ -804,7 +806,12 @@ function client(node,audition=false,family) {
       displayTransport();
       return completion;
     },
-    stopSong() {if (songCommand) cancelSchedule(true);},
+    playEffect(song) {
+      effectPlayer??=client(node,false,undefined,true);
+      return effectPlayer.playSong(song);
+    },
+    stopEffect() {effectPlayer?.stopSong();},
+    stopSong() {if (songCommand || effect) cancelSchedule?.(true);},
     pauseSong:()=>command('pause'),
     resumeSong:()=>command('resume'),
     replaySong:()=>command('replay'),
@@ -814,6 +821,7 @@ function client(node,audition=false,family) {
     },
     scheduleNotes:(events,endFrame)=>scheduleNotes(events,endFrame),
     releaseAll() {
+      effectPlayer?.releaseAll();
       cancelSchedule?.();
       node.port.postMessage({type:'releaseNotes',owner});
     }
@@ -985,7 +993,7 @@ el('run').onclick=async()=>{
     const node=await startAudio(); check();
     const chip=run.chip=client(node);
     const api={setVoiceLimit(count){check();if(!validVoiceLimit(count)) throw RangeError('Expected 1–12 PCM voices');voiceSetting.value=String(count);voiceSetting.onchange();},setPseudoEcho(...args){check();chip.setPseudoEcho(...args);},setReverb(...args){check();chip.setReverb(...args);},setBendRange(...args){check();chip.setBendRange(...args);},setPitchBend(...args){check();chip.setPitchBend(...args);},setVolume(...args){check();chip.setVolume(...args);},setPan(...args){check();chip.setPan(...args);},setPreset(...args){check();chip.setPreset(...args);},noteOn(...args){check();return chip.noteOn(...args);},noteOff(...args){check();chip.noteOff(...args);}};
-    for (const method of ['compileSong','playSong','stopSong','pauseSong','resumeSong','replaySong','seekSong','scheduleNotes','setProgram','storeProgram','setPcmMaster','setKeyShift','setTune','setPitchLfo','setSquare1','setSquare2','setWave','setNoise']) api[method]=(...args)=>{check();return chip[method](...args);};
+    for (const method of ['compileSong','playSong','playEffect','stopEffect','stopSong','pauseSong','resumeSong','replaySong','seekSong','scheduleNotes','setProgram','storeProgram','setPcmMaster','setKeyShift','setTune','setPitchLfo','setSquare1','setSquare2','setWave','setNoise']) api[method]=(...args)=>{check();return chip[method](...args);};
     const get=async name=>{check();if(name!=='mp2k')throw Error('Expected mp2k');return api;};
     const sleep=async seconds=>{await new Promise(resolve=>setTimeout(resolve,seconds*1000));check();};
     const AsyncFunction=Object.getPrototypeOf(async()=>{}).constructor;

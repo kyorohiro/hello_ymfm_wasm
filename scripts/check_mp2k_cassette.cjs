@@ -169,6 +169,10 @@ async function main() {
       chip.pauseSong();chip.seekSong(12);chip.resumeSong();chip.replaySong();chip.stopSong();
       await done;
     });
+    await page.locator('#example').selectOption('bgm-effect');
+    await page.locator('#run').click();
+    await page.waitForFunction(()=>window.squareChannels?.[2]?.track===16 && window.pcmVoices?.length>0);
+    await page.waitForFunction(()=>document.querySelector('#status').textContent==='Done');
     await page.locator('#example').selectOption('bass');
     const autoApply=page.locator('#auto-apply');
     assert.ok(await autoApply.isChecked());

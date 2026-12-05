@@ -84,8 +84,12 @@ assert.equal(candidates[0].bits,22);
 assert.equal(candidates[0].endpoint,Math.floor);
 assert.equal(candidates[0].interpolate,Math.floor);
 
-function playerInstrument() {
-  const chip=new Mp2kInstrument();
+let Processor;
+globalThis.AudioWorkletProcessor=class {port={postMessage(){}}};
+globalThis.registerProcessor=(_,value)=>{Processor=value;};
+await import('../worklet.mjs');
+
+function playerInstrument(chip=new Mp2kInstrument()) {
   chip.setVoiceLimit(4);chip.reverbDepth=0;
   chip.sample={samples:new Int8Array(5).fill(127),rate:13379,rootKey:60,playbackRate:'fixed',
     loop:true,loopStart:0,adsr:{attack:255,decay:255,sustain:255,release:128}};
@@ -94,14 +98,13 @@ function playerInstrument() {
 for (const bg of [0,1]) for (const request of [1,8,12,'spare']) {
   const spare=request==='spare', priority=spare ? 1 : request;
   const t=run('players-'+(bg===0?'bg-first':'fx-first')+'-'+request);
-  const chip=playerInstrument();
+  const processor=new Processor(),chip=playerInstrument(processor.chip);
   const a=new Int8Array(t.A.length),b=new Int8Array(a.length);
-  for (let frame=0;frame<=5;frame++) {
-    if (frame<(spare ? 3 : 4)) chip.noteOn(frame,bg,48+frame,8,32+16*frame);
-    if (frame===5) chip.noteOn(10,1-bg,72,priority,127);
-    const start=480+frame*224,end=frame===5?a.length:start+224;
-    chip.render(a.subarray(start,end),b.subarray(start,end));
-  }
+  const chord=Array.from({length:spare?3:4},(_,i)=>({frame:i,id:i+1,key:48+i,track:0,priority:8,velocity:32+16*i,sound:0}));
+  for (const player of [0,1]) processor.port.onmessage({data:{type:'schedule',sequence:1+player,owner:1+player,
+    effect:player===1,sounds:new Map([[0,chip.sample]]),endFrame:50,
+    events:player===bg ? chord : [{frame:5,id:10,key:72,track:0,priority,velocity:127,sound:0}]}});
+  chip.render(a.subarray(480),b.subarray(480));
   const attacks=t.slotEvents.filter(r=>r[2]===18).map(r=>[r[1],r[3]]);
   const expected=[[0,48],[1,49],[2,50]];
   if (!spare) expected.push([3,51]);
