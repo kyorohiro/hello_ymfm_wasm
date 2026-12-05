@@ -679,12 +679,17 @@ voiceSetting.onchange=()=>{
   audioNode?.port.postMessage(message);
 };
 voiceSetting.onchange();
-let audio, ready, mixGain;
-el('mix-volume').oninput=()=>{
-  const percent=el('mix-volume').valueAsNumber;
-  el('mix-value').value=percent+'%';
-  if (mixGain) mixGain.gain.setTargetAtTime(percent/100,audio.currentTime,0.005);
-};
+let audio, ready, mixGain, masterGain;
+function volumeControl(name,getGain) {
+  const input=el(name+'-volume');
+  input.oninput=()=>{
+    const percent=input.valueAsNumber;
+    el(name+'-value').value=percent+'%';
+    getGain()?.gain.setTargetAtTime(percent/100,audio.currentTime,0.005);
+  };
+}
+volumeControl('mix',()=>mixGain);
+volumeControl('master',()=>masterGain);
 async function startAudio() {
   if (!audio) audio = new AudioContext();
   const resumed = audio.resume();
@@ -742,7 +747,9 @@ async function startAudio() {
     node.port.postMessage(files.inspectWav());
     mixGain=audio.createGain();
     mixGain.gain.value=el('mix-volume').valueAsNumber/100;
-    node.connect(mixGain).connect(audio.destination);
+    masterGain=audio.createGain();
+    masterGain.gain.value=el('master-volume').valueAsNumber/100;
+    node.connect(mixGain).connect(masterGain).connect(audio.destination);
     return node;
   }).catch(error=>{ready=null; throw error;});
   const [node] = await Promise.all([ready,resumed,files.ready]);
@@ -1207,7 +1214,7 @@ async function setupCassette() {
       pcmMaster:el('pcm-master').valueAsNumber,reverbDepth:el('reverb-depth').valueAsNumber,
       keyVelocity:el('key-velocity').valueAsNumber,keyPriority:el('key-priority').valueAsNumber,
       pitchLfo:controls.map(({speed,depth})=>({speed,depth})),
-      fretboard:{...board,piano,octave},mixVolume:el('mix-volume').valueAsNumber,
+      fretboard:{...board,piano,octave},mixVolume:el('mix-volume').valueAsNumber,masterVolume:el('master-volume').valueAsNumber,
       rate:rateSetting.value,voices:voiceSetting.value,keyboard:el('key-base').value,programs,assignments,selectedTrack,followedTrack};
   };
   function apply(project) {
@@ -1216,7 +1223,7 @@ async function setupCassette() {
     for (const token of [...held.keys()]) lift(token);
     if (audioNode) audioNode.disconnect();
     if (audio) void audio.close();
-    audio=null; mixGain=null; audioNode=null; ready=null; consoleChip=null;
+    audio=null; mixGain=null; masterGain=null; audioNode=null; ready=null; consoleChip=null;
     selectedTrack=project.selectedTrack ?? -1;followedTrack=project.followedTrack ?? 0;
     performanceMods.fill(0);pitchTrack=undefined;
     programs=structuredClone(project.programs ?? factoryPrograms());
@@ -1254,6 +1261,7 @@ async function setupCassette() {
     Object.assign(board,createFretboardState(),stored && {instrument:stored.instrument,horizontalFretPosition:stored.horizontalFretPosition,stringWindowIndex:stored.stringWindowIndex});
     piano=stored?.piano ?? true;octave=stored?.octave ?? 0;
     refreshKeyboard();
+    el('master-volume').value=project.masterVolume ?? 100;el('master-volume').oninput();
     el('mix-volume').value=project.mixVolume ?? 100;el('mix-volume').oninput();
     el('key-base').value=project.keyboard;el('key-base').onchange();
     el('allocation-result').textContent='';

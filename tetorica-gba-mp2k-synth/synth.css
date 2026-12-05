@@ -46,6 +46,10 @@ main {max-width:none}
 #tracks,nav,.switches,.track-summary {display:flex;flex-wrap:wrap;align-items:center;gap:.25rem}
 #tracks button,nav button,.switches button {font-size:.82rem;padding:.2rem .48rem}
 button[aria-pressed=true] {background:#564972;color:white}
+.switches {position:relative;margin-left:auto}
+.master-volume {position:absolute;top:100%;right:0;width:100%;display:flex;align-items:center;gap:.25rem;height:17px;font-size:.72rem;line-height:1}
+.master-volume input {flex:1;min-width:0;width:0;margin:0}
+.master-volume output {min-width:4ch;text-align:right;font:inherit;font-variant-numeric:tabular-nums}
 .mode-switch {display:inline-flex}
 .mode-switch button {border:1px solid #c6badb;border-radius:.4rem 0 0 .4rem}
 .mode-switch button + button {border-left:0;border-radius:0 .4rem .4rem 0}

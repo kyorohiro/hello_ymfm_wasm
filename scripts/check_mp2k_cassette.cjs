@@ -107,6 +107,40 @@ async function main() {
         await page.locator('#mp2k-tabs [data-panel='+name+']').click();
       } else await page.locator('button[data-panel='+name+']:visible').click();
     };
+    if (process.argv.includes('--master-volume')) {
+      for (const width of [390,768,1280]) {
+        await page.setViewportSize({width,height:800});
+        for (const mode of ['synth','code']) {
+          await page.locator('#'+mode+'-mode').click();
+          const tabs=page.locator('#top-tabs');
+          const rect=await tabs.boundingBox();
+          const bar=await page.locator('.master-volume').boundingBox();
+          const switches=await page.locator('.switches').boundingBox();
+          assert.ok(bar.y>=switches.y+switches.height-1 && bar.y+bar.height<=rect.y);
+          await page.locator('.master-volume').evaluate(el=>el.hidden=true);
+          assert.deepEqual(await tabs.boundingBox(),rect);
+          await page.locator('.master-volume').evaluate(el=>el.hidden=false);
+        }
+      }
+      await page.evaluate(()=>{
+        const create=AudioContext.prototype.createGain;
+        window.testGains=[];
+        AudioContext.prototype.createGain=function() {
+          const node=create.call(this);window.testGains.push(node);return node;
+        };
+      });
+      await page.locator('#master-volume').fill('480');
+      await tab('mixer');
+      await page.locator('#mix-volume').fill('50');
+      await page.evaluate(async()=>{const chip=await useSoundChip('mp2k');chip.noteOn(CH1,60);});
+      await page.waitForFunction(()=>window.testGains.length===2 &&
+        Math.abs(window.testGains[1].gain.value-4.8)<0.001 && window.testGains[0].gain.value===0.5);
+      await page.locator('#master-volume').fill('0');
+      await page.waitForFunction(()=>window.testGains[1].gain.value<0.001 && window.testGains[0].gain.value===0.5);
+      assert.deepEqual(errors,[]);
+      console.log('Master below workspace switches preserves tab bounds in both modes and controls independent live output gain.');
+      return;
+    }
     if (stress) {
       await tab('setting');
       await page.locator('#voice-limit').selectOption('12');

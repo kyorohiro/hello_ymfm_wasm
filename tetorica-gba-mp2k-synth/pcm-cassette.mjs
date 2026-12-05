@@ -37,8 +37,10 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
         !Number.isInteger(f.stringWindowIndex) || f.stringWindowIndex<0 || f.stringWindowIndex>(f.instrument==='guitar'?2:0) ||
         !Number.isInteger(f.octave) || f.octave< -2 || f.octave>2 || typeof f.piano!=='boolean'))
       throw Error('Invalid fretboard settings');
-    if (session.mixVolume!==undefined && (!Number.isInteger(session.mixVolume) || session.mixVolume<0 || session.mixVolume>480))
-      throw Error('Invalid mixer volume');
+    for (const field of ['mixVolume','masterVolume']) {
+      const value=session[field];
+      if (value!==undefined && (!Number.isInteger(value) || value<0 || value>480)) throw Error('Invalid '+field);
+    }
     if (session.pitchLfo!==undefined && (!Array.isArray(session.pitchLfo) || session.pitchLfo.length!==16 ||
         session.pitchLfo.some(lfo=>![lfo?.speed,lfo?.depth].every(n=>Number.isInteger(n) && n>=0 && n<=127))))
       throw Error('Invalid MP2K pitch LFO settings');
