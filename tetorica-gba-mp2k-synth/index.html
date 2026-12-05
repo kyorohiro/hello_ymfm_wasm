@@ -41,6 +41,16 @@
 <section id="sequencer-panel" hidden><label>Song <select id="score-select"></select></label>
 <div class="transport"><button id="score-play">Play</button><button id="score-pause" disabled>Pause</button><button id="score-stop" disabled>Stop</button><output id="score-position">Idle</output></div>
 <table><thead><tr><th>Track</th><th>Bank / Program</th><th>Sounding notes</th></tr></thead><tbody id="score-tracks"></tbody></table>
+<fieldset id="arr-fields"><legend>Arrangement</legend>
+<label>Pattern name <input id="arr-name" placeholder="Pattern name"></label> <button id="arr-new">New pattern</button>
+<div id="arr-order-controls">
+<label>Pattern <select id="arr-pattern"></select></label> <button id="arr-add">Add to order</button>
+<label>Order <select id="arr-order"></select></label>
+<button id="arr-up">Move up</button> <button id="arr-down">Move down</button> <button id="arr-remove">Remove step</button>
+<label>Repeat <input id="arr-repeat" type="number" min="1" step="1" value="1"></label> <button id="arr-count">Set repeat</button>
+<div><label>Loop from <select id="arr-from"></select></label> <label>through <select id="arr-to"></select></label>
+<button id="arr-loop">Set loop</button> <button id="arr-clear">Clear loop</button></div>
+</div></fieldset>
 <form id="score-events"><fieldset id="event-fields"><legend>Track events</legend>
 <label id="event-pattern-label">Pattern <select id="event-pattern"></select></label>
 <label>Track <select id="event-track"></select></label>

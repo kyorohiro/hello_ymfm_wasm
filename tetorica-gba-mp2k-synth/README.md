@@ -1222,3 +1222,7 @@ await mp2k.playSong(duet);
 ```
 
 Sequencer の Track events では、CH と Notes または Controls を選びます。New event… を選んで Add で追加し、登録済みのイベントを選んで Update または Delete で編集します。開始位置と音の長さは tick 単位です。Velocity を空欄にするとトラックの値を引き継ぎます。パターンを含む曲では Pattern で編集対象を選べます。
+
+Sequencer の Arrangement で名前を入力し、New pattern を押すと、元の曲を Main として残し、新しいパターンを Track events で編集できます。新しいパターンには元の CH と音色番号が入り、音符は空です。Add to order で演奏順に追加し、Move up / Move down で隣り合う呼び出しの順を変えます。Set repeat は選択した呼び出しの反復回数です。
+
+Loop from と through は両端の呼び出しを含みます。Set loop でその範囲を繰り返し、Clear loop で後続のステップまで演奏できます。複数のジャンプや前方ジャンプを含む曲は Edit song JSON で制御フローを編集できます。演奏中の変更は次回の Play から反映されます。

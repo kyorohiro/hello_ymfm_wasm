@@ -161,3 +161,6 @@ main.code-mode {height:100dvh;box-sizing:border-box;display:flex;flex-direction:
 #event-fields label {display:inline-flex;align-items:center;gap:.25rem;margin:.15rem .35rem .15rem 0}
 #event-fields [hidden] {display:none}
 #event-data input {width:5.2em}
+#arr-fields {min-width:0;margin:.5rem 0}
+#arr-fields label {display:inline-flex;align-items:center;gap:.25rem;margin:.15rem .35rem .15rem 0}
+#arr-repeat {width:4.5em}

@@ -119,6 +119,28 @@ async function main() {
       edited.bpm=99;
       await page.locator('#score-json').fill(JSON.stringify(edited));
       await page.locator('#score-apply').click();
+      await page.locator('#arr-name').fill('Coda');
+      await page.locator('#arr-new').click();
+      assert.deepEqual((await score()).patterns.Main.tracks,edited.tracks);
+      assert.equal(await page.locator('#event-pattern').inputValue(),'Coda');
+      await page.locator('#event-kind').selectOption('notes');
+      await page.locator('#event-pitch').fill('E4');
+      await page.locator('#event-apply').click();
+      await page.locator('#arr-add').click();
+      await page.locator('#arr-up').click();
+      assert.deepEqual((await score()).order,[{call:'Coda'},{call:'Main'}]);
+      await page.locator('#arr-down').click();
+      await page.locator('#arr-repeat').fill('2');
+      await page.locator('#arr-count').click();
+      await page.locator('#arr-from').selectOption('1');
+      await page.locator('#arr-to').selectOption('0');
+      await page.locator('#arr-loop').click();
+      assert.match(await page.locator('#score-message').textContent(),/Loop start/);
+      assert.deepEqual((await score()).order,[{call:'Main'},{call:'Coda',repeat:2}]);
+      await page.locator('#arr-to').selectOption('1');
+      await page.locator('#arr-loop').click();
+      const arranged=await score();
+      assert.deepEqual(arranged.order,[{call:'Main'},{label:'loop'},{call:'Coda',repeat:2},{jump:'loop'}]);
       if (await page.locator('#file-save').isEnabled()) await page.locator('#file-save').click();
       await page.getByLabel('Menu',{exact:true}).click();
       const downloading=page.waitForEvent('download');
@@ -129,7 +151,18 @@ async function main() {
       await page.waitForFunction(()=>document.querySelector('#score-select').length===1);
       await page.locator('#cassette-file').setInputFiles({name:'score.zip',mimeType:'application/zip',buffer:restored});
       await page.waitForFunction(()=>document.querySelector('#score-select').value==='song-1.json');
-      assert.equal((await score()).tracks[1].changes[0].value.depth,17);
+      assert.deepEqual(await score(),arranged);
+      const firstPass=await page.evaluate(async()=>{
+        const chip=await useSoundChip('mp2k');
+        return chip.compileSong(chip.readSong('/songs/song-1.json')).endFrame;
+      });
+      await page.locator('#score-play').click();
+      await page.waitForFunction(end=>Number(document.querySelector('#score-position').textContent.match(/· (\d+) \/ ∞/)?.[1])>end &&
+        document.querySelector('#score-tracks').textContent.includes('64') &&
+        document.querySelector('#score-position').textContent.includes('99 BPM'),firstPass);
+      await page.locator('#score-stop').click();
+      await page.locator('#arr-clear').click();
+      assert.deepEqual((await score()).order,[{call:'Main'},{call:'Coda',repeat:2}]);
       await tab('code');
       await page.locator('#code').fill('const m=await useSoundChip("mp2k");await m.playSong(m.readSong("/songs/song-1.json"));');
       await page.locator('#run').click();

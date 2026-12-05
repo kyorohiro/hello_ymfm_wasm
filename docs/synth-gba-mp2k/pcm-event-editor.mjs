@@ -51,12 +51,12 @@ export function setupEventEditor(commit,showError) {
     options(channel,(phrase()?.tracks ?? []).map(t=>[t.channel,'CH'+(t.channel+1)]),previous);
     list();
   }
-  function load(data) {
+  function load(data,preferred=pattern.value) {
     song=data;
     el('fields').disabled=!data;
     if (!data) return;
     el('pattern-label').hidden=!song.order;
-    options(pattern,Object.keys(song.patterns ?? {}).map(key=>[key,key]),pattern.value);
+    options(pattern,Object.keys(song.patterns ?? {}).map(key=>[key,key]),preferred);
     tracks(channel.value);
   }
   pattern.onchange=()=>tracks(channel.value);

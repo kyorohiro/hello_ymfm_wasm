@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {firstScore,parseScore,validSongName} from './pcm-song-files.mjs';
 
+import {setupArrangementEditor} from './pcm-arrangement-editor.mjs';
 import {setupEventEditor} from './pcm-event-editor.mjs';
 
 export function setupSequencer(files,play,pause,stop) {
@@ -15,11 +16,15 @@ export function setupSequencer(files,play,pause,stop) {
     message.textContent='Applied';
     return data;
   }
-  const loadEvents=setupEventEditor(song=>{
+  function applyEdit(song) {
     const text=JSON.stringify(song,null,2);
     applyText(text);
     editor.value=text;
-  },error=>message.textContent=error);
+  }
+  const showError=error=>message.textContent=error;
+  const loadEvents=setupEventEditor(song=>{applyEdit(song);loadArrangement(song);},showError);
+  const loadArrangement=setupArrangementEditor((song,pattern)=>{applyEdit(song);loadEvents(song,pattern);},showError);
+  function loadEditors(song) {loadEvents(song);loadArrangement(song);}
   function readSong(path) {
     const name=path.replace(/^\/songs\//,'');
     if (!validSongName(name) || files.songText(name)===undefined) throw Error('Unknown song '+path);
@@ -32,7 +37,7 @@ export function setupSequencer(files,play,pause,stop) {
     for (const button of el('song-files').children) button.setAttribute('aria-pressed',button.textContent===name);
     editor.value=buffers.get(name) ?? files.songText(name);
     message.textContent='';
-    loadEvents(buffers.has(name)?null:JSON.parse(editor.value));
+    loadEditors(buffers.has(name)?null:JSON.parse(editor.value));
     if (user) files.selectSong(name);
   }
   function refresh(reset=true) {
@@ -52,10 +57,10 @@ export function setupSequencer(files,play,pause,stop) {
     el('new-song').disabled=false;
   }
   select.onchange=()=>open(select.value,true);
-  editor.oninput=()=>{buffers.set(select.value,editor.value);loadEvents(null);};
+  editor.oninput=()=>{buffers.set(select.value,editor.value);loadEditors(null);};
   el('score-apply').onclick=()=>{
     try {
-      loadEvents(applyText(editor.value));
+      loadEditors(applyText(editor.value));
     } catch(error) {message.textContent=error.message;}
   };
   el('new-song').onclick=()=>{
