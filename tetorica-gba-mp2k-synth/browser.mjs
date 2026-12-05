@@ -270,7 +270,9 @@ function setWave(track,shape='stairs',adsr=assignments[track]?.waveAdsr ?? waveA
 
 el('create-wave-split').onclick=()=>{
   const item=assignments[trackIndex()];
-  if (item?.wave) files.createWaveSplit(item.wave,item.waveAdsr ?? waveAdsr);
+  if (!item?.wave) return;
+  files.createWaveSplit(item.wave,item.waveAdsr ?? waveAdsr);
+  el('mp2k-tabs').querySelector('[data-panel=group]').click();
 };
 for (const shape of Object.keys(waveShapes)) el('wave-'+shape).onclick=()=>setWave(trackIndex(),shape);
 function selectPsg(index) {

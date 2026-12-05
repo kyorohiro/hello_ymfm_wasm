@@ -1306,7 +1306,8 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.locator('#wave-triangle').click();
     await page.locator('#split-lower').selectOption('demo-bass.wav');
     await page.locator('#create-wave-split').click();
-    await tab('group');
+    assert.equal(await page.locator('#mp2k-tabs [data-panel=group]').getAttribute('aria-pressed'),'true');
+    assert.ok(await page.locator('#split-editor').isVisible());
     assert.match(await page.locator('#split-editor').textContent(),/B3 · demo-bass.wav[\s\S]*C4[\s\S]*PSG Wave/);
     await tab('keyboard');
     await page.locator('#key-base').selectOption('48');
