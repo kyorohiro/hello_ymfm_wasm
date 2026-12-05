@@ -186,6 +186,46 @@ export function setupSamples(send,trackIndex) {
     rangeIndex++;
     saveSplit({...item,ranges:item.ranges.flatMap(r=>r===range ? [{...r,high:key-1},{...r,low:key}] : [r])});
   };
+  function neighbors(ranges,index) {
+    const range=ranges[index];
+    return ranges.filter(other=>other.high+1===range.low || other.low===range.high+1);
+  }
+  function rangeLabel(range,low=range.low,high=range.high) {
+    const sound=selectedMapping.keys[range.low].sample.wav ?? 'PSG Wave';
+    return note(low)+'–'+note(high)+' · '+sound;
+  }
+  const mergeDialog=el('merge-dialog'),neighborSelect=el('merge-neighbor');
+  let mergeSource,mergeChoices;
+  function mergedBounds(other) {
+    return {low:Math.min(mergeSource.low,other.low),high:Math.max(mergeSource.high,other.high)};
+  }
+  function showMergePreview() {
+    if (currentRange()!==mergeSource) {mergeDialog.close();return;}
+    const {low,high}=mergedBounds(mergeChoices[neighborSelect.selectedIndex]);
+    el('merge-result').value=rangeLabel(mergeSource,low,high);
+  }
+  el('split-merge').onclick=()=>{
+    const ranges=rangesFor(library.get(name));
+    mergeSource=ranges[rangeIndex];
+    if (!mergeSource) return;
+    mergeChoices=neighbors(ranges,rangeIndex);
+    if (!mergeChoices.length) return;
+    neighborSelect.replaceChildren(...mergeChoices.map(other=>new Option(
+      (other.low<mergeSource.low ? 'Left · ' : 'Right · ')+rangeLabel(other),String(other.low))));
+    showMergePreview();
+    mergeDialog.showModal();
+  };
+  neighborSelect.onchange=showMergePreview;
+  el('merge-cancel').onclick=()=>mergeDialog.close();
+  el('merge-form').onsubmit=event=>{
+    event.preventDefault();
+    const item=library.get(name),other=mergeChoices[neighborSelect.selectedIndex];
+    mergeDialog.close();
+    if (currentRange()!==mergeSource || !item.ranges.includes(other)) return;
+    const combined={...mergeSource,...mergedBounds(other)};
+    if (other.low<mergeSource.low) rangeIndex--;
+    saveSplit({...item,ranges:item.ranges.filter(r=>r!==other).map(r=>r===mergeSource ? combined : r)});
+  };
   function saveSplit(updated) {
     selectedMapping=resolveMapping(updated,key=>library.get(key));
     save([[name,updated]]);
@@ -273,7 +313,7 @@ export function setupSamples(send,trackIndex) {
           button.onclick=()=>{rangeIndex=index;showMapping(library.get(name));};
           buttons.append(button);
         }
-        button.textContent=note(range.low)+'–'+note(range.high)+' · '+(selectedMapping.keys[range.low].sample.wav ?? 'PSG Wave');
+        button.textContent=rangeLabel(range);
         button.setAttribute('aria-pressed',String(index===rangeIndex));
       });
       const range=ranges[rangeIndex],pair=boundaryPair(ranges);
@@ -284,6 +324,7 @@ export function setupSamples(send,trackIndex) {
         el('split-up').disabled=pair.upper.low===pair.upper.high;
       }
       el('split-divide').disabled=range.low===range.high;
+      el('split-merge').disabled=!neighbors(ranges,rangeIndex).length;
       const select=el('split-sound'),choices=wavPresetChoices();
       if (select.length!==choices.length+1 || choices.some((path,i)=>select.options[i+1].value!==path))
         select.replaceChildren(new Option('PSG Wave','wave'),...choices.map(path=>new Option('PCM · '+path,path)));

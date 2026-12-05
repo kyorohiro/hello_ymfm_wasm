@@ -65,7 +65,12 @@
 <button id="kit-add-confirm">Add</button></details><div id="split-editor" hidden><div id="split-ranges" role="group" aria-label="Key ranges"></div>
 <span id="split-boundary">Boundary <button id="split-down" aria-label="Lower split point">−</button> <output id="split-note"></output>
 <button id="split-up" aria-label="Raise split point">+</button></span>
-<button id="split-divide">Split range…</button>
+<button id="split-divide">Split range…</button> <button id="split-merge">Merge…</button>
+<dialog id="merge-dialog" aria-labelledby="merge-title"><form id="merge-form">
+<h3 id="merge-title">Merge ranges</h3>
+<label>Merge with <select id="merge-neighbor"></select></label>
+<p>Result <output id="merge-result"></output></p>
+<button type="button" id="merge-cancel">Cancel</button> <button>Merge</button></form></dialog>
 <dialog id="split-divide-dialog" aria-labelledby="split-divide-title"><form id="split-divide-form">
 <h3 id="split-divide-title">Split range</h3><label>New range starts at <select id="split-divide-note"></select></label>
 <button type="button" id="split-divide-cancel">Cancel</button> <button>Split</button></form></dialog>
