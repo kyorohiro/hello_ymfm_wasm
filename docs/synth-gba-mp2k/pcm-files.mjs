@@ -4,7 +4,7 @@ import {reedSource} from './instrument.mjs';
 import {decodeWav} from './pcm-wav.mjs';
 
 import {validWave,waveAdsr} from './pcm-wave.mjs';
-import {validSquareAdsr} from './pcm-square.mjs';
+import {squareAdsr,validSquareAdsr} from './pcm-square.mjs';
 import {defaultAdsr} from './pcm-envelope.mjs';
 
 function openLibrary() {
@@ -140,7 +140,7 @@ export function setupSamples(send,trackIndex) {
       const note=key=>notes[key%12]+(Math.floor(key/12)-1);
       const labels=item.type==='key-split'
         ? item.ranges.map(({low,high})=>note(low)+'–'+note(high)+' · '+(selectedMapping.keys[low].sample.wav ?? 'PSG Wave'))
-        : Object.entries(selectedMapping.keys).map(([key,child])=>note(key)+' · '+child.sample.wav);
+        : Object.entries(selectedMapping.keys).map(([key,child])=>note(key)+' · '+(child.sample.type==='noise' ? 'Noise ('+note(child.playKey)+', '+child.sample.width+'-bit)' : child.sample.wav));
       el('kit-keys').textContent=labels.join(' / ');
     }
     if (source) {
@@ -313,10 +313,19 @@ export function setupSamples(send,trackIndex) {
     const keys={};
     for (const [key,entry] of Object.entries(kit.keys)) {
       if (!/^(0|[1-9]\d{0,2})$/.test(key) || Number(key)>127 ||
-          !Number.isInteger(entry?.playKey) || entry.playKey<0 || entry.playKey>127 || typeof entry.preset!=='string')
-        throw Error('Expected a MIDI key, playKey and WAV preset path');
-      const preset=get(entry.preset.replace(/^\//,''));
-      keys[key]={playKey:entry.playKey,sample:resolveSample(preset,get,entry.preset)};
+          !Number.isInteger(entry?.playKey) || entry.playKey<0 || entry.playKey>127)
+        throw Error('Expected a MIDI key and playKey');
+      let sample;
+      if (entry.noiseWidth!==undefined) {
+        const adsr=entry.adsr ?? squareAdsr;
+        if (entry.preset!==undefined || ![7,15].includes(entry.noiseWidth) || !validSquareAdsr(adsr))
+          throw Error('Expected Noise width 7 or 15 and PSG ADSR');
+        sample={type:'noise',width:entry.noiseWidth,adsr:{...adsr}};
+      } else {
+        if (typeof entry.preset!=='string') throw Error('Expected a WAV preset path');
+        sample=resolveSample(get(entry.preset.replace(/^\//,'')),get,entry.preset);
+      }
+      keys[key]={playKey:entry.playKey,sample};
     }
     return {keys};
   }

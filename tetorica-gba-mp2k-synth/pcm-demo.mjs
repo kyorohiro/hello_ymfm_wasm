@@ -50,6 +50,11 @@ export function demoFiles() {
     60:{preset:'/demo-kick.wav.json',playKey:60},
     62:{preset:'/demo-metal-tick.wav.json',playKey:60}
   }});
+  files.set('demo-kick-noise-kit.json',{version:1,type:'drum-kit',keys:{
+    60:{preset:'/demo-kick.wav.json',playKey:60},
+    62:{noiseWidth:15,playKey:67,adsr:{attack:0,decay:2,sustain:0,release:1}},
+    64:{noiseWidth:15,playKey:72,adsr:{attack:0,decay:2,sustain:0,release:1}}
+  }});
   files.set('demo-split.json',{version:1,type:'key-split',ranges:[
     {low:0,high:59,preset:'/demo-bass.wav.json'},
     {low:60,high:127,preset:'/demo-bell.wav.json'}

@@ -278,6 +278,22 @@ Files で `demo-kit.json` を選ぶと、PC キーボードの A（C4）でキ�
 
 参照試験では同じ7バイトの可変速度ループ波形をドラムテーブルの60・62に配置。両方の子音色の第2バイトを60にすると、どちらを押してもキー60の通常PCMと同じ FIFO 出力になった。62の子だけ67に変えると、62を押した出力は通常PCMのキー67と一致。3条件とも独自音源と各13,056バイトが一致した。JSON は Tetorica の音色参照形式。
 
+### PCMキックとPSG Noiseのドラムキット
+
+Filesの `demo-kick-noise-kit.json` を選び、Keyboard rangeをC4–C5にする。A（C4）はPCMキック、S（D4）とD（E4）は15-bit Noise。Noiseは同じADSRで、D4は発音キー67、E4は72に割り当てている。Codeでは `pcm.setPreset(CH1, "/demo-kick-noise-kit.json")` で使える。Voice Groupで入力キーと割り当てを確認できる。
+
+ドラムキットJSONではNoiseのエントリを `{"noiseWidth":15,"playKey":67,"adsr":{"attack":0,"decay":2,"sustain":0,"release":1}}` と書く。noiseWidthは7か15。adsrを省略すると通常のPSG ADSRを使う。キーオフには押した側のキーを指定する。
+
+Klonoa Titleの参照MP2Kで、次の値がNR43に書かれた。幅と発音キーを固定したまま入力だけを変えた最初の2条件で結果は一致し、E4の発音キーだけを72に変えると値が変わった。
+
+| 入力キー | キットの発音キー | NR43（15-bit） | NR43（7-bit） |
+| --- | --- | --- | --- |
+| D4 (62) | 67 | 0x25 | 0x2D |
+| E4 (64) | 67 | 0x25 | 0x2D |
+| E4 (64) | 72 | 0x14 | 0x1C |
+
+再現は `python3 reference/build.py` と `node reference/check-noise.mjs "<Klonoa ZIP>"`。6条件とも入力キーを8更新後に離し、参照音源のレジスタと発音レベル、SynthのNR43とキーオフを照合した。このゲート試験ではキーオフを観測しやすいようSustainを15、Releaseを0にした。
+
 ### キースプリット
 
 Files の `demo-split.json` は B3 までをベース、C4 以上をベルに割り当てる。Keyboard range を C3–C4 にして J（B3）と K（C4）を弾くと境界を比較できる。Code の **Bass / bell split** は A♯3・B3・C4・C♯4 を順に鳴らす。トラックへの割り当ては `pcm.setPreset(CH1, "/demo-split.json")`。Export preset JSON で設定を取り出し、WAV プリセットと一緒に再インポートできる。

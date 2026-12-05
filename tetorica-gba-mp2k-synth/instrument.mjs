@@ -21,7 +21,7 @@ function updatePsgPitch(voice,index,controls,offset) {
   voice.bend=controls.bend;
   voice.bendRange=controls.bendRange;
   voice.pitchOffset=offset;
-  const pitch=voice.key+offset+voice.bend*voice.bendRange/64;
+  const pitch=voice.playKey+offset+voice.bend*voice.bendRange/64;
   if (index===3) voice.nr43=noiseRegister(Math.floor(pitch),voice.sample.width);
   else voice.hz=squareFrequency(pitch)/(index===2 ? 2 : 1);
 }

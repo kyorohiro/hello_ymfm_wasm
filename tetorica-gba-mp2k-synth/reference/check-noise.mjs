@@ -60,6 +60,33 @@ for (const key of [48,67,72,84]) for (const width of [7,15]) for (const gate of 
 }
 console.log('128 noise keys, 24 mode/gate cases: NR43, envelope writes, levels and initial noise edges match.');
 
+// Vary the input note independently of the drum tone's own playback key.
+for (const [input,playKey] of [[62,67],[64,67],[64,72]]) for (const width of [7,15]) {
+  const mode=['kit-noise',input,playKey,width].join('-');
+  const csv=execFileSync(process.execPath,[capture,archive,'01b Title.minigsf','12','1',mode],
+    {encoding:'utf8',stdio:['ignore','pipe','pipe']});
+  const rows=csv.trim().split('\n').map(line=>line.split(','));
+  const chip=new Mp2kInstrument({trackPresetsOnly:true});
+  chip.trackSamples[0]={keys:{[input]:{playKey,sample:{type:'noise',width}}}};
+  chip.noteOn(1,0,input,8,127);
+  chip.advance();
+  const nr43=Number(rows.filter(r=>r[1]==='D' && +r[2]===124).at(-1)[3]);
+  assert.equal(nr43,(playKey===67?0x25:0x14)|(width===7?8:0),mode);
+  assert.equal(chip.psgVoices[3].nr43,nr43,mode);
+  const levels=rows.filter(r=>r[1]==='E');
+  assert.deepEqual(levels.map(r=>+r[3]),[0,15,0],mode+' gate');
+  const triggers=rows.filter(r=>r[1]==='D' && +r[2]===125 && (+r[3]&128)).slice(-2);
+  assert.equal(Math.round((triggers[1][0]-triggers[0][0])/280896),8,mode+' gate updates');
+  for (const [index,trigger] of triggers.entries()) {
+    assert.ok(Math.abs(levels[index+1][0]-trigger[0]*48000/clockHz)<=4,mode+' audible gate');
+  }
+  for (let f=1;f<8;f++) chip.advance();
+  chip.releaseNotes(0,0,input);
+  chip.advance();
+  assert.equal(chip.psgVoices[3],null,mode+' input key off');
+}
+console.log('Noise drum kit: three independent key mappings × two widths match NR43 and input-key release.');
+
 const duet=new Mp2kInstrument({trackPresetsOnly:true});
 duet.trackSamples[0]={type:'wave',points:Array(32).fill(12)};
 duet.trackSamples[1]={type:'noise',width:7};

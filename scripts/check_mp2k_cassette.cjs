@@ -38,6 +38,7 @@ async function main() {
           super(...args);
           const target=window.pcm;
           this.port.addEventListener('message',({data})=>{
+            if (data.type==='squareState' && data.square===4) window.kitNoise=data.state?.nr43;
             if (data.type==='squareState' && data.square===3) window.soundingWave=data.state?.points;
             if ('squarePeak' in data) window.squarePeak=data.squarePeak;
             if (data.capture) data.capture.forEach((samples,i)=>target[i].push(...samples));
@@ -358,6 +359,20 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.waitForFunction(()=>window.soundingWave?.[15]===15 && !window.pcm[0].slice(-448).some(Boolean));
     await page.keyboard.up('k');
     await page.waitForFunction(()=>!window.soundingWave);
+    if (await page.locator('#files-pane').isHidden()) await page.locator('#files-toggle').click();
+    await page.getByRole('button',{name:'demo-kick-noise-kit.json',exact:true}).click();
+    await page.locator('#key-base').selectOption('60');
+    await page.keyboard.down('a');
+    await page.waitForFunction(()=>window.pcm[0].slice(-448).some(Boolean));
+    await page.keyboard.up('a');
+    for (const [key,nr43] of [['s',0x25],['d',0x14]]) {
+      await page.keyboard.down(key);
+      await page.waitForFunction(expected=>window.kitNoise===expected && window.squarePeak>0,nr43);
+      await page.keyboard.up(key);
+      await page.waitForFunction(()=>window.kitNoise===undefined);
+    }
+    assert.deepEqual(errors,[]);
+    console.log('Factory kick / Noise kit plays three keys with PCM and both mapped Noise pitches.');
     console.log('Custom PCM / Wave split plays B3 and C4 independently on one track.');
     console.log('CH5 chord, key-up after track change, scheduled CH7 AUTO follow and workspace tabs pass.');
     console.log('Loop bass example shows its WAV, both keys and release in each playback mode.');
