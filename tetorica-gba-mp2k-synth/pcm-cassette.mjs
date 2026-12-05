@@ -72,7 +72,7 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
     const entries=Object.entries(scripts).map(([id,data])=>({path:(exampleScripts.includes(id)?'examples/':'code/')+id+'.js',type:'text',data}));
     for (const [path,item] of files.entries()) {
       const binary=item instanceof ArrayBuffer;
-      entries.push({path:'files/'+path,type:binary?'binary':'text',data:binary?item:JSON.stringify(item)});
+      entries.push({path:(binary?'files/':'presets/')+path,type:binary?'binary':'text',data:binary?item:JSON.stringify(item)});
     }
     const zip=createPlaygroundCassetteZip(entries,{metadata:{mp2k:{version:1,...session}}});
     const a=document.createElement('a');
@@ -95,7 +95,10 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
       if ((dir==='code' || (dir==='examples' && exampleScripts.includes(name.slice(0,-3)))) && name.endsWith('.js') && factoryScripts.has(name.slice(0,-3)))
         scripts[name.slice(0,-3)]=decoder.decode(bytes);
       else if (dir==='files' && /\.wav$/i.test(name)) entries.set(name,bytes.slice().buffer);
-      else if (dir==='files' && /\.json$/i.test(name)) entries.set(name,JSON.parse(decoder.decode(bytes)));
+      else if ((dir==='presets' || dir==='files') && /\.json$/i.test(name)) {
+        if (entries.has(name)) throw Error('Duplicate preset: '+name);
+        entries.set(name,JSON.parse(decoder.decode(bytes)));
+      }
       else throw Error('Unexpected cassette path: '+path);
     }
     if (!Object.hasOwn(scripts,'loop-bass') && !entries.has('demo-loop-bass.wav') && !entries.has('demo-loop-bass.wav.json')) {

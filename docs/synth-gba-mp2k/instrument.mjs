@@ -109,8 +109,9 @@ export class Mp2kInstrument {
     while (this.slots.length<limit) this.slots.push(null);
   }
 
-  noteOn(id,track,key,priority=8,velocity=100,audition=false,owner=0,sequence=0) {
-    const preset=this.trackPresetsOnly ? this.trackSamples[track] : (audition ? null : this.trackSamples[track]) ?? this.sample;
+  noteOn(id,track,key,priority=8,velocity=100,audition=false,owner=0,sequence=0,previewPreset) {
+    const assigned=this.trackPresetsOnly ? this.trackSamples[track] : (audition ? null : this.trackSamples[track]) ?? this.sample;
+    const preset=previewPreset ?? assigned;
     const child=preset?.keys?.[key];
     if (preset?.keys && !child) return;
     this.events.push({on:true,id,track,key,audition,owner,sequence,priority,velocity,pseudoEcho:this.trackControls[track].pseudoEcho,sample:child?.sample ?? preset,playKey:child?.playKey ?? key});

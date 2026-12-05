@@ -2,12 +2,13 @@
 import {NoiseOutput} from './pcm-noise.mjs';
 import {WaveOutput} from './pcm-wave.mjs';
 import {SquareOutput} from './pcm-square.mjs';
-import {Mp2kInstrument,clockHz} from './instrument.mjs';
+import {Mp2kInstrument,clockHz,reedSource} from './instrument.mjs';
 class Mp2kProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
     this.chip = new Mp2kInstrument({trackPresetsOnly:true});
     this.psg=[new SquareOutput(),new SquareOutput(),new WaveOutput(),new NoiseOutput()].map(output=>({output,states:[]}));
+    this.keyboardPresets=Array.from({length:16},()=>({psg:{type:'square1',duty:2}}));
     this.phase = 0;
     this.a = new Int8Array(0);
     this.b = new Int8Array(0);
@@ -51,17 +52,43 @@ class Mp2kProcessor extends AudioWorkletProcessor {
           else voice.duty=e.duty;
         }
       }
-      else if (e.type === 'trackSample') this.chip.trackSamples[e.track] = e.sample;
+      else if (e.type === 'trackSample') {
+        this.chip.trackSamples[e.track]=e.sample;
+        if (e.sample && !e.sample.keys) this.keyboardPresets[e.track][e.sample.type ? 'psg' : 'pcm']=e.sample;
+      }
+      else if (e.type==='keyboardPcm') this.keyboardPresets[e.track].pcm=e.sample;
       else if (e.type === 'trackSampleSettings') {
         const preset=this.chip.trackSamples[e.track];
         if (preset?.samples && preset.wav===e.settings.wav)
           this.chip.trackSamples[e.track]={...preset,...e.settings};
       }
-      else if (e.type === 'settings') this.chip.editSample(e.settings);
+      else if (e.type === 'settings') {
+        this.chip.editSample(e.settings);
+        for (const bank of this.keyboardPresets) {
+          if (bank.pcm && bank.pcm.wav===e.settings.wav) bank.pcm={...bank.pcm,...e.settings};
+        }
+      }
       else if (e.type === 'releaseNotes') this.chip.releaseNotes(e.owner,e.track,e.key);
-      else if (e.on) this.chip.noteOn(e.id,e.track,e.key,e.priority,e.velocity,e.audition,e.owner);
+      else if (e.on) {
+        const preview=e.audition && e.family ? this.keyboardPreset(e.track,e.key,e.family) : undefined;
+        this.chip.noteOn(e.id,e.track,e.key,e.priority,e.velocity,e.audition,e.owner,0,preview);
+      }
       else this.chip.noteOff(e.id);
     };
+  }
+  keyboardPreset(track,key,family) {
+    const preset=this.chip.trackSamples[track];
+    const child=preset?.keys?.[key];
+    if (preset?.keys && !child) return; // Preserve unassigned drum keys.
+    const matches=sample=>sample && (sample.type ? 'psg' : 'pcm')===family;
+    if (matches(child?.sample ?? preset)) return;
+    if (preset?.keys) {
+      const selected=preset.keys[this.inspectLow];
+      if (track===this.inspectTrack && matches(selected?.sample)) return selected.sample;
+      const other=Object.values(preset.keys).find(entry=>matches(entry.sample));
+      if (other) return other.sample;
+    }
+    return this.keyboardPresets[track][family] ?? {...reedSource,wav:'',rootKey:60,loop:true,loopStart:0};
   }
   startSequence(sequence) {
     this.sequence = sequence;

@@ -16,6 +16,8 @@ export function setupWorkspace(chooseTrack) {
     el('synth-mode').setAttribute('aria-pressed',!codeMode);
     el('code-mode').setAttribute('aria-pressed',codeMode);
     const editing=codeMode ? single : editor;
+    el('track-panel').hidden=['dmgapu','setting','mixer'].includes(editing);
+    el('synth-preset-field').hidden=editing!=='mp2k';
     const children=['pcm','psg','adsr','lfo','group'];
     el('mp2k-tabs').hidden=editing!=='mp2k';
     tabBar(el('mp2k-tabs'),children,instrument,id=>instrument=id);
@@ -41,4 +43,10 @@ export function setupWorkspace(chooseTrack) {
     b.onclick=()=>chooseTrack(track);el('tracks').append(b);
   }
   render();
+  return ()=>{
+    const panel=codeMode ? single : editor;
+    if (panel==='direct') return 'pcm';
+    if (panel==='dmgapu') return 'psg';
+    return panel==='mp2k' && ['pcm','psg'].includes(instrument) ? instrument : undefined;
+  };
 }

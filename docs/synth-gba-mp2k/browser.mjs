@@ -3,7 +3,7 @@ import {createFretboardState,createFretboardLayout,setInstrument,setFretPosition
 import {setupWaveEditor} from './pcm-wave-editor.mjs';
 import {waveShapes,validWave,waveAdsr,waveVolumeCode} from './pcm-wave.mjs';
 import {pulseWidths,squareAdsr,squareLimits,validSquareAdsr} from './pcm-square.mjs';
-import {setupSamples} from './pcm-files.mjs';
+import {setupSamples,presetKey} from './pcm-files.mjs';
 import {exampleScripts,setupProject} from './pcm-cassette.mjs';
 import {setupWorkspace} from './pcm-workspace.mjs';
 let audioNode;
@@ -232,6 +232,8 @@ function showTrack() {
   const square=assignments[track]?.square ?? 1;
   const name=noise?'Noise':wave?'Wave':'Square '+square;
   el('psg-name').textContent=!noise && !wave && duty===undefined ? 'PSG' : name;
+  if (noise || wave || duty!==undefined) el('synth-preset').selectedIndex=-1;
+  else el('synth-preset').value=assignments[track]?.path ?? '';
   el('env-name').textContent=name;
   el('square-sweep').hidden=duty===undefined || square!==1;
   el('sample-name').textContent=noise || wave || duty!==undefined ? name : (assignments[track]?.path || 'Reed');
@@ -277,7 +279,7 @@ function inspectTrack() {
   showTrack();
 }
 function chooseTrack(track) {selectedTrack=track;inspectTrack();}
-setupWorkspace(chooseTrack);
+const keyboardFamily=setupWorkspace(chooseTrack);
 for (let i=0;i<16;i++) {
   const b=document.createElement('button');b.onclick=()=>chooseTrack(i);el('assignments').append(b);
 }
@@ -348,7 +350,11 @@ async function startAudio() {
       indicators[i].dataset.stage=voice?.[1] ?? 'idle';
     });
     audioNode=node;
-    assignments.forEach((_,i)=>{
+    assignments.forEach((item,i)=>{
+      if (item?.squareDuty!==undefined || item?.wave || item?.noiseWidth) {
+        const pcm=item.path && /\.wav$/i.test(item.path) ? files.resolvePreset(item.path+'.json') : files.reedPreset();
+        node.port.postMessage({type:'keyboardPcm',track:i,sample:pcm});
+      }
       sendPreset(i);
       sendLfo(i);
       node.port.postMessage({type:'trackControl',track:i,control:'bend',value:controls[i].bend});
@@ -374,7 +380,7 @@ function setControl(track,control,value) {
   if (track===trackIndex()) showControls(track);
   audioNode?.port.postMessage({type:'trackControl',track,control,value});
 }
-function client(node,audition=false) {
+function client(node,audition=false,family) {
   const owner=++serial;
   let cancelSchedule;
   return {
@@ -405,7 +411,7 @@ function client(node,audition=false) {
       const preset = sample && {...sample};
       if (release!==undefined) preset.adsr = {...sample.adsr,release};
       if (playbackRate!==undefined) preset.playbackRate = playbackRate;
-      const selected=sample?.wav ?? path?.replace(/^\//,'') ?? '';
+      const selected=sample?.wav ?? presetKey(path) ?? '';
       assignments[track]={path:selected,playbackRate,release};
       if (show && selectedTrack<0) followedTrack=track;
       if (track===trackIndex()) inspectTrack();
@@ -417,7 +423,7 @@ function client(node,audition=false) {
       if (!Number.isInteger(track)||track<0||track>15||!Number.isInteger(priority)||priority<0||priority>255||
           !Number.isInteger(velocity)||velocity<0||velocity>127) throw Error('Invalid track, priority or velocity');
       const id=++serial;
-      node.port.postMessage({on:true,id,track,key,priority,velocity,audition,owner});
+      node.port.postMessage({on:true,id,track,key,priority,velocity,audition,owner,family});
       return id;
     },
     noteOff(track,note) {
@@ -485,13 +491,13 @@ function lift(token) {
 }
 async function press(token,key,button) {
   if (held.has(token)) return;
-  const state={button,track:trackIndex(),key};
+  const state={button,track:trackIndex(),key,family:keyboardFamily()};
   held.set(token,state);
   button.classList.add('down');
   try {
     const node=await startAudio();
     if (held.get(token)!==state) return;
-    state.chip=client(node,true);
+    state.chip=client(node,true,state.family);
     state.chip.noteOn(state.track,state.key);
   } catch(e) {lift(token); el('status').textContent=e.message;}
 }

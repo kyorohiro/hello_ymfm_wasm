@@ -68,14 +68,14 @@ main.code-mode {height:100dvh;box-sizing:border-box;display:flex;flex-direction:
 .menu-body button,.file-folder button {text-align:left;font-size:.83rem}
 #files-pane section {padding:.6rem}
 .file-folder {font-size:.85rem}
-.file-folder #files,#script-files,#example-files {display:grid;gap:1px;margin:.15rem 0 .4rem .45rem;justify-items:stretch}
+#preset-files,#sample-files,#script-files,#example-files {display:grid;gap:1px;margin:.15rem 0 .4rem .45rem;justify-items:stretch}
 .file-folder button {border:0;background:transparent;padding:.15rem .35rem;overflow-wrap:anywhere}
 .file-folder button[aria-pressed=true] {background:#564972;color:white;outline:none!important}
 #file-status:empty {display:none}
 
 .square-hint {display:none}
 .square-track .square-hint {display:block}
-.square-track #sample-editor,.square-track #pcm-panel .preset-actions,.square-track #preset-js,
+.square-track #pcm-panel .preset-actions,.square-track #preset-js,
 .square-track #adsr-panel .envelope-row,.square-track #mapped-envelope {display:none}
 #square-state {margin-inline-start:.5rem}
 
@@ -113,3 +113,6 @@ main.code-mode {height:100dvh;box-sizing:border-box;display:flex;flex-direction:
 .performance-input>label{display:flex;flex-direction:column;align-items:center;font-size:.75rem}
 .performance-input input{writing-mode:vertical-lr;direction:rtl;flex:1;height:4rem;width:1.2rem}
 .performance-notes{flex:1;min-width:0}
+#preset-files,#sample-files {display:grid;justify-items:start}
+#synth-preset-field {display:flex;align-items:center;gap:.4rem;margin-top:.4rem}
+#synth-preset {min-width:0;max-width:85%}

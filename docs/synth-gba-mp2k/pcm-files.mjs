@@ -17,6 +17,10 @@ function openLibrary() {
   });
 }
 
+export function presetKey(path) {
+  return path?.replace(/^\/?(?:presets\/)?/,'');
+}
+
 function isMapping(item) {
   return item?.type==='drum-kit' || item?.type==='key-split';
 }
@@ -173,7 +177,7 @@ export function setupSamples(send,trackIndex) {
     const entry=library.get(name)?.keys?.[key];
     el('kit-editor').hidden=!entry;
     const target=currentRange() ?? currentKitEntry();
-    showPcmEditor(target?.preset?.replace(/^\//,''));
+    showPcmEditor(presetKey(target?.preset));
     el('split-wave-field').hidden=!target?.wave;
     if (target?.wave) renderMappedWave();
     showSquareFields(target);
@@ -183,7 +187,7 @@ export function setupSamples(send,trackIndex) {
     el('kit-pcm-field').hidden=!entry.preset;
     el('kit-noise-field').hidden=!entry.noiseWidth;
     if (entry.preset) {
-      const path=entry.preset.replace(/^\//,'');
+      const path=presetKey(entry.preset);
       el('kit-wav').value=path;
       const inherit=entry.drumPan===undefined;
       el('kit-use-wav-pan').checked=inherit;
@@ -308,7 +312,7 @@ export function setupSamples(send,trackIndex) {
     if (!range) return settings()?.adsr ?? defaultAdsr;
     if (range.square || range.noiseWidth) return range.adsr ?? squareAdsr;
     if (range.wave) return range.adsr ?? waveAdsr;
-    return library.get(range.preset.replace(/^\//,''))?.adsr ?? defaultAdsr;
+    return library.get(presetKey(range.preset))?.adsr ?? defaultAdsr;
   }
   function showEnvelope(range) {
     el('adsr').parentElement.hidden=!source && !range;
@@ -336,7 +340,7 @@ export function setupSamples(send,trackIndex) {
       return;
     }
     if (!commit) return;
-    const path=range.preset.replace(/^\//,'');
+    const path=presetKey(range.preset);
     save([[path,{...library.get(path),adsr}]]);
     selectedMapping=resolvePreset(name);
     send({type:'sharedPresetEdited',path});
@@ -345,7 +349,7 @@ export function setupSamples(send,trackIndex) {
     if (assignment===path || presetName(assignment)===path) return true;
     const item=library.get(assignment);
     const entries=item?.ranges ?? Object.values(item?.keys ?? {});
-    return entries.some(entry=>entry.preset?.replace(/^\//,'')===path);
+    return entries.some(entry=>presetKey(entry.preset)===path);
   }
   function rangeSound(value,range={}) {
     const savedWave=range.wave ? {wave:range.wave,adsr:range.adsr ?? waveAdsr} : range.savedWave;
@@ -418,7 +422,7 @@ export function setupSamples(send,trackIndex) {
         select.replaceChildren(...psgOptions(),...choices.map(path=>new Option('PCM · '+path,path)));
       el('split-noise-field').hidden=!range.noiseWidth;
       for (const width of [7,15]) el('split-width-'+width).setAttribute('aria-pressed',String(range.noiseWidth===width));
-      select.value=range.noiseWidth ? 'noise' : range.square ? 'square'+range.square : range.wave ? 'wave' : range.preset.replace(/^\//,'');
+      select.value=range.noiseWidth ? 'noise' : range.square ? 'square'+range.square : range.wave ? 'wave' : presetKey(range.preset);
       showKitKey(undefined);
       return;
     }
@@ -598,8 +602,8 @@ export function setupSamples(send,trackIndex) {
     showMapping(item);
     send({type:'sample',sample:current(),displayOnly,path});
     const files=el('files');
-    const previous=new Map([...files.children].map(button=>[button.dataset.path,button]));
-    let index=0;
+    const previous=new Map([...files.querySelectorAll('button')].map(button=>[button.dataset.path,button]));
+    const picker=el('synth-preset');
     const items=[...library.keys()].filter(n=>/\.wav$/i.test(n) || isMapping(library.get(n))).sort();
     const lower=el('split-lower'),previousWav=lower.value;
     lower.replaceChildren(...items.filter(n=>library.get(n) instanceof ArrayBuffer).map(n=>new Option(n,n)));
@@ -607,18 +611,27 @@ export function setupSamples(send,trackIndex) {
     if (preferred) lower.value=preferred;
     el('create-wave-split').disabled=!lower.value;
     newSplit.disabled=newKit.disabled || !lower.value;
+    const options=[];
+    const counts={presets:0,samples:0};
     for (const wav of ['',...items]) {
-      const labels=isMapping(library.get(wav)) ? [wav] : wav ? [wav,presetName(wav)] : ['Reed'];
-      for (const path of labels) {
-        const key=wav ? path : '';
-        const b=previous.get(key) ?? document.createElement('button');
-        b.dataset.path=key;b.textContent=path;b.setAttribute('aria-pressed',String(name===wav));
-        b.onclick=()=>select(wav);
-        if (files.children[index]!==b) files.insertBefore(b,files.children[index] ?? null);
-        index++;
+      const mapping=isMapping(library.get(wav));
+      const preset=wav && !mapping ? presetName(wav) : wav;
+      options.push(new Option(preset || 'Reed',wav));
+      for (const path of wav && !mapping ? [wav,preset] : [preset]) {
+        const parent=el(path===preset ? 'preset-files' : 'sample-files');
+        const button=previous.get(path) ?? document.createElement('button');
+        previous.delete(path);
+        button.dataset.path=path;button.textContent=path || 'Reed';
+        button.setAttribute('aria-pressed',String(name===wav));
+        button.onclick=()=>select(wav);
+        const index=path===preset ? counts.presets++ : counts.samples++;
+        if (parent.children[index]!==button) parent.insertBefore(button,parent.children[index] ?? null);
       }
     }
-    while (files.children.length>index) files.lastChild.remove();
+    for (const button of previous.values()) button.remove();
+    picker.replaceChildren(...options);
+    picker.value=name;
+    picker.onchange=()=>{select(picker.value);picker.blur();};
   }
   function edit(commit=true) {
     if (!source) return;
@@ -688,7 +701,7 @@ export function setupSamples(send,trackIndex) {
     const ch='CH'+(trackIndex()+1);
     const code=[
       'const pcm = await useSoundChip("mp2k");',
-      'pcm.setPreset('+ch+', '+JSON.stringify('/'+path)+');',
+      'pcm.setPreset('+ch+', '+JSON.stringify('/presets/'+path)+');',
       'pcm.noteOn('+ch+', '+note+');',
       'await sleep(0.5);',
       'pcm.noteOff('+ch+', '+note+');'
@@ -755,12 +768,12 @@ export function setupSamples(send,trackIndex) {
   const decodedFiles=new WeakMap();
   function resolvePreset(path) {
     if (typeof path!=='string') throw Error('Expected a preset JSON path');
-    const preset=library.get(path.replace(/^\//,''));
+    const preset=library.get(presetKey(path));
     if (isMapping(preset)) return resolveMapping(preset,key=>library.get(key));
     return resolveSample(preset,key=>library.get(key),path);
   }
   function resolveMapping(kit,get) {
-    if (kit.type==='key-split') return resolveSplit(kit,path=>resolveSample(get(path.replace(/^\//,'')),get,path));
+    if (kit.type==='key-split') return resolveSplit(kit,path=>resolveSample(get(presetKey(path)),get,path));
     if (kit.version!==1 || !kit.keys || typeof kit.keys!=='object' || Array.isArray(kit.keys)) throw Error('Invalid drum kit keys');
     const keys={};
     for (const [key,entry] of Object.entries(kit.keys)) {
@@ -779,7 +792,7 @@ export function setupSamples(send,trackIndex) {
         sample={type:'noise',width:entry.noiseWidth,adsr:{...adsr}};
       } else {
         if (typeof entry.preset!=='string') throw Error('Expected a WAV preset path');
-        sample=resolveSample(get(entry.preset.replace(/^\//,'')),get,entry.preset);
+        sample=resolveSample(get(presetKey(entry.preset)),get,entry.preset);
         if (entry.drumPan!==undefined) sample.drumPan=entry.drumPan;
       }
       keys[key]={playKey:entry.playKey,sample};
