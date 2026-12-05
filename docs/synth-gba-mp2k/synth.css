@@ -68,7 +68,7 @@ main.code-mode {height:100dvh;box-sizing:border-box;display:flex;flex-direction:
 .menu-body button,.file-folder button {text-align:left;font-size:.83rem}
 #files-pane section {padding:.6rem}
 .file-folder {font-size:.85rem}
-.file-folder #files,#script-files {display:grid;gap:1px;margin:.15rem 0 .4rem .45rem;justify-items:stretch}
+.file-folder #files,#script-files,#example-files {display:grid;gap:1px;margin:.15rem 0 .4rem .45rem;justify-items:stretch}
 .file-folder button {border:0;background:transparent;padding:.15rem .35rem;overflow-wrap:anywhere}
 .file-folder button[aria-pressed=true] {background:#564972;color:white;outline:none!important}
 #file-status:empty {display:none}

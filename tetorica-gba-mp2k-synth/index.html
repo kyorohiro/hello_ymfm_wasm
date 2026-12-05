@@ -15,6 +15,7 @@
 <div class="workspace"><aside id="files-pane" aria-label="Files"><section><h2>Files</h2>
 <details class="file-folder" open><summary>files/</summary><div id="files"></div></details>
 <details class="file-folder"><summary>code/</summary><div id="script-files"></div></details>
+<details class="file-folder"><summary>examples/</summary><div id="example-files"></div></details>
 </section></aside><div id="body-pane"><section><div id="tracks" aria-label="Track"></div>
 <div class="track-summary"><strong id="track-name">CH1</strong><span id="sample-name">Reed</span><span id="track-controls"></span></div></section>
 <nav id="top-tabs" aria-label="Editor"></nav>
@@ -84,7 +85,7 @@
 </div><div id="assignments"></div></section>
 <nav id="bottom-tabs" aria-label="Performance"></nav>
 <section id="keyboard-panel"><label>Keyboard range <select id="key-base"><option value="48">C3–C4</option><option selected value="60">C4–C5</option></select></label><div id="keys"></div></section>
-<section id="code-panel" hidden><h2><label for="code">Code</label></h2><label>Example <select id="example"><option value="bass">Stereo bass</option><option value="noise">Noise · long / short pattern</option><option value="loop-bass">Loop bass · Pitched / Fixed</option><option value="playback">Kick · Pitched / Fixed</option><option value="reverb">Kick · reverb comparison</option><option value="tail">Bass · pseudo echo</option><option value="split">Bass / bell split</option><option value="kit">Two-key drum kit</option><option value="boundary">Voice allocation · Release / Idle</option><option value="voices">Voice priority · 4 vs 8</option></select></label>
+<section id="code-panel" hidden><h2><label for="code">Code</label></h2><label>Example <select id="example"><option value="bass">Stereo bass</option><option value="noise">Noise · long / short pattern</option><option value="loop-bass">Loop bass · Pitched / Fixed</option><option value="playback">Kick · Pitched / Fixed</option><option value="reverb">Kick · reverb comparison</option><option value="tail">Bass · pseudo echo</option><option value="split">Bass / bell split</option><option value="split-bend">Split bend · PCM / Wave</option><option value="kit">Two-key drum kit</option><option value="boundary">Voice allocation · Release / Idle</option><option value="voices">Voice priority · 4 vs 8</option></select></label>
 <textarea id="code" spellcheck="false">const pcm = await useSoundChip("mp2k");
 pcm.setPreset(CH2, "/demo-bass.wav.json");
 pcm.setPreset(CH3, "/demo-kick.wav.json");
@@ -154,6 +155,29 @@ for (const note of ["A#3", "B3", "C4", "C#4", "C4", "B3"]) {
   pcm.noteOff(CH1, note);
   await sleep(0.05);
 }</template>
+<template id="split-bend-code">const pcm = await useSoundChip("mp2k");
+pcm.setPreset(CH1, "/demo-pcm-wave-split.json", {show:true});
+pcm.setBendRange(CH1, 2);
+pcm.setPitchLfo(CH1, 0, 0);
+pcm.setVolume(CH1, 110);
+pcm.setPan(CH1, 64);
+
+const boundary = 60; // C4. Match the split point you set in Voice Group.
+const amount = 32;   // Half of a two-semitone range = one semitone.
+for (const [key, bend] of [
+  [boundary - 1, amount], // B3 PCM rises to C4.
+  [boundary, 0],          // Direct C4 plays Wave.
+  [boundary, -amount]     // C4 Wave falls to B3.
+]) {
+  pcm.setPitchBend(CH1, 0);
+  pcm.noteOn(CH1, key);
+  await sleep(0.35);
+  pcm.setPitchBend(CH1, bend);
+  await sleep(0.55);
+  pcm.noteOff(CH1, key);
+  await sleep(0.15);
+}
+pcm.setPitchBend(CH1, 0);</template>
 <template id="kit-code">const pcm = await useSoundChip("mp2k");
 pcm.setPreset(CH1, "/demo-kit.json");
 for (const note of ["C4", "D4", "D4", "C4"]) {

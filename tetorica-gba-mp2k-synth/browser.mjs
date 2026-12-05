@@ -493,7 +493,8 @@ function stop() {
 }
 const example=el('example');
 let selectedExample=example.value;
-const drafts=new Map([['noise',el('noise-code').content.textContent.trim()],['loop-bass',el('loop-bass-code').content.textContent.trim()],['boundary',el('boundary-code').content.textContent.trim()],['playback',el('playback-code').content.textContent.trim()],['tail',el('tail-code').content.textContent.trim()],['reverb',el('reverb-code').content.textContent.trim()],['voices',el('voices-code').content.textContent.trim()],['kit',el('kit-code').content.textContent.trim()],['split',el('split-code').content.textContent.trim()]]);
+const drafts=new Map(Array.from(example.options,option=>[option.value,option.value==='bass'
+  ? el('code').value : el(option.value+'-code').content.textContent.trim()]));
 example.onchange=()=>{
   if (session) stop();
   drafts.set(selectedExample,el('code').value);
@@ -525,7 +526,7 @@ el('run').onclick=async()=>{
 
 const scriptFiles=el('script-files');
 function highlightScript() {
-  for (const button of scriptFiles.children)
+  for (const button of document.querySelectorAll('#files-pane button[data-example]'))
     button.setAttribute('aria-pressed',button.dataset.example===example.value);
 }
 for (const option of example.options) {
@@ -540,7 +541,7 @@ for (const option of example.options) {
     const tabs=document.querySelector('main').classList.contains('code-mode') ? 'top-tabs' : 'bottom-tabs';
     el(tabs).querySelector('[data-panel="code"]').click();
   };
-  scriptFiles.append(button);
+  (option.value==='split-bend' ? el('example-files') : scriptFiles).append(button);
 }
 example.addEventListener('change',highlightScript);
 highlightScript();

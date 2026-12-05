@@ -23,7 +23,7 @@ async function main() {
           // Tap the production render's two integer FIFOs before host resampling.
           body=body.toString().replace('let cursor = 0;',
             'this.port.postMessage({capture:[this.a.slice(0,count),this.b.slice(0,count)]}); let cursor = 0;').replace('if (currentFrame >= this.nextPosition)',
-              'this.port.postMessage({pcmVoices:this.chip.slots.filter(v=>v && !v.releasing).map(v=>[v.sample?.wav,v.playKey]),squarePeak:this.psg.some(ch=>ch.state) ? Math.max(...left) : 0}); if (currentFrame >= this.nextPosition)');
+              'this.port.postMessage({ch1Bend:this.chip.trackControls[0].bend,pcmVoices:this.chip.slots.filter(v=>v && !v.releasing).map(v=>[v.sample?.wav,v.playKey]),squarePeak:this.psg.some(ch=>ch.state) ? Math.max(...left) : 0}); if (currentFrame >= this.nextPosition)');
         }
         res.setHeader('Content-Type',file.endsWith('.html')?'text/html':
           file.endsWith('.css')?'text/css':file.endsWith('.webp')?'image/webp':'application/javascript');
@@ -44,7 +44,7 @@ async function main() {
               window.waveStage=data.state?.stage;
               window.waveKey=data.state?.key;
             }
-            if (data.pcmVoices) {window.pcmVoices=data.pcmVoices;window.voiceReports=(window.voiceReports ?? 0)+1;}
+            if (data.pcmVoices) {window.ch1Bend=data.ch1Bend;window.pcmVoices=data.pcmVoices;window.voiceReports=(window.voiceReports ?? 0)+1;}
             if ('squarePeak' in data) window.squarePeak=data.squarePeak;
             if (data.capture) data.capture.forEach((samples,i)=>target[i].push(...samples));
           });
@@ -114,9 +114,10 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     const original=await page.evaluate(async bytes=>{
       const {loadPlaygroundCassette}=await import('../playground/playground_cassette.js');
       const archive=await loadPlaygroundCassette(Uint8Array.from(bytes));
-      return [...archive.files.get('files/my-bell.wav')];
+      return {wav:[...archive.files.get('files/my-bell.wav')],example:new TextDecoder().decode(archive.files.get('examples/split-bend.js'))};
     },[...zip]);
-    assert.deepEqual(original,wav);
+    assert.deepEqual(original.wav,wav);
+    assert.match(original.example,/demo-pcm-wave-split/);
     await page.getByLabel('Menu',{exact:true}).click();
     await page.locator('#new-cassette').click();
     await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='New cassette.');
@@ -741,6 +742,16 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.waitForFunction(()=>window.kitNoise===0x25);
     await page.keyboard.up('s');
     console.log('Created an empty kit on CH8, protected an existing name, and restored both drum sounds.');
+    if (await page.locator('#files-pane').isHidden()) await page.locator('#files-toggle').click();
+    await page.locator('summary').filter({hasText:'examples/'}).click();
+    await page.getByRole('button',{name:'split-bend.js',exact:true}).click();
+    assert.equal(await page.locator('#example').inputValue(),'split-bend');
+    await page.locator('#run').click();
+    await page.waitForFunction(()=>window.ch1Bend===32 && window.pcmVoices.some(([wav,key])=>wav==='demo-bass.wav' && key===59));
+    await page.waitForFunction(()=>window.ch1Bend===0 && window.waveKey===60 && window.squarePeak>0);
+    await page.waitForFunction(()=>window.ch1Bend===-32 && window.waveKey===60 && window.squarePeak>0);
+    await page.waitForFunction(()=>document.querySelector('#status').textContent==='Done' && window.ch1Bend===0 && !window.soundingWave);
+    console.log('Files split-bend.js plays bent PCM, direct Wave and bent Wave on CH1.');
     assert.deepEqual(errors,[]);
     console.log('Factory kick / Noise kit plays three keys with PCM and both mapped Noise pitches.');
     console.log('Custom PCM / Wave split plays B3 and C4 independently on one track.');
