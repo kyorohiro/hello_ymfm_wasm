@@ -74,7 +74,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const noise=/^noise-(\d{1,3})-(0|1)-(short|long|env)$/.exec(mode);
   const waveMode=/^wave-(switch|repeat|duet|env-([0-7])-([0-7])-(1[0-5]|[0-9])-([0-7])-(short|long|again)(-marker)?)$/.exec(mode);
   const square=/^square[12]-([0-9]{1,3})-([0-3])(?:-(first|second|together|switch|duet)|-env-([0-7])-([0-7])-(1[0-5]|[0-9])-([0-7])-(short|long|again)|-sweep-([0-9]{1,3})(?:-(bend|lfo))?)?$/.exec(mode);
-  const tremolo=/^tremolo-(0|1)-(0|16)-(0|64)-(95|127)-(17|64|127)$/.exec(mode);
+  const tremolo=/^tremolo(?:-ram)?-([012])-(0|16)-(0|64)-(95|127)-(17|64|127)$/.exec(mode);
   const lfo=/^lfo-(0|8|16)-(0|4|8)-(0|1|4)(?:-(gap|overlap|repeat|controls|write-(0|1|4|12)-(held|overlap)))?$/.exec(mode);
   const lookup=/^lookup-(35|36|37|72|79|80|81)-(2|6|12)(-control)?$/.exec(mode);
   const extraSweep=(second || ace) && /^sweep-(?:up-)?\d+(?:-\d+)?$/.test(mode);
@@ -150,7 +150,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   }
   if (tremolo) {
     const [target,speed,depth,volume,pan]=tremolo.slice(1).map(Number);
-    rom.set([0xbd,0,0xbe,volume,0xbf,pan,0xc5,target,0xc2,speed,0xc4,depth,0xcf,60,127,0xb0,0xb1],base+64);
+    rom.set([0xbd,0,0xbe,volume,0xbf,pan,0xc5,target,0xc2,speed,0xc4,depth,...(mode.startsWith('tremolo-ram-')?[0x82]:[]),0xcf,60,127,0xb0,0xb1],base+64);
   }
   if (lfo) {
     const [speed,depth,delay]=lfo.slice(1).map(Number);

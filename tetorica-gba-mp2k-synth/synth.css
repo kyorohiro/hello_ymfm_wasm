@@ -150,3 +150,5 @@ main.code-mode {height:100dvh;box-sizing:border-box;display:flex;flex-direction:
 #track-controls label,.key-options label {display:inline-flex;gap:.25rem;align-items:center;font-size:.8rem}
 #track-controls input,.key-options input {width:5rem}
 #track-controls output,.key-options output {min-width:3ch;font-variant-numeric:tabular-nums}
+
+.lfo-readout {display:flex;flex-wrap:wrap;gap:.3rem 1rem;font-variant-numeric:tabular-nums}

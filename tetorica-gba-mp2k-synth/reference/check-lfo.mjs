@@ -46,6 +46,7 @@ console.log('27 held-note LFO conditions: 64 pitch updates each and '+compared+'
 function compareNoteSequence(mode,speed,shape,checkPhase=false) {
   let bytes=0;
   const t=captureTrace(archive,'01b Title.minigsf',1,mode,36);
+  if (mode.startsWith('lfo-ram-')) assert.deepEqual(t.depths,[Number(mode.split('-')[4])]);
   const chip=makeInstrument(speed,8);
   const slotHz=Array(chip.slots.length).fill(0);
   const frameOf=clock=>Math.round((clock-t.pitchClocks[0])/280896);
@@ -107,3 +108,9 @@ for (const speed of [8,16]) for (const shape of ['held','overlap']) {
   }
 }
 console.log('16 mid-note delay conditions: track phase, slot frequencies and '+liveDelayBytes+' FIFO bytes match.');
+
+// Pin the presumed delay field separately from the sequencer command.
+for (const delay of [1,4]) for (const shape of ['gap','repeat','overlap']) {
+  compareNoteSequence('lfo-ram-16-8-'+delay+'-'+shape,16,shape,true);
+}
+console.log('Six forced track-delay cases retain phase, slot frequencies and both FIFOs.');

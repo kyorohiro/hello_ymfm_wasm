@@ -191,8 +191,17 @@ async function main() {
     assert.equal(await page.evaluate(()=>window.pcmVoices.some(v=>v[4]===10)),false);
     await page.keyboard.up('g');await page.locator('#key-priority').fill('80');await page.keyboard.down('g');
     await page.waitForFunction(()=>window.pcmVoices.length===4 && window.pcmVoices.some(v=>v[4]===80));
+    await tab('lfo');
+    await page.locator('#lfo-speed').fill('16');
+    await page.locator('#lfo-depth').fill('8');
+    await page.waitForFunction(()=>Number(document.querySelector('#lfo-phase').textContent)>0 &&
+      Number(document.querySelector('#lfo-offset').textContent)!==0);
+    await page.locator('#lfo-speed').fill('0');
+    await page.waitForFunction(()=>Number(document.querySelector('#lfo-speed').value)===0);
     await page.locator('#tracks').getByRole('button',{name:'CH2',exact:true}).click();
     assert.equal(await page.locator('#track-bendRange').inputValue(),'2');
+    await page.waitForFunction(()=>document.querySelector('#lfo-phase').textContent==='0' &&
+      document.querySelector('#lfo-offset').textContent==='0');
     for (const key of ['a','s','d','f','g']) await page.keyboard.up(key);
     await page.waitForFunction(()=>window.pcmVoices.length===0);
     await page.reload(); // Start the FIFO comparison with a fresh reverb buffer.

@@ -18,6 +18,7 @@ static int live_reverb, live_master;
 static unsigned track_priorities[3];
 static int tail_volume = -1, tail_length;
 static int master = -1;
+static int forced_target=-1, forced_delay=-1;
 static int trace_modulation, scan_song, trace_square;
 static unsigned position,wave_lookup,wave_value;
 static int scan_wave, gain_chip;
@@ -170,6 +171,13 @@ static void observe_voice(uint64_t clock) {
     uint8_t *info = gba.mem.wram1 + info_offset;
     if (memcmp(info, "Smsh", 4)) return;
     const uint8_t *ch = info + 80;
+    // Intervene only on the active track in the synthetic Klonoa fixture.
+    if (forced_delay>=0 && gba.mem.wram1[track_offset]==0x80) {
+        static int reported;
+        gba.mem.wram1[track_offset+27]=(uint8_t)forced_delay;
+        if (!reported) fprintf(stdout,"%llu,D,%u,0\n",(unsigned long long)clock,gba.mem.wram1[track_offset+27]);
+        reported=1;
+    }
     if (trace_pitch) {
         if (trace_phase) {
             static int last_phase=-1;
@@ -256,6 +264,7 @@ static void observe_voice(uint64_t clock) {
     if (master >= 0) {
         // Local reference stimulus: set the driver's master nibble before CH1 starts.
         static int started;
+        if (forced_target>=0 && gba.mem.wram1[track_offset]==0x80) gba.mem.wram1[track_offset+24]=(uint8_t)forced_target;
         if (ch[0]) started = 1;
         if (!started) info[7] = (uint8_t)master;
         if (ch[0] && ch[9]) {
@@ -308,6 +317,10 @@ int main(int argc, char **argv) {
     if (profile && strcmp(profile,"agxe")==0) {info_offset=0x1650; track_offset=0x890;}
     if (profile && strcmp(profile,"baee")==0) {info_offset=0x2000; track_offset=0x10;}
     trace_modulation=argc==3 && strcmp(argv[2],"modulation")==0;
+    if (argc==3 && sscanf(argv[2],"modulation-%d",&forced_target)==1) {
+        if (forced_target<0 || forced_target>2) return 1;
+        trace_modulation=1;
+    }
     if (trace_modulation) master=15;
     trace_lookup=argc==3 && strcmp(argv[2],"lookup")==0;
     trace_players=argc==3 && strcmp(argv[2],"players")==0;
@@ -345,6 +358,10 @@ int main(int argc, char **argv) {
     live_master = argc == 3 && strcmp(argv[2], "live-master") == 0;
     live_reverb = argc == 3 && strcmp(argv[2], "live-reverb") == 0;
     trace_phase = argc==3 && strcmp(argv[2],"pitch-phase")==0;
+    if (argc==3 && sscanf(argv[2],"delay-%d",&forced_delay)==1) {
+        if (forced_delay<0 || forced_delay>127) return 1;
+        trace_phase=1;
+    }
     trace_pitch = trace_phase || trace_cursor || (argc==3 && strcmp(argv[2],"pitch")==0);
     trace_voice = trace_pitch || tail_volume >= 0 || live_reverb || live_master || trace_slots || master >= 0 || (argc == 3 && strcmp(argv[2], "voice") == 0);
     char *end;

@@ -30,7 +30,14 @@ class Mp2kProcessor extends AudioWorkletProcessor {
         this.fifoCursor=0;
         this.nextFifoReport=0;
       }
-      else if (e.type === 'inspectTrack') this.inspectTrack=e.track;
+      else if (e.type==='monitorLfo') {
+        this.monitorLfo=e.enabled;
+        this.lastLfoPhase=undefined;
+      }
+      else if (e.type === 'inspectTrack') {
+        this.inspectTrack=e.track;
+        this.lastLfoPhase=undefined;
+      }
       else if (e.type === 'inspectWav') {
         this.inspectWav=e.wav;
         this.inspectLow=e.low ?? 0;
@@ -172,6 +179,15 @@ class Mp2kProcessor extends AudioWorkletProcessor {
     }
     if (currentFrame >= this.nextPosition) {
       this.nextPosition = currentFrame + sampleRate/20;
+      if (this.monitorLfo) {
+        const track=this.inspectTrack ?? 0;
+        const {phase,offset}=this.chip.pitchLfo[track];
+        if (phase!==this.lastLfoPhase || offset!==this.lastLfoOffset) {
+          this.port.postMessage({type:'lfoState',track,phase,offset});
+          this.lastLfoPhase=phase;
+          this.lastLfoOffset=offset;
+        }
+      }
       const wav=this.inspectWav;
       let newest;
       if (typeof wav==='string') for (const voice of this.chip.slots) {

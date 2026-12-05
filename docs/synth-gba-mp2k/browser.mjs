@@ -328,6 +328,7 @@ function showTrack() {
 }
 function inspectTrack() {
   const track=trackIndex(),path=assignments[track]?.path ?? '';
+  showLfoState(0,0);
   audioNode?.port.postMessage({type:'inspectTrack',track});
   if (files.selected()!==path) files.select(path,true);
   showTrack();
@@ -368,9 +369,18 @@ function drawFifos(pairs,start=0) {
     ctx.stroke();
   });
 }
-let captureFifos=false;
+let captureFifos=false,monitorLfo=false;
+function showLfoState(phase,offset) {
+  el('lfo-phase').textContent=String(phase);
+  el('lfo-offset').textContent=(offset>0?'+':'')+offset;
+}
 function monitorPanel() {
   if (codeEditor && !el('code-panel').hidden) {codeEditor.load();codeEditor.layout();}
+  const lfoVisible=!el('lfo-panel').hidden && !document.hidden;
+  if (monitorLfo!==lfoVisible) {
+    monitorLfo=lfoVisible;
+    audioNode?.port.postMessage({type:'monitorLfo',enabled:lfoVisible});
+  }
   const enabled=!el('direct-panel').hidden && !document.hidden;
   if (captureFifos!==enabled) {
     captureFifos=enabled;
@@ -452,6 +462,7 @@ async function startAudio() {
         followedTrack=data.track;
         if (selectedTrack<0 && changed) inspectTrack();
       }
+      if (data.type==='lfoState' && monitorLfo && data.track===trackIndex()) showLfoState(data.phase,data.offset);
       if (data.type==='fifoWave' && captureFifos) drawFifos(data.pairs,data.start);
       if (data.type==='playhead') files.showPlayback(data);
     });
@@ -462,6 +473,7 @@ async function startAudio() {
       indicators[i].dataset.stage=voice?.[1] ?? 'idle';
     });
     audioNode=node;
+    if (monitorLfo) node.port.postMessage({type:'monitorLfo',enabled:true});
     setPcmMaster(el('pcm-master').valueAsNumber);
     setReverb(el('reverb-depth').valueAsNumber);
     if (captureFifos) node.port.postMessage({type:'monitorFifos',enabled:true});
