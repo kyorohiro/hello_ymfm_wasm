@@ -286,6 +286,32 @@ async function main() {
       console.log('PSG register sliders edit held voices; the next keyboard note uses the preset.');
       console.log('DMG APU overview reports four owners, period, noise width, sweep and live stereo routing.');
     }
+    async function checkEnvelopeWidth() {
+      const previous=page.viewportSize();
+      await tab('pcm');
+      await page.locator('#synth-preset').selectOption({label:'Reed'});
+      await tab('adsr');
+      for (const width of [390,1280]) {
+        await page.setViewportSize({width,height:800});
+        for (const field of ['attack','decay','sustain','release']) {
+          const slider=page.getByRole('slider',{name:field+' amount',exact:true});
+          const input=page.getByRole('spinbutton',{name:field,exact:true});
+          const original=await input.inputValue();
+          for (const value of ['100','255']) {
+            await slider.fill(value);
+            assert.equal(await input.inputValue(),value);
+            assert.ok(await input.evaluate(el=>{
+              const style=getComputedStyle(el),ctx=document.createElement('canvas').getContext('2d');
+              ctx.font=style.fontSize+' '+style.fontFamily;
+              return el.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight)>=ctx.measureText(el.value).width;
+            }),field+' must fit '+value+' at '+width+'px');
+          }
+          await slider.fill(original);
+        }
+      }
+      await page.setViewportSize(previous);
+    }
+    if (process.argv.includes('--envelope-width')) {await checkEnvelopeWidth();return;}
     if (process.argv.includes('--apu-overview')) {await checkApuOverview();return;}
     if (process.argv.includes('--slot-inspector')) {await checkSlotInspector();return;}
     if (process.argv.includes('--allocation-display')) {await checkAllocationDisplay();return;}
@@ -2037,6 +2063,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:1,track:CH1,note:60
     await checkPatternCassette();
     await checkAllocationDisplay();
     await checkSlotInspector();
+    await checkEnvelopeWidth();
     await checkApuOverview();
     console.log('Factory kick / Noise kit plays three keys with PCM and both mapped Noise pitches.');
     console.log('Custom PCM / Wave split plays B3 and C4 independently on one track.');

@@ -25,7 +25,7 @@ textarea{width:100%;height:12em;resize:vertical;background:#282433;color:#f3eee4
 #adsr span {display:flex;align-items:center}
 #adsr button {padding:.18rem .45rem}
 #adsr input[type=range] {display:block;width:100%;max-width:7rem;margin:.25rem auto}
-#adsr input[type=number] {width:3ch;text-align:center;appearance:textfield}
+#adsr input[type=number] {box-sizing:content-box;width:4ch;flex:none;text-align:center;font-variant-numeric:tabular-nums;appearance:textfield}
 #adsr input::-webkit-inner-spin-button {appearance:none}
 .voice b {height:3.6em;line-height:1.2;overflow-wrap:anywhere;overflow:hidden}
 #voices[data-count="4"] {grid-template-columns:repeat(4,minmax(0,1fr))}
