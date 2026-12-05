@@ -310,7 +310,8 @@ int main(int argc, char **argv) {
         sample_address=(uint32_t)base;
         trace_cursor=1;
     } else if (argc==4 && strncmp(argv[2],"psg-gain",8)==0) {
-        if (sscanf(argv[3],"%u,%u",&track_priorities[0],&track_priorities[1])!=2) return 1;
+        trace_players=strcmp(argv[3],"players")==0;
+        if (!trace_players && sscanf(argv[3],"%u,%u",&track_priorities[0],&track_priorities[1])!=2) return 1;
         trace_slots=1;
     } else if (argc != 2 && argc != 3) return 1;
     live_reverb = argc == 3 && strcmp(argv[2], "live-reverb") == 0;

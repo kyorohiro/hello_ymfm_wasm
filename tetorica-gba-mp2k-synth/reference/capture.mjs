@@ -35,6 +35,8 @@ const trioPriority = /-trio-[0-5]-[01]-(low-first|low-second|equal)$/.exec(mode)
 if (trioPriority) {
   const priorities = {'low-first':'2,12,0','low-second':'12,2,0',equal:'8,8,0'};
   args.push('slots',priorities[trioPriority[1]]);
+} else if (mode?.includes('-psg-') && mode.startsWith('players-')) {
+  args.push('psg-gain'+mode.split('-')[4],'players');
 } else if (mode?.startsWith('players-')) args.push('players');
 if (hash===guiltyHash && /^short-loop-3-(72|79)-/.test(mode)) args.push('cursor',String(0x08000000+rom.length+112));
 else if (mode?.startsWith('short-loop-') || mode?.includes('key-') || mode?.startsWith('lfo-') || mode?.startsWith('sweep-')) args.push('pitch');

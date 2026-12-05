@@ -375,7 +375,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
 
 // Start two original music players through the rip's song-start entry point.
 function twoPlayers(source,mode) {
-  const match=/^players-(bg-first|fx-first)-(1|8|12|spare|release-(?:5|11|12|13)|pair-[01]-[01]|trio-[0-5]-[01](?:-(?:low-first|low-second|equal))?)$/.exec(mode);
+  const match=/^players-(bg-first|fx-first)-(psg-[1-4]-(?:bg|fx)-(?:hold|release)-(?:2|8|12)|1|8|12|spare|release-(?:5|11|12|13)|pair-[01]-[01]|trio-[0-5]-[01](?:-(?:low-first|low-second|equal))?)$/.exec(mode);
   if (!match) throw Error('Unknown two-player stimulus');
   const base=source.length, rom=new Uint8Array(base+384);
   rom.set(source);
@@ -430,6 +430,30 @@ function twoPlayers(source,mode) {
       seq.push(0xce,48+track);
       if(track===2) seq.push(0x80+8-off,0xcf,72,127,0x81,0xcf,73,110);
       rom.set([...seq,0xb0,0xb1],base+[96,208,160][track]);
+    }
+  }
+  if (match[2].startsWith('psg-')) {
+    const [,chip,earlyRole,gate,priority]=match[2].split('-');
+    const type=Number(chip);
+    rom.set([type,60,0,0],base+32);
+    word(base+36,type===3 ? address(320) : type===4 ? 0 : 2);
+    rom.set([0,0,8,1],base+40);
+    for (let i=0;i<16;i++) rom[base+320+i]=17*i;
+    for (const [song,role] of ['bg','fx'].entries()) {
+      const early=role===earlyRole,key=song?72:67;
+      rom[base+16*song+2]=early?8:Number(priority);
+      const seq=[0xbd,0,0xbe,127,0xbf,song?127:0];
+      if (!early) seq.push(0x88);
+      seq.push(0xcf,key,127);
+      const off=early ? (gate==='release'?4:24) : 12;
+      seq.push(0x80+off-(early?0:8),0xce,key);
+      if (role==='bg') {
+        // Reach update 32 using waits of at most 16 ticks.
+        const wait=32-off;
+        if (wait>16) seq.push(0x90);
+        seq.push(0x80+(wait>16?wait-16:wait),0xcf,75,127,0x84,0xce,75);
+      }
+      rom.set([...seq,0xb0,0xb1],base+(song?160:96));
     }
   }
   const entry=0x60eb4+0xd8;
