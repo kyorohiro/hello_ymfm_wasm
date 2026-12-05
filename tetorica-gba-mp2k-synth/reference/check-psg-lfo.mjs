@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {Mp2kInstrument} from '../instrument.mjs';
-import {waveShapes} from '../pcm-wave.mjs';
+import {waveShapes,waveVolumeCode} from '../pcm-wave.mjs';
 
 const archive=process.argv[2];
 if (!archive) throw Error('Pass the Klonoa GSF ZIP path');
@@ -51,3 +51,45 @@ for (const [index,type] of ['square1','square2','wave','noise'].entries()) {
   }
 }
 console.log('24 PSG vibrato cases matched '+matched+' sounding updates, including restart and held bend.');
+
+// Read NR33/NR34 independently of NR32 so a muted attack still has a measurable pitch.
+for (const speed of [8,16]) for (const delay of [0,1,4,12]) for (const gate of ['held','overlap']) {
+  const mode='psg-lfo-3-delay-'+[speed,delay,gate].join('-');
+  const csv=execFileSync(process.execPath,[capture,archive,'01b Title.minigsf','36','1',mode],{encoding:'utf8'});
+  const rows=csv.trim().split('\n').map(line=>line.split(','));
+  const firstTrigger=rows.find(([clock,event,byte,value])=>+clock>500000 && event==='P' && +byte===1 && (+value&128));
+  assert.ok(firstTrigger,mode+' missing first Wave trigger');
+  const writes=new Map();
+  for (const [clock,event,byte,value] of rows) {
+    const frame=Math.round((Number(clock)-Number(firstTrigger[0]))/280896);
+    if (frame<0 || (event!=='P' && !(event==='G' && +byte===0x73))) continue;
+    const write=writes.get(frame) ?? {};
+    if (event==='G') write.volume=+value;
+    else if (+byte===0) write.low=+value;
+    else {
+      write.high=+value&7;
+      if (+value&128) write.trigger=true;
+    }
+    writes.set(frame,write);
+  }
+  const chip=new Mp2kInstrument({trackPresetsOnly:true});
+  chip.trackSamples[0]={type:'wave',points:waveShapes.stairs,adsr:{attack:2,decay:0,sustain:8,release:2}};
+  chip.setPitchLfo(0,speed,8);
+  const a=new Int8Array(chip.frameLength),b=new Int8Array(a.length);
+  const outputs=Array.from({length:4},()=>new Array(a.length));
+  const registers={};
+  for (let frame=0;frame<48;frame++) {
+    const attack=frame===0 || (gate==='overlap' && frame===13);
+    if (attack) chip.noteOn(frame+1,0,frame===0 ? 60 : 64,8,127);
+    chip.render(a,b,...outputs);
+    const voice=outputs[2][0],write=writes.get(frame);
+    const label=mode+' frame '+frame;
+    Object.assign(registers,write);
+    assert.equal(!!write?.trigger,attack,label+' trigger');
+    assert.equal(voice.id,gate==='overlap' && frame>=13 ? 14 : 1,label+' voice');
+    assert.equal(2048-Math.round(65536/voice.hz),registers.low+256*registers.high,label+' pitch');
+    assert.equal(waveVolumeCode(voice.waveLevel),registers.volume,label+' NR32');
+    if (attack) assert.equal(write.volume,0,label+' attack starts muted');
+  }
+}
+console.log('16 mid-note Wave delay conditions matched pitch, trigger and NR32 over 768 updates.');
