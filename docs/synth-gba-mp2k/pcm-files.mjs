@@ -5,7 +5,7 @@ import {reedSource} from './instrument.mjs';
 import {decodeWav} from './pcm-wav.mjs';
 
 import {validWave,waveAdsr} from './pcm-wave.mjs';
-import {squareAdsr,validSquareAdsr} from './pcm-square.mjs';
+import {squareAdsr,squareLimits,validSquareAdsr} from './pcm-square.mjs';
 import {defaultAdsr} from './pcm-envelope.mjs';
 
 function openLibrary() {
@@ -72,21 +72,21 @@ export function setupSamples(send,trackIndex) {
     slider.type='range'; slider.min='0'; slider.max='255';
     slider.setAttribute('aria-label',key+' amount');
     sliders[key]=slider;
-    slider.oninput=()=>{input.value=slider.value;edit(false);};
-    slider.onchange=()=>edit();
+    slider.oninput=()=>{input.value=slider.value;editEnvelope(false);};
+    slider.onchange=()=>editEnvelope(true);
     const stepButton=(label,amount)=>{
       const button=document.createElement('button');
       button.textContent=label;
       button.setAttribute('aria-label',(amount>0?'Increase ':'Decrease ')+key);
       button.onclick=()=>{
-        input.value=Math.max(0,Math.min(255,Number(input.value)+amount));
-        slider.value=input.value;edit();
+        input.value=Math.max(0,Math.min(Number(input.max),Number(input.value)+amount));
+        slider.value=input.value;editEnvelope(true);
       };
       return button;
     };
     input.onchange=()=>{
-      if (!input.value || !input.validity.valid) input.value=(settings().adsr ?? defaultAdsr)[key];
-      slider.value=input.value;edit();
+      if (!input.value || !input.validity.valid) input.value=currentEnvelope()[key];
+      slider.value=input.value;editEnvelope(true);
     };
     row.append(stepButton('−',-1),input,stepButton('+',1));
     group.append(row,slider);el('adsr').append(group);
@@ -171,7 +171,50 @@ export function setupSamples(send,trackIndex) {
     read:()=>editableSplit(library.get(name))?.wave.wave,
     write:wave=>editRange('wave',{wave})
   });
+  let rangeKind='pcm';
+  function currentEnvelope() {
+    const pair=editableSplit(library.get(name));
+    if (!pair) return settings()?.adsr ?? defaultAdsr;
+    if (rangeKind==='wave') return pair.wave.adsr ?? waveAdsr;
+    return library.get(pair.pcm.preset.replace(/^\//,''))?.adsr ?? defaultAdsr;
+  }
+  function showEnvelope(pair) {
+    el('adsr').parentElement.hidden=!source && !pair;
+    el('mapped-envelope').hidden=!!source || !!pair;
+    const target=el('split-env-target');
+    target.hidden=!pair;
+    el('envelope-meter').parentElement.hidden=!!pair;
+    if (pair) target.textContent=rangeKind==='wave' ? 'PSG Wave · '+name : 'PCM · '+pair.pcm.preset+' (shared WAV preset)';
+    if (!source && !pair) return;
+    const adsr=currentEnvelope();
+    for (const [field,input] of Object.entries(controls)) {
+      input.max=sliders[field].max=pair && rangeKind==='wave' ? squareLimits[field] : 255;
+      input.value=sliders[field].value=adsr[field];
+    }
+  }
+  function editEnvelope(commit) {
+    const pair=editableSplit(library.get(name));
+    if (!pair) return edit(commit);
+    const adsr=Object.fromEntries(Object.entries(controls).map(([field,input])=>[field,input.valueAsNumber]));
+    if (rangeKind==='wave') {
+      if (commit) editRange('wave',{adsr});
+      return;
+    }
+    if (!commit) return;
+    const path=pair.pcm.preset.replace(/^\//,'');
+    save([[path,{...library.get(path),adsr}]]);
+    selectedMapping=resolvePreset(name);
+    send({type:'presetEnvelopeEdited',path});
+  }
+  function usesPreset(assignment,path) {
+    if (assignment===path || presetName(assignment)===path) return true;
+    const item=library.get(assignment);
+    const entries=item?.ranges ?? Object.values(item?.keys ?? {});
+    return entries.some(entry=>entry.preset?.replace(/^\//,'')===path);
+  }
   function selectRange(kind) {
+    rangeKind=kind;
+    showEnvelope(editableSplit(library.get(name)));
     for (const half of ['pcm','wave']) {
       el('split-'+half+'-field').hidden=kind!==half;
       el('split-'+half+'-range').setAttribute('aria-pressed',String(kind===half));
@@ -309,8 +352,7 @@ export function setupSamples(send,trackIndex) {
     name=path; source=decoded;
     el('sample-name').textContent=name || 'Reed';
     el('sample-editor').hidden=!source;
-    el('adsr').parentElement.hidden=!source;
-    el('mapped-envelope').hidden=!!source;
+    showEnvelope(editableSplit(item));
     el('export').hidden=!path;
     el('copy-preset-js').hidden=!path || (!source && !Object.keys(selectedMapping?.keys ?? {}).length);
     el('preset-js').hidden=true;
@@ -327,7 +369,6 @@ export function setupSamples(send,trackIndex) {
         peaks.set([min,max],x*2);
       }
       if (!cached) waveCache.set(item,{decoded,peaks});
-      for (const [key,input] of Object.entries(controls)) input.value=sliders[key].value=(settings().adsr ?? defaultAdsr)[key];
       el('drum-pan').value=settings().drumPan ?? 64;
       el('drum-pan-value').value=el('drum-pan').value;
       el('playback-rate').value=settings().playbackRate ?? 'pitched';
@@ -572,7 +613,7 @@ export function setupSamples(send,trackIndex) {
     el('envelope-meter').value=value;
     el('envelope-value').textContent=value;
   }
-  return {current,createWaveSplit,reedPreset,reedSettings:()=>reedSettings,resolvePreset,ready,replace,select,showPlayback,
+  return {current,usesPreset,createWaveSplit,reedPreset,reedSettings:()=>reedSettings,resolvePreset,ready,replace,select,showPlayback,
     entries:()=>library.entries(),selected:()=>name,session:()=>savedSession};
 
 }

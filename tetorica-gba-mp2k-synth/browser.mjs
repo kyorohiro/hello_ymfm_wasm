@@ -12,6 +12,12 @@ const assignments=Array(16).fill(null);
 const controls=Array.from({length:16},()=>({volume:127,pan:64,bend:0,speed:0,depth:0}));
 const files=setupSamples(message=>{
   const track=trackIndex();
+  if (message.type==='presetEnvelopeEdited') {
+    for (const [i,item] of assignments.entries()) {
+      if (item?.path && files.usesPreset(item.path,message.path)) sendPreset(i);
+    }
+    return;
+  }
   if (message.type==='mappingEdited') {
     for (const [i,item] of assignments.entries()) if (item?.path===message.path) sendPreset(i);
     return;

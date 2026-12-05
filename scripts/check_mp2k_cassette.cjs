@@ -39,7 +39,10 @@ async function main() {
           const target=window.pcm;
           this.port.addEventListener('message',({data})=>{
             if (data.type==='squareState' && data.square===4) window.kitNoise=data.state?.nr43;
-            if (data.type==='squareState' && data.square===3) window.soundingWave=data.state?.points;
+            if (data.type==='squareState' && data.square===3) {
+              window.soundingWave=data.state?.points;
+              window.waveStage=data.state?.stage;
+            }
             if (data.pcmVoices) {window.pcmVoices=data.pcmVoices;window.voiceReports=(window.voiceReports ?? 0)+1;}
             if ('squarePeak' in data) window.squarePeak=data.squarePeak;
             if (data.capture) data.capture.forEach((samples,i)=>target[i].push(...samples));
@@ -385,11 +388,27 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.mouse.down();
     await page.mouse.move(splitCanvas.x+splitCanvas.width-1,splitCanvas.y+splitCanvas.height-2);
     await page.mouse.up();
+    const releaseField=page.getByLabel('release',{exact:true});
+    const setRangeRelease=async value=>{
+      await tab('adsr');
+      await releaseField.fill(String(value));
+      await releaseField.press('Tab');
+    };
+    await setRangeRelease(7);
+    assert.match(await page.locator('#split-env-target').textContent(),/PSG Wave/);
+    assert.equal(await releaseField.getAttribute('max'),'7');
+    await tab('group');
+    await page.locator('#split-pcm-range').click();
+    await setRangeRelease(0);
+    assert.match(await page.locator('#split-env-target').textContent(),/demo-loop-bass.wav.json/);
+    assert.equal(await releaseField.getAttribute('max'),'255');
+    await tab('group');
     const editReport=await page.evaluate(()=>window.voiceReports);
     await page.waitForFunction(n=>window.voiceReports>=n+4,editReport);
     assert.ok(await page.evaluate(()=>window.soundingWave?.[15]===15 && window.pcmVoices.some(([wav,key])=>wav==='demo-bass.wav' && key===61)));
     await page.keyboard.up('w');
     await page.keyboard.up('s');
+    await page.waitForFunction(()=>!window.soundingWave);
     await page.keyboard.down('w');
     await page.keyboard.down('s');
     await page.waitForFunction(()=>window.soundingWave?.[0]===15 && window.soundingWave[31]===0 && window.pcmVoices.some(([wav,key])=>wav==='demo-loop-bass.wav' && key===61));
@@ -413,6 +432,8 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.waitForFunction(()=>window.soundingWave?.[0]===15 && window.soundingWave[31]===0);
     await page.keyboard.up('w');
     await page.keyboard.up('s');
+    await page.waitForFunction(()=>window.waveStage==='release' && !window.pcm[0].slice(-224).some(Boolean));
+    await page.waitForFunction(()=>!window.soundingWave);
     if (await page.locator('#files-pane').isHidden()) await page.locator('#files-toggle').click();
     await page.getByRole('button',{name:'demo-kick-noise-kit.json',exact:true}).click();
     await page.locator('#key-base').selectOption('60');

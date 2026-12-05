@@ -98,3 +98,5 @@ main.code-mode {height:100dvh;box-sizing:border-box;display:flex;flex-direction:
 .wave-track #square-wave,#split-wave {touch-action:none;cursor:crosshair}
 
 .square-track #split-editor,.square-track #kit-add,.square-track #kit-keys,.square-track #kit-editor {display:none}
+
+.square-track #split-env-target,.envelope-readout[hidden] {display:none}
