@@ -46,6 +46,12 @@ main {max-width:none}
 #tracks,nav,.switches,.track-summary {display:flex;flex-wrap:wrap;align-items:center;gap:.25rem}
 #tracks button,nav button,.switches button {font-size:.82rem;padding:.2rem .48rem}
 button[aria-pressed=true] {background:#564972;color:white}
+.mode-switch {display:inline-flex}
+.mode-switch button {border:1px solid #c6badb;border-radius:.4rem 0 0 .4rem}
+.mode-switch button + button {border-left:0;border-radius:0 .4rem .4rem 0}
+.switches button[aria-pressed=false] {background:#fffaf3;color:#352946}
+.switches button[aria-pressed=false]:hover {background:#e7deef}
+.mode-switch button:focus-visible {position:relative;outline:2px solid #ffce73;outline-offset:1px;z-index:1}
 .track-summary {margin-top:.35rem;gap:.75rem;font-size:.86rem}
 nav {margin-top:.5rem;border-bottom:2px solid #655882}
 nav button {border:1px solid #b4a8c5;border-radius:.35rem .35rem 0 0}
