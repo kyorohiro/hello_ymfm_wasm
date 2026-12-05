@@ -278,6 +278,12 @@ Files で `demo-kit.json` を選ぶと、PC キーボードの A（C4）でキ�
 
 参照試験では同じ7バイトの可変速度ループ波形をドラムテーブルの60・62に配置。両方の子音色の第2バイトを60にすると、どちらを押してもキー60の通常PCMと同じ FIFO 出力になった。62の子だけ67に変えると、62を押した出力は通常PCMのキー67と一致。3条件とも独自音源と各13,056バイトが一致した。JSON は Tetorica の音色参照形式。
 
+### Square 1 のスイープタム
+
+Files の `demo-tom-kit.json` を選び、Keyboard を C4–C5 にすると、A が PCM キック、S が Square 1 タム、D が Noise スネアになる。Voice Group で「D4 · Square 1」を選ぶと Play key、Duty、Sweep period / Down / Shift を変更できる。ADSR タブの設定も選んだ打音に保存される。自分のキットには **+ Add key → Square 1** で追加する。変更は次の押鍵から使われ、カセットには各打音の設定が入る。
+
+Klonoa Title（AGB-AKLE-USA、参照指紋は冒頭）のドラムキットで、入力キー D4 / E4 と Play key C4 / G4 を独立に変更した。4条件とも開始音程を決めたのは Play key。周期レジスタ値は C4 で1547、G4 で1713。Duty 50%、Sweep `0x1B`（Period 1 / Down / Shift 3）では最初のスイープでそれぞれ1354、1499に下がった。参照では8更新後に入力キーのキーオフで消音。再現は `node reference/check-square-sweep.mjs "<Klonoa ZIP>"`。プリセット内のタムは `{"square":1,"playKey":60,"duty":2,"sweep":27,"adsr":{"attack":0,"decay":2,"sustain":0,"release":1}}`。
+
 ### PCMキックとPSG Noiseのドラムキット
 
 Filesの `demo-kick-noise-kit.json` を選び、Keyboard rangeをC4–C5にする。A（C4）はPCMキック、S（D4）とD（E4）は15-bit Noise。Noiseは同じADSRで、D4は発音キー67、E4は72に割り当てている。Codeでは `pcm.setPreset(CH1, "/demo-kick-noise-kit.json")` で使える。Voice Groupで「C4 · demo-kick.wav」を選ぶと、FilesにあるWAVプリセットとPlay keyを打音単位で変更できる。発音中のサンプルと音程は保持され、次の押鍵で編集結果が鳴る。FixedのWAVプリセットはPlay keyによらず固定速度で鳴る。Voice Groupで「D4 · Noise」または「E4 · Noise」を選ぶと、Play key（0〜127）とWidth（7-bit／15-bit）を編集できる。Sキーを押したままD4の設定を変え、離して押し直すと新しい打音になる。変更は選択中のキットJSONの該当キーに保存され、同じキットを割り当てた各トラックとカセットに反映される。

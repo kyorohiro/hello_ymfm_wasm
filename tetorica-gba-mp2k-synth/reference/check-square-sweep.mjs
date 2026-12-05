@@ -103,3 +103,31 @@ for (const raw of [19,27,55,63]) for (const control of ['bend','lfo']) {
   }
 }
 console.log('8 combined Square 1 sweep cases match programmed pitch, hardware frequency and audible level.');
+
+// Change the drum's input key independently of the child descriptor's play key.
+for (const input of [62,64]) for (const playKey of [60,67]) {
+  const mode='kit-square1-'+input+'-'+playKey;
+  const csv=execFileSync(process.execPath,[capture,archive,'01b Title.minigsf','16','1',mode],
+    {encoding:'utf8',stdio:['ignore','pipe','pipe']});
+  const rows=csv.trim().split('\n').map(row=>row.split(','));
+  const writes=rows.filter(([clock,event])=>event==='Q' && +clock>500000);
+  const reg=addr=>Number(writes.find(([, ,r])=>Number(r)===addr)[3]);
+  const chip=new Mp2kInstrument({trackPresetsOnly:true});
+  chip.trackSamples[0]={keys:{[input]:{playKey,sample:{type:'square1',duty:2,sweep:0x1b}}}};
+  chip.noteOn(1,0,input,8,127);
+  chip.advance();
+  const voice=chip.square;
+  assert.equal(reg(0),voice.sweep);
+  assert.equal(reg(2)>>6,voice.duty);
+  const period=2048-Math.round(131072/voice.hz);
+  assert.equal(reg(4)+((reg(5)&7)<<8),period,mode+' initial pitch');
+  const frequencies=rows.filter(r=>r[1]==='F' && +r[3]>0).map(r=>Number(r[3]));
+  assert.deepEqual(frequencies.slice(0,2),[period,period-(period>>3)],mode+' first downward sweep');
+  const levels=writes.filter(r=>+r[2]===3);
+  assert.deepEqual(levels.map(r=>Number(r[3])),[248,8],mode+' envelope key-on/off');
+  assert.equal(Math.round((levels[1][0]-levels[0][0])/280896),8,mode+' input key-off');
+  chip.releaseNotes(0,0,input);
+  chip.advance();
+  assert.ok(!chip.square);
+}
+console.log('Four Square 1 drum mappings match initial pitch, duty, NR10 and first sweep step.');

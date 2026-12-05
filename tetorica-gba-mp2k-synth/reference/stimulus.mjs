@@ -51,6 +51,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const psgBend=/^psg-bend-([1-4])-(\d+)-(\d+)$/.exec(mode);
   const stageGain=/^psg-gain-([1-4])-(attack|decay|release)-(pan|vol)$/.exec(mode);
   const psgGain=/^psg-gain-([1-4])-(pan|vol)-(\d+)-(\d+)-(\d+)(-keys)?$/.exec(mode);
+  const squareKit=/^kit-square1-(62|64)-(60|67)$/.exec(mode);
   const noiseKit=/^kit-noise-(62|64)-(67|72)-(7|15)$/.exec(mode);
   const noise=/^noise-(\d{1,3})-(0|1)-(short|long|env)$/.exec(mode);
   const waveMode=/^wave-(switch|repeat|duet|env-([0-7])-([0-7])-(1[0-5]|[0-9])-([0-7])-(short|long|again)(-marker)?)$/.exec(mode);
@@ -88,14 +89,14 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const envelope = (!pitchedKey && envelopeWaits.has(mode)) || !!tail;
   const tonePan = /^(direct|drum)-pan-(\d+)$/.exec(mode);
   const pair = /^drum-pair-(left|right|both)$/.exec(mode);
-  const drum = tonePan?.[1] === 'drum' || !!kit || !!pair || !!noiseKit;
+  const drum = tonePan?.[1] === 'drum' || !!kit || !!pair || !!noiseKit || !!squareKit;
   const live = mode === 'live-gain' || !!tonePan;
   const gain = gainSettings(mode);
   const echo = echoSettings(mode === 'live-reverb' ? 'echo-64-64-127' : mode);
   const denseEcho = mode === 'dense-echo';
-  if (!noiseKit && !balance && !psgPriority && !waveDelay && !psgLfo && !psgBend && !stageGain && !psgGain && !noise && !waveMode && !square && !fixedLoop && !fixedHit && !denseEcho && !echo && !live && !gain && !envelope && !pair && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
+  if (!squareKit && !noiseKit && !balance && !psgPriority && !waveDelay && !psgLfo && !psgBend && !stageGain && !psgGain && !noise && !waveMode && !square && !fixedLoop && !fixedHit && !denseEcho && !echo && !live && !gain && !envelope && !pair && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
   const base = source.length;
-  const rom = new Uint8Array(base + (balance ? 448 : waveDelay || psgLfo || psgBend || stageGain || psgGain ? 2048 : sweep || lookup ? 800 : fixedHit ? 112+2048+1 : denseEcho ? 112 + 2304 + 1 : regions ? 768 : splitKey ? 576 : drum ? 384 + (noiseKit ? 65 : 63)*12 + (pair ? 32 : 0) : 384));
+  const rom = new Uint8Array(base + (balance ? 448 : waveDelay || psgLfo || psgBend || stageGain || psgGain ? 2048 : sweep || lookup ? 800 : fixedHit ? 112+2048+1 : denseEcho ? 112 + 2304 + 1 : regions ? 768 : splitKey ? 576 : drum ? 384 + (noiseKit || squareKit ? 65 : 63)*12 + (pair ? 32 : 0) : 384));
   rom.set(source);
   const view = new DataView(rom.buffer);
   if (alternateRate) {
@@ -176,11 +177,11 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     rom[base+32]=0x80;
     put(36,addr(384));
   }
-  if (noiseKit) {
-    const [,input,playKey,width]=noiseKit.map(Number);
+  if (noiseKit || squareKit) {
+    const [,input,playKey,width]=(noiseKit ?? squareKit).map(Number);
     const offset=384+input*12;
-    rom.set([4,playKey,0,0],base+offset);
-    put(offset+4,width===7 ? 1 : 0);
+    rom.set([squareKit ? 1 : 4,playKey,0,squareKit ? 0x1b : 0],base+offset);
+    put(offset+4,squareKit ? 2 : Number(width===7));
     rom.set([0,0,15,0],base+offset+8);
     rom.set([0xbd,0,0xbe,127,0xbf,64,0xcf,input,127,0x88,0xce,input,0xb0,0xb1],base+64);
   }
