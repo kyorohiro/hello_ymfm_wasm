@@ -4,7 +4,7 @@ import {demoFiles} from './pcm-demo.mjs';
 import {reedSource} from './instrument.mjs';
 import {decodeWav} from './pcm-wav.mjs';
 
-import {validWave,waveAdsr} from './pcm-wave.mjs';
+import {validWave,waveAdsr,waveShapes} from './pcm-wave.mjs';
 import {squareAdsr,squareLimits,validSquareAdsr} from './pcm-square.mjs';
 import {defaultAdsr} from './pcm-envelope.mjs';
 
@@ -36,6 +36,8 @@ export function resolveSplit(preset,load) {
       sample={type:'wave',points:[...range.wave],adsr:{...adsr}};
     } else {
       if (typeof path!=='string') throw Error('Expected WAV preset path');
+      if (range.savedWave!==undefined && (!validWave(range.savedWave?.wave) || !validSquareAdsr(range.savedWave?.adsr)))
+        throw Error('Invalid saved Wave in PCM range');
       sample={...load(path),drumPan:64};
     }
     for (let key=low;key<=high;key++) {
@@ -141,17 +143,16 @@ export function setupSamples(send,trackIndex) {
   }
   function editableSplit(item) {
     if (item?.type!=='key-split' || item.ranges.length!==2) return null;
-    const pcm=item.ranges.find(range=>range.preset);
-    const wave=item.ranges.find(range=>range.wave);
-    return pcm && wave && pcm.high+1===wave.low ? {pcm,wave} : null;
+    const [lower,upper]=[...item.ranges].sort((a,b)=>a.low-b.low);
+    return lower.preset && lower.high+1===upper.low && (upper.wave || upper.preset) ? {lower,upper} : null;
   }
   for (const [id,delta] of [['split-down',-1],['split-up',1]]) {
     el(id).onclick=()=>{
       const item=library.get(name),pair=editableSplit(item);
       if (!pair) return;
-      const boundary=pair.wave.low+delta;
-      if (boundary<=pair.pcm.low || boundary>pair.wave.high) return;
-      const updated={...item,ranges:item.ranges.map(range=>range===pair.pcm
+      const boundary=pair.upper.low+delta;
+      if (boundary<=pair.lower.low || boundary>pair.upper.high) return;
+      const updated={...item,ranges:item.ranges.map(range=>range===pair.lower
         ? {...range,high:boundary-1} : {...range,low:boundary})};
       saveSplit(updated);
     };
@@ -168,15 +169,15 @@ export function setupSamples(send,trackIndex) {
   }
   const renderSplitWave=setupWaveEditor(el('split-wave'),el('split-wave-point'),{
     identity:()=>JSON.stringify([trackIndex(),name]),
-    read:()=>editableSplit(library.get(name))?.wave.wave,
-    write:wave=>editRange('wave',{wave})
+    read:()=>editableSplit(library.get(name))?.upper.wave,
+    write:wave=>editRange('upper',{wave})
   });
-  let rangeKind='pcm';
+  let rangeKind='lower';
   function currentEnvelope() {
     const pair=editableSplit(library.get(name));
     if (!pair) return settings()?.adsr ?? defaultAdsr;
-    if (rangeKind==='wave') return pair.wave.adsr ?? waveAdsr;
-    return library.get(pair.pcm.preset.replace(/^\//,''))?.adsr ?? defaultAdsr;
+    if (pair[rangeKind].wave) return pair.upper.adsr ?? waveAdsr;
+    return library.get(pair[rangeKind].preset.replace(/^\//,''))?.adsr ?? defaultAdsr;
   }
   function showEnvelope(pair) {
     el('adsr').parentElement.hidden=!source && !pair;
@@ -184,11 +185,11 @@ export function setupSamples(send,trackIndex) {
     const target=el('split-env-target');
     target.hidden=!pair;
     el('envelope-meter').parentElement.hidden=!!pair;
-    if (pair) target.textContent=rangeKind==='wave' ? 'PSG Wave · '+name : 'PCM · '+pair.pcm.preset+' (shared WAV preset)';
+    if (pair) target.textContent=pair[rangeKind].wave ? 'PSG Wave · '+name : 'PCM · '+pair[rangeKind].preset+' (shared WAV preset)';
     if (!source && !pair) return;
     const adsr=currentEnvelope();
     for (const [field,input] of Object.entries(controls)) {
-      input.max=sliders[field].max=pair && rangeKind==='wave' ? squareLimits[field] : 255;
+      input.max=sliders[field].max=pair?.[rangeKind].wave ? squareLimits[field] : 255;
       input.value=sliders[field].value=adsr[field];
     }
   }
@@ -196,12 +197,12 @@ export function setupSamples(send,trackIndex) {
     const pair=editableSplit(library.get(name));
     if (!pair) return edit(commit);
     const adsr=Object.fromEntries(Object.entries(controls).map(([field,input])=>[field,input.valueAsNumber]));
-    if (rangeKind==='wave') {
-      if (commit) editRange('wave',{adsr});
+    if (pair[rangeKind].wave) {
+      if (commit) editRange('upper',{adsr});
       return;
     }
     if (!commit) return;
-    const path=pair.pcm.preset.replace(/^\//,'');
+    const path=pair[rangeKind].preset.replace(/^\//,'');
     save([[path,{...library.get(path),adsr}]]);
     selectedMapping=resolvePreset(name);
     send({type:'presetEnvelopeEdited',path});
@@ -214,15 +215,28 @@ export function setupSamples(send,trackIndex) {
   }
   function selectRange(kind) {
     rangeKind=kind;
-    showEnvelope(editableSplit(library.get(name)));
-    for (const half of ['pcm','wave']) {
-      el('split-'+half+'-field').hidden=kind!==half;
-      el('split-'+half+'-range').setAttribute('aria-pressed',String(kind===half));
-    }
-    if (kind==='wave') renderSplitWave();
+    const pair=editableSplit(library.get(name));
+    showEnvelope(pair);
+    el('split-pcm-range').setAttribute('aria-pressed',String(kind==='lower'));
+    el('split-wave-range').setAttribute('aria-pressed',String(kind==='upper'));
+    el('split-pcm-field').hidden=kind!=='lower';
+    el('split-upper-field').hidden=kind!=='upper';
+    el('split-wave-field').hidden=kind!=='upper' || !pair.upper.wave;
+    if (!el('split-wave-field').hidden) renderSplitWave();
   }
-  for (const kind of ['wave','pcm']) el('split-'+kind+'-range').onclick=()=>selectRange(kind);
-  el('split-wav').onchange=event=>editRange('pcm',{preset:'/'+event.target.value});
+  el('split-pcm-range').onclick=()=>selectRange('lower');
+  el('split-wave-range').onclick=()=>selectRange('upper');
+  el('split-wav').onchange=event=>editRange('lower',{preset:'/'+event.target.value});
+  el('split-upper-sound').onchange=event=>{
+    const item=library.get(name),pair=editableSplit(item);
+    if (!pair) return;
+    const {wave,adsr,preset,savedWave,...bounds}=pair.upper;
+    const sound=event.target.value;
+    const upper=sound==='wave'
+      ? {...bounds,wave:savedWave?.wave ?? [...waveShapes.triangle],adsr:savedWave?.adsr ?? {...waveAdsr}}
+      : {...bounds,preset:'/'+sound,savedWave:wave ? {wave,adsr:adsr ?? waveAdsr} : savedWave};
+    saveSplit({...item,ranges:item.ranges.map(range=>range===pair.upper ? upper : range)});
+  };
   function wavPresetChoices() {
     return [...library].filter(([path,file])=>file instanceof ArrayBuffer && library.has(presetName(path)))
       .map(([path])=>presetName(path)).sort();
@@ -238,16 +252,20 @@ export function setupSamples(send,trackIndex) {
     if (item.type==='key-split') {
       const label=({low,high})=>note(low)+'–'+note(high)+' · '+(selectedMapping.keys[low].sample.wav ?? 'PSG Wave');
       if (pair) {
-        el('split-pcm-range').textContent=label(pair.pcm);
-        el('split-wave-range').textContent=label(pair.wave);
+        el('split-pcm-range').textContent=label(pair.lower);
+        el('split-wave-range').textContent=label(pair.upper);
         const select=el('split-wav'),choices=wavPresetChoices();
         if (select.options.length!==choices.length || choices.some((path,i)=>select.options[i].value!==path))
           select.replaceChildren(...choices.map(path=>new Option(path,path)));
-        select.value=pair.pcm.preset.replace(/^\//,'');
-        selectRange(el('split-wave-field').hidden ? 'pcm' : 'wave');
-        el('split-note').textContent=note(pair.wave.low);
-        el('split-down').disabled=pair.pcm.low===pair.pcm.high;
-        el('split-up').disabled=pair.wave.low===pair.wave.high;
+        select.value=pair.lower.preset.replace(/^\//,'');
+        const upper=el('split-upper-sound');
+        if (upper.options.length!==choices.length+1 || choices.some((path,i)=>upper.options[i+1].value!==path))
+          upper.replaceChildren(new Option('PSG Wave','wave'),...choices.map(path=>new Option('PCM · '+path,path)));
+        upper.value=pair.upper.wave ? 'wave' : pair.upper.preset.replace(/^\//,'');
+        selectRange(rangeKind);
+        el('split-note').textContent=note(pair.upper.low);
+        el('split-down').disabled=pair.lower.low===pair.lower.high;
+        el('split-up').disabled=pair.upper.low===pair.upper.high;
       } else list.textContent=item.ranges.map(label).join(' / ');
       showKitKey(undefined);
       return;

@@ -317,11 +317,13 @@ SkyEmu の参照試験 split-58〜61 ではキー選択表を59/60で分け、�
 
 Voice Group で低域の音域ボタンを押すと Files の WAV プリセットを選べる。高域の音域ボタンでは波形の32点をドラッグで描ける。←/→で点を選び、↑/↓でレベルを微調整できる。変更は同じスプリットの JSON に保存され、次の押鍵から鳴る。押し続けている音は変更前の音色を保つ。
 
-音域を選んで ADSR タブに切り替えると、編集先のファイル名が表示される。低域の変更は参照先の WAV プリセットを共有する他の音色にも効く。高域は選択中のスプリットの Wave に保存する。どちらも次の押鍵から適用される。
+高域の音域ボタンを選ぶと **Upper sound** で PSG Wave と Files の WAV プリセットを切り替えられる。低域と高域に異なる WAV を指定しても境界・トラックは共通。WAV へ切り替える前の Wave 波形と ADSR はスプリットに保持され、PSG Wave に戻すと復元される。
+
+音域を選んで ADSR タブに切り替えると、編集先のファイル名が表示される。PCM 音域の変更は参照先の WAV プリセットを共有する他の音色にも効く。PSG Wave の変更は選択中のスプリットに保存する。どちらも次の押鍵から適用される。
 
 Filesで `demo-pcm-wave-split.json` を選び、Keyboard rangeをC3–C4にすると、J（B3）を押したままK（C4）を押して両音を保持できる。Jを離すとベースがReleaseに入り、KのWaveが続く。逆順ならベースが続く。Codeからは `pcm.setPreset(CH1, "/demo-pcm-wave-split.json")` で割り当てられる。
 
-自分の波形では、PSGタブの **Assign Wave** で描き、**PCM below C4** で下側のWAVを選んで **Create PCM / Wave split** を押す。選んだWAVプリセットの参照、上側の32点とそのPSG ADSRを新しいJSONに保存し、現在のトラックに割り当てる。Voice Groupに両方の範囲が表示される。低域PCMと高域Waveの2範囲が隣接するときは、間の **Wave starts at** の−／＋で境界を半音ずつ動かせる。C4からD4へ上げるとC4とC♯4がPCM側に移る。保持音はそのまま鳴り、次の押鍵から新しい割り当てを使う。各範囲には最低1鍵が残る。カセットにはJSONと参照先WAVが入る。JSONのWave範囲は `low`、`high`、32個の0〜15を並べた `wave`、任意の `adsr` を持つ。
+自分の波形では、PSGタブの **Assign Wave** で描き、**PCM below C4** で下側のWAVを選んで **Create PCM / Wave split** を押す。選んだWAVプリセットの参照、上側の32点とそのPSG ADSRを新しいJSONに保存し、現在のトラックに割り当てる。Voice Groupに両方の範囲が表示される。低域PCMと高域Waveの2範囲が隣接するときは、間の **Upper range starts at** の−／＋で境界を半音ずつ動かせる。C4からD4へ上げるとC4とC♯4がPCM側に移る。保持音はそのまま鳴り、次の押鍵から新しい割り当てを使う。各範囲には最低1鍵が残る。カセットにはJSONと参照先WAVが入る。JSONのWave範囲は `low`、`high`、32個の0〜15を並べた `wave`、任意の `adsr` を持つ。
 
 Klonoa Titleの参照イメージで、PCMキー59の8更新後に同じトラックでWaveキー60を追加し、さらに8更新ずつ離してキーオフした。2通りの解放順で、SkyEmuのFIFO出力とPSG出力の有音区間を独自音源と照合。PCM単独 → 同時発音 → 保持した側のみ → 無音の順で一致し、Wave発音中のNR32は0x40だった。音の有無の比較で、サンプル単位の位相は比較していない。再現は `python3 reference/build.py` と `node reference/check-mixed-split.mjs "<Klonoa ZIP>"`。
 
