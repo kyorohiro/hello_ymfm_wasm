@@ -141,68 +141,96 @@ export function setupSamples(send,trackIndex) {
     el('kit-key-up').disabled=entry.playKey===127;
     for (const width of [7,15]) el('kit-width-'+width).setAttribute('aria-pressed',width===entry.noiseWidth);
   }
-  function editableSplit(item) {
-    if (item?.type!=='key-split' || item.ranges.length!==2) return null;
-    const [lower,upper]=[...item.ranges].sort((a,b)=>a.low-b.low);
-    return lower.preset && lower.high+1===upper.low && (upper.wave || upper.preset) ? {lower,upper} : null;
+  let rangeIndex=0;
+  function rangesFor(item) {
+    return item?.type==='key-split' ? [...item.ranges].sort((a,b)=>a.low-b.low) : [];
+  }
+  function currentRange() {
+    return rangesFor(library.get(name))[rangeIndex];
+  }
+  function boundaryPair(ranges) {
+    const right=Math.max(1,rangeIndex);
+    const lower=ranges[right-1],upper=ranges[right];
+    return upper && lower.high+1===upper.low ? {lower,upper} : null;
   }
   for (const [id,delta] of [['split-down',-1],['split-up',1]]) {
     el(id).onclick=()=>{
-      const item=library.get(name),pair=editableSplit(item);
+      const item=library.get(name),pair=boundaryPair(rangesFor(item));
       if (!pair) return;
       const boundary=pair.upper.low+delta;
       if (boundary<=pair.lower.low || boundary>pair.upper.high) return;
-      const updated={...item,ranges:item.ranges.map(range=>range===pair.lower
-        ? {...range,high:boundary-1} : {...range,low:boundary})};
-      saveSplit(updated);
+      saveSplit({...item,ranges:item.ranges.map(range=>{
+        if (range===pair.lower) return {...range,high:boundary-1};
+        if (range===pair.upper) return {...range,low:boundary};
+        return range;
+      })});
     };
   }
+  const splitDialog=el('split-divide-dialog'),splitPoint=el('split-divide-note');
+  let pendingRange;
+  el('split-divide').onclick=()=>{
+    const range=currentRange();
+    if (!range || range.low===range.high) return;
+    pendingRange=range;
+    splitPoint.replaceChildren();
+    for (let key=range.low+1;key<=range.high;key++) splitPoint.add(new Option(note(key),String(key)));
+    splitPoint.value=String(Math.ceil((range.low+range.high)/2));
+    splitDialog.showModal();
+  };
+  el('split-divide-cancel').onclick=()=>splitDialog.close();
+  el('split-divide-form').onsubmit=event=>{
+    event.preventDefault();
+    splitDialog.close();
+    const item=library.get(name),range=currentRange(),key=Number(splitPoint.value);
+    if (!range || range!==pendingRange || key<=range.low || key>range.high) return;
+    rangeIndex++;
+    saveSplit({...item,ranges:item.ranges.flatMap(r=>r===range ? [{...r,high:key-1},{...r,low:key}] : [r])});
+  };
   function saveSplit(updated) {
     selectedMapping=resolveMapping(updated,key=>library.get(key));
     save([[name,updated]]);
     showMapping(updated);
     send({type:'mappingEdited',path:name});
   }
-  function editRange(kind,patch) {
-    const item=library.get(name),range=editableSplit(item)?.[kind];
+  function editRange(patch) {
+    const item=library.get(name),range=currentRange();
     if (range) saveSplit({...item,ranges:item.ranges.map(r=>r===range ? {...r,...patch} : r)});
   }
   const renderSplitWave=setupWaveEditor(el('split-wave'),el('split-wave-point'),{
-    identity:()=>JSON.stringify([trackIndex(),name]),
-    read:()=>editableSplit(library.get(name))?.upper.wave,
-    write:wave=>editRange('upper',{wave})
+    identity:()=>JSON.stringify([trackIndex(),name,rangeIndex]),
+    read:()=>currentRange()?.wave,
+    write:wave=>editRange({wave})
   });
-  let rangeKind='lower';
   function currentEnvelope() {
-    const pair=editableSplit(library.get(name));
-    if (!pair) return settings()?.adsr ?? defaultAdsr;
-    if (pair[rangeKind].wave) return pair.upper.adsr ?? waveAdsr;
-    return library.get(pair[rangeKind].preset.replace(/^\//,''))?.adsr ?? defaultAdsr;
+    const range=currentRange();
+    if (!range) return settings()?.adsr ?? defaultAdsr;
+    if (range.wave) return range.adsr ?? waveAdsr;
+    return library.get(range.preset.replace(/^\//,''))?.adsr ?? defaultAdsr;
   }
-  function showEnvelope(pair) {
-    el('adsr').parentElement.hidden=!source && !pair;
-    el('mapped-envelope').hidden=!!source || !!pair;
+  function showEnvelope(range) {
+    el('adsr').parentElement.hidden=!source && !range;
+    el('mapped-envelope').hidden=!!source || !!range;
     const target=el('split-env-target');
-    target.hidden=!pair;
-    el('envelope-meter').parentElement.hidden=!!pair;
-    if (pair) target.textContent=pair[rangeKind].wave ? 'PSG Wave · '+name : 'PCM · '+pair[rangeKind].preset+' (shared WAV preset)';
-    if (!source && !pair) return;
+    target.hidden=!range;
+    el('envelope-meter').parentElement.hidden=!!range;
+    if (range) target.textContent=range.wave ? 'PSG Wave · '+name : 'PCM · '+range.preset+' (shared WAV preset)';
+    if (!source && !range) return;
     const adsr=currentEnvelope();
     for (const [field,input] of Object.entries(controls)) {
-      input.max=sliders[field].max=pair?.[rangeKind].wave ? squareLimits[field] : 255;
+      input.max=sliders[field].max=range?.wave ? squareLimits[field] : 255;
       input.value=sliders[field].value=adsr[field];
     }
   }
   function editEnvelope(commit) {
-    const pair=editableSplit(library.get(name));
-    if (!pair) return edit(commit);
+    const range=currentRange();
+    if (!range) return edit(commit);
     const adsr=Object.fromEntries(Object.entries(controls).map(([field,input])=>[field,input.valueAsNumber]));
-    if (pair[rangeKind].wave) {
-      if (commit) editRange('upper',{adsr});
+    if (range.wave) {
+      if (commit) editRange({adsr});
       return;
     }
     if (!commit) return;
-    const path=pair[rangeKind].preset.replace(/^\//,'');
+    const path=range.preset.replace(/^\//,'');
     save([[path,{...library.get(path),adsr}]]);
     selectedMapping=resolvePreset(name);
     send({type:'presetEnvelopeEdited',path});
@@ -213,29 +241,15 @@ export function setupSamples(send,trackIndex) {
     const entries=item?.ranges ?? Object.values(item?.keys ?? {});
     return entries.some(entry=>entry.preset?.replace(/^\//,'')===path);
   }
-  function selectRange(kind) {
-    rangeKind=kind;
-    const pair=editableSplit(library.get(name));
-    showEnvelope(pair);
-    el('split-pcm-range').setAttribute('aria-pressed',String(kind==='lower'));
-    el('split-wave-range').setAttribute('aria-pressed',String(kind==='upper'));
-    el('split-pcm-field').hidden=kind!=='lower';
-    el('split-upper-field').hidden=kind!=='upper';
-    el('split-wave-field').hidden=kind!=='upper' || !pair.upper.wave;
-    if (!el('split-wave-field').hidden) renderSplitWave();
-  }
-  el('split-pcm-range').onclick=()=>selectRange('lower');
-  el('split-wave-range').onclick=()=>selectRange('upper');
-  el('split-wav').onchange=event=>editRange('lower',{preset:'/'+event.target.value});
-  el('split-upper-sound').onchange=event=>{
-    const item=library.get(name),pair=editableSplit(item);
-    if (!pair) return;
-    const {wave,adsr,preset,savedWave,...bounds}=pair.upper;
+  el('split-sound').onchange=event=>{
+    const item=library.get(name),range=currentRange();
+    if (!range) return;
+    const {wave,adsr,preset,savedWave,...bounds}=range;
     const sound=event.target.value;
-    const upper=sound==='wave'
+    const updated=sound==='wave'
       ? {...bounds,wave:savedWave?.wave ?? [...waveShapes.triangle],adsr:savedWave?.adsr ?? {...waveAdsr}}
       : {...bounds,preset:'/'+sound,savedWave:wave ? {wave,adsr:adsr ?? waveAdsr} : savedWave};
-    saveSplit({...item,ranges:item.ranges.map(range=>range===pair.upper ? upper : range)});
+    saveSplit({...item,ranges:item.ranges.map(r=>r===range ? updated : r)});
   };
   function wavPresetChoices() {
     return [...library].filter(([path,file])=>file instanceof ArrayBuffer && library.has(presetName(path)))
@@ -244,29 +258,39 @@ export function setupSamples(send,trackIndex) {
   function showMapping(item) {
     const list=el('kit-keys');
     el('kit-add').hidden=item?.type!=='drum-kit';
-    const pair=editableSplit(item);
-    el('split-editor').hidden=!pair;
-    list.hidden=!selectedMapping || !!pair;
+    const ranges=rangesFor(item);
+    el('split-editor').hidden=!ranges.length;
+    list.hidden=!selectedMapping || !!ranges.length;
     list.replaceChildren();
     if (!selectedMapping) {showKitKey(undefined);return;}
-    if (item.type==='key-split') {
-      const label=({low,high})=>note(low)+'–'+note(high)+' · '+(selectedMapping.keys[low].sample.wav ?? 'PSG Wave');
+    if (ranges.length) {
+      rangeIndex=Math.min(rangeIndex,ranges.length-1);
+      const buttons=el('split-ranges');
+      while (buttons.children.length>ranges.length) buttons.lastChild.remove();
+      ranges.forEach((range,index)=>{
+        const button=buttons.children[index] ?? document.createElement('button');
+        if (!button.parentNode) {
+          button.onclick=()=>{rangeIndex=index;showMapping(library.get(name));};
+          buttons.append(button);
+        }
+        button.textContent=note(range.low)+'–'+note(range.high)+' · '+(selectedMapping.keys[range.low].sample.wav ?? 'PSG Wave');
+        button.setAttribute('aria-pressed',String(index===rangeIndex));
+      });
+      const range=ranges[rangeIndex],pair=boundaryPair(ranges);
+      el('split-boundary').hidden=!pair;
       if (pair) {
-        el('split-pcm-range').textContent=label(pair.lower);
-        el('split-wave-range').textContent=label(pair.upper);
-        const select=el('split-wav'),choices=wavPresetChoices();
-        if (select.options.length!==choices.length || choices.some((path,i)=>select.options[i].value!==path))
-          select.replaceChildren(...choices.map(path=>new Option(path,path)));
-        select.value=pair.lower.preset.replace(/^\//,'');
-        const upper=el('split-upper-sound');
-        if (upper.options.length!==choices.length+1 || choices.some((path,i)=>upper.options[i+1].value!==path))
-          upper.replaceChildren(new Option('PSG Wave','wave'),...choices.map(path=>new Option('PCM · '+path,path)));
-        upper.value=pair.upper.wave ? 'wave' : pair.upper.preset.replace(/^\//,'');
-        selectRange(rangeKind);
         el('split-note').textContent=note(pair.upper.low);
         el('split-down').disabled=pair.lower.low===pair.lower.high;
         el('split-up').disabled=pair.upper.low===pair.upper.high;
-      } else list.textContent=item.ranges.map(label).join(' / ');
+      }
+      el('split-divide').disabled=range.low===range.high;
+      const select=el('split-sound'),choices=wavPresetChoices();
+      if (select.length!==choices.length+1 || choices.some((path,i)=>select.options[i+1].value!==path))
+        select.replaceChildren(new Option('PSG Wave','wave'),...choices.map(path=>new Option('PCM · '+path,path)));
+      select.value=range.wave ? 'wave' : range.preset.replace(/^\//,'');
+      showEnvelope(range);
+      el('split-wave-field').hidden=!range.wave;
+      if (range.wave) renderSplitWave();
       showKitKey(undefined);
       return;
     }
@@ -392,11 +416,11 @@ export function setupSamples(send,trackIndex) {
     const cached=waveCache.get(item);
     const decoded=item instanceof ArrayBuffer ? cached?.decoded ?? decodeWav(item) : path ? null : reedSource;
     showPlayback({position:null});
-    if (name!==path) kitKey=undefined;
+    if (name!==path) {kitKey=undefined;rangeIndex=0;}
     name=path; source=decoded;
     el('sample-name').textContent=name || 'Reed';
     el('sample-editor').hidden=!source;
-    showEnvelope(editableSplit(item));
+    showEnvelope(currentRange());
     el('export').hidden=!path;
     el('copy-preset-js').hidden=!path || (!source && !Object.keys(selectedMapping?.keys ?? {}).length);
     el('preset-js').hidden=true;
@@ -605,7 +629,7 @@ export function setupSamples(send,trackIndex) {
     ]};
     resolveMapping(split,key=>library.get(key));
     save([[path,split]]);
-    rangeKind='lower';
+    rangeIndex=0;
     select(path);
   }
   function createWaveSplit(points,adsr) {

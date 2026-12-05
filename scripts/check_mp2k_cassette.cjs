@@ -42,6 +42,7 @@ async function main() {
             if (data.type==='squareState' && data.square===3) {
               window.soundingWave=data.state?.points;
               window.waveStage=data.state?.stage;
+              window.waveKey=data.state?.key;
             }
             if (data.pcmVoices) {window.pcmVoices=data.pcmVoices;window.voiceReports=(window.voiceReports ?? 0)+1;}
             if ('squarePeak' in data) window.squarePeak=data.squarePeak;
@@ -365,7 +366,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.locator('#split-up').click();
     await page.locator('#split-up').click();
     assert.equal(await page.locator('#split-note').textContent(),'D4');
-    assert.match(await page.locator('#split-pcm-range').textContent(),/C#4 · demo-bass/);
+    assert.match(await page.locator('#split-ranges button').nth(0).textContent(),/C#4 · demo-bass/);
     const boundaryReport=await page.evaluate(()=>window.voiceReports);
     await page.waitForFunction(n=>window.voiceReports>=n+4,boundaryReport);
     assert.equal(await page.evaluate(()=>window.soundingWave?.[15]),15);
@@ -380,9 +381,9 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.keyboard.down('s');
     await page.waitForFunction(()=>window.pcmVoices.some(([wav,key])=>wav==='demo-bass.wav' && key===61) && window.soundingWave?.[15]===15);
     await tab('group');
-    await page.locator('#split-pcm-range').click();
-    await page.locator('#split-wav').selectOption('demo-loop-bass.wav.json');
-    await page.locator('#split-wave-range').click();
+    await page.locator('#split-ranges button').nth(0).click();
+    await page.locator('#split-sound').selectOption('demo-loop-bass.wav.json');
+    await page.locator('#split-ranges button').nth(1).click();
     const splitCanvas=await page.locator('#split-wave').boundingBox();
     await page.mouse.move(splitCanvas.x+1,splitCanvas.y+2);
     await page.mouse.down();
@@ -398,7 +399,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     assert.match(await page.locator('#split-env-target').textContent(),/PSG Wave/);
     assert.equal(await releaseField.getAttribute('max'),'7');
     await tab('group');
-    await page.locator('#split-pcm-range').click();
+    await page.locator('#split-ranges button').nth(0).click();
     await setRangeRelease(0);
     assert.match(await page.locator('#split-env-target').textContent(),/demo-loop-bass.wav.json/);
     assert.equal(await releaseField.getAttribute('max'),'255');
@@ -435,8 +436,8 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.waitForFunction(()=>window.waveStage==='release' && !window.pcm[0].slice(-224).some(Boolean));
     await page.waitForFunction(()=>!window.soundingWave);
     await tab('group');
-    await page.locator('#split-wave-range').click();
-    const upperSound=page.locator('#split-upper-sound');
+    await page.locator('#split-ranges button').nth(1).click();
+    const upperSound=page.locator('#split-sound');
     await upperSound.selectOption('demo-loop-bass.wav.json');
     const expectSplitNotes=upper=>page.waitForFunction(wav=>
       window.pcmVoices.some(([name,key])=>name==='demo-loop-bass.wav' && key===61) &&
@@ -468,7 +469,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.locator('#cassette-file').setInputFiles({name:'pcm-split.zip',mimeType:'application/zip',buffer:pcmZip});
     await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='Cassette imported.');
     await tab('group');
-    await page.locator('#split-wave-range').click();
+    await page.locator('#split-ranges button').nth(1).click();
     assert.equal(await upperSound.inputValue(),'demo-bass.wav.json');
     assert.equal(await page.locator('#split-note').textContent(),'D4');
     await tab('keyboard');
@@ -488,15 +489,15 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     console.log('PCM split retains held notes, WAV assignments, split point and alternate Wave across cassette restore.');
     await tab('group');
     const splitTrack=await page.locator('#track-name').textContent();
-    const createFromGroup=async (name,sound)=>{
+    const createFromGroup=async (name,sound,boundary=62)=>{
       await page.locator('#split-new').click();
       await page.locator('#kit-new-name').fill(name);
       await page.locator('#split-new-lower').selectOption('demo-loop-bass.wav.json');
       await page.locator('#split-new-upper').selectOption(sound);
-      await page.locator('#split-new-note').selectOption('62');
+      await page.locator('#split-new-note').selectOption(String(boundary));
       await page.locator('#kit-new-name').press('Enter');
       assert.ok(await page.locator('#kit-new-dialog').isHidden());
-      assert.equal(await page.locator('#split-note').textContent(),'D4');
+      assert.equal(await page.locator('#split-note').textContent(),boundary===60?'C4':'D4');
       assert.equal(await page.locator('#track-name').textContent(),splitTrack);
     };
     const playDirectSplit=async wave=>{
@@ -523,6 +524,51 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     assert.equal(await page.locator('#files button[aria-pressed=true]').first().textContent(),'two WAVs.json');
     await playDirectSplit(false);
     console.log('Created PCM/PCM and PCM/Wave splits from Voice Group and replayed the restored cassette.');
+    await tab('group');
+    await createFromGroup('three registers','wave',60);
+    const regions=page.locator('#split-ranges button');
+    await regions.nth(1).click();
+    await page.locator('#split-divide').click();
+    await page.locator('#split-divide-note').selectOption('72');
+    await page.getByRole('dialog').getByRole('button',{name:'Split',exact:true}).click();
+    assert.equal(await regions.count(),3);
+    assert.match(await regions.nth(1).textContent(),/C4–B4 · PSG Wave/);
+    assert.match(await regions.nth(2).textContent(),/C5–.*PSG Wave/);
+    await upperSound.selectOption('demo-bass.wav.json');
+    await page.locator('#split-up').click();
+    assert.match(await regions.nth(0).textContent(),/B3 · demo-loop-bass/);
+    assert.match(await regions.nth(1).textContent(),/C4–C5/);
+    await page.locator('#split-down').click();
+    const playThree=async ()=>{
+      await tab('keyboard');
+      await page.locator('#key-base').selectOption('48');
+      await page.keyboard.down('j');
+      await page.waitForFunction(()=>window.pcmVoices.some(([wav,key])=>wav==='demo-loop-bass.wav' && key===59));
+      await page.keyboard.up('j');
+      await page.locator('#key-base').selectOption('60');
+      for (const [key,note] of [['a',60],['j',71]]) {
+        await page.keyboard.down(key);
+        await page.waitForFunction(n=>window.waveKey===n,note);
+        await page.keyboard.up(key);
+      }
+      await page.keyboard.down('k');
+      await page.waitForFunction(()=>window.pcmVoices.some(([wav,key])=>wav==='demo-bass.wav' && key===72));
+      await page.keyboard.up('k');
+    };
+    await playThree();
+    await page.getByLabel('Menu',{exact:true}).click();
+    const threeDownload=page.waitForEvent('download');
+    await page.locator('#export-cassette').click();
+    const threeZip=await fs.readFile(await (await threeDownload).path());
+    await tab('group');
+    await regions.nth(2).click();
+    await upperSound.selectOption('wave');
+    await page.locator('#cassette-file').setInputFiles({name:'three.zip',mimeType:'application/zip',buffer:threeZip});
+    await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='Cassette imported.');
+    assert.equal(await regions.count(),3);
+    assert.equal(await page.locator('#track-name').textContent(),splitTrack);
+    await playThree();
+    console.log('Three restored ranges route B3, C4, B4 and C5 to PCM, Wave, Wave and PCM.');
     if (await page.locator('#files-pane').isHidden()) await page.locator('#files-toggle').click();
     await page.getByRole('button',{name:'demo-kick-noise-kit.json',exact:true}).click();
     await page.locator('#key-base').selectOption('60');

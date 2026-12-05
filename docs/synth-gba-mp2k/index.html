@@ -62,11 +62,14 @@
 </form></dialog><details id="kit-add" hidden><summary>+ Add key</summary>
 <label>Input key <select id="kit-free-key"></select></label>
 <label>Sound <select id="kit-sound"><option value="pcm">PCM</option><option value="noise">Noise</option></select></label>
-<button id="kit-add-confirm">Add</button></details><div id="split-editor" hidden><button id="split-pcm-range"></button> · Upper range starts at
-<button id="split-down" aria-label="Lower split point">−</button> <output id="split-note"></output>
-<button id="split-up" aria-label="Raise split point">+</button> · <button id="split-wave-range"></button>
-<div id="split-pcm-field"><label>WAV preset <select id="split-wav"></select></label></div>
-<div id="split-upper-field" hidden><label>Upper sound <select id="split-upper-sound"></select></label></div>
+<button id="kit-add-confirm">Add</button></details><div id="split-editor" hidden><div id="split-ranges" role="group" aria-label="Key ranges"></div>
+<span id="split-boundary">Boundary <button id="split-down" aria-label="Lower split point">−</button> <output id="split-note"></output>
+<button id="split-up" aria-label="Raise split point">+</button></span>
+<button id="split-divide">Split range…</button>
+<dialog id="split-divide-dialog" aria-labelledby="split-divide-title"><form id="split-divide-form">
+<h3 id="split-divide-title">Split range</h3><label>New range starts at <select id="split-divide-note"></select></label>
+<button type="button" id="split-divide-cancel">Cancel</button> <button>Split</button></form></dialog>
+<div><label>Sound <select id="split-sound"></select></label></div>
 <div id="split-wave-field" hidden><small>Drag to draw · ←/→ point · ↑/↓ level</small> <output id="split-wave-point"></output>
 <canvas id="split-wave" width="640" height="80" tabindex="0" aria-label="Edit split Wave"></canvas></div></div>
 <p id="kit-keys" hidden></p><div id="kit-editor" hidden>

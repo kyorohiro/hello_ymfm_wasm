@@ -100,3 +100,5 @@ main.code-mode {height:100dvh;box-sizing:border-box;display:flex;flex-direction:
 .square-track #split-editor,.square-track #kit-add,.square-track #kit-keys,.square-track #kit-editor {display:none}
 
 .square-track #split-env-target,.envelope-readout[hidden] {display:none}
+
+#split-ranges {display:flex;flex-wrap:wrap;gap:.35rem;margin-bottom:.4rem}
