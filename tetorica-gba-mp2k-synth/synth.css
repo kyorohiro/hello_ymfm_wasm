@@ -122,3 +122,4 @@ main.code-mode {height:100dvh;box-sizing:border-box;display:flex;flex-direction:
 #preset-files,#sample-files {display:grid;justify-items:start}
 #synth-preset-field {display:flex;align-items:center;gap:.4rem;margin-top:.4rem}
 #synth-preset {min-width:0;max-width:85%}
+#psg-tabs [aria-selected=true]{background:#564972;color:white;border-bottom-color:#564972}

@@ -89,6 +89,7 @@ async function main() {
     await page.locator('#files-toggle').click();
     await page.locator('#synth-preset').selectOption({label:'demo-bell.wav.json'});
     await tab('psg');
+    assert.equal(await page.locator('#psg-tabs [aria-selected=true]').textContent(),'Square 1');
     await page.keyboard.down('a');
     await page.waitForFunction(()=>window.squarePeak>0 && !window.pcmVoices.length);
     await page.keyboard.up('a');
@@ -328,7 +329,8 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     assert.ok(await page.locator('#direct-panel').isVisible());
     await tab('group');
     assert.match(await page.locator('#assignments button').nth(4).textContent(),/demo-loop-bass.wav/);
-    await page.locator('#group-square').click();
+    await page.locator('#group-psg').click();
+    await page.locator('#assign-square').click();
     await tab('adsr');
     assert.equal(await page.locator('#sq-sustain').inputValue(),'15');
     for (const [field,value] of Object.entries({attack:1,decay:2,sustain:5,release:3}))
@@ -353,7 +355,8 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.waitForFunction(()=>document.querySelector('#square-state').textContent.includes('Sweep overflow') && window.squarePeak===0);
     await page.keyboard.up('a');
     await tab('group');
-    await page.locator('#group-square2').click();
+    await page.locator('#group-psg').click();
+    await page.locator('#assign-square2').click();
     await tab('psg');
     assert.equal(await page.locator('#psg-name').textContent(),'Square 2');
     assert.ok(await page.locator('#square-sweep').isHidden());
@@ -362,7 +365,8 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.keyboard.up('a');
     await page.waitForFunction(()=>window.squarePeak===0 && document.querySelector('#square-state').textContent==='Idle');
     await tab('group');
-    await page.locator('#group-wave').click();
+    await page.locator('#group-psg').click();
+    await page.locator('#assign-wave').click();
     await tab('psg');
     assert.equal(await page.locator('#psg-name').textContent(),'Wave');
     const waveCanvas=page.locator('#square-wave');
@@ -411,7 +415,8 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.keyboard.up('a');
     await page.waitForFunction(()=>document.querySelector('#square-env-state').textContent.startsWith('release'));
     await tab('group');
-    await page.locator('#group-noise').click();
+    await page.locator('#group-psg').click();
+    await page.locator('#assign-noise').click();
     await tab('psg');
     await page.locator('#noise-7').click();
     await page.keyboard.down('a');
@@ -440,7 +445,8 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.keyboard.press('Escape');
     assert.ok(await page.locator('#import-cassette').isHidden());
     await tab('group');
-    await page.locator('#group-wave').click();
+    await page.locator('#group-psg').click();
+    await page.locator('#assign-wave').click();
     await tab('psg');
     await page.locator('#wave-triangle').click();
     await page.locator('#split-lower').selectOption('demo-bass.wav');

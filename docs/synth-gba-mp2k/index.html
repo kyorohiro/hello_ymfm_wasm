@@ -44,16 +44,17 @@
 <section id="lfo-panel" hidden><h2>Pitch LFO</h2>
 <label>Speed <input id="lfo-speed" type="range" min="0" max="127" value="0"> <output for="lfo-speed">0</output></label>
 <label>Depth <input id="lfo-depth" type="range" min="0" max="127" value="0"> <output for="lfo-depth">0</output></label></section>
-<section id="psg-panel" hidden><h2 id="psg-name">PSG</h2><button id="assign-square">Assign Square 1</button> <button id="assign-square2">Assign Square 2</button>
-<button id="assign-wave">Assign Wave</button><div id="wave-options" hidden>Next note <button id="wave-stairs">Stairs</button> <button id="wave-triangle">Triangle</button> <small id="wave-help">Drag to draw · ←/→ point · ↑/↓ level</small> <output id="wave-point"></output> <small id="wave-playing" hidden>Dashed: sounding wave</small><div><label>PCM below C4 <select id="split-lower"></select></label> <button id="create-wave-split">Create PCM / Wave split</button></div></div>
-<button id="assign-noise">Assign Noise</button><div id="noise-options" hidden>Next note <button id="noise-15">15-bit</button> <button id="noise-7">7-bit</button></div>
+<section id="psg-panel" hidden><h2 id="psg-name">PSG</h2><nav id="psg-tabs" role="tablist" aria-label="PSG sound">
+<button id="assign-square" role="tab" aria-controls="psg-editor">Square 1</button><button id="assign-square2" role="tab" aria-controls="psg-editor">Square 2</button><button id="assign-wave" role="tab" aria-controls="psg-editor">Wave</button><button id="assign-noise" role="tab" aria-controls="psg-editor">Noise</button></nav>
+<div id="psg-editor" role="tabpanel"><div id="wave-options" hidden>Next note <button id="wave-stairs">Stairs</button> <button id="wave-triangle">Triangle</button> <small id="wave-help">Drag to draw · ←/→ point · ↑/↓ level</small> <output id="wave-point"></output> <small id="wave-playing" hidden>Dashed: sounding wave</small><div><label>PCM below C4 <select id="split-lower"></select></label> <button id="create-wave-split">Create PCM / Wave split</button></div></div>
+<div id="noise-options" hidden>Next note <button id="noise-15">15-bit</button> <button id="noise-7">7-bit</button></div>
 <output id="square-state">Idle</output><div id="square-duty" role="group" aria-label="Duty"></div>
 <fieldset id="square-sweep"><legend>Frequency sweep · next note</legend>
 <label>Period <input id="sweep-period" type="range" min="0" max="7"><output></output></label>
 <button id="sweep-direction" type="button">Up</button>
 <label>Shift <input id="sweep-shift" type="range" min="0" max="7"><output></output></label></fieldset>
-<canvas id="square-wave" width="640" height="80" aria-label="PSG waveform"></canvas></section>
-<section id="group-panel" hidden><h2>Voice Group</h2><button id="group-square">Assign Square 1</button> <button id="group-square2">Assign Square 2</button> <button id="group-wave">Assign Wave</button> <button id="group-noise">Assign Noise</button> <button id="group-pcm">Use PCM</button><button id="kit-new" disabled>New drum kit…</button> <button id="split-new" disabled>New key split…</button>
+<canvas id="square-wave" width="640" height="80" aria-label="PSG waveform"></canvas></div></section>
+<section id="group-panel" hidden><h2>Voice Group</h2><button id="group-psg">PSG…</button> <button id="group-pcm">Use PCM</button><button id="kit-new" disabled>New drum kit…</button> <button id="split-new" disabled>New key split…</button>
 <dialog id="kit-new-dialog" aria-labelledby="kit-new-title"><form id="kit-new-form">
 <h3 id="kit-new-title">New drum kit</h3>
 <label>File name <input id="kit-new-name" required autocomplete="off" autofocus></label>

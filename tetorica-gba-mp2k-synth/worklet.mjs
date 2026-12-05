@@ -77,6 +77,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
     };
   }
   keyboardPreset(track,key,family) {
+    if (family==='square1') return {type:'square1',duty:2};
     const preset=this.chip.trackSamples[track];
     const child=preset?.keys?.[key];
     if (preset?.keys && !child) return; // Preserve unassigned drum keys.

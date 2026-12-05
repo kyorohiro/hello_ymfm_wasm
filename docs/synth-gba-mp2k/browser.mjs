@@ -105,12 +105,20 @@ for (const event of ['pointerup','pointercancel','keyup','blur']) el('key-pitch'
 for (const field of ['speed','depth']) el('lfo-'+field).oninput=()=>{
   setPitchLfo(trackIndex(),el('lfo-speed').valueAsNumber,el('lfo-depth').valueAsNumber);
 };
+const psgIds=['assign-square','assign-square2','assign-wave','assign-noise'];
+const psgSettings=Array.from({length:16},()=>[]);
+function psgIndex(item) {
+  if (item?.noiseWidth) return 3;
+  if (item?.wave) return 2;
+  return item?.squareDuty!==undefined ? (item.square ?? 1)-1 : -1;
+}
 function setSquare(track,duty=2,live=false,adsr=assignments[track]?.squareAdsr ?? squareAdsr,sweep=assignments[track]?.squareSweep ?? 0,square=assignments[track]?.square ?? 1) {
   if (!Number.isInteger(track)||track<0||track>15||!Number.isInteger(duty)||duty<0||duty>3)
     throw RangeError('Expected CH1–CH16 and duty 0–3');
   if (!Number.isInteger(sweep)||sweep<0||sweep>127) throw RangeError("Expected Square 1 sweep byte 0–127");
   if (!validSquareAdsr(adsr)) throw RangeError('Expected PSG attack, decay, release 0–7 and sustain 0–15');
   assignments[track]={...assignments[track],noiseWidth:undefined,noiseAdsr:undefined,wave:undefined,square,squareSweep:sweep,squareAdsr:{...adsr},path:assignments[track]?.path ?? '',squareDuty:duty};
+  psgSettings[track][psgIndex(assignments[track])]=assignments[track];
   sendPreset(track);
   if (live) audioNode?.port.postMessage({type:'squareDuty',square,track,duty});
   showTrack();
@@ -119,10 +127,11 @@ function setNoise(track,width=15,adsr=assignments[track]?.noiseAdsr ?? squareAds
   if (!Number.isInteger(track)||track<0||track>15||![7,15].includes(width)||!validSquareAdsr(adsr))
     throw RangeError('Expected CH1–CH16, noise width 7 or 15, and PSG ADSR');
   assignments[track]={path:assignments[track]?.path ?? '',noiseWidth:width,noiseAdsr:{...adsr}};
+  psgSettings[track][psgIndex(assignments[track])]=assignments[track];
   sendPreset(track);
   showTrack();
 }
-el('assign-noise').onclick=el('group-noise').onclick=()=>setNoise(trackIndex());
+
 for (const width of [7,15]) el('noise-'+width).onclick=()=>setNoise(trackIndex(),width);
 function setWave(track,shape='stairs',adsr=assignments[track]?.waveAdsr ?? waveAdsr) {
   if (!validSquareAdsr(adsr)) throw RangeError('Expected Wave attack, decay, release 0–7 and sustain 0–15');
@@ -130,20 +139,35 @@ function setWave(track,shape='stairs',adsr=assignments[track]?.waveAdsr ?? waveA
   if (!Number.isInteger(track)||track<0||track>15||!validWave(points))
     throw RangeError('Expected CH1–CH16 and 32 wave samples (0–15)');
   assignments[track]={path:assignments[track]?.path ?? '',wave:[...points],waveAdsr:{...adsr}};
+  psgSettings[track][psgIndex(assignments[track])]=assignments[track];
   sendPreset(track);
   showTrack();
 }
-el('assign-wave').onclick=el('group-wave').onclick=()=>setWave(trackIndex());
+
 el('create-wave-split').onclick=()=>{
   const item=assignments[trackIndex()];
   if (item?.wave) files.createWaveSplit(item.wave,item.waveAdsr ?? waveAdsr);
 };
 for (const shape of Object.keys(waveShapes)) el('wave-'+shape).onclick=()=>setWave(trackIndex(),shape);
-for (const square of [1,2]) {
-  const suffix=square===1 ? '' : '2';
-  el('assign-square'+suffix).onclick=el('group-square'+suffix).onclick=()=>
-    setSquare(trackIndex(),2,false,undefined,undefined,square);
+function selectPsg(index) {
+  const track=trackIndex(),current=assignments[track];
+  if (index===psgIndex(current)) return;
+  const saved=psgSettings[track][index];
+  if (index===2) setWave(track,saved?.wave ?? 'stairs',saved?.waveAdsr ?? waveAdsr);
+  else if (index===3) setNoise(track,saved?.noiseWidth ?? 15,saved?.noiseAdsr ?? squareAdsr);
+  else setSquare(track,saved?.squareDuty ?? 2,false,saved?.squareAdsr ?? squareAdsr,saved?.squareSweep ?? 0,index+1);
 }
+psgIds.forEach((id,index)=>{
+  const button=el(id);
+  button.onclick=()=>selectPsg(index);
+  button.onkeydown=event=>{
+    const next={ArrowRight:(index+1)%4,ArrowLeft:(index+3)%4,Home:0,End:3}[event.key];
+    if (next===undefined) return;
+    event.preventDefault();event.stopPropagation();
+    el(psgIds[next]).focus();selectPsg(next);
+  };
+});
+el('group-psg').onclick=()=>el('mp2k-tabs').querySelector('[data-panel=psg]').click();
 el('group-pcm').onclick=()=>files.select(assignments[trackIndex()]?.path ?? '');
 for (const [duty,width] of pulseWidths.entries()) {
   const button=document.createElement('button');
@@ -153,11 +177,11 @@ for (const [duty,width] of pulseWidths.entries()) {
 }
 function editSweep(field) {
   const track=trackIndex(),item=assignments[track];
-  if (item?.squareDuty===undefined) return;
-  const current=item.squareSweep ?? 0;
+  if (psgIndex(item)>0) return;
+  const current=item?.squareSweep ?? 0;
   const sweep=field==='direction' ? current^8 :
     (el('sweep-period').valueAsNumber<<4)|(current&8)|el('sweep-shift').valueAsNumber;
-  setSquare(track,item.squareDuty,false,item.squareAdsr,sweep);
+  setSquare(track,item?.squareDuty ?? 2,false,item?.squareAdsr,sweep,1);
 }
 el('sweep-direction').onclick=()=>editSweep('direction');
 for (const field of ['period','shift']) el('sweep-'+field).oninput=()=>editSweep(field);
@@ -215,11 +239,11 @@ function showTrack() {
   el('sweep-direction').textContent=(sweep&8) ? 'Down' : 'Up';
   for (const [field,value] of [['period',sweep>>4],['shift',sweep&7]]) {
     const input=el('sweep-'+field);
-    input.disabled=duty===undefined;
+    input.disabled=false;
     input.value=value;
     input.nextElementSibling.value=value || '0 (off)';
   }
-  el('sweep-direction').disabled=duty===undefined;
+
   showSquareEnvelope(track);
   for (const field of Object.keys(squareLimits)) {
     const slider=el('sq-'+field);
@@ -235,18 +259,19 @@ function showTrack() {
   if (noise || wave || duty!==undefined) el('synth-preset').selectedIndex=-1;
   else el('synth-preset').value=assignments[track]?.path ?? '';
   el('env-name').textContent=name;
-  el('square-sweep').hidden=duty===undefined || square!==1;
+  const selected=Math.max(0,psgIndex(assignments[track]));
+  psgIds.forEach((id,i)=>{
+    const button=el(id);
+    button.setAttribute('aria-selected',i===selected);
+    button.tabIndex=i===selected ? 0 : -1;
+  });
+  el('psg-editor').setAttribute('aria-labelledby',psgIds[selected]);
+  el('square-sweep').hidden=selected!==0;
   el('sample-name').textContent=noise || wave || duty!==undefined ? name : (assignments[track]?.path || 'Reed');
-  for (const n of [1,2]) {
-    const suffix=n===1 ? '' : '2';
-    el('assign-square'+suffix).disabled=el('group-square'+suffix).disabled=duty!==undefined && square===n;
-  }
-  el('assign-noise').disabled=el('group-noise').disabled=!!noise;
   el('noise-options').hidden=!noise;
   for (const width of [7,15]) el('noise-'+width).setAttribute('aria-pressed',noise===width);
   el('square-wave').hidden=!!noise;
   el('group-pcm').disabled=!noise && !wave && duty===undefined;
-  el('assign-wave').disabled=el('group-wave').disabled=!!wave;
   el('wave-options').hidden=!wave;
   waveCanvas.tabIndex=wave ? 0 : -1;
   waveCanvas.setAttribute('aria-label',wave ? 'Edit next Wave note' : 'PSG waveform');
@@ -256,13 +281,13 @@ function showTrack() {
   const canvas=el('square-wave'),ctx=canvas.getContext('2d');
   if (!wave) ctx.clearRect(0,0,canvas.width,canvas.height);
   [...el('square-duty').children].forEach((button,i)=>{
-    button.disabled=duty===undefined;
-    button.setAttribute('aria-pressed',i===duty);
+    button.disabled=false;
+    button.setAttribute('aria-pressed',i===(duty ?? 2));
   });
-  if (duty!==undefined) {
+  if (selected<2) {
     ctx.beginPath();ctx.strokeStyle='#b5e0db';ctx.lineWidth=2;
     for (let i=0;i<4;i++) {
-      const x=i*160,edge=x+160*pulseWidths[duty];
+      const x=i*160,edge=x+160*pulseWidths[duty ?? 2];
       if (!i) ctx.moveTo(x,64);
       ctx.lineTo(x,64);ctx.lineTo(edge,64);ctx.lineTo(edge,16);ctx.lineTo(x+160,16);
     }
@@ -491,7 +516,9 @@ function lift(token) {
 }
 async function press(token,key,button) {
   if (held.has(token)) return;
-  const state={button,track:trackIndex(),key,family:keyboardFamily()};
+  const track=trackIndex();
+  const previewSquare=!el('psg-panel').hidden && psgIndex(assignments[track])<0;
+  const state={button,track,key,family:previewSquare ? 'square1' : keyboardFamily()};
   held.set(token,state);
   button.classList.add('down');
   try {
@@ -653,8 +680,13 @@ async function setupCassette() {
     selectedTrack=project.selectedTrack ?? -1;followedTrack=project.followedTrack ?? 0;
     performanceMods.fill(0);pitchTrack=undefined;
     assignments.fill(null);
+    psgSettings.forEach(bank=>bank.length=0);
     if (project.assignments) project.assignments.forEach((item,i)=>assignments[i]=item);
     else assignments[0]={path:project.selected};
+    assignments.forEach((item,track)=>{
+      const index=psgIndex(item);
+      if (index>=0) psgSettings[track][index]=item;
+    });
     for (const c of controls) Object.assign(c,{volume:127,pan:64,bend:0,speed:0,depth:0});
     project.pitchLfo?.forEach(({speed,depth},i)=>Object.assign(controls[i],{speed,depth}));
     inspectTrack();
