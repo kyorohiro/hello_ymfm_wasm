@@ -41,6 +41,7 @@ function echoSettings(mode) {
   return {depth,pan,amplitude,offset};
 }
 export function stimulus(source, hash, voices, mode = 'fixed') {
+  const balance=/^balance-([1-4])-(64|127)$/.exec(mode);
   const second = hash===guiltyHash;
   const ace=hash===aceHash;
   const shortLoop=/^short-loop-(1|2|3)-(67|72|79)(?:-(512|1024|2048|4096|8192|13379))?$/.exec(mode);
@@ -86,9 +87,9 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const gain = gainSettings(mode);
   const echo = echoSettings(mode === 'live-reverb' ? 'echo-64-64-127' : mode);
   const denseEcho = mode === 'dense-echo';
-  if (!psgPriority && !psgLfo && !psgBend && !stageGain && !psgGain && !noise && !waveMode && !square && !fixedLoop && !fixedHit && !denseEcho && !echo && !live && !gain && !envelope && !pair && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
+  if (!balance && !psgPriority && !psgLfo && !psgBend && !stageGain && !psgGain && !noise && !waveMode && !square && !fixedLoop && !fixedHit && !denseEcho && !echo && !live && !gain && !envelope && !pair && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
   const base = source.length;
-  const rom = new Uint8Array(base + (psgLfo || psgBend || stageGain || psgGain ? 2048 : sweep || lookup ? 800 : fixedHit ? 112+2048+1 : denseEcho ? 112 + 2304 + 1 : split ? 576 : drum ? 384 + 63*12 + (pair ? 32 : 0) : 384));
+  const rom = new Uint8Array(base + (balance ? 448 : psgLfo || psgBend || stageGain || psgGain ? 2048 : sweep || lookup ? 800 : fixedHit ? 112+2048+1 : denseEcho ? 112 + 2304 + 1 : split ? 576 : drum ? 384 + 63*12 + (pair ? 32 : 0) : 384));
   rom.set(source);
   const view = new DataView(rom.buffer);
   if (alternateRate) {
@@ -369,6 +370,18 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
       if (psgGain[6]) events.push(0xcf,67,velocity);
     }
     rom.set([...events,stageGain?0xb0:0x82,0xce,67,0xb0,0xb1],base+64);
+  }
+  if (balance) {
+    const chip=Number(balance[1]);
+    rom[base]=2;
+    put(12,addr(384));
+    rom.set([chip,60,0,0],base+44);
+    put(48,chip===3 ? addr(416) : chip===4 ? 0 : 2);
+    rom.set([0,0,8,0],base+52);
+    for (let i=0;i<16;i++) rom[base+416+i]=17*i;
+    for (const [program,offset] of [64,384].entries()) {
+      rom.set([0xbd,program,0xbe,Number(balance[2]),0xbf,program?127:0,0xcf,67,127,0xb0,0xb1],base+offset);
+    }
   }
   return rom;
 }

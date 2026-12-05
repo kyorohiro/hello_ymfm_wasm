@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
+import {waveShapes} from '../pcm-wave.mjs';
+
+const archive=process.argv[2];
+if (!archive) throw Error('Pass the Klonoa GSF ZIP path');
+const capture=fileURLToPath(new URL('./capture.mjs',import.meta.url));
+let Processor;
+globalThis.AudioWorkletProcessor=class {port={postMessage(){}}};
+globalThis.registerProcessor=(_,processor)=>{Processor=processor;};
+globalThis.sampleRate=48000;
+await import('../worklet.mjs');
+
+for (const [i,type] of ['square1','square2','wave','noise'].entries()) {
+  for (const volume of [64,127]) {
+    const mode='balance-'+(i+1)+'-'+volume;
+    const csv=execFileSync(process.execPath,[capture,archive,'01b Title.minigsf','10','2',mode],
+      {encoding:'utf8',stdio:['ignore','pipe','pipe']});
+    const reference=[0,0];
+    for (const line of csv.trim().split('\n')) {
+      const [sample,event,psg,pcm]=line.split(',');
+      if (event==='M' && +sample>12288 && +sample<=20480) {
+        reference[0]=Math.max(reference[0],+pcm);
+        reference[1]=Math.max(reference[1],+psg);
+      }
+    }
+    const processor=new Processor();
+    const {chip}=processor;
+    chip.reverbDepth=0;
+    chip.trackSamples[0]={samples:Int8Array.from({length:256},(_,i)=>i-128),rate:13379,
+      loop:true,loopStart:0,playbackRate:'fixed',adsr:{attack:255,decay:255,sustain:255,release:128}};
+    chip.trackSamples[1]={type,duty:2,width:15,points:waveShapes.stairs,adsr:{attack:0,decay:0,sustain:8,release:0}};
+    for (const track of [0,1]) {
+      chip.setTrackControl(track,'volume',volume);
+      chip.setTrackControl(track,'pan',track?127:0);
+      chip.noteOn(track+1,track,67,0,127);
+    }
+    const peaks=[0,0];
+    const stereo=[new Float32Array(128),new Float32Array(128)];
+    for (let start=0;start<20480;start+=128) {
+      globalThis.currentFrame=start;
+      processor.process([],[stereo]);
+      if (start>=12288) for (const [side,buffer] of stereo.entries())
+        for (const sample of buffer) peaks[side]=Math.max(peaks[side],Math.abs(sample));
+    }
+    assert.ok(reference.every(v=>v>0),mode+' missing reference signal');
+    // Compare relative level independently of the reference emulator's common master gain.
+    const ratio=peaks[1]/peaks[0], expected=reference[1]/reference[0];
+    console.log(mode,'PCM / PSG peaks',reference,peaks);
+    assert.ok(Math.abs(ratio-expected)<1e-6,mode+' relative peak level');
+  }
+}

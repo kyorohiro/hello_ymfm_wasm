@@ -109,7 +109,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
         const channel=this.psg[n],square=channel.state;
         const pulse=channel.output.next(square,sampleRate);
         if (!square) continue;
-        const level=pulse*0.18;
+        const level=pulse*0.25; // PSG gain relative to Direct Sound in the Klonoa reference.
         if (square.route&16) l+=level;
         if (square.route&1) r+=level;
       }

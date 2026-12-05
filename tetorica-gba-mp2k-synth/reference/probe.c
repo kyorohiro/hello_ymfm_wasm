@@ -21,7 +21,19 @@ static int master = -1;
 static int trace_modulation, scan_song, trace_square;
 static unsigned position,wave_lookup,wave_value;
 static int scan_wave, gain_chip;
+static int trace_balance;
 static void record_psg_stereo(int chip,float left,float right) {
+    if (trace_balance) {
+        static float peaks[2];
+        static unsigned frames;
+        unsigned source=chip>=4;
+        peaks[source]=fmaxf(peaks[source],fmaxf(fabsf(left),fabsf(right)));
+        if (chip==5 && ++frames%128==0) {
+            printf("%u,M,%.8f,%.8f\n",frames,peaks[0],peaks[1]);
+            peaks[0]=peaks[1]=0;
+        }
+        return;
+    }
     if (gain_chip!=chip+1) return;
     static unsigned sample;
     static float l,r;
@@ -102,7 +114,7 @@ static void record_square(uint64_t clock,uint32_t addr,uint8_t data) {
 
 static void record_event(uint64_t clock, char op, int fifo, int8_t value) {
     if (trace_voice && op == 'W') observe_voice(clock);
-    if (scan_song || trace_square) return;
+    if (scan_song || trace_square || trace_balance) return;
     printf("%llu,%c,%c,%d\n", (unsigned long long)clock, op, 'A'+fifo, (int)value);
 }
 
@@ -330,6 +342,7 @@ int main(int argc, char **argv) {
         if (strlen(argv[2])!=9 || argv[2][8]<'1' || argv[2][8]>'4') return 1;
         gain_chip=argv[2][8]-'0';
     }
+    trace_balance=argc==3 && strcmp(argv[2],"balance")==0;
     if (gain_chip) trace_square=5;
     scan_wave=argc==3 && strcmp(argv[2],"scan-wave")==0;
     if (scan_wave) trace_square=3;
