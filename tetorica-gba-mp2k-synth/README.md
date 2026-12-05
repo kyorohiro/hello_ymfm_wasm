@@ -284,9 +284,13 @@ Files の `demo-wave-kit.json` を選び、Keyboard を C4–C5 にすると、S
 
 同じ Klonoa Title の参照ドライバーで D4 と E4 に順方向・逆方向の階段波を割り当て、4更新間隔で重ねた。両方の押鍵順で、押した更新に該当する16バイトが Wave RAM に入り、その直後に Play key に対応する周期（60 は1547、67 は1713）で再トリガーした。更新8で先に押した入力キーを離しても、後の打音が継続した。更新12で後の入力キーを離すと消音した。検証には Attack 0 / Decay 0 / Sustain 8 / Release 0 を用い、音量を保持した状態でキーオフを区別した。再現は `node reference/check-wave.mjs "<Klonoa ZIP>"`。
 
-### Square 1 のスイープタム
+### Square 1 のスイープタムと Square 2 の打音
 
-Files の `demo-tom-kit.json` を選び、Keyboard を C4–C5 にすると、A が PCM キック、S が Square 1 タム、D が Noise スネアになる。Voice Group で「D4 · Square 1」を選ぶと Play key、Duty、Sweep period / Down / Shift を変更できる。ADSR タブの設定も選んだ打音に保存される。自分のキットには **+ Add key → Square 1** で追加する。変更は次の押鍵から使われ、カセットには各打音の設定が入る。
+Files の `demo-tom-kit.json` を選び、Keyboard を C4–C5 にすると、A が PCM キック、S が Square 1 タム、D が Noise スネア、F が Square 2 の打音になる。Voice Group で「D4 · Square 1」を選ぶと Play key、Duty、Sweep period / Down / Shift を変更できる。ADSR タブの設定も選んだ打音に保存される。自分のキットには **+ Add key → Square 1** で追加する。変更は次の押鍵から使われ、カセットには各打音の設定が入る。
+
+Square 2 は **+ Add key → Square 2** から追加し、Play key・Duty・ADSR を鍵盤ごとに保存できる。スイープの設定は Square 1 を選ぶと表示される。
+
+SkyEmu 上の Klonoa 参照イメージで、同一トラックのキットに D4 → Square 1（Play key 60）、E4 → Square 2（Play key 67）を配置した。`reference/check-square1.mjs` の `kit-square-duet` では、更新0・4にそれぞれ発音、更新8・12に押鍵順で解放した。両声の Duty・周期レジスタ値と出力レベルの変化を比較し、更新8で Square 1 を解放しても Square 2 が更新12まで発音することが一致した。
 
 Klonoa Title（AGB-AKLE-USA、参照指紋は冒頭）のドラムキットで、入力キー D4 / E4 と Play key C4 / G4 を独立に変更した。4条件とも開始音程を決めたのは Play key。周期レジスタ値は C4 で1547、G4 で1713。Duty 50%、Sweep `0x1B`（Period 1 / Down / Shift 3）では最初のスイープでそれぞれ1354、1499に下がった。参照では8更新後に入力キーのキーオフで消音。再現は `node reference/check-square-sweep.mjs "<Klonoa ZIP>"`。プリセット内のタムは `{"square":1,"playKey":60,"duty":2,"sweep":27,"adsr":{"attack":0,"decay":2,"sustain":0,"release":1}}`。
 

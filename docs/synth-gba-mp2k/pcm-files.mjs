@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {setupWaveEditor} from './pcm-wave-editor.mjs';
-import {demoFiles,squareTom,waveDrum} from './pcm-demo.mjs';
+import {demoFiles,squareTom,square2Drum,waveDrum} from './pcm-demo.mjs';
 import {reedSource} from './instrument.mjs';
 import {decodeWav} from './pcm-wav.mjs';
 
@@ -159,7 +159,7 @@ export function setupSamples(send,trackIndex) {
   }
   function editableKitPsg() {
     const entry=library.get(name)?.keys?.[kitKey];
-    return entry?.square===1 || entry?.wave ? entry : null;
+    return entry?.square || entry?.wave ? entry : null;
   }
   function editMappedPsg(patch) {
     if (editableKitPsg()) editKitEntry(patch);
@@ -494,6 +494,7 @@ export function setupSamples(send,trackIndex) {
     if (kit?.type!=='drum-kit' || !key || Object.hasOwn(kit.keys,key)) return;
     let entry;
     if (el('kit-sound').value==='square1') entry=squareTom();
+    else if (el('kit-sound').value==='square2') entry=square2Drum();
     else if (el('kit-sound').value==='wave') entry=waveDrum();
     else if (el('kit-sound').value==='noise') {
       entry={noiseWidth:15,playKey:67,adsr:{attack:0,decay:2,sustain:0,release:1}};
@@ -718,10 +719,8 @@ export function setupSamples(send,trackIndex) {
         throw Error('Expected a MIDI key and playKey');
       let sample;
       if (entry.wave!==undefined) sample=resolveWave(entry);
-      else if (entry.square!==undefined) {
-        if (entry.square!==1) throw Error('Expected Square 1 drum');
-        sample=resolveSquare(entry);
-      } else if (entry.noiseWidth!==undefined) {
+      else if (entry.square!==undefined) sample=resolveSquare(entry);
+      else if (entry.noiseWidth!==undefined) {
         const adsr=entry.adsr ?? squareAdsr;
         if (entry.preset!==undefined || ![7,15].includes(entry.noiseWidth) || !validSquareAdsr(adsr))
           throw Error('Expected Noise width 7 or 15 and PSG ADSR');

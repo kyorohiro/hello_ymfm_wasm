@@ -80,9 +80,10 @@ for (const [order,expected] of [['first',[0]],['second',[3,0]],['together',[0]],
 }
 console.log('PSG output edges, gate duration, track contention and held program changes match.');
 
-for (const order of ['duet','first','second','together']) {
-  const duet=order==='duet';
-  const mode=(duet?'square1':'square2')+'-60-0-'+order;
+for (const order of ['duet','first','second','together','kit']) {
+  const kit=order==='kit';
+  const duet=order==='duet' || kit;
+  const mode=kit ? 'kit-square-duet' : (duet?'square1':'square2')+'-60-0-'+order;
   const trace=execFileSync(process.execPath,[capture,archive,'01b Title.minigsf','28','1',mode],
     {encoding:'utf8',stdio:['ignore','pipe','pipe']}).trim().split('\n').map(row=>row.split(','));
   const writes=trace.filter(r=>r[1]==='Q');
@@ -90,13 +91,23 @@ for (const order of ['duet','first','second','together']) {
   const chip=new Mp2kInstrument({trackPresetsOnly:true});
   chip.trackSamples[0]={type:duet?'square1':'square2',duty:0};
   chip.trackSamples[1]={type:'square2',duty:3};
+  if (kit) chip.trackSamples[0]={keys:{
+    62:{playKey:60,sample:{type:'square1',duty:0}},
+    64:{playKey:67,sample:{type:'square2',duty:3}}
+  }};
   const notes=[[],[]],gates=[[],[]],previous=[null,null];
   const late=order==='first' || duet;
   for (let f=0;f<14;f++) {
-    if (f===(order==='second'?4:0)) chip.noteOn(1,0,60,8,127);
-    if (f===(late?4:0)) chip.noteOn(2,1,72,8,127);
-    if (f===(order==='second'?12:8)) chip.noteOff(1);
-    if (f===(late?12:8)) chip.noteOff(2);
+    if (f===(order==='second'?4:0)) chip.noteOn(1,0,kit?62:60,8,127);
+    if (f===(late?4:0)) chip.noteOn(2,kit?0:1,kit?64:72,8,127);
+    if (f===(order==='second'?12:8)) {
+      if (kit) chip.releaseNotes(0,0,62);
+      else chip.noteOff(1);
+    }
+    if (f===(late?12:8)) {
+      if (kit) chip.releaseNotes(0,0,64);
+      else chip.noteOff(2);
+    }
     chip.advance();
     chip.squares.forEach((v,i)=>{
       if (!!v!==!!previous[i]) gates[i].push([f,v?15:0]);
