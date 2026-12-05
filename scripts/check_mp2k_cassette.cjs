@@ -182,9 +182,9 @@ async function main() {
     await page.locator('#key-priority').fill('40');
     for (const key of ['a','s','d','f']) await page.keyboard.down(key);
     await page.waitForFunction(()=>window.pcmVoices.length===4 && window.pcmVoices.every(v=>v[3]===75 && v[4]===40));
-    for (const [id,value] of [['volume',96],['pan',84],['bendRange',7],['bend',12]])
+    for (const [id,value] of [['volume',96],['pan',84],['bendRange',7],['bend',12],['keyShift',-3],['tune',16]])
       await page.locator('#track-'+id).fill(String(value));
-    await page.waitForFunction(()=>window.track1.volume===96 && window.track1.pan===84 && window.track1.bendRange===7 && window.track1.bend===12);
+    await page.waitForFunction(()=>window.track1.volume===96 && window.track1.pan===84 && window.track1.bendRange===7 && window.track1.bend===12 && window.track1.keyShift===-3 && window.track1.tune===16);
     await page.locator('#key-priority').fill('10');await page.keyboard.down('g');
     const priorityReports=await page.evaluate(()=>window.voiceReports);
     await page.waitForFunction(n=>window.voiceReports>n+2,priorityReports);
@@ -236,6 +236,8 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.locator('#lfo-speed').fill('16');
     await page.locator('#lfo-depth').fill('8');
     await page.locator('#track-bendRange').fill('9');
+    await page.locator('#track-keyShift').fill('4');
+    await page.locator('#track-tune').fill('-24');
     await tab('keyboard');
     await page.locator('#key-velocity').fill('99');
     await page.locator('#key-priority').fill('7');
@@ -268,6 +270,8 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     assert.equal(await page.locator('#loop').isChecked(),true);
     assert.equal(await page.locator('#code').inputValue(),code);
     assert.equal(await page.locator('#track-bendRange').inputValue(),'9');
+    assert.equal(await page.locator('#track-keyShift').inputValue(),'4');
+    assert.equal(await page.locator('#track-tune').inputValue(),'-24');
     assert.equal(await page.locator('#track-pan').inputValue(),'42');
     assert.equal(await page.locator('#key-velocity').inputValue(),'99');
     assert.equal(await page.locator('#key-priority').inputValue(),'7');
@@ -290,6 +294,10 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     assert.deepEqual(restoredWav,wav);
     await openCode();
     const after=await render();assert.deepEqual(after,before);assert.deepEqual(errors,[]);
+    await tab('pcm');
+    await page.locator('#track-keyShift').fill('0');
+    await page.locator('#track-tune').fill('0');
+    await openCode();
     console.log('Cassette round trip: WAV, settings, Code and '+after[0].length+' stereo sample pairs match through release.');
     const sampleName='私の ベル "A".wav';
     await page.context().grantPermissions(['clipboard-read','clipboard-write'],{origin:new URL(page.url()).origin});
@@ -392,12 +400,16 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await choose('CH5');assert.equal(await page.locator('#sample-name').textContent(),'demo-loop-bass.wav');
     await choose('AUTO');
     await page.locator('#code').fill(`const p=await useSoundChip("mp2k");
-      p.setPreset(CH7,"/demo-bell.wav.json");p.setPan(CH7,17);
+      p.setPreset(CH7,"/demo-bell.wav.json");p.setPan(CH7,17);p.setKeyShift(CH7,-1);p.setTune(CH7,8);
       await p.scheduleNotes([{frame:0,track:CH7,note:60},{frame:20,track:CH7,note:60,off:true}]);`);
     await page.locator('#run').click();
     await page.waitForFunction(()=>document.querySelector('#track-name').textContent==='CH7' &&
       document.querySelector('#sample-name').textContent==='demo-bell.wav');
     assert.equal(await page.locator('#track-pan').inputValue(),'17');
+    assert.equal(await page.locator('#track-keyShift').inputValue(),'-1');
+    assert.equal(await page.locator('#track-tune').inputValue(),'8');
+    await page.locator('#track-keyShift').fill('0');
+    await page.locator('#track-tune').fill('0');
     await page.locator('#code-mode').click();
     assert.ok(await page.locator('#track-panel').isHidden());
     assert.equal(await page.locator('#code-panel h2').count(),0);

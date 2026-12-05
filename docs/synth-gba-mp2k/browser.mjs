@@ -12,7 +12,8 @@ let audioNode,codeEditor;
 let selectedTrack=-1, followedTrack=0;
 const trackIndex=()=>selectedTrack<0 ? followedTrack : selectedTrack;
 const assignments=Array(16).fill(null);
-const trackDefaults={volume:127,pan:64,bend:0,bendRange:2};
+const trackDefaults={volume:127,pan:64,bend:0,bendRange:2,keyShift:0,tune:0};
+const trackLimits={volume:[0,127],pan:[0,127],bend:[-64,63],bendRange:[0,127],keyShift:[-128,127],tune:[-64,63]};
 const controls=Array.from({length:16},()=>({...trackDefaults,speed:0,depth:0}));
 const performanceMods=Array(16).fill(0);
 const files=setupSamples(message=>{
@@ -77,10 +78,10 @@ function sendPreset(track) {
   audioNode.port.postMessage({type:'trackSample',track,sample});
 }
 const trackSliders=new Map();
-for (const [field,title] of Object.entries({volume:'Volume',pan:'Pan',bend:'Bend',bendRange:'Bend range'})) {
+for (const [field,title] of Object.entries({volume:'Volume',pan:'Pan',bend:'Bend',bendRange:'Bend range',keyShift:'Key shift (semitones)',tune:'Tune (1/64 semitone)'})) {
   const label=document.createElement('label'),slider=document.createElement('input'),value=document.createElement('output');
   slider.id='track-'+field;slider.type='range';
-  slider.min=field==='bend' ? -64 : 0;slider.max=field==='bend' ? 63 : 127;
+  [slider.min,slider.max]=trackLimits[field];
   slider.setAttribute('aria-label','Track '+title);
   label.append(title+' ',slider,value);el('track-controls').append(label);
   let dragTrack;
@@ -476,7 +477,7 @@ async function startAudio() {
 let serial=0;
 function setControl(track,control,value) {
   if (!Number.isInteger(track)||track<0||track>15) throw Error('Expected CH1 through CH16');
-  const [min,max]=control==='bend' ? [-64,63] : [0,127];
+  const [min,max]=trackLimits[control];
   if (!Number.isInteger(value)||value<min||value>max) throw Error('Expected '+control+' from '+min+' to '+max);
   controls[track][control]=value;
   if (track===trackIndex()) showControls(track);
@@ -500,6 +501,8 @@ function client(node,audition=false,family) {
     setSquare1:(track,duty=2,adsr,sweep)=>setSquare(track,duty,false,adsr,sweep,1),
     setSquare2:(track,duty=2,adsr)=>setSquare(track,duty,false,adsr,0,2),
     setVolume(track,value) {setControl(track,'volume',value);},
+    setKeyShift(track,value) {setControl(track,'keyShift',value);},
+    setTune(track,value) {setControl(track,'tune',value);},
     setBendRange(track,value) {setControl(track,'bendRange',value);},
     setPitchBend(track,value) {setControl(track,'bend',value);},
     setPan(track,value) {setControl(track,'pan',value);},
@@ -734,7 +737,7 @@ el('run').onclick=async()=>{
     const node=await startAudio(); check();
     const chip=run.chip=client(node);
     const api={scheduleNotes(events){check();return chip.scheduleNotes(events);},setVoiceLimit(count){check();if(count!==4 && count!==8) throw Error('Expected 4 or 8 voices');voiceSetting.value=String(count);voiceSetting.onchange();},setPseudoEcho(...args){check();chip.setPseudoEcho(...args);},setReverb(...args){check();chip.setReverb(...args);},setBendRange(...args){check();chip.setBendRange(...args);},setPitchBend(...args){check();chip.setPitchBend(...args);},setVolume(...args){check();chip.setVolume(...args);},setPan(...args){check();chip.setPan(...args);},setPreset(...args){check();chip.setPreset(...args);},noteOn(...args){check();return chip.noteOn(...args);},noteOff(...args){check();chip.noteOff(...args);}};
-    for (const method of ['setPitchLfo','setSquare1','setSquare2','setWave','setNoise']) api[method]=(...args)=>{check();return chip[method](...args);};
+    for (const method of ['setKeyShift','setTune','setPitchLfo','setSquare1','setSquare2','setWave','setNoise']) api[method]=(...args)=>{check();return chip[method](...args);};
     const get=async name=>{check();if(name!=='mp2k')throw Error('Expected mp2k');return api;};
     const sleep=async seconds=>{await new Promise(resolve=>setTimeout(resolve,seconds*1000));check();};
     const AsyncFunction=Object.getPrototypeOf(async()=>{}).constructor;
@@ -775,7 +778,7 @@ async function setupCassette() {
   const snapshot=()=>{
     drafts.set(selectedExample,el('code').value);
     return {scripts:Object.fromEntries([...drafts].map(([id,text])=>[id,files.savedScript(id,text)])),example:selectedExample,selected:files.selected(),reed:files.reedSettings(),
-      trackControls:controls.map(({volume,pan,bend,bendRange})=>({volume,pan,bend,bendRange})),
+      trackControls:controls.map(({volume,pan,bend,bendRange,keyShift,tune})=>({volume,pan,bend,bendRange,keyShift,tune})),
       keyVelocity:el('key-velocity').valueAsNumber,keyPriority:el('key-priority').valueAsNumber,
       pitchLfo:controls.map(({speed,depth})=>({speed,depth})),
       fretboard:{...board,piano,octave},mixVolume:el('mix-volume').valueAsNumber,

@@ -21,7 +21,8 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
       throw Error('Invalid MP2K cassette settings or missing script');
     const integer=(v,min,max)=>Number.isInteger(v) && v>=min && v<=max;
     if (session.trackControls!==undefined && (!Array.isArray(session.trackControls) || session.trackControls.length!==16 ||
-      session.trackControls.some(c=>!integer(c?.volume,0,127) || !integer(c.pan,0,127) || !integer(c.bend,-64,63) || !integer(c.bendRange,0,127))))
+      session.trackControls.some(c=>!integer(c?.volume,0,127) || !integer(c.pan,0,127) || !integer(c.bend,-64,63) || !integer(c.bendRange,0,127) ||
+        (c.keyShift!==undefined && !integer(c.keyShift,-128,127)) || (c.tune!==undefined && !integer(c.tune,-64,63)))))
       throw Error('Invalid track controls');
     if ((session.keyVelocity!==undefined && !integer(session.keyVelocity,0,127)) ||
       (session.keyPriority!==undefined && !integer(session.keyPriority,0,255))) throw Error('Invalid keyboard velocity or priority');

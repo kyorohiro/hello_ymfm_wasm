@@ -41,6 +41,22 @@ function echoSettings(mode) {
   return {depth,pan,amplitude,offset};
 }
 export function stimulus(source, hash, voices, mode = 'fixed') {
+  const tuning=/^transpose-(low|wave|drum|fixed|root)(-regs)?$/.exec(mode);
+  if (tuning) {
+    // Reuse our split and drum fixtures; append a new track after their sample data.
+    const drum=tuning[1]==='drum',key=drum ? 62 : tuning[1]==='wave' ? 60 : 59;
+    const base=stimulus(source,hash,voices,drum ? 'kit-62-67' : 'regions-59');
+    const events=[0xbd,0,0xbe,127,0xbf,64,0xc1,2,0xbc,1,0xc8,64,0xcf,key,127,
+      0x88,0xc8,80,0x88,0xbc,254,0xc8,32,0xc0,96,0x88,0xbc,0,0xc8,64,0xc0,64,
+      0x88,0xce,key,0xb0,0xb1];
+    const rom=new Uint8Array(base.length+events.length);
+    rom.set(base);rom.set(events,base.length);
+    const view=new DataView(rom.buffer);
+    view.setUint32(source.length+8,0x08000000+base.length,true);
+    if (tuning[1]==='fixed') rom[source.length+384]=8;
+    if (tuning[1]==='root') view.setUint32(source.length+100,2*13379*1024,true);
+    return rom;
+  }
   const balance=/^balance-([1-4])-(64|127)$/.exec(mode);
   const second = hash===guiltyHash;
   const ace=hash===aceHash;

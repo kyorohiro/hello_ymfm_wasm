@@ -166,6 +166,14 @@ Keyboard の Velocity と Priority は全トラック共通の手弾き設定で
 
 ブラウザー試験では PCM 4枠を velocity 75、priority 40 の手弾きで埋め、同じ CH の5音目は priority 10 で拒否、80 で発音することを確認した。保持中の Volume・Pan・Bend・Bend range は AudioWorklet の対象 CH で更新され、表示を別の CH に切り替えてから離鍵しても元の音が解放された。
 
+### Key Shift と Tune
+
+Track の Key shift は半音単位（−128〜127）、Tune は半音の 1/64 単位（−64〜63）。どちらも初期値は 0。Code の `setKeyShift(CH2,-12)` と `setTune(CH2,32)` は CH2 を1オクターブ下げ、半音の半分だけ上げる。保持音にも次の音源更新で反映する。キット・鍵域は元の入力キーで選び、ドラムでは割り当てた Play key を基準にする。
+
+SkyEmu 上の Klonoa Title（組立 SHA-256 `3c9f37ed7a707c140ad83a69603283d47aabc80569f73411c0c19be34c1e5cd1`、SDK 版番号未特定）で、自作のトラックが8更新ごとに (Shift, Tune, Bend) を (1,0,0)、(1,16,0)、(−2,−32,32)、(0,0,0) に変更。Bend range は2。入力キー59は +1 しても隣の Wave 鍵域へ移らず、PCM 枠の周波数は 13379、13577、11584、12628 Hz。ドラムの入力キー62・Play key 67 は 21237、21553、18389、20045 Hz。サンプルヘッダーの周波数を2倍にした参照は Synth の Root key 48 と一致。Fixed PCM は同じ変更を受けても一定速度でバイトを読む。Wave の周期レジスタは 1575、1581、1501、1547。
+
+再現コマンドは `node reference/check-transpose.mjs "<Klonoa GSF ZIP>"`。5条件で FIFO A/B 各10,112バイトを比較し、Wave は音程レジスタ書き込みの時刻と値も照合する。極端な移調での上下限と他のドライバー版での結果は未確認。
+
 ## Synth から操作・観察できない MP2K 機能
 
 ブラウザーの鍵盤・各タブを基準にした一覧。Code の作例で鳴らせる項目も、操作や表示に足りない部分を記載した。
@@ -175,7 +183,6 @@ Keyboard の Velocity と Priority は全トラック共通の手弾き設定で
 | 共有 Reverb | setReverb で深さを設定できる | 全 CH 共通の深さを表示・編集する |
 | PCM 疑似エコー | setPseudoEcho でトラックに level / frames を指定できる | 共有リバーブと別に、キーオフ後のレベル・持続更新数を操作する |
 | PCM Master | 内部ゲインに 0〜15 の計算があり通常は15 | ドライバーのマスター値を表示・変更する |
-| Key Shift / Tune | 鍵域・WAV の Root key・Bend はある。独立したトラック移調／微調整は未実装 | 参照で音程計算と適用時期を確認してから追加する |
 | LFO Delay / 変調先 | Pitch の Speed / Depth は編集可能。Delay、Volume・Pan 変調は操作できない | 対象ドライバーで効果を観測できる条件を明記する。位相・現在の変調量も未表示 |
 | Voice Group の番号選択 | 音色をパスで割り当て、キットやスプリットを編集できる | バンク内の音色番号とトラックの選択番号を対応づける |
 | 発音枠と優先度 | PCM 枠には入力キー・CH・WAV・段階を表示。PSG に個別の状態表示あり | 実発音キー・速度・優先度・割り当て拒否／奪取を対応づける。PSG 4枠の所有 CH を一覧化する |

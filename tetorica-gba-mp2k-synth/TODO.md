@@ -14,7 +14,7 @@
 
 - [x] 選択 CH の Volume、Pan、Bend、Bend Range を表示・編集。AUTO 追従、押鍵中の操作、Code で変更した場合の表示を統一する。
 - [x] 鍵盤の Velocity・Priority を次の押鍵に指定。トラック優先度と音符単位の既存 API の対応を定義し、重ね打ち・枠不足で確認する。
-- [ ] Key Shift（半音）と Tune（微調整）を参照測定。鍵域判定、ドラムの Play key、Root key、Bend、Fixed PCM と組み合わせた適用順を確定し、UI と JS に追加する。
+- [x] Key Shift（半音）と Tune（微調整）を参照測定。鍵域判定、ドラムの Play key、Root key、Bend、Fixed PCM と組み合わせた適用順を確定し、UI と JS に追加する。
 - [x] 鍵盤を保持したまま編集し、元の CH・キーを確実に解放できることをテストする。既存の Code の既定値を保持する。
 
 ## 2. PCM・PSG・Sound Mode の残り

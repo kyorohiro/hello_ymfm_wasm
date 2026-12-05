@@ -20,6 +20,8 @@ interface Mp2k {
   setVolume(track:number,value:number):void;
   setPan(track:number,value:number):void;
   setPitchBend(track:number,value:number):void;
+  setKeyShift(track:number,semitones:number):void;
+  setTune(track:number,unitsOf64thSemitone:number):void;
   setBendRange(track:number,value:number):void;
   setPitchLfo(track:number,speed:number,depth:number):void;
   setPseudoEcho(track:number,level:number,frames:number):void;

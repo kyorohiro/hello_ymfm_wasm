@@ -13,6 +13,9 @@ export const frameLength = 224;
 export const clockHz = 16777216;
 export const fifoDivider = 1254;
 const psgTypes=['square1','square2','wave','noise'];
+function trackPitchOffset(controls,lfo) {
+  return controls.keyShift+controls.tune/64+lfo.offset;
+}
 function updatePsgPitch(voice,index,controls,offset) {
   if (voice.bend===controls.bend && voice.bendRange===controls.bendRange &&
       voice.pitchOffset===offset && voice.pitchRevision===controls.pitchRevision) return;
@@ -56,7 +59,7 @@ export class Mp2kInstrument {
     this.trackPresetsOnly=trackPresetsOnly;
     this.sample = null;
     this.trackSamples = Array(16).fill(null);
-    this.trackControls = Array.from({length:16},()=>({volume:127,pan:64,bend:0,bendRange:2}));
+    this.trackControls = Array.from({length:16},()=>({volume:127,pan:64,bend:0,bendRange:2,keyShift:0,tune:0}));
     this.slots = Array(8).fill(null);
     this.events = [];
     this.attackOrder = 0;
@@ -94,7 +97,7 @@ export class Mp2kInstrument {
   setTrackControl(track,control,value) {
     const controls=this.trackControls[track];
     controls[control]=value;
-    if (control==='bend' || control==='bendRange') this.markPitchWrite(track);
+    if (control==='bend' || control==='bendRange' || control==='keyShift' || control==='tune') this.markPitchWrite(track);
     if (control==='pan' || control==='volume') controls.gainRevision=(controls.gainRevision ?? 0)+1;
   }
 
@@ -235,7 +238,7 @@ export class Mp2kInstrument {
       if (!square) continue;
       const env=square.env;
       const controls=this.trackControls[square.track];
-      updatePsgPitch(square,index,controls,this.pitchLfo[square.track].offset);
+      updatePsgPitch(square,index,controls,trackPitchOffset(controls,this.pitchLfo[square.track]));
       const edited=square.volume!==undefined && (square.volume!==controls.volume ||
         square.pan!==controls.pan || square.gainRevision!==controls.gainRevision);
       square.volume=controls.volume;
@@ -268,7 +271,7 @@ export class Mp2kInstrument {
     for (const [i,voice] of this.slots.entries()) {
       if (!voice) continue;
       const controls = this.trackControls[voice.track];
-      const pitchOffset=this.pitchLfo[voice.track].offset;
+      const pitchOffset=trackPitchOffset(controls,this.pitchLfo[voice.track]);
       if (!voice.fixed && ((voice.pitchOffset ?? 0)!==pitchOffset || voice.bend !== controls.bend || voice.bendRange !== controls.bendRange)) {
         voice.channel.readSample.setFrequency(keyFrequency(voice.rate,voice.playKey+pitchOffset,voice.root,controls.bend,controls.bendRange));
         voice.pitchOffset=pitchOffset;
