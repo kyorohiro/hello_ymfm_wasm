@@ -48,6 +48,11 @@ class Mp2kProcessor extends AudioWorkletProcessor {
         }
       }
       else if (e.type === 'trackSample') this.chip.trackSamples[e.track] = e.sample;
+      else if (e.type === 'trackSampleSettings') {
+        const preset=this.chip.trackSamples[e.track];
+        if (preset?.samples && preset.wav===e.settings.wav)
+          this.chip.trackSamples[e.track]={...preset,...e.settings};
+      }
       else if (e.type === 'settings') this.chip.editSample(e.settings);
       else if (e.type === 'releaseNotes') this.chip.releaseNotes(e.owner,e.track,e.key);
       else if (e.on) this.chip.noteOn(e.id,e.track,e.key,e.priority,e.velocity,e.audition,e.owner);

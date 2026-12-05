@@ -141,6 +141,9 @@ export function setupSamples(send,trackIndex) {
       ctx.fillStyle='rgba(150,138,174,.27)';ctx.fillRect(x,0,end-x,height);
       ctx.fillStyle='#ffb978';ctx.fillRect(x,0,2,height);
       ctx.fillStyle='#b5e0db';ctx.fillRect(Math.min(width-2,end),0,2,height);
+      // Put the two grips on opposite edges so short loops stay distinguishable.
+      ctx.fillStyle='#ffb978';ctx.fillRect(Math.min(width-8,x),0,8,8);
+      ctx.fillStyle='#b5e0db';ctx.fillRect(Math.max(0,end-8),height-8,8,8);
     }
   }
   let kitKey;
@@ -637,7 +640,14 @@ export function setupSamples(send,trackIndex) {
     const rect=canvas.getBoundingClientRect();
     const length=source.samples.length-1;
     const pos=Math.round((e.clientX-rect.left)/rect.width*length);
-    if (choose) handle=Math.abs(pos-el('end').valueAsNumber)<Math.abs(pos-el('start').valueAsNumber) ? 'end' : 'start';
+    if (choose) {
+      const start=el('start').valueAsNumber,end=el('end').valueAsNumber;
+      const grip=8*length/canvas.width;
+      const y=(e.clientY-rect.top)/rect.height*canvas.height;
+      if (settings().loop && y<=8 && Math.abs(pos-start)<=grip) handle='start';
+      else if (settings().loop && y>=canvas.height-8 && Math.abs(pos-end)<=grip) handle='end';
+      else handle=Math.abs(pos-end)<Math.abs(pos-start) ? 'end' : 'start';
+    }
     const field=el(handle);
     field.value=Math.max(Number(field.min),Math.min(Number(field.max),pos));
     el('loop').checked=true; edit(false);

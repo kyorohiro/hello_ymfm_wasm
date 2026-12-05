@@ -28,7 +28,11 @@ const files=setupSamples(message=>{
     showTrack();
   } else if (message.type==='settings') {
     for (const [i,item] of assignments.entries()) {
-      if ((item?.path ?? '')===message.settings.wav) sendPreset(i);
+      if ((item?.path ?? '')!==message.settings.wav) continue;
+      const settings={...message.settings};
+      if (item?.release!==undefined) settings.adsr={...settings.adsr,release:item.release};
+      if (item?.playbackRate) settings.playbackRate=item.playbackRate;
+      audioNode?.port.postMessage({type:'trackSampleSettings',track:i,settings});
     }
   }
   if (message.type==='sample') audioNode?.port.postMessage({type:'inspectWav',wav:message.sample?.wav});

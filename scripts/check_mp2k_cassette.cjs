@@ -159,7 +159,12 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     console.log('Cassette round trip: WAV, settings, Code and '+after[0].length+' stereo sample pairs match through release.');
     const sampleName='私の ベル "A".wav';
     await page.context().grantPermissions(['clipboard-read','clipboard-write'],{origin:new URL(page.url()).origin});
-    await page.locator('#import').setInputFiles({name:sampleName,mimeType:'audio/wav',buffer:Buffer.from(wav)});
+    // Opposite polarities make moving the loop audible and measurable from either FIFO.
+    const loopWav=Buffer.from(wav);
+    const midpoint=44+Math.floor((loopWav.length-44)/2);
+    loopWav.fill(200,44,midpoint);
+    loopWav.fill(56,midpoint);
+    await page.locator('#import').setInputFiles({name:sampleName,mimeType:'audio/wav',buffer:loopWav});
     await page.waitForFunction(name=>document.querySelector('#sample-name').textContent===name,sampleName);
     await page.locator('#root').fill('62');await page.locator('#root').press('Tab');
     await page.locator('#copy-preset-js').click();
@@ -187,6 +192,24 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.waitForFunction(first=>document.querySelector('#playhead').style.left!==first,left);
     await page.waitForFunction(()=>document.querySelector('#envelope-stage').textContent==='sustain');
     assert.equal(await page.locator('#envelope-meter').evaluate(m=>m.value),164);
+    await page.locator('#wave').scrollIntoViewIfNeeded();
+    const waveBox=await page.locator('#wave').boundingBox();
+    const waveY=waveBox.y+waveBox.height/2;
+    await page.mouse.move(waveBox.x+waveBox.width-2,waveY);
+    await page.mouse.down();
+    await page.mouse.move(waveBox.x+waveBox.width*0.42,waveY,{steps:8});
+    // Before pointer-up the current note is already confined to the positive half.
+    await page.waitForFunction(()=>parseFloat(document.querySelector('#playhead').style.left)<=43 &&
+      window.pcm.every(ch=>ch.slice(-224).every(v=>v>0)));
+    await page.mouse.up();
+    const loud=await page.evaluate(()=>window.pcm.map(ch=>ch.at(-1)));
+    await tab('adsr');
+    await page.getByLabel('sustain',{exact:true}).fill('80');
+    await page.getByLabel('sustain',{exact:true}).press('Tab');
+    await page.waitForFunction(peak=>document.querySelector('#envelope-meter').value===80 &&
+      window.pcm.every((ch,i)=>ch.slice(-224).every(v=>v>0 && v<peak[i])),loud);
+    const heldLevels=await page.evaluate(()=>window.pcm.map(ch=>ch.at(-1)));
+    await tab('pcm');
     await page.keyboard.up('a');
     await page.waitForFunction(()=>document.querySelector('#envelope-stage').textContent==='release');
     const firstRelease=await page.evaluate(()=>({
@@ -203,7 +226,8 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     assert.equal(await page.locator('#envelope-meter').evaluate(m=>m.value),0);
     await page.locator('#run').click();
     await page.locator('#playhead').waitFor({state:'visible'});
-    await page.waitForFunction(()=>document.querySelector('#envelope-meter').value>0);
+    await page.waitForFunction(levels=>document.querySelector('#envelope-meter').value===80 &&
+      window.pcm.every((ch,i)=>ch.slice(-224).every(v=>v===levels[i])),heldLevels);
     await page.locator('#playhead').waitFor({state:'hidden'});
     assert.deepEqual(errors,[]);
     console.log('Keyboard and Code show the selected WAV cursor and clear it after release.');
