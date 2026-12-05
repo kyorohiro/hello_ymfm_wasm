@@ -67,6 +67,10 @@ export function demoFiles() {
     62:{noiseWidth:15,playKey:67,adsr:{attack:0,decay:2,sustain:0,release:1}},
     64:{noiseWidth:15,playKey:72,adsr:{attack:0,decay:2,sustain:0,release:1}}
   }});
+  files.set('demo-noise-hats.json',{version:1,type:'drum-kit',keys:{
+    62:{noiseWidth:15,playKey:67,adsr:{attack:0,decay:1,sustain:0,release:0}},
+    64:{noiseWidth:15,playKey:67,adsr:{attack:0,decay:2,sustain:8,release:3}}
+  }});
   files.set('demo-wave-kit.json',{version:1,type:'drum-kit',keys:{
     62:waveDrum(60,waveShapes.stairs),
     64:waveDrum(67)

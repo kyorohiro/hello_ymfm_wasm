@@ -296,6 +296,10 @@ Klonoa Title（AGB-AKLE-USA、参照指紋は冒頭）のドラムキットで�
 
 ### PCMキックとPSG Noiseのドラムキット
 
+Files の `demo-noise-hats.json` を選び、Keyboard を C4–C5 にする。S（D4）と D（E4）はどちらも 15-bit Noise、Play key 67。S は短く切れ、D は離鍵後も減衰する。Voice Group で鍵盤を選び、ADSR タブでその打音の値を変更できる。Decay は押鍵中、Release は離鍵後の音量変化を調整する。
+
+SkyEmu の Klonoa 参照イメージで各キーを8更新保持して解放した。`reference/check-noise.mjs` で音量レジスタの書き込み値と更新番号、出力レベルの推移を比較した。D4（ADSR 0/1/0/0）は解放時にレベル0になった。E4（0/2/8/3）はそこから約524 ms 後に0になった。この時間はこの押鍵長と音色での観測値。48 kHz の観測でレベルが変化する時刻の差は4サンプル以内だった。
+
 Filesの `demo-kick-noise-kit.json` を選び、Keyboard rangeをC4–C5にする。A（C4）はPCMキック、S（D4）とD（E4）は15-bit Noise。Noiseは同じADSRで、D4は発音キー67、E4は72に割り当てている。Codeでは `pcm.setPreset(CH1, "/demo-kick-noise-kit.json")` で使える。Voice Groupで「C4 · demo-kick.wav」を選ぶと、FilesにあるWAVプリセットとPlay keyを打音単位で変更できる。発音中のサンプルと音程は保持され、次の押鍵で編集結果が鳴る。FixedのWAVプリセットはPlay keyによらず固定速度で鳴る。Voice Groupで「D4 · Noise」または「E4 · Noise」を選ぶと、Play key（0〜127）とWidth（7-bit／15-bit）を編集できる。Sキーを押したままD4の設定を変え、離して押し直すと新しい打音になる。変更は選択中のキットJSONの該当キーに保存され、同じキットを割り当てた各トラックとカセットに反映される。
 
 空のキットから始めるには、割り当てたいCHを選び、Voice Groupで **New drum kit…** を押す。名前を入力して **Create** を押すと、FilesにJSONが追加され、そのCHに割り当てられる。名前の末尾の `.json` は省略できる。同じ名前のファイルがある場合は別名を入力する。

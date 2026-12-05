@@ -54,7 +54,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const squareDrumPair=mode==='kit-square-duet';
   const waveKit=/^kit-wave-(forward|reverse)$/.exec(mode);
   const squareKit=/^kit-square1-(62|64)-(60|67)$/.exec(mode);
-  const noiseKit=/^kit-noise-(62|64)-(67|72)-(7|15)$/.exec(mode);
+  const noiseKit=/^kit-noise-(62|64)-(67|72)-(7|15)(-hats)?$/.exec(mode);
   const noise=/^noise-(\d{1,3})-(0|1)-(short|long|env)$/.exec(mode);
   const waveMode=/^wave-(switch|repeat|duet|env-([0-7])-([0-7])-(1[0-5]|[0-9])-([0-7])-(short|long|again)(-marker)?)$/.exec(mode);
   const square=/^square[12]-([0-9]{1,3})-([0-3])(?:-(first|second|together|switch|duet)|-env-([0-7])-([0-7])-(1[0-5]|[0-9])-([0-7])-(short|long|again)|-sweep-([0-9]{1,3})(?:-(bend|lfo))?)?$/.exec(mode);
@@ -206,7 +206,8 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     const offset=384+input*12;
     rom.set([squareKit ? 1 : 4,playKey,0,squareKit ? 0x1b : 0],base+offset);
     put(offset+4,squareKit ? 2 : Number(width===7));
-    rom.set([0,0,15,0],base+offset+8);
+    const envelope=noiseKit?.[4] ? (input===62 ? [0,1,0,0] : [0,2,8,3]) : [0,0,15,0];
+    rom.set(envelope,base+offset+8);
     rom.set([0xbd,0,0xbe,127,0xbf,64,0xcf,input,127,0x88,0xce,input,0xb0,0xb1],base+64);
   }
   if (kit?.[4]) {

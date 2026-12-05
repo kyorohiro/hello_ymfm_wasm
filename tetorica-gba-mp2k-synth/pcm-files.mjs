@@ -159,7 +159,7 @@ export function setupSamples(send,trackIndex) {
   }
   function editableKitPsg() {
     const entry=library.get(name)?.keys?.[kitKey];
-    return entry?.square || entry?.wave ? entry : null;
+    return entry?.square || entry?.wave || entry?.noiseWidth ? entry : null;
   }
   function editMappedPsg(patch) {
     if (editableKitPsg()) editKitEntry(patch);

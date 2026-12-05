@@ -3,13 +3,13 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import {Mp2kInstrument,clockHz} from '../instrument.mjs';
+import {demoFiles} from '../pcm-demo.mjs';
 import {NoiseOutput,noiseRegister} from '../pcm-noise.mjs';
 
 const capture=fileURLToPath(new URL('./capture.mjs',import.meta.url));
 const archive=process.argv[2];
 if (!archive) throw Error('Pass the Klonoa GSF ZIP path');
-function trace(key,width,gate,blocks) {
-  const mode=['noise',key,width===7?1:0,gate].join('-');
+function trace(key,width,gate,blocks,mode=['noise',key,width===7?1:0,gate].join('-')) {
   return execFileSync(process.execPath,[capture,archive,'01b Title.minigsf',String(blocks),'1',mode],
     {encoding:'utf8',stdio:['ignore','pipe','pipe'],maxBuffer:12*1024*1024}).trim().split('\n')
     .map(l=>l.split(',').map((v,i)=>i===1?v:Number(v)));
@@ -19,15 +19,20 @@ for (let key=0;key<128;key++) {
   assert.equal(writes.at(-1)[3],noiseRegister(key,15),'key '+key);
 }
 for (const key of [48,67,72,84]) for (const width of [7,15]) for (const gate of ['short','long','env']) {
-  const rows=trace(key,width,gate,90);
+  checkEnvelope(key,width,gate);
+}
+function checkEnvelope(key,width,gate,kit) {
+  const mode=kit && ['kit-noise',kit.input,key,width,'hats'].join('-');
+  const rows=trace(key,width,gate,90,mode);
   const writes=rows.filter(r=>r[1]==='D'),base=writes.find(r=>r[2]===120)[0];
   const chip=new Mp2kInstrument({trackPresetsOnly:true});
-  chip.trackSamples[0]={type:'noise',width,adsr:gate==='env'?{attack:1,decay:2,sustain:5,release:3}:undefined};
+  const sample={type:'noise',width,adsr:kit?.adsr ?? (gate==='env'?{attack:1,decay:2,sustain:5,release:3}:undefined)};
+  chip.trackSamples[0]=kit ? {keys:{[kit.input]:{playKey:key,sample}}} : sample;
   const off=gate==='short'?8:96;
   const registers=[],states=[];
   for (let f=0;f<130;f++) {
-    if (!f) chip.noteOn(1,0,key,8,127);
-    if (f===off) chip.noteOff(1);
+    if (!f) chip.noteOn(1,0,kit?.input ?? key,8,127);
+    if (f===off) chip.releaseNotes(0,0,kit?.input ?? key);
     chip.advance();
     const v=chip.psgVoices[3],reg=v?.env.register ?? 8;
     if (registers.at(-1)?.[1]!==reg) {
@@ -52,13 +57,22 @@ for (const key of [48,67,72,84]) for (const width of [7,15]) for (const gate of 
   const expected=rows.filter(r=>r[1]==='E' && r[0]>0);
   assert.deepEqual(levels.map(e=>e[1]),expected.map(r=>r[3]));
   levels.forEach(([t],i)=>assert.ok(Math.abs(t-expected[i][0])<=4,'envelope timing'));
-  if (gate==='short') {
+  if (gate==='short' && !kit) {
     const ref=rows.filter(r=>r[1]==='B');
     for (let i=0;i<40;i++) assert.ok(Math.abs((ref[i][0]-ref[0][0])-(edges[i]-edges[0]))<=5,
       'noise edges '+[key,width,i,ref[i][0]-ref[0][0],edges[i]-edges[0]]);
   }
 }
 console.log('128 noise keys, 24 mode/gate cases: NR43, envelope writes, levels and initial noise edges match.');
+
+const hats=demoFiles().get('demo-noise-hats.json').keys;
+for (const input of [62,64]) {
+  const {playKey,noiseWidth,adsr}=hats[input];
+  assert.equal(playKey,67);
+  assert.equal(noiseWidth,15);
+  checkEnvelope(playKey,noiseWidth,'short',{input,adsr});
+}
+console.log('Two mapped Noise hat envelopes match reference register writes and audible levels through release.');
 
 // Vary the input note independently of the drum tone's own playback key.
 for (const [input,playKey] of [[62,67],[64,67],[64,72]]) for (const width of [7,15]) {

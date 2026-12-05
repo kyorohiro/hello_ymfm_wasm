@@ -41,7 +41,10 @@ async function main() {
             if (data.type==='squareState' && data.square<=2) {
               (window.squareChannels ??= {})[data.square]=data.state;
             }
-            if (data.type==='squareState' && data.square===4) window.kitNoise=data.state?.nr43;
+            if (data.type==='squareState' && data.square===4) {
+              window.kitNoise=data.state?.nr43;
+              window.noiseStage=data.state?.stage;
+            }
             if (data.type==='squareState' && data.square===3) {
               window.soundingWave=data.state?.points;
               window.waveStage=data.state?.stage;
@@ -743,6 +746,9 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     assert.equal(await page.locator('#kit-keys button[data-key="65"]').count(),0);
     await addF4('noise');
     await page.locator('#kit-width-7').click();
+    await setRangeRelease(3);
+    assert.match(await page.locator('#split-env-target').textContent(),/F4 · Noise/);
+    await tab('group');
     await page.keyboard.down('f');
     await page.waitForFunction(()=>window.kitNoise===0x2d);
     await page.keyboard.up('f');
@@ -770,9 +776,17 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.keyboard.up('a');
     await page.getByRole('button',{name:'F4 · Noise',exact:true}).click();
     assert.equal(await page.locator('#kit-width-7').getAttribute('aria-pressed'),'true');
+    await tab('adsr');
+    assert.equal(await releaseField.inputValue(),'3');
+    await tab('group');
     await page.keyboard.down('f');
     await page.waitForFunction(()=>window.kitNoise===0x2d);
     await page.keyboard.up('f');
+    await page.waitForFunction(()=>window.noiseStage==='release');
+    await page.getByRole('button',{name:'D4 · Noise',exact:true}).click();
+    await tab('adsr');
+    assert.equal(await releaseField.inputValue(),'1');
+    await tab('group');
     console.log('Added PCM and Noise on F4, deleted the PCM assignment, and recalled the Noise from cassette.');
     await choose('CH8');
     await page.locator('#kit-new').click();
