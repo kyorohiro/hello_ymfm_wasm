@@ -75,6 +75,47 @@ async function main() {
       await page.locator(bar+' [data-panel='+previous+']').click();
     }
     await page.waitForFunction(()=>!document.querySelector('#import').disabled);
+    await tab('group');
+    assert.equal(await page.locator('#group-programs option').count(),5);
+    await page.locator('#group-bank').fill('12');
+    await page.locator('#group-program').fill('34');
+    await page.locator('#use-program').click();
+    assert.match(await page.locator('#group-status').textContent(),/Empty voice program 12\/34/);
+    await page.locator('#store-program').click();
+    assert.equal(await page.locator('#assigned-program').textContent(),'Bank 12 · Program 34');
+    assert.equal(await page.locator('#group-programs option').count(),1);
+    await page.evaluate(async()=>{
+      const chip=await useSoundChip('mp2k');
+      chip.setPreset(CH3,'/presets/demo-loop-bass.wav.json');
+      chip.storeProgram(CH3,12,40);
+      chip.setProgram(CH4,12,40);
+      chip.noteOn(CH4,48);
+    });
+    await page.waitForFunction(()=>window.pcmVoices.some(([wav,key])=>wav==='demo-loop-bass.wav' && key===48));
+    await page.evaluate(async()=>{
+      const chip=await useSoundChip('mp2k');
+      chip.setPreset(CH3,'/presets/demo-bell.wav.json');
+      chip.storeProgram(CH3,12,40);
+      chip.noteOn(CH4,62);
+    });
+    await page.waitForFunction(()=>window.pcmVoices.some(([wav,key])=>wav==='demo-loop-bass.wav' && key===48) &&
+      window.pcmVoices.some(([wav,key])=>wav==='demo-bell.wav' && key===62));
+    await page.evaluate(async()=>{const chip=await useSoundChip('mp2k');chip.noteOff(CH4);});
+    const sequenceVoices=await page.evaluate(async()=>{
+      const chip=await useSoundChip('mp2k');
+      chip.setPreset(CH2,'/presets/demo-bass.wav.json');
+      chip.storeProgram(CH2,12,35);
+      chip.setProgram(CH2,0,1);
+      const result=await chip.scheduleNotes([
+        {frame:0,track:CH2,note:60,bank:12,program:35,inspect:true},
+        {frame:1,track:CH2,note:64,inspect:true},
+        {frame:8,track:CH2,note:60,off:true},{frame:8,track:CH2,note:64,off:true}
+      ]);
+      chip.setPreset(CH2,null);
+      return result.map(event=>event.voice);
+    });
+    assert.ok(sequenceVoices[0]>0);
+    assert.equal(sequenceVoices[1],0); // The next note still uses Square 1.
     const autoApply=page.locator('#auto-apply');
     assert.ok(await autoApply.isChecked());
     await autoApply.uncheck();
@@ -260,6 +301,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.locator('#key-velocity').fill('99');
     await page.locator('#key-priority').fill('7');
     await openCode();
+    await page.evaluate(async()=>{const chip=await useSoundChip('mp2k');chip.storeProgram(CH1,12,41);});
     const before=await render();
     assert.ok(before[0].length>18*304);assert.notDeepEqual(before[0],before[1]);
     await page.getByLabel('Menu',{exact:true}).click();
@@ -284,6 +326,11 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='Cassette imported.');
     await page.reload();
     await page.waitForFunction(()=>document.querySelector('#sample-name').textContent==='my-bell.wav');
+    await page.evaluate(async()=>{
+      const chip=await useSoundChip('mp2k');
+      chip.setProgram(CH16,12,41);
+      chip.setPreset(CH16,null);
+    });
     for (const [selector,value] of Object.entries(fields)) assert.equal(await page.locator(selector).inputValue(),value);
     assert.equal(await page.locator('#loop').isChecked(),true);
     assert.equal(await page.locator('#code').inputValue(),code);

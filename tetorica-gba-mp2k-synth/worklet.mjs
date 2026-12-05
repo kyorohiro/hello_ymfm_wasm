@@ -113,7 +113,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       while (next < sequence.events.length && sequence.events[next].frame === frame) {
         const e = sequence.events[next++];
         if (e.off) e.release=this.chip.releaseNotes(sequence.owner,e.track,e.key,sequence.sequence);
-        else this.chip.noteOn(e.id,e.track,e.key,e.priority,e.velocity,false,sequence.owner,sequence.sequence);
+        else this.chip.noteOn(e.id,e.track,e.key,e.priority,e.velocity,false,sequence.owner,sequence.sequence,sequence.sounds?.get(e.sound));
       }
     };
     this.chip.afterUpdate = () => {

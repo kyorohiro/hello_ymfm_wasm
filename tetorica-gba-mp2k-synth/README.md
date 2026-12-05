@@ -1066,3 +1066,24 @@ Wave の NR32 がゼロなら振幅はゼロになる。Noise の NR43 は周期
 Synth の Wave・Noise は Klonoa の観測表を使用し、PCM の境界値は参照試験に保持している。同じドライバーの完全な音程表・音量表を保持する別資料を同定できたら、境界前後と全128キーを再測定する。別の SOUNDCNT_H 設定または実機の出力を取得できたら、その条件で相対ゲインも再測定する。
 
 再検証は `reference/build.py` でプローブを準備し、`reference/cross-check.mjs`、`reference/check-wave.mjs`、`reference/check-noise.mjs`、`reference/check-output-balance.mjs` をそれぞれ Node で実行する。引数は順に Klonoa ZIP、Guilty Gear ZIP。
+
+### 番号付き Voice Group
+
+MP2K → Voice Group で Bank と Program を指定し、**Store current voice** で選択 CH の音色を登録する。**Use** でその CH の次の押鍵から呼び出せる。初期バンク0の番号0〜4は順に Reed、Square 1、Square 2、Wave、Noise。バンク番号・音色番号の 0〜127 は Tetorica のカセットと API の番号体系。SDK の音色バンクのバイナリ形式は使用しない。
+
+WAV、Fixed PCM、キット、スプリットは Files の参照を保持し、PSG は波形・エンベロープなどの設定を保存する。登録済み番号への再登録は、その番号を選択中の全 CH の次の押鍵に反映される。発音時に選ばれた音色はそのボイスが保持する。バンクと割当は Export cassette で保存でき、番号情報を持たない旧カセットでは従来の CH 割当を復元する。
+
+```js
+const chip = await useSoundChip("mp2k");
+chip.setPreset(CH1, "/presets/demo-bass.wav.json");
+chip.storeProgram(CH1, 1, 10);
+chip.setProgram(CH2, 0, 1); // Square 1
+await chip.scheduleNotes([
+  {frame: 0, track: CH2, note: "C3", bank: 1, program: 10},
+  {frame: 4, track: CH2, note: "E4"}, // CH2 の Square 1
+  {frame: 12, track: CH2, note: "C3", off: true},
+  {frame: 16, track: CH2, note: "E4", off: true}
+]);
+```
+
+スケジュール音符の bank と program は対で指定する。その音符の音色を予約時に解決するので、後続の鍵盤や別の音符の CH 割当は維持される。空番号は予約前にエラーになる。

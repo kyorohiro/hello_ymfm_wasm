@@ -13,6 +13,47 @@ let audioNode,codeEditor;
 let selectedTrack=-1, followedTrack=0;
 const trackIndex=()=>selectedTrack<0 ? followedTrack : selectedTrack;
 const assignments=Array(16).fill(null);
+// Only assignment descriptors are stored here. WAV data stays in the cassette library.
+function factoryPrograms() {
+  return {'0/0':{path:''},'0/1':{path:'',square:1,squareDuty:2},
+    '0/2':{path:'',square:2,squareDuty:2},'0/3':{path:'',wave:[...waveShapes.stairs]},
+    '0/4':{path:'',noiseWidth:15}};
+}
+let programs=factoryPrograms();
+function programKey(bank,program) {
+  if (![bank,program].every(n=>Number.isInteger(n) && n>=0 && n<=127))
+    throw RangeError('Bank and program must be integers from 0 to 127');
+  return bank+'/'+program;
+}
+function programAt(bank,program) {
+  const key=programKey(bank,program);
+  if (!Object.hasOwn(programs,key)) throw Error('Empty voice program '+key);
+  return programs[key];
+}
+function useProgram(track,bank,program) {
+  if (!Number.isInteger(track) || track<0 || track>=16) throw RangeError('Expected CH1–CH16');
+  const descriptor=programAt(bank,program);
+  const sample=assignmentSample(descriptor);
+  assignments[track]={...descriptor,bank,program};
+  const index=psgIndex(descriptor);
+  if (index>=0) psgSettings[track][index]=assignments[track];
+  audioNode?.port.postMessage({type:'trackSample',track,sample});
+  if (track===trackIndex()) inspectTrack();
+  else showTrack();
+}
+function storeProgram(track,bank,program) {
+  if (!Number.isInteger(track) || track<0 || track>=16) throw RangeError('Expected CH1–CH16');
+  const key=programKey(bank,program);
+  const descriptor={...assignments[track],path:assignments[track]?.path ?? ''};
+  delete descriptor.bank;
+  delete descriptor.program;
+  assignmentSample(descriptor);
+  programs[key]=descriptor;
+  showProgramChoices();
+  for (let i=0;i<assignments.length;i++)
+    if (i===track || (assignments[i]?.bank===bank && assignments[i]?.program===program))
+      useProgram(i,bank,program);
+}
 const trackDefaults={volume:127,pan:64,bend:0,bendRange:2,keyShift:0,tune:0,echoLevel:0,echoFrames:0};
 const trackLimits={volume:[0,127],pan:[0,127],bend:[-64,63],bendRange:[0,127],keyShift:[-128,127],tune:[-64,63]};
 const controls=Array.from({length:16},()=>({...trackDefaults,speed:0,depth:0}));
@@ -69,14 +110,35 @@ document.addEventListener('keydown',event=>{
     menu.querySelector('summary').focus();
   }
 });
-function sendPreset(track) {
-  const item=assignments[track];
-  if (!audioNode) return;
+function assignmentSample(item) {
   const path=item?.path;
   const sample=item?.noiseWidth ? {type:"noise",width:item.noiseWidth,adsr:item.noiseAdsr ?? squareAdsr} : item?.wave ? {type:"wave",points:item.wave,adsr:item.waveAdsr ?? waveAdsr} : item?.squareDuty!==undefined ? {type:"square"+(item.square ?? 1),duty:item.squareDuty,sweep:item.squareSweep ?? 0,adsr:item.squareAdsr ?? squareAdsr} : path ? files.resolvePreset(/\.wav$/i.test(path) ? path+'.json' : path) : files.reedPreset();
   if (sample && !item?.noiseWidth && !item?.wave && item?.squareDuty===undefined && item?.release!==undefined) sample.adsr={...sample.adsr,release:item.release};
   if (sample && item?.playbackRate) sample.playbackRate=item.playbackRate;
-  audioNode.port.postMessage({type:'trackSample',track,sample});
+  return sample;
+}
+function sendPreset(track) {
+  if (audioNode) audioNode.port.postMessage({type:'trackSample',track,sample:assignmentSample(assignments[track])});
+}
+function showProgramChoices() {
+  const prefix=el('group-bank').value+'/';
+  const options=[];
+  for (const [key,voice] of Object.entries(programs)) {
+    if (!key.startsWith(prefix)) continue;
+    const name=voice.noiseWidth ? 'Noise' : voice.wave ? 'Wave' : voice.squareDuty!==undefined ? 'Square '+(voice.square ?? 1) : voice.path || 'Reed';
+    options.push(new Option(name,key.slice(prefix.length)));
+  }
+  el('group-programs').replaceChildren(...options.sort((a,b)=>Number(a.value)-Number(b.value)));
+}
+el('group-bank').oninput=showProgramChoices;
+showProgramChoices();
+for (const [id,action] of [['use-program',useProgram],['store-program',storeProgram]]) {
+  el(id).onclick=()=>{
+    try {
+      action(trackIndex(),el('group-bank').valueAsNumber,el('group-program').valueAsNumber);
+      el('group-status').textContent='';
+    } catch(error) {el('group-status').textContent=error.message;}
+  };
 }
 const trackSliders=new Map();
 for (const [field,title] of Object.entries({volume:'Volume',pan:'Pan',bend:'Bend',bendRange:'Bend range',keyShift:'Key shift (semitones)',tune:'Tune (1/64 semitone)'})) {
@@ -146,7 +208,7 @@ function setSquare(track,duty=2,live=false,adsr=assignments[track]?.squareAdsr ?
     throw RangeError('Expected CH1–CH16 and duty 0–3');
   if (!Number.isInteger(sweep)||sweep<0||sweep>127) throw RangeError("Expected Square 1 sweep byte 0–127");
   if (!validSquareAdsr(adsr)) throw RangeError('Expected PSG attack, decay, release 0–7 and sustain 0–15');
-  assignments[track]={...assignments[track],noiseWidth:undefined,noiseAdsr:undefined,wave:undefined,square,squareSweep:sweep,squareAdsr:{...adsr},path:assignments[track]?.path ?? '',squareDuty:duty};
+  assignments[track]={...assignments[track],bank:undefined,program:undefined,noiseWidth:undefined,noiseAdsr:undefined,wave:undefined,square,squareSweep:sweep,squareAdsr:{...adsr},path:assignments[track]?.path ?? '',squareDuty:duty};
   psgSettings[track][psgIndex(assignments[track])]=assignments[track];
   sendPreset(track);
   if (live) audioNode?.port.postMessage({type:'squareDuty',square,track,duty});
@@ -322,12 +384,18 @@ function showTrack() {
     }
     ctx.stroke();
   }
+  const assigned=assignments[track];
+  el('assigned-program').textContent=assigned?.program===undefined ? 'Direct assignment' : 'Bank '+assigned.bank+' · Program '+assigned.program;
   el('track-name').textContent='CH'+(track+1);
   for (const [i,b] of [...el('tracks').children].entries()) b.setAttribute('aria-pressed',i-1===selectedTrack);
   for (const [i,b] of [...el('assignments').children].entries()) b.textContent='CH'+(i+1)+' · '+(assignments[i]?.noiseWidth ? 'Noise' : assignments[i]?.wave ? 'Wave' : assignments[i]?.squareDuty!==undefined ? 'Square '+(assignments[i].square ?? 1) : assignments[i]?.path || 'Reed');
 }
 function inspectTrack() {
   const track=trackIndex(),path=assignments[track]?.path ?? '';
+  el('group-bank').value=assignments[track]?.bank ?? 0;
+  el('group-program').value=assignments[track]?.program ?? 0;
+  showProgramChoices();
+  el('group-status').textContent='';
   showLfoState(0,0);
   audioNode?.port.postMessage({type:'inspectTrack',track});
   if (files.selected()!==path) files.select(path,true);
@@ -549,7 +617,7 @@ function client(node,audition=false,family) {
   return {
     setPcmMaster,setReverb,setPseudoEcho,
     setPitchLfo,
-    setNoise,setWave,
+    setNoise,setWave,setProgram:useProgram,storeProgram,
     setSquare1:(track,duty=2,adsr,sweep)=>setSquare(track,duty,false,adsr,sweep,1),
     setSquare2:(track,duty=2,adsr)=>setSquare(track,duty,false,adsr,0,2),
     setVolume(track,value) {setControl(track,'volume',value);},
@@ -592,7 +660,8 @@ function client(node,audition=false,family) {
       if (cancelSchedule || !Array.isArray(events) || !events.length) throw Error('Expected one nonempty note sequence');
       const sequence=++serial, held=new Map();
       let previous=-1;
-      const batch=events.map(({frame,track,note,off=false,inspect=false,priority=8,velocity=100})=>{
+      const sounds=new Map();
+      const batch=events.map(({frame,track,note,bank,program,off=false,inspect=false,priority=8,velocity=100})=>{
         if (!Number.isSafeInteger(frame)||frame<0||frame<previous) throw Error('Expected ascending update numbers');
         if (!Number.isInteger(track)||track<0||track>15||!Number.isInteger(priority)||priority<0||priority>255||
             !Number.isInteger(velocity)||velocity<0||velocity>127) throw Error('Invalid scheduled note');
@@ -606,7 +675,13 @@ function client(node,audition=false,family) {
         } else {
           held.set(token,count+1);
         }
-        return {frame,track,key,id,off,inspect,priority,velocity};
+        let sound;
+        if (bank!==undefined || program!==undefined) {
+          if (off) throw Error('Program selection requires note-on');
+          sound=programKey(bank,program);
+          if (!sounds.has(sound)) sounds.set(sound,assignmentSample(programAt(bank,program)));
+        }
+        return {frame,track,key,id,off,inspect,priority,velocity,sound};
       });
       return new Promise((resolve,reject)=>{
         const cleanup=()=>{node.port.removeEventListener('message',receive);cancelSchedule=null;};
@@ -620,7 +695,7 @@ function client(node,audition=false,family) {
           cleanup(); reject(Error('Stopped'));
         };
         node.port.addEventListener('message',receive);
-        node.port.postMessage({type:'schedule',owner,sequence,events:batch});
+        node.port.postMessage({type:'schedule',owner,sequence,events:batch,sounds});
       });
     },
     releaseAll() {
@@ -789,7 +864,7 @@ el('run').onclick=async()=>{
     const node=await startAudio(); check();
     const chip=run.chip=client(node);
     const api={scheduleNotes(events){check();return chip.scheduleNotes(events);},setVoiceLimit(count){check();if(!validVoiceLimit(count)) throw RangeError('Expected 1–12 PCM voices');voiceSetting.value=String(count);voiceSetting.onchange();},setPseudoEcho(...args){check();chip.setPseudoEcho(...args);},setReverb(...args){check();chip.setReverb(...args);},setBendRange(...args){check();chip.setBendRange(...args);},setPitchBend(...args){check();chip.setPitchBend(...args);},setVolume(...args){check();chip.setVolume(...args);},setPan(...args){check();chip.setPan(...args);},setPreset(...args){check();chip.setPreset(...args);},noteOn(...args){check();return chip.noteOn(...args);},noteOff(...args){check();chip.noteOff(...args);}};
-    for (const method of ['setPcmMaster','setKeyShift','setTune','setPitchLfo','setSquare1','setSquare2','setWave','setNoise']) api[method]=(...args)=>{check();return chip[method](...args);};
+    for (const method of ['setProgram','storeProgram','setPcmMaster','setKeyShift','setTune','setPitchLfo','setSquare1','setSquare2','setWave','setNoise']) api[method]=(...args)=>{check();return chip[method](...args);};
     const get=async name=>{check();if(name!=='mp2k')throw Error('Expected mp2k');return api;};
     const sleep=async seconds=>{await new Promise(resolve=>setTimeout(resolve,seconds*1000));check();};
     const AsyncFunction=Object.getPrototypeOf(async()=>{}).constructor;
@@ -835,7 +910,7 @@ async function setupCassette() {
       keyVelocity:el('key-velocity').valueAsNumber,keyPriority:el('key-priority').valueAsNumber,
       pitchLfo:controls.map(({speed,depth})=>({speed,depth})),
       fretboard:{...board,piano,octave},mixVolume:el('mix-volume').valueAsNumber,
-      rate:rateSetting.value,voices:voiceSetting.value,keyboard:el('key-base').value,assignments,selectedTrack,followedTrack};
+      rate:rateSetting.value,voices:voiceSetting.value,keyboard:el('key-base').value,programs,assignments,selectedTrack,followedTrack};
   };
   function apply(project) {
     stop();
@@ -845,6 +920,7 @@ async function setupCassette() {
     audio=null; mixGain=null; audioNode=null; ready=null; consoleChip=null;
     selectedTrack=project.selectedTrack ?? -1;followedTrack=project.followedTrack ?? 0;
     performanceMods.fill(0);pitchTrack=undefined;
+    programs=structuredClone(project.programs ?? factoryPrograms());
     assignments.fill(null);
     psgSettings.forEach(bank=>bank.length=0);
     if (project.assignments) project.assignments.forEach((item,i)=>assignments[i]=item);

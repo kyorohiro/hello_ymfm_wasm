@@ -41,8 +41,7 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
     if (session.pitchLfo!==undefined && (!Array.isArray(session.pitchLfo) || session.pitchLfo.length!==16 ||
         session.pitchLfo.some(lfo=>![lfo?.speed,lfo?.depth].every(n=>Number.isInteger(n) && n>=0 && n<=127))))
       throw Error('Invalid MP2K pitch LFO settings');
-    if (session.assignments!==undefined && (!Array.isArray(session.assignments) || session.assignments.length!==16 ||
-        session.assignments.some(item=>item!==null && (typeof item?.path!=='string' ||
+    const invalidVoice=item=>typeof item?.path!=='string' ||
           (item.noiseWidth!==undefined && (![7,15].includes(item.noiseWidth)||item.wave!==undefined||item.squareDuty!==undefined)) ||
           (item.noiseAdsr!==undefined && !validSquareAdsr(item.noiseAdsr)) ||
           (item.waveAdsr!==undefined && !validSquareAdsr(item.waveAdsr)) ||
@@ -52,7 +51,16 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
           (item.squareAdsr!==undefined && !validSquareAdsr(item.squareAdsr)) ||
           (item.squareDuty!==undefined && (!Number.isInteger(item.squareDuty)||item.squareDuty<0||item.squareDuty>3)) ||
           (item.playbackRate!==undefined && !['pitched','fixed'].includes(item.playbackRate)) ||
-          (item.release!==undefined && (!Number.isInteger(item.release)||item.release<0||item.release>255)))) ||
+          (item.release!==undefined && (!Number.isInteger(item.release)||item.release<0||item.release>255));
+    if (session.programs!==undefined && (!session.programs || typeof session.programs!=='object' || Array.isArray(session.programs) ||
+      Object.entries(session.programs).some(([key,item])=>{
+        const parts=key.split('/');
+        return parts.length!==2 || !parts.every(n=>integer(Number(n),0,127) && String(Number(n))===n) || invalidVoice(item);
+      }))) throw Error('Invalid MP2K voice group');
+    if (session.assignments!==undefined && (!Array.isArray(session.assignments) || session.assignments.length!==16 ||
+        session.assignments.some(item=>item!==null && (invalidVoice(item) ||
+          ((item.bank!==undefined || item.program!==undefined) &&
+            !(integer(item.bank,0,127) && integer(item.program,0,127) && Object.hasOwn(session.programs ?? {},item.bank+'/'+item.program))))) ||
         !Number.isInteger(session.selectedTrack) || session.selectedTrack< -1 || session.selectedTrack>15 ||
         !Number.isInteger(session.followedTrack) || session.followedTrack<0 || session.followedTrack>15))
       throw Error('Invalid MP2K track assignments');

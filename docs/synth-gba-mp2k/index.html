@@ -60,7 +60,10 @@
 <button id="sweep-direction" type="button">Up</button>
 <label>Shift <input id="sweep-shift" type="range" min="0" max="7"><output></output></label></fieldset>
 <canvas id="square-wave" width="640" height="80" aria-label="PSG waveform"></canvas></div></section>
-<section id="group-panel" hidden><h2>Voice Group</h2><button id="group-psg">PSG…</button> <button id="group-pcm">Use PCM</button><button id="kit-new" disabled>New drum kit…</button> <button id="split-new" disabled>New key split…</button>
+<section id="group-panel" hidden><h2>Voice Group</h2><div><label>Bank <input id="group-bank" type="number" min="0" max="127" value="0"></label>
+<label>Program <input id="group-program" list="group-programs" type="number" min="0" max="127" value="0"></label>
+<datalist id="group-programs"></datalist><button id="use-program">Use</button> <button id="store-program">Store current voice</button>
+<output id="assigned-program"></output> <output id="group-status" role="status"></output></div><button id="group-psg">PSG…</button> <button id="group-pcm">Use PCM</button><button id="kit-new" disabled>New drum kit…</button> <button id="split-new" disabled>New key split…</button>
 <dialog id="kit-new-dialog" aria-labelledby="kit-new-title"><form id="kit-new-form">
 <h3 id="kit-new-title">New drum kit</h3>
 <label>File name <input id="kit-new-name" required autocomplete="off" autofocus></label>

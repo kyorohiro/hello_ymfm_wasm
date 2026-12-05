@@ -933,7 +933,7 @@ export function setupSamples(send,trackIndex) {
     validateLibrary(entries,session.selected);
     const reed=session.reed ?? factoryReed;
     if (reed.wav!=='' || !valid(reed,reedSource.samples.length-1)) throw Error('Invalid Reed preset');
-    for (const item of session.assignments ?? []) {
+    for (const item of [...(session.assignments ?? []),...Object.values(session.programs ?? {})]) {
       if (item?.path && !(entries.get(item.path) instanceof ArrayBuffer) && !isMapping(entries.get(item.path)))
         throw Error('Missing assigned instrument: '+item.path);
     }

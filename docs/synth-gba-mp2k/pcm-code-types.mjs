@@ -7,11 +7,14 @@ declare function useSoundChip(name:"mp2k"):Promise<Mp2k>;
 interface Mp2kEnvelope { attack:number; decay:number; sustain:number; release:number }
 interface Mp2kEvent {
   frame:number; track:number; note:string|number;
+  bank?:number; program?:number;
   off?:boolean; inspect?:boolean; priority?:number; velocity?:number;
 }
 interface Mp2k {
   noteOn(track:number,note:string|number,options?:{priority?:number;velocity?:number}):number;
   noteOff(track:number,note?:string|number):void;
+  setProgram(track:number,bank:number,program:number):void;
+  storeProgram(track:number,bank:number,program:number):void;
   setPreset(track:number,path:string|null,options?:{playbackRate?:"pitched"|"fixed";release?:number;show?:boolean}):void;
   setSquare1(track:number,duty?:0|1|2|3,adsr?:Mp2kEnvelope,sweep?:number):void;
   setSquare2(track:number,duty?:0|1|2|3,adsr?:Mp2kEnvelope):void;
