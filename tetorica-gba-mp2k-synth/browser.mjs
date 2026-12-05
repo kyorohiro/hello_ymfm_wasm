@@ -438,7 +438,7 @@ function chooseTrack(track) {selectedTrack=track;inspectTrack();}
 const apuRows=['Square 1','Square 2','Wave','Noise'].map(name=>{
   const row=el('apu-voices').tBodies[0].insertRow();
   row.insertCell().textContent=name;
-  for (let i=0;i<4;i++) row.insertCell();
+  for (let i=1;i<row.parentNode.parentNode.tHead.rows[0].cells.length;i++) row.insertCell();
   return row;
 });
 function showApuVoice(i) {
@@ -448,6 +448,16 @@ function showApuVoice(i) {
   row.cells[2].textContent=state ? noteName(state.key) : '—';
   row.cells[3].textContent=state?.stage ?? 'Idle';
   row.cells[4].textContent=String(state?.level ?? 0);
+  const hex=n=>'0x'+n.toString(16).toUpperCase().padStart(2,'0');
+  row.cells[5].textContent=!state ? '—' : i===3
+    ? 'NR43 '+hex(state.nr43)+' · '+((state.nr43&8) ? 7 : 15)+' bit'
+    : String(state.period);
+  const left=!!(state?.route&16),right=!!(state?.route&1);
+  row.cells[6].textContent=left ? (right ? 'L + R' : 'L') : (right ? 'R' : '—');
+  row.cells[7].textContent=i!==0 || !state ? '—' : hex(state.sweep ?? 0)+(state.sweepMuted ? ' · Overflow' : '');
+  const waveCode=waveVolumeCode(state?.level ?? 0);
+  const gain=i===2 ? (waveCode===0x60 ? 0.25 : waveCode===0x40 ? 0.5 : 0) : (state?.level ?? 0)/15;
+  row.cells[8].textContent=[left,right].map(enabled=>Math.round((enabled ? gain : 0)*100)+'%').join(' / ');
 }
 const fifoCanvases=[el('fifo-a'),el('fifo-b')];
 function drawFifos(pairs,start=0) {

@@ -130,6 +130,7 @@ main.code-mode {height:100dvh;box-sizing:border-box;display:flex;flex-direction:
 
 #direct-panel figure {margin:.25rem 0 .5rem}
 #direct-panel canvas {display:block;width:100%;height:72px;background:#262333;border-radius:4px}
+#dmgapu-panel {overflow-x:auto}
 #apu-voices {width:100%;text-align:left;font-variant-numeric:tabular-nums}
 #apu-voices td,#apu-voices th {padding:.25rem}
 #apu-voices tr[data-active] {background:#e5dfef}

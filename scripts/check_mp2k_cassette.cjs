@@ -145,6 +145,31 @@ async function main() {
       assert.deepEqual(errors,[]);
       console.log('Selected PCM slot tracks independent readers and opposite gains for two voices sharing one WAV.');
     }
+    async function checkApuOverview() {
+      await tab('dmgapu');
+      await page.evaluate(async()=>{
+        const chip=await useSoundChip('mp2k');
+        chip.setSquare1(CH1,2,{attack:0,decay:0,sustain:15,release:0},0);
+        chip.setSquare2(CH2);chip.setWave(CH3);chip.setNoise(CH4,7);
+        chip.setPan(CH1,0);chip.setPan(CH2,127);
+        for (const track of [CH1,CH2,CH3,CH4]) chip.noteOn(track,72);
+      });
+      await page.waitForFunction(()=>{
+        const rows=[...document.querySelectorAll('#apu-voices tbody tr')].map(row=>[...row.cells].map(cell=>cell.textContent));
+        return rows.every((row,i)=>row[1]==='CH'+(i+1)) &&
+          rows[0][6]==='L' && /^[1-9]\d*% \/ 0%$/.test(rows[0][8]) &&
+          rows[1][6]==='R' && /^0% \/ [1-9]\d*%$/.test(rows[1][8]) &&
+          rows[0][7]==='0x00' && rows[1][7]==='—' && Number(rows[2][5])>0 &&
+          rows[3][5]==='NR43 0x1C · 7 bit';
+      });
+      await page.evaluate(async()=>{const chip=await useSoundChip('mp2k');chip.setPan(CH3,127);});
+      await page.waitForFunction(()=>document.querySelector('#apu-voices tbody').rows[2].cells[6].textContent==='R');
+      await page.evaluate(async()=>{const chip=await useSoundChip('mp2k');for (const ch of [CH1,CH2,CH3,CH4]) chip.noteOff(ch);});
+      await page.waitForFunction(()=>!document.querySelector('#apu-voices tr[data-active]'));
+      assert.deepEqual(errors,[]);
+      console.log('DMG APU overview reports four owners, period, noise width, sweep and live stereo routing.');
+    }
+    if (process.argv.includes('--apu-overview')) {await checkApuOverview();return;}
     if (process.argv.includes('--slot-inspector')) {await checkSlotInspector();return;}
     if (process.argv.includes('--allocation-display')) {await checkAllocationDisplay();return;}
     async function checkCompiledScore() {
@@ -1794,6 +1819,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:1,track:CH1,note:60
     await checkPatternCassette();
     await checkAllocationDisplay();
     await checkSlotInspector();
+    await checkApuOverview();
     console.log('Factory kick / Noise kit plays three keys with PCM and both mapped Noise pitches.');
     console.log('Custom PCM / Wave split plays B3 and C4 independently on one track.');
     console.log('CH5 chord, key-up after track change, scheduled CH7 AUTO follow and workspace tabs pass.');
