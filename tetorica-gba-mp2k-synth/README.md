@@ -315,6 +315,8 @@ SkyEmu の参照試験 split-58〜61 ではキー選択表を59/60で分け、�
 
 ### 1トラックで低域PCMと高域PSG Waveを重ねる
 
+Voice Group で低域の音域ボタンを押すと Files の WAV プリセットを選べる。高域の音域ボタンでは波形の32点をドラッグで描ける。←/→で点を選び、↑/↓でレベルを微調整できる。変更は同じスプリットの JSON に保存され、次の押鍵から鳴る。押し続けている音は変更前の音色を保つ。
+
 Filesで `demo-pcm-wave-split.json` を選び、Keyboard rangeをC3–C4にすると、J（B3）を押したままK（C4）を押して両音を保持できる。Jを離すとベースがReleaseに入り、KのWaveが続く。逆順ならベースが続く。Codeからは `pcm.setPreset(CH1, "/demo-pcm-wave-split.json")` で割り当てられる。
 
 自分の波形では、PSGタブの **Assign Wave** で描き、**PCM below C4** で下側のWAVを選んで **Create PCM / Wave split** を押す。選んだWAVプリセットの参照、上側の32点とそのPSG ADSRを新しいJSONに保存し、現在のトラックに割り当てる。Voice Groupに両方の範囲が表示される。低域PCMと高域Waveの2範囲が隣接するときは、間の **Wave starts at** の−／＋で境界を半音ずつ動かせる。C4からD4へ上げるとC4とC♯4がPCM側に移る。保持音はそのまま鳴り、次の押鍵から新しい割り当てを使う。各範囲には最低1鍵が残る。カセットにはJSONと参照先WAVが入る。JSONのWave範囲は `low`、`high`、32個の0〜15を並べた `wave`、任意の `adsr` を持つ。

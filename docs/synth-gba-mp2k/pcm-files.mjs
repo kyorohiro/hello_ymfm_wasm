@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {setupWaveEditor} from './pcm-wave-editor.mjs';
 import {demoFiles} from './pcm-demo.mjs';
 import {reedSource} from './instrument.mjs';
 import {decodeWav} from './pcm-wav.mjs';
@@ -152,11 +153,36 @@ export function setupSamples(send,trackIndex) {
       if (boundary<=pair.pcm.low || boundary>pair.wave.high) return;
       const updated={...item,ranges:item.ranges.map(range=>range===pair.pcm
         ? {...range,high:boundary-1} : {...range,low:boundary})};
-      selectedMapping=resolveMapping(updated,key=>library.get(key));
-      save([[name,updated]]);
-      showMapping(updated);
-      send({type:'mappingEdited',path:name});
+      saveSplit(updated);
     };
+  }
+  function saveSplit(updated) {
+    selectedMapping=resolveMapping(updated,key=>library.get(key));
+    save([[name,updated]]);
+    showMapping(updated);
+    send({type:'mappingEdited',path:name});
+  }
+  function editRange(kind,patch) {
+    const item=library.get(name),range=editableSplit(item)?.[kind];
+    if (range) saveSplit({...item,ranges:item.ranges.map(r=>r===range ? {...r,...patch} : r)});
+  }
+  const renderSplitWave=setupWaveEditor(el('split-wave'),el('split-wave-point'),{
+    identity:()=>JSON.stringify([trackIndex(),name]),
+    read:()=>editableSplit(library.get(name))?.wave.wave,
+    write:wave=>editRange('wave',{wave})
+  });
+  function selectRange(kind) {
+    for (const half of ['pcm','wave']) {
+      el('split-'+half+'-field').hidden=kind!==half;
+      el('split-'+half+'-range').setAttribute('aria-pressed',String(kind===half));
+    }
+    if (kind==='wave') renderSplitWave();
+  }
+  for (const kind of ['wave','pcm']) el('split-'+kind+'-range').onclick=()=>selectRange(kind);
+  el('split-wav').onchange=event=>editRange('pcm',{preset:'/'+event.target.value});
+  function wavPresetChoices() {
+    return [...library].filter(([path,file])=>file instanceof ArrayBuffer && library.has(presetName(path)))
+      .map(([path])=>presetName(path)).sort();
   }
   function showMapping(item) {
     const list=el('kit-keys');
@@ -171,6 +197,11 @@ export function setupSamples(send,trackIndex) {
       if (pair) {
         el('split-pcm-range').textContent=label(pair.pcm);
         el('split-wave-range').textContent=label(pair.wave);
+        const select=el('split-wav'),choices=wavPresetChoices();
+        if (select.options.length!==choices.length || choices.some((path,i)=>select.options[i].value!==path))
+          select.replaceChildren(...choices.map(path=>new Option(path,path)));
+        select.value=pair.pcm.preset.replace(/^\//,'');
+        selectRange(el('split-wave-field').hidden ? 'pcm' : 'wave');
         el('split-note').textContent=note(pair.wave.low);
         el('split-down').disabled=pair.pcm.low===pair.pcm.high;
         el('split-up').disabled=pair.wave.low===pair.wave.high;
@@ -186,11 +217,8 @@ export function setupSamples(send,trackIndex) {
       button.onclick=()=>showKitKey(key);
       list.append(button);
     }
-    const choices=[];
-    for (const [path,file] of library) {
-      if (file instanceof ArrayBuffer && library.has(presetName(path))) choices.push(presetName(path));
-    }
-    el('kit-wav').replaceChildren(...choices.sort().map(path=>new Option(path,path)));
+    const choices=wavPresetChoices();
+    el('kit-wav').replaceChildren(...choices.map(path=>new Option(path,path)));
     const free=el('kit-free-key');
     const available=[];
     for (let key=0;key<128;key++) if (!Object.hasOwn(item.keys,key)) available.push(key);

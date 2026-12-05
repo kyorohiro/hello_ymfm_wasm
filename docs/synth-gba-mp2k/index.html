@@ -58,9 +58,12 @@
 </form></dialog><details id="kit-add" hidden><summary>+ Add key</summary>
 <label>Input key <select id="kit-free-key"></select></label>
 <label>Sound <select id="kit-sound"><option value="pcm">PCM</option><option value="noise">Noise</option></select></label>
-<button id="kit-add-confirm">Add</button></details><p id="split-editor" hidden><span id="split-pcm-range"></span> · Wave starts at
+<button id="kit-add-confirm">Add</button></details><div id="split-editor" hidden><button id="split-pcm-range"></button> · Wave starts at
 <button id="split-down" aria-label="Lower Wave start">−</button> <output id="split-note"></output>
-<button id="split-up" aria-label="Raise Wave start">+</button> · <span id="split-wave-range"></span></p>
+<button id="split-up" aria-label="Raise Wave start">+</button> · <button id="split-wave-range"></button>
+<div id="split-pcm-field"><label>WAV preset <select id="split-wav"></select></label></div>
+<div id="split-wave-field" hidden><small>Drag to draw · ←/→ point · ↑/↓ level</small> <output id="split-wave-point"></output>
+<canvas id="split-wave" width="640" height="80" tabindex="0" aria-label="Edit split Wave"></canvas></div></div>
 <p id="kit-keys" hidden></p><div id="kit-editor" hidden>
 <button id="kit-delete"></button> <span>Play key <button id="kit-key-down" aria-label="Decrease play key">−</button> <output id="kit-play-key"></output> <button id="kit-key-up" aria-label="Increase play key">+</button></span>
 <label id="kit-pcm-field" hidden>WAV preset <select id="kit-wav"></select></label>
