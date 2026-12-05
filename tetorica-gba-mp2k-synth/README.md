@@ -12,7 +12,7 @@ MP2K の PCM 音源を独立に再現するための実験。自作の Reed 音�
 python3 -m http.server 8056 --bind 127.0.0.1 --directory docs
 ```
 
-Files は左、Track と編集画面は右。Synth モードの上段は MP2K / GBA Direct Sound / DMG APU / Mixer / Setting、下段は Keyboard / Code。Code モードでは同じ上段タブの先頭に Code、末尾に Keyboard が並ぶ。GBA Direct Sound は MP2K が FIFO A/B に送る符号付き8ビット PCM を2段の波形で表示する。各波形は直近1,024サンプルで、PSG の合成とブラウザーの出力レート変換の前に採取する。DMG APU は Square 1・Square 2・Wave・Noise の4声について、発音元トラック・音名・エンベロープ段階・レベルを表示する。Period は矩形波では Sweep 適用後の周期カウント、Wave では波形周期に対応するカウント。Noise では NR43 とシフトレジスター幅を表示する。Output gain L / R は各声の最大振幅を基準に、音量と左右ルーティングを反映した値。Wave は NR32 の減衰、Square 1 は Sweep オーバーフローによる消音も反映する。現在の音色編集は MP2K 内の PCM・PSG・ADSR・LFO・Voice Group を使う。Setting は PCM Master・共有 Reverb・出力レート・発音枠数、Mixer はブラウザーでの MP2K 出力音量（0〜480%）を扱う。Files の presets/ と MP2K の Preset 欄は同じ音色一覧を使う。カセット内の音色 JSON は presets/、波形は files/。Code は /presets/ 以下を指定でき、従来のパスも使える。PCM・PSG の各タブでは、手弾きにその系統の音色を使う。Code の音色割り当てはそのまま。固定CHではFilesで選んだ音色をそのトラックに割り当て、鍵盤もそこへ送る。AUTOは最初CH1で、直近に発音枠を獲得したトラックへ追従する。キーを離すと、表示中のCHにかかわらず押したときの音がReleaseに入る。CHは論理トラックで、PCM voicesの各枠は同時発音に使われる。Volume・Pan・Bendは表示中のトラックの値。Voice Groupで割り当てと選択したキット・スプリットの内訳を確認できる。カセットには16トラックの音色割り当ても保存する。
+Files は左、Track と編集画面は右。Synth モードの上段は MP2K / GBA Direct Sound / DMG APU / Mixer / Setting、下段は Keyboard / Code。Code モードでは同じ上段タブの先頭に Code、末尾に Keyboard が並ぶ。GBA Direct Sound は MP2K が FIFO A/B に送る符号付き8ビット PCM を2段の波形で表示する。各波形は直近1,024サンプルで、PSG の合成とブラウザーの出力レート変換の前に採取する。波形の縦線はミキサー更新の境界。サンプル数・時間・周波数は選択した出力レートに従う。LFO の Track pitch shift は論理トラックの Key shift、Tune、Bend、LFO の合計を半音で示す。Fixed PCM はこの移調を使わない。DMG APU は Square 1・Square 2・Wave・Noise の4声について、発音元トラック・音名・エンベロープ段階・レベルを表示する。Period は矩形波では Sweep 適用後の周期カウント、Wave では波形周期に対応するカウント。Noise では NR43 とシフトレジスター幅を表示する。Output gain L / R は各声の最大振幅を基準に、音量と左右ルーティングを反映した値。Wave は NR32 の減衰、Square 1 は Sweep オーバーフローによる消音も反映する。現在の音色編集は MP2K 内の PCM・PSG・ADSR・LFO・Voice Group を使う。Setting は PCM Master・共有 Reverb・出力レート・発音枠数、Mixer はブラウザーでの MP2K 出力音量（0〜480%）を扱う。Files の presets/ と MP2K の Preset 欄は同じ音色一覧を使う。カセット内の音色 JSON は presets/、波形は files/。Code は /presets/ 以下を指定でき、従来のパスも使える。PCM・PSG の各タブでは、手弾きにその系統の音色を使う。Code の音色割り当てはそのまま。固定CHではFilesで選んだ音色をそのトラックに割り当て、鍵盤もそこへ送る。AUTOは最初CH1で、直近に発音枠を獲得したトラックへ追従する。キーを離すと、表示中のCHにかかわらず押したときの音がReleaseに入る。CHは論理トラックで、PCM voicesの各枠は同時発音に使われる。Volume・Pan・Bendは表示中のトラックの値。Voice Groupで割り当てと選択したキット・スプリットの内訳を確認できる。カセットには16トラックの音色割り当ても保存する。
 
 Files の **Auto apply** は初期状態でオン。Code とプリセットファイルの編集を自動保存する。オフでも下書きの音色は鍵盤で試せ、コードは Run で実行できる。下書きのあるファイルには `*` が付き、**Save** と **Discard** は選択中のファイル、**Save all** は全ファイルに適用される。コード編集では Cmd+S / Ctrl+S でも保存できる。下書きはブラウザーに保持される。カセットには保存済みのファイルを書き出すので、下書きも含めたいときは先に Save all を押す。
 
@@ -763,6 +763,8 @@ Klonoa の上記ハッシュのイメージで、自作トラックの先頭に�
 今回の先頭音では遅延指定だけを0・1・4と変えても出力は同じだった。この試験では既定テンポのPCMを測定した。PSGの結果は末尾の「PSG のビブラート」に記載した。Synth の LFO タブでは、選択中のトラックの Speed と Depth を変更できる。たとえば Reed の鍵盤を押したまま Speed を16、Depth を8にするとビブラートがかかる。Code からは `pcm.setPitchLfo(CH1, 16, 8)` で同じ設定を使える。Speed 0 は現在の揺れ幅と位相を保持し、Depth 0 は音程への加算と位相をリセットする。Fixed PCM は対象外。トラックごとの設定はカセットに保存する。
 
 参照試験では Synth 本体の `Mp2kInstrument.render` で同じ27条件を再生し、左右FIFOを比較する。
+
+ブラウザー試験では、Key shift −3・Tune 16・Bend 12・Bend range 7 の保持音について、実効移調量と LFO 単独の差が −1.4375 半音になることを確認する。FIFO は 224 サンプル更新での縦線の間隔と、304 サンプル更新に切り替えたときの 18,157 Hz・16.74 ms 表示を検査する。
 
 ### 同じトラックの2音目とピッチLFO
 

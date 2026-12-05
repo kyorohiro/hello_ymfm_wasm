@@ -8,7 +8,7 @@ import {setupSamples,presetKey} from './pcm-files.mjs';
 import {exampleScripts,setupProject} from './pcm-cassette.mjs';
 import {setupSynthMonacoEditor} from '../docs/synth/synth_monaco_editor.js';
 import {mp2kDeclarations} from './pcm-code-types.mjs';
-import {clockHz,frameLength,maxPcmVoices,outputModes,validVoiceLimit} from './instrument.mjs';
+import {clockHz,effectiveTrackShift,frameLength,maxPcmVoices,outputModes,validVoiceLimit} from './instrument.mjs';
 import {compileSong,controlValue,midi,trackControlLimits as trackLimits} from './pcm-song.mjs';
 import {setupWorkspace} from './pcm-workspace.mjs';
 let audioNode,codeEditor;
@@ -186,6 +186,7 @@ for (const [field,title] of Object.entries({volume:'Volume',pan:'Pan',bend:'Bend
   trackSliders.set(field,{slider,value});
 }
 function showControls(track) {
+  if (!audioNode) showLfoState(0,0);
   const {bend,echoLevel,echoFrames}=controls[track];
   showSlider('echo-level',echoLevel);
   showSlider('echo-frames',echoFrames);
@@ -460,12 +461,19 @@ function showApuVoice(i) {
   row.cells[8].textContent=[left,right].map(enabled=>Math.round((enabled ? gain : 0)*100)+'%').join(' / ');
 }
 const fifoCanvases=[el('fifo-a'),el('fifo-b')];
-function drawFifos(pairs,start=0) {
+function drawFifos(pairs,start=0,length=frameLength,remaining=0) {
   fifoCanvases.forEach((canvas,side)=>{
     const ctx=canvas.getContext('2d'),half=canvas.height/2;
     ctx.clearRect(0,0,canvas.width,canvas.height);
     ctx.strokeStyle='#81788c';ctx.beginPath();ctx.moveTo(0,half);ctx.lineTo(canvas.width,half);ctx.stroke();
     if (!pairs) return;
+    const samples=pairs.length/2;
+    ctx.strokeStyle='#645c72';ctx.beginPath();
+    for (let boundary=samples+remaining-length;boundary>=0;boundary-=length) {
+      const x=Math.round(boundary*canvas.width/samples)+0.5;
+      ctx.moveTo(x,0);ctx.lineTo(x,canvas.height);
+    }
+    ctx.stroke();
     ctx.strokeStyle='#b5e0db';ctx.beginPath();
     for (let x=0;x<canvas.width;x++) {
       const first=Math.floor(x*pairs.length/(2*canvas.width));
@@ -539,7 +547,8 @@ function showConflicts(events) {
     if (log.children.length>12) log.lastChild.remove();
   }
 }
-function showLfoState(phase,offset) {
+function showLfoState(phase,offset,effective=effectiveTrackShift(controls[trackIndex()],offset)) {
+  el('lfo-effective').textContent=(effective>0?'+':'')+effective;
   el('lfo-phase').textContent=String(phase);
   el('lfo-offset').textContent=(offset>0?'+':'')+offset;
 }
@@ -575,7 +584,12 @@ for (const [length,{divider}] of outputModes) {
 }
 rateSetting.value=String(frameLength);
 const rateMessage=()=>({type:'rate',length:Number(rateSetting.value)});
-rateSetting.onchange=()=>audioNode?.port.postMessage(rateMessage());
+function showFifoTiming() {
+  const length=Number(rateSetting.value),hz=clockHz/outputModes.get(length).divider;
+  el('fifo-timing').textContent=length+' samples/update · '+(length*1000/hz).toFixed(2)+' ms/update · '+hz.toFixed(0)+' Hz';
+}
+showFifoTiming();
+rateSetting.onchange=()=>{showFifoTiming();audioNode?.port.postMessage(rateMessage());};
 
 function noteName(n) { return names[n%12]+(Math.floor(n/12)-1); }
 function displaySlot(div,voice) {
@@ -643,8 +657,8 @@ async function startAudio() {
         followedTrack=data.track;
         if (selectedTrack<0 && changed) inspectTrack();
       }
-      if (data.type==='lfoState' && monitorLfo && data.track===trackIndex()) showLfoState(data.phase,data.offset);
-      if (data.type==='fifoWave' && captureFifos) drawFifos(data.pairs,data.start);
+      if (data.type==='lfoState' && monitorLfo && data.track===trackIndex()) showLfoState(data.phase,data.offset,data.effective);
+      if (data.type==='fifoWave' && captureFifos) drawFifos(data.pairs,data.start,data.length,data.remaining);
       if (data.type==='playhead') files.showPlayback(data);
     });
     node.port.onmessage=({data})=>{
@@ -1177,7 +1191,7 @@ async function setupCassette() {
     highlightScript();
     codeEditor.setSource(drafts.get(selectedExample));
     lastRunCode=null; updateRunLabel();
-    rateSetting.value=project.rate; voiceSetting.value=project.voices;voiceSetting.onchange();
+    rateSetting.value=project.rate; showFifoTiming(); voiceSetting.value=project.voices;voiceSetting.onchange();
     const stored=project.fretboard;
     Object.assign(board,createFretboardState(),stored && {instrument:stored.instrument,horizontalFretPosition:stored.horizontalFretPosition,stringWindowIndex:stored.stringWindowIndex});
     piano=stored?.piano ?? true;octave=stored?.octave ?? 0;

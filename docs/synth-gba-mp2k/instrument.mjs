@@ -16,6 +16,9 @@ const psgTypes=['square1','square2','wave','noise'];
 function trackPitchOffset(controls,lfo) {
   return controls.keyShift+controls.tune/64+lfo.offset;
 }
+export function effectiveTrackShift(controls,lfoOffset) {
+  return controls.keyShift+controls.tune/64+controls.bend*controls.bendRange/64+lfoOffset;
+}
 function updatePsgPitch(voice,index,controls,offset) {
   if (voice.bend===controls.bend && voice.bendRange===controls.bendRange &&
       voice.pitchOffset===offset && voice.pitchRevision===controls.pitchRevision) return;

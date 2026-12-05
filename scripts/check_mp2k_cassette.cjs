@@ -672,7 +672,8 @@ return "Rest completed at update "+endFrame;`);
     await page.locator('#lfo-speed').fill('16');
     await page.locator('#lfo-depth').fill('8');
     await page.waitForFunction(()=>Number(document.querySelector('#lfo-phase').textContent)>0 &&
-      Number(document.querySelector('#lfo-offset').textContent)!==0);
+      Number(document.querySelector('#lfo-offset').textContent)!==0 &&
+      Number(document.querySelector('#lfo-effective').textContent)===Number(document.querySelector('#lfo-offset').textContent)-3+16/64+12*7/64);
     await page.locator('#lfo-speed').fill('0');
     await page.waitForFunction(()=>Number(document.querySelector('#lfo-speed').value)===0);
     await page.locator('#tracks').getByRole('button',{name:'CH2',exact:true}).click();
@@ -729,6 +730,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.locator('#echo-frames').fill('5');
     await tab('setting');
     await page.locator('#output-rate').selectOption('304');
+    assert.match(await page.locator('#fifo-timing').textContent(),/^304 samples\/update · 16.74 ms\/update · 18157 Hz$/);
     await page.locator('#voice-limit').selectOption('12');
     assert.equal(await page.locator('#voices .voice:not([hidden])').count(),12);
     await page.locator('#pcm-master').fill('9');
@@ -936,6 +938,13 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     assert.ok(await page.locator('#track-panel').isHidden());
     await page.keyboard.down('a');
     await page.waitForFunction(()=>window.fifoPeak>0);
+    await page.waitForFunction(()=>{
+      const canvas=document.querySelector('#fifo-a');
+      const pixels=canvas.getContext('2d').getImageData(0,1,canvas.width,1).data;
+      const grid=[];
+      for (let x=0;x<canvas.width;x++) if (pixels[x*4]===100 && pixels[x*4+3]===255) grid.push(x);
+      return grid.some((x,i)=>i>0 && x-grid[i-1]===112); // 224 native samples at two samples/pixel
+    });
     await page.keyboard.up('a');
     await tab('group');
     assert.match(await page.locator('#assignments button').nth(4).textContent(),/demo-loop-bass.wav/);

@@ -85,7 +85,7 @@
 <section id="lfo-panel" hidden><h2>Pitch LFO</h2>
 <label>Speed <input id="lfo-speed" type="range" min="0" max="127" value="0"> <output for="lfo-speed">0</output></label>
 <label>Depth <input id="lfo-depth" type="range" min="0" max="127" value="0"> <output for="lfo-depth">0</output></label>
-<div class="lfo-readout"><span>Phase <b id="lfo-phase">0</b> / 255</span><span>Pitch offset <b id="lfo-offset">0</b> semitones</span></div></section>
+<div class="lfo-readout"><span>Phase <b id="lfo-phase">0</b> / 255</span><span>LFO offset <b id="lfo-offset">0</b> semitones</span><span title="Key shift + tune + bend + LFO. Fixed-rate PCM ignores pitch.">Track pitch shift <b id="lfo-effective">0</b> semitones</span></div></section>
 <section id="psg-panel" hidden><h2 id="psg-name">PSG</h2><nav id="psg-tabs" role="tablist" aria-label="PSG sound">
 <button id="assign-square" role="tab" aria-controls="psg-editor">Square 1</button><button id="assign-square2" role="tab" aria-controls="psg-editor">Square 2</button><button id="assign-wave" role="tab" aria-controls="psg-editor">Wave</button><button id="assign-noise" role="tab" aria-controls="psg-editor">Noise</button></nav>
 <div id="psg-editor" role="tabpanel"><div id="wave-options" hidden>Next note <button id="wave-stairs">Stairs</button> <button id="wave-triangle">Triangle</button> <small id="wave-help">Drag to draw · ←/→ point · ↑/↓ level</small> <output id="wave-point"></output> <small id="wave-playing" hidden>Dashed: sounding wave</small><div><label>PCM below C4 <select id="split-lower"></select></label> <button id="create-wave-split">Create PCM / Wave split</button></div></div>
@@ -148,8 +148,9 @@
 <section id="dmgapu-panel" aria-label="DMG APU" hidden>
 <table id="apu-voices"><thead><tr><th>Voice</th><th>MP2K track</th><th>Note</th><th>Envelope</th><th>Level</th><th>Period / Noise</th><th>Route</th><th>Sweep</th><th>Output gain L / R</th></tr></thead><tbody></tbody></table></section>
 <section id="direct-panel" aria-label="GBA Direct Sound" hidden>
-<figure><figcaption>FIFO A</figcaption><canvas id="fifo-a" width="512" height="72" aria-label="FIFO A signed 8-bit PCM waveform"></canvas></figure>
-<figure><figcaption>FIFO B</figcaption><canvas id="fifo-b" width="512" height="72" aria-label="FIFO B signed 8-bit PCM waveform"></canvas></figure>
+<p>Signed 8-bit PCM (−128…127) · grid = one mixer update · <span id="fifo-timing"></span></p>
+<figure><figcaption>FIFO A · Right</figcaption><canvas id="fifo-a" width="512" height="72" aria-label="FIFO A signed 8-bit PCM waveform"></canvas></figure>
+<figure><figcaption>FIFO B · Left</figcaption><canvas id="fifo-b" width="512" height="72" aria-label="FIFO B signed 8-bit PCM waveform"></canvas></figure>
 </section>
 <nav id="bottom-tabs" aria-label="Performance"></nav>
 <section id="keyboard-panel"><div class="key-options">

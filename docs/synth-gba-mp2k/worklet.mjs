@@ -2,7 +2,7 @@
 import {NoiseOutput} from './pcm-noise.mjs';
 import {WaveOutput} from './pcm-wave.mjs';
 import {SquareOutput} from './pcm-square.mjs';
-import {Mp2kInstrument,clockHz,reedSource} from './instrument.mjs';
+import {Mp2kInstrument,clockHz,effectiveTrackShift,reedSource} from './instrument.mjs';
 class Mp2kProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
@@ -65,10 +65,12 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       else if (e.type==='monitorLfo') {
         this.monitorLfo=e.enabled;
         this.lastLfoPhase=undefined;
+        this.reportLfo();
       }
       else if (e.type === 'inspectTrack') {
         this.inspectTrack=e.track;
         this.lastLfoPhase=undefined;
+        this.reportLfo();
       }
       else if (e.type === 'inspectWav') {
         this.inspectWav=e.wav;
@@ -80,6 +82,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       else if (e.type === 'rate') {
         const oldDivider=this.chip.mode.divider;
         this.chip.setFrameLength(e.length);
+        if (oldDivider!==this.chip.mode.divider) this.fifoBuffer?.fill(0);
         this.phase=Math.floor(this.phase*this.chip.mode.divider/oldDivider);
       }
       else if (e.type === 'pcmMaster') this.chip.pcmMaster = e.value;
@@ -255,6 +258,8 @@ class Mp2kProcessor extends AudioWorkletProcessor {
     chip.attackOrder=Math.max(chip.attackOrder,old.attackOrder)+1;
     chip.onPcmConflict=this.monitorAllocation ? this.recordConflict : null;
     this.chip=chip;
+    this.fifoBuffer?.fill(0);
+    this.reportLfo();
     this.run=run;
     this.bindPlayers();
     this.seek=null;
@@ -324,6 +329,17 @@ class Mp2kProcessor extends AudioWorkletProcessor {
     this.run=null;
     this.bindPlayers();
   }
+  reportLfo() {
+    if (!this.monitorLfo) return;
+    const track=this.inspectTrack ?? 0;
+    const {phase,offset}=this.chip.pitchLfo[track];
+    const effective=effectiveTrackShift(this.chip.trackControls[track],offset);
+    if (phase===this.lastLfoPhase && offset===this.lastLfoOffset && effective===this.lastLfoEffective) return;
+    this.port.postMessage({type:'lfoState',track,phase,offset,effective});
+    this.lastLfoPhase=phase;
+    this.lastLfoOffset=offset;
+    this.lastLfoEffective=effective;
+  }
   process(_,outputs) {
     const [left,right] = outputs[0];
     if (this.seek) this.advanceSeek();
@@ -345,7 +361,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       }
       if (currentFrame>=this.nextFifoReport) {
         this.nextFifoReport=currentFrame+sampleRate/15;
-        this.port.postMessage({type:'fifoWave',pairs:this.fifoBuffer,start:this.fifoCursor});
+        this.port.postMessage({type:'fifoWave',pairs:this.fifoBuffer,start:this.fifoCursor,length:this.chip.frameLength,remaining:this.chip.remaining});
       }
     }
     let cursor = 0;
@@ -372,15 +388,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       this.reportSlot();
       if (this.sequence?.transport) this.reportTransport();
       this.nextPosition = currentFrame + sampleRate/20;
-      if (this.monitorLfo) {
-        const track=this.inspectTrack ?? 0;
-        const {phase,offset}=this.chip.pitchLfo[track];
-        if (phase!==this.lastLfoPhase || offset!==this.lastLfoOffset) {
-          this.port.postMessage({type:'lfoState',track,phase,offset});
-          this.lastLfoPhase=phase;
-          this.lastLfoOffset=offset;
-        }
-      }
+      this.reportLfo();
       const wav=this.inspectWav;
       let newest;
       if (typeof wav==='string') for (const voice of this.chip.slots) {
