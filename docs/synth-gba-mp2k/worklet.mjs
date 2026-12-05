@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {NoiseOutput} from './pcm-noise.mjs';
 import {WaveOutput} from './pcm-wave.mjs';
 import {SquareOutput} from './pcm-square.mjs';
 import {Mp2kInstrument,clockHz} from './instrument.mjs';
@@ -6,7 +7,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
     this.chip = new Mp2kInstrument({trackPresetsOnly:true});
-    this.psg=[new SquareOutput(),new SquareOutput(),new WaveOutput()].map(output=>({output,states:[]}));
+    this.psg=[new SquareOutput(),new SquareOutput(),new WaveOutput(),new NoiseOutput()].map(output=>({output,states:[]}));
     this.phase = 0;
     this.a = new Int8Array(0);
     this.b = new Int8Array(0);
@@ -89,7 +90,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       this.b = new Int8Array(count);
     }
     for (const channel of this.psg) channel.states.length=count;
-    this.chip.render(this.a.subarray(0,count),this.b.subarray(0,count),this.psg[0].states,this.psg[1].states,this.psg[2].states);
+    this.chip.render(this.a.subarray(0,count),this.b.subarray(0,count),this.psg[0].states,this.psg[1].states,this.psg[2].states,this.psg[3].states);
     let cursor = 0;
     for (let i=0;i<left.length;i++) {
       this.phase += clockHz;
@@ -138,7 +139,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
             channel.duty===voice?.duty && channel.sweepMuted===sweepMuted) continue;
         Object.assign(channel,{voice,stage,level,duty:voice?.duty,sweepMuted});
         this.port.postMessage({type:'squareState',square:i+1,state:voice && {
-          track:voice.track,key:voice.key,duty:voice.duty,points:voice.points,stage,level,sweepMuted}});
+          track:voice.track,key:voice.key,nr43:voice.nr43,duty:voice.duty,points:voice.points,stage,level,sweepMuted}});
       }
       const state = this.chip.slots.map(v => v ? [v.key,v.channel.envelope.stage,v.track,v.sample?.wav || 'Reed'] : null);
       const signature = JSON.stringify(state);

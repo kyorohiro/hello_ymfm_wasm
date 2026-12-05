@@ -10,6 +10,7 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
   const defaults={scripts:Object.fromEntries(factoryScripts),example:'bass',selected:'',rate:'224',voices:'8',keyboard:'60'};
   function validate(session) {
     // Version 1 cassettes made before the loop-bass example omit this script.
+    if (session?.scripts && !Object.hasOwn(session.scripts,'noise')) session.scripts.noise=factoryScripts.get('noise');
     if (session?.scripts && !Object.hasOwn(session.scripts,'loop-bass'))
       session.scripts['loop-bass']=factoryScripts.get('loop-bass');
     if (!session || !factoryScripts.has(session.example) || typeof session.selected!=='string' ||
@@ -21,6 +22,8 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
       throw Error('Invalid MP2K pitch LFO settings');
     if (session.assignments!==undefined && (!Array.isArray(session.assignments) || session.assignments.length!==16 ||
         session.assignments.some(item=>item!==null && (typeof item?.path!=='string' ||
+          (item.noiseWidth!==undefined && (![7,15].includes(item.noiseWidth)||item.wave!==undefined||item.squareDuty!==undefined)) ||
+          (item.noiseAdsr!==undefined && !validSquareAdsr(item.noiseAdsr)) ||
           (item.waveAdsr!==undefined && !validSquareAdsr(item.waveAdsr)) ||
           (item.wave!==undefined && (!validWave(item.wave) || item.squareDuty!==undefined)) ||
           (item.square!==undefined && ![1,2].includes(item.square)) ||

@@ -63,34 +63,45 @@ export class SquareEnvelope {
   }
 }
 
-// Integrate the rectangular wave over each host sample's phase interval.
-export class SquareOutput {
-  phase=0;
+// PSG hardware amplitude timer shared by the square and noise channels.
+export class PsgAmplitude {
   envelopeClock=0;
-  sweepPhase=0.25;
   level=0;
+  updateAmplitude(voice,rate) {
+    this.envelopeClock+=64;
+    const tick=this.envelopeClock>=rate;
+    if (tick) this.envelopeClock-=rate;
+    if (!voice) {this.voice=null;this.level=0;return false;}
+    const reg=voice.register ?? voice.env?.register ?? 0xf8;
+    const trigger=!this.voice || voice.id!==this.voice.id || reg!==this.register;
+    if (trigger) {this.register=reg;this.level=reg>>4;this.timer=1;}
+    this.voice=voice;
+    if (tick && (reg&7) && --this.timer===0) {
+      this.timer=reg&7;
+      this.level=Math.max(0,Math.min(15,this.level+((reg&8)?1:-1)));
+    }
+    return trigger;
+  }
+}
+
+// Integrate the rectangular wave over each host sample's phase interval.
+export class SquareOutput extends PsgAmplitude {
+  phase=0;
+  sweepPhase=0.25;
   next(voice,rate) {
     this.sweepPhase+=128/rate;
     const sweepTick=this.sweepPhase>=1;
     if (sweepTick) this.sweepPhase-=1;
-    this.envelopeClock+=64;
-    const tick=this.envelopeClock>=rate;
-    if (tick) this.envelopeClock-=rate;
-    if (!voice) {this.voice=null;this.level=0;return 0;}
-    const reg=voice.register ?? voice.env?.register ?? 0xf8;
+    const trigger=this.updateAmplitude(voice,rate);
+    if (!voice) return 0;
     const sweep=voice.sweep ?? 0;
-    if (voice.id!==this.voice?.id || !this.voice || reg!==this.register) {
-      this.phase=0;this.register=reg;this.level=reg>>4;this.timer=1;
+    if (trigger) {
+      this.phase=0;
       this.frequency=2048-Math.round(131072/voice.hz);
       this.sweepTimer=sweep>>4;
       this.sweepMuted=false;
       if ((sweep>>4) && (sweep&7) && !(sweep&8))
         this.sweepMuted=this.frequency+(this.frequency>>(sweep&7))>2047;
-    }
-    this.voice=voice;
-    if (tick && (reg&7) && --this.timer===0) {
-      this.timer=reg&7;
-      this.level=Math.max(0,Math.min(15,this.level+((reg&8)?1:-1)));
     }
     if (sweepTick && !this.sweepMuted && (sweep>>4) && (sweep&7) && --this.sweepTimer===0) {
       this.sweepTimer=sweep>>4;

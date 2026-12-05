@@ -37,6 +37,15 @@ static void record_square_output(float sample,unsigned rate,int level,int freque
     last_level2=level2;
     position++;
 }
+static void record_noise(int active,int level,int bit) {
+    static int old_level=-1,old_sign;
+    if (trace_square!=4) return;
+    if (!active) level=0;
+    int sign=level ? (bit?1:-1) : 0;
+    if (level!=old_level) printf("%u,E,0,%d\n",position-1,level);
+    if (sign!=old_sign) printf("%u,B,0,%d\n",position-1,sign);
+    old_level=level; old_sign=sign;
+}
 static void record_wave_sample(int active,int value,int output) {
     static int last=-2,last_output=99;
     if (trace_square!=3) return;
@@ -55,6 +64,8 @@ static void record_wave_sample(int active,int value,int output) {
     last=value;
 }
 static void record_square(uint64_t clock,uint32_t addr,uint8_t data) {
+    if (trace_square==4 && addr>=0x04000078 && addr<=0x0400007d)
+        printf("%llu,D,%u,%u\n",(unsigned long long)clock,addr-0x04000000,data);
     if (trace_square==3 && addr==0x04000073)
         printf("%llu,L,%u,%u,%u\n",(unsigned long long)clock,wave_lookup,wave_value,data);
     if (scan_wave) return;
@@ -277,7 +288,7 @@ int main(int argc, char **argv) {
     if (!rom) return 2;
     size_t size = fread(rom, 1, capacity, stdin);
     if (ferror(stdin) || fgetc(stdin) != EOF || !gsf_open(rom, size)) return 2;
-    trace_square=argc==3 ? (strcmp(argv[2],"wave")==0 ? 3 : strcmp(argv[2],"square2")==0 ? 2 : strcmp(argv[2],"square1")==0) : 0;
+    trace_square=argc==3 ? (strcmp(argv[2],"noise")==0 ? 4 : strcmp(argv[2],"wave")==0 ? 3 : strcmp(argv[2],"square2")==0 ? 2 : strcmp(argv[2],"square1")==0) : 0;
     scan_wave=argc==3 && strcmp(argv[2],"scan-wave")==0;
     if (scan_wave) trace_square=3;
     scan_song=argc==3 && strcmp(argv[2],"scan-song")==0;

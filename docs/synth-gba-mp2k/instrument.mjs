@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {noiseRegister} from './pcm-noise.mjs';
 import {waveAdsr} from './pcm-wave.mjs';
 import {squareFrequency,SquareEnvelope} from './pcm-square.mjs';
 import {defaultAdsr} from './pcm-envelope.mjs';
@@ -10,6 +11,7 @@ import {PcmReverb} from './pcm-reverb.mjs';
 export const frameLength = 224;
 export const clockHz = 16777216;
 export const fifoDivider = 1254;
+const psgTypes=['square1','square2','wave','noise'];
 const outputModes = new Map([
   [176,{divider:1596,coefficient:798,shortDelay:1408,longDelay:1584}],
   [224,{divider:fifoDivider,coefficient:627,shortDelay:1344,longDelay:1568}],
@@ -33,7 +35,7 @@ export class Mp2kInstrument {
     this.slots = Array(8).fill(null);
     this.events = [];
     this.attackOrder = 0;
-    this.psgVoices=[null,null,null];
+    this.psgVoices=[null,null,null,null];
     this.squareFrame=0;
     this.pitchLfo=Array.from({length:16},()=>({speed:0,depth:0,phase:0,offset:0,running:false}));
     this.remaining = 0;
@@ -110,12 +112,12 @@ export class Mp2kInstrument {
     let changedSquares=0;
     for (const e of this.events) {
       if (e.on) {
-        if (e.sample?.type==='square1' || e.sample?.type==='square2' || e.sample?.type==='wave') {
-          const index=e.sample.type==='wave' ? 2 : e.sample.type==='square1' ? 0 : 1;
-          const held=this.psgVoices[index];
+        const indexPsg=psgTypes.indexOf(e.sample?.type);
+        if (indexPsg>=0) {
+          const held=this.psgVoices[indexPsg];
           if (held && held.env.stage!=='release' && (held.priority>e.priority || (held.priority===e.priority && held.track<e.track))) continue;
-          this.psgVoices[index]={...e,hz:squareFrequency(e.key)/(index===2?2:1),points:e.sample.points,sweep:index===0 ? e.sample.sweep ?? 0 : 0,duty:e.sample.duty,env:new SquareEnvelope(e.sample.adsr ?? (index===2 ? waveAdsr : undefined))};
-          changedSquares|=1<<index;
+          this.psgVoices[indexPsg]={...e,nr43:indexPsg===3 ? noiseRegister(e.key,e.sample.width) : undefined,hz:squareFrequency(e.key)/(indexPsg===2?2:1),points:e.sample.points,sweep:indexPsg===0 ? e.sample.sweep ?? 0 : 0,duty:e.sample.duty,env:new SquareEnvelope(e.sample.adsr ?? (indexPsg===2 ? waveAdsr : undefined))};
+          changedSquares|=1<<indexPsg;
           this.lastTrack=e.track;
           this.attackOrder++;
           continue;
@@ -205,7 +207,7 @@ export class Mp2kInstrument {
     }
   }
   // A is right, B is left for this configuration.
-  render(a,b,squareStates,square2States,waveStates) {
+  render(a,b,squareStates,square2States,waveStates,noiseStates) {
     if (a.length !== b.length) throw new RangeError('Expected equal FIFO lengths');
     a.fill(0);
     b.fill(0);
@@ -217,12 +219,12 @@ export class Mp2kInstrument {
         this.remaining = this.frameLength;
       }
       const count = Math.min(this.remaining,a.length-start);
-      for (let index=0;index<3;index++) {
-        const states=index===0 ? squareStates : index===1 ? square2States : waveStates;
+      for (let index=0;index<4;index++) {
+        const states=index===0 ? squareStates : index===1 ? square2States : index===2 ? waveStates : noiseStates;
         if (!states) continue;
         const v=this.psgVoices[index];
         if (v && (v.output?.register!==v.env.register || v.output?.duty!==v.duty || (index===2 && v.output.waveLevel!==v.env.level)))
-          v.output={id:v.id,waveLevel:index===2 ? v.env.level : undefined,points:v.points,sweep:v.sweep,hz:v.hz,duty:v.duty,track:v.track,velocity:v.velocity,register:v.env.register};
+          v.output={id:v.id,nr43:v.nr43,waveLevel:index===2 ? v.env.level : undefined,points:v.points,sweep:v.sweep,hz:v.hz,duty:v.duty,track:v.track,velocity:v.velocity,register:v.env.register};
         states.fill(v?.output,start,start+count);
       }
       const right = this.voiceA.subarray(0,count);

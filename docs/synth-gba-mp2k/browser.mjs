@@ -42,8 +42,8 @@ function sendPreset(track) {
   const item=assignments[track];
   if (!audioNode) return;
   const path=item?.path;
-  const sample=item?.wave ? {type:"wave",points:item.wave,adsr:item.waveAdsr ?? waveAdsr} : item?.squareDuty!==undefined ? {type:"square"+(item.square ?? 1),duty:item.squareDuty,sweep:item.squareSweep ?? 0,adsr:item.squareAdsr ?? squareAdsr} : path ? files.resolvePreset(/\.wav$/i.test(path) ? path+'.json' : path) : files.reedPreset();
-  if (sample && !item?.wave && item?.squareDuty===undefined && item?.release!==undefined) sample.adsr={...sample.adsr,release:item.release};
+  const sample=item?.noiseWidth ? {type:"noise",width:item.noiseWidth,adsr:item.noiseAdsr ?? squareAdsr} : item?.wave ? {type:"wave",points:item.wave,adsr:item.waveAdsr ?? waveAdsr} : item?.squareDuty!==undefined ? {type:"square"+(item.square ?? 1),duty:item.squareDuty,sweep:item.squareSweep ?? 0,adsr:item.squareAdsr ?? squareAdsr} : path ? files.resolvePreset(/\.wav$/i.test(path) ? path+'.json' : path) : files.reedPreset();
+  if (sample && !item?.noiseWidth && !item?.wave && item?.squareDuty===undefined && item?.release!==undefined) sample.adsr={...sample.adsr,release:item.release};
   if (sample && item?.playbackRate) sample.playbackRate=item.playbackRate;
   audioNode.port.postMessage({type:'trackSample',track,sample});
 }
@@ -71,11 +71,20 @@ function setSquare(track,duty=2,live=false,adsr=assignments[track]?.squareAdsr ?
     throw RangeError('Expected CH1–CH16 and duty 0–3');
   if (!Number.isInteger(sweep)||sweep<0||sweep>127) throw RangeError("Expected Square 1 sweep byte 0–127");
   if (!validSquareAdsr(adsr)) throw RangeError('Expected PSG attack, decay, release 0–7 and sustain 0–15');
-  assignments[track]={...assignments[track],wave:undefined,square,squareSweep:sweep,squareAdsr:{...adsr},path:assignments[track]?.path ?? '',squareDuty:duty};
+  assignments[track]={...assignments[track],noiseWidth:undefined,noiseAdsr:undefined,wave:undefined,square,squareSweep:sweep,squareAdsr:{...adsr},path:assignments[track]?.path ?? '',squareDuty:duty};
   sendPreset(track);
   if (live) audioNode?.port.postMessage({type:'squareDuty',square,track,duty});
   showTrack();
 }
+function setNoise(track,width=15,adsr=assignments[track]?.noiseAdsr ?? squareAdsr) {
+  if (!Number.isInteger(track)||track<0||track>15||![7,15].includes(width)||!validSquareAdsr(adsr))
+    throw RangeError('Expected CH1–CH16, noise width 7 or 15, and PSG ADSR');
+  assignments[track]={path:assignments[track]?.path ?? '',noiseWidth:width,noiseAdsr:{...adsr}};
+  sendPreset(track);
+  showTrack();
+}
+el('assign-noise').onclick=el('group-noise').onclick=()=>setNoise(trackIndex());
+for (const width of [7,15]) el('noise-'+width).onclick=()=>setNoise(trackIndex(),width);
 function setWave(track,shape='stairs',adsr=assignments[track]?.waveAdsr ?? waveAdsr) {
   if (!validSquareAdsr(adsr)) throw RangeError('Expected Wave attack, decay, release 0–7 and sustain 0–15');
   const points=typeof shape==='string' ? waveShapes[shape] : shape;
@@ -109,12 +118,13 @@ function editSweep(field) {
 }
 el('sweep-direction').onclick=()=>editSweep('direction');
 for (const field of ['period','shift']) el('sweep-'+field).oninput=()=>editSweep(field);
-const squareStates=[null,null,null];
+const squareStates=[null,null,null,null];
 function showSquareEnvelope(track) {
   const wave=assignments[track]?.wave;
-  const squarePlaying=squareStates[wave ? 2 : (assignments[track]?.square ?? 1)-1];
+  const noise=assignments[track]?.noiseWidth;
+  const squarePlaying=squareStates[noise ? 3 : wave ? 2 : (assignments[track]?.square ?? 1)-1];
   el('square-state').textContent=squarePlaying
-    ? 'CH'+(squarePlaying.track+1)+' · '+noteName(squarePlaying.key)+(wave?' · Wave':' · '+(pulseWidths[squarePlaying.duty]*100)+'%')+(squarePlaying.sweepMuted?' · Sweep overflow':'')
+    ? 'CH'+(squarePlaying.track+1)+' · '+noteName(squarePlaying.key)+(noise?' · NR43 0x'+squarePlaying.nr43.toString(16).toUpperCase().padStart(2,'0'):wave?' · Wave':' · '+(pulseWidths[squarePlaying.duty]*100)+'%')+(squarePlaying.sweepMuted?' · Sweep overflow':'')
     : 'Idle';
   if (wave) {
     const canvas=el('square-wave'),ctx=canvas.getContext('2d');
@@ -137,6 +147,12 @@ for (const [field,max] of Object.entries(squareLimits)) {
   slider.type='range';slider.min=0;slider.max=max;slider.id='sq-'+field;slider.setAttribute('aria-label','Square '+field);
   slider.oninput=()=>{
     const track=trackIndex(),item=assignments[track];
+    if (item?.noiseWidth) {
+      const adsr={...(item.noiseAdsr ?? squareAdsr),[field]:slider.valueAsNumber};
+      setNoise(track,item.noiseWidth,adsr);
+      audioNode?.port.postMessage({type:'squareAdsr',square:4,track,adsr});
+      return;
+    }
     if (item?.wave) {
       const adsr={...(item.waveAdsr ?? waveAdsr),[field]:slider.valueAsNumber};
       setWave(track,item.wave,adsr);
@@ -153,6 +169,7 @@ for (const [field,max] of Object.entries(squareLimits)) {
 function showTrack() {
   const track=trackIndex();
   showControls(track);
+  const noise=assignments[track]?.noiseWidth;
   const duty=assignments[track]?.squareDuty;
   const sweep=assignments[track]?.squareSweep ?? 0;
   el('sweep-direction').textContent=(sweep&8) ? 'Down' : 'Up';
@@ -166,28 +183,32 @@ function showTrack() {
   showSquareEnvelope(track);
   for (const field of Object.keys(squareLimits)) {
     const slider=el('sq-'+field);
-    slider.value=slider.nextElementSibling.value=(assignments[track]?.wave ? assignments[track].waveAdsr ?? waveAdsr : assignments[track]?.squareAdsr ?? squareAdsr)[field];
-    slider.setAttribute('aria-label',(assignments[track]?.wave ? 'Wave ' : 'Square ')+field);
+    slider.value=slider.nextElementSibling.value=(noise ? assignments[track].noiseAdsr ?? squareAdsr : assignments[track]?.wave ? assignments[track].waveAdsr ?? waveAdsr : assignments[track]?.squareAdsr ?? squareAdsr)[field];
+    slider.setAttribute('aria-label',(noise ? 'Noise ' : assignments[track]?.wave ? 'Wave ' : 'Square ')+field);
   }
   const wave=assignments[track]?.wave;
   el('body-pane').classList.toggle('wave-track',!!wave);
-  el('body-pane').classList.toggle('square-track',!!wave || duty!==undefined);
+  el('body-pane').classList.toggle('square-track',!!noise || !!wave || duty!==undefined);
   const square=assignments[track]?.square ?? 1;
-  const name=wave?'Wave':'Square '+square;
-  el('psg-name').textContent=!wave && duty===undefined ? 'PSG' : name;
+  const name=noise?'Noise':wave?'Wave':'Square '+square;
+  el('psg-name').textContent=!noise && !wave && duty===undefined ? 'PSG' : name;
   el('env-name').textContent=name;
   el('square-sweep').hidden=duty===undefined || square!==1;
-  el('sample-name').textContent=wave || duty!==undefined ? name : (assignments[track]?.path || 'Reed');
+  el('sample-name').textContent=noise || wave || duty!==undefined ? name : (assignments[track]?.path || 'Reed');
   for (const n of [1,2]) {
     const suffix=n===1 ? '' : '2';
     el('assign-square'+suffix).disabled=el('group-square'+suffix).disabled=duty!==undefined && square===n;
   }
-  el('group-pcm').disabled=!wave && duty===undefined;
+  el('assign-noise').disabled=el('group-noise').disabled=!!noise;
+  el('noise-options').hidden=!noise;
+  for (const width of [7,15]) el('noise-'+width).setAttribute('aria-pressed',noise===width);
+  el('square-wave').hidden=!!noise;
+  el('group-pcm').disabled=!noise && !wave && duty===undefined;
   el('assign-wave').disabled=el('group-wave').disabled=!!wave;
   el('wave-options').hidden=!wave;
   for (const [shape,points] of Object.entries(waveShapes))
     el('wave-'+shape).setAttribute('aria-pressed',!!wave && points.every((v,i)=>v===wave[i]));
-  el('square-duty').hidden=!!wave;
+  el('square-duty').hidden=!!noise || !!wave;
   const canvas=el('square-wave'),ctx=canvas.getContext('2d');
   if (!wave) ctx.clearRect(0,0,canvas.width,canvas.height);
   [...el('square-duty').children].forEach((button,i)=>{
@@ -205,7 +226,7 @@ function showTrack() {
   }
   el('track-name').textContent='CH'+(track+1);
   for (const [i,b] of [...el('tracks').children].entries()) b.setAttribute('aria-pressed',i-1===selectedTrack);
-  for (const [i,b] of [...el('assignments').children].entries()) b.textContent='CH'+(i+1)+' · '+(assignments[i]?.wave ? 'Wave' : assignments[i]?.squareDuty!==undefined ? 'Square '+(assignments[i].square ?? 1) : assignments[i]?.path || 'Reed');
+  for (const [i,b] of [...el('assignments').children].entries()) b.textContent='CH'+(i+1)+' · '+(assignments[i]?.noiseWidth ? 'Noise' : assignments[i]?.wave ? 'Wave' : assignments[i]?.squareDuty!==undefined ? 'Square '+(assignments[i].square ?? 1) : assignments[i]?.path || 'Reed');
 }
 function inspectTrack() {
   const track=trackIndex(),path=assignments[track]?.path ?? '';
@@ -318,7 +339,7 @@ function client(node,audition=false) {
       node.port.postMessage({type:'trackControl',track,control:'pseudoEcho',value:{level,frames}});
     },
     setPitchLfo,
-    setWave,
+    setNoise,setWave,
     setSquare1:(track,duty=2,adsr,sweep)=>setSquare(track,duty,false,adsr,sweep,1),
     setSquare2:(track,duty=2,adsr)=>setSquare(track,duty,false,adsr,0,2),
     setVolume(track,value) {setControl(track,'volume',value);},
@@ -458,7 +479,7 @@ function stop() {
 }
 const example=el('example');
 let selectedExample=example.value;
-const drafts=new Map([['loop-bass',el('loop-bass-code').content.textContent.trim()],['boundary',el('boundary-code').content.textContent.trim()],['playback',el('playback-code').content.textContent.trim()],['tail',el('tail-code').content.textContent.trim()],['reverb',el('reverb-code').content.textContent.trim()],['voices',el('voices-code').content.textContent.trim()],['kit',el('kit-code').content.textContent.trim()],['split',el('split-code').content.textContent.trim()]]);
+const drafts=new Map([['noise',el('noise-code').content.textContent.trim()],['loop-bass',el('loop-bass-code').content.textContent.trim()],['boundary',el('boundary-code').content.textContent.trim()],['playback',el('playback-code').content.textContent.trim()],['tail',el('tail-code').content.textContent.trim()],['reverb',el('reverb-code').content.textContent.trim()],['voices',el('voices-code').content.textContent.trim()],['kit',el('kit-code').content.textContent.trim()],['split',el('split-code').content.textContent.trim()]]);
 example.onchange=()=>{
   if (session) stop();
   drafts.set(selectedExample,el('code').value);
@@ -477,6 +498,7 @@ el('run').onclick=async()=>{
     const node=await startAudio(); check();
     const chip=run.chip=client(node);
     const api={scheduleNotes(events){check();return chip.scheduleNotes(events);},setVoiceLimit(count){check();if(count!==4 && count!==8) throw Error('Expected 4 or 8 voices');voiceSetting.value=String(count);voiceSetting.onchange();},setPseudoEcho(...args){check();chip.setPseudoEcho(...args);},setReverb(...args){check();chip.setReverb(...args);},setBendRange(...args){check();chip.setBendRange(...args);},setPitchBend(...args){check();chip.setPitchBend(...args);},setVolume(...args){check();chip.setVolume(...args);},setPan(...args){check();chip.setPan(...args);},setPreset(...args){check();chip.setPreset(...args);},noteOn(...args){check();return chip.noteOn(...args);},noteOff(...args){check();chip.noteOff(...args);}};
+    for (const method of ['setSquare1','setSquare2','setWave','setNoise']) api[method]=(...args)=>{check();return chip[method](...args);};
     const get=async name=>{check();if(name!=='mp2k')throw Error('Expected mp2k');return api;};
     const sleep=async seconds=>{await new Promise(resolve=>setTimeout(resolve,seconds*1000));check();};
     const AsyncFunction=Object.getPrototypeOf(async()=>{}).constructor;
