@@ -313,7 +313,55 @@ function inspectTrack() {
   showTrack();
 }
 function chooseTrack(track) {selectedTrack=track;inspectTrack();}
-const keyboardFamily=setupWorkspace(chooseTrack);
+const apuRows=['Square 1','Square 2','Wave','Noise'].map(name=>{
+  const row=el('apu-voices').tBodies[0].insertRow();
+  row.insertCell().textContent=name;
+  for (let i=0;i<4;i++) row.insertCell();
+  return row;
+});
+function showApuVoice(i) {
+  const state=squareStates[i],row=apuRows[i];
+  row.toggleAttribute('data-active',!!state);
+  row.cells[1].textContent=state ? 'CH'+(state.track+1) : '—';
+  row.cells[2].textContent=state ? noteName(state.key) : '—';
+  row.cells[3].textContent=state?.stage ?? 'Idle';
+  row.cells[4].textContent=String(state?.level ?? 0);
+}
+const fifoCanvases=[el('fifo-a'),el('fifo-b')];
+function drawFifos(pairs,start=0) {
+  fifoCanvases.forEach((canvas,side)=>{
+    const ctx=canvas.getContext('2d'),half=canvas.height/2;
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.strokeStyle='#81788c';ctx.beginPath();ctx.moveTo(0,half);ctx.lineTo(canvas.width,half);ctx.stroke();
+    if (!pairs) return;
+    ctx.strokeStyle='#b5e0db';ctx.beginPath();
+    for (let x=0;x<canvas.width;x++) {
+      const first=Math.floor(x*pairs.length/(2*canvas.width));
+      const end=Math.floor((x+1)*pairs.length/(2*canvas.width));
+      let low=127,high=-128;
+      for (let i=first;i<end;i++) {
+        const value=pairs[(start+2*i+side)%pairs.length];
+        low=Math.min(low,value);high=Math.max(high,value);
+      }
+      ctx.lineTo(x,half-high*half/128);ctx.lineTo(x,half-low*half/128);
+    }
+    ctx.stroke();
+  });
+}
+let captureFifos=false;
+function monitorPanel() {
+  const enabled=!el('direct-panel').hidden && !document.hidden;
+  if (captureFifos!==enabled) {
+    captureFifos=enabled;
+    audioNode?.port.postMessage({type:'monitorFifos',enabled});
+    if (enabled) drawFifos();
+  }
+  if (!el('dmgapu-panel').hidden) apuRows.forEach((_,i)=>showApuVoice(i));
+}
+apuRows.forEach((_,i)=>showApuVoice(i));
+drawFifos();
+const keyboardFamily=setupWorkspace(chooseTrack,monitorPanel);
+document.addEventListener('visibilitychange',monitorPanel);
 for (let i=0;i<16;i++) {
   const b=document.createElement('button');b.onclick=()=>chooseTrack(i);el('assignments').append(b);
 }
@@ -369,12 +417,14 @@ async function startAudio() {
       if (node!==audioNode) return;
       if (data.type==='squareState') {
         squareStates[data.square-1]=data.state;showSquareEnvelope(trackIndex());
+        if (!el('dmgapu-panel').hidden) showApuVoice(data.square-1);
       }
       if (data.type==='followTrack') {
         const changed=followedTrack!==data.track;
         followedTrack=data.track;
         if (selectedTrack<0 && changed) inspectTrack();
       }
+      if (data.type==='fifoWave' && captureFifos) drawFifos(data.pairs,data.start);
       if (data.type==='playhead') files.showPlayback(data);
     });
     node.port.onmessage = ({data}) => Array.isArray(data) && data.forEach((voice,i)=>{
@@ -384,6 +434,7 @@ async function startAudio() {
       indicators[i].dataset.stage=voice?.[1] ?? 'idle';
     });
     audioNode=node;
+    if (captureFifos) node.port.postMessage({type:'monitorFifos',enabled:true});
     assignments.forEach((item,i)=>{
       if (item?.squareDuty!==undefined || item?.wave || item?.noiseWidth) {
         const pcm=item.path && /\.wav$/i.test(item.path) ? files.resolvePreset(item.path+'.json') : files.reedPreset();
@@ -727,7 +778,7 @@ async function setupCassette() {
     el('mix-volume').value=project.mixVolume ?? 100;el('mix-volume').oninput();
     el('key-base').value=project.keyboard;el('key-base').onchange();
     el('allocation-result').textContent='';
-    squareStates.fill(null);showSquareEnvelope(trackIndex());el('square-state').textContent='Idle';
+    squareStates.fill(null);apuRows.forEach((_,i)=>showApuVoice(i));drawFifos();showSquareEnvelope(trackIndex());el('square-state').textContent='Idle';
   }
   await setupProject(files,factoryScripts,snapshot,apply);
   if (!files.session()) {

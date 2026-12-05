@@ -53,6 +53,7 @@ async function main() {
             if (data.overlappingThird) window.heardOverlap=true;
             if (data.pcmVoices) {window.ch1Bend=data.ch1Bend;window.pcmVoices=data.pcmVoices;window.voiceReports=(window.voiceReports ?? 0)+1;}
             if ('squarePeak' in data) window.squarePeak=data.squarePeak;
+            if (data.type==='fifoWave') window.fifoPeak=Math.max(...data.pairs);
             if (data.capture) data.capture.forEach((samples,i)=>target[i].push(...samples));
           });
         }
@@ -117,7 +118,7 @@ async function main() {
     assert.equal(await editor.inputValue(),originalScript);
     assert.ok(await autoApply.isChecked());
     console.log('Auto apply, separate script and preset drafts, discard, reload and manual save pass.');
-    assert.deepEqual(await page.locator('#top-tabs button').allTextContents(),['MP2K','DMGAPU','Setting','Mixer']);
+    assert.deepEqual(await page.locator('#top-tabs button').allTextContents(),['MP2K','GBA Direct Sound','DMG APU','Mixer','Setting']);
     assert.deepEqual(await page.locator('#bottom-tabs button').allTextContents(),['Keyboard','Code']);
     await tab('dmgapu');
     assert.ok(await page.locator('#dmgapu-panel').isVisible());
@@ -368,9 +369,13 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
       document.querySelector('#sample-name').textContent==='demo-bell.wav');
     assert.match(await page.locator('#track-controls').textContent(),/Pan 17/);
     await page.locator('#code-mode').click();
-    assert.deepEqual(await page.locator('#top-tabs button').allTextContents(),['Code','MP2K','DMGAPU','PCM','Mixer','Setting','Keyboard']);
+    assert.deepEqual(await page.locator('#top-tabs button').allTextContents(),['Code','MP2K','GBA Direct Sound','DMG APU','Mixer','Setting','Keyboard']);
     await tab('direct');
     assert.ok(await page.locator('#direct-panel').isVisible());
+    assert.ok(await page.locator('#track-panel').isHidden());
+    await page.keyboard.down('a');
+    await page.waitForFunction(()=>window.fifoPeak>0);
+    await page.keyboard.up('a');
     await tab('group');
     assert.match(await page.locator('#assignments button').nth(4).textContent(),/demo-loop-bass.wav/);
     await page.locator('#group-psg').click();
@@ -382,6 +387,8 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await tab('psg');
     await page.keyboard.down('a');
     await page.waitForFunction(()=>window.squarePeak>0);
+    await tab('dmgapu');
+    await page.waitForFunction(()=>document.querySelector('#apu-voices tbody tr[data-active]'));
     await tab('adsr');
     await page.waitForFunction(()=>document.querySelector('#square-env-state').textContent==='sustain · 4/15');
     await page.locator('#sq-sustain').fill('8');

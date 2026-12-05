@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
-export function setupWorkspace(chooseTrack) {
+export function setupWorkspace(chooseTrack,onPanel) {
   const el=id=>document.getElementById(id);
-  const names={mp2k:'MP2K',dmgapu:'DMGAPU',direct:'PCM',setting:'Setting',mixer:'Mixer',pcm:'PCM',psg:'PSG',adsr:'ADSR',lfo:'LFO',group:'Voice Group',keyboard:'Keyboard',code:'Code'};
+  const names={mp2k:'MP2K',dmgapu:'DMG APU',direct:'GBA Direct Sound',setting:'Setting',mixer:'Mixer',pcm:'PCM',psg:'PSG',adsr:'ADSR',lfo:'LFO',group:'Voice Group',keyboard:'Keyboard',code:'Code'};
   let codeMode=false,editor='mp2k',instrument='pcm',performance='keyboard',single='code';
   function tabBar(bar,ids,selected,change) {
     bar.replaceChildren();
@@ -16,7 +16,7 @@ export function setupWorkspace(chooseTrack) {
     el('synth-mode').setAttribute('aria-pressed',!codeMode);
     el('code-mode').setAttribute('aria-pressed',codeMode);
     const editing=codeMode ? single : editor;
-    el('track-panel').hidden=['dmgapu','setting','mixer'].includes(editing);
+    el('track-panel').hidden=['direct','dmgapu','setting','mixer'].includes(editing);
     el('synth-preset-field').hidden=editing!=='mp2k';
     const children=['pcm','psg','adsr','lfo','group'];
     el('mp2k-tabs').hidden=editing!=='mp2k';
@@ -26,11 +26,12 @@ export function setupWorkspace(chooseTrack) {
       el(id+'-panel').hidden=id!==editing && (codeMode || id!==performance);
     }
     el('bottom-tabs').hidden=codeMode;
-    if (codeMode) tabBar(el('top-tabs'),['code','mp2k','dmgapu','direct','mixer','setting','keyboard'],single,id=>single=id);
+    if (codeMode) tabBar(el('top-tabs'),['code','mp2k','direct','dmgapu','mixer','setting','keyboard'],single,id=>single=id);
     else {
-      tabBar(el('top-tabs'),['mp2k','dmgapu','setting','mixer'],editor,id=>editor=id);
+      tabBar(el('top-tabs'),['mp2k','direct','dmgapu','mixer','setting'],editor,id=>editor=id);
       tabBar(el('bottom-tabs'),['keyboard','code'],performance,id=>performance=id);
     }
+    onPanel(editing);
   }
   el('code-mode').onclick=()=>{codeMode=true;single='code';render();};
   el('synth-mode').onclick=()=>{codeMode=false;render();};

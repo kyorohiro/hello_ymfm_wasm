@@ -98,8 +98,12 @@
 <div id="assignments"></div></section>
 <section id="setting-panel" hidden><label>PCM output rate <select id="output-rate"><option value="176">10.51 kHz</option><option value="224" selected>13.38 kHz</option><option value="352">21.02 kHz</option></select></label> <label>PCM voices <select id="voice-limit"><option>4</option><option selected>8</option></select></label></section>
 <section id="mixer-panel" hidden><label>MP2K volume <input id="mix-volume" type="range" min="0" max="480" value="100"><output id="mix-value">100%</output></label></section>
-<section id="dmgapu-panel" aria-label="DMGAPU" hidden></section>
-<section id="direct-panel" aria-label="PCM" hidden></section>
+<section id="dmgapu-panel" aria-label="DMG APU" hidden>
+<table id="apu-voices"><thead><tr><th>Voice</th><th>MP2K track</th><th>Note</th><th>Envelope</th><th>Level</th></tr></thead><tbody></tbody></table></section>
+<section id="direct-panel" aria-label="GBA Direct Sound" hidden>
+<figure><figcaption>FIFO A</figcaption><canvas id="fifo-a" width="512" height="72" aria-label="FIFO A signed 8-bit PCM waveform"></canvas></figure>
+<figure><figcaption>FIFO B</figcaption><canvas id="fifo-b" width="512" height="72" aria-label="FIFO B signed 8-bit PCM waveform"></canvas></figure>
+</section>
 <nav id="bottom-tabs" aria-label="Performance"></nav>
 <section id="keyboard-panel"><div class="fret-tools"><div id="instruments"></div><button id="piano">Piano</button></div>
 <div id="fret-options" class="fret-tools"><button id="oct-down" aria-label="Lower octave">−</button><output id="octave"></output><button id="oct-up" aria-label="Raise octave">+</button><output id="fret-position"></output><div id="positions"></div><div id="strings" aria-label="Strings"></div></div>

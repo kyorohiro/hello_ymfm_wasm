@@ -25,6 +25,11 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       else if (e.type === 'cancelSchedule') {
         if (this.sequence?.sequence===e.sequence) this.endSequence();
       }
+      else if (e.type==='monitorFifos') {
+        this.fifoBuffer=e.enabled ? new Int8Array(2048) : null;
+        this.fifoCursor=0;
+        this.nextFifoReport=0;
+      }
       else if (e.type === 'inspectTrack') this.inspectTrack=e.track;
       else if (e.type === 'inspectWav') {
         this.inspectWav=e.wav;
@@ -132,6 +137,18 @@ class Mp2kProcessor extends AudioWorkletProcessor {
     }
     for (const channel of this.psg) channel.states.length=count;
     this.chip.render(this.a.subarray(0,count),this.b.subarray(0,count),this.psg[0].states,this.psg[1].states,this.psg[2].states,this.psg[3].states);
+    if (this.fifoBuffer) {
+      // 1024 native sample pairs before host resampling and the PSG mix.
+      for (let i=0;i<count;i++) {
+        this.fifoBuffer[this.fifoCursor++]=this.a[i];
+        this.fifoBuffer[this.fifoCursor++]=this.b[i];
+        if (this.fifoCursor===this.fifoBuffer.length) this.fifoCursor=0;
+      }
+      if (currentFrame>=this.nextFifoReport) {
+        this.nextFifoReport=currentFrame+sampleRate/15;
+        this.port.postMessage({type:'fifoWave',pairs:this.fifoBuffer,start:this.fifoCursor});
+      }
+    }
     let cursor = 0;
     for (let i=0;i<left.length;i++) {
       this.phase += clockHz;
