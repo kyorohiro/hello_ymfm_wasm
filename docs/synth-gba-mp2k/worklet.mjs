@@ -19,6 +19,14 @@ class Mp2kProcessor extends AudioWorkletProcessor {
     this.nextPosition = 0;
     this.positionVisible = false;
     this.lastStatus = '';
+    const describe=({track,key,playKey,priority})=>({track,key,playKey,priority});
+    this.recordConflict=(slot,incoming,slots)=>{
+      const previous=slots[slot];
+      const result=slot<0 ? 'rejected' : previous.releasing ? 'reused' : 'stolen';
+      const occupants=slot<0 ? slots.map(describe) : [describe(previous)];
+      if (this.pendingConflicts.length===12) this.pendingConflicts.shift();
+      this.pendingConflicts.push({result,slot,incoming:describe(incoming),occupants});
+    };
     this.port.onmessage = ({data:e}) => {
       if (e.type === 'schedule') {
         if (e.effect) {
@@ -38,6 +46,11 @@ class Mp2kProcessor extends AudioWorkletProcessor {
           this.chip.releaseNotes(this.sequence.owner,undefined,undefined,e.sequence);
           this.endSequence();
         }
+      }
+      else if (e.type==='monitorAllocation') {
+        this.monitorAllocation=e.enabled;
+        this.pendingConflicts=[];
+        this.chip.onPcmConflict=e.enabled ? this.recordConflict : null;
       }
       else if (e.type==='monitorFifos') {
         this.fifoBuffer=e.enabled ? new Int8Array(2048) : null;
@@ -220,6 +233,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       chip.pitchLfo[i]=old.pitchLfo[i];
     }
     chip.attackOrder=Math.max(chip.attackOrder,old.attackOrder)+1;
+    chip.onPcmConflict=this.monitorAllocation ? this.recordConflict : null;
     this.chip=chip;
     this.run=run;
     this.bindPlayers();
@@ -374,7 +388,11 @@ class Mp2kProcessor extends AudioWorkletProcessor {
         this.port.postMessage({type:'squareState',square:i+1,state:voice && {
           track:voice.track,key:voice.key,nr43:voice.nr43,duty:voice.duty,points:voice.points,stage,level,sweepMuted}});
       }
-      const state = this.chip.slots.map(v => v ? [v.key,v.channel.envelope.stage,v.track,v.sample?.wav || 'Reed'] : null);
+      if (this.pendingConflicts?.length) {
+        this.port.postMessage({type:'pcmConflicts',events:this.pendingConflicts});
+        this.pendingConflicts=[];
+      }
+      const state = this.chip.slots.map(v => v ? [v.key,v.channel.envelope.stage,v.track,v.sample?.wav || 'Reed',v.playKey,v.velocity,v.priority] : null);
       const signature = JSON.stringify(state);
       if (signature !== this.lastStatus) this.port.postMessage(state);
       this.lastStatus = signature;

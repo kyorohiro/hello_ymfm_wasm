@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {createSampleVoice} from './pcm-voice.mjs';
 import {SquareOutput,squareFrequency} from './pcm-square.mjs';
 import {NoiseOutput} from './pcm-noise.mjs';
-import {Mp2kInstrument} from './instrument.mjs';
+import {Mp2kInstrument,reedSource} from './instrument.mjs';
 
 test('FIFO and allocation are independent of host block size', () => {
   function play(block) {
@@ -253,4 +253,32 @@ test('held PSG pitch writes preserve square phase and noise shift state', () => 
   const stepped=oldPhase+clock/48000>=1;
   const feedback=(bits^(bits>>1))&1;
   assert.equal(noise.bits,stepped ? (bits>>1)|(feedback<<14) : bits);
+});
+
+test('observing PCM competition preserves FIFO output and reports mapped keys',()=>{
+  function run(watch) {
+    const chip=new Mp2kInstrument();
+    chip.setVoiceLimit(1);
+    const sample={...reedSource,loop:true,loopStart:0};
+    chip.trackSamples[0]={keys:{62:{playKey:60,sample},64:{playKey:67,sample}}};
+    const decisions=[];
+    if (watch) chip.onPcmConflict=(slot,incoming,slots)=>decisions.push([
+      slot,incoming.key,incoming.playKey,slots[0].key,slots[0].playKey,slots[0].releasing
+    ]);
+    const a=new Int8Array(4*chip.frameLength),b=new Int8Array(a.length);
+    function frame(i) {
+      const start=i*chip.frameLength,end=start+chip.frameLength;
+      chip.render(a.subarray(start,end),b.subarray(start,end));
+    }
+    chip.noteOn(1,0,62,10,83);frame(0);
+    chip.noteOn(2,1,66,9);frame(1);
+    chip.noteOn(3,0,64,12);frame(2);
+    chip.noteOff(3);chip.noteOn(4,1,69,2);frame(3);
+    return {decisions,a,b};
+  }
+  const observed=run(true),plain=run(false);
+  assert.deepEqual(observed.decisions,[[-1,66,66,62,60,false],[0,64,67,62,60,false],[0,69,69,64,67,true]]);
+  assert.ok(observed.a.some(Boolean));
+  assert.deepEqual(observed.a,plain.a);
+  assert.deepEqual(observed.b,plain.b);
 });

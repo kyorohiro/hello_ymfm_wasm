@@ -470,12 +470,43 @@ function drawFifos(pairs,start=0) {
     ctx.stroke();
   });
 }
-let captureFifos=false,monitorLfo=false;
+let captureFifos=false,monitorLfo=false,monitorAllocation=false;
+function watchAllocation() {
+  const enabled=el('pcm-conflicts').open && !el('pcm-panel').hidden && !document.hidden;
+  if (enabled===monitorAllocation) return;
+  monitorAllocation=enabled;
+  audioNode?.port.postMessage({type:'monitorAllocation',enabled});
+}
+el('pcm-conflicts').ontoggle=watchAllocation;
+function conflictVoice(v) {
+  return trackLabel(v.track)+' '+noteName(v.key)+(v.key===v.playKey?'':' → '+noteName(v.playKey))+' (priority '+v.priority+')';
+}
+function showConflicts(events) {
+  const log=el('pcm-conflict-log');
+  for (const {result,slot,incoming,occupants} of events) {
+    const item=document.createElement('li');
+    if (result==='rejected') {
+      const blockers=occupants.map((v,i)=>{
+        const reasons=[];
+        if (v.priority>incoming.priority) reasons.push('higher priority');
+        if (v.track<incoming.track) reasons.push('earlier track');
+        return 'Voice '+(i+1)+' '+conflictVoice(v)+' · '+reasons.join(' and ');
+      });
+      item.textContent='Rejected '+conflictVoice(incoming)+' — '+blockers.join(', ');
+    } else {
+      const why=result==='reused'?'reused releasing voice':'replaced held voice (priority ≥ occupant, track no later):';
+      item.textContent='Voice '+(slot+1)+' · '+conflictVoice(incoming)+' '+why+' '+conflictVoice(occupants[0]);
+    }
+    log.prepend(item);
+    if (log.children.length>12) log.lastChild.remove();
+  }
+}
 function showLfoState(phase,offset) {
   el('lfo-phase').textContent=String(phase);
   el('lfo-offset').textContent=(offset>0?'+':'')+offset;
 }
 function monitorPanel() {
+  watchAllocation();
   showGroupTone();
   if (codeEditor && !el('code-panel').hidden) {codeEditor.load();codeEditor.layout();}
   const lfoVisible=!el('lfo-panel').hidden && !document.hidden;
@@ -508,12 +539,20 @@ const rateMessage=()=>({type:'rate',length:Number(rateSetting.value)});
 rateSetting.onchange=()=>audioNode?.port.postMessage(rateMessage());
 
 function noteName(n) { return names[n%12]+(Math.floor(n/12)-1); }
+function displaySlot(div,voice) {
+  const [input,stage,track,sample,playKey,velocity,priority]=voice ?? [];
+  const heading=voice ? noteName(input)+' · '+trackLabel(track)+' · '+sample : '—';
+  const details=voice ? 'Play '+noteName(playKey)+' · Vel '+velocity+' · Pri '+priority : '';
+  div.className='voice'+(voice ? stage==='release' ? ' release' : ' active' : '');
+  div.querySelector('b').textContent=heading;
+  div.querySelector('small').textContent=details;
+  div.dataset.stage=stage ?? 'idle';
+  div.title=voice ? [heading,details,stage].join(' · ') : 'Idle';
+}
 const indicators = Array.from({length:maxPcmVoices},(_,i)=>{
   const div = document.createElement('div');
-  div.className='voice';
-  div.dataset.stage='idle';
-  div.append('Voice '+(i+1),document.createElement('b'));
-  div.lastChild.textContent='—';
+  div.append('Voice '+(i+1),document.createElement('b'),document.createElement('small'));
+  displaySlot(div,null);
   el('voices').append(div);
   return div;
 });
@@ -525,9 +564,7 @@ voiceSetting.onchange=()=>{
   const message=voiceMessage();
   indicators.forEach((div,i)=>{
     div.hidden=i>=message.count;
-    if (div.hidden) {
-      div.className='voice';div.lastChild.textContent='—';div.title='Idle';div.dataset.stage='idle';
-    }
+    if (div.hidden) displaySlot(div,null);
   });
   el('voices').dataset.count=String(message.count);
   audioNode?.port.postMessage(message);
@@ -546,6 +583,7 @@ async function startAudio() {
     const node = new AudioWorkletNode(audio,'tetorica-mp2k',{numberOfInputs:0,outputChannelCount:[2]});
     node.port.addEventListener('message',({data})=>{
       if (node!==audioNode) return;
+      if (data.type==='pcmConflicts' && monitorAllocation) showConflicts(data.events);
       if (data.type==='songControl') {
         const {track,control,value}=data;
         if (control==='pitchLfo') Object.assign(controls[track],value);
@@ -566,13 +604,11 @@ async function startAudio() {
       if (data.type==='fifoWave' && captureFifos) drawFifos(data.pairs,data.start);
       if (data.type==='playhead') files.showPlayback(data);
     });
-    node.port.onmessage = ({data}) => Array.isArray(data) && data.forEach((voice,i)=>{
-      indicators[i].className='voice'+(voice ? voice[1]==='release' ? ' release' : ' active' : '');
-      indicators[i].lastChild.textContent=voice ? noteName(voice[0])+' · '+trackLabel(voice[2])+' · '+voice[3] : '—';
-      indicators[i].title=voice ? indicators[i].lastChild.textContent+' · '+voice[1] : 'Idle';
-      indicators[i].dataset.stage=voice?.[1] ?? 'idle';
-    });
+    node.port.onmessage=({data})=>{
+      if (audioNode===node && Array.isArray(data)) data.forEach((voice,i)=>displaySlot(indicators[i],voice));
+    };
     audioNode=node;
+    if (monitorAllocation) node.port.postMessage({type:'monitorAllocation',enabled:true});
     if (monitorLfo) node.port.postMessage({type:'monitorLfo',enabled:true});
     setPcmMaster(el('pcm-master').valueAsNumber);
     setReverb(el('reverb-depth').valueAsNumber);
@@ -1085,9 +1121,8 @@ async function setupCassette() {
     el('key-priority').value=project.keyPriority ?? 8;el('key-priority').oninput();
     project.pitchLfo?.forEach(({speed,depth},i)=>Object.assign(controls[i],{speed,depth}));
     inspectTrack();
-    for (const div of indicators) {
-      div.className='voice';div.lastChild.textContent='—';div.title='Idle';div.dataset.stage='idle';
-    }
+    el('pcm-conflict-log').replaceChildren();
+    for (const div of indicators) displaySlot(div,null);
     for (const [key,code] of Object.entries(project.scripts)) {
       files.initScript(key,code);
       drafts.set(key,files.workingScript(key,code));

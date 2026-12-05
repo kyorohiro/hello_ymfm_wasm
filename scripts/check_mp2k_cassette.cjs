@@ -67,6 +67,44 @@ async function main() {
         await page.locator('#mp2k-tabs [data-panel='+name+']').click();
       } else await page.locator('button[data-panel='+name+']:visible').click();
     };
+    async function checkAllocationDisplay() {
+      await tab('setting');
+      await page.locator('#voice-limit').selectOption('1');
+      await tab('pcm');
+      await page.locator('#pcm-conflicts summary').click();
+      await page.evaluate(async()=>{
+        const chip=await useSoundChip('mp2k');
+        chip.setPreset(CH1,null);
+        chip.noteOn(CH1,60,{priority:12,velocity:83});
+      });
+      const slot=page.locator('#voices .voice').first();
+      await page.waitForFunction(()=>document.querySelector('#voices small').textContent==='Play C4 · Vel 83 · Pri 12');
+      assert.match(await slot.textContent(),/C4 · CH1 · Reed/);
+      await page.evaluate(async()=>{
+        const chip=await useSoundChip('mp2k');
+        chip.noteOn(CH2,62,{priority:9});
+        chip.noteOn(CH1,64,{priority:13});
+        chip.noteOff(CH1,64);
+        chip.noteOn(CH2,67,{priority:2});
+      });
+      await page.waitForFunction(()=>document.querySelectorAll('#pcm-conflict-log li').length===3);
+      const entries=await page.locator('#pcm-conflict-log li').allTextContents();
+      assert.match(entries[0],/Voice 1.*CH2 G4.*reused releasing voice CH1 E4/);
+      assert.match(entries[1],/Voice 1.*CH1 E4.*replaced held voice.*CH1 C4/);
+      assert.match(entries[2],/Rejected CH2 D4.*Voice 1 CH1 C4.*higher priority and earlier track/);
+      await page.locator('#pcm-conflicts summary').click();
+      await page.evaluate(async()=>{
+        const chip=await useSoundChip('mp2k');
+        chip.noteOff(CH2,67);
+        chip.noteOn(CH1,69);chip.noteOff(CH1,69);
+      });
+      await page.waitForFunction(()=>!document.querySelector('#voices .active'));
+      assert.equal(await page.locator('#pcm-conflict-log li').count(),3);
+      await tab('setting');await page.locator('#voice-limit').selectOption('8');
+      assert.deepEqual(errors,[]);
+      console.log('PCM slot metadata, rejection, held steal, release reuse and closed history pass.');
+    }
+    if (process.argv.includes('--allocation-display')) {await checkAllocationDisplay();return;}
     async function checkCompiledScore() {
       await tab('code');
       const errorsByEvent=await page.evaluate(async()=>{
@@ -1712,6 +1750,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:1,track:CH1,note:60
     await checkSongFiles();
     await checkTransportParity();
     await checkPatternCassette();
+    await checkAllocationDisplay();
     console.log('Factory kick / Noise kit plays three keys with PCM and both mapped Noise pitches.');
     console.log('Custom PCM / Wave split plays B3 and C4 independently on one track.');
     console.log('CH5 chord, key-up after track change, scheduled CH7 AUTO follow and workspace tabs pass.');

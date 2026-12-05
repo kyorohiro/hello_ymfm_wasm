@@ -194,6 +194,7 @@ export class Mp2kInstrument {
           continue;
         }
         const index = choosePcmSlot(this.slots,e.track,e.priority);
+        if (index<0 || this.slots[index]) this.onPcmConflict?.(index,e,this.slots);
         if (index < 0) continue;
         const source = e.sample;
         const rate = source ? source.rate*1024 : sampleRate1024;

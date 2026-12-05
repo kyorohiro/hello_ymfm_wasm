@@ -1238,3 +1238,11 @@ Files の `/examples/scheduled-echo.js` は、配列から CH1 の旋律を組�
 - `node scripts/check_mp2k_cassette.cjs --transport-parity` は Files の同じ曲を画面の Play と Code の `playSong` で演奏する。CH1 の Reed（C3、Volume 96、Pan 20）から Square 2（E4、Volume 73、Pan 114）への切替を、トラック表と実際の PCM 枠・PSG レジスター状態で照合する。Pause 中に後半の音量を 38 に編集しても、Resume は 73、次の Play は 38。
 - `node scripts/check_mp2k_cassette.cjs --pattern-cassette` は WAV をバンク 1・プログラム 5 に割り当て、パターンを2回呼ぶ曲を Code で演奏する。ZIP を読み戻して同じ Code を実行し、前後の無音を除く左右 FIFO の符号付き8ビット値を全サンプルで比較する。この条件で 10,960 組が一致。比較対象はブラウザーでの保存前後の PCM 出力。
 - 曲ファイルのない旧形式には初期曲を補う。選択曲を記録したカセットでそのファイルが欠けている場合は、ファイル名を表示してインポートを中止し、開いているプロジェクトを保持する。
+
+### PCM の発音枠と Allocation history
+
+MP2K → PCM の各 Voice に、入力音名・所有トラック・使用中のサンプル、キットやスプリットで割り当てた再生キー（Play）、Velocity（Vel）、Priority（Pri）、エンベロープ段階を表示します。たとえば demo-kit の D4 は C4 でサンプルを再生します。Play はピッチベンドを加える前の割当キーです。
+
+Allocation history を開いている間、発音枠の競合を直近12件まで記録します。Rejected は要求された音と各枠が保護された理由、replaced held voice は奪取された保持音、reused releasing voice は減衰中に再利用された枠を示します。Setting で枠を1つにすると、2つのトラックで同時に音を要求した際の違いを追えます。履歴を閉じるか PCM タブを離れると採取を休止します。
+
+`node scripts/check_mp2k_cassette.cjs --allocation-display` で1枠の競合3種類を検証します。単体試験では、異なる入力キーと再生キーを持つキットを使い、監視あり・なしで左右 FIFO がサンプル単位で一致することを確認しています。

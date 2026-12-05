@@ -164,3 +164,8 @@ main.code-mode {height:100dvh;box-sizing:border-box;display:flex;flex-direction:
 #arr-fields {min-width:0;margin:.5rem 0}
 #arr-fields label {display:inline-flex;align-items:center;gap:.25rem;margin:.15rem .35rem .15rem 0}
 #arr-repeat {width:4.5em}
+
+#voices,#voices[data-count="4"] {grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr))}
+.voice small {display:block;min-height:2.4em;line-height:1.2}
+#pcm-conflicts {margin:.4rem 0}
+#pcm-conflict-log {font-size:.82rem;overflow-wrap:anywhere}
