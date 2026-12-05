@@ -50,7 +50,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const psgGain=/^psg-gain-([1-4])-(pan|vol)-(\d+)-(\d+)-(\d+)(-keys)?$/.exec(mode);
   const noise=/^noise-(\d{1,3})-(0|1)-(short|long|env)$/.exec(mode);
   const waveMode=/^wave-(switch|repeat|duet|env-([0-7])-([0-7])-(1[0-5]|[0-9])-([0-7])-(short|long|again)(-marker)?)$/.exec(mode);
-  const square=/^square[12]-([0-9]{1,3})-([0-3])(?:-(first|second|together|switch|duet)|-env-([0-7])-([0-7])-(1[0-5]|[0-9])-([0-7])-(short|long|again)|-sweep-([0-9]{1,3}))?$/.exec(mode);
+  const square=/^square[12]-([0-9]{1,3})-([0-3])(?:-(first|second|together|switch|duet)|-env-([0-7])-([0-7])-(1[0-5]|[0-9])-([0-7])-(short|long|again)|-sweep-([0-9]{1,3})(?:-(bend|lfo))?)?$/.exec(mode);
   const tremolo=/^tremolo-(0|1)-(0|16)-(0|64)-(95|127)-(17|64|127)$/.exec(mode);
   const lfo=/^lfo-(0|8|16)-(0|4|8)-(0|1|4)(?:-(gap|overlap|repeat|controls))?$/.exec(mode);
   const lookup=/^lookup-(35|36|37|72|79|80|81)-(2|6|12)(-control)?$/.exec(mode);
@@ -238,6 +238,16 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   if (split) {
     rom.copyWithin(base+544,base+96,base+112+loopWave.length+1);
     for (let i=0;i<=loopWave.length;i++) rom[base+560+i]=-rom[base+112+i];
+  }
+  if (square?.[10]) {
+    const key=Number(square[1]);
+    const events=[0xbd,0,0xbe,127,0xbf,64,0xc1,12,0xcf,key,127];
+    // Bend down, repeat the same command, centre, then retrigger the key.
+    if (square[10]==='lfo') events.push(0x84,0xc2,17,0xc4,32);
+    else events.push(0x84,0xc0,32);
+    events.push(0x84,0xc0,32,0x84,0xc0,64,0x84,0xc4,0,
+      0x84,0xcf,key,127,0x88,0xce,key,0xb0,0xb1);
+    rom.set(events,base+64);
   }
   if (square?.[4]) {
     const key=Number(square[1]);

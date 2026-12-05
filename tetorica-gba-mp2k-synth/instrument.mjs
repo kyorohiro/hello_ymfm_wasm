@@ -14,7 +14,10 @@ export const clockHz = 16777216;
 export const fifoDivider = 1254;
 const psgTypes=['square1','square2','wave','noise'];
 function updatePsgPitch(voice,index,controls,offset) {
-  if (voice.bend===controls.bend && voice.bendRange===controls.bendRange && voice.pitchOffset===offset) return;
+  if (voice.bend===controls.bend && voice.bendRange===controls.bendRange &&
+      voice.pitchOffset===offset && voice.pitchRevision===controls.pitchRevision) return;
+  voice.pitchRevision=controls.pitchRevision;
+  voice.pitchWrite=(voice.pitchWrite ?? 0)+1;
   voice.bend=controls.bend;
   voice.bendRange=controls.bendRange;
   voice.pitchOffset=offset;
@@ -85,6 +88,19 @@ export class Mp2kInstrument {
         ![speed,depth].every(n=>Number.isInteger(n) && n>=0 && n<=127))
       throw RangeError('Expected a track and 7-bit LFO speed and depth');
     Object.assign(this.pitchLfo[track],{speed,depth});
+    if (!depth) this.markPitchWrite(track);
+  }
+
+  setTrackControl(track,control,value) {
+    const controls=this.trackControls[track];
+    controls[control]=value;
+    if (control==='bend' || control==='bendRange') this.markPitchWrite(track);
+    if (control==='pan' || control==='volume') controls.gainRevision=(controls.gainRevision ?? 0)+1;
+  }
+
+  markPitchWrite(track) {
+    const controls=this.trackControls[track];
+    controls.pitchRevision=(controls.pitchRevision ?? 0)+1;
   }
 
   setVoiceLimit(limit) {
@@ -277,8 +293,8 @@ export class Mp2kInstrument {
         const states=index===0 ? squareStates : index===1 ? square2States : index===2 ? waveStates : noiseStates;
         if (!states) continue;
         const v=this.psgVoices[index];
-        if (v && (v.output?.hz!==v.hz || v.output?.nr43!==v.nr43 || v.output?.trigger!==v.trigger || v.output?.route!==v.route || v.output?.duty!==v.duty || (index===2 && v.output.waveLevel!==v.env.level)))
-          v.output={id:v.id,route:v.route,nr43:v.nr43,waveLevel:index===2 ? v.env.level : undefined,points:v.points,sweep:v.sweep,hz:v.hz,duty:v.duty,track:v.track,velocity:v.velocity,register:v.register,trigger:v.trigger};
+        if (v && (v.output?.pitchWrite!==v.pitchWrite || v.output?.trigger!==v.trigger || v.output?.route!==v.route || v.output?.duty!==v.duty || (index===2 && v.output.waveLevel!==v.env.level)))
+          v.output={id:v.id,pitchWrite:v.pitchWrite,route:v.route,nr43:v.nr43,waveLevel:index===2 ? v.env.level : undefined,points:v.points,sweep:v.sweep,hz:v.hz,duty:v.duty,track:v.track,velocity:v.velocity,register:v.register,trigger:v.trigger};
         states.fill(v?.output,start,start+count);
       }
       const right = this.voiceA.subarray(0,count);

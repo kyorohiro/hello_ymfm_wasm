@@ -35,11 +35,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       }
       else if (e.type === 'reverb') this.chip.reverbDepth = e.depth;
       else if (e.type === 'pitchLfo') this.chip.setPitchLfo(e.track,e.speed,e.depth);
-      else if (e.type === 'trackControl') {
-        const controls=this.chip.trackControls[e.track];
-        controls[e.control]=e.value;
-        if (e.control==='pan' || e.control==='volume') controls.gainRevision=(controls.gainRevision ?? 0)+1;
-      }
+      else if (e.type === 'trackControl') this.chip.setTrackControl(e.track,e.control,e.value);
       else if (e.type==='squareAdsr' || e.type==='squareDuty') {
         const voice=this.chip.psgVoices[e.square-1];
         if (voice?.track===e.track) {

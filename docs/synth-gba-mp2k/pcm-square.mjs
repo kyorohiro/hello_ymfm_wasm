@@ -110,7 +110,7 @@ export class SquareOutput extends PsgAmplitude {
     this.sweepPhase+=128/rate;
     const sweepTick=this.sweepPhase>=1;
     if (sweepTick) this.sweepPhase-=1;
-    const changedPitch=voice && voice.hz!==this.voice?.hz;
+    const changedPitch=voice && (voice.hz!==this.voice?.hz || voice.pitchWrite!==this.voice?.pitchWrite);
     const trigger=this.updateAmplitude(voice,rate);
     if (!voice) return 0;
     const sweep=voice.sweep ?? 0;

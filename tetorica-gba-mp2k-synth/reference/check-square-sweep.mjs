@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
+import {Mp2kInstrument} from '../instrument.mjs';
 import {SquareOutput,squareFrequency} from '../pcm-square.mjs';
 
 const capture=fileURLToPath(new URL('./capture.mjs',import.meta.url));
@@ -45,3 +46,60 @@ for (const raw of cases) {
   }
 }
 console.log(cases.length+' Square 1 sweep cases match NR10, pitch, waveform periods and mute timing.');
+
+// Compare the driver's programmed pitch separately from the hardware sweep.
+for (const raw of [19,27,55,63]) for (const control of ['bend','lfo']) {
+  const mode='square1-60-2-sweep-'+raw+'-'+control;
+  const csv=execFileSync(process.execPath,[capture,archive,'01b Title.minigsf','18','1',mode],
+    {encoding:'utf8',stdio:['ignore','pipe','pipe']});
+  const rows=csv.trim().split('\n').map(line=>line.split(','));
+  const writes=rows.filter(r=>r[1]==='Q' && +r[0]>500000);
+  const base=+writes[0][0],commands=new Map();
+  let low;
+  for (const [clock,,reg,data] of writes) {
+    const frame=Math.round((clock-base)/280896);
+    if (+reg===4) low=+data;
+    if (+reg===5 && frame<28) commands.set(frame,{pitch:low+256*(+data&7),clock:+clock,gate:!!(+data&128)});
+  }
+  const chip=new Mp2kInstrument({trackPresetsOnly:true});
+  chip.trackSamples[0]={type:'square1',duty:2,sweep:raw};
+  chip.trackControls[0].bendRange=12;
+  const a=new Int8Array(chip.frameLength),b=new Int8Array(a.length),states=new Array(a.length);
+  const snapshots=new Map();
+  let previous;
+  for (let f=0;f<28;f++) {
+    if (!f || f===20) chip.noteOn(f+1,0,60,8,127);
+    if (f===4 && control==='lfo') chip.setPitchLfo(0,17,32);
+    if ((f===4 && control==='bend') || f===8 || f===12) {
+      chip.setTrackControl(0,'bend',f===12?0:-32);
+    }
+    if (f===16) chip.setPitchLfo(0,control==='lfo'?17:0,0);
+    chip.render(a,b,states);
+    const voice=states[0],command=commands.get(f);
+    const changed=voice.id!==previous?.id || voice.pitchWrite!==previous?.pitchWrite;
+    assert.equal(changed,!!command,mode+' pitch write frame '+f);
+    if (command) {
+      assert.equal(2048-Math.round(131072/voice.hz),command.pitch,mode+' programmed pitch '+f);
+      assert.equal(voice.id!==previous?.id,command.gate,mode+' trigger '+f);
+      snapshots.set(Math.round(command.clock*48000/16777216),voice);
+    }
+    previous=voice;
+  }
+  const osc=new SquareOutput();
+  const first=Math.min(...snapshots.keys()),end=+rows.filter(r=>r[1]==='Z').at(-1)[2]-5;
+  const frequencies=[],levels=[];
+  let voice=null;
+  for (let i=0;i<end;i++) {
+    voice=snapshots.get(i) ?? voice;
+    osc.next(voice,48000);
+    if (i<first) continue;
+    if (frequencies.at(-1)?.[1]!==osc.frequency) frequencies.push([i,osc.frequency]);
+    if (levels.at(-1)?.[1]!==osc.level) levels.push([i,osc.level]);
+  }
+  for (const [op,actual] of [['F',frequencies],['V',levels]]) {
+    const ref=rows.filter(r=>r[1]===op && +r[0]>=first-4 && +r[0]<end).map(r=>[+r[0],+r[3]]);
+    assert.deepEqual(actual.map(r=>r[1]),ref.map(r=>r[1]),mode+' '+op);
+    actual.forEach(([sample],i)=>assert.ok(Math.abs(sample-ref[i][0])<=4,mode+' '+op+' sample '+sample));
+  }
+}
+console.log('8 combined Square 1 sweep cases match programmed pitch, hardware frequency and audible level.');
