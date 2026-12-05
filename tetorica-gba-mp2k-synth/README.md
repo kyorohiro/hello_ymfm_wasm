@@ -333,6 +333,17 @@ Filesで `demo-pcm-wave-split.json` を選び、Keyboard rangeをC3–C4にす�
 
 Klonoa Title の参照で、B3 のループ PCM を押したまま、上側の C4 → E4 を4更新間隔で押した。Square 1 と Square 2 ともに周期レジスタ値は1547 → 1650。古い C4 を離した更新では再トリガーされず、E4 を離した更新で消音した。その間の PCM は B3 を離すまで各更新で出力があり、左右 FIFO が各条件17,984バイトずつ現行 Synth と一致した。この比較は Duty 50%、Sweep 無効、即時 Release の条件。再現は `node reference/check-mixed-split.mjs "<Klonoa ZIP>"`。
 
+**Noise の鍵域**　Voice Group の Sound で Noise を選ぶと、鍵域ごとに 7-bit / 15-bit と ADSR を設定できる。新規の Noise 鍵域は 15-bit。ドラムキットでは打音ごとに Play key を指定するが、鍵域では押したキーで周期が決まる。JSON には `noiseWidth`（7 または 15）と `adsr` を保存する。幅と ADSR の変更は次の押鍵から使われる。
+
+Klonoa Title の同じ参照で、B3 の PCM を保持して C5 → D5 を4更新間隔で押し、古い C5、D5、B3 の順に離した。参照の Noise 音色記述のキーを60に固定しても、NR43 は次表の値になった。
+
+| 周期モード | C5（72） | D5（74） |
+| --- | --- | --- |
+| 15-bit | 0x14 | 0x00 |
+| 7-bit | 0x1C | 0x08 |
+
+いずれも D5 で再トリガーし、C5 を離しても D5 は続いた。D5 を離すと音量が0になり、B3 を離すまで PCM が続いた。NR43 の 0x00 も有効な設定で、消音は別の音量レジスタ NR42 で確認した。押鍵とキーオフのレジスタおよび PCM の左右 FIFO 各条件17,984バイトを `check-mixed-split.mjs` で比較した。Noise 自体は PSG の出力。FIFO のバイト比較は同時に鳴らした PCM が対象。
+
 自分の波形では、PSGタブの **Assign Wave** で描き、**PCM below C4** で下側のWAVを選んで **Create PCM / Wave split** を押す。選んだWAVプリセットの参照、上側の32点とそのPSG ADSRを新しいJSONに保存し、現在のトラックに割り当てる。Voice Groupに両方の範囲が表示される。隣り合う音域では **Boundary** の−／＋で境界を半音ずつ動かせる。C4からD4へ上げるとC4とC♯4がPCM側に移る。保持音はそのまま鳴り、次の押鍵から新しい割り当てを使う。各範囲には最低1鍵が残る。カセットにはJSONと参照先WAVが入る。JSONのWave範囲は `low`、`high`、32個の0〜15を並べた `wave`、任意の `adsr` を持つ。
 
 Klonoa Titleの参照イメージで、PCMキー59の8更新後に同じトラックでWaveキー60を追加し、さらに8更新ずつ離してキーオフした。2通りの解放順で、SkyEmuのFIFO出力とPSG出力の有音区間を独自音源と照合。PCM単独 → 同時発音 → 保持した側のみ → 無音の順で一致し、Wave発音中のNR32は0x40だった。音の有無の比較で、サンプル単位の位相は比較していない。再現は `python3 reference/build.py` と `node reference/check-mixed-split.mjs "<Klonoa ZIP>"`。

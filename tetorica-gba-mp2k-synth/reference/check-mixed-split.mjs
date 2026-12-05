@@ -40,40 +40,46 @@ for (const firstOff of ['pcm','wave']) {
   console.log('B3 PCM + C4 Wave, '+firstOff+' released first: all four gate states matched.');
 }
 
-for (const square of [1,2]) {
-  const mode='split-square'+square,track='01b Title.minigsf';
+for (const sound of [{square:1,duty:2},{square:2,duty:2},{noiseWidth:7},{noiseWidth:15}]) {
+  const noise=!!sound.noiseWidth,channel=noise ? 3 : sound.square-1;
+  const [first,second]=noise ? [72,74] : [60,64];
+  const mode=noise ? 'split-noise'+sound.noiseWidth : 'split-square'+sound.square;
+  const track='01b Title.minigsf';
   const fifo=captureTrace(archive,track,1,mode,16);
   const csv=execFileSync(process.execPath,[capture,archive,track,'16','1',mode+'-regs'],{encoding:'utf8',stdio:['ignore','pipe','pipe']});
   const triggers=[];
-  let low;
+  let low,envelope;
   for (const row of csv.trim().split('\n')) {
     const [clock,event,byte,data]=row.split(',');
-    if (event!=='P' || +clock<500000) continue;
+    if (+clock<500000) continue;
+    if (noise && event==='G' && +byte===0x79) envelope=+data;
+    if (event!=='P') continue;
     if (+byte===0) low=+data;
-    else if (+data&128) triggers.push({clock:+clock,period:low+256*(+data&7)});
+    else if (+data&128) triggers.push({clock:+clock,period:low+256*(+data&7),envelope});
   }
   const chip=new Mp2kInstrument({trackPresetsOnly:true});
   chip.reverbDepth=0;
   chip.trackSamples[0]=resolveSplit({version:1,ranges:[
-    {low:0,high:59,preset:'/bass.wav.json'},{low:60,high:127,square,duty:2,adsr:{attack:0,decay:0,sustain:8,release:0}}
+    {low:0,high:59,preset:'/bass.wav.json'},{low:60,high:127,...sound,adsr:{attack:0,decay:0,sustain:8,release:0}}
   ]},()=>({samples:Int8Array.from([...loopWave,99]),rate:13379,rootKey:60,loop:true,loopStart:2,
     adsr:{attack:255,decay:255,sustain:255,release:0}}));
   const a=new Int8Array(fifo.A.length),b=new Int8Array(a.length);
   assert.ok(a.length>=480+24*chip.frameLength);
   const periods=[];
   for (let f=0,start=480;start<a.length;f++,start+=chip.frameLength) {
-    if (f===0 || f===4 || f===8) chip.noteOn(f+1,0,f===0?59:f===4?60:64,0,127);
-    if (f===12 || f===16 || f===20) chip.releaseNotes(0,0,f===12?60:f===16?64:59);
+    if (f===0 || f===4 || f===8) chip.noteOn(f+1,0,f===0?59:f===4?first:second,0,127);
+    if (f===12 || f===16 || f===20) chip.releaseNotes(0,0,f===12?first:f===16?second:59);
     const end=Math.min(a.length,start+chip.frameLength);
     chip.render(a.subarray(start,end),b.subarray(start,end));
-    const voice=chip.psgVoices[square-1];
-    assert.equal(voice?.key,f<4 || f>=16 ? undefined : f<8 ? 60 : 64);
-    if (f===4 || f===8) periods.push(2048-Math.round(131072/voice.hz));
+    const voice=chip.psgVoices[channel];
+    assert.equal(voice?.key,f<4 || f>=16 ? undefined : f<8 ? first : second);
+    if (f===4 || f===8) periods.push(noise ? voice.nr43 : 2048-Math.round(131072/voice.hz));
     assert.equal(a.subarray(start,end).some(Boolean),f<20);
   }
-  // Key-off silences the square via a final hardware trigger.
+  if (noise) assert.deepEqual(triggers.map(t=>t.envelope),[0x88,0x88,8],mode+' NR42 at trigger');
+  // Key-off silences the PSG voice via a final hardware trigger.
   assert.deepEqual(triggers.map(t=>Math.round((t.clock-triggers[0].clock)/280896)),[0,4,12]);
   assert.deepEqual(triggers.slice(0,2).map(t=>t.period),periods);
   for (const [side,actual] of [['A',a],['B',b]]) assert.deepEqual(actual,Int8Array.from(fifo[side],e=>e.value));
-  console.log(mode+': C4/E4 periods '+periods.join('/')+' and '+2*a.length+' PCM FIFO bytes matched.');
+  console.log(mode+': keys '+first+'/'+second+' register values '+periods.join('/')+' and '+2*a.length+' PCM FIFO bytes matched.');
 }

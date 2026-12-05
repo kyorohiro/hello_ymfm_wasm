@@ -22,6 +22,7 @@ const input = voices ? (await import('./stimulus.mjs')).stimulus(rom,hash,Number
 const probe = fileURLToPath(new URL('../../build/mp2k-reference/fifo-probe', import.meta.url));
 const args = [blocks];
 if (mode?.startsWith('balance-') || mode?.startsWith('split-wave-') || (mode?.startsWith('regions-') && mode.endsWith('-balance'))) args.push('balance');
+if (/^split-noise(7|15)-regs$/.test(mode)) args.push('psg-gain4');
 if (/^split-square[12]-regs$/.test(mode)) args.push('psg-gain'+mode[12]);
 if (mode?.startsWith('regions-') && mode.endsWith('-wave-regs')) args.push('psg-gain3');
 if (/^psg-(gain|bend|lfo|priority)-/.test(mode)) args.push('psg-gain'+mode.split('-')[2]);
