@@ -24,28 +24,32 @@ function capture(voices,mode,blocks=12,expectedSamples) {
 
 const centerVolumes = pcmVoiceVolumes(127,64);
 const centerGains = pcmEnvelopeGains(centerVolumes,255,15);
-for (const mode of ['high','off-decay','reverb']) {
-  const fifo=capture(1,'f352-'+mode);
-  const mostFrequent=[...fifo.readIntervals.entries()].sort((a,b)=>b[1]-a[1])[0];
-  assert.equal(mostFrequent[0],798);
-  const chip=new Mp2kInstrument();
-  chip.setFrameLength(352);
-  chip.reverbDepth=mode==='reverb' ? 64 : 0;
-  const samples=mode==='high' ? Int8Array.from([...loopWave,99]) : new Int8Array(257);
-  if (mode==='off-decay') samples.fill(127);
-  if (mode==='reverb') samples[0]=127;
-  chip.sample={samples,rate:mode==='high' ? 13379 : 21025,rootKey:60,loop:mode!=='reverb',
-    loopStart:mode==='high' ? loopStart : 0,adsr:mode==='off-decay' ? {attack:64,decay:192,sustain:80,release:128}
-      : {attack:255,decay:255,sustain:255,release:128}};
-  chip.noteOn(1,0,mode==='high' ? 67 : 60,8,127);
-  const a=new Int8Array(fifo.A.length),b=new Int8Array(a.length);
-  const split=736+6*352;
-  chip.render(a.subarray(736,split),b.subarray(736,split));
-  if (mode==='off-decay') chip.noteOff(1);
-  chip.render(a.subarray(split),b.subarray(split));
-  assert.deepEqual(a,Int8Array.from(fifo.A,e=>e.value));
-  assert.deepEqual(b,Int8Array.from(fifo.B,e=>e.value));
-  console.log('352 samples/update: '+mode+' matches both FIFOs.');
+for (const [length,divider,start] of [[96,2926,208],[132,2128,292],[264,1064,552],[304,924,640],[352,798,736],
+    [448,627,928],[528,532,1088],[608,462,1248],[672,418,1376],[704,399,1440]]) {
+  for (const mode of ['high','off-decay','reverb']) {
+    const fifo=captureTrace(archive,'01b Title.minigsf',1,'f'+length+'-'+mode,12);
+    assert.ok(fifo.A.length>start+20*length);
+    const mostFrequent=[...fifo.readIntervals.entries()].sort((a,b)=>b[1]-a[1])[0];
+    assert.equal(mostFrequent[0],divider);
+    const chip=new Mp2kInstrument();
+    chip.setFrameLength(length);
+    chip.reverbDepth=mode==='reverb' ? 64 : 0;
+    const samples=mode==='high' ? Int8Array.from([...loopWave,99]) : new Int8Array(257);
+    if (mode==='off-decay') samples.fill(127);
+    if (mode==='reverb') samples[0]=127;
+    chip.sample={samples,rate:mode==='high' ? 13379 : Math.round(16777216/divider),rootKey:60,loop:mode!=='reverb',
+      loopStart:mode==='high' ? loopStart : 0,adsr:mode==='off-decay' ? {attack:64,decay:192,sustain:80,release:128}
+        : {attack:255,decay:255,sustain:255,release:128}};
+    chip.noteOn(1,0,mode==='high' ? 67 : 60,8,127);
+    const a=new Int8Array(fifo.A.length),b=new Int8Array(a.length);
+    const split=start+6*length;
+    chip.render(a.subarray(start,split),b.subarray(start,split));
+    if (mode==='off-decay') chip.noteOff(1);
+    chip.render(a.subarray(split),b.subarray(split));
+    assert.deepEqual(a,Int8Array.from(fifo.A,e=>e.value));
+    assert.deepEqual(b,Int8Array.from(fifo.B,e=>e.value));
+    console.log(length+' samples/update: '+mode+' matches both FIFOs.');
+  }
 }
 // The final interpolation neighbour (99) differs from the loop start (53).
 for (const [mode,key] of pitchKeys) {
@@ -612,8 +616,11 @@ for (const [mode,depth,pan,amplitude,offset] of [
 // including a rejected request (no new slot and no change in its FIFO bytes).
 const slotCases = [...allocationCases.map(name=>({name,limit:8})),
   ...['low','equal','high','tail','per-note','silent-release','just-idle','stolen-repeat'].map(name=>({name,limit:4}))];
+for (let limit=1;limit<=12;limit++) {
+  if (limit!==4 && limit!==8) for (const name of ['low','equal','high']) slotCases.push({name,limit});
+}
 for (const {name,limit} of slotCases) {
-  const fifo = capture(1,(limit===4?'alloc4-':'alloc-')+name);
+  const fifo = capture(1,'alloc'+(limit===8?'':limit)+'-'+name);
   const notes = allocationEvents(name,limit);
   const releaseBoundary = name === 'silent-release' || name === 'just-idle';
   if (releaseBoundary) {
@@ -630,7 +637,7 @@ for (const {name,limit} of slotCases) {
       [127,63,31,15,7,3,1].map(level=>[1,62,level]));
     assert.deepEqual(fifo.slotEvents.filter(row=>row[2]===0).map(row=>row[1]+1),[1]);
   }
-  if (name === 'per-note' || releaseBoundary || name === 'stolen-repeat') {
+  if (name === 'per-note' || releaseBoundary || name === 'stolen-repeat' || (limit!==4 && limit!==8)) {
     const chip = new Mp2kInstrument();
     chip.setVoiceLimit(limit);
     chip.reverbDepth = 0;

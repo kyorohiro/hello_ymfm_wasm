@@ -117,6 +117,26 @@ test('shrinking the voice pool keeps the first four notes and growing starts wit
   assert.equal(chip.slots[4].releasing,false);
 });
 
+test('switching rate and resizing a full 12-slot pool preserves surviving notes mid-update',()=>{
+  const chip=new Mp2kInstrument();
+  chip.setFrameLength(304);
+  chip.setVoiceLimit(12);
+  for (let i=0;i<12;i++) chip.noteOn(i,0,48+i);
+  chip.render(new Int8Array(152),new Int8Array(152));
+  const kept=chip.slots.slice(0,3);
+  assert.ok(chip.slots.every(Boolean));
+  chip.setFrameLength(704);
+  assert.equal(chip.remaining,352);
+  chip.setVoiceLimit(3);
+  assert.deepEqual(chip.slots,kept);
+  chip.setVoiceLimit(12);
+  assert.deepEqual(chip.slots,[...kept,...Array(9).fill(null)]);
+  const out=new Int8Array(352);
+  chip.render(out,new Int8Array(352));
+  assert.ok(out.some(Boolean));
+  assert.equal(chip.remaining,0);
+});
+
 test('key-off skips rejected attacks and respects input owner and track', () => {
   const chip=new Mp2kInstrument();
   chip.setVoiceLimit(4);

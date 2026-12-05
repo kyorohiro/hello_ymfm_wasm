@@ -50,7 +50,7 @@ if (trioPriority) {
 if (hash===guiltyHash && /^short-loop-3-(72|79)-/.test(mode)) args.push('cursor',String(0x08000000+rom.length+112));
 else if (mode?.startsWith('lfo-') && mode.includes('-write-')) args.push('pitch-phase');
 else if (mode?.startsWith('short-loop-') || mode?.includes('key-') || mode?.startsWith('lfo-') || mode?.startsWith('sweep-')) args.push('pitch');
-const allocation = /^alloc4?-(.+)$/.exec(mode);
+const allocation = /^alloc(?:1[0-2]|[1-9])?-(.+)$/.exec(mode);
 if (mode === 'alloc4-per-note') args.push('note-slots',...allocationEvents('per-note',4).map(e=>String(e.priority)));
 else if (allocation) args.push(allocation[1]==='tail' ? 'tail-slots' : 'slots',trackPriorities(allocation[1]).join(','));
 if (/^(?:f(?:176|352)-)?fixed-loop-release$/.test(mode) || /^kit-.*-off-/.test(mode) || envelopeWaits.has(mode) || mode?.startsWith('oneshot-')) args.push('voice');

@@ -7,6 +7,7 @@ import {setupSamples,presetKey} from './pcm-files.mjs';
 import {exampleScripts,setupProject} from './pcm-cassette.mjs';
 import {setupSynthMonacoEditor} from '../docs/synth/synth_monaco_editor.js';
 import {mp2kDeclarations} from './pcm-code-types.mjs';
+import {clockHz,frameLength,maxPcmVoices,outputModes,validVoiceLimit} from './instrument.mjs';
 import {setupWorkspace} from './pcm-workspace.mjs';
 let audioNode,codeEditor;
 let selectedTrack=-1, followedTrack=0;
@@ -387,6 +388,10 @@ for (let i=0;i<16;i++) {
 }
 showTrack();
 const rateSetting=el('output-rate');
+for (const [length,{divider}] of outputModes) {
+  rateSetting.add(new Option((clockHz/divider/1000).toFixed(2)+' kHz · '+length+' samples/update',String(length)));
+}
+rateSetting.value=String(frameLength);
 const rateMessage=()=>({type:'rate',length:Number(rateSetting.value)});
 rateSetting.onchange=()=>audioNode?.port.postMessage(rateMessage());
 const names = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
@@ -400,7 +405,7 @@ function midi(note) {
   if (!Number.isInteger(note) || note<0 || note>127) throw Error('Expected a MIDI key or note name');
   return note;
 }
-const indicators = Array.from({length:8},(_,i)=>{
+const indicators = Array.from({length:maxPcmVoices},(_,i)=>{
   const div = document.createElement('div');
   div.className='voice';
   div.dataset.stage='idle';
@@ -410,6 +415,8 @@ const indicators = Array.from({length:8},(_,i)=>{
   return div;
 });
 const voiceSetting=el('voice-limit');
+for (let n=1;n<=maxPcmVoices;n++) voiceSetting.add(new Option(String(n)));
+voiceSetting.value='8';
 const voiceMessage=()=>({type:'voices',count:Number(voiceSetting.value)});
 voiceSetting.onchange=()=>{
   const message=voiceMessage();
@@ -422,6 +429,7 @@ voiceSetting.onchange=()=>{
   el('voices').dataset.count=String(message.count);
   audioNode?.port.postMessage(message);
 };
+voiceSetting.onchange();
 let audio, ready, mixGain;
 el('mix-volume').oninput=()=>{
   const percent=el('mix-volume').valueAsNumber;
@@ -768,7 +776,7 @@ el('run').onclick=async()=>{
   try {
     const node=await startAudio(); check();
     const chip=run.chip=client(node);
-    const api={scheduleNotes(events){check();return chip.scheduleNotes(events);},setVoiceLimit(count){check();if(count!==4 && count!==8) throw Error('Expected 4 or 8 voices');voiceSetting.value=String(count);voiceSetting.onchange();},setPseudoEcho(...args){check();chip.setPseudoEcho(...args);},setReverb(...args){check();chip.setReverb(...args);},setBendRange(...args){check();chip.setBendRange(...args);},setPitchBend(...args){check();chip.setPitchBend(...args);},setVolume(...args){check();chip.setVolume(...args);},setPan(...args){check();chip.setPan(...args);},setPreset(...args){check();chip.setPreset(...args);},noteOn(...args){check();return chip.noteOn(...args);},noteOff(...args){check();chip.noteOff(...args);}};
+    const api={scheduleNotes(events){check();return chip.scheduleNotes(events);},setVoiceLimit(count){check();if(!validVoiceLimit(count)) throw RangeError('Expected 1–12 PCM voices');voiceSetting.value=String(count);voiceSetting.onchange();},setPseudoEcho(...args){check();chip.setPseudoEcho(...args);},setReverb(...args){check();chip.setReverb(...args);},setBendRange(...args){check();chip.setBendRange(...args);},setPitchBend(...args){check();chip.setPitchBend(...args);},setVolume(...args){check();chip.setVolume(...args);},setPan(...args){check();chip.setPan(...args);},setPreset(...args){check();chip.setPreset(...args);},noteOn(...args){check();return chip.noteOn(...args);},noteOff(...args){check();chip.noteOff(...args);}};
     for (const method of ['setPcmMaster','setKeyShift','setTune','setPitchLfo','setSquare1','setSquare2','setWave','setNoise']) api[method]=(...args)=>{check();return chip[method](...args);};
     const get=async name=>{check();if(name!=='mp2k')throw Error('Expected mp2k');return api;};
     const sleep=async seconds=>{await new Promise(resolve=>setTimeout(resolve,seconds*1000));check();};

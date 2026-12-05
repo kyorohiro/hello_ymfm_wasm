@@ -40,11 +40,24 @@ function writePsgLevel(voice) {
   voice.register=(env.level<<4)|(env.register&15);
   voice.trigger=(voice.trigger ?? 0)+1;
 }
-const outputModes = new Map([
+export const outputModes = new Map([
+  [96,{divider:2926,coefficient:1463,shortDelay:1440,longDelay:1536}],
+  [132,{divider:2128,coefficient:1064,shortDelay:1452,longDelay:1584}],
   [176,{divider:1596,coefficient:798,shortDelay:1408,longDelay:1584}],
-  [224,{divider:fifoDivider,coefficient:627,shortDelay:1344,longDelay:1568}],
+  [224,{divider:1254,coefficient:627,shortDelay:1344,longDelay:1568}],
+  [264,{divider:1064,coefficient:532,shortDelay:1320,longDelay:1584}],
+  [304,{divider:924,coefficient:462,shortDelay:1216,longDelay:1520}],
   [352,{divider:798,coefficient:399,shortDelay:1056,longDelay:1408}],
+  [448,{divider:627,coefficient:313,shortDelay:896,longDelay:1344}],
+  [528,{divider:532,coefficient:266,shortDelay:1056,longDelay:1584}],
+  [608,{divider:462,coefficient:231,shortDelay:608,longDelay:1216}],
+  [672,{divider:418,coefficient:209,shortDelay:672,longDelay:1344}],
+  [704,{divider:399,coefficient:200,shortDelay:704,longDelay:1408}],
 ]);
+export const maxPcmVoices=12;
+export function validVoiceLimit(count) {
+  return Number.isInteger(count) && count>=1 && count<=maxPcmVoices;
+}
 // Original one-cycle reed, with the first byte repeated as physical lookahead.
 const reed = Int8Array.from({length:65}, (_,i) => {
   const angle = i % 64 * Math.PI / 32;
@@ -108,7 +121,7 @@ export class Mp2kInstrument {
   }
 
   setVoiceLimit(limit) {
-    if (limit!==4 && limit!==8) throw new RangeError('Expected 4 or 8 PCM voices');
+    if (!validVoiceLimit(limit)) throw new RangeError('Expected 1–12 PCM voices');
     if (limit<this.slots.length) this.slots.length=limit;
     while (this.slots.length<limit) this.slots.push(null);
   }

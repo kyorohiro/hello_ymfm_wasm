@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createPlaygroundCassetteZip,loadPlaygroundCassette} from '../docs/playground/playground_cassette.js';
+import {outputModes,validVoiceLimit} from './instrument.mjs';
 import {validWave} from './pcm-wave.mjs';
 import {validSquareAdsr} from './pcm-square.mjs';
 import {demoFiles} from './pcm-demo.mjs';
@@ -16,7 +17,8 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
       if (session?.scripts && !Object.hasOwn(session.scripts,id)) session.scripts[id]=factoryScripts.get(id);
     }
     if (!session || !factoryScripts.has(session.example) || typeof session.selected!=='string' ||
-        !['176','224','352'].includes(session.rate) || !['4','8'].includes(session.voices) ||
+        !outputModes.has(Number(session.rate)) || String(Number(session.rate))!==session.rate ||
+        !validVoiceLimit(Number(session.voices)) || String(Number(session.voices))!==session.voices ||
         !['48','60'].includes(session.keyboard) || [...factoryScripts.keys()].some(k=>typeof session.scripts?.[k]!=='string'))
       throw Error('Invalid MP2K cassette settings or missing script');
     const integer=(v,min,max)=>Number.isInteger(v) && v>=min && v<=max;

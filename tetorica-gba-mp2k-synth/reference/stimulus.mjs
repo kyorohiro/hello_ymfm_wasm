@@ -84,9 +84,10 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const sweep = /^sweep-(?:up-)?(3[3-9]|40|48|60|67|72)(?:-(\d+))?$/.exec(mode);
   const rawRate=shortLoop ? Number(shortLoop[3] ?? 13379)*1024 : Number(sweep?.[2] ?? 13379*1024);
   if (!Number.isInteger(rawRate) || rawRate<1 || rawRate>0xffffffff) throw Error('Invalid sample rate header');
-  const alternateRate = /^f(176|352|304|448)-/.exec(mode);
-  if (alternateRate) mode = mode.slice(5);
-  if (mode.startsWith('alloc4-')) return installAllocationSong(source,mode.slice(7),4);
+  const alternateRate = /^f(96|132|176|264|304|352|448|528|608|672|704)-/.exec(mode);
+  if (alternateRate) mode = mode.slice(alternateRate[0].length);
+  const allocation=/^alloc(1[0-2]|[1-9])-(.+)$/.exec(mode);
+  if (allocation) return installAllocationSong(source,allocation[2],Number(allocation[1]));
   if (mode.startsWith('alloc-')) return installAllocationSong(source,mode.slice(6));
   const fixedLoop = mode === 'fixed-loop-release';
   const oneShot = mode === 'oneshot-short' || mode === 'oneshot-long';

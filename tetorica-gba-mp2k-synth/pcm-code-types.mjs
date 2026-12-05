@@ -27,7 +27,7 @@ interface Mp2k {
   setPseudoEcho(track:number,level:number,frames:number):void;
   setPcmMaster(value:number):void;
   setReverb(depth:number):void;
-  setVoiceLimit(count:4|8):void;
+  setVoiceLimit(count:1|2|3|4|5|6|7|8|9|10|11|12):void;
   /** Schedule notes at ascending MP2K update frames. Inspected events report their voice. */
   scheduleNotes(events:Mp2kEvent[]):Promise<{frame:number;voice:number}[]>;
 }

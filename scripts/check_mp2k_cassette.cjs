@@ -242,6 +242,9 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.locator('#echo-level').fill('18');
     await page.locator('#echo-frames').fill('5');
     await tab('setting');
+    await page.locator('#output-rate').selectOption('304');
+    await page.locator('#voice-limit').selectOption('12');
+    assert.equal(await page.locator('#voices .voice:not([hidden])').count(),12);
     await page.locator('#pcm-master').fill('9');
     await page.locator('#reverb-depth').fill('37');
     await tab('keyboard');
@@ -249,7 +252,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.locator('#key-priority').fill('7');
     await openCode();
     const before=await render();
-    assert.ok(before[0].length>18*224);assert.notDeepEqual(before[0],before[1]);
+    assert.ok(before[0].length>18*304);assert.notDeepEqual(before[0],before[1]);
     await page.getByLabel('Menu',{exact:true}).click();
     const downloaded=page.waitForEvent('download');
     await page.locator('#export-cassette').click();
@@ -276,6 +279,8 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     assert.equal(await page.locator('#loop').isChecked(),true);
     assert.equal(await page.locator('#code').inputValue(),code);
     assert.equal(await page.locator('#track-bendRange').inputValue(),'9');
+    assert.equal(await page.locator('#output-rate').inputValue(),'304');
+    assert.equal(await page.locator('#voice-limit').inputValue(),'12');
     assert.equal(await page.locator('#track-keyShift').inputValue(),'4');
     assert.equal(await page.locator('#track-tune').inputValue(),'-24');
     for (const [id,value] of Object.entries({'pcm-master':9,'reverb-depth':37,'echo-level':18,'echo-frames':5}))
@@ -303,6 +308,8 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await openCode();
     const after=await render();assert.deepEqual(after,before);assert.deepEqual(errors,[]);
     await tab('setting');
+    await page.locator('#output-rate').selectOption('224');
+    await page.locator('#voice-limit').selectOption('8');
     await page.locator('#pcm-master').fill('15');
     await page.locator('#reverb-depth').fill('0');
     await tab('adsr');

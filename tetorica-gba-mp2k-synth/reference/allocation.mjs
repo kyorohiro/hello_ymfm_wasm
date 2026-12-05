@@ -28,7 +28,7 @@ export function allocationEvents(name,limit=8) {
   for (let i=0; i<limit; ++i) {
     const track = name === 'same' || name.startsWith('late') ? 0 : 1 + (i + Number(name.endsWith('reverse') && name !== 'release-reverse')) % 2;
     const priority = trackPriorities(name)[track];
-    events.push({frame:i,track,key:48+i,priority,velocity:32+i*10});
+    events.push({frame:i,track,key:48+i,priority,velocity:Math.min(127,32+i*10)});
   }
   if (releaseBoundary) {
     events.push({frame:8,track:1,key:48,off:true}, {frame:12,track:2,key:51,off:true});
@@ -54,9 +54,9 @@ export function installAllocationSong(source,name,limit=8) {
   rom.set(source);
   const word = (offset,value) => new DataView(rom.buffer).setUint32(offset,value,true);
   const address = offset => 0x08000000+base+offset;
-  if (limit===4) {
+  if (limit!==8) {
     if (new DataView(rom.buffer).getUint32(0x4ffac,true)!==0x94f800) throw Error('Unexpected sound mode');
-    word(0x4ffac,0x94f400);
+    word(0x4ffac,0x94f000 | (limit<<8));
   }
   word(0x118ae4,address(0));
   rom[base]=3;
