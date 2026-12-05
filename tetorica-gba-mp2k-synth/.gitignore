@@ -22,3 +22,4 @@
 !/reference/check-psg-lfo.mjs
 !/reference/check-psg-priority.mjs
 !/reference/check-transpose.mjs
+!/reference/check-program-switch.mjs
