@@ -19,3 +19,4 @@
 !/reference/check-noise.mjs
 !/reference/check-psg-gain.mjs
 !/reference/check-psg-bend.mjs
+!/reference/check-psg-lfo.mjs

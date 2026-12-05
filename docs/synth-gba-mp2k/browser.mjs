@@ -498,7 +498,7 @@ el('run').onclick=async()=>{
     const node=await startAudio(); check();
     const chip=run.chip=client(node);
     const api={scheduleNotes(events){check();return chip.scheduleNotes(events);},setVoiceLimit(count){check();if(count!==4 && count!==8) throw Error('Expected 4 or 8 voices');voiceSetting.value=String(count);voiceSetting.onchange();},setPseudoEcho(...args){check();chip.setPseudoEcho(...args);},setReverb(...args){check();chip.setReverb(...args);},setBendRange(...args){check();chip.setBendRange(...args);},setPitchBend(...args){check();chip.setPitchBend(...args);},setVolume(...args){check();chip.setVolume(...args);},setPan(...args){check();chip.setPan(...args);},setPreset(...args){check();chip.setPreset(...args);},noteOn(...args){check();return chip.noteOn(...args);},noteOff(...args){check();chip.noteOff(...args);}};
-    for (const method of ['setSquare1','setSquare2','setWave','setNoise']) api[method]=(...args)=>{check();return chip[method](...args);};
+    for (const method of ['setPitchLfo','setSquare1','setSquare2','setWave','setNoise']) api[method]=(...args)=>{check();return chip[method](...args);};
     const get=async name=>{check();if(name!=='mp2k')throw Error('Expected mp2k');return api;};
     const sleep=async seconds=>{await new Promise(resolve=>setTimeout(resolve,seconds*1000));check();};
     const AsyncFunction=Object.getPrototypeOf(async()=>{}).constructor;

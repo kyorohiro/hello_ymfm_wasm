@@ -76,3 +76,18 @@ for (const shape of ['gap','overlap','repeat']) for (const speed of [8,16]) for 
   }
 }
 console.log('18 repeated and overlapping note conditions: slot frequencies and '+pairBytes+' FIFO bytes match.');
+
+const held=captureTrace(archive,'01b Title.minigsf',1,'lfo-16-8-0-controls',36);
+const chip=makeInstrument(16,8);
+chip.noteOn(1,0,60,8,127);
+for (let f=0;f<frames;f++) {
+  if (f===7) chip.setPitchLfo(0,0,8);
+  if (f===15 || f===30) chip.setPitchLfo(0,16,8);
+  if (f===22) chip.setPitchLfo(0,16,0);
+  const a=new Int8Array(frameLength),b=new Int8Array(frameLength);
+  chip.render(a,b);
+  const start=firstSample+f*frameLength;
+  for (const [side,actual] of [['A',a],['B',b]])
+    assert.deepEqual(actual,Int8Array.from(held[side].slice(start,start+frameLength),e=>e.value),'live LFO '+side+' frame '+f);
+}
+console.log('Held PCM speed freeze/resume and depth reset match both FIFOs.');

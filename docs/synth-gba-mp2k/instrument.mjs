@@ -13,11 +13,12 @@ export const frameLength = 224;
 export const clockHz = 16777216;
 export const fifoDivider = 1254;
 const psgTypes=['square1','square2','wave','noise'];
-function updatePsgPitch(voice,index,controls) {
-  if (voice.bend===controls.bend && voice.bendRange===controls.bendRange) return;
+function updatePsgPitch(voice,index,controls,offset) {
+  if (voice.bend===controls.bend && voice.bendRange===controls.bendRange && voice.pitchOffset===offset) return;
   voice.bend=controls.bend;
   voice.bendRange=controls.bendRange;
-  const pitch=voice.key+voice.bend*voice.bendRange/64;
+  voice.pitchOffset=offset;
+  const pitch=voice.key+offset+voice.bend*voice.bendRange/64;
   if (index===3) voice.nr43=noiseRegister(Math.floor(pitch),voice.sample.width);
   else voice.hz=squareFrequency(pitch)/(index===2 ? 2 : 1);
 }
@@ -197,11 +198,25 @@ export class Mp2kInstrument {
         }
       }
     }
+    for (const voice of this.slots) if (voice && !voice.fixed) this.pitchLfo[voice.track].running=true;
+    for (const voice of this.psgVoices) if (voice) this.pitchLfo[voice.track].running=true;
+    for (const lfo of this.pitchLfo) {
+      if (!lfo.depth) {
+        lfo.running=false;
+        lfo.phase=0;lfo.offset=0;
+        continue;
+      }
+      if (!lfo.running || !lfo.speed) continue;
+      lfo.phase=(lfo.phase+lfo.speed)&255;
+      const phase=lfo.phase;
+      const triangle=phase<64 ? phase : phase<192 ? 128-phase : phase-256;
+      lfo.offset=Math.floor(triangle*lfo.depth/64)/16;
+    }
     for (const [index,square] of this.psgVoices.entries()) {
       if (!square) continue;
       const env=square.env;
       const controls=this.trackControls[square.track];
-      updatePsgPitch(square,index,controls);
+      updatePsgPitch(square,index,controls,this.pitchLfo[square.track].offset);
       const edited=square.volume!==undefined && (square.volume!==controls.volume ||
         square.pan!==controls.pan || square.gainRevision!==controls.gainRevision);
       square.volume=controls.volume;
@@ -231,19 +246,6 @@ export class Mp2kInstrument {
     }
     this.squareFrame=(this.squareFrame+1)%15;
     this.events.length = 0;
-    for (const voice of this.slots) if (voice && !voice.fixed) this.pitchLfo[voice.track].running=true;
-    for (const lfo of this.pitchLfo) {
-      if (!lfo.speed || !lfo.depth) {
-        lfo.running=false;
-        lfo.phase=0;lfo.offset=0;
-        continue;
-      }
-      if (!lfo.running) continue;
-      lfo.phase=(lfo.phase+lfo.speed)&255;
-      const phase=lfo.phase;
-      const triangle=phase<64 ? phase : phase<192 ? 128-phase : phase-256;
-      lfo.offset=Math.floor(triangle*lfo.depth/64)/16;
-    }
     for (const [i,voice] of this.slots.entries()) {
       if (!voice) continue;
       const controls = this.trackControls[voice.track];

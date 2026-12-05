@@ -300,6 +300,13 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.getByRole('button',{name:'noise.js',exact:true}).click();
     await page.locator('#run').click();
     await page.waitForFunction(()=>document.querySelector('#status').textContent==='Done');
+    await page.locator('#code').fill(`const p=await useSoundChip("mp2k");
+      p.setSquare2(CH7,2);p.setPitchLfo(CH7,17,32);p.noteOn(CH7,67);
+      await sleep(0.15);p.setPitchLfo(CH7,17,0);p.noteOff(CH7);`);
+    await page.locator('#run').click();
+    await page.waitForFunction(()=>document.querySelector('#status').textContent==='Done');
+    assert.equal(await page.locator('#lfo-speed').inputValue(),'17');
+    assert.equal(await page.locator('#lfo-depth').inputValue(),'0');
     await page.getByRole('button',{name:'tail.js',exact:true}).click();
     assert.equal(await page.locator('#example').inputValue(),'tail');
     assert.ok(await page.locator('#code').isVisible());
