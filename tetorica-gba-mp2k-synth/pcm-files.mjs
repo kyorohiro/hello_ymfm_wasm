@@ -120,15 +120,83 @@ export function setupSamples(send,trackIndex) {
     row.append(stepButton('−',-1),input,stepButton('+',1));
     group.append(row,slider);el('adsr').append(group);
   }
-  function save(entries) {
+  const savedFiles=new Map(library);
+  savedFiles.set(':reed',factoryReed);
+  const pending=new Map();
+  const toggle=el('auto-apply');
+  const preference='tetorica-gba-mp2k:auto-apply';
+  try { toggle.checked=localStorage.getItem(preference)!=='off'; } catch {}
+  let selectedFile=':reed';
+  function updateActions() {
+    for (const button of el('files-pane').querySelectorAll('[data-path],[data-example]')) {
+      const path=button.dataset.example ? ':js:'+button.dataset.example : button.dataset.path || ':reed';
+      button.toggleAttribute('data-dirty',pending.has(path));
+    }
+    el('file-save').disabled=el('file-discard').disabled=!pending.has(selectedFile);
+    el('file-save-all').disabled=!pending.size;
+  }
+  function selectFile(path) { selectedFile=path;updateActions(); }
+  function persist(entries,deletions=[]) {
+    if (!db) return;
+    const tx=db.transaction('files','readwrite'),store=tx.objectStore('files');
+    for (const [path,data] of entries) store.put(data,path);
+    for (const path of deletions) store.delete(path);
+    tx.onabort=()=>{status.textContent='Browser storage failed. Changes are available in this session.';};
+    tx.commit?.();
+  }
+  function commit(paths) {
+    const entries=[];
+    for (const path of paths) {
+      if (!pending.has(path)) continue;
+      const data=pending.get(path);
+      entries.push([path,data]);savedFiles.set(path,data);pending.delete(path);
+    }
+    persist(entries,entries.map(([path])=>':draft:'+path));
+    updateActions();
+  }
+  function stage(path,data) {
+    selectedFile=path;
+    if (JSON.stringify(data)===JSON.stringify(savedFiles.get(path))) {
+      pending.delete(path);persist([],[':draft:'+path]);
+    } else {
+      pending.set(path,data);
+      if (toggle.checked) {commit([path]);return;}
+      persist([[':draft:'+path,data]]);
+    }
+    updateActions();
+  }
+  el('file-save').onclick=()=>commit([selectedFile]);
+  el('file-save-all').onclick=()=>commit([...pending.keys()]);
+  toggle.onchange=()=>{
+    if (toggle.checked) commit([...pending.keys()]);
+    try {localStorage.setItem(preference,toggle.checked?'on':'off');} catch {}
+  };
+  el('file-discard').onclick=()=>{
+    const path=selectedFile;
+    if (!pending.delete(path)) return;
+    persist([],[':draft:'+path]);
+    const data=savedFiles.get(path);
+    if (path.startsWith(':js:')) send({type:'restoreScript',id:path.slice(4),data});
+    else {
+      if (path===':reed') reedSettings=data;
+      else library.set(path,data);
+      select(name,true);
+      send({type:'refreshAssignments'});
+    }
+    updateActions();
+  };
+  function save(entries,editFile=false) {
     for (const [path,data] of entries) {
       if (path===':reed') reedSettings=data;
       else library.set(path,data);
     }
-    if (!db) return;
-    const tx=db.transaction('files','readwrite');
-    for (const [path,data] of entries) tx.objectStore('files').put(data,path);
-    tx.onabort=()=>{status.textContent='Browser storage failed. Export your preset before closing.';};
+    if (editFile) {
+      for (const [path,data] of entries) stage(path,data);
+    } else {
+      for (const [path,data] of entries) {savedFiles.set(path,data);pending.delete(path);}
+      persist(entries,Array.from(entries,([path])=>':draft:'+path));
+      updateActions();
+    }
   }
   function draw() {
     const width=canvas.width,height=canvas.height;
@@ -290,7 +358,7 @@ export function setupSamples(send,trackIndex) {
   };
   function saveSplit(updated) {
     selectedMapping=resolveMapping(updated,key=>library.get(key));
-    save([[name,updated]]);
+    save([[name,updated]],true);
     showMapping(updated);
     send({type:'mappingEdited',path:name});
   }
@@ -341,7 +409,7 @@ export function setupSamples(send,trackIndex) {
     }
     if (!commit) return;
     const path=presetKey(range.preset);
-    save([[path,{...library.get(path),adsr}]]);
+    save([[path,{...library.get(path),adsr}]],true);
     selectedMapping=resolvePreset(name);
     send({type:'sharedPresetEdited',path});
   }
@@ -499,7 +567,7 @@ export function setupSamples(send,trackIndex) {
   };
   function saveKitKeys(kit,keys,selected) {
     const updated={...kit,keys};
-    save([[name,updated]]);
+    save([[name,updated]],true);
     kitKey=selected;
     select(name,true);
     el('kit-add').open=false;
@@ -535,7 +603,7 @@ export function setupSamples(send,trackIndex) {
     if (child.drumPan===undefined) delete child.drumPan;
     const updated={...kit,keys:{...kit.keys,[kitKey]:child}};
     selectedMapping=resolveMapping(updated,key=>library.get(key));
-    save([[name,updated]]);
+    save([[name,updated]],true);
     if (change.preset) el('kit-keys').querySelector('[data-key="'+kitKey+'"]').textContent=
       note(kitKey)+' · '+selectedMapping.keys[kitKey].sample.wav;
     showKitKey(kitKey);
@@ -630,6 +698,8 @@ export function setupSamples(send,trackIndex) {
     }
     for (const button of previous.values()) button.remove();
     picker.replaceChildren(...options);
+    if (!displayOnly) selectedFile=path && !selectedMapping ? presetName(path) : path || ':reed';
+    updateActions();
     picker.value=name;
     picker.onchange=()=>{select(picker.value);picker.blur();};
   }
@@ -652,7 +722,7 @@ export function setupSamples(send,trackIndex) {
     send({type:'settings',settings:patch});
     draw();
     if (commit) {
-      save([[editorPath || ':reed',updated]]);
+      save([[editorPath || ':reed',updated]],true);
       if (selectedMapping) selectedMapping=resolvePreset(name);
       if (editorPath) send({type:'sharedPresetEdited',path:editorPath,mappingsOnly:true});
     }
@@ -727,11 +797,29 @@ export function setupSamples(send,trackIndex) {
     db=result;
     await new Promise((resolve,reject)=>{
       const req=db.transaction('files').objectStore('files').openCursor();
-      req.onsuccess=()=>{const c=req.result;if (!c) return resolve();if (c.key===':session') savedSession=c.value; else if (c.key===':reed') reedSettings=c.value; else library.set(c.key,c.value);c.continue();};
+      req.onsuccess=()=>{
+        const c=req.result;
+        if (!c) return resolve();
+        if (c.key===':session') savedSession=c.value;
+        else if (c.key.startsWith(':draft:')) pending.set(c.key.slice(7),c.value);
+        else {
+          savedFiles.set(c.key,c.value);
+          if (c.key===':reed') reedSettings=c.value;
+          else if (!c.key.startsWith(':js:')) library.set(c.key,c.value);
+        }
+        c.continue();
+      };
       req.onerror=()=>reject(req.error);
     });
   }).catch(()=>{status.textContent='Browser storage unavailable. Samples will last for this session.';})
-    .finally(()=>{input.disabled=newKit.disabled=false;select('');});
+    .finally(()=>{
+      for (const [path,data] of pending) {
+        if (path===':reed') reedSettings=data;
+        else if (!path.startsWith(':js:')) library.set(path,data);
+      }
+      input.disabled=newKit.disabled=false;
+      select('');
+    });
   input.onchange=async()=>{
     const files=[...input.files];input.value='';input.disabled=newKit.disabled=newSplit.disabled=true;
     const pending=new Map();
@@ -856,6 +944,9 @@ export function setupSamples(send,trackIndex) {
       for (const [path,data] of entries) store.put(data,path);
       store.put(session,':session');store.put(reed,':reed');
     });
+    savedFiles.clear();pending.clear();
+    for (const [path,data] of entries) savedFiles.set(path,data);
+    savedFiles.set(':reed',reed);
     reedSettings=reed;
     library.clear();
     for (const [path,data] of entries) library.set(path,data);
@@ -877,7 +968,11 @@ export function setupSamples(send,trackIndex) {
     el('envelope-meter').value=value;
     el('envelope-value').textContent=value;
   }
-  return {current,inspectWav,usesPreset,createWaveSplit,reedPreset,reedSettings:()=>reedSettings,resolvePreset,ready,replace,select,showPlayback,
-    entries:()=>library.entries(),selected:()=>name,session:()=>savedSession};
+  return {current,inspectWav,usesPreset,createWaveSplit,reedPreset,reedSettings:()=>savedFiles.get(':reed'),
+    selectFile,stage,
+    savedScript:(id,fallback)=>savedFiles.get(':js:'+id) ?? fallback,
+    workingScript:(id,fallback)=>pending.get(':js:'+id) ?? savedFiles.get(':js:'+id) ?? fallback,
+    initScript:(id,data)=>{if (!savedFiles.has(':js:'+id)) savedFiles.set(':js:'+id,data);},resolvePreset,ready,replace,select,showPlayback,
+    entries:()=>[...savedFiles].filter(([path])=>!path.startsWith(':')),selected:()=>name,session:()=>savedSession};
 
 }

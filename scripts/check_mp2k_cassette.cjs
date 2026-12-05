@@ -73,6 +73,50 @@ async function main() {
       await page.locator(bar+' [data-panel='+previous+']').click();
     }
     await page.waitForFunction(()=>!document.querySelector('#import').disabled);
+    const autoApply=page.locator('#auto-apply');
+    assert.ok(await autoApply.isChecked());
+    await autoApply.uncheck();
+    await tab('code');
+    const editor=page.locator('#code');
+    const originalScript=await editor.inputValue();
+    await editor.fill('// unsaved script');
+    await tab('pcm');
+    await page.locator('#synth-preset').selectOption({label:'demo-bell.wav.json'});
+    const root=page.locator('#root');
+    const originalKey=await root.inputValue();
+    await root.fill(String(Number(originalKey)+1));
+    await root.dispatchEvent('change');
+    assert.equal(await page.locator('#files-pane [data-dirty]').count(),2);
+    await page.locator('#file-discard').click();
+    assert.equal(await root.inputValue(),originalKey);
+    assert.deepEqual(await page.locator('#files-pane [data-dirty]').allTextContents(),['bass.js']);
+    async function storedKeys() {
+      return page.evaluate(()=>new Promise(resolve=>{
+        const open=indexedDB.open('tetorica-gba-mp2k-files',1);
+        open.onsuccess=()=>{
+          const db=open.result;
+          const req=db.transaction('files').objectStore('files').getAllKeys();
+          req.onsuccess=()=>{db.close();resolve(req.result);};
+        };
+      }));
+    }
+    assert.deepEqual(await storedKeys(),[':draft::js:bass']);
+    await page.reload();
+    await page.waitForFunction(()=>!document.querySelector('#export-cassette').disabled);
+    assert.equal(await autoApply.isChecked(),false);
+    await tab('code');
+    assert.equal(await editor.inputValue(),'// unsaved script');
+    await editor.focus();
+    await editor.press('Control+s');
+    assert.deepEqual(await page.locator('#files-pane [data-dirty]').allTextContents(),[]);
+    await editor.fill(originalScript);
+    await autoApply.check();
+    assert.deepEqual(await storedKeys(),[':js:bass']);
+    await page.reload();
+    await page.waitForFunction(()=>!document.querySelector('#export-cassette').disabled);
+    assert.equal(await editor.inputValue(),originalScript);
+    assert.ok(await autoApply.isChecked());
+    console.log('Auto apply, separate script and preset drafts, discard, reload and manual save pass.');
     assert.deepEqual(await page.locator('#top-tabs button').allTextContents(),['MP2K','DMGAPU','Setting','Mixer']);
     assert.deepEqual(await page.locator('#bottom-tabs button').allTextContents(),['Keyboard','Code']);
     await tab('dmgapu');

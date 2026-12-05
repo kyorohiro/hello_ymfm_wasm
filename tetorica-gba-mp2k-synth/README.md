@@ -14,6 +14,8 @@ python3 -m http.server 8056 --bind 127.0.0.1 --directory docs
 
 Files は左、Track と編集画面は右。Synth モードの上段は MP2K / DMGAPU / Setting / Mixer、下段は Keyboard / Code。Code モードでは Code / MP2K / DMGAPU / PCM / Mixer / Setting / Keyboard が一列に並ぶ。DMGAPU と Code モードの PCM は表示枠のみ。現在の音色編集は MP2K 内の PCM・PSG・ADSR・LFO・Voice Group を使う。Setting は出力レートと発音枠数、Mixer はブラウザーでの MP2K 出力音量（0〜480%）を扱う。Files の presets/ と MP2K の Preset 欄は同じ音色一覧を使う。カセット内の音色 JSON は presets/、波形は files/。Code は /presets/ 以下を指定でき、従来のパスも使える。PCM・PSG の各タブでは、手弾きにその系統の音色を使う。Code の音色割り当てはそのまま。固定CHではFilesで選んだ音色をそのトラックに割り当て、鍵盤もそこへ送る。AUTOは最初CH1で、直近に発音枠を獲得したトラックへ追従する。キーを離すと、表示中のCHにかかわらず押したときの音がReleaseに入る。CHは論理トラックで、PCM voicesの各枠は同時発音に使われる。Volume・Pan・Bendは表示中のトラックの値。Voice Groupで割り当てと選択したキット・スプリットの内訳を確認できる。カセットには16トラックの音色割り当ても保存する。
 
+Files の **Auto apply** は初期状態でオン。Code とプリセットファイルの編集を自動保存する。オフでも下書きの音色は鍵盤で試せ、コードは Run で実行できる。下書きのあるファイルには `*` が付き、**Save** と **Discard** は選択中のファイル、**Save all** は全ファイルに適用される。コード編集では Cmd+S / Ctrl+S でも保存できる。下書きはブラウザーに保持される。カセットには保存済みのファイルを書き出すので、下書きも含めたいときは先に Save all を押す。
+
 Keyboard は FM2612 Synth と同じ Guitar / Bass / Ukulele の4行指板。Open・5th・12th、弦の範囲、Octave を切り替え、矢印キーでフレットと弦を移動できる。Pitch は離すと中央に戻り、Mod は選択トラックのビブラートを加える。以下の A・S などのピアノ配列の作例は **Piano** を選ぶ。A〜Kの白鍵、W・E・T・Y・Uの黒鍵で C4〜C5 を演奏できる。画面の鍵盤も利用可能。8個の表示は物理ボイスで、紫は発音中、黄は Release。Code の Run は同じ8声を鍵盤と共有し、Stop はその実行が保持する音を離す。基本 API は `await useSoundChip("mp2k")`、`noteOn(CH1,"C4",{priority:8,velocity:100})`、`noteOff(CH1,"C4")`。CH1〜CH16 は論理トラック。noteOff の音程を省略すると、その入力元がトラックで保持している全音を離す。Code の sleep の単位は秒。
 
 初期設定では参照構成の内部レート（16777216 / 1254 Hz）で224サンプルずつ状態を更新する。FIFO A/B の後でのみホストのサンプルレートに変換する（ゼロ次ホールド）。GSFや外部音色の読み込みは演奏に不要。`node --test tetorica-gba-mp2k-synth/instrument.test.mjs` でブロック分割と割り当てを検証できる。

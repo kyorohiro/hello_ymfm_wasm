@@ -14,6 +14,15 @@ const controls=Array.from({length:16},()=>({volume:127,pan:64,bend:0,speed:0,dep
 const performanceMods=Array(16).fill(0);
 const files=setupSamples(message=>{
   const track=trackIndex();
+  if (message.type==='restoreScript') {
+    drafts.set(message.id,message.data);
+    if (selectedExample===message.id) {el('code').value=message.data;updateRunLabel();}
+    return;
+  }
+  if (message.type==='refreshAssignments') {
+    for (let i=0;i<assignments.length;i++) sendPreset(i);
+    return;
+  }
   if (message.type==='sharedPresetEdited') {
     for (const [i,item] of assignments.entries()) {
       if (!item?.path || (message.mappingsOnly && /\.wav$/i.test(item.path))) continue;
@@ -603,13 +612,21 @@ let lastRunCode=null;
 function updateRunLabel() {
   el('run').textContent=lastRunCode!==null && el('code').value!==lastRunCode ? 'Apply' : 'Run';
 }
-el('code').addEventListener('input',updateRunLabel);
+el('code').addEventListener('input',()=>{
+  files.stage(':js:'+selectedExample,el('code').value);updateRunLabel();
+});
+el('code').onfocus=()=>files.selectFile(':js:'+selectedExample);
+el('code').onkeydown=event=>{
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase()==='s') {
+    event.preventDefault();files.selectFile(':js:'+selectedExample);el('file-save').click();
+  }
+};
 const drafts=new Map(Array.from(example.options,option=>[option.value,option.value==='bass'
   ? el('code').value : el(option.value+'-code').content.textContent.trim()]));
 example.onchange=()=>{
   if (session) stop();
   drafts.set(selectedExample,el('code').value);
-  selectedExample=example.value;
+  selectedExample=example.value;files.selectFile(':js:'+selectedExample);
   el('allocation-result').textContent='';
   el('code').value=drafts.get(selectedExample);
   lastRunCode=null; updateRunLabel();
@@ -652,6 +669,7 @@ for (const option of example.options) {
       example.value=option.value;
       example.dispatchEvent(new Event('change'));
     }
+    files.selectFile(':js:'+option.value);
     const tabs=document.querySelector('main').classList.contains('code-mode') ? 'top-tabs' : 'bottom-tabs';
     el(tabs).querySelector('[data-panel="code"]').click();
   };
@@ -666,7 +684,7 @@ async function setupCassette() {
   const factoryScripts=new Map(drafts);
   const snapshot=()=>{
     drafts.set(selectedExample,el('code').value);
-    return {scripts:Object.fromEntries(drafts),example:selectedExample,selected:files.selected(),reed:files.reedSettings(),
+    return {scripts:Object.fromEntries([...drafts].map(([id,text])=>[id,files.savedScript(id,text)])),example:selectedExample,selected:files.selected(),reed:files.reedSettings(),
       pitchLfo:controls.map(({speed,depth})=>({speed,depth})),
       fretboard:{...board,piano,octave},mixVolume:el('mix-volume').valueAsNumber,
       rate:rateSetting.value,voices:voiceSetting.value,keyboard:el('key-base').value,assignments,selectedTrack,followedTrack};
@@ -693,7 +711,10 @@ async function setupCassette() {
     for (const div of indicators) {
       div.className='voice';div.lastChild.textContent='—';div.title='Idle';div.dataset.stage='idle';
     }
-    for (const [key,code] of Object.entries(project.scripts)) drafts.set(key,code);
+    for (const [key,code] of Object.entries(project.scripts)) {
+      files.initScript(key,code);
+      drafts.set(key,files.workingScript(key,code));
+    }
     selectedExample=example.value=project.example;
     highlightScript();
     el('code').value=drafts.get(selectedExample);
@@ -709,4 +730,11 @@ async function setupCassette() {
     squareStates.fill(null);showSquareEnvelope(trackIndex());el('square-state').textContent='Idle';
   }
   await setupProject(files,factoryScripts,snapshot,apply);
+  if (!files.session()) {
+    for (const [id,text] of factoryScripts) {
+      files.initScript(id,text);
+      drafts.set(id,files.workingScript(id,text));
+    }
+    el('code').value=drafts.get(selectedExample);
+  }
 }

@@ -123,3 +123,7 @@ main.code-mode {height:100dvh;box-sizing:border-box;display:flex;flex-direction:
 #synth-preset-field {display:flex;align-items:center;gap:.4rem;margin-top:.4rem}
 #synth-preset {min-width:0;max-width:85%}
 #psg-tabs [aria-selected=true]{background:#564972;color:white;border-bottom-color:#564972}
+
+.file-actions {display:flex;align-items:center;gap:.25rem;flex-wrap:wrap;margin-bottom:.4rem;font-size:.8rem}
+.file-actions button {font-size:inherit;padding:.15rem .4rem}
+.file-folder button[data-dirty]::after {content:" *"}
