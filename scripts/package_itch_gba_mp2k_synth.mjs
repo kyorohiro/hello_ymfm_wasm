@@ -30,7 +30,7 @@ async function copy(source,destination) {
   await copyFile(join(root,source),join(web,destination));
 }
 try {
-  const entries=['browser','worklet'].map(name=>'docs/'+app+'/'+name+'.mjs');
+  const entries=['browser','worklet','pcm-dmg-worker'].map(name=>'docs/'+app+'/'+name+'.mjs');
   entries.push('docs/vgm_analyzer/gsf/worker.js');
   const {modules}=await copyReadableModules({root,stage:web,entries,factories:['docs/generated/gameboy_apu_wasm.js']});
   for (const {path} of modules) {

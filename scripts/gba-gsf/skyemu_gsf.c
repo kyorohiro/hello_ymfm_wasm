@@ -45,6 +45,51 @@ int gsf_open(uint8_t *rom, unsigned size) {
     return emu.rom_loaded;
 }
 
+// NR10..NR52 in Game Boy register order, followed by Direct Sound control.
+void gsf_sound_state(uint8_t *out) {
+    static const uint8_t offsets[23] = {
+        0x60,0x62,0x63,0x64,0x65,0,0x68,0x69,0x6c,0x6d,
+        0x70,0x72,0x73,0x74,0x75,0,0x78,0x79,0x7c,0x7d,0x80,0x81,0x84
+    };
+    for (unsigned i=0;i<23;i++) out[i]=offsets[i] ? gba_io_read8(&gba,0x04000000+offsets[i]) : 0;
+    out[23]=gba_io_read8(&gba,GBA_SOUNDCNT_H);
+    out[24]=gba_io_read8(&gba,GBA_SOUNDCNT_H+1);
+}
+
+// Layout observed by the MP2K FIFO probe. Accept only a bounded SoundInfo
+// with the driver signature and a plausible number of physical PCM voices.
+unsigned gsf_mp2k_slots(uint8_t *out) {
+    uint32_t address;
+    memcpy(&address, gba.mem.wram1+0x7ff0, sizeof address);
+    const uint8_t *ram;
+    unsigned size,offset=address&0xffffff;
+    if ((address>>24)==3) {ram=gba.mem.wram1;size=sizeof gba.mem.wram1;}
+    else if ((address>>24)==2) {ram=gba.mem.wram0;size=sizeof gba.mem.wram0;}
+    else return 0;
+    if ((offset&3) || offset>size-80) return 0;
+    const uint8_t *info=ram+offset;
+    unsigned count=info[6];
+    if (memcmp(info,"Smsh",4) || !count || count>12 || 64*count>size-offset-80) return 0;
+    for (unsigned i=0;i<count;i++) {
+        const uint8_t *slot=info+80+i*64;
+        uint8_t *snapshot=out+i*68;
+        memcpy(snapshot,slot,64);
+        memset(snapshot+64,0,4);
+        uint32_t owner;
+        memcpy(&owner,slot+44,4);
+        const uint8_t *track=NULL;
+        if (owner>=0x03000000 && owner<=0x03008000-80) track=gba.mem.wram1+(owner-0x03000000);
+        if (owner>=0x02000000 && owner<=0x02040000-80) track=gba.mem.wram0+(owner-0x02000000);
+        if (slot[0] && track && (track[0]&0x80)) {
+            snapshot[64]=1;
+            snapshot[65]=track[18];
+            snapshot[66]=track[20];
+            snapshot[67]=track[14];
+        }
+    }
+    return count;
+}
+
 int gsf_render(int16_t *out, unsigned frames, unsigned mute_mask, float *peaks, int8_t *waves) {
     if (!emu.rom_loaded || !out || !frames || frames > 2048) return 0;
     gsf_mute_mask = mute_mask & 0x3f;

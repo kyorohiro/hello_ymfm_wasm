@@ -29,7 +29,7 @@
 <div class="track-summary"><strong id="track-name">CH1</strong><span id="sample-name">Reed</span><span id="track-controls"></span></div></section>
 <label id="synth-preset-field">Preset <select id="synth-preset"></select></label>
 <nav id="mp2k-tabs" aria-label="MP2K editor"></nav>
-<section id="pcm-panel"><h2>PCM voices</h2><div id="voices"></div><output id="allocation-result" aria-live="polite"></output>
+<section id="pcm-panel"><h2>PCM voices</h2><div id="reference-slots" hidden><strong>GSF · MP2K PCM voices</strong><table><thead><tr><th>Voice</th><th>Key</th><th>Envelope level</th><th>ADSR</th><th>Volume L / R</th><th>Read rate</th><th>Track vol / pan / bend</th></tr></thead><tbody></tbody></table></div><div id="voices"></div><output id="allocation-result" aria-live="polite"></output>
 <fieldset id="pcm-slot-detail" hidden><legend id="slot-name"></legend><span id="slot-source">Idle</span>
 <dl><dt>Read rate</dt><dd id="slot-rate">—</dd><dt>Sample position</dt><dd id="slot-position">—</dd><dt>Phase (raw)</dt><dd id="slot-phase">—</dd>
 <dt>Envelope</dt><dd id="slot-level">—</dd><dt>A / D / S / R</dt><dd id="slot-adsr">—</dd><dt>Echo level / frames left</dt><dd id="slot-tail">—</dd>
@@ -153,7 +153,7 @@
 <section id="dmgapu-panel" aria-label="DMG APU" hidden>
 <div id="apu-live"></div><table id="apu-voices"><thead><tr><th>Voice</th><th>MP2K track</th><th>Note</th><th>Envelope</th><th>Level</th><th>Period / Noise</th><th>Route</th><th>Sweep</th><th>Output gain L / R</th></tr></thead><tbody></tbody></table></section>
 <section id="direct-panel" aria-label="GBA Direct Sound" hidden>
-<p>Signed 8-bit PCM (−128…127) · grid = one mixer update · <span id="fifo-timing"></span></p>
+<p>Signed 8-bit PCM (−128…127) · <span id="fifo-timing"></span></p>
 <figure><figcaption>FIFO A · Right</figcaption><canvas id="fifo-a" width="512" height="72" aria-label="FIFO A signed 8-bit PCM waveform"></canvas></figure>
 <figure><figcaption>FIFO B · Left</figcaption><canvas id="fifo-b" width="512" height="72" aria-label="FIFO B signed 8-bit PCM waveform"></canvas></figure>
 </section>

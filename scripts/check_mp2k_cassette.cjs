@@ -110,6 +110,18 @@ async function main() {
     if (process.argv.includes('--reference-tracks')) {
       // Monitor the final mixed bus, including imported songs, after Master.
       await page.evaluate(()=>{
+        const start=AudioBufferSourceNode.prototype.start;
+        window.scheduled=[];
+        AudioBufferSourceNode.prototype.start=function(at,...rest){
+          if (this.buffer) {
+            window.scheduled.push([at,this.buffer.duration,at-this.context.currentTime]);
+            const samples=this.buffer.getChannelData(0);
+            let rises=0;
+            for (let i=1;i<samples.length;i++) if (samples[i-1]<0 && samples[i]>=0) rises++;
+            window.blockHz=rises/this.buffer.duration;
+          }
+          return start.call(this,at,...rest);
+        };
         const create=AudioContext.prototype.createAnalyser;
         AudioContext.prototype.createAnalyser=function(){return window.referenceScope=create.call(this);};
       });
@@ -125,16 +137,38 @@ async function main() {
       await page.locator('#reference-files').setInputFiles({name:'pulse.vgz',mimeType:'application/gzip',buffer:require('node:zlib').gzipSync(vgm)});
       assert.equal(await page.locator('#reference-status').textContent(),'Ready');
       await page.locator('#reference-play').click();await audible();
+      await page.waitForFunction(()=>Math.abs(window.blockHz-2048)<64);
       await page.locator('#spectrum').click();
       assert.equal(await page.locator('#output-plot').getAttribute('aria-label'),'Output spectrum');
       await page.locator('#reference-stop').click();
-      const tracks=process.argv.slice(process.argv.indexOf('--reference-tracks')+1);
+      const args=process.argv.slice(process.argv.indexOf('--reference-tracks')+1);
+      const vg=args.find(path=>/\.vg[mz]$/i.test(path));
+      if (vg) {
+        await page.locator('#reference-files').setInputFiles(vg);
+        await page.evaluate(()=>window.scheduled=[]);
+        await page.locator('#reference-play').click();
+        await tab('dmgapu');
+        await page.waitForFunction(()=>document.querySelector('#apu-voices').textContent.includes('VGM writes') && window.scheduled.length>=35);
+        const scheduled=await page.evaluate(()=>window.scheduled);
+        assert(scheduled.every(([at,d,lead],i)=>lead>=0 && (!i || Math.abs(at-scheduled[i-1][0]-scheduled[i-1][1])<1e-6)));
+        await audible();await page.locator('#reference-stop').click();
+      }
+      const tracks=args.filter(path=>path!==vg);
       if (tracks.length) {
         await page.waitForTimeout(120);
         await page.locator('#reference-files').setInputFiles(tracks);
         await page.locator('#reference-play').click();
         await page.waitForFunction(()=>document.querySelector('#reference-status').textContent==='Playing');
-        await audible();await page.locator('#reference-stop').click();
+        await audible();
+        await tab('direct');
+        await page.waitForFunction(()=>document.querySelector('#fifo-a').previousElementSibling.textContent.includes('Timer'));
+        if (tracks.some(path=>path.includes('Ace Combat'))) {
+          await tab('pcm');
+          await page.waitForFunction(()=>/Hz/.test(document.querySelector('#reference-slots').textContent));
+          const first=await page.locator('#reference-slots').textContent();
+          await page.waitForFunction(first=>document.querySelector('#reference-slots').textContent!==first,first);
+        }
+        await page.locator('#reference-stop').click();
       }
       assert.deepEqual(errors,[]);console.log('Reference playback reaches the shared output analyser.');return;
     }

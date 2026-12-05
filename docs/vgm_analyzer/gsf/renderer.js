@@ -9,7 +9,7 @@ export async function openGsfRenderer(path, files, module) {
   }));
   const {rom,tags} = entries ? await assembleTwoSf(path, entries, {gsf:true}) : files;
   if (!module) {
-    const response = await fetch(new URL('./skyemu-gsf.wasm?v=fifo-waves-1', import.meta.url));
+    const response = await fetch(new URL('./skyemu-gsf.wasm?v=sound-state-2', import.meta.url));
     if (!response.ok) throw new Error('Could not load the GBA audio renderer.');
     module = await WebAssembly.compile(await response.arrayBuffer());
   }
@@ -24,7 +24,7 @@ export async function openGsfRenderer(path, files, module) {
   const fade = parseScspSsfTime(tags.get('fade')) ?? 0;
   const fadeStart = Math.round(length * RATE);
   const totalFrames = Math.round(Math.min(3600, length + fade) * RATE);
-  let frame = 0, waveBuffer = 0;
+  let frame = 0, waveBuffer = 0, stateBuffer = 0;
   function render(frames, muteMask, peaks = 0, waves = 0) {
     if (core.gsf_render(output, frames, muteMask, peaks, waves) !== frames) throw new Error('GBA driver failed to produce audio.');
     frame += frames;
@@ -36,7 +36,7 @@ export async function openGsfRenderer(path, files, module) {
       while (frame < target) render(Math.min(2048, target - frame), muteMask);
       return {frame};
     },
-    process(muteMask = 0, limit = 2048, observe = true, captureWaves = false) {
+    process(muteMask = 0, limit = 2048, observe = true, captureWaves = false, captureRegisters = false) {
       const start = frame;
       const frames = Math.min(limit, 2048, totalFrames - frame);
       if (captureWaves && !waveBuffer) {
@@ -53,7 +53,16 @@ export async function openGsfRenderer(path, files, module) {
       }
       const levels = observe ? new Float32Array(core.memory.buffer,peakBuffer,12).slice() : null;
       const waves = captureWaves ? new Int8Array(core.memory.buffer,waveBuffer,frames*2).slice() : null;
-      return {left,right,levels,waves,ended:frame === totalFrames};
+      let registers = null, mp2k = null;
+      if (captureRegisters) {
+        stateBuffer ||= core.malloc(25+12*68);
+        if (!stateBuffer) throw new Error('Could not allocate GBA register snapshot.');
+        core.gsf_sound_state(stateBuffer);
+        const count=core.gsf_mp2k_slots(stateBuffer+25);
+        if (count) mp2k=new Uint8Array(core.memory.buffer,stateBuffer+25,count*68).slice();
+        registers = new Uint8Array(core.memory.buffer,stateBuffer,25).slice();
+      }
+      return {left,right,levels,waves,registers,mp2k,ended:frame === totalFrames};
     },
   };
 }

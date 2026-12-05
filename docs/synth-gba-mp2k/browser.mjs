@@ -13,7 +13,7 @@ import {mp2kDeclarations} from './pcm-code-types.mjs';
 import {clockHz,effectiveTrackShift,frameLength,maxPcmVoices,outputModes,validVoiceLimit} from './instrument.mjs';
 import {compileSong,controlValue,midi,trackControlLimits as trackLimits} from './pcm-song.mjs';
 import {setupWorkspace} from './pcm-workspace.mjs';
-let audioNode,codeEditor;
+let audioNode,codeEditor,referenceState;
 let selectedTrack=-1, followedTrack=0;
 const trackIndex=()=>selectedTrack<0 ? followedTrack : selectedTrack;
 const names = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
@@ -470,6 +470,19 @@ const registerControls=['Square 1','Square 2','Wave','Noise'].map((name,index)=>
 function refreshRegisterControls(index) {
   const state=squareStates[index],{box,widgets}=registerControls[index];
   if (box.hidden) return;
+  if (referenceState && box.parentNode===el('apu-live')) {
+    const r=referenceState.registers;
+    box.disabled=true;
+    for (const {field,input,value} of widgets) {
+      const lo=[3,8,13][index];
+      const n=field==='frequency' ? r[lo]+((r[lo+1]&7)<<8) :
+        field==='width' ? (r[18]>>3)&1 : field==='divider' ? r[18]&7 : r[18]>>4;
+      input.value=n;
+      value.value=field==='frequency' ? n+' · '+((index===2?65536:131072)/(2048-n)).toFixed(1)+' Hz' :
+        field==='width' ? (n?'7-bit':'15-bit') : String(n);
+    }
+    return;
+  }
   box.disabled=!state || (box.parentNode===el('psg-live') && state.track!==trackIndex());
   for (const {field,input,value} of widgets) {
     if (!state) {value.value='—';continue;}
@@ -492,6 +505,18 @@ function placeRegisterControls() {
 }
 function showApuVoice(i) {
   const state=squareStates[i],row=apuRows[i];
+  if (referenceState) {
+    const {registers:r,levels,gb}=referenceState;
+    const base=i*5, route=(r[21]>>i)&17;
+    const fields=['—','—',gb?'VGM writes':'GSF registers',
+      i===2 ? 'NR32 '+r[12].toString(16) : 'Initial '+(r[base+2]>>4),
+      i===3 ? 'NR43 '+r[18].toString(16) : String(2048-(r[base+3]+((r[base+4]&7)<<8))),
+      ['—','R','L','L + R'][(route&1)+((route>>4)*2)], i===0 ? '0x'+r[0].toString(16) : '—',
+      levels ? [levels[2*i],levels[2*i+1]].map(v=>Math.round(v*100)+'%').join(' / ') : '—'];
+    row.toggleAttribute('data-active',!!levels && (levels[2*i]>0 || levels[2*i+1]>0));
+    fields.forEach((v,j)=>row.cells[j+1].textContent=v);
+    return;
+  }
   row.toggleAttribute('data-active',!!state);
   row.cells[1].textContent=state ? trackLabel(state.track) : '—';
   row.cells[2].textContent=state ? noteName(state.key) : '—';
@@ -621,7 +646,7 @@ function monitorPanel() {
   if (captureFifos!==enabled) {
     captureFifos=enabled;
     audioNode?.port.postMessage({type:'monitorFifos',enabled});
-    if (enabled) drawFifos();
+    if (enabled) drawFifos(referenceState?.waves,0,referenceState?Infinity:frameLength);
   }
   if (!el('dmgapu-panel').hidden) apuRows.forEach((_,i)=>showApuVoice(i));
 }
@@ -685,7 +710,41 @@ let audio, ready, mixGain, masterGain;
 const resetReference=setupReferencePlayer(async()=>{
   await startAudio();
   return {context:audio,output:mixGain};
-});
+},updateReference,()=>captureFifos);
+function updateReference(snapshot) {
+  referenceState=snapshot;
+  if (!el('dmgapu-panel').hidden) {
+    apuRows.forEach((_,i)=>showApuVoice(i));
+    placeRegisterControls();
+  }
+  const slots=el('reference-slots'), bytes=snapshot?.mp2k;
+  slots.hidden=!bytes;
+  el('voices').hidden=!!bytes;
+  if (bytes && !el('pcm-panel').hidden) {
+    const body=slots.querySelector('tbody'),count=bytes.length/68;
+    while (body.rows.length>count) body.deleteRow(-1);
+    for (let i=0;i<count;i++) {
+      const ch=bytes.subarray(i*68),row=body.rows[i] ?? body.insertRow();
+      const hz=new DataView(ch.buffer,ch.byteOffset).getUint32(32,true);
+      const values=[i+1,...(ch[0] ? [noteName(ch[17]),ch[9],Array.from(ch.slice(4,8)).join(' / '),
+        ch[3]+' / '+ch[2],hz+' Hz',ch[64] ? ch[65]+' / '+(64+((ch[66]<<24)>>24))+' / '+((ch[67]<<24)>>24) : '—'] : ['—','—','—','—','—','—'])];
+      values.forEach((v,j)=>(row.cells[j] ?? row.insertCell()).textContent=v);
+    }
+  }
+  if (snapshot) {
+    for (const [i,canvas] of fifoCanvases.entries()) {
+      const bits=snapshot.registers[24]>>(i*4);
+      canvas.previousElementSibling.textContent='FIFO '+('AB'[i])+' · '+(snapshot.gb?'Unavailable':
+        ['Off','Right','Left','Left + Right'][bits&3]+' · Timer '+((bits>>2)&1)+' · '+(snapshot.registers[23]&(4<<i)?100:50)+'%');
+    }
+    el('fifo-timing').textContent=snapshot.gb?'Game Boy APU':'GSF · 48 kHz output observation';
+    if (captureFifos) drawFifos(snapshot.waves,0,Infinity);
+  } else {
+    fifoCanvases.forEach((canvas,i)=>canvas.previousElementSibling.textContent=i?'FIFO B · Left':'FIFO A · Right');
+    showFifoTiming();
+    if (captureFifos) drawFifos();
+  }
+}
 const scope=createSynthOutputVisualizer({waveformMinRange:.0625});
 const plot=el('output-plot'),plotContext=plot.getContext('2d');
 let scopeMode='waveform',scopeTimer;
@@ -745,7 +804,7 @@ async function startAudio() {
         if (selectedTrack<0 && changed) inspectTrack();
       }
       if (data.type==='lfoState' && monitorLfo && data.track===trackIndex()) showLfoState(data.phase,data.offset,data.effective);
-      if (data.type==='fifoWave' && captureFifos) drawFifos(data.pairs,data.start,data.length,data.remaining);
+      if (data.type==='fifoWave' && captureFifos && !referenceState) drawFifos(data.pairs,data.start,data.length,data.remaining);
       if (data.type==='playhead' && monitorPlayhead) files.showPlayback(data);
     });
     node.port.onmessage=({data})=>{

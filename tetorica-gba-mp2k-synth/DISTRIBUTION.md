@@ -11,3 +11,5 @@ Cassette ZIP handling uses fflate. Its [MIT license](playground/vendor/fflate-LI
 ## Scope
 
 The renderer models observed MP2K PCM and PSG behavior. Reference comparisons use two GBA titles, Klonoa and Guilty Gear X Advance Edition. Their exact SDK revisions have not been identified. Track pitch modulation was verified under the tested conditions. Volume and pan modulation and delayed LFO onset still need an effective reference stimulus. The sequencer reads Tetorica JSON scores and JavaScript. Use Menu → Import → GSF / DMG VGM to add reference tracks locally. Select miniGSF files with their GSFLIB dependencies. Play starts the selected reference alongside the instrument. Output shows the mixed waveform or spectrum. Imports stay in this session and do not become editable MP2K scores.
+
+During reference playback, DMG APU shows channel registers and GBA Direct Sound shows FIFO routing, timer selection and the sampled A/B outputs. In MP2K → PCM, GSF images with a recognized SoundInfo layout also show physical voices, envelope values, read rates and available owner-track controls. These playback readings do not overwrite cassette presets.
