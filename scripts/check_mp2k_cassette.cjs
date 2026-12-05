@@ -371,6 +371,38 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
       await page.keyboard.up(key);
       await page.waitForFunction(()=>window.kitNoise===undefined);
     }
+    await tab('group');
+    await page.getByRole('button',{name:'D4 · Noise',exact:true}).click();
+    await page.keyboard.down('s');
+    await page.waitForFunction(()=>window.kitNoise===0x25);
+    await page.locator('#kit-key-up').click();
+    await page.locator('#kit-width-7').click();
+    // A render quantum must elapse before checking the already sounding voice.
+    await page.evaluate(()=>new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done))));
+    assert.equal(await page.evaluate(()=>window.kitNoise),0x25);
+    await page.keyboard.up('s');
+    await page.keyboard.down('s');
+    await page.waitForFunction(()=>window.kitNoise===0x2c);
+    await page.keyboard.up('s');
+    await page.getByRole('button',{name:'E4 · Noise',exact:true}).click();
+    assert.equal(await page.locator('#kit-play-key').textContent(),'72 (C5)');
+    assert.equal(await page.locator('#kit-width-15').getAttribute('aria-pressed'),'true');
+    await page.getByLabel('Menu',{exact:true}).click();
+    const kitDownload=page.waitForEvent('download');
+    await page.locator('#export-cassette').click();
+    const kitZip=await fs.readFile(await (await kitDownload).path());
+    await page.getByLabel('Menu',{exact:true}).click();
+    await page.locator('#new-cassette').click();
+    await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='New cassette.');
+    await page.locator('#cassette-file').setInputFiles({name:'kit.zip',mimeType:'application/zip',buffer:kitZip});
+    await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='Cassette imported.');
+    await tab('group');
+    await page.getByRole('button',{name:'D4 · Noise',exact:true}).click();
+    assert.equal(await page.locator('#kit-play-key').textContent(),'68 (G#4)');
+    assert.equal(await page.locator('#kit-width-7').getAttribute('aria-pressed'),'true');
+    await page.keyboard.down('s');
+    await page.waitForFunction(()=>window.kitNoise===0x2c);
+    await page.keyboard.up('s');
     assert.deepEqual(errors,[]);
     console.log('Factory kick / Noise kit plays three keys with PCM and both mapped Noise pitches.');
     console.log('Custom PCM / Wave split plays B3 and C4 independently on one track.');

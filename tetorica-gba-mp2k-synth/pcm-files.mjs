@@ -118,6 +118,56 @@ export function setupSamples(send,trackIndex) {
       ctx.fillStyle='#b5e0db';ctx.fillRect(Math.min(width-2,end),0,2,height);
     }
   }
+  let noiseKey;
+  const notes=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+  const note=key=>notes[key%12]+(Math.floor(key/12)-1);
+  function showNoiseKey(key) {
+    noiseKey=key;
+    const entry=library.get(name)?.keys?.[key];
+    el('kit-noise-editor').hidden=!entry?.noiseWidth;
+    if (!entry?.noiseWidth) return;
+    for (const button of el('kit-keys').querySelectorAll('button')) {
+      button.setAttribute('aria-pressed',button.dataset.key===key);
+    }
+    el('kit-play-key').textContent=entry.playKey+' ('+note(entry.playKey)+')';
+    el('kit-key-down').disabled=entry.playKey===0;
+    el('kit-key-up').disabled=entry.playKey===127;
+    for (const width of [7,15]) el('kit-width-'+width).setAttribute('aria-pressed',width===entry.noiseWidth);
+  }
+  function showMapping(item) {
+    const list=el('kit-keys');
+    list.hidden=!selectedMapping;
+    list.replaceChildren();
+    if (!selectedMapping) {showNoiseKey(undefined);return;}
+    if (item.type==='key-split') {
+      list.textContent=item.ranges.map(({low,high})=>note(low)+'–'+note(high)+' · '+(selectedMapping.keys[low].sample.wav ?? 'PSG Wave')).join(' / ');
+      showNoiseKey(undefined);
+      return;
+    }
+    for (const [key,child] of Object.entries(selectedMapping.keys)) {
+      if (list.childNodes.length) list.append(' / ');
+      if (child.sample.type!=='noise') {list.append(note(key)+' · '+child.sample.wav);continue;}
+      const button=document.createElement('button');
+      button.textContent=note(key)+' · Noise';
+      button.dataset.key=key;
+      button.onclick=()=>showNoiseKey(key);
+      list.append(button);
+    }
+    showNoiseKey(item.keys[noiseKey]?.noiseWidth ? noiseKey : list.querySelector('button')?.dataset.key);
+  }
+  function editKitNoise(change) {
+    const kit=library.get(name),entry=kit?.keys?.[noiseKey];
+    if (!entry?.noiseWidth) return;
+    const updated={...kit,keys:{...kit.keys,[noiseKey]:{...entry,...change}}};
+    selectedMapping=resolveMapping(updated,key=>library.get(key));
+    save([[name,updated]]);
+    showNoiseKey(noiseKey);
+    send({type:'kitEdited',path:name});
+  }
+  for (const [id,delta] of [['kit-key-down',-1],['kit-key-up',1]]) {
+    el(id).onclick=()=>editKitNoise({playKey:library.get(name).keys[noiseKey].playKey+delta});
+  }
+  for (const width of [7,15]) el('kit-width-'+width).onclick=()=>editKitNoise({noiseWidth:width});
   const waveCache=new WeakMap();
   function select(path,displayOnly=false) {
     const item=path ? library.get(path) : reedSource;
@@ -125,6 +175,7 @@ export function setupSamples(send,trackIndex) {
     const cached=waveCache.get(item);
     const decoded=item instanceof ArrayBuffer ? cached?.decoded ?? decodeWav(item) : path ? null : reedSource;
     showPlayback({position:null});
+    if (name!==path) noiseKey=undefined;
     name=path; source=decoded;
     el('sample-name').textContent=name || 'Reed';
     el('sample-editor').hidden=!source;
@@ -134,15 +185,7 @@ export function setupSamples(send,trackIndex) {
     el('copy-preset-js').hidden=!path || (!source && !Object.keys(selectedMapping?.keys ?? {}).length);
     el('preset-js').hidden=true;
     el('preset-js').value='';
-    el('kit-keys').hidden=!selectedMapping;
-    if (selectedMapping) {
-      const notes=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
-      const note=key=>notes[key%12]+(Math.floor(key/12)-1);
-      const labels=item.type==='key-split'
-        ? item.ranges.map(({low,high})=>note(low)+'–'+note(high)+' · '+(selectedMapping.keys[low].sample.wav ?? 'PSG Wave'))
-        : Object.entries(selectedMapping.keys).map(([key,child])=>note(key)+' · '+(child.sample.type==='noise' ? 'Noise ('+note(child.playKey)+', '+child.sample.width+'-bit)' : child.sample.wav));
-      el('kit-keys').textContent=labels.join(' / ');
-    }
+    showMapping(item);
     if (source) {
       const length=source.samples.length-1;
       const width=canvas.width;
