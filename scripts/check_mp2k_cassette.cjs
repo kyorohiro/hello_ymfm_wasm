@@ -369,6 +369,10 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
       document.querySelector('#sample-name').textContent==='demo-bell.wav');
     assert.match(await page.locator('#track-controls').textContent(),/Pan 17/);
     await page.locator('#code-mode').click();
+    assert.ok(await page.locator('#track-panel').isHidden());
+    assert.equal(await page.locator('#code-panel h2').count(),0);
+    const runBox=await page.locator('#run').boundingBox(),editorBox=await editor.boundingBox();
+    assert.ok(runBox.height===24 && runBox.y+runBox.height<=editorBox.y);
     assert.deepEqual(await page.locator('#top-tabs button').allTextContents(),['Code','MP2K','GBA Direct Sound','DMG APU','Mixer','Setting','Keyboard']);
     await tab('direct');
     assert.ok(await page.locator('#direct-panel').isVisible());
@@ -1083,6 +1087,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.waitForFunction(()=>window.waveKey===64 && window.squarePeak>0);
     await page.waitForFunction(()=>document.querySelector('#status').textContent==='Done');
     console.log('Release comparison overlaps PCM voices, retriggers Wave and replays the edited gap.');
+    await tab('group');
     await choose('CH1');
     await page.getByRole('button',{name:'pocket-relay.js',exact:true}).click();
     await page.locator('#run').click();

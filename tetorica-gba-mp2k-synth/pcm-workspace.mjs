@@ -16,7 +16,7 @@ export function setupWorkspace(chooseTrack,onPanel) {
     el('synth-mode').setAttribute('aria-pressed',!codeMode);
     el('code-mode').setAttribute('aria-pressed',codeMode);
     const editing=codeMode ? single : editor;
-    el('track-panel').hidden=['direct','dmgapu','setting','mixer'].includes(editing);
+    el('track-panel').hidden=['direct','dmgapu','setting','mixer','code'].includes(editing);
     el('synth-preset-field').hidden=editing!=='mp2k';
     const children=['pcm','psg','adsr','lfo','group'];
     el('mp2k-tabs').hidden=editing!=='mp2k';
