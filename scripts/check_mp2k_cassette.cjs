@@ -23,7 +23,7 @@ async function main() {
           // Tap the production render's two integer FIFOs before host resampling.
           body=body.toString().replace('let cursor = 0;',
             'this.port.postMessage({capture:[this.a.slice(0,count),this.b.slice(0,count)]}); let cursor = 0;').replace('if (currentFrame >= this.nextPosition)',
-              'this.port.postMessage({ch1Bend:this.chip.trackControls[0].bend,overlappingThird:this.chip.slots.some(v=>v?.releasing && v.playKey===60) && this.chip.slots.some(v=>v && !v.releasing && v.playKey===64),pcmVoices:this.chip.slots.filter(v=>v && !v.releasing).map(v=>[v.sample?.wav,v.playKey]),squarePeak:this.psg.some(ch=>ch.state) ? Math.max(...left) : 0}); if (currentFrame >= this.nextPosition)');
+              'this.port.postMessage({ch1Bend:this.chip.trackControls[0].bend,overlappingThird:this.chip.slots.some(v=>v?.releasing && v.playKey===60) && this.chip.slots.some(v=>v && !v.releasing && v.playKey===64),pcmVoices:this.chip.slots.filter(v=>v && !v.releasing).map(v=>[v.sample?.wav,v.playKey,v.sample?.adsr?.release]),squarePeak:this.psg.some(ch=>ch.state) ? Math.max(...left) : 0}); if (currentFrame >= this.nextPosition)');
         }
         res.setHeader('Content-Type',file.endsWith('.html')?'text/html':
           file.endsWith('.css')?'text/css':file.endsWith('.webp')?'image/webp':'application/javascript');
@@ -989,15 +989,40 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await openCode();
     await page.locator('#code').fill(`const chip=await useSoundChip('mp2k');
 chip.setReverb(0);chip.setPreset(CH1,'/demo-kit.json');
-await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:12,track:CH1,note:62},
-  {frame:24,track:CH1,note:60},{frame:24,track:CH1,note:62},
+await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:1,track:CH1,note:60,off:true},{frame:12,track:CH1,note:62},
+  {frame:13,track:CH1,note:62,off:true},{frame:24,track:CH1,note:60},{frame:24,track:CH1,note:62},
   {frame:36,track:CH1,note:60,off:true},{frame:36,track:CH1,note:62,off:true}]);`);
     async function bouncedKit() {
       await openCode();
       await page.evaluate(()=>window.pcm.forEach(stream=>{stream.length=0;}));
       return render();
     }
+    const originalKit=await bouncedKit();
+    await tab('group');
+    await page.locator('#kit-keys [data-key="60"]').click();
+    await tab('adsr');
+    assert.match(await page.locator('#split-env-target').textContent(),/C4 · PCM · .*demo-metal-tick.wav.json \(shared WAV preset\)/);
+    assert.equal(await releaseField.getAttribute('max'),'255');
+    await releaseField.fill('0');
+    await releaseField.press('Tab');
+    await tab('group');
+    await page.locator('#kit-keys [data-key="62"]').click();
+    await tab('adsr');
+    assert.match(await page.locator('#split-env-target').textContent(),/D4 · PCM/);
+    assert.equal(await releaseField.inputValue(),'0');
+    await tab('keyboard');
+    for (const key of ['a','s']) {
+      await page.keyboard.down(key);
+      await page.waitForFunction(()=>window.pcmVoices.some(([wav,,release])=>wav==='demo-metal-tick.wav' && release===0));
+      await page.keyboard.up(key);
+      await page.waitForFunction(()=>!window.pcmVoices.length);
+    }
     const dryKit=await bouncedKit();
+    for (const [side,frame] of [[1,1],[0,13]]) {
+      const start=frame*224;
+      assert.ok(originalKit[side].slice(start,start+224).some(Boolean));
+      assert.ok(dryKit[side].slice(start,start+224).every(v=>v===0));
+    }
     const energy=(stream,frame)=>stream.slice(frame*224,(frame+4)*224).reduce((n,v)=>n+Math.abs(v),0);
     assert.ok(energy(dryKit[1],0)>energy(dryKit[0],0));
     assert.ok(energy(dryKit[0],12)>energy(dryKit[1],12));

@@ -160,19 +160,18 @@ export function setupSamples(send,trackIndex) {
       el('split-sweep-shift').value=sweep&7;
     }
   }
-  function editableKitPsg() {
-    const entry=library.get(name)?.keys?.[kitKey];
-    return entry?.square || entry?.wave || entry?.noiseWidth ? entry : null;
+  function currentKitEntry() {
+    return library.get(name)?.keys?.[kitKey];
   }
   function editMappedPsg(patch) {
-    if (editableKitPsg()) editKitEntry(patch);
+    if (currentKitEntry()) editKitEntry(patch);
     else editRange(patch);
   }
   function showKitKey(key) {
     kitKey=key;
     const entry=library.get(name)?.keys?.[key];
     el('kit-editor').hidden=!entry;
-    const target=currentRange() ?? editableKitPsg();
+    const target=currentRange() ?? currentKitEntry();
     el('split-wave-field').hidden=!target?.wave;
     if (target?.wave) renderMappedWave();
     showSquareFields(target);
@@ -295,7 +294,7 @@ export function setupSamples(send,trackIndex) {
   }
   const renderMappedWave=setupWaveEditor(el('split-wave'),el('split-wave-point'),{
     identity:()=>JSON.stringify([trackIndex(),name,rangeIndex,kitKey]),
-    read:()=>(currentRange() ?? editableKitPsg())?.wave,
+    read:()=>(currentRange() ?? currentKitEntry())?.wave,
     write:wave=>editMappedPsg({wave})
   });
   function psgLabel(range) {
@@ -303,7 +302,7 @@ export function setupSamples(send,trackIndex) {
     return range.square ? 'Square '+range.square : 'PSG Wave';
   }
   function currentEnvelope() {
-    const range=currentRange() ?? editableKitPsg();
+    const range=currentRange() ?? currentKitEntry();
     if (!range) return settings()?.adsr ?? defaultAdsr;
     if (range.square || range.noiseWidth) return range.adsr ?? squareAdsr;
     if (range.wave) return range.adsr ?? waveAdsr;
@@ -316,8 +315,8 @@ export function setupSamples(send,trackIndex) {
     target.hidden=!range;
     el('envelope-meter').parentElement.hidden=!!range;
     if (range) {
-      const label=range===editableKitPsg() ? note(kitKey)+' · '+psgLabel(range) : psgLabel(range);
-      target.textContent=range.preset ? 'PCM · '+range.preset+' (shared WAV preset)' : label+' · '+name;
+      const keyLabel=range===currentKitEntry() ? note(kitKey)+' · ' : '';
+      target.textContent=keyLabel+(range.preset ? 'PCM · '+range.preset+' (shared WAV preset)' : psgLabel(range)+' · '+name);
     }
     if (!source && !range) return;
     const adsr=currentEnvelope();
@@ -327,7 +326,7 @@ export function setupSamples(send,trackIndex) {
     }
   }
   function editEnvelope(commit) {
-    const range=currentRange() ?? editableKitPsg();
+    const range=currentRange() ?? currentKitEntry();
     if (!range) return edit(commit);
     const adsr=Object.fromEntries(Object.entries(controls).map(([field,input])=>[field,input.valueAsNumber]));
     if (!range.preset) {
