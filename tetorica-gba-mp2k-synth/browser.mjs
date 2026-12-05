@@ -535,7 +535,7 @@ el('key-base').onchange=()=>buttons.forEach((button,i)=>{
   button.lastChild.textContent=noteName(Number(el('key-base').value)+i);
 });
 window.addEventListener('keydown',e=>{
-  if (e.target.closest('textarea,input[type=number],[contenteditable=true]')||e.metaKey||e.ctrlKey||e.altKey) return;
+  if (e.target.closest('dialog,textarea,input[type=number],[contenteditable=true]')||e.metaKey||e.ctrlKey||e.altKey) return;
   const i=layout.indexOf(e.key.toLowerCase());
   if (i<0 || e.key.length!==1) return;
   e.preventDefault(); if (!e.repeat) press(e.code,i);

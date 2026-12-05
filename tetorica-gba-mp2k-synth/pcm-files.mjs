@@ -173,6 +173,30 @@ export function setupSamples(send,trackIndex) {
     if (!choices.length) el('kit-sound').value='noise';
     showKitKey(item.keys[kitKey] ? kitKey : list.querySelector('button')?.dataset.key);
   }
+  const newKit=el('kit-new'),dialog=el('kit-new-dialog'),filename=el('kit-new-name');
+  newKit.onclick=()=>{
+    filename.value='drum-kit';
+    filename.setCustomValidity('');
+    dialog.showModal();
+    filename.select();
+  };
+  el('kit-new-cancel').onclick=()=>dialog.close();
+  filename.oninput=()=>filename.setCustomValidity('');
+  el('kit-new-form').onsubmit=event=>{
+    event.preventDefault();
+    const stem=filename.value.trim().replace(/\.json$/i,'').trim();
+    const path=stem+'.json';
+    if (!stem || /[\/\\]/.test(stem) || /\.wav$/i.test(stem)) {
+      filename.setCustomValidity('Enter a kit file name. The .wav.json suffix is reserved for WAV presets.');
+    } else if (library.has(path)) {
+      filename.setCustomValidity('A file with this name already exists.');
+    }
+    if (!filename.reportValidity()) return;
+    save([[path,{version:1,type:'drum-kit',keys:{}}]]);
+    dialog.close();
+    select(path);
+    el('kit-add').open=true;
+  };
   function saveKitKeys(kit,keys,selected) {
     const updated={...kit,keys};
     save([[name,updated]]);
@@ -358,9 +382,9 @@ export function setupSamples(send,trackIndex) {
       req.onerror=()=>reject(req.error);
     });
   }).catch(()=>{status.textContent='Browser storage unavailable. Samples will last for this session.';})
-    .finally(()=>{select('');input.disabled=false;});
+    .finally(()=>{select('');input.disabled=newKit.disabled=false;});
   input.onchange=async()=>{
-    const files=[...input.files];input.value='';input.disabled=true;
+    const files=[...input.files];input.value='';input.disabled=newKit.disabled=true;
     const pending=new Map();
     let selected='';
     try {
@@ -390,7 +414,7 @@ export function setupSamples(send,trackIndex) {
       if (!selected) throw Error('Choose a WAV or its preset JSON');
       save(pending);select(selected);status.textContent='';
     } catch(e) {status.textContent=e.message;}
-    finally {input.disabled=false;}
+    finally {input.disabled=newKit.disabled=false;}
   };
   const decodedFiles=new WeakMap();
   function resolvePreset(path) {
