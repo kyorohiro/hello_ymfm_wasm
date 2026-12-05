@@ -101,8 +101,8 @@ static void record_square(uint64_t clock,uint32_t addr,uint8_t data) {
 }
 
 static void record_event(uint64_t clock, char op, int fifo, int8_t value) {
-    if (scan_song || trace_square) return;
     if (trace_voice && op == 'W') observe_voice(clock);
+    if (scan_song || trace_square) return;
     printf("%llu,%c,%c,%d\n", (unsigned long long)clock, op, 'A'+fifo, (int)value);
 }
 
@@ -190,7 +190,7 @@ static void observe_voice(uint64_t clock) {
         // Set the next request midway between updates, without touching any slot.
         static uint64_t first_note;
         if (note_count && !first_note && ch[0]) first_note = clock;
-        for (int t=0;t<3;++t) {
+        for (int t=0;t<(gain_chip?2:3);++t) {
             uint8_t *track = gba.mem.wram1 + track_offset + 80*t;
             // Only change initialized, running tracks during the private fixture.
             if (!trace_players && track[0] == 0x80) {
@@ -200,6 +200,18 @@ static void observe_voice(uint64_t clock) {
                 } else track[29] = track_priorities[t];
                 if (allocation_tail && t == 2) { track[30] = 64; track[31] = 12; }
             }
+        }
+        if (gain_chip) {
+            static uint32_t last=~0u;
+            uint32_t address;
+            memcpy(&address,info+28,4);
+            if ((address>>24)==3 && (address&65535)+64u*gain_chip<=32768) {
+                const uint8_t *voice=gba.mem.wram1+(address&65535)+64*(gain_chip-1);
+                uint32_t state=voice[0]|(voice[17]<<8)|(voice[19]<<16);
+                if (state!=last) fprintf(stdout,"%llu,C,%u,%u,%u\n",(unsigned long long)clock,voice[0],voice[17],voice[19]);
+                last=state;
+            }
+            return;
         }
         static uint8_t previous[12][4];
         for (int i=0; i<info[6] && i<12; ++i) {
@@ -297,6 +309,9 @@ int main(int argc, char **argv) {
         if (*end || base<0x08000000 || base>0x09fffff8) return 1;
         sample_address=(uint32_t)base;
         trace_cursor=1;
+    } else if (argc==4 && strncmp(argv[2],"psg-gain",8)==0) {
+        if (sscanf(argv[3],"%u,%u",&track_priorities[0],&track_priorities[1])!=2) return 1;
+        trace_slots=1;
     } else if (argc != 2 && argc != 3) return 1;
     live_reverb = argc == 3 && strcmp(argv[2], "live-reverb") == 0;
     trace_pitch = trace_cursor || (argc==3 && strcmp(argv[2],"pitch")==0);
@@ -310,7 +325,10 @@ int main(int argc, char **argv) {
     size_t size = fread(rom, 1, capacity, stdin);
     if (ferror(stdin) || fgetc(stdin) != EOF || !gsf_open(rom, size)) return 2;
     trace_square=argc==3 ? (strcmp(argv[2],"noise")==0 ? 4 : strcmp(argv[2],"wave")==0 ? 3 : strcmp(argv[2],"square2")==0 ? 2 : strcmp(argv[2],"square1")==0) : 0;
-    if (argc==3 && strncmp(argv[2],"psg-gain",8)==0) gain_chip=atoi(argv[2]+8);
+    if (argc>=3 && strncmp(argv[2],"psg-gain",8)==0) {
+        if (strlen(argv[2])!=9 || argv[2][8]<'1' || argv[2][8]>'4') return 1;
+        gain_chip=argv[2][8]-'0';
+    }
     if (gain_chip) trace_square=5;
     scan_wave=argc==3 && strcmp(argv[2],"scan-wave")==0;
     if (scan_wave) trace_square=3;

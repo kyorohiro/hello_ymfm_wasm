@@ -20,3 +20,4 @@
 !/reference/check-psg-gain.mjs
 !/reference/check-psg-bend.mjs
 !/reference/check-psg-lfo.mjs
+!/reference/check-psg-priority.mjs

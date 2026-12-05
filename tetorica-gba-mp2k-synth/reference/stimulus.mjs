@@ -44,6 +44,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const second = hash===guiltyHash;
   const ace=hash===aceHash;
   const shortLoop=/^short-loop-(1|2|3)-(67|72|79)(?:-(512|1024|2048|4096|8192|13379))?$/.exec(mode);
+  const psgPriority=/^psg-priority-([1-4])-(hold|release)-(2|8|12)-(first|second)$/.exec(mode);
   const psgLfo=/^psg-lfo-([1-4])-(8|17|64)-(4|32|63)-(hold|gap)$/.exec(mode);
   const psgBend=/^psg-bend-([1-4])-(\d+)-(\d+)$/.exec(mode);
   const stageGain=/^psg-gain-([1-4])-(attack|decay|release)-(pan|vol)$/.exec(mode);
@@ -85,7 +86,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const gain = gainSettings(mode);
   const echo = echoSettings(mode === 'live-reverb' ? 'echo-64-64-127' : mode);
   const denseEcho = mode === 'dense-echo';
-  if (!psgLfo && !psgBend && !stageGain && !psgGain && !noise && !waveMode && !square && !fixedLoop && !fixedHit && !denseEcho && !echo && !live && !gain && !envelope && !pair && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
+  if (!psgPriority && !psgLfo && !psgBend && !stageGain && !psgGain && !noise && !waveMode && !square && !fixedLoop && !fixedHit && !denseEcho && !echo && !live && !gain && !envelope && !pair && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
   const base = source.length;
   const rom = new Uint8Array(base + (psgLfo || psgBend || stageGain || psgGain ? 2048 : sweep || lookup ? 800 : fixedHit ? 112+2048+1 : denseEcho ? 112 + 2304 + 1 : split ? 576 : drum ? 384 + 63*12 + (pair ? 32 : 0) : 384));
   rom.set(source);
@@ -310,6 +311,23 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     rom.set(noise[3]==='env' ? [1,2,5,3] : [0,0,15,0],base+40);
     rom.set([0xbd,0,0xbe,127,0xbf,64,0xcf,key,127,noise[3]==='short'?0x88:0xb0,
       0xce,key,0xb0,0xb1],base+64);
+  }
+  if (psgPriority) {
+    const type=Number(psgPriority[1]),earlyRelease=psgPriority[2]==='release';
+    const earlyTrack=psgPriority[4]==='first'?0:1;
+    rom[base]=2;
+    put(12,addr(272));
+    rom.set([type,60,0,0],base+32);
+    put(36,type===3 ? addr(320) : type===4 ? 0 : 2);
+    for (let i=0;i<16;i++) rom[base+320+i]=17*i;
+    rom.set([0,0,8,3],base+40);
+    for (let t=0;t<2;t++) {
+      const early=t===earlyTrack,key=early?67:72;
+      const events=[0xbd,0,0xbe,127,0xbf,early?0:127,0x82];
+      if (!early) events.push(0x88);
+      events.push(0xcf,key,127,early && earlyRelease?0x84:early?0x8c:0x88,0xce,key,0xb0,0xb1);
+      rom.set(events,base+(t?272:64));
+    }
   }
   if (psgLfo || psgBend) {
     const [type,key,range]=psgBend ? psgBend.slice(1).map(Number) : [Number(psgLfo[1]),67,2];

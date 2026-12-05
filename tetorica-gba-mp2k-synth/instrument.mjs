@@ -153,7 +153,9 @@ export class Mp2kInstrument {
         const indexPsg=psgTypes.indexOf(e.sample?.type);
         if (indexPsg>=0) {
           const held=this.psgVoices[indexPsg];
-          if (held && held.env.stage!=='release' && (held.priority>e.priority || (held.priority===e.priority && held.track<e.track))) continue;
+          if (held && held.env.stage!=='release' && e.track>=held.track) {
+            if (e.priority<held.priority || (e.priority===held.priority && e.track>held.track)) continue;
+          }
           const voice={...e,sustainTicks:0,points:e.sample.points,sweep:indexPsg===0 ? e.sample.sweep ?? 0 : 0,duty:e.sample.duty};
           updatePsgGain(voice,this.trackControls[e.track]);
           voice.env=new SquareEnvelope(e.sample.adsr ?? (indexPsg===2 ? waveAdsr : undefined),voice.peak);
