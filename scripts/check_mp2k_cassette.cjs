@@ -91,14 +91,14 @@ async function main() {
       chip.setProgram(CH4,12,40);
       chip.noteOn(CH4,48);
     });
-    await page.waitForFunction(()=>window.pcmVoices.some(([wav,key])=>wav==='demo-loop-bass.wav' && key===48));
+    await page.waitForFunction(()=>window.pcmVoices?.some(([wav,key])=>wav==='demo-loop-bass.wav' && key===48));
     await page.evaluate(async()=>{
       const chip=await useSoundChip('mp2k');
       chip.setPreset(CH3,'/presets/demo-bell.wav.json');
       chip.storeProgram(CH3,12,40);
       chip.noteOn(CH4,62);
     });
-    await page.waitForFunction(()=>window.pcmVoices.some(([wav,key])=>wav==='demo-loop-bass.wav' && key===48) &&
+    await page.waitForFunction(()=>window.pcmVoices?.some(([wav,key])=>wav==='demo-loop-bass.wav' && key===48) &&
       window.pcmVoices.some(([wav,key])=>wav==='demo-bell.wav' && key===62));
     await page.evaluate(async()=>{const chip=await useSoundChip('mp2k');chip.noteOff(CH4);});
     const sequenceVoices=await page.evaluate(async()=>{
@@ -116,6 +116,29 @@ async function main() {
     });
     assert.ok(sequenceVoices[0]>0);
     assert.equal(sequenceVoices[1],0); // The next note still uses Square 1.
+    await page.locator('#tracks').getByRole('button',{name:'CH1',exact:true}).click();
+    await page.locator('#synth-preset').selectOption({label:'demo-kit.json'});
+    await page.locator('#group-key').fill('61');
+    assert.match(await page.locator('#group-tone').textContent(),/demo-kit.json · C#4 → Unassigned/);
+    await page.locator('#group-key').fill('62');
+    assert.match(await page.locator('#group-tone').textContent(),/D4 → PCM · demo-metal-tick.wav · Play key 60/);
+    await page.locator('#synth-preset').selectOption({label:'pocket-relay.json'});
+    for (const [key,type] of [[60,'PCM · demo-bass.wav'],[61,'Square 2'],[72,'Noise']]) {
+      await page.locator('#group-key').fill(String(key));
+      assert.ok((await page.locator('#group-tone').textContent()).endsWith(type+' · Play key '+key));
+    }
+    await page.locator('#tracks').getByRole('button',{name:'CH2',exact:true}).click();
+    assert.equal(await page.locator('#group-key').inputValue(),'60');
+    await page.locator('#tracks').getByRole('button',{name:'CH1',exact:true}).click();
+    assert.equal(await page.locator('#group-key').inputValue(),'72');
+    await usePiano();
+    await page.keyboard.down('a');
+    await page.waitForFunction(()=>document.querySelector('#group-key').value==='60' &&
+      window.pcmVoices.some(([wav,key])=>wav==='demo-bass.wav' && key===60));
+    await page.keyboard.up('a');
+    assert.match(await page.locator('#group-tone').textContent(),/C4 → PCM · demo-bass.wav · Play key 60/);
+    await page.locator('#synth-preset').selectOption({label:'Reed'});
+    await page.locator('#tracks').getByRole('button',{name:'AUTO',exact:true}).click();
     const autoApply=page.locator('#auto-apply');
     assert.ok(await autoApply.isChecked());
     await autoApply.uncheck();
@@ -1352,6 +1375,30 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:1,track:CH1,note:60
     assert.equal(await page.locator('#start').inputValue(),'32');
     console.log('Two PCM drum keys share a draggable loop, report their own playhead and recall the edited range.');
     console.log('PCM drum keys inherit WAV pan 84, switch to opposite sides, overlap and reproduce both streams after restore.');
+    // Repackage the same WAV and scripts to exercise older metadata and broken file links.
+    async function variantZip(mode) {
+      return Buffer.from(await page.evaluate(async({bytes,mode})=>{
+        const {loadPlaygroundCassette,createPlaygroundCassetteZip}=await import('../playground/playground_cassette.js');
+        const {metadata,files}=await loadPlaygroundCassette(Uint8Array.from(bytes));
+        const project=metadata.mp2k;
+        if (mode==='legacy') {
+          delete project.programs;
+          for (const item of project.assignments) if (item) {delete item.bank;delete item.program;}
+        } else project.programs['9/99']={path:'absent.wav'};
+        const entries=[...files].filter(([path])=>path!=='metadata.json').map(([path,data])=>({path,type:'binary',data}));
+        return [...createPlaygroundCassetteZip(entries,{metadata:{mp2k:project}})];
+      },{bytes:[...zip],mode}));
+    }
+    const existingProgram=await page.locator('#sample-name').textContent();
+    await page.locator('#cassette-file').setInputFiles({name:'broken.zip',mimeType:'application/zip',buffer:await variantZip('broken')});
+    await page.waitForFunction(()=>document.querySelector('#file-status').textContent.includes('Missing assigned instrument: absent.wav'));
+    assert.equal(await page.locator('#sample-name').textContent(),existingProgram);
+    await page.locator('#cassette-file').setInputFiles({name:'legacy.zip',mimeType:'application/zip',buffer:await variantZip('legacy')});
+    await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='Cassette imported.');
+    assert.equal(await page.locator('#sample-name').textContent(),'my-bell.wav');
+    await tab('group');
+    assert.equal(await page.locator('#assigned-program').textContent(),'Direct assignment');
+    assert.equal(await page.locator('#group-programs option').count(),5);
     assert.deepEqual(errors,[]);
     console.log('Factory kick / Noise kit plays three keys with PCM and both mapped Noise pitches.');
     console.log('Custom PCM / Wave split plays B3 and C4 independently on one track.');

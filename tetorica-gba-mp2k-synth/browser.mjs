@@ -12,6 +12,9 @@ import {setupWorkspace} from './pcm-workspace.mjs';
 let audioNode,codeEditor;
 let selectedTrack=-1, followedTrack=0;
 const trackIndex=()=>selectedTrack<0 ? followedTrack : selectedTrack;
+const names = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const groupKeys=new Uint8Array(16).fill(60);
+let inspectedAssignment,inspectedSample;
 const assignments=Array(16).fill(null);
 // Only assignment descriptors are stored here. WAV data stays in the cassette library.
 function factoryPrograms() {
@@ -64,6 +67,10 @@ const files=setupSamples(message=>{
     drafts.set(message.id,message.data);
     if (selectedExample===message.id) {codeEditor.setSource(message.data);updateRunLabel();}
     return;
+  }
+  if (['refreshAssignments','sharedPresetEdited','mappingEdited','settings'].includes(message.type)) {
+    inspectedSample=null;
+    showGroupTone();
   }
   if (message.type==='refreshAssignments') {
     for (let i=0;i<assignments.length;i++) sendPreset(i);
@@ -120,6 +127,29 @@ function assignmentSample(item) {
 function sendPreset(track) {
   if (audioNode) audioNode.port.postMessage({type:'trackSample',track,sample:assignmentSample(assignments[track])});
 }
+function showGroupTone() {
+  if (el('group-panel').hidden) return;
+  const track=trackIndex(),item=assignments[track],key=groupKeys[track];
+  if (inspectedAssignment!==item || !inspectedSample) {
+    inspectedSample=assignmentSample(item);
+    inspectedAssignment=item;
+  }
+  const child=inspectedSample.keys?.[key];
+  const tone=inspectedSample.keys ? child?.sample : inspectedSample;
+  const path=item?.path && inspectedSample.keys ? item.path+' · ' : '';
+  const types={square1:'Square 1',square2:'Square 2',wave:'Wave',noise:'Noise'};
+  const sound=tone && (types[tone.type] ?? ((tone.playbackRate==='fixed'?'Fixed PCM':'PCM')+' · '+(tone.wav || 'Reed')));
+  el('group-key').value=key;
+  el('group-tone').textContent=path+noteName(key)+' → '+(tone ? sound+' · Play key '+(child?.playKey ?? key) : 'Unassigned');
+}
+el('group-key').oninput=()=>{
+  const key=el('group-key').valueAsNumber;
+  if (Number.isInteger(key) && key>=0 && key<=127) {
+    groupKeys[trackIndex()]=key;
+    showGroupTone();
+  }
+};
+el('group-key').onchange=showGroupTone;
 function showProgramChoices() {
   const prefix=el('group-bank').value+'/';
   const options=[];
@@ -384,6 +414,7 @@ function showTrack() {
     }
     ctx.stroke();
   }
+  showGroupTone();
   const assigned=assignments[track];
   el('assigned-program').textContent=assigned?.program===undefined ? 'Direct assignment' : 'Bank '+assigned.bank+' · Program '+assigned.program;
   el('track-name').textContent='CH'+(track+1);
@@ -443,6 +474,7 @@ function showLfoState(phase,offset) {
   el('lfo-offset').textContent=(offset>0?'+':'')+offset;
 }
 function monitorPanel() {
+  showGroupTone();
   if (codeEditor && !el('code-panel').hidden) {codeEditor.load();codeEditor.layout();}
   const lfoVisible=!el('lfo-panel').hidden && !document.hidden;
   if (monitorLfo!==lfoVisible) {
@@ -472,7 +504,7 @@ for (const [length,{divider}] of outputModes) {
 rateSetting.value=String(frameLength);
 const rateMessage=()=>({type:'rate',length:Number(rateSetting.value)});
 rateSetting.onchange=()=>audioNode?.port.postMessage(rateMessage());
-const names = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+
 function noteName(n) { return names[n%12]+(Math.floor(n/12)-1); }
 function midi(note) {
   if (typeof note === 'string') {
@@ -728,6 +760,8 @@ for (const id of ['key-velocity','key-priority']) {
 async function press(token,key,button) {
   if (held.has(token)) return;
   const track=trackIndex();
+  groupKeys[track]=key;
+  showGroupTone();
   const previewSquare=!el('psg-panel').hidden && psgIndex(assignments[track])<0;
   const options={velocity:el('key-velocity').valueAsNumber,priority:el('key-priority').valueAsNumber};
   const state={button,track,key,family:previewSquare ? 'square1' : keyboardFamily()};
@@ -922,6 +956,8 @@ async function setupCassette() {
     performanceMods.fill(0);pitchTrack=undefined;
     programs=structuredClone(project.programs ?? factoryPrograms());
     assignments.fill(null);
+    groupKeys.fill(60);
+    inspectedSample=null;
     psgSettings.forEach(bank=>bank.length=0);
     if (project.assignments) project.assignments.forEach((item,i)=>assignments[i]=item);
     else assignments[0]={path:project.selected};

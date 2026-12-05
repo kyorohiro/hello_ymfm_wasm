@@ -1071,6 +1071,8 @@ Synth の Wave・Noise は Klonoa の観測表を使用し、PCM の境界値は
 
 MP2K → Voice Group で Bank と Program を指定し、**Store current voice** で選択 CH の音色を登録する。**Use** でその CH の次の押鍵から呼び出せる。初期バンク0の番号0〜4は順に Reed、Square 1、Square 2、Wave、Noise。バンク番号・音色番号の 0〜127 は Tetorica のカセットと API の番号体系。SDK の音色バンクのバイナリ形式は使用しない。
 
+Voice Group の **Input key** に MIDI キー番号を入れると、選択中の CH でそのキーに割り当てた音源、PCM の WAV 名、発音キー（Play key）が表示される。例えば demo-kit.json の入力62は demo-metal-tick.wav をキー60で鳴らし、入力61は Unassigned になる。鍵盤から押したキーでも表示が更新され、CH を戻すとその CH で最後に指定したキーを確認できる。この欄は CH の割当を調べるためのもので、曲中の全発音の履歴は表示しない。
+
 WAV、Fixed PCM、キット、スプリットは Files の参照を保持し、PSG は波形・エンベロープなどの設定を保存する。登録済み番号への再登録は、その番号を選択中の全 CH の次の押鍵に反映される。発音時に選ばれた音色はそのボイスが保持する。バンクと割当は Export cassette で保存でき、番号情報を持たない旧カセットでは従来の CH 割当を復元する。
 
 ```js
