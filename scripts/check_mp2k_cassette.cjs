@@ -25,7 +25,7 @@ async function main() {
           // Tap the production render's two integer FIFOs before host resampling.
           body=body.toString().replace('let cursor = 0;',
             'this.port.postMessage({capture:[this.a.slice(0,count),this.b.slice(0,count)]}); let cursor = 0;').replace('if (currentFrame >= this.nextPosition)',
-              'this.port.postMessage({track1:this.chip.trackControls[0],ch1Bend:this.chip.trackControls[0].bend,overlappingThird:this.chip.slots.some(v=>v?.releasing && v.playKey===60) && this.chip.slots.some(v=>v && !v.releasing && v.playKey===64),pcmVoices:this.chip.slots.filter(v=>v && !v.releasing).map(v=>[v.sample?.wav,v.playKey,v.sample?.adsr?.release,v.velocity,v.priority]),squarePeak:this.psg.some(ch=>ch.state) ? Math.max(...left) : 0}); if (currentFrame >= this.nextPosition)');
+              'this.port.postMessage({track1:this.chip.trackControls[0],ch1Bend:this.chip.trackControls[0].bend,overlappingThird:this.chip.slots.some(v=>v?.releasing && v.playKey===60) && this.chip.slots.some(v=>v && !v.releasing && v.playKey===64),pcmVoices:this.chip.slots.filter(v=>v && !v.releasing).map(v=>[v.sample?.wav,v.playKey,v.sample?.adsr?.release,v.velocity,v.priority,v.channel.readSample.frequency,v.id]),squarePeak:this.psg.some(ch=>ch.state) ? Math.max(...left) : 0}); if (currentFrame >= this.nextPosition)');
         }
         res.setHeader('Content-Type',file.endsWith('.html')?'text/html':
           file.endsWith('.css')?'text/css':file.endsWith('.webp')?'image/webp':'application/javascript');
@@ -256,6 +256,56 @@ async function main() {
     if (process.argv.includes('--apu-overview')) {await checkApuOverview();return;}
     if (process.argv.includes('--slot-inspector')) {await checkSlotInspector();return;}
     if (process.argv.includes('--allocation-display')) {await checkAllocationDisplay();return;}
+    async function checkFactoryExamples() {
+      async function freshExample(id,folder) {
+        await page.locator('#synth-mode').click();
+        if (!await page.locator('#files-pane').isVisible()) await page.locator('#files-toggle').click();
+        await page.getByLabel('Menu',{exact:true}).click();
+        await page.locator('#new-cassette').click();
+        await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='New cassette.');
+        const button=page.locator('#'+folder+'-files [data-example="'+id+'"]');
+        if (!await button.isVisible()) await button.locator('xpath=ancestor::details/summary').click();
+        await button.click();
+        assert.equal(await page.locator('#example').inputValue(),id);
+      }
+      const done=()=>page.waitForFunction(()=>document.querySelector('#status').textContent==='Done');
+      await freshExample('pitch-lfo','example');
+      await tab('lfo');
+      await page.locator('#run').click();
+      await page.waitForFunction(()=>window.pcmVoices?.length===1 && window.pcmVoices[0][0]==='demo-loop-bass.wav' &&
+        window.pcmVoices[0][5]===16384 && document.querySelector('#lfo-offset').textContent==='0');
+      const id=await page.evaluate(()=>window.pcmVoices[0][6]);
+      for (const sign of [1,-1]) await page.waitForFunction(({sign,id})=>
+        sign*Number(document.querySelector('#lfo-offset').textContent)>0 &&
+        window.pcmVoices?.some(v=>v[6]===id && sign*(v[5]-16384)>0),{sign,id});
+      await page.waitForFunction(id=>document.querySelector('#lfo-depth').value==='0' &&
+        document.querySelector('#lfo-offset').textContent==='0' &&
+        window.pcmVoices?.some(v=>v[6]===id && v[5]===16384),id);
+      await done();
+      const editor=page.locator('#code');
+      await editor.fill((await editor.inputValue()).replace('const depth = 12;', 'const depth = 24;'));
+      await page.locator('#run').click();
+      await page.waitForFunction(()=>Math.abs(Number(document.querySelector('#lfo-offset').textContent))>0.75);
+      await done();
+      await freshExample('tempo-duet','example');
+      await page.locator('#run').click();
+      await page.waitForFunction(()=>window.pcmVoices?.some(v=>v[1]===48));
+      await page.waitForFunction(()=>window.squareChannels?.[2]?.key===67);
+      await page.waitForFunction(()=>window.squareChannels?.[1]?.key===60);
+      await done();
+      await freshExample('boundary','script');
+      await page.locator('#run').click();
+      await done();
+      assert.equal(await page.locator('#allocation-result').textContent(),'Update 15 → Voice 4 · Update 16 → Voice 1');
+      await freshExample('tail','script');
+      await page.locator('#run').click();
+      await page.waitForFunction(()=>window.pcmVoices?.some(v=>v[0]==='demo-bass.wav'));
+      await page.waitForFunction(()=>document.querySelector('#voices [data-stage=tail]'));
+      await done();
+      assert.deepEqual(errors,[]);
+      console.log('Fresh cassettes play the held-note LFO, two-track program changes, allocation boundary and pseudo echo from Files.');
+    }
+    if (process.argv.includes('--factory-examples')) {await checkFactoryExamples();return;}
     async function checkCompiledScore() {
       await tab('code');
       const errorsByEvent=await page.evaluate(async()=>{
@@ -1888,7 +1938,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:1,track:CH1,note:60
         const {metadata,files}=await loadPlaygroundCassette(Uint8Array.from(bytes));
         const project=metadata.mp2k;
         if (mode==='legacy') {
-          delete project.programs;delete project.selectedSong;
+          delete project.programs;delete project.selectedSong;files.delete('examples/pitch-lfo.js');
           for (const path of files.keys()) if (path.startsWith('songs/')) files.delete(path);
           for (const item of project.assignments) if (item) {delete item.bank;delete item.program;}
         } else project.programs['9/99']={path:'absent.wav'};
