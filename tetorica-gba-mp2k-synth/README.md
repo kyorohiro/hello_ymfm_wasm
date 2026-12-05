@@ -1211,7 +1211,7 @@ SkyEmu 上の元ドライバーには1音を3更新保持して解放する自�
 
 ### Files の曲を Sequencer と Code で演奏する
 
-Files の `songs/first-duet.json` を選び、Sequencer の Play を押すと、CH1 の Reed と CH2 の Square 2 が演奏されます。途中でテンポが 108 から 84 BPM に変わります。再生位置の単位は音源の更新回数です。各トラックにはバンク番号、プログラム番号、実際に発音枠を得た MIDI キーを表示します。
+Files の `songs/first-duet.json` を選び、Sequencer の Play を押すと、CH1 の Reed と CH2 の Square 2 が演奏されます。途中でテンポが 108 から 84 BPM に変わります。再生位置の単位は音源の更新回数です。各トラックにはバンク番号、プログラム番号、音源に適用済みの Volume・Pan、実際に発音枠を得た MIDI キーを表示します。画面の Play と Code の playSong は同じ AudioWorklet の状態を約 20 Hz で表示します。
 
 `+ Song` で雛形から新しい曲を作成できます。Edit song JSON で編集し、Apply JSON を押すと次回の再生に反映されます。Auto apply がオフのときは Files の Save で確定します。Export cassette は確定済みの曲を `songs/` に含めます。
 

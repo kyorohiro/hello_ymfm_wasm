@@ -213,6 +213,61 @@ async function main() {
       console.log('Note and control editing, cassette playback and tied notes in patterns pass.');
       assert.deepEqual(errors,[]);
     }
+    async function checkTransportParity() {
+      await page.locator('#song-files button').filter({hasText:'first-duet.json'}).click();
+      const editor=page.locator('#score-json');
+      if (!await editor.isVisible()) await page.locator('#sequencer-panel summary').click();
+      const changes=[
+        {tick:0,control:'volume',value:96},{tick:0,control:'pan',value:20},
+        {tick:48,control:'volume',value:73},{tick:48,control:'pan',value:114},
+        {tick:48,control:'program',value:2}
+      ];
+      const score={version:1,bpm:120,tracks:[{channel:0,changes,notes:[
+        {tick:0,duration:44,note:'C3'},{tick:48,duration:96,note:'E4'}
+      ]}]};
+      async function applyScore() {
+        await editor.fill(JSON.stringify(score));
+        await page.locator('#score-apply').click();
+        assert.equal(await page.locator('#score-message').textContent(),'Applied');
+      }
+      // Read the transport table and independent probes of the running instrument.
+      async function expectStage(program,volume,pan,key) {
+        await page.waitForFunction(({program,volume,pan,key})=>{
+          const cells=document.querySelector('#score-tracks tr')?.cells;
+          return cells?.[0].textContent==='CH1' && cells[1].textContent==='0 / '+program &&
+            Number(cells[2].textContent)===volume && Number(cells[3].textContent)===pan &&
+            cells[4].textContent.split(', ').includes(String(key)) &&
+            window.track1?.volume===volume && window.track1.pan===pan &&
+            (program===0 ? window.pcmVoices?.some(([,pitch])=>pitch===key) : window.squareChannels?.[2]?.key===key);
+        },{program,volume,pan,key});
+      }
+      await applyScore();
+      for (const source of ['Sequencer','Code']) {
+        if (source==='Sequencer') await page.locator('#score-play').click();
+        else {
+          await tab('code');
+          await page.locator('#code').fill('const chip=await useSoundChip("mp2k");await chip.playSong(chip.readSong("/songs/first-duet.json"));');
+          await page.locator('#run').click();
+          await tab('sequencer');
+        }
+        await expectStage(0,96,20,48);
+        await page.locator('#score-pause').click();
+        await page.waitForFunction(()=>document.querySelector('#score-pause').textContent==='Resume');
+        changes[2].value=38;
+        await applyScore();
+        await page.locator('#score-pause').click();
+        await expectStage(2,73,114,64);
+        await page.waitForFunction(()=>document.querySelector('#score-position').textContent==='Idle');
+        if (source==='Sequencer') {changes[2].value=73;await applyScore();}
+      }
+      await page.locator('#score-play').click();
+      await expectStage(2,38,114,64);
+      await page.locator('#score-stop').click();
+      await page.waitForFunction(()=>document.querySelector('#score-tracks').rows.length===0);
+      assert.deepEqual(errors,[]);
+      console.log('Sequencer and Code follow the same PCM/PSG program, notes, volume and pan. Paused score edits take effect on the next play.');
+    }
+    if (process.argv.includes('--transport-parity')) {await checkTransportParity();return;}
     if (process.argv.includes('--songs')) {await checkSongFiles();return;}
     async function usePiano() {
       const bar=await page.locator('#bottom-tabs').isVisible()?'#bottom-tabs':'#top-tabs';
@@ -1594,6 +1649,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:1,track:CH1,note:60
     assert.equal(await page.locator('#group-programs option').count(),5);
     assert.deepEqual(errors,[]);
     await checkSongFiles();
+    await checkTransportParity();
     console.log('Factory kick / Noise kit plays three keys with PCM and both mapped Noise pitches.');
     console.log('Custom PCM / Wave split plays B3 and C4 independently on one track.');
     console.log('CH5 chord, key-up after track change, scheduled CH7 AUTO follow and workspace tabs pass.');

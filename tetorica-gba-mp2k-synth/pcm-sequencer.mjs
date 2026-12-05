@@ -96,9 +96,9 @@ export function setupSequencer(files,play,pause,stop) {
     const signature=JSON.stringify(rows);
     if (signature===previousRows) return;
     previousRows=signature;
-    el('score-tracks').replaceChildren(...rows.map(({track,voice,notes})=>{
+    el('score-tracks').replaceChildren(...rows.map(({track,voice,volume,pan,notes})=>{
       const row=document.createElement('tr');
-      for (const value of ['CH'+(track+1),voice.join(' / '),notes.map(([key,release])=>key+(release?' (release)':'')).join(', ') || '—']) row.insertCell().textContent=value;
+      for (const value of ['CH'+(track+1),voice.join(' / '),volume,pan,notes.map(([key,release])=>key+(release?' (release)':'')).join(', ') || '—']) row.insertCell().textContent=value;
       return row;
     }));
   }

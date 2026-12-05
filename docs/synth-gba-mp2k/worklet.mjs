@@ -168,7 +168,10 @@ class Mp2kProcessor extends AudioWorkletProcessor {
     if (sequence.transport) this.reportTransport();
   }
   reportTransport() {
-    const tracks=Array.from(this.run.programs,([track,voice])=>({track,voice,notes:[]}));
+    const tracks=Array.from(this.run.programs,([track,voice])=>{
+      const {volume,pan}=this.chip.trackControls[track];
+      return {track,voice,volume,pan,notes:[]};
+    });
     for (const v of [...this.chip.slots,...this.chip.psgVoices]) {
       if (v && v.sequence===this.sequence.sequence) tracks.find(row=>row.track===v.track)?.notes.push([v.key,v.releasing || v.env?.stage==='release']);
     }
