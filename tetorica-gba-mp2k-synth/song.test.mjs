@@ -182,3 +182,106 @@ test('a silent loop remains stoppable and a sub-update cycle is rejected',async(
   assert.equal(processor.sequence,null);
   assert.throws(()=>compileSong({...song,ppq:65535}),/at least one sound update/);
 });
+
+test('seek reconstructs PCM through attack, release and reverb, including backward seeks',async()=>{
+  const Processor=await workletClass();
+  const events=[
+    {frame:0,track:0,id:1,key:60,velocity:110,priority:8},
+    {frame:4,track:0,control:'pan',value:12},
+    {frame:10,track:0,id:1,key:60,off:true}
+  ];
+  const play=()=>{
+    const p=new Processor();
+    p.startSequence({transport:true,sequence:1,owner:1,endFrame:50,events,
+      initialChanges:[{track:0,control:'pan',value:64}]});
+    return p;
+  };
+  const render=(p,n)=>{
+    const a=new Int8Array(n),b=new Int8Array(n);
+    p.chip.render(a,b);
+    return [a,b];
+  };
+  const player=play(),length=player.chip.frameLength;
+  for (const position of [8,13,2,0,19]) {
+    const reference=play();
+    render(reference,position*length);
+    player.transport({action:'seek',position});
+    while (player.seek) player.advanceSeek();
+    assert.equal(player.run.position,position);
+    assert.equal(player.chip.trackControls[0].pan,position>4?12:64);
+    assert.deepEqual(render(player,length*2),render(reference,length*2));
+  }
+  const output=[new Float32Array(128),new Float32Array(128)];
+  player.transport({action:'pause'});
+  const cursor=player.run.position,remaining=player.chip.remaining;
+  player.process([],[output]);
+  assert.equal(player.run.position,cursor);
+  assert.equal(player.chip.remaining,remaining);
+  assert.ok(output.every(channel=>channel.every(value=>value===0)));
+  player.transport({action:'replay'});
+  player.advanceSeek();
+  assert.equal(player.paused,false);
+  assert.deepEqual(render(player,length),render(play(),length));
+});
+
+test('Stop can interrupt a long seek and only releases the sequence voices',async()=>{
+  const Processor=await workletClass(),p=new Processor();
+  p.chip.noteOn(7,1,65,8,100,false,5);
+  p.startSequence({transport:true,owner:5,sequence:1,endFrame:2000,initialChanges:[],
+    events:[{frame:0,track:0,key:60,id:8,velocity:100,priority:8}]});
+  const block=()=>p.chip.render(new Int8Array(224),new Int8Array(224));
+  block();
+  p.transport({action:'seek',position:1900});
+  p.advanceSeek();
+  assert.ok(p.seek);
+  p.port.onmessage({data:{type:'cancelSchedule',sequence:1}});
+  block();
+  assert.equal(p.seek,null);
+  assert.deepEqual(p.chip.slots.filter(v=>v && !v.releasing).map(v=>v.id),[7]);
+});
+
+test('PSG seek restores the selected instrument, held pitch and release envelope',async()=>{
+  const Processor=await workletClass();
+  const play=()=>{
+    const p=new Processor();
+    p.startSequence({transport:true,sequence:3,owner:1,endFrame:80,initialChanges:[],
+      sounds:new Map([[2,{type:'square2',duty:1,adsr:{attack:2,decay:3,sustain:8,release:2}}]]),
+      events:[{frame:0,track:1,id:9,key:65,priority:8,velocity:100,sound:2},
+        {frame:5,track:1,control:'bend',value:12},{frame:15,track:1,id:9,key:65,off:true}]});
+    return p;
+  };
+  const actual=play();
+  for (const position of [12,17,3]) {
+    const expected=play(),length=position*expected.chip.frameLength;
+    expected.chip.render(new Int8Array(length),new Int8Array(length));
+    actual.transport({action:'seek',position});
+    while (actual.seek) actual.advanceSeek();
+    const voice=p=>{
+      const {key,duty,env,hz,register,route}=p.chip.psgVoices[1];
+      return {key,duty,stage:env.stage,level:env.level,hz,register,route};
+    };
+    assert.deepEqual(voice(actual),voice(expected));
+  }
+});
+
+test('seek across loop turns keeps a separately played voice and its track settings',async()=>{
+  const Processor=await workletClass(),p=new Processor();
+  const score=compileSong(arrange([{label:'loop'},{call:'motif'},{jump:'loop'}]));
+  p.startSequence({...score,transport:true,owner:1,sequence:1,initialChanges:[],
+    events:score.events.map(e=>({...e,id:e.noteId+1,key:e.note}))});
+  p.chip.setTrackControl(1,'pan',12);
+  p.chip.noteOn(1000,1,65,8,100,false,2);
+  p.chip.render(new Int8Array(224),new Int8Array(224));
+  const held=p.chip.slots.find(v=>v?.owner===2);
+  p.transport({action:'pause'});
+  p.transport({action:'seek',position:3*score.endFrame+4});
+  while (p.seek) p.advanceSeek();
+  assert.equal(p.paused,true);
+  assert.equal(p.run.position,3*score.endFrame+4);
+  assert.ok(p.chip.slots.includes(held));
+  assert.equal(p.chip.trackControls[1].pan,12);
+  p.port.onmessage({data:{type:'cancelSchedule',sequence:1}});
+  p.chip.render(new Int8Array(224),new Int8Array(224));
+  assert.ok(p.chip.slots.includes(held));
+  assert.equal(held.releasing,false);
+});

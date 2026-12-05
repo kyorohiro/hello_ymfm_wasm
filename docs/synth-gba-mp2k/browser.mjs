@@ -641,11 +641,42 @@ for (const field of ['level','frames']) {
     setPseudoEcho(track,field==='level'?slider.valueAsNumber:echoLevel,field==='frames'?slider.valueAsNumber:echoFrames);
   };
 }
+let activeSong,lastSong;
+function displayTransport(state) {
+  el('song-transport').hidden=!lastSong;
+  el('stop').disabled=!session && !activeSong;
+  el('song-pause').disabled=el('song-seek').disabled=!activeSong;
+  el('song-replay').disabled=!!session && !activeSong;
+  el('song-pause').textContent=state?.paused ? 'Resume' : 'Pause';
+  if (state) {
+    activeSong.paused=state.paused;
+    el('song-clock').textContent=state.seeking!==undefined ? 'Seeking '+state.seeking :
+      state.position+' / '+(state.end ?? '∞');
+  }
+}
+el('song-pause').onclick=()=>activeSong?.send(activeSong.paused?'resume':'pause');
+el('song-seek').onclick=()=>{
+  const position=el('song-position').valueAsNumber;
+  if (Number.isSafeInteger(position) && position>=0) activeSong?.send('seek',position);
+};
+el('song-replay').onclick=async()=>{
+  if (activeSong) {activeSong.send('replay');return;}
+  if (!lastSong || session) return;
+  const run=session={active:true,chip:lastSong.chip};
+  el('stop').disabled=false;el('status').textContent='Running';
+  try {await lastSong.play();if(run.active) el('status').textContent='Done';}
+  catch(e){if(run.active) el('status').textContent=e.message;}
+  finally {if(session===run){session=null;el('stop').disabled=true;displayTransport();}}
+};
 function client(node,audition=false,family) {
   const owner=++serial;
-  let cancelSchedule;
-  function scheduleNotes(events,endFrame,loop) {
-    if (cancelSchedule || !Array.isArray(events) || (!events.length && endFrame===undefined)) throw Error('Expected one note sequence with events or an end frame');
+  let cancelSchedule,songCommand;
+  function command(action,position) {
+    if (!songCommand) throw Error('No active song for this player');
+    songCommand(action,position);
+  }
+  function scheduleNotes(events,endFrame,loop,song) {
+    if (cancelSchedule || (song && activeSong) || !Array.isArray(events) || (!events.length && endFrame===undefined)) throw Error('Expected one note sequence with events or an end frame');
     const sequence=++serial, held=new Map();
     let previous=-1;
     const sounds=new Map(),noteIds=new Map();
@@ -690,21 +721,31 @@ function client(node,audition=false,family) {
     });
     if (endFrame!==undefined && (!Number.isSafeInteger(endFrame) || endFrame<Math.max(0,previous))) throw RangeError('Invalid sequence end frame');
     return new Promise((resolve,reject)=>{
-      const cleanup=()=>{node.port.removeEventListener('message',receive);cancelSchedule=null;};
+      if (song) {
+        activeSong={id:sequence,send:(action,position)=>node.port.postMessage({type:'songTransport',sequence,action,position})};
+        songCommand=activeSong.send;
+        displayTransport();
+      }
+      const cleanup=()=>{
+        if (activeSong?.id===sequence) {activeSong=null;songCommand=null;displayTransport();}
+        node.port.removeEventListener('message',receive);cancelSchedule=null;};
       const receive=({data})=>{
+        if (data.type==='transportState' && data.id===activeSong?.id) displayTransport(data);
         if (data.sequence!==sequence) return;
+        if (song && !data.error) el('song-clock').textContent=endFrame+' / '+endFrame;
         cleanup();
         if (data.error) reject(Error(data.error)); else resolve(data.results);
       };
-      cancelSchedule=()=>{
+      cancelSchedule=(finish=false)=>{
         node.port.postMessage({type:'cancelSchedule',sequence});
-        cleanup(); reject(Error('Stopped'));
+        cleanup();
+        if (finish) resolve([]); else reject(Error('Stopped'));
       };
       node.port.addEventListener('message',receive);
-      node.port.postMessage({type:'schedule',owner,sequence,events:batch,sounds,endFrame,loop});
+      node.port.postMessage({type:'schedule',owner,sequence,events:batch,sounds,endFrame,loop,transport:!!song,initialChanges:song?.initialChanges});
     });
   }
-  return {
+  const api={
     setPcmMaster,setReverb,setPseudoEcho,
     setPitchLfo,
     setNoise,setWave,setProgram:useProgram,storeProgram,
@@ -749,7 +790,27 @@ function client(node,audition=false,family) {
     compileSong:song=>compileSong(song,Number(rateSetting.value)),
     playSong(song) {
       const {events,endFrame,loop}=compileSong(song,Number(rateSetting.value));
-      return scheduleNotes(events,endFrame,loop);
+      const initialChanges=new Map();
+      for (const {track,control} of events) if (control!==undefined) {
+        const state=controls[track];
+        const value=control==='pitchLfo' ? {speed:state.speed,depth:state.depth}
+          : control==='pseudoEcho' ? {level:state.echoLevel,frames:state.echoFrames} : state[control];
+        initialChanges.set(track+':'+control,{track,control,value});
+      }
+      const initial={initialChanges:[...initialChanges.values()]};
+      const play=()=>scheduleNotes(events,endFrame,loop,initial);
+      const completion=play();
+      lastSong={play,chip:api};
+      displayTransport();
+      return completion;
+    },
+    stopSong() {if (songCommand) cancelSchedule(true);},
+    pauseSong:()=>command('pause'),
+    resumeSong:()=>command('resume'),
+    replaySong:()=>command('replay'),
+    seekSong(position) {
+      if (!Number.isSafeInteger(position) || position<0) throw RangeError('Expected a nonnegative update number');
+      command('seek',position);
     },
     scheduleNotes:(events,endFrame)=>scheduleNotes(events,endFrame),
     releaseAll() {
@@ -757,6 +818,7 @@ function client(node,audition=false,family) {
       node.port.postMessage({type:'releaseNotes',owner});
     }
   };
+  return api;
 }
 for (let i=1;i<=16;i++) window['CH'+i]=i-1;
 let consoleChip;
@@ -862,8 +924,9 @@ window.addEventListener('keyup',e=>lift(e.code));
 window.addEventListener('blur',()=>{for (const token of held.keys()) lift(token);});
 let session;
 function stop() {
+  if (!session && activeSong) lastSong?.chip.stopSong();
   if (session) {session.active=false; session.chip?.releaseAll();}
-  session=null; el('stop').disabled=true; el('status').textContent='Stopped';
+  session=null; el('stop').disabled=true; el('status').textContent='Stopped';displayTransport();
 }
 const example=el('example');
 let selectedExample=example.value;
@@ -901,6 +964,7 @@ codeEditor=setupSynthMonacoEditor({
 });
 example.onchange=()=>{
   if (session) stop();
+  lastSong=null;displayTransport();
   drafts.set(selectedExample,el('code').value);
   selectedExample=example.value;files.selectFile(':js:'+selectedExample);
   el('allocation-result').textContent='';
@@ -910,6 +974,7 @@ example.onchange=()=>{
 el('stop').onclick=stop;
 el('run').onclick=async()=>{
   stop();
+  lastSong=null;displayTransport();
   el('allocation-result').textContent='';
   const source=el('code').value;
   lastRunCode=source; updateRunLabel();
@@ -920,7 +985,7 @@ el('run').onclick=async()=>{
     const node=await startAudio(); check();
     const chip=run.chip=client(node);
     const api={setVoiceLimit(count){check();if(!validVoiceLimit(count)) throw RangeError('Expected 1–12 PCM voices');voiceSetting.value=String(count);voiceSetting.onchange();},setPseudoEcho(...args){check();chip.setPseudoEcho(...args);},setReverb(...args){check();chip.setReverb(...args);},setBendRange(...args){check();chip.setBendRange(...args);},setPitchBend(...args){check();chip.setPitchBend(...args);},setVolume(...args){check();chip.setVolume(...args);},setPan(...args){check();chip.setPan(...args);},setPreset(...args){check();chip.setPreset(...args);},noteOn(...args){check();return chip.noteOn(...args);},noteOff(...args){check();chip.noteOff(...args);}};
-    for (const method of ['compileSong','playSong','scheduleNotes','setProgram','storeProgram','setPcmMaster','setKeyShift','setTune','setPitchLfo','setSquare1','setSquare2','setWave','setNoise']) api[method]=(...args)=>{check();return chip[method](...args);};
+    for (const method of ['compileSong','playSong','stopSong','pauseSong','resumeSong','replaySong','seekSong','scheduleNotes','setProgram','storeProgram','setPcmMaster','setKeyShift','setTune','setPitchLfo','setSquare1','setSquare2','setWave','setNoise']) api[method]=(...args)=>{check();return chip[method](...args);};
     const get=async name=>{check();if(name!=='mp2k')throw Error('Expected mp2k');return api;};
     const sleep=async seconds=>{await new Promise(resolve=>setTimeout(resolve,seconds*1000));check();};
     const AsyncFunction=Object.getPrototypeOf(async()=>{}).constructor;
@@ -928,7 +993,7 @@ el('run').onclick=async()=>{
     check(); if (typeof result==='string') el('allocation-result').textContent=result;
     el('status').textContent='Done';
   } catch(e) {if(run.active) el('status').textContent=e.message;}
-  finally {run.chip?.releaseAll();run.active=false;if(session===run){session=null;el('stop').disabled=true;}}
+  finally {run.chip?.releaseAll();run.active=false;if(session===run){session=null;el('stop').disabled=true;displayTransport();}}
 };
 
 const scriptFiles=el('script-files');
@@ -1001,6 +1066,7 @@ async function setupCassette() {
       files.initScript(key,code);
       drafts.set(key,files.workingScript(key,code));
     }
+    lastSong=null;displayTransport();
     selectedExample=example.value=project.example;
     highlightScript();
     codeEditor.setSource(drafts.get(selectedExample));

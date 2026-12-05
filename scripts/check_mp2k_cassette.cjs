@@ -146,6 +146,15 @@ async function main() {
     await page.waitForFunction(()=>window.squareChannels?.[2]?.key===67);
     await page.waitForFunction(()=>window.squareChannels?.[1]?.key===60);
     await page.waitForFunction(()=>document.querySelector('#status').textContent==='Done');
+    await page.locator('#song-replay').click(); // Replay after natural completion.
+    await page.waitForFunction(()=>document.querySelector('#status').textContent==='Running');
+    await page.locator('#song-pause').click();
+    await page.waitForFunction(()=>document.querySelector('#song-pause').textContent==='Resume');
+    await page.locator('#song-position').fill('40');
+    await page.locator('#song-seek').click();
+    await page.waitForFunction(()=>document.querySelector('#song-clock').textContent.startsWith('40 /'));
+    await page.locator('#song-pause').click();
+    await page.waitForFunction(()=>document.querySelector('#status').textContent==='Done');
     await page.locator('#example').selectOption('pattern-round');
     await page.locator('#run').click();
     for (let cycle=0;cycle<2;cycle++) {
@@ -154,6 +163,12 @@ async function main() {
     }
     await page.locator('#stop').click();
     await page.waitForFunction(()=>!window.pcmVoices.length && !window.squareChannels?.[2]);
+    await page.evaluate(async()=>{
+      const chip=await useSoundChip('mp2k');
+      const done=chip.playSong({version:1,tracks:[],endTick:120});
+      chip.pauseSong();chip.seekSong(12);chip.resumeSong();chip.replaySong();chip.stopSong();
+      await done;
+    });
     await page.locator('#example').selectOption('bass');
     const autoApply=page.locator('#auto-apply');
     assert.ok(await autoApply.isChecked());
