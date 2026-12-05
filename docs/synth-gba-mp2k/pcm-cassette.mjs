@@ -19,6 +19,12 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
         !['176','224','352'].includes(session.rate) || !['4','8'].includes(session.voices) ||
         !['48','60'].includes(session.keyboard) || [...factoryScripts.keys()].some(k=>typeof session.scripts?.[k]!=='string'))
       throw Error('Invalid MP2K cassette settings or missing script');
+    const integer=(v,min,max)=>Number.isInteger(v) && v>=min && v<=max;
+    if (session.trackControls!==undefined && (!Array.isArray(session.trackControls) || session.trackControls.length!==16 ||
+      session.trackControls.some(c=>!integer(c?.volume,0,127) || !integer(c.pan,0,127) || !integer(c.bend,-64,63) || !integer(c.bendRange,0,127))))
+      throw Error('Invalid track controls');
+    if ((session.keyVelocity!==undefined && !integer(session.keyVelocity,0,127)) ||
+      (session.keyPriority!==undefined && !integer(session.keyPriority,0,255))) throw Error('Invalid keyboard velocity or priority');
     const f=session.fretboard;
     if (f!==undefined && (!f || !['guitar','bass','ukulele'].includes(f.instrument) || !Number.isInteger(f.horizontalFretPosition) || f.horizontalFretPosition<0 || f.horizontalFretPosition>24 ||
         !Number.isInteger(f.stringWindowIndex) || f.stringWindowIndex<0 || f.stringWindowIndex>(f.instrument==='guitar'?2:0) ||

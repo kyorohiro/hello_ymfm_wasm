@@ -158,15 +158,20 @@ Klonoa 参照イメージで4枠を priority 8 の音で埋め、最初の発音
 
 この配置では、無音でもRelease中の枠1は空き枠として扱われず、2つのRelease候補から枠4が選ばれた。1更新待つと空いた枠1が優先された。プローブの物理枠・キー・状態の記録を照合し、両条件で独自音源のnoteOn / noteOff経由のFIFO A/Bが全26,112バイト一致した。
 
+## Track と鍵盤の操作
+
+CH を選ぶと Volume（0〜127）、Pan（0〜127）、Bend（−64〜63）、Bend range（0〜127半音）を編集できる。AUTO は最後に発音枠を得たトラックを表示する。Code の `setPan` 等と同じ値を使う。Track の Bend は設定した値を保持し、Keyboard の Pitch ホイールは離すと中央に戻る。
+
+Keyboard の Velocity と Priority は全トラック共通の手弾き設定で、次に押す音の `noteOn` オプションになる。Priority は 0〜255 の実効優先度をそのまま音源へ渡す。Code は音符ごとに指定でき、省略時は従来どおり velocity 100、priority 8。トラックの制御値と鍵盤設定はカセットに保存する。
+
+ブラウザー試験では PCM 4枠を velocity 75、priority 40 の手弾きで埋め、同じ CH の5音目は priority 10 で拒否、80 で発音することを確認した。保持中の Volume・Pan・Bend・Bend range は AudioWorklet の対象 CH で更新され、表示を別の CH に切り替えてから離鍵しても元の音が解放された。
+
 ## Synth から操作・観察できない MP2K 機能
 
 ブラウザーの鍵盤・各タブを基準にした一覧。Code の作例で鳴らせる項目も、操作や表示に足りない部分を記載した。
 
 | 対象 | 現状 | Synth 側の TODO |
 |---|---|---|
-| Track Volume / Pan | 選択 CH の数値表示と JS API がある。Drum pan は別に編集できる | トラックの音量とパンを押鍵中に変更する |
-| Pitch Bend / Bend Range | Keyboard の Pitch ホイールで Bend を直接操作可能。両方とも Code で設定可能 | 半音単位のベンド幅の表示・編集 |
-| Velocity / Priority | 鍵盤は velocity 100、priority 8。Code は音符ごとに指定可能 | 次の押鍵の強さ・優先度を設定し、競合時にどの音が残るか確認する |
 | 共有 Reverb | setReverb で深さを設定できる | 全 CH 共通の深さを表示・編集する |
 | PCM 疑似エコー | setPseudoEcho でトラックに level / frames を指定できる | 共有リバーブと別に、キーオフ後のレベル・持続更新数を操作する |
 | PCM Master | 内部ゲインに 0〜15 の計算があり通常は15 | ドライバーのマスター値を表示・変更する |

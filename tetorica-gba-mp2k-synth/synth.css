@@ -145,3 +145,8 @@ main.code-mode {height:100dvh;box-sizing:border-box;display:flex;flex-direction:
 #code-editor {height:0;min-width:0;overflow:hidden}
 #code-editor[data-ready=true] {height:18rem}
 .code-mode #code-editor[data-ready=true] {flex:1;min-height:0}
+
+#track-controls,.key-options {display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .75rem}
+#track-controls label,.key-options label {display:inline-flex;gap:.25rem;align-items:center;font-size:.8rem}
+#track-controls input,.key-options input {width:5rem}
+#track-controls output,.key-options output {min-width:3ch;font-variant-numeric:tabular-nums}

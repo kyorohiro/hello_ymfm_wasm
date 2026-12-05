@@ -24,7 +24,7 @@ async function main() {
           // Tap the production render's two integer FIFOs before host resampling.
           body=body.toString().replace('let cursor = 0;',
             'this.port.postMessage({capture:[this.a.slice(0,count),this.b.slice(0,count)]}); let cursor = 0;').replace('if (currentFrame >= this.nextPosition)',
-              'this.port.postMessage({ch1Bend:this.chip.trackControls[0].bend,overlappingThird:this.chip.slots.some(v=>v?.releasing && v.playKey===60) && this.chip.slots.some(v=>v && !v.releasing && v.playKey===64),pcmVoices:this.chip.slots.filter(v=>v && !v.releasing).map(v=>[v.sample?.wav,v.playKey,v.sample?.adsr?.release]),squarePeak:this.psg.some(ch=>ch.state) ? Math.max(...left) : 0}); if (currentFrame >= this.nextPosition)');
+              'this.port.postMessage({track1:this.chip.trackControls[0],ch1Bend:this.chip.trackControls[0].bend,overlappingThird:this.chip.slots.some(v=>v?.releasing && v.playKey===60) && this.chip.slots.some(v=>v && !v.releasing && v.playKey===64),pcmVoices:this.chip.slots.filter(v=>v && !v.releasing).map(v=>[v.sample?.wav,v.playKey,v.sample?.adsr?.release,v.velocity,v.priority]),squarePeak:this.psg.some(ch=>ch.state) ? Math.max(...left) : 0}); if (currentFrame >= this.nextPosition)');
         }
         res.setHeader('Content-Type',file.endsWith('.html')?'text/html':
           file.endsWith('.css')?'text/css':file.endsWith('.webp')?'image/webp':'application/javascript');
@@ -52,7 +52,7 @@ async function main() {
               window.waveKey=data.state?.key;
             }
             if (data.overlappingThird) window.heardOverlap=true;
-            if (data.pcmVoices) {window.ch1Bend=data.ch1Bend;window.pcmVoices=data.pcmVoices;window.voiceReports=(window.voiceReports ?? 0)+1;}
+            if (data.pcmVoices) {window.track1=data.track1;window.ch1Bend=data.ch1Bend;window.pcmVoices=data.pcmVoices;window.voiceReports=(window.voiceReports ?? 0)+1;}
             if ('squarePeak' in data) window.squarePeak=data.squarePeak;
             if (data.type==='fifoWave') window.fifoPeak=Math.max(...data.pairs);
             if (data.capture) data.capture.forEach((samples,i)=>target[i].push(...samples));
@@ -175,6 +175,26 @@ async function main() {
     await page.keyboard.up('a');
     await tab('pcm');
     assert.ok(await page.locator('#adsr').isHidden());
+    await tab('setting');await page.locator('#voice-limit').selectOption('4');
+    await tab('pcm');await tab('keyboard');
+    await page.locator('#tracks').getByRole('button',{name:'CH1',exact:true}).click();
+    await page.locator('#key-velocity').fill('75');
+    await page.locator('#key-priority').fill('40');
+    for (const key of ['a','s','d','f']) await page.keyboard.down(key);
+    await page.waitForFunction(()=>window.pcmVoices.length===4 && window.pcmVoices.every(v=>v[3]===75 && v[4]===40));
+    for (const [id,value] of [['volume',96],['pan',84],['bendRange',7],['bend',12]])
+      await page.locator('#track-'+id).fill(String(value));
+    await page.waitForFunction(()=>window.track1.volume===96 && window.track1.pan===84 && window.track1.bendRange===7 && window.track1.bend===12);
+    await page.locator('#key-priority').fill('10');await page.keyboard.down('g');
+    const priorityReports=await page.evaluate(()=>window.voiceReports);
+    await page.waitForFunction(n=>window.voiceReports>n+2,priorityReports);
+    assert.equal(await page.evaluate(()=>window.pcmVoices.some(v=>v[4]===10)),false);
+    await page.keyboard.up('g');await page.locator('#key-priority').fill('80');await page.keyboard.down('g');
+    await page.waitForFunction(()=>window.pcmVoices.length===4 && window.pcmVoices.some(v=>v[4]===80));
+    await page.locator('#tracks').getByRole('button',{name:'CH2',exact:true}).click();
+    assert.equal(await page.locator('#track-bendRange').inputValue(),'2');
+    for (const key of ['a','s','d','f','g']) await page.keyboard.up(key);
+    await page.waitForFunction(()=>window.pcmVoices.length===0);
     await page.reload(); // Start the FIFO comparison with a fresh reverb buffer.
     await page.waitForFunction(()=>!document.querySelector('#import').disabled);
     assert.equal(Number(await page.getByLabel('sustain',{exact:true}).inputValue()),sustain);
@@ -215,6 +235,11 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await tab('lfo');
     await page.locator('#lfo-speed').fill('16');
     await page.locator('#lfo-depth').fill('8');
+    await page.locator('#track-bendRange').fill('9');
+    await tab('keyboard');
+    await page.locator('#key-velocity').fill('99');
+    await page.locator('#key-priority').fill('7');
+    await openCode();
     const before=await render();
     assert.ok(before[0].length>18*224);assert.notDeepEqual(before[0],before[1]);
     await page.getByLabel('Menu',{exact:true}).click();
@@ -242,6 +267,10 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     for (const [selector,value] of Object.entries(fields)) assert.equal(await page.locator(selector).inputValue(),value);
     assert.equal(await page.locator('#loop').isChecked(),true);
     assert.equal(await page.locator('#code').inputValue(),code);
+    assert.equal(await page.locator('#track-bendRange').inputValue(),'9');
+    assert.equal(await page.locator('#track-pan').inputValue(),'42');
+    assert.equal(await page.locator('#key-velocity').inputValue(),'99');
+    assert.equal(await page.locator('#key-priority').inputValue(),'7');
     await tab('lfo');
     assert.equal(await page.locator('#lfo-speed').inputValue(),'16');
     assert.equal(await page.locator('#lfo-depth').inputValue(),'8');
@@ -368,7 +397,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.locator('#run').click();
     await page.waitForFunction(()=>document.querySelector('#track-name').textContent==='CH7' &&
       document.querySelector('#sample-name').textContent==='demo-bell.wav');
-    assert.match(await page.locator('#track-controls').textContent(),/Pan 17/);
+    assert.equal(await page.locator('#track-pan').inputValue(),'17');
     await page.locator('#code-mode').click();
     assert.ok(await page.locator('#track-panel').isHidden());
     assert.equal(await page.locator('#code-panel h2').count(),0);

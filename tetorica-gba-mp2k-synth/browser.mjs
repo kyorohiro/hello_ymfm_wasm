@@ -12,7 +12,8 @@ let audioNode,codeEditor;
 let selectedTrack=-1, followedTrack=0;
 const trackIndex=()=>selectedTrack<0 ? followedTrack : selectedTrack;
 const assignments=Array(16).fill(null);
-const controls=Array.from({length:16},()=>({volume:127,pan:64,bend:0,speed:0,depth:0}));
+const trackDefaults={volume:127,pan:64,bend:0,bendRange:2};
+const controls=Array.from({length:16},()=>({...trackDefaults,speed:0,depth:0}));
 const performanceMods=Array(16).fill(0);
 const files=setupSamples(message=>{
   const track=trackIndex();
@@ -75,15 +76,28 @@ function sendPreset(track) {
   if (sample && item?.playbackRate) sample.playbackRate=item.playbackRate;
   audioNode.port.postMessage({type:'trackSample',track,sample});
 }
+const trackSliders=new Map();
+for (const [field,title] of Object.entries({volume:'Volume',pan:'Pan',bend:'Bend',bendRange:'Bend range'})) {
+  const label=document.createElement('label'),slider=document.createElement('input'),value=document.createElement('output');
+  slider.id='track-'+field;slider.type='range';
+  slider.min=field==='bend' ? -64 : 0;slider.max=field==='bend' ? 63 : 127;
+  slider.setAttribute('aria-label','Track '+title);
+  label.append(title+' ',slider,value);el('track-controls').append(label);
+  let dragTrack;
+  slider.onpointerdown=event=>{dragTrack=trackIndex();slider.setPointerCapture(event.pointerId);};
+  slider.onlostpointercapture=()=>{dragTrack=undefined;showControls(trackIndex());};
+  slider.oninput=()=>setControl(dragTrack ?? trackIndex(),field,slider.valueAsNumber);
+  trackSliders.set(field,{slider,value});
+}
 function showControls(track) {
-  const {volume,pan,bend}=controls[track];
+  const {bend}=controls[track];
   for (const field of ['speed','depth']) {
     el('lfo-'+field).value=controls[track][field];
     el('lfo-'+field).nextElementSibling.value=controls[track][field];
   }
   el('key-pitch').value=bend;
   el('key-mod').value=performanceMods[track];
-  el('track-controls').textContent='Volume '+volume+' · Pan '+pan+' · Bend '+bend;
+  for (const [field,{slider,value}] of trackSliders) slider.value=value.value=controls[track][field];
 }
 function setPitchLfo(track,speed,depth) {
   if (!Number.isInteger(track) || track<0 || track>15 ||
@@ -445,7 +459,7 @@ async function startAudio() {
       }
       sendPreset(i);
       sendLfo(i);
-      node.port.postMessage({type:'trackControl',track:i,control:'bend',value:controls[i].bend});
+      for (const control of trackSliders.keys()) node.port.postMessage({type:'trackControl',track:i,control,value:controls[i][control]});
     });
     inspectTrack();
     node.port.postMessage(rateMessage());
@@ -577,10 +591,15 @@ function lift(token) {
   press.chip?.releaseAll();
   press.button.classList.toggle('down',[...held.values()].some(v=>v.button===press.button));
 }
+for (const id of ['key-velocity','key-priority']) {
+  const input=el(id);
+  input.oninput=()=>{input.nextElementSibling.value=input.value;};
+}
 async function press(token,key,button) {
   if (held.has(token)) return;
   const track=trackIndex();
   const previewSquare=!el('psg-panel').hidden && psgIndex(assignments[track])<0;
+  const options={velocity:el('key-velocity').valueAsNumber,priority:el('key-priority').valueAsNumber};
   const state={button,track,key,family:previewSquare ? 'square1' : keyboardFamily()};
   held.set(token,state);
   button.classList.add('down');
@@ -588,7 +607,7 @@ async function press(token,key,button) {
     const node=await startAudio();
     if (held.get(token)!==state) return;
     state.chip=client(node,true,state.family);
-    state.chip.noteOn(state.track,state.key);
+    state.chip.noteOn(state.track,state.key,options);
   } catch(e) {lift(token); el('status').textContent=e.message;}
 }
 let whites=0;
@@ -756,6 +775,8 @@ async function setupCassette() {
   const snapshot=()=>{
     drafts.set(selectedExample,el('code').value);
     return {scripts:Object.fromEntries([...drafts].map(([id,text])=>[id,files.savedScript(id,text)])),example:selectedExample,selected:files.selected(),reed:files.reedSettings(),
+      trackControls:controls.map(({volume,pan,bend,bendRange})=>({volume,pan,bend,bendRange})),
+      keyVelocity:el('key-velocity').valueAsNumber,keyPriority:el('key-priority').valueAsNumber,
       pitchLfo:controls.map(({speed,depth})=>({speed,depth})),
       fretboard:{...board,piano,octave},mixVolume:el('mix-volume').valueAsNumber,
       rate:rateSetting.value,voices:voiceSetting.value,keyboard:el('key-base').value,assignments,selectedTrack,followedTrack};
@@ -776,7 +797,9 @@ async function setupCassette() {
       const index=psgIndex(item);
       if (index>=0) psgSettings[track][index]=item;
     });
-    for (const c of controls) Object.assign(c,{volume:127,pan:64,bend:0,speed:0,depth:0});
+    controls.forEach((c,i)=>Object.assign(c,trackDefaults,{speed:0,depth:0},project.trackControls?.[i]));
+    el('key-velocity').value=project.keyVelocity ?? 100;el('key-velocity').oninput();
+    el('key-priority').value=project.keyPriority ?? 8;el('key-priority').oninput();
     project.pitchLfo?.forEach(({speed,depth},i)=>Object.assign(controls[i],{speed,depth}));
     inspectTrack();
     for (const div of indicators) {
