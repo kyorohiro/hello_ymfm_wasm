@@ -80,7 +80,9 @@
 </div>
 <p id="kit-keys" hidden></p><div id="kit-editor" hidden>
 <button id="kit-delete"></button> <span>Play key <button id="kit-key-down" aria-label="Decrease play key">−</button> <output id="kit-play-key"></output> <button id="kit-key-up" aria-label="Increase play key">+</button></span>
-<label id="kit-pcm-field" hidden>WAV preset <select id="kit-wav"></select></label>
+<span id="kit-pcm-field" hidden><label>WAV preset <select id="kit-wav"></select></label>
+<label><input id="kit-use-wav-pan" type="checkbox">Use WAV pan</label>
+<label>Drum pan <input id="kit-pan" type="range" min="0" max="127"></label> <output id="kit-pan-value" for="kit-pan"></output></span>
 <span id="kit-noise-field" role="group" aria-label="Noise width">Width <button id="kit-width-7">7-bit</button> <button id="kit-width-15">15-bit</button></span>
 </div><div id="split-square-field" hidden><label>Duty <select id="split-duty"><option value="0">12.5%</option><option value="1">25%</option><option value="2">50%</option><option value="3">75%</option></select></label>
 <span id="split-sweep-field"><label>Sweep period <input id="split-sweep-period" type="number" min="0" max="7"></label>

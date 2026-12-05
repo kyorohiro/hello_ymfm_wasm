@@ -93,7 +93,7 @@ async function main() {
 chip.setReverb(0);chip.setPreset(CH1,'/my-bell.wav.json');chip.setPan(CH1,42);
 await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67},
   {frame:11,track:CH1,note:60,off:true},{frame:18,track:CH1,note:67,off:true}]);`;
-    const openCode=()=>page.locator('#bottom-tabs [data-panel=code]').click();
+    const openCode=()=>page.locator('button[data-panel=code]:visible').click();
     await openCode();
     await page.locator('#code').fill(code);
     async function render() {
@@ -940,6 +940,55 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
       window.pcmVoices.some(([wav,key])=>wav==='demo-bass.wav' && key===60));
     for (const key of ['k','d','a']) await page.keyboard.up(key);
     console.log('Pocket Relay loops eight bars, stops, and plays all three ranges from the keyboard.');
+    await page.getByLabel('Menu',{exact:true}).click();
+    await page.locator('#new-cassette').click();
+    await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='New cassette.');
+    await tab('group');
+    if (await page.locator('#files-pane').isHidden()) await page.locator('#files-toggle').click();
+    await page.getByRole('button',{name:'demo-kit.json',exact:true}).click();
+    const useWavPan=page.locator('#kit-use-wav-pan'),kitPan=page.locator('#kit-pan');
+    for (const [input,edge] of [[60,'Home'],[62,'End']]) {
+      await page.locator('#kit-keys [data-key="'+input+'"]').click();
+      await page.locator('#kit-wav').selectOption('demo-metal-tick.wav.json');
+      assert.ok(await useWavPan.isChecked());
+      assert.ok(await kitPan.isDisabled());
+      assert.equal(await kitPan.inputValue(),'84');
+      await useWavPan.uncheck();
+      await kitPan.press(edge);
+      if (input===60) {
+        await useWavPan.check();
+        assert.equal(await kitPan.inputValue(),'84');
+        await useWavPan.uncheck();
+        await kitPan.press(edge);
+      }
+    }
+    await openCode();
+    await page.locator('#code').fill(`const chip=await useSoundChip('mp2k');
+chip.setReverb(0);chip.setPreset(CH1,'/demo-kit.json');
+await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:12,track:CH1,note:62},
+  {frame:24,track:CH1,note:60},{frame:24,track:CH1,note:62},
+  {frame:36,track:CH1,note:60,off:true},{frame:36,track:CH1,note:62,off:true}]);`);
+    async function bouncedKit() {
+      await openCode();
+      await page.evaluate(()=>window.pcm.forEach(stream=>{stream.length=0;}));
+      return render();
+    }
+    const dryKit=await bouncedKit();
+    const energy=(stream,frame)=>stream.slice(frame*224,(frame+4)*224).reduce((n,v)=>n+Math.abs(v),0);
+    assert.ok(energy(dryKit[1],0)>energy(dryKit[0],0));
+    assert.ok(energy(dryKit[0],12)>energy(dryKit[1],12));
+    assert.ok(dryKit.every(stream=>energy(stream,24)>0));
+    await page.getByLabel('Menu',{exact:true}).click();
+    const panDownload=page.waitForEvent('download');
+    await page.locator('#export-cassette').click();
+    const panZip=await fs.readFile(await (await panDownload).path());
+    await page.getByLabel('Menu',{exact:true}).click();
+    await page.locator('#new-cassette').click();
+    await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='New cassette.');
+    await page.locator('#cassette-file').setInputFiles({name:'drum-pan.zip',mimeType:'application/zip',buffer:panZip});
+    await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='Cassette imported.');
+    assert.deepEqual(await bouncedKit(),dryKit);
+    console.log('PCM drum keys inherit WAV pan 84, switch to opposite sides, overlap and reproduce both streams after restore.');
     assert.deepEqual(errors,[]);
     console.log('Factory kick / Noise kit plays three keys with PCM and both mapped Noise pitches.');
     console.log('Custom PCM / Wave split plays B3 and C4 independently on one track.');

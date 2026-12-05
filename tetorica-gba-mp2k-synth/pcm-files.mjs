@@ -178,7 +178,15 @@ export function setupSamples(send,trackIndex) {
     el('kit-delete').textContent='Delete '+note(key);
     el('kit-pcm-field').hidden=!entry.preset;
     el('kit-noise-field').hidden=!entry.noiseWidth;
-    if (entry.preset) el('kit-wav').value=entry.preset.replace(/^\//,'');
+    if (entry.preset) {
+      const path=entry.preset.replace(/^\//,'');
+      el('kit-wav').value=path;
+      const inherit=entry.drumPan===undefined;
+      el('kit-use-wav-pan').checked=inherit;
+      el('kit-pan').disabled=inherit;
+      el('kit-pan').value=entry.drumPan ?? library.get(path)?.drumPan ?? 64;
+      el('kit-pan-value').value=el('kit-pan').value;
+    }
     for (const button of el('kit-keys').querySelectorAll('button')) {
       button.setAttribute('aria-pressed',button.dataset.key===key);
     }
@@ -515,7 +523,9 @@ export function setupSamples(send,trackIndex) {
   function editKitEntry(change) {
     const kit=library.get(name),entry=kit?.keys?.[kitKey];
     if (!entry) return;
-    const updated={...kit,keys:{...kit.keys,[kitKey]:{...entry,...change}}};
+    const child={...entry,...change};
+    if (child.drumPan===undefined) delete child.drumPan;
+    const updated={...kit,keys:{...kit.keys,[kitKey]:child}};
     selectedMapping=resolveMapping(updated,key=>library.get(key));
     save([[name,updated]]);
     if (change.preset) el('kit-keys').querySelector('[data-key="'+kitKey+'"]').textContent=
@@ -527,6 +537,9 @@ export function setupSamples(send,trackIndex) {
     el(id).onclick=()=>editKitEntry({playKey:library.get(name).keys[kitKey].playKey+delta});
   }
   for (const width of [7,15]) el('kit-width-'+width).onclick=()=>editKitEntry({noiseWidth:width});
+  el('kit-use-wav-pan').onchange=e=>editKitEntry({drumPan:e.target.checked ? undefined : el('kit-pan').valueAsNumber});
+  el('kit-pan').oninput=e=>{el('kit-pan-value').value=e.target.value;};
+  el('kit-pan').onchange=e=>editKitEntry({drumPan:e.target.valueAsNumber});
   el('kit-wav').onchange=event=>editKitEntry({preset:'/'+event.target.value});
   const waveCache=new WeakMap();
   function select(path,displayOnly=false) {
@@ -717,6 +730,8 @@ export function setupSamples(send,trackIndex) {
       if (!/^(0|[1-9]\d{0,2})$/.test(key) || Number(key)>127 ||
           !Number.isInteger(entry?.playKey) || entry.playKey<0 || entry.playKey>127)
         throw Error('Expected a MIDI key and playKey');
+      if (entry.drumPan!==undefined && (typeof entry.preset!=='string' || !Number.isInteger(entry.drumPan) || entry.drumPan<0 || entry.drumPan>127))
+        throw Error('Expected PCM drum pan from 0 to 127');
       let sample;
       if (entry.wave!==undefined) sample=resolveWave(entry);
       else if (entry.square!==undefined) sample=resolveSquare(entry);
@@ -728,6 +743,7 @@ export function setupSamples(send,trackIndex) {
       } else {
         if (typeof entry.preset!=='string') throw Error('Expected a WAV preset path');
         sample=resolveSample(get(entry.preset.replace(/^\//,'')),get,entry.preset);
+        if (entry.drumPan!==undefined) sample.drumPan=entry.drumPan;
       }
       keys[key]={playKey:entry.playKey,sample};
     }
