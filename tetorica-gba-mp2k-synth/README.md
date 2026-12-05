@@ -333,6 +333,21 @@ Filesで `demo-pcm-wave-split.json` を選び、Keyboard rangeをC3–C4にす�
 
 Klonoa Titleの参照イメージで、PCMキー59の8更新後に同じトラックでWaveキー60を追加し、さらに8更新ずつ離してキーオフした。2通りの解放順で、SkyEmuのFIFO出力とPSG出力の有音区間を独自音源と照合。PCM単独 → 同時発音 → 保持した側のみ → 無音の順で一致し、Wave発音中のNR32は0x40だった。音の有無の比較で、サンプル単位の位相は比較していない。再現は `python3 reference/build.py` と `node reference/check-mixed-split.mjs "<Klonoa ZIP>"`。
 
+#### 3音域の境界とキーオフ順の参照試験
+
+同じ AGB-AKLE-USA の Title（上記 SHA-256、正式な SDK 版は未同定）を SkyEmu で実行した。私有コピーに検証用の1トラックを設定し、B3 以下は7サンプルのループ PCM、C4〜B4 は32点の階段 Wave、C5 以上は低域と極性が逆の PCM とした。ベロシティ127、中央パン、即時リリース、共有リバーブ0で比較した。
+
+| 刺激 | 観測結果 |
+| --- | --- |
+| B3・C4・B4・C5 を個別にキーオン／オフ（4条件） | PCM・Wave・Wave・PCM の順に対応した |
+| 同じトラックで上記4音を順に演奏（1条件） | 前の音を切って次の音に移った両境界で参照出力と一致した |
+| B3・C4・C5 を同時に押して1音ずつ離す（全6順序） | 各キーオフ後に残る PCM の混合と Wave の発音状態が一致した |
+
+11条件すべてで FIFO A/B の書き込み列が各8,992バイト、合計197,824バイト一致した。参照の先頭480バイトを各 FIFO の起動時無音として含めた。Wave と PCM の有音／無音は各段階の安定した128出力サンプル窓、計37窓で比較した。Wave 発音中の NR32 は 0x40。Wave を最初に離す試験では出力が無音になった後も NR32 の読み値は 0x40 だった。発音の判定には Wave 出力を使った。Wave の位相やキーオフ瞬間のサンプル単位の一致はこの試験の対象外。
+
+再検証はこのディレクトリで `python3 reference/build.py`、続いて `node reference/check-region-split.mjs "<Klonoa ZIP>"` を実行する。刺激と比較スクリプトだけを収録し、参照イメージはローカルで読み込む。
+
+
 ### Playback rate · Pitched / Fixed
 
 Code の Example で「Kick · Pitched / Fixed」を選んで Run。前半は C3 → C4 → C5 の順にキックが高く短くなり、後半は同じ高さ・長さで3回鳴る。Setting で出力レートを下げてもう一度 Run すると、後半のキックが低く長くなる。`setPreset(CH3, "/demo-kick.wav.json", {playbackRate})` の第3引数で、同じWAVプリセットの再生方式をそのトラックに指定できる。Files に保存した値はそのまま鍵盤や他のトラックで使える。

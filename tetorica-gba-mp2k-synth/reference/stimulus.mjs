@@ -76,7 +76,8 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const bend = mode === 'bend' || rangeTest;
   const kit = /^kit-(60|62)-(60|67)(?:-off-(60|62)|-(repeat))?$/.exec(mode);
   const mixedSplit=/^split-wave-(pcm|wave)-off$/.exec(mode);
-  const splitKey=mixedSplit ? 59 : Number(/^split-(58|59|60|61)$/.exec(mode)?.[1]);
+  const regions=/^regions-(59|60|71|72|boundary-run|low-first|wave-first|high-first|low-reverse|wave-reverse|high-reverse)(?:-balance)?$/.exec(mode);
+  const splitKey=mixedSplit || regions ? 59 : Number(/^split-(58|59|60|61)$/.exec(mode)?.[1]);
   const fixedHit=/^fixed-hit-(48|60|72)$/.exec(mode);
   const inputKey = lookup ? Number(lookup[1]) : shortLoop ? Number(shortLoop[2]) : sweep ? Number(sweep[1]) : fixedHit ? Number(fixedHit[1]) : splitKey ? splitKey : kit ? Number(kit[1]) : pitchedKey ? Number(pitchedKey[1]) : pitchKeys.get(mode) ?? (oneShot ? 53 : 60);
   const pitched = mode==='scan-volume-control' || !!tremolo || !!lfo || !!lookup || !!shortLoop || !!sweep || !!pitchedKey || pitchKeys.has(mode) || oneShot || bend || !!kit || !!splitKey;
@@ -91,7 +92,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const denseEcho = mode === 'dense-echo';
   if (!noiseKit && !balance && !psgPriority && !psgLfo && !psgBend && !stageGain && !psgGain && !noise && !waveMode && !square && !fixedLoop && !fixedHit && !denseEcho && !echo && !live && !gain && !envelope && !pair && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
   const base = source.length;
-  const rom = new Uint8Array(base + (balance ? 448 : psgLfo || psgBend || stageGain || psgGain ? 2048 : sweep || lookup ? 800 : fixedHit ? 112+2048+1 : denseEcho ? 112 + 2304 + 1 : splitKey ? 576 : drum ? 384 + (noiseKit ? 65 : 63)*12 + (pair ? 32 : 0) : 384));
+  const rom = new Uint8Array(base + (balance ? 448 : psgLfo || psgBend || stageGain || psgGain ? 2048 : sweep || lookup ? 800 : fixedHit ? 112+2048+1 : denseEcho ? 112 + 2304 + 1 : regions ? 768 : splitKey ? 576 : drum ? 384 + (noiseKit ? 65 : 63)*12 + (pair ? 32 : 0) : 384));
   rom.set(source);
   const view = new DataView(rom.buffer);
   if (alternateRate) {
@@ -389,6 +390,30 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
       if (psgGain[6]) events.push(0xcf,67,velocity);
     }
     rom.set([...events,stageGain?0xb0:0x82,0xce,67,0xb0,0xb1],base+64);
+  }
+  if (regions) {
+    // Private child table at 384: lower PCM, Wave, upper PCM. Move the key map
+    // beyond the third descriptor; keep both signed PCM loops from the split probe.
+    rom.copyWithin(base+408,base+396,base+408);
+    rom[base+395]=rom[base+419]=0;
+    rom.set([3,60,0,0],base+396);
+    put(400,addr(576));
+    rom.set([0,0,8,0],base+404);
+    for (let i=0;i<16;i++) rom[base+576+i]=17*i;
+    put(40,addr(640));
+    for (let key=0;key<128;key++) rom[base+640+key]=key<60 ? 0 : key<72 ? 1 : 2;
+    const order={'low-first':[59,60,72],'wave-first':[60,72,59],'high-first':[72,59,60],
+      'low-reverse':[59,72,60],'wave-reverse':[60,59,72],'high-reverse':[72,60,59]}[regions[1]];
+    const notes=order ? [59,60,72] : [Number(regions[1])];
+    const track=[0xbd,0,0xbe,127,0xbf,64];
+    if (regions[1]==='boundary-run') {
+      for (const key of [59,60,71,72]) track.push(0xcf,key,127,0x88,0xce,key);
+    } else {
+      for (const key of notes) track.push(0xcf,key,127);
+      for (const key of order ?? notes) track.push(0x88,0xce,key);
+    }
+    put(8,addr(592));
+    rom.set([...track,0xb0,0xb1],base+592);
   }
   if (mixedSplit) for (let i=0;i<16;i++) rom[base+544+i]=17*i;
   if (balance) {
