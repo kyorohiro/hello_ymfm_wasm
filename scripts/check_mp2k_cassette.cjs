@@ -13,7 +13,7 @@ async function main() {
     await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
-    page.on('dialog',d=>d.accept());
+    page.on('dialog',d=>d.type()==='prompt' ? d.accept(d.defaultValue()) : d.accept());
     server.on('request',async (req,res)=>{
       try {
         const pathname=new URL(req.url,'http://localhost').pathname;
@@ -67,6 +67,54 @@ async function main() {
         await page.locator('#mp2k-tabs [data-panel='+name+']').click();
       } else await page.locator('button[data-panel='+name+']:visible').click();
     };
+    async function checkSongFiles() {
+      await page.locator('#song-files button').first().click();
+      assert.ok(await page.locator('#sequencer-panel').isVisible());
+      await page.locator('#score-play').click();
+      await page.waitForFunction(()=>document.querySelector('#score-message').textContent || document.querySelector('#score-position').textContent.includes('108 BPM'));
+      assert.equal(await page.locator('#score-message').textContent(),'');
+      await page.waitForFunction(()=>document.querySelector('#score-position').textContent.includes('108 BPM') &&
+        document.querySelector('#score-tracks').textContent.includes('48'));
+      await page.locator('#score-pause').click();
+      await page.waitForFunction(()=>document.querySelector('#score-pause').textContent==='Resume');
+      await page.locator('#sequencer-panel summary').click();
+      const revised=JSON.parse(await page.locator('#score-json').inputValue());
+      revised.tempos[0].bpm=96;
+      await page.locator('#score-json').fill(JSON.stringify(revised));
+      await page.locator('#score-apply').click();
+      await page.locator('#sequencer-panel summary').click();
+      await page.locator('#score-pause').click();
+      await page.waitForFunction(()=>document.querySelector('#score-position').textContent.includes('84 BPM'));
+      await page.locator('#score-stop').click();
+      await page.waitForFunction(()=>document.querySelector('#score-position').textContent==='Idle');
+      assert.deepEqual(errors,[]);
+      console.log('Song file playback follows both tempos, reports sounding keys and supports pause, resume and stop.');
+      await page.locator('#new-song').click();
+      assert.equal(await page.locator('#score-select').inputValue(),'song-1.json');
+      await page.locator('#sequencer-panel summary').click();
+      const edited=JSON.parse(await page.locator('#score-json').inputValue());
+      edited.bpm=99;
+      await page.locator('#score-json').fill(JSON.stringify(edited));
+      await page.locator('#score-apply').click();
+      if (await page.locator('#file-save').isEnabled()) await page.locator('#file-save').click();
+      await page.getByLabel('Menu',{exact:true}).click();
+      const downloading=page.waitForEvent('download');
+      await page.locator('#export-cassette').click();
+      const restored=await fs.readFile(await (await downloading).path());
+      await page.getByLabel('Menu',{exact:true}).click();
+      await page.locator('#new-cassette').click();
+      await page.waitForFunction(()=>document.querySelector('#score-select').length===1);
+      await page.locator('#cassette-file').setInputFiles({name:'score.zip',mimeType:'application/zip',buffer:restored});
+      await page.waitForFunction(()=>document.querySelector('#score-select').value==='song-1.json');
+      await tab('code');
+      await page.locator('#code').fill('const m=await useSoundChip("mp2k");await m.playSong(m.readSong("/songs/song-1.json"));');
+      await page.locator('#run').click();
+      await page.waitForFunction(()=>document.querySelector('#score-position').textContent.includes('song-1.json') &&
+        document.querySelector('#score-position').textContent.includes('99 BPM'));
+      await page.waitForFunction(()=>document.querySelector('#status').textContent==='Done');
+      assert.deepEqual(errors,[]);
+    }
+    if (process.argv.includes('--songs')) {await checkSongFiles();return;}
     async function usePiano() {
       const bar=await page.locator('#bottom-tabs').isVisible()?'#bottom-tabs':'#top-tabs';
       const previous=await page.locator(bar+' [aria-pressed=true]').getAttribute('data-panel');
@@ -201,7 +249,7 @@ async function main() {
         };
       }));
     }
-    assert.deepEqual(await storedKeys(),[':draft::js:bass']);
+    assert.deepEqual(await storedKeys(),[':draft::js:bass',':song:first-duet.json']);
     await page.reload();
     await page.waitForFunction(()=>!document.querySelector('#export-cassette').disabled);
     assert.equal(await autoApply.isChecked(),false);
@@ -212,7 +260,7 @@ async function main() {
     assert.deepEqual(await page.locator('#files-pane [data-dirty]').allTextContents(),[]);
     await editor.fill(originalScript);
     await autoApply.check();
-    assert.deepEqual(await storedKeys(),[':js:bass']);
+    assert.deepEqual(await storedKeys(),[':js:bass',':song:first-duet.json']);
     await page.reload();
     await page.waitForFunction(()=>!document.querySelector('#export-cassette').disabled);
     assert.equal(await editor.inputValue(),originalScript);
@@ -228,7 +276,7 @@ return "Rest completed at update "+endFrame;`);
     await page.locator('#code').fill(bassSource);
     await tab('keyboard');
     console.log('Auto apply, separate script and preset drafts, discard, reload and manual save pass.');
-    assert.deepEqual(await page.locator('#top-tabs button').allTextContents(),['MP2K','GBA Direct Sound','DMG APU','Mixer','Setting']);
+    assert.deepEqual(await page.locator('#top-tabs button').allTextContents(),['MP2K','Sequencer','GBA Direct Sound','DMG APU','Mixer','Setting']);
     assert.deepEqual(await page.locator('#bottom-tabs button').allTextContents(),['Keyboard','Code']);
     await tab('dmgapu');
     assert.ok(await page.locator('#dmgapu-panel').isVisible());
@@ -562,7 +610,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     assert.equal(await page.locator('#code-panel h2').count(),0);
     const runBox=await page.locator('#run').boundingBox(),editorBox=await editor.boundingBox();
     assert.ok(runBox.height===24 && runBox.y+runBox.height<=editorBox.y);
-    assert.deepEqual(await page.locator('#top-tabs button').allTextContents(),['Code','MP2K','GBA Direct Sound','DMG APU','Mixer','Setting','Keyboard']);
+    assert.deepEqual(await page.locator('#top-tabs button').allTextContents(),['Code','MP2K','Sequencer','GBA Direct Sound','DMG APU','Mixer','Setting','Keyboard']);
     await tab('direct');
     assert.ok(await page.locator('#direct-panel').isVisible());
     assert.ok(await page.locator('#track-panel').isHidden());
@@ -1445,6 +1493,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:1,track:CH1,note:60
     assert.equal(await page.locator('#assigned-program').textContent(),'Direct assignment');
     assert.equal(await page.locator('#group-programs option').count(),5);
     assert.deepEqual(errors,[]);
+    await checkSongFiles();
     console.log('Factory kick / Noise kit plays three keys with PCM and both mapped Noise pitches.');
     console.log('Custom PCM / Wave split plays B3 and C4 independently on one track.');
     console.log('CH5 chord, key-up after track change, scheduled CH7 AUTO follow and workspace tabs pass.');

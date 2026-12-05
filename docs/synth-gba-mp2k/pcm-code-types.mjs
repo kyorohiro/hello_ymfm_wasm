@@ -53,6 +53,7 @@ interface Mp2k {
   setReverb(depth:number):void;
   setVoiceLimit(count:1|2|3|4|5|6|7|8|9|10|11|12):void;
   /** Schedule notes at ascending MP2K update frames. Inspected events report their voice. */
+  readSong(path:string):Mp2kSong;
   compileSong(song:Mp2kSong):{events:Mp2kEvent[];endFrame:number;loop?:{index:number;duration:bigint;denominator:bigint;times:bigint[]}};
   playEffect(song:Mp2kSong):Promise<{frame:number;voice:number}[]>; stopEffect():void;
   stopSong():void; pauseSong():void; resumeSong():void; replaySong():void; seekSong(update:number):void;

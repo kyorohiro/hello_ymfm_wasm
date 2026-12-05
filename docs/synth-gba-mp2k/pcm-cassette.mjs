@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createPlaygroundCassetteZip,loadPlaygroundCassette} from '../playground/playground_cassette.js';
+import {firstSong,firstScore,validSongName,parseScore} from './pcm-song-files.mjs';
 import {outputModes,validVoiceLimit} from './instrument.mjs';
 import {validWave} from './pcm-wave.mjs';
 import {validSquareAdsr} from './pcm-square.mjs';
@@ -89,7 +90,9 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
   });
   actions[1].onclick=()=>action(()=>{
     const {scripts,...session}=snapshot();
+    session.selectedSong=files.selectedSong();
     const entries=Object.entries(scripts).map(([id,data])=>({path:(exampleScripts.includes(id)?'examples/':'code/')+id+'.js',type:'text',data}));
+    for (const [name,data] of files.songs()) entries.push({path:'songs/'+name,type:'text',data});
     for (const [path,item] of files.entries()) {
       const binary=item instanceof ArrayBuffer;
       entries.push({path:(binary?'files/':'presets/')+path,type:binary?'binary':'text',data:binary?item:JSON.stringify(item)});
@@ -107,13 +110,16 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
     const archive=await loadPlaygroundCassette(await file.arrayBuffer());
     if (archive.metadata.mp2k?.version!==1) throw Error('Expected a Tetorica GBA MP2K cassette');
     const decoder=new TextDecoder('utf-8',{fatal:true});
-    const scripts={}, entries=new Map();
+    const scripts={}, entries=new Map(),songs=new Map();
     for (const [path,bytes] of archive.files) {
       if (path==='metadata.json') continue;
       const [dir,name,...rest]=path.split('/');
       if (rest.length) throw Error('Unexpected cassette path: '+path);
       if ((dir==='code' || (dir==='examples' && exampleScripts.includes(name.slice(0,-3)))) && name.endsWith('.js') && factoryScripts.has(name.slice(0,-3)))
         scripts[name.slice(0,-3)]=decoder.decode(bytes);
+      else if (dir==='songs' && validSongName(name)) {
+        const text=decoder.decode(bytes);parseScore(text);songs.set(name,text);
+      }
       else if (dir==='files' && /\.wav$/i.test(name)) entries.set(name,bytes.slice().buffer);
       else if ((dir==='presets' || dir==='files') && /\.json$/i.test(name)) {
         if (entries.has(name)) throw Error('Duplicate preset: '+name);
@@ -131,7 +137,11 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
         if (!entries.has(path)) entries.set(path,factory.get(path));
       }
     }
-    const session={...archive.metadata.mp2k,scripts};validate(session);
+    if (!songs.size) songs.set(firstSong,firstScore);
+    const session={...archive.metadata.mp2k,scripts,songs:Object.fromEntries(songs)};
+    session.selectedSong??=songs.keys().next().value;
+    if (!songs.has(session.selectedSong)) throw Error('Missing selected song');
+    validate(session);
     if (!confirm('Replace this project with the imported cassette?')) return;
     await files.replace(entries,session);apply(session);status.textContent='Cassette imported.';
   });

@@ -328,3 +328,17 @@ test('seeking the BGM preserves the effect clock, voice and remaining events',as
   assert.equal(p.effectRun.position,4);
   assert.equal(p.run.position,43);
 });
+
+test('transport markers follow tempo and program changes without moving musical events',()=>{
+  const phrase={tempos:[{tick:3,bpm:73}],tracks:[{channel:3,notes:[note(3,8)],
+    changes:[{tick:3,control:'program',value:2}]}]};
+  const song={version:1,bpm:112,patterns:{phrase},order:[{label:'start'},{call:'phrase'},{jump:'start'}]};
+  const plain=compileSong(song),tracked=compileSong(song,undefined,true);
+  assert.equal(tracked.endFrame,plain.endFrame);
+  assert.equal(tracked.loop.duration,plain.loop.duration);
+  assert.deepEqual(tracked.events.filter(e=>e.bpm===undefined && !e.voice),plain.events);
+  assert.deepEqual(tracked.events.filter(e=>e.bpm).map(e=>e.bpm),[112,73]);
+  assert.deepEqual(tracked.events.filter(e=>e.voice).map(e=>e.voice),[[0,0],[0,2]]);
+  assert.equal(tracked.events.find(e=>e.bpm===73).frame,plain.events[0].frame);
+  assert.equal(tracked.loop.times.length,tracked.events.length);
+});

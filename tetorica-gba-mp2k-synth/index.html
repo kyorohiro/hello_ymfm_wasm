@@ -17,6 +17,7 @@
 <button id="file-save" disabled>Save</button><button id="file-save-all" disabled>Save all</button><button id="file-discard" disabled>Discard</button></div>
 <div id="files"><details class="file-folder" open><summary>presets/</summary><div id="preset-files"></div></details>
 <details class="file-folder" open><summary>files/</summary><div id="sample-files"></div></details></div>
+<details class="file-folder" open><summary>songs/</summary><div id="song-files"></div><button id="new-song" disabled>+ Song</button></details>
 <details class="file-folder"><summary>code/</summary><div id="script-files"></div></details>
 <details class="file-folder"><summary>examples/</summary><div id="example-files"></div></details>
 </section></aside><div id="body-pane"><nav id="top-tabs" aria-label="Workspace"></nav><section id="track-panel"><div id="tracks" aria-label="Track"></div>
@@ -37,6 +38,11 @@
 </div><div class="preset-actions"><button id="export" hidden>Export preset JSON</button>
 <button id="copy-preset-js" hidden>Copy preset JS</button></div>
 <textarea id="preset-js" readonly hidden aria-label="Preset JavaScript to copy" rows="5"></textarea></section>
+<section id="sequencer-panel" hidden><label>Song <select id="score-select"></select></label>
+<div class="transport"><button id="score-play">Play</button><button id="score-pause" disabled>Pause</button><button id="score-stop" disabled>Stop</button><output id="score-position">Idle</output></div>
+<table><thead><tr><th>Track</th><th>Bank / Program</th><th>Sounding notes</th></tr></thead><tbody id="score-tracks"></tbody></table>
+<details><summary>Edit song JSON</summary><textarea id="score-json" rows="12" aria-label="Song JSON" spellcheck="false"></textarea><button id="score-apply">Apply JSON</button></details><output id="score-message" aria-live="polite"></output>
+</section>
 <section id="adsr-panel" hidden><h2>Amplitude envelope</h2><p id="wave-envelope-note">Klonoa Wave levels · 2–5 quarter volume · 6–8 half volume · 0–1 and 9–15 silent.</p><div id="square-envelope"><strong id="env-name">Square 1</strong><div id="square-adsr"></div><output id="square-env-state">Idle</output></div><p id="mapped-envelope" hidden>Select a mapped WAV in Files to edit its envelope.</p>
 <fieldset><legend>PCM pseudo echo · next note on this track</legend>
 <label>Level <input id="echo-level" type="range" min="0" max="255" value="0"> <output for="echo-level">0</output></label>

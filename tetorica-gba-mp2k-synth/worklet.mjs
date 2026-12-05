@@ -168,7 +168,11 @@ class Mp2kProcessor extends AudioWorkletProcessor {
     if (sequence.transport) this.reportTransport();
   }
   reportTransport() {
-    this.port.postMessage({type:'transportState',id:this.sequence.sequence,position:this.run.position,
+    const tracks=Array.from(this.run.programs,([track,voice])=>({track,voice,notes:[]}));
+    for (const v of [...this.chip.slots,...this.chip.psgVoices]) {
+      if (v && v.sequence===this.sequence.sequence) tracks.find(row=>row.track===v.track)?.notes.push([v.key,v.releasing || v.env?.stage==='release']);
+    }
+    this.port.postMessage({bpm:this.run.bpm,tracks,type:'transportState',id:this.sequence.sequence,position:this.run.position,
       paused:!!this.paused,seeking:this.seek?.target,end:this.sequence.loop ? null : this.sequence.endFrame});
   }
   transport({action,position}) {
@@ -233,7 +237,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
     const {events,loop}=sequence;
     let frame=0,next=0,offset=0n,due=events[0]?.frame;
     const loopIds=new Map(),results=[],inspections=[];
-    const run={position:0,changed:new Map()};
+    const run={position:0,changed:new Map(),programs:new Map()};
     run.before = chip => {
       while (due===frame) {
         const e=events[next++];
@@ -244,7 +248,9 @@ class Mp2kProcessor extends AudioWorkletProcessor {
           id=loopIds.get(e.id);
           if (e.off) loopIds.delete(e.id);
         }
-        if (e.control!==undefined) {
+        if (e.bpm!==undefined) run.bpm=e.bpm;
+        else if (e.voice) run.programs.set(e.track,e.voice);
+        else if (e.control!==undefined) {
           this.applyControl(track,e.control,e.value,chip);
           if (chip!==this.chip) run.changed.set(e.track+':'+e.control,e);
           else if (!sequence.effect) this.port.postMessage({type:'songControl',track:e.track,control:e.control,value:e.value});

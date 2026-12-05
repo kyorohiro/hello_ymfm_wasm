@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {firstSong,firstScore} from './pcm-song-files.mjs';
 import {setupWaveEditor} from './pcm-wave-editor.mjs';
 import {demoFiles,squareTom,square2Drum,waveDrum} from './pcm-demo.mjs';
 import {reedSource} from './instrument.mjs';
@@ -176,7 +177,8 @@ export function setupSamples(send,trackIndex) {
     if (!pending.delete(path)) return;
     persist([],[':draft:'+path]);
     const data=savedFiles.get(path);
-    if (path.startsWith(':js:')) send({type:'restoreScript',id:path.slice(4),data});
+    if (path.startsWith(':song:')) send({type:'restoreSong',name:path.slice(6)});
+    else if (path.startsWith(':js:')) send({type:'restoreScript',id:path.slice(4),data});
     else {
       if (path===':reed') reedSettings=data;
       else library.set(path,data);
@@ -805,7 +807,7 @@ export function setupSamples(send,trackIndex) {
         else {
           savedFiles.set(c.key,c.value);
           if (c.key===':reed') reedSettings=c.value;
-          else if (!c.key.startsWith(':js:')) library.set(c.key,c.value);
+          else if (!c.key.startsWith(':')) library.set(c.key,c.value);
         }
         c.continue();
       };
@@ -813,9 +815,13 @@ export function setupSamples(send,trackIndex) {
     });
   }).catch(()=>{status.textContent='Browser storage unavailable. Samples will last for this session.';})
     .finally(()=>{
+      if (![...savedFiles.keys()].some(key=>key.startsWith(':song:'))) {
+        savedFiles.set(':song:'+firstSong,firstScore);
+        persist([[':song:'+firstSong,firstScore]]);
+      }
       for (const [path,data] of pending) {
         if (path===':reed') reedSettings=data;
-        else if (!path.startsWith(':js:')) library.set(path,data);
+        else if (!path.startsWith(':')) library.set(path,data);
       }
       input.disabled=newKit.disabled=false;
       select('');
@@ -942,9 +948,13 @@ export function setupSamples(send,trackIndex) {
       tx.oncomplete=resolve; tx.onabort=()=>reject(tx.error);
       store.clear();
       for (const [path,data] of entries) store.put(data,path);
+      for (const [name,text] of Object.entries(session.songs ?? {[firstSong]:firstScore})) store.put(text,':song:'+name);
+      store.put(session.selectedSong ?? firstSong,':selectedSong');
       store.put(session,':session');store.put(reed,':reed');
     });
     savedFiles.clear();pending.clear();
+    for (const [name,text] of Object.entries(session.songs ?? {[firstSong]:firstScore})) savedFiles.set(':song:'+name,text);
+    savedFiles.set(':selectedSong',session.selectedSong ?? firstSong);
     for (const [path,data] of entries) savedFiles.set(path,data);
     savedFiles.set(':reed',reed);
     reedSettings=reed;
@@ -970,6 +980,11 @@ export function setupSamples(send,trackIndex) {
   }
   return {current,inspectWav,usesPreset,createWaveSplit,reedPreset,reedSettings:()=>savedFiles.get(':reed'),
     selectFile,stage,
+    songs:()=>[...savedFiles].filter(([k])=>k.startsWith(':song:')).map(([k,v])=>[k.slice(6),v]),
+    songText:name=>pending.get(':song:'+name) ?? savedFiles.get(':song:'+name),
+    createSong(name,text) {savedFiles.set(':song:'+name,text);persist([[':song:'+name,text]]);},
+    selectedSong:()=>savedFiles.get(':selectedSong') ?? firstSong,
+    selectSong(name) {savedFiles.set(':selectedSong',name);persist([[':selectedSong',name]]);selectFile(':song:'+name);},
     savedScript:(id,fallback)=>savedFiles.get(':js:'+id) ?? fallback,
     workingScript:(id,fallback)=>pending.get(':js:'+id) ?? savedFiles.get(':js:'+id) ?? fallback,
     initScript:(id,data)=>{if (!savedFiles.has(':js:'+id)) savedFiles.set(':js:'+id,data);},resolvePreset,ready,replace,select,showPlayback,

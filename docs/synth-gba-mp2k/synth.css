@@ -152,3 +152,8 @@ main.code-mode {height:100dvh;box-sizing:border-box;display:flex;flex-direction:
 #track-controls output,.key-options output {min-width:3ch;font-variant-numeric:tabular-nums}
 
 .lfo-readout {display:flex;flex-wrap:wrap;gap:.3rem 1rem;font-variant-numeric:tabular-nums}
+
+#song-files {display:grid;justify-items:start}
+#sequencer-panel table {margin:.5rem 0;border-collapse:collapse}
+#sequencer-panel th,#sequencer-panel td {padding:.2rem .65rem;text-align:left}
+#score-json {display:block;box-sizing:border-box}

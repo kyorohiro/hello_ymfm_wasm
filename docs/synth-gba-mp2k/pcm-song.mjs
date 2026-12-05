@@ -34,14 +34,14 @@ export function controlValue(control,value,where) {
   };
   throw Error(where+' unknown track control '+String(control));
 }
-function order(edge) {return edge.off ? 0 : edge.control!==undefined ? 1 : 2;}
+function order(edge) {if (edge.bpm!==undefined || edge.voice) return -1;return edge.off ? 0 : edge.control!==undefined ? 1 : 2;}
 
-export function compileSong(song,length=frameLength) {
-  if (song?.version===1 && song.order!==undefined) return compileArrangement(song,length);
-  return compileTracks(song,length);
+export function compileSong(song,length=frameLength,monitor=false) {
+  if (song?.version===1 && song.order!==undefined) return compileArrangement(song,length,monitor);
+  return compileTracks(song,length,undefined,monitor);
 }
 
-function compileTracks(song,length,timing) {
+function compileTracks(song,length,timing,monitor) {
   if (song?.version!==1 || !Array.isArray(song.tracks)) throw Error('Expected version 1 song with tracks');
   if (!outputModes.has(length)) throw RangeError('Unknown PCM output mode');
   const ppq=integer(song.ppq===undefined?24:song.ppq,1,65535,'ticks per quarter');
@@ -52,6 +52,10 @@ function compileTracks(song,length,timing) {
     tick:tick(entry?.tick,'tempo '+i+' tick'),micros:quarter(entry?.bpm,'tempo '+i)
   })).sort((a,b)=>a.tick-b.tick);
   const edges=[];
+  if (monitor) {
+    edges.push({tick:0,bpm:song.bpm ?? 120});
+    for (const {tick,bpm} of tempos) edges.push({tick,bpm});
+  }
   const defaults=new Map();
   let lastTick=0,nextId=0;
   for (const [i,track] of song.tracks.entries()) {
@@ -61,6 +65,7 @@ function compileTracks(song,length,timing) {
     const bank=integer(track.bank===undefined?0:track.bank,0,127,label+' bank');
     const program=integer(track.program===undefined?0:track.program,0,127,label+' program');
     defaults.set(channel,{bank,program,velocity:100,priority:8});
+    if (monitor) edges.push({tick:0,track:channel,voice:[bank,program]});
     const controls=track.changes===undefined ? [] : track.changes;
     if (!Array.isArray(controls)) throw Error(label+' needs a changes array');
     for (const [j,change] of controls.entries()) {
@@ -135,8 +140,10 @@ function compileTracks(song,length,timing) {
   const events=[];
   for (const {tick:at,...event} of edges) {
     const state=defaults.get(event.track);
+    if (event.bpm!==undefined || event.voice) {events.push({frame:frameAt(at),...event});continue;}
     if (noteDefaults.has(event.control)) {
       state[event.control]=event.value;
+      if (monitor && ['bank','program'].includes(event.control)) events.push({frame:frameAt(at),track:event.track,voice:[state.bank,state.program]});
       continue;
     }
     if (!event.off && event.control===undefined) {
@@ -151,7 +158,7 @@ function compileTracks(song,length,timing) {
 }
 
 // Each pattern is a complete multi-track phrase. Returning from it resumes the order list.
-function compileArrangement(song,length) {
+function compileArrangement(song,length,monitor) {
   const {patterns,order}=song;
   if (!patterns || typeof patterns!=='object' || Array.isArray(patterns) || !Array.isArray(order))
     throw Error('Expected named patterns and an order array');
@@ -165,7 +172,7 @@ function compileArrangement(song,length) {
     if (!pattern || !Array.isArray(pattern.tracks)) throw Error('Invalid pattern '+name);
     const timing={times:[]};
     const phrase=compileTracks({version:1,ppq,bpm:song.bpm,tracks:pattern.tracks,
-      tempos:pattern.tempos,endTick:pattern.endTick},length,timing);
+      tempos:pattern.tempos,endTick:pattern.endTick},length,timing,monitor);
     const duration=timing.times.pop();
     phrases.set(name,{events:phrase.events,times:timing.times,duration});
   }

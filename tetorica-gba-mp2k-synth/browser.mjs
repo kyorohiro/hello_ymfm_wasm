@@ -3,6 +3,7 @@ import {createFretboardState,createFretboardLayout,setInstrument,setFretPosition
 import {setupWaveEditor} from './pcm-wave-editor.mjs';
 import {waveShapes,validWave,waveAdsr,waveVolumeCode} from './pcm-wave.mjs';
 import {pulseWidths,squareAdsr,squareLimits,validSquareAdsr} from './pcm-square.mjs';
+import {setupSequencer} from './pcm-sequencer.mjs';
 import {setupSamples,presetKey} from './pcm-files.mjs';
 import {exampleScripts,setupProject} from './pcm-cassette.mjs';
 import {setupSynthMonacoEditor} from '../docs/synth/synth_monaco_editor.js';
@@ -63,6 +64,7 @@ const controls=Array.from({length:16},()=>({...trackDefaults,speed:0,depth:0}));
 const performanceMods=Array(16).fill(0);
 const files=setupSamples(message=>{
   const track=trackIndex();
+  if (message.type==='restoreSong') {sequencer.restore(message.name);return;}
   if (message.type==='restoreScript') {
     drafts.set(message.id,message.data);
     if (selectedExample===message.id) {codeEditor.setSource(message.data);updateRunLabel();}
@@ -642,6 +644,8 @@ for (const field of ['level','frames']) {
   };
 }
 let activeSong,lastSong;
+const sequencer=setupSequencer(files,async song=>client(await startAudio()).playSong(song),
+  ()=>activeSong?.send(activeSong.paused?'resume':'pause'),()=>activeSong?.stop());
 function displayTransport(state) {
   el('song-transport').hidden=!lastSong;
   el('stop').disabled=!session && !activeSong;
@@ -653,6 +657,7 @@ function displayTransport(state) {
     el('song-clock').textContent=state.seeking!==undefined ? 'Seeking '+state.seeking :
       state.position+' / '+(state.end ?? '∞');
   }
+  sequencer.transport(activeSong,state);
 }
 el('song-pause').onclick=()=>activeSong?.send(activeSong.paused?'resume':'pause');
 el('song-seek').onclick=()=>{
@@ -681,8 +686,9 @@ function client(node,audition=false,family,effect=false) {
     const sequence=++serial, held=new Map();
     let previous=-1;
     const sounds=new Map(),noteIds=new Map();
-    const batch=events.map(({frame,track,note,bank,program,noteId,control,value,off=false,inspect=false,priority=8,velocity=100})=>{
+    const batch=events.map(({frame,track,bpm,voice,note,bank,program,noteId,control,value,off=false,inspect=false,priority=8,velocity=100})=>{
       if (!Number.isSafeInteger(frame)||frame<0||frame<previous) throw Error('Expected ascending update numbers');
+      if (song && (bpm!==undefined || voice)) {previous=frame;return {frame,track,bpm,voice};}
       if (!Number.isInteger(track)||track<0||track>15||!Number.isInteger(priority)||priority<0||priority>255||
           !Number.isInteger(velocity)||velocity<0||velocity>127) throw Error('Invalid scheduled note');
       previous=frame;
@@ -723,7 +729,7 @@ function client(node,audition=false,family,effect=false) {
     if (endFrame!==undefined && (!Number.isSafeInteger(endFrame) || endFrame<Math.max(0,previous))) throw RangeError('Invalid sequence end frame');
     return new Promise((resolve,reject)=>{
       if (song) {
-        activeSong={id:sequence,send:(action,position)=>node.port.postMessage({type:'songTransport',sequence,action,position})};
+        activeSong={label:song.label,id:sequence,stop:()=>cancelSchedule?.(true),send:(action,position)=>node.port.postMessage({type:'songTransport',sequence,action,position})};
         songCommand=activeSong.send;
         displayTransport();
       }
@@ -788,9 +794,10 @@ function client(node,audition=false,family,effect=false) {
       if (!Number.isInteger(track)||track<0||track>15) throw Error('Expected CH1 through CH16');
       node.port.postMessage({type:'releaseNotes',owner,track,key});
     },
+    readSong:sequencer.readSong,
     compileSong:song=>compileSong(song,Number(rateSetting.value)),
     playSong(song) {
-      const {events,endFrame,loop}=compileSong(song,Number(rateSetting.value));
+      const {events,endFrame,loop}=compileSong(song,Number(rateSetting.value),!effect);
       if (effect) return scheduleNotes(events,endFrame,loop);
       const initialChanges=new Map();
       for (const {track,control} of events) if (control!==undefined) {
@@ -799,7 +806,7 @@ function client(node,audition=false,family,effect=false) {
           : control==='pseudoEcho' ? {level:state.echoLevel,frames:state.echoFrames} : state[control];
         initialChanges.set(track+':'+control,{track,control,value});
       }
-      const initial={initialChanges:[...initialChanges.values()]};
+      const initial={label:sequencer.name(song) ?? 'Code',initialChanges:[...initialChanges.values()]};
       const play=()=>scheduleNotes(events,endFrame,loop,initial);
       const completion=play();
       lastSong={play,chip:api};
@@ -932,7 +939,7 @@ window.addEventListener('keyup',e=>lift(e.code));
 window.addEventListener('blur',()=>{for (const token of held.keys()) lift(token);});
 let session;
 function stop() {
-  if (!session && activeSong) lastSong?.chip.stopSong();
+  if (!session) activeSong?.stop();
   if (session) {session.active=false; session.chip?.releaseAll();}
   session=null; el('stop').disabled=true; el('status').textContent='Stopped';displayTransport();
 }
@@ -993,7 +1000,7 @@ el('run').onclick=async()=>{
     const node=await startAudio(); check();
     const chip=run.chip=client(node);
     const api={setVoiceLimit(count){check();if(!validVoiceLimit(count)) throw RangeError('Expected 1–12 PCM voices');voiceSetting.value=String(count);voiceSetting.onchange();},setPseudoEcho(...args){check();chip.setPseudoEcho(...args);},setReverb(...args){check();chip.setReverb(...args);},setBendRange(...args){check();chip.setBendRange(...args);},setPitchBend(...args){check();chip.setPitchBend(...args);},setVolume(...args){check();chip.setVolume(...args);},setPan(...args){check();chip.setPan(...args);},setPreset(...args){check();chip.setPreset(...args);},noteOn(...args){check();return chip.noteOn(...args);},noteOff(...args){check();chip.noteOff(...args);}};
-    for (const method of ['compileSong','playSong','playEffect','stopEffect','stopSong','pauseSong','resumeSong','replaySong','seekSong','scheduleNotes','setProgram','storeProgram','setPcmMaster','setKeyShift','setTune','setPitchLfo','setSquare1','setSquare2','setWave','setNoise']) api[method]=(...args)=>{check();return chip[method](...args);};
+    for (const method of ['readSong','compileSong','playSong','playEffect','stopEffect','stopSong','pauseSong','resumeSong','replaySong','seekSong','scheduleNotes','setProgram','storeProgram','setPcmMaster','setKeyShift','setTune','setPitchLfo','setSquare1','setSquare2','setWave','setNoise']) api[method]=(...args)=>{check();return chip[method](...args);};
     const get=async name=>{check();if(name!=='mp2k')throw Error('Expected mp2k');return api;};
     const sleep=async seconds=>{await new Promise(resolve=>setTimeout(resolve,seconds*1000));check();};
     const AsyncFunction=Object.getPrototypeOf(async()=>{}).constructor;
@@ -1074,7 +1081,7 @@ async function setupCassette() {
       files.initScript(key,code);
       drafts.set(key,files.workingScript(key,code));
     }
-    lastSong=null;displayTransport();
+    lastSong=null;displayTransport();sequencer.refresh();
     selectedExample=example.value=project.example;
     highlightScript();
     codeEditor.setSource(drafts.get(selectedExample));
@@ -1090,6 +1097,7 @@ async function setupCassette() {
     squareStates.fill(null);apuRows.forEach((_,i)=>showApuVoice(i));drawFifos();showSquareEnvelope(trackIndex());el('square-state').textContent='Idle';
   }
   await setupProject(files,factoryScripts,snapshot,apply);
+  sequencer.refresh();
   if (!files.session()) {
     for (const [id,text] of factoryScripts) {
       files.initScript(id,text);
