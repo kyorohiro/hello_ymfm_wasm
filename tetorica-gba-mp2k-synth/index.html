@@ -8,7 +8,7 @@
 <header><details id="project-menu"><summary aria-label="Menu">☰</summary><div class="menu-body">
 <fieldset><legend>New</legend><button id="new-cassette">New cassette…</button></fieldset>
 <fieldset><legend>Import</legend><button id="import-sample">WAV / preset JSON…</button><button id="import-cassette">Import cassette…</button></fieldset>
-<fieldset><legend>Export</legend><button id="export-cassette">Export cassette</button></fieldset></div></details><h1>Tetorica <strong>GBA MP2K</strong> Synth</h1><details><summary>Setting</summary><label>PCM output rate <select id="output-rate"><option value="176">10.51 kHz</option><option value="224" selected>13.38 kHz</option><option value="352">21.02 kHz</option></select></label> <label>PCM voices <select id="voice-limit"><option>4</option><option selected>8</option></select></label></details><div class="switches"><button id="files-toggle" aria-pressed="true">Files</button><button id="synth-mode" aria-pressed="true">Synth</button><button id="code-mode" aria-pressed="false">Code</button></div></header>
+<fieldset><legend>Export</legend><button id="export-cassette">Export cassette</button></fieldset></div></details><h1>Tetorica <strong>GBA MP2K</strong> Synth</h1><div class="switches"><button id="files-toggle" aria-pressed="true">Files</button><button id="synth-mode" aria-pressed="true">Synth</button><button id="code-mode" aria-pressed="false">Code</button></div></header>
 <input id="cassette-file" type="file" accept=".zip" hidden>
 <input id="import" type="file" multiple accept=".wav,.json" hidden>
 <output id="file-status" aria-live="polite"></output>
@@ -16,9 +16,9 @@
 <details class="file-folder" open><summary>files/</summary><div id="files"></div></details>
 <details class="file-folder"><summary>code/</summary><div id="script-files"></div></details>
 <details class="file-folder"><summary>examples/</summary><div id="example-files"></div></details>
-</section></aside><div id="body-pane"><section><div id="tracks" aria-label="Track"></div>
+</section></aside><div id="body-pane"><nav id="top-tabs" aria-label="Workspace"></nav><section><div id="tracks" aria-label="Track"></div>
 <div class="track-summary"><strong id="track-name">CH1</strong><span id="sample-name">Reed</span><span id="track-controls"></span></div></section>
-<nav id="top-tabs" aria-label="Editor"></nav>
+<nav id="mp2k-tabs" aria-label="MP2K editor"></nav>
 <section id="pcm-panel"><h2>PCM voices</h2><div id="voices"></div><output id="allocation-result" aria-live="polite"></output>
 <p class="square-hint">A PSG voice is assigned. Use the PSG tab to edit it.</p>
 <div id="sample-editor" hidden>
@@ -91,8 +91,14 @@
 <div id="split-wave-field" hidden><small>Drag to draw · ←/→ point · ↑/↓ level</small> <output id="split-wave-point"></output>
 <canvas id="split-wave" width="640" height="80" tabindex="0" aria-label="Edit mapped Wave"></canvas></div>
 <div id="assignments"></div></section>
+<section id="setting-panel" hidden><label>PCM output rate <select id="output-rate"><option value="176">10.51 kHz</option><option value="224" selected>13.38 kHz</option><option value="352">21.02 kHz</option></select></label> <label>PCM voices <select id="voice-limit"><option>4</option><option selected>8</option></select></label></section>
+<section id="mixer-panel" hidden><label>MP2K volume <input id="mix-volume" type="range" min="0" max="480" value="100"><output id="mix-value">100%</output></label></section>
+<section id="dmgapu-panel" aria-label="DMGAPU" hidden></section>
+<section id="direct-panel" aria-label="PCM" hidden></section>
 <nav id="bottom-tabs" aria-label="Performance"></nav>
-<section id="keyboard-panel"><label>Keyboard range <select id="key-base"><option value="48">C3–C4</option><option selected value="60">C4–C5</option></select></label><div id="keys"></div></section>
+<section id="keyboard-panel"><div class="fret-tools"><div id="instruments"></div><button id="piano">Piano</button></div>
+<div id="fret-options" class="fret-tools"><button id="oct-down" aria-label="Lower octave">−</button><output id="octave"></output><button id="oct-up" aria-label="Raise octave">+</button><output id="fret-position"></output><div id="positions"></div><div id="strings" aria-label="Strings"></div></div>
+<div class="performance-input"><label>Pitch<input id="key-pitch" type="range" min="-64" max="63" value="0"></label><label>Mod<input id="key-mod" type="range" min="0" max="127" value="0"></label><div class="performance-notes"><div id="fret-keys"></div><div id="piano-keys" hidden><label>Keyboard range <select id="key-base"><option value="48">C3–C4</option><option selected value="60">C4–C5</option></select></label><div id="keys"></div></div></div></div></section>
 <section id="code-panel" hidden><h2><label for="code">Code</label></h2><label>Example <select id="example"><option value="bass">Stereo bass</option><option value="noise">Noise · long / short pattern</option><option value="loop-bass">Loop bass · Pitched / Fixed</option><option value="playback">Kick · Pitched / Fixed</option><option value="reverb">Kick · reverb comparison</option><option value="tail">Bass · pseudo echo</option><option value="split">Bass / bell split</option><option value="split-bend">Split bend · PCM / Wave</option><option value="split-release">Release · PCM / Wave</option><option value="pocket-relay">Pocket Relay · PCM / Square / Noise</option><option value="kit">Two-key drum kit</option><option value="boundary">Voice allocation · Release / Idle</option><option value="voices">Voice priority · 4 vs 8</option></select></label>
 <textarea id="code" spellcheck="false">const pcm = await useSoundChip("mp2k");
 pcm.setPreset(CH2, "/demo-bass.wav.json");

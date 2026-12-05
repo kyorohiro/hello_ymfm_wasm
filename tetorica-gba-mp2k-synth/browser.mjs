@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {createFretboardState,createFretboardLayout,setInstrument,setFretPosition,setStringWindowIndex,renderFretboardControls,buildKeyboard} from '../docs/synth/synth_keyboard.js';
 import {setupWaveEditor} from './pcm-wave-editor.mjs';
 import {waveShapes,validWave,waveAdsr,waveVolumeCode} from './pcm-wave.mjs';
 import {pulseWidths,squareAdsr,squareLimits,validSquareAdsr} from './pcm-square.mjs';
@@ -10,6 +11,7 @@ let selectedTrack=-1, followedTrack=0;
 const trackIndex=()=>selectedTrack<0 ? followedTrack : selectedTrack;
 const assignments=Array(16).fill(null);
 const controls=Array.from({length:16},()=>({volume:127,pan:64,bend:0,speed:0,depth:0}));
+const performanceMods=Array(16).fill(0);
 const files=setupSamples(message=>{
   const track=trackIndex();
   if (message.type==='sharedPresetEdited') {
@@ -68,6 +70,8 @@ function showControls(track) {
     el('lfo-'+field).value=controls[track][field];
     el('lfo-'+field).nextElementSibling.value=controls[track][field];
   }
+  el('key-pitch').value=bend;
+  el('key-mod').value=performanceMods[track];
   el('track-controls').textContent='Volume '+volume+' · Pan '+pan+' · Bend '+bend;
 }
 function setPitchLfo(track,speed,depth) {
@@ -75,9 +79,29 @@ function setPitchLfo(track,speed,depth) {
       ![speed,depth].every(n=>Number.isInteger(n) && n>=0 && n<=127))
     throw RangeError('Expected a track and 7-bit LFO speed and depth');
   Object.assign(controls[track],{speed,depth});
-  audioNode?.port.postMessage({type:'pitchLfo',track,speed,depth});
+  sendLfo(track);
   if (track===trackIndex()) showControls(track);
 }
+function sendLfo(track) {
+  const {speed,depth}=controls[track],wheel=performanceMods[track];
+  audioNode?.port.postMessage({type:'pitchLfo',track,speed:speed || (wheel ? 16 : 0),depth:Math.min(127,depth+wheel)});
+}
+el('key-mod').oninput=()=>{
+  const track=trackIndex();
+  performanceMods[track]=el('key-mod').valueAsNumber;
+  sendLfo(track);
+};
+let pitchTrack;
+function releasePitch() {
+  if (pitchTrack===undefined) return;
+  setControl(pitchTrack,'bend',0);
+  pitchTrack=undefined;
+}
+el('key-pitch').oninput=()=>{
+  pitchTrack ??= trackIndex();
+  setControl(pitchTrack,'bend',el('key-pitch').valueAsNumber);
+};
+for (const event of ['pointerup','pointercancel','keyup','blur']) el('key-pitch').addEventListener(event,releasePitch);
 for (const field of ['speed','depth']) el('lfo-'+field).oninput=()=>{
   setPitchLfo(trackIndex(),el('lfo-speed').valueAsNumber,el('lfo-depth').valueAsNumber);
 };
@@ -294,7 +318,12 @@ voiceSetting.onchange=()=>{
   el('voices').dataset.count=String(message.count);
   audioNode?.port.postMessage(message);
 };
-let audio, ready;
+let audio, ready, mixGain;
+el('mix-volume').oninput=()=>{
+  const percent=el('mix-volume').valueAsNumber;
+  el('mix-value').value=percent+'%';
+  if (mixGain) mixGain.gain.setTargetAtTime(percent/100,audio.currentTime,0.005);
+};
 async function startAudio() {
   if (!audio) audio = new AudioContext();
   const resumed = audio.resume();
@@ -321,31 +350,33 @@ async function startAudio() {
     audioNode=node;
     assignments.forEach((_,i)=>{
       sendPreset(i);
-      const {speed,depth}=controls[i];
-      node.port.postMessage({type:'pitchLfo',track:i,speed,depth});
+      sendLfo(i);
+      node.port.postMessage({type:'trackControl',track:i,control:'bend',value:controls[i].bend});
     });
     inspectTrack();
     node.port.postMessage(rateMessage());
     node.port.postMessage(voiceMessage());
     node.port.postMessage(files.inspectWav());
-    node.connect(audio.destination);
+    mixGain=audio.createGain();
+    mixGain.gain.value=el('mix-volume').valueAsNumber/100;
+    node.connect(mixGain).connect(audio.destination);
     return node;
   }).catch(error=>{ready=null; throw error;});
   const [node] = await Promise.all([ready,resumed,files.ready]);
   return node;
 }
 let serial=0;
+function setControl(track,control,value) {
+  if (!Number.isInteger(track)||track<0||track>15) throw Error('Expected CH1 through CH16');
+  const [min,max]=control==='bend' ? [-64,63] : [0,127];
+  if (!Number.isInteger(value)||value<min||value>max) throw Error('Expected '+control+' from '+min+' to '+max);
+  controls[track][control]=value;
+  if (track===trackIndex()) showControls(track);
+  audioNode?.port.postMessage({type:'trackControl',track,control,value});
+}
 function client(node,audition=false) {
   const owner=++serial;
   let cancelSchedule;
-  function setControl(track,control,value) {
-    if (!Number.isInteger(track)||track<0||track>15) throw Error('Expected CH1 through CH16');
-    const [min,max]=control==='bend' ? [-64,63] : [0,127];
-    if (!Number.isInteger(value)||value<min||value>max) throw Error('Expected '+control+' from '+min+' to '+max);
-    controls[track][control]=value;
-    if (track===trackIndex()) showControls(track);
-    node.port.postMessage({type:'trackControl',track,control,value});
-  }
   return {
     setReverb(depth) {
       if (!Number.isInteger(depth)||depth<0||depth>127) throw Error('Expected reverb depth from 0 to 127');
@@ -450,13 +481,13 @@ function lift(token) {
   if (!press) return;
   held.delete(token);
   press.chip?.releaseAll();
-  buttons[press.i].classList.toggle('down',[...held.values()].some(v=>v.i===press.i));
+  press.button.classList.toggle('down',[...held.values()].some(v=>v.button===press.button));
 }
-async function press(token,i) {
+async function press(token,key,button) {
   if (held.has(token)) return;
-  const state={i,track:trackIndex(),key:Number(el('key-base').value)+i};
+  const state={button,track:trackIndex(),key};
   held.set(token,state);
-  buttons[i].classList.add('down');
+  button.classList.add('down');
   try {
     const node=await startAudio();
     if (held.get(token)!==state) return;
@@ -475,18 +506,56 @@ for (const [i,k] of [...layout].entries()) {
   const label=document.createElement('span');
   label.className='key-note'; label.textContent=noteName(60+i); b.append(label);
   el('keys').append(b); buttons.push(b);
-  b.onpointerdown=e=>{e.preventDefault(); b.setPointerCapture(e.pointerId); press(e.pointerId,i);};
+  b.onpointerdown=e=>{e.preventDefault(); b.setPointerCapture(e.pointerId); press(e.pointerId,Number(el('key-base').value)+i,b);};
   b.onlostpointercapture=e=>lift(e.pointerId);
   b.onpointerup=b.onpointercancel=e=>lift(e.pointerId);
 }
 el('key-base').onchange=()=>buttons.forEach((button,i)=>{
   button.lastChild.textContent=noteName(Number(el('key-base').value)+i);
 });
+const board=createFretboardState();
+let piano=false,octave=0,entries=[];
+function refreshKeyboard() {
+  for (const token of [...held.keys()]) lift(token);
+  el('piano-keys').hidden=!piano;
+  el('piano').setAttribute('aria-pressed',piano);
+  el('fret-options').hidden=el('fret-keys').hidden=piano;
+  el('octave').value='Oct '+(octave>0?'+':'')+octave;
+  el('oct-down').disabled=octave<=-2;
+  el('oct-up').disabled=octave>=2;
+  renderFretboardControls({state:board,instrumentRoot:el('instruments'),positionRoot:el('positions'),fretDisplayRoot:el('fret-position'),stringWindowRoot:el('strings'),
+    onInstrumentChange:id=>{setInstrument(board,id);piano=false;refreshKeyboard();},
+    onPositionPresetSelect:n=>{setFretPosition(board,n);refreshKeyboard();},
+    onStringWindowChange:n=>{setStringWindowIndex(board,n);refreshKeyboard();}});
+  if (piano) {el('instruments').querySelector('.is-selected')?.classList.remove('is-selected');return;}
+  const map=createFretboardLayout({state:board,octave});
+  entries=map.entries;
+  buildKeyboard({root:el('fret-keys'),rowDefs:map.rowDefs,layoutEntries:entries,showPitch:false,
+    onPointerDown:(event,entry,button)=>press(event.pointerId,entry.midi,button),
+    onPointerUp:event=>lift(event.pointerId),onPointerCancel:event=>lift(event.pointerId)});
+}
+el('piano').onclick=()=>{piano=true;refreshKeyboard();};
+el('oct-down').onclick=()=>{octave--;refreshKeyboard();};
+el('oct-up').onclick=()=>{octave++;refreshKeyboard();};
+refreshKeyboard();
 window.addEventListener('keydown',e=>{
-  if (e.target.closest('dialog,textarea,input[type=number],[contenteditable=true]')||e.metaKey||e.ctrlKey||e.altKey) return;
-  const i=layout.indexOf(e.key.toLowerCase());
-  if (i<0 || e.key.length!==1) return;
-  e.preventDefault(); if (!e.repeat) press(e.code,i);
+  if (e.target.closest('dialog,textarea,select,input:not([type=range]):not([type=checkbox]),[contenteditable=true]')||e.metaKey||e.ctrlKey||e.altKey) return;
+  if (!piano && !e.target.closest('input') && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)) {
+    e.preventDefault();
+    if (e.key==='ArrowLeft' || e.key==='ArrowRight') setFretPosition(board,Math.min(24,board.horizontalFretPosition+(e.key==='ArrowLeft'?-1:1)));
+    else setStringWindowIndex(board,board.stringWindowIndex+(e.key==='ArrowUp'?1:-1));
+    refreshKeyboard();return;
+  }
+  if (e.key.length!==1) return;
+  const key=e.key.toLowerCase();
+  const i=layout.indexOf(key);
+  const entry=piano ? null : entries.find(item=>item.key===key);
+  if (piano ? i<0 : !entry) return;
+  e.preventDefault();
+  if (!e.repeat) {
+    if (piano) press(e.code,Number(el('key-base').value)+i,buttons[i]);
+    else press(e.code,entry.midi,el('fret-keys').querySelector('[data-key="'+key+'"]'));
+  }
 });
 window.addEventListener('keyup',e=>lift(e.code));
 window.addEventListener('blur',()=>{for (const token of held.keys()) lift(token);});
@@ -566,6 +635,7 @@ async function setupCassette() {
     drafts.set(selectedExample,el('code').value);
     return {scripts:Object.fromEntries(drafts),example:selectedExample,selected:files.selected(),reed:files.reedSettings(),
       pitchLfo:controls.map(({speed,depth})=>({speed,depth})),
+      fretboard:{...board,piano,octave},mixVolume:el('mix-volume').valueAsNumber,
       rate:rateSetting.value,voices:voiceSetting.value,keyboard:el('key-base').value,assignments,selectedTrack,followedTrack};
   };
   function apply(project) {
@@ -573,8 +643,9 @@ async function setupCassette() {
     for (const token of [...held.keys()]) lift(token);
     if (audioNode) audioNode.disconnect();
     if (audio) void audio.close();
-    audio=null; audioNode=null; ready=null; consoleChip=null;
+    audio=null; mixGain=null; audioNode=null; ready=null; consoleChip=null;
     selectedTrack=project.selectedTrack ?? -1;followedTrack=project.followedTrack ?? 0;
+    performanceMods.fill(0);pitchTrack=undefined;
     assignments.fill(null);
     if (project.assignments) project.assignments.forEach((item,i)=>assignments[i]=item);
     else assignments[0]={path:project.selected};
@@ -590,6 +661,11 @@ async function setupCassette() {
     el('code').value=drafts.get(selectedExample);
     lastRunCode=null; updateRunLabel();
     rateSetting.value=project.rate; voiceSetting.value=project.voices;voiceSetting.onchange();
+    const stored=project.fretboard;
+    Object.assign(board,createFretboardState(),stored && {instrument:stored.instrument,horizontalFretPosition:stored.horizontalFretPosition,stringWindowIndex:stored.stringWindowIndex});
+    piano=stored?.piano ?? true;octave=stored?.octave ?? 0;
+    refreshKeyboard();
+    el('mix-volume').value=project.mixVolume ?? 100;el('mix-volume').oninput();
     el('key-base').value=project.keyboard;el('key-base').onchange();
     el('allocation-result').textContent='';
     squareStates.fill(null);showSquareEnvelope(trackIndex());el('square-state').textContent='Idle';

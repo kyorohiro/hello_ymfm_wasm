@@ -16,7 +16,7 @@ async function main() {
     server.on('request',async (req,res)=>{
       try {
         const pathname=new URL(req.url,'http://localhost').pathname;
-        if (!['/synth-gba-mp2k/','/playground/'].some(prefix=>pathname.startsWith(prefix))) throw Error();
+        if (!['/synth-gba-mp2k/','/playground/','/synth/synth_keyboard.js','/js/soundchip_pitch.js'].some(prefix=>pathname.startsWith(prefix))) throw Error();
         const file=path.join(__dirname,'../docs',pathname);
         let body=await fs.readFile(file);
         if (file.endsWith('/worklet.mjs')) {
@@ -59,8 +59,43 @@ async function main() {
       };
     });
     await page.goto('http://127.0.0.1:'+server.address().port+'/synth-gba-mp2k/index.html');
-    const tab=name=>page.locator('#top-tabs [data-panel='+name+']').click();
+    const tab=async name=>{
+      if (['pcm','psg','adsr','lfo','group'].includes(name)) {
+        await page.locator('#top-tabs [data-panel=mp2k]').click();
+        await page.locator('#mp2k-tabs [data-panel='+name+']').click();
+      } else await page.locator('button[data-panel='+name+']:visible').click();
+    };
+    async function usePiano() {
+      const bar=await page.locator('#bottom-tabs').isVisible()?'#bottom-tabs':'#top-tabs';
+      const previous=await page.locator(bar+' [aria-pressed=true]').getAttribute('data-panel');
+      await tab('keyboard');
+      await page.locator('#piano').click();
+      await page.locator(bar+' [data-panel='+previous+']').click();
+    }
     await page.waitForFunction(()=>!document.querySelector('#import').disabled);
+    assert.deepEqual(await page.locator('#top-tabs button').allTextContents(),['MP2K','DMGAPU','Setting','Mixer']);
+    assert.deepEqual(await page.locator('#bottom-tabs button').allTextContents(),['Keyboard','Code']);
+    await tab('dmgapu');
+    assert.ok(await page.locator('#dmgapu-panel').isVisible());
+    await tab('setting');
+    assert.ok(await page.locator('#voice-limit').isVisible());
+    await tab('mixer');
+    await page.locator('#mix-volume').fill('220');
+    assert.equal(await page.locator('#mix-value').textContent(),'220%');
+    await tab('pcm');
+    await page.locator('#instruments').getByRole('button',{name:'Bass'}).click();
+    await page.locator('#positions').getByText('12th').click();
+    await page.locator('#oct-up').click();
+    await page.keyboard.down('1');
+    await page.waitForFunction(()=>window.pcmVoices?.some(([,key])=>key===67));
+    await page.locator('#key-pitch').fill('32');
+    await page.waitForFunction(()=>window.ch1Bend===32);
+    await page.locator('#key-pitch').dispatchEvent('pointerup');
+    await page.waitForFunction(()=>window.ch1Bend===0);
+    await page.locator('#key-mod').fill('64');
+    await page.locator('#key-mod').fill('0');
+    await page.keyboard.up('1');
+    await usePiano();
     assert.ok(await page.locator('#wave').isVisible());
     await tab('adsr');
     assert.ok(await page.locator('#adsr').isVisible());
@@ -76,6 +111,7 @@ async function main() {
     await page.reload(); // Start the FIFO comparison with a fresh reverb buffer.
     await page.waitForFunction(()=>!document.querySelector('#import').disabled);
     assert.equal(Number(await page.getByLabel('sustain',{exact:true}).inputValue()),sustain);
+    await usePiano();
     const wav=await page.evaluate(async()=>{
       const {demoFiles}=await import('./pcm-demo.mjs');
       return [...new Uint8Array(demoFiles().get('demo-bell.wav'))];
@@ -128,6 +164,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.getByLabel('Menu',{exact:true}).click();
     await page.locator('#new-cassette').click();
     await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='New cassette.');
+    await usePiano();
     assert.equal(await page.getByRole('button',{name:'my-bell.wav',exact:true}).count(),0);
     assert.notEqual(await page.locator('#code').inputValue(),code);
     await page.locator('#cassette-file').setInputFiles({name:'test.zip',mimeType:'application/zip',buffer:zip});
@@ -265,8 +302,10 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
       document.querySelector('#sample-name').textContent==='demo-bell.wav');
     assert.match(await page.locator('#track-controls').textContent(),/Pan 17/);
     await page.locator('#code-mode').click();
-    assert.deepEqual(await page.locator('#top-tabs button').allTextContents(),['Code','PCM','PSG','ADSR','LFO','Voice Group','Keyboard']);
-    await page.locator('#top-tabs [data-panel=group]').click();
+    assert.deepEqual(await page.locator('#top-tabs button').allTextContents(),['Code','MP2K','DMGAPU','PCM','Mixer','Setting','Keyboard']);
+    await tab('direct');
+    assert.ok(await page.locator('#direct-panel').isVisible());
+    await tab('group');
     assert.match(await page.locator('#assignments button').nth(4).textContent(),/demo-loop-bass.wav/);
     await page.locator('#group-square').click();
     await tab('adsr');
@@ -804,6 +843,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.getByLabel('Menu',{exact:true}).click();
     await page.locator('#new-cassette').click();
     await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='New cassette.');
+    await usePiano();
     await page.locator('#cassette-file').setInputFiles({name:'kit.zip',mimeType:'application/zip',buffer:kitZip});
     await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='Cassette imported.');
     await tab('group');
@@ -892,6 +932,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.getByLabel('Menu',{exact:true}).click();
     await page.locator('#new-cassette').click();
     await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='New cassette.');
+    await usePiano();
     await page.locator('#cassette-file').setInputFiles({name:'studio.zip',mimeType:'application/zip',buffer:studioZip});
     await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='Cassette imported.');
     assert.equal(await page.locator('#track-name').textContent(),'CH8');
@@ -988,6 +1029,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.getByLabel('Menu',{exact:true}).click();
     await page.locator('#new-cassette').click();
     await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='New cassette.');
+    await usePiano();
     await tab('group');
     if (await page.locator('#files-pane').isHidden()) await page.locator('#files-toggle').click();
     await page.getByRole('button',{name:'demo-kit.json',exact:true}).click();
@@ -1095,6 +1137,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:1,track:CH1,note:60
     await page.getByLabel('Menu',{exact:true}).click();
     await page.locator('#new-cassette').click();
     await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='New cassette.');
+    await usePiano();
     await page.locator('#cassette-file').setInputFiles({name:'drum-pan.zip',mimeType:'application/zip',buffer:panZip});
     await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='Cassette imported.');
     assert.deepEqual(await bouncedKit(),dryKit);

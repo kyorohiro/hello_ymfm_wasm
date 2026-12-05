@@ -102,3 +102,14 @@ main.code-mode {height:100dvh;box-sizing:border-box;display:flex;flex-direction:
 .square-track #split-env-target,.envelope-readout[hidden] {display:none}
 
 #split-ranges {display:flex;flex-wrap:wrap;gap:.35rem;margin-bottom:.4rem}
+.fret-tools,.fret-tools>div {display:flex;align-items:center;flex-wrap:wrap;gap:.3rem}
+.fret-tools {margin-bottom:.35rem}
+.fret-tools button,.fret-tools output {font-size:.82rem}
+.fret-tools .is-selected,#fret-keys button.down {background:#564972;color:white}
+#fret-keys .key-row {display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:2px;margin-top:2px}
+#fret-keys .key {display:grid;place-content:center;min-width:0;padding:.2rem 0;touch-action:none;user-select:none}
+#fret-keys .key span {font-size:.7rem}
+.performance-input{display:flex;gap:.45rem;align-items:stretch;margin-top:.4rem}
+.performance-input>label{display:flex;flex-direction:column;align-items:center;font-size:.75rem}
+.performance-input input{writing-mode:vertical-lr;direction:rtl;flex:1;height:4rem;width:1.2rem}
+.performance-notes{flex:1;min-width:0}

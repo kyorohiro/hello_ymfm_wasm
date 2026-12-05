@@ -9,7 +9,7 @@ export const exampleScripts=['split-bend','split-release','pocket-relay'];
 export async function setupProject(files,factoryScripts,snapshot,apply) {
   const el=id=>document.getElementById(id);
   const actions=['new-cassette','export-cassette','import-cassette'].map(el);
-  const defaults={scripts:Object.fromEntries(factoryScripts),example:'bass',selected:'',rate:'224',voices:'8',keyboard:'60'};
+  const defaults={scripts:Object.fromEntries(factoryScripts),example:'bass',selected:'',rate:'224',voices:'8',keyboard:'60',fretboard:{instrument:'guitar',horizontalFretPosition:0,stringWindowIndex:0,octave:0,piano:false}};
   function validate(session) {
     // These examples were added after the original version 1 cassette format.
     for (const id of ['noise','loop-bass',...exampleScripts]) {
@@ -19,6 +19,13 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
         !['176','224','352'].includes(session.rate) || !['4','8'].includes(session.voices) ||
         !['48','60'].includes(session.keyboard) || [...factoryScripts.keys()].some(k=>typeof session.scripts?.[k]!=='string'))
       throw Error('Invalid MP2K cassette settings or missing script');
+    const f=session.fretboard;
+    if (f!==undefined && (!f || !['guitar','bass','ukulele'].includes(f.instrument) || !Number.isInteger(f.horizontalFretPosition) || f.horizontalFretPosition<0 || f.horizontalFretPosition>24 ||
+        !Number.isInteger(f.stringWindowIndex) || f.stringWindowIndex<0 || f.stringWindowIndex>(f.instrument==='guitar'?2:0) ||
+        !Number.isInteger(f.octave) || f.octave< -2 || f.octave>2 || typeof f.piano!=='boolean'))
+      throw Error('Invalid fretboard settings');
+    if (session.mixVolume!==undefined && (!Number.isInteger(session.mixVolume) || session.mixVolume<0 || session.mixVolume>480))
+      throw Error('Invalid mixer volume');
     if (session.pitchLfo!==undefined && (!Array.isArray(session.pitchLfo) || session.pitchLfo.length!==16 ||
         session.pitchLfo.some(lfo=>![lfo?.speed,lfo?.depth].every(n=>Number.isInteger(n) && n>=0 && n<=127))))
       throw Error('Invalid MP2K pitch LFO settings');

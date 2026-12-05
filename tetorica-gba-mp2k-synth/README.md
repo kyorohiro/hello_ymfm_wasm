@@ -12,9 +12,9 @@ MP2K の PCM 音源を独立に再現するための実験。自作の Reed 音�
 python3 -m http.server 8056 --bind 127.0.0.1 --directory docs
 ```
 
-Files は左、Track と編集画面は右。固定CHではFilesで選んだ音色をそのトラックに割り当て、鍵盤もそこへ送る。AUTOは最初CH1で、直近に発音枠を獲得したトラックへ追従する。キーを離すと、表示中のCHにかかわらず押したときの音がReleaseに入る。CHは論理トラックで、PCM voicesの各枠は同時発音に使われる。Volume・Pan・Bendは表示中のトラックの値。Voice Groupで割り当てと選択したキット・スプリットの内訳を確認できる。カセットには16トラックの音色割り当ても保存する。
+Files は左、Track と編集画面は右。Synth モードの上段は MP2K / DMGAPU / Setting / Mixer、下段は Keyboard / Code。Code モードでは Code / MP2K / DMGAPU / PCM / Mixer / Setting / Keyboard が一列に並ぶ。DMGAPU と Code モードの PCM は表示枠のみ。現在の音色編集は MP2K 内の PCM・PSG・ADSR・LFO・Voice Group を使う。Setting は出力レートと発音枠数、Mixer はブラウザーでの MP2K 出力音量（0〜480%）を扱う。固定CHではFilesで選んだ音色をそのトラックに割り当て、鍵盤もそこへ送る。AUTOは最初CH1で、直近に発音枠を獲得したトラックへ追従する。キーを離すと、表示中のCHにかかわらず押したときの音がReleaseに入る。CHは論理トラックで、PCM voicesの各枠は同時発音に使われる。Volume・Pan・Bendは表示中のトラックの値。Voice Groupで割り当てと選択したキット・スプリットの内訳を確認できる。カセットには16トラックの音色割り当ても保存する。
 
-A〜Kの白鍵、W・E・T・Y・Uの黒鍵で C4〜C5 を演奏できる。画面の鍵盤も利用可能。8個の表示は物理ボイスで、紫は発音中、黄は Release。Code の Run は同じ8声を鍵盤と共有し、Stop はその実行が保持する音を離す。基本 API は `await useSoundChip("mp2k")`、`noteOn(CH1,"C4",{priority:8,velocity:100})`、`noteOff(CH1,"C4")`。CH1〜CH16 は論理トラック。noteOff の音程を省略すると、その入力元がトラックで保持している全音を離す。Code の sleep の単位は秒。
+Keyboard は FM2612 Synth と同じ Guitar / Bass / Ukulele の4行指板。Open・5th・12th、弦の範囲、Octave を切り替え、矢印キーでフレットと弦を移動できる。Pitch は離すと中央に戻り、Mod は選択トラックのビブラートを加える。以下の A・S などのピアノ配列の作例は **Piano** を選ぶ。A〜Kの白鍵、W・E・T・Y・Uの黒鍵で C4〜C5 を演奏できる。画面の鍵盤も利用可能。8個の表示は物理ボイスで、紫は発音中、黄は Release。Code の Run は同じ8声を鍵盤と共有し、Stop はその実行が保持する音を離す。基本 API は `await useSoundChip("mp2k")`、`noteOn(CH1,"C4",{priority:8,velocity:100})`、`noteOff(CH1,"C4")`。CH1〜CH16 は論理トラック。noteOff の音程を省略すると、その入力元がトラックで保持している全音を離す。Code の sleep の単位は秒。
 
 初期設定では参照構成の内部レート（16777216 / 1254 Hz）で224サンプルずつ状態を更新する。FIFO A/B の後でのみホストのサンプルレートに変換する（ゼロ次ホールド）。GSFや外部音色の読み込みは演奏に不要。`node --test tetorica-gba-mp2k-synth/instrument.test.mjs` でブロック分割と割り当てを検証できる。
 
@@ -163,7 +163,7 @@ Klonoa 参照イメージで4枠を priority 8 の音で埋め、最初の発音
 | 対象 | 現状 | Synth 側の TODO |
 |---|---|---|
 | Track Volume / Pan | 選択 CH の数値表示と JS API がある。Drum pan は別に編集できる | トラックの音量とパンを押鍵中に変更する |
-| Pitch Bend / Bend Range | Bend は数値表示、両方とも Code で設定可能 | Bend の直接操作と半音単位の幅の表示・編集 |
+| Pitch Bend / Bend Range | Keyboard の Pitch ホイールで Bend を直接操作可能。両方とも Code で設定可能 | 半音単位のベンド幅の表示・編集 |
 | Velocity / Priority | 鍵盤は velocity 100、priority 8。Code は音符ごとに指定可能 | 次の押鍵の強さ・優先度を設定し、競合時にどの音が残るか確認する |
 | 共有 Reverb | setReverb で深さを設定できる | 全 CH 共通の深さを表示・編集する |
 | PCM 疑似エコー | setPseudoEcho でトラックに level / frames を指定できる | 共有リバーブと別に、キーオフ後のレベル・持続更新数を操作する |
