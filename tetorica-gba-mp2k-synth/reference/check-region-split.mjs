@@ -19,6 +19,11 @@ function gateWindows(mode) {
     return [+frame,{wave:+wave>0,pcm:+pcm>0,nr32:+nr32}];
   }));
 }
+function waveWrites(mode) {
+  const csv=execFileSync(process.execPath,[script,archive,track,String(blocks),'1',mode+'-wave-regs'],
+    {encoding:'utf8',stdio:['ignore','pipe','pipe']});
+  return csv.trim().split('\n').map(line=>line.split(',')).filter(row=>row[1]==='P');
+}
 function splitInstrument() {
   const chip=new Mp2kInstrument({trackPresetsOnly:true});
   chip.reverbDepth=0;
@@ -74,9 +79,7 @@ for (const [key,direction] of [[59,'up'],[60,'down'],[71,'up'],[72,'down'],
   const mode='regions-bend-'+key+'-'+direction,usesWave=key===60 || key===71;
   const fifo=captureTrace(archive,track,1,mode,blocks);
   const windows=gateWindows(mode);
-  const csv=execFileSync(process.execPath,[script,archive,track,String(blocks),'1',mode+'-wave-regs'],
-    {encoding:'utf8',stdio:['ignore','pipe','pipe']});
-  const writes=csv.trim().split('\n').map(line=>line.split(',')).filter(row=>row[1]==='P');
+  const writes=waveWrites(mode);
   const chip=splitInstrument(),controls=chip.trackControls[0];
   controls.bendRange=2;
   const a=new Int8Array(fifo.A.length),b=new Int8Array(fifo.B.length);
@@ -119,4 +122,53 @@ for (const [key,direction] of [[59,'up'],[60,'down'],[71,'up'],[72,'down'],
   }
   assert.deepEqual(observed,pitches);
   console.log(mode+': both FIFOs and four gate windows matched; Wave periods ['+[...observed.values()]+'].');
+}
+
+// Both Wave keys share one physical voice while the same track holds the PCM bass.
+for (const olderFirst of [true,false]) {
+  const mode='regions-overlap-'+(olderFirst?'older':'newer')+'-off';
+  const fifo=captureTrace(archive,track,1,mode,blocks),windows=gateWindows(mode);
+  const writes=waveWrites(mode);
+  const chip=splitInstrument();
+  let offset=480,low;
+  const a=new Int8Array(fifo.A.length),b=new Int8Array(fifo.B.length);
+  assert.equal(a.length,8992);
+  const expectedPeriods=new Map();
+  const keys=[59,60,64,olderFirst?60:64,olderFirst?64:60,59];
+  for (const [phase,key] of keys.entries()) {
+    if (phase<3) chip.noteOn(phase+1,0,key,0,127);
+    else chip.releaseNotes(0,0,key);
+    const end=phase===5 ? a.length : offset+4*chip.frameLength;
+    const wave=new Array(end-offset);
+    chip.render(a.subarray(offset,end),b.subarray(offset,end),undefined,undefined,wave);
+    const keyAtPhase=[null,60,64,olderFirst?64:null,null,null][phase];
+    const gate=windows.get([4096,7424,10752,13952,17152,20480][phase]);
+    assert.equal(gate.wave,keyAtPhase!==null,mode+' reference Wave phase '+phase);
+    assert.equal(chip.psgVoices[2]?.key ?? null,keyAtPhase,mode+' Synth Wave phase '+phase);
+    assert.equal(gate.pcm,phase<5);
+    assert.equal(a.subarray(offset,end).some(Boolean),phase<5);
+    if (gate.wave) {
+      assert.equal(gate.nr32,waveVolumeCode(wave.at(-1).waveLevel));
+      const period=2048-Math.round(65536/wave.at(-1).hz);
+      if (phase===1 || phase===2) expectedPeriods.set((phase-1)*4,period);
+      else assert.equal(period,expectedPeriods.get(4));
+    }
+    offset=end;
+  }
+  const triggers=new Map();
+  for (const [clock,,byte,data] of writes) {
+    if (+byte===0) low=+data;
+    else {
+      const frame=Math.round((clock-writes[0][0])/280896);
+      assert.equal(+data&128,128,mode+' Wave trigger bit');
+      const period=low+256*(+data&7);
+      assert.equal(period,expectedPeriods.get(frame),mode+' Wave pitch');
+      triggers.set(frame,period);
+    }
+  }
+  assert.deepEqual(triggers,expectedPeriods);
+  for (const [side,actual] of [['A',a],['B',b]]) {
+    assert.equal(actual.findIndex((v,i)=>v!==fifo[side][i].value),-1,mode+' FIFO '+side);
+  }
+  console.log(mode+': 17984 FIFO bytes, six gate windows and Wave triggers ['+[...triggers.values()]+'] matched.');
 }
