@@ -3,6 +3,8 @@ import {demoFiles} from './pcm-demo.mjs';
 import {reedSource} from './instrument.mjs';
 import {decodeWav} from './pcm-wav.mjs';
 
+import {validWave,waveAdsr} from './pcm-wave.mjs';
+import {validSquareAdsr} from './pcm-square.mjs';
 import {defaultAdsr} from './pcm-envelope.mjs';
 
 function openLibrary() {
@@ -23,9 +25,18 @@ export function resolveSplit(preset,load) {
   const keys={};
   for (const range of preset.ranges) {
     const {low,high,preset:path}=range ?? {};
-    if (!Number.isInteger(low) || !Number.isInteger(high) || low<0 || high>127 || low>high || typeof path!=='string')
-      throw Error('Expected inclusive MIDI range and WAV preset path');
-    const sample={...load(path),drumPan:64};
+    if (!Number.isInteger(low) || !Number.isInteger(high) || low<0 || high>127 || low>high)
+      throw Error('Expected inclusive MIDI range');
+    let sample;
+    if (range.wave!==undefined) {
+      const adsr=range.adsr ?? waveAdsr;
+      if (path!==undefined || !validWave(range.wave) || !validSquareAdsr(adsr))
+        throw Error('Expected 32 Wave levels (0–15) and PSG ADSR');
+      sample={type:'wave',points:[...range.wave],adsr:{...adsr}};
+    } else {
+      if (typeof path!=='string') throw Error('Expected WAV preset path');
+      sample={...load(path),drumPan:64};
+    }
     for (let key=low;key<=high;key++) {
       if (keys[key]) throw Error('Overlapping split ranges at key '+key);
       keys[key]={sample,playKey:key};
@@ -128,7 +139,7 @@ export function setupSamples(send,trackIndex) {
       const notes=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
       const note=key=>notes[key%12]+(Math.floor(key/12)-1);
       const labels=item.type==='key-split'
-        ? item.ranges.map(({low,high})=>note(low)+'–'+note(high)+' · '+selectedMapping.keys[low].sample.wav)
+        ? item.ranges.map(({low,high})=>note(low)+'–'+note(high)+' · '+(selectedMapping.keys[low].sample.wav ?? 'PSG Wave'))
         : Object.entries(selectedMapping.keys).map(([key,child])=>note(key)+' · '+child.sample.wav);
       el('kit-keys').textContent=labels.join(' / ');
     }
@@ -159,6 +170,11 @@ export function setupSamples(send,trackIndex) {
     const previous=new Map([...files.children].map(button=>[button.dataset.path,button]));
     let index=0;
     const items=[...library.keys()].filter(n=>/\.wav$/i.test(n) || isMapping(library.get(n))).sort();
+    const lower=el('split-lower'),previousWav=lower.value;
+    lower.replaceChildren(...items.filter(n=>library.get(n) instanceof ArrayBuffer).map(n=>new Option(n,n)));
+    const preferred=[path,previousWav,'demo-bass.wav'].find(n=>library.get(n) instanceof ArrayBuffer);
+    if (preferred) lower.value=preferred;
+    el('create-wave-split').disabled=!lower.value;
     for (const wav of ['',...items]) {
       const labels=isMapping(library.get(wav)) ? [wav] : wav ? [wav,presetName(wav)] : ['Reed'];
       for (const path of labels) {
@@ -314,6 +330,18 @@ export function setupSamples(send,trackIndex) {
     }
     return {...preset,...decoded};
   }
+  function createWaveSplit(points,adsr) {
+    const wav=el('split-lower').value;
+    const split={version:1,type:'key-split',ranges:[
+      {low:0,high:59,preset:'/'+presetName(wav)},
+      {low:60,high:127,wave:[...points],adsr:{...adsr}}
+    ]};
+    resolveMapping(split,key=>library.get(key));
+    let name='pcm-wave-split.json';
+    for (let i=2;library.has(name);i++) name='pcm-wave-split-'+i+'.json';
+    save([[name,split]]);
+    select(name);
+  }
   function validateLibrary(entries,selected) {
     for (const [path,item] of entries) {
       if (item instanceof ArrayBuffer) {
@@ -362,7 +390,7 @@ export function setupSamples(send,trackIndex) {
     el('envelope-meter').value=value;
     el('envelope-value').textContent=value;
   }
-  return {current,reedPreset,reedSettings:()=>reedSettings,resolvePreset,ready,replace,select,showPlayback,
+  return {current,createWaveSplit,reedPreset,reedSettings:()=>reedSettings,resolvePreset,ready,replace,select,showPlayback,
     entries:()=>library.entries(),selected:()=>name,session:()=>savedSession};
 
 }

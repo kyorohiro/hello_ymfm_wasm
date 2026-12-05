@@ -95,6 +95,10 @@ function setWave(track,shape='stairs',adsr=assignments[track]?.waveAdsr ?? waveA
   showTrack();
 }
 el('assign-wave').onclick=el('group-wave').onclick=()=>setWave(trackIndex());
+el('create-wave-split').onclick=()=>{
+  const item=assignments[trackIndex()];
+  if (item?.wave) files.createWaveSplit(item.wave,item.waveAdsr ?? waveAdsr);
+};
 for (const shape of Object.keys(waveShapes)) el('wave-'+shape).onclick=()=>setWave(trackIndex(),shape);
 for (const square of [1,2]) {
   const suffix=square===1 ? '' : '2';

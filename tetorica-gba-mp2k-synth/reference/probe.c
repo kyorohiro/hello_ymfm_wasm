@@ -123,8 +123,9 @@ static void record_event(uint64_t clock, char op, int fifo, int8_t value) {
 #undef fprintf
 
 static void record_balance(unsigned frames,float psg,float pcm) {
-    fprintf(stdout,"%u,M,%.8f,%.8f,%u,%u\n",frames,psg,pcm,
-           (unsigned)gba_io_read16(&gba,GBA_SOUNDCNT_L),(unsigned)gba_io_read16(&gba,GBA_SOUNDCNT_H));
+    fprintf(stdout,"%u,M,%.8f,%.8f,%u,%u,%u\n",frames,psg,pcm,
+           (unsigned)gba_io_read16(&gba,GBA_SOUNDCNT_L),(unsigned)gba_io_read16(&gba,GBA_SOUNDCNT_H),
+           (unsigned)(gba_io_read16(&gba,GBA_SOUND3CNT_H)>>8));
 }
 
 

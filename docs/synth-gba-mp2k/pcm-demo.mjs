@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {waveShapes} from './pcm-wave.mjs';
 // Original mono WAVs for the track volume / pan example.
 function wav(length,rate,sample) {
   const buffer=new ArrayBuffer(44+length);
@@ -52,6 +53,10 @@ export function demoFiles() {
   files.set('demo-split.json',{version:1,type:'key-split',ranges:[
     {low:0,high:59,preset:'/demo-bass.wav.json'},
     {low:60,high:127,preset:'/demo-bell.wav.json'}
+  ]});
+  files.set('demo-pcm-wave-split.json',{version:1,type:'key-split',ranges:[
+    {low:0,high:59,preset:'/demo-bass.wav.json'},
+    {low:60,high:127,wave:[...waveShapes.stairs]}
   ]});
   return files;
 }

@@ -42,7 +42,7 @@
 <label>Speed <input id="lfo-speed" type="range" min="0" max="127" value="0"> <output for="lfo-speed">0</output></label>
 <label>Depth <input id="lfo-depth" type="range" min="0" max="127" value="0"> <output for="lfo-depth">0</output></label></section>
 <section id="psg-panel" hidden><h2 id="psg-name">PSG</h2><button id="assign-square">Assign Square 1</button> <button id="assign-square2">Assign Square 2</button>
-<button id="assign-wave">Assign Wave</button><div id="wave-options" hidden>Next note <button id="wave-stairs">Stairs</button> <button id="wave-triangle">Triangle</button> <small id="wave-help">Drag to draw · ←/→ point · ↑/↓ level</small> <output id="wave-point"></output> <small id="wave-playing" hidden>Dashed: sounding wave</small></div>
+<button id="assign-wave">Assign Wave</button><div id="wave-options" hidden>Next note <button id="wave-stairs">Stairs</button> <button id="wave-triangle">Triangle</button> <small id="wave-help">Drag to draw · ←/→ point · ↑/↓ level</small> <output id="wave-point"></output> <small id="wave-playing" hidden>Dashed: sounding wave</small><div><label>PCM below C4 <select id="split-lower"></select></label> <button id="create-wave-split">Create PCM / Wave split</button></div></div>
 <button id="assign-noise">Assign Noise</button><div id="noise-options" hidden>Next note <button id="noise-15">15-bit</button> <button id="noise-7">7-bit</button></div>
 <output id="square-state">Idle</output><div id="square-duty" role="group" aria-label="Duty"></div>
 <fieldset id="square-sweep"><legend>Frequency sweep · next note</legend>

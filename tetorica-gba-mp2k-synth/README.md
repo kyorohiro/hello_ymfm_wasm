@@ -293,6 +293,14 @@ low と high は両端を含む MIDI キー。重複はインポート時にエ�
 
 SkyEmu の参照試験 split-58〜61 ではキー選択表を59/60で分け、極性の違う2つのループ波形を用意した。子音色のキー指定は53と67、パンのバイトはともに0xFF。4音とも入力キーでピッチを計算し、通常PCMの中央ゲインを使った場合に FIFO A/B 各条件合計13,056バイトが一致した。JSON は Tetorica の参照形式。
 
+### 1トラックで低域PCMと高域PSG Waveを重ねる
+
+Filesで `demo-pcm-wave-split.json` を選び、Keyboard rangeをC3–C4にすると、J（B3）を押したままK（C4）を押して両音を保持できる。Jを離すとベースがReleaseに入り、KのWaveが続く。逆順ならベースが続く。Codeからは `pcm.setPreset(CH1, "/demo-pcm-wave-split.json")` で割り当てられる。
+
+自分の波形では、PSGタブの **Assign Wave** で描き、**PCM below C4** で下側のWAVを選んで **Create PCM / Wave split** を押す。選んだWAVプリセットの参照、上側の32点とそのPSG ADSRを新しいJSONに保存し、現在のトラックに割り当てる。Voice Groupに両方の範囲が表示される。カセットにはJSONと参照先WAVが入る。JSONのWave範囲は `low`、`high`、32個の0〜15を並べた `wave`、任意の `adsr` を持つ。
+
+Klonoa Titleの参照イメージで、PCMキー59の8更新後に同じトラックでWaveキー60を追加し、さらに8更新ずつ離してキーオフした。2通りの解放順で、SkyEmuのFIFO出力とPSG出力の有音区間を独自音源と照合。PCM単独 → 同時発音 → 保持した側のみ → 無音の順で一致し、Wave発音中のNR32は0x40だった。音の有無の比較で、サンプル単位の位相は比較していない。再現は `python3 reference/build.py` と `node reference/check-mixed-split.mjs "<Klonoa ZIP>"`。
+
 ### Playback rate · Pitched / Fixed
 
 Code の Example で「Kick · Pitched / Fixed」を選んで Run。前半は C3 → C4 → C5 の順にキックが高く短くなり、後半は同じ高さ・長さで3回鳴る。Setting で出力レートを下げてもう一度 Run すると、後半のキックが低く長くなる。`setPreset(CH3, "/demo-kick.wav.json", {playbackRate})` の第3引数で、同じWAVプリセットの再生方式をそのトラックに指定できる。Files に保存した値はそのまま鍵盤や他のトラックで使える。

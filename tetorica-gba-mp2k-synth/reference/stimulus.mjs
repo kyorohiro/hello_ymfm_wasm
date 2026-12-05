@@ -74,10 +74,11 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const rangeTest = ['range-up','range-down','range-wide'].includes(mode);
   const bend = mode === 'bend' || rangeTest;
   const kit = /^kit-(60|62)-(60|67)(?:-off-(60|62)|-(repeat))?$/.exec(mode);
-  const split=/^split-(58|59|60|61)$/.exec(mode);
+  const mixedSplit=/^split-wave-(pcm|wave)-off$/.exec(mode);
+  const splitKey=mixedSplit ? 59 : Number(/^split-(58|59|60|61)$/.exec(mode)?.[1]);
   const fixedHit=/^fixed-hit-(48|60|72)$/.exec(mode);
-  const inputKey = lookup ? Number(lookup[1]) : shortLoop ? Number(shortLoop[2]) : sweep ? Number(sweep[1]) : fixedHit ? Number(fixedHit[1]) : split ? Number(split[1]) : kit ? Number(kit[1]) : pitchedKey ? Number(pitchedKey[1]) : pitchKeys.get(mode) ?? (oneShot ? 53 : 60);
-  const pitched = mode==='scan-volume-control' || !!tremolo || !!lfo || !!lookup || !!shortLoop || !!sweep || !!pitchedKey || pitchKeys.has(mode) || oneShot || bend || !!kit || !!split;
+  const inputKey = lookup ? Number(lookup[1]) : shortLoop ? Number(shortLoop[2]) : sweep ? Number(sweep[1]) : fixedHit ? Number(fixedHit[1]) : splitKey ? splitKey : kit ? Number(kit[1]) : pitchedKey ? Number(pitchedKey[1]) : pitchKeys.get(mode) ?? (oneShot ? 53 : 60);
+  const pitched = mode==='scan-volume-control' || !!tremolo || !!lfo || !!lookup || !!shortLoop || !!sweep || !!pitchedKey || pitchKeys.has(mode) || oneShot || bend || !!kit || !!splitKey;
   const tail = mode.startsWith('tail-');
   const envelope = (!pitchedKey && envelopeWaits.has(mode)) || !!tail;
   const tonePan = /^(direct|drum)-pan-(\d+)$/.exec(mode);
@@ -89,7 +90,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const denseEcho = mode === 'dense-echo';
   if (!balance && !psgPriority && !psgLfo && !psgBend && !stageGain && !psgGain && !noise && !waveMode && !square && !fixedLoop && !fixedHit && !denseEcho && !echo && !live && !gain && !envelope && !pair && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
   const base = source.length;
-  const rom = new Uint8Array(base + (balance ? 448 : psgLfo || psgBend || stageGain || psgGain ? 2048 : sweep || lookup ? 800 : fixedHit ? 112+2048+1 : denseEcho ? 112 + 2304 + 1 : split ? 576 : drum ? 384 + 63*12 + (pair ? 32 : 0) : 384));
+  const rom = new Uint8Array(base + (balance ? 448 : psgLfo || psgBend || stageGain || psgGain ? 2048 : sweep || lookup ? 800 : fixedHit ? 112+2048+1 : denseEcho ? 112 + 2304 + 1 : splitKey ? 576 : drum ? 384 + 63*12 + (pair ? 32 : 0) : 384));
   rom.set(source);
   const view = new DataView(rom.buffer);
   if (alternateRate) {
@@ -185,7 +186,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     rom.set(left,base+64);
     rom.set(right,base+rightTrack);
   }
-  if (split) {
+  if (splitKey) {
     // Two ordinary tones and a 128-byte MIDI-key-to-tone-index table.
     for (const [index,key,waveOffset] of [[0,53,96],[1,67,544]]) {
       const child=base+384+12*index;
@@ -197,6 +198,15 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     rom[base+32]=0x40;
     put(36,addr(384));put(40,addr(408));
     rom.fill(1,base+408+60,base+408+128);
+  }
+  if (mixedSplit) {
+    rom.set([3,60,0,0],base+396);
+    put(400,addr(544));
+    rom.set([0,0,8,0],base+404);
+    rom[base+395]=0; // Immediate PCM release.
+    const pcmFirst=mixedSplit[1]==='pcm';
+    rom.set([0xbd,0,0xbe,127,0xbf,64,0xcf,59,127,0x88,0xcf,60,127,
+      0x88,0xce,pcmFirst?59:60,0x88,0xce,pcmFirst?60:59,0xb0,0xb1],base+64);
   }
   if (fixedLoop) rom.set([0x83,0xce,60,0xb0,0xb1],base+73);
   if (fixedHit) {
@@ -237,7 +247,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   put(108,data.length);
   rom.set(data,base+112);
   if (pitched || fixedLoop) rom[base+112+data.length] = tremolo ? 127 : 99; // Distinguish physical lookahead from wrapping.
-  if (split) {
+  if (splitKey) {
     rom.copyWithin(base+544,base+96,base+112+loopWave.length+1);
     for (let i=0;i<=loopWave.length;i++) rom[base+560+i]=-rom[base+112+i];
   }
@@ -371,6 +381,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     }
     rom.set([...events,stageGain?0xb0:0x82,0xce,67,0xb0,0xb1],base+64);
   }
+  if (mixedSplit) for (let i=0;i<16;i++) rom[base+544+i]=17*i;
   if (balance) {
     const chip=Number(balance[1]);
     rom[base]=2;
