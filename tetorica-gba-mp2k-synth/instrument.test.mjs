@@ -186,3 +186,23 @@ test('WAV read position follows key pitch, fixed playback and loop wrap',()=>{
     assert.equal(position('fixed',key,200),37);
   }
 });
+
+test('held square retains its slot at zero volume and picks up the new route', () => {
+  const chip=new Mp2kInstrument({trackPresetsOnly:true});
+  chip.trackSamples[0]={type:'square1',duty:2};
+  chip.trackControls[0].volume=0;
+  chip.noteOn(1,0,67,8,127);
+  chip.advance();
+  const held=chip.square;
+  assert.equal(held.env.register,0x08);
+  Object.assign(chip.trackControls[0],{volume:127,pan:42});
+  for (let i=0;i<6;i++) chip.advance();
+  assert.equal(held.env.register,0x08);
+  chip.advance();
+  assert.equal(chip.square,held);
+  assert.equal(held.env.register,0xf8);
+  assert.equal(held.route,0x10);
+  chip.trackControls[0].pan=85;
+  for (let i=0;i<7;i++) chip.advance();
+  assert.equal(held.route,0x01);
+});

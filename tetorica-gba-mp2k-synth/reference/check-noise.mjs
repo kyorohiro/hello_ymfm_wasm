@@ -26,7 +26,7 @@ for (const key of [48,67,72,84]) for (const width of [7,15]) for (const gate of 
   const off=gate==='short'?8:96;
   const registers=[],states=[];
   for (let f=0;f<130;f++) {
-    if (!f) chip.noteOn(1,0,key);
+    if (!f) chip.noteOn(1,0,key,8,127);
     if (f===off) chip.noteOff(1);
     chip.advance();
     const v=chip.psgVoices[3],reg=v?.env.register ?? 8;

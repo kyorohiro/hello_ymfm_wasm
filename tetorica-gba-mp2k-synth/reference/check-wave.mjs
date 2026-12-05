@@ -25,11 +25,11 @@ for (const [archive,name] of [[klonoa,'01b Title.minigsf'],[guilty,'01 Soul Deal
     const gates=[],samples=[];
     let active=false,lastPoints,firstVoice;
     for (let f=0;f<=19;f++) {
-      if (!f) chip.noteOn(1,0,60);
-      if (f===4 && duet) chip.noteOn(2,1,48);
+      if (!f) chip.noteOn(1,0,60,8,127);
+      if (f===4 && duet) chip.noteOn(2,1,48,8,127);
       if (f===4 && mode==='switch') chip.trackSamples[0]=wave(waveShapes.triangle);
       if (f===8) chip.noteOff(1);
-      if (!duet && f===10) chip.noteOn(3,0,60);
+      if (!duet && f===10) chip.noteOn(3,0,60,8,127);
       if (f===12 && duet) chip.noteOff(2);
       if (f===18 && !duet) chip.noteOff(3);
       chip.advance();
@@ -92,7 +92,7 @@ for (const [archive,name,table] of [[klonoa,'01b Title.minigsf',0x08117c48],[gui
     const chip=new Mp2kInstrument({trackPresetsOnly:true}),states=[];
     chip.trackSamples[0]={type:'wave',points:waveShapes.stairs,adsr:{attack,decay,sustain,release}};
     for (let f=0;f<duration;f++) {
-      if (!f || (gate==='again' && f===99)) chip.noteOn(f+1,0,60);
+      if (!f || (gate==='again' && f===99)) chip.noteOn(f+1,0,60,8,127);
       if (f===off) chip.noteOff(1);
       chip.advance();
       states.push(chip.psgVoices[2]?.env.level ?? 0);

@@ -105,10 +105,9 @@ class Mp2kProcessor extends AudioWorkletProcessor {
         const channel=this.psg[n],square=channel.state;
         const pulse=channel.output.next(square,sampleRate);
         if (!square) continue;
-        const controls=this.chip.trackControls[square.track];
-        const level=pulse*0.18*square.velocity*controls.volume/(127*127);
-        l+=level*Math.min(1,(127-controls.pan)/63);
-        r+=level*Math.min(1,controls.pan/64);
+        const level=pulse*0.18;
+        if (square.route&16) l+=level;
+        if (square.route&1) r+=level;
       }
       left[i]=l;right[i]=r;
     }

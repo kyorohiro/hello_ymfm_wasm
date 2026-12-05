@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 
@@ -19,9 +20,20 @@ static int tail_volume = -1, tail_length;
 static int master = -1;
 static int trace_modulation, scan_song, trace_square;
 static unsigned position,wave_lookup,wave_value;
-static int scan_wave;
+static int scan_wave, gain_chip;
+static void record_psg_stereo(int chip,float left,float right) {
+    if (gain_chip!=chip+1) return;
+    static unsigned sample;
+    static float l,r;
+    if (fabs(left)>l) l=fabs(left);
+    if (fabs(right)>r) r=fabs(right);
+    if (++sample%128==0) {
+        printf("%u,S,%.6f,%.6f\n",sample,l,r);
+        l=r=0;
+    }
+}
 static void record_square_output(float sample,unsigned rate,int level,int frequency,int level2) {
-    if (!trace_square) return;
+    if (!trace_square || gain_chip) return;
     if (scan_wave) {position++;return;}
     static int previous,last_level=-1;
     static int last_frequency=-1;
@@ -64,6 +76,11 @@ static void record_wave_sample(int active,int value,int output) {
     last=value;
 }
 static void record_square(uint64_t clock,uint32_t addr,uint8_t data) {
+    if (gain_chip) {
+        if (addr==0x04000081 || addr==0x04000000+(unsigned[]){0,0x63,0x69,0x73,0x79}[gain_chip])
+            printf("%llu,G,%u,%u\n",(unsigned long long)clock,addr-0x04000000,data);
+        return;
+    }
     if (trace_square==4 && addr>=0x04000078 && addr<=0x0400007d)
         printf("%llu,D,%u,%u\n",(unsigned long long)clock,addr-0x04000000,data);
     if (trace_square==3 && addr==0x04000073)
@@ -289,6 +306,8 @@ int main(int argc, char **argv) {
     size_t size = fread(rom, 1, capacity, stdin);
     if (ferror(stdin) || fgetc(stdin) != EOF || !gsf_open(rom, size)) return 2;
     trace_square=argc==3 ? (strcmp(argv[2],"noise")==0 ? 4 : strcmp(argv[2],"wave")==0 ? 3 : strcmp(argv[2],"square2")==0 ? 2 : strcmp(argv[2],"square1")==0) : 0;
+    if (argc==3 && strncmp(argv[2],"psg-gain",8)==0) gain_chip=atoi(argv[2]+8);
+    if (gain_chip) trace_square=5;
     scan_wave=argc==3 && strcmp(argv[2],"scan-wave")==0;
     if (scan_wave) trace_square=3;
     scan_song=argc==3 && strcmp(argv[2],"scan-song")==0;

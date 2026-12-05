@@ -65,11 +65,11 @@ for (const [order,expected] of [['first',[0]],['second',[3,0]],['together',[0]],
   const observed=[];
   let previous;
   for (let frame=0;frame<14;frame++) {
-    if (frame===(order==='second'?4:0)) chip.noteOn(1,0,60);
+    if (frame===(order==='second'?4:0)) chip.noteOn(1,0,60,8,127);
     if (order==='switch') {
       if (frame===4) chip.trackSamples[0]=chip.trackSamples[1];
-      if (frame===10) chip.noteOn(3,0,60);
-    } else if (frame===(order==='first'?4:0)) chip.noteOn(2,1,72);
+      if (frame===10) chip.noteOn(3,0,60,8,127);
+    } else if (frame===(order==='first'?4:0)) chip.noteOn(2,1,72,8,127);
     if (frame===(order==='second'?12:8)) chip.noteOff(1);
     if (order!=='switch' && frame===(order==='first'?12:8)) chip.noteOff(2);
     chip.advance();
@@ -93,8 +93,8 @@ for (const order of ['duet','first','second','together']) {
   const notes=[[],[]],gates=[[],[]],previous=[null,null];
   const late=order==='first' || duet;
   for (let f=0;f<14;f++) {
-    if (f===(order==='second'?4:0)) chip.noteOn(1,0,60);
-    if (f===(late?4:0)) chip.noteOn(2,1,72);
+    if (f===(order==='second'?4:0)) chip.noteOn(1,0,60,8,127);
+    if (f===(late?4:0)) chip.noteOn(2,1,72,8,127);
     if (f===(order==='second'?12:8)) chip.noteOff(1);
     if (f===(late?12:8)) chip.noteOff(2);
     chip.advance();

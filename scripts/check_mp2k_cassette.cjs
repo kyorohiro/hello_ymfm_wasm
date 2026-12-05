@@ -238,9 +238,9 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.keyboard.down('a');
     await page.waitForFunction(()=>window.squarePeak>0);
     await tab('adsr');
-    await page.waitForFunction(()=>document.querySelector('#square-env-state').textContent==='sustain · 5/15');
+    await page.waitForFunction(()=>document.querySelector('#square-env-state').textContent==='sustain · 4/15');
     await page.locator('#sq-sustain').fill('8');
-    await page.waitForFunction(()=>document.querySelector('#square-env-state').textContent==='sustain · 8/15');
+    await page.waitForFunction(()=>document.querySelector('#square-env-state').textContent==='sustain · 6/15');
     await tab('psg');
     await page.getByRole('button',{name:'25%',exact:true}).click();
     assert.equal(await page.getByRole('button',{name:'25%',exact:true}).getAttribute('aria-pressed'),'true');

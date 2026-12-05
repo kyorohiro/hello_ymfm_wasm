@@ -18,7 +18,8 @@ export function validSquareAdsr(value) {
 // The driver tracks a software level. At stage boundaries it reloads NR12
 // and triggers the PSG, whose own 64 Hz timer then changes the audible level.
 export class SquareEnvelope {
-  constructor(params=squareAdsr) {
+  constructor(params=squareAdsr,peak=15) {
+    this.peak=peak;
     this.params=params;
     if (params.attack) this.enter('attack',0,params.attack);
     else this.decay();
@@ -28,13 +29,14 @@ export class SquareEnvelope {
     this.register=(level<<4)|(stage==='attack'||stage==='sustain'||stage==='idle' ? 8 : 0)|period;
   }
   decay() {
-    if (this.params.decay) this.enter('decay',15,this.params.decay);
+    if (this.params.decay) this.enter('decay',this.peak,this.params.decay);
     else this.sustain();
   }
   sustain() {
-    const level=this.params.sustain;
-    this.enter(level?'sustain':'idle',level,0);
+    const level=this.sustainLevel;
+    this.enter(this.params.sustain?'sustain':'idle',level,0);
   }
+  get sustainLevel() { return (this.peak*this.params.sustain+15)>>4; }
   release() {
     if (this.stage==='release' || this.stage==='idle') return;
     if (this.params.release && this.level) this.enter('release',this.level,this.params.release);
@@ -56,9 +58,9 @@ export class SquareEnvelope {
     if (!this.period || --this.remaining>0) return;
     this.remaining=this.period;
     if (this.stage==='attack') {
-      if (++this.level===15) this.decay();
+      if (++this.level>=this.peak) this.decay();
     } else if (this.stage==='decay') {
-      if (--this.level<=this.params.sustain) this.sustain();
+      if (--this.level<=this.sustainLevel) this.sustain();
     } else if (--this.level===0) this.enter('idle',0,0);
   }
 }

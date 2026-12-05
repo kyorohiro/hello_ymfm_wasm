@@ -31,7 +31,7 @@ for (const square of [1,2]) for (const [attack,decay,sustain,release,gate] of ca
   const triggers=rows.filter(r=>r[1]===(square===1?'Z':'J') && +r[0]>=base).map(r=>Number(r[2]));
   const snapshots=[];
   for (let f=0;f<duration;f++) {
-    if (!f || (gate==='again' && f===99)) chip.noteOn(f+1,0,60);
+    if (!f || (gate==='again' && f===99)) chip.noteOn(f+1,0,60,8,127);
     if (f===off) chip.noteOff(1);
     chip.advance();
     const v=chip.squares[square-1], next=v?.env.register ?? 8;

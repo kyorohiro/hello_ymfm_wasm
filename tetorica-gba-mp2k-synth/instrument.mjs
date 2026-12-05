@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {pcmVoiceVolumes} from './pcm-gain.mjs';
 import {noiseRegister} from './pcm-noise.mjs';
 import {waveAdsr} from './pcm-wave.mjs';
 import {squareFrequency,SquareEnvelope} from './pcm-square.mjs';
@@ -12,6 +13,15 @@ export const frameLength = 224;
 export const clockHz = 16777216;
 export const fifoDivider = 1254;
 const psgTypes=['square1','square2','wave','noise'];
+function updatePsgGain(voice,controls) {
+  const {right,left}=pcmVoiceVolumes(controls.volume,controls.pan,voice.velocity);
+  voice.peak=(right+left)>>4;
+  voice.route=right>=2*left ? 1 : left>=2*right ? 16 : 17;
+  if (voice.env) {
+    voice.env.peak=voice.peak;
+    if (voice.env.stage==='sustain') voice.env.sustain();
+  }
+}
 const outputModes = new Map([
   [176,{divider:1596,coefficient:798,shortDelay:1408,longDelay:1584}],
   [224,{divider:fifoDivider,coefficient:627,shortDelay:1344,longDelay:1568}],
@@ -116,7 +126,10 @@ export class Mp2kInstrument {
         if (indexPsg>=0) {
           const held=this.psgVoices[indexPsg];
           if (held && held.env.stage!=='release' && (held.priority>e.priority || (held.priority===e.priority && held.track<e.track))) continue;
-          this.psgVoices[indexPsg]={...e,nr43:indexPsg===3 ? noiseRegister(e.key,e.sample.width) : undefined,hz:squareFrequency(e.key)/(indexPsg===2?2:1),points:e.sample.points,sweep:indexPsg===0 ? e.sample.sweep ?? 0 : 0,duty:e.sample.duty,env:new SquareEnvelope(e.sample.adsr ?? (indexPsg===2 ? waveAdsr : undefined))};
+          const voice={...e,gainTicks:0,nr43:indexPsg===3 ? noiseRegister(e.key,e.sample.width) : undefined,hz:squareFrequency(e.key)/(indexPsg===2?2:1),points:e.sample.points,sweep:indexPsg===0 ? e.sample.sweep ?? 0 : 0,duty:e.sample.duty};
+          updatePsgGain(voice,this.trackControls[e.track]);
+          voice.env=new SquareEnvelope(e.sample.adsr ?? (indexPsg===2 ? waveAdsr : undefined),voice.peak);
+          this.psgVoices[indexPsg]=voice;
           changedSquares|=1<<indexPsg;
           this.lastTrack=e.track;
           this.attackOrder++;
@@ -173,8 +186,14 @@ export class Mp2kInstrument {
     for (const [index,square] of this.psgVoices.entries()) {
       if (!square) continue;
       const env=square.env;
-      if (!(changedSquares & (1<<index))) env.tick();
-      if (this.squareFrame===14) env.tick();
+      const ticks=Number(!(changedSquares & (1<<index)))+Number(this.squareFrame===14);
+      for (let tick=0;tick<ticks;tick++) {
+        if (++square.gainTicks===7) {
+          updatePsgGain(square,this.trackControls[square.track]);
+          square.gainTicks=0;
+        }
+        env.tick();
+      }
       if (env.stage==='idle') this.psgVoices[index]=null;
     }
     this.squareFrame=(this.squareFrame+1)%15;
@@ -223,8 +242,8 @@ export class Mp2kInstrument {
         const states=index===0 ? squareStates : index===1 ? square2States : index===2 ? waveStates : noiseStates;
         if (!states) continue;
         const v=this.psgVoices[index];
-        if (v && (v.output?.register!==v.env.register || v.output?.duty!==v.duty || (index===2 && v.output.waveLevel!==v.env.level)))
-          v.output={id:v.id,nr43:v.nr43,waveLevel:index===2 ? v.env.level : undefined,points:v.points,sweep:v.sweep,hz:v.hz,duty:v.duty,track:v.track,velocity:v.velocity,register:v.env.register};
+        if (v && (v.output?.register!==v.env.register || v.output?.route!==v.route || v.output?.duty!==v.duty || (index===2 && v.output.waveLevel!==v.env.level)))
+          v.output={id:v.id,route:v.route,nr43:v.nr43,waveLevel:index===2 ? v.env.level : undefined,points:v.points,sweep:v.sweep,hz:v.hz,duty:v.duty,track:v.track,velocity:v.velocity,register:v.env.register};
         states.fill(v?.output,start,start+count);
       }
       const right = this.voiceA.subarray(0,count);
