@@ -23,7 +23,7 @@ async function main() {
           // Tap the production render's two integer FIFOs before host resampling.
           body=body.toString().replace('let cursor = 0;',
             'this.port.postMessage({capture:[this.a.slice(0,count),this.b.slice(0,count)]}); let cursor = 0;').replace('if (currentFrame >= this.nextPosition)',
-              'this.port.postMessage({ch1Bend:this.chip.trackControls[0].bend,pcmVoices:this.chip.slots.filter(v=>v && !v.releasing).map(v=>[v.sample?.wav,v.playKey]),squarePeak:this.psg.some(ch=>ch.state) ? Math.max(...left) : 0}); if (currentFrame >= this.nextPosition)');
+              'this.port.postMessage({ch1Bend:this.chip.trackControls[0].bend,overlappingThird:this.chip.slots.some(v=>v?.releasing && v.playKey===60) && this.chip.slots.some(v=>v && !v.releasing && v.playKey===64),pcmVoices:this.chip.slots.filter(v=>v && !v.releasing).map(v=>[v.sample?.wav,v.playKey]),squarePeak:this.psg.some(ch=>ch.state) ? Math.max(...left) : 0}); if (currentFrame >= this.nextPosition)');
         }
         res.setHeader('Content-Type',file.endsWith('.html')?'text/html':
           file.endsWith('.css')?'text/css':file.endsWith('.webp')?'image/webp':'application/javascript');
@@ -44,6 +44,7 @@ async function main() {
               window.waveStage=data.state?.stage;
               window.waveKey=data.state?.key;
             }
+            if (data.overlappingThird) window.heardOverlap=true;
             if (data.pcmVoices) {window.ch1Bend=data.ch1Bend;window.pcmVoices=data.pcmVoices;window.voiceReports=(window.voiceReports ?? 0)+1;}
             if ('squarePeak' in data) window.squarePeak=data.squarePeak;
             if (data.capture) data.capture.forEach((samples,i)=>target[i].push(...samples));
@@ -752,6 +753,19 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.waitForFunction(()=>window.ch1Bend===-32 && window.waveKey===60 && window.squarePeak>0);
     await page.waitForFunction(()=>document.querySelector('#status').textContent==='Done' && window.ch1Bend===0 && !window.soundingWave);
     console.log('Files split-bend.js plays bent PCM, direct Wave and bent Wave on CH1.');
+    await page.getByRole('button',{name:'split-release.js',exact:true}).click();
+    await page.evaluate(()=>{window.heardOverlap=false;});
+    await page.locator('#run').click();
+    await page.waitForFunction(()=>window.heardOverlap);
+    await page.waitForFunction(()=>window.waveKey===60 && window.waveStage==='release');
+    await page.waitForFunction(()=>window.waveKey===64 && window.squarePeak>0);
+    await page.waitForFunction(()=>document.querySelector('#status').textContent==='Done');
+    const releaseCode=await page.locator('#code').inputValue();
+    await page.locator('#code').fill(releaseCode.replace('gap = 0.08','gap = 0.18'));
+    await page.getByRole('button',{name:'Apply',exact:true}).click();
+    await page.waitForFunction(()=>window.waveKey===64 && window.squarePeak>0);
+    await page.waitForFunction(()=>document.querySelector('#status').textContent==='Done');
+    console.log('Release comparison overlaps PCM voices, retriggers Wave and replays the edited gap.');
     assert.deepEqual(errors,[]);
     console.log('Factory kick / Noise kit plays three keys with PCM and both mapped Noise pitches.');
     console.log('Custom PCM / Wave split plays B3 and C4 independently on one track.');

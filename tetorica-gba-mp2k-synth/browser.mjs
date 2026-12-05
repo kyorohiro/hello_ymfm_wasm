@@ -493,6 +493,11 @@ function stop() {
 }
 const example=el('example');
 let selectedExample=example.value;
+let lastRunCode=null;
+function updateRunLabel() {
+  el('run').textContent=lastRunCode!==null && el('code').value!==lastRunCode ? 'Apply' : 'Run';
+}
+el('code').addEventListener('input',updateRunLabel);
 const drafts=new Map(Array.from(example.options,option=>[option.value,option.value==='bass'
   ? el('code').value : el(option.value+'-code').content.textContent.trim()]));
 example.onchange=()=>{
@@ -501,11 +506,14 @@ example.onchange=()=>{
   selectedExample=example.value;
   el('allocation-result').textContent='';
   el('code').value=drafts.get(selectedExample);
+  lastRunCode=null; updateRunLabel();
 };
 el('stop').onclick=stop;
 el('run').onclick=async()=>{
   stop();
   el('allocation-result').textContent='';
+  const source=el('code').value;
+  lastRunCode=source; updateRunLabel();
   const run=session={active:true};
   const check=()=>{if (!run.active) throw Error('Stopped');};
   el('stop').disabled=false; el('status').textContent='Running';
@@ -517,7 +525,7 @@ el('run').onclick=async()=>{
     const get=async name=>{check();if(name!=='mp2k')throw Error('Expected mp2k');return api;};
     const sleep=async seconds=>{await new Promise(resolve=>setTimeout(resolve,seconds*1000));check();};
     const AsyncFunction=Object.getPrototypeOf(async()=>{}).constructor;
-    const result=await new AsyncFunction('useSoundChip','sleep',el('code').value)(get,sleep);
+    const result=await new AsyncFunction('useSoundChip','sleep',source)(get,sleep);
     check(); if (typeof result==='string') el('allocation-result').textContent=result;
     el('status').textContent='Done';
   } catch(e) {if(run.active) el('status').textContent=e.message;}
@@ -541,7 +549,7 @@ for (const option of example.options) {
     const tabs=document.querySelector('main').classList.contains('code-mode') ? 'top-tabs' : 'bottom-tabs';
     el(tabs).querySelector('[data-panel="code"]').click();
   };
-  (option.value==='split-bend' ? el('example-files') : scriptFiles).append(button);
+  (['split-bend','split-release'].includes(option.value) ? el('example-files') : scriptFiles).append(button);
 }
 example.addEventListener('change',highlightScript);
 highlightScript();
@@ -576,6 +584,7 @@ async function setupCassette() {
     selectedExample=example.value=project.example;
     highlightScript();
     el('code').value=drafts.get(selectedExample);
+    lastRunCode=null; updateRunLabel();
     rateSetting.value=project.rate; voiceSetting.value=project.voices;voiceSetting.onchange();
     el('key-base').value=project.keyboard;el('key-base').onchange();
     el('allocation-result').textContent='';
