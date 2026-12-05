@@ -1268,6 +1268,12 @@ Files の `/examples/scheduled-echo.js` は、配列から CH1 の旋律を組�
 - `node scripts/check_mp2k_cassette.cjs --pattern-cassette` は WAV をバンク 1・プログラム 5 に割り当て、パターンを2回呼ぶ曲を Code で演奏する。ZIP を読み戻して同じ Code を実行し、前後の無音を除く左右 FIFO の符号付き8ビット値を全サンプルで比較する。この条件で 10,960 組が一致。比較対象はブラウザーでの保存前後の PCM 出力。
 - 曲ファイルのない旧形式には初期曲を補う。選択曲を記録したカセットでそのファイルが欠けている場合は、ファイル名を表示してインポートを中止し、開いているプロジェクトを保持する。
 
+### Sequencer と手弾き・Code の同時演奏
+
+Sequencer で曲を始めると、同じ CH を鍵盤で弾きながら UI で Volume を、Code の Run / Apply で Pan を変更できます。Pause は再生位置と音源を一時停止し、Resume は保持中の声をその位置から再開します。Sequencer の Stop は曲を止めます。押したままの鍵盤は離すまで演奏を続けられます。
+
+`node scripts/check_mp2k_cassette.cjs --live-integration` は CH1 に曲の C3 と鍵盤の C4 を重ね、AudioWorklet で Volume 87・Pan 21 を確認します。Pause 中の表示位置、Resume 後の両方の発音 ID、Stop 後に C4 だけが残り、離鍵で保持音がなくなることを照合します。
+
 ### PCM の発音枠と Allocation history
 
 MP2K → PCM の各 Voice に、入力音名・所有トラック・使用中のサンプル、キットやスプリットで割り当てた再生キー（Play）、Velocity（Vel）、Priority（Pri）、エンベロープ段階を表示します。たとえば demo-kit の D4 は C4 でサンプルを再生します。Play はピッチベンドを加える前の割当キーです。

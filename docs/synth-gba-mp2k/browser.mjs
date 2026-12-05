@@ -752,7 +752,7 @@ function displayTransport(state) {
   el('stop').disabled=!session && !activeSong;
   el('song-pause').disabled=el('song-seek').disabled=!activeSong;
   el('song-replay').disabled=!!session && !activeSong;
-  el('song-pause').textContent=state?.paused ? 'Resume' : 'Pause';
+  el('song-pause').textContent=(state?.paused ?? activeSong?.paused) ? 'Resume' : 'Pause';
   if (state) {
     activeSong.paused=state.paused;
     el('song-clock').textContent=state.seeking!==undefined ? 'Seeking '+state.seeking :
@@ -1091,7 +1091,8 @@ codeEditor=setupSynthMonacoEditor({
 });
 example.onchange=()=>{
   if (session) stop();
-  lastSong=null;displayTransport();
+  if (!activeSong) lastSong=null;
+  displayTransport();
   drafts.set(selectedExample,el('code').value);
   selectedExample=example.value;files.selectFile(':js:'+selectedExample);
   el('allocation-result').textContent='';
@@ -1100,8 +1101,9 @@ example.onchange=()=>{
 };
 el('stop').onclick=stop;
 el('run').onclick=async()=>{
-  stop();
-  lastSong=null;displayTransport();
+  if (session) stop();
+  if (!activeSong) lastSong=null;
+  displayTransport();
   el('allocation-result').textContent='';
   const source=el('code').value;
   lastRunCode=source; updateRunLabel();
@@ -1162,6 +1164,7 @@ async function setupCassette() {
   };
   function apply(project) {
     stop();
+    activeSong?.stop();
     for (const token of [...held.keys()]) lift(token);
     if (audioNode) audioNode.disconnect();
     if (audio) void audio.close();

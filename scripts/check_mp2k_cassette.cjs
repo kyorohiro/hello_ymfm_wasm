@@ -506,6 +506,47 @@ async function main() {
       assert.deepEqual(errors,[]);
       console.log('Sequencer and Code follow the same PCM/PSG program, notes, volume and pan. Paused score edits take effect on the next play.');
     }
+    async function checkLiveIntegration() {
+      await page.getByLabel('Menu',{exact:true}).click();
+      await page.locator('#new-cassette').click();
+      await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='New cassette.');
+      await page.locator('#song-files button').first().click();
+      const editor=page.locator('#score-json');
+      if (!await editor.isVisible()) await page.locator('#sequencer-panel summary').click();
+      await editor.fill(JSON.stringify({version:1,bpm:120,tracks:[{channel:0,program:0,
+        notes:[{tick:0,duration:960,note:'C3'}]}]}));
+      await page.locator('#score-apply').click();
+      await page.locator('#score-play').click();
+      await tab('pcm');
+      await usePiano();
+      await page.locator('#tracks').getByRole('button',{name:'CH1',exact:true}).click();
+      await page.keyboard.down('a');
+      await page.waitForFunction(()=>[48,60].every(key=>window.pcmVoices?.some(v=>v[1]===key)));
+      const ids=await page.evaluate(()=>window.pcmVoices.map(v=>v[6]));
+      await page.locator('#track-volume').fill('87');
+      await tab('code');
+      await page.locator('#code').fill('const chip=await useSoundChip("mp2k");chip.setPan(CH1,21);');
+      await page.locator('#run').click();
+      await page.waitForFunction(()=>window.track1.pan===21 && window.track1.volume===87 &&
+        document.querySelector('#status').textContent==='Done');
+      await tab('sequencer');
+      await page.locator('#score-pause').click();
+      await page.waitForFunction(()=>document.querySelector('#score-pause').textContent==='Resume');
+      const position=page.locator('#score-position');
+      const paused=await position.textContent();
+      await page.waitForTimeout(120);
+      assert.equal(await position.textContent(),paused);
+      await page.locator('#score-pause').click();
+      await page.waitForFunction(before=>document.querySelector('#score-position').textContent!==before,paused);
+      assert.deepEqual(await page.evaluate(()=>window.pcmVoices.map(v=>v[6])),ids);
+      await page.locator('#score-stop').click();
+      await page.waitForFunction(()=>window.pcmVoices?.length===1 && window.pcmVoices[0][1]===60);
+      await page.keyboard.up('a');
+      await page.waitForFunction(()=>window.pcmVoices.length===0);
+      assert.deepEqual(errors,[]);
+      console.log('Sequencer, keyboard and live Code share CH1 controls and preserve both voices across pause/resume.');
+    }
+    if (process.argv.includes('--live-integration')) {await checkLiveIntegration();return;}
     async function checkPatternCassette() {
       await page.getByLabel('Menu',{exact:true}).click();
       await page.locator('#new-cassette').click();
@@ -1959,6 +2000,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:1,track:CH1,note:60
     assert.deepEqual(errors,[]);
     await checkSongFiles();
     await checkTransportParity();
+    await checkLiveIntegration();
     await checkPatternCassette();
     await checkAllocationDisplay();
     await checkSlotInspector();
