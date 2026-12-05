@@ -349,3 +349,25 @@ test('invalid pattern note identifies pattern, track, note and field',()=>{
   },order:[{call:'verse'}]};
   assert.throws(()=>compileSong(song),/Pattern verse: Invalid track 1 note 1 duration/);
 });
+
+test('selected slot reports the fixed read rate, raw phase and live envelope without advancing playback',async()=>{
+  const Processor=await workletClass();
+  const p=new Processor(),reports=[];
+  p.port.postMessage=m=>{if(m.type==='slotState') reports.push(m);};
+  p.chip.noteOn(1,0,60,8,90,false,0,0,{wav:'fixed.wav',rate:8000,samples:new Int8Array(65),
+    loopStart:0,loop:true,playbackRate:'fixed',adsr:{attack:16,decay:200,sustain:88,release:140}});
+  p.chip.render(new Int8Array(17),new Int8Array(17));
+  p.port.onmessage({data:{type:'inspectSlot',slot:0}});
+  const state=reports.at(-1).state;
+  assert.equal(state.hz,16777216/p.chip.mode.divider);
+  assert.deepEqual([state.position,state.phase,state.stage,state.level],[17,0,'attack',16]);
+  assert.deepEqual(state.adsr,[16,200,88,140]);
+  assert.deepEqual([state.left,state.right],[p.chip.slots[0].channel.gains.left,p.chip.slots[0].channel.gains.right]);
+  p.chip.setFrameLength(704);
+  p.reportSlot();
+  assert.equal(reports.at(-1).state.hz,16777216/p.chip.mode.divider);
+  assert.equal(reports.at(-1).state.position,17);
+  p.port.onmessage({data:{type:'inspectSlot',slot:null}});
+  p.reportSlot();
+  assert.equal(reports.length,2);
+});

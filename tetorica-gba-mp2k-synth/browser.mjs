@@ -471,6 +471,34 @@ function drawFifos(pairs,start=0) {
   });
 }
 let captureFifos=false,monitorLfo=false,monitorAllocation=false;
+let selectedSlot=null,monitoredSlot=null;
+function showSlotDetail(state) {
+  const values={
+    source:state ? trackLabel(state.track)+' · '+state.wav+' · '+noteName(state.key)+' → '+noteName(state.playKey) : 'Idle',
+    rate:state && state.hz.toFixed(2)+' Hz · '+(state.fixed?'Fixed':'Pitched'),
+    position:state?.position,phase:state && '0x'+state.phase.toString(16).padStart(8,'0'),
+    level:state && state.stage+' · '+state.level,adsr:state?.adsr.join(' / '),
+    tail:state && state.tailLevel+' / '+state.tailFrames,gain:state && state.left+' / '+state.right
+  };
+  for (const [key,value] of Object.entries(values)) {
+    const cell=el('slot-'+key),text=String(value ?? '—');
+    if (cell.textContent!==text) cell.textContent=text;
+  }
+}
+function watchSlot() {
+  const slot=el('pcm-panel').hidden || document.hidden ? null : selectedSlot;
+  if (slot===monitoredSlot) return;
+  monitoredSlot=slot;
+  showSlotDetail(null);
+  audioNode?.port.postMessage({type:'inspectSlot',slot});
+}
+function chooseSlot(slot) {
+  selectedSlot=slot;
+  el('pcm-slot-detail').hidden=slot===null;
+  el('slot-name').textContent=slot===null?'':'Voice '+(slot+1);
+  indicators.forEach((button,i)=>button.setAttribute('aria-pressed',i===slot));
+  watchSlot();
+}
 function watchAllocation() {
   const enabled=el('pcm-conflicts').open && !el('pcm-panel').hidden && !document.hidden;
   if (enabled===monitorAllocation) return;
@@ -506,6 +534,7 @@ function showLfoState(phase,offset) {
   el('lfo-offset').textContent=(offset>0?'+':'')+offset;
 }
 function monitorPanel() {
+  watchSlot();
   watchAllocation();
   showGroupTone();
   if (codeEditor && !el('code-panel').hidden) {codeEditor.load();codeEditor.layout();}
@@ -550,7 +579,9 @@ function displaySlot(div,voice) {
   div.title=voice ? [heading,details,stage].join(' · ') : 'Idle';
 }
 const indicators = Array.from({length:maxPcmVoices},(_,i)=>{
-  const div = document.createElement('div');
+  const div = document.createElement('button');
+  div.type='button';div.setAttribute('aria-pressed','false');
+  div.onclick=()=>chooseSlot(selectedSlot===i?null:i);
   div.append('Voice '+(i+1),document.createElement('b'),document.createElement('small'));
   displaySlot(div,null);
   el('voices').append(div);
@@ -562,6 +593,7 @@ voiceSetting.value='8';
 const voiceMessage=()=>({type:'voices',count:Number(voiceSetting.value)});
 voiceSetting.onchange=()=>{
   const message=voiceMessage();
+  if (selectedSlot!==null && selectedSlot>=message.count) chooseSlot(null);
   indicators.forEach((div,i)=>{
     div.hidden=i>=message.count;
     if (div.hidden) displaySlot(div,null);
@@ -583,6 +615,7 @@ async function startAudio() {
     const node = new AudioWorkletNode(audio,'tetorica-mp2k',{numberOfInputs:0,outputChannelCount:[2]});
     node.port.addEventListener('message',({data})=>{
       if (node!==audioNode) return;
+      if (data.type==='slotState' && data.slot===monitoredSlot) showSlotDetail(data.state);
       if (data.type==='pcmConflicts' && monitorAllocation) showConflicts(data.events);
       if (data.type==='songControl') {
         const {track,control,value}=data;
@@ -626,6 +659,7 @@ async function startAudio() {
     inspectTrack();
     node.port.postMessage(rateMessage());
     node.port.postMessage(voiceMessage());
+    if (monitoredSlot!==null) node.port.postMessage({type:'inspectSlot',slot:monitoredSlot});
     node.port.postMessage(files.inspectWav());
     mixGain=audio.createGain();
     mixGain.gain.value=el('mix-volume').valueAsNumber/100;
@@ -1121,6 +1155,7 @@ async function setupCassette() {
     el('key-priority').value=project.keyPriority ?? 8;el('key-priority').oninput();
     project.pitchLfo?.forEach(({speed,depth},i)=>Object.assign(controls[i],{speed,depth}));
     inspectTrack();
+    chooseSlot(null);
     el('pcm-conflict-log').replaceChildren();
     for (const div of indicators) displaySlot(div,null);
     for (const [key,code] of Object.entries(project.scripts)) {

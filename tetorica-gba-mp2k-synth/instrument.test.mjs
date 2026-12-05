@@ -282,3 +282,14 @@ test('observing PCM competition preserves FIFO output and reports mapped keys',(
   assert.deepEqual(observed.a,plain.a);
   assert.deepEqual(observed.b,plain.b);
 });
+
+test('PCM reader inspection retains unsigned high phase bits and tracks frequency changes',()=>{
+  const voice=createSampleVoice(Int8Array.from([0,40,80,0]),0,1,0x80000015);
+  voice();
+  assert.equal(voice.phase,0x80000015);
+  const pos=voice.position;
+  voice.setFrequency(17,1);
+  assert.equal(voice.frequency,17);
+  assert.equal(voice.position,pos);
+  assert.equal(voice.phase,0x80000015);
+});

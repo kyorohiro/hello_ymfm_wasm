@@ -1246,3 +1246,13 @@ MP2K → PCM の各 Voice に、入力音名・所有トラック・使用中の
 Allocation history を開いている間、発音枠の競合を直近12件まで記録します。Rejected は要求された音と各枠が保護された理由、replaced held voice は奪取された保持音、reused releasing voice は減衰中に再利用された枠を示します。Setting で枠を1つにすると、2つのトラックで同時に音を要求した際の違いを追えます。履歴を閉じるか PCM タブを離れると採取を休止します。
 
 `node scripts/check_mp2k_cassette.cjs --allocation-display` で1枠の競合3種類を検証します。単体試験では、異なる入力キーと再生キーを持つキットを使い、監視あり・なしで左右 FIFO がサンプル単位で一致することを確認しています。
+
+### PCM の発音枠を選んで調べる
+
+MP2K → PCM の Voice ボタンを押すと、その物理枠の現在値を約 20 Hz で表示します。同じボタンをもう一度押すと閉じます。同じ WAV の和音でも、枠ごとに別々の再生位置、位相、ゲインを追えます。音が消えると Idle になり、枠が別の声に割り当てられると新しい声を表示します。
+
+- **Read rate** は PCM のサンプル読み出し周波数です。Pitched はベンドや LFO 適用後に整数化された Hz、Fixed は1出力サンプルで1バイト進むため音源の出力レートです。
+- **Sample position / Phase (raw)** は次に読むサンプル番号と、ミキサーが保持する補間位相（符号なし32ビット、16進表記）です。
+- **Envelope / A・D・S・R** は現在の段階とレベル、適用中の4係数です。**Echo level / frames left** は疑似エコーのレベルと残り更新数を示します。**Gain L / R** は各サンプルに乗算して8ビット右シフトする直前の左右ゲインです。
+
+`node scripts/check_mp2k_cassette.cjs --slot-inspector` では同じループ WAV を CH1 と CH2 に割り当て、左右に振って C3（8,192 Hz）と C4（16,384 Hz）を同時に鳴らし、選択した声の表示を照合します。

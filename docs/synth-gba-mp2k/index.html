@@ -25,6 +25,10 @@
 <label id="synth-preset-field">Preset <select id="synth-preset"></select></label>
 <nav id="mp2k-tabs" aria-label="MP2K editor"></nav>
 <section id="pcm-panel"><h2>PCM voices</h2><div id="voices"></div><output id="allocation-result" aria-live="polite"></output>
+<fieldset id="pcm-slot-detail" hidden><legend id="slot-name"></legend><span id="slot-source">Idle</span>
+<dl><dt>Read rate</dt><dd id="slot-rate">—</dd><dt>Sample position</dt><dd id="slot-position">—</dd><dt>Phase (raw)</dt><dd id="slot-phase">—</dd>
+<dt>Envelope</dt><dd id="slot-level">—</dd><dt>A / D / S / R</dt><dd id="slot-adsr">—</dd><dt>Echo level / frames left</dt><dd id="slot-tail">—</dd>
+<dt>Gain L / R</dt><dd id="slot-gain">—</dd></dl></fieldset>
 <details id="pcm-conflicts"><summary>Allocation history · last 12 conflicts</summary><ol id="pcm-conflict-log" reversed></ol></details>
 <p class="square-hint">Keyboard auditions PCM here. The track uses its assigned PSG voice in Code.</p>
 <div id="sample-editor" hidden>

@@ -104,6 +104,48 @@ async function main() {
       assert.deepEqual(errors,[]);
       console.log('PCM slot metadata, rejection, held steal, release reuse and closed history pass.');
     }
+    async function checkSlotInspector() {
+      await tab('pcm');
+      const slots=page.locator('#voices button');
+      await slots.nth(0).click();
+      await page.evaluate(async()=>{
+        const chip=await useSoundChip('mp2k');
+        for (const track of [CH1,CH2]) chip.setPreset(track,'/demo-loop-bass.wav.json');
+        chip.setPan(CH1,0);chip.setPan(CH2,127);
+        chip.noteOn(CH1,48);chip.noteOn(CH2,60);
+      });
+      async function expectSlot(track,hz) {
+        await page.waitForFunction(({track,hz})=>{
+          const text=id=>document.getElementById(id).textContent;
+          const [left,right]=text('slot-gain').split(' / ').map(Number);
+          return text('slot-source').startsWith('CH'+track+' · demo-loop-bass.wav') &&
+            text('slot-rate')===hz+'.00 Hz · Pitched' &&
+            (track===1 ? left>right : right>left) &&
+            Number(text('slot-position'))>0 && /^0x[0-9a-f]{8}$/.test(text('slot-phase'));
+        },{track,hz});
+      }
+      await expectSlot(1,8192);
+      await slots.nth(1).click();
+      await expectSlot(2,16384);
+      await page.evaluate(async()=>{const chip=await useSoundChip('mp2k');chip.noteOff(CH2);});
+      await page.waitForFunction(()=>document.querySelector('#slot-source').textContent==='Idle' &&
+        document.querySelector('#slot-position').textContent==='—');
+      await slots.nth(0).click();
+      await expectSlot(1,8192);
+      await tab('setting');
+      await page.evaluate(async()=>{
+        const chip=await useSoundChip('mp2k');
+        chip.setBendRange(CH1,12);chip.setPitchBend(CH1,-64);
+      });
+      await tab('pcm');
+      await expectSlot(1,4096);
+      await slots.nth(0).click();
+      assert.ok(await page.locator('#pcm-slot-detail').isHidden());
+      await page.evaluate(async()=>{const chip=await useSoundChip('mp2k');chip.noteOff(CH1);});
+      assert.deepEqual(errors,[]);
+      console.log('Selected PCM slot tracks independent readers and opposite gains for two voices sharing one WAV.');
+    }
+    if (process.argv.includes('--slot-inspector')) {await checkSlotInspector();return;}
     if (process.argv.includes('--allocation-display')) {await checkAllocationDisplay();return;}
     async function checkCompiledScore() {
       await tab('code');
@@ -1751,6 +1793,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:1,track:CH1,note:60
     await checkTransportParity();
     await checkPatternCassette();
     await checkAllocationDisplay();
+    await checkSlotInspector();
     console.log('Factory kick / Noise kit plays three keys with PCM and both mapped Noise pitches.');
     console.log('Custom PCM / Wave split plays B3 and C4 independently on one track.');
     console.log('CH5 chord, key-up after track change, scheduled CH7 AUTO follow and workspace tabs pass.');

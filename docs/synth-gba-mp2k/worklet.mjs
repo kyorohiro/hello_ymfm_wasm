@@ -47,6 +47,11 @@ class Mp2kProcessor extends AudioWorkletProcessor {
           this.endSequence();
         }
       }
+      else if (e.type==='inspectSlot') {
+        this.inspectSlot=Number.isInteger(e.slot) && e.slot>=0 && e.slot<this.chip.slots.length ? e.slot : null;
+        this.slotWasActive=null;
+        this.reportSlot();
+      }
       else if (e.type==='monitorAllocation') {
         this.monitorAllocation=e.enabled;
         this.pendingConflicts=[];
@@ -180,6 +185,21 @@ class Mp2kProcessor extends AudioWorkletProcessor {
     this.bindPlayers();
     if (sequence.transport) this.reportTransport();
   }
+  reportSlot() {
+    const slot=this.inspectSlot;
+    if (slot==null) return;
+    const v=this.chip.slots[slot];
+    if (!v && this.slotWasActive===false) return;
+    this.slotWasActive=!!v;
+    const reader=v?.channel.readSample,env=v?.channel.envelope;
+    this.port.postMessage({type:'slotState',slot,state:v ? {
+      track:v.track,key:v.key,playKey:v.playKey,wav:v.sample?.wav || 'Reed',fixed:v.fixed,
+      hz:v.fixed ? clockHz/this.chip.mode.divider : reader.frequency,
+      position:reader.position,phase:reader.phase,stage:env.stage,level:env.level,
+      adsr:[env.attack,env.decay,env.sustain,env.release],tailLevel:env.tailLevel,tailFrames:env.tailFrames,
+      left:v.channel.gains.left,right:v.channel.gains.right
+    } : null});
+  }
   reportTransport() {
     const tracks=Array.from(this.run.programs,([track,voice])=>{
       const {volume,pan}=this.chip.trackControls[track];
@@ -192,7 +212,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       paused:!!this.paused,seeking:this.seek?.target,end:this.sequence.loop ? null : this.sequence.endFrame});
   }
   transport({action,position}) {
-    if (action==='pause' || action==='resume') this.paused=action==='pause';
+    if (action==='pause' || action==='resume') {this.paused=action==='pause';this.reportSlot();}
     else if (action==='seek' || action==='replay') {
       if (action==='replay') {position=0;this.paused=false;}
       if (!Number.isSafeInteger(position) || position<0) return;
@@ -248,6 +268,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       const {track,control,value}=run.changed.get(base.track+':'+base.control) ?? base;
       this.port.postMessage({type:'songControl',track,control,value});
     }
+    this.reportSlot();
     this.reportTransport();
   }
   attachSequence(sequence) {
@@ -348,6 +369,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       left[i]=l;right[i]=r;
     }
     if (currentFrame >= this.nextPosition) {
+      this.reportSlot();
       if (this.sequence?.transport) this.reportTransport();
       this.nextPosition = currentFrame + sampleRate/20;
       if (this.monitorLfo) {

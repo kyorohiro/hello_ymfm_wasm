@@ -32,6 +32,7 @@ export function createSampleVoice(bytes, loopStart, frequency, rateCoefficient, 
     if (!Number.isSafeInteger(increment) || increment < 0 || !Number.isSafeInteger(increment + phaseUnit * length)) {
       throw new RangeError('Invalid phase increment');
     }
+    frequency = hz;
     rateCoefficient = coefficient;
     step = increment >>> 0;
   }
@@ -52,6 +53,8 @@ export function createSampleVoice(bytes, loopStart, frequency, rateCoefficient, 
   }
   nextSample.setLoop = setLoop;
   nextSample.setFrequency = setFrequency;
+  Object.defineProperty(nextSample, 'frequency', {get: () => frequency});
+  Object.defineProperty(nextSample, 'phase', {get: () => phase >>> 0});
   Object.defineProperty(nextSample, 'position', {get: () => index});
   Object.defineProperty(nextSample, 'finished', {get: () => index >= length});
   return nextSample;
