@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {createHash} from 'node:crypto';
+import {fileURLToPath} from 'node:url';
+
+const archive=process.argv[2];
+if (!archive) throw Error('Pass the local Klonoa GSF archive');
+const capture=fileURLToPath(new URL('./capture.mjs',import.meta.url));
+const cases=[];
+for (const mode of ['pitched','fixed']) for (const key of [48,60,61,64,67,72]) {
+  const rows=execFileSync(process.execPath,[capture,archive,'01b Title.minigsf','12','1','players-bg-first-keys-'+mode+'-'+key],
+    {encoding:'utf8'}).trim().split('\n').map(line=>line.split(','));
+  const fifo={};
+  for (const side of ['A','B']) {
+    const samples=Buffer.from(rows.filter(r=>r[1]==='W' && r[2]===side).map(r=>Number(r[3])));
+    assert.ok(samples.length>=480+24*224);
+    fifo[side]=Array.from({length:24},(_,tick)=>{
+      const start=480+tick*224;
+      return createHash('sha256').update(samples.subarray(start,start+224)).digest('hex');
+    });
+  }
+  cases.push({mode,key,fifo});
+}
+assert.equal(new Set(cases.filter(c=>c.mode==='fixed').map(c=>c.fifo.A.join())).size,1);
+assert.equal(new Set(cases.filter(c=>c.mode==='pitched').map(c=>c.fifo.A.join())).size,6);
+console.log(JSON.stringify(cases,null,2));
