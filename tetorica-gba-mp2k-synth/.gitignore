@@ -50,3 +50,5 @@
 !/reference/capture-native-shared-reverb.mjs
 !/reference/capture-native-tempo-duet.mjs
 !/reference/capture-native-player-clocks.mjs
+!/reference/native-sequence-trace.mjs
+!/reference/capture-native-voice-order.mjs

@@ -41,6 +41,15 @@ function echoSettings(mode) {
   return {depth,pan,amplitude,offset};
 }
 export function stimulus(source, hash, voices, mode = 'fixed') {
+  const voiceOrder=/^voice-order-(before|after)$/.exec(mode);
+  if (voiceOrder) {
+    const rom=stimulus(source,hash,voices,'player-clocks-bg');
+    const program=[0xbd,1], note=[0xcf,72,127];
+    const change=voiceOrder[1]==='before'?[...program,...note]:[...note,...program];
+    rom.set([0xbb,75,0xbd,0,0xbe,127,0xbf,64,0xcf,48,100,0x84,...change,
+      0x84,0xce,48,0x82,0xcf,67,127,0x82,0xce,72,0x84,0xce,67,0xb0,0xb1],source.length+96);
+    return rom;
+  }
   const clocks=/^player-clocks-(bg|fx|both)$/.exec(mode);
   if (clocks) {
     if (hash!==titleHash) throw Error('Unsupported player clock reference image');
