@@ -41,6 +41,17 @@ function echoSettings(mode) {
   return {depth,pan,amplitude,offset};
 }
 export function stimulus(source, hash, voices, mode = 'fixed') {
+  const tempoDuet=/^tempo-duet-(steady|slower|faster)(-square)?$/.exec(mode);
+  if (tempoDuet) {
+    if (hash!==titleHash) throw Error('Unsupported tempo duet reference image');
+    const rom=stimulus(source,hash,voices,'balance-2-127');
+    const tempo={steady:75,slower:45,faster:120}[tempoDuet[1]];
+    rom.set([0xbb,75,0xbd,0,0xbe,127,0xbf,40,0xcf,48,100,0x84,
+      0xbb,tempo,0x88,0xce,48,0xb0,0xb1],source.length+64);
+    rom.set([0xbd,1,0xbe,127,0xbf,127,0x86,0xcf,72,127,
+      0x84,0xce,72,0x84,0xcf,67,127,0x83,0xce,67,0xb0,0xb1],source.length+384);
+    return rom;
+  }
   if (mode==='song-duet' || mode==='song-duet-square') {
     const rom=stimulus(source,hash,voices,'balance-2-127');
     // Fixed-rate PCM left of centre, two overlapping bass notes.
