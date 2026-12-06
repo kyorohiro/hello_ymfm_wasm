@@ -31,3 +31,4 @@
 !/reference/capture-native-wave.mjs
 !/reference/capture-native-noise.mjs
 !/reference/capture-native-tracks.mjs
+!/reference/capture-native-psg-priority.mjs

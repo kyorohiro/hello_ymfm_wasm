@@ -75,7 +75,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const second = hash===guiltyHash;
   const ace=hash===aceHash;
   const shortLoop=/^short-loop-(1|2|3)-(67|72|79)(?:-(512|1024|2048|4096|8192|13379))?$/.exec(mode);
-  const psgPriority=/^psg-priority-([1-4])-(hold|release)-(2|8|12)-(first|second)$/.exec(mode);
+  const psgPriority=/^psg-priority-([1-4])-(hold|release)-(2|8|12)-(first|second)(-same)?$/.exec(mode);
   const waveDelay=/^psg-lfo-3-delay-(8|16)-(0|1|4|12)-(held|overlap)$/.exec(mode);
   const psgLfo=/^psg-lfo-([1-4])-(8|17|64)-(4|32|63)-(hold|gap)$/.exec(mode);
   const psgBend=/^psg-bend-([1-4])-(\d+)-(\d+)$/.exec(mode);
@@ -420,7 +420,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     for (let i=0;i<16;i++) rom[base+320+i]=17*i;
     rom.set([0,0,8,3],base+40);
     for (let t=0;t<2;t++) {
-      const early=t===earlyTrack,key=early?67:72;
+      const early=t===earlyTrack,key=early || psgPriority[5]?67:72;
       const events=[0xbd,0,0xbe,127,0xbf,early?0:127,0x82];
       if (!early) events.push(0x88);
       events.push(0xcf,key,127,early && earlyRelease?0x84:early?0x8c:0x88,0xce,key,0xb0,0xb1);
