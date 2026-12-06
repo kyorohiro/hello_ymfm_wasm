@@ -7,6 +7,7 @@ import {dirname,join,resolve,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {chromium} from 'playwright';
+import {checkPsgBundle,psgProbe} from './mp2k_bundle_psg_probe.mjs';
 import {outputModes} from '../docs/synth-gba-mp2k/instrument.mjs';
 import {unzipSync} from '../docs/playground/vendor/fflate.js';
 
@@ -45,7 +46,7 @@ const server=createServer(async(req,res)=>{
     const path=resolve(root,sub);
     if (!path.startsWith(resolve(root)+sep)) throw Error();
     let data=await readFile(path);
-    if(sub==='synth-gba-mp2k/worklet.mjs') data=Buffer.concat([data,Buffer.from(probe)]);
+    if(sub==='synth-gba-mp2k/worklet.mjs') data=Buffer.concat([data,Buffer.from(probe+psgProbe)]);
     res.setHeader('Content-Type',path.endsWith('.html')?'text/html':path.endsWith('.css')?'text/css':path.endsWith('.wasm')?'application/wasm':'application/javascript');
     res.end(data);
   } catch {res.writeHead(404).end();}
@@ -80,7 +81,7 @@ try {
   const cases=[true,false].flatMap(paired=>[1,2,12].map(voices=>({length:224,voices,paired,masters:[0,8,15]})));
   cases.push(...lengths.map(length=>({length,voices:8,paired:true,masters:[15],fixedKick:true})));
   let oneVoice;
-  for(const {length,voices,paired,masters,fixedKick} of cases) {
+  for(const {length,voices,paired,masters,fixedKick} of (process.argv.includes("--psg-only") ? [] : cases)) {
     if(fixedKick && length===lengths[0]) {
       await page.locator('#group-bank').evaluate(input=>{input.value='7';input.dispatchEvent(new Event('input'));});
       await page.locator('#use-program').evaluate(button=>button.click());
@@ -195,6 +196,7 @@ try {
       }
     }
   }
+  await checkPsgBundle(page,join(folder,'psg-test'),player);
 } finally {
   await browser?.close();server.close();await rm(folder,{recursive:true,force:true});
 }
