@@ -45,3 +45,5 @@
 !/reference/capture-native-key-split.mjs
 !/reference/capture-native-drum-kit.mjs
 !/reference/capture-native-psg-kit.mjs
+!/reference/capture-pcm-slots.mjs
+!/reference/capture-native-note-echo.mjs

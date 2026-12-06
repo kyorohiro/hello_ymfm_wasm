@@ -51,6 +51,13 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
       0x84,0xcf,67,127,0x87,0xce,67,0x81,0xcf,72,127,0x84,0xce,72,0x88,0xb1],source.length+384);
     return rom;
   }
+  if (/^native-note-echo-\d+-\d+-\d+-\d+$/.test(mode)) {
+    const rom=stimulus(source,hash,voices,'kit-native-older');
+    // Allow two sequence ticks for the probe to set the first track values.
+    rom.set([0xbd,0,0xbe,127,0xbf,64,0x82,0xcf,60,127,0x84,0xcf,62,127,
+      0x84,0xce,60,0x84,0xce,62,0xb0,0xb1],source.length+1250);
+    return rom;
+  }
   const psgKit=/^native-psg-kit-([1-4])-(neutral|stereo|reverse|hold)$/.exec(mode);
   if (psgKit) {
     const type=Number(psgKit[1]), variant=psgKit[2];

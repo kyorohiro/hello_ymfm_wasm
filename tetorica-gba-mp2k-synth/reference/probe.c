@@ -16,6 +16,8 @@ static unsigned note_priorities[32], note_count;
 static int allocation_tail;
 static int live_reverb, live_master;
 static unsigned track_priorities[3];
+static unsigned note_echo[4];
+static int trace_note_echo;
 static int tail_volume = -1, tail_length;
 static int master = -1;
 static int forced_target=-1, forced_delay=-1;
@@ -223,6 +225,15 @@ static void observe_voice(uint64_t clock) {
         }
         return;
     }
+    if (trace_note_echo) {
+        static int first_started;
+        uint8_t *track=gba.mem.wram1+track_offset;
+        if (ch[0]) first_started=1;
+        if (track[0]==0x80) {
+            track[30]=note_echo[first_started?2:0];
+            track[31]=note_echo[first_started?3:1];
+        }
+    }
     if (tail_volume >= 0) {
         uint8_t *track = gba.mem.wram1 + track_offset;
         if (track[0] == 0x80) { track[30] = ch[0] ? 0 : tail_volume; track[31] = ch[0] ? 0 : tail_length; }
@@ -377,6 +388,10 @@ int main(int argc, char **argv) {
             note_priorities[note_count++] = (unsigned)priority;
         }
         trace_slots = 1;
+    } else if (argc==4 && strcmp(argv[2],"note-echo")==0) {
+        if (sscanf(argv[3],"%u-%u-%u-%u",note_echo,note_echo+1,note_echo+2,note_echo+3)!=4) return 1;
+        for (int i=0;i<4;i++) if (note_echo[i]>255) return 1;
+        trace_note_echo=trace_slots=trace_players=trace_pcm_owners=1;
     } else if (argc == 4 && strcmp(argv[2], "tail") == 0) {
         if (sscanf(argv[3],"%d-%d",&tail_volume,&tail_length) != 2 || tail_volume < 0 || tail_volume > 255 || tail_length < 0 || tail_length > 255) return 1;
     } else if (argc == 4 && strcmp(argv[2], "gain") == 0) {
