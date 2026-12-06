@@ -55,3 +55,4 @@
 !/reference/capture-native-sequence-mix.mjs
 !/reference/capture-native-sequence-bend.mjs
 !/reference/capture-native-sequence-lfo.mjs
+!/reference/capture-native-sequence-transpose.mjs
