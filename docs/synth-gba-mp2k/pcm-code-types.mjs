@@ -56,7 +56,7 @@ interface Mp2k {
   /** Validate the score and convert musical ticks to sound updates. */
   compileNativeScore(song:Mp2kSong):{bytes:Uint8Array;initialTempo:number;endFrame:number};
   /** ZIP entries for the score, resolved voices and signed PCM sample data. */
-  compileNativeBundle(song:Mp2kSong):Record<string,Uint8Array>;
+  compileNativeBundle(song:Mp2kSong,effect?:Mp2kSong):Record<string,Uint8Array>;
   compileSong(song:Mp2kSong):{events:Mp2kEvent[];endFrame:number;loop?:{index:number;duration:bigint;denominator:bigint;times:bigint[]}};
   playEffect(song:Mp2kSong):Promise<{frame:number;voice:number}[]>; stopEffect():void;
   stopSong():void; pauseSong():void; resumeSong():void; replaySong():void; seekSong(update:number):void;

@@ -141,13 +141,14 @@ function assignmentSample(item) {
   if (sample && item?.playbackRate) sample.playbackRate=item.playbackRate;
   return sample;
 }
-function nativeBundle(song) {
-  return compileNativeBundle(song,(bank,program)=>assignmentSample(programAt(bank,program)),Number(rateSetting.value));
+function nativeBundle(song,effect) {
+  return compileNativeBundle(song,(bank,program)=>assignmentSample(programAt(bank,program)),Number(rateSetting.value),effect);
 }
 el('export-native').onclick=()=>{
   try {
     const name=el('score-select').value;
-    const zip=zipSync(nativeBundle(sequencer.readSong(name)));
+    const effect=el('export-effect').value;
+    const zip=zipSync(nativeBundle(sequencer.readSong(name),effect?sequencer.readSong(effect):undefined));
     const link=document.createElement('a');
     link.href=URL.createObjectURL(new Blob([zip],{type:'application/zip'}));
     link.download=name.replace(/\.json$/i,'')+'.mp2k.zip';

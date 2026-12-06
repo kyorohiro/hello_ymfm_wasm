@@ -46,17 +46,21 @@ export function setupSequencer(files,play,pause,stop) {
   }
   function refresh(reset=true) {
     if (reset) buffers.clear();
+    const effects=el('export-effect'),previousEffect=effects.value;
+    effects.replaceChildren(new Option('None',''));
     select.replaceChildren();
     const tree=el('song-files');
     tree.replaceChildren();
     for (const [name,saved] of files.songs()) {
       select.add(new Option(name,name));
+      effects.add(new Option(name,name));
       const button=document.createElement('button');
       button.textContent=name;button.dataset.path=':song:'+name;
       button.toggleAttribute('data-dirty',files.songText(name)!==saved);
       button.onclick=()=>{open(name,true);showSequencer();};
       tree.append(button);
     }
+    if (!reset && files.songText(previousEffect)!==undefined) effects.value=previousEffect;
     open(files.selectedSong());
     el('new-song').disabled=false;
   }

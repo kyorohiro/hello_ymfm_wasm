@@ -29,13 +29,13 @@ function psgProgram(voice,invalid) {
 }
 
 // resolveProgram returns the same resolved sample that the Synth sends to noteOn.
-export function compileNativeBundle(song,resolveProgram,length=frameLength) {
-  const {bytes,initialTempo,endFrame}=compileNativeScore(song,length);
+function compilePlayer(song,resolveProgram,length,bank) {
+  const {bytes,initialTempo,endFrame,sourceBank}=compileNativeScore(song,length,bank);
   const files={'score.bin':bytes},programs=[],roots=new Map(),leaves=new Map(),pcmFiles=[];
   for (let offset=0;offset<bytes.length;offset+=12) {
     if (bytes[offset+4]!==4) continue;
     const id=bytes[offset+6];
-    if (!roots.has(id)) roots.set(id,resolveProgram(0,id));
+    if (!roots.has(id)) roots.set(id,resolveProgram(sourceBank,id));
   }
   const reserved=new Set(roots.keys());
   function describe(voice,invalid,filename) {
@@ -65,7 +65,7 @@ export function compileNativeBundle(song,resolveProgram,length=frameLength) {
     return {type:'pcm',file:pcm.file,length:end,loopStart,rate1024,rootKey,
       playbackRate:voice.playbackRate??'pitched',adsr:{...adsr}};
   }
-  const fail=(id,reason)=>{throw new Error('Voice Group 0 program '+id+': '+reason);};
+  const fail=(id,reason)=>{throw new Error('Voice Group '+sourceBank+' program '+id+': '+reason);};
   for (const [id,voice] of roots) {
     if (voice?.keys) continue;
     if ((voice?.drumPan??64)!==64) fail(id,'non-centred standalone drum pan is unsupported');
@@ -105,5 +105,18 @@ export function compileNativeBundle(song,resolveProgram,length=frameLength) {
   }
   const manifest={version:1,score:'score.bin',updateFrames:length,initialTempo,endFrame,programs};
   files['voice-group.json']=new TextEncoder().encode(JSON.stringify(manifest,null,2)+'\n');
+  return {files,sourceBank};
+}
+
+export function compileNativeBundle(song,resolveProgram,length=frameLength,effect) {
+  if (effect==null) return compilePlayer(song,resolveProgram,length,0).files;
+  const files={},players=[];
+  for (const [slot,score] of [song,effect].entries()) {
+    const role=slot===0?'bgm':'effect';
+    const {files:playerFiles,sourceBank}=compilePlayer(score,resolveProgram,length,null);
+    for (const [name,data] of Object.entries(playerFiles)) files[role+'/'+name]=data;
+    players.push({role,slot,group:slot,sourceBank,manifest:role+'/voice-group.json'});
+  }
+  files['players.json']=new TextEncoder().encode(JSON.stringify({version:1,players},null,2)+'\n');
   return files;
 }

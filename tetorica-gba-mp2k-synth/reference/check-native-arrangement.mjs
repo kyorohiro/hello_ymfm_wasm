@@ -35,14 +35,20 @@ const ticks=[0,0,4,6,6,8,10,12,14,16,18,20,22,24,26,27,29,30];
 const {default:load}=await import(pathToFileURL(resolve(wasmDir,'mp2k_pcm_wasm.js')));
 const w=await load({wasmBinary:await readFile(resolve(wasmDir,'mp2k_pcm_wasm.wasm'))});
 function compare(files,stems=false,mapped=false) {
-  const manifest=JSON.parse(new TextDecoder().decode(files['voice-group.json']));
-  const bytes=files[manifest.score];
+  const json=name=>JSON.parse(new TextDecoder().decode(files[name]));
+  const paired=!!files['players.json'];
+  const players=paired?json('players.json').players:[{slot:0,group:0,manifest:'voice-group.json'}];
   const line=values=>Buffer.from(values.join(' ')+'\n');
-  const parts=[line([manifest.programs.length,manifest.updateFrames,manifest.initialTempo])];
-  const p=w._mp2k_tracks_create(0,manifest.updateFrames,48000,4),events=w._malloc(bytes.length),out=w._malloc(576),samples=[];
+  const parts=[],sequences=[],fifo=[];
+  const p=w._mp2k_tracks_create(0,224,48000,4),out=w._malloc(576),samples=[];
   const audio=w._malloc(4*804*4),active=new Set(),writes=[];
-  let seq=0,pos=0;
-  try {
+  let pos=0;
+  function loadPlayer({slot,group,manifest:path}) {
+    const manifest=json(path),dir=path.slice(0,path.lastIndexOf('/')+1);
+    const bytes=files[dir+manifest.score],events=w._malloc(bytes.length);
+    samples.push(events);
+    parts.push(line([manifest.programs.length,manifest.updateFrames,manifest.initialTempo]));
+    assert.equal(w._mp2k_tracks_player_set_group(p,slot,group),1);
     for (const v of manifest.programs) {
       const {attack,decay,sustain,release}=v.adsr??{},adsr=[attack,decay,sustain,release];
       const loop=v.loopStart??0xffffffff;
@@ -58,38 +64,46 @@ function compare(files,stems=false,mapped=false) {
           return ptr;
         });
         const register=kind===5?w._mp2k_tracks_group_key_split:w._mp2k_tracks_group_drum_kit_pcm_pan;
-        assert.equal(register(p,0,v.program,...ptrs),1);
+        assert.equal(register(p,group,v.program,...ptrs),1);
       } else if (kind===1) {
-        assert.equal(w._mp2k_tracks_group_square1_program(p,0,v.program,shape,v.sweep,...adsr),1);
+        assert.equal(w._mp2k_tracks_group_square1_program(p,group,v.program,shape,v.sweep,...adsr),1);
       } else if (kind===2 || kind===4) {
-        assert.equal(w._mp2k_tracks_group_psg_program(p,0,v.program,kind,shape,...adsr),1);
+        assert.equal(w._mp2k_tracks_group_psg_program(p,group,v.program,kind,shape,...adsr),1);
       } else if (kind===3) {
         const packed=Uint8Array.from({length:16},(_,i)=>v.points[2*i]*16+v.points[2*i+1]);
         parts.push(packed); w.HEAPU8.set(packed,out);
-        assert.equal(w._mp2k_tracks_group_wave_program(p,0,v.program,v.program+1,out,...adsr),1);
+        assert.equal(w._mp2k_tracks_group_wave_program(p,group,v.program,v.program+1,out,...adsr),1);
       } else {
-        const data=files[v.file],ptr=w._malloc(data.length);
+        const data=files[dir+v.file],ptr=w._malloc(data.length);
         samples.push(ptr); parts.push(data); w.HEAPU8.set(data,ptr);
-        const args=[p,0,v.program,ptr,v.length,loop];
+        const args=[p,group,v.program,ptr,v.length,loop];
         const accepted=v.playbackRate==='fixed'?w._mp2k_tracks_group_pcm_program(...args,...adsr):
           w._mp2k_tracks_group_pitched_pcm_program(...args,v.rate1024,v.rootKey,...adsr);
         assert.equal(accepted,1);
       }
     }
-    const native=execFileSync(fixture,[stems?'compiled-score-stems':'compiled-score'],{input:Buffer.concat([...parts,bytes])});
+    if (paired) parts.push(line([bytes.length/12]));
+    parts.push(bytes);
     w.HEAPU8.set(bytes,events);
-    seq=w._mp2k_sequence_create(p,0,manifest.initialTempo,events,bytes.length/12);
+    const seq=w._mp2k_sequence_create(p,slot,manifest.initialTempo,events,bytes.length/12);
     assert.ok(seq);
+    sequences.push(seq);
+  }
+  try {
+    players.forEach(loadPlayer);
+    const mode=paired?'compiled-pair':stems?'compiled-score-stems':'compiled-score';
+    const native=execFileSync(fixture,[mode],{input:Buffer.concat(parts)});
     const triggers=[];
     for (let frame=0;frame<40;frame++) {
-      const count=w._mp2k_sequence_step(seq),n=w._mp2k_tracks_tick_all(p,out);
-      if (!stems) assert.equal(count,ticks.filter(t=>t===frame).length,'dispatch at '+frame);
+      const count=sequences.reduce((sum,seq)=>sum+w._mp2k_sequence_step(seq),0),n=w._mp2k_tracks_tick_all(p,out);
+      if (!paired && !stems) assert.equal(count,ticks.filter(t=>t===frame).length,'dispatch at '+frame);
       assert.equal(w._mp2k_tracks_pcm_render(p,224,out+128,out+352),1);
       const regs=w.HEAPU8.subarray(out,out+2*n);
       for (let i=0;i<regs.length;i+=2) if (regs[i]===0x6d && regs[i+1]&128) triggers.push(frame);
       const data=Buffer.from([count,w._mp2k_tracks_psg_route(p),n,...regs,...w.HEAPU8.subarray(out+128,out+576)]);
       assert.deepEqual(data,native.subarray(pos,pos+data.length),'registers and FIFO at '+frame);
       pos+=data.length;
+      if (paired) fifo.push(data.subarray(-448));
       if (stems) {
         for (let i=0;i<regs.length;i+=2) writes.push([regs[i],regs[i+1]]);
         const at=f=>Math.floor(f*48000*280896/16777216);
@@ -105,6 +119,7 @@ function compare(files,stems=false,mapped=false) {
       }
     }
     assert.equal(pos,native.length);
+    if (paired) return fifo;
     if (mapped) {
       assert.ok(active.has(1));
       return createHash('sha256').update(native).digest('hex');
@@ -121,7 +136,8 @@ function compare(files,stems=false,mapped=false) {
     for (const f of [8,16,24]) assert.ok(!triggers.includes(f));
     return createHash('sha256').update(native).digest('hex');
   } finally {
-    w._mp2k_sequence_destroy(seq); w._free(audio); w._free(out); w._free(events); w._mp2k_tracks_destroy(p);
+    for (const seq of sequences) w._mp2k_sequence_destroy(seq);
+    w._free(audio); w._free(out); w._mp2k_tracks_destroy(p);
     for (const ptr of samples) w._free(ptr);
   }
 
@@ -173,3 +189,44 @@ assert.notEqual(control(),expected,'the recorded mix must distinguish the kick p
 pan[36]=128; pitches[38]=48;
 assert.notEqual(control(),expected,'the recorded mix must distinguish the snare pitch');
 console.log('Mapped ZIP matched direct SDK registration: B3/C4 split, overlapping kit notes, independent releases and silent unmapped key.');
+
+const bgm={...base,endTick:32,tracks:[{...track(0,[note(0,32,48)]),changes:[{tick:0,control:"pan",value:32}]}]};
+const effect={...base,endTick:16,tracks:[{...track(0,[note(8,4,68)]),bank:7,changes:[{tick:0,control:"pan",value:96}]}]};
+const pairVoices=[pcm,{...snare,adsr:{...snare.adsr,release:0}}];
+const pair=unzipSync(zipSync(compileNativeBundle(bgm,(bank,id)=>{
+  assert.equal(id,0); assert.ok([0,7].includes(bank));
+  return pairVoices[bank===7?1:0];
+},224,effect)));
+const mixed=compare(pair);
+function directFifo(withEffect) {
+  const p=w._mp2k_tracks_create(0,224,48000,4),out=w._malloc(576),ptrs=[],result=[];
+  try {
+    for (const [slot,v] of pairVoices.entries()) {
+      const ptr=w._malloc(257); ptrs.push(ptr); w.HEAPU8.set(v.samples,ptr);
+      assert.equal(w._mp2k_tracks_group_pitched_pcm_program(p,slot,0,ptr,256,0,9600*1024,48,255,255,255,v.adsr.release),1);
+      assert.equal(w._mp2k_tracks_player_set_group(p,slot,slot),1);
+      assert.equal(w._mp2k_tracks_player_select(p,slot,0,0),1);
+      assert.equal(w._mp2k_tracks_player_pcm_gain(p,slot,0,127,slot?96:32),1);
+    }
+    for (let f=0;f<40;f++) {
+      if (f===0) w._mp2k_tracks_player_note_on(p,0,0,48,8);
+      if (f===8 && withEffect) w._mp2k_tracks_player_note_on(p,1,0,68,8);
+      if (f===12 && withEffect) w._mp2k_tracks_player_note_off(p,1,0,68);
+      if (f===32) w._mp2k_tracks_player_note_off(p,0,0,48);
+      w._mp2k_tracks_tick_all(p,out);
+      assert.equal(w._mp2k_tracks_pcm_render(p,224,out+128,out+352),1);
+      result.push(Buffer.from(w.HEAPU8.subarray(out+128,out+576)));
+    }
+    return result;
+  } finally {
+    w._mp2k_tracks_destroy(p); w._free(out); ptrs.forEach(ptr=>w._free(ptr));
+  }
+}
+assert.deepEqual(mixed,directFifo(true));
+const solo=directFifo(false);
+assert.deepEqual(mixed.slice(0,8),solo.slice(0,8));
+assert.notDeepEqual(mixed.slice(8,12),solo.slice(8,12));
+assert.deepEqual(mixed.slice(14),solo.slice(14));
+assert.ok(mixed[24].some(x=>x!==0));
+assert.notDeepEqual(mixed[24].subarray(0,224),mixed[24].subarray(224));
+console.log('Two-player ZIP matched direct SDK calls and resumed the exact bass-only FIFO after the effect.');
