@@ -69,7 +69,8 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   }
   const balance=/^balance-([1-4])-(64|127)$/.exec(mode);
   const wetLoop=mode==='fixed-loop-release-reverb';
-  const mixedTracks=mode==='mixed-track-switch';
+  const mixedWave=mode==='mixed-track-wave';
+  const mixedTracks=mode==='mixed-track-switch' || mixedWave;
   const programSwitch=mode==='pcm-program-switch';
   const second = hash===guiltyHash;
   const ace=hash===aceHash;
@@ -128,7 +129,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const denseEcho = mode === 'dense-echo';
   if (!mixedTracks && !programSwitch && !squareDrumPair && !waveKit && !squareKit && !noiseKit && !balance && !psgPriority && !waveDelay && !psgLfo && !psgBend && !stageGain && !psgGain && !noise && !waveMode && !square && !fixedLoop && !fixedHit && !denseEcho && !echo && !live && !gain && !envelope && !pair && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
   const base = source.length;
-  const rom = new Uint8Array(base + (mixedTracks ? 512 : programSwitch ? 656 : balance ? 448 : waveDelay || psgLfo || psgBend || stageGain || psgGain ? 2048 : sweep || lookup ? 800 : fixedHit ? 112+2048+1 : denseEcho ? 112 + 2304 + 1 : regions ? 768 : splitKey ? 576 : waveKit || squareDrumPair ? 1200 : drum ? 384 + (noiseKit || squareKit ? 65 : 63)*12 + (pair ? 32 : 0) : 384));
+  const rom = new Uint8Array(base + (mixedWave ? 608 : mixedTracks ? 512 : programSwitch ? 656 : balance ? 448 : waveDelay || psgLfo || psgBend || stageGain || psgGain ? 2048 : sweep || lookup ? 800 : fixedHit ? 112+2048+1 : denseEcho ? 112 + 2304 + 1 : regions ? 768 : splitKey ? 576 : waveKit || squareDrumPair ? 1200 : drum ? 384 + (noiseKit || squareKit ? 65 : 63)*12 + (pair ? 32 : 0) : 384));
   rom.set(source);
   const view = new DataView(rom.buffer);
   if (alternateRate) {
@@ -529,6 +530,18 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     rom.set([0xbd,0,0xbe,127,0xbf,64,0xcf,48,127,0x90,0xce,48,0xb0,0xb1],base+432);
     rom.set([0xbd,1,0xbe,127,0xbf,64,0xcf,60,127,0x84,0xbd,2,0x84,
       0xcf,67,127,0x84,0xce,60,0x84,0xce,67,0xb0,0xb1],base+480);
+  }
+  if (mixedWave) {
+    rom.set([1,60,0,0x4b,2,0,0,0,0,0,15,0],base+44);
+    for (const [offset,ram] of [[56,544],[68,560]]) {
+      rom.set([3,60,0,0],base+offset);
+      put(offset+4,addr(ram));
+      rom.set([0,0,8,0],base+offset+8);
+      for (let i=0;i<16;i++) rom[base+ram+i]=ram===544?i*17:255-i*17;
+    }
+    rom.set([0xbd,1,0xbe,127,0xbf,64,0xcf,60,127,0x84,0xbd,2,0x84,
+      0xcf,67,127,0x84,0xce,60,0x84,0xce,67,0x82,0xcf,67,127,0x82,
+      0xbd,3,0x82,0xce,67,0x82,0xcf,67,127,0x84,0xce,67,0xb0,0xb1],base+480);
   }
   if (balance) {
     const chip=Number(balance[1]);

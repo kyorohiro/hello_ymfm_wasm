@@ -34,7 +34,7 @@ with tempfile.TemporaryDirectory() as tmp:
     text = text.replace(anchor, 'record_sample_read(address); ' + anchor)
     for anchor, replacement in [
         ('if(address_u32== GBA_IE){',
-         'if (trace_square==3 && address_u32>=GBA_WAVE_RAM && address_u32<GBA_WAVE_RAM+16) for(unsigned i=0;i<4;i++) if ((word_mask>>(8*i))&255) record_square(gba->rtc.total_clocks_ticked,address_u32+i,(word_data>>(8*i))&255); if(address_u32== GBA_IE){'),
+         'if ((trace_square==3 || mixed_wave) && address_u32>=GBA_WAVE_RAM && address_u32<GBA_WAVE_RAM+16) for(unsigned i=0;i<4;i++) if ((word_mask>>(8*i))&255) record_square(gba->rtc.total_clocks_ticked,address_u32+i,(word_data>>(8*i))&255); if(address_u32== GBA_IE){'),
         ('channels[2] = (dat-wav_offset)/8.;',
          'channels[2] = (dat-wav_offset)/8.; record_wave_sample(seq->active[2],audio->curr_wave_sample,(int)(channels[2]*8));'),
         ('channels[3] = ((seq->lfsr4 & 1) * 2.-1.)*v[3];',

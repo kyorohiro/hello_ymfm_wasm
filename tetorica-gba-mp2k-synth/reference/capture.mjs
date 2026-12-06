@@ -21,6 +21,7 @@ console.error(name, 'assembled SHA256', hash);
 const input = voices ? (await import('./stimulus.mjs')).stimulus(rom,hash,Number(voices),mode==='live-master' ? 'gain-127-64-15-127' : mode?.replace(/^lfo-ram-/,'lfo-')) : rom;
 const probe = fileURLToPath(new URL('../../build/mp2k-reference/fifo-probe', import.meta.url));
 const args = [blocks];
+if (mode==='mixed-track-wave') args.push('mixed-wave');
 if (mode==='mixed-track-switch') args.push('mixed-tracks');
 if (mode==='song-duet') args.push('players'); // Passive PCM slot and FIFO trace.
 if (mode==='song-duet-square') args.push('square2');
