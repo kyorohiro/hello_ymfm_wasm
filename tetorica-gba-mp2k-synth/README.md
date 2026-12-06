@@ -1355,3 +1355,5 @@ Sequencer の Song で BGM を選び、メニューの Export で Effect song �
 2曲版の入口は `players.json` です。BGM は slot/group 0、効果音は slot/group 1 に登録します。各プレイヤーの `manifest` は ZIP ルートからのパス、各音色表内の score と PCM ファイルはその音色表からの相対パスです。各曲が参照する Synth の bank 番号は `sourceBank` に記録されます。1プレイヤーが使える音色表は1つなので、1曲内の発音で複数 bank が必要な場合は書き出し時にエラーを表示します。ホストは同じ MP2K インスタンスに両曲を登録し、効果音を開始したい更新からそのシーケンスを進めます。
 
 `reference/check-native-arrangement.mjs` は、同じ音色番号 0 を使う bank 0 のベースと bank 7 の打音を左右に振り、Native・WASM の FIFO A/B を直接 SDK を操作した対照演奏と比較します。さらに効果音が消えた後のベースが、ベース単独で同じ更新まで進めた出力と一致することを確認します。
+
+Native SDK の `native/examples/mp2k_player` をビルドし、展開した ZIP のフォルダーを渡すと BGM が始まります。2曲版ではウィンドウで Enter を押すたびに効果音を先頭から再生します。終了は Esc です。検証は `node reference/check-native-bundle-player.mjs /path/to/mp2k-player` で実行でき、発音中に効果音を押し直した前後の FIFO A/B とベース単独の対照を比較します。
