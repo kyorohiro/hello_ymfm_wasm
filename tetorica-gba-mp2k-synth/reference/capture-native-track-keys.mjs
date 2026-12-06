@@ -8,7 +8,7 @@ const archive=process.argv[2];
 if (!archive) throw Error('Pass the local Klonoa GSF archive');
 const capture=fileURLToPath(new URL('./capture.mjs',import.meta.url));
 const cases=[];
-for (const mode of ['pitched','fixed','bend','fixedbend']) for (const key of (mode.endsWith('bend') ? [60] : [48,60,61,64,67,72])) {
+for (const mode of ['pitched','fixed','bend','fixedbend','lfo0','lfo4','lfo8','fixedlfo4','fixedplain','lfolive']) for (const key of (mode.endsWith('bend') || mode.includes('lfo') || mode==='fixedplain' ? [60] : [48,60,61,64,67,72])) {
   const rows=execFileSync(process.execPath,[capture,archive,'01b Title.minigsf','12','1','players-bg-first-keys-'+mode+'-'+key],
     {encoding:'utf8'}).trim().split('\n').map(line=>line.split(','));
   const fifo={};
@@ -27,4 +27,7 @@ assert.equal(new Set(cases.filter(c=>c.mode==='pitched').map(c=>c.fifo.A.join())
 const reference=mode=>cases.find(c=>c.mode===mode && c.key===60).fifo;
 assert.deepEqual(reference('fixedbend'),reference('fixed'));
 assert.notDeepEqual(reference('bend'),reference('pitched'));
+assert.deepEqual(reference('lfo0'),reference('lfo4'));
+assert.deepEqual(reference('fixedplain'),reference('fixedlfo4'));
+assert.notDeepEqual(reference('lfo0'),reference('lfo8'));
 console.log(JSON.stringify(cases,null,2));

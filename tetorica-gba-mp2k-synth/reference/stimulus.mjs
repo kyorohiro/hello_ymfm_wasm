@@ -560,7 +560,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
 
 // Start two original music players through the rip's song-start entry point.
 function twoPlayers(source,mode) {
-  const match=/^players-(bg-first|fx-first)-(pcm-shot-(?:fixed|pitched)-(?:447|448|449)-(?:48|60|72)|keys-(?:pitched|fixed|bend|fixedbend)-(?:48|60|61|64|67|72)|groups-(?:mixed|conflict)-[1-4]-(?:2|8|12)|pcm-(?:groups-)?(?:spare|full|release)-(?:1|8|12)|psg-[1-4]-(?:bg|fx)-(?:hold|release)-(?:2|8|12)(?:-same)?|1|8|12|spare|release-(?:5|11|12|13)|pair-[01]-[01]|trio-[0-5]-[01](?:-(?:low-first|low-second|equal))?)$/.exec(mode);
+  const match=/^players-(bg-first|fx-first)-(pcm-shot-(?:fixed|pitched)-(?:447|448|449)-(?:48|60|72)|keys-(?:pitched|fixed|bend|fixedbend|lfo0|lfo4|lfo8|fixedlfo4|fixedplain|lfolive)-(?:48|60|61|64|67|72)|groups-(?:mixed|conflict)-[1-4]-(?:2|8|12)|pcm-(?:groups-)?(?:spare|full|release)-(?:1|8|12)|psg-[1-4]-(?:bg|fx)-(?:hold|release)-(?:2|8|12)(?:-same)?|1|8|12|spare|release-(?:5|11|12|13)|pair-[01]-[01]|trio-[0-5]-[01](?:-(?:low-first|low-second|equal))?)$/.exec(mode);
   if (!match) throw Error('Unknown two-player stimulus');
   const base=source.length, rom=new Uint8Array(base+(match[2].startsWith('pcm-shot-') ? 800 : 384));
   rom.set(source);
@@ -600,6 +600,14 @@ function twoPlayers(source,mode) {
     rom.set([-110,77,53,-91,118,7,-73,99],base+80);
     rom[base+18]=8;
     rom.set([...controls,0xcf,key,127,0x90,0xce,key,0xb0,0xb1],base+96);
+    if (mode.includes('lfo') || mode==='fixedplain') {
+      const delay=parseInt(mode.at(-1),10)||0, speed=delay===8?17:8, depth=delay===8?32:8;
+      const vibrato=mode==='fixedplain' ? [] : [0xc2,speed,0xc3,delay,0xc4,depth];
+      const firstWait=mode==='lfolive' ? [0x82,0xc2,0,0x83,0xc2,speed,0x83] : [0x88];
+      const secondWait=mode==='lfolive' ? [0x81,0xc4,0,0x82,0xc4,depth,0x81] : [0x84];
+      rom.set([...controls,...vibrato,0xc1,2,0xcf,key,127,...firstWait,0xcf,64,127,
+        0x82,0xc0,47,...secondWait,0xce,64,0x82,0xce,key,0xb0,0xb1],base+96);
+    }
     if (mode.endsWith('bend')) {
       // Held note: bend up, change only range, bend down, range zero, then centre.
       rom.set([...controls,0xc1,2,0xcf,key,127,0x82,0xc0,96,0x82,0xc1,12,
