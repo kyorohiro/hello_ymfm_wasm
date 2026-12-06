@@ -560,9 +560,9 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
 
 // Start two original music players through the rip's song-start entry point.
 function twoPlayers(source,mode) {
-  const match=/^players-(bg-first|fx-first)-(keys-(?:pitched|fixed|bend|fixedbend)-(?:48|60|61|64|67|72)|groups-(?:mixed|conflict)-[1-4]-(?:2|8|12)|pcm-(?:groups-)?(?:spare|full|release)-(?:1|8|12)|psg-[1-4]-(?:bg|fx)-(?:hold|release)-(?:2|8|12)(?:-same)?|1|8|12|spare|release-(?:5|11|12|13)|pair-[01]-[01]|trio-[0-5]-[01](?:-(?:low-first|low-second|equal))?)$/.exec(mode);
+  const match=/^players-(bg-first|fx-first)-(pcm-shot-(?:fixed|pitched)-(?:447|448|449)-(?:48|60|72)|keys-(?:pitched|fixed|bend|fixedbend)-(?:48|60|61|64|67|72)|groups-(?:mixed|conflict)-[1-4]-(?:2|8|12)|pcm-(?:groups-)?(?:spare|full|release)-(?:1|8|12)|psg-[1-4]-(?:bg|fx)-(?:hold|release)-(?:2|8|12)(?:-same)?|1|8|12|spare|release-(?:5|11|12|13)|pair-[01]-[01]|trio-[0-5]-[01](?:-(?:low-first|low-second|equal))?)$/.exec(mode);
   if (!match) throw Error('Unknown two-player stimulus');
-  const base=source.length, rom=new Uint8Array(base+384);
+  const base=source.length, rom=new Uint8Array(base+(match[2].startsWith('pcm-shot-') ? 800 : 384));
   rom.set(source);
   const view=new DataView(rom.buffer);
   const word=(offset,value)=>view.setUint32(offset,value,true);
@@ -608,7 +608,21 @@ function twoPlayers(source,mode) {
     }
     rom.set([...controls,0x84,0xcf,key,127,0x84,0xce,key,0xb0,0xb1],base+160);
   }
-  if (match[2].startsWith('pcm-')) {
+  if (match[2].startsWith('pcm-shot-')) {
+    const [, , kind, size, note]=match[2].split('-');
+    const length=Number(size),key=Number(note);
+    word(base+20,address(44));
+    rom.copyWithin(base+44,base+32,base+44);
+    rom[base+44]=kind==='fixed' ? 8 : 0;
+    word(base+48,address(320));
+    word(base+324,13379*1024);
+    word(base+332,length);
+    for (let i=0;i<=length;i++) rom[base+336+i]=(37*i+19)&255;
+    rom[base+18]=8;
+    rom.set([...controls,0xcf,60,127,0xb0,0xb1],base+96);
+    rom.set([...controls,0x81,0xcf,key,127,0x81,0xcf,key,127,0x81,0xcf,key,127,
+      0x81,0xcf,key,127,0xb0,0xb1],base+160);
+  } else if (match[2].startsWith('pcm-')) {
     const parts=match[2].split('-');
     const groups=parts[1]==='groups';
     const [pool,priority]=parts.slice(-2);
