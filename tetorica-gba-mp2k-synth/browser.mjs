@@ -11,6 +11,8 @@ import {exampleScripts,setupProject} from './pcm-cassette.mjs';
 import {setupSynthMonacoEditor} from '../docs/synth/synth_monaco_editor.js';
 import {mp2kDeclarations} from './pcm-code-types.mjs';
 import {clockHz,effectiveTrackShift,frameLength,maxPcmVoices,outputModes,validVoiceLimit} from './instrument.mjs';
+import {compileNativeBundle} from './pcm-native-bundle.mjs';
+import {zipSync} from '../docs/playground/vendor/fflate.js';
 import {compileNativeScore} from './pcm-native-score.mjs';
 import {compileSong,controlValue,midi,trackControlLimits as trackLimits} from './pcm-song.mjs';
 import {setupWorkspace} from './pcm-workspace.mjs';
@@ -139,6 +141,20 @@ function assignmentSample(item) {
   if (sample && item?.playbackRate) sample.playbackRate=item.playbackRate;
   return sample;
 }
+function nativeBundle(song) {
+  return compileNativeBundle(song,(bank,program)=>assignmentSample(programAt(bank,program)),Number(rateSetting.value));
+}
+el('export-native').onclick=()=>{
+  try {
+    const name=el('score-select').value;
+    const zip=zipSync(nativeBundle(sequencer.readSong(name)));
+    const link=document.createElement('a');
+    link.href=URL.createObjectURL(new Blob([zip],{type:'application/zip'}));
+    link.download=name.replace(/\.json$/i,'')+'.mp2k.zip';
+    link.click();
+    setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  } catch (error) { window.alert(error.message); }
+};
 function sendPreset(track) {
   if (audioNode) audioNode.port.postMessage({type:'trackSample',track,sample:assignmentSample(assignments[track])});
 }
@@ -1068,6 +1084,7 @@ function client(node,audition=false,family,effect=false) {
     },
     readSong:sequencer.readSong,
     compileSong:song=>compileSong(song,Number(rateSetting.value)),
+    compileNativeBundle:nativeBundle,
     compileNativeScore:song=>compileNativeScore(song,Number(rateSetting.value)),
     playSong(song) {
       const {events,endFrame,loop}=compileSong(song,Number(rateSetting.value),!effect);
@@ -1275,7 +1292,7 @@ el('run').onclick=async()=>{
     const node=await startAudio(); check();
     const chip=run.chip=client(node);
     const api={setVoiceLimit(count){check();if(!validVoiceLimit(count)) throw RangeError('Expected 1–12 PCM voices');voiceSetting.value=String(count);voiceSetting.onchange();},setPseudoEcho(...args){check();chip.setPseudoEcho(...args);},setReverb(...args){check();chip.setReverb(...args);},setBendRange(...args){check();chip.setBendRange(...args);},setPitchBend(...args){check();chip.setPitchBend(...args);},setVolume(...args){check();chip.setVolume(...args);},setPan(...args){check();chip.setPan(...args);},setPreset(...args){check();chip.setPreset(...args);},noteOn(...args){check();return chip.noteOn(...args);},noteOff(...args){check();chip.noteOff(...args);}};
-    for (const method of ['readSong','compileSong','compileNativeScore','playSong','playEffect','stopEffect','stopSong','pauseSong','resumeSong','replaySong','seekSong','scheduleNotes','setProgram','storeProgram','setPcmMaster','setKeyShift','setTune','setPitchLfo','setSquare1','setSquare2','setWave','setNoise']) api[method]=(...args)=>{check();return chip[method](...args);};
+    for (const method of ['readSong','compileSong','compileNativeScore','compileNativeBundle','playSong','playEffect','stopEffect','stopSong','pauseSong','resumeSong','replaySong','seekSong','scheduleNotes','setProgram','storeProgram','setPcmMaster','setKeyShift','setTune','setPitchLfo','setSquare1','setSquare2','setWave','setNoise']) api[method]=(...args)=>{check();return chip[method](...args);};
     const get=async name=>{check();if(name!=='mp2k')throw Error('Expected mp2k');return api;};
     const sleep=async seconds=>{await new Promise(resolve=>setTimeout(resolve,seconds*1000));check();};
     const AsyncFunction=Object.getPrototypeOf(async()=>{}).constructor;

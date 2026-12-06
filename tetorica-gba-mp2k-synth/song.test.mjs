@@ -392,3 +392,19 @@ test('native scores preserve control values and reject unrepresentable releases'
   assert.throws(()=>compileNativeScore({...base,tracks:[track(0,[note(0,4),note(2,3)])]}),/overlapping/);
   assert.throws(()=>compileNativeScore(arrange([{label:'loop'},{call:'motif'},{jump:'loop'}])),/finite/);
 });
+
+test('native bundle snapshots the used program and the physical lookahead of a shortened loop',async()=>{
+  const {compileNativeBundle}=await import('./pcm-native-bundle.mjs');
+  const song={version:1,tracks:[track(0,[note(0,4),note(8,4)])]};
+  const samples=Int8Array.of(-9,-8,-7,-6,-5,-4);
+  let calls=0;
+  const resolve=()=>{calls++;return {samples,rate:16000,rootKey:51,loop:true,loopStart:1,loopEnd:3};};
+  const files=compileNativeBundle(song,resolve);
+  samples.fill(0);
+  const info=JSON.parse(new TextDecoder().decode(files['voice-group.json']));
+  assert.equal(calls,1);
+  const [pcm]=info.programs;
+  assert.deepEqual([pcm.rootKey,pcm.rate1024,pcm.loopStart,pcm.length],[51,16000*1024,1,3]);
+  assert.deepEqual([...new Int8Array(files[pcm.file].buffer)],[-9,-8,-7,-6]);
+  assert.throws(()=>compileNativeBundle(song,()=>({type:'square1'})),/program 0/);
+});

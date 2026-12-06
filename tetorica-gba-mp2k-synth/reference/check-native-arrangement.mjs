@@ -4,7 +4,9 @@ import {execFileSync} from 'node:child_process';
 import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
-import {compileNativeScore} from '../pcm-native-score.mjs';
+import {createHash} from 'node:crypto';
+import {compileNativeBundle} from '../pcm-native-bundle.mjs';
+import {zipSync,unzipSync} from '../../docs/playground/vendor/fflate.js';
 
 const [fixture,wasmDir]=process.argv.slice(2);
 if (!wasmDir) throw Error('Pass the Native fixture path and the MP2K WASM build directory');
@@ -19,39 +21,71 @@ const flat={...base,endTick:32,tracks:[
   track(0,[note(0,4,48),note(8,4,48),note(16,4,48),note(24,5,55)]),
   track(1,[note(6,4,72),note(14,4,72),note(22,4,72),note(27,3,67)])
 ]};
-const score=compileNativeScore(song,224),written=compileNativeScore(flat,224);
-assert.deepEqual(score,written);
+// These are Synth voices. Only the exported files are visible to either host below.
+const source=[
+  {samples:Int8Array.from({length:257},(_,i)=>i===256?0:i-128),rate:13379,loop:true,
+    loopStart:0,playbackRate:'fixed',rootKey:60,adsr:{attack:255,decay:255,sustain:255,release:128}},
+  {type:'square2',duty:2,adsr:{attack:0,decay:0,sustain:8,release:0}}
+];
+const bundle=song=>unzipSync(zipSync(compileNativeBundle(song,(_,id)=>source[id],224)));
+const files=bundle(song);
+assert.deepEqual(files,bundle(flat));
 const ticks=[0,0,4,6,6,8,10,12,14,16,18,20,22,24,26,27,29,30];
-const native=execFileSync(fixture,['compiled-score'],{input:score.bytes});
-assert.deepEqual(native,execFileSync(fixture,['compiled-score'],{input:written.bytes}));
 const {default:load}=await import(pathToFileURL(resolve(wasmDir,'mp2k_pcm_wasm.js')));
 const w=await load({wasmBinary:await readFile(resolve(wasmDir,'mp2k_pcm_wasm.wasm'))});
-const p=w._mp2k_tracks_create(0,224,48000,4),src=w._malloc(257),events=w._malloc(score.bytes.length),out=w._malloc(576);
-let seq=0,pos=0;
-try {
-  for (let i=0;i<256;i++) w.HEAPU8[src+i]=i-128;
-  w.HEAPU8[src+256]=0;
-  assert.equal(w._mp2k_tracks_pcm_program(p,0,src,256,0,255,255,255,128),1);
-  assert.equal(w._mp2k_tracks_psg_program(p,1,2,2,0,0,8,0),1);
-  w.HEAPU8.set(score.bytes,events);
-  seq=w._mp2k_sequence_create(p,0,score.initialTempo,events,score.bytes.length/12);
-  assert.ok(seq);
-  const triggers=[];
-  for (let frame=0;frame<40;frame++) {
-    const count=w._mp2k_sequence_step(seq),n=w._mp2k_tracks_tick_all(p,out);
-    assert.equal(count,ticks.filter(t=>t===frame).length,'dispatch at '+frame);
-    assert.equal(w._mp2k_tracks_pcm_render(p,224,out+128,out+352),1);
-    const regs=w.HEAPU8.subarray(out,out+2*n);
-    for (let i=0;i<regs.length;i+=2) if (regs[i]===0x6d && regs[i+1]&128) triggers.push(frame);
-    const data=Buffer.from([count,w._mp2k_tracks_psg_route(p),n,...regs,...w.HEAPU8.subarray(out+128,out+576)]);
-    assert.deepEqual(data,native.subarray(pos,pos+data.length),'registers and FIFO at '+frame);
-    pos+=data.length;
+function compare(files) {
+  const manifest=JSON.parse(new TextDecoder().decode(files['voice-group.json']));
+  const bytes=files[manifest.score];
+  const line=values=>Buffer.from(values.join(' ')+'\n');
+  const parts=[line([manifest.programs.length,manifest.updateFrames,manifest.initialTempo])];
+  const p=w._mp2k_tracks_create(0,manifest.updateFrames,48000,4),events=w._malloc(bytes.length),out=w._malloc(576),samples=[];
+  let seq=0,pos=0;
+  try {
+    for (const v of manifest.programs) {
+      const {attack,decay,sustain,release}=v.adsr,adsr=[attack,decay,sustain,release];
+      const loop=v.loopStart??0xffffffff;
+      const kind=v.type==='square2'?2:v.playbackRate==='fixed'?8:0;
+      parts.push(line([kind,v.program,v.duty??0,v.length??0,loop,v.rate1024??0,v.rootKey??0,...adsr]));
+      if (v.type==='square2') {
+        assert.equal(w._mp2k_tracks_group_psg_program(p,0,v.program,2,v.duty,...adsr),1);
+      } else {
+        const data=files[v.file],ptr=w._malloc(data.length);
+        samples.push(ptr); parts.push(data); w.HEAPU8.set(data,ptr);
+        const args=[p,0,v.program,ptr,v.length,loop];
+        const accepted=v.playbackRate==='fixed'?w._mp2k_tracks_group_pcm_program(...args,...adsr):
+          w._mp2k_tracks_group_pitched_pcm_program(...args,v.rate1024,v.rootKey,...adsr);
+        assert.equal(accepted,1);
+      }
+    }
+    const native=execFileSync(fixture,['compiled-score'],{input:Buffer.concat([...parts,bytes])});
+    w.HEAPU8.set(bytes,events);
+    seq=w._mp2k_sequence_create(p,0,manifest.initialTempo,events,bytes.length/12);
+    assert.ok(seq);
+    const triggers=[];
+    for (let frame=0;frame<40;frame++) {
+      const count=w._mp2k_sequence_step(seq),n=w._mp2k_tracks_tick_all(p,out);
+      assert.equal(count,ticks.filter(t=>t===frame).length,'dispatch at '+frame);
+      assert.equal(w._mp2k_tracks_pcm_render(p,224,out+128,out+352),1);
+      const regs=w.HEAPU8.subarray(out,out+2*n);
+      for (let i=0;i<regs.length;i+=2) if (regs[i]===0x6d && regs[i+1]&128) triggers.push(frame);
+      const data=Buffer.from([count,w._mp2k_tracks_psg_route(p),n,...regs,...w.HEAPU8.subarray(out+128,out+576)]);
+      assert.deepEqual(data,native.subarray(pos,pos+data.length),'registers and FIFO at '+frame);
+      pos+=data.length;
+    }
+    assert.equal(pos,native.length);
+    // Release may also write the trigger bit. No phase reset at a phrase boundary.
+    for (const f of [6,14,22,27]) assert.ok(triggers.includes(f));
+    for (const f of [8,16,24]) assert.ok(!triggers.includes(f));
+    return createHash('sha256').update(native).digest('hex');
+  } finally {
+    w._mp2k_sequence_destroy(seq); w._free(out); w._free(events); w._mp2k_tracks_destroy(p);
+    for (const ptr of samples) w._free(ptr);
   }
-  assert.equal(pos,native.length);
-  // Release may also write the trigger bit. No phase reset at a phrase boundary.
-  for (const f of [6,14,22,27]) assert.ok(triggers.includes(f));
-  for (const f of [8,16,24]) assert.ok(!triggers.includes(f));
-} finally {
-  w._mp2k_sequence_destroy(seq); w._free(out); w._free(events); w._free(src); w._mp2k_tracks_destroy(p);
+
 }
+// Fingerprint of the complete prior comparison with host-authored instruments.
+const previous='3e3e8f3467b829f4b6d32cc91d89851505fab068dc855b2466387111185abffb';
+assert.equal(compare(files),previous);
+source[0]={...source[0],playbackRate:'pitched',loop:false,rootKey:48,rate:9600};
+assert.notEqual(compare(bundle(song)),previous);
 console.log('Repeat ×3 and coda matched the written score: 40 updates, Square 2 writes and 17920 FIFO bytes.');
