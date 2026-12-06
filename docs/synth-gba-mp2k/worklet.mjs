@@ -383,6 +383,8 @@ class Mp2kProcessor extends AudioWorkletProcessor {
   }
   process(_,outputs) {
     const [left,right] = outputs[0];
+    // Offline reference probes request one stereo output containing the complete mix.
+    const [apuLeft,apuRight] = outputs[1] ?? outputs[0];
     if (this.seek) this.advanceSeek();
     if (this.paused || this.seek) {left.fill(0);right.fill(0);return true;}
     const period = sampleRate * this.chip.mode.divider;
@@ -414,7 +416,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
         this.right = this.a[cursor]/128;
         this.left = this.b[cursor++]/128;
       }
-      let l=this.left,r=this.right;
+      let l=0,r=0;
       for (let n=0;n<this.psg.length;n++) {
         const channel=this.psg[n],square=channel.state;
         const pulse=channel.output.next(square,sampleRate);
@@ -423,7 +425,9 @@ class Mp2kProcessor extends AudioWorkletProcessor {
         if (square.route&16) l+=level;
         if (square.route&1) r+=level;
       }
-      left[i]=l;right[i]=r;
+      left[i]=this.left;right[i]=this.right;
+      if (outputs[1]) {apuLeft[i]=l;apuRight[i]=r;}
+      else {left[i]+=l;right[i]+=r;}
     }
     if (currentFrame >= this.nextPosition) {
       this.reportSlot();

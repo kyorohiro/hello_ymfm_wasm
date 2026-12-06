@@ -717,10 +717,10 @@ voiceSetting.onchange=()=>{
   audioNode?.port.postMessage(message);
 };
 voiceSetting.onchange();
-let audio, ready, mixGain, masterGain;
+let audio, ready, mixGain, apuGain, masterGain;
 const resetReference=setupReferencePlayer(async()=>{
   await startAudio();
-  return {context:audio,output:mixGain};
+  return {context:audio,apuGain,masterGain,referenceMix:()=>({direct:el('mix-volume').valueAsNumber/100,apu:el('apu-volume').valueAsNumber/100})};
 },updateReference,()=>captureFifos);
 function updateReference(snapshot) {
   referenceState=snapshot;
@@ -787,12 +787,13 @@ function volumeControl(name,getGain) {
   };
 }
 volumeControl('mix',()=>mixGain);
+volumeControl('apu',()=>apuGain);
 volumeControl('master',()=>masterGain);
 async function startAudio() {
   if (!audio) audio = new AudioContext();
   const resumed = audio.resume();
   if (!ready) ready = audio.audioWorklet.addModule(new URL('./worklet.mjs',import.meta.url)).then(()=>{
-    const node = new AudioWorkletNode(audio,'tetorica-mp2k',{numberOfInputs:0,outputChannelCount:[2]});
+    const node = new AudioWorkletNode(audio,'tetorica-mp2k',{numberOfInputs:0,numberOfOutputs:2,outputChannelCount:[2,2]});
     node.port.addEventListener('message',({data})=>{
       if (node!==audioNode) return;
       if (data.type==='slotState' && data.slot===monitoredSlot) showSlotDetail(data.state);
@@ -847,7 +848,11 @@ async function startAudio() {
     mixGain.gain.value=el('mix-volume').valueAsNumber/100;
     masterGain=audio.createGain();
     masterGain.gain.value=el('master-volume').valueAsNumber/100;
-    node.connect(mixGain).connect(masterGain).connect(audio.destination);
+    apuGain=audio.createGain();
+    apuGain.gain.value=el('apu-volume').valueAsNumber/100;
+    node.connect(mixGain,0).connect(masterGain);
+    node.connect(apuGain,1).connect(masterGain);
+    masterGain.connect(audio.destination);
     scope.connect(audio,[masterGain]);audio.onstatechange=drawOutput;drawOutput();
     return node;
   }).catch(error=>{ready=null; throw error;});
@@ -1313,7 +1318,7 @@ async function setupCassette() {
       pcmMaster:el('pcm-master').valueAsNumber,reverbDepth:el('reverb-depth').valueAsNumber,
       keyVelocity:el('key-velocity').valueAsNumber,keyPriority:el('key-priority').valueAsNumber,
       pitchLfo:controls.map(({speed,depth})=>({speed,depth})),
-      fretboard:{...board,piano,octave},mixVolume:el('mix-volume').valueAsNumber,masterVolume:el('master-volume').valueAsNumber,
+      fretboard:{...board,piano,octave},mixVolume:el('mix-volume').valueAsNumber,apuVolume:el('apu-volume').valueAsNumber,masterVolume:el('master-volume').valueAsNumber,
       rate:rateSetting.value,voices:voiceSetting.value,keyboard:el('key-base').value,programs,assignments,selectedTrack,followedTrack};
   };
   function apply(project) {
@@ -1323,7 +1328,7 @@ async function setupCassette() {
     for (const token of [...held.keys()]) lift(token);
     if (audioNode) audioNode.disconnect();
     if (audio) void audio.close();
-    audio=null; mixGain=null; masterGain=null; audioNode=null; ready=null; consoleChip=null;
+    audio=null; mixGain=null; apuGain=null; masterGain=null; audioNode=null; ready=null; consoleChip=null;
     selectedTrack=project.selectedTrack ?? -1;followedTrack=project.followedTrack ?? 0;
     performanceMods.fill(0);pitchTrack=undefined;
     programs=structuredClone(project.programs ?? factoryPrograms());
@@ -1363,6 +1368,7 @@ async function setupCassette() {
     refreshKeyboard();
     el('master-volume').value=project.masterVolume ?? 100;el('master-volume').oninput();
     el('mix-volume').value=project.mixVolume ?? 100;el('mix-volume').oninput();
+    el('apu-volume').value=project.apuVolume ?? project.mixVolume ?? 100;el('apu-volume').oninput();
     el('key-base').value=project.keyboard;el('key-base').onchange();
     el('allocation-result').textContent='';
     squareStates.fill(null);apuRows.forEach((_,i)=>showApuVoice(i));drawFifos();showSquareEnvelope(trackIndex());el('square-state').textContent='Idle';

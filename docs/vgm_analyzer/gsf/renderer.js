@@ -9,7 +9,7 @@ export async function openGsfRenderer(path, files, module) {
   }));
   const {rom,tags} = entries ? await assembleTwoSf(path, entries, {gsf:true}) : files;
   if (!module) {
-    const response = await fetch(new URL('./skyemu-gsf.wasm?v=sound-state-2', import.meta.url));
+    const response = await fetch(new URL('./skyemu-gsf.wasm?v=source-mix-1', import.meta.url));
     if (!response.ok) throw new Error('Could not load the GBA audio renderer.');
     module = await WebAssembly.compile(await response.arrayBuffer());
   }
@@ -31,6 +31,7 @@ export async function openGsfRenderer(path, files, module) {
   }
   return {
     totalFrames,
+    setMix(direct,apu) { core.gsf_set_mix(direct,apu); },
     skip(frames, muteMask = 0) {
       const target = Math.min(totalFrames, frame + frames);
       while (frame < target) render(Math.min(2048, target - frame), muteMask);

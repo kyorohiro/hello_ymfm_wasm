@@ -26,7 +26,7 @@ async function main() {
           // Tap the production render's two integer FIFOs before host resampling.
           body=body.toString().replace('let cursor = 0;',
             'this.port.postMessage({capture:[this.a.slice(0,count),this.b.slice(0,count)]}); let cursor = 0;').replace('if (currentFrame >= this.nextPosition)',
-              'this.port.postMessage({track1:this.chip.trackControls[0],ch1Bend:this.chip.trackControls[0].bend,overlappingThird:this.chip.slots.some(v=>v?.releasing && v.playKey===60) && this.chip.slots.some(v=>v && !v.releasing && v.playKey===64),pcmVoices:this.chip.slots.filter(v=>v && !v.releasing).map(v=>[v.sample?.wav,v.playKey,v.sample?.adsr?.release,v.velocity,v.priority,v.channel.readSample.frequency,v.id]),squarePeak:this.psg.some(ch=>ch.state) ? Math.max(...left) : 0}); if (currentFrame >= this.nextPosition)');
+              'this.port.postMessage({track1:this.chip.trackControls[0],ch1Bend:this.chip.trackControls[0].bend,overlappingThird:this.chip.slots.some(v=>v?.releasing && v.playKey===60) && this.chip.slots.some(v=>v && !v.releasing && v.playKey===64),pcmVoices:this.chip.slots.filter(v=>v && !v.releasing).map(v=>[v.sample?.wav,v.playKey,v.sample?.adsr?.release,v.velocity,v.priority,v.channel.readSample.frequency,v.id]),squarePeak:this.psg.some(ch=>ch.state) ? Math.max(...apuLeft) : 0}); if (currentFrame >= this.nextPosition)');
         }
         res.setHeader('Content-Type',file.endsWith('.html')?'text/html':
           file.endsWith('.css')?'text/css':file.endsWith('.webp')?'image/webp':file.endsWith('.wasm')?'application/wasm':'application/javascript');
@@ -102,7 +102,7 @@ async function main() {
       await page.reload();
     }
     const tab=async name=>{
-      if (['pcm','psg','adsr','lfo','group'].includes(name)) {
+      if (['pcm','psg','adsr','lfo','group','sequencer'].includes(name)) {
         await page.locator('#top-tabs [data-panel=mp2k]').click();
         await page.locator('#mp2k-tabs [data-panel='+name+']').click();
       } else await page.locator('button[data-panel='+name+']:visible').click();
@@ -240,11 +240,12 @@ async function main() {
       await page.locator('#master-volume').fill('480');
       await tab('mixer');
       await page.locator('#mix-volume').fill('50');
+      await page.locator('#apu-volume').fill('200');
       await page.evaluate(async()=>{const chip=await useSoundChip('mp2k');chip.noteOn(CH1,60);});
-      await page.waitForFunction(()=>window.testGains.length===2 &&
-        Math.abs(window.testGains[1].gain.value-4.8)<0.001 && window.testGains[0].gain.value===0.5);
+      await page.waitForFunction(()=>window.testGains.length===3 &&
+        Math.abs(window.testGains[1].gain.value-4.8)<0.001 && window.testGains[0].gain.value===0.5 && window.testGains[2].gain.value===2);
       await page.locator('#master-volume').fill('0');
-      await page.waitForFunction(()=>window.testGains[1].gain.value<0.001 && window.testGains[0].gain.value===0.5);
+      await page.waitForFunction(()=>window.testGains[1].gain.value<0.001 && window.testGains[0].gain.value===0.5 && window.testGains[2].gain.value===2);
       assert.deepEqual(errors,[]);
       console.log('Master below workspace switches preserves tab bounds in both modes and controls independent live output gain.');
       return;
@@ -972,7 +973,7 @@ return "Rest completed at update "+endFrame;`);
     await page.locator('#code').fill(bassSource);
     await tab('keyboard');
     console.log('Auto apply, separate script and preset drafts, discard, reload and manual save pass.');
-    assert.deepEqual(await page.locator('#top-tabs button').allTextContents(),['MP2K','Sequencer','GBA Direct Sound','DMG APU','Mixer','Setting']);
+    assert.deepEqual(await page.locator('#top-tabs button').allTextContents(),['MP2K','GBA Direct Sound','DMG APU','Mixer','Setting']);
     assert.deepEqual(await page.locator('#bottom-tabs button').allTextContents(),['Keyboard','Code']);
     await tab('dmgapu');
     assert.ok(await page.locator('#dmgapu-panel').isVisible());
@@ -1309,7 +1310,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     assert.equal(await page.locator('#code-panel h2').count(),0);
     const runBox=await page.locator('#run').boundingBox(),editorBox=await editor.boundingBox();
     assert.ok(runBox.height===24 && runBox.y+runBox.height<=editorBox.y);
-    assert.deepEqual(await page.locator('#top-tabs button').allTextContents(),['Code','MP2K','Sequencer','GBA Direct Sound','DMG APU','Mixer','Setting','Keyboard']);
+    assert.deepEqual(await page.locator('#top-tabs button').allTextContents(),['Code','MP2K','GBA Direct Sound','DMG APU','Mixer','Setting','Keyboard']);
     await tab('direct');
     assert.ok(await page.locator('#direct-panel').isVisible());
     assert.ok(await page.locator('#track-panel').isHidden());

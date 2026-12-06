@@ -16,19 +16,20 @@ export function setupWorkspace(chooseTrack,onPanel) {
     el('synth-mode').setAttribute('aria-pressed',!codeMode);
     el('code-mode').setAttribute('aria-pressed',codeMode);
     const editing=codeMode ? single : editor;
-    el('track-panel').hidden=['sequencer','direct','dmgapu','setting','mixer','code'].includes(editing);
-    el('synth-preset-field').hidden=editing!=='mp2k';
-    const children=['pcm','psg','adsr','lfo','group'];
+    const score=editing==='mp2k' && instrument==='sequencer';
+    el('track-panel').hidden=score || ['direct','dmgapu','setting','mixer','code'].includes(editing);
+    el('synth-preset-field').hidden=score || editing!=='mp2k';
+    const children=['pcm','psg','adsr','lfo','group','sequencer'];
     el('mp2k-tabs').hidden=editing!=='mp2k';
     tabBar(el('mp2k-tabs'),children,instrument,id=>instrument=id);
     for (const id of children) el(id+'-panel').hidden=editing!=='mp2k' || id!==instrument;
-    for (const id of ['sequencer','dmgapu','direct','mixer','setting','keyboard','code']) {
+    for (const id of ['dmgapu','direct','mixer','setting','keyboard','code']) {
       el(id+'-panel').hidden=id!==editing && (codeMode || id!==performance);
     }
     el('bottom-tabs').hidden=codeMode;
-    if (codeMode) tabBar(el('top-tabs'),['code','mp2k','sequencer','direct','dmgapu','mixer','setting','keyboard'],single,id=>single=id);
+    if (codeMode) tabBar(el('top-tabs'),['code','mp2k','direct','dmgapu','mixer','setting','keyboard'],single,id=>single=id);
     else {
-      tabBar(el('top-tabs'),['mp2k','sequencer','direct','dmgapu','mixer','setting'],editor,id=>editor=id);
+      tabBar(el('top-tabs'),['mp2k','direct','dmgapu','mixer','setting'],editor,id=>editor=id);
       tabBar(el('bottom-tabs'),['keyboard','code'],performance,id=>performance=id);
     }
     onPanel(editing);

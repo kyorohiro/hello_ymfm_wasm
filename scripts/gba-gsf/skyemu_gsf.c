@@ -17,6 +17,8 @@ static struct tm rtc = {.tm_year=100,.tm_mday=1};
 // Mask the final six channel contributions while timers, FIFO and DMA keep running.
 #include "sb_types.h"
 static unsigned gsf_mute_mask;
+static float direct_gain = 1, apu_gain = 1;
+void gsf_set_mix(float direct, float apu) { direct_gain = direct; apu_gain = apu; }
 // gba_tick can queue samples beyond this render call. Keep routed voice
 // amplitudes beside the PCM until both are consumed at the same ring position.
 static float voice_samples[SB_AUDIO_RING_BUFFER_SIZE / 2][12];

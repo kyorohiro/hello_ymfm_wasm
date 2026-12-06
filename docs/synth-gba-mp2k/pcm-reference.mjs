@@ -47,7 +47,7 @@ export function setupReferencePlayer(getAudio,onSnapshot,wantsFifos) {
           const buffer=host.context.createBuffer(2,left.length,gb?host.context.sampleRate:48000);
           buffer.copyToChannel(left,0);buffer.copyToChannel(right,1);
           const source=host.context.createBufferSource();
-          source.buffer=buffer;source.connect(host.output);sources.add(source);
+          source.buffer=buffer;source.connect(gb ? host.apuGain : host.masterGain);sources.add(source);
           if (next<=host.context.currentTime) next=host.context.currentTime+.12;
           const {registers,levels,waves,mp2k}=data.value;
           source.onended=()=>{
@@ -59,7 +59,7 @@ export function setupReferencePlayer(getAudio,onSnapshot,wantsFifos) {
           if (phase!=='Playing') show('Playing');
         }
         if (ended && !sources.size) {stop();show('Ended');return;}
-        if (!ended) timer=setTimeout(()=>thread.postMessage({id:2,method:'render',muteMask:0,captureRegisters:true,captureWaves:wantsFifos()}),
+        if (!ended) timer=setTimeout(()=>thread.postMessage({id:2,method:'render',muteMask:0,mix:host.referenceMix(),captureRegisters:true,captureWaves:wantsFifos()}),
           Math.max(0,(next-host.context.currentTime-.32)*1000));
       };
       thread.postMessage(gb?{method:'open',file,sampleRate:host.context.sampleRate}:{id:1,method:'open',path:tracks.value,files:files.filter(f=>/\.(?:gsf|minigsf|gsflib)$/i.test(f.name)).map(file=>({file,path:file.name}))});

@@ -25,6 +25,7 @@ test('a ROM-boot driver can start a 440 Hz tone from its VBlank interrupt', asyn
   const module = await WebAssembly.compile(await readFile(wasm));
   const renderer = await openGsfRenderer('',{rom,tags:new Map()},module);
   renderer.skip(4800);
+  renderer.setMix(0,1); // A PSG-only cartridge must still sound with Direct Sound muted.
   let rising = 0, previous = 0;
   for (let block = 0; block < 12; ++block) {
     for (const sample of renderer.process().left) {
@@ -32,6 +33,9 @@ test('a ROM-boot driver can start a 440 Hz tone from its VBlank interrupt', asyn
       previous = sample;
     }
   }
+  renderer.setMix(1,0);
+  renderer.skip(16384); // Drain queued samples and the output filter tail.
+  assert.ok(renderer.process().left.every(sample=>Math.abs(sample)<0.001));
   const hz = rising * 48000 / (12*2048);
   assert.ok(Math.abs(hz - 440) < 3, 'Expected 440 Hz, measured ' + hz);
 });

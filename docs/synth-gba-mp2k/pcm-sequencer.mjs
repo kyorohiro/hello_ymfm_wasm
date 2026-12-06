@@ -32,6 +32,10 @@ export function setupSequencer(files,play,pause,stop) {
     names.set(song,name);
     return song;
   }
+  function showSequencer() {
+    document.querySelector('#top-tabs [data-panel="mp2k"]').click();
+    document.querySelector('#mp2k-tabs [data-panel="sequencer"]').click();
+  }
   function open(name,user=false) {
     select.value=name;
     for (const button of el('song-files').children) button.setAttribute('aria-pressed',button.textContent===name);
@@ -50,7 +54,7 @@ export function setupSequencer(files,play,pause,stop) {
       const button=document.createElement('button');
       button.textContent=name;button.dataset.path=':song:'+name;
       button.toggleAttribute('data-dirty',files.songText(name)!==saved);
-      button.onclick=()=>{open(name,true);document.querySelector('#top-tabs [data-panel="sequencer"]').click();};
+      button.onclick=()=>{open(name,true);showSequencer();};
       tree.append(button);
     }
     open(files.selectedSong());
@@ -73,7 +77,7 @@ export function setupSequencer(files,play,pause,stop) {
     files.createSong(name,firstScore);
     refresh(false);
     open(name,true);
-    document.querySelector('#top-tabs [data-panel="sequencer"]').click();
+    showSequencer();
   };
   el('score-play').onclick=async()=>{
     if (starting) return;

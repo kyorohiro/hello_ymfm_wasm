@@ -37,7 +37,7 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
         !Number.isInteger(f.stringWindowIndex) || f.stringWindowIndex<0 || f.stringWindowIndex>(f.instrument==='guitar'?2:0) ||
         !Number.isInteger(f.octave) || f.octave< -2 || f.octave>2 || typeof f.piano!=='boolean'))
       throw Error('Invalid fretboard settings');
-    for (const field of ['mixVolume','masterVolume']) {
+    for (const field of ['mixVolume','apuVolume','masterVolume']) {
       const value=session[field];
       if (value!==undefined && (!Number.isInteger(value) || value<0 || value>480)) throw Error('Invalid '+field);
     }
