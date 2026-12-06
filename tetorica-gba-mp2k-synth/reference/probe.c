@@ -14,7 +14,7 @@ static int trace_slots, trace_players, trace_pcm_owners, trace_groups;
 static unsigned info_offset=0x54a0, track_offset=8;
 static unsigned note_priorities[32], note_count;
 static int allocation_tail;
-static int live_reverb, live_master, shared_reverb;
+static int live_reverb, live_master, shared_master, shared_reverb;
 static unsigned track_priorities[3];
 static unsigned note_echo[4];
 static int trace_note_echo;
@@ -242,11 +242,12 @@ static void observe_voice(uint64_t clock) {
         // Change one shared driver field after completed mixer updates.
         static uint64_t start;
         static unsigned edits;
-        if (!start && (live_master ? ch[9] == 37 : ch[9] == 255 && info[5] == (shared_reverb==2 ? 0 : 64))) start = clock;
+        if (!start && (live_master ? ch[9] == (shared_master ? 255 : 37) : ch[9] == 255 && info[5] == (shared_reverb==2 ? 0 : 64))) start = clock;
         if (!start) return;
         static const unsigned after_frame[] = {6, 7, 12};
         static const unsigned after_release[] = {12, 13, 18};
-        const unsigned *schedule=shared_reverb ? after_release : after_frame;
+        static const unsigned master_updates[] = {1, 8, 17};
+        const unsigned *schedule=shared_master ? master_updates : shared_reverb ? after_release : after_frame;
         static const uint8_t depths[] = {0, 127, 32};
         if (edits < 3 && clock >= start + schedule[edits] * 280896u) {
             static const uint8_t masters[] = {0, 7, 15};
@@ -414,7 +415,8 @@ int main(int argc, char **argv) {
         if (!trace_players && sscanf(argv[3],"%u,%u",&track_priorities[0],&track_priorities[1])!=2) return 1;
         trace_slots=1;
     } else if (argc != 2 && argc != 3) return 1;
-    live_master = argc == 3 && strcmp(argv[2], "live-master") == 0;
+    shared_master = argc==3 && strcmp(argv[2],"shared-master")==0;
+    live_master = shared_master || (argc == 3 && strcmp(argv[2], "live-master") == 0);
     if (argc==3 && strcmp(argv[2],"shared-reverb-live")==0) shared_reverb=1;
     if (argc==3 && strcmp(argv[2],"shared-reverb-late")==0) shared_reverb=2;
     live_reverb = shared_reverb || (argc == 3 && strcmp(argv[2], "live-reverb") == 0);
