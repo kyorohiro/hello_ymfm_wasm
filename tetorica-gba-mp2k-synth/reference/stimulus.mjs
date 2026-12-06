@@ -51,6 +51,24 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
       0x84,0xcf,67,127,0x87,0xce,67,0x81,0xcf,72,127,0x84,0xce,72,0x88,0xb1],source.length+384);
     return rom;
   }
+  if (['kit-native-older','kit-native-newer','kit-native-neighbor'].includes(mode)) {
+    const base=source.length, rom=new Uint8Array(base+1300);
+    rom.set(stimulus(source,hash,voices,'kit-62-67'));
+    const view=new DataView(rom.buffer), child=key=>base+384+12*key;
+    rom[child(60)+1]=67;
+    rom.copyWithin(child(63),child(62),child(62)+12);
+    rom[child(63)+1]=72;
+    rom.copyWithin(base+1220,base+96,base+120);
+    for (let i=0;i<8;i++) rom[base+1236+i]=-rom[base+112+i];
+    view.setUint32(child(63)+4,0x08000000+base+1220,true);
+    const first=mode==='kit-native-older'?60:62;
+    const notes=mode==='kit-native-neighbor' ? [0xcf,63,127,0x84,0xce,63] :
+      [0xcf,60,127,0x84,0xcf,62,127,0x84,0xce,first,0x84,0xce,first===60?62:60,
+       0x84,0xcf,63,127,0x84,0xce,63];
+    rom.set([0xbd,0,0xbe,127,0xbf,64,...notes,0xb0,0xb1],base+1250);
+    view.setUint32(base+8,0x08000000+base+1250,true);
+    return rom;
+  }
   const tuning=/^transpose-(low|wave|drum|fixed|root)(-regs)?$/.exec(mode);
   if (tuning) {
     // Reuse our split and drum fixtures; append a new track after their sample data.
