@@ -51,6 +51,17 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
       0x84,0xcf,67,127,0x87,0xce,67,0x81,0xcf,72,127,0x84,0xce,72,0x88,0xb1],source.length+384);
     return rom;
   }
+  if (/^shared-reverb-(dry|wet|live|late)$/.test(mode)) {
+    if (hash!==titleHash) throw Error('Unsupported shared reverb reference image');
+    const rom=twoPlayers(source,'players-bg-first-pcm-groups-spare-8'),base=source.length;
+    const depth=mode.endsWith('late') || mode.endsWith('dry') ? 0 : 64;
+    rom[base+3]=rom[base+19]=128+depth;
+    // Stop the dry envelopes immediately so the post-release signal is only reverb.
+    rom[base+43]=rom[base+55]=0;
+    rom.set([0xbd,0,0xbe,100,0xbf,20,0xcf,48,127,0x8a,0xce,48,0xb0,0xb1],base+96);
+    rom.set([0xbd,0,0xbe,90,0xbf,109,0x84,0xcf,72,127,0x84,0xce,72,0xb0,0xb1],base+160);
+    return rom;
+  }
   if (/^native-note-echo-\d+-\d+-\d+-\d+$/.test(mode)) {
     const rom=stimulus(source,hash,voices,'kit-native-older');
     // Allow two sequence ticks for the probe to set the first track values.

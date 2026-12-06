@@ -47,3 +47,4 @@
 !/reference/capture-native-psg-kit.mjs
 !/reference/capture-pcm-slots.mjs
 !/reference/capture-native-note-echo.mjs
+!/reference/capture-native-shared-reverb.mjs
