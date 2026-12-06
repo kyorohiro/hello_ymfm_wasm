@@ -41,6 +41,27 @@ function echoSettings(mode) {
   return {depth,pan,amplitude,offset};
 }
 export function stimulus(source, hash, voices, mode = 'fixed') {
+  const clocks=/^player-clocks-(bg|fx|both)$/.exec(mode);
+  if (clocks) {
+    if (hash!==titleHash) throw Error('Unsupported player clock reference image');
+    const base=source.length, template=twoPlayers(source,'players-bg-first-groups-mixed-2-8');
+    const rom=new Uint8Array(template.length+257);
+    rom.set(template);
+    const view=new DataView(rom.buffer);
+    view.setUint32(base+36,0x08000000+template.length-16,true);
+    rom[template.length-13]=64;
+    view.setUint32(template.length-12,13379*1024,true);
+    view.setUint32(template.length-4,256,true);
+    for (let i=0;i<256;i++) rom[template.length+i]=i-128;
+    rom.set([2,0,0,0,0,0,8,0],base+48); // Square duty 2, immediate release.
+    const bass=[0xbb,75,0xbd,0,0xbe,127,0xbf,40,0xcf,48,100,
+      0x84,0xbb,45,0x84,0xbb,75,0x84,0xce,48,0xb0,0xb1];
+    const effect=[0xbb,75,0xbd,0,0xbe,127,0xbf,127,0x86,0xcf,72,127,
+      0x84,0xce,72,0x84,0xcf,67,127,0x83,0xce,67,0xb0,0xb1];
+    rom.set(clocks[1]==='fx'?[0xb1]:bass,base+96);
+    rom.set(clocks[1]==='bg'?[0xb1]:effect,base+160);
+    return rom;
+  }
   const tempoDuet=/^tempo-duet-(steady|slower|faster)(-square)?$/.exec(mode);
   if (tempoDuet) {
     if (hash!==titleHash) throw Error('Unsupported tempo duet reference image');

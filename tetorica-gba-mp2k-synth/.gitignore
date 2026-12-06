@@ -49,3 +49,4 @@
 !/reference/capture-native-note-echo.mjs
 !/reference/capture-native-shared-reverb.mjs
 !/reference/capture-native-tempo-duet.mjs
+!/reference/capture-native-player-clocks.mjs
