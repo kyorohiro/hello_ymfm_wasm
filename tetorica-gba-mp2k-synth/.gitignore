@@ -52,3 +52,4 @@
 !/reference/capture-native-player-clocks.mjs
 !/reference/native-sequence-trace.mjs
 !/reference/capture-native-voice-order.mjs
+!/reference/capture-native-sequence-mix.mjs

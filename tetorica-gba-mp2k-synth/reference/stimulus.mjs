@@ -41,6 +41,16 @@ function echoSettings(mode) {
   return {depth,pan,amplitude,offset};
 }
 export function stimulus(source, hash, voices, mode = 'fixed') {
+  const trackMix=/^sequence-mix-(control|pan|volume|both)$/.exec(mode);
+  if (trackMix) {
+    const rom=stimulus(source,hash,voices,'player-clocks-bg');
+    const pan=['pan','both'].includes(trackMix[1])?[0xbf,127]:[];
+    const volume=['volume','both'].includes(trackMix[1])?[0xbe,32]:[];
+    rom.set([0xbb,75,0xbd,0,0xbe,127,0xbf,0,0xcf,48,100,
+      0x84,0xbd,1,0xcf,72,127,0x82,...pan,0x82,0xce,48,
+      0x82,...volume,0x86,0xce,72,0xb0,0xb1],source.length+96);
+    return rom;
+  }
   const voiceOrder=/^voice-order-(before|after)$/.exec(mode);
   if (voiceOrder) {
     const rom=stimulus(source,hash,voices,'player-clocks-bg');
