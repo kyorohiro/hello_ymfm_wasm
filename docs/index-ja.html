@@ -276,7 +276,7 @@
         Tetoricaは、JavaScriptでメガドライブやゲームボーイなどのレトロゲームサウンドをライブコーディングするツールです。
       </p>
 
-      <h2>プロジェクトの目標</h2>
+      <h2 id="goals">プロジェクトの目標</h2>
 
       <p>このリポジトリーには4つの目標があります。</p>
 
@@ -347,7 +347,22 @@ npx tetorica-vgm analyze song.vgz --json</code></pre>
         </article>
       </div>
 
-      <h2>Tetoricaのツール（実験的）</h2>
+      <h2 id="native-soundchip-sources">C++／WASMの音源ソース</h2>
+
+      <div class="grid" aria-labelledby="native-soundchip-sources">
+        <article class="card package-card">
+          <p class="package-kind">組み込み用音源ソース &middot; C/C++ / WebAssembly</p>
+          <strong>tetorica-soundchip-native</strong>
+          <p>C/C++の音源コア、ネイティブ用アダプター、WebAssemblyのビルド手順をまとめています。アプリに組み込む際に、各コンポーネントのライセンス、出典、変更点をコードと一緒に確認できます。</p>
+          <p>単体のネイティブビルドはYM2612（ymfm）に対応します。他のチップのアダプターも参照用に収録し、ビルド条件とバックエンドの違いを説明しています。</p>
+          <div class="package-links">
+            <a href="https://github.com/kyorohiro/tetorica-soundchip-native">ソースリポジトリー &rarr;</a>
+            <a href="https://github.com/kyorohiro/tetorica-soundchip-native/blob/main/README.md">ビルドと組み込みガイド &rarr;</a>
+          </div>
+        </article>
+      </div>
+
+      <h2 id="tools">Tetoricaのツール（実験的）</h2>
 
       <div class="grid">
         <div class="card card-synth card-with-icon card-featured">
@@ -390,19 +405,70 @@ npx tetorica-vgm analyze song.vgz --json</code></pre>
       </div>
 
       <div class="grid">
-        <a class="card card-synth card-with-icon" href="./synth-cps2/index.html">
-          <img class="card-icon" src="./tetorica_cps2_synth.webp" width="192" height="192" alt="" decoding="async">
-          <div class="card-content"><strong>Tetorica CPS2 Synth</strong>
-            <p>QSound の PCM を鍵盤で演奏できます。ADPCM 3声のデモや PCM エコーを聴き比べ、演奏を VGM に書き出せます。</p>
+        <a class="card card-synth card-with-icon" href="./synth-fm2608/index.html">
+          <img class="card-icon" src="./tetorica_fm2608_synth.webp" width="192" height="192" alt="" decoding="async">
+          <div class="card-content">
+            <strong>Tetorica FM2608 Synth</strong>
+            <p>PC-98のYM2608（OPNA）で、FM 6声、SSGのトーン・ノイズとハードウェアエンベロープ、6種類のリズム音、ADPCM-Bを試せます。鍵盤で演奏し、JavaScriptで編集した音色やプロジェクトを保存できます。</p>
           </div>
         </a>
       </div>
 
       <div class="grid">
-        <a class="card card-synth" href="./synth-spu/index.html">
-          <strong>Tetorica SPU Synth</strong>
-          <p>PlayStation 1 SPU synthesizer / emulator。PCM波形、ADSR、SPUリバーブを編集し、
-            ギター式のキーボードでその場で音作りできます。</p>
+        <a class="card card-synth card-with-icon" href="./synth-fm21290/index.html">
+          <img class="card-icon" src="./tetorica_fm21290_synth.webp" width="192" height="192" alt="" loading="lazy" decoding="async">
+          <div class="card-content">
+            <strong>Tetorica FM21290 Synth</strong>
+            <p>Yamaha DX7の音作りをブラウザーで学び、JavaScriptでライブコーディングできるFMシンセです。</p>
+            <p>DX7では、エンベロープを作るYM21290（EGS）とオペレーターを担うYM21280（OPS）を組み合わせ、16声それぞれの6オペレーターを32種類のアルゴリズムで接続します。</p>
+            <p>DX7のSysEx音色を読み込んでJavaScriptで演奏し、鍵盤を押したままレジスターを書き換えて音の変化を聴けます。</p>
+          </div>
+        </a>
+      </div>
+
+      <div class="grid">
+        <a class="card card-synth card-with-icon" href="./synth-cps1/index.html">
+          <img class="card-icon" src="./tetorica_cps1_synth.webp" width="192" height="192" alt="" decoding="async">
+          <div class="card-content"><strong>Tetorica CPS1 Synth</strong>
+            <p>YM2151のFM音色を編集し、MSM6295のADPCMサンプルを鳴らせます。どちらのチップもJavaScriptから操作できます。</p>
+          </div>
+        </a>
+      </div>
+
+      <div class="grid">
+        <a class="card card-synth card-with-icon" href="./synth-cps2/index.html">
+          <img class="card-icon" src="./tetorica_cps2_synth.webp" width="192" height="192" alt="" decoding="async">
+          <div class="card-content"><strong>Tetorica CPS2 Synth</strong>
+            <p>QSound の PCM を鍵盤で演奏できます。ADPCMの3声を聴き、同じ音をエコーあり・なしで比較できます。デモはVGMとしてダウンロードできます。</p>
+          </div>
+        </a>
+      </div>
+
+      <div class="grid">
+        <a class="card card-synth card-with-icon" href="./synth-fm2610/index.html">
+          <img class="card-icon" src="./tetorica_fm2610_synth.webp" width="192" height="192" alt="" decoding="async">
+          <div class="card-content">
+            <strong>Tetorica FM2610 Synth</strong>
+            <p>ネオジオのYM2610と、FM 6声のYM2610Bを演奏できます。4オペレーターのFM音色を編集し、SSGやADPCMサンプルを鳴らしたり、JavaScriptからチップを操作したりできます。</p>
+          </div>
+        </a>
+      </div>
+
+      <div class="grid">
+        <a class="card card-synth card-with-icon" href="./synth-scsp/index.html">
+          <img class="card-icon" src="./tetorica-spu-1254.webp" width="192" height="192" alt="" decoding="async">
+          <div class="card-content"><strong>Tetorica SCSP Synth</strong>
+          <p>セガサターンのPCM音源です。波形を描くか音声を読み込み、エンベロープを調整して和音を演奏し、PCMプリセットを保存できます。</p></div>
+        </a>
+      </div>
+
+      <div class="grid">
+        <a class="card card-synth card-with-icon" href="./synth-spu/index.html">
+          <img class="card-icon" src="./tetorica_spu_synth.webp" width="192" height="192" alt="" decoding="async">
+          <div class="card-content">
+            <strong>Tetorica SPU Synth</strong>
+            <p>PlayStationのSPUでPCM波形を描き、ADSRとリバーブを設定して、ギター式のキーボードで演奏できます。</p>
+          </div>
         </a>
       </div>
 
@@ -422,8 +488,8 @@ npx tetorica-vgm analyze song.vgz --json</code></pre>
           <img class="card-icon" src="./tetorica_2a03_synth.webp" width="192" height="192" alt="" decoding="async">
           <div class="card-content">
             <strong>Tetorica 2A03 Synth</strong>
-            <p>Pulse・Triangle・Noise・DMC・FDSを鍵盤で試奏。実機EnvelopeとPulse／Triangle／Noiseのcounter gate・内部状態表示、DMC目標波形の描画・bit編集・DAC可視化、FDS波形・変調table編集、VGM／VGZ音色・サンプル抽出から、
-              プリセットやJavaScriptとして音色を持ち帰れます。英語UIです。</p>
+            <p>Pulse・Triangle・Noise・DMC・FDSを鍵盤で試奏。実機EnvelopeとPulse／Triangle／Noiseのcounter gate・内部状態表示、DMC目標波形の描画・bit編集・DACプレビュー・Undo／Redo、FDS波形・変調table編集、VGM／VGZ音色・サンプル抽出から、
+              プリセット保存、DPCMの書き出し、JavaScriptのコピーができます。英語UIです。</p>
           </div>
         </a>
       </div>
@@ -434,6 +500,88 @@ npx tetorica-vgm analyze song.vgz --json</code></pre>
           <div class="card-content">
             <strong>Tetorica HuC6280 Synth</strong>
             <p>PC Engineの波形メモリーPSG、Noise、LFOペアを鍵盤で試奏。波形描画、音声の5bit DDA PCM再生、VGM／VGZのWave／Noise／LFO／DACストリーム・直接DAC PCM抽出に対応。音を保存して再利用できます。英語UIです。</p>
+          </div>
+        </a>
+      </div>
+
+      <div class="grid"><a class="card card-synth card-with-icon" href="./synth-smsgear/index.html"><img class="card-icon" src="./tetorica_smsgear_synth.webp" width="192" height="192" alt="" decoding="async"><div class="card-content"><strong>Tetorica SMSGEAR Synth</strong><p>Master System／Game GearのPSGのトーン3声、Noise、左右出力、YM2413 FM／Rhythmを操作。Keyboard、JavaScript、Files、VGMの模範演奏を使えます。</p></div></a></div>
+
+      <div class="grid">
+        <a class="card card-synth card-with-icon" href="./synth-aswan/index.html">
+          <img class="card-icon" src="./tetorica_aswan_synth.webp" width="192" height="192" alt="" decoding="async">
+          <div class="card-content">
+            <strong>Tetorica ASWAN Synth</strong>
+            <p>ワンダースワンの4ビット波形を描き、CH3のハードウェアスイープ、CH4のノイズ、CH2のVoice PCMを試せます。鍵盤とJavaScriptで同じ音源を操作し、VGMから曲や音色を読み込んで、プリセットとコードを保存できます。</p>
+          </div>
+        </a>
+      </div>
+
+      <div class="grid">
+        <a class="card card-synth card-with-icon" href="./synth-gba-mp2k/index.html">
+          <img class="card-icon" src="./synth-gba-mp2k/icon.webp" width="192" height="192" alt="" loading="lazy" decoding="async">
+          <div class="card-content">
+            <strong>Tetorica GBA MP2K Synth</strong>
+            <p>鍵盤やJavaScriptで8声のPCM音源を演奏できます。複数の鍵盤を押したり離したりしながら、MP2Kがどの発音枠を割り当てるかを確認できます。</p>
+          </div>
+        </a>
+      </div>
+
+      <div class="grid">
+        <a class="card card-synth card-with-icon" href="./synth-nitro-ds/index.html">
+          <img class="card-icon" src="./tetorica_nitro_ds_synth.webp" width="192" height="192" alt="" decoding="async">
+          <div class="card-content">
+            <strong>Tetorica Nitro DS Synth</strong>
+            <p>ニンテンドーDSのPCM、IMA-ADPCM、パルス波、ノイズを鍵盤やJavaScriptで演奏できます。WAVサンプルを読み込んでループ位置を編集し、FilesとCassetteで音色やプロジェクトを保存できます。</p>
+          </div>
+        </a>
+      </div>
+
+      <div class="grid">
+        <a class="card card-synth card-with-icon" href="./synth-ngp/index.html">
+          <img class="card-icon" src="./tetorica_ngp_t6w28_synth.webp" width="192" height="192" alt="" loading="lazy" decoding="async">
+          <div class="card-content">
+            <strong>Tetorica NGP T6W28 Synth</strong>
+            <p>ネオジオポケットのT6W28で矩形波3声と独立して音程を設定できるノイズ1声を演奏し、左右それぞれの音量でステレオ定位を調整できます。</p>
+          </div>
+        </a>
+      </div>
+
+      <div class="grid">
+        <a class="card card-synth card-with-icon" href="./synth-mea8000/index.html">
+          <img class="card-icon" src="./tetorica_mea8000_synth.webp" width="192" height="192" alt="" loading="lazy" decoding="async">
+          <div class="card-content">
+            <strong>Tetorica MEA8000 Synth</strong>
+            <p>鍵盤を押したまま母音パッドをドラッグして声を変えられます。音声フレームを編集してノイズが子音になる様子を聴き、自分のプリセットを保存できます。</p>
+          </div>
+        </a>
+      </div>
+
+      <div class="grid">
+        <a class="card card-synth card-with-icon" href="./synth-lcd-buzzer/index.html">
+          <img class="card-icon" src="./tetorica_sm5xx_synth.webp" width="192" height="192" alt="" loading="lazy" decoding="async">
+          <div class="card-content">
+            <strong>Tetorica SM5xx Synth</strong>
+            <p>SM510のブザーを鳴らし、SM511のメロディーROMを編集できます。鍵盤やJavaScriptで演奏し、波形とスペクトラムで音を確認できます。</p>
+          </div>
+        </a>
+      </div>
+
+      <div class="grid">
+        <a class="card card-synth card-with-icon" href="./synth-vsu/index.html">
+          <img class="card-icon" src="./tetorica_vsu_synth.webp" width="192" height="192" alt="" loading="lazy" decoding="async">
+          <div class="card-content">
+            <strong>Tetorica VSU Synth</strong>
+            <p>バーチャルボーイのVirtual Sound Unitで32サンプルの波形を描き、波形メモリー5声とノイズ1声を鳴らせます。鍵盤やJavaScriptで演奏し、各声の左右の音量を調整できます。</p>
+          </div>
+        </a>
+      </div>
+
+      <div class="grid">
+        <a class="card card-synth card-with-icon" href="./synth-ym2149-st/index.html">
+          <img class="card-icon" src="./tetorica_ym2149_st_synth.webp" width="192" height="192" alt="" decoding="async">
+          <div class="card-content">
+            <strong>Tetorica YM2149 ST Synth</strong>
+            <p>Atari STの2 MHz動作のYM2149を演奏できます。トーン3声でノイズとハードウェアエンベロープを共有します。鍵盤やJavaScriptで音を作り、FilesとCassetteでプリセットやプロジェクトを保存できます。YM／SNDHの参照再生は予定機能です。</p>
           </div>
         </a>
       </div>
@@ -479,7 +627,7 @@ npx tetorica-vgm analyze song.vgz --json</code></pre>
         </div>
       </div>
 
-      <h2>入門</h2>
+      <h2 id="introduction">入門</h2>
 
       <div class="grid">
         <a class="card card-introduction" href="./introductions/index-ja.html">
@@ -544,7 +692,7 @@ npx tetorica-vgm analyze song.vgz --json</code></pre>
 
     </section>
     <section class="panel">
-      <h2>Webアプリやゲームに音源チップを組み込む</h2>
+      <h2 id="integration">Webアプリやゲームに音源チップを組み込む</h2>
       <p>
         小さな実行例を通じて、tetorica-fm2612 npmパッケージの使い方を学べます。チップの直接操作、AudioWorklet出力、FX付きMegaSynth、イベントの記録とループ、Playgroundの組み込み、VGM再生、TFI / VGI音色を試せます。
       </p>
@@ -556,7 +704,7 @@ npx tetorica-vgm analyze song.vgz --json</code></pre>
       </div>
     </section>
     <section class="panel">
-      <h2>参考資料</h2>
+      <h2 id="references">参考資料</h2>
       <p>
         <a href="https://github.com/aaronsgiles/ymfm">ymfm</a>,
         <a href="https://github.com/h1romas4/libymfm.wasm">libymfm.wasm</a>,
@@ -576,8 +724,6 @@ npx tetorica-vgm analyze song.vgz --json</code></pre>
       </p>
     </section>
 
-<section><h2>SMSGEAR Synth</h2>      <div class="grid"><a class="card card-synth card-with-icon" href="./synth-smsgear/index.html"><img class="card-icon" src="./tetorica_smsgear_synth.webp" width="192" height="192" alt="" decoding="async"><div class="card-content"><strong>Tetorica SMSGEAR Synth</strong><p>Master System／Game GearのPSGを主役に、Noise、左右出力、YM2413 FM／Rhythmを操作。Keyboard、JavaScript、Files、VGMの模範演奏を使えます。</p></div></a></div>
-</section>
   </main>
 </body>
 

@@ -67,6 +67,18 @@
         <h1>Tetorica Playground — AI向けガイド</h1><nav class="language-nav" aria-label="Language"><a href="./for-ai.html" lang="en" hreflang="en">English</a> | <a href="./for-ai_ja.html" lang="ja" hreflang="ja" aria-current="page">日本語</a></nav>
         <p>Tetoricaのブラウザー版Playground用のJavaScriptを生成するときは、以下の型定義と動作するサンプルを参照してください。</p>
 
+        <h2>プロジェクト案内</h2>
+        <ul>
+          <li><a href="./index-ja.html#goals">プロジェクトの目標</a></li>
+          <li><a href="./index-ja.html#npm-packages">npmパッケージとCLI</a></li>
+          <li><a href="./index-ja.html#native-soundchip-sources">C++／WASMの音源ソース</a></li>
+          <li><a href="./index-ja.html#tools">Synth・Playground・VGM Analyzerの一覧</a></li>
+          <li><a href="./index-ja.html#introduction">音源別の入門と実行例</a></li>
+          <li><a href="./index-ja.html#integration">アプリへの組み込み</a></li>
+          <li><a href="./index-ja.html#references">参考資料</a></li>
+          <li><a href="./llms.txt">AI向け索引（型定義・API・サンプル）</a></li>
+        </ul>
+
         <h2>型定義</h2>
         <ul>
           <li><a href="./playground/tetorica-playground-globals.d.ts">Playground共通API</a></li>
@@ -76,9 +88,16 @@
           <li><a href="./playground/tetorica-playground-ym2203.d.ts">YM2203 / PC-98用</a></li>
           <li><a href="./playground/tetorica-playground-ym2610.d.ts">YM2610 / Neo Geo用</a></li>
           <li><a href="./playground/tetorica-playground-gameboy.d.ts">Game Boy mode用</a></li>
+          <li><a href="./playground/tetorica-playground-game-gear.d.ts">Game Gearモード用</a></li>
+          <li><a href="./playground/tetorica-playground-master-system.d.ts">Master Systemモード用</a></li>
+          <li><a href="./playground/tetorica-playground-dx7.d.ts">DX7モード用</a></li>
         </ul>
         <p>共通APIと、対象のPlaygroundで選択するチップの型定義を読んでください。</p>
         <p>Game Boy modeでは<code>gameboy.pulse</code>・<code>gameboy.wave</code>・<code>gameboy.noise</code>を使います。<code>pg.gameboy</code>からも同じ音源を操作できます。時間制御には<code>beat()</code>・<code>sleep()</code>・<code>liveLoop()</code>を使い、グローバルの<code>play()</code>・<code>fm</code>・OPN用ショートカットはOPN modeで使います。</p>
+
+        <p>Game GearとMaster Systemでは、標準音源の<code>psg</code>を使います。トーン3声は<code>PSG1</code>・<code>PSG2</code>・<code>PSG3</code>を指定して<code>psg.tone()</code>／<code>psg.off()</code>で操作し、ノイズは<code>psg.noise()</code>で鳴らします。時間制御には<code>beat()</code>と<code>sleep()</code>を使います。両モードにはグローバルの<code>play()</code>と<code>fm</code>はありません。</p>
+        <p>Game Gearの<code>psg.setStereo(mask)</code>は、下位4ビットでトーン1〜3とノイズの右出力、上位4ビットで左出力を指定します。<code>0xff</code>で全声が左右から鳴ります。Master Systemの標準PSGはモノラルで、<code>setStereo()</code>はありません。このモードの対象は本体のPSGで、YM2413 FM拡張は含まれません。</p>
+        <p><code>pg.psg</code>、<code>livePrepare()</code>内のPSG、<code>await useSoundChip('segapsg')</code>は同じ標準音源を参照し、<code>dispose()</code>は不要です。独立してステレオ出力を設定し、使用後に破棄できるPSGは<code>await createSoundChip('segapsg')</code>で作ります。</p>
 
         <p>Mega CD modeは、GenesisのFM・PSGにRF5C164の8音PCMと共有64 KiB RAMを加えます。32X PWMは含みません。<code>await useSoundChip('rf5c164')</code>は組み込み音源を借用し、<code>dispose()</code>を公開しません。別の音源を追加する場合は<code>createSoundChip()</code>を使います。<code>await inputAudio({title})</code>はファイル選択・マイク録音のダイアログを開き、<code>{name, source, sampleRate, channels: Float32Array[]}</code>またはキャンセル時に<code>null</code>を返します。素材の切り出しと変換は<code>pcm.loadSample()</code>やキーボード操作の前に済ませます。音程は再生速度で変更するため、素材の基準音は利用者が指定します。</p>
 
@@ -91,10 +110,13 @@
           <li><a href="./playground/examples/basic/noise/noise-ocean.js">Noise Ocean</a>— ノイズの生成とパラメーター操作</li>
           <li><a href="./playground/examples/basic/fm/fm-api-beep.js">FM API Beep</a>— YM2612の直接設定</li>
           <li><a href="./playground/examples/basic/psg/psg-scale.js">PSG Scale</a>— SN76489互換のトーンAPI</li>
-          <li><a href="./playground/defaults/mega-cd/index.js">Mega CD初期コード</a>— FMとPCMのベース</li>
+          <li><a href="./playground/defaults/mega-cd/index.js">Mega CD初期コード</a>— FMと、アタックとリリースを付けた短いPCMベース</li>
           <li><a href="./playground/examples/mega-cd/megacd-sampler.js">Mega CDサンプラー</a>— ファイルや録音素材をキーボードから8音PCMで演奏</li>
           <li><a href="./playground/examples/basic/fx/parallel-fx.js">Parallel FX</a>— 分岐したエフェクト経路</li>
           <li><a href="./playground/examples/gameboy/gameboy-mode-pulse.js">Game Boy mode pulse</a>— 標準APUと名前付きメロディーループ</li>
+          <li><a href="./playground/defaults/game-gear/index.js">Game Gear初期コード</a> — PSGのメロディーとノイズのリズムをステレオで演奏</li>
+          <li><a href="./playground/examples/game-gear/gg-mode-stereo.js">Game Gearステレオ</a> — トーンごとに左右のスピーカーへの出力を指定</li>
+          <li><a href="./playground/defaults/master-system/index.js">Master System初期コード</a> — PSGのメロディーとノイズのリズムをモノラルで演奏</li>
         </ul>
 
         <h2>実行時のルール</h2>
