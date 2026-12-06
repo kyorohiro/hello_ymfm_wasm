@@ -5,6 +5,7 @@ import {readFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {createHash} from 'node:crypto';
+import {compileNativeScore} from '../pcm-native-score.mjs';
 import {compileNativeBundle} from '../pcm-native-bundle.mjs';
 import {zipSync,unzipSync} from '../../docs/playground/vendor/fflate.js';
 
@@ -33,7 +34,7 @@ assert.deepEqual(files,bundle(flat));
 const ticks=[0,0,4,6,6,8,10,12,14,16,18,20,22,24,26,27,29,30];
 const {default:load}=await import(pathToFileURL(resolve(wasmDir,'mp2k_pcm_wasm.js')));
 const w=await load({wasmBinary:await readFile(resolve(wasmDir,'mp2k_pcm_wasm.wasm'))});
-function compare(files,stems=false) {
+function compare(files,stems=false,mapped=false) {
   const manifest=JSON.parse(new TextDecoder().decode(files['voice-group.json']));
   const bytes=files[manifest.score];
   const line=values=>Buffer.from(values.join(' ')+'\n');
@@ -43,12 +44,22 @@ function compare(files,stems=false) {
   let seq=0,pos=0;
   try {
     for (const v of manifest.programs) {
-      const {attack,decay,sustain,release}=v.adsr,adsr=[attack,decay,sustain,release];
+      const {attack,decay,sustain,release}=v.adsr??{},adsr=[attack,decay,sustain,release];
       const loop=v.loopStart??0xffffffff;
-      const kind={square1:1,square2:2,wave:3,noise:4,pcm:v.playbackRate==='fixed'?8:0}[v.type];
+      const kind={square1:1,square2:2,wave:3,noise:4,'key-split':5,'drum-kit':6,pcm:v.playbackRate==='fixed'?8:0}[v.type];
       const shape=v.duty??v.width??0;
-      parts.push(line([kind,v.program,shape,v.length??0,loop,v.rate1024??v.sweep??0,v.rootKey??0,...adsr]));
-      if (kind===1) {
+      parts.push(line([kind,v.program,shape,v.length??0,loop,v.rate1024??v.sweep??0,v.rootKey??0,...adsr.map(x=>x??0)]));
+      if (kind===5 || kind===6) {
+        const tables=kind===5?[v.map]:[v.map,v.pitches,v.pan];
+        const ptrs=tables.map(table=>{
+          const bytes=Uint8Array.from(table),ptr=w._malloc(128);
+          assert.equal(bytes.length,128);
+          samples.push(ptr); parts.push(bytes); w.HEAPU8.set(bytes,ptr);
+          return ptr;
+        });
+        const register=kind===5?w._mp2k_tracks_group_key_split:w._mp2k_tracks_group_drum_kit_pcm_pan;
+        assert.equal(register(p,0,v.program,...ptrs),1);
+      } else if (kind===1) {
         assert.equal(w._mp2k_tracks_group_square1_program(p,0,v.program,shape,v.sweep,...adsr),1);
       } else if (kind===2 || kind===4) {
         assert.equal(w._mp2k_tracks_group_psg_program(p,0,v.program,kind,shape,...adsr),1);
@@ -94,6 +105,10 @@ function compare(files,stems=false) {
       }
     }
     assert.equal(pos,native.length);
+    if (mapped) {
+      assert.ok(active.has(1));
+      return createHash('sha256').update(native).digest('hex');
+    }
     if (stems) {
       assert.equal(active.size,4);
       assert.ok(writes.some(([addr,value])=>addr===0x60 && value===0x19));
@@ -125,3 +140,36 @@ source.push({type:'square1',duty:1,sweep:0x19,adsr:env},
 const allVoices={...base,endTick:32,tracks:source.map((_,i)=>track(i,[note(i===5?16:0,i===4?12:16,60+i)]))};
 compare(bundle(allVoices),true);
 console.log('PCM and all four PSG stems matched across 40 updates, including sweep, Wave RAM and both Noise widths.');
+
+// A host-defined control uses explicit SDK program IDs and tables, independent of the exporter.
+const pcm={...source[0],loop:true,loopStart:0},square=source[1];
+const mappedSong={...base,endTick:32,tracks:[
+  {...track(0,[note(0,8,59),note(0,16,60)]),program:8},
+  {...track(1,[note(4,16,36),note(4,8,38),note(20,4,39)]),program:9}
+]};
+const snare={...pcm,samples:Int8Array.from(pcm.samples,(v,i)=>i%3?v:-v)};
+source[8]={type:'key-split',keys:{59:{playKey:59,sample:pcm},60:{playKey:60,sample:square}}};
+source[9]={type:'drum-kit',keys:{
+  36:{playKey:48,sample:{...pcm,drumPan:0}},38:{playKey:72,sample:{...snare,drumPan:127}}
+}};
+const exported=bundle(mappedSong);
+assert.equal(Object.keys(exported).filter(name=>name.endsWith('.pcm')).length,2);
+const keyMap=Array(128).fill(255),kitMap=Array(128).fill(255);
+const pitches=Array(128).fill(0),pan=Array(128).fill(0);
+keyMap[59]=100; keyMap[60]=101; kitMap[36]=100; kitMap[38]=102;
+pitches[36]=48; pitches[38]=72; pan[36]=128; pan[38]=255;
+const direct={score:'score.bin',initialTempo:compileNativeScore(mappedSong,224).initialTempo,updateFrames:224,programs:[
+  {program:100,type:'pcm',file:'host.pcm',length:256,rate1024:9600*1024,rootKey:48,loopStart:0,adsr:pcm.adsr},
+  {program:102,type:'pcm',file:'snare.pcm',length:256,rate1024:9600*1024,rootKey:48,loopStart:0,adsr:snare.adsr},
+  {program:101,...square},{program:8,type:'key-split',map:keyMap},
+  {program:9,type:'drum-kit',map:kitMap,pitches,pan}
+]};
+const control=()=>compare({'voice-group.json':new TextEncoder().encode(JSON.stringify(direct)),
+  'score.bin':compileNativeScore(mappedSong,224).bytes,'host.pcm':new Uint8Array(pcm.samples),'snare.pcm':new Uint8Array(snare.samples)},true,true);
+const expected=control();
+assert.equal(compare(exported,true,true),expected);
+pan[36]=255;
+assert.notEqual(control(),expected,'the recorded mix must distinguish the kick pan');
+pan[36]=128; pitches[38]=48;
+assert.notEqual(control(),expected,'the recorded mix must distinguish the snare pitch');
+console.log('Mapped ZIP matched direct SDK registration: B3/C4 split, overlapping kit notes, independent releases and silent unmapped key.');

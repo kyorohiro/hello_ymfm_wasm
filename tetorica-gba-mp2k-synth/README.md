@@ -1336,8 +1336,14 @@ Sequencer で曲を選び、メニューの **Export → Native score + voices�
 
 - `score.bin` は `compileNativeScore` と同じイベント列です。
 - `voice-group.json` には更新長、初期テンポ、終了フレームとプログラム番号ごとの設定が入ります。PCM は固定／音程追従、基準音程、レート（1/1024 Hz）、ループ開始位置と ADSR、PSG は各音色の ADSR と固有の設定（Square のデューティ、Square 1 のスイープ、Wave の32個の4ビット値、Noise の7／15ビット幅）を記録します。
-- `program-N.pcm` は符号付き8ビットのモノラル波形です。再生区間の直後の補間用1バイトを含みます。ループなしでは `loopStart` が `null` になります。
+- `file` が指す .pcm ファイルは符号付き8ビットのモノラル波形です。再生区間の直後の補間用1バイトを含みます。ループなしでは `loopStart` が `null` になります。
 
-Native・WASM では JSON の番号で各プログラムを登録し、PCM バッファをプレイヤーの破棄まで保持します。固定 PCM は `mp2k_tracks_group_pcm_program`、音程追従 PCM は `mp2k_tracks_group_pitched_pcm_program`を使います。Square 1 は `mp2k_tracks_group_square1_program`、Square 2 と Noise は `mp2k_tracks_group_psg_program` の type 2 と 4 です。Wave は偶数番の点を上位ニブルとして16バイトにまとめ、`mp2k_tracks_group_wave_program` に渡します。ループなしは `MP2K_PCM_ONESHOT` を渡します。通常の PCM と PSG 4音源に対応します。キット、キースプリット、個別ドラムパンなど未対応の音色を使う曲は対象プログラムを示して中止します。
+Native・WASM では JSON の番号で各プログラムを登録し、PCM バッファをプレイヤーの破棄まで保持します。固定 PCM は `mp2k_tracks_group_pcm_program`、音程追従 PCM は `mp2k_tracks_group_pitched_pcm_program`を使います。Square 1 は `mp2k_tracks_group_square1_program`、Square 2 と Noise は `mp2k_tracks_group_psg_program` の type 2 と 4 です。Wave は偶数番の点を上位ニブルとして16バイトにまとめ、`mp2k_tracks_group_wave_program` に渡します。ループなしは `MP2K_PCM_ONESHOT` を渡します。通常の PCM と PSG 4音源に対応します。単独の PCM 音色では個別ドラムパンは中央に限ります。
 
 参照テスト `reference/check-native-arrangement.mjs` は ZIP を展開し、その内容だけを Native と WASM に渡します。PCM と PSG 4音源を含む曲で40更新分の FIFO A/B、レジスタ書き込み順序と各 PSG の48 kHz 出力をバイト単位で比較します。この比較が確認するのは両 SDK での書き出し音色の再現です。
+
+キースプリットとドラムキットは、子音色を先に登録してから親の `map` を登録します。配列の添字は MIDI キー、値は bank 0 の子プログラム番号です。255 は無音です。キースプリットは入力キーの音程で発音します。キットは `pitches` で再生音程を指定し、`pan` には PCM のパンを上位ビット付きで格納します。SDK ではそれぞれ `mp2k_tracks_group_key_split` と `mp2k_tracks_group_drum_kit_pcm_pan` に渡します。
+
+同じ PCM バイト列は ZIP 内の1ファイルを共有できます。ループ位置・音程・ADSR が異なる音色は個別の設定を持ちます。曲から指定する番号を確保してから、子音色に空き番号を割り当てます。親と子を合わせて128プログラムを超える場合は書き出し時に対象のプログラムとキーを表示します。
+
+比較曲は B3 の PCM と C4 の Square 2 を同時に押し、B3 だけ先に離します。別トラックではキックとスネアを重ねてスネアを先に離し、最後に未割り当てキーを押します。ZIP と SDK に手で登録した対照設定の出力を40更新分比較し、キックのパンまたはスネアの音程を意図的に変えた場合に差が出ることも確認します。

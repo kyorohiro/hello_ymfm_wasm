@@ -6,11 +6,11 @@ import {squareAdsr,validSquareAdsr} from './pcm-square.mjs';
 
 import {validWave,waveAdsr} from './pcm-wave.mjs';
 
-function psgProgram(program,voice,invalid) {
+function psgProgram(voice,invalid) {
   const {type}=voice;
   const adsr=voice.adsr??(type==='wave'?waveAdsr:squareAdsr);
   if (!validSquareAdsr(adsr)) invalid('invalid '+type+' ADSR');
-  const entry={program,type,adsr:{...adsr}};
+  const entry={type,adsr:{...adsr}};
   if (type==='wave') {
     if (!validWave(voice.points)) invalid('expected 32 Wave points in 0–15');
     return {...entry,points:[...voice.points]};
@@ -31,36 +31,77 @@ function psgProgram(program,voice,invalid) {
 // resolveProgram returns the same resolved sample that the Synth sends to noteOn.
 export function compileNativeBundle(song,resolveProgram,length=frameLength) {
   const {bytes,initialTempo,endFrame}=compileNativeScore(song,length);
-  const files={'score.bin':bytes},programs=[],used=new Set();
+  const files={'score.bin':bytes},programs=[],roots=new Map(),leaves=new Map(),pcmFiles=[];
   for (let offset=0;offset<bytes.length;offset+=12) {
-    if (bytes[offset+4]!==4) continue; // VOICE names a program used by a note.
-    const program=bytes[offset+6];
-    if (used.has(program)) continue;
-    used.add(program);
-    const voice=resolveProgram(0,program);
-    function invalid(reason) { throw new Error('Voice Group 0 program '+program+': '+reason); }
-    if (voice?.keys) invalid('key maps are unsupported');
+    if (bytes[offset+4]!==4) continue;
+    const id=bytes[offset+6];
+    if (!roots.has(id)) roots.set(id,resolveProgram(0,id));
+  }
+  const reserved=new Set(roots.keys());
+  function describe(voice,invalid,filename) {
     if (['square1','square2','wave','noise'].includes(voice?.type)) {
-      programs.push(psgProgram(program,voice,invalid));
-      continue;
+      return psgProgram(voice,invalid);
     }
-    if (!(voice?.samples instanceof Int8Array)) invalid('unsupported instrument');
+    if (!(voice?.samples instanceof Int8Array) || voice.keys) invalid('unsupported instrument');
     const samples=voice.samples;
     const end=voice.loop?(voice.loopEnd??samples.length-1):samples.length-1;
     const loopStart=voice.loop?(voice.loopStart??0):null;
     if (!Number.isInteger(end) || end<1 || end>=samples.length ||
         (loopStart!==null && (!Number.isInteger(loopStart) || loopStart<0 || loopStart>=end)))
       invalid('invalid PCM loop');
-    if ((voice.drumPan??64)!==64) invalid('non-centred per-sample drum pan is unsupported');
     const adsr=voice.adsr??defaultAdsr,rootKey=voice.rootKey??60,rate1024=voice.rate*1024;
     if (!Number.isInteger(rootKey) || rootKey<0 || rootKey>127 || !Number.isInteger(rate1024) ||
         rate1024<=0 || rate1024>0xffffffff || !Object.keys(defaultAdsr).every(key=>
           Number.isInteger(adsr[key]) && adsr[key]>=0 && adsr[key]<=255)) invalid('invalid PCM settings');
-    const file='program-'+program+'.pcm';
-    // Preserve the actual interpolation neighbour at end, including at a shortened loop.
-    files[file]=new Uint8Array(samples.subarray(0,end+1));
-    programs.push({program,type:'pcm',file,length:end,loopStart,rate1024,rootKey,
-      playbackRate:voice.playbackRate??'pitched',adsr:{...adsr}});
+    // Include the interpolation neighbour even when a loop ends before the WAV does.
+    const raw=new Uint8Array(samples.buffer,samples.byteOffset,end+1);
+    let pcm=pcmFiles.find(p=>p.data.length===raw.length &&
+      ((p.source===samples) || raw.every((byte,i)=>p.data[i]===byte)));
+    if (!pcm) {
+      pcm={file:filename,source:samples,data:raw.slice()};
+      pcmFiles.push(pcm);
+      files[filename]=pcm.data;
+    }
+    return {type:'pcm',file:pcm.file,length:end,loopStart,rate1024,rootKey,
+      playbackRate:voice.playbackRate??'pitched',adsr:{...adsr}};
+  }
+  const fail=(id,reason)=>{throw new Error('Voice Group 0 program '+id+': '+reason);};
+  for (const [id,voice] of roots) {
+    if (voice?.keys) continue;
+    if ((voice?.drumPan??64)!==64) fail(id,'non-centred standalone drum pan is unsupported');
+    const desc=describe(voice,reason=>fail(id,reason),'program-'+id+'.pcm');
+    programs.push({program:id,...desc});
+    leaves.set(JSON.stringify(desc),id);
+  }
+  let next=0;
+  for (const [id,voice] of roots) {
+    if (!voice?.keys) continue;
+    const kit=voice.type==='drum-kit';
+    if (!kit && voice.type!=='key-split') fail(id,'unknown keyboard mapping');
+    const map=Array(128).fill(255),pitches=Array(128).fill(0),pan=Array(128).fill(0);
+    for (const [key,entry] of Object.entries(voice.keys)) {
+      const invalid=reason=>fail(id,'key '+key+': '+reason);
+      if (!/^(0|[1-9][0-9]*)$/.test(key) || Number(key)>127) invalid('invalid MIDI key');
+      if (!Number.isInteger(entry?.playKey) || entry.playKey<0 || entry.playKey>127 ||
+          (!kit && entry.playKey!==Number(key))) invalid('invalid playback key');
+      const desc=describe(entry.sample,invalid,'program-'+id+'-key-'+key+'.pcm');
+      const signature=JSON.stringify(desc);
+      if (!leaves.has(signature)) {
+        while (reserved.has(next)) next++;
+        if (next>=128) invalid('voice group exceeds 128 programs');
+        reserved.add(next);
+        programs.push({program:next,...desc});
+        leaves.set(signature,next);
+      }
+      map[key]=leaves.get(signature);
+      if (kit) {
+        pitches[key]=entry.playKey;
+        const value=entry.sample.drumPan??64;
+        if (!Number.isInteger(value) || value<0 || value>127) invalid('invalid drum pan');
+        if (desc.type==='pcm') pan[key]=128|value;
+      }
+    }
+    programs.push({program:id,type:voice.type,map,...(kit?{pitches,pan}:{})});
   }
   const manifest={version:1,score:'score.bin',updateFrames:length,initialTempo,endFrame,programs};
   files['voice-group.json']=new TextEncoder().encode(JSON.stringify(manifest,null,2)+'\n');

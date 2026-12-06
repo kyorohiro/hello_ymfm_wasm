@@ -72,7 +72,7 @@ export function resolveSplit(preset,load) {
       keys[key]={sample,playKey:key};
     }
   }
-  return {keys};
+  return {type:'key-split',keys};
 }
 
 export function setupSamples(send,trackIndex) {
@@ -968,7 +968,7 @@ export function setupSamples(send,trackIndex) {
       }
       keys[key]={playKey:entry.playKey,sample};
     }
-    return {keys};
+    return {type:'drum-kit',keys};
   }
   function resolveSample(preset,get,path) {
     const buffer=get(preset?.wav);
