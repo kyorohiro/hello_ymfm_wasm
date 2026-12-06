@@ -19,6 +19,7 @@ static unsigned track_priorities[3];
 static int tail_volume = -1, tail_length;
 static int master = -1;
 static int forced_target=-1, forced_delay=-1;
+static int trace_mixed;
 static int trace_modulation, scan_song, trace_square;
 static unsigned position,wave_lookup,wave_value;
 static int scan_wave, gain_chip;
@@ -97,6 +98,8 @@ static void record_wave_sample(int active,int value,int output) {
     last=value;
 }
 static void record_square(uint64_t clock,uint32_t addr,uint8_t data) {
+    if (trace_mixed && ((addr>=0x04000068 && addr<=0x0400006d) || (addr>=0x04000078 && addr<=0x0400007d)))
+        printf("%llu,Q,%u,%u\n",(unsigned long long)clock,addr-0x04000000,data);
     if (gain_chip) {
         unsigned low=0x04000000+(unsigned[]){0,0x64,0x6c,0x74,0x7c}[gain_chip];
         if (addr==low || addr==low+1) printf("%llu,P,%u,%u\n",(unsigned long long)clock,addr-low,data);
@@ -379,6 +382,7 @@ int main(int argc, char **argv) {
     if (!rom) return 2;
     size_t size = fread(rom, 1, capacity, stdin);
     if (ferror(stdin) || fgetc(stdin) != EOF || !gsf_open(rom, size)) return 2;
+    trace_mixed=argc==3 && strcmp(argv[2],"mixed-tracks")==0;
     trace_square=argc==3 ? (strcmp(argv[2],"noise")==0 ? 4 : strcmp(argv[2],"wave")==0 ? 3 : strcmp(argv[2],"square2")==0 ? 2 : strcmp(argv[2],"square1")==0) : 0;
     if (argc>=3 && strncmp(argv[2],"psg-gain",8)==0) {
         if (strlen(argv[2])!=9 || argv[2][8]<'1' || argv[2][8]>'4') return 1;

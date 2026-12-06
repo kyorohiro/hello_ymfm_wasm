@@ -69,6 +69,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   }
   const balance=/^balance-([1-4])-(64|127)$/.exec(mode);
   const wetLoop=mode==='fixed-loop-release-reverb';
+  const mixedTracks=mode==='mixed-track-switch';
   const programSwitch=mode==='pcm-program-switch';
   const second = hash===guiltyHash;
   const ace=hash===aceHash;
@@ -90,7 +91,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const lfo=/^lfo-(0|8|16)-(0|4|8)-(0|1|4)(?:-(gap|overlap|repeat|controls|write-(0|1|4|12)-(held|overlap)))?$/.exec(mode);
   const lookup=/^lookup-(35|36|37|72|79|80|81)-(2|6|12)(-control)?$/.exec(mode);
   const extraSweep=(second || ace) && /^sweep-(?:up-)?\d+(?:-\d+)?$/.test(mode);
-  if ((hash!==titleHash && !(second && (waveMode || noise || balance || programSwitch || wetLoop || ['fixed-loop-release','live-gain','bend'].includes(mode))) && !extraSweep && !(second && (shortLoop || lookup)) && !(second && mode==='tail-48-24')) || ![1,2,3].includes(voices))
+  if ((hash!==titleHash && !(second && (waveMode || noise || balance || mixedTracks || programSwitch || wetLoop || ['fixed-loop-release','live-gain','bend'].includes(mode))) && !extraSweep && !(second && (shortLoop || lookup)) && !(second && mode==='tail-48-24')) || ![1,2,3].includes(voices))
     throw Error('Unsupported stimulus or driver image');
   if (mode.startsWith('players-')) return twoPlayers(source,mode);
   const sweep = /^sweep-(?:up-)?(3[3-9]|40|48|60|67|72)(?:-(\d+))?$/.exec(mode);
@@ -125,9 +126,9 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const gain = gainSettings(mode);
   const echo = echoSettings(mode === 'live-reverb' ? 'echo-64-64-127' : mode);
   const denseEcho = mode === 'dense-echo';
-  if (!programSwitch && !squareDrumPair && !waveKit && !squareKit && !noiseKit && !balance && !psgPriority && !waveDelay && !psgLfo && !psgBend && !stageGain && !psgGain && !noise && !waveMode && !square && !fixedLoop && !fixedHit && !denseEcho && !echo && !live && !gain && !envelope && !pair && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
+  if (!mixedTracks && !programSwitch && !squareDrumPair && !waveKit && !squareKit && !noiseKit && !balance && !psgPriority && !waveDelay && !psgLfo && !psgBend && !stageGain && !psgGain && !noise && !waveMode && !square && !fixedLoop && !fixedHit && !denseEcho && !echo && !live && !gain && !envelope && !pair && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
   const base = source.length;
-  const rom = new Uint8Array(base + (programSwitch ? 656 : balance ? 448 : waveDelay || psgLfo || psgBend || stageGain || psgGain ? 2048 : sweep || lookup ? 800 : fixedHit ? 112+2048+1 : denseEcho ? 112 + 2304 + 1 : regions ? 768 : splitKey ? 576 : waveKit || squareDrumPair ? 1200 : drum ? 384 + (noiseKit || squareKit ? 65 : 63)*12 + (pair ? 32 : 0) : 384));
+  const rom = new Uint8Array(base + (mixedTracks ? 512 : programSwitch ? 656 : balance ? 448 : waveDelay || psgLfo || psgBend || stageGain || psgGain ? 2048 : sweep || lookup ? 800 : fixedHit ? 112+2048+1 : denseEcho ? 112 + 2304 + 1 : regions ? 768 : splitKey ? 576 : waveKit || squareDrumPair ? 1200 : drum ? 384 + (noiseKit || squareKit ? 65 : 63)*12 + (pair ? 32 : 0) : 384));
   rom.set(source);
   const view = new DataView(rom.buffer);
   if (alternateRate) {
@@ -518,6 +519,16 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     rom.fill(-96,base+400,base+656);
     rom.set([0xbd,0,0xbe,127,0xbf,64,0xcf,60,127,0x84,0xbd,1,0x84,
       0xcf,64,127,0x84,0xce,60,0x84,0xce,64,0xb0,0xb1],base+64);
+  }
+  if (mixedTracks) {
+    rom.fill(64,base+112,base+368);
+    // Two tracks, three instruments. Delay releasing the old square until noise is active.
+    rom[base]=2;
+    put(8,addr(432)); put(12,addr(480));
+    rom.set([2,60,0,0,2,0,0,0,0,0,15,0,4,60,0,0,1,0,0,0,0,0,15,0],base+44);
+    rom.set([0xbd,0,0xbe,127,0xbf,64,0xcf,48,127,0x90,0xce,48,0xb0,0xb1],base+432);
+    rom.set([0xbd,1,0xbe,127,0xbf,64,0xcf,60,127,0x84,0xbd,2,0x84,
+      0xcf,67,127,0x84,0xce,60,0x84,0xce,67,0xb0,0xb1],base+480);
   }
   if (balance) {
     const chip=Number(balance[1]);
