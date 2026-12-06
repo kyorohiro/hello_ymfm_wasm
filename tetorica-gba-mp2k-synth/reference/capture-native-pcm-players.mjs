@@ -6,10 +6,11 @@ import {fileURLToPath} from 'node:url';
 const capture=fileURLToPath(new URL('./capture.mjs',import.meta.url));
 const archive=process.argv[2];
 if (!archive) throw Error('Pass the local Klonoa GSF archive');
+const groups=process.argv[3]==='groups';
 const frames=224, ticks=24, lead=480;
 const cases=[];
 for (const bg of [0,1]) for (const pool of ['spare','full','release']) for (const priority of [1,8,12]) {
-  const mode=['players',bg?'fx-first':'bg-first','pcm',pool,priority].join('-');
+  const mode=['players',bg?'fx-first':'bg-first',groups?'pcm-groups':'pcm',pool,priority].join('-');
   const rows=execFileSync(process.execPath,[capture,archive,'01b Title.minigsf','12','1',mode],
     {encoding:'utf8'}).trim().split('\n').map(row=>row.split(','));
   const owners=rows.filter(r=>r[1]==='U');
