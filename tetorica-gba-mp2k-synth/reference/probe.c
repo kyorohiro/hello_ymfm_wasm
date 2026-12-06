@@ -10,7 +10,7 @@ static int trace_cursor, trace_lookup;
 static void record_lookup(uint32_t address,uint32_t value,unsigned width);
 static void record_pitch_write(uint32_t address,uint32_t value);
 static int trace_voice, trace_pitch, trace_phase;
-static int trace_slots, trace_players, trace_pcm_owners;
+static int trace_slots, trace_players, trace_pcm_owners, trace_groups;
 static unsigned info_offset=0x54a0, track_offset=8;
 static unsigned note_priorities[32], note_count;
 static int allocation_tail;
@@ -103,6 +103,11 @@ static void record_wave_sample(int active,int value,int output) {
     last=value;
 }
 static void record_square(uint64_t clock,uint32_t addr,uint8_t data) {
+    if (trace_groups) {
+        unsigned base=0x04000000+(unsigned[]){0,0x60,0x68,0x70,0x78}[gain_chip];
+        if ((addr>=base && addr<=base+5) || (gain_chip==3 && addr>=0x04000090 && addr<=0x0400009f))
+            printf("%llu,Q,%u,%u\n",(unsigned long long)clock,addr-0x04000000,data);
+    }
     if (mixed_wave && ((addr>=0x04000060 && addr<=0x04000065) || (addr>=0x04000070 && addr<=0x04000075) || (addr>=0x04000090 && addr<=0x0400009f)))
         printf("%llu,Q,%u,%u\n",(unsigned long long)clock,addr-0x04000000,data);
     if (trace_mixed && ((addr>=0x04000068 && addr<=0x0400006d) || (addr>=0x04000078 && addr<=0x0400007d)))
@@ -133,7 +138,7 @@ static void record_square(uint64_t clock,uint32_t addr,uint8_t data) {
 
 static void record_event(uint64_t clock, char op, int fifo, int8_t value) {
     if (trace_voice && op == 'W') observe_voice(clock);
-    if (scan_song || trace_square || trace_balance) return;
+    if (scan_song || (trace_square && !trace_groups) || trace_balance) return;
     printf("%llu,%c,%c,%d\n", (unsigned long long)clock, op, 'A'+fifo, (int)value);
 }
 
@@ -262,9 +267,17 @@ static void observe_voice(uint64_t clock) {
                 const uint8_t *voice=gba.mem.wram1+(address&65535)+64*(gain_chip-1);
                 uint32_t state=voice[0]|(voice[17]<<8)|(voice[19]<<16);
                 if (state!=last) fprintf(stdout,"%llu,C,%u,%u,%u\n",(unsigned long long)clock,voice[0],voice[17],voice[19]);
+                if (trace_groups) {
+                    static uint32_t previous_owner;
+                    uint32_t owner;
+                    memcpy(&owner,voice+44,4);
+                    if (state!=last || owner!=previous_owner)
+                        fprintf(stdout,"%llu,H,%u,%u,%u,%u\n",(unsigned long long)clock,voice[0],voice[17],voice[19],owner);
+                    previous_owner=owner;
+                }
                 last=state;
             }
-            return;
+            if (!trace_groups) return;
         }
         static uint8_t previous[12][4];
         for (int i=0; i<info[6] && i<12; ++i) {
@@ -378,7 +391,9 @@ int main(int argc, char **argv) {
         sample_address=(uint32_t)base;
         trace_cursor=1;
     } else if (argc==4 && strncmp(argv[2],"psg-gain",8)==0) {
-        trace_players=strcmp(argv[3],"players")==0;
+        trace_groups=strcmp(argv[3],"groups")==0;
+        trace_pcm_owners=trace_groups;
+        trace_players=trace_groups || strcmp(argv[3],"players")==0;
         if (!trace_players && sscanf(argv[3],"%u,%u",&track_priorities[0],&track_priorities[1])!=2) return 1;
         trace_slots=1;
     } else if (argc != 2 && argc != 3) return 1;

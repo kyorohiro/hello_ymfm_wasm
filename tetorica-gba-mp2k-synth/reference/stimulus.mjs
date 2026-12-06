@@ -560,7 +560,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
 
 // Start two original music players through the rip's song-start entry point.
 function twoPlayers(source,mode) {
-  const match=/^players-(bg-first|fx-first)-(pcm-(?:groups-)?(?:spare|full|release)-(?:1|8|12)|psg-[1-4]-(?:bg|fx)-(?:hold|release)-(?:2|8|12)(?:-same)?|1|8|12|spare|release-(?:5|11|12|13)|pair-[01]-[01]|trio-[0-5]-[01](?:-(?:low-first|low-second|equal))?)$/.exec(mode);
+  const match=/^players-(bg-first|fx-first)-(groups-(?:mixed|conflict)-[1-4]-(?:2|8|12)|pcm-(?:groups-)?(?:spare|full|release)-(?:1|8|12)|psg-[1-4]-(?:bg|fx)-(?:hold|release)-(?:2|8|12)(?:-same)?|1|8|12|spare|release-(?:5|11|12|13)|pair-[01]-[01]|trio-[0-5]-[01](?:-(?:low-first|low-second|equal))?)$/.exec(mode);
   if (!match) throw Error('Unknown two-player stimulus');
   const base=source.length, rom=new Uint8Array(base+384);
   rom.set(source);
@@ -643,6 +643,29 @@ function twoPlayers(source,mode) {
       seq.push(0xce,48+track);
       if(track===2) seq.push(0x80+8-off,0xcf,72,127,0x81,0xcf,73,110);
       rom.set([...seq,0xb0,0xb1],base+[96,208,160][track]);
+    }
+  }
+  if (match[2].startsWith('groups-')) {
+    const [,kind,chip,priority]=match[2].split('-');
+    const type=Number(chip);
+    word(base+20,address(44));
+    for (const song of [0,1]) {
+      const patch=32+12*song;
+      if (song || kind==='conflict') {
+        rom.set([type,60,0,0],base+patch);
+        const shape=type===3 ? address(320+16*song) : type===4 ? song : 2-song;
+        word(base+patch+4,shape);
+        rom.set([0,0,8,1],base+patch+8);
+        for (let i=0;i<16;i++) rom[base+320+16*song+i]=song?255-17*i:17*i;
+      }
+      rom[base+16*song+2]=song?Number(priority):8;
+      const seq=[...controls];
+      if (song) seq.push(0x88);
+      seq.push(0xcf,67,127);
+      if (song) seq.push(0x84,0xce,67);
+      else if (kind==='mixed') seq.push(0x90,0x84,0xce,67);
+      else seq.push(0x8a,0xce,67);
+      rom.set([...seq,0xb0,0xb1],base+(song?160:96));
     }
   }
   if (match[2].startsWith('psg-')) {

@@ -33,3 +33,4 @@
 !/reference/capture-native-tracks.mjs
 !/reference/capture-native-psg-priority.mjs
 !/reference/capture-native-pcm-players.mjs
+!/reference/capture-native-group-voices.mjs

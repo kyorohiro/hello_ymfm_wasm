@@ -48,6 +48,8 @@ const trioPriority = /-trio-[0-5]-[01]-(low-first|low-second|equal)$/.exec(mode)
 if (trioPriority) {
   const priorities = {'low-first':'2,12,0','low-second':'12,2,0',equal:'8,8,0'};
   args.push('slots',priorities[trioPriority[1]]);
+} else if (/^players-(?:bg|fx)-first-groups-/.test(mode)) {
+  args.push('psg-gain'+mode.split('-')[5],'groups');
 } else if (mode?.includes('-psg-') && mode.startsWith('players-')) {
   args.push('psg-gain'+mode.split('-')[4],'players');
 } else if (mode?.startsWith('players-')) args.push(mode.includes('-pcm-')?'pcm-owners':'players');
