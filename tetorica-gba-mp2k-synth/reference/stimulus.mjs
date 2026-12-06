@@ -41,6 +41,16 @@ function echoSettings(mode) {
   return {depth,pan,amplitude,offset};
 }
 export function stimulus(source, hash, voices, mode = 'fixed') {
+  if (/^square2-prio-[01]-(control|before|after|tie)$/.test(mode)) {
+    if (hash!==titleHash) throw Error('Unsupported Square 2 priority reference image');
+    const rom=twoPlayers(source,mode.startsWith('square2-prio-0-')?'players-bg-first-psg-2-bg-hold-8':'players-fx-first-psg-2-bg-hold-8'),base=source.length;
+    rom[base+2]=4;
+    // Same key on both tracks. Opposite pan identifies the audible owner.
+    rom.set([0xbd,0,0xbe,127,0xbf,0,0x82,0xcf,67,127,0x88,0xce,67,
+      0x90,0xcf,75,127,0x84,0xce,75,0xb0,0xb1],base+96);
+    rom.set([0xbd,0,0xbe,127,0xbf,127,0x86,0xcf,67,127,0x88,0xce,67,0xb0,0xb1],base+160);
+    return rom;
+  }
   const priorityOrder=/^sequence-prio-(control|before|after|ram-before|ram-after|ram-tie|ram-high)$/.exec(mode);
   if (priorityOrder) {
     if (hash!==titleHash) throw Error('Unsupported priority reference image');

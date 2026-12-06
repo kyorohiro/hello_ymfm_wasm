@@ -21,6 +21,7 @@ console.error(name, 'assembled SHA256', hash);
 const input = voices ? (await import('./stimulus.mjs')).stimulus(rom,hash,Number(voices),mode==='live-master' ? 'gain-127-64-15-127' : mode?.replace(/^lfo-ram-/,'lfo-')) : rom;
 const probe = fileURLToPath(new URL('../../build/mp2k-reference/fifo-probe', import.meta.url));
 const args = [blocks];
+if (mode?.startsWith('square2-prio-')) args.push('psg-gain2',mode);
 if (mode?.startsWith('sequence-prio-')) args.push(mode.includes('-ram-')?mode:'pcm-owners');
 if (mode?.startsWith('player-clocks-') || mode?.startsWith('voice-order-') || mode?.startsWith('sequence-mix-') || mode?.startsWith('sequence-bend-') || mode?.startsWith('sequence-lfo-') || mode?.startsWith('sequence-transpose-')) args.push('psg-gain2','groups');
 if (mode?.startsWith('tempo-duet-')) args.push(mode.endsWith('-square')?'square2':'players');
@@ -50,7 +51,7 @@ if (mode==='scan-wave') args.push('scan-wave');
 if (mode?.startsWith('wave-') || mode?.startsWith('kit-wave-')) args.push('wave');
 if (mode==='kit-square-duet') args.push('square2');
 if (mode?.startsWith('kit-square1-')) args.push('square1');
-if (/^square[12]-/.test(mode)) args.push(mode.startsWith('square2-') || mode.endsWith('-duet') ? 'square2' : 'square1');
+if (/^square[12]-(?!prio-)/.test(mode)) args.push(mode.startsWith('square2-') || mode.endsWith('-duet') ? 'square2' : 'square1');
 if (mode?.startsWith('lookup-')) args.push('lookup');
 const trioPriority = /-trio-[0-5]-[01]-(low-first|low-second|equal)$/.exec(mode);
 if (trioPriority) {

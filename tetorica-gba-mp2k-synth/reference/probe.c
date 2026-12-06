@@ -11,6 +11,7 @@ static void record_lookup(uint32_t address,uint32_t value,unsigned width);
 static void record_pitch_write(uint32_t address,uint32_t value);
 static int trace_voice, trace_pitch, trace_phase;
 static int priority_edit=-1,priority_after;
+static unsigned priority_track=0x288;
 static int trace_slots, trace_players, trace_pcm_owners, trace_groups;
 static unsigned info_offset=0x54a0, track_offset=8;
 static unsigned note_priorities[32], note_count;
@@ -259,8 +260,8 @@ static void observe_voice(uint64_t clock) {
         }
         return;
     }
-    if (priority_edit>=0) {
-        uint8_t *bg=gba.mem.wram1+0x288;
+    if (priority_edit>=0 && !(gain_chip && priority_after)) {
+        uint8_t *bg=gba.mem.wram1+priority_track;
         if (bg[0]==0x80 && (!priority_after || ch[0])) {
             bg[29]=(uint8_t)priority_edit;
             fprintf(stdout,"%llu,D,%d,0\n",(unsigned long long)clock,priority_edit);
@@ -288,6 +289,11 @@ static void observe_voice(uint64_t clock) {
             memcpy(&address,info+28,4);
             if ((address>>24)==3 && (address&65535)+64u*gain_chip<=32768) {
                 const uint8_t *voice=gba.mem.wram1+(address&65535)+64*(gain_chip-1);
+                if (priority_edit>=0 && priority_after && voice[0]) {
+                    gba.mem.wram1[priority_track+29]=(uint8_t)priority_edit;
+                    fprintf(stdout,"%llu,D,%d,0\n",(unsigned long long)clock,priority_edit);
+                    priority_edit=-1;
+                }
                 uint32_t state=voice[0]|(voice[17]<<8)|(voice[19]<<16);
                 if (state!=last) fprintf(stdout,"%llu,C,%u,%u,%u\n",(unsigned long long)clock,voice[0],voice[17],voice[19]);
                 if (trace_groups) {
@@ -424,7 +430,17 @@ int main(int argc, char **argv) {
         sample_address=(uint32_t)base;
         trace_cursor=1;
     } else if (argc==4 && strncmp(argv[2],"psg-gain",8)==0) {
-        trace_groups=strcmp(argv[3],"groups")==0;
+        int square_priority=!strncmp(argv[3],"square2-prio-",13);
+        if (square_priority) {
+            if ((argv[3][13]!='0' && argv[3][13]!='1') || argv[3][14]!='-') return 1;
+            priority_track=argv[3][13]=='0'?8:0x288;
+            const char *edit=argv[3]+15;
+            priority_after=!strcmp(edit,"after");
+            if (priority_after || !strcmp(edit,"before")) priority_edit=8;
+            else if (!strcmp(edit,"tie")) priority_edit=4;
+            else if (strcmp(edit,"control")) return 1;
+        }
+        trace_groups=square_priority || strcmp(argv[3],"groups")==0;
         trace_pcm_owners=trace_groups;
         trace_players=trace_groups || strcmp(argv[3],"players")==0;
         if (!trace_players && sscanf(argv[3],"%u,%u",&track_priorities[0],&track_priorities[1])!=2) return 1;
