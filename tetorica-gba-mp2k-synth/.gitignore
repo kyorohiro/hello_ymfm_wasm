@@ -36,3 +36,4 @@
 !/reference/capture-native-group-voices.mjs
 !/reference/capture-native-track-keys.mjs
 !reference/capture-native-track-shots.mjs
+!/reference/capture-native-psg-attacks.mjs
