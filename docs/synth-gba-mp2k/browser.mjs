@@ -142,7 +142,8 @@ function assignmentSample(item) {
   return sample;
 }
 function nativeBundle(song,effect) {
-  return compileNativeBundle(song,(bank,program)=>assignmentSample(programAt(bank,program)),Number(rateSetting.value),effect,el('reverb-depth').valueAsNumber);
+  return compileNativeBundle(song,(bank,program)=>assignmentSample(programAt(bank,program)),Number(rateSetting.value),effect,
+    el('reverb-depth').valueAsNumber,el('pcm-master').valueAsNumber);
 }
 el('export-native').onclick=()=>{
   try {

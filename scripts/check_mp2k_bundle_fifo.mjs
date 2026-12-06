@@ -19,9 +19,10 @@ const probe=`
 class FifoProbe extends Mp2kProcessor {
   constructor(options) {super();this.input=options.processorOptions;}
   process() {
-    const {messages,triggers,depth,updates,length}=this.input;
+    const {messages,triggers,depth,master,updates,length}=this.input;
     const send=data=>this.port.onmessage({data});
     send({type:'reverb',depth});
+    send({type:'pcmMaster',value:master});
     send(messages[0]);
     const fifo=new Uint8Array(updates*2*length);
     for(let frame=0;frame<updates;frame++) {
@@ -72,57 +73,72 @@ try {
   for(const paired of [true,false]) {
     if (!paired) await page.selectOption('#score-effect','');
     const starts=paired?triggers:[];
-    let dry;
-    for(const depth of [0,64]) {
-      await page.locator('#reverb-depth').evaluate((bar,value)=>{
+    let previousPeak=0;
+    for(const master of [0,8,15]) {
+      await page.locator('#pcm-master').evaluate((bar,value)=>{
         bar.value=value;bar.dispatchEvent(new Event('input'));
-      },depth);
-      const download=page.waitForEvent('download');
-      await page.click('#project-menu summary');await page.click('#export-native');
-      const files=unzipSync(await readFile(await (await download).path()));
-      const manifestPath=paired?'players.json':'voice-group.json';
-      const manifest=JSON.parse(new TextDecoder().decode(files[manifestPath]));
-      assert.equal(manifest.reverbDepth,depth);
-      if (!paired) await rm(join(folder,'players.json'),{force:true});
-      for(const [path,data] of Object.entries(files)) {
-        const dest=join(folder,path);
-        await mkdir(dirname(dest),{recursive:true});await writeFile(dest,data);
+      },master);
+      let dry;
+      for(const depth of [0,64]) {
+        await page.locator('#reverb-depth').evaluate((bar,value)=>{
+          bar.value=value;bar.dispatchEvent(new Event('input'));
+        },depth);
+        const download=page.waitForEvent('download');
+        await page.click('#project-menu summary');await page.click('#export-native');
+        const files=unzipSync(await readFile(await (await download).path()));
+        const manifestPath=paired?'players.json':'voice-group.json';
+        const manifest=JSON.parse(new TextDecoder().decode(files[manifestPath]));
+        assert.equal(manifest.reverbDepth,depth);
+        assert.equal(manifest.pcmMaster,master);
+        if (!paired) await rm(join(folder,'players.json'),{force:true});
+        for(const [path,data] of Object.entries(files)) {
+          const dest=join(folder,path);
+          await mkdir(dirname(dest),{recursive:true});await writeFile(dest,data);
+        }
+        const captured=await page.evaluate(async params=>{
+          const ctx=new OfflineAudioContext(1,128,48000);
+          await ctx.audioWorklet.addModule('./worklet.mjs');
+          const node=new AudioWorkletNode(ctx,'fifo-probe',{processorOptions:{...params,messages:window.scheduled}});
+          node.connect(ctx.destination);
+          const result=new Promise((resolve,reject)=>{
+            node.onprocessorerror=()=>reject(Error('FIFO probe failed'));
+            node.port.onmessage=({data})=>{if(data.fifo)resolve(data.fifo);};
+          });
+          await ctx.startRendering();
+          const bytes=await result;
+          let binary='';
+          for(let i=0;i<bytes.length;i+=16384) binary+=String.fromCharCode(...bytes.subarray(i,i+16384));
+          return btoa(binary);
+        },{depth,master,triggers:starts,updates,length});
+        const actual=Buffer.from(captured,'base64');
+        const native=execFileSync(player,[folder,'--fifo',String(updates),...starts.map(String)]);
+        assert.equal(native.length,actual.length);
+        const first=native.findIndex((v,i)=>v!==actual[i]);
+        assert.equal(first,-1,'Master '+master+', depth '+depth+', first differing update '+Math.floor(first/(2*length))+
+          ', byte '+first+': Native '+native[first]+', browser '+actual[first]);
+        assert.ok(actual.some(Boolean));
+        if(depth===0) {
+          dry=actual;
+          const peak=new Int8Array(actual.buffer,actual.byteOffset,actual.length).reduce((max,x)=>Math.max(max,Math.abs(x)),0);
+          assert.ok(peak>previousPeak,'dry FIFO peak should increase with PCM master');
+          previousPeak=peak;
+          delete manifest.reverbDepth;
+          await writeFile(join(folder,manifestPath),JSON.stringify(manifest));
+          assert.deepEqual(execFileSync(player,[folder,'--fifo',String(updates),...starts.map(String)]),dry);
+        }
+        else {
+          assert.notDeepEqual(actual,dry);
+          const lastDry=dry.findLastIndex(v=>v!==0);
+          assert.ok(actual.subarray(lastDry+1).some(Boolean),'echo should outlast the dry release');
+          assert.ok(!actual.subarray(-32*length*2).some(Boolean),'tail should settle to silence');
+        }
+        if(master===15) {
+          delete manifest.pcmMaster;
+          await writeFile(join(folder,manifestPath),JSON.stringify(manifest));
+          assert.deepEqual(execFileSync(player,[folder,'--fifo',String(updates),...starts.map(String)]),actual);
+        }
+        console.log((paired?'BGM + effect':'BGM only')+', master '+master+', depth '+depth+': '+native.length+' FIFO A/B bytes matched');
       }
-      const captured=await page.evaluate(async params=>{
-        const ctx=new OfflineAudioContext(1,128,48000);
-        await ctx.audioWorklet.addModule('./worklet.mjs');
-        const node=new AudioWorkletNode(ctx,'fifo-probe',{processorOptions:{...params,messages:window.scheduled}});
-        node.connect(ctx.destination);
-        const result=new Promise((resolve,reject)=>{
-          node.onprocessorerror=()=>reject(Error('FIFO probe failed'));
-          node.port.onmessage=({data})=>{if(data.fifo)resolve(data.fifo);};
-        });
-        await ctx.startRendering();
-        const bytes=await result;
-        let binary='';
-        for(let i=0;i<bytes.length;i+=16384) binary+=String.fromCharCode(...bytes.subarray(i,i+16384));
-        return btoa(binary);
-      },{depth,triggers:starts,updates,length});
-      const actual=Buffer.from(captured,'base64');
-      const native=execFileSync(player,[folder,'--fifo',String(updates),...starts.map(String)]);
-      assert.equal(native.length,actual.length);
-      const first=native.findIndex((v,i)=>v!==actual[i]);
-      assert.equal(first,-1,'Depth '+depth+', first differing update '+Math.floor(first/(2*length))+
-        ', byte '+first+': Native '+native[first]+', browser '+actual[first]);
-      assert.ok(actual.some(Boolean));
-      if(depth===0) {
-        dry=actual;
-        delete manifest.reverbDepth;
-        await writeFile(join(folder,manifestPath),JSON.stringify(manifest));
-        assert.deepEqual(execFileSync(player,[folder,'--fifo',String(updates),...starts.map(String)]),dry);
-      }
-      else {
-        assert.notDeepEqual(actual,dry);
-        const lastDry=dry.findLastIndex(v=>v!==0);
-        assert.ok(actual.subarray(lastDry+1).some(Boolean),'echo should outlast the dry release');
-        assert.ok(!actual.subarray(-32*length*2).some(Boolean),'tail should settle to silence');
-      }
-      console.log((paired?'BGM + effect':'BGM only')+', depth '+depth+': '+native.length+' FIFO A/B bytes matched');
     }
   }
 } finally {
