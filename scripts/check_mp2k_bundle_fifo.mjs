@@ -19,10 +19,11 @@ const probe=`
 class FifoProbe extends Mp2kProcessor {
   constructor(options) {super();this.input=options.processorOptions;}
   process() {
-    const {messages,triggers,depth,master,updates,length}=this.input;
+    const {messages,triggers,depth,master,voices,updates,length}=this.input;
     const send=data=>this.port.onmessage({data});
     send({type:'reverb',depth});
     send({type:'pcmMaster',value:master});
+    send({type:'voices',count:voices});
     send(messages[0]);
     const fifo=new Uint8Array(updates*2*length);
     for(let frame=0;frame<updates;frame++) {
@@ -64,13 +65,23 @@ try {
   await page.goto('http://127.0.0.1:'+server.address().port+'/synth-gba-mp2k/index.html');
   await page.click('#top-tabs [data-panel="mp2k"]');
   await page.click('#mp2k-tabs [data-panel="sequencer"]');
+  await page.selectOption('#score-select','kick-hit.json');
+  await page.getByText('Edit song JSON',{exact:true}).click();
+  const effect=JSON.parse(await page.inputValue('#score-json'));
+  effect.tracks[0].notes[0].priority=12;
+  await page.fill('#score-json',JSON.stringify(effect));
+  await page.click('#score-apply');
   await page.selectOption('#score-select','bass-and-hit.json');
   await page.click('#score-play');
   await page.click('#score-trigger');
   await page.click('#score-trigger');
   await page.waitForFunction(()=>window.scheduled.length===3);
   await page.click('#score-stop');
-  for(const paired of [true,false]) {
+  let oneVoice;
+  for(const paired of [true,false]) for(const voices of [1,2,12]) {
+    await page.locator('#voice-limit').evaluate((select,count)=>{
+      select.value=String(count);select.dispatchEvent(new Event('change'));
+    },voices);
     if (!paired) await page.selectOption('#score-effect','');
     const starts=paired?triggers:[];
     let previousPeak=0;
@@ -90,6 +101,7 @@ try {
         const manifest=JSON.parse(new TextDecoder().decode(files[manifestPath]));
         assert.equal(manifest.reverbDepth,depth);
         assert.equal(manifest.pcmMaster,master);
+        assert.equal(manifest.pcmVoices,voices);
         if (!paired) await rm(join(folder,'players.json'),{force:true});
         for(const [path,data] of Object.entries(files)) {
           const dest=join(folder,path);
@@ -109,7 +121,7 @@ try {
           let binary='';
           for(let i=0;i<bytes.length;i+=16384) binary+=String.fromCharCode(...bytes.subarray(i,i+16384));
           return btoa(binary);
-        },{depth,master,triggers:starts,updates,length});
+        },{depth,master,voices,triggers:starts,updates,length});
         const actual=Buffer.from(captured,'base64');
         const native=execFileSync(player,[folder,'--fifo',String(updates),...starts.map(String)]);
         assert.equal(native.length,actual.length);
@@ -132,12 +144,25 @@ try {
           assert.ok(actual.subarray(lastDry+1).some(Boolean),'echo should outlast the dry release');
           assert.ok(!actual.subarray(-32*length*2).some(Boolean),'tail should settle to silence');
         }
+        if(paired && depth===0 && master===15) {
+          if(voices===1) oneVoice=actual;
+          if(voices===2) {
+            const start=triggers[0]*2*length,end=triggers[1]*2*length;
+            assert.deepEqual(actual.subarray(0,start),oneVoice.subarray(0,start));
+            assert.notDeepEqual(actual.subarray(start,end),oneVoice.subarray(start,end));
+          }
+        }
+        if(voices===12) {
+          delete manifest.pcmVoices;
+          await writeFile(join(folder,manifestPath),JSON.stringify(manifest));
+          assert.deepEqual(execFileSync(player,[folder,'--fifo',String(updates),...starts.map(String)]),actual);
+        }
         if(master===15) {
           delete manifest.pcmMaster;
           await writeFile(join(folder,manifestPath),JSON.stringify(manifest));
           assert.deepEqual(execFileSync(player,[folder,'--fifo',String(updates),...starts.map(String)]),actual);
         }
-        console.log((paired?'BGM + effect':'BGM only')+', master '+master+', depth '+depth+': '+native.length+' FIFO A/B bytes matched');
+        console.log((paired?'BGM + effect':'BGM only')+', voices '+voices+', master '+master+', depth '+depth+': '+native.length+' FIFO A/B bytes matched');
       }
     }
   }

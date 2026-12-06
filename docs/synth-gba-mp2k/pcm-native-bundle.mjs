@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {compileNativeScore} from './pcm-native-score.mjs';
-import {frameLength} from './instrument.mjs';
+import {frameLength,maxPcmVoices,validVoiceLimit} from './instrument.mjs';
 import {defaultAdsr} from './pcm-envelope.mjs';
 import {squareAdsr,validSquareAdsr} from './pcm-square.mjs';
 
@@ -108,10 +108,11 @@ function compilePlayer(song,resolveProgram,length,bank,sharedSettings) {
   return {files,sourceBank};
 }
 
-export function compileNativeBundle(song,resolveProgram,length=frameLength,effect,reverbDepth=0,pcmMaster=15) {
+export function compileNativeBundle(song,resolveProgram,length=frameLength,effect,reverbDepth=0,pcmMaster=15,pcmVoices=maxPcmVoices) {
   if (!Number.isInteger(reverbDepth) || reverbDepth<0 || reverbDepth>127) throw RangeError('Expected reverb depth from 0 to 127');
   if (!Number.isInteger(pcmMaster) || pcmMaster<0 || pcmMaster>15) throw RangeError('Expected PCM master from 0 to 15');
-  const sharedSettings={reverbDepth,pcmMaster};
+  if (!validVoiceLimit(pcmVoices)) throw RangeError('Expected 1–12 PCM voices');
+  const sharedSettings={reverbDepth,pcmMaster,pcmVoices};
   if (effect==null) return compilePlayer(song,resolveProgram,length,null,sharedSettings).files;
   const files={},players=[];
   for (const [slot,score] of [song,effect].entries()) {
