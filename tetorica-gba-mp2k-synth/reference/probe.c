@@ -10,6 +10,7 @@ static int trace_cursor, trace_lookup;
 static void record_lookup(uint32_t address,uint32_t value,unsigned width);
 static void record_pitch_write(uint32_t address,uint32_t value);
 static int trace_voice, trace_pitch, trace_phase;
+static int priority_edit=-1,priority_after;
 static int trace_slots, trace_players, trace_pcm_owners, trace_groups;
 static unsigned info_offset=0x54a0, track_offset=8;
 static unsigned note_priorities[32], note_count;
@@ -258,6 +259,14 @@ static void observe_voice(uint64_t clock) {
         }
         return;
     }
+    if (priority_edit>=0) {
+        uint8_t *bg=gba.mem.wram1+0x288;
+        if (bg[0]==0x80 && (!priority_after || ch[0])) {
+            bg[29]=(uint8_t)priority_edit;
+            fprintf(stdout,"%llu,D,%d,0\n",(unsigned long long)clock,priority_edit);
+            priority_edit=-1;
+        }
+    }
     if (trace_slots) {
         // Set the next request midway between updates, without touching any slot.
         static uint64_t first_note;
@@ -377,6 +386,12 @@ int main(int argc, char **argv) {
     trace_lookup=argc==3 && strcmp(argv[2],"lookup")==0;
     trace_players=argc==3 && strcmp(argv[2],"players")==0;
     trace_pcm_owners=argc==3 && strcmp(argv[2],"pcm-owners")==0;
+    if (argc==3 && !strncmp(argv[2],"sequence-prio-ram-",18)) {
+        const char *mode=argv[2]+18;
+        priority_after=!strcmp(mode,"after");
+        priority_edit=!strcmp(mode,"tie")?4:!strcmp(mode,"high")?254:8;
+        trace_pcm_owners=1;
+    }
     trace_players|=trace_pcm_owners;
     trace_slots=trace_players;
     allocation_tail = argc == 4 && strcmp(argv[2],"tail-slots") == 0;

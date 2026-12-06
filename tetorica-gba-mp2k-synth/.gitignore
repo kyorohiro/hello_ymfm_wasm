@@ -56,3 +56,4 @@
 !/reference/capture-native-sequence-bend.mjs
 !/reference/capture-native-sequence-lfo.mjs
 !/reference/capture-native-sequence-transpose.mjs
+!/reference/capture-native-sequence-priority.mjs

@@ -41,6 +41,22 @@ function echoSettings(mode) {
   return {depth,pan,amplitude,offset};
 }
 export function stimulus(source, hash, voices, mode = 'fixed') {
+  const priorityOrder=/^sequence-prio-(control|before|after|ram-before|ram-after|ram-tie|ram-high)$/.exec(mode);
+  if (priorityOrder) {
+    if (hash!==titleHash) throw Error('Unsupported priority reference image');
+    const rom=twoPlayers(source,'players-fx-first-pcm-groups-spare-8'),base=source.length;
+    new DataView(rom.buffer).setUint32(0x4ffac,0x94f100,true); // One physical PCM slot.
+    const order=priorityOrder[1];
+    rom[base+2]=4;
+    const prio=[0xba,8];
+    const note=[0xcf,48,127];
+    const first=order==='before'?[...prio,...note]:order==='after'?[...note,...prio]:note;
+    rom.set([0xbd,0,0xbe,127,0xbf,64,0x82,...first,0xbb,75,0x88,0xcf,55,127,
+      0x88,0xce,55,0x8a,0xcf,61,127,0x82,0xce,61,0xb0,0xb1],base+96);
+    rom.set([0xbd,0,0xbe,127,0xbf,64,0x86,0xcf,72,127,
+      0x88,0xce,72,0xb0,0xb1],base+160);
+    return rom;
+  }
   const transposeDuet=/^sequence-transpose-(pitched|fixed)-(control|up|down)$/.exec(mode);
   if (transposeDuet) {
     const rom=stimulus(source,hash,voices,'player-clocks-bg');
