@@ -560,7 +560,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
 
 // Start two original music players through the rip's song-start entry point.
 function twoPlayers(source,mode) {
-  const match=/^players-(bg-first|fx-first)-(keys-(?:pitched|fixed)-(?:48|60|61|64|67|72)|groups-(?:mixed|conflict)-[1-4]-(?:2|8|12)|pcm-(?:groups-)?(?:spare|full|release)-(?:1|8|12)|psg-[1-4]-(?:bg|fx)-(?:hold|release)-(?:2|8|12)(?:-same)?|1|8|12|spare|release-(?:5|11|12|13)|pair-[01]-[01]|trio-[0-5]-[01](?:-(?:low-first|low-second|equal))?)$/.exec(mode);
+  const match=/^players-(bg-first|fx-first)-(keys-(?:pitched|fixed|bend|fixedbend)-(?:48|60|61|64|67|72)|groups-(?:mixed|conflict)-[1-4]-(?:2|8|12)|pcm-(?:groups-)?(?:spare|full|release)-(?:1|8|12)|psg-[1-4]-(?:bg|fx)-(?:hold|release)-(?:2|8|12)(?:-same)?|1|8|12|spare|release-(?:5|11|12|13)|pair-[01]-[01]|trio-[0-5]-[01](?:-(?:low-first|low-second|equal))?)$/.exec(mode);
   if (!match) throw Error('Unknown two-player stimulus');
   const base=source.length, rom=new Uint8Array(base+384);
   rom.set(source);
@@ -594,11 +594,18 @@ function twoPlayers(source,mode) {
     word(base+48,address(208));
     rom.copyWithin(base+208,base+64,base+85);
     rom.set([-96,64,-32,16,-96],base+224);
-    rom[base+32]=mode==='fixed'?8:0;
+    const fixed=mode.startsWith('fixed');
+    rom[base+32]=fixed?8:0;
     word(base+72,2); word(base+76,7);
     rom.set([-110,77,53,-91,118,7,-73,99],base+80);
     rom[base+18]=8;
     rom.set([...controls,0xcf,key,127,0x90,0xce,key,0xb0,0xb1],base+96);
+    if (mode.endsWith('bend')) {
+      // Held note: bend up, change only range, bend down, range zero, then centre.
+      rom.set([...controls,0xc1,2,0xcf,key,127,0x82,0xc0,96,0x82,0xc1,12,
+        0x82,0xc0,47,0x82,0xc1,0,0x82,0xc1,2,0x82,0xc0,64,
+        0x84,0xce,key,0xb0,0xb1],base+96);
+    }
     rom.set([...controls,0x84,0xcf,key,127,0x84,0xce,key,0xb0,0xb1],base+160);
   }
   if (match[2].startsWith('pcm-')) {
