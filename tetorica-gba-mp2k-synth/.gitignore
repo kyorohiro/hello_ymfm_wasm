@@ -42,3 +42,4 @@
 !/reference/capture-native-psg-lfo.mjs
 !/reference/capture-native-wave-delay.mjs
 !/reference/capture-native-transpose.mjs
+!/reference/capture-native-key-split.mjs

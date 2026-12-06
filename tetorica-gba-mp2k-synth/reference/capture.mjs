@@ -37,7 +37,7 @@ if (mode?.startsWith('psg-priority-')) {
   args.push(order==='first'?'8,'+priority:priority+',8');
 }
 if (mode?.startsWith('noise-') || mode?.startsWith('kit-noise-')) args.push('noise');
-if (mode?.startsWith('regions-reattack-') && mode.endsWith('-levels')) args.push('wave');
+if (mode?.startsWith('regions-') && mode.endsWith('-levels')) args.push('wave');
 if (mode==='scan-wave') args.push('scan-wave');
 if (mode?.startsWith('wave-') || mode?.startsWith('kit-wave-')) args.push('wave');
 if (mode==='kit-square-duet') args.push('square2');
