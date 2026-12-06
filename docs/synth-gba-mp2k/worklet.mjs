@@ -129,6 +129,11 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       }
       else if (e.type==='keyboardPcm') this.keyboardPresets[e.track].pcm=e.sample;
       else if (e.type === 'trackSampleSettings') {
+        if (e.channelEdit) {
+          this.chip.editSample(e.settings,e.track);
+          const bank=this.keyboardPresets[e.track];
+          if (bank.pcm?.wav===e.settings.wav) bank.pcm={...bank.pcm,...e.settings};
+        }
         const preset=this.chip.trackSamples[e.track];
         if (preset?.samples && preset.wav===e.settings.wav)
           this.chip.trackSamples[e.track]={...preset,...e.settings};

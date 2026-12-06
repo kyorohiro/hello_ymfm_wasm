@@ -107,6 +107,49 @@ async function main() {
         await page.locator('#mp2k-tabs [data-panel='+name+']').click();
       } else await page.locator('button[data-panel='+name+']:visible').click();
     };
+    if (process.argv.includes('--channel-presets')) {
+      const setting=page.locator('#protect-presets'),picker=page.locator('#synth-preset'),root=page.locator('#root');
+      await tab('setting');assert(await setting.isChecked());
+      await tab('pcm');await picker.selectOption('demo-bell.wav');
+      const before=await root.inputValue(),edited=String(Number(before)+1);
+      await page.locator('#auto-apply').uncheck();
+      await root.fill(edited);await root.dispatchEvent('change');
+      assert.equal(await picker.inputValue(),'ch1.json');
+      assert.deepEqual(await page.locator('#files-pane [data-dirty]').allTextContents(),['ch1.json']);
+      await page.locator('#file-discard').click();assert.equal(await root.inputValue(),before);
+      await root.fill(edited);await root.dispatchEvent('change');await page.locator('#file-save').click();
+      await picker.selectOption('demo-bell.wav');assert.equal(await root.inputValue(),before);
+      await picker.selectOption('ch1.json');assert.equal(await root.inputValue(),edited);
+      await page.locator('#tracks').getByRole('button',{name:'CH2',exact:true}).click();
+      await picker.selectOption('ch1.json');await root.fill('32');await root.dispatchEvent('change');
+      assert.equal(await picker.inputValue(),'ch2.json');await page.locator('#auto-apply').check();
+      await picker.selectOption('ch1.json');assert.equal(await root.inputValue(),edited);
+      await tab('setting');await setting.uncheck();await page.reload();await tab('setting');assert(!await setting.isChecked());
+      await tab('pcm');await picker.selectOption('demo-bell.wav');await root.fill('73');await root.dispatchEvent('change');
+      assert.equal(await picker.inputValue(),'demo-bell.wav');
+      await picker.selectOption('ch2.json');assert.equal(await root.inputValue(),'32');
+      await tab('setting');await setting.check();await tab('pcm');
+      await page.locator('#tracks').getByRole('button',{name:'CH2',exact:true}).click();
+      await picker.selectOption('demo-split.json');
+      await tab('adsr');
+      const attack=page.getByRole('spinbutton',{name:'attack',exact:true});
+      const initialAttack=await attack.inputValue(),nextAttack=String((Number(initialAttack)+1)%256);
+      await attack.fill(nextAttack);await attack.dispatchEvent('change');
+      assert.equal(await picker.inputValue(),'ch2.json');
+      await picker.selectOption('demo-split.json');assert.equal(await attack.inputValue(),initialAttack);
+      await picker.selectOption('ch2.json');assert.equal(await attack.inputValue(),nextAttack);
+      await page.getByLabel('Menu',{exact:true}).click();
+      const downloading=page.waitForEvent('download');
+      await page.locator('#export-cassette').click();
+      const zip=await fs.readFile(await (await downloading).path());
+      await page.locator('#cassette-file').setInputFiles({name:'roundtrip.zip',mimeType:'application/zip',buffer:zip});
+      await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='Cassette imported.');
+      await tab('adsr');await picker.selectOption('ch2.json');
+      assert.equal(await attack.inputValue(),nextAttack);
+      assert.deepEqual(errors,[]);console.log('Protected channel copies, Save/Discard, Auto apply and direct editing passed.');return;
+    }
+    // The remaining editor scenarios deliberately exercise shared preset editing.
+    await tab('setting');await page.locator('#protect-presets').uncheck();await tab('pcm');
     if (process.argv.includes('--reference-tracks')) {
       // Monitor the final mixed bus, including imported songs, after Master.
       await page.evaluate(()=>{

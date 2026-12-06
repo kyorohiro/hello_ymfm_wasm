@@ -81,11 +81,20 @@ const files=setupSamples(message=>{
     return;
   }
   if (message.type==='sharedPresetEdited') {
+    if (message.channelPath) {
+      for (const [i,item] of assignments.entries()) if (item?.path===message.channelPath) sendPreset(i);
+      return;
+    }
     for (const [i,item] of assignments.entries()) {
       if (!item?.path || (message.mappingsOnly && /\.wav$/i.test(item.path))) continue;
       if (files.usesPreset(item.path,message.path)) sendPreset(i);
     }
     return;
+  }
+  if (message.type==='channelTarget') {
+    assignments[track]={...assignments[track],path:message.path};
+    inspectedSample=null;
+    sendPreset(track);showTrack();return;
   }
   if (message.type==='mappingEdited') {
     for (const [i,item] of assignments.entries()) if (item?.path===message.path) sendPreset(i);
@@ -97,13 +106,14 @@ const files=setupSamples(message=>{
     showTrack();
   } else if (message.type==='settings') {
     for (const [i,item] of assignments.entries()) {
-      if ((item?.path ?? '')!==message.settings.wav) continue;
+      if ((item?.path ?? '')!==(message.channelPath || message.settings.wav)) continue;
       const settings={...message.settings};
       if (settings.adsr && item?.release!==undefined) settings.adsr={...settings.adsr,release:item.release};
       if (item?.playbackRate) settings.playbackRate=item.playbackRate;
-      audioNode?.port.postMessage({type:'trackSampleSettings',track:i,settings});
+      audioNode?.port.postMessage({type:'trackSampleSettings',track:i,settings,channelEdit:!!message.channelPath});
     }
   }
+  if (message.type==='settings' && message.channelPath) return;
   if (message.type!=='sample') audioNode?.port.postMessage(message);
 },trackIndex);
 const el = id => document.getElementById(id);
@@ -438,6 +448,7 @@ function inspectTrack() {
   showLfoState(0,0);
   audioNode?.port.postMessage({type:'inspectTrack',track});
   if (files.selected()!==path) files.select(path,true);
+  files.showEditTarget();
   showTrack();
 }
 function chooseTrack(track) {selectedTrack=track;inspectTrack();}
@@ -1029,7 +1040,7 @@ function client(node,audition=false,family,effect=false) {
       const preset = sample && {...sample};
       if (release!==undefined) preset.adsr = {...sample.adsr,release};
       if (playbackRate!==undefined) preset.playbackRate = playbackRate;
-      const selected=sample?.wav ?? presetKey(path) ?? '';
+      const selected=path && !/\.wav\.json$/i.test(path) ? presetKey(path) : sample?.wav ?? '';
       assignments[track]={path:selected,playbackRate,release};
       if (show && selectedTrack<0) followedTrack=track;
       if (track===trackIndex()) inspectTrack();

@@ -84,8 +84,59 @@ export function setupSamples(send,trackIndex) {
   const presetName=wav=>wav+'.json';
   const factoryReed={wav:'',rootKey:60,loop:true,loopStart:0,adsr:defaultAdsr};
   let reedSettings=factoryReed;
+  const protect=el('protect-presets');
+  const protectKey='tetorica-gba-mp2k:protect-presets';
+  try {protect.checked=localStorage.getItem(protectKey)!=='off';} catch {}
+  protect.onchange=()=>{
+    try {localStorage.setItem(protectKey,protect.checked?'on':'off');} catch {}
+    showEditTarget();
+    if (selectedMapping) showMapping(working(name));
+  };
+  let channelPath='';
+  const selectedPath=()=>channelPath || name;
+  const overlay=()=>library.get(channelPath)?.edits;
+  function working(key) {
+    const edits=overlay();
+    return edits && Object.hasOwn(edits,key) ? edits[key] : library.get(key);
+  }
+  function targetPath() {
+    if (!protect.checked) return selectedPath();
+    const stem='ch'+(trackIndex()+1);
+    let path=stem+'.json';
+    for (let n=2;library.has(path) && library.get(path)?.type!=='channel-preset';n++) path=stem+'-'+n+'.json';
+    return path;
+  }
+  function mappedWavLabel() {
+    return protect.checked || channelPath ? ' (edit '+targetPath()+')' : ' (shared WAV preset)';
+  }
+  function showEditTarget() {
+    const path=protect.checked || channelPath ? targetPath() : name && (isMapping(library.get(name)) ? name : presetName(name));
+    el('preset-target').textContent='Edit target · '+(path ? '/presets/'+path : 'Reed');
+  }
+  function writeEdits(entries,commit) {
+    if (!protect.checked && !channelPath) {
+      for (const [key,data] of entries) {
+        if (key===':reed') reedSettings=data;
+        else library.set(key,data);
+        if (commit) stage(key,data);
+      }
+      return;
+    }
+    const target=targetPath(),changed=channelPath!==target;
+    const base={version:1,type:'channel-preset',source:name,edits:{...overlay()}};
+    if (!library.has(target)) save([[target,structuredClone(base)]]);
+    for (const [key,data] of entries) base.edits[key]=data;
+    channelPath=target;
+    library.set(target,base);
+    if (commit) stage(target,base);
+    if (changed) {
+      renderFiles(false);
+      send({type:'channelTarget',path:target});
+    }
+    showEditTarget();
+  }
   let editorPath='';
-  const settings=()=>editorPath ? library.get(editorPath) : reedSettings;
+  const settings=()=>editorPath ? working(editorPath) : overlay()?.[':reed'] ?? reedSettings;
   const reedPreset=()=>({...reedSettings,...reedSource});
   let selectedMapping=null;
   const current=()=>selectedMapping ?? (source && {...settings(),...source});
@@ -182,23 +233,19 @@ export function setupSamples(send,trackIndex) {
     else {
       if (path===':reed') reedSettings=data;
       else library.set(path,data);
-      select(name,true);
+      select(selectedPath(),true);
       send({type:'refreshAssignments'});
     }
     updateActions();
   };
   function save(entries,editFile=false) {
+    if (editFile) return writeEdits(entries,true);
     for (const [path,data] of entries) {
-      if (path===':reed') reedSettings=data;
-      else library.set(path,data);
+      library.set(path,data);
+      savedFiles.set(path,data);pending.delete(path);
     }
-    if (editFile) {
-      for (const [path,data] of entries) stage(path,data);
-    } else {
-      for (const [path,data] of entries) {savedFiles.set(path,data);pending.delete(path);}
-      persist(entries,Array.from(entries,([path])=>':draft:'+path));
-      updateActions();
-    }
+    persist(entries,Array.from(entries,([path])=>':draft:'+path));
+    updateActions();
   }
   function draw() {
     const width=canvas.width,height=canvas.height;
@@ -236,7 +283,7 @@ export function setupSamples(send,trackIndex) {
     }
   }
   function currentKitEntry() {
-    return library.get(name)?.keys?.[kitKey];
+    return working(name)?.keys?.[kitKey];
   }
   function editMappedPsg(patch) {
     if (currentKitEntry()) editKitEntry(patch);
@@ -244,7 +291,7 @@ export function setupSamples(send,trackIndex) {
   }
   function showKitKey(key) {
     kitKey=key;
-    const entry=library.get(name)?.keys?.[key];
+    const entry=working(name)?.keys?.[key];
     el('kit-editor').hidden=!entry;
     const target=currentRange() ?? currentKitEntry();
     showPcmEditor(presetKey(target?.preset));
@@ -278,7 +325,7 @@ export function setupSamples(send,trackIndex) {
     return item?.type==='key-split' ? [...item.ranges].sort((a,b)=>a.low-b.low) : [];
   }
   function currentRange() {
-    return rangesFor(library.get(name))[rangeIndex];
+    return rangesFor(working(name))[rangeIndex];
   }
   function boundaryPair(ranges) {
     const right=Math.max(1,rangeIndex);
@@ -287,7 +334,7 @@ export function setupSamples(send,trackIndex) {
   }
   for (const [id,delta] of [['split-down',-1],['split-up',1]]) {
     el(id).onclick=()=>{
-      const item=library.get(name),pair=boundaryPair(rangesFor(item));
+      const item=working(name),pair=boundaryPair(rangesFor(item));
       if (!pair) return;
       const boundary=pair.upper.low+delta;
       if (boundary<=pair.lower.low || boundary>pair.upper.high) return;
@@ -313,7 +360,7 @@ export function setupSamples(send,trackIndex) {
   el('split-divide-form').onsubmit=event=>{
     event.preventDefault();
     splitDialog.close();
-    const item=library.get(name),range=currentRange(),key=Number(splitPoint.value);
+    const item=working(name),range=currentRange(),key=Number(splitPoint.value);
     if (!range || range!==pendingRange || key<=range.low || key>range.high) return;
     rangeIndex++;
     saveSplit({...item,ranges:item.ranges.flatMap(r=>r===range ? [{...r,high:key-1},{...r,low:key}] : [r])});
@@ -337,7 +384,7 @@ export function setupSamples(send,trackIndex) {
     el('merge-result').value=rangeLabel(mergeSource,low,high);
   }
   el('split-merge').onclick=()=>{
-    const ranges=rangesFor(library.get(name));
+    const ranges=rangesFor(working(name));
     mergeSource=ranges[rangeIndex];
     if (!mergeSource) return;
     mergeChoices=neighbors(ranges,rangeIndex);
@@ -351,7 +398,7 @@ export function setupSamples(send,trackIndex) {
   el('merge-cancel').onclick=()=>mergeDialog.close();
   el('merge-form').onsubmit=event=>{
     event.preventDefault();
-    const item=library.get(name),other=mergeChoices[neighborSelect.selectedIndex];
+    const item=working(name),other=mergeChoices[neighborSelect.selectedIndex];
     mergeDialog.close();
     if (currentRange()!==mergeSource || !item.ranges.includes(other)) return;
     const combined={...mergeSource,...mergedBounds(other)};
@@ -359,13 +406,13 @@ export function setupSamples(send,trackIndex) {
     saveSplit({...item,ranges:item.ranges.filter(r=>r!==other).map(r=>r===mergeSource ? combined : r)});
   };
   function saveSplit(updated) {
-    selectedMapping=resolveMapping(updated,key=>library.get(key));
+    selectedMapping=resolveMapping(updated,working);
     save([[name,updated]],true);
     showMapping(updated);
-    send({type:'mappingEdited',path:name});
+    send({type:'mappingEdited',path:selectedPath()});
   }
   function editRange(patch) {
-    const item=library.get(name),range=currentRange();
+    const item=working(name),range=currentRange();
     if (range) saveSplit({...item,ranges:item.ranges.map(r=>r===range ? {...r,...patch} : r)});
   }
   const renderMappedWave=setupWaveEditor(el('split-wave'),el('split-wave-point'),{
@@ -382,7 +429,7 @@ export function setupSamples(send,trackIndex) {
     if (!range) return settings()?.adsr ?? defaultAdsr;
     if (range.square || range.noiseWidth) return range.adsr ?? squareAdsr;
     if (range.wave) return range.adsr ?? waveAdsr;
-    return library.get(presetKey(range.preset))?.adsr ?? defaultAdsr;
+    return working(presetKey(range.preset))?.adsr ?? defaultAdsr;
   }
   function showEnvelope(range) {
     el('adsr').parentElement.hidden=!source && !range;
@@ -392,7 +439,7 @@ export function setupSamples(send,trackIndex) {
     el('envelope-meter').parentElement.hidden=!!range;
     if (range) {
       const keyLabel=range===currentKitEntry() ? note(kitKey)+' · ' : '';
-      target.textContent=keyLabel+(range.preset ? 'PCM · '+range.preset+' (shared WAV preset)' : psgLabel(range)+' · '+name);
+      target.textContent=keyLabel+(range.preset ? 'PCM · '+range.preset+mappedWavLabel() : psgLabel(range)+' · '+name);
     }
     if (!source && !range) return;
     const adsr=currentEnvelope();
@@ -411,11 +458,18 @@ export function setupSamples(send,trackIndex) {
     }
     if (!commit) return;
     const path=presetKey(range.preset);
-    save([[path,{...library.get(path),adsr}]],true);
-    selectedMapping=resolvePreset(name);
-    send({type:'sharedPresetEdited',path});
+    save([[path,{...working(path),adsr}]],true);
+    selectedMapping=resolvePreset(selectedPath());
+    send({type:'sharedPresetEdited',channelPath,path});
   }
   function usesPreset(assignment,path) {
+    const channel=library.get(assignment);
+    if (channel?.type==='channel-preset') {
+      if (Object.hasOwn(channel.edits,path)) return false;
+      const item=channel.edits[channel.source];
+      if (isMapping(item)) return (item.ranges ?? Object.values(item.keys)).some(entry=>presetKey(entry.preset)===path);
+      return usesPreset(channel.source,path);
+    }
     if (assignment===path || presetName(assignment)===path) return true;
     const item=library.get(assignment);
     const entries=item?.ranges ?? Object.values(item?.keys ?? {});
@@ -437,7 +491,7 @@ export function setupSamples(send,trackIndex) {
     return [new Option('PSG Wave','wave'),new Option('Square 1','square1'),new Option('Square 2','square2'),new Option('Noise','noise')];
   }
   el('split-sound').onchange=event=>{
-    const item=library.get(name),range=currentRange();
+    const item=working(name),range=currentRange();
     if (!range) return;
     const updated={low:range.low,high:range.high,...rangeSound(event.target.value,range)};
     saveSplit({...item,ranges:item.ranges.map(r=>r===range ? updated : r)});
@@ -448,7 +502,7 @@ export function setupSamples(send,trackIndex) {
     el(id).onchange=()=>{
       const period=el('split-sweep-period'),shift=el('split-sweep-shift');
       if (period.value==='' || shift.value==='' || !period.validity.valid || !shift.validity.valid) {
-        showMapping(library.get(name));return;
+        showMapping(working(name));return;
       }
       editMappedPsg({sweep:(period.valueAsNumber<<4)|(el('split-sweep-down').checked ? 8 : 0)|shift.valueAsNumber});
     };
@@ -472,7 +526,7 @@ export function setupSamples(send,trackIndex) {
       ranges.forEach((range,index)=>{
         const button=buttons.children[index] ?? document.createElement('button');
         if (!button.parentNode) {
-          button.onclick=()=>{rangeIndex=index;showMapping(library.get(name));};
+          button.onclick=()=>{rangeIndex=index;showMapping(working(name));};
           buttons.append(button);
         }
         button.textContent=rangeLabel(range);
@@ -571,12 +625,12 @@ export function setupSamples(send,trackIndex) {
     const updated={...kit,keys};
     save([[name,updated]],true);
     kitKey=selected;
-    select(name,true);
+    select(selectedPath(),true);
     el('kit-add').open=false;
-    send({type:'mappingEdited',path:name});
+    send({type:'mappingEdited',path:selectedPath()});
   }
   el('kit-add-confirm').onclick=()=>{
-    const kit=library.get(name),key=el('kit-free-key').value;
+    const kit=working(name),key=el('kit-free-key').value;
     if (kit?.type!=='drum-kit' || !key || Object.hasOwn(kit.keys,key)) return;
     let entry;
     if (el('kit-sound').value==='square1') entry=squareTom();
@@ -592,27 +646,27 @@ export function setupSamples(send,trackIndex) {
     saveKitKeys(kit,{...kit.keys,[key]:entry},key);
   };
   el('kit-delete').onclick=()=>{
-    const kit=library.get(name);
+    const kit=working(name);
     if (kit?.type!=='drum-kit' || !Object.hasOwn(kit.keys,kitKey)) return;
     const keys={...kit.keys};
     delete keys[kitKey];
     saveKitKeys(kit,keys,undefined);
   };
   function editKitEntry(change) {
-    const kit=library.get(name),entry=kit?.keys?.[kitKey];
+    const kit=working(name),entry=kit?.keys?.[kitKey];
     if (!entry) return;
     const child={...entry,...change};
     if (child.drumPan===undefined) delete child.drumPan;
     const updated={...kit,keys:{...kit.keys,[kitKey]:child}};
-    selectedMapping=resolveMapping(updated,key=>library.get(key));
+    selectedMapping=resolveMapping(updated,working);
     save([[name,updated]],true);
     if (change.preset) el('kit-keys').querySelector('[data-key="'+kitKey+'"]').textContent=
       note(kitKey)+' · '+selectedMapping.keys[kitKey].sample.wav;
     showKitKey(kitKey);
-    send({type:'mappingEdited',path:name});
+    send({type:'mappingEdited',path:selectedPath()});
   }
   for (const [id,delta] of [['kit-key-down',-1],['kit-key-up',1]]) {
-    el(id).onclick=()=>editKitEntry({playKey:library.get(name).keys[kitKey].playKey+delta});
+    el(id).onclick=()=>editKitEntry({playKey:working(name).keys[kitKey].playKey+delta});
   }
   for (const width of [7,15]) el('kit-width-'+width).onclick=()=>editKitEntry({noiseWidth:width});
   el('kit-use-wav-pan').onchange=e=>editKitEntry({drumPan:e.target.checked ? undefined : el('kit-pan').valueAsNumber});
@@ -635,7 +689,7 @@ export function setupSamples(send,trackIndex) {
     if (mappedPath) {
       const range=currentRange();
       const label=range ? note(range.low)+'–'+note(range.high) : note(kitKey);
-      el('kit-wave-target').textContent=label+' · /'+mappedPath+' (shared WAV preset)';
+      el('kit-wave-target').textContent=label+' · /'+mappedPath+mappedWavLabel();
     }
     if (source) {
       const length=source.samples.length-1;
@@ -660,21 +714,29 @@ export function setupSamples(send,trackIndex) {
     }
   }
   function select(path,displayOnly=false) {
-    const item=path ? library.get(path) : reedSource;
-    selectedMapping=isMapping(item) ? resolvePreset(path) : null;
+    const channel=library.get(path);
+    channelPath=channel?.type==='channel-preset' ? path : '';
+    if (channelPath) path=channel.source;
+    const item=path ? working(path) : reedSource;
+    selectedMapping=isMapping(item) ? resolveMapping(item,working) : null;
     if (name!==path) {kitKey=undefined;rangeIndex=0;}
     name=path;
     el('sample-name').textContent=name || 'Reed';
-    el('export').hidden=!path;
-    el('copy-preset-js').hidden=!path || (selectedMapping && !Object.keys(selectedMapping.keys).length);
+    el('export').hidden=!selectedPath();
+    el('copy-preset-js').hidden=!selectedPath() || (selectedMapping && !Object.keys(selectedMapping.keys).length);
     el('preset-js').hidden=true;
     el('preset-js').value='';
     showMapping(item);
-    send({type:'sample',sample:current(),displayOnly,path});
+    send({type:'sample',sample:current(),displayOnly,path:selectedPath()});
+    renderFiles(displayOnly);
+  }
+  function renderFiles(displayOnly) {
+    const path=selectedPath();
+    showEditTarget();
     const files=el('files');
     const previous=new Map([...files.querySelectorAll('button')].map(button=>[button.dataset.path,button]));
     const picker=el('synth-preset');
-    const items=[...library.keys()].filter(n=>/\.wav$/i.test(n) || isMapping(library.get(n))).sort();
+    const items=[...library.keys()].filter(n=>/\.wav$/i.test(n) || (isMapping(library.get(n)) || library.get(n)?.type==='channel-preset')).sort();
     const lower=el('split-lower'),previousWav=lower.value;
     lower.replaceChildren(...items.filter(n=>library.get(n) instanceof ArrayBuffer).map(n=>new Option(n,n)));
     const preferred=[path,previousWav,'demo-bass.wav'].find(n=>library.get(n) instanceof ArrayBuffer);
@@ -684,7 +746,7 @@ export function setupSamples(send,trackIndex) {
     const options=[];
     const counts={presets:0,samples:0};
     for (const wav of ['',...items]) {
-      const mapping=isMapping(library.get(wav));
+      const mapping=isMapping(library.get(wav)) || library.get(wav)?.type==='channel-preset';
       const preset=wav && !mapping ? presetName(wav) : wav;
       options.push(new Option(preset || 'Reed',wav));
       for (const path of wav && !mapping ? [wav,preset] : [preset]) {
@@ -692,7 +754,7 @@ export function setupSamples(send,trackIndex) {
         const button=previous.get(path) ?? document.createElement('button');
         previous.delete(path);
         button.dataset.path=path;button.textContent=path || 'Reed';
-        button.setAttribute('aria-pressed',String(name===wav));
+        button.setAttribute('aria-pressed',String(selectedPath()===wav));
         button.onclick=()=>select(wav);
         const index=path===preset ? counts.presets++ : counts.samples++;
         if (parent.children[index]!==button) parent.insertBefore(button,parent.children[index] ?? null);
@@ -700,9 +762,9 @@ export function setupSamples(send,trackIndex) {
     }
     for (const button of previous.values()) button.remove();
     picker.replaceChildren(...options);
-    if (!displayOnly) selectedFile=path && !selectedMapping ? presetName(path) : path || ':reed';
+    if (!displayOnly) selectedFile=path && !selectedMapping && !channelPath ? presetName(path) : path || ':reed';
     updateActions();
-    picker.value=name;
+    picker.value=selectedPath();
     picker.onchange=()=>{select(picker.value);picker.blur();};
   }
   function edit(commit=true) {
@@ -719,14 +781,12 @@ export function setupSamples(send,trackIndex) {
     if (!valid(updated,source.samples.length-1)) return;
     el('end').min=patch.loopStart+1;
     el('start').max=patch.loopEnd-1;
-    if (editorPath) library.set(editorPath,updated);
-    else reedSettings=updated;
-    send({type:'settings',settings:patch});
+    writeEdits([[editorPath || ':reed',updated]],commit);
+    send({type:'settings',channelPath,settings:patch});
     draw();
     if (commit) {
-      save([[editorPath || ':reed',updated]],true);
-      if (selectedMapping) selectedMapping=resolvePreset(name);
-      if (editorPath) send({type:'sharedPresetEdited',path:editorPath,mappingsOnly:true});
+      if (selectedMapping) selectedMapping=resolvePreset(selectedPath());
+      if (editorPath) send({type:'sharedPresetEdited',channelPath,path:editorPath,mappingsOnly:true});
     }
   }
   function valid(data,length) {
@@ -768,7 +828,7 @@ export function setupSamples(send,trackIndex) {
   canvas.onpointermove=e=>{if (canvas.hasPointerCapture(e.pointerId)) move(e);};
   canvas.onlostpointercapture=()=>edit();
   el('copy-preset-js').onclick=async()=>{
-    const path=selectedMapping ? name : presetName(name);
+    const path=channelPath || (selectedMapping ? name : presetName(name));
     const note=selectedMapping ? Number(Object.keys(selectedMapping.keys)[0]) : settings().rootKey;
     const ch='CH'+(trackIndex()+1);
     const code=[
@@ -790,8 +850,8 @@ export function setupSamples(send,trackIndex) {
   };
   el('export').onclick=()=>{
     const a=document.createElement('a');
-    a.href=URL.createObjectURL(new Blob([JSON.stringify(selectedMapping ? library.get(name) : settings(),null,2)+'\n'],{type:'application/json'}));
-    a.download=selectedMapping ? name : presetName(name);a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(channelPath ? library.get(channelPath) : selectedMapping ? library.get(name) : settings(),null,2)+'\n'],{type:'application/json'}));
+    a.download=channelPath || (selectedMapping ? name : presetName(name));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
   };
   const input=el('import');
   input.disabled=true;
@@ -840,7 +900,7 @@ export function setupSamples(send,trackIndex) {
       const mappings=[];
       for (const file of files.filter(f=>/\.json$/i.test(f.name))) {
         const data=JSON.parse(await file.text());
-        if (isMapping(data)) {
+        if (isMapping(data) || data.type==='channel-preset') {
           if (/\.wav\.json$/i.test(file.name)) throw Error('Mapping name conflicts with a WAV preset');
           mappings.push([file.name,data]);continue;
         }
@@ -850,10 +910,8 @@ export function setupSamples(send,trackIndex) {
         const {version,wav,rootKey,loop,loopStart,loopEnd,playbackRate='pitched',drumPan=64,adsr=defaultAdsr}=data;
         pending.set(presetName(wav),{version,wav,rootKey,loop,loopStart,loopEnd,playbackRate,drumPan,adsr});selected=wav;
       }
-      for (const [path,kit] of mappings) {
-        resolveMapping(kit,key=>pending.get(key) ?? library.get(key));
-        pending.set(path,kit);selected=path;
-      }
+      for (const [path,kit] of mappings) {pending.set(path,kit);selected=path;}
+      for (const [path,kit] of mappings) resolveFile(kit,key=>pending.get(key) ?? library.get(key),path);
       if (!selected) throw Error('Choose a WAV or its preset JSON');
       save(pending);select(selected);status.textContent='';
     } catch(e) {status.textContent=e.message;}
@@ -863,8 +921,27 @@ export function setupSamples(send,trackIndex) {
   function resolvePreset(path) {
     if (typeof path!=='string') throw Error('Expected a preset JSON path');
     const preset=library.get(presetKey(path));
-    if (isMapping(preset)) return resolveMapping(preset,key=>library.get(key));
-    return resolveSample(preset,key=>library.get(key),path);
+    return resolveFile(preset,key=>library.get(key),path);
+  }
+  function resolveFile(file,get,path) {
+    if (file?.type==='channel-preset') {
+      if (file.version!==1 || typeof file.source!=='string' || !file.edits || typeof file.edits!=='object' || Array.isArray(file.edits))
+        throw Error('Invalid channel preset: '+path);
+      const read=key=>Object.hasOwn(file.edits,key) ? file.edits[key] : get(key);
+      if (get(file.source)?.type==='channel-preset') throw Error('Nested channel preset: '+path);
+      if (!file.source) {
+        const reed=read(':reed') ?? reedSettings;
+        if (reed.wav!=='' || !valid(reed,reedSource.samples.length-1)) throw Error('Invalid channel Reed preset');
+        return {...reed,...reedSource};
+      }
+      if (isMapping(get(file.source)) && isMapping(read(file.source))) return resolveMapping(read(file.source),read);
+      const preset=read(presetName(file.source));
+      if (!(get(file.source) instanceof ArrayBuffer) || preset?.wav!==file.source) throw Error('Invalid channel source: '+path);
+      const sample=resolveSample(preset,get,path);
+      if (!valid(preset,sample.samples.length-1)) throw Error('Invalid channel PCM settings: '+path);
+      return sample;
+    }
+    return isMapping(file) ? resolveMapping(file,get) : resolveSample(file,get,path);
   }
   function resolveMapping(kit,get) {
     if (kit.type==='key-split') return resolveSplit(kit,path=>resolveSample(get(presetKey(path)),get,path));
@@ -925,13 +1002,13 @@ export function setupSamples(send,trackIndex) {
         const preset=entries.get(presetName(path));
         if (preset?.version!==1 || preset.wav!==path || !valid(preset,length))
           throw Error('Invalid or missing preset for '+path);
-      } else if (isMapping(item)) {
-        resolveMapping(item,key=>entries.get(key));
+      } else if (isMapping(item) || item?.type==='channel-preset') {
+        resolveFile(item,key=>entries.get(key),path);
       } else if (path!==presetName(item?.wav) || !(entries.get(item.wav) instanceof ArrayBuffer)) {
         throw Error('Missing matching WAV for '+path);
       }
     }
-    if (selected && !(entries.get(selected) instanceof ArrayBuffer) && !isMapping(entries.get(selected)))
+    if (selected && !(entries.get(selected) instanceof ArrayBuffer) && !isMapping(entries.get(selected)) && entries.get(selected)?.type!=='channel-preset')
       throw Error('Missing selected instrument');
   }
 
@@ -940,7 +1017,7 @@ export function setupSamples(send,trackIndex) {
     const reed=session.reed ?? factoryReed;
     if (reed.wav!=='' || !valid(reed,reedSource.samples.length-1)) throw Error('Invalid Reed preset');
     for (const item of [...(session.assignments ?? []),...Object.values(session.programs ?? {})]) {
-      if (item?.path && !(entries.get(item.path) instanceof ArrayBuffer) && !isMapping(entries.get(item.path)))
+      if (item?.path && !(entries.get(item.path) instanceof ArrayBuffer) && !isMapping(entries.get(item.path)) && entries.get(item.path)?.type!=='channel-preset')
         throw Error('Missing assigned instrument: '+item.path);
     }
     if (db) await new Promise((resolve,reject)=>{
@@ -988,6 +1065,6 @@ export function setupSamples(send,trackIndex) {
     savedScript:(id,fallback)=>savedFiles.get(':js:'+id) ?? fallback,
     workingScript:(id,fallback)=>pending.get(':js:'+id) ?? savedFiles.get(':js:'+id) ?? fallback,
     initScript:(id,data)=>{if (!savedFiles.has(':js:'+id)) savedFiles.set(':js:'+id,data);},resolvePreset,ready,replace,select,showPlayback,
-    entries:()=>[...savedFiles].filter(([path])=>!path.startsWith(':')),selected:()=>name,session:()=>savedSession};
+    entries:()=>[...savedFiles].filter(([path])=>!path.startsWith(':')),selected:selectedPath,showEditTarget,session:()=>savedSession};
 
 }

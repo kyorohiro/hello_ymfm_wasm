@@ -27,7 +27,7 @@
 <details id="output-panel" open><summary>Output</summary><div role="group" aria-label="Output view"><button id="waveform" aria-pressed="true">Waveform</button><button id="spectrum" aria-pressed="false">Spectrum</button></div>
 <canvas id="output-plot" aria-label="Output waveform"></canvas></details><section id="track-panel"><div id="tracks" aria-label="Track"></div>
 <div class="track-summary"><strong id="track-name">CH1</strong><span id="sample-name">Reed</span><span id="track-controls"></span></div></section>
-<label id="synth-preset-field">Preset <select id="synth-preset"></select></label>
+<label id="synth-preset-field">Preset <select id="synth-preset"></select> <small id="preset-target"></small></label>
 <nav id="mp2k-tabs" aria-label="MP2K editor"></nav>
 <section id="pcm-panel"><h2>PCM voices</h2><div id="reference-slots" hidden><strong>GSF · MP2K PCM voices</strong><table><thead><tr><th>Voice</th><th>Key</th><th>Envelope level</th><th>ADSR</th><th>Volume L / R</th><th>Read rate</th><th>Track vol / pan / bend</th></tr></thead><tbody></tbody></table></div><div id="voices"></div><output id="allocation-result" aria-live="polite"></output>
 <fieldset id="pcm-slot-detail" hidden><legend id="slot-name"></legend><span id="slot-source">Idle</span>
@@ -146,7 +146,7 @@
 <div id="split-wave-field" hidden><small>Drag to draw · ←/→ point · ↑/↓ level</small> <output id="split-wave-point"></output>
 <canvas id="split-wave" width="640" height="80" tabindex="0" aria-label="Edit mapped Wave"></canvas></div>
 <div id="assignments"></div></section>
-<section id="setting-panel" hidden><fieldset><legend>MP2K sound mode · all PCM voices</legend>
+<section id="setting-panel" hidden><label><input id="protect-presets" type="checkbox" checked> Save PCM, kit and split edits to CH1–CH16 presets only</label><fieldset><legend>MP2K sound mode · all PCM voices</legend>
 <label>PCM master <input id="pcm-master" type="range" min="0" max="15" value="15"> <output for="pcm-master">15</output></label>
 <label>Reverb depth <input id="reverb-depth" type="range" min="0" max="127" value="64"> <output for="reverb-depth">64</output></label></fieldset><label>PCM output rate <select id="output-rate"></select></label> <label>PCM voices <select id="voice-limit"></select></label></section>
 <section id="mixer-panel" hidden><label>MP2K volume <input id="mix-volume" type="range" min="0" max="480" value="100"><output id="mix-value">100%</output></label></section>

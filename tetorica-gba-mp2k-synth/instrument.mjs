@@ -145,14 +145,14 @@ export class Mp2kInstrument {
     if (preset?.keys && !child) return;
     this.events.push({on:true,id,track,key,audition,owner,sequence,priority,velocity,pseudoEcho:this.trackControls[track].pseudoEcho,sample:child?.sample ?? preset,playKey:child?.playKey ?? key});
   }
-  editSample(settings) {
+  editSample(settings,track) {
     if (!this.sample?.samples && !this.trackPresetsOnly) return;
     const previous=this.sample;
-    if (previous) this.sample={...previous,...settings};
+    if (previous && track===undefined) this.sample={...previous,...settings};
     const matches=sample=>this.trackPresetsOnly ? sample?.wav===settings.wav : sample===previous;
-    for (const e of this.events) if (e.on && e.audition && matches(e.sample)) e.sample=this.trackPresetsOnly ? {...e.sample,...settings} : this.sample;
+    for (const e of this.events) if (e.on && e.audition && (track===undefined || e.track===track) && matches(e.sample)) e.sample=this.trackPresetsOnly ? {...e.sample,...settings} : this.sample;
     for (const v of this.slots) {
-      if (!v?.audition || !matches(v.sample)) continue;
+      if (!v?.audition || (track!==undefined && v.track!==track) || !matches(v.sample)) continue;
       const env=v.channel.envelope;
       const updated={...v.sample,...settings};
       const adsr=updated.adsr ?? defaultAdsr;
