@@ -41,6 +41,16 @@ function echoSettings(mode) {
   return {depth,pan,amplitude,offset};
 }
 export function stimulus(source, hash, voices, mode = 'fixed') {
+  const sequenceLfo=/^sequence-lfo-(solo|duet)-(0|4)$/.exec(mode);
+  if (sequenceLfo) {
+    const rom=stimulus(source,hash,voices,'player-clocks-bg');
+    rom[source.length+32]=0;
+    const square=sequenceLfo[1]==='duet'?[0xbd,1,0xcf,72,127]:[];
+    rom.set([0xbb,75,0xbd,0,0xbe,127,0xbf,64,0xc2,8,0xc3,Number(sequenceLfo[2]),0xc4,8,
+      0xcf,48,100,0x86,...square,0x86,0xc2,17,0x84,0xc4,0,0x86,
+      0xce,48,...(square.length?[0xce,72]:[]),0xb0,0xb1],source.length+96);
+    return rom;
+  }
   const trackBend=/^sequence-bend-(pitched|fixed)-(control|live|implicit)$/.exec(mode);
   if (trackBend) {
     const rom=stimulus(source,hash,voices,'player-clocks-bg');
