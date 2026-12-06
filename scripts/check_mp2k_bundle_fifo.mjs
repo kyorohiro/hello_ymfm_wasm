@@ -7,12 +7,13 @@ import {dirname,join,resolve,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {chromium} from 'playwright';
+import {outputModes} from '../docs/synth-gba-mp2k/instrument.mjs';
 import {unzipSync} from '../docs/playground/vendor/fflate.js';
 
 if (!process.argv[2]) throw Error('Pass the Native SDK mp2k-player executable path');
 const player=resolve(process.argv[2]),root=fileURLToPath(new URL('../docs/',import.meta.url));
 const folder=await mkdtemp(join(tmpdir(),'mp2k-browser-fifo-'));
-const triggers=[5,9],updates=800,length=224;
+const triggers=[5,9],updates=800;
 // Run the actual shipped processor on its AudioWorklet thread. Tap FIFO A/B before
 // host resampling, advancing exactly one driver update between scheduled triggers.
 const probe=`
@@ -21,6 +22,7 @@ class FifoProbe extends Mp2kProcessor {
   process() {
     const {messages,triggers,depth,master,voices,updates,length}=this.input;
     const send=data=>this.port.onmessage({data});
+    send({type:'rate',length});
     send({type:'reverb',depth});
     send({type:'pcmMaster',value:master});
     send({type:'voices',count:voices});
@@ -72,20 +74,38 @@ try {
   await page.fill('#score-json',JSON.stringify(effect));
   await page.click('#score-apply');
   await page.selectOption('#score-select','bass-and-hit.json');
-  await page.click('#score-play');
-  await page.click('#score-trigger');
-  await page.click('#score-trigger');
-  await page.waitForFunction(()=>window.scheduled.length===3);
-  await page.click('#score-stop');
+  const lengths=await page.locator('#output-rate option').evaluateAll(options=>options.map(option=>Number(option.value)));
+  assert.equal(new Set(lengths).size,12);
+  // Keep the original gain/allocation matrix and add one paired arrangement at each rate.
+  const cases=[true,false].flatMap(paired=>[1,2,12].map(voices=>({length:224,voices,paired,masters:[0,8,15]})));
+  cases.push(...lengths.map(length=>({length,voices:8,paired:true,masters:[15],fixedKick:true})));
   let oneVoice;
-  for(const paired of [true,false]) for(const voices of [1,2,12]) {
+  for(const {length,voices,paired,masters,fixedKick} of cases) {
+    if(fixedKick && length===lengths[0]) {
+      await page.locator('#group-bank').evaluate(input=>{input.value='7';input.dispatchEvent(new Event('input'));});
+      await page.locator('#use-program').evaluate(button=>button.click());
+      await page.locator('#playback-rate').evaluate(select=>{select.value='fixed';select.dispatchEvent(new Event('change'));});
+      await page.locator('#store-program').evaluate(button=>button.click());
+    }
+    await page.locator('#output-rate').evaluate((select,length)=>{
+      select.value=String(length);select.dispatchEvent(new Event('change'));
+    },length);
+    await page.selectOption('#score-effect',paired?'kick-hit.json':'');
+    await page.evaluate(()=>{window.scheduled=[];});
+    await page.click('#score-play');
+    if(paired) {
+      await page.click('#score-trigger');
+      await page.click('#score-trigger');
+    }
+    await page.waitForFunction(count=>window.scheduled.length===count,paired?3:1);
+    await page.click('#score-stop');
     await page.locator('#voice-limit').evaluate((select,count)=>{
       select.value=String(count);select.dispatchEvent(new Event('change'));
     },voices);
-    if (!paired) await page.selectOption('#score-effect','');
     const starts=paired?triggers:[];
+    const renderNative=()=>execFileSync(player,[folder,'--fifo',String(updates),...starts.map(String)],{maxBuffer:updates*2*length+65536});
     let previousPeak=0;
-    for(const master of [0,8,15]) {
+    for(const master of masters) {
       await page.locator('#pcm-master').evaluate((bar,value)=>{
         bar.value=value;bar.dispatchEvent(new Event('input'));
       },master);
@@ -99,6 +119,11 @@ try {
         const files=unzipSync(await readFile(await (await download).path()));
         const manifestPath=paired?'players.json':'voice-group.json';
         const manifest=JSON.parse(new TextDecoder().decode(files[manifestPath]));
+        for(const role of paired?['bgm/','effect/']:['']) {
+          const group=JSON.parse(new TextDecoder().decode(files[role+'voice-group.json']));
+          assert.equal(group.updateFrames,length);
+          if(fixedKick) assert.equal(group.programs[0].playbackRate,role==='effect/'?'fixed':'pitched');
+        }
         assert.equal(manifest.reverbDepth,depth);
         assert.equal(manifest.pcmMaster,master);
         assert.equal(manifest.pcmVoices,voices);
@@ -123,10 +148,10 @@ try {
           return btoa(binary);
         },{depth,master,voices,triggers:starts,updates,length});
         const actual=Buffer.from(captured,'base64');
-        const native=execFileSync(player,[folder,'--fifo',String(updates),...starts.map(String)]);
+        const native=renderNative();
         assert.equal(native.length,actual.length);
         const first=native.findIndex((v,i)=>v!==actual[i]);
-        assert.equal(first,-1,'Master '+master+', depth '+depth+', first differing update '+Math.floor(first/(2*length))+
+        assert.equal(first,-1,'Length '+length+', master '+master+', depth '+depth+', first differing update '+Math.floor(first/(2*length))+
           ', byte '+first+': Native '+native[first]+', browser '+actual[first]);
         assert.ok(actual.some(Boolean));
         if(depth===0) {
@@ -136,12 +161,16 @@ try {
           previousPeak=peak;
           delete manifest.reverbDepth;
           await writeFile(join(folder,manifestPath),JSON.stringify(manifest));
-          assert.deepEqual(execFileSync(player,[folder,'--fifo',String(updates),...starts.map(String)]),dry);
+          assert.deepEqual(renderNative(),dry);
         }
         else {
           assert.notDeepEqual(actual,dry);
           const lastDry=dry.findLastIndex(v=>v!==0);
-          assert.ok(actual.subarray(lastDry+1).some(Boolean),'echo should outlast the dry release');
+          const firstWet=actual.findIndex((v,i)=>v!==dry[i]);
+          const firstEchoUpdate=Math.floor(firstWet/(2*length));
+          assert.ok(firstEchoUpdate>=outputModes.get(length).shortDelay/length,'early echo at length '+length);
+          if(fixedKick) console.log('First differing wet update at length '+length+': '+firstEchoUpdate);
+          if(length===224) assert.ok(actual.subarray(lastDry+1).some(Boolean),'echo should outlast the dry release');
           assert.ok(!actual.subarray(-32*length*2).some(Boolean),'tail should settle to silence');
         }
         if(paired && depth===0 && master===15) {
@@ -155,14 +184,14 @@ try {
         if(voices===12) {
           delete manifest.pcmVoices;
           await writeFile(join(folder,manifestPath),JSON.stringify(manifest));
-          assert.deepEqual(execFileSync(player,[folder,'--fifo',String(updates),...starts.map(String)]),actual);
+          assert.deepEqual(renderNative(),actual);
         }
         if(master===15) {
           delete manifest.pcmMaster;
           await writeFile(join(folder,manifestPath),JSON.stringify(manifest));
-          assert.deepEqual(execFileSync(player,[folder,'--fifo',String(updates),...starts.map(String)]),actual);
+          assert.deepEqual(renderNative(),actual);
         }
-        console.log((paired?'BGM + effect':'BGM only')+', voices '+voices+', master '+master+', depth '+depth+': '+native.length+' FIFO A/B bytes matched');
+        console.log((paired?'BGM + effect':'BGM only')+', length '+length+', voices '+voices+', master '+master+', depth '+depth+': '+native.length+' FIFO A/B bytes matched');
       }
     }
   }
