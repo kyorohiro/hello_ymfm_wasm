@@ -76,7 +76,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const ace=hash===aceHash;
   const shortLoop=/^short-loop-(1|2|3)-(67|72|79)(?:-(512|1024|2048|4096|8192|13379))?$/.exec(mode);
   const psgPriority=/^psg-priority-([1-4])-(hold|release)-(2|8|12)-(first|second)(-same)?$/.exec(mode);
-  const waveDelay=/^psg-lfo-3-delay-(8|16)-(0|1|4|12)-(held|overlap)$/.exec(mode);
+  const waveDelay=/^psg-lfo-3-delay-(8|16)-(0|1|4|12)-(held|overlap)(-pre)?$/.exec(mode);
   const psgLfo=/^psg-lfo-([1-4])-(8|17|64)-(4|32|63)-(hold|gap)$/.exec(mode);
   const psgBend=/^psg-bend-([1-4])-(\d+)-(\d+)$/.exec(mode);
   const stageGain=/^psg-gain-([1-4])-(attack|decay|release)-(pan|vol)$/.exec(mode);
@@ -437,7 +437,8 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     const events=[0xbd,0,0xbe,127,0xbf,64,0xc1,range];
     if (waveDelay) {
       rom.set([2,0,8,2],base+40);
-      events.push(0xc2,Number(waveDelay[1]),0xc3,0,0xc4,8,0xcf,key,127,0x87,0xc3,Number(waveDelay[2]));
+      events.push(0xc2,Number(waveDelay[1]),0xc3,waveDelay[4]?Number(waveDelay[2]):0,0xc4,8,0xcf,key,127,0x87);
+      if (!waveDelay[4]) events.push(0xc3,Number(waveDelay[2]));
       if (waveDelay[3]==='overlap') events.push(0x86,0xcf,64,127);
       events.push(0xb0,0xb1);
     } else if (psgLfo) {
