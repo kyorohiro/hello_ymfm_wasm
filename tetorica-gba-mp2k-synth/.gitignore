@@ -38,3 +38,4 @@
 !reference/capture-native-track-shots.mjs
 !/reference/capture-native-psg-attacks.mjs
 !/reference/capture-native-psg-live.mjs
+!/reference/capture-native-psg-bend.mjs
