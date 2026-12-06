@@ -1359,3 +1359,7 @@ Sequencer の Song で BGM、Effect song で効果音を選びます。Play で 
 Native SDK の `native/examples/mp2k_player` をビルドし、展開した ZIP のフォルダーを渡すと BGM が始まります。2曲版ではウィンドウで Enter を押すたびに効果音を先頭から再生します。終了は Esc です。検証は `node reference/check-native-bundle-player.mjs /path/to/mp2k-player` で実行でき、発音中に効果音を押し直した前後の FIFO A/B とベース単独の対照を比較します。
 
 初期カセットの Song で `bass-and-hit.json` を選ぶと、Effect song が空なら `kick-hit.json` が選ばれます。どちらも音色番号 0 で、ベースは bank 1、キックは bank 7 を使います。
+
+Native ZIP は書き出し時の共有リバーブ深さ `reverbDepth`（0〜127）を保存します。1曲版は `voice-group.json`、2曲版は `players.json` に1回だけ記録します。Native プレイヤーは発音前に設定し、旧 ZIP で値が省略されている場合は従来通り 0 で再生します。再生中のディレイバッファーは保存しません。
+
+比較はリポジトリのルートで `node scripts/check_mp2k_bundle_fifo.mjs /path/to/mp2k-player`。Chromium で初期カセットのベースとキックを選択し、実際の Sequencer が発行した演奏命令を AudioWorklet で同じ更新に合わせて再生します。2曲版のキックは更新5と9でトリガーします。実際にダウンロードした ZIP を Native で再生し、更新長224、曲頭から800更新（最後の無音を含む）の整数 FIFO A/B を比較します。修正前の2曲版は深さ0で一致し、64では最初のエコーが返る更新6の FIFO A の4バイト目で差が出ました。深さの引き継ぎ後は1曲・2曲 × 深さ0・64 の全4条件で一致しました。この比較はホスト側のリサンプリング前の PCM 出力を対象にしています。

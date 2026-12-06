@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {mkdtemp,readFile,writeFile,rm,mkdir} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {dirname,join,resolve,sep} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {execFileSync} from 'node:child_process';
+import {chromium} from 'playwright';
+import {unzipSync} from '../docs/playground/vendor/fflate.js';
+
+if (!process.argv[2]) throw Error('Pass the Native SDK mp2k-player executable path');
+const player=resolve(process.argv[2]),root=fileURLToPath(new URL('../docs/',import.meta.url));
+const folder=await mkdtemp(join(tmpdir(),'mp2k-browser-fifo-'));
+const triggers=[5,9],updates=800,length=224;
+// Run the actual shipped processor on its AudioWorklet thread. Tap FIFO A/B before
+// host resampling, advancing exactly one driver update between scheduled triggers.
+const probe=`
+class FifoProbe extends Mp2kProcessor {
+  constructor(options) {super();this.input=options.processorOptions;}
+  process() {
+    const {messages,triggers,depth,updates,length}=this.input;
+    const send=data=>this.port.onmessage({data});
+    send({type:'reverb',depth});
+    send(messages[0]);
+    const fifo=new Uint8Array(updates*2*length);
+    for(let frame=0;frame<updates;frame++) {
+      const i=triggers.indexOf(frame);
+      if(i!==-1) send(messages[1+i]);
+      const at=frame*2*length;
+      this.chip.render(new Int8Array(fifo.buffer,at,length),new Int8Array(fifo.buffer,at+length,length));
+    }
+    this.port.postMessage({fifo},[fifo.buffer]);
+    return false;
+  }
+}
+registerProcessor('fifo-probe',FifoProbe);`;
+const server=createServer(async(req,res)=>{
+  try {
+    const sub=new URL(req.url,'http://localhost').pathname.slice(1);
+    const path=resolve(root,sub);
+    if (!path.startsWith(resolve(root)+sep)) throw Error();
+    let data=await readFile(path);
+    if(sub==='synth-gba-mp2k/worklet.mjs') data=Buffer.concat([data,Buffer.from(probe)]);
+    res.setHeader('Content-Type',path.endsWith('.html')?'text/html':path.endsWith('.css')?'text/css':path.endsWith('.wasm')?'application/wasm':'application/javascript');
+    res.end(data);
+  } catch {res.writeHead(404).end();}
+});
+let browser;
+try {
+  await new Promise(r=>server.listen(0,'127.0.0.1',r));
+  browser=await chromium.launch({args:['--mute-audio']});
+  const page=await browser.newPage();
+  await page.route('https://**/*',route=>route.abort());
+  await page.addInitScript(()=>{
+    window.scheduled=[];
+    const post=MessagePort.prototype.postMessage;
+    MessagePort.prototype.postMessage=function(data,...args) {
+      if(data?.type==='schedule') window.scheduled.push(structuredClone(data));
+      return post.call(this,data,...args);
+    };
+  });
+  await page.goto('http://127.0.0.1:'+server.address().port+'/synth-gba-mp2k/index.html');
+  await page.click('#top-tabs [data-panel="mp2k"]');
+  await page.click('#mp2k-tabs [data-panel="sequencer"]');
+  await page.selectOption('#score-select','bass-and-hit.json');
+  await page.click('#score-play');
+  await page.click('#score-trigger');
+  await page.click('#score-trigger');
+  await page.waitForFunction(()=>window.scheduled.length===3);
+  await page.click('#score-stop');
+  for(const paired of [true,false]) {
+    if (!paired) await page.selectOption('#score-effect','');
+    const starts=paired?triggers:[];
+    let dry;
+    for(const depth of [0,64]) {
+      await page.locator('#reverb-depth').evaluate((bar,value)=>{
+        bar.value=value;bar.dispatchEvent(new Event('input'));
+      },depth);
+      const download=page.waitForEvent('download');
+      await page.click('#project-menu summary');await page.click('#export-native');
+      const files=unzipSync(await readFile(await (await download).path()));
+      const manifestPath=paired?'players.json':'voice-group.json';
+      const manifest=JSON.parse(new TextDecoder().decode(files[manifestPath]));
+      assert.equal(manifest.reverbDepth,depth);
+      if (!paired) await rm(join(folder,'players.json'),{force:true});
+      for(const [path,data] of Object.entries(files)) {
+        const dest=join(folder,path);
+        await mkdir(dirname(dest),{recursive:true});await writeFile(dest,data);
+      }
+      const captured=await page.evaluate(async params=>{
+        const ctx=new OfflineAudioContext(1,128,48000);
+        await ctx.audioWorklet.addModule('./worklet.mjs');
+        const node=new AudioWorkletNode(ctx,'fifo-probe',{processorOptions:{...params,messages:window.scheduled}});
+        node.connect(ctx.destination);
+        const result=new Promise((resolve,reject)=>{
+          node.onprocessorerror=()=>reject(Error('FIFO probe failed'));
+          node.port.onmessage=({data})=>{if(data.fifo)resolve(data.fifo);};
+        });
+        await ctx.startRendering();
+        const bytes=await result;
+        let binary='';
+        for(let i=0;i<bytes.length;i+=16384) binary+=String.fromCharCode(...bytes.subarray(i,i+16384));
+        return btoa(binary);
+      },{depth,triggers:starts,updates,length});
+      const actual=Buffer.from(captured,'base64');
+      const native=execFileSync(player,[folder,'--fifo',String(updates),...starts.map(String)]);
+      assert.equal(native.length,actual.length);
+      const first=native.findIndex((v,i)=>v!==actual[i]);
+      assert.equal(first,-1,'Depth '+depth+', first differing update '+Math.floor(first/(2*length))+
+        ', byte '+first+': Native '+native[first]+', browser '+actual[first]);
+      assert.ok(actual.some(Boolean));
+      if(depth===0) {
+        dry=actual;
+        delete manifest.reverbDepth;
+        await writeFile(join(folder,manifestPath),JSON.stringify(manifest));
+        assert.deepEqual(execFileSync(player,[folder,'--fifo',String(updates),...starts.map(String)]),dry);
+      }
+      else {
+        assert.notDeepEqual(actual,dry);
+        const lastDry=dry.findLastIndex(v=>v!==0);
+        assert.ok(actual.subarray(lastDry+1).some(Boolean),'echo should outlast the dry release');
+        assert.ok(!actual.subarray(-32*length*2).some(Boolean),'tail should settle to silence');
+      }
+      console.log((paired?'BGM + effect':'BGM only')+', depth '+depth+': '+native.length+' FIFO A/B bytes matched');
+    }
+  }
+} finally {
+  await browser?.close();server.close();await rm(folder,{recursive:true,force:true});
+}

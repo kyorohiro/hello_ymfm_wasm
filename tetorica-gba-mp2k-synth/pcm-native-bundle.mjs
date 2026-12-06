@@ -29,7 +29,7 @@ function psgProgram(voice,invalid) {
 }
 
 // resolveProgram returns the same resolved sample that the Synth sends to noteOn.
-function compilePlayer(song,resolveProgram,length,bank) {
+function compilePlayer(song,resolveProgram,length,bank,reverbDepth) {
   const {bytes,initialTempo,endFrame,sourceBank}=compileNativeScore(song,length,bank);
   const files={'score.bin':bytes},programs=[],roots=new Map(),leaves=new Map(),pcmFiles=[];
   for (let offset=0;offset<bytes.length;offset+=12) {
@@ -103,13 +103,14 @@ function compilePlayer(song,resolveProgram,length,bank) {
     }
     programs.push({program:id,type:voice.type,map,...(kit?{pitches,pan}:{})});
   }
-  const manifest={version:1,score:'score.bin',updateFrames:length,initialTempo,endFrame,programs};
+  const manifest={version:1,score:'score.bin',updateFrames:length,initialTempo,endFrame,programs,reverbDepth};
   files['voice-group.json']=new TextEncoder().encode(JSON.stringify(manifest,null,2)+'\n');
   return {files,sourceBank};
 }
 
-export function compileNativeBundle(song,resolveProgram,length=frameLength,effect) {
-  if (effect==null) return compilePlayer(song,resolveProgram,length,null).files;
+export function compileNativeBundle(song,resolveProgram,length=frameLength,effect,reverbDepth=0) {
+  if (!Number.isInteger(reverbDepth) || reverbDepth<0 || reverbDepth>127) throw RangeError('Expected reverb depth from 0 to 127');
+  if (effect==null) return compilePlayer(song,resolveProgram,length,null,reverbDepth).files;
   const files={},players=[];
   for (const [slot,score] of [song,effect].entries()) {
     const role=slot===0?'bgm':'effect';
@@ -117,6 +118,6 @@ export function compileNativeBundle(song,resolveProgram,length=frameLength,effec
     for (const [name,data] of Object.entries(playerFiles)) files[role+'/'+name]=data;
     players.push({role,slot,group:slot,sourceBank,manifest:role+'/voice-group.json'});
   }
-  files['players.json']=new TextEncoder().encode(JSON.stringify({version:1,players},null,2)+'\n');
+  files['players.json']=new TextEncoder().encode(JSON.stringify({version:1,players,reverbDepth},null,2)+'\n');
   return files;
 }
