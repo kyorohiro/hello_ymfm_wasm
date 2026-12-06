@@ -63,6 +63,13 @@ static void record_square_output(float sample,unsigned rate,int level,int freque
     last_level2=level2;
     position++;
 }
+static void record_square2_edges(float sample, unsigned rate) {
+    static int previous;
+    if (trace_square != 2 || gain_chip || scan_wave) return;
+    int sign = (sample > 0) - (sample < 0);
+    if (sign != previous) printf("%u,U,%u,%d\n",position-1,rate,sign);
+    previous = sign;
+}
 static void record_noise(int active,int level,int bit) {
     static int old_level=-1,old_sign;
     if (trace_square!=4) return;
