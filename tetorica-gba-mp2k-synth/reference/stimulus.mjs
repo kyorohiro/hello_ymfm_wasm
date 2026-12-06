@@ -51,6 +51,17 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
       0x84,0xcf,67,127,0x87,0xce,67,0x81,0xcf,72,127,0x84,0xce,72,0x88,0xb1],source.length+384);
     return rom;
   }
+  const kitPan=/^kit-native-pan-(default|disabled|stereo|reverse)$/.exec(mode);
+  if (kitPan) {
+    const rom=stimulus(source,hash,voices,'kit-native-older');
+    const pans={default:[0,0],disabled:[32,96],stereo:[160,224],reverse:[224,160]}[kitPan[1]];
+    for (const [i,key] of [60,62].entries()) rom[source.length+384+12*key+3]=pans[i];
+    // PAN writes at updates 2, 6, 10 and 14 span held notes and release tails.
+    rom.set([0xbd,0,0xbe,127,0xbf,64,0xcf,60,127,0x82,0xbf,32,
+      0x82,0xcf,62,127,0x82,0xbf,96,0x82,0xce,60,0x82,0xbf,48,
+      0x82,0xce,62,0x82,0xbf,80,0xb0,0xb1],source.length+1250);
+    return rom;
+  }
   if (['kit-native-older','kit-native-newer','kit-native-neighbor'].includes(mode)) {
     const base=source.length, rom=new Uint8Array(base+1300);
     rom.set(stimulus(source,hash,voices,'kit-62-67'));
