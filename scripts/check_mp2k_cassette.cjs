@@ -105,6 +105,9 @@ async function main() {
       if (['pcm','psg','adsr','lfo','group','sequencer'].includes(name)) {
         await page.locator('#top-tabs [data-panel=mp2k]').click();
         await page.locator('#mp2k-tabs [data-panel='+name+']').click();
+      } else if (['direct','dmgapu'].includes(name)) {
+        await page.locator('#top-tabs [data-panel=soundchip]').click();
+        await page.locator('#chip-tabs [data-panel='+name+']').click();
       } else await page.locator('button[data-panel='+name+']:visible').click();
     };
     if (process.argv.includes('--channel-presets')) {
@@ -973,9 +976,10 @@ return "Rest completed at update "+endFrame;`);
     await page.locator('#code').fill(bassSource);
     await tab('keyboard');
     console.log('Auto apply, separate script and preset drafts, discard, reload and manual save pass.');
-    assert.deepEqual(await page.locator('#top-tabs button').allTextContents(),['MP2K','GBA Direct Sound','DMG APU','Mixer','Setting']);
+    assert.deepEqual(await page.locator('#top-tabs button').allTextContents(),['MP2K','SoundChip','Mixer','Setting']);
     assert.deepEqual(await page.locator('#bottom-tabs button').allTextContents(),['Keyboard','Code']);
     await tab('dmgapu');
+    assert.deepEqual(await page.locator('#chip-tabs button').allTextContents(),['GBA Direct Sound','DMG APU']);
     assert.ok(await page.locator('#dmgapu-panel').isVisible());
     assert.ok(await page.locator('#track-panel').isHidden());
     await tab('setting');
@@ -1310,7 +1314,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     assert.equal(await page.locator('#code-panel h2').count(),0);
     const runBox=await page.locator('#run').boundingBox(),editorBox=await editor.boundingBox();
     assert.ok(runBox.height===24 && runBox.y+runBox.height<=editorBox.y);
-    assert.deepEqual(await page.locator('#top-tabs button').allTextContents(),['Code','MP2K','GBA Direct Sound','DMG APU','Mixer','Setting','Keyboard']);
+    assert.deepEqual(await page.locator('#top-tabs button').allTextContents(),['Code','MP2K','SoundChip','Mixer','Setting','Keyboard']);
     await tab('direct');
     assert.ok(await page.locator('#direct-panel').isVisible());
     assert.ok(await page.locator('#track-panel').isHidden());
