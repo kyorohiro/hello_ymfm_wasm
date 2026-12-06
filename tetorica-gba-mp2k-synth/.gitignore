@@ -53,3 +53,4 @@
 !/reference/native-sequence-trace.mjs
 !/reference/capture-native-voice-order.mjs
 !/reference/capture-native-sequence-mix.mjs
+!/reference/capture-native-sequence-bend.mjs

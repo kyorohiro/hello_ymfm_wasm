@@ -21,7 +21,7 @@ console.error(name, 'assembled SHA256', hash);
 const input = voices ? (await import('./stimulus.mjs')).stimulus(rom,hash,Number(voices),mode==='live-master' ? 'gain-127-64-15-127' : mode?.replace(/^lfo-ram-/,'lfo-')) : rom;
 const probe = fileURLToPath(new URL('../../build/mp2k-reference/fifo-probe', import.meta.url));
 const args = [blocks];
-if (mode?.startsWith('player-clocks-') || mode?.startsWith('voice-order-') || mode?.startsWith('sequence-mix-')) args.push('psg-gain2','groups');
+if (mode?.startsWith('player-clocks-') || mode?.startsWith('voice-order-') || mode?.startsWith('sequence-mix-') || mode?.startsWith('sequence-bend-')) args.push('psg-gain2','groups');
 if (mode?.startsWith('tempo-duet-')) args.push(mode.endsWith('-square')?'square2':'players');
 if (mode?.startsWith('pcm-master-live-')) args.push('shared-master');
 if (mode==='shared-reverb-live' || mode==='shared-reverb-late') args.push(mode);
