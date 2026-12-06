@@ -560,7 +560,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
 
 // Start two original music players through the rip's song-start entry point.
 function twoPlayers(source,mode) {
-  const match=/^players-(bg-first|fx-first)-(psg-[1-4]-(?:bg|fx)-(?:hold|release)-(?:2|8|12)(?:-same)?|1|8|12|spare|release-(?:5|11|12|13)|pair-[01]-[01]|trio-[0-5]-[01](?:-(?:low-first|low-second|equal))?)$/.exec(mode);
+  const match=/^players-(bg-first|fx-first)-(pcm-(?:spare|full|release)-(?:1|8|12)|psg-[1-4]-(?:bg|fx)-(?:hold|release)-(?:2|8|12)(?:-same)?|1|8|12|spare|release-(?:5|11|12|13)|pair-[01]-[01]|trio-[0-5]-[01](?:-(?:low-first|low-second|equal))?)$/.exec(mode);
   if (!match) throw Error('Unknown two-player stimulus');
   const base=source.length, rom=new Uint8Array(base+384);
   rom.set(source);
@@ -586,6 +586,26 @@ function twoPlayers(source,mode) {
   const controls=[0xbd,0,0xbe,127,0xbf,64];
   rom.set([...controls,0xcf,48,32,0x81,0xcf,49,48,0x81,0xcf,50,64,0x81,...(match[2]==='spare' ? [] : [0xcf,51,80]),...(release ? [0x81,0xce,49] : []),0xb0,0xb1],base+96);
   rom.set([...controls,release ? 0x80+Number(match[2].slice(8)) : 0x85,0xcf,72,127,0xb0,0xb1],base+160);
+  if (match[2].startsWith('pcm-')) {
+    const [,pool,priority]=match[2].split('-');
+    rom[base+18]=Number(priority);
+    // Distinguish the effect from the bass even when both players use the same key.
+    rom.copyWithin(base+44,base+32,base+44);
+    word(base+48,address(208));
+    rom.copyWithin(base+208,base+64,base+85);
+    rom.fill(-96,base+224,base+229);
+    const chord=pool==='spare'?[48,49,50]:[48,49,50,51];
+    const key=pool==='release'?49:chord.at(-1);
+    const seq=[...controls];
+    for (const note of chord) {
+      if (note!==48) seq.push(0x81);
+      seq.push(0xcf,note,127);
+    }
+    if (pool==='release') seq.push(0x81,0xce,key,0x84);
+    else seq.push(0x80+8-(chord.length-1));
+    rom.set([...seq,0xce,key,0xb0,0xb1],base+96);
+    rom.set([0xbd,1,...controls.slice(2),0x85,0xcf,key,127,0x87,0xce,key,0xb0,0xb1],base+160);
+  }
   if (pair) {
     // The two candidates belong to different players. Independently reverse the
     // onset order and key-off order, keeping both priorities fixed at eight.

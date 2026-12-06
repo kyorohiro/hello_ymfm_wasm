@@ -10,7 +10,7 @@ static int trace_cursor, trace_lookup;
 static void record_lookup(uint32_t address,uint32_t value,unsigned width);
 static void record_pitch_write(uint32_t address,uint32_t value);
 static int trace_voice, trace_pitch, trace_phase;
-static int trace_slots, trace_players;
+static int trace_slots, trace_players, trace_pcm_owners;
 static unsigned info_offset=0x54a0, track_offset=8;
 static unsigned note_priorities[32], note_count;
 static int allocation_tail;
@@ -270,6 +270,14 @@ static void observe_voice(uint64_t clock) {
         for (int i=0; i<info[6] && i<12; ++i) {
             const uint8_t *slot = ch + i*64;
             uint8_t now[] = {slot[0], slot[17], slot[19], slot[9]};
+            if (trace_pcm_owners) {
+                static uint32_t last_owner[12];
+                uint32_t owner;
+                memcpy(&owner,slot+44,4);
+                if (owner!=last_owner[i] || memcmp(previous[i],now,sizeof now))
+                    fprintf(stdout,"%llu,U,%d,%u,%u,%u,%u,%u\n",(unsigned long long)clock,i,now[0],now[1],now[2],now[3],owner);
+                last_owner[i]=owner;
+            }
             if (memcmp(previous[i],now,sizeof now)) {
                 fprintf(stdout,"%llu,S,%d,%d,%u,%u,%u,%u\n",
                         (unsigned long long)clock,info[6],i,now[0],now[1],now[2],now[3]);
@@ -341,6 +349,8 @@ int main(int argc, char **argv) {
     if (trace_modulation) master=15;
     trace_lookup=argc==3 && strcmp(argv[2],"lookup")==0;
     trace_players=argc==3 && strcmp(argv[2],"players")==0;
+    trace_pcm_owners=argc==3 && strcmp(argv[2],"pcm-owners")==0;
+    trace_players|=trace_pcm_owners;
     trace_slots=trace_players;
     allocation_tail = argc == 4 && strcmp(argv[2],"tail-slots") == 0;
     if (argc == 4 && (allocation_tail || strcmp(argv[2],"slots") == 0)) {

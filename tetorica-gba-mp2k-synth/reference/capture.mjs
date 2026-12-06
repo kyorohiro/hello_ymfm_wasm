@@ -50,7 +50,7 @@ if (trioPriority) {
   args.push('slots',priorities[trioPriority[1]]);
 } else if (mode?.includes('-psg-') && mode.startsWith('players-')) {
   args.push('psg-gain'+mode.split('-')[4],'players');
-} else if (mode?.startsWith('players-')) args.push('players');
+} else if (mode?.startsWith('players-')) args.push(mode.includes('-pcm-')?'pcm-owners':'players');
 if (hash===guiltyHash && /^short-loop-3-(72|79)-/.test(mode)) args.push('cursor',String(0x08000000+rom.length+112));
 else if (mode?.startsWith('lfo-ram-')) args.push('delay-'+mode.split('-')[4]);
 else if (mode?.startsWith('lfo-') && mode.includes('-write-')) args.push('pitch-phase');
