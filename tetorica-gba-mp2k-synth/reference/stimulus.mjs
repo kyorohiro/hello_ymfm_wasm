@@ -83,7 +83,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const waveKit=/^kit-wave-(forward|reverse)$/.exec(mode);
   const squareKit=/^kit-square1-(62|64)-(60|67)$/.exec(mode);
   const noiseKit=/^kit-noise-(62|64)-(67|72)-(7|15)(-hats)?$/.exec(mode);
-  const noise=/^noise-(\d{1,3})-(0|1)-(short|long|env)$/.exec(mode);
+  const noise=/^noise-(\d{1,3})-(0|1)-(short|long|env|again)$/.exec(mode);
   const waveMode=/^wave-(switch|repeat|duet|env-([0-7])-([0-7])-(1[0-5]|[0-9])-([0-7])-(short|long|again)(-marker)?)$/.exec(mode);
   const square=/^square[12]-([0-9]{1,3})-([0-3])(?:-(first|second|together|switch|duet)|-env-([0-7])-([0-7])-(1[0-5]|[0-9])-([0-7])-(short|long|again)|-sweep-([0-9]{1,3})(?:-(bend|lfo))?)?$/.exec(mode);
   const tremolo=/^tremolo(?:-ram)?-([012])-(0|16)-(0|64)-(95|127)-(17|64|127)$/.exec(mode);
@@ -405,8 +405,8 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     rom.set([4,60,0,0],base+32);
     put(36,Number(noise[2]));
     rom.set(noise[3]==='env' ? [1,2,5,3] : [0,0,15,0],base+40);
-    rom.set([0xbd,0,0xbe,127,0xbf,64,0xcf,key,127,noise[3]==='short'?0x88:0xb0,
-      0xce,key,0xb0,0xb1],base+64);
+    rom.set([0xbd,0,0xbe,127,0xbf,64,0xcf,key,127,noise[3]==='env' || noise[3]==='long'?0xb0:0x88,
+      0xce,key,...(noise[3]==='again'?[0x81,0xcf,key,127,0x88,0xce,key]:[]),0xb0,0xb1],base+64);
   }
   if (psgPriority) {
     const type=Number(psgPriority[1]),earlyRelease=psgPriority[2]==='release';
