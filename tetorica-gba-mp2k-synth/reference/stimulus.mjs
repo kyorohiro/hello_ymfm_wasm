@@ -560,7 +560,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
 
 // Start two original music players through the rip's song-start entry point.
 function twoPlayers(source,mode) {
-  const match=/^players-(bg-first|fx-first)-(psg-[1-4]-(?:bg|fx)-(?:hold|release)-(?:2|8|12)|1|8|12|spare|release-(?:5|11|12|13)|pair-[01]-[01]|trio-[0-5]-[01](?:-(?:low-first|low-second|equal))?)$/.exec(mode);
+  const match=/^players-(bg-first|fx-first)-(psg-[1-4]-(?:bg|fx)-(?:hold|release)-(?:2|8|12)(?:-same)?|1|8|12|spare|release-(?:5|11|12|13)|pair-[01]-[01]|trio-[0-5]-[01](?:-(?:low-first|low-second|equal))?)$/.exec(mode);
   if (!match) throw Error('Unknown two-player stimulus');
   const base=source.length, rom=new Uint8Array(base+384);
   rom.set(source);
@@ -625,12 +625,13 @@ function twoPlayers(source,mode) {
     rom.set([0,0,8,1],base+40);
     for (let i=0;i<16;i++) rom[base+320+i]=17*i;
     for (const [song,role] of ['bg','fx'].entries()) {
-      const early=role===earlyRole,key=song?72:67;
+      const same=match[2].endsWith('-same');
+      const early=role===earlyRole,key=same?67:song?72:67;
       rom[base+16*song+2]=early?8:Number(priority);
       const seq=[0xbd,0,0xbe,127,0xbf,song?127:0];
       if (!early) seq.push(0x88);
       seq.push(0xcf,key,127);
-      const off=early ? (gate==='release'?4:24) : 12;
+      const off=early ? (gate==='release'?4:same?10:24) : 12;
       seq.push(0x80+off-(early?0:8),0xce,key);
       if (role==='bg') {
         // Reach update 32 using waits of at most 16 ticks.
