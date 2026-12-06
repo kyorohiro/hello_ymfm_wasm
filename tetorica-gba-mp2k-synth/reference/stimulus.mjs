@@ -560,7 +560,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
 
 // Start two original music players through the rip's song-start entry point.
 function twoPlayers(source,mode) {
-  const match=/^players-(bg-first|fx-first)-(pcm-shot-(?:fixed|pitched)-(?:447|448|449)-(?:48|60|72)|keys-(?:pitched|fixed|bend|fixedbend|lfo0|lfo4|lfo8|fixedlfo4|fixedplain|lfolive)-(?:48|60|61|64|67|72)|groups-(?:mixed|conflict)-[1-4]-(?:2|8|12)|pcm-(?:groups-)?(?:spare|full|release)-(?:1|8|12)|psg-[1-4]-(?:bg|fx)-(?:hold|release)-(?:2|8|12)(?:-same)?|1|8|12|spare|release-(?:5|11|12|13)|pair-[01]-[01]|trio-[0-5]-[01](?:-(?:low-first|low-second|equal))?)$/.exec(mode);
+  const match=/^players-(bg-first|fx-first)-(pcm-shot-(?:fixed|pitched)-(?:447|448|449)-(?:48|60|72)|keys-(?:pitched|fixed|bend|fixedbend|lfo0|lfo4|lfo8|fixedlfo4|fixedplain|lfolive|gain|fixedgain|gainfx)-(?:48|60|61|64|67|72)|groups-(?:mixed|conflict)-[1-4]-(?:2|8|12)|pcm-(?:groups-)?(?:spare|full|release)-(?:1|8|12)|psg-[1-4]-(?:bg|fx)-(?:hold|release)-(?:2|8|12)(?:-same)?|1|8|12|spare|release-(?:5|11|12|13)|pair-[01]-[01]|trio-[0-5]-[01](?:-(?:low-first|low-second|equal))?)$/.exec(mode);
   if (!match) throw Error('Unknown two-player stimulus');
   const base=source.length, rom=new Uint8Array(base+(match[2].startsWith('pcm-shot-') ? 800 : 384));
   rom.set(source);
@@ -615,6 +615,13 @@ function twoPlayers(source,mode) {
         0x84,0xce,key,0xb0,0xb1],base+96);
     }
     rom.set([...controls,0x84,0xcf,key,127,0x84,0xce,key,0xb0,0xb1],base+160);
+    if (mode.includes('gain')) {
+      const vol=value=>mode==='gainfx'?0:value;
+      rom.set([0xbd,0,0xbe,vol(97),0xbf,13,0xcf,key,33,0x82,0xcf,64,110,
+        0x82,0xbf,127,0x82,0xbe,0,0x82,0xbe,vol(97),0xbf,0,0x82,0xce,64,
+        0x81,0xbe,vol(41),0xbf,91,0x85,0xce,key,0x81,0xbe,vol(119),0xbf,17,0xb0,0xb1],base+96);
+      rom.set([0xbd,0,0xbe,90,0xbf,25,0x84,0xcf,key,74,0x84,0xce,key,0xb0,0xb1],base+160);
+    }
   }
   if (match[2].startsWith('pcm-shot-')) {
     const [, , kind, size, note]=match[2].split('-');
