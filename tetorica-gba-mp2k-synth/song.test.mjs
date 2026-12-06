@@ -371,3 +371,24 @@ test('selected slot reports the fixed read rate, raw phase and live envelope wit
   p.reportSlot();
   assert.equal(reports.length,2);
 });
+
+test('release across a pattern return follows the next tempo and outlasts the last pattern',()=>{
+  const base={version:1,ppq:24,bpm:150};
+  const long=note(6,8,72), short=note(0,2,48);
+  const riff={endTick:8,tracks:[track(1,[long])]};
+  const end={endTick:2,tempos:[{tick:0,bpm:75}],tracks:[track(0,[short])]};
+  const song={...base,patterns:{riff,end},order:[{call:'riff'},{call:'end'}]};
+  const flat={...base,tempos:[{tick:8,bpm:75}],tracks:[track(1,[long]),track(0,[{...short,tick:8}])]};
+  for (const length of [96,224,704]) assert.deepEqual(compileSong(song,length),compileSong(flat,length));
+});
+
+test('native scores preserve control values and reject unrepresentable releases',async()=>{
+  const {compileNativeScore}=await import('./pcm-native-score.mjs');
+  const base={version:1,bpm:150,tracks:[{channel:0,changes:[{tick:0,control:'tune',value:-12}],notes:[note(256,1)]}]};
+  const {bytes}=compileNativeScore(base);
+  assert.deepEqual([...bytes.slice(0,9)],[0,0,0,0,13,0,52,0,0]);
+  const frame=compileSong(base).events[1].frame;
+  assert.equal(new DataView(bytes.buffer).getUint32(12,true),frame);
+  assert.throws(()=>compileNativeScore({...base,tracks:[track(0,[note(0,4),note(2,3)])]}),/overlapping/);
+  assert.throws(()=>compileNativeScore(arrange([{label:'loop'},{call:'motif'},{jump:'loop'}])),/finite/);
+});

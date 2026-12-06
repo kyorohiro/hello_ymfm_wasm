@@ -11,6 +11,7 @@ import {exampleScripts,setupProject} from './pcm-cassette.mjs';
 import {setupSynthMonacoEditor} from '../docs/synth/synth_monaco_editor.js';
 import {mp2kDeclarations} from './pcm-code-types.mjs';
 import {clockHz,effectiveTrackShift,frameLength,maxPcmVoices,outputModes,validVoiceLimit} from './instrument.mjs';
+import {compileNativeScore} from './pcm-native-score.mjs';
 import {compileSong,controlValue,midi,trackControlLimits as trackLimits} from './pcm-song.mjs';
 import {setupWorkspace} from './pcm-workspace.mjs';
 let audioNode,codeEditor,referenceState;
@@ -1067,6 +1068,7 @@ function client(node,audition=false,family,effect=false) {
     },
     readSong:sequencer.readSong,
     compileSong:song=>compileSong(song,Number(rateSetting.value)),
+    compileNativeScore:song=>compileNativeScore(song,Number(rateSetting.value)),
     playSong(song) {
       const {events,endFrame,loop}=compileSong(song,Number(rateSetting.value),!effect);
       if (effect) return scheduleNotes(events,endFrame,loop);
@@ -1273,7 +1275,7 @@ el('run').onclick=async()=>{
     const node=await startAudio(); check();
     const chip=run.chip=client(node);
     const api={setVoiceLimit(count){check();if(!validVoiceLimit(count)) throw RangeError('Expected 1–12 PCM voices');voiceSetting.value=String(count);voiceSetting.onchange();},setPseudoEcho(...args){check();chip.setPseudoEcho(...args);},setReverb(...args){check();chip.setReverb(...args);},setBendRange(...args){check();chip.setBendRange(...args);},setPitchBend(...args){check();chip.setPitchBend(...args);},setVolume(...args){check();chip.setVolume(...args);},setPan(...args){check();chip.setPan(...args);},setPreset(...args){check();chip.setPreset(...args);},noteOn(...args){check();return chip.noteOn(...args);},noteOff(...args){check();chip.noteOff(...args);}};
-    for (const method of ['readSong','compileSong','playSong','playEffect','stopEffect','stopSong','pauseSong','resumeSong','replaySong','seekSong','scheduleNotes','setProgram','storeProgram','setPcmMaster','setKeyShift','setTune','setPitchLfo','setSquare1','setSquare2','setWave','setNoise']) api[method]=(...args)=>{check();return chip[method](...args);};
+    for (const method of ['readSong','compileSong','compileNativeScore','playSong','playEffect','stopEffect','stopSong','pauseSong','resumeSong','replaySong','seekSong','scheduleNotes','setProgram','storeProgram','setPcmMaster','setKeyShift','setTune','setPitchLfo','setSquare1','setSquare2','setWave','setNoise']) api[method]=(...args)=>{check();return chip[method](...args);};
     const get=async name=>{check();if(name!=='mp2k')throw Error('Expected mp2k');return api;};
     const sleep=async seconds=>{await new Promise(resolve=>setTimeout(resolve,seconds*1000));check();};
     const AsyncFunction=Object.getPrototypeOf(async()=>{}).constructor;

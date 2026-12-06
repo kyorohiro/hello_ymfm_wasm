@@ -54,6 +54,7 @@ interface Mp2k {
   setVoiceLimit(count:1|2|3|4|5|6|7|8|9|10|11|12):void;
   readSong(path:string):Mp2kSong;
   /** Validate the score and convert musical ticks to sound updates. */
+  compileNativeScore(song:Mp2kSong):{bytes:Uint8Array;initialTempo:number;endFrame:number};
   compileSong(song:Mp2kSong):{events:Mp2kEvent[];endFrame:number;loop?:{index:number;duration:bigint;denominator:bigint;times:bigint[]}};
   playEffect(song:Mp2kSong):Promise<{frame:number;voice:number}[]>; stopEffect():void;
   stopSong():void; pauseSong():void; resumeSong():void; replaySong():void; seekSong(update:number):void;

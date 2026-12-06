@@ -133,7 +133,7 @@ function compileTracks(song,length,timing,monitor) {
     advance(to);
     // First sound update at or after the event. Never feed frame rounding back into the clock.
     const exact=elapsed*BigInt(clockHz);
-    if (timing) timing.times.push(exact);
+    if (timing) { timing.times.push(exact); timing.ticks?.push(to); }
     const frame=Number((exact+denominator-1n)/denominator);
     return tick(frame,'compiled update number');
   }
@@ -167,20 +167,32 @@ function compileArrangement(song,length,monitor) {
   if (!outputModes.has(length)) throw Error('Unknown PCM output mode');
   const ppq=integer(song.ppq ?? 24,1,65535,'ticks per quarter');
   const denominator=BigInt(ppq)*1000000n*BigInt(length*outputModes.get(length).divider);
+  // A finite phrase may return while its last note is still held.
+  const overhang=order.some(step=>{
+    const tracks=patterns[step?.call]?.tracks;
+    return Array.isArray(tracks) && tracks.some(t=>
+          Array.isArray(t?.notes) && t.notes.some(n=>n && n.tick+n.duration>patterns[step.call].endTick));
+  });
+  const musicalTicks=[],tempoChanges=[];
+  let songTick=0;
   const labels=new Map(),visited=new Map(),phrases=new Map();
   for (const [name,pattern] of Object.entries(patterns)) {
     if (!pattern || !Array.isArray(pattern.tracks)) throw Error('Invalid pattern '+name);
-    const timing={times:[]};
+    const timing={times:[],ticks:overhang?[]:undefined};
     let phrase;
     try {
       phrase=compileTracks({version:1,ppq,bpm:song.bpm,tracks:pattern.tracks,
-        tempos:pattern.tempos,endTick:pattern.endTick},length,timing,monitor);
+        tempos:pattern.tempos,endTick:overhang?undefined:pattern.endTick},length,timing,monitor);
     } catch(error) {
       const Type=error instanceof RangeError ? RangeError : error instanceof TypeError ? TypeError : Error;
       throw new Type('Pattern '+name+': '+error.message,{cause:error});
     }
     const duration=timing.times.pop();
-    phrases.set(name,{events:phrase.events,times:timing.times,duration});
+    const ticks=timing.ticks?.pop();
+    const span=pattern.endTick===undefined?ticks:tick(pattern.endTick,'pattern endTick');
+    if (overhang && (phrase.events.some((e,i)=>!e.off && timing.ticks[i]>span) ||
+        pattern.tempos?.some(t=>t.tick>span))) throw RangeError('Only a note release may extend past pattern endTick');
+    phrases.set(name,{events:phrase.events,times:timing.times,duration,ticks:timing.ticks,span,tempos:pattern.tempos});
   }
   for (const [i,step] of order.entries()) {
     if (!step || typeof step!=='object' ||
@@ -203,6 +215,7 @@ function compileArrangement(song,length,monitor) {
   while (pc<order.length) {
     const previous=visited.get(pc);
     if (previous) {
+      if (overhang) throw Error('Cross-pattern note releases need a finite arrangement');
       const duration=now-previous.time;
       if (!duration) throw Error('Order cycle does not advance time at step '+pc);
       if (duration<denominator) throw Error('Loop must span at least one sound update');
@@ -215,8 +228,18 @@ function compileArrangement(song,length,monitor) {
     if (!('call' in step)) continue;
     const phrase=phrases.get(step.call),repeat=step.repeat ?? 1;
     if (phrase.events.length*repeat>1000000-events.length) throw Error('Arrangement exceeds one million scheduled events');
-    if (!phrase.events.length) {now+=phrase.duration*BigInt(repeat);continue;}
+    if (overhang && !phrase.events.length && !phrase.tempos?.length) {
+      tempoChanges.push({tick:songTick,bpm:song.bpm??120});
+      songTick=tick(songTick+phrase.span*repeat,'arrangement end');
+      continue;
+    }
+    if (!overhang && !phrase.events.length) {now+=phrase.duration*BigInt(repeat);continue;}
     for (let r=0;r<repeat;r++) {
+      if (overhang) {
+        tempoChanges.push({tick:songTick,bpm:song.bpm??120});
+        for (const t of phrase.tempos??[]) tempoChanges.push({tick:songTick+t.tick,bpm:t.bpm});
+        if (tempoChanges.length>1000000) throw Error('Arrangement exceeds one million tempo events');
+      }
       const ids=new Map();
       for (const [i,event] of phrase.events.entries()) {
         const at=now+phrase.times[i],copy={...event,frame:frame(at)};
@@ -226,9 +249,31 @@ function compileArrangement(song,length,monitor) {
         }
         events.push(copy);
         times.push(at);
+        if (overhang) musicalTicks.push(tick(songTick+phrase.ticks[i],'arrangement event'));
       }
       now+=phrase.duration;
+      if (overhang) songTick=tick(songTick+phrase.span,'arrangement end');
     }
+  }
+  if (overhang) {
+    // Measure long notes on the continuing score clock, including the next phrase's tempo.
+    const ordered=events.map((event,i)=>({event,tick:musicalTicks[i]}))
+      .sort((a,b)=>a.tick-b.tick || order(a.event)-order(b.event));
+    tempoChanges.sort((a,b)=>a.tick-b.tick);
+    let cursor=0,time=0n,tempo=quarter(song.bpm??120,'initial'),index=0;
+    function atTick(t) {
+      while (index<tempoChanges.length && tempoChanges[index].tick<=t) {
+        const change=tempoChanges[index++];
+        time+=BigInt(change.tick-cursor)*tempo;
+        cursor=change.tick;
+        tempo=quarter(change.bpm,'pattern');
+      }
+      time+=BigInt(t-cursor)*tempo;
+      cursor=t;
+      return frame(time*BigInt(clockHz));
+    }
+    for (const item of ordered) item.event.frame=atTick(item.tick);
+    return {events:ordered.map(item=>item.event),endFrame:atTick(Math.max(songTick,cursor))};
   }
   return {events,endFrame:frame(now)};
 }

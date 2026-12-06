@@ -1321,3 +1321,11 @@ MP2K → PCM の Voice ボタンを押すと、その物理枠の現在値を約
 `node scripts/check_mp2k_cassette.cjs --monitor-load` はブラウザー版でループ WAV 12声と PSG 4声を鳴らし、Setting → GBA Direct Sound → LFO → PCM を8周する。通常の回帰試験で使う毎ブロックの FIFO コピーを無効にし、表示の通知件数、メインスレッドの各通知ハンドラーの所要時間、ブラウザーのオーディオ統計を測定する。画面描画の時間は Canvas や DOM を更新する JavaScript が戻るまでで、GPU の合成時間は含まない。
 
 消音した Chromium 153.0.8010.12、48 kHz の測定では、開始・終了時の `playbackStats.underrunEvents` と `underrunDuration` はともに0。音声コールバックの平均間隔は各画面で約5.33 ms。FIFO 波形の表示更新は128回で95パーセンタイル0.5 ms、最大0.8 ms。PCM 枠詳細は185回で同0.3 ms、最大2.0 ms。再生位置と LFO はともに同0.2 ms だった。表示専用の4種類の通知は、対応するタブを閉じた各計測区間で0件。これらはこの環境での測定値で、物理スピーカーの出力は計測していない。
+
+### Synth の曲を Native / WASM のイベント列に変換する
+
+Code で `const mp2k = await useSoundChip("mp2k")` を取得し、`const score = mp2k.compileNativeScore(song)` を呼びます。通常の曲と、`order: [{call:"riff",repeat:3},{call:"coda"}]` のような有限のアレンジを変換できます。有限のパターンでは `endTick` を次のフレーズの開始位置として指定でき、それを越える長さの音は、次のフレーズのテンポに従って離鍵します。
+
+`score.bytes` は1イベント12バイト、先頭4バイトがリトルエンディアンの更新番号です。Native では同じ音色を bank 0 の同じプログラム番号に登録し、各レコードを `mp2k_event` として `mp2k_sequence_create(player, slot, score.initialTempo, events, count)` に渡します。WASM では4バイト境界のバッファにコピーして同じ関数を呼べます。テンポ変化は変換時に時間へ反映されるので、各ドライバー更新の前に1回 `mp2k_sequence_step` を呼びます。`endFrame` は曲の終端です。余韻を聴く場合はその後もレンダリングを続けます。
+
+音色データはホストで用意します。無限ループ、bank 0 以外の音色、同一トラックで離鍵前に同じキーを重ねる曲は変換時にエラーを返します。
