@@ -27,7 +27,7 @@ const assignments=Array(16).fill(null);
 function factoryPrograms() {
   return {'0/0':{path:''},'0/1':{path:'',square:1,squareDuty:2},
     '0/2':{path:'',square:2,squareDuty:2},'0/3':{path:'',wave:[...waveShapes.stairs]},
-    '0/4':{path:'',noiseWidth:15}};
+    '0/4':{path:'',noiseWidth:15},'1/0':{path:'demo-bass.wav'},'7/0':{path:'demo-kick.wav'}};
 }
 let programs=factoryPrograms();
 function programKey(bank,program) {
@@ -147,7 +147,7 @@ function nativeBundle(song,effect) {
 el('export-native').onclick=()=>{
   try {
     const name=el('score-select').value;
-    const effect=el('export-effect').value;
+    const effect=el('score-effect').value;
     const zip=zipSync(nativeBundle(sequencer.readSong(name),effect?sequencer.readSong(effect):undefined));
     const link=document.createElement('a');
     link.href=URL.createObjectURL(new Blob([zip],{type:'application/zip'}));
@@ -923,7 +923,8 @@ for (const field of ['level','frames']) {
 }
 let activeSong,lastSong;
 const sequencer=setupSequencer(files,async song=>client(await startAudio()).playSong(song),
-  ()=>activeSong?.send(activeSong.paused?'resume':'pause'),()=>activeSong?.stop());
+  ()=>activeSong?.send(activeSong.paused?'resume':'pause'),()=>{activeSong?.stop();consoleChip?.stopEffect();},
+  async song=>(await window.useSoundChip('mp2k')).playEffect(song));
 function displayTransport(state) {
   el('song-transport').hidden=!lastSong;
   el('stop').disabled=!session && !activeSong;
@@ -960,7 +961,7 @@ function client(node,audition=false,family,effect=false) {
     songCommand(action,position);
   }
   function scheduleNotes(events,endFrame,loop,song) {
-    if (cancelSchedule || (song && activeSong) || !Array.isArray(events) || (!events.length && endFrame===undefined)) throw Error('Expected one note sequence with events or an end frame');
+    if ((!effect && cancelSchedule) || (song && activeSong) || !Array.isArray(events) || (!events.length && endFrame===undefined)) throw Error('Expected one note sequence with events or an end frame');
     const sequence=++serial, held=new Map();
     let previous=-1;
     const sounds=new Map(),noteIds=new Map();
@@ -1016,6 +1017,7 @@ function client(node,audition=false,family,effect=false) {
       }
     });
     if (endFrame!==undefined && (!Number.isSafeInteger(endFrame) || endFrame<Math.max(0,previous))) throw RangeError('Invalid sequence end frame');
+    if (effect) cancelSchedule?.(true,false); // Replacement is one worklet message.
     return new Promise((resolve,reject)=>{
       if (song) {
         activeSong={label:song.label,id:sequence,stop:()=>cancelSchedule?.(true),send:(action,position)=>node.port.postMessage({type:'songTransport',sequence,action,position})};
@@ -1032,8 +1034,8 @@ function client(node,audition=false,family,effect=false) {
         cleanup();
         if (data.error) reject(Error(data.error)); else resolve(data.results);
       };
-      cancelSchedule=(finish=false)=>{
-        node.port.postMessage({type:'cancelSchedule',sequence});
+      cancelSchedule=(finish=false,notify=true)=>{
+        if (notify) node.port.postMessage({type:'cancelSchedule',sequence});
         cleanup();
         if (finish) resolve([]); else reject(Error('Stopped'));
       };

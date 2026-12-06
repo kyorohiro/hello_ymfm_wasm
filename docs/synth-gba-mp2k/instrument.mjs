@@ -90,6 +90,13 @@ export class Mp2kInstrument {
     this.setFrameLength(frameLength);
   }
 
+  cutEffectVoices() {
+    for (const voices of [this.slots,this.psgVoices]) {
+      for (let i=0;i<voices.length;i++) if (voices[i]?.track>=16) voices[i]=null;
+    }
+    this.events=this.events.filter(event=>!(event.on && event.track>=16));
+  }
+
   resetPlayerTracks(first) {
     for (let i=first;i<first+16;i++) {
       this.trackControls[i]={volume:127,pan:64,bend:0,bendRange:2,keyShift:0,tune:0};

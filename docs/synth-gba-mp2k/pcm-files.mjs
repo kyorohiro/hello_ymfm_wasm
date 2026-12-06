@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {firstSong,firstScore} from './pcm-song-files.mjs';
+import {firstSong,factorySongs} from './pcm-song-files.mjs';
 import {setupWaveEditor} from './pcm-wave-editor.mjs';
 import {demoFiles,squareTom,square2Drum,waveDrum} from './pcm-demo.mjs';
 import {reedSource} from './instrument.mjs';
@@ -876,8 +876,9 @@ export function setupSamples(send,trackIndex) {
   }).catch(()=>{status.textContent='Browser storage unavailable. Samples will last for this session.';})
     .finally(()=>{
       if (![...savedFiles.keys()].some(key=>key.startsWith(':song:'))) {
-        savedFiles.set(':song:'+firstSong,firstScore);
-        persist([[':song:'+firstSong,firstScore]]);
+        const entries=Object.entries(factorySongs).map(([name,score])=>[':song:'+name,score]);
+        for (const [key,text] of entries) savedFiles.set(key,text);
+        persist(entries);
       }
       for (const [path,data] of pending) {
         if (path===':reed') reedSettings=data;
@@ -1025,12 +1026,12 @@ export function setupSamples(send,trackIndex) {
       tx.oncomplete=resolve; tx.onabort=()=>reject(tx.error);
       store.clear();
       for (const [path,data] of entries) store.put(data,path);
-      for (const [name,text] of Object.entries(session.songs ?? {[firstSong]:firstScore})) store.put(text,':song:'+name);
+      for (const [name,text] of Object.entries(session.songs ?? factorySongs)) store.put(text,':song:'+name);
       store.put(session.selectedSong ?? firstSong,':selectedSong');
       store.put(session,':session');store.put(reed,':reed');
     });
     savedFiles.clear();pending.clear();
-    for (const [name,text] of Object.entries(session.songs ?? {[firstSong]:firstScore})) savedFiles.set(':song:'+name,text);
+    for (const [name,text] of Object.entries(session.songs ?? factorySongs)) savedFiles.set(':song:'+name,text);
     savedFiles.set(':selectedSong',session.selectedSong ?? firstSong);
     for (const [path,data] of entries) savedFiles.set(path,data);
     savedFiles.set(':reed',reed);

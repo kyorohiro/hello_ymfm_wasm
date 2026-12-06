@@ -408,3 +408,29 @@ test('native bundle snapshots the used program and the physical lookahead of a s
   assert.deepEqual([...new Int8Array(files[pcm.file].buffer)],[-9,-8,-7,-6]);
   assert.throws(()=>compileNativeBundle(song,()=>({type:'square1'})),/program 0/);
 });
+
+test('retrigger replaces only the effect and preserves the BGM clock and PCM phase',async()=>{
+  const Processor=await workletClass();
+  function render(triggers) {
+    const p=new Processor(),output=[];
+    p.chip.reverbDepth=0;
+    const start=(effect,id,key)=>p.port.onmessage({data:{type:'schedule',effect,owner:effect?2:1,
+      sequence:id,endFrame:32,events:[
+        {frame:0,track:0,id,key,velocity:127,priority:8},
+        {frame:effect?8:28,track:0,id,key,off:true}
+      ]}});
+    start(false,1,48);
+    for (let frame=0;frame<24;frame++) {
+      if (triggers.includes(frame)) start(true,100+frame,67);
+      const a=new Int8Array(224),b=new Int8Array(224);
+      p.chip.render(a,b);
+      assert.equal(p.run.position,frame+1);
+      assert.ok(p.chip.slots.filter(v=>v?.track===16).length<=1);
+      output.push([...a,...b]);
+    }
+    return output;
+  }
+  const repeated=render([4,7]),late=render([7]);
+  assert.notDeepEqual(repeated.slice(4,7),late.slice(4,7));
+  assert.deepEqual(repeated.slice(7),late.slice(7));
+});

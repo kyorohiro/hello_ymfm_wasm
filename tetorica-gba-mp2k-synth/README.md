@@ -1332,7 +1332,7 @@ Code で `const mp2k = await useSoundChip("mp2k")` を取得し、`const score =
 
 ### 曲と Voice Group を一緒に取り出す
 
-Sequencer で曲を選び、メニューの **Export → Native score + voices…** を押すと、選択曲と演奏に使う bank 0 の音色が1つの ZIP に入ります。Code からは `mp2k.compileNativeBundle(song)` で同じファイル名とバイト列の組を取得できます。
+Sequencer で曲を選び、メニューの **Export → Native score + voices…** を押すと、選択曲とその曲が参照する bank の音色が1つの ZIP に入ります。Code からは `mp2k.compileNativeBundle(song)` で同じファイル名とバイト列の組を取得できます。
 
 - `score.bin` は `compileNativeScore` と同じイベント列です。
 - `voice-group.json` には更新長、初期テンポ、終了フレームとプログラム番号ごとの設定が入ります。PCM は固定／音程追従、基準音程、レート（1/1024 Hz）、ループ開始位置と ADSR、PSG は各音色の ADSR と固有の設定（Square のデューティ、Square 1 のスイープ、Wave の32個の4ビット値、Noise の7／15ビット幅）を記録します。
@@ -1342,7 +1342,7 @@ Native・WASM では JSON の番号で各プログラムを登録し、PCM バ�
 
 参照テスト `reference/check-native-arrangement.mjs` は ZIP を展開し、その内容だけを Native と WASM に渡します。PCM と PSG 4音源を含む曲で40更新分の FIFO A/B、レジスタ書き込み順序と各 PSG の48 kHz 出力をバイト単位で比較します。この比較が確認するのは両 SDK での書き出し音色の再現です。
 
-キースプリットとドラムキットは、子音色を先に登録してから親の `map` を登録します。配列の添字は MIDI キー、値は bank 0 の子プログラム番号です。255 は無音です。キースプリットは入力キーの音程で発音します。キットは `pitches` で再生音程を指定し、`pan` には PCM のパンを上位ビット付きで格納します。SDK ではそれぞれ `mp2k_tracks_group_key_split` と `mp2k_tracks_group_drum_kit_pcm_pan` に渡します。
+キースプリットとドラムキットは、子音色を先に登録してから親の `map` を登録します。配列の添字は MIDI キー、値は同じ音色表の子プログラム番号です。255 は無音です。キースプリットは入力キーの音程で発音します。キットは `pitches` で再生音程を指定し、`pan` には PCM のパンを上位ビット付きで格納します。SDK ではそれぞれ `mp2k_tracks_group_key_split` と `mp2k_tracks_group_drum_kit_pcm_pan` に渡します。
 
 同じ PCM バイト列は ZIP 内の1ファイルを共有できます。ループ位置・音程・ADSR が異なる音色は個別の設定を持ちます。曲から指定する番号を確保してから、子音色に空き番号を割り当てます。親と子を合わせて128プログラムを超える場合は書き出し時に対象のプログラムとキーを表示します。
 
@@ -1350,10 +1350,12 @@ Native・WASM では JSON の番号で各プログラムを登録し、PCM バ�
 
 #### BGM と効果音を一緒に書き出す
 
-Sequencer の Song で BGM を選び、メニューの Export で Effect song を選んでから **Native score + voices…** を押します。Effect song が None の場合は従来の1曲 ZIP になります。Code では `mp2k.compileNativeBundle(bgm, effect)` が同じ2曲分のファイルを返します。
+Sequencer の Song で BGM、Effect song で効果音を選びます。Play で BGM を開始し、Trigger を押すと効果音を重ねられます。連打すると効果音が先頭に戻ります。メニューの **Export → Native score + voices…** で、同じ選択を ZIP に保存します。Effect song が None の場合は従来の1曲 ZIP になります。Code では `mp2k.compileNativeBundle(bgm, effect)` が同じ2曲分のファイルを返します。
 
 2曲版の入口は `players.json` です。BGM は slot/group 0、効果音は slot/group 1 に登録します。各プレイヤーの `manifest` は ZIP ルートからのパス、各音色表内の score と PCM ファイルはその音色表からの相対パスです。各曲が参照する Synth の bank 番号は `sourceBank` に記録されます。1プレイヤーが使える音色表は1つなので、1曲内の発音で複数 bank が必要な場合は書き出し時にエラーを表示します。ホストは同じ MP2K インスタンスに両曲を登録し、効果音を開始したい更新からそのシーケンスを進めます。
 
 `reference/check-native-arrangement.mjs` は、同じ音色番号 0 を使う bank 0 のベースと bank 7 の打音を左右に振り、Native・WASM の FIFO A/B を直接 SDK を操作した対照演奏と比較します。さらに効果音が消えた後のベースが、ベース単独で同じ更新まで進めた出力と一致することを確認します。
 
 Native SDK の `native/examples/mp2k_player` をビルドし、展開した ZIP のフォルダーを渡すと BGM が始まります。2曲版ではウィンドウで Enter を押すたびに効果音を先頭から再生します。終了は Esc です。検証は `node reference/check-native-bundle-player.mjs /path/to/mp2k-player` で実行でき、発音中に効果音を押し直した前後の FIFO A/B とベース単独の対照を比較します。
+
+初期カセットの Song で `bass-and-hit.json` を選ぶと、Effect song が空なら `kick-hit.json` が選ばれます。どちらも音色番号 0 で、ベースは bank 1、キックは bank 7 を使います。

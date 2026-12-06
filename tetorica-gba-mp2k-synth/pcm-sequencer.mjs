@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {firstScore,parseScore,validSongName} from './pcm-song-files.mjs';
+import {firstScore,bassSong,hitSong,parseScore,validSongName} from './pcm-song-files.mjs';
 
 import {setupArrangementEditor} from './pcm-arrangement-editor.mjs';
 import {setupEventEditor} from './pcm-event-editor.mjs';
 
-export function setupSequencer(files,play,pause,stop) {
+export function setupSequencer(files,play,pause,stop,trigger) {
   const el=id=>document.getElementById(id);
   const select=el('score-select'),editor=el('score-json'),message=el('score-message');
+  const effects=el('score-effect'),triggerButton=el('score-trigger');
+  effects.onchange=()=>{triggerButton.disabled=!effects.value;};
+  triggerButton.onclick=async()=>{
+    try {await trigger(readSong(effects.value));}
+    catch(error) {if (error.message!=='Stopped') message.textContent=error.message;}
+  };
   const names=new WeakMap(),buffers=new Map();
   let starting=false,previousRows;
   function applyText(text) {
@@ -42,11 +48,16 @@ export function setupSequencer(files,play,pause,stop) {
     editor.value=buffers.get(name) ?? files.songText(name);
     message.textContent='';
     loadEditors(buffers.has(name)?null:JSON.parse(editor.value));
-    if (user) files.selectSong(name);
+    if (user) {
+      files.selectSong(name);
+      if (name===bassSong && !effects.value && files.songText(hitSong)!==undefined) {
+        effects.value=hitSong; effects.onchange();
+      }
+    }
   }
   function refresh(reset=true) {
     if (reset) buffers.clear();
-    const effects=el('export-effect'),previousEffect=effects.value;
+    const previousEffect=effects.value;
     effects.replaceChildren(new Option('None',''));
     select.replaceChildren();
     const tree=el('song-files');
@@ -61,6 +72,7 @@ export function setupSequencer(files,play,pause,stop) {
       tree.append(button);
     }
     if (!reset && files.songText(previousEffect)!==undefined) effects.value=previousEffect;
+    effects.onchange();
     open(files.selectedSong());
     el('new-song').disabled=false;
   }

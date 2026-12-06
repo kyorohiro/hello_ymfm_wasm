@@ -109,7 +109,7 @@ function compilePlayer(song,resolveProgram,length,bank) {
 }
 
 export function compileNativeBundle(song,resolveProgram,length=frameLength,effect) {
-  if (effect==null) return compilePlayer(song,resolveProgram,length,0).files;
+  if (effect==null) return compilePlayer(song,resolveProgram,length,null).files;
   const files={},players=[];
   for (const [slot,score] of [song,effect].entries()) {
     const role=slot===0?'bgm':'effect';

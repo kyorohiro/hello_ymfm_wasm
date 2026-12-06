@@ -30,7 +30,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
     this.port.onmessage = ({data:e}) => {
       if (e.type === 'schedule') {
         if (e.effect) {
-          if (this.effect) this.port.postMessage({sequence:e.sequence,error:'An effect is already playing'});
+          if (this.effect && this.effect.owner!==e.owner) this.port.postMessage({sequence:e.sequence,error:'An effect is already playing'});
           else this.startEffect(e);
         } else if (this.sequence) this.port.postMessage({sequence:e.sequence,error:'Another sequence is playing'});
         else this.startSequence(e);
@@ -176,6 +176,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
   startEffect(sequence) {
     this.effect=sequence;
     // Both players address CH1..16; the second block follows the first in track priority order.
+    this.chip.cutEffectVoices();
     this.chip.resetPlayerTracks(16);
     this.effectRun=this.attachSequence(sequence);
     this.bindPlayers();
