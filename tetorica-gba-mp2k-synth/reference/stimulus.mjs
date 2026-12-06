@@ -76,7 +76,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const ace=hash===aceHash;
   const shortLoop=/^short-loop-(1|2|3)-(67|72|79)(?:-(512|1024|2048|4096|8192|13379))?$/.exec(mode);
   const psgPriority=/^psg-priority-([1-4])-(hold|release)-(2|8|12)-(first|second)(-same)?$/.exec(mode);
-  const waveDelay=/^psg-lfo-3-delay-(8|16)-(0|1|4|12)-(held|overlap)(-pre)?$/.exec(mode);
+  const psgDelay=/^psg-lfo-(?<type>[1-4])-delay-(?<speed>8|16)-(?<delay>0|1|4|12)-(?<gate>held|overlap)(?<pre>-pre)?$/.exec(mode)?.groups;
   const psgLfo=/^psg-lfo-([1-4])-(8|17|64)-(4|32|63)-(hold|gap)$/.exec(mode);
   const psgBend=/^psg-bend-([1-4])-(\d+)-(\d+)$/.exec(mode);
   const stageGain=/^psg-gain-([1-4])-(attack|decay|release)-(pan|vol)$/.exec(mode);
@@ -127,9 +127,9 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const gain = gainSettings(mode);
   const echo = echoSettings(mode === 'live-reverb' ? 'echo-64-64-127' : mode);
   const denseEcho = mode === 'dense-echo';
-  if (!mixedTracks && !programSwitch && !squareDrumPair && !waveKit && !squareKit && !noiseKit && !balance && !psgPriority && !waveDelay && !psgLfo && !psgBend && !stageGain && !psgGain && !noise && !waveMode && !square && !fixedLoop && !fixedHit && !denseEcho && !echo && !live && !gain && !envelope && !pair && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
+  if (!mixedTracks && !programSwitch && !squareDrumPair && !waveKit && !squareKit && !noiseKit && !balance && !psgPriority && !psgDelay && !psgLfo && !psgBend && !stageGain && !psgGain && !noise && !waveMode && !square && !fixedLoop && !fixedHit && !denseEcho && !echo && !live && !gain && !envelope && !pair && !pitched && !['fixed','attack','half','impulse','reverb'].includes(mode)) throw Error('Unknown stimulus');
   const base = source.length;
-  const rom = new Uint8Array(base + (mixedWave ? 608 : mixedTracks ? 512 : programSwitch ? 656 : balance ? 448 : waveDelay || psgLfo || psgBend || stageGain || psgGain ? 2048 : sweep || lookup ? 800 : fixedHit ? 112+2048+1 : denseEcho ? 112 + 2304 + 1 : regions ? 768 : splitKey ? 576 : waveKit || squareDrumPair ? 1200 : drum ? 384 + (noiseKit || squareKit ? 65 : 63)*12 + (pair ? 32 : 0) : 384));
+  const rom = new Uint8Array(base + (mixedWave ? 608 : mixedTracks ? 512 : programSwitch ? 656 : balance ? 448 : psgDelay || psgLfo || psgBend || stageGain || psgGain ? 2048 : sweep || lookup ? 800 : fixedHit ? 112+2048+1 : denseEcho ? 112 + 2304 + 1 : regions ? 768 : splitKey ? 576 : waveKit || squareDrumPair ? 1200 : drum ? 384 + (noiseKit || squareKit ? 65 : 63)*12 + (pair ? 32 : 0) : 384));
   rom.set(source);
   const view = new DataView(rom.buffer);
   if (alternateRate) {
@@ -427,19 +427,19 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
       rom.set(events,base+(t?272:64));
     }
   }
-  if (waveDelay || psgLfo || psgBend) {
-    const [type,key,range]=psgBend ? psgBend.slice(1).map(Number) : waveDelay ? [3,60,2] : [Number(psgLfo[1]),67,2];
+  if (psgDelay || psgLfo || psgBend) {
+    const [type,key,range]=psgBend ? psgBend.slice(1).map(Number) : psgDelay ? [Number(psgDelay.type),psgDelay.type==='4'?67:60,2] : [Number(psgLfo[1]),67,2];
     if (key>127 || range>127) throw Error('Invalid PSG bend stimulus');
     rom.set([type,60,0,0],base+32);
     put(36,type===3 ? addr(1920) : type===4 ? 0 : 2);
     for (let i=0;i<16;i++) rom[base+1920+i]=17*i;
     rom.set([0,0,8,0],base+40);
     const events=[0xbd,0,0xbe,127,0xbf,64,0xc1,range];
-    if (waveDelay) {
+    if (psgDelay) {
       rom.set([2,0,8,2],base+40);
-      events.push(0xc2,Number(waveDelay[1]),0xc3,waveDelay[4]?Number(waveDelay[2]):0,0xc4,8,0xcf,key,127,0x87);
-      if (!waveDelay[4]) events.push(0xc3,Number(waveDelay[2]));
-      if (waveDelay[3]==='overlap') events.push(0x86,0xcf,64,127);
+      events.push(0xc2,Number(psgDelay.speed),0xc3,psgDelay.pre?Number(psgDelay.delay):0,0xc4,type===4?32:8,0xcf,key,127,0x87);
+      if (!psgDelay.pre) events.push(0xc3,Number(psgDelay.delay));
+      if (psgDelay.gate==='overlap') events.push(0x86,0xcf,type===4?72:64,127);
       events.push(0xb0,0xb1);
     } else if (psgLfo) {
       const speed=Number(psgLfo[2]),depth=Number(psgLfo[3]);
