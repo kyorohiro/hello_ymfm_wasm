@@ -44,3 +44,4 @@
 !/reference/capture-native-transpose.mjs
 !/reference/capture-native-key-split.mjs
 !/reference/capture-native-drum-kit.mjs
+!/reference/capture-native-psg-kit.mjs

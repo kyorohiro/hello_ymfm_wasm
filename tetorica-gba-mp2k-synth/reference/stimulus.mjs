@@ -51,6 +51,24 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
       0x84,0xcf,67,127,0x87,0xce,67,0x81,0xcf,72,127,0x84,0xce,72,0x88,0xb1],source.length+384);
     return rom;
   }
+  const psgKit=/^native-psg-kit-([1-4])-(neutral|stereo|reverse|hold)$/.exec(mode);
+  if (psgKit) {
+    const type=Number(psgKit[1]), variant=psgKit[2];
+    const base=source.length,rom=stimulus(source,hash,voices,'kit-native-older');
+    const view=new DataView(rom.buffer);
+    for (const [i,key] of [60,62].entries()) {
+      const child=base+384+12*key;
+      const pan=variant==='neutral'?0:(i===Number(variant==='reverse')?160:224);
+      rom.set([type,i===0?60:67,0,pan],child);
+      view.setUint32(child+4,type===3?0x08000000+base+1200:type===4?0:2,true);
+      rom.set([0,0,8,2],child+8);
+    }
+    for (let i=0;i<16;i++) rom[base+1200+i]=17*i;
+    const staleOff=variant==='hold'?[]:[0xce,60];
+    rom.set([0xbd,0,0xbe,127,0xbf,64,0xcf,60,127,0x84,0xcf,62,127,0x82,
+      0xbf,48,0x82,...staleOff,0x82,0xbf,64,0x82,0xce,62,0xb0,0xb1],base+1250);
+    return rom;
+  }
   const kitPan=/^kit-native-pan-(default|disabled|stereo|reverse)$/.exec(mode);
   if (kitPan) {
     const rom=stimulus(source,hash,voices,'kit-native-older');
