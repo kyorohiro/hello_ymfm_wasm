@@ -6,7 +6,10 @@ const controls={volume:[5,0],pan:[6,0],bend:[7,64],bendRange:[8,0],keyShift:[12,
 // A native tick at tempo 75 advances exactly once per driver update.
 // compileSong already resolved tempo changes and fractional phrase boundaries.
 export function compileNativeScore(song, length, sourceBank=0,includeLoop=false) {
-  const compiled=compileSong(song,length);
+  return encodeNativeScore(compileSong(song,length),sourceBank,includeLoop);
+}
+
+export function encodeNativeScore(compiled,sourceBank,includeLoop) {
   if (compiled.loop && !includeLoop) throw Error('Native score export requires a finite arrangement');
   if (compiled.endFrame>0xffffffff) throw RangeError('Score exceeds the native tick range');
   // Keep the original note records for keys that never overlap.

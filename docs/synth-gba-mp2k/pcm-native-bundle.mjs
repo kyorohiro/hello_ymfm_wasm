@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {compileNativeScore} from './pcm-native-score.mjs';
+import {compileSong} from './pcm-song.mjs';
+import {encodeNativeScore} from './pcm-native-score.mjs';
 import {frameLength,maxPcmVoices,validVoiceLimit} from './instrument.mjs';
 import {defaultAdsr} from './pcm-envelope.mjs';
 import {squareAdsr,validSquareAdsr} from './pcm-square.mjs';
@@ -29,15 +30,38 @@ function psgProgram(voice,invalid) {
 }
 
 // resolveProgram returns the same resolved sample that the Synth sends to noteOn.
-function compilePlayer(song,resolveProgram,length,bank,sharedSettings) {
-  const {bytes,initialTempo,endFrame,sourceBank,loop}=compileNativeScore(song,length,bank,true);
-  const files={'score.bin':bytes},programs=[],roots=new Map(),leaves=new Map(),pcmFiles=[];
-  for (let offset=0;offset<bytes.length;offset+=12) {
-    if (bytes[offset+4]!==4) continue;
-    const id=bytes[offset+6];
-    if (!roots.has(id)) roots.set(id,resolveProgram(sourceBank,id));
+function compilePlayer(song,resolveProgram,length,sharedSettings) {
+  const compiled=compileSong(song,length);
+  const assignments=new Map(),reserved=new Set();
+  for (const event of compiled.events) {
+    if (event.off || event.control!==undefined) continue;
+    const {bank,program}=event,key=bank*128+program;
+    if (assignments.has(key)) continue;
+    if (assignments.size===128) throw RangeError('Voice Group '+bank+' program '+program+': voice group exceeds 128 programs');
+    assignments.set(key,{bank,program,nativeProgram:reserved.has(program)?null:program});
+    reserved.add(program);
   }
-  const reserved=new Set(roots.keys());
+  const roots=new Map(),sources=new Map(),banks=new Set();
+  let free=0;
+  for (const source of assignments.values()) {
+    if (source.nativeProgram===null) {
+      while (reserved.has(free)) free++;
+      source.nativeProgram=free;
+      reserved.add(free);
+    }
+    sources.set(source.nativeProgram,source);
+    banks.add(source.bank);
+    roots.set(source.nativeProgram,resolveProgram(source.bank,source.program));
+  }
+  // This private compilation belongs to the ZIP. The Synth retains its bank numbers.
+  for (const event of compiled.events) {
+    if (event.off || event.control!==undefined) continue;
+    event.program=assignments.get(event.bank*128+event.program).nativeProgram;
+    event.bank=0;
+  }
+  const {bytes,initialTempo,endFrame,loop}=encodeNativeScore(compiled,0,true);
+  const sourceBank=banks.size>1?null:(banks.values().next().value??0);
+  const files={'score.bin':bytes},programs=[],leaves=new Map(),pcmFiles=[];
   function describe(voice,invalid,filename) {
     if (['square1','square2','wave','noise'].includes(voice?.type)) {
       return psgProgram(voice,invalid);
@@ -65,7 +89,10 @@ function compilePlayer(song,resolveProgram,length,bank,sharedSettings) {
     return {type:'pcm',file:pcm.file,length:end,loopStart,rate1024,rootKey,
       playbackRate:voice.playbackRate??'pitched',adsr:{...adsr}};
   }
-  const fail=(id,reason)=>{throw new Error('Voice Group '+sourceBank+' program '+id+': '+reason);};
+  const fail=(id,reason)=>{
+    const {bank,program}=sources.get(id);
+    throw new Error('Voice Group '+bank+' program '+program+': '+reason);
+  };
   for (const [id,voice] of roots) {
     if (voice?.keys) continue;
     if ((voice?.drumPan??64)!==64) fail(id,'non-centred standalone drum pan is unsupported');
@@ -103,7 +130,7 @@ function compilePlayer(song,resolveProgram,length,bank,sharedSettings) {
     }
     programs.push({program:id,type:voice.type,map,...(kit?{pitches,pan}:{})});
   }
-  const manifest={version:1,score:'score.bin',updateFrames:length,initialTempo,endFrame,programs,...(loop && {loop}),...sharedSettings};
+  const manifest={version:1,score:'score.bin',updateFrames:length,initialTempo,endFrame,programs,...(banks.size>1 && {sourcePrograms:[...assignments.values()]}),...(loop && {loop}),...sharedSettings};
   files['voice-group.json']=new TextEncoder().encode(JSON.stringify(manifest,null,2)+'\n');
   return {files,sourceBank};
 }
@@ -113,11 +140,11 @@ export function compileNativeBundle(song,resolveProgram,length=frameLength,effec
   if (!Number.isInteger(pcmMaster) || pcmMaster<0 || pcmMaster>15) throw RangeError('Expected PCM master from 0 to 15');
   if (!validVoiceLimit(pcmVoices)) throw RangeError('Expected 1–12 PCM voices');
   const sharedSettings={reverbDepth,pcmMaster,pcmVoices};
-  if (effect==null) return compilePlayer(song,resolveProgram,length,null,sharedSettings).files;
+  if (effect==null) return compilePlayer(song,resolveProgram,length,sharedSettings).files;
   const files={},players=[];
   for (const [slot,score] of [song,effect].entries()) {
     const role=slot===0?'bgm':'effect';
-    const {files:playerFiles,sourceBank}=compilePlayer(score,resolveProgram,length,null);
+    const {files:playerFiles,sourceBank}=compilePlayer(score,resolveProgram,length);
     for (const [name,data] of Object.entries(playerFiles)) files[role+'/'+name]=data;
     players.push({role,slot,group:slot,sourceBank,manifest:role+'/voice-group.json'});
   }

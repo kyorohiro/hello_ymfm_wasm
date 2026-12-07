@@ -439,3 +439,26 @@ test('retrigger replaces only the effect and preserves the BGM clock and PCM pha
   assert.notDeepEqual(repeated.slice(4,7),late.slice(4,7));
   assert.deepEqual(repeated.slice(7),late.slice(7));
 });
+
+test('mixed banks reserve all root program numbers before packing a split child',async()=>{
+  const {compileNativeBundle}=await import('./pcm-native-bundle.mjs');
+  const tracks=[[1,0],[7,0],[7,1]].map(([bank,program],channel)=>({
+    bank,program,channel,notes:[note(0,8)]}));
+  const square=duty=>({type:'square2',duty});
+  const resolve=(bank,program)=>bank===1?square(0):program===1?square(1):
+    {type:'key-split',keys:{60:{playKey:60,sample:square(2)}}};
+  const files=compileNativeBundle({version:1,tracks},resolve);
+  const manifest=JSON.parse(new TextDecoder().decode(files['voice-group.json']));
+  assert.deepEqual(manifest.sourcePrograms.map(p=>[p.bank,p.program,p.nativeProgram]),[[1,0,0],[7,0,2],[7,1,1]]);
+  assert.equal(manifest.programs.find(p=>p.program===2).map[60],3);
+  assert.equal(manifest.programs.find(p=>p.program===3).duty,2);
+});
+
+test('native bundle rejects the 129th bank/program pair',async()=>{
+  const {compileNativeBundle}=await import('./pcm-native-bundle.mjs');
+  const notes=Array.from({length:129},(_,i)=>note(i,1));
+  const changes=notes.map(({tick})=>({tick,control:'program',value:tick%128}));
+  changes.push({tick:128,control:'bank',value:1});
+  const song={version:1,tracks:[{channel:0,notes,changes}]};
+  assert.throws(()=>compileNativeBundle(song,()=>({type:'square2',duty:2})),/exceeds 128 programs/);
+});

@@ -1336,7 +1336,7 @@ C4を強弱を変えて2回押す試験で、2枠の先押し先離し・後押�
 
 Sequencer で曲を選び、メニューの **Export → Native score + voices…** を押すと、選択曲とその曲が参照する bank の音色が1つの ZIP に入ります。Code からは `mp2k.compileNativeBundle(song)` で同じファイル名とバイト列の組を取得できます。
 
-- 有限曲の `score.bin` は `compileNativeScore` と同じイベント列です。ループ曲の ZIP はイントロと1周分のイベント、対応する周回時刻を含みます。
+- bank 0 の有限曲の `score.bin` は `compileNativeScore` と同じイベント列です。ループ曲の ZIP はイントロと1周分のイベント、対応する周回時刻を含みます。
 - `voice-group.json` には更新長、初期テンポ、終了フレームとプログラム番号ごとの設定が入ります。PCM は固定／音程追従、基準音程、レート（1/1024 Hz）、ループ開始位置と ADSR、PSG は各音色の ADSR と固有の設定（Square のデューティ、Square 1 のスイープ、Wave の32個の4ビット値、Noise の7／15ビット幅）を記録します。
 - `file` が指す .pcm ファイルは符号付き8ビットのモノラル波形です。再生区間の直後の補間用1バイトを含みます。ループなしでは `loopStart` が `null` になります。
 
@@ -1358,7 +1358,9 @@ Sequencer の Song で BGM、Effect song で効果音を選びます。Play で 
 
 BPM 117、PPQ 24、イントロ7 tick、サビ13 tick の自作曲で確認しました。更新12と31でキックを重ね、236更新（FIFO A/B 合計105,728バイト）でブラウザーと Native が一致しました。先頭59更新は同じサビを明示的に3回並べた有限曲とも一致します。テストは `scripts/check_mp2k_bundle_fifo.mjs` に含まれます。
 
-2曲版の入口は `players.json` です。BGM は slot/group 0、効果音は slot/group 1 に登録します。各プレイヤーの `manifest` は ZIP ルートからのパス、各音色表内の score と PCM ファイルはその音色表からの相対パスです。各曲が参照する Synth の bank 番号は `sourceBank` に記録されます。1プレイヤーが使える音色表は1つなので、1曲内の発音で複数 bank が必要な場合は書き出し時にエラーを表示します。ホストは同じ MP2K インスタンスに両曲を登録し、効果音を開始したい更新からそのシーケンスを進めます。
+同一トラックで bank 1 のベースを伸ばしながら bank 7 の打音を重ね、bank 1 に戻す比較も行いました。両方とも program 0 を指定し、ブラウザーと ZIP から再生した Native の FIFO A/B が64更新（28,672バイト）一致しました。打音の番号をベースに書き換えた対照では出力に差が出ます。
+
+2曲版の入口は `players.json` です。BGM は slot/group 0、効果音は slot/group 1 に登録します。各プレイヤーの `manifest` は ZIP ルートからのパス、各音色表内の score と PCM ファイルはその音色表からの相対パスです。1曲が単一 bank を使う場合は `sourceBank` にその番号を記録します。複数 bank を使う場合は `sourceBank` が null になり、各曲の `voice-group.json` の `sourcePrograms` に元の bank・program と書き出し先の nativeProgram を記録します。1曲版でも同じ変換を行います。別 bank の同じ番号には空き番号を割り当てます。キットや分割音色の子も含め、上限は各プレイヤー128音色です。ホストは同じ MP2K インスタンスに両曲を登録し、効果音を開始したい更新からそのシーケンスを進めます。
 
 `reference/check-native-arrangement.mjs` は、同じ音色番号 0 を使う bank 0 のベースと bank 7 の打音を左右に振り、Native・WASM の FIFO A/B を直接 SDK を操作した対照演奏と比較します。さらに効果音が消えた後のベースが、ベース単独で同じ更新まで進めた出力と一致することを確認します。
 

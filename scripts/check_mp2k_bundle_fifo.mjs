@@ -202,6 +202,7 @@ try {
   }
   await checkLoopBundle(page);
   await checkOverlappingKeys(page);
+  await checkBankSwitch(page);
   await checkPsgBundle(page,join(folder,'psg-test'),player);
 } finally {
   await browser?.close();server.close();await rm(folder,{recursive:true,force:true});
@@ -304,4 +305,38 @@ async function checkOverlappingKeys(page) {
     else assert.notDeepEqual(native,control);
     console.log('Overlapping C4 ('+name+'): '+native.length+' FIFO bytes matched');
   }
+}
+
+async function checkBankSwitch(page) {
+  const length=224,updates=64,voices=4;
+  await page.locator('#voice-limit').evaluate(select=>{
+    select.value='4';select.dispatchEvent(new Event('change'));
+  });
+  const notes=[{tick:0,duration:32,note:36},{tick:8,duration:16,note:60},
+    {tick:26,duration:12,note:43}];
+  const changes=[{tick:8,control:'bank',value:7},{tick:26,control:'bank',value:1}];
+  const track={channel:0,bank:1,program:0,notes,changes};
+  await page.fill('#score-json',JSON.stringify({version:1,bpm:150,ppq:24,tracks:[track]}));
+  await page.click('#score-apply');
+  await page.evaluate(()=>{window.scheduled=[];});
+  await page.click('#score-play');await page.waitForFunction(()=>window.scheduled.length===1);
+  await page.click('#score-stop');
+  const download=page.waitForEvent('download');
+  await page.click('#project-menu summary');await page.click('#export-native');
+  const files=unzipSync(await readFile(await (await download).path()));
+  const dir=join(folder,'bank-switch');
+  await mkdir(dir);
+  for(const [name,data] of Object.entries(files)) await writeFile(join(dir,name),data);
+  const settings=JSON.parse(new TextDecoder().decode(files['voice-group.json']));
+  assert.deepEqual(settings.sourcePrograms.map(p=>[p.bank,p.program,p.nativeProgram]),[[1,0,0],[7,0,1]]);
+  const web=Buffer.from(await captureFifo(page,{length,updates,voices,triggers:[],
+    depth:settings.reverbDepth,master:settings.pcmMaster}),'base64');
+  const render=()=>execFileSync(player,[dir,'--fifo',String(updates)]);
+  assert.ok(web.some(Boolean));
+  assert.deepEqual(render(),web);
+  const score=files['score.bin'];
+  for(let i=0;i<score.length;i+=12) if(score[i+4]===4) score[i+6]=0;
+  await writeFile(join(dir,'score.bin'),score);
+  assert.notDeepEqual(render(),web,'second bank must have an audible effect');
+  console.log('Held bass and same-track bank switch: '+web.length+' FIFO bytes matched');
 }
