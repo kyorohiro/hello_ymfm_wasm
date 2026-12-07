@@ -832,6 +832,8 @@ async function main() {
         const {metadata,files}=await loadPlaygroundCassette(Uint8Array.from(bytes));
         files.delete('songs/bank-switch-groove.json');
         metadata.mp2k.programs['1/0']={path:'demo-loop-bass.wav'};
+        metadata.mp2k.programs['2/0']={path:'demo-kit.json'};
+        metadata.mp2k.programs['3/0']={path:'demo-split.json'};
         delete metadata.mp2k.programs['7/0'];
         const entries=[...files].filter(([path])=>path!=='metadata.json').map(([path,data])=>({path,type:'binary',data}));
         return [...createPlaygroundCassetteZip(entries,{metadata})];
@@ -878,6 +880,31 @@ async function main() {
       await page.locator('#score-play').click();
       for (const name of ['demo-loop-bass.wav','demo-metal-tick.wav'])
         await page.waitForFunction(name=>[...document.querySelectorAll('#voices .voice.active b')].some(b=>b.textContent.includes(name)),name);
+      await page.locator('#score-stop').click();
+      // Two simultaneous tracks exercise the kit hole and both sides of the split.
+      const keys=[[60,61,62],[59,60]];
+      const tracks=keys.map((notes,channel)=>({channel,bank:channel+2,
+        notes:notes.map(note=>({tick:0,duration:96,note}))}));
+      await page.getByText('Edit song JSON',{exact:true}).click();
+      await page.locator('#score-json').fill(JSON.stringify({version:1,tracks}));
+      await page.locator('#score-apply').click();
+      const tones=[
+        ['C4 → PCM · demo-kick.wav · Play key 60','C#4 → Unassigned','D4 → PCM · demo-metal-tick.wav · Play key 60'],
+        ['B3 → PCM · demo-bass.wav · Play key 59','C4 → PCM · demo-bell.wav · Play key 60']
+      ];
+      for (const [channel,labels] of tones.entries()) {
+        await page.locator('#event-track').selectOption(String(channel));
+        for (const [index,label] of labels.entries()) {
+          await eventIndex.selectOption(String(index));
+          assert.ok((await voice.textContent()).endsWith(label),await voice.textContent());
+        }
+      }
+      await page.locator('#score-play').click();
+      await page.waitForFunction(()=>{
+        const voices=window.pcmVoices ?? [];
+        return voices.length===4 && [['demo-kick.wav',60],['demo-metal-tick.wav',60],['demo-bass.wav',59],['demo-bell.wav',60]]
+          .every(([name,key])=>voices.some(([wav,playKey])=>wav===name && playKey===key));
+      });
       await page.locator('#score-stop').click();
       assert.deepEqual(errors,[]);
       console.log('Blank song and factory groove copy, custom/missing programs, collision, cancel and reload passed.');

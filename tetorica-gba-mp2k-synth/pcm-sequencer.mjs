@@ -31,8 +31,8 @@ export function setupSequencer(files,play,pause,stop,trigger,programLabel,editPr
     }
     return [...used.values()];
   }
-  function voiceText({bank,program}) {
-    return 'Bank '+bank+' · Program '+program+' — '+(programLabel(bank,program) ?? 'Unassigned');
+  function voiceText({bank,program,note}) {
+    return 'Bank '+bank+' · Program '+program+' — '+(programLabel(bank,program,note) ?? 'Unassigned');
   }
   function refreshPrograms() {
     refreshVoice();
@@ -184,5 +184,5 @@ export function setupSequencer(files,play,pause,stop,trigger,programLabel,editPr
       return row;
     }));
   }
-  return {readSong,name:song=>names.get(song),refresh,refreshPrograms,transport,restore(name){buffers.delete(name);open(name);}};
+  return {readSong,name:song=>names.get(song),refresh,refreshPrograms,refreshVoice,transport,restore(name){buffers.delete(name);open(name);}};
 }

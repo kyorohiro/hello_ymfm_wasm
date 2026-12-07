@@ -68,6 +68,7 @@ function storeProgram(track,bank,program) {
 }
 const controls=Array.from({length:16},()=>({...trackDefaults}));
 const performanceMods=Array(16).fill(0);
+let sequencer;
 const files=setupSamples(message=>{
   const track=trackIndex();
   if (message.type==='restoreSong') {sequencer.restore(message.name);return;}
@@ -79,6 +80,7 @@ const files=setupSamples(message=>{
   if (['refreshAssignments','sharedPresetEdited','mappingEdited','settings'].includes(message.type)) {
     inspectedSample=null;
     showGroupTone();
+    sequencer?.refreshVoice();
   }
   if (message.type==='refreshAssignments') {
     for (let i=0;i<assignments.length;i++) sendPreset(i);
@@ -168,13 +170,16 @@ function showGroupTone() {
     inspectedSample=assignmentSample(item);
     inspectedAssignment=item;
   }
-  const child=inspectedSample.keys?.[key];
-  const tone=inspectedSample.keys ? child?.sample : inspectedSample;
   const path=item?.path && inspectedSample.keys ? item.path+' · ' : '';
+  el('group-key').value=key;
+  el('group-tone').textContent=path+keyToneLabel(inspectedSample,key);
+}
+function keyToneLabel(sample,key) {
+  const child=sample.keys?.[key];
+  const tone=sample.keys ? child?.sample : sample;
   const types={square1:'Square 1',square2:'Square 2',wave:'Wave',noise:'Noise'};
   const sound=tone && (types[tone.type] ?? ((tone.playbackRate==='fixed'?'Fixed PCM':'PCM')+' · '+(tone.wav || 'Reed')));
-  el('group-key').value=key;
-  el('group-tone').textContent=path+noteName(key)+' → '+(tone ? sound+' · Play key '+(child?.playKey ?? key) : 'Unassigned');
+  return noteName(key)+' → '+(tone ? sound+' · Play key '+(child?.playKey ?? key) : 'Unassigned');
 }
 el('group-key').oninput=()=>{
   const key=el('group-key').valueAsNumber;
@@ -929,10 +934,17 @@ for (const field of ['level','frames']) {
   };
 }
 let activeSong,lastSong;
-const sequencer=setupSequencer(files,async song=>client(await startAudio()).playSong(song),
+sequencer=setupSequencer(files,async song=>client(await startAudio()).playSong(song),
   ()=>activeSong?.send(activeSong.paused?'resume':'pause'),()=>{activeSong?.stop();consoleChip?.stopEffect();},
   async song=>(await window.useSoundChip('mp2k')).playEffect(song),
-  (bank,program)=>{const voice=programs[programKey(bank,program)];return voice && programLabel(voice);},
+  (bank,program,key)=>{
+    const voice=programs[programKey(bank,program)];
+    if (!voice) return;
+    const name=programLabel(voice);
+    if (key===undefined || !voice.path || /\.wav$/i.test(voice.path)) return name;
+    const sample=assignmentSample(voice);
+    return sample.keys ? name+' · '+keyToneLabel(sample,key) : name;
+  },
   (bank,program)=>{
     editingSongProgram=true;
     el('mp2k-tabs').querySelector('[data-panel=group]').click();
