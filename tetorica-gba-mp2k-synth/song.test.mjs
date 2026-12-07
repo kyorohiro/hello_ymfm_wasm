@@ -484,3 +484,25 @@ test('standalone PCM pan shares one voice with centred PCM and kit keys',async()
   }
   assert.deepEqual([byId(3).map[60],byId(3).pitches[60],byId(3).pan[60]],[2,48,151]);
 });
+
+test('BGM editor controls precede score events and stay outside the loop and effect',async()=>{
+  const {trackDefaults}=await import('./pcm-song.mjs');
+  const {compileNativeBundle}=await import('./pcm-native-bundle.mjs');
+  const phrase={endTick:12,tracks:[{channel:1,notes:[note(0,8)],
+    changes:[{tick:0,control:'volume',value:99},{tick:7,control:'pan',value:82}]}]};
+  const bgm={version:1,patterns:{phrase},order:[{label:'repeat'},{call:'phrase'},{jump:'repeat'}]};
+  const effect={version:1,...phrase};
+  const state=[{...trackDefaults,pan:5},{...trackDefaults,volume:82,pan:31,bend:11,bendRange:7,
+    keyShift:2,tune:12,speed:12,depth:5,echoLevel:15,echoFrames:4}];
+  const pack=states=>compileNativeBundle(bgm,()=>({type:'square2',duty:2}),224,effect,0,15,8,states);
+  const plain=pack(),files=pack(state);
+  const prefix=[[5,82],[6,31],[7,75],[8,7],[12,2],[13,76],[9,12],[10,5],[15,15,4]];
+  const bytes=files['bgm/score.bin'];
+  for(const [i,[kind,value,extra=0]] of prefix.entries())
+    assert.deepEqual([...bytes.slice(i*12,i*12+8)],[0,0,0,0,kind,1,value,extra]);
+  assert.deepEqual(bytes.slice(prefix.length*12),plain['bgm/score.bin']);
+  const loop=group=>JSON.parse(new TextDecoder().decode(group['bgm/voice-group.json'])).loop;
+  assert.deepEqual(loop(files),{...loop(plain),firstRow:loop(plain).firstRow+prefix.length});
+  assert.deepEqual(files['effect/score.bin'],plain['effect/score.bin']);
+  assert.deepEqual(pack([trackDefaults,trackDefaults]),plain);
+});

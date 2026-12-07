@@ -205,6 +205,7 @@ try {
   await checkOverlappingKeys(page);
   await checkBankSwitch(page);
   await checkStandalonePan(page);
+  await checkInitialControls(page);
   await checkPsgBundle(page,join(folder,'psg-test'),player);
 } finally {
   await browser?.close();server.close();await rm(folder,{recursive:true,force:true});
@@ -477,4 +478,55 @@ async function checkStandalonePan(page) {
   await writeFile(join(dir,'bgm/voice-group.json'),JSON.stringify(manifest));
   assert.notDeepEqual(render().subarray(0,at),web.subarray(0,at),'preset pan must affect the attack');
   console.log('Standalone PCM pan and track pan during release: '+web.length+' FIFO bytes matched Browser/Native/WASM');
+}
+
+async function checkInitialControls(page) {
+  const length=224,updates=40;
+  const song={version:1,bpm:150,ppq:24,tracks:[{channel:0,bank:1,program:0,
+    notes:[{tick:0,duration:10,note:48}],changes:[{tick:12,control:'pan',value:82},
+      {tick:0,control:'volume',value:99}]}]};
+  await page.fill('#score-json',JSON.stringify(song));await page.click('#score-apply');
+  await page.selectOption('#score-effect','kick-hit.json');
+  await page.locator('#tracks').getByRole('button',{name:'CH1',exact:true,includeHidden:true}).evaluate(b=>b.click());
+  const settings={'track-volume':82,'track-pan':31,'track-bend':11,'track-bendRange':7,
+    'track-keyShift':2,'track-tune':12,'echo-level':15,'echo-frames':4,'lfo-speed':12,'lfo-depth':5};
+  const set=values=>page.evaluate(values=>{
+    for(const [id,value] of Object.entries(values)) {
+      const input=document.getElementById(id);
+      input.value=value;input.dispatchEvent(new Event('input'));
+    }
+  },values);
+  await set(settings);
+  const download=page.waitForEvent('download');
+  await page.click('#project-menu summary');await page.click('#export-native');
+  const files=unzipSync(await readFile(await (await download).path()));
+  const dir=join(folder,'initial-controls');
+  for(const [name,data] of Object.entries(files)) {
+    const dest=join(dir,name);await mkdir(dirname(dest),{recursive:true});await writeFile(dest,data);
+  }
+  const root=JSON.parse(new TextDecoder().decode(files['players.json']));
+  await page.evaluate(()=>{window.scheduled=[];});
+  await page.click('#score-play');await page.click('#score-trigger');
+  await page.waitForFunction(()=>window.scheduled.length===2);await page.click('#score-stop');
+  let solo;
+  for(const triggers of [[],[4]]) {
+    const web=Buffer.from(await captureFifo(page,{length,updates,voices:root.pcmVoices,triggers,
+      depth:root.reverbDepth,master:root.pcmMaster}),'base64');
+    const native=execFileSync(player,[dir,'--fifo',String(updates),...triggers.map(String)]);
+    if(!triggers.length) solo=web;
+    else assert.notDeepEqual(web,solo,'effect must be audible');
+    assert.ok(web.some(Boolean));
+    assert.equal(native.compare(web),0,'native BGM initial controls, effects '+triggers);
+    assert.equal((await renderPcmBundleWasm(files,updates,triggers)).compare(web),0,'WASM BGM initial controls');
+  }
+  const bgm=files['bgm/score.bin'];
+  const pan=bgm.findIndex((byte,i)=>i%12===4 && byte===6 && bgm[i+2]===31);
+  assert.ok(pan>=4);
+  bgm[pan+2]=64;
+  await writeFile(join(dir,'bgm/score.bin'),bgm);
+  const centred=execFileSync(player,[dir,'--fifo',String(updates)]);
+  assert.notDeepEqual(centred.subarray(0,2*length),solo.subarray(0,2*length),'initial pan must affect the first update');
+  await set({'track-volume':127,'track-pan':64,'track-bend':0,'track-bendRange':2,
+    'track-keyShift':0,'track-tune':0,'echo-level':0,'echo-frames':0,'lfo-speed':0,'lfo-depth':0});
+  console.log('Initial BGM controls: 17920 FIFO bytes per case matched Browser/Native/WASM, with and without effect');
 }

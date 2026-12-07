@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {compileSong} from './pcm-song.mjs';
+import {compileSong,initialTrackChanges} from './pcm-song.mjs';
 import {encodeNativeScore} from './pcm-native-score.mjs';
 import {frameLength,maxPcmVoices,validVoiceLimit} from './instrument.mjs';
 import {defaultAdsr} from './pcm-envelope.mjs';
@@ -30,8 +30,13 @@ function psgProgram(voice,invalid) {
 }
 
 // resolveProgram returns the same resolved sample that the Synth sends to noteOn.
-function compilePlayer(song,resolveProgram,length,sharedSettings) {
+function compilePlayer(song,resolveProgram,length,sharedSettings,trackStates) {
   const compiled=compileSong(song,length);
+  if (trackStates) {
+    const prefix=initialTrackChanges(compiled.events,trackStates).map(change=>({frame:0,...change}));
+    compiled.events=prefix.concat(compiled.events);
+    if (compiled.loop) compiled.loop.index+=prefix.length;
+  }
   const assignments=new Map(),reserved=new Set();
   for (const event of compiled.events) {
     if (event.off || event.control!==undefined) continue;
@@ -151,16 +156,16 @@ function compilePlayer(song,resolveProgram,length,sharedSettings) {
   return {files,sourceBank};
 }
 
-export function compileNativeBundle(song,resolveProgram,length=frameLength,effect,reverbDepth=0,pcmMaster=15,pcmVoices=maxPcmVoices) {
+export function compileNativeBundle(song,resolveProgram,length=frameLength,effect,reverbDepth=0,pcmMaster=15,pcmVoices=maxPcmVoices,trackStates) {
   if (!Number.isInteger(reverbDepth) || reverbDepth<0 || reverbDepth>127) throw RangeError('Expected reverb depth from 0 to 127');
   if (!Number.isInteger(pcmMaster) || pcmMaster<0 || pcmMaster>15) throw RangeError('Expected PCM master from 0 to 15');
   if (!validVoiceLimit(pcmVoices)) throw RangeError('Expected 1–12 PCM voices');
   const sharedSettings={reverbDepth,pcmMaster,pcmVoices};
-  if (effect==null) return compilePlayer(song,resolveProgram,length,sharedSettings).files;
+  if (effect==null) return compilePlayer(song,resolveProgram,length,sharedSettings,trackStates).files;
   const files={},players=[];
   for (const [slot,score] of [song,effect].entries()) {
     const role=slot===0?'bgm':'effect';
-    const {files:playerFiles,sourceBank}=compilePlayer(score,resolveProgram,length);
+    const {files:playerFiles,sourceBank}=compilePlayer(score,resolveProgram,length,undefined,slot===0?trackStates:undefined);
     for (const [name,data] of Object.entries(playerFiles)) files[role+'/'+name]=data;
     players.push({role,slot,group:slot,sourceBank,manifest:role+'/voice-group.json'});
   }

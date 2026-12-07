@@ -24,6 +24,32 @@ function quarter(bpm,label) {
 const noteDefaults=new Set(['bank','program','velocity','priority']);
 export const trackControlLimits={volume:[0,127],pan:[0,127],bend:[-64,63],bendRange:[0,127],keyShift:[-128,127],tune:[-64,63]};
 
+export const trackDefaults={volume:127,pan:64,bend:0,bendRange:2,keyShift:0,tune:0,echoLevel:0,echoFrames:0,speed:0,depth:0};
+
+// BGM starts from the editor's controls. Keep default-valued song controls
+// in the transport snapshot for replay/seek; a fresh native player has them already.
+export function initialTrackChanges(events,states,transport=false) {
+  const used=new Map();
+  for (const {track,control,note} of events) {
+    if (control===undefined && note===undefined) continue;
+    if (!used.has(track)) used.set(track,new Set());
+    if (control!==undefined) used.get(track).add(control);
+  }
+  const changes=[];
+  for (const [track,touched] of used) {
+    const state=states[track];
+    for (const control of Object.keys(trackControlLimits)) {
+      if (state[control]!==trackDefaults[control] || (transport && touched.has(control)))
+        changes.push({track,control,value:state[control]});
+    }
+    if (state.speed || state.depth || (transport && touched.has('pitchLfo')))
+      changes.push({track,control:'pitchLfo',value:{speed:state.speed,depth:state.depth}});
+    if (state.echoLevel || state.echoFrames || (transport && touched.has('pseudoEcho')))
+      changes.push({track,control:'pseudoEcho',value:{level:state.echoLevel,frames:state.echoFrames}});
+  }
+  return changes;
+}
+
 export function controlValue(control,value,where) {
   if (typeof control==='string' && Object.hasOwn(trackControlLimits,control)) return integer(value,...trackControlLimits[control],where+' '+control);
   if (control==='pitchLfo') return {

@@ -14,7 +14,7 @@ import {clockHz,effectiveTrackShift,frameLength,maxPcmVoices,outputModes,validVo
 import {compileNativeBundle} from './pcm-native-bundle.mjs';
 import {zipSync} from '../playground/vendor/fflate.js';
 import {compileNativeScore} from './pcm-native-score.mjs';
-import {compileSong,controlValue,midi,trackControlLimits as trackLimits} from './pcm-song.mjs';
+import {compileSong,controlValue,initialTrackChanges,trackDefaults,midi,trackControlLimits as trackLimits} from './pcm-song.mjs';
 import {setupWorkspace} from './pcm-workspace.mjs';
 let audioNode,codeEditor,referenceState;
 let selectedTrack=-1, followedTrack=0;
@@ -64,8 +64,7 @@ function storeProgram(track,bank,program) {
     if (i===track || (assignments[i]?.bank===bank && assignments[i]?.program===program))
       useProgram(i,bank,program);
 }
-const trackDefaults={volume:127,pan:64,bend:0,bendRange:2,keyShift:0,tune:0,echoLevel:0,echoFrames:0};
-const controls=Array.from({length:16},()=>({...trackDefaults,speed:0,depth:0}));
+const controls=Array.from({length:16},()=>({...trackDefaults}));
 const performanceMods=Array(16).fill(0);
 const files=setupSamples(message=>{
   const track=trackIndex();
@@ -143,7 +142,7 @@ function assignmentSample(item) {
 }
 function nativeBundle(song,effect) {
   return compileNativeBundle(song,(bank,program)=>assignmentSample(programAt(bank,program)),Number(rateSetting.value),effect,
-    el('reverb-depth').valueAsNumber,el('pcm-master').valueAsNumber,Number(voiceSetting.value));
+    el('reverb-depth').valueAsNumber,el('pcm-master').valueAsNumber,Number(voiceSetting.value),controls);
 }
 el('export-native').onclick=()=>{
   try {
@@ -1093,14 +1092,7 @@ function client(node,audition=false,family,effect=false) {
     playSong(song) {
       const {events,endFrame,loop}=compileSong(song,Number(rateSetting.value),!effect);
       if (effect) return scheduleNotes(events,endFrame,loop);
-      const initialChanges=new Map();
-      for (const {track,control} of events) if (control!==undefined) {
-        const state=controls[track];
-        const value=control==='pitchLfo' ? {speed:state.speed,depth:state.depth}
-          : control==='pseudoEcho' ? {level:state.echoLevel,frames:state.echoFrames} : state[control];
-        initialChanges.set(track+':'+control,{track,control,value});
-      }
-      const initial={label:sequencer.name(song) ?? 'Code',initialChanges:[...initialChanges.values()]};
+      const initial={label:sequencer.name(song) ?? 'Code',initialChanges:initialTrackChanges(events,controls,true)};
       const play=()=>scheduleNotes(events,endFrame,loop,initial);
       const completion=play();
       lastSong={play,chip:api};
@@ -1367,7 +1359,7 @@ async function setupCassette() {
     });
     setPcmMaster(project.pcmMaster ?? 15);
     setReverb(project.reverbDepth ?? 64);
-    controls.forEach((c,i)=>Object.assign(c,trackDefaults,{speed:0,depth:0},project.trackControls?.[i]));
+    controls.forEach((c,i)=>Object.assign(c,trackDefaults,project.trackControls?.[i]));
     el('key-velocity').value=project.keyVelocity ?? 100;el('key-velocity').oninput();
     el('key-priority').value=project.keyPriority ?? 8;el('key-priority').oninput();
     project.pitchLfo?.forEach(({speed,depth},i)=>Object.assign(controls[i],{speed,depth}));
