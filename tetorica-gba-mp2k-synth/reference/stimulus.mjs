@@ -43,17 +43,22 @@ function echoSettings(mode) {
   return {depth,pan,amplitude,offset};
 }
 export function stimulus(source, hash, voices, mode = 'fixed') {
-  const lfoReference=/^(emerald|chapter)-(plain|speed-depth|delay|target|pitch|volume|pan)-(0|1|4)(-repeat)?(?:-(left|right|odd))?$/.exec(mode);
+  const lfoReference=/^(emerald|chapter|aria|zero|stones)-(plain|speed-depth|delay|target|pitch|volume|pan)-(0|1|4)(-repeat)?(?:-(left|right|odd))?$/.exec(mode);
   if (lfoReference) {
     const [,profile,modeName,delay,repeat,variant]=lfoReference;
-    const chapter=profile==='chapter';
-    if (hash!==(chapter?chapterHash:emeraldHash) || voices!==1) throw Error('Unexpected LFO reference image');
+    const [imageHash,entry,header]={
+      chapter:[chapterHash,0x6eabd0,0x08b22ef0],
+      emerald:[emeraldHash,0x6b5850,0x08950728],
+      aria:['2b8b80c5062cae98d12c7838f437ce7f1369b445e064a7c0039915b0a7ca521e',0x27cd38+27*8,0x0848e7b8],
+      stones:['dccd9430b2eef338b65d52c1bc2198d40d9b7c3f3b313da1c0d676fb86c27ad4',0x214128,0x08535f38],
+      zero:['89a6fd396fd911854d3f0328124dc786426d50b6a44005d566f0d23032eac3b0',0x8f2c0+4*8,0x0822ccd4]
+    }[profile];
+    if (hash!==imageHash || voices!==1) throw Error('Unexpected LFO reference image');
     const base=source.length,addr=0x08000000+base;
     const rom=new Uint8Array(base+256);
     rom.set(source);
     const view=new DataView(rom.buffer);
-    const entry=chapter?0x6eabd0:0x6b5850;
-    if (view.getUint32(entry,true)!==(chapter?0x08b22ef0:0x08950728)) throw Error('Unexpected song entry');
+    if (view.getUint32(entry,true)!==header) throw Error('Unexpected song entry');
     view.setUint32(entry,addr,true);
     rom.set([1,0,0,128],base);
     view.setUint32(base+4,addr+32,true);

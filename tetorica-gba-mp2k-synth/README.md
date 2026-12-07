@@ -1535,3 +1535,25 @@ cc -O2 -I"$vendor/include" reference/ae7j-render.c "$vendor"/*.c -o "$out/render
 sh "$sdk/scripts/build_mp2k_pcm_wasm.sh" "$out/wasm"
 MP2K_NATIVE_RENDER="$out/render" MP2K_WASM_DIR="$out/wasm" node reference/check-chapter-lfo.mjs "<Fire Emblem ZIP>"
 ```
+
+<a id="volume-lfo-reference-scan"></a>
+
+### PCM音量LFOの追加探索（A2CE・BE8J・BMXE）
+
+原曲は各miniGSFのlengthタグまで再生し、映像フレームごとにPCM枠と所有トラックの状態を採取した。対象は、トラック音量が一定の持続区間で変調先1・変調量の変化に合わせて左右ゲインの合計が周期的に動く例。表の件数はPCM枠の延べ観測回数。ライブラリは走査スクリプトのSHA-256、合成刺激の対象曲は組み立て済みイメージのSHA-256と曲テーブルのポインターで識別する。SDKの版番号は未同定。
+
+| 参照GSF | 曲数 | PCM枠の観測 | 結果 |
+|---|---:|---:|---|
+| Castlevania: Aria of Sorrow (A2CE) | 30 | 1,384,398件（所有者不明118件） | 読めた枠で変調先1は0件。 |
+| Fire Emblem: The Sacred Stones (BE8J) | 70 | 2,506,707件（所有者不明98件） | 読めた枠で変調先1は0件。「32 Tethys」の持続中に左右合計ゲインが繰り返し動く区間が2つあり、両方でトラック音量の変更を観測。 |
+| Metroid: Zero Mission (BMXE) | 53 | 0件 | 使用したSoundInfoポインターから枠を取得できず、原曲の音量変調は判定不能。 |
+
+定値PCMを使った試験は、各作品の1曲に無指定・Pitch指定・Volume指定・Pan指定の4刺激を順に渡した。どの刺激にも押鍵後に通常Panの変更を入れた。
+
+- A2CE「01 Black Sun」では無指定で枠周波数が一定。変調先を1または2に指定してもトラックの変調先は0のままで、枠周波数が9通りに変化した。いずれも左右ゲインは94/92から通常Panの変更で46/138に移った。定値PCMのFIFO書き込み列は4条件で一致し、この参照はFIFO Aだけに書き込んだ。
+- BE8J「01 The Valiant」では無指定で左右FIFOが発音し、通常Panの変更にも反応した。3つの変調指定条件は30ブロック（各2,048ホストフレーム）の取得を完走したが、両FIFOへの書き込み値はすべて0だった。
+- BMXE「01 Opening」では無指定で左右FIFOが発音した。3つの変調指定条件は取得途中でプローブが終了（status 3）。終了までに記録したFIFOの値は0で、以後の挙動は未測定。
+
+以上の観測から音量LFOのゲイン式・丸め・周期は確定できない。次の参照ではまず、通常Panの変更まで発音を維持し、変調先1のまま保持中の左右ゲインが変わるかを調べる。
+
+再現にはプローブをビルドし、各ZIPに `node reference/scan-tremolo.mjs "<GSF ZIP>"` を実行する。定値PCMの12条件とA2CEの4条件の枠比較は `node reference/check-volume-references.mjs "<Aria of Sorrow ZIP>" "<Sacred Stones ZIP>" "<Zero Mission ZIP>"`。参照ファイルは同梱しない。[Aria of Sorrow](https://www.zophar.net/music/gameboy-advance-gsf/castlevania-aria-of-sorrow)・[The Sacred Stones](https://www.zophar.net/music/gameboy-advance-gsf/fire-emblem-the-sacred-stones)・[Zero Mission](https://www.zophar.net/music/gameboy-advance-gsf/metroid-zero-mission)

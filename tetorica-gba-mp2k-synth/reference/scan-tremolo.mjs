@@ -11,6 +11,9 @@ import {openMusicArchive} from '../../docs/vgm_analyzer/archive_import.js';
 import {assembleTwoSf} from '../../docs/synth-nitro-ds/2sf_source.js';
 
 const profiles=new Map([
+  ['80c22a63c22c23878bc073b1b9d98a7648a01944932e2f152da07a03e54b69cf','be8j'],
+  ['5b1ad4f8b8540e4d3aa2d420817cfcea8ff3549d407a0e9fb133ad2639255799','a2ce'],
+  ['6bbc3847b2092251c65bf1a864a164ad9bce82633b4772ceda976d437c1cb70c','bmxe'],
   ['e0dc1ca12095f606f098c99d279e33ef58ae7c5a83f01fe6a51083651eb15f51','ae7j'],
   ['27e1ed04cf035c5abd02d4fb3661921c39dad38cdefd5434e9f62290241a7adb','bpee'],
   ['5c2e4ecd8a6864915976f89b4307c5f87b1d645a8b68792ad37b29816eef71dc','agxe'],
@@ -54,7 +57,7 @@ async function scan(rom,profile,frames) {
   }
   const status=await done;
   if (status!==0) throw Error(profile+' scan failed with probe status '+status);
-  return {frames,...counts,hits};
+  return {frames,...counts,trackRamObserved:counts.rows>counts.unowned,hits};
 }
 const args=process.argv.slice(2);
 const selection=args.indexOf('--tracks');

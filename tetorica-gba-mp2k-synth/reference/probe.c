@@ -407,7 +407,8 @@ static void scan_frame(unsigned frame) {
 
 int main(int argc, char **argv) {
     const char *profile=getenv("MP2K_REFERENCE_PROFILE");
-    scan_sound_info_pointer=profile && (!strcmp(profile,"ae7j") || !strcmp(profile,"bpee"));
+    scan_sound_info_pointer=profile && (!strcmp(profile,"ae7j") || !strcmp(profile,"bpee") ||
+        !strcmp(profile,"a2ce") || !strcmp(profile,"bmxe") || !strcmp(profile,"be8j"));
     if (profile && strcmp(profile,"agxe")==0) {info_offset=0x1650; track_offset=0x890;}
     if (profile && strcmp(profile,"baee")==0) {info_offset=0x2000; track_offset=0x10;}
     trace_modulation=argc==3 && strcmp(argv[2],"modulation")==0;
@@ -519,7 +520,11 @@ int main(int argc, char **argv) {
             gba_tick(&emu,&gba,&scratch);
             scan_frame(f);
             unsigned count=sb_ring_buffer_size(&emu.audio_ring_buff)/2;
-            if (count>2048 || (count && gsf_render(drain,count,0,NULL,NULL)!=(int)count)) return 3;
+            while (count) {
+                unsigned chunk=count>2048 ? 2048 : count;
+                if (gsf_render(drain,chunk,0,NULL,NULL)!=(int)chunk) return 3;
+                count-=chunk;
+            }
         }
         return fflush(stdout)!=0;
     }

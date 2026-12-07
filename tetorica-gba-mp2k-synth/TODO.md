@@ -29,6 +29,7 @@
 - [x] Guilty Gearの無音を発音前・保持中の22条件で切り分けた。[C3・C5単独の結果](README.md#guilty-gearでlfo刺激が無音になる命令の切り分け)を記録。
 - [x] AE7J の原曲から Pan 変調・開始遅延の参照候補を特定。同じドライバーに定値PCMを与え、10条件でゲイン・丸め・押鍵と再押鍵の遅延を確認。[実験記録](README.md#fire-emblem-ae7j-の-pcm-pan-lfo-と開始遅延)
 - [x] AE7J で測定した PCM Pan LFO・開始遅延を音源と操作画面に反映し、既存のピッチLFOと両立させる。
+- [x] A2CE・BE8Jの原曲計100曲でPCM枠を走査し、BMXEを含む3ドライバーで定値PCMの対照試験を実施。[参照別の観測結果](README.md#volume-lfo-reference-scan)
 - [ ] Volume LFOが左右ゲインに反映される参照例を探し、丸めと更新周期を確認する。
 - [x] PCM の極端な音程、Wave 音量表と Noise 音程表のゼロ値、PSG 対 PCM のピーク比を2構成で照合。[比較表・再現手順・追加資料での再開条件](README.md#音程音量表の参照構成別比較) を記録。
 - [ ] 整数演算・丸め・オーバーフロー・補間、ADSR 更新、Master、リバーブ、枠競合について、変更した処理ごとに SkyEmu と照合。FIFO は PCM、PSG はレジスタ・状態・出力を比較する。
