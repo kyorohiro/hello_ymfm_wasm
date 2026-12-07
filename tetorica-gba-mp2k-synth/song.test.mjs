@@ -462,3 +462,25 @@ test('native bundle rejects the 129th bank/program pair',async()=>{
   const song={version:1,tracks:[{channel:0,notes,changes}]};
   assert.throws(()=>compileNativeBundle(song,()=>({type:'square2',duty:2})),/exceeds 128 programs/);
 });
+
+test('standalone PCM pan shares one voice with centred PCM and kit keys',async()=>{
+  const {compileNativeBundle}=await import('./pcm-native-bundle.mjs');
+  const sample={samples:Int8Array.of(-7,5,1),rate:12000,playbackRate:'fixed'};
+  const voices=[{...sample,drumPan:0},{...sample,drumPan:127},sample,
+    {type:'drum-kit',keys:{60:{sample:{...sample,drumPan:23},playKey:48}}}];
+  const tracks=voices.map((_,program)=>({...track(program,[note(0,4)]),program}));
+  const files=compileNativeBundle({version:1,tracks},(_,id)=>voices[id]);
+  const {programs}=JSON.parse(new TextDecoder().decode(files['voice-group.json']));
+  assert.equal(programs.length,4);
+  const byId=id=>programs.find(p=>p.program===id);
+  assert.equal(byId(2).type,'pcm');
+  assert.equal(byId(2).playbackRate,'fixed');
+  assert.equal(Object.keys(files).filter(path=>path.endsWith('.pcm')).length,1);
+  for(const [id,pan] of [[0,0],[1,127]]) {
+    const kit=byId(id);
+    assert.ok(kit.map.every(child=>child===2));
+    assert.deepEqual(kit.pitches,Array.from({length:128},(_,key)=>key));
+    assert.ok(kit.pan.every(value=>value===(128|pan)));
+  }
+  assert.deepEqual([byId(3).map[60],byId(3).pitches[60],byId(3).pan[60]],[2,48,151]);
+});

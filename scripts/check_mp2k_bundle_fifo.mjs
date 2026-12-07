@@ -204,6 +204,7 @@ try {
   await checkLoopBundle(page,true);
   await checkOverlappingKeys(page);
   await checkBankSwitch(page);
+  await checkStandalonePan(page);
   await checkPsgBundle(page,join(folder,'psg-test'),player);
 } finally {
   await browser?.close();server.close();await rm(folder,{recursive:true,force:true});
@@ -391,6 +392,11 @@ async function renderPcmBundleWasm(files,count,triggers) {
     assert.equal(m.updateFrames,length);
     assert.equal(w._mp2k_tracks_player_set_group(chip,slot,group),1);
     for(const v of m.programs) {
+      if(v.type==='drum-kit') {
+        assert.equal(w._mp2k_tracks_group_drum_kit_pcm_pan(chip,group,v.program,
+          copy(v.map),copy(v.pitches),copy(v.pan)),1);
+        continue;
+      }
       assert.equal(v.type,'pcm');
       const args=[chip,group,v.program,copy(file(v.file)),v.length,v.loopStart??0xffffffff];
       const {attack,decay,sustain,release}=v.adsr;
@@ -421,4 +427,54 @@ async function renderPcmBundleWasm(files,count,triggers) {
     fifo.set(w.HEAPU8.subarray(out,out+2*length),frame*2*length);
   }
   return fifo;
+}
+
+async function checkStandalonePan(page) {
+  const length=224,updates=16;
+  await page.locator('#synth-preset').evaluate(select=>{
+    select.value='demo-metal-tick.wav';select.dispatchEvent(new Event('change'));
+  });
+  await page.locator('#group-bank').evaluate(input=>{input.value='3';});
+  await page.locator('#group-program').evaluate(input=>{input.value='0';});
+  await page.locator('#store-program').evaluate(button=>button.click());
+  await page.click('#mp2k-tabs [data-panel="sequencer"]');
+  const song={version:1,bpm:150,ppq:24,tracks:[{channel:0,bank:3,program:0,
+    notes:[{tick:0,note:36,duration:2,velocity:127}],changes:[{tick:0,control:'pan',value:64},
+      {tick:0,control:'volume',value:127},{tick:3,control:'pan',value:16}]}]};
+  await page.fill('#score-json',JSON.stringify(song));await page.click('#score-apply');
+  await page.selectOption('#score-effect','kick-hit.json');
+  await page.evaluate(()=>{window.scheduled=[];});
+  await page.click('#score-play');await page.waitForFunction(()=>window.scheduled.length===1);
+  await page.click('#score-stop');
+  const download=page.waitForEvent('download');
+  await page.click('#project-menu summary');await page.click('#export-native');
+  const files=unzipSync(await readFile(await (await download).path()));
+  const dir=join(folder,'standalone-pan');
+  for(const [name,data] of Object.entries(files)) {
+    const dest=join(dir,name);await mkdir(dirname(dest),{recursive:true});await writeFile(dest,data);
+  }
+  const root=JSON.parse(new TextDecoder().decode(files['players.json']));
+  const manifest=JSON.parse(new TextDecoder().decode(files['bgm/voice-group.json']));
+  const kit=manifest.programs.find(v=>v.program===0);
+  assert.equal(kit.type,'drum-kit');
+  assert.ok(kit.pan.every(v=>v===(128|84)));
+  assert.deepEqual(kit.pitches,Array.from({length:128},(_,key)=>key));
+  const web=Buffer.from(await captureFifo(page,{length,updates,voices:root.pcmVoices,triggers:[],
+    depth:root.reverbDepth,master:root.pcmMaster}),'base64');
+  const render=()=>execFileSync(player,[dir,'--fifo',String(updates)]);
+  assert.deepEqual(render(),web);
+  assert.deepEqual(await renderPcmBundleWasm(files,updates,[]),web);
+  const score=files['bgm/score.bin'];
+  const panOffset=score.findIndex((byte,i)=>i%12===4 && byte===6 && score[i+2]===16);
+  assert.ok(panOffset>=4);
+  const frame=new DataView(score.buffer,score.byteOffset).getUint32(panOffset-4,true);
+  score[panOffset+2]=64;
+  await writeFile(join(dir,'bgm/score.bin'),score);
+  const control=render(),at=frame*2*length;
+  assert.deepEqual(control.subarray(0,at),web.subarray(0,at));
+  assert.notDeepEqual(control.subarray(at),web.subarray(at),'pan edit must affect the audible release');
+  kit.pan.fill(128|64);
+  await writeFile(join(dir,'bgm/voice-group.json'),JSON.stringify(manifest));
+  assert.notDeepEqual(render().subarray(0,at),web.subarray(0,at),'preset pan must affect the attack');
+  console.log('Standalone PCM pan and track pan during release: '+web.length+' FIFO bytes matched Browser/Native/WASM');
 }

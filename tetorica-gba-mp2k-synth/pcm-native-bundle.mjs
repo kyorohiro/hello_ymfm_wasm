@@ -93,14 +93,38 @@ function compilePlayer(song,resolveProgram,length,sharedSettings) {
     const {bank,program}=sources.get(id);
     throw new Error('Voice Group '+bank+' program '+program+': '+reason);
   };
+  const panned=new Map();
   for (const [id,voice] of roots) {
     if (voice?.keys) continue;
-    if ((voice?.drumPan??64)!==64) fail(id,'non-centred standalone drum pan is unsupported');
     const desc=describe(voice,reason=>fail(id,reason),'program-'+id+'.pcm');
+    const pan=voice.drumPan??64;
+    if (pan!==64) {
+      if (desc.type!=='pcm' || !Number.isInteger(pan) || pan<0 || pan>127) fail(id,'invalid standalone PCM pan');
+      panned.set(id,{desc,pan});
+      continue;
+    }
     programs.push({program:id,...desc});
     leaves.set(JSON.stringify(desc),id);
   }
   let next=0;
+  function leafProgram(desc,invalid) {
+    const signature=JSON.stringify(desc);
+    if (!leaves.has(signature)) {
+      while (reserved.has(next)) next++;
+      if (next>=128) invalid('voice group exceeds 128 programs');
+      reserved.add(next);
+      programs.push({program:next,...desc});
+      leaves.set(signature,next);
+    }
+    return leaves.get(signature);
+  }
+  // MP2K applies per-key PCM pan through a kit. Preserve the incoming
+  // pitch for every key when representing a panned standalone Synth preset.
+  for (const [id,{desc,pan}] of panned) {
+    const child=leafProgram(desc,reason=>fail(id,reason));
+    programs.push({program:id,type:'drum-kit',map:Array(128).fill(child),
+      pitches:Array.from({length:128},(_,key)=>key),pan:Array(128).fill(128|pan)});
+  }
   for (const [id,voice] of roots) {
     if (!voice?.keys) continue;
     const kit=voice.type==='drum-kit';
@@ -112,15 +136,7 @@ function compilePlayer(song,resolveProgram,length,sharedSettings) {
       if (!Number.isInteger(entry?.playKey) || entry.playKey<0 || entry.playKey>127 ||
           (!kit && entry.playKey!==Number(key))) invalid('invalid playback key');
       const desc=describe(entry.sample,invalid,'program-'+id+'-key-'+key+'.pcm');
-      const signature=JSON.stringify(desc);
-      if (!leaves.has(signature)) {
-        while (reserved.has(next)) next++;
-        if (next>=128) invalid('voice group exceeds 128 programs');
-        reserved.add(next);
-        programs.push({program:next,...desc});
-        leaves.set(signature,next);
-      }
-      map[key]=leaves.get(signature);
+      map[key]=leafProgram(desc,invalid);
       if (kit) {
         pitches[key]=entry.playKey;
         const value=entry.sample.drumPan??64;

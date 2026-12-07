@@ -1340,7 +1340,11 @@ Sequencer で曲を選び、メニューの **Export → Native score + voices�
 - `voice-group.json` には更新長、初期テンポ、終了フレームとプログラム番号ごとの設定が入ります。PCM は固定／音程追従、基準音程、レート（1/1024 Hz）、ループ開始位置と ADSR、PSG は各音色の ADSR と固有の設定（Square のデューティ、Square 1 のスイープ、Wave の32個の4ビット値、Noise の7／15ビット幅）を記録します。
 - `file` が指す .pcm ファイルは符号付き8ビットのモノラル波形です。再生区間の直後の補間用1バイトを含みます。ループなしでは `loopStart` が `null` になります。
 
-Native・WASM では JSON の番号で各プログラムを登録し、PCM バッファをプレイヤーの破棄まで保持します。固定 PCM は `mp2k_tracks_group_pcm_program`、音程追従 PCM は `mp2k_tracks_group_pitched_pcm_program`を使います。Square 1 は `mp2k_tracks_group_square1_program`、Square 2 と Noise は `mp2k_tracks_group_psg_program` の type 2 と 4 です。Wave は偶数番の点を上位ニブルとして16バイトにまとめ、`mp2k_tracks_group_wave_program` に渡します。ループなしは `MP2K_PCM_ONESHOT` を渡します。通常の PCM と PSG 4音源に対応します。単独の PCM 音色では個別ドラムパンは中央に限ります。
+Native・WASM では JSON の番号で各プログラムを登録し、PCM バッファをプレイヤーの破棄まで保持します。固定 PCM は `mp2k_tracks_group_pcm_program`、音程追従 PCM は `mp2k_tracks_group_pitched_pcm_program`を使います。Square 1 は `mp2k_tracks_group_square1_program`、Square 2 と Noise は `mp2k_tracks_group_psg_program` の type 2 と 4 です。Wave は偶数番の点を上位ニブルとして16バイトにまとめ、`mp2k_tracks_group_wave_program` に渡します。ループなしは `MP2K_PCM_ONESHOT` を渡します。通常の PCM と PSG 4音源に対応します。単独 WAV の Drum pan が中央（64、省略時を含む）なら PCM を直接登録します。中央以外は、どの鍵でも入力キーの音程で同じ PCM を鳴らすドラムキットとして ZIP に記録します。固定レートの PCM はどの鍵でも元の固定速度を使います。対応する PCM の設定と波形がすでに登録されていれば子音色を共有し、新規の子音色は128プログラムのうち1枠を使います。
+
+この変換は Tetorica の WAV プリセットの定位を運ぶためのものです。Klonoa の SkyEmu 記録では、直接指定した通常 PCM の第4バイトに 0x80・0xFF を入れても中央で、ドラム子音色でだけ定位が変わりました（「WAV プリセットの Drum pan」参照）。
+
+回帰試験では初期音色 `demo-metal-tick.wav`（Drum pan 84）を単独のプログラムに登録し、トラックの初期音量127・Pan 64、tick 0 でキー36を発音、2で離鍵、3でPanを16にしました。16更新の FIFO A/B 合計7,168バイトがブラウザー、Native、WASMで一致しました。トラック Pan の変更を外した対照とは更新前まで一致し、変更後の余韻に差が出ます。プリセットのパンも中央にした対照では立ち上がりから差が出ます。ブラウザーは曲の開始時に編集画面のトラック設定を使う場合があり、ZIP は曲に書かれた制御イベントを記録します。他の環境と同じ初期定位で始めたい曲には先頭で Pan を指定してください。
 
 参照テスト `reference/check-native-arrangement.mjs` は ZIP を展開し、その内容だけを Native と WASM に渡します。PCM と PSG 4音源を含む曲で40更新分の FIFO A/B、レジスタ書き込み順序と各 PSG の48 kHz 出力をバイト単位で比較します。この比較が確認するのは両 SDK での書き出し音色の再現です。
 
