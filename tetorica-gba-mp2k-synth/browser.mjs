@@ -952,7 +952,7 @@ sequencer=setupSequencer(files,async song=>client(await startAudio()).playSong(s
     el('group-program').value=program;
     showProgramChoices();
     el('group-status').textContent='Choose a preset, then store the current voice for songs using this program.';
-  });
+  },()=>Object.keys(programs));
 el('mp2k-tabs').addEventListener('click',event=>{
   if (event.target.closest('[data-panel=sequencer]')) editingSongProgram=false;
 },true);

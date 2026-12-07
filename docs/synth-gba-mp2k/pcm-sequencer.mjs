@@ -5,7 +5,7 @@ import {factorySongs,bassSong,hitSong,parseScore,validSongName} from './pcm-song
 import {setupArrangementEditor} from './pcm-arrangement-editor.mjs';
 import {setupEventEditor} from './pcm-event-editor.mjs';
 
-export function setupSequencer(files,play,pause,stop,trigger,programLabel,editProgram) {
+export function setupSequencer(files,play,pause,stop,trigger,programLabel,editProgram,programKeys) {
   const el=id=>document.getElementById(id);
   const select=el('score-select'),editor=el('score-json'),message=el('score-message');
   const effects=el('score-effect'),triggerButton=el('score-trigger');
@@ -36,6 +36,7 @@ export function setupSequencer(files,play,pause,stop,trigger,programLabel,editPr
   }
   function refreshPrograms() {
     refreshVoice();
+    refreshInitialVoice();
     const panel=el('score-voices');
     panel.hidden=!currentPrograms.length;
     el('score-programs').replaceChildren(...currentPrograms.map(voice=>{
@@ -61,7 +62,7 @@ export function setupSequencer(files,play,pause,stop,trigger,programLabel,editPr
     loadPrograms(song);
   }
   const showError=error=>message.textContent=error;
-  const {load:loadEvents,refreshVoice}=setupEventEditor(song=>{applyEdit(song);loadArrangement(song);},showError,voiceText);
+  const {load:loadEvents,refreshVoice,refreshInitialVoice}=setupEventEditor(song=>{applyEdit(song);loadArrangement(song);},showError,voiceText,programKeys);
   const loadArrangement=setupArrangementEditor((song,pattern)=>{applyEdit(song);loadEvents(song,pattern);},showError);
   function loadEditors(song) {loadEvents(song);loadArrangement(song);loadPrograms(song);}
   function readSong(path) {

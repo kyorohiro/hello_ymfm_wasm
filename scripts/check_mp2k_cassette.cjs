@@ -906,6 +906,42 @@ async function main() {
           .every(([name,key])=>voices.some(([wav,playKey])=>wav===name && playKey===key));
       });
       await page.locator('#score-stop').click();
+      await add.click();await name.fill('bass-and-kit');await submit.click();
+      const initial=page.locator('#event-initial-voice'),addTrack=page.locator('#event-add-track');
+      const channel=page.locator('#event-track');
+      await initial.selectOption({label:'Bank 1 · Program 0 — demo-loop-bass.wav'});
+      await page.locator('#event-pitch').fill('C2');
+      await page.locator('#event-apply').click();
+      await addTrack.click();
+      assert.equal(await channel.inputValue(),'1');
+      await initial.selectOption({label:'Bank 2 · Program 0 — demo-kit.json'});
+      await page.locator('#event-pitch').fill('D4');
+      await page.locator('#event-apply').click();
+      const edited=JSON.parse(await page.locator('#score-json').inputValue());
+      assert.deepEqual(edited.tracks.map(t=>[t.channel,t.bank,t.program,t.notes[0].note]),[[0,1,0,'C2'],[1,2,0,'D4']]);
+      async function playDuet() {
+        await page.locator('#score-play').click();
+        await page.waitForFunction(()=>window.pcmVoices?.some(([wav,key])=>wav==='demo-loop-bass.wav' && key===36) &&
+          window.pcmVoices.some(([wav,key])=>wav==='demo-metal-tick.wav' && key===60));
+        await page.locator('#score-stop').click();
+      }
+      await playDuet();
+      if (await page.locator('#file-save').isEnabled()) await page.locator('#file-save').click();
+      await page.getByLabel('Menu',{exact:true}).click();
+      const duetDownload=page.waitForEvent('download');await page.locator('#export-cassette').click();
+      const duetZip=await fs.readFile(await (await duetDownload).path());
+      await page.getByLabel('Menu',{exact:true}).click();await page.locator('#new-cassette').click();
+      await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='New cassette.');
+      await page.locator('#cassette-file').setInputFiles({name:'duet.zip',mimeType:'application/zip',buffer:duetZip});
+      await page.waitForFunction(()=>document.querySelector('#score-select').value==='bass-and-kit.json');
+      assert.deepEqual(JSON.parse(await page.locator('#score-json').inputValue()),edited);
+      await playDuet();
+      await page.locator('#arr-name').fill('Second');await page.locator('#arr-new').click();
+      await page.locator('#event-pattern').selectOption('Second');
+      for (let i=2;i<16;i++) await addTrack.click();
+      assert.ok(await addTrack.isDisabled());
+      await page.locator('#event-pattern').selectOption('Main');
+      assert.equal(await channel.locator('option').count(),2);
       assert.deepEqual(errors,[]);
       console.log('Blank song and factory groove copy, custom/missing programs, collision, cancel and reload passed.');
     }

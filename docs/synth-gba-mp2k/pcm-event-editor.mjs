@@ -4,7 +4,7 @@ import {trackControlLimits,trackNoteVoices} from './pcm-song.mjs';
 const limits={...trackControlLimits,bank:[0,127],program:[0,127],velocity:[0,127],priority:[0,255]};
 const pairs={pitchLfo:['speed','depth',127],pseudoEcho:['level','frames',255]};
 
-export function setupEventEditor(commit,showError,voiceText) {
+export function setupEventEditor(commit,showError,voiceText,programKeys) {
   const el=name=>document.getElementById('event-'+name);
   const pattern=el('pattern'),channel=el('track'),kind=el('kind'),index=el('index'),control=el('control');
   let song;
@@ -14,7 +14,7 @@ export function setupEventEditor(commit,showError,voiceText) {
     if (Array.from(select.options).some(o=>o.value===String(preferred))) select.value=preferred;
   }
   options(control,Object.keys({...limits,...pairs}).map(key=>[key,key]),'volume');
-  const phrase=()=>song.order ? song.patterns[pattern.value] : song;
+  const phrase=(data=song)=>data?.order ? data.patterns[pattern.value] : data;
   const track=()=>phrase()?.tracks.find(t=>t.channel===Number(channel.value));
   const events=()=>track()?.[kind.value] ?? [];
   function controlFields(value) {
@@ -58,20 +58,54 @@ export function setupEventEditor(commit,showError,voiceText) {
     options(index,[['','New event…'],...events().map((event,i)=>[i,event.tick+' · '+(event.note ?? event.control)+(event.tie?' (tie)':'')])],selected);
     fields();
   }
+  const initialVoice=el('initial-voice'),addTrack=el('add-track');
+  function refreshInitialVoice() {
+    const selected=track();
+    initialVoice.disabled=!selected;
+    if (!selected) {initialVoice.replaceChildren();return;}
+    const current=(selected.bank ?? 0)+'/'+(selected.program ?? 0);
+    const keys=new Set(programKeys());
+    keys.add(current);
+    const voices=[...keys].map(key=>key.split('/').map(Number))
+      .sort(([a,b],[c,d])=>a-c || b-d);
+    options(initialVoice,voices.map(([bank,program])=>[bank+'/'+program,voiceText({bank,program})]),current);
+  }
   function tracks(previous) {
+    addTrack.disabled=!phrase() || phrase().tracks.length>=16;
+
     options(channel,(phrase()?.tracks ?? []).map(t=>[t.channel,'CH'+(t.channel+1)]),previous);
+    refreshInitialVoice();
     list();
   }
   function load(data,preferred=pattern.value) {
     song=data;
     el('fields').disabled=!data;
-    if (!data) {refreshVoice();return;}
+    if (!data) {refreshVoice();refreshInitialVoice();return;}
     el('pattern-label').hidden=!song.order;
     options(pattern,Object.keys(song.patterns ?? {}).map(key=>[key,key]),preferred);
     tracks(channel.value);
   }
   pattern.onchange=()=>tracks(channel.value);
-  channel.onchange=kind.onchange=()=>list();
+  channel.onchange=()=>{refreshInitialVoice();list();};
+  kind.onchange=()=>list();
+  addTrack.onclick=()=>{
+    const draft=structuredClone(song),parts=phrase(draft).tracks;
+    const used=new Set(parts.map(t=>t.channel));
+    let free=0;
+    while (used.has(free)) free++;
+    if (free>=16) return;
+    parts.push({channel:free,notes:[]});
+    try {commit(draft);song=draft;tracks(free);}
+    catch(error) {showError(error.message);}
+  };
+  initialVoice.onchange=()=>{
+    const draft=structuredClone(song);
+    const target=phrase(draft).tracks.find(t=>t.channel===Number(channel.value));
+    const [bank,program]=initialVoice.value.split('/').map(Number);
+    Object.assign(target,{bank,program});
+    try {commit(draft);song=draft;refreshInitialVoice();fields();}
+    catch(error) {refreshInitialVoice();showError(error.message);}
+  };
   index.onchange=fields;
   control.onchange=()=>controlFields();
   function edit(remove) {
@@ -104,5 +138,5 @@ export function setupEventEditor(commit,showError,voiceText) {
   }
   document.getElementById('score-events').onsubmit=event=>{event.preventDefault();edit(false);};
   el('delete').onclick=()=>edit(true);
-  return {load,refreshVoice};
+  return {load,refreshVoice,refreshInitialVoice};
 }
