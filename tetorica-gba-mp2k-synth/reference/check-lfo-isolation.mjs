@@ -12,6 +12,19 @@ for (const timing of ['before','held']) {
     const samples=['A','B'].map(side=>Int8Array.from(trace[side],s=>s.value));
     if (command==='control') control=samples;
     const advances=['control','speed','depth','vibrato'].includes(command);
+    const reads=trace.sequenceReads;
+    const last=reads.at(-1);
+    assert.equal(reads.some(row=>row[1]===0xcf),advances || timing==='held',label+' note command');
+    assert.equal(reads.some(row=>row[1]===17),advances,label+' pan marker operand');
+    if (!advances) {
+      const opcode=command.startsWith('delay')?0xc3:0xc5;
+      const offset=timing==='held'?12:8;
+      assert.deepEqual(reads.at(-2).slice(0,2),[offset,opcode],label+' final opcode');
+      assert.equal(last[0],offset+1,label+' operand address');
+      assert.ok(last[2]>50000,label+' repeated reads');
+      const active=timing==='held';
+      assert.deepEqual(last.slice(3),active?[0x80,0x11,0x03000890]:[0x8f,0,0],label+' track and slot at end');
+    }
     const gainPairs=trace.gains.map(row=>row.slice(2,4));
     const expected=advances?[[94,92],[24,161]]:timing==='held'?[[94,92]]:[];
     assert.deepEqual(gainPairs,expected,label+' voice gains and pan marker');

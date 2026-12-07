@@ -5,7 +5,7 @@
 
 static void observe_voice(uint64_t clock);
 static void record_sample_read(uint32_t address);
-static uint32_t sample_address;
+static uint32_t sample_address, sequence_address;
 static int trace_cursor, trace_lookup;
 static void record_lookup(uint32_t address,uint32_t value,unsigned width);
 static void record_pitch_write(uint32_t address,uint32_t value);
@@ -169,7 +169,26 @@ struct lookup_read { uint32_t address,value,width; };
 static struct lookup_read recent[16];
 static unsigned read_count;
 
+// Collapse consecutive reads of one sequence byte, including the final run.
+static uint32_t sequence_last,sequence_value,sequence_count;
+static void flush_sequence_reads(void) {
+    if (!sequence_count) return;
+    const uint8_t *slot=gba.mem.wram1+info_offset+80;
+    uint32_t owner;
+    memcpy(&owner,slot+44,4);
+    fprintf(stdout,"%llu,SEQ,%u,%u,%u,%u,%u,%u\n",(unsigned long long)gba.rtc.total_clocks_ticked,
+            sequence_last-sequence_address,sequence_value,sequence_count,
+            gba.mem.wram1[track_offset],slot[0],owner);
+    sequence_count=0;
+}
+
 static void record_lookup(uint32_t address,uint32_t value,unsigned width) {
+    if (sequence_address && width==1 && address-sequence_address<32) {
+        if (address!=sequence_last) flush_sequence_reads();
+        sequence_last=address;
+        sequence_value=value;
+        sequence_count++;
+    }
     if (trace_square==3 && width==1 && address>=0x08000000 && address<0x0a000000) {
         wave_lookup=address;wave_value=value;
     }
@@ -423,6 +442,13 @@ int main(int argc, char **argv) {
         long value = strtol(argv[3], &tail, 10);
         if (*tail || value < 0 || value > 15) return 1;
         master = (int)value;
+    } else if (argc==4 && strcmp(argv[2],"sequence-cursor")==0) {
+        char *end;
+        unsigned long base=strtoul(argv[3],&end,10);
+        if (*end || base<0x08000000 || base>0x09ffffe0) return 1;
+        sequence_address=(uint32_t)base;
+        trace_modulation=1;
+        master=15;
     } else if (argc==4 && strcmp(argv[2],"cursor")==0) {
         char *end;
         unsigned long base=strtoul(argv[3],&end,10);
@@ -492,5 +518,6 @@ int main(int argc, char **argv) {
     int16_t output[4096];
     for (long block = 0; block < blocks; ++block)
         if (gsf_render(output, 2048, 0, NULL, NULL) != 2048) return 3;
+    flush_sequence_reads();
     return fflush(stdout) != 0;
 }

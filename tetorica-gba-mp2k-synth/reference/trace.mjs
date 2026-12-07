@@ -29,6 +29,10 @@ export function captureTrace(archive,track,voices,mode,blocks,{startup=false}={}
       });
       fifo.lookups.push({hz:Number(side),accesses});
     }
+    if (event==='SEQ') {
+      fifo.sequenceReads ??= [];
+      fifo.sequenceReads.push(line.split(',').slice(2).map(Number));
+    }
     if (event === 'P') fifo.sampleReads.push(line.split(',').slice(2).map(Number));
     if (event === 'L' && value===undefined) fifo.phaseChanges.push({clock:Number(clock),phase:Number(side)});
     if (event === 'M') fifo.modulation.push(line.split(',').slice(2).map(Number));
