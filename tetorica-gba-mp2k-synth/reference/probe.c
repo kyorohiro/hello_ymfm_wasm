@@ -373,9 +373,9 @@ static void scan_frame(unsigned frame) {
         const uint8_t *t=NULL;
         if (owner>=0x03000000 && owner<=0x03008000-80) t=gba.mem.wram1+(owner-0x03000000);
         if (owner>=0x02000000 && owner<=0x02040000-80) t=gba.mem.wram0+(owner-0x02000000);
-        fprintf(stdout,"%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%d,%d,%d,%d,%d\n",
+        fprintf(stdout,"%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u,%d,%d,%d,%d,%d,%d\n",
                 frame,i,ch[0],ch[17],wave,hz,ch[9],ch[2],ch[3],owner,ch[18],
-                t?t[18]:-1,t?t[20]:-1,t?t[24]:-1,t?(int)(int8_t)t[22]:0,t?t[26]:-1);
+                t?t[18]:-1,t?t[20]:-1,t?t[24]:-1,t?(int)(int8_t)t[22]:0,t?t[26]:-1,t?t[27]:-1);
     }
 }
 
@@ -466,6 +466,7 @@ int main(int argc, char **argv) {
     if (!rom) return 2;
     size_t size = fread(rom, 1, capacity, stdin);
     if (ferror(stdin) || fgetc(stdin) != EOF || !gsf_open(rom, size)) return 2;
+    if (getenv("MP2K_TRACE_START")) fprintf(stdout,"%llu,BOOT\n",(unsigned long long)gba.rtc.total_clocks_ticked);
     mixed_wave=argc==3 && strcmp(argv[2],"mixed-wave")==0;
     trace_mixed=argc==3 && strcmp(argv[2],"mixed-tracks")==0;
     trace_square=argc==3 ? (strcmp(argv[2],"noise")==0 ? 4 : strcmp(argv[2],"wave")==0 ? 3 : strcmp(argv[2],"square2")==0 ? 2 : strcmp(argv[2],"square1")==0) : 0;

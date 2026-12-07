@@ -20,13 +20,16 @@ async function scan(rom,profile,frames) {
   const child=spawn(probe,[String(frames),'scan-song'],{env:{...process.env,MP2K_REFERENCE_PROFILE:profile},stdio:['pipe','pipe','inherit']});
   const done=new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',resolve);});
   child.stdin.end(rom);
-  const slots=[],counts={rows:0,unowned:0,target1:0,phaseChanges:0,gainCycles:0,volumeWrites:0,candidates:0};
+  const slots=[],counts={rows:0,unowned:0,target1:0,target2:0,nonzeroDelay:0,phaseChanges:0,gainCycles:0,volumeWrites:0,candidates:0};
   const hits=[];
   for await (const line of createInterface({input:child.stdout})) {
-    const [frame,i,status,key,wave,hz,env,r,l,owner,velocity,volume,pan,target,mod,phase]=line.split(',').map(Number);
+    const [frame,i,status,key,wave,hz,env,r,l,owner,velocity,volume,pan,target,mod,phase,delay]=line.split(',').map(Number);
+    assert.ok(Number.isInteger(delay),'Rebuild the reference probe for track delay observations');
     counts.rows++;
     if (volume<0) counts.unowned++;
     if (target===1) counts.target1++;
+    if (target===2) counts.target2++;
+    if (delay>0) counts.nonzeroDelay++;
     const id=[status,key,wave,hz,env,owner,velocity,pan,target].join('/');
     let s=slots[i];
     if (!s || frame!==s.frame+1 || id!==s.id) {
