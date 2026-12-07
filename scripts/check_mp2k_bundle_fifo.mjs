@@ -4,7 +4,7 @@ import {createServer} from 'node:http';
 import {mkdtemp,readFile,writeFile,rm,mkdir} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {dirname,join,resolve,sep} from 'node:path';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath,pathToFileURL} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {chromium} from 'playwright';
 import {checkPsgBundle,psgProbe} from './mp2k_bundle_psg_probe.mjs';
@@ -201,6 +201,7 @@ try {
     }
   }
   await checkLoopBundle(page);
+  await checkLoopBundle(page,true);
   await checkOverlappingKeys(page);
   await checkBankSwitch(page);
   await checkPsgBundle(page,join(folder,'psg-test'),player);
@@ -208,7 +209,7 @@ try {
   await browser?.close();server.close();await rm(folder,{recursive:true,force:true});
 }
 
-async function checkLoopBundle(page) {
+async function checkLoopBundle(page,multiBank=false) {
   const length=224;
   await page.locator('#output-rate').evaluate(select=>{select.value='224';select.dispatchEvent(new Event('change'));});
   await page.selectOption('#score-select','bass-and-hit.json');
@@ -217,9 +218,19 @@ async function checkLoopBundle(page) {
   const song={version:1,bpm:117,ppq:24,patterns:{
     intro:phrase(7,[[0,6,36]]),chorus:phrase(13,[[0,5,48],[8,5,43]])
   },order:[{call:'intro'},{label:'again'},{call:'chorus'},{jump:'again'}]};
+  if(multiBank) {
+    // Leave program 0 in bank 7 at the end of each pass. The next pass
+    // starts with bank 1's program 0. The first bass sustains under the hit.
+    // Isolate the held voice from the effect's shared reverb tail.
+    await page.locator('#reverb-depth').evaluate(bar=>{
+      bar.value='0';bar.dispatchEvent(new Event('input'));
+    });
+    song.patterns.chorus=phrase(37,[[0,35,36],[26,4,60]]);
+    song.patterns.chorus.tracks[0].changes=[{tick:26,control:'bank',value:7}];
+  }
   const flat={...song,order:[{call:'intro'},{call:'chorus',repeat:3}]};
   const end=compileSong(flat,length).endFrame;
-  const starts=[12,31];
+  const starts=multiBank?[12,62]:[12,31];
   let reference;
   // End just before the fourth pass; its first note shares the last release tick.
   for(const [name,score] of [['finite',flat],['loop',song]]) {
@@ -233,7 +244,7 @@ async function checkLoopBundle(page) {
     const download=page.waitForEvent('download');
     await page.click('#project-menu summary');await page.click('#export-native');
     const files=unzipSync(await readFile(await (await download).path()));
-    const dir=join(folder,'compare-'+name);
+    const dir=join(folder,(multiBank?'banks-':'compare-')+name);
     for(const [path,data] of Object.entries(files)) {
       const dest=join(dir,path);await mkdir(dirname(dest),{recursive:true});await writeFile(dest,data);
     }
@@ -250,6 +261,21 @@ async function checkLoopBundle(page) {
     const solo=execFileSync(player,[dir,'--fifo',String(count)]);
     for(const start of starts) assert.notDeepEqual(native.subarray(start*2*length,(start+1)*2*length),
       solo.subarray(start*2*length,(start+1)*2*length),'audible effect at '+start);
+    if(multiBank && name==='loop') {
+      assert.deepEqual(manifest.sourcePrograms.map(p=>[p.bank,p.program,p.nativeProgram]),[[1,0,0],[7,0,1]]);
+      assert.deepEqual(await renderPcmBundleWasm(files,count,starts),native);
+      assert.deepEqual(await renderPcmBundleWasm(files,count,[]),solo);
+      assert.deepEqual(Buffer.from(await captureFifo(page,{...params,triggers:[]}),'base64'),solo);
+      // The second effect has ended; the original bass is still held, before
+      // the BGM's next percussion note. It must retain its amplitude and phase.
+      const offset=frame=>frame*2*length;
+      for(const [first,last] of [[80,84],[101,104]]) { // held, then after bass key-up
+        const tail=solo.subarray(offset(first),offset(last));
+        assert.ok(tail.some(Boolean));
+        assert.deepEqual(native.subarray(offset(first),offset(last)),tail);
+      }
+      console.log('Mixed-bank loop with and without effects: '+native.length+' FIFO bytes per case matched Browser/Native/WASM');
+    }
     if(name==='finite') reference=native;
     else {
       assert.deepEqual(native.subarray(0,reference.length),reference);
@@ -339,4 +365,60 @@ async function checkBankSwitch(page) {
   await writeFile(join(dir,'score.bin'),score);
   assert.notDeepEqual(render(),web,'second bank must have an audible effect');
   console.log('Held bass and same-track bank switch: '+web.length+' FIFO bytes matched');
+}
+
+// PCM-only reference host. Each run gets a fresh WASM instance and consumes
+// only the bytes and settings exported in the browser ZIP.
+async function renderPcmBundleWasm(files,count,triggers) {
+  const wasmDir=process.env.MP2K_WASM_DIR??resolve(dirname(player),'../mp2k-wasm');
+  const {default:load}=await import(pathToFileURL(join(wasmDir,'mp2k_pcm_wasm.js')));
+  const w=await load({wasmBinary:await readFile(join(wasmDir,'mp2k_pcm_wasm.wasm'))});
+  const json=path=>JSON.parse(new TextDecoder().decode(files[path]));
+  const root=json('players.json'),length=json(root.players[0].manifest).updateFrames;
+  const chip=w._mp2k_tracks_create(0,length,48000,root.pcmVoices);
+  assert.ok(chip);
+  assert.equal(w._mp2k_tracks_set_pcm_master(chip,root.pcmMaster),1);
+  assert.equal(w._mp2k_tracks_set_reverb(chip,root.reverbDepth),1);
+  function copy(bytes) {
+    const ptr=w._malloc(bytes.length);
+    assert.ok(ptr);
+    w.HEAPU8.set(bytes,ptr);
+    return ptr;
+  }
+  const sequences=[];
+  for(const {slot,group,manifest} of root.players) {
+    const m=json(manifest),file=name=>files[dirname(manifest)+'/'+name];
+    assert.equal(m.updateFrames,length);
+    assert.equal(w._mp2k_tracks_player_set_group(chip,slot,group),1);
+    for(const v of m.programs) {
+      assert.equal(v.type,'pcm');
+      const args=[chip,group,v.program,copy(file(v.file)),v.length,v.loopStart??0xffffffff];
+      const {attack,decay,sustain,release}=v.adsr;
+      const adsr=[attack,decay,sustain,release];
+      assert.equal(v.playbackRate==='fixed'?w._mp2k_tracks_group_pcm_program(...args,...adsr):
+        w._mp2k_tracks_group_pitched_pcm_program(...args,v.rate1024,v.rootKey,...adsr),1);
+    }
+    const bytes=file(m.score);
+    const seq=w._mp2k_sequence_create(chip,slot,m.initialTempo,copy(bytes),bytes.length/12);
+    assert.ok(seq);
+    sequences[slot]=seq;
+    if(m.loop) {
+      const {firstRow,whole,remainder,denominator,fractions}=m.loop;
+      const raw=new DataView(new ArrayBuffer(8*fractions.length));
+      fractions.forEach((n,i)=>raw.setBigUint64(8*i,BigInt(n),true));
+      assert.equal(w._mp2k_sequence_set_loop(seq,firstRow,whole,BigInt(remainder),BigInt(denominator),
+        copy(new Uint8Array(raw.buffer)),fractions.length),1);
+    }
+  }
+  const out=w._malloc(2*length),writes=w._malloc(128),fifo=Buffer.alloc(count*2*length);
+  let playingEffect=false;
+  for(let frame=0;frame<count;frame++) {
+    if(triggers.includes(frame)) {w._mp2k_sequence_restart(sequences[1]);playingEffect=true;}
+    w._mp2k_sequence_step(sequences[0]);
+    if(playingEffect) w._mp2k_sequence_step(sequences[1]);
+    w._mp2k_tracks_tick_all(chip,writes);
+    assert.equal(w._mp2k_tracks_pcm_render(chip,length,out,out+length),1);
+    fifo.set(w.HEAPU8.subarray(out,out+2*length),frame*2*length);
+  }
+  return fifo;
 }
