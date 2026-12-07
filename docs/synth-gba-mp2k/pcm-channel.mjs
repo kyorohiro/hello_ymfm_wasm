@@ -15,8 +15,8 @@ export class PcmChannel {
     this.gains = {right:0,left:0};
   }
 
-  advanceFrame({volume = this.volume, pan = this.pan} = {},panOffset=0) {
-    const volumes = pcmVoiceVolumes(volume, pan, this.velocity, this.drumPan, panOffset);
+  advanceFrame({volume = this.volume, pan = this.pan} = {},panOffset=0,volumeOffset=0) {
+    const volumes = pcmVoiceVolumes(volume, pan, this.velocity, this.drumPan, panOffset, volumeOffset);
     this.volume = volume;
     this.pan = pan;
     this.gains = pcmEnvelopeGains(volumes, this.envelope.advance(), this.master);

@@ -43,7 +43,7 @@ function echoSettings(mode) {
   return {depth,pan,amplitude,offset};
 }
 export function stimulus(source, hash, voices, mode = 'fixed') {
-  const lfoReference=/^(emerald|chapter|aria|zero|stones)-(plain|speed-depth|delay|target|pitch|volume|pan)-(0|1|4)(-repeat)?(?:-(left|right|odd))?$/.exec(mode);
+  const lfoReference=/^(emerald|chapter|aria|zero|stones|sonic)-(plain|speed-depth|delay|target|pitch|volume|pan)-(0|1|4)(-repeat)?(?:-(left|right|odd|maximum|quiet))?$/.exec(mode);
   if (lfoReference) {
     const [,profile,modeName,delay,repeat,variant]=lfoReference;
     const [imageHash,entry,header]={
@@ -51,6 +51,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
       emerald:[emeraldHash,0x6b5850,0x08950728],
       aria:['2b8b80c5062cae98d12c7838f437ce7f1369b445e064a7c0039915b0a7ca521e',0x27cd38+27*8,0x0848e7b8],
       stones:['dccd9430b2eef338b65d52c1bc2198d40d9b7c3f3b313da1c0d676fb86c27ad4',0x214128,0x08535f38],
+      sonic:['e692406febdb759db5cff265c3206124f9c838a7782d18ec0da6d1909a6e6a60',0x6d76bc,0x08797324],
       zero:['89a6fd396fd911854d3f0328124dc786426d50b6a44005d566f0d23032eac3b0',0x8f2c0+4*8,0x0822ccd4]
     }[profile];
     if (hash!==imageHash || voices!==1) throw Error('Unexpected LFO reference image');
@@ -71,11 +72,12 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
       plain:[], 'speed-depth':[0xc2,16,0xc4,32], delay:[0xc3,Number(delay)], target:[0xc5,1]
     };
     const pan=variant==='left'?0:variant==='right'?127:64;
-    const speed=variant==='odd'?17:16, depth=variant==='odd'?31:32;
+    const speed=variant==='odd'?17:16, depth=variant==='maximum'?127:variant==='odd'?31:32;
+    const volume=variant==='maximum'?127:variant==='quiet'?1:95;
     const mod=controls[modeName] ?? [0xc5,target,0xc2,speed,0xc3,Number(delay),0xc4,depth];
     const tail=repeat?[0x88,0xce,60,0x90,0xcf,60,127]:[];
     if (repeat) rom[base+43]=0;
-    rom.set([0xbd,0,0xbe,95,0xbf,pan,...mod,0xcf,60,127,0x98,0xbf,32,...tail,0xb0,0xb1],base+64);
+    rom.set([0xbd,0,0xbe,volume,0xbf,pan,...mod,0xcf,60,127,0x98,0xbf,32,...tail,0xb0,0xb1],base+64);
     rom[base+131]=64;
     view.setUint32(base+132,13379*1024,true);
     view.setUint32(base+140,8,true);

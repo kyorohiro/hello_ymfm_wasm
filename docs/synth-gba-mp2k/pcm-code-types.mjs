@@ -10,7 +10,7 @@ interface Mp2kSongNote {
 }
 type Mp2kLiveChange =
   | {control:"volume"|"pan"|"bend"|"bendRange"|"keyShift"|"tune";value:number}
-  | {control:"pitchLfo";value:{speed:number;depth:number;target?:"pitch"|"pan";delay?:number}}
+  | {control:"pitchLfo";value:{speed:number;depth:number;target?:"pitch"|"pan"|"volume";delay?:number}}
   | {control:"pseudoEcho";value:{level:number;frames:number}};
 type Mp2kSongChange = {tick:number} & (Mp2kLiveChange |
   {control:"bank"|"program"|"velocity"|"priority";value:number});
@@ -47,6 +47,7 @@ interface Mp2k {
   setKeyShift(track:number,semitones:number):void;
   setTune(track:number,unitsOf64thSemitone:number):void;
   setBendRange(track:number,value:number):void;
+  setVolumeLfo(track:number,speed:number,depth:number,delay?:number):void;
   setPanLfo(track:number,speed:number,depth:number,delay?:number):void;
   setPitchLfo(track:number,speed:number,depth:number):void;
   setPseudoEcho(track:number,level:number,frames:number):void;

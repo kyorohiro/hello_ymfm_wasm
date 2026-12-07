@@ -37,7 +37,7 @@ export function encodeNativeScore(compiled,sourceBank,includeLoop) {
       rows.push([frame,kind,track,v,velocity,priority,tag&255,(tag>>>8)&255,tag>>>16]);
       if (firstRow!==undefined) fractions.push(Number(loop.times[index-loop.index]%loop.denominator/64n));
     };
-    if (control==='pitchLfo' && value.target==='pan') { push(20,value.speed,value.depth,value.delay); continue; }
+    if (control==='pitchLfo' && ['pan','volume'].includes(value.target)) { push(value.target==='pan'?20:21,value.speed,value.depth,value.delay); continue; }
     if (control==='pitchLfo') { push(9,value.speed); push(10,value.depth); continue; }
     if (control==='pseudoEcho') { push(15,value.level,value.frames); continue; }
     if (control!==undefined) {

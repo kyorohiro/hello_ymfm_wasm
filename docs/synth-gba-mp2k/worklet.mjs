@@ -374,11 +374,11 @@ class Mp2kProcessor extends AudioWorkletProcessor {
   reportLfo() {
     if (!this.monitorLfo) return;
     const track=this.inspectTrack ?? 0;
-    const {phase,offset,panOffset=0}=this.chip.pitchLfo[track];
+    const {phase,offset,gainOffset=0}=this.chip.pitchLfo[track];
     const effective=effectiveTrackShift(this.chip.trackControls[track],offset);
-    if (phase===this.lastLfoPhase && offset===this.lastLfoOffset && effective===this.lastLfoEffective && panOffset===this.lastPanOffset) return;
-    this.port.postMessage({type:'lfoState',track,phase,offset,effective,panOffset});
-    this.lastPanOffset=panOffset;
+    if (phase===this.lastLfoPhase && offset===this.lastLfoOffset && effective===this.lastLfoEffective && gainOffset===this.lastGainOffset) return;
+    this.port.postMessage({type:'lfoState',track,phase,offset,effective,gainOffset});
+    this.lastGainOffset=gainOffset;
     this.lastLfoPhase=phase;
     this.lastLfoOffset=offset;
     this.lastLfoEffective=effective;

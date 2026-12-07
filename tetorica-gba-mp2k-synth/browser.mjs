@@ -232,8 +232,8 @@ function showControls(track) {
   showSlider('echo-level',echoLevel);
   showSlider('echo-frames',echoFrames);
   el('lfo-target').value=controls[track].target;
-  el('lfo-unit').textContent=controls[track].target==='pan'?'pan units':'semitones';
-  el('lfo-delay').disabled=controls[track].target!=='pan';
+  el('lfo-unit').textContent=lfoUnit(controls[track].target);
+  el('lfo-delay').disabled=controls[track].target==='pitch';
   for (const field of ['speed','depth','delay']) {
     el('lfo-'+field).value=controls[track][field];
     el('lfo-'+field).nextElementSibling.value=controls[track][field];
@@ -241,6 +241,9 @@ function showControls(track) {
   el('key-pitch').value=bend;
   el('key-mod').value=performanceMods[track];
   for (const [field,{slider,value}] of trackSliders) slider.value=value.value=controls[track][field];
+}
+function setVolumeLfo(track,speed,depth,delay=0) {
+  setLfo(track,speed,depth,'volume',delay);
 }
 function setPanLfo(track,speed,depth,delay=0) {
   setLfo(track,speed,depth,'pan',delay);
@@ -671,12 +674,15 @@ function showConflicts(events) {
     if (log.children.length>12) log.lastChild.remove();
   }
 }
-function showLfoState(phase,offset,effective=effectiveTrackShift(controls[trackIndex()],offset),panOffset=0) {
+function lfoUnit(target) {
+  return target==='volume'?'volume units':target==='pan'?'pan units':'semitones';
+}
+function showLfoState(phase,offset,effective=effectiveTrackShift(controls[trackIndex()],offset),gainOffset=0) {
   el('lfo-effective').textContent=(effective>0?'+':'')+effective;
   el('lfo-phase').textContent=String(phase);
-  const pan=controls[trackIndex()].target==='pan';
-  el('lfo-offset').textContent=pan?String(panOffset):String(offset);
-  el('lfo-unit').textContent=pan?'pan units':'semitones';
+  const target=controls[trackIndex()].target;
+  el('lfo-offset').textContent=String(target==="pitch"?offset:gainOffset);
+  el('lfo-unit').textContent=lfoUnit(target);
 }
 function monitorPanel() {
   placeRegisterControls();
@@ -857,7 +863,7 @@ async function startAudio() {
         followedTrack=data.track;
         if (selectedTrack<0 && changed) inspectTrack();
       }
-      if (data.type==='lfoState' && monitorLfo && data.track===trackIndex()) showLfoState(data.phase,data.offset,data.effective,data.panOffset);
+      if (data.type==='lfoState' && monitorLfo && data.track===trackIndex()) showLfoState(data.phase,data.offset,data.effective,data.gainOffset);
       if (data.type==='fifoWave' && captureFifos && !referenceState) drawFifos(data.pairs,data.start,data.length,data.remaining);
       if (data.type==='playhead' && monitorPlayhead) files.showPlayback(data);
     });
@@ -1088,7 +1094,7 @@ function client(node,audition=false,family,effect=false) {
   }
   const api={
     setPcmMaster,setReverb,setPseudoEcho,
-    setPitchLfo,setPanLfo,
+    setPitchLfo,setPanLfo,setVolumeLfo,
     setNoise,setWave,setProgram:useProgram,storeProgram,
     setSquare1:(track,duty=2,adsr,sweep)=>setSquare(track,duty,false,adsr,sweep,1),
     setSquare2:(track,duty=2,adsr)=>setSquare(track,duty,false,adsr,0,2),
@@ -1331,7 +1337,7 @@ el('run').onclick=async()=>{
     const node=await startAudio(); check();
     const chip=run.chip=client(node);
     const api={setVoiceLimit(count){check();if(!validVoiceLimit(count)) throw RangeError('Expected 1–12 PCM voices');voiceSetting.value=String(count);voiceSetting.onchange();},setPseudoEcho(...args){check();chip.setPseudoEcho(...args);},setReverb(...args){check();chip.setReverb(...args);},setBendRange(...args){check();chip.setBendRange(...args);},setPitchBend(...args){check();chip.setPitchBend(...args);},setVolume(...args){check();chip.setVolume(...args);},setPan(...args){check();chip.setPan(...args);},setPreset(...args){check();chip.setPreset(...args);},noteOn(...args){check();return chip.noteOn(...args);},noteOff(...args){check();chip.noteOff(...args);}};
-    for (const method of ['readSong','compileSong','compileNativeScore','compileNativeBundle','playSong','playEffect','stopEffect','stopSong','pauseSong','resumeSong','replaySong','seekSong','scheduleNotes','setProgram','storeProgram','setPcmMaster','setKeyShift','setTune','setPitchLfo','setPanLfo','setSquare1','setSquare2','setWave','setNoise']) api[method]=(...args)=>{check();return chip[method](...args);};
+    for (const method of ['readSong','compileSong','compileNativeScore','compileNativeBundle','playSong','playEffect','stopEffect','stopSong','pauseSong','resumeSong','replaySong','seekSong','scheduleNotes','setProgram','storeProgram','setPcmMaster','setKeyShift','setTune','setPitchLfo','setPanLfo','setVolumeLfo','setSquare1','setSquare2','setWave','setNoise']) api[method]=(...args)=>{check();return chip[method](...args);};
     const get=async name=>{check();if(name!=='mp2k')throw Error('Expected mp2k');return api;};
     const sleep=async seconds=>{await new Promise(resolve=>setTimeout(resolve,seconds*1000));check();};
     const AsyncFunction=Object.getPrototypeOf(async()=>{}).constructor;

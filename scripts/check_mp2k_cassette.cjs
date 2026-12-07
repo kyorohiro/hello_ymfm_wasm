@@ -268,6 +268,11 @@ async function main() {
         sign*Number(document.querySelector('#lfo-offset').textContent)>0,sign);
       await page.evaluate(async()=>(await useSoundChip('mp2k')).setPan(CH1,32));
       await page.waitForFunction(()=>window.track1.pan===32);
+      await page.evaluate(async()=>(await useSoundChip('mp2k')).setVolumeLfo(CH1,17,31,4));
+      assert.equal(await page.locator('#lfo-target').inputValue(),'volume');
+      for (const sign of [1,-1]) await page.waitForFunction(sign=>
+        document.querySelector('#lfo-unit').textContent==='volume units' &&
+        sign*Number(document.querySelector('#lfo-offset').textContent)>0,sign);
       await page.keyboard.up('g');
       await page.locator('#lfo-target').selectOption('pitch');
       assert.ok(await page.locator('#lfo-delay').isDisabled());

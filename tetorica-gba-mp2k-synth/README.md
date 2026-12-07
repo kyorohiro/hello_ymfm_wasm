@@ -1468,7 +1468,6 @@ Guilty Gearでは対照の音程スイープで左右それぞれ8,376個の非�
 
 | 項目 | 次に必要な比較 |
 | --- | --- |
-| PCM音量LFO | 音量が周期的に変わる参照を探し、定値PCMの左右ゲインを位相と照合する。Pan LFOと押鍵・再押鍵時の開始遅延は後述のAE7Jで確認済み。 |
 | 実機の高負荷限界 | 同じ更新長・発音枠で固定PCMと補間PCMを分け、既知の追加CPU負荷を段階的に増やしたとき、音声生成が次のバッファ期限を超える境界を実機で測る。 |
 | 実機のアナログ出力 | 同じ左右FIFO刺激のインパルス・定音・無音を流し、本体型番、音量、負荷、録音ゲインを記録して音声端子の出力を比較する。 |
 | C2負ベンドと元カートリッジ | 同版Klonoaの出所が確認できるカートリッジの音程表で、既に特定したキー35のセレクターと前後の係数を比較する。 |
@@ -1503,7 +1502,7 @@ AGXE の `01 Soul Dealer.minigsf` で、発音する `sweep-60` と同じPCM、�
 
 AE7Jの参照セット全104曲をlengthタグまで走査した。PCM枠の延べ3,294,616件のうち所有トラック不明は377件。変調先2は「Chapter Introduction」の352件、非ゼロの遅延設定は「Shocking Truth I」の8,103件で観測した。所有トラックを読めた枠で変調先1は0件だった。
 
-AE7Jの10条件で発音・通常Panの変更・離鍵・再押鍵までの72更新を比較。左右FIFOの322,560バイトと、発音中の各更新の左右ゲインを照合した。調べたのは上記参照構成のPCM。別ドライバー・PSGへの適用、音量LFOが音量として効く参照例は今後の課題。
+AE7Jの10条件で発音・通常Panの変更・離鍵・再押鍵までの72更新を比較。左右FIFOの322,560バイトと、発音中の各更新の左右ゲインを照合した。調べたのは上記参照構成のPCM。音量LFOの陽性例は後述のASOJで確認。PSGへの適用は未検証。
 
 ```sh
 python3 reference/build.py
@@ -1524,7 +1523,7 @@ await sleep(0.5);
 chip.noteOff(CH1);
 ```
 
-従来のピッチ変調は `setPitchLfo(track, speed, depth)`。旧カセットはPitchで開く。Pan変調の参照範囲はAE7JのPCMで、音量変調とPSGのPan変調は未検証。定値サンプルのため、10条件のうちPitch条件は左右の音量を保つことを検査し、周波数の変化は既存のピッチ回帰試験で検査する。
+従来のピッチ変調は `setPitchLfo(track, speed, depth)`。旧カセットはPitchで開く。Pan変調の参照範囲はAE7JのPCMで、音量変調には別途ASOJのPCMを使用した。PSGのPan変調は未検証。定値サンプルのため、10条件のうちPitch条件は左右の音量を保つことを検査し、周波数の変化は既存のピッチ回帰試験で検査する。
 
 上の比較スクリプトはブラウザー音源も毎回照合する。Native・WASMも照合する場合は、Synthディレクトリから以下を実行する（SDKのチェックアウト先に合わせてパスを指定）。
 ```sh
@@ -1557,3 +1556,17 @@ MP2K_NATIVE_RENDER="$out/render" MP2K_WASM_DIR="$out/wasm" node reference/check-
 以上の観測から音量LFOのゲイン式・丸め・周期は確定できない。次の参照ではまず、通常Panの変更まで発音を維持し、変調先1のまま保持中の左右ゲインが変わるかを調べる。
 
 再現にはプローブをビルドし、各ZIPに `node reference/scan-tremolo.mjs "<GSF ZIP>"` を実行する。定値PCMの12条件とA2CEの4条件の枠比較は `node reference/check-volume-references.mjs "<Aria of Sorrow ZIP>" "<Sacred Stones ZIP>" "<Zero Mission ZIP>"`。参照ファイルは同梱しない。[Aria of Sorrow](https://www.zophar.net/music/gameboy-advance-gsf/castlevania-aria-of-sorrow)・[The Sacred Stones](https://www.zophar.net/music/gameboy-advance-gsf/fire-emblem-the-sacred-stones)・[Zero Mission](https://www.zophar.net/music/gameboy-advance-gsf/metroid-zero-mission)
+
+<a id="asoj-volume-lfo"></a>
+
+### Sonic Advance ASOJ のPCM音量LFO
+
+日本版「01 Opening」のドライバーに、自作の単一トラックと一定値+127のループPCMを渡した。組立イメージSHA-256は `e692406febdb759db5cff265c3206124f9c838a7782d18ec0da6d1909a6e6a60`。市販曲の演奏内容と、このドライバーが合成刺激に対して示した挙動は区別する。SDK版番号は未同定。[参照GSF](https://www.zophar.net/music/gameboy-advance-gsf/sonic-advance)
+
+Volume 95・中央Pan・Speed 16・Depth 32では、発音中の枠周波数は13,379 Hz。変調先1で最初の4更新の右/左ゲインは99/97、105/103、111/109、117/115となった。通常のVolume命令は押鍵前に一度だけ送った。位相は1更新（片側FIFO 176サンプル）ごとに進み、このSpeedでは16更新で1周期。更新24の通常Pan変更後も音量変調は継続する。
+
+三角波にDepthを掛けて符号付きで6ビット右シフトした値を `m` とする。測定と一致した音量の中間値は `(volume * (128 + m)) >> 6` で、1単位が元音量の½に相当する。この値に右は `2 * pan`、左は `255 - 2 * pan` を掛け、8ビット右シフトして下位8ビットを取り、続いてVelocity・楽器Pan・エンベロープ・Masterを適用する。奇数Speed/Depth、左右端、Volume 127・Depth 127の条件で、中間値を早く整数音量に丸める式との違いを確認した。
+
+遅延1・4で再押鍵すると、音量変調量をゼロに戻し、指定更新数を待って再開する。遅延0では位相が続く。11条件で通常Pan変更・離鍵・再押鍵を含む各72更新について、Native・WASM・ブラウザー音源の左右FIFOが各278,784バイト一致した。うち無指定・Pitch・Panは対照条件。ASOJのPCMで確認した範囲に限る。
+
+SynthのLFOタブで **Target → PCM Volume (ASOJ)** を選択する。Codeでは `chip.setVolumeLfo(CH1, 16, 32, 4)`。再現は上記Native/WASM比較と同じビルド手順で、比較コマンドの引数を `--asoj "<Sonic Advance ZIP>"` に変更する。

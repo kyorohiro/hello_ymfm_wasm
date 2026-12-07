@@ -514,11 +514,11 @@ test('editor voice follows the original attack through ties and same-tick progra
   assert.deepEqual(trackNoteVoices(part,{}).map(({bank,program})=>[bank,program]),[[1,0],[7,3],[1,0]]);
 });
 
-test('export the PCM pan LFO with its note delay in one native event',async()=>{
+for (const [target,kind] of [['pan',20],['volume',21]]) test('export PCM '+target+' LFO with its note delay in one native event',async()=>{
   const {compileNativeScore}=await import('./pcm-native-score.mjs');
   const song={version:1,tracks:[{channel:0,notes:[note(0,1)],changes:[
-    {tick:0,control:'pitchLfo',value:{target:'pan',speed:17,depth:31,delay:4}}
+    {tick:0,control:'pitchLfo',value:{target,speed:17,depth:31,delay:4}}
   ]}]};
   const {bytes}=compileNativeScore(song,224);
-  assert.deepEqual([...bytes.slice(4,9)],[20,0,17,31,4]);
+  assert.deepEqual([...bytes.slice(4,9)],[kind,0,17,31,4]);
 });

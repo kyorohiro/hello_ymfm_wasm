@@ -42,7 +42,7 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
       if (value!==undefined && (!Number.isInteger(value) || value<0 || value>480)) throw Error('Invalid '+field);
     }
     if (session.pitchLfo!==undefined && (!Array.isArray(session.pitchLfo) || session.pitchLfo.length!==16 ||
-        session.pitchLfo.some(lfo=>!["pan","pitch"].includes(lfo?.target ?? "pitch") || ![lfo?.speed,lfo?.depth,lfo?.delay ?? 0].every(n=>Number.isInteger(n) && n>=0 && n<=127))))
+        session.pitchLfo.some(lfo=>!["pan","pitch","volume"].includes(lfo?.target ?? "pitch") || ![lfo?.speed,lfo?.depth,lfo?.delay ?? 0].every(n=>Number.isInteger(n) && n>=0 && n<=127))))
       throw Error('Invalid MP2K pitch LFO settings');
     const invalidVoice=item=>typeof item?.path!=='string' ||
           (item.noiseWidth!==undefined && (![7,15].includes(item.noiseWidth)||item.wave!==undefined||item.squareDuty!==undefined)) ||
