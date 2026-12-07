@@ -41,6 +41,20 @@ function echoSettings(mode) {
   return {depth,pan,amplitude,offset};
 }
 export function stimulus(source, hash, voices, mode = 'fixed') {
+  const isolate=/^isolate-(before|held)-(control|speed|delay0|delay4|depth|target0|target1|target2|vibrato|volume|pan)$/.exec(mode);
+  if (isolate) {
+    if (hash!==guiltyHash || voices!==1) throw Error('Expected AGXE Soul Dealer');
+    const rom=stimulus(source,hash,voices,'sweep-60');
+    const commands={control:[],speed:[0xc2,16],delay0:[0xc3,0],delay4:[0xc3,4],
+      depth:[0xc4,64],target0:[0xc5,0],target1:[0xc5,1],target2:[0xc5,2],
+      vibrato:[0xc2,16,0xc4,64],volume:[0xc5,1,0xc2,16,0xc4,64],pan:[0xc5,2,0xc2,16,0xc4,64]};
+    const edit=commands[isolate[2]];
+    const keyOn=[0xcf,60,127];
+    const phrase=isolate[1]==='before'?[...edit,...keyOn,0x88]:[...keyOn,0x88,...edit];
+    // A later pan write marks whether the track advanced past the tested command.
+    rom.set([0xbd,0,0xbe,95,0xbf,64,0xc1,2,...phrase,0x88,0xbf,17,0xb0,0xb1],source.length+384);
+    return rom;
+  }
   if (/^square2-prio-[01]-(control|before|after|tie)$/.test(mode)) {
     if (hash!==titleHash) throw Error('Unsupported Square 2 priority reference image');
     const rom=twoPlayers(source,mode.startsWith('square2-prio-0-')?'players-bg-first-psg-2-bg-hold-8':'players-fx-first-psg-2-bg-hold-8'),base=source.length;

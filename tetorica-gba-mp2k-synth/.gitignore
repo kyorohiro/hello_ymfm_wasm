@@ -10,6 +10,7 @@
 !/reference/cross-check.mjs
 !/reference/trace.mjs
 
+!/reference/check-lfo-isolation.mjs
 !/reference/check-tremolo.mjs
 !/reference/scan-tremolo.mjs
 !/reference/check-square1.mjs
