@@ -253,6 +253,28 @@ async function main() {
       console.log('Master below workspace switches preserves tab bounds in both modes and controls independent live output gain.');
       return;
     }
+    if (process.argv.includes('--pan-lfo')) {
+      await tab('lfo');
+      await page.locator('#tracks').getByRole('button',{name:'CH1',exact:true}).click();
+      await page.evaluate(async()=>{
+        const p=await useSoundChip('mp2k');
+        p.setPreset(CH1,'/demo-loop-bass.wav.json');
+        p.setPanLfo(CH1,17,31,4);
+      });
+      assert.equal(await page.locator('#lfo-target').inputValue(),'pan');
+      assert.equal(await page.locator('#lfo-delay').inputValue(),'4');
+      await page.keyboard.down('g');
+      for (const sign of [1,-1]) await page.waitForFunction(sign=>
+        sign*Number(document.querySelector('#lfo-offset').textContent)>0,sign);
+      await page.evaluate(async()=>(await useSoundChip('mp2k')).setPan(CH1,32));
+      await page.waitForFunction(()=>window.track1.pan===32);
+      await page.keyboard.up('g');
+      await page.locator('#lfo-target').selectOption('pitch');
+      assert.ok(await page.locator('#lfo-delay').isDisabled());
+      assert.deepEqual(errors,[]);
+      console.log('Keyboard PCM pan modulation, live pan, Code and LFO target controls passed.');
+      return;
+    }
     if (stress) {
       await tab('setting');
       await page.locator('#voice-limit').selectOption('12');

@@ -1510,3 +1510,28 @@ python3 reference/build.py
 node reference/check-chapter-lfo.mjs "<Fire Emblem ZIP>" "<Pokémon Emerald ZIP>"
 node reference/scan-tremolo.mjs "<Fire Emblem ZIP>" --tracks "000a Chapter Introduction.minigsf" "064 Shocking Truth I.minigsf"
 ```
+
+SynthではMP2KのLFOタブで **Target → PCM Pan (AE7J)** を選び、Speed・Depth・Start delayを設定する。遅延の単位は音源更新。固定レートPCMと音程追従PCMのどちらにも使える。通常のPanを演奏中に動かすと左右に揺れる中心が移る。Codeから同じ操作を行う例は次の通り。
+
+```js
+const chip = await useSoundChip("mp2k");
+chip.setPreset(CH1, "/demo-loop-bass.wav.json");
+chip.setPanLfo(CH1, 16, 32, 4);
+chip.noteOn(CH1, 60);
+await sleep(0.5);
+chip.setPan(CH1, 32);
+await sleep(0.5);
+chip.noteOff(CH1);
+```
+
+従来のピッチ変調は `setPitchLfo(track, speed, depth)`。旧カセットはPitchで開く。Pan変調の参照範囲はAE7JのPCMで、音量変調とPSGのPan変調は未検証。定値サンプルのため、10条件のうちPitch条件は左右の音量を保つことを検査し、周波数の変化は既存のピッチ回帰試験で検査する。
+
+上の比較スクリプトはブラウザー音源も毎回照合する。Native・WASMも照合する場合は、Synthディレクトリから以下を実行する（SDKのチェックアウト先に合わせてパスを指定）。
+```sh
+sdk=../w/tetorica-soundchip-native
+vendor="$sdk/vendor/tetorica-mp2k"
+out=$(mktemp -d)
+cc -O2 -I"$vendor/include" reference/ae7j-render.c "$vendor"/*.c -o "$out/render"
+sh "$sdk/scripts/build_mp2k_pcm_wasm.sh" "$out/wasm"
+MP2K_NATIVE_RENDER="$out/render" MP2K_WASM_DIR="$out/wasm" node reference/check-chapter-lfo.mjs "<Fire Emblem ZIP>"
+```

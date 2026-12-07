@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Track scaling followed by optional drum-tone pan; the driver stores byte gains.
-export function pcmVoiceVolumes(volume, pan, velocity = 127, drumPan = 64) {
+export function pcmVoiceVolumes(volume, pan, velocity = 127, drumPan = 64, panOffset = 0) {
   for (const value of [volume, pan, velocity, drumPan]) {
     if (!Number.isInteger(value) || value < 0 || value > 127) throw new RangeError('Expected a 7-bit track control');
   }
-  const right = (volume * (2 * pan)) >> 7;
-  const left = (volume * (255 - 2 * pan)) >> 7;
+  const effectivePan=2*pan+panOffset;
+  const right=((volume*effectivePan)>>7)&255;
+  const left=((volume*(255-effectivePan))>>7)&255;
   return {
     right: ((right * velocity * (2 * drumPan)) >> 14) & 255,
     left: ((left * velocity * (255 - 2 * drumPan)) >> 14) & 255,

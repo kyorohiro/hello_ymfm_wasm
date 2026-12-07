@@ -119,11 +119,13 @@ export class Mp2kInstrument {
     }
   }
 
-  setPitchLfo(track,speed,depth) {
+  setPitchLfo(track,speed,depth,target="pitch",delay=0) {
     if (!Number.isInteger(track) || track<0 || track>=this.pitchLfo.length ||
-        ![speed,depth].every(n=>Number.isInteger(n) && n>=0 && n<=127))
+        !["pitch","pan"].includes(target) || ![speed,depth,delay].every(n=>Number.isInteger(n) && n>=0 && n<=127))
       throw RangeError('Expected a track and 7-bit LFO speed and depth');
-    Object.assign(this.pitchLfo[track],{speed,depth});
+    const lfo=this.pitchLfo[track];
+    if ((lfo.target ?? "pitch")!==target || !depth) Object.assign(lfo,{phase:0,offset:0,panOffset:0,remaining:0});
+    Object.assign(lfo,{speed,depth,target,delay});
     if (!depth) this.markPitchWrite(track);
   }
 
@@ -218,6 +220,12 @@ export class Mp2kInstrument {
         const channel = new PcmChannel(reader,source?.adsr ?? defaultAdsr,
           {...this.trackControls[e.track],pseudoEcho:e.pseudoEcho,velocity:e.velocity,drumPan:source?.drumPan});
         this.lastTrack=e.track;
+        const lfo=this.pitchLfo[e.track];
+        if (lfo.target==="pan") {
+          lfo.running=true;
+          lfo.remaining=lfo.delay;
+          if (lfo.delay) lfo.phase=0;
+        }
         this.slots[index] = {...e,order:++this.attackOrder,releasing:false,channel,rate,root,bend,bendRange,fixed};
       } else {
         for (const [index,square] of this.psgVoices.entries()) {
@@ -254,19 +262,22 @@ export class Mp2kInstrument {
         }
       }
     }
-    for (const voice of this.slots) if (voice && !voice.fixed) this.pitchLfo[voice.track].running=true;
-    for (const voice of this.psgVoices) if (voice) this.pitchLfo[voice.track].running=true;
+    for (const voice of this.slots) if (voice && (!voice.fixed || this.pitchLfo[voice.track].target==="pan")) this.pitchLfo[voice.track].running=true;
+    for (const voice of this.psgVoices) if (voice && this.pitchLfo[voice.track].target!=="pan") this.pitchLfo[voice.track].running=true;
     for (const lfo of this.pitchLfo) {
       if (!lfo.depth) {
         lfo.running=false;
         lfo.phase=0;lfo.offset=0;
         continue;
       }
+      if (lfo.remaining) { lfo.remaining--; continue; }
       if (!lfo.running || !lfo.speed) continue;
       lfo.phase=(lfo.phase+lfo.speed)&255;
       const phase=lfo.phase;
       const triangle=phase<64 ? phase : phase<192 ? 128-phase : phase-256;
-      lfo.offset=Math.floor(triangle*lfo.depth/64)/16;
+      const amount=Math.floor(triangle*lfo.depth/64);
+      if (lfo.target==="pan") lfo.panOffset=amount;
+      else lfo.offset=amount/16;
     }
     for (const [index,square] of this.psgVoices.entries()) {
       if (!square) continue;
@@ -313,7 +324,7 @@ export class Mp2kInstrument {
         voice.bendRange = controls.bendRange;
       }
       voice.channel.master=this.pcmMaster;
-      voice.channel.advanceFrame(controls);
+      voice.channel.advanceFrame(controls,this.pitchLfo[voice.track].panOffset ?? 0);
       if (voice.channel.envelope.stage === 'idle') this.slots[i] = null;
     }
   }

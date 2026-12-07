@@ -66,7 +66,8 @@ function storeProgram(track,bank,program) {
     if (i===track || (assignments[i]?.bank===bank && assignments[i]?.program===program))
       useProgram(i,bank,program);
 }
-const controls=Array.from({length:16},()=>({...trackDefaults}));
+const lfoDefaults={target:"pitch",delay:0};
+const controls=Array.from({length:16},()=>({...trackDefaults,...lfoDefaults}));
 const performanceMods=Array(16).fill(0);
 let sequencer;
 const files=setupSamples(message=>{
@@ -230,7 +231,10 @@ function showControls(track) {
   const {bend,echoLevel,echoFrames}=controls[track];
   showSlider('echo-level',echoLevel);
   showSlider('echo-frames',echoFrames);
-  for (const field of ['speed','depth']) {
+  el('lfo-target').value=controls[track].target;
+  el('lfo-unit').textContent=controls[track].target==='pan'?'pan units':'semitones';
+  el('lfo-delay').disabled=controls[track].target!=='pan';
+  for (const field of ['speed','depth','delay']) {
     el('lfo-'+field).value=controls[track][field];
     el('lfo-'+field).nextElementSibling.value=controls[track][field];
   }
@@ -238,17 +242,23 @@ function showControls(track) {
   el('key-mod').value=performanceMods[track];
   for (const [field,{slider,value}] of trackSliders) slider.value=value.value=controls[track][field];
 }
+function setPanLfo(track,speed,depth,delay=0) {
+  setLfo(track,speed,depth,'pan',delay);
+}
 function setPitchLfo(track,speed,depth) {
+  setLfo(track,speed,depth,'pitch',0);
+}
+function setLfo(track,speed,depth,target,delay) {
   if (!Number.isInteger(track) || track<0 || track>15 ||
-      ![speed,depth].every(n=>Number.isInteger(n) && n>=0 && n<=127))
+      ![speed,depth,delay].every(n=>Number.isInteger(n) && n>=0 && n<=127))
     throw RangeError('Expected a track and 7-bit LFO speed and depth');
-  Object.assign(controls[track],{speed,depth});
+  Object.assign(controls[track],{speed,depth,target,delay});
   sendLfo(track);
   if (track===trackIndex()) showControls(track);
 }
 function sendLfo(track) {
-  const {speed,depth}=controls[track],wheel=performanceMods[track];
-  audioNode?.port.postMessage({type:'pitchLfo',track,speed,depth,wheel});
+  const {speed,depth,target,delay}=controls[track],wheel=performanceMods[track];
+  audioNode?.port.postMessage({type:'pitchLfo',track,speed,depth,target,delay,wheel});
 }
 el('key-mod').oninput=()=>{
   const track=trackIndex();
@@ -266,8 +276,8 @@ el('key-pitch').oninput=()=>{
   setControl(pitchTrack,'bend',el('key-pitch').valueAsNumber);
 };
 for (const event of ['pointerup','pointercancel','keyup','blur']) el('key-pitch').addEventListener(event,releasePitch);
-for (const field of ['speed','depth']) el('lfo-'+field).oninput=()=>{
-  setPitchLfo(trackIndex(),el('lfo-speed').valueAsNumber,el('lfo-depth').valueAsNumber);
+for (const field of ['target','speed','depth','delay']) el('lfo-'+field).oninput=()=>{
+  setLfo(trackIndex(),el('lfo-speed').valueAsNumber,el('lfo-depth').valueAsNumber,el('lfo-target').value,el('lfo-delay').valueAsNumber);
 };
 const psgIds=['assign-square','assign-square2','assign-wave','assign-noise'];
 const psgSettings=Array.from({length:16},()=>[]);
@@ -661,10 +671,12 @@ function showConflicts(events) {
     if (log.children.length>12) log.lastChild.remove();
   }
 }
-function showLfoState(phase,offset,effective=effectiveTrackShift(controls[trackIndex()],offset)) {
+function showLfoState(phase,offset,effective=effectiveTrackShift(controls[trackIndex()],offset),panOffset=0) {
   el('lfo-effective').textContent=(effective>0?'+':'')+effective;
   el('lfo-phase').textContent=String(phase);
-  el('lfo-offset').textContent=(offset>0?'+':'')+offset;
+  const pan=controls[trackIndex()].target==='pan';
+  el('lfo-offset').textContent=pan?String(panOffset):String(offset);
+  el('lfo-unit').textContent=pan?'pan units':'semitones';
 }
 function monitorPanel() {
   placeRegisterControls();
@@ -830,7 +842,7 @@ async function startAudio() {
       if (data.type==='pcmConflicts' && monitorAllocation) showConflicts(data.events);
       if (data.type==='songControl') {
         const {track,control,value}=data;
-        if (control==='pitchLfo') Object.assign(controls[track],value);
+        if (control==='pitchLfo') Object.assign(controls[track],lfoDefaults,value);
         else if (control==='pseudoEcho') Object.assign(controls[track],{echoLevel:value.level,echoFrames:value.frames});
         else controls[track][control]=value;
         if (track===trackIndex()) showControls(track);
@@ -845,7 +857,7 @@ async function startAudio() {
         followedTrack=data.track;
         if (selectedTrack<0 && changed) inspectTrack();
       }
-      if (data.type==='lfoState' && monitorLfo && data.track===trackIndex()) showLfoState(data.phase,data.offset,data.effective);
+      if (data.type==='lfoState' && monitorLfo && data.track===trackIndex()) showLfoState(data.phase,data.offset,data.effective,data.panOffset);
       if (data.type==='fifoWave' && captureFifos && !referenceState) drawFifos(data.pairs,data.start,data.length,data.remaining);
       if (data.type==='playhead' && monitorPlayhead) files.showPlayback(data);
     });
@@ -1076,7 +1088,7 @@ function client(node,audition=false,family,effect=false) {
   }
   const api={
     setPcmMaster,setReverb,setPseudoEcho,
-    setPitchLfo,
+    setPitchLfo,setPanLfo,
     setNoise,setWave,setProgram:useProgram,storeProgram,
     setSquare1:(track,duty=2,adsr,sweep)=>setSquare(track,duty,false,adsr,sweep,1),
     setSquare2:(track,duty=2,adsr)=>setSquare(track,duty,false,adsr,0,2),
@@ -1319,7 +1331,7 @@ el('run').onclick=async()=>{
     const node=await startAudio(); check();
     const chip=run.chip=client(node);
     const api={setVoiceLimit(count){check();if(!validVoiceLimit(count)) throw RangeError('Expected 1–12 PCM voices');voiceSetting.value=String(count);voiceSetting.onchange();},setPseudoEcho(...args){check();chip.setPseudoEcho(...args);},setReverb(...args){check();chip.setReverb(...args);},setBendRange(...args){check();chip.setBendRange(...args);},setPitchBend(...args){check();chip.setPitchBend(...args);},setVolume(...args){check();chip.setVolume(...args);},setPan(...args){check();chip.setPan(...args);},setPreset(...args){check();chip.setPreset(...args);},noteOn(...args){check();return chip.noteOn(...args);},noteOff(...args){check();chip.noteOff(...args);}};
-    for (const method of ['readSong','compileSong','compileNativeScore','compileNativeBundle','playSong','playEffect','stopEffect','stopSong','pauseSong','resumeSong','replaySong','seekSong','scheduleNotes','setProgram','storeProgram','setPcmMaster','setKeyShift','setTune','setPitchLfo','setSquare1','setSquare2','setWave','setNoise']) api[method]=(...args)=>{check();return chip[method](...args);};
+    for (const method of ['readSong','compileSong','compileNativeScore','compileNativeBundle','playSong','playEffect','stopEffect','stopSong','pauseSong','resumeSong','replaySong','seekSong','scheduleNotes','setProgram','storeProgram','setPcmMaster','setKeyShift','setTune','setPitchLfo','setPanLfo','setSquare1','setSquare2','setWave','setNoise']) api[method]=(...args)=>{check();return chip[method](...args);};
     const get=async name=>{check();if(name!=='mp2k')throw Error('Expected mp2k');return api;};
     const sleep=async seconds=>{await new Promise(resolve=>setTimeout(resolve,seconds*1000));check();};
     const AsyncFunction=Object.getPrototypeOf(async()=>{}).constructor;
@@ -1363,7 +1375,7 @@ async function setupCassette() {
       trackControls:controls.map(({volume,pan,bend,bendRange,keyShift,tune,echoLevel,echoFrames})=>({volume,pan,bend,bendRange,keyShift,tune,echoLevel,echoFrames})),
       pcmMaster:el('pcm-master').valueAsNumber,reverbDepth:el('reverb-depth').valueAsNumber,
       keyVelocity:el('key-velocity').valueAsNumber,keyPriority:el('key-priority').valueAsNumber,
-      pitchLfo:controls.map(({speed,depth})=>({speed,depth})),
+      pitchLfo:controls.map(({speed,depth,target,delay})=>({speed,depth,target,delay})),
       fretboard:{...board,piano,octave},mixVolume:el('mix-volume').valueAsNumber,apuVolume:el('apu-volume').valueAsNumber,masterVolume:el('master-volume').valueAsNumber,
       rate:rateSetting.value,voices:voiceSetting.value,keyboard:el('key-base').value,programs,assignments,selectedTrack,followedTrack};
   };
@@ -1391,10 +1403,10 @@ async function setupCassette() {
     });
     setPcmMaster(project.pcmMaster ?? 15);
     setReverb(project.reverbDepth ?? 64);
-    controls.forEach((c,i)=>Object.assign(c,trackDefaults,project.trackControls?.[i]));
+    controls.forEach((c,i)=>Object.assign(c,trackDefaults,lfoDefaults,project.trackControls?.[i]));
     el('key-velocity').value=project.keyVelocity ?? 100;el('key-velocity').oninput();
     el('key-priority').value=project.keyPriority ?? 8;el('key-priority').oninput();
-    project.pitchLfo?.forEach(({speed,depth},i)=>Object.assign(controls[i],{speed,depth}));
+    project.pitchLfo?.forEach(({speed,depth,target="pitch",delay=0},i)=>Object.assign(controls[i],{speed,depth,target,delay}));
     inspectTrack();
     chooseSlot(null);
     el('pcm-conflict-log').replaceChildren();

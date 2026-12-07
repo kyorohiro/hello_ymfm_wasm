@@ -103,10 +103,12 @@
 <meter id="envelope-meter" aria-label="Envelope level" min="0" max="255" value="0"></meter>
 <span id="envelope-value">0</span><span id="voice-rate"></span></div></div>
 </section>
-<section id="lfo-panel" hidden><h2>Pitch LFO</h2>
+<section id="lfo-panel" hidden><h2>LFO</h2>
+<label>Target <select id="lfo-target"><option value="pitch">Pitch</option><option value="pan">PCM Pan (AE7J)</option></select></label>
+<label>Start delay (updates) <input id="lfo-delay" type="range" min="0" max="127" value="0"> <output for="lfo-delay">0</output></label>
 <label>Speed <input id="lfo-speed" type="range" min="0" max="127" value="0"> <output for="lfo-speed">0</output></label>
 <label>Depth <input id="lfo-depth" type="range" min="0" max="127" value="0"> <output for="lfo-depth">0</output></label>
-<div class="lfo-readout"><span>Phase <b id="lfo-phase">0</b> / 255</span><span>LFO offset <b id="lfo-offset">0</b> semitones</span><span title="Key shift + tune + bend + LFO. Fixed-rate PCM ignores pitch.">Track pitch shift <b id="lfo-effective">0</b> semitones</span></div></section>
+<div class="lfo-readout"><span>Phase <b id="lfo-phase">0</b> / 255</span><span>LFO offset <b id="lfo-offset">0</b> <span id="lfo-unit">semitones</span></span><span title="Key shift + tune + bend + LFO. Fixed-rate PCM ignores pitch.">Track pitch shift <b id="lfo-effective">0</b> semitones</span></div></section>
 <section id="psg-panel" hidden><h2 id="psg-name">PSG</h2><nav id="psg-tabs" role="tablist" aria-label="PSG sound">
 <button id="assign-square" role="tab" aria-controls="psg-editor">Square 1</button><button id="assign-square2" role="tab" aria-controls="psg-editor">Square 2</button><button id="assign-wave" role="tab" aria-controls="psg-editor">Wave</button><button id="assign-noise" role="tab" aria-controls="psg-editor">Noise</button></nav>
 <div id="psg-editor" role="tabpanel"><div id="wave-options" hidden>Next note <button id="wave-stairs">Stairs</button> <button id="wave-triangle">Triangle</button> <small id="wave-help">Drag to draw · ←/→ point · ↑/↓ level</small> <output id="wave-point"></output> <small id="wave-playing" hidden>Dashed: sounding wave</small><div><label>PCM below C4 <select id="split-lower"></select></label> <button id="create-wave-split">Create PCM / Wave split</button></div></div>

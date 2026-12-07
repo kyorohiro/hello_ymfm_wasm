@@ -2,6 +2,10 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
+import {Mp2kInstrument} from '../instrument.mjs';
+import {resolve} from 'node:path';
+import {readFileSync} from 'node:fs';
+import {pathToFileURL} from 'node:url';
 import {captureTrace} from './trace.mjs';
 import {pcmEnvelopeGains} from '../pcm-gain.mjs';
 
@@ -9,6 +13,63 @@ const capture=fileURLToPath(new URL('./capture.mjs',import.meta.url));
 const [archive,emerald]=process.argv.slice(2);
 if (!archive) throw Error('Pass the Fire Emblem AE7J GSF ZIP');
 const track='000a Chapter Introduction.minigsf';
+const fixture=process.env.MP2K_NATIVE_RENDER, wasmDir=process.env.MP2K_WASM_DIR;
+let wasm;
+if (wasmDir) {
+  const path=resolve(wasmDir,'mp2k_pcm_wasm');
+  const {default:load}=await import(pathToFileURL(path+'.js'));
+  wasm=await load({wasmBinary:readFileSync(path+'.wasm')});
+}
+function renderWeb(target,speed,depth,delay,pan) {
+  const chip=new Mp2kInstrument();
+  chip.setFrameLength(224);
+  chip.pcmMaster=13;
+  chip.reverbDepth=0;
+  chip.sample={samples:Int8Array.of(127,127,127),rate:13379,playbackRate:'fixed',loop:true,loopStart:0,loopEnd:2,
+    adsr:{attack:255,decay:255,sustain:255,release:0}};
+  chip.setTrackControl(0,'volume',95);
+  chip.setTrackControl(0,'pan',pan);
+  chip.setPitchLfo(0,speed,target===1?0:depth,target===2?'pan':'pitch',delay);
+  const blocks=[];
+  for (let frame=0;frame<72;frame++) {
+    if (frame===0 || frame===48) chip.noteOn(frame,0,60,8,127);
+    if (frame===24) chip.setTrackControl(0,'pan',32);
+    if (frame===32) chip.noteOff(0);
+    const a=new Int8Array(224),b=new Int8Array(224);
+    chip.render(a,b);
+    blocks.push(Buffer.from(a),Buffer.from(b));
+  }
+  return Buffer.concat(blocks);
+}
+function renderWasm(target,speed,depth,delay,pan) {
+  const p=wasm._mp2k_tracks_create(0,224,48000,2), mem=wasm._malloc(451);
+  try {
+    wasm.HEAPU8.fill(127,mem,mem+3);
+    assert.equal(wasm._mp2k_tracks_pcm_program(p,0,mem,2,0,255,255,255,0),1);
+    wasm._mp2k_tracks_set_pcm_master(p,13);
+    wasm._mp2k_tracks_player_pcm_gain(p,0,0,95,pan);
+    if (target===2) {
+      const event=wasm._malloc(12);
+      try {
+        wasm.HEAPU8.set([0,0,0,0,20,0,speed,depth,delay,0,0,0],event);
+        const seq=wasm._mp2k_sequence_create(p,0,75,event,1);
+        assert.ok(seq);
+        assert.equal(wasm._mp2k_sequence_step(seq),1);
+        wasm._mp2k_sequence_destroy(seq);
+      } finally {wasm._free(event);}
+    }
+    if (target===0) wasm._mp2k_tracks_player_pcm_lfo(p,0,0,speed,depth);
+    const blocks=[];
+    for (let frame=0;frame<72;frame++) {
+      if (frame===0 || frame===48) wasm._mp2k_tracks_player_pcm_note_on(p,0,0,60,127,8);
+      if (frame===24) wasm._mp2k_tracks_player_pcm_gain(p,0,0,95,32);
+      if (frame===32) wasm._mp2k_tracks_player_note_off(p,0,0,60);
+      wasm._mp2k_tracks_pcm_render(p,224,mem+3,mem+227);
+      blocks.push(Buffer.from(wasm.HEAPU8.subarray(mem+3,mem+451)));
+    }
+    return Buffer.concat(blocks);
+  } finally {wasm._mp2k_tracks_destroy(p); wasm._free(mem);}
+}
 let checked=0;
 const cases=[
   'plain-0','pitch-0','volume-0','pan-0','pan-1','pan-4',
@@ -25,6 +86,10 @@ for (const mode of cases) {
   }));
   const odd=mode.endsWith('odd');
   const initialPan=mode.endsWith('left')?0:mode.endsWith('right')?127:64;
+  const args=[mode.startsWith('pan')?2:mode.startsWith('volume')?1:0,odd?17:16,mode.startsWith('plain')?0:odd?31:32,delay,initialPan];
+  const outputs=[['Web',renderWeb(...args)]];
+  if (fixture) outputs.push(['Native',execFileSync(fixture,args.map(String))]);
+  if (wasm) outputs.push(['WASM',renderWasm(...args)]);
   let offset=0;
   for (let frame=0;frame<72;frame++) {
     // Hold the previous pan during the note's delay. The phase restarts
@@ -56,6 +121,9 @@ for (const mode of cases) {
       assert.equal(samples.length,224);
       assert.ok(samples.every(sample=>sample.value===expected),
         mode+' '+side+' frame '+frame+' expected '+expected+' got '+samples[0].value);
+      const index=(frame*2+Number(side==='B'))*224;
+      for (const [engine,data] of outputs)
+        assert.deepEqual(data.subarray(index,index+224),Buffer.from(samples.map(s=>s.value)),engine+' '+mode+' '+side+' frame '+frame);
       checked+=samples.length;
     }
   }

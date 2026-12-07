@@ -170,7 +170,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
   applyControl(track,control,value,chip=this.chip) {
     if (control==='pitchLfo') {
       const wheel=this.modWheels[track] ?? 0;
-      chip.setPitchLfo(track,value.speed || (wheel ? 16 : 0),Math.min(127,value.depth+wheel));
+      chip.setPitchLfo(track,value.speed || (wheel ? 16 : 0),Math.min(127,value.depth+wheel),value.target ?? "pitch",value.delay ?? 0);
     } else chip.setTrackControl(track,control,value);
   }
   startEffect(sequence) {
@@ -374,10 +374,11 @@ class Mp2kProcessor extends AudioWorkletProcessor {
   reportLfo() {
     if (!this.monitorLfo) return;
     const track=this.inspectTrack ?? 0;
-    const {phase,offset}=this.chip.pitchLfo[track];
+    const {phase,offset,panOffset=0}=this.chip.pitchLfo[track];
     const effective=effectiveTrackShift(this.chip.trackControls[track],offset);
-    if (phase===this.lastLfoPhase && offset===this.lastLfoOffset && effective===this.lastLfoEffective) return;
-    this.port.postMessage({type:'lfoState',track,phase,offset,effective});
+    if (phase===this.lastLfoPhase && offset===this.lastLfoOffset && effective===this.lastLfoEffective && panOffset===this.lastPanOffset) return;
+    this.port.postMessage({type:'lfoState',track,phase,offset,effective,panOffset});
+    this.lastPanOffset=panOffset;
     this.lastLfoPhase=phase;
     this.lastLfoOffset=offset;
     this.lastLfoEffective=effective;

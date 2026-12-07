@@ -43,7 +43,7 @@ export function initialTrackChanges(events,states,transport=false) {
         changes.push({track,control,value:state[control]});
     }
     if (state.speed || state.depth || (transport && touched.has('pitchLfo')))
-      changes.push({track,control:'pitchLfo',value:{speed:state.speed,depth:state.depth}});
+      changes.push({track,control:'pitchLfo',value:{speed:state.speed,depth:state.depth,...(state.target==="pan"?{target:"pan",delay:state.delay}:{})}});
     if (state.echoLevel || state.echoFrames || (transport && touched.has('pseudoEcho')))
       changes.push({track,control:'pseudoEcho',value:{level:state.echoLevel,frames:state.echoFrames}});
   }
@@ -53,7 +53,8 @@ export function initialTrackChanges(events,states,transport=false) {
 export function controlValue(control,value,where) {
   if (typeof control==='string' && Object.hasOwn(trackControlLimits,control)) return integer(value,...trackControlLimits[control],where+' '+control);
   if (control==='pitchLfo') return {
-    speed:integer(value?.speed,0,127,where+' LFO speed'),depth:integer(value?.depth,0,127,where+' LFO depth')
+    speed:integer(value?.speed,0,127,where+' LFO speed'),depth:integer(value?.depth,0,127,where+' LFO depth'),
+    ...(value?.target==='pan'?{target:'pan',delay:integer(value.delay ?? 0,0,127,where+' LFO delay')}:{})
   };
   if (control==='pseudoEcho') return {
     level:integer(value?.level,0,255,where+' echo level'),frames:integer(value?.frames,0,255,where+' echo frames')
