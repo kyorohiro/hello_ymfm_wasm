@@ -24,7 +24,7 @@ static int tail_volume = -1, tail_length;
 static int master = -1;
 static int forced_target=-1, forced_delay=-1;
 static int trace_mixed, mixed_wave;
-static int trace_modulation, scan_song, trace_square;
+static int trace_modulation, scan_song, scan_sound_info_pointer, trace_square;
 static unsigned position,wave_lookup,wave_value;
 static int scan_wave, gain_chip;
 static int trace_balance;
@@ -383,7 +383,14 @@ static void observe_voice(uint64_t clock) {
 // Read original song state once per video frame, including silence between notes.
 static void scan_frame(unsigned frame) {
     const uint8_t *info=gba.mem.wram1+info_offset;
-    if (memcmp(info,"Smsh",4)) return;
+    if (scan_sound_info_pointer) {
+        uint32_t address;
+        memcpy(&address,gba.mem.wram1+0x7ff0,4);
+        if (address>=0x03000000 && address<=0x03008000-80-12*64) info=gba.mem.wram1+(address-0x03000000);
+        else if (address>=0x02000000 && address<=0x02040000-80-12*64) info=gba.mem.wram0+(address-0x02000000);
+        else return;
+    }
+    if (memcmp(info,"Smsh",4) || info[6]>12) return;
     for (unsigned i=0;i<info[6] && i<12;i++) {
         const uint8_t *ch=info+80+64*i;
         if (!ch[0]) continue;
@@ -400,6 +407,7 @@ static void scan_frame(unsigned frame) {
 
 int main(int argc, char **argv) {
     const char *profile=getenv("MP2K_REFERENCE_PROFILE");
+    scan_sound_info_pointer=profile && (!strcmp(profile,"ae7j") || !strcmp(profile,"bpee"));
     if (profile && strcmp(profile,"agxe")==0) {info_offset=0x1650; track_offset=0x890;}
     if (profile && strcmp(profile,"baee")==0) {info_offset=0x2000; track_offset=0x10;}
     trace_modulation=argc==3 && strcmp(argv[2],"modulation")==0;

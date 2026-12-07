@@ -4,6 +4,8 @@ import {installAllocationSong} from './allocation.mjs';
 export const titleHash = '3c9f37ed7a707c140ad83a69603283d47aabc80569f73411c0c19be34c1e5cd1';
 // Additional fingerprinted reference, 01 Soul Dealer from AGB-AGXE-USA.
 export const guiltyHash = '5ac50aa60a628341af739f6ffd010c69ae7a4aef98aa8116d1199c63dac33340';
+const chapterHash = 'caabfbdaa66976bf80488e2612b6ce1935fe275308d0eada3e0d3a4f33399e98';
+const emeraldHash = 'b38bb28cecb4660d04e746830926db9c0a9d6d6c683f00e592a8cf5460cdd773';
 export const aceHash = 'f2db5b2775161734a693667de371b16dcbf066be6a87bfc8be40d663cc6693c6';
 export const returnBends=Array.from({length:127},(_,i)=>i<=63 ? i : 126-i);
 export const sweepBends = Array.from({length:65},(_,i)=>-i);
@@ -41,6 +43,40 @@ function echoSettings(mode) {
   return {depth,pan,amplitude,offset};
 }
 export function stimulus(source, hash, voices, mode = 'fixed') {
+  const lfoReference=/^(emerald|chapter)-(plain|speed-depth|delay|target|pitch|volume|pan)-(0|1|4)(-repeat)?(?:-(left|right|odd))?$/.exec(mode);
+  if (lfoReference) {
+    const [,profile,modeName,delay,repeat,variant]=lfoReference;
+    const chapter=profile==='chapter';
+    if (hash!==(chapter?chapterHash:emeraldHash) || voices!==1) throw Error('Unexpected LFO reference image');
+    const base=source.length,addr=0x08000000+base;
+    const rom=new Uint8Array(base+256);
+    rom.set(source);
+    const view=new DataView(rom.buffer);
+    const entry=chapter?0x6eabd0:0x6b5850;
+    if (view.getUint32(entry,true)!==(chapter?0x08b22ef0:0x08950728)) throw Error('Unexpected song entry');
+    view.setUint32(entry,addr,true);
+    rom.set([1,0,0,128],base);
+    view.setUint32(base+4,addr+32,true);
+    view.setUint32(base+8,addr+64,true);
+    rom.set([0,60,0,0],base+32);
+    view.setUint32(base+36,addr+128,true);
+    rom.fill(255,base+40,base+44);
+    const target=['pitch','volume','pan'].indexOf(modeName);
+    const controls={
+      plain:[], 'speed-depth':[0xc2,16,0xc4,32], delay:[0xc3,Number(delay)], target:[0xc5,1]
+    };
+    const pan=variant==='left'?0:variant==='right'?127:64;
+    const speed=variant==='odd'?17:16, depth=variant==='odd'?31:32;
+    const mod=controls[modeName] ?? [0xc5,target,0xc2,speed,0xc3,Number(delay),0xc4,depth];
+    const tail=repeat?[0x88,0xce,60,0x90,0xcf,60,127]:[];
+    if (repeat) rom[base+43]=0;
+    rom.set([0xbd,0,0xbe,95,0xbf,pan,...mod,0xcf,60,127,0x98,0xbf,32,...tail,0xb0,0xb1],base+64);
+    rom[base+131]=64;
+    view.setUint32(base+132,13379*1024,true);
+    view.setUint32(base+140,8,true);
+    rom.fill(127,base+144,base+153);
+    return rom;
+  }
   const isolate=/^isolate-(before|held)-(control|speed|delay0|delay4|depth|target0|target1|target2|vibrato|volume|pan)$/.exec(mode);
   if (isolate) {
     if (hash!==guiltyHash || voices!==1) throw Error('Expected AGXE Soul Dealer');

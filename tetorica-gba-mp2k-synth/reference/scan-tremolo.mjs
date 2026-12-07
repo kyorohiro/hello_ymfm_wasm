@@ -11,6 +11,8 @@ import {openMusicArchive} from '../../docs/vgm_analyzer/archive_import.js';
 import {assembleTwoSf} from '../../docs/synth-nitro-ds/2sf_source.js';
 
 const profiles=new Map([
+  ['e0dc1ca12095f606f098c99d279e33ef58ae7c5a83f01fe6a51083651eb15f51','ae7j'],
+  ['27e1ed04cf035c5abd02d4fb3661921c39dad38cdefd5434e9f62290241a7adb','bpee'],
   ['5c2e4ecd8a6864915976f89b4307c5f87b1d645a8b68792ad37b29816eef71dc','agxe'],
   ['c69e6d8b142105546ded11df8bf9e8c1946458cf067dfb8a8eddd1e958cd9a4c','baee'],
   ['f9cc39dc1bb79ced7996381cef078d1e2ed0c55c31e3e58a8c52ab377555aa01','akle'],
@@ -50,17 +52,24 @@ async function scan(rom,profile,frames) {
     if (direction) s.dir=direction;
     Object.assign(s,{last:r+l,frame,volume,mod,phase});
   }
-  if (await done!==0) throw Error('Probe failed');
+  const status=await done;
+  if (status!==0) throw Error(profile+' scan failed with probe status '+status);
   return {frames,...counts,hits};
 }
-if (!process.argv[2]) throw Error('Pass the GSF ZIP archives');
-for (const path of process.argv.slice(2)) {
+const args=process.argv.slice(2);
+const selection=args.indexOf('--tracks');
+const archives=selection<0?args:args.slice(0,selection);
+const names=new Set(selection<0?[]:args.slice(selection+1));
+if (!archives.length || (selection>=0 && (archives.length!==1 || !names.size)))
+  throw Error('Pass GSF ZIP archives, or one ZIP followed by --tracks and miniGSF names');
+for (const path of archives) {
   const members=await openMusicArchive(new File([await readFile(path)],basename(path)),0);
   const lib=members.find(f=>/\.gsflib$/i.test(f.name));
   const profile=profiles.get(createHash('sha256').update(Buffer.from(await lib.arrayBuffer())).digest('hex'));
   if (!profile) throw Error('Unrecognized reference library');
   const entries=members.map(f=>({path:f.webkitRelativePath,size:f.size,arrayBuffer:()=>f.arrayBuffer()}));
   for (const e of entries.filter(f=>/\.minigsf$/i.test(f.path))) {
+    if (selection>=0 && !names.delete(basename(e.path))) continue;
     const {rom,tags}=await assembleTwoSf(e.path,entries,{gsf:true});
     if (profile==='akle' && basename(e.path)==='01b Title.minigsf') {
       const hash=createHash('sha256').update(rom).digest('hex');
@@ -75,3 +84,4 @@ for (const path of process.argv.slice(2)) {
     console.log(JSON.stringify({profile,track:basename(e.path),...await scan(rom,profile,frames)}));
   }
 }
+if (names.size) throw Error('Tracks missing from archive: '+[...names].join(', '));

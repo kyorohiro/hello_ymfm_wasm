@@ -21,6 +21,8 @@ console.error(name, 'assembled SHA256', hash);
 const input = voices ? (await import('./stimulus.mjs')).stimulus(rom,hash,Number(voices),mode==='live-master' ? 'gain-127-64-15-127' : mode?.replace(/^lfo-ram-/,'lfo-')) : rom;
 const probe = fileURLToPath(new URL('../../build/mp2k-reference/fifo-probe', import.meta.url));
 const args = [blocks];
+// Synthetic LFO stimuli can also be inspected one video frame at a time.
+if (/^(chapter|emerald)-/.test(mode) && process.argv[7]==='--scan-song') args.push('scan-song');
 if (mode?.startsWith('square2-prio-')) args.push('psg-gain2',mode);
 if (mode?.startsWith('sequence-prio-')) args.push(mode.includes('-ram-')?mode:'pcm-owners');
 if (mode?.startsWith('player-clocks-') || mode?.startsWith('voice-order-') || mode?.startsWith('sequence-mix-') || mode?.startsWith('sequence-bend-') || mode?.startsWith('sequence-lfo-') || mode?.startsWith('sequence-transpose-')) args.push('psg-gain2','groups');
@@ -80,7 +82,7 @@ else if (mode?.startsWith('tremolo-')) args.push('modulation');
 if (mode === 'live-gain' || /^(direct|drum)-pan-/.test(mode)) args.push('gain','15');
 if (mode === 'live-reverb') args.push(mode);
 if (gain) args.push('gain',String(gain.master));
-const env={...process.env, MP2K_REFERENCE_PROFILE:hash===aceHash ? 'baee' : hash===guiltyHash ? 'agxe' : 'akle'};
+const env={...process.env, MP2K_REFERENCE_PROFILE:mode?.startsWith('chapter-')?'ae7j':mode?.startsWith('emerald-')?'bpee':hash===aceHash ? 'baee' : hash===guiltyHash ? 'agxe' : 'akle'};
 const child = spawn(probe, args, {env, stdio:['pipe','inherit','inherit']});
 child.stdin.end(input);
 process.exitCode = await new Promise((resolve,reject)=>{
