@@ -21,6 +21,8 @@ console.error(name, 'assembled SHA256', hash);
 const input = voices ? (await import('./stimulus.mjs')).stimulus(rom,hash,Number(voices),mode==='live-master' ? 'gain-127-64-15-127' : mode?.replace(/^lfo-ram-/,'lfo-')) : rom;
 const probe = fileURLToPath(new URL('../../build/mp2k-reference/fifo-probe', import.meta.url));
 const args = [blocks];
+const deadline = /^(?:f(\d+)-)?deadline-/.exec(mode);
+if (deadline) args.push("deadline-" + (deadline[1] ?? "224"));
 // Synthetic LFO stimuli can also be inspected one video frame at a time.
 if (/^(chapter|emerald|aria|zero|stones|sonic)-/.test(mode) && process.argv[7]==='--scan-song') args.push('scan-song');
 if (mode?.startsWith('square2-prio-')) args.push('psg-gain2',mode);

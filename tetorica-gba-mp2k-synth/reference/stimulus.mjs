@@ -339,6 +339,24 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   if (!Number.isInteger(rawRate) || rawRate<1 || rawRate>0xffffffff) throw Error('Invalid sample rate header');
   const alternateRate = /^f(96|132|176|264|304|352|448|528|608|672|704)-/.exec(mode);
   if (alternateRate) mode = mode.slice(alternateRate[0].length);
+  const deadline = /^deadline-(fixed|pitched)-(1[0-2]|[1-9])-(1|4|256)-(1|4)$/.exec(mode);
+  if (deadline && hash === titleHash) {
+    const initial = installAllocationSong(source, 'high', Number(deadline[2]));
+    const rom = new Uint8Array(initial.length + 16 + 256 + 1);
+    rom.set(initial);
+    const view = new DataView(rom.buffer);
+    const sample = initial.length;
+    view.setUint32(source.length + 36, 0x08000000 + sample, true);
+    rom[source.length + 32] = deadline[1] === 'fixed' ? 8 : 0;
+    rom[sample + 3] = 64;
+    view.setUint32(sample + 4, 13379 * 1024 * Number(deadline[4]), true);
+    const length = Number(deadline[3]);
+    view.setUint32(sample + 12, length, true);
+    rom.set(wave, sample + 16);
+    rom[sample + 16 + length] = rom[sample + 16];
+    if (alternateRate) setTestFrameLength(view, Number(alternateRate[1]));
+    return rom;
+  }
   const allocation=/^alloc(1[0-2]|[1-9])-(.+)$/.exec(mode);
   if (allocation) {
     const rom=installAllocationSong(source,allocation[2],Number(allocation[1]));

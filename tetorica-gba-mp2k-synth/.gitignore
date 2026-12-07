@@ -65,3 +65,5 @@
 !/reference/ae7j-render.c
 !/reference/check-volume-references.mjs
 !/reference/hardware/
+!/reference/check-deadlines.mjs
+!/reference/akle-deadlines.csv

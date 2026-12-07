@@ -57,6 +57,18 @@ with tempfile.TemporaryDirectory() as tmp:
         if text.count(anchor) != 1:
             raise ValueError('SkyEmu pitch instrumentation point changed')
         text=text.replace(anchor,replacement)
+    for anchor, event in [
+        ('gba_dma_write32((gba_t*)user_data,address,data);', 'deadline_store(address,4,data);'),
+        ('gba_dma_write16((gba_t*)user_data,address,data);', 'deadline_store(address,2,data);'),
+        ('gba_store8((gba_t*)user_data,address,data);', 'deadline_store(address,1,data);'),
+        ('uint32_t data = gba_read32(gba,src_addr);',
+         'deadline_dma(src_addr,dst);'),
+        ('gba->dma[i].latched_transfer = gba_read32(gba,src_addr);',
+         'deadline_dma(src_addr,dst_addr);'),
+    ]:
+        if text.count(anchor) != 1:
+            raise ValueError('SkyEmu deadline instrumentation point changed')
+        text = text.replace(anchor, 'if (deadline_length) {' + event + '} ' + anchor)
     header.write_text(text)
     subprocess.run(['cc', '-std=gnu11', '-O2', '-w', '-fwrapv', '-fno-strict-aliasing', '-I', tmp,
                     str(here / 'probe.c'), '-lm', '-o', str(out)], check=True)

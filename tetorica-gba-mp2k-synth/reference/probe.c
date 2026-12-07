@@ -3,6 +3,10 @@
 #include <stdint.h>
 #include <stdio.h>
 
+static unsigned deadline_length;
+static void deadline_store(uint32_t address,unsigned width,uint32_t value);
+static void deadline_dma(uint32_t address,uint32_t dst);
+
 static void observe_voice(uint64_t clock);
 static void record_sample_read(uint32_t address);
 static uint32_t sample_address, sequence_address;
@@ -141,6 +145,7 @@ static void record_square(uint64_t clock,uint32_t addr,uint8_t data) {
 }
 
 static void record_event(uint64_t clock, char op, int fifo, int8_t value) {
+    if (deadline_length) return;
     if (trace_voice && op == 'W') observe_voice(clock);
     if (scan_song || (trace_square && !trace_groups) || trace_balance) return;
     printf("%llu,%c,%c,%d\n", (unsigned long long)clock, op, 'A'+fifo, (int)value);
@@ -148,6 +153,47 @@ static void record_event(uint64_t clock, char op, int fifo, int8_t value) {
 
 #include "../../scripts/gba-gsf/skyemu_gsf.c"
 #undef fprintf
+
+// AKLE SoundInfo in IWRAM. Collect first/last stores between signature writes.
+#define AKLE_INFO 0x030054a0u
+#define AKLE_FIFO (AKLE_INFO + 0x350u)
+#define SIDE_SIZE 1584u
+static uint32_t lowest[2], highest[2];
+static uint64_t first_store[2], last_store[2];
+static void deadline_store(uint32_t address,unsigned width,uint32_t value) {
+    if (address == AKLE_INFO && width == 4) {
+        for (unsigned side=0; side<2; side++) {
+            if (first_store[side]) {
+                unsigned voices=0;
+                for (unsigned n=0; n<12; n++)
+                    voices += !!gba.mem.wram1[info_offset+80+64*n];
+                fprintf(stdout,"S,%u,%u,%u,%llu,%llu,%u,%x\n",side,lowest[side],highest[side],
+                        (unsigned long long)first_store[side],(unsigned long long)last_store[side],voices,value);
+            }
+            first_store[side]=0;
+        }
+    }
+    unsigned offset=address-AKLE_FIFO;
+    if (offset>=2*SIDE_SIZE) return;
+    unsigned side=offset/SIDE_SIZE, pos=offset%SIDE_SIZE;
+    uint64_t now=gba.rtc.total_clocks_ticked;
+    if (!first_store[side]) {
+        first_store[side]=now;
+        lowest[side]=pos;
+        highest[side]=pos+width;
+    }
+    if (pos<lowest[side]) lowest[side]=pos;
+    if (pos+width>highest[side]) highest[side]=pos+width;
+    last_store[side]=now;
+}
+
+static void deadline_dma(uint32_t address,uint32_t dst) {
+    if (dst!=0x040000a0 && dst!=0x040000a4) return;
+    unsigned side=(dst-0x040000a0)/4;
+    unsigned pos=address-(AKLE_FIFO+SIDE_SIZE*side);
+    if (address>=AKLE_FIFO+SIDE_SIZE*side && pos%deadline_length==0)
+        fprintf(stdout,"D,%u,%u,%llu\n",side,pos,(unsigned long long)gba.rtc.total_clocks_ticked);
+}
 
 static void record_balance(unsigned frames,float psg,float pcm) {
     fprintf(stdout,"%u,M,%.8f,%.8f,%u,%u,%u\n",frames,psg,pcm,
@@ -411,6 +457,8 @@ int main(int argc, char **argv) {
         !strcmp(profile,"a2ce") || !strcmp(profile,"bmxe") || !strcmp(profile,"be8j") || !strcmp(profile,"asoj"));
     if (profile && strcmp(profile,"agxe")==0) {info_offset=0x1650; track_offset=0x890;}
     if (profile && strcmp(profile,"baee")==0) {info_offset=0x2000; track_offset=0x10;}
+    if (argc==3 && sscanf(argv[2],"deadline-%u",&deadline_length)==1 &&
+        (deadline_length<96 || deadline_length>704)) return 1;
     trace_modulation=argc==3 && strcmp(argv[2],"modulation")==0;
     if (argc==3 && sscanf(argv[2],"modulation-%d",&forced_target)==1) {
         if (forced_target<0 || forced_target>2) return 1;
