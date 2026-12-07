@@ -25,6 +25,12 @@ export const factorySongs={
   'bank-switch-groove.json':JSON.stringify({version:1,ppq:24,bpm:112,
     patterns:{downbeat:grooveBar([12,30],[12]),pickup:grooveBar([6,24],[18,36])},
     order:[{label:'groove'},{call:'downbeat'},{call:'pickup'},{jump:'groove'}]},null,2),
+  'last-beat-rest.json':JSON.stringify({version:1,ppq:24,bpm:120,patterns:{
+    verse:{endTick:192,tempos:[{tick:96,bpm:90}],tracks:[
+      {channel:0,bank:1,program:0,notes:[36,43,39,36].map((note,i)=>({tick:i*48,note,duration:i===3?24:40}))},
+      {channel:1,bank:7,program:0,notes:[0,36,72,96,132,156].map(tick=>({tick,note:60,duration:6}))}
+    ]}
+  },order:[{label:'start'},{call:'verse'},{jump:'start'}]},null,2),
   [bassSong]:JSON.stringify({version:1,ppq:24,bpm:112,tracks:[{channel:0,bank:1,program:0,
     changes:[{tick:0,control:'pan',value:40}],notes:[36,36,43,39,36,43,41,36].map((note,i)=>(
       {tick:i*48,duration:46,note,velocity:110}))}]},null,2),

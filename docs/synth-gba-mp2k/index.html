@@ -51,7 +51,7 @@
 <textarea id="preset-js" readonly hidden aria-label="Preset JavaScript to copy" rows="5"></textarea></section>
 <section id="sequencer-panel" hidden><label>Song <select id="score-select"></select></label>
 <details id="score-voices" hidden><summary>Song voices</summary><div id="score-programs"></div><small>Voice Group assignments are shared by songs in this cassette.</small></details>
-<div class="transport"><button id="score-play">Play</button><button id="score-pause" disabled>Pause</button><button id="score-stop" disabled>Stop</button><output id="score-position">Idle</output></div>
+<div class="transport"><button id="score-play">Play</button><button id="score-pause" disabled>Pause</button><button id="score-stop" disabled>Stop</button><label>Song BPM <input id="arr-bpm" type="number" min="1" max="1000" step="any"></label><output id="score-position">Idle</output></div>
 <label>Effect song <select id="score-effect"><option value="">None</option></select></label> <button id="score-trigger" disabled>Trigger</button>
 <table><thead><tr><th>Track</th><th>Bank / Program</th><th>Volume</th><th>Pan</th><th>Sounding notes</th></tr></thead><tbody id="score-tracks"></tbody></table>
 <fieldset id="arr-fields"><legend>Arrangement</legend>
@@ -63,7 +63,15 @@
 <label>Repeat <input id="arr-repeat" type="number" min="1" step="1" value="1"></label> <button id="arr-count">Set repeat</button>
 <div><label>Loop from <select id="arr-from"></select></label> <label>through <select id="arr-to"></select></label>
 <button id="arr-loop">Set loop</button> <button id="arr-clear">Clear loop</button></div>
-</div></fieldset>
+</div>
+<details><summary>Timing</summary><fieldset id="arr-timing"><legend id="arr-timing-name">Song timing</legend>
+<label>End tick <input id="arr-end" type="number" min="0" step="1" placeholder="Auto"></label>
+<button id="arr-set-end" type="button">Set length</button>
+<div><label>Tempo change <select id="arr-tempo"></select></label>
+<label>Tick <input id="arr-tempo-tick" type="number" min="0" step="1"></label>
+<label>BPM <input id="arr-tempo-bpm" type="number" min="1" max="1000" step="any"></label>
+<button id="arr-set-tempo" type="button">Add</button> <button id="arr-del-tempo" type="button">Delete</button></div>
+</fieldset></details></fieldset>
 <form id="score-events"><fieldset id="event-fields"><legend>Track events</legend>
 <label id="event-pattern-label">Pattern <select id="event-pattern"></select></label>
 <label>Track <select id="event-track"></select></label> <button id="event-add-track" type="button">+ Track</button>

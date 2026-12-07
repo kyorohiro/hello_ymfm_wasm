@@ -1262,6 +1262,10 @@ SkyEmu 上の元ドライバーには1音を3更新保持して解放する自�
 
 Files の `songs/first-duet.json` を選び、Sequencer の Play を押すと、CH1 の Reed と CH2 の Square 2 が演奏されます。途中でテンポが 108 から 84 BPM に変わります。再生位置の単位は音源の更新回数です。各トラックにはバンク番号、プログラム番号、音源に適用済みの Volume・Pan、実際に発音枠を得た MIDI キーを表示します。画面の Play と Code の playSong は同じ AudioWorklet の状態を約 20 Hz で表示します。
 
+Sequencer の **Song BPM** で曲頭のテンポを指定します。**Arrangement → Timing** の **End tick** を空欄で **Set length** すると長さは自動になります。数値を指定すると、最後の音符の後に休符を置けます。テンポ変更は曲内（パターン曲では選択パターン内）の tick と BPM を指定して **Add**。一覧で選んで **Update** または **Delete** できます。編集結果は次の再生で使われます。
+
+**last-beat-rest.json** はベースとドラムの2小節ループです。四分音符は24 ticks。最初の120 BPMから tick 96 で90 BPMに落ち、最後のベース音を tick 168 で離します。tick 192 までの1拍は新しい音符を鳴らさず、ループの先頭で120 BPMに戻ります。既存のカセットには Files の **+ Song** から追加できます。
+
 初期カセットの Song で **bank-switch-groove.json** を選び、Play を押します。CH1 は音色番号 0 のまま、bank 1 で C2・G2 のベースを弾き、各音を伸ばしている間に bank 7 でキックを鳴らします。2小節目はベースを同じにしてキックの位置を変え、先頭に戻ります。再生中に **MP2K → PCM** を開くと、別々の発音枠に同じ CH1 の `demo-bass.wav` と `demo-kick.wav` が並びます。使用するのは同梱の自作 WAV です。既存カセットの曲目は維持され、既存のカセットには Files の `+ Song` からこの作例を追加できます。
 
 Sequencer の **Song voices** には、選んだ曲の Bank・Program と、カセット内で割り当てられている音色が表示されます。未割り当ての曲を選ぶと一覧が開きます。行を押して Voice Group を開き、Preset を選んで **Store current voice** を押します。Sequencer に戻ると同じ曲をそのまま試せます。同じ Bank・Program を使う他の曲にもこの割り当てが反映されます。

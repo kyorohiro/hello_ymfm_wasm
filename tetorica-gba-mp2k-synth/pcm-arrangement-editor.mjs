@@ -24,12 +24,68 @@ export function setupArrangementEditor(commit,showError) {
     el('up').disabled=!call || !song.order[i-1]?.call;
     el('down').disabled=!call || !song.order[i+1]?.call;
   }
+  const phrase=data=>data.order ? data.patterns[pattern.value] : data;
+  function tempoFields() {
+    const entry=phrase(song)?.tempos?.[el('tempo').value];
+    el('tempo-tick').value=entry?.tick ?? 0;
+    el('tempo-bpm').value=entry?.bpm ?? song.bpm ?? 120;
+    el('set-tempo').textContent=entry?'Update':'Add';
+    el('del-tempo').disabled=!entry;
+  }
+  function loadTiming(selected='') {
+    const part=phrase(song);
+    el('timing').disabled=!part;
+    el('timing-name').textContent=song.order?'Pattern timing · '+pattern.value:'Song timing';
+    el('end').value=part?.endTick ?? '';
+    const rows=(part?.tempos ?? []).map(({tick,bpm},i)=>[i,tick+' · '+bpm+' BPM']);
+    options(el('tempo'),[['','New change…'],...rows],selected);
+    tempoFields();
+  }
+  function editTiming(action) {
+    const draft=structuredClone(song),part=phrase(draft);
+    let selected=el('tempo').value;
+    if (action==='bpm') draft.bpm=el('bpm').valueAsNumber;
+    else if (action==='set-end') {
+      if (el('end').validity.badInput) throw Error('Enter a whole end tick or leave it blank for Auto.');
+      if (el('end').value==='') delete part.endTick;
+      else part.endTick=el('end').valueAsNumber;
+    } else {
+      const tempos=part.tempos ??= [];
+      if (action==='del-tempo') {tempos.splice(Number(selected),1);selected='';}
+      else {
+        const entry={tick:el('tempo-tick').valueAsNumber,bpm:el('tempo-bpm').valueAsNumber};
+        if (tempos.some((e,i)=>String(i)!==selected && e.tick===entry.tick))
+          throw Error('A tempo change already exists at this tick.');
+        if (selected==='') tempos.push(entry);
+        else tempos[Number(selected)]=entry;
+        tempos.sort((a,b)=>a.tick-b.tick);
+        selected=tempos.indexOf(entry);
+      }
+    }
+    commit(draft,pattern.value);
+    song=draft;
+    loadTiming(selected);
+  }
+  for (const action of ['bpm','set-end','set-tempo','del-tempo']) {
+    const apply=()=>{try {editTiming(action);} catch(error) {
+      if (action==='bpm') el('bpm').value=song.bpm ?? 120;
+      showError(error.message);
+    }};
+    if (action==='bpm') el(action).onchange=apply;
+    else el(action).onclick=apply;
+  }
+  el('tempo').onchange=tempoFields;
+  pattern.onchange=()=>loadTiming();
   function load(data,preferred=pattern.value,index=order.selectedIndex) {
     song=data;
     el('fields').disabled=!song;
     el('order-controls').hidden=!song?.order;
-    if (!song?.order) return;
+    el('bpm').disabled=!song;
+    el('bpm').value=song ? song.bpm ?? 120 : '';
+    if (!song) return;
+    if (!song.order) {loadTiming();return;}
     options(pattern,Object.keys(song.patterns).map(name=>[name,name]),preferred);
+    loadTiming();
     el('add').disabled=!pattern.options.length;
     const calls=[];
     const steps=song.order.map((step,i)=>{

@@ -536,6 +536,49 @@ async function main() {
       console.log('Compiled Reed and Square 2 phrase plays after malformed batches are rejected with event locations.');
     }
     if (process.argv.includes('--compiled-score')) {await checkCompiledScore();return;}
+    if (process.argv.includes('--song-timing')) {
+      const song='last-beat-rest.json',bpm=page.locator('#arr-bpm'),end=page.locator('#arr-end');
+      const tempo=page.locator('#arr-tempo'),at=page.locator('#arr-tempo-tick'),rate=page.locator('#arr-tempo-bpm');
+      const score=async()=>JSON.parse(await page.locator('#score-json').inputValue());
+      await page.locator('#song-files button').filter({hasText:song}).click();
+      await page.getByText('Timing',{exact:true}).click();
+      await bpm.fill('128');await bpm.press('Tab');
+      await end.fill('');await page.locator('#arr-set-end').click();
+      assert.equal((await score()).patterns.verse.endTick,undefined);
+      await end.fill('192');await page.locator('#arr-set-end').click();
+      await tempo.selectOption('0');await page.locator('#arr-del-tempo').click();
+      assert.deepEqual((await score()).patterns.verse.tempos,[]);
+      await at.fill('72');await rate.fill('100');await page.locator('#arr-set-tempo').click();
+      await at.fill('96');await rate.fill('90');await page.locator('#arr-set-tempo').click();
+      const edited=await score();
+      assert.equal(edited.bpm,128);assert.equal(edited.patterns.verse.endTick,192);
+      assert.deepEqual(edited.patterns.verse.tempos,[{tick:96,bpm:90}]);
+      if (await page.locator('#file-save').isEnabled()) await page.locator('#file-save').click();
+      await page.getByLabel('Menu',{exact:true}).click();
+      const downloading=page.waitForEvent('download');await page.locator('#export-cassette').click();
+      const bytes=await fs.readFile(await (await downloading).path());
+      await page.getByLabel('Menu',{exact:true}).click();await page.locator('#new-cassette').click();
+      await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='New cassette.');
+      await page.locator('#cassette-file').setInputFiles({name:'timing.zip',mimeType:'application/zip',buffer:bytes});
+      await page.waitForFunction(name=>document.querySelector('#score-select').value===name,song);
+      assert.deepEqual(await score(),edited);
+      const lastFrame=await page.evaluate(async song=>{
+        const {compileSong}=await import('./pcm-song.mjs');
+        return compileSong(song).endFrame;
+      },edited);
+      await page.locator('#score-play').click();
+      await page.waitForFunction(()=>document.querySelector('#score-position').textContent.includes('128 BPM'));
+      await page.waitForFunction(()=>document.querySelector('#score-position').textContent.includes('90 BPM'));
+      await page.waitForFunction(()=>document.querySelector('#score-position').textContent.includes('90 BPM') &&
+        [...document.querySelectorAll('#score-tracks tr')].every(row=>row.lastChild.textContent==='—'));
+      await page.waitForFunction(end=>{
+        const pos=document.querySelector('#score-position').textContent;
+        return pos.includes('128 BPM') && Number(pos.match(/· (\d+) \/ ∞/)?.[1])>=end;
+      },lastFrame);
+      await page.locator('#score-stop').click();
+      assert.deepEqual(errors,[]);
+      console.log('Tempo editing, final rest, cassette restore and loop restart passed.');return;
+    }
     async function checkSongFiles() {
       await page.locator('#song-files button').filter({hasText:'first-duet.json'}).click();
       assert.ok(await page.locator('#sequencer-panel').isVisible());
