@@ -5,7 +5,7 @@ import {factorySongs,bassSong,hitSong,parseScore,validSongName} from './pcm-song
 import {setupArrangementEditor} from './pcm-arrangement-editor.mjs';
 import {setupEventEditor} from './pcm-event-editor.mjs';
 
-export function setupSequencer(files,play,pause,stop,trigger,programLabel) {
+export function setupSequencer(files,play,pause,stop,trigger,programLabel,editProgram) {
   const el=id=>document.getElementById(id);
   const select=el('score-select'),editor=el('score-json'),message=el('score-message');
   const effects=el('score-effect'),triggerButton=el('score-trigger');
@@ -23,15 +23,46 @@ export function setupSequencer(files,play,pause,stop,trigger,programLabel) {
     message.textContent='Applied';
     return data;
   }
+  let currentPrograms=[],programSong;
+  function songPrograms(song) {
+    const used=new Map();
+    for (const {bank,program} of compileSong(song).events) {
+      if (program!==undefined) used.set(bank+'/'+program,{bank,program});
+    }
+    return [...used.values()];
+  }
+  function voiceText({bank,program}) {
+    return 'Bank '+bank+' · Program '+program+' — '+(programLabel(bank,program) ?? 'Unassigned');
+  }
+  function refreshPrograms() {
+    const panel=el('score-voices');
+    panel.hidden=!currentPrograms.length;
+    el('score-programs').replaceChildren(...currentPrograms.map(voice=>{
+      const button=document.createElement('button');
+      button.textContent=voiceText(voice);
+      button.onclick=()=>editProgram(voice.bank,voice.program);
+      return button;
+    }));
+  }
+  function loadPrograms(song) {
+    const previous=currentPrograms;
+    currentPrograms=song?songPrograms(song):[];
+    const missing=voices=>voices.some(({bank,program})=>!programLabel(bank,program));
+    if (programSong!==select.value || !previous.length || (!missing(previous) && missing(currentPrograms)))
+      el('score-voices').open=missing(currentPrograms);
+    programSong=select.value;
+    refreshPrograms();
+  }
   function applyEdit(song) {
     const text=JSON.stringify(song,null,2);
     applyText(text);
     editor.value=text;
+    loadPrograms(song);
   }
   const showError=error=>message.textContent=error;
   const loadEvents=setupEventEditor(song=>{applyEdit(song);loadArrangement(song);},showError);
   const loadArrangement=setupArrangementEditor((song,pattern)=>{applyEdit(song);loadEvents(song,pattern);},showError);
-  function loadEditors(song) {loadEvents(song);loadArrangement(song);}
+  function loadEditors(song) {loadEvents(song);loadArrangement(song);loadPrograms(song);}
   function readSong(path) {
     const name=path.replace(/^\/songs\//,'');
     if (!validSongName(name) || files.songText(name)===undefined) throw Error('Unknown song '+path);
@@ -57,7 +88,7 @@ export function setupSequencer(files,play,pause,stop,trigger,programLabel) {
     }
   }
   function refresh(reset=true) {
-    if (reset) buffers.clear();
+    if (reset) {buffers.clear();programSong=undefined;}
     const previousEffect=effects.value;
     effects.replaceChildren(new Option('None',''));
     select.replaceChildren();
@@ -98,17 +129,13 @@ export function setupSequencer(files,play,pause,stop,trigger,programLabel) {
     if (!filename.value || filename.value===suggested) filename.value=name;
     suggested=name;
     filename.setCustomValidity('');
-    const used=new Map();
-    if (source) for (const {bank,program} of compileSong(JSON.parse(factorySongs[source])).events) {
-      if (program===undefined) continue;
-      const key=bank+'/'+program;
-      if (used.has(key)) continue;
+    const voices=source?songPrograms(JSON.parse(factorySongs[source])):[];
+    el('song-programs').replaceChildren(...voices.map(voice=>{
       const row=document.createElement('li');
-      row.textContent='Bank '+bank+' · Program '+program+' — '+(programLabel(bank,program) ?? 'Unassigned');
-      used.set(key,row);
-    }
-    el('song-programs').replaceChildren(...used.values());
-    el('song-programs').hidden=!used.size;
+      row.textContent=voiceText(voice);
+      return row;
+    }));
+    el('song-programs').hidden=!voices.length;
   }
   template.onchange=chooseTemplate;
   filename.oninput=()=>filename.setCustomValidity('');
@@ -156,5 +183,5 @@ export function setupSequencer(files,play,pause,stop,trigger,programLabel) {
       return row;
     }));
   }
-  return {readSong,name:song=>names.get(song),refresh,transport,restore(name){buffers.delete(name);open(name);}};
+  return {readSong,name:song=>names.get(song),refresh,refreshPrograms,transport,restore(name){buffers.delete(name);open(name);}};
 }

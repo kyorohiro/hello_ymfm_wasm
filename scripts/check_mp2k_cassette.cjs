@@ -546,12 +546,12 @@ async function main() {
         document.querySelector('#score-tracks').textContent.includes('48'));
       await page.locator('#score-pause').click();
       await page.waitForFunction(()=>document.querySelector('#score-pause').textContent==='Resume');
-      await page.locator('#sequencer-panel summary').click();
+      await page.getByText('Edit song JSON',{exact:true}).click();
       const revised=JSON.parse(await page.locator('#score-json').inputValue());
       revised.tempos[0].bpm=96;
       await page.locator('#score-json').fill(JSON.stringify(revised));
       await page.locator('#score-apply').click();
-      await page.locator('#sequencer-panel summary').click();
+      await page.getByText('Edit song JSON',{exact:true}).click();
       await page.locator('#score-pause').click();
       await page.waitForFunction(()=>document.querySelector('#score-position').textContent.includes('84 BPM'));
       await page.locator('#score-stop').click();
@@ -586,7 +586,7 @@ async function main() {
       await page.locator('#event-second').fill('17');
       await page.locator('#event-apply').click();
       assert.deepEqual((await score()).tracks[1].changes,[{tick:0,control:'pitchLfo',value:{speed:4,depth:17}}]);
-      await page.locator('#sequencer-panel summary').click();
+      await page.getByText('Edit song JSON',{exact:true}).click();
       const edited=JSON.parse(await page.locator('#score-json').inputValue());
       edited.bpm=99;
       await page.locator('#score-json').fill(JSON.stringify(edited));
@@ -663,7 +663,7 @@ async function main() {
     async function checkTransportParity() {
       await page.locator('#song-files button').filter({hasText:'first-duet.json'}).click();
       const editor=page.locator('#score-json');
-      if (!await editor.isVisible()) await page.locator('#sequencer-panel summary').click();
+      if (!await editor.isVisible()) await page.getByText('Edit song JSON',{exact:true}).click();
       const changes=[
         {tick:0,control:'volume',value:96},{tick:0,control:'pan',value:20},
         {tick:48,control:'volume',value:73},{tick:48,control:'pan',value:114},
@@ -720,7 +720,7 @@ async function main() {
       await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='New cassette.');
       await page.locator('#song-files button').first().click();
       const editor=page.locator('#score-json');
-      if (!await editor.isVisible()) await page.locator('#sequencer-panel summary').click();
+      if (!await editor.isVisible()) await page.getByText('Edit song JSON',{exact:true}).click();
       await editor.fill(JSON.stringify({version:1,bpm:120,tracks:[{channel:0,program:0,
         notes:[{tick:0,duration:960,note:'C3'}]}]}));
       await page.locator('#score-apply').click();
@@ -762,7 +762,7 @@ async function main() {
       await page.locator('#auto-apply').check();
       await page.locator('#song-files button').first().click();
       const editor=page.locator('#score-json');
-      if (!await editor.isVisible()) await page.locator('#sequencer-panel summary').click();
+      if (!await editor.isVisible()) await page.getByText('Edit song JSON',{exact:true}).click();
       const song={version:1,patterns:{hit:{tracks:[{channel:0,bank:1,program:5,
         changes:[{tick:0,control:'pan',value:28}],notes:[{tick:0,duration:4,note:'C3'}]}],endTick:10}},
         order:[{call:'hit',repeat:2}]};
@@ -831,7 +831,7 @@ async function main() {
         const {loadPlaygroundCassette,createPlaygroundCassetteZip}=await import('../playground/playground_cassette.js');
         const {metadata,files}=await loadPlaygroundCassette(Uint8Array.from(bytes));
         files.delete('songs/bank-switch-groove.json');
-        metadata.mp2k.programs['1/0']={path:'demo-metal-tick.wav'};
+        metadata.mp2k.programs['1/0']={path:'demo-loop-bass.wav'};
         delete metadata.mp2k.programs['7/0'];
         const entries=[...files].filter(([path])=>path!=='metadata.json').map(([path,data])=>({path,type:'binary',data}));
         return [...createPlaygroundCassetteZip(entries,{metadata})];
@@ -841,7 +841,7 @@ async function main() {
       const groove='bank-switch-groove.json';
       await add.click();await source.selectOption(groove);
       assert.equal(await name.inputValue(),groove);
-      const expected=['Bank 1 · Program 0 — demo-metal-tick.wav','Bank 7 · Program 0 — Unassigned'];
+      const expected=['Bank 1 · Program 0 — demo-loop-bass.wav','Bank 7 · Program 0 — Unassigned'];
       assert.deepEqual(await page.locator('#song-programs li').allTextContents(),expected);
       await name.fill('song-1.json');await submit.click();
       assert.ok(await page.locator('#song-dialog').isVisible());
@@ -855,6 +855,20 @@ async function main() {
       await page.keyboard.press('Escape');
       await page.reload();
       await page.waitForFunction(()=>document.querySelector('#score-select').value==='bank-switch-groove.json');
+      await page.locator('#mp2k-tabs [data-panel=sequencer]').click();
+      const rows=page.locator('#score-programs button');
+      assert.deepEqual(await rows.allTextContents(),expected);
+      await rows.nth(1).click();
+      await page.locator('#synth-preset').selectOption('demo-metal-tick.wav');
+      assert.equal(await page.locator('#group-bank').inputValue(),'7');
+      await page.locator('#store-program').click();
+      await page.locator('#mp2k-tabs [data-panel=sequencer]').click();
+      assert.equal(await page.locator('#score-select').inputValue(),groove);
+      assert.match(await rows.nth(1).textContent(),/demo-metal-tick/);
+      await page.locator('#score-play').click();
+      for (const name of ['demo-loop-bass.wav','demo-metal-tick.wav'])
+        await page.waitForFunction(name=>[...document.querySelectorAll('#voices .voice.active b')].some(b=>b.textContent.includes(name)),name);
+      await page.locator('#score-stop').click();
       assert.deepEqual(errors,[]);
       console.log('Blank song and factory groove copy, custom/missing programs, collision, cancel and reload passed.');
     }

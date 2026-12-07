@@ -51,6 +51,7 @@ function useProgram(track,bank,program) {
   if (track===trackIndex()) inspectTrack();
   else showTrack();
 }
+let editingSongProgram=false;
 function storeProgram(track,bank,program) {
   if (!Number.isInteger(track) || track<0 || track>=16) throw RangeError('Expected CH1–CH16');
   const key=programKey(bank,program);
@@ -59,6 +60,7 @@ function storeProgram(track,bank,program) {
   delete descriptor.program;
   assignmentSample(descriptor);
   programs[key]=descriptor;
+  sequencer.refreshPrograms();
   showProgramChoices();
   for (let i=0;i<assignments.length;i++)
     if (i===track || (assignments[i]?.bank===bank && assignments[i]?.program===program))
@@ -200,6 +202,7 @@ for (const [id,action] of [['use-program',useProgram],['store-program',storeProg
   el(id).onclick=()=>{
     try {
       action(trackIndex(),el('group-bank').valueAsNumber,el('group-program').valueAsNumber);
+      if (action===storeProgram) editingSongProgram=false;
       el('group-status').textContent='';
     } catch(error) {el('group-status').textContent=error.message;}
   };
@@ -461,8 +464,10 @@ function showTrack() {
 }
 function inspectTrack() {
   const track=trackIndex(),path=assignments[track]?.path ?? '';
-  el('group-bank').value=assignments[track]?.bank ?? 0;
-  el('group-program').value=assignments[track]?.program ?? 0;
+  if (!editingSongProgram) {
+    el('group-bank').value=assignments[track]?.bank ?? 0;
+    el('group-program').value=assignments[track]?.program ?? 0;
+  }
   showProgramChoices();
   el('group-status').textContent='';
   showLfoState(0,0);
@@ -471,7 +476,7 @@ function inspectTrack() {
   files.showEditTarget();
   showTrack();
 }
-function chooseTrack(track) {selectedTrack=track;inspectTrack();}
+function chooseTrack(track) {editingSongProgram=false;selectedTrack=track;inspectTrack();}
 const apuRows=['Square 1','Square 2','Wave','Noise'].map(name=>{
   const row=el('apu-voices').tBodies[0].insertRow();
   row.insertCell().textContent=name;
@@ -927,7 +932,18 @@ let activeSong,lastSong;
 const sequencer=setupSequencer(files,async song=>client(await startAudio()).playSong(song),
   ()=>activeSong?.send(activeSong.paused?'resume':'pause'),()=>{activeSong?.stop();consoleChip?.stopEffect();},
   async song=>(await window.useSoundChip('mp2k')).playEffect(song),
-  (bank,program)=>{const voice=programs[programKey(bank,program)];return voice && programLabel(voice);});
+  (bank,program)=>{const voice=programs[programKey(bank,program)];return voice && programLabel(voice);},
+  (bank,program)=>{
+    editingSongProgram=true;
+    el('mp2k-tabs').querySelector('[data-panel=group]').click();
+    el('group-bank').value=bank;
+    el('group-program').value=program;
+    showProgramChoices();
+    el('group-status').textContent='Choose a preset, then store the current voice for songs using this program.';
+  });
+el('mp2k-tabs').addEventListener('click',event=>{
+  if (event.target.closest('[data-panel=sequencer]')) editingSongProgram=false;
+},true);
 function displayTransport(state) {
   el('song-transport').hidden=!lastSong;
   el('stop').disabled=!session && !activeSong;
@@ -1349,6 +1365,7 @@ async function setupCassette() {
     audio=null; mixGain=null; apuGain=null; masterGain=null; audioNode=null; ready=null; consoleChip=null;
     selectedTrack=project.selectedTrack ?? -1;followedTrack=project.followedTrack ?? 0;
     performanceMods.fill(0);pitchTrack=undefined;
+    editingSongProgram=false;
     programs=structuredClone(project.programs ?? factoryPrograms());
     assignments.fill(null);
     groupKeys.fill(60);
