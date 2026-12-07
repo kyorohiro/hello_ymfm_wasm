@@ -1334,7 +1334,7 @@ Code で `const mp2k = await useSoundChip("mp2k")` を取得し、`const score =
 
 Sequencer で曲を選び、メニューの **Export → Native score + voices…** を押すと、選択曲とその曲が参照する bank の音色が1つの ZIP に入ります。Code からは `mp2k.compileNativeBundle(song)` で同じファイル名とバイト列の組を取得できます。
 
-- `score.bin` は `compileNativeScore` と同じイベント列です。
+- 有限曲の `score.bin` は `compileNativeScore` と同じイベント列です。ループ曲の ZIP はイントロと1周分のイベント、対応する周回時刻を含みます。
 - `voice-group.json` には更新長、初期テンポ、終了フレームとプログラム番号ごとの設定が入ります。PCM は固定／音程追従、基準音程、レート（1/1024 Hz）、ループ開始位置と ADSR、PSG は各音色の ADSR と固有の設定（Square のデューティ、Square 1 のスイープ、Wave の32個の4ビット値、Noise の7／15ビット幅）を記録します。
 - `file` が指す .pcm ファイルは符号付き8ビットのモノラル波形です。再生区間の直後の補間用1バイトを含みます。ループなしでは `loopStart` が `null` になります。
 
@@ -1351,6 +1351,10 @@ Native・WASM では JSON の番号で各プログラムを登録し、PCM バ�
 #### BGM と効果音を一緒に書き出す
 
 Sequencer の Song で BGM、Effect song で効果音を選びます。Play で BGM を開始し、Trigger を押すと効果音を重ねられます。連打すると効果音が先頭に戻ります。メニューの **Export → Native score + voices…** で、同じ選択を ZIP に保存します。Effect song が None の場合は従来の1曲 ZIP になります。Code では `mp2k.compileNativeBundle(bgm, effect)` が同じ2曲分のファイルを返します。
+
+**ループ BGM** は Sequencer のパターン順でイントロの後にラベルを置き、サビの後からそのラベルへジャンプさせます。通常どおり **Native score + voices…** で書き出してください。対応プレイヤーは各曲の `voice-group.json` 内の `loop` を読み、音源の残響と発音状態を保ったまま繰り返します。以前のプレイヤーでは最初の1周までが鳴ります。生のイベント列だけを返す `compileNativeScore` は従来どおり有限曲用です。
+
+BPM 117、PPQ 24、イントロ7 tick、サビ13 tick の自作曲で確認しました。更新12と31でキックを重ね、236更新（FIFO A/B 合計105,728バイト）でブラウザーと Native が一致しました。先頭59更新は同じサビを明示的に3回並べた有限曲とも一致します。テストは `scripts/check_mp2k_bundle_fifo.mjs` に含まれます。
 
 2曲版の入口は `players.json` です。BGM は slot/group 0、効果音は slot/group 1 に登録します。各プレイヤーの `manifest` は ZIP ルートからのパス、各音色表内の score と PCM ファイルはその音色表からの相対パスです。各曲が参照する Synth の bank 番号は `sourceBank` に記録されます。1プレイヤーが使える音色表は1つなので、1曲内の発音で複数 bank が必要な場合は書き出し時にエラーを表示します。ホストは同じ MP2K インスタンスに両曲を登録し、効果音を開始したい更新からそのシーケンスを進めます。
 

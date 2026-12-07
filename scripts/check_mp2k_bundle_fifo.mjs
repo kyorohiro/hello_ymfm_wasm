@@ -8,6 +8,7 @@ import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {chromium} from 'playwright';
 import {checkPsgBundle,psgProbe} from './mp2k_bundle_psg_probe.mjs';
+import {compileSong} from '../docs/synth-gba-mp2k/pcm-song.mjs';
 import {outputModes} from '../docs/synth-gba-mp2k/instrument.mjs';
 import {unzipSync} from '../docs/playground/vendor/fflate.js';
 
@@ -51,6 +52,23 @@ const server=createServer(async(req,res)=>{
     res.end(data);
   } catch {res.writeHead(404).end();}
 });
+function captureFifo(page,params) {
+  return page.evaluate(async params=>{
+    const ctx=new OfflineAudioContext(1,128,48000);
+    await ctx.audioWorklet.addModule('./worklet.mjs');
+    const node=new AudioWorkletNode(ctx,'fifo-probe',{processorOptions:{...params,messages:window.scheduled}});
+    node.connect(ctx.destination);
+    const result=new Promise((resolve,reject)=>{
+      node.onprocessorerror=()=>reject(Error('FIFO probe failed'));
+      node.port.onmessage=({data})=>{if(data.fifo)resolve(data.fifo);};
+    });
+    await ctx.startRendering();
+    const bytes=await result;
+    let binary='';
+    for(let i=0;i<bytes.length;i+=16384) binary+=String.fromCharCode(...bytes.subarray(i,i+16384));
+    return btoa(binary);
+  },params);
+}
 let browser;
 try {
   await new Promise(r=>server.listen(0,'127.0.0.1',r));
@@ -133,21 +151,7 @@ try {
           const dest=join(folder,path);
           await mkdir(dirname(dest),{recursive:true});await writeFile(dest,data);
         }
-        const captured=await page.evaluate(async params=>{
-          const ctx=new OfflineAudioContext(1,128,48000);
-          await ctx.audioWorklet.addModule('./worklet.mjs');
-          const node=new AudioWorkletNode(ctx,'fifo-probe',{processorOptions:{...params,messages:window.scheduled}});
-          node.connect(ctx.destination);
-          const result=new Promise((resolve,reject)=>{
-            node.onprocessorerror=()=>reject(Error('FIFO probe failed'));
-            node.port.onmessage=({data})=>{if(data.fifo)resolve(data.fifo);};
-          });
-          await ctx.startRendering();
-          const bytes=await result;
-          let binary='';
-          for(let i=0;i<bytes.length;i+=16384) binary+=String.fromCharCode(...bytes.subarray(i,i+16384));
-          return btoa(binary);
-        },{depth,master,voices,triggers:starts,updates,length});
+        const captured=await captureFifo(page,{depth,master,voices,triggers:starts,updates,length});
         const actual=Buffer.from(captured,'base64');
         const native=renderNative();
         assert.equal(native.length,actual.length);
@@ -196,7 +200,59 @@ try {
       }
     }
   }
+  await checkLoopBundle(page);
   await checkPsgBundle(page,join(folder,'psg-test'),player);
 } finally {
   await browser?.close();server.close();await rm(folder,{recursive:true,force:true});
+}
+
+async function checkLoopBundle(page) {
+  const length=224;
+  await page.locator('#output-rate').evaluate(select=>{select.value='224';select.dispatchEvent(new Event('change'));});
+  await page.selectOption('#score-select','bass-and-hit.json');
+  const phrase=(endTick,keys)=>({endTick,tracks:[{channel:0,bank:1,program:0,
+    notes:keys.map(([tick,duration,note])=>({tick,duration,note}))}]});
+  const song={version:1,bpm:117,ppq:24,patterns:{
+    intro:phrase(7,[[0,6,36]]),chorus:phrase(13,[[0,5,48],[8,5,43]])
+  },order:[{call:'intro'},{label:'again'},{call:'chorus'},{jump:'again'}]};
+  const flat={...song,order:[{call:'intro'},{call:'chorus',repeat:3}]};
+  const end=compileSong(flat,length).endFrame;
+  const starts=[12,31];
+  let reference;
+  // End just before the fourth pass; its first note shares the last release tick.
+  for(const [name,score] of [['finite',flat],['loop',song]]) {
+    await page.fill('#score-json',JSON.stringify(score));
+    await page.click('#score-apply');
+    await page.selectOption('#score-effect','kick-hit.json');
+    await page.evaluate(()=>{window.scheduled=[];});
+    await page.click('#score-play');await page.click('#score-trigger');await page.click('#score-trigger');
+    await page.waitForFunction(()=>window.scheduled.length===3);
+    await page.click('#score-stop');
+    const download=page.waitForEvent('download');
+    await page.click('#project-menu summary');await page.click('#export-native');
+    const files=unzipSync(await readFile(await (await download).path()));
+    const dir=join(folder,'compare-'+name);
+    for(const [path,data] of Object.entries(files)) {
+      const dest=join(dir,path);await mkdir(dirname(dest),{recursive:true});await writeFile(dest,data);
+    }
+    const settings=JSON.parse(new TextDecoder().decode(files['players.json']));
+    const manifest=JSON.parse(new TextDecoder().decode(files['bgm/voice-group.json']));
+    if(name==='loop') assert.ok(manifest.loop.remainder>0 && manifest.loop.firstRow>0);
+    const count=name==='loop'?4*end:end;
+    const params={length,updates:count,depth:settings.reverbDepth,master:settings.pcmMaster,voices:settings.pcmVoices,triggers:starts};
+    const web=Buffer.from(await captureFifo(page,params),'base64');
+    const native=execFileSync(player,[dir,'--fifo',String(count),...starts.map(String)]);
+    const difference=native.findIndex((byte,i)=>byte!==web[i]);
+    assert.equal(native.length,web.length);
+    assert.equal(difference,-1,name+' first different update '+Math.floor(difference/(2*length)));
+    const solo=execFileSync(player,[dir,'--fifo',String(count)]);
+    for(const start of starts) assert.notDeepEqual(native.subarray(start*2*length,(start+1)*2*length),
+      solo.subarray(start*2*length,(start+1)*2*length),'audible effect at '+start);
+    if(name==='finite') reference=native;
+    else {
+      assert.deepEqual(native.subarray(0,reference.length),reference);
+      assert.ok(native.subarray(-4*2*length).some(Boolean));
+      console.log('Fractional loop and two effect triggers: '+count+' updates matched; first '+end+' match three explicit passes');
+    }
+  }
 }

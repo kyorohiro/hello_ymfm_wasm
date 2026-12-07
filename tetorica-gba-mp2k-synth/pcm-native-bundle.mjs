@@ -30,7 +30,7 @@ function psgProgram(voice,invalid) {
 
 // resolveProgram returns the same resolved sample that the Synth sends to noteOn.
 function compilePlayer(song,resolveProgram,length,bank,sharedSettings) {
-  const {bytes,initialTempo,endFrame,sourceBank}=compileNativeScore(song,length,bank);
+  const {bytes,initialTempo,endFrame,sourceBank,loop}=compileNativeScore(song,length,bank,true);
   const files={'score.bin':bytes},programs=[],roots=new Map(),leaves=new Map(),pcmFiles=[];
   for (let offset=0;offset<bytes.length;offset+=12) {
     if (bytes[offset+4]!==4) continue;
@@ -103,7 +103,7 @@ function compilePlayer(song,resolveProgram,length,bank,sharedSettings) {
     }
     programs.push({program:id,type:voice.type,map,...(kit?{pitches,pan}:{})});
   }
-  const manifest={version:1,score:'score.bin',updateFrames:length,initialTempo,endFrame,programs,...sharedSettings};
+  const manifest={version:1,score:'score.bin',updateFrames:length,initialTempo,endFrame,programs,...(loop && {loop}),...sharedSettings};
   files['voice-group.json']=new TextEncoder().encode(JSON.stringify(manifest,null,2)+'\n');
   return {files,sourceBank};
 }

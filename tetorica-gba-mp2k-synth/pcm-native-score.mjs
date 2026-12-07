@@ -5,14 +5,26 @@ const controls={volume:[5,0],pan:[6,0],bend:[7,64],bendRange:[8,0],keyShift:[12,
 
 // A native tick at tempo 75 advances exactly once per driver update.
 // compileSong already resolved tempo changes and fractional phrase boundaries.
-export function compileNativeScore(song, length, sourceBank=0) {
+export function compileNativeScore(song, length, sourceBank=0,includeLoop=false) {
   const compiled=compileSong(song,length);
-  if (compiled.loop) throw Error('Native score export requires a finite arrangement');
+  if (compiled.loop && !includeLoop) throw Error('Native score export requires a finite arrangement');
   if (compiled.endFrame>0xffffffff) throw RangeError('Score exceeds the native tick range');
   const rows=[],programs=new Map(),held=new Set();
-  for (const event of compiled.events) {
+  const loop=compiled.loop;
+  const fractions=[];
+  let firstRow;
+  // All exact times contain clockHz, and every denominator is divisible by 64.
+  // Reduction keeps every serialized remainder JSON-safe even at maximum PPQ.
+  for (const [index,event] of compiled.events.entries()) {
+    if (loop && index===loop.index) {
+      firstRow=rows.length;
+      programs.clear(); // Re-select each track's first loop program on every pass.
+    }
     const {frame,track,control,value}=event;
-    const push=(kind,v,velocity=0,priority=0)=>rows.push([frame,kind,track,v,velocity,priority]);
+    const push=(kind,v,velocity=0,priority=0)=>{
+      rows.push([frame,kind,track,v,velocity,priority]);
+      if (firstRow!==undefined) fractions.push(Number(loop.times[index-loop.index]%loop.denominator/64n));
+    };
     if (control==='pitchLfo') { push(9,value.speed); push(10,value.depth); continue; }
     if (control==='pseudoEcho') { push(15,value.level,value.frames); continue; }
     if (control!==undefined) {
@@ -35,5 +47,7 @@ export function compileNativeScore(song, length, sourceBank=0) {
     view.setUint32(i*12,tick,true);
     bytes.set(fields,i*12+4);
   });
-  return {bytes,initialTempo:75,endFrame:compiled.endFrame,sourceBank:sourceBank??0};
+  const timing=fractions.length ? {firstRow,whole:Number(loop.duration/loop.denominator),
+    remainder:Number(loop.duration%loop.denominator/64n),denominator:Number(loop.denominator/64n),fractions} : undefined;
+  return {...(timing && {loop:timing}),bytes,initialTempo:75,endFrame:compiled.endFrame,sourceBank:sourceBank??0};
 }
