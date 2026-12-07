@@ -9,7 +9,16 @@ export function compileNativeScore(song, length, sourceBank=0,includeLoop=false)
   const compiled=compileSong(song,length);
   if (compiled.loop && !includeLoop) throw Error('Native score export requires a finite arrangement');
   if (compiled.endFrame>0xffffffff) throw RangeError('Score exceeds the native tick range');
-  const rows=[],programs=new Map(),held=new Set();
+  // Keep the original note records for keys that never overlap.
+  const overlapping=new Set(),counts=new Map();
+  for (const event of compiled.events) {
+    if (event.noteId===undefined) continue;
+    const key=event.track*128+event.note,count=counts.get(key)??0;
+    if (!event.off && count) overlapping.add(key);
+    counts.set(key,count+(event.off?-1:1));
+  }
+  const rows=[],programs=new Map(),tags=new Map(),available=[];
+  let nextTag=1;
   const loop=compiled.loop;
   const fractions=[];
   let firstRow;
@@ -21,8 +30,8 @@ export function compileNativeScore(song, length, sourceBank=0,includeLoop=false)
       programs.clear(); // Re-select each track's first loop program on every pass.
     }
     const {frame,track,control,value}=event;
-    const push=(kind,v,velocity=0,priority=0)=>{
-      rows.push([frame,kind,track,v,velocity,priority]);
+    const push=(kind,v,velocity=0,priority=0,tag=0)=>{
+      rows.push([frame,kind,track,v,velocity,priority,tag&255,(tag>>>8)&255,tag>>>16]);
       if (firstRow!==undefined) fractions.push(Number(loop.times[index-loop.index]%loop.denominator/64n));
     };
     if (control==='pitchLfo') { push(9,value.speed); push(10,value.depth); continue; }
@@ -34,13 +43,23 @@ export function compileNativeScore(song, length, sourceBank=0,includeLoop=false)
       continue;
     }
     const key=track*128+event.note;
-    if (event.off) { push(2,event.note); held.delete(key); continue; }
+    let tag=0;
+    if (overlapping.has(key)) {
+      if (event.off) {
+        tag=tags.get(event.noteId);
+        available.push(tag);
+        tags.delete(event.noteId);
+      } else {
+        tag=available.pop()??nextTag++;
+        if (tag>0xffffff) throw RangeError('Too many concurrent tagged notes');
+        tags.set(event.noteId,tag);
+      }
+    }
+    if (event.off) { push(tag?19:2,event.note,0,0,tag); continue; }
     sourceBank??=event.bank;
     if (event.bank!==sourceBank) throw Error('Native score export expects programs from bank '+sourceBank+' throughout each player score');
-    if (held.has(key)) throw Error('Native note-off cannot distinguish overlapping notes of the same track and key');
-    held.add(key);
     if (programs.get(track)!==event.program) { push(4,event.program); programs.set(track,event.program); }
-    push(1,event.note,event.velocity,event.priority);
+    push(tag?18:1,event.note,event.velocity,event.priority,tag);
   }
   const bytes=new Uint8Array(rows.length*12),view=new DataView(bytes.buffer);
   rows.forEach(([tick,...fields],i)=>{

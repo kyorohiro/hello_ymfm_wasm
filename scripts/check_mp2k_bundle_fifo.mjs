@@ -201,6 +201,7 @@ try {
     }
   }
   await checkLoopBundle(page);
+  await checkOverlappingKeys(page);
   await checkPsgBundle(page,join(folder,'psg-test'),player);
 } finally {
   await browser?.close();server.close();await rm(folder,{recursive:true,force:true});
@@ -254,5 +255,53 @@ async function checkLoopBundle(page) {
       assert.ok(native.subarray(-4*2*length).some(Boolean));
       console.log('Fractional loop and two effect triggers: '+count+' updates matched; first '+end+' match three explicit passes');
     }
+  }
+}
+
+async function checkOverlappingKeys(page) {
+  const length=224,updates=48;
+  await page.selectOption('#score-effect','');
+  for(const [name,voices,firstDuration,secondDuration,priority] of [
+    ['older first',2,12,20,10],['newer first',2,28,8,10],
+    ['stolen',1,12,20,10],['rejected',1,28,8,1]
+  ]) {
+    const notes=[{tick:0,duration:firstDuration,note:60,velocity:72,priority:8},
+      {tick:6,duration:secondDuration,note:60,velocity:120,priority}];
+    await page.locator('#voice-limit').evaluate((select,value)=>{
+      select.value=String(value);select.dispatchEvent(new Event('change'));
+    },voices);
+    await page.fill('#score-json',JSON.stringify({version:1,bpm:150,ppq:24,tracks:[{channel:0,program:0,notes}]}));
+    await page.click('#score-apply');
+    await page.evaluate(()=>{window.scheduled=[];});
+    await page.click('#score-play');await page.waitForFunction(()=>window.scheduled.length===1);
+    await page.click('#score-stop');
+    const download=page.waitForEvent('download');
+    await page.click('#project-menu summary');await page.click('#export-native');
+    const files=unzipSync(await readFile(await (await download).path()));
+    const dir=join(folder,'overlap');
+    await mkdir(dir,{recursive:true});
+    for(const [path,data] of Object.entries(files)) await writeFile(join(dir,path),data);
+    const settings=JSON.parse(new TextDecoder().decode(files['voice-group.json']));
+    assert.equal(settings.pcmVoices,voices);
+    const params={length,updates,voices,depth:settings.reverbDepth,master:settings.pcmMaster,triggers:[]};
+    const web=Buffer.from(await captureFifo(page,params),'base64');
+    const render=()=>execFileSync(player,[dir,'--fifo',String(updates)]);
+    const native=render();
+    assert.deepEqual(native,web);
+    // Drop the earlier key-up. After theft or a rejected attack, it must already
+    // be a no-op; with two voices it must have an audible effect.
+    const rows=[];
+    let skipped=false;
+    for(let pos=0;pos<files['score.bin'].length;pos+=12) {
+      const row=files['score.bin'].subarray(pos,pos+12);
+      if(!skipped && row[4]===19) {skipped=true;continue;}
+      rows.push(row);
+    }
+    assert.ok(skipped);
+    await writeFile(join(dir,'score.bin'),Buffer.concat(rows));
+    const control=render();
+    if(voices===1) assert.deepEqual(native,control);
+    else assert.notDeepEqual(native,control);
+    console.log('Overlapping C4 ('+name+'): '+native.length+' FIFO bytes matched');
   }
 }

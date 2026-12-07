@@ -230,3 +230,14 @@ assert.deepEqual(mixed.slice(14),solo.slice(14));
 assert.ok(mixed[24].some(x=>x!==0));
 assert.notDeepEqual(mixed[24].subarray(0,224),mixed[24].subarray(224));
 console.log('Two-player ZIP matched direct SDK calls and resumed the exact bass-only FIFO after the effect.');
+
+// With spare physical slots the same two notes on separate tracks are an
+// independent oracle: their ordinary key-based releases cannot collide.
+for (const end of [12,28]) {
+  const first=note(0,end,60),second={...note(6,12,60),velocity:72};
+  const render=tracks=>compare(compileNativeBundle({...base,endTick:36,tracks},
+    bank=>pairVoices[bank===7?1:0],224,effect));
+  assert.deepEqual(render([track(0,[first,second])]),
+    render([track(0,[first]),{channel:1,program:0,notes:[second]}]));
+}
+console.log('Overlapping same-key PCM matched the separate-track control for both release orders in Native and WASM.');

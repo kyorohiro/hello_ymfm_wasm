@@ -382,14 +382,19 @@ test('release across a pattern return follows the next tempo and outlasts the la
   for (const length of [96,224,704]) assert.deepEqual(compileSong(song,length),compileSong(flat,length));
 });
 
-test('native scores preserve control values and reject unrepresentable releases',async()=>{
+test('native scores preserve control values and pair overlapping note records',async()=>{
   const {compileNativeScore}=await import('./pcm-native-score.mjs');
   const base={version:1,bpm:150,tracks:[{channel:0,changes:[{tick:0,control:'tune',value:-12}],notes:[note(256,1)]}]};
   const {bytes}=compileNativeScore(base);
   assert.deepEqual([...bytes.slice(0,9)],[0,0,0,0,13,0,52,0,0]);
   const frame=compileSong(base).events[1].frame;
   assert.equal(new DataView(bytes.buffer).getUint32(12,true),frame);
-  assert.throws(()=>compileNativeScore({...base,tracks:[track(0,[note(0,4),note(2,3)])]}),/overlapping/);
+  for (const [end,order] of [[4,[1,2]],[8,[2,1]]]) {
+    const {bytes}=compileNativeScore({...base,tracks:[track(0,[note(0,end),note(2,3)])]});
+    const pairs=[];
+    for(let i=0;i<bytes.length;i+=12) if(bytes[i+4]!==4) pairs.push([bytes[i+4],bytes[i+9]]);
+    assert.deepEqual(pairs,[[18,1],[18,2],...order.map(tag=>[19,tag])]);
+  }
   assert.throws(()=>compileNativeScore(arrange([{label:'loop'},{call:'motif'},{jump:'loop'}])),/finite/);
 });
 
