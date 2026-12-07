@@ -973,6 +973,39 @@ async function main() {
       await page.locator('#event-delete').click();await verifyChange(false);
       assert.deepEqual(JSON.parse(await page.locator('#score-json').inputValue()).tracks[0].changes,
         [{tick:24,control:'pan',value:80}]);
+      const tie=page.locator('#event-tie'),priority=page.locator('#event-priority');
+      await eventIndex.selectOption('0');
+      assert.ok(await tie.isDisabled());
+      await page.locator('#event-duration').fill('24');await priority.fill('37');
+      await page.locator('#event-velocity').fill('93');await apply.click();
+      await page.locator('#event-duplicate').click();
+      assert.equal(await tick.inputValue(),'24');
+      assert.equal(await priority.inputValue(),'37');
+      await tie.check();
+      assert.ok(await priority.isDisabled());
+      await apply.click();
+      await tie.uncheck();await apply.click();
+      assert.equal(JSON.parse(await page.locator('#score-json').inputValue()).tracks[0].notes[2].tie,undefined);
+      await tie.check();await apply.click();
+      await type.selectOption('voices');await tick.fill('24');
+      await page.locator('#event-change-voice').selectOption('2/0');await apply.click();
+      const tiedScore=JSON.parse(await page.locator('#score-json').inputValue());
+      assert.deepEqual(tiedScore.tracks[0].notes[2],{tick:24,note:'C2',duration:24,tie:true});
+      if (await page.locator('#file-save').isEnabled()) await page.locator('#file-save').click();
+      await page.getByLabel('Menu',{exact:true}).click();
+      const tiedDownload=page.waitForEvent('download');await page.locator('#export-cassette').click();
+      const tiedZip=await fs.readFile(await (await tiedDownload).path());
+      await page.getByLabel('Menu',{exact:true}).click();await page.locator('#new-cassette').click();
+      await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='New cassette.');
+      await page.locator('#cassette-file').setInputFiles({name:'ties.zip',mimeType:'application/zip',buffer:tiedZip});
+      await page.waitForFunction(()=>document.querySelector('#score-select').value==='voice-changes.json');
+      assert.deepEqual(JSON.parse(await page.locator('#score-json').inputValue()),tiedScore);
+      await page.locator('#score-play').click();
+      const bassId=await page.waitForFunction(()=>window.pcmVoices?.find(([wav,key,,vel,pri])=>
+        wav==='demo-loop-bass.wav' && key===36 && vel===93 && pri===37)?.[6]);
+      await page.waitForFunction(id=>window.pcmVoices?.some(v=>v[6]===id && v[0]==='demo-loop-bass.wav') &&
+        window.pcmVoices.some(([wav,key])=>wav==='demo-metal-tick.wav' && key===60),await bassId.jsonValue());
+      await page.locator('#score-stop').click();
       assert.deepEqual(errors,[]);
       console.log('Blank song and factory groove copy, custom/missing programs, collision, cancel and reload passed.');
     }

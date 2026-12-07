@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {trackControlLimits,trackNoteVoices} from './pcm-song.mjs';
+import {midi,trackControlLimits,trackNoteVoices} from './pcm-song.mjs';
 
 const limits={...trackControlLimits,bank:[0,127],program:[0,127],velocity:[0,127],priority:[0,255]};
 const pairs={pitchLfo:['speed','depth',127],pseudoEcho:['level','frames',255]};
@@ -46,6 +46,18 @@ export function setupEventEditor(commit,showError,voiceText,programKeys) {
     if (!voices.has(selected)) voices.set(selected,trackNoteVoices(selected,song,phrase().tempos));
     output.textContent=voiceText(voices.get(selected)[Number(index.value)]);
   }
+  function updateTie() {
+    const tie=el('tie'),at=el('tick').valueAsNumber;
+    const value=el('pitch').value.trim();
+    let key;
+    try {key=midi(/^\d+$/.test(value)?Number(value):value);} catch { /* Incomplete pitch input. */ }
+    const notes=track()?.notes ?? [];
+    const others=notes.filter((n,i)=>String(i)!==index.value && midi(n.note)===key);
+    const available=others.filter(n=>n.tick+n.duration===at).length===1 &&
+      !others.some(n=>n.tie && n.tick===at);
+    tie.disabled=kind.value!=='notes' || (!available && !tie.checked);
+    for (const field of ['velocity','priority']) el(field).disabled=kind.value!=='notes' || tie.checked;
+  }
   function fields() {
     refreshVoice();
     const entry=events()[index.value],note=kind.value==='notes';
@@ -61,7 +73,10 @@ export function setupEventEditor(commit,showError,voiceText,programKeys) {
     el('duration').value=entry?.duration ?? song.ppq ?? 24;
     el('pitch').value=entry?.note ?? 'C4';
     el('velocity').value=entry?.velocity ?? '';
-    el('velocity').disabled=!note || entry?.tie===true;
+    el('priority').value=entry?.priority ?? '';
+    el('tie').checked=!!entry?.tie;
+    updateTie();
+    el('duplicate').hidden=!note || !entry;
     control.value=entry?.control ?? 'volume';
     controlFields(entry?.value);
     el('apply').textContent=entry?'Update':'Add';
@@ -127,6 +142,19 @@ export function setupEventEditor(commit,showError,voiceText,programKeys) {
     try {commit(draft);song=draft;refreshInitialVoice();fields();}
     catch(error) {refreshInitialVoice();showError(error.message);}
   };
+  el('pitch').oninput=el('tick').oninput=el('tie').onchange=updateTie;
+  el('duplicate').onclick=()=>{
+    const original=events()[index.value];
+    index.value='';
+    fields();
+    el('tick').value=original.tick+original.duration;
+    el('duration').value=original.duration;
+    el('pitch').value=original.note;
+    el('velocity').value=original.velocity ?? '';
+    el('priority').value=original.priority ?? '';
+    updateTie();
+    el('pitch').focus();
+  };
   index.onchange=fields;
   control.onchange=()=>controlFields();
   function editVoiceChange(draft,target,remove) {
@@ -162,8 +190,12 @@ export function setupEventEditor(commit,showError,voiceText,programKeys) {
         const pitch=el('pitch').value.trim();
         entry.note=/^\d+$/.test(pitch)?Number(pitch):pitch;
         entry.duration=el('duration').valueAsNumber;
-        if (el('velocity').value==='') delete entry.velocity;
-        else entry.velocity=el('velocity').valueAsNumber;
+        if (el('tie').checked) entry.tie=true;
+        else delete entry.tie;
+        for (const field of ['velocity','priority']) {
+          if (entry.tie || el(field).value==='') delete entry[field];
+          else entry[field]=el(field).valueAsNumber;
+        }
       } else {
         entry.control=control.value;
         const pair=pairs[control.value],value=el('value').valueAsNumber;
