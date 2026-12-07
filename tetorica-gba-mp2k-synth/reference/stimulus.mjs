@@ -283,7 +283,11 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const alternateRate = /^f(96|132|176|264|304|352|448|528|608|672|704)-/.exec(mode);
   if (alternateRate) mode = mode.slice(alternateRate[0].length);
   const allocation=/^alloc(1[0-2]|[1-9])-(.+)$/.exec(mode);
-  if (allocation) return installAllocationSong(source,allocation[2],Number(allocation[1]));
+  if (allocation) {
+    const rom=installAllocationSong(source,allocation[2],Number(allocation[1]));
+    if (alternateRate) setTestFrameLength(new DataView(rom.buffer),Number(alternateRate[1]));
+    return rom;
+  }
   if (mode.startsWith('alloc-')) return installAllocationSong(source,mode.slice(6));
   const fixedLoop = mode === 'fixed-loop-release' || wetLoop;
   const oneShot = mode === 'oneshot-short' || mode === 'oneshot-long';
@@ -316,9 +320,7 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   const view = new DataView(rom.buffer);
   if (alternateRate) {
     if (view.getUint32(0x4ffac,true)!==0x94f800) throw Error('Unexpected sound mode');
-    // The rip retains only its active rate table entry. Supply a test frame length.
-    if (view.getUint16(0x117b5e,true)!==224) throw Error('Unexpected frame length');
-    view.setUint16(0x117b5e,Number(alternateRate[1]),true);
+    setTestFrameLength(view,Number(alternateRate[1]));
   }
   const addr = offset => 0x08000000+base+offset;
   const put = (offset, value) => view.setUint32(base+offset,value,true);
@@ -938,4 +940,10 @@ function twoPlayers(source,mode) {
   [0xe92d4010,0xe59f4018,0xe3a00000,0xe1a0e00f,0xe12fff14,0xe3a00001,
     0xe1a0e00f,0xe12fff14,0xe8bd8010,songStart].forEach((v,i)=>word(base+256+i*4,v));
   return rom;
+}
+
+function setTestFrameLength(view,length) {
+  // The rip retains only its active rate table entry. Change the private stimulus copy.
+  if (view.getUint16(0x117b5e,true)!==224) throw Error('Unexpected frame length');
+  view.setUint16(0x117b5e,length,true);
 }

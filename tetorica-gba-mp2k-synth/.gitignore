@@ -21,6 +21,7 @@
 !/reference/check-psg-bend.mjs
 !/reference/check-psg-lfo.mjs
 !/reference/check-psg-priority.mjs
+!/reference/check-rate-slots.mjs
 !/reference/check-transpose.mjs
 !/reference/check-program-switch.mjs
 !/reference/check-song-tail.mjs

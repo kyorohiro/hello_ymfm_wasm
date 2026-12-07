@@ -1189,7 +1189,8 @@ async function main() {
         };
       }));
     }
-    assert.deepEqual(await storedKeys(),[':draft::js:bass',':song:first-duet.json']);
+    const factorySongKeys=Object.keys((await import('../tetorica-gba-mp2k-synth/pcm-song-files.mjs')).factorySongs).sort().map(name=>':song:'+name);
+    assert.deepEqual(await storedKeys(),[':draft::js:bass',...factorySongKeys]);
     await page.reload();
     await page.waitForFunction(()=>!document.querySelector('#export-cassette').disabled);
     assert.equal(await autoApply.isChecked(),false);
@@ -1200,7 +1201,7 @@ async function main() {
     assert.deepEqual(await page.locator('#files-pane [data-dirty]').allTextContents(),[]);
     await editor.fill(originalScript);
     await autoApply.check();
-    assert.deepEqual(await storedKeys(),[':js:bass',':song:first-duet.json']);
+    assert.deepEqual(await storedKeys(),[':js:bass',...factorySongKeys]);
     await page.reload();
     await page.waitForFunction(()=>!document.querySelector('#export-cassette').disabled);
     assert.equal(await editor.inputValue(),originalScript);
