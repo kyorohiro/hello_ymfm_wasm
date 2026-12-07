@@ -67,7 +67,15 @@ export function compileSong(song,length=frameLength,monitor=false) {
   return compileTracks(song,length,undefined,monitor);
 }
 
-function compileTracks(song,length,timing,monitor) {
+// Resolve editor rows through the same control ordering and tie matching as playback.
+export function trackNoteVoices(track,song,tempos) {
+  const noteIds=[];
+  const {events}=compileTracks({version:1,tracks:[track],ppq:song.ppq,bpm:song.bpm,tempos},frameLength,undefined,false,noteIds);
+  const attacks=new Map(events.filter(e=>e.bank!==undefined).map(e=>[e.noteId,e]));
+  return noteIds.map(id=>attacks.get(id));
+}
+
+function compileTracks(song,length,timing,monitor,noteIds) {
   if (song?.version!==1 || !Array.isArray(song.tracks)) throw Error('Expected version 1 song with tracks');
   if (!outputModes.has(length)) throw RangeError('Unknown PCM output mode');
   const ppq=integer(song.ppq===undefined?24:song.ppq,1,65535,'ticks per quarter');
@@ -121,20 +129,22 @@ function compileTracks(song,length,timing,monitor) {
       if (event.tie) {
         if (event.velocity!==undefined || event.priority!==undefined)
           throw Error(where+' tie inherits velocity and priority from the attack');
-        continuations.push({start,stop,note,where});
+        continuations.push({start,stop,note,where,index:j});
         continue;
       }
       const velocity=event.velocity===undefined ? undefined : integer(event.velocity,0,127,where+' velocity');
       const priority=event.priority===undefined ? undefined : integer(event.priority,0,255,where+' priority');
       const noteId=nextId++;
+      if (noteIds) noteIds[j]=noteId;
       const release={tick:stop,track:channel,note,off:true,noteId};
       edges.push({tick:start,track:channel,note,velocity,priority,noteId},release);
       rememberEnd(release);
     }
-    for (const {start,stop,note,where} of continuations.sort((a,b)=>a.start-b.start)) {
+    for (const {start,stop,note,where,index} of continuations.sort((a,b)=>a.start-b.start)) {
       const key=note+':'+start;
       const release=ends.get(key);
       if (!release) throw Error(where+' tie requires exactly one matching note ending at tick '+start);
+      if (noteIds) noteIds[index]=release.noteId;
       ends.delete(key);
       release.tick=stop;
       rememberEnd(release);

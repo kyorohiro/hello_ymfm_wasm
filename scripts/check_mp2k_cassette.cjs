@@ -858,13 +858,23 @@ async function main() {
       await page.locator('#mp2k-tabs [data-panel=sequencer]').click();
       const rows=page.locator('#score-programs button');
       assert.deepEqual(await rows.allTextContents(),expected);
+      await page.locator('#event-pattern').selectOption('downbeat');
+      const eventIndex=page.locator('#event-index'),voice=page.locator('#event-voice');
+      await eventIndex.selectOption('0');
+      assert.equal(await voice.textContent(),expected[0]);
+      await eventIndex.selectOption('1');
+      assert.equal(await voice.textContent(),expected[1]);
       await rows.nth(1).click();
       await page.locator('#synth-preset').selectOption('demo-metal-tick.wav');
       assert.equal(await page.locator('#group-bank').inputValue(),'7');
       await page.locator('#store-program').click();
       await page.locator('#mp2k-tabs [data-panel=sequencer]').click();
       assert.equal(await page.locator('#score-select').inputValue(),groove);
-      assert.match(await rows.nth(1).textContent(),/demo-metal-tick/);
+      assert.equal(await voice.textContent(),'Bank 7 · Program 0 — demo-metal-tick.wav');
+      await eventIndex.selectOption('0');
+      assert.equal(await voice.textContent(),expected[0]);
+      await eventIndex.selectOption('');
+      assert.ok(await voice.isHidden());
       await page.locator('#score-play').click();
       for (const name of ['demo-loop-bass.wav','demo-metal-tick.wav'])
         await page.waitForFunction(name=>[...document.querySelectorAll('#voices .voice.active b')].some(b=>b.textContent.includes(name)),name);

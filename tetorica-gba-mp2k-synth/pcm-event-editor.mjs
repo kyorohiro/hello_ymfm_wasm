@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {trackControlLimits} from './pcm-song.mjs';
+import {trackControlLimits,trackNoteVoices} from './pcm-song.mjs';
 
 const limits={...trackControlLimits,bank:[0,127],program:[0,127],velocity:[0,127],priority:[0,255]};
 const pairs={pitchLfo:['speed','depth',127],pseudoEcho:['level','frames',255]};
 
-export function setupEventEditor(commit,showError) {
+export function setupEventEditor(commit,showError,voiceText) {
   const el=name=>document.getElementById('event-'+name);
   const pattern=el('pattern'),channel=el('track'),kind=el('kind'),index=el('index'),control=el('control');
   let song;
+  const voices=new WeakMap();
   function options(select,items,preferred) {
     select.replaceChildren(...items.map(([value,label])=>new Option(label,value)));
     if (Array.from(select.options).some(o=>o.value===String(preferred))) select.value=preferred;
@@ -25,7 +26,17 @@ export function setupEventEditor(commit,showError) {
     Object.assign(el('second'),{min,max,disabled:!pair || kind.value==='notes',value:value?.[pair?.[1]] ?? 0});
     el('second-name').textContent=pair?.[1] ?? '';
   }
+  function refreshVoice() {
+    const selected=song && kind.value==='notes' && index.value!=='' && track();
+    const output=el('voice');
+    output.hidden=!selected;
+    output.textContent='';
+    if (!selected) return;
+    if (!voices.has(selected)) voices.set(selected,trackNoteVoices(selected,song,phrase().tempos));
+    output.textContent=voiceText(voices.get(selected)[Number(index.value)]);
+  }
   function fields() {
+    refreshVoice();
     const entry=events()[index.value],note=kind.value==='notes';
     const empty=!track();
     el('data').hidden=empty;
@@ -54,7 +65,7 @@ export function setupEventEditor(commit,showError) {
   function load(data,preferred=pattern.value) {
     song=data;
     el('fields').disabled=!data;
-    if (!data) return;
+    if (!data) {refreshVoice();return;}
     el('pattern-label').hidden=!song.order;
     options(pattern,Object.keys(song.patterns ?? {}).map(key=>[key,key]),preferred);
     tracks(channel.value);
@@ -93,5 +104,5 @@ export function setupEventEditor(commit,showError) {
   }
   document.getElementById('score-events').onsubmit=event=>{event.preventDefault();edit(false);};
   el('delete').onclick=()=>edit(true);
-  return load;
+  return {load,refreshVoice};
 }

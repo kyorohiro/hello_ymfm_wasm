@@ -35,6 +35,7 @@ export function setupSequencer(files,play,pause,stop,trigger,programLabel,editPr
     return 'Bank '+bank+' · Program '+program+' — '+(programLabel(bank,program) ?? 'Unassigned');
   }
   function refreshPrograms() {
+    refreshVoice();
     const panel=el('score-voices');
     panel.hidden=!currentPrograms.length;
     el('score-programs').replaceChildren(...currentPrograms.map(voice=>{
@@ -60,7 +61,7 @@ export function setupSequencer(files,play,pause,stop,trigger,programLabel,editPr
     loadPrograms(song);
   }
   const showError=error=>message.textContent=error;
-  const loadEvents=setupEventEditor(song=>{applyEdit(song);loadArrangement(song);},showError);
+  const {load:loadEvents,refreshVoice}=setupEventEditor(song=>{applyEdit(song);loadArrangement(song);},showError,voiceText);
   const loadArrangement=setupArrangementEditor((song,pattern)=>{applyEdit(song);loadEvents(song,pattern);},showError);
   function loadEditors(song) {loadEvents(song);loadArrangement(song);loadPrograms(song);}
   function readSong(path) {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {compileSong} from './pcm-song.mjs';
+import {compileSong,trackNoteVoices} from './pcm-song.mjs';
 
 const track=(channel,notes)=>({channel,notes});
 const note=(tick,duration,pitch=60)=>({tick,duration,note:pitch});
@@ -505,4 +505,11 @@ test('BGM editor controls precede score events and stay outside the loop and eff
   assert.deepEqual(loop(files),{...loop(plain),firstRow:loop(plain).firstRow+prefix.length});
   assert.deepEqual(files['effect/score.bin'],plain['effect/score.bin']);
   assert.deepEqual(pack([trackDefaults,trackDefaults]),plain);
+});
+
+test('editor voice follows the original attack through ties and same-tick program changes',()=>{
+  const part=track(0,[{...note(4,4),tie:true},note(4,2,67),note(0,4)]);
+  part.bank=1;
+  part.changes=[{tick:4,control:'bank',value:7},{tick:4,control:'program',value:3}];
+  assert.deepEqual(trackNoteVoices(part,{}).map(({bank,program})=>[bank,program]),[[1,0],[7,3],[1,0]]);
 });
