@@ -68,7 +68,7 @@
 <label id="event-pattern-label">Pattern <select id="event-pattern"></select></label>
 <label>Track <select id="event-track"></select></label> <button id="event-add-track" type="button">+ Track</button>
 <label>Initial voice <select id="event-initial-voice"></select></label>
-<label>Type <select id="event-kind"><option value="notes">Notes</option><option value="changes">Controls</option></select></label>
+<label>Type <select id="event-kind"><option value="notes">Notes</option><option value="changes">Controls</option><option value="voices">Voice change</option></select></label>
 <label>Event <select id="event-index"></select></label>
 <output id="event-voice" aria-label="Voice at note onset" hidden></output>
 <div id="event-data">
@@ -76,6 +76,7 @@
 <span id="event-note-fields"><label>Length (ticks) <input id="event-duration" type="number" required min="1"></label>
 <label>Pitch <input id="event-pitch" required></label>
 <label>Velocity <input id="event-velocity" type="number" min="0" max="127" placeholder="Inherit"></label></span>
+<label id="event-change-label" hidden>Voice <select id="event-change-voice"></select></label>
 <span id="event-control-fields"><label>Control <select id="event-control"></select></label>
 <label><span id="event-value-name">Value</span> <input id="event-value" type="number" required></label>
 <label id="event-second-label"><span id="event-second-name"></span> <input id="event-second" type="number" required></label></span>

@@ -942,6 +942,37 @@ async function main() {
       assert.ok(await addTrack.isDisabled());
       await page.locator('#event-pattern').selectOption('Main');
       assert.equal(await channel.locator('option').count(),2);
+      await add.click();await name.fill('voice-changes');await submit.click();
+      await initial.selectOption('1/0');
+      const type=page.locator('#event-kind'),tick=page.locator('#event-tick'),apply=page.locator('#event-apply');
+      await type.selectOption('notes');
+      for (const [at,pitch,length] of [[0,'C2',96],[24,'D4',12]]) {
+        await eventIndex.selectOption('');
+        await tick.fill(String(at));await page.locator('#event-pitch').fill(pitch);
+        await page.locator('#event-duration').fill(String(length));await apply.click();
+      }
+      await type.selectOption('changes');
+      await tick.fill('24');await page.locator('#event-control').selectOption('pan');
+      await page.locator('#event-value').fill('80');await apply.click();
+      await type.selectOption('voices');await tick.fill('24');
+      await page.locator('#event-change-voice').selectOption('2/0');await apply.click();
+      async function verifyChange(kit) {
+        await type.selectOption('notes');await eventIndex.selectOption('0');
+        assert.match(await voice.textContent(),/demo-loop-bass.wav/);
+        await eventIndex.selectOption('1');
+        assert.ok((await voice.textContent()).includes(kit?'demo-metal-tick.wav':'demo-loop-bass.wav'));
+        await page.locator('#score-play').click();
+        await page.waitForFunction(kit=>window.pcmVoices?.some(([wav,key])=>wav==='demo-loop-bass.wav' && key===36) &&
+          window.pcmVoices.some(([wav,key])=>kit ? wav==='demo-metal-tick.wav' && key===60 : wav==='demo-loop-bass.wav' && key===62),kit);
+        await page.locator('#score-stop').click();
+      }
+      await verifyChange(true);
+      await type.selectOption('voices');await eventIndex.selectOption('0');
+      await tick.fill('48');await apply.click();await verifyChange(false);
+      await type.selectOption('voices');await eventIndex.selectOption('0');
+      await page.locator('#event-delete').click();await verifyChange(false);
+      assert.deepEqual(JSON.parse(await page.locator('#score-json').inputValue()).tracks[0].changes,
+        [{tick:24,control:'pan',value:80}]);
       assert.deepEqual(errors,[]);
       console.log('Blank song and factory groove copy, custom/missing programs, collision, cancel and reload passed.');
     }
