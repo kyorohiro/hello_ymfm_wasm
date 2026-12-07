@@ -67,3 +67,5 @@
 !/reference/hardware/
 !/reference/check-deadlines.mjs
 !/reference/akle-deadlines.csv
+!/reference/check-deadline-bytes.mjs
+!/reference/akle-deadline-bytes.csv

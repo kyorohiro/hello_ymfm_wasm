@@ -69,6 +69,18 @@ with tempfile.TemporaryDirectory() as tmp:
         if text.count(anchor) != 1:
             raise ValueError('SkyEmu deadline instrumentation point changed')
         text = text.replace(anchor, 'if (deadline_length) {' + event + '} ' + anchor)
+    for anchor, call in [
+        ('uint32_t data = gba_read32(gba,src_addr);', 'deadline_word(src_addr,dst,data);'),
+        ('gba->dma[i].latched_transfer = gba_read32(gba,src_addr);',
+         'deadline_word(src_addr,dst_addr,gba->dma[i].latched_transfer);'),
+    ]:
+        if text.count(anchor) != 1:
+            raise ValueError('SkyEmu DMA data instrumentation point changed')
+        text = text.replace(anchor, anchor + ' if (deadline_bytes) {' + call + '}')
+    anchor = 'if(size<28){'
+    if text.count(anchor) != 1:
+        raise ValueError('SkyEmu FIFO acceptance point changed')
+    text = text.replace(anchor, 'if (deadline_bytes) deadline_push(fifo,data,size<28); ' + anchor)
     header.write_text(text)
     subprocess.run(['cc', '-std=gnu11', '-O2', '-w', '-fwrapv', '-fno-strict-aliasing', '-I', tmp,
                     str(here / 'probe.c'), '-lm', '-o', str(out)], check=True)

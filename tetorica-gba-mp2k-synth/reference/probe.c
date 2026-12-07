@@ -4,6 +4,9 @@
 #include <stdio.h>
 
 static unsigned deadline_length;
+static int deadline_bytes;
+static void deadline_push(unsigned side,int8_t value,int accepted);
+static void deadline_word(uint32_t address,uint32_t dst,uint32_t value);
 static void deadline_store(uint32_t address,unsigned width,uint32_t value);
 static void deadline_dma(uint32_t address,uint32_t dst);
 
@@ -170,6 +173,12 @@ static void deadline_store(uint32_t address,unsigned width,uint32_t value) {
                 fprintf(stdout,"S,%u,%u,%u,%llu,%llu,%u,%x\n",side,lowest[side],highest[side],
                         (unsigned long long)first_store[side],(unsigned long long)last_store[side],voices,value);
             }
+            if (deadline_bytes && first_store[side] && value==0x68736d53) {
+                fprintf(stdout,"F,%u,%llu,",side,(unsigned long long)first_store[side]);
+                for (unsigned i=lowest[side]; i<highest[side]; i++)
+                    fprintf(stdout,"%02x",gba.mem.wram1[AKLE_FIFO-0x03000000+side*SIDE_SIZE+i]);
+                fputc('\n',stdout);
+            }
             first_store[side]=0;
         }
     }
@@ -193,6 +202,31 @@ static void deadline_dma(uint32_t address,uint32_t dst) {
     unsigned pos=address-(AKLE_FIFO+SIDE_SIZE*side);
     if (address>=AKLE_FIFO+SIDE_SIZE*side && pos%deadline_length==0)
         fprintf(stdout,"D,%u,%u,%llu\n",side,pos,(unsigned long long)gba.rtc.total_clocks_ticked);
+}
+
+static struct deadline_input {
+    uint64_t clock;
+    uint32_t offset,word;
+    unsigned left;
+} dma_input[2];
+
+static void deadline_word(uint32_t address,uint32_t dst,uint32_t value) {
+    if (dst!=0x040000a0 && dst!=0x040000a4) return;
+    unsigned side=(dst-0x040000a0)/4;
+    dma_input[side]=(struct deadline_input){gba.rtc.total_clocks_ticked,
+        address-(AKLE_FIFO+SIDE_SIZE*side),value,4};
+}
+
+static void deadline_push(unsigned side,int8_t value,int accepted) {
+    struct deadline_input *input=&dma_input[side];
+    if (!input->left || input->clock!=gba.rtc.total_clocks_ticked) return;
+    if ((uint8_t)value!=(uint8_t)input->word) abort();
+    if (accepted)
+        fprintf(stdout,"P,%u,%u,%llu,%u\n",side,input->offset,
+                (unsigned long long)input->clock,(uint8_t)value);
+    input->word >>= 8;
+    input->offset++;
+    input->left--;
 }
 
 static void record_balance(unsigned frames,float psg,float pcm) {
@@ -459,6 +493,7 @@ int main(int argc, char **argv) {
     if (profile && strcmp(profile,"baee")==0) {info_offset=0x2000; track_offset=0x10;}
     if (argc==3 && sscanf(argv[2],"deadline-%u",&deadline_length)==1 &&
         (deadline_length<96 || deadline_length>704)) return 1;
+    deadline_bytes=deadline_length && getenv("MP2K_DEADLINE_BYTES");
     trace_modulation=argc==3 && strcmp(argv[2],"modulation")==0;
     if (argc==3 && sscanf(argv[2],"modulation-%d",&forced_target)==1) {
         if (forced_target<0 || forced_target>2) return 1;

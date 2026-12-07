@@ -87,6 +87,7 @@ if (gain) args.push('gain',String(gain.master));
 const lfoProfiles={chapter:'ae7j',emerald:'bpee',aria:'a2ce',stones:'be8j',sonic:'asoj',zero:'bmxe'};
 const profile=lfoProfiles[mode?.split('-')[0]] ?? (hash===aceHash?'baee':hash===guiltyHash?'agxe':'akle');
 const env={...process.env,MP2K_REFERENCE_PROFILE:profile};
+if (deadline && mode.endsWith("-marker")) env.MP2K_DEADLINE_BYTES="1";
 const child = spawn(probe, args, {env, stdio:['pipe','inherit','inherit']});
 child.stdin.end(input);
 process.exitCode = await new Promise((resolve,reject)=>{

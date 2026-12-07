@@ -339,10 +339,10 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
   if (!Number.isInteger(rawRate) || rawRate<1 || rawRate>0xffffffff) throw Error('Invalid sample rate header');
   const alternateRate = /^f(96|132|176|264|304|352|448|528|608|672|704)-/.exec(mode);
   if (alternateRate) mode = mode.slice(alternateRate[0].length);
-  const deadline = /^deadline-(fixed|pitched)-(1[0-2]|[1-9])-(1|4|256)-(1|4)$/.exec(mode);
+  const deadline = /^deadline-(fixed|pitched)-(1[0-2]|[1-9])-(1|4|256)-(1|4)(-marker)?$/.exec(mode);
   if (deadline && hash === titleHash) {
     const initial = installAllocationSong(source, 'high', Number(deadline[2]));
-    const rom = new Uint8Array(initial.length + 16 + 256 + 1);
+    const rom = new Uint8Array(initial.length + 16 + 256 + 1 + (deadline[5] ? 32 : 0));
     rom.set(initial);
     const view = new DataView(rom.buffer);
     const sample = initial.length;
@@ -354,6 +354,26 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     view.setUint32(sample + 12, length, true);
     rom.set(wave, sample + 16);
     rom[sample + 16 + length] = rom[sample + 16];
+    if (deadline[5]) {
+      // Let all tracks run a repeating volume staircase after their final note.
+      const marker = sample + 273;
+      const steps = [19, 47, 75, 103, 127, 90, 61];
+      let cursor = marker;
+      for (const volume of steps) {
+        rom.set([0xbe, volume, 0x81], cursor);
+        cursor += 3;
+      }
+      rom[cursor] = 0xb2;
+      view.setUint32(cursor + 1, 0x08000000 + marker, true);
+      for (let track = 0; track < 3; track++) {
+        const start = source.length + 96 + track * 96;
+        const end = rom.subarray(start, start + 96).indexOf(0xb0);
+        if (end < 0 || end + 5 > 96 || rom[start + end + 1] !== 0xb1)
+          throw Error('Unknown allocation track ending');
+        rom[start + end] = 0xb2;
+        view.setUint32(start + end + 1, 0x08000000 + marker, true);
+      }
+    }
     if (alternateRate) setTestFrameLength(view, Number(alternateRate[1]));
     return rom;
   }
