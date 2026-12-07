@@ -147,7 +147,7 @@ p.setNoise(CH4,15,env);p.storeProgram(CH4,0,5);`);
     }
     console.log(name+' at '+length+': '+frames+' stereo frames matched, peak '+peak.toFixed(4));
   }
-
+  await checkClipBoundary(page,folder,player);
 }
 
 async function exportScore(page,folder,tracks) {
@@ -166,4 +166,88 @@ async function exportScore(page,folder,tracks) {
     await mkdir(dirname(dest),{recursive:true});await writeFile(dest,data);
   }
   return files;
+}
+
+// Sum three identical PCM voices so the driver's signed-byte wrap is independently
+// predictable from a one-voice control. Add both pulse channels only on the left.
+async function checkClipBoundary(page,folder,player) {
+  const length=224,updates=48;
+  await page.locator('#output-rate').evaluate(select=>{
+    select.value='224';select.dispatchEvent(new Event('change'));
+  });
+  await page.locator('#reverb-depth').evaluate(bar=>{
+    bar.value='0';bar.dispatchEvent(new Event('input'));
+  });
+  const track=(channel,program,pan,note)=>({channel,program,
+    changes:[{tick:0,control:'pan',value:pan}],notes:[{tick:0,duration:32,note,velocity:127}]});
+  const bass=track(0,6,42,36);
+  const dir=join(folder,'clip');
+  await exportScore(page,dir,[bass]);
+  const fifo=()=>execFileSync(player,[dir,'--fifo',String(updates)]);
+  const solo=fifo();
+  const tracks=[bass,{...bass,channel:1},{...bass,channel:2},track(3,1,0,64),track(4,2,0,67)];
+  const bundle=await exportScore(page,dir,tracks);
+  const settings=JSON.parse(new TextDecoder().decode(bundle['voice-group.json']));
+  assert.equal(settings.reverbDepth,0);
+  const mixed=fifo();
+  assert.equal(mixed.length,2*length*updates);
+  assert.equal(solo.length,mixed.length);
+  let wraps=0;
+  for(let i=0;i<mixed.length;i++) {
+    const sum=3*solo.readInt8(i);
+    if(sum>127 || sum< -128) wraps++;
+    assert.equal(mixed[i],sum&255,'PCM voice sum at FIFO byte '+i);
+  }
+  assert.ok(wraps>0,'exercise signed 8-bit overflow');
+  const native=execFileSync(player,[dir,'--stereo',String(updates)]);
+  const frames=Math.floor(updates*48000*280896/16777216);
+  assert.equal(native.length,frames*8);
+  // Capture the two worklet outputs separately and the unity-gain sum. Route them
+  // into discrete offline channels to preserve out-of-range float values.
+  const captured=await page.evaluate(async ({frames,settings})=>{
+    const ctx=new OfflineAudioContext(6,frames,48000);
+    await ctx.audioWorklet.addModule('./worklet.mjs');
+    const messages=[{type:'rate',length:settings.updateFrames},{type:'reverb',depth:settings.reverbDepth},
+      {type:'pcmMaster',value:settings.pcmMaster},{type:'voices',count:settings.pcmVoices},window.scheduled[0]];
+    const node=new AudioWorkletNode(ctx,'stereo-probe',{numberOfOutputs:2,outputChannelCount:[2,2],processorOptions:{messages}});
+    const merger=ctx.createChannelMerger(6),master=ctx.createGain();
+    const tap=(source,offset)=>{
+      const split=ctx.createChannelSplitter(2);
+      source.connect(split);
+      for(let ch=0;ch<2;ch++) split.connect(merger,ch,offset+ch);
+    };
+    for(let output=0;output<2;output++) {
+      const gain=ctx.createGain();
+      node.connect(gain,output);gain.connect(master);tap(gain,2*output);
+    }
+    tap(master,4);merger.connect(ctx.destination);
+    const audio=await ctx.startRendering();
+    const data=new Float32Array(frames*6);
+    for(let ch=0;ch<6;ch++) data.set(audio.getChannelData(ch),ch*frames);
+    const bytes=new Uint8Array(data.buffer);
+    let binary='';
+    for(let i=0;i<bytes.length;i+=16384) binary+=String.fromCharCode(...bytes.subarray(i,i+16384));
+    return btoa(binary);
+  },{frames,settings});
+  const bytes=Buffer.from(captured,'base64');
+  const sample=(ch,i)=>bytes.readFloatLE(4*(ch*frames+i));
+  const min=[0,0],max=[0,0],over=[0,0],under=[0,0];
+  for(let i=0;i<frames;i++) {
+    const read=Math.floor((i+1)*16777216/(48000*1254))-1;
+    for(let ch=0;ch<2;ch++) {
+      const index=Math.floor(read/length)*2*length+(1-ch)*length+read%length;
+      const pcm=sample(ch,i),psg=sample(ch+2,i),raw=sample(ch+4,i);
+      assert.equal(pcm,read<0?0:mixed.readInt8(index)/128,'FIFO held on channel '+ch+' at '+i);
+      if(ch===1) assert.equal(psg,0,'right PSG must be silent');
+      assert.ok(Math.abs(raw-(pcm+psg))<1e-6);
+      min[ch]=Math.min(min[ch],raw);max[ch]=Math.max(max[ch],raw);
+      if(raw>1) over[ch]++;
+      if(raw< -1) under[ch]++;
+      const expected=Math.max(-1,Math.min(1,raw));
+      assert.ok(Math.abs(native.readFloatLE(8*i+4*ch)-expected)<1e-6,'final channel '+ch+' at '+i);
+    }
+  }
+  assert.ok(over[0]>0 && under[0]>0,'exercise both left clip boundaries');
+  assert.ok(!over[1] && !under[1] && max[1]>0 && min[1]<0,'preserve the audible right channel');
+  console.log('Clip boundary:',{frames,wraps,min,max,over,under});
 }
