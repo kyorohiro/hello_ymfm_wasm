@@ -7,8 +7,24 @@ export const firstScore=JSON.stringify({version:1,ppq:24,bpm:108,tempos:[{tick:4
   {channel:1,program:2,notes:[{tick:24,duration:12,note:'G4'},{tick:48,duration:18,note:'E4'}]}
 ]},null,2);
 export const bassSong='bass-and-hit.json',hitSong='kick-hit.json';
+// Both sounds use program 0. A bank change affects the next attack while
+// notes already allocated to a PCM voice keep their sample.
+function grooveBar(firstHits,secondHits) {
+  const notes=[],changes=[];
+  for (const [tick,pitch,hits] of [[0,'C2',firstHits],[48,'G2',secondHits]]) {
+    changes.push({tick,control:'bank',value:1});
+    notes.push({tick,duration:44,note:pitch,velocity:105});
+    changes.push({tick:tick+hits[0],control:'bank',value:7});
+    for (const [i,offset] of hits.entries())
+      notes.push({tick:tick+offset,duration:5,note:'C4',velocity:i===0?120:88});
+  }
+  return {endTick:96,tracks:[{channel:0,bank:1,program:0,changes,notes}]};
+}
 export const factorySongs={
   [firstSong]:firstScore,
+  'bank-switch-groove.json':JSON.stringify({version:1,ppq:24,bpm:112,
+    patterns:{downbeat:grooveBar([12,30],[12]),pickup:grooveBar([6,24],[18,36])},
+    order:[{label:'groove'},{call:'downbeat'},{call:'pickup'},{jump:'groove'}]},null,2),
   [bassSong]:JSON.stringify({version:1,ppq:24,bpm:112,tracks:[{channel:0,bank:1,program:0,
     changes:[{tick:0,control:'pan',value:40}],notes:[36,36,43,39,36,43,41,36].map((note,i)=>(
       {tick:i*48,duration:46,note,velocity:110}))}]},null,2),

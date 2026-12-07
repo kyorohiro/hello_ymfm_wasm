@@ -1262,6 +1262,10 @@ SkyEmu 上の元ドライバーには1音を3更新保持して解放する自�
 
 Files の `songs/first-duet.json` を選び、Sequencer の Play を押すと、CH1 の Reed と CH2 の Square 2 が演奏されます。途中でテンポが 108 から 84 BPM に変わります。再生位置の単位は音源の更新回数です。各トラックにはバンク番号、プログラム番号、音源に適用済みの Volume・Pan、実際に発音枠を得た MIDI キーを表示します。画面の Play と Code の playSong は同じ AudioWorklet の状態を約 20 Hz で表示します。
 
+初期カセットの Song で **bank-switch-groove.json** を選び、Play を押します。CH1 は音色番号 0 のまま、bank 1 で C2・G2 のベースを弾き、各音を伸ばしている間に bank 7 でキックを鳴らします。2小節目はベースを同じにしてキックの位置を変え、先頭に戻ります。再生中に **MP2K → PCM** を開くと、別々の発音枠に同じ CH1 の `demo-bass.wav` と `demo-kick.wav` が並びます。使用するのは同梱の自作 WAV です。既存カセットの曲目は維持され、この作例は新しいカセットに入ります。
+
+ブラウザー試験は初期曲をそのまま選んで上記の2枠の同時表示を確認します。効果音を選ばずに **Native score + voices…** で書き出した ZIP を Native・WASM で再生し、2周を含む513更新（FIFO A/B 合計229,824バイト）がブラウザーと一致しました。
+
 `+ Song` で雛形から新しい曲を作成できます。Edit song JSON で編集し、Apply JSON を押すと次回の再生に反映されます。Auto apply がオフのときは Files の Save で確定します。Export cassette は確定済みの曲を `songs/` に含めます。
 
 ```js

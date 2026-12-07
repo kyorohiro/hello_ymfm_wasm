@@ -86,6 +86,7 @@ try {
   await page.goto('http://127.0.0.1:'+server.address().port+'/synth-gba-mp2k/index.html');
   await page.click('#top-tabs [data-panel="mp2k"]');
   await page.click('#mp2k-tabs [data-panel="sequencer"]');
+  await checkFactoryGroove(page);
   await page.selectOption('#score-select','kick-hit.json');
   await page.getByText('Edit song JSON',{exact:true}).click();
   const effect=JSON.parse(await page.inputValue('#score-json'));
@@ -376,7 +377,10 @@ async function renderPcmBundleWasm(files,count,triggers) {
   const {default:load}=await import(pathToFileURL(join(wasmDir,'mp2k_pcm_wasm.js')));
   const w=await load({wasmBinary:await readFile(join(wasmDir,'mp2k_pcm_wasm.wasm'))});
   const json=path=>JSON.parse(new TextDecoder().decode(files[path]));
-  const root=json('players.json'),length=json(root.players[0].manifest).updateFrames;
+  const paired=!!files['players.json'];
+  const root=json(paired?'players.json':'voice-group.json');
+  const players=paired?root.players:[{slot:0,group:0,manifest:'voice-group.json'}];
+  const length=json(players[0].manifest).updateFrames;
   const chip=w._mp2k_tracks_create(0,length,48000,root.pcmVoices);
   assert.ok(chip);
   assert.equal(w._mp2k_tracks_set_pcm_master(chip,root.pcmMaster),1);
@@ -388,8 +392,8 @@ async function renderPcmBundleWasm(files,count,triggers) {
     return ptr;
   }
   const sequences=[];
-  for(const {slot,group,manifest} of root.players) {
-    const m=json(manifest),file=name=>files[dirname(manifest)+'/'+name];
+  for(const {slot,group,manifest} of players) {
+    const m=json(manifest),file=name=>files[join(dirname(manifest),name).split(sep).join('/')];
     assert.equal(m.updateFrames,length);
     assert.equal(w._mp2k_tracks_player_set_group(chip,slot,group),1);
     for(const v of m.programs) {
@@ -529,4 +533,34 @@ async function checkInitialControls(page) {
   await set({'track-volume':127,'track-pan':64,'track-bend':0,'track-bendRange':2,
     'track-keyShift':0,'track-tune':0,'echo-level':0,'echo-frames':0,'lfo-speed':0,'lfo-depth':0});
   console.log('Initial BGM controls: 17920 FIFO bytes per case matched Browser/Native/WASM, with and without effect');
+}
+
+async function checkFactoryGroove(page) {
+  const name='bank-switch-groove.json';
+  await page.selectOption('#score-select',name);
+  await page.selectOption('#score-effect','');
+  const download=page.waitForEvent('download');
+  await page.click('#project-menu summary');await page.click('#export-native');
+  const files=unzipSync(await readFile(await (await download).path()));
+  const manifest=JSON.parse(new TextDecoder().decode(files['voice-group.json']));
+  assert.ok(manifest.loop);
+  assert.deepEqual(manifest.sourcePrograms.map(p=>[p.bank,p.program]),[[1,0],[7,0]]);
+  await page.click('#score-play');
+  await page.click('#mp2k-tabs [data-panel="pcm"]');
+  await page.waitForFunction(()=>{
+    const labels=[...document.querySelectorAll('#voices .voice.active b')].map(b=>b.textContent);
+    return ['demo-bass.wav','demo-kick.wav'].every(wav=>labels.some(label=>label.includes('CH1') && label.includes(wav)));
+  });
+  await page.click('#mp2k-tabs [data-panel="sequencer"]');
+  await page.click('#score-stop');
+  const updates=2*manifest.endFrame+1,length=manifest.updateFrames;
+  const web=Buffer.from(await captureFifo(page,{length,updates,voices:manifest.pcmVoices,triggers:[],
+    depth:manifest.reverbDepth,master:manifest.pcmMaster}),'base64');
+  const dir=join(folder,'factory-groove');
+  await mkdir(dir);
+  for(const [path,data] of Object.entries(files)) await writeFile(join(dir,path),data);
+  assert.ok(web.some(Boolean) && web.subarray(manifest.endFrame*2*length).some(Boolean));
+  assert.equal(execFileSync(player,[dir,'--fifo',String(updates)]).compare(web),0);
+  assert.equal((await renderPcmBundleWasm(files,updates,[])).compare(web),0);
+  console.log('Factory groove: CH1 bass and kick overlap; '+web.length+' FIFO bytes matched Browser/Native/WASM');
 }
