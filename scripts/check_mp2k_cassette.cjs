@@ -501,6 +501,26 @@ async function main() {
         assert.equal(await page.locator('#example').inputValue(),id);
       }
       const done=()=>page.waitForFunction(()=>document.querySelector('#status').textContent==='Done');
+      await freshExample('fixed-vs-pitched','example');
+      await page.locator('#run').click();
+      for (const fixed of [true,false]) {
+        let previousHz=0;
+        for (const key of [48,52,55,60]) {
+          await page.waitForFunction(key=>window.pcmVoices?.some(v=>v[0]==='demo-loop-bass.wav' && v[1]===key),key);
+          const hz=await page.evaluate(key=>window.pcmVoices.find(v=>v[1]===key)[5],key);
+          if (fixed) assert.equal(hz,2**23); // The fixed reader advances one byte per sample.
+          else {assert.ok(hz>previousHz); previousHz=hz;}
+        }
+      }
+      await done();
+      await tab('pcm');
+      for (const [ch,fixed] of [['CH1',true],['CH2',false]]) {
+        await page.locator('#tracks').getByRole('button',{name:ch,exact:true}).click();
+        await page.keyboard.down('a');
+        await page.waitForFunction(fixed=>window.pcmVoices?.some(v=>v[0]==='demo-loop-bass.wav' &&
+          (v[5]===2**23)===fixed),fixed);
+        await page.keyboard.up('a');
+      }
       await freshExample('pitch-lfo','example');
       await tab('lfo');
       await page.locator('#run').click();
