@@ -484,4 +484,11 @@ for (const depth of [0, 32, 64]) {
   await sleep(1);
 }</template>
 </section>
-</div></div></main><script type="module" src="./browser.mjs"></script></html>
+</div></div><dialog id="song-dialog" aria-labelledby="song-dialog-title"><form id="song-form">
+<h2 id="song-dialog-title">Add song</h2>
+<label>Start from <select id="song-template"><option value="">Blank song</option></select></label>
+<ul id="song-programs" aria-label="Current voice assignments" hidden></ul>
+<label>File name <input id="song-filename" required></label>
+<button type="button" id="song-cancel">Cancel</button> <button>Add song</button>
+</form></dialog>
+</main><script type="module" src="./browser.mjs"></script></html>

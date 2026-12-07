@@ -182,13 +182,15 @@ el('group-key').oninput=()=>{
   }
 };
 el('group-key').onchange=showGroupTone;
+function programLabel(voice) {
+  return voice.noiseWidth ? 'Noise' : voice.wave ? 'Wave' : voice.squareDuty!==undefined ? 'Square '+(voice.square ?? 1) : voice.path || 'Reed';
+}
 function showProgramChoices() {
   const prefix=el('group-bank').value+'/';
   const options=[];
   for (const [key,voice] of Object.entries(programs)) {
     if (!key.startsWith(prefix)) continue;
-    const name=voice.noiseWidth ? 'Noise' : voice.wave ? 'Wave' : voice.squareDuty!==undefined ? 'Square '+(voice.square ?? 1) : voice.path || 'Reed';
-    options.push(new Option(name,key.slice(prefix.length)));
+    options.push(new Option(programLabel(voice),key.slice(prefix.length)));
   }
   el('group-programs').replaceChildren(...options.sort((a,b)=>Number(a.value)-Number(b.value)));
 }
@@ -924,7 +926,8 @@ for (const field of ['level','frames']) {
 let activeSong,lastSong;
 const sequencer=setupSequencer(files,async song=>client(await startAudio()).playSong(song),
   ()=>activeSong?.send(activeSong.paused?'resume':'pause'),()=>{activeSong?.stop();consoleChip?.stopEffect();},
-  async song=>(await window.useSoundChip('mp2k')).playEffect(song));
+  async song=>(await window.useSoundChip('mp2k')).playEffect(song),
+  (bank,program)=>{const voice=programs[programKey(bank,program)];return voice && programLabel(voice);});
 function displayTransport(state) {
   el('song-transport').hidden=!lastSong;
   el('stop').disabled=!session && !activeSong;

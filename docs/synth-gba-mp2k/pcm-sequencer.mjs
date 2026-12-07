@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {firstScore,bassSong,hitSong,parseScore,validSongName} from './pcm-song-files.mjs';
+import {compileSong} from './pcm-song.mjs';
+import {factorySongs,bassSong,hitSong,parseScore,validSongName} from './pcm-song-files.mjs';
 
 import {setupArrangementEditor} from './pcm-arrangement-editor.mjs';
 import {setupEventEditor} from './pcm-event-editor.mjs';
 
-export function setupSequencer(files,play,pause,stop,trigger) {
+export function setupSequencer(files,play,pause,stop,trigger,programLabel) {
   const el=id=>document.getElementById(id);
   const select=el('score-select'),editor=el('score-json'),message=el('score-message');
   const effects=el('score-effect'),triggerButton=el('score-trigger');
@@ -83,14 +84,47 @@ export function setupSequencer(files,play,pause,stop,trigger) {
       loadEditors(applyText(editor.value));
     } catch(error) {message.textContent=error.message;}
   };
+  const dialog=el('song-dialog'),template=el('song-template'),filename=el('song-filename');
+  const blank=JSON.stringify({version:1,bpm:120,ppq:24,tracks:[{channel:0,notes:[]}]},null,2);
+  for (const name of Object.keys(factorySongs)) template.add(new Option(name,name));
+  let suggested='';
+  function chooseTemplate() {
+    const source=template.value,stem=source?source.slice(0,-5):'song';
+    let number=1,name=source;
+    while (!name || files.songText(name)!==undefined) {
+      name=stem+'-'+number+'.json';
+      number++;
+    }
+    if (!filename.value || filename.value===suggested) filename.value=name;
+    suggested=name;
+    filename.setCustomValidity('');
+    const used=new Map();
+    if (source) for (const {bank,program} of compileSong(JSON.parse(factorySongs[source])).events) {
+      if (program===undefined) continue;
+      const key=bank+'/'+program;
+      if (used.has(key)) continue;
+      const row=document.createElement('li');
+      row.textContent='Bank '+bank+' · Program '+program+' — '+(programLabel(bank,program) ?? 'Unassigned');
+      used.set(key,row);
+    }
+    el('song-programs').replaceChildren(...used.values());
+    el('song-programs').hidden=!used.size;
+  }
+  template.onchange=chooseTemplate;
+  filename.oninput=()=>filename.setCustomValidity('');
   el('new-song').onclick=()=>{
-    let number=1;
-    while (files.songText('song-'+number+'.json')!==undefined) number++;
-    let name=prompt('Song file name','song-'+number+'.json')?.trim();
-    if (!name) return;
-    if (!/\.json$/i.test(name)) name+='.json';
-    if (!validSongName(name) || files.songText(name)!==undefined) {el('file-status').textContent='Choose an unused song file name.';return;}
-    files.createSong(name,firstScore);
+    template.value='';filename.value='';chooseTemplate();dialog.showModal();
+  };
+  el('song-cancel').onclick=()=>dialog.close();
+  el('song-form').onsubmit=event=>{
+    event.preventDefault();
+    let name=filename.value.trim();
+    if (name && !/\.json$/i.test(name)) name+='.json';
+    if (!validSongName(name) || files.songText(name)!==undefined) {
+      filename.setCustomValidity('Choose an unused song file name.');filename.reportValidity();return;
+    }
+    files.createSong(name,template.value?factorySongs[template.value]:blank);
+    dialog.close();
     refresh(false);
     open(name,true);
     showSequencer();

@@ -537,7 +537,7 @@ async function main() {
     }
     if (process.argv.includes('--compiled-score')) {await checkCompiledScore();return;}
     async function checkSongFiles() {
-      await page.locator('#song-files button').first().click();
+      await page.locator('#song-files button').filter({hasText:'first-duet.json'}).click();
       assert.ok(await page.locator('#sequencer-panel').isVisible());
       await page.locator('#score-play').click();
       await page.waitForFunction(()=>document.querySelector('#score-message').textContent || document.querySelector('#score-position').textContent.includes('108 BPM'));
@@ -559,6 +559,9 @@ async function main() {
       assert.deepEqual(errors,[]);
       console.log('Song file playback follows both tempos, reports sounding keys and supports pause, resume and stop.');
       await page.locator('#new-song').click();
+      await page.locator('#song-template').selectOption('first-duet.json');
+      await page.locator('#song-filename').fill('song-1.json');
+      await page.locator('#song-form').getByRole('button',{name:'Add song'}).click();
       assert.equal(await page.locator('#score-select').inputValue(),'song-1.json');
       const score=async()=>JSON.parse(await page.locator('#score-json').inputValue());
       await page.locator('#event-track').selectOption('1');
@@ -617,7 +620,7 @@ async function main() {
       const restored=await fs.readFile(await (await downloading).path());
       await page.getByLabel('Menu',{exact:true}).click();
       await page.locator('#new-cassette').click();
-      await page.waitForFunction(()=>document.querySelector('#score-select').length===1);
+      await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='New cassette.');
       await page.locator('#cassette-file').setInputFiles({name:'score.zip',mimeType:'application/zip',buffer:restored});
       await page.waitForFunction(()=>document.querySelector('#score-select').value==='song-1.json');
       assert.deepEqual(await score(),arranged);
@@ -813,6 +816,49 @@ async function main() {
     }
     if (process.argv.includes('--pattern-cassette')) {await checkPatternCassette();return;}
     if (process.argv.includes('--transport-parity')) {await checkTransportParity();return;}
+    async function checkSongTemplates() {
+      const add=page.locator('#new-song'),submit=page.locator('#song-form').getByRole('button',{name:'Add song'});
+      const name=page.locator('#song-filename'),source=page.locator('#song-template');
+      await add.click();await page.locator('#song-cancel').click();
+      await add.click();await submit.click();
+      assert.equal(await page.locator('#score-select').inputValue(),'song-1.json');
+      assert.deepEqual(JSON.parse(await page.locator('#score-json').inputValue()).tracks,[{channel:0,notes:[]}]);
+      // Import an older project with its own bank 1 and an empty bank 7.
+      await page.getByLabel('Menu',{exact:true}).click();
+      const download=page.waitForEvent('download');await page.locator('#export-cassette').click();
+      const exported=await fs.readFile(await (await download).path());
+      const custom=await page.evaluate(async bytes=>{
+        const {loadPlaygroundCassette,createPlaygroundCassetteZip}=await import('../playground/playground_cassette.js');
+        const {metadata,files}=await loadPlaygroundCassette(Uint8Array.from(bytes));
+        files.delete('songs/bank-switch-groove.json');
+        metadata.mp2k.programs['1/0']={path:'demo-metal-tick.wav'};
+        delete metadata.mp2k.programs['7/0'];
+        const entries=[...files].filter(([path])=>path!=='metadata.json').map(([path,data])=>({path,type:'binary',data}));
+        return [...createPlaygroundCassetteZip(entries,{metadata})];
+      },[...exported]);
+      await page.locator('#cassette-file').setInputFiles({name:'custom.zip',mimeType:'application/zip',buffer:Buffer.from(custom)});
+      await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='Cassette imported.');
+      const groove='bank-switch-groove.json';
+      await add.click();await source.selectOption(groove);
+      assert.equal(await name.inputValue(),groove);
+      const expected=['Bank 1 · Program 0 — demo-metal-tick.wav','Bank 7 · Program 0 — Unassigned'];
+      assert.deepEqual(await page.locator('#song-programs li').allTextContents(),expected);
+      await name.fill('song-1.json');await submit.click();
+      assert.ok(await page.locator('#song-dialog').isVisible());
+      await name.fill(groove);await submit.click();
+      assert.equal(await page.locator('#score-select').inputValue(),groove);
+      assert.ok(await page.locator('#sequencer-panel').isVisible());
+      assert.ok(JSON.parse(await page.locator('#score-json').inputValue()).patterns.pickup);
+      await add.click();await source.selectOption(groove);
+      assert.deepEqual(await page.locator('#song-programs li').allTextContents(),expected);
+      assert.equal(await name.inputValue(),'bank-switch-groove-1.json');
+      await page.keyboard.press('Escape');
+      await page.reload();
+      await page.waitForFunction(()=>document.querySelector('#score-select').value==='bank-switch-groove.json');
+      assert.deepEqual(errors,[]);
+      console.log('Blank song and factory groove copy, custom/missing programs, collision, cancel and reload passed.');
+    }
+    if (process.argv.includes('--song-templates')) {await checkSongTemplates();return;}
     if (process.argv.includes('--songs')) {await checkSongFiles();return;}
     async function usePiano() {
       const bar=await page.locator('#bottom-tabs').isVisible()?'#bottom-tabs':'#top-tabs';
