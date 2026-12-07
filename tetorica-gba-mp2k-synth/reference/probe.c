@@ -514,6 +514,23 @@ int main(int argc, char **argv) {
     scan_wave=argc==3 && strcmp(argv[2],"scan-wave")==0;
     if (scan_wave) trace_square=3;
     scan_song=argc==3 && strcmp(argv[2],"scan-song")==0;
+    if (argc == 3 && strcmp(argv[2], "hardware") == 0) {
+        for (long frame = 0; frame < blocks; frame++) {
+            gba_tick(&emu, &gba, &scratch);
+            emu.audio_ring_buff.read_ptr = emu.audio_ring_buff.write_ptr;
+        }
+        const uint8_t *results = gba.mem.wram0 + 0xc000;
+        if (memcmp(results + 128, "DONE", 4)) {
+            fprintf(stderr, "Hardware probe did not finish within %ld frames\n", blocks);
+            return 4;
+        }
+        for (unsigned i = 0; i < 32; i++) {
+            uint32_t cycles;
+            memcpy(&cycles, results + 4*i, 4);
+            fprintf(stdout,"result,%u,%u\n", i, cycles);
+        }
+        return fflush(stdout) != 0;
+    }
     if (scan_song) {
         int16_t drain[4096];
         for (unsigned f=0;f<(unsigned)blocks;f++) {
