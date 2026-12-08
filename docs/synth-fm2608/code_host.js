@@ -21,7 +21,7 @@ liveLoop("melody", async () => {
 
 const aborted = () => new DOMException('FM2608 Code stopped', 'AbortError');
 
-export function setupFm2608CodeHost({ensureAudio, getAudio, getSettings, applySettings,
+export function setupFm2608CodeHost({ensureAudio, getAudio, getSettings, applySettings, getFmChannel,
   stopKeyboard = () => {}, onBeforeRun = async () => {}, onActivity = () => {},
   onViewChange = () => {}, onExpandedChange = () => {},
   onSelectSong = async () => {}, onWorkspaceReplace = async () => {}, setStatus = () => {}} = {}) {
@@ -46,7 +46,7 @@ export function setupFm2608CodeHost({ensureAudio, getAudio, getSettings, applySe
     onActivity();
   }
 
-  const files = setupFm2608CodeFiles({project, getSettings, applySettings, onSelectSong, setStatus,
+  const files = setupFm2608CodeFiles({project, getSettings, applySettings, getFmChannel, onSelectSong, setStatus,
     async onBeforeSoundApply() {
       if (!runtime?.getState().running) await stopKeyboard();
     },

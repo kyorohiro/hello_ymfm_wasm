@@ -4,8 +4,7 @@ import { isCheckpointPath, transferVirtualFiles } from '../js/tetorica_virtual_f
 import { dirname, normalizeVirtualPath } from '../js/tetorica_virtual_files/path.js';
 import { createVirtualFileWorkspace } from '../js/tetorica_virtual_files/workspace.js';
 import {createOpnFmBank} from '../synth/opn_fm_bank.js';
-import { parseTfi } from '../js/tfi.js';
-import { parseVgi } from '../js/vgi.js';
+import {fmCaptureFile,readPortableFmVoice} from '../synth/opn_fm_capture.js';
 import { createPlaygroundCassetteZip, loadPlaygroundCassette } from '../playground/playground_cassette.js';
 import { renderFileTree } from '../playground/playground_file_tree.js';
 import { getFm2610CodeExamples, getFm2610CodeExampleUpdates } from './code_examples.js';
@@ -33,7 +32,7 @@ const CODE_PATH = /\.m?js$/i;
 const PATCH_PATH = /\.fm\.json$/i;
 const PORTABLE_PATCH_PATH = /\.(?:tfi|vgi)$/i;
 const SONG_PATH = /\.vg[mz]$/i;
-const FILE_SUFFIX = /\.(?:(?:fm|ssg)\.json|m?js|vg[mz]|adpcm-a-kit\.zip|adpcm-b-sample\.zip)$/i;
+const FILE_SUFFIX = /\.(?:(?:fm|ssg)\.json|tfi|vgi|m?js|vg[mz]|adpcm-a-kit\.zip|adpcm-b-sample\.zip)$/i;
 const METADATA = new Set(['metadata.json', 'cassette.metadata.js']);
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -41,7 +40,7 @@ const basename = path => path.slice(path.lastIndexOf('/') + 1);
 const join = (directory, name) => (directory === '/' ? '' : directory) + '/' + name;
 const inside = (path, directory) => path === directory || path?.startsWith(directory + '/');
 const size = data => typeof data === 'string' ? encoder.encode(data).length : data.byteLength;
-const isBinaryPath = path => SONG_PATH.test(path) || Boolean(audioDocumentReader(path));
+const isBinaryPath = path => PORTABLE_PATCH_PATH.test(path) || SONG_PATH.test(path) || Boolean(audioDocumentReader(path));
 
 function audioDocumentReader(path) {
   if (isAdpcmAKitPath(path)) return readAdpcmAKit;
@@ -50,8 +49,7 @@ function audioDocumentReader(path) {
 }
 
 function readPortablePatch(filename, bytes) {
-  const parsed = /\.tfi$/i.test(filename) ? parseTfi(bytes) : parseVgi(bytes);
-  return readFm2610Patch({...parsed, operators: Object.values(parsed.operators)});
+  return readFm2610Patch(readPortableFmVoice(filename, bytes));
 }
 
 function checkPath(path) {
@@ -81,6 +79,10 @@ function safeStem(value) {
 
 function checkEntry({ path, data }) {
   checkPath(path);
+  if (PORTABLE_PATCH_PATH.test(path)) {
+    readPortablePatch(path, data);
+    return;
+  }
   if (audioDocumentReader(path)) {
     if (!(data instanceof Uint8Array)) throw new Error('Choose a binary ADPCM kit or sample.');
     return;
@@ -489,6 +491,9 @@ export function setupFm2610Files({
     if (CODE_PATH.test(path)) {
       await setCode(file.data, path, {show});
       codePath = path;
+    } else if (PORTABLE_PATCH_PATH.test(path)) {
+      await applyPatch(readPortablePatch(path, file.data), {show});
+      activePatch = null;
     } else if (PATCH_PATH.test(path)) {
       await applyPatch(readFm2610Patch(JSON.parse(file.data)), {show});
       activePatch = path;
@@ -597,6 +602,18 @@ export function setupFm2610Files({
     writeAccepted([{ path, data: '' }]);
     await open(path);
     setStatus('Created ' + basename(path) + '.');
+  }
+
+  async function saveFmChannel(channel, format) {
+    const voice = readFm2610Patch(getPatch());
+    return operation(async () => {
+      const entry = fmCaptureFile(channel, format, voice, voice, occupied);
+      writeAccepted([entry]);
+      select(entry.path);
+      await persist();
+      setStatus('Saved ' + entry.path);
+      return entry.path;
+    });
   }
 
   async function createPatch(directory) {
@@ -1055,7 +1072,7 @@ export function setupFm2610Files({
       flushProjectEdits();
       return codeProject.prepareSource(source, options);
     },
-    save, show, addVgmFiles, listVgm, readBinary, saveSsgPreset, saveAdpcmAKit, saveAdpcmBSample,
+    save, show, saveFmChannel, addVgmFiles, listVgm, readBinary, saveSsgPreset, saveAdpcmAKit, saveAdpcmBSample,
     getEntryPath: () => codePath,
     listCodeFiles: () => describe(fs)
       .filter(entry => entry.type === 'file' && CODE_PATH.test(entry.path))

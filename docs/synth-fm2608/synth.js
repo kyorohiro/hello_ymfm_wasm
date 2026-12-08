@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createDrumActivity,paintChannelActivity,ssgVoiceActive} from '../synth/opn_channel_activity.js';
+import {mountFmCaptureFormat} from '../synth/opn_fm_capture.js';
 import {mountPresetProtection} from '../synth/synth_fm_edit_target.js';
 import {mountOverviewSetting} from '../synth/synth_overview_setting.js';
 import {createDefaultPreset, readPreset, readFmPreset, FM_PRESETS, RHYTHM_NAMES, waveShape, decodeAdpcm, decodeBase64} from './preset.js?v=opna-sine-release-2';
@@ -574,6 +575,8 @@ function updateFmOverview() {
 }
 function syncOverviewVisibility() {
   const available = section === 'fm';
+  byId('saveFmChannel').hidden = !available;
+  byId('saveFmChannel').disabled = !available || selection.fm === 'auto';
   byId('fmOverviewLabel').hidden = !available;
   byId('ssgOverviewLabel').hidden = section !== 'ssg';
   byId('ssgOverview').hidden = section !== 'ssg' || !byId('showSsgOverview').checked;
@@ -1254,6 +1257,7 @@ function drawOutput() {
   }
 }
 
+mountFmCaptureFormat(byId('fmCaptureFormat'),'tetorica-fm2608-fm-save-format');
 mountPresetProtection(byId('protectFmPresets'),'tetorica-fm2608-protect-fm-presets');
 mountPresetProtection(byId('protectSsgPresets'),'tetorica-fm2608-protect-ssg-presets');
 mountPresetProtection(byId('highlightChannels'),'tetorica-fm2608-highlight-channels');
@@ -1419,7 +1423,14 @@ byId('synthMenu').addEventListener('click',event => {
   if (event.target.closest('button')) byId('synthMenu').open = false;
 });
 
-host = setupFm2608CodeHost({ensureAudio,getAudio:() => audio,getSettings,applySettings,
+byId('saveFmChannel').addEventListener('click', () => run(async () => {
+  await host.ready;
+  if (section !== 'fm' || selection.fm === 'auto') return;
+  const channel = selection.fm;
+  await host.files.saveFmChannel(channel, byId('fmCaptureFormat').value, displayedFm(), lfoSnapshot(), channel3Snapshot());
+}));
+
+host = setupFm2608CodeHost({getFmChannel:() => selection.fm,ensureAudio,getAudio:() => audio,getSettings,applySettings,
   stopKeyboard:releaseKeyboard,onActivity:updateReadout,setStatus:status,
   onViewChange:mode => {
     if(mode==='keyboard'&&host?.controls.isExpanded()&&!Object.hasOwn(sections,section))selectSection(lastSoundSection,{releaseNotes:false});

@@ -344,3 +344,27 @@ test('SSG edits preserve all three voices and shared registers without replacing
   await files.selectFile(path);files.saveSsgEdit(edited);
   assert.deepEqual(JSON.parse(project.fs.get(path).data),{...source,ssg:edited.ssg});
 });
+
+test('Save CH preserves CH3 tuning in JSON and recalls portable patches on the chosen channel', async t => {
+  const f=fixture(t,{getFmChannel:()=>1});
+  await f.files.ready;
+  const sound=createDefaultPreset(), voice=sound.fm[2];
+  sound.channel3.mode='special';
+  voice.keyMask=5;
+  voice.feedback=6;
+  voice.operators[2].tl=42;
+  const capture=format=>f.files.saveFmChannel(2,format,voice,sound.lfo,sound.channel3);
+  const json=JSON.parse(f.project.fs.get(await capture('fm.json')).data);
+  assert.deepEqual(json.channel3,sound.channel3);
+  assert.equal(json.voice.keyMask,5);
+  for(const format of ['tfi','vgi']){
+    const path=await capture(format);
+    assert.equal(await capture(format),'/presets/FM CH3 (2).'+format);
+    assert(await f.files.selectFile(path,{openEditor:false}));
+    const {options,value}=f.calls.at(-1);
+    assert.deepEqual(options.selection,{section:'fm',channel:1});
+    assert.equal(value.fm[1].operators[2].tl,42);
+    assert.equal(value.fm[1].feedback,6);
+    assert.equal(f.document.getElementById('opnaPresetSelect').value,path);
+  }
+});

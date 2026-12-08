@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {paintChannelActivity,ssgVoiceActive} from '../synth/opn_channel_activity.js';
+import {mountFmCaptureFormat} from '../synth/opn_fm_capture.js';
 import {mountPresetProtection} from '../synth/synth_fm_edit_target.js';
 import {mountOverviewSetting} from '../synth/synth_overview_setting.js';
 import { FM_PRESETS, readFmPreset } from '../synth-fm2608/preset.js';
@@ -764,6 +765,7 @@ function renderFmChannels() {
   const observed = fmView?.snapshot;
   const profile = observed?.variant ?? variant;
   const slots = physicalSlots[profile];
+  byId('saveFmChannel').disabled = Boolean(fmPlayback) || !slots.includes(fmSelection);
   const root = byId('fmChannels');
   if (channelProfile !== profile) {
     channelProfile = profile;
@@ -1281,6 +1283,10 @@ const workspaceView = setupFm2610Workspace({
     }
   },
 });
+byId('saveFmChannel').addEventListener('click', () => {
+  if (fmSelection !== null && !fmPlayback) files.saveFmChannel(fmSelection, byId('fmCaptureFormat').value).catch(report);
+});
+mountFmCaptureFormat(byId('fmCaptureFormat'),'tetorica-fm2610-fm-save-format');
 mountPresetProtection(byId('protectFmPresets'),'tetorica-fm2610-protect-fm-presets');
 mountPresetProtection(byId('protectSsgPresets'),'tetorica-fm2610-protect-ssg-presets');
 mountPresetProtection(byId('highlightChannels'),'tetorica-fm2610-highlight-channels');

@@ -86,6 +86,11 @@ A full OPNA preset contributes six channel patches. A single FM voice extracted 
 contributes its captured patch. Keep the JSON for operator AM, key masks, LFO and CH3 tuning.
 A complete
 OPNA sound, including its ADPCM sample, can be saved as a JSON preset in Files.
+To capture a single FM voice, pause playback, select a physical FM channel and click
+**Save CH**. Files creates a new preset under `/presets/`. Repeat captures get
+numbered names. Choose **Setting → FM Save CH format** for JSON (default), TFI
+or VGI. Open a captured file in Files to recall its voice.
+
 The Mixer provides software channel mutes shared by Keyboard and Code.
 The preset embeds the selected ADPCM memory range, including successful sample
 uploads made by Code. Absolute sample addresses and the original playback tuning

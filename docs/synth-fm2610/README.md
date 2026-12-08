@@ -18,6 +18,11 @@ Each voice has a TFI and a VGI with its four operators, algorithm and feedback.
 VGI also carries pan, AMS and PMS. Keep the JSON to retain operator AM, key masks,
 LFO settings and CH3 Special tuning.
 
+To capture a single FM voice, pause playback, select a physical FM channel and click
+**Save CH**. Files creates a new preset under `/presets/`. Repeat captures get
+numbered names. Choose **Setting → FM Save CH format** for JSON (default), TFI
+or VGI. Open a captured file in Files to recall its voice.
+
 In **SSG**, choose **Save preset…** to store all three voices and their shared
 noise and envelope settings in a `.ssg.json` file. Select a preset in Files
 to apply it. You can import one through **Import files…**, export it from the

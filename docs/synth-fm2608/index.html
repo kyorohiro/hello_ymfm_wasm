@@ -102,7 +102,8 @@
           <div id="channelBar" class="opna-channel-bar">
             <div id="channelTabs" role="tablist" aria-label="Auto and physical channels"></div>
             <label class="check-control"><input id="liveUpdate" type="checkbox" checked>Auto update</label>
-            <label id="fmOverviewLabel" class="check-control"><input id="showFmOverview" type="checkbox">Show all FM channels</label>
+            <button type="button" id="saveFmChannel" disabled>Save CH</button>
+          <label id="fmOverviewLabel" class="check-control"><input id="showFmOverview" type="checkbox">Show all FM channels</label>
             <label id="ssgOverviewLabel" class="check-control" hidden><input id="showSsgOverview" type="checkbox" aria-controls="ssgOverview">Show all SSG channels</label>
             <details class="inline-help"><summary aria-label="About channel selection">?</summary><p>Auto allocates keyboard notes across the section's channels. Editing a value in Auto applies that value to all channels. Selecting Auto preserves each channel's settings until you edit. CH selection aligns the displayed settings and keyboard target. Auto update follows Code or song writes on a selected CH.</p></details>
           </div>
@@ -193,6 +194,7 @@
           <section id="panel-setting" class="opna-panel" role="tabpanel" aria-labelledby="tab-setting" hidden>
             <label><input id="showAllChannels" type="checkbox"> Show all channel states in sound chip tabs</label>
             <label><input id="highlightChannels" checked type="checkbox"> Highlight active FM, SSG and Rhythm channels</label>
+          <label>FM Save CH format <select id="fmCaptureFormat"><option value="fm.json">JSON (.fm.json)</option><option value="tfi">TFI</option><option value="vgi">VGI</option></select></label>
           <div><label><input id="protectFmPresets" type="checkbox" checked> Save FM edits to Auto and CH presets only</label></div>
           <div><label><input id="protectSsgPresets" type="checkbox" checked> Save SSG edits to current.ssg.json only</label></div>
           </section>
