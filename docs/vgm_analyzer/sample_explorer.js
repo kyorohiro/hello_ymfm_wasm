@@ -157,6 +157,7 @@ export function mountSampleExplorer(panel, getSource, getOptions = () => ({})) {
           }
         }
         const opnSample = s.kind === 'adpcm-a' || s.kind === 'adpcm-b';
+        const occurrencePreview = opnSample || s.chip === 'rf5c164';
         if((s.chip==='okim6258' || opnSample) && s.data) {
           if (s.chip==='okim6258') {
             const info=document.createElement('p');info.textContent='Timed ADPCM register capture. Preview includes live pan and clock/divider changes, up to 10 seconds; divider phase restarts at capture start.';row.append(info);
@@ -210,9 +211,9 @@ export function mountSampleExplorer(panel, getSource, getOptions = () => ({})) {
             finally { listen.disabled = false; }
           };
           row.append(save, selection, listen);
-          if(opnSample || ['ymf278b','segapcm','okim6258'].includes(s.chip)) {
+          if(occurrencePreview || ['ymf278b','segapcm','okim6258'].includes(s.chip)) {
             const wav=document.createElement('button');
-            wav.textContent=opnSample?'Save preview WAV (up to 10 s)':s.chip==='okim6258'?'Save capture WAV (up to 10 s)':'Save one-pass WAV';
+            wav.textContent=occurrencePreview?'Save preview WAV (up to 10 s)':s.chip==='okim6258'?'Save capture WAV (up to 10 s)':'Save one-pass WAV';
             wav.onclick=async()=>{
               const occurrence=Number(selection.value);
               wav.disabled=true;
@@ -221,7 +222,7 @@ export function mountSampleExplorer(panel, getSource, getOptions = () => ({})) {
                 if(own.signal.aborted)return;
                 const url=URL.createObjectURL(new Blob([result.bytes],{type:'audio/wav'})),a=document.createElement('a');
                 a.href=url;
-                const suffix=opnSample?`-use-${occurrence+1}`:'';
+                const suffix=occurrencePreview?`-use-${occurrence+1}`:'';
                 a.download=`${s.chip}-${s.kind}-${s.id}${suffix}.wav`;
                 a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
               } catch(error) {if(!own.signal.aborted)note.textContent=error.message;}
@@ -238,7 +239,7 @@ export function mountSampleExplorer(panel, getSource, getOptions = () => ({})) {
             row.append(wav);
           }
         }
-        if (opnSample || s.chip === 'rf5c164') {
+        if (occurrencePreview) {
           uses.forEach((event,index) => triggers.set(event.commandEnd + '/' + event.channel, {row,event,index}));
         }
         output.append(row);
