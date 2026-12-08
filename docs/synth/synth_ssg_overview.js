@@ -27,6 +27,5 @@ export function mountSsgOverview(root, toggle, readState) {
     const text = 'Noise period ' + state.noisePeriod + ' · Envelope period ' + state.envelopePeriod + ' · Shape ' + state.envelopeShape;
     if (shared.textContent !== text) shared.textContent = text;
   }
-  toggle.addEventListener('change', () => { root.hidden = !toggle.checked; update(); });
   return update;
 }

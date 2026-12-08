@@ -97,6 +97,7 @@
             <button id="tab-rhythm" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="panel-rhythm" data-section="rhythm">Rhythm</button>
             <button id="tab-adpcm" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="panel-adpcm" data-section="adpcm">ADPCM</button>
             <button id="tab-mixer" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="panel-mixer" data-section="mixer">Mixer</button>
+            <button id="tab-setting" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="panel-setting" data-section="setting">Setting</button>
           </div>
 
           <div id="channelBar" class="opna-channel-bar">
@@ -190,6 +191,9 @@
             <div id="mixerControls" class="opna-mixer"></div>
           </section>
 
+          <section id="panel-setting" class="opna-panel" role="tabpanel" aria-labelledby="tab-setting" hidden>
+            <label><input id="showAllChannels" type="checkbox"> Show all channel states in sound chip tabs</label>
+          </section>
           <section class="instrument-toolbar" aria-label="Saved OPNA settings">
             <label class="instrument-name-control" for="instrumentName">Name <input id="instrumentName" type="text" maxlength="80" value="OPNA Sine" autocomplete="off"></label>
             <label class="instrument-preset-control" for="opnaPresetSelect">Saved sounds <select id="opnaPresetSelect" disabled><option value="">No playable presets</option></select></label>

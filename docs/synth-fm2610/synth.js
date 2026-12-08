@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {mountOverviewSetting} from '../synth/synth_overview_setting.js';
 import { FM_PRESETS, readFmPreset } from '../synth-fm2608/preset.js';
 import { buildHeader, buildOperatorControls, createParamControl } from '../synth/synth_controls.js';
 import {
@@ -87,10 +88,6 @@ const adoptedFmSnapshots = new WeakSet();
 const overview = byId('fmOverview');
 const drawOverview = createChannelOverview(overview, algorithmDescriptions);
 const overviewToggle = byId('showFmOverview');
-overviewToggle.onchange = () => {
-  overview.hidden = !overviewToggle.checked;
-  updateFmOverview();
-};
 const envelope = createOperatorEnvelopeView({
   root: envelopeRoot,
   getOperators: () => [null, ...(fmView?.voice.preset ?? selectedFmPreset()).operators],
@@ -1246,7 +1243,7 @@ const workspaceView = setupFm2610Workspace({
     const section = sourceTab.dataset.source;
     if (voicePools[section]) keyboardSource = section;
     const drums = section === 'adpcm-a';
-    const useKeyboardSource = section === 'mixer' || (drums && expanded && inputTab?.id === 'codeTab');
+    const useKeyboardSource = section === 'mixer' || section === 'setting' || (drums && expanded && inputTab?.id === 'codeTab');
     const leavingDrums = source === 'adpcm-a' && (!drums || useKeyboardSource);
     source = useKeyboardSource ? keyboardSource : section;
     if (source !== 'fm' || inputTab?.id !== 'keyboardTab') setPitchBend(0);
@@ -1265,6 +1262,12 @@ const workspaceView = setupFm2610Workspace({
     }
   },
 });
+mountOverviewSetting([overviewToggle,byId('showSsgOverview'),byId('showAdpcmAOverview'),byId('showAllChannels')],
+  'tetorica-fm2610-synth-show-all', enabled => {
+    overview.hidden = !enabled;
+    updateFmOverview();
+    sections.setOverviewVisible(enabled);
+  });
 void files.ready.then(() => {
   editor.readOnly = false;
   runCode.disabled = code.getState().busy;

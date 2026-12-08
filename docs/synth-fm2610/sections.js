@@ -230,7 +230,7 @@ export function setupFm2610Sections({
     const input = element('input');
     Object.assign(input, {type: 'checkbox', checked});
     label.append(input, ' ', text);
-    input.addEventListener('change', () => change(input.checked));
+    if (change) input.addEventListener('change', () => change(input.checked));
     return label;
   };
   const title = (text, detail) => {
@@ -621,7 +621,8 @@ export function setupFm2610Sections({
   aSource.id = 'adpcmASource';
   const aEditor = element('div');
   aEditor.append(drumPads, aToolbar);
-  const aOverviewToggle = toggle('Show all ADPCM-A voices', false, updateAOverview);
+  const aOverviewToggle = toggle('Show all ADPCM-A voices', false);
+  aOverviewToggle.firstChild.id = 'showAdpcmAOverview';
   const aOverviews = aPads.map((_, channel) => {
     const box = element('div', '', 'adpcm-a-mini');
     const caption = element('div');
@@ -1426,7 +1427,9 @@ export function setupFm2610Sections({
     }
     reference = next;
     songSnapshot = next?.snapshot ?? null;
+    const enteringSsg = visible === 'ssg' && visibleSource !== visible;
     visibleSource = visible;
+    if (enteringSsg) updateSsgOverview();
     refreshSsgReference();
     refreshSongAdpcmView();
   }
@@ -1441,6 +1444,11 @@ export function setupFm2610Sections({
   }
 
   return {
+    setOverviewVisible(enabled) {
+      overview.hidden = !enabled;
+      updateSsgOverview();
+      updateAOverview();
+    },
     noteOnSSG,
     noteOffSSG,
     showSSGChannel,

@@ -77,7 +77,7 @@ export function setupFm2608SongControls({project,files,ensureAudio,getAudio,
     node('songPause').disabled = playback !== 'playing';
     node('songStop').disabled = !['playing','paused','seeking'].includes(playback);
     node('songControls').hidden = !loaded;
-    node('songCapture').disabled = !snapshot() || current.busy || current.preparingAudition || getSelection().section === 'mixer';
+    node('songCapture').disabled = !snapshot() || current.busy || current.preparingAudition || ['mixer','setting'].includes(getSelection().section);
     const position = current.positionSeconds ?? 0, duration = current.durationSeconds ?? 0;
     const seek = node('songSeek');
     seek.max = String(Math.max(1,duration));

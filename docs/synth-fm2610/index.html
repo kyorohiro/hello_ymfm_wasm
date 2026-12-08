@@ -95,6 +95,7 @@
         <button type="button" id="adpcmATab" role="tab" aria-selected="false" aria-controls="adpcmAPanel" data-source="adpcm-a" tabindex="-1">ADPCM-A</button>
         <button type="button" id="adpcmBTab" role="tab" aria-selected="false" aria-controls="adpcmBPanel" data-source="adpcm-b" tabindex="-1">ADPCM-B</button>
         <button type="button" id="mixerTab" role="tab" aria-selected="false" aria-controls="mixerPanel" data-source="mixer" tabindex="-1">Mixer</button>
+        <button type="button" id="settingTab" role="tab" aria-selected="false" aria-controls="settingPanel" data-source="setting" tabindex="-1">Setting</button>
       </div>
       <div id="fmPanel" role="tabpanel" aria-labelledby="fmTab">
         <div class="panel-heading fm-heading">
@@ -150,6 +151,9 @@
       </div>
       <div id="adpcmAPanel" role="tabpanel" aria-labelledby="adpcmATab" hidden></div>
       <div id="adpcmBPanel" role="tabpanel" aria-labelledby="adpcmBTab" hidden></div>
+      <div id="settingPanel" role="tabpanel" aria-labelledby="settingTab" hidden>
+        <label><input id="showAllChannels" type="checkbox"> Show all channel states in sound chip tabs</label>
+      </div>
       <div id="mixerPanel" role="tabpanel" aria-labelledby="mixerTab" hidden>
         <div class="section-heading">
           <h2>Output levels</h2>

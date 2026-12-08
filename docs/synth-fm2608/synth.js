@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {mountOverviewSetting} from '../synth/synth_overview_setting.js';
 import {createDefaultPreset, readPreset, readFmPreset, FM_PRESETS, RHYTHM_NAMES, waveShape, decodeAdpcm, decodeBase64} from './preset.js?v=opna-sine-release-2';
 import {createFm2608Audio} from './audio.js?v=fm2608-source-mixer-1';
 import {setupFm2608CodeHost} from './code_host.js?v=opna-workspace-1';
@@ -63,7 +64,7 @@ function run(task) {
   Promise.resolve().then(task).catch(report);
 }
 function currentChannel() {
-  return section === 'mixer' || selection[section] === 'auto' ? 0 : selection[section];
+  return !Object.hasOwn(sections, section) || selection[section] === 'auto' ? 0 : selection[section];
 }
 function channelCount(kind) {
   return kind === 'fm' && songs?.isViewing() && songs.getState().sourceChip === 'ym2203' ? 3 : sections[kind];
@@ -76,7 +77,7 @@ function chip() {
   return audio.getChip();
 }
 function live() {
-  return Boolean(songs?.snapshot() || chip() && byId('liveUpdate').checked && section !== 'mixer' && selection[section] !== 'auto');
+  return Boolean(songs?.snapshot() || chip() && byId('liveUpdate').checked && Object.hasOwn(sections, section) && selection[section] !== 'auto');
 }
 function fmSnapshot(channel) {
   const voice = songs?.snapshot()?.fm.channels[channel] ?? audio?.getFmState().channels[channel];
@@ -556,7 +557,6 @@ function syncOverviewVisibility() {
   overview.hidden = !available || !overviewToggle.checked;
   updateFmOverview();
 }
-overviewToggle.addEventListener('change', syncOverviewVisibility);
 
 const updateSsgOverview = mountSsgOverview(byId('ssgOverview'), byId('showSsgOverview'), () => {
   const song = songs?.snapshot();
@@ -596,11 +596,6 @@ function updateRhythmOverview() {
   lastRhythmCounts = state.voices.map(voice => voice.startCount ?? 0);
   if (rhythmOverviewLevel.value !== String(state.volume)) rhythmOverviewLevel.value = String(state.volume);
 }
-byId('showRhythmOverview').onchange = event => {
-  rhythmOverview.hidden = !event.target.checked;
-  updateRhythmOverview();
-};
-
 const envelopeView = createOperatorEnvelopeView({
   root:byId('fmEnvelope'),
   getOperators:() => Object.fromEntries(displayedFm().operators.map((value,index) => [index + 1,value])),
@@ -674,8 +669,8 @@ function updateControls() {
   updateReadout();
 }
 function updateReadout() {
-  if (section === 'mixer') {
-    byId('channelReadout').textContent = 'Shared Keyboard / Code output';
+  if (!Object.hasOwn(sections, section)) {
+    byId('channelReadout').textContent = section === 'mixer' ? 'Shared Keyboard / Code output' : '';
     return;
   }
   const target = selection[section] === 'auto' ? 'Auto · ' + channelCount(section) + ' hardware channels' : 'CH' + (selection[section] + 1);
@@ -700,8 +695,9 @@ function renderChannelTabs() {
   syncOverviewVisibility();
   const root = byId('channelTabs');
   root.replaceChildren();
-  byId('channelBar').hidden = section === 'mixer';
-  if (section === 'mixer') return;
+  byId('channelReadout').hidden = section === 'setting';
+  byId('channelBar').hidden = !Object.hasOwn(sections, section);
+  if (!Object.hasOwn(sections, section)) return;
   const count = channelCount(section);
   if (selection[section] !== 'auto' && selection[section] >= count) selection[section] = 0;
   const choices = count > 1 ? ['auto',...Array.from({length:count},(_,index) => index)] : [0];
@@ -727,20 +723,20 @@ function renderChannelTabs() {
 function selectSection(value,{releaseNotes = true} = {}) {
   if (releaseNotes) releaseKeyboard();
   section = value;
-  if(value!=='mixer')lastSoundSection=value;
+  if(Object.hasOwn(sections,value))lastSoundSection=value;
   for (const button of byId('chipTabs').querySelectorAll('[data-section]')) {
     const selected = button.dataset.section === section;
     button.setAttribute('aria-selected',String(selected));
     button.tabIndex = selected ? 0 : -1;
     byId('panel-' + button.dataset.section).hidden = !selected;
   }
+  expandedTabs?.showChip(byId('tab-'+value));
   envelopeView.setVisible?.(section === 'fm');
   renderChannelTabs();
   updateControls();
   if (section === 'ssg') drawSsgEnvelope();
   if (section === 'adpcm') renderSample();
   songs?.refresh();
-  expandedTabs?.showChip(byId('tab-'+value));
 }
 function installTabKeys(root) {
   root.addEventListener('keydown',event => {
@@ -817,7 +813,7 @@ function allocateChannel(kind,midi) {
   return channel;
 }
 async function press(id,midi) {
-  if (switchingAudioOutput || section === 'mixer' || pendingNotes.has(id)) return;
+  if (switchingAudioOutput || !Object.hasOwn(sections, section) || pendingNotes.has(id)) return;
   const request = {kind:section,midi,token:generation,source:songs?.isViewing() ? 'song' : 'synth'};
   pendingNotes.set(id,request);
   try {
@@ -1207,6 +1203,13 @@ function drawOutput() {
   }
 }
 
+mountOverviewSetting([overviewToggle,byId('showSsgOverview'),byId('showRhythmOverview'),byId('showAllChannels')],
+  'tetorica-fm2608-synth-show-all', enabled => {
+    rhythmOverview.hidden = !enabled;
+    syncOverviewVisibility();
+    updateSsgOverview();
+    updateRhythmOverview();
+  });
 buildControls();
 renderKeyboard();
 renderChannelTabs();
@@ -1365,7 +1368,7 @@ byId('synthMenu').addEventListener('click',event => {
 host = setupFm2608CodeHost({ensureAudio,getAudio:() => audio,getSettings,applySettings,
   stopKeyboard:releaseKeyboard,onActivity:updateReadout,setStatus:status,
   onViewChange:mode => {
-    if(mode==='keyboard'&&host?.controls.isExpanded()&&section==='mixer')selectSection(lastSoundSection,{releaseNotes:false});
+    if(mode==='keyboard'&&host?.controls.isExpanded()&&!Object.hasOwn(sections,section))selectSection(lastSoundSection,{releaseNotes:false});
     expandedTabs?.showInput(mode);
   },
   onExpandedChange:value => expandedTabs?.setExpanded(value),
