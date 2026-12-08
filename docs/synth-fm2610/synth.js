@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {paintChannelActivity,ssgVoiceActive} from '../synth/opn_channel_activity.js';
 import {mountPresetProtection} from '../synth/synth_fm_edit_target.js';
 import {mountOverviewSetting} from '../synth/synth_overview_setting.js';
 import { FM_PRESETS, readFmPreset } from '../synth-fm2608/preset.js';
@@ -83,7 +84,7 @@ let fmSelection = null, ssgChannel = null, octave = 0, keys = new Map();
 let pitchBendSemitones = 0, modulationWheelValue = 0;
 let scopeMode = 'waveform', scopeFrame = null;
 let songState = {playback: 'stopped'}, fmView = null, fmPlayback = null, fmEditorReference = null;
-let channelProfile = '';
+let channelProfile = '', activitySnapshot = null;
 let pausedFmOverview = null;
 const adoptedFmSnapshots = new WeakSet();
 const overview = byId('fmOverview');
@@ -348,8 +349,10 @@ function currentPlaybackReference() {
 
 function refreshPerformanceView() {
   const reference = currentPlaybackReference();
+  activitySnapshot = reference && !reference.frozen ? reference.snapshot : null;
   refreshFmView(false, reference);
   refreshReferencePanels(reference);
+  updateChannelActivity();
 }
 
 function refreshReferencePanels(reference = currentPlaybackReference()) {
@@ -750,6 +753,7 @@ function renderChannels(root, labels, current, onSelect) {
       onSelect(channel);
       for (const [position, control] of [...root.children].entries()) control.setAttribute('aria-pressed', String(position === index));
     });
+    button.dataset.channel = channel ?? 'auto';
     button.setAttribute('aria-pressed', String(current === channel));
     return button;
   }));
@@ -773,9 +777,9 @@ function renderFmChannels() {
   const selection = slots.includes(fmSelection) ? fmSelection : null;
   for (const [index, button] of [...root.children].entries()) {
     const physical = slots[index - 1] ?? null;
-    const keyed = observed?.channels.find(voice => voice.physicalChannel === physical)?.gate;
+    button.dataset.channel = physical ?? 'auto';
     button.setAttribute('aria-pressed', String(selection === physical));
-    button.dataset.keyed = String(Boolean(keyed));
+
   }
 }
 
@@ -786,7 +790,19 @@ function stopVoice(section, voice) {
   else if (voice.started) chip?.fm.noteOff(voice.channel);
 }
 
+function updateChannelActivity() {
+  let fm = 0, ssg = 0;
+  if (byId('highlightChannels').checked) {
+    for (const voice of activitySnapshot?.channels ?? []) if (voice.gate) fm |= 1 << voice.physicalChannel;
+    activitySnapshot?.ssg?.channels.forEach((voice,i) => { if (ssgVoiceActive(voice)) ssg |= 1 << i; });
+    for (const voice of voicePools.fm.voices()) if (voice.started) fm |= 1 << physicalSlots[variant][voice.channel];
+    for (const voice of voicePools.ssg.voices()) if (voice.started) ssg |= 1 << voice.channel;
+  }
+  paintChannelActivity(byId('fmChannels'),fm);
+  paintChannelActivity(byId('ssgChannels'),ssg);
+}
 function renderKeys() {
+  updateChannelActivity();
   updateFmOverview();
   keyboardWheels.hidden = source !== 'fm';
   pitchWheel.disabled = modWheel.disabled = Boolean(fmPlayback);
@@ -1266,6 +1282,8 @@ const workspaceView = setupFm2610Workspace({
 });
 mountPresetProtection(byId('protectFmPresets'),'tetorica-fm2610-protect-fm-presets');
 mountPresetProtection(byId('protectSsgPresets'),'tetorica-fm2610-protect-ssg-presets');
+mountPresetProtection(byId('highlightChannels'),'tetorica-fm2610-highlight-channels');
+byId('highlightChannels').addEventListener('change',updateChannelActivity);
 mountOverviewSetting([overviewToggle,byId('showSsgOverview'),byId('showAdpcmAOverview'),byId('showAllChannels')],
   'tetorica-fm2610-synth-show-all', enabled => {
     overview.hidden = !enabled;

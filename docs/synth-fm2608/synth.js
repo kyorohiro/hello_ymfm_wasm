@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {paintChannelActivity,ssgVoiceActive} from '../synth/opn_channel_activity.js';
 import {mountPresetProtection} from '../synth/synth_fm_edit_target.js';
 import {mountOverviewSetting} from '../synth/synth_overview_setting.js';
 import {createDefaultPreset, readPreset, readFmPreset, FM_PRESETS, RHYTHM_NAMES, waveShape, decodeAdpcm, decodeBase64} from './preset.js?v=opna-sine-release-2';
@@ -733,6 +734,7 @@ function renderChannelTabs() {
     });
     root.append(button);
   }
+  updateChannelActivity();
   if (section === 'rhythm') updateRhythmPadLabels();
 }
 function selectSection(value,{releaseNotes = true} = {}) {
@@ -944,7 +946,30 @@ function referenceNoteOff(note) {
     if (note.referenceRate > 0) raw.adpcm.setPlaybackRate(note.referenceRate);
   }
 }
+function updateChannelActivity() {
+  if (section !== 'fm' && section !== 'ssg') return;
+  const root = byId('channelTabs');
+  let mask = 0;
+  if (byId('highlightChannels').checked) {
+    const song = songs?.playingSnapshot();
+    if (song) {
+      song[section].channels.forEach((voice,index) => {
+        if (section === 'fm' ? voice.enabled && voice.gate : ssgVoiceActive(voice)) mask |= 1 << index;
+      });
+    } else if (host?.isRunning() && chip()) {
+      if (section === 'fm') {
+        audio.getFmState().channels.forEach((voice,index) => { if (voice.gate) mask |= 1 << index; });
+      } else {
+        const r = chip().ssg.registers;
+        for (let i=0;i<3;i++) if ((r[8+i] & 31) && (r[7] & (9<<i)) !== (9<<i)) mask |= 1 << i;
+      }
+    }
+    for (const note of held.values()) if (note.kind === section) mask |= 1 << note.channel;
+  }
+  paintChannelActivity(root,mask);
+}
 function paintKeys() {
+  updateChannelActivity();
   const active = new Set([...held.values()].map(note => note.midi));
   for (const button of byId('keyboard').querySelectorAll('[data-key]')) {
     const entry = layout.entries.find(value => value.key === button.dataset.key);
@@ -1207,6 +1232,7 @@ function drawOutput() {
   }
   if (performance.now() - lastLive > 120) {
     lastLive = performance.now();
+    if (byId('highlightChannels').checked) updateChannelActivity();
     updateFmOverview();
     if (live()) {
       updateControls();
@@ -1220,6 +1246,8 @@ function drawOutput() {
 
 mountPresetProtection(byId('protectFmPresets'),'tetorica-fm2608-protect-fm-presets');
 mountPresetProtection(byId('protectSsgPresets'),'tetorica-fm2608-protect-ssg-presets');
+mountPresetProtection(byId('highlightChannels'),'tetorica-fm2608-highlight-channels');
+byId('highlightChannels').addEventListener('change',updateChannelActivity);
 mountOverviewSetting([overviewToggle,byId('showSsgOverview'),byId('showRhythmOverview'),byId('showAllChannels')],
   'tetorica-fm2608-synth-show-all', enabled => {
     rhythmOverview.hidden = !enabled;

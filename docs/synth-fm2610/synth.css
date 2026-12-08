@@ -155,10 +155,6 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--accent); }
 #fmChannels { margin-top: 9px; }
 #fmChannelState { display: block; margin-top: 7px; color: var(--muted); font: .78rem var(--mono); }
 #fmParameters { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
-#fmChannels [data-keyed="true"]::after {
-  content: ""; display: inline-block; width: 6px; height: 6px; margin-left: 5px;
-  border-radius: 50%; background: currentColor; vertical-align: middle;
-}
 .fm-envelope[data-live] .param-control .param-value:disabled { opacity: 1; cursor: default; }
 .fm-envelope[data-live] .operator-gate { opacity: 1; }
 .fm-envelope[data-live] .operator-gate[aria-pressed="false"] { opacity: .55; }
@@ -369,3 +365,7 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--accent); }
 
 .adpcm-a-mini { margin-top: .35rem; font-size: .8rem; font-variant-numeric: tabular-nums; }
 .adpcm-a-mini canvas { display: block; width: 100%; height: 3.5rem; margin-top: .2rem; }
+
+:is(#fmChannels,#ssgChannels) > button.channel-active,
+:is(#fmChannels,#ssgChannels) > button.channel-active:hover:not(:disabled) { background:#835023; color:#fff4dc; }
+:is(#fmChannels,#ssgChannels) > button[aria-pressed="true"] { box-shadow:inset 0 0 0 2px #e6c28b; }

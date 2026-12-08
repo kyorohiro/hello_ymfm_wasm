@@ -254,6 +254,7 @@ export function setupFm2608SongControls({project,files,ensureAudio,getAudio,
   const unwatch = project.onDidChange(refreshFiles);
   refreshFiles();
   return {player,selectFile,setView,snapshot,applyDisplayEdit,ensureEditable,refresh:render,
+    playingSnapshot:() => state?.playing ? state.songLiveState : null,
     isViewing:() => view === 'song' && Boolean(sourceData),
     getState:() => player.getState(),getChip:() => player.getChip(),
     setKeyMask(channel,mask) {

@@ -230,3 +230,6 @@ footer p { margin:0; max-width:80ch; } footer div { display:flex; gap:12px; flex
 :is(.ssg-overview,.rhythm-overview) { margin:.4rem 0; font-size:.8rem; }
 :is(.ssg-overview,.rhythm-overview) table { width:auto; margin:.3rem 0; border-collapse:collapse; font-variant-numeric:tabular-nums; }
 :is(.ssg-overview,.rhythm-overview) :is(th,td) { padding:.08rem .4rem; text-align:right; }
+
+#channelTabs button.channel-active { background:#14665c; color:#fff; }
+#channelTabs button[aria-selected="true"] { box-shadow:inset 0 0 0 2px #8ecadb; }
