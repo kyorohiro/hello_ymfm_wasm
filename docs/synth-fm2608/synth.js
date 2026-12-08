@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {mountFmPresetProtection} from '../synth/synth_fm_edit_target.js';
 import {mountOverviewSetting} from '../synth/synth_overview_setting.js';
 import {createDefaultPreset, readPreset, readFmPreset, FM_PRESETS, RHYTHM_NAMES, waveShape, decodeAdpcm, decodeBase64} from './preset.js?v=opna-sine-release-2';
 import {createFm2608Audio} from './audio.js?v=fm2608-source-mixer-1';
@@ -141,7 +142,7 @@ function lfoSnapshot() {
 function editChannel3(mutator) {
   const next = structuredClone(channel3Snapshot());
   mutator(next);
-  return edit(value => { value.channel3 = next; },raw => {
+  return editFmSound(value => { value.channel3 = next; },raw => {
     const running = raw.getChannel3State().running;
     raw.setChannel3Mode(next.mode,{timerA:next.timerA,running:next.mode === 'csm' && running});
     for (const [operator,frequency] of next.frequencies.entries()) {
@@ -261,7 +262,7 @@ function setReferenceKey(value) {
   for (const note of held.values()) if (note.source === 'song' && note.kind === 'adpcm') referenceNoteOn(note,{retuneOnly:true});
 }
 
-async function applySettings(value, {isCurrent = () => true,selection:importedSelection} = {}) {
+async function applySettings(value, {isCurrent = () => true,selection:importedSelection, singleFmVoice = false} = {}) {
   let next = readPreset(value);
   await editQueue;
   if (!isCurrent()) return false;
@@ -273,6 +274,10 @@ async function applySettings(value, {isCurrent = () => true,selection:importedSe
     const merged = readPreset(settings);
     const groups = {fm:['fm','lfo','channel3'],ssg:['ssg'],rhythm:['rhythm'],adpcm:['adpcm']};
     for (const key of groups[kind]) merged[key] = next[key];
+    if (singleFmVoice && channel !== 'auto') {
+      merged.fm = settings.fm.map((voice,index) => index === channel ? next.fm[index] : voice);
+      if (channel !== 2) merged.channel3 = settings.channel3;
+    }
     if (kind === 'rhythm' && channel !== 'auto') {
       merged.rhythm.voices = settings.rhythm.voices.map((voice,index) =>
         index === channel ? next.rhythm.voices[index] : structuredClone(voice));
@@ -294,7 +299,10 @@ async function applySettings(value, {isCurrent = () => true,selection:importedSe
   renderSample();
   return true;
 }
-async function edit(mutator, forceWrite) {
+function editFmSound(mutator, forceWrite) {
+  return edit(mutator, forceWrite, selection.fm);
+}
+async function edit(mutator, forceWrite, fmChannel) {
   if (songs?.isViewing()) {
     if (!await songs.ensureEditable() || !songs.isViewing()) throw new DOMException('Song edit cancelled','AbortError');
     const before = referenceSettings(), next = structuredClone(before);
@@ -302,13 +310,16 @@ async function edit(mutator, forceWrite) {
     const accepted = readPreset(next);
     applyReferenceSettings(before,accepted);
     songs.applyDisplayEdit(before,accepted);
+    if (fmChannel !== undefined && songs.getState().playback === 'paused') host.files.saveFmEdit(accepted,fmChannel);
     updateControls();
     return Promise.resolve(accepted);
   }
   const next = structuredClone(settings);
   mutator(next);
   settings = readPreset(next);
-  if (!chip()) {
+  if (fmChannel !== undefined) {
+    try { host?.files.saveFmEdit(settings,fmChannel); } catch (error) { report(error); }
+  } else if (!chip()) {
     try { host?.markSoundDirty(); } catch (error) { report(error); }
   }
   updateControls();
@@ -317,14 +328,14 @@ async function edit(mutator, forceWrite) {
     if (!audio) return;
     await audio.applyPreset(accepted);
     forceWrite?.(audio.getChip());
-    try { host?.markSoundDirty(); } catch (error) { report(error); }
+    if (fmChannel === undefined) { try { host?.markSoundDirty(); } catch (error) { report(error); } }
   });
   editQueue = task.catch(report);
   return task;
 }
 function editFm(key, value) {
   const channels = targets('fm');
-  edit(next => {
+  editFmSound(next => {
     for (const channel of channels) {
       if (live()) next.fm[channel] = fmSnapshot(channel);
       if (key === 'left' || key === 'right') next.fm[channel].pan[key] = value;
@@ -341,7 +352,7 @@ function editFm(key, value) {
 }
 function editOperator(operator, patch) {
   const channels = targets('fm');
-  edit(next => {
+  editFmSound(next => {
     for (const channel of channels) {
       if (live()) next.fm[channel] = fmSnapshot(channel);
       Object.assign(next.fm[channel].operators[operator],patch);
@@ -381,11 +392,11 @@ function buildControls() {
     onChange:(operator,key,value) => editOperator(operator - 1,{[key]:value})});
   addControl('lfoControls','lfo.enabled','Enable',1,false,value => {
     const current = lfoSnapshot();
-    edit(next => { next.lfo = {...current,enabled:value}; },raw => raw.setLfo(value,current.frequency)).catch(report);
+    editFmSound(next => { next.lfo = {...current,enabled:value}; },raw => raw.setLfo(value,current.frequency)).catch(report);
   },true);
   addControl('lfoControls','lfo.frequency','Rate · 0–7',7,0,value => {
     const current = lfoSnapshot();
-    edit(next => { next.lfo = {...current,frequency:value}; },raw => raw.setLfo(current.enabled,value)).catch(report);
+    editFmSound(next => { next.lfo = {...current,frequency:value}; },raw => raw.setLfo(current.enabled,value)).catch(report);
   });
   addControl('channel3Timer','channel3.timerA','Timer A · 0–1023',1023,512,value => {
     editChannel3(next => { next.timerA = value; }).catch(report);
@@ -1131,7 +1142,7 @@ async function importSound(file) {
   if (/\.tfi$|\.vgi$/i.test(file.name)) {
     const parsed = /\.tfi$/i.test(file.name) ? parseTfi(bytes) : parseVgi(bytes);
     const fm = readFmPreset({...parsed,operators:parsed.operators.length === 5 ? parsed.operators.slice(1) : parsed.operators});
-    await edit(next => {
+    await editFmSound(next => {
       for (const channel of targets('fm')) next.fm[channel] = structuredClone(fm);
     });
     selectSection('fm');
@@ -1203,6 +1214,7 @@ function drawOutput() {
   }
 }
 
+mountFmPresetProtection(byId('protectFmPresets'),'tetorica-fm2608-protect-fm-presets');
 mountOverviewSetting([overviewToggle,byId('showSsgOverview'),byId('showRhythmOverview'),byId('showAllChannels')],
   'tetorica-fm2608-synth-show-all', enabled => {
     rhythmOverview.hidden = !enabled;
@@ -1233,7 +1245,7 @@ byId('instrumentName').value = settings.name;
 byId('fmPreset').addEventListener('change',event => {
   const selected = event.target.value;
   const voice = readFmPreset(FM_PRESETS[selected]);
-  edit(next => {
+  editFmSound(next => {
     for (const channel of targets('fm')) next.fm[channel] = structuredClone(voice);
   }).then(() => { byId('fmPreset').value = selected; }).catch(report);
   event.target.blur();

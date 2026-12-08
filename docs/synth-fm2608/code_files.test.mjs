@@ -298,3 +298,28 @@ test('Instrument picker applies OPNA without opening Code or selecting its JSON'
  assert.equal(f.project.settings.name,sound.name);assert.equal(f.project.selectedPath,before);assert.deepEqual(f.opened,[]);
  assert.equal(await f.files.selectFile(path),true);assert.equal(f.project.selectedPath,path);assert.equal(f.opened.at(-1).path,path);
 });
+
+test('protected FM edits round trip by channel and named OPNA edits preserve the other engines',async t=>{
+  const {files,project,document,calls}=fixture(t);await files.ready;
+  const path='/presets/Named.opna.json', original=createDefaultPreset();
+  const source=JSON.stringify(original);
+  project.importFiles([{path,type:'text',data:source}]);
+  await files.selectFile(path);
+  const sound=structuredClone(original);
+  sound.fm[1].feedback=7;sound.ssg.noisePeriod=2;
+  files.saveFmEdit(sound,1);
+  assert.equal(project.fs.get(path).data,source);
+  const work='/presets/ch2.fm.json', working=JSON.parse(project.fs.get(work).data);
+  assert.equal(working.voice.feedback,7);assert.equal(working.adpcm,undefined);
+  await files.selectFile(work);
+  assert.deepEqual(calls.at(-1).options.selection,{section:'fm',channel:1});
+  assert.equal(calls.at(-1).options.singleFmVoice,true);
+  assert.equal(calls.at(-1).value.fm[1].feedback,7);
+  files.saveFmEdit(sound,'auto');
+  assert.ok(project.fs.has('/presets/auto.fm.json'));
+  const toggle=document.createElement('input');toggle.id='protectFmPresets';toggle.checked=false;document.append(toggle);
+  await files.selectFile(path);
+  files.saveFmEdit(sound,1);
+  const expected=structuredClone(original);expected.fm[1].feedback=7;
+  assert.deepEqual(JSON.parse(project.fs.get(path).data),expected);
+});

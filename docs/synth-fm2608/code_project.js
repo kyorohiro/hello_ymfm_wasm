@@ -7,6 +7,7 @@ import {createSynthCodeProject} from '../synth/synth_code_project.js?code-files-
 import {createSynthProjectStore} from '../synth/synth_project_store.js?v=draft-reconnect-1';
 import {readPreset,createDefaultPreset} from './preset.js';
 
+export const FM2608_VOICE_FORMAT='tetorica-fm2608-fm';
 export const FM2608_PROJECT_FORMAT='tetorica-fm2608-code-project';
 export const FM2608_PROJECT_MANIFEST='/fm2608-synth.project.json';
 export const FM2608_PROJECT_STORAGE_KEY='tetorica-fm2608-synth-project-v1';
@@ -32,6 +33,12 @@ function pathForUser(path){path=normalizeVirtualPath(path);if(path==='/'||path==
  * Only explicit sound selection applies this data to the current OPNA. */
 export function readFm2608ProjectSound(data){
   const value=typeof data==='string'||ArrayBuffer.isView(data)||data instanceof ArrayBuffer?JSON.parse(text(data)):data;
+  if(value?.format===FM2608_VOICE_FORMAT){
+    const channel=value.importedVoice?.channel;
+    if(value.version!==1||value.importedVoice?.section!=='fm'||(channel!=='auto'&&(!Number.isInteger(channel)||channel<0||channel>=6)))throw Error('Invalid FM voice preset.');
+    const preset=createDefaultPreset();
+    return readPreset({...preset,name:value.name,fm:Array(6).fill(value.voice),lfo:value.lfo,channel3:value.channel3??preset.channel3});
+  }
   if(value?.format!=='tetorica-fm2608-synth')return null;
   return readPreset(value);
 }

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {fmEditPath} from '../synth/synth_fm_edit_target.js';
 import { isCheckpointPath, transferVirtualFiles } from '../js/tetorica_virtual_files/filesystem.js';
 import { dirname, normalizeVirtualPath } from '../js/tetorica_virtual_files/path.js';
 import { createVirtualFileWorkspace } from '../js/tetorica_virtual_files/workspace.js';
@@ -145,7 +146,7 @@ function encodeBytes(bytes) {
 }
 
 export function setupFm2610Files({
-  panel, toggle, menuMount, getPatch, applyPatch, getCode, setCode, starterCode,
+  panel, toggle, menuMount, getFmEditChannel, getPatch, applyPatch, getCode, setCode, starterCode,
   setStatus, beforeReplace = () => {}, onVgmChange = () => {}, openVgm,
   importVgm, getAdpcmAKit, applyAdpcmAKit = () => {}, getAdpcmBSample, applyAdpcmBSample = () => {},
   getSsgPreset, applySsgPreset = () => {},
@@ -378,22 +379,34 @@ export function setupFm2610Files({
   function flushInstrumentEdits(kinds = [...instrumentEdits]) {
     const entries = [];
     for (const kind of kinds) {
-      const instrument = instruments[kind], path = instrument.path();
-      if (path && instrumentEdits.has(kind)) entries.push({path, data: instrument.encode()});
+      if (!instrumentEdits.has(kind)) continue;
+      const instrument = instruments[kind];
+      const path = kind === 'fm' && getFmEditChannel ? fmDestination() : instrument.path();
+      if (path) entries.push({path, data: instrument.encode()});
     }
     if (entries.length) {
       entries.forEach(checkEntry);
       const total = describe(fs).reduce((bytes, entry) => bytes + fs.stat(entry.path).size, 0);
-      const difference = entries.reduce((bytes, {path, data}) => bytes + size(data) - fs.stat(path).size, 0);
+      const difference = entries.reduce((bytes, {path, data}) => bytes + size(data) - (fs.has(path) ? fs.stat(path).size : 0), 0);
       if (total + difference > MAX_BYTES) throw new Error('Project files exceed the 16 MiB limit.');
+      const fmPath = kinds.includes('fm') && instrumentEdits.has('fm') && getFmEditChannel ? fmDestination() : null;
       fs.writeFiles(entries);
+      if (fmPath) {
+        if (selected === activePatch) select(fmPath);
+        activePatch = fmPath;
+      }
     }
     for (const kind of kinds) instrumentEdits.delete(kind);
     if (entries.length) refresh();
   }
 
+  function fmDestination() {
+    return fmEditPath(getFmEditChannel(), doc.getElementById('protectFmPresets').checked, activePatch);
+  }
+
   function markInstrumentEdited(kind) {
-    if (loading || !Object.hasOwn(instruments, kind) || !instruments[kind].path()) return false;
+    if (loading || !Object.hasOwn(instruments, kind)) return false;
+    if (!instruments[kind].path() && !(kind === 'fm' && getFmEditChannel)) return false;
     const pending = instrumentEdits.has(kind);
     instrumentEdits.add(kind);
     if (kind === 'fm' || kind === 'ssg') {
@@ -531,7 +544,10 @@ export function setupFm2610Files({
         }
         writeAccepted([{ path, data: writeAdpcmBSample(await getAdpcmBSample()) }]);
       } else if (path === activePatch) {
-        writeAccepted([{ path, data: JSON.stringify(readFm2610Patch(getPatch()), null, 2) + '\n' }]);
+        const destination = getFmEditChannel ? fmDestination() : path;
+        writeAccepted([{path:destination, data:instruments.fm.encode()}]);
+        activePatch = destination;
+        select(destination);
       } else if (CODE_PATH.test(path)) {
         if (!fs.has(path)) writeAccepted([{ path, data: getCode() }]);
         else workspace.save(path);

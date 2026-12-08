@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {mountFmPresetProtection} from '../synth/synth_fm_edit_target.js';
 import {mountOverviewSetting} from '../synth/synth_overview_setting.js';
 import { FM_PRESETS, readFmPreset } from '../synth-fm2608/preset.js';
 import { buildHeader, buildOperatorControls, createParamControl } from '../synth/synth_controls.js';
@@ -1182,6 +1183,7 @@ const files = setupFm2610Files({
   panel: byId('filesPanel'),
   toggle: byId('filesToggle'),
   menuMount: {new: byId('projectNew'), import: byId('projectImport'), export: byId('projectExport')},
+  getFmEditChannel: () => fmSelection ?? 'auto',
   getPatch() {
     if (fmPlayback) throw new Error(`${fmPlayback === 'code' ? 'Stop Code' : 'Pause VGM'} to save the FM patch.`);
     return {...selectedFmPreset(), lfo};
@@ -1262,6 +1264,7 @@ const workspaceView = setupFm2610Workspace({
     }
   },
 });
+mountFmPresetProtection(byId('protectFmPresets'),'tetorica-fm2610-protect-fm-presets');
 mountOverviewSetting([overviewToggle,byId('showSsgOverview'),byId('showAdpcmAOverview'),byId('showAllChannels')],
   'tetorica-fm2610-synth-show-all', enabled => {
     overview.hidden = !enabled;

@@ -1,9 +1,10 @@
 // Compact OPNA Files adapter for the shared Synth Code editor.
+import {fmEditPath} from '../synth/synth_fm_edit_target.js';
 import {renderFileTree} from '../playground/playground_file_tree.js';
 import {transferVirtualFiles,isCheckpointPath} from '../js/tetorica_virtual_files/filesystem.js';
 import {normalizeVirtualPath} from '../js/tetorica_virtual_files/path.js';
 import {installSpuFileContextMenu as installFm2608FileContextMenu} from '../synth-spu/file_context_menu.js?v=spu-files-menu-1';
-import {createFm2608CodeProject,createFm2608ProjectStore,readFm2608ProjectSound,isFm2608CodePath,isFm2608TextPath,FM2608_PROJECT_MANIFEST,FM2608_PROJECT_CODE_LENGTH,FM2608_PROJECT_FILE_BYTES} from './code_project.js?v=opna-output-menu-1';
+import {createFm2608CodeProject,createFm2608ProjectStore,readFm2608ProjectSound,FM2608_VOICE_FORMAT,isFm2608CodePath,isFm2608TextPath,FM2608_PROJECT_MANIFEST,FM2608_PROJECT_CODE_LENGTH,FM2608_PROJECT_FILE_BYTES} from './code_project.js?v=opna-output-menu-1';
 import {extractFm2608VgmPresets} from './vgm_presets.js';
 
 const inside=(path,directory)=>path===directory||path?.startsWith(directory+'/');
@@ -125,9 +126,33 @@ export function setupFm2608CodeFiles({project=createFm2608CodeProject(),getSetti
       presetSelect.replaceChildren(placeholder,...options);
     }
     const applied=appliedPreset&&entries.find(entry=>entry.path===appliedPreset.path&&presetCache.get(entry.path)?.data===appliedPreset.data);
-    if(applied)appliedPreset.data=presetCache.get(applied.path).data;else appliedPreset=null;
+    if(appliedPreset&&project.fs.get(appliedPreset.path)?.data!==appliedPreset.data)appliedPreset=null;
     presetSelect.value=applied?.value??'';
     presetSelect.disabled=busy||!entries.length;
+  }
+  function saveFmEdit(sound,channel){
+    if(disposed||busy||restoring)return false;
+    const loaded=appliedPreset&&project.fs.get(appliedPreset.path)?.data===appliedPreset.data?JSON.parse(appliedPreset.data):null;
+    const path=fmEditPath(channel,doc.getElementById('protectFmPresets')?.checked??true,
+      loaded&&(!loaded.importedVoice||loaded.importedVoice.section==='fm')?appliedPreset.path:null);
+    const previous=path===appliedPreset?.path?loaded:null;
+    const useChannel3=channel==='auto'||channel===2;
+    let preset;
+    if(previous&&previous.format!==FM2608_VOICE_FORMAT){
+      preset={...previous,lfo:sound.lfo,fm:previous.fm.map((voice,index)=>channel==='auto'||index===channel?sound.fm[index]:voice)};
+    }else{
+      preset={format:FM2608_VOICE_FORMAT,version:1,name:previous?.name??(channel==='auto'?'FM Auto':'FM CH'+(channel+1)),
+        importedVoice:previous?.importedVoice??{section:'fm',channel},voice:sound.fm[channel==='auto'?0:channel],lfo:sound.lfo};
+    }
+    if(useChannel3)preset.channel3=sound.channel3;
+    const data=JSON.stringify(preset,null,2)+'\n';
+    if(project.fs.has(path))project.writeEditorText(path,data);
+    else project.importFiles([{path,type:'text',data}]);
+    editRevision++;
+    appliedPreset={kind:'json',path,data};
+    code?.reloadFile?.(path);
+    render();schedule();
+    return true;
   }
   function render(){
     if(disposed)return;const selectedPath=project.selectedPath??'';if(selected.textContent!==selectedPath)selected.textContent=selectedPath;
@@ -165,11 +190,11 @@ export function setupFm2608CodeFiles({project=createFm2608CodeProject(),getSetti
       project.select(path);render();schedule();return true;
     }
     if(isFm2608CodePath(path)){project.select(path);render();return await openInCurrentMode(path);}
-    let sound=null,soundError=null,selection;
+    let sound=null,soundError=null,selection,singleFmVoice=false;
     if(file.type==='text'&&/\.json$/i.test(path)){
       try{
         const value=JSON.parse(file.data),candidate=readFm2608ProjectSound(value);
-        if(candidate){selection=importedVoiceSelection(value.importedVoice);sound=candidate;}
+        if(candidate){singleFmVoice=value.format===FM2608_VOICE_FORMAT;selection=importedVoiceSelection(value.importedVoice);sound=candidate;}
       }catch(error){soundError=error;}
     }
     if(!openEditor&&!sound)throw soundError??Error('Choose a playable OPNA sound.');
@@ -177,7 +202,7 @@ export function setupFm2608CodeFiles({project=createFm2608CodeProject(),getSetti
       setBusy(true);
       try{
         await onBeforeSoundApply();if(disposed||token!==operation)return false;
-        const applied=await applySettings(sound,{isCurrent:()=>!disposed&&token===operation,selection});
+        const applied=await applySettings(sound,{isCurrent:()=>!disposed&&token===operation,selection,singleFmVoice});
         if(applied===false||disposed||token!==operation)return false;
       }finally{
         if(!disposed){
@@ -484,7 +509,7 @@ export function setupFm2608CodeFiles({project=createFm2608CodeProject(),getSetti
   listen(win,'pagehide',()=>{void code?.flush?.();void persistCode();});
   const unwatch=project.onDidChange(()=>{render();schedule();});
   const api={project,get workspaceId(){return identity;},setVisible,setCodeControls(value){code=value;render();},
-    rememberCodeState(value){if(!disposed)project.setCodeState(value);},getCodeState:()=>project.getCodeState(),persistCode,selectFile,importFiles,importProject,newProject,exportProject,createFile,move,duplicate,remove,saveSound,askSaveSound,
+    rememberCodeState(value){if(!disposed)project.setCodeState(value);},getCodeState:()=>project.getCodeState(),persistCode,saveFmEdit,selectFile,importFiles,importProject,newProject,exportProject,createFile,move,duplicate,remove,saveSound,askSaveSound,
     markSoundDirty(){editRevision++;appliedPreset=null;if(presetSelect)presetSelect.value='';if(disposed||busy||restoring)return;project.setSettings(getSettings());schedule();},
     async dispose(){if(disposed||disposing)return;disposing=true;operation++;newCassetteDialog.close();newCassetteDialog.remove();contextMenu.dispose();await code?.flush?.();await persistCode();disposed=true;if(main)main.inert=false;clearTimeout(saveTimer);unwatch();for(const cleanup of listeners)cleanup();await store.close?.();},
   };
