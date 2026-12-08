@@ -198,7 +198,16 @@ async function check(browser,name,origin,presetBytes,fmPresetBytes){
     step('Pause audition remains independent; Copy and Seek retain the frozen sound and source-only cache');
     await channel(page,'psg:1');await page.locator('#synthSongPlayButton').click();await until(()=>view(page).then(value=>value.state==='paused'),'Pause');
     await until(()=>page.locator('#keyboard').getAttribute('data-song-audition').then(value=>value==='ready'),'Independent paused PSG audition');
-    const paused=await reference(page),pausedFrame=(await view(page)).frame;await keyboard(page);await page.keyboard.down('a');await pressed(page,'a',true);await pcm(page);await page.keyboard.up('a');
+    const paused=await reference(page),pausedFrame=(await view(page)).frame;await keyboard(page);await page.keyboard.down('a');await pressed(page,'a',true);await pcm(page);
+    await page.evaluate(()=>__psgManualOutput.drain());
+    const oldLevel=Number(await attenuation(page).textContent());
+    const delta=oldLevel===15?-1:1;
+    await change(attenuation(page),delta);
+    await until(()=>attenuation(page).textContent().then(v=>Number(v)===oldLevel+delta),'paused attenuation');
+    assert((await page.evaluate(()=>__psgManualOutput.drain())).some(m=>m.method==='write'&&m.args[0]===(0xb0|(oldLevel+delta))),'held audition received attenuation');
+    const pausedPeriod=Number(await period(page).textContent());
+    await change(period(page),1);await until(()=>period(page).textContent().then(v=>Number(v)===pausedPeriod+1),'paused tone period');
+    await page.keyboard.up('a');
     assert.equal((await reference(page)).writes.length,paused.writes.length);assert.equal((await view(page)).frame,pausedFrame);
     await copySynthChannel(page);await ready(page);assert.equal((await view(page)).state,'paused');assert.equal((await view(page)).target,'synth');
     await page.locator('#synthSongPlayButton').click();await until(()=>view(page).then(value=>value.state==='playing'),'Resume');await channel(page,'psg:0');await seek(page,1);

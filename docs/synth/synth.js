@@ -1460,11 +1460,15 @@ function setSongTargetState(next) {
   const channelTarget = next.target !== 'synth' && ['loading','playing','paused','seeking'].includes(next.playback);
   const audition = channelTarget && next.playback === 'paused' ? next.view : null;
   const signature = JSON.stringify([next.chip,channelTarget ? next.target : 'synth', next.playback, next.manualReady,next.psgManualReady,next.pcmManualReady,
-    audition?.snapshot.revision, audition?.snapshot.frame]);
+    audition?.snapshot.revision, audition?.snapshot.frame,
+    audition?.chip==='psg'&&describeSynthPsgSongVoice(audition.snapshot,audition.channel).playable]);
   songTargetState = next;
   if(startingSeek||!wasPlaying&&['loading','playing'].includes(next.playback)||leavingEditor)void stopRecordingForReference();
   if(recordingStateChanged){updateLooperUi();updateEventRecordUi();}
-  if (signature === songAuditionSignature) {updateKeyboardAvailability();return;}
+  if (signature === songAuditionSignature) {
+    if(audition?.chip==='psg')songAuditionVoice?.update(audition.snapshot);
+    updateKeyboardAvailability();return;
+  }
   songAuditionSignature = signature;
   const generation = ++songAuditionGeneration;
   releaseTabInput();
@@ -1502,7 +1506,7 @@ function setSongTargetState(next) {
     keyboard.dataset.songAudition = 'loading';
     void psgAudio.prepare(audioContext,performanceOutputBus).then(psg => {
       if (generation !== songAuditionGeneration) return;
-      songAuditionVoice = createSynthPsgSongVoice(psg,audition.snapshot,audition.channel);
+      songAuditionVoice = createSynthPsgSongVoice(psg,songTargetState.view.snapshot,audition.channel);
       updateKeyboardAvailability();
     }).catch(error => {
       if (generation !== songAuditionGeneration) return;
@@ -4388,7 +4392,12 @@ synthFiles = setupSynthFiles({
     if(!enabled)savedFmPlayback=synthFiles.getSavedEditorPreset('fm');
   },
   getPresetKind:id=>Object.hasOwn(PCM_BUILTIN_SHAPES,id)?'pcm':null,
-  applyPlayingChannelPreset(id,preset=FM_PRESETS[id]) {
+  applyPlayingChannelPreset(id,preset=id==='psg-default'?createPsgPreset({}):FM_PRESETS[id]) {
+    if(isPsgPreset(preset)&&songPsgLiveView?.source==='vgm'&&canEditSongPsg()) {
+      const {attenuation,noiseType,noiseRate}=preset.settings;
+      editObservedPsg(songPsgLiveView.channel===3?{attenuation,noiseType,noiseRate}:{attenuation});
+      return true;
+    }
     if (!preset || isPsgPreset(preset) || isPcmPreset(preset) ||
         songLiveView?.source!=='vgm' || !canEditSongFm()) return false;
     const {channel}=songLiveView;

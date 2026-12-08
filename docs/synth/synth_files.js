@@ -206,7 +206,7 @@ export function setupSynthFiles({project,getPreset,getPresetId,applyPlayingChann
     for (const id of ['commonControls','operatorControls']) byId(id).inert = busy || readOnly&&!canEditObservation();
     byId('channel3SpecialControls').inert=busy||readOnly||isChipModeLocked();
     if(byId('synthPsgSettings'))byId('synthPsgSettings').inert=busy||readOnly&&!canEditPsgObservation();
-    if(byId('synthPsgPresetSelect'))byId('synthPsgPresetSelect').disabled=busy||readOnly&&!canLoadWhileObserving();
+    if(byId('synthPsgPresetSelect'))byId('synthPsgPresetSelect').disabled=busy||readOnly&&!canLoadWhileObserving()&&!canEditPsgObservation();
     if(byId('synthPcmSettings'))byId('synthPcmSettings').inert=busy||readOnly&&!canEditPcmObservation();
     if(byId('synthPcmCanvas'))byId('synthPcmCanvas').inert=busy||readOnly;
     if(byId('synthPcmEditModeControls'))byId('synthPcmEditModeControls').inert=busy||readOnly;
@@ -429,13 +429,13 @@ export function setupSynthFiles({project,getPreset,getPresetId,applyPlayingChann
     finally {busy=false;updateButtons();}
   }
   async function selectPreset(id) {
-    if (isObserving()&&!canLoadWhileObserving()) {setStatus('Choose Synth to edit an instrument.'); return false;}
     if (id.startsWith('vfs:')) return selectFile(id.slice(4));
     if (id === 'custom') return true;
     if (busy) return false;
     busy=true;updateButtons();
     try {
       if (applyPlayingChannelPreset(id)) return true;
+      if (isObserving()&&!canLoadWhileObserving()) {setStatus('Choose Synth to edit an instrument.'); return false;}
       if (!await flushEdits()) return false;
       const kind=validKind(getPresetKind(id)??['pcm','psg'].find(candidate=>id===getDefaultPresetId(candidate)&&id!==getDefaultPresetId('fm'))??'fm');
       activateEditor(kind,false);

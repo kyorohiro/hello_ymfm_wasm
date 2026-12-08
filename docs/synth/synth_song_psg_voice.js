@@ -19,8 +19,8 @@ function capturedSettings(snapshot,channel) {
   if(channel===3&&preset.noiseRate!=='tone3'&&snapshot.clockHz!==SEGAPSG_CLOCK) {
     throw Error('This fixed-noise clock differs from the Synth PSG clock; keyboard audition and Copy are unavailable.');
   }
-  const attenuation=voice.attenuation<15?voice.attenuation:voice.lastAttenuation;
-  if(attenuation===15)throw Error('This PSG channel has not had an audible volume setting.');
+  const attenuation=voice.auditionAttenuation??(voice.attenuation<15?voice.attenuation:voice.lastAttenuation);
+  if(attenuation===15&&voice.auditionAttenuation===undefined)throw Error('This PSG channel has not had an audible volume setting.');
   // The VGM may implement its own envelope by writing attenuation repeatedly.
   // A single snapshot cannot reconstruct that program as a Synth ADSR.
   return createPsgPreset({source:preset.source,attenuation,noiseType:preset.noiseType,noiseRate:preset.noiseRate,
@@ -44,7 +44,9 @@ export function createSynthPsgSongCopyPreset(snapshot,channel) {
  * per paused channel/snapshot; no reference engine is passed to this helper.
  */
 export function createSynthPsgSongVoice(psg,snapshot,channel,{getPitchClock=()=>7670454}={}) {
-  const settings=capturedSettings(snapshot,channel);
+  let settings=capturedSettings(snapshot,channel);
+  let editedPeriod=snapshot.channels[Math.min(channel,2)].auditionPeriod;
+  let lastPitch=null;
   if(typeof getPitchClock!=='function'||['setFrequency','setAttenuation','setNoise','allNotesOff'].some(name=>typeof psg?.[name]!=='function')) {
     throw TypeError('PSG audition needs a keyboard endpoint and pitch clock.');
   }
@@ -54,7 +56,11 @@ export function createSynthPsgSongVoice(psg,snapshot,channel,{getPitchClock=()=>
     return fnum*clock*2**(block-1)/(144*2**20);
   };
   const setPitch=(block,fnum)=>{
-    const hz=pitch(block,fnum);
+    lastPitch=[block,fnum];
+    const keyHz=pitch(block,fnum);
+    // An explicitly edited period is the audition's middle-C reference.
+    const middleC=440*2**(-9/12);
+    const hz=editedPeriod===undefined?keyHz:(snapshot.clockHz/(32*Math.max(1,editedPeriod)))*keyHz/middleC;
     if(settings.source==='tone')return psg.setFrequency(channel,hz);
     if(settings.noiseRate==='tone3') {psg.setAttenuation(2,15);return psg.setFrequency(2,hz);}
     return null;
@@ -64,6 +70,16 @@ export function createSynthPsgSongVoice(psg,snapshot,channel,{getPitchClock=()=>
   return {
     ...describeSynthPsgSongVoice(snapshot,channel),
     getChannels:()=>[channel],
+    update(next) {
+      const previous=settings,period=editedPeriod;
+      settings=capturedSettings(next,channel);
+      editedPeriod=next.channels[Math.min(channel,2)].auditionPeriod;
+      if(!held)return;
+      if(settings.source==='noise'&&(previous.noiseType!==settings.noiseType||previous.noiseRate!==settings.noiseRate))
+        psg.setNoise({type:settings.noiseType,rate:settings.noiseRate});
+      if(period!==editedPeriod||previous.noiseRate!==settings.noiseRate)setPitch(...lastPitch);
+      if(previous.attenuation!==settings.attenuation)psg.setAttenuation(channel,settings.attenuation);
+    },
     setFrequency(_channel,block,fnum) {return setPitch(block,fnum);},
     noteOn(_channel,block,fnum) {
       pitch(block,fnum); // Reject invalid input before muting or writing pitch.

@@ -135,10 +135,16 @@ test('Live Off freezes all three chips together; Pause and Seek refresh the exac
     h.controls.selectChip('psg');h.emit({playback:'paused',...snapshots(250,9)});
     assert.equal(h.views.at(-1).snapshot.frame,250);assert.equal(h.views.at(-1).snapshot.channels[0].attenuation,9);
     assert(h.views.at(-1).paused);assert.match(h.byId('synthSongLiveStatus').textContent,/Keyboard: this CH/);
+    assert(h.views.at(-1).editable);
+    h.controls.editPsg({channel:3,changes:{noiseType:'periodic',noiseRate:'tone3',period:175}});
+    h.controls.selectTarget('psg:3');
+    assert.equal(h.views.at(-1).snapshot.channels[3].period,175);
+    assert.equal(h.views.at(-1).snapshot.channels[2].period,175);
     h.controls.selectChip('pcm');assert.equal(h.views.at(-1).snapshot.frame,250);
     h.emit({playback:'seeking',psgLiveState:null,pcmLiveState:null,liveState:null});assert.equal(h.views.at(-1),null);assert(h.channel.disabled);
     h.emit({playback:'paused',...snapshots(600,7,80)});assert.equal(h.views.at(-1).snapshot.frame,600);assert.equal(h.views.at(-1).snapshot.channels[0].volume,80);assert(!h.channel.disabled);
     h.controls.selectChip('psg');assert.equal(h.views.at(-1).snapshot.frame,600);
+    h.controls.selectTarget('psg:0');assert.equal(h.views.at(-1).snapshot.channels[2].auditionPeriod,undefined);
     h.emit({playback:'stopped'});assert.equal(h.views.at(-1),null);assert.equal(h.targets.at(-1).target,'psg:0');
   } finally {h.cleanup();}
 });

@@ -6,6 +6,8 @@ import {describeSynthSongVoice} from './synth_song_voice.js?v=vgm-mix-copy-1';
 import {describeSynthPsgSongVoice,createSynthPsgSongCopyPreset} from './synth_song_psg_voice.js?v=psg-live-1';
 import {describeSynthPcmSongVoice,createSynthPcmSongCopyPreset} from './synth_song_pcm_voice.js?v=pcm-live-draw-1';
 
+import {patchSynthPsgSongSnapshotEdit} from './synth_song_psg_interaction.js';
+
 const isSong = path => path.startsWith('/vgm/') && /\.(vgm|vgz)$/i.test(path);
 const chips={
   ym2612:{label:'YM2612',targets:['0','1','2','3','4','5'],describe:describeSynthSongVoice,copy:createSynthSongCopyPreset},
@@ -52,7 +54,12 @@ export function setupSynthSongControls({project, useNukedEngine=false, getAudio,
   let viewRevision=0,lastViewIdentity='';
   const tabButtons=[];
   const text = (node, value) => {if (node.textContent !== value) node.textContent = value;};
-  const snapshotFor=(state,chip)=>chip==='pcm'?state.pcmLiveState:chip==='psg'?state.psgLiveState:state.liveState;
+  let pausedPsgSnapshot=null;
+  function snapshotFor(state,chip) {
+    if(chip==='pcm')return state.pcmLiveState;
+    if(chip==='psg')return (state.playback==='paused'?pausedPsgSnapshot:null)??state.psgLiveState;
+    return state.liveState;
+  }
   const resetFrozen=()=>{for(const chip of Object.keys(chips))frozenSnapshots[chip]=null;};
   function rememberChannel() {
     lastTargets[selectedChip]=channel.value;
@@ -103,6 +110,10 @@ export function setupSynthSongControls({project, useNukedEngine=false, getAudio,
 
   function showState(state) {
     if(disposed)return;
+    if(state.playback!=='paused'&&pausedPsgSnapshot){
+      pausedPsgSnapshot=null;
+      frozenSnapshots.psg=null;
+    }
     root.dataset.state = status.dataset.state = state.playback;
     root.dataset.consumedFrames = String(state.consumedFrames ?? 0);
     text(play, state.playback === 'playing' ? 'Pause' : state.playback === 'paused' ? 'Resume' : 'Play');
@@ -143,7 +154,7 @@ export function setupSynthSongControls({project, useNukedEngine=false, getAudio,
         :selectedChip==='psg'?preview.readPsgSnapshot?.(frozen,state.consumedFrames)
           :selectedChip==='pcm'?preview.readPcmSnapshot?.(frozen,state.consumedFrames):frozen) ?? frozen : frozen;
     const voice = selectedChannel === null ? null : snapshot?.channels[selectedChannel];
-    const editable=!vgm||state.playback==='playing'&&Boolean(selectedChip==='ym2612'?state.manualReady:selectedChip==='psg'?state.psgManualReady:selectedChip==='pcm'?state.pcmManualReady:false);
+    const editable=!vgm||selectedChip==='psg'&&state.playback==='paused'||state.playback==='playing'&&Boolean(selectedChip==='ym2612'?state.manualReady:selectedChip==='psg'?state.psgManualReady:selectedChip==='pcm'?state.pcmManualReady:false);
     const view = voice ? {source:vgm?'vgm':'local',chip:selectedChip,snapshot, channel:selectedChannel, paused:vgm&&state.playback==='paused', following:live.checked,editable} : null;
     root.dataset.live = String(Boolean(voice));
     root.dataset.target = String(target);
@@ -190,9 +201,9 @@ export function setupSynthSongControls({project, useNukedEngine=false, getAudio,
       const signal=selectedChannel===3?`${settings.noiseType==='white'?'White':'Periodic'} · ${settings.noiseRate==='tone3'?'Tone 3 clock':{low:'Clock / 512',medium:'Clock / 1024',high:'Clock / 2048'}[settings.noiseRate]}`
         :`Period ${voice.period} · ${Number.isFinite(voice.frequencyHz)?voice.frequencyHz.toFixed(1)+' Hz':'—'}`;
       const manualDescription=editable?preview.describePsg?.(selectedChannel):null;
-      const audition=editable?(manualDescription?.playable?'Keyboard + controls: this song CH':manualDescription?.reason??'Preparing keyboard'):
+      const audition=state.playback==='paused'?(description.playable?'Keyboard: this CH':description.reason):editable?(manualDescription?.playable?'Keyboard + controls: this song CH':manualDescription?.reason??'Preparing keyboard'):
         !description.playable?description.reason:state.playback==='paused'?'Keyboard: this CH':'Pause to play this CH';
-      text(liveStatus,`${mode} PSG ${label} · ${signal} · Attenuation ${voice.attenuation}${voice.attenuation===15?' · Muted':''} · ${audition}${editable?' · temporary edits; later VGM writes take over':' · read-only'}`);
+      text(liveStatus,`${mode} PSG ${label} · ${signal} · Attenuation ${voice.attenuation}${voice.attenuation===15?' · Muted':''} · ${audition}${state.playback==='paused'?' · audition edits last until Resume':editable?' · temporary edits; later VGM writes take over':' · read-only'}`);
     } else if (voice) {
       const names = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
       const midi = Number.isFinite(voice.midi) ? Math.round(voice.midi) : null;
@@ -231,6 +242,7 @@ export function setupSynthSongControls({project, useNukedEngine=false, getAudio,
     songName.textContent = path ? ' · ' + path.slice('/vgm/'.length) : '';
     selectedPath = path;
     selectedRevision = revision;
+    pausedPsgSnapshot=null;
     resetFrozen();
     seekControls.cancelDraft();
     if (path) {
@@ -336,7 +348,21 @@ export function setupSynthSongControls({project, useNukedEngine=false, getAudio,
     releaseFmKeyboard: ()=>preview.releaseFmKeyboard?.(),
     setFmPitch: value=>preview.setFmPitch?.(value),
     describeFm: channel=>preview.describeFm?.(channel),
-    editPsg: edit=>preview.editPsg?.(edit),
+    editPsg(edit) {
+      const state=preview.getState();
+      if(state.playback!=='paused')return preview.editPsg?.(edit);
+      const snapshot=snapshotFor(state,'psg');
+      if(!snapshot)return false;
+      pausedPsgSnapshot=patchSynthPsgSongSnapshotEdit(snapshot,edit);
+      const voice=pausedPsgSnapshot.channels[edit.channel];
+      if(Object.hasOwn(edit.changes,'attenuation'))voice.auditionAttenuation=edit.changes.attenuation;
+      if(Object.hasOwn(edit.changes,'period')){
+        const tone=edit.channel===3?2:edit.channel;
+        pausedPsgSnapshot.channels[tone].auditionPeriod=edit.changes.period;
+      }
+      showState(state);
+      return pausedPsgSnapshot;
+    },
     applyPsgPreset: (channel,preset)=>preview.applyPsgPreset?.(channel,preset),
     noteOnPsg: (...args)=>preview.noteOnPsg?.(...args),
     noteOffPsg: id=>preview.noteOffPsg?.(id),
