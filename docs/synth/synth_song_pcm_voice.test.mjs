@@ -8,7 +8,7 @@ import {RF5C164Synth,RF5C164DirectTransport} from '../js/rf5c164synth.js';
 import {createPcmRegisterState} from './synth_song_pcm_state.js';
 import {pcmSampleBytes,parsePcmPreset,serializePcmPreset} from './synth_pcm.js';
 import {
-  captureSynthPcmSongSample,createSynthPcmSongDisplay,describeSynthPcmSongVoice,
+  captureSynthPcmAudition,captureSynthPcmSongSample,createSynthPcmSongDisplay,describeSynthPcmSongVoice,
   createSynthPcmSongCopyPreset,createSynthPcmSongVoice,
 } from './synth_song_pcm_voice.js';
 
@@ -72,6 +72,18 @@ test('PCM display retains valid source bytes while muted; audition/Copy explain 
   const off=source({mask:255}).snapshot;
   assert.equal(off.channels[CHANNEL].active,false);
   assert(describeSynthPcmSongVoice(off,CHANNEL).playable,'a keyed-off recorded sound can be retriggered');
+});
+
+test('stopping Step leaves the known waveform, addresses and live levels visible',()=>{
+  const {snapshot}=source();
+  const stopped=altered(snapshot,{step:0,keyOn:false,active:false,volume:37,panLeft:2,panRight:12});
+  const display=createSynthPcmSongDisplay(stopped,CHANNEL);
+  assert.equal(display.playable,false);
+  assert.equal(display.sampleRateHz,0);
+  assert.equal(display.frames,256);
+  assert.deepEqual(Array.from(display.waveBytes),snapshot.ram.slice(START,START+256));
+  assert.equal(display.sourceEnd,START+256);
+  assert.deepEqual([display.volume,display.panLeft,display.panRight],[37,2,12]);
 });
 
 test('known marker-to-marker is one-shot; unknown, wrapping, disjoint or unsafe source memory is not guessed',()=>{
@@ -187,4 +199,14 @@ test('real WASM captured one-shot finishes under a held key, repeats on note-on 
     keyboard.chip.generateStereo(256);assert(keyboard.chip.generateStereo(48000).left.every(value=>value===0));
     voice.stop();
   } finally {keyboard.chip.dispose();}
+});
+
+test('audition keeps the known attack when the separate loop has no recorded end marker',()=>{
+  const {snapshot}=source({loop:0xef00});
+  const display=captureSynthPcmAudition(snapshot,CHANNEL);
+  assert(display.playable);
+  assert.equal(display.preset.settings.loopEnabled,false);
+  assert.equal(display.preset.settings.loopEnd,256);
+  assert.deepEqual(Array.from(pcmSampleBytes(display.preset.sample)),snapshot.ram.slice(START,START+256));
+  assert.match(display.notice,/One-shot/);
 });

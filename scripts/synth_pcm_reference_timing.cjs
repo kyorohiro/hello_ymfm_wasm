@@ -1,7 +1,20 @@
 // Test-only Playwright callback. The native renderer and the consumed-frame
 // UI are updated by the same main-thread pump. Read them in one browser task;
 // separate Playwright evaluations can observe two different pump generations.
-function samplePcmReferenceTiming() {
+function samplePcmReferenceTiming(afterDisplayUpdate=false) {
+  if(afterDisplayUpdate){
+    // The editor polls more slowly than the audio refill. Read both counters
+    // immediately after the next transport display update on the same turn.
+    return new Promise((resolve,reject)=>{
+      const player=document.getElementById('synthSongPlayer');
+      const observer=new MutationObserver(()=>{
+        observer.disconnect();clearTimeout(timer);
+        try{resolve(samplePcmReferenceTiming());}catch(error){reject(error);}
+      });
+      const timer=setTimeout(()=>{observer.disconnect();reject(Error('PCM transport display did not update'));},5000);
+      observer.observe(player,{attributes:true,attributeFilter:['data-consumed-frames']});
+    });
+  }
   const reference=window.__pcmManualReference.current();
   const player=document.getElementById('synthSongPlayer');
   const consumedFrames=Number(player?.dataset.consumedFrames);

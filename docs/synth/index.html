@@ -1787,11 +1787,11 @@
                   <details id="synthPcmHelp" class="synth-psg-help"><summary aria-label="About Mega CD PCM" title="About Mega CD PCM">?</summary><div class="synth-psg-help-body">
                     <p>In Synth mode, eight PCM voices share one sample in 64 KiB RAM. Volume is 8-bit; left and right Pan each have 16 levels. New keys use round robin.</p>
                     <p>Author Synth and paused audition use software release smoothing: only the released voice's Volume falls over 4 ms before stopping. Event Rec and Looper share this feature; RF5C164 has no hardware ADSR. Playing song channels use hardware Key Off. Stop and sample changes stop author voices immediately.</p>
-                    <p>WAV decoding, mono mixing and 8-bit conversion are software operations. Long samples are resampled to fit RAM, preserving duration with reduced bandwidth. Guard bytes reserve safe loop / stop markers.</p>
-                    <p>Root note plays at the original sample speed. Loop Start and End can change while notes are held. End moves a marker in shared RAM without restarting the voices. Changing the sample stops held notes. Loop Off plays once and then loops silence; extending End can expose more audio to a held voice.</p>
+                    <p>WAV decoding, mono mixing and 8-bit conversion are software operations. Long samples are resampled to fit RAM, preserving duration with reduced bandwidth. Length accepts 1–65,503 frames. Extending adds silence; shortening trims the end. The remaining 33 bytes guard the end marker at high playback steps.</p>
+                    <p>Rate at the root note sets the playback step. Step 2048 advances one sample per chip tick. A 0xFF byte jumps to the channel’s loop address. Loop Start and End can change while notes are held. End moves a marker in shared RAM without restarting the voices. Changing the sample stops held notes. Loop Off plays once and then loops silence; extending End can expose more audio to a held voice.</p>
                     <p>Sample view starts in Range mode. Choose Draw to paint the author's source waveform on the same canvas. This is software PCM editing: a stroke previews while dragging and applies on release while held notes keep playing. Escape, pointer cancellation or leaving the editor discards the stroke. Drawing keeps sample length, rate, Root and Loop settings; Files / Cassette keep the result.</p>
-                    <p>During VGM playback, PCM CH1–8 selects the same physical channel for viewing, Volume, Pan, Step and keyboard input. C4 uses the recorded Step as its reference speed, not an inferred original note; a Step edit changes that reference. Later VGM writes take over. The player's CH / RAM-bank selection and other voices are preserved. Sample, Root and Loop editing stay in author Synth. Waveform and Spectrum remain available while inspecting a song.</p>
-                    <p>Synth uses your separate author sample bank and keyboard. Loading a preset or sample keeps the song running and switches to Synth; it does not overwrite song RAM. Pause retains the independent captured audition, and Copy creates an author instrument. Wrapped or disjoint samples can play on the original chip when RAM is known, while Pause audition / Copy require a bounded contiguous sample and safe end markers. Globally disabled PCM, Step 0 or incomplete sample RAM show a keyboard-unavailable reason.</p>
+                    <p>When a VGM plays, this tab initially selects a sounding PCM channel if Auto was selected. Select Auto again to edit your own sample. PCM CH1–8 selects the same physical channel for viewing, Volume, Pan, Step and keyboard input. C4 uses the recorded Step as its reference speed, not an inferred original note; a Step edit changes that reference. Later VGM writes take over. The player's CH / RAM-bank selection and other voices are preserved. Pause to edit the captured sample, root note and loop. Waveform and Spectrum remain available while inspecting a song.</p>
+                    <p>Synth uses your separate author sample bank and keyboard. Loading a preset or sample keeps the song running and switches to Synth; it does not overwrite song RAM. Pause or Stop to play and edit the selected channel independently. Stop keeps edits made during Pause. Resume follows the VGM again. Copy saves the edited sample as an instrument. Loop Start and Loop End count frames from the sample start in both views. For audition, a separate loop is appended to the captured sample. If only the first range is available or the combined sample exceeds the editable bank, that range plays once. When a channel falls silent, its last playable capture can be used for audition. Incomplete sample RAM can prevent capture.</p>
                     <p>Software Event Rec records notes, Pitch, PCM settings and sample changes into self-contained JSON. Start Event Rec, then use Record / Stop or Space. Stopping a take starts loop playback on a separate PCM chip. Use current sound captures your current sample and settings when playback starts; later edits do not change that playback. Original note and stop timing is retained. Export / import takes from Menu.</p>
                     <p>Software Looper adds independent recorded layers. Start Looper, then Record / Stop or Space; the first take sets the period. Later takes join at their recorded position. Each layer keeps its samples and settings when you edit the Synth. Undo removes the latest layer; Stop / Start keeps layers, while Clear removes them. Up to 16 layers / 120 seconds / 128 MiB of rendered audio stay in this session's memory; they are not saved in Cassette. Layer mixing is software, beyond one chip's eight voices.</p>
                   </div></details>
@@ -1800,12 +1800,17 @@
                   <button type="button" class="toolbar-button" data-pcm-builtin="sine">Sine</button><button type="button" class="toolbar-button" data-pcm-builtin="triangle">Triangle</button><button type="button" class="toolbar-button" data-pcm-builtin="saw">Saw</button><button type="button" class="toolbar-button" data-pcm-builtin="square">Square</button>
                   <button id="synthPcmLoadButton" type="button" class="toolbar-button">Load WAV…</button><input id="synthPcmAudioFile" type="file" accept=".wav,audio/wav,audio/x-wav" hidden>
                 </div>
+                <div id="synthPcmSampleDimensions" class="synth-psg-row">
+                  <label>Length (frames) <input id="synthPcmSampleLength" type="number" min="1" step="1" style="width:7em"></label>
+                  <label><span id="synthPcmRateLabel">Rate at root note (Hz)</span> <input id="synthPcmSampleRate" type="number" step="any" style="width:9em"></label>
+                </div>
                 <p id="synthPcmSampleInfo" class="synth-psg-hint"></p>
                 <p id="synthPcmLoadStatus" role="status" hidden></p>
                 <div class="synth-pcm-fields">
                   <div class="synth-pcm-field"><span>Volume · 0–255</span><div id="synthPcmVolumeControl"></div></div>
                   <div class="synth-pcm-field"><span>Pan left · 0–15</span><div id="synthPcmPanLeftControl"></div></div>
                   <div class="synth-pcm-field"><span>Pan right · 0–15</span><div id="synthPcmPanRightControl"></div></div>
+                  <div id="synthPcmStartField" class="synth-pcm-field" hidden><span>Start address · RAM</span><output id="synthPcmStartAddress"></output></div>
                   <div id="synthPcmRootField" class="synth-pcm-field"><span>Root note · <span id="synthPcmRootName">C4</span></span><div id="synthPcmRootNoteControl"></div></div>
                   <div id="synthPcmStepField" class="synth-pcm-field" hidden><span>Playback step · hardware</span><div id="synthPcmStepControl"></div></div>
                 </div>
@@ -1844,7 +1849,7 @@
               <label><input type="checkbox" id="synthActivityToggle" checked> Highlight active channels and sound chips</label>
               <label><input type="checkbox" id="synthProtectFmPresets" checked> Save FM edits to Auto and CH1–CH6 presets only</label>
               <label>FM Save CH format
-                <select id="synthFmCaptureFormat"><option value="tfi">TFI</option><option value="vgi" selected>VGI</option><option value="fm.json">JSON (.fm.json)</option></select>
+                <select id="synthFmCaptureFormat"><option value="tfi">TFI</option><option value="vgi">VGI</option><option value="fm.json" selected>JSON (.fm.json)</option></select>
               </label>
               <label>YM2612 engine
                 <select id="synthEngine"><option value="ymfm">ymfm</option><option value="nuked">Nuked-OPN2</option></select>
@@ -1974,7 +1979,7 @@
     </div>
 
     <script type="module">
-      import "./synth.js?v=fm-channel-presets-1";
+      import "./synth.js?v=fm-json-default-1";
     </script>
   </body>
 </html>

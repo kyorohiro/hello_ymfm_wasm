@@ -157,25 +157,34 @@ async function check(browser,name,origin){
     await choose(page,256);const resized=await pointerDrag(page,'LoopStart',12);assert(resized.after>resized.before&&resized.after<255);
     const edited256=await exported(page);
 
-    step('Choosing a 256-frame built-in shape leaves a captured 9215-frame preset and its checkpoint unchanged and selectable');
+    step('Choosing a 256-frame built-in shape leaves a captured 9215-frame preset unchanged and selectable');
     const capturedId=await choose(page,9215),capturedPath=capturedId.slice(4);
-    // One ordinary file edit supplies a real baseline checkpoint. Recovery must
-    // remain available independently from selecting a different built-in sound.
     await page.locator('[data-pcm-field="volume"][data-pcm-step="1"]').click();
     await until(()=>value(page,'Volume').then(n=>n===50),'captured preset edited');
     const captured=await exported(page),prior=await cassette(page);
-    const originalBytes=prior.fs.get(capturedPath).data,checkpoint=prior.fs.get('/.tet.ss'+capturedPath)?.data;
-    assert(checkpoint,'Edited source has a retained baseline checkpoint');
+    const originalBytes=prior.savedFs.get(capturedPath).data;
     await page.locator('[data-pcm-builtin="saw"]').click();await ready(page);
     await until(()=>page.locator('#synthPcmPresetSelect').inputValue().then(value=>value==='pcm-saw'),'separate Saw author preset');
     const saw=await exported(page);assert.equal(Buffer.from(saw.sample.data,'base64').length,256);assert.equal(saw.settings.loopStart,0);assert.equal(saw.settings.loopEnd,256);
+    step('Resize built-in PCM beyond 256 frames and set its root playback rate');
+    const lengthInput=control(page,'SampleLength'),rateInput=control(page,'SampleRate');
+    await lengthInput.fill('4096');await lengthInput.press('Enter');
+    await rateInput.fill('22050');await rateInput.press('Enter');
+    const extended=await exported(page),extendedBytes=Buffer.from(extended.sample.data,'base64');
+    assert.equal(extended.sample.sampleRate,22050);assert.equal(extended.settings.loopEnd,4096);
+    assert.equal(extendedBytes.length,4096);assert.deepEqual(extendedBytes.subarray(0,256),Buffer.from(saw.sample.data,'base64'));
+    assert(extendedBytes.subarray(256).every(byte=>byte===0x80));
+    await checkRam(page,extended);
     const afterSaw=await cassette(page);assert.deepEqual(afterSaw.fs.get(capturedPath).data,originalBytes,'Built-in selection cannot overwrite the source file');
-    assert.deepEqual(afterSaw.fs.get('/.tet.ss'+capturedPath)?.data,checkpoint,'Built-in selection cannot replace the source checkpoint');
+    assert.deepEqual(afterSaw.savedFs.get(capturedPath).data,originalBytes);
     assert.deepEqual(afterSaw.readTone(capturedPath).preset,captured);
     await chooseFile(page,capturedPath);await until(()=>page.locator('#synthPcmSampleInfo').textContent().then(value=>value.includes('· 9215 frames ·')),'captured source reload');
     await checkPreset(page,captured);await checkRam(page,captured);
-    assert(await page.locator('#synthFileRevertButton').isEnabled(),'Original checkpoint remains recoverable after reselecting the source');
-    await page.locator('#synthFileRevertButton').click();await ready(page);await checkPreset(page,presets.get(9215));await checkRam(page,presets.get(9215));
+    await page.locator('#synthAutoApplyToggle').uncheck();await ready(page);
+    await page.locator('[data-pcm-field="volume"][data-pcm-step="1"]').click();
+    await until(()=>value(page,'Volume').then(n=>n===51),'unsaved edit');
+    await page.locator('#synthFileRevertButton').click();await ready(page);await checkPreset(page,captured);
+    await page.locator('#synthAutoApplyToggle').check();await ready(page);
 
     step('Selecting a longer preset during Code physical-CH viewing applies all frames and preserves Code context and its loop');
     await beginCode(page);await page.locator('[data-synth-channel-target="pcm:7"]').click();

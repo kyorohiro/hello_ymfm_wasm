@@ -99,6 +99,7 @@ test('all four PCM builtin preset IDs resolve directly without an intermediate S
 test('PCM builtin buttons use the preset selection transaction instead of editing the active file sample',async()=>{
   const h=harness({code:true,preset:variablePreset(9215)}),requests=[],messages=[];
   h.scope.synthFiles={selectPreset:async id=>{requests.push(id);h.scope.applyPresetState(id);return true;}};
+  h.scope.pcmDraftVoice=()=>null;
   h.scope.setStatus=message=>messages.push(message);
   const start=source.indexOf('onBuiltin:shape=>')+'onBuiltin:'.length;
   const callback=source.slice(start,source.indexOf('  onSampleEdit:preset=>',start)).trim().replace(/,$/,'');

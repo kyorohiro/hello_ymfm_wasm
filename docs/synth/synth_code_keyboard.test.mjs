@@ -93,7 +93,7 @@ test('clearing a previous Live view keeps the selected chip Auto tab instead of 
     const scope=vm.createContext({editorChip:chip,activeInstrumentKind:'fm',songTargetState:{source:origin,chip,target:'synth',playback:origin==='vgm'?'playing':'stopped'},
       songLiveView:previous==='ym2612'?{editable:true}:null,songPsgLiveView:previous==='psg'?{editable:true}:null,
       songPcmLiveView:previous==='pcm'?{editable:true,snapshot:{}}:null,songPsgLiveSignature:'previous',songPcmLiveSignature:'previous',songObservationMode:previous,
-      updateSongScope(){},psgControlHardwarePlayback:false,isLocalChannelTarget:()=>false,isSongChannelTarget:()=>false,isPsgSongPlaying:()=>origin==='vgm',
+      updateSongScope(){},psgControlHardwarePlayback:false,pcmDraftVoice:()=>null,isLocalChannelTarget:()=>false,isSongChannelTarget:()=>false,isPsgSongPlaying:()=>origin==='vgm',
       document:{querySelector:()=>editor,getElementById:id=>{if(!panels.has(id))panels.set(id,{});return panels.get(id);}},
       setFmSongLiveView:value=>{scope.songLiveView=value;},psgControls:{update(){}},pcmControls:{update(){}},
       psgLiveHighlighter:{update(){}},pcmLiveHighlighter:{update(){}},synthFiles:{refresh(){}},refreshChipAvailability(){},

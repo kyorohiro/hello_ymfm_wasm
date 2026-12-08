@@ -96,6 +96,24 @@ function sampleCapture(snapshot,voice) {
   }
 }
 
+// A capture can be unplayable even when the bytes from Start to the first
+// marker are fully known. Cache those bytes independently of Step and Pan.
+const inspectedRanges=new WeakMap();
+function inspectRange(snapshot,start) {
+  let ranges;
+  if(Object.isFrozen(snapshot.ram)&&Object.isFrozen(snapshot.known)){
+    const entry=inspectedRanges.get(snapshot.ram);
+    ranges=entry?.known===snapshot.known?entry.ranges:new Map();
+    if(ranges!==entry?.ranges)inspectedRanges.set(snapshot.ram,{known:snapshot.known,ranges});
+    if(ranges.has(start))return ranges.get(start);
+  }
+  let end=start;
+  while(end<RAM_BYTES&&snapshot.known[end]&&snapshot.ram[end]!==255)end++;
+  const bytes=end<RAM_BYTES&&snapshot.known[end]?Uint8Array.from(snapshot.ram.slice(start,end)):null;
+  if(ranges){if(ranges.size>=16)ranges.clear();ranges.set(start,bytes);}
+  return bytes;
+}
+
 /** Detached source bytes for inspection, including currently muted channels. */
 export function captureSynthPcmSongSample(snapshot,channel) {
   const voice=sourceVoice(snapshot,channel),capture=sampleCapture(snapshot,voice);
@@ -107,7 +125,7 @@ export function captureSynthPcmSongSample(snapshot,channel) {
  * sample is still returned when Volume, Pan or the global enable is muted.
  * C4 is the reference key for recorded playback speed, not a detected pitch.
  */
-export function createSynthPcmSongDisplay(snapshot,channel) {
+export function createSynthPcmSongDisplay(snapshot,channel,inspect=true) {
   let voice;
   try {
     voice=sourceVoice(snapshot,channel);
@@ -131,20 +149,51 @@ export function createSynthPcmSongDisplay(snapshot,channel) {
       sourceStart:capture.start,sourceEnd:capture.end,sourceLoopStart:capture.sourceLoopStart,
       loopEnabled:capture.loopEnabled,sampleRateHz};
   } catch(error) {
-    return {...voice,channel,preset:null,frames:0,playable:false,reason:error.message,
-      sourceStart:voice?.start,sourceEnd:null,sourceLoopStart:voice?.loopStart,
+    const waveBytes=voice&&inspect?inspectRange(snapshot,voice.start):null;
+    const loopEnabled=voice&&snapshot.known[voice.loopStart]?snapshot.ram[voice.loopStart]!==255:null;
+    return {...voice,channel,preset:null,frames:waveBytes?.length??0,waveBytes,loopEnabled,playable:false,reason:error.message,
+      sourceStart:voice?.start,sourceEnd:waveBytes?voice.start+waveBytes.length:null,sourceLoopStart:voice?.loopStart,
       sampleRateHz:voice?snapshot.clockHz/384*voice.step/2048:undefined};
   }
 }
 
+/** Rebase a known sample into the audition chip's own guarded RAM. */
+export function captureSynthPcmAudition(snapshot,channel) {
+  const display=createSynthPcmSongDisplay(snapshot,channel,true);
+  if(display.preset)return display;
+  let bytes=display.waveBytes;
+  const rate=display.sampleRateHz;
+  if(!bytes?.length||bytes.length>PCM_MAX_FRAMES||!(rate>=PCM_MIN_SAMPLE_RATE&&rate<=PCM_MAX_SAMPLE_RATE))return display;
+
+  const start=display.sourceStart,loop=display.sourceLoopStart;
+  let loopStart=0,loopEnabled=false,notice='';
+  if(loop>=start&&loop<display.sourceEnd){
+    loopStart=loop-start;loopEnabled=true;
+  }else{
+    const tail=inspectRange(snapshot,loop);
+    if(tail?.length&&bytes.length+tail.length<=PCM_MAX_FRAMES){
+      loopStart=bytes.length;loopEnabled=true;
+      const joined=new Uint8Array(bytes.length+tail.length);
+      joined.set(bytes);joined.set(tail,loopStart);bytes=joined;
+    }else if(!tail||tail.length){
+      notice='One-shot audition: the separate loop could not be captured.';
+    }
+  }
+  const preset={version:PCM_PRESET_VERSION,kind:PCM_PRESET_KIND,
+    sample:{name:`PCM CH${channel+1}`,sampleRate:rate,encoding:PCM_ENCODING,data:base64(bytes)},
+    settings:{volume:display.volume,panLeft:display.panLeft,panRight:display.panRight,
+      rootNote:60,loopEnabled,loopStart,loopEnd:bytes.length}};
+  return {...display,preset,notice,playable:Boolean(snapshot.enabled&&display.volume&&(display.panLeft||display.panRight))};
+}
+
 export function describeSynthPcmSongVoice(snapshot,channel) {
-  const {preset,...description}=createSynthPcmSongDisplay(snapshot,channel);
+  const {preset,...description}=createSynthPcmSongDisplay(snapshot,channel,false);
   return description;
 }
 
 /** Copy one moment's hardware sample/settings, without its song's program. */
 export function createSynthPcmSongCopyPreset(snapshot,channel) {
-  const display=createSynthPcmSongDisplay(snapshot,channel);
+  const display=createSynthPcmSongDisplay(snapshot,channel,false);
   if(!display.playable)throw Error(display.reason);
   return display.preset;
 }

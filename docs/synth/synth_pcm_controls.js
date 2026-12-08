@@ -1,11 +1,11 @@
 import {createParamControl} from './synth_controls.js?v=pcm-frames-1';
-import {PCM_MAX_FRAMES,pcmSampleBytes,createPcmBuiltinPreset} from './synth_pcm.js?v=pcm-live-draw-1';
+import {PCM_MAX_FRAMES,PCM_MIN_SAMPLE_RATE,PCM_MAX_SAMPLE_RATE,resizePcmPreset,pcmSampleBytes,createPcmBuiltinPreset} from './synth_pcm.js?v=pcm-live-draw-1';
 import {createPcmWaveDraft} from './synth_pcm_wave_edit.js?v=pcm-live-draw-1';
 
 /** Compact RF5C164 authoring controls; writes and file decoding belong to the host. */
-export function setupSynthPcmControls({voice,onSettingsChange=()=>{},onBuiltin=()=>{},onLoad=()=>{},onSampleEdit=()=>{},onVisualModeChange=()=>{},onObservationEdit=()=>{}}={}) {
+export function setupSynthPcmControls({voice,onSettingsChange=()=>{},onBuiltin=()=>{},onLoad=()=>{},onSampleEdit=()=>{},onSampleReplace=()=>{},onVisualModeChange=()=>{},onObservationEdit=()=>{}}={}) {
   if(typeof voice?.getState!=='function')throw new TypeError('PCM controls need a voice');
-  for(const callback of [onSettingsChange,onBuiltin,onLoad,onSampleEdit,onVisualModeChange,onObservationEdit])if(typeof callback!=='function')throw new TypeError('PCM controls need callbacks');
+  for(const callback of [onSettingsChange,onBuiltin,onLoad,onSampleEdit,onSampleReplace,onVisualModeChange,onObservationEdit])if(typeof callback!=='function')throw new TypeError('PCM controls need callbacks');
   const byId=id=>document.getElementById(id),root=byId('synthChipPcm'),canvas=byId('synthPcmCanvas');
   const context=canvas.getContext('2d'),info=byId('synthPcmSampleInfo'),rootName=byId('synthPcmRootName');
   const description=byId('synthPcmVisualizerDescription'),help=byId('synthPcmHelp'),loopButton=byId('synthPcmLoopEnabled');
@@ -19,6 +19,23 @@ export function setupSynthPcmControls({voice,onSettingsChange=()=>{},onBuiltin=(
     if(!node)return;
     node.addEventListener(type,callback);listeners.push(()=>node.removeEventListener(type,callback));
   };
+  const lengthInput=byId('synthPcmSampleLength'),rateInput=byId('synthPcmSampleRate');
+  lengthInput.max=PCM_MAX_FRAMES;
+  rateInput.min=PCM_MIN_SAMPLE_RATE;
+  rateInput.max=PCM_MAX_SAMPLE_RATE;
+  for(const node of [lengthInput,rateInput]){
+    listen(node,'change',()=>{
+      if(disposed||liveDisplay)return;
+      const {preset,frames}=voice.getState(),value=node.valueAsNumber;
+      if(node.checkValidity()&&Number.isFinite(value)){
+        if(node===lengthInput&&value!==frames)onSampleReplace(resizePcmPreset(preset,value));
+        if(node===rateInput&&value!==preset.sample.sampleRate)onSampleReplace({...preset,sample:{...preset.sample,sampleRate:value}});
+      }
+      const next=voice.getState();
+      node.value=node===lengthInput?next.frames:next.preset.sample.sampleRate;
+    });
+    listen(node,'keydown',event=>{event.stopPropagation();if(event.key==='Enter')node.blur();});
+  }
   function clampedPatch(field,value) {
     const {settings,frames}=voice.getState();
     if(field==='loopStart')value=Math.max(0,Math.min(settings.loopEnd-1,frames-1,Math.round(value)));
@@ -74,7 +91,7 @@ export function setupSynthPcmControls({voice,onSettingsChange=()=>{},onBuiltin=(
   function dimensions() {return {width:canvas.width,height:canvas.height,left:28,right:12,top:21,bottom:22};}
   function drawSample() {
     if(disposed||visualMode!=='sample'||!context)return;
-    if(!state.preset) {
+    if(!state.preset&&!liveDisplay?.waveBytes?.length) {
       const message=liveDisplay?.reason||'No bounded PCM sample at this position.';
       if(lastDraw?.message===message&&lastDraw.width===canvas.width&&lastDraw.height===canvas.height)return;
       context.fillStyle='#10191a';context.fillRect(0,0,canvas.width,canvas.height);
@@ -83,11 +100,12 @@ export function setupSynthPcmControls({voice,onSettingsChange=()=>{},onBuiltin=(
       for(const word of words) {const next=line?line+' '+word:word;if(context.measureText(next).width>canvas.width-40&&line){context.fillText(line,20,y);y+=18;line=word;}else line=next;}
       context.fillText(line,20,y);lastDraw={message,width:canvas.width,height:canvas.height};return;
     }
-    const {width,height,left,right,top,bottom}=dimensions(),{sample,settings}=state.preset;
-    if(lastDraw&&lastDraw.data===sample.data&&lastDraw.start===settings.loopStart&&lastDraw.end===settings.loopEnd&&
+    const {width,height,left,right,top,bottom}=dimensions(),{settings}=state, sample=state.preset?.sample;
+    const data=sample?.data??liveDisplay.waveBytes;
+    if(lastDraw&&lastDraw.data===data&&lastDraw.start===settings.loopStart&&lastDraw.end===settings.loopEnd&&
       lastDraw.enabled===settings.loopEnabled&&lastDraw.width===width&&lastDraw.height===height&&
       lastDraw.editMode===editMode&&lastDraw.draftRevision===(stroke?.revision??0))return;
-    if(decodedData!==sample.data){sampleBytes=pcmSampleBytes(sample);decodedData=sample.data;}
+    if(decodedData!==data){sampleBytes=sample?pcmSampleBytes(sample):data;decodedData=data;}
     const bytes=stroke?.draft.bytes??sampleBytes;
     const frames=bytes.length,w=Math.max(1,width-left-right),h=Math.max(1,height-top-bottom),middle=top+h/2;
     const x=frame=>left+frame/frames*w,y=value=>middle-value*h*.45;
@@ -119,14 +137,14 @@ export function setupSynthPcmControls({voice,onSettingsChange=()=>{},onBuiltin=(
     context.fillText('0',left,height-bottom+5);context.textAlign='right';context.fillText(`${frames} frames`,width-right,height-bottom+5);
     context.textAlign='left';context.fillText(stroke?'8-bit PCM · drawing':'8-bit source PCM',left,4);
     context.textAlign='right';context.fillStyle='#e7af6e';context.fillText(`End ${settings.loopEnd}`,width-right,4);
-    lastDraw={data:sample.data,start:settings.loopStart,end:settings.loopEnd,enabled:settings.loopEnabled,width,height,
+    lastDraw={data,start:settings.loopStart,end:settings.loopEnd,enabled:settings.loopEnabled,width,height,
       editMode,draftRevision:stroke?.revision??0};
   }
   function update(display=liveDisplay) {
     if(disposed)return state;
     const wasLive=Boolean(liveDisplay);liveDisplay=display;
     const next=display?{preset:display.preset,frames:display.frames,settings:display.preset?.settings??{
-      volume:display.volume,panLeft:display.panLeft,panRight:display.panRight,rootNote:60,loopEnabled:false,loopStart:0,loopEnd:0}}:voice.getState();
+      volume:display.volume,panLeft:display.panLeft,panRight:display.panRight,rootNote:60,loopEnabled:display.loopEnabled===true,loopStart:Math.max(0,Math.min(display.frames,display.sourceLoopStart-display.sourceStart))||0,loopEnd:display.frames}}:voice.getState();
     const sampleChanged=!sameSample(next.preset?.sample,state.preset?.sample),viewChanged=wasLive!==Boolean(display);
     if(sampleChanged||viewChanged) {releaseDrag();releaseStroke();}
     // A fresh authored sample retires the old gesture. Live RAM updates belong
@@ -138,28 +156,38 @@ export function setupSynthPcmControls({voice,onSettingsChange=()=>{},onBuiltin=(
       controls.get('loopEnd').updateRange(state.settings.loopStart+1,state.frames);
     }
     for(const [field,control]of controls) {
-      control.updateVisual(field==='step'?(display?.step??0):display&&field==='loopStart'?display.sourceLoopStart:
-        display&&field==='loopEnd'?(display.sourceEnd??'—'):state.settings[field]);
+      control.updateVisual(display&&['volume','panLeft','panRight'].includes(field)?display[field]:field==='step'?(display?.step??0):display&&field==='loopStart'?(Number.isInteger(display.sourceLoopStart)&&Number.isInteger(display.sourceStart)?(display.loopEnabled===false?0:display.sourceLoopStart-display.sourceStart):'—'):
+        display&&field==='loopEnd'?(Number.isInteger(display.sourceEnd)?state.frames:'—'):state.settings[field]);
       control.element.inert=display?(!display.editable||!['volume','panLeft','panRight','step'].includes(field)):field==='step';
       for(const button of control.element.querySelectorAll('button'))button.disabled=control.element.inert;
     }
     loopButton.disabled=loadButton.disabled=Boolean(display);
     loopButton.setAttribute('aria-pressed',String(state.settings.loopEnabled));
     loopButton.classList.toggle('is-selected',state.settings.loopEnabled);
-    loopButton.textContent=display&&!state.preset?'Loop: —':state.settings.loopEnabled?'Loop: On':'Loop: Off';
+    loopButton.textContent=display&&display.loopEnabled==null&&!state.preset?'Loop: —':state.settings.loopEnabled?'Loop: On':'Loop: Off';
     const sample=state.preset?.sample;
+    lengthInput.readOnly=rateInput.readOnly=Boolean(display);
+    byId('synthPcmRateLabel').textContent=display?'Playback rate (Hz)':'Rate at root note (Hz)';
+    if(display){
+      lengthInput.value=Number.isInteger(display.sourceEnd)?state.frames:'';
+      rateInput.value=Number.isFinite(display.sampleRateHz)?Number(display.sampleRateHz.toFixed(1)):'';
+      lengthInput.placeholder=rateInput.placeholder='—';
+    }else{
+      if(document.activeElement!==lengthInput||sampleChanged||viewChanged)lengthInput.value=state.frames;
+      if(document.activeElement!==rateInput||sampleChanged||viewChanged)rateInput.value=Number(sample.sampleRate.toFixed(3));
+    }
     for(const button of builtinButtons) {
       const builtin=builtins.get(button.dataset.pcmBuiltin),selected=Boolean(sample&&builtin?.data===sample.data&&builtin.sampleRate===sample.sampleRate);
       button.setAttribute('aria-pressed',String(selected));button.classList.toggle('is-selected',selected);
       button.disabled=Boolean(display);
     }
     const hex=value=>Number.isInteger(value)?'$'+value.toString(16).toUpperCase().padStart(4,'0'):'—';
+    byId('synthPcmStartField').hidden=!display;
+    if(display)byId('synthPcmStartAddress').textContent=hex(display.sourceStart);
     const text=display?`PCM CH${display.channel+1} · ${state.frames?state.frames+' frames':'Bounded waveform unavailable'} · ${Number.isFinite(display.sampleRateHz)?display.sampleRateHz.toFixed(1)+' samples/s':'—'} · Start ${hex(display.sourceStart)} · Loop ${hex(display.sourceLoopStart)}${display.editable?' · C4 reference step '+(display.referenceStep??display.step):''}`:
       `${sample.name} · ${state.frames} frames · ${sample.sampleRate.toFixed(1)} Hz · 8-bit mono · shared 64 KiB RAM`;
     if(info.textContent!==text)info.textContent=text;
     byId('synthPcmRootField').hidden=Boolean(display);byId('synthPcmStepField').hidden=!display;
-    byId('synthPcmLoopStartLabel').textContent=display?'Loop address · RAM':'Loop Start · frame';
-    byId('synthPcmLoopEndLabel').textContent=display?'End marker · RAM':'Loop End · exclusive frame';
     byId('synthPcmLoadStatus').hidden=Boolean(display)||!byId('synthPcmLoadStatus').textContent;
     const names=['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'],note=state.settings.rootNote;
     const rootText=names[note%12]+(Math.floor(note/12)-1);

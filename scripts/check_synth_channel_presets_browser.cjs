@@ -124,7 +124,7 @@ liveFx('channel-preset-level',{context:{gain:.35},process(input,output,state,con
 liveLoop('channel-preset-proof',async()=>{prepared.ticks++;await sleep(.05);});
 `;
 const customSample=()=>Buffer.from(Array.from({length:128},(_,i)=>(Math.round(Math.abs(Math.sin(i*Math.PI*2/32))*44)|(Math.sin(i*Math.PI*2/32)>=0?128:0))));
-async function paths(page){return page.locator('#synthFilesTree button.file-entry').evaluateAll(nodes=>nodes.map(n=>n.dataset.filePath).filter(p=>/^\/presets\/.+\.(?:vgi|tfi|psg\.json|pcm\.json)$/i.test(p)).sort());}
+async function paths(page){return page.locator('#synthFilesTree button.file-entry').evaluateAll(nodes=>nodes.map(n=>n.dataset.filePath).filter(p=>/^\/presets\/.+\.(?:vgi|tfi|fm\.json|psg\.json|pcm\.json)$/i.test(p)).sort());}
 async function editorIdentity(page){return page.evaluate(()=>({target:document.getElementById('synthSongChannelSelect').value,
   chip:document.querySelector('[data-synth-chip][aria-selected="true"]')?.dataset.synthChip,
   active:document.getElementById('synthActiveFilePath').textContent,
@@ -184,7 +184,7 @@ async function check(browser,name,origin){
     assert(await page.locator('#synthSongCopyButton').isDisabled(),'Auto has no physical-channel capture');
     await keyboard(page);await page.keyboard.press('a');await until(()=>page.locator('#status').textContent().then(v=>/Audio ready/.test(v)),'audio ready');await page.keyboard.up('a');
     await target(page,1);await change(common(page,'ALGO'),1);const normalAlgo=Number(await common(page,'ALGO').textContent());
-    await key(page);measurements.normalHeld=await signal(page);const normal=await save(page,{held:true});saved.push(normal.path);assert.equal(normal.format,'vgi');assert.equal(normal.preset.algorithm,normalAlgo);await key(page,'a',false);
+    await key(page);measurements.normalHeld=await signal(page);const normal=await save(page,{held:true});saved.push(normal.path);assert.equal(normal.format,'fm');assert.equal(normal.preset.algorithm,normalAlgo);await key(page,'a',false);
     const duplicate=await save(page);saved.push(duplicate.path);assert.notEqual(duplicate.path,normal.path);assert.deepEqual(duplicate.preset,normal.preset);
 
     step('Normal PSG and PCM physical channels save new presets while the authored Auto instrument and current channel remain untouched');
@@ -201,9 +201,9 @@ async function check(browser,name,origin){
     await page.locator('#synthSongLiveToggle').check();await until(()=>common(page,'ALGO').textContent().then(v=>v==='6'),'Live catches up');
     const fresh=await save(page,{code:true});saved.push(fresh.path);assert.equal(fresh.preset.algorithm,6);assert.equal(fresh.preset.feedback,4);
 
-    step('FM CH3 partial operators and four special-mode frequencies survive VGI plus Synth-sidecar serialization');
+    step('FM CH3 partial operators and four special-mode frequencies survive FM JSON serialization');
     await target(page,2);const special=await save(page,{code:true});saved.push(special.path);
-    assert.equal(special.format,'vgi');assert.deepEqual(special.preset.capturedVoice,{keyMask:5,specialMode:true,specialFrequencies:Array.from({length:4},(_,i)=>({block:3,fnum:700+i*100}))});
+    assert.equal(special.format,'fm');assert.deepEqual(special.preset.capturedVoice,{keyMask:5,specialMode:true,specialFrequencies:Array.from({length:4},(_,i)=>({block:3,fnum:700+i*100}))});
 
     step('PSG Tone and Noise save detached standard PSG presets with the hardware identity and software envelope disabled');
     await chip(page,'psg');await target(page,'psg:1');await until(()=>page.locator('#synthPsgAttenuation').textContent().then(v=>v==='7'),'Tone2 view');

@@ -125,6 +125,19 @@ export function buildPcmMemory(value) {
   return memory;
 }
 
+/** Resize the source in frames, retaining the existing prefix and loop when possible. */
+export function resizePcmPreset(preset,frames) {
+  integer(frames,1,PCM_MAX_FRAMES,'PCM sample length');
+  const source=pcmSampleBytes(preset.sample);
+  const bytes=new Uint8Array(frames);
+  bytes.fill(0x80);
+  bytes.set(source.subarray(0,frames));
+  const settings=preset.settings;
+  const loopEnd=settings.loopEnd===source.length?frames:Math.min(frames,settings.loopEnd);
+  return createPcmPreset({sample:{...preset.sample,data:encodeBase64(bytes)},
+    settings:{...settings,loopEnd,loopStart:Math.min(settings.loopStart,loopEnd-1)}});
+}
+
 function encodeFloat(value) {
   const magnitude=Math.min(126,Math.round(Math.abs(Math.max(-1,Math.min(1,value)))*126));
   return magnitude|(value>=0?128:0);

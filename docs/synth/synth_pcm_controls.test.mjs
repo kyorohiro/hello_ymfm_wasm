@@ -91,7 +91,7 @@ test('read-only physical RAM addresses and missing end markers stay visible with
     const node=h.value('LoopStart');node.fire('pointerdown',{clientX:0});
     h.controls.update({channel:7,frames:128,preset:h.voice.getPreset(),volume:20,panLeft:2,panRight:3,step:1024,
       sourceStart:8192,sourceLoopStart:8208,sourceEnd:null,sampleRateHz:22050,editable:true});
-    assert.equal(node.hasPointerCapture(1),false);assert.equal(node.textContent,'8208');assert.equal(h.value('LoopEnd').textContent,'—');
+    assert.equal(node.hasPointerCapture(1),false);assert.equal(node.textContent,'16');assert.equal(h.value('LoopEnd').textContent,'—');
     const count=h.patches.length;node.fire('pointermove',{clientX:80});assert.equal(h.patches.length,count);
     h.controls.update(null);assert.equal(node.textContent,'0');assert.equal(h.value('LoopEnd').textContent,'128');
     assert.equal(h.gesture('LoopStart',8),6);

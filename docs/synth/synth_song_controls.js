@@ -4,7 +4,7 @@ import {setupSynthSongMixControls} from './synth_song_mix_controls.js?v=expanded
 import {createSynthSongCopyPreset} from './synth_song_copy.js';
 import {describeSynthSongVoice} from './synth_song_voice.js?v=vgm-mix-copy-1';
 import {describeSynthPsgSongVoice,createSynthPsgSongCopyPreset} from './synth_song_psg_voice.js?v=psg-live-1';
-import {describeSynthPcmSongVoice,createSynthPcmSongCopyPreset} from './synth_song_pcm_voice.js?v=pcm-live-draw-1';
+import {captureSynthPcmAudition,describeSynthPcmSongVoice,createSynthPcmSongCopyPreset} from './synth_song_pcm_voice.js?v=pcm-disjoint-1';
 
 import {patchSynthSongSnapshotEdit,presetEdit} from './synth_song_interaction.js';
 import {patchSynthPsgSongSnapshotEdit} from './synth_song_psg_interaction.js';
@@ -48,15 +48,36 @@ export function setupSynthSongControls({project, useNukedEngine=false, getAudio,
   let selectedPath = null, selectedRevision = -1, listRevision = '', disposed = false;
   const frozenSnapshots={ym2612:null,psg:null,pcm:null};
   const localSnapshots={ym2612:null,psg:null,pcm:null};
+  let lastPcmSnapshot=null;
+  const soundingPcm=Array(8).fill(null), pcmDrafts=new Map();
+  function clearPcmCapture(){
+    lastPcmSnapshot=null;soundingPcm.fill(null);pcmDrafts.clear();
+  }
   const lastTargets={ym2612:'synth',psg:'synth',pcm:'synth'};
   let selectedChip='ym2612';
+  let automaticPcmTarget=null,keepPcmAuto=false;
+  function selectManualPcmTarget(value) {
+    if(selectedChip!=='pcm')return;
+    automaticPcmTarget=null;
+    keepPcmAuto=value==='synth'&&isVgmPlayback(preview.getState());
+  }
   let copying=false, mixControls=null, seekControls=null;
   let localTimer=null,lastContext=null,localPollReady=false;
   let viewRevision=0,lastViewIdentity='';
   const tabButtons=[];
   const text = (node, value) => {if (node.textContent !== value) node.textContent = value;};
   let pausedFmSnapshot=null, pausedPsgSnapshot=null;
+  function retainedSnapshot(state,chip){
+    if(!['stopped','ended'].includes(state.playback))return null;
+    return chip==='pcm'?lastPcmSnapshot:frozenSnapshots[chip];
+  }
   function snapshotFor(state,chip) {
+    const retained=retainedSnapshot(state,chip);
+    if(retained){
+      if(chip==='ym2612')return pausedFmSnapshot??retained;
+      if(chip==='psg')return pausedPsgSnapshot??retained;
+      return retained;
+    }
     if(chip==='pcm')return state.pcmLiveState;
     if(chip==='psg')return (state.playback==='paused'?pausedPsgSnapshot:null)??state.psgLiveState;
     return (state.playback==='paused'?pausedFmSnapshot:null)??state.liveState;
@@ -105,7 +126,7 @@ export function setupSynthSongControls({project, useNukedEngine=false, getAudio,
 
   function chooseTarget(value){
     if(copying||channel.disabled)return;
-    channel.value=value;rememberChannel();showState(preview.getState());
+    selectManualPcmTarget(value);channel.value=value;rememberChannel();showState(preview.getState());
   }
   function updateLocalPolling(){
     const wanted=!disposed&&!localRoot.hidden&&!document.hidden&&localPollReady&&live.checked&&channel.value!=='synth';
@@ -118,11 +139,13 @@ export function setupSynthSongControls({project, useNukedEngine=false, getAudio,
 
   function showState(state) {
     if(disposed)return;
-    if(state.playback!=='paused'&&pausedFmSnapshot){
+    const local=isVgmPlayback(state)?null:getLocalState();
+    const resumeSource=['playing','loading','seeking'].includes(state.playback)||local?.source==='code';
+    if(resumeSource&&pausedFmSnapshot){
       pausedFmSnapshot=null;
       frozenSnapshots.ym2612=null;
     }
-    if(state.playback!=='paused'&&pausedPsgSnapshot){
+    if(resumeSource&&pausedPsgSnapshot){
       pausedPsgSnapshot=null;
       frozenSnapshots.psg=null;
     }
@@ -141,8 +164,34 @@ export function setupSynthSongControls({project, useNukedEngine=false, getAudio,
     status.title = status.textContent;
     seekControls?.update(state);
     const running = ['playing', 'paused'].includes(state.playback);
-    const vgm=isVgmPlayback(state);
-    const local=vgm?null:getLocalState();
+    if(local?.source==='code')resetFrozen();
+    if(seeking||state.playback==='loading'||local?.source==='code')clearPcmCapture();
+    if((running||state.playback==='ended')&&state.pcmLiveState){
+      if(state.playback==='playing')pcmDrafts.clear();
+      lastPcmSnapshot=live.checked||state.playback==='paused'?state.pcmLiveState:frozenSnapshots.pcm??state.pcmLiveState;
+      for(const voice of lastPcmSnapshot.channels){
+        if(voice.active&&voice.step&&voice.volume&&(voice.panLeft||voice.panRight))soundingPcm[voice.channel]=lastPcmSnapshot;
+      }
+    }
+    if(state.playback==='ended'&&live.checked){
+      frozenSnapshots.ym2612=state.liveState??frozenSnapshots.ym2612;
+      frozenSnapshots.psg=state.psgLiveState??frozenSnapshots.psg;
+    }
+    const retained=Boolean(retainedSnapshot(state,selectedChip)&&channel.value!=='synth');
+    const vgm=isVgmPlayback(state)||retained;
+    if(!vgm){
+      if(automaticPcmTarget&&!lastPcmSnapshot){
+        lastTargets.pcm='synth';
+        if(selectedChip==='pcm')channel.value='synth';
+      }
+      automaticPcmTarget=null;keepPcmAuto=false;
+    }else if(running&&selectedChip==='pcm'&&channel.value==='synth'&&!keepPcmAuto){
+      const first=state.pcmLiveState?.channels.find(voice=>voice.active&&voice.step>0);
+      if(first){
+        automaticPcmTarget='pcm:'+first.channel;
+        channel.value=automaticPcmTarget;rememberChannel();
+      }
+    }
     const context=vgm?'vgm':local?.source==='code'?'code':'normal';
     const viewIdentity=JSON.stringify([context,selectedPath,selectedRevision,selectedChip,channel.value,state.playback]);
     if(viewIdentity!==lastViewIdentity){lastViewIdentity=viewIdentity;viewRevision++;}
@@ -161,13 +210,29 @@ export function setupSynthSongControls({project, useNukedEngine=false, getAudio,
     const target = channel.value === 'synth' ? 'synth' : selectedChip==='ym2612'?Number(channel.value):channel.value;
     const selectedChannel = target === 'synth' ? null : channelNumber(String(target));
     const frozen = vgm?(running ? frozenSnapshots[selectedChip] : null):localSnapshots[selectedChip];
-    const snapshot = !vgm?projectLocalSnapshot(local,selectedChip,frozen):state.playback==='playing'
+    let snapshot = retained?snapshotFor(state,selectedChip):!vgm?projectLocalSnapshot(local,selectedChip,frozen):state.playback==='playing'
       ? (selectedChip==='ym2612'?preview.readFmSnapshot?.(frozen,state.consumedFrames)
         :selectedChip==='psg'?preview.readPsgSnapshot?.(frozen,state.consumedFrames)
           :selectedChip==='pcm'?preview.readPcmSnapshot?.(frozen,state.consumedFrames):frozen) ?? frozen : frozen;
+    if(selectedChip==='pcm'&&selectedChannel!==null&&snapshot&&state.playback==='playing')lastPcmSnapshot=snapshot;
+    let draft=null;
+    if(selectedChip==='pcm'&&selectedChannel!==null&&snapshot&&(retained||state.playback==='paused')){
+      draft=pcmDrafts.get(selectedChannel);
+      if(!draft){
+        let display=captureSynthPcmAudition(snapshot,selectedChannel);
+        const previous=soundingPcm[selectedChannel];
+        if(!display.playable&&previous&&previous!==snapshot){
+          const last=captureSynthPcmAudition(previous,selectedChannel);
+          if(last.playable){display=last;snapshot=previous;}
+        }
+        if(display.preset){
+          draft={preset:display.preset,snapshot,notice:display.notice};pcmDrafts.set(selectedChannel,draft);
+        }
+      }else snapshot=draft.snapshot;
+    }
     const voice = selectedChannel === null ? null : snapshot?.channels[selectedChannel];
-    const editable=!vgm||(selectedChip==='psg'||selectedChip==='ym2612')&&state.playback==='paused'||state.playback==='playing'&&Boolean(selectedChip==='ym2612'?state.manualReady:selectedChip==='psg'?state.psgManualReady:selectedChip==='pcm'?state.pcmManualReady:false);
-    const view = voice ? {source:vgm?'vgm':'local',chip:selectedChip,snapshot, channel:selectedChannel, paused:vgm&&state.playback==='paused', following:live.checked,editable} : null;
+    const editable=Boolean(draft)||!vgm||(selectedChip==='psg'||selectedChip==='ym2612')&&(retained||state.playback==='paused')||state.playback==='playing'&&Boolean(selectedChip==='ym2612'?state.manualReady:selectedChip==='psg'?state.psgManualReady:selectedChip==='pcm'?state.pcmManualReady:false);
+    const view = voice ? {source:vgm?'vgm':'local',chip:selectedChip,snapshot, channel:selectedChannel, paused:vgm&&(retained||state.playback==='paused'), retained, pcmDraft:draft, following:live.checked,editable} : null;
     root.dataset.live = String(Boolean(voice));
     root.dataset.target = String(target);
     root.dataset.chip=selectedChip;
@@ -183,13 +248,13 @@ export function setupSynthSongControls({project, useNukedEngine=false, getAudio,
       button.setAttribute('aria-selected',String(active));button.tabIndex=active?0:-1;button.disabled=channel.disabled;
     }
     const description=voice?chips[selectedChip].describe(snapshot,selectedChannel):null;
-    copy.disabled=copying||(vgm&&state.playback!=='paused')||!description?.playable;
+    copy.disabled=copying||(!draft&&((vgm&&!retained&&state.playback!=='paused')||!description?.playable));
     text(copy,vgm?'Copy':'Save CH');
     copy.setAttribute('aria-label',vgm?'Copy selected channel to Auto':'Save selected channel to presets');
-    copy.title=copying?(vgm?'Copying…':'Saving…'):description&&!description.playable?description.reason:
+    copy.title=copying?(vgm?'Copying…':'Saving…'):!draft&&description&&!description.playable?description.reason:
       !vgm?voice?'Save this CH as a new preset. Playback, the selected CH and the current instrument stay unchanged.':
         selectedChannel===null?`Select a ${chips[selectedChip].label} channel to save its sound as a new preset.`:'Enable audio or run Code to save this CH.':
-        state.playback==='paused'&&voice?'Copy this CH into a new authored instrument and select Auto. Your previous instrument is kept.':`Pause and select a ${chips[selectedChip].label} channel to copy its sound to Auto.`;
+        (retained||state.playback==='paused')&&voice?'Copy this CH into a new authored instrument and select Auto. Your previous instrument is kept.':`Pause and select a ${chips[selectedChip].label} channel to copy its sound to Auto.`;
     mixControls?.update(state.mix);
     if(!vgm){
       const source=context==='code'?'Code':'Normal',name=selectedChannel===null?'Auto':selectedChip==='psg'?(selectedChannel===3?'Noise':`Tone ${selectedChannel+1}`):`CH${selectedChannel+1}`;
@@ -197,7 +262,7 @@ export function setupSynthSongControls({project, useNukedEngine=false, getAudio,
         voice?`${source} · ${live.checked?'Live':'Frozen'} ${name} · controls and keyboard: this CH`:
         `${source} · ${name} · enable audio or run Code to view this CH`);
     } else if(voice&&selectedChip==='pcm') {
-      const mode=state.playback==='paused'?'Paused':live.checked?'Live':'Frozen';
+      const mode=retained?'Stopped':state.playback==='paused'?'Paused':live.checked?'Live':'Frozen';
       const rate=snapshot.clockHz/384*voice.step/2048;
       const signal=`Step ${voice.step} · Rate ${Number.isFinite(rate)?rate.toFixed(1)+' Hz':'—'}`;
       const pan=`Pan L${voice.panLeft} / R${voice.panRight}`;
@@ -205,17 +270,18 @@ export function setupSynthSongControls({project, useNukedEngine=false, getAudio,
       const manualDescription=editable?preview.describePcm?.(selectedChannel):null;
       const audition=editable?(manualDescription?.playable?'Keyboard + controls: this song CH · C4 = recorded speed':manualDescription?.reason??'Preparing keyboard'):
         !description.playable?description.reason:state.playback==='paused'?'Keyboard: this CH':'Pause to play this CH';
-      text(liveStatus,`${mode} PCM CH${selectedChannel+1} · ${signal} · Volume ${voice.volume}${voice.active?'':' · Off'} · ${pan} · ${memory} · ${audition}${editable?' · temporary edits; later VGM writes take over':' · read-only'}`);
+      if(draft)text(liveStatus,`${retained?'Stopped':'Paused'} · PCM CH${selectedChannel+1} · edit and play the captured sample${draft.notice?' · '+draft.notice:''}`);
+      else text(liveStatus,`${mode} PCM CH${selectedChannel+1} · ${signal} · Volume ${voice.volume}${voice.active?'':' · Off'} · ${pan} · ${memory} · ${audition}${editable?' · temporary edits; later VGM writes take over':' · read-only'}`);
     } else if(voice&&selectedChip==='psg') {
-      const mode=state.playback==='paused'?'Paused':live.checked?'Live':'Frozen';
+      const mode=retained?'Stopped':state.playback==='paused'?'Paused':live.checked?'Live':'Frozen';
       const label=selectedChannel===3?'Noise':`Tone ${selectedChannel+1}`;
       const settings=voice.preset;
       const signal=selectedChannel===3?`${settings.noiseType==='white'?'White':'Periodic'} · ${settings.noiseRate==='tone3'?'Tone 3 clock':{low:'Clock / 512',medium:'Clock / 1024',high:'Clock / 2048'}[settings.noiseRate]}`
         :`Period ${voice.period} · ${Number.isFinite(voice.frequencyHz)?voice.frequencyHz.toFixed(1)+' Hz':'—'}`;
       const manualDescription=editable?preview.describePsg?.(selectedChannel):null;
-      const audition=state.playback==='paused'?(description.playable?'Keyboard: this CH':description.reason):editable?(manualDescription?.playable?'Keyboard + controls: this song CH':manualDescription?.reason??'Preparing keyboard'):
+      const audition=(retained||state.playback==='paused')?(description.playable?'Keyboard: this CH':description.reason):editable?(manualDescription?.playable?'Keyboard + controls: this song CH':manualDescription?.reason??'Preparing keyboard'):
         !description.playable?description.reason:state.playback==='paused'?'Keyboard: this CH':'Pause to play this CH';
-      text(liveStatus,`${mode} PSG ${label} · ${signal} · Attenuation ${voice.attenuation}${voice.attenuation===15?' · Muted':''} · ${audition}${state.playback==='paused'?' · audition edits last until Resume':editable?' · temporary edits; later VGM writes take over':' · read-only'}`);
+      text(liveStatus,`${mode} PSG ${label} · ${signal} · Attenuation ${voice.attenuation}${voice.attenuation===15?' · Muted':''} · ${audition}${retained?' · edit and play the captured channel':state.playback==='paused'?' · audition edits last until Resume':editable?' · temporary edits; later VGM writes take over':' · read-only'}`);
     } else if (voice) {
       const names = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
       const midi = Number.isFinite(voice.midi) ? Math.round(voice.midi) : null;
@@ -228,8 +294,8 @@ export function setupSynthSongControls({project, useNukedEngine=false, getAudio,
         selectedChannel === 2 && snapshot.csmEnabled ? 'CSM · keyboard unavailable' :
         selectedChannel === 2 && voice.specialMode && !voice.specialFrequencies[3]?.fnum ? 'No base pitch · keyboard unavailable' :
         state.playback === 'paused' ? 'Keyboard: this CH' : editable ? 'Keyboard + controls: this song CH' : 'Pause to play this CH';
-      const mode = state.playback === 'paused' ? 'Paused' : live.checked ? 'Live' : 'Frozen';
-      text(liveStatus, `${mode} CH${selectedChannel + 1} · ${note} · ${gate} · ${pan.left ? 'L' : ''}${pan.right ? 'R' : ''}${!pan.left && !pan.right ? 'Muted' : ''} · ${audition}${state.playback==='paused'?' · audition edits last until Resume':editable?' · temporary edits; later VGM writes take over':' · read-only'}`);
+      const mode = retained?'Stopped':state.playback === 'paused' ? 'Paused' : live.checked ? 'Live' : 'Frozen';
+      text(liveStatus, `${mode} CH${selectedChannel + 1} · ${note} · ${gate} · ${pan.left ? 'L' : ''}${pan.right ? 'R' : ''}${!pan.left && !pan.right ? 'Muted' : ''} · ${audition}${retained?' · edit and play the captured channel':state.playback==='paused'?' · audition edits last until Resume':editable?' · temporary edits; later VGM writes take over':' · read-only'}`);
     } else {
       text(liveStatus, target === 'synth' ? selectedChip==='pcm'&&state.playback==='playing'?'Auto · edit and play your own sample bank; song RAM is separate':'Auto · edit and play' :
         running && !snapshotFor(state,selectedChip) ? `No ${chips[selectedChip].label} in this VGM · choose Auto to play` : 'Play to edit or play this CH · Pause for independent audition');
@@ -255,7 +321,7 @@ export function setupSynthSongControls({project, useNukedEngine=false, getAudio,
     selectedPath = path;
     selectedRevision = revision;
     pausedFmSnapshot=null;pausedPsgSnapshot=null;
-    resetFrozen();
+    clearPcmCapture();resetFrozen();
     seekControls.cancelDraft();
     if (path) {
       const file = project.fs.get(path);
@@ -308,11 +374,17 @@ export function setupSynthSongControls({project, useNukedEngine=false, getAudio,
     else if (state === 'paused') void preview.resume().catch(() => showState(preview.getState()));
     else void preview.play().catch(() => showState(preview.getState()));
   });
-  stop.addEventListener('click', () => preview.stop());
+  function stopPlayback(){
+    const state=preview.getState();
+    if(state.playback==='playing')showState(state);
+    preview.stop();
+  }
+  stop.addEventListener('click',stopPlayback);
   copy.addEventListener('click',async()=>{
     const state=preview.getState(),number=channelNumber(channel.value);
-    const chip=selectedChip,vgm=isVgmPlayback(state);
-    if(disposed||copying||(vgm&&state.playback!=='paused')||number===null)return;
+    const chip=selectedChip,draft=chip==='pcm'?pcmDrafts.get(number):null;
+    const retained=Boolean(retainedSnapshot(state,chip)),vgm=isVgmPlayback(state)||retained;
+    if(disposed||copying||(vgm&&!retained&&state.playback!=='paused')||number===null)return;
     try {
       const local=vgm?null:getLocalState(),context=local?.source==='code'?'code':'normal';
       // A Live capture reads the chip at the click, rather than the last 20 Hz
@@ -320,28 +392,28 @@ export function setupSynthSongControls({project, useNukedEngine=false, getAudio,
       // explicit manual edits; it never samples newer automatic writes.
       const snapshot=vgm?snapshotFor(state,chip):projectLocalSnapshot(local,chip,
         live.checked||context!==lastContext?local?.snapshots?.[chip]:localSnapshots[chip]);
-      if(!snapshot||!chips[chip].describe(snapshot,number).playable)return;
+      if(!draft&&(!snapshot||!chips[chip].describe(snapshot,number).playable))return;
       // Finish conversion before yielding. Later Code/VGM writes cannot alter
       // the captured settings or PCM sample while the file is being saved.
-      const preset=structuredClone(chips[chip].copy(snapshot,number));
+      const preset=structuredClone(draft?.preset??chips[chip].copy(snapshot,number));
       const suffix=chip==='pcm'?`PCM-CH${number+1}`:chip==='psg'?`PSG-${number===3?'Noise':'Tone'+(number+1)}`:`CH${number+1}`;
       const name=`${vgm?state.name.replace(/\.(?:vgm|vgz)$/i,''):context==='code'?'Code':'Normal'}-${suffix}`;
-      const metadata={source:vgm?'vgm':'local',context:vgm?'vgm':context,chip,channel:number,frame:snapshot.frame,following:live.checked};
+      const metadata={source:vgm?'vgm':'local',context:vgm?'vgm':context,chip,channel:number,frame:(draft?.snapshot??snapshot).frame,following:live.checked};
       copying=true;showState(state);
       const revision=viewRevision;
       const copied=await onCopyToSynth(preset,name,metadata);
       // Local Save only writes a file. Keep the original VGM-Pause Copy
       // transition, but never let an older completion select Auto in a newer
       // song, source, target or transport session.
-      if(copied&&vgm&&!disposed&&revision===viewRevision&&preview.getState().playback==='paused'){
-        channel.value='synth';rememberChannel();
+      if(copied&&vgm&&!disposed&&revision===viewRevision&&(retained||preview.getState().playback==='paused')){
+        selectManualPcmTarget('synth');channel.value='synth';rememberChannel();
       }
     } catch(error) {onStatus(`${vgm?'Copy':'Save'} failed: ${error.message}`);}
     finally {copying=false;showState(preview.getState());copy.blur();}
   });
   select.addEventListener('keydown', event => event.stopPropagation());
   live.addEventListener('change', () => {showState(preview.getState()); live.blur();});
-  channel.addEventListener('change', () => {rememberChannel();showState(preview.getState()); channel.blur();});
+  channel.addEventListener('change', () => {selectManualPcmTarget(channel.value);rememberChannel();showState(preview.getState()); channel.blur();});
   for (const control of [live, channel]) control.addEventListener('keydown', event => event.stopPropagation());
   const visibilityChanged=()=>{if(!document.hidden)showState(preview.getState());else updateLocalPolling();};
   document.addEventListener?.('visibilitychange',visibilityChanged);
@@ -352,15 +424,15 @@ export function setupSynthSongControls({project, useNukedEngine=false, getAudio,
     readWave:(...args)=>preview.readWave?.(...args),
     refreshLocal:()=>showState(preview.getState()),
     setVisible(value){localRoot.hidden=!value;updateLocalPolling();},
-    stop: () => preview.stop(),
+    stop:stopPlayback,
     editFm(edit) {
       const state=preview.getState();
-      if(state.playback!=='paused')return preview.editFm?.(edit);
+      if(state.playback!=='paused'&&!retainedSnapshot(state,'ym2612'))return preview.editFm?.(edit);
       return editPausedFm(state,edit);
     },
     applyFmPreset(channel,preset) {
       const state=preview.getState();
-      if(state.playback!=='paused')return preview.applyFmPreset?.(channel,preset);
+      if(state.playback!=='paused'&&!retainedSnapshot(state,'ym2612'))return preview.applyFmPreset?.(channel,preset);
       return editPausedFm(state,presetEdit(channel,preset));
     },
     noteOnFm: (...args)=>preview.noteOnFm?.(...args),
@@ -370,7 +442,7 @@ export function setupSynthSongControls({project, useNukedEngine=false, getAudio,
     describeFm: channel=>preview.describeFm?.(channel),
     editPsg(edit) {
       const state=preview.getState();
-      if(state.playback!=='paused')return preview.editPsg?.(edit);
+      if(state.playback!=='paused'&&!retainedSnapshot(state,'psg'))return preview.editPsg?.(edit);
       const snapshot=snapshotFor(state,'psg');
       if(!snapshot)return false;
       pausedPsgSnapshot=patchSynthPsgSongSnapshotEdit(snapshot,edit);
@@ -407,7 +479,7 @@ export function setupSynthSongControls({project, useNukedEngine=false, getAudio,
       value=String(value);
       const chip=/^pcm:[0-7]$/.test(value)?'pcm':/^psg:[0-3]$/.test(value)?'psg':/^[0-5]$/.test(value)?'ym2612':value==='synth'?selectedChip:null;
       if(!chip||copying)return false;
-      rememberChannel();setChipOptions(chip,value);rememberChannel();
+      rememberChannel();setChipOptions(chip,value);selectManualPcmTarget(value);rememberChannel();
       showState(preview.getState());
       return true;
     },

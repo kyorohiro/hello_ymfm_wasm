@@ -107,7 +107,7 @@ test('playing chip selection keeps reference targets and remembers each chip cha
     h.controls.selectTarget('psg:3');assert.match(h.byId('synthSongLiveStatus').textContent,/PSG Noise.*Attenuation 6/);
     assert(!h.byId('synthSongLiveStatus').textContent.includes('Gate'));
     h.controls.selectChip('ym2612');assert.equal(h.targets.at(-1).target,4);
-    h.controls.selectChip('pcm');assert.equal(h.targets.at(-1).target,'synth');h.controls.selectTarget('pcm:0');assert.equal(h.views.at(-1).chip,'pcm');
+    h.controls.selectChip('pcm');assert.equal(h.targets.at(-1).target,'pcm:0');assert.equal(h.views.at(-1).chip,'pcm');
     assert.deepEqual(h.channel.options.map(item=>item.textContent),['Auto','CH1','CH2','CH3','CH4','CH5','CH6','CH7','CH8']);
     h.controls.selectTarget('pcm:7');assert.match(h.byId('synthSongLiveStatus').textContent,/PCM CH8.*Step 2055.*Volume 71.*Pan L15 \/ R14.*Start \$0000.*Loop \$0000/);
     assert(!h.byId('synthSongLiveStatus').textContent.includes('Gate'),'PCM speed is not invented as a musical note');
@@ -120,6 +120,43 @@ test('playing chip selection keeps reference targets and remembers each chip cha
     h.controls.selectChip('pcm');assert.equal(h.targets.at(-1).target,'pcm:7');
     assert.equal(h.controls.selectTarget('psg:4'),false);assert.equal(h.controls.selectTarget('6'),false);assert.equal(h.controls.selectTarget('pcm:8'),false);assert.equal(h.controls.selectTarget('pcm:-1'),false);
   } finally {h.cleanup();}
+});
+
+test('PCM discovers the first sounding VGM channel, retains it on Stop and respects an explicit Auto',()=>{
+  const h=fixture();
+  try{
+    h.controls.selectChip('pcm');
+    const state=snapshots(200),pcm=state.pcmLiveState;
+    const playing=channel=>({...pcm,channels:pcm.channels.map(v=>({...v,active:v.channel===channel}))});
+    h.emit({playback:'playing',pcmLiveState:playing(-1)});assert.equal(h.targets.at(-1).target,'synth');
+    h.emit({pcmLiveState:playing(5)});assert.equal(h.views.at(-1).channel,5);
+    h.emit({pcmLiveState:playing(3)});assert.equal(h.views.at(-1).channel,5);
+    h.emit({playback:'stopped'});assert.equal(h.targets.at(-1).target,'pcm:5');assert(h.views.at(-1).pcmDraft);
+    h.emit({playback:'playing',pcmLiveState:playing(3)});assert.equal(h.views.at(-1).channel,5);
+    h.controls.selectTarget('synth');h.emit({pcmLiveState:playing(5)});
+    assert.equal(h.targets.at(-1).target,'synth');assert.equal(h.views.at(-1),null);
+  }finally{h.cleanup();}
+});
+
+test('PCM key-off and Stop retain the last sounding sample and each paused channel edit until playback resumes', async()=>{
+  const h=fixture();
+  try{
+    const source=snapshots(100),pcm=source.pcmLiveState;
+    h.emit({playback:'playing',...source});h.controls.selectTarget('pcm:2');
+    const silent={...pcm,frame:200,channels:pcm.channels.map(v=>({...v,active:false,step:0,volume:0}))};
+    h.emit({playback:'paused',pcmLiveState:silent});
+    const draft=h.views.at(-1).pcmDraft;
+    assert.equal(draft.preset.settings.volume,66);
+    draft.preset.settings.volume=31;
+    h.controls.selectTarget('pcm:1');assert.equal(h.views.at(-1).pcmDraft.preset.settings.volume,65);
+    h.emit({playback:'stopped',pcmLiveState:null});h.controls.selectTarget('pcm:2');
+    assert.equal(h.views.at(-1).pcmDraft,draft);
+    await h.byId('synthSongCopyButton').fire('click');
+    assert.equal(h.copies.at(-1).preset.settings.volume,31);
+    assert.equal(pcm.channels[2].volume,66);
+    h.emit({playback:'playing',...source});h.controls.selectTarget('pcm:2');
+    assert.equal(h.views.at(-1).pcmDraft,null);
+  }finally{h.cleanup();}
 });
 
 test('Live Off freezes all three chips together; Pause and Seek refresh the exact destination without crossing chip snapshots',()=>{
@@ -145,7 +182,8 @@ test('Live Off freezes all three chips together; Pause and Seek refresh the exac
     h.emit({playback:'paused',...snapshots(600,7,80)});assert.equal(h.views.at(-1).snapshot.frame,600);assert.equal(h.views.at(-1).snapshot.channels[0].volume,80);assert(!h.channel.disabled);
     h.controls.selectChip('psg');assert.equal(h.views.at(-1).snapshot.frame,600);
     h.controls.selectTarget('psg:0');assert.equal(h.views.at(-1).snapshot.channels[2].auditionPeriod,undefined);
-    h.emit({playback:'stopped'});assert.equal(h.views.at(-1),null);assert.equal(h.targets.at(-1).target,'psg:0');
+    h.emit({playback:'stopped'});assert(h.views.at(-1).retained);assert.equal(h.targets.at(-1).target,'psg:0');
+    h.controls.editPsg({channel:0,changes:{attenuation:3}});assert.equal(h.views.at(-1).snapshot.channels[0].attenuation,3);
   } finally {h.cleanup();}
 });
 
@@ -156,7 +194,7 @@ test('PCM Copy creates a detached sample instrument and chooses Synth only after
       const source=snapshots(500,8,72);
       const sampleBefore=[...source.pcmLiveState.ram];
       h.emit({playback:'playing',...source});h.controls.selectTarget('pcm:7');assert(h.byId('synthSongCopyButton').disabled);
-      h.emit({playback:'paused'});assert(!h.byId('synthSongCopyButton').disabled);assert.match(h.byId('synthSongLiveStatus').textContent,/Paused PCM CH8.*Keyboard: this CH/);
+      h.emit({playback:'paused'});assert(!h.byId('synthSongCopyButton').disabled);assert.match(h.byId('synthSongLiveStatus').textContent,/Paused.*PCM CH8.*edit and play/);
       await h.byId('synthSongCopyButton').fire('click');assert.equal(h.copies.length,1);
       const {preset,name}=h.copies[0];assert.equal(preset.kind,'tetorica-rf5c164');assert.equal(preset.settings.volume,79);
       assert.equal(preset.settings.panLeft,15);assert.equal(preset.settings.panRight,14);assert.equal(preset.settings.rootNote,60);
@@ -248,7 +286,7 @@ test('Normal and Code use the same persistent per-chip tabs without changing any
   }finally{h.cleanup();}
 });
 
-test('Live Off freezes coherent local snapshots while source changes and VGM stop choose the current local chip',async()=>{
+test('Live Off freezes coherent local snapshots while source changes and VGM Stop retains the PCM instrument',async()=>{
   const h=fixture(true,{local:localState('normal',100,4,80)});
   try {
     assert.equal(h.views.at(-1).snapshot.frame,100);
@@ -261,8 +299,8 @@ test('Live Off freezes coherent local snapshots while source changes and VGM sto
     assert.equal(h.targets.at(-1).source,'vgm');assert.equal(h.byId('synthChannelSource').textContent,'VGM');
     assert.equal(h.views.at(-1).snapshot.frame,400);assert.equal(h.views.at(-1).source,'vgm');
     h.setLocal(localState('normal',500,6,110),false);h.emit({playback:'stopped'});
-    assert.equal(h.targets.at(-1).source,'local');assert.equal(h.views.at(-1).snapshot.frame,500);
-    assert.equal(h.byId('synthChannelSource').textContent,'Normal');assert.equal(h.targets.at(-1).target,'pcm:0');
+    assert.equal(h.targets.at(-1).source,'vgm');assert.equal(h.views.at(-1).snapshot.frame,400);
+    assert.equal(h.byId('synthChannelSource').textContent,'VGM');assert.equal(h.targets.at(-1).target,'pcm:0');
   }finally{h.cleanup();}
 });
 
@@ -278,7 +316,8 @@ test('local polling is bounded to 20 Hz and stops for Auto, Live Off, hidden pag
     h.visibility(true);assert.equal(h.timers.size,0);h.visibility(false);assert.equal(h.timers.size,1);
     h.controls.setVisible(false);assert.equal(h.timers.size,0);h.controls.setVisible(true);assert.equal(h.timers.size,1);
     h.emit({playback:'playing',...snapshots(3)});assert.equal(h.timers.size,0);
-    h.emit({playback:'stopped'});assert.equal(h.timers.size,1);
+    h.emit({playback:'stopped'});assert.equal(h.timers.size,0,'retained VGM voices do not poll the local chip');
+    h.setLocal(localState('code',4));assert.equal(h.timers.size,1);
     h.controls.selectTarget('synth');assert.equal(h.timers.size,0);
     h.controls.selectTarget('0');assert.equal(h.timers.size,1);h.controls.dispose();assert.equal(h.timers.size,0);
   }finally{h.cleanup();}

@@ -169,8 +169,8 @@ test('Save CH and paused Copy use the chosen FM format and restore the preferenc
   try {
     await h.files.ready;
     const select=h.byId('synthFmCaptureFormat');
-    assert.equal(select.value,'vgi');
-    for(const format of ['vgi','tfi','fm.json']){
+    assert.equal(select.value,'fm.json');
+    for(const format of ['fm.json','tfi','vgi']){
       select.value=format;select.fire('change');
       for(const action of ['saveFromPreset','createFromPreset']){
         assert(await h.files[action](fm(),action));
@@ -182,7 +182,7 @@ test('Save CH and paused Copy use the chosen FM format and restore the preferenc
     assert(h.project.fs.has('/presets/Sample.pcm.json'));
   }finally{h.cleanup();}
   const next=harness(h.store);
-  try{await next.files.ready;assert.equal(next.byId('synthFmCaptureFormat').value,'fm.json');}finally{next.cleanup();}
+  try{await next.files.ready;assert.equal(next.byId('synthFmCaptureFormat').value,'vgi');}finally{next.cleanup();}
 });
 
 test('a playing FM observation can load author presets without enabling author Sync or chip-wide mode controls',async()=>{
@@ -335,14 +335,14 @@ test('saving a physical CH appends a unique detached preset without loading it o
       assert.equal(h.applied.length,count);assert.equal(stops,stopCount);assert.equal(code.flushes.length,flushes);
       assert.equal(code.controls.activePath,'/index.js');assert.equal(code.controls.isCodeMode(),true);
     }
-    assert.deepEqual(paths,['/presets/Code CH.vgi','/presets/Code CH.psg.json','/presets/Code CH.pcm.json']);
+    assert.deepEqual(paths,['/presets/Code CH.fm.json','/presets/Code CH.psg.json','/presets/Code CH.pcm.json']);
     assert.equal(h.project.readTone(paths[0]).preset.feedback,2);
     assert.equal(h.project.readTone(paths[1]).preset.settings.noiseType,'periodic');
     const stored=h.project.readTone(paths[2]).preset;
     assert.equal(stored.settings.volume,39);assert.equal(stored.settings.loopStart,17);
     assert.equal(stored.sample.data,createPcmBuiltinPreset('triangle').sample.data);
     assert.equal(await h.files.saveFromPreset({...fm(),feedback:6},'Code CH'),true);
-    assert.equal(h.project.readTone('/presets/Code CH-2.vgi').preset.feedback,6);
+    assert.equal(h.project.readTone('/presets/Code CH-2.fm.json').preset.feedback,6);
     assert.equal(h.project.readTone(paths[0]).preset.feedback,2);
     for(const file of before.files)assert.deepEqual(h.project.fs.get(file.path).data,file.data);
     assert.equal(h.store.saved.activeTonePath,authorPath);assert.equal(h.store.saved.project.selectedPath,'/index.js');
@@ -669,7 +669,7 @@ test('code rename, delete and Undo remap its editor independently and restore th
   try {
     await restored.files.ready;assert.deepEqual(restored.files.getCodeState(),{mode:'code',path:'/melody.js'});
     assert.equal(restored.project.fs.get('/melody.js').data,'context.count = 1;\n');
-    assert.match(restored.files.activeTonePath,/Keep FM\.vgi$/);
+    assert.match(restored.files.activeTonePath,/Keep FM\.fm\.json$/);
   }finally{restored.cleanup();}
 });
 
@@ -697,14 +697,14 @@ test('inactive editor paths follow rename and Undo, and deleted documents cannot
   try {
     await h.files.ready;await h.files.createFromPreset(fm(),'Keep FM');const fmPath=h.files.activeTonePath;
     await h.files.createFromPreset(createPsgPreset({attenuation:8}),'Noise');const psgPath=h.files.activeTonePath;
-    await h.rename(fmPath,'Renamed.vgi');assert.equal(h.kind,'psg');
-    assert.equal(await h.files.switchEditor('fm'),true);assert.equal(h.files.activeTonePath,'/presets/Renamed.vgi');
-    assert.equal(h.ids.fm,'vfs:/presets/Renamed.vgi');assert.equal(h.project.fs.has(fmPath),false);
+    await h.rename(fmPath,'Renamed.fm.json');assert.equal(h.kind,'psg');
+    assert.equal(await h.files.switchEditor('fm'),true);assert.equal(h.files.activeTonePath,'/presets/Renamed.fm.json');
+    assert.equal(h.ids.fm,'vfs:/presets/Renamed.fm.json');assert.equal(h.project.fs.has(fmPath),false);
     await h.action('delete',psgPath);assert.equal(h.project.fs.has(psgPath),false);
     await h.action('undo');assert.equal(h.project.fs.has(psgPath),true);
     assert.equal(await h.files.switchEditor('psg'),true);assert.equal(h.files.activeTonePath,psgPath);assert.equal(h.patches.psg.settings.attenuation,8);
     await h.action('delete',psgPath);assert.equal(h.kind,'psg');assert.equal(h.files.activeTonePath,null);assert.equal(h.ids.psg,'psg-default');
-    assert.equal(h.project.fs.has('/presets/Renamed.vgi'),true);
+    assert.equal(h.project.fs.has('/presets/Renamed.fm.json'),true);
   } finally {h.cleanup();}
 });
 
@@ -976,7 +976,8 @@ test('an unreadable startup draft is never replaced by default project data or l
 test('manual Files edits keep saved sounds through selection and reload; selected-tone Save during Code leaves unrelated drafts pending',async()=>{
   const store={saved:null,journal:new Map()},applied=[];let h=directEditHarness(store,{onApplySaved:info=>applied.push(info)}),fmPath,psgPath;
   try {
-    await h.files.ready;await h.files.createFromPreset({...fm(),feedback:1},'Manual FM');fmPath=h.files.activeTonePath;
+    await h.files.ready;h.byId('synthFmCaptureFormat').value='vgi';
+    await h.files.createFromPreset({...fm(),feedback:1},'Manual FM');fmPath=h.files.activeTonePath;
     await h.files.createFromPreset(createPsgPreset({attenuation:6}),'Manual PSG');psgPath=h.files.activeTonePath;
     h.project.fs.writeText('/index.js','// saved Code');const code=attachCode(h);await h.files.selectFile('/index.js');
     await h.files.setAutoApply(false);await h.files.selectFile(fmPath);const before=applied.length;
@@ -1018,7 +1019,7 @@ test('Discard after a manual rename restores the original path and saved author 
   const applied=[],h=directEditHarness(undefined,{onApplySaved:info=>applied.push(info)});
   try {
     await h.files.ready;await h.files.createFromPreset({...fm(),feedback:2},'Original');const original=h.files.activeTonePath;
-    await h.files.setAutoApply(false);h.patches.fm.feedback=6;h.files.markDirty();await h.rename(original,'Renamed.vgi');
+    await h.files.setAutoApply(false);h.patches.fm.feedback=6;h.files.markDirty();await h.rename(original,'Renamed.fm.json');
     const renamed=h.files.activeTonePath;assert.equal(h.files.getSavedEditorPreset('fm').feedback,2);const count=applied.length;
     await h.action('discard');assert.equal(h.files.activeTonePath,original);assert.equal(h.project.fs.has(renamed),false);assert.equal(h.patches.fm.feedback,2);
     assert.equal(applied.length,count);assert.equal(h.files.getSavedEditorPreset('fm').feedback,2);assert.deepEqual(h.project.getDirtyPaths(),[]);

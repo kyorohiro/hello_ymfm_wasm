@@ -23,11 +23,11 @@ const newWorkspaceId = () => globalThis.crypto?.randomUUID?.() || `synth-${Date.
 
 export function setupSynthFiles({project,getPreset,getPresetId,applyPlayingChannelPreset=()=>false,applyPreset,applySnapshot,onSaved,onListChanged,onWorkspaceReplaced,onBeforeWorkspaceReplace=async()=>{},onApplySaved=async()=>{},onAutoApplyChanged=async()=>{},getDefaultPreset=()=>null,
   getEditorKind=()=> 'fm',setEditorKind=()=>{},getDefaultPresetId=()=> 'one-op-basic',getPresetKind=()=>null,isObserving=()=>false,
-  canEditObservation=()=>false,canEditPsgObservation=()=>false,canEditPcmObservation=()=>false,canLoadWhileObserving=()=>false,isChipModeLocked=()=>false,stopAllNotes,setStatus}) {
+  canEditObservation=()=>false,canEditPsgObservation=()=>false,canEditPcmObservation=()=>false,canEditPcmSample=()=>false,canLoadWhileObserving=()=>false,isChipModeLocked=()=>false,stopAllNotes,setStatus}) {
   const byId = id => document.getElementById(id);
   const captureFormat = byId('synthFmCaptureFormat');
   const captureFormatKey = 'tetorica-fm2612-synth-fm-capture-format';
-  captureFormat.value = 'vgi';
+  captureFormat.value = 'fm.json';
   try {
     const saved = localStorage.getItem(captureFormatKey);
     if (['tfi','vgi','fm.json'].includes(saved)) captureFormat.value = saved;
@@ -219,8 +219,8 @@ export function setupSynthFiles({project,getPreset,getPresetId,applyPlayingChann
     if(byId('synthPsgSettings'))byId('synthPsgSettings').inert=busy||readOnly&&!canEditPsgObservation();
     if(byId('synthPsgPresetSelect'))byId('synthPsgPresetSelect').disabled=busy||readOnly&&!canLoadWhileObserving()&&!canEditPsgObservation();
     if(byId('synthPcmSettings'))byId('synthPcmSettings').inert=busy||readOnly&&!canEditPcmObservation();
-    if(byId('synthPcmCanvas'))byId('synthPcmCanvas').inert=busy||readOnly;
-    if(byId('synthPcmEditModeControls'))byId('synthPcmEditModeControls').inert=busy||readOnly;
+    if(byId('synthPcmCanvas'))byId('synthPcmCanvas').inert=busy||readOnly&&!canEditPcmSample();
+    if(byId('synthPcmEditModeControls'))byId('synthPcmEditModeControls').inert=busy||readOnly&&!canEditPcmSample();
     if(byId('synthPcmPresetSelect'))byId('synthPcmPresetSelect').disabled=busy||readOnly&&!canLoadWhileObserving();
     for (const id of ['synthFileDuplicateButton','synthFileRenameButton','synthFileDeleteButton']) {
       byId(id).disabled = busy || !selectedPath || selectedPath === '/';

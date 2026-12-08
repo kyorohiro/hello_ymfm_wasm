@@ -1,6 +1,6 @@
 import {createSynthProject, isPsgTonePath, isPcmTonePath} from './synth_project.js?v=fm-channel-presets-1';
 import {createSynthSongMix} from './synth_song_mix.js?v=megacd-cdda-1';
-import {setupSynthFiles} from './synth_files.js?v=fm-channel-presets-1';
+import {setupSynthFiles} from './synth_files.js?v=fm-json-default-1';
 import {setupSynthCodeControls} from './synth_code_controls.js?v=working-saved-2';
 import {setupSynthExpandedTabs} from './synth_expanded_tabs.js?v=megacd-cdda-1';
 import {setupSynthCdda,resolveCddaInputPath} from './synth_cdda.js?v=working-saved-1';
@@ -17,10 +17,10 @@ import {SynthPcmLooper} from './synth_pcm_looper.js?v=pcm-live-draw-1';
 import {renderSynthPcmLoop} from './synth_pcm_loop_render.js?v=pcm-live-draw-1';
 import {createSynthPcmLoopAudio} from './synth_pcm_loop_audio.js?v=channel-mixer-1';
 import {createSynthPcmAudio} from './synth_pcm_audio.js?v=channel-view-1';
-import {setupSynthPcmControls} from './synth_pcm_controls.js?v=pcm-frames-1';
-import {createSynthPcmSongVoice,describeSynthPcmSongVoice,createSynthPcmSongDisplay} from './synth_song_pcm_voice.js?v=pcm-live-draw-1';
+import {setupSynthPcmControls} from './synth_pcm_controls.js?v=pcm-retained-1';
+import {createSynthPcmSongDisplay} from './synth_song_pcm_voice.js?v=pcm-disjoint-1';
 import {createPsgPreset, isPsgPreset, normalizePsgPreset, serializePsgPreset} from './synth_psg_preset.js?v=psg-envelope-1';
-import {setupSynthSongControls} from './synth_song_controls.js?v=vgm-disclosure-1';
+import {setupSynthSongControls} from './synth_song_controls.js?v=pcm-disjoint-1';
 import {createSynthPsgSongVoice,describeSynthPsgSongVoice} from './synth_song_psg_voice.js?v=psg-live-1';
 import {createSynthLiveHighlighter} from './synth_live_highlight.js';
 import {createSynthSongVoice, describeSynthSongVoice} from './synth_song_voice.js?v=vgm-mix-copy-1';
@@ -876,13 +876,26 @@ psgControls = setupSynthPsgControls({
     updateKeyboardAvailability(); drawEnvelopeGuide();
   },
 });
-pcmControls=setupSynthPcmControls({voice:pcmVoice,
+function pcmDraftVoice(){
+  return songTargetState.view?.pcmDraft&&songAuditionVoice?.getState?songAuditionVoice:null;
+}
+function editPcmDraft(method,value){
+  const voice=pcmDraftVoice();
+  if(!voice)return false;
+  voice[method](value);
+  songTargetState.view.pcmDraft.preset=voice.getPreset();
+  pcmControls.update(null);
+  void voice.install().catch(error=>setStatus(`PCM audition: ${error.message}`));
+  return true;
+}
+pcmControls=setupSynthPcmControls({voice:{getState:()=>(pcmDraftVoice()??pcmVoice).getState()},
   onObservationEdit:editObservedPcm,
   onBuiltin:shape=>{
     const id=`pcm-${shape}`;
     if(!Object.hasOwn(PCM_BUILTIN_SHAPES,id))return;
     // Choosing a builtin starts its own author instrument. Replacing the
     // active sample in place would autosave 256 frames over an imported file.
+    if(pcmDraftVoice()){editPcmDraft('setPreset',createPcmBuiltinPreset(shape));return;}
     void synthFiles.selectPreset(id).then(selected=>{if(selected)setStatus(`PCM ${shape} selected. Previous preset kept.`);});
   },
   onSampleEdit:preset=>{
@@ -892,7 +905,9 @@ pcmControls=setupSynthPcmControls({voice:pcmVoice,
       return applied;
     } catch(error) {setStatus(`PCM drawing: ${error.message} Current sound kept.`);return false;}
   },
+  onSampleReplace:preset=>applyPcmEditPreset(preset),
   onLoad:loadPcmWav,onVisualModeChange:()=>drawEnvelopeGuide(),onSettingsChange:patch=>{
+    if(editPcmDraft('setSettings',patch))return;
     if(activeInstrumentKind!=='pcm'||isSongChannelTarget()||document.querySelector('.synth-editor').getAttribute('aria-busy')==='true')return;
     const previous=pcmPlaybackVoice.getSettings();
     pcmVoice.setSettings(patch,{applyHardware:false});
@@ -906,6 +921,7 @@ function editorButtonForKind(kind) {
 }
 
 function applyPcmEditPreset(preset,notice='') {
+  if(editPcmDraft('setPreset',preset))return true;
   if(activeInstrumentKind!=='pcm'||isSongChannelTarget()||document.querySelector('.synth-editor').getAttribute('aria-busy')==='true')return false;
   ++pcmLoadGeneration;if(!isDeferredAuthorEdit()&&!codeActive)stopAllNotes();
   pcmVoice.setPreset(preset);if(!isDeferredAuthorEdit())applyPcmAuthorPreset(preset,{force:true});pcmControls.update();synthFiles?.markDirty();
@@ -915,6 +931,7 @@ function applyPcmEditPreset(preset,notice='') {
 }
 
 function applyPcmSampleEdit(preset) {
+  if(editPcmDraft('editSample',preset))return true;
   if(activeInstrumentKind!=='pcm'||isSongChannelTarget()||document.querySelector('.synth-editor').getAttribute('aria-busy')==='true')return false;
   const previous=pcmVoice.getPreset(),next=normalizePcmSampleEdit(previous,preset);
   if(next.sample.data===previous.sample.data)return false;
@@ -1146,7 +1163,7 @@ async function beforeCodeRun({apply=false}={}) {
 }
 
 function isSongChannelTarget() {
-  return editorChip!=='cdda'&&songTargetState.source!=='local'&&songTargetState.target !== 'synth' && ['loading','playing','paused','seeking'].includes(songTargetState.playback);
+  return editorChip!=='cdda'&&songTargetState.source!=='local'&&songTargetState.target !== 'synth' && (songTargetState.view?.retained||['loading','playing','paused','seeking'].includes(songTargetState.playback));
 }
 
 function isLocalChannelTarget() {return songTargetState.source==='local'&&songTargetState.target!=='synth'&&songTargetState.chip===editorChip;}
@@ -1457,8 +1474,8 @@ function setSongTargetState(next) {
   const startingSeek=next.playback==='seeking'&&songTargetState.playback!=='seeking';
   const recordingStateChanged=next.playback!==songTargetState.playback||next.target!==songTargetState.target;
   const leavingEditor=songTargetState.target==='synth'&&next.target!=='synth'&&next.playback==='paused';
-  const channelTarget = next.target !== 'synth' && ['loading','playing','paused','seeking'].includes(next.playback);
-  const audition = channelTarget && next.playback === 'paused' ? next.view : null;
+  const channelTarget = next.target !== 'synth' && (next.view?.retained||['loading','playing','paused','seeking'].includes(next.playback));
+  const audition = channelTarget && (next.playback === 'paused'||next.view?.retained) ? next.view : null;
   const signature = JSON.stringify([next.chip,channelTarget ? next.target : 'synth', next.playback, next.manualReady,next.psgManualReady,next.pcmManualReady,
     audition?.snapshot.revision, audition?.snapshot.frame,
     audition?.chip==='psg'&&describeSynthPsgSongVoice(audition.snapshot,audition.channel).playable]);
@@ -1470,6 +1487,7 @@ function setSongTargetState(next) {
     updateKeyboardAvailability();return;
   }
   songAuditionSignature = signature;
+  ++pcmLoadGeneration;
   const generation = ++songAuditionGeneration;
   releaseTabInput();
   if(songAuditionVoice)songAuditionMegaSynth?.fm?.reset();
@@ -1484,15 +1502,16 @@ function setSongTargetState(next) {
   updateKeyboardAvailability();
   if (!audition) return;
   if(next.chip==='pcm') {
-    const description=describeSynthPcmSongVoice(audition.snapshot,audition.channel);
-    if(!description.playable)return;
+    if(!audition.pcmDraft)return;
     songAuditionPreparing=true;updateKeyboardAvailability();
     void pcmSongAudio.prepare(audioContext,finalOutputBus).then(async pcm=>{
       if(generation!==songAuditionGeneration)return;
-      const voice=await createSynthPcmSongVoice(pcm,audition.snapshot,audition.channel);
+      const voice=createSynthPcmVoice({getPcm:()=>pcm,getPitchClock:()=>synth?.clock??YM2612_CLOCK,preset:audition.pcmDraft.preset});
+      voice.channel=audition.channel;
+      await voice.install();
       if(generation!==songAuditionGeneration)return;
       songAuditionVoice=voice;songAuditionPreparing=false;
-      pcmSongAudio.setEnabled(true);updateKeyboardAvailability();
+      pcmSongAudio.setEnabled(true);pcmControls.update(null);synthFiles?.refresh();updateKeyboardAvailability();
     }).catch(error=>{
       if(generation!==songAuditionGeneration)return;
       songAuditionPreparing=false;updateKeyboardAvailability();
@@ -1704,7 +1723,7 @@ function setSongLiveView(next, state) {
     pcmObserving?`unavailable:${songTargetState.target}:${songTargetState.playback}`:'';
   if(pcmSignature!==songPcmLiveSignature||previousPcmRam!==songPcmLiveView?.snapshot.ram||hadPcmView&&!songPcmLiveView) {
     songPcmLiveSignature=pcmSignature;
-    pcmControls?.update(songPcmLiveView?{...createSynthPcmSongDisplay(songPcmLiveView.snapshot,songPcmLiveView.channel),
+    pcmControls?.update(pcmDraftVoice()?null:songPcmLiveView?{...createSynthPcmSongDisplay(songPcmLiveView.snapshot,songPcmLiveView.channel),
       editable:songPcmLiveView.editable,referenceStep:songPcmLiveView.snapshot.channels[songPcmLiveView.channel].referenceStep}:
       pcmObserving?{preset:null,frames:0,channel:Number(String(songTargetState.target).split(':')[1]),
         volume:0,panLeft:0,panRight:0,step:0,sourceLoopStart:0,
@@ -4432,7 +4451,7 @@ synthFiles = setupSynthFiles({
   isObserving:()=>isSongChannelTarget()||isLocalChannelTarget(),
   canEditObservation:canEditSongFm,
   canEditPsgObservation:canEditSongPsg,
-  canEditPcmObservation:canEditSongPcm,
+  canEditPcmObservation:canEditSongPcm,canEditPcmSample:()=>Boolean(pcmDraftVoice()),
   canLoadWhileObserving:()=>codeActive||isLocalChannelTarget()||isFmSongPlaying()||isPsgSongPlaying()||isPcmSongPlaying(),
   isChipModeLocked:isFmSongPlaying,
   stopAllNotes:()=>{if(!editorSwitchPending&&!codeActive&&!isFmSongPlaying()&&!isPsgSongPlaying()&&!isPcmSongPlaying())stopAllNotes();},

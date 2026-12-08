@@ -122,17 +122,25 @@ const wave1=Buffer.from(Array.from({length:256},(_,i)=>encoded(Math.sin(i*2*Math
 const wave2=Buffer.from(Array.from({length:256},(_,i)=>encoded(Math.sin(i*2*Math.PI/48))));
 // Leave both the channel and RAM cursor selected across waits: hand writes
 // must restore both even when the most recent control byte selects RAM bank1.
-function fixture({disabled=false,other=false}={}){
+function fixture({disabled=false,other=false,disjoint=false}={}){
   const c=[],write=(r,v)=>c.push(0xb1,r,v),delay=seconds=>{let n=Math.round(seconds*44100);while(n){const take=Math.min(n,65535);c.push(0x61,take&255,take>>8);n-=take;}},block=(offset,wave)=>{const data=Buffer.concat([wave,Buffer.alloc(33,255)]);c.push(0x67,0x66,0xc1,...u32(data.length+2),offset&255,offset>>8,...data);},setup=(ch,start,step,volume,pan)=>{write(7,0xc0|ch);for(const[r,v]of[[0,volume],[1,pan],[2,step&255],[3,step>>8],[4,start&255],[5,start>>8],[6,start>>8]])write(r,v);};
   write(7,0x80);block(0x100,wave1);write(7,0x81);block(0x100,wave2);
   setup(0,0x100,other?0x0934:0x0834,64,0xb5);setup(1,0x1100,2048,50,0x8c);setup(4,0x100,0,40,0xff);setup(5,0x3000,2048,40,0xff);setup(7,0x100,4096,72,0xf0);
   write(8,0xfc);write(7,disabled?1:0x81);
+  if(disjoint){
+    write(7,0x80);block(0,Buffer.from(Array.from({length:10238},(_,i)=>wave1[i%256])));
+    write(7,0x8e);block(0xf00,wave2);
+    setup(1,0,1024,80,0xff);write(5,0xef);write(8,0xfd);
+  }
   delay(5);write(0,90); // Still CH7, not the hand-selected CH0.
   delay(1);c.push(0xc2,0x20,0,0xab); // Still bank1, not bank0.
   delay(4);write(7,0xc0);write(1,0xe4);write(3,0x13);write(7,0x81);
   delay(4);write(8,0xfc); // Explicit source gates defeat an older keyboard up.
   delay(2);write(7,0xc0);write(2,0x44);write(7,0x81);
-  delay(24);c.push(0x66);
+  delay(4);write(7,0x81);c.push(0xc2,0x80,0x01,0xff); // End marker in RAM bank 1 at $1180.
+  setup(0,0x1100,1024,39,0x72);write(4,0x40);write(8,0xfd);
+  delay(1);write(2,0);write(3,0); // Stopped Step, same sample bytes.
+  delay(19);c.push(0x66);
   const bytes=Buffer.alloc(256+c.length),v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);bytes.write('Vgm ');v.setUint32(4,bytes.length-4,true);v.setUint32(8,0x171,true);v.setUint32(0x6c,RF_CLOCK,true);v.setUint32(0x18,40*44100,true);v.setUint32(0x34,204,true);bytes.set(c,256);return bytes;
 }
 function fmFixture(){
@@ -155,15 +163,21 @@ async function check(browser,name,origin,presetBytes,fmPresetBytes){
   try{
     await page.goto(origin+config.entry);await ready(page);await installReferenceAudit(page);
     mark('RF-only import stays passive; selected CH hardware controls share one reference engine with calibrated stereo output');
-    await page.locator('#tfiFile').setInputFiles([{name:'PCM manual reference.vgm',mimeType:'application/octet-stream',buffer:fixture()},{name:'PCM other reference.vgm',mimeType:'application/octet-stream',buffer:fixture({other:true})},{name:'PCM disabled.vgm',mimeType:'application/octet-stream',buffer:fixture({disabled:true})},{name:'YM only reference.vgm',mimeType:'application/octet-stream',buffer:fmFixture()},{name:'PCM author preset.pcm.json',mimeType:'application/json',buffer:presetBytes},{name:'Cross FM preset.tfi',mimeType:'application/octet-stream',buffer:fmPresetBytes}]);await ready(page);
+    await page.locator('#tfiFile').setInputFiles([{name:'PCM manual reference.vgm',mimeType:'application/octet-stream',buffer:fixture()},{name:'PCM other reference.vgm',mimeType:'application/octet-stream',buffer:fixture({other:true})},{name:'PCM separate loop.vgm',mimeType:'application/octet-stream',buffer:fixture({disjoint:true})},{name:'PCM disabled.vgm',mimeType:'application/octet-stream',buffer:fixture({disabled:true})},{name:'YM only reference.vgm',mimeType:'application/octet-stream',buffer:fmFixture()},{name:'PCM author preset.pcm.json',mimeType:'application/json',buffer:presetBytes},{name:'Cross FM preset.tfi',mimeType:'application/octet-stream',buffer:fmPresetBytes}]);await ready(page);
     assert.equal((await page.evaluate(()=>__pcmManualOutput.graph())).contexts,0);assert.equal((await page.evaluate(()=>__pcmManualReference.read())).length,0);await wait(650);
     const originalFiles=await storedFiles(page),presetPath=originalFiles.find(file=>file.path.endsWith('/PCM author preset.pcm.json'))?.path,fmPresetPath=originalFiles.find(file=>file.path.endsWith('/Cross FM preset.tfi'))?.path;assert(presetPath&&fmPresetPath);
-    await page.locator('#synthChipTabPcm').click();await chooseSong(page,'/vgm/PCM manual reference.vgm');await keyboard(page);await until(()=>view(page).then(value=>value.pcmManualReady==='true'&&value.frame>RATE*.1),'PCM manual ready');await until(()=>volume(page).textContent().then(value=>value==='64'),'initial volume');
+    await page.locator('#synthSongSelect').selectOption('/vgm/PCM manual reference.vgm');
+    await page.locator('#synthSongPlayButton').click();
+    await until(()=>view(page).then(value=>value.state==='playing'),'start with FM tab open');
+    await page.locator('#synthChipTabPcm').click();
+    await until(()=>view(page).then(value=>value.target==='pcm:0'),'RF5C164 tab follows a sounding VGM channel');
+    assert.match(await page.locator('#synthPcmSampleInfo').textContent(),/PCM CH1.*frames.*Start.*Loop/);
+    await keyboard(page);await until(()=>view(page).then(value=>value.pcmManualReady==='true'&&value.frame>RATE*.1),'PCM manual ready');await until(()=>volume(page).textContent().then(value=>value==='64'),'initial volume');
     assert.equal(await page.locator('#keyboard').getAttribute('aria-disabled'),'false');assert.equal(await page.locator('#keyboard').getAttribute('data-song-audition'),'live');assert(!await locked(volume(page)));assert(!await locked(stepControl(page)));
     for(const selector of['#synthPcmCanvas','#synthPcmRootNote','#synthPcmLoopEnabled','#synthPcmLoopStart','#synthPcmLoopEnd','#synthPcmLoadButton','[data-pcm-builtin="sine"]'])assert(await locked(page.locator(selector)),selector+' cannot replace source RAM or sample routing');
     await page.evaluate(()=>__pcmWindowAudit.prepare());
     measurements.calibrationInitial=await captureMasterWindow(page,100);measurements.initial=measurements.calibrationInitial.actual;
-    const timing=await page.evaluate(samplePcmReferenceTiming),initial=timing.reference,identity={id:initial.id,resets:initial.resets};
+    const timing=await page.evaluate(samplePcmReferenceTiming,true),initial=timing.reference,identity={id:initial.id,resets:initial.resets};
     assert.equal(initial.sampleRate,RATE,'The native render rate remains the calibrated RF5C164 fixture rate');
     measurements.native=initial.signal;measurements.referenceTiming={id:initial.id,renderedFrames:initial.frames,consumedFrames:timing.consumedFrames,playback:timing.playback,sampleRate:RATE};measurements.initialSchedules=await page.evaluate(()=>__pcmManualOutput.schedules());
     measurements.renderAheadSeconds=(initial.frames-timing.consumedFrames)/RATE;
@@ -173,6 +187,20 @@ async function check(browser,name,origin,presetBytes,fmPresetBytes){
     measurements.calibrationGains=pcmReferenceTools.calibratedPair(measurements.calibrationInitial,measurements.calibrationHalf);
     await page.evaluate(()=>__pcmWindowAudit.finish());await range(page,'#masterVolumeRange',100);
     await change(volume(page),1,3);await until(()=>volume(page).textContent().then(value=>value==='67'),'rapid volume retains latest edit');let native=await reference(page);assert.equal(native.rf.channels[0].volume,67);assert.equal(native.id,identity.id);assert.equal(native.resets,identity.resets);assert.equal(native.rf.selected,7);assert.equal(native.rf.bank,0x1000);assert(native.rf.enabled);
+
+    mark('Live CH1 follows source changes to sample extent, loop, rate, Step, Volume and Pan');
+    await seek(page,19.5);
+    await until(()=>volume(page).textContent().then(value=>value==='39'),'source volume after 20 s');
+    assert.equal(await leftPan(page).textContent(),'2');assert.equal(await rightPan(page).textContent(),'7');
+    assert.equal(await stepControl(page).textContent(),'1024');
+    assert.equal(await page.locator('#synthPcmStartAddress').textContent(),'$1100');
+    assert.equal(await page.locator('#synthPcmLoopStart').textContent(),String(0x40));
+    assert.equal(await page.locator('#synthPcmLoopEnd').textContent(),String(0x80));
+    assert.equal(await page.locator('#synthPcmSampleLength').inputValue(),'128');
+    assert.equal(Number(await page.locator('#synthPcmSampleRate').inputValue()),Number((RF_CLOCK/384/2).toFixed(1)));
+    await until(()=>stepControl(page).textContent().then(value=>value==='0'),'source zero step');
+    assert.equal(await page.locator('#synthPcmSampleRate').inputValue(),'0');
+    assert.equal(await page.locator('#synthPcmSampleLength').inputValue(),'128');
 
     mark('Manual CH writes restore both source channel and RAM bank; following implicit writes reach their original destinations');
     await seek(page,4.4);await change(volume(page),1);await until(()=>reference(page).then(value=>value.rf.channels[0].volume===65),'manual volume before source continuation');native=await reference(page);assert.equal(native.rf.selected,7);assert.equal(native.rf.bank,0x1000);
@@ -203,8 +231,35 @@ async function check(browser,name,origin,presetBytes,fmPresetBytes){
     for(const [target,reason]of[['pcm:4',/zero|step/i],['pcm:5',/RAM|sample|known|incomplete|unavailable/i]]){await channel(page,target);await until(()=>page.locator('#keyboard').getAttribute('aria-disabled').then(value=>value==='true'),'unavailable '+target);assert.match((await view(page)).status,reason);const old=await reference(page),number=Number(target.split(':')[1]);await page.keyboard.down(key.key);await wait(60);await page.keyboard.up(key.key);const blocked=await reference(page);assert.deepEqual(blocked.rf.channels[number],old.rf.channels[number],'An unavailable key does not alter that channel');assert(!blocked.writes.slice(old.writes.length).some(value=>value.register===7&&(value.value&64)&&(value.value&7)===number),'No manual channel selection for the blocked note');await pressed(page,key.key,false);}
     await chooseSong(page,'/vgm/PCM disabled.vgm');await until(()=>view(page).then(value=>value.pcmManualReady==='true'),'disabled reference ready');await until(()=>page.locator('#keyboard').getAttribute('aria-disabled').then(value=>value==='true'),'disabled keyboard');assert.match((await view(page)).status,/global|disabled/i);const disabled=await reference(page);assert.equal(disabled.rf.enabled,false);await change(volume(page),1);await wait(70);native=await reference(page);assert.equal(native.rf.enabled,false);assert(native.writes.slice(disabled.writes.length).filter(item=>item.register===7).every(item=>!(item.value&128)));
 
+    mark('CH2 with 10238 frames and a separate loop at $EF00 can be played from the paused keyboard');
+    await chooseSong(page,'/vgm/PCM separate loop.vgm','pcm:1');
+    await page.locator('#synthSongPlayButton').click();
+    await until(()=>page.locator('#keyboard').getAttribute('data-song-audition').then(value=>value==='ready'),'separate loop audition');
+    assert.equal(await page.locator('#synthPcmLoopStart').textContent(),'10238');
+    assert.equal(await page.locator('#synthPcmLoopEnd').textContent(),String(10238+wave2.length));
+    await change(volume(page),-1);
+    assert.equal(await volume(page).textContent(),'79');
+    await change(page.locator('#synthPcmLoopEnd'),-1);
+    assert.equal(await page.locator('#synthPcmLoopEnd').textContent(),String(10238+wave2.length-1));
+    await pcm(page,false);await page.keyboard.down(key.key);await pcm(page);await page.keyboard.up(key.key);await pcm(page,false);
+    await page.locator('#synthSongStopButton').click();
+    await until(()=>page.locator('#keyboard').getAttribute('data-song-audition').then(value=>value==='ready'),'separate loop after Stop');
+    assert.equal(await volume(page).textContent(),'79');
+    assert.equal(await page.locator('#synthPcmLoopEnd').textContent(),String(10238+wave2.length-1));
+    await page.keyboard.down(key.key);await pcm(page);await page.keyboard.up(key.key);
+
     mark('Pause audition stays independent; Copy and original-source Seek preserve samples, cursor and transport ownership');
-    await chooseSong(page,'/vgm/PCM manual reference.vgm','pcm:7');await seek(page,1);await page.locator('#synthSongPlayButton').click();await until(()=>view(page).then(value=>value.state==='paused'),'Pause');await until(()=>page.locator('#keyboard').getAttribute('data-song-audition').then(value=>value==='ready'),'independent audition');const paused=await reference(page),pausedFrame=(await view(page)).frame;await page.keyboard.down(key.key);await pressed(page,key.key,true);await pcm(page);await page.keyboard.up(key.key);assert.equal((await reference(page)).writes.length,paused.writes.length);assert.equal((await view(page)).frame,pausedFrame);await copySynthChannel(page);await ready(page);assert.equal((await view(page)).target,'synth');assert.equal((await view(page)).state,'paused');
+    await chooseSong(page,'/vgm/PCM manual reference.vgm','pcm:7');await seek(page,1);await page.locator('#synthSongPlayButton').click();await until(()=>view(page).then(value=>value.state==='paused'),'Pause');await until(()=>page.locator('#keyboard').getAttribute('data-song-audition').then(value=>value==='ready'),'independent audition');const paused=await reference(page),pausedFrame=(await view(page)).frame;await page.keyboard.down(key.key);await pressed(page,key.key,true);await pcm(page);await page.keyboard.up(key.key);assert.equal((await reference(page)).writes.length,paused.writes.length);assert.equal((await view(page)).frame,pausedFrame);
+    const oldVolume=Number(await volume(page).textContent());
+    await change(volume(page),-1);assert.equal(Number(await volume(page).textContent()),oldVolume-1);
+    await change(page.locator('#synthPcmLoopEnd'),-1);
+    const editedEnd=await page.locator('#synthPcmLoopEnd').textContent();
+    await page.locator('#synthSongStopButton').click();
+    await until(()=>page.locator('#keyboard').getAttribute('data-song-audition').then(value=>value==='ready'),'stopped editable audition');
+    assert.equal(await page.locator('#synthPcmLoopEnd').textContent(),editedEnd);
+    assert.equal(Number(await volume(page).textContent()),oldVolume-1);
+    await page.keyboard.down(key.key);await pressed(page,key.key,true);await pcm(page);await page.keyboard.up(key.key);
+    await copySynthChannel(page);await ready(page);assert.equal((await view(page)).target,'synth');assert.equal((await view(page)).state,'stopped');
     await page.locator('#synthSongPlayButton').click();await until(()=>view(page).then(value=>value.state==='playing'),'Resume');await channel(page,'pcm:0');await seek(page,1);native=await reference(page);assert.equal(native.rf.channels[0].volume,64);assert.equal(native.rf.channels[0].step,0x0834);assert.equal(native.rf.channels[0].panLeft,5);assert.equal(native.rf.channels[0].panRight,11);
 
     mark('Author sample presets stay separate, editable and playable while reference RAM and source voices keep running');
