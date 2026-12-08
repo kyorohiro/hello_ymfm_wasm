@@ -639,6 +639,22 @@ async function main() {
         await page.keyboard.up('d');
         await page.keyboard.up('a');
       }
+      await freshExample('held-bend','example');
+      await page.locator('#run').click();
+      await page.waitForFunction(()=>window.pcmVoices?.length===2 && window.ch1Bend===0);
+      const readers=await page.evaluate(()=>window.pcmVoices.map(v=>({id:v[6],frequency:v[5]})));
+      const fixed=readers.find(v=>v.frequency===2**23);
+      const pitched=readers.find(v=>v.frequency!==2**23);
+      assert.ok(fixed && pitched);
+      for (const bend of [-64,0]) {
+        await page.waitForFunction(({fixed,pitched,bend})=>{
+          const rate=id=>window.pcmVoices.find(v=>v[6]===id)?.[5];
+          return window.ch1Bend===bend && rate(fixed.id)===fixed.frequency &&
+            rate(pitched.id)===(bend===0 ? pitched.frequency : Math.floor(pitched.frequency/2));
+        },{fixed,pitched,bend},{timeout:4000});
+      }
+      await done();
+      await page.waitForFunction(()=>window.pcmVoices.length===0);
       await freshExample('pitch-lfo','example');
       await tab('lfo');
       await page.locator('#run').click();

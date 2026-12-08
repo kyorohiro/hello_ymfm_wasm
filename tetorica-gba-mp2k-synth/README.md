@@ -274,6 +274,8 @@ Files の Cassette から、元のWAV、対応するプリセットJSON、キッ
 
 Files → examples → `fixed-vs-pitched.js` を選んで Run すると、同じ `demo-loop-bass.wav` で C3・E3・G3・C4 を2回演奏する。最初のCH1は固定PCMで、4音とも同じ速さでWAVを読む。次のCH2は鍵盤の音程に合わせて読み出し速度が変わる。演奏後も両方の設定が残るので、MP2KのCH1またはCH2を選び、Keyboardで同じ鍵を押して比較できる。
 
+`/examples/held-bend.js` は同じループ WAV の C4 を左右に分けて保持する。左の CH1 は Fixed、右の CH2 は Pitched。両方に Bend Range 12 と Pitch Bend 0 → −64 → 0 を送ると、左の読み出し速度は一定で、右だけが1オクターブ下がって元に戻る。MP2K → PCM で CH1・CH2 を選ぶと、波形の下で各ボイスの読み出し速度を確認できる。
+
 自分のWAVは Menu → Import から読み込み、MP2K → PCM で **Assign CH1 fixed / CH2 pitched** を押す。2つのトラックが選択した音色を参照し、元のプリセットは保持される。波形の下には選択CHで最後に発音した該当ボイスの入力キー、物理枠、WAV名、読み出し速度を表示する。
 
 Example の **Loop bass · Pitched / Fixed** を選んで Run すると、1秒の自作ベースWAVを開き、同じ C3 → C4 を Pitched、Fixed の順で再生する。メーター横に発音中の再生方式が出る。Codeで使う音色をエディターにも表示するには、`setPreset` のオプションに `show: true` を指定する。
