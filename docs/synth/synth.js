@@ -1235,7 +1235,7 @@ function editSongFm(changes) {
   const result=source==='local' ? fmEdits?.editWrittenChannel(channel,changes) : songControls.editFm({channel,changes});
   if(source==='local')refreshLocalChannels();
   const voice=result?.channels?.[channel];
-  if(voice&&!songLiveView.paused) {
+  if(voice) {
     const specialMode=Boolean(voice.specialMode && voice.specialFrequencies[3]?.fnum);
     synthFiles?.saveChannelEdit(channel,{...voice.preset,capturedVoice:{
       keyMask:voice.selectedKeyMask ?? (voice.keyMask || voice.lastKeyMask || 15),

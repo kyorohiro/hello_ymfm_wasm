@@ -60,6 +60,7 @@ test('VGM and VGZ sources retain exact input bytes through tone edits and Casset
   );
   assert.deepEqual(result.failures, []);
   assert.deepEqual([...result.sourcePaths].sort(), [...originals.keys()].sort());
+  assert.equal(project.selectedPath, '/vgm/compressed.vgz');
   assert.equal(result.paths.length, 2);
   assert.ok(result.paths.every(path => path.startsWith('/presets/') && path.endsWith('.tfi')));
   assert.deepEqual(project.listTones().map(file => file.path).sort(), [...result.paths].sort());
@@ -90,6 +91,7 @@ test('repeated source basenames receive suffixes without overwriting earlier log
   assert.deepEqual(first.paths, ['/presets/song/ym2612_ch1_001.tfi', '/presets/song-2/ym2612_ch1_001.tfi']);
   const third = await project.importInstrumentFiles([instrument('song.vgm', bytes[2])]);
   assert.deepEqual(third.sourcePaths, ['/vgm/song-3.vgm']);
+  assert.equal(project.selectedPath, '/vgm/song-3.vgm');
   assert.deepEqual(third.paths, ['/presets/song-3/ym2612_ch1_001.tfi']);
   for (let index = 0; index < bytes.length; index++) {
     const suffix = index ? `-${index + 1}` : '';

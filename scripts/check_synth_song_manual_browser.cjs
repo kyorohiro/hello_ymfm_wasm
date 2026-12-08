@@ -71,15 +71,20 @@ async function seek(page,seconds,state='playing'){await page.locator('#synthSong
 async function chooseFile(page,file){if(!await page.locator('#synthFilesPanel').isVisible())await page.locator('#synthFilesToggle').click();
   for(let i=0;i<16;i++){const closed=page.locator('#synthFilesTree details:not([open]) > summary[data-file-path]');if(!await closed.count())break;await closed.first().click();}
   await page.locator('#synthFilesTree button.file-entry').locator(`xpath=self::*[@data-file-path=${JSON.stringify(file)}]`).click();await ready(page);}
-async function storedFiles(page){return page.evaluate(()=>new Promise((resolve,reject)=>{
+async function storedFiles(page, tonePath=null){return page.evaluate(tonePath=>new Promise((resolve,reject)=>{
   const request=indexedDB.open('tetorica-fm2612-synth-drafts',1);request.onerror=()=>reject(request.error);request.onsuccess=()=>{
     const db=request.result,get=db.transaction('projects','readonly').objectStore('projects').get('current');get.onerror=()=>{db.close();reject(get.error);};
-    get.onsuccess=async()=>{const files=get.result.project.files;db.close();try{resolve((await Promise.all(files.map(async file=>{
+    get.onsuccess=async()=>{const project=get.result.project,files=project.files;db.close();try{
+      if(tonePath){
+        const read=version=>{const file=project.workspace[version].files.find(entry=>entry.path===tonePath);return file?JSON.parse(file.data):null;};
+        resolve({working:read('working'),saved:read('saved')});return;
+      }
+      resolve((await Promise.all(files.map(async file=>{
       const bytes=typeof file.data==='string'?new TextEncoder().encode(file.data):file.data,digest=await crypto.subtle.digest('SHA-256',bytes);
       return{path:file.path,bytes:bytes.length,sha256:[...new Uint8Array(digest)].map(value=>value.toString(16).padStart(2,'0')).join('')};
     }))).sort((a,b)=>a.path.localeCompare(b.path)));}catch(error){reject(error);}};
   };
-}));}
+}),tonePath);}
 async function code(page,source){await page.locator('#synthInputCodeTab').click();await page.locator('#synthCodeEditor').waitFor({state:'visible'});await page.locator('#synthCodeEditor').fill(source);}
 async function runCode(page){await page.locator('#synthCodeRunButton').click();await until(async()=>{const error=await page.locator('#synthCodeError').textContent();if(error)throw Error(error);return /Running|Playing/.test(await page.locator('#synthCodeState').textContent());},'Code running');}
 
@@ -107,13 +112,16 @@ async function check(browser,name,origin,presetBytes){
   try{
     await page.goto(origin+config.entry);await ready(page);await installReferenceAudit(page);
     step('Import is passive; playing CH1 shares one reference YM2612 with manual controls');
-    await page.locator('#tfiFile').setInputFiles([{name:'Manual reference.vgm',mimeType:'application/octet-stream',buffer:fixture()},
-      {name:'Special reference.vgm',mimeType:'application/octet-stream',buffer:fixture({special:true})},{name:'CSM reference.vgm',mimeType:'application/octet-stream',buffer:fixture({csm:true})},
+    await page.locator('#tfiFile').setInputFiles([{name:'Special reference.vgm',mimeType:'application/octet-stream',buffer:fixture({special:true})},{name:'CSM reference.vgm',mimeType:'application/octet-stream',buffer:fixture({csm:true})},
       {name:'Manual preset.tfi',mimeType:'application/octet-stream',buffer:presetBytes}]);await ready(page);
+    await until(()=>page.locator('#synthSongSelect').inputValue().then(path=>path==='/vgm/CSM reference.vgm'),'first imported track selected');
+    await page.locator('#tfiFile').setInputFiles({name:'Manual reference.vgm',mimeType:'application/octet-stream',buffer:fixture()});
+    await ready(page);
+    await until(()=>page.locator('#synthSongSelect').inputValue().then(path=>path==='/vgm/Manual reference.vgm'),'new import replaces prior Play target');
     assert.equal((await page.evaluate(()=>__fmManualOutput.graph())).contexts,0);assert.equal((await page.evaluate(()=>__fmManualReference.read())).length,0);
     await wait(650);const originalFiles=await storedFiles(page),manualPresetPath=originalFiles.find(file=>file.path.endsWith('/Manual preset.tfi'))?.path;
     assert(manualPresetPath,'Imported TFI is available through Files');
-    await page.locator('#synthSongSelect').selectOption('/vgm/Manual reference.vgm');await channel(page,0);await keyboard(page);await page.locator('#synthSongPlayButton').click();
+    await channel(page,0);await keyboard(page);await page.locator('#synthSongPlayButton').click();
     await until(()=>view(page).then(value=>value.state==='playing'&&value.frame>RATE*.1),'reference playback');await until(()=>common(page,'ALGO').textContent().then(value=>value==='7'),'initial CH1 patch');
     await range(page,'#masterVolumeRange',100);await wait(250);measurements.initial=await pcm(page);
     const initial=await reference(page),identity={id:initial.id,resets:initial.resets};assert(initial.finite);measurements.native=initial.signal;
@@ -183,6 +191,15 @@ async function check(browser,name,origin,presetBytes){
     assert(!edits.some(m=>m.register===0x28),'parameter edits preserve the held gate');
     await page.keyboard.up('a');await pressed(page,'a',false);await pcm(page,false);
     assert.equal((await view(page)).frame,paused.frame);assert.equal((await reference(page)).writes.length,pausedWrites,'paused trial never writes frozen reference chip');
+    const tonePath='/presets/ch1.fm.json',editedRr=Number(await operator(page,4,'RR').textContent());
+    await until(async()=>{const {saved}=await storedFiles(page,tonePath);return saved?.operators[4].tl===beforeTl-1&&saved.operators[4].rr===editedRr;},'Auto apply saves paused OP edits to CH1');
+    if(!await page.locator('#synthFilesPanel').isVisible())await page.locator('#synthFilesToggle').click();
+    const autoApply=page.locator('#synthAutoApplyToggle');
+    await autoApply.uncheck();await change(tl,-1);
+    await until(async()=>{const {working,saved}=await storedFiles(page,tonePath);return working?.operators[4].tl===beforeTl-2&&saved?.operators[4].tl===beforeTl-1;},'Paused edit remains a CH1 draft with Auto apply off');
+    await page.locator('#synthFileSaveButton').click();
+    await until(async()=>{const {saved}=await storedFiles(page,tonePath);return saved?.operators[4].tl===beforeTl-2;},'Save publishes paused CH1 draft');
+    await autoApply.check();
     await copySynthChannel(page);await ready(page);assert.equal((await view(page)).state,'paused');await channel(page,0);
     await page.locator('#synthSongPlayButton').click();await until(()=>view(page).then(value=>value.state==='playing'),'Resume');await seek(page,.7);assert.equal((await reference(page)).registers[0][0xb0],7,'seek reconstructs original data rather than manual patch');
 

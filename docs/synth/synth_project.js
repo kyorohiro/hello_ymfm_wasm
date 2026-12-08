@@ -467,7 +467,7 @@ export function createSynthProject({ snapshot: initialSnapshot } = {}) {
       }
       if (addedFiles.length) mutate(() => {
         fs.replace([...fs.list(), ...addedFiles], [...fs.listDirectories(), ...addedDirectories]);
-        selectedPath = tonePaths[0] ?? sourcePaths[0];
+        selectedPath = sourcePaths[0] ?? tonePaths[0];
       });
       return { paths: tonePaths, sourcePaths, failures, notices: [...notices] };
     },
