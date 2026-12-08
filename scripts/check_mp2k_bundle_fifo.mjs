@@ -436,8 +436,15 @@ async function renderPcmBundleWasm(files,count,triggers) {
 
 async function checkStandalonePan(page) {
   const length=224,updates=16;
+  // Keep direct sound audible across the pan edit and exclude shared reverb.
+  await page.locator('#reverb-depth').evaluate(input=>{
+    input.value='0';input.dispatchEvent(new Event('input'));
+  });
   await page.locator('#synth-preset').evaluate(select=>{
-    select.value='demo-metal-tick.wav';select.dispatchEvent(new Event('change'));
+    select.value='demo-loop-bass.wav';select.dispatchEvent(new Event('change'));
+  });
+  await page.locator('#drum-pan').evaluate(input=>{
+    input.value='84';input.dispatchEvent(new Event('input'));input.dispatchEvent(new Event('change'));
   });
   await page.locator('#group-bank').evaluate(input=>{input.value='3';});
   await page.locator('#group-program').evaluate(input=>{input.value='0';});
@@ -476,6 +483,9 @@ async function checkStandalonePan(page) {
   score[panOffset+2]=64;
   await writeFile(join(dir,'bgm/score.bin'),score);
   const control=render(),at=frame*2*length;
+  assert.ok(frame>0 && frame<updates,'pan write must fall inside the observed interval');
+  assert.ok(web.subarray(0,at).some(Boolean),'attack must produce direct PCM');
+  assert.ok(web.subarray(at).some(Boolean),'release must still produce direct PCM at the pan write');
   assert.deepEqual(control.subarray(0,at),web.subarray(0,at));
   assert.notDeepEqual(control.subarray(at),web.subarray(at),'pan edit must affect the audible release');
   kit.pan.fill(128|64);

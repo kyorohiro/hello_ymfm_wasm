@@ -110,6 +110,69 @@ async function main() {
         await page.locator('#chip-tabs [data-panel='+name+']').click();
       } else await page.locator('button[data-panel='+name+']:visible').click();
     };
+    if (process.argv.includes('--live-pan-volume')) {
+      await tab('pcm');
+      await page.locator('#tracks').getByRole('button',{name:'CH1',exact:true}).click();
+      await page.locator('#synth-preset').selectOption('demo-loop-bass.wav');
+      await tab('adsr');
+      const release=page.getByRole('spinbutton',{name:'release',exact:true});
+      await release.fill('254');
+      await release.dispatchEvent('change');
+      await usePiano();
+      const pan=page.locator('#track-pan'),volume=page.locator('#track-volume');
+      const code=page.locator('#code');
+      async function drag(input,fraction) {
+        await input.scrollIntoViewIfNeeded();
+        const {x,y,width,height}=await input.boundingBox();
+        await page.mouse.move(x+width/2,y+height/2);
+        await page.mouse.down();
+        await page.mouse.move(x+1+(width-2)*fraction,y+height/2,{steps:5});
+        await page.mouse.up();
+      }
+      // Require fresh FIFO A (right) and B (left) samples for every observation.
+      async function peak(side,min,max=127) {
+        const start=await page.evaluate(()=>window.pcm[0].length);
+        const result=await page.waitForFunction(({side,min,max,start})=>{
+          if (window.pcm[0].length < start+512) return false;
+          const peaks=window.pcm.map(samples=>Math.max(...samples.slice(-256).map(Math.abs)));
+          return peaks[side]>=min && peaks[side]<=max && peaks[1-side]<=1 && peaks;
+        },{side,min,max,start},{timeout:4000}).catch(async error=>{
+          const values=await page.evaluate(()=>({track:window.track1,voices:window.pcmVoices,peaks:window.pcm.map(samples=>Math.max(...samples.slice(-256).map(Math.abs)))}));
+          throw Error('FIFO '+JSON.stringify({side,min,max,...values}),{cause:error});
+        });
+        return (await result.jsonValue())[side];
+      }
+      await page.evaluate(async()=>{(await useSoundChip('mp2k')).setReverb(0);});
+      await drag(pan,0);
+      await page.keyboard.down('a');
+      await page.waitForFunction(()=>window.pcmVoices?.some(v=>v[1]===60));
+      const loud=await peak(1,10);
+      await drag(pan,1);
+      const right=await peak(0,10);
+      await drag(volume,0.3);
+      const quiet=await peak(0,2,Math.floor(right*0.6));
+      await drag(volume,0);
+      await peak(0,0,0);
+      await tab('code');
+      await code.fill('const chip=await useSoundChip("mp2k"); chip.setPan(CH1,0); chip.setVolume(CH1,127);');
+      await page.locator('#run').click();
+      await peak(1,10);
+      assert.equal(await pan.inputValue(),'0');
+      assert.equal(await volume.inputValue(),'127');
+      await page.keyboard.up('a');
+      await page.waitForFunction(()=>window.pcmVoices.length===0);
+      await drag(pan,1);
+      await peak(0,3);
+      await code.fill('const chip=await useSoundChip("mp2k"); chip.setVolume(CH1,80); chip.setPan(CH1,0);');
+      await page.locator('#run').click();
+      await peak(1,2);
+      assert.equal(await pan.locator('..').locator('output').textContent(),'0');
+      assert.equal(await volume.locator('..').locator('output').textContent(),'80');
+      assert.deepEqual(errors,[]);
+      console.log('C4 keyboard hold and release: pointer and Code edits update track controls and live FIFO A/B.',
+        {heldLeft:loud,heldRight:right,attenuatedRight:quiet});
+      return;
+    }
     if (process.argv.includes('--channel-presets')) {
       const setting=page.locator('#protect-presets'),picker=page.locator('#synth-preset'),root=page.locator('#root');
       await tab('setting');assert(await setting.isChecked());
