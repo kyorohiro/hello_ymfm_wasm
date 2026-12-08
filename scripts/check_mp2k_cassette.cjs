@@ -521,6 +521,31 @@ async function main() {
           (v[5]===2**23)===fixed),fixed);
         await page.keyboard.up('a');
       }
+      // Import the same bytes under a user's filename, compare, export and restore.
+      const {demoFiles}=await import('../tetorica-gba-mp2k-synth/pcm-demo.mjs');
+      const wav='My loop.wav';
+      await page.locator('#import').setInputFiles({name:wav,mimeType:'audio/wav',
+        buffer:Buffer.from(demoFiles().get('demo-loop-bass.wav'))});
+      await page.waitForFunction(wav=>document.querySelector('#sample-name').textContent===wav,wav);
+      await page.locator('#compare-wav').click();
+      await page.getByLabel('Menu',{exact:true}).click();
+      const download=page.waitForEvent('download');
+      await page.locator('#export-cassette').click();
+      const zip=await fs.readFile(await (await download).path());
+      await page.locator('#cassette-file').setInputFiles({name:'pcm-pair.zip',mimeType:'application/zip',buffer:zip});
+      await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='Cassette imported.');
+      await tab('pcm');
+      for (const [ch,mode] of [['CH1','Fixed'],['CH2','Pitched']]) {
+        await page.locator('#tracks').getByRole('button',{name:ch,exact:true}).click();
+        await page.keyboard.down('a');
+        await page.keyboard.down('d');
+        await page.waitForFunction(({ch,mode,wav})=>{
+          const text=document.querySelector('#wave-voice').textContent;
+          return text.startsWith(ch+' · Voice ') && text.includes(wav+' · '+mode) && text.endsWith('Hz read rate');
+        },{ch,mode,wav});
+        await page.keyboard.up('d');
+        await page.keyboard.up('a');
+      }
       await freshExample('pitch-lfo','example');
       await tab('lfo');
       await page.locator('#run').click();

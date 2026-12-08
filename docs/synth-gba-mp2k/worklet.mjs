@@ -366,7 +366,10 @@ class Mp2kProcessor extends AudioWorkletProcessor {
     }
     if (newest || this.positionVisible) {
       const envelope=newest?.channel.envelope;
-      this.port.postMessage({type:'playhead',wav,position:newest?.channel.readSample.position ?? null,
+      this.port.postMessage({type:'playhead',wav,track:this.inspectTrack,
+        slot:newest ? this.chip.slots.indexOf(newest) : null,key:newest?.key,playKey:newest?.playKey,
+        hz:newest?.fixed ? clockHz/this.chip.mode.divider : newest?.channel.readSample.frequency,
+        position:newest?.channel.readSample.position ?? null,
         playbackRate:newest?.fixed ? 'Fixed' : 'Pitched',stage:envelope?.stage ?? 'idle',level:envelope?.level ?? 0});
     }
     this.positionVisible=!!newest;

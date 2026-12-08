@@ -480,6 +480,14 @@ function showTrack() {
   for (const [i,b] of [...el('tracks').children].entries()) b.setAttribute('aria-pressed',i-1===selectedTrack);
   for (const [i,b] of [...el('assignments').children].entries()) b.textContent='CH'+(i+1)+' · '+(assignments[i]?.noiseWidth ? 'Noise' : assignments[i]?.wave ? 'Wave' : assignments[i]?.squareDuty!==undefined ? 'Square '+(assignments[i].square ?? 1) : assignments[i]?.path || 'Reed');
 }
+el('compare-wav').onclick=()=>{
+  const path=files.selected();
+  for (const [track,playbackRate] of ['fixed','pitched'].entries()) {
+    assignments[track]={path,playbackRate};
+    sendPreset(track);
+  }
+  chooseTrack(0);
+};
 function inspectTrack() {
   const track=trackIndex(),path=assignments[track]?.path ?? '';
   if (!editingSongProgram) {
@@ -489,6 +497,7 @@ function inspectTrack() {
   showProgramChoices();
   el('group-status').textContent='';
   showLfoState(0,0);
+  files.showPlayback({position:null});
   audioNode?.port.postMessage({type:'inspectTrack',track});
   if (files.selected()!==path) files.select(path,true);
   files.showEditTarget();
@@ -865,7 +874,7 @@ async function startAudio() {
       }
       if (data.type==='lfoState' && monitorLfo && data.track===trackIndex()) showLfoState(data.phase,data.offset,data.effective,data.gainOffset);
       if (data.type==='fifoWave' && captureFifos && !referenceState) drawFifos(data.pairs,data.start,data.length,data.remaining);
-      if (data.type==='playhead' && monitorPlayhead) files.showPlayback(data);
+      if (data.type==='playhead' && monitorPlayhead && data.track===trackIndex()) files.showPlayback(data);
     });
     node.port.onmessage=({data})=>{
       if (audioNode===node && Array.isArray(data)) data.forEach((voice,i)=>displaySlot(indicators[i],voice));

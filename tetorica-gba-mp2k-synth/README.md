@@ -274,6 +274,8 @@ Files の Cassette から、元のWAV、対応するプリセットJSON、キッ
 
 Files → examples → `fixed-vs-pitched.js` を選んで Run すると、同じ `demo-loop-bass.wav` で C3・E3・G3・C4 を2回演奏する。最初のCH1は固定PCMで、4音とも同じ速さでWAVを読む。次のCH2は鍵盤の音程に合わせて読み出し速度が変わる。演奏後も両方の設定が残るので、MP2KのCH1またはCH2を選び、Keyboardで同じ鍵を押して比較できる。
 
+自分のWAVは Menu → Import から読み込み、MP2K → PCM で **Assign CH1 fixed / CH2 pitched** を押す。2つのトラックが選択した音色を参照し、元のプリセットは保持される。波形の下には選択CHで最後に発音した該当ボイスの入力キー、物理枠、WAV名、読み出し速度を表示する。
+
 Example の **Loop bass · Pitched / Fixed** を選んで Run すると、1秒の自作ベースWAVを開き、同じ C3 → C4 を Pitched、Fixed の順で再生する。メーター横に発音中の再生方式が出る。Codeで使う音色をエディターにも表示するには、`setPreset` のオプションに `show: true` を指定する。
 
 波形の白い縦線は、選択中のWAVを鳴らしている直近の1声が次に読み出すサンプル位置。KeyboardとCodeで共通で、約20回/秒更新する。Pitchedで1オクターブ上げると約2倍速になり、Fixedでは同じ速度で進む。Loopを有効にすると末尾から開始位置へ戻る。ADSRの横には同じ声の現在の段階と、音源が使うエンベロープレベル（0〜255）が表示される。鍵盤を離すと、白線がループを進む間もReleaseの値が下がる。疑似エコーの区間はTailと表示する。

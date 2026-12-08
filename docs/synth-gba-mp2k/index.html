@@ -39,8 +39,10 @@
 <p class="square-hint">Keyboard auditions PCM here. The track uses its assigned PSG voice in Code.</p>
 <div id="sample-editor" hidden>
 <strong id="kit-wave-target" hidden></strong><div class="wave-view"><canvas id="wave" width="900" height="100" aria-label="Sample waveform and draggable loop boundaries"></canvas><span id="playhead" aria-hidden="true" hidden></span></div>
+<div id="wave-voice">Idle</div>
 <small>Hold a keyboard note and drag a loop boundary to hear the range change. Root key and playback rate apply on the next note.</small>
 <div id="direct-pcm-controls"><label>Drum pan <input id="drum-pan" type="range" min="0" max="127" value="64"></label> <output id="drum-pan-value" for="drum-pan">64</output>
+<button id="compare-wav" type="button">Assign CH1 fixed / CH2 pitched</button>
 <label>Playback rate <select id="playback-rate"><option value="pitched">Pitched</option><option value="fixed">Fixed</option></select></label>
 <label>Root key (MIDI) <input id="root" type="number" min="0" max="127"></label></div>
 <label><input id="loop" type="checkbox"> Loop</label>

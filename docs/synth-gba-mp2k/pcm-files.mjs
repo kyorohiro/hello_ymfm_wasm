@@ -684,6 +684,7 @@ export function setupSamples(send,trackIndex) {
     showPlayback({position:null});
     send(inspectWav());
     el('sample-editor').hidden=!source;
+    el('compare-wav').hidden=!source || !name || !!mappedPath;
     el('direct-pcm-controls').hidden=!!mappedPath;
     el('kit-wave-target').hidden=!mappedPath;
     if (mappedPath) {
@@ -1045,8 +1046,13 @@ export function setupSamples(send,trackIndex) {
     const key=currentKitEntry()?.preset ? Number(kitKey) : undefined;
     return {type:'inspectWav',wav:source ? settings().wav : undefined,low:range?.low ?? key,high:range?.high ?? key};
   }
-  function showPlayback({wav,position,stage,level,playbackRate}) {
+  function showPlayback({wav,position,stage,level,playbackRate,track,slot,key,playKey,hz}) {
     const active=source && wav===settings().wav && position!==null;
+    const summary=active ? 'CH'+(track+1)+' · Voice '+(slot+1)+' · '+note(key)+
+      (playKey===key ? '' : ' → '+note(playKey))+' · '+(wav || 'Reed')+' · '+playbackRate+
+      ' · '+hz.toFixed(2)+' Hz read rate' : 'Idle';
+    const label=el('wave-voice');
+    if (label.textContent!==summary) label.textContent=summary;
     const marker=el('playhead');
     marker.hidden=!active;
     if (active) marker.style.left=Math.min(100,100*position/(source.samples.length-1))+'%';
