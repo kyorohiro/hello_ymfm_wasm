@@ -341,7 +341,7 @@ const songs = setupFm2610SongControls({
 function currentPlaybackReference() {
   if (songState.snapshot) {
     const {snapshot, playback, retained} = songState;
-    return {kind: 'vgm', snapshot, retained, frozen: retained || playback === 'paused', reader: songs};
+    return {kind: 'vgm', playback, snapshot, retained, frozen: retained || playback === 'paused', reader: songs};
   }
   const snapshot = code.getSnapshot();
   if (!snapshot) return null;
@@ -1289,6 +1289,8 @@ byId('saveFmChannel').addEventListener('click', () => {
 mountFmCaptureFormat(byId('fmCaptureFormat'),'tetorica-fm2610-fm-save-format');
 mountPresetProtection(byId('protectFmPresets'),'tetorica-fm2610-protect-fm-presets');
 mountPresetProtection(byId('protectSsgPresets'),'tetorica-fm2610-protect-ssg-presets');
+mountPresetProtection(byId('adpcmStatusDetails'),'tetorica-fm2610-adpcm-status-details');
+byId('adpcmStatusDetails').addEventListener('change', () => refreshReferencePanels());
 mountPresetProtection(byId('highlightChannels'),'tetorica-fm2610-highlight-channels');
 byId('highlightChannels').addEventListener('change',() => { sections.drumActivity.clear(); updateChannelActivity(); });
 mountOverviewSetting([overviewToggle,byId('showSsgOverview'),byId('showAdpcmAOverview'),byId('showAllChannels')],

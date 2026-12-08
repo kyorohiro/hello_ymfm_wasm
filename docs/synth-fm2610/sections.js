@@ -777,7 +777,7 @@ export function setupFm2610Sections({
     if (aPreviewVoice !== selected) cancelAdpcmARangeDrag();
     aPinnedVoice = channel;
     aPreviewVoice = selected;
-    if (observed) adpcmReadouts.updateA(observed, selected);
+    if (observed) refreshWorkingAdpcmA();
     else updateWorkingAdpcmA();
   }
 
@@ -802,6 +802,9 @@ export function setupFm2610Sections({
       for (const button of control.element.querySelectorAll('button')) button.disabled = !available;
     }
     const length = available ? (2 * (end - start) / A_RATE).toFixed(3) + ' s' : 'ROM data unavailable';
+    const compact = compactVgmStatus('a');
+    if (compact) aSource.textContent = compact + ' · A' + (aPreviewVoice + 1);
+    aPreviewInfo.hidden = Boolean(compact && available && !aPads[aPreviewVoice].missingRom);
     aPreviewInfo.textContent = 'A' + (aPreviewVoice + 1) + ' · ' + (sample?.name ?? DRUMS[aPreviewVoice]) + ' · ' + length;
     if (!available) {
       aRangeView.show(null);
@@ -904,6 +907,8 @@ export function setupFm2610Sections({
   const bDefault = adpcmB.getSettings();
   const bName = element('p', '', 'fm2610-sample-name');
   bName.setAttribute('aria-live', 'polite');
+  const bCompactStatus = element('p', '', 'fm2610-sample-name');
+  bCompactStatus.hidden = true;
   const bUnavailable = element('p', '', 'fm2610-section-note');
   bUnavailable.hidden = true;
   const bWaveform = element('canvas');
@@ -1300,7 +1305,7 @@ export function setupFm2610Sections({
   bPan.append(element('span', 'Pan'), bLeft, bRight);
   bParameters.append(bRangeControls, bDelta.element, bRoot.element, bRate.label, bVolume.label, bPan, bRepeat);
   const bHeader = title('ADPCM-B · 1 voice', 'Set the root note for keyboard playback. Repeat applies when the next note starts.');
-  adpcmBPanel.append(bHeader, bName, bUnavailable, bToolbar, bWaveTools, bRangeView.plot, bRangeView.hint,
+  adpcmBPanel.append(bHeader, bName, bCompactStatus, bUnavailable, bToolbar, bWaveTools, bRangeView.plot, bRangeView.hint,
     bDrawHint, bDrawStatus, bDuration, bParameters, adpcmReadouts.bPanel, bPicker);
   renderAdpcmB();
   void refreshAdpcmBWaveform();
@@ -1338,6 +1343,13 @@ export function setupFm2610Sections({
   }
 
   let aWasVisible = false;
+  function compactVgmStatus(source) {
+    if (reference?.kind !== 'vgm' || !songSnapshot?.adpcm || doc.getElementById('adpcmStatusDetails').checked) return '';
+    if (songSnapshot.adpcmSources?.[source] === false) return '';
+    if (reference.playback === 'paused') return 'VGM · Paused';
+    return ['playing', 'pausing'].includes(reference.playback) ? 'VGM · Playing' : '';
+  }
+
   function refreshWorkingAdpcmA() {
     const following = isFollowingAdpcm('adpcm-a');
     const wasFollowing = !adpcmReadouts.aPanel.hidden;
@@ -1352,12 +1364,17 @@ export function setupFm2610Sections({
       aEditor.hidden = following;
       adpcmReadouts.aPanel.hidden = !following;
     }
-    const label = following ? (reference.kind === 'code' ? 'Code · Running' : 'VGM · Playing') :
+    const compact = compactVgmStatus('a');
+    const stateA = songSnapshot?.adpcm?.adpcmA;
+    const selected = following ? aPinnedVoice ?? recentAdpcmAPad(stateA) : aPreviewVoice;
+    const label = compact ? compact + ' · A' + (selected + 1) : following ? (reference.kind === 'code' ? 'Code · Running' : 'VGM · Playing') :
       aKitSource ? 'Editing · From ' + aKitSource : 'Editing · ADPCM-A kit';
+    if (following) aPreviewInfo.hidden = Boolean(compact && stateA.voices[selected].available);
+    else if (!compact) aPreviewInfo.hidden = false;
     if (aSource.textContent !== label) aSource.textContent = label;
     if (following && visible) {
       const state = songSnapshot.adpcm.adpcmA;
-      const channel = aPinnedVoice ?? recentAdpcmAPad(state);
+      const channel = selected;
       const voice = state.voices[channel];
       adpcmReadouts.updateA(state, channel);
       const detail = voice.available ? (2 * (voice.playbackEnd - voice.start) / state.sampleRate).toFixed(3) + ' s' :
@@ -1383,6 +1400,10 @@ export function setupFm2610Sections({
     refreshWorkingAdpcmA();
     const followB = isFollowingAdpcm('adpcm-b');
     const unavailable = adoptAdpcmB();
+    const compact = compactVgmStatus('b');
+    bCompactStatus.hidden = !compact;
+    bName.hidden = bDuration.hidden = Boolean(compact);
+    if (compact && bCompactStatus.textContent !== compact + ' · B1') bCompactStatus.textContent = compact + ' · B1';
     bUnavailable.hidden = !unavailable;
     if (bUnavailable.textContent !== unavailable) bUnavailable.textContent = unavailable;
     if (followB !== bWasFollowing) {

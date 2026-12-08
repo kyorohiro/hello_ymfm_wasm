@@ -700,7 +700,8 @@ function updateReadout() {
     return;
   }
   const target = selection[section] === 'auto' ? 'Auto · ' + channelCount(section) + ' hardware channels' : 'CH' + (selection[section] + 1);
-  const rate = section === 'adpcm' && chip() ? ' · Playback ' + Math.round(adpcmPlaybackRate()).toLocaleString() + ' Hz' : '';
+  const showRate = !songs?.isViewing() || byId('adpcmStatusDetails').checked;
+  const rate = section === 'adpcm' && showRate && chip() ? ' · Playback ' + Math.round(adpcmPlaybackRate()).toLocaleString() + ' Hz' : '';
   const source = songs?.isViewing() ? ' · ' + (songs.getState().playback === 'paused' ? 'Paused song' : byId('liveUpdate').checked ? 'Live from song' : 'Frozen song') : live() && host?.isRunning() ? ' · Live from Code' : '';
   byId('channelReadout').textContent = sectionNames[section] + ' · ' + target + source + rate;
   byId('keyboardHint').textContent = section === 'rhythm' ?
@@ -1086,8 +1087,15 @@ function renderSample() {
   }
   context.stroke();
   const reference = songs?.snapshot()?.adpcm, current = reference ?? settings.adpcm;
+  const compact = reference && !byId('adpcmStatusDetails').checked;
+  const info = byId('sampleInfo');
+  info.hidden = Boolean(compact && reference.available);
+  if (compact) {
+    info.textContent = reference.available ? '' : reference.error || 'No uploaded sample in this range.';
+    return;
+  }
   const bytes = current.end - current.start;
-  byId('sampleInfo').textContent = samples.length.toLocaleString() + ' decoded frames · ' + bytes.toLocaleString() +
+  info.textContent = samples.length.toLocaleString() + ' decoded frames · ' + bytes.toLocaleString() +
     ' ADPCM bytes · ' + (current.sampleRate > 0 ? (samples.length / current.sampleRate).toFixed(3) : '0.000') + ' s · Root ' +
     midiToNoteName(reference ? Number(byId('songReferenceKey').value) : current.rootNote) + ' · aligned range ' + current.start + '–' + current.end +
     ' · first-pass decode' +
@@ -1260,6 +1268,8 @@ function drawOutput() {
 mountFmCaptureFormat(byId('fmCaptureFormat'),'tetorica-fm2608-fm-save-format');
 mountPresetProtection(byId('protectFmPresets'),'tetorica-fm2608-protect-fm-presets');
 mountPresetProtection(byId('protectSsgPresets'),'tetorica-fm2608-protect-ssg-presets');
+mountPresetProtection(byId('adpcmStatusDetails'),'tetorica-fm2608-adpcm-status-details');
+byId('adpcmStatusDetails').addEventListener('change', () => { updateReadout(); if (section === 'adpcm') renderSample(); });
 mountPresetProtection(byId('highlightChannels'),'tetorica-fm2608-highlight-channels');
 byId('highlightChannels').addEventListener('change',() => { rhythmActivity.clear(); updateChannelActivity(); });
 mountOverviewSetting([overviewToggle,byId('showSsgOverview'),byId('showRhythmOverview'),byId('showAllChannels')],
