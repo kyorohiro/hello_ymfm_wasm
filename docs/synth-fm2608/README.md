@@ -80,7 +80,11 @@ retains portable Files/settings/identity; already-retired performance state is
 not resumed automatically. Import / Export → Cassette · ZIP retain the existing
 project format.
 
-Import and export FM patches as TFI or VGI from the top-left menu. A complete
+Import FM patches as TFI or VGI from the top-left menu. **Export → All FM instruments · ZIP**
+writes the built-in library and the FM voices in Files, including drafts, as both TFI and VGI.
+A full OPNA preset contributes six channel patches. A single FM voice extracted from a song
+contributes its captured patch. Keep the JSON for operator AM, key masks, LFO and CH3 tuning.
+A complete
 OPNA sound, including its ADPCM sample, can be saved as a JSON preset in Files.
 The Mixer provides software channel mutes shared by Keyboard and Code.
 The preset embeds the selected ADPCM memory range, including successful sample

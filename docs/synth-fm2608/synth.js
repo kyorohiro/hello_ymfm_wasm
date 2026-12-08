@@ -14,8 +14,10 @@ import {createChannelOverview} from '../synth/synth_channel_overview.js';
 import {createOperatorEnvelopeView} from '../synth/synth_operator_envelope.js';
 import {createSynthOutputVisualizer} from '../synth/synth_output_visualizer.js';
 import {buildKeyboard, createFretboardLayout, createFretboardState, midiToNoteName} from '../synth/synth_keyboard.js';
-import {parseTfi, createTfiFromPreset} from '../js/tfi.js';
-import {parseVgi, createVgiFromPreset} from '../js/vgi.js';
+import {createOpnFmBank} from '../synth/opn_fm_bank.js';
+import {readFm2608BankVoices} from './code_project.js';
+import {parseTfi} from '../js/tfi.js';
+import {parseVgi} from '../js/vgi.js';
 import {noteToHz,opnPitchFromHz} from '../js/soundchip_pitch.js';
 
 const byId = id => document.getElementById(id);
@@ -1155,10 +1157,12 @@ function download(name,data,type) {
   anchor.click();
   setTimeout(() => URL.revokeObjectURL(url),1000);
 }
-function exportFm(format) {
-  const voice = section === 'fm' ? displayedFm() : settings.fm[0];
-  const preset = {...voice,operators:Object.fromEntries(voice.operators.map((value,index) => [index + 1,value]))};
-  download(settings.name + '.' + format,format === 'tfi' ? createTfiFromPreset(preset) : createVgiFromPreset(preset),'application/octet-stream');
+async function exportFmBank() {
+  await host.ready;
+  await host.controls.flush({persist:false});
+  const bank = createOpnFmBank(host.project.fs, readFm2608BankVoices, /\.json$/i);
+  download('tetorica-fm2608-instruments.zip', bank.bytes, 'application/zip');
+  status('Exported ' + bank.count + ' FM instruments as TFI and VGI.');
 }
 function exportWave() {
   const samples = refreshDecodedSample(), data = new ArrayBuffer(44 + samples.length * 2), view = new DataView(data);
@@ -1391,8 +1395,7 @@ byId('exportSoundButton').addEventListener('click',() => {
   const preset = getSettings();
   download(preset.name + '.opna.json',JSON.stringify(preset,null,2) + '\n','application/json');
 });
-byId('exportTfiButton').addEventListener('click',() => exportFm('tfi'));
-byId('exportVgiButton').addEventListener('click',() => exportFm('vgi'));
+byId('exportFmBankButton').addEventListener('click', () => run(exportFmBank));
 byId('saveWaveButton').addEventListener('click',exportWave);
 for (const button of document.querySelectorAll('[data-wave-shape]')) button.addEventListener('click',() => run(() => generateWave(button.dataset.waveShape)));
 byId('drawWave').addEventListener('change',event => byId('waveCanvas').classList.toggle('is-editable',event.target.checked));

@@ -5,7 +5,7 @@ import {normalizeVirtualPath} from '../js/tetorica_virtual_files/path.js';
 import {createPlaygroundCassetteZip,loadPlaygroundCassette} from '../playground/playground_cassette.js';
 import {createSynthCodeProject} from '../synth/synth_code_project.js?code-files-scope=2';
 import {createSynthProjectStore} from '../synth/synth_project_store.js?v=draft-reconnect-1';
-import {readPreset,createDefaultPreset} from './preset.js';
+import {readPreset,readFmPreset,createDefaultPreset} from './preset.js';
 
 export const FM2608_SSG_FORMAT='tetorica-fm2608-ssg';
 export const FM2608_VOICE_FORMAT='tetorica-fm2608-fm';
@@ -46,6 +46,28 @@ export function readFm2608ProjectSound(data){
   }
   if(value?.format!=='tetorica-fm2608-synth')return null;
   return readPreset(value);
+}
+export function readFm2608BankVoices(text, path) {
+  let value;
+  try { value = JSON.parse(text); }
+  catch (error) {
+    if (/\.(?:opna|fm)\.json$/i.test(path)) throw error;
+    return [];
+  }
+  if (value?.format === FM2608_VOICE_FORMAT) return [readFm2608ProjectSound(value).fm[0]];
+  if (value?.format !== 'tetorica-fm2608-synth' || (value.importedVoice && value.importedVoice.section !== 'fm')) return [];
+  if (value.version !== 1 || !Array.isArray(value.fm) || value.fm.length !== 6) throw Error('Invalid OPNA FM channels.');
+  const channel = value.importedVoice?.channel;
+  if (value.importedVoice && channel !== 'auto') {
+    if (!Number.isInteger(channel) || channel < 0 || channel >= 6) throw Error('Invalid imported FM channel.');
+    return [readFmPreset(value.fm[channel])];
+  }
+  const fm = value.fm.map(readFmPreset);
+  if (channel === 'auto') {
+    const first = JSON.stringify(fm[0]);
+    if (fm.every(voice => JSON.stringify(voice) === first)) return [fm[0]];
+  }
+  return fm;
 }
 function validateFiles(fs){
   let total=0;

@@ -12,10 +12,11 @@ shared **Master** level.
 on the Files toolbar to save the current FM sound as `.fm.json`. This format
 keeps the operator key mask, operator AM, LFO, pan, AMS/PMS and CH3 Special
 operator tuning. **Menu → Import → Import files…** also opens TFI and VGI and
-stores each imported FM sound as an editable `.fm.json` file. **Menu → Export**
-offers **Selected FM · TFI** and **Selected FM · VGI**. Both formats carry the
-four operators, algorithm and feedback. VGI also carries pan, AMS and PMS.
-The export message identifies settings to keep in `.fm.json`.
+stores each imported FM sound as an editable `.fm.json` file. **Menu → Export → All FM instruments · ZIP** downloads the shared factory FM library in
+`built-in/` and the current Files patches in `files/`, including unsaved drafts.
+Each voice has a TFI and a VGI with its four operators, algorithm and feedback.
+VGI also carries pan, AMS and PMS. Keep the JSON to retain operator AM, key masks,
+LFO settings and CH3 Special tuning.
 
 In **SSG**, choose **Save preset…** to store all three voices and their shared
 noise and envelope settings in a `.ssg.json` file. Select a preset in Files

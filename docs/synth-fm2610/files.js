@@ -3,8 +3,9 @@ import {fmEditPath,ssgEditPath} from '../synth/synth_fm_edit_target.js';
 import { isCheckpointPath, transferVirtualFiles } from '../js/tetorica_virtual_files/filesystem.js';
 import { dirname, normalizeVirtualPath } from '../js/tetorica_virtual_files/path.js';
 import { createVirtualFileWorkspace } from '../js/tetorica_virtual_files/workspace.js';
-import { createTfiFromPreset, parseTfi } from '../js/tfi.js';
-import { createVgiFromPreset, parseVgi } from '../js/vgi.js';
+import {createOpnFmBank} from '../synth/opn_fm_bank.js';
+import { parseTfi } from '../js/tfi.js';
+import { parseVgi } from '../js/vgi.js';
 import { createPlaygroundCassetteZip, loadPlaygroundCassette } from '../playground/playground_cassette.js';
 import { renderFileTree } from '../playground/playground_file_tree.js';
 import { getFm2610CodeExamples, getFm2610CodeExampleUpdates } from './code_examples.js';
@@ -51,16 +52,6 @@ function audioDocumentReader(path) {
 function readPortablePatch(filename, bytes) {
   const parsed = /\.tfi$/i.test(filename) ? parseTfi(bytes) : parseVgi(bytes);
   return readFm2610Patch({...parsed, operators: Object.values(parsed.operators)});
-}
-
-function portablePatchOmissions(patch, format) {
-  const omitted = [];
-  if (format === 'tfi' && (!patch.pan.left || !patch.pan.right || patch.ams || patch.pms)) omitted.push('pan and AMS/PMS');
-  if (patch.operators.some(operator => operator.am)) omitted.push('operator AM');
-  if (patch.keyMask !== 15) omitted.push('operator key mask');
-  if (patch.lfo?.enabled || patch.lfo?.frequency) omitted.push('LFO');
-  if (patch.specialFrequencies) omitted.push('CH3 Special settings');
-  return omitted;
 }
 
 function checkPath(path) {
@@ -234,12 +225,11 @@ export function setupFm2610Files({
   const newButton = button('fm2610NewCassette', 'New Cassette…', () => operation(newCassette));
   const examplesButton = button('fm2610AddCodeExamples', 'Code examples', () => operation(addCodeExamples));
   const exportButton = button('fm2610ExportCassette', 'Export Cassette · ZIP', () => operation(exportCassette));
-  const exportTfi = button('fm2610ExportTfi', 'Selected FM · TFI', () => operation(() => exportPatch('tfi')));
-  const exportVgi = button('fm2610ExportVgi', 'Selected FM · VGI', () => operation(() => exportPatch('vgi')));
+  const exportBank = button('fm2610ExportBank', 'All FM instruments · ZIP', () => operation(exportFmBank));
   const projectActions = element('div', { className: 'fm2610-files-actions' });
   for (const [action, command] of [
     ['new', newButton], ['new', examplesButton], ['import', importButton],
-    ['export', exportButton], ['export', exportTfi], ['export', exportVgi],
+    ['export', exportButton], ['export', exportBank],
   ]) {
     const mount = menuMount?.[action] ?? (menuMount?.nodeType === 1 ? menuMount : null);
     if (mount) command.setAttribute('data-close-synth-menu', '');
@@ -317,7 +307,7 @@ export function setupFm2610Files({
       row.toggleAttribute('data-modified', dirty.has(path));
       if (row.matches('summary') && expanded.has(path)) row.parentElement.open = expanded.get(path);
     }
-    for (const command of [newCode, newPatch, saveButton, importButton, newButton, examplesButton, exportButton, exportTfi, exportVgi]) {
+    for (const command of [newCode, newPatch, saveButton, importButton, newButton, examplesButton, exportButton, exportBank]) {
       command.disabled = loading || busy;
     }
     discardButton.disabled = loading || busy || !fs.has(selected) || !dirty.has(selected);
@@ -744,16 +734,11 @@ export function setupFm2610Files({
     win.setTimeout(() => win.URL.revokeObjectURL(url), 1000);
   }
 
-  function exportPatch(format) {
-    const patch = readFm2610Patch(getPatch());
-    const operators = Object.fromEntries(patch.operators.map((operator, index) => [index + 1, operator]));
-    const portable = {...patch, operators};
-    const bytes = format === 'tfi' ? createTfiFromPreset(portable) : createVgiFromPreset(portable);
-    const filename = `${activePatch ? basename(activePatch).replace(PATCH_PATH, '') : 'fm2610-voice'}.${format}`;
-    const omitted = portablePatchOmissions(patch, format);
-    download(bytes, filename, 'application/octet-stream');
-    const notice = omitted.length ? ` Use .fm.json to keep ${omitted.join(', ')}.` : '';
-    setStatus(`Exported ${filename}.${notice}`);
+  function exportFmBank() {
+    flushInstrumentEdits(['fm']);
+    const bank = createOpnFmBank(fs, text => [readFm2610Patch(JSON.parse(text))], PATCH_PATH);
+    download(bank.bytes, 'tetorica-fm2610-instruments.zip', 'application/zip');
+    setStatus('Exported ' + bank.count + ' FM instruments as TFI and VGI.');
   }
 
   async function exportCassette() {
