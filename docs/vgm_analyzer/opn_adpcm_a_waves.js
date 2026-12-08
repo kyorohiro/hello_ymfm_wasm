@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {visitAdpcmAFrames} from '../js/adpcm_a_sample.js';
-import {visitAdpcmBFrames} from '../js/adpcm_b_sample.js';
+import {adpcmBPlaybackFrames,visitAdpcmBFrames} from '../js/adpcm_b_sample.js';
 import {drawWave} from '../synth-cps1/sample-view.js';
 import {rhythmNames,opnaAddressUnit,opnaPrescaleAfterWrite,createOpnaWritePort} from './opn_adpcm_monitor.js';
 import {createPcmMonitorCursor} from './pcm_monitor_cursor.js';
@@ -23,8 +23,8 @@ function loadPages(pages,event) {
   }
 }
 
-function wavePeaks(bytes,visit) {
-  const frames=bytes.length*2, columns=Math.min(128,frames);
+function wavePeaks(bytes,visit,frames=bytes.length*2) {
+  const columns=Math.min(128,frames);
   const min=new Float32Array(columns).fill(1),max=new Float32Array(columns).fill(-1);
   visit(bytes,(sample,frame)=>{
     const col=Math.floor(frame*columns/frames);min[col]=Math.min(min[col],sample);max[col]=Math.max(max[col],sample);
@@ -105,7 +105,8 @@ export function createAdpcmBWaveCursor(buffer,chipIndex) {
     registers[r]=event.value;
     if(r===0 && (event.value&0x81)===0x80){
       const start=registers[2] | registers[3]<<8;
-      hit={address:start*256,page:pages.get(start)};
+      const end=registers[4] | registers[5]<<8;
+      hit={address:start*256,page:pages.get(start),reachesEnd:start===end};
     }
   });
   return {seek:cursor.seek,get hit(){return hit;},get deltaN(){return registers[9] | registers[10]<<8;},
@@ -126,10 +127,10 @@ export function createOpnaDeltaWaveCursor(buffer,chipIndex) {
     for(let i=0;i<bytes.length;i++){
       if(!supplied[address])return {address:start};
       bytes[i]=ram[address];
-      if(address===end)return {address:start,page:{bytes:bytes.subarray(0,i+1)}};
+      if(address===end)return {address:start,page:{bytes:bytes.subarray(0,i+1)},reachesEnd:true};
       address=address===limit ? 0 : address+1;
     }
-    return {address:start,page:{bytes}};
+    return {address:start,page:{bytes},reachesEnd:false};
   }
   const cursor=createPcmMonitorCursor(buffer,header=>{
     clock=header.ym2608Clock & 0x3fffffff;prescale=6;hit=null;
@@ -157,7 +158,7 @@ export function createOpnaDeltaWaveCursor(buffer,chipIndex) {
 export function mountAdpcmBWave(root,buffer,getChipIndex,getKind=()=>'ym2610') {
   const details=root.querySelector('[data-delta-wave]'),plot=details.querySelector('canvas'),status=details.querySelector('output');
   details.hidden=false;details.open=false;
-  let cursor,chip,kind,drawn;
+  let cursor,chip,kind,drawn,drawnEnd;
   details.ontoggle=()=>{
     if(!details.open){cursor=null;drawn=null;plot.hidden=true;status.textContent='';}
   };
@@ -174,13 +175,15 @@ export function mountAdpcmBWave(root,buffer,getChipIndex,getKind=()=>'ym2610') {
     }
     const hit=cursor.hit,page=hit?.page;
     plot.hidden=!page || Boolean(page.present);
+    const reachesEnd=hit?.reachesEnd;
+    const frames=plot.hidden ? 0 : reachesEnd ? adpcmBPlaybackFrames(page.bytes.length) : page.bytes.length*2;
     const source=!hit ? 'No start yet' : hit.mode ?? ('Last start 0x'+hit.address.toString(16).toUpperCase().padStart(6,'0')+
-      (plot.hidden ? ' · Sample data unavailable' : ' · first '+(page.bytes.length*2)+' samples'));
+      (plot.hidden ? ' · Sample data unavailable' : (reachesEnd ? ' · ' : ' · first ')+frames+' samples'));
     const text='Delta-N '+cursor.deltaN+' · '+cursor.rate.toFixed(1)+' Hz'+(cursor.prescale ? ' · Prescaler '+cursor.prescale : '')+' · '+source;
     if(status.textContent!==text)status.textContent=text;
-    if(!plot.hidden && drawn!==page){
-      const wave=wavePeaks(page.bytes,visitAdpcmBFrames);
-      drawWave(plot,wave.min,wave.max);drawn=page;
+    if(!plot.hidden && (drawn!==page || drawnEnd!==reachesEnd)){
+      const wave=wavePeaks(page.bytes,(bytes,visit)=>visitAdpcmBFrames(bytes,visit,{opnaPlayback:reachesEnd}),frames);
+      drawWave(plot,wave.min,wave.max);drawn=page;drawnEnd=reachesEnd;
     }
   }};
 }

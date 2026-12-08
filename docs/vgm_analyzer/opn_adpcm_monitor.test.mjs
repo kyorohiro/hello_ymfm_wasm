@@ -127,3 +127,49 @@ test('OPNA Delta-T captures external RAM at Start across CPU writes, limit wrap,
   a.seek(4);assert.equal(a.hit.address,32);assert.equal(a.hit.page,undefined);
   a.seek(0);assert.deepEqual(a.hit.page.bytes,first.page.bytes);assert.equal(a.prescale,6);
 });
+
+for (const kind of ['ym2608','ym2610','ym2610b']) {
+  test(kind+' waveform applies the End rule only when the preview reaches the latched End',async()=>{
+    const {mountAdpcmBWave}=await import('./opn_adpcm_a_waves.js');
+    const {decodePlayedCycle}=await import('../../test/helpers/fm2608_adpcm_cycle.mjs');
+    const {decodeAdpcm}=await import('../synth-fm2608/preset.js');
+    const opna=kind==='ym2608', opcode=opna?0x57:0x58, base=opna?0:0x10;
+    const write=(reg,value)=>[opcode,base+reg,value];
+    const page=new Uint8Array(256).fill(0x08);
+    page.set([0x77,0x72],254);
+    const block=[0x67,0x66,opna?0x81:0x83,8,1,0,0,0,2,0,0,0,0,0,0,...page];
+    const commands=[...block,...write(1,1),...write(4,opna?7:0),...write(0,0xa0),0x70,
+      ...write(4,opna?15:1),0x70,...write(0,0xa0),0x70,0x66];
+    const buffer=Buffer.alloc(256+commands.length);
+    buffer.write('Vgm ');buffer.writeUInt32LE(buffer.length-4,4);buffer.writeUInt32LE(0x171,8);
+    buffer.writeUInt32LE(204,0x34);
+    buffer.writeUInt32LE(8000000+(kind==='ym2610b'?0x80000000:0),opna?0x48:0x4c);
+    buffer.set(commands,256);
+
+    const bars=[],status={};
+    const context={fillRect(x,y,width,height){if(this.fillStyle==='#a5df69')bars.push([y,height]);}};
+    const canvas={width:128,height:24,getContext:()=>context};
+    const details={querySelector:selector=>selector==='canvas'?canvas:status};
+    const view=mountAdpcmBWave({querySelector:()=>details},buffer,()=>0,()=>kind);
+    details.open=true;
+    function check(position,expected,label) {
+      view.render(position,false);
+      assert.equal(canvas.hidden,false);
+      assert(status.textContent.endsWith(label),status.textContent);
+      const columns=128;
+      assert.equal(bars.length,columns);
+      for(let i=0;i<columns;i++) {
+        const bucket=expected.subarray(Math.ceil(i*expected.length/columns),Math.ceil((i+1)*expected.length/columns));
+        const low=Math.min(...bucket),high=Math.max(...bucket);
+        assert.deepEqual(bars[i],[12-high*12,Math.max(1,(high-low)*12)]);
+      }
+      bars.length=0;
+    }
+    check(0,decodePlayedCycle(page),' · 509 samples');
+    view.render(1,false);
+    assert(status.textContent.endsWith(' · 509 samples'),'End edits take effect at the next start');
+    assert.equal(bars.length,0);
+    check(2,decodeAdpcm(page),' · first 512 samples');
+    check(0,decodePlayedCycle(page),' · 509 samples');
+  });
+}
