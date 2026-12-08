@@ -369,3 +369,5 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--accent); }
 :is(#fmChannels,#ssgChannels) > button.channel-active,
 :is(#fmChannels,#ssgChannels) > button.channel-active:hover:not(:disabled) { background:#835023; color:#fff4dc; }
 :is(#fmChannels,#ssgChannels) > button[aria-pressed="true"] { box-shadow:inset 0 0 0 2px #e6c28b; }
+
+button[role="tab"].source-active { box-shadow:inset 0 -4px #ac6e33; }

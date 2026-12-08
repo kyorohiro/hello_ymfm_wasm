@@ -794,13 +794,17 @@ function stopVoice(section, voice) {
 }
 
 function updateChannelActivity() {
-  let fm = 0, ssg = 0;
+  let fm = 0, ssg = 0, adpcmB = false;
   if (byId('highlightChannels').checked) {
+    adpcmB = Boolean(activitySnapshot?.adpcm?.adpcmB?.keyed) || voicePools['adpcm-b'].voices().some(voice => voice.started);
     for (const voice of activitySnapshot?.channels ?? []) if (voice.gate) fm |= 1 << voice.physicalChannel;
     activitySnapshot?.ssg?.channels.forEach((voice,i) => { if (ssgVoiceActive(voice)) ssg |= 1 << i; });
     for (const voice of voicePools.fm.voices()) if (voice.started) fm |= 1 << physicalSlots[variant][voice.channel];
     for (const voice of voicePools.ssg.voices()) if (voice.started) ssg |= 1 << voice.channel;
   }
+  byId('fmTab').classList.toggle('source-active',Boolean(fm));
+  byId('ssgTab').classList.toggle('source-active',Boolean(ssg));
+  byId('adpcmBTab').classList.toggle('source-active',adpcmB);
   paintChannelActivity(byId('fmChannels'),fm);
   paintChannelActivity(byId('ssgChannels'),ssg);
 }

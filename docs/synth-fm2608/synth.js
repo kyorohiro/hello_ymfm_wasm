@@ -59,8 +59,8 @@ let switchingAudioOutput = false, desktopOutputHandler = null;
 const monitorSamples = new Float32Array(2048);
 
 const rhythmActivity = createDrumActivity({
-  enabled:() => section === 'rhythm' && byId('highlightChannels').checked,
-  buttons:channel => [byId('rhythmPads').children[channel], byId('channelTabs').querySelector('[data-channel="' + channel + '"]')],
+  enabled:() => byId('highlightChannels').checked,
+  buttons:channel => [byId('tab-rhythm'), byId('rhythmPads').children[channel], section === 'rhythm' && byId('channelTabs').querySelector('[data-channel="' + channel + '"]')],
   color:'#148b90', counter:'startCount',
 });
 
@@ -959,26 +959,29 @@ function referenceNoteOff(note) {
   }
 }
 function updateChannelActivity() {
-  if (section !== 'fm' && section !== 'ssg') return;
-  const root = byId('channelTabs');
-  let mask = 0;
+  let fm = 0, ssg = 0, adpcm = false;
   if (byId('highlightChannels').checked) {
     const song = songs?.playingSnapshot();
     if (song) {
-      song[section].channels.forEach((voice,index) => {
-        if (section === 'fm' ? voice.enabled && voice.gate : ssgVoiceActive(voice)) mask |= 1 << index;
-      });
+      song.fm.channels.forEach((voice,i) => { if (voice.enabled && voice.gate) fm |= 1 << i; });
+      song.ssg.channels.forEach((voice,i) => { if (ssgVoiceActive(voice)) ssg |= 1 << i; });
+      adpcm = song.adpcm.playing;
     } else if (host?.isRunning() && chip()) {
-      if (section === 'fm') {
-        audio.getFmState().channels.forEach((voice,index) => { if (voice.gate) mask |= 1 << index; });
-      } else {
-        const r = chip().ssg.registers;
-        for (let i=0;i<3;i++) if ((r[8+i] & 31) && (r[7] & (9<<i)) !== (9<<i)) mask |= 1 << i;
-      }
+      audio.getFmState().channels.forEach((voice,i) => { if (voice.gate) fm |= 1 << i; });
+      const r = chip().ssg.registers;
+      for (let i=0;i<3;i++) if ((r[8+i] & 31) && (r[7] & (9<<i)) !== (9<<i)) ssg |= 1 << i;
+      adpcm = (chip().adpcm.registers[0] & 129) === 128;
     }
-    for (const note of held.values()) if (note.kind === section) mask |= 1 << note.channel;
+    for (const note of held.values()) {
+      if (note.kind === 'fm') fm |= 1 << note.channel;
+      if (note.kind === 'ssg') ssg |= 1 << note.channel;
+      if (note.kind === 'adpcm') adpcm = true;
+    }
   }
-  paintChannelActivity(root,mask);
+  byId('tab-fm').classList.toggle('source-active',Boolean(fm));
+  byId('tab-ssg').classList.toggle('source-active',Boolean(ssg));
+  byId('tab-adpcm').classList.toggle('source-active',adpcm);
+  if (section === 'fm' || section === 'ssg') paintChannelActivity(byId('channelTabs'),section === 'fm' ? fm : ssg);
 }
 function paintKeys() {
   updateChannelActivity();
@@ -1461,7 +1464,10 @@ songs = setupFm2608SongControls({project:host.project,files:host.files,ensureAud
     await applySettings(preset);
     host.markSoundDirty();
   },
-  onPlaybackState:state => rhythmActivity.observe(state.playback,state.positionSeconds,state.songLiveState?.rhythm.voices),
+  onPlaybackState:state => {
+    rhythmActivity.observe(state.playback,state.positionSeconds,state.songLiveState?.rhythm.voices);
+    if (!state.playing) updateChannelActivity();
+  },
   onStateChange:updateReadout,onOutputMixChange:updateOutputMixer,onViewChange:() => {
     releaseKeyboard();
     referenceSampleKey = '';

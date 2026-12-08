@@ -638,8 +638,8 @@ export function setupFm2610Sections({
       local: drumPads.children[channel], live: adpcmReadouts.aPanel.querySelector('[data-adpcm-voice="' + (channel + 1) + '"]')};
   });
   const drumActivity = createDrumActivity({
-    enabled: () => !adpcmAPanel.closest('[hidden]') && doc.getElementById('highlightChannels').checked,
-    buttons: channel => [aPads[channel].select, aOverviews[channel].live.querySelector('h3 button')],
+    enabled: () => doc.getElementById('highlightChannels').checked,
+    buttons: channel => [doc.getElementById('adpcmATab'), aPads[channel].select, aOverviews[channel].live.querySelector('h3 button')],
     color: '#ac6e33', counter: 'lastTrigger',
   });
 
