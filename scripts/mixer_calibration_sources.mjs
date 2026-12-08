@@ -408,6 +408,11 @@ export function assertMixerCalibrationSourceFreshness({path,bytes,record,report,
       sha(bytes) === 'fee17e18446cc438ed24d7549f66e0d60bb96e54d434f7c6e8e25d2de54e6eb0') {
     bytes = Buffer.from(bytes.toString().replace('          ...(options.allowTopLevelReturn ? [1108] : []),\n', ''));
   }
+  // f9573c19 only added zero-based operator arrays to TFI file export.
+  // The calibration programs do not serialize instruments.
+  if (path === 'js/tfi.js' && record?.bytes === 9704 &&
+      record.sha256 === '7e7a3ff7d840ff0d12555d30ff373896c91e6d89641e5db6c6f39875e39dd720' &&
+      sha(bytes) === 'b7c04317c84562dba6910e2a32fbe299698af9ed8dc4113a7f98e1cea13a412c') return 'tfi-export-operator-index';
   // The reviewed update changes cross-bank data writes. These captures use
   // matched address/data ports for the 440 Hz anchor (see the PCM regression).
   if (path === 'generated/ym2612_wasm.wasm' && record?.bytes === 40357 &&
@@ -428,6 +433,9 @@ export function assertMixerCalibrationSourceFreshness({path,bytes,record,report,
   // CPS1 customizes canvas labels and the visibility predicate of its editor.
   // The calibration programs never draw or edit an operator envelope.
   const guide = cps1GuideRevisions.get(path);
+  // 959a2a09 permits keyboard edits while the open editor is offscreen.
+  if (path === 'synth/synth_operator_envelope.js' && record?.sha256 === guide[0] &&
+      sha(bytes) === 'e39f3a9e164e7ee42139487d1384799cd52228aa68f4011174f44fea48eea305') return 'envelope-editor-visibility';
   if (guide && record?.sha256 === guide[0] && sha(bytes) === guide[1]) return 'cps1-envelope-guide';
   // Only CPS1 supplies processorName. Restore the measured default call for
   // historical source checks; later checks still verify the entire file.
