@@ -38,11 +38,15 @@ export function createOperatorEnvelopeView({ root, getOperators, onEdit, getSele
   }
 
   function canDraw() {
-    return !disposed && visible && inView && isOpen() && !document.hidden;
+    return inView && panelOpen();
+  }
+
+  function panelOpen() {
+    return !disposed && visible && isOpen() && !document.hidden;
   }
 
   function edit(patch) {
-    if (!patch || !canDraw() || !editable) return;
+    if (!patch || !panelOpen() || !editable) return;
     const settings = getOperators()[selectedOperator];
     const changed = Object.fromEntries(Object.entries(patch).filter(([key, value]) => value !== settings[key]));
     if (Object.keys(changed).length) onEdit(selectedOperator, changed);
@@ -169,7 +173,7 @@ export function createOperatorEnvelopeView({ root, getOperators, onEdit, getSele
 
   function keyDown(event) {
     const button = event.target.closest?.('[data-envelope-handle]');
-    if (!editable || !button || !handleButtons.includes(button) || !canDraw() || event.ctrlKey || event.metaKey || event.altKey) return;
+    if (!editable || !button || !handleButtons.includes(button) || !panelOpen() || event.ctrlKey || event.metaKey || event.altKey) return;
     const params = {attack: ['ar', 'tl'], decay: ['d1r', 'sl'], sustain: ['d2r'], release: ['rr']}[button.dataset.envelopeHandle];
     const horizontal = event.key === 'ArrowLeft' || event.key === 'ArrowRight';
     const vertical = event.key === 'ArrowUp' || event.key === 'ArrowDown';

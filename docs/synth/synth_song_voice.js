@@ -5,7 +5,7 @@ export function describeSynthSongVoice(snapshot, channel) {
     return {playable:false, reason:'No YM2612 channel snapshot.', channel, keyMask:0};
   }
   const voice = snapshot.channels[channel];
-  const keyMask = voice.keyMask || voice.lastKeyMask || 15;
+  const keyMask = voice.selectedKeyMask ?? (voice.keyMask || voice.lastKeyMask || 15);
   let reason = '';
   if (channel === 5 && snapshot.dacEnabled) reason = 'DAC / PCM cannot be auditioned as an FM voice.';
   else if (channel === 2 && snapshot.csmEnabled) reason = 'CSM timer-triggered sound cannot be auditioned from the keyboard.';
@@ -52,7 +52,11 @@ export function createSynthSongVoice(synth, snapshot, channel) {
   const description = describeSynthSongVoice(snapshot, channel);
   if (!description.playable) throw new Error(description.reason);
   const voice = snapshot.channels[channel];
-  const operators = [0,1,2,3].filter(operator => description.keyMask & (1 << operator));
+  let keyMask=description.keyMask, held=false, current=snapshot;
+  const applyGate=()=> {
+    if(keyMask)synth.keyOn(channel,[0,1,2,3].filter(op=>keyMask & (1<<op)));
+    else synth.noteOff(channel);
+  };
 
   // Reset removes earlier notes/release tails and CSM timers from the keyboard
   // chip. The observed song keeps running/paused on its own engine.
@@ -67,15 +71,29 @@ export function createSynthSongVoice(synth, snapshot, channel) {
 
   const adapter = {
     ...description,
+    update(next) {
+      if(next===current)return;
+      const previous=current.channels[channel].preset, preset=next.channels[channel].preset;
+      for(let op=1;op<=4;op++){
+        const patch=Object.fromEntries(Object.entries(preset.operators[op]).filter(([field,value])=>value!==previous.operators[op][field]));
+        if(Object.keys(patch).length)synth.setOperator(channel,op-1,patch);
+      }
+      if(preset.algorithm!==previous.algorithm||preset.feedback!==previous.feedback)synth.setAlgo(channel,preset.algorithm,preset.feedback);
+      if(preset.b4!==previous.b4)synth.setPan(channel,preset.pan.left,preset.pan.right,preset.ams,preset.pms);
+      if(next.lfo.enabled!==current.lfo.enabled||next.lfo.frequency!==current.lfo.frequency)synth.setLfo(next.lfo.enabled,next.lfo.frequency);
+      const mask=describeSynthSongVoice(next,channel).keyMask;
+      if(mask!==keyMask){keyMask=mask;if(held)applyGate();}
+      current=next;
+    },
     setFrequency(_channel, block, fnum) {
       setSynthSongVoiceFrequency(synth,channel,block,fnum,voice.specialMode?voice.specialFrequencies:null);
     },
     noteOn(_channel, block, fnum) {
       synth.noteOff(channel);
       adapter.setFrequency(channel, block, fnum);
-      synth.keyOn(channel, operators);
+      held=true;applyGate();
     },
-    noteOff(_channel) {synth.noteOff(channel);},
+    noteOff(_channel) {held=false;synth.noteOff(channel);},
   };
   return adapter;
 }

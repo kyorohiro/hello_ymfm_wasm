@@ -222,7 +222,7 @@ export function setupSynthFiles({project,getPreset,getPresetId,applyPlayingChann
     byId('exportCassetteButton').disabled=busy;
     if(byId('newCassetteButton'))byId('newCassetteButton').disabled=busy;
     newCassetteCancel.disabled=newCassetteExport.disabled=newCassetteCreate.disabled=busy;
-    byId('presetSelect').disabled=busy||readOnly&&!canLoadWhileObserving();
+    byId('presetSelect').disabled=busy||readOnly&&!canLoadWhileObserving()&&!canEditObservation();
     codeControls?.setBusy?.(busy);
   }
   function updateVisibility() {

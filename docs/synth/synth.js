@@ -1235,7 +1235,7 @@ function editSongFm(changes) {
   const result=source==='local' ? fmEdits?.editWrittenChannel(channel,changes) : songControls.editFm({channel,changes});
   if(source==='local')refreshLocalChannels();
   const voice=result?.channels?.[channel];
-  if(voice) {
+  if(voice&&!songLiveView.paused) {
     const specialMode=Boolean(voice.specialMode && voice.specialFrequencies[3]?.fnum);
     synthFiles?.saveChannelEdit(channel,{...voice.preset,capturedVoice:{
       keyMask:voice.selectedKeyMask ?? (voice.keyMask || voice.lastKeyMask || 15),
@@ -1466,7 +1466,7 @@ function setSongTargetState(next) {
   if(startingSeek||!wasPlaying&&['loading','playing'].includes(next.playback)||leavingEditor)void stopRecordingForReference();
   if(recordingStateChanged){updateLooperUi();updateEventRecordUi();}
   if (signature === songAuditionSignature) {
-    if(audition?.chip==='psg')songAuditionVoice?.update(audition.snapshot);
+    if(audition)songAuditionVoice?.update?.(audition.snapshot);
     updateKeyboardAvailability();return;
   }
   songAuditionSignature = signature;
@@ -1520,7 +1520,7 @@ function setSongTargetState(next) {
   keyboard.dataset.songAudition = 'loading';
   void ensureSongAuditionReady().then(chip => {
     if (generation !== songAuditionGeneration) return;
-    const voice = createSynthSongVoice(chip, audition.snapshot, audition.channel);
+    const voice = createSynthSongVoice(chip, songTargetState.view.snapshot, audition.channel);
     songAuditionVoice = {...voice, noteOn(...args) {
       songAuditionBus.gain.value = 1;
       voice.noteOn(...args);

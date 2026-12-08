@@ -75,7 +75,7 @@ export function patchSynthSongSnapshotEdit(snapshot, value) {
   return next;
 }
 
-function presetEdit(channel,preset) {
+export function presetEdit(channel,preset) {
   channelNumber(channel);
   if (!preset || typeof preset !== 'object') throw new TypeError('Expected YM2612 preset');
   const changes = {};

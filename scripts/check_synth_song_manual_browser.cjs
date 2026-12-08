@@ -169,7 +169,19 @@ async function check(browser,name,origin,presetBytes){
     step('Pause keeps frozen audition independent; Copy, resume and seek preserve transport ownership');
     await seek(page,.3);await channel(page,0);await page.locator('#synthSongPlayButton').click();await until(()=>view(page).then(value=>value.state==='paused'),'Pause');await pcm(page,false);
     await until(()=>page.locator('#keyboard').getAttribute('data-song-audition').then(value=>value==='ready'),'paused trial ready');
-    const paused=await view(page),pausedWrites=(await reference(page)).writes.length;await keyboard(page);await page.keyboard.down('a');await pressed(page,'a',true);await pcm(page);await page.keyboard.up('a');await pressed(page,'a',false);await pcm(page,false);
+    const paused=await view(page),pausedWrites=(await reference(page)).writes.length;await keyboard(page);await page.keyboard.down('a');await pressed(page,'a',true);await pcm(page);
+    await page.evaluate(()=>__fmManualOutput.drain());
+    const tl=operator(page,4,'TL'),beforeTl=Number(await tl.textContent());
+    await tl.locator('..').locator('.param-button').first().click();
+    await until(()=>tl.textContent().then(text=>Number(text)===beforeTl-1),'paused OP4 TL');
+    const beforeRr=Number(await operator(page,4,'RR').textContent());
+    await releaseHandle.scrollIntoViewIfNeeded();
+    await releaseHandle.press(beforeRr===0?'ArrowLeft':'ArrowRight');
+    const edits=await page.evaluate(()=>__fmManualOutput.drain());
+    assert(edits.some(m=>m.register===0x4c&&m.value===beforeTl-1),'held audition receives OP4 TL');
+    assert(edits.some(m=>m.register===0x8c&&(m.value&15)!==beforeRr),'paused envelope handle updates OP4 RR '+JSON.stringify({beforeRr,edits}));
+    assert(!edits.some(m=>m.register===0x28),'parameter edits preserve the held gate');
+    await page.keyboard.up('a');await pressed(page,'a',false);await pcm(page,false);
     assert.equal((await view(page)).frame,paused.frame);assert.equal((await reference(page)).writes.length,pausedWrites,'paused trial never writes frozen reference chip');
     await copySynthChannel(page);await ready(page);assert.equal((await view(page)).state,'paused');await channel(page,0);
     await page.locator('#synthSongPlayButton').click();await until(()=>view(page).then(value=>value.state==='playing'),'Resume');await seek(page,.7);assert.equal((await reference(page)).registers[0][0xb0],7,'seek reconstructs original data rather than manual patch');
@@ -182,6 +194,8 @@ async function check(browser,name,origin,presetBytes){
     for(const [i,value]of[321*4,654*8,987*16,1111*32].entries())assert(Math.abs(values[i]/values[3]-value/(1111*32))<.004);assert(native.registers[0][0x27]&0x40);await page.keyboard.up('a');
     await channel(page,5);await until(()=>view(page).then(value=>/DAC.*unavailable/i.test(value.status)),'DAC reason');await keyboard(page);const dacWrites=(await reference(page)).writes.length;await page.keyboard.down('a');await wait(70);await page.keyboard.up('a');assert(!(await reference(page)).writes.slice(dacWrites).some(value=>value.register===0x28&&(value.value&0xf0)));
     await page.locator('#synthSongSelect').selectOption('/vgm/CSM reference.vgm');await channel(page,2);await page.locator('#synthSongPlayButton').click();await until(()=>view(page).then(value=>value.state==='playing'&&/CSM.*unavailable/i.test(value.status)),'CSM reason');
+    // Wait for the fixture's own initial CH3 key-on to reach the audio engine.
+    await until(()=>reference(page).then(chip=>chip.writes.some(write=>write.register===0x28&&write.value===0xf2)),'CSM fixture key-on');
     const csmWrites=(await reference(page)).writes.length;await keyboard(page);await page.keyboard.down('a');await wait(70);await page.keyboard.up('a');assert(!(await reference(page)).writes.slice(csmWrites).some(value=>value.register===0x28&&(value.value&0xf0)));
 
     step('Code and VGM are exclusive while mode switches and manual control preserve the chosen automatic source');
