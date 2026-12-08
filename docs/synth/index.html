@@ -1843,6 +1843,9 @@
             <div id="synthChipSetting" class="card synth-chip-panel" role="tabpanel" aria-labelledby="synthSettingButton" hidden>
               <label><input type="checkbox" id="synthActivityToggle" checked> Highlight active channels and sound chips</label>
               <label><input type="checkbox" id="synthProtectFmPresets" checked> Save FM edits to Auto and CH1–CH6 presets only</label>
+              <label>FM Save CH format
+                <select id="synthFmCaptureFormat"><option value="tfi">TFI</option><option value="vgi" selected>VGI</option><option value="fm.json">JSON (.fm.json)</option></select>
+              </label>
               <label>YM2612 engine
                 <select id="synthEngine"><option value="ymfm">ymfm</option><option value="nuked">Nuked-OPN2</option></select>
               </label>

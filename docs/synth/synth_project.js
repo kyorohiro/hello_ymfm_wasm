@@ -295,12 +295,14 @@ export function createSynthProject({ snapshot: initialSnapshot } = {}) {
     },
     uniquePath,
     /** Append an editable copy without replacing an existing tone or sidecar. */
-    createTone(preset, name='Captured', {select=true}={}) {
-      const psg=isPsgPreset(preset),pcm=isPcmPreset(preset),json=psg||pcm;
+    createTone(preset, name='Captured', {select=true,fmFormat='vgi'}={}) {
+      const psg=isPsgPreset(preset),pcm=isPcmPreset(preset);
       if(psg)normalizePsgPreset(preset);
       else if(pcm)normalizePcmPreset(preset);
       else if(preset?.kind!==undefined)throw Error('Unsupported instrument preset kind');
-      const extension=pcm?'.pcm.json':psg?'.psg.json':'.vgi';
+      if(!psg&&!pcm&&!['tfi','vgi','fm.json'].includes(fmFormat))throw Error('Invalid FM capture format');
+      const extension=pcm?'.pcm.json':psg?'.psg.json':'.'+fmFormat;
+      const json=extension.endsWith('.json');
       const stem=safeName(String(name).replace(TONE_EXTENSION,''),'Captured');
       const occupied=new Set(project.listEntries().map(entry=>entry.path));
       let path=`/presets/${stem}${extension}`,suffix=2;

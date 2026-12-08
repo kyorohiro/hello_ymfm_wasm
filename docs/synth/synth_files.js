@@ -25,6 +25,17 @@ export function setupSynthFiles({project,getPreset,getPresetId,applyPlayingChann
   getEditorKind=()=> 'fm',setEditorKind=()=>{},getDefaultPresetId=()=> 'one-op-basic',getPresetKind=()=>null,isObserving=()=>false,
   canEditObservation=()=>false,canEditPsgObservation=()=>false,canEditPcmObservation=()=>false,canLoadWhileObserving=()=>false,isChipModeLocked=()=>false,stopAllNotes,setStatus}) {
   const byId = id => document.getElementById(id);
+  const captureFormat = byId('synthFmCaptureFormat');
+  const captureFormatKey = 'tetorica-fm2612-synth-fm-capture-format';
+  captureFormat.value = 'vgi';
+  try {
+    const saved = localStorage.getItem(captureFormatKey);
+    if (['tfi','vgi','fm.json'].includes(saved)) captureFormat.value = saved;
+  } catch {}
+  captureFormat.addEventListener('change', () => {
+    try { localStorage.setItem(captureFormatKey,captureFormat.value); } catch {}
+    captureFormat.blur();
+  });
   const protect = byId('synthProtectFmPresets');
   const protectionKey = 'tetorica-fm2612-synth-protect-fm-presets';
   if (protect) {
@@ -461,7 +472,7 @@ export function setupSynthFiles({project,getPreset,getPresetId,applyPlayingChann
     try {
       if(!await flushEdits())return false;
       pushUndo();
-      const tone=project.createTone(preset,name);
+      const tone=project.createTone(preset,name,{fmFormat:captureFormat.value});
       stopAllNotes();
       activateEditor(kindOfPreset(tone.preset),false);
       activeTonePath=selectedPath=tone.path;dirty=false;
@@ -482,7 +493,7 @@ export function setupSynthFiles({project,getPreset,getPresetId,applyPlayingChann
       const previous=capture();
       // Encoding and validation finish synchronously, before any asynchronous
       // draft write can observe later Code/register/RAM changes.
-      const tone=project.createTone(preset,name,{select:false});
+      const tone=project.createTone(preset,name,{select:false,fmFormat:captureFormat.value});
       project.saveTone(tone.path);
       pushUndo(previous);generation++;
       reveal(tone.path);render();

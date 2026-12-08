@@ -164,6 +164,27 @@ test('FM edits protect the source, keep channel slots separate and preserve dire
   try{await next.files.ready;assert.equal(next.byId('synthProtectFmPresets').checked,false);}finally{next.cleanup();}
 });
 
+test('Save CH and paused Copy use the chosen FM format and restore the preference',async()=>{
+  const h=harness();
+  try {
+    await h.files.ready;
+    const select=h.byId('synthFmCaptureFormat');
+    assert.equal(select.value,'vgi');
+    for(const format of ['vgi','tfi','fm.json']){
+      select.value=format;select.fire('change');
+      for(const action of ['saveFromPreset','createFromPreset']){
+        assert(await h.files[action](fm(),action));
+        const tone=h.project.readTone('/presets/'+action+'.'+format);
+        assert.equal(tone.preset.operators[4].tl,16);
+      }
+    }
+    assert(await h.files.saveFromPreset(createPcmBuiltinPreset('sine'),'Sample'));
+    assert(h.project.fs.has('/presets/Sample.pcm.json'));
+  }finally{h.cleanup();}
+  const next=harness(h.store);
+  try{await next.files.ready;assert.equal(next.byId('synthFmCaptureFormat').value,'fm.json');}finally{next.cleanup();}
+});
+
 test('a playing FM observation can load author presets without enabling author Sync or chip-wide mode controls',async()=>{
   let observing=false,playing=false,stops=0;
   const h=harness(undefined,{isObserving:()=>observing,canEditObservation:()=>playing,

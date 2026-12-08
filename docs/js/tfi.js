@@ -182,10 +182,11 @@ export function createTfiFromPreset(preset) {
   bytes[0] = validateRange("algorithm", preset.algorithm ?? 7, 0, 7);
   bytes[1] = validateRange("feedback", preset.feedback ?? 0, 0, 7);
 
+  const zeroBased = preset.operators?.[0] !== undefined;
   for (let blockIndex = 0; blockIndex < TFI_OPERATOR_FILE_ORDER.length; blockIndex += 1) {
     const logicalOperator = TFI_OPERATOR_FILE_ORDER[blockIndex];
     const operator =
-      preset.operators?.[logicalOperator] || {};
+      preset.operators?.[zeroBased ? logicalOperator - 1 : logicalOperator] || {};
     const base = TFI_OPERATOR_DATA_START + blockIndex * TFI_OPERATOR_SIZE;
 
     bytes[base + 0] = validateRange("multi", operator.multi ?? 1, 0, 15);
