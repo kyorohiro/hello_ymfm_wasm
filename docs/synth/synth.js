@@ -2690,8 +2690,7 @@ function syncControlsFromState() {
   }
 
   if (presetSelect) {
-    presetSelect.value =
-      currentPresetName;
+    presetSelect.value = songLiveView?.source==='vgm' ? 'custom' : currentPresetName;
   }
 
   syncOperatorGates();
@@ -4097,7 +4096,7 @@ function buildPresetSelect() {
     () => {
       const next = presetSelect.value;
       if (synthFiles) {
-        void synthFiles.selectPreset(next).then(() => {presetSelect.value=currentPresetName; presetSelect.blur();});
+        void synthFiles.selectPreset(next).then(() => {presetSelect.value=songLiveView?.source==='vgm'?'custom':currentPresetName; presetSelect.blur();});
       } else if (next !== 'custom') {
         stopAllNotes(); applyPresetState(next); presetSelect.blur();
       }
@@ -4386,6 +4385,15 @@ synthFiles = setupSynthFiles({
     if(!enabled)savedFmPlayback=synthFiles.getSavedEditorPreset('fm');
   },
   getPresetKind:id=>Object.hasOwn(PCM_BUILTIN_SHAPES,id)?'pcm':null,
+  applyPlayingChannelPreset(id,preset=FM_PRESETS[id]) {
+    if (!preset || isPsgPreset(preset) || isPcmPreset(preset) ||
+        songLiveView?.source!=='vgm' || !canEditSongFm()) return false;
+    const {channel}=songLiveView;
+    const keyMask=preset.capturedVoice?.keyMask;
+    songControls.applyFmPreset(channel,keyMask===undefined ? preset : {...preset,keyMask});
+    setStatus(`Applied ${preset.label??id.replace(/^vfs:/,'')} to VGM CH${channel+1}.`);
+    return true;
+  },
   applyPreset:applyPresetState,
   applySnapshot:applyPresetData,
   onSaved(path) {

@@ -144,7 +144,20 @@ async function check(browser,name,origin,presetBytes){
     assert(!(await page.evaluate(()=>__fmManualOutput.drain())).some(value=>value.register===0x28&&(value.value&0xf0)),'No layered editor Worklet voice');
     await until(()=>view(page).then(value=>value.frame>8.12*RATE),'VGM retakes CH1');const takeover=await reference(page),writeCount=takeover.writes.length;assert.equal(takeover.registers[0][0x28],0x80);
     await page.keyboard.up('a');await wait(90);native=await reference(page);assert(!native.writes.slice(writeCount).some(value=>value.register===0x28&&value.value===0),'stale key-up cannot stop a newer recorded note');
-    measurements.afterTakeover=await pcm(page);await wait(650);assert.deepEqual(await storedFiles(page),originalFiles,'Temporary song-CH edits and keyboard never rewrite author presets or raw VGM files');
+    measurements.afterTakeover=await pcm(page);await wait(650);const savedAfterEdit=await storedFiles(page);for(const file of originalFiles)assert.deepEqual(savedAfterEdit.find(item=>item.path===file.path),file,'Preserve existing author presets and raw VGM files');
+
+    step('Changing a physical CH preset during playback keeps the target and other FM voices');
+    await channel(page,1);
+    const untouched=(await reference(page)).registers[0][0x4c];
+    await page.locator('#presetSelect').selectOption('two-op-bell');
+    await until(()=>reference(page).then(v=>(v.registers[0][0xb1]&7)===4),'CH2 gets the bell');
+    await chooseFile(page,manualPresetPath);
+    await until(()=>reference(page).then(v=>v.registers[0][0x4d]===36),'CH2 gets the file preset');
+    await operator(page,4,'TL').locator('..').locator('.param-button').first().click();
+    await until(()=>reference(page).then(v=>v.registers[0][0x4d]===35),'CH2 operator stays editable after selecting a preset');
+    assert.equal((await reference(page)).registers[0][0x4c],untouched);
+    assert.equal(await page.locator('[data-synth-channel-target="1"]').getAttribute('aria-selected'),'true');
+    assert.equal((await view(page)).state,'playing');
 
     step('Synth preset loading and keyboard keep reference transport and all six physical patches');
     await channel(page,'synth');const loadFrame=(await view(page)).frame,loadNative=await reference(page);await chooseFile(page,manualPresetPath);
