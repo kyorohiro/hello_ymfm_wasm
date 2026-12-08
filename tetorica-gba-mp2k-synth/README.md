@@ -1392,7 +1392,7 @@ BPM 117、PPQ 24、イントロ7 tick、サビ13 tick の自作曲で確認し�
 
 `reference/check-native-arrangement.mjs` は、同じ音色番号 0 を使う bank 0 のベースと bank 7 の打音を左右に振り、Native・WASM の FIFO A/B を直接 SDK を操作した対照演奏と比較します。さらに効果音が消えた後のベースが、ベース単独で同じ更新まで進めた出力と一致することを確認します。
 
-Native SDK の `native/examples/mp2k_player` をビルドし、展開した ZIP のフォルダーを渡すと BGM が始まります。2曲版ではウィンドウで Enter を押すたびに効果音を先頭から再生します。終了は Esc です。検証は `node reference/check-native-bundle-player.mjs /path/to/mp2k-player` で実行でき、発音中に効果音を押し直した前後の FIFO A/B とベース単独の対照を比較します。
+Native SDK から `cores/tetorica-mp2k/` と `examples/mp2k_player/` を同じ相対配置でコピーし、`cmake -S examples/mp2k_player -B build/mp2k-player`、`cmake --build build/mp2k-player` でプレイヤーをビルドします。展開した ZIP のフォルダーを渡すと BGM が始まります。2曲版ではウィンドウで Enter を押すたびに効果音を先頭から再生します。終了は Esc です。検証は `node reference/check-native-bundle-player.mjs /path/to/mp2k-player` で実行でき、発音中に効果音を押し直した前後の FIFO A/B とベース単独の対照を比較します。
 
 初期カセットの Song で `bass-and-hit.json` を選ぶと、Effect song が空なら `kick-hit.json` が選ばれます。どちらも音色番号 0 で、ベースは bank 1、キックは bank 7 を使います。
 
@@ -1532,9 +1532,9 @@ chip.noteOff(CH1);
 上の比較スクリプトはブラウザー音源も毎回照合する。Native・WASMも照合する場合は、Synthディレクトリから以下を実行する（SDKのチェックアウト先に合わせてパスを指定）。
 ```sh
 sdk=../w/tetorica-soundchip-native
-vendor="$sdk/vendor/tetorica-mp2k"
+core="$sdk/cores/tetorica-mp2k"
 out=$(mktemp -d)
-cc -O2 -I"$vendor/include" reference/ae7j-render.c "$vendor"/*.c -o "$out/render"
+cc -O2 -I"$core/include" reference/ae7j-render.c "$core"/*.c -o "$out/render"
 sh "$sdk/scripts/build_mp2k_pcm_wasm.sh" "$out/wasm"
 MP2K_NATIVE_RENDER="$out/render" MP2K_WASM_DIR="$out/wasm" node reference/check-chapter-lfo.mjs "<Fire Emblem ZIP>"
 ```
