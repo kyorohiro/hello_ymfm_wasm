@@ -61,6 +61,33 @@ test('Pause retains exact song buffers and renders keyboard audition on a separa
   await r.player.resume();assert.equal(r.engines[1].disposed,true);r.advance(.05);
   assert.ok(r.player.getState().positionSeconds>position);r.player.dispose();assert.equal(r.timers.size,0);
 });
+test('paused wheel overlays only the audition channel and Resume preserves the original registers',async()=>{
+  const r=rig();
+  await r.player.load(fixture([0x56,0x22,3,0x56,0xb4,0xb1,0x57,0xb5,0x45,0x61,0x44,0xac,0x66]),'wheel');
+  await r.player.play(); r.advance(.08);
+  assert.equal(r.player.setPausedFmModulation(4,64),false);
+  await r.player.pause();
+  const [main,preview]=r.engines, writes=main.writes.slice(), paused=r.player.getState().positionFrames;
+  preview.writes.length=0;
+  r.player.setPausedFmModulation(4,64);
+  assert.deepEqual(preview.writes,[[0,0x22,11],[1,0xb5,0x47]]);
+  r.player.getChip().write(1,0xb5,0x91);
+  assert.deepEqual(preview.writes.at(-1),[1,0xb5,0x95]);
+  assert.equal(r.player.getState().liveState.registers[1][0xb5],0x91);
+  r.player.setPausedFmModulation(0,127);
+  assert.deepEqual(preview.writes.slice(-2),[[1,0xb5,0x91],[0,0xb4,0xb7]]);
+  r.advance(.1);
+  assert.equal(r.player.getState().positionFrames,paused);
+  assert.deepEqual(main.writes,writes);
+  await r.player.resume();
+  const state=r.player.getState();
+  assert.equal(state.pausedModulation,0);
+  assert.equal(state.songLiveState.registers[0][0x22],3);
+  assert.equal(state.songLiveState.registers[1][0xb5],0x45);
+  assert.equal(preview.disposed,true);
+  r.advance(.05); assert.ok(r.player.getState().positionFrames>paused);
+  r.player.dispose();
+});
 test('manual writes and observed song settings stay distinct during playback',async()=>{
   const r=rig();await r.player.load(fixture(),'one');await r.player.play();
   r.player.getChip().setAlgo(0,7,5);r.advance(.12);

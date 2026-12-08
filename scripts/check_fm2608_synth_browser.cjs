@@ -821,6 +821,9 @@ async function checkEngine(name,origin) {
     await quiet();
     await page.keyboard.down('a');
     await audible();
+    await page.locator('#monitorMod').fill('100');
+    assert.equal(await page.locator('#keyboardMod').inputValue(),'100');
+    await audible();
     await page.keyboard.up('a');
     await quiet();
     assert.equal(await page.locator('#songTime').textContent(),pausedTime);

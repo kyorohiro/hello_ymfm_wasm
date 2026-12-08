@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 kyorohiro.
+import {modulationDepth} from '../synth/synth_modulation.js';
 import {Ym2608AudioEngine} from '../js/ym2608audioengine.js?v=ym2608-source-gains-1';
 import {SOUNDCHIP_MIXER_PRESETS} from '../js/soundchip_mixer_presets.js';
 import {createFm2608RegisterState} from './song_state.js';
@@ -40,7 +41,13 @@ export function installFm2608SongMix(engine,clockHz) {
   const originals = {write:engine.writeYm2608,reset:engine.reset,load:engine.loadAdpcmBMemory,clear:engine.clearAdpcmBMemory};
   const registers = [new Uint8Array(256),new Uint8Array(256)];
   const fmChannel = (port,register) => register >= 0x40 && register <= 0x4e && (register & 3) < 3 ? port * 3 + (register & 3) : -1;
+  let wheelChannel = 0, wheelDepth = 0;
   function mask(port,register,value) {
+    if (wheelDepth) {
+      if (port === 0 && register === 0x22) return value | 8;
+      if (port === Math.floor(wheelChannel / 3) && register === 0xb4 + wheelChannel % 3)
+        return (value & 0xf8) | Math.min(7,(value & 7) + wheelDepth);
+    }
     const channel = fmChannel(port,register);
     if (channel >= 0 && muted.fm[channel]) return 127;
     if (!port && register >= 8 && register <= 10 && muted.ssg[register-8]) return 0;
@@ -76,7 +83,21 @@ export function installFm2608SongMix(engine,clockHz) {
       send(port,register,registers[port][register]);
     }
   }
-  return {setChannelEnabled,getState:() => Object.fromEntries(Object.entries(muted).map(([key,values]) => [key,values.map(value => !value)])),
+  function setFmModulation(channel,value) {
+    const depth = modulationDepth(value);
+    if (wheelDepth === depth && (!depth || wheelChannel === channel)) return;
+    const previous = wheelChannel, previousDepth = wheelDepth;
+    wheelChannel = channel;
+    wheelDepth = depth;
+    const refresh = ch => {
+      const port = Math.floor(ch / 3), register = 0xb4 + ch % 3;
+      send(port,register,registers[port][register]);
+    };
+    if (previousDepth && previous !== channel) refresh(previous);
+    if (Boolean(depth) !== Boolean(previousDepth)) send(0,0x22,registers[0][0x22]);
+    if (depth || previous === channel) refresh(channel);
+  }
+  return {setFmModulation,setChannelEnabled,getState:() => Object.fromEntries(Object.entries(muted).map(([key,values]) => [key,values.map(value => !value)])),
     snapshot:() => shadow.snapshot(),dispose() {
       for (const [key,original,installed] of [['writeYm2608',originals.write,write],['reset',originals.reset,reset],
         ['loadAdpcmBMemory',originals.load,load],['clearAdpcmBMemory',originals.clear,clear]]) if (engine[key] === installed) engine[key] = original;

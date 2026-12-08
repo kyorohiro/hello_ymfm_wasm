@@ -131,6 +131,7 @@ export function createFm2608SongPlayer({getAudio,beforePlay=async()=>{},onState=
     const frames = position(), busy = loading || playback === 'starting' || Boolean(seeking);
     const resolvedMix = resolveFm2608OutputMix(outputMix,source);
     return {playback,state:playback,loaded:Boolean(source),hasSource:Boolean(source),name,errorMessage,
+      pausedModulation:playback === 'paused' ? audition?.modulation ?? 0 : 0,
       playing:playback === 'playing',paused:playback === 'paused',loading,busy,preparingAudition,
       sampleRate,positionFrames:frames,positionSeconds:frames / sampleRate,totalSamples:source?.totalSamples ?? 0,
       durationSeconds:source ? source.totalSamples / 44100 : 0,warnings:source ? [...source.warnings] : [],
@@ -492,6 +493,14 @@ export function createFm2608SongPlayer({getAudio,beforePlay=async()=>{},onState=
     // Keeping that bounded queue preserves note gates and the exact position.
     emit(); return getState();
   }
+  function setPausedFmModulation(channel,value) {
+    if (playback !== 'paused' || !audition || seeking || loading || source?.compatibility) return false;
+    if (!Number.isInteger(channel) || channel < 0 || channel >= 6 ||
+        !Number.isInteger(value) || value < 0 || value > 127) throw new RangeError('Invalid FM modulation');
+    audition.mix.setFmModulation(channel,value);
+    audition.modulation = value;
+    return true;
+  }
   function getChip() {
     if (seeking || loading) return null;
     if (playback === 'paused' && audition) {
@@ -507,6 +516,6 @@ export function createFm2608SongPlayer({getAudio,beforePlay=async()=>{},onState=
   }
   function write(port,register,value) {const chip=getChip();if(!chip)throw new Error('Play or pause a song before editing its channels');chip.write(port,register,value);publish(true);emit();}
   function dispose() {if(disposed)return;stop();disposed=true;source=null;name='';}
-  return {load,play,pause,resume,stop,clear,seek,getState,read:getState,getChip,write,setLiveEnabled,setChannelEnabled,setVolume,setOutputMix,
+  return {load,play,pause,resume,stop,clear,seek,getState,read:getState,getChip,write,setPausedFmModulation,setLiveEnabled,setChannelEnabled,setVolume,setOutputMix,
     whenIdle:()=>pending,dispose};
 }

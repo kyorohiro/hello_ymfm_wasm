@@ -54,7 +54,7 @@ let host = null, expandedTabs = null, songs = null, octave = 0, layout, pitch = 
 let generation = 0, editQueue = Promise.resolve(), disposed = false, lastLive = 0;
 let sampleData = '', sampleRange = '', referenceSampleKey = '', decodedSample = new Float32Array(), referenceSamples = new Float32Array();
 let waveDraft = null, wavePointer = null, previousWavePoint = null;
-let modulation = 0;
+let modulation = 0, displayedModulation = null;
 let analyser = null, envelope = [], monitorFrame = null, sampleBusy = false;
 let switchingAudioOutput = false, desktopOutputHandler = null;
 const monitorSamples = new Float32Array(2048);
@@ -711,10 +711,13 @@ function updateControls() {
   updateReadout();
 }
 function updateReadout() {
+  const song = songs?.getState(), viewingSong = songs?.isViewing();
+  const canModulateSong = song?.paused && song.manualReady && !song.compatibility && selection.fm !== 'auto';
+  renderModulation(viewingSong ? song.pausedModulation : modulation);
   for (const id of ['monitorMod','keyboardMod']) {
     const wheel = byId(id);
     wheel.labels[0].hidden = section !== 'fm';
-    wheel.disabled = Boolean(host?.isRunning() || songs?.isViewing() || songs?.getState().playing);
+    wheel.disabled = Boolean(host?.isRunning() || (viewingSong ? !canModulateSong : song?.playing));
   }
   if (!Object.hasOwn(sections, section)) {
     byId('channelReadout').textContent = section === 'mixer' ? 'Shared Keyboard / Code output' : '';
@@ -760,6 +763,7 @@ function renderChannelTabs() {
     button.disabled = section === 'fm' && value === 'auto' && channel3Snapshot()?.mode !== 'normal';
     button.addEventListener('click',() => {
       releaseKeyboard();
+      if (section === 'fm' && value !== selection.fm) clearPausedModulation();
       selection[section] = value;
       renderChannelTabs();
       updateControls();
@@ -771,6 +775,7 @@ function renderChannelTabs() {
 }
 function selectSection(value,{releaseNotes = true} = {}) {
   if (releaseNotes) releaseKeyboard();
+  if (section === 'fm' && value !== section) clearPausedModulation();
   section = value;
   if(Object.hasOwn(sections,value))lastSoundSection=value;
   for (const button of byId('chipTabs').querySelectorAll('[data-section]')) {
@@ -1025,15 +1030,28 @@ function renderKeyboard() {
 function editableTarget(target) {
   return Boolean(target?.closest('textarea,input:not([type="range"]):not([type="checkbox"]):not([type="button"]):not([type="file"]),[contenteditable="true"],.monaco-editor'));
 }
-function updateModulation(value) {
-  modulation = value;
-  audio?.setModulation(value);
+function clearPausedModulation() {
+  if (songs?.isViewing() && selection.fm !== 'auto') songs.player.setPausedFmModulation(selection.fm,0);
+}
+function renderModulation(value) {
+  if (value === displayedModulation) return;
+  displayedModulation = value;
   const readout = Math.round(value * 100 / 127) + '%';
   for (const id of ['monitorMod','keyboardMod']) {
     byId(id).value = String(value);
     byId(id).setAttribute('aria-valuetext', readout);
     byId(id + 'Value').textContent = readout;
   }
+}
+function updateModulation(value) {
+  if (songs?.isViewing() && value) {
+    if (selection.fm === 'auto' || !songs.player.setPausedFmModulation(selection.fm,value)) return;
+  } else {
+    if (!value) clearPausedModulation();
+    modulation = value;
+    audio?.setModulation(value);
+  }
+  renderModulation(value);
 }
 function updatePitch(value) {
   pitch = value;
@@ -1526,7 +1544,8 @@ songs = setupFm2608SongControls({project:host.project,files:host.files,ensureAud
   },
   onStateChange:updateReadout,onOutputMixChange:updateOutputMixer,onViewChange:() => {
     releaseKeyboard();
-    if (songs?.isViewing()) updateModulation(0);
+    if (songs && selection.fm !== 'auto') songs.player.setPausedFmModulation(selection.fm,0);
+    updateModulation(0);
     referenceSampleKey = '';
     renderChannelTabs();
     updateControls();
