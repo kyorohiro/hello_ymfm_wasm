@@ -1,4 +1,5 @@
 // Compact OPNA Files adapter for the shared Synth Code editor.
+import {SSG_CHANNEL_FORMAT,applySsgChannel,captureSsgChannel,ssgCaptureFile} from '../synth/opn_ssg_capture.js';
 import {fmCaptureFile,readPortableFmVoice} from '../synth/opn_fm_capture.js';
 import {readFmPreset} from './preset.js';
 import {fmEditPath,ssgEditPath} from '../synth/synth_fm_edit_target.js';
@@ -142,6 +143,13 @@ export function setupFm2608CodeFiles({project=createFm2608CodeProject(),getSetti
       importedVoice:{section:'fm',channel},voice,lfo};
     if(channel===2)document.channel3=channel3;
     const entry=fmCaptureFile(channel,format,voice,document,path=>occupied(project,path));
+    return saveCapture(entry);
+  }
+  async function saveSsgChannel(channel,state){
+    if(disposed||busy||restoring)return false;
+    return saveCapture(ssgCaptureFile(captureSsgChannel(state,channel),path=>occupied(project,path)));
+  }
+  async function saveCapture(entry){
     project.importFiles([{...entry,type:typeof entry.data==='string'?'text':'binary'}]);
     project.select(entry.path);reveal(entry.path);render();
     const saved=await persistCode();
@@ -152,7 +160,7 @@ export function setupFm2608CodeFiles({project=createFm2608CodeProject(),getSetti
     if(disposed||busy||restoring)return false;
     const loaded=appliedPreset?.kind==='json'&&project.fs.get(appliedPreset.path)?.data===appliedPreset.data?JSON.parse(appliedPreset.data):null;
     const path=fmEditPath(channel,doc.getElementById('protectFmPresets')?.checked??true,
-      loaded&&loaded.format!==FM2608_SSG_FORMAT&&(!loaded.importedVoice||loaded.importedVoice.section==='fm')?appliedPreset.path:null);
+      loaded&&loaded.format!==FM2608_SSG_FORMAT&&loaded.format!==SSG_CHANNEL_FORMAT&&(!loaded.importedVoice||loaded.importedVoice.section==='fm')?appliedPreset.path:null);
     const previous=path===appliedPreset?.path?loaded:null;
     const useChannel3=channel==='auto'||channel===2;
     let preset;
@@ -168,10 +176,10 @@ export function setupFm2608CodeFiles({project=createFm2608CodeProject(),getSetti
   function saveSsgEdit(sound){
     if(disposed||busy||restoring)return false;
     const loaded=appliedPreset?.kind==='json'&&project.fs.get(appliedPreset.path)?.data===appliedPreset.data?JSON.parse(appliedPreset.data):null;
-    const eligible=loaded?.format===FM2608_SSG_FORMAT||(loaded?.format==='tetorica-fm2608-synth'&&(!loaded.importedVoice||loaded.importedVoice.section==='ssg'));
+    const eligible=loaded?.format===SSG_CHANNEL_FORMAT||loaded?.format===FM2608_SSG_FORMAT||(loaded?.format==='tetorica-fm2608-synth'&&(!loaded.importedVoice||loaded.importedVoice.section==='ssg'));
     const path=ssgEditPath(doc.getElementById('protectSsgPresets')?.checked??true,eligible?appliedPreset.path:null);
     const base=eligible&&path===appliedPreset.path?loaded:{format:FM2608_SSG_FORMAT,version:1,name:'Current SSG'};
-    return writeEditedPreset(path,{...base,ssg:sound.ssg});
+    return writeEditedPreset(path,base.format===SSG_CHANNEL_FORMAT?captureSsgChannel(sound.ssg,base.channel):{...base,ssg:sound.ssg});
   }
   function writeEditedPreset(path,preset){
     const data=JSON.stringify(preset,null,2)+'\n';
@@ -223,7 +231,7 @@ export function setupFm2608CodeFiles({project=createFm2608CodeProject(),getSetti
     if(file.type==='text'&&/\.json$/i.test(path)){
       try{
         const value=JSON.parse(file.data),candidate=readFm2608ProjectSound(value);
-        if(candidate){singleFmVoice=value.format===FM2608_VOICE_FORMAT;selection=value.format===FM2608_SSG_FORMAT?{section:'ssg',channel:'auto'}:importedVoiceSelection(value.importedVoice);sound=candidate;}
+        if(candidate){singleFmVoice=value.format===FM2608_VOICE_FORMAT;selection=value.format===SSG_CHANNEL_FORMAT?{section:'ssg',channel:value.channel}:value.format===FM2608_SSG_FORMAT?{section:'ssg',channel:'auto'}:importedVoiceSelection(value.importedVoice);sound=value.format===SSG_CHANNEL_FORMAT?{...candidate,ssg:applySsgChannel(getSettings().ssg,value,'volume')}:candidate;}
       }catch(error){soundError=error;}
     }
     if(file.type==='binary' && /\.(tfi|vgi)$/i.test(path)){
@@ -545,7 +553,7 @@ export function setupFm2608CodeFiles({project=createFm2608CodeProject(),getSetti
   listen(win,'pagehide',()=>{void code?.flush?.();void persistCode();});
   const unwatch=project.onDidChange(()=>{render();schedule();});
   const api={project,get workspaceId(){return identity;},setVisible,setCodeControls(value){code=value;render();},
-    rememberCodeState(value){if(!disposed)project.setCodeState(value);},getCodeState:()=>project.getCodeState(),persistCode,saveFmChannel,saveFmEdit,saveSsgEdit,selectFile,importFiles,importProject,newProject,exportProject,createFile,move,duplicate,remove,saveSound,askSaveSound,
+    rememberCodeState(value){if(!disposed)project.setCodeState(value);},getCodeState:()=>project.getCodeState(),persistCode,saveFmChannel,saveSsgChannel,saveFmEdit,saveSsgEdit,selectFile,importFiles,importProject,newProject,exportProject,createFile,move,duplicate,remove,saveSound,askSaveSound,
     markSoundDirty(){editRevision++;appliedPreset=null;if(presetSelect)presetSelect.value='';if(disposed||busy||restoring)return;project.setSettings(getSettings());schedule();},
     async dispose(){if(disposed||disposing)return;disposing=true;operation++;newCassetteDialog.close();newCassetteDialog.remove();contextMenu.dispose();await code?.flush?.();await persistCode();disposed=true;if(main)main.inert=false;clearTimeout(saveTimer);unwatch();for(const cleanup of listeners)cleanup();await store.close?.();},
   };

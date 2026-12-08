@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {SSG_CHANNEL_FORMAT,readSsgChannel} from '../synth/opn_ssg_capture.js';
 
 const FORMAT = 'tetorica-fm2610-ssg';
 export const SSG_PRESET_SUFFIX = '.ssg.json';
@@ -29,6 +30,7 @@ function flag(value, name) {
 
 export function readSsgPreset(source) {
   const preset = typeof source === 'string' ? JSON.parse(source) : source;
+  if (preset?.format === SSG_CHANNEL_FORMAT) return readSsgChannel(preset);
   if (preset?.format !== FORMAT || preset.version !== 1) throw new Error('Choose a Tetorica FM2610 SSG preset.');
   if (!Array.isArray(preset.channels) || preset.channels.length !== 3) throw new Error('An SSG preset needs three channels.');
   return {

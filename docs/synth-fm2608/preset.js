@@ -166,7 +166,7 @@ export function readPreset(input) {
     lfo:{enabled:boolean(lfo.enabled,'LFO enable'),frequency:integer(lfo.frequency,0,7,'LFO frequency')},
     ssg:{channels:list(ssg.channels,3,'SSG channels').map(channel => {
       object(channel,'SSG channel');
-      return {tone:boolean(channel.tone,'SSG tone'),noise:boolean(channel.noise,'SSG noise'),volume:integer(channel.volume,0,15,'SSG volume'),envelope:boolean(channel.envelope,'SSG envelope')};
+      return {...(channel.period === undefined ? {} : {period:integer(channel.period,0,4095,'SSG tone period')}),tone:boolean(channel.tone,'SSG tone'),noise:boolean(channel.noise,'SSG noise'),volume:integer(channel.volume,0,15,'SSG volume'),envelope:boolean(channel.envelope,'SSG envelope')};
     }),noisePeriod:integer(ssg.noisePeriod,0,31,'Noise period'),envelopePeriod:integer(ssg.envelopePeriod,0,65535,'Envelope period'),envelopeShape:integer(ssg.envelopeShape,0,15,'Envelope shape')},
     rhythm:{volume:integer(rhythm.volume,0,63,'Rhythm volume'),voices:list(rhythm.voices,6,'Rhythm voices').map(voice => {
       object(voice,'Rhythm voice');

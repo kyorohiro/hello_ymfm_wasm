@@ -368,3 +368,26 @@ test('Save CH preserves CH3 tuning in JSON and recalls portable patches on the c
     assert.equal(f.document.getElementById('opnaPresetSelect').value,path);
   }
 });
+
+test('SSG Save CH keeps the selected voice and only its used shared generators', async t => {
+  const f = fixture(t);
+  await f.files.ready;
+  const current = createDefaultPreset().ssg;
+  const captured = structuredClone(current);
+  Object.assign(captured,{noisePeriod:25,envelopePeriod:4567,envelopeShape:13});
+  Object.assign(captured.channels[1],{tone:true,noise:true,envelope:false,volume:7,period:402});
+  const path = await f.files.saveSsgChannel(1,captured);
+  assert.equal(path,'/presets/SSG CH2.ssg.json');
+  assert.equal(await f.files.saveSsgChannel(1,captured),'/presets/SSG CH2 (2).ssg.json');
+  const document = JSON.parse(f.project.fs.get(path).data);
+  assert.equal(document.voice.period,402);
+  assert.equal(document.noisePeriod,25);
+  assert.equal(document.envelopePeriod,undefined);
+  await f.files.selectFile(path,{openEditor:false});
+  const {options,value} = f.calls.at(-1);
+  assert.deepEqual(options.selection,{section:'ssg',channel:1});
+  assert.deepEqual(value.ssg.channels[1],captured.channels[1]);
+  assert.deepEqual(value.ssg.channels[0],current.channels[0]);
+  assert.deepEqual(value.ssg.channels[2],current.channels[2]);
+  assert.equal(value.ssg.envelopePeriod,current.envelopePeriod);
+});

@@ -102,11 +102,11 @@ function fmSnapshot(channel) {
 }
 function ssgSnapshot(channel) {
   const reference = songs?.snapshot()?.ssg.channels[channel];
-  if (reference) return {tone:reference.tone,noise:reference.noise,volume:reference.volume,envelope:reference.envelope};
+  if (reference) return {period:reference.period,tone:reference.tone,noise:reference.noise,volume:reference.volume,envelope:reference.envelope};
   const ssg = chip()?.ssg;
   if (!ssg) return settings.ssg.channels[channel];
   const registers = ssg.registers, level = ssg._getState().levels[channel];
-  return {tone:!(registers[7] & (1 << channel)),noise:!(registers[7] & (8 << channel)),
+  return {...(settings.ssg.channels[channel].period === undefined ? {} : {period:registers[channel*2] | (registers[channel*2+1] & 15) << 8}),tone:!(registers[7] & (1 << channel)),noise:!(registers[7] & (8 << channel)),
     volume:level & 16 ? settings.ssg.channels[channel].volume : level & 15,envelope:Boolean(level & 16)};
 }
 function displayedFm() {
@@ -587,6 +587,8 @@ function updateFmOverview() {
 }
 function syncOverviewVisibility() {
   const available = section === 'fm';
+  byId('saveSsgChannel').hidden = section !== 'ssg';
+  byId('saveSsgChannel').disabled = selection.ssg === 'auto';
   byId('saveFmChannel').hidden = !available;
   byId('saveFmChannel').disabled = !available || selection.fm === 'auto';
   byId('fmOverviewLabel').hidden = !available;
@@ -1505,6 +1507,16 @@ byId('synthMenu').addEventListener('click',event => {
   if (event.target.closest('button')) byId('synthMenu').open = false;
 });
 
+byId('saveSsgChannel').addEventListener('click', () => run(async () => {
+  await host.ready;
+  const channel = selection.ssg;
+  if (section !== 'ssg' || channel === 'auto') return;
+  const reference = songs?.snapshot()?.ssg;
+  const state = reference ?? (live() && chip() ? readSsgRegisters(audio.getRegisterState()[0]) : settings.ssg);
+  const voice = displayedSsg();
+  const channels = state.channels.map((entry,i) => i === channel ? {...entry,...voice,level:voice.volume} : entry);
+  await host.files.saveSsgChannel(channel,{...state,channels});
+}));
 byId('saveFmChannel').addEventListener('click', () => run(async () => {
   await host.ready;
   if (section !== 'fm' || selection.fm === 'auto') return;

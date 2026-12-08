@@ -1,3 +1,4 @@
+import {SSG_CHANNEL_FORMAT,applySsgChannel} from '../synth/opn_ssg_capture.js';
 import {FM2608_TIMED_EXAMPLE,FM2608_RHYTHM_EXAMPLE,FM2608_ADPCM_EXAMPLE} from './code_examples.js';
 // OPNA Code project data. Restoring Files never creates audio or runs Code.
 import {createVirtualFileSystem,isCheckpointPath} from '../js/tetorica_virtual_files/filesystem.js';
@@ -34,6 +35,10 @@ function pathForUser(path){path=normalizeVirtualPath(path);if(path==='/'||path==
  * Only explicit sound selection applies this data to the current OPNA. */
 export function readFm2608ProjectSound(data){
   const value=typeof data==='string'||ArrayBuffer.isView(data)||data instanceof ArrayBuffer?JSON.parse(text(data)):data;
+  if(value?.format===SSG_CHANNEL_FORMAT){
+    const preset=createDefaultPreset();
+    return readPreset({...preset,name:'SSG CH'+(value.channel+1),ssg:applySsgChannel(preset.ssg,value,'volume')});
+  }
   if(value?.format===FM2608_SSG_FORMAT){
     if(value.version!==1)throw Error('Unsupported SSG preset version.');
     return readPreset({...createDefaultPreset(),name:value.name,ssg:value.ssg});

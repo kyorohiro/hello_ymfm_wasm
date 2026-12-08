@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {SSG_CHANNEL_FORMAT} from '../synth/opn_ssg_capture.js';
 import {paintChannelActivity,ssgVoiceActive} from '../synth/opn_channel_activity.js';
 import {mountFmCaptureFormat} from '../synth/opn_fm_capture.js';
 import {mountPresetProtection} from '../synth/synth_fm_edit_target.js';
@@ -1276,6 +1277,7 @@ const files = setupFm2610Files({
   getSsgPreset: sections.getSsgPreset,
   applySsgPreset(preset, {show}) {
     sections.applySsgPreset(preset);
+    if (preset.format === SSG_CHANNEL_FORMAT) byId('ssgChannels').querySelector('[data-channel="'+preset.channel+'"]').click();
     if (show) {
       workspaceView.select('ssgTab', {focus: true});
       if (workspace.dataset.mode === 'synth') workspaceView.select('keyboardTab');
@@ -1343,6 +1345,9 @@ const workspaceView = setupFm2610Workspace({
       void codeEditor.load().catch(report);
     }
   },
+});
+byId('saveSsgChannel').addEventListener('click', () => {
+  if (ssgChannel !== null && !sections.isFollowingSsg()) files.saveSsgChannel(ssgChannel,sections.getSsgPreset()).catch(report);
 });
 byId('saveFmChannel').addEventListener('click', () => {
   if (fmSelection !== null && !fmPlayback) files.saveFmChannel(fmSelection, byId('fmCaptureFormat').value).catch(report);

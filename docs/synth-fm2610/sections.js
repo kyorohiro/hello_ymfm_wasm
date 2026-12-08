@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {SSG_CHANNEL_FORMAT,applySsgChannel} from '../synth/opn_ssg_capture.js';
 import {mountSsgOverview} from '../synth/synth_ssg_overview.js';
 import {encodeAdpcmA} from '../js/adpcm_a_sample.js';
 import {adpcmBPlaybackFrames, readSamplePCM} from '../js/adpcm_b_sample.js';
@@ -360,6 +361,8 @@ export function setupFm2610Sections({
     ssgEnvelopePeriod.setValue(state?.envelopePeriod ?? envelopePeriod);
     ssgEnvelopeShape.setValue(state?.envelopeShape ?? envelopeShape);
     for (const input of ssgParameters) input.disabled = Boolean(state);
+    const capture = doc.getElementById('saveSsgChannel');
+    if (capture) capture.disabled = channel === null || Boolean(state);
     if (ssgSave) ssgSave.disabled = Boolean(state);
     ssgStatus.textContent = state ? (reference.kind === 'code' ? 'Code · Running' : 'VGM · Playing') : 'Edit';
   }
@@ -389,7 +392,8 @@ export function setupFm2610Sections({
 
   function applySsgPreset(preset) {
     if (isFollowingSsg()) throw new Error(`${reference.kind === 'code' ? 'Stop Code' : 'Pause VGM'} to open the SSG preset.`);
-    adoptSsg(readSsgPreset(preset));
+    const saved = readSsgPreset(preset);
+    adoptSsg(saved.format === SSG_CHANNEL_FORMAT ? applySsgChannel(getSsgPreset(),saved) : saved);
     showSSGChannel(ssgEditChannel);
   }
 

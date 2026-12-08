@@ -240,6 +240,7 @@ export async function createFm2608Audio({volume = .7,onError = () => {},onCodeDr
       const value = next.ssg.channels[channel], old = previous?.ssg.channels[channel];
       if (old && same(old,value)) continue;
       const active = Boolean(chip.ssg.registers[8 + channel] & 31);
+      if (value.period !== undefined && old?.period !== value.period) chip.ssg.setTonePeriod(channel,value.period);
       if (!old || old.tone !== value.tone || old.noise !== value.noise) chip.ssg.setMixer(channel,value);
       if (!old || old.volume !== value.volume || old.envelope !== value.envelope) {
         chip.ssg.setVolume(channel,value.volume,value.envelope);
@@ -373,7 +374,7 @@ export async function createFm2608Audio({volume = .7,onError = () => {},onCodeDr
     const ssg = chip.ssg._getState(), ssgRegisters = chip.ssg.registers;
     result.ssg.channels = result.ssg.channels.map((voice,index) => {
       const level = ssg.levels[index];
-      return {tone:!(ssgRegisters[7] & 1 << index),noise:!(ssgRegisters[7] & 8 << index),
+      return {...(voice.period === undefined ? {} : {period:ssgRegisters[2*index] | (ssgRegisters[2*index+1] & 15) << 8}),tone:!(ssgRegisters[7] & 1 << index),noise:!(ssgRegisters[7] & 8 << index),
         volume:level & 16 ? voice.volume : level & 15,envelope:Boolean(level & 16)};
     });
     result.ssg.noisePeriod = ssgRegisters[6] & 31;

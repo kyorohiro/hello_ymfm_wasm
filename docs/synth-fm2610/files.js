@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {SSG_CHANNEL_FORMAT,captureSsgChannel,ssgCaptureFile} from '../synth/opn_ssg_capture.js';
 import {fmEditPath,ssgEditPath} from '../synth/synth_fm_edit_target.js';
 import { isCheckpointPath, transferVirtualFiles } from '../js/tetorica_virtual_files/filesystem.js';
 import { dirname, normalizeVirtualPath } from '../js/tetorica_virtual_files/path.js';
@@ -172,7 +173,7 @@ export function setupFm2610Files({
     fm: {path: () => activePatch, detach: () => { activePatch = null; },
       encode: () => JSON.stringify(readFm2610Patch(getPatch()), null, 2) + '\n'},
     ssg: {path: () => activeSsg, detach: () => { activeSsg = null; },
-      encode: () => writeSsgPreset(getSsgPreset())},
+      encode: encodeSsgEdit},
     'adpcm-a': {path: () => activeKit, detach: () => { activeKit = null; },
       encode: () => writeAdpcmAKit(getAdpcmAKit())},
     'adpcm-b': {path: () => activeSample, detach: () => { activeSample = null; },
@@ -538,7 +539,7 @@ export function setupFm2610Files({
       if (isSsgPresetPath(path)) {
         if (path !== activeSsg || typeof getSsgPreset !== 'function') throw new Error('Open an SSG preset before saving it.');
         const destination = ssgDestination();
-        writeAccepted([{ path: destination, data: writeSsgPreset(getSsgPreset()) }]);
+        writeAccepted([{ path: destination, data: encodeSsgEdit() }]);
         activeSsg = destination;
         select(destination);
       } else if (isAdpcmAKitPath(path)) {
@@ -629,6 +630,23 @@ export function setupFm2610Files({
     setStatus('Saved ' + basename(path) + '.');
   }
 
+  async function saveSsgChannel(channel,preset) {
+    const capture = captureSsgChannel(preset,channel);
+    await ready;
+    return operation(async () => {
+      const entry = ssgCaptureFile(capture,occupied);
+      writeAccepted([entry]);
+      select(entry.path);
+      await persist();
+      setStatus('Saved ' + entry.path);
+      return entry.path;
+    });
+  }
+  function encodeSsgEdit() {
+    const preset = getSsgPreset(), file = fs.get(ssgDestination());
+    const previous = file && JSON.parse(file.data);
+    return writeSsgPreset(previous?.format === SSG_CHANNEL_FORMAT ? captureSsgChannel(preset,previous.channel) : preset);
+  }
   async function saveSsgPreset(preset) {
     const data = writeSsgPreset(preset);
     await ready;
@@ -1072,7 +1090,7 @@ export function setupFm2610Files({
       flushProjectEdits();
       return codeProject.prepareSource(source, options);
     },
-    save, show, saveFmChannel, addVgmFiles, listVgm, readBinary, saveSsgPreset, saveAdpcmAKit, saveAdpcmBSample,
+    save, show, saveFmChannel, saveSsgChannel, addVgmFiles, listVgm, readBinary, saveSsgPreset, saveAdpcmAKit, saveAdpcmBSample,
     getEntryPath: () => codePath,
     listCodeFiles: () => describe(fs)
       .filter(entry => entry.type === 'file' && CODE_PATH.test(entry.path))
