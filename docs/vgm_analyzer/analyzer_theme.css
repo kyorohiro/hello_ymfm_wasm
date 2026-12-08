@@ -501,5 +501,7 @@ table.psg-channels.sample-cards tbody tr::after {
   line-height: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 
+.fm-overview .overview-detail td.operator-key-on { --op-ink: #162024; background: var(--op-color); text-decoration: underline; }
+
 .overview-dac { margin: .2rem 0 0; font-size: .72rem; }
 .overview-dac canvas { display: block; width: 100%; height: 2rem; }

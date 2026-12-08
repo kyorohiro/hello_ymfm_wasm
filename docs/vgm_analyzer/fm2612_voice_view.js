@@ -58,7 +58,7 @@ export function mountFm2612VoiceView(root, openInstrument) {
       csmEnabled: channels[2]?.csm,
       dacEnabled: channels[5]?.dacEnabled,
       channels: channels.map((ch,i) => ({
-        gate: ch.keyOn, block: ch.block, fnum: ch.fnum,
+        gate: ch.keyOn, writtenKeyMask: ch.keyMask, block: ch.block, fnum: ch.fnum,
         operatorPitches: i === 2 && (ch.specialMode || ch.csm) ? [0,1,2,3].map(op => operatorPitch(ch, op)) : null,
         preset: {
           algorithm: ch.algorithm, feedback: ch.feedback,

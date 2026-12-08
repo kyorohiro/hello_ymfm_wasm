@@ -49,7 +49,7 @@ function fmDetail(container,index){
   const body=table.createTBody();
   const fields=colors.map((color,i)=>{
     const tr=body.insertRow(),op=tr.insertCell();
-    op.textContent='OP'+(i+1);op.style.color=color;
+    op.textContent='OP'+(i+1);op.style.setProperty('--op-color',color);op.style.color='var(--op-ink, var(--op-color))';
     return operatorFields.map(()=>tr.insertCell());
   });
   let pitchColumns;
@@ -74,9 +74,26 @@ function fmDetail(container,index){
       }
     });
   }
+  let previousMask;
   let previousOps;
   return snapshot=>{
     const voice=snapshot?.channels[index];
+    const mask = voice?.writtenKeyMask;
+    if (mask !== previousMask) {
+      for (let i = 0; i < 4; i++) {
+        const label = body.rows[i].cells[0];
+        const on = Boolean(mask & (1 << i));
+        label.classList.toggle('operator-key-on', on);
+        if (mask == null) {
+          label.removeAttribute('title');
+          label.removeAttribute('aria-label');
+        } else {
+          label.title = on ? 'Key on' : 'Key off';
+          label.setAttribute('aria-label', label.textContent + ' · ' + label.title);
+        }
+      }
+      previousMask = mask;
+    }
     if (index === 2) updatePitchColumns(voice?.operatorPitches);
     const ops=voice?.preset.operators;
     if(ops&&ops===previousOps)return;

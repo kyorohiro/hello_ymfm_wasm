@@ -590,12 +590,12 @@ try {
     const wait = Array(60).fill(0x62);
     const commands = [...wait];
     for (const [write,offset] of [[0x52,0],[0xa2,10]]) {
-      for (const [reg,value] of [[0x27,0x40],[0xad,0x10],[0xa9,31+offset],[0xae,0x18],[0xaa,42+offset],
+      for (const [reg,value] of [[0x28,offset ? 0xa2 : 0x12],[0x27,0x40],[0xad,0x10],[0xa9,31+offset],[0xae,0x18],[0xaa,42+offset],
         [0xac,0x20],[0xa8,53+offset],[0xa6,0x28],[0xa2,64+offset],[0x2a,64+offset*12],[0x2b,128]]) {
         commands.push(write,reg,value);
       }
     }
-    commands.push(...wait,0x52,0x27,128,0x52,0xa9,80,...wait,0x52,0x27,0,0x52,0x2b,0,...wait,...wait,0x66);
+    commands.push(...wait,0x52,0x28,0x52,0x52,0x27,128,0x52,0xa9,80,...wait,0x52,0x28,0x02,0x52,0x27,0,0x52,0x2b,0,...wait,...wait,0x66);
     const buffer = Buffer.concat([header,Buffer.from(commands)]);
     buffer.writeUInt32LE(buffer.length-4,4);
     await page.locator('#fileInput').setInputFiles({name:'dual-special.vgm',mimeType:'application/octet-stream',buffer});
@@ -605,9 +605,16 @@ try {
     await tabs.getByRole('tab',{name:'YM2612 1'}).click();
     const all = view.getByRole('checkbox',{name:'Show all FM channels'});
     await all.check();
-    await play.click(); await pause.click();
     const table = view.locator('.overview-card[aria-label="CH3"] table');
     const wave = view.locator('.overview-dac canvas');
+    const lit = table.locator('.operator-key-on');
+    await play.click();
+    await lit.filter({hasText:'OP1'}).waitFor();
+    await table.getByLabel('OP3 · Key off',{exact:true}).waitFor();
+    assert.deepEqual(await lit.allTextContents(),['OP1']);
+    await lit.filter({hasText:'OP3'}).waitFor();
+    assert.deepEqual(await lit.allTextContents(),['OP1','OP3']);
+    await pause.click();
     async function seek(seconds) {
       await movePosition(seconds);
       await page.waitForFunction(()=>!document.querySelector('#playbackSeek').disabled);
@@ -617,19 +624,27 @@ try {
     const waveImage = () => wave.evaluate(c=>c.toDataURL());
     const first = await waveImage();
     const pitches = () => table.locator('tbody tr').evaluateAll(rows=>rows.map(row=>Array.from(row.cells).slice(-2).map(c=>Number(c.textContent))));
+    await table.getByLabel('OP3 · Key off',{exact:true}).waitFor();
+    assert.deepEqual(await lit.allTextContents(),['OP1']);
     assert.deepEqual(await pitches(),[[2,31],[3,42],[4,53],[5,64]]);
     await tabs.getByRole('tab',{name:'YM2612 2'}).click();
     await page.waitForFunction(prev=>document.querySelector('#fm2612Voice .overview-dac canvas').toDataURL()!==prev,first);
+    await lit.filter({hasText:'OP4'}).waitFor();
+    assert.deepEqual(await lit.allTextContents(),['OP2','OP4']);
     assert.deepEqual(await pitches(),[[2,41],[3,52],[4,63],[5,74]]);
     await tabs.getByRole('tab',{name:'YM2612 1'}).click();
     await seek(2.5);
     await table.locator('tbody tr').first().getByText('80',{exact:true}).waitFor();
     await seek(3.5);
     await wave.waitFor({state:'hidden'});
+    await lit.first().waitFor({state:'hidden'});
+    assert.equal(await lit.count(),0);
     assert(await table.getByText('F-NUM',{exact:true}).isHidden());
     await seek(1.5);
     await wave.waitFor();
     assert.equal(await waveImage(),first);
+    await table.getByLabel('OP3 · Key off',{exact:true}).waitFor();
+    assert.deepEqual(await lit.allTextContents(),['OP1']);
     assert.deepEqual(await pitches(),[[2,31],[3,42],[4,53],[5,64]]);
     await all.uncheck(); await stop.click();
   }
