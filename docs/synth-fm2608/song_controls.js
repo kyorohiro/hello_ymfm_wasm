@@ -10,7 +10,7 @@ const timeLabel = seconds => {
 
 /** Keep project files and the reference transport independent of Code edits. */
 export function setupFm2608SongControls({project,files,ensureAudio,getAudio,
-  beforePlay = async () => {},getSettings,onCapture,onViewChange = () => {},onStateChange = () => {},onOutputMixChange = () => {},
+  beforePlay = async () => {},getSettings,onCapture,onViewChange = () => {},onStateChange = () => {},onPlaybackState = () => {},onOutputMixChange = () => {},
   beforeTransport = () => {},
   getSelection,setStatus = () => {},document:doc = globalThis.document} = {}) {
   const node = id => doc.getElementById(id);
@@ -39,6 +39,7 @@ export function setupFm2608SongControls({project,files,ensureAudio,getAudio,
     await ensureAudio();
   },onState:next => {
     state = next;
+    onPlaybackState(next);
     const mixSignature = JSON.stringify(next.outputMix);
     if (mixSignature !== outputMixSignature) {
       outputMixSignature = mixSignature;

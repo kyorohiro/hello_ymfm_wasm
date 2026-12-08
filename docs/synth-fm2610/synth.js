@@ -331,6 +331,7 @@ const songs = setupFm2610SongControls({
     }
     songState = state;
     refreshPerformanceView();
+    sections.drumActivity.observe(state.playback,state.position,state.snapshot?.adpcm?.adpcmA?.voices);
   },
   announce,
   report,
@@ -1283,7 +1284,7 @@ const workspaceView = setupFm2610Workspace({
 mountPresetProtection(byId('protectFmPresets'),'tetorica-fm2610-protect-fm-presets');
 mountPresetProtection(byId('protectSsgPresets'),'tetorica-fm2610-protect-ssg-presets');
 mountPresetProtection(byId('highlightChannels'),'tetorica-fm2610-highlight-channels');
-byId('highlightChannels').addEventListener('change',updateChannelActivity);
+byId('highlightChannels').addEventListener('change',() => { sections.drumActivity.clear(); updateChannelActivity(); });
 mountOverviewSetting([overviewToggle,byId('showSsgOverview'),byId('showAdpcmAOverview'),byId('showAllChannels')],
   'tetorica-fm2610-synth-show-all', enabled => {
     overview.hidden = !enabled;

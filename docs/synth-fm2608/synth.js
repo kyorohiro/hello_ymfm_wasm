@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {paintChannelActivity,ssgVoiceActive} from '../synth/opn_channel_activity.js';
+import {createDrumActivity,paintChannelActivity,ssgVoiceActive} from '../synth/opn_channel_activity.js';
 import {mountPresetProtection} from '../synth/synth_fm_edit_target.js';
 import {mountOverviewSetting} from '../synth/synth_overview_setting.js';
 import {createDefaultPreset, readPreset, readFmPreset, FM_PRESETS, RHYTHM_NAMES, waveShape, decodeAdpcm, decodeBase64} from './preset.js?v=opna-sine-release-2';
@@ -54,6 +54,12 @@ let waveDraft = null, wavePointer = null, previousWavePoint = null;
 let analyser = null, envelope = [], monitorFrame = null, sampleBusy = false;
 let switchingAudioOutput = false, desktopOutputHandler = null;
 const monitorSamples = new Float32Array(2048);
+
+const rhythmActivity = createDrumActivity({
+  enabled:() => section === 'rhythm' && byId('highlightChannels').checked,
+  buttons:channel => [byId('rhythmPads').children[channel], byId('channelTabs').querySelector('[data-channel="' + channel + '"]')],
+  color:'#148b90', counter:'startCount',
+});
 
 function status(message, error = false) {
   byId('audioStatus').textContent = message;
@@ -481,8 +487,7 @@ function buildControls() {
       if (songs?.isViewing() && !await songs.ensureEditable()) return;
       const raw = songs?.isViewing() ? songs.getChip() : engine.getChip();
       raw?.rhythm.keyOn(index);
-      pad.classList.add('is-active');
-      setTimeout(() => pad.classList.remove('is-active'),150);
+      if (raw) rhythmActivity.hit(index);
     }));
     byId('rhythmPads').append(pad);
   }
@@ -849,6 +854,7 @@ async function press(id,midi) {
     held.set(id,{...request,channel,lane,referenceRate:previousNote?.referenceRate});
     if (request.source === 'song') referenceNoteOn(held.get(id));
     else await engine.noteOn(request.kind,channel,midi);
+    if (request.kind === 'rhythm') rhythmActivity.hit(channel);
     if (pendingNotes.get(id) !== request || request.token !== generation) {
       if (owners.get(lane) === id) {
         if (request.source === 'song') referenceNoteOff(held.get(id)); else engine.noteOff(request.kind,channel);
@@ -1247,7 +1253,7 @@ function drawOutput() {
 mountPresetProtection(byId('protectFmPresets'),'tetorica-fm2608-protect-fm-presets');
 mountPresetProtection(byId('protectSsgPresets'),'tetorica-fm2608-protect-ssg-presets');
 mountPresetProtection(byId('highlightChannels'),'tetorica-fm2608-highlight-channels');
-byId('highlightChannels').addEventListener('change',updateChannelActivity);
+byId('highlightChannels').addEventListener('change',() => { rhythmActivity.clear(); updateChannelActivity(); });
 mountOverviewSetting([overviewToggle,byId('showSsgOverview'),byId('showRhythmOverview'),byId('showAllChannels')],
   'tetorica-fm2608-synth-show-all', enabled => {
     rhythmOverview.hidden = !enabled;
@@ -1431,6 +1437,7 @@ songs = setupFm2608SongControls({project:host.project,files:host.files,ensureAud
     await applySettings(preset);
     host.markSoundDirty();
   },
+  onPlaybackState:state => rhythmActivity.observe(state.playback,state.positionSeconds,state.songLiveState?.rhythm.voices),
   onStateChange:updateReadout,onOutputMixChange:updateOutputMixer,onViewChange:() => {
     releaseKeyboard();
     referenceSampleKey = '';

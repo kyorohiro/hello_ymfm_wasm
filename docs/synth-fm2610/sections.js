@@ -11,6 +11,7 @@ import {
   createFm2610AdpcmB, FM2610_ADPCM_B_MAX_RATE, getFm2610AdpcmBRateLimits, getFm2610AdpcmBWaveform,
 } from './adpcm_b.js';
 import {getFm2610AdpcmAWaveform} from './song_adpcm_a_waveform.js';
+import {createDrumActivity} from '../synth/opn_channel_activity.js';
 import {createFm2610AdpcmReadouts} from './song_adpcm_view.js';
 import {createDefaultSsgPreset, readSsgPreset} from './ssg_preset.js';
 
@@ -504,6 +505,7 @@ export function setupFm2610Sections({
       adpcmA.setSample(channel, range);
       adpcmA.setVoice(channel, aPads[channel].voice);
       adpcmA.keyOn(channel);
+      drumActivity.hit(channel);
       aPlayed.add(channel);
       aCommands[channel] = 'Start';
       updateAOverview();
@@ -635,6 +637,12 @@ export function setupFm2610Sections({
     return {box, caption, wave: createSongWaveView(canvas, getFm2610AdpcmAWaveform, report),
       local: drumPads.children[channel], live: adpcmReadouts.aPanel.querySelector('[data-adpcm-voice="' + (channel + 1) + '"]')};
   });
+  const drumActivity = createDrumActivity({
+    enabled: () => !adpcmAPanel.closest('[hidden]') && doc.getElementById('highlightChannels').checked,
+    buttons: channel => [aPads[channel].select, aOverviews[channel].live.querySelector('h3 button')],
+    color: '#ac6e33', counter: 'lastTrigger',
+  });
+
   function updateAOverview() {
     const enabled = visibleSource === 'adpcm-a' && aOverviewToggle.firstChild.checked;
     const observed = isFollowingAdpcm('adpcm-a') && songSnapshot.adpcm.adpcmA;
@@ -1444,6 +1452,7 @@ export function setupFm2610Sections({
   }
 
   return {
+    drumActivity,
     setOverviewVisible(enabled) {
       overview.hidden = !enabled;
       updateSsgOverview();

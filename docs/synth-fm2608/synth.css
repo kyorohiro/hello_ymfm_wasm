@@ -118,7 +118,6 @@ input[data-boosted="true"] { accent-color:#eb8c35; }
 #waveCanvas.is-editable { cursor:crosshair; }
 .opna-rhythm-pads { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:18px 0; }
 .opna-rhythm-pads button { padding:16px 8px; min-height:58px; }
-.opna-rhythm-pads button.is-active { background:#148b90; color:#fff; }
 .opna-wave-shapes { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin-top:12px; }
 .opna-wave-shapes span { color:var(--muted); font-size:.72rem; margin-right:7px; }
 .opna-wave-shapes button { font-size:.72rem; min-height:28px; }
