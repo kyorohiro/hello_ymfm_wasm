@@ -30,7 +30,7 @@ import {mountYmz280bMonitor} from './ymz280b_monitor.js';
 import {mountK053260Monitor} from './k053260_monitor.js';
 import {mountC352Monitor} from './c352_monitor.js';
 import {mountC140Monitor} from './c140_monitor.js';
-import {mountRf5cWaveMonitor} from './rf5c68_monitor.js';
+import {mountRf5cWaveMonitor} from './rf5c68_monitor.js?v=channel-cards-1';
 import {mountNamcoPcmInstruments,scanC352Instruments} from './c140_instruments.js';
 import {mountOkiInstruments} from './oki6295_instruments.js';
 import {mountQSoundInstruments} from './qsound_instruments.js';
@@ -41,7 +41,7 @@ import {mountVsuNotes, mountVsuVoiceView} from './vsu_voice_view.js';
 import {mountNesVoiceView} from './nes_voice_view.js';
 import {mountQSoundMonitor} from './qsound_monitor.js';
 import {mountOki6295Monitor} from './oki6295_monitor.js';
-import {mountFm2612VoiceView,mountOpmEnvelope} from './fm2612_voice_view.js?v=opn-channels-1';
+import {mountFm2612VoiceView,mountOpmEnvelope} from './fm2612_voice_view.js?v=channel-cards-1';
 import {createSynthOutputVisualizer} from '../synth/synth_output_visualizer.js';
 import {consoleVgmChip} from './console_vgm.js';
 import {createWonderSwanMonitor,describeWonderSwanNotes,extractWonderSwanNotes} from './wonderswan_notes.js?v=pokey-vgm-1';
@@ -1600,7 +1600,10 @@ function renderRegisterRows(table, rows, muteStates) {
         header.append(button);
       } else header.textContent = name;
       row.append(header);
-      for (let i = 0; i < values.length; i++) row.insertCell();
+      for (let i = 0; i < values.length; i++) {
+        const cell = row.insertCell();
+        if (table.id === 'pcmChannels') cell.dataset.label = table.tHead.rows[0].cells[i + 1].textContent;
+      }
     }
     if (muteStates) {
       const button = row.cells[0].firstElementChild;
@@ -5007,9 +5010,7 @@ playbackSeek.addEventListener("change", async () => {
   timelineSelectionPending = true;
   songTimeline.cursor(sample, false);
   if (wasPlaying) await playCurrentVgm(sample);
-  else if (player?.isPaused() && ((currentChipKind === 'mixed' && (dualFm.length || dualDmg.length || dualPsg.length)) || ['ym2203', 'ym2608', 'ym2610', 'ym2151', 'gameboy', 'nes'].includes(currentChipKind) ||
-           (currentChipKind === 'ym2612' && currentHasPcm) ||
-           ((noteishHeader.psgClock & 0x3fffffff) && ['ym2612', 'ym2151'].includes(currentChipKind)))) {
+  else if (player?.isPaused() && ((currentChipKind === 'mixed' && (dualFm.length || dualDmg.length || dualPsg.length)) || ['ym2612', 'ym2203', 'ym2608', 'ym2610', 'ym2151', 'gameboy', 'nes'].includes(currentChipKind))) {
     // The suspended output stream still contains audio from the old position.
     // Keep the cursor pending so Resume builds a fresh stream at this sample.
     stopActiveStream();
@@ -5321,6 +5322,7 @@ function configureChipMonitorTabs(vgm) {
   const psg = document.getElementById('psgMonitor');
   const pcm = document.getElementById('pcmMonitor');
   const pcmChannels = pcm.querySelector('#pcmChannels');
+  pcmChannels.classList.remove('sample-cards');
   pcmChannels.querySelectorAll('canvas').forEach(plot => plot.remove());
   const rhythm = document.getElementById('rhythmMonitor');
   rhythmWaves.reset();

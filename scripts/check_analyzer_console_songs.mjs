@@ -736,7 +736,15 @@ try {
   await page.waitForFunction(() => !document.querySelector('#pauseButton').disabled && document.querySelector('[data-fm-feedback]').textContent === 'Feedback 5');
   await pause.click();
   assert.match(await voiceView.locator('[data-fm-routing]').innerText(),/ALGO 3/);
-  assert.equal(await voiceView.locator('tbody tr').first().locator('td').nth(4).innerText(),'19');
+  assert.equal(await voiceView.locator('.fm-operator-values tbody tr').first().locator('td').nth(4).innerText(),'19');
+  const allFm = voiceView.getByRole('checkbox',{name:'Show all FM channels'});
+  assert.equal(await allFm.isChecked(),false);
+  await allFm.check();
+  const cards = voiceView.locator('.overview-card');
+  assert.equal(await cards.count(),6);
+  assert.equal(await cards.nth(3).locator('tbody tr').first().locator('td').nth(5).innerText(),'19');
+  assert.equal(await cards.locator('canvas:visible').count(),6);
+  await allFm.uncheck();
   await voiceView.getByRole('button',{name:'CH1',exact:true}).click();
   await voiceView.getByRole('button',{name:'CH4',exact:true}).click();
   await voiceView.getByRole('button',{name:'Open in Instrument'}).click();
@@ -749,6 +757,25 @@ try {
   const patch = await readFile(await snapshot.path());
   assert.equal(patch.length,42);
   assert.deepEqual([patch[0],patch[1],patch[6]],[3,5,19]); // ALG, FB, OP1 AR
+  {
+    // A standalone YM2612 also restores its registers when the paused cursor moves.
+    const header = Buffer.from(opn.subarray(0,0xc8));
+    header.writeUInt32LE(0,0x0c);
+    const commands = [0x53,0x50,19,...Array(120).fill(0x62),0x53,0x50,29,...Array(180).fill(0x62),0x66];
+    const buffer = Buffer.concat([header,Buffer.from(commands)]);
+    buffer.writeUInt32LE(buffer.length-4,4);
+    await page.locator('#fileInput').setInputFiles({name:'fm-only.vgm',mimeType:'application/octet-stream',buffer});
+    await page.locator('#operatorInfoTab').click();
+    await allFm.check();
+    await play.click(); await pause.click();
+    const attack = cards.nth(3).locator('tbody tr').first().locator('td').nth(5);
+    for (const [position, value] of [[0.5,19],[3,29],[0.5,19]]) {
+      await movePosition(position);
+      await attack.filter({hasText:new RegExp('^'+value+'$')}).waitFor();
+      await page.waitForFunction(()=>!document.querySelector('#playbackSeek').disabled);
+    }
+    await allFm.uncheck(); await stop.click();
+  }
   {
     // A sustained PSG tone keeps the VGM output measurable while FM is auditioned.
     const header=Buffer.alloc(256);
@@ -819,7 +846,7 @@ try {
     await ch3.click();await play.click();
     await voiceView.locator('[data-fm-status]').getByText('CH3 mode 3-slot').waitFor();
     assert(await ch3.evaluate(el=>el.classList.contains('is-key-on')));
-    const rows=voiceView.locator('tbody tr');
+    const rows=voiceView.locator('.fm-operator-values tbody tr');
     assert.equal(await rows.nth(2).locator('td').last().innerText(),'853');
     const tl=rows.first().locator('td').nth(2);
     await page.waitForFunction(el=>el.textContent==='56' && el.getAnimations().length>0,await tl.elementHandle());

@@ -588,7 +588,7 @@
       }
 
     </style>
-    <link rel="stylesheet" href="./analyzer_theme.css?v=frame-tools-1">
+    <link rel="stylesheet" href="./analyzer_theme.css?v=channel-cards-1">
   </head>
   <body>
     <main>
@@ -899,6 +899,8 @@
               <h2>FM Channel Monitor</h2>
               <section id="fm2612Voice" aria-label="FM voice" hidden>
                 <p class="noteish-help">Register settings at the generated audio position. Pause to inspect a voice or open a TFI copy in Instrument to audition it.</p>
+                <label data-fm-overview-toggle hidden><input type="checkbox"> Show all FM channels</label>
+                <div class="fm-overview" hidden></div>
                 <div class="fm-voice-layout">
                   <div class="fm-channels" data-fm-channels role="group" aria-label="Inspect FM channel"></div>
                   <div class="fm-channel-detail">
@@ -1267,7 +1269,7 @@
         "./playback_core.js?v=pokey-vgm-1&mix=console-songs-1":"./playback_core.js?v=dual-psg-1"
       }}
     </script>
-    <script type="module" src="./vgm_analyzer.js?v=pokey-vgm-1&amp;mix=dual-psg-1"></script>
+    <script type="module" src="./vgm_analyzer.js?v=pokey-vgm-1&amp;mix=channel-cards-1"></script>
   <dialog id="scoreGroupDialog"><form method="dialog">
 <h2>Channel Groups</h2><p>Combine notes for scores and the Song timeline. Playback and live physical CH monitors are unchanged. Settings last for this loaded track only.</p>
 <button type="button" data-all>Merge all channels</button> <button type="button" data-clear>Clear groups</button>

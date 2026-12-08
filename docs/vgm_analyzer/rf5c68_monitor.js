@@ -100,6 +100,7 @@ export function mountRf5cWaveMonitor(root,buffer,chip,channelTable) {
       }
     }
     if (channelTable) {
+      channelTable.classList.toggle('sample-cards', toggle.checked);
       detail.hidden = toggle.checked;
       if (!toggle.checked) plots.forEach(({plot}) => plot.remove());
     }

@@ -1,6 +1,8 @@
 import {ym2151Routing} from '../playground/playground_ym2151_voice_panel.js';
 import {createOperatorEnvelopeView} from '../synth/synth_operator_envelope.js';
 
+import {createChannelOverview} from '../synth/synth_channel_overview.js';
+
 const routes = [
   'ALGO 0 OP1 → OP2 → OP3 → OP4 → OUT',
   'ALGO 1 (OP1 + OP2) → OP3 → OP4 → OUT',
@@ -39,6 +41,29 @@ export function mountFm2612VoiceView(root, openInstrument) {
   }
   let channels = [];
   let chip;
+  const overview = root.querySelector('.fm-overview');
+  const overviewLabel = root.querySelector('[data-fm-overview-toggle]');
+  const toggle = overviewLabel.querySelector('input');
+  const renderOverview = createChannelOverview(overview);
+  function updateOverview() {
+    overviewLabel.hidden = chip !== 'ym2612' && chip !== 'ym3438';
+    overview.hidden = overviewLabel.hidden || !toggle.checked;
+    if (overview.hidden || !channels.length || root.closest('[hidden]')) return;
+    renderOverview('ym2612', {
+      csmEnabled: channels[2]?.csm,
+      dacEnabled: channels[5]?.dacEnabled,
+      channels: channels.map(ch => ({
+        gate: ch.keyOn, block: ch.block, fnum: ch.fnum,
+        preset: {
+          algorithm: ch.algorithm, feedback: ch.feedback,
+          pan: {left: ch.panLeft, right: ch.panRight},
+          // Analyzer updates the operator registers in place between snapshots.
+          operators: {...ch.operators},
+        },
+      })),
+    });
+  }
+  toggle.onchange = updateOverview;
   let previousChannel;
   function paint(node, value, highlight) {
     const text = String(value);
@@ -120,6 +145,7 @@ export function mountFm2612VoiceView(root, openInstrument) {
         if (!cell.hidden) paint(cell, opValues[j], highlight);
       });
     }
+    updateOverview();
     view.invalidate();
   }
   open.onclick = () => {if (channels[index] && !open.disabled) openInstrument(channels[index]);};
