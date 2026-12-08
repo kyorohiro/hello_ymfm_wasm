@@ -102,6 +102,7 @@
           <div id="channelBar" class="opna-channel-bar">
             <div id="channelTabs" role="tablist" aria-label="Auto and physical channels"></div>
             <label class="check-control"><input id="liveUpdate" type="checkbox" checked>Auto update</label>
+            <label id="fmOverviewLabel" class="check-control"><input id="showFmOverview" type="checkbox">Show all FM channels</label>
             <details class="inline-help"><summary aria-label="About channel selection">?</summary><p>Auto allocates keyboard notes across the section's channels. Editing a value in Auto applies that value to all channels. Selecting Auto preserves each channel's settings until you edit. CH selection aligns the displayed settings and keyboard target. Auto update follows Code or song writes on a selected CH.</p></details>
           </div>
           <p id="channelReadout" class="subtext" role="status">FM · Auto · 6 hardware channels</p>
@@ -123,6 +124,7 @@
           </section>
 
           <section id="panel-fm" class="opna-panel" role="tabpanel" aria-labelledby="tab-fm">
+            <div id="fmOverview" hidden></div>
             <div class="section-heading"><h2>FM · 4 operators</h2>
               <label class="instrument-preset-control">Builtin <select id="fmPreset" aria-label="Builtin FM sound"></select></label>
               <details class="inline-help"><summary aria-label="About FM controls">?</summary><p>Each of six FM channels has four operators and one of eight algorithms. In the routing expression, arrows show modulation and + combines signals. OP colors match the control rows and envelope guides. TL controls operator attenuation. AR, D1R, D2R, SL and RR shape its envelope, and RS changes envelope rates with pitch. AM, AMS and PMS use the shared hardware LFO. SSG-EG is an FM envelope feature. The separate SSG tab controls OPNA's three square-wave channels.</p></details>

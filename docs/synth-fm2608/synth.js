@@ -5,6 +5,7 @@ import {setupFm2608CodeHost} from './code_host.js?v=opna-workspace-1';
 import {setupSynthExpandedTabs} from '../synth/synth_expanded_tabs.js?v=huc-code-workspace-1';
 import {setupFm2608SongControls} from './song_controls.js?v=fm2608-source-mixer-1';
 import {createParamControl, buildHeader, buildOperatorControls} from '../synth/synth_controls.js';
+import {createChannelOverview} from '../synth/synth_channel_overview.js';
 import {createOperatorEnvelopeView} from '../synth/synth_operator_envelope.js';
 import {createSynthOutputVisualizer} from '../synth/synth_output_visualizer.js';
 import {buildKeyboard, createFretboardLayout, createFretboardState, midiToNoteName} from '../synth/synth_keyboard.js';
@@ -528,6 +529,31 @@ function buildControls() {
   }
 }
 
+const overview = byId('fmOverview');
+const overviewToggle = byId('showFmOverview');
+const drawOverview = createChannelOverview(overview, algorithmDescriptions);
+function updateFmOverview() {
+  if (overview.hidden || overview.closest('[hidden]')) return;
+  const observed = songs?.snapshot()?.fm ?? (chip() ? audio.getFmState() : null);
+  const channel3 = settings.channel3;
+  const channels = observed ? observed.channels.map(voice => ({
+    ...voice, writtenKeyMask: voice.keyMask,
+    operatorPitches: voice.specialMode ? voice.specialFrequencies : null,
+  })) : settings.fm.map((preset, index) => ({
+    gate: false, writtenKeyMask: 0, block: '—', fnum: '—',
+    operatorPitches: index === 2 && channel3.mode !== 'normal' ? channel3.frequencies : null,
+    preset: {...preset, operators: [null, ...preset.operators]},
+  }));
+  drawOverview('ym2612', {channels, csmEnabled: observed?.csmEnabled ?? (channel3.mode === 'csm')});
+}
+function syncOverviewVisibility() {
+  const available = section === 'fm' && channelCount('fm') === 6;
+  byId('fmOverviewLabel').hidden = !available;
+  overview.hidden = !available || !overviewToggle.checked;
+  updateFmOverview();
+}
+overviewToggle.addEventListener('change', syncOverviewVisibility);
+
 const envelopeView = createOperatorEnvelopeView({
   root:byId('fmEnvelope'),
   getOperators:() => Object.fromEntries(displayedFm().operators.map((value,index) => [index + 1,value])),
@@ -622,6 +648,7 @@ function updateRhythmPadLabels() {
   }
 }
 function renderChannelTabs() {
+  syncOverviewVisibility();
   const root = byId('channelTabs');
   root.replaceChildren();
   byId('channelBar').hidden = section === 'mixer';
@@ -1120,6 +1147,7 @@ function drawOutput() {
   }
   if (performance.now() - lastLive > 120) {
     lastLive = performance.now();
+    updateFmOverview();
     if (live()) {
       updateControls();
       if (songs?.isViewing() && section === 'adpcm') renderSample();
