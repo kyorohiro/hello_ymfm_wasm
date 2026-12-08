@@ -544,10 +544,10 @@ function updateFmOverview() {
     operatorPitches: index === 2 && channel3.mode !== 'normal' ? channel3.frequencies : null,
     preset: {...preset, operators: [null, ...preset.operators]},
   }));
-  drawOverview('ym2612', {channels, csmEnabled: observed?.csmEnabled ?? (channel3.mode === 'csm')});
+  drawOverview(channelCount('fm') === 3 ? 'ym2203' : 'ym2612', {channels, csmEnabled: observed?.csmEnabled ?? (channel3.mode === 'csm')});
 }
 function syncOverviewVisibility() {
-  const available = section === 'fm' && channelCount('fm') === 6;
+  const available = section === 'fm';
   byId('fmOverviewLabel').hidden = !available;
   overview.hidden = !available || !overviewToggle.checked;
   updateFmOverview();

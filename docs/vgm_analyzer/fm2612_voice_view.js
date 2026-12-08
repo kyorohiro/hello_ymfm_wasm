@@ -51,7 +51,7 @@ export function mountFm2612VoiceView(root, openInstrument) {
   const renderOverview = createChannelOverview(overview, routes);
   let dacFigure;
   function updateOverview() {
-    const supported = ['ym2612','ym3438','ym2608','ym2610'].includes(chip);
+    const supported = ['ym2612','ym3438','ym2608','ym2610','ym2203'].includes(chip);
     if (overviewLabel.hidden === supported) overviewLabel.hidden = !supported;
     if (dacFigure && chip !== 'ym2612') {
       dacFigure.remove();
@@ -60,7 +60,7 @@ export function mountFm2612VoiceView(root, openInstrument) {
     const hidden = !supported || !toggle.checked;
     if (overview.hidden !== hidden) overview.hidden = hidden;
     if (overview.hidden || !channels.length || root.closest('[hidden]')) return;
-    renderOverview('ym2612', {
+    renderOverview(chip === 'ym2203' ? 'ym2203' : 'ym2612', {
       csmEnabled: channels[2]?.csm,
       physicalChannels: chip === 'ym2610' ? channels.filter(ch => !ch.unavailable).map(ch => ch.channel) : undefined,
       dacEnabled: ['ym2612','ym3438'].includes(chip) && channels[5]?.dacEnabled,
