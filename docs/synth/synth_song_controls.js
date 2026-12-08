@@ -22,6 +22,14 @@ export function setupSynthSongControls({project, useNukedEngine=false, getAudio,
   scheduleLocal=(callback,delay)=>setTimeout(callback,delay),unscheduleLocal=timer=>clearTimeout(timer),
   createPreview=createSynthSongPreview,setupSeek=setupSynthSongSeekControls,setupMix=setupSynthSongMixControls}) {
   const root = document.getElementById('synthSongPlayer');
+  const toggle = document.getElementById('synthSongToggle');
+  const transport = document.getElementById('synthSongControls');
+  const songName = document.getElementById('synthSongName');
+  function expandTransport(expanded) {
+    transport.hidden = !expanded;
+    toggle.setAttribute('aria-expanded', String(expanded));
+  }
+  toggle.addEventListener('click', () => expandTransport(transport.hidden));
   const select = document.getElementById('synthSongSelect');
   const play = document.getElementById('synthSongPlayButton');
   const stop = document.getElementById('synthSongStopButton');
@@ -219,6 +227,8 @@ export function setupSynthSongControls({project, useNukedEngine=false, getAudio,
   function choose(path) {
     const revision = path ? project.fs.getRevision(path) : -1;
     if (path === selectedPath && revision === selectedRevision) return;
+    if (path) expandTransport(true);
+    songName.textContent = path ? ' · ' + path.slice('/vgm/'.length) : '';
     selectedPath = path;
     selectedRevision = revision;
     resetFrozen();
@@ -262,7 +272,7 @@ export function setupSynthSongControls({project, useNukedEngine=false, getAudio,
     select.blur();
   });
   // Pointer operations leave letter keys available to the instrument keyboard.
-  for (const button of [play, stop, copy]) {
+  for (const button of [play, stop, copy, toggle]) {
     button.addEventListener('pointerdown', event => event.preventDefault());
     button.addEventListener('keydown', event => {
       if (event.key === ' ' || event.key === 'Enter') event.stopPropagation();

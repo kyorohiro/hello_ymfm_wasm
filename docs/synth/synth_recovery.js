@@ -1,4 +1,4 @@
-import {createSynthProject,isSynthTonePath,isPsgPresetPath,isPcmPresetPath,synthStatePath} from './synth_project.js?v=working-saved-1';
+import {createSynthProject,isSynthTonePath,isFmJsonPath,isPsgPresetPath,isPcmPresetPath,synthStatePath} from './synth_project.js?v=working-saved-1';
 import {CHECKPOINT_ROOT} from '../js/tetorica_virtual_files/filesystem.js';
 import {resolvePath} from '../js/tetorica_virtual_files/path.js';
 
@@ -42,7 +42,7 @@ export function createToneRecovery(project,path,workspaceId,generation) {
     if(project.fs.stat(target).size>limit)throw sizeError(limit);
     return record(project.fs.get(target),limit,pcm&&target!=='/.gitignore');
   };
-  const state=isPsgPresetPath(path)||pcm?null:synthStatePath(path),entries=[read(path),...(state?[read(state)]:[])];
+  const state=isFmJsonPath(path)||isPsgPresetPath(path)||pcm?null:synthStatePath(path),entries=[read(path),...(state?[read(state)]:[])];
   if(entries.some(entry=>!entry))throw Error('Synth recovery requires the current instrument and its state');
   for(const extra of [CHECKPOINT_ROOT+path,...(state?[CHECKPOINT_ROOT+state]:[]),'/.gitignore']){
     const entry=read(extra);if(entry)entries.push(entry);
@@ -70,7 +70,7 @@ export function parseToneRecovery(raw) {
   validateIdentity(value.workspaceId,value.generation);
   const path=validatePath(value.activeTonePath),limit=isPcmPresetPath(path)?PCM_MAX_BYTES:MAX_BYTES;
   if(raw.length>limit||encoder.encode(raw).byteLength>limit)throw sizeError(limit);
-  const state=isPsgPresetPath(path)||isPcmPresetPath(path)?null:synthStatePath(path);
+  const state=isFmJsonPath(path)||isPsgPresetPath(path)||isPcmPresetPath(path)?null:synthStatePath(path);
   const allowed=new Set([path,...(state?[state]:[]),CHECKPOINT_ROOT+path,...(state?[CHECKPOINT_ROOT+state]:[]),'/.gitignore']),seen=new Set(),entries=[];
   for(const entry of value.entries){
     if(!entry||typeof entry!=='object'||Object.keys(entry).some(key=>!['path','type','data'].includes(key))||!allowed.has(entry.path)||seen.has(entry.path))throw Error('Invalid or duplicate Synth recovery path');

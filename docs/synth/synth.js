@@ -20,7 +20,7 @@ import {createSynthPcmAudio} from './synth_pcm_audio.js?v=channel-view-1';
 import {setupSynthPcmControls} from './synth_pcm_controls.js?v=pcm-frames-1';
 import {createSynthPcmSongVoice,describeSynthPcmSongVoice,createSynthPcmSongDisplay} from './synth_song_pcm_voice.js?v=pcm-live-draw-1';
 import {createPsgPreset, isPsgPreset, normalizePsgPreset, serializePsgPreset} from './synth_psg_preset.js?v=psg-envelope-1';
-import {setupSynthSongControls} from './synth_song_controls.js?v=chip-scopes-1';
+import {setupSynthSongControls} from './synth_song_controls.js?v=vgm-disclosure-1';
 import {createSynthPsgSongVoice,describeSynthPsgSongVoice} from './synth_song_psg_voice.js?v=psg-live-1';
 import {createSynthLiveHighlighter} from './synth_live_highlight.js';
 import {createSynthSongVoice, describeSynthSongVoice} from './synth_song_voice.js?v=vgm-mix-copy-1';
@@ -1239,10 +1239,18 @@ const pcmSongManualVoice={
 
 function editSongFm(changes) {
   if(!canEditSongFm())return false;
-  if(songLiveView.source==='local'){
-    const result=fmEdits?.editWrittenChannel?.(songLiveView.channel,changes);refreshLocalChannels();return result;
+  const {channel,source}=songLiveView;
+  const result=source==='local' ? fmEdits?.editWrittenChannel(channel,changes) : songControls.editFm({channel,changes});
+  if(source==='local')refreshLocalChannels();
+  const voice=result?.channels?.[channel];
+  if(voice) {
+    const specialMode=Boolean(voice.specialMode && voice.specialFrequencies[3]?.fnum);
+    synthFiles?.saveChannelEdit(channel,{...voice.preset,capturedVoice:{
+      keyMask:voice.selectedKeyMask ?? (voice.keyMask || voice.lastKeyMask || 15),
+      specialMode,specialFrequencies:specialMode?voice.specialFrequencies:[]
+    }});
   }
-  return songControls.editFm({channel:songLiveView.channel,changes});
+  return result;
 }
 
 function editObservedPsg(changes){

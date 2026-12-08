@@ -61,6 +61,23 @@ function fixture(copyResult=true,{empty=false,mix,local=null,target='0'}={}) {
     cleanup(){controls.dispose();old?Object.defineProperty(globalThis,'document',old):delete globalThis.document;}};
 }
 
+test('collapsing VGM keeps the selected song and its playback state',async()=>{
+  const h=fixture();
+  try {
+    const toggle=h.byId('synthSongToggle'),body=h.byId('synthSongControls');
+    assert.equal(h.byId('synthSongName').textContent,' · tune.vgm');
+    await h.byId('synthSongPlayButton').fire('click');
+    await toggle.fire('click');
+    h.emit({consumedFrames:512});
+    assert.equal(body.hidden,true);
+    assert.equal(toggle.getAttribute('aria-expanded'),'false');
+    await toggle.fire('click');
+    assert.equal(body.hidden,false);
+    assert.equal(h.byId('synthSongPlayButton').textContent,'Pause');
+    assert.deepEqual(h.transport,['play']);
+  }finally{h.cleanup();}
+});
+
 test('the optional common mix reaches preview and remains available with no VGM or during a seek',()=>{
   const commonMix={marker:'shared instance'},h=fixture(true,{empty:true,mix:commonMix});
   try {
