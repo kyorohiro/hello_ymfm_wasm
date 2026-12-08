@@ -1,4 +1,4 @@
-import {createSynthProject,isSynthTonePath,isFmJsonPath,isPsgPresetPath,isPcmPresetPath,synthStatePath} from './synth_project.js?v=working-saved-1';
+import {createSynthProject,isSynthTonePath,isFmJsonPath,isPsgPresetPath,isPcmPresetPath,synthStatePath} from './synth_project.js?v=fm-channel-presets-1';
 import {CHECKPOINT_ROOT} from '../js/tetorica_virtual_files/filesystem.js';
 import {resolvePath} from '../js/tetorica_virtual_files/path.js';
 

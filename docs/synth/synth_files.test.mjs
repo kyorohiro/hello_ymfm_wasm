@@ -125,6 +125,45 @@ function harness(store={saved:null,journal:new Map()},options={},indexedDBAvaila
     cleanup(){for(const [name,descriptor]of previous)descriptor?Object.defineProperty(globalThis,name,descriptor):delete globalThis[name];}};
 }
 
+// These scenarios exercise editing the selected file directly.
+function directEditHarness(...args) {
+  const h=harness(...args);
+  const setting=h.byId('synthProtectFmPresets');
+  setting.checked=false;setting.fire('change');
+  return h;
+}
+
+test('FM edits protect the source, keep channel slots separate and preserve direct editing as a preference',async()=>{
+  const h=harness();
+  try {
+    await h.files.ready;
+    const setting=h.byId('synthProtectFmPresets');
+    assert.equal(setting.checked,true);
+    const original=h.project.createTone(fm(),'Original').path;
+    await h.files.selectFile(original);
+    h.patches.fm.feedback=5;h.files.markDirty();
+    assert.equal(h.project.readTone(original).preset.feedback,0);
+    assert.equal(h.project.readTone('/presets/auto.fm.json').preset.feedback,5);
+    await h.files.setAutoApply(false);
+    for(const channel of [0,1])h.files.saveChannelEdit(channel,{...fm(),feedback:channel+2});
+    const ch1='/presets/ch1.fm.json',ch2='/presets/ch2.fm.json';
+    assert.equal(h.project.readTone(ch1).preset.feedback,2);
+    assert.equal(h.project.readTone(ch2).preset.feedback,3);
+    assert.equal(h.project.savedFs.has(ch2),false);
+    await h.files.saveCurrent();
+    assert.equal(h.project.readTone(ch2,{version:'saved'}).preset.feedback,3);
+    assert.equal(h.project.savedFs.has(ch1),false);
+    const restored=createSynthProject();
+    await restored.importCassette(h.project.exportCassette({includeWorkingState:true}));
+    assert.deepEqual(restored.readTone(ch1).preset,h.project.readTone(ch1).preset);
+    setting.checked=false;setting.fire('change');
+    await h.files.selectFile(original);h.patches.fm.feedback=6;h.files.markDirty();
+    assert.equal(h.project.readTone(original).preset.feedback,6);
+  }finally{h.cleanup();}
+  const next=harness(h.store);
+  try{await next.files.ready;assert.equal(next.byId('synthProtectFmPresets').checked,false);}finally{next.cleanup();}
+});
+
 test('a playing FM observation can load author presets without enabling author Sync or chip-wide mode controls',async()=>{
   let observing=false,playing=false,stops=0;
   const h=harness(undefined,{isObserving:()=>observing,canEditObservation:()=>playing,
@@ -425,7 +464,7 @@ test('Export current & create backs up the latest Code and opaque project files 
 
 test('Cassette export keeps the latest Code and modified instrument when IndexedDB is unavailable or cannot save',async()=>{
   for(const storageAvailable of [false,true]) {
-    const h=harness(undefined,{},storageAvailable),createUrl=URL.createObjectURL,revokeUrl=URL.revokeObjectURL;let exported;
+    const h=directEditHarness(undefined,{},storageAvailable),createUrl=URL.createObjectURL,revokeUrl=URL.revokeObjectURL;let exported;
     URL.createObjectURL=blob=>{exported=blob;return 'blob:cassette-recovery';};URL.revokeObjectURL=()=>{};
     try {
       await h.files.ready;await h.files.createFromPreset({...fm(),feedback:2},'Recovery instrument');
@@ -614,7 +653,7 @@ test('code rename, delete and Undo remap its editor independently and restore th
 });
 
 test('FM and PSG editor contexts keep independent files, patches and shared Sync/Revert checkpoints',async()=>{
-  const h=harness();
+  const h=directEditHarness();
   try {
     await h.files.ready;assert.equal(await h.files.createFromPreset(fm(),'Keep FM'),true);const fmPath=h.files.activeTonePath;
     const original=h.project.fs.get(fmPath).data.slice();
@@ -813,7 +852,7 @@ test('a full PCM sample and checkpoint recover the last edit without overwriting
 
 test('a closing or invalidated draft connection reopens without restoring old Files or applying its old sound',async()=>{
   for(const mode of ['silent-closing','close-event','versionchange']) {
-    const h=harness();
+    const h=directEditHarness();
     try {
       await h.files.ready;await h.files.createFromPreset({...fm(),feedback:2},'Keep my current edit');await h.action('sync');
       const path=h.files.activeTonePath,checkpoint=h.project.savedFs.get(path).data.slice();
@@ -914,7 +953,7 @@ test('an unreadable startup draft is never replaced by default project data or l
 });
 
 test('manual Files edits keep saved sounds through selection and reload; selected-tone Save during Code leaves unrelated drafts pending',async()=>{
-  const store={saved:null,journal:new Map()},applied=[];let h=harness(store,{onApplySaved:info=>applied.push(info)}),fmPath,psgPath;
+  const store={saved:null,journal:new Map()},applied=[];let h=directEditHarness(store,{onApplySaved:info=>applied.push(info)}),fmPath,psgPath;
   try {
     await h.files.ready;await h.files.createFromPreset({...fm(),feedback:1},'Manual FM');fmPath=h.files.activeTonePath;
     await h.files.createFromPreset(createPsgPreset({attenuation:6}),'Manual PSG');psgPath=h.files.activeTonePath;
@@ -932,7 +971,7 @@ test('manual Files edits keep saved sounds through selection and reload; selecte
     assert.deepEqual(applied.at(-1).paths,[fmPath,fmPath+'.synth.json']);assert.equal(applied.at(-1).all,false);
     row=h.byId('synthFilesTree').querySelectorAll('button[data-file-path]').find(node=>node.dataset.filePath===fmPath);assert.equal(row.querySelector('.synth-file-unsaved'),null);
   }finally{h.cleanup();}
-  h=harness(store,{onApplySaved:info=>applied.push(info)});
+  h=directEditHarness(store,{onApplySaved:info=>applied.push(info)});
   try {
     await h.files.ready;assert.equal(h.files.isAutoApply(),false);assert.equal(h.project.readTone(psgPath).preset.settings.attenuation,3);
     assert.equal(h.files.getSavedEditorPreset('psg').settings.attenuation,6);
@@ -941,7 +980,7 @@ test('manual Files edits keep saved sounds through selection and reload; selecte
 });
 
 test('Auto apply starts on, manual built-in edits retain the initialized saved preset, and enabling applies pending files once',async()=>{
-  const applied=[],modes=[],h=harness(undefined,{onApplySaved:info=>applied.push(info),onAutoApplyChanged:value=>modes.push(value)});
+  const applied=[],modes=[],h=directEditHarness(undefined,{onApplySaved:info=>applied.push(info),onAutoApplyChanged:value=>modes.push(value)});
   try {
     await h.files.ready;assert.equal(h.files.isAutoApply(),true);assert.equal(h.byId('synthAutoApplyToggle').checked,true);
     h.patches.fm.feedback=2;h.files.markDirty();assert.equal(h.project.readTone(h.files.activeTonePath,{version:'saved'}).preset.feedback,2);assert.equal(h.project.isToneModified(h.files.activeTonePath),false);
@@ -955,7 +994,7 @@ test('Auto apply starts on, manual built-in edits retain the initialized saved p
 });
 
 test('Discard after a manual rename restores the original path and saved author sound without publishing another sound',async()=>{
-  const applied=[],h=harness(undefined,{onApplySaved:info=>applied.push(info)});
+  const applied=[],h=directEditHarness(undefined,{onApplySaved:info=>applied.push(info)});
   try {
     await h.files.ready;await h.files.createFromPreset({...fm(),feedback:2},'Original');const original=h.files.activeTonePath;
     await h.files.setAutoApply(false);h.patches.fm.feedback=6;h.files.markDirty();await h.rename(original,'Renamed.vgi');

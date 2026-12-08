@@ -1,6 +1,6 @@
-import {createSynthProject, isPsgTonePath, isPcmTonePath} from './synth_project.js?v=working-saved-1';
+import {createSynthProject, isPsgTonePath, isPcmTonePath} from './synth_project.js?v=fm-channel-presets-1';
 import {createSynthSongMix} from './synth_song_mix.js?v=megacd-cdda-1';
-import {setupSynthFiles} from './synth_files.js?v=working-saved-2';
+import {setupSynthFiles} from './synth_files.js?v=fm-channel-presets-1';
 import {setupSynthCodeControls} from './synth_code_controls.js?v=working-saved-2';
 import {setupSynthExpandedTabs} from './synth_expanded_tabs.js?v=megacd-cdda-1';
 import {setupSynthCdda,resolveCddaInputPath} from './synth_cdda.js?v=working-saved-1';
@@ -278,7 +278,7 @@ function applySavedFmEdits(previous,next) {
 }
 
 function applySavedAuthors({kind,paths=[],all=false,auto=false,selection=false,initial=false}={}) {
-  const kinds=kind?[kind]:initial?['fm','psg','pcm']:[...new Set(paths.filter(path=>/\.(?:tfi|vgi|psg\.json|pcm\.json|tfi\.synth\.json|vgi\.synth\.json)$/i.test(path)).map(path=>/\.psg\.json$/i.test(path)?'psg':/\.pcm\.json$/i.test(path)?'pcm':'fm'))];
+  const kinds=kind?[kind]:initial?['fm','psg','pcm']:[...new Set(paths.filter(path=>/\.(?:tfi|vgi|fm\.json|psg\.json|pcm\.json|tfi\.synth\.json|vgi\.synth\.json)$/i.test(path)).map(path=>/\.psg\.json$/i.test(path)?'psg':/\.pcm\.json$/i.test(path)?'pcm':'fm'))];
   const alreadyApplied=selection&&synthFiles.isAutoApply();
   for(const current of kinds) {
     const preset=synthFiles?.getSavedEditorPreset?.(current);if(!preset)continue;

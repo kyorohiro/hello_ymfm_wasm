@@ -379,3 +379,13 @@ The effect runs in the audio processor. Pass its adjustable values through its `
 Use `await import("./helper.js")` for local modules, and `await file("./data.json", {type:"json"})` for local data. `file()` also supports text (default) and `arrayBuffer`. Paths are relative to the current file, as in Playground. Entry code supports top-level `await`; it is evaluated as a performance script rather than a static ES module.
 
 This first integration uses Playground's shared Main execution components. The audio processors and PWM reservations still run on the audio clock; JavaScript loops follow the browser's Main-thread scheduling. Worker execution is a separate extension. Keyboard can play alongside Code on the same physical channels. The most recent Key On owns a channel: an older Code Note Off or keyboard key-up cannot silence its newer owner, and no old note is automatically resumed. Parameters alone do not claim a gate. FM, PSG and RF5C164 `allNotesOff()` release notes owned by Code. **Stop all sound** is the whole-Synth control. Blur releases keyboard-owned notes without stopping Code. Looper / Event Rec require Code to be stopped. Starting reference VGM playback stops Code.
+
+
+### FM preset files
+
+Manual edits in the YM2612 tab go to `/presets/auto.fm.json` for Auto and
+`/presets/ch1.fm.json` through `ch6.fm.json` for individual channels.
+The files appear on the first edit. Playing a VGM or running Code alone
+does not write them. To edit a library instrument directly, clear
+**Setting → Save FM edits to Auto and CH1–CH6 presets only** and select
+the instrument in Files. With Auto apply off, use Files → Save or Save all.

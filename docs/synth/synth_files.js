@@ -1,10 +1,10 @@
 import {renderFileTree} from '../playground/playground_file_tree.js';
-import {createSynthProject,synthStatePath,isSynthTonePath,isSynthStatePath,isPsgPresetPath,isPcmPresetPath} from './synth_project.js?v=working-saved-1';
+import {createSynthProject,synthStatePath,isSynthTonePath,isSynthStatePath,isPsgPresetPath,isPcmPresetPath} from './synth_project.js?v=fm-channel-presets-1';
 import {isPsgPreset} from './synth_psg_preset.js?v=psg-envelope-1';
 import {isPcmPreset} from './synth_pcm.js?v=pcm-live-draw-1';
 import {createVirtualFileSystem,isCheckpointPath} from '../js/tetorica_virtual_files/filesystem.js';
 import {createCddaWavTrackSource,parseCddaTrackManifest} from '../js/cdda_source.js';
-import {createToneRecovery, parseToneRecovery} from './synth_recovery.js?v=working-saved-1';
+import {createToneRecovery, parseToneRecovery} from './synth_recovery.js?v=fm-channel-presets-1';
 import {openSynthDraftStore} from './synth_draft_store.js?v=draft-reconnect-1';
 import {addDacPwmDemo} from './synth_dac_pwm_demo.js';
 import {addFmCodeExamples} from './synth_code_examples.js?v=megacd-cdda-1';
@@ -530,7 +530,7 @@ export function setupSynthFiles({project,getPreset,getPresetId,applyPreset,apply
       if (action === 'new') {
         const directory = path?.startsWith('/presets') ? (project.fs.listDirectories().includes(path)?path:dirname(path)) : '/presets';
         const filename = await askName('New instrument','Untitled'+extensionForKind(editorKind),value => {
-          validateDestination(directory,value);if(!isSynthTonePath(value)||kindOfPath(value)!==editorKind)throw Error(editorKind==='fm'?'Use a .tfi or .vgi file name.':`Use a .${editorKind}.json file name.`);
+          validateDestination(directory,value);if(!isSynthTonePath(value)||kindOfPath(value)!==editorKind)throw Error(editorKind==='fm'?'Use a .tfi, .vgi or .fm.json file name.':`Use a .${editorKind}.json file name.`);
         });
         if (!filename) return;
         pushUndo();

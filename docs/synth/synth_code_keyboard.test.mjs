@@ -87,13 +87,13 @@ test('local child-tab transitions never describe the previous chip channel throu
 });
 
 test('clearing a previous Live view keeps the selected chip Auto tab instead of restoring the global FM author tab',()=>{
-  const update=source.slice(source.indexOf('function setSongLiveView(next)'),source.indexOf('function formatLooperProgress('));
+  const update=source.slice(source.indexOf('function setSongLiveView('),source.indexOf('function formatLooperProgress('));
   for(const origin of ['vgm','local'])for(const chip of ['psg','pcm'])for(const previous of ['ym2612','psg','pcm']){
     const selected=[],editor={dataset:{}},panels=new Map();
     const scope=vm.createContext({editorChip:chip,activeInstrumentKind:'fm',songTargetState:{source:origin,chip,target:'synth',playback:origin==='vgm'?'playing':'stopped'},
       songLiveView:previous==='ym2612'?{editable:true}:null,songPsgLiveView:previous==='psg'?{editable:true}:null,
-      songPcmLiveView:previous==='pcm'?{editable:true}:null,songPsgLiveSignature:'previous',songPcmLiveSignature:'previous',songObservationMode:previous,
-      psgControlHardwarePlayback:false,isLocalChannelTarget:()=>false,isSongChannelTarget:()=>false,isPsgSongPlaying:()=>origin==='vgm',
+      songPcmLiveView:previous==='pcm'?{editable:true,snapshot:{}}:null,songPsgLiveSignature:'previous',songPcmLiveSignature:'previous',songObservationMode:previous,
+      updateSongScope(){},psgControlHardwarePlayback:false,isLocalChannelTarget:()=>false,isSongChannelTarget:()=>false,isPsgSongPlaying:()=>origin==='vgm',
       document:{querySelector:()=>editor,getElementById:id=>{if(!panels.has(id))panels.set(id,{});return panels.get(id);}},
       setFmSongLiveView:value=>{scope.songLiveView=value;},psgControls:{update(){}},pcmControls:{update(){}},
       psgLiveHighlighter:{update(){}},pcmLiveHighlighter:{update(){}},synthFiles:{refresh(){}},refreshChipAvailability(){},

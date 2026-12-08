@@ -28,7 +28,15 @@ const isJsonTonePath=path=>jsonKind(path)!==null;
 function normalizeFmJson(preset) {
   if (!preset?.operators || preset.kind !== undefined) throw Error('Expected YM2612 operator settings');
   const normalized = parseVgi(createVgiFromPreset(preset));
-  return mergeState(normalized, extraState(preset,'vgi'));
+  const result=mergeState(normalized,extraState(preset,'vgi'));
+  // JSON keeps both YM2612 zero-detune codes and uses logical OP1–OP4 keys.
+  const offset=preset.operators[0]===undefined?1:0;
+  result.operators=Object.fromEntries([1,2,3,4].map(op=>{
+    const source=preset.operators[op-1+offset];
+    if(!source)throw Error('Expected four YM2612 operators');
+    return [op,{...result.operators[op],dt:source.dt??0}];
+  }));
+  return result;
 }
 const parseJsonTone=(path,data)=>isFmJsonPath(path)?normalizeFmJson(JSON.parse(typeof data==='string'?data:new TextDecoder('utf-8',{fatal:true}).decode(data))):isPcmPresetPath(path)?parsePcmPreset(data):parsePsgPreset(data);
 const serializeJsonTone=(path,preset)=>isFmJsonPath(path)?JSON.stringify(normalizeFmJson(preset),null,2)+'\n':isPcmPresetPath(path)?serializePcmPreset(preset):serializePsgPreset(preset);
