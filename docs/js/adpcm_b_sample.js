@@ -3,12 +3,15 @@
  */
 const STEP_SCALES = [57, 57, 57, 57, 77, 102, 128, 153];
 
+/** ymfm OPNA/OPNB external-memory playback skips three queued nibbles at End. */
+export const adpcmBPlaybackFrames = byteLength => Math.max(0, byteLength * 2 - 3);
+
 /** Visit each normalized frame of the first decode pass after a reset. */
 export function visitAdpcmBFrames(bytes, visit, {opnaPlayback = false} = {}) {
   if (!(bytes instanceof Uint8Array)) throw new TypeError('Expected ADPCM-B bytes');
   let predictor = 0, step = 127;
   const nibbles = bytes.length * 2;
-  const frames = opnaPlayback ? Math.max(0,nibbles - 3) : nibbles;
+  const frames = opnaPlayback ? adpcmBPlaybackFrames(bytes.length) : nibbles;
   for (let frame = 0; frame < frames; frame++) {
     // At End, ymfm drops three prefetched nibbles before the final low nibble.
     const index = opnaPlayback && frame === frames - 1 ? nibbles - 1 : frame;

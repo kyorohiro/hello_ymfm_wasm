@@ -24,7 +24,11 @@ file context menu, or move it with the rest of the Cassette. **Save Kit…** in
 **ADPCM-A** stores the six pad assignments and settings in a kit ZIP. In
 **ADPCM-B**, **Save sample…** stores the encoded sample and voice settings in
 a sample ZIP. The ADPCM-B **Draw** tool edits the waveform; **Export WAV**
-writes one decoded pass of the selected range.
+writes one decoded pass of the selected range. Start and End are byte
+addresses on 256-byte boundaries, with an exclusive End. The Range waveform
+and WAV restart decoding at Start. In the bundled ymfm cores, a 256-byte
+ADPCM-B range plays 509 frames. Both YM2610 and YM2610B skip the three
+nibbles preceding the final low nibble, on one-shot and repeated playback.
 
 The selected instruments, Code and VGM files travel together in a **Cassette ·
 ZIP**. Use **Auto apply** to accept file edits automatically. With Auto apply

@@ -7,7 +7,7 @@ import { Ym2610B } from '../js/ym2610b.js';
 import { YM2610BDirectTransport, YM2610BSynth } from '../js/ym2610bsynth.js';
 import { encodeSampleWav } from '../js/playground_sample_edit.js';
 import { readSamplePCM } from '../js/adpcm_b_sample.js';
-import { decodeAdpcm } from '../synth-fm2608/preset.js';
+import { decodePlayedCycle } from '../../test/helpers/fm2608_adpcm_cycle.mjs';
 import { FM2610_ADPCM_B_MAX_RATE, createFm2610AdpcmB } from './adpcm_b.js';
 
 const wav = encodeSampleWav({
@@ -53,7 +53,7 @@ test('ADPCM-B waveform summarizes every decoded frame and survives sample restor
   const builtin = await adapter.getWaveform(signal);
   await adapter.loadSample(wav, {name: 'Sine.wav'});
   const sample = adapter.getSample();
-  const frames = decodeAdpcm(sample.bytes);
+  const frames = decodePlayedCycle(sample.bytes);
   const peaks = await adapter.getWaveform(signal);
   const columns = peaks.length / 2;
   assert.equal(columns, 768);
@@ -70,6 +70,10 @@ test('ADPCM-B waveform summarizes every decoded frame and survives sample restor
   adapter.setSettings({sampleRate: 8000, volume: 0, repeat: true});
   adapter.setRange({start: adapter.getSettings().sampleStart + 256});
   assert.deepEqual(await adapter.getWaveform(signal), peaks);
+  const selected = await adapter.getRangeWaveform(signal);
+  const played = decodePlayedCycle(sample.bytes.subarray(256));
+  assert.equal(played.length,509);
+  assert.deepEqual(selected,Float32Array.from(Array.from(played,x=>[x,x]).flat()));
 });
 
 test('drawing preserves ADPCM-B settings and the held ROM, and WAV exports the trimmed first pass', async () => {
@@ -103,7 +107,7 @@ test('drawing preserves ADPCM-B settings and the held ROM, and WAV exports the t
   assert.equal(await adapter.drawWave([], signal), false);
 
   const exported = await readSamplePCM(await adapter.exportWave(signal));
-  const firstPass = decodeAdpcm(after.bytes.subarray(256));
+  const firstPass = decodePlayedCycle(after.bytes.subarray(256));
   assert.equal(exported.sampleRate, Math.round(after.sampleRate));
   assert.equal(exported.channels.length, 1);
   assert.equal(exported.channels[0].length, firstPass.length);
@@ -291,6 +295,34 @@ for (const variant of [false, true]) {
       adapter.stop();
     } finally {
       core.dispose();
+    }
+  });
+}
+
+for (const variant of [false, true]) {
+  test(`${variant ? 'YM2610B' : 'YM2610'} End consumes the final low nibble after discarding the preceding three`, async () => {
+    const wasmBinary = await readFile(new URL('../generated/ym2610b_wasm.wasm', import.meta.url));
+    async function render(change, repeat) {
+      const core = await Ym2610B.create({moduleFactory: factory, moduleOptions: {wasmBinary}, variant});
+      try {
+        const bytes = new Uint8Array(256).fill(0x08);
+        if (change) bytes[change.byte] ^= change.mask;
+        const {adpcmB} = new YM2610BSynth({transport:new YM2610BDirectTransport(core)});
+        await adpcmB.loadMemory(bytes, 256);
+        adpcmB.setSample({start:256, end:512});
+        adpcmB.setPan(true,true);
+        adpcmB.setVolume(255);
+        adpcmB.setDeltaN(0xffff);
+        adpcmB.keyOn({repeat});
+        return core.generateStereo(16384).left.slice();
+      } finally { core.dispose(); }
+    }
+    for (const repeat of [false,true]) {
+      const reference = await render(null, repeat);
+      assert(reference.some(value => value !== 0));
+      for (const [byte, mask] of [[254,0xf0],[254,0x0f],[255,0xf0]])
+        assert.deepEqual(await render({byte,mask}, repeat), reference);
+      assert.notDeepEqual(await render({byte:255,mask:0x0f}, repeat), reference);
     }
   });
 }

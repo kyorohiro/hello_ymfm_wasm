@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {mountSsgOverview} from '../synth/synth_ssg_overview.js';
 import {encodeAdpcmA} from '../js/adpcm_a_sample.js';
-import {readSamplePCM} from '../js/adpcm_b_sample.js';
+import {adpcmBPlaybackFrames, readSamplePCM} from '../js/adpcm_b_sample.js';
 import {createOfflineAudioDecoder} from '../js/audio_decode.js';
 import {createParamControl} from '../synth/synth_controls.js';
 import {midiToNoteName} from '../synth/synth_keyboard.js';
@@ -908,7 +908,7 @@ export function setupFm2610Sections({
   Object.assign(bPicker, {type: 'file', accept: '.wav,audio/wav,audio/x-wav', hidden: true, id: 'adpcmBWavInput'});
   let bPending;
   let bWaveRequest;
-  let bEditorPeaks;
+  let bEditorPeaks, bSelectedPeaks, bSelectedRequest;
   let bDrawMode = false, bStroke, bDrawJob, bExportJob;
   const bWave = createSongWaveView(bWaveform, getFm2610AdpcmBWaveform, report);
   let bPreparedSample;
@@ -966,7 +966,7 @@ export function setupFm2610Sections({
   }
 
   function showAdpcmBDuration({start, end, sampleRate}) {
-    bDuration.textContent = (2 * (end - start) / sampleRate).toFixed(3) + ' s at base rate';
+    bDuration.textContent = (adpcmBPlaybackFrames(end - start) / sampleRate).toFixed(3) + ' s at base rate';
   }
 
   function cancelAdpcmBRangeDrag() {
@@ -980,6 +980,7 @@ export function setupFm2610Sections({
     cancelAdpcmBRangeDrag();
     if (!draw) cancelAdpcmBDrawing();
     bDrawMode = draw;
+    paintWorkingWaveform();
     renderAdpcmB();
   }
 
@@ -1111,6 +1112,7 @@ export function setupFm2610Sections({
     const value = Math.max(min, Math.min(max, snapAddress(address, view)));
     if (value === settings[field]) return;
     adpcmB.setRange({[field]: value});
+    void refreshSelectedWaveform();
     renderAdpcmB();
     onInstrumentEdited('adpcm-b');
   }
@@ -1121,17 +1123,48 @@ export function setupFm2610Sections({
     adpcmReadouts.updateB({keyed, playbackRate, available: true});
   }
 
+  function paintWorkingWaveform() {
+    if (bStroke || isFollowingAdpcm('adpcm-b')) return;
+    drawAdpcmWaveform(bWaveform, bEditorPeaks);
+    if (bDrawMode || !bSelectedPeaks) return;
+    const {start,end,sampleStart,sampleEnd} = adpcmB.getSettings();
+    const ctx = bWaveform.getContext('2d');
+    const span = sampleEnd - sampleStart;
+    ctx.save();
+    ctx.translate((start-sampleStart) * bWaveform.width / span, 0);
+    ctx.scale((end-start) / span, 1);
+    drawAdpcmWaveform(bWaveform, bSelectedPeaks);
+    ctx.restore();
+  }
+
+  async function refreshSelectedWaveform() {
+    bSelectedRequest?.abort();
+    bSelectedPeaks = undefined;
+    paintWorkingWaveform();
+    const {start,end,sampleStart,sampleEnd} = adpcmB.getSettings();
+    if (start === sampleStart && end === sampleEnd) return;
+    const request = new AbortController();
+    bSelectedRequest = request;
+    try {
+      const peaks = await adpcmB.getRangeWaveform(request.signal);
+      if (!request.signal.aborted) {
+        bSelectedPeaks = peaks;
+        paintWorkingWaveform();
+      }
+    } catch (error) { if (!request.signal.aborted) report(error); }
+  }
+
   async function refreshAdpcmBWaveform() {
     bWaveRequest?.abort();
     const request = new AbortController();
     bWaveRequest = request;
     bEditorPeaks = undefined;
-    if (!isFollowingAdpcm('adpcm-b')) drawAdpcmWaveform(bWaveform);
+    void refreshSelectedWaveform();
     try {
       const peaks = await adpcmB.getWaveform(request.signal);
       if (!request.signal.aborted) {
         bEditorPeaks = peaks;
-        if (!isFollowingAdpcm('adpcm-b')) drawAdpcmWaveform(bWaveform, peaks);
+        paintWorkingWaveform();
         renderAdpcmBControls(isFollowingAdpcm('adpcm-b'));
       }
     } catch (error) {
@@ -1352,7 +1385,7 @@ export function setupFm2610Sections({
         releaseAdpcmBKeyboard();
         adpcmB.stop();
       } else {
-        drawAdpcmWaveform(bWaveform, bEditorPeaks);
+        paintWorkingWaveform();
       }
     }
     if (!followB || visibleSource !== 'adpcm-b') {
@@ -1371,7 +1404,7 @@ export function setupFm2610Sections({
       bName.title = name;
     }
     const duration = state.available && state.sampleRate > 0
-      ? (2 * (state.end - state.start) / state.sampleRate).toFixed(3) + ' s at playback rate' : '';
+      ? (adpcmBPlaybackFrames(state.end - state.start) / state.sampleRate).toFixed(3) + ' s at playback rate' : '';
     if (bDuration.textContent !== duration) bDuration.textContent = duration;
     adpcmReadouts.updateB({...state, playbackRate: state.sampleRate});
     renderAdpcmBParameters({...state, clockHz: songSnapshot.clockHz, rootNote: adpcmB.getSettings().rootNote});

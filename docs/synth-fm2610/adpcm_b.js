@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import { encodeAdpcmB, readSamplePCM, visitAdpcmBFrames } from '../js/adpcm_b_sample.js';
+import { adpcmBPlaybackFrames, encodeAdpcmB, readSamplePCM, visitAdpcmBFrames } from '../js/adpcm_b_sample.js';
 import { createOfflineAudioDecoder } from '../js/audio_decode.js';
 import { renderSampleEdit } from '../js/playground_sample_edit.js';
 import { encodeWav } from '../js/wav.js';
@@ -106,7 +106,7 @@ export function encodeFm2610AdpcmB(audio, sampleRate) {
 
 /** Min/max pairs across the first decoded pass, including the aligned tail. */
 export function summarizeFm2610AdpcmB(bytes) {
-  const frames = bytes.length * 2;
+  const frames = adpcmBPlaybackFrames(bytes.length);
   const columns = Math.min(768, frames);
   const peaks = new Float32Array(columns * 2);
   if (!columns) return peaks;
@@ -121,13 +121,13 @@ export function summarizeFm2610AdpcmB(bytes) {
     end = Math.floor((column + 1) * frames / columns);
     low = Infinity;
     high = -Infinity;
-  });
+  }, {opnaPlayback:true});
   return peaks;
 }
 
-function decodeFm2610AdpcmB(bytes) {
-  const samples = new Float32Array(bytes.length * 2);
-  visitAdpcmBFrames(bytes, (value, frame) => { samples[frame] = value; });
+function decodeFm2610AdpcmB(bytes, opnaPlayback = false) {
+  const samples = new Float32Array(opnaPlayback ? adpcmBPlaybackFrames(bytes.length) : bytes.length * 2);
+  visitAdpcmBFrames(bytes, (value, frame) => { samples[frame] = value; }, {opnaPlayback});
   return samples;
 }
 
@@ -159,7 +159,7 @@ export function drawFm2610AdpcmB(bytes, points) {
 }
 
 export function exportFm2610AdpcmBWav(bytes, rate) {
-  return encodeWav({sampleRate: Math.max(1, Math.round(rate)), channels: [decodeFm2610AdpcmB(bytes)]});
+  return encodeWav({sampleRate: Math.max(1, Math.round(rate)), channels: [decodeFm2610AdpcmB(bytes, true)]});
 }
 
 let pluck;
@@ -213,6 +213,11 @@ function runSampleWorker(job, signal, transfers = []) {
 export async function getFm2610AdpcmBWaveform(bytes, signal, {transfer = false} = {}) {
   signal.throwIfAborted();
   if (bytes.length <= 0x10000 || typeof Worker !== 'function') return summarizeFm2610AdpcmB(bytes);
+  // A subarray can point into the entire ROM. Send just the selected pages.
+  if (!transfer && bytes.byteLength !== bytes.buffer.byteLength) {
+    bytes = bytes.slice();
+    transfer = true;
+  }
   return runSampleWorker({bytes}, signal, transfer ? [bytes.buffer] : []);
 }
 
@@ -434,6 +439,10 @@ export function createFm2610AdpcmB({
 
   return {
     getSample, getSettings, getWaveform: signal => getFm2610AdpcmBWaveform(sample.bytes, signal),
+    getRangeWaveform(signal) {
+      const {start, end, sampleStart} = sampleWindow(sample);
+      return getFm2610AdpcmBWaveform(sample.bytes.subarray(start-sampleStart,end-sampleStart), signal);
+    },
     applySample, loadSample, drawWave, exportWave, setSettings, setRange, setDeltaN, stop, invalidate, prepare,
     setSourceGains: referenceChip.setSourceGains,
     noteOn(midi, owner = midi) {
