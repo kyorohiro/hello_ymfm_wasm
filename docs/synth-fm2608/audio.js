@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {createRhythmCommands} from './rhythm_state.js';
 import {YM2608RuntimeSynth} from '../js/ym2608synth.js?v=ym2608-source-gains-1';
 import {readSamplePCM} from '../js/adpcm_b_sample.js';
 import {encodeFm2608Adpcm} from './adpcm_encoder.js?v=opna-adpcm-lookahead-1';
@@ -32,6 +33,7 @@ function checkVolume(volume) {
  */
 export function installMonitorMutes(chip,{onWrite = () => {},onAfterWrite = () => {},onReset = () => {},filterAdpcmVolume = value => value, fmSsgBackend} = {}) {
   const transport = chip.transport, registers = [new Uint8Array(256),new Uint8Array(256)];
+  const rhythmCommands = createRhythmCommands();
   const fmState = createYm2612RegisterState(chip.clock);
   const muted = {fm:Array(6).fill(false),ssg:Array(3).fill(false),rhythm:Array(6).fill(false),adpcm:[false]};
   const stopped = Array(6).fill(false);
@@ -50,6 +52,7 @@ export function installMonitorMutes(chip,{onWrite = () => {},onAfterWrite = () =
   function filter(port,register,value) {
     registers[port][register] = value;
     fmState.write(port,register,value);
+    if (!port && register === 0x10) rhythmCommands.write(value);
     onWrite(port,register,value);
     if (port === 0 && register === 0x27) {
       chip._modeRegister = value;
@@ -75,7 +78,7 @@ export function installMonitorMutes(chip,{onWrite = () => {},onAfterWrite = () =
     for (const item of writes) onAfterWrite(item.port,item.register,item.value);
     return result;
   };
-  transport.reset = () => { onReset(); registers.forEach(values => values.fill(0)); stopped.fill(false); fmState.reset(); return reset?.(); };
+  transport.reset = () => { onReset(); registers.forEach(values => values.fill(0)); stopped.fill(false); rhythmCommands.reset(); fmState.reset(); return reset?.(); };
 
   function setMute(section,channel,value) {
     channelIndex(section,channel);
@@ -97,7 +100,7 @@ export function installMonitorMutes(chip,{onWrite = () => {},onAfterWrite = () =
     fmSsgBackend?.stopFm();
   }
   function getState() { return structuredClone(muted); }
-  return {setMute,getState,stopFm,registers,getFmState:() => fmState.snapshot()};
+  return {setMute,getState,stopFm,registers,getRhythmState:() => rhythmCommands.snapshot(registers[0]),getFmState:() => fmState.snapshot()};
 }
 
 /** One OPNA feeds the Code FX insertion point, Stop fade and final Master. */
@@ -421,6 +424,7 @@ export async function createFm2608Audio({volume = .7,onError = () => {},
       getChip() { assertOpen(); return chip; },getPreset:() => readPreset(preset),applyPreset,setMasterVolume,setOutputGains,setSourceGains,
       noteOn,noteOff,setPitch,stopAll,loadAudio,setWave,
       getRegisterState() { assertOpen(); return monitor.registers.map(registers => Array.from(registers)); },
+      getRhythmState() { assertOpen(); return monitor.getRhythmState(); },
       getFmState() { assertOpen(); return monitor.getFmState(); },
       getChannel3State() { assertOpen(); return channel3.getChannel3State(); },
       capturePreset,

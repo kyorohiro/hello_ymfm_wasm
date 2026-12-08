@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Copyright (c) 2026 kyorohiro.
+import {createRhythmCommands} from './rhythm_state.js';
 import {createYm2612RegisterState} from '../synth/synth_song_state.js';
 import {createDefaultPreset,readPreset,encodeBase64,MAX_ADPCM_BYTES} from './preset.js';
 
@@ -18,7 +19,8 @@ export function createFm2608RegisterState(clockHz = 8000000) {
   const registers = [new Uint8Array(256),new Uint8Array(256)];
   const memory = new Uint8Array(MAX_ADPCM_BYTES), known = new Uint8Array(MAX_ADPCM_BYTES);
   let revision = 0, memoryRevision = 0, prescale = 6, transferAddress = 0, dummy = false;
-  let sampleCache = null, sampleKey = '', rhythmGates = 0;
+  let sampleCache = null, sampleKey = '';
+  const rhythmCommands = createRhythmCommands();
   const addressShift = () => registers[1][1] & 3 ? 5 : 2;
   const range = () => {
     const r = registers[1], shift = addressShift();
@@ -27,7 +29,7 @@ export function createFm2608RegisterState(clockHz = 8000000) {
   function reset() {
     registers.forEach(values => values.fill(0)); fm.reset(); memory.fill(0); known.fill(0);
     revision++; memoryRevision++; prescale = 6; transferAddress = 0; dummy = false;
-    sampleCache = null; sampleKey = ''; rhythmGates = 0;
+    sampleCache = null; sampleKey = ''; rhythmCommands.reset();
   }
   function clearMemory() {memory.fill(0); known.fill(0); memoryRevision++; sampleCache = null;}
   function loadMemory(bytes,offset = 0,memorySize = MAX_ADPCM_BYTES) {
@@ -44,7 +46,7 @@ export function createFm2608RegisterState(clockHz = 8000000) {
       if (register === 0x2d) prescale = 6;
       else if (register === 0x2e && prescale === 6) prescale = 3;
       else if (register === 0x2f) prescale = 2;
-      else if (register === 0x10) rhythmGates = value & 128 ? rhythmGates & ~(value & 63) : rhythmGates | (value & 63);
+      else if (register === 0x10) rhythmCommands.write(value);
     } else if (register === 0) {
       if (value & 0x80) transferAddress = range().start;
       dummy = Boolean(value & 0x20);
@@ -85,8 +87,7 @@ export function createFm2608RegisterState(clockHz = 8000000) {
         return {channel,period,frequencyHz,midi:hzMidi(frequencyHz),tone:!(r[7] & 1 << channel),noise:!(r[7] & 8 << channel),
           volume:r[8+channel] & 15,envelope:Boolean(r[8+channel] & 16),gate:Boolean(r[8+channel] & 31)};
       }),noisePeriod:r[6] & 31,envelopePeriod:r[11] | r[12] << 8,envelopeShape:r[13] & 15},
-      rhythm:{volume:r[0x11] & 63,voices:Array.from({length:6},(_,channel) => ({channel,volume:r[0x18+channel] & 31,
-        left:Boolean(r[0x18+channel] & 128),right:Boolean(r[0x18+channel] & 64),gate:Boolean(rhythmGates & 1 << channel)}))},
+      rhythm:rhythmCommands.snapshot(r),
       adpcm:{...bounds,...stored,address:bounds.start,deltaN,sampleRate:deltaN * clockHz * factor / (144 * 65536),
         repeat:Boolean(a[0] & 16),playing:Boolean(a[0] & 128) && !(a[0] & 1),external:Boolean(a[0] & 32),
         addressShift:addressShift(),volume:a[11],left:Boolean(a[1] & 128),right:Boolean(a[1] & 64),

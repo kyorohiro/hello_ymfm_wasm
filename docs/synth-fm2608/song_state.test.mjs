@@ -19,6 +19,18 @@ test('OPNA observation decodes all sections and the actual 0xc0 special/0x80 CSM
   state.write(0,0x27,0x80);assert.equal(state.snapshot().channel3.running,false);
   const hz=snapshot.ssg.channels[0].frequencyHz;state.write(0,0x2e,0);assert.equal(state.snapshot().ssg.channels[0].frequencyHz,hz*2);
 });
+test('rhythm remembers repeated and simultaneous starts separately from the last command',()=>{
+  const state=createFm2608RegisterState();
+  state.write(0,0x10,3);
+  const first=state.snapshot().rhythm;
+  state.write(0,0x10,1);
+  state.write(0,0x10,0x81);
+  const voices=state.snapshot().rhythm.voices;
+  assert.deepEqual(voices.slice(0,3).map(v=>[v.startCount,v.lastCommand]),[[2,'Stop'],[1,'Start'],[0,'—']]);
+  assert.equal(first.voices[0].startCount,1);
+  state.reset();
+  assert.ok(state.snapshot().rhythm.voices.every(v=>v.startCount===0 && v.lastCommand==='—'));
+});
 test('ADPCM capture preserves exact bytes, absolute memory range, playback rate and sample cache',()=>{
   const state=createFm2608RegisterState(7987200),bytes=Uint8Array.from({length:64},(_,i)=>i*3&255);
   state.loadMemory(bytes,0x100);state.write(1,1,0xc2);state.write(1,2,8);state.write(1,4,9);state.write(1,9,0xff);state.write(1,10,0x7f);state.write(1,11,123);state.write(1,0,0xb0);

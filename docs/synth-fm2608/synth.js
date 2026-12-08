@@ -563,6 +563,42 @@ const updateSsgOverview = mountSsgOverview(byId('ssgOverview'), () => {
   return settings.ssg;
 });
 
+const rhythmOverview = byId('rhythmOverview');
+const rhythmOverviewLevel = byId('rhythmOverviewLevel');
+const rhythmRows = RHYTHM_NAMES.map(name => {
+  const row = rhythmOverview.querySelector('tbody').insertRow();
+  const header = document.createElement('th');
+  header.scope = 'row';
+  header.textContent = name;
+  row.append(header);
+  return {row, cells:[row.insertCell(),row.insertCell(),row.insertCell()]};
+});
+let lastRhythmCounts, lastRhythmSource;
+function updateRhythmOverview() {
+  if (rhythmOverview.closest('[hidden]')) { lastRhythmCounts = null; return; }
+  const song = songs?.snapshot();
+  const source = song ? byId('songSelect').value : 'synth';
+  const state = song?.rhythm ?? (chip() ? audio.getRhythmState() : settings.rhythm);
+  state.voices.forEach((voice,i) => {
+    const {row,cells} = rhythmRows[i];
+    const pan = voice.left ? (voice.right ? 'L+R' : 'L') : (voice.right ? 'R' : '—');
+    [voice.lastCommand ?? '—', String(voice.volume), pan].forEach((value,j) => {
+      if (cells[j].textContent !== value) cells[j].textContent = value;
+    });
+    if (source === lastRhythmSource && lastRhythmCounts && voice.startCount > lastRhythmCounts[i]) {
+      for (const animation of row.getAnimations()) animation.cancel();
+      row.animate([{backgroundColor:'#ffd586'},{backgroundColor:'transparent'}],220);
+    }
+  });
+  lastRhythmSource = source;
+  lastRhythmCounts = state.voices.map(voice => voice.startCount ?? 0);
+  if (rhythmOverviewLevel.value !== String(state.volume)) rhythmOverviewLevel.value = String(state.volume);
+}
+byId('showRhythmOverview').onchange = event => {
+  rhythmOverview.hidden = !event.target.checked;
+  updateRhythmOverview();
+};
+
 const envelopeView = createOperatorEnvelopeView({
   root:byId('fmEnvelope'),
   getOperators:() => Object.fromEntries(displayedFm().operators.map((value,index) => [index + 1,value])),
@@ -571,6 +607,7 @@ const envelopeView = createOperatorEnvelopeView({
 });
 
 function updateControls() {
+  updateRhythmOverview();
   updateSsgOverview();
   const fm = displayedFm();
   const routing = 'ALGO ' + fm.algorithm + ' ' + algorithmDescriptions[fm.algorithm] +
@@ -1161,7 +1198,10 @@ function drawOutput() {
     if (live()) {
       updateControls();
       if (songs?.isViewing() && section === 'adpcm') renderSample();
-    } else updateSsgOverview();
+    } else {
+      updateSsgOverview();
+      updateRhythmOverview();
+    }
   }
 }
 
