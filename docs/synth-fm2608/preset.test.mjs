@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createDefaultPreset,readPreset,readFmPreset,FM_PRESETS,decodeBase64,decodeAdpcm,waveShape,encodeGeneratedSine} from './preset.js';
+import {decodePlayedCycle} from '../../test/helpers/fm2608_adpcm_cycle.mjs';
 import {encodeAdpcmB} from '../js/adpcm_b_sample.js';
 
 test('generated Triangle starts at zero with unchanged cycle length and amplitude', () => {
@@ -29,10 +30,11 @@ test('software Triangle phase fix leaves other shape definitions and imported sa
 test('generated Sine encoding reduces the decoded startup chase without changing its source cycle', () => {
   const samples = Float32Array.from(waveShape('sine')), sampleRate = 33488;
   const pcm = {channels:[samples],sampleRate}, before = Float32Array.from(samples);
-  const legacy = decodeAdpcm(encodeAdpcmB(pcm,sampleRate).bytes);
-  const encoded = encodeGeneratedSine(pcm,sampleRate), decoded = decodeAdpcm(encoded.bytes);
-  const maxError = values => Math.max(...values.map((value,index) => Math.abs(value-samples[index])));
-  const onsetError = values => Math.sqrt(values.slice(0,8).reduce((sum,value,index) => sum+(value-samples[index])**2,0)/8);
+  const legacy = decodePlayedCycle(encodeAdpcmB(pcm,sampleRate).bytes);
+  const encoded = encodeGeneratedSine(pcm,sampleRate), decoded = decodePlayedCycle(encoded.bytes);
+  const cycle = Array.from({length:125},(_,i) => .6*Math.sin(2*Math.PI*i/125));
+  const maxError = values => Math.max(...values.map((value,index) => Math.abs(value-cycle[index])));
+  const onsetError = values => Math.sqrt(values.slice(0,8).reduce((sum,value,index) => sum+(value-cycle[index])**2,0)/8);
   assert.equal(encoded.frames,128);
   assert.equal(encoded.paddedFrames,128);
   assert.equal(encoded.bytes.length,64);

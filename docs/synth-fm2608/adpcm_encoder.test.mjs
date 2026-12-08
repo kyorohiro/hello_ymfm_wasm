@@ -4,25 +4,12 @@ import assert from 'node:assert/strict';
 import {encodeFm2608Adpcm} from './adpcm_encoder.js';
 import {waveShape,decodeAdpcm} from './preset.js';
 import {encodeAdpcmB,readSamplePCM} from '../js/adpcm_b_sample.js';
+import {decodePlayedCycle} from '../../test/helpers/fm2608_adpcm_cycle.mjs';
 import {encodeWav} from '../js/wav.js';
 
 const rms=values => Math.sqrt(values.reduce((sum,value) => sum+value*value,0)/values.length);
-const error=(bytes,target) => decodeAdpcm(bytes).map((value,index) => value-(target[index]??0));
+const error=(bytes,target) => decodePlayedCycle(bytes).map((value,index) => value-(target[index]??0));
 const jump=values => values.slice(1).reduce((max,value,index) => Math.max(max,Math.abs(value-values[index])),0);
-function repeated(bytes) {
-  const scales=[57,57,57,57,77,102,128,153],result=[];
-  let value=0,step=127;
-  const apply=code => {
-    value=Math.max(-32768,Math.min(32767,value+Math.floor((2*(code&7)+1)*step/8)*(code&8?-1:1)));
-    step=Math.max(127,Math.min(24576,Math.floor(step*scales[code&7]/64)));
-  };
-  apply(bytes.at(-1)&15);
-  for(let index=0;index<bytes.length*2;index++) {
-    if(index===bytes.length*2-1){value=0;step=127;}
-    apply(bytes[index>>1]>>(index&1?0:4)&15);result.push(value/32768);
-  }
-  return result;
-}
 function compare(pcm,rate=pcm.sampleRate) {
   return {baseline:encodeAdpcmB(pcm,rate),improved:encodeFm2608Adpcm(pcm,rate)};
 }
@@ -36,10 +23,8 @@ for(const shape of ['saw','square','sine','triangle'])test(`bounded lookahead im
   const before=error(baseline.bytes,target),after=error(improved.bytes,target);
   assert(rms(after)<rms(before),'fresh decoded RMS error decreases');
   assert(Math.max(...after.map(Math.abs))<=Math.max(...before.map(Math.abs))+.000031,'peak error does not increase');
-  const repeatError=bytes => repeated(bytes).map((value,index) => value-target[index]);
-  assert(rms(repeatError(improved.bytes))<rms(repeatError(baseline.bytes)),'the real Repeat reset is considered separately');
-  for(const decode of [decodeAdpcm,repeated]) {
-    const beforeValues=decode(baseline.bytes),afterValues=decode(improved.bytes);
+  {
+    const beforeValues=decodePlayedCycle(baseline.bytes),afterValues=decodePlayedCycle(improved.bytes);
     assert(Math.max(...afterValues)<=Math.max(...beforeValues),'positive overshoot cannot hide beneath the initial-error bound');
     assert(Math.min(...afterValues)>=Math.min(...beforeValues),'negative overshoot does not grow');
     assert(jump(afterValues)<=jump(beforeValues),'lower RMS does not buy larger decoded discontinuities');
@@ -87,8 +72,7 @@ test('long WAV bounded search retains source, metadata and fresh/Repeat quality 
   assert.equal(improved.frames,32768);
   assert.equal(improved.sampleRate,44100);
   assert(rms(error(improved.bytes,target))<=rms(error(baseline.bytes,target))+1/32768);
-  const repeatError=bytes => repeated(bytes).map((value,index) => value-target[index]);
-  assert(rms(repeatError(improved.bytes))<=rms(repeatError(baseline.bytes))+1/32768);
+
 });
 
 test('silent PCM and malformed or oversized input retain shared codec handling',() => {

@@ -314,7 +314,7 @@ export async function createFm2608Audio({volume = .7,onError = () => {},
     // Keep the verified generated-Sine cycle encoding. Other generated waves,
     // drawings and imported audio share the same bounded lookahead encoder.
     const encoded = (generatedShape === 'sine' && encodeGeneratedSine(pcm,actualRate))
-      || encodeFm2608Adpcm(pcm,actualRate,MAX_ADPCM_BYTES);
+      || encodeFm2608Adpcm(pcm,actualRate,MAX_ADPCM_BYTES,{repeat:preset.adpcm.repeat});
     await queue;
     if (token !== sampleEpoch) throw cancelled();
     const next = readPreset(preset);

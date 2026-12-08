@@ -109,14 +109,14 @@ test('generated Sine retains its cycle encoding while imports and drawings share
     const generated = await audio.setWave(samples,{rootNote:60,generatedShape:'sine'});
     assert.deepEqual(decodeBase64(generated.adpcm.data),encodeGeneratedSine(source,generated.adpcm.sampleRate).bytes);
     const drawn = await audio.setWave(samples,{rootNote:60});
-    assert.deepEqual(decodeBase64(drawn.adpcm.data),encodeFm2608Adpcm(source,drawn.adpcm.sampleRate).bytes);
+    assert.deepEqual(decodeBase64(drawn.adpcm.data),encodeFm2608Adpcm(source,drawn.adpcm.sampleRate,undefined,{repeat:drawn.adpcm.repeat}).bytes);
     const imported = await audio.loadAudio(source,{rootNote:60,sampleRate:source.sampleRate});
     assert.equal(imported.adpcm.data,drawn.adpcm.data);
     for (const key of ['rootNote','sampleRate','start','end','volume','left','right','repeat'])
       assert.equal(generated.adpcm[key],drawn.adpcm[key],key + ' is not compensated');
     const high = await audio.setWave(samples,{rootNote:72,generatedShape:'sine'});
     const highSource = {channels:[samples],sampleRate:noteToHz(72) * 128};
-    assert.deepEqual(decodeBase64(high.adpcm.data),encodeFm2608Adpcm(highSource,high.adpcm.sampleRate).bytes);
+    assert.deepEqual(decodeBase64(high.adpcm.data),encodeFm2608Adpcm(highSource,high.adpcm.sampleRate,undefined,{repeat:high.adpcm.repeat}).bytes);
   } finally {await audio.dispose();}
 });
 

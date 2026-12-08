@@ -25,27 +25,22 @@ function targetsFor({channels,sampleRate},encoded) {
   return targets;
 }
 
+// ymfm 3057ed7 discards the three pending nibbles preceding the last
+// nibble at End. The predictor restarts at zero on the following cycle.
 function metrics(bytes,targets) {
-  const tail=bytes.at(-1)&15;
-  let predictor=0,step=127,repeatPredictor=delta(127,tail),repeatStep=nextStep(127,tail);
-  let fresh=0,repeat=0,max=0,repeatMax=0,minValue=32767,maxValue=-32768,repeatMinValue=32767,repeatMaxValue=-32768,maxJump=0,repeatMaxJump=0;
-  let previous=0,repeatPrevious=repeatPredictor;
+  let predictor=0,step=127,previous=0,first=0;
+  let error=0,max=0,minValue=32767,maxValue=-32768,maxJump=0;
   for(let index=0;index<targets.length;index++) {
     const code=codeAt(bytes,index);
     predictor=clampPredictor(predictor+delta(step,code));step=nextStep(step,code);
-    const error=predictor-targets[index];fresh+=error*error;max=Math.max(max,Math.abs(error));
+    error+=(predictor-targets[index])**2;
+    max=Math.max(max,Math.abs(predictor-targets[index]));
     minValue=Math.min(minValue,predictor);maxValue=Math.max(maxValue,predictor);
-    maxJump=Math.max(maxJump,Math.abs(predictor-previous));previous=predictor;
-    // ymfm Repeat resets before decoding the final nibble. Its resulting
-    // predictor/step also seeds the following cycle, unlike a fresh preview.
-    if(index===targets.length-1){repeatPredictor=0;repeatStep=127;}
-    repeatPredictor=clampPredictor(repeatPredictor+delta(repeatStep,code));repeatStep=nextStep(repeatStep,code);
-    repeat+=(repeatPredictor-targets[index])**2;
-    repeatMax=Math.max(repeatMax,Math.abs(repeatPredictor-targets[index]));
-    repeatMinValue=Math.min(repeatMinValue,repeatPredictor);repeatMaxValue=Math.max(repeatMaxValue,repeatPredictor);
-    repeatMaxJump=Math.max(repeatMaxJump,Math.abs(repeatPredictor-repeatPrevious));repeatPrevious=repeatPredictor;
+    maxJump=Math.max(maxJump,Math.abs(predictor-previous));
+    if(!index)first=predictor;
+    previous=predictor;
   }
-  return {fresh,repeat,max,repeatMax,minValue,maxValue,repeatMinValue,repeatMaxValue,maxJump,repeatMaxJump};
+  return {error,max,minValue,maxValue,maxJump,seam:Math.abs(predictor-first)};
 }
 
 // Keep long WAV work bounded: inspect the whole ordinary encoding, then search
@@ -125,7 +120,7 @@ function search(targets,offset,predictor,step,width,diverse,w,bounds) {
 }
 
 function candidate(targets,regions,diverse,bounds) {
-  const bytes=new Uint8Array(targets.length/2),w=workspace();
+  const bytes=new Uint8Array(Math.ceil(targets.length/2)),w=workspace();
   let predictor=0,step=127;
   for(let offset=0;offset<targets.length;offset+=BLOCK) {
     const path=!regions||regions.has(offset/BLOCK)?search(targets,offset,predictor,step,diverse?16:8,diverse,w,bounds):null;
@@ -146,28 +141,47 @@ function candidate(targets,regions,diverse,bounds) {
   return bytes;
 }
 
-/** App-only bounded lookahead for software PCM/WAV -> OPNA ADPCM-B.
- * PCM targets, timing, Float32 downmix, interpolation and32-byte padding remain
- * unchanged. Fresh/Repeat error, decoded extrema and discontinuities may not
- * worsen; otherwise the shared greedy encoding is returned. No core/imported-ADPCM
- * state is changed, and this cannot remove the initial step127 hardware limit.
- */
-export function encodeFm2608Adpcm(pcm,outputRate,maxBytes=0x200000) {
-  const baseline=encodeAdpcmB(pcm,outputRate,maxBytes),targets=targetsFor(pcm,baseline);
-  const reference=metrics(baseline.bytes,targets),regions=searchRegions(baseline.bytes,targets);
-  let best=baseline.bytes,bestScore=2;
-  for(const diverse of regions?[true]:[false,true]) {
-    const bytes=candidate(targets,regions,diverse,reference),originalTail=bytes.at(-1)&15;
-    for(const tail of regions?[originalTail]:Array.from({length:16},(_,index) => index)) {
-      bytes[bytes.length-1]=(bytes.at(-1)&240)|tail;
-      const measured=metrics(bytes,targets);
-      if(measured.fresh>reference.fresh||measured.repeat>reference.repeat||measured.max>reference.max||
-          measured.repeatMax>reference.repeatMax||measured.minValue<reference.minValue||measured.maxValue>reference.maxValue||
-          measured.repeatMinValue<reference.repeatMinValue||measured.repeatMaxValue>reference.repeatMaxValue||
-          measured.maxJump>reference.maxJump||measured.repeatMaxJump>reference.repeatMaxJump)continue;
-      const score=measured.fresh/Math.max(1,reference.fresh)+measured.repeat/Math.max(1,reference.repeat);
-      if(score<bestScore){bestScore=score;best=bytes.slice();}
-    }
+function cycleTargets(stored,frames,phase) {
+  return Int32Array.from({length:frames},(_,index)=>{
+    const position=(phase+index*stored.length/frames)%stored.length;
+    const left=Math.floor(position),fraction=position-left;
+    return Math.round(stored[left]*(1-fraction)+stored[(left+1)%stored.length]*fraction);
+  });
+}
+
+/** Bounded lookahead for PCM imports and software waves. Score only the
+ * nibbles clocked by the OPNA core, preserving rate and address metadata. */
+export function encodeFm2608Adpcm(pcm,outputRate,maxBytes=0x200000,{repeat=false}={}) {
+  const baseline=encodeAdpcmB(pcm,outputRate,maxBytes);
+  const stored=targetsFor(pcm,baseline), frames=stored.length-3;
+  const fullCycle=repeat && baseline.frames===stored.length && stored.length<=SHORT_SAMPLE;
+  // For a short periodic tone with a full-height edge at the wrap, put
+  // the reset inside the cycle. Favor a low-amplitude point away from edges.
+  let phase=0;
+  if(fullCycle && stored.length<=128 && Math.abs(stored[0]-stored.at(-1))>32768) {
+    phase=Math.floor(stored.length*.75);
+    for(let i=Math.floor(stored.length*.25);i<stored.length*.75;i++)
+      if(Math.abs(stored[i])<Math.abs(stored[phase]))phase=i;
   }
-  return {...baseline,bytes:best};
+  const baselineTargets=fullCycle?cycleTargets(stored,frames,0):stored.subarray(0,frames);
+  const targets=phase?cycleTargets(stored,frames,phase):baselineTargets;
+  // Align the stored stream with ymfm's End prefetch before scoring it.
+  const original=baseline.bytes.slice(0,Math.ceil(frames/2));
+  original[original.length-1]=(baseline.bytes.at(-1)&15)<<4;
+  const reference=metrics(original,baselineTargets);
+  const regions=searchRegions(original,targets);
+  let best=original,bestError=reference.error;
+  for(const diverse of regions?[true]:[false,true]) {
+    const bytes=candidate(targets,regions,diverse,reference);
+    const measured=metrics(bytes,targets);
+    if(measured.error>=bestError || measured.max>reference.max ||
+        measured.minValue<reference.minValue || measured.maxValue>reference.maxValue ||
+        measured.maxJump>reference.maxJump || (repeat && measured.seam>reference.seam))continue;
+    bestError=measured.error;best=bytes;
+  }
+  if(best===original)return baseline;
+  const bytes=baseline.bytes.slice();
+  bytes.set(best.subarray(0,-1));
+  bytes[bytes.length-1]=(bytes.at(-1)&240)|(best.at(-1)>>4);
+  return {...baseline,bytes};
 }

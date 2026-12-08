@@ -101,25 +101,22 @@ export function encodeGeneratedSine({channels,sampleRate},outputRate) {
   if (!sine.every((value,index) => value === Math.fround(channels[0][index]))) return null;
   const bytes = new Uint8Array(64), scales = [57,57,57,57,77,102,128,153];
   let predictor = 0, step = 127;
-  for (let index = 0; index < 128; index++) {
-    const position = Math.min(index * sampleRate / outputRate,127);
+  for (let index = 0; index < 125; index++) {
+    const position = Math.min(index * 128 / 125 * sampleRate / outputRate,127);
     const first = Math.floor(position), fraction = position - first;
     const value = sine[first] * (1 - fraction) + sine[Math.min(first + 1,127)] * fraction;
     const target = Math.round(value * (value < 0 ? 32768 : 32767));
     // Greedy encoding at zero chooses code0 and cannot follow the first rise.
-    // Code6 grows step127 to254 with a small206/32768 initial offset. A bounded
-    // first-code/Repeat-tail comparison gave the smallest maximum cycle error.
-    // Repeat resets the decoder before decoding its final nibble. End with
-    // code3: the largest rising code that leaves that reset step at127. A
-    // freshly decoded preview alone would prefer code4 and distort Repeat.
-    const forced = index === 0 ? 6 : index === 127 ? 3 : null;
+    // Starting with code 7 lets the predictor follow the rising second frame.
+    const forced = index === 0 ? 7 : null;
     let best = 0, bestValue = 0, error = Infinity;
     for (let code = forced ?? 0; code <= (forced ?? 15); code++) {
       const delta = Math.floor((2 * (code & 7) + 1) * step / 8) * (code & 8 ? -1 : 1);
       const decoded = Math.max(-32768,Math.min(32767,predictor + delta));
       if (Math.abs(decoded - target) < error) { best = code; bestValue = decoded; error = Math.abs(decoded - target); }
     }
-    bytes[index >> 1] |= best << (index & 1 ? 0 : 4);
+    const slot = index === 124 ? 127 : index; // End drains three prefetched nibbles.
+    bytes[slot >> 1] |= best << (slot & 1 ? 0 : 4);
     predictor = bestValue;
     step = Math.max(127,Math.min(24576,Math.floor(step * scales[best & 7] / 64)));
   }

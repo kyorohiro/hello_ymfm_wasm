@@ -38,11 +38,15 @@ considers both the fresh decoder and Repeat reset. It reduces the initial
 flat section without changing the PCM target, tuning, length or gain. The
 canvas still shows decoded ADPCM, so its 4-bit quantization remains visible.
 Other generated waves, drawings and newly loaded audio use a bounded lookahead
-ADPCM encoder. It checks possible future codes rather than choosing solely by
-the next decoded sample. Candidate output is checked against the ordinary
-encoder for fresh and Repeat decoding. Source PCM timing, amplitude and length
-are retained; existing preset bytes are not rewritten. To regenerate a saved
-wave, press its **Software wave** button or reload the original audio.
+ADPCM encoder. It scores the samples played by ymfm at End. In a 64-byte
+cycle, the core plays nibbles 0–123 and then nibble 127. A native regression
+test changes nibbles 124–126 independently of nibble 127 and compares the
+rendered output. Short, block-aligned loops fit their cycle to the audible
+frames. For loops of up to 128 source frames with a large edge at the wrap,
+the encoder can rotate the cycle to reduce the transient at predictor reset.
+One-shot imports keep their original onset. The sample rate, programmed byte
+range and existing preset data are preserved. To regenerate a saved wave,
+press its **Software wave** button or reload the original audio.
 
 ADPCM is lossy: a fresh decoder starts at zero with a small prediction step,
 so a Saw beginning at −0.6 cannot reach that level immediately. Abrupt waveform

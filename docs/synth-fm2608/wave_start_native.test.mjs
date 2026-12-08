@@ -88,3 +88,22 @@ test(`actual OPNA ${rate}Hz generated Sine keeps repeat fidelity at root${root}`
   assert(after.fit.error<before.fit.error*.55,'native output is closer to the intended Sine, not only a prettier preview');
   assert(maxStep(after.output)<maxStep(before.output)*1.08,'Repeat discontinuities do not grow materially');
 });
+
+test('OPNA End skips three prefetched nibbles and plays the final low nibble',async()=>{
+  async function output(penultimate,last) {
+    const f=await createFm2608GuardAudio(48000);
+    try {
+      const preset=f.audio.getPreset(),bytes=decodeBase64(preset.adpcm.data);
+      bytes[62]=penultimate;
+      bytes[63]=last;
+      preset.adpcm.data=encodeBase64(bytes);
+      await f.audio.applyPreset(preset);
+      await f.audio.noteOn('adpcm',0,60);
+      return f.render(2048).left;
+    } finally {await f.dispose();}
+  }
+  const reference=await output(0,0);
+  assert(rms(reference)>.05);
+  assert.deepEqual(await output(0xff,0xf0),reference);
+  assert.notDeepEqual(await output(0,0xf),reference);
+});
