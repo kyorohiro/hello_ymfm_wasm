@@ -99,9 +99,11 @@
       <div id="fmPanel" role="tabpanel" aria-labelledby="fmTab">
         <div class="panel-heading fm-heading">
           <h2>FM channels</h2>
+          <label><input id="showFmOverview" type="checkbox">Show all FM channels</label>
         </div>
         <div id="fmChannels" class="inline-controls" role="group" aria-label="FM channel"></div>
         <output id="fmChannelState" aria-live="off"></output>
+        <div id="fmOverview" hidden></div>
         <details id="fmEnvelope" class="fm-envelope" open>
           <summary>Envelope</summary>
           <div class="inline-controls envelope-toolbar" role="group" aria-label="Operator envelope selection">

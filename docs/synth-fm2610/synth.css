@@ -348,3 +348,17 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--accent); }
   .fm-keyboard-wheels label { width: 29px; }
   .fm-keyboard-wheels output { font-size: .59rem; }
 }
+
+#fmOverview { container-type:inline-size; margin-bottom:.6rem; }
+#fmOverview .overview-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:.3rem; }
+@container (min-width:46rem) {
+  #fmOverview .overview-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+#fmOverview .overview-card { min-width:0; padding:.35rem; border:1px solid var(--border); border-radius:.35rem; }
+#fmOverview header, #fmOverview .overview-detail { display:flex; align-items:center; flex-wrap:wrap; gap:.15rem .4rem; }
+#fmOverview header, #fmOverview .overview-routing { font-size:.76rem; }
+#fmOverview canvas { flex:1 1 4rem; width:4rem; height:3.5rem; background:#162024; }
+#fmOverview table { width:auto; border-collapse:collapse; font-size:.68rem; }
+#fmOverview :is(td,th) { padding:0 .12rem; text-align:right; }
+#fmOverview td:first-child { background:#162024; }
+#fmOverview td.operator-key-on { --op-ink:#162024; background:var(--op-color); text-decoration:underline; }

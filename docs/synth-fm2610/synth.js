@@ -5,6 +5,7 @@ import {
   buildKeyboard, createFretboardLayout, createFretboardState, renderFretboardControls,
   setFretPosition, setInstrument, setStringWindowIndex,
 } from '../synth/synth_keyboard.js';
+import { createChannelOverview } from '../synth/synth_channel_overview.js';
 import { createOperatorEnvelopeView } from '../synth/synth_operator_envelope.js';
 import { createSynthOutputVisualizer } from '../synth/synth_output_visualizer.js';
 import { modulationSettings } from '../synth/synth_modulation.js';
@@ -81,7 +82,15 @@ let pitchBendSemitones = 0, modulationWheelValue = 0;
 let scopeMode = 'waveform', scopeFrame = null;
 let songState = {playback: 'stopped'}, fmView = null, fmPlayback = null, fmEditorReference = null;
 let channelProfile = '';
+let pausedFmOverview = null;
 const adoptedFmSnapshots = new WeakSet();
+const overview = byId('fmOverview');
+const drawOverview = createChannelOverview(overview, algorithmDescriptions);
+const overviewToggle = byId('showFmOverview');
+overviewToggle.onchange = () => {
+  overview.hidden = !overviewToggle.checked;
+  updateFmOverview();
+};
 const envelope = createOperatorEnvelopeView({
   root: envelopeRoot,
   getOperators: () => [null, ...(fmView?.voice.preset ?? selectedFmPreset()).operators],
@@ -191,6 +200,7 @@ function setPitchBend(value) {
   if (chip && !fmPlayback) {
     // Released channels retain their base pitch until the next note so their tails also return to center.
     for (const [channel, anchor] of fmPitchAnchors) writeFmPitch(chip.fm, channel, anchor);
+    updateFmOverview();
   }
 }
 
@@ -423,6 +433,7 @@ function adoptFmSnapshot({kind, snapshot, frozen}) {
     const recent = autoLiveVoice(kind, available);
     fmSelection = recent && (recent.gate || recent.lastKeyMask || recent.codeKeyOnOrder) ? recent.physicalChannel : null;
   }
+  pausedFmOverview = kind === 'vgm' && songState.playback === 'paused' ? snapshot : null;
   fmEditorReference = {kind, channel3Notice};
   if (chip) applyFmSettings(chip.fm);
   files.detachFmPatch();
@@ -454,7 +465,28 @@ function refreshFmView(force = false, reference = currentPlaybackReference()) {
   }
 }
 
+function updateFmOverview() {
+  if (overview.closest('[hidden]')) return;
+  const recorded = fmView?.snapshot ?? (songState.playback === 'paused' ? pausedFmOverview : null);
+  const observed = recorded ?? chip?.getFmSnapshot();
+  const slots = physicalSlots[observed?.variant ?? variant];
+  const voices = [];
+  for (const [i, physical] of slots.entries()) {
+    const voice = observed?.channels[i];
+    const preset = voice?.preset ?? channels[physical];
+    voices[physical] = {
+      gate: Boolean(voice?.gate), writtenKeyMask: voice?.keyMask ?? 0,
+      block: voice?.block ?? '—', fnum: voice?.fnum ?? '—',
+      operatorPitches: voice ? (voice.specialMode ? voice.specialFrequencies : null)
+        : (isFm2610Channel3Special(preset) ? preset.specialFrequencies : null),
+      preset: {...preset, operators: [null, ...preset.operators]},
+    };
+  }
+  drawOverview('ym2612', {physicalChannels: slots, channels: voices, csmEnabled: Boolean(observed?.modeRegister & 128)});
+}
+
 function renderFm() {
+  updateFmOverview();
   const voice = fmView?.voice;
   const preset = voice?.preset ?? selectedFmPreset();
   const routing = byId('fmAlgorithm');
@@ -591,6 +623,7 @@ function editPreset(update, write, {track = true, allowLive = true} = {}) {
     return;
   }
   for (const channel of fmTargets()) {
+    pausedFmOverview = null;
     const preset = presetFor(channel);
     update(preset);
     if (chip) write(chip.fm, channel, preset);
@@ -756,6 +789,7 @@ function stopVoice(section, voice) {
 }
 
 function renderKeys() {
+  updateFmOverview();
   keyboardWheels.hidden = source !== 'fm';
   pitchWheel.disabled = modWheel.disabled = Boolean(fmPlayback);
   const voices = Object.values(voicePools).flatMap(pool => pool.voices());
@@ -856,6 +890,7 @@ async function playKey(owner, entry) {
       const ready = await sound();
       if (!pool.isCurrent(voice)) return;
       if (section === 'fm') {
+        pausedFmOverview = null;
         const preset = presetFor(voice.channel);
         setFmVoicePitch(ready.fm, voice.channel, entry.midi);
         writeKeyMask(ready.fm, voice.channel, preset.keyMask);

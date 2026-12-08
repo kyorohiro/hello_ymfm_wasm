@@ -189,6 +189,7 @@ export function observeFm2610Writes(transport, variant, clock, context, rawFm) {
   }
 
   return {
+    getFmSnapshot,
     beginCodeObservation,
     applyManualFmWrites(writes) {
       transport.writeBatch(writes);
@@ -291,6 +292,7 @@ export function createFm2610Audio() {
         fm: synth.fm, ssg, adpcmA, adpcmB, context, analyser,
         setCodeEffect: codeRoute.setEffect,
         connectSongOutput: node => node.connect(songOutput),
+        getFmSnapshot: observation.getFmSnapshot,
         applyManualFmWrites: observation.applyManualFmWrites,
         withCodeWrites: observation.withCodeWrites,
         beginCodeObservation() {

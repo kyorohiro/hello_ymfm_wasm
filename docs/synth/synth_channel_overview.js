@@ -161,14 +161,17 @@ function pcmDetail(container,index){
 }
 
 export function createChannelOverview(root, fmRoutes){
-  let currentChip,rows,details;
+  let currentChip,currentLayout,rows,details;
   return function render(chip,snapshot,outputRows){
-    if(currentChip!==chip){
+    const slots = snapshot?.physicalChannels;
+    const layout = slots?.join(',');
+    if(currentChip!==chip || currentLayout!==layout){
       details=[];
       if(chip==='ym2612'||chip==='pcm'){
         const grid=document.createElement('div');
         grid.className='overview-grid';
-        rows=Array.from({length:counts[chip]},(_,index)=>{
+        rows=Array.from({length:slots?.length ?? counts[chip]},(_,row)=>{
+          const index = slots?.[row] ?? row;
           const card=document.createElement('section'),header=document.createElement('header'),body=document.createElement('div');
           card.className='overview-card';body.className='overview-detail';
           card.setAttribute('aria-label',`CH${index+1}`);
@@ -197,10 +200,11 @@ export function createChannelOverview(root, fmRoutes){
         root.replaceChildren(table);
       }
       currentChip=chip;
+      currentLayout=layout;
     }
     rows.forEach((cells,i)=>{
       details[i]?.(snapshot);
-      const values=outputRows?.[i]??channelRow(chip,i,snapshot);
+      const values=outputRows?.[i]??channelRow(chip,slots?.[i] ?? i,snapshot);
       cells.forEach((cell,col)=>{
         const value=String(values[col]??'—');
         if(cell.textContent!==value)cell.textContent=value;
