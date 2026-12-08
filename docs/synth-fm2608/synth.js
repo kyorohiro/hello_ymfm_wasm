@@ -5,6 +5,8 @@ import {setupFm2608CodeHost} from './code_host.js?v=opna-workspace-1';
 import {setupSynthExpandedTabs} from '../synth/synth_expanded_tabs.js?v=huc-code-workspace-1';
 import {setupFm2608SongControls} from './song_controls.js?v=fm2608-source-mixer-1';
 import {createParamControl, buildHeader, buildOperatorControls} from '../synth/synth_controls.js';
+import {mountSsgOverview} from '../synth/synth_ssg_overview.js';
+import {readSsgRegisters} from '../synth/synth_ssg_registers.js';
 import {createChannelOverview} from '../synth/synth_channel_overview.js';
 import {createOperatorEnvelopeView} from '../synth/synth_operator_envelope.js';
 import {createSynthOutputVisualizer} from '../synth/synth_output_visualizer.js';
@@ -554,6 +556,13 @@ function syncOverviewVisibility() {
 }
 overviewToggle.addEventListener('change', syncOverviewVisibility);
 
+const updateSsgOverview = mountSsgOverview(byId('ssgOverview'), () => {
+  const song = songs?.snapshot();
+  if (song) return song.ssg;
+  if (chip()) return readSsgRegisters(audio.getRegisterState()[0]);
+  return settings.ssg;
+});
+
 const envelopeView = createOperatorEnvelopeView({
   root:byId('fmEnvelope'),
   getOperators:() => Object.fromEntries(displayedFm().operators.map((value,index) => [index + 1,value])),
@@ -562,6 +571,7 @@ const envelopeView = createOperatorEnvelopeView({
 });
 
 function updateControls() {
+  updateSsgOverview();
   const fm = displayedFm();
   const routing = 'ALGO ' + fm.algorithm + ' ' + algorithmDescriptions[fm.algorithm] +
     (fm.feedback ? ' · OP1 feedback ' + fm.feedback : ' · FB off');
@@ -1151,7 +1161,7 @@ function drawOutput() {
     if (live()) {
       updateControls();
       if (songs?.isViewing() && section === 'adpcm') renderSample();
-    }
+    } else updateSsgOverview();
   }
 }
 

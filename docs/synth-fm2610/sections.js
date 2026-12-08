@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {mountSsgOverview} from '../synth/synth_ssg_overview.js';
 import {encodeAdpcmA} from '../js/adpcm_a_sample.js';
 import {readSamplePCM} from '../js/adpcm_b_sample.js';
 import {createOfflineAudioDecoder} from '../js/audio_decode.js';
@@ -312,16 +313,19 @@ export function setupFm2610Sections({
   const ssgNoisePeriod = slider('Noise period (shared)', 0, 31, 1, noisePeriod, value => {
     noisePeriod = value;
     if (hasSsgGate()) ssgChip.write(6, noisePeriod);
+    updateSsgOverview();
     onInstrumentEdited('ssg');
   });
   const ssgEnvelopePeriod = slider('Envelope period (shared)', 0, 65535, 1, envelopePeriod, value => {
     envelopePeriod = value;
     if (hasSsgEnvelope()) ssgChip.setEnvelope({period: envelopePeriod});
+    updateSsgOverview();
     onInstrumentEdited('ssg');
   });
   const ssgEnvelopeShape = slider('Envelope shape (shared)', 0, 15, 1, envelopeShape, value => {
     envelopeShape = value;
     if (hasSsgEnvelope()) ssgChip.setEnvelope({shape: envelopeShape});
+    updateSsgOverview();
     onInstrumentEdited('ssg');
   });
   const ssgSave = saveSsgPreset ? button('Save preset…', () => saveSsgPreset(getSsgPreset())) : null;
@@ -334,8 +338,13 @@ export function setupFm2610Sections({
       .map(control => control.label.querySelector('input')),
   ];
 
+  const overview = element('div', '', 'ssg-overview');
+  const updateSsgOverview = mountSsgOverview(overview, () => isFollowingSsg() ? songSnapshot.ssg :
+    {channels: voices, noisePeriod, envelopePeriod, envelopeShape});
+
   function showSSGChannel(channel) {
     ssgEditChannel = channel;
+    updateSsgOverview();
     const state = isFollowingSsg() ? songSnapshot.ssg : null;
     const channels = state?.channels ?? voices;
     const voice = channels[channel ?? 0];
@@ -406,7 +415,7 @@ export function setupFm2610Sections({
   ssgShared.append(ssgNoisePeriod.label, ssgEnvelopePeriod.label, ssgEnvelopeShape.label);
   if (ssgSave) ssgShared.append(ssgSave);
   ssgPanel.append(title('SSG · 3 voices', 'AUTO rotates notes across three channels and applies each edit to all three. Noise and envelope settings are shared.'),
-    ssgControls, ssgShared, ssgStatus);
+    overview, ssgControls, ssgShared, ssgStatus);
   showSSGChannel(ssgEditChannel);
 
   let aState;
