@@ -52,9 +52,33 @@ function fmDetail(container,index){
     op.textContent='OP'+(i+1);op.style.color=color;
     return operatorFields.map(()=>tr.insertCell());
   });
+  let pitchColumns;
+  function updatePitchColumns(pitches) {
+    if (!pitches && !pitchColumns) return;
+    if (!pitchColumns) {
+      const headings = ['BLOCK','F-NUM'].map(title => {
+        const th = document.createElement('th');
+        th.textContent = title;
+        head.append(th);
+        return th;
+      });
+      const cells = Array.from(body.rows, row => [row.insertCell(),row.insertCell()]);
+      pitchColumns = {headings,cells};
+    }
+    for (const heading of pitchColumns.headings) heading.hidden = !pitches;
+    pitchColumns.cells.forEach(([block,fnum],i) => {
+      block.hidden = fnum.hidden = !pitches;
+      if (pitches) {
+        if (block.textContent !== String(pitches[i].block)) block.textContent = pitches[i].block;
+        if (fnum.textContent !== String(pitches[i].fnum)) fnum.textContent = pitches[i].fnum;
+      }
+    });
+  }
   let previousOps;
   return snapshot=>{
-    const ops=snapshot?.channels[index]?.preset.operators;
+    const voice=snapshot?.channels[index];
+    if (index === 2) updatePitchColumns(voice?.operatorPitches);
+    const ops=voice?.preset.operators;
     if(ops&&ops===previousOps)return;
     previousOps=ops;
     let redraw=false;

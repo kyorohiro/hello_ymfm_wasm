@@ -18,6 +18,10 @@ const routes = [
 const carrierMasks = [8, 8, 8, 8, 10, 14, 14, 15];
 const parameters = ['dt', 'multi', 'tl', 'rs', 'ar', 'am', 'd1r', 'd2r', 'sl', 'rr', 'ssg'];
 
+function operatorPitch(channel, index) {
+  return index < 3 && (channel.specialMode || channel.csm) ? channel.specialFrequencies[index+1] : channel;
+}
+
 export function mountFm2612VoiceView(root, openInstrument) {
   const selector = root.querySelector('[data-fm-channels]');
   const routing = root.querySelector('[data-fm-routing]');
@@ -45,6 +49,7 @@ export function mountFm2612VoiceView(root, openInstrument) {
   const overviewLabel = root.querySelector('[data-fm-overview-toggle]');
   const toggle = overviewLabel.querySelector('input');
   const renderOverview = createChannelOverview(overview);
+  let dacFigure;
   function updateOverview() {
     overviewLabel.hidden = chip !== 'ym2612' && chip !== 'ym3438';
     overview.hidden = overviewLabel.hidden || !toggle.checked;
@@ -52,8 +57,9 @@ export function mountFm2612VoiceView(root, openInstrument) {
     renderOverview('ym2612', {
       csmEnabled: channels[2]?.csm,
       dacEnabled: channels[5]?.dacEnabled,
-      channels: channels.map(ch => ({
+      channels: channels.map((ch,i) => ({
         gate: ch.keyOn, block: ch.block, fnum: ch.fnum,
+        operatorPitches: i === 2 && (ch.specialMode || ch.csm) ? [0,1,2,3].map(op => operatorPitch(ch, op)) : null,
         preset: {
           algorithm: ch.algorithm, feedback: ch.feedback,
           pan: {left: ch.panLeft, right: ch.panRight},
@@ -62,6 +68,13 @@ export function mountFm2612VoiceView(root, openInstrument) {
         },
       })),
     });
+    if (!dacFigure && chip === 'ym2612') {
+      dacFigure = document.createElement('figure');
+      dacFigure.className = 'overview-dac';
+      dacFigure.hidden = true;
+      dacFigure.innerHTML = '<figcaption>DAC · last 100 ms</figcaption><canvas width="384" height="64" aria-label="CH6 DAC waveform overview"></canvas>';
+      overview.querySelector('[aria-label="CH6"]').append(dacFigure);
+    }
   }
   toggle.onchange = updateOverview;
   let previousChannel;
@@ -137,7 +150,7 @@ export function mountFm2612VoiceView(root, openInstrument) {
     const carriers = carrierMasks[channel.algorithm];
     for (const [i, cells] of rows.entries()) {
       const op = channel.operators[i+1];
-      const pitch = i < 3 && (channel.specialMode || channel.csm) ? channel.specialFrequencies[i+1] : channel;
+      const pitch = operatorPitch(channel, i);
       const opValues = [...parameters.map(key => op[key]), channel.keyMask & (1 << i) ? 'On' : 'Off',
         carriers & (1 << i) ? 'Carrier' : 'Modulator', pitch.block, pitch.fnum];
       cells.forEach((cell,j) => {

@@ -5497,8 +5497,7 @@ function configureChipMonitorTabs(vgm) {
   }
   if (['ym2612','ym2151'].includes(kind) && has('psg')) add('Sega PSG', psg,psgHistory());
   if (kind === 'ym2612' || dualFm.some(fm => fm.part.kind === 'ym2612')) {
-    const panel = voice.querySelector('[data-dac-monitor]');
-    cursorMonitors.push(mountYm2612DacMonitor(panel,currentBuffer,()=>dualFm[inspectedFm]?.part.chipIndex ?? 0));
+    cursorMonitors.push(mountYm2612DacMonitor(voice,currentBuffer,()=>dualFm[inspectedFm]?.part.chipIndex ?? 0));
   }
   if (['ym2608','ym2610'].includes(kind) || dualFm.some(fm => ['ym2608','ym2610'].includes(fm.part.kind))) {
     const chipIndex=()=>dualFm[inspectedFm]?.part.chipIndex ?? 0;

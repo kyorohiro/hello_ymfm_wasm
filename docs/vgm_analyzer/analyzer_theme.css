@@ -500,3 +500,6 @@ table.psg-channels.sample-cards tbody tr::after {
   content: attr(data-wave-summary); flex: 1 0 100%; padding-top: 2rem; font-size: .7rem;
   line-height: 1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
+
+.overview-dac { margin: .2rem 0 0; font-size: .72rem; }
+.overview-dac canvas { display: block; width: 100%; height: 2rem; }

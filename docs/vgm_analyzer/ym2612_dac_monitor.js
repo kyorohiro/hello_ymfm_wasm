@@ -45,22 +45,33 @@ export function createYm2612DacCursor(buffer, chipIndex, plot) {
 }
 
 export function mountYm2612DacMonitor(root,buffer,getChipIndex) {
-  const status = root.querySelector('output'), details = root.querySelector('details'), plot = root.querySelector('canvas');
+  const panel = root.querySelector('[data-dac-monitor]');
+  const overview = root.querySelector('.fm-overview');
+  const status = panel.querySelector('output'), details = panel.querySelector('details'), plot = panel.querySelector('canvas');
   details.open = false;
-  let cursor, index, plotting, drawn;
+  let cursor, index, plotting;
+  const drawn = new Map();
   return {root,render(position,looping) {
+    const figure = overview.hidden ? null : overview.querySelector('.overview-dac');
+    if (panel.hidden && !figure) return;
+    const wantWave = Boolean(figure) || (!panel.hidden && details.open);
     const next = getChipIndex();
-    if (!cursor || index !== next || plotting !== details.open) {
-      index = next; plotting = details.open; drawn = -1;
+    if (!cursor || index !== next || plotting !== wantWave) {
+      index = next; plotting = wantWave; drawn.clear();
       cursor = createYm2612DacCursor(buffer,index,plotting);
     }
     const state = cursor.read(Math.max(0,Math.floor(position)),looping);
     const text = state ? 'CH6 · '+(state.enabled ? 'DAC' : 'FM')+' · DAC byte '+state.value : 'Reading CH6 DAC commands…';
     if (status.textContent !== text) status.textContent = text;
     plot.hidden = !state;
-    if (state && plotting && drawn !== state.end) {
-      drawSampleWindow(plot,state.ring,state.end);
-      drawn = state.end;
+    if (figure) figure.hidden = !state?.enabled;
+    if (!state || !plotting) return;
+    function draw(canvas) {
+      if (drawn.get(canvas) === state.end) return;
+      drawSampleWindow(canvas,state.ring,state.end);
+      drawn.set(canvas,state.end);
     }
+    if (!panel.hidden && details.open) draw(plot);
+    if (figure && !figure.hidden) draw(figure.querySelector('canvas'));
   }};
 }
