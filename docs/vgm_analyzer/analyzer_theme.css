@@ -505,3 +505,5 @@ table.psg-channels.sample-cards tbody tr::after {
 
 .overview-dac { margin: .2rem 0 0; font-size: .72rem; }
 .overview-dac canvas { display: block; width: 100%; height: 2rem; }
+
+.fm-overview .overview-routing { font-size: .76rem; line-height: 1.3; margin: .15rem 0; }

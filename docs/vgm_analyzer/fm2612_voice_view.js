@@ -4,14 +4,14 @@ import {createOperatorEnvelopeView} from '../synth/synth_operator_envelope.js';
 import {createChannelOverview} from '../synth/synth_channel_overview.js';
 
 const routes = [
-  'ALGO 0 OP1 → OP2 → OP3 → OP4 → OUT',
-  'ALGO 1 (OP1 + OP2) → OP3 → OP4 → OUT',
-  'ALGO 2 (OP1 + (OP2 → OP3)) → OP4 → OUT',
-  'ALGO 3 ((OP1 → OP2) + OP3) → OP4 → OUT',
-  'ALGO 4 (OP1 → OP2) + (OP3 → OP4) → OUT',
-  'ALGO 5 (OP1 → OP2) + (OP1 → OP3) + (OP1 → OP4) → OUT',
-  'ALGO 6 (OP1 → OP2) + OP3 + OP4 → OUT',
-  'ALGO 7 OP1 + OP2 + OP3 + OP4 → OUT',
+  'OP1 → OP2 → OP3 → OP4 → OUT',
+  '(OP1 + OP2) → OP3 → OP4 → OUT',
+  '(OP1 + (OP2 → OP3)) → OP4 → OUT',
+  '((OP1 → OP2) + OP3) → OP4 → OUT',
+  '(OP1 → OP2) + (OP3 → OP4) → OUT',
+  '(OP1 → OP2) + (OP1 → OP3) + (OP1 → OP4) → OUT',
+  '(OP1 → OP2) + OP3 + OP4 → OUT',
+  'OP1 + OP2 + OP3 + OP4 → OUT',
 ];
 
 // Bits 0–3 identify the operators mixed directly into the channel output.
@@ -48,7 +48,7 @@ export function mountFm2612VoiceView(root, openInstrument) {
   const overview = root.querySelector('.fm-overview');
   const overviewLabel = root.querySelector('[data-fm-overview-toggle]');
   const toggle = overviewLabel.querySelector('input');
-  const renderOverview = createChannelOverview(overview);
+  const renderOverview = createChannelOverview(overview, routes);
   let dacFigure;
   function updateOverview() {
     overviewLabel.hidden = chip !== 'ym2612' && chip !== 'ym3438';
@@ -124,7 +124,7 @@ export function mountFm2612VoiceView(root, openInstrument) {
       button.classList.toggle('is-key-on', Boolean(ch?.keyOn));
       button.title = ch?.keyOn ? 'Key on' : 'Key off';
     }
-    paint(routing, routes[channel.algorithm], highlight);
+    paint(routing, `ALGO ${channel.algorithm} ${routes[channel.algorithm]}`, highlight);
     paint(feedback, 'Feedback ' + channel.feedback, highlight);
     const stereo = chip !== 'ym2203';
     const dacChannel = ['ym2612','ym3438'].includes(chip) && index === 5;

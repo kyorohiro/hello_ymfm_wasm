@@ -36,7 +36,12 @@ function makeCanvas(cell,width,height,label){
   return canvas;
 }
 
-function fmDetail(container,index){
+function fmDetail(container,index,routes){
+  const routing = routes ? document.createElement('div') : null;
+  if (routing) {
+    routing.className = 'overview-routing';
+    container.before(routing);
+  }
   const canvas=makeCanvas(container,176,82,`CH${index+1} operator envelope guides`);
   const ctx=canvas.getContext('2d');
   const table=document.createElement('table');
@@ -78,6 +83,10 @@ function fmDetail(container,index){
   let previousOps;
   return snapshot=>{
     const voice=snapshot?.channels[index];
+    if (routing) {
+      const formula = routes[voice?.preset.algorithm] ?? '';
+      if (routing.textContent !== formula) routing.textContent = formula;
+    }
     const mask = voice?.writtenKeyMask;
     if (mask !== previousMask) {
       for (let i = 0; i < 4; i++) {
@@ -151,7 +160,7 @@ function pcmDetail(container,index){
   };
 }
 
-export function createChannelOverview(root){
+export function createChannelOverview(root, fmRoutes){
   let currentChip,rows,details;
   return function render(chip,snapshot,outputRows){
     if(currentChip!==chip){
@@ -170,7 +179,7 @@ export function createChannelOverview(root){
             return value;
           });
           card.append(header,body);grid.append(card);
-          details.push(chip==='ym2612'?fmDetail(body,index):pcmDetail(body,index));
+          details.push(chip==='ym2612'?fmDetail(body,index,fmRoutes):pcmDetail(body,index));
           return cells;
         });
         root.replaceChildren(grid);
