@@ -85,8 +85,9 @@
           <button type="button" data-scope="spectrum" aria-pressed="false">Spectrum</button>
         </div>
       </div>
-        <details id="fmEnvelope" class="fm-envelope" open>
-          <summary>Envelope</summary>
+      <div class="fm-monitor-body">
+        <div class="fm-monitor-plot">
+        <section id="fmEnvelope" class="fm-envelope" aria-label="Operator envelope">
           <div class="inline-controls envelope-toolbar" role="group" aria-label="Operator envelope selection">
             <button type="button" class="op-color-1" data-envelope-operator="1" aria-pressed="false">OP1</button>
             <button type="button" class="op-color-2" data-envelope-operator="2" aria-pressed="false">OP2</button>
@@ -101,8 +102,20 @@
             <button type="button" class="envelope-handle" data-envelope-handle="sustain" aria-label="Sustain">S</button>
             <button type="button" class="envelope-handle" data-envelope-handle="release" aria-label="Release">R</button>
           </div>
-        </details>
-      <canvas id="scope" hidden width="900" height="150" role="img" aria-label="Output waveform"></canvas>
+        </section>
+        <canvas id="scope" hidden width="900" height="150" role="img" aria-label="Output waveform"></canvas>
+        </div>
+          <div id="fmMonitorWheels" class="fm-keyboard-wheels" role="group" aria-label="FM monitor performance controls">
+            <label><span>Pitch</span>
+              <input id="monitorPitchBendWheel" type="range" min="-1000" max="1000" step="10" value="0" aria-label="Pitch Bend" aria-orientation="vertical" aria-valuetext="0.00 semitones">
+              <output id="monitorPitchBendValue" for="monitorPitchBendWheel" aria-live="off">0.00</output>
+            </label>
+            <label><span>Mod</span>
+              <input id="monitorModulationWheel" type="range" min="0" max="127" value="0" aria-label="Modulation" aria-orientation="vertical" aria-valuetext="0%">
+              <output id="monitorModulationValue" for="monitorModulationWheel" aria-live="off">0%</output>
+            </label>
+          </div>
+      </div>
     </section>
 
     <section id="synthEditor" class="panel editor" aria-label="Sound sources">

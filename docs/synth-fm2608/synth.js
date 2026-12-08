@@ -404,11 +404,11 @@ function buildControls() {
       editFm('keyMask',enabled ? mask | bit : mask & ~bit);
     },
     onChange:(operator,key,value) => editOperator(operator - 1,{[key]:value})});
-  addControl('lfoControls','lfo.enabled','Enable',1,false,value => {
+  addControl('fmCommonControls','lfo.enabled','LFO',1,false,value => {
     const current = lfoSnapshot();
     editFmSound(next => { next.lfo = {...current,enabled:value}; },raw => raw.setLfo(value,current.frequency)).catch(report);
   },true);
-  addControl('lfoControls','lfo.frequency','Rate · 0–7',7,0,value => {
+  addControl('fmCommonControls','lfo.frequency','LFOF',7,0,value => {
     const current = lfoSnapshot();
     editFmSound(next => { next.lfo = {...current,frequency:value}; },raw => raw.setLfo(current.enabled,value)).catch(report);
   });
@@ -634,7 +634,7 @@ function updateRhythmOverview() {
   if (rhythmOverviewLevel.value !== String(state.volume)) rhythmOverviewLevel.value = String(state.volume);
 }
 const envelopeView = createOperatorEnvelopeView({
-  root:byId('fmEnvelope'),
+  root:byId('fmEnvelope'),isOpen:() => true,
   getOperators:() => Object.fromEntries(displayedFm().operators.map((value,index) => [index + 1,value])),
   getSelectionKey:() => selection.fm,
   getOutputEnvelope:() => ({history:envelope,baseScale:0.25,heldVoicePeak:0,silenceFloor:0.001}),
@@ -683,7 +683,9 @@ function updateControls() {
   }
   const channel3 = channel3Snapshot();
   if (channel3) {
-    byId('channel3Mode').value = channel3.mode;
+    for (const button of byId('channel3Mode').children) button.setAttribute('aria-pressed',String(button.dataset.mode === channel3.mode));
+    byId('channel3Timer').hidden = channel3.mode !== 'csm';
+    byId('channel3Frequencies').hidden = channel3.mode === 'normal';
     setControl('channel3.timerA',channel3.timerA);
     for (const [operator,frequency] of channel3.frequencies.entries()) {
       for (const key of ['block','fnum']) setControl('channel3.' + operator + '.' + key,frequency[key]);
@@ -700,6 +702,7 @@ function updateControls() {
       }
     }
   }
+  byId('channel3Controls').hidden = !channel3 || selection.fm !== 2;
   byId('drawWave').disabled = Boolean(reference);
   byId('songReferenceKeyLabel').hidden = section !== 'adpcm';
   if (section === 'ssg') drawSsgEnvelope();
@@ -1358,8 +1361,9 @@ byId('liveUpdate').addEventListener('change',event => {
   songs?.setLiveEnabled(event.target.checked);
   updateControls();
 });
-byId('channel3Mode').addEventListener('change',event => {
-  const mode = event.target.value;
+byId('channel3Mode').addEventListener('click',event => {
+  const mode = event.target.closest('button')?.dataset.mode;
+  if (!mode || mode === channel3Snapshot().mode) return;
   releaseKeyboard();
   if (mode !== 'normal') selection.fm = 2;
   run(async () => {

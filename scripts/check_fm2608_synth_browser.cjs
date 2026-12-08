@@ -689,21 +689,22 @@ async function checkEngine(name,origin) {
     await quiet();
     await page.keyboard.up('a');
     await page.locator('#fmPreset').selectOption('sine');
-    await page.locator('#channel3Controls summary').first().click();
-    await page.locator('#channel3Mode').selectOption('special');
+    assert(await page.locator('#channel3Controls').isHidden());
+    await page.locator('#channelTabs [data-channel="2"]').click();
+    await page.locator('#channel3Mode [data-mode="special"]').click();
     await page.waitForFunction(() => document.querySelector('#channelTabs [data-channel="2"]').getAttribute('aria-selected') === 'true');
     assert(await page.locator('#channelTabs [data-channel="auto"]').isDisabled());
     await page.keyboard.down('a');
     await audible();
     await page.keyboard.up('a');
     await quiet();
-    await page.locator('#channel3Mode').selectOption('csm');
+    await page.locator('#channel3Mode [data-mode="csm"]').click();
     await page.keyboard.down('a');
     await audible();
     await page.keyboard.up('a');
     await page.locator('#stopAudio').click();
     await quiet();
-    await page.locator('#channel3Mode').selectOption('normal');
+    await page.locator('#channel3Mode [data-mode="normal"]').click();
     await page.waitForFunction(() => !document.querySelector('#channelTabs [data-channel="auto"]').disabled);
     check('operator Gates, special CH3 and Timer A CSM work through the UI');
 

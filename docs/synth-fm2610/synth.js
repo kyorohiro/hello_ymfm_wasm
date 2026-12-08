@@ -34,7 +34,15 @@ const keyboard = byId('keyboard');
 const drumKeyboard = byId('adpcmAKeyboard');
 const keyboardToolbar = byId('keyboardPanel').querySelector('.keyboard-toolbar');
 const keyboardWheels = byId('fmKeyboardWheels');
-const pitchWheel = byId('pitchBendWheel'), modWheel = byId('modulationWheel');
+const pitchWheels = [byId('pitchBendWheel'),byId('monitorPitchBendWheel')];
+const modWheels = [byId('modulationWheel'),byId('monitorModulationWheel')];
+function displayWheel(wheels,value,text,unit = '') {
+  for (const wheel of wheels) {
+    wheel.value = String(value);
+    wheel.labels[0].querySelector('output').value = text;
+    wheel.setAttribute('aria-valuetext',text + unit);
+  }
+}
 const scope = byId('scope');
 const envelopeRoot = byId('fmEnvelope');
 const workspace = byId('workspace');
@@ -92,7 +100,7 @@ const overview = byId('fmOverview');
 const drawOverview = createChannelOverview(overview, algorithmDescriptions);
 const overviewToggle = byId('showFmOverview');
 const envelope = createOperatorEnvelopeView({
-  root: envelopeRoot,
+  root: envelopeRoot, isOpen: () => true,
   getOperators: () => [null, ...(fmView?.voice.preset ?? selectedFmPreset()).operators],
   getSelectionKey: () => (fmView?.snapshot.variant ?? variant) + ':' + (fmView?.voice.physicalChannel ?? fmSelection),
   onEdit(operator, patch) {
@@ -190,11 +198,9 @@ function writeFmPitch(fm, channel, {pitch, special}) {
 }
 
 function setPitchBend(value) {
-  pitchWheel.value = String(value);
   const semitones = value / 500;
   const readout = (semitones > 0 ? '+' : '') + semitones.toFixed(2);
-  byId('pitchBendValue').value = readout;
-  pitchWheel.setAttribute('aria-valuetext', readout + ' semitones');
+  displayWheel(pitchWheels,value,readout,' semitones');
   if (semitones === pitchBendSemitones) return;
   pitchBendSemitones = semitones;
   if (chip && !fmPlayback) {
@@ -815,7 +821,7 @@ function renderKeys() {
   updateChannelActivity();
   updateFmOverview();
   keyboardWheels.hidden = source !== 'fm';
-  pitchWheel.disabled = modWheel.disabled = Boolean(fmPlayback);
+  for (const wheel of [...pitchWheels,...modWheels]) wheel.disabled = Boolean(fmPlayback);
   const voices = Object.values(voicePools).flatMap(pool => pool.voices());
   const down = new Set(voices.map(voice => voice.entry.key));
   for (const button of keyboard.querySelectorAll('.key')) button.setAttribute('aria-pressed', String(down.has(button.dataset.key)));
@@ -1012,11 +1018,9 @@ async function selectVariant(next) {
 }
 
 function setModWheel(value) {
-  if (modWheel.disabled) return;
-  modWheel.value = String(value);
+  if (modWheels[0].disabled) return;
   const readout = Math.round(value * 100 / 127) + '%';
-  byId('modulationValue').value = readout;
-  modWheel.setAttribute('aria-valuetext', readout);
+  displayWheel(modWheels,value,readout);
   if (value === modulationWheelValue) return;
   modulationWheelValue = value;
   if (chip) applyFmModulation(chip.fm, value);
@@ -1024,8 +1028,9 @@ function setModWheel(value) {
 
 function bindKeyboardWheels() {
   const navigationKeys = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End']);
-  for (const [wheel, setValue] of [[pitchWheel, setPitchBend], [modWheel, setModWheel]]) {
-    const spring = wheel === pitchWheel;
+  for (const wheel of [...pitchWheels,...modWheels]) {
+    const spring = pitchWheels.includes(wheel);
+    const setValue = spring ? setPitchBend : setModWheel;
     let pointer = null;
     wheel.addEventListener('input', () => {
       if (!wheel.disabled) setValue(Number(wheel.value));
@@ -1172,6 +1177,7 @@ function syncScopeMode(showFm) {
     button.hidden = button.dataset.scope === 'envelope' && !showFm;
     button.setAttribute('aria-pressed', String(button.dataset.scope === mode));
   }
+  byId('fmMonitorWheels').hidden = !showFm;
   envelopeRoot.hidden = mode !== 'envelope';
   envelope.setVisible(!envelopeRoot.hidden);
   scope.hidden = !envelopeRoot.hidden;

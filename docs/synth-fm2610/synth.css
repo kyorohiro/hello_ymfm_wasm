@@ -195,9 +195,10 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--accent); }
   color: var(--operator-color); background: #3b3226; border-color: var(--operator-color);
 }
 .operator-name.operator-gate[aria-pressed="false"] { border-style: dashed; opacity: .65; }
-.fm-envelope { margin-top: 12px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; }
-.fm-envelope summary { width: fit-content; cursor: pointer; font-size: .87rem; font-weight: 650; }
-.envelope-toolbar { margin-block: 8px; }
+.fm-monitor-body { display: flex; gap: 4px; }
+.fm-monitor-plot { flex: 1; min-width: 0; }
+.fm-monitor-plot #scope { margin-top: 0; }
+.envelope-toolbar { margin: 0; }
 .envelope-toolbar button { font-size: .8rem; }
 .envelope-toolbar output { color: var(--muted); font: .73rem var(--mono); }
 .operator-envelope-plot { position: relative; }
