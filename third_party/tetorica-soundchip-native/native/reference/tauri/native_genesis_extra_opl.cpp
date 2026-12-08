@@ -28,6 +28,7 @@ template<class T> struct Cached : T {
     std::array<uint8_t, CHANNELS> routes{};
     std::array<int32_t, 5> drums{};
     Output adpcm{}, combined{};
+    bool adpcm_cancelled = false;
     explicit Cached(ymfm_wasm_interface &intf) : T(intf) {}
     // The pinned engine lacks a const accessor; these register getters do not
     // perform bus reads, update flags, invalidate caches or advance synthesis.
@@ -77,7 +78,7 @@ template<class T> struct Cached : T {
         remix();
     }
 };
-template<> void Cached<ymfm::y8950>::extras() { this->m_adpcm_b.clock(); this->m_adpcm_b.output(adpcm.clear(),3); }
+template<> void Cached<ymfm::y8950>::extras() { this->m_adpcm_b.clock(); adpcm.clear(); if (!adpcm_cancelled) this->m_adpcm_b.output(adpcm,3); }
 struct Base {
     virtual ~Base()=default;
     virtual void reset()=0; virtual void stop(bool)=0; virtual void all_off()=0; virtual void write(uint16_t,uint8_t)=0;
@@ -129,7 +130,7 @@ template<class T> struct Native final : Base {
         if(kind==2)effective[bus_register(reg)]=value;
         if(reg==4&&!(value&128))timer_loads=value&3;
         if(csm())cancelled_drums=0;
-        if(kind==3&&reg==7&&(value&128)&&!(value&1))silent=false;
+        if(kind==3&&reg==7&&(value&128)&&!(value&1)){chip.adpcm_cancelled=false;silent=false;}
         if(low>=0xb0&&low<=0xb8){const uint8_t ch=(reg>>8)*9+low-0xb0;pending&=~(1u<<ch);source_pending&=~(1u<<ch);if(value&32){restore(ch);silent=false;}}
         if(low==0xbd){for(uint8_t i=0;i<5;++i)if((old^value)&(16>>i)){pending&=~(1u<<(18+i));source_pending&=~(1u<<(18+i));}if(value&31){for(uint8_t ch=6;ch<9;++ch)restore(ch);silent=false;}for(uint8_t i=0;i<5;++i)if(value&(16>>i))cancelled_drums&=~(1u<<i);}
         const int ch=low>=0x40&&low<=0x55?operator_channel(reg):-1;raw(reg,ch>=0&&(forced&(1u<<ch))?uint8_t((value&192)|63):value);
@@ -178,7 +179,7 @@ template<class T> struct Native final : Base {
         }
     }
     void cancel_csm()override{if(kind==2)return;write(8,registers[8]&~128);write(4,(registers[4]&~0x83)|(timer_loads&2));chip.clear_csm();for(uint8_t ch=0;ch<CHANNELS;++ch)if(!(registers[address(ch,0xb0)]&32)&&!drum_active(ch)&&!(pending&(1u<<ch)))off(ch,false);}
-    void cancel_adpcm()override{if(kind==3){write(7,1);chip.adpcm.clear();chip.remix();update_hold();}}
+    void cancel_adpcm()override{if(kind==3){write(7,1);chip.adpcm_cancelled=true;chip.adpcm.clear();chip.remix();update_hold();}}
     void all_off()override{if(kind==3)cancel_adpcm();pending=source_pending=0;for(uint8_t ch=0;ch<CHANNELS;++ch)write(address(ch,0xb0),registers[address(ch,0xb0)]&~32);write(0xbd,registers[0xbd]&224);}
     void stop(bool strong)override{pending=source_pending=0;for(uint8_t ch=0;ch<CHANNELS;++ch)preview_off(ch);write(0xbd,registers[0xbd]&224);silent=true;held_left=held_right=0;if(strong){if(kind==2)for(uint8_t ch=0;ch<CHANNELS;++ch)off(ch,false);cancel_csm();}cancel_adpcm();}
     void reset()override{ymfm::ymfm_saved_state state(initial,false);chip.save_restore(state);intf.irq_asserted=false;intf.timer_remaining[0]=intf.timer_remaining[1]=-1;registers.fill(0);effective.fill(0);forced=(1u<<CHANNELS)-1;pending=source_pending=cancelled_drums=timer_loads=0;remainder=0;held_left=held_right=0;silent=true;chip.clear_history();}

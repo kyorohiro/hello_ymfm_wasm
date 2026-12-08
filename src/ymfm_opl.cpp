@@ -645,20 +645,33 @@ void opll_registers::cache_operator_data(uint32_t choffs, uint32_t opoffs, opdat
 	constexpr uint8_t RR = 7 * 4;
 	constexpr uint8_t RS = 5 * 4;
 
-	// determine KSR adjustment for envelope rates
+	// determine KSR adjustment for envelope rates; it applies to the fixed
+	// DP, RR and RS rates as well
 	uint32_t ksrval = keycode >> (2 * (op_ksr(opoffs) ^ 1));
-	cache.eg_rate[EG_DEPRESS] = DP;
+	cache.eg_rate[EG_DEPRESS] = effective_rate(DP, ksrval);
 	cache.eg_rate[EG_ATTACK] = effective_rate(op_attack_rate(opoffs) * 4, ksrval);
 	cache.eg_rate[EG_DECAY] = effective_rate(op_decay_rate(opoffs) * 4, ksrval);
 	if (op_eg_sustain(opoffs))
 	{
 		cache.eg_rate[EG_SUSTAIN] = 0;
-		cache.eg_rate[EG_RELEASE] = ch_sustain(choffs) ? RS : effective_rate(op_release_rate(opoffs) * 4, ksrval);
+		cache.eg_rate[EG_RELEASE] = effective_rate(ch_sustain(choffs) ? RS : op_release_rate(opoffs) * 4, ksrval);
 	}
 	else
 	{
 		cache.eg_rate[EG_SUSTAIN] = effective_rate(op_release_rate(opoffs) * 4, ksrval);
-		cache.eg_rate[EG_RELEASE] = ch_sustain(choffs) ? RS : RR;
+		cache.eg_rate[EG_RELEASE] = effective_rate(ch_sustain(choffs) ? RS : RR, ksrval);
+	}
+
+	// the modulator does not release on key off: its envelope holds until the
+	// next key on; in rhythm mode, HH and TOM sit in the modulator slots of
+	// channels 7 and 8 and release at their own RR whatever EGT, since the
+	// fixed RR of percussive instruments applies to carriers only
+	if (bitfield(opoffs, 0) == 0)
+	{
+		if (!(rhythm_enable() && choffs >= 7))
+			cache.eg_rate[EG_RELEASE] = 0;
+		else if (!op_eg_sustain(opoffs) && !ch_sustain(choffs))
+			cache.eg_rate[EG_RELEASE] = effective_rate(op_release_rate(opoffs) * 4, ksrval);
 	}
 }
 
@@ -908,6 +921,7 @@ void y8950::save_restore(ymfm_saved_state &state)
 	state.save_restore(m_address);
 	state.save_restore(m_io_ddr);
 	m_fm.save_restore(state);
+	m_adpcm_b.save_restore(state);
 }
 
 
@@ -947,7 +961,7 @@ uint8_t y8950::read_data()
 			result = m_fm.intf().ymfm_external_read(ACCESS_IO, 1);
 			break;
 
-		case 0x09:  // ADPCM data
+		case 0x0f:  // ADPCM data
 		case 0x1a:
 			result = m_adpcm_b.read(m_address - 0x07);
 			break;
@@ -1018,6 +1032,8 @@ void y8950::write_data(uint8_t data)
 	{
 		case 0x04:  // IRQ control
 			m_fm.write(m_address, data);
+			if ((data & STATUS_ADPCM_B_EOS) != 0)
+				m_adpcm_b.clear_status(adpcm_b_channel::STATUS_EOS);
 			read_status();
 			break;
 

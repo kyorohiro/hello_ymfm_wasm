@@ -41,7 +41,8 @@
         "https://github.com/kyorohiro/hello_ymfm_wasm"
       ],
       "sourceVersion": [
-        "Local adapted snapshot 0fff93d46ab3e9227ecffcacdf96f3ca115e6f72; exact bytes identified below"
+        "Local adapted snapshot 0fff93d46ab3e9227ecffcacdf96f3ca115e6f72; exact bytes identified below",
+        "Upstream December 2026 changes through 3057ed73426ab3de76e76e145834002c1a265ca1"
       ],
       "files": [
         {
@@ -57,12 +58,12 @@
         {
           "path": "vendor/ymfm/ymfm_adpcm.cpp",
           "originPath": "src/ymfm_adpcm.cpp",
-          "sha256": "74e5ded129ea7e532112e5b637d0a7bd4e127fd83331f1fac32011723051d4e0"
+          "sha256": "d2767f26790d4ff68b6ef3c472d21de4838effbbe7cad4dc36f0b374c2b6359a"
         },
         {
           "path": "vendor/ymfm/ymfm_adpcm.h",
           "originPath": "src/ymfm_adpcm.h",
-          "sha256": "5933691971493b853a9be443f6e6fd74f63869aa21225f66dd89fc20de20914d"
+          "sha256": "b691d6bfd5d627561e5a8ee44dbf6a4a02cce37b43b8d7248228e6438e0a7811"
         },
         {
           "path": "vendor/ymfm/ymfm_fm.h",
@@ -72,7 +73,7 @@
         {
           "path": "vendor/ymfm/ymfm_fm.ipp",
           "originPath": "src/ymfm_fm.ipp",
-          "sha256": "aaf9e663d706aa4d5df828bb97b71a7ba75aea77ae9636cd07edb3754aa2eae6"
+          "sha256": "a2a75104ea1d21097be06e1b8ec82d4f5d491c015c245fb1ef56e99a4e830962"
         },
         {
           "path": "vendor/ymfm/ymfm_misc.cpp",
@@ -87,7 +88,7 @@
         {
           "path": "vendor/ymfm/ymfm_opl.cpp",
           "originPath": "src/ymfm_opl.cpp",
-          "sha256": "6f0c68b4d7126f63231b889e12489732088d129c99aa4aa61a1d2d085bc1f501"
+          "sha256": "7c54d79bf931b386f318c8678f41d11043b99ded6049993bdd75635becfd1309"
         },
         {
           "path": "vendor/ymfm/ymfm_opl.h",
@@ -97,7 +98,7 @@
         {
           "path": "vendor/ymfm/ymfm_opm.cpp",
           "originPath": "src/ymfm_opm.cpp",
-          "sha256": "ecb9262d2294ca241e536cfefb1b8196a565036af0047867761778b48fb86940"
+          "sha256": "8b6e79f388ae6ffc3a4fb9ebe6b7356318ead3dfb9215b65741b6cc109cba8b8"
         },
         {
           "path": "vendor/ymfm/ymfm_opm.h",
@@ -107,7 +108,7 @@
         {
           "path": "vendor/ymfm/ymfm_opn.cpp",
           "originPath": "src/ymfm_opn.cpp",
-          "sha256": "0babc16706b0039ea5e515e8672373ad0b567d93b3cdd58d18af664e179888f2"
+          "sha256": "cb97515399d87ab97f1b103c13065c1fb11e71552e4e77392bfbae62048926f4"
         },
         {
           "path": "vendor/ymfm/ymfm_opn.h",
@@ -132,7 +133,7 @@
         {
           "path": "vendor/ymfm/ymfm_opz.cpp",
           "originPath": "src/ymfm_opz.cpp",
-          "sha256": "9df7d0abc85beb49c1f54597b0d05058fd4d06cad970e4bee3fff05fc520d273"
+          "sha256": "62f004468a089e55b5fba99245b18eb2e6de242e1fc788d9f81317f57c49d839"
         },
         {
           "path": "vendor/ymfm/ymfm_opz.h",
@@ -142,7 +143,7 @@
         {
           "path": "vendor/ymfm/ymfm_pcm.cpp",
           "originPath": "src/ymfm_pcm.cpp",
-          "sha256": "3099d770b876dcdcb8a4c15df48fcc3475f22eca5a144b66581bfa7ebbf499ab"
+          "sha256": "336cd0c227fe4f3ec7c8afe21e41323cca7e5913c2c284e4a01e4244f068c082"
         },
         {
           "path": "vendor/ymfm/ymfm_pcm.h",

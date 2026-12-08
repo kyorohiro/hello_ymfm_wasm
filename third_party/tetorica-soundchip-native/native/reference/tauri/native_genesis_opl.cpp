@@ -66,13 +66,14 @@ template<class Chip> struct NativeOpl final : OplBase {
     uint64_t remainder = 0;
     double left = 0, right = 0;
     bool silent = true;
+    bool adpcm_cancelled = false;
     std::array<uint8_t, 512> registers{};
     NativeOpl(uint32_t sr, uint8_t type) : chip(intf), output_rate(sr), kind(type),
         channels(type == 2 ? 18 : 9), clock(type == 2 ? 14318180 : 3579545), forced_mute((1u << channels) - 1) {
         chip.reset(); update_mute();
     }
     uint32_t all_channels() const { return (1u << channels) - 1; }
-    void update_mute() { chip.set_mute_mask(external_mute | forced_mute); }
+    void update_mute() { chip.set_mute_mask(external_mute | forced_mute | (adpcm_cancelled ? 0x200 : 0)); }
     void raw(uint16_t reg, uint8_t value) {
         chip.write((reg >> 8) * 2, uint8_t(reg)); chip.write((reg >> 8) * 2 + 1, value);
     }
@@ -97,12 +98,12 @@ template<class Chip> struct NativeOpl final : OplBase {
     uint64_t memory_revision() const override { return kind==3?intf.memory_revision:0; }
     void memory_page(uint32_t i, uint8_t *p) override { if(kind==3)intf.memory_page(i,p); }
     void memory_length(uint32_t n) override { if(kind==3)intf.memory_length(n); }
-    void cancel_adpcm() override { if(kind==3){write(7,1);if(chip.sample_rate(clock)<output_rate)restore_fm_hold(chip,left,right);} }
+    void cancel_adpcm() override { if(kind==3){write(7,1);adpcm_cancelled=true;update_mute();if(chip.sample_rate(clock)<output_rate)restore_fm_hold(chip,left,right);} }
     void write(uint16_t reg, uint8_t value) override {
         if (reg >= (kind == 2 ? 512 : 256)) return;
         const uint8_t low = uint8_t(reg), bank = reg >> 8;
         registers[reg] = value;
-        if(kind==3&&reg==7&&(value&128)&&!(value&1))silent=false;
+        if(kind==3&&reg==7&&(value&128)&&!(value&1)){adpcm_cancelled=false;update_mute();silent=false;}
         if (low >= 0xb0 && low <= 0xb8) {
             const uint8_t ch = bank * 9 + low - 0xb0;
             pending &= ~(1u << ch);

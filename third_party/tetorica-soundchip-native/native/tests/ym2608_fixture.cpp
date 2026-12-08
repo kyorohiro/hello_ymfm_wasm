@@ -133,7 +133,7 @@ static void memory_lifetime_and_adpcm_observation(bool extra) {
     // flags into FM status/IRQ. Snapshotting must never perform that read.
     assert(native_ym2608_read_status_hi(chip) & 4); assert(native_ym2608_get_irq(chip));
     write(chip, 1, 0x10, 0x80); assert(!native_ym2608_get_irq(chip));
-    native_ym2608_get_state(chip, &state); assert((state.status_hi & 4) && !state.irq);
+    native_ym2608_get_state(chip, &state); assert(!(state.status_hi & 4) && !state.irq); // Flag reset clears the ADPCM EOS latch.
     native_ym2608_clear_memory(chip);
     assert(native_ym2608_copy_memory(chip, copied, 0, sizeof copied));
     for (auto value : copied) assert(value == 0);
@@ -281,9 +281,9 @@ static int self_test(bool extra) {
     assert(std::memcmp(bytes, readback, 32) == 0);
     write(chip, 1, 0, 0x20); write(chip, 1, 8, 0);
     native_ym2608_get_state(chip, &state);
+    // The data-port write above already consumed the first dummy read.
     assert(native_ym2608_read(chip, 3) == 0);
     native_ym2608_get_state(chip, &state);
-    assert(native_ym2608_read(chip, 3) == 0);
     for (auto value : bytes) assert(native_ym2608_read(chip, 3) == value);
     for (uint8_t voice = 0; voice < 16; ++voice) native_ym2608_key_off(chip, voice);
     native_ym2608_clear_memory(chip);

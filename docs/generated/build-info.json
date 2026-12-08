@@ -1365,7 +1365,7 @@
     {
       "id": "y8950",
       "format": "emscripten-es-module",
-      "sourceFingerprint": "691ae73c816c9c8613eecad9c471c3d79905577ca24398cc352106b067b8712d",
+      "sourceFingerprint": "bbf809fec317cc6b8171e82cfdad21b9d1fc4623b5bfc96db916c9dcfdf26fd3",
       "sourceFiles": [
         {
           "path": "scripts/build-wasm.sh",
@@ -1404,13 +1404,13 @@
         },
         {
           "path": "vendor/ymfm/ymfm_adpcm.cpp",
-          "sha256": "74e5ded129ea7e532112e5b637d0a7bd4e127fd83331f1fac32011723051d4e0",
-          "size": 22040
+          "sha256": "d2767f26790d4ff68b6ef3c472d21de4838effbbe7cad4dc36f0b374c2b6359a",
+          "size": 26540
         },
         {
           "path": "vendor/ymfm/ymfm_adpcm.h",
-          "sha256": "5933691971493b853a9be443f6e6fd74f63869aa21225f66dd89fc20de20914d",
-          "size": 13752
+          "sha256": "b691d6bfd5d627561e5a8ee44dbf6a4a02cce37b43b8d7248228e6438e0a7811",
+          "size": 15141
         },
         {
           "path": "vendor/ymfm/ymfm_fm.h",
@@ -1419,8 +1419,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_fm.ipp",
-          "sha256": "aaf9e663d706aa4d5df828bb97b71a7ba75aea77ae9636cd07edb3754aa2eae6",
-          "size": 59507
+          "sha256": "a2a75104ea1d21097be06e1b8ec82d4f5d491c015c245fb1ef56e99a4e830962",
+          "size": 59684
         },
         {
           "path": "vendor/ymfm/ymfm_misc.cpp",
@@ -1434,8 +1434,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opl.cpp",
-          "sha256": "6f0c68b4d7126f63231b889e12489732088d129c99aa4aa61a1d2d085bc1f501",
-          "size": 67501
+          "sha256": "7c54d79bf931b386f318c8678f41d11043b99ded6049993bdd75635becfd1309",
+          "size": 68278
         },
         {
           "path": "vendor/ymfm/ymfm_opl.h",
@@ -1444,8 +1444,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opm.cpp",
-          "sha256": "ecb9262d2294ca241e536cfefb1b8196a565036af0047867761778b48fb86940",
-          "size": 17474
+          "sha256": "8b6e79f388ae6ffc3a4fb9ebe6b7356318ead3dfb9215b65741b6cc109cba8b8",
+          "size": 17567
         },
         {
           "path": "vendor/ymfm/ymfm_opm.h",
@@ -1454,8 +1454,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opn.cpp",
-          "sha256": "0babc16706b0039ea5e515e8672373ad0b567d93b3cdd58d18af664e179888f2",
-          "size": 68238
+          "sha256": "cb97515399d87ab97f1b103c13065c1fb11e71552e4e77392bfbae62048926f4",
+          "size": 68935
         },
         {
           "path": "vendor/ymfm/ymfm_opn.h",
@@ -1479,8 +1479,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opz.cpp",
-          "sha256": "9df7d0abc85beb49c1f54597b0d05058fd4d06cad970e4bee3fff05fc520d273",
-          "size": 28628
+          "sha256": "62f004468a089e55b5fba99245b18eb2e6de242e1fc788d9f81317f57c49d839",
+          "size": 28721
         },
         {
           "path": "vendor/ymfm/ymfm_opz.h",
@@ -1489,8 +1489,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_pcm.cpp",
-          "sha256": "3099d770b876dcdcb8a4c15df48fcc3475f22eca5a144b66581bfa7ebbf499ab",
-          "size": 21684
+          "sha256": "336cd0c227fe4f3ec7c8afe21e41323cca7e5913c2c284e4a01e4244f068c082",
+          "size": 21800
         },
         {
           "path": "vendor/ymfm/ymfm_pcm.h",
@@ -1531,8 +1531,8 @@
         },
         {
           "path": "y8950_wasm.wasm",
-          "sha256": "1bd6013ab824ea16abb73d88735b39973998d6f81ee8d15feb9c1392f229b3e9",
-          "size": 22425
+          "sha256": "d8dedea237969f4294f34d63056e2f4e6571a4dd5f9d5a90b788e72509bdcb83",
+          "size": 22917
         }
       ],
       "compiler": {
@@ -1544,7 +1544,7 @@
     {
       "id": "ym2151",
       "format": "emscripten-es-module",
-      "sourceFingerprint": "b3cd65713fccf2a272369913bfce88fcaca17c61211ad4da4b02834417e4359c",
+      "sourceFingerprint": "ecb58ab303cc9a0fed5afcb3095f3ff0d9db3c252043fa1bb7ba4d481bbdfa22",
       "sourceFiles": [
         {
           "path": "scripts/build-wasm.sh",
@@ -1583,13 +1583,13 @@
         },
         {
           "path": "vendor/ymfm/ymfm_adpcm.cpp",
-          "sha256": "74e5ded129ea7e532112e5b637d0a7bd4e127fd83331f1fac32011723051d4e0",
-          "size": 22040
+          "sha256": "d2767f26790d4ff68b6ef3c472d21de4838effbbe7cad4dc36f0b374c2b6359a",
+          "size": 26540
         },
         {
           "path": "vendor/ymfm/ymfm_adpcm.h",
-          "sha256": "5933691971493b853a9be443f6e6fd74f63869aa21225f66dd89fc20de20914d",
-          "size": 13752
+          "sha256": "b691d6bfd5d627561e5a8ee44dbf6a4a02cce37b43b8d7248228e6438e0a7811",
+          "size": 15141
         },
         {
           "path": "vendor/ymfm/ymfm_fm.h",
@@ -1598,8 +1598,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_fm.ipp",
-          "sha256": "aaf9e663d706aa4d5df828bb97b71a7ba75aea77ae9636cd07edb3754aa2eae6",
-          "size": 59507
+          "sha256": "a2a75104ea1d21097be06e1b8ec82d4f5d491c015c245fb1ef56e99a4e830962",
+          "size": 59684
         },
         {
           "path": "vendor/ymfm/ymfm_misc.cpp",
@@ -1613,8 +1613,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opl.cpp",
-          "sha256": "6f0c68b4d7126f63231b889e12489732088d129c99aa4aa61a1d2d085bc1f501",
-          "size": 67501
+          "sha256": "7c54d79bf931b386f318c8678f41d11043b99ded6049993bdd75635becfd1309",
+          "size": 68278
         },
         {
           "path": "vendor/ymfm/ymfm_opl.h",
@@ -1623,8 +1623,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opm.cpp",
-          "sha256": "ecb9262d2294ca241e536cfefb1b8196a565036af0047867761778b48fb86940",
-          "size": 17474
+          "sha256": "8b6e79f388ae6ffc3a4fb9ebe6b7356318ead3dfb9215b65741b6cc109cba8b8",
+          "size": 17567
         },
         {
           "path": "vendor/ymfm/ymfm_opm.h",
@@ -1633,8 +1633,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opn.cpp",
-          "sha256": "0babc16706b0039ea5e515e8672373ad0b567d93b3cdd58d18af664e179888f2",
-          "size": 68238
+          "sha256": "cb97515399d87ab97f1b103c13065c1fb11e71552e4e77392bfbae62048926f4",
+          "size": 68935
         },
         {
           "path": "vendor/ymfm/ymfm_opn.h",
@@ -1658,8 +1658,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opz.cpp",
-          "sha256": "9df7d0abc85beb49c1f54597b0d05058fd4d06cad970e4bee3fff05fc520d273",
-          "size": 28628
+          "sha256": "62f004468a089e55b5fba99245b18eb2e6de242e1fc788d9f81317f57c49d839",
+          "size": 28721
         },
         {
           "path": "vendor/ymfm/ymfm_opz.h",
@@ -1668,8 +1668,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_pcm.cpp",
-          "sha256": "3099d770b876dcdcb8a4c15df48fcc3475f22eca5a144b66581bfa7ebbf499ab",
-          "size": 21684
+          "sha256": "336cd0c227fe4f3ec7c8afe21e41323cca7e5913c2c284e4a01e4244f068c082",
+          "size": 21800
         },
         {
           "path": "vendor/ymfm/ymfm_pcm.h",
@@ -1710,8 +1710,8 @@
         },
         {
           "path": "ym2151_wasm.wasm",
-          "sha256": "35b36f8a680832b432e30283a76d9c05e875548589f69c60d1cee6805fec7b26",
-          "size": 31322
+          "sha256": "89100b559991db20e430efb9c4ae8e3dcc6bf9356705ba58ccc6f7e222ae7d3d",
+          "size": 31505
         }
       ],
       "compiler": {
@@ -1723,7 +1723,7 @@
     {
       "id": "ym2203",
       "format": "emscripten-es-module",
-      "sourceFingerprint": "dd184cebc2083ea8dedec5a7f971b7743e96a3f4fb8d36d78f945e5638c5da9b",
+      "sourceFingerprint": "b5d63fd00dfb3fd4da8812dcbed6ade0141d176a137fca83d49c16ba702f4b37",
       "sourceFiles": [
         {
           "path": "scripts/build-wasm.sh",
@@ -1762,13 +1762,13 @@
         },
         {
           "path": "vendor/ymfm/ymfm_adpcm.cpp",
-          "sha256": "74e5ded129ea7e532112e5b637d0a7bd4e127fd83331f1fac32011723051d4e0",
-          "size": 22040
+          "sha256": "d2767f26790d4ff68b6ef3c472d21de4838effbbe7cad4dc36f0b374c2b6359a",
+          "size": 26540
         },
         {
           "path": "vendor/ymfm/ymfm_adpcm.h",
-          "sha256": "5933691971493b853a9be443f6e6fd74f63869aa21225f66dd89fc20de20914d",
-          "size": 13752
+          "sha256": "b691d6bfd5d627561e5a8ee44dbf6a4a02cce37b43b8d7248228e6438e0a7811",
+          "size": 15141
         },
         {
           "path": "vendor/ymfm/ymfm_fm.h",
@@ -1777,8 +1777,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_fm.ipp",
-          "sha256": "aaf9e663d706aa4d5df828bb97b71a7ba75aea77ae9636cd07edb3754aa2eae6",
-          "size": 59507
+          "sha256": "a2a75104ea1d21097be06e1b8ec82d4f5d491c015c245fb1ef56e99a4e830962",
+          "size": 59684
         },
         {
           "path": "vendor/ymfm/ymfm_misc.cpp",
@@ -1792,8 +1792,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opl.cpp",
-          "sha256": "6f0c68b4d7126f63231b889e12489732088d129c99aa4aa61a1d2d085bc1f501",
-          "size": 67501
+          "sha256": "7c54d79bf931b386f318c8678f41d11043b99ded6049993bdd75635becfd1309",
+          "size": 68278
         },
         {
           "path": "vendor/ymfm/ymfm_opl.h",
@@ -1802,8 +1802,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opm.cpp",
-          "sha256": "ecb9262d2294ca241e536cfefb1b8196a565036af0047867761778b48fb86940",
-          "size": 17474
+          "sha256": "8b6e79f388ae6ffc3a4fb9ebe6b7356318ead3dfb9215b65741b6cc109cba8b8",
+          "size": 17567
         },
         {
           "path": "vendor/ymfm/ymfm_opm.h",
@@ -1812,8 +1812,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opn.cpp",
-          "sha256": "0babc16706b0039ea5e515e8672373ad0b567d93b3cdd58d18af664e179888f2",
-          "size": 68238
+          "sha256": "cb97515399d87ab97f1b103c13065c1fb11e71552e4e77392bfbae62048926f4",
+          "size": 68935
         },
         {
           "path": "vendor/ymfm/ymfm_opn.h",
@@ -1837,8 +1837,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opz.cpp",
-          "sha256": "9df7d0abc85beb49c1f54597b0d05058fd4d06cad970e4bee3fff05fc520d273",
-          "size": 28628
+          "sha256": "62f004468a089e55b5fba99245b18eb2e6de242e1fc788d9f81317f57c49d839",
+          "size": 28721
         },
         {
           "path": "vendor/ymfm/ymfm_opz.h",
@@ -1847,8 +1847,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_pcm.cpp",
-          "sha256": "3099d770b876dcdcb8a4c15df48fcc3475f22eca5a144b66581bfa7ebbf499ab",
-          "size": 21684
+          "sha256": "336cd0c227fe4f3ec7c8afe21e41323cca7e5913c2c284e4a01e4244f068c082",
+          "size": 21800
         },
         {
           "path": "vendor/ymfm/ymfm_pcm.h",
@@ -1902,7 +1902,7 @@
     {
       "id": "ym2413",
       "format": "emscripten-es-module",
-      "sourceFingerprint": "e4e95b3f81d6c7b18c8dfde68025ff7be5c0387a02408a74b5dbc13f1f469977",
+      "sourceFingerprint": "48301ba8cc57c9e28ab86aba82e650f7f1104ce886785e3c5934f88d94661ec0",
       "sourceFiles": [
         {
           "path": "scripts/build-wasm.sh",
@@ -1941,13 +1941,13 @@
         },
         {
           "path": "vendor/ymfm/ymfm_adpcm.cpp",
-          "sha256": "74e5ded129ea7e532112e5b637d0a7bd4e127fd83331f1fac32011723051d4e0",
-          "size": 22040
+          "sha256": "d2767f26790d4ff68b6ef3c472d21de4838effbbe7cad4dc36f0b374c2b6359a",
+          "size": 26540
         },
         {
           "path": "vendor/ymfm/ymfm_adpcm.h",
-          "sha256": "5933691971493b853a9be443f6e6fd74f63869aa21225f66dd89fc20de20914d",
-          "size": 13752
+          "sha256": "b691d6bfd5d627561e5a8ee44dbf6a4a02cce37b43b8d7248228e6438e0a7811",
+          "size": 15141
         },
         {
           "path": "vendor/ymfm/ymfm_fm.h",
@@ -1956,8 +1956,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_fm.ipp",
-          "sha256": "aaf9e663d706aa4d5df828bb97b71a7ba75aea77ae9636cd07edb3754aa2eae6",
-          "size": 59507
+          "sha256": "a2a75104ea1d21097be06e1b8ec82d4f5d491c015c245fb1ef56e99a4e830962",
+          "size": 59684
         },
         {
           "path": "vendor/ymfm/ymfm_misc.cpp",
@@ -1971,8 +1971,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opl.cpp",
-          "sha256": "6f0c68b4d7126f63231b889e12489732088d129c99aa4aa61a1d2d085bc1f501",
-          "size": 67501
+          "sha256": "7c54d79bf931b386f318c8678f41d11043b99ded6049993bdd75635becfd1309",
+          "size": 68278
         },
         {
           "path": "vendor/ymfm/ymfm_opl.h",
@@ -1981,8 +1981,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opm.cpp",
-          "sha256": "ecb9262d2294ca241e536cfefb1b8196a565036af0047867761778b48fb86940",
-          "size": 17474
+          "sha256": "8b6e79f388ae6ffc3a4fb9ebe6b7356318ead3dfb9215b65741b6cc109cba8b8",
+          "size": 17567
         },
         {
           "path": "vendor/ymfm/ymfm_opm.h",
@@ -1991,8 +1991,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opn.cpp",
-          "sha256": "0babc16706b0039ea5e515e8672373ad0b567d93b3cdd58d18af664e179888f2",
-          "size": 68238
+          "sha256": "cb97515399d87ab97f1b103c13065c1fb11e71552e4e77392bfbae62048926f4",
+          "size": 68935
         },
         {
           "path": "vendor/ymfm/ymfm_opn.h",
@@ -2016,8 +2016,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opz.cpp",
-          "sha256": "9df7d0abc85beb49c1f54597b0d05058fd4d06cad970e4bee3fff05fc520d273",
-          "size": 28628
+          "sha256": "62f004468a089e55b5fba99245b18eb2e6de242e1fc788d9f81317f57c49d839",
+          "size": 28721
         },
         {
           "path": "vendor/ymfm/ymfm_opz.h",
@@ -2026,8 +2026,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_pcm.cpp",
-          "sha256": "3099d770b876dcdcb8a4c15df48fcc3475f22eca5a144b66581bfa7ebbf499ab",
-          "size": 21684
+          "sha256": "336cd0c227fe4f3ec7c8afe21e41323cca7e5913c2c284e4a01e4244f068c082",
+          "size": 21800
         },
         {
           "path": "vendor/ymfm/ymfm_pcm.h",
@@ -2068,8 +2068,8 @@
         },
         {
           "path": "ym2413_wasm.wasm",
-          "sha256": "59fdec7a39416da6c96c53fa180a046195493082484e4f05831f2de72afeb10a",
-          "size": 41627
+          "sha256": "eda414969669884ad5324248ef691738a3edd443bd84fc69d75e83ea0353839b",
+          "size": 41722
         }
       ],
       "compiler": {
@@ -2081,7 +2081,7 @@
     {
       "id": "ym2608",
       "format": "emscripten-es-module",
-      "sourceFingerprint": "8739932dd63124ef773b52194bdfb852d657297809c69c8a1b5a116c5b372e08",
+      "sourceFingerprint": "f82cd6cfd24121f95136d42bc7f41cf11518b24bd8f7f55fb82ffc543c2be635",
       "sourceFiles": [
         {
           "path": "scripts/build-wasm.sh",
@@ -2120,13 +2120,13 @@
         },
         {
           "path": "vendor/ymfm/ymfm_adpcm.cpp",
-          "sha256": "74e5ded129ea7e532112e5b637d0a7bd4e127fd83331f1fac32011723051d4e0",
-          "size": 22040
+          "sha256": "d2767f26790d4ff68b6ef3c472d21de4838effbbe7cad4dc36f0b374c2b6359a",
+          "size": 26540
         },
         {
           "path": "vendor/ymfm/ymfm_adpcm.h",
-          "sha256": "5933691971493b853a9be443f6e6fd74f63869aa21225f66dd89fc20de20914d",
-          "size": 13752
+          "sha256": "b691d6bfd5d627561e5a8ee44dbf6a4a02cce37b43b8d7248228e6438e0a7811",
+          "size": 15141
         },
         {
           "path": "vendor/ymfm/ymfm_fm.h",
@@ -2135,8 +2135,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_fm.ipp",
-          "sha256": "aaf9e663d706aa4d5df828bb97b71a7ba75aea77ae9636cd07edb3754aa2eae6",
-          "size": 59507
+          "sha256": "a2a75104ea1d21097be06e1b8ec82d4f5d491c015c245fb1ef56e99a4e830962",
+          "size": 59684
         },
         {
           "path": "vendor/ymfm/ymfm_misc.cpp",
@@ -2150,8 +2150,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opl.cpp",
-          "sha256": "6f0c68b4d7126f63231b889e12489732088d129c99aa4aa61a1d2d085bc1f501",
-          "size": 67501
+          "sha256": "7c54d79bf931b386f318c8678f41d11043b99ded6049993bdd75635becfd1309",
+          "size": 68278
         },
         {
           "path": "vendor/ymfm/ymfm_opl.h",
@@ -2160,8 +2160,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opm.cpp",
-          "sha256": "ecb9262d2294ca241e536cfefb1b8196a565036af0047867761778b48fb86940",
-          "size": 17474
+          "sha256": "8b6e79f388ae6ffc3a4fb9ebe6b7356318ead3dfb9215b65741b6cc109cba8b8",
+          "size": 17567
         },
         {
           "path": "vendor/ymfm/ymfm_opm.h",
@@ -2170,8 +2170,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opn.cpp",
-          "sha256": "0babc16706b0039ea5e515e8672373ad0b567d93b3cdd58d18af664e179888f2",
-          "size": 68238
+          "sha256": "cb97515399d87ab97f1b103c13065c1fb11e71552e4e77392bfbae62048926f4",
+          "size": 68935
         },
         {
           "path": "vendor/ymfm/ymfm_opn.h",
@@ -2195,8 +2195,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opz.cpp",
-          "sha256": "9df7d0abc85beb49c1f54597b0d05058fd4d06cad970e4bee3fff05fc520d273",
-          "size": 28628
+          "sha256": "62f004468a089e55b5fba99245b18eb2e6de242e1fc788d9f81317f57c49d839",
+          "size": 28721
         },
         {
           "path": "vendor/ymfm/ymfm_opz.h",
@@ -2205,8 +2205,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_pcm.cpp",
-          "sha256": "3099d770b876dcdcb8a4c15df48fcc3475f22eca5a144b66581bfa7ebbf499ab",
-          "size": 21684
+          "sha256": "336cd0c227fe4f3ec7c8afe21e41323cca7e5913c2c284e4a01e4244f068c082",
+          "size": 21800
         },
         {
           "path": "vendor/ymfm/ymfm_pcm.h",
@@ -2247,8 +2247,8 @@
         },
         {
           "path": "ym2608_wasm.wasm",
-          "sha256": "024dbdd07e30d8a7fece97b266b9b15225922a23d06fe08472e00780f1732f8d",
-          "size": 55761
+          "sha256": "a3f951f8f06683b8cf29234f70a5646ec73a8f8bc9a11d01e6a5e80da78707c1",
+          "size": 56250
         }
       ],
       "compiler": {
@@ -2260,7 +2260,7 @@
     {
       "id": "ym2610b",
       "format": "emscripten-es-module",
-      "sourceFingerprint": "0b5ebdb9d0c0697796aa52f96a305ffe2663745a8001b6e1c10985a9a097b454",
+      "sourceFingerprint": "ad387c5a653c331fef2ea6213fabae5feb03433c7bbc42a3186cee280b67f836",
       "sourceFiles": [
         {
           "path": "scripts/build-wasm.sh",
@@ -2299,13 +2299,13 @@
         },
         {
           "path": "vendor/ymfm/ymfm_adpcm.cpp",
-          "sha256": "74e5ded129ea7e532112e5b637d0a7bd4e127fd83331f1fac32011723051d4e0",
-          "size": 22040
+          "sha256": "d2767f26790d4ff68b6ef3c472d21de4838effbbe7cad4dc36f0b374c2b6359a",
+          "size": 26540
         },
         {
           "path": "vendor/ymfm/ymfm_adpcm.h",
-          "sha256": "5933691971493b853a9be443f6e6fd74f63869aa21225f66dd89fc20de20914d",
-          "size": 13752
+          "sha256": "b691d6bfd5d627561e5a8ee44dbf6a4a02cce37b43b8d7248228e6438e0a7811",
+          "size": 15141
         },
         {
           "path": "vendor/ymfm/ymfm_fm.h",
@@ -2314,8 +2314,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_fm.ipp",
-          "sha256": "aaf9e663d706aa4d5df828bb97b71a7ba75aea77ae9636cd07edb3754aa2eae6",
-          "size": 59507
+          "sha256": "a2a75104ea1d21097be06e1b8ec82d4f5d491c015c245fb1ef56e99a4e830962",
+          "size": 59684
         },
         {
           "path": "vendor/ymfm/ymfm_misc.cpp",
@@ -2329,8 +2329,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opl.cpp",
-          "sha256": "6f0c68b4d7126f63231b889e12489732088d129c99aa4aa61a1d2d085bc1f501",
-          "size": 67501
+          "sha256": "7c54d79bf931b386f318c8678f41d11043b99ded6049993bdd75635becfd1309",
+          "size": 68278
         },
         {
           "path": "vendor/ymfm/ymfm_opl.h",
@@ -2339,8 +2339,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opm.cpp",
-          "sha256": "ecb9262d2294ca241e536cfefb1b8196a565036af0047867761778b48fb86940",
-          "size": 17474
+          "sha256": "8b6e79f388ae6ffc3a4fb9ebe6b7356318ead3dfb9215b65741b6cc109cba8b8",
+          "size": 17567
         },
         {
           "path": "vendor/ymfm/ymfm_opm.h",
@@ -2349,8 +2349,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opn.cpp",
-          "sha256": "0babc16706b0039ea5e515e8672373ad0b567d93b3cdd58d18af664e179888f2",
-          "size": 68238
+          "sha256": "cb97515399d87ab97f1b103c13065c1fb11e71552e4e77392bfbae62048926f4",
+          "size": 68935
         },
         {
           "path": "vendor/ymfm/ymfm_opn.h",
@@ -2374,8 +2374,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opz.cpp",
-          "sha256": "9df7d0abc85beb49c1f54597b0d05058fd4d06cad970e4bee3fff05fc520d273",
-          "size": 28628
+          "sha256": "62f004468a089e55b5fba99245b18eb2e6de242e1fc788d9f81317f57c49d839",
+          "size": 28721
         },
         {
           "path": "vendor/ymfm/ymfm_opz.h",
@@ -2384,8 +2384,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_pcm.cpp",
-          "sha256": "3099d770b876dcdcb8a4c15df48fcc3475f22eca5a144b66581bfa7ebbf499ab",
-          "size": 21684
+          "sha256": "336cd0c227fe4f3ec7c8afe21e41323cca7e5913c2c284e4a01e4244f068c082",
+          "size": 21800
         },
         {
           "path": "vendor/ymfm/ymfm_pcm.h",
@@ -2426,8 +2426,8 @@
         },
         {
           "path": "ym2610b_wasm.wasm",
-          "sha256": "969114c5d69a8cddcef5934151ba5f6503001294f0c429710c9e3b011cefba73",
-          "size": 52193
+          "sha256": "f4f4c0970dcbd8ce095e1fc563412e4dc6032c43d4f0ad3188cb59c152393aa1",
+          "size": 52907
         }
       ],
       "compiler": {
@@ -2439,7 +2439,7 @@
     {
       "id": "ym2612",
       "format": "emscripten-es-module",
-      "sourceFingerprint": "cf33c0b00494fc4c59d545ce80f4a6ea3029462fc1b7c2a9f6022dac61574168",
+      "sourceFingerprint": "dcc8a6316494a2d51bd7d53fecdb3baa210d334a510da1bf263c135d6b3a35ea",
       "sourceFiles": [
         {
           "path": "scripts/build-wasm.sh",
@@ -2478,13 +2478,13 @@
         },
         {
           "path": "vendor/ymfm/ymfm_adpcm.cpp",
-          "sha256": "74e5ded129ea7e532112e5b637d0a7bd4e127fd83331f1fac32011723051d4e0",
-          "size": 22040
+          "sha256": "d2767f26790d4ff68b6ef3c472d21de4838effbbe7cad4dc36f0b374c2b6359a",
+          "size": 26540
         },
         {
           "path": "vendor/ymfm/ymfm_adpcm.h",
-          "sha256": "5933691971493b853a9be443f6e6fd74f63869aa21225f66dd89fc20de20914d",
-          "size": 13752
+          "sha256": "b691d6bfd5d627561e5a8ee44dbf6a4a02cce37b43b8d7248228e6438e0a7811",
+          "size": 15141
         },
         {
           "path": "vendor/ymfm/ymfm_fm.h",
@@ -2493,8 +2493,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_fm.ipp",
-          "sha256": "aaf9e663d706aa4d5df828bb97b71a7ba75aea77ae9636cd07edb3754aa2eae6",
-          "size": 59507
+          "sha256": "a2a75104ea1d21097be06e1b8ec82d4f5d491c015c245fb1ef56e99a4e830962",
+          "size": 59684
         },
         {
           "path": "vendor/ymfm/ymfm_misc.cpp",
@@ -2508,8 +2508,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opl.cpp",
-          "sha256": "6f0c68b4d7126f63231b889e12489732088d129c99aa4aa61a1d2d085bc1f501",
-          "size": 67501
+          "sha256": "7c54d79bf931b386f318c8678f41d11043b99ded6049993bdd75635becfd1309",
+          "size": 68278
         },
         {
           "path": "vendor/ymfm/ymfm_opl.h",
@@ -2518,8 +2518,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opm.cpp",
-          "sha256": "ecb9262d2294ca241e536cfefb1b8196a565036af0047867761778b48fb86940",
-          "size": 17474
+          "sha256": "8b6e79f388ae6ffc3a4fb9ebe6b7356318ead3dfb9215b65741b6cc109cba8b8",
+          "size": 17567
         },
         {
           "path": "vendor/ymfm/ymfm_opm.h",
@@ -2528,8 +2528,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opn.cpp",
-          "sha256": "0babc16706b0039ea5e515e8672373ad0b567d93b3cdd58d18af664e179888f2",
-          "size": 68238
+          "sha256": "cb97515399d87ab97f1b103c13065c1fb11e71552e4e77392bfbae62048926f4",
+          "size": 68935
         },
         {
           "path": "vendor/ymfm/ymfm_opn.h",
@@ -2553,8 +2553,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opz.cpp",
-          "sha256": "9df7d0abc85beb49c1f54597b0d05058fd4d06cad970e4bee3fff05fc520d273",
-          "size": 28628
+          "sha256": "62f004468a089e55b5fba99245b18eb2e6de242e1fc788d9f81317f57c49d839",
+          "size": 28721
         },
         {
           "path": "vendor/ymfm/ymfm_opz.h",
@@ -2563,8 +2563,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_pcm.cpp",
-          "sha256": "3099d770b876dcdcb8a4c15df48fcc3475f22eca5a144b66581bfa7ebbf499ab",
-          "size": 21684
+          "sha256": "336cd0c227fe4f3ec7c8afe21e41323cca7e5913c2c284e4a01e4244f068c082",
+          "size": 21800
         },
         {
           "path": "vendor/ymfm/ymfm_pcm.h",
@@ -2605,8 +2605,8 @@
         },
         {
           "path": "ym2612_wasm.wasm",
-          "sha256": "3ac5ce16924386956d23522bdc56c8e52fa67f7d15869bd616017d755993e633",
-          "size": 40357
+          "sha256": "492c83b79e7a8aa3c95f1b6af4052b99e319c8296e41c592f806acbddac48e9c",
+          "size": 40385
         }
       ],
       "compiler": {
@@ -2618,7 +2618,7 @@
     {
       "id": "ym3438",
       "format": "emscripten-es-module",
-      "sourceFingerprint": "314c58c65b766b95f05363e8c09c3a35d85b9ac669e212e766e2eafe5052f3c7",
+      "sourceFingerprint": "dcbb5f86a1e1190bee009d640981af7e6cf827dbc5afad5161ad0b70ed9027d5",
       "sourceFiles": [
         {
           "path": "scripts/build-wasm.sh",
@@ -2662,13 +2662,13 @@
         },
         {
           "path": "vendor/ymfm/ymfm_adpcm.cpp",
-          "sha256": "74e5ded129ea7e532112e5b637d0a7bd4e127fd83331f1fac32011723051d4e0",
-          "size": 22040
+          "sha256": "d2767f26790d4ff68b6ef3c472d21de4838effbbe7cad4dc36f0b374c2b6359a",
+          "size": 26540
         },
         {
           "path": "vendor/ymfm/ymfm_adpcm.h",
-          "sha256": "5933691971493b853a9be443f6e6fd74f63869aa21225f66dd89fc20de20914d",
-          "size": 13752
+          "sha256": "b691d6bfd5d627561e5a8ee44dbf6a4a02cce37b43b8d7248228e6438e0a7811",
+          "size": 15141
         },
         {
           "path": "vendor/ymfm/ymfm_fm.h",
@@ -2677,8 +2677,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_fm.ipp",
-          "sha256": "aaf9e663d706aa4d5df828bb97b71a7ba75aea77ae9636cd07edb3754aa2eae6",
-          "size": 59507
+          "sha256": "a2a75104ea1d21097be06e1b8ec82d4f5d491c015c245fb1ef56e99a4e830962",
+          "size": 59684
         },
         {
           "path": "vendor/ymfm/ymfm_misc.cpp",
@@ -2692,8 +2692,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opl.cpp",
-          "sha256": "6f0c68b4d7126f63231b889e12489732088d129c99aa4aa61a1d2d085bc1f501",
-          "size": 67501
+          "sha256": "7c54d79bf931b386f318c8678f41d11043b99ded6049993bdd75635becfd1309",
+          "size": 68278
         },
         {
           "path": "vendor/ymfm/ymfm_opl.h",
@@ -2702,8 +2702,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opm.cpp",
-          "sha256": "ecb9262d2294ca241e536cfefb1b8196a565036af0047867761778b48fb86940",
-          "size": 17474
+          "sha256": "8b6e79f388ae6ffc3a4fb9ebe6b7356318ead3dfb9215b65741b6cc109cba8b8",
+          "size": 17567
         },
         {
           "path": "vendor/ymfm/ymfm_opm.h",
@@ -2712,8 +2712,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opn.cpp",
-          "sha256": "0babc16706b0039ea5e515e8672373ad0b567d93b3cdd58d18af664e179888f2",
-          "size": 68238
+          "sha256": "cb97515399d87ab97f1b103c13065c1fb11e71552e4e77392bfbae62048926f4",
+          "size": 68935
         },
         {
           "path": "vendor/ymfm/ymfm_opn.h",
@@ -2737,8 +2737,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opz.cpp",
-          "sha256": "9df7d0abc85beb49c1f54597b0d05058fd4d06cad970e4bee3fff05fc520d273",
-          "size": 28628
+          "sha256": "62f004468a089e55b5fba99245b18eb2e6de242e1fc788d9f81317f57c49d839",
+          "size": 28721
         },
         {
           "path": "vendor/ymfm/ymfm_opz.h",
@@ -2747,8 +2747,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_pcm.cpp",
-          "sha256": "3099d770b876dcdcb8a4c15df48fcc3475f22eca5a144b66581bfa7ebbf499ab",
-          "size": 21684
+          "sha256": "336cd0c227fe4f3ec7c8afe21e41323cca7e5913c2c284e4a01e4244f068c082",
+          "size": 21800
         },
         {
           "path": "vendor/ymfm/ymfm_pcm.h",
@@ -2789,8 +2789,8 @@
         },
         {
           "path": "ym3438_wasm.wasm",
-          "sha256": "a6c49e22d9b5ff703a7f4da6df877e067dd494dc3e4354987e23151297b1d984",
-          "size": 18778
+          "sha256": "93bccfd5ab27a6b0e5495fd6f7550548311e02847160d4ceff8661bd94196766",
+          "size": 18806
         }
       ],
       "compiler": {
@@ -2802,7 +2802,7 @@
     {
       "id": "ym3526",
       "format": "emscripten-es-module",
-      "sourceFingerprint": "8f2c4b9d25f97d166be477ddc93deb6ac81f9f46de7cad902d06ea250cf19b7b",
+      "sourceFingerprint": "094fd0ddf06f59e250456dd9c68647d32eb3ebfb4c56ed032eccf68440c48c62",
       "sourceFiles": [
         {
           "path": "scripts/build-wasm.sh",
@@ -2841,13 +2841,13 @@
         },
         {
           "path": "vendor/ymfm/ymfm_adpcm.cpp",
-          "sha256": "74e5ded129ea7e532112e5b637d0a7bd4e127fd83331f1fac32011723051d4e0",
-          "size": 22040
+          "sha256": "d2767f26790d4ff68b6ef3c472d21de4838effbbe7cad4dc36f0b374c2b6359a",
+          "size": 26540
         },
         {
           "path": "vendor/ymfm/ymfm_adpcm.h",
-          "sha256": "5933691971493b853a9be443f6e6fd74f63869aa21225f66dd89fc20de20914d",
-          "size": 13752
+          "sha256": "b691d6bfd5d627561e5a8ee44dbf6a4a02cce37b43b8d7248228e6438e0a7811",
+          "size": 15141
         },
         {
           "path": "vendor/ymfm/ymfm_fm.h",
@@ -2856,8 +2856,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_fm.ipp",
-          "sha256": "aaf9e663d706aa4d5df828bb97b71a7ba75aea77ae9636cd07edb3754aa2eae6",
-          "size": 59507
+          "sha256": "a2a75104ea1d21097be06e1b8ec82d4f5d491c015c245fb1ef56e99a4e830962",
+          "size": 59684
         },
         {
           "path": "vendor/ymfm/ymfm_misc.cpp",
@@ -2871,8 +2871,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opl.cpp",
-          "sha256": "6f0c68b4d7126f63231b889e12489732088d129c99aa4aa61a1d2d085bc1f501",
-          "size": 67501
+          "sha256": "7c54d79bf931b386f318c8678f41d11043b99ded6049993bdd75635becfd1309",
+          "size": 68278
         },
         {
           "path": "vendor/ymfm/ymfm_opl.h",
@@ -2881,8 +2881,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opm.cpp",
-          "sha256": "ecb9262d2294ca241e536cfefb1b8196a565036af0047867761778b48fb86940",
-          "size": 17474
+          "sha256": "8b6e79f388ae6ffc3a4fb9ebe6b7356318ead3dfb9215b65741b6cc109cba8b8",
+          "size": 17567
         },
         {
           "path": "vendor/ymfm/ymfm_opm.h",
@@ -2891,8 +2891,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opn.cpp",
-          "sha256": "0babc16706b0039ea5e515e8672373ad0b567d93b3cdd58d18af664e179888f2",
-          "size": 68238
+          "sha256": "cb97515399d87ab97f1b103c13065c1fb11e71552e4e77392bfbae62048926f4",
+          "size": 68935
         },
         {
           "path": "vendor/ymfm/ymfm_opn.h",
@@ -2916,8 +2916,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opz.cpp",
-          "sha256": "9df7d0abc85beb49c1f54597b0d05058fd4d06cad970e4bee3fff05fc520d273",
-          "size": 28628
+          "sha256": "62f004468a089e55b5fba99245b18eb2e6de242e1fc788d9f81317f57c49d839",
+          "size": 28721
         },
         {
           "path": "vendor/ymfm/ymfm_opz.h",
@@ -2926,8 +2926,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_pcm.cpp",
-          "sha256": "3099d770b876dcdcb8a4c15df48fcc3475f22eca5a144b66581bfa7ebbf499ab",
-          "size": 21684
+          "sha256": "336cd0c227fe4f3ec7c8afe21e41323cca7e5913c2c284e4a01e4244f068c082",
+          "size": 21800
         },
         {
           "path": "vendor/ymfm/ymfm_pcm.h",
@@ -2981,7 +2981,7 @@
     {
       "id": "ym3812",
       "format": "emscripten-es-module",
-      "sourceFingerprint": "b5b4398f890c17ad30747e8a0ca10a0519e2955915abd8550bc3b6f91c163cb7",
+      "sourceFingerprint": "4cb451a7bc6181a4049d76c98ba44600efbe3bdf0e39859a29a4fd415ac9396e",
       "sourceFiles": [
         {
           "path": "scripts/build-wasm.sh",
@@ -3020,13 +3020,13 @@
         },
         {
           "path": "vendor/ymfm/ymfm_adpcm.cpp",
-          "sha256": "74e5ded129ea7e532112e5b637d0a7bd4e127fd83331f1fac32011723051d4e0",
-          "size": 22040
+          "sha256": "d2767f26790d4ff68b6ef3c472d21de4838effbbe7cad4dc36f0b374c2b6359a",
+          "size": 26540
         },
         {
           "path": "vendor/ymfm/ymfm_adpcm.h",
-          "sha256": "5933691971493b853a9be443f6e6fd74f63869aa21225f66dd89fc20de20914d",
-          "size": 13752
+          "sha256": "b691d6bfd5d627561e5a8ee44dbf6a4a02cce37b43b8d7248228e6438e0a7811",
+          "size": 15141
         },
         {
           "path": "vendor/ymfm/ymfm_fm.h",
@@ -3035,8 +3035,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_fm.ipp",
-          "sha256": "aaf9e663d706aa4d5df828bb97b71a7ba75aea77ae9636cd07edb3754aa2eae6",
-          "size": 59507
+          "sha256": "a2a75104ea1d21097be06e1b8ec82d4f5d491c015c245fb1ef56e99a4e830962",
+          "size": 59684
         },
         {
           "path": "vendor/ymfm/ymfm_misc.cpp",
@@ -3050,8 +3050,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opl.cpp",
-          "sha256": "6f0c68b4d7126f63231b889e12489732088d129c99aa4aa61a1d2d085bc1f501",
-          "size": 67501
+          "sha256": "7c54d79bf931b386f318c8678f41d11043b99ded6049993bdd75635becfd1309",
+          "size": 68278
         },
         {
           "path": "vendor/ymfm/ymfm_opl.h",
@@ -3060,8 +3060,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opm.cpp",
-          "sha256": "ecb9262d2294ca241e536cfefb1b8196a565036af0047867761778b48fb86940",
-          "size": 17474
+          "sha256": "8b6e79f388ae6ffc3a4fb9ebe6b7356318ead3dfb9215b65741b6cc109cba8b8",
+          "size": 17567
         },
         {
           "path": "vendor/ymfm/ymfm_opm.h",
@@ -3070,8 +3070,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opn.cpp",
-          "sha256": "0babc16706b0039ea5e515e8672373ad0b567d93b3cdd58d18af664e179888f2",
-          "size": 68238
+          "sha256": "cb97515399d87ab97f1b103c13065c1fb11e71552e4e77392bfbae62048926f4",
+          "size": 68935
         },
         {
           "path": "vendor/ymfm/ymfm_opn.h",
@@ -3095,8 +3095,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opz.cpp",
-          "sha256": "9df7d0abc85beb49c1f54597b0d05058fd4d06cad970e4bee3fff05fc520d273",
-          "size": 28628
+          "sha256": "62f004468a089e55b5fba99245b18eb2e6de242e1fc788d9f81317f57c49d839",
+          "size": 28721
         },
         {
           "path": "vendor/ymfm/ymfm_opz.h",
@@ -3105,8 +3105,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_pcm.cpp",
-          "sha256": "3099d770b876dcdcb8a4c15df48fcc3475f22eca5a144b66581bfa7ebbf499ab",
-          "size": 21684
+          "sha256": "336cd0c227fe4f3ec7c8afe21e41323cca7e5913c2c284e4a01e4244f068c082",
+          "size": 21800
         },
         {
           "path": "vendor/ymfm/ymfm_pcm.h",
@@ -3160,7 +3160,7 @@
     {
       "id": "ymf262",
       "format": "emscripten-es-module",
-      "sourceFingerprint": "b558ff9c9cf2b1b95c535f77f2b824cc41cd69c92b71fe4a8abe2a4f988bdec0",
+      "sourceFingerprint": "96cc2677a7bfc96bbdc7e952993fc88a3132fa1ad09d885c232d5331d4079150",
       "sourceFiles": [
         {
           "path": "scripts/build-wasm.sh",
@@ -3199,13 +3199,13 @@
         },
         {
           "path": "vendor/ymfm/ymfm_adpcm.cpp",
-          "sha256": "74e5ded129ea7e532112e5b637d0a7bd4e127fd83331f1fac32011723051d4e0",
-          "size": 22040
+          "sha256": "d2767f26790d4ff68b6ef3c472d21de4838effbbe7cad4dc36f0b374c2b6359a",
+          "size": 26540
         },
         {
           "path": "vendor/ymfm/ymfm_adpcm.h",
-          "sha256": "5933691971493b853a9be443f6e6fd74f63869aa21225f66dd89fc20de20914d",
-          "size": 13752
+          "sha256": "b691d6bfd5d627561e5a8ee44dbf6a4a02cce37b43b8d7248228e6438e0a7811",
+          "size": 15141
         },
         {
           "path": "vendor/ymfm/ymfm_fm.h",
@@ -3214,8 +3214,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_fm.ipp",
-          "sha256": "aaf9e663d706aa4d5df828bb97b71a7ba75aea77ae9636cd07edb3754aa2eae6",
-          "size": 59507
+          "sha256": "a2a75104ea1d21097be06e1b8ec82d4f5d491c015c245fb1ef56e99a4e830962",
+          "size": 59684
         },
         {
           "path": "vendor/ymfm/ymfm_misc.cpp",
@@ -3229,8 +3229,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opl.cpp",
-          "sha256": "6f0c68b4d7126f63231b889e12489732088d129c99aa4aa61a1d2d085bc1f501",
-          "size": 67501
+          "sha256": "7c54d79bf931b386f318c8678f41d11043b99ded6049993bdd75635becfd1309",
+          "size": 68278
         },
         {
           "path": "vendor/ymfm/ymfm_opl.h",
@@ -3239,8 +3239,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opm.cpp",
-          "sha256": "ecb9262d2294ca241e536cfefb1b8196a565036af0047867761778b48fb86940",
-          "size": 17474
+          "sha256": "8b6e79f388ae6ffc3a4fb9ebe6b7356318ead3dfb9215b65741b6cc109cba8b8",
+          "size": 17567
         },
         {
           "path": "vendor/ymfm/ymfm_opm.h",
@@ -3249,8 +3249,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opn.cpp",
-          "sha256": "0babc16706b0039ea5e515e8672373ad0b567d93b3cdd58d18af664e179888f2",
-          "size": 68238
+          "sha256": "cb97515399d87ab97f1b103c13065c1fb11e71552e4e77392bfbae62048926f4",
+          "size": 68935
         },
         {
           "path": "vendor/ymfm/ymfm_opn.h",
@@ -3274,8 +3274,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opz.cpp",
-          "sha256": "9df7d0abc85beb49c1f54597b0d05058fd4d06cad970e4bee3fff05fc520d273",
-          "size": 28628
+          "sha256": "62f004468a089e55b5fba99245b18eb2e6de242e1fc788d9f81317f57c49d839",
+          "size": 28721
         },
         {
           "path": "vendor/ymfm/ymfm_opz.h",
@@ -3284,8 +3284,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_pcm.cpp",
-          "sha256": "3099d770b876dcdcb8a4c15df48fcc3475f22eca5a144b66581bfa7ebbf499ab",
-          "size": 21684
+          "sha256": "336cd0c227fe4f3ec7c8afe21e41323cca7e5913c2c284e4a01e4244f068c082",
+          "size": 21800
         },
         {
           "path": "vendor/ymfm/ymfm_pcm.h",
@@ -3339,7 +3339,7 @@
     {
       "id": "ymf276",
       "format": "emscripten-es-module",
-      "sourceFingerprint": "712bdbc5b837c8374c291ef632b898c8840066d9587b7a94cc0bb68be3e8662b",
+      "sourceFingerprint": "190926936628a41ef11a502971aca1d62c312aa8c3f66c028405c382f7cc9d3f",
       "sourceFiles": [
         {
           "path": "scripts/build-wasm.sh",
@@ -3383,13 +3383,13 @@
         },
         {
           "path": "vendor/ymfm/ymfm_adpcm.cpp",
-          "sha256": "74e5ded129ea7e532112e5b637d0a7bd4e127fd83331f1fac32011723051d4e0",
-          "size": 22040
+          "sha256": "d2767f26790d4ff68b6ef3c472d21de4838effbbe7cad4dc36f0b374c2b6359a",
+          "size": 26540
         },
         {
           "path": "vendor/ymfm/ymfm_adpcm.h",
-          "sha256": "5933691971493b853a9be443f6e6fd74f63869aa21225f66dd89fc20de20914d",
-          "size": 13752
+          "sha256": "b691d6bfd5d627561e5a8ee44dbf6a4a02cce37b43b8d7248228e6438e0a7811",
+          "size": 15141
         },
         {
           "path": "vendor/ymfm/ymfm_fm.h",
@@ -3398,8 +3398,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_fm.ipp",
-          "sha256": "aaf9e663d706aa4d5df828bb97b71a7ba75aea77ae9636cd07edb3754aa2eae6",
-          "size": 59507
+          "sha256": "a2a75104ea1d21097be06e1b8ec82d4f5d491c015c245fb1ef56e99a4e830962",
+          "size": 59684
         },
         {
           "path": "vendor/ymfm/ymfm_misc.cpp",
@@ -3413,8 +3413,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opl.cpp",
-          "sha256": "6f0c68b4d7126f63231b889e12489732088d129c99aa4aa61a1d2d085bc1f501",
-          "size": 67501
+          "sha256": "7c54d79bf931b386f318c8678f41d11043b99ded6049993bdd75635becfd1309",
+          "size": 68278
         },
         {
           "path": "vendor/ymfm/ymfm_opl.h",
@@ -3423,8 +3423,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opm.cpp",
-          "sha256": "ecb9262d2294ca241e536cfefb1b8196a565036af0047867761778b48fb86940",
-          "size": 17474
+          "sha256": "8b6e79f388ae6ffc3a4fb9ebe6b7356318ead3dfb9215b65741b6cc109cba8b8",
+          "size": 17567
         },
         {
           "path": "vendor/ymfm/ymfm_opm.h",
@@ -3433,8 +3433,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opn.cpp",
-          "sha256": "0babc16706b0039ea5e515e8672373ad0b567d93b3cdd58d18af664e179888f2",
-          "size": 68238
+          "sha256": "cb97515399d87ab97f1b103c13065c1fb11e71552e4e77392bfbae62048926f4",
+          "size": 68935
         },
         {
           "path": "vendor/ymfm/ymfm_opn.h",
@@ -3458,8 +3458,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opz.cpp",
-          "sha256": "9df7d0abc85beb49c1f54597b0d05058fd4d06cad970e4bee3fff05fc520d273",
-          "size": 28628
+          "sha256": "62f004468a089e55b5fba99245b18eb2e6de242e1fc788d9f81317f57c49d839",
+          "size": 28721
         },
         {
           "path": "vendor/ymfm/ymfm_opz.h",
@@ -3468,8 +3468,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_pcm.cpp",
-          "sha256": "3099d770b876dcdcb8a4c15df48fcc3475f22eca5a144b66581bfa7ebbf499ab",
-          "size": 21684
+          "sha256": "336cd0c227fe4f3ec7c8afe21e41323cca7e5913c2c284e4a01e4244f068c082",
+          "size": 21800
         },
         {
           "path": "vendor/ymfm/ymfm_pcm.h",
@@ -3510,8 +3510,8 @@
         },
         {
           "path": "ymf276_wasm.wasm",
-          "sha256": "c5c06bc94d0dec355c9acea7c408bb85c82b169666fdc47cc9bc7f0f6033bc01",
-          "size": 18813
+          "sha256": "86d79c91efc55411c4ce191362b4ff19585cdf941eefd63ace9693b85c71f985",
+          "size": 18841
         }
       ],
       "compiler": {
@@ -3523,7 +3523,7 @@
     {
       "id": "ymf278b",
       "format": "emscripten-es-module",
-      "sourceFingerprint": "21618599f9fbb7b4fa7d5a7213219d25873fa2d5451fad5d08d7ed575b917750",
+      "sourceFingerprint": "d2b515003edc8751d4a20513d44488dfb1749734243d2df06466e2fb6b268362",
       "sourceFiles": [
         {
           "path": "scripts/build-wasm.sh",
@@ -3562,13 +3562,13 @@
         },
         {
           "path": "vendor/ymfm/ymfm_adpcm.cpp",
-          "sha256": "74e5ded129ea7e532112e5b637d0a7bd4e127fd83331f1fac32011723051d4e0",
-          "size": 22040
+          "sha256": "d2767f26790d4ff68b6ef3c472d21de4838effbbe7cad4dc36f0b374c2b6359a",
+          "size": 26540
         },
         {
           "path": "vendor/ymfm/ymfm_adpcm.h",
-          "sha256": "5933691971493b853a9be443f6e6fd74f63869aa21225f66dd89fc20de20914d",
-          "size": 13752
+          "sha256": "b691d6bfd5d627561e5a8ee44dbf6a4a02cce37b43b8d7248228e6438e0a7811",
+          "size": 15141
         },
         {
           "path": "vendor/ymfm/ymfm_fm.h",
@@ -3577,8 +3577,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_fm.ipp",
-          "sha256": "aaf9e663d706aa4d5df828bb97b71a7ba75aea77ae9636cd07edb3754aa2eae6",
-          "size": 59507
+          "sha256": "a2a75104ea1d21097be06e1b8ec82d4f5d491c015c245fb1ef56e99a4e830962",
+          "size": 59684
         },
         {
           "path": "vendor/ymfm/ymfm_misc.cpp",
@@ -3592,8 +3592,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opl.cpp",
-          "sha256": "6f0c68b4d7126f63231b889e12489732088d129c99aa4aa61a1d2d085bc1f501",
-          "size": 67501
+          "sha256": "7c54d79bf931b386f318c8678f41d11043b99ded6049993bdd75635becfd1309",
+          "size": 68278
         },
         {
           "path": "vendor/ymfm/ymfm_opl.h",
@@ -3602,8 +3602,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opm.cpp",
-          "sha256": "ecb9262d2294ca241e536cfefb1b8196a565036af0047867761778b48fb86940",
-          "size": 17474
+          "sha256": "8b6e79f388ae6ffc3a4fb9ebe6b7356318ead3dfb9215b65741b6cc109cba8b8",
+          "size": 17567
         },
         {
           "path": "vendor/ymfm/ymfm_opm.h",
@@ -3612,8 +3612,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opn.cpp",
-          "sha256": "0babc16706b0039ea5e515e8672373ad0b567d93b3cdd58d18af664e179888f2",
-          "size": 68238
+          "sha256": "cb97515399d87ab97f1b103c13065c1fb11e71552e4e77392bfbae62048926f4",
+          "size": 68935
         },
         {
           "path": "vendor/ymfm/ymfm_opn.h",
@@ -3637,8 +3637,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opz.cpp",
-          "sha256": "9df7d0abc85beb49c1f54597b0d05058fd4d06cad970e4bee3fff05fc520d273",
-          "size": 28628
+          "sha256": "62f004468a089e55b5fba99245b18eb2e6de242e1fc788d9f81317f57c49d839",
+          "size": 28721
         },
         {
           "path": "vendor/ymfm/ymfm_opz.h",
@@ -3647,8 +3647,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_pcm.cpp",
-          "sha256": "3099d770b876dcdcb8a4c15df48fcc3475f22eca5a144b66581bfa7ebbf499ab",
-          "size": 21684
+          "sha256": "336cd0c227fe4f3ec7c8afe21e41323cca7e5913c2c284e4a01e4244f068c082",
+          "size": 21800
         },
         {
           "path": "vendor/ymfm/ymfm_pcm.h",
@@ -3702,7 +3702,7 @@
     {
       "id": "ymf288",
       "format": "emscripten-es-module",
-      "sourceFingerprint": "c2bd8bb8eaf05abefd21b32b63b621d5710a069b601bb77cec7c32dba5c4f1d0",
+      "sourceFingerprint": "ebacf84dbead628aafa1c5b72af56d99401028a1a9957f67ff895499b23823d4",
       "sourceFiles": [
         {
           "path": "scripts/build-wasm.sh",
@@ -3746,13 +3746,13 @@
         },
         {
           "path": "vendor/ymfm/ymfm_adpcm.cpp",
-          "sha256": "74e5ded129ea7e532112e5b637d0a7bd4e127fd83331f1fac32011723051d4e0",
-          "size": 22040
+          "sha256": "d2767f26790d4ff68b6ef3c472d21de4838effbbe7cad4dc36f0b374c2b6359a",
+          "size": 26540
         },
         {
           "path": "vendor/ymfm/ymfm_adpcm.h",
-          "sha256": "5933691971493b853a9be443f6e6fd74f63869aa21225f66dd89fc20de20914d",
-          "size": 13752
+          "sha256": "b691d6bfd5d627561e5a8ee44dbf6a4a02cce37b43b8d7248228e6438e0a7811",
+          "size": 15141
         },
         {
           "path": "vendor/ymfm/ymfm_fm.h",
@@ -3761,8 +3761,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_fm.ipp",
-          "sha256": "aaf9e663d706aa4d5df828bb97b71a7ba75aea77ae9636cd07edb3754aa2eae6",
-          "size": 59507
+          "sha256": "a2a75104ea1d21097be06e1b8ec82d4f5d491c015c245fb1ef56e99a4e830962",
+          "size": 59684
         },
         {
           "path": "vendor/ymfm/ymfm_misc.cpp",
@@ -3776,8 +3776,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opl.cpp",
-          "sha256": "6f0c68b4d7126f63231b889e12489732088d129c99aa4aa61a1d2d085bc1f501",
-          "size": 67501
+          "sha256": "7c54d79bf931b386f318c8678f41d11043b99ded6049993bdd75635becfd1309",
+          "size": 68278
         },
         {
           "path": "vendor/ymfm/ymfm_opl.h",
@@ -3786,8 +3786,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opm.cpp",
-          "sha256": "ecb9262d2294ca241e536cfefb1b8196a565036af0047867761778b48fb86940",
-          "size": 17474
+          "sha256": "8b6e79f388ae6ffc3a4fb9ebe6b7356318ead3dfb9215b65741b6cc109cba8b8",
+          "size": 17567
         },
         {
           "path": "vendor/ymfm/ymfm_opm.h",
@@ -3796,8 +3796,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opn.cpp",
-          "sha256": "0babc16706b0039ea5e515e8672373ad0b567d93b3cdd58d18af664e179888f2",
-          "size": 68238
+          "sha256": "cb97515399d87ab97f1b103c13065c1fb11e71552e4e77392bfbae62048926f4",
+          "size": 68935
         },
         {
           "path": "vendor/ymfm/ymfm_opn.h",
@@ -3821,8 +3821,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_opz.cpp",
-          "sha256": "9df7d0abc85beb49c1f54597b0d05058fd4d06cad970e4bee3fff05fc520d273",
-          "size": 28628
+          "sha256": "62f004468a089e55b5fba99245b18eb2e6de242e1fc788d9f81317f57c49d839",
+          "size": 28721
         },
         {
           "path": "vendor/ymfm/ymfm_opz.h",
@@ -3831,8 +3831,8 @@
         },
         {
           "path": "vendor/ymfm/ymfm_pcm.cpp",
-          "sha256": "3099d770b876dcdcb8a4c15df48fcc3475f22eca5a144b66581bfa7ebbf499ab",
-          "size": 21684
+          "sha256": "336cd0c227fe4f3ec7c8afe21e41323cca7e5913c2c284e4a01e4244f068c082",
+          "size": 21800
         },
         {
           "path": "vendor/ymfm/ymfm_pcm.h",

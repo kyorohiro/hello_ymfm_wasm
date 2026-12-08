@@ -108,6 +108,9 @@ void opm_registers::save_restore(ymfm_saved_state &state)
 	// Random LFO entries are updated incrementally, so they are live state.
 	state.save_restore(m_lfo_waveform[3]);
 	state.save_restore(m_regdata);
+
+	// the noise waveform is filled in as the LFO runs
+	state.save_restore(m_lfo_waveform[3]);
 }
 
 

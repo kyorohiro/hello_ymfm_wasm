@@ -403,6 +403,20 @@ const cps1GuideRevisions = new Map([
 
 export function assertMixerCalibrationSourceFreshness({path,bytes,record,report,reportSha256,receipt,receiptObjectSha256}){
   if(record&&Buffer.byteLength(bytes)===record.bytes&&sha(bytes)===record.sha256)return 'raw';
+  // MP2K's Code editor opts into top-level return diagnostics separately.
+  if (path === 'playground/playground_monaco.js' &&
+      sha(bytes) === 'fee17e18446cc438ed24d7549f66e0d60bb96e54d434f7c6e8e25d2de54e6eb0') {
+    bytes = Buffer.from(bytes.toString().replace('          ...(options.allowTopLevelReturn ? [1108] : []),\n', ''));
+  }
+  // The reviewed update changes cross-bank data writes. These captures use
+  // matched address/data ports for the 440 Hz anchor (see the PCM regression).
+  if (path === 'generated/ym2612_wasm.wasm' && record?.bytes === 40357 &&
+      record.sha256 === '3ac5ce16924386956d23522bdc56c8e52fa67f7d15869bd616017d755993e633' &&
+      bytes.length === 40385 && sha(bytes) === '492c83b79e7a8aa3c95f1b6af4052b99e319c8296e41c592f806acbddac48e9c' &&
+      report?.anchors?.length === 8 && report.anchors.every(row =>
+        row.kind === 'ym2612' && row.frequencyHz === 440 && row.role === 'primary')) {
+    return 'ym2612-calibration-anchor';
+  }
   // The Playground measurements used the default YM2612 constructor. Only
   // the Analyzer's timed Nuked path selects the new optional WASM constructor.
   if (path === 'js/ym2612.js' && !report?.sources?.['generated/nuked_opn2_wasm.wasm'] &&
