@@ -24,6 +24,7 @@ async function downloadBytes(download) {
 }
 
 (async () => {
+  const {unzipSync} = await import(pathToFileURL(path.join(docs,'playground/vendor/fflate.js')));
   const {createTfiFromPreset} = await import(pathToFileURL(path.join(docs, 'js/tfi.js')));
   const {createVgiFromPreset} = await import(pathToFileURL(path.join(docs, 'js/vgi.js')));
   const patch = {algorithm:4, feedback:2, operators:{1:{multi:2, ar:23, tl:12}, 2:{ar:17, tl:24}, 3:{ar:20, tl:18}, 4:{ar:31, tl:8}}};
@@ -70,7 +71,7 @@ async function downloadBytes(download) {
         await page.waitForFunction(() => document.getElementById('status').textContent.includes('Audio ready'));
         await openMenu();
         assert.equal(await page.locator('#synthBrowserAudioHint').isVisible(), true);
-        assert.equal(await page.locator('#importPresetButton').textContent(), 'VGM / VGZ / S98 / TFI / VGI…', 'Import names its supported instrument sources');
+        assert.equal(await page.locator('#importPresetButton').textContent(), 'VGM / VGZ / S98 / TFI / VGI / PSG / PCM JSON…', 'Import names its supported instrument sources');
         assert.equal(await page.locator('#tfiFile').isVisible(), false, 'Menu file pickers are buttons, with hidden native inputs');
         assert.equal(await page.locator('#eventRecordImportInput').isVisible(), false);
         assert.equal(await page.locator('[data-reset-offline-cache]').evaluate(element => !!element.closest('#synthMenu')), true);
@@ -91,20 +92,22 @@ async function downloadBytes(download) {
           {name:'a-tone.tfi', mimeType:'application/octet-stream', buffer:tfi},
           {name:'b-tone.vgi', mimeType:'application/octet-stream', buffer:vgi},
         ]);
-        await page.waitForFunction(() => document.querySelectorAll('#synthFilesTree button.file-entry[data-file-path]').length === 2);
-        assert.equal(await page.locator('#synthFilesTree button.file-entry[data-file-path]').count(), 2);
+        await page.waitForFunction(() => [...document.querySelectorAll('#synthFilesTree [data-file-path]')].some(n=>n.dataset.filePath.endsWith('/b-tone.vgi')));
+        const fileCount=await page.locator('#synthFilesTree button.file-entry[data-file-path]').count();
         assert.equal(await page.locator('#tfiFile').inputValue(), '');
-        const tfiDownload = await exportFile('#exportTfiButton');
-        assert.match(tfiDownload.name, /\.tfi$/);
-        assert.equal(tfiDownload.bytes.length, 42);
-        assert.deepEqual(tfiDownload.bytes, tfi, 'Moving Export TFI preserves instrument parameters');
-        const vgiDownload = await exportFile('#exportVgiButton');
-        assert.match(vgiDownload.name, /\.vgi$/);
-        assert.deepEqual(vgiDownload.bytes, vgi, 'Moving Export VGI preserves instrument parameters');
+        const download=await exportFile('#exportFmBankButton');
+        assert.equal(download.name,'fm2612-instruments.zip');
+        const entries=unzipSync(download.bytes);
+        for(const name of ['a-tone','b-tone']){
+          for(const [format,expected] of [['tfi',tfi],['vgi',vgi]]){
+            const key=Object.keys(entries).find(path=>path.startsWith('files/')&&path.endsWith('/'+name+'.'+format));
+            assert(key);assert.deepEqual(Buffer.from(entries[key]),expected);
+          }
+        }
         await chooseFile('#importPresetButton', [{name:'bad.tfi', mimeType:'application/octet-stream', buffer:Buffer.alloc(2)}]);
         await page.waitForFunction(() => !document.getElementById('presetImportError').hidden);
         assert.match(await page.locator('#presetImportError').textContent(), /bad\.tfi/);
-        assert.equal(await page.locator('#synthFilesTree button.file-entry[data-file-path]').count(), 2, 'A failed import retains prior sound choices');
+        assert.equal(await page.locator('#synthFilesTree button.file-entry[data-file-path]').count(), fileCount, 'A failed import retains prior sound choices');
 
         await chooseFile('#importEventRecordingButton', [{name:'take.json', mimeType:'application/json', buffer:Buffer.from(JSON.stringify(recording))}]);
         await page.waitForFunction(() => document.getElementById('status').textContent.includes('Imported event recording: take.json'));
@@ -127,7 +130,7 @@ async function downloadBytes(download) {
         await page.keyboard.press('Escape');
         assert.equal(await menu.evaluate(element => element.open), false);
         assert.deepEqual(errors, []);
-        console.log(JSON.stringify({browser:name, passed:true, importedPresets:2, tfiBytes:tfiDownload.bytes.length, eventCommands:recording.commands.length, menuWidth:panel.width}));
+        console.log(JSON.stringify({browser:name, passed:true, importedPresets:2, zipEntries:Object.keys(entries).length, eventCommands:recording.commands.length, menuWidth:panel.width}));
         await page.close();
       } finally { await browser.close(); }
     }

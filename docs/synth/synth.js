@@ -46,6 +46,7 @@ import { YM2612_CLOCK } from "../js/ym2612.js";
 import {
   createTfiFromPreset,
 } from "../js/tfi.js";
+import {zipSync} from "../playground/vendor/fflate.js";
 import { createVgiFromPreset } from "../js/vgi.js";
 import {
   buildKeyboard as buildKeyboardView,
@@ -170,14 +171,7 @@ const pcmPresetSelect=document.getElementById('synthPcmPresetSelect');
 const exportPcmButton=document.getElementById('exportPcmButton');
 const tfiFileInput =
   document.getElementById("tfiFile");
-const exportTfiButton =
-  document.getElementById(
-    "exportTfiButton"
-  );
-const exportVgiButton =
-  document.getElementById(
-    "exportVgiButton"
-  );
+const exportFmBankButton = document.getElementById('exportFmBankButton');
 const masterVolumeRange =
   document.getElementById(
     "masterVolumeRange"
@@ -967,11 +961,10 @@ function refreshChipAvailability() {
   const note = document.querySelector('.synth-file-format-note');
   note.textContent = editorChip==='cdda'?'CD-DA · stereo audio tracks / Files / Cassette':fm ? 'TFI / VGI + Synth settings · Format info ⓘ' : pcm?'RF5C164 PCM · JSON / Files / Cassette':'PSG instrument · JSON / Files / Cassette';
   note.title = editorChip==='cdda'?'Load CD audio separately from VGM. Session WAVs are not included in Cassette export.':fm ? fmFormatTitle : pcm?'Self-contained PCM sample and settings. WAV conversion is software.':'Tone / Noise, attenuation and noise clock. Save in Files or export PSG JSON.';
-  exportTfiButton.hidden = exportVgiButton.hidden = !fm;
+  exportFmBankButton.hidden = !fm;
   exportPsgButton.hidden = fm||pcm;
   exportPcmButton.hidden=!pcm;exportPcmButton.disabled=!pcm||observing||editorSwitchPending;
   exportPsgButton.disabled = fm || pcm || observing || editorSwitchPending;
-  exportTfiButton.disabled = exportVgiButton.disabled = !fm || observing;
   for (const wheel of modulationWheels) wheel.disabled = editorChip === 'psg' || editorChip==='pcm' || editorChip==='cdda' || observing;
   document.getElementById('synthChipTabPcm').disabled=false;
   document.getElementById('synthChipTabPcm').title='Edit Mega CD PCM samples or view reference PCM channels';
@@ -1556,7 +1549,6 @@ function setFmSongLiveView(next) {
     document.querySelector('.synth-editor').dataset.liveView = String(active);
     document.querySelector('.synth-editor').dataset.liveEditable = String(Boolean(next?.editable));
     operatorEnvelopeRoot.querySelector('.operator-envelope-plot').inert = active&&!next.editable;
-    exportTfiButton.disabled = exportVgiButton.disabled = active || editorChip === 'psg';
     for (const wheel of modulationWheels) wheel.disabled = active || editorChip === 'psg';
     synthFiles?.refresh();
   }
@@ -2910,22 +2902,6 @@ function applyLooperPatchToChannel(
   applySynthLooperPatch(loopSynth,patch,channel);
 }
 
-function createTfiExportName() {
-  const baseName =
-    importedTfiName
-      ? importedTfiName.replace(/\.(tfi|vgi)$/i, "")
-      : currentPresetName ===
-          "custom"
-        ? "ym2612-custom"
-        : currentPresetName;
-
-  return `${baseName}.tfi`;
-}
-
-function createVgiExportName() {
-  return createTfiExportName().replace(/\.tfi$/i, ".vgi");
-}
-
 function renderAlgorithmDiagram() {
   if (!envelopeDescription) {
     return;
@@ -4099,75 +4075,32 @@ function syncFilePresetOptions() {
   updateTfiSummary();
 }
 
-function buildTfiExporter() {
-  if (!exportTfiButton) {
-    return;
+function exportAllFmPresets() {
+  try {
+    const entries = Object.create(null);
+    const add = (name,preset) => {
+      let stem = name;
+      for (let suffix=2; Object.hasOwn(entries,stem+'.tfi'); suffix++) stem=name+'-'+suffix;
+      entries[stem+'.tfi'] = createTfiFromPreset(preset);
+      entries[stem+'.vgi'] = createVgiFromPreset(preset);
+    };
+    for (const id of FM_PRESET_ORDER) add('built-in/'+id,FM_PRESETS[id]);
+    for (const {path} of synthProject.listTones()) {
+      if (isPsgTonePath(path) || isPcmTonePath(path)) continue;
+      add('files'+path.replace(/\.(?:tfi|vgi|fm\.json)$/i,''),synthProject.readTone(path).preset);
+    }
+    const url=URL.createObjectURL(new Blob([zipSync(entries,{level:0})],{type:'application/zip'}));
+    const link=document.createElement('a');
+    link.href=url;
+    link.download='fm2612-instruments.zip';
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    setStatus('Exported '+Object.keys(entries).length/2+' FM instruments as TFI and VGI.');
+  } catch(error) {
+    setStatus('FM instrument export failed: '+error.message);
   }
-
-  exportTfiButton.addEventListener(
-    "click",
-    () => {
-      try {
-        const preset =
-          buildCurrentPresetState();
-        const bytes =
-          createTfiFromPreset(
-            preset
-          );
-        const blob =
-          new Blob([bytes], {
-            type: "application/octet-stream",
-          });
-        const url =
-          URL.createObjectURL(
-            blob
-          );
-        const anchor =
-          document.createElement(
-            "a"
-          );
-        anchor.href = url;
-        anchor.download =
-          createTfiExportName();
-        document.body.appendChild(
-          anchor
-        );
-        anchor.click();
-        anchor.remove();
-        URL.revokeObjectURL(
-          url
-        );
-        setStatus(
-          `Exported ${anchor.download}.`
-        );
-      } catch (error) {
-        setStatus(
-          `Failed to export TFI: ${error.message}`
-        );
-      }
-    }
-  );
-}
-
-function buildVgiExporter() {
-  if (!exportVgiButton) return;
-  exportVgiButton.addEventListener("click", () => {
-    try {
-      const preset = buildCurrentPresetState();
-      const bytes = createVgiFromPreset(preset);
-      const url = URL.createObjectURL(new Blob([bytes], { type: "application/octet-stream" }));
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = createVgiExportName();
-      document.body.appendChild(anchor);
-      anchor.click();
-      anchor.remove();
-      URL.revokeObjectURL(url);
-      setStatus(`Exported ${anchor.download}.`);
-    } catch (error) {
-      setStatus(`Failed to export VGI: ${error.message}`);
-    }
-  });
 }
 
 for (const [id, delta] of [['octaveDown', -1], ['octaveUp', 1]]) {
@@ -4284,8 +4217,7 @@ pcmLiveHighlighter=createSynthLiveHighlighter({enabled:songHighlightToggle.check
   {element:document.getElementById('synthPcmSampleInfo'),read:view=>view.snapshot.channels[view.channel].start},
 ])});
 buildPresetSelect();
-buildTfiExporter();
-buildVgiExporter();
+exportFmBankButton.addEventListener('click',exportAllFmPresets);
 psgPresetSelect.addEventListener('change', () => {
   void synthFiles.selectPreset(psgPresetSelect.value).finally(() => {
     psgPresetSelect.value = currentPsgPresetName;
