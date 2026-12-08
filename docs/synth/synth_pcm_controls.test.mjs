@@ -111,3 +111,19 @@ test('live source RAM changes preserve an active editable hardware volume gestur
     assert.deepEqual(h.patches,[],'source edits never mutate the authored sample');
   }finally{h.cleanup();}
 });
+
+test('top and bottom handles independently drag a one-frame loop without jumping on grab',()=>{
+  const h=harness(6000,{loopStart:5999,loopEnd:6000});
+  const canvas=h.controls.canvas;
+  try {
+    for(const [y,delta,field,expected] of [[6,-30,'loopStart',5699],[171,-10,'loopEnd',5900]]) {
+      const initial=h.voice.getSettings()[field];
+      canvas.fire('pointerdown',{clientX:600,clientY:y});
+      assert.equal(h.voice.getSettings()[field],initial);
+      canvas.fire('pointermove',{clientX:600+delta,clientY:y});
+      canvas.fire('pointerup');
+      assert.equal(h.voice.getSettings()[field],expected);
+    }
+    assert.equal(h.voice.getSettings().loopStart,5699);
+  }finally{h.cleanup();}
+});

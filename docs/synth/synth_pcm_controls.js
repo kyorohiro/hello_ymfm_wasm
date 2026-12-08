@@ -133,10 +133,15 @@ export function setupSynthPcmControls({voice,onSettingsChange=()=>{},onBuiltin=(
     for(const [frame,color]of [[settings.loopStart,settings.loopEnabled?'#70d9b7':'#708b83'],[settings.loopEnd,'#e7af6e']]) {
       context.strokeStyle=color;context.lineWidth=2;context.beginPath();context.moveTo(x(frame),top);context.lineTo(x(frame),height-bottom);context.stroke();
     }
-    context.font='11px sans-serif';context.fillStyle='#b8cac6';context.textBaseline='top';context.textAlign='left';
-    context.fillText('0',left,height-bottom+5);context.textAlign='right';context.fillText(`${frames} frames`,width-right,height-bottom+5);
-    context.textAlign='left';context.fillText(stroke?'8-bit PCM · drawing':'8-bit source PCM',left,4);
-    context.textAlign='right';context.fillStyle='#e7af6e';context.fillText(`End ${settings.loopEnd}`,width-right,4);
+    context.font='11px sans-serif';context.textBaseline='top';context.textAlign='left';
+    const label=(text,frame,y,color)=>{
+      const labelWidth=context.measureText(text).width;
+      const labelX=Math.max(left,Math.min(width-right-labelWidth,x(frame)-labelWidth/2));
+      context.fillStyle=color;
+      context.fillText(text,labelX,y);
+    };
+    label(`Loop Start ${settings.loopStart}`,settings.loopStart,4,settings.loopEnabled?'#70d9b7':'#9aaaa5');
+    label(`End ${settings.loopEnd}`,settings.loopEnd,height-bottom+5,'#e7af6e');
     lastDraw={data,start:settings.loopStart,end:settings.loopEnd,enabled:settings.loopEnabled,width,height,
       editMode,draftRevision:stroke?.revision??0};
   }
@@ -214,7 +219,7 @@ export function setupSynthPcmControls({voice,onSettingsChange=()=>{},onBuiltin=(
   }
   function refreshDescription() {
     if(description)description.textContent=visualMode==='sample'?(liveDisplay?'Recorded sample RAM · read-only.':
-      editMode==='draw'?'Draw · software wave editing · release to apply; held notes keep playing.':'Sample view · drag L / E to set loop start / end.'):
+      editMode==='draw'?'Draw · software wave editing · release to apply; held notes keep playing.':'Range · Drag Loop Start above the waveform or End below it.'):
       visualMode==='waveform'?'Final output waveform · after volume.':'Final output spectrum · after volume · dB.';
   }
   function chooseEditMode(mode) {
@@ -248,7 +253,7 @@ export function setupSynthPcmControls({voice,onSettingsChange=()=>{},onBuiltin=(
   function dragMarker(event) {
     const rect=canvas.getBoundingClientRect(),{left,right}=dimensions(),scale=canvas.width/Math.max(1,rect.width);
     const frame=Math.round(((event.clientX-rect.left)*scale-left)/Math.max(1,canvas.width-left-right)*state.frames);
-    change(drag.field,frame);
+    change(drag.field,frame+drag.offset);
   }
   function moveStroke(event) {
     if(stroke?.id!==event.pointerId)return;
@@ -269,8 +274,13 @@ export function setupSynthPcmControls({voice,onSettingsChange=()=>{},onBuiltin=(
     }
     const rect=canvas.getBoundingClientRect(),{left,right}=dimensions(),scale=canvas.width/Math.max(1,rect.width);
     const frame=((event.clientX-rect.left)*scale-left)/Math.max(1,canvas.width-left-right)*state.frames;
-    drag={id:event.pointerId,field:Math.abs(frame-state.settings.loopStart)<Math.abs(frame-state.settings.loopEnd)?'loopStart':'loopEnd'};
-    canvas.setPointerCapture(event.pointerId);canvas.classList.add('is-dragging');dragMarker(event);
+    const y=(event.clientY-rect.top)*canvas.height/Math.max(1,rect.height);
+    const {top,bottom}=dimensions();
+    const band=y<top?'loopStart':y>=canvas.height-bottom?'loopEnd':null;
+    const field=band??(Math.abs(frame-state.settings.loopStart)<Math.abs(frame-state.settings.loopEnd)?'loopStart':'loopEnd');
+    drag={id:event.pointerId,field,offset:band?state.settings[field]-Math.round(frame):0};
+    canvas.setPointerCapture(event.pointerId);canvas.classList.add('is-dragging');
+    if(!band)dragMarker(event);
   });
   listen(canvas,'pointermove',event=>{
     if(drag?.id===event.pointerId){event.preventDefault();dragMarker(event);}
