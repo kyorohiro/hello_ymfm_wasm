@@ -559,6 +559,17 @@ function buildControls() {
 const overview = byId('fmOverview');
 const overviewToggle = byId('showFmOverview');
 const drawOverview = createChannelOverview(overview, algorithmDescriptions);
+let codeOverviewFrame = 0;
+function refreshCodeOverview() {
+  if (codeOverviewFrame) return;
+  codeOverviewFrame = requestAnimationFrame(() => {
+    codeOverviewFrame = 0;
+    if (!host?.isRunning()) return;
+    updateFmOverview();
+    updateSsgOverview();
+    if (byId('highlightChannels').checked) updateChannelActivity();
+  });
+}
 function updateFmOverview() {
   if (overview.hidden || overview.closest('[hidden]')) return;
   const observed = songs?.snapshot()?.fm ?? (chip() ? audio.getFmState() : null);
@@ -797,7 +808,7 @@ async function ensureAudio({prepareOutput = true} = {}) {
   const token = generation;
   byId('startAudio').disabled = true;
   status('Preparing OPNA…');
-  const pending = createFm2608Audio({volume:master,onCodeDrumHit:mask => rhythmActivity.hitMask(mask),onError:error => {
+  const pending = createFm2608Audio({volume:master,onCodeRegisters:refreshCodeOverview,onCodeDrumHit:mask => rhythmActivity.hitMask(mask),onError:error => {
     report(error);
     byId('startAudio').textContent = 'Enable audio';
   }}).then(async engine => {
@@ -968,7 +979,7 @@ function updateChannelActivity() {
       adpcm = song.adpcm.playing;
     } else if (host?.isRunning() && chip()) {
       audio.getFmState().channels.forEach((voice,i) => { if (voice.gate) fm |= 1 << i; });
-      const r = chip().ssg.registers;
+      const r = audio.getRegisterState()[0];
       for (let i=0;i<3;i++) if ((r[8+i] & 31) && (r[7] & (9<<i)) !== (9<<i)) ssg |= 1 << i;
       adpcm = (chip().adpcm.registers[0] & 129) === 128;
     }
@@ -1445,6 +1456,7 @@ byId('saveFmChannel').addEventListener('click', () => run(async () => {
 
 host = setupFm2608CodeHost({getFmChannel:() => selection.fm,ensureAudio,getAudio:() => audio,getSettings,applySettings,
   stopKeyboard:releaseKeyboard,onActivity:() => {
+    audio?.observeCodeRegisters(Boolean(host?.isRunning()));
     audio?.observeCodeRhythm(Boolean(host?.isRunning() && byId('highlightChannels').checked));
     if (host?.getState().stopping) rhythmActivity.clear();
     updateReadout();

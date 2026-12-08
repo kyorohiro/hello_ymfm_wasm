@@ -12,14 +12,6 @@
 </head>
 <body>
   <main>
-    <header class="masthead">
-      <a class="laboratory-link" href="../index.html">Tetorica <span>Sound Laboratory</span></a>
-      <nav aria-label="Sound Laboratory">
-        <a href="../synth/index.html">FM2612 Synth</a>
-        <a href="../synth-spu/index.html">SPU Synth</a>
-        <a href="../playground/index.html?mode=pc98">Playground</a>
-      </nav>
-    </header>
     <article class="synth-shell" aria-labelledby="synthTitle">
       <header class="synth-heading">
         <div class="title-row">
@@ -41,22 +33,24 @@
                 <div id="opnaMenuFileExport"></div>
               </section>
               <section class="synth-menu-section"><p>System default · Web Audio</p><a href="./README.md">Guide and source</a></section>
+              <nav class="synth-menu-section synth-menu-actions" aria-label="Sound Laboratory">
+                <a href="../index.html">Tetorica Sound Laboratory</a>
+                <a href="../synth/index.html">FM2612 Synth</a>
+                <a href="../synth-spu/index.html">SPU Synth</a>
+                <a href="../playground/index.html?mode=pc98">Playground</a>
+              </nav>
             </div>
           </details>
-          <div class="product-identity">
-            <img class="product-icon" src="../tetorica_fm2608_synth.webp" width="112" height="112" alt="" decoding="async">
-            <div class="product-copy">
-              <h1 id="synthTitle">Tetorica <span class="product-name">FM2608 Synth</span></h1>
-              <p class="description">YM2608 / OPNA · FM · SSG · Rhythm · ADPCM-B</p>
-            </div>
+          <h1 id="synthTitle">Tetorica <span class="product-name">FM2608 Synth</span></h1>
+          <div class="transport-actions workspace-actions">
+            <button id="opnaFilesToggle" type="button" aria-expanded="false" aria-controls="opnaFilesPanel">Files</button>
+            <div class="opna-workspace-switch" role="group" aria-label="Workspace layout"><button id="synthWorkspaceCodeButton" type="button" aria-pressed="false" aria-controls="synthExpandedCodeSlot">Code</button><button id="synthWorkspaceSynthButton" type="button" aria-pressed="true" aria-controls="opnaSynthEditor">Synth</button></div>
           </div>
         </div>
         <div class="audio-toolbar">
           <div class="transport-actions">
             <button id="startAudio" class="primary" type="button">Enable audio</button>
             <button id="stopAudio" type="button">Stop all sound</button>
-            <button id="opnaFilesToggle" type="button" aria-expanded="false" aria-controls="opnaFilesPanel">Files</button>
-            <div class="opna-workspace-switch" role="group" aria-label="Workspace layout"><button id="synthWorkspaceCodeButton" type="button" aria-pressed="false" aria-controls="synthExpandedCodeSlot">Code</button><button id="synthWorkspaceSynthButton" type="button" aria-pressed="true" aria-controls="opnaSynthEditor">Synth</button></div>
           </div>
           <label class="master-control" for="masterVolume"><span>Master</span>
             <input id="masterVolume" type="range" min="0" max="3.8" step="0.01" value="0.7" aria-label="Master volume">

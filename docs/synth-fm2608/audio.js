@@ -49,9 +49,12 @@ export function installMonitorMutes(chip,{onWrite = () => {},onAfterWrite = () =
     for (const {port,register} of levelRegisters(channel)) write(port,register,
       muted.fm[channel] || stopped[channel] ? 127 : registers[port][register]);
   }
-  function filter(port,register,value) {
+  function observeRegister(port,register,value) {
     registers[port][register] = value;
     fmState.write(port,register,value);
+  }
+  function filter(port,register,value) {
+    observeRegister(port,register,value);
     if (!port && register === 0x10) rhythmCommands.write(value);
     onWrite(port,register,value);
     if (port === 0 && register === 0x27) {
@@ -100,11 +103,11 @@ export function installMonitorMutes(chip,{onWrite = () => {},onAfterWrite = () =
     fmSsgBackend?.stopFm();
   }
   function getState() { return structuredClone(muted); }
-  return {setMute,getState,stopFm,registers,getRhythmState:() => rhythmCommands.snapshot(registers[0]),getFmState:() => fmState.snapshot()};
+  return {setMute,getState,stopFm,registers,observeRegister,getRhythmState:() => rhythmCommands.snapshot(registers[0]),getFmState:() => fmState.snapshot()};
 }
 
 /** One OPNA feeds the Code FX insertion point, Stop fade and final Master. */
-export async function createFm2608Audio({volume = .7,onError = () => {},onCodeDrumHit = () => {},
+export async function createFm2608Audio({volume = .7,onError = () => {},onCodeDrumHit = () => {},onCodeRegisters = () => {},
   createAdpcmRelease = createFm2608AudioOwnedRelease,
   createRuntime = options => new YM2608RuntimeSynth(options),
   createContext = () => new (globalThis.AudioContext ?? globalThis.webkitAudioContext)({latencyHint:'interactive'})} = {}) {
@@ -382,10 +385,21 @@ export async function createFm2608Audio({volume = .7,onError = () => {},onCodeDr
     const physicalWrite = chip.transport.write.bind(chip.transport);
     const physicalBatch = chip.transport.writeBatch?.bind(chip.transport);
     const monitorPort = chip._timedOperations && runtime.node?.port;
+    let registerSession = 0, registerObserver = 0;
     let rhythmSession = 0, rhythmObserver = 0;
     monitorPort?.addEventListener?.('message', ({data}) => {
+      if (!disposed && registerObserver && data?.type === 'code-registers' && data.id === registerObserver) {
+        const writes = data.writes;
+        for (let i = 0; i < writes.length; i += 3) monitor.observeRegister(writes[i],writes[i+1],writes[i+2]);
+        onCodeRegisters();
+      }
       if (!disposed && rhythmObserver && data?.type === 'code-rhythm-hit' && data.id === rhythmObserver) onCodeDrumHit(data.mask);
     });
+    function observeCodeRegisters(enabled) {
+      if (Boolean(registerObserver) === enabled) return;
+      registerObserver = enabled ? ++registerSession : 0;
+      monitorPort?.postMessage({type:'observe-code-registers',id:registerObserver});
+    }
     function observeCodeRhythm(enabled) {
       if (Boolean(rhythmObserver) === enabled) return;
       rhythmObserver = enabled ? ++rhythmSession : 0;
@@ -431,7 +445,7 @@ export async function createFm2608Audio({volume = .7,onError = () => {},onCodeDr
     runtime.node?.addEventListener?.('processorerror',() => { report(new Error('OPNA audio processor failed. Enable audio to restart.')); void dispose(); });
     return {context,outputNode,codeInputNode,codeOutputNode:codeFadeNode,codeFadeNode,
       getChip() { assertOpen(); return chip; },getPreset:() => readPreset(preset),applyPreset,setMasterVolume,setOutputGains,setSourceGains,
-      noteOn,noteOff,setPitch,stopAll,loadAudio,setWave,observeCodeRhythm,
+      noteOn,noteOff,setPitch,stopAll,loadAudio,setWave,observeCodeRhythm,observeCodeRegisters,
       getRegisterState() { assertOpen(); return monitor.registers.map(registers => Array.from(registers)); },
       getRhythmState() { assertOpen(); return monitor.getRhythmState(); },
       getFmState() { assertOpen(); return monitor.getFmState(); },

@@ -35,7 +35,7 @@ test('FM2610 produces self-contained HTML and matching source ZIPs', async t => 
   const html = unzipSync(htmlBytes), source = unzipSync(sourceBytes);
   assert.match(text(html['index.html']), /src="\.\/synth-fm2610\/synth\.js"/);
   assert.match(text(html['index.html']), /href="\.\/synth-fm2610\/synth\.css"/);
-  assert.match(text(html['index.html']), /src="\.\/tetorica_fm2610_synth\.webp"/);
+  assert.match(text(html['index.html']), /rel="icon" href="\.\/tetorica_fm2610_synth\.webp"/);
   assert.match(text(html[`${app}/index.html`]), /src="\.\/synth\.js"/);
   for (const [path, bytes] of Object.entries(html)) {
     if (/\.(?:css|js|d\.ts|wasm|webp)$/.test(path)) assert.deepEqual(bytes, source[`docs/${path}`], path);

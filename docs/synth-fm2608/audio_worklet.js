@@ -68,6 +68,11 @@ class YM2608Processor extends AudioWorkletProcessor {
       dispatch:(data,port,frame,metadata)=>handle(data,m=>port.postMessage(m),metadata),nowFrame:()=>currentFrame,sampleRate});
     const receiveChipPort = createChipPortReceiver((data, reply) => handle(data, reply), undefined, {performanceQueue: this.performanceQueue,receiveControl:(data,reply)=>{if(data?.method==='ym2608Timed')return this.timed.receive(data,{postMessage:reply});if(data?.method==='ym2608Retained'){handle(data,reply);return true;}return false;}});
     const handle = (data, reply = message => this.port.postMessage(message), performance, frame = currentFrame) => {
+      if (data.type === 'observe-code-registers') {
+        this.registerObserver = data.id;
+        this.observedWrites = [];
+        return;
+      }
       if (data.type === 'observe-code-rhythm') { this.rhythmObserver = data.id; return; }
       if (this.fmSsgMonitor?.receive(data)) return;
       if(data.method==='ym2608Timed'){this.timed.receive(data,{postMessage:reply});return;}
@@ -177,6 +182,10 @@ class YM2608Processor extends AudioWorkletProcessor {
         onRhythmLevel:(register,value) => {this.timedChip.getState().rhythmLevels[register-0x18]=value;},
       });
       this.chip.writeRegister = (register,value,port = 0) => {
+        // Observe authored FM/SSG values before the audition mixer filters them.
+        if (this.registerObserver && (register >= 0x20 || (port === 0 && register < 0x10))) {
+          this.observedWrites.push(port, register, value);
+        }
         if (port === 0 && register >= 8 && register <= 10)
           this.sectionOwners.ssg[register - 8] = value & 31 ? this.sectionWriteOwner ?? manual : null;
         return this.fmSsgMonitor.write(port,register,value);
@@ -279,6 +288,10 @@ class YM2608Processor extends AudioWorkletProcessor {
         }
         left[frame] = this.lastLeft; right[frame] = this.lastRight;
       }
+    }
+    if (this.observedWrites?.length) {
+      this.port.postMessage({type:'code-registers', id:this.registerObserver, writes:this.observedWrites});
+      this.observedWrites = [];
     }
     return true;
   }

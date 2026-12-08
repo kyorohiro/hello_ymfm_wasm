@@ -15,12 +15,9 @@ body { margin: 0; background: radial-gradient(ellipse at top, #3a2b1b, transpare
 [hidden] { display: none !important; }
 a { color: var(--accent); }
 .shell { width: min(1060px, calc(100% - 32px)); margin: auto; padding: 22px 0 44px; }
-.masthead { display: flex; justify-content: space-between; gap: 10px; font-size: .86rem; }
-.masthead a { text-decoration: none; }
-.masthead a:hover { text-decoration: underline; }
-.app-header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; margin: 22px 0 15px; }
+.menu-links { display: grid; gap: 4px; margin-top: 10px; font-size: .8rem; }
+.app-header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; margin: 0 0 6px; }
 .product-identity { display: flex; min-width: 0; align-items: center; gap: 12px; }
-.product-identity img { width: clamp(44px, 12vw, 64px); height: auto; border: 1px solid var(--border); border-radius: 10px; }
 h1, h2, h3, p { margin: 0; }
 h1 { font-size: clamp(1.65rem, 4.5vw, 2.6rem); letter-spacing: -.045em; line-height: 1.1; }
 h2 { font-size: 1rem; }
