@@ -15,13 +15,14 @@ try {
       ? route.continue() : route.abort();
   });
   await page.addInitScript(() => {
-    const audit = window.fmAudit = {gate:false, tl:null, frames:[]};
+    const audit = window.fmAudit = {gate:false, tl:null, frames:[], writes:[]};
     const Worklet = window.AudioWorkletNode;
     window.AudioWorkletNode = class extends Worklet {
       constructor(...args) {
         super(...args);
         this.port.addEventListener('message', ({data}) => {
           if (data?.type !== 'opnb-timed-writes') return;
+          audit.writes.push(...data.writes);
           for (const {port, register, value} of data.writes) {
             if (port !== 0) continue;
             if (register === 0x28 && (value & 7) === 0) audit.gate = Boolean(value & 0xf0);
@@ -73,6 +74,81 @@ try {
   await page.locator('#stopCode').click();
   assert.deepEqual(errors, []);
   console.log('YM2610B timed-fm.js: CH1 gate, OP4 key, TL 127 → 23 and envelope follow rendered writes.');
+  await page.reload();
+  await checkNeoGeoOverview(page);
+  assert.deepEqual(errors, []);
 } finally {
   await browser.close();
+}
+
+async function checkNeoGeoOverview(page) {
+  const physical = [2, 3, 5, 6];
+  const levels = [17, 38, 59, 80];
+  await page.locator('[data-variant="ym2610"]').click();
+  await page.locator('#showFmOverview').check();
+  await page.locator('#codeTab').click();
+  const source = `const {fm} = await useSoundChip("ym2610");
+const voices = [CH1, CH2, CH3, CH4];
+const levels = ${JSON.stringify(levels)};
+for (const voice of voices) fm.setPreset(voice, FM_PRESETS["two-op-bell"]);
+const phrase = fm.build(b => {
+  voices.forEach((voice, i) => {
+    const start = 0.25 + i * 0.6;
+    b.atSeconds(start).noteOn(voice, "E4");
+    b.atSeconds(start + 0.2).setOperator(voice, OP4, {tl: levels[i]});
+    b.atSeconds(start + 0.4).noteOff(voice);
+  });
+});
+await fm.schedule(phrase, {name:"four-voices"});`;
+  await page.locator('#code').fill(source);
+  const cards = page.locator('#fmOverview .overview-card');
+  assert.deepEqual(await cards.evaluateAll(nodes => nodes.map(node => node.ariaLabel)), physical.map(ch => 'CH'+ch));
+  await page.evaluate(() => {
+    const cards = [...document.querySelectorAll('#fmOverview .overview-card')];
+    const channels = [...document.querySelectorAll('#fmChannels [data-channel]')].slice(1);
+    const capture = () => cards.map((card, i) => {
+      const table = card.querySelector('table');
+      const op = table.tBodies[0].rows[3];
+      const tlColumn = [...table.tHead.rows[0].cells].findIndex(cell => cell.textContent === 'TL');
+      return {tl:Number(op.cells[tlColumn].textContent), op:op.cells[0].classList.contains('operator-key-on'),
+        gate:card.querySelector('header b').textContent, lit:channels[i].classList.contains('channel-active')};
+    });
+    let previous;
+    new MutationObserver(() => {
+      const states = capture(), key = JSON.stringify(states);
+      if (key === previous) return;
+      previous = key;
+      fmAudit.frames.push({states, waves:cards.map(card => card.querySelector('canvas').toDataURL())});
+    }).observe(document.querySelector('#fmPanel'), {subtree:true, childList:true,
+      attributes:true, attributeFilter:['class'], characterData:true});
+  });
+  await page.locator('#runCode').click();
+  await page.waitForFunction(last => fmAudit.frames.some(({states}) => states[3].tl === last && states[3].gate === 'Off'), levels[3]);
+  const {frames, writes} = await page.evaluate(() => fmAudit);
+  const expectedWrites = physical.flatMap((ch,i) => {
+    const port = ch > 3 ? 1 : 0, slot = (ch-1) % 3, key = 4*port + slot;
+    return [[0,0x28,0xf0|key], [port,0x4c+slot,levels[i]], [0,0x28,key]];
+  });
+  assert.deepEqual(writes.filter(w => (w.port === 0 && w.register === 0x28) ||
+    (w.register >= 0x4c && w.register <= 0x4e)).map(w => [w.port,w.register,w.value]), expectedWrites);
+  let cursor = frames.findIndex(({states}) => states.every(s => s.tl === 127 && !s.lit));
+  assert(cursor >= 0, 'all four bell presets are visible before playback');
+  for (let i = 0; i < physical.length; i++) {
+    for (const [on, edited] of [[true,false],[true,true],[false,true]]) {
+      const before = frames[cursor];
+      const expected = levels.map((tl,j) => ({
+        tl:j < i || (j === i && edited) ? tl : 127, op:j === i && on,
+        gate:j === i && on ? 'On' : 'Off', lit:j === i && on,
+      }));
+      // Every visible transition must match; skipping unexpected states could hide a flash on the wrong voice.
+      const next = frames[++cursor];
+      assert.deepEqual(next?.states, expected, 'physical CH'+physical[i]+' gate/TL transition');
+      for (let j = 0; j < physical.length; j++) {
+        assert.equal(next.waves[j] !== before.waves[j], j === i && on && edited,
+          'envelope change on physical CH'+physical[j]);
+      }
+    }
+  }
+  await page.locator('#stopCode').click();
+  console.log('YM2610: four scheduled voices map to physical CH2/3/5/6; no gate, TL or envelope leaks between cards.');
 }
