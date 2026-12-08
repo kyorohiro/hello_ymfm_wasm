@@ -570,6 +570,7 @@ export function buildOperatorControls({
           },
         });
 
+      control.element.dataset.operatorParameter = config.label;
       rowControls.set(
         config.id,
         control

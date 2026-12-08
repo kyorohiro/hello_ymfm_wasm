@@ -83,7 +83,7 @@ let variant = 'ym2610b', switching = false, chip = null, source = 'fm';
 let keyboardSource = 'fm';
 let fmSelection = null, ssgChannel = null, octave = 0, keys = new Map();
 let pitchBendSemitones = 0, modulationWheelValue = 0;
-let scopeMode = 'waveform', scopeFrame = null;
+let scopeMode = 'envelope', scopeFrame = null;
 let songState = {playback: 'stopped'}, fmView = null, fmPlayback = null, fmEditorReference = null;
 let channelProfile = '', activitySnapshot = null;
 let pausedFmOverview = null;
@@ -118,7 +118,7 @@ function drawScope() {
   if (scope.height !== pixelHeight) scope.height = pixelHeight;
   const context = scope.getContext('2d');
   context.setTransform(scale, 0, 0, scale, 0, 0);
-  visualizer.draw({ width, height }, context, scopeMode);
+  visualizer.draw({ width, height }, context, scopeMode === 'envelope' ? 'waveform' : scopeMode);
 }
 
 function monitorOutput() {
@@ -1163,10 +1163,20 @@ setupOutputMixer();
 const scopeButtons = [...byId('scopeModes').querySelectorAll('button')];
 for (const button of scopeButtons) button.addEventListener('click', () => {
   scopeMode = button.dataset.scope;
-  scopeButtons.forEach(control => control.setAttribute('aria-pressed', String(control === button)));
-  scope.setAttribute('aria-label', 'Output ' + scopeMode);
+  syncScopeMode(!byId('fmPanel').closest('[hidden]'));
   drawScope();
 });
+function syncScopeMode(showFm) {
+  const mode = !showFm && scopeMode === 'envelope' ? 'waveform' : scopeMode;
+  for (const button of scopeButtons) {
+    button.hidden = button.dataset.scope === 'envelope' && !showFm;
+    button.setAttribute('aria-pressed', String(button.dataset.scope === mode));
+  }
+  envelopeRoot.hidden = mode !== 'envelope';
+  envelope.setVisible(!envelopeRoot.hidden);
+  scope.hidden = !envelopeRoot.hidden;
+  scope.setAttribute('aria-label', 'Output ' + mode);
+}
 new ResizeObserver(drawScope).observe(scope);
 
 window.addEventListener('pagehide', event => {
@@ -1279,7 +1289,7 @@ const workspaceView = setupFm2610Workspace({
     keyboardToolbar.hidden = byId('keyboardWithWheels').hidden = source === 'adpcm-a';
     drumKeyboard.hidden = source !== 'adpcm-a';
     const showFm = section === 'fm' && !byId('fmPanel').closest('[hidden]');
-    envelope.setVisible(showFm);
+    syncScopeMode(showFm);
     if (showFm) refreshFmView(true);
     refreshReferencePanels();
     renderKeys();

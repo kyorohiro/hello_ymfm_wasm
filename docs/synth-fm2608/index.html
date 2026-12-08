@@ -116,7 +116,13 @@
             </div>
             <p id="visualizerDescription">Live output level after Master volume.</p>
             <div class="monitor-body">
-              <div class="monitor-plot"><canvas id="outputCanvas" width="900" height="210" role="img" aria-label="Live OPNA output"></canvas></div>
+              <div class="monitor-plot">
+            <details id="fmEnvelope" class="opna-card" open><summary>Operator envelope</summary>
+              <div class="envelope-toolbar"><button type="button" class="op-color-1" data-envelope-operator="1">OP1</button><button type="button" class="op-color-2" data-envelope-operator="2">OP2</button><button type="button" class="op-color-3" data-envelope-operator="3">OP3</button><button type="button" class="op-color-4" data-envelope-operator="4" aria-pressed="true">OP4</button></div>
+              <div class="operator-envelope-plot"><canvas data-operator-envelope width="850" height="200" aria-label="Editable operator envelope"></canvas><button type="button" data-envelope-handle="attack" class="envelope-handle">A</button><button type="button" data-envelope-handle="decay" class="envelope-handle">D</button><button type="button" data-envelope-handle="sustain" class="envelope-handle">S</button><button type="button" data-envelope-handle="release" class="envelope-handle">R</button></div>
+              <p data-envelope-readout class="subtext"></p>
+            </details>
+                <canvas id="outputCanvas" hidden width="900" height="210" role="img" aria-label="Live OPNA output"></canvas></div>
               <label class="monitor-pitch" for="pitchBend"><span>Pitch</span><input id="pitchBend" type="range" min="-2" max="2" step="0.01" value="0" aria-label="Software pitch bend"><output id="pitchValue">+0.00</output></label>
             </div>
           </section>
@@ -130,11 +136,7 @@
             <div id="fmCommonControls" class="opna-control-grid"></div>
             <p id="fmAlgorithm" class="opna-algorithm" aria-label="FM algorithm routing"></p>
             <div class="opna-operator-scroll"><div id="operatorHeader" class="operator-header"></div><div id="operatorControls"></div></div>
-            <details id="fmEnvelope" class="opna-card" open><summary>Operator envelope</summary>
-              <div class="envelope-toolbar"><button type="button" class="op-color-1" data-envelope-operator="1">OP1</button><button type="button" class="op-color-2" data-envelope-operator="2">OP2</button><button type="button" class="op-color-3" data-envelope-operator="3">OP3</button><button type="button" class="op-color-4" data-envelope-operator="4" aria-pressed="true">OP4</button></div>
-              <div class="operator-envelope-plot"><canvas data-operator-envelope width="850" height="200" aria-label="Editable operator envelope"></canvas><button type="button" data-envelope-handle="attack" class="envelope-handle">A</button><button type="button" data-envelope-handle="decay" class="envelope-handle">D</button><button type="button" data-envelope-handle="sustain" class="envelope-handle">S</button><button type="button" data-envelope-handle="release" class="envelope-handle">R</button></div>
-              <p data-envelope-readout class="subtext"></p>
-            </details>
+
             <details class="opna-card"><summary>Shared hardware LFO</summary><div id="lfoControls" class="opna-control-grid"></div></details>
             <details id="channel3Controls" class="opna-card"><summary>CH3 special mode / CSM</summary>
               <div class="opna-channel3-toolbar"><label>Mode <select id="channel3Mode"><option value="normal">Normal</option><option value="special">Special · four pitches</option><option value="csm">CSM · Timer A</option></select></label><details class="inline-help"><summary aria-label="About CH3 modes">?</summary><p>Special mode gives each CH3 operator its own frequency. CSM uses Timer A to retrigger all four CH3 envelopes. These are shared YM2608 hardware settings. Selecting either mode switches the keyboard to CH3. The keyboard transposes the four frequencies together, preserving their ratios. Operator gates apply to normal and Special notes. CSM triggers all four operators.</p></details></div>

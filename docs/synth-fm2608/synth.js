@@ -637,6 +637,7 @@ const envelopeView = createOperatorEnvelopeView({
   root:byId('fmEnvelope'),
   getOperators:() => Object.fromEntries(displayedFm().operators.map((value,index) => [index + 1,value])),
   getSelectionKey:() => selection.fm,
+  getOutputEnvelope:() => ({history:envelope,baseScale:0.25,heldVoicePeak:0,silenceFloor:0.001}),
   onEdit:(operator,patch) => editOperator(operator - 1,patch),
 });
 
@@ -770,7 +771,7 @@ function selectSection(value,{releaseNotes = true} = {}) {
     byId('panel-' + button.dataset.section).hidden = !selected;
   }
   expandedTabs?.showChip(byId('tab-'+value));
-  envelopeView.setVisible?.(section === 'fm');
+  syncMonitorMode();
   renderChannelTabs();
   updateControls();
   if (section === 'ssg') drawSsgEnvelope();
@@ -1238,6 +1239,23 @@ function drawSsgEnvelope() {
   }
   context.stroke();
 }
+function drawLevelHistory(canvas,context) {
+  context.fillStyle = '#14232b'; context.fillRect(0,0,canvas.width,canvas.height);
+  context.strokeStyle = '#36525a'; context.fillStyle = '#b7cbd0'; context.font = '11px sans-serif';
+  for (let row = 0; row <= 4; row++) {
+    const y = 14 + row * (canvas.height - 36) / 4;
+    context.beginPath(); context.moveTo(40,y); context.lineTo(canvas.width - 12,y); context.stroke();
+    context.fillText(String(-row * 22.5),2,y + 4);
+  }
+  context.strokeStyle = '#76e1cb'; context.lineWidth = 2; context.beginPath();
+  for (const [index,value] of envelope.entries()) {
+    const decibels = value > 0 ? Math.max(-90,20 * Math.log10(value)) : -90;
+    const x = 40 + index / 159 * (canvas.width - 52), y = 14 + -decibels / 90 * (canvas.height - 36);
+    if (!index) context.moveTo(x,y); else context.lineTo(x,y);
+  }
+  context.stroke();
+  context.fillText('dBFS · recent output RMS',40,canvas.height - 6);
+}
 function drawOutput() {
   monitorFrame = requestAnimationFrame(drawOutput);
   if (disposed || document.hidden) return;
@@ -1249,21 +1267,9 @@ function drawOutput() {
     const rms = Math.sqrt(monitorSamples.reduce((sum,value) => sum + value * value,0) / monitorSamples.length);
     envelope.push(rms);
     if (envelope.length > 160) envelope.shift();
-    context.fillStyle = '#14232b'; context.fillRect(0,0,canvas.width,canvas.height);
-    context.strokeStyle = '#36525a'; context.fillStyle = '#b7cbd0'; context.font = '11px sans-serif';
-    for (let row = 0; row <= 4; row++) {
-      const y = 14 + row * (canvas.height - 36) / 4;
-      context.beginPath(); context.moveTo(40,y); context.lineTo(canvas.width - 12,y); context.stroke();
-      context.fillText(String(-row * 22.5),2,y + 4);
-    }
-    context.strokeStyle = '#76e1cb'; context.lineWidth = 2; context.beginPath();
-    for (const [index,value] of envelope.entries()) {
-      const decibels = value > 0 ? Math.max(-90,20 * Math.log10(value)) : -90;
-      const x = 40 + index / 159 * (canvas.width - 52), y = 14 + -decibels / 90 * (canvas.height - 36);
-      if (!index) context.moveTo(x,y); else context.lineTo(x,y);
-    }
-    context.stroke();
-    context.fillText('dBFS · recent output RMS',40,canvas.height - 6);
+    if (canvas.hidden) envelopeView.invalidateOutput();
+    else drawLevelHistory(canvas,context);
+
   }
   if (performance.now() - lastLive > 120) {
     lastLive = performance.now();
@@ -1299,7 +1305,7 @@ renderChannelTabs();
 updateControls();
 renderSample();
 drawSsgEnvelope();
-envelopeView.setVisible(true);
+syncMonitorMode();
 updateMaster(master);
 
 for (const [key,voice] of Object.entries(FM_PRESETS)) {
@@ -1370,8 +1376,16 @@ byId('songReferenceKey').addEventListener('change',event => {
 for (const button of document.querySelectorAll('[data-visual-mode]')) button.addEventListener('click',() => {
   visualMode = button.dataset.visualMode;
   for (const item of document.querySelectorAll('[data-visual-mode]')) item.setAttribute('aria-pressed',String(item === button));
-  byId('visualizerDescription').textContent = visualMode === 'envelope' ? 'Live output level after Master volume.' : 'Live ' + visualMode + ' after Master volume.';
+  syncMonitorMode();
 });
+function syncMonitorMode() {
+  const edit = section === 'fm' && visualMode === 'envelope';
+  byId('fmEnvelope').hidden = !edit;
+  byId('outputCanvas').hidden = edit;
+  byId('visualizerDescription').hidden = edit;
+  byId('visualizerDescription').textContent = visualMode === 'envelope' ? 'Live output level after Master volume.' : 'Live ' + visualMode + ' after Master volume.';
+  envelopeView.setVisible(edit);
+}
 document.addEventListener('pointerdown',event => {
   if (event.button === 0 && event.target.closest('button') && !event.target.closest('dialog,.monaco-editor')) {
     if (editableTarget(document.activeElement)) document.activeElement.blur();

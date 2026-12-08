@@ -76,6 +76,8 @@ try {
   console.log('YM2610B timed-fm.js: CH1 gate, OP4 key, TL 127 → 23 and envelope follow rendered writes.');
   await page.reload();
   await checkNeoGeoOverview(page);
+  await page.reload();
+  await checkSsgOverview(page);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();
@@ -151,4 +153,40 @@ await fm.schedule(phrase, {name:"four-voices"});`;
   }
   await page.locator('#stopCode').click();
   console.log('YM2610: four scheduled voices map to physical CH2/3/5/6; no gate, TL or envelope leaks between cards.');
+}
+
+async function checkSsgOverview(page) {
+  await page.locator('#ssgTab').click();
+  await page.locator('#showSsgOverview').check();
+  await page.locator('#codeTab').click();
+  await page.locator('#code').fill(`const {fm} = await useSoundChip("ym2610b");
+const phrase = fm.build(b => {
+  b.write(0, 7, 0x38);
+  for (let ch = 0; ch < 3; ch++) {
+    b.atSeconds(0.5 + ch * 0.6).write(0, ch * 2, 100 + ch).write(0, ch * 2 + 1, 0);
+    b.write(0, 8 + ch, 9 + ch);
+    b.atSeconds(0.8 + ch * 0.6).write(0, 8 + ch, 0);
+  }
+});
+await fm.schedule(phrase, {name:"ssg-voices", repeatSeconds:3});`);
+  await page.locator('#runCode').click();
+  for (let ch = 0; ch < 3; ch++) {
+    for (const on of [true,false]) {
+      await page.waitForFunction(({ch,on}) => {
+        const rows = [...document.querySelectorAll('#ssgOverview tbody tr')];
+        const buttons = [...document.querySelector('#ssgChannels').children].slice(1);
+        return rows[ch].cells[1].textContent === String(100 + ch) &&
+          rows.every((row,i) => Number(row.cells[4].textContent) === (on && i === ch ? 9 + ch : 0)) &&
+          buttons.every((button,i) => button.classList.contains('channel-active') === (on && i === ch)) &&
+          fmAudit.writes.some(w => w.port === 0 && w.register === 8 + ch && w.value === (on ? 9 + ch : 0));
+      }, {ch,on}, {timeout:6000});
+    }
+  }
+  // Stop during the next sounding note, then wait beyond the next reserved onset.
+  await page.waitForSelector('#ssgChannels .channel-active');
+  await page.locator('#stopCode').click();
+  await page.waitForFunction(() => !document.querySelector('#ssgChannels .channel-active'));
+  await page.waitForTimeout(700);
+  assert.equal(await page.locator('#ssgChannels .channel-active').count(), 0);
+  console.log('YM2610B scheduled SSG: CH1–3 tone periods, volumes and activity follow worklet writes and clear on Stop.');
 }

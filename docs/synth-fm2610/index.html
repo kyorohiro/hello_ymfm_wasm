@@ -80,11 +80,29 @@
       <div class="panel-heading">
         <h2>Output</h2>
         <div id="scopeModes" class="inline-controls" role="group" aria-label="Output display">
-          <button type="button" data-scope="waveform" aria-pressed="true">Waveform</button>
+          <button type="button" data-scope="envelope" aria-pressed="true">Envelope</button>
+          <button type="button" data-scope="waveform" aria-pressed="false">Waveform</button>
           <button type="button" data-scope="spectrum" aria-pressed="false">Spectrum</button>
         </div>
       </div>
-      <canvas id="scope" width="900" height="150" role="img" aria-label="Output waveform"></canvas>
+        <details id="fmEnvelope" class="fm-envelope" open>
+          <summary>Envelope</summary>
+          <div class="inline-controls envelope-toolbar" role="group" aria-label="Operator envelope selection">
+            <button type="button" class="op-color-1" data-envelope-operator="1" aria-pressed="false">OP1</button>
+            <button type="button" class="op-color-2" data-envelope-operator="2" aria-pressed="false">OP2</button>
+            <button type="button" class="op-color-3" data-envelope-operator="3" aria-pressed="false">OP3</button>
+            <button type="button" class="op-color-4" data-envelope-operator="4" aria-pressed="true">OP4</button>
+            <output data-envelope-readout></output>
+          </div>
+          <div class="operator-envelope-plot">
+            <canvas data-operator-envelope width="850" height="180" role="img" aria-label="Operator envelope guides. Select an operator and drag its points to edit."></canvas>
+            <button type="button" class="envelope-handle" data-envelope-handle="attack" aria-label="Attack">A</button>
+            <button type="button" class="envelope-handle" data-envelope-handle="decay" aria-label="Decay">D</button>
+            <button type="button" class="envelope-handle" data-envelope-handle="sustain" aria-label="Sustain">S</button>
+            <button type="button" class="envelope-handle" data-envelope-handle="release" aria-label="Release">R</button>
+          </div>
+        </details>
+      <canvas id="scope" hidden width="900" height="150" role="img" aria-label="Output waveform"></canvas>
     </section>
 
     <section id="synthEditor" class="panel editor" aria-label="Sound sources">
@@ -105,22 +123,6 @@
         <div id="fmChannels" class="inline-controls" role="group" aria-label="FM channel"></div>
         <output id="fmChannelState" aria-live="off"></output>
         <div id="fmOverview" hidden></div>
-        <details id="fmEnvelope" class="fm-envelope" open>
-          <summary>Envelope</summary>
-          <div class="inline-controls envelope-toolbar" role="group" aria-label="Operator envelope selection">
-            <button type="button" class="op-color-1" data-envelope-operator="1" aria-pressed="false">OP1</button>
-            <button type="button" class="op-color-2" data-envelope-operator="2" aria-pressed="false">OP2</button>
-            <button type="button" class="op-color-3" data-envelope-operator="3" aria-pressed="false">OP3</button>
-            <button type="button" class="op-color-4" data-envelope-operator="4" aria-pressed="true">OP4</button>
-            <output data-envelope-readout></output>
-          </div>
-          <div class="operator-envelope-plot">
-            <canvas data-operator-envelope width="850" height="180" role="img" aria-label="Operator envelope guides. Select an operator and drag its points to edit."></canvas>
-            <button type="button" class="envelope-handle" data-envelope-handle="attack" aria-label="Attack">A</button>
-            <button type="button" class="envelope-handle" data-envelope-handle="decay" aria-label="Decay">D</button>
-            <button type="button" class="envelope-handle" data-envelope-handle="sustain" aria-label="Sustain">S</button>
-            <button type="button" class="envelope-handle" data-envelope-handle="release" aria-label="Release">R</button>
-          </div>
           <fieldset id="fmParameters" aria-label="FM parameters">
             <div class="presets">
               <h3>Presets</h3>
@@ -140,7 +142,6 @@
               <div id="fmChannel3SpecialControls"></div>
             </section>
           </fieldset>
-        </details>
       </div>
       <div id="ssgPanel" role="tabpanel" aria-labelledby="ssgTab" hidden>
         <div class="inline-controls">

@@ -36,6 +36,13 @@ export function setupFm2610Workspace({showFiles, onViewChange, focusCode}) {
     }
     const activeInput = expanded ? (showingInput ? expandedView : null) : inputTab;
     expandButton.hidden = !expanded && activeInput !== codeTab;
+    // Keep the FM display with its channel selector and operator controls.
+    if (sourceTab.dataset.source === 'fm') {
+      const overview = byId('fmOverview');
+      if (overview.nextElementSibling !== monitor) overview.after(monitor);
+    } else if (synthEditor.previousElementSibling !== monitor) {
+      synthEditor.before(monitor);
+    }
     onViewChange({sourceTab, expanded, inputTab: activeInput});
   }
 
