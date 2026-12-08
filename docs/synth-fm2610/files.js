@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {fmEditPath} from '../synth/synth_fm_edit_target.js';
+import {fmEditPath,ssgEditPath} from '../synth/synth_fm_edit_target.js';
 import { isCheckpointPath, transferVirtualFiles } from '../js/tetorica_virtual_files/filesystem.js';
 import { dirname, normalizeVirtualPath } from '../js/tetorica_virtual_files/path.js';
 import { createVirtualFileWorkspace } from '../js/tetorica_virtual_files/workspace.js';
@@ -378,10 +378,13 @@ export function setupFm2610Files({
 
   function flushInstrumentEdits(kinds = [...instrumentEdits]) {
     const entries = [];
+    let fmPath, ssgPath;
     for (const kind of kinds) {
       if (!instrumentEdits.has(kind)) continue;
       const instrument = instruments[kind];
-      const path = kind === 'fm' && getFmEditChannel ? fmDestination() : instrument.path();
+      let path = instrument.path();
+      if (kind === 'fm' && getFmEditChannel) path = fmPath = fmDestination();
+      if (kind === 'ssg') path = ssgPath = ssgDestination();
       if (path) entries.push({path, data: instrument.encode()});
     }
     if (entries.length) {
@@ -389,8 +392,11 @@ export function setupFm2610Files({
       const total = describe(fs).reduce((bytes, entry) => bytes + fs.stat(entry.path).size, 0);
       const difference = entries.reduce((bytes, {path, data}) => bytes + size(data) - (fs.has(path) ? fs.stat(path).size : 0), 0);
       if (total + difference > MAX_BYTES) throw new Error('Project files exceed the 16 MiB limit.');
-      const fmPath = kinds.includes('fm') && instrumentEdits.has('fm') && getFmEditChannel ? fmDestination() : null;
       fs.writeFiles(entries);
+      if (ssgPath) {
+        if (selected === activeSsg) select(ssgPath);
+        activeSsg = ssgPath;
+      }
       if (fmPath) {
         if (selected === activePatch) select(fmPath);
         activePatch = fmPath;
@@ -400,13 +406,17 @@ export function setupFm2610Files({
     if (entries.length) refresh();
   }
 
+  function ssgDestination() {
+    return ssgEditPath(doc.getElementById('protectSsgPresets')?.checked ?? true, activeSsg);
+  }
+
   function fmDestination() {
     return fmEditPath(getFmEditChannel(), doc.getElementById('protectFmPresets').checked, activePatch);
   }
 
   function markInstrumentEdited(kind) {
     if (loading || !Object.hasOwn(instruments, kind)) return false;
-    if (!instruments[kind].path() && !(kind === 'fm' && getFmEditChannel)) return false;
+    if (!instruments[kind].path() && !(kind === 'fm' && getFmEditChannel) && !(kind === 'ssg' && getSsgPreset)) return false;
     const pending = instrumentEdits.has(kind);
     instrumentEdits.add(kind);
     if (kind === 'fm' || kind === 'ssg') {
@@ -532,7 +542,10 @@ export function setupFm2610Files({
       const path = !preferCode && selectedInstrument ? selected : codePath;
       if (isSsgPresetPath(path)) {
         if (path !== activeSsg || typeof getSsgPreset !== 'function') throw new Error('Open an SSG preset before saving it.');
-        writeAccepted([{ path, data: writeSsgPreset(getSsgPreset()) }]);
+        const destination = ssgDestination();
+        writeAccepted([{ path: destination, data: writeSsgPreset(getSsgPreset()) }]);
+        activeSsg = destination;
+        select(destination);
       } else if (isAdpcmAKitPath(path)) {
         if (path !== activeKit || typeof getAdpcmAKit !== 'function') {
           throw new Error('Open an ADPCM-A kit before saving it.');

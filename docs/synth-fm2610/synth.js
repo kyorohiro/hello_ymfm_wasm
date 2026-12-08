@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {mountFmPresetProtection} from '../synth/synth_fm_edit_target.js';
+import {mountPresetProtection} from '../synth/synth_fm_edit_target.js';
 import {mountOverviewSetting} from '../synth/synth_overview_setting.js';
 import { FM_PRESETS, readFmPreset } from '../synth-fm2608/preset.js';
 import { buildHeader, buildOperatorControls, createParamControl } from '../synth/synth_controls.js';
@@ -1264,7 +1264,8 @@ const workspaceView = setupFm2610Workspace({
     }
   },
 });
-mountFmPresetProtection(byId('protectFmPresets'),'tetorica-fm2610-protect-fm-presets');
+mountPresetProtection(byId('protectFmPresets'),'tetorica-fm2610-protect-fm-presets');
+mountPresetProtection(byId('protectSsgPresets'),'tetorica-fm2610-protect-ssg-presets');
 mountOverviewSetting([overviewToggle,byId('showSsgOverview'),byId('showAdpcmAOverview'),byId('showAllChannels')],
   'tetorica-fm2610-synth-show-all', enabled => {
     overview.hidden = !enabled;

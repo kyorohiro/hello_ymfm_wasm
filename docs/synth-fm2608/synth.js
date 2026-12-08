@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {mountFmPresetProtection} from '../synth/synth_fm_edit_target.js';
+import {mountPresetProtection} from '../synth/synth_fm_edit_target.js';
 import {mountOverviewSetting} from '../synth/synth_overview_setting.js';
 import {createDefaultPreset, readPreset, readFmPreset, FM_PRESETS, RHYTHM_NAMES, waveShape, decodeAdpcm, decodeBase64} from './preset.js?v=opna-sine-release-2';
 import {createFm2608Audio} from './audio.js?v=fm2608-source-mixer-1';
@@ -300,9 +300,13 @@ async function applySettings(value, {isCurrent = () => true,selection:importedSe
   return true;
 }
 function editFmSound(mutator, forceWrite) {
-  return edit(mutator, forceWrite, selection.fm);
+  const channel = selection.fm;
+  return edit(mutator, forceWrite, sound => host?.files.saveFmEdit(sound,channel));
 }
-async function edit(mutator, forceWrite, fmChannel) {
+function editSsgSound(mutator, forceWrite) {
+  return edit(mutator, forceWrite, sound => host?.files.saveSsgEdit(sound));
+}
+async function edit(mutator, forceWrite, saveEdit) {
   if (songs?.isViewing()) {
     if (!await songs.ensureEditable() || !songs.isViewing()) throw new DOMException('Song edit cancelled','AbortError');
     const before = referenceSettings(), next = structuredClone(before);
@@ -310,15 +314,15 @@ async function edit(mutator, forceWrite, fmChannel) {
     const accepted = readPreset(next);
     applyReferenceSettings(before,accepted);
     songs.applyDisplayEdit(before,accepted);
-    if (fmChannel !== undefined && songs.getState().playback === 'paused') host.files.saveFmEdit(accepted,fmChannel);
+    if (saveEdit && songs.getState().playback === 'paused') saveEdit(accepted);
     updateControls();
     return Promise.resolve(accepted);
   }
   const next = structuredClone(settings);
   mutator(next);
   settings = readPreset(next);
-  if (fmChannel !== undefined) {
-    try { host?.files.saveFmEdit(settings,fmChannel); } catch (error) { report(error); }
+  if (saveEdit) {
+    try { saveEdit(settings); } catch (error) { report(error); }
   } else if (!chip()) {
     try { host?.markSoundDirty(); } catch (error) { report(error); }
   }
@@ -328,7 +332,7 @@ async function edit(mutator, forceWrite, fmChannel) {
     if (!audio) return;
     await audio.applyPreset(accepted);
     forceWrite?.(audio.getChip());
-    if (fmChannel === undefined) { try { host?.markSoundDirty(); } catch (error) { report(error); } }
+    if (!saveEdit) { try { host?.markSoundDirty(); } catch (error) { report(error); } }
   });
   editQueue = task.catch(report);
   return task;
@@ -421,7 +425,7 @@ function buildControls() {
   ]) {
     addControl('ssgControls','ssg.' + key,label,max,0,value => {
       const channels = targets('ssg');
-      edit(next => {
+      editSsgSound(next => {
         for (const channel of channels) {
           if (live()) next.ssg.channels[channel] = ssgSnapshot(channel);
           next.ssg.channels[channel][key] = value;
@@ -440,16 +444,16 @@ function buildControls() {
     },booleanMode);
   }
   addControl('noiseControls','ssg.noisePeriod','Period · 0–31',31,16,value => {
-    edit(next => { next.ssg.noisePeriod = value; },raw => raw.ssg.write(6,value)).catch(report);
+    editSsgSound(next => { next.ssg.noisePeriod = value; },raw => raw.ssg.write(6,value)).catch(report);
   });
   addControl('ssgEnvelopeControls','ssg.envelopePeriod','Period · 0–65535',65535,512,value => {
-    edit(next => { next.ssg.envelopePeriod = value; },raw => {
+    editSsgSound(next => { next.ssg.envelopePeriod = value; },raw => {
       raw.ssg.write(11,value & 255);
       raw.ssg.write(12,value >> 8);
     }).catch(report);
   });
   addControl('ssgEnvelopeControls','ssg.envelopeShape','Shape · 0–15',15,10,value => {
-    edit(next => { next.ssg.envelopeShape = value; },raw => raw.ssg.write(13,value)).catch(report);
+    editSsgSound(next => { next.ssg.envelopeShape = value; },raw => raw.ssg.write(13,value)).catch(report);
     drawSsgEnvelope();
   });
   const restart = document.createElement('button');
@@ -1214,7 +1218,8 @@ function drawOutput() {
   }
 }
 
-mountFmPresetProtection(byId('protectFmPresets'),'tetorica-fm2608-protect-fm-presets');
+mountPresetProtection(byId('protectFmPresets'),'tetorica-fm2608-protect-fm-presets');
+mountPresetProtection(byId('protectSsgPresets'),'tetorica-fm2608-protect-ssg-presets');
 mountOverviewSetting([overviewToggle,byId('showSsgOverview'),byId('showRhythmOverview'),byId('showAllChannels')],
   'tetorica-fm2608-synth-show-all', enabled => {
     rhythmOverview.hidden = !enabled;

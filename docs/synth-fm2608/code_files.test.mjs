@@ -323,3 +323,24 @@ test('protected FM edits round trip by channel and named OPNA edits preserve the
   const expected=structuredClone(original);expected.fm[1].feedback=7;
   assert.deepEqual(JSON.parse(project.fs.get(path).data),expected);
 });
+
+test('SSG edits preserve all three voices and shared registers without replacing another engine',async t=>{
+  const {files,project,document,calls}=fixture(t);await files.ready;
+  const source=createDefaultPreset(),path='/presets/Brass.opna.json';
+  const original=JSON.stringify(source);
+  project.importFiles([{path,type:'text',data:original}]);await files.selectFile(path);
+  const edited=structuredClone(source);
+  edited.fm[0].feedback=7;
+  edited.ssg.channels[1].volume=3;
+  Object.assign(edited.ssg,{noisePeriod:23,envelopePeriod:1234,envelopeShape:8});
+  files.saveSsgEdit(edited);
+  assert.equal(project.fs.get(path).data,original);
+  const working='/presets/current.ssg.json', data=project.fs.get(working).data;
+  assert.deepEqual(JSON.parse(data).ssg,edited.ssg);assert.equal(JSON.parse(data).fm,undefined);
+  await files.selectFile(working);
+  assert.deepEqual(calls.at(-1).options.selection,{section:'ssg',channel:'auto'});
+  assert.deepEqual(calls.at(-1).value.ssg,edited.ssg);
+  const toggle=document.createElement('input');toggle.id='protectSsgPresets';toggle.checked=false;document.append(toggle);
+  await files.selectFile(path);files.saveSsgEdit(edited);
+  assert.deepEqual(JSON.parse(project.fs.get(path).data),{...source,ssg:edited.ssg});
+});
