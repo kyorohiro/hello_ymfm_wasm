@@ -420,7 +420,7 @@ async function checkEngine(name,origin) {
 
     await page.locator('#audioFileInput').setInputFiles({name:'test-sample.wav',mimeType:'audio/wav',buffer:makeWav()});
     await page.waitForFunction(() => document.querySelector('#audioStatus').textContent.includes('Loaded test-sample.wav'));
-    assert(!/^128 decoded/.test(await page.locator('#sampleInfo').textContent()));
+    assert(!/^125 decoded/.test(await page.locator('#sampleInfo').textContent()));
     await page.keyboard.down('a');
     await audible();
     await page.keyboard.up('a');
@@ -792,7 +792,7 @@ async function checkEngine(name,origin) {
       await quiet();
     }
     await page.locator('#tab-adpcm').click();
-    await page.waitForFunction(() => document.querySelector('#sampleInfo').textContent.startsWith('128 decoded frames'));
+    await page.waitForFunction(() => document.querySelector('#sampleInfo').textContent.startsWith('125 decoded frames'));
     await page.keyboard.down('a');
     await audible();
     await page.keyboard.up('a');

@@ -130,3 +130,17 @@ test('malformed sample, missing channels and hardware fields are rejected', () =
   }
   for (const shape of ['sine','triangle','saw','square']) assert.equal(waveShape(shape).length,128);
 });
+
+test('OPNA playback preview decodes only the selected byte range and clocks its last low nibble', () => {
+  const memory = Uint8Array.from({length:192},(_,index) => (index*19 + 13) & 255);
+  for (const length of [4,32,64,128]) {
+    const range = memory.subarray(32,32+length);
+    const original = range.slice();
+    const preview = decodeAdpcm(range,{opnaPlayback:true});
+    assert.equal(preview.length,length*2-3);
+    assert.deepEqual(preview,decodePlayedCycle(range));
+    assert.deepEqual(range,original);
+    assert.equal(decodeAdpcm(range).length,length*2);
+  }
+  assert.equal(decodeAdpcm(new Uint8Array(),{opnaPlayback:true}).length,0);
+});

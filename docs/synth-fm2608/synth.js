@@ -1001,7 +1001,7 @@ function refreshDecodedSample() {
     const key = [reference.memoryRevision,reference.start,reference.end,reference.available].join('/');
     if (key !== referenceSampleKey) {
       referenceSampleKey = key;
-      referenceSamples = reference.available && reference.bytes instanceof Uint8Array ? decodeAdpcm(reference.bytes) : new Float32Array();
+      referenceSamples = reference.available && reference.bytes instanceof Uint8Array ? decodeAdpcm(reference.bytes,{opnaPlayback:true}) : new Float32Array();
     }
     return referenceSamples;
   }
@@ -1010,7 +1010,7 @@ function refreshDecodedSample() {
     sampleData = settings.adpcm.data;
     sampleRange = range;
     const bytes = decodeBase64(sampleData);
-    decodedSample = decodeAdpcm(bytes.subarray(settings.adpcm.start - settings.adpcm.address,settings.adpcm.end - settings.adpcm.address));
+    decodedSample = decodeAdpcm(bytes.subarray(settings.adpcm.start - settings.adpcm.address,settings.adpcm.end - settings.adpcm.address),{opnaPlayback:true});
   }
   return waveDraft ?? decodedSample;
 }
@@ -1039,7 +1039,7 @@ function renderSample() {
   }
   context.stroke();
   const reference = songs?.snapshot()?.adpcm, current = reference ?? settings.adpcm;
-  const bytes = reference ? reference.end - reference.start : decodeBase64(settings.adpcm.data).length;
+  const bytes = current.end - current.start;
   byId('sampleInfo').textContent = samples.length.toLocaleString() + ' decoded frames · ' + bytes.toLocaleString() +
     ' ADPCM bytes · ' + (current.sampleRate > 0 ? (samples.length / current.sampleRate).toFixed(3) : '0.000') + ' s · Root ' +
     midiToNoteName(reference ? Number(byId('songReferenceKey').value) : current.rootNote) + ' · aligned range ' + current.start + '–' + current.end +

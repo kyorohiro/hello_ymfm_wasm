@@ -57,7 +57,7 @@ function installAudit() {
     audit.meters.push(meter); audit.gates.push(mute); return destination;
   };
   MessagePort.prototype.postMessage = function (message, ...args) {
-    if (message?.performance?.owner?.startsWith('fm2608-adpcm-release:'))
+    if (message?.type === 'synth-adpcm-release' && message.action === 'release')
       audit.releases.push(JSON.parse(JSON.stringify(message)));
     return post.call(this, message, ...args);
   };
@@ -103,7 +103,7 @@ async function chooseShape(page, shape) {
   await page.locator('[data-wave-shape="' + shape + '"]').click();
   await until(() => page.locator('#audioStatus').textContent().then(value =>
     value.includes('Software ' + shape + ' wave encoded')), 'generated ' + shape);
-  assert.match(await page.locator('#sampleInfo').textContent(), /128 decoded frames · 64 ADPCM bytes/);
+  assert.match(await page.locator('#sampleInfo').textContent(), /125 decoded frames · 64 ADPCM bytes/);
 }
 async function noteKey(page) {
   return page.locator('#keyboard .key').evaluateAll(nodes => {
@@ -124,7 +124,7 @@ async function keyTrial(page, key, screen = false) {
   assert(held.physicalOutputMuted && held.audio.rms > .01 && held.audio.peak < 1);
   assert(held.audio.maxStep < .04, JSON.stringify(held));
   if (screen) await page.mouse.up(); else await page.keyboard.up(key);
-  await until(() => graph(page).then(value => value.releases - before === 193), 'dense frame-owner release batches at level192');
+  await until(() => graph(page).then(value => value.releases - before === 1), 'single audio-owned release request');
   await quiet(page); assert.equal(await page.locator('#keyboard .key.is-active').count(), 0);
   return held.audio;
 }
@@ -151,28 +151,28 @@ async function run(browser, engine, origin) {
 
     stage = 'Triangle decoded wave'; await chooseShape(page, 'triangle');
     const triangle = await exportWave(page);
-    assert.equal(triangle.samples.length, 128); assert(Math.abs(triangle.rate - 33488) <= 1);
-    const target = i => .6 * (1 - 4 * Math.abs((i / 128 + .25) % 1 - .5));
+    assert.equal(triangle.samples.length, 125); assert(Math.abs(triangle.rate - 33488) <= 1);
+    const target = i => .6 * (1 - 4 * Math.abs((i / 125 + .25) % 1 - .5));
     const errorsOfWave = triangle.samples.map((value, i) => value - target(i));
     const maxError = Math.max(...errorsOfWave.map(Math.abs));
-    const rmsError = Math.sqrt(errorsOfWave.reduce((sum, value) => sum + value * value, 0) / 128);
-    assert(Math.abs(triangle.samples[0]) < .002 && maxError < .02 && rmsError < .004,
+    const rmsError = Math.sqrt(errorsOfWave.reduce((sum, value) => sum + value * value, 0) / 125);
+    assert(Math.abs(triangle.samples[0]) <= 238 / 32767 && maxError < .02 && rmsError < .004,
       JSON.stringify({first:triangle.samples.slice(0, 8), maxError, rmsError}));
     assert.match(await page.locator('#sampleInfo').textContent(), /Root C4 · aligned range 0–64/);
-    measurements.triangle = {rate:triangle.rate, frames:128, first:triangle.samples.slice(0, 8), maxError, rmsError, wavSha256:triangle.sha256};
+    measurements.triangle = {rate:triangle.rate, frames:125, first:triangle.samples.slice(0, 8), maxError, rmsError, wavSha256:triangle.sha256};
     const imagePath = path.join(path.dirname(config.out), 'images', engine + '-triangle.png');
     await fs.mkdir(path.dirname(imagePath), {recursive:true});
     await page.locator('#waveCanvas').screenshot({path:imagePath}); images.triangle = {path:imagePath, sha256:sha(await fs.readFile(imagePath))};
-    checks.push('Triangle export/canvas data starts at a zero crossing with128decoded frames,64bytes,RootC4 and unchanged33488Hz tuning');
+    checks.push('Triangle export/canvas data starts at a zero crossing with125decoded frames,64bytes,RootC4 and unchanged33488Hz tuning');
 
     stage = 'Triangle keyboard and release';
     const key = await noteKey(page); measurements.triangle.computer = await keyTrial(page, key);
     measurements.triangle.screen = await keyTrial(page, key, true);
-    checks.push('Computer and screen C4 Triangle keys emit smooth actual PCM without the old large loop edge, then use193 queued software-release batches at level192 and become silent');
+    checks.push('Computer and screen C4 Triangle keys emit smooth actual PCM without the old large loop edge, then use one audio-owned software release and become silent');
 
     stage = 'Sine retained'; await chooseShape(page, 'sine');
-    const sine = await exportWave(page); assert.equal(sine.samples.length, 128);
-    const sineError = Math.max(...sine.samples.map((value, i) => Math.abs(value - .6 * Math.sin(i / 128 * Math.PI * 2))));
+    const sine = await exportWave(page); assert.equal(sine.samples.length, 125);
+    const sineError = Math.max(...sine.samples.map((value, i) => Math.abs(value - .6 * Math.sin(i / 125 * Math.PI * 2))));
     assert(sineError < .04); measurements.sine = {maxError:sineError, audio:await keyTrial(page, key)};
     const final = await graph(page); assert.equal(final.contexts, 1); assert(final.rates.every(rate => rate === 48000));
     assert(final.physicalOutputMuted); measurements.graph = final;

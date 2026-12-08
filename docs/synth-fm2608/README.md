@@ -41,7 +41,9 @@ Other generated waves, drawings and newly loaded audio use a bounded lookahead
 ADPCM encoder. It scores the samples played by ymfm at End. In a 64-byte
 cycle, the core plays nibbles 0–123 and then nibble 127. A native regression
 test changes nibbles 124–126 independently of nibble 127 and compares the
-rendered output. Short, block-aligned loops fit their cycle to the audible
+rendered output. The sample preview and its WAV export follow that same order
+for both presets and captured song samples. Start and End use byte addresses
+with an exclusive End. Short, block-aligned loops fit their cycle to the audible
 frames. For loops of up to 128 source frames with a large edge at the wrap,
 the encoder can rotate the cycle to reduce the transient at predictor reset.
 One-shot imports keep their original onset. The sample rate, programmed byte

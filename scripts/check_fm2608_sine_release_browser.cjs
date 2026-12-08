@@ -122,7 +122,7 @@ async function chooseShape(page, shape) {
   await page.locator('[data-wave-shape="' + shape + '"]').click();
   await until(() => page.locator('#audioStatus').textContent().then(value =>
     value.includes('Software ' + shape + ' wave encoded')), 'generated ' + shape);
-  assert.match(await page.locator('#sampleInfo').textContent(), /128 decoded frames · 64 ADPCM bytes/);
+  assert.match(await page.locator('#sampleInfo').textContent(), /125 decoded frames · 64 ADPCM bytes/);
 }
 function sourceWave(shape) {
   return Array.from({length:128}, (_, index) => Math.fround(.6 * (shape === 'sine'
@@ -147,7 +147,7 @@ async function importWave(page, shape) {
 async function codecTrial(page, shape, imported, engine, images) {
   if (imported) await importWave(page, shape); else await chooseShape(page, shape);
   const wave = await exportWave(page), samples = sourceWave(shape);
-  assert.equal(wave.samples.length, 128); assert(Math.abs(wave.rate - 33488) <= 1);
+  assert.equal(wave.samples.length, 125); assert(Math.abs(wave.rate - 33488) <= 1);
   const sourceRate = imported ? 33488 : 440 * 2 ** ((60 - 69) / 12) * 128;
   const reference = await page.evaluate(async ({samples, sourceRate}) => {
     const entry = [...document.scripts].find(script => /\/synth\.js$/.test(new URL(script.src).pathname));
@@ -155,16 +155,23 @@ async function codecTrial(page, shape, imported, engine, images) {
     const {encodeAdpcmB} = await import(new URL('../js/adpcm_b_sample.js', entry.src));
     const {decodeAdpcm} = await import(new URL('preset.js', entry.src));
     const actualRate = Math.round(sourceRate * 144 * 65536 / 8000000) * 8000000 / (144 * 65536);
-    const target = samples.map((_, index) => {
-      const position = Math.min(index * sourceRate / actualRate, samples.length - 1);
+    const target = Array.from({length:125}, (_, index) => {
+      const position = index * samples.length / 125 * sourceRate / actualRate;
       const first = Math.floor(position), fraction = position - first;
-      return samples[first] * (1 - fraction) + samples[Math.min(first + 1, samples.length - 1)] * fraction;
+      return samples[first] * (1 - fraction) + samples[(first + 1) % samples.length] * fraction;
     });
-    const baseline = Array.from(decodeAdpcm(encodeAdpcmB({channels:[Float32Array.from(samples)],sampleRate:sourceRate},actualRate).bytes));
+    const baseline = Array.from(decodeAdpcm(encodeAdpcmB({channels:[Float32Array.from(samples)],sampleRate:sourceRate},actualRate).bytes,{opnaPlayback:true}));
     return {target, baseline, actualRate};
   }, {samples, sourceRate});
   const error = (pcm, offset = 0) => {
-    const values = pcm.slice(offset).map((value, index) => value - reference.target[index + offset]);
+    // Short loop encoding may rotate phase at a sharp wrap. Align cycles
+    // before comparing amplitudes, keeping gain, DC and frequency fixed.
+    let bestCost = Infinity, values;
+    for (let shift = 0; shift < pcm.length; shift++) {
+      const errors = pcm.slice(offset).map((v,i) => v-reference.target[(offset+i+shift)%pcm.length]);
+      const cost = errors.reduce((sum,v) => sum+v*v,0);
+      if (cost < bestCost) {bestCost=cost; values=errors;}
+    }
     return {max:Math.max(...values.map(Math.abs)), rms:Math.sqrt(values.reduce((sum, value) => sum + value * value, 0) / values.length)};
   };
   const actual = error(wave.samples), baseline = error(reference.baseline);
@@ -184,7 +191,7 @@ async function codecTrial(page, shape, imported, engine, images) {
   await fs.mkdir(path.dirname(imagePath), {recursive:true});
   await page.locator('#waveCanvas').screenshot({path:imagePath}); images[label] = {path:imagePath,sha256:sha(await fs.readFile(imagePath))};
   return {shape,route:imported?'Float32 WAV import':'Software waveform button',rate:wave.rate,
-    exactRate:reference.actualRate,frames:128,first:wave.samples.slice(0,8),actualError:actual,
+    exactRate:reference.actualRate,frames:125,first:wave.samples.slice(0,8),actualError:actual,
     sharedGreedyError:baseline,afterFirst16:{actual:error(wave.samples,16),sharedGreedy:error(reference.baseline,16)},
     rmsImprovement:1-actual.rms/baseline.rms,canvasError,wavSha256:wave.sha256};
 }
@@ -263,7 +270,11 @@ liveLoop("raw-hold", async () => { await beat(1); });
   await until(() => page.locator('#synthCodeLog').textContent().then(text => text.includes('raw-sine-on')), 'raw keyOn');
   await until(() => graph(page).then(value => value.audio.rms > .01), 'raw keyOn PCM');
   await until(() => page.locator('#synthCodeLog').textContent().then(text => text.includes('raw-sine-off')), 'raw keyOff');
-  await quiet(page);
+  if (musical) await quiet(page);
+  else {
+    // ymfm's raw Reset holds the last output until another gate or level write.
+    await until(() => graph(page).then(value => value.audio.maxStep < 1e-7), 'raw decoder stopped advancing');
+  }
   const events = await page.evaluate(before => __opnaSineAudit.releases.slice(before), before);
   if (musical) releaseProfile(events);
   else assert.equal(events.length, 0, 'raw keyOff does not schedule musical release');

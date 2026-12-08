@@ -44,11 +44,11 @@ export function decodeBase64(value) {
 }
 
 /** Preview the encoded hardware sample, including its addressing padding. */
-export function decodeAdpcm(value) {
+export function decodeAdpcm(value, {opnaPlayback = false} = {}) {
   const bytes = typeof value === 'string' ? decodeBase64(value) : value;
   if (!(bytes instanceof Uint8Array)) throw new TypeError('Expected ADPCM-B bytes');
-  const result = new Float32Array(bytes.length * 2);
-  visitAdpcmBFrames(bytes, (sample, index) => { result[index] = sample; });
+  const result = new Float32Array(Math.max(0,bytes.length * 2 - (opnaPlayback ? 3 : 0)));
+  visitAdpcmBFrames(bytes, (sample, index) => { result[index] = sample; }, {opnaPlayback});
   return result;
 }
 

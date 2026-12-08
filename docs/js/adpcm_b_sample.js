@@ -4,11 +4,15 @@
 const STEP_SCALES = [57, 57, 57, 57, 77, 102, 128, 153];
 
 /** Visit each normalized frame of the first decode pass after a reset. */
-export function visitAdpcmBFrames(bytes, visit) {
+export function visitAdpcmBFrames(bytes, visit, {opnaPlayback = false} = {}) {
   if (!(bytes instanceof Uint8Array)) throw new TypeError('Expected ADPCM-B bytes');
   let predictor = 0, step = 127;
-  for (let frame = 0; frame < bytes.length * 2; frame++) {
-    const code = bytes[frame >> 1] >> (frame & 1 ? 0 : 4) & 15;
+  const nibbles = bytes.length * 2;
+  const frames = opnaPlayback ? Math.max(0,nibbles - 3) : nibbles;
+  for (let frame = 0; frame < frames; frame++) {
+    // At End, ymfm drops three prefetched nibbles before the final low nibble.
+    const index = opnaPlayback && frame === frames - 1 ? nibbles - 1 : frame;
+    const code = bytes[index >> 1] >> (index & 1 ? 0 : 4) & 15;
     const delta = Math.floor((2 * (code & 7) + 1) * step / 8) * (code & 8 ? -1 : 1);
     predictor = Math.max(-32768, Math.min(32767, predictor + delta));
     visit(predictor / 32768, frame);
