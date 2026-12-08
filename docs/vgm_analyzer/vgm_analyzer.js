@@ -30,7 +30,7 @@ import {mountYmz280bMonitor} from './ymz280b_monitor.js';
 import {mountK053260Monitor} from './k053260_monitor.js';
 import {mountC352Monitor} from './c352_monitor.js';
 import {mountC140Monitor} from './c140_monitor.js';
-import {mountRf5cWaveMonitor} from './rf5c68_monitor.js?v=channel-cards-1';
+import {mountRf5cWaveMonitor} from './rf5c68_monitor.js?v=rf5c-range-1';
 import {mountNamcoPcmInstruments,scanC352Instruments} from './c140_instruments.js';
 import {mountOkiInstruments} from './oki6295_instruments.js';
 import {mountQSoundInstruments} from './qsound_instruments.js';

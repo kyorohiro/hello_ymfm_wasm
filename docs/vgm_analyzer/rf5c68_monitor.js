@@ -39,9 +39,30 @@ export function createRf5cWaveCursor(buffer,chip) {
         const col = Math.floor(i*columns/length);
         min[col] = Math.min(min[col],sample); max[col] = Math.max(max[col],sample);
       }
-      return {min,max,length};
+      const end = (start + length) & 0xffff;
+      const reason = length === ram.length ? 'Full RAM scanned' : present[end] ? '0xFF marker' : 'Unwritten RAM';
+      return {min,max,length,end,reason};
     }
   };
+}
+
+const hex = n => '0x'+n.toString(16).toUpperCase().padStart(4,'0');
+
+function drawSampleRange(canvas, wave, channel) {
+  drawWave(canvas, wave.min, wave.max);
+  const offset = (channel.loopAddress - channel.startAddress) & 0xffff;
+  const inside = offset < wave.length;
+  const ctx = canvas.getContext('2d');
+  if (wave.length) {
+    ctx.fillStyle = '#ffa764';
+    ctx.fillRect(canvas.width - 2, 0, 2, canvas.height);
+  }
+  if (inside) {
+    ctx.fillStyle = '#73deff';
+    ctx.fillRect(Math.floor(canvas.width * offset / wave.length), 0, 1, canvas.height);
+  }
+  return 'Loop ' + hex(channel.loopAddress) + (inside ? '' : ' (outside waveform)') +
+    ' · ' + wave.reason + ' at ' + hex(wave.end);
 }
 
 export function mountRf5cWaveMonitor(root,buffer,chip,channelTable) {
@@ -66,7 +87,7 @@ export function mountRf5cWaveMonitor(root,buffer,chip,channelTable) {
     if (toggle.checked && !plots.length) {
       if (!table) {
         table = document.createElement('table');
-        table.className = 'psg-channels';
+        table.className = 'psg-channels sample-cards';
         table.setAttribute('aria-label', 'RF5C68 PCM channels');
         const header = table.createTHead().insertRow();
         for (const name of ['Channel','Enable','Volume','Pan L','Pan R','Step','Start','Loop']) {
@@ -94,7 +115,9 @@ export function mountRf5cWaveMonitor(root,buffer,chip,channelTable) {
           title.scope = 'row';
           title.textContent = name;
           row.append(title);
-          for (let j = 1; j < table.tHead.rows[0].cells.length; j++) row.insertCell();
+          for (const heading of Array.from(table.tHead.rows[0].cells).slice(1)) {
+            row.insertCell().dataset.label = heading.textContent;
+          }
         }
         plots.push({plot, key: null});
       }
@@ -113,7 +136,6 @@ export function mountRf5cWaveMonitor(root,buffer,chip,channelTable) {
     button.onclick = () => {selected = i; if (ready) display();};
     group.append(button); return button;
   });
-  const hex = n => '0x'+n.toString(16).toUpperCase().padStart(4,'0');
   function display() {
     const state = cursor.state, channels = describeRf5c164Monitor(state,true,0,false).channels;
     buttons.forEach((b,i) => {
@@ -144,24 +166,28 @@ export function mountRf5cWaveMonitor(root,buffer,chip,channelTable) {
         }
         if (entry.plot.parentElement !== row.cells[0]) row.cells[0].append(entry.plot);
         const start = channel.startAddress;
-        const key = start + '-' + cursor.revision;
+        const key = [start, channel.loopAddress, cursor.revision].join('-');
         if (entry.key === key) return;
         if (!waves.has(start)) waves.set(start, cursor.waveform(start, entry.plot.width));
         const wave = waves.get(start);
-        drawWave(entry.plot, wave.min, wave.max);
+        const summary = drawSampleRange(entry.plot, wave, channel);
+        row.dataset.waveSummary = summary;
+        entry.plot.setAttribute('aria-description', summary);
         entry.key = key;
       });
       return;
     }
-    const key = ch.startAddress+'-'+cursor.revision;
+    const key = [ch.startAddress, ch.loopAddress, cursor.revision].join('-');
     if (waveKey === key) return;
     waveKey = key;
     const wave = cursor.waveform(ch.startAddress,canvas.width);
-    drawWave(canvas,wave.min,wave.max);
-    caption.textContent = wave.length ? 'Wave RAM · '+wave.length+' bytes from '+hex(ch.startAddress) : 'No sample bytes before the loop marker or unwritten RAM.';
+    caption.textContent = wave.length + ' bytes from ' + hex(ch.startAddress) + ' · ' + drawSampleRange(canvas, wave, ch);
   }
   function showStatus(message) {
-    if (channelTable) plots.forEach(({plot}) => plot.remove());
+    if (channelTable) plots.forEach(({plot}) => {
+      if (plot.parentElement) delete plot.closest('tr').dataset.waveSummary;
+      plot.remove();
+    });
     detail.hidden = false;
     info.textContent = message;
     overview.hidden = canvas.hidden = true;

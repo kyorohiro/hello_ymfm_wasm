@@ -49,6 +49,11 @@ for (const [chip,reg,block,memory,clockField] of [
     assert.equal(voice.enabled,true);
     assert.equal(voice.registers[0],level);
     assert.equal(wave.length,2);
+    assert.equal(wave.end,0x2002);
+    assert.equal(wave.reason,'0xFF marker');
+    const gap = cursor.waveform(0x2003,64);
+    assert.equal(gap.length,0);
+    assert.equal(gap.reason,'Unwritten RAM');
     assert.deepEqual([...wave.min],[first,-0.25]);
   }
 });
