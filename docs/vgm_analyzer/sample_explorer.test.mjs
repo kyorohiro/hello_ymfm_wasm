@@ -97,3 +97,48 @@ test('YM2608 preview produces stereo audio through its own WASM core',async()=>{
  const chip=await Ym2608.create({moduleFactory:factory,moduleOptions:{wasmBinary}});
  try{configureSamplePreview(chip,r.samples[0],r.events[0]);const pcm=chip.generateStereo(4096);assert.ok(pcm.left.every(Number.isFinite));assert.ok(pcm.left.some(v=>v!==0));assert.deepEqual(pcm.left,pcm.right);}finally{chip.dispose();}
 });
+
+for (const model of ['ym2608','ym2610','ym2610b']) {
+  test(model+' ADPCM-B preview and exported WAV follow the selected use and terminal nibble',async()=>{
+    const {readFile}=await import('node:fs/promises');
+    const {exportSamples}=await import('./sample_core.js');
+    const {renderSamplePreview}=await import('./sample_render.js');
+    const opna=model==='ym2608', core=opna?'ym2608':'ym2610b';
+    const {default:createModule}=await import('../generated/'+core+'_wasm.js');
+    const wasmBinary=await readFile(new URL('../generated/'+core+'_wasm.wasm',import.meta.url));
+    const module=await createModule({wasmBinary});
+    const getFactory=name=>{assert.equal(name,core);return async()=>module;};
+    let baseline;
+    for (const nibble of [-1,508,509,510,511]) {
+      const data=new Uint8Array(256).fill(0x08);
+      if(nibble>=0)data[nibble>>1]^=nibble%2?0x0f:0xf0;
+      const wait=[0x61,100,0];
+      const source=opna
+        ? opnaVgm([...oblock(256,data),...osetup(1),...owrite(2,8),...owrite(4,15),...owrite(0,0xa0),...wait,...owrite(10,64),...owrite(0,0xa0),0x66])
+        : vgm([...bblock(256,data),...bon,...wait,...bwrite(0x1a,64),...bwrite(0x10,128),0x66]);
+      if(model==='ym2610b')new DataView(source.buffer).setUint32(0x4c,0x80000000+8000000,true);
+      const {samples:[sample],events}=await extractSamples(source);
+      if(!opna)assert.equal(sample.ym2610b,model==='ym2610b');
+      assert.deepEqual(sample.data,data);
+      assert.equal(events[1].rate,events[0].rate/2);
+      const pcm=await renderSamplePreview(sample,events[1],{getFactory});
+      const wav=await exportSamples(source,{id:sample.id,occurrence:2,format:'wav',getFactory});
+      const view=new DataView(wav.bytes.buffer,wav.bytes.byteOffset,wav.bytes.byteLength);
+      assert.equal(view.getUint32(0),0x52494646);
+      assert.equal(view.getUint32(24,true),Math.round(pcm.sampleRate));
+      assert.equal(view.byteLength,44+pcm.left.length*4);
+      assert.ok(pcm.left.some(v=>v!==0));
+      for(const [side,channel] of [pcm.left,pcm.right].entries()){
+        for(let i=0;i<channel.length;i++){
+          const value=channel[i];
+          assert.equal(view.getInt16(44+4*i+2*side,true),Math.round(value*(value<0?32768:32767))||0);
+        }
+      }
+      if(nibble===-1){baseline={pcm,wav};continue;}
+      const firstChange=pcm.left.findIndex((v,i)=>v!==baseline.pcm.left[i]);
+      if(nibble===511)assert.ok(firstChange>500*pcm.sampleRate/events[1].rate);
+      else assert.equal(firstChange,-1);
+      assert.equal(wav.bytes.some((v,i)=>v!==baseline.wav.bytes[i]),nibble===511);
+    }
+  });
+}

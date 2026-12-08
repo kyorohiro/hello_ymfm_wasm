@@ -11,6 +11,16 @@ import { pwmCaptureWav } from './pwm_samples.js';
 import {sampleFile,extractSamples} from './sample_core.js?v=pcm-jump-1';
 export {extractSamples} from './sample_core.js?v=pcm-jump-1';
 
+async function getSampleFactory(name) {
+  switch (name) {
+    case 'ym2608': return (await import('../generated/ym2608_wasm.js')).default;
+    case 'ym2610b': return (await import('../generated/ym2610b_wasm.js')).default;
+    case 'rf5c164': return (await import('../generated/rf5c164_wasm.js')).default;
+    case 'okim6258': return (await import('../generated/okim6258_wasm.js')).default;
+    case 'segapcm': return (await import('../generated/segapcm_wasm.js')).default;
+  }
+}
+
 // OPN previews can render at 1 MHz. Average native samples over each
 // output frame before handing the buffer to Web Audio.
 function opnPreviewBuffer(audio, pcm) {
@@ -157,8 +167,7 @@ export function mountSampleExplorer(panel, getSource, getOptions = () => ({})) {
           let drawSerial = 0;
           draw.onclick=async()=>{const serial = ++drawSerial; draw.disabled=!opnSample;try{
             const occurrence = opnSample ? Number(row.querySelector('select').value) : 0;
-            const pcm=await renderSamplePreview(s,uses[occurrence],{getFactory:async name=> (await (name==='ym2608' ? import('../generated/ym2608_wasm.js') :
-              name==='ym2610b' ? import('../generated/ym2610b_wasm.js') : import('../generated/okim6258_wasm.js'))).default});
+            const pcm=await renderSamplePreview(s,uses[occurrence],{getFactory:getSampleFactory});
             if(own.signal.aborted || serial !== drawSerial)return;
             const ctx=canvas.getContext('2d');
             if (opnSample) ctx.clearRect(0,0,canvas.width,canvas.height);
@@ -192,11 +201,7 @@ export function mountSampleExplorer(panel, getSource, getOptions = () => ({})) {
             stop(); const serial = previewSerial; listen.disabled = true;
             try {
               audio ??= new AudioContext(); await audio.resume();
-              const pcm=await renderSamplePreview(s,uses[Number(selection.value)],{getFactory:async name=>{
-                const module=await (name==='rf5c164'?import('../generated/rf5c164_wasm.js'):
-                  name==='okim6258'?import('../generated/okim6258_wasm.js'):name==='segapcm'?import('../generated/segapcm_wasm.js'):name==='ym2608'?import('../generated/ym2608_wasm.js'):import('../generated/ym2610b_wasm.js'));
-                return module.default;
-              }});
+              const pcm=await renderSamplePreview(s,uses[Number(selection.value)],{getFactory:getSampleFactory});
               const buffer = opnSample ? opnPreviewBuffer(audio,pcm) : audio.createBuffer(2,pcm.left.length,pcm.sampleRate);
               if (!opnSample) {buffer.copyToChannel(pcm.left,0);buffer.copyToChannel(pcm.right,1);}
               if (own.signal.aborted || serial !== previewSerial) return;
@@ -205,9 +210,23 @@ export function mountSampleExplorer(panel, getSource, getOptions = () => ({})) {
             finally { listen.disabled = false; }
           };
           row.append(save, selection, listen);
-          if(['ymf278b','segapcm','okim6258'].includes(s.chip)) {
-            const wav=document.createElement('button');wav.textContent=s.chip==='okim6258'?'Save capture WAV (up to 10 s)':'Save one-pass WAV';
-            wav.onclick=async()=>{try{const result=await samplePreviewWav(s,uses[Number(selection.value)],{getFactory:async name=> (await (name==='okim6258'?import('../generated/okim6258_wasm.js'):import('../generated/segapcm_wasm.js'))).default});const url=URL.createObjectURL(new Blob([result.bytes],{type:'audio/wav'})),a=document.createElement('a');a.href=url;a.download=`${s.chip}-${s.kind}-${s.id}.wav`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(error){note.textContent=error.message;}};
+          if(s.kind==='adpcm-b' || ['ymf278b','segapcm','okim6258'].includes(s.chip)) {
+            const wav=document.createElement('button');
+            wav.textContent=s.kind==='adpcm-b'?'Save preview WAV (up to 10 s)':s.chip==='okim6258'?'Save capture WAV (up to 10 s)':'Save one-pass WAV';
+            wav.onclick=async()=>{
+              const occurrence=Number(selection.value);
+              wav.disabled=true;
+              try {
+                const result=await samplePreviewWav(s,uses[occurrence],{getFactory:getSampleFactory});
+                if(own.signal.aborted)return;
+                const url=URL.createObjectURL(new Blob([result.bytes],{type:'audio/wav'})),a=document.createElement('a');
+                a.href=url;
+                const suffix=s.kind==='adpcm-b'?`-use-${occurrence+1}`:'';
+                a.download=`${s.chip}-${s.kind}-${s.id}${suffix}.wav`;
+                a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+              } catch(error) {if(!own.signal.aborted)note.textContent=error.message;}
+              finally {wav.disabled=false;}
+            };
             row.append(wav);
           }
           if(s.kind==='pwm') {

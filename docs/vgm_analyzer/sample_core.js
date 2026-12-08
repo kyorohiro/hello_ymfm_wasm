@@ -67,6 +67,7 @@ export async function extractSamples(source, { signal, roms = {} } = {}) {
       sample = { id: samples.length + 1, chip, kind, romType, generation: memory.generation,
         byteStart, byteEndExclusive, size, available, data: available === size ? data : null };
       retainedBytes += sample.data ? size : 0;
+      if (chip === 'ym2610') sample.ym2610b = Boolean(parser.header.ym2610Clock & 0x80000000);
       samples.push(sample); definitions.set(key, sample);
     }
     if (events.length >= 100000) throw new Error('Sample analysis exceeds 100,000 playback events.');

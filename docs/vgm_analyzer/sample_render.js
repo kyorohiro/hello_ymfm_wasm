@@ -42,7 +42,7 @@ export async function renderSamplePreview(sample,event,{getFactory,signal}={}) {
   if(!recipe)throw new Error('Unsupported sample chip');
   const factory=await getFactory?.(recipe[0]);
   if(!factory)throw new Error('Missing sample factory: '+recipe[0]);
-  const chip=await recipe[1].create({moduleFactory:factory,clock:event.clock});
+  const chip=await recipe[1].create({moduleFactory:factory,clock:event.clock,variant:sample.ym2610b});
   try{
     configureSamplePreview(chip,sample,event);
     const sampleRate=chip.sampleRate(event.clock);
