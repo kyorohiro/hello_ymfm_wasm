@@ -338,8 +338,8 @@ export function setupFm2610Sections({
       .map(control => control.label.querySelector('input')),
   ];
 
-  const overview = element('div', '', 'ssg-overview');
-  const updateSsgOverview = mountSsgOverview(overview, () => isFollowingSsg() ? songSnapshot.ssg :
+  const overview = doc.getElementById('ssgOverview');
+  const updateSsgOverview = mountSsgOverview(overview, doc.getElementById('showSsgOverview'), () => isFollowingSsg() ? songSnapshot.ssg :
     {channels: voices, noisePeriod, envelopePeriod, envelopeShape});
 
   function showSSGChannel(channel) {
@@ -414,8 +414,8 @@ export function setupFm2610Sections({
   const ssgShared = element('div', '', 'fm2610-inline-controls');
   ssgShared.append(ssgNoisePeriod.label, ssgEnvelopePeriod.label, ssgEnvelopeShape.label);
   if (ssgSave) ssgShared.append(ssgSave);
-  ssgPanel.append(title('SSG · 3 voices', 'AUTO rotates notes across three channels and applies each edit to all three. Noise and envelope settings are shared.'),
-    overview, ssgControls, ssgShared, ssgStatus);
+  ssgPanel.prepend(title('SSG · 3 voices', 'AUTO rotates notes across three channels and applies each edit to all three. Noise and envelope settings are shared.'));
+  ssgPanel.append(ssgControls, ssgShared, ssgStatus);
   showSSGChannel(ssgEditChannel);
 
   let aState;

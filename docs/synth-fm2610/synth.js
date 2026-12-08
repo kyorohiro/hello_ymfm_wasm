@@ -1153,12 +1153,7 @@ window.addEventListener('pagehide', event => {
     codeEditor.dispose();
   }
 });
-const ssgChannels = document.createElement('div');
-ssgChannels.className = 'inline-controls ssg-channels';
-ssgChannels.setAttribute('role', 'group');
-ssgChannels.setAttribute('aria-label', 'SSG channel');
-byId('ssgPanel').querySelector('.section-heading').after(ssgChannels);
-renderChannels(ssgChannels, ['CH1', 'CH2', 'CH3'], ssgChannel, channel => {
+renderChannels(byId('ssgChannels'), ['CH1', 'CH2', 'CH3'], ssgChannel, channel => {
   ssgChannel = channel;
   sections.showSSGChannel(channel);
   renderKeys();

@@ -141,7 +141,13 @@
           </fieldset>
         </details>
       </div>
-      <div id="ssgPanel" role="tabpanel" aria-labelledby="ssgTab" hidden></div>
+      <div id="ssgPanel" role="tabpanel" aria-labelledby="ssgTab" hidden>
+        <div class="inline-controls">
+          <div id="ssgChannels" class="inline-controls ssg-channels" role="group" aria-label="SSG channel"></div>
+          <label><input id="showSsgOverview" type="checkbox" aria-controls="ssgOverview">Show all SSG channels</label>
+        </div>
+        <div id="ssgOverview" class="ssg-overview" hidden></div>
+      </div>
       <div id="adpcmAPanel" role="tabpanel" aria-labelledby="adpcmATab" hidden></div>
       <div id="adpcmBPanel" role="tabpanel" aria-labelledby="adpcmBTab" hidden></div>
       <div id="mixerPanel" role="tabpanel" aria-labelledby="mixerTab" hidden>

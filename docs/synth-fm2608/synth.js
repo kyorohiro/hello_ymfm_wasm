@@ -551,12 +551,14 @@ function updateFmOverview() {
 function syncOverviewVisibility() {
   const available = section === 'fm';
   byId('fmOverviewLabel').hidden = !available;
+  byId('ssgOverviewLabel').hidden = section !== 'ssg';
+  byId('ssgOverview').hidden = section !== 'ssg' || !byId('showSsgOverview').checked;
   overview.hidden = !available || !overviewToggle.checked;
   updateFmOverview();
 }
 overviewToggle.addEventListener('change', syncOverviewVisibility);
 
-const updateSsgOverview = mountSsgOverview(byId('ssgOverview'), () => {
+const updateSsgOverview = mountSsgOverview(byId('ssgOverview'), byId('showSsgOverview'), () => {
   const song = songs?.snapshot();
   if (song) return song.ssg;
   if (chip()) return readSsgRegisters(audio.getRegisterState()[0]);
