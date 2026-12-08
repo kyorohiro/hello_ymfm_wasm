@@ -258,6 +258,6 @@ export function createSynthSongInteraction(engine,{clockHz=7670454}={}) {
     if(engine.processFrames===process)engine.processFrames=original.process;
     if(engine.reset===reset)engine.reset=original.reset;
   }
-  return {applyEdit,applyPreset,noteOn,noteOff,forgetKeyboard,retuneKeyboard,releaseKeyboard,setPitch,description,describe:description,read,readSnapshot,saveState,loadState,dispose,
+  return {activeMask:decoder.activeMask,applyEdit,applyPreset,noteOn,noteOff,forgetKeyboard,retuneKeyboard,releaseKeyboard,setPitch,description,describe:description,read,readSnapshot,saveState,loadState,dispose,
     get generatedFrames(){return generatedFrames;}};
 }

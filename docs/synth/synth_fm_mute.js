@@ -15,8 +15,17 @@ export function installSynthFmChannelMute(chip) {
   const authored = new Uint8Array(6),muted = new Array(6).fill(false),addresses = new Uint8Array(2);
   const writeRegister = chip.writeRegister.bind(chip),reset = chip.reset.bind(chip);
   const dac = {enabled:false, level:0};
+  let gates=0, dacChanged=false;
   const filter = (register,value,port) => {
-    if (!port && register === 0x2a) dac.level = (value - 128) / 128;
+    if (!port && register === 0x28 && (value & 3)!==3) {
+      const bit=1<<((value&3)+(value&4?3:0));
+      gates=value&0xf0?gates|bit:gates&~bit;
+    }
+    if (!port && register === 0x2a) {
+      const level=(value-128)/128;
+      if(dac.enabled && level!==dac.level) dacChanged=true;
+      dac.level=level;
+    }
     if (!port && register === 0x2b) dac.enabled = Boolean(value & 128);
     const channel=channelIndex(register,port);
     if (channel<0) return value;
@@ -38,12 +47,17 @@ export function installSynthFmChannelMute(chip) {
   }
   chip.reset=(...args)=>{
     const result=reset(...args);
-    dac.enabled=false; dac.level=0;
+    dac.enabled=false; dac.level=0; gates=0; dacChanged=false;
     authored.fill(0);addresses.fill(0);
     return result;
   };
   const api={
     dac,
+    readActivity() {
+      const mask=dac.enabled?(gates&31)|(dacChanged?32:0):gates;
+      dacChanged=false;
+      return mask;
+    },
     setMuted(channel,value) {
       validate(channel,value);
       if (muted[channel]===value) return false;
@@ -99,6 +113,10 @@ export function decorateSynthFmProcessor(Type) {
   };
   Type.prototype.applyCommand=function(command,...args) {
     const mask=ensure(this);
+    if(command?.type==='synth-read-activity') {
+      this.port.postMessage({type:'synth-activity',mask:mask?.readActivity()??0});
+      return;
+    }
     if (command?.type === 'synth-read-dac-wave' && mask) {
       const scope = this.synthDacScope ??= {samples:new Float32Array(512),cursor:0,mask};
       scope.until = currentFrame + sampleRate / 4;

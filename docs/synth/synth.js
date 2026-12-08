@@ -3214,7 +3214,71 @@ function toggleParamHelp(config) {
   paramHelp.hidden = false;
 }
 
+const activityToggle=document.getElementById('synthActivityToggle');
+const activityPreference='tetorica-fm2612-synth-tab-activity';
+try { activityToggle.checked=localStorage.getItem(activityPreference)!=='off'; } catch {}
+const pwmActivityWave=[new Float32Array(512),new Float32Array(512)];
+const dacActivityWave=[new Float32Array(128)];
+const activityChannels=document.getElementById('synthChannelTabs');
+let nextActivityUpdate=0, cddaPlaying=false;
+
+let activityPort=null,codeFmMask=0;
+function receiveActivity(event) {
+  if(event.data?.type==='synth-activity') codeFmMask=event.data.mask;
+}
+function setActivityPort(port) {
+  if(port===activityPort)return;
+  activityPort?.removeEventListener('message',receiveActivity);
+  activityPort=port;
+  codeFmMask=0;
+  port?.addEventListener('message',receiveActivity);
+}
+function setTabActivity(button,active) {
+  if(active && !button.hasAttribute('data-sounding')) button.dataset.sounding='true';
+  else if(!active && button.hasAttribute('data-sounding')) button.removeAttribute('data-sounding');
+}
+function hasSignalChange(samples) {
+  return samples.some(sample=>Math.abs(sample-samples[0])>0.0001);
+}
+function updateTabActivity(now) {
+  if(!activityToggle.checked || document.hidden || now<nextActivityUpdate) return;
+  nextActivityUpdate=now+80;
+  setActivityPort(codeActive ? megaSynth?.node?.port??null : null);
+  activityPort?.postMessage({type:'synth-read-activity'});
+  const state=lastScopeState;
+  const playing=state?.playback==='playing';
+  const mask=(snapshot,active)=>snapshot?.channels.reduce((bits,voice,ch)=>active(voice,ch)?bits|(1<<ch):bits,0)??0;
+  const fm=playing?mask(state.liveState,(voice,ch)=>voice.gate && !(ch===5 && state.liveState.dacEnabled)):0;
+  const dac=playing && state.liveState?.dacEnabled && songControls?.readWave('dac',state.consumedFrames,dacActivityWave) && hasSignalChange(dacActivityWave[0]);
+  const masks={
+    ym2612:(fm|(dac?32:0)) | (activityPort?codeFmMask:fmEdits?.activeMask()??0),
+    psg:(playing?mask(state.psgLiveState,v=>v.active):0) | (psgAudio.getPsg()?.activeMask()??0),
+    pcm:(playing?mask(state.pcmLiveState,v=>v.active):0) | (pcmAudio.getPcm()?.activeMask()??0),
+  };
+  const pwmWave=playing && songControls?.readWave('pwm',state.consumedFrames,pwmActivityWave);
+  const pwm=Boolean(pwmWave && pwmActivityWave.some(hasSignalChange) ||
+    codeActive && codeAudio?.readPwmWave(pwmActivityWave) && pwmActivityWave.some(hasSignalChange));
+  const active={...masks,pwm,cdda:cddaPlaying};
+  for(const button of editorChipTabs) setTabActivity(button,active[button.dataset.synthChip]);
+  const chip=songTargetState.chip;
+  for(const button of activityChannels.children) {
+    const target=button.dataset.synthChannelTarget;
+    if(target==='synth') continue;
+    const ch=Number(target.split(':').at(-1));
+    setTabActivity(button,masks[chip] & (1<<ch));
+  }
+}
+activityToggle.addEventListener('change',()=>{
+  try { localStorage.setItem(activityPreference,activityToggle.checked?'on':'off'); } catch {}
+  if(!activityToggle.checked) {
+    setActivityPort(null);
+    for(const tab of [...editorChipTabs,...activityChannels.children]) setTabActivity(tab,false);
+  } else {nextActivityUpdate=0;updateTabActivity(performance.now());}
+  activityToggle.blur();
+});
+
 function updateVisuals() {
+  updateTabActivity(performance.now());
   pollCodeDacScope();
   if (lastScopeState && (dacScopePort || lastScopeKey === 'code-dac' || !pwmPanel.hidden && (codeActive || lastScopeKey === 'code-pwm'))) {
     updateSongScope(lastScopeView, lastScopeState);
@@ -4426,6 +4490,7 @@ cddaHost=setupSynthCdda({
   openOutput:()=>{if(!codeActive)codeOutput.open();},
   addFiles:()=>document.getElementById('cddaProjectInput').click(),
 });
+cddaHost.source.subscribe(state=>{cddaPlaying=state.state==='playing';});
 const cddaProjectInput=document.getElementById('cddaProjectInput');
 cddaProjectInput.addEventListener('change',()=>{
   const files=Array.from(cddaProjectInput.files??[]);cddaProjectInput.value='';

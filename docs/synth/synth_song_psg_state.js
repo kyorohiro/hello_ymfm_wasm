@@ -66,7 +66,12 @@ export function createPsgRegisterState(clockHz=DEFAULT_CLOCK) {
     periods.set(next.periods);attenuations.set(next.attenuations);lastAttenuations.set(next.lastAttenuations);
     ({revision,latched,noiseMode,noiseWriteCount}=next);cached=null;
   }
-  reset();return {write,reset,snapshot,saveState,loadState};
+  function activeMask() {
+    let mask=0;
+    for(let ch=0;ch<4;ch++) if(attenuations[ch]<15) mask |= 1<<ch;
+    return mask;
+  }
+  reset();return {write,reset,snapshot,saveState,loadState,activeMask};
 }
 
 /**

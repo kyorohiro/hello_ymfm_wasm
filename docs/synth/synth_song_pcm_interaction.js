@@ -259,6 +259,6 @@ export function createSynthPcmSongInteraction(engine,{clockHz=12500000}={}) {
     if(engine.processFrames===process)engine.processFrames=original.process;
     if(engine.reset===reset)engine.reset=original.reset;
   }
-  return {applyEdit,applySettings,applyPreset:applySettings,noteOn,noteOff,forgetKeyboard,retuneKeyboard,observeAbsoluteMemory,observeChannelGate,observeChannelSelection,releaseKeyboard,setPitch,read,readSnapshot,
+  return {activeMask:()=>enabled?(~channelMask&255):0,applyEdit,applySettings,applyPreset:applySettings,noteOn,noteOff,forgetKeyboard,retuneKeyboard,observeAbsoluteMemory,observeChannelGate,observeChannelSelection,releaseKeyboard,setPitch,read,readSnapshot,
     describe:description,description,saveState,loadState,dispose,get generatedFrames(){return generatedFrames;},get selectedChannel(){return selectedChannel;}};
 }

@@ -187,3 +187,22 @@ test('both shared processor bodies export the same class while retaining their s
     assert.match(source,/decorateSynthFmProcessor\(YM2612Processor\)/);
   }
 });
+
+test('channel activity follows key gates and changing DAC samples',()=>{
+  const chip=fakeChip(), monitor=installSynthFmChannelMute(chip);
+  chip.writeRegister(0xb4,0xc0);
+  assert.equal(monitor.readActivity(),0);
+  chip.writeRegister(0x28,0xf0);
+  chip.writeRegister(0x28,0x16);
+  assert.equal(monitor.readActivity(),33);
+  chip.writeRegister(0x2b,128);
+  assert.equal(monitor.readActivity(),1);
+  chip.writeRegister(0x2a,180);
+  assert.equal(monitor.readActivity(),33);
+  chip.writeRegister(0x2a,180);
+  assert.equal(monitor.readActivity(),1);
+  chip.writeRegister(0x28,0);
+  assert.equal(monitor.readActivity(),0);
+  chip.reset();
+  assert.equal(monitor.readActivity(),0);
+});

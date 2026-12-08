@@ -120,7 +120,12 @@ export function createYm2612RegisterState(clockHz=DEFAULT_CLOCK) {
     revision=nextRevision;cached=null;
   }
   reset();
-  return {write, reset, snapshot, saveState, loadState};
+  function activeMask() {
+    let mask=0;
+    for(let ch=0;ch<6;ch++) if(keys[ch] && !(ch===5 && registers[0][0x2b]&128)) mask |= 1<<ch;
+    return mask;
+  }
+  return {write, reset, snapshot, saveState, loadState, activeMask};
 }
 
 /**

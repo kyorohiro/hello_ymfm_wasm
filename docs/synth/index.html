@@ -208,6 +208,10 @@
       .synth-channel-tabs { display:flex; flex:1 1 240px; gap:4px; min-width:0; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:thin; }
       .synth-channel-tabs button { flex:none; min-width:40px; min-height:27px; padding:4px 8px; border:1px solid #41615b; border-radius:7px 7px 0 0; color:#b8cac6; background:#233432; font:inherit; font-weight:800; cursor:pointer; }
       .synth-channel-tabs button[aria-selected="true"] { color:#fff; background:#47776b; border-color:#7bcfc1; box-shadow:inset 0 -2px #7bcfc1; }
+      button[data-synth-chip][data-sounding="true"], .synth-channel-tabs button[data-sounding="true"] {
+        background:#864e1c; color:#fff2ce; border-color:#edb26d;
+      }
+      button[role="tab"][data-sounding="true"][aria-selected="true"] { box-shadow:inset 0 -3px #83efd9; }
       .synth-channel-tabs button:focus-visible { outline:2px solid #b7d9d1; outline-offset:-2px; }
       .synth-channel-live { display:inline-flex; flex:none; align-items:center; gap:4px; color:#b8cac6; }
       .synth-channel-live input { margin:0; }
@@ -1837,6 +1841,7 @@
               <small id="synthPwmHint">Play a 32X PWM VGM or run /examples/pwm-stereo.js.</small>
             </div>
             <div id="synthChipSetting" class="card synth-chip-panel" role="tabpanel" aria-labelledby="synthSettingButton" hidden>
+              <label><input type="checkbox" id="synthActivityToggle" checked> Highlight active channels and sound chips</label>
               <label><input type="checkbox" id="synthProtectFmPresets" checked> Save FM edits to Auto and CH1–CH6 presets only</label>
               <label>YM2612 engine
                 <select id="synthEngine"><option value="ymfm">ymfm</option><option value="nuked">Nuked-OPN2</option></select>

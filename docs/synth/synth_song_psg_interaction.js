@@ -241,6 +241,6 @@ export function createSynthPsgSongInteraction(engine,{clockHz=3579545}={}) {
     if(engine.processFrames===process)engine.processFrames=original.process;
     if(engine.reset===reset)engine.reset=original.reset;
   }
-  return {applyEdit,applyPreset,noteOn,noteOff,forgetKeyboard,retuneKeyboard,releaseKeyboard,setPitch,read,readSnapshot,description,describe:description,
+  return {activeMask:decoder.activeMask,applyEdit,applyPreset,noteOn,noteOff,forgetKeyboard,retuneKeyboard,releaseKeyboard,setPitch,read,readSnapshot,description,describe:description,
     saveState,loadState,dispose,get generatedFrames(){return generatedFrames;}};
 }

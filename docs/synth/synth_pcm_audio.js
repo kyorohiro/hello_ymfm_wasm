@@ -141,6 +141,7 @@ export function createSynthPcmAudio({onError=()=>{},createDevice=createSynthPcmD
           engine.processFrames(1);
           return engine.writeRf5c164(register,value);
         },loadMemory,reset:()=>engine.reset()}});
+        api.activeMask=interaction.activeMask;
         api.readWrittenState=()=>{
           const state=interaction.read({includeRam:true});
           return {...state,channels:state.channels.map(voice=>({...voice,configured:writtenMasks[voice.channel]!==0,

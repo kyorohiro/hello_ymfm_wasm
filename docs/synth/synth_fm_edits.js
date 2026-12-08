@@ -96,7 +96,7 @@ export function createSynthFmEdits(synth) {
     if(transport.reset===reset)transport.reset=originalReset;
     interaction.dispose();
   }
-  return {apply,read:()=>interaction.read(),
+  return {activeMask:interaction.activeMask,apply,read:()=>interaction.read(),
     readWrittenSnapshot:frozen=>interaction.readSnapshot(frozen,interaction.generatedFrames,{frozen:true}),
     editWrittenChannel:(channel,changes)=>interaction.applyEdit({channel,changes}),
     channelKeyboard:createSynthLocalChannelVoice(interaction,{prefix:'local-fm'}),dispose};

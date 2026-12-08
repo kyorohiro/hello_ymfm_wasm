@@ -82,6 +82,7 @@ export function createSynthPsgAudio({onError=()=>{},createDevice=createSegaPsgAu
         Object.defineProperty(api,'stereoEnabled',{value:false});
         attachPsgTimedClient(attachChipClock(api,port,SEGAPSG_CLOCK),{},port);
         delete api.setClock;
+        api.activeMask=interaction.activeMask;
         api.readWrittenState=()=>interaction.read();
         api.readWrittenSnapshot=frozen=>interaction.readSnapshot(frozen,interaction.generatedFrames,{frozen:true});
         api.editWrittenChannel=(channel,changes)=>interaction.applyEdit({channel,changes});
