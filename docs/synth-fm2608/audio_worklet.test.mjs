@@ -6,6 +6,7 @@ import {readFile} from 'node:fs/promises';
 import factory from '../generated/ym2608_wasm.js';
 import {Ym2608,YM2608_CLOCK,normalizeYm2608OutputGains,normalizeYm2608SourceGains} from '../js/ym2608.js';
 import {createYm2608TimedProcessor,observeYm2608TimedChip} from '../js/ym2608_timed_processor.js';
+import {buildYm2608Operations} from '../js/ym2608_operations.js';
 import {createPerformanceQueue,createPerformanceChipOwnership} from '../js/playground_performance_queue.js';
 import {createChipPortReceiver} from '../js/playground_chip_port.js';
 import {validateChipClock} from '../js/playground_chip_clock.js';
@@ -66,4 +67,47 @@ for(const rate of [44100,48000,96000])test(`standalone OPNA renderer is sample-i
     for(const value of actual.left)peak=Math.max(peak,Math.abs(value));
   }
   assert(peak>.01,'comparison exercises audible native ADPCM/SSG rather than two silent fixtures');
+});
+
+test('scheduled Rhythm reports key-on only in its render frame and Stop cancels the repeat', async t => {
+  const rate = 48000;
+  const {processor, chip, scope, messages, send} = await fixture('./audio_worklet.js', rate);
+  t.after(() => chip.dispose());
+  processor.timedChip = observeYm2608TimedChip(chip, {onRhythmGate:value => processor.observeRhythmGate(value)});
+  send({type:'observe-code-rhythm', id:1});
+  send({type:'performance-start', session:1});
+  const operations = buildYm2608Operations(b => {
+    b.atSample(0).rhythm.keyOn(['bassDrum','hiHat']);
+    b.atSample(240).rhythm.keyOn('hiHat');
+    b.atSample(480).rhythm.keyOn(['snare','hiHat']);
+    b.atSample(720).rhythm.keyOn('hiHat');
+    b.atSample(900).rhythm.keyOff(['bassDrum','snare','hiHat']);
+  }, {referenceSampleRate:rate});
+  send({method:'ym2608Timed', id:'reserve', args:[{action:'schedule', operations,
+    options:{name:'rhythm', repeatSeconds:960/rate}}]});
+  const receipt = messages.find(message => message.id === 'reserve');
+  assert.ok(receipt?.value, receipt?.error);
+  const start = receipt.value.startFrame;
+  const hits = () => messages.filter(message => message.type === 'code-rhythm-hit').map(message => message.mask);
+  const renderTo = end => {
+    while (scope.currentFrame < end) {
+      const length = Math.min(128, end - scope.currentFrame);
+      processor.process([], [[new Float32Array(length), new Float32Array(length)]]);
+      scope.currentFrame += length;
+    }
+  };
+  assert.deepEqual(hits(), [], 'reservation is silent');
+  const expected = [];
+  for (const [offset, mask] of [[0,9], [240,8], [480,10], [720,8]]) {
+    renderTo(start + offset);
+    assert.deepEqual(hits(), expected, 'no early flash');
+    renderTo(start + offset + 1);
+    expected.push(mask);
+    assert.deepEqual(hits(), expected, 'notify the voices keyed in this frame');
+  }
+  renderTo(start + 959);
+  assert.deepEqual(hits(), expected, 'key-off does not flash');
+  send({type:'performance-stop', session:1});
+  renderTo(start + 2880);
+  assert.deepEqual(hits(), expected, 'stopping one frame before the repeat leaves no pending hit');
 });

@@ -138,6 +138,35 @@ function installAudit() {
       muted:audit.meters.every(value => value.mute.gain.value === 0)};
   };
 }
+// Run the shipped pattern through the Code panel while FM remains selected.
+async function checkScheduledRhythmTab(page) {
+  const {FM2608_RHYTHM_EXAMPLE} = await import('../docs/synth-fm2608/code_examples.js');
+  const tab = page.locator('#tab-rhythm');
+  await tab.evaluate(button => {
+    window.__rhythmFlashes = [];
+    const animate = button.animate;
+    button.animate = function (...args) {
+      window.__rhythmFlashes.push(performance.now());
+      return animate.apply(this, args);
+    };
+  });
+  try {
+    await page.locator('#synthCodeEditor').fill(FM2608_RHYTHM_EXAMPLE);
+    await page.locator('#synthCodeRunButton').click();
+    // The example has four distinct beats. A chord can animate the shared tab
+    // more than once in the same event, so count the onset of each beat.
+    await page.waitForFunction(() => __rhythmFlashes.filter((at,i,times) => !i || at-times[i-1]>100).length >= 4);
+    assert.equal(await page.locator('#tab-fm').getAttribute('aria-selected'), 'true');
+    await page.locator('#synthCodeStopButton').click();
+    await page.waitForFunction(() => document.querySelector('#audioStatus').textContent === 'Code stopped.');
+    const count = await page.evaluate(() => __rhythmFlashes.length);
+    await page.waitForTimeout(1100); // Longer than the example's repeat period.
+    assert.equal(await page.evaluate(() => __rhythmFlashes.length), count);
+    assert.equal(await tab.evaluate(node => node.getAnimations().length), 0);
+  } finally {
+    await tab.evaluate(node => { delete node.animate; delete window.__rhythmFlashes; });
+  }
+}
 async function checkEngine(name,origin) {
   assert(['chromium','webkit'].includes(name));
   const browser = await ({chromium,webkit}[name]).launch({headless:true,...(name === 'chromium' ? {args:['--mute-audio']} : {})});
@@ -288,7 +317,7 @@ async function checkEngine(name,origin) {
       });
       await page.locator('#synthCodeRunButton').click();await page.waitForFunction(()=>globalThis.__monacoWorkspace?.context.ticks>0);
       await page.evaluate(()=>globalThis.__monacoWorkspaceOwner=__monacoWorkspace);
-      const tabs=['synthInputCodeTab','tab-fm','tab-ssg','tab-rhythm','tab-adpcm','tab-mixer','synthInputKeyboardTab'];
+      const tabs=['synthInputCodeTab','tab-fm','tab-ssg','tab-rhythm','tab-adpcm','tab-mixer','tab-setting','synthInputKeyboardTab'];
       for(const width of [1180,390]){
         await page.setViewportSize({width,height:1000});
         for(const id of tabs){
@@ -306,7 +335,7 @@ async function checkEngine(name,origin) {
       assert(await page.evaluate(()=>__monacoWorkspace===__monacoWorkspaceOwner));
       await page.screenshot({path:path.join(config.screenshots,name+'-monaco-workspace-running.png'),fullPage:true});
       await page.locator('#synthCodeStopButton').click();
-      check('actual Monaco model and running Code survive seven-tab workspace, desktop/mobile and header restoration');
+      check('actual Monaco model and running Code survive tabbed workspace, desktop/mobile and header restoration');
       assert.deepEqual(errors,[]);
       assert.deepEqual(failures,[]);
       return {engine:name,passed:true,checks,diagnostics,audioContexts:1,errors};
@@ -448,6 +477,8 @@ async function checkEngine(name,origin) {
     await page.locator('#opnaFilesTree button[data-file-path="/index.js"]').click();
     await page.locator('#synthInputCodeTab').click();
     await page.locator('#synthCodeEditor').waitFor({state:'visible'});
+    await checkScheduledRhythmTab(page);
+    check('scheduled Rhythm example flashes the tab over four beats and Stop clears the repeat');
     const code = 'const opna = await useSoundChip("ym2608");\nsetBpm(120);\nglobalThis.__workspaceProbe={context,opna};\nliveLoop("melody", async () => {\n  context.count = (context.count || 0) + 1;\n  opna.noteOn(CH1, "A3");\n  await beat(0.8);\n  opna.noteOff(CH1);\n  await beat(0.2);\n});\n';
     await page.locator('#synthCodeEditor').fill(code);
     await page.locator('#synthCodeRunButton').click();
@@ -464,7 +495,7 @@ async function checkEngine(name,origin) {
     check('Code shares OPNA; controls/preset/Keyboard view keep loops running');
     await page.evaluate(()=>globalThis.__workspaceIdentity=__workspaceProbe);
     await page.locator('#synthWorkspaceCodeButton').click();
-    const workspaceTabs=['synthInputCodeTab','tab-fm','tab-ssg','tab-rhythm','tab-adpcm','tab-mixer','synthInputKeyboardTab'];
+    const workspaceTabs=['synthInputCodeTab','tab-fm','tab-ssg','tab-rhythm','tab-adpcm','tab-mixer','tab-setting','synthInputKeyboardTab'];
     for(const id of workspaceTabs){
       await page.locator('#'+id).click();
       assert.equal(await page.locator('#synthWorkspace').evaluate(n=>n.classList.contains('is-code-expanded')),true);
@@ -492,7 +523,7 @@ async function checkEngine(name,origin) {
     await page.locator('#synthWorkspaceSynthButton').click();
     assert.equal(await page.locator('#synthWorkspace').evaluate(n=>n.classList.contains('is-code-expanded')),false);
     await page.locator('#synthInputKeyboardTab').click();
-    check('persistent seven-tab workspace preserves Code owner, Instrument view, Master, reference controls and desktop/mobile layout');
+    check('persistent tabbed workspace preserves Code owner, Instrument view, Master, reference controls and desktop/mobile layout');
 
 
     await page.locator('#synthCodeStopButton').click();
