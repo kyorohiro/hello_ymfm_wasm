@@ -36,6 +36,30 @@ async function audioFixture(options) {
   return {...result,audio,context};
 }
 
+test('FM wheel changes physical PMS on both ports and restores the latest authored settings', () => {
+  const {chip,writes} = fixture(), monitor = installMonitorMutes(chip);
+  chip.transport.write(0,0x22,3);
+  chip.transport.write(0,0xb4,0xb1);
+  chip.transport.write(1,0xb6,0x46);
+  writes.length = 0;
+  monitor.setModulation(64);
+  assert.equal(writes.length,7);
+  assert.deepEqual(writes[0],{port:0,register:0x22,value:11});
+  assert.equal(writes[1].value,0xb5);
+  assert.equal(writes.at(-1).value,0x47);
+  assert.equal(monitor.registers[0][0xb4],0xb1);
+  chip.transport.write(1,0xb6,0x92);
+  assert.equal(writes.at(-1).value,0x96);
+  chip.transport.write(0,0x22,5);
+  assert.equal(writes.at(-1).value,13);
+  writes.length = 0;
+  monitor.setModulation(65);
+  assert.equal(writes.length,0);
+  monitor.setModulation(0);
+  assert.equal(writes[0].value,5);
+  assert.equal(writes.at(-1).value,0x92);
+});
+
 test('monitor mute retains later Code writes and restores every source correctly', () => {
   const {chip,writes} = fixture(), monitor = installMonitorMutes(chip);
   chip.setPreset(0,readFmPreset(FM_PRESETS['two-op-bell']));

@@ -364,6 +364,12 @@ async function checkEngine(name,origin) {
     await page.locator('#channelTabs [data-channel="0"]').click();
     await page.keyboard.down('a');
     const fm = await audible();
+    await page.locator('#monitorMod').fill('64');
+    assert.equal(await page.locator('#keyboardMod').inputValue(),'64');
+    assert.equal(await page.locator('#monitorModValue').textContent(),'50%');
+    await audible();
+    await page.locator('#keyboardMod').fill('0');
+    assert.equal(await page.locator('#monitorMod').inputValue(),'0');
     await page.keyboard.up('a');
     await quiet();
     check('FM keyboard produces actual PCM and releases');

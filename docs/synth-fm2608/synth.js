@@ -54,6 +54,7 @@ let host = null, expandedTabs = null, songs = null, octave = 0, layout, pitch = 
 let generation = 0, editQueue = Promise.resolve(), disposed = false, lastLive = 0;
 let sampleData = '', sampleRange = '', referenceSampleKey = '', decodedSample = new Float32Array(), referenceSamples = new Float32Array();
 let waveDraft = null, wavePointer = null, previousWavePoint = null;
+let modulation = 0;
 let analyser = null, envelope = [], monitorFrame = null, sampleBusy = false;
 let switchingAudioOutput = false, desktopOutputHandler = null;
 const monitorSamples = new Float32Array(2048);
@@ -710,6 +711,11 @@ function updateControls() {
   updateReadout();
 }
 function updateReadout() {
+  for (const id of ['monitorMod','keyboardMod']) {
+    const wheel = byId(id);
+    wheel.labels[0].hidden = section !== 'fm';
+    wheel.disabled = Boolean(host?.isRunning() || songs?.isViewing() || songs?.getState().playing);
+  }
   if (!Object.hasOwn(sections, section)) {
     byId('channelReadout').textContent = section === 'mixer' ? 'Shared Keyboard / Code output' : '';
     return;
@@ -825,6 +831,7 @@ async function ensureAudio({prepareOutput = true} = {}) {
       await engine.dispose();
       throw new DOMException('Audio preparation stopped','AbortError');
     }
+    engine.setModulation(modulation);
     audio = engine;
     updateOutputMixer();
     for (const [kind,values] of Object.entries(mute)) values.forEach((muted,index) => engine.setMute(kind,index,muted));
@@ -1017,6 +1024,16 @@ function renderKeyboard() {
 }
 function editableTarget(target) {
   return Boolean(target?.closest('textarea,input:not([type="range"]):not([type="checkbox"]):not([type="button"]):not([type="file"]),[contenteditable="true"],.monaco-editor'));
+}
+function updateModulation(value) {
+  modulation = value;
+  audio?.setModulation(value);
+  const readout = Math.round(value * 100 / 127) + '%';
+  for (const id of ['monitorMod','keyboardMod']) {
+    byId(id).value = String(value);
+    byId(id).setAttribute('aria-valuetext', readout);
+    byId(id + 'Value').textContent = readout;
+  }
 }
 function updatePitch(value) {
   pitch = value;
@@ -1348,6 +1365,11 @@ byId('ym2203Mode').addEventListener('change',event => {
   try { songs.player.setOutputMix({ym2203Mode:event.target.checked}); }
   catch (error) { report(error); }
 });
+for (const id of ['monitorMod','keyboardMod']) {
+  const wheel = byId(id);
+  wheel.addEventListener('input',() => updateModulation(Number(wheel.value)));
+  wheel.addEventListener('pointerup',() => wheel.blur());
+}
 for (const id of ['pitchBend','keyboardPitchBend']) {
   byId(id).addEventListener('input',event => updatePitch(Number(event.target.value)));
   for (const type of ['pointerup','pointercancel','keyup','blur']) byId(id).addEventListener(type,() => updatePitch(0));
@@ -1485,13 +1507,13 @@ host = setupFm2608CodeHost({getFmChannel:() => selection.fm,ensureAudio,getAudio
   },
   onExpandedChange:value => expandedTabs?.setExpanded(value),
   onSelectSong:file => songs.selectFile(file),onWorkspaceReplace:() => songs?.reset(),
-  onBeforeRun:async () => { await songs?.stop(); }});
+  onBeforeRun:async () => { updateModulation(0); await songs?.stop(); }});
 expandedTabs = setupSynthExpandedTabs({codeControls:host.controls,
   selectChip:button => {selectSection(button.dataset.section,{releaseNotes:false});return true;},
   elements:{editor:byId('opnaSynthEditor'),chipTabs:[...byId('chipTabs').querySelectorAll('[data-section]')],volume:byId('masterVolume').closest('.master-control')},
   getChipView:button => button.dataset.section});
 songs = setupFm2608SongControls({project:host.project,files:host.files,ensureAudio,getAudio:() => audio,getSettings,
-  beforePlay:async () => { releaseKeyboard(); await host.stop(); },beforeTransport:releaseKeyboard,
+  beforePlay:async () => { updateModulation(0); releaseKeyboard(); await host.stop(); },beforeTransport:releaseKeyboard,
   getSelection:() => ({section,channel:currentChannel()}),setStatus:status,
   onCapture:async preset => {
     releaseKeyboard();
@@ -1504,6 +1526,7 @@ songs = setupFm2608SongControls({project:host.project,files:host.files,ensureAud
   },
   onStateChange:updateReadout,onOutputMixChange:updateOutputMixer,onViewChange:() => {
     releaseKeyboard();
+    if (songs?.isViewing()) updateModulation(0);
     referenceSampleKey = '';
     renderChannelTabs();
     updateControls();

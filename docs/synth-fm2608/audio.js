@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {modulationDepth} from '../synth/synth_modulation.js';
 import {createRhythmCommands} from './rhythm_state.js';
 import {YM2608RuntimeSynth} from '../js/ym2608synth.js?v=ym2608-source-gains-1';
 import {readSamplePCM} from '../js/adpcm_b_sample.js';
@@ -53,6 +54,37 @@ export function installMonitorMutes(chip,{onWrite = () => {},onAfterWrite = () =
     registers[port][register] = value;
     fmState.write(port,register,value);
   }
+  // Only the physical writes include the wheel. Preset capture and live edits
+  // continue to read the last authored register value, including while held.
+  let modulation = 0;
+  function wheelRegister(port, register, value, wheel = modulation) {
+    if (!wheel) return value;
+    if (port === 0 && register === 0x22) {
+      return modulationDepth(wheel) ? value | 8 : value;
+    }
+    if (register >= 0xb4 && register <= 0xb6) {
+      return (value & 0xf8) | Math.min(7, (value & 7) + modulationDepth(wheel));
+    }
+    return value;
+  }
+  function setModulation(value) {
+    if (!Number.isInteger(value) || value < 0 || value > 127) throw new RangeError('Mod must be 0–127');
+    if (value === modulation) return;
+    const previous = modulation;
+    const changes = [];
+    function collect(port, register) {
+      const authored = registers[port][register];
+      const before = wheelRegister(port, register, authored, previous);
+      const after = wheelRegister(port, register, authored, value);
+      if (before !== after) changes.push({port,register,value:after});
+    }
+    collect(0,0x22);
+    for (let port = 0; port < 2; port++)
+      for (let register = 0xb4; register <= 0xb6; register++) collect(port,register);
+    modulation = value;
+    if (changes.length && batch) batch(changes);
+    else for (const change of changes) write(change.port,change.register,change.value);
+  }
   function filter(port,register,value) {
     observeRegister(port,register,value);
     if (!port && register === 0x10) rhythmCommands.write(value);
@@ -70,7 +102,7 @@ export function installMonitorMutes(chip,{onWrite = () => {},onAfterWrite = () =
     if (!fmSsgBackend && port === 0 && register >= 8 && register <= 10 && muted.ssg[register - 8]) return 0;
     if (!fmSsgBackend && port === 0 && register >= 0x18 && register <= 0x1d && muted.rhythm[register - 0x18]) return value & 0x3f;
     if (!fmSsgBackend && port === 1 && register === 11) return filterAdpcmVolume(muted.adpcm[0] ? 0 : value);
-    return value;
+    return wheelRegister(port,register,value);
   }
   transport.write = (port,register,value) => {
     const result = write(port,register,filter(port,register,value));
@@ -103,7 +135,7 @@ export function installMonitorMutes(chip,{onWrite = () => {},onAfterWrite = () =
     fmSsgBackend?.stopFm();
   }
   function getState() { return structuredClone(muted); }
-  return {setMute,getState,stopFm,registers,observeRegister,getRhythmState:() => rhythmCommands.snapshot(registers[0]),getFmState:() => fmState.snapshot()};
+  return {setMute,setModulation,getState,stopFm,registers,observeRegister,getRhythmState:() => rhythmCommands.snapshot(registers[0]),getFmState:() => fmState.snapshot()};
 }
 
 /** One OPNA feeds the Code FX insertion point, Stop fade and final Master. */
@@ -452,6 +484,7 @@ export async function createFm2608Audio({volume = .7,onError = () => {},onCodeDr
       getChannel3State() { assertOpen(); return channel3.getChannel3State(); },
       capturePreset,
       setMute(section,channel,value) { assertOpen(); return monitor.setMute(section,channel,value); },
+      setModulation(value) { assertOpen(); monitor.setModulation(value); },
       getMuteState:() => monitor.getState(),dispose};
   } catch (error) { await dispose(); throw error; }
 }

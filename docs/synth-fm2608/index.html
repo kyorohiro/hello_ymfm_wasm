@@ -124,6 +124,7 @@
                 </section>
                 <canvas id="outputCanvas" hidden width="900" height="210" role="img" aria-label="Live OPNA output"></canvas></div>
               <label class="monitor-pitch" for="pitchBend"><span>Pitch</span><input id="pitchBend" type="range" min="-2" max="2" step="0.01" value="0" aria-label="Software pitch bend"><output id="pitchValue">+0.00</output></label>
+              <label class="monitor-pitch" for="monitorMod" title="FM vibrato depth · shared LFO"><span>Mod</span><input id="monitorMod" type="range" min="0" max="127" step="1" value="0" aria-label="Monitor FM modulation" aria-valuetext="0%"><output id="monitorModValue" for="monitorMod">0%</output></label>
             </div>
           </section>
 
@@ -210,7 +211,8 @@
             </div>
             <div id="synthKeyboardPanel" role="tabpanel" aria-labelledby="synthInputKeyboardTab">
               <div class="keyboard-toolbar"><div class="octave-control"><button id="octaveDown" type="button" aria-label="Lower keyboard octave">−</button><span>Octave <output id="octaveValue">+0</output></span><button id="octaveUp" type="button" aria-label="Raise keyboard octave">+</button></div><p id="keyboardHint" class="subtext">Keyboard and Code share this OPNA.</p></div>
-              <div class="performance-keyboard"><label class="monitor-pitch keyboard-wheel" for="keyboardPitchBend"><span>Pitch</span><input id="keyboardPitchBend" type="range" min="-2" max="2" step="0.01" value="0" aria-label="Keyboard software pitch bend"><output id="keyboardPitchValue">+0.00</output></label><div id="keyboard" class="keyboard-mount"></div></div>
+              <div class="performance-keyboard"><label class="monitor-pitch keyboard-wheel" for="keyboardPitchBend"><span>Pitch</span><input id="keyboardPitchBend" type="range" min="-2" max="2" step="0.01" value="0" aria-label="Keyboard software pitch bend"><output id="keyboardPitchValue">+0.00</output></label>
+              <label class="monitor-pitch keyboard-wheel" for="keyboardMod" title="FM vibrato depth · shared LFO"><span>Mod</span><input id="keyboardMod" type="range" min="0" max="127" step="1" value="0" aria-label="Keyboard FM modulation" aria-valuetext="0%"><output id="keyboardModValue" for="keyboardMod">0%</output></label><div id="keyboard" class="keyboard-mount"></div></div>
             </div>
             <div id="synthCodePanel" class="opna-code-panel" role="tabpanel" aria-labelledby="synthInputCodeTab" hidden>
               <div class="opna-code-toolbar"><button id="synthCodeRunButton" class="primary" type="button">Run</button><button id="synthCodeApplyButton" type="button" disabled>Apply</button><button id="synthCodeStopButton" type="button" disabled>Stop</button><span id="synthCodeState" role="status">Idle</span></div>
