@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Standalone Synth software release; the common YM2608/ADPCM hardware API stays raw.
 export const FM2608_ADPCM_RELEASE_SECONDS = .012;
-// At most 255 distinct level changes plus the final Stop/restore batch.
+// At most 255 distinct level changes plus the final Stop batch.
 export const FM2608_ADPCM_RELEASE_STEPS = 256;
 const SESSION = 1;
 const fadeFraction = progress => progress <= 0 ? 1 : progress >= 1 ? 0
@@ -29,7 +29,7 @@ export function createFm2608AdpcmNoteOffGuard({postMessage = null, writePhysical
   if (postMessage) postMessage({type:'performance-start',session:SESSION});
 
   function settleFinished() {
-    if (tail && now() > tail.end + quantum) { tail = null; needsRestore = false; }
+    if (tail && now() > tail.end + quantum) tail = null;
   }
   function cancel({restore = false, stop = false} = {}) {
     settleFinished();
@@ -64,9 +64,9 @@ export function createFm2608AdpcmNoteOffGuard({postMessage = null, writePhysical
       previous = value;
       const commands = [write(11,value)];
       if (frame === frames) {
-        // All three writes share one audio-frame batch: zero, decoder stop,
-        // then the latest nominal level, with no audible frame in between.
-        commands.push(write(0,1),write(11,volume));
+        // Reset holds the last decoded sample. Keep physical level zero
+        // until the next owner restores its authored level before key-on.
+        commands.push(write(0,1));
       }
       postMessage({performance:{session:SESSION,owner,time:at},commands});
     }

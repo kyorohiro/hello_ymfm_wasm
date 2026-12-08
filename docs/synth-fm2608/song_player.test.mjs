@@ -231,7 +231,7 @@ test('paused manual ADPCM noteOff slices native frames without moving the song o
   assert(!r.engines[1].writes.slice(count).some(([port,register,value])=>port===1&&register===0&&value===1),'no immediate decoder reset');
   r.advance(.08);const tail=r.engines[1].writes.slice(count);
   assert(tail.some(([port,register,value])=>port===1&&register===11&&value>0&&value<192));
-  assert.deepEqual(tail.slice(-3),[[1,11,0],[1,0,1],[1,11,192]]);
+  assert.deepEqual(tail.slice(-2),[[1,11,0],[1,0,1]]);
   assert.equal(r.engines[0].frames,mainFrames);assert.equal(r.player.getState().positionFrames,position);
   assert.equal(captureFm2608SongPreset(r.player.getState().liveState,{section:'adpcm'}).adpcm.volume,192);
   await r.player.resume();assert.throws(()=>chip.adpcm.noteOff(),{name:'AbortError'});r.player.dispose();

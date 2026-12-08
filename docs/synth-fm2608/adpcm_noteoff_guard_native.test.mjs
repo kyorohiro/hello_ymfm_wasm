@@ -48,7 +48,7 @@ for(const rate of[44100,48000])test(`real Sine ${rate}Hz smooth release lowers z
     assert.equal(smooth.volume,192,'fading never changes the authored/captured volume');
     old.push(envelopeError(linear.after,reference.after,frames,false));
     current.push(envelopeError(smooth.after,reference.after,frames,true));
-    assert(smooth.after.subarray(128+frames-2).every(value=>value===0),'the decoder stop and nominal restore are already silent');
+    assert(smooth.after.subarray(128+frames-2).every(value=>value===0),'the decoder remains silent after stopping');
   }
   const worst=(rows,key)=>Math.max(...rows.map(row=>row[key]));
   assert(worst(current,'rms')<worst(old,'rms')*.30,'worst error against the ideal smooth envelope falls by at least70%');
@@ -65,7 +65,7 @@ async function release(rate,hold,guarded,shape='sine') {
     }
     await f.audio.noteOn('adpcm',0,60); const before = f.render(hold).left;
     const at = f.frame; f.writes.length=0;
-    if (guarded) f.audio.noteOff('adpcm',0); else f.chip.adpcm.keyOff();
+    if (guarded) f.audio.noteOff('adpcm',0); else { f.chip.adpcm.keyOff(); f.chip.adpcm.setVolume(0); }
     const after = f.render(1024).left;
     return {before,after,jump:maximumJump(before,after),writes:f.writes.slice(),at};
   } finally {await f.dispose();}
@@ -78,7 +78,7 @@ for (const rate of [44100,48000]) test(`real ADPCM ${rate}Hz short/long notes re
     assert(guarded.after.subarray(800).every(value => value===0),'bounded release always reaches silence');
     const stops = guarded.writes.filter(value => value.port===1&&value.register===0&&value.value===1);
     assert.equal(stops.length,1);assert.equal(stops[0].frame,hold+128+Math.round(FM2608_ADPCM_RELEASE_SECONDS*rate));
-    assert.deepEqual(guarded.writes.slice(-3).map(({register,value}) => [register,value]),[[11,0],[0,1],[11,192]]);
+    assert.deepEqual(guarded.writes.slice(-2).map(({register,value}) => [register,value]),[[11,0],[0,1]]);
     assert.equal(raw.writes[0].frame,hold);assert.deepEqual(raw.writes[0],{port:1,register:0,value:1,frame:hold});
     values.push({hold,raw:raw.jump,guarded:guarded.jump});
   }
@@ -99,7 +99,7 @@ for (const rate of [44100,48000]) test(`real generated Triangle ${rate}Hz releas
     const endJump=maximumJump(guarded.after.subarray(stop-4,stop-2),guarded.after.subarray(stop-2,stop+3));
     rawWorst=Math.max(rawWorst,raw.jump);stopWorst=Math.max(stopWorst,endJump);
     assert(guarded.after.subarray(stop+2).every(value=>value===0));
-    assert.deepEqual(guarded.writes.slice(-3).map(({register,value})=>[register,value]),[[11,0],[0,1],[11,192]],'physical fade does not change the canonical level or raw stop');
+    assert.deepEqual(guarded.writes.slice(-2).map(({register,value})=>[register,value]),[[11,0],[0,1]],'physical fade does not change the canonical level or raw stop');
   }
   assert(stopWorst<rawWorst*.04,'actual decoder-stop edge is below4% of the worst raw stop, separately from normal signal slope');
 });
@@ -128,7 +128,7 @@ test('real release capture/volume edit/preset/session retirement never saves fad
     await f.audio.noteOn('adpcm',0,60);f.render(4000);f.audio.noteOff('adpcm',0);f.render(260);
     assert.equal(f.audio.capturePreset().adpcm.volume,192);assert.equal(f.chip.adpcm.registers[11],192);
     f.chip.adpcm.setVolume(99);assert.equal(f.audio.capturePreset().adpcm.volume,99);f.render(1024);
-    assert.equal(f.writes.filter(value=>value.register===11).at(-1).value,99);
+    assert.equal(f.writes.filter(value=>value.register===11).at(-1).value,0);
     await f.audio.noteOn('adpcm',0,60);f.audio.noteOff('adpcm',0);
     const preset=f.audio.getPreset();preset.adpcm.volume=87;await f.audio.applyPreset(preset);
     let current=true;const old=createFm2608CodeClient(f.chip,{isCurrent:()=>current});old.client.adpcm.keyOn({repeat:true});old.client.adpcm.noteOff();
@@ -143,6 +143,6 @@ test('real one-shot natural end is retained and high-level release does not retr
   try {
     const preset=f.audio.getPreset();preset.adpcm.repeat=false;await f.audio.applyPreset(preset);await f.audio.noteOn('adpcm',0,60);
     f.render(4800);f.writes.length=0;f.audio.noteOff('adpcm',0);const tail=f.render(1024).left;
-    assert(tail.every(value=>value===0));assert(!f.writes.some(value=>value.register===0&&value.value&128));assert.equal(f.audio.capturePreset().adpcm.repeat,false);
+    assert(tail.subarray(128+Math.round(f.context.sampleRate*FM2608_ADPCM_RELEASE_SECONDS)+2).every(value=>value===0));assert(!f.writes.some(value=>value.register===0&&value.value&128));assert.equal(f.audio.capturePreset().adpcm.repeat,false);
   } finally {await f.dispose();}
 });

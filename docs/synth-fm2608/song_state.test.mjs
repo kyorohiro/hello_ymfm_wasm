@@ -40,13 +40,14 @@ test('ADPCM capture preserves exact bytes, absolute memory range, playback rate 
   assert.deepEqual(decodeBase64(preset.adpcm.data),bytes);assert.equal(preset.adpcm.address,0x100);assert.equal(preset.adpcm.start,0x100);assert.equal(preset.adpcm.end,0x140);
   assert.equal(preset.adpcm.rootNote,48);assert.equal(preset.adpcm.volume,124);assert.equal(preset.adpcm.repeat,true);
 });
-test('CPU memory upload follows native dummy/start/stop semantics and preserves block bytes',()=>{
+test('CPU memory upload writes the inclusive end and preserves adjacent bytes',()=>{
   const state=createFm2608RegisterState(),bytes=new Uint8Array(64).fill(0x55);state.loadMemory(bytes,0x100);
   state.write(1,1,2);state.write(1,2,8);state.write(1,4,8);state.write(1,0,0x60);
   for(let i=0;i<32;i++)state.write(1,8,i);
   state.write(1,0,0xa0);state.write(1,9,128);
+  state.write(1,4,9);
   const sample=state.snapshot().adpcm.bytes;
-  assert.deepEqual(sample.subarray(0,31),Uint8Array.from({length:31},(_,i)=>i));assert.equal(sample[31],0x55);
+  assert.deepEqual(sample.subarray(0,32),Uint8Array.from({length:32},(_,i)=>i));assert.equal(sample[32],0x55);
 });
 test('unknown or CPU-direct data cannot be silently exported as a sample',()=>{
   const state=createFm2608RegisterState();state.write(1,1,2);state.write(1,0,0xa0);state.write(1,9,1);

@@ -19,7 +19,7 @@ for (const rate of [44100,48000]) test(`ADPCM release uses bounded smooth audio-
   const f = fixture(rate); assert(f.guard.noteOff()); assert.equal(f.state.gate,false); assert.equal(f.state.volume,192);
   const state = f.guard.getState(); assert(Math.abs(state.end-state.start-FM2608_ADPCM_RELEASE_SECONDS)<1e-12);
   const events = f.messages.filter(value => value.performance);
-  assert.equal(events.length,193,'192 single-level changes plus the final Stop/restore');
+  assert.equal(events.length,193,'192 single-level changes plus the final Stop');
   assert(events.length<=FM2608_ADPCM_RELEASE_STEPS);
   const levels=[192,...events.map(event=>event.commands[0].value)];
   for(let i=1;i<levels.length;i++)assert(levels[i]<=levels[i-1]&&levels[i-1]-levels[i]<=1,'single-LSB downward changes');
@@ -29,7 +29,7 @@ for (const rate of [44100,48000]) test(`ADPCM release uses bounded smooth audio-
   assert.equal(Math.round(state.end*rate),128+Math.round(.012*rate));
   f.advance(Math.round(state.end*rate));
   assert.equal(f.physical.filter(value => value.register === 0 && value.value === 1).length,1);
-  assert.deepEqual(f.physical.slice(-3).map(({register,value}) => [register,value]),[[11,0],[0,1],[11,192]]);
+  assert.deepEqual(f.physical.slice(-2).map(({register,value}) => [register,value]),[[11,0],[0,1]]);
   assert.equal(f.state.volume,192); assert.equal(f.queue.nextFrame(),Infinity);
 });
 test('smooth release bounds queued work for every authored byte-level volume',() => {
@@ -37,8 +37,10 @@ test('smooth release bounds queued work for every authored byte-level volume',()
     const f=fixture();f.state.volume=volume;f.guard.noteOff();
     const events=f.messages.filter(value=>value.performance);
     assert(events.length<=Math.min(256,volume+1));
-    assert.equal(events.at(-1).commands.at(-1).value,volume);
-    f.advance(1200);assert.equal(f.physical.at(-1).value,volume);
+    f.advance(1200);
+    assert.deepEqual(events.at(-1).commands.map(c=>[c.register,c.value]),[[11,0],[0,1]]);
+    f.guard.cancel({restore:true});
+    assert.equal(f.physical.at(-1).value,volume);
   }
 });
 test('a repeated high-level release never restarts or extends its pending tail',() => {
@@ -61,7 +63,7 @@ test('concurrent volume edits scale the remaining tail without changing canonica
   f.advance(300); const remaining = f.guard.getState().fraction; f.state.volume = 99; f.guard.volumeChanged();
   assert.equal(f.guard.getState().end,end); assert.equal(f.guard.filterVolume(99),Math.round(99*remaining));
   const before=f.physical.length;
-  f.advance(1000); assert.equal(f.physical.at(-1).value,99); assert.equal(f.state.volume,99);
+  f.advance(1000); assert.equal(f.physical.filter(w=>w.register===11).at(-1).value,0); assert.equal(f.state.volume,99);
   assert(f.physical.slice(before,-1).every(write=>write.register!==11||write.value<=Math.round(99*remaining)),
     'the old owner cannot leak its larger levels or restore after retargeting');
   assert.equal(f.physical.filter(value => value.register === 0 && value.value === 1).length,1);
@@ -80,7 +82,7 @@ test('mute/unmute during release keeps physical writes muted and retains the req
   const f = fixture(); f.guard.noteOff(); f.advance(200); f.state.muted = true; f.guard.volumeChanged();
   const before = f.physical.length; f.advance(320); assert(f.physical.slice(before).every(value => value.register !== 11 || value.value === 0));
   f.state.muted = false; f.guard.volumeChanged(); f.advance(1000);
-  assert.equal(f.physical.at(-1).value,192); assert.equal(f.state.volume,192);
+  assert.equal(f.physical.filter(w=>w.register===11).at(-1).value,0); assert.equal(f.state.volume,192);
 });
 test('raw stop cleanup restores the nominal level after decoder stop and fences every queued callback',() => {
   const f = fixture(); f.guard.noteOff(); f.advance(240); f.guard.cancel();

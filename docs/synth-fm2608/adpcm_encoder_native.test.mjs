@@ -41,9 +41,8 @@ async function render(rate,preset,source) {
   try {
     await f.audio.applyPreset(preset);await f.audio.noteOn('adpcm',0,60);
     const delta=f.chip.adpcm.registers[9]|f.chip.adpcm.registers[10]<<8;
-    // Repeat resets the fractional position at the final nibble, so the
-    // actual period is an integer number of chip clocks.
-    const hz=(f.chip.clock/144)/Math.ceil(source.length*65536/delta),output=f.render(Math.round(rate*.2)).left;
+    // ymfm 3057ed7 drains three nibbles at End and keeps fractional phase.
+    const hz=(f.chip.clock/144)*delta/(65536*(source.length-3)),output=f.render(Math.round(rate*.2)).left;
     return {hz,fresh:fit(output.subarray(0,Math.ceil(rate/hz)),source,rate,hz),
       repeat:fit(output.subarray(Math.round(rate*.1),Math.round(rate*.15)),source,rate,hz)};
   }finally{await f.dispose();}

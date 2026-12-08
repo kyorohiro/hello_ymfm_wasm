@@ -209,7 +209,25 @@ test('real OPNA core CPU memory upload agrees byte-for-byte with captured preset
     engine.writeYm2608(1,0,0x20);engine.writeYm2608(1,4,9);engine.ym2608.write(2,8);
     engine.ym2608.read(3);engine.ym2608.read(3);
     const actual=Uint8Array.from({length:32},()=>engine.ym2608.read(3));
-    assert.deepEqual(captured,actual);assert.equal(actual[31],0x55);
+    assert.deepEqual(captured,actual);assert.equal(actual[31],31);
+  } finally {timeline.dispose();engine.dispose();}
+});
+test('CPU upload relatches Start at End, wraps at Limit, and suppresses extra Repeat writes',async()=>{
+  const engine=await Ym2608AudioEngine.create({ym2608ModuleFactory:factory,ym2608ModuleOptions:{wasmBinary}});
+  const timeline=createFm2608SongTimeline(engine);
+  try {
+    const write=(r,v)=>engine.writeYm2608(1,r,v);
+    for(const [mode,limit,expected] of [[0x60,2,[9,10,3,4,5,6,7,8]],
+        [0x70,2,[1,2,3,4,5,6,7,8]],[0x60,0,[9,10,7,8,0,0,0,0]]]) {
+      engine.loadAdpcmBMemory(new Uint8Array(12),0);
+      write(1,0);write(0,mode);write(2,0);write(4,1);write(12,limit);write(13,0);
+      for(let i=1;i<=10;i++)write(8,i);
+      write(0,0x20);write(12,2);write(4,2);engine.ym2608.write(2,8);
+      engine.ym2608.read(3);engine.ym2608.read(3);
+      const actual=Array.from({length:8},()=>engine.ym2608.read(3));
+      assert.deepEqual(actual,expected);
+      assert.deepEqual([...timeline.read(0).adpcm.bytes.slice(0,8)],actual);
+    }
   } finally {timeline.dispose();engine.dispose();}
 });
 test('real VGM ADPCM-B data block is rendered and captured without dropping memory',async()=>{

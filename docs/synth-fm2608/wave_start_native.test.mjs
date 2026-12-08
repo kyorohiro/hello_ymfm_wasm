@@ -71,9 +71,9 @@ async function renderSine(rate,root,generated) {
     await f.audio.applyPreset(preset);
     await f.audio.noteOn('adpcm',0,root);
     const output=f.render(Math.round(rate*.5)).left.subarray(Math.round(rate*.1));
-    // Repeat resets fractional ADPCM position at the last nibble; its cycle is
-    // an integer count of chip clocks, rather than the unrounded target rate.
-    const hz=(8000000/144)/Math.ceil(128*65536/delta);
+    // Of 128 encoded nibbles, 125 are clocked per repeat. Delta-N phase
+    // carries across End on the current core.
+    const hz=(8000000/144)*delta/(65536*125);
     return {preset,output,fit:sineFit(output,rate,hz)};
   } finally {await f.dispose();}
 }

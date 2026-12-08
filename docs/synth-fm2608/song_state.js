@@ -18,7 +18,7 @@ export function createFm2608RegisterState(clockHz = 8000000) {
   const fm = createYm2612RegisterState(clockHz);
   const registers = [new Uint8Array(256),new Uint8Array(256)];
   const memory = new Uint8Array(MAX_ADPCM_BYTES), known = new Uint8Array(MAX_ADPCM_BYTES);
-  let revision = 0, memoryRevision = 0, prescale = 6, transferAddress = 0, dummy = false;
+  let revision = 0, memoryRevision = 0, prescale = 6, transferAddress = null, suppressTransfer = false;
   let sampleCache = null, sampleKey = '';
   const rhythmCommands = createRhythmCommands();
   const addressShift = () => registers[1][1] & 3 ? 5 : 2;
@@ -28,7 +28,8 @@ export function createFm2608RegisterState(clockHz = 8000000) {
   };
   function reset() {
     registers.forEach(values => values.fill(0)); fm.reset(); memory.fill(0); known.fill(0);
-    revision++; memoryRevision++; prescale = 6; transferAddress = 0; dummy = false;
+    revision++; memoryRevision++; prescale = 6; transferAddress = null; suppressTransfer = false;
+    registers[1][12] = registers[1][13] = 0xff;
     sampleCache = null; sampleKey = ''; rhythmCommands.reset();
   }
   function clearMemory() {memory.fill(0); known.fill(0); memoryRevision++; sampleCache = null;}
@@ -47,15 +48,26 @@ export function createFm2608RegisterState(clockHz = 8000000) {
       else if (register === 0x2e && prescale === 6) prescale = 3;
       else if (register === 0x2f) prescale = 2;
       else if (register === 0x10) rhythmCommands.write(value);
-    } else if (register === 0) {
-      if (value & 0x80) transferAddress = range().start;
-      dummy = Boolean(value & 0x20);
-    } else if (register === 8 && (registers[1][0] & 0xe0) === 0x60) {
-      // ymfm consumes the pending dummy-read state at the first CPU write.
-      // Its end test is performed before writing, including the last byte.
-      if (dummy) {transferAddress = range().start; dummy = false;}
-      if (transferAddress !== range().end - 1 && transferAddress < memory.length) {
-        memory[transferAddress] = value; known[transferAddress++] = 1; memoryRevision++;
+    } else if (register === 0 && !(value & 1)) {
+      transferAddress = null;
+      suppressTransfer = false;
+    } else if (register === 8 && (registers[1][0] & 0xe0) === 0x60 && !suppressTransfer) {
+      const r = registers[1], unit = 2 ** addressShift();
+      const {start,end} = range();
+      const address = transferAddress ?? start;
+      if (address < memory.length) {
+        memory[address] = value;
+        known[address] = 1;
+        memoryRevision++;
+      }
+      // The inclusive final byte is written before EOS. Subsequent writes
+      // relatch Start unless Repeat suppresses them until the next command.
+      if (address + 1 === end) {
+        transferAddress = null;
+        suppressTransfer = Boolean(r[0] & 0x10);
+      } else {
+        const limitEnd = ((r[12] | r[13] << 8) + 1) * unit;
+        transferAddress = address + 1 === limitEnd ? 0 : (address + 1) & 0xffffff;
       }
     }
     revision++;

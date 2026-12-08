@@ -470,7 +470,10 @@ test('keyboard release preserves canonical ADPCM volume and requested Gate Off w
   assert.equal(f.audio.capturePreset().adpcm.volume,192); assert.equal(f.chip.adpcm.registers[11],192);
   f.chip.adpcm.setVolume(99); assert.equal(f.audio.capturePreset().adpcm.volume,99);
   frame = 1000; f.context.currentTime = frame/44100; queue.advance(frame);
-  assert.deepEqual(f.writes.at(-1),{port:1,register:11,value:99,frame});
+  assert.deepEqual(f.writes.at(-1),{port:1,register:0,value:1,frame});
+  assert.equal(f.writes.filter(w=>w.register===11).at(-1).value,0);
+  await f.audio.noteOn('adpcm',0,60);
+  assert.equal(f.writes.filter(w=>w.register===11).at(-1).value,99);
   await f.audio.dispose();
 });
 
