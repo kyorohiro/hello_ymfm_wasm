@@ -3,9 +3,9 @@
 // before application JavaScript at gain zero; Chromium also uses --mute-audio.
 const assert=require('node:assert/strict'),fs=require('node:fs/promises'),http=require('node:http'),path=require('node:path');
 const {createHash}=require('node:crypto'),{tmpdir}=require('node:os'),{chromium,webkit}=require('playwright');
-const repo=path.resolve(__dirname,'..'),config={root:path.join(repo,'docs'),entry:'/synth/index.html',engines:'chromium,webkit',
+const repo=path.resolve(__dirname,'..'),config={root:path.join(repo,'docs'),entry:'/synth/index.html',fmEngine:'ymfm',engines:'chromium,webkit',
   out:path.join(tmpdir(),'synth-channel-view-browser.json'),screenshots:path.join(tmpdir(),'synth-channel-view-browser')};
-for(const arg of process.argv.slice(2)){const m=/^--(root|entry|engines|out|screenshots)=(.+)$/.exec(arg);assert(m,'Unknown argument '+arg);config[m[1]]=m[2];}
+for(const arg of process.argv.slice(2)){const m=/^--(root|entry|fmEngine|engines|out|screenshots)=(.+)$/.exec(arg);assert(m,'Unknown argument '+arg);config[m[1]]=m[2];}
 config.root=path.resolve(config.root);assert(config.entry.startsWith('/')&&!/[?#]/.test(config.entry));
 const engines=config.engines.split(',');assert(engines.length&&engines.every(name=>['chromium','webkit'].includes(name)));
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms)),hash=b=>createHash('sha256').update(b).digest('hex');
@@ -58,7 +58,7 @@ function installAudit(){
     if(item&&typeof message?.port?.postMessage==='function'){ports.set(message.port,item);const peer=peers.get(message.port);if(peer)ports.set(peer,item);}
     for(const m of Array.isArray(message)?message:[message])if(m&&typeof m==='object'){
       decode(item,m);
-      if(m.type==='write'||m.method||m.op==='live-fx')commands.push({node:item?.id??null,name:item?.name??null,type:m.type,port:m.port,register:m.register,value:m.value,
+      if(m.type==='write'||m.type==='reset'||m.method||m.op==='live-fx')commands.push({node:item?.id??null,name:item?.name??null,type:m.type,port:m.port,register:m.register,value:m.value,
         method:m.method,args:m.method==='loadMemory'?[m.args[0].length,m.args[1]]:m.args,op:m.op,action:m.action});
     }
     if(commands.length>40000)commands.splice(0,commands.length-40000);return post.call(this,message,...args);
@@ -125,13 +125,22 @@ async function check(browser,name,origin){
   await page.route('**/*',route=>{const u=new URL(route.request().url());if(u.hostname==='cdnjs.cloudflare.com'){expectedCdn.push(u.href);return route.abort();}if(u.origin!==origin&&!['blob:','data:'].includes(u.protocol)){external.push(u.href);return route.abort();}return route.continue();});
   await page.addInitScript(installAudit);const step=label=>{stage=label;checks.push(label);console.log(`CHECK ${name}: ${label}`);};
   try{
-    await page.goto(origin+config.entry);await ready(page);
+    await page.goto(origin+config.entry+'?engine='+encodeURIComponent(config.fmEngine));await ready(page);
     step('Auto and physical child tabs are visible without VGM or an AudioContext, and do not program presets merely by selection');
-    assert(await page.locator('#synthChannelControls').isVisible());assert(await page.locator('#synthSongPlayer').isHidden());assert.equal((await view(page)).target,'synth');
+    assert(await page.locator('#synthChannelControls').isVisible());assert.equal(await page.locator('#synthSongPlayer').getAttribute('data-state'),'stopped');assert.equal((await view(page)).target,'synth');
     assert.deepEqual(await page.locator('#synthChannelTabs [role="tab"]').allTextContents(),['Auto','CH1','CH2','CH3','CH4','CH5','CH6']);
     await target(page,4);await target(page,'synth');assert.equal((await page.evaluate(()=>__channelAudit.graph())).contexts,0);
     for(const [kind,expected]of[['psg',['Auto','Tone 1','Tone 2','Tone 3','Noise']],['pcm',['Auto','CH1','CH2','CH3','CH4','CH5','CH6','CH7','CH8']]]){await chip(page,kind);assert.deepEqual(await page.locator('#synthChannelTabs [role="tab"]').allTextContents(),expected);assert(await page.locator('#synthChannelControls').isVisible());}
     await chip(page,'ym2612');await target(page,'synth');await keyboard(page);await page.keyboard.press('a');await until(()=>page.locator('#status').textContent().then(x=>/Audio ready/.test(x)),'audio initialization');await page.keyboard.up('a');
+
+    step('Browsing idle chip, Mixer and Setting tabs issues no FM reset or key writes');
+    await wait(200);await drain(page);
+    for(const id of ['psg','pcm','cdda','pwm','mixer','setting','ym2612']){
+      await page.locator('[data-synth-chip="'+id+'"]').click();await ready(page);
+    }
+    await wait(150);
+    const tabWrites=(await drain(page)).filter(m=>m.name==='ym2612-processor'&&(m.type==='reset'||m.type==='write'));
+    assert.deepEqual(tabWrites,[],'No FM register traffic from tab navigation');
 
     step('Normal FM channel controls and keyboard address the selected physical channel while Auto broadcasts authored edits');
     await target(page,3);await drain(page);await key(page);let commands=await drain(page);assert(commands.some(x=>x.type==='write'&&x.register===0x28&&(x.value&7)===4&&(x.value>>4)),'CH4 keyboard Gate');await key(page,'a',false);
@@ -178,8 +187,14 @@ async function check(browser,name,origin){
     await target(page,'synth');await drain(page);await change(common(page,'FB'),1);commands=await drain(page);for(const port of[0,1])for(const reg of[0xb0,0xb1,0xb2])assert(commands.some(x=>x.type==='write'&&x.port===port&&x.register===reg),'Auto Code edit reaches all FM channels');await running();
 
     step('VGM playback uses the same child tabs for FM, PSG and PCM, while Pause and Auto keep existing Copy behavior');
-    await page.locator('#tfiFile').setInputFiles({name:'Channel tabs reference.vgm',mimeType:'application/octet-stream',buffer:vgm()});await ready(page);await target(page,2);await page.locator('#synthSongPlayButton').click();
+    await page.locator('#tfiFile').setInputFiles({name:'Channel tabs reference.vgm',mimeType:'application/octet-stream',buffer:vgm()});await ready(page);await page.locator('#synthSongSelect').selectOption('/vgm/Channel tabs reference.vgm');await target(page,2);await page.locator('#synthSongPlayButton').click();
     await until(()=>view(page).then(s=>s.song==='playing'&&s.frame>0),'VGM playing');assert.match((await view(page)).code,/Stopped/i);assert.match((await view(page)).source,/VGM/i);await until(()=>common(page,'ALGO').textContent().then(v=>v==='2'),'VGM CH3 settings');
+    await drain(page);
+    for(const id of ['cdda','pwm','mixer','setting','ym2612']){
+      await page.locator('[data-synth-chip="'+id+'"]').click();await ready(page);
+    }
+    assert.equal((await view(page)).song,'playing');
+    assert(!(await drain(page)).some(m=>m.name==='ym2612-processor'&&m.type==='reset'));
     await chip(page,'psg');await target(page,'psg:1');await until(()=>page.locator('#synthPsgAttenuation').textContent().then(v=>v==='7'),'VGM PSG Tone2');assert.equal((await view(page)).song,'playing');
     await chip(page,'pcm');await target(page,'pcm:7');await until(()=>page.locator('#synthPcmVolume').textContent().then(v=>v==='57'),'VGM PCM CH8');assert.equal((await view(page)).song,'playing');
     await page.locator('#synthSongPlayButton').click();await until(()=>view(page).then(s=>s.song==='paused'),'VGM paused');const frame=(await view(page)).frame;assert(await page.locator('#synthSongCopyButton').isEnabled());await wait(120);assert.equal((await view(page)).frame,frame);

@@ -592,8 +592,8 @@ function selectEditorChip(button) {
   const changed = editorChip !== button.dataset.synthChip;
   if (changed) {
     ++pcmLoadGeneration;
-    stopAllNotes();
-    void stopRecordingForReference({keepCode:codeActive});
+    releaseTabInput();
+    if(hasActiveRecordingPerformance())void stopRecordingForReference({keepCode:codeActive});
   }
   editorChip = button.dataset.synthChip;
   songControls?.setVisible(['ym2612','psg','pcm'].includes(editorChip));
@@ -629,7 +629,6 @@ async function switchEditorChip(button) {
     return true;
   }
   editorSwitchPending = true;
-  if(!codeActive)stopAllNotes();
   updateKeyboardAvailability();
   try {
     songControls?.selectTarget('synth');
@@ -1468,14 +1467,14 @@ function setSongTargetState(next) {
   if (signature === songAuditionSignature) {updateKeyboardAvailability();return;}
   songAuditionSignature = signature;
   const generation = ++songAuditionGeneration;
-  if(!codeActive)stopAllNotes();
+  releaseTabInput();
+  if(songAuditionVoice)songAuditionMegaSynth?.fm?.reset();
   songAuditionVoice = null;songAuditionPreparing=false;
   pcmSongAudio.setEnabled(false);
   pcmAudio.setEnabled(codeActive||editorChip==='pcm'&&!channelTarget);
   pcmEventAudio.setEnabled(editorChip==='pcm'&&!channelTarget);
   pcmLoopAudio.setEnabled(editorChip==='pcm'&&!channelTarget);
   if (songAuditionBus) songAuditionBus.gain.value = 0;
-  songAuditionMegaSynth?.fm?.reset();
   // The wheels are performance state, not part of a captured instrument.
   updatePitchBend(0);
   updateKeyboardAvailability();
@@ -3510,6 +3509,10 @@ function renderFretboardUi() {
   });
 }
 
+function releaseTabInput() {
+  if (heldKeys.size || activeKeys.size || activePointers.size || voices.some(voice=>voice.held)) stopAllNotes();
+}
+
 function stopAllNotes() {
   void cddaHost?.keyboard.cancel().catch(error=>{if(error.name!=='AbortError')setStatus(`CD-DA: ${error.message}`);});
   fmEdits?.channelKeyboard?.releaseKeyboard();
@@ -4423,7 +4426,7 @@ synthFiles = setupSynthFiles({
   canEditPcmObservation:canEditSongPcm,
   canLoadWhileObserving:()=>codeActive||isLocalChannelTarget()||isFmSongPlaying()||isPsgSongPlaying()||isPcmSongPlaying(),
   isChipModeLocked:isFmSongPlaying,
-  stopAllNotes:()=>{if(!codeActive&&!isFmSongPlaying()&&!isPsgSongPlaying()&&!isPcmSongPlaying())stopAllNotes();},
+  stopAllNotes:()=>{if(!editorSwitchPending&&!codeActive&&!isFmSongPlaying()&&!isPsgSongPlaying()&&!isPcmSongPlaying())stopAllNotes();},
   setStatus,
 });
 void synthFiles.ready.then(()=>applySavedAuthors({initial:true})).catch(error=>setStatus(`Saved sounds: ${error.message}`));
