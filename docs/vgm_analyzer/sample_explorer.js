@@ -210,9 +210,9 @@ export function mountSampleExplorer(panel, getSource, getOptions = () => ({})) {
             finally { listen.disabled = false; }
           };
           row.append(save, selection, listen);
-          if(s.kind==='adpcm-b' || ['ymf278b','segapcm','okim6258'].includes(s.chip)) {
+          if(opnSample || ['ymf278b','segapcm','okim6258'].includes(s.chip)) {
             const wav=document.createElement('button');
-            wav.textContent=s.kind==='adpcm-b'?'Save preview WAV (up to 10 s)':s.chip==='okim6258'?'Save capture WAV (up to 10 s)':'Save one-pass WAV';
+            wav.textContent=opnSample?'Save preview WAV (up to 10 s)':s.chip==='okim6258'?'Save capture WAV (up to 10 s)':'Save one-pass WAV';
             wav.onclick=async()=>{
               const occurrence=Number(selection.value);
               wav.disabled=true;
@@ -221,7 +221,7 @@ export function mountSampleExplorer(panel, getSource, getOptions = () => ({})) {
                 if(own.signal.aborted)return;
                 const url=URL.createObjectURL(new Blob([result.bytes],{type:'audio/wav'})),a=document.createElement('a');
                 a.href=url;
-                const suffix=s.kind==='adpcm-b'?`-use-${occurrence+1}`:'';
+                const suffix=opnSample?`-use-${occurrence+1}`:'';
                 a.download=`${s.chip}-${s.kind}-${s.id}${suffix}.wav`;
                 a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
               } catch(error) {if(!own.signal.aborted)note.textContent=error.message;}
