@@ -16,12 +16,11 @@ const chips={
   pcm:{label:'Mega CD PCM',targets:Array.from({length:8},(_,channel)=>`pcm:${channel}`),describe:describeSynthPcmSongVoice,copy:createSynthPcmSongCopyPreset},
 };
 const channelNumber=value=>value==='synth'?null:Number(value.includes(':')?value.split(':')[1]:value);
-const hexAddress=value=>Number.isInteger(value)?`$${value.toString(16).padStart(4,'0').toUpperCase()}`:'—';
 const isVgmPlayback=state=>['loading','playing','paused','seeking'].includes(state.playback);
 const projectLocalSnapshot=(local,chip,snapshot)=>snapshot?(local?.projectSnapshot?.(chip,snapshot)??snapshot):null;
 
 /** Keep reference-song selection separate from the instrument editor. */
-export function setupSynthSongControls({project, useNukedEngine=false, getAudio, getVolume, getLocalState=()=>null, onFileSelected, onLiveView=()=>{}, onTargetState=()=>{}, onCopyToSynth=async()=>false, onStatus=()=>{}, beforeResume,mix,
+export function setupSynthSongControls({project, useNukedEngine=false, getAudio, getVolume, getLocalState=()=>null, showAll=()=>false, showPcmDetails=()=>true, onOverview=()=>{}, onFileSelected, onLiveView=()=>{}, onTargetState=()=>{}, onCopyToSynth=async()=>false, onStatus=()=>{}, beforeResume,mix,
   scheduleLocal=(callback,delay)=>setTimeout(callback,delay),unscheduleLocal=timer=>clearTimeout(timer),
   createPreview=createSynthSongPreview,setupSeek=setupSynthSongSeekControls,setupMix=setupSynthSongMixControls}) {
   const root = document.getElementById('synthSongPlayer');
@@ -129,10 +128,10 @@ export function setupSynthSongControls({project, useNukedEngine=false, getAudio,
     selectManualPcmTarget(value);channel.value=value;rememberChannel();showState(preview.getState());
   }
   function updateLocalPolling(){
-    const wanted=!disposed&&!localRoot.hidden&&!document.hidden&&localPollReady&&live.checked&&channel.value!=='synth';
+    const wanted=!disposed&&!localRoot.hidden&&!document.hidden&&localPollReady&&live.checked&&(channel.value!=='synth'||showAll());
     if(!wanted&&localTimer!==null){unscheduleLocal(localTimer);localTimer=null;}
     if(!wanted||localTimer!==null)return;
-    localTimer=scheduleLocal(()=>{localTimer=null;if(!disposed)showState(preview.getState());},50);
+    localTimer=scheduleLocal(()=>{localTimer=null;if(!disposed)showState(preview.getState());},channel.value==='synth'&&showAll()?125:50);
     localTimer?.unref?.();
   }
 
@@ -215,6 +214,7 @@ export function setupSynthSongControls({project, useNukedEngine=false, getAudio,
         :selectedChip==='psg'?preview.readPsgSnapshot?.(frozen,state.consumedFrames)
           :selectedChip==='pcm'?preview.readPcmSnapshot?.(frozen,state.consumedFrames):frozen) ?? frozen : frozen;
     if(selectedChip==='pcm'&&selectedChannel!==null&&snapshot&&state.playback==='playing')lastPcmSnapshot=snapshot;
+    if(showAll()&&!localRoot.hidden&&!document.hidden)onOverview(selectedChip,snapshot,state.playback);
     let draft=null;
     if(selectedChip==='pcm'&&selectedChannel!==null&&snapshot&&(retained||state.playback==='paused')){
       draft=pcmDrafts.get(selectedChannel);
@@ -263,15 +263,15 @@ export function setupSynthSongControls({project, useNukedEngine=false, getAudio,
         `${source} · ${name} · enable audio or run Code to view this CH`);
     } else if(voice&&selectedChip==='pcm') {
       const mode=retained?'Stopped':state.playback==='paused'?'Paused':live.checked?'Live':'Frozen';
-      const rate=snapshot.clockHz/384*voice.step/2048;
-      const signal=`Step ${voice.step} · Rate ${Number.isFinite(rate)?rate.toFixed(1)+' Hz':'—'}`;
-      const pan=`Pan L${voice.panLeft} / R${voice.panRight}`;
-      const memory=`Start ${hexAddress(voice.start)} · Loop ${hexAddress(voice.loopStart)}`;
       const manualDescription=editable?preview.describePcm?.(selectedChannel):null;
       const audition=editable?(manualDescription?.playable?'Keyboard + controls: this song CH · C4 = recorded speed':manualDescription?.reason??'Preparing keyboard'):
         !description.playable?description.reason:state.playback==='paused'?'Keyboard: this CH':'Pause to play this CH';
       if(draft)text(liveStatus,`${retained?'Stopped':'Paused'} · PCM CH${selectedChannel+1} · edit and play the captured sample${draft.notice?' · '+draft.notice:''}`);
-      else text(liveStatus,`${mode} PCM CH${selectedChannel+1} · ${signal} · Volume ${voice.volume}${voice.active?'':' · Off'} · ${pan} · ${memory} · ${audition}${editable?' · temporary edits; later VGM writes take over':' · read-only'}`);
+      else {
+        const address=value=>'$'+value.toString(16).toUpperCase().padStart(4,'0');
+        const details=showPcmDetails()?` · Step ${voice.step} · Rate ${(snapshot.clockHz/384*voice.step/2048).toFixed(1)} Hz · Volume ${voice.volume} · Pan L${voice.panLeft} / R${voice.panRight} · Start ${address(voice.start)} · Loop ${address(voice.loopStart)}`:'';
+        text(liveStatus,`${mode} PCM CH${selectedChannel+1}${details}${voice.active?'':' · Off'} · ${audition}${editable?'':' · read-only'}`);
+      }
     } else if(voice&&selectedChip==='psg') {
       const mode=retained?'Stopped':state.playback==='paused'?'Paused':live.checked?'Live':'Frozen';
       const label=selectedChannel===3?'Noise':`Tone ${selectedChannel+1}`;
@@ -281,7 +281,7 @@ export function setupSynthSongControls({project, useNukedEngine=false, getAudio,
       const manualDescription=editable?preview.describePsg?.(selectedChannel):null;
       const audition=(retained||state.playback==='paused')?(description.playable?'Keyboard: this CH':description.reason):editable?(manualDescription?.playable?'Keyboard + controls: this song CH':manualDescription?.reason??'Preparing keyboard'):
         !description.playable?description.reason:state.playback==='paused'?'Keyboard: this CH':'Pause to play this CH';
-      text(liveStatus,`${mode} PSG ${label} · ${signal} · Attenuation ${voice.attenuation}${voice.attenuation===15?' · Muted':''} · ${audition}${retained?' · edit and play the captured channel':state.playback==='paused'?' · audition edits last until Resume':editable?' · temporary edits; later VGM writes take over':' · read-only'}`);
+      text(liveStatus,`${mode} PSG ${label} · ${signal} · Attenuation ${voice.attenuation}${voice.attenuation===15?' · Muted':''} · ${audition}${retained?' · edit and play the captured channel':state.playback==='paused'?' · audition edits last until Resume':editable?'':' · read-only'}`);
     } else if (voice) {
       const names = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
       const midi = Number.isFinite(voice.midi) ? Math.round(voice.midi) : null;
@@ -295,7 +295,7 @@ export function setupSynthSongControls({project, useNukedEngine=false, getAudio,
         selectedChannel === 2 && voice.specialMode && !voice.specialFrequencies[3]?.fnum ? 'No base pitch · keyboard unavailable' :
         state.playback === 'paused' ? 'Keyboard: this CH' : editable ? 'Keyboard + controls: this song CH' : 'Pause to play this CH';
       const mode = retained?'Stopped':state.playback === 'paused' ? 'Paused' : live.checked ? 'Live' : 'Frozen';
-      text(liveStatus, `${mode} CH${selectedChannel + 1} · ${note} · ${gate} · ${pan.left ? 'L' : ''}${pan.right ? 'R' : ''}${!pan.left && !pan.right ? 'Muted' : ''} · ${audition}${retained?' · edit and play the captured channel':state.playback==='paused'?' · audition edits last until Resume':editable?' · temporary edits; later VGM writes take over':' · read-only'}`);
+      text(liveStatus, `${mode} CH${selectedChannel + 1} · ${note} · ${gate} · ${pan.left ? 'L' : ''}${pan.right ? 'R' : ''}${!pan.left && !pan.right ? 'Muted' : ''} · ${audition}${retained?' · edit and play the captured channel':state.playback==='paused'?' · audition edits last until Resume':editable?'':' · read-only'}`);
     } else {
       text(liveStatus, target === 'synth' ? selectedChip==='pcm'&&state.playback==='playing'?'Auto · edit and play your own sample bank; song RAM is separate':'Auto · edit and play' :
         running && !snapshotFor(state,selectedChip) ? `No ${chips[selectedChip].label} in this VGM · choose Auto to play` : 'Play to edit or play this CH · Pause for independent audition');

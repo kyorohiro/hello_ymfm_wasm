@@ -214,6 +214,27 @@
       button[role="tab"][data-sounding="true"][aria-selected="true"] { box-shadow:inset 0 -3px #83efd9; }
       .synth-channel-tabs button:focus-visible { outline:2px solid #b7d9d1; outline-offset:-2px; }
       .synth-channel-live { display:inline-flex; flex:none; align-items:center; gap:4px; color:#b8cac6; }
+      .channel-overview { flex-basis:100%; min-width:0; overflow-x:auto; }
+      .channel-overview table { border-collapse:collapse; font-size:.72rem; font-variant-numeric:tabular-nums; }
+      .channel-overview th,.channel-overview td { padding:2px 9px; text-align:left; white-space:nowrap; }
+      .channel-overview canvas { display:block; background:#10191a; border-radius:4px; }
+      .channel-overview { container-type:inline-size; }
+      .overview-grid { display:grid; grid-template-columns:minmax(0,1fr); gap:4px; }
+      @container (min-width:44rem) {
+        .overview-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+      }
+      .overview-card { min-width:0; padding:4px 6px; border:1px solid #36504e; border-radius:5px; }
+      .overview-card header { display:flex; flex-wrap:wrap; gap:1px 8px; margin-bottom:3px; color:#a8bfba; font-size:.68rem; line-height:1.25; }
+      .overview-card header span { white-space:nowrap; }
+      .overview-card header b { font-weight:500; color:#e4eee8; }
+      .overview-card header strong { color:#87dfce; }
+      .overview-detail { display:flex; flex-wrap:wrap; align-items:center; gap:2px 5px; }
+      .overview-detail canvas { box-sizing:border-box; width:100%; min-width:0; height:40px; }
+      .overview-detail canvas:not(:only-child) { flex:1 1 65px; height:56px; }
+      .overview-detail table { font-size:.65rem; line-height:1.12; }
+      .overview-detail table td,.overview-detail table th { padding:0 2px; text-align:right; }
+      .channel-overview th { color:#8bd9ca; }
+      .channel-overview tr:nth-child(even) { background:#ffffff08; }
       .synth-channel-live input { margin:0; }
       .synth-channel-controls .toolbar-button { flex:none; min-height:26px; padding:3px 9px; font-size:inherit; }
       #synthSongChannelSelect[hidden] { display:none; }
@@ -1598,6 +1619,7 @@
               <span id="synthChannelSource" class="synth-channel-source">Normal</span>
               <div id="synthChannelTabs" class="synth-channel-tabs" role="tablist" aria-label="Keyboard and parameter channel"></div>
               <label class="synth-channel-live" title="Automatically follow the selected physical channel. Turn off to freeze its displayed settings."><input id="synthSongLiveToggle" type="checkbox" checked>Live</label>
+              <label class="synth-channel-live"><input data-show-all type="checkbox">Show all</label>
               <button id="synthSongCopyButton" class="toolbar-button" type="button" aria-label="Copy selected channel to Auto" title="Pause a VGM and select a channel to copy its sound to Auto." disabled>Copy</button>
               <select id="synthSongChannelSelect" aria-label="View, edit and keyboard channel" hidden tabindex="-1">
                 <option value="synth" selected>Auto</option>
@@ -1605,6 +1627,7 @@
                 <option value="3">CH4</option><option value="4">CH5</option><option value="5">CH6</option>
               </select>
               <output id="synthSongLiveStatus">Auto · edit and play</output>
+              <div id="channelOverview" class="channel-overview" hidden></div>
             </div>
             <div id="synthChipYm2612" class="synth-chip-panel" role="tabpanel" aria-labelledby="synthChipTabYm2612">
             <div id="synthDacScope" class="card" hidden>
@@ -1819,6 +1842,8 @@
               </div>
             </div>
             <div id="synthChipCdda" class="card synth-chip-panel" role="tabpanel" aria-labelledby="synthChipTabCdda" hidden>
+              <label class="synth-channel-live"><input data-show-all type="checkbox">Show all</label>
+              <div id="CddaOverview" class="channel-overview" hidden></div>
               <div id="cddaControls">
                 <div class="section-heading"><h2>Mega CD · CD-DA</h2><output id="cddaSourceState" role="status">Empty</output></div>
                 <div class="huc-cdda-files">
@@ -1840,12 +1865,16 @@
               </div>
             </div>
             <div id="synthChipPwm" class="card synth-chip-panel" role="tabpanel" aria-labelledby="synthChipTabPwm" tabindex="0" hidden>
+              <label class="synth-channel-live"><input data-show-all type="checkbox">Show all</label>
+              <div id="PwmOverview" class="channel-overview" hidden></div>
               <strong>32X PWM</strong>
               <span>Left</span><canvas class="chip-scope" width="512" height="72" aria-label="PWM left output"></canvas>
               <span>Right</span><canvas class="chip-scope" width="512" height="72" aria-label="PWM right output"></canvas>
               <small id="synthPwmHint">Play a 32X PWM VGM or run /examples/pwm-stereo.js.</small>
             </div>
             <div id="synthChipSetting" class="card synth-chip-panel" role="tabpanel" aria-labelledby="synthSettingButton" hidden>
+              <label><input data-show-all type="checkbox"> Show all channel states in sound chip tabs</label>
+              <label><input id="synthPcmStatusDetails" type="checkbox" checked> Show RF5C164 parameter values in the VGM status line</label>
               <label><input type="checkbox" id="synthActivityToggle" checked> Highlight active channels and sound chips</label>
               <label><input type="checkbox" id="synthProtectFmPresets" checked> Save FM edits to Auto and CH1–CH6 presets only</label>
               <label>FM Save CH format
@@ -1979,7 +2008,7 @@
     </div>
 
     <script type="module">
-      import "./synth.js?v=pcm-loop-handles-1";
+      import "./synth.js?v=overview-grid-1";
     </script>
   </body>
 </html>

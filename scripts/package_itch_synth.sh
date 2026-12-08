@@ -48,6 +48,7 @@ synth_files.js
 synth_draft_store.js
 synth_recovery.js
 synth_song_controls.js
+synth_channel_overview.js
 synth_psg.js
 synth_psg_audio.js
 synth_psg_controls.js

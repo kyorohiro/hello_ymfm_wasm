@@ -20,7 +20,8 @@ import {createSynthPcmAudio} from './synth_pcm_audio.js?v=channel-view-1';
 import {setupSynthPcmControls} from './synth_pcm_controls.js?v=loop-handles-1';
 import {createSynthPcmSongDisplay} from './synth_song_pcm_voice.js?v=pcm-disjoint-1';
 import {createPsgPreset, isPsgPreset, normalizePsgPreset, serializePsgPreset} from './synth_psg_preset.js?v=psg-envelope-1';
-import {setupSynthSongControls} from './synth_song_controls.js?v=pcm-disjoint-1';
+import {createChannelOverview} from './synth_channel_overview.js?v=grid-1';
+import {setupSynthSongControls} from './synth_song_controls.js?v=pcm-status-2';
 import {createSynthPsgSongVoice,describeSynthPsgSongVoice} from './synth_song_psg_voice.js?v=psg-live-1';
 import {createSynthLiveHighlighter} from './synth_live_highlight.js';
 import {createSynthSongVoice, describeSynthSongVoice} from './synth_song_voice.js?v=vgm-mix-copy-1';
@@ -582,6 +583,7 @@ function showEditorTab(button) {
   for(const tab of editorChipTabs){const selected=tab===button;tab.classList.toggle('is-selected',selected);tab.setAttribute('aria-selected',String(selected));tab.tabIndex=selected?0:-1;}
   for(const panel of editorChipPanels)panel.hidden=panel.id!==button.getAttribute('aria-controls');
   expandedTabs?.showChip(button);
+  if(button.dataset.synthChip==='cdda'||button.dataset.synthChip==='pwm')refreshStereoOverview();
   lastScopeKey = null;
   if (lastScopeState) updateSongScope(lastScopeView, lastScopeState);
 }
@@ -1672,7 +1674,7 @@ function updateSongScope(view, state) {
       }
     }
   }
-  if (kind === 'pwm') pwmHint.hidden = Boolean(available);
+  if (kind === 'pwm') {pwmHint.hidden = Boolean(available);pwmOverviewAvailable=Boolean(available);}
   scopeCanvases[kind].forEach((canvas, lane) => {
     const ctx = canvas.getContext('2d');
     ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -3235,6 +3237,60 @@ function toggleParamHelp(config) {
   paramHelp.hidden = false;
 }
 
+const pcmStatusDetails=document.getElementById('synthPcmStatusDetails');
+const pcmStatusKey='tetorica-fm2612-synth-pcm-status-details';
+try {pcmStatusDetails.checked=localStorage.getItem(pcmStatusKey)!=='off';}catch{}
+pcmStatusDetails.addEventListener('change',()=>{
+  try {localStorage.setItem(pcmStatusKey,pcmStatusDetails.checked?'on':'off');}catch{}
+  songControls?.refreshLocal();
+  pcmStatusDetails.blur();
+});
+const overviewToggles=[...document.querySelectorAll('[data-show-all]')];
+const overviewKey='tetorica-fm2612-synth-show-all';
+let showAllChannels=false;
+try {showAllChannels=localStorage.getItem(overviewKey)==='on';}catch{}
+const overviewRoots=['channelOverview','CddaOverview','PwmOverview'].map(id=>document.getElementById(id));
+const overviewRenderers=overviewRoots.map(createChannelOverview);
+let nextOverview=0,lastOverviewChip='',lastOverviewPlayback='',cddaOverviewState=null,pwmOverviewAvailable=false;
+function refreshOverviewPreference(){
+  for(const input of overviewToggles)input.checked=showAllChannels;
+  for(const root of overviewRoots)root.hidden=!showAllChannels;
+  nextOverview=0;
+}
+refreshOverviewPreference();
+for(const input of overviewToggles)input.addEventListener('change',()=>{
+  showAllChannels=input.checked;
+  try {localStorage.setItem(overviewKey,showAllChannels?'on':'off');}catch{}
+  refreshOverviewPreference();
+  songControls?.refreshLocal();
+  refreshStereoOverview();
+  input.blur();
+});
+function renderVoiceOverview(chip,snapshot,playback){
+  const now=performance.now();
+  if(chip===lastOverviewChip&&playback===lastOverviewPlayback&&playback==='playing'&&now<nextOverview)return;
+  nextOverview=now+125;lastOverviewChip=chip;lastOverviewPlayback=playback;
+  overviewRenderers[0](chip,snapshot);
+}
+function refreshStereoOverview(){
+  if(!showAllChannels||document.hidden)return;
+  const chip=editorChip;
+  if(chip!=='cdda'&&chip!=='pwm')return;
+  const index=chip==='cdda'?1:2;
+  if(!overviewRoots[index].getClientRects().length)return;
+  const now=performance.now();
+  if(lastOverviewChip===chip&&now<nextOverview)return;
+  nextOverview=now+125;lastOverviewChip=chip;
+  const lanes=commonMix.getState().channels.filter(ch=>ch.groupId===chip);
+  const rows=lanes.map((lane,i)=>{
+    const mix=lane.effectiveMuted?'Muted':'On';
+    if(chip==='cdda')return ['Stereo',cddaOverviewState?.state??'empty',cddaOverviewState?.track?.number??'—',mix];
+    let peak=0;
+    if(pwmOverviewAvailable)for(const value of scopeSamples.pwm[i])peak=Math.max(peak,Math.abs(value));
+    return [lane.label,pwmOverviewAvailable?peak.toFixed(3):'—',mix];
+  });
+  overviewRenderers[index](chip,null,rows);
+}
 const activityToggle=document.getElementById('synthActivityToggle');
 const activityPreference='tetorica-fm2612-synth-tab-activity';
 try { activityToggle.checked=localStorage.getItem(activityPreference)!=='off'; } catch {}
@@ -3300,6 +3356,7 @@ activityToggle.addEventListener('change',()=>{
 
 function updateVisuals() {
   updateTabActivity(performance.now());
+  refreshStereoOverview();
   pollCodeDacScope();
   if (lastScopeState && (dacScopePort || lastScopeKey === 'code-dac' || !pwmPanel.hidden && (codeActive || lastScopeKey === 'code-pwm'))) {
     updateSongScope(lastScopeView, lastScopeState);
@@ -4461,6 +4518,8 @@ void synthFiles.ready.then(()=>applySavedAuthors({initial:true})).catch(error=>s
 songControls = setupSynthSongControls({
   useNukedEngine,
   getLocalState:getLocalChannelState,
+  showPcmDetails:()=>pcmStatusDetails.checked,
+  showAll:()=>showAllChannels,onOverview:renderVoiceOverview,
   mix:commonMix,
   project:synthProject,
   getAudio:async()=>{
@@ -4529,7 +4588,7 @@ cddaHost=setupSynthCdda({
   openOutput:()=>{if(!codeActive)codeOutput.open();},
   addFiles:()=>document.getElementById('cddaProjectInput').click(),
 });
-cddaHost.source.subscribe(state=>{cddaPlaying=state.state==='playing';});
+cddaHost.source.subscribe(state=>{cddaPlaying=state.state==='playing';cddaOverviewState=state;});
 const cddaProjectInput=document.getElementById('cddaProjectInput');
 cddaProjectInput.addEventListener('change',()=>{
   const files=Array.from(cddaProjectInput.files??[]);cddaProjectInput.value='';

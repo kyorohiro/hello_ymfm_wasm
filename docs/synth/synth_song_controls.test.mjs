@@ -32,7 +32,7 @@ function snapshots(frame,attenuation=6,volume=64) {
   pcm.write(8,0);
   return {liveState:fm.snapshot(frame),psgLiveState:psg.snapshot(frame),pcmLiveState:pcm.snapshot(frame)};
 }
-function fixture(copyResult=true,{empty=false,mix,local=null,target='0'}={}) {
+function fixture(copyResult=true,{empty=false,mix,local=null,target='0',showPcmDetails,showAll=()=>false,onOverview=()=>{}}={}) {
   const old=Object.getOwnPropertyDescriptor(globalThis,'document'),elements=new Map();
   const byId=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id);};
   const visibility=new Set(),timers=new Map();let timerId=0;
@@ -44,7 +44,7 @@ function fixture(copyResult=true,{empty=false,mix,local=null,target='0'}={}) {
   const views=[],targets=[],copies=[],messages=[],mixUpdates=[],mixCloses=[],transport=[];
   const project={selectedPath:empty?null:'/vgm/tune.vgm',listEntries:()=>empty?[]:[{path:'/vgm/tune.vgm',type:'file',revision:1}],
     fs:{getRevision:()=>1,get:()=>({type:'binary',data:new Uint8Array()})},onDidChange:()=>()=>{}};
-  const controls=setupSynthSongControls({project,getAudio:()=>{},getVolume:()=>1,mix,getLocalState:()=>local,
+  const controls=setupSynthSongControls({project,getAudio:()=>{},getVolume:()=>1,mix,showPcmDetails,showAll,onOverview,getLocalState:()=>local,
     scheduleLocal:(callback,delay)=>{const id=++timerId;timers.set(id,{callback,delay});return id;},unscheduleLocal:id=>timers.delete(id),
     onLiveView:view=>views.push(view),onTargetState:target=>targets.push(target),
     onCopyToSynth:async(preset,name,metadata)=>{copies.push({preset,name,metadata});return typeof copyResult==='function'?copyResult(preset,name,metadata):copyResult;},onStatus:message=>messages.push(message),
@@ -109,7 +109,10 @@ test('playing chip selection keeps reference targets and remembers each chip cha
     h.controls.selectChip('ym2612');assert.equal(h.targets.at(-1).target,4);
     h.controls.selectChip('pcm');assert.equal(h.targets.at(-1).target,'pcm:0');assert.equal(h.views.at(-1).chip,'pcm');
     assert.deepEqual(h.channel.options.map(item=>item.textContent),['Auto','CH1','CH2','CH3','CH4','CH5','CH6','CH7','CH8']);
-    h.controls.selectTarget('pcm:7');assert.match(h.byId('synthSongLiveStatus').textContent,/PCM CH8.*Step 2055.*Volume 71.*Pan L15 \/ R14.*Start \$0000.*Loop \$0000/);
+    h.controls.selectTarget('pcm:7');
+    const status=h.byId('synthSongLiveStatus').textContent;
+    assert.match(status,/Live PCM CH8/);
+    assert.match(status,/Step 2055 · Rate [\d.]+ Hz · Volume 71 · Pan L15 \/ R14 · Start \$0000 · Loop \$0000/);
     assert(!h.byId('synthSongLiveStatus').textContent.includes('Gate'),'PCM speed is not invented as a musical note');
     h.controls.selectChip('psg');assert.equal(h.targets.at(-1).target,'psg:3');
     h.controls.selectChip('pcm');assert.equal(h.targets.at(-1).target,'pcm:7');
@@ -216,7 +219,7 @@ test('PCM missing/unsupported snapshots retain the selected target and explain w
     const channels=source.pcmLiveState.channels.map(item=>item.channel===6?{...voice,step:0}:item);
     h.emit({playback:'paused',pcmLiveState:{...source.pcmLiveState,channels}});
     assert.equal(h.views.at(-1).channel,6);assert(h.byId('synthSongCopyButton').disabled);
-    assert.match(h.byId('synthSongLiveStatus').textContent,/Step 0/);assert.match(h.byId('synthSongCopyButton').title,/step|speed|rate/i);
+    assert.match(h.byId('synthSongLiveStatus').textContent,/step|speed|rate/i);assert.match(h.byId('synthSongCopyButton').title,/step|speed|rate/i);
     assert.equal(h.targets.at(-1).target,'pcm:6');
   } finally {h.cleanup();}
 });
@@ -512,4 +515,44 @@ test('an older VGM copy completion cannot choose Auto after a newer transport, s
       assert.equal(h.channel.value,change==='target'?'2':'1');assert.equal(h.byId('synthSongPlayer').dataset.state,'paused');
     }finally{h.cleanup();}
   }
+});
+
+test('Show all follows Auto without changing the target and stops polling when disabled',()=>{
+  const data=snapshots(42);
+  const local={source:'code',snapshots:{ym2612:data.liveState,psg:data.psgLiveState,pcm:data.pcmLiveState}};
+  const views=[];
+  let enabled=false;
+  const h=fixture(true,{local,target:'synth',showAll:()=>enabled,onOverview:(chip,snapshot)=>views.push([chip,snapshot])});
+  try {
+    assert.equal(views.length,0);
+    enabled=true;
+    h.controls.refreshLocal();
+    for(const [chip,count] of [['ym2612',6],['psg',4],['pcm',8]]){
+      h.controls.selectChip(chip);
+      h.controls.selectTarget('synth');
+      assert.equal(h.channel.value,'synth');
+      assert.equal(views.at(-1)[0],chip);
+      assert.equal(views.at(-1)[1].channels.length,count);
+      assert.equal([...h.timers.values()][0].delay,125);
+    }
+    enabled=false;
+    h.controls.refreshLocal();
+    assert.equal(h.timers.size,0);
+  }finally{h.cleanup();}
+});
+
+test('PCM status details can be switched off while retaining the target and audition hint',()=>{
+  let enabled=true;
+  const h=fixture(true,{showPcmDetails:()=>enabled});
+  try{
+    h.emit({playback:'playing',pcmManualReady:true,...snapshots(10)});
+    h.controls.selectTarget('pcm:0');
+    for(const show of [false,true]){
+      enabled=show;h.controls.refreshLocal();
+      const status=h.byId('synthSongLiveStatus').textContent;
+      assert.match(status,/Live PCM CH1/);
+      assert.equal(status.includes('Step 2048'),show);
+      assert.doesNotMatch(status,/temporary edits|later VGM writes/);
+    }
+  }finally{h.cleanup();}
 });
