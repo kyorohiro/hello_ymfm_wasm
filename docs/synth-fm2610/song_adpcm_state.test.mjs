@@ -38,12 +38,15 @@ test('ADPCM-A shadow decodes the six addresses, level, pan and key/flag masks', 
   assert.equal(result.adpcmA.rom.size, 0x200000);
   assert.deepEqual(result.adpcmA.voices[0], {
     channel: 0, start: 0x123400, end: 0x323800, playbackEnd: 0x123800, rangeValid: true,
-    available: true, programmed: true, keyed: true, lastTrigger: 1, lastTriggerFrame: 0, lastTriggerTime: 0,
+    available: true, programmed: true, lastCommand: 'Start', keyed: true, lastTrigger: 1, lastTriggerFrame: 0, lastTriggerTime: 0,
     eosFlagEnabled: false, volume: 21, left: true, right: false,
   });
   assert.deepEqual(result.adpcmA.voices.map(voice => voice.keyed), [true, false, false, false, false, true]);
   assert.deepEqual(result.adpcmA.voices.map(voice => voice.programmed), [true, true, false, false, false, true]);
   assert.equal(result.adpcmA.voices[1].lastTrigger, 1, 'Key-off preserves the last trigger order');
+  assert.deepEqual(result.adpcmA.voices.map(v => v.lastCommand), ['Start','Stop','—','—','—','Start']);
+  state.write(1, 0, 0x84);
+  assert.equal(state.snapshot().adpcmA.voices[2].lastCommand, 'Stop');
   state.write(1, 0, 1);
   assert.equal(state.snapshot().adpcmA.voices[0].lastTrigger, 2, 'Repeated KEY ON increments the order');
   assert.equal(state.snapshot().adpcmA.voices[5].lastTrigger, 1);

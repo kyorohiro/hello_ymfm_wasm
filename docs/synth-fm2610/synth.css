@@ -366,3 +366,6 @@ input[type="range"], input[type="checkbox"] { accent-color: var(--accent); }
 .ssg-overview { margin:.4rem 0; font-size:.8rem; }
 .ssg-overview table { width:auto; margin:.3rem 0; border-collapse:collapse; font-variant-numeric:tabular-nums; }
 .ssg-overview th, .ssg-overview td { padding:.08rem .4rem; text-align:right; }
+
+.adpcm-a-mini { margin-top: .35rem; font-size: .8rem; font-variant-numeric: tabular-nums; }
+.adpcm-a-mini canvas { display: block; width: 100%; height: 3.5rem; margin-top: .2rem; }

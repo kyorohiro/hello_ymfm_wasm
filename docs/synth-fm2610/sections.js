@@ -423,6 +423,7 @@ export function setupFm2610Sections({
   let aBuiltIn;
   const aRequests = new Uint32Array(DRUMS.length);
   const aPlayed = new Set();
+  const aCommands = Array(DRUMS.length).fill('—');
   const aKeyboardOwners = Array(DRUMS.length).fill(null);
   const aPads = DRUMS.map(() =>
     ({sample: null, range: null, voice: A_DEFAULT_VOICE, missingRom: false, pending: null, render: null}));
@@ -504,6 +505,8 @@ export function setupFm2610Sections({
       adpcmA.setVoice(channel, aPads[channel].voice);
       adpcmA.keyOn(channel);
       aPlayed.add(channel);
+      aCommands[channel] = 'Start';
+      updateAOverview();
     } catch (error) {
       if (request === aRequests[channel] && error?.name !== 'AbortError') throw error;
     }
@@ -515,7 +518,11 @@ export function setupFm2610Sections({
       aRequests[channel]++;
     }
     const played = channels.filter(channel => aPlayed.delete(channel));
-    if (played.length) aState.chip.keyOff(played);
+    if (played.length) {
+      aState.chip.keyOff(played);
+      for (const channel of played) aCommands[channel] = 'Stop';
+      updateAOverview();
+    }
   }
 
   const drumPads = element('div', '', 'fm2610-section-grid');
@@ -614,7 +621,46 @@ export function setupFm2610Sections({
   aSource.id = 'adpcmASource';
   const aEditor = element('div');
   aEditor.append(drumPads, aToolbar);
-  adpcmAPanel.append(aHeader, aSource, aEditor, adpcmReadouts.aPanel);
+  const aOverviewToggle = toggle('Show all ADPCM-A voices', false, updateAOverview);
+  const aOverviews = aPads.map((_, channel) => {
+    const box = element('div', '', 'adpcm-a-mini');
+    const caption = element('div');
+    const canvas = element('canvas');
+    Object.assign(canvas, {width: 320, height: 56});
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', 'A' + (channel + 1) + ' sample waveform');
+    box.append(caption, canvas);
+    box.hidden = true;
+    return {box, caption, wave: createSongWaveView(canvas, getFm2610AdpcmAWaveform, report),
+      local: drumPads.children[channel], live: adpcmReadouts.aPanel.querySelector('[data-adpcm-voice="' + (channel + 1) + '"]')};
+  });
+  function updateAOverview() {
+    const enabled = visibleSource === 'adpcm-a' && aOverviewToggle.firstChild.checked;
+    const observed = isFollowingAdpcm('adpcm-a') && songSnapshot.adpcm.adpcmA;
+    aOverviews.forEach(({box, caption, wave, local, live}, channel) => {
+      if (!enabled) {
+        if (!box.hidden) wave.cancel();
+        box.hidden = true;
+        return;
+      }
+      const parent = observed ? live : local;
+      if (box.parentElement !== parent) parent.append(box);
+      box.hidden = false;
+      const voice = observed ? observed.voices[channel] : aPads[channel].voice;
+      const window = observed ? null : padWindow(channel);
+      const start = window?.start ?? voice.start, end = window?.end ?? voice.playbackEnd;
+      const command = observed ? voice.lastCommand : aCommands[channel];
+      const pan = [voice.left && 'L', voice.right && 'R'].filter(Boolean).join('+') || 'Off';
+      const text = observed ? command : command + ' · Level ' + voice.volume + ' · ' + pan +
+        ' · $' + start.toString(16).toUpperCase() + '–$' + end.toString(16).toUpperCase();
+      if (caption.textContent !== text) caption.textContent = text;
+      const available = observed ? voice.available : window.span && !aPads[channel].missingRom;
+      const rom = observed ? observed.rom : window.rom;
+      void wave.show(available ? rom : null, start, end, observed ?
+        () => reference.reader.readAdpcmABytes(songSnapshot, channel) : window.read);
+    });
+  }
+  adpcmAPanel.append(aHeader, aSource, aOverviewToggle, aEditor, adpcmReadouts.aPanel);
 
   const aWaveform = element('canvas');
   Object.assign(aWaveform, {id: 'adpcmAWaveform', width: 900, height: 144});
@@ -706,6 +752,7 @@ export function setupFm2610Sections({
   function editVoiceA(changes) {
     const pad = aPads[aPreviewVoice];
     pad.voice = {...pad.voice, ...changes};
+    updateAOverview();
     if (aPlayed.has(aPreviewVoice)) aState.chip.setVoice(aPreviewVoice, pad.voice);
     onInstrumentEdited('adpcm-a');
   }
@@ -726,6 +773,7 @@ export function setupFm2610Sections({
   }
 
   function updateWorkingAdpcmA() {
+    updateAOverview();
     const {voice, sample} = aPads[aPreviewVoice];
     const window = padWindow(aPreviewVoice);
     const {span, start, end, rom, read} = window;
@@ -785,6 +833,7 @@ export function setupFm2610Sections({
         pad.sample = {name: aKitSource + ' A' + (channel + 1), bank};
         pad.range = {start, end: playbackEnd};
       }
+      aCommands[channel] = state.voices[channel].lastCommand;
       pad.voice = {volume, left, right};
       pad.render();
     }
@@ -826,6 +875,7 @@ export function setupFm2610Sections({
     cancelAdpcmARangeDrag();
     aState?.customLoads.fill(null);
     aKitSource = '';
+    aCommands.fill('—');
     aLevel = level;
     aLevelControl.setValue(level);
     aPads.forEach((pad, channel) => {
@@ -1283,6 +1333,7 @@ export function setupFm2610Sections({
       cancelAdpcmARangeDrag();
       aWave.cancel();
     }
+    updateAOverview();
     aWasVisible = visible;
   }
 

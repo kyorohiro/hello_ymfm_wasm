@@ -130,7 +130,7 @@ function createAdpcmState({clock = 8000000, outputSampleRate = 44100}, sharedBan
   let banks = sharedBanks ?? [createRomBank(), createRomBank()];
   const lastTrigger = new Uint32Array(A_VOICES);
   const triggerFrames = Array(A_VOICES).fill(null);
-  let aKeyed = 0, aProgrammed = 0, aLevelWritten = false;
+  let aCommands = 0, aKeyed = 0, aProgrammed = 0, aLevelWritten = false;
   let triggerOrder = 0, eosMask = 0, revision = 0, cached = null;
 
   function invalidate() {
@@ -148,7 +148,7 @@ function createAdpcmState({clock = 8000000, outputSampleRate = 44100}, sharedBan
     // The OPNB core resets all six A voices to maximum level and stereo.
     a.fill(0xdf, 0x08, 0x0e);
     b.fill(0);
-    aKeyed = 0;
+    aCommands = aKeyed = 0;
     aProgrammed = 0;
     aLevelWritten = false;
     triggerOrder = 0;
@@ -188,7 +188,8 @@ function createAdpcmState({clock = 8000000, outputSampleRate = 44100}, sharedBan
           }
         }
       }
-      if (triggered || next !== aKeyed) {
+      if (triggered || next !== aKeyed || (aCommands & mask) !== mask) {
+        aCommands |= mask;
         aKeyed = next;
         invalidate();
       }
@@ -229,6 +230,7 @@ function createAdpcmState({clock = 8000000, outputSampleRate = 44100}, sharedBan
         channel, ...window,
         available: banks[0].covers(start, window.playbackEnd),
         programmed: Boolean(aProgrammed & mask),
+        lastCommand: aCommands & mask ? (aKeyed & mask ? 'Start' : 'Stop') : '—',
         keyed: Boolean(aKeyed & mask), lastTrigger: lastTrigger[channel], eosFlagEnabled: !(eosMask & mask),
         lastTriggerFrame, lastTriggerTime: lastTriggerFrame === null ? null : lastTriggerFrame / outputSampleRate,
         volume: pan & 31, left: Boolean(pan & 128), right: Boolean(pan & 64),
@@ -295,7 +297,7 @@ function createAdpcmState({clock = 8000000, outputSampleRate = 44100}, sharedBan
 
   function saveState() {
     return {a: a.slice(), b: b.slice(), lastTrigger: lastTrigger.slice(), triggerFrames: [...triggerFrames],
-      aKeyed, aProgrammed, aLevelWritten, triggerOrder, eosMask, revision, banks: banks.map(bank => bank.saveState())};
+      aCommands, aKeyed, aProgrammed, aLevelWritten, triggerOrder, eosMask, revision, banks: banks.map(bank => bank.saveState())};
   }
 
   function loadState(state) {
@@ -303,7 +305,7 @@ function createAdpcmState({clock = 8000000, outputSampleRate = 44100}, sharedBan
     b.set(state.b);
     lastTrigger.set(state.lastTrigger);
     state.triggerFrames.forEach((frame, index) => { triggerFrames[index] = frame; });
-    ({aKeyed, aProgrammed, aLevelWritten, triggerOrder, eosMask, revision} = state);
+    ({aCommands, aKeyed, aProgrammed, aLevelWritten, triggerOrder, eosMask, revision} = state);
     banks = state.banks.map(createRomBank);
     cached = null;
   }
