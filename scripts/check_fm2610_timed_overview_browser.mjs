@@ -78,6 +78,10 @@ try {
   await checkNeoGeoOverview(page);
   await page.reload();
   await checkSsgOverview(page);
+  for (const variant of ['ym2610','ym2610b']) {
+    await page.reload();
+    await checkPausedModulation(page,variant);
+  }
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();
@@ -189,4 +193,48 @@ await fm.schedule(phrase, {name:"ssg-voices", repeatSeconds:3});`);
   await page.waitForTimeout(700);
   assert.equal(await page.locator('#ssgChannels .channel-active').count(), 0);
   console.log('YM2610B scheduled SSG: CH1–3 tone periods, volumes and activity follow worklet writes and clear on Stop.');
+}
+
+async function checkPausedModulation(page,variant) {
+  // Use CH5 in the four-voice layout and CH1 in the six-voice layout.
+  const physical = variant === 'ym2610' ? 4 : 0;
+  const port = Math.floor(physical / 3), register = 0xb4 + physical % 3;
+  const commands = [0x58,0x22,3,0x58+port,register,0x91,0x58,0x28,0xf0 + port*4 + physical%3,
+    ...Array(12).fill([0x61,0x44,0xac]).flat(),0x66];
+  const bytes = Buffer.alloc(256 + commands.length);
+  bytes.write('Vgm '); bytes.writeUInt32LE(bytes.length-4,4); bytes.writeUInt32LE(0x171,8);
+  bytes.writeUInt32LE(256-0x34,0x34); bytes.writeUInt32LE(12*44100,0x18);
+  bytes.writeUInt32LE(8000000 + (variant === 'ym2610b' ? 0x80000000 : 0),0x4c);
+  bytes.set(commands,256);
+  await page.locator('[data-variant="'+variant+'"]').click();
+  await page.locator('#vgmInput').setInputFiles({name:variant+'-mod.vgm',mimeType:'application/octet-stream',buffer:bytes});
+  await page.locator('#songPlay').click();
+  await page.waitForFunction(() => Number(document.querySelector('#songSeek').value) > 0.1);
+  await page.locator('#songPause').click();
+  await page.waitForFunction(() => document.querySelector('#songPlay').textContent === 'Resume');
+  await page.locator('#fmChannels [data-channel="'+physical+'"]').click();
+  const position = await page.locator('#songSeek').inputValue();
+  await page.keyboard.down('a');
+  await page.evaluate(() => {
+    window.modWrites = [];
+    const send = MessagePort.prototype.postMessage;
+    MessagePort.prototype.postMessage = function(message,...args) {
+      for (const item of Array.isArray(message) ? message : [message]) {
+        if (item?.type === 'write') modWrites.push([item.port,item.register,item.value]);
+      }
+      return send.call(this,message,...args);
+    };
+  });
+  await page.locator('#monitorModulationWheel').fill('64');
+  assert.equal(await page.locator('#modulationWheel').inputValue(),'64');
+  assert.deepEqual(await page.evaluate(() => modWrites),[[0,0x22,11],[port,register,0x95]]);
+  assert.equal(await page.locator('#songSeek').inputValue(),position);
+  await page.keyboard.up('a');
+  await page.locator('#songPlay').click();
+  await page.waitForFunction(p => Number(document.querySelector('#songSeek').value) > Number(p),position);
+  assert.equal(await page.locator('#modulationWheel').inputValue(),'0');
+  assert(await page.evaluate(([port,register]) => modWrites.some(([p,r,v]) => p===port && r===register && v===0x91),[port,register]));
+  assert(await page.evaluate(() => modWrites.some(([p,r,v]) => p===0 && r===0x22 && v===3)));
+  await page.locator('#songStop').click();
+  console.log(variant+' paused modulation changes only CH'+(physical+1)+' PMS and shared LFO; Resume restores both.');
 }

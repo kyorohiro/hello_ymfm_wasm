@@ -90,7 +90,7 @@ const textEntry = 'input:not([type="range"], [type="checkbox"], [type="radio"]),
 let variant = 'ym2610b', switching = false, chip = null, source = 'fm';
 let keyboardSource = 'fm';
 let fmSelection = null, ssgChannel = null, octave = 0, keys = new Map();
-let pitchBendSemitones = 0, modulationWheelValue = 0;
+let pitchBendSemitones = 0, modulationWheelValue = 0, pausedModulation = 0;
 let scopeMode = 'envelope', scopeFrame = null;
 let songState = {playback: 'stopped'}, fmView = null, fmPlayback = null, fmEditorReference = null;
 let channelProfile = '', activitySnapshot = null;
@@ -163,13 +163,31 @@ function writeFmPan(fm, channel, preset, wheelValue) {
   fm.setPan(channel, preset.pan.left, preset.pan.right, preset.ams, fmModulation(preset.pms, wheelValue).pms);
 }
 
+function currentModulation() {
+  return songState.playback === 'paused' ? pausedModulation : modulationWheelValue;
+}
+
+function channelModulation(channel, value) {
+  return songState.playback === 'paused' && physicalSlots[variant][channel] !== fmSelection ? 0 : value;
+}
+
+function clearPausedModulation() {
+  if (!pausedModulation) return;
+  pausedModulation = 0;
+  if (chip) {
+    writeFmLfo(chip.fm, 0);
+    const channel = physicalSlots[variant].indexOf(fmSelection);
+    if (channel >= 0) writeFmPan(chip.fm, channel, presetFor(channel), 0);
+  }
+}
+
 function applyFmModulation(fm, wheelValue) {
   writeFmLfo(fm, wheelValue);
   physicalSlots[variant].forEach((_, channel) => writeFmPan(fm, channel, presetFor(channel), wheelValue));
 }
 
-function applyFmChannel(fm, channel, preset, wheelValue = modulationWheelValue) {
-  fm.setPreset(channel, {...preset, pms: fmModulation(preset.pms, wheelValue).pms});
+function applyFmChannel(fm, channel, preset, wheelValue = currentModulation()) {
+  fm.setPreset(channel, {...preset, pms: fmModulation(preset.pms, channelModulation(channel, wheelValue)).pms});
   if (physicalSlots[variant][channel] === CH3) applyFmChannel3(fm, channel, preset);
 }
 
@@ -233,7 +251,7 @@ function applyFmChannel3(fm, channel, preset) {
   }
 }
 
-function applyFmSettings(fm, wheelValue = modulationWheelValue) {
+function applyFmSettings(fm, wheelValue = currentModulation()) {
   physicalSlots[variant].forEach((_, channel) => applyFmChannel(fm, channel, presetFor(channel), wheelValue));
   writeFmLfo(fm, wheelValue);
 }
@@ -245,7 +263,7 @@ async function sound({forCode = false} = {}) {
   if (switching || selected !== variant) throw new DOMException('Chip changed.', 'AbortError');
   if (next !== chip) {
     fmPitchAnchors.clear();
-    applyFmSettings(next.fm, forCode || getFmPlayback() ? 0 : modulationWheelValue);
+    applyFmSettings(next.fm, forCode || getFmPlayback() ? 0 : currentModulation());
     visualizer.connect(next.context, [next.analyser]);
     chip = next;
     announce('Audio ready.');
@@ -339,6 +357,7 @@ const songs = setupFm2610SongControls({
       releaseKeyboard();
       sections.stopAdpcmB();
     }
+    if (songState.playback === 'paused' && state.playback !== 'paused') clearPausedModulation();
     songState = state;
     refreshPerformanceView();
     sections.drumActivity.observe(state.playback,state.position,state.snapshot?.adpcm?.adpcmA?.voices);
@@ -675,11 +694,12 @@ function applyFmPreset(preset) {
   fmEditorReference = null;
   if (patch.specialFrequencies) {
     releaseFmKeyboard();
+    if (fmSelection !== CH3) clearPausedModulation();
     fmSelection = CH3;
   }
   if (patchLfo) {
     Object.assign(lfo, patchLfo);
-    if (chip) writeFmLfo(chip.fm, modulationWheelValue);
+    if (chip) writeFmLfo(chip.fm, currentModulation());
   }
   editPreset(target => {
     delete target.specialFrequencies;
@@ -695,10 +715,10 @@ function applyFmPreset(preset) {
 function editCommon(key, value) {
   if (key === 'left' || key === 'right') {
     editPreset(preset => { preset.pan[key] = value; }, (fm, channel, preset) =>
-      writeFmPan(fm, channel, preset, fmPlayback ? 0 : modulationWheelValue));
+      writeFmPan(fm, channel, preset, fmPlayback ? 0 : channelModulation(channel, currentModulation())));
   } else if (key === 'ams' || key === 'pms') {
     editPreset(preset => { preset[key] = value; }, (fm, channel, preset) =>
-      writeFmPan(fm, channel, preset, fmPlayback ? 0 : modulationWheelValue));
+      writeFmPan(fm, channel, preset, fmPlayback ? 0 : channelModulation(channel, currentModulation())));
   } else {
     editPreset(preset => { preset[key] = value; }, (fm, channel, preset) => fm.setAlgo(channel, preset.algorithm, preset.feedback));
   }
@@ -732,7 +752,7 @@ function buildFmControls() {
           return;
         }
         lfo[key] = value;
-        if (chip) writeFmLfo(chip.fm, modulationWheelValue);
+        if (chip) writeFmLfo(chip.fm, currentModulation());
         files.markInstrumentEdited('fm');
       } });
     lfoControls.set(key, control);
@@ -781,7 +801,10 @@ function renderFmChannels() {
     root.replaceChildren(...['AUTO', ...slots.map(slot => 'CH' + (slot + 1))].map((label, index) =>
       makeButton(label, () => {
         const next = slots[index - 1] ?? null;
-        if (!fmPlayback && fmSelection !== next) files.detachInstrument('fm');
+        if (!fmPlayback && fmSelection !== next) {
+          clearPausedModulation();
+          files.detachInstrument('fm');
+        }
         fmSelection = next;
         refreshFmView(true);
       })));
@@ -821,7 +844,11 @@ function renderKeys() {
   updateChannelActivity();
   updateFmOverview();
   keyboardWheels.hidden = source !== 'fm';
-  for (const wheel of [...pitchWheels,...modWheels]) wheel.disabled = Boolean(fmPlayback);
+  for (const wheel of pitchWheels) wheel.disabled = Boolean(fmPlayback);
+  const paused = songState.playback === 'paused';
+  for (const wheel of modWheels) wheel.disabled = Boolean(fmPlayback) || (paused && fmSelection === null);
+  const value = fmPlayback ? 0 : currentModulation();
+  if (Number(modWheels[0].value) !== value) displayWheel(modWheels,value,Math.round(value * 100 / 127) + '%');
   const voices = Object.values(voicePools).flatMap(pool => pool.voices());
   const down = new Set(voices.map(voice => voice.entry.key));
   for (const button of keyboard.querySelectorAll('.key')) button.setAttribute('aria-pressed', String(down.has(button.dataset.key)));
@@ -1021,6 +1048,16 @@ function setModWheel(value) {
   if (modWheels[0].disabled) return;
   const readout = Math.round(value * 100 / 127) + '%';
   displayWheel(modWheels,value,readout);
+  if (songState.playback === 'paused') {
+    const channel = physicalSlots[variant].indexOf(fmSelection);
+    if (channel < 0 || value === pausedModulation) return;
+    pausedModulation = value;
+    if (chip) {
+      writeFmLfo(chip.fm, value);
+      writeFmPan(chip.fm, channel, presetFor(channel), value);
+    }
+    return;
+  }
   if (value === modulationWheelValue) return;
   modulationWheelValue = value;
   if (chip) applyFmModulation(chip.fm, value);
@@ -1289,6 +1326,7 @@ const workspaceView = setupFm2610Workspace({
     const drums = section === 'adpcm-a';
     const useKeyboardSource = section === 'mixer' || section === 'setting' || (drums && expanded && inputTab?.id === 'codeTab');
     const leavingDrums = source === 'adpcm-a' && (!drums || useKeyboardSource);
+    if (section !== 'fm') clearPausedModulation();
     source = useKeyboardSource ? keyboardSource : section;
     if (source !== 'fm' || inputTab?.id !== 'keyboardTab') setPitchBend(0);
     if (leavingDrums) releaseAdpcmAKeyboard();
