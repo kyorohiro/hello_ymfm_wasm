@@ -68,6 +68,7 @@ class YM2608Processor extends AudioWorkletProcessor {
       dispatch:(data,port,frame,metadata)=>handle(data,m=>port.postMessage(m),metadata),nowFrame:()=>currentFrame,sampleRate});
     const receiveChipPort = createChipPortReceiver((data, reply) => handle(data, reply), undefined, {performanceQueue: this.performanceQueue,receiveControl:(data,reply)=>{if(data?.method==='ym2608Timed')return this.timed.receive(data,{postMessage:reply});if(data?.method==='ym2608Retained'){handle(data,reply);return true;}return false;}});
     const handle = (data, reply = message => this.port.postMessage(message), performance, frame = currentFrame) => {
+      if (data.type === 'observe-code-rhythm') { this.rhythmObserver = data.id; return; }
       if (this.fmSsgMonitor?.receive(data)) return;
       if(data.method==='ym2608Timed'){this.timed.receive(data,{postMessage:reply});return;}
       if(data.method==='applyTimedOperation'){this.timed.apply(data.operation,{postMessage:reply},frame,performance);return;}
@@ -209,6 +210,9 @@ class YM2608Processor extends AudioWorkletProcessor {
   }
 
   observeRhythmGate(value) {
+    if (this.rhythmObserver && !(value & 0x80) && (value & 63)) {
+      this.port.postMessage({type:'code-rhythm-hit', id:this.rhythmObserver, mask:value & 63});
+    }
     for(let ch=0;ch<6;ch++)if(value&(1<<ch)){
       if(value&0x80){this.rhythmActiveMask&=~(1<<ch);this.sectionOwners.rhythm[ch]=null;}
       else {this.rhythmActiveMask|=1<<ch;this.sectionOwners.rhythm[ch]=this.sectionWriteOwner??manual;}

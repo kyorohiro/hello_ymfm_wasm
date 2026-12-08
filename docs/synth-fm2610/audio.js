@@ -13,7 +13,7 @@ const wasmUrl = new URL('../generated/ym2610b_wasm.wasm?v=ym2610-source-mix-1', 
 
 // Monitor the commands accepted by the shared Worklet transport. Observing at
 // the transport includes raw writes and the high/low frequency write batches.
-export function observeFm2610Writes(transport, variant, clock, context, rawFm) {
+export function observeFm2610Writes(transport, variant, clock, context, rawFm, onCodeDrumHit = () => {}) {
   const slots = variant === 'ym2610' ? [1, 2, 4, 5] : [0, 1, 2, 3, 4, 5];
   const shadow = createYm2612RegisterState(clock);
   const romShadow = createFm2610SongAdpcmState({clock, outputSampleRate: context.sampleRate});
@@ -56,6 +56,7 @@ export function observeFm2610Writes(transport, variant, clock, context, rawFm) {
       if (recording && codeScope) {
         const frame = triggerA ? Math.round((context.currentTime - recording.startTime) * context.sampleRate) : 0;
         recording.adpcm.write(port, register, value, frame);
+        if (triggerA && !(value & 0x80)) onCodeDrumHit(value & 63);
         if (port === 1 || register === 0x1c) recording.sources.a = true;
         if (port === 0) recording.sources.b = true;
       }
@@ -215,7 +216,7 @@ export function observeFm2610Writes(transport, variant, clock, context, rawFm) {
   };
 }
 
-export function createFm2610Audio() {
+export function createFm2610Audio({onCodeDrumHit} = {}) {
   let session = null;
   let closing = null;
   let closeRevision = 0;
@@ -278,7 +279,7 @@ export function createFm2610Audio() {
       const port = synth.node.port;
       const instanceId = globalThis.crypto.randomUUID();
       current.timed = attachYm2612TimedClient(synth.fm, {variant, instanceId}, port, ym2610Timing);
-      const observation = observeFm2610Writes(rawFm.transport, variant, rawFm.clock, context, rawFm);
+      const observation = observeFm2610Writes(rawFm.transport, variant, rawFm.clock, context, rawFm, onCodeDrumHit);
       let sequence = 0, activeObserver = null;
       const acceptTimed = ({data}) => {
         if (data?.type === 'opnb-timed-writes' && data.observerId === activeObserver) {

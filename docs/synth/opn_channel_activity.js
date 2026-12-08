@@ -55,5 +55,9 @@ export function createDrumActivity({enabled, buttons, color, counter}) {
     if (playback !== 'seeking' && playback !== 'loading') baselineAfterSeek = false;
   }
 
-  return {hit, observe, clear};
+  function hitMask(mask) {
+    for (let channel = 0; channel < 6; channel++) if (mask & (1 << channel)) hit(channel);
+  }
+
+  return {hit, hitMask, observe, clear};
 }

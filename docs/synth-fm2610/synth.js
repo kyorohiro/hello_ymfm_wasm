@@ -38,7 +38,7 @@ const pitchWheel = byId('pitchBendWheel'), modWheel = byId('modulationWheel');
 const scope = byId('scope');
 const envelopeRoot = byId('fmEnvelope');
 const workspace = byId('workspace');
-const audio = createFm2610Audio();
+const audio = createFm2610Audio({onCodeDrumHit:mask => sections.drumActivity.hitMask(mask)});
 const visualizer = createSynthOutputVisualizer({
   background: '#18150f', grid: '#4b3b26', labels: '#bfaf91', trace: '#ffcc78',
   waveformMinRange: 1 / 64, spectrumFloor: -110,
@@ -311,7 +311,10 @@ const code = setupFm2610Code({
     releaseKeyboard();
     sections.stop();
   },
-  onState: () => queueMicrotask(refreshPerformanceView),
+  onState: state => {
+    if (state.stopping) sections.drumActivity.clear();
+    queueMicrotask(refreshPerformanceView);
+  },
   prepareSource: (...args) => files.prepareSource(...args),
   readFile: (...args) => files.readFile(...args),
   getEntryPath: () => files.getEntryPath(),

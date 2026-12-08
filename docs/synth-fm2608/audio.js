@@ -104,7 +104,7 @@ export function installMonitorMutes(chip,{onWrite = () => {},onAfterWrite = () =
 }
 
 /** One OPNA feeds the Code FX insertion point, Stop fade and final Master. */
-export async function createFm2608Audio({volume = .7,onError = () => {},
+export async function createFm2608Audio({volume = .7,onError = () => {},onCodeDrumHit = () => {},
   createAdpcmRelease = createFm2608AudioOwnedRelease,
   createRuntime = options => new YM2608RuntimeSynth(options),
   createContext = () => new (globalThis.AudioContext ?? globalThis.webkitAudioContext)({latencyHint:'interactive'})} = {}) {
@@ -382,6 +382,15 @@ export async function createFm2608Audio({volume = .7,onError = () => {},
     const physicalWrite = chip.transport.write.bind(chip.transport);
     const physicalBatch = chip.transport.writeBatch?.bind(chip.transport);
     const monitorPort = chip._timedOperations && runtime.node?.port;
+    let rhythmSession = 0, rhythmObserver = 0;
+    monitorPort?.addEventListener?.('message', ({data}) => {
+      if (!disposed && rhythmObserver && data?.type === 'code-rhythm-hit' && data.id === rhythmObserver) onCodeDrumHit(data.mask);
+    });
+    function observeCodeRhythm(enabled) {
+      if (Boolean(rhythmObserver) === enabled) return;
+      rhythmObserver = enabled ? ++rhythmSession : 0;
+      monitorPort?.postMessage({type:'observe-code-rhythm',id:rhythmObserver});
+    }
     if (monitorPort?.postMessage) chip._releaseTimedNotes = () => monitorPort.postMessage({type:'release-timed-notes'});
     const fmSsgBackend = monitorPort?.postMessage ? {
       setMute:(section,channel,value) => monitorPort.postMessage({type:'synth-fm-ssg-monitor',action:'mute',section,channel,value}),
@@ -422,7 +431,7 @@ export async function createFm2608Audio({volume = .7,onError = () => {},
     runtime.node?.addEventListener?.('processorerror',() => { report(new Error('OPNA audio processor failed. Enable audio to restart.')); void dispose(); });
     return {context,outputNode,codeInputNode,codeOutputNode:codeFadeNode,codeFadeNode,
       getChip() { assertOpen(); return chip; },getPreset:() => readPreset(preset),applyPreset,setMasterVolume,setOutputGains,setSourceGains,
-      noteOn,noteOff,setPitch,stopAll,loadAudio,setWave,
+      noteOn,noteOff,setPitch,stopAll,loadAudio,setWave,observeCodeRhythm,
       getRegisterState() { assertOpen(); return monitor.registers.map(registers => Array.from(registers)); },
       getRhythmState() { assertOpen(); return monitor.getRhythmState(); },
       getFmState() { assertOpen(); return monitor.getFmState(); },

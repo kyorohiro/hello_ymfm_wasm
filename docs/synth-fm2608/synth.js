@@ -490,7 +490,7 @@ function buildControls() {
       if (songs?.isViewing() && !await songs.ensureEditable()) return;
       const raw = songs?.isViewing() ? songs.getChip() : engine.getChip();
       raw?.rhythm.keyOn(index);
-      if (raw) rhythmActivity.hit(index);
+      if (raw && (songs?.isViewing() || !host?.isRunning())) rhythmActivity.hit(index);
     }));
     byId('rhythmPads').append(pad);
   }
@@ -797,7 +797,7 @@ async function ensureAudio({prepareOutput = true} = {}) {
   const token = generation;
   byId('startAudio').disabled = true;
   status('Preparing OPNA…');
-  const pending = createFm2608Audio({volume:master,onError:error => {
+  const pending = createFm2608Audio({volume:master,onCodeDrumHit:mask => rhythmActivity.hitMask(mask),onError:error => {
     report(error);
     byId('startAudio').textContent = 'Enable audio';
   }}).then(async engine => {
@@ -860,7 +860,7 @@ async function press(id,midi) {
     held.set(id,{...request,channel,lane,referenceRate:previousNote?.referenceRate});
     if (request.source === 'song') referenceNoteOn(held.get(id));
     else await engine.noteOn(request.kind,channel,midi);
-    if (request.kind === 'rhythm') rhythmActivity.hit(channel);
+    if (request.kind === 'rhythm' && (request.source === 'song' || !host?.isRunning())) rhythmActivity.hit(channel);
     if (pendingNotes.get(id) !== request || request.token !== generation) {
       if (owners.get(lane) === id) {
         if (request.source === 'song') referenceNoteOff(held.get(id)); else engine.noteOff(request.kind,channel);
@@ -1274,7 +1274,7 @@ mountPresetProtection(byId('protectSsgPresets'),'tetorica-fm2608-protect-ssg-pre
 mountPresetProtection(byId('adpcmStatusDetails'),'tetorica-fm2608-adpcm-status-details');
 byId('adpcmStatusDetails').addEventListener('change', () => { updateReadout(); if (section === 'adpcm') renderSample(); });
 mountPresetProtection(byId('highlightChannels'),'tetorica-fm2608-highlight-channels');
-byId('highlightChannels').addEventListener('change',() => { rhythmActivity.clear(); updateChannelActivity(); });
+byId('highlightChannels').addEventListener('change',() => { rhythmActivity.clear(); audio?.observeCodeRhythm(Boolean(host?.isRunning() && byId('highlightChannels').checked)); updateChannelActivity(); });
 mountOverviewSetting([overviewToggle,byId('showSsgOverview'),byId('showRhythmOverview'),byId('showAllChannels')],
   'tetorica-fm2608-synth-show-all', enabled => {
     rhythmOverview.hidden = !enabled;
@@ -1444,7 +1444,11 @@ byId('saveFmChannel').addEventListener('click', () => run(async () => {
 }));
 
 host = setupFm2608CodeHost({getFmChannel:() => selection.fm,ensureAudio,getAudio:() => audio,getSettings,applySettings,
-  stopKeyboard:releaseKeyboard,onActivity:updateReadout,setStatus:status,
+  stopKeyboard:releaseKeyboard,onActivity:() => {
+    audio?.observeCodeRhythm(Boolean(host?.isRunning() && byId('highlightChannels').checked));
+    if (host?.getState().stopping) rhythmActivity.clear();
+    updateReadout();
+  },setStatus:status,
   onViewChange:mode => {
     if(mode==='keyboard'&&host?.controls.isExpanded()&&!Object.hasOwn(sections,section))selectSection(lastSoundSection,{releaseNotes:false});
     expandedTabs?.showInput(mode);
