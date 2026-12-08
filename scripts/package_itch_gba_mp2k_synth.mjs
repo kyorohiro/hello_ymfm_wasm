@@ -37,7 +37,7 @@ try {
     if (!/^synth-gba-mp2k\/(?:browser|worklet|instrument|pcm-[a-z-]+)\.mjs$/.test(path) && !shared.has(path))
       throw Error('Review new browser dependency and its license: '+path);
   }
-  for (const name of [app+'/index.html',app+'/icon.webp',app+'/synth.css','generated/gameboy_apu_wasm.js','generated/gameboy_apu_wasm.wasm',
+  for (const name of [app+'/index.html',app+'/index.js',app+'/icon.webp',app+'/synth.css','generated/gameboy_apu_wasm.js','generated/gameboy_apu_wasm.wasm',
     'vgm_analyzer/gsf/skyemu-gsf.wasm','vgm_analyzer/gsf/NOTICES.txt',
     'playground/tetorica-playground-globals.d.ts','playground/vendor/fflate-LICENSE'])
     await copy('docs/'+name,name);

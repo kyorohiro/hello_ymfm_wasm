@@ -110,6 +110,36 @@ async function main() {
         await page.locator('#chip-tabs [data-panel='+name+']').click();
       } else await page.locator('button[data-panel='+name+']:visible').click();
     };
+    if (process.argv.includes('--index-loop')) {
+      await page.locator('#root-script button').click();
+      const code=page.locator('#code');
+      const original=await code.inputValue();
+      assert.match(original,/liveLoop\("bass"/);
+      assert.equal(await page.locator('#example').inputValue(),'index');
+      await page.click('#run');
+      await page.waitForFunction(()=>window.pcmVoices?.some(v=>v[1]===46));
+      await page.waitForFunction(()=>window.pcmVoices?.some(v=>v[1]===36));
+      const edited=original.replace('["C2", "G2", "A#2", "G2"]','["A3"]');
+      await code.fill(edited);
+      await page.getByRole('button',{name:'Apply',exact:true}).click();
+      await page.waitForFunction(()=>window.pcmVoices?.some(v=>v[1]===57));
+      await page.click('#stop');
+      await page.waitForFunction(()=>!window.pcmVoices.length);
+      await code.press('Control+s');
+      await page.click('#project-menu summary');
+      const downloading=page.waitForEvent('download');
+      await page.click('#export-cassette');
+      const zip=await fs.readFile(await (await downloading).path());
+      await page.click('#project-menu summary');await page.click('#new-cassette');
+      await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='New cassette.');
+      assert.equal(await code.inputValue(),original);
+      await page.locator('#cassette-file').setInputFiles({name:'project.zip',mimeType:'application/zip',buffer:zip});
+      await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='Cassette imported.');
+      assert.equal(await code.inputValue(),edited);
+      assert.deepEqual(errors,[]);
+      console.log('Factory index.js repeated, applied, stopped, reset and survived cassette export/import.');
+      return;
+    }
     if (process.argv.includes('--live-pan-volume')) {
       await tab('pcm');
       await page.locator('#tracks').getByRole('button',{name:'CH1',exact:true}).click();

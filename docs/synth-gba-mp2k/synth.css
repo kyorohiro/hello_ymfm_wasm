@@ -182,6 +182,8 @@ main.code-mode {height:100dvh;box-sizing:border-box;display:flex;flex-direction:
 
 #output-panel,#reference-panel {margin-top:.35rem}
 #output-panel summary {cursor:pointer}
+#output-panel:not([open]) {margin-top:2px}
+#output-panel:not([open]) > summary {font-size:.75rem;line-height:1.25}
 #output-panel button,#reference-panel {font-size:.8rem}
 #output-plot {display:block;width:100%;height:5.5rem}
 #reference-track {max-width:min(22rem,100%)}

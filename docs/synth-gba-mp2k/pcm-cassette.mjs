@@ -8,13 +8,15 @@ import {demoFiles} from './pcm-demo.mjs';
 
 export const exampleScripts=['fixed-vs-pitched','split-bend','split-release','pocket-relay','tempo-duet','pattern-round','bgm-effect','scheduled-echo','pitch-lfo'];
 
+export const scriptPath=id=>id==='index' ? '/index.js' : (exampleScripts.includes(id)?'/examples/':'/code/')+id+'.js';
+
 export async function setupProject(files,factoryScripts,snapshot,apply) {
   const el=id=>document.getElementById(id);
   const actions=['new-cassette','export-cassette','import-cassette'].map(el);
-  const defaults={scripts:Object.fromEntries(factoryScripts),example:'bass',selected:'',rate:'224',voices:'8',keyboard:'60',fretboard:{instrument:'guitar',horizontalFretPosition:0,stringWindowIndex:0,octave:0,piano:false}};
+  const defaults={scripts:Object.fromEntries(factoryScripts),example:'index',selected:'',rate:'224',voices:'8',keyboard:'60',fretboard:{instrument:'guitar',horizontalFretPosition:0,stringWindowIndex:0,octave:0,piano:false}};
   function validate(session) {
     // These examples were added after the original version 1 cassette format.
-    for (const id of ['noise','loop-bass',...exampleScripts]) {
+    for (const id of ['index','noise','loop-bass',...exampleScripts]) {
       if (session?.scripts && !Object.hasOwn(session.scripts,id)) session.scripts[id]=factoryScripts.get(id);
     }
     if (!session || !factoryScripts.has(session.example) || typeof session.selected!=='string' ||
@@ -93,7 +95,7 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
   actions[1].onclick=()=>action(()=>{
     const {scripts,...session}=snapshot();
     session.selectedSong=files.selectedSong();
-    const entries=Object.entries(scripts).map(([id,data])=>({path:(exampleScripts.includes(id)?'examples/':'code/')+id+'.js',type:'text',data}));
+    const entries=Object.entries(scripts).map(([id,data])=>({path:scriptPath(id).slice(1),type:'text',data}));
     for (const [name,data] of files.songs()) entries.push({path:'songs/'+name,type:'text',data});
     for (const [path,item] of files.entries()) {
       const binary=item instanceof ArrayBuffer;
@@ -115,6 +117,7 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
     const scripts={}, entries=new Map(),songs=new Map();
     for (const [path,bytes] of archive.files) {
       if (path==='metadata.json') continue;
+      if (path==='index.js') {scripts.index=decoder.decode(bytes);continue;}
       const [dir,name,...rest]=path.split('/');
       if (rest.length) throw Error('Unexpected cassette path: '+path);
       if ((dir==='code' || (dir==='examples' && exampleScripts.includes(name.slice(0,-3)))) && name.endsWith('.js') && factoryScripts.has(name.slice(0,-3)))

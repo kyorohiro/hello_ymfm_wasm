@@ -7,7 +7,7 @@ import {waveShapes,validWave,waveAdsr,waveVolumeCode} from './pcm-wave.mjs';
 import {pulseWidths,squareAdsr,squareLimits,validSquareAdsr} from './pcm-square.mjs';
 import {setupSequencer} from './pcm-sequencer.mjs';
 import {setupSamples,presetKey} from './pcm-files.mjs';
-import {exampleScripts,setupProject} from './pcm-cassette.mjs';
+import {exampleScripts,scriptPath,setupProject} from './pcm-cassette.mjs';
 import {setupSynthMonacoEditor} from '../synth/synth_monaco_editor.js';
 import {mp2kDeclarations} from './pcm-code-types.mjs';
 import {clockHz,effectiveTrackShift,frameLength,maxPcmVoices,outputModes,validVoiceLimit} from './instrument.mjs';
@@ -1302,9 +1302,12 @@ el('code-panel').addEventListener('keydown',event=>{
     event.preventDefault();event.stopPropagation();files.selectFile(':js:'+selectedExample);el('file-save').click();
   }
 },true);
-const drafts=new Map(Array.from(example.options,option=>[option.value,option.value==='bass'
+const entry=await fetch(new URL('./index.js',import.meta.url));
+if (!entry.ok) throw Error('Could not load index.js');
+const defaultCode=await entry.text();
+const drafts=new Map(Array.from(example.options,option=>[option.value,option.value==='index' ? defaultCode : option.value==='bass'
   ? el('code').value : el(option.value+'-code').content.textContent.trim()]));
-const scriptPath=id=>(exampleScripts.includes(id)?'/examples/':'/code/')+id+'.js';
+el('code').value=drafts.get(selectedExample);
 codeEditor=setupSynthMonacoEditor({
   textarea:el('code'),editorHost:el('code-editor'),editorNote:el('editor-note'),
   getPath:()=>scriptPath(selectedExample),
@@ -1350,7 +1353,20 @@ el('run').onclick=async()=>{
     const get=async name=>{check();if(name!=='mp2k')throw Error('Expected mp2k');return api;};
     const sleep=async seconds=>{await new Promise(resolve=>setTimeout(resolve,seconds*1000));check();};
     const AsyncFunction=Object.getPrototypeOf(async()=>{}).constructor;
-    const result=await new AsyncFunction('useSoundChip','sleep',source)(get,sleep);
+    const loops=new Map();
+    const liveLoop=(name,callback)=>{
+      check();
+      if (typeof name!=='string' || !name || typeof callback!=='function') throw Error('Expected liveLoop(name, callback)');
+      loops.set(name,callback);
+    };
+    const result=await new AsyncFunction('useSoundChip','sleep','liveLoop',source)(get,sleep,liveLoop);
+    await Promise.all(Array.from(loops.values(),async callback=>{
+      while (run.active) {
+        await callback();
+        // Yield to Stop and Apply even when a callback uses no sleep.
+        await sleep(0);
+      }
+    }));
     check(); if (typeof result==='string') el('allocation-result').textContent=result;
     el('status').textContent='Done';
   } catch(e) {if(run.active) el('status').textContent=e.message;}
@@ -1375,7 +1391,7 @@ for (const option of example.options) {
     const tabs=document.querySelector('main').classList.contains('code-mode') ? 'top-tabs' : 'bottom-tabs';
     el(tabs).querySelector('[data-panel="code"]').click();
   };
-  (exampleScripts.includes(option.value) ? el('example-files') : scriptFiles).append(button);
+  (option.value==='index' ? el('root-script') : exampleScripts.includes(option.value) ? el('example-files') : scriptFiles).append(button);
 }
 example.addEventListener('change',highlightScript);
 highlightScript();

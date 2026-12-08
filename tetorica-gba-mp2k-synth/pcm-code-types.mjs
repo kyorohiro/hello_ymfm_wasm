@@ -2,6 +2,7 @@
 export const mp2kDeclarations = Array.from({length:16},(_,i)=>
   'declare const CH'+(i+1)+': '+i+';'
 ).join('\n') + `
+declare function liveLoop(name:string,callback:()=>Promise<void>):void;
 declare function sleep(seconds:number):Promise<void>;
 declare function useSoundChip(name:"mp2k"):Promise<Mp2k>;
 interface Mp2kEnvelope { attack:number; decay:number; sustain:number; release:number }

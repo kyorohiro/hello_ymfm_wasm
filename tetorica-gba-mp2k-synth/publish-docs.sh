@@ -4,7 +4,7 @@ set -eu
 cd "$(dirname "$0")"
 dest=../docs/synth-gba-mp2k
 mkdir -p "$dest"
-cp index.html synth.css browser.mjs instrument.mjs worklet.mjs pcm-*.mjs "$dest/"
+cp index.html index.js synth.css browser.mjs instrument.mjs worklet.mjs pcm-*.mjs "$dest/"
 cp icon.webp "$dest/icon.webp"
 sed 's|../docs/playground/playground_cassette.js|../playground/playground_cassette.js|' pcm-cassette.mjs > "$dest/pcm-cassette.mjs"
 sed "s|'../docs/|'../|g" browser.mjs > "$dest/browser.mjs"
