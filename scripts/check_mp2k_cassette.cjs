@@ -110,7 +110,7 @@ async function main() {
       await page.reload();
     }
     const tab=async name=>{
-      if (['pcm','psg','adsr','lfo','group','sequencer'].includes(name)) {
+      if (['pcm','psg','adsr','lfo','group'].includes(name)) {
         await page.locator('#top-tabs [data-panel=mp2k]').click();
         await page.locator('#mp2k-tabs [data-panel='+name+']').click();
       } else if (['direct','dmgapu'].includes(name)) {
@@ -839,6 +839,14 @@ async function main() {
     async function checkSongFiles() {
       await page.locator('#song-files button').filter({hasText:'first-duet.json'}).click();
       assert.ok(await page.locator('#sequencer-panel').isVisible());
+      assert.ok(await page.locator('#pcm-panel').isVisible());
+      assert.equal(await page.locator('#bottom-tabs [aria-pressed=true]').textContent(),'Sequencer');
+      await page.click('#code-mode');
+      await page.locator('#song-files button').filter({hasText:'first-duet.json'}).click();
+      assert.equal(await page.locator('#top-tabs [aria-pressed=true]').textContent(),'Sequencer');
+      assert.ok(await page.locator('#sequencer-panel').isVisible());
+      assert.ok(await page.locator('#code-panel').isHidden());
+      assert.ok(await page.locator('#track-panel').isHidden());
       await page.locator('#score-play').click();
       await page.waitForFunction(()=>document.querySelector('#score-message').textContent || document.querySelector('#score-position').textContent.includes('108 BPM'));
       assert.equal(await page.locator('#score-message').textContent(),'');
@@ -1157,7 +1165,7 @@ async function main() {
       await page.keyboard.press('Escape');
       await page.reload();
       await page.waitForFunction(()=>document.querySelector('#score-select').value==='bank-switch-groove.json');
-      await page.locator('#mp2k-tabs [data-panel=sequencer]').click();
+      await page.locator('button[data-panel=sequencer]:visible').click();
       const rows=page.locator('#score-programs button');
       assert.deepEqual(await rows.allTextContents(),expected);
       await page.locator('#event-pattern').selectOption('downbeat');
@@ -1170,7 +1178,7 @@ async function main() {
       await page.locator('#synth-preset').selectOption('demo-metal-tick.wav');
       assert.equal(await page.locator('#group-bank').inputValue(),'7');
       await page.locator('#store-program').click();
-      await page.locator('#mp2k-tabs [data-panel=sequencer]').click();
+      await page.locator('button[data-panel=sequencer]:visible').click();
       assert.equal(await page.locator('#score-select').inputValue(),groove);
       assert.equal(await voice.textContent(),'Bank 7 · Program 0 — demo-metal-tick.wav');
       await eventIndex.selectOption('0');
@@ -1475,7 +1483,7 @@ return "Rest completed at update "+endFrame;`);
     await tab('keyboard');
     console.log('Auto apply, separate script and preset drafts, discard, reload and manual save pass.');
     assert.deepEqual(await page.locator('#top-tabs button').allTextContents(),['MP2K','SoundChip','Mixer','Setting']);
-    assert.deepEqual(await page.locator('#bottom-tabs button').allTextContents(),['Keyboard','Code']);
+    assert.deepEqual(await page.locator('#bottom-tabs button').allTextContents(),['Keyboard','Code','Sequencer']);
     await tab('dmgapu');
     assert.deepEqual(await page.locator('#chip-tabs button').allTextContents(),['GBA Direct Sound','DMG APU']);
     assert.ok(await page.locator('#dmgapu-panel').isVisible());
@@ -1812,7 +1820,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     assert.equal(await page.locator('#code-panel h2').count(),0);
     const runBox=await page.locator('#run').boundingBox(),editorBox=await editor.boundingBox();
     assert.ok(runBox.height===24 && runBox.y+runBox.height<=editorBox.y);
-    assert.deepEqual(await page.locator('#top-tabs button').allTextContents(),['Code','MP2K','SoundChip','Mixer','Setting','Keyboard']);
+    assert.deepEqual(await page.locator('#top-tabs button').allTextContents(),['Code','Sequencer','MP2K','SoundChip','Mixer','Setting','Keyboard']);
     await tab('direct');
     assert.ok(await page.locator('#direct-panel').isVisible());
     assert.ok(await page.locator('#track-panel').isHidden());

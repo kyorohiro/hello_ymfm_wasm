@@ -73,8 +73,7 @@ export function setupSequencer(files,play,pause,stop,trigger,programLabel,editPr
     return song;
   }
   function showSequencer() {
-    document.querySelector('#top-tabs [data-panel="mp2k"]').click();
-    document.querySelector('#mp2k-tabs [data-panel="sequencer"]').click();
+    document.querySelector('nav:not([hidden]) [data-panel="sequencer"]').click();
   }
   function open(name,user=false) {
     select.value=name;

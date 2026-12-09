@@ -1284,6 +1284,8 @@ Sequencer の **Song BPM** で曲頭のテンポを指定します。**Arrangeme
 
 初期カセットの Song で **bank-switch-groove.json** を選び、Play を押します。CH1 は音色番号 0 のまま、bank 1 で C2・G2 のベースを弾き、各音を伸ばしている間に bank 7 でキックを鳴らします。2小節目はベースを同じにしてキックの位置を変え、先頭に戻ります。再生中に **MP2K → PCM** を開くと、別々の発音枠に同じ CH1 の `demo-bass.wav` と `demo-kick.wav` が並びます。使用するのは同梱の自作 WAV です。既存カセットの曲目は維持され、既存のカセットには Files の `+ Song` からこの作例を追加できます。
 
+Synth モードでは下段の Keyboard ｜ Code ｜ Sequencer、Code モードでは上段の Code の隣から Sequencer を開けます。
+
 Sequencer の **Song voices** には、選んだ曲の Bank・Program と、カセット内で割り当てられている音色が表示されます。未割り当ての曲を選ぶと一覧が開きます。行を押して Voice Group を開き、Preset を選んで **Store current voice** を押します。Sequencer に戻ると同じ曲をそのまま試せます。同じ Bank・Program を使う他の曲にもこの割り当てが反映されます。
 
 **Track events** の **+ Track** は、現在の曲または選択中のパターンに、空いている最小番号の CH を追加します（最大16トラック）。**Initial voice** では、選択 CH が最初に使う音色をカセットの Voice Group から名前で選べます。途中の切替は **Type → Voice change** で時刻と音色を選び、**Add** で登録します。同じ tick で始まる音符から新しい音色が使われます。Event 一覧から切替を選んで **Update** で移動、**Delete** で削除できます。保存形式は従来の Bank・Program の制御イベントです。

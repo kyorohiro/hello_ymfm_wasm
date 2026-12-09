@@ -52,7 +52,7 @@ p.setNoise(CH4,15,env);p.storeProgram(CH4,0,5);`);
   await page.click('#run');
   await page.waitForFunction(()=>document.querySelector('#status').textContent==='Done');
   await page.click('#top-tabs [data-panel="mp2k"]');
-  await page.click('#mp2k-tabs [data-panel="sequencer"]');
+  await page.click('button[data-panel="sequencer"]:visible');
   await page.selectOption('#score-select','first-duet.json');
   const tracks=[{channel:0,bank:0,program:6,notes:[{tick:0,duration:48,note:36}]}];
   for(const [i,pan] of [0,127,64,0,127].entries()) {

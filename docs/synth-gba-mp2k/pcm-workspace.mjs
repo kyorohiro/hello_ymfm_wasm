@@ -17,23 +17,22 @@ export function setupWorkspace(chooseTrack,onPanel) {
     el('code-mode').setAttribute('aria-pressed',codeMode);
     const editing=codeMode ? single : editor;
     const panel=editing==='soundchip' ? chip : editing;
-    const score=editing==='mp2k' && instrument==='sequencer';
-    el('track-panel').hidden=score || ['soundchip','setting','mixer','code'].includes(editing);
-    el('synth-preset-field').hidden=score || editing!=='mp2k';
+    el('track-panel').hidden=['soundchip','setting','mixer','code','sequencer'].includes(editing);
+    el('synth-preset-field').hidden=editing!=='mp2k';
     el('chip-tabs').hidden=editing!=='soundchip';
     tabBar(el('chip-tabs'),['direct','dmgapu'],chip,id=>chip=id);
-    const children=['pcm','psg','adsr','lfo','group','sequencer'];
+    const children=['pcm','psg','adsr','lfo','group'];
     el('mp2k-tabs').hidden=editing!=='mp2k';
     tabBar(el('mp2k-tabs'),children,instrument,id=>instrument=id);
     for (const id of children) el(id+'-panel').hidden=editing!=='mp2k' || id!==instrument;
-    for (const id of ['dmgapu','direct','mixer','setting','keyboard','code']) {
+    for (const id of ['dmgapu','direct','mixer','setting','keyboard','code','sequencer']) {
       el(id+'-panel').hidden=id!==panel && (codeMode || id!==performance);
     }
     el('bottom-tabs').hidden=codeMode;
-    if (codeMode) tabBar(el('top-tabs'),['code','mp2k','soundchip','mixer','setting','keyboard'],single,id=>single=id);
+    if (codeMode) tabBar(el('top-tabs'),['code','sequencer','mp2k','soundchip','mixer','setting','keyboard'],single,id=>single=id);
     else {
       tabBar(el('top-tabs'),['mp2k','soundchip','mixer','setting'],editor,id=>editor=id);
-      tabBar(el('bottom-tabs'),['keyboard','code'],performance,id=>performance=id);
+      tabBar(el('bottom-tabs'),['keyboard','code','sequencer'],performance,id=>performance=id);
     }
     onPanel(panel);
   }

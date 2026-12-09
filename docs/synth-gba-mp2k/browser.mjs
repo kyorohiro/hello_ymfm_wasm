@@ -973,6 +973,7 @@ sequencer=setupSequencer(files,async song=>client(await startAudio()).playSong(s
     return sample.keys ? name+' · '+keyToneLabel(sample,key) : name;
   },
   (bank,program)=>{
+    el('top-tabs').querySelector('[data-panel=mp2k]').click();
     editingSongProgram=true;
     el('mp2k-tabs').querySelector('[data-panel=group]').click();
     el('group-bank').value=bank;
@@ -980,8 +981,8 @@ sequencer=setupSequencer(files,async song=>client(await startAudio()).playSong(s
     showProgramChoices();
     el('group-status').textContent='Choose a preset, then store the current voice for songs using this program.';
   },()=>Object.keys(programs));
-el('mp2k-tabs').addEventListener('click',event=>{
-  if (event.target.closest('[data-panel=sequencer]')) editingSongProgram=false;
+el('body-pane').addEventListener('click',event=>{
+  if (event.target.closest('button[data-panel=sequencer]')) editingSongProgram=false;
 },true);
 function displayTransport(state) {
   el('song-transport').hidden=!lastSong;

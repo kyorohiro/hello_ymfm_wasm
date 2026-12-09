@@ -85,7 +85,7 @@ try {
   });
   await page.goto('http://127.0.0.1:'+server.address().port+'/synth-gba-mp2k/index.html');
   await page.click('#top-tabs [data-panel="mp2k"]');
-  await page.click('#mp2k-tabs [data-panel="sequencer"]');
+  await page.click('button[data-panel="sequencer"]:visible');
   await checkFactoryGroove(page);
   await page.selectOption('#score-select','kick-hit.json');
   await page.getByText('Edit song JSON',{exact:true}).click();
@@ -449,7 +449,7 @@ async function checkStandalonePan(page) {
   await page.locator('#group-bank').evaluate(input=>{input.value='3';});
   await page.locator('#group-program').evaluate(input=>{input.value='0';});
   await page.locator('#store-program').evaluate(button=>button.click());
-  await page.click('#mp2k-tabs [data-panel="sequencer"]');
+  await page.click('button[data-panel="sequencer"]:visible');
   const song={version:1,bpm:150,ppq:24,tracks:[{channel:0,bank:3,program:0,
     notes:[{tick:0,note:36,duration:2,velocity:127}],changes:[{tick:0,control:'pan',value:64},
       {tick:0,control:'volume',value:127},{tick:3,control:'pan',value:16}]}]};
@@ -561,7 +561,7 @@ async function checkFactoryGroove(page) {
     const labels=[...document.querySelectorAll('#voices .voice.active b')].map(b=>b.textContent);
     return ['demo-bass.wav','demo-kick.wav'].every(wav=>labels.some(label=>label.includes('CH1') && label.includes(wav)));
   });
-  await page.click('#mp2k-tabs [data-panel="sequencer"]');
+  await page.click('button[data-panel="sequencer"]:visible');
   await page.click('#score-stop');
   const updates=2*manifest.endFrame+1,length=manifest.updateFrames;
   const web=Buffer.from(await captureFifo(page,{length,updates,voices:manifest.pcmVoices,triggers:[],
