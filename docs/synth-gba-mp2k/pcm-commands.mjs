@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 const lengths=[...Array.from({length:25},(_,i)=>i),28,30,32,36,40,42,44,48,52,54,56,60,64,66,68,72,76,78,80,84,88,90,92,96];
 const lengthCode=n=>String(n).padStart(2,'0');
-export const instructions=['VOICE','VOL','PAN','GOTO','PATT','PEND','TIE','EOT','FINE',...lengths.map(n=>'W'+lengthCode(n)),...lengths.slice(1).map(n=>'N'+lengthCode(n))];
+export const instructions=['VOICE','VOL','PAN','BEND','BENDR','GOTO','PATT','PEND','TIE','EOT','FINE',...lengths.map(n=>'W'+lengthCode(n)),...lengths.slice(1).map(n=>'N'+lengthCode(n))];
 const labelName=/^[A-Za-z_][A-Za-z_0-9]*$/;
 function fail(line,message) {
   throw Object.assign(Error('Line '+line+': '+message),{line});
@@ -38,7 +38,10 @@ export function parseCommands(source) {
           item.velocity=Number(velocity[1]);
         }
       }
-    } else if (['VOL','PAN','VOICE'].includes(op)) {
+    } else if (op==='BEND') {
+      if (!/^[+-]?\d{1,3}$/.test(args) || Number(args)<-64 || Number(args)>63) fail(line,'Expected -64 to +63');
+      item.value=Number(args);
+    } else if (['VOL','PAN','VOICE','BENDR'].includes(op)) {
       if (!/^\d{1,3}$/.test(args) || Number(args)>127) fail(line,'Expected 0–127');
       item.value=Number(args);
     } else if (op==='GOTO' || op==='PATT') {
@@ -102,7 +105,7 @@ export function commandPreview(song,monitor=false) {
           if (note) note.duration=tick-note.tick;
         } else {
           if (op==='VOICE') program=item.value;
-          changes.push({tick,control:{VOICE:'program',VOL:'volume',PAN:'pan'}[op],value:item.value});
+          changes.push({tick,control:{VOICE:'program',VOL:'volume',PAN:'pan',BEND:'bend',BENDR:'bendRange'}[op],value:item.value});
         }
       }
       if (monitor) locations.push({tick:Math.min(tick,previewTicks),line:0,calls:[]});

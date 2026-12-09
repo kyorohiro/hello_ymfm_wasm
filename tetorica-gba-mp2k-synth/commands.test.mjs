@@ -77,3 +77,11 @@ test('comments on labels and instructions preserve playback and source line numb
   assert.deepEqual(track.notes.map(n=>n.tick),[0,24]);
   assert.deepEqual(track.locations.map(p=>p.line),[5,5,0]);
 });
+
+test('bend operands accept signed amounts and reject out-of-range or missing values',()=>{
+  for (const [op,values] of [['BEND',['-64','0','+63']],['BENDR',['0','127']]]) {
+    for (const value of values) assert.equal(parseCommands(op+' '+value).code[0].value,Number(value));
+  }
+  for (const line of ['BEND -65','BEND 64','BEND','BEND +1.5','BENDR -1','BENDR 128'])
+    assert.throws(()=>parseCommands(line),/Line 1/);
+});

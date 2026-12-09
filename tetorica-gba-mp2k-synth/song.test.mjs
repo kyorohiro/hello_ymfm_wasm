@@ -522,3 +522,34 @@ for (const [target,kind] of [['pan',20],['volume',21]]) test('export PCM '+targe
   const {bytes}=compileNativeScore(song,224);
   assert.deepEqual([...bytes.slice(4,9)],[kind,0,17,31,4]);
 });
+
+test('command duet bends the held lead up two semitones and back with the bass steady',async()=>{
+  const {factorySongs}=await import('./pcm-song-files.mjs');
+  const song=JSON.parse(factorySongs['held-lead-bend.json']);
+  const score=compileSong(song);
+  const Worklet=await workletClass(),processor=new Worklet();
+  processor.startSequence({...score,sequence:1,owner:1,events:score.events.map(e=>({...e,id:1+e.noteId,key:e.note}))});
+  const chip=processor.chip;
+  const block=new Int8Array(chip.frameLength);
+  const initial=[],frequencies=[];
+  const bends=score.events.filter(e=>e.control==='bend');
+  assert.deepEqual(bends.map(e=>[e.track,e.value]),[[1,16],[1,32],[1,16],[1,0]]);
+  for (let frame=0;frame<=bends.at(-1).frame;frame++) {
+    chip.render(block,new Int8Array(block.length));
+    const [bass,lead]=chip.slots;
+    if (!frame) {
+      initial.push(bass,lead);
+      frequencies.push(bass.channel.readSample.frequency,lead.channel.readSample.frequency);
+    }
+    assert.equal(bass,initial[0]);
+    assert.equal(lead,initial[1]);
+    assert.equal(bass.channel.readSample.frequency,frequencies[0]);
+    const bend=bends.find(event=>event.frame===frame);
+    if (bend) {
+      assert.equal(lead.bend,bend.value);
+      assert.equal(lead.bendRange,4);
+      const ratio=lead.channel.readSample.frequency/frequencies[1];
+      assert.ok(Math.abs(ratio-2**(bend.value/16/12))<0.001);
+    }
+  }
+});
