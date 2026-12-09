@@ -28,7 +28,7 @@ export const factorySongs={
   ]},null,2),
   'held-lead-bend.json':JSON.stringify({version:1,bpm:108,previewTicks:144,commandTracks:[
     ';; Bass stays on C.\nVOICE 0\nVOL 72\nTIE Cn2, v096\nW96\nEOT Cn2\nW48\nFINE',
-    ';; Bend the held G up to A and back.\nVOICE 0\nVOL 96\nBENDR 4\nTIE Gn3, v096\nW24\nBEND +16\nW12\nBEND +32\nW24\nBEND +16\nW12\nBEND 0\nW24\nEOT Gn3\nW48\nFINE'
+    ';; Bend the held G up to A and back.\nVOICE 0\nVOL 96\nBENDR 4\nTIE Gn3, v096\nW24\nBEND +16\nW12\nBEND +32\nW06\nLFOS 16\nMOD 8  ;; Add vibrato to the held A.\nW12\nMOD 0  ;; Return to steady A.\nW06\nBEND +16\nW12\nBEND 0\nW24\nEOT Gn3\nW48\nFINE'
   ]},null,2),
   'pattern-calls.json':JSON.stringify({version:1,bpm:120,bank:0,previewTicks:192,commandTracks:[
     'VOICE 0\nVOL 96\nN36 Cn3, v096\nW48\nN36 En3, v096\nW48\nN72 Gn3, v096\nW96\nFINE',

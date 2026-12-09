@@ -85,3 +85,11 @@ test('bend operands accept signed amounts and reject out-of-range or missing val
   for (const line of ['BEND -65','BEND 64','BEND','BEND +1.5','BENDR -1','BENDR 128'])
     assert.throws(()=>parseCommands(line),/Line 1/);
 });
+
+test('LFOS and MOD retain the other setting per track, including across a pattern call',()=>{
+  const song={version:1,commandTracks:['MOD 127\nPATT fast\nFINE\nfast:\nLFOS 127\nW01\nLFOS 0\nPEND','LFOS 2']};
+  const states=commandPreview(song).tracks.map(t=>t.changes.map(c=>[c.value.speed,c.value.depth]));
+  assert.deepEqual(states,[[[0,127],[127,127],[0,127]],[[2,0]]]);
+  for (const source of ['MOD -1','LFOS 128','LFOS','MOD 1.5'])
+    assert.throws(()=>parseCommands(source),/Line 1/);
+});

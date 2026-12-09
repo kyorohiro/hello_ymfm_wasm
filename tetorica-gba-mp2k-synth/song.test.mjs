@@ -534,6 +534,10 @@ test('command duet bends the held lead up two semitones and back with the bass s
   const initial=[],frequencies=[];
   const bends=score.events.filter(e=>e.control==='bend');
   assert.deepEqual(bends.map(e=>[e.track,e.value]),[[1,16],[1,32],[1,16],[1,0]]);
+  const lfo=score.events.filter(e=>e.control==='pitchLfo');
+  assert.deepEqual(lfo.map(e=>[e.track,e.value.speed,e.value.depth]),[[1,16,0],[1,16,8],[1,16,0]]);
+  const vibratoFrequencies=[];
+  let steadyA;
   for (let frame=0;frame<=bends.at(-1).frame;frame++) {
     chip.render(block,new Int8Array(block.length));
     const [bass,lead]=chip.slots;
@@ -544,6 +548,10 @@ test('command duet bends the held lead up two semitones and back with the bass s
     assert.equal(bass,initial[0]);
     assert.equal(lead,initial[1]);
     assert.equal(bass.channel.readSample.frequency,frequencies[0]);
+    const frequency=lead.channel.readSample.frequency;
+    if (frame===bends[1].frame) steadyA=frequency;
+    if (frame>=lfo[1].frame && frame<lfo[2].frame) vibratoFrequencies.push(frequency);
+    if (frame>=lfo[2].frame && frame<bends[2].frame) assert.equal(frequency,steadyA);
     const bend=bends.find(event=>event.frame===frame);
     if (bend) {
       assert.equal(lead.bend,bend.value);
@@ -552,4 +560,5 @@ test('command duet bends the held lead up two semitones and back with the bass s
       assert.ok(Math.abs(ratio-2**(bend.value/16/12))<0.001);
     }
   }
+  assert.ok(Math.min(...vibratoFrequencies)<steadyA && Math.max(...vibratoFrequencies)>steadyA);
 });

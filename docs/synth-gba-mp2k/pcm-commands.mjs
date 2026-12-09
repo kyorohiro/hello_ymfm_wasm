@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 const lengths=[...Array.from({length:25},(_,i)=>i),28,30,32,36,40,42,44,48,52,54,56,60,64,66,68,72,76,78,80,84,88,90,92,96];
 const lengthCode=n=>String(n).padStart(2,'0');
-export const instructions=['VOICE','VOL','PAN','BEND','BENDR','GOTO','PATT','PEND','TIE','EOT','FINE',...lengths.map(n=>'W'+lengthCode(n)),...lengths.slice(1).map(n=>'N'+lengthCode(n))];
+export const instructions=['VOICE','VOL','PAN','BEND','BENDR','LFOS','MOD','GOTO','PATT','PEND','TIE','EOT','FINE',...lengths.map(n=>'W'+lengthCode(n)),...lengths.slice(1).map(n=>'N'+lengthCode(n))];
 const labelName=/^[A-Za-z_][A-Za-z_0-9]*$/;
 function fail(line,message) {
   throw Object.assign(Error('Line '+line+': '+message),{line});
@@ -41,7 +41,7 @@ export function parseCommands(source) {
     } else if (op==='BEND') {
       if (!/^[+-]?\d{1,3}$/.test(args) || Number(args)<-64 || Number(args)>63) fail(line,'Expected -64 to +63');
       item.value=Number(args);
-    } else if (['VOL','PAN','VOICE','BENDR'].includes(op)) {
+    } else if (['VOL','PAN','VOICE','BENDR','LFOS','MOD'].includes(op)) {
       if (!/^\d{1,3}$/.test(args) || Number(args)>127) fail(line,'Expected 0–127');
       item.value=Number(args);
     } else if (op==='GOTO' || op==='PATT') {
@@ -67,6 +67,7 @@ export function commandPreview(song,monitor=false) {
       const notes=[],changes=[],visited=new Set();
       const returns=[],locations=[];
       const held=new Map();
+      const vibrato={speed:0,depth:0};
       let tick=0,pc=0,program=0,lastKey=0;
       while (pc<code.length && tick<previewTicks) {
         const item=code[pc];
@@ -99,6 +100,10 @@ export function commandPreview(song,monitor=false) {
             if (!held.has(lastKey)) held.set(lastKey,[]);
             held.get(lastKey).push(note);
           }
+        } else if (op==='LFOS' || op==='MOD') {
+          if (op==='LFOS') vibrato.speed=item.value;
+          else vibrato.depth=item.value;
+          changes.push({tick,control:'pitchLfo',value:{...vibrato}});
         } else if (op==='EOT') {
           lastKey=item.key ?? lastKey;
           const note=held.get(lastKey)?.pop();

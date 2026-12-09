@@ -1294,7 +1294,7 @@ Files の `songs/pattern-calls.json`（既存カセットでは **+ Song → Sta
 
 再生中は現在の待機命令をハイライトし、呼び出し元の PATT 行に印を付ける。`Line 3 → 12` は「3行目から呼ばれ、12行目で待機中」。同じ tick に通過する命令は実時間を使わないため、1行ずつ点滅させない。Pause で位置を保持し、Stop または表示中のソースが演奏内容と異なる場合は印を消す。
 
-`held-lead-bend.json` の Track 2 は、`BENDR 4`（幅4半音）と `BEND +32` で保持中の G を A まで上げ、`BEND 0` で戻す。BEND は −64～+63、BENDR は 0～127。音程変化は半音単位で BEND × BENDR / 64。他トラックの音程は独立している。
+`held-lead-bend.json` の Track 2 は、`BENDR 4`（幅4半音）と `BEND +32` で保持中の G を A まで上げ、`BEND 0` で戻す。BEND は −64～+63、BENDR は 0～127。音程変化は半音単位で BEND × BENDR / 64。他トラックの音程は独立している。A を保持している区間では `LFOS 16` でビブラートの速さ、`MOD 8` で深さを設定する（各 0～127）。`MOD 0` で揺れが止まり、ベンド先の A に戻る。
 
 初回の Sequencer は命令テキストの `held-duet.json` を開く。既存カセットには **+ Song → Start from → held-duet.json** で追加できる。`TIE Cn3, v096` で音を保持し、`EOT Cn3` でそのキーをリリースする。作例では G を先に離し、C をさらに48 tick 保持する。EOT のキーを省くと、そのトラックで直前に指定したキーを使う。プレビュー末端まで残った TIE はそこでリリースする。
 
