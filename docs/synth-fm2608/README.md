@@ -96,7 +96,7 @@ The preset embeds the selected ADPCM memory range, including successful sample
 uploads made by Code. Absolute sample addresses and the original playback tuning
 are retained.
 
-In ADPCM, **Save sample…** saves the selected 32-byte-aligned memory range and its playback rate, reference key, level, pan and Repeat settings under `/presets/`. The OPNA sample ZIP contains `sample.adpcm-b` and `sample.json`. Pause a reference song to capture its recorded bytes, then open the ZIP in Files to play it on the keyboard.
+In ADPCM, **Save sample…** saves the selected 32-byte-aligned memory range and its playback rate, reference key, level, pan and Repeat settings under `/presets/`. The OPNA sample ZIP contains `sample.adpcm-b` and `sample.json`. Pause a reference song to capture its recorded bytes, then choose the sample under **Saved samples** in the ADPCM tab to play it on the keyboard.
 
 In Rhythm, choose a drum and use **Save CH** to capture its voice level and left/right outputs, including while a reference song is paused. Opening the file in Files or the preset list recalls that same drum and preserves the other five voices and the shared Rhythm level.
 

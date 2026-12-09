@@ -108,6 +108,7 @@ export function setupFm2608CodeFiles({project=createFm2608CodeProject(),getSetti
   const say=message=>{if(!disposed){info.textContent=message;setStatus(message);}};
   const report=error=>{if(error?.name!=='AbortError')say(`Files: ${error?.message??error}`);};
   const allowed=path=>{path=normalizeVirtualPath(path);if(path==='/'||path===FM2608_PROJECT_MANIFEST||isCheckpointPath(path))throw Error('That path is reserved.');return path;};
+  const samplePicker = doc.getElementById('adpcmSamplePicker');
   function renderPresets(files){
     if(!presetSelect){const paths=new Set(files.map(file=>file.path));for(const path of presetCache.keys())if(!paths.has(path))presetCache.delete(path);return;}
     const present=new Set(),entries=[];
@@ -132,11 +133,25 @@ export function setupFm2608CodeFiles({project=createFm2608CodeProject(),getSetti
       presetSignature=signature;const placeholder=make('option',null,entries.length?'Load preset…':'No playable presets');placeholder.value='';placeholder.disabled=true;
       const options=entries.map(entry=>{const option=make('option',null,entry.label);option.value=entry.value;option.title=entry.path;return option;});
       presetSelect.replaceChildren(placeholder,...options);
+      if (samplePicker) {
+        const samples = entries.filter(entry => isSamplePath(entry.path));
+        const prompt = make('option', null, samples.length ? 'Load sample…' : 'No saved samples');
+        prompt.value = '';
+        prompt.disabled = true;
+        const choices = samples.map(({path}) => {
+          const option = make('option', null, path.slice('/presets/'.length, -SAMPLE_SUFFIX.length));
+          option.value = path;
+          return option;
+        });
+        samplePicker.replaceChildren(prompt, ...choices);
+        samplePicker.selectedIndex = 0;
+      }
     }
     const applied=appliedPreset&&entries.find(entry=>entry.path===appliedPreset.path && (appliedPreset.kind==='binary' ? project.fs.getRevision(entry.path)===appliedPreset.revision : presetCache.get(entry.path)?.data===appliedPreset.data));
     if(appliedPreset && (appliedPreset.kind==='binary' ? project.fs.getRevision(appliedPreset.path)!==appliedPreset.revision : project.fs.get(appliedPreset.path)?.data!==appliedPreset.data))appliedPreset=null;
     presetSelect.value=applied?.value??'';
     presetSelect.disabled=busy||!entries.length;
+    if (samplePicker) samplePicker.disabled = busy || samplePicker.options.length < 2;
   }
   async function saveFmChannel(channel,format,voice,lfo,channel3){
     if(disposed||busy||restoring)return false;
@@ -565,6 +580,12 @@ export function setupFm2608CodeFiles({project=createFm2608CodeProject(),getSetti
   listen(newCassetteDialog,'cancel',event=>{event.preventDefault();cancelNewCassette();});
   listen(newCassetteExport,'click',()=>void newProject({exportCurrent:true}).catch(report));
   listen(newCassetteCreate,'click',()=>void newProject().catch(report));
+  listen(samplePicker, 'change', () => {
+    const path = samplePicker.value;
+    samplePicker.selectedIndex = 0;
+    samplePicker.blur();
+    if (path) return selectFile(path, {openEditor:false}).catch(report);
+  });
   listen(presetSelect,'change',()=>{const choice=presetOptions.get(presetSelect.value);presetSelect.blur();if(choice)return selectFile(choice.path,{openEditor:false}).catch(report);});
   for(const[id,fn]of [['opnaProjectNewButton',askNewCassette],['opnaFileNewButton',()=>ask('new')],['opnaFileRenameButton',()=>ask('rename')],['opnaFileDeleteButton',()=>ask('delete')],['opnaFileImportButton',()=>{setVisible(true);fileInput.value='';fileInput.click();}],['opnaProjectImportButton',()=>{setVisible(true);projectInput.value='';projectInput.click();}],['opnaFileSaveSoundButton',()=>void saveSound().catch(report)],['opnaProjectExportButton',()=>void exportProject().then(bytes=>download(bytes,project.cassetteName+'.cassette.zip','application/zip')).catch(report)],['opnaFileExportButton',()=>{const file=project.fs.get(project.selectedPath);if(file)download(file.data,basename(file.path),file.type==='text'?'text/plain;charset=utf-8':undefined);} ]])listen(buttons.get(id),'click',fn);
   listen(fileInput,'change',()=>{const files=[...fileInput.files];fileInput.value='';void importFiles(files).catch(report);});

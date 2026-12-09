@@ -61,6 +61,35 @@ async function exportCassette(page,opna) {
   return Buffer.concat(chunks);
 }
 
+async function recallPausedSample(page, path) {
+  if (await page.locator('#opnaFilesPanel').isVisible()) await page.locator('#opnaFilesToggle').click();
+  const picker = page.getByLabel('Saved samples');
+  await picker.focus();
+  await picker.selectOption('/'+path);
+  await page.waitForFunction(() => document.querySelector('#opnaFilesStatus').textContent.includes('ADPCM-B sample loaded'));
+  assert(await page.locator('#opnaFilesPanel').isHidden());
+  assert.equal(await picker.evaluate(el => el === document.activeElement), false);
+  for (const [setting,expected] of Object.entries({rootNote:'60',volume:'177',left:'ON',right:'OFF',repeat:'ON'})) {
+    assert.equal(await page.locator('[data-control="adpcm.'+setting+'"] .param-value').textContent(), expected);
+  }
+  const key = await page.locator('button.key').filter({has:page.getByText('C4',{exact:true})}).first().getAttribute('data-key');
+  const rate = Number(await page.locator('[data-control="adpcm.sampleRate"] .param-value').textContent());
+  for (const multiplier of [1,2]) {
+    if (multiplier === 2) await page.locator('#octaveUp').click();
+    await page.keyboard.down(key);
+    await page.waitForFunction(expected => {
+      const match = /Playback ([0-9,]+) Hz/.exec(document.querySelector('#channelReadout').textContent);
+      return match && Math.abs(Number(match[1].replaceAll(',','')) - expected) <= 2;
+    }, rate * multiplier);
+    await page.waitForFunction(() => meters.some(meter => {
+      const data = new Float32Array(meter.fftSize);
+      meter.getFloatTimeDomainData(data);
+      return Math.max(...data)-Math.min(...data)>0.001;
+    }));
+    await page.keyboard.up(key);
+  }
+}
+
 async function verify(opna) {
   const fileName=opna?'ADPCM-B 0000.opna-adpcm-b.zip':'Captured.adpcm-a-pad.zip';
   const path=(opna?'presets/':'samples/')+fileName;
@@ -80,6 +109,7 @@ async function verify(opna) {
     await source.getByRole('button',{name:'OK',exact:true}).click();
   }
   await source.locator(fileSelector).waitFor({state:'attached'});
+  if (opna) await recallPausedSample(source,path);
   const original=await loadPlaygroundCassette(await exportCassette(source,opna));
   const sample=original.files.get(path);
   const inner=await loadPlaygroundCassette(sample);
