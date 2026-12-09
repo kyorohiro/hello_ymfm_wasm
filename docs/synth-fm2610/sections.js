@@ -623,6 +623,11 @@ export function setupFm2610Sections({
   }
   aToolbar.append(button('Stop all drums', () => stopDrums()));
   const aHeader = title('ADPCM-A · 6 voices', 'Load one-shot samples up to about 113 seconds per voice. Playback is fixed at 8 MHz ÷ 432.');
+  const padHelp = element('details', '', 'mixer-help');
+  padHelp.append(element('summary', 'How to save and reuse pads'), element('p',
+    'Pause the VGM, select A2, then choose Save CH… and name the file. Select A5, open the saved pad in Files under /samples/, then click Play sample.'),
+    element('p', 'Save CH… keeps one sample range, voice level and pan. Save Kit… keeps all six pad assignments and the shared ADPCM-A level.'));
+  aHeader.append(padHelp);
   const aSource = element('p', '', 'fm2610-sample-name');
   aSource.id = 'adpcmASource';
   const aEditor = element('div');

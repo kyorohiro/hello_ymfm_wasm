@@ -26,9 +26,15 @@ or VGI. Open a captured file in Files to recall its voice.
 In **SSG**, choose **Save preset…** to store all three voices and their shared
 noise and envelope settings in a `.ssg.json` file. Select a preset in Files
 to apply it. You can import one through **Import files…**, export it from the
-file context menu, or move it with the rest of the Cassette. **Save Kit…** in
-**ADPCM-A** stores the six pad assignments and settings in a kit ZIP. In
-**ADPCM-B**, **Save sample…** stores the encoded sample and voice settings in
+file context menu, or move it with the rest of the Cassette.
+
+In **ADPCM-A**, pause the VGM, select **A2**, then choose **Save CH…** and
+name the file. The `.adpcm-a-pad.zip` in `/samples/` contains the selected
+sample range, voice level and pan. To play the hit on **A5**, select **A5**
+first, open the saved file in **Files**, then click **Play sample**.
+Use **Save Kit…** to keep all six pad assignments and the shared ADPCM-A level together.
+
+In **ADPCM-B**, **Save sample…** stores the encoded sample and voice settings in
 a sample ZIP. The ADPCM-B **Draw** tool edits the waveform; **Export WAV**
 writes one decoded pass of the selected range. Start and End are byte
 addresses on 256-byte boundaries, with an exclusive End. The Range waveform
@@ -130,7 +136,8 @@ You can edit the selected FM channel while VGM is playing. Changes affect the
 next audio the song renders, and later VGM writes can take over the same
 registers. Pause or Stop adopts the sound at the current song position for
 editing and keyboard audition. Stopping Code also keeps its last sound.
-Save captured ADPCM windows with **Save Kit…** or **Save sample…**.
+In ADPCM-A, use **Save CH…** for the selected pad or **Save Kit…** for all six.
+In ADPCM-B, use **Save sample…** for the selected range.
 
 ## Run from source
 
