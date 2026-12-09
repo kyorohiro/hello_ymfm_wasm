@@ -562,3 +562,37 @@ test('command duet bends the held lead up two semitones and back with the bass s
   }
   assert.ok(Math.min(...vibratoFrequencies)<steadyA && Math.max(...vibratoFrequencies)>steadyA);
 });
+
+test('MODT switches one held PCM voice between pitch, volume and stereo pan',async()=>{
+  const {factorySongs}=await import('./pcm-song-files.mjs');
+  const song=JSON.parse(factorySongs['held-lfo-targets.json']);
+  const Worklet=await workletClass();
+  function player(source) {
+    const score=compileSong({...song,commandTracks:[source]});
+    const processor=new Worklet();
+    processor.startSequence({...score,sequence:1,owner:1,events:score.events.map(e=>({...e,id:1+e.noteId,key:e.note}))});
+    return processor.chip;
+  }
+  const source=song.commandTracks[0];
+  const chip=player(source),plain=player(source.replace('MOD 24','MOD 0'));
+  const buffer=new Int8Array(chip.frameLength),left=new Int8Array(chip.frameLength);
+  const seen=new Set();
+  const releaseFrame=compileSong(song).events.find(e=>e.off).frame;
+  let original;
+  for (let frame=0;frame<releaseFrame;frame++) {
+    chip.render(buffer,left);plain.render(buffer,left);
+    const voice=chip.slots[0],reference=plain.slots[0].channel;
+    original??=voice;
+    assert.equal(voice,original);
+    const {target,depth}=chip.pitchLfo[0];
+    const {readSample,gains}=voice.channel;
+    const pitch=readSample.frequency!==reference.readSample.frequency;
+    const volume=gains.left!==reference.gains.left || gains.right!==reference.gains.right;
+    if (target!=='pitch' || !depth) assert.equal(pitch,false);
+    if (target==='pitch' || !depth) assert.deepEqual(gains,reference.gains);
+    if (target==='volume') assert.ok(Math.abs(gains.left-gains.right)<=1);
+    if (target==='pan' && Math.abs(gains.left-gains.right)>2) seen.add(target);
+    if (target==='volume' && volume || target==='pitch' && pitch) seen.add(target);
+  }
+  assert.deepEqual([...seen],['pitch','volume','pan']);
+});

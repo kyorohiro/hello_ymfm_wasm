@@ -26,6 +26,9 @@ export const factorySongs={
   [starterCommandSong]:JSON.stringify({version:1,bpm:104,previewTicks:144,commandTracks:[
     ';; Hold C and G together.\nVOICE 0\nVOL 96\nTIE Cn3, v096\nTIE Gn3, v080\nW24\nPAN 40\nW24\nEOT Gn3  ;; Release G while C keeps playing.\nVOL 72\nW48\nEOT Cn3\nW48\nFINE'
   ]},null,2),
+  'held-lfo-targets.json':JSON.stringify({version:1,bpm:108,previewTicks:216,commandTracks:[
+    'VOICE 0\nVOL 80\nPAN 64\nTIE Gn3, v096\nLFOS 12\nMOD 24\nMODT 0  ;; Vibrato\nW48\nMODT 1  ;; Tremolo\nW48\nMODT 2  ;; Stereo pan\nW48\nMODT 0  ;; Back to vibrato\nW48\nMOD 0\nW12\nEOT Gn3\nFINE'
+  ]},null,2),
   'held-lead-bend.json':JSON.stringify({version:1,bpm:108,previewTicks:144,commandTracks:[
     ';; Bass stays on C.\nVOICE 0\nVOL 72\nTIE Cn2, v096\nW96\nEOT Cn2\nW48\nFINE',
     ';; Bend the held G up to A and back.\nVOICE 0\nVOL 96\nBENDR 4\nTIE Gn3, v096\nW24\nBEND +16\nW12\nBEND +32\nW06\nLFOS 16\nMOD 8  ;; Add vibrato to the held A.\nW12\nMOD 0  ;; Return to steady A.\nW06\nBEND +16\nW12\nBEND 0\nW24\nEOT Gn3\nW48\nFINE'
