@@ -4,6 +4,7 @@
 !/reference/build.py
 !/reference/capture.mjs
 !/reference/check.mjs
+!/reference/check-demo-kick-reverb.mjs
 !/reference/probe.c
 !/reference/stimulus.mjs
 !/reference/allocation.mjs

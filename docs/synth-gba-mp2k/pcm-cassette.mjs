@@ -6,7 +6,7 @@ import {validWave} from './pcm-wave.mjs';
 import {validSquareAdsr} from './pcm-square.mjs';
 import {demoFiles} from './pcm-demo.mjs';
 
-export const exampleScripts=['fixed-vs-pitched','held-bend','split-bend','split-release','pocket-relay','tempo-duet','pattern-round','bgm-effect','scheduled-echo','pitch-lfo'];
+export const exampleScripts=['fixed-vs-pitched','held-bend','split-bend','split-release','pocket-relay','tempo-duet','pattern-round','bgm-effect','scheduled-echo','pitch-lfo','reverb'];
 
 export const scriptPath=id=>id==='index' ? '/index.js' : (exampleScripts.includes(id)?'/examples/':'/code/')+id+'.js';
 

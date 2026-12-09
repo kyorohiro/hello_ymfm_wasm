@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Private in-memory experiments for fingerprinted reference images.
+import {demoFiles} from '../pcm-demo.mjs';
+import {decodeWav} from '../pcm-wav.mjs';
 import {installAllocationSong} from './allocation.mjs';
 export const titleHash = '3c9f37ed7a707c140ad83a69603283d47aabc80569f73411c0c19be34c1e5cd1';
 // Additional fingerprinted reference, 01 Soul Dealer from AGB-AGXE-USA.
@@ -43,6 +45,21 @@ function echoSettings(mode) {
   return {depth,pan,amplitude,offset};
 }
 export function stimulus(source, hash, voices, mode = 'fixed') {
+  const kick = /^demo-kick-reverb-(0|64)$/.exec(mode);
+  if (kick) {
+    if (hash !== titleHash || voices !== 1) throw Error('Unexpected kick reference image');
+    const {samples, rate} = decodeWav(demoFiles().get('demo-kick.wav'));
+    const base = source.length;
+    const rom = new Uint8Array(base + 112 + samples.length);
+    rom.set(stimulus(source, hash, 1, 'echo-' + kick[1] + '-64-127'));
+    const view = new DataView(rom.buffer);
+    rom[base + 32] = 0; // Pitched PCM at root C4.
+    rom[base + 43] = 160; // Factory kick release.
+    view.setUint32(base + 100, rate * 1024, true);
+    view.setUint32(base + 108, samples.length - 1, true); // Exclude WAV interpolation guard.
+    rom.set(samples, base + 112);
+    return rom;
+  }
   const lfoReference=/^(emerald|chapter|aria|zero|stones|sonic)-(plain|speed-depth|delay|target|pitch|volume|pan)-(0|1|4)(-repeat)?(?:-(left|right|odd|maximum|quiet))?$/.exec(mode);
   if (lfoReference) {
     const [,profile,modeName,delay,repeat,variant]=lfoReference;

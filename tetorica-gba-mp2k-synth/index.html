@@ -532,15 +532,22 @@ for (const level of [0, 48]) {
 }
 pcm.setPseudoEcho(CH2, 0, 0);</template>
 <template id="reverb-code">const pcm = await useSoundChip("mp2k");
-pcm.setPreset(CH3, "/demo-kick.wav.json");
-pcm.setVolume(CH3, 110);
+pcm.setPreset(CH3, "/demo-kick.wav.json", {playbackRate: "pitched", show: true});
+pcm.setVolume(CH3, 127);
 pcm.setPan(CH3, 64);
 pcm.setPitchBend(CH3, 0);
-for (const depth of [0, 32, 64]) {
-  pcm.setReverb(depth);
-  pcm.noteOn(CH3, "C4");
-  await sleep(1);
-}</template>
+
+// First hit dry, second hit wet. Edit the depth (0–127) and press Apply.
+const depths = [0, 64];
+liveLoop("kick-reverb", async () => {
+  for (const depth of depths) {
+    pcm.setReverb(depth); // Shared by all PCM tracks.
+    pcm.noteOn(CH3, "C4", {velocity: 127});
+    await sleep(0.5); // The one-shot WAV ends after 0.25 s at C4.
+    pcm.noteOff(CH3);
+    await sleep(0.5);
+  }
+});</template>
 </section>
 </div></div><dialog id="song-dialog" aria-labelledby="song-dialog-title"><form id="song-form">
 <h2 id="song-dialog-title">Add song</h2>
