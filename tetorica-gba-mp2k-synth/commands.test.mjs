@@ -25,3 +25,25 @@ test('reject unknown labels, invalid lengths and zero-time GOTO cycles',()=>{
   assert.throws(()=>commandPreview({version:1,commandTracks:['a:\nW00\nGOTO a']}),/Track 1.*Loop needs/);
   assert.throws(()=>parseCommands('VOL 128'),/0–127/);
 });
+
+test('two PATT calls return independently while the lead continues',()=>{
+  const song=parseScore(factorySongs['pattern-calls.json']);
+  const [lead,bass]=commandPreview(song,true).tracks;
+  assert.deepEqual(lead.notes.map(n=>[n.tick,n.note]),[[0,60],[48,64],[96,67]]);
+  assert.deepEqual(bass.notes.map(n=>[n.tick,n.note]),[[0,48],[24,52],[48,48],[72,55]]);
+  assert.deepEqual(bass.locations.map(p=>[p.tick,p.line,p.calls]),[
+    [0,12,[3]],[24,5,[]],[48,12,[6]],[72,8,[]],[120,0,[]]
+  ]);
+  const compiled=compileSong(song,224,true);
+  assert.deepEqual(compiled.sourceFrames[1].slice(0,4).map(p=>p.frame),
+    compiled.events.filter(e=>e.track===1 && e.noteId!==undefined && !e.off).map(e=>e.frame));
+});
+
+test('pattern stack and zero-time loop detection include return addresses',()=>{
+  const preview=source=>commandPreview({version:1,commandTracks:[source]}).tracks[0].notes;
+  assert.equal(preview('PATT a\nPATT a\nFINE\na:\nPATT b\nPEND\nb:\nPATT c\nPEND\nc:\nN01 Cn3, v100\nPEND').length,2);
+  assert.equal(preview('PEND\nN01 Cn3, v100\nFINE').length,1);
+  assert.throws(()=>preview('a:\nPATT a'),/three levels/);
+  assert.throws(()=>preview('a:\nPATT b\nGOTO a\nb:\nPEND'),/positive wait/);
+  assert.throws(()=>preview('PATT absent'),/Unknown label/);
+});

@@ -141,7 +141,7 @@
 <div class="performance-input"><label>Pitch<input id="key-pitch" type="range" min="-64" max="63" value="0"></label><label>Mod<input id="key-mod" type="range" min="0" max="127" value="0"></label><div class="performance-notes"><div id="fret-keys"></div><div id="piano-keys" hidden><label>Keyboard range <select id="key-base"><option value="48">C3–C4</option><option selected value="60">C4–C5</option></select></label><div id="keys"></div></div></div></div></section>
 <section id="sequencer-panel" hidden><label>Song <select id="score-select"></select></label> <button id="new-command-song">New command song…</button>
 <section id="command-panel" hidden><label>Track <select id="command-track"></select></label>
-<button id="command-apply">Apply track</button> <output id="command-status" aria-live="polite"></output>
+<button id="command-apply">Apply track</button> <span id="command-position"></span> <output id="command-status" aria-live="polite"></output>
 <div id="command-monaco" hidden style="height:16rem"></div><textarea id="command-source" aria-label="MP2K track instructions" spellcheck="false" rows="10" style="width:100%"></textarea></section>
 <details id="score-voices" hidden><summary>Song voices</summary><div id="score-programs"></div><small>Voice Group assignments are shared by songs in this cassette.</small></details>
 <div class="transport"><button id="score-play">Play</button><button id="score-pause" disabled>Pause</button><button id="score-stop" disabled>Stop</button><label>Song BPM <input id="arr-bpm" type="number" min="1" max="1000" step="any"></label><output id="score-position">Idle</output></div>

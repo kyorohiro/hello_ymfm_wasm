@@ -1080,7 +1080,7 @@ function client(node,audition=false,family,effect=false) {
     if (effect) cancelSchedule?.(true,false); // Replacement is one worklet message.
     return new Promise((resolve,reject)=>{
       if (song) {
-        activeSong={label:song.label,id:sequence,stop:()=>cancelSchedule?.(true),send:(action,position)=>node.port.postMessage({type:'songTransport',sequence,action,position})};
+        activeSong={label:song.label,source:song.source,id:sequence,stop:()=>cancelSchedule?.(true),send:(action,position)=>node.port.postMessage({type:'songTransport',sequence,action,position})};
         songCommand=activeSong.send;
         displayTransport();
       }
@@ -1150,9 +1150,9 @@ function client(node,audition=false,family,effect=false) {
     compileNativeBundle:nativeBundle,
     compileNativeScore:song=>compileNativeScore(song,Number(rateSetting.value)),
     playSong(song) {
-      const {events,endFrame,loop}=compileSong(song,Number(rateSetting.value),!effect);
+      const {events,endFrame,loop,sourceFrames}=compileSong(song,Number(rateSetting.value),!effect);
       if (effect) return scheduleNotes(events,endFrame,loop);
-      const initial={label:sequencer.name(song) ?? 'Code',initialChanges:initialTrackChanges(events,controls,true)};
+      const initial={source:sourceFrames && {tracks:[...song.commandTracks],frames:sourceFrames},label:sequencer.name(song) ?? 'Code',initialChanges:initialTrackChanges(events,controls,true)};
       const play=()=>scheduleNotes(events,endFrame,loop,initial);
       const completion=play();
       lastSong={play,chip:api};

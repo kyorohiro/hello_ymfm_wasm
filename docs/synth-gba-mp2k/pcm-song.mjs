@@ -65,7 +65,7 @@ export function controlValue(control,value,where) {
 function order(edge) {if (edge.bpm!==undefined || edge.voice) return -1;return edge.off ? 0 : edge.control!==undefined ? 1 : 2;}
 
 export function compileSong(song,length=frameLength,monitor=false) {
-  if (song?.commandTracks!==undefined) return compileTracks(commandPreview(song),length,undefined,monitor,undefined,true);
+  if (song?.commandTracks!==undefined) return compileTracks(commandPreview(song,monitor),length,undefined,monitor,undefined,true);
   if (song?.version===1 && song.order!==undefined) return compileArrangement(song,length,monitor);
   return compileTracks(song,length,undefined,monitor);
 }
@@ -93,6 +93,7 @@ function compileTracks(song,length,timing,monitor,noteIds,commands=false) {
     edges.push({tick:0,bpm:song.bpm ?? 120});
     for (const {tick,bpm} of tempos) edges.push({tick,bpm});
   }
+  const sourceFrames=commands && monitor ? [] : null;
   const defaults=new Map();
   let lastTick=0,nextId=0;
   for (const [i,track] of song.tracks.entries()) {
@@ -101,6 +102,10 @@ function compileTracks(song,length,timing,monitor,noteIds,commands=false) {
     if (defaults.has(channel)) throw Error(label+' duplicates channel '+channel);
     const bank=integer(track.bank===undefined?0:track.bank,0,127,label+' bank');
     const program=integer(track.program===undefined?0:track.program,0,127,label+' program');
+    if (sourceFrames) {
+      sourceFrames[channel]=[];
+      for (const location of track.locations) edges.push({tick:location.tick,track:channel,location});
+    }
     defaults.set(channel,{bank,program,velocity:100,priority:8});
     if (monitor) edges.push({tick:0,track:channel,voice:[bank,program]});
     const controls=track.changes===undefined ? [] : track.changes;
@@ -178,6 +183,11 @@ function compileTracks(song,length,timing,monitor,noteIds,commands=false) {
   }
   const events=[];
   for (const {tick:at,...event} of edges) {
+    if (event.location) {
+      const {line,calls}=event.location;
+      sourceFrames[event.track].push({frame:frameAt(at),line,calls});
+      continue;
+    }
     const state=defaults.get(event.track);
     if (event.bpm!==undefined || event.voice) {events.push({frame:frameAt(at),...event});continue;}
     if (noteDefaults.has(event.control)) {
@@ -193,7 +203,7 @@ function compileTracks(song,length,timing,monitor,noteIds,commands=false) {
     }
     events.push({frame:frameAt(at),...event});
   }
-  return {events,endFrame:frameAt(endTick)};
+  return {events,endFrame:frameAt(endTick),...(sourceFrames ? {sourceFrames} : {})};
 }
 
 // Each pattern is a complete multi-track phrase. Returning from it resumes the order list.

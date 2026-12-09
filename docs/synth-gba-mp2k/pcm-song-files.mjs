@@ -22,6 +22,10 @@ function grooveBar(firstHits,secondHits) {
 }
 export const factorySongs={
   [firstSong]:firstScore,
+  'pattern-calls.json':JSON.stringify({version:1,bpm:120,bank:0,previewTicks:192,commandTracks:[
+    'VOICE 0\nVOL 96\nN36 Cn3, v096\nW48\nN36 En3, v096\nW48\nN72 Gn3, v096\nW96\nFINE',
+    'VOICE 0\nVOL 72\nPATT riff\nN18 En2, v096\nW24\nPATT riff\nN36 Gn2, v096\nW48\nFINE\nriff:\nN12 Cn2, v088\nW24\nPEND'
+  ]},null,2),
   'track-jump.json':JSON.stringify({version:1,bpm:120,bank:0,previewTicks:384,commandTracks:[
     'VOICE 0\nVOL 96\nN36 Cn3, v096\nW48\nN36 En3, v096\nW48\nN36 Gn3, v096\nW48\nN72 Cn4, v096\nW96\nFINE',
     'VOICE 0\nVOL 72\nriff:\nN18 Cn2, v096\nW24\nN12 Gn2, v088\nW24\nGOTO riff'

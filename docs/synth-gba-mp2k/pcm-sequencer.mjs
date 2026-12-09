@@ -179,6 +179,7 @@ export function setupSequencer(files,play,pause,stop,trigger,programLabel,editPr
   let current;
   function transport(active,state) {
     current=active;
+    commands.transport(active,state);
     el('score-play').disabled=starting || !!active;
     el('score-pause').disabled=el('score-stop').disabled=!active;
     el('score-pause').textContent=active?.paused?'Resume':'Pause';

@@ -135,6 +135,23 @@ async function main() {
       await page.keyboard.press('Escape');await page.keyboard.type('TO ');
       await page.keyboard.press('Control+Space');
       await view.locator('.suggest-widget.visible').getByText('riff',{exact:true}).first().waitFor();
+      await page.keyboard.press('Escape');
+      await page.locator('#song-files button').filter({hasText:'pattern-calls.json'}).click();
+      await page.locator('#command-track').selectOption('1');
+      await page.click('#score-play');
+      const at=label=>page.waitForFunction(label=>document.querySelector('#command-position').textContent===label,label);
+      await at('Line 3 → 12');
+      assert.ok(await view.locator('.command-current-line').count());
+      assert.ok(await view.locator('.command-call-line').count());
+      await at('Line 5');
+      await at('Line 6 → 12');
+      await at('Line 8');
+      await page.click('#score-pause');
+      await page.waitForFunction(()=>document.querySelector('#score-pause').textContent==='Resume');
+      assert.equal(await page.locator('#command-position').textContent(),'Line 8');
+      await page.click('#score-stop');
+      await at('');
+      assert.equal(await view.locator('.command-current-line').count(),0);
       console.log('Monaco offered GOTO and the active track label.');
       return;
     }

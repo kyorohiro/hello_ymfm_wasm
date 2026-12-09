@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 const lengths=[...Array.from({length:25},(_,i)=>i),28,30,32,36,40,42,44,48,52,54,56,60,64,66,68,72,76,78,80,84,88,90,92,96];
 const lengthCode=n=>String(n).padStart(2,'0');
-export const instructions=['VOICE','VOL','PAN','GOTO','FINE',...lengths.map(n=>'W'+lengthCode(n)),...lengths.slice(1).map(n=>'N'+lengthCode(n))];
+export const instructions=['VOICE','VOL','PAN','GOTO','PATT','PEND','FINE',...lengths.map(n=>'W'+lengthCode(n)),...lengths.slice(1).map(n=>'N'+lengthCode(n))];
 const labelName=/^[A-Za-z_][A-Za-z_0-9]*$/;
 function fail(line,message) {
   throw Object.assign(Error('Line '+line+': '+message),{line});
@@ -33,7 +33,7 @@ export function parseCommands(source) {
     } else if (['VOL','PAN','VOICE'].includes(op)) {
       if (!/^\d{1,3}$/.test(args) || Number(args)>127) fail(line,'Expected 0–127');
       item.value=Number(args);
-    } else if (op==='GOTO') {
+    } else if (op==='GOTO' || op==='PATT') {
       if (!labelName.test(args)) fail(line,'Expected a label');
       item.label=args;
     } else if (args) fail(line,'Unexpected operand');
@@ -44,7 +44,7 @@ export function parseCommands(source) {
 }
 
 // Expand each track independently for the requested preview window (24 ticks per beat).
-export function commandPreview(song) {
+export function commandPreview(song,monitor=false) {
   const {commandTracks,previewTicks=384,bank=0}=song;
   if (song.version!==1 || !Array.isArray(commandTracks) || !commandTracks.length || commandTracks.length>16 ||
       !Number.isInteger(previewTicks) || previewTicks<1 || previewTicks>1536 ||
@@ -54,17 +54,27 @@ export function commandPreview(song) {
     try {
       const {code,labels}=parseCommands(source);
       const notes=[],changes=[],visited=new Set();
+      const returns=[],locations=[];
       let tick=0,pc=0,program=0;
       while (pc<code.length && tick<previewTicks) {
         const item=code[pc];
-        if (visited.has(pc)) fail(item.line,'Loop needs a positive wait');
+        const state=pc+':'+returns.join(',');
+        if (visited.has(state)) fail(item.line,'Loop needs a positive wait');
         if (--budget<0) fail(item.line,'Preview instruction limit exceeded');
-        visited.add(pc++);
+        visited.add(state);
+        pc++;
         const {op}=item;
         if (op==='FINE') break;
         if (op==='GOTO') pc=labels.get(item.label);
-        else if (op.startsWith('W')) {
+        else if (op==='PATT') {
+          if (returns.length===3) fail(item.line,'Pattern calls exceed three levels');
+          returns.push(pc);
+          pc=labels.get(item.label);
+        } else if (op==='PEND') {
+          if (returns.length) pc=returns.pop();
+        } else if (op.startsWith('W')) {
           const wait=Number(op.slice(1));
+          if (monitor && wait) locations.push({tick,line:item.line,calls:returns.map(next=>code[next-1].line)});
           tick+=wait;
           if (wait) visited.clear();
         } else if (op.startsWith('N')) notes.push({tick,program,note:item.key,duration:Math.min(Number(op.slice(1)),previewTicks-tick),velocity:item.velocity});
@@ -73,7 +83,8 @@ export function commandPreview(song) {
           changes.push({tick,control:{VOICE:'program',VOL:'volume',PAN:'pan'}[op],value:item.value});
         }
       }
-      return {channel,bank,notes,changes};
+      if (monitor) locations.push({tick:Math.min(tick,previewTicks),line:0,calls:[]});
+      return {channel,bank,notes,changes,...(monitor ? {locations} : {})};
     } catch(error) {throw Object.assign(Error('Track '+(channel+1)+' · '+error.message),{line:error.line,track:channel});}
   });
   return {version:1,ppq:24,bpm:song.bpm,endTick:previewTicks,tracks};

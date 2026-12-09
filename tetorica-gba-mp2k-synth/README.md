@@ -1288,9 +1288,13 @@ Sequencer の **Song BPM** で曲頭のテンポを指定します。**Arrangeme
 
 Sequencer の **New command song…** で名前を決めるか、Files の `songs/track-jump.json` を選ぶ。Track 1 は旋律を最後まで演奏し、Track 2 は `GOTO riff` でベースだけを反復する。**Apply track** で現在のトラックを曲に反映し、**Preview 384 ticks** で先頭から4小節を試せる。Files の保存・カセット書き出しには命令テキストも含まれる。
 
-このプレビューは MP2K 命令のサブセットを既存の演奏 API で再生する。命令は1行ずつ記述でき、字下げは任意。`;` 以降はコメント。`N18 Cn3, v096` はキー60を18 tick 鳴らし、`W24` は時計を24 tick 進める。`VOICE` は曲の bank 内のプログラム番号、`VOL` と `PAN` は0～127。`label:` はトラック内のラベル、`GOTO label` はジャンプ、`FINE` はトラックの命令終了。Monaco では命令名と GOTO のラベル名を補完し、読み込めない環境ではテキスト欄で編集できる。
+このプレビューは MP2K 命令のサブセットを既存の演奏 API で再生する。命令は1行ずつ記述でき、字下げは任意。`;` 以降はコメント。`N18 Cn3, v096` はキー60を18 tick 鳴らし、`W24` は時計を24 tick 進める。`VOICE` は曲の bank 内のプログラム番号、`VOL` と `PAN` は0～127。`label:` はトラック内のラベル、`GOTO label` はジャンプ、`FINE` はトラックの命令終了。Monaco では命令名と GOTO・PATT のラベル名を補完し、読み込めない環境ではテキスト欄で編集できる。
 
-プレビュー長は曲 JSON の `previewTicks`（既定384、最大1536）。未対応命令や待ち時間ゼロの循環はエラーになる。現段階ではバイナリ入出力、ランニングステータス、PATT / PEND、TIE / EOT、実機相当の FINE 時の強制消音は対象外。[命令資料](https://loveemu.github.io/vgmdocs/Summary_of_GBA_Standard_Sound_Driver_MusicPlayer2000.html)・[音名とキー番号](https://github.com/pret/pokeemerald/blob/master/sound/MPlayDef.s)
+Files の `songs/pattern-calls.json`（既存カセットでは **+ Song → Start from → pattern-calls.json**）で Track 2 を選ぶと、2か所の `PATT riff` が同じ音型を呼ぶ。`PEND` で呼び出し元の次の命令へ戻る。トラックごとに3段までネストでき、呼び出し外の PEND は次へ進む。[Sappy のトラック命令資料](https://documentation.help/Sappy/trackbytecode.html)
+
+再生中は現在の待機命令をハイライトし、呼び出し元の PATT 行に印を付ける。`Line 3 → 12` は「3行目から呼ばれ、12行目で待機中」。同じ tick に通過する命令は実時間を使わないため、1行ずつ点滅させない。Pause で位置を保持し、Stop または表示中のソースが演奏内容と異なる場合は印を消す。
+
+プレビュー長は曲 JSON の `previewTicks`（既定384、最大1536）。未対応命令や待ち時間ゼロの循環はエラーになる。現段階ではバイナリ入出力、ランニングステータス、TIE / EOT、実機相当の FINE 時の強制消音は対象外。[命令資料](https://loveemu.github.io/vgmdocs/Summary_of_GBA_Standard_Sound_Driver_MusicPlayer2000.html)・[音名とキー番号](https://github.com/pret/pokeemerald/blob/master/sound/MPlayDef.s)
 
 Synth モードでは下段の Keyboard ｜ Code ｜ Sequencer、Code モードでは上段の Code の隣から Sequencer を開けます。
 

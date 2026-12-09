@@ -193,3 +193,6 @@ main.code-mode {height:100dvh;box-sizing:border-box;display:flex;flex-direction:
 #song-form label {display:grid;gap:.2rem;margin:.5rem 0}
 #song-form input,#song-form select {width:100%;min-width:0;font:inherit}
 #song-programs {font-size:.85rem;padding-left:1.25rem;overflow-wrap:anywhere}
+
+.monaco-editor .command-current-line {background:rgba(55,155,128,.32)}
+.monaco-editor .command-call-line {box-shadow:inset 3px 0 #d79d48}

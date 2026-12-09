@@ -7,8 +7,32 @@ export function setupCommandEditor(loadRuntime,commit) {
   const host=el('command-monaco'),status=el('command-status');
   const drafts=new Map();
   let name,song,editor,monaco,loading=false,setting=false;
+  let playing,frame=-1,decorations,lastMark;
+  function showPosition() {
+    const track=select.selectedIndex;
+    let mark;
+    if (song && name===playing?.label && text.value===playing?.source?.tracks[track]) {
+      const rows=playing.source.frames[track];
+      let low=0,high=rows.length;
+      while (low<high) {
+        const mid=(low+high)>>>1;
+        if (rows[mid].frame<=frame) low=mid+1;
+        else high=mid;
+      }
+      mark=rows[low-1];
+    }
+    if (mark===lastMark) return;
+    lastMark=mark;
+    const lines=mark?.line ? [...mark.calls,mark.line] : [];
+    el('command-position').textContent=lines.length?'Line '+lines.join(' → '):'';
+    decorations?.set(lines.map(line=>({
+      range:new monaco.Range(line,1,line,1),
+      options:{isWholeLine:true,className:line===mark.line?'command-current-line':'command-call-line'}
+    })));
+  }
   const key=()=>JSON.stringify([name,select.selectedIndex]);
   function validate() {
+    showPosition();
     let error;
     try {parseCommands(text.value);} catch(e) {error=e;}
     const line=error?.line ?? 1;
@@ -42,7 +66,7 @@ export function setupCommandEditor(loadRuntime,commit) {
         triggerCharacters:[' '],
         provideCompletionItems(model,pos) {
           const prefix=model.getLineContent(pos.lineNumber).slice(0,pos.column-1);
-          const jump=/^\s*GOTO\s+/i.test(prefix);
+          const jump=/^\s*(?:GOTO|PATT)\s+/i.test(prefix);
           if (!jump && !/^\s*\w*$/.test(prefix)) return {suggestions:[]};
           const word=model.getWordUntilPosition(pos);
           const range=new monaco.Range(pos.lineNumber,word.startColumn,pos.lineNumber,pos.column);
@@ -54,6 +78,8 @@ export function setupCommandEditor(loadRuntime,commit) {
       host.hidden=false;
       editor=monaco.editor.create(host,{value:text.value,language,automaticLayout:true,minimap:{enabled:false},
         ariaLabel:'MP2K track instructions',scrollBeyondLastLine:false});
+      decorations=editor.createDecorationsCollection();
+      lastMark=null;
       text.hidden=true;
       editor.onDidChangeModelContent(()=>{text.value=editor.getValue();changed();});
       validate();
@@ -71,9 +97,15 @@ export function setupCommandEditor(loadRuntime,commit) {
     } catch(error) {status.textContent=error.message;}
   };
   return {
+    transport(active,state) {
+      if (playing!==active) frame=-1;
+      playing=active;
+      if (state) frame=state.position-1;
+      showPosition();
+    },
     load(id,value) {
       panel.hidden=!value;
-      if (!value) {song=null;return;}
+      if (!value) {song=null;showPosition();return;}
       const index=id===name?select.selectedIndex:0;
       name=id;song=value;
       select.replaceChildren(...song.commandTracks.map((_,i)=>new Option('Track '+(i+1),i)));
