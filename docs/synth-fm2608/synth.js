@@ -273,7 +273,7 @@ function setReferenceKey(value) {
   for (const note of held.values()) if (note.source === 'song' && note.kind === 'adpcm') referenceNoteOn(note,{retuneOnly:true});
 }
 
-async function applySettings(value, {isCurrent = () => true,selection:importedSelection, singleFmVoice = false} = {}) {
+async function applySettings(value, {isCurrent = () => true,selection:importedSelection, singleFmVoice = false, singleRhythmVoice = false} = {}) {
   let next = readPreset(value);
   await editQueue;
   if (!isCurrent()) return false;
@@ -290,6 +290,7 @@ async function applySettings(value, {isCurrent = () => true,selection:importedSe
       if (channel !== 2) merged.channel3 = settings.channel3;
     }
     if (kind === 'rhythm' && channel !== 'auto') {
+      if (singleRhythmVoice) merged.rhythm.volume = settings.rhythm.volume;
       merged.rhythm.voices = settings.rhythm.voices.map((voice,index) =>
         index === channel ? next.rhythm.voices[index] : structuredClone(voice));
     }
@@ -587,6 +588,8 @@ function updateFmOverview() {
 }
 function syncOverviewVisibility() {
   const available = section === 'fm';
+  byId('saveRhythmChannel').hidden = section !== 'rhythm';
+  byId('saveRhythmChannel').disabled = selection.rhythm === 'auto';
   byId('saveSsgChannel').hidden = section !== 'ssg';
   byId('saveSsgChannel').disabled = selection.ssg === 'auto';
   byId('saveFmChannel').hidden = !available;
@@ -1507,6 +1510,13 @@ byId('synthMenu').addEventListener('click',event => {
   if (event.target.closest('button')) byId('synthMenu').open = false;
 });
 
+byId('saveRhythmChannel').addEventListener('click', () => run(async () => {
+  await host.ready;
+  await editQueue;
+  const channel = selection.rhythm;
+  if (section !== 'rhythm' || channel === 'auto') return;
+  await host.files.saveRhythmChannel(channel,live() ? rhythmSnapshot(channel) : settings.rhythm.voices[channel]);
+}));
 byId('saveSsgChannel').addEventListener('click', () => run(async () => {
   await host.ready;
   const channel = selection.ssg;

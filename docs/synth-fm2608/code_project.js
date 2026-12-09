@@ -8,6 +8,7 @@ import {createSynthCodeProject} from '../synth/synth_code_project.js?code-files-
 import {createSynthProjectStore} from '../synth/synth_project_store.js?v=draft-reconnect-1';
 import {readPreset,readFmPreset,createDefaultPreset} from './preset.js';
 
+export const FM2608_RHYTHM_VOICE_FORMAT='tetorica-fm2608-rhythm-voice';
 export const FM2608_SSG_FORMAT='tetorica-fm2608-ssg';
 export const FM2608_VOICE_FORMAT='tetorica-fm2608-fm';
 export const FM2608_PROJECT_FORMAT='tetorica-fm2608-code-project';
@@ -35,6 +36,14 @@ function pathForUser(path){path=normalizeVirtualPath(path);if(path==='/'||path==
  * Only explicit sound selection applies this data to the current OPNA. */
 export function readFm2608ProjectSound(data){
   const value=typeof data==='string'||ArrayBuffer.isView(data)||data instanceof ArrayBuffer?JSON.parse(text(data)):data;
+  if(value?.format===FM2608_RHYTHM_VOICE_FORMAT){
+    const {channel,section}=value.importedVoice??{};
+    const preset=createDefaultPreset();
+    if(value.version!==1||section!=='rhythm'||!Number.isInteger(channel)||channel<0||channel>=preset.rhythm.voices.length)
+      throw Error('Invalid rhythm voice preset.');
+    preset.rhythm.voices[channel]=value.voice;
+    return readPreset({...preset,name:value.name});
+  }
   if(value?.format===SSG_CHANNEL_FORMAT){
     const preset=createDefaultPreset();
     return readPreset({...preset,name:'SSG CH'+(value.channel+1),ssg:applySsgChannel(preset.ssg,value,'volume')});

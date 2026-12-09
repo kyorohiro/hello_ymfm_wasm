@@ -1,13 +1,13 @@
 // Compact OPNA Files adapter for the shared Synth Code editor.
 import {SSG_CHANNEL_FORMAT,applySsgChannel,captureSsgChannel,ssgCaptureFile} from '../synth/opn_ssg_capture.js';
 import {fmCaptureFile,readPortableFmVoice} from '../synth/opn_fm_capture.js';
-import {readFmPreset} from './preset.js';
+import {readFmPreset,RHYTHM_NAMES} from './preset.js';
 import {fmEditPath,ssgEditPath} from '../synth/synth_fm_edit_target.js';
 import {renderFileTree} from '../playground/playground_file_tree.js';
 import {transferVirtualFiles,isCheckpointPath} from '../js/tetorica_virtual_files/filesystem.js';
 import {normalizeVirtualPath} from '../js/tetorica_virtual_files/path.js';
 import {installSpuFileContextMenu as installFm2608FileContextMenu} from '../synth-spu/file_context_menu.js?v=spu-files-menu-1';
-import {createFm2608CodeProject,createFm2608ProjectStore,readFm2608ProjectSound,FM2608_SSG_FORMAT,FM2608_VOICE_FORMAT,isFm2608CodePath,isFm2608TextPath,FM2608_PROJECT_MANIFEST,FM2608_PROJECT_CODE_LENGTH,FM2608_PROJECT_FILE_BYTES} from './code_project.js?v=opna-output-menu-1';
+import {createFm2608CodeProject,createFm2608ProjectStore,readFm2608ProjectSound,FM2608_RHYTHM_VOICE_FORMAT,FM2608_SSG_FORMAT,FM2608_VOICE_FORMAT,isFm2608CodePath,isFm2608TextPath,FM2608_PROJECT_MANIFEST,FM2608_PROJECT_CODE_LENGTH,FM2608_PROJECT_FILE_BYTES} from './code_project.js?v=opna-output-menu-1';
 import {extractFm2608VgmPresets} from './vgm_presets.js';
 
 const inside=(path,directory)=>path===directory||path?.startsWith(directory+'/');
@@ -145,6 +145,14 @@ export function setupFm2608CodeFiles({project=createFm2608CodeProject(),getSetti
     const entry=fmCaptureFile(channel,format,voice,document,path=>occupied(project,path));
     return saveCapture(entry);
   }
+  async function saveRhythmChannel(channel,{volume,left,right}){
+    if(disposed||busy||restoring)return false;
+    const name=RHYTHM_NAMES[channel];
+    const document={format:FM2608_RHYTHM_VOICE_FORMAT,version:1,name,
+      importedVoice:{section:'rhythm',channel},voice:{volume,left,right}};
+    readFm2608ProjectSound(document);
+    return saveCapture({path:newSoundPath(project,name),data:JSON.stringify(document,null,2)+'\n'});
+  }
   async function saveSsgChannel(channel,state){
     if(disposed||busy||restoring)return false;
     return saveCapture(ssgCaptureFile(captureSsgChannel(state,channel),path=>occupied(project,path)));
@@ -227,11 +235,11 @@ export function setupFm2608CodeFiles({project=createFm2608CodeProject(),getSetti
       project.select(path);render();schedule();return true;
     }
     if(isFm2608CodePath(path)){project.select(path);render();return await openInCurrentMode(path);}
-    let sound=null,soundError=null,selection,singleFmVoice=false;
+    let sound=null,soundError=null,selection,singleFmVoice=false,singleRhythmVoice=false;
     if(file.type==='text'&&/\.json$/i.test(path)){
       try{
         const value=JSON.parse(file.data),candidate=readFm2608ProjectSound(value);
-        if(candidate){singleFmVoice=value.format===FM2608_VOICE_FORMAT;selection=value.format===SSG_CHANNEL_FORMAT?{section:'ssg',channel:value.channel}:value.format===FM2608_SSG_FORMAT?{section:'ssg',channel:'auto'}:importedVoiceSelection(value.importedVoice);sound=value.format===SSG_CHANNEL_FORMAT?{...candidate,ssg:applySsgChannel(getSettings().ssg,value,'volume')}:candidate;}
+        if(candidate){singleRhythmVoice=value.format===FM2608_RHYTHM_VOICE_FORMAT;singleFmVoice=value.format===FM2608_VOICE_FORMAT;selection=value.format===SSG_CHANNEL_FORMAT?{section:'ssg',channel:value.channel}:value.format===FM2608_SSG_FORMAT?{section:'ssg',channel:'auto'}:importedVoiceSelection(value.importedVoice);sound=value.format===SSG_CHANNEL_FORMAT?{...candidate,ssg:applySsgChannel(getSettings().ssg,value,'volume')}:candidate;}
       }catch(error){soundError=error;}
     }
     if(file.type==='binary' && /\.(tfi|vgi)$/i.test(path)){
@@ -246,7 +254,7 @@ export function setupFm2608CodeFiles({project=createFm2608CodeProject(),getSetti
       setBusy(true);
       try{
         await onBeforeSoundApply();if(disposed||token!==operation)return false;
-        const applied=await applySettings(sound,{isCurrent:()=>!disposed&&token===operation,selection,singleFmVoice});
+        const applied=await applySettings(sound,{isCurrent:()=>!disposed&&token===operation,selection,singleFmVoice,singleRhythmVoice});
         if(applied===false||disposed||token!==operation)return false;
       }finally{
         if(!disposed){
@@ -553,7 +561,7 @@ export function setupFm2608CodeFiles({project=createFm2608CodeProject(),getSetti
   listen(win,'pagehide',()=>{void code?.flush?.();void persistCode();});
   const unwatch=project.onDidChange(()=>{render();schedule();});
   const api={project,get workspaceId(){return identity;},setVisible,setCodeControls(value){code=value;render();},
-    rememberCodeState(value){if(!disposed)project.setCodeState(value);},getCodeState:()=>project.getCodeState(),persistCode,saveFmChannel,saveSsgChannel,saveFmEdit,saveSsgEdit,selectFile,importFiles,importProject,newProject,exportProject,createFile,move,duplicate,remove,saveSound,askSaveSound,
+    rememberCodeState(value){if(!disposed)project.setCodeState(value);},getCodeState:()=>project.getCodeState(),persistCode,saveFmChannel,saveRhythmChannel,saveSsgChannel,saveFmEdit,saveSsgEdit,selectFile,importFiles,importProject,newProject,exportProject,createFile,move,duplicate,remove,saveSound,askSaveSound,
     markSoundDirty(){editRevision++;appliedPreset=null;if(presetSelect)presetSelect.value='';if(disposed||busy||restoring)return;project.setSettings(getSettings());schedule();},
     async dispose(){if(disposed||disposing)return;disposing=true;operation++;newCassetteDialog.close();newCassetteDialog.remove();contextMenu.dispose();await code?.flush?.();await persistCode();disposed=true;if(main)main.inert=false;clearTimeout(saveTimer);unwatch();for(const cleanup of listeners)cleanup();await store.close?.();},
   };
