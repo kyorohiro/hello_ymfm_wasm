@@ -14,6 +14,7 @@ import { installSpuFileContextMenu } from '../synth-spu/file_context_menu.js';
 import { createSynthCodeProject } from '../synth/synth_code_project.js';
 import { createSynthProjectStore } from '../synth/synth_project_store.js';
 import {
+  ADPCM_A_PAD_SUFFIX, isAdpcmAPadPath, readAdpcmAPad, writeAdpcmAPad,
   ADPCM_A_KIT_SUFFIX, createDefaultAdpcmAKit, isAdpcmAKitPath, readAdpcmAKit, writeAdpcmAKit,
 } from './adpcm_a_kit.js';
 import {
@@ -33,7 +34,7 @@ const CODE_PATH = /\.m?js$/i;
 const PATCH_PATH = /\.fm\.json$/i;
 const PORTABLE_PATCH_PATH = /\.(?:tfi|vgi)$/i;
 const SONG_PATH = /\.vg[mz]$/i;
-const FILE_SUFFIX = /\.(?:(?:fm|ssg)\.json|tfi|vgi|m?js|vg[mz]|adpcm-a-kit\.zip|adpcm-b-sample\.zip)$/i;
+const FILE_SUFFIX = /\.(?:(?:fm|ssg)\.json|tfi|vgi|m?js|vg[mz]|adpcm-a-(?:kit|pad)\.zip|adpcm-b-sample\.zip)$/i;
 const METADATA = new Set(['metadata.json', 'cassette.metadata.js']);
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -44,6 +45,7 @@ const size = data => typeof data === 'string' ? encoder.encode(data).length : da
 const isBinaryPath = path => PORTABLE_PATCH_PATH.test(path) || SONG_PATH.test(path) || Boolean(audioDocumentReader(path));
 
 function audioDocumentReader(path) {
+  if (isAdpcmAPadPath(path)) return readAdpcmAPad;
   if (isAdpcmAKitPath(path)) return readAdpcmAKit;
   if (isAdpcmBSamplePath(path)) return readAdpcmBSample;
   return null;
@@ -96,7 +98,7 @@ function checkEntry({ path, data }) {
     return;
   }
   if (typeof data !== 'string' || (!PATCH_PATH.test(path) && !isSsgPresetPath(path) && !CODE_PATH.test(path))) {
-    throw new Error('Choose an FM patch, SSG preset, ADPCM-A kit, ADPCM-B sample, JavaScript, VGM or VGZ file.');
+    throw new Error('Choose an FM patch, SSG preset, ADPCM-A pad or kit, ADPCM-B sample, JavaScript, VGM or VGZ file.');
   }
   if (PATCH_PATH.test(path)) readFm2610Patch(JSON.parse(data));
   if (isSsgPresetPath(path)) readSsgPreset(data);
@@ -142,7 +144,7 @@ function encodeBytes(bytes) {
 export function setupFm2610Files({
   panel, toggle, menuMount, getFmEditChannel, getPatch, applyPatch, getCode, setCode, starterCode,
   setStatus, beforeReplace = () => {}, onVgmChange = () => {}, openVgm,
-  importVgm, getAdpcmAKit, applyAdpcmAKit = () => {}, getAdpcmBSample, applyAdpcmBSample = () => {},
+  importVgm, applyAdpcmAPad, getAdpcmAKit, applyAdpcmAKit = () => {}, getAdpcmBSample, applyAdpcmBSample = () => {},
   getSsgPreset, applySsgPreset = () => {},
 }) {
   const doc = panel.ownerDocument;
@@ -316,7 +318,7 @@ export function setupFm2610Files({
     discardButton.disabled = loading || busy || !fs.has(selected) || !dirty.has(selected);
     autoApplyControl.checked = autoApplyRequest?.enabled ?? workspace.autoSave;
     autoApplyControl.disabled = loading || busy;
-    if ((isSsgPresetPath(selected) && (selected !== activeSsg || typeof getSsgPreset !== 'function')) ||
+    if (isAdpcmAPadPath(selected) || (isSsgPresetPath(selected) && (selected !== activeSsg || typeof getSsgPreset !== 'function')) ||
         (isAdpcmAKitPath(selected) && (selected !== activeKit || typeof getAdpcmAKit !== 'function')) ||
         (isAdpcmBSamplePath(selected) && (selected !== activeSample || typeof getAdpcmBSample !== 'function'))) {
       saveButton.disabled = true;
@@ -501,6 +503,8 @@ export function setupFm2610Files({
     } else if (isSsgPresetPath(path)) {
       await applySsgPreset(readSsgPreset(file.data), {show});
       activeSsg = path;
+    } else if (isAdpcmAPadPath(path)) {
+      await applyAdpcmAPad(audioDocument, {show});
     } else if (isAdpcmAKitPath(path)) {
       await applyAdpcmAKit(audioDocument, {show});
       activeKit = path;
@@ -660,6 +664,24 @@ export function setupFm2610Files({
       flushInstrumentEdits(['ssg']);
       writeAccepted([{ path, data }]);
       activeSsg = path;
+      select(path);
+      show();
+      await persist();
+      setStatus('Saved ' + basename(path) + '.');
+      return path;
+    });
+  }
+
+  async function saveAdpcmAPad(sample) {
+    const data = writeAdpcmAPad(sample);
+    await ready;
+    return operation(async () => {
+      const value = await askName('Save ADPCM-A pad', safeStem(sample.name));
+      if (value === null) return null;
+      const path = namedPath(SAMPLES, value, isAdpcmAPadPath(value.trim()) ? '' : ADPCM_A_PAD_SUFFIX);
+      requireNew(path);
+      flushProjectEdits();
+      writeAccepted([{path, data}]);
       select(path);
       show();
       await persist();
@@ -1090,7 +1112,7 @@ export function setupFm2610Files({
       flushProjectEdits();
       return codeProject.prepareSource(source, options);
     },
-    save, show, saveFmChannel, saveSsgChannel, addVgmFiles, listVgm, readBinary, saveSsgPreset, saveAdpcmAKit, saveAdpcmBSample,
+    save, show, saveFmChannel, saveSsgChannel, addVgmFiles, listVgm, readBinary, saveSsgPreset, saveAdpcmAPad, saveAdpcmAKit, saveAdpcmBSample,
     getEntryPath: () => codePath,
     listCodeFiles: () => describe(fs)
       .filter(entry => entry.type === 'file' && CODE_PATH.test(entry.path))

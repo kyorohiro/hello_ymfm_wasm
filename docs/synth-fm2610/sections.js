@@ -184,7 +184,7 @@ function createSongWaveView(canvas, prepareWaveform, report) {
 
 export function setupFm2610Sections({
   ssgPanel, adpcmAPanel, adpcmBPanel, sound, getMode, releaseAdpcmAKeyboard, releaseAdpcmBKeyboard,
-  saveSsgPreset, saveAdpcmAKit, saveAdpcmBSample, onInstrumentEdited = () => {}, onInstrumentAdopted = () => {}, report = () => {},
+  saveSsgPreset, saveAdpcmAPad, saveAdpcmAKit, saveAdpcmBSample, onInstrumentEdited = () => {}, onInstrumentAdopted = () => {}, report = () => {},
 }) {
   const doc = ssgPanel.ownerDocument;
   const element = (tag, text, className) => {
@@ -691,6 +691,13 @@ export function setupFm2610Sections({
   aPreviewStop.id = 'adpcmAAuditionStop';
   const aPreviewToolbar = element('div', '', 'fm2610-inline-controls');
   aPreviewToolbar.append(aAuto, aPreviewPlay, aPreviewStop);
+  const aSavePad = button('Save CH…', () => {
+    const pad = aPads[aPreviewVoice];
+    const {read} = padWindow(aPreviewVoice);
+    return saveAdpcmAPad({name: pad.sample?.name ?? DRUMS[aPreviewVoice], bytes: read(), voice: pad.voice});
+  });
+  aSavePad.title = 'Save this pad’s sample, voice level and pan to Files.';
+  if (saveAdpcmAPad) aPreviewToolbar.append(aSavePad);
   const aSampleControls = element('div', '', 'fm2610-inline-controls fm2610-adpcm-range');
   aSampleControls.setAttribute('role', 'group');
   aSampleControls.setAttribute('aria-label', 'ADPCM-A sample settings');
@@ -794,6 +801,8 @@ export function setupFm2610Sections({
     for (const [index, pad] of aPads.entries()) pad.select.setAttribute('aria-pressed', String(index === aPreviewVoice));
     aAuto.setAttribute('aria-pressed', String(aPinnedVoice === null));
     aPreviewPlay.disabled = !available;
+    aSavePad.disabled = !available || aPads[aPreviewVoice].missingRom || Boolean(aPads[aPreviewVoice].pending) ||
+      end - start > ADPCM_A_KIT_MAX_SAMPLE_BYTES;
     aVoiceLevel.setValue(voice.volume);
     panLeft.querySelector('input').checked = voice.left;
     panRight.querySelector('input').checked = voice.right;
@@ -1491,6 +1500,20 @@ export function setupFm2610Sections({
     applySsgPreset,
     playAdpcmAKey,
     stopAdpcmAKey,
+    applyAdpcmAPad(sample) {
+      if (isFollowingAdpcm('adpcm-a')) throw new Error('Pause playback before loading a pad.');
+      const channel = aPreviewVoice;
+      const pad = aPads[channel];
+      stopDrums([channel]);
+      cancelAdpcmARangeDrag();
+      pad.pending?.abort();
+      pad.pending = null;
+      if (aState) aState.customLoads[channel] = null;
+      Object.assign(pad, {sample, range: null, voice: sample.voice, missingRom: false});
+      pad.render();
+      selectSongAdpcmA(channel);
+      onInstrumentEdited('adpcm-a');
+    },
     applyAdpcmAKit,
     getAdpcmAKit,
     noteOnAdpcmB: adpcmB.noteOn,

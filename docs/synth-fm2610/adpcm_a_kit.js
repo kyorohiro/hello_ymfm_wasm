@@ -32,31 +32,7 @@ export function normalizeAdpcmAKit(kit) {
     level,
     pads: Array.from(pads, (sample, index) => {
       if (sample === null) return null;
-      const {name, bytes} = sample ?? {};
-      if (typeof name !== 'string' || !name.trim() || name.length > 1024) {
-        throw new TypeError('Invalid sample name for ADPCM-A pad A' + (index + 1) + '.');
-      }
-      if (!(bytes instanceof Uint8Array) || !bytes.length ||
-          bytes.length % 256 || bytes.length > ADPCM_A_KIT_MAX_SAMPLE_BYTES) {
-        throw new RangeError('Invalid ADPCM-A sample size for pad A' + (index + 1) + '.');
-      }
-      const {address, voice} = sample;
-      const normalized = {name, bytes: new Uint8Array(bytes)};
-      if (address !== undefined) {
-        if (!Number.isInteger(address) || address < 0 || address % 256 || address + bytes.length > 0x1000000) {
-          throw new RangeError('Invalid ADPCM-A ROM address for pad A' + (index + 1) + '.');
-        }
-        normalized.address = address;
-      }
-      if (voice !== undefined) {
-        const {volume, left, right} = voice ?? {};
-        if (!Number.isInteger(volume) || volume < 0 || volume > 31 ||
-            typeof left !== 'boolean' || typeof right !== 'boolean') {
-          throw new TypeError('Invalid ADPCM-A voice settings for pad A' + (index + 1) + '.');
-        }
-        normalized.voice = {volume, left, right};
-      }
-      return normalized;
+      return normalizePad(sample, index);
     }),
   };
 }
@@ -107,4 +83,62 @@ export async function readAdpcmAKit(source) {
     throw new Error('ADPCM-A kit contains an unassigned file.');
   }
   return normalizeAdpcmAKit({level: manifest.level, pads});
+}
+
+
+function normalizePad(sample, index = 0) {
+  const {name, bytes} = sample ?? {};
+  if (typeof name !== 'string' || !name.trim() || name.length > 1024) {
+    throw new TypeError('Invalid sample name for ADPCM-A pad A' + (index + 1) + '.');
+  }
+  if (!(bytes instanceof Uint8Array) || !bytes.length ||
+      bytes.length % 256 || bytes.length > ADPCM_A_KIT_MAX_SAMPLE_BYTES) {
+    throw new RangeError('Invalid ADPCM-A sample size for pad A' + (index + 1) + '.');
+  }
+  const {address, voice} = sample;
+  const normalized = {name, bytes: new Uint8Array(bytes)};
+  if (address !== undefined) {
+    if (!Number.isInteger(address) || address < 0 || address % 256 || address + bytes.length > 0x1000000) {
+      throw new RangeError('Invalid ADPCM-A ROM address for pad A' + (index + 1) + '.');
+    }
+    normalized.address = address;
+  }
+  if (voice !== undefined) {
+    const {volume, left, right} = voice ?? {};
+    if (!Number.isInteger(volume) || volume < 0 || volume > 31 ||
+        typeof left !== 'boolean' || typeof right !== 'boolean') {
+      throw new TypeError('Invalid ADPCM-A voice settings for pad A' + (index + 1) + '.');
+    }
+    normalized.voice = {volume, left, right};
+  }
+  return normalized;
+}
+
+export const ADPCM_A_PAD_SUFFIX = '.adpcm-a-pad.zip';
+export const isAdpcmAPadPath = path => typeof path === 'string' && path.toLowerCase().endsWith(ADPCM_A_PAD_SUFFIX);
+
+export function writeAdpcmAPad(sample) {
+  const {bytes, name, voice} = normalizePad(sample);
+  const manifest = {format: 'tetorica-fm2610-adpcm-a-pad', version: 1, name, voice};
+  return createStoredZipBytes([
+    {name: 'pad.json', data: new TextEncoder().encode(JSON.stringify(manifest, null, 2) + '\n')},
+    {name: 'sample.adpcm-a', data: bytes},
+  ]);
+}
+
+export async function readAdpcmAPad(source) {
+  const bytes = source instanceof ArrayBuffer ? new Uint8Array(source) : source;
+  if (!(bytes instanceof Uint8Array) || bytes.length > ADPCM_A_KIT_MAX_SAMPLE_BYTES + MAX_MANIFEST_BYTES + 1024) {
+    throw new RangeError('Invalid ADPCM-A pad size.');
+  }
+  const {files, directories} = await loadPlaygroundCassette(bytes, {crc32});
+  const info = files.get('pad.json');
+  if (directories.length || files.size !== 2 || !info || info.length > MAX_MANIFEST_BYTES) {
+    throw new Error('Invalid ADPCM-A pad archive.');
+  }
+  const manifest = JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(info));
+  if (manifest?.format !== 'tetorica-fm2610-adpcm-a-pad' || manifest.version !== 1 || !manifest.voice) {
+    throw new Error('Choose a Tetorica FM2610 ADPCM-A pad.');
+  }
+  return normalizePad({name: manifest.name, voice: manifest.voice, bytes: files.get('sample.adpcm-a')});
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  ADPCM_A_KIT_MAX_SAMPLE_BYTES, createDefaultAdpcmAKit, readAdpcmAKit, writeAdpcmAKit,
+  ADPCM_A_KIT_MAX_SAMPLE_BYTES, createDefaultAdpcmAKit, readAdpcmAPad, writeAdpcmAPad, readAdpcmAKit, writeAdpcmAKit,
 } from '../../docs/synth-fm2610/adpcm_a_kit.js';
 import { createPlaygroundCassetteZip, loadPlaygroundCassette } from '../../docs/playground/playground_cassette.js';
 import { createStoredZipBytes } from '../../docs/vgm_analyzer/stored_zip.js';
@@ -52,4 +52,14 @@ test('six maximum-size ADPCM-A pads fit in one portable Cassette', async () => {
   const reloaded = files.get(path);
   assert.deepEqual(reloaded, data);
   assert.deepEqual(await readAdpcmAKit(reloaded), kit);
+});
+
+test('ADPCM-A pad captures only its encoded bytes and per-voice settings', async () => {
+  const voice = {volume: 19, left: true, right: false};
+  const bytes = Uint8Array.from({length: 512}, (_, i) => i & 255);
+  const archive = writeAdpcmAPad({name: 'Snare', bytes, voice, address: 0x3400});
+  const restored = await readAdpcmAPad(archive);
+  assert.deepEqual(restored, {name: 'Snare', bytes, voice});
+  await assert.rejects(readAdpcmAKit(archive));
+  await assert.rejects(readAdpcmAPad(writeAdpcmAKit(createDefaultAdpcmAKit())));
 });

@@ -316,6 +316,7 @@ const sections = setupFm2610Sections({
   onInstrumentEdited: kind => files.markInstrumentEdited(kind),
   onInstrumentAdopted: kind => files.detachInstrument(kind),
   saveSsgPreset: preset => files.saveSsgPreset(preset),
+  saveAdpcmAPad: sample => files.saveAdpcmAPad(sample),
   async saveAdpcmAKit(kit) {
     await files.ready;
     return files.saveAdpcmAKit(kit);
@@ -1280,6 +1281,13 @@ const files = setupFm2610Files({
     if (preset.format === SSG_CHANNEL_FORMAT) byId('ssgChannels').querySelector('[data-channel="'+preset.channel+'"]').click();
     if (show) {
       workspaceView.select('ssgTab', {focus: true});
+      if (workspace.dataset.mode === 'synth') workspaceView.select('keyboardTab');
+    }
+  },
+  applyAdpcmAPad(sample, {show}) {
+    sections.applyAdpcmAPad(sample);
+    if (show) {
+      workspaceView.select('adpcmATab', {focus: true});
       if (workspace.dataset.mode === 'synth') workspaceView.select('keyboardTab');
     }
   },
