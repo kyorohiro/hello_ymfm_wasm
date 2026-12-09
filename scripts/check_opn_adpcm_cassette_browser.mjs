@@ -108,16 +108,17 @@ async function verify(opna) {
   } else {
     await player.locator('#adpcmATab').click();
     await player.locator('#adpcmAPanel').getByRole('button',{name:'A5',exact:true}).first().click();
-    if (!await player.locator('#filesPanel').isVisible()) await player.locator('#filesToggle').click();
-    const folder=player.locator('summary[data-file-path="/samples"]');
-    if (!await player.locator(fileSelector).isVisible() && await folder.isVisible()) await folder.click();
-    await player.locator(fileSelector).click();
+    if (await player.locator('#filesPanel').isVisible()) await player.locator('#filesToggle').click();
+    const picker = player.getByLabel('Saved pads');
+    await picker.focus();
+    await picker.selectOption('/'+path);
     const group=player.getByRole('group',{name:'ADPCM-A sample settings'});
     await player.waitForFunction(()=>document.querySelector('#adpcmAPanel [aria-label="ADPCM-A sample settings"] input[type=range]')?.value==='19');
     assert(await group.getByLabel('Pan left').isChecked());
     assert(!await group.getByLabel('Pan right').isChecked());
     assert.equal(await player.locator('#adpcmAPanel').getByRole('button',{name:'A5',exact:true}).first().getAttribute('aria-pressed'),'true');
-    await player.locator('#adpcmAAuditionPlay').click();
+    assert.equal(await picker.evaluate(node => node === document.activeElement),false);
+    await player.keyboard.down('k');
   }
   await player.waitForFunction(()=>meters.some(meter=>{
     const data=new Float32Array(meter.fftSize);
@@ -125,7 +126,7 @@ async function verify(opna) {
     return Math.max(...data)-Math.min(...data)>0.001;
   }),null,{timeout:3000});
   if (opna) await player.keyboard.up('a');
-  else await player.locator('#adpcmAAuditionStop').click();
+  else await player.keyboard.up('k');
   await player.close();
   console.log((opna?'YM2608 ADPCM-B keyboard':'YM2610 ADPCM-A pad A5')+' produced PCM from the sample-only cassette.');
 }

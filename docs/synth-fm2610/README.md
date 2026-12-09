@@ -31,7 +31,8 @@ file context menu, or move it with the rest of the Cassette.
 In **ADPCM-A**, pause the VGM, select **A2**, then choose **Save CH…** and
 name the file. The `.adpcm-a-pad.zip` in `/samples/` contains the selected
 sample range, voice level and pan. To play the hit on **A5**, select **A5**
-first, open the saved file in **Files**, then click **Play sample**.
+first, choose the file under **Saved pads**, then press **K** or click **Play sample**.
+Opening the same file in Files loads it onto the selected pad too.
 Use **Save Kit…** to keep all six pad assignments and the shared ADPCM-A level together.
 
 In **ADPCM-B**, **Save sample…** stores the encoded sample and voice settings in

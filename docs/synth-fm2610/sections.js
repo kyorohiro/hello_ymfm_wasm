@@ -625,7 +625,7 @@ export function setupFm2610Sections({
   const aHeader = title('ADPCM-A · 6 voices', 'Load one-shot samples up to about 113 seconds per voice. Playback is fixed at 8 MHz ÷ 432.');
   const padHelp = element('details', '', 'mixer-help');
   padHelp.append(element('summary', 'How to save and reuse pads'), element('p',
-    'Pause the VGM, select A2, then choose Save CH… and name the file. Select A5, open the saved pad in Files under /samples/, then click Play sample.'),
+    'Pause the VGM, select A2, then choose Save CH… and name the file. Select A5, choose the file under Saved pads, then press K or click Play sample.'),
     element('p', 'Save CH… keeps one sample range, voice level and pan. Save Kit… keeps all six pad assignments and the shared ADPCM-A level.'));
   aHeader.append(padHelp);
   const aSource = element('p', '', 'fm2610-sample-name');
@@ -695,7 +695,10 @@ export function setupFm2610Sections({
   const aPreviewStop = button('Stop sample', () => stopDrums([aPreviewVoice]));
   aPreviewStop.id = 'adpcmAAuditionStop';
   const aPreviewToolbar = element('div', '', 'fm2610-inline-controls');
-  aPreviewToolbar.append(aAuto, aPreviewPlay, aPreviewStop);
+  const padPicker = element('select');
+  const padPickerLabel = element('label', 'Saved pads ');
+  padPickerLabel.append(padPicker);
+  aPreviewToolbar.append(aAuto, padPickerLabel, aPreviewPlay, aPreviewStop);
   const aSavePad = button('Save CH…', () => {
     const pad = aPads[aPreviewVoice];
     const {read} = padWindow(aPreviewVoice);
@@ -1505,6 +1508,7 @@ export function setupFm2610Sections({
     applySsgPreset,
     playAdpcmAKey,
     stopAdpcmAKey,
+    padPicker,
     applyAdpcmAPad(sample) {
       if (isFollowingAdpcm('adpcm-a')) throw new Error('Pause playback before loading a pad.');
       const channel = aPreviewVoice;

@@ -1263,6 +1263,7 @@ const codeEditor = setupFm2610CodeEditor({
 const files = setupFm2610Files({
   panel: byId('filesPanel'),
   toggle: byId('filesToggle'),
+  padPicker: sections.padPicker,
   menuMount: {new: byId('projectNew'), import: byId('projectImport'), export: byId('projectExport')},
   getFmEditChannel: () => fmSelection ?? 'auto',
   getPatch() {

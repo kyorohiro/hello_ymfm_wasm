@@ -35,6 +35,7 @@ try {
   await panel.getByRole('button',{name:'Save CH…'}).click();
   await page.locator('#fm2610FileName').fill('Captured hit');
   await page.getByRole('button',{name:'OK',exact:true}).click();
+  await panel.getByLabel('Saved pads').locator('option[value="/samples/Captured hit.adpcm-a-pad.zip"]').waitFor({state:'attached'});
   await pads.nth(4).getByRole('button',{name:'A5',exact:true}).click();
   await page.locator('[data-file-path="/samples/Captured hit.adpcm-a-pad.zip"]').click();
   await page.waitForFunction(() => document.querySelector('#adpcmAPanel [aria-label="ADPCM-A sample settings"] input[type=range]')?.value === '19');
