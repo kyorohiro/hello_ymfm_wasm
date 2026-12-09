@@ -9,7 +9,20 @@ export function createSynthOutputVisualizer({
   const waveform = new Float32Array(2048);
   const spectrum = new Float32Array(1024);
 
+  const envelopeHistory = [];
+  const historyLength = 160;
+
+  function sampleEnvelope() {
+    if (!analyser) return;
+    analyser.getFloatTimeDomainData(waveform);
+    let sum = 0;
+    for (const sample of waveform) sum += sample * sample;
+    envelopeHistory.push(Math.sqrt(sum / waveform.length));
+    if (envelopeHistory.length > historyLength) envelopeHistory.shift();
+  }
+
   function disconnect() {
+    envelopeHistory.length = 0;
     for (const source of sources) {
       try { source.disconnect(analyser); } catch {}
     }
@@ -62,7 +75,7 @@ export function createSynthOutputVisualizer({
       context.beginPath(); context.moveTo(left, y); context.lineTo(right, y); context.stroke();
       const amplitude = (1 - i / 2) * waveformRange;
       const waveLabel = waveformRange === 1 ? amplitude.toFixed(1) : String(Number(amplitude.toFixed(3)));
-      context.fillText(mode === 'waveform' ? waveLabel : String(i * spectrumFloor / 4), 2, y + 4);
+      context.fillText(mode === 'waveform' ? waveLabel : String(i * (mode === 'envelope' ? -90 : spectrumFloor) / 4), 2, y + 4);
     }
     context.strokeStyle = trace;
     context.lineWidth = 2;
@@ -77,6 +90,14 @@ export function createSynthOutputVisualizer({
       const milliseconds = count / (input?.context.sampleRate ?? 48000) * 1000;
       context.fillText('0 ms', left, height - 6);
       context.fillText(`${milliseconds.toFixed(1)} ms`, right - 55, height - 6);
+    } else if (mode === 'envelope') {
+      for (let i = 0; i < envelopeHistory.length; i++) {
+        const db = Math.max(-90, Math.min(0, 20 * Math.log10(envelopeHistory[i])));
+        const x = left + w * i / (historyLength - 1), y = top - h * db / 90;
+        if (i === 0) context.moveTo(x, y); else context.lineTo(x, y);
+      }
+      context.stroke();
+      context.fillText('dBFS · recent output RMS', left, height - 6);
     } else {
       spectrum.fill(-Infinity);
       input?.getFloatFrequencyData(spectrum);
@@ -113,5 +134,5 @@ export function createSynthOutputVisualizer({
     }
   }
 
-  return {connect, disconnect, draw};
+  return {connect, disconnect, draw, sampleEnvelope, envelopeHistory};
 }

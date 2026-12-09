@@ -104,6 +104,7 @@ const envelope = createOperatorEnvelopeView({
   root: envelopeRoot, isOpen: () => true,
   getOperators: () => [null, ...(fmView?.voice.preset ?? selectedFmPreset()).operators],
   getSelectionKey: () => (fmView?.snapshot.variant ?? variant) + ':' + (fmView?.voice.physicalChannel ?? fmSelection),
+  getOutputEnvelope: () => ({history: visualizer.envelopeHistory, baseScale: 0.25, heldVoicePeak: 0, silenceFloor: 0.001}),
   onEdit(operator, patch) {
     editOperator(operator, patch);
   },
@@ -127,13 +128,17 @@ function drawScope() {
   if (scope.height !== pixelHeight) scope.height = pixelHeight;
   const context = scope.getContext('2d');
   context.setTransform(scale, 0, 0, scale, 0, 0);
-  visualizer.draw({ width, height }, context, scopeMode === 'envelope' ? 'waveform' : scopeMode);
+  visualizer.draw({ width, height }, context, scopeMode);
 }
 
 function monitorOutput() {
   if (!chip || document.hidden || scopeFrame !== null) return;
   scopeFrame = requestAnimationFrame(() => {
     scopeFrame = null;
+    if (scopeMode === 'envelope' && !byId('outputPanel').closest('[hidden]')) {
+      visualizer.sampleEnvelope();
+      if (!envelopeRoot.hidden) envelope.invalidateOutput();
+    }
     drawScope();
     if (songState.playback !== 'playing' && code.getState().running) refreshPerformanceView();
     monitorOutput();
@@ -1211,16 +1216,15 @@ for (const button of scopeButtons) button.addEventListener('click', () => {
   drawScope();
 });
 function syncScopeMode(showFm) {
-  const mode = !showFm && scopeMode === 'envelope' ? 'waveform' : scopeMode;
+  const mode = !showFm && scopeMode;
   for (const button of scopeButtons) {
-    button.hidden = button.dataset.scope === 'envelope' && !showFm;
-    button.setAttribute('aria-pressed', String(button.dataset.scope === mode));
+    button.setAttribute('aria-pressed', String(button.dataset.scope === scopeMode));
   }
   byId('fmMonitorWheels').hidden = !showFm;
-  envelopeRoot.hidden = mode !== 'envelope';
+  envelopeRoot.hidden = !showFm || scopeMode !== 'envelope';
   envelope.setVisible(!envelopeRoot.hidden);
   scope.hidden = !envelopeRoot.hidden;
-  scope.setAttribute('aria-label', 'Output ' + mode);
+  scope.setAttribute('aria-label', 'Output ' + scopeMode);
 }
 new ResizeObserver(drawScope).observe(scope);
 

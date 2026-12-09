@@ -40,6 +40,9 @@ export function setupFm2610Workspace({showFiles, onViewChange, focusCode}) {
     if (sourceTab.dataset.source === 'fm') {
       const overview = byId('fmOverview');
       if (overview.nextElementSibling !== monitor) overview.after(monitor);
+    } else if (['ssg', 'adpcm-a', 'adpcm-b'].includes(sourceTab.dataset.source)) {
+      const panel = panels.get(sourceTab);
+      if (panel.firstElementChild !== monitor) panel.prepend(monitor);
     } else if (synthEditor.previousElementSibling !== monitor) {
       synthEditor.before(monitor);
     }
