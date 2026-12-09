@@ -330,6 +330,9 @@ export function setupFm2610Sections({
     updateSsgOverview();
     onInstrumentEdited('ssg');
   });
+  const ssgPicker = element('select');
+  const ssgPickerLabel = element('label', 'Saved SSG presets ');
+  ssgPickerLabel.append(ssgPicker);
   const ssgSave = saveSsgPreset ? button('Save preset…', () => saveSsgPreset(getSsgPreset())) : null;
   if (ssgSave) ssgSave.id = 'ssgSavePreset';
   const ssgStatus = element('p', '', 'fm2610-sample-name');
@@ -420,7 +423,7 @@ export function setupFm2610Sections({
   ssgShared.append(ssgNoisePeriod.label, ssgEnvelopePeriod.label, ssgEnvelopeShape.label);
   if (ssgSave) ssgShared.append(ssgSave);
   ssgPanel.prepend(title('SSG · 3 voices', 'AUTO rotates notes across three channels and applies each edit to all three. Noise and envelope settings are shared.'));
-  ssgPanel.append(ssgControls, ssgShared, ssgStatus);
+  ssgPanel.append(ssgPickerLabel, ssgControls, ssgShared, ssgStatus);
   showSSGChannel(ssgEditChannel);
 
   let aState;
@@ -1515,7 +1518,7 @@ export function setupFm2610Sections({
     applySsgPreset,
     playAdpcmAKey,
     stopAdpcmAKey,
-    padPicker, kitPicker, samplePicker,
+    ssgPicker, padPicker, kitPicker, samplePicker,
     applyAdpcmAPad(sample) {
       if (isFollowingAdpcm('adpcm-a')) throw new Error('Pause playback before loading a pad.');
       const channel = aPreviewVoice;

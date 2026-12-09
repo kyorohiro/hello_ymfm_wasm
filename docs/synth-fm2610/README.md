@@ -23,6 +23,10 @@ To capture a single FM voice, pause playback, select a physical FM channel and c
 numbered names. Choose **Setting → FM Save CH format** for JSON (default), TFI
 or VGI. Open a captured file in Files to recall its voice.
 
+In the SSG tab, **Saved SSG presets** shows the destination of each preset.
+**CH1–CH3** restores the named channel and any shared noise or envelope settings it uses.
+**All 3 CH** restores the three voices and both shared generators.
+
 In **SSG**, choose **Save preset…** to store all three voices and their shared
 noise and envelope settings in a `.ssg.json` file. Select a preset in Files
 to apply it. You can import one through **Import files…**, export it from the

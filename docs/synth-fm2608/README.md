@@ -91,6 +91,10 @@ To capture a single FM voice, pause playback, select a physical FM channel and c
 numbered names. Choose **Setting → FM Save CH format** for JSON (default), TFI
 or VGI. Open a captured file in Files to recall its voice.
 
+In the SSG tab, **Saved SSG presets** shows the destination of each preset.
+**CH1–CH3** restores the named channel and any shared noise or envelope settings it uses.
+**All 3 CH** restores the three voices and both shared generators.
+
 The Mixer provides software channel mutes shared by Keyboard and Code.
 The preset embeds the selected ADPCM memory range, including successful sample
 uploads made by Code. Absolute sample addresses and the original playback tuning

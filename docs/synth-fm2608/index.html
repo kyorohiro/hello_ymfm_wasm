@@ -151,6 +151,7 @@
 
           <section id="panel-ssg" class="opna-panel" role="tabpanel" aria-labelledby="tab-ssg" hidden>
             <div class="section-heading"><h2>SSG · Tone + Noise</h2><details class="inline-help"><summary aria-label="About SSG">?</summary><p>Each of three SSG channels mixes Tone and Noise. Noise period and the hardware envelope are shared by all three channels. Enabling Envelope routes the shared envelope to this channel's volume. Writing its shape restarts the shared envelope. SSG has mono output.</p></details></div>
+            <label class="instrument-preset-control">Saved SSG presets <select id="ssgPresetPicker" disabled></select></label>
             <div id="ssgControls" class="opna-control-grid"></div>
             <div class="opna-card"><h3>Shared noise</h3><div id="noiseControls" class="opna-control-grid"></div></div>
             <div class="opna-card"><h3>Shared hardware envelope</h3><div id="ssgEnvelopeControls" class="opna-control-grid"></div><canvas id="ssgEnvelopeCanvas" width="850" height="140" aria-label="Shared SSG envelope shape"></canvas></div>

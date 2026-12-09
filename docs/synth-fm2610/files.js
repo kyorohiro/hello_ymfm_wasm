@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {createSsgPicker} from '../synth/opn_ssg_picker.js';
 import {SSG_CHANNEL_FORMAT,captureSsgChannel,ssgCaptureFile} from '../synth/opn_ssg_capture.js';
 import {fmEditPath,ssgEditPath} from '../synth/synth_fm_edit_target.js';
 import { isCheckpointPath, transferVirtualFiles } from '../js/tetorica_virtual_files/filesystem.js';
@@ -142,7 +143,7 @@ function encodeBytes(bytes) {
 }
 
 export function setupFm2610Files({
-  panel, toggle, menuMount, padPicker, kitPicker, samplePicker, getFmEditChannel, getPatch, applyPatch, getCode, setCode, starterCode,
+  panel, toggle, menuMount, ssgPicker, padPicker, kitPicker, samplePicker, getFmEditChannel, getPatch, applyPatch, getCode, setCode, starterCode,
   setStatus, beforeReplace = () => {}, onVgmChange = () => {}, openVgm,
   importVgm, applyAdpcmAPad, getAdpcmAKit, applyAdpcmAKit = () => {}, getAdpcmBSample, applyAdpcmBSample = () => {},
   getSsgPreset, applySsgPreset = () => {},
@@ -296,7 +297,9 @@ export function setupFm2610Files({
     {select: padPicker, directory: SAMPLES, accepts: isAdpcmAPadPath, suffix: ADPCM_A_PAD_SUFFIX, prompt: 'Load pad…', empty: 'No saved pads'},
     {select: samplePicker, directory: SAMPLES, accepts: isAdpcmBSamplePath, suffix: ADPCM_B_SAMPLE_SUFFIX, prompt: 'Load sample…', empty: 'No saved samples'},
   ].filter(({select}) => select);
-  for (const {select} of samplePickers) {
+  const renderSsgPicker = createSsgPicker(ssgPicker);
+  const ssgCache = new Map();
+  for (const select of [ssgPicker, ...samplePickers.map(picker => picker.select)].filter(Boolean)) {
     select.addEventListener('change', () => {
       const path = select.value;
       select.selectedIndex = 0;
@@ -307,6 +310,24 @@ export function setupFm2610Files({
 
   function refresh() {
     const entries = describe(fs);
+    if (ssgPicker) {
+      const presets = [];
+      const present = new Set();
+      for (const {path,type} of entries) {
+        if (type !== 'file' || !inside(path, PATCHES) || !isSsgPresetPath(path)) continue;
+        present.add(path);
+        const {data} = fs.get(path);
+        let cached = ssgCache.get(path);
+        if (!cached || cached.data !== data) {
+          const preset = readSsgPreset(data);
+          cached = {data,channel:preset.format === SSG_CHANNEL_FORMAT ? preset.channel : 'all'};
+          ssgCache.set(path, cached);
+        }
+        presets.push({path,channel:cached.channel});
+      }
+      for (const path of ssgCache.keys()) if (!present.has(path)) ssgCache.delete(path);
+      renderSsgPicker(presets, loading || busy);
+    }
     const structure = JSON.stringify(entries);
     if (structure !== lastStructure) {
       for (const {select, directory, accepts, suffix, prompt, empty} of samplePickers) {
