@@ -26,3 +26,17 @@ export function readPortableFmVoice(path, data) {
   const voice = /\.tfi$/i.test(path) ? parseTfi(data) : parseVgi(data);
   return {...voice, operators:voice.operators.slice(1)};
 }
+
+export function renderSavedFmPresets(select, paths) {
+  if (!select) return;
+  const option = (value, text) => {
+    const node = select.ownerDocument.createElement('option');
+    node.value = value;
+    node.textContent = text;
+    return node;
+  };
+  const prompt = option('', paths.length ? 'Load FM preset…' : 'No saved FM presets');
+  prompt.disabled = true;
+  select.replaceChildren(prompt, ...paths.map(path => option(path, path.replace(/^\/presets\//, ''))));
+  select.selectedIndex = 0;
+}

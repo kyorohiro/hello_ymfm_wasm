@@ -1,7 +1,7 @@
 // Compact OPNA Files adapter for the shared Synth Code editor.
 import {createSsgPicker} from '../synth/opn_ssg_picker.js';
 import {SSG_CHANNEL_FORMAT,applySsgChannel,captureSsgChannel,ssgCaptureFile} from '../synth/opn_ssg_capture.js';
-import {fmCaptureFile,readPortableFmVoice} from '../synth/opn_fm_capture.js';
+import {fmCaptureFile,renderSavedFmPresets,readPortableFmVoice} from '../synth/opn_fm_capture.js';
 import {SAMPLE_SUFFIX,isSamplePath,readSample,writeSample} from './adpcm_sample_document.js';
 import {readFmPreset,RHYTHM_NAMES} from './preset.js';
 import {fmEditPath,ssgEditPath} from '../synth/synth_fm_edit_target.js';
@@ -110,6 +110,7 @@ export function setupFm2608CodeFiles({project=createFm2608CodeProject(),getSetti
   const report=error=>{if(error?.name!=='AbortError')say(`Files: ${error?.message??error}`);};
   const allowed=path=>{path=normalizeVirtualPath(path);if(path==='/'||path===FM2608_PROJECT_MANIFEST||isCheckpointPath(path))throw Error('That path is reserved.');return path;};
   const samplePicker = doc.getElementById('adpcmSamplePicker');
+  const fmPicker = doc.getElementById('fmPresetPicker');
   const ssgPicker = doc.getElementById('ssgPresetPicker');
   const renderSsgPicker = createSsgPicker(ssgPicker);
   const rhythmPicker = doc.getElementById('rhythmPresetPicker');
@@ -136,9 +137,11 @@ export function setupFm2608CodeFiles({project=createFm2608CodeProject(),getSetti
   }
   function renderPresets(files){
     if(!presetSelect){const paths=new Set(files.map(file=>file.path));for(const path of presetCache.keys())if(!paths.has(path))presetCache.delete(path);return;}
-    const present=new Set(),entries=[];
+    const present=new Set(),entries=[],fmPaths=[];
     for(const file of files) {
-      if(!file.path.startsWith('/presets/'))continue;
+      const inPresets = file.path.startsWith('/presets/');
+      if (file.type === 'binary' && /\.(tfi|vgi)$/i.test(file.path)) fmPaths.push(file.path);
+      if (!inPresets && file.type !== 'text') continue;
       if(file.type==='binary' && (isSamplePath(file.path)||/\.(tfi|vgi)$/i.test(file.path))) {
         entries.push({path:file.path,value:file.path,label:file.path});
         continue;
@@ -146,25 +149,29 @@ export function setupFm2608CodeFiles({project=createFm2608CodeProject(),getSetti
       if(file.type!=='text'||!/\.json$/i.test(file.path))continue;
       present.add(file.path);let saved=presetCache.get(file.path);
       if(saved?.kind!=='json'||saved.data!==file.data) {
-        let name=null, rhythmChannel, ssgChannel;
+        let name=null, rhythmChannel, ssgChannel, fmVoice=false;
         try {
           const value = JSON.parse(file.data);
           name = readFm2608ProjectSound(value)?.name ?? null;
+          fmVoice = name !== null && (value.format === FM2608_VOICE_FORMAT || value.importedVoice?.section === 'fm');
           if (value.format === SSG_CHANNEL_FORMAT) ssgChannel = value.channel;
           else if (value.format === FM2608_SSG_FORMAT || value.importedVoice?.section === 'ssg') ssgChannel = 'all';
           if (name !== null && value.format === FM2608_RHYTHM_VOICE_FORMAT) rhythmChannel = value.importedVoice.channel;
         } catch {}
-        saved={kind:'json',data:file.data,name,rhythmChannel,ssgChannel};presetCache.set(file.path,saved);
+        saved={kind:'json',data:file.data,name,rhythmChannel,ssgChannel,fmVoice};presetCache.set(file.path,saved);
       }
-      if(saved.name!==null)entries.push({kind:'json',ssgChannel:saved.ssgChannel,rhythmChannel:saved.rhythmChannel,path:file.path,value:file.path,label:`${saved.name} · ${file.path}`});
+      if (saved.fmVoice) fmPaths.push(file.path);
+      if(inPresets && saved.name!==null)entries.push({kind:'json',ssgChannel:saved.ssgChannel,rhythmChannel:saved.rhythmChannel,path:file.path,value:file.path,label:`${saved.name} · ${file.path}`});
     }
     for(const path of presetCache.keys())if(!present.has(path))presetCache.delete(path);
     entries.sort((a,b)=>a.path.localeCompare(b.path));presetOptions=new Map(entries.map(entry=>[entry.value,entry]));
-    const signature=JSON.stringify(entries);
+    fmPaths.sort((a,b) => a.localeCompare(b));
+    const signature=JSON.stringify([entries,fmPaths]);
     if(signature!==presetSignature) {
       presetSignature=signature;const placeholder=make('option',null,entries.length?'Load preset…':'No playable presets');placeholder.value='';placeholder.disabled=true;
       const options=entries.map(entry=>{const option=make('option',null,entry.label);option.value=entry.value;option.title=entry.path;return option;});
       presetSelect.replaceChildren(placeholder,...options);
+      renderSavedFmPresets(fmPicker, fmPaths);
       renderSsgPicker(entries.filter(entry => entry.ssgChannel !== undefined)
         .map(entry => ({path:entry.path,channel:entry.ssgChannel})), busy);
       rhythmEntries = entries.filter(entry => Number.isInteger(entry.rhythmChannel));
@@ -187,6 +194,7 @@ export function setupFm2608CodeFiles({project=createFm2608CodeProject(),getSetti
     if(appliedPreset && (appliedPreset.kind==='binary' ? project.fs.getRevision(appliedPreset.path)!==appliedPreset.revision : project.fs.get(appliedPreset.path)?.data!==appliedPreset.data))appliedPreset=null;
     presetSelect.value=applied?.value??'';
     presetSelect.disabled=busy||!entries.length;
+    if (fmPicker) fmPicker.disabled = busy || fmPicker.options.length < 2;
     if (ssgPicker) ssgPicker.disabled = busy || ssgPicker.options.length < 2;
     if (rhythmPicker) rhythmPicker.disabled = busy || rhythmPicker.options.length < 2;
     if (samplePicker) samplePicker.disabled = busy || samplePicker.options.length < 2;
@@ -618,7 +626,7 @@ export function setupFm2608CodeFiles({project=createFm2608CodeProject(),getSetti
   listen(newCassetteDialog,'cancel',event=>{event.preventDefault();cancelNewCassette();});
   listen(newCassetteExport,'click',()=>void newProject({exportCurrent:true}).catch(report));
   listen(newCassetteCreate,'click',()=>void newProject().catch(report));
-  for (const picker of [samplePicker, rhythmPicker, ssgPicker]) listen(picker, 'change', () => {
+  for (const picker of [samplePicker, rhythmPicker, ssgPicker, fmPicker]) listen(picker, 'change', () => {
     const path = picker.value;
     picker.selectedIndex = 0;
     picker.blur();

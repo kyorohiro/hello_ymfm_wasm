@@ -23,6 +23,8 @@ To capture a single FM voice, pause playback, select a physical FM channel and c
 numbered names. Choose **Setting → FM Save CH format** for JSON (default), TFI
 or VGI. Open a captured file in Files to recall its voice.
 
+In the FM tab, **Saved FM presets** lists playable FM patches. Select a JSON, TFI or VGI entry to recall it with Files closed. CH3 special tuning is stored in JSON.
+
 In the SSG tab, **Saved SSG presets** shows the destination of each preset.
 **CH1–CH3** restores the named channel and any shared noise or envelope settings it uses.
 **All 3 CH** restores the three voices and both shared generators.

@@ -6,7 +6,7 @@ import { isCheckpointPath, transferVirtualFiles } from '../js/tetorica_virtual_f
 import { dirname, normalizeVirtualPath } from '../js/tetorica_virtual_files/path.js';
 import { createVirtualFileWorkspace } from '../js/tetorica_virtual_files/workspace.js';
 import {createOpnFmBank} from '../synth/opn_fm_bank.js';
-import {fmCaptureFile,readPortableFmVoice} from '../synth/opn_fm_capture.js';
+import {fmCaptureFile,renderSavedFmPresets,readPortableFmVoice} from '../synth/opn_fm_capture.js';
 import { createPlaygroundCassetteZip, loadPlaygroundCassette } from '../playground/playground_cassette.js';
 import { renderFileTree } from '../playground/playground_file_tree.js';
 import { getFm2610CodeExamples, getFm2610CodeExampleUpdates } from './code_examples.js';
@@ -297,9 +297,10 @@ export function setupFm2610Files({
     {select: padPicker, directory: SAMPLES, accepts: isAdpcmAPadPath, suffix: ADPCM_A_PAD_SUFFIX, prompt: 'Load pad…', empty: 'No saved pads'},
     {select: samplePicker, directory: SAMPLES, accepts: isAdpcmBSamplePath, suffix: ADPCM_B_SAMPLE_SUFFIX, prompt: 'Load sample…', empty: 'No saved samples'},
   ].filter(({select}) => select);
+  const fmPicker = doc.getElementById('fmPresetPicker');
   const renderSsgPicker = createSsgPicker(ssgPicker);
   const ssgCache = new Map();
-  for (const select of [ssgPicker, ...samplePickers.map(picker => picker.select)].filter(Boolean)) {
+  for (const select of [fmPicker, ssgPicker, ...samplePickers.map(picker => picker.select)].filter(Boolean)) {
     select.addEventListener('change', () => {
       const path = select.value;
       select.selectedIndex = 0;
@@ -330,6 +331,8 @@ export function setupFm2610Files({
     }
     const structure = JSON.stringify(entries);
     if (structure !== lastStructure) {
+      renderSavedFmPresets(fmPicker, entries.filter(({path,type}) => type === 'file' &&
+        (PATCH_PATH.test(path) || PORTABLE_PATCH_PATH.test(path))).map(entry => entry.path));
       for (const {select, directory, accepts, suffix, prompt, empty} of samplePickers) {
         const samples = entries.filter(entry => entry.type === 'file' &&
           entry.path.startsWith(directory + '/') && accepts(entry.path));
@@ -359,6 +362,7 @@ export function setupFm2610Files({
     for (const command of [newCode, newPatch, saveButton, importButton, newButton, examplesButton, exportButton, exportBank]) {
       command.disabled = loading || busy;
     }
+    if (fmPicker) fmPicker.disabled = loading || busy || fmPicker.options.length < 2;
     for (const {select} of samplePickers) select.disabled = loading || busy || select.options.length < 2;
     discardButton.disabled = loading || busy || !fs.has(selected) || !dirty.has(selected);
     autoApplyControl.checked = autoApplyRequest?.enabled ?? workspace.autoSave;
