@@ -1288,7 +1288,7 @@ Sequencer の **Song BPM** で曲頭のテンポを指定します。**Arrangeme
 
 Sequencer の **New command song…** で名前を決めるか、Files の `songs/track-jump.json` を選ぶ。Track 1 は旋律を最後まで演奏し、Track 2 は `GOTO riff` でベースだけを反復する。**Apply track** で現在のトラックを曲に反映し、**Preview 384 ticks** で先頭から4小節を試せる。Files の保存・カセット書き出しには命令テキストも含まれる。
 
-このプレビューは MP2K 命令のサブセットを既存の演奏 API で再生する。命令は1行ずつ記述でき、字下げは任意。`;` 以降はコメント。`N18 Cn3, v096` はキー60を18 tick 鳴らし、`W24` は時計を24 tick 進める。`VOICE` は曲の bank 内のプログラム番号、`VOL` と `PAN` は0～127。`label:` はトラック内のラベル、`GOTO label` はジャンプ、`FINE` はトラックの命令終了。Monaco では命令名と GOTO・PATT のラベル名を補完し、読み込めない環境ではテキスト欄で編集できる。
+このプレビューは MP2K 命令のサブセットを既存の演奏 API で再生する。命令は1行ずつ記述でき、字下げは任意。行頭・行末の `;;`、`;`、`#` から行末まではコメント。Monaco の行コメント切り替えには `;;` を使う。`N18 Cn3, v096` はキー60を18 tick 鳴らし、`W24` は時計を24 tick 進める。`VOICE` は曲の bank 内のプログラム番号、`VOL` と `PAN` は0～127。`label:` はトラック内のラベル、`GOTO label` はジャンプ、`FINE` はトラックの命令終了。Monaco では命令名と GOTO・PATT のラベル名を補完し、読み込めない環境ではテキスト欄で編集できる。
 
 Files の `songs/pattern-calls.json`（既存カセットでは **+ Song → Start from → pattern-calls.json**）で Track 2 を選ぶと、2か所の `PATT riff` が同じ音型を呼ぶ。`PEND` で呼び出し元の次の命令へ戻る。トラックごとに3段までネストでき、呼び出し外の PEND は次へ進む。[Sappy のトラック命令資料](https://documentation.help/Sappy/trackbytecode.html)
 

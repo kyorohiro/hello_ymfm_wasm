@@ -70,3 +70,10 @@ test('EOT handles implicit key, unmatched key, same-tick release and independent
   assert.equal(events[2].off,true);
   assert.throws(()=>parseCommands('EOT Gn3, v080'),/Expected a key/);
 });
+
+test('comments on labels and instructions preserve playback and source line numbers',()=>{
+  const source=';; introduction\n# GOTO missing\nriff: # label\nN12 Cn3, v096 ;; play\nW24 # wait\nGOTO riff ; repeat';
+  const [track]=commandPreview({version:1,previewTicks:48,commandTracks:[source]},true).tracks;
+  assert.deepEqual(track.notes.map(n=>n.tick),[0,24]);
+  assert.deepEqual(track.locations.map(p=>p.line),[5,5,0]);
+});

@@ -151,7 +151,7 @@ async function main() {
       assert.equal(await page.locator('#command-position').textContent(),'Line 8');
       await page.click('#score-stop');
       await at('');
-      assert.equal(await view.locator('.command-current-line').count(),0);
+      await view.locator('.command-current-line').first().waitFor({state:'detached'});
       console.log('Monaco offered GOTO and the active track label.');
       return;
     }

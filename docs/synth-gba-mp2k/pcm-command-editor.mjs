@@ -62,15 +62,20 @@ export function setupCommandEditor(loadRuntime,commit) {
       monaco=await loadRuntime();
       const language='mp2k-track';
       monaco.languages.register({id:language});
+      monaco.languages.setLanguageConfiguration(language,{comments:{lineComment:';;'}});
+      monaco.languages.setMonarchTokensProvider(language,{
+        tokenizer:{root:[[/[;#].*$/,'comment']]}
+      });
       monaco.languages.registerCompletionItemProvider(language,{
         triggerCharacters:[' '],
         provideCompletionItems(model,pos) {
           const prefix=model.getLineContent(pos.lineNumber).slice(0,pos.column-1);
+          if (/[;#]/.test(prefix)) return {suggestions:[]};
           const jump=/^\s*(?:GOTO|PATT)\s+/i.test(prefix);
           if (!jump && !/^\s*\w*$/.test(prefix)) return {suggestions:[]};
           const word=model.getWordUntilPosition(pos);
           const range=new monaco.Range(pos.lineNumber,word.startColumn,pos.lineNumber,pos.column);
-          const labels=[...model.getValue().matchAll(/^\s*([A-Za-z_]\w*):[ \t]*(?:;.*)?$/gm)].map(m=>m[1]);
+          const labels=[...model.getValue().matchAll(/^\s*([A-Za-z_]\w*):[ \t]*(?:[;#].*)?$/gm)].map(m=>m[1]);
           return {suggestions:(jump?labels:instructions).map(label=>({label,insertText:label,range,
             kind:jump?monaco.languages.CompletionItemKind.Reference:monaco.languages.CompletionItemKind.Keyword}))};
         }

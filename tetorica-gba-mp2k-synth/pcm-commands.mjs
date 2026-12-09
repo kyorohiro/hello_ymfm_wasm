@@ -10,7 +10,7 @@ export function parseCommands(source) {
   if (typeof source!=='string' || source.length>65536) throw Error('Expected up to 64 KiB of track text');
   const labels=new Map(),code=[];
   for (const [index,raw] of source.split(/\r?\n/).entries()) {
-    const line=index+1,text=raw.split(';')[0].trim();
+    const line=index+1,text=raw.split(/[;#]/,1)[0].trim();
     if (!text) continue;
     if (text.endsWith(':')) {
       const label=text.slice(0,-1);
