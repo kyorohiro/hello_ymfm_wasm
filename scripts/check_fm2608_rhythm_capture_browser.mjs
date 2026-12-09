@@ -14,7 +14,12 @@ try {
   const readVoice = () => Promise.all(['volume','left','right'].map(key => control(key).textContent()));
   await page.locator('#tab-rhythm').click();
   await page.locator('#liveUpdate').uncheck();
+  const picker = page.getByLabel('Saved drum settings');
+  assert(await picker.isDisabled());
   await select(0);
+  await page.locator('#saveRhythmChannel').click();
+  await picker.locator('option').nth(1).waitFor({state:'attached'});
+  const bass = await picker.locator('option').nth(1).getAttribute('value');
   // Distinguish the destination state from both the song and factory defaults.
   await page.locator('[data-control="rhythm.sharedVolume"] .param-button').last().click();
   await page.locator('[data-control="rhythm.volume"] .param-button').last().click();
@@ -41,7 +46,29 @@ try {
   await file.waitFor({state:'attached'});
   await page.locator('#songStop').click();
   await select(2);
-  await file.click();
+  assert(await picker.isDisabled());
+  await select(0);
+  assert.deepEqual(await picker.locator('option').evaluateAll(options => options.map(o => o.value)), ['',bass]);
+  await select(1);
+  const path = '/presets/Snare.opna.json';
+  assert.deepEqual(await picker.locator('option').evaluateAll(options => options.map(o => o.value)), ['',path]);
+  if (await page.locator('#opnaFilesPanel').isVisible()) await page.locator('#opnaFilesToggle').click();
+  await picker.focus();
+  await picker.selectOption(path);
+  await page.waitForFunction(() => document.querySelector('[data-control="rhythm.volume"] .param-value').textContent === '19');
+  assert(await page.locator('#opnaFilesPanel').isHidden());
+  assert.equal(await picker.evaluate(el => el === document.activeElement), false);
+  await page.evaluate(() => {
+    window.snareWrites = [];
+    const post = MessagePort.prototype.postMessage;
+    MessagePort.prototype.postMessage = function(message,...args) {
+      if (message?.type === 'write' && message.port === 0 && message.register === 0x10) window.snareWrites.push(message.value);
+      return post.call(this,message,...args);
+    };
+  });
+  await page.keyboard.down('a');
+  await page.waitForFunction(() => window.snareWrites.includes(2));
+  await page.keyboard.up('a');
   await page.waitForFunction(() => document.querySelector('#channelTabs [data-channel="1"]').getAttribute('aria-selected') === 'true');
   assert.deepEqual(await readVoice(),['19','ON','OFF']);
   assert.equal(await control('sharedVolume').textContent(),shared);
@@ -50,7 +77,7 @@ try {
     assert.deepEqual(await readVoice(),voices[i]);
   }
   assert.deepEqual(errors,[]);
-  console.log('Paused snare recalled from Files; other five rhythm voices and shared level preserved.');
+  console.log('Paused snare recalled from its filtered picker and triggered with the keyboard; other five rhythm voices and shared level preserved.');
 } finally {
   await browser.close();
 }

@@ -778,7 +778,10 @@ function renderChannelTabs() {
     root.append(button);
   }
   updateChannelActivity();
-  if (section === 'rhythm') updateRhythmPadLabels();
+  if (section === 'rhythm') {
+    host?.files.setRhythmChannel(selection.rhythm);
+    updateRhythmPadLabels();
+  }
 }
 function selectSection(value,{releaseNotes = true} = {}) {
   if (releaseNotes) releaseKeyboard();
