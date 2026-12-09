@@ -1294,7 +1294,9 @@ Files の `songs/pattern-calls.json`（既存カセットでは **+ Song → Sta
 
 再生中は現在の待機命令をハイライトし、呼び出し元の PATT 行に印を付ける。`Line 3 → 12` は「3行目から呼ばれ、12行目で待機中」。同じ tick に通過する命令は実時間を使わないため、1行ずつ点滅させない。Pause で位置を保持し、Stop または表示中のソースが演奏内容と異なる場合は印を消す。
 
-プレビュー長は曲 JSON の `previewTicks`（既定384、最大1536）。未対応命令や待ち時間ゼロの循環はエラーになる。現段階ではバイナリ入出力、ランニングステータス、TIE / EOT、実機相当の FINE 時の強制消音は対象外。[命令資料](https://loveemu.github.io/vgmdocs/Summary_of_GBA_Standard_Sound_Driver_MusicPlayer2000.html)・[音名とキー番号](https://github.com/pret/pokeemerald/blob/master/sound/MPlayDef.s)
+初回の Sequencer は命令テキストの `held-duet.json` を開く。既存カセットには **+ Song → Start from → held-duet.json** で追加できる。`TIE Cn3, v096` で音を保持し、`EOT Cn3` でそのキーをリリースする。作例では G を先に離し、C をさらに48 tick 保持する。EOT のキーを省くと、そのトラックで直前に指定したキーを使う。プレビュー末端まで残った TIE はそこでリリースする。
+
+プレビュー長は曲 JSON の `previewTicks`（既定384、最大1536）。未対応命令や待ち時間ゼロの循環はエラーになる。現段階ではバイナリ入出力、ランニングステータス、実機相当の FINE 時の強制消音は対象外。[命令資料](https://loveemu.github.io/vgmdocs/Summary_of_GBA_Standard_Sound_Driver_MusicPlayer2000.html)・[音名とキー番号](https://github.com/pret/pokeemerald/blob/master/sound/MPlayDef.s)
 
 Synth モードでは下段の Keyboard ｜ Code ｜ Sequencer、Code モードでは上段の Code の隣から Sequencer を開けます。
 

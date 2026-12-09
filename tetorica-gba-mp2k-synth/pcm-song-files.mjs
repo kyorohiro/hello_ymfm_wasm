@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {compileSong} from './pcm-song.mjs';
 
+export const starterCommandSong='held-duet.json';
 export const firstSong='first-duet.json';
 export const firstScore=JSON.stringify({version:1,ppq:24,bpm:108,tempos:[{tick:48,bpm:84}],tracks:[
   {channel:0,program:0,notes:[{tick:0,duration:40,note:'C3'},{tick:48,duration:40,note:'G2'}]},
@@ -22,6 +23,9 @@ function grooveBar(firstHits,secondHits) {
 }
 export const factorySongs={
   [firstSong]:firstScore,
+  [starterCommandSong]:JSON.stringify({version:1,bpm:104,previewTicks:144,commandTracks:[
+    'VOICE 0\nVOL 96\nTIE Cn3, v096\nTIE Gn3, v080\nW24\nPAN 40\nW24\nEOT Gn3\nVOL 72\nW48\nEOT Cn3\nW48\nFINE'
+  ]},null,2),
   'pattern-calls.json':JSON.stringify({version:1,bpm:120,bank:0,previewTicks:192,commandTracks:[
     'VOICE 0\nVOL 96\nN36 Cn3, v096\nW48\nN36 En3, v096\nW48\nN72 Gn3, v096\nW96\nFINE',
     'VOICE 0\nVOL 72\nPATT riff\nN18 En2, v096\nW24\nPATT riff\nN36 Gn2, v096\nW48\nFINE\nriff:\nN12 Cn2, v088\nW24\nPEND'

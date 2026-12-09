@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {firstSong,factorySongs} from './pcm-song-files.mjs';
+import {firstSong,factorySongs,starterCommandSong} from './pcm-song-files.mjs';
 import {setupWaveEditor} from './pcm-wave-editor.mjs';
 import {demoFiles,squareTom,square2Drum,waveDrum} from './pcm-demo.mjs';
 import {reedSource} from './instrument.mjs';
@@ -878,6 +878,7 @@ export function setupSamples(send,trackIndex) {
     .finally(()=>{
       if (![...savedFiles.keys()].some(key=>key.startsWith(':song:'))) {
         const entries=Object.entries(factorySongs).map(([name,score])=>[':song:'+name,score]);
+        entries.push([':selectedSong',starterCommandSong]);
         for (const [key,text] of entries) savedFiles.set(key,text);
         persist(entries);
       }
@@ -1028,12 +1029,12 @@ export function setupSamples(send,trackIndex) {
       store.clear();
       for (const [path,data] of entries) store.put(data,path);
       for (const [name,text] of Object.entries(session.songs ?? factorySongs)) store.put(text,':song:'+name);
-      store.put(session.selectedSong ?? firstSong,':selectedSong');
+      store.put(session.selectedSong ?? (session.songs ? firstSong : starterCommandSong),':selectedSong');
       store.put(session,':session');store.put(reed,':reed');
     });
     savedFiles.clear();pending.clear();
     for (const [name,text] of Object.entries(session.songs ?? factorySongs)) savedFiles.set(':song:'+name,text);
-    savedFiles.set(':selectedSong',session.selectedSong ?? firstSong);
+    savedFiles.set(':selectedSong',session.selectedSong ?? (session.songs ? firstSong : starterCommandSong));
     for (const [path,data] of entries) savedFiles.set(path,data);
     savedFiles.set(':reed',reed);
     reedSettings=reed;

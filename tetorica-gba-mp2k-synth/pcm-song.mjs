@@ -62,7 +62,7 @@ export function controlValue(control,value,where) {
   };
   throw Error(where+' unknown track control '+String(control));
 }
-function order(edge) {if (edge.bpm!==undefined || edge.voice) return -1;return edge.off ? 0 : edge.control!==undefined ? 1 : 2;}
+function order(edge) {if (edge.bpm!==undefined || edge.voice) return -1;if (edge.immediateRelease) return 3;return edge.off ? 0 : edge.control!==undefined ? 1 : 2;}
 
 export function compileSong(song,length=frameLength,monitor=false) {
   if (song?.commandTracks!==undefined) return compileTracks(commandPreview(song,monitor),length,undefined,monitor,undefined,true);
@@ -128,7 +128,7 @@ function compileTracks(song,length,timing,monitor,noteIds,commands=false) {
     for (const [j,event] of track.notes.entries()) {
       const where=label+' note '+j;
       const start=tick(event?.tick,where+' tick');
-      const duration=integer(event.duration,1,Number.MAX_SAFE_INTEGER,where+' duration');
+      const duration=integer(event.duration,commands?0:1,Number.MAX_SAFE_INTEGER,where+' duration');
       const stop=tick(start+duration,where+' end');
       let note;
       try {note=midi(event.note);} catch {throw RangeError('Invalid '+where+' pitch');}
@@ -145,6 +145,7 @@ function compileTracks(song,length,timing,monitor,noteIds,commands=false) {
       const noteId=nextId++;
       if (noteIds) noteIds[j]=noteId;
       const release={tick:stop,track:channel,note,off:true,noteId};
+      if (!duration) release.immediateRelease=true;
       edges.push({tick:start,track:channel,note,velocity,priority,noteId,...(commands ? {program:event.program} : {})},release);
       rememberEnd(release);
     }
@@ -182,7 +183,7 @@ function compileTracks(song,length,timing,monitor,noteIds,commands=false) {
     return tick(frame,'compiled update number');
   }
   const events=[];
-  for (const {tick:at,...event} of edges) {
+  for (const {tick:at,immediateRelease,...event} of edges) {
     if (event.location) {
       const {line,calls}=event.location;
       sourceFrames[event.track].push({frame:frameAt(at),line,calls});

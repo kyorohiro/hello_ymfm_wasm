@@ -47,3 +47,26 @@ test('pattern stack and zero-time loop detection include return addresses',()=>{
   assert.throws(()=>preview('a:\nPATT b\nGOTO a\nb:\nPEND'),/positive wait/);
   assert.throws(()=>preview('PATT absent'),/Unknown label/);
 });
+
+test('held duet releases each key independently with track controls during sustain',()=>{
+  const song=parseScore(factorySongs['held-duet.json']);
+  const [track]=commandPreview(song).tracks;
+  assert.deepEqual(track.notes.map(n=>[n.note,n.duration]),[[60,96],[67,48]]);
+  assert.deepEqual(track.changes.slice(-2).map(c=>[c.tick,c.control,c.value]),[[24,'pan',40],[48,'volume',72]]);
+  const notes=compileSong(song).events.filter(e=>e.noteId!==undefined);
+  assert.deepEqual(notes.map(e=>[e.note,Boolean(e.off),e.noteId]),[
+    [60,false,notes[0].noteId],[67,false,notes[1].noteId],[67,true,notes[1].noteId],[60,true,notes[0].noteId]]);
+});
+
+test('EOT handles implicit key, unmatched key, same-tick release and independent tracks',()=>{
+  const song={version:1,previewTicks:96,commandTracks:[
+    'TIE Cn3, v080\nW24\nTIE Cn3, v070\nEOT\nEOT En3\nW24\nEOT Cn3',
+    'TIE Cn3, v080\nW96']};
+  const tracks=commandPreview(song).tracks;
+  assert.deepEqual(tracks.map(t=>t.notes.map(n=>n.duration)),[[48,0],[96]]);
+  const events=compileSong(song).events.filter(e=>e.track===0 && e.noteId!==undefined);
+  assert.equal(events[1].frame,events[2].frame);
+  assert.equal(events[1].noteId,events[2].noteId);
+  assert.equal(events[2].off,true);
+  assert.throws(()=>parseCommands('EOT Gn3, v080'),/Expected a key/);
+});

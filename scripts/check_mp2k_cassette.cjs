@@ -156,6 +156,14 @@ async function main() {
       return;
     }
     if (process.argv.includes('--command-tracks')) {
+      await tab('sequencer');
+      await page.waitForFunction(()=>document.querySelector('#score-select').value==='held-duet.json');
+      assert.match(await page.locator('#command-source').inputValue(),/TIE Cn3/);
+      await page.click('#score-play');
+      const sounding=keys=>page.waitForFunction(keys=>keys.every(key=>window.pcmVoices?.some(v=>v[1]===key)),keys);
+      await sounding([60,67]);
+      await page.waitForFunction(()=>window.pcmVoices?.some(v=>v[1]===60) && !window.pcmVoices.some(v=>v[1]===67));
+      await page.click('#score-stop');
       await page.locator('#song-files button').filter({hasText:'track-jump.json'}).click();
       const track=page.locator('#command-track'),source=page.locator('#command-source');
       assert.match(await source.inputValue(),/FINE/);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 const lengths=[...Array.from({length:25},(_,i)=>i),28,30,32,36,40,42,44,48,52,54,56,60,64,66,68,72,76,78,80,84,88,90,92,96];
 const lengthCode=n=>String(n).padStart(2,'0');
-export const instructions=['VOICE','VOL','PAN','GOTO','PATT','PEND','FINE',...lengths.map(n=>'W'+lengthCode(n)),...lengths.slice(1).map(n=>'N'+lengthCode(n))];
+export const instructions=['VOICE','VOL','PAN','GOTO','PATT','PEND','TIE','EOT','FINE',...lengths.map(n=>'W'+lengthCode(n)),...lengths.slice(1).map(n=>'N'+lengthCode(n))];
 const labelName=/^[A-Za-z_][A-Za-z_0-9]*$/;
 function fail(line,message) {
   throw Object.assign(Error('Line '+line+': '+message),{line});
@@ -22,14 +22,22 @@ export function parseCommands(source) {
     const op=name.toUpperCase();
     if (!instructions.includes(op)) fail(line,'Unknown instruction '+name);
     const item={line,op};
-    if (op.startsWith('N')) {
-      const m=/^([A-G])([ns])(M?[0-8])\s*,\s*v(\d{1,3})$/i.exec(args);
-      if (!m) fail(line,'Expected a key and velocity, e.g. Cn3, v096');
-      const octave=Number(m[3].toUpperCase().replace('M','-'));
-      const sharp=m[2].toLowerCase()==='s';
-      item.key=12*(octave+2)+({C:0,D:2,E:4,F:5,G:7,A:9,B:11})[m[1].toUpperCase()]+Number(sharp);
-      item.velocity=Number(m[4]);
-      if (item.key<0 || item.key>127 || item.velocity>127 || (sharp && /[EB]/i.test(m[1]))) fail(line,'Invalid MP2K key or velocity');
+    if (op.startsWith('N') || op==='TIE' || op==='EOT') {
+      const release=op==='EOT';
+      if (args || !release) {
+        const operands=args.split(',').map(part=>part.trim());
+        const key=/^([A-G])([ns])(M?[0-8])$/i.exec(operands[0]);
+        if (!key || operands.length!==(release?1:2)) fail(line,release?'Expected a key, e.g. Cn3':'Expected a key and velocity, e.g. Cn3, v096');
+        const octave=Number(key[3].toUpperCase().replace('M','-'));
+        const sharp=key[2].toLowerCase()==='s';
+        item.key=12*(octave+2)+({C:0,D:2,E:4,F:5,G:7,A:9,B:11})[key[1].toUpperCase()]+Number(sharp);
+        if (item.key<0 || item.key>127 || (sharp && /[EB]/i.test(key[1]))) fail(line,'Invalid MP2K key');
+        if (!release) {
+          const velocity=/^v(\d{1,3})$/i.exec(operands[1]);
+          if (!velocity || Number(velocity[1])>127) fail(line,'Invalid MP2K velocity');
+          item.velocity=Number(velocity[1]);
+        }
+      }
     } else if (['VOL','PAN','VOICE'].includes(op)) {
       if (!/^\d{1,3}$/.test(args) || Number(args)>127) fail(line,'Expected 0–127');
       item.value=Number(args);
@@ -55,7 +63,8 @@ export function commandPreview(song,monitor=false) {
       const {code,labels}=parseCommands(source);
       const notes=[],changes=[],visited=new Set();
       const returns=[],locations=[];
-      let tick=0,pc=0,program=0;
+      const held=new Map();
+      let tick=0,pc=0,program=0,lastKey=0;
       while (pc<code.length && tick<previewTicks) {
         const item=code[pc];
         const state=pc+':'+returns.join(',');
@@ -77,8 +86,21 @@ export function commandPreview(song,monitor=false) {
           if (monitor && wait) locations.push({tick,line:item.line,calls:returns.map(next=>code[next-1].line)});
           tick+=wait;
           if (wait) visited.clear();
-        } else if (op.startsWith('N')) notes.push({tick,program,note:item.key,duration:Math.min(Number(op.slice(1)),previewTicks-tick),velocity:item.velocity});
-        else {
+        } else if (op==='TIE' || op.startsWith('N')) {
+          lastKey=item.key;
+          const remaining=previewTicks-tick;
+          const duration=op==='TIE'?remaining:Math.min(Number(op.slice(1)),remaining);
+          const note={tick,program,note:lastKey,duration,velocity:item.velocity};
+          notes.push(note);
+          if (op==='TIE') {
+            if (!held.has(lastKey)) held.set(lastKey,[]);
+            held.get(lastKey).push(note);
+          }
+        } else if (op==='EOT') {
+          lastKey=item.key ?? lastKey;
+          const note=held.get(lastKey)?.pop();
+          if (note) note.duration=tick-note.tick;
+        } else {
           if (op==='VOICE') program=item.value;
           changes.push({tick,control:{VOICE:'program',VOL:'volume',PAN:'pan'}[op],value:item.value});
         }
