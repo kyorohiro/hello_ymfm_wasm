@@ -67,11 +67,11 @@ export function setupCommandEditor(loadRuntime,commit) {
         tokenizer:{root:[[/[;#].*$/,'comment']]}
       });
       monaco.languages.registerCompletionItemProvider(language,{
-        triggerCharacters:[' '],
+        triggerCharacters:[' ', ','],
         provideCompletionItems(model,pos) {
           const prefix=model.getLineContent(pos.lineNumber).slice(0,pos.column-1);
           if (/[;#]/.test(prefix)) return {suggestions:[]};
-          const jump=/^\s*(?:GOTO|PATT)\s+/i.test(prefix);
+          const jump=/^\s*(?:(?:GOTO|PATT)\s+|REPT\s+\d+\s*,\s*)/i.test(prefix);
           if (!jump && !/^\s*\w*$/.test(prefix)) return {suggestions:[]};
           const word=model.getWordUntilPosition(pos);
           const range=new monaco.Range(pos.lineNumber,word.startColumn,pos.lineNumber,pos.column);

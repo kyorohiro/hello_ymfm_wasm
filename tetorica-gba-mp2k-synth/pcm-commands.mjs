@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 const lengths=[...Array.from({length:25},(_,i)=>i),28,30,32,36,40,42,44,48,52,54,56,60,64,66,68,72,76,78,80,84,88,90,92,96];
 const lengthCode=n=>String(n).padStart(2,'0');
-export const instructions=['VOICE','VOL','PAN','BEND','BENDR','LFOS','MOD','MODT','GOTO','PATT','PEND','TIE','EOT','FINE',...lengths.map(n=>'W'+lengthCode(n)),...lengths.slice(1).map(n=>'N'+lengthCode(n))];
+export const instructions=['VOICE','VOL','PAN','BEND','BENDR','LFOS','MOD','MODT','REPT','GOTO','PATT','PEND','TIE','EOT','FINE',...lengths.map(n=>'W'+lengthCode(n)),...lengths.slice(1).map(n=>'N'+lengthCode(n))];
 const labelName=/^[A-Za-z_][A-Za-z_0-9]*$/;
 function fail(line,message) {
   throw Object.assign(Error('Line '+line+': '+message),{line});
@@ -47,6 +47,11 @@ export function parseCommands(source) {
     } else if (['VOL','PAN','VOICE','BENDR','LFOS','MOD'].includes(op)) {
       if (!/^\d{1,3}$/.test(args) || Number(args)>127) fail(line,'Expected 0–127');
       item.value=Number(args);
+    } else if (op==='REPT') {
+      const match=/^(\d{1,3})\s*,\s*([A-Za-z_]\w*)$/.exec(args);
+      if (!match || Number(match[1])>255) fail(line,'Expected a repeat count (0–255) and a label');
+      item.count=Number(match[1]);
+      item.label=match[2];
     } else if (op==='GOTO' || op==='PATT') {
       if (!labelName.test(args)) fail(line,'Expected a label');
       item.label=args;
@@ -71,10 +76,10 @@ export function commandPreview(song,monitor=false) {
       const returns=[],locations=[];
       const held=new Map();
       const lfo={speed:0,depth:0};
-      let tick=0,pc=0,program=0,lastKey=0;
+      let tick=0,pc=0,program=0,lastKey=0,repeatCount=0;
       while (pc<code.length && tick<previewTicks) {
         const item=code[pc];
-        const state=pc+':'+returns.join(',');
+        const state=pc+':'+repeatCount+':'+returns.join(',');
         if (visited.has(state)) fail(item.line,'Loop needs a positive wait');
         if (--budget<0) fail(item.line,'Preview instruction limit exceeded');
         visited.add(state);
@@ -82,7 +87,10 @@ export function commandPreview(song,monitor=false) {
         const {op}=item;
         if (op==='FINE') break;
         if (op==='GOTO') pc=labels.get(item.label);
-        else if (op==='PATT') {
+        else if (op==='REPT') {
+          if (!item.count || ++repeatCount<item.count) pc=labels.get(item.label);
+          else repeatCount=0;
+        } else if (op==='PATT') {
           if (returns.length===3) fail(item.line,'Pattern calls exceed three levels');
           returns.push(pc);
           pc=labels.get(item.label);

@@ -93,3 +93,18 @@ test('LFOS and MOD retain the other setting per track, including across a patter
   for (const source of ['MOD -1','LFOS 128','LFOS','MOD 1.5'])
     assert.throws(()=>parseCommands(source),/Line 1/);
 });
+
+test('REPT counts passes per track and resets for the next repeat',()=>{
+  const song=parseScore(factorySongs['repeat-duet.json']);
+  const attacks=(source)=>commandPreview(source).tracks.map(t=>t.notes.map(n=>[n.tick,n.note]));
+  assert.deepEqual(attacks(song),[[[0,48],[6,48],[12,48],[18,48],[24,55]],[[2,72],[10,76],[18,79]]]);
+  const seq=commandTracks=>({version:1,previewTicks:5,commandTracks});
+  const riff='r:\nN01 Cn2, v096\nW01\nREPT ';
+  assert.deepEqual(attacks(seq([riff+'1, r',riff+'2, r'])),[[[0,48]],[[0,48],[1,48]]]);
+  assert.equal(attacks(seq([riff+'0, r']))[0].length,5);
+  assert.equal(attacks(seq(['PATT a\nPATT a\nFINE\na:\n'+riff+'2, r\nPEND']))[0].length,4);
+  assert.doesNotThrow(()=>commandPreview(seq(['r:\nREPT 255, r'])));
+  assert.throws(()=>commandPreview(seq(['r:\nREPT 0, r'])),/positive wait/);
+  for (const bad of ['REPT 256, r','REPT -1, r','REPT 2 r','REPT 2, missing'])
+    assert.throws(()=>parseCommands('r:\n'+bad),/Line 2/);
+});

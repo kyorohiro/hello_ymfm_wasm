@@ -214,6 +214,23 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     rom.set(clocks[1]==='bg'?[0xb1]:effect,base+160);
     return rom;
   }
+  const repeatDuet=/^repeat-duet-(0|1|2|4|written|goto)$/.exec(mode);
+  if (repeatDuet) {
+    if (hash!==titleHash && hash!==guiltyHash) throw Error('Unsupported repeat duet reference image');
+    const rom=stimulus(source,hash,voices,'balance-2-127');
+    const start=source.length+64;
+    const header=[0xbb,75,0xbd,0,0xbe,96];
+    const riff=[0xd2,48,96,0x86]; // N03 C, W06
+    const ending=[0xd2,55,96,0x86,0xb1];
+    if (repeatDuet[1]==='written') rom.set([...header,...riff,...riff,...riff,...riff,...ending],start);
+    else {
+      const branch=repeatDuet[1]==='goto'?[0xb2]:[0xb5,Number(repeatDuet[1])];
+      rom.set([...header,...riff,...branch,0,0,0,0,...ending],start);
+      new DataView(rom.buffer).setUint32(start+header.length+riff.length+branch.length,0x08000000+start+header.length,true);
+    }
+    rom.set([0xbd,0,0xbe,96,0x82,0xd2,72,96,0x88,0xd2,76,96,0x88,0xd2,79,96,0x88,0xb1],source.length+384);
+    return rom;
+  }
   const tempoDuet=/^tempo-duet-(steady|slower|faster)(-square)?$/.exec(mode);
   if (tempoDuet) {
     if (hash!==titleHash) throw Error('Unsupported tempo duet reference image');

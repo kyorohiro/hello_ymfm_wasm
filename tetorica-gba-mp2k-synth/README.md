@@ -1294,6 +1294,10 @@ Files の `songs/pattern-calls.json`（既存カセットでは **+ Song → Sta
 
 再生中は現在の待機命令をハイライトし、呼び出し元の PATT 行に印を付ける。`Line 3 → 12` は「3行目から呼ばれ、12行目で待機中」。同じ tick に通過する命令は実時間を使わないため、1行ずつ点滅させない。Pause で位置を保持し、Stop または表示中のソースが演奏内容と異なる場合は印を消す。
 
+`repeat-duet.json` のベースは `riff:` から `REPT 4, riff` までを初回込みで4回演奏し、次の G に進む。このエディターでは回数 1 はそのまま次へ進み、0 はプレビューの末尾まで反復する。各トラックが反復カウンターを1個持つ。命令とオペランドの資料は [VGMDocs の MP2K 命令表](https://loveemu.github.io/vgmdocs/Summary_of_GBA_Standard_Sound_Driver_MusicPlayer2000.html)。
+
+参照試験は `node reference/check-repeat-duet.mjs <GSF ZIP> "<miniGSF 名>"`。SkyEmu 上で AKLE の `01b Title.minigsf` と AGXE の `01 Soul Dealer.minigsf` に合成トラックを与えた。テンポ150の4回展開した対照では、最初の発音を0とする音源更新番号で、ベースは 0・6・12・18 に C、24 に G、メロディーは 2・10・18 に C・E・G。両参照の8発音が Synth のコンパイル結果と一致。生の 0xB5 を使った試験では回数 0・1・2・4 のいずれも、更新6で AKLE はキー70・64・55、AGXE は55・70・8を発音した。GOTO 対照では同じアドレスへの分岐が成立した。この2つの参照では生の REPT の回数規則を確定できていない。初回を含む回数は Synth 側の仕様。
+
 `held-lfo-targets.json` は PCM の G を一度鳴らし、同じ速さ・深さで `MODT 0`（音程）、`MODT 1`（音量）、`MODT 2`（パン）を聴き比べる。番号は [MP2K の命令表](https://loveemu.github.io/vgmdocs/Summary_of_GBA_Standard_Sound_Driver_MusicPlayer2000.html) に従う。
 
 `held-lead-bend.json` の Track 2 は、`BENDR 4`（幅4半音）と `BEND +32` で保持中の G を A まで上げ、`BEND 0` で戻す。BEND は −64～+63、BENDR は 0～127。音程変化は半音単位で BEND × BENDR / 64。他トラックの音程は独立している。A を保持している区間では `LFOS 16` でビブラートの速さ、`MOD 8` で深さを設定する（各 0～127）。`MOD 0` で揺れが止まり、ベンド先の A に戻る。

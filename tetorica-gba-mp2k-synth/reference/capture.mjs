@@ -28,6 +28,7 @@ if (/^(chapter|emerald|aria|zero|stones|sonic)-/.test(mode) && process.argv[7]==
 if (mode?.startsWith('square2-prio-')) args.push('psg-gain2',mode);
 if (mode?.startsWith('sequence-prio-')) args.push(mode.includes('-ram-')?mode:'pcm-owners');
 if (mode?.startsWith('player-clocks-') || mode?.startsWith('voice-order-') || mode?.startsWith('sequence-mix-') || mode?.startsWith('sequence-bend-') || mode?.startsWith('sequence-lfo-') || mode?.startsWith('sequence-transpose-')) args.push('psg-gain2','groups');
+if (mode?.includes('repeat-duet-')) args.push('players');
 if (mode?.startsWith('tempo-duet-')) args.push(mode.endsWith('-square')?'square2':'players');
 if (mode?.startsWith('pcm-master-live-')) args.push('shared-master');
 if (mode==='shared-reverb-live' || mode==='shared-reverb-late') args.push(mode);
