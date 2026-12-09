@@ -142,7 +142,7 @@ function encodeBytes(bytes) {
 }
 
 export function setupFm2610Files({
-  panel, toggle, menuMount, padPicker, getFmEditChannel, getPatch, applyPatch, getCode, setCode, starterCode,
+  panel, toggle, menuMount, padPicker, samplePicker, getFmEditChannel, getPatch, applyPatch, getCode, setCode, starterCode,
   setStatus, beforeReplace = () => {}, onVgmChange = () => {}, openVgm,
   importVgm, applyAdpcmAPad, getAdpcmAKit, applyAdpcmAKit = () => {}, getAdpcmBSample, applyAdpcmBSample = () => {},
   getSsgPreset, applySsgPreset = () => {},
@@ -291,26 +291,31 @@ export function setupFm2610Files({
     draftTimer = win.setTimeout(() => drive(persist), 180);
   }
 
-  padPicker?.addEventListener('change', () => {
-    const path = padPicker.value;
-    padPicker.selectedIndex = 0;
-    padPicker.blur();
-    if (path) drive(() => operation(() => open(path)));
-  });
+  const samplePickers = [
+    {select: padPicker, accepts: isAdpcmAPadPath, suffix: ADPCM_A_PAD_SUFFIX, prompt: 'Load pad…', empty: 'No saved pads'},
+    {select: samplePicker, accepts: isAdpcmBSamplePath, suffix: ADPCM_B_SAMPLE_SUFFIX, prompt: 'Load sample…', empty: 'No saved samples'},
+  ].filter(({select}) => select);
+  for (const {select} of samplePickers) {
+    select.addEventListener('change', () => {
+      const path = select.value;
+      select.selectedIndex = 0;
+      select.blur();
+      if (path) drive(() => operation(() => open(path)));
+    });
+  }
 
   function refresh() {
     const entries = describe(fs);
     const structure = JSON.stringify(entries);
     if (structure !== lastStructure) {
-      if (padPicker) {
-        const pads = entries.filter(entry => entry.type === 'file' &&
-          entry.path.startsWith(SAMPLES + '/') && isAdpcmAPadPath(entry.path));
-        padPicker.replaceChildren(element('option', {value: '', disabled: true,
-          textContent: pads.length ? 'Load pad…' : 'No saved pads'}));
-        for (const {path} of pads) {
-          padPicker.append(element('option', {value: path, textContent: path.slice(SAMPLES.length + 1, -ADPCM_A_PAD_SUFFIX.length)}));
+      for (const {select, accepts, suffix, prompt, empty} of samplePickers) {
+        const samples = entries.filter(entry => entry.type === 'file' &&
+          entry.path.startsWith(SAMPLES + '/') && accepts(entry.path));
+        select.replaceChildren(element('option', {value: '', disabled: true, textContent: samples.length ? prompt : empty}));
+        for (const {path} of samples) {
+          select.append(element('option', {value: path, textContent: path.slice(SAMPLES.length + 1, -suffix.length)}));
         }
-        padPicker.selectedIndex = 0;
+        select.selectedIndex = 0;
       }
       renderFileTree(tree, entries, {
         selectedPath: selected, expanded,
@@ -332,7 +337,7 @@ export function setupFm2610Files({
     for (const command of [newCode, newPatch, saveButton, importButton, newButton, examplesButton, exportButton, exportBank]) {
       command.disabled = loading || busy;
     }
-    if (padPicker) padPicker.disabled = loading || busy || padPicker.options.length < 2;
+    for (const {select} of samplePickers) select.disabled = loading || busy || select.options.length < 2;
     discardButton.disabled = loading || busy || !fs.has(selected) || !dirty.has(selected);
     autoApplyControl.checked = autoApplyRequest?.enabled ?? workspace.autoSave;
     autoApplyControl.disabled = loading || busy;

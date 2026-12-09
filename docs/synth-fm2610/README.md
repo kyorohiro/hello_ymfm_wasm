@@ -36,7 +36,7 @@ Opening the same file in Files loads it onto the selected pad too.
 Use **Save Kit…** to keep all six pad assignments and the shared ADPCM-A level together.
 
 In **ADPCM-B**, **Save sample…** stores the encoded sample and voice settings in
-a sample ZIP. The ADPCM-B **Draw** tool edits the waveform; **Export WAV**
+a sample ZIP. Choose it under **Saved samples** to recall it and play it on the keyboard. The ADPCM-B **Draw** tool edits the waveform; **Export WAV**
 writes one decoded pass of the selected range. Start and End are byte
 addresses on 256-byte boundaries, with an exclusive End. The Range waveform
 and WAV restart decoding at Start. In the bundled ymfm cores, a 256-byte

@@ -980,6 +980,9 @@ export function setupFm2610Sections({
   const bRepeat = toggle('Repeat', bDefault.repeat, repeat => editAdpcmBSettings({repeat}));
   const bLeft = toggle('Left', true, left => editAdpcmBSettings({left}));
   const bRight = toggle('Right', true, right => editAdpcmBSettings({right}));
+  const samplePicker = element('select');
+  const samplePickerLabel = element('label', 'Saved samples ');
+  samplePickerLabel.append(samplePicker);
   const bSave = button('Save sample…', () => saveAdpcmBSample(adpcmB.getSample()));
   const bExport = button('Export WAV', exportAdpcmBWave);
   bExport.title = 'Export the selected ROM range as mono WAV at the base rate.';
@@ -1229,6 +1232,7 @@ export function setupFm2610Sections({
     for (const control of bToolbar.querySelectorAll('button')) {
       control.disabled = following || (control === bSave && Boolean(bPending));
     }
+    samplePickerLabel.hidden = following;
     const preparing = Boolean(bPending || bDrawJob);
     bSave.disabled ||= preparing;
     bExport.disabled ||= preparing || Boolean(bExportJob);
@@ -1307,7 +1311,7 @@ export function setupFm2610Sections({
     }
   });
   const bToolbar = element('div', '', 'fm2610-inline-controls');
-  bToolbar.append(button('Load WAV…', () => bPicker.click()), button('Play sample', () => {
+  bToolbar.append(samplePickerLabel, button('Load WAV…', () => bPicker.click()), button('Play sample', () => {
     releaseAdpcmBKeyboard();
     return adpcmB.play();
   }), button('Stop sample', () => {
@@ -1508,7 +1512,7 @@ export function setupFm2610Sections({
     applySsgPreset,
     playAdpcmAKey,
     stopAdpcmAKey,
-    padPicker,
+    padPicker, samplePicker,
     applyAdpcmAPad(sample) {
       if (isFollowingAdpcm('adpcm-a')) throw new Error('Pause playback before loading a pad.');
       const channel = aPreviewVoice;
