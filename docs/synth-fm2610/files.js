@@ -142,7 +142,7 @@ function encodeBytes(bytes) {
 }
 
 export function setupFm2610Files({
-  panel, toggle, menuMount, padPicker, samplePicker, getFmEditChannel, getPatch, applyPatch, getCode, setCode, starterCode,
+  panel, toggle, menuMount, padPicker, kitPicker, samplePicker, getFmEditChannel, getPatch, applyPatch, getCode, setCode, starterCode,
   setStatus, beforeReplace = () => {}, onVgmChange = () => {}, openVgm,
   importVgm, applyAdpcmAPad, getAdpcmAKit, applyAdpcmAKit = () => {}, getAdpcmBSample, applyAdpcmBSample = () => {},
   getSsgPreset, applySsgPreset = () => {},
@@ -292,8 +292,9 @@ export function setupFm2610Files({
   }
 
   const samplePickers = [
-    {select: padPicker, accepts: isAdpcmAPadPath, suffix: ADPCM_A_PAD_SUFFIX, prompt: 'Load pad…', empty: 'No saved pads'},
-    {select: samplePicker, accepts: isAdpcmBSamplePath, suffix: ADPCM_B_SAMPLE_SUFFIX, prompt: 'Load sample…', empty: 'No saved samples'},
+    {select: kitPicker, directory: KITS, accepts: isAdpcmAKitPath, suffix: ADPCM_A_KIT_SUFFIX, prompt: 'Load kit…', empty: 'No saved kits'},
+    {select: padPicker, directory: SAMPLES, accepts: isAdpcmAPadPath, suffix: ADPCM_A_PAD_SUFFIX, prompt: 'Load pad…', empty: 'No saved pads'},
+    {select: samplePicker, directory: SAMPLES, accepts: isAdpcmBSamplePath, suffix: ADPCM_B_SAMPLE_SUFFIX, prompt: 'Load sample…', empty: 'No saved samples'},
   ].filter(({select}) => select);
   for (const {select} of samplePickers) {
     select.addEventListener('change', () => {
@@ -308,12 +309,12 @@ export function setupFm2610Files({
     const entries = describe(fs);
     const structure = JSON.stringify(entries);
     if (structure !== lastStructure) {
-      for (const {select, accepts, suffix, prompt, empty} of samplePickers) {
+      for (const {select, directory, accepts, suffix, prompt, empty} of samplePickers) {
         const samples = entries.filter(entry => entry.type === 'file' &&
-          entry.path.startsWith(SAMPLES + '/') && accepts(entry.path));
+          entry.path.startsWith(directory + '/') && accepts(entry.path));
         select.replaceChildren(element('option', {value: '', disabled: true, textContent: samples.length ? prompt : empty}));
         for (const {path} of samples) {
-          select.append(element('option', {value: path, textContent: path.slice(SAMPLES.length + 1, -suffix.length)}));
+          select.append(element('option', {value: path, textContent: path.slice(directory.length + 1, -suffix.length)}));
         }
         select.selectedIndex = 0;
       }

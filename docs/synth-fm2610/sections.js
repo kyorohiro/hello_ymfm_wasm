@@ -616,10 +616,13 @@ export function setupFm2610Sections({
     onInstrumentEdited('adpcm-a');
   });
   aToolbar.append(aLevelControl.label);
+  const kitPicker = element('select');
   if (saveAdpcmAKit) {
+    const label = element('label', 'Saved kits ');
+    label.append(kitPicker);
     const save = button('Save Kit…', () => saveAdpcmAKit(getAdpcmAKit()));
     save.title = 'Save the level and the last completed sample selection for each pad.';
-    aToolbar.append(save);
+    aToolbar.append(label, save);
   }
   aToolbar.append(button('Stop all drums', () => stopDrums()));
   const aHeader = title('ADPCM-A · 6 voices', 'Load one-shot samples up to about 113 seconds per voice. Playback is fixed at 8 MHz ÷ 432.');
@@ -1512,7 +1515,7 @@ export function setupFm2610Sections({
     applySsgPreset,
     playAdpcmAKey,
     stopAdpcmAKey,
-    padPicker, samplePicker,
+    padPicker, kitPicker, samplePicker,
     applyAdpcmAPad(sample) {
       if (isFollowingAdpcm('adpcm-a')) throw new Error('Pause playback before loading a pad.');
       const channel = aPreviewVoice;

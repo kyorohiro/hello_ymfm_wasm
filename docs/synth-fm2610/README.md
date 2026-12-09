@@ -33,7 +33,7 @@ name the file. The `.adpcm-a-pad.zip` in `/samples/` contains the selected
 sample range, voice level and pan. To play the hit on **A5**, select **A5**
 first, choose the file under **Saved pads**, then press **K** or click **Play sample**.
 Opening the same file in Files loads it onto the selected pad too.
-Use **Save Kit…** to keep all six pad assignments and the shared ADPCM-A level together.
+Use **Save Kit…** to keep all six pad assignments and the shared ADPCM-A level together. Choose **Saved kits** to restore all six pads, their levels and pan settings, and the shared level.
 
 In **ADPCM-B**, **Save sample…** stores the encoded sample and voice settings in
 a sample ZIP. Choose it under **Saved samples** to recall it and play it on the keyboard. The ADPCM-B **Draw** tool edits the waveform; **Export WAV**
