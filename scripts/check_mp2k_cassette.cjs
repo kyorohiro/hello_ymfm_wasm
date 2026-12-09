@@ -28,6 +28,13 @@ async function main() {
             'this.port.postMessage({capture:[this.a.slice(0,count),this.b.slice(0,count)]}); let cursor = 0;').replace('if (currentFrame >= this.nextPosition)',
               'this.port.postMessage({track1:this.chip.trackControls[0],ch1Bend:this.chip.trackControls[0].bend,overlappingThird:this.chip.slots.some(v=>v?.releasing && v.playKey===60) && this.chip.slots.some(v=>v && !v.releasing && v.playKey===64),pcmVoices:this.chip.slots.filter(v=>v && !v.releasing).map(v=>[v.sample?.wav,v.playKey,v.sample?.adsr?.release,v.velocity,v.priority,v.channel.readSample.frequency,v.id]),squarePeak:this.psg.some(ch=>ch.state) ? Math.max(...apuLeft) : 0}); if (currentFrame >= this.nextPosition)');
         }
+        if (process.argv.includes('--lfo-targets') && file.endsWith('/worklet.mjs')) {
+          body=body.toString().replace('if (currentFrame >= this.nextPosition)', `
+            const reed=this.chip.slots.find(v=>v?.track===0 && v.channel.envelope.stage==='sustain');
+            if (reed) this.port.postMessage({reedLfo:[reed.id,reed.playKey,reed.channel.readSample.frequency,
+              reed.channel.gains.left,reed.channel.gains.right]});
+            if (currentFrame >= this.nextPosition)`);
+        }
         res.setHeader('Content-Type',file.endsWith('.html')?'text/html':
           file.endsWith('.css')?'text/css':file.endsWith('.webp')?'image/webp':file.endsWith('.wasm')?'application/wasm':'application/javascript');
         res.end(body);
@@ -53,6 +60,7 @@ async function main() {
               window.waveStage=data.state?.stage;
               window.waveKey=data.state?.key;
             }
+            if (data.reedLfo) (window.reedReports ??= []).push(data.reedLfo);
             if (data.overlappingThird) window.heardOverlap=true;
             if (data.pcmVoices) {window.track1=data.track1;window.ch1Bend=data.ch1Bend;window.pcmVoices=data.pcmVoices;window.voiceReports=(window.voiceReports ?? 0)+1;}
             if ('squarePeak' in data) window.squarePeak=data.squarePeak;
@@ -110,6 +118,39 @@ async function main() {
         await page.locator('#chip-tabs [data-panel='+name+']').click();
       } else await page.locator('button[data-panel='+name+']:visible').click();
     };
+    if (process.argv.includes('--lfo-targets')) {
+      const item=page.locator('#example-files [data-example=lfo-targets]');
+      if (!await item.isVisible()) await item.locator('xpath=ancestor::details/summary').click();
+      await item.click();
+      await page.click('#run');
+      await page.waitForFunction(()=>new Set(window.reedReports?.map(r=>r[0])).size>=5,undefined,{timeout:15000});
+      const notes=new Map();
+      for (const [id,key,hz,left,right] of await page.evaluate(()=>window.reedReports)) {
+        assert.equal(key,60);
+        if (!notes.has(id)) notes.set(id,[]);
+        notes.get(id).push([hz,left,right]);
+      }
+      const [plain,pitch,volume,pan,repeat]=notes.values();
+      const [hz,left,right]=plain[0];
+      assert.ok(left>0 && right>0);
+      for (const frame of [...plain,...repeat]) assert.deepEqual(frame,plain[0]);
+      assert.ok(pitch.every(([,l,r])=>l===left && r===right));
+      assert.ok(pitch.some(([f])=>f<hz) && pitch.some(([f])=>f>hz));
+      assert.ok([...volume,...pan].every(([f])=>f===hz));
+      assert.ok(volume.every(([,l,r])=>Math.abs(l-r)<=3));
+      assert.ok(volume.some(([,l,r])=>l<left && r<right) && volume.some(([,l,r])=>l>left && r>right));
+      assert.ok(pan.every(([,l,r])=>Math.abs(l+r-left-right)<=3));
+      assert.ok(pan.some(([,l,r])=>l<left && r>right) && pan.some(([,l,r])=>l>left && r<right));
+      const code=page.locator('#code');
+      await code.fill((await code.inputValue()).replace('const depth = 32;', 'const depth = 12;'));
+      await page.getByRole('button',{name:'Apply',exact:true}).click();
+      await page.waitForFunction(()=>document.querySelector('#lfo-depth').value==='12');
+      await page.click('#stop');
+      await page.waitForFunction(()=>window.pcmVoices?.length===0);
+      assert.deepEqual(errors,[]);
+      console.log('Reed LFO examples matched dry, pitch, volume and pan at sustain, repeated, applied and stopped.');
+      return;
+    }
     if (process.argv.includes('--index-loop')) {
       await page.locator('#root-script button').click();
       const code=page.locator('#code');
