@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {setupCommandEditor} from './pcm-command-editor.mjs';
 import {compileSong} from './pcm-song.mjs';
 import {factorySongs,bassSong,hitSong,parseScore,validSongName} from './pcm-song-files.mjs';
 
 import {setupArrangementEditor} from './pcm-arrangement-editor.mjs';
 import {setupEventEditor} from './pcm-event-editor.mjs';
 
-export function setupSequencer(files,play,pause,stop,trigger,programLabel,editProgram,programKeys) {
+export function setupSequencer(files,play,pause,stop,trigger,programLabel,editProgram,programKeys,loadRuntime) {
   const el=id=>document.getElementById(id);
   const select=el('score-select'),editor=el('score-json'),message=el('score-message');
   const effects=el('score-effect'),triggerButton=el('score-trigger');
@@ -64,7 +65,14 @@ export function setupSequencer(files,play,pause,stop,trigger,programLabel,editPr
   const showError=error=>message.textContent=error;
   const {load:loadEvents,refreshVoice,refreshInitialVoice}=setupEventEditor(song=>{applyEdit(song);loadArrangement(song);},showError,voiceText,programKeys);
   const loadArrangement=setupArrangementEditor((song,pattern)=>{applyEdit(song);loadEvents(song,pattern);},showError);
-  function loadEditors(song) {loadEvents(song);loadArrangement(song);loadPrograms(song);}
+  const commands=setupCommandEditor(loadRuntime,applyEdit);
+  function loadEditors(song) {
+    const mode=Boolean(song?.commandTracks);
+    loadEvents(mode?null:song);loadArrangement(mode?null:song);loadPrograms(song);
+    for (const id of ['score-events','arr-fields']) el(id).hidden=mode;
+    commands.load(select.value,mode?song:null);
+    el('score-play').textContent=mode?'Preview '+(song.previewTicks ?? 384)+' ticks':'Play';
+  }
   function readSong(path) {
     const name=path.replace(/^\/songs\//,'');
     if (!validSongName(name) || files.songText(name)===undefined) throw Error('Unknown song '+path);
@@ -89,7 +97,7 @@ export function setupSequencer(files,play,pause,stop,trigger,programLabel,editPr
     }
   }
   function refresh(reset=true) {
-    if (reset) {buffers.clear();programSong=undefined;}
+    if (reset) {commands.reset();buffers.clear();programSong=undefined;}
     const previousEffect=effects.value;
     effects.replaceChildren(new Option('None',''));
     select.replaceChildren();
@@ -140,9 +148,11 @@ export function setupSequencer(files,play,pause,stop,trigger,programLabel,editPr
   }
   template.onchange=chooseTemplate;
   filename.oninput=()=>filename.setCustomValidity('');
-  el('new-song').onclick=()=>{
-    template.value='';filename.value='';chooseTemplate();dialog.showModal();
-  };
+  function newSong(source) {
+    template.value=source;filename.value='';chooseTemplate();dialog.showModal();
+  }
+  el('new-song').onclick=()=>newSong('');
+  el('new-command-song').onclick=()=>newSong('track-jump.json');
   el('song-cancel').onclick=()=>dialog.close();
   el('song-form').onsubmit=event=>{
     event.preventDefault();
@@ -184,5 +194,5 @@ export function setupSequencer(files,play,pause,stop,trigger,programLabel,editPr
       return row;
     }));
   }
-  return {readSong,name:song=>names.get(song),refresh,refreshPrograms,refreshVoice,transport,restore(name){buffers.delete(name);open(name);}};
+  return {readSong,name:song=>names.get(song),refresh,refreshPrograms,refreshVoice,transport,restore(name){commands.discard(name);buffers.delete(name);open(name);}};
 }

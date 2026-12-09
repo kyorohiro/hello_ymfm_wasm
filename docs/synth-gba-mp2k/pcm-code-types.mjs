@@ -15,7 +15,7 @@ type Mp2kLiveChange =
   | {control:"pseudoEcho";value:{level:number;frames:number}};
 type Mp2kSongChange = {tick:number} & (Mp2kLiveChange |
   {control:"bank"|"program"|"velocity"|"priority";value:number});
-type Mp2kSong = Mp2kScore | Mp2kArrangement;
+type Mp2kSong = Mp2kScore | Mp2kArrangement | {version:1; bpm?:number; bank?:number; previewTicks?:number; commandTracks:string[]};
 interface Mp2kScore {
   version:1; ppq?:number; bpm?:number; endTick?:number;
   tempos?:{tick:number;bpm:number}[];

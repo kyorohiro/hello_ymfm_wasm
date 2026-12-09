@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {commandPreview} from './pcm-commands.mjs';
 import {clockHz,frameLength,outputModes} from './instrument.mjs';
 
 const noteNames=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
@@ -64,6 +65,7 @@ export function controlValue(control,value,where) {
 function order(edge) {if (edge.bpm!==undefined || edge.voice) return -1;return edge.off ? 0 : edge.control!==undefined ? 1 : 2;}
 
 export function compileSong(song,length=frameLength,monitor=false) {
+  if (song?.commandTracks!==undefined) return compileTracks(commandPreview(song),length,undefined,monitor,undefined,true);
   if (song?.version===1 && song.order!==undefined) return compileArrangement(song,length,monitor);
   return compileTracks(song,length,undefined,monitor);
 }
@@ -76,7 +78,7 @@ export function trackNoteVoices(track,song,tempos) {
   return noteIds.map(id=>attacks.get(id));
 }
 
-function compileTracks(song,length,timing,monitor,noteIds) {
+function compileTracks(song,length,timing,monitor,noteIds,commands=false) {
   if (song?.version!==1 || !Array.isArray(song.tracks)) throw Error('Expected version 1 song with tracks');
   if (!outputModes.has(length)) throw RangeError('Unknown PCM output mode');
   const ppq=integer(song.ppq===undefined?24:song.ppq,1,65535,'ticks per quarter');
@@ -138,7 +140,7 @@ function compileTracks(song,length,timing,monitor,noteIds) {
       const noteId=nextId++;
       if (noteIds) noteIds[j]=noteId;
       const release={tick:stop,track:channel,note,off:true,noteId};
-      edges.push({tick:start,track:channel,note,velocity,priority,noteId},release);
+      edges.push({tick:start,track:channel,note,velocity,priority,noteId,...(commands ? {program:event.program} : {})},release);
       rememberEnd(release);
     }
     for (const {start,stop,note,where,index} of continuations.sort((a,b)=>a.start-b.start)) {
@@ -185,7 +187,7 @@ function compileTracks(song,length,timing,monitor,noteIds) {
     }
     if (!event.off && event.control===undefined) {
       event.bank=state.bank;
-      event.program=state.program;
+      event.program??=state.program;
       event.velocity??=state.velocity;
       event.priority??=state.priority;
     }

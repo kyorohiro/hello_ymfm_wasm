@@ -1284,6 +1284,14 @@ Sequencer の **Song BPM** で曲頭のテンポを指定します。**Arrangeme
 
 初期カセットの Song で **bank-switch-groove.json** を選び、Play を押します。CH1 は音色番号 0 のまま、bank 1 で C2・G2 のベースを弾き、各音を伸ばしている間に bank 7 でキックを鳴らします。2小節目はベースを同じにしてキックの位置を変え、先頭に戻ります。再生中に **MP2K → PCM** を開くと、別々の発音枠に同じ CH1 の `demo-bass.wav` と `demo-kick.wav` が並びます。使用するのは同梱の自作 WAV です。既存カセットの曲目は維持され、既存のカセットには Files の `+ Song` からこの作例を追加できます。
 
+#### トラック命令のプレビュー
+
+Sequencer の **New command song…** で名前を決めるか、Files の `songs/track-jump.json` を選ぶ。Track 1 は旋律を最後まで演奏し、Track 2 は `GOTO riff` でベースだけを反復する。**Apply track** で現在のトラックを曲に反映し、**Preview 384 ticks** で先頭から4小節を試せる。Files の保存・カセット書き出しには命令テキストも含まれる。
+
+このプレビューは MP2K 命令のサブセットを既存の演奏 API で再生する。命令は1行ずつ記述でき、字下げは任意。`;` 以降はコメント。`N18 Cn3, v096` はキー60を18 tick 鳴らし、`W24` は時計を24 tick 進める。`VOICE` は曲の bank 内のプログラム番号、`VOL` と `PAN` は0～127。`label:` はトラック内のラベル、`GOTO label` はジャンプ、`FINE` はトラックの命令終了。Monaco では命令名と GOTO のラベル名を補完し、読み込めない環境ではテキスト欄で編集できる。
+
+プレビュー長は曲 JSON の `previewTicks`（既定384、最大1536）。未対応命令や待ち時間ゼロの循環はエラーになる。現段階ではバイナリ入出力、ランニングステータス、PATT / PEND、TIE / EOT、実機相当の FINE 時の強制消音は対象外。[命令資料](https://loveemu.github.io/vgmdocs/Summary_of_GBA_Standard_Sound_Driver_MusicPlayer2000.html)・[音名とキー番号](https://github.com/pret/pokeemerald/blob/master/sound/MPlayDef.s)
+
 Synth モードでは下段の Keyboard ｜ Code ｜ Sequencer、Code モードでは上段の Code の隣から Sequencer を開けます。
 
 Sequencer の **Song voices** には、選んだ曲の Bank・Program と、カセット内で割り当てられている音色が表示されます。未割り当ての曲を選ぶと一覧が開きます。行を押して Voice Group を開き、Preset を選んで **Store current voice** を押します。Sequencer に戻ると同じ曲をそのまま試せます。同じ Bank・Program を使う他の曲にもこの割り当てが反映されます。

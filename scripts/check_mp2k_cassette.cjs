@@ -118,6 +118,48 @@ async function main() {
         await page.locator('#chip-tabs [data-panel='+name+']').click();
       } else await page.locator('button[data-panel='+name+']:visible').click();
     };
+    if (process.argv.includes('--command-monaco')) {
+      // Point MP2K_MONACO_MIN at monaco-editor@0.52.2/min to test offline.
+      await page.route('https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.2/min/**',route=>{
+        const file=new URL(route.request().url()).pathname.split('/min/')[1].replace('loader.min.js','loader.js');
+        return route.fulfill({path:path.join(process.env.MP2K_MONACO_MIN,file),headers:{'Access-Control-Allow-Origin':'*'}});
+      });
+      await page.locator('#song-files button').filter({hasText:'track-jump.json'}).click();
+      const view=page.locator('#command-monaco .monaco-editor');
+      await view.waitFor();
+      await page.locator('#command-track').selectOption('1');
+      await view.click();await page.keyboard.press('Control+End');
+      await page.keyboard.press('Enter');await page.keyboard.type('GO');
+      await page.keyboard.press('Control+Space');
+      await view.locator('.suggest-widget.visible').getByText('GOTO',{exact:true}).first().waitFor();
+      await page.keyboard.press('Escape');await page.keyboard.type('TO ');
+      await page.keyboard.press('Control+Space');
+      await view.locator('.suggest-widget.visible').getByText('riff',{exact:true}).first().waitFor();
+      console.log('Monaco offered GOTO and the active track label.');
+      return;
+    }
+    if (process.argv.includes('--command-tracks')) {
+      await page.locator('#song-files button').filter({hasText:'track-jump.json'}).click();
+      const track=page.locator('#command-track'),source=page.locator('#command-source');
+      assert.match(await source.inputValue(),/FINE/);
+      await track.selectOption('1');
+      const original=await source.inputValue();
+      await source.fill(original.replace('GOTO riff','GOTO missing'));
+      await page.click('#command-apply');
+      assert.match(await page.locator('#command-status').textContent(),/Unknown label missing/);
+      await track.selectOption('0');await track.selectOption('1');
+      assert.match(await source.inputValue(),/GOTO missing/);
+      await source.fill(original.replace('Gn2','An2'));
+      await page.click('#command-apply');
+      assert.equal(await page.locator('#command-status').textContent(),'Applied');
+      await page.click('#score-play');
+      await page.waitForFunction(()=>window.pcmVoices?.some(v=>v[1]===57));
+      await page.waitForFunction(()=>window.pcmVoices?.some(v=>v[1]===67) && window.pcmVoices.some(v=>v[1]===48));
+      await page.click('#score-stop');
+      assert.deepEqual(errors,[]);
+      console.log('Command track edits, label diagnostics and independent GOTO playback passed.');
+      return;
+    }
     if (process.argv.includes('--pcm-trio')) {
       await page.locator('#tracks').getByRole('button',{name:'CH1',exact:true}).click();
       const item=page.locator('#example-files [data-example=pcm-trio]');

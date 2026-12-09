@@ -8,6 +8,7 @@ import {pulseWidths,squareAdsr,squareLimits,validSquareAdsr} from './pcm-square.
 import {setupSequencer} from './pcm-sequencer.mjs';
 import {setupSamples,presetKey} from './pcm-files.mjs';
 import {exampleScripts,scriptPath,setupProject} from './pcm-cassette.mjs';
+import {loadMonacoRuntime} from '../playground/playground_monaco.js?v=fm2610-code-monaco-1';
 import {setupSynthMonacoEditor} from '../synth/synth_monaco_editor.js';
 import {mp2kDeclarations} from './pcm-code-types.mjs';
 import {clockHz,effectiveTrackShift,frameLength,maxPcmVoices,outputModes,validVoiceLimit} from './instrument.mjs';
@@ -980,7 +981,7 @@ sequencer=setupSequencer(files,async song=>client(await startAudio()).playSong(s
     el('group-program').value=program;
     showProgramChoices();
     el('group-status').textContent='Choose a preset, then store the current voice for songs using this program.';
-  },()=>Object.keys(programs));
+  },()=>Object.keys(programs),loadMonacoRuntime);
 el('body-pane').addEventListener('click',event=>{
   if (event.target.closest('button[data-panel=sequencer]')) editingSongProgram=false;
 },true);

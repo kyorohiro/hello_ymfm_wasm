@@ -464,30 +464,11 @@ async function checkJavaScriptWorker(monaco) {
   }
 }
 
-export async function initializePlaygroundMonaco(
-  options
-) {
-  const {
-    editor,
-    editorHost,
-    getEditorValue,
-    setEditorNote,
-    setEditorAdapter,
-    onMonacoEditorReady,
-    playgroundHints = true,
-  } = options;
-
-  try {
+let runtimePromise;
+export function loadMonacoRuntime() {
+  if (window.monaco?.editor) return Promise.resolve(window.monaco);
+  if (!runtimePromise) runtimePromise = (async () => {
     await loadMonacoLoader();
-  } catch (error) {
-    console.warn(error);
-    setEditorNote(
-      "Monaco editor could not load. Fallback textarea is active."
-    );
-    return;
-  }
-
-  try {
     await new Promise(
       (resolve, reject) => {
         window.MonacoEnvironment = {
@@ -526,8 +507,26 @@ export async function initializePlaygroundMonaco(
       }
     );
 
-    const monaco =
-      window.monaco;
+    return window.monaco;
+  })().catch(error => { runtimePromise = undefined; throw error; });
+  return runtimePromise;
+}
+
+export async function initializePlaygroundMonaco(
+  options
+) {
+  const {
+    editor,
+    editorHost,
+    getEditorValue,
+    setEditorNote,
+    setEditorAdapter,
+    onMonacoEditorReady,
+    playgroundHints = true,
+  } = options;
+
+  try {
+    const monaco = await loadMonacoRuntime();
     monaco.languages.typescript.javascriptDefaults.setEagerModelSync(
       true
     );
