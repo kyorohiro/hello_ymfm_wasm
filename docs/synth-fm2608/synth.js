@@ -7,6 +7,7 @@ import {createDefaultPreset, readPreset, readFmPreset, FM_PRESETS, RHYTHM_NAMES,
 import {createFm2608Audio} from './audio.js?v=fm2608-source-mixer-1';
 import {setupFm2608CodeHost} from './code_host.js?v=opna-workspace-1';
 import {setupSynthExpandedTabs} from '../synth/synth_expanded_tabs.js?v=huc-code-workspace-1';
+import {captureFm2608SongPreset} from './song_state.js';
 import {setupFm2608SongControls} from './song_controls.js?v=fm2608-source-mixer-1';
 import {createParamControl, buildHeader, buildOperatorControls} from '../synth/synth_controls.js';
 import {mountSsgOverview} from '../synth/synth_ssg_overview.js';
@@ -588,6 +589,7 @@ function updateFmOverview() {
 }
 function syncOverviewVisibility() {
   const available = section === 'fm';
+  byId('saveAdpcmSample').hidden = section !== 'adpcm';
   byId('saveRhythmChannel').hidden = section !== 'rhythm';
   byId('saveRhythmChannel').disabled = selection.rhythm === 'auto';
   byId('saveSsgChannel').hidden = section !== 'ssg';
@@ -1510,6 +1512,14 @@ byId('synthMenu').addEventListener('click',event => {
   if (event.target.closest('button')) byId('synthMenu').open = false;
 });
 
+byId('saveAdpcmSample').addEventListener('click', () => run(async () => {
+  await host.ready;
+  await editQueue;
+  if (section !== 'adpcm') return;
+  const snapshot = songs?.snapshot();
+  const sound = snapshot ? captureFm2608SongPreset(snapshot,{section:'adpcm',referenceNote:Number(byId('songReferenceKey').value)}) : getSettings();
+  await host.files.saveAdpcmSample({...sound,name:'ADPCM-B '+sound.adpcm.start.toString(16).toUpperCase().padStart(4,'0')});
+}));
 byId('saveRhythmChannel').addEventListener('click', () => run(async () => {
   await host.ready;
   await editQueue;

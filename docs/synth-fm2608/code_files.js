@@ -1,6 +1,7 @@
 // Compact OPNA Files adapter for the shared Synth Code editor.
 import {SSG_CHANNEL_FORMAT,applySsgChannel,captureSsgChannel,ssgCaptureFile} from '../synth/opn_ssg_capture.js';
 import {fmCaptureFile,readPortableFmVoice} from '../synth/opn_fm_capture.js';
+import {SAMPLE_SUFFIX,isSamplePath,readSample,writeSample} from './adpcm_sample_document.js';
 import {readFmPreset,RHYTHM_NAMES} from './preset.js';
 import {fmEditPath,ssgEditPath} from '../synth/synth_fm_edit_target.js';
 import {renderFileTree} from '../playground/playground_file_tree.js';
@@ -24,11 +25,11 @@ function soundFileStem(value,extension=/\.opna\.json$/i){
   stem=stem.replace(/[. ]+$/g,'')||'Untitled';
   return /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(stem.split('.')[0].trimEnd())?'_'+stem:stem;
 }
-function newSoundPath(project,name,occupiedPaths){
+function newSoundPath(project,name,occupiedPaths,extension='.opna.json'){
   const stem=soundFileStem(name),fold=path=>path.normalize('NFC').toLowerCase();
   const occupied=occupiedPaths??new Set([...project.fs.list().map(file=>file.path),...project.fs.listDirectories()].map(fold));
-  let index=1,path='/presets/'+stem+'.opna.json';
-  while(occupied.has(fold(path)))path=`/presets/${stem} (${++index}).opna.json`;
+  let index=1,path='/presets/'+stem+extension;
+  while(occupied.has(fold(path)))path=`/presets/${stem} (${++index})${extension}`;
   return path;
 }
 const foldedPath=path=>path.normalize('NFC').toLowerCase();
@@ -112,7 +113,7 @@ export function setupFm2608CodeFiles({project=createFm2608CodeProject(),getSetti
     const present=new Set(),entries=[];
     for(const file of files) {
       if(!file.path.startsWith('/presets/'))continue;
-      if(file.type==='binary' && /\.(tfi|vgi)$/i.test(file.path)) {
+      if(file.type==='binary' && (isSamplePath(file.path)||/\.(tfi|vgi)$/i.test(file.path))) {
         entries.push({path:file.path,value:file.path,label:file.path});
         continue;
       }
@@ -144,6 +145,11 @@ export function setupFm2608CodeFiles({project=createFm2608CodeProject(),getSetti
     if(channel===2)document.channel3=channel3;
     const entry=fmCaptureFile(channel,format,voice,document,path=>occupied(project,path));
     return saveCapture(entry);
+  }
+  async function saveAdpcmSample(sound){
+    if(disposed||busy||restoring)return false;
+    const path=newSoundPath(project,sound.name,undefined,SAMPLE_SUFFIX);
+    return saveCapture({path,data:writeSample(sound)});
   }
   async function saveRhythmChannel(channel,{volume,left,right}){
     if(disposed||busy||restoring)return false;
@@ -242,6 +248,11 @@ export function setupFm2608CodeFiles({project=createFm2608CodeProject(),getSetti
         if(candidate){singleRhythmVoice=value.format===FM2608_RHYTHM_VOICE_FORMAT;singleFmVoice=value.format===FM2608_VOICE_FORMAT;selection=value.format===SSG_CHANNEL_FORMAT?{section:'ssg',channel:value.channel}:value.format===FM2608_SSG_FORMAT?{section:'ssg',channel:'auto'}:importedVoiceSelection(value.importedVoice);sound=value.format===SSG_CHANNEL_FORMAT?{...candidate,ssg:applySsgChannel(getSettings().ssg,value,'volume')}:candidate;}
       }catch(error){soundError=error;}
     }
+    if(file.type==='binary' && isSamplePath(path)){
+      sound=await readSample(file.data);
+      if(disposed||token!==operation)return false;
+      selection={section:'adpcm',channel:0};
+    }
     if(file.type==='binary' && /\.(tfi|vgi)$/i.test(path)){
       const voice=readFmPreset(readPortableFmVoice(path,file.data));
       const current=getSettings();
@@ -270,7 +281,7 @@ export function setupFm2608CodeFiles({project=createFm2608CodeProject(),getSetti
     if(openEditor)project.select(path);render();schedule();
     if(openEditor&&file.type==='text')await openInCurrentMode(path);
     if(disposed||token!==operation)return false;
-    say(sound?'OPNA sound loaded. Edit its JSON in Code; select it again to apply changes.':soundError?`JSON was not applied; current sound kept. Edit it in Code: ${soundError.message}`:file.type==='text'?'Text edits save to Files from Code; select a OPNA sound JSON again to apply it.':`Binary file · ${file.data.byteLength} bytes. Export it to use it elsewhere.`);return true;
+    say(sound&&isSamplePath(path)?'ADPCM-B sample loaded. Play it on the keyboard.':sound?'OPNA sound loaded. Edit its JSON in Code; select it again to apply changes.':soundError?`JSON was not applied; current sound kept. Edit it in Code: ${soundError.message}`:file.type==='text'?'Text edits save to Files from Code; select a OPNA sound JSON again to apply it.':`Binary file · ${file.data.byteLength} bytes. Export it to use it elsewhere.`);return true;
   }
   async function importFiles(files,{isCurrent=()=>true}={}){
     if(disposed||!isCurrent())return[];
@@ -282,6 +293,7 @@ export function setupFm2608CodeFiles({project=createFm2608CodeProject(),getSetti
       const bytes=new Uint8Array(await file.arrayBuffer());
       if(!current())return[];
       let extracted=null;
+      if(isSamplePath(file.name))await readSample(bytes);
       if(/\.(?:vgm|vgz|s98)$/i.test(file.name)){
         try{
           extracted=await extractFm2608VgmPresets(bytes,{name:basename(file.name),yieldTask:async()=>{
@@ -298,12 +310,12 @@ export function setupFm2608CodeFiles({project=createFm2608CodeProject(),getSetti
     const used=new Set([...candidate.fs.list().map(file=>file.path),...candidate.fs.listDirectories()].map(foldedPath));
     // Reserve ordinary imports before deriving song and preset paths. Their
     // existing replace-on-import behavior remains available to Code files.
-    for(const {file,extracted}of imports)if(!extracted)used.add(foldedPath('/'+basename(file.name)));
+    for(const {file,extracted}of imports)if(!extracted)used.add(foldedPath((isSamplePath(file.name)?'/presets/':'/')+basename(file.name)));
     const entries=[],presetPaths=[],sourcePaths=[],warnings=new Set();
     for(const {file,bytes,extracted}of imports){
       if(!extracted){
         const text=isFm2608TextPath(file.name);
-        entries.push({path:'/'+basename(file.name),type:text?'text':'binary',data:text?decoder.decode(bytes):bytes});
+        entries.push({path:(isSamplePath(file.name)?'/presets/':'/')+basename(file.name),type:text?'text':'binary',data:text?decoder.decode(bytes):bytes});
         continue;
       }
       const extension=file.name.match(/\.(?:vgm|vgz|s98)$/i)[0].toLowerCase();
@@ -561,7 +573,7 @@ export function setupFm2608CodeFiles({project=createFm2608CodeProject(),getSetti
   listen(win,'pagehide',()=>{void code?.flush?.();void persistCode();});
   const unwatch=project.onDidChange(()=>{render();schedule();});
   const api={project,get workspaceId(){return identity;},setVisible,setCodeControls(value){code=value;render();},
-    rememberCodeState(value){if(!disposed)project.setCodeState(value);},getCodeState:()=>project.getCodeState(),persistCode,saveFmChannel,saveRhythmChannel,saveSsgChannel,saveFmEdit,saveSsgEdit,selectFile,importFiles,importProject,newProject,exportProject,createFile,move,duplicate,remove,saveSound,askSaveSound,
+    rememberCodeState(value){if(!disposed)project.setCodeState(value);},getCodeState:()=>project.getCodeState(),persistCode,saveFmChannel,saveAdpcmSample,saveRhythmChannel,saveSsgChannel,saveFmEdit,saveSsgEdit,selectFile,importFiles,importProject,newProject,exportProject,createFile,move,duplicate,remove,saveSound,askSaveSound,
     markSoundDirty(){editRevision++;appliedPreset=null;if(presetSelect)presetSelect.value='';if(disposed||busy||restoring)return;project.setSettings(getSettings());schedule();},
     async dispose(){if(disposed||disposing)return;disposing=true;operation++;newCassetteDialog.close();newCassetteDialog.remove();contextMenu.dispose();await code?.flush?.();await persistCode();disposed=true;if(main)main.inert=false;clearTimeout(saveTimer);unwatch();for(const cleanup of listeners)cleanup();await store.close?.();},
   };

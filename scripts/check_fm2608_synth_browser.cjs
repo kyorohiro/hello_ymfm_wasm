@@ -867,6 +867,9 @@ async function checkEngine(name,origin) {
     await page.keyboard.up('a');
     await quiet();
     await page.waitForFunction(value => Number(document.querySelector('[data-control="adpcm.sampleRate"] .param-value').textContent) === value,referenceRateBefore+1);
+    await page.locator('#saveAdpcmSample').click();
+    const capturedSample = '/presets/ADPCM-B 0100.opna-adpcm-b.zip';
+    await page.locator('#opnaPresetSelect option[value="'+capturedSample+'"]').waitFor({state:'attached'});
     await page.screenshot({path:path.join(config.screenshots,name + '-reference-paused.png'),fullPage:true});
     await page.locator('#songCapture').click();
     await page.waitForFunction(() => document.querySelector('#songView').value === 'synth');
@@ -897,6 +900,24 @@ async function checkEngine(name,origin) {
       for (const button of await page.locator('[data-mixer-section="'+kind+'"]').all()) if (await button.getAttribute('aria-pressed') === 'false') await button.click();
     }
     check('reference Seek, focused progress and channel Mixer operate on the song output');
+    async function exportSoundSettings() {
+      await page.locator('#synthMenu summary').first().click();
+      const ready = page.waitForEvent('download');
+      await page.locator('#exportSoundButton').click();
+      return JSON.parse((await downloadBytes(await ready)).toString('utf8'));
+    }
+    const beforeSampleRecall = await exportSoundSettings();
+    await page.locator('#opnaPresetSelect').selectOption(capturedSample);
+    await page.waitForFunction(() => document.querySelector('#tab-adpcm').getAttribute('aria-selected') === 'true'
+      && document.querySelector('[data-control="adpcm.rootNote"] .param-value').textContent === '61');
+    await page.keyboard.down('a');
+    await audible();
+    await page.keyboard.up('a');
+    await quiet();
+    const recalled = await exportSoundSettings();
+    for (const section of ['fm','ssg','rhythm','channel3','lfo']) assert.deepEqual(recalled[section],beforeSampleRecall[section],section);
+    check('Paused ADPCM-B sample ZIP recalls its reference key and plays on the keyboard after Stop');
+
 
     for (const extension of ['vgz','s98']) {
       await page.locator('#songSelect').selectOption('/vgm/OPNA reference.'+extension);
