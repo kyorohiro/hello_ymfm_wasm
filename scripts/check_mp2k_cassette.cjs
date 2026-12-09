@@ -118,6 +118,41 @@ async function main() {
         await page.locator('#chip-tabs [data-panel='+name+']').click();
       } else await page.locator('button[data-panel='+name+']:visible').click();
     };
+    if (process.argv.includes('--pcm-trio')) {
+      await page.locator('#tracks').getByRole('button',{name:'CH1',exact:true}).click();
+      const item=page.locator('#example-files [data-example=pcm-trio]');
+      if (!await item.isVisible()) await item.locator('xpath=ancestor::details/summary').click();
+      await item.click();
+      await page.click('#run');
+      const bars=[];
+      for (const [depth,reverb] of [[0,0],[14,0],[14,64],[0,0]]) {
+        await page.waitForFunction(({depth,reverb})=>{
+          const voices=window.pcmVoices ?? [];
+          return Number(document.querySelector('#lfo-depth').value)===depth &&
+            Number(document.querySelector('#reverb-depth').value)===reverb &&
+            voices.some(v=>v[1]===64) && voices.some(v=>v[0]==='demo-bass.wav' && v[1]===36) &&
+            voices.some(v=>v[0]==='demo-kick.wav');
+        },{depth,reverb},{timeout:12000}).catch(async error=>{
+          console.error({depth,reverb},await page.evaluate(()=>[document.querySelector('#status').textContent,document.querySelector('#lfo-depth').value,document.querySelector('#reverb-depth').value,window.pcmVoices]));
+          throw error;
+        });
+        bars.push(await page.evaluate(()=>window.pcm[0].length));
+      }
+      // All passes start on the same chord. Look beyond the final isolated
+      // kick's 0.25 s source, away from the next pass and polling jitter.
+      const tails=await page.evaluate(starts=>starts.slice(1).map(end=>
+        window.pcm.some(side=>side.slice(end-8800,end-7200).some(Boolean))),bars);
+      assert.deepEqual(tails,[false,false,true]);
+      const code=page.locator('#code');
+      await code.fill((await code.inputValue()).replace('"E4", "G4"', '"F4", "G4"'));
+      await page.getByRole('button',{name:'Apply',exact:true}).click();
+      await page.waitForFunction(()=>window.pcmVoices?.some(v=>v[1]===65));
+      await page.click('#stop');
+      await page.waitForFunction(()=>window.pcmVoices?.length===0);
+      assert.deepEqual(errors,[]);
+      console.log('PCM trio played three passes, wet kick tail, repeat, edited melody and Stop.');
+      return;
+    }
     if (process.argv.includes('--lfo-targets')) {
       const item=page.locator('#example-files [data-example=lfo-targets]');
       if (!await item.isVisible()) await item.locator('xpath=ancestor::details/summary').click();

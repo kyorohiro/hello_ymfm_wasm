@@ -184,7 +184,7 @@
 </div><div class="fret-tools"><div id="instruments"></div><button id="piano">Piano</button></div>
 <div id="fret-options" class="fret-tools"><button id="oct-down" aria-label="Lower octave">−</button><output id="octave"></output><button id="oct-up" aria-label="Raise octave">+</button><output id="fret-position"></output><div id="positions"></div><div id="strings" aria-label="Strings"></div></div>
 <div class="performance-input"><label>Pitch<input id="key-pitch" type="range" min="-64" max="63" value="0"></label><label>Mod<input id="key-mod" type="range" min="0" max="127" value="0"></label><div class="performance-notes"><div id="fret-keys"></div><div id="piano-keys" hidden><label>Keyboard range <select id="key-base"><option value="48">C3–C4</option><option selected value="60">C4–C5</option></select></label><div id="keys"></div></div></div></div></section>
-<section id="code-panel" hidden><div class="transport"><button id="run">Run</button><button id="stop" disabled>Stop</button><label>Example <select id="example"><option value="index">index.js</option><option value="bass">Stereo bass</option><option value="noise">Noise · long / short pattern</option><option value="fixed-vs-pitched">Same WAV · CH1 fixed / CH2 pitched</option><option value="held-bend">Held bend · fixed left / pitched right</option><option value="loop-bass">Loop bass · Pitched / Fixed</option><option value="playback">Kick · Pitched / Fixed</option><option value="reverb">Kick · reverb comparison</option><option value="tail">Bass · pseudo echo</option><option value="split">Bass / bell split</option><option value="split-bend">Split bend · PCM / Wave</option><option value="split-release">Release · PCM / Wave</option><option value="bgm-effect">Bass and signal · BGM / SFX</option><option value="pattern-round">Pattern round</option><option value="scheduled-echo">Scheduled echo · ticks to updates</option><option value="pitch-lfo">Pitch LFO · one held note</option><option value="lfo-targets">Reed · Plain / Pitch / Volume / Pan</option><option value="tempo-duet">Tempo duet</option><option value="pocket-relay">Pocket Relay · PCM / Square / Noise</option><option value="kit">Two-key drum kit</option><option value="boundary">Voice allocation · Release / Idle</option><option value="voices">Voice priority · 4 vs 8</option></select></label><output id="status" aria-live="polite">Idle</output></div>
+<section id="code-panel" hidden><div class="transport"><button id="run">Run</button><button id="stop" disabled>Stop</button><label>Example <select id="example"><option value="index">index.js</option><option value="bass">Stereo bass</option><option value="noise">Noise · long / short pattern</option><option value="fixed-vs-pitched">Same WAV · CH1 fixed / CH2 pitched</option><option value="held-bend">Held bend · fixed left / pitched right</option><option value="loop-bass">Loop bass · Pitched / Fixed</option><option value="playback">Kick · Pitched / Fixed</option><option value="reverb">Kick · reverb comparison</option><option value="tail">Bass · pseudo echo</option><option value="split">Bass / bell split</option><option value="split-bend">Split bend · PCM / Wave</option><option value="split-release">Release · PCM / Wave</option><option value="bgm-effect">Bass and signal · BGM / SFX</option><option value="pattern-round">Pattern round</option><option value="scheduled-echo">Scheduled echo · ticks to updates</option><option value="pitch-lfo">Pitch LFO · one held note</option><option value="pcm-trio">PCM trio · dry / vibrato / reverb</option><option value="lfo-targets">Reed · Plain / Pitch / Volume / Pan</option><option value="tempo-duet">Tempo duet</option><option value="pocket-relay">Pocket Relay · PCM / Square / Noise</option><option value="kit">Two-key drum kit</option><option value="boundary">Voice allocation · Release / Idle</option><option value="voices">Voice priority · 4 vs 8</option></select></label><output id="status" aria-live="polite">Idle</output></div>
 <div id="song-transport" class="transport" hidden>
   <button id="song-pause">Pause</button><button id="song-replay">Replay</button>
   <label>Update <input id="song-position" type="number" min="0" step="1" value="0" style="width:7em"></label>
@@ -408,6 +408,41 @@ await sleep(2);
 mp2k.setPitchLfo(CH1, 0, 0);
 await sleep(1);
 mp2k.noteOff(CH1, "C4");</template>
+<template id="pcm-trio-code">const mp2k = await useSoundChip("mp2k");
+const bpm = 128;
+const vibrato = 14;
+const reverb = 64;
+const melody = ["E4", "G4", "A4", "G4", "D4", "F4", "E4"];
+const bassLine = ["C2", "G2", "A2", "E2", "D2", "G2", "C2"];
+const kicks = [0, 48, 84, 96, 144, 192, 240, 276, 288, 336];
+
+// Factory Voice Group: bank 0 = Reed, 1 = bass, 7 = kick (program 0).
+const phrase = mp2k.compileSong({
+  version: 1, ppq: 24, bpm, endTick: 384, // Four bars of 4/4.
+  tracks: [
+    {channel: CH1, bank: 0, program: 0, notes: melody.map((note, i) =>
+      ({tick: i * 48, duration: 36, note, velocity: 88}))},
+    {channel: CH2, bank: 1, program: 0, notes: bassLine.map((note, i) =>
+      ({tick: i * 48, duration: 28, note, velocity: 76}))},
+    {channel: CH3, bank: 7, program: 0, notes: kicks.map(tick =>
+      ({tick, duration: 16, note: "C4", velocity: tick % 96 === 0 ? 108 : 86}))}
+  ]
+});
+for (const ch of [CH1, CH2, CH3]) {
+  mp2k.setPitchLfo(ch, 0, 0);
+  mp2k.setPitchBend(ch, 0);
+  mp2k.setVolume(ch, 96);
+  mp2k.setPan(ch, 64);
+}
+
+liveLoop("pcm-trio", async () => {
+  for (const pass of ["dry", "vibrato", "reverb"]) {
+    mp2k.setPitchLfo(CH1, 16, pass === "dry" ? 0 : vibrato);
+    mp2k.setReverb(pass === "reverb" ? reverb : 0);
+    // Same notes every pass. The last kick plays alone, then leaves a rest.
+    await mp2k.scheduleNotes(phrase.events, phrase.endFrame);
+  }
+});</template>
 <template id="lfo-targets-code">const mp2k = await useSoundChip("mp2k");
 const speed = 16;
 const depth = 32; // Edit speed or depth (0–127), then Apply.
