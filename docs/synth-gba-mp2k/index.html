@@ -124,7 +124,7 @@
 <section id="setting-panel" hidden><label><input id="protect-presets" type="checkbox" checked> Save PCM, kit and split edits to CH1–CH16 presets only</label><fieldset><legend>MP2K sound mode · all PCM voices</legend>
 <label>PCM master <input id="pcm-master" type="range" min="0" max="15" value="15"> <output for="pcm-master">15</output></label>
 <label>Reverb depth <input id="reverb-depth" type="range" min="0" max="127" value="64"> <output for="reverb-depth">64</output></label></fieldset><label>PCM output rate <select id="output-rate"></select></label> <label>PCM slot limit <select id="voice-limit"></select></label></section>
-<section id="mixer-panel" hidden><label>GBA Direct Sound <input id="mix-volume" type="range" min="0" max="480" value="100"><output id="mix-value">100%</output></label> <label>DMG APU <input id="apu-volume" type="range" min="0" max="480" value="100"><output id="apu-value">100%</output></label></section>
+<section id="mixer-panel" hidden><label>GBA Direct Sound <input id="mix-volume" type="range" min="0" max="480" value="100"><output id="mix-value">100%</output></label> <label>DMG APU <input id="apu-volume" type="range" min="0" max="480" value="15"><output id="apu-value">15%</output></label></section>
 <section id="dmgapu-panel" aria-label="DMG APU" hidden>
 <div id="apu-live"></div><table id="apu-voices"><thead><tr><th>Voice</th><th>MP2K track</th><th>Note</th><th>Envelope</th><th>Level</th><th>Period / Noise</th><th>Route</th><th>Sweep</th><th>Output gain L / R</th></tr></thead><tbody></tbody></table></section>
 <section id="direct-panel" aria-label="GBA Direct Sound" hidden>

@@ -213,6 +213,49 @@ async function main() {
       assert.deepEqual(errors,[]);
       console.log('Independent Files and Synth scrolling passed at desktop and mobile widths.');return;
     }
+    if (process.argv.includes('--mixer-levels')) {
+      await page.addInitScript(()=>{
+        const connect=AudioWorkletNode.prototype.connect;
+        window.busMeters=[];
+        AudioWorkletNode.prototype.connect=function(target,output,...rest) {
+          if (target instanceof GainNode) {
+            const meter=target.context.createAnalyser();
+            target.connect(meter);
+            window.busMeters[output]=meter;
+          }
+          return connect.call(this,target,output,...rest);
+        };
+      });
+      await page.reload();await tab('mixer');
+      assert.equal(await page.locator('#mix-value').textContent(),'100%');
+      assert.equal(await page.locator('#apu-value').textContent(),'15%');
+      await page.locator('#piano').click();
+      const measure=async(panel,bus)=>{
+        await tab(panel);await page.keyboard.down('a');
+        await page.waitForFunction(i=>{
+          const meter=window.busMeters[i];
+          if (!meter) return false;
+          const samples=new Float32Array(meter.fftSize);
+          meter.getFloatTimeDomainData(samples);return samples.some(v=>v!==0);
+        },bus);
+        const rms=await page.evaluate(async i=>{
+          const meter=window.busMeters[i],samples=new Float32Array(meter.fftSize);
+          let power=0;
+          for (let n=0;n<12;n++) {
+            await new Promise(resolve=>setTimeout(resolve,25));
+            meter.getFloatTimeDomainData(samples);
+            power+=samples.reduce((sum,x)=>sum+x*x,0)/samples.length;
+          }
+          return Math.sqrt(power/12);
+        },bus);
+        await page.keyboard.up('a');return rms;
+      };
+      const pcm=await measure('pcm',0),apu=await measure('psg',1);
+      await tab('mixer');await page.locator('#apu-volume').fill('100');
+      const unity=await measure('psg',1);
+      assert.ok(pcm>0 && unity>0 && apu/unity>0.13 && apu/unity<0.17);
+      assert.deepEqual(errors,[]);console.log({pcm,apu,apuAt100:unity});return;
+    }
     if (process.argv.includes('--sequence-voice-usage')) {
       await tab('pcm');
       await page.locator('#piano').click();

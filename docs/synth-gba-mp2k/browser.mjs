@@ -1838,7 +1838,7 @@ async function setupCassette() {
     refreshKeyboard();
     el('master-volume').value=project.masterVolume ?? 100;el('master-volume').oninput();
     el('mix-volume').value=project.mixVolume ?? 100;el('mix-volume').oninput();
-    el('apu-volume').value=project.apuVolume ?? project.mixVolume ?? 100;el('apu-volume').oninput();
+    el('apu-volume').value=project.apuVolume ?? project.mixVolume ?? el('apu-volume').defaultValue;el('apu-volume').oninput();
     el('key-base').value=project.keyboard;el('key-base').onchange();
     el('allocation-result').textContent='';
     squareStates.fill(null);apuRows.forEach((_,i)=>showApuVoice(i));drawFifos();showSquareEnvelope(trackIndex());el('square-state').textContent='Idle';
