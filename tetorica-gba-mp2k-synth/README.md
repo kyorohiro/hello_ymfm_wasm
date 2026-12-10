@@ -1294,6 +1294,10 @@ Files の `songs/pattern-calls.json`（既存カセットでは **+ Song → Sta
 
 再生中は現在の待機命令をハイライトし、呼び出し元の PATT 行に印を付ける。`Line 3 → 12` は「3行目から呼ばれ、12行目で待機中」。同じ tick に通過する命令は実時間を使わないため、1行ずつ点滅させない。Pause で位置を保持し、Stop または表示中のソースが演奏内容と異なる場合は印を消す。
 
+`priority-duet.json` は **Setting → PCM voices = 1** で試す。Track 2 が実効優先度8の低い C を保持し、Track 1 が最初は `PRIO 7`、2回目は `PRIO 9` で高い C を要求する。最初はベースが残り、2回目は高い C に交代する。テキストの PRIO は Tetorica の noteOn の実効優先度（0～255、省略時8）をそのトラックの以後の発音に指定する。同じ tick でも命令の順に適用し、すでに確保した枠の値は保持する。
+
+参照命令との対応は未確認。SkyEmu 上の AE7J（Chapter Introduction）で Track 2 がキー48～54で7枠を保持し、Track 1 は8 tick 後にキー72を要求した。両トラックで候補バイト列 BA・引数の直後に明示的な TEMPO 75 を置いた。先着側の引数8、後着側の7・8・9の全条件で枠6は54から72になった。空き枠対照では48と72が共存した。比較対象は枠ごとのキー。`node reference/check-command-prio.mjs "<Fire Emblem ZIP>"` で再現できる。AKLE の `reference/capture-native-sequence-priority.mjs` でも BA 08 の有無で枠と FIFO に差はなく、RAM の優先度バイトを直接設定した対照では発音の採否が変わった。
+
 `delayed-pan.json` は同じ PCM 音を `LFODL 0` と `LFODL 16` で弾き比べる。値は 0～127 音源更新で、曲のテンポとは独立。PCM の Pan（MODT 2、AE7J）と音量（MODT 1、ASOJ）では、各押鍵で待ち時間が始まる。保持中に LFODL を書くと次の押鍵から新しい値を使う。Pitch（MODT 0）は従来の遅延なしの挙動。設定値はトラックに残るので、LFODL を MODT より先にも書ける。参照試験 `reference/check-chapter-lfo.mjs` は命令テキストをコンパイルして初回の保持・離鍵・再押鍵までの FIFO を照合する。
 
 `held-keyshift-tune.json` は C を保持中に `KEYSH +12`（1オクターブ上）と `TUNE +32`（さらに半音の半分上）を指定し、同じ C を弾き直してから両方を 0 に戻す。設定はトラックごとに次の音へ引き継がれる。EOT には入力したキーを書く。固定レート PCM の再生速度は一定。

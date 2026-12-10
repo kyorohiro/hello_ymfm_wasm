@@ -153,3 +153,30 @@ test('LFODL survives target and depth changes within a track',()=>{
   const demo=compileSong(parseScore(factorySongs['delayed-pan.json']));
   assert.equal(demo.events.filter(e=>e.noteId!==undefined && !e.off).length,4);
 });
+
+test('PRIO is captured at attack in source order, including notes at the same tick',()=>{
+  const events=compileSong({version:1,commandTracks:[
+    'TIE Cn2, v100\nPRIO 255\nN12 Gn2, v100\nPRIO 0\nW12\nEOT Cn2\nN12 Cn3, v100\nW12',
+    'N12 Cn4, v100\nW12'
+  ]}).events;
+  assert.deepEqual(events.filter(e=>e.noteId!==undefined && !e.off).map(e=>e.priority),[8,255,8,0]);
+  for (const value of ['-1','256','1.5','']) assert.throws(()=>parseCommands('PRIO '+value),/Line 1/);
+});
+
+test('one PCM slot keeps the bass against PRIO 7 and admits the later PRIO 9 lead',async()=>{
+  const {Mp2kInstrument}=await import('./instrument.mjs');
+  const chip=new Mp2kInstrument();
+  chip.setVoiceLimit(1);
+  const {events}=compileSong(parseScore(factorySongs['priority-duet.json']),chip.frameLength);
+  const keys=[];
+  for (let frame=0;frame<=events.at(-1).frame;frame++) {
+    const current=events.filter(e=>e.frame===frame && e.noteId!==undefined);
+    for (const e of current) {
+      if (e.off) chip.noteOff(e.noteId);
+      else chip.noteOn(e.noteId,e.track,e.note,e.priority,e.velocity);
+    }
+    chip.render(new Int8Array(chip.frameLength),new Int8Array(chip.frameLength));
+    if (current.some(e=>!e.off)) keys.push(chip.slots[0]?.key);
+  }
+  assert.deepEqual(keys,[48,48,48,72]);
+});

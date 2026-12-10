@@ -60,6 +60,19 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     rom.set(samples, base + 112);
     return rom;
   }
+  const competition=/^chapter-prio-(7|8|9|free)$/.exec(mode);
+  if (competition) {
+    const rom=stimulus(source,hash,voices,'chapter-plain-0');
+    const base=source.length;
+    rom[base]=2;
+    const view=new DataView(rom.buffer);
+    view.setUint32(base+8,0x08000000+base+192,true);
+    view.setUint32(base+12,0x08000000+base+64,true);
+    const chord=Array.from({length:competition[1]==='free'?1:7},(_,i)=>[0xcf,48+i,100]).flat();
+    rom.set([0xbd,0,0xbe,96,0xbf,0,0xba,8,0xbb,75,...chord,0xb0,0xb1],base+64);
+    rom.set([0xbd,0,0xbe,96,0xbf,127,0x88,0xba,Number(competition[1])||7,0xbb,75,0xcf,72,127,0xb0,0xb1],base+192);
+    return rom;
+  }
   const lfoReference=/^(emerald|chapter|aria|zero|stones|sonic)-(plain|speed-depth|delay|target|pitch|volume|pan)-(0|1|4)(-repeat)?(?:-(left|right|odd|maximum|quiet))?$/.exec(mode);
   if (lfoReference) {
     const [,profile,modeName,delay,repeat,variant]=lfoReference;

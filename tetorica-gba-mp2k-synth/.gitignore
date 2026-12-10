@@ -12,6 +12,7 @@
 !/reference/trace.mjs
 
 !/reference/check-chapter-lfo.mjs
+!/reference/check-command-prio.mjs
 !/reference/check-lfo-isolation.mjs
 !/reference/check-tremolo.mjs
 !/reference/scan-tremolo.mjs

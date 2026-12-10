@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 const lengths=[...Array.from({length:25},(_,i)=>i),28,30,32,36,40,42,44,48,52,54,56,60,64,66,68,72,76,78,80,84,88,90,92,96];
 const lengthCode=n=>String(n).padStart(2,'0');
-export const instructions=['VOICE','VOL','PAN','TEMPO','KEYSH','TUNE','BEND','BENDR','LFOS','LFODL','MOD','MODT','REPT','GOTO','PATT','PEND','TIE','EOT','FINE',...lengths.map(n=>'W'+lengthCode(n)),...lengths.slice(1).map(n=>'N'+lengthCode(n))];
+export const instructions=['PRIO','VOICE','VOL','PAN','TEMPO','KEYSH','TUNE','BEND','BENDR','LFOS','LFODL','MOD','MODT','REPT','GOTO','PATT','PEND','TIE','EOT','FINE',...lengths.map(n=>'W'+lengthCode(n)),...lengths.slice(1).map(n=>'N'+lengthCode(n))];
 const labelName=/^[A-Za-z_][A-Za-z_0-9]*$/;
 function fail(line,message) {
   throw Object.assign(Error('Line '+line+': '+message),{line});
@@ -38,6 +38,9 @@ export function parseCommands(source) {
           item.velocity=Number(velocity[1]);
         }
       }
+    } else if (op==='PRIO') {
+      if (!/^\d{1,3}$/.test(args) || Number(args)>255) fail(line,'Expected 0–255');
+      item.value=Number(args);
     } else if (op==='TEMPO') {
       if (!/^\d{1,3}$/.test(args) || Number(args)<11 || Number(args)>255)
         fail(line,'Expected 11–255 (half the BPM)');
@@ -84,6 +87,7 @@ export function commandPreview(song,monitor=false) {
       const returns=[],locations=[];
       const held=new Map();
       const lfo={speed:0,depth:0};
+      let priority;
       let tick=0,pc=0,program=0,lastKey=0,repeatCount=0;
       while (pc<code.length && tick<previewTicks) {
         const item=code[pc];
@@ -114,11 +118,14 @@ export function commandPreview(song,monitor=false) {
           const remaining=previewTicks-tick;
           const duration=op==='TIE'?remaining:Math.min(Number(op.slice(1)),remaining);
           const note={tick,program,note:lastKey,duration,velocity:item.velocity};
+          if (priority!==undefined) note.priority=priority;
           notes.push(note);
           if (op==='TIE') {
             if (!held.has(lastKey)) held.set(lastKey,[]);
             held.get(lastKey).push(note);
           }
+        } else if (op==='PRIO') {
+          priority=item.value;
         } else if (op==='LFOS' || op==='LFODL' || op==='MOD' || op==='MODT') {
           if (op==='LFOS') lfo.speed=item.value;
           else if (op==='LFODL') lfo.delay=item.value;

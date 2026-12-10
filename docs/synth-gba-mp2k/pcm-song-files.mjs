@@ -26,6 +26,10 @@ export const factorySongs={
   [starterCommandSong]:JSON.stringify({version:1,bpm:104,previewTicks:144,commandTracks:[
     ';; Hold C and G together.\nVOICE 0\nVOL 96\nTIE Cn3, v096\nTIE Gn3, v080\nW24\nPAN 40\nW24\nEOT Gn3  ;; Release G while C keeps playing.\nVOL 72\nW48\nEOT Cn3\nW48\nFINE'
   ]},null,2),
+  'priority-duet.json':JSON.stringify({version:1,bpm:108,previewTicks:192,commandTracks:[
+    ';; Setting > PCM voices = 1. Listen for the high C on the second pass.\nVOICE 0\nW24\nPRIO 7\nN12 Cn4, v096\nW96\nPRIO 9\nN12 Cn4, v096\nW48\nFINE',
+    'VOICE 0\nPRIO 8\nN72 Cn2, v096\nW96\nN72 Cn2, v096\nW72\nFINE'
+  ]},null,2),
   'delayed-pan.json':JSON.stringify({version:1,bpm:120,previewTicks:192,commandTracks:[
     ';; Compare immediate stereo motion with a delayed start.\nVOICE 0\nVOL 96\nPAN 64\nLFOS 8\nMOD 40\nMODT 2\nLFODL 0\nN36 Cn3, v096\nW48\nLFODL 16  ;; Sound updates after each attack\nN36 Cn3, v096\nW48\nN06 Cn3, v096  ;; Released before the delay expires\nW24\nN48 Cn3, v096\nW48\nFINE'
   ]},null,2),
