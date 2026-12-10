@@ -121,6 +121,26 @@ async function main() {
         await page.locator('#chip-tabs [data-panel='+name+']').click();
       } else await page.locator('button[data-panel='+name+']:visible').click();
     };
+    if (process.argv.includes('--sequencer-mode')) {
+      await page.click('#sequencer-mode');
+      async function height() {
+        const editor=page.locator('#command-source:visible,#command-monaco:visible');
+        const box=await editor.boundingBox();
+        assert.ok(box && box.height>120);
+        assert.ok(Math.abs(await page.locator('#body-pane').evaluate(n=>n.getBoundingClientRect().bottom)-box.y-box.height)<64);
+        return box.height;
+      }
+      await page.setViewportSize({width:950,height:650});
+      const short=await height();
+      await page.setViewportSize({width:950,height:900});
+      assert.ok(await height()>short+220);
+      await page.click('#code-mode');assert.ok(await page.locator('#code-panel').isVisible());
+      await page.click('#synth-mode');
+      await page.locator('#song-files button').first().evaluate(b=>b.click());
+      assert.equal(await page.locator('#sequencer-mode').getAttribute('aria-pressed'),'true');
+      await height();assert.deepEqual(errors,[]);
+      console.log('Sequencer mode, editor resize and Files navigation passed.');return;
+    }
     if (process.argv.includes('--auto-voice')) {
       await tab('pcm');await page.locator('#piano').click();
       await page.locator('#tracks').getByText('CH1',{exact:true}).click();

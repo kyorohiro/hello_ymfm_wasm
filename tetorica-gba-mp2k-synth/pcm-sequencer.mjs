@@ -20,7 +20,7 @@ export function setupSequencer(files,play,pause,stop,bankVoices,loadRuntime) {
     return song;
   }
   function showSequencer() {
-    document.querySelector('nav:not([hidden]) [data-panel="sequencer"]').click();
+    el('sequencer-mode').click();
   }
   function open(name,user=false) {
     select.value=name;

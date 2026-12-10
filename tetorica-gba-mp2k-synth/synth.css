@@ -47,7 +47,8 @@ button[aria-pressed=true] {background:#564972;color:white}
 .master-volume output {min-width:4ch;text-align:right;font:inherit;font-variant-numeric:tabular-nums}
 .mode-switch {display:inline-flex}
 .mode-switch button {border:1px solid #c6badb;border-radius:.4rem 0 0 .4rem}
-.mode-switch button + button {border-left:0;border-radius:0 .4rem .4rem 0}
+.mode-switch button + button {border-left:0;border-radius:0}
+.mode-switch button:last-child {border-radius:0 .4rem .4rem 0}
 .switches button[aria-pressed=false] {background:#fffaf3;color:#352946}
 .switches button[aria-pressed=false]:hover {background:#e7deef}
 .mode-switch button:focus-visible {position:relative;outline:2px solid #ffce73;outline-offset:1px;z-index:1}
@@ -206,3 +207,13 @@ nav button {border:1px solid #b4a8c5;border-radius:.35rem .35rem 0 0}
 
 #voice-files {display:grid;grid-template-columns:minmax(0,1fr);justify-items:start}
 #voice-source {margin-inline-start:.5rem}
+
+.sequence-toolbar {display:flex;align-items:baseline;flex-wrap:wrap;gap:.4rem}
+.sequence-toolbar label,.sequence-toolbar select {min-width:0;max-width:100%}
+.sequence-toolbar details {font-size:.8rem}
+#command-monaco {height:16rem}
+.code-mode #sequencer-panel:not([hidden]),.code-mode #command-panel:not([hidden]) {
+  display:flex;flex-direction:column;flex:1;min-width:0;min-height:0
+}
+.code-mode #command-monaco,.code-mode #command-source {flex:1;min-height:5rem;min-width:0}
+.code-mode #command-source {resize:none;box-sizing:border-box}
