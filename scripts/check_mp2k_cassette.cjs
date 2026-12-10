@@ -152,6 +152,23 @@ async function main() {
       assert.equal(await choices.getByText(/demo-bass/).count(),0);
       await choices.getByText('2 · Square 2',{exact:true}).dblclick();
       assert.match(await page.locator('#command-source').inputValue(),/VOICE 2$/);
+      const draft=['  local: ;; draft label','goto local','PATT local','REPT 2, local # repeat'];
+      await page.evaluate(lines=>{
+        const editor=monaco.editor.getEditors().find(e=>e.getModel()?.getLanguageId()==='mp2k-track');
+        editor.setValue(lines.join('\n'));
+      },draft);
+      for (const lineNumber of [2,3,4]) {
+        await page.evaluate(({lineNumber,column})=>{
+          const editor=monaco.editor.getEditors().find(e=>e.getModel()?.getLanguageId()==='mp2k-track');
+          editor.setPosition({lineNumber,column});
+          editor.focus();
+        },{lineNumber,column:draft[lineNumber-1].indexOf('local')+2});
+        await page.keyboard.press('F12');
+        await page.waitForFunction(()=>{
+          const editor=monaco.editor.getEditors().find(e=>e.getModel()?.getLanguageId()==='mp2k-track');
+          return editor.getPosition().lineNumber===1 && editor.getPosition().column===3;
+        });
+      }
       await page.locator('#song-files button').filter({hasText:'pattern-calls.json'}).click();
       await page.locator('#command-track').selectOption('1');
       await page.click('#score-play');

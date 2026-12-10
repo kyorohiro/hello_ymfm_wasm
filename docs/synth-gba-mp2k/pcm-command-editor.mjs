@@ -93,6 +93,21 @@ export function setupCommandEditor(loadRuntime,commit,bankVoices) {
       monaco.languages.setMonarchTokensProvider(language,{
         tokenizer:{root:[[/[;#].*$/,'comment']]}
       });
+      monaco.languages.registerDefinitionProvider(language,{
+        provideDefinition(model,pos) {
+          const line=model.getLineContent(pos.lineNumber).split(/[;#]/,1)[0].trimEnd();
+          const reference=/^\s*(?:(?:GOTO|PATT)\s+|REPT\s+\d+\s*,\s*)([A-Za-z_]\w*)$/i.exec(line);
+          if (!reference) return;
+          const label=reference[1],start=line.length-label.length+1;
+          if (pos.column<start || pos.column>line.length+1) return;
+          for (let n=1;n<=model.getLineCount();n++) {
+            const definition=model.getLineContent(n);
+            if (definition.split(/[;#]/,1)[0].trim()!==label+':') continue;
+            const column=definition.indexOf(label)+1;
+            return {uri:model.uri,range:new monaco.Range(n,column,n,column+label.length)};
+          }
+        }
+      });
       monaco.languages.registerCompletionItemProvider(language,{
         triggerCharacters:[' ', ','],
         provideCompletionItems(model,pos) {
