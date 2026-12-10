@@ -1296,7 +1296,7 @@ Files の `songs/pattern-calls.json`（既存カセットでは **+ Song → Sta
 
 `gate-length.json` は同じ C を24 tick ごとに鳴らし、ゲート長を12 → 13 → 14 → 12 tick と変える。`N12 Cn3, v096, gtp2` はキーオフを2 tick 遅らせる。第3引数は 0～127（数値だけでも可）で、その音にだけ効く。次の発音時刻は W 命令で決まる。TIE の終了は EOT で指定する。
 
-SkyEmu の ASOJ「01 Opening」で N12 に 0・1・2・省略・127 を指定し、Release 0 の PCM 枠が順に 12・13・14・12・139 更新だけ発音することを確認した。AE7J「000a Chapter Introduction」と BPEE「01 Match Call Registration」では同じ追加バイトが第2のキーになり、各音のゲートは12のまま。テキストの第3引数には ASOJ の解釈を採用する。比較単位は譜面の tick。Synth の 150 BPM クロックによる更新への換算では、最後のキーオフが参照より1更新早かった。再現は `node reference/check-gate-length.mjs "<Sonic Advance ZIP>" "<Fire Emblem ZIP>" "<Pokémon Emerald ZIP>"`。
+SkyEmu の ASOJ「01 Opening」で N12 に 0・1・2・省略・127 を指定し、Release 0 の PCM 枠が順に 12・13・14・12・139 更新だけ発音することを確認した。AE7J「000a Chapter Introduction」と BPEE「01 Match Call Registration」では同じ追加バイトが第2のキーになり、各音のゲートは12のまま。テキストの第3引数には ASOJ の解釈を採用する。ASOJ の3トラック対照では、tick 96 で押した延長音とタイが更新235で同時に離鍵し、同じ更新で別トラックの音が始まった。旧版は BPM を実時間に換算して3イベントとも更新234に配置した。命令譜では更新ごとにテンポを累積し、TEMPO 75 なら1更新につき1 tick 進める。ゲート・EOT・発音と再生行表示は共通のクロックを使う。再現は `node reference/check-gate-length.mjs "<Sonic Advance ZIP>" "<Fire Emblem ZIP>" "<Pokémon Emerald ZIP>"`。
 
 `note-memory.json` では `N12 Cn3, v096` に続く `N12 En3` は強さ96を引き継ぎ、`N12` はキーと強さの両方を繰り返す。`TIE` も同じ規則。記憶は各トラックにあり、PATT の中から呼び出し元の値を使え、PEND で戻った後もパターン内で最後に使った値が残る。最初はキー0・強さ0なので、鳴らしたい最初の音には両方を書く。
 

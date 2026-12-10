@@ -60,6 +60,20 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     rom.set(samples, base + 112);
     return rom;
   }
+  if (mode==='sonic-gate-clock') {
+    const rom=stimulus(source,hash,voices,'sonic-plain-0'),base=source.length;
+    const view=new DataView(rom.buffer);
+    rom[base]=3;
+    rom[base+43]=0;
+    view.setUint32(base+12,0x08000000+base+176,true);
+    view.setUint32(base+16,0x08000000+base+208,true);
+    const setup=[0xbd,0,0xbe,127,0xbf,64];
+    const wait139=[0xb0,0x98,0x92,0x81]; // W96 + W24 + W18 + W01
+    rom.set([...setup,0xbb,75,0xb0,0xdb,60,96,127,0xb0,0xb0,0xb1],base+64);
+    rom.set([...setup,0xb0,0xcf,64,96,...wait139,0xce,64,0xb0,0xb1],base+176);
+    rom.set([...setup,0xb0,...wait139,0xd2,67,96,0xb0,0xb1],base+208);
+    return rom;
+  }
   const gateProfile=/^(chapter|emerald|sonic)-gate-length$/.exec(mode);
   if (gateProfile) {
     const rom=stimulus(source,hash,voices,gateProfile[1]+'-plain-0'),base=source.length;

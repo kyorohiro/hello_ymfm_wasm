@@ -200,3 +200,15 @@ test('gate extension changes only the current release, independently of waits',(
   for (const args of ['N12 Cn3, v096, 128','N12 Cn3, v096, -1','N12 Cn3, v096,','TIE Cn3, v096, gtp2'])
     assert.throws(()=>parseCommands(args),/Line 1/);
 });
+
+test('command clock keeps tick 235 aligned across gate, EOT, attack and source monitor',()=>{
+  const wait='W96\nW24\nW18\nW01';
+  const song={version:1,commandTracks:['TEMPO 75\nW96\nN12 Cn3, v096, gtp127',
+    'W96\nTIE En3, v096\n'+wait+'\nEOT En3','W96\n'+wait+'\nN03 Gn3, v096\nW03']};
+  for (const length of [176,224]) {
+    const {events,sourceFrames}=compileSong(song,length,true);
+    assert.deepEqual(events.filter(e=>e.frame===235 && e.noteId!==undefined).map(e=>[e.note,!!e.off]),
+      [[60,true],[64,true],[67,false]]);
+    assert.equal(sourceFrames[2].at(-2).frame,235);
+  }
+});

@@ -78,6 +78,21 @@ export function trackNoteVoices(track,song,tempos) {
   return noteIds.map(id=>attacks.get(id));
 }
 
+// MP2K dispatches tick zero immediately. Each subsequent sound update adds
+// the current tempo to a shared phase; 150 units dispatch one song tick.
+function commandClock(song) {
+  const frames=new Uint32Array(song.endTick+1);
+  let bpm=song.bpm ?? 120,phase=0,frame=0,change=0;
+  for (let at=0;at<song.endTick;at++) {
+    if (song.tempos[change]?.tick===at) bpm=song.tempos[change++].bpm;
+    const updates=Math.max(0,Math.ceil((150-phase)/bpm));
+    frame+=updates;
+    phase+=updates*bpm-150;
+    frames[at+1]=frame;
+  }
+  return frames;
+}
+
 function compileTracks(song,length,timing,monitor,noteIds,commands=false) {
   if (song?.version!==1 || !Array.isArray(song.tracks)) throw Error('Expected version 1 song with tracks');
   if (!outputModes.has(length)) throw RangeError('Unknown PCM output mode');
@@ -164,12 +179,14 @@ function compileTracks(song,length,timing,monitor,noteIds,commands=false) {
   // Stable sort preserves track and source order within each group.
   edges.sort((a,b)=>a.tick-b.tick || order(a)-order(b));
   const denominator=BigInt(ppq)*1000000n*BigInt(length*outputModes.get(length).divider);
+  const commandFrames=commands?commandClock(song):null;
   let cursor=0,elapsed=0n,tempoIndex=0;
   function advance(to) {
     elapsed+=BigInt(to-cursor)*micros;
     cursor=to;
   }
   function frameAt(to) {
+    if (commandFrames) return commandFrames[to];
     while (tempoIndex<changes.length && changes[tempoIndex].tick<=to) {
       const change=changes[tempoIndex++];
       advance(change.tick);
