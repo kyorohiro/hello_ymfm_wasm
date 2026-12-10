@@ -26,6 +26,9 @@ export const factorySongs={
   [starterCommandSong]:JSON.stringify({version:1,bpm:104,previewTicks:144,commandTracks:[
     ';; Hold C and G together.\nVOICE 0\nVOL 96\nTIE Cn3, v096\nTIE Gn3, v080\nW24\nPAN 40\nW24\nEOT Gn3  ;; Release G while C keeps playing.\nVOL 72\nW48\nEOT Cn3\nW48\nFINE'
   ]},null,2),
+  'note-memory.json':JSON.stringify({version:1,bpm:108,previewTicks:144,commandTracks:[
+    'VOICE 0\nN12 Cn3, v096\nW18\nPATT riff\nTIE  ;; Hold the last G at v048.\nW36\nEOT\nFINE\nriff:\nN12 En3  ;; Keep v096 from the caller.\nW18\nN12 Gn3, v048\nW18\nN12  ;; Repeat G at v048.\nW18\nPEND'
+  ]},null,2),
   'priority-duet.json':JSON.stringify({version:1,bpm:108,previewTicks:192,commandTracks:[
     ';; Setting > PCM voices = 1. Listen for the high C on the second pass.\nVOICE 0\nW24\nPRIO 7\nN12 Cn4, v096\nW96\nPRIO 9\nN12 Cn4, v096\nW48\nFINE',
     'VOICE 0\nPRIO 8\nN72 Cn2, v096\nW96\nN72 Cn2, v096\nW72\nFINE'

@@ -24,15 +24,15 @@ export function parseCommands(source) {
     const item={line,op};
     if (op.startsWith('N') || op==='TIE' || op==='EOT') {
       const release=op==='EOT';
-      if (args || !release) {
+      if (args) {
         const operands=args.split(',').map(part=>part.trim());
         const key=/^([A-G])([ns])(M?[0-8])$/i.exec(operands[0]);
-        if (!key || operands.length!==(release?1:2)) fail(line,release?'Expected a key, e.g. Cn3':'Expected a key and velocity, e.g. Cn3, v096');
+        if (!key || operands.length>(release?1:2)) fail(line,release?'Expected a key, e.g. Cn3':'Expected a key and velocity, e.g. Cn3, v096');
         const octave=Number(key[3].toUpperCase().replace('M','-'));
         const sharp=key[2].toLowerCase()==='s';
         item.key=12*(octave+2)+({C:0,D:2,E:4,F:5,G:7,A:9,B:11})[key[1].toUpperCase()]+Number(sharp);
         if (item.key<0 || item.key>127 || (sharp && /[EB]/i.test(key[1]))) fail(line,'Invalid MP2K key');
-        if (!release) {
+        if (operands.length===2) {
           const velocity=/^v(\d{1,3})$/i.exec(operands[1]);
           if (!velocity || Number(velocity[1])>127) fail(line,'Invalid MP2K velocity');
           item.velocity=Number(velocity[1]);
@@ -88,7 +88,7 @@ export function commandPreview(song,monitor=false) {
       const held=new Map();
       const lfo={speed:0,depth:0};
       let priority;
-      let tick=0,pc=0,program=0,lastKey=0,repeatCount=0;
+      let tick=0,pc=0,program=0,lastKey=0,lastVelocity=0,repeatCount=0;
       while (pc<code.length && tick<previewTicks) {
         const item=code[pc];
         const state=pc+':'+repeatCount+':'+returns.join(',');
@@ -114,10 +114,11 @@ export function commandPreview(song,monitor=false) {
           tick+=wait;
           if (wait) visited.clear();
         } else if (op==='TIE' || op.startsWith('N')) {
-          lastKey=item.key;
+          lastKey=item.key ?? lastKey;
+          lastVelocity=item.velocity ?? lastVelocity;
           const remaining=previewTicks-tick;
           const duration=op==='TIE'?remaining:Math.min(Number(op.slice(1)),remaining);
-          const note={tick,program,note:lastKey,duration,velocity:item.velocity};
+          const note={tick,program,note:lastKey,duration,velocity:lastVelocity};
           if (priority!==undefined) note.priority=priority;
           notes.push(note);
           if (op==='TIE') {

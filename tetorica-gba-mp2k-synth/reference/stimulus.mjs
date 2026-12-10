@@ -60,6 +60,20 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     rom.set(samples, base + 112);
     return rom;
   }
+  if (mode==='chapter-operands-full' || mode==='chapter-operands-short') {
+    const rom=stimulus(source,hash,voices,'chapter-plain-0'),base=source.length;
+    const full=mode==='chapter-operands-full';
+    const previous=(key,velocity)=>full?[key,velocity]:[];
+    rom[base+43]=0;
+    const main=[0xbb,75,0xbd,0,0xbe,127,0xbf,64,
+      0xd2,...previous(0,0),0x86,0xd2,60,96,0x86,0xb3];
+    rom.set(main,base+64);
+    new DataView(rom.buffer).setUint32(base+64+main.length,0x08000000+base+192,true);
+    rom.set([0xcf,...previous(67,48),0x86,0xce,0x86,0xb1],base+68+main.length);
+    rom.set([0xd2,64,...(full?[96]:[]),0x86,0xd2,67,48,0x86,
+      0xd2,...previous(67,48),0x86,0xb4],base+192);
+    return rom;
+  }
   const competition=/^chapter-prio-(7|8|9|free)$/.exec(mode);
   if (competition) {
     const rom=stimulus(source,hash,voices,'chapter-plain-0');

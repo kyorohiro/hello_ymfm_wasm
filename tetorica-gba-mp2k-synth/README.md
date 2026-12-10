@@ -1294,6 +1294,10 @@ Files の `songs/pattern-calls.json`（既存カセットでは **+ Song → Sta
 
 再生中は現在の待機命令をハイライトし、呼び出し元の PATT 行に印を付ける。`Line 3 → 12` は「3行目から呼ばれ、12行目で待機中」。同じ tick に通過する命令は実時間を使わないため、1行ずつ点滅させない。Pause で位置を保持し、Stop または表示中のソースが演奏内容と異なる場合は印を消す。
 
+`note-memory.json` では `N12 Cn3, v096` に続く `N12 En3` は強さ96を引き継ぎ、`N12` はキーと強さの両方を繰り返す。`TIE` も同じ規則。記憶は各トラックにあり、PATT の中から呼び出し元の値を使え、PEND で戻った後もパターン内で最後に使った値が残る。最初はキー0・強さ0なので、鳴らしたい最初の音には両方を書く。
+
+SkyEmu 上の AE7J「000a Chapter Introduction」で明記版と省略版を比較。最初の省略音、通常音、パターン内の2音と反復、復帰後のタイの計6音で、PCM 枠のキー・強さ・発音区間が一致した。再現は `node reference/check-note-operands.mjs "<Fire Emblem ZIP>"`。
+
 `priority-duet.json` は **Setting → PCM voices = 1** で試す。Track 2 が実効優先度8の低い C を保持し、Track 1 が最初は `PRIO 7`、2回目は `PRIO 9` で高い C を要求する。最初はベースが残り、2回目は高い C に交代する。テキストの PRIO は Tetorica の noteOn の実効優先度（0～255、省略時8）をそのトラックの以後の発音に指定する。同じ tick でも命令の順に適用し、すでに確保した枠の値は保持する。
 
 参照命令との対応は未確認。SkyEmu 上の AE7J（Chapter Introduction）で Track 2 がキー48～54で7枠を保持し、Track 1 は8 tick 後にキー72を要求した。両トラックで候補バイト列 BA・引数の直後に明示的な TEMPO 75 を置いた。先着側の引数8、後着側の7・8・9の全条件で枠6は54から72になった。空き枠対照では48と72が共存した。比較対象は枠ごとのキー。`node reference/check-command-prio.mjs "<Fire Emblem ZIP>"` で再現できる。AKLE の `reference/capture-native-sequence-priority.mjs` でも BA 08 の有無で枠と FIFO に差はなく、RAM の優先度バイトを直接設定した対照では発音の採否が変わった。

@@ -180,3 +180,13 @@ test('one PCM slot keeps the bass against PRIO 7 and admits the later PRIO 9 lea
   }
   assert.deepEqual(keys,[48,48,48,72]);
 });
+
+test('note memory follows executed pattern calls and is private to each track',()=>{
+  const song=parseScore(factorySongs['note-memory.json']);
+  const [lead,other]=commandPreview({...song,commandTracks:[...song.commandTracks,'N01\nW01\nN01 Cn2, v000\nW01\nN01 Gn2\nFINE']}).tracks;
+  assert.deepEqual(lead.notes.map(n=>[n.tick,n.duration,n.note,n.velocity]),
+    [[0,12,60,96],[18,12,64,96],[36,12,67,48],[54,12,67,48],[72,36,67,48]]);
+  assert.deepEqual(other.notes.map(n=>[n.note,n.velocity]),[[0,0],[48,0],[55,0]]);
+  for (const invalid of ['N12 , v096','N12 Cn3,','TIE v096','N12 Gn3, v128','N12 En3, v096, v080'])
+    assert.throws(()=>parseCommands(invalid),/Line 1/);
+});
