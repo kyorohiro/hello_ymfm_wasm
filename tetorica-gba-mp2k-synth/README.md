@@ -192,7 +192,7 @@ Track の Key shift は半音単位（−128〜127）、Tune は半音の 1/64 �
 
 SkyEmu 上の Klonoa Title（組立 SHA-256 `3c9f37ed7a707c140ad83a69603283d47aabc80569f73411c0c19be34c1e5cd1`、SDK 版番号未特定）で、自作のトラックが8更新ごとに (Shift, Tune, Bend) を (1,0,0)、(1,16,0)、(−2,−32,32)、(0,0,0) に変更。Bend range は2。入力キー59は +1 しても隣の Wave 鍵域へ移らず、PCM 枠の周波数は 13379、13577、11584、12628 Hz。ドラムの入力キー62・Play key 67 は 21237、21553、18389、20045 Hz。サンプルヘッダーの周波数を2倍にした参照は Synth の Root key 48 と一致。Fixed PCM は同じ変更を受けても一定速度でバイトを読む。Wave の周期レジスタは 1575、1581、1501、1547。
 
-再現コマンドは `node reference/check-transpose.mjs "<Klonoa GSF ZIP>"`。5条件で FIFO A/B 各10,112バイトを比較し、Wave は音程レジスタ書き込みの時刻と値も照合する。極端な移調での上下限と他のドライバー版での結果は未確認。
+再現コマンドは `node reference/check-transpose.mjs "<Klonoa GSF ZIP>"`。保持中の KEYSH +12・TUNE +32 を次の同一キーの再発音にも引き継ぐケースを含む6条件で、各条件 FIFO A/B 各10,112バイトを比較し、Wave は音程レジスタ書き込みの時刻と値も照合する。極端な移調での上下限と他のドライバー版での結果は未確認。
 
 ### PCM Master・共有 Reverb・疑似エコー
 
@@ -1293,6 +1293,8 @@ Sequencer の **New command song…** で名前を決めるか、Files の `song
 Files の `songs/pattern-calls.json`（既存カセットでは **+ Song → Start from → pattern-calls.json**）で Track 2 を選ぶと、2か所の `PATT riff` が同じ音型を呼ぶ。`PEND` で呼び出し元の次の命令へ戻る。トラックごとに3段までネストでき、呼び出し外の PEND は次へ進む。[Sappy のトラック命令資料](https://documentation.help/Sappy/trackbytecode.html)
 
 再生中は現在の待機命令をハイライトし、呼び出し元の PATT 行に印を付ける。`Line 3 → 12` は「3行目から呼ばれ、12行目で待機中」。同じ tick に通過する命令は実時間を使わないため、1行ずつ点滅させない。Pause で位置を保持し、Stop または表示中のソースが演奏内容と異なる場合は印を消す。
+
+`held-keyshift-tune.json` は C を保持中に `KEYSH +12`（1オクターブ上）と `TUNE +32`（さらに半音の半分上）を指定し、同じ C を弾き直してから両方を 0 に戻す。設定はトラックごとに次の音へ引き継がれる。EOT には入力したキーを書く。固定レート PCM の再生速度は一定。
 
 `tempo-riff.json` の Track 2 は `TEMPO 75` → `TEMPO 45` → `TEMPO 75` で曲全体を 150 → 90 → 150 BPM に変える。オペランドは BPM の半分（11～255）。トラック1のリフ、変更をまたいで保持した音のリリース、再生行の表示も同じテンポに従う。同じ tick に複数の指定があるとき、エディターではトラック番号順・各トラックの実行順で最後の指定を採用する。
 

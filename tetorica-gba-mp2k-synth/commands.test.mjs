@@ -128,3 +128,14 @@ test('TEMPO merges track clocks by tick and resolves simultaneous writes in trac
   for (const source of ['TEMPO','TEMPO 10','TEMPO 256','TEMPO 75.5'])
     assert.throws(()=>parseCommands(source),/Line 1/);
 });
+
+test('KEYSH and TUNE change track pitch while ties retain their written key',()=>{
+  const {tracks:[track]}=commandPreview(parseScore(factorySongs['held-keyshift-tune.json']));
+  assert.deepEqual(track.notes.map(n=>[n.tick,n.note,n.duration]),[[0,60,72],[78,60,18],[102,60,24]]);
+  assert.deepEqual(track.changes.filter(c=>c.control!=='program').map(c=>[c.tick,c.control,c.value]),
+    [[24,'keyShift',12],[48,'tune',32],[102,'keyShift',0],[102,'tune',0]]);
+  for (const [op,min,max] of [['KEYSH',-128,127],['TUNE',-64,63]]) {
+    for (const n of [min,max]) assert.equal(parseCommands(op+' '+n).code[0].value,n);
+    for (const n of [min-1,max+1,0.5]) assert.throws(()=>parseCommands(op+' '+n),/Line 1/);
+  }
+});

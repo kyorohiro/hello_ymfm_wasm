@@ -324,14 +324,14 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     view.setUint32(base+8,0x08000000+base+1250,true);
     return rom;
   }
-  const tuning=/^transpose-(low|wave|drum|fixed|root)(-regs)?$/.exec(mode);
+  const tuning=/^transpose-(low|wave|drum|fixed|root|retrigger)(-regs)?$/.exec(mode);
   if (tuning) {
     // Reuse our split and drum fixtures; append a new track after their sample data.
     const drum=tuning[1]==='drum',key=drum ? 62 : tuning[1]==='wave' ? 60 : 59;
     const base=stimulus(source,hash,voices,drum ? 'kit-62-67' : 'regions-59');
     const events=[0xbd,0,0xbe,127,0xbf,64,0xc1,2,0xbc,1,0xc8,64,0xcf,key,127,
-      0x88,0xc8,80,0x88,0xbc,254,0xc8,32,0xc0,96,0x88,0xbc,0,0xc8,64,0xc0,64,
-      0x88,0xce,key,0xb0,0xb1];
+      0x88,0xc8,80,0x88,0xbc,254,0xc8,32,0xc0,96,0x88,0xbc,tuning[1]==='retrigger'?12:0,0xc8,tuning[1]==='retrigger'?96:64,0xc0,64,
+      0x88,0xce,key,...(tuning[1]==='retrigger'?[0x82,0xcf,key,127,0x84,0xce,key]:[]),0xb0,0xb1];
     const rom=new Uint8Array(base.length+events.length);
     rom.set(base);rom.set(events,base.length);
     const view=new DataView(rom.buffer);

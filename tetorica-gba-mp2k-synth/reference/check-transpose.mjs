@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import assert from 'node:assert/strict';
 import {Mp2kInstrument} from '../instrument.mjs';
+import {commandPreview} from '../pcm-commands.mjs';
 import {waveShapes} from '../pcm-wave.mjs';
 import {captureTrace} from './trace.mjs';
 import {loopStart,loopWave} from './stimulus.mjs';
@@ -9,7 +10,7 @@ import {fileURLToPath} from 'node:url';
 
 const archive=process.argv[2],track='01b Title.minigsf';
 if (!archive) throw Error('Pass the Klonoa GSF ZIP path');
-for (const kind of ['low','drum','fixed','root','wave']) {
+for (const kind of ['low','drum','fixed','root','wave','retrigger']) {
   const mode='transpose-'+kind;
   const reference=captureTrace(archive,track,1,mode,18);
   const chip=new Mp2kInstrument({trackPresetsOnly:true});
@@ -21,18 +22,23 @@ for (const kind of ['low','drum','fixed','root','wave']) {
       playbackRate:kind==='fixed'?'fixed':'pitched',adsr:{attack:255,decay:255,sustain:255,release:drum?128:0}};
   chip.trackSamples[0]={keys:{[key]:{sample,playKey:drum?67:key}}};
   const a=new Int8Array(reference.A.length),b=new Int8Array(a.length),periods=[];
+  const pitch=drum?'Dn3':wave?'Cn3':'Bn2';
+  const commands=[
+    'KEYSH +1','TUNE 0','TIE '+pitch+', v127','W08','TUNE +16','W08',
+    'KEYSH -2','TUNE -32','BEND +32','W08',kind==='retrigger'?'KEYSH +12':'KEYSH 0',kind==='retrigger'?'TUNE +32':'TUNE 0','BEND 0','W08','EOT '+pitch
+  ];
+  if (kind==='retrigger') commands.push('W02','TIE '+pitch+', v127','W04','EOT '+pitch);
+  const {tracks:[sequence]}=commandPreview({version:1,commandTracks:[commands.join('\n')]});
   let at=480;
-  for (const [phase,[shift,tune,bend]] of [[1,0,0],[1,16,0],[-2,-32,32],[0,0,0]].entries()) {
-    chip.setTrackControl(0,'keyShift',shift);
-    chip.setTrackControl(0,'tune',tune);
-    chip.setTrackControl(0,'bend',bend);
-    if (!phase) chip.noteOn(1,0,key,0,127);
-    const end=at+8*chip.frameLength;
+  for (let tick=0;tick<=38;tick++) {
+    for (const n of sequence.notes) if (tick===n.tick+n.duration) chip.releaseNotes(0,0,n.note);
+    for (const c of sequence.changes) if (tick===c.tick) chip.setTrackControl(0,c.control,c.value);
+    for (const n of sequence.notes) if (tick===n.tick) chip.noteOn(1,0,n.note,0,n.velocity);
+    const end=at+chip.frameLength;
     chip.render(a.subarray(at,end),b.subarray(at,end));
-    if (wave) periods.push(2048-Math.round(65536/chip.psgVoices[2].hz));
+    if (wave && tick<32 && tick%8===7) periods.push(2048-Math.round(65536/chip.psgVoices[2].hz));
     at=end;
   }
-  chip.releaseNotes(0,0,key);
   chip.render(a.subarray(at),b.subarray(at));
   for (const [side,actual] of [['A',a],['B',b]]) {
     const mismatch=actual.findIndex((v,i)=>v!==reference[side][i].value);
