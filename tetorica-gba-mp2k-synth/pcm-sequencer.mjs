@@ -65,7 +65,13 @@ export function setupSequencer(files,play,pause,stop,trigger,programLabel,editPr
   const showError=error=>message.textContent=error;
   const {load:loadEvents,refreshVoice,refreshInitialVoice}=setupEventEditor(song=>{applyEdit(song);loadArrangement(song);},showError,voiceText,programKeys);
   const loadArrangement=setupArrangementEditor((song,pattern)=>{applyEdit(song);loadEvents(song,pattern);},showError);
-  const commands=setupCommandEditor(loadRuntime,applyEdit);
+  const commands=setupCommandEditor(loadRuntime,applyEdit,bank=>{
+    const prefix=bank+'/';
+    return programKeys().filter(key=>key.startsWith(prefix)).map(key=>{
+      const program=Number(key.slice(prefix.length));
+      return {program,name:programLabel(bank,program)};
+    });
+  });
   function loadEditors(song) {
     const mode=Boolean(song?.commandTracks);
     loadEvents(mode?null:song);loadArrangement(mode?null:song);loadPrograms(song);

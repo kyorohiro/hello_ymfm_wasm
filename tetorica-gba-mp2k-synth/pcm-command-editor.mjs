@@ -28,7 +28,7 @@ function noteOperands(prefix) {
   return args.length===2 && op!=='TIE'?gates:[];
 }
 
-export function setupCommandEditor(loadRuntime,commit) {
+export function setupCommandEditor(loadRuntime,commit,bankVoices) {
   const el=id=>document.getElementById(id);
   const panel=el('command-panel'),select=el('command-track'),text=el('command-source');
   const host=el('command-monaco'),status=el('command-status');
@@ -102,6 +102,12 @@ export function setupCommandEditor(loadRuntime,commit) {
           const word=model.getWordUntilPosition(pos);
           const suffix=model.getLineContent(pos.lineNumber).slice(pos.column-1).match(/^\w*/)[0];
           const range=new monaco.Range(pos.lineNumber,word.startColumn,pos.lineNumber,pos.column+suffix.length);
+          if (song && /^\s*VOICE\s+\w*$/i.test(prefix)) {
+            return {suggestions:bankVoices(song.bank ?? 0).map(({program,name})=>({
+              label:program+' · '+name,insertText:String(program),range,
+              sortText:String(program).padStart(3,'0'),kind:monaco.languages.CompletionItemKind.Value
+            }))};
+          }
           if (!jump && !/^\s*\w*$/.test(prefix)) {
             return {suggestions:noteOperands(prefix).map(item=>({...item,insertText:item.label,range,
               kind:monaco.languages.CompletionItemKind.Value}))};

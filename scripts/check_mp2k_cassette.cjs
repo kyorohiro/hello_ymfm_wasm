@@ -144,6 +144,14 @@ async function main() {
         await page.keyboard.press('Tab');
       }
       assert.match(await page.locator('#command-source').inputValue(),/N12 Cn3, v096, gtp1/);
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('VOICE ');
+      await page.keyboard.press('Control+Space');
+      const choices=view.locator('.suggest-widget.visible');
+      await choices.getByText('0 · Reed',{exact:true}).waitFor();
+      assert.equal(await choices.getByText(/demo-bass/).count(),0);
+      await choices.getByText('2 · Square 2',{exact:true}).dblclick();
+      assert.match(await page.locator('#command-source').inputValue(),/VOICE 2$/);
       await page.locator('#song-files button').filter({hasText:'pattern-calls.json'}).click();
       await page.locator('#command-track').selectOption('1');
       await page.click('#score-play');
