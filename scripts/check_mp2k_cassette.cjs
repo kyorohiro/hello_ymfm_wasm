@@ -213,6 +213,35 @@ async function main() {
       assert.deepEqual(errors,[]);
       console.log('Independent Files and Synth scrolling passed at desktop and mobile widths.');return;
     }
+    if (process.argv.includes('--sequence-voice-usage')) {
+      await tab('pcm');
+      await page.locator('#piano').click();
+      await page.locator('#tracks').getByText('CH2',{exact:true}).click();
+      await page.locator('#track-voice').selectOption('128');
+      await tab('sequencer');
+      await page.locator('#command-source').fill([
+        'BPM 80','TRACK 1','VOICE 0','TIE Cn3, v096','W96','W96','EOT Cn3','FINE',
+        'TRACK 2','VOICE 0','N48 En3, v096','W96','VOICE 3','TIE Gn3, v096','W96','EOT Gn3','FINE'
+      ].join('\n'));
+      await page.click('#score-play');
+      await tab('group');
+      const pick=n=>page.locator('#voice-definitions').getByText('V'+n,{exact:true}).click();
+      await pick(0);
+      const usage=(suffix)=>page.waitForFunction(s=>document.querySelector('#voice-track-usage').textContent.endsWith(s),suffix);
+      await usage('Sequencer: CH1, CH2');
+      await page.waitForFunction(()=>[60,64].every(key=>window.pcmVoices.some(v=>v[1]===key)));
+      await usage('Sequencer: CH1');
+      await pick(3);await usage('Sequencer: CH2');
+      await page.waitForFunction(()=>window.waveKey===67 && window.pcmVoices.some(v=>v[1]===60));
+      await tab('sequencer');await page.click('#score-stop');
+      await tab('group');await pick(128);await usage('Used by CH2');
+      await tab('pcm');
+      assert.equal(await page.locator('#track-voice').inputValue(),'128');
+      await page.keyboard.down('a');
+      await page.waitForFunction(()=>window.pcmVoices.some(v=>v[0]==='128.voice.dat@0' && v[1]===60));
+      await page.keyboard.up('a');
+      assert.deepEqual(errors,[]);console.log('Shared PCM, CH2 Wave switch and post-stop keyboard passed.');return;
+    }
     if (process.argv.includes('--copy-track-voice')) {
       await tab('pcm');
       const ch=n=>page.locator('#tracks').getByText('CH'+n,{exact:true}).click();

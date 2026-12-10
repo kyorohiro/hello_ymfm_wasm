@@ -229,6 +229,7 @@ function voiceEntries() {
   return Object.entries(programs).map(([key,voice])=>[voiceNumber(...key.split('/').map(Number)),voice]).sort((a,b)=>a[0]-b[0]);
 }
 let selectedVoice=0;
+let activeSong,lastSong;
 function showVoiceTrackUsage() {
   if (el('group-panel').hidden) return;
   const tracks=[];
@@ -238,7 +239,13 @@ function showVoiceTrackUsage() {
   }
   const usage=el('voice-track-usage');
   const label=selectedVoice===undefined ? '' : tracks.length ? 'Used by '+tracks.join(', ') : 'No tracks assigned';
-  if (usage.textContent!==label) usage.textContent=label;
+  let text=label;
+  if (activeSong?.tracks && selectedVoice!==undefined) {
+    const live=activeSong.tracks.filter(row=>voiceNumber(...row.voice)===selectedVoice)
+      .map(row=>row.track).sort((a,b)=>a-b);
+    text='Track assignment: '+(tracks.join(', ') || '—')+' · Sequencer: '+(live.map(i=>'CH'+(i+1)).join(', ') || '—');
+  }
+  if (usage.textContent!==text) usage.textContent=text;
 }
 function showVoiceDefinitions() {
   if (el('group-panel').hidden) return;
@@ -1216,13 +1223,14 @@ for (const field of ['level','frames']) {
     setPseudoEcho(track,field==='level'?slider.valueAsNumber:echoLevel,field==='frames'?slider.valueAsNumber:echoFrames);
   };
 }
-let activeSong,lastSong;
 sequencer=setupSequencer(files,async song=>client(await startAudio()).playSong(song),
   ()=>activeSong?.send(activeSong.paused?'resume':'pause'),()=>{activeSong?.stop();consoleChip?.stopEffect();},
   bank=>Object.keys(programs).filter(key=>key.startsWith(bank+'/')).map(key=>({
     program:Number(key.split('/')[1]),name:programLabel(programs[key])
   })),loadMonacoRuntime);
 function displayTransport(state) {
+  if (activeSong && state) activeSong.tracks=state.tracks;
+  showVoiceTrackUsage();
   el('song-transport').hidden=!lastSong;
   el('stop').disabled=!session && !activeSong;
   el('song-pause').disabled=el('song-seek').disabled=!activeSong;
