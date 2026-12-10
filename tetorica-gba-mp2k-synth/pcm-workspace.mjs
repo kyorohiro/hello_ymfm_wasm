@@ -28,7 +28,20 @@ export function setupWorkspace(chooseTrack,onPanel,assignedFamily) {
     el('mp2k-tabs').hidden=editing!=='mp2k';
     tabBar(el('mp2k-tabs'),['track','group'],section,id=>section=id);
     el('mp2k-detail-tabs').hidden=editing!=='mp2k' || section==='group';
-    if (section==='track') tabBar(el('mp2k-detail-tabs'),['pcm','psg','adsr','mapping','controls','lfo'],trackTab,id=>trackTab=id);
+    if (section==='track') {
+      const bar=el('mp2k-detail-tabs');
+      tabBar(bar,['adsr','mapping','controls','lfo'],trackTab,id=>trackTab=id);
+      const source=document.createElement('span');
+      source.className='mode-switch audition-source';
+      source.setAttribute('role','group');
+      source.setAttribute('aria-label','Edit and audition sound source');
+      tabBar(source,['pcm','psg'],trackTab,id=>trackTab=id);
+      const label=document.createElement('span');
+      label.textContent='Edit & audition';
+      label.className='audition-label';
+      source.prepend(label);
+      bar.prepend(source);
+    }
     for (const id of ['pcm','psg','adsr','mapping','controls','lfo','group']) el(id+'-panel').hidden=editing!=='mp2k' || id!==instrument;
     for (const id of ['dmgapu','direct','mixer','setting','keyboard','code','sequencer']) {
       el(id+'-panel').hidden=id!==panel && (codeMode || id!==performance);

@@ -160,8 +160,20 @@ async function main() {
     if (process.argv.includes('--auto-voice')) {
       await tab('pcm');await page.locator('#piano').click();
       await page.locator('#tracks').getByText('CH1',{exact:true}).click();
-      await page.evaluate(async()=>{(await useSoundChip('mp2k')).setProgram(CH1,1,0);});
+      const voice=page.locator('#track-voice');
+      await voice.selectOption('128');
+      await page.locator('#tracks').getByText('CH2',{exact:true}).click();
+      await voice.selectOption('128');
+      await voice.selectOption('3');
+      const source=page.getByRole('group',{name:'Edit and audition sound source'});
+      assert.equal(await source.getByText('PSG',{exact:true}).getAttribute('aria-pressed'),'true');
+      await page.keyboard.down('a');await page.waitForFunction(()=>window.waveKey===60);await page.keyboard.up('a');
+      await page.locator('#tracks').getByText('CH1',{exact:true}).click();
+      assert.equal(await voice.inputValue(),'128');
+      assert.equal(await source.getByText('PCM',{exact:true}).getAttribute('aria-pressed'),'true');
       await page.locator('#tracks').getByText('AUTO',{exact:true}).click();
+      await tab('pcm');
+      assert.ok(await voice.isHidden());
       const hear=wav=>page.waitForFunction(w=>window.pcmVoices?.some(v=>v[0]===w),wav);
       await page.keyboard.down('a');await hear('0.voice.dat@0');await page.keyboard.up('a');
       await page.getByRole('button',{name:'0.voice.json',exact:true}).click();

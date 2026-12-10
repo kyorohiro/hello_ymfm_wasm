@@ -53,6 +53,9 @@ button[aria-pressed=true] {background:#564972;color:white}
 .switches button[aria-pressed=false]:hover {background:#e7deef}
 .mode-switch button:focus-visible {position:relative;outline:2px solid #ffce73;outline-offset:1px;z-index:1}
 .track-summary {margin-top:.35rem;gap:.75rem;font-size:.86rem}
+.audition-source {align-items:center;margin-right:.4rem}
+.audition-label {font-size:.8rem;margin-right:.3rem}
+.track-summary select {max-width:100%}
 nav {margin-top:.5rem;border-bottom:2px solid #655882}
 nav button {border:1px solid #b4a8c5;border-radius:.35rem .35rem 0 0}
 #assignments {display:grid;grid-template-columns:repeat(auto-fit,minmax(10rem,1fr));gap:.25rem}

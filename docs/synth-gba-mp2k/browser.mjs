@@ -313,8 +313,23 @@ el('add-voice-form').onsubmit=e=>{
   selectedVoice=number;programs[key]=copyVoice({path:''},number);
   el('add-voice-form').hidden=true;saveVoiceFiles();
 };
+function syncTrackVoice() {
+  const assigned=assignments[trackIndex()];
+  el('track-voice-field').hidden=selectedTrack<0;
+  el('track-current-voice').hidden=selectedTrack>=0 && assigned?.program!==undefined;
+  el('track-voice').value=assigned?.program===undefined ? '' : String(voiceNumber(assigned.bank,assigned.program));
+}
+el('track-voice').onchange=()=>{
+  if (selectedTrack<0) return;
+  useProgram(selectedTrack,...voiceAddress(Number(el('track-voice').value)));
+  el('tracks').querySelector('[aria-pressed=true]').focus({preventScroll:true});
+};
 function showProgramChoices() {
   const options=voiceEntries().map(([number,voice])=>new Option('Voice '+number+' · '+programLabel(voice),String(number)));
+  const direct=new Option('Direct preset','');
+  direct.disabled=true;
+  el('track-voice').replaceChildren(direct,...options.map(option=>option.cloneNode(true)));
+  syncTrackVoice();
   el('group-programs').replaceChildren(...options);
   el('group-programs').value=el('group-program').value;
 }
@@ -631,6 +646,7 @@ function showTrack() {
   }
   showGroupTone();
   const assigned=assignments[track];
+  syncTrackVoice();
   el('assigned-program').textContent=assigned?.program===undefined ? 'Direct assignment' : 'Voice '+voiceNumber(assigned.bank,assigned.program);
   el('track-voice-source').textContent=assigned?.program===undefined ? 'Direct preset' : 'VOICE '+voiceNumber(assigned.bank,assigned.program);
   updateAutoVoiceLabel();
@@ -1398,7 +1414,7 @@ function psgAudition(track) {
     (!el('adsr-panel').hidden && showPsgControls(track));
 }
 function updateAutoVoiceLabel() {
-  el('auto-keyboard-voice').hidden=selectedTrack>=0 || !el('group-panel').hidden || psgAudition(trackIndex()) || previewPcmEnvelope(trackIndex());
+  el('auto-track-voice').hidden=el('auto-keyboard-voice').hidden=selectedTrack>=0 || !el('group-panel').hidden || psgAudition(trackIndex()) || previewPcmEnvelope(trackIndex());
 }
 function keyboardTarget(track) {
   if (!el('group-panel').hidden) return selectedVoice;

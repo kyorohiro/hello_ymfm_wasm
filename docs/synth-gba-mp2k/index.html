@@ -29,7 +29,7 @@
 <button id="reference-play">Play</button> <button id="reference-stop" disabled>Stop</button> <output id="reference-status"></output></div>
 <details id="output-panel" open><summary>Output</summary><div role="group" aria-label="Output view"><button id="waveform" aria-pressed="true">Waveform</button><button id="spectrum" aria-pressed="false">Spectrum</button></div>
 <canvas id="output-plot" aria-label="Output waveform"></canvas></details><nav id="mp2k-tabs" aria-label="MP2K editor"></nav><section id="track-panel"><div id="tracks" aria-label="Track"></div>
-<div class="track-summary"><strong>Track <span id="track-name">CH1</span></strong><span><span id="track-voice-source">Direct preset</span> · <span id="sample-name">Reed</span></span></div></section>
+<div class="track-summary"><span id="auto-track-voice">AUTO · V0</span><strong>Track <span id="track-name">CH1</span></strong><label id="track-voice-field">Voice <select id="track-voice"></select></label><span id="track-current-voice"><span id="track-voice-source">Direct preset</span> · <span id="sample-name">Reed</span></span></div></section>
 
 <nav id="mp2k-detail-tabs" aria-label="MP2K parameters"></nav>
 <label id="synth-preset-field">Preset <select id="synth-preset"></select> <small id="preset-target"></small></label>
