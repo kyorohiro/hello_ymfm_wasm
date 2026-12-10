@@ -30,6 +30,12 @@ for (const [name,bpm] of [['steady',150],['slower',90],['faster',240]]) {
     {channel:1,notes:[{tick:6,duration:4,note:72},{tick:14,duration:3,note:67}]}
   ]},224);
   const browser=[...events.filter(e=>e.track===0),...events.filter(e=>e.track===1)].map(e=>e.frame);
+  const commands=compileSong({version:1,commandTracks:[
+    'TEMPO 75\nTIE Cn2, v096\nW04\nTEMPO '+bpm/2+'\nW08\nEOT Cn2\nFINE',
+    'W06\nN04 Cn4, v096\nW08\nN03 Gn3, v096\nW04\nFINE'
+  ]},224);
+  const commandFrames=[0,1].flatMap(track=>commands.events.filter(e=>e.track===track).map(e=>e.frame));
+  assert.deepEqual(commandFrames,observed,name+' command track timing');
   const streams=['A','B'].map(side=>Buffer.from(pcm.filter(r=>r[1]==='W' && r[2]===side).map(r=>Number(r[3]))));
   const fifo=registers.map((_,i)=>streams.map(bytes=>{
     const data=bytes.subarray(480+i*224,480+(i+1)*224);

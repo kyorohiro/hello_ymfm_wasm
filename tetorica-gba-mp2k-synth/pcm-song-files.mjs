@@ -37,6 +37,10 @@ export const factorySongs={
     'VOICE 0\nVOL 96\nN36 Cn3, v096\nW48\nN36 En3, v096\nW48\nN72 Gn3, v096\nW96\nFINE',
     'VOICE 0\nVOL 72\nPATT riff\nN18 En2, v096\nW24\nPATT riff\nN36 Gn2, v096\nW48\nFINE\nriff:\nN12 Cn2, v088\nW24\nPEND'
   ]},null,2),
+  'tempo-riff.json':JSON.stringify({version:1,previewTicks:192,commandTracks:[
+    ';; Repeat the bass through both tempo changes.\nVOICE 0\nVOL 72\nriff:\nN12 Cn2, v096\nW18\nN04 Gn2, v080\nW06\nREPT 8, riff\nFINE',
+    'TEMPO 75  ;; 150 BPM for both tracks\nVOICE 0\nTIE Gn3, v096\nW48\nTEMPO 45  ;; Hold G while the bass slows to 90 BPM.\nW48\nEOT Gn3\nN48 En3, v096\nW48\nTEMPO 75\nN36 Cn3, v096\nW48\nFINE'
+  ]},null,2),
   'repeat-duet.json':JSON.stringify({version:1,bpm:80,previewTicks:48,commandTracks:[
     'VOICE 0\nVOL 96\nriff:\nN03 Cn2, v096\nW06\nREPT 4, riff  ;; Four passes in total.\nN03 Gn2, v096\nW06\nFINE',
     'VOICE 0\nVOL 96\nW02\nN03 Cn4, v096\nW08\nN03 En4, v096\nW08\nN03 Gn4, v096\nW08\nFINE'

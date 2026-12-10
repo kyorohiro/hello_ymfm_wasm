@@ -1294,6 +1294,10 @@ Files の `songs/pattern-calls.json`（既存カセットでは **+ Song → Sta
 
 再生中は現在の待機命令をハイライトし、呼び出し元の PATT 行に印を付ける。`Line 3 → 12` は「3行目から呼ばれ、12行目で待機中」。同じ tick に通過する命令は実時間を使わないため、1行ずつ点滅させない。Pause で位置を保持し、Stop または表示中のソースが演奏内容と異なる場合は印を消す。
 
+`tempo-riff.json` の Track 2 は `TEMPO 75` → `TEMPO 45` → `TEMPO 75` で曲全体を 150 → 90 → 150 BPM に変える。オペランドは BPM の半分（11～255）。トラック1のリフ、変更をまたいで保持した音のリリース、再生行の表示も同じテンポに従う。同じ tick に複数の指定があるとき、エディターではトラック番号順・各トラックの実行順で最後の指定を採用する。
+
+SkyEmu の AKLE「01b Title」上で、tick 4 にテンポを維持・減速・加速した3条件の PCM と Square 2 の発音・リリース位置（各6点）を命令テキストのコンパイル結果と照合した。再現手順は `node reference/capture-native-tempo-duet.mjs <Klonoa GSF ZIP>`。
+
 `repeat-duet.json` のベースは `riff:` から `REPT 4, riff` までを初回込みで4回演奏し、次の G に進む。このエディターでは回数 1 はそのまま次へ進み、0 はプレビューの末尾まで反復する。各トラックが反復カウンターを1個持つ。命令とオペランドの資料は [VGMDocs の MP2K 命令表](https://loveemu.github.io/vgmdocs/Summary_of_GBA_Standard_Sound_Driver_MusicPlayer2000.html)。
 
 参照試験は `node reference/check-repeat-duet.mjs <GSF ZIP> "<miniGSF 名>"`。SkyEmu 上で AKLE の `01b Title.minigsf` と AGXE の `01 Soul Dealer.minigsf` に合成トラックを与えた。テンポ150の4回展開した対照では、最初の発音を0とする音源更新番号で、ベースは 0・6・12・18 に C、24 に G、メロディーは 2・10・18 に C・E・G。両参照の8発音が Synth のコンパイル結果と一致。生の 0xB5 を使った試験では回数 0・1・2・4 のいずれも、更新6で AKLE はキー70・64・55、AGXE は55・70・8を発音した。GOTO 対照では同じアドレスへの分岐が成立した。この2つの参照では生の REPT の回数規則を確定できていない。初回を含む回数は Synth 側の仕様。

@@ -108,3 +108,23 @@ test('REPT counts passes per track and resets for the next repeat',()=>{
   for (const bad of ['REPT 256, r','REPT -1, r','REPT 2 r','REPT 2, missing'])
     assert.throws(()=>parseCommands('r:\n'+bad),/Line 2/);
 });
+
+test('TEMPO from the melody retimes repeated bass notes, held notes and source positions',()=>{
+  const song=parseScore(factorySongs['tempo-riff.json']);
+  const {events,sourceFrames}=compileSong(song,224,true);
+  const tempos=commandPreview(song).tempos;
+  assert.deepEqual(tempos,[{tick:0,bpm:150},{tick:48,bpm:90},{tick:144,bpm:150}]);
+  const bass=events.filter(e=>e.track===0 && !e.off && e.note===48);
+  const melody=events.filter(e=>e.track===1 && e.note===67);
+  assert.equal(bass.length,8);
+  assert.ok(bass[3].frame-bass[2].frame>bass[1].frame-bass[0].frame);
+  assert.equal(bass[4].frame,melody[1].frame);
+  assert.equal(sourceFrames[1].find(e=>e.line===6).frame,bass[2].frame);
+});
+
+test('TEMPO merges track clocks by tick and resolves simultaneous writes in track order',()=>{
+  const song={version:1,commandTracks:['W04\nTEMPO 11\nW04\nTEMPO 75','W02\nTEMPO 60\nW02\nTEMPO 255']};
+  assert.deepEqual(commandPreview(song).tempos,[{tick:2,bpm:120},{tick:4,bpm:510},{tick:8,bpm:150}]);
+  for (const source of ['TEMPO','TEMPO 10','TEMPO 256','TEMPO 75.5'])
+    assert.throws(()=>parseCommands(source),/Line 1/);
+});

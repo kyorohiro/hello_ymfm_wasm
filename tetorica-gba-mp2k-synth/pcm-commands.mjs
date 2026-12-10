@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 const lengths=[...Array.from({length:25},(_,i)=>i),28,30,32,36,40,42,44,48,52,54,56,60,64,66,68,72,76,78,80,84,88,90,92,96];
 const lengthCode=n=>String(n).padStart(2,'0');
-export const instructions=['VOICE','VOL','PAN','BEND','BENDR','LFOS','MOD','MODT','REPT','GOTO','PATT','PEND','TIE','EOT','FINE',...lengths.map(n=>'W'+lengthCode(n)),...lengths.slice(1).map(n=>'N'+lengthCode(n))];
+export const instructions=['VOICE','VOL','PAN','TEMPO','BEND','BENDR','LFOS','MOD','MODT','REPT','GOTO','PATT','PEND','TIE','EOT','FINE',...lengths.map(n=>'W'+lengthCode(n)),...lengths.slice(1).map(n=>'N'+lengthCode(n))];
 const labelName=/^[A-Za-z_][A-Za-z_0-9]*$/;
 function fail(line,message) {
   throw Object.assign(Error('Line '+line+': '+message),{line});
@@ -38,6 +38,10 @@ export function parseCommands(source) {
           item.velocity=Number(velocity[1]);
         }
       }
+    } else if (op==='TEMPO') {
+      if (!/^\d{1,3}$/.test(args) || Number(args)<11 || Number(args)>255)
+        fail(line,'Expected 11–255 (half the BPM)');
+      item.value=Number(args);
     } else if (op==='MODT') {
       if (!/^[012]$/.test(args)) fail(line,'Expected 0 (pitch), 1 (volume) or 2 (pan)');
       item.value=Number(args);
@@ -68,6 +72,7 @@ export function commandPreview(song,monitor=false) {
   if (song.version!==1 || !Array.isArray(commandTracks) || !commandTracks.length || commandTracks.length>16 ||
       !Number.isInteger(previewTicks) || previewTicks<1 || previewTicks>1536 ||
       !Number.isInteger(bank) || bank<0 || bank>127) throw Error('Invalid command song header');
+  const tempoByTick=new Map();
   let budget=65536;
   const tracks=commandTracks.map((source,channel)=>{
     try {
@@ -116,6 +121,8 @@ export function commandPreview(song,monitor=false) {
           else if (op==='MOD') lfo.depth=item.value;
           else lfo.target=['pitch','volume','pan'][item.value];
           changes.push({tick,control:'pitchLfo',value:{...lfo}});
+        } else if (op==='TEMPO') {
+          tempoByTick.set(tick,item.value*2);
         } else if (op==='EOT') {
           lastKey=item.key ?? lastKey;
           const note=held.get(lastKey)?.pop();
@@ -129,5 +136,6 @@ export function commandPreview(song,monitor=false) {
       return {channel,bank,notes,changes,...(monitor ? {locations} : {})};
     } catch(error) {throw Object.assign(Error('Track '+(channel+1)+' · '+error.message),{line:error.line,track:channel});}
   });
-  return {version:1,ppq:24,bpm:song.bpm,endTick:previewTicks,tracks};
+  const tempos=Array.from(tempoByTick,([tick,bpm])=>({tick,bpm})).sort((a,b)=>a.tick-b.tick);
+  return {version:1,ppq:24,bpm:song.bpm,tempos,endTick:previewTicks,tracks};
 }
