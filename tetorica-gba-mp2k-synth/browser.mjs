@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {renderVoiceEditor} from './pcm-voice-editor.mjs';
 import {setupReferencePlayer} from './pcm-reference.mjs';
 import {createSynthOutputVisualizer} from '../docs/synth/synth_output_visualizer.js';
 import {createFretboardState,createFretboardLayout,setInstrument,setFretPosition,setStringWindowIndex,renderFretboardControls,buildKeyboard} from '../docs/synth/synth_keyboard.js';
@@ -18,7 +19,7 @@ import {zipSync} from '../docs/playground/vendor/fflate.js';
 import {compileNativeScore} from './pcm-native-score.mjs';
 import {compileSong,controlValue,initialTrackChanges,trackDefaults,midi,trackControlLimits as trackLimits} from './pcm-song.mjs';
 import {setupWorkspace} from './pcm-workspace.mjs';
-import {voiceNumber,voiceAddress,voiceDocument} from './pcm-voice-files.mjs';
+import {voiceNumber,voiceAddress,packVoice,voiceDescriptor} from './pcm-voice-files.mjs';
 let audioNode,codeEditor,referenceState;
 let selectedTrack=-1, followedTrack=0;
 const trackIndex=()=>selectedTrack<0 ? followedTrack : selectedTrack;
@@ -26,7 +27,7 @@ const names = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
 const groupKeys=new Uint8Array(16).fill(60);
 let inspectedAssignment,inspectedSample;
 const assignments=Array(16).fill(null);
-// Only assignment descriptors are stored here. WAV data stays in the cassette library.
+// Track assignments can select a numbered voice or a library preset.
 function factoryPrograms() {
   return {'0/0':{path:''},'0/1':{path:'',square:1,squareDuty:2},
     '0/2':{path:'',square:2,squareDuty:2},'0/3':{path:'',wave:[...waveShapes.stairs]},
@@ -60,8 +61,7 @@ function storeProgram(track,bank,program) {
   const descriptor={...assignments[track],path:assignments[track]?.path ?? ''};
   delete descriptor.bank;
   delete descriptor.program;
-  assignmentSample(descriptor);
-  programs[key]=descriptor;
+  programs[key]=copyVoice(descriptor,voiceNumber(bank,program));
   saveVoiceFiles();
   for (let i=0;i<assignments.length;i++)
     if (i===track || (assignments[i]?.bank===bank && assignments[i]?.program===program))
@@ -113,7 +113,7 @@ const files=setupSamples(message=>{
     showTrack();
   } else if (message.type==='settings') {
     for (const [i,item] of assignments.entries()) {
-      if ((item?.path ?? '')!==(message.channelPath || message.settings.wav)) continue;
+      if (item?.owned || (item?.path ?? '')!==(message.channelPath || message.settings.wav)) continue;
       const settings={...message.settings};
       if (settings.adsr && item?.release!==undefined) settings.adsr={...settings.adsr,release:item.release};
       if (item?.playbackRate) settings.playbackRate=item.playbackRate;
@@ -140,10 +140,29 @@ document.addEventListener('keydown',event=>{
 });
 function assignmentSample(item) {
   const path=item?.path;
-  const sample=item?.noiseWidth ? {type:"noise",width:item.noiseWidth,adsr:item.noiseAdsr ?? squareAdsr} : item?.wave ? {type:"wave",points:item.wave,adsr:item.waveAdsr ?? waveAdsr} : item?.squareDuty!==undefined ? {type:"square"+(item.square ?? 1),duty:item.squareDuty,sweep:item.squareSweep ?? 0,adsr:item.squareAdsr ?? squareAdsr} : path ? files.resolvePreset(/\.wav$/i.test(path) ? path+'.json' : path) : files.reedPreset();
+  const sample=item?.noiseWidth ? {type:"noise",width:item.noiseWidth,adsr:item.noiseAdsr ?? squareAdsr} : item?.wave ? {type:"wave",points:item.wave,adsr:item.waveAdsr ?? waveAdsr} : item?.squareDuty!==undefined ? {type:"square"+(item.square ?? 1),duty:item.squareDuty,sweep:item.squareSweep ?? 0,adsr:item.squareAdsr ?? squareAdsr} : item?.owned ? {...item.owned} : path ? files.resolvePreset(/\.wav$/i.test(path) ? path+'.json' : path) : files.reedPreset();
   if (sample && !item?.noiseWidth && !item?.wave && item?.squareDuty===undefined && item?.release!==undefined) sample.adsr={...sample.adsr,release:item.release};
   if (sample && item?.playbackRate) sample.playbackRate=item.playbackRate;
   return sample;
+}
+function copyVoice(item,id) {
+  if (psgIndex(item)>=0) {
+    const copy=structuredClone(item);
+    delete copy.owned;
+    return {...copy,path:''};
+  }
+  const {doc,bytes}=packVoice({owned:assignmentSample(item),name:programLabel(item)},id);
+  return voiceDescriptor(doc,null,id,bytes);
+}
+function restorePrograms(stored) {
+  programs=structuredClone(stored);
+  let migrated=false;
+  for (const [id,item] of voiceEntries()) {
+    if (item.owned || psgIndex(item)>=0) continue;
+    programs[voiceAddress(id).join('/')]=copyVoice(item,id);
+    migrated=true;
+  }
+  if (migrated) files.updateWorkspace([[':voices',programs]]);
 }
 function nativeBundle(song,effect) {
   return compileNativeBundle(song,(bank,program)=>assignmentSample(programAt(bank,program)),Number(rateSetting.value),effect,
@@ -197,7 +216,7 @@ el('group-key').oninput=()=>{
 };
 el('group-key').onchange=showGroupTone;
 function programLabel(voice) {
-  return voice.noiseWidth ? 'Noise' : voice.wave ? 'Wave' : voice.squareDuty!==undefined ? 'Square '+(voice.square ?? 1) : voice.path || 'Reed';
+  return voice.noiseWidth ? 'Noise' : voice.wave ? 'Wave' : voice.squareDuty!==undefined ? 'Square '+(voice.square ?? 1) : voice.name || voice.path || 'Reed';
 }
 function voiceEntries() {
   return Object.entries(programs).map(([key,voice])=>[voiceNumber(...key.split('/').map(Number)),voice]).sort((a,b)=>a[0]-b[0]);
@@ -222,21 +241,25 @@ function showVoiceDefinitions() {
   el('voice-file-title').textContent=item?'V'+selectedVoice+' · '+selectedVoice+'.voice.json':'Voice Group';
   el('voice-source').textContent='';
   if (!item) return;
-  const inline=psgIndex(item)>=0;
-  if (inline) picker.add(new Option(programLabel(item)+' (inline)','@inline'));
+  picker.add(new Option('Copy preset…','@copy'));
   for (const option of el('synth-preset').options) picker.add(new Option(option.text,option.value));
-  picker.value=inline?'@inline':item.path;
-  const doc=voiceDocument(item,files.reedFileName());
-  el('voice-source').textContent=doc.preset ?? programLabel(item);
+  picker.value='@copy';
+  el('voice-source').textContent=programLabel(item);
+  renderVoiceEditor(el('voice-editor'),item,assignmentSample(item),saveSelectedVoice);
 
 }
 function renderVoiceFiles() {
   const list=el('voice-files');
   list.replaceChildren();
-  for (const [number] of voiceEntries()) {
+  for (const [number,voice] of voiceEntries()) {
     const button=document.createElement('button');
     button.textContent=number+'.voice.json';button.dataset.filePath='/voices/'+button.textContent;button.onclick=()=>openVoice(number);
     list.append(button);
+    if (voice.owned?.samples || Object.values(voice.owned?.keys ?? {}).some(entry=>entry.sample.samples)) {
+      const data=button.cloneNode();
+      data.textContent=number+'.voice.dat';data.dataset.filePath='/voices/'+data.textContent;
+      data.onclick=()=>openVoice(number);list.append(data);
+    }
   }
 }
 function saveVoiceFiles() {
@@ -249,13 +272,26 @@ function openVoice(number) {
   el('mp2k-tabs').querySelector('[data-panel=group]').click();
 }
 el('voice-preset').onchange=()=>{
-  const [bank,program]=voiceAddress(selectedVoice),key=programKey(bank,program);
+  const key=voiceAddress(selectedVoice).join('/');
   const path=el('voice-preset').value;
-  if (path==='@inline') return;
-  programs[key]={path};
-  for (const [i,linked] of assignments.entries())
-    if (linked?.bank===bank && linked.program===program) useProgram(i,bank,program);
-  saveVoiceFiles();
+  if (path==='@copy') return;
+  programs[key]=copyVoice({path},selectedVoice);
+  saveSelectedVoice();
+};
+function saveSelectedVoice(refresh=true) {
+  const [bank,program]=voiceAddress(selectedVoice);
+  for (const [i,linked] of assignments.entries()) {
+    if (linked?.bank!==bank || linked.program!==program) continue;
+    if (refresh) useProgram(i,bank,program);
+    else {
+      assignments[i]={...programAt(bank,program),bank,program};
+      const index=psgIndex(assignments[i]);
+      if (index>=0) psgSettings[i][index]=assignments[i];
+      sendPreset(i);
+    }
+  }
+  if (refresh) saveVoiceFiles();
+  else files.updateWorkspace([[':voices',structuredClone(programs)]]);
 };
 el('new-voice').onclick=()=>{
   openVoice(selectedVoice);
@@ -273,7 +309,7 @@ el('add-voice-form').onsubmit=e=>{
   const input=el('add-voice-number'),number=input.valueAsNumber;
   const key=programKey(...voiceAddress(number));
   if (Object.hasOwn(programs,key)) {input.setCustomValidity('Voice number already exists');input.reportValidity();return;}
-  selectedVoice=number;programs[key]={path:''};
+  selectedVoice=number;programs[key]=copyVoice({path:''},number);
   el('add-voice-form').hidden=true;saveVoiceFiles();
 };
 function showProgramChoices() {
@@ -565,7 +601,7 @@ function showTrack() {
   });
   el('psg-editor').setAttribute('aria-labelledby',psgIds[selected]);
   el('square-sweep').hidden=selected!==0;
-  el('sample-name').textContent=noise || wave || duty!==undefined ? name : (assignments[track]?.path || 'Reed');
+  el('sample-name').textContent=noise || wave || duty!==undefined ? name : (assignments[track]?.name || assignments[track]?.path || 'Reed');
   el('noise-options').hidden=!noise;
   placeRegisterControls();
   for (const width of [7,15]) el('noise-'+width).setAttribute('aria-pressed',noise===width);
@@ -1275,7 +1311,7 @@ function client(node,audition=false,family,effect=false) {
       if (!Number.isInteger(track)||track<0||track>15||!Number.isInteger(priority)||priority<0||priority>255||
           !Number.isInteger(velocity)||velocity<0||velocity>127) throw Error('Invalid track, priority or velocity');
       const id=++serial;
-      const preview=family==='square1' && psgIndex(programs['0/1'])===0 ? assignmentSample(programs['0/1']) : undefined;
+      const preview=family==='voice' ? assignmentSample(programAt(...voiceAddress(selectedVoice))) : family==='square1' && psgIndex(programs['0/1'])===0 ? assignmentSample(programs['0/1']) : undefined;
       node.port.postMessage({on:true,id,track,key,priority,velocity,audition,owner,family,preview});
       return id;
     },
@@ -1348,7 +1384,7 @@ async function press(token,key,button) {
   showGroupTone();
   const previewSquare=(!el('psg-panel').hidden && psgIndex(assignments[track])<0) || previewSquareEnvelope(track);
   const options={velocity:el('key-velocity').valueAsNumber,priority:el('key-priority').valueAsNumber};
-  const state={button,track,key,family:previewSquare ? 'square1' : previewPcmEnvelope(track) ? 'pcm' : keyboardFamily()};
+  const state={button,track,key,family:!el('group-panel').hidden ? 'voice' : previewSquare ? 'square1' : previewPcmEnvelope(track) ? 'pcm' : keyboardFamily()};
   held.set(token,state);
   button.classList.add('down');
   try {
@@ -1568,7 +1604,7 @@ function askFileName(title,parent,suggestion,extension='') {
   return path;
 }
 function fileActions(path) {
-  if (/^\/voices\/\d+\.voice\.json$/.test(path))
+  if (/^\/voices\/\d+\.voice\.(json|dat)$/.test(path))
     return [{id:'open',label:'Open'},{id:'download',label:'Download'},{id:'copy',label:'Copy path'}];
   const dir=path==='/' || folders.has(path) || fixedFolders.has(path);
   const asset=files.fileContents(path);
@@ -1636,9 +1672,10 @@ installSpuFileContextMenu({
     const script=drafts.has(scriptId(path)) && scriptPath(scriptId(path))===path;
     const song=!isDir && !script && parent==='/songs';
     if (action==='download') {
-      const data=/^\/voices\/\d+\.voice\.json$/.test(path) ? voiceDocument(programAt(...voiceAddress(Number(leaf.split('.')[0]))),files.reedFileName()) : song?files.songText(leaf):script?drafts.get(scriptId(path)):files.fileContents(path);
-      const binary=data instanceof ArrayBuffer;
-      const blob=new Blob([binary || typeof data==='string'?data:JSON.stringify(data,null,2)],{type:binary?'audio/wav':script?'text/javascript':'application/json'});
+      const voiceId=Number(leaf.split('.')[0]);
+      const data=/^\/voices\/\d+\.voice\.(json|dat)$/.test(path) ? packVoice(programAt(...voiceAddress(voiceId)),voiceId)[leaf.endsWith('.dat')?'bytes':'doc'] : song?files.songText(leaf):script?drafts.get(scriptId(path)):files.fileContents(path);
+      const binary=data instanceof ArrayBuffer || ArrayBuffer.isView(data);
+      const blob=new Blob([binary || typeof data==='string'?data:JSON.stringify(data,null,2)],{type:leaf.endsWith('.dat')?'application/octet-stream':binary?'audio/wav':script?'text/javascript':'application/json'});
       const link=document.createElement('a');link.download=leaf;link.href=URL.createObjectURL(blob);link.click();
       setTimeout(()=>URL.revokeObjectURL(link.href),30000);return;
     }
@@ -1680,7 +1717,7 @@ async function setupCassette() {
     audio=null; mixGain=null; apuGain=null; masterGain=null; audioNode=null; ready=null; consoleChip=null;
     selectedTrack=project.selectedTrack ?? -1;followedTrack=project.followedTrack ?? 0;
     performanceMods.fill(0);pitchTrack=undefined;
-    programs=structuredClone(files.storedVoices() ?? project.programs ?? factoryPrograms());
+    restorePrograms(files.storedVoices() ?? project.programs ?? factoryPrograms());
     renderVoiceFiles();
     showVoiceDefinitions();
     assignments.fill(null);
@@ -1734,7 +1771,7 @@ async function setupCassette() {
   await setupProject(files,factoryScripts,snapshot,apply);
   sequencer.refresh();
   if (!files.session()) {
-    programs=structuredClone(files.storedVoices() ?? programs);renderVoiceFiles();showProgramChoices();
+    restorePrograms(files.storedVoices() ?? programs);renderVoiceFiles();showProgramChoices();
     restoreScripts({scripts:Object.fromEntries(factoryScripts),example:'index'});
     codeEditor.setSource(drafts.get(selectedExample));
   }

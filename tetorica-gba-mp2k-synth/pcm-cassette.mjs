@@ -6,7 +6,7 @@ import {validWave} from './pcm-wave.mjs';
 import {validSquareAdsr} from './pcm-square.mjs';
 import {demoFiles} from './pcm-demo.mjs';
 
-import {voiceNumber,voiceAddress,voiceDocument,voiceDescriptor} from './pcm-voice-files.mjs';
+import {voiceNumber,voiceAddress,packVoice,voiceDescriptor} from './pcm-voice-files.mjs';
 
 const additionalExamples=['fixed-vs-pitched','held-bend','split-bend','split-release','pocket-relay','tempo-duet','pattern-round','bgm-effect','scheduled-echo','pitch-lfo','lfo-targets','pcm-trio','reverb'];
 
@@ -114,11 +114,14 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
   });
   actions[1].onclick=()=>action(()=>{
     const {scripts,programs,...session}=snapshot();
+    session.assignments=session.assignments.map(item=>item?.program===undefined?item:{bank:item.bank,program:item.program,path:''});
     session.selectedSong=files.selectedSong();
     const entries=Object.entries(scripts).map(([id,data])=>({path:scriptPath(id).slice(1),type:'text',data}));
     for (const [key,voice] of Object.entries(programs)) {
       const id=voiceNumber(...key.split('/').map(Number));
-      entries.push({path:'voices/'+id+'.voice.json',type:'text',data:JSON.stringify(voiceDocument(voice,files.reedFileName()),null,2)});
+      const {doc,bytes}=packVoice(voice,id);
+      entries.push({path:'voices/'+id+'.voice.json',type:'text',data:JSON.stringify(doc,null,2)});
+      if (bytes) entries.push({path:'voices/'+id+'.voice.dat',type:'binary',data:bytes});
     }
     for (const [name,data] of files.songs()) entries.push({path:'songs/'+name,type:'text',data});
     for (const [path,item] of files.entries()) {
@@ -157,6 +160,7 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
         const address=voiceAddress(Number(name.split('.')[0])).join('/');
         voiceDocs.set(address,JSON.parse(decoder.decode(bytes)));
       }
+      else if (dir==='voices' && /^(0|[1-9]\d*)\.voice\.dat$/.test(name)) continue;
       else if (dir==='songs' && validSongName(name)) {
         const text=decoder.decode(bytes);parseScore(text);songs.set(name,text);
       }
@@ -184,7 +188,10 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
     if (!songs.size && !Object.hasOwn(archive.metadata.mp2k,'selectedSong')) songs.set(firstSong,firstScore);
     const session={...archive.metadata.mp2k,scripts,songs:Object.fromEntries(songs)};
     if (voiceDocs.size) {
-      session.programs=Object.fromEntries([...voiceDocs].map(([key,doc])=>[key,voiceDescriptor(doc,reedName)]));
+      session.programs=Object.fromEntries([...voiceDocs].map(([key,doc])=>{
+        const id=voiceNumber(...key.split('/').map(Number));
+        return [key,voiceDescriptor(doc,reedName,id,archive.files.get('voices/'+id+'.voice.dat'))];
+      }));
       session.assignments=session.assignments?.map(item=>item?.bank===undefined ? item :
         {...session.programs[item.bank+'/'+item.program],bank:item.bank,program:item.program});
     }

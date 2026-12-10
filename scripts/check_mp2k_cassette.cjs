@@ -121,26 +121,68 @@ async function main() {
         await page.locator('#chip-tabs [data-panel='+name+']').click();
       } else await page.locator('button[data-panel='+name+']:visible').click();
     };
+    if (process.argv.includes('--pane-scroll')) {
+      await page.waitForFunction(()=>!document.querySelector('#import').disabled);
+      for (const width of [1280,390]) {
+        await page.setViewportSize({width,height:640});
+        await page.locator('#synth-mode').click();
+        await tab('pcm');
+        const filesPane=page.locator('#files-pane'),bodyPane=page.locator('#body-pane');
+        await filesPane.locator('details').evaluateAll(nodes=>nodes.forEach(node=>node.open=true));
+        const top=pane=>pane.evaluate(node=>node.scrollTop);
+        for (const pane of [bodyPane,filesPane]) await pane.evaluate(node=>node.scrollTop=0);
+        for (const [target,other] of [[filesPane,bodyPane],[bodyPane,filesPane]]) {
+          const before=await top(other),box=await target.boundingBox();
+          await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+          await page.mouse.wheel(0,220);
+          await page.waitForFunction(id=>document.getElementById(id).scrollTop>0,await target.getAttribute('id'),{timeout:4000});
+          assert.equal(await top(other),before);
+          assert.equal(await page.evaluate(()=>window.scrollY),0);
+        }
+        await page.locator('#files-toggle').click();
+        assert.ok(await filesPane.isHidden());
+        assert.ok((await bodyPane.boundingBox()).width>width*0.9);
+        await page.locator('#files-toggle').click();
+        await page.locator('#code-mode').click();
+        assert.ok(await page.locator('#code-panel').isVisible());
+        assert.ok(await page.evaluate(()=>document.scrollingElement.scrollHeight<=innerHeight+1));
+      }
+      assert.deepEqual(errors,[]);
+      console.log('Independent Files and Synth scrolling passed at desktop and mobile widths.');return;
+    }
     if (process.argv.includes('--voice-files')) {
       await page.waitForFunction(()=>!document.querySelector('#import').disabled);
       const fileRows=await page.locator('#voice-files button').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().top));
       assert.ok(fileRows.length>1 && fileRows.every((y,i)=>!i || y>fileRows[i-1]));
+      const waveFile=page.getByRole('button',{name:'3.voice.json',exact:true});
+      await waveFile.click();
+      const editor=page.locator('#voice-editor'), wave=editor.locator('canvas');
+      await editor.getByRole('button',{name:'Triangle'}).click();
+      await wave.focus();await wave.press('ArrowRight');await wave.press('ArrowUp');
+      assert.match(await editor.locator('output').textContent(),/Point 2\/32 · 2\/15/);
+      const box=await wave.boundingBox();
+      await page.mouse.move(box.x+1,box.y+2);await page.mouse.down();
+      await page.mouse.move(box.x+box.width-1,box.y+box.height-2,{steps:5});await page.mouse.up();
+      await page.reload();await waveFile.click();
+      assert.match(await editor.locator('output').textContent(),/Point 1\/32 · 15\/15/);
       await page.click('#new-voice');
       await page.locator('#add-voice-number').fill('9999');
       await page.getByRole('button',{name:'Add voice',exact:true}).click();
       await page.locator('#voice-preset').selectOption('demo-bell.wav');
+      const root=page.locator('#voice-editor').getByLabel('Root key');
+      await root.fill('72');await root.dispatchEvent('change');
       assert.equal(await page.locator('dialog[open]').count(),0);
       const voice=page.getByRole('button',{name:'9999.voice.json',exact:true});
       await voice.waitFor();
       await page.reload();
       await voice.click();
-      assert.equal(await page.locator('#voice-preset').inputValue(),'demo-bell.wav');
+      assert.equal(await root.inputValue(),'72');
       assert.equal(await page.locator('#voice-definitions [aria-pressed=true]').textContent(),'V9999');
       await tab('controls');
       await page.locator('#group-programs').selectOption('9999');
       await page.locator('#use-program').click();
       await page.evaluate(async()=>{const chip=await useSoundChip('mp2k');chip.noteOn(CH1,60);});
-      await page.waitForFunction(()=>window.pcmVoices.some(v=>v[0]==='demo-bell.wav'));
+      await page.waitForFunction(()=>window.pcmVoices.some(v=>v[0]==='9999.voice.dat@0'));
       await page.getByLabel('Menu',{exact:true}).click();
       const saving=page.waitForEvent('download');
       await page.click('#export-cassette');
@@ -148,15 +190,26 @@ async function main() {
       const doc=await page.evaluate(async bytes=>{
         const {loadPlaygroundCassette}=await import('../playground/playground_cassette.js');
         const ar=await loadPlaygroundCassette(Uint8Array.from(bytes));
+        if (!ar.files.get('voices/9999.voice.dat')?.length) throw Error('Missing PCM payload');
         return JSON.parse(new TextDecoder().decode(ar.files.get('voices/9999.voice.json')));
       },[...zip]);
-      assert.deepEqual(doc,{preset:'/presets/demo-bell.wav.json'});
-      await page.locator('#cassette-file').setInputFiles({name:'voices.zip',mimeType:'application/zip',buffer:zip});
+      assert.equal(doc.sound.pcm.file,'9999.voice.dat');assert.equal(doc.sound.rootKey,72);assert.ok(!doc.preset);
+      const editedLibrary=await page.evaluate(async bytes=>{
+        const {loadPlaygroundCassette,createPlaygroundCassetteZip}=await import('../playground/playground_cassette.js');
+        const {metadata,files}=await loadPlaygroundCassette(Uint8Array.from(bytes));
+        const path='presets/demo-bell.wav.json';
+        const preset=JSON.parse(new TextDecoder().decode(files.get(path)));
+        preset.rootKey=41;
+        files.set(path,new TextEncoder().encode(JSON.stringify(preset)));
+        const entries=[...files].filter(([key])=>key!=='metadata.json').map(([path,data])=>({path,type:'binary',data}));
+        return [...createPlaygroundCassetteZip(entries,{metadata})];
+      },[...zip]);
+      await page.locator('#cassette-file').setInputFiles({name:'voices.zip',mimeType:'application/zip',buffer:Buffer.from(editedLibrary)});
       await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='Cassette imported.');
       await voice.click();
-      assert.equal(await page.locator('#voice-preset').inputValue(),'demo-bell.wav');
+      assert.equal(await root.inputValue(),'72');
       assert.deepEqual(errors,[]);
-      console.log('Voice 9999: preset reference, reload, audition, ZIP and import passed');return;
+      console.log('Voice 9999: independent PCM copy, reload, audition, ZIP and import passed');return;
     }
     if (process.argv.includes('--psg-adsr')) {
       await page.locator('#piano').click();
@@ -1517,7 +1570,9 @@ async function main() {
         metadata.mp2k.programs={};
         for (const [path,data] of files) if (path.startsWith('voices/') && path.endsWith('.voice.json')) {
           const number=Number(path.slice(7).split('.')[0]);
-          metadata.mp2k.programs[voiceAddress(number).join('/')]=voiceDescriptor(JSON.parse(new TextDecoder().decode(data)),'reed.json');
+          const doc=JSON.parse(new TextDecoder().decode(data));
+          metadata.mp2k.programs[voiceAddress(number).join('/')]=doc.sound ? {path:number===0?'':doc.name} : voiceDescriptor(doc,'reed.json');
+          files.delete(path.replace(/\.json$/,'.dat'));
           files.delete(path);
         }
         metadata.mp2k.programs['1/0']={path:'demo-loop-bass.wav'};
