@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 const lengths=[...Array.from({length:25},(_,i)=>i),28,30,32,36,40,42,44,48,52,54,56,60,64,66,68,72,76,78,80,84,88,90,92,96];
 const lengthCode=n=>String(n).padStart(2,'0');
-export const instructions=['VOICE','VOL','PAN','TEMPO','KEYSH','TUNE','BEND','BENDR','LFOS','MOD','MODT','REPT','GOTO','PATT','PEND','TIE','EOT','FINE',...lengths.map(n=>'W'+lengthCode(n)),...lengths.slice(1).map(n=>'N'+lengthCode(n))];
+export const instructions=['VOICE','VOL','PAN','TEMPO','KEYSH','TUNE','BEND','BENDR','LFOS','LFODL','MOD','MODT','REPT','GOTO','PATT','PEND','TIE','EOT','FINE',...lengths.map(n=>'W'+lengthCode(n)),...lengths.slice(1).map(n=>'N'+lengthCode(n))];
 const labelName=/^[A-Za-z_][A-Za-z_0-9]*$/;
 function fail(line,message) {
   throw Object.assign(Error('Line '+line+': '+message),{line});
@@ -51,7 +51,7 @@ export function parseCommands(source) {
     } else if (op==='BEND' || op==='TUNE') {
       if (!/^[+-]?\d{1,3}$/.test(args) || Number(args)<-64 || Number(args)>63) fail(line,'Expected -64 to +63');
       item.value=Number(args);
-    } else if (['VOL','PAN','VOICE','BENDR','LFOS','MOD'].includes(op)) {
+    } else if (['VOL','PAN','VOICE','BENDR','LFOS','LFODL','MOD'].includes(op)) {
       if (!/^\d{1,3}$/.test(args) || Number(args)>127) fail(line,'Expected 0–127');
       item.value=Number(args);
     } else if (op==='REPT') {
@@ -119,8 +119,9 @@ export function commandPreview(song,monitor=false) {
             if (!held.has(lastKey)) held.set(lastKey,[]);
             held.get(lastKey).push(note);
           }
-        } else if (op==='LFOS' || op==='MOD' || op==='MODT') {
+        } else if (op==='LFOS' || op==='LFODL' || op==='MOD' || op==='MODT') {
           if (op==='LFOS') lfo.speed=item.value;
+          else if (op==='LFODL') lfo.delay=item.value;
           else if (op==='MOD') lfo.depth=item.value;
           else lfo.target=['pitch','volume','pan'][item.value];
           changes.push({tick,control:'pitchLfo',value:{...lfo}});

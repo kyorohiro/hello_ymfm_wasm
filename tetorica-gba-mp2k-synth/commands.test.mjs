@@ -139,3 +139,17 @@ test('KEYSH and TUNE change track pitch while ties retain their written key',()=
     for (const n of [min-1,max+1,0.5]) assert.throws(()=>parseCommands(op+' '+n),/Line 1/);
   }
 });
+
+test('LFODL survives target and depth changes within a track',()=>{
+  const song={version:1,commandTracks:[
+    'LFODL 127\nLFOS 8\nMOD 32\nMODT 2\nW08\nMODT 0\nMODT 1\nMOD 16\nLFODL 0\nFINE',
+    'MODT 2\nFINE'
+  ]};
+  const controls=compileSong(song).events.filter(e=>e.control==='pitchLfo');
+  assert.deepEqual(controls.filter(e=>e.track===0 && e.value.target).map(e=>[e.value.target,e.value.delay]),
+    [['pan',127],['volume',127],['volume',127],['volume',0]]);
+  assert.equal(controls.find(e=>e.track===1).value.delay,0);
+  for (const n of [-1,128,0.5]) assert.throws(()=>parseCommands('LFODL '+n),/Line 1/);
+  const demo=compileSong(parseScore(factorySongs['delayed-pan.json']));
+  assert.equal(demo.events.filter(e=>e.noteId!==undefined && !e.off).length,4);
+});

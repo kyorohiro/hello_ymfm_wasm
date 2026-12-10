@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
+import {compileSong} from '../pcm-song.mjs';
 import {Mp2kInstrument} from '../instrument.mjs';
 import {resolve} from 'node:path';
 import {readFileSync} from 'node:fs';
@@ -29,14 +30,19 @@ function renderWeb(target,speed,depth,delay,pan,volume) {
   chip.reverbDepth=0;
   chip.sample={samples:Int8Array.of(127,127,127),rate:13379,playbackRate:'fixed',loop:true,loopStart:0,loopEnd:2,
     adsr:{attack:255,decay:255,sustain:255,release:0}};
-  chip.setTrackControl(0,'volume',volume);
-  chip.setTrackControl(0,'pan',pan);
-  chip.setPitchLfo(0,speed,depth,target===1?'volume':target===2?'pan':'pitch',delay);
+  const source=['VOL '+volume,'PAN '+pan,'LFODL '+delay,'LFOS '+speed,'MOD '+depth,'MODT '+target,
+    'TIE Cn3, v127','W24','PAN 32','W08','EOT Cn3','W16','TIE Cn3, v127','W48','FINE'];
+  const {events}=compileSong({version:1,bpm:150,commandTracks:[source.join('\n')]},frames);
   const blocks=[];
   for (let frame=0;frame<72;frame++) {
-    if (frame===0 || frame===48) chip.noteOn(frame,0,60,8,127);
-    if (frame===24) chip.setTrackControl(0,'pan',32);
-    if (frame===32) chip.noteOff(0);
+    for (const e of events.filter(e=>e.frame===frame)) {
+      if (e.control==='pitchLfo') {
+        const {speed,depth,target,delay}=e.value;
+        chip.setPitchLfo(e.track,speed,depth,target,delay);
+      } else if (e.control) chip.setTrackControl(e.track,e.control,e.value);
+      else if (e.off) chip.noteOff(e.noteId);
+      else chip.noteOn(e.noteId,e.track,e.note,e.priority,e.velocity);
+    }
     const a=new Int8Array(frames),b=new Int8Array(frames);
     chip.render(a,b);
     blocks.push(Buffer.from(a),Buffer.from(b));
