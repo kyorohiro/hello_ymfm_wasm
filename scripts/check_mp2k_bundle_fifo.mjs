@@ -102,10 +102,9 @@ try {
   let oneVoice;
   for(const {length,voices,paired,masters,fixedKick} of (process.argv.includes("--psg-only") ? [] : cases)) {
     if(fixedKick && length===lengths[0]) {
-      await page.locator('#group-bank').evaluate(input=>{input.value='7';input.dispatchEvent(new Event('input'));});
-      await page.locator('#use-program').evaluate(button=>button.click());
+      await page.evaluate(async()=>{(await useSoundChip('mp2k')).setProgram(CH1,7,0);});
       await page.locator('#playback-rate').evaluate(select=>{select.value='fixed';select.dispatchEvent(new Event('change'));});
-      await page.locator('#store-program').evaluate(button=>button.click());
+      await page.evaluate(async()=>{(await useSoundChip('mp2k')).storeProgram(CH1,7,0);});
     }
     await page.locator('#output-rate').evaluate((select,length)=>{
       select.value=String(length);select.dispatchEvent(new Event('change'));
@@ -446,9 +445,7 @@ async function checkStandalonePan(page) {
   await page.locator('#drum-pan').evaluate(input=>{
     input.value='84';input.dispatchEvent(new Event('input'));input.dispatchEvent(new Event('change'));
   });
-  await page.locator('#group-bank').evaluate(input=>{input.value='3';});
-  await page.locator('#group-program').evaluate(input=>{input.value='0';});
-  await page.locator('#store-program').evaluate(button=>button.click());
+  await page.evaluate(async()=>{(await useSoundChip('mp2k')).storeProgram(CH1,3,0);});
   await page.click('button[data-panel="sequencer"]:visible');
   const song={version:1,bpm:150,ppq:24,tracks:[{channel:0,bank:3,program:0,
     notes:[{tick:0,note:36,duration:2,velocity:127}],changes:[{tick:0,control:'pan',value:64},

@@ -57,10 +57,7 @@
 <meter id="envelope-meter" aria-label="Envelope level" min="0" max="255" value="0"></meter>
 <span id="envelope-value">0</span><span id="voice-rate"></span></div></div>
 </section>
-<section id="controls-panel" hidden><h2 id="controls-heading">Track 1</h2><div id="gsf-controls" class="gsf-view"><table><thead><tr><th>PCM voice</th><th>Track address</th><th>Vol / Pan / Bend</th></tr></thead><tbody></tbody></table><output></output></div><div>
-<label>Voice number <input id="group-program" type="number" min="0" max="16383" value="0"></label>
-<select id="group-programs" aria-label="Voice definitions"></select><button id="use-program">Assign to track</button> <button id="store-program">Store current voice</button>
-<output id="assigned-program"></output> <output id="group-status" role="status"></output></div>
+<section id="controls-panel" hidden><h2 id="controls-heading">Track 1</h2><div id="gsf-controls" class="gsf-view"><table><thead><tr><th>PCM voice</th><th>Track address</th><th>Vol / Pan / Bend</th></tr></thead><tbody></tbody></table><output></output></div>
 <div id="track-controls"></div><div id="assignments"></div><fieldset><legend>PCM pseudo echo · next note on this track</legend>
 <label>Level <input id="echo-level" type="range" min="0" max="255" value="0"> <output for="echo-level">0</output></label>
 <label>Frames <input id="echo-frames" type="range" min="0" max="255" value="0"> <output for="echo-frames">0</output></label></fieldset></section>
@@ -81,7 +78,7 @@
 <label>Shift <input id="sweep-shift" type="range" min="0" max="7"><output></output></label></fieldset>
 <canvas id="square-wave" width="640" height="80" aria-label="PSG waveform"></canvas></div></section>
 <section id="group-panel" hidden><nav id="voice-definitions" aria-label="Voice numbers"></nav>
-<fieldset><legend id="voice-file-title"></legend><label>Preset <select id="voice-preset"></select></label><output id="voice-source"></output><div id="voice-editor"></div></fieldset>
+<fieldset><legend id="voice-file-title"></legend><label>Preset <select id="voice-preset"></select></label><output id="voice-source"></output><label>Copy from track <select id="voice-copy-track"></select></label> <button id="store-program"></button> <output id="group-status" role="status"></output><div id="voice-editor"></div></fieldset>
 <form id="add-voice-form" hidden><label>Voice number <input id="add-voice-number" type="number" min="0" max="16383" required></label> <button>Add voice</button> <button type="button" id="cancel-add-voice">Cancel</button></form></section>
 <section id="mapping-panel" hidden><h2>Key mapping</h2><div id="gsf-group" class="gsf-view"><table><thead><tr><th>Voice</th><th>Key</th><th>Wave address</th><th>Track address</th><th>Vol / Pan / Bend</th></tr></thead><tbody></tbody></table><output></output></div><div><label>Input key <input id="group-key" type="number" min="0" max="127" value="60"></label>
 <output id="group-tone"></output></div><button id="group-psg">PSG…</button> <button id="group-pcm">Use PCM</button><button id="kit-new" disabled>New drum kit…</button> <button id="split-new" disabled>New key split…</button>

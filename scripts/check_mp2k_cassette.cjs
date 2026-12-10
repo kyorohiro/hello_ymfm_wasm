@@ -213,6 +213,26 @@ async function main() {
       assert.deepEqual(errors,[]);
       console.log('Independent Files and Synth scrolling passed at desktop and mobile widths.');return;
     }
+    if (process.argv.includes('--copy-track-voice')) {
+      await tab('pcm');
+      const ch=n=>page.locator('#tracks').getByText('CH'+n,{exact:true}).click();
+      const voice=page.locator('#track-voice');
+      await ch(1);await voice.selectOption('128');
+      await ch(2);await voice.selectOption('3');
+      await tab('group');
+      await page.locator('#voice-definitions').getByText('V128',{exact:true}).click();
+      await page.getByRole('button',{name:'Copy CH2 to V128',exact:true}).click();
+      assert.equal(await page.locator('#voice-source').textContent(),'Wave');
+      await tab('controls');
+      assert.equal(await voice.inputValue(),'3');
+      await ch(1);assert.equal(await voice.inputValue(),'128');
+      await page.locator('#piano').click();await page.keyboard.down('a');
+      await page.waitForFunction(()=>window.waveKey===60);await page.keyboard.up('a');
+      await page.reload();await tab('group');
+      await page.locator('#voice-definitions').getByText('V128',{exact:true}).click();
+      assert.equal(await page.locator('#voice-source').textContent(),'Wave');
+      assert.deepEqual(errors,[]);console.log('Copied CH2 to V128, preserved assignments and restored Wave.');return;
+    }
     if (process.argv.includes('--voice-files')) {
       await page.waitForFunction(()=>!document.querySelector('#import').disabled);
       const fileRows=await page.locator('#voice-files button').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().top));
@@ -242,8 +262,8 @@ async function main() {
       assert.equal(await root.inputValue(),'72');
       assert.equal(await page.locator('#voice-definitions [aria-pressed=true]').textContent(),'V9999');
       await tab('controls');
-      await page.locator('#group-programs').selectOption('9999');
-      await page.locator('#use-program').click();
+      await page.locator('#tracks').getByText('CH1',{exact:true}).click();
+      await page.locator('#track-voice').selectOption('9999');
       await page.evaluate(async()=>{const chip=await useSoundChip('mp2k');chip.noteOn(CH1,60);});
       await page.waitForFunction(()=>window.pcmVoices.some(v=>v[0]==='9999.voice.dat@0'));
       await page.getByLabel('Menu',{exact:true}).click();
@@ -329,10 +349,9 @@ async function main() {
       assert.equal(await rows.first().textContent(),'V0');
       assert.equal(await rows.count(),7);
       assert.ok(await page.locator('#tracks').isHidden());
-      assert.ok(await page.locator('#use-program').isHidden());
+      assert.ok(await page.locator('#track-voice').isHidden());
       await tab('controls');
-      await page.locator('#group-programs').selectOption('2');
-      await page.locator('#use-program').click();
+      await page.locator('#track-voice').selectOption('2');
       await tab('psg');
       assert.ok(await page.locator('#psg-panel').isVisible());
       await tab('controls');
@@ -1710,7 +1729,8 @@ async function main() {
       assert.ok(await page.locator('#sequencer-panel').isVisible());
       await page.locator('#score-programs button').nth(1).click();
       await page.locator('#synth-preset').selectOption('demo-metal-tick.wav');
-      assert.equal(await page.locator('#group-program').inputValue(),'896');
+      await tab('group');
+      await page.locator('#voice-definitions').getByText('V896',{exact:true}).click();
       await page.locator('#store-program').click();
       await page.locator('button[data-panel=sequencer]:visible').click();
       assert.equal(await page.locator('#score-select').inputValue(),groove);
@@ -1862,13 +1882,13 @@ async function main() {
     }
     await page.waitForFunction(()=>!document.querySelector('#import').disabled);
     await tab('controls');
-    assert.equal(await page.locator('#group-programs option').count(),7);
-    await page.locator('#group-program').fill('1570');
-    await page.locator('#use-program').click();
-    assert.match(await page.locator('#group-status').textContent(),/Empty voice program 12\/34/);
+    await page.click('#new-voice');
+    await page.locator('#add-voice-number').fill('1570');
+    await page.getByRole('button',{name:'Add voice',exact:true}).click();
     await page.locator('#store-program').click();
-    assert.equal(await page.locator('#assigned-program').textContent(),'Voice 1570');
-    assert.equal(await page.locator('#group-programs option').count(),8);
+    assert.equal(await page.locator('#group-status').textContent(),'Copied CH1 to V1570.');
+    await tab('controls');
+    assert.equal(await page.locator('#track-voice option:enabled').count(),8);
     await page.evaluate(async()=>{
       const chip=await useSoundChip('mp2k');
       chip.setPreset(CH3,'/presets/demo-loop-bass.wav.json');
@@ -3248,8 +3268,8 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:1,track:CH1,note:60
     await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='Cassette imported.');
     assert.equal(await page.locator('#sample-name').textContent(),'my-bell.wav');
     await tab('controls');
-    assert.equal(await page.locator('#assigned-program').textContent(),'Direct assignment');
-    assert.equal(await page.locator('#group-programs option').count(),7);
+    assert.equal(await page.locator('#track-voice').inputValue(),'');
+    assert.equal(await page.locator('#track-voice option:enabled').count(),7);
     assert.deepEqual(errors,[]);
     await checkSongFiles();
     await checkTransportParity();

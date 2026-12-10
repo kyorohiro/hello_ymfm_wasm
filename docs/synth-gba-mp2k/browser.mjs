@@ -153,6 +153,8 @@ function copyVoice(item,id) {
   if (psgIndex(item)>=0) {
     const copy=structuredClone(item);
     delete copy.owned;
+    delete copy.bank;
+    delete copy.program;
     return {...copy,path:''};
   }
   const {doc,bytes}=packVoice({owned:assignmentSample(item),name:programLabel(item)},id);
@@ -244,6 +246,11 @@ function showVoiceDefinitions() {
   const picker=el('voice-preset');
   picker.replaceChildren();picker.disabled=!item;
   el('voice-file-title').textContent=item?'V'+selectedVoice+' · '+selectedVoice+'.voice.json':'Voice Group';
+  const source=el('voice-copy-track');
+  for (const [i,option] of [...source.options].entries()) option.text='CH'+(i+1)+' · '+programLabel(assignments[i] ?? {});
+  el('store-program').disabled=!item;
+  el('store-program').textContent=item?'Copy CH'+(source.selectedIndex+1)+' to V'+selectedVoice:'Copy';
+  el('group-status').textContent='';
   el('voice-source').textContent='';
   if (!item) return;
   picker.add(new Option('Copy preset…','@copy'));
@@ -332,23 +339,23 @@ function showProgramChoices() {
   const options=voiceEntries().map(([number,voice])=>new Option('Voice '+number+' · '+programLabel(voice),String(number)));
   const direct=new Option('Direct preset','');
   direct.disabled=true;
-  el('track-voice').replaceChildren(direct,...options.map(option=>option.cloneNode(true)));
+  el('track-voice').replaceChildren(direct,...options);
   syncTrackVoice();
-  el('group-programs').replaceChildren(...options);
-  el('group-programs').value=el('group-program').value;
 }
 renderVoiceFiles();
-el('group-program').oninput=()=>{el('group-programs').value=el('group-program').value;};
-el('group-programs').onchange=()=>{el('group-program').value=el('group-programs').value;};
 showProgramChoices();
-for (const [id,action] of [['use-program',useProgram],['store-program',storeProgram]]) {
-  el(id).onclick=()=>{
-    try {
-      action(trackIndex(),...voiceAddress(el('group-program').valueAsNumber));
-      el('group-status').textContent='';
-    } catch(error) {el('group-status').textContent=error.message;}
-  };
-}
+const copyTrack=el('voice-copy-track');
+for (let i=0;i<assignments.length;i++) copyTrack.add(new Option('CH'+(i+1),String(i)));
+copyTrack.onchange=showVoiceDefinitions;
+el('store-program').onclick=()=>{
+  try {
+    const track=Number(copyTrack.value);
+    const key=voiceAddress(selectedVoice).join('/');
+    programs[key]=copyVoice(assignments[track] ?? {path:''},selectedVoice);
+    saveSelectedVoice();
+    el('group-status').textContent='Copied CH'+(track+1)+' to V'+selectedVoice+'.';
+  } catch(error) {el('group-status').textContent=error.message;}
+};
 const trackSliders=new Map();
 for (const [field,title] of Object.entries({volume:'Volume',pan:'Pan',bend:'Bend',bendRange:'Bend range',keyShift:'Key shift (semitones)',tune:'Tune (1/64 semitone)'})) {
   const label=document.createElement('label'),slider=document.createElement('input'),value=document.createElement('output');
@@ -660,7 +667,6 @@ function showTrack() {
   showGroupTone();
   const assigned=assignments[track];
   syncTrackVoice();
-  el('assigned-program').textContent=assigned?.program===undefined ? 'Direct assignment' : 'Voice '+voiceNumber(assigned.bank,assigned.program);
   el('track-voice-source').textContent=assigned?.program===undefined ? 'Direct preset' : 'VOICE '+voiceNumber(assigned.bank,assigned.program);
   updateAutoVoiceLabel();
   el('track-name').textContent='CH'+(track+1);
@@ -679,7 +685,6 @@ el('compare-wav').onclick=()=>{
 };
 function inspectTrack() {
   const track=trackIndex(),path=assignments[track]?.path ?? '';
-  el('group-program').value=voiceNumber(assignments[track]?.bank ?? 0,assignments[track]?.program ?? 0);
   showProgramChoices();
   el('group-status').textContent='';
   showLfoState(0,0);
@@ -689,7 +694,11 @@ function inspectTrack() {
   files.showEditTarget();
   showTrack();
 }
-function chooseTrack(track) {selectedTrack=track;inspectTrack();followVoice();}
+function chooseTrack(track) {
+  selectedTrack=track;
+  if (track>=0) copyTrack.value=String(track);
+  inspectTrack();followVoice();
+}
 const apuRows=['Square 1','Square 2','Wave','Noise'].map(name=>{
   const row=el('apu-voices').tBodies[0].insertRow();
   row.insertCell().textContent=name;
