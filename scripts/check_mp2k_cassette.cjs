@@ -121,6 +121,21 @@ async function main() {
         await page.locator('#chip-tabs [data-panel='+name+']').click();
       } else await page.locator('button[data-panel='+name+']:visible').click();
     };
+    if (process.argv.includes('--auto-voice')) {
+      await tab('pcm');await page.locator('#piano').click();
+      await page.locator('#tracks').getByText('CH1',{exact:true}).click();
+      await page.evaluate(async()=>{(await useSoundChip('mp2k')).setProgram(CH1,1,0);});
+      await page.locator('#tracks').getByText('AUTO',{exact:true}).click();
+      const hear=wav=>page.waitForFunction(w=>window.pcmVoices?.some(v=>v[0]===w),wav);
+      await page.keyboard.down('a');await hear('0.voice.dat@0');await page.keyboard.up('a');
+      await page.getByRole('button',{name:'0.voice.json',exact:true}).click();
+      await page.locator('#voice-preset').selectOption('demo-bell.wav');
+      await tab('pcm');
+      await page.keyboard.down('s');await hear('0.voice.dat@0');await page.keyboard.up('s');
+      await page.locator('#tracks').getByText('CH1',{exact:true}).click();
+      await page.keyboard.down('a');await hear('128.voice.dat@0');await page.keyboard.up('a');
+      assert.deepEqual(errors,[]);console.log('AUTO auditions V0 and preserves CH1 V128.');return;
+    }
     if (process.argv.includes('--pane-scroll')) {
       await page.waitForFunction(()=>!document.querySelector('#import').disabled);
       for (const width of [1280,390]) {
@@ -919,6 +934,15 @@ async function main() {
       const summary=page.locator('#pcm-voice-list > summary');
       const first=page.locator('#voices button').first();
       assert.ok((await first.boundingBox()).height<=38);
+      await page.evaluate(async()=>{
+        const chip=await useSoundChip('mp2k');
+        chip.setPreset(CH1,null);chip.noteOn(CH1,60);chip.noteOn(CH1,64);
+      });
+      const expectUsed=text=>page.waitForFunction(value=>document.querySelector('#pcm-slot-count').textContent===value,text);
+      await expectUsed('2 / 8 in use');
+      assert.equal(await page.locator('#voices .active').filter({hasText:'CH1'}).count(),2);
+      await page.evaluate(async()=>{const chip=await useSoundChip('mp2k');chip.noteOff(CH1);});
+      await expectUsed('0 / 8 in use');
       await summary.click();
       assert.ok(await first.isHidden());
       await summary.click();

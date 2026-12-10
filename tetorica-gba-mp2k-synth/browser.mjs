@@ -156,6 +156,7 @@ function copyVoice(item,id) {
 }
 function restorePrograms(stored) {
   programs=structuredClone(stored);
+  programs['0/0']??={path:''};
   let migrated=false;
   for (const [id,item] of voiceEntries()) {
     if (item.owned || psgIndex(item)>=0) continue;
@@ -632,6 +633,7 @@ function showTrack() {
   const assigned=assignments[track];
   el('assigned-program').textContent=assigned?.program===undefined ? 'Direct assignment' : 'Voice '+voiceNumber(assigned.bank,assigned.program);
   el('track-voice-source').textContent=assigned?.program===undefined ? 'Direct preset' : 'VOICE '+voiceNumber(assigned.bank,assigned.program);
+  el('auto-keyboard-voice').hidden=selectedTrack>=0 || !el('group-panel').hidden;
   el('track-name').textContent='CH'+(track+1);
   el('controls-heading').textContent='Track '+(track+1);
   el('lfo-heading').textContent='Track '+(track+1)+' · LFO';
@@ -783,7 +785,7 @@ let monitorPlayhead=false,captureFifos=false,monitorLfo=false;
 let selectedSlot=null,monitoredSlot=null;
 let synthVoices=[];
 function showSlotDetail(state) {
-  el('voice-readout').textContent=state?'V'+(monitoredSlot+1)+' · '+trackLabel(state.track)+' · '+noteName(state.key)+' · '+
+  el('voice-readout').textContent=state?'Slot '+(monitoredSlot+1)+' · '+trackLabel(state.track)+' · '+noteName(state.key)+' · '+
     state.hz.toFixed(1)+' Hz · Env '+state.level+' · Gain '+state.left+' / '+state.right:'';
 }
 function watchSlot() {
@@ -811,6 +813,7 @@ function showLfoState(phase,offset,effective=effectiveTrackShift(controls[trackI
   el('lfo-unit').textContent=lfoUnit(target);
 }
 function monitorPanel() {
+  el('auto-keyboard-voice').hidden=selectedTrack>=0 || !el('group-panel').hidden;
   showVoiceDefinitions();
   const track=trackIndex();
   if (!el('psg-panel').hidden) {
@@ -881,7 +884,7 @@ const indicators = Array.from({length:maxPcmVoices},(_,i)=>{
   const div = document.createElement('button');
   div.type='button';div.setAttribute('aria-pressed','false');
   div.onclick=()=>chooseSlot(selectedSlot===i?null:i);
-  div.append('V'+(i+1),document.createElement('b'));
+  div.append('Slot '+(i+1),document.createElement('b'));
   displaySlot(div,null);
   el('voices').append(div);
   return div;
@@ -889,14 +892,23 @@ const indicators = Array.from({length:maxPcmVoices},(_,i)=>{
 const voiceSetting=el('voice-limit');
 for (let n=1;n<=maxPcmVoices;n++) voiceSetting.add(new Option(String(n)));
 voiceSetting.value='8';
+function showSlotCount(voices,limit) {
+  const count=el('pcm-slot-count');
+  const used=voices.slice(0,limit).filter(Boolean).length;
+  const text=limit==null?'Unavailable':used+' / '+limit+' in use';
+  if (count.textContent!==text) count.textContent=text;
+}
 const voiceMessage=()=>({type:'voices',count:Number(voiceSetting.value)});
 voiceSetting.onchange=()=>{
   const message=voiceMessage();
   if (selectedSlot!==null && selectedSlot>=message.count) chooseSlot(null);
-  indicators.forEach((div,i)=>{
-    div.hidden=i>=message.count;
-    if (div.hidden) displaySlot(div,null);
-  });
+  if (!referenceState || referenceState.gb) {
+    showSlotCount(synthVoices,message.count);
+    indicators.forEach((div,i)=>{
+      div.hidden=i>=message.count;
+      if (div.hidden) displaySlot(div,null);
+    });
+  }
   el('voices').dataset.count=String(message.count);
   audioNode?.port.postMessage(message);
 };
@@ -948,6 +960,7 @@ function showReferencePanels() {
   if (psgVisible || !el('dmgapu-panel').hidden) apuRows.forEach((_,i)=>showApuVoice(i));
   if (!gsf) return;
   const voices=gsfVoices(gsf.mp2k);
+  showSlotCount(voices,gsf.mp2k?voices.length:null);
   const empty=gsf.mp2k?'No active PCM voices':'MP2K voice data unavailable';
   if (!el('pcm-panel').hidden && el('pcm-voice-list').open) {
     indicators.forEach((button,i)=>{
@@ -961,7 +974,7 @@ function showReferencePanels() {
     });
     const index=selectedSlot!==null && voices[selectedSlot]?selectedSlot:voices.findIndex(Boolean);
     const v=voices[index];
-    el('voice-readout').textContent=v?'V'+(index+1)+' · '+v.key+' · '+v.hz+' Hz · Env '+v.level+' · Gain '+v.gain:gsf.mp2k?'':empty;
+    el('voice-readout').textContent=v?'Slot '+(index+1)+' · '+v.key+' · '+v.hz+' Hz · Env '+v.level+' · Gain '+v.gain:gsf.mp2k?'':empty;
   }
   for (const panel of ['adsr','lfo','group','controls']) {
     if (el((panel==='group'?'mapping':panel)+'-panel').hidden) continue;
@@ -981,6 +994,7 @@ function updateReference(snapshot) {
   const wasGsf=referenceState && !referenceState.gb;
   referenceState=snapshot;
   if (wasGsf && (!snapshot || snapshot.gb)) {
+    showSlotCount(synthVoices,Number(voiceSetting.value));
     indicators.forEach((button,i)=>{button.hidden=i>=Number(voiceSetting.value);displaySlot(button,synthVoices[i]);});
     showSlotDetail(null);
   }
@@ -1066,6 +1080,7 @@ async function startAudio() {
       if (audioNode!==node || !Array.isArray(data)) return;
       synthVoices=data;
       if (referenceState && !referenceState.gb) return;
+      showSlotCount(data,Number(voiceSetting.value));
       data.forEach((voice,i)=>displaySlot(indicators[i],voice));
       watchSlot();
     };
@@ -1311,8 +1326,8 @@ function client(node,audition=false,family,effect=false) {
       if (!Number.isInteger(track)||track<0||track>15||!Number.isInteger(priority)||priority<0||priority>255||
           !Number.isInteger(velocity)||velocity<0||velocity>127) throw Error('Invalid track, priority or velocity');
       const id=++serial;
-      const preview=family==='voice' ? assignmentSample(programAt(...voiceAddress(selectedVoice))) : family==='square1' && psgIndex(programs['0/1'])===0 ? assignmentSample(programs['0/1']) : undefined;
-      node.port.postMessage({on:true,id,track,key,priority,velocity,audition,owner,family,preview});
+      const preview=typeof family==='number' ? assignmentSample(programAt(...voiceAddress(family))) : family==='square1' && psgIndex(programs['0/1'])===0 ? assignmentSample(programs['0/1']) : undefined;
+      node.port.postMessage({on:true,id,track,key,priority,velocity,audition,owner,family:typeof family==='number'?'voice':family,preview});
       return id;
     },
     noteOff(track,note) {
@@ -1384,7 +1399,7 @@ async function press(token,key,button) {
   showGroupTone();
   const previewSquare=(!el('psg-panel').hidden && psgIndex(assignments[track])<0) || previewSquareEnvelope(track);
   const options={velocity:el('key-velocity').valueAsNumber,priority:el('key-priority').valueAsNumber};
-  const state={button,track,key,family:!el('group-panel').hidden ? 'voice' : previewSquare ? 'square1' : previewPcmEnvelope(track) ? 'pcm' : keyboardFamily()};
+  const state={button,track,key,family:!el('group-panel').hidden ? selectedVoice : selectedTrack<0 ? 0 : previewSquare ? 'square1' : previewPcmEnvelope(track) ? 'pcm' : keyboardFamily()};
   held.set(token,state);
   button.classList.add('down');
   try {

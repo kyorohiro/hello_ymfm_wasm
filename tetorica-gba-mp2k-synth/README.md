@@ -1116,6 +1116,15 @@ Synth の Wave・Noise は Klonoa の観測表を使用し、PCM の境界値は
 
 ### 番号付き Voice Group
 
+#### 楽器表と VOICE 命令の参考資料
+
+- **曲と楽器表の関係**　Sappy の資料では、曲ヘッダーの `Voicegroup` を楽器表へのポインタとして記載している。各トラックの演奏データへのポインタは別のフィールドに入る。[Sappy 2005 の曲ヘッダー表（p. 24）](https://documentation.help/Sappy/documentation.pdf#page=24)
+- **楽器を選ぶ処理の実装例**　pret/pokeemerald の `ply_voice` は命令の引数を1バイト読み、楽器表の先頭から「番号 × 12」バイトの位置にある定義をトラックにコピーする。これは同タイトルに収録されたドライバーで確認できる動作で、MP2K 全版の楽器数上限は未確認。[pret/pokeemerald の ply_voice](https://github.com/pret/pokeemerald/blob/master/src/m4a_1.s#L924-L946)
+- **MIDI で選べる楽器番号**　pokeemerald の制作ガイドで説明されている 0〜127 は、MIDI の Program Change で選ぶ番号の範囲。Tetorica のカセットに表示する通し番号は別途 `bank × 128 + program` で定めている。[pokeemerald Music Guide の MIDI Controls](https://github.com/pret/pokeemerald/wiki/Music-Guide-%28m4a-engine-%26-porydaw%29#supported-midi-controls)・[Tetorica の番号変換](pcm-voice-files.mjs)
+- **Tetorica での動作検証**　Klonoa と Guilty Gear X Advance Edition のドライバーで、発音中に楽器番号を変えた場合の保持音と次の押鍵を FIFO A/B で比較した。[実験条件と結果](#保持音と次の押鍵をまたぐ音色変更)・[比較スクリプト](reference/check-program-switch.mjs)
+
+#### Tetorica での操作
+
 MP2K → Voice Group で Bank と Program を指定し、**Store current voice** で選択 CH の音色を登録する。**Use** でその CH の次の押鍵から呼び出せる。初期バンク0の番号0〜4は順に Reed、Square 1、Square 2、Wave、Noise。バンク番号・音色番号の 0〜127 は Tetorica のカセットと API の番号体系。SDK の音色バンクのバイナリ形式は使用しない。
 
 Voice Group の **Input key** に MIDI キー番号を入れると、選択中の CH でそのキーに割り当てた音源、PCM の WAV 名、発音キー（Play key）が表示される。例えば demo-kit.json の入力62は demo-metal-tick.wav をキー60で鳴らし、入力61は Unassigned になる。鍵盤から押したキーでも表示が更新され、CH を戻すとその CH で最後に指定したキーを確認できる。この欄は CH の割当を調べるためのもので、曲中の全発音の履歴は表示しない。
