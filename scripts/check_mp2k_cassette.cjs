@@ -221,6 +221,15 @@ async function main() {
       await ch(2);await voice.selectOption('3');
       await tab('group');
       await page.locator('#voice-definitions').getByText('V128',{exact:true}).click();
+      const usage=page.locator('#voice-track-usage');
+      assert.equal(await usage.textContent(),'Used by CH1');
+      await page.evaluate(async()=>{(await useSoundChip('mp2k')).setProgram(CH4,1,0);});
+      assert.equal(await usage.textContent(),'Used by CH1, CH4');
+      await page.evaluate(async()=>{(await useSoundChip('mp2k')).setPreset(CH4,null);});
+      assert.equal(await usage.textContent(),'Used by CH1');
+      await page.locator('#voice-definitions').getByText('V896',{exact:true}).click();
+      assert.equal(await usage.textContent(),'No tracks assigned');
+      await page.locator('#voice-definitions').getByText('V128',{exact:true}).click();
       await page.getByRole('button',{name:'Copy CH2 to V128',exact:true}).click();
       assert.equal(await page.locator('#voice-source').textContent(),'Wave');
       await tab('controls');

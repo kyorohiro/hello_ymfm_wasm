@@ -229,11 +229,23 @@ function voiceEntries() {
   return Object.entries(programs).map(([key,voice])=>[voiceNumber(...key.split('/').map(Number)),voice]).sort((a,b)=>a[0]-b[0]);
 }
 let selectedVoice=0;
+function showVoiceTrackUsage() {
+  if (el('group-panel').hidden) return;
+  const tracks=[];
+  for (const [i,voice] of assignments.entries()) {
+    if (voice?.program!==undefined && voiceNumber(voice.bank,voice.program)===selectedVoice)
+      tracks.push('CH'+(i+1));
+  }
+  const usage=el('voice-track-usage');
+  const label=selectedVoice===undefined ? '' : tracks.length ? 'Used by '+tracks.join(', ') : 'No tracks assigned';
+  if (usage.textContent!==label) usage.textContent=label;
+}
 function showVoiceDefinitions() {
   if (el('group-panel').hidden) return;
   const body=el('voice-definitions');
   const entries=voiceEntries();
   if (!entries.some(([number])=>number===selectedVoice)) selectedVoice=entries[0]?.[0];
+  showVoiceTrackUsage();
   body.replaceChildren();
   for (const [number,voice] of entries) {
     const button=document.createElement('button');
@@ -596,6 +608,7 @@ for (const [field,max] of Object.entries(squareLimits)) {
   el('square-adsr').append(label);
 }
 function showTrack() {
+  showVoiceTrackUsage();
   const track=trackIndex();
   showControls(track);
   const noise=assignments[track]?.noiseWidth;
