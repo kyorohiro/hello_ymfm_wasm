@@ -1,6 +1,33 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {instructions,parseCommands} from './pcm-commands.mjs';
 
+const pitchClasses=['Cn','Cs','Dn','Ds','En','Fn','Fs','Gn','Gs','An','As','Bn'];
+function operands(format,description,preferred) {
+  return Array.from({length:128},(_,value)=>({
+    label:format(value),detail:description(value),
+    sortText:(value===preferred?'0':'1')+String(value).padStart(3,'0')
+  }));
+}
+const keys=operands(value=>{
+  const octave=Math.floor(value/12)-2;
+  return pitchClasses[value%12]+(octave<0?'M'+(-octave):octave);
+},value=>'MP2K key · MIDI '+value,60);
+const velocities=operands(value=>'v'+String(value).padStart(3,'0'),()=>'Note velocity · 0–127',96);
+const gates=operands(value=>'gtp'+value,()=>'Extra gate duration · 0–127 ticks',1);
+
+function noteOperands(prefix) {
+  const match=/^\s*(N\d+|TIE|EOT)\s+(.*)$/i.exec(prefix);
+  if (!match) return [];
+  const op=match[1].toUpperCase();
+  if (!instructions.includes(op)) return [];
+  const args=match[2].split(',');
+  if (!/^\s*\w*$/.test(args.pop())) return [];
+  if (!args.length) return keys;
+  if (op==='EOT') return [];
+  if (args.length===1) return velocities;
+  return args.length===2 && op!=='TIE'?gates:[];
+}
+
 export function setupCommandEditor(loadRuntime,commit) {
   const el=id=>document.getElementById(id);
   const panel=el('command-panel'),select=el('command-track'),text=el('command-source');
@@ -72,9 +99,13 @@ export function setupCommandEditor(loadRuntime,commit) {
           const prefix=model.getLineContent(pos.lineNumber).slice(0,pos.column-1);
           if (/[;#]/.test(prefix)) return {suggestions:[]};
           const jump=/^\s*(?:(?:GOTO|PATT)\s+|REPT\s+\d+\s*,\s*)/i.test(prefix);
-          if (!jump && !/^\s*\w*$/.test(prefix)) return {suggestions:[]};
           const word=model.getWordUntilPosition(pos);
-          const range=new monaco.Range(pos.lineNumber,word.startColumn,pos.lineNumber,pos.column);
+          const suffix=model.getLineContent(pos.lineNumber).slice(pos.column-1).match(/^\w*/)[0];
+          const range=new monaco.Range(pos.lineNumber,word.startColumn,pos.lineNumber,pos.column+suffix.length);
+          if (!jump && !/^\s*\w*$/.test(prefix)) {
+            return {suggestions:noteOperands(prefix).map(item=>({...item,insertText:item.label,range,
+              kind:monaco.languages.CompletionItemKind.Value}))};
+          }
           const labels=[...model.getValue().matchAll(/^\s*([A-Za-z_]\w*):[ \t]*(?:[;#].*)?$/gm)].map(m=>m[1]);
           return {suggestions:(jump?labels:instructions).map(label=>({label,insertText:label,range,
             kind:jump?monaco.languages.CompletionItemKind.Reference:monaco.languages.CompletionItemKind.Keyword}))};

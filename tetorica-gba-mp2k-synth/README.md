@@ -1294,6 +1294,8 @@ Files の `songs/pattern-calls.json`（既存カセットでは **+ Song → Sta
 
 再生中は現在の待機命令をハイライトし、呼び出し元の PATT 行に印を付ける。`Line 3 → 12` は「3行目から呼ばれ、12行目で待機中」。同じ tick に通過する命令は実時間を使わないため、1行ずつ点滅させない。Pause で位置を保持し、Stop または表示中のソースが演奏内容と異なる場合は印を消す。
 
+Sequencer で `N12 ` と入力すると音名、音名の後にカンマを入力するとベロシティ、その次のカンマで追加ゲート長の候補が出る。Ctrl+Space で候補を再表示できる。
+
 `gate-length.json` は同じ C を24 tick ごとに鳴らし、ゲート長を12 → 13 → 14 → 12 tick と変える。`N12 Cn3, v096, gtp2` はキーオフを2 tick 遅らせる。第3引数は 0～127（数値だけでも可）で、その音にだけ効く。次の発音時刻は W 命令で決まる。TIE の終了は EOT で指定する。
 
 SkyEmu の ASOJ「01 Opening」で N12 に 0・1・2・省略・127 を指定し、Release 0 の PCM 枠が順に 12・13・14・12・139 更新だけ発音することを確認した。AE7J「000a Chapter Introduction」と BPEE「01 Match Call Registration」では同じ追加バイトが第2のキーになり、各音のゲートは12のまま。テキストの第3引数には ASOJ の解釈を採用する。ASOJ の3トラック対照では、tick 96 で押した延長音とタイが更新235で同時に離鍵し、同じ更新で別トラックの音が始まった。旧版は BPM を実時間に換算して3イベントとも更新234に配置した。命令譜では更新ごとにテンポを累積し、TEMPO 75 なら1更新につき1 tick 進める。ゲート・EOT・発音と再生行表示は共通のクロックを使う。再現は `node reference/check-gate-length.mjs "<Sonic Advance ZIP>" "<Fire Emblem ZIP>" "<Pokémon Emerald ZIP>"`。

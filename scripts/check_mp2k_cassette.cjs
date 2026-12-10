@@ -136,6 +136,14 @@ async function main() {
       await page.keyboard.press('Control+Space');
       await view.locator('.suggest-widget.visible').getByText('riff',{exact:true}).first().waitFor();
       await page.keyboard.press('Escape');
+      await page.keyboard.press('Enter');
+      for (const [typed,expected] of [['N12 ','Cn3'],[', ','v096'],[', ','gtp1']]) {
+        await page.keyboard.type(typed);
+        await page.keyboard.press('Control+Space');
+        await view.locator('.suggest-widget.visible .monaco-list-row.focused').getByText(expected,{exact:true}).waitFor();
+        await page.keyboard.press('Tab');
+      }
+      assert.match(await page.locator('#command-source').inputValue(),/N12 Cn3, v096, gtp1/);
       await page.locator('#song-files button').filter({hasText:'pattern-calls.json'}).click();
       await page.locator('#command-track').selectOption('1');
       await page.click('#score-play');
