@@ -6,9 +6,11 @@ import {validWave} from './pcm-wave.mjs';
 import {validSquareAdsr} from './pcm-square.mjs';
 import {demoFiles} from './pcm-demo.mjs';
 
-export const exampleScripts=['fixed-vs-pitched','held-bend','split-bend','split-release','pocket-relay','tempo-duet','pattern-round','bgm-effect','scheduled-echo','pitch-lfo','lfo-targets','pcm-trio','reverb'];
+import {voiceNumber,voiceAddress,voiceDocument,voiceDescriptor} from './pcm-voice-files.mjs';
 
-export const scriptPath=id=>id==='index' ? '/index.js' : (exampleScripts.includes(id)?'/examples/':'/code/')+id+'.js';
+const additionalExamples=['fixed-vs-pitched','held-bend','split-bend','split-release','pocket-relay','tempo-duet','pattern-round','bgm-effect','scheduled-echo','pitch-lfo','lfo-targets','pcm-trio','reverb'];
+
+export const scriptPath=id=>id.startsWith('/') ? id : id==='index' ? '/index.js' : '/examples/'+id+'.js';
 
 export async function setupProject(files,factoryScripts,snapshot,apply) {
   const el=id=>document.getElementById(id);
@@ -16,14 +18,32 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
   const defaults={scripts:Object.fromEntries(factoryScripts),example:'index',selected:'',rate:'224',voices:'8',keyboard:'60',fretboard:{instrument:'guitar',horizontalFretPosition:0,stringWindowIndex:0,octave:0,piano:false}};
   function validate(session) {
     // These examples were added after the original version 1 cassette format.
-    for (const id of ['index','noise','loop-bass',...exampleScripts]) {
+    for (const id of session?.layout ? [] : ['index','noise','loop-bass',...additionalExamples]) {
       if (session?.scripts && !Object.hasOwn(session.scripts,id)) session.scripts[id]=factoryScripts.get(id);
     }
-    if (!session || !factoryScripts.has(session.example) || typeof session.selected!=='string' ||
+    if (!session || !Object.hasOwn(session.scripts ?? {},session.example) || typeof session.selected!=='string' ||
         !outputModes.has(Number(session.rate)) || String(Number(session.rate))!==session.rate ||
         !validVoiceLimit(Number(session.voices)) || String(Number(session.voices))!==session.voices ||
-        !['48','60'].includes(session.keyboard) || [...factoryScripts.keys()].some(k=>typeof session.scripts?.[k]!=='string'))
+        !['48','60'].includes(session.keyboard) || typeof session.scripts.index!=='string' || Object.values(session.scripts).some(code=>typeof code!=='string'))
       throw Error('Invalid MP2K cassette settings or missing script');
+    if (session.layout) {
+      const {ids,folders}=session.layout;
+      if (!Array.isArray(ids) || !Array.isArray(folders) || ids.length!==Object.keys(session.scripts).length ||
+          new Set(ids).size!==ids.length || ids.some(id=>typeof id!=='string' || !Object.hasOwn(session.scripts,id)))
+        throw Error('Invalid project script list');
+      const roots=new Set(['/','/examples','/files','/presets','/songs']);
+      const paths=new Set([...roots,...folders]);
+      const validPath=path=>typeof path==='string' && path.startsWith('/') &&
+        path.slice(1).split('/').every(part=>part && part.trim()===part && part!=='.' && part!=='..' && !/[\\:\x00-\x1f]/.test(part)) &&
+        paths.has(path.slice(0,path.lastIndexOf('/')) || '/');
+      if (paths.size!==roots.size+folders.length || folders.some(path=>!validPath(path)))
+        throw Error('Invalid project folder list');
+      for (const id of ids) {
+        const path=scriptPath(id);
+        if (!validPath(path) || !path.endsWith('.js') || paths.has(path)) throw Error('Invalid script path');
+        paths.add(path);
+      }
+    }
     const integer=(v,min,max)=>Number.isInteger(v) && v>=min && v<=max;
     if ((session.pcmMaster!==undefined && !integer(session.pcmMaster,0,15)) ||
         (session.reverbDepth!==undefined && !integer(session.reverbDepth,0,127))) throw Error('Invalid PCM sound mode');
@@ -93,14 +113,19 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
     await files.replace(demoFiles(),defaults);apply(defaults);status.textContent='New cassette.';
   });
   actions[1].onclick=()=>action(()=>{
-    const {scripts,...session}=snapshot();
+    const {scripts,programs,...session}=snapshot();
     session.selectedSong=files.selectedSong();
     const entries=Object.entries(scripts).map(([id,data])=>({path:scriptPath(id).slice(1),type:'text',data}));
+    for (const [key,voice] of Object.entries(programs)) {
+      const id=voiceNumber(...key.split('/').map(Number));
+      entries.push({path:'voices/'+id+'.voice.json',type:'text',data:JSON.stringify(voiceDocument(voice,files.reedFileName()),null,2)});
+    }
     for (const [name,data] of files.songs()) entries.push({path:'songs/'+name,type:'text',data});
     for (const [path,item] of files.entries()) {
       const binary=item instanceof ArrayBuffer;
       entries.push({path:(binary?'files/':'presets/')+path,type:binary?'binary':'text',data:binary?item:JSON.stringify(item)});
     }
+    entries.push({path:'presets/'+files.reedFileName(),type:'text',data:JSON.stringify(files.reedJson(session.reed))});
     const zip=createPlaygroundCassetteZip(entries,{metadata:{mp2k:{version:1,...session}}});
     const a=document.createElement('a');
     a.href=URL.createObjectURL(new Blob([zip],{type:'application/zip'}));a.download='tetorica-gba-mp2k.cassette.zip';
@@ -114,29 +139,43 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
     const archive=await loadPlaygroundCassette(await file.arrayBuffer());
     if (archive.metadata.mp2k?.version!==1) throw Error('Expected a Tetorica GBA MP2K cassette');
     const decoder=new TextDecoder('utf-8',{fatal:true});
-    const scripts={}, entries=new Map(),songs=new Map();
+    let reed,reedName;
+    const voiceDocs=new Map();
+    const scripts=Object.create(null), entries=new Map(),songs=new Map();
     for (const [path,bytes] of archive.files) {
       if (path==='metadata.json') continue;
       if (path==='index.js') {scripts.index=decoder.decode(bytes);continue;}
+      if (path.endsWith('.js') && archive.metadata.mp2k.layout?.ids?.some(id=>scriptPath(id)==='/'+path)) {
+        const id=archive.metadata.mp2k.layout.ids.find(id=>scriptPath(id)==='/'+path);
+        scripts[id]=decoder.decode(bytes);continue;
+      }
       const [dir,name,...rest]=path.split('/');
       if (rest.length) throw Error('Unexpected cassette path: '+path);
-      if ((dir==='code' || (dir==='examples' && exampleScripts.includes(name.slice(0,-3)))) && name.endsWith('.js') && factoryScripts.has(name.slice(0,-3)))
+      if ((dir==='code' || dir==='examples') && name.endsWith('.js') && factoryScripts.has(name.slice(0,-3)))
         scripts[name.slice(0,-3)]=decoder.decode(bytes);
+      else if (dir==='voices' && /^(0|[1-9]\d*)\.voice\.json$/.test(name)) {
+        const address=voiceAddress(Number(name.split('.')[0])).join('/');
+        voiceDocs.set(address,JSON.parse(decoder.decode(bytes)));
+      }
       else if (dir==='songs' && validSongName(name)) {
         const text=decoder.decode(bytes);parseScore(text);songs.set(name,text);
       }
       else if (dir==='files' && /\.wav$/i.test(name)) entries.set(name,bytes.slice().buffer);
       else if ((dir==='presets' || dir==='files') && /\.json$/i.test(name)) {
         if (entries.has(name)) throw Error('Duplicate preset: '+name);
-        entries.set(name,JSON.parse(decoder.decode(bytes)));
+        const preset=JSON.parse(decoder.decode(bytes));
+        if (preset?.type==='builtin-reed') {
+          if (reed || preset.version!==1) throw Error('Invalid built-in Reed preset');
+          reed=files.readReedJson(preset);reedName=name;
+        } else entries.set(name,preset);
       }
       else throw Error('Unexpected cassette path: '+path);
     }
-    if (!Object.hasOwn(scripts,'loop-bass') && !entries.has('demo-loop-bass.wav') && !entries.has('demo-loop-bass.wav.json')) {
+    if (!archive.metadata.mp2k.layout && !Object.hasOwn(scripts,'loop-bass') && !entries.has('demo-loop-bass.wav') && !entries.has('demo-loop-bass.wav.json')) {
       const factory=demoFiles();
       for (const path of ['demo-loop-bass.wav','demo-loop-bass.wav.json']) entries.set(path,factory.get(path));
     }
-    if (!Object.hasOwn(scripts,'pocket-relay') && !entries.has('pocket-relay.json')) {
+    if (!archive.metadata.mp2k.layout && !Object.hasOwn(scripts,'pocket-relay') && !entries.has('pocket-relay.json')) {
       const factory=demoFiles();
       for (const path of ['demo-bass.wav','demo-bass.wav.json','pocket-relay.json']) {
         if (!entries.has(path)) entries.set(path,factory.get(path));
@@ -144,6 +183,12 @@ export async function setupProject(files,factoryScripts,snapshot,apply) {
     }
     if (!songs.size && !Object.hasOwn(archive.metadata.mp2k,'selectedSong')) songs.set(firstSong,firstScore);
     const session={...archive.metadata.mp2k,scripts,songs:Object.fromEntries(songs)};
+    if (voiceDocs.size) {
+      session.programs=Object.fromEntries([...voiceDocs].map(([key,doc])=>[key,voiceDescriptor(doc,reedName)]));
+      session.assignments=session.assignments?.map(item=>item?.bank===undefined ? item :
+        {...session.programs[item.bank+'/'+item.program],bank:item.bank,program:item.program});
+    }
+    if (reed) session.reed=reed;
     session.selectedSong??=songs.keys().next().value;
     if (!songs.has(session.selectedSong)) throw Error('Missing selected song: '+session.selectedSong);
     validate(session);

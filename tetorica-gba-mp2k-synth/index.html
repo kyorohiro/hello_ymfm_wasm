@@ -9,38 +9,37 @@
 <fieldset><legend>New</legend><button id="new-cassette">New cassette…</button></fieldset>
 <fieldset><legend>Import</legend><button id="import-reference">GSF / DMG VGM…</button><button id="import-sample">WAV / preset JSON…</button><button id="import-cassette">Import cassette…</button></fieldset>
 <fieldset><legend>Export</legend><button id="export-cassette">Export cassette</button><button id="export-native">Native score + voices…</button></fieldset></div></details><h1>Tetorica <strong>GBA MP2K</strong> Synth</h1><div class="switches"><button id="files-toggle" aria-pressed="true">Files</button><div class="mode-switch" role="group" aria-label="Workspace mode"><button id="synth-mode" aria-pressed="true">Synth</button><button id="code-mode" aria-pressed="false">Code</button></div><label class="master-volume">Master <input id="master-volume" aria-label="Master volume" type="range" min="0" max="480" value="100"><output id="master-value" for="master-volume">100%</output></label></div></header>
+
 <input id="reference-files" type="file" multiple accept=".gsf,.minigsf,.gsflib,.vgm,.vgz" hidden>
 <input id="cassette-file" type="file" accept=".zip" hidden>
 <input id="import" type="file" multiple accept=".wav,.json" hidden>
 <output id="file-status" aria-live="polite"></output>
-<div class="workspace"><aside id="files-pane" aria-label="Files"><section><h2>Files</h2>
+<div class="workspace"><aside id="files-pane" aria-label="Project files"><section><h2>Project files</h2>
 <div class="file-actions"><label><input id="auto-apply" type="checkbox" checked> Auto apply</label>
 <button id="file-save" disabled>Save</button><button id="file-save-all" disabled>Save all</button><button id="file-discard" disabled>Discard</button></div>
-<div id="files"><details class="file-folder" open><summary>presets/</summary><div id="preset-files"></div></details>
-<details class="file-folder" open><summary>files/</summary><div id="sample-files"></div></details></div>
-<details class="file-folder" open><summary>songs/</summary><div id="song-files"></div><button id="new-song" disabled>+ Song</button></details>
-<div id="root-script"></div><details class="file-folder"><summary>code/</summary><div id="script-files"></div></details>
-<details class="file-folder"><summary>examples/</summary><div id="example-files"></div></details>
+<details class="file-folder"><summary data-file-path="/examples">examples/</summary><div id="example-files"></div></details>
+<div id="files"><details class="file-folder" open><summary data-file-path="/presets">presets/</summary><div id="preset-files"></div></details>
+<details class="file-folder" open><summary data-file-path="/files">samples/</summary><div id="sample-files"></div></details></div>
+<details class="file-folder" open><summary data-file-path="/songs">sequencer-songs/</summary><div id="song-files"></div><button id="new-song" disabled>+ Song</button></details>
+<details class="file-folder" open><summary>voices/</summary><div id="voice-files"></div><button id="new-voice">+ Voice</button></details>
+<div id="root-script"></div>
 </section></aside><div id="body-pane"><nav id="top-tabs" aria-label="Workspace"></nav>
 <nav id="chip-tabs" aria-label="SoundChip" hidden></nav>
 <div id="reference-panel" hidden><label>Reference track <select id="reference-track"></select></label>
 <button id="reference-play">Play</button> <button id="reference-stop" disabled>Stop</button> <output id="reference-status"></output></div>
 <details id="output-panel" open><summary>Output</summary><div role="group" aria-label="Output view"><button id="waveform" aria-pressed="true">Waveform</button><button id="spectrum" aria-pressed="false">Spectrum</button></div>
-<canvas id="output-plot" aria-label="Output waveform"></canvas></details><section id="track-panel"><div id="tracks" aria-label="Track"></div>
-<div class="track-summary"><strong id="track-name">CH1</strong><span id="sample-name">Reed</span><span id="track-controls"></span></div></section>
+<canvas id="output-plot" aria-label="Output waveform"></canvas></details><nav id="mp2k-tabs" aria-label="MP2K editor"></nav><section id="track-panel"><div id="tracks" aria-label="Track"></div>
+<div class="track-summary"><strong>Track <span id="track-name">CH1</span></strong><span><span id="track-voice-source">Direct preset</span> · <span id="sample-name">Reed</span></span></div></section>
+
+<nav id="mp2k-detail-tabs" aria-label="MP2K parameters"></nav>
 <label id="synth-preset-field">Preset <select id="synth-preset"></select> <small id="preset-target"></small></label>
-<nav id="mp2k-tabs" aria-label="MP2K editor"></nav>
-<section id="pcm-panel"><h2>PCM voices</h2><div id="reference-slots" hidden><strong>GSF · MP2K PCM voices</strong><table><thead><tr><th>Voice</th><th>Key</th><th>Envelope level</th><th>ADSR</th><th>Volume L / R</th><th>Read rate</th><th>Track vol / pan / bend</th></tr></thead><tbody></tbody></table></div><div id="voices"></div><output id="allocation-result" aria-live="polite"></output>
-<fieldset id="pcm-slot-detail" hidden><legend id="slot-name"></legend><span id="slot-source">Idle</span>
-<dl><dt>Read rate</dt><dd id="slot-rate">—</dd><dt>Sample position</dt><dd id="slot-position">—</dd><dt>Phase (raw)</dt><dd id="slot-phase">—</dd>
-<dt>Envelope</dt><dd id="slot-level">—</dd><dt>A / D / S / R</dt><dd id="slot-adsr">—</dd><dt>Echo level / frames left</dt><dd id="slot-tail">—</dd>
-<dt>Gain L / R</dt><dd id="slot-gain">—</dd></dl></fieldset>
-<details id="pcm-conflicts"><summary>Allocation history · last 12 conflicts</summary><ol id="pcm-conflict-log" reversed></ol></details>
+
+<section id="pcm-panel"><details id="pcm-voice-list" open><summary>PCM voices</summary><div id="voices"></div><output id="voice-readout" aria-label="PCM voice state"></output></details><output id="allocation-result" aria-live="polite"></output>
 <p class="square-hint">Keyboard auditions PCM here. The track uses its assigned PSG voice in Code.</p>
 <div id="sample-editor" hidden>
 <strong id="kit-wave-target" hidden></strong><div class="wave-view"><canvas id="wave" width="900" height="100" aria-label="Sample waveform and draggable loop boundaries"></canvas><span id="playhead" aria-hidden="true" hidden></span></div>
 <div id="wave-voice">Idle</div>
-<small>Hold a keyboard note and drag a loop boundary to hear the range change. Root key and playback rate apply on the next note.</small>
+
 <div id="direct-pcm-controls"><label>Drum pan <input id="drum-pan" type="range" min="0" max="127" value="64"></label> <output id="drum-pan-value" for="drum-pan">64</output>
 <button id="compare-wav" type="button">Assign CH1 fixed / CH2 pitched</button>
 <label>Playback rate <select id="playback-rate"><option value="pitched">Pitched</option><option value="fixed">Fixed</option></select></label>
@@ -51,22 +50,27 @@
 </div><div class="preset-actions"><button id="export" hidden>Export preset JSON</button>
 <button id="copy-preset-js" hidden>Copy preset JS</button></div>
 <textarea id="preset-js" readonly hidden aria-label="Preset JavaScript to copy" rows="5"></textarea></section>
-<section id="adsr-panel" hidden><h2>Amplitude envelope</h2><p id="wave-envelope-note">Klonoa Wave levels · 2–5 quarter volume · 6–8 half volume · 0–1 and 9–15 silent.</p><div id="square-envelope"><strong id="env-name">Square 1</strong><div id="square-adsr"></div><output id="square-env-state">Idle</output></div><p id="mapped-envelope" hidden>Select a mapped WAV in Files to edit its envelope.</p>
-<fieldset><legend>PCM pseudo echo · next note on this track</legend>
-<label>Level <input id="echo-level" type="range" min="0" max="255" value="0"> <output for="echo-level">0</output></label>
-<label>Frames <input id="echo-frames" type="range" min="0" max="255" value="0"> <output for="echo-frames">0</output></label></fieldset>
-<strong id="split-env-target" hidden></strong><div class="envelope-row"><div id="adsr" aria-label="Amplitude envelope" role="group"></div>
+<section id="adsr-panel" hidden><h2>Instrument ADSR</h2><div id="gsf-adsr" class="gsf-view"><table><thead><tr><th>Voice</th><th>Key</th><th>Level</th><th>A / D / S / R</th></tr></thead><tbody></tbody></table><output></output></div><p id="wave-envelope-note">Klonoa Wave levels · 2–5 quarter volume · 6–8 half volume · 0–1 and 9–15 silent.</p><div id="square-envelope"><strong id="env-name">Square 1</strong><div id="square-adsr"></div><output id="square-env-state">Idle</output></div><p id="mapped-envelope" hidden>Select a mapped WAV in Files to edit its envelope.</p>
+
+<strong id="split-env-target" hidden></strong><div class="envelope-row"><strong id="pcm-env-target"></strong><div id="adsr" aria-label="Amplitude envelope" role="group"></div>
 <div class="envelope-readout"><span id="envelope-stage">idle</span>
 <meter id="envelope-meter" aria-label="Envelope level" min="0" max="255" value="0"></meter>
 <span id="envelope-value">0</span><span id="voice-rate"></span></div></div>
 </section>
-<section id="lfo-panel" hidden><h2>LFO</h2>
+<section id="controls-panel" hidden><h2 id="controls-heading">Track 1</h2><div id="gsf-controls" class="gsf-view"><table><thead><tr><th>PCM voice</th><th>Track address</th><th>Vol / Pan / Bend</th></tr></thead><tbody></tbody></table><output></output></div><div>
+<label>Voice number <input id="group-program" type="number" min="0" max="16383" value="0"></label>
+<select id="group-programs" aria-label="Voice definitions"></select><button id="use-program">Assign to track</button> <button id="store-program">Store current voice</button>
+<output id="assigned-program"></output> <output id="group-status" role="status"></output></div>
+<div id="track-controls"></div><div id="assignments"></div><fieldset><legend>PCM pseudo echo · next note on this track</legend>
+<label>Level <input id="echo-level" type="range" min="0" max="255" value="0"> <output for="echo-level">0</output></label>
+<label>Frames <input id="echo-frames" type="range" min="0" max="255" value="0"> <output for="echo-frames">0</output></label></fieldset></section>
+<section id="lfo-panel" hidden><h2 id="lfo-heading">Track 1 · LFO</h2><div id="gsf-lfo" class="gsf-view"><table><thead><tr><th>Voice</th><th>Target</th><th>Speed</th><th>Depth</th><th>Delay</th><th>Phase</th><th>Offset</th></tr></thead><tbody></tbody></table><output></output></div>
 <label>Target <select id="lfo-target"><option value="pitch">Pitch</option><option value="pan">PCM Pan (AE7J)</option><option value="volume">PCM Volume (ASOJ)</option></select></label>
 <label>Start delay (updates) <input id="lfo-delay" type="range" min="0" max="127" value="0"> <output for="lfo-delay">0</output></label>
 <label>Speed <input id="lfo-speed" type="range" min="0" max="127" value="0"> <output for="lfo-speed">0</output></label>
 <label>Depth <input id="lfo-depth" type="range" min="0" max="127" value="0"> <output for="lfo-depth">0</output></label>
 <div class="lfo-readout"><span>Phase <b id="lfo-phase">0</b> / 255</span><span>LFO offset <b id="lfo-offset">0</b> <span id="lfo-unit">semitones</span></span><span title="Key shift + tune + bend + LFO. Fixed-rate PCM ignores pitch.">Track pitch shift <b id="lfo-effective">0</b> semitones</span></div></section>
-<section id="psg-panel" hidden><h2 id="psg-name">PSG</h2><nav id="psg-tabs" role="tablist" aria-label="PSG sound">
+<section id="psg-panel" hidden><h2 id="psg-name">PSG</h2><div id="gsf-psg" class="gsf-view"></div><nav id="psg-tabs" role="tablist" aria-label="PSG sound">
 <button id="assign-square" role="tab" aria-controls="psg-editor">Square 1</button><button id="assign-square2" role="tab" aria-controls="psg-editor">Square 2</button><button id="assign-wave" role="tab" aria-controls="psg-editor">Wave</button><button id="assign-noise" role="tab" aria-controls="psg-editor">Noise</button></nav>
 <div id="psg-editor" role="tabpanel"><div id="wave-options" hidden>Next note <button id="wave-stairs">Stairs</button> <button id="wave-triangle">Triangle</button> <small id="wave-help">Drag to draw · ←/→ point · ↑/↓ level</small> <output id="wave-point"></output> <small id="wave-playing" hidden>Dashed: sounding wave</small><div><label>PCM below C4 <select id="split-lower"></select></label> <button id="create-wave-split">Create PCM / Wave split</button></div></div>
 <div id="noise-options" hidden>Next note <button id="noise-15">15-bit</button> <button id="noise-7">7-bit</button></div>
@@ -76,11 +80,10 @@
 <button id="sweep-direction" type="button">Up</button>
 <label>Shift <input id="sweep-shift" type="range" min="0" max="7"><output></output></label></fieldset>
 <canvas id="square-wave" width="640" height="80" aria-label="PSG waveform"></canvas></div></section>
-<section id="group-panel" hidden><h2>Voice Group</h2><div><label>Bank <input id="group-bank" type="number" min="0" max="127" value="0"></label>
-<label>Program <input id="group-program" list="group-programs" type="number" min="0" max="127" value="0"></label>
-<datalist id="group-programs"></datalist><button id="use-program">Use</button> <button id="store-program">Store current voice</button>
-<output id="assigned-program"></output> <output id="group-status" role="status"></output></div>
-<div><label>Input key <input id="group-key" type="number" min="0" max="127" value="60"></label>
+<section id="group-panel" hidden><nav id="voice-definitions" aria-label="Voice numbers"></nav>
+<fieldset><legend id="voice-file-title"></legend><label>Preset <select id="voice-preset"></select></label><output id="voice-source"></output></fieldset>
+<form id="add-voice-form" hidden><label>Voice number <input id="add-voice-number" type="number" min="0" max="16383" required></label> <button>Add voice</button> <button type="button" id="cancel-add-voice">Cancel</button></form></section>
+<section id="mapping-panel" hidden><h2>Key mapping</h2><div id="gsf-group" class="gsf-view"><table><thead><tr><th>Voice</th><th>Key</th><th>Wave address</th><th>Track address</th><th>Vol / Pan / Bend</th></tr></thead><tbody></tbody></table><output></output></div><div><label>Input key <input id="group-key" type="number" min="0" max="127" value="60"></label>
 <output id="group-tone"></output></div><button id="group-psg">PSG…</button> <button id="group-pcm">Use PCM</button><button id="kit-new" disabled>New drum kit…</button> <button id="split-new" disabled>New key split…</button>
 <dialog id="kit-new-dialog" aria-labelledby="kit-new-title"><form id="kit-new-form">
 <h3 id="kit-new-title">New drum kit</h3>
@@ -120,7 +123,7 @@
 <label>Shift <input id="split-sweep-shift" type="number" min="0" max="7"></label></span></div>
 <div id="split-wave-field" hidden><small>Drag to draw · ←/→ point · ↑/↓ level</small> <output id="split-wave-point"></output>
 <canvas id="split-wave" width="640" height="80" tabindex="0" aria-label="Edit mapped Wave"></canvas></div>
-<div id="assignments"></div></section>
+</section>
 <section id="setting-panel" hidden><label><input id="protect-presets" type="checkbox" checked> Save PCM, kit and split edits to CH1–CH16 presets only</label><fieldset><legend>MP2K sound mode · all PCM voices</legend>
 <label>PCM master <input id="pcm-master" type="range" min="0" max="15" value="15"> <output for="pcm-master">15</output></label>
 <label>Reverb depth <input id="reverb-depth" type="range" min="0" max="127" value="64"> <output for="reverb-depth">64</output></label></fieldset><label>PCM output rate <select id="output-rate"></select></label> <label>PCM voices <select id="voice-limit"></select></label></section>
@@ -139,53 +142,12 @@
 </div><div class="fret-tools"><div id="instruments"></div><button id="piano">Piano</button></div>
 <div id="fret-options" class="fret-tools"><button id="oct-down" aria-label="Lower octave">−</button><output id="octave"></output><button id="oct-up" aria-label="Raise octave">+</button><output id="fret-position"></output><div id="positions"></div><div id="strings" aria-label="Strings"></div></div>
 <div class="performance-input"><label>Pitch<input id="key-pitch" type="range" min="-64" max="63" value="0"></label><label>Mod<input id="key-mod" type="range" min="0" max="127" value="0"></label><div class="performance-notes"><div id="fret-keys"></div><div id="piano-keys" hidden><label>Keyboard range <select id="key-base"><option value="48">C3–C4</option><option selected value="60">C4–C5</option></select></label><div id="keys"></div></div></div></div></section>
-<section id="sequencer-panel" hidden><label>Song <select id="score-select"></select></label> <button id="new-command-song">New command song…</button>
-<section id="command-panel" hidden><label>Track <select id="command-track"></select></label>
-<button id="command-apply">Apply track</button> <span id="command-position"></span> <output id="command-status" aria-live="polite"></output>
-<div id="command-monaco" hidden style="height:16rem"></div><textarea id="command-source" aria-label="MP2K track instructions" spellcheck="false" rows="10" style="width:100%"></textarea></section>
-<details id="score-voices" hidden><summary>Song voices</summary><div id="score-programs"></div><small>Voice Group assignments are shared by songs in this cassette.</small></details>
-<div class="transport"><button id="score-play">Play</button><button id="score-pause" disabled>Pause</button><button id="score-stop" disabled>Stop</button><label>Song BPM <input id="arr-bpm" type="number" min="1" max="1000" step="any"></label><output id="score-position">Idle</output></div>
-<label>Effect song <select id="score-effect"><option value="">None</option></select></label> <button id="score-trigger" disabled>Trigger</button>
-<table><thead><tr><th>Track</th><th>Bank / Program</th><th>Volume</th><th>Pan</th><th>Sounding notes</th></tr></thead><tbody id="score-tracks"></tbody></table>
-<fieldset id="arr-fields"><legend>Arrangement</legend>
-<label>Pattern name <input id="arr-name" placeholder="Pattern name"></label> <button id="arr-new">New pattern</button>
-<div id="arr-order-controls">
-<label>Pattern <select id="arr-pattern"></select></label> <button id="arr-add">Add to order</button>
-<label>Order <select id="arr-order"></select></label>
-<button id="arr-up">Move up</button> <button id="arr-down">Move down</button> <button id="arr-remove">Remove step</button>
-<label>Repeat <input id="arr-repeat" type="number" min="1" step="1" value="1"></label> <button id="arr-count">Set repeat</button>
-<div><label>Loop from <select id="arr-from"></select></label> <label>through <select id="arr-to"></select></label>
-<button id="arr-loop">Set loop</button> <button id="arr-clear">Clear loop</button></div>
-</div>
-<details><summary>Timing</summary><fieldset id="arr-timing"><legend id="arr-timing-name">Song timing</legend>
-<label>End tick <input id="arr-end" type="number" min="0" step="1" placeholder="Auto"></label>
-<button id="arr-set-end" type="button">Set length</button>
-<div><label>Tempo change <select id="arr-tempo"></select></label>
-<label>Tick <input id="arr-tempo-tick" type="number" min="0" step="1"></label>
-<label>BPM <input id="arr-tempo-bpm" type="number" min="1" max="1000" step="any"></label>
-<button id="arr-set-tempo" type="button">Add</button> <button id="arr-del-tempo" type="button">Delete</button></div>
-</fieldset></details></fieldset>
-<form id="score-events"><fieldset id="event-fields"><legend>Track events</legend>
-<label id="event-pattern-label">Pattern <select id="event-pattern"></select></label>
-<label>Track <select id="event-track"></select></label> <button id="event-add-track" type="button">+ Track</button>
-<label>Initial voice <select id="event-initial-voice"></select></label>
-<label>Type <select id="event-kind"><option value="notes">Notes</option><option value="changes">Controls</option><option value="voices">Voice change</option></select></label>
-<label>Event <select id="event-index"></select></label>
-<output id="event-voice" aria-label="Voice at note onset" hidden></output>
-<div id="event-data">
-<label>Start (ticks) <input id="event-tick" type="number" required min="0"></label>
-<span id="event-note-fields"><label>Length (ticks) <input id="event-duration" type="number" required min="1"></label>
-<label><input type="checkbox" id="event-tie"> Tie</label>
-<label>Pitch <input id="event-pitch" required></label>
-<label>Velocity <input id="event-velocity" type="number" min="0" max="127" placeholder="Inherit"></label>
-<label>Priority <input id="event-priority" type="number" min="0" max="255" placeholder="Inherit"></label></span>
-<label id="event-change-label" hidden>Voice <select id="event-change-voice"></select></label>
-<span id="event-control-fields"><label>Control <select id="event-control"></select></label>
-<label><span id="event-value-name">Value</span> <input id="event-value" type="number" required></label>
-<label id="event-second-label"><span id="event-second-name"></span> <input id="event-second" type="number" required></label></span>
-<button id="event-apply" type="submit">Add</button> <button id="event-duplicate" type="button" hidden>Copy after note</button> <button id="event-delete" type="button">Delete</button>
-</div></fieldset></form>
-<details><summary>Edit song JSON</summary><textarea id="score-json" rows="12" aria-label="Song JSON" spellcheck="false"></textarea><button id="score-apply">Apply JSON</button></details><output id="score-message" aria-live="polite"></output>
+<section id="sequencer-panel" hidden><label>Sequence file <select id="score-select"></select></label> <button id="new-command-song">New song…</button>
+<section id="command-panel" hidden><div class="transport"><label>Follow <select id="command-track"></select></label>
+<button id="score-play">Play</button><button id="score-pause" disabled>Pause</button><button id="score-stop" disabled>Stop</button><output id="score-position" hidden></output>
+<span id="command-position"></span> <output id="command-status" aria-live="polite"></output></div>
+<div id="command-monaco" hidden style="height:16rem"></div><textarea id="command-source" aria-label="MP2K sequence instructions" spellcheck="false" rows="10" style="width:100%"></textarea></section>
+<output id="score-message" aria-live="polite"></output>
 </section>
 <section id="code-panel" hidden><div class="transport"><button id="run">Run</button><button id="stop" disabled>Stop</button><label>Example <select id="example"><option value="index">index.js</option><option value="bass">Stereo bass</option><option value="noise">Noise · long / short pattern</option><option value="fixed-vs-pitched">Same WAV · CH1 fixed / CH2 pitched</option><option value="held-bend">Held bend · fixed left / pitched right</option><option value="loop-bass">Loop bass · Pitched / Fixed</option><option value="playback">Kick · Pitched / Fixed</option><option value="reverb">Kick · reverb comparison</option><option value="tail">Bass · pseudo echo</option><option value="split">Bass / bell split</option><option value="split-bend">Split bend · PCM / Wave</option><option value="split-release">Release · PCM / Wave</option><option value="bgm-effect">Bass and signal · BGM / SFX</option><option value="pattern-round">Pattern round</option><option value="scheduled-echo">Scheduled echo · ticks to updates</option><option value="pitch-lfo">Pitch LFO · one held note</option><option value="pcm-trio">PCM trio · dry / vibrato / reverb</option><option value="lfo-targets">Reed · Plain / Pitch / Volume / Pan</option><option value="tempo-duet">Tempo duet</option><option value="pocket-relay">Pocket Relay · PCM / Square / Noise</option><option value="kit">Two-key drum kit</option><option value="boundary">Voice allocation · Release / Idle</option><option value="voices">Voice priority · 4 vs 8</option></select></label><output id="status" aria-live="polite">Idle</output></div>
 <div id="song-transport" class="transport" hidden>
@@ -607,10 +569,10 @@ liveLoop("kick-reverb", async () => {
   }
 });</template>
 </section>
-</div></div><dialog id="song-dialog" aria-labelledby="song-dialog-title"><form id="song-form">
+</div></div><dialog id="native-export-dialog"><form method="dialog"><label>Effect to include <select id="native-effect"></select></label><button value="export">Export</button><button value="cancel">Cancel</button></form></dialog><dialog id="song-dialog" aria-labelledby="song-dialog-title"><form id="song-form">
 <h2 id="song-dialog-title">Add song</h2>
-<label>Start from <select id="song-template"><option value="">Blank song</option></select></label>
-<ul id="song-programs" aria-label="Current voice assignments" hidden></ul>
+<label>Start from <select id="song-template"><option value=":track">Blank MP2K instruction track</option></select></label>
+
 <label>File name <input id="song-filename" required></label>
 <button type="button" id="song-cancel">Cancel</button> <button>Add song</button>
 </form></dialog>

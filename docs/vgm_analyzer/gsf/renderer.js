@@ -9,7 +9,7 @@ export async function openGsfRenderer(path, files, module) {
   }));
   const {rom,tags} = entries ? await assembleTwoSf(path, entries, {gsf:true}) : files;
   if (!module) {
-    const response = await fetch(new URL('./skyemu-gsf.wasm?v=source-mix-1', import.meta.url));
+    const response = await fetch(new URL('./skyemu-gsf.wasm?v=mp2k-voices-2', import.meta.url));
     if (!response.ok) throw new Error('Could not load the GBA audio renderer.');
     module = await WebAssembly.compile(await response.arrayBuffer());
   }
@@ -56,11 +56,11 @@ export async function openGsfRenderer(path, files, module) {
       const waves = captureWaves ? new Int8Array(core.memory.buffer,waveBuffer,frames*2).slice() : null;
       let registers = null, mp2k = null;
       if (captureRegisters) {
-        stateBuffer ||= core.malloc(25+12*68);
+        stateBuffer ||= core.malloc(25+12*75);
         if (!stateBuffer) throw new Error('Could not allocate GBA register snapshot.');
         core.gsf_sound_state(stateBuffer);
-        const count=core.gsf_mp2k_slots(stateBuffer+25);
-        if (count) mp2k=new Uint8Array(core.memory.buffer,stateBuffer+25,count*68).slice();
+        const count=core.gsf_mp2k_voice_state(stateBuffer+25);
+        if (count) mp2k=new Uint8Array(core.memory.buffer,stateBuffer+25,count*75).slice();
         registers = new Uint8Array(core.memory.buffer,stateBuffer,25).slice();
       }
       return {left,right,levels,waves,registers,mp2k,ended:frame === totalFrames};

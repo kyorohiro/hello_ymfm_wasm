@@ -18,6 +18,8 @@ function openLibrary() {
   });
 }
 
+export const compareFileNames=(a,b)=>a.localeCompare(b,undefined,{numeric:true});
+
 export function presetKey(path) {
   return path?.replace(/^\/?(?:presets\/)?/,'');
 }
@@ -81,7 +83,12 @@ export function setupSamples(send,trackIndex) {
   const status=el('file-status');
   const canvas=el('wave'), ctx=canvas.getContext('2d');
   let name='', source=null, db, peaks, savedSession;
-  const presetName=wav=>wav+'.json';
+  function reedFileName() {
+    let path='reed.json';
+    for (let n=2;library.has(path);n++) path='reed-'+n+'.json';
+    return path;
+  }
+  const presetName=wav=>wav ? wav+'.json' : reedFileName();
   const factoryReed={wav:'',rootKey:60,loop:true,loopStart:0,adsr:defaultAdsr};
   let reedSettings=factoryReed;
   const protect=el('protect-presets');
@@ -111,7 +118,9 @@ export function setupSamples(send,trackIndex) {
   }
   function showEditTarget() {
     const path=protect.checked || channelPath ? targetPath() : name && (isMapping(library.get(name)) ? name : presetName(name));
-    el('preset-target').textContent='Edit target · '+(path ? '/presets/'+path : 'Reed');
+    el('preset-target').textContent='Edit target · /presets/'+(path || reedFileName());
+    el('pcm-env-target').textContent=(protect.checked || channelPath ? 'Cassette preset' : 'Shared preset')+' · /presets/'+(path || reedFileName());
+    el('pcm-env-target').hidden=!!selectedMapping;
   }
   function writeEdits(entries,commit) {
     if (!protect.checked && !channelPath) {
@@ -137,6 +146,12 @@ export function setupSamples(send,trackIndex) {
   }
   let editorPath='';
   const settings=()=>editorPath ? working(editorPath) : overlay()?.[':reed'] ?? reedSettings;
+  const reedJson=settings=>({...settings,version:1,type:'builtin-reed'});
+  function readReedJson(data) {
+    if (data.version!==1 || data.wav!=='' || !valid(data,reedSource.samples.length-1)) throw Error('Invalid Reed preset');
+    const {version,type,...settings}=data;
+    return settings;
+  }
   const reedPreset=()=>({...reedSettings,...reedSource});
   let selectedMapping=null;
   const current=()=>selectedMapping ?? (source && {...settings(),...source});
@@ -244,7 +259,7 @@ export function setupSamples(send,trackIndex) {
       library.set(path,data);
       savedFiles.set(path,data);pending.delete(path);
     }
-    persist(entries,Array.from(entries,([path])=>':draft:'+path));
+    persist(entries,Array.from(entries,([path])=>[':draft:'+path,':removed:'+path]).flat());
     updateActions();
   }
   function draw() {
@@ -723,8 +738,8 @@ export function setupSamples(send,trackIndex) {
     if (name!==path) {kitKey=undefined;rangeIndex=0;}
     name=path;
     el('sample-name').textContent=name || 'Reed';
-    el('export').hidden=!selectedPath();
-    el('copy-preset-js').hidden=!selectedPath() || (selectedMapping && !Object.keys(selectedMapping.keys).length);
+    el('export').hidden=false;
+    el('copy-preset-js').hidden=!!selectedMapping && !Object.keys(selectedMapping.keys).length;
     el('preset-js').hidden=true;
     el('preset-js').value='';
     showMapping(item);
@@ -735,7 +750,7 @@ export function setupSamples(send,trackIndex) {
     const path=selectedPath();
     showEditTarget();
     const files=el('files');
-    const previous=new Map([...files.querySelectorAll('button')].map(button=>[button.dataset.path,button]));
+    const previous=new Map([...files.querySelectorAll('#preset-files > button,#sample-files > button')].map(button=>[button.dataset.path,button]));
     const picker=el('synth-preset');
     const items=[...library.keys()].filter(n=>/\.wav$/i.test(n) || (isMapping(library.get(n)) || library.get(n)?.type==='channel-preset')).sort();
     const lower=el('split-lower'),previousWav=lower.value;
@@ -746,15 +761,16 @@ export function setupSamples(send,trackIndex) {
     newSplit.disabled=newKit.disabled || !lower.value;
     const options=[];
     const counts={presets:0,samples:0};
-    for (const wav of ['',...items]) {
+    for (const wav of ['',...items].sort((a,b)=>compareFileNames(a || reedFileName(),b || reedFileName()))) {
       const mapping=isMapping(library.get(wav)) || library.get(wav)?.type==='channel-preset';
       const preset=wav && !mapping ? presetName(wav) : wav;
-      options.push(new Option(preset || 'Reed',wav));
+      options.push(new Option(preset || reedFileName(),wav));
       for (const path of wav && !mapping ? [wav,preset] : [preset]) {
         const parent=el(path===preset ? 'preset-files' : 'sample-files');
         const button=previous.get(path) ?? document.createElement('button');
         previous.delete(path);
-        button.dataset.path=path;button.textContent=path || 'Reed';
+        button.dataset.path=path;button.textContent=path || reedFileName();
+        button.dataset.filePath=(path===preset?'/presets/':'/files/')+button.textContent;
         button.setAttribute('aria-pressed',String(selectedPath()===wav));
         button.onclick=()=>select(wav);
         const index=path===preset ? counts.presets++ : counts.samples++;
@@ -851,7 +867,7 @@ export function setupSamples(send,trackIndex) {
   };
   el('export').onclick=()=>{
     const a=document.createElement('a');
-    a.href=URL.createObjectURL(new Blob([JSON.stringify(channelPath ? library.get(channelPath) : selectedMapping ? library.get(name) : settings(),null,2)+'\n'],{type:'application/json'}));
+    a.href=URL.createObjectURL(new Blob([JSON.stringify(channelPath ? library.get(channelPath) : selectedMapping ? library.get(name) : name ? settings() : reedJson(settings()),null,2)+'\n'],{type:'application/json'}));
     a.download=channelPath || (selectedMapping ? name : presetName(name));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
   };
   const input=el('import');
@@ -864,6 +880,7 @@ export function setupSamples(send,trackIndex) {
         const c=req.result;
         if (!c) return resolve();
         if (c.key===':session') savedSession=c.value;
+        else if (c.key.startsWith(':removed:')) {library.delete(c.key.slice(9));savedFiles.delete(c.key.slice(9));}
         else if (c.key.startsWith(':draft:')) pending.set(c.key.slice(7),c.value);
         else {
           savedFiles.set(c.key,c.value);
@@ -901,8 +918,10 @@ export function setupSamples(send,trackIndex) {
         selected ||= file.name;
       }
       const mappings=[];
+      let importedReed;
       for (const file of files.filter(f=>/\.json$/i.test(f.name))) {
         const data=JSON.parse(await file.text());
+        if (data.type==='builtin-reed') {importedReed=readReedJson(data);continue;}
         if (isMapping(data) || data.type==='channel-preset') {
           if (/\.wav\.json$/i.test(file.name)) throw Error('Mapping name conflicts with a WAV preset');
           mappings.push([file.name,data]);continue;
@@ -915,7 +934,8 @@ export function setupSamples(send,trackIndex) {
       }
       for (const [path,kit] of mappings) {pending.set(path,kit);selected=path;}
       for (const [path,kit] of mappings) resolveFile(kit,key=>pending.get(key) ?? library.get(key),path);
-      if (!selected) throw Error('Choose a WAV or its preset JSON');
+      if (!selected && !importedReed) throw Error('Choose a WAV or its preset JSON');
+      if (importedReed) {reedSettings=importedReed;stage(':reed',reedSettings);}
       save(pending);select(selected);status.textContent='';
     } catch(e) {status.textContent=e.message;}
     finally {input.disabled=newKit.disabled=false;newSplit.disabled=!wavPresetChoices().length;}
@@ -923,6 +943,7 @@ export function setupSamples(send,trackIndex) {
   const decodedFiles=new WeakMap();
   function resolvePreset(path) {
     if (typeof path!=='string') throw Error('Expected a preset JSON path');
+    if (presetKey(path)===reedFileName()) return reedPreset();
     const preset=library.get(presetKey(path));
     return resolveFile(preset,key=>library.get(key),path);
   }
@@ -1027,11 +1048,13 @@ export function setupSamples(send,trackIndex) {
       const tx=db.transaction('files','readwrite'), store=tx.objectStore('files');
       tx.oncomplete=resolve; tx.onabort=()=>reject(tx.error);
       store.clear();
+      for (const key of demoFiles().keys()) if (!entries.has(key)) store.put(true,':removed:'+key);
       for (const [path,data] of entries) store.put(data,path);
       for (const [name,text] of Object.entries(session.songs ?? factorySongs)) store.put(text,':song:'+name);
       store.put(session.selectedSong ?? (session.songs ? firstSong : starterCommandSong),':selectedSong');
       store.put(session,':session');store.put(reed,':reed');
     });
+    savedSession=session;
     savedFiles.clear();pending.clear();
     for (const [name,text] of Object.entries(session.songs ?? factorySongs)) savedFiles.set(':song:'+name,text);
     savedFiles.set(':selectedSong',session.selectedSong ?? (session.songs ? firstSong : starterCommandSong));
@@ -1063,9 +1086,67 @@ export function setupSamples(send,trackIndex) {
     el('envelope-meter').value=value;
     el('envelope-value').textContent=value;
   }
-  return {current,inspectWav,usesPreset,createWaveSplit,reedPreset,reedSettings:()=>savedFiles.get(':reed'),
+  return {reedFileName,reedJson,readReedJson,current,inspectWav,usesPreset,createWaveSplit,reedPreset,reedSettings:()=>savedFiles.get(':reed'),
+    fileContents(path) {
+      const key=presetKey(path);
+      if (path==='/presets/'+reedFileName()) return reedJson(reedSettings);
+      return library.get(path.startsWith('/files/') ? path.slice(7) : key);
+    },
+    storedVoices:()=>savedFiles.get(':voices'),
+    layout:()=>savedFiles.get(':layout'),
+    updateWorkspace(entries=[],removed=[]) {
+      for (const key of removed) {pending.delete(key);savedFiles.delete(key);}
+      for (const [key,data] of entries) {pending.delete(key);savedFiles.set(key,data);}
+      persist(entries,[...removed,...[...removed,...entries.map(([key])=>key)].map(key=>':draft:'+key)]);
+      updateActions();
+    },
+    editAsset(action,path,dest,inUse) {
+      const leaf=path.split('/').pop();
+      const preset=path.startsWith('/presets/');
+      const reed=preset && leaf===reedFileName();
+      const key=preset && library.get(leaf)?.wav ? library.get(leaf).wav : leaf;
+      const sample=library.get(key) instanceof ArrayBuffer;
+      const source=reed?'':key;
+      const adding=action==='new' || action==='duplicate';
+      const entries=[],removed=[];
+      if (action!=='delete' && (library.has(dest) || dest===reedFileName())) throw Error('Name already exists');
+      if (action==='new' || (action==='duplicate' && (reed || (sample && preset)))) {
+        const origin=action==='new'?selectedPath():source;
+        const selected=library.get(origin);
+        const data=selected?.type==='channel-preset'?structuredClone(selected):{
+          version:1,type:'channel-preset',source:origin,
+          edits:!origin?{':reed':structuredClone(reedSettings)}:
+            {[isMapping(selected)?origin:presetName(origin)]:structuredClone(isMapping(selected)?selected:library.get(presetName(origin)))}
+        };
+        entries.push([dest,data]);
+      } else {
+        if (!adding && (reed || (sample && preset))) throw Error('Manage the matching WAV in samples/');
+        if (!adding && inUse(key)) throw Error('This instrument is assigned to a channel or Voice Group');
+        if (action!=='delete') {
+          entries.push([dest,structuredClone(library.get(key))]);
+          if (sample) {
+            if (library.has(presetName(dest))) throw Error('Matching preset already exists');
+            entries.push([presetName(dest),{...library.get(presetName(key)),wav:dest}]);
+          }
+        }
+        if (!adding) removed.push(key,...(sample?[presetName(key)]:[]));
+      }
+      const next=new Map(library);
+      for (const key of removed) next.delete(key);
+      for (const [key,value] of entries) next.set(key,value);
+      validateLibrary(next,'');
+      if (!adding && savedSession?.selected===key) {
+        savedSession={...savedSession,selected:dest ?? ''};
+      }
+      for (const key of removed) {library.delete(key);savedFiles.delete(key);pending.delete(key);}
+      for (const [key,value] of entries) {library.set(key,value);savedFiles.set(key,value);}
+      persist([...entries,...removed.map(key=>[':removed:'+key,true]),...(savedSession?[[':session',savedSession]]:[])],
+        [...removed,...removed.map(key=>':draft:'+key),...entries.map(([key])=>':removed:'+key)]);
+      if (action==='new') select(dest);
+      else select(removed.includes(selectedPath())?(dest ?? ''):selectedPath(),true);
+    },
     selectFile,stage,
-    songs:()=>[...savedFiles].filter(([k])=>k.startsWith(':song:')).map(([k,v])=>[k.slice(6),v]),
+    songs:()=>[...savedFiles].filter(([k])=>k.startsWith(':song:')).map(([k,v])=>[k.slice(6),v]).sort(([a],[b])=>compareFileNames(a,b)),
     songText:name=>pending.get(':song:'+name) ?? savedFiles.get(':song:'+name),
     createSong(name,text) {savedFiles.set(':song:'+name,text);persist([[':song:'+name,text]]);},
     selectedSong:()=>savedFiles.get(':selectedSong') ?? firstSong,

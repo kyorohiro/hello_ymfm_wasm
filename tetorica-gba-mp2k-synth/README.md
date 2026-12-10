@@ -252,7 +252,7 @@ PCM voices は1〜12。Code の `setVoiceLimit(6)` でも変更できる。既�
 | 整数ミックス [音源](instrument.mjs) | GBA Direct Sound → FIFO A/B、Code で同時発音 | Klonoa の符号付きランプを1〜3声で加算。声ごとに切り下げて下位8ビットに収めると全39,168バイトが一致。[折返しの観測](#観測結果) | 比較位置はホスト出力への変換前。実機のアナログ出力は未測定。 |
 | サンプリングレート・更新周期 [モード表](instrument.mjs) | Setting → PCM output rate、Direct Sound の更新境界 | Klonoa の実験用構成で12レートを比較。各更新は280,896クロックで、サンプル数・タイマー分周・残響遅延は構成に依存。[12構成の内訳](#setting-の-pcm-出力レートと発音枠) | 全144構成で固定PCMの枠割当てと出力を照合。実機 CPU の負荷限界は未測定。 |
 | 共有リバーブ／ボイスの疑似エコー [残響](pcm-reverb.mjs)・[テール](pcm-envelope.mjs) | Setting の Reverb、MP2K → ADSR の疑似エコー、`setReverb` / `setPseudoEcho` | Klonoa のインパルスで左右 FIFO の遅延・帰還を比較。疑似エコーはキーオフ後のレベル・保持更新数を比較し、Guilty Gear の96サンプル/更新でも48を24更新保持。[共有残響](#左右をまたぐ-pcm-リバーブ)・[疑似エコー](#pcm-ボイスの疑似エコー)・[別レート](#2タイトルの低音ベンドプレイヤー間競合残響の比較) | 疑似エコー試験ではトラック RAM に設定値を与えた。元ドライバーへその値を渡す演奏命令の互換性は対象外。 |
-| 発音数・Priority・枠割当て [割当て](pcm-allocation.mjs) | Setting → PCM voices、Keyboard → Priority、PCM → Allocation history、`noteOn` | Klonoa の1〜12枠で低・同・高優先度を要求し、空き枠、拒否、奪取、Release 枠再利用と FIFO を照合。[枠数](#setting-の-pcm-出力レートと発音枠)・[プレイヤー間競合](#別プレイヤーから-release-中の枠を使う) | PCM は物理枠を共有。PSG は種類ごとの専用枠で競合を比較。[PSG の優先度](#psg-の発音枠と優先度) |
+| 発音数・Priority・枠割当て [割当て](pcm-allocation.mjs) | Setting → PCM voices、Keyboard → Priority、`noteOn` | Klonoa の1〜12枠で低・同・高優先度を要求し、空き枠、拒否、奪取、Release 枠再利用と FIFO を照合。[枠数](#setting-の-pcm-出力レートと発音枠)・[プレイヤー間競合](#別プレイヤーから-release-中の枠を使う) | PCM は物理枠を共有。PSG は種類ごとの専用枠で競合を比較。[PSG の優先度](#psg-の発音枠と優先度) |
 | ピッチ LFO [トラック更新](instrument.mjs) | MP2K → LFO、`setPitchLfo`、`examples/pitch-lfo.js` | Klonoa の先頭持続音27条件で64更新の周波数と FIFO 774,144バイトが一致。PSG は別にレジスターを比較。[PCM 持続音](#pcmトラックのピッチlfo最初の持続音)・[PSG](#psg-のビブラート) | Fixed PCM はピッチ変調の対象外。画面は選択トラックを最大20回/秒で表示する。 |
 | 音量・Pan LFO／開始遅延 | **有効例待ち。対応する操作・API は未実装** | Klonoa で変調先引数0・1・2を比較した54条件では通常命令で変調先は0のまま。遅延値を変えた6条件でも発音後の待ち区間は現れなかった。[対照試験](#lfo-変調先と開始遅延の対照試験) | 3作品71曲の探索でも判定条件に合う持続音は0件。短い音やフレーム内の変化は対象外。再開にはゲインまたは開始更新が実際に変わる参照が必要。[探索条件](#原曲のpcm音量lfo探索) |
 | PSG Square 1 / 2 [矩形波](pcm-square.mjs) | MP2K → PSG・ADSR、DMG APU、`setSquare1` / `setSquare2` | Klonoa で各声43条件の ADSR、2声の独立発音と競合を比較。Square 1 の Sweep 18条件では48 kHz 出力の周波数遷移・消音位置の差が4サンプル以内。[2声と ADSR](#square-1-と-square-2-の二声演奏)・[Sweep](#square-1の周波数スイープ) | Sweep は Square 1 に割り当てる。実機のアナログ波形は未比較。 |
@@ -390,9 +390,7 @@ Voice Group でキットの PCM 打音を選ぶと、**Use WAV pan** がオン�
 
 ブラウザーのカセット往復テストでは既存キットの2鍵に同じ WAV（パン84）を指定し、各鍵で0・127に変更した。各鍵の単独出力が反対側に偏り、同時発音で両側に信号があることを確認。C4 の ADSR タブで Release を0に変更すると、D4 でも0になり、それぞれを1更新で離鍵した後の224サンプルが無音になった。エクスポート → New cassette → インポートを通して、同じ Code 演奏の左右のサンプル列が保存前と完全一致した。
 
-
 Klonoa 参照の `drum-pair-keys` は同一トラック上の C4 と D4 に同じ固定レート PCM と Play key 60 を割り当て、打音のパンを32と96に設定する。更新0・4で押鍵し、更新8・12で順番に解放した。SkyEmu の FIFO A/B は独自実装と各6,528バイト一致し、重ねた後も両声はそれぞれの定位で減衰した。
-
 
 同一 PCM の直接指定とドラムセット内の子音色で、音色エントリーの第4バイトを変えて比較した。通常音色では 0x80 と 0xFF の両方で中央のまま。ドラム子音色では 0x3F が中央、0x80 / 0xA0 / 0xC0 / 0xFF がそれぞれ 0 / 32 / 64 / 127 に対応した。Synth のスライダーはこの子音色のゲイン処理を単一の WAV に適用する。
 
@@ -563,10 +561,6 @@ Klonoa Title の同じスプリットで B3 の PCM を保持し、Wave の ADSR
 
 参照プローブが記録した音量表の参照レベルと NR32 の値を、Tetorica の同じ更新の値と照合した。計79更新で一致し、先頭の無音から最後のキーオフ後まで B3 の FIFO A/B 全135,936バイトも一致した。Wave 出力の比較精度はドライバーの更新単位。再現は同じ `check-region-split.mjs`。
 
-
-
-
-
 ### Playback rate · Pitched / Fixed
 
 Code の Example で「Kick · Pitched / Fixed」を選んで Run。前半は C3 → C4 → C5 の順にキックが高く短くなり、後半は同じ高さ・長さで3回鳴る。Setting で出力レートを下げてもう一度 Run すると、後半のキックが低く長くなる。`setPreset(CH3, "/demo-kick.wav.json", {playbackRate})` の第3引数で、同じWAVプリセットの再生方式をそのトラックに指定できる。Files に保存した値はそのまま鍵盤や他のトラックで使える。
@@ -581,7 +575,6 @@ Files で demo-kick.wav を選び、Pitched と Fixed を切り替えて A（C4�
 | 13.38 kHz | 480 | 153.08 ms | 13,056 |
 | 21.02 kHz | 736 | 97.41 ms | 20,480 |
 
-
 ## PCM ボイスの疑似エコー
 
 Code の「Bass · pseudo echo」は共有リバーブを切り、同じループ音のキーオフを2回比較する。 `pcm.setPseudoEcho(CH2, 48, 24)` は CH2 の次の発音に、エンベロープレベル48と保持期間24更新を指定する。両引数は0〜255。レベル0で無効。音色ファイルを共有するトラックにも個別に設定できる。
@@ -594,7 +587,6 @@ Code の「Bass · pseudo echo」は共有リバーブを切り、同じルー�
 
 単音5条件と4枠競合1条件で各13,056バイト（FIFO A/B 合計）を比較。疑似エコー単独では共有リバーブのバッファを使わない。別ドライバーでの一致、複数プレイヤー間の競合は未確認。
 
-
 ### 出力レートと保持時間
 
 共有リバーブを0にし、一定値127のループPCMに同じADSR（64, 192, 80, 128）と疑似エコー（レベル48、24更新）を指定した。発音6更新後にキーオフ。表のサンプル数は FIFO 片側あたり。
@@ -605,7 +597,6 @@ Code の「Bass · pseudo echo」は共有リバーブを切り、同じルー�
 | 21.02 kHz | 352サンプル | 8,448サンプル | 8,800サンプル |
 
 両構成ともキーオフ直後の1更新はレベル71、その次から48を24更新保持する。FIFO の最終出力ではそれぞれ16、11、無音は0として区別できた。保持時間はどちらも約401.82 ms、キーオフから無音までは約418.57 ms。FIFO 読み出しで最多の間隔（1,254 / 798 CPUクロック）と16,777,216 Hzから算出した。352構成は前述の実験用テーブル値を使用。各キャプチャの全出力（左右合計22,464 / 35,264バイト）を独自音源と比較する。
-
 
 ### 3つ目の出力レートでの共有リバーブ
 
@@ -618,13 +609,11 @@ Code の「Bass · pseudo echo」は共有リバーブを切り、同じルー�
 
 深さ0の実測出力を、この2つの遅延を指定した独自リバーブに通し、深さ64の FIFO A/B 計53,536バイトと一致した。測定した遅延は176構成で8・9更新、224構成で6・7更新、352構成で3・4更新。3構成とも2つの反射の間隔は1更新だった。追加9レートでの反射位置も上記「Setting の PCM 出力レートと発音枠」の表に記録した。
 
-
 ### 10.51 kHz の音程・補間とループ境界
 
 同じ参照イメージに基準13,379 Hz、ルートC4の7サンプル波形を与え、位置2から末尾までループさせた。末尾の補間に使う物理的な次のバイトを99、ループ先の値を53とし、どちらを参照したかを出力で区別した。
 
 F3・C4・G4（MIDI 53・60・67）の各条件で、23ビット小数位相の増分を整数再生周波数 × 798 とした独自音源の出力が、先頭384サンプルの無音から反復中まで FIFO A/B と一致した。比較は各チャンネル5,120バイト、3鍵合計30,720バイト。Setting の PCM output rate でこの構成を選べる。
-
 
 ### 2トラックのドラム音色Panと演奏中のトラックPan
 
@@ -638,7 +627,6 @@ F3・C4・G4（MIDI 53・60・67）の各条件で、23ビット小数位相の�
 | 11 | 64 | 26 / 78 | 94 / 17 | 120 / 95 |
 
 Panを17にしたとき、トラック1の左出力も78から10へ下がった。音色PanとトラックPanを組み合わせる途中のゲインを1バイトに収める既存の計算で再現できる。更新7では、単独出力を足した右側の138が符号付き8ビットで−118に折り返す。参照ドライバーで取得した3条件と独自音源の FIFO A/B は全39,168バイト一致し、単独の2記録を足した結果も同時再生の全サンプルと一致した。
-
 
 ### 固定レートPCMのループとキーオフ
 
@@ -654,13 +642,11 @@ Klonoa 参照イメージで固定レートの7バイト波形を3更新保持�
 
 位置は各FIFOの先頭から0始まり。起動直後と解放後の無音も含む全43,776バイトが一致した。
 
-
 ### Code で Release と Idle の割り当てを聴き比べる
 
 Example の「Voice allocation · Release / Idle」を Run すると4声設定になり、同じ和音を2回演奏する。C5を要求するのは最初の音から15更新目と16更新目。標準のベース音色では、PCM voices の下に実際の割り当て結果 `Update 15 → Voice 4 · Update 16 → Voice 1` が残る。コード中の `[15, 16]` を編集して比較できる。
 
 `await pcm.scheduleNotes(events)` は先頭のミキサー更新を0として、frameの昇順にnote-on / note-offを実行する。offを指定したイベントは同じ列のtrack・noteを解放する。inspectを指定すると、その更新後に観測した物理枠（voiceは1始まり、割り当てなしは0）を返す。Stopで残りの予定を取り消し、そのRunの発音を解放する。
-
 
 ### ドラムキットの入力キーとキーオフ
 
@@ -673,13 +659,11 @@ Klonoa の参照イメージで、入力D4（62）を再生キーC4（60）に�
 
 C4だけを離した時点ではD4の音は持続し、後続のD4のキーオフで減衰が始まった。両条件ともスロットの状態遷移を観測し、起動・解放後の無音を含むFIFO A/B全26,112バイトが独自音源と一致した。Tetoricaではこの対応を `noteOn(CH1, "D4")` と `noteOff(CH1, "D4")` で演奏できる。
 
-
 ### 同じトラック・同じキーの重ね打ち
 
 13.38 kHz の参照試験でD4（再生キーC4）を更新0にvelocity 48、更新3に112で発音させた。更新7でD4を1回離すと、後から鳴った枠2だけがReleaseに入り、最初の枠1は持続した。更新10でもう一度D4を離すと枠1がReleaseに入った。両者の優先度は0、Release係数は128。物理枠の遷移と、強弱・開始位相の違う2声を混ぜた FIFO A/B 全13,056バイトを比較した。
 
 `noteOff(CH1,"D4")` はその入力元・トラックで保持中のD4のうち、最後に発音した1声を離す。`noteOff(CH1)` は従来どおりそのトラックの保持音をまとめて離す。`scheduleNotes` でも同一キーを重ねられ、列内のキーオフは新しい保持音から1声ずつ解放する。
-
 
 ### 重ね打ちしたD4の枠をC5が使用した後のキーオフ
 
@@ -827,7 +811,7 @@ Klonoa の上記ハッシュのイメージで、自作トラックの先頭に�
 
 Synth モードで Files の `examples/pitch-lfo.js` を開き、上段を MP2K → LFO、下段を Code にして Run。CH1（または AUTO）で、内蔵のループベースが C4 を4秒間伸ばす。最初の1秒は一定、次の2秒はビブラート、最後の1秒で元の音程に戻る。途中で鍵盤を押し直さないので、音の揺れと LFO offset の動きを対応づけられる。`depth` を 12 から 24 にしてもう一度 Run すると、同じ速さで揺れ幅が広がる。
 
-`node scripts/check_mp2k_cassette.cjs --factory-examples` で、New cassette から各ファイルを開いて再生する。LFO 作例は同じ PCM 枠の音符 ID のまま WAV の読み出しが 16,384 Hz を上下して元に戻ること、深さを編集すると変調幅が広がることを検査する。ほかに `examples/tempo-duet.js` の2トラックと音色切替、`code/boundary.js` の発音枠競合、`code/tail.js` の疑似エコー段階を内蔵素材で確認する。
+`node scripts/check_mp2k_cassette.cjs --factory-examples` で、New cassette から各ファイルを開いて再生する。LFO 作例は同じ PCM 枠の音符 ID のまま WAV の読み出しが 16,384 Hz を上下して元に戻ること、深さを編集すると変調幅が広がることを検査する。ほかに `examples/tempo-duet.js` の2トラックと音色切替、`examples/boundary.js` の発音枠競合、`examples/tail.js` の疑似エコー段階を内蔵素材で確認する。
 
 ### 同じトラックの2音目とピッチLFO
 
@@ -915,7 +899,6 @@ Klonoa参照の同じキー3種 × Duty4種で、SkyEmuのSquare 1単独出力�
 
 同一プレイヤーの同じ優先度の2トラックで、先着CHを入れ替えた条件と同時発音を比較した。CH1が保持している間のCH2要求は入らず、CH2保持中のCH1要求は置換した。同時はCH1が鳴った。保持中のプログラム変更ではDutyのレジスタ書き込みは次のキーオン時に発生した。CodeのsetSquare1はこの動作に合わせ、PSGタブのDutyボタンは音作り用に保持音にも直接反映する。再現は前節と同じcheck-square1.mjs。
 
-
 ### Square 1のADSR
 
 Square 1を割り当てたCHのADSRタブでAttack・Decay・Release（各0〜7）とSustain（0〜15）を編集する。押鍵中は段とPSGの現在レベルを表示する。保持音へのスライダー編集はTetoricaの演奏操作。Codeでは次の発音用に `mp2k.setSquare1(CH1, 2, {attack:1, decay:2, sustain:5, release:3})` と指定できる。設定はカセットのトラック割り当てに保存する。
@@ -992,7 +975,7 @@ Synthの音量変換は識別済みの **Klonoa Title の参照イメージ**に
 
 演奏トラックを選び、PSG の **Noise** タブを押す。PSG タブで次の押鍵に使う15-bit／7-bitの周期モードを選び、鍵盤を押すと音名と現在の NR43 を表示する。ADSR タブで打音の立ち上がりと減衰を編集できる。Wave と Noise は別の物理チャンネルを使う。割り当て・周期モード・ADSRはカセットに保存される。
 
-Files の `code/noise.js` は G4（キー67）とADSRを一定にし、15-bit と7-bitを交互に演奏する。Codeでは `mp2k.setNoise(CH4, 7, {attack:0, decay:1, sustain:3, release:1})`。この CH4 は演奏トラックの指定で、他のトラックにもNoiseを割り当てられる。
+Files の `examples/noise.js` は G4（キー67）とADSRを一定にし、15-bit と7-bitを交互に演奏する。Codeでは `mp2k.setNoise(CH4, 7, {attack:0, decay:1, sustain:3, release:1})`。この CH4 は演奏トラックの指定で、他のトラックにもNoiseを割り当てられる。
 
 **Klonoa Title での観測**　自作の音符・音色を元ドライバーで演奏し、キー0〜127でNR43への最終書き込みを採取した。15-bitではキー67・68・69・70・72・75・76・78の値が順に0x25・24・17・16・14・05・04・02。他のキーは0x00だった。7-bitの実測例ではキー48・67・72・84が0x08・2D・1C・08。Synthの対応表はこの参照イメージの観測結果に合わせたもの。ゼロのエントリが原版の完全な音階表でも同じかは未確認。
 
@@ -1082,7 +1065,6 @@ Klonoa Title のキー60、Duty 50%、ベンド幅12で、上昇／下降それ�
 **検証条件**　Klonoa Title の参照イメージに2トラックの自作シーケンスを設定。初期化を2更新待ち、プローブから初期化済みトラックの優先度バイトを設定した。発音の採否は元のドライバーが決める。先着音は左、後着音は右。各ケースで48更新の物理枠のキー・優先度・Release状態を作業RAMから読み、NR51 と左右の出力も照合した。48条件中40条件で後着音が枠を取得した。拒否された要求のキーオフも照合に含む。別々の音楽プレイヤーにまたがる PSG 枠の比較と、PRIO 命令のバイナリ互換性はこの試験の対象外。
 
 再現は `python3 reference/build.py` の後に `node reference/check-psg-priority.mjs "<Klonoa ZIP>"`。プローブの C 行はCPUクロック、状態、キー、発音時の優先度。
-
 
 ### BGM と効果音が同じ PSG 枠を要求した場合
 
@@ -1276,9 +1258,21 @@ SkyEmu 上の元ドライバーには1音を3更新保持して解放する自�
 
 ### Files の曲を Sequencer と Code で演奏する
 
-Files の `songs/first-duet.json` を選び、Sequencer の Play を押すと、CH1 の Reed と CH2 の Square 2 が演奏されます。途中でテンポが 108 から 84 BPM に変わります。再生位置の単位は音源の更新回数です。各トラックにはバンク番号、プログラム番号、音源に適用済みの Volume・Pan、実際に発音枠を得た MIDI キーを表示します。画面の Play と Code の playSong は同じ AudioWorklet の状態を約 20 Hz で表示します。
+Files の `songs/` で曲を開くと、Sequencer に全トラックの譜面が表示されます。**Play** で編集した譜面を検証し、曲に反映して先頭から試聴します。Pause / Resume は開始時の譜面のまま続きから再生します。Files の保存・カセット書き出しにはコメントも含まれます。曲ファイルの拡張子は従来どおり `.json` です。
 
-Sequencer の **Song BPM** で曲頭のテンポを指定します。**Arrangement → Timing** の **End tick** を空欄で **Set length** すると長さは自動になります。数値を指定すると、最後の音符の後に休符を置けます。テンポ変更は曲内（パターン曲では選択パターン内）の tick と BPM を指定して **Add**。一覧で選んで **Update** または **Delete** できます。編集結果は次の再生で使われます。
+`bass-and-hit.json` などの時刻指定の曲では、四分音符の長さを `PPQ`、各イベントの位置を `AT` で書きます。例えば以下は bank 1 のベースを弾き、1拍後に右へ寄せます。
+
+```text
+BPM 112
+PPQ 24
+TRACK 1
+  BANK 1
+  VOICE 0
+  AT 0 NOTE C2, 46, v110
+  AT 24 PAN 96
+```
+
+途中のテンポ変更は `AT 48 BPM 84`、曲末の休符を含む終了位置は `ENDTICK 144`。パターン曲は `PATTERN "名前"` の中に各トラックを書き、末尾の `ORDER` で `CALL "名前", 2` のように順序と反復回数を指定します。`LABEL "loop"` と `GOTO "loop"` で演奏順をループできます。
 
 **last-beat-rest.json** はベースとドラムの2小節ループです。四分音符は24 ticks。最初の120 BPMから tick 96 で90 BPMに落ち、最後のベース音を tick 168 で離します。tick 192 までの1拍は新しい音符を鳴らさず、ループの先頭で120 BPMに戻ります。既存のカセットには Files の **+ Song** から追加できます。
 
@@ -1286,7 +1280,7 @@ Sequencer の **Song BPM** で曲頭のテンポを指定します。**Arrangeme
 
 #### トラック命令のプレビュー
 
-Sequencer の **New command song…** で名前を決めるか、Files の `songs/track-jump.json` を選ぶ。Track 1 は旋律を最後まで演奏し、Track 2 は `GOTO riff` でベースだけを反復する。**Apply track** で現在のトラックを曲に反映し、**Preview 384 ticks** で先頭から4小節を試せる。Files の保存・カセット書き出しには命令テキストも含まれる。
+Sequencer の **New song…** で空の命令トラックを作れる。作例は Files の `songs/track-jump.json` を選ぶ。Track 1 は旋律を最後まで演奏し、Track 2 は `GOTO riff` でベースだけを反復する。**Play** で譜面全体を曲に反映して先頭から4小節を試せる。Files の保存・カセット書き出しには命令テキストも含まれる。
 
 このプレビューは MP2K 命令のサブセットを既存の演奏 API で再生する。命令は1行ずつ記述でき、字下げは任意。行頭・行末の `;;`、`;`、`#` から行末まではコメント。Monaco の行コメント切り替えには `;;` を使う。`N18 Cn3, v096` はキー60を18 tick 鳴らし、`W24` は時計を24 tick 進める。`VOICE` は曲の bank 内のプログラム番号、`VOL` と `PAN` は0～127。`label:` はトラック内のラベル、`GOTO label` はジャンプ、`FINE` はトラックの命令終了。Monaco では命令名と GOTO・PATT のラベル名を補完し、読み込めない環境ではテキスト欄で編集できる。
 
@@ -1334,27 +1328,15 @@ SkyEmu の AKLE「01b Title」上で、tick 4 にテンポを維持・減速・�
 
 Synth モードでは下段の Keyboard ｜ Code ｜ Sequencer、Code モードでは上段の Code の隣から Sequencer を開けます。
 
-Sequencer の **Song voices** には、選んだ曲の Bank・Program と、カセット内で割り当てられている音色が表示されます。未割り当ての曲を選ぶと一覧が開きます。行を押して Voice Group を開き、Preset を選んで **Store current voice** を押します。Sequencer に戻ると同じ曲をそのまま試せます。同じ Bank・Program を使う他の曲にもこの割り当てが反映されます。
-
-**Track events** の **+ Track** は、現在の曲または選択中のパターンに、空いている最小番号の CH を追加します（最大16トラック）。**Initial voice** では、選択 CH が最初に使う音色をカセットの Voice Group から名前で選べます。途中の切替は **Type → Voice change** で時刻と音色を選び、**Add** で登録します。同じ tick で始まる音符から新しい音色が使われます。Event 一覧から切替を選んで **Update** で移動、**Delete** で削除できます。保存形式は従来の Bank・Program の制御イベントです。
-
-**Track events → Notes** で音符を選ぶと、発音開始時の Bank・Program と現在そこに割り当てている音色が表示されます。**Copy after note** は選択した音符の終端に同じ長さ・音程の下書きを作ります。必要な値を変え、**Add** で追加します。Velocity（0〜127）と Priority（0〜255）は空欄ならトラックの値を引き継ぎます。直前に同じキーの音符がひとつだけ終わる位置では **Tie** を選べます。タイの区間は元の発音の強さ・優先度を引き継ぎます。タイで伸ばした区間を選んでも、最初に発音した音符の音色を確認できます。 ドラムキットとキースプリットでは、入力キーに対応する WAV 名または PSG 音源名と再生キーも表示されます。たとえば同梱の `demo-kit.json` の D4 は `demo-metal-tick.wav` をキー 60（C4）で鳴らします。C♯4 は未割り当てで、発音しません。
-
 ブラウザー試験は初期曲をそのまま選んで上記の2枠の同時表示を確認します。効果音を選ばずに **Native score + voices…** で書き出した ZIP を Native・WASM で再生し、2周を含む513更新（FIFO A/B 合計229,824バイト）がブラウザーと一致しました。
 
-Files の `+ Song` → **Start from** で、空の CH1 から始める **Blank song** または初期曲を選びます。初期曲を選ぶと、その曲が使う bank・program と現在のカセットでの割り当てが表示されます。`Unassigned` があれば Voice Group で該当の番号に音色を登録してください。**Add song** は曲だけを指定名で追加して Sequencer で開きます。同名の曲がある場合は連番の名前を提案します。Edit song JSON で編集し、Apply JSON を押すと次回の再生に反映されます。Auto apply がオフのときは Files の Save で確定します。Export cassette は確定済みの曲を `songs/` に含めます。
+Files の **+ Song** から空の命令トラックまたは作例を選び、曲を追加できます。音色の割り当ては **Voice Group** で編集します。
 
 ```js
 const mp2k = await useSoundChip("mp2k");
 const duet = mp2k.readSong("/songs/first-duet.json");
 await mp2k.playSong(duet);
 ```
-
-Sequencer の Track events では、CH と Notes または Controls を選びます。New event… を選んで Add で追加し、登録済みのイベントを選んで Update または Delete で編集します。開始位置と音の長さは tick 単位です。Velocity を空欄にするとトラックの値を引き継ぎます。パターンを含む曲では Pattern で編集対象を選べます。
-
-Sequencer の Arrangement で名前を入力し、New pattern を押すと、元の曲を Main として残し、新しいパターンを Track events で編集できます。新しいパターンには元の CH と音色番号が入り、音符は空です。Add to order で演奏順に追加し、Move up / Move down で隣り合う呼び出しの順を変えます。Set repeat は選択した呼び出しの反復回数です。
-
-Loop from と through は両端の呼び出しを含みます。Set loop でその範囲を繰り返し、Clear loop で後続のステップまで演奏できます。複数のジャンプや前方ジャンプを含む曲は Edit song JSON で制御フローを編集できます。演奏中の変更は次回の Play から反映されます。
 
 ### Code で生成した音符を予約する
 
@@ -1374,21 +1356,11 @@ Sequencer で曲を始めると、同じ CH を鍵盤で弾きながら UI で V
 
 `node scripts/check_mp2k_cassette.cjs --live-integration` は CH1 に曲の C3 と鍵盤の C4 を重ね、AudioWorklet で Volume 87・Pan 21 を確認します。Pause 中の表示位置、Resume 後の両方の発音 ID、Stop 後に C4 だけが残り、離鍵で保持音がなくなることを照合します。
 
-### PCM の発音枠と Allocation history
+### PCM の発音枠
 
-MP2K → PCM の各 Voice に、入力音名・所有トラック・使用中のサンプル、キットやスプリットで割り当てた再生キー（Play）、Velocity（Vel）、Priority（Pri）、エンベロープ段階を表示します。たとえば demo-kit の D4 は C4 でサンプルを再生します。Play はピッチベンドを加える前の割当キーです。
+MP2K → PCM では、カードに音名・発音状態を表示します。カード下の1行には、発音中のボイスの読み出し周波数、エンベロープレベル、左右ゲインが出ます。発音中のカードを選ぶと、その声に表示を固定できます。全ボイスが Idle になるとこの行は空になります。
 
-Allocation history を開いている間、発音枠の競合を直近12件まで記録します。Rejected は要求された音と各枠が保護された理由、replaced held voice は奪取された保持音、reused releasing voice は減衰中に再利用された枠を示します。Setting で枠を1つにすると、2つのトラックで同時に音を要求した際の違いを追えます。履歴を閉じるか PCM タブを離れると採取を休止します。
-
-`node scripts/check_mp2k_cassette.cjs --allocation-display` で1枠の競合3種類を検証します。単体試験では、異なる入力キーと再生キーを持つキットを使い、監視あり・なしで左右 FIFO がサンプル単位で一致することを確認しています。
-
-### PCM の発音枠を選んで調べる
-
-MP2K → PCM の Voice ボタンを押すと、その物理枠の現在値を約 20 Hz で表示します。同じボタンをもう一度押すと閉じます。同じ WAV の和音でも、枠ごとに別々の再生位置、位相、ゲインを追えます。音が消えると Idle になり、枠が別の声に割り当てられると新しい声を表示します。
-
-- **Read rate** は PCM のサンプル読み出し周波数です。Pitched はベンドや LFO 適用後に整数化された Hz、Fixed は1出力サンプルで1バイト進むため音源の出力レートです。
-- **Sample position / Phase (raw)** は次に読むサンプル番号と、ミキサーが保持する補間位相（符号なし32ビット、16進表記）です。
-- **Envelope / A・D・S・R** は現在の段階とレベル、適用中の4係数です。**Echo level / frames left** は疑似エコーのレベルと残り更新数を示します。**Gain L / R** は各サンプルに乗算して8ビット右シフトする直前の左右ゲインです。
+GSF 再生中は同じカードに MP2K の物理枠を表示します。PSG には GBA の音源レジスターと出力レベル、ADSR には発音中の PCM の4係数と現在レベル、LFO には所有トラックの設定と位相を表示します。Voice Group では実際に読まれている波形と所有トラックのアドレスが見えます。これらは参照再生の観測値で、カセットの音色には書き込みません。
 
 `node scripts/check_mp2k_cassette.cjs --slot-inspector` では同じループ WAV を CH1 と CH2 に割り当て、左右に振って C3（8,192 Hz）と C4（16,384 Hz）を同時に鳴らし、選択した声の表示を照合します。
 
@@ -1442,7 +1414,7 @@ Native・WASM では JSON の番号で各プログラムを登録し、PCM バ�
 
 #### BGM と効果音を一緒に書き出す
 
-Sequencer の Song で BGM、Effect song で効果音を選びます。Play で BGM を開始し、Trigger を押すと効果音を重ねられます。連打すると効果音が先頭に戻ります。メニューの **Export → Native score + voices…** で、同じ選択を ZIP に保存します。Effect song が None の場合は従来の1曲 ZIP になります。Code では `mp2k.compileNativeBundle(bgm, effect)` が同じ2曲分のファイルを返します。
+Sequencer で BGM を選び、**Export → Native score + voices…** を開きます。効果音を含める場合は書き出しダイアログで2曲目を選びます。None で1曲の ZIP になります。Code では `mp2k.compileNativeBundle(bgm, effect)` が同じ2曲分のファイルを返します。
 
 **ループ BGM** は Sequencer のパターン順でイントロの後にラベルを置き、サビの後からそのラベルへジャンプさせます。通常どおり **Native score + voices…** で書き出してください。対応プレイヤーは各曲の `voice-group.json` 内の `loop` を読み、音源の残響と発音状態を保ったまま繰り返します。以前のプレイヤーでは最初の1周までが鳴ります。生のイベント列だけを返す `compileNativeScore` は従来どおり有限曲用です。
 
@@ -1457,8 +1429,6 @@ BPM 117、PPQ 24、イントロ7 tick、サビ13 tick の自作曲で確認し�
 `reference/check-native-arrangement.mjs` は、同じ音色番号 0 を使う bank 0 のベースと bank 7 の打音を左右に振り、Native・WASM の FIFO A/B を直接 SDK を操作した対照演奏と比較します。さらに効果音が消えた後のベースが、ベース単独で同じ更新まで進めた出力と一致することを確認します。
 
 Native SDK から `cores/tetorica-mp2k/` と `examples/mp2k_player/` を同じ相対配置でコピーし、`cmake -S examples/mp2k_player -B build/mp2k-player`、`cmake --build build/mp2k-player` でプレイヤーをビルドします。展開した ZIP のフォルダーを渡すと BGM が始まります。2曲版ではウィンドウで Enter を押すたびに効果音を先頭から再生します。終了は Esc です。検証は `node reference/check-native-bundle-player.mjs /path/to/mp2k-player` で実行でき、発音中に効果音を押し直した前後の FIFO A/B とベース単独の対照を比較します。
-
-初期カセットの Song で `bass-and-hit.json` を選ぶと、Effect song が空なら `kick-hit.json` が選ばれます。どちらも音色番号 0 で、ベースは bank 1、キックは bank 7 を使います。
 
 Native ZIP は書き出し時の共有リバーブ深さ `reverbDepth`（0〜127）を保存します。1曲版は `voice-group.json`、2曲版は `players.json` に1回だけ記録します。Native プレイヤーは発音前に設定し、旧 ZIP で値が省略されている場合は従来通り 0 で再生します。再生中のディレイバッファーは保存しません。
 

@@ -60,7 +60,7 @@ void gsf_sound_state(uint8_t *out) {
 
 // Layout observed by the MP2K FIFO probe. Accept only a bounded SoundInfo
 // with the driver signature and a plausible number of physical PCM voices.
-unsigned gsf_mp2k_slots(uint8_t *out) {
+static unsigned read_mp2k_slots(uint8_t *out, unsigned stride) {
     uint32_t address;
     memcpy(&address, gba.mem.wram1+0x7ff0, sizeof address);
     const uint8_t *ram;
@@ -74,9 +74,9 @@ unsigned gsf_mp2k_slots(uint8_t *out) {
     if (memcmp(info,"Smsh",4) || !count || count>12 || 64*count>size-offset-80) return 0;
     for (unsigned i=0;i<count;i++) {
         const uint8_t *slot=info+80+i*64;
-        uint8_t *snapshot=out+i*68;
+        uint8_t *snapshot=out+i*stride;
         memcpy(snapshot,slot,64);
-        memset(snapshot+64,0,4);
+        memset(snapshot+64,0,stride-64);
         uint32_t owner;
         memcpy(&owner,slot+44,4);
         const uint8_t *track=NULL;
@@ -87,10 +87,14 @@ unsigned gsf_mp2k_slots(uint8_t *out) {
             snapshot[65]=track[18];
             snapshot[66]=track[20];
             snapshot[67]=track[14];
+            if (stride>68) memcpy(snapshot+68,track+22,7);
         }
     }
     return count;
 }
+
+unsigned gsf_mp2k_slots(uint8_t *out) { return read_mp2k_slots(out,68); }
+unsigned gsf_mp2k_voice_state(uint8_t *out) { return read_mp2k_slots(out,75); }
 
 int gsf_render(int16_t *out, unsigned frames, unsigned mute_mask, float *peaks, int8_t *waves) {
     if (!emu.rom_loaded || !out || !frames || frames > 2048) return 0;

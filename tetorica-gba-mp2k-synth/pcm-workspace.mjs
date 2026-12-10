@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
-export function setupWorkspace(chooseTrack,onPanel) {
+export function setupWorkspace(chooseTrack,onPanel,assignedFamily) {
   const el=id=>document.getElementById(id);
-  const names={sequencer:'Sequencer',mp2k:'MP2K',soundchip:'SoundChip',dmgapu:'DMG APU',direct:'GBA Direct Sound',setting:'Setting',mixer:'Mixer',pcm:'PCM',psg:'PSG',adsr:'ADSR',lfo:'LFO',group:'Voice Group',keyboard:'Keyboard',code:'Code'};
-  let codeMode=false,editor='mp2k',instrument='pcm',chip='direct',performance='keyboard',single='code';
+  const names={sequencer:'Sequencer',mp2k:'MP2K',soundchip:'SoundChip',dmgapu:'DMG APU',direct:'GBA Direct Sound',setting:'Setting',mixer:'Mixer',pcm:'PCM',psg:'PSG',adsr:'ADSR',lfo:'LFO',group:'Voice Group',mapping:'Key mapping',voice:'Voice',track:'Track',controls:'Volume / Pan / Pitch',keyboard:'Keyboard',code:'Code'};
+  let codeMode=false,editor='mp2k',section='track',trackTab='pcm',chip='direct',performance='keyboard',single='code';
   function tabBar(bar,ids,selected,change) {
     bar.replaceChildren();
     for (const id of ids) {
@@ -17,14 +17,16 @@ export function setupWorkspace(chooseTrack,onPanel) {
     el('code-mode').setAttribute('aria-pressed',codeMode);
     const editing=codeMode ? single : editor;
     const panel=editing==='soundchip' ? chip : editing;
-    el('track-panel').hidden=['soundchip','setting','mixer','code','sequencer'].includes(editing);
-    el('synth-preset-field').hidden=editing!=='mp2k';
+    el('track-panel').hidden=['soundchip','setting','mixer','code','sequencer'].includes(editing) || (editing==='mp2k' && section==='group');
+    el('synth-preset-field').hidden=editing!=='mp2k' || section!=='track' || !['pcm','psg','adsr','mapping'].includes(trackTab);
     el('chip-tabs').hidden=editing!=='soundchip';
     tabBar(el('chip-tabs'),['direct','dmgapu'],chip,id=>chip=id);
-    const children=['pcm','psg','adsr','lfo','group'];
+    const instrument=section==='track' ? trackTab : 'group';
     el('mp2k-tabs').hidden=editing!=='mp2k';
-    tabBar(el('mp2k-tabs'),children,instrument,id=>instrument=id);
-    for (const id of children) el(id+'-panel').hidden=editing!=='mp2k' || id!==instrument;
+    tabBar(el('mp2k-tabs'),['track','group'],section,id=>section=id);
+    el('mp2k-detail-tabs').hidden=editing!=='mp2k' || section==='group';
+    if (section==='track') tabBar(el('mp2k-detail-tabs'),['pcm','psg','adsr','mapping','controls','lfo'],trackTab,id=>trackTab=id);
+    for (const id of ['pcm','psg','adsr','mapping','controls','lfo','group']) el(id+'-panel').hidden=editing!=='mp2k' || id!==instrument;
     for (const id of ['dmgapu','direct','mixer','setting','keyboard','code','sequencer']) {
       el(id+'-panel').hidden=id!==panel && (codeMode || id!==performance);
     }
@@ -47,9 +49,13 @@ export function setupWorkspace(chooseTrack,onPanel) {
     b.onclick=()=>chooseTrack(track);el('tracks').append(b);
   }
   render();
-  return ()=>{
+  function keyboardFamily() {
     const panel=codeMode ? single : editor;
     if (panel==='soundchip') return chip==='direct' ? 'pcm' : 'psg';
-    return panel==='mp2k' && ['pcm','psg'].includes(instrument) ? instrument : undefined;
-  };
+    return panel==='mp2k' && section==='track' && ['pcm','psg'].includes(trackTab) ? trackTab : undefined;
+  }
+  function followVoice() {
+    if (section==='track' && ['pcm','psg'].includes(trackTab) && trackTab!==assignedFamily()) {trackTab=assignedFamily();render();}
+  }
+  return {keyboardFamily,followVoice};
 }

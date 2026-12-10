@@ -15,11 +15,12 @@ async function main() {
     await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
-    page.on('dialog',d=>d.type()==='prompt' ? d.accept(d.defaultValue()) : d.accept());
+    const promptAnswers=[];
+    page.on('dialog',d=>d.type()==='prompt' ? d.accept(promptAnswers.shift() ?? d.defaultValue()) : d.accept());
     server.on('request',async (req,res)=>{
       try {
         const pathname=new URL(req.url,'http://localhost').pathname;
-        if (!(process.env.MP2K_WEB_ROOT && pathname==='/') && !['/synth-gba-mp2k/','/playground/','/synth/synth_','/js/','/generated/','/synth-dmg/','/vgm_analyzer/gsf/','/synth-nitro-ds/','/synth-scsp/'].some(prefix=>pathname.startsWith(prefix))) throw Error();
+        if (!(process.env.MP2K_WEB_ROOT && pathname==='/') && !['/synth-gba-mp2k/','/playground/','/synth/synth_','/synth-spu/file_context_menu.js','/js/','/generated/','/synth-dmg/','/vgm_analyzer/gsf/','/synth-nitro-ds/','/synth-scsp/'].some(prefix=>pathname.startsWith(prefix))) throw Error();
         const file=path.join(webRoot,pathname==='/'?'index.html':pathname);
         let body=await fs.readFile(file);
         if (!stress && file.endsWith('/worklet.mjs')) {
@@ -110,14 +111,262 @@ async function main() {
       await page.reload();
     }
     const tab=async name=>{
-      if (['pcm','psg','adsr','lfo','group'].includes(name)) {
+      if (['pcm','psg','adsr','mapping','controls','lfo','group'].includes(name)) {
         await page.locator('#top-tabs [data-panel=mp2k]').click();
-        await page.locator('#mp2k-tabs [data-panel='+name+']').click();
+        const section=name==='group' ? 'group' : 'track';
+        await page.locator('#mp2k-tabs [data-panel='+section+']').click();
+        if (section!=='group') await page.locator('#mp2k-detail-tabs [data-panel='+name+']').click();
       } else if (['direct','dmgapu'].includes(name)) {
         await page.locator('#top-tabs [data-panel=soundchip]').click();
         await page.locator('#chip-tabs [data-panel='+name+']').click();
       } else await page.locator('button[data-panel='+name+']:visible').click();
     };
+    if (process.argv.includes('--voice-files')) {
+      await page.waitForFunction(()=>!document.querySelector('#import').disabled);
+      const fileRows=await page.locator('#voice-files button').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().top));
+      assert.ok(fileRows.length>1 && fileRows.every((y,i)=>!i || y>fileRows[i-1]));
+      await page.click('#new-voice');
+      await page.locator('#add-voice-number').fill('9999');
+      await page.getByRole('button',{name:'Add voice',exact:true}).click();
+      await page.locator('#voice-preset').selectOption('demo-bell.wav');
+      assert.equal(await page.locator('dialog[open]').count(),0);
+      const voice=page.getByRole('button',{name:'9999.voice.json',exact:true});
+      await voice.waitFor();
+      await page.reload();
+      await voice.click();
+      assert.equal(await page.locator('#voice-preset').inputValue(),'demo-bell.wav');
+      assert.equal(await page.locator('#voice-definitions [aria-pressed=true]').textContent(),'V9999');
+      await tab('controls');
+      await page.locator('#group-programs').selectOption('9999');
+      await page.locator('#use-program').click();
+      await page.evaluate(async()=>{const chip=await useSoundChip('mp2k');chip.noteOn(CH1,60);});
+      await page.waitForFunction(()=>window.pcmVoices.some(v=>v[0]==='demo-bell.wav'));
+      await page.getByLabel('Menu',{exact:true}).click();
+      const saving=page.waitForEvent('download');
+      await page.click('#export-cassette');
+      const zip=await fs.readFile(await (await saving).path());
+      const doc=await page.evaluate(async bytes=>{
+        const {loadPlaygroundCassette}=await import('../playground/playground_cassette.js');
+        const ar=await loadPlaygroundCassette(Uint8Array.from(bytes));
+        return JSON.parse(new TextDecoder().decode(ar.files.get('voices/9999.voice.json')));
+      },[...zip]);
+      assert.deepEqual(doc,{preset:'/presets/demo-bell.wav.json'});
+      await page.locator('#cassette-file').setInputFiles({name:'voices.zip',mimeType:'application/zip',buffer:zip});
+      await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='Cassette imported.');
+      await voice.click();
+      assert.equal(await page.locator('#voice-preset').inputValue(),'demo-bell.wav');
+      assert.deepEqual(errors,[]);
+      console.log('Voice 9999: preset reference, reload, audition, ZIP and import passed');return;
+    }
+    if (process.argv.includes('--psg-adsr')) {
+      await page.locator('#piano').click();
+      await tab('psg');
+      await tab('adsr');
+      assert.ok(await page.locator('#square-envelope').isVisible());
+      await page.keyboard.down('a');
+      await page.waitForFunction(()=>window.squarePeak>0 && window.pcmVoices.length===0);
+      await page.locator('#sq-sustain').fill('0');
+      await page.waitForFunction(()=>window.squarePeak===0 && window.pcmVoices.length===0);
+      await page.keyboard.up('a');
+      await tab('psg');
+      await page.click('#assign-square2');
+      await tab('adsr');
+      await page.locator('#sq-sustain').fill('8');
+      await page.keyboard.down('s');
+      await page.waitForFunction(()=>window.squareChannels?.[2] && window.squarePeak>0 && !window.pcmVoices.length);
+      await page.keyboard.up('s');
+      assert.deepEqual(errors,[]);
+      await tab('pcm');
+      await tab('adsr');
+      assert.ok(await page.locator('#adsr').isVisible());
+      await page.keyboard.down('a');
+      await page.waitForFunction(()=>window.pcmVoices?.some(v=>v[1]===60) && window.squarePeak===0);
+      await page.getByRole('button',{name:'Decrease sustain'}).click();
+      const sustain=Number(await page.getByLabel('sustain',{exact:true}).inputValue());
+      await page.waitForFunction(level=>document.querySelector('#envelope-meter').value===level,sustain);
+      await page.keyboard.up('a');
+      await tab('psg');
+      await tab('adsr');
+      assert.ok(await page.locator('#square-envelope').isVisible());
+      assert.equal(await page.locator('#sq-sustain').inputValue(),'8');
+      assert.deepEqual(errors,[]);
+      await page.evaluate(async()=>{
+        const chip=await useSoundChip('mp2k');
+        chip.setProgram(CH2,0,2);
+      });
+      await page.locator('#tracks').getByRole('button',{name:'CH2',exact:true}).click();
+      assert.equal(await page.locator('#sq-sustain').inputValue(),'8');
+      await page.locator('#sq-sustain').fill('6');
+      await page.locator('#tracks').getByRole('button',{name:'CH1',exact:true}).click();
+      assert.equal(await page.locator('#sq-sustain').inputValue(),'6');
+      await page.evaluate(async()=>{(await useSoundChip('mp2k')).setProgram(CH3,0,2);});
+      await page.locator('#tracks').getByRole('button',{name:'CH3',exact:true}).click();
+      assert.equal(await page.locator('#sq-sustain').inputValue(),'6');
+      assert.deepEqual(errors,[]);
+      await tab('group');
+      const rows=page.locator('#voice-definitions button');
+      assert.equal(await rows.first().textContent(),'V0');
+      assert.equal(await rows.count(),7);
+      assert.ok(await page.locator('#tracks').isHidden());
+      assert.ok(await page.locator('#use-program').isHidden());
+      await tab('controls');
+      await page.locator('#group-programs').selectOption('2');
+      await page.locator('#use-program').click();
+      await tab('psg');
+      assert.ok(await page.locator('#psg-panel').isVisible());
+      await tab('controls');
+      assert.ok(await page.locator('#track-volume').isVisible());
+      assert.ok(await page.locator('#square-envelope').isHidden());
+      await tab('lfo');
+      assert.equal(await page.locator('#lfo-heading').textContent(),'Track 3 · LFO');
+      await page.locator('#code-mode').click();
+      await tab('adsr');
+      assert.ok(await page.locator('#square-envelope').isVisible());
+      assert.ok(await page.locator('#track-volume').isHidden());
+      assert.deepEqual(errors,[]);
+      console.log('Voice, Voice Group and Track navigation, PCM/PSG audition and shared edits passed');
+      return;
+    }
+    if (process.argv.includes('--basic-sequencer')) {
+      await tab('sequencer');
+      const select=page.locator('#score-select'),text=page.locator('#command-source');
+      await select.selectOption('bass-and-hit.json');
+      const source=await text.inputValue();
+      assert.match(source,/AT 0 NOTE C2/);
+      assert.equal(await page.getByRole('button',{name:'Trigger',exact:true}).count(),0);
+      const edit=';; bass test\n'+source.replace('AT 0 NOTE C2','AT 0 NOTE C#2');
+      await text.fill(edit);
+      await page.click('#score-play');
+      await page.waitForFunction(()=>window.pcmVoices?.some(v=>v[1]===37));
+      await page.click('#score-stop');
+      await select.selectOption('bank-switch-groove.json');
+      assert.match(await text.inputValue(),/PATTERN[\s\S]+ORDER/);
+      await select.selectOption('bass-and-hit.json');
+      assert.equal(await text.inputValue(),edit);
+      await page.click('#score-play');
+      await page.waitForFunction(()=>window.pcmVoices?.some(v=>v[1]===37) && window.pcm.some(side=>side.some(Boolean)));
+      await page.click('#score-stop');
+      assert.deepEqual(errors,[]);
+      console.log('Sequence text edited, reopened and played through the PCM worklet.');
+      return;
+    }
+    if (process.argv.includes('--file-menu')) {
+      const row=path=>page.locator('[data-file-path="'+path+'"]');
+      const act=async(path,label)=>{
+        await row(path).click({button:'right'});
+        await page.getByRole('menuitem',{name:label,exact:true}).click();
+      };
+      await page.waitForFunction(()=>!document.getElementById('export-cassette').disabled);
+      await row('/examples').click();
+      await act('/examples','New folder…');
+      await act('/examples/untitled','New JavaScript file…');
+      const js='/examples/untitled/untitled.js';
+      await act(js,'Duplicate');
+      await act('/examples/untitled/untitled-copy.js','Delete');
+      promptAnswers.push('voice.js');
+      await act(js,'Rename…');
+      await act('/files/demo-bass.wav','Duplicate');
+      promptAnswers.push('my-bass.wav');
+      await act('/files/demo-bass-copy.wav','Rename…');
+      await row('/presets/my-bass.wav.json').waitFor();
+      await act('/files/my-bass.wav','Delete');
+      assert.equal(await row('/presets/my-bass.wav.json').count(),0);
+      await act('/presets','New instrument…');
+      await act('/songs/held-duet.json','Duplicate');
+      await page.reload();
+      await row('/examples').click();
+      await row('/examples/untitled/voice.js').waitFor();
+      await row('/presets/untitled.json').waitFor();
+      await row('/songs/held-duet-copy.json').waitFor();
+      await page.getByLabel('Menu',{exact:true}).click();
+      const saving=page.waitForEvent('download');
+      await page.click('#export-cassette');
+      const buffer=await fs.readFile(await (await saving).path());
+      await page.locator('#cassette-file').setInputFiles({name:'project.zip',mimeType:'application/zip',buffer});
+      await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='Cassette imported.');
+      await row('/examples/untitled/voice.js').waitFor();
+      assert.equal(await row('/examples/untitled/untitled-copy.js').count(),0);
+      assert.deepEqual(errors,[]);
+      console.log('File menu creation, duplication, deletion, reload and cassette round trip passed.');
+      return;
+    }
+    if (process.argv.includes('--reed-files')) {
+      await tab('pcm');
+      await page.getByRole('button',{name:'reed.json',exact:true}).click();
+      const folders=await page.locator('#files-pane .file-folder summary').allTextContents();
+      assert.deepEqual(folders,['examples/','presets/','samples/','sequencer-songs/','voices/']);
+      for (const id of ['preset-files','sample-files','example-files','song-files']) {
+        const names=await page.locator('#'+id+' button').allTextContents();
+        assert.deepEqual(names,[...names].sort((a,b)=>a.localeCompare(b,undefined,{numeric:true})));
+      }
+      const download=page.waitForEvent('download');
+      const row=page.getByRole('button',{name:'reed.json',exact:true});
+      await row.click({button:'right'});
+      await page.getByRole('menuitem',{name:'Download',exact:true}).click();
+      const file=await download;
+      assert.equal(file.suggestedFilename(),'reed.json');
+      const preset=JSON.parse(await fs.readFile(await file.path(),'utf8'));
+      preset.rootKey=57;
+      await page.locator('#import').setInputFiles({name:'reed.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(preset))});
+      await page.waitForFunction(()=>document.querySelector('#root').value==='57');
+      await page.evaluate(async()=>{
+        const chip=await useSoundChip('mp2k');
+        chip.setPreset(CH1,'/presets/reed.json');
+        chip.noteOn(CH1,'C4');
+      });
+      await page.waitForFunction(()=>window.pcmVoices?.some(v=>v[1]===60) && window.pcm.every(side=>side.some(Boolean)));
+      await page.getByLabel('Menu',{exact:true}).click();
+      const saving=page.waitForEvent('download');
+      await page.click('#export-cassette');
+      const archive=await fs.readFile(await (await saving).path());
+      const legacy=await page.evaluate(async bytes=>{
+        const {loadPlaygroundCassette,createPlaygroundCassetteZip}=await import('../playground/playground_cassette.js');
+        const {metadata,files}=await loadPlaygroundCassette(Uint8Array.from(bytes));
+        if (JSON.parse(new TextDecoder().decode(files.get('presets/reed.json'))).rootKey!==57) throw Error('Missing Reed edits');
+        if (!files.has('examples/bass.js')) throw Error('Missing example');
+        const entries=[...files].filter(([path])=>!['metadata.json','presets/reed.json'].includes(path))
+          .map(([path,data])=>({path:path==='examples/bass.js'?'code/bass.js':path,type:'binary',data}));
+        return [...createPlaygroundCassetteZip(entries,{metadata})];
+      },[...archive]);
+      for (const buffer of [Buffer.from(legacy),archive]) {
+        await page.locator('#cassette-file').setInputFiles({name:'reed.zip',mimeType:'application/zip',buffer});
+        await page.waitForFunction(()=>!document.querySelector('main').inert && document.querySelector('#file-status').textContent==='Cassette imported.');
+        await page.getByRole('button',{name:'reed.json',exact:true}).click();
+        assert.equal(await page.locator('#root').inputValue(),'57');
+      }
+      const song=page.locator('[data-file-path="/songs/held-duet.json"]');
+      await song.click({button:'right'});
+      await page.getByRole('menuitem',{name:'Open in Sequencer'}).click();
+      assert.ok(await page.locator('#sequencer-panel').isVisible());
+      assert.equal(await page.locator('#score-select option:checked').textContent(),'/songs/held-duet.json');
+      assert.deepEqual(errors,[]);
+      console.log('Sorted Files and Reed JSON export, import and Code playback passed.');
+      return;
+    }
+    if (process.argv.includes('--sequencer-code-restart')) {
+      for (const action of ['stop','pause','pause-stop']) {
+        await tab('sequencer');
+        await page.click('#score-play');
+        await page.waitForFunction(()=>window.pcmVoices?.some(v=>v[0]===''));
+        if (action.includes('pause')) {
+          await page.click('#score-pause');
+          await page.waitForFunction(()=>document.querySelector('#score-pause').textContent==='Resume');
+        }
+        if (action.includes('stop')) await page.click('#score-stop');
+        await tab('code');
+        await page.evaluate(()=>window.pcm.forEach(side=>side.length=0));
+        await page.click('#run');
+        await page.waitForFunction(()=>window.pcmVoices?.some(v=>v[0]==='demo-bass.wav') &&
+          window.pcm.every(side=>side.slice(-2048).some(Boolean)),null,{timeout:5000}).catch(error=>{
+          throw Error('No Code audio after Sequencer '+action,{cause:error});
+        });
+        assert.equal(await page.locator('#score-position').textContent(),'Idle');
+        await page.click('#stop');
+      }
+      assert.deepEqual(errors,[]);
+      console.log('Code Run produced bass on both FIFOs after Stop, Pause and Pause → Stop.');
+      return;
+    }
     if (process.argv.includes('--command-monaco')) {
       // Point MP2K_MONACO_MIN at monaco-editor@0.52.2/min to test offline.
       await page.route('https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.2/min/**',route=>{
@@ -173,15 +422,16 @@ async function main() {
       await page.locator('#command-track').selectOption('1');
       await page.click('#score-play');
       const at=label=>page.waitForFunction(label=>document.querySelector('#command-position').textContent===label,label);
-      await at('Line 3 → 12');
+      const offset=(await page.locator('#command-source').inputValue()).split('\n').indexOf('TRACK 2')+1;
+      await at('Line '+(offset+3)+' → '+(offset+12));
       assert.ok(await view.locator('.command-current-line').count());
       assert.ok(await view.locator('.command-call-line').count());
-      await at('Line 5');
-      await at('Line 6 → 12');
-      await at('Line 8');
+      await at('Line '+(offset+5));
+      await at('Line '+(offset+6)+' → '+(offset+12));
+      await at('Line '+(offset+8));
       await page.click('#score-pause');
       await page.waitForFunction(()=>document.querySelector('#score-pause').textContent==='Resume');
-      assert.equal(await page.locator('#command-position').textContent(),'Line 8');
+      assert.equal(await page.locator('#command-position').textContent(),'Line '+(offset+8));
       await page.click('#score-stop');
       await at('');
       await view.locator('.command-current-line').first().waitFor({state:'detached'});
@@ -203,13 +453,12 @@ async function main() {
       await track.selectOption('1');
       const original=await source.inputValue();
       await source.fill(original.replace('GOTO riff','GOTO missing'));
-      await page.click('#command-apply');
+      await page.click('#score-play');
+      assert.ok(await page.locator('#score-stop').isDisabled());
       assert.match(await page.locator('#command-status').textContent(),/Unknown label missing/);
       await track.selectOption('0');await track.selectOption('1');
       assert.match(await source.inputValue(),/GOTO missing/);
       await source.fill(original.replace('Gn2','An2'));
-      await page.click('#command-apply');
-      assert.equal(await page.locator('#command-status').textContent(),'Applied');
       await page.click('#score-play');
       await page.waitForFunction(()=>window.pcmVoices?.some(v=>v[1]===57));
       await page.waitForFunction(()=>window.pcmVoices?.some(v=>v[1]===67) && window.pcmVoices.some(v=>v[1]===48));
@@ -325,6 +574,7 @@ async function main() {
       await release.fill('254');
       await release.dispatchEvent('change');
       await usePiano();
+      await tab('controls');
       const pan=page.locator('#track-pan'),volume=page.locator('#track-volume');
       const code=page.locator('#code');
       async function drag(input,fraction) {
@@ -477,11 +727,18 @@ async function main() {
         await audible();
         await tab('direct');
         await page.waitForFunction(()=>document.querySelector('#fifo-a').previousElementSibling.textContent.includes('Timer'));
-        if (tracks.some(path=>path.includes('Ace Combat'))) {
+        if (tracks.some(path=>/Ace Combat|Solitude/.test(path))) {
+          await tab('psg');
+          await page.waitForFunction(()=>document.querySelector('#gsf-psg #apu-voices')?.textContent.includes('GSF registers'));
           await tab('pcm');
-          await page.waitForFunction(()=>/Hz/.test(document.querySelector('#reference-slots').textContent));
-          const first=await page.locator('#reference-slots').textContent();
-          await page.waitForFunction(first=>document.querySelector('#reference-slots').textContent!==first,first);
+          await page.waitForFunction(()=>document.querySelector('#voice-readout').textContent.includes('Hz'));
+          await page.locator('#voices .active').first().click();
+          assert.equal(await page.locator('#pcm-slot-detail').count(),0);
+          for (const panel of ['adsr','lfo','group']) {
+            await tab(panel==='group'?'mapping':panel);
+            await page.locator('#gsf-'+panel+' tbody tr').first().waitFor();
+          }
+          assert.ok(await page.locator('#group-bank').isHidden());
         }
         await page.locator('#reference-stop').click();
       }
@@ -605,17 +862,24 @@ async function main() {
       return;
     }
     async function checkAllocationDisplay() {
+      await tab('pcm');
+      const summary=page.locator('#pcm-voice-list > summary');
+      const first=page.locator('#voices button').first();
+      assert.ok((await first.boundingBox()).height<=38);
+      await summary.click();
+      assert.ok(await first.isHidden());
+      await summary.click();
       await tab('setting');
       await page.locator('#voice-limit').selectOption('1');
       await tab('pcm');
-      await page.locator('#pcm-conflicts summary').click();
+      assert.equal(await page.locator('#pcm-conflicts').count(),0);
       await page.evaluate(async()=>{
         const chip=await useSoundChip('mp2k');
         chip.setPreset(CH1,null);
         chip.noteOn(CH1,60,{priority:12,velocity:83});
       });
       const slot=page.locator('#voices .voice').first();
-      await page.waitForFunction(()=>document.querySelector('#voices small').textContent==='Play C4 · Vel 83 · Pri 12');
+      await page.waitForFunction(()=>document.querySelector('#voices .voice').title.includes('Play C4 · Vel 83 · Pri 12'));
       assert.match(await slot.textContent(),/C4 · CH1 · Reed/);
       await page.evaluate(async()=>{
         const chip=await useSoundChip('mp2k');
@@ -624,25 +888,31 @@ async function main() {
         chip.noteOff(CH1,64);
         chip.noteOn(CH2,67,{priority:2});
       });
-      await page.waitForFunction(()=>document.querySelectorAll('#pcm-conflict-log li').length===3);
-      const entries=await page.locator('#pcm-conflict-log li').allTextContents();
-      assert.match(entries[0],/Voice 1.*CH2 G4.*reused releasing voice CH1 E4/);
-      assert.match(entries[1],/Voice 1.*CH1 E4.*replaced held voice.*CH1 C4/);
-      assert.match(entries[2],/Rejected CH2 D4.*Voice 1 CH1 C4.*higher priority and earlier track/);
-      await page.locator('#pcm-conflicts summary').click();
       await page.evaluate(async()=>{
         const chip=await useSoundChip('mp2k');
         chip.noteOff(CH2,67);
         chip.noteOn(CH1,69);chip.noteOff(CH1,69);
       });
       await page.waitForFunction(()=>!document.querySelector('#voices .active'));
-      assert.equal(await page.locator('#pcm-conflict-log li').count(),3);
       await tab('setting');await page.locator('#voice-limit').selectOption('8');
       assert.deepEqual(errors,[]);
-      console.log('PCM slot metadata, rejection, held steal, release reuse and closed history pass.');
+      console.log('Compact PCM cards and voice allocation playback passed.');
     }
     async function checkSlotInspector() {
       await tab('pcm');
+      await page.locator('#piano').click();
+      const listHeight=()=>page.locator('#pcm-voice-list').evaluate(node=>node.getBoundingClientRect().height);
+      for (const width of [420,1100]) {
+        await page.setViewportSize({width,height:850});
+        const idleHeight=await listHeight();
+        await page.keyboard.down('a');
+        try {
+          await page.waitForFunction(()=>document.querySelector('#voice-readout').textContent.includes('Hz'));
+          assert.equal(await listHeight(),idleHeight,'key down at '+width+'px');
+        } finally {await page.keyboard.up('a');}
+        await page.waitForFunction(()=>!document.querySelector('#voice-readout').textContent);
+        assert.equal(await listHeight(),idleHeight,'key up at '+width+'px');
+      }
       const slots=page.locator('#voices button');
       await slots.nth(0).click();
       await page.evaluate(async()=>{
@@ -653,21 +923,16 @@ async function main() {
       });
       async function expectSlot(track,hz) {
         await page.waitForFunction(({track,hz})=>{
-          const text=id=>document.getElementById(id).textContent;
-          const [left,right]=text('slot-gain').split(' / ').map(Number);
-          return text('slot-source').startsWith('CH'+track+' · demo-loop-bass.wav') &&
-            text('slot-rate')===hz+'.00 Hz · Pitched' &&
-            (track===1 ? left>right : right>left) &&
-            Number(text('slot-position'))>0 && /^0x[0-9a-f]{8}$/.test(text('slot-phase'));
+          const summary=document.querySelector('#voice-readout').textContent;
+          const gains=/Gain (\d+) \/ (\d+)/.exec(summary);
+          return summary.includes('CH'+track+' · ') && summary.includes(hz.toFixed(1)+' Hz') && gains &&
+            (track===1 ? +gains[1]>+gains[2] : +gains[2]>+gains[1]);
         },{track,hz});
       }
       await expectSlot(1,8192);
       await slots.nth(1).click();
       await expectSlot(2,16384);
       await page.evaluate(async()=>{const chip=await useSoundChip('mp2k');chip.noteOff(CH2);});
-      await page.waitForFunction(()=>document.querySelector('#slot-source').textContent==='Idle' &&
-        document.querySelector('#slot-position').textContent==='—');
-      await slots.nth(0).click();
       await expectSlot(1,8192);
       await tab('setting');
       await page.evaluate(async()=>{
@@ -677,7 +942,7 @@ async function main() {
       await tab('pcm');
       await expectSlot(1,4096);
       await slots.nth(0).click();
-      assert.ok(await page.locator('#pcm-slot-detail').isHidden());
+      assert.equal(await page.locator('#pcm-slot-detail').count(),0);
       await page.evaluate(async()=>{const chip=await useSoundChip('mp2k');chip.noteOff(CH1);});
       assert.deepEqual(errors,[]);
       console.log('Selected PCM slot tracks independent readers and opposite gains for two voices sharing one WAV.');
@@ -731,7 +996,7 @@ async function main() {
     async function checkEnvelopeWidth() {
       const previous=page.viewportSize();
       await tab('pcm');
-      await page.locator('#synth-preset').selectOption({label:'Reed'});
+      await page.locator('#synth-preset').selectOption({label:'reed.json'});
       await tab('adsr');
       for (const width of [390,1280]) {
         await page.setViewportSize({width,height:800});
@@ -758,19 +1023,19 @@ async function main() {
     if (process.argv.includes('--slot-inspector')) {await checkSlotInspector();return;}
     if (process.argv.includes('--allocation-display')) {await checkAllocationDisplay();return;}
     async function checkFactoryExamples() {
-      async function freshExample(id,folder) {
+      async function freshExample(id) {
         await page.locator('#synth-mode').click();
         if (!await page.locator('#files-pane').isVisible()) await page.locator('#files-toggle').click();
         await page.getByLabel('Menu',{exact:true}).click();
         await page.locator('#new-cassette').click();
         await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='New cassette.');
-        const button=page.locator('#'+folder+'-files [data-example="'+id+'"]');
+        const button=page.locator('#example-files [data-example="'+id+'"]');
         if (!await button.isVisible()) await button.locator('xpath=ancestor::details/summary').click();
         await button.click();
         assert.equal(await page.locator('#example').inputValue(),id);
       }
       const done=()=>page.waitForFunction(()=>document.querySelector('#status').textContent==='Done');
-      await freshExample('fixed-vs-pitched','example');
+      await freshExample('fixed-vs-pitched');
       await page.locator('#run').click();
       for (const fixed of [true,false]) {
         let previousHz=0;
@@ -815,7 +1080,7 @@ async function main() {
         await page.keyboard.up('d');
         await page.keyboard.up('a');
       }
-      await freshExample('held-bend','example');
+      await freshExample('held-bend');
       await page.locator('#run').click();
       await page.waitForFunction(()=>window.pcmVoices?.length===2 && window.ch1Bend===0);
       const readers=await page.evaluate(()=>window.pcmVoices.map(v=>({id:v[6],frequency:v[5]})));
@@ -831,7 +1096,7 @@ async function main() {
       }
       await done();
       await page.waitForFunction(()=>window.pcmVoices.length===0);
-      await freshExample('pitch-lfo','example');
+      await freshExample('pitch-lfo');
       await tab('lfo');
       await page.locator('#run').click();
       await page.waitForFunction(()=>window.pcmVoices?.length===1 && window.pcmVoices[0][0]==='demo-loop-bass.wav' &&
@@ -849,17 +1114,17 @@ async function main() {
       await page.locator('#run').click();
       await page.waitForFunction(()=>Math.abs(Number(document.querySelector('#lfo-offset').textContent))>0.75);
       await done();
-      await freshExample('tempo-duet','example');
+      await freshExample('tempo-duet');
       await page.locator('#run').click();
       await page.waitForFunction(()=>window.pcmVoices?.some(v=>v[1]===48));
       await page.waitForFunction(()=>window.squareChannels?.[2]?.key===67);
       await page.waitForFunction(()=>window.squareChannels?.[1]?.key===60);
       await done();
-      await freshExample('boundary','script');
+      await freshExample('boundary');
       await page.locator('#run').click();
       await done();
       assert.equal(await page.locator('#allocation-result').textContent(),'Update 15 → Voice 4 · Update 16 → Voice 1');
-      await freshExample('tail','script');
+      await freshExample('tail');
       await page.locator('#run').click();
       await page.waitForFunction(()=>window.pcmVoices?.some(v=>v[0]==='demo-bass.wav'));
       await page.waitForFunction(()=>document.querySelector('#voices [data-stage=tail]'));
@@ -1139,6 +1404,7 @@ async function main() {
       await page.keyboard.down('a');
       await page.waitForFunction(()=>[48,60].every(key=>window.pcmVoices?.some(v=>v[1]===key)));
       const ids=await page.evaluate(()=>window.pcmVoices.map(v=>v[6]));
+      await tab('controls');
       await page.locator('#track-volume').fill('87');
       await tab('code');
       await page.locator('#code').fill('const chip=await useSoundChip("mp2k");chip.setPan(CH1,21);');
@@ -1227,6 +1493,14 @@ async function main() {
     async function checkSongTemplates() {
       const add=page.locator('#new-song'),submit=page.locator('#song-form').getByRole('button',{name:'Add song'});
       const name=page.locator('#song-filename'),source=page.locator('#song-template');
+      await tab('sequencer');
+      await page.getByRole('button',{name:'New song…',exact:true}).click();
+      assert.equal(await source.inputValue(),':track');
+      await name.fill('empty-instructions.json');
+      await submit.click();
+      assert.equal(await page.locator('#command-source').inputValue(),'FINE');
+      assert.ok(await page.locator('#score-effect').isHidden());
+      assert.ok(await page.locator('#score-tracks').isHidden());
       await add.click();await page.locator('#song-cancel').click();
       await add.click();await submit.click();
       assert.equal(await page.locator('#score-select').inputValue(),'song-1.json');
@@ -1239,6 +1513,13 @@ async function main() {
         const {loadPlaygroundCassette,createPlaygroundCassetteZip}=await import('../playground/playground_cassette.js');
         const {metadata,files}=await loadPlaygroundCassette(Uint8Array.from(bytes));
         files.delete('songs/bank-switch-groove.json');
+        const {voiceDescriptor,voiceAddress}=await import('./pcm-voice-files.mjs');
+        metadata.mp2k.programs={};
+        for (const [path,data] of files) if (path.startsWith('voices/') && path.endsWith('.voice.json')) {
+          const number=Number(path.slice(7).split('.')[0]);
+          metadata.mp2k.programs[voiceAddress(number).join('/')]=voiceDescriptor(JSON.parse(new TextDecoder().decode(data)),'reed.json');
+          files.delete(path);
+        }
         metadata.mp2k.programs['1/0']={path:'demo-loop-bass.wav'};
         metadata.mp2k.programs['2/0']={path:'demo-kit.json'};
         metadata.mp2k.programs['3/0']={path:'demo-split.json'};
@@ -1266,7 +1547,7 @@ async function main() {
       await page.reload();
       await page.waitForFunction(()=>document.querySelector('#score-select').value==='bank-switch-groove.json');
       await page.locator('button[data-panel=sequencer]:visible').click();
-      const rows=page.locator('#score-programs button');
+      const rows=page.locator('#score-programs span');
       assert.deepEqual(await rows.allTextContents(),expected);
       await page.locator('#event-pattern').selectOption('downbeat');
       const eventIndex=page.locator('#event-index'),voice=page.locator('#event-voice');
@@ -1275,8 +1556,10 @@ async function main() {
       await eventIndex.selectOption('1');
       assert.equal(await voice.textContent(),expected[1]);
       await rows.nth(1).click();
+      assert.ok(await page.locator('#sequencer-panel').isVisible());
+      await page.locator('#score-programs button').nth(1).click();
       await page.locator('#synth-preset').selectOption('demo-metal-tick.wav');
-      assert.equal(await page.locator('#group-bank').inputValue(),'7');
+      assert.equal(await page.locator('#group-program').inputValue(),'896');
       await page.locator('#store-program').click();
       await page.locator('button[data-panel=sequencer]:visible').click();
       assert.equal(await page.locator('#score-select').inputValue(),groove);
@@ -1427,15 +1710,14 @@ async function main() {
       await page.locator(bar+' [data-panel='+previous+']').click();
     }
     await page.waitForFunction(()=>!document.querySelector('#import').disabled);
-    await tab('group');
-    assert.equal(await page.locator('#group-programs option').count(),5);
-    await page.locator('#group-bank').fill('12');
-    await page.locator('#group-program').fill('34');
+    await tab('controls');
+    assert.equal(await page.locator('#group-programs option').count(),7);
+    await page.locator('#group-program').fill('1570');
     await page.locator('#use-program').click();
     assert.match(await page.locator('#group-status').textContent(),/Empty voice program 12\/34/);
     await page.locator('#store-program').click();
-    assert.equal(await page.locator('#assigned-program').textContent(),'Bank 12 · Program 34');
-    assert.equal(await page.locator('#group-programs option').count(),1);
+    assert.equal(await page.locator('#assigned-program').textContent(),'Voice 1570');
+    assert.equal(await page.locator('#group-programs option').count(),8);
     await page.evaluate(async()=>{
       const chip=await useSoundChip('mp2k');
       chip.setPreset(CH3,'/presets/demo-loop-bass.wav.json');
@@ -1489,7 +1771,7 @@ async function main() {
       window.pcmVoices.some(([wav,key])=>wav==='demo-bass.wav' && key===60));
     await page.keyboard.up('a');
     assert.match(await page.locator('#group-tone').textContent(),/C4 → PCM · demo-bass.wav · Play key 60/);
-    await page.locator('#synth-preset').selectOption({label:'Reed'});
+    await page.locator('#synth-preset').selectOption({label:'reed.json'});
     await page.locator('#tracks').getByRole('button',{name:'AUTO',exact:true}).click();
     await tab('code');
     await checkCompiledScore();
@@ -1611,7 +1893,7 @@ return "Rest completed at update "+endFrame;`);
     assert.equal(await page.locator('#sample-name').textContent(),'Noise');
     await page.locator('#synth-preset').selectOption({label:'demo-bell.wav.json'});
     assert.equal(await page.locator('#sample-name').textContent(),'demo-bell.wav');
-    await page.locator('#synth-preset').selectOption({label:'Reed'});
+    await page.locator('#synth-preset').selectOption({label:'reed.json'});
     await page.locator('#files-toggle').click();
     assert.ok(await page.locator('#preset-files button[data-path="demo-bell.wav.json"]').isVisible());
     await page.locator('#instruments').getByRole('button',{name:'Bass'}).click();
@@ -1646,6 +1928,7 @@ return "Rest completed at update "+endFrame;`);
     await page.locator('#key-priority').fill('40');
     for (const key of ['a','s','d','f']) await page.keyboard.down(key);
     await page.waitForFunction(()=>window.pcmVoices.length===4 && window.pcmVoices.every(v=>v[3]===75 && v[4]===40));
+    await tab('controls');
     for (const [id,value] of [['volume',96],['pan',84],['bendRange',7],['bend',12],['keyShift',-3],['tune',16]])
       await page.locator('#track-'+id).fill(String(value));
     await page.waitForFunction(()=>window.track1.volume===96 && window.track1.pan===84 && window.track1.bendRange===7 && window.track1.bend===12 && window.track1.keyShift===-3 && window.track1.tune===16);
@@ -1709,10 +1992,11 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await tab('lfo');
     await page.locator('#lfo-speed').fill('16');
     await page.locator('#lfo-depth').fill('8');
+    await tab('controls');
     await page.locator('#track-bendRange').fill('9');
     await page.locator('#track-keyShift').fill('4');
     await page.locator('#track-tune').fill('-24');
-    await tab('adsr');
+    await tab('controls');
     await page.locator('#echo-level').fill('18');
     await page.locator('#echo-frames').fill('5');
     await tab('setting');
@@ -1793,10 +2077,10 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.locator('#voice-limit').selectOption('8');
     await page.locator('#pcm-master').fill('15');
     await page.locator('#reverb-depth').fill('0');
-    await tab('adsr');
+    await tab('controls');
     await page.locator('#echo-level').fill('0');
     await page.locator('#echo-frames').fill('0');
-    await tab('pcm');
+    await tab('controls');
     await page.locator('#track-keyShift').fill('0');
     await page.locator('#track-tune').fill('0');
     await openCode();
@@ -1816,7 +2100,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     const snippet=await page.evaluate(()=>navigator.clipboard.readText());
     assert.ok(snippet.includes(JSON.stringify('/presets/'+sampleName+'.json')));
     assert.ok(snippet.includes('pcm.noteOn(CH1, 62)'));
-    await page.getByRole('button',{name:'Reed',exact:true}).click();
+    await page.getByRole('button',{name:'reed.json',exact:true}).click();
     await page.locator('#code').fill(snippet);
     await page.locator('#run').click();
     await page.waitForFunction(name=>[...document.querySelectorAll('.voice.active b')].some(b=>b.textContent.includes(name)),sampleName);
@@ -1913,6 +2197,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     assert.equal(await page.locator('#track-tune').inputValue(),'8');
     for (const [id,value] of Object.entries({'pcm-master':11,'reverb-depth':7,'echo-level':21,'echo-frames':3}))
       assert.equal(await page.locator('#'+id).inputValue(),String(value));
+    await tab('controls');
     await page.locator('#track-keyShift').fill('0');
     await page.locator('#track-tune').fill('0');
     await page.locator('#code-mode').click();
@@ -1934,7 +2219,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
       return grid.some((x,i)=>i>0 && x-grid[i-1]===112); // 224 native samples at two samples/pixel
     });
     await page.keyboard.up('a');
-    await tab('group');
+    await tab('mapping');
     assert.match(await page.locator('#assignments button').nth(4).textContent(),/demo-loop-bass.wav/);
     await page.locator('#group-psg').click();
     await page.locator('#assign-square').click();
@@ -1963,7 +2248,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.keyboard.down('a');
     await page.waitForFunction(()=>document.querySelector('#square-state').textContent.includes('Sweep overflow') && window.squarePeak===0);
     await page.keyboard.up('a');
-    await tab('group');
+    await tab('mapping');
     await page.locator('#group-psg').click();
     await page.locator('#assign-square2').click();
     await tab('psg');
@@ -1973,7 +2258,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.waitForFunction(()=>window.squarePeak>0);
     await page.keyboard.up('a');
     await page.waitForFunction(()=>window.squarePeak===0 && document.querySelector('#square-state').textContent==='Idle');
-    await tab('group');
+    await tab('mapping');
     await page.locator('#group-psg').click();
     await page.locator('#assign-wave').click();
     await tab('psg');
@@ -2024,7 +2309,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.waitForFunction(()=>window.squarePeak>0);
     await page.keyboard.up('a');
     await page.waitForFunction(()=>document.querySelector('#square-env-state').textContent.startsWith('release'));
-    await tab('group');
+    await tab('mapping');
     await page.locator('#group-psg').click();
     await page.locator('#assign-noise').click();
     await tab('psg');
@@ -2032,10 +2317,10 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.keyboard.down('a');
     await page.waitForFunction(()=>window.squarePeak>0 && document.querySelector('#square-state').textContent.includes('NR43'));
     await page.keyboard.up('a');
-    await tab('group');
+    await tab('mapping');
     await page.locator('#group-pcm').click();
     assert.equal(await page.locator('#sample-name').textContent(),'demo-bell.wav');
-    await page.getByText('code/',{exact:true}).click();
+    await page.locator('#example-files').evaluate(node=>{node.closest('details').open=true;});
     await page.getByRole('button',{name:'noise.js',exact:true}).click();
     await page.locator('#run').click();
     await page.waitForFunction(()=>document.querySelector('#status').textContent==='Done');
@@ -2054,14 +2339,14 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     assert.ok(await page.locator('#import-cassette').isVisible());
     await page.keyboard.press('Escape');
     assert.ok(await page.locator('#import-cassette').isHidden());
-    await tab('group');
+    await tab('mapping');
     await page.locator('#group-psg').click();
     await page.locator('#assign-wave').click();
     await tab('psg');
     await page.locator('#wave-triangle').click();
     await page.locator('#split-lower').selectOption('demo-bass.wav');
     await page.locator('#create-wave-split').click();
-    assert.equal(await page.locator('#mp2k-tabs [data-panel=group]').getAttribute('aria-pressed'),'true');
+    assert.equal(await page.locator('#mp2k-detail-tabs [data-panel=mapping]').getAttribute('aria-pressed'),'true');
     assert.ok(await page.locator('#split-editor').isVisible());
     assert.match(await page.locator('#split-editor').textContent(),/B3 · demo-bass.wav[\s\S]*C4[\s\S]*PSG Wave/);
     await tab('keyboard');
@@ -2074,7 +2359,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.locator('#playhead').waitFor({state:'visible'});
     await page.keyboard.up('j');
     await page.waitForFunction(()=>window.soundingWave?.[15]===15 && !window.pcm[0].slice(-448).some(Boolean));
-    await tab('group');
+    await tab('mapping');
     await page.locator('#split-up').click();
     await page.locator('#split-up').click();
     assert.equal(await page.locator('#split-note').textContent(),'D4');
@@ -2092,7 +2377,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.keyboard.down('w');
     await page.keyboard.down('s');
     await page.waitForFunction(()=>window.pcmVoices.some(([wav,key])=>wav==='demo-bass.wav' && key===61) && window.soundingWave?.[15]===15);
-    await tab('group');
+    await tab('mapping');
     await page.locator('#split-ranges button').nth(0).click();
     await page.locator('#split-sound').selectOption('demo-loop-bass.wav.json');
     await page.locator('#split-ranges button').nth(1).click();
@@ -2111,12 +2396,12 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await setRangeRelease(7);
     assert.match(await page.locator('#split-env-target').textContent(),/PSG Wave/);
     assert.equal(await releaseField.getAttribute('max'),'7');
-    await tab('group');
+    await tab('mapping');
     await page.locator('#split-ranges button').nth(0).click();
     await setRangeRelease(0);
     assert.match(await page.locator('#split-env-target').textContent(),/demo-loop-bass.wav.json/);
     assert.equal(await releaseField.getAttribute('max'),'255');
-    await tab('group');
+    await tab('mapping');
     const editReport=await page.evaluate(()=>window.voiceReports);
     await page.waitForFunction(n=>window.voiceReports>=n+4,editReport);
     assert.ok(await page.evaluate(()=>window.soundingWave?.[15]===15 && window.pcmVoices.some(([wav,key])=>wav==='demo-bass.wav' && key===61)));
@@ -2134,7 +2419,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
       const position=parseFloat(marker.style.left)*Number(document.querySelector('#end').max)/100;
       return !marker.hidden && position>=2048 && position<4096 && window.soundingWave?.[0]===15;
     });
-    await tab('group');
+    await tab('mapping');
     await page.keyboard.up('w');
     await page.keyboard.up('s');
     await page.getByLabel('Menu',{exact:true}).click();
@@ -2145,7 +2430,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     assert.equal(await page.locator('#split-note').textContent(),'C#4');
     await page.locator('#cassette-file').setInputFiles({name:'split.zip',mimeType:'application/zip',buffer:splitZip});
     await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='Cassette imported.');
-    await tab('group');
+    await tab('mapping');
     assert.equal(await page.locator('#split-note').textContent(),'D4');
     await page.locator('#split-ranges button').first().click();
     await tab('pcm');
@@ -2160,7 +2445,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.keyboard.up('s');
     await page.waitForFunction(()=>window.waveStage==='release' && !window.pcm[0].slice(-224).some(Boolean));
     await page.waitForFunction(()=>!window.soundingWave);
-    await tab('group');
+    await tab('mapping');
     await page.locator('#split-ranges button').nth(1).click();
     const upperSound=page.locator('#split-sound');
     await upperSound.selectOption('demo-loop-bass.wav.json');
@@ -2177,7 +2462,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.keyboard.down('s');
     await page.locator('#playhead').waitFor({state:'visible'});
     await expectSplitNotes('demo-loop-bass.wav');
-    await tab('group');
+    await tab('mapping');
     await upperSound.selectOption('demo-bass.wav.json');
     const swapReport=await page.evaluate(()=>window.voiceReports);
     await page.waitForFunction(n=>window.voiceReports>=n+4,swapReport);
@@ -2191,7 +2476,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await tab('adsr');
     assert.match(await page.locator('#split-env-target').textContent(),/PCM · .*demo-bass.wav.json/);
     assert.equal(await releaseField.getAttribute('max'),'255');
-    await tab('group');
+    await tab('mapping');
     await page.getByLabel('Menu',{exact:true}).click();
     const pcmDownload=page.waitForEvent('download');
     await page.locator('#export-cassette').click();
@@ -2199,7 +2484,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await upperSound.selectOption('wave');
     await page.locator('#cassette-file').setInputFiles({name:'pcm-split.zip',mimeType:'application/zip',buffer:pcmZip});
     await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='Cassette imported.');
-    await tab('group');
+    await tab('mapping');
     await page.locator('#split-ranges button').nth(1).click();
     assert.equal(await upperSound.inputValue(),'demo-bass.wav.json');
     assert.equal(await page.locator('#split-note').textContent(),'D4');
@@ -2209,7 +2494,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await expectSplitNotes('demo-bass.wav');
     await page.keyboard.up('s');
     await page.keyboard.up('w');
-    await tab('group');
+    await tab('mapping');
     await upperSound.selectOption('wave');
     await tab('adsr');
     assert.equal(await releaseField.inputValue(),'7');
@@ -2218,7 +2503,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.waitForFunction(()=>window.soundingWave?.[0]===15 && window.soundingWave[31]===0);
     await page.keyboard.up('s');
     console.log('PCM split retains held notes, WAV assignments, split point and alternate Wave across cassette restore.');
-    await tab('group');
+    await tab('mapping');
     const splitTrack=await page.locator('#track-name').textContent();
     const createFromGroup=async (name,sound,boundary=62)=>{
       await page.locator('#split-new').click();
@@ -2247,7 +2532,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     const directDownload=page.waitForEvent('download');
     await page.locator('#export-cassette').click();
     const directZip=await fs.readFile(await (await directDownload).path());
-    await tab('group');
+    await tab('mapping');
     await createFromGroup('bass and wave','wave');
     await playDirectSplit(true);
     await page.locator('#cassette-file').setInputFiles({name:'direct.zip',mimeType:'application/zip',buffer:directZip});
@@ -2255,7 +2540,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     assert.equal(await page.locator('#files button[aria-pressed=true]').first().textContent(),'two WAVs.json');
     await playDirectSplit(false);
     console.log('Created PCM/PCM and PCM/Wave splits from Voice Group and replayed the restored cassette.');
-    await tab('group');
+    await tab('mapping');
     await createFromGroup('bass and pulse','square1');
     await page.locator('#split-ranges button').nth(1).click();
     await page.locator('#split-duty').selectOption('1');
@@ -2264,7 +2549,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.locator('#split-sweep-shift').fill('3');
     await page.locator('#split-sweep-shift').press('Tab');
     await setRangeRelease(2);
-    await tab('group');
+    await tab('mapping');
     await page.getByLabel('Menu',{exact:true}).click();
     const pulseDownload=page.waitForEvent('download');
     await page.locator('#export-cassette').click();
@@ -2283,7 +2568,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await playSquareSplit(2);
     await page.locator('#cassette-file').setInputFiles({name:'pulse.zip',mimeType:'application/zip',buffer:pulseZip});
     await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='Cassette imported.');
-    await tab('group');
+    await tab('mapping');
     await page.locator('#split-ranges button').nth(1).click();
     assert.equal(await upperSound.inputValue(),'square1');
     assert.equal(await page.locator('#split-sweep-period').inputValue(),'1');
@@ -2293,14 +2578,14 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     assert.equal(await releaseField.inputValue(),'2');
     await playSquareSplit(1);
     console.log('Square split duty, envelope and sweep survive cassette restore and replay.');
-    await tab('group');
+    await tab('mapping');
     await createFromGroup('bass and noise','noise');
     const upperRange=page.locator('#split-ranges button').nth(1);
     await upperRange.click();
     assert.match(await upperRange.textContent(),/Noise · 15-bit/);
     await page.locator('#split-width-7').click();
     await setRangeRelease(3);
-    await tab('group');
+    await tab('mapping');
     await page.getByLabel('Menu',{exact:true}).click();
     const noiseDownload=page.waitForEvent('download');
     await page.locator('#export-cassette').click();
@@ -2308,7 +2593,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await upperSound.selectOption('wave');
     await page.locator('#cassette-file').setInputFiles({name:'noise.zip',mimeType:'application/zip',buffer:noiseZip});
     await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='Cassette imported.');
-    await tab('group');
+    await tab('mapping');
     await upperRange.click();
     assert.equal(await upperSound.inputValue(),'noise');
     assert.equal(await page.locator('#split-width-7').getAttribute('aria-pressed'),'true');
@@ -2321,7 +2606,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
       window.pcmVoices.some(([wav,key])=>wav==='demo-loop-bass.wav' && key===61));
     await page.keyboard.up('s');
     await page.keyboard.up('w');
-    await tab('group');
+    await tab('mapping');
     console.log('Restored split Noise width and ADSR play over the held PCM key.');
     await createFromGroup('three registers','wave',60);
     const regions=page.locator('#split-ranges button');
@@ -2358,7 +2643,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     const threeDownload=page.waitForEvent('download');
     await page.locator('#export-cassette').click();
     const threeZip=await fs.readFile(await (await threeDownload).path());
-    await tab('group');
+    await tab('mapping');
     await regions.nth(2).click();
     await upperSound.selectOption('wave');
     await page.locator('#cassette-file').setInputFiles({name:'three.zip',mimeType:'application/zip',buffer:threeZip});
@@ -2370,7 +2655,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.keyboard.down('k');
     const heldHigh=()=>page.waitForFunction(()=>window.pcmVoices.some(([wav,key])=>wav==='demo-bass.wav' && key===72));
     await heldHigh();
-    await tab('group');
+    await tab('mapping');
     await regions.nth(1).click();
     await page.locator('#split-merge').click();
     assert.equal(await page.locator('#merge-neighbor option').count(),2);
@@ -2393,7 +2678,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.keyboard.down('k');
     await page.waitForFunction(()=>window.waveKey===72);
     await page.keyboard.up('k');
-    await tab('group');
+    await tab('mapping');
     await page.locator('#split-merge').click();
     await mergeButton.click();
     assert.equal(await regions.count(),1);
@@ -2416,7 +2701,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
       await page.keyboard.up(key);
       await page.waitForFunction(()=>window.kitNoise===undefined);
     }
-    await tab('group');
+    await tab('mapping');
     await page.getByRole('button',{name:'D4 · Noise',exact:true}).click();
     await page.keyboard.down('s');
     await page.waitForFunction(()=>window.kitNoise===0x25);
@@ -2471,7 +2756,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.locator('#kit-width-7').click();
     await setRangeRelease(3);
     assert.match(await page.locator('#split-env-target').textContent(),/F4 · Noise/);
-    await tab('group');
+    await tab('mapping');
     await page.keyboard.down('f');
     await page.waitForFunction(()=>window.kitNoise===0x2d);
     await page.keyboard.up('f');
@@ -2485,7 +2770,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await usePiano();
     await page.locator('#cassette-file').setInputFiles({name:'kit.zip',mimeType:'application/zip',buffer:kitZip});
     await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='Cassette imported.');
-    await tab('group');
+    await tab('mapping');
     await page.getByRole('button',{name:'D4 · Noise',exact:true}).click();
     assert.equal(await page.locator('#kit-play-key').textContent(),'68 (G#4)');
     assert.equal(await page.locator('#kit-width-7').getAttribute('aria-pressed'),'true');
@@ -2502,7 +2787,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     assert.equal(await page.locator('#kit-width-7').getAttribute('aria-pressed'),'true');
     await tab('adsr');
     assert.equal(await releaseField.inputValue(),'3');
-    await tab('group');
+    await tab('mapping');
     await page.keyboard.down('f');
     await page.waitForFunction(()=>window.kitNoise===0x2d);
     await page.keyboard.up('f');
@@ -2510,7 +2795,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.getByRole('button',{name:'D4 · Noise',exact:true}).click();
     await tab('adsr');
     assert.equal(await releaseField.inputValue(),'1');
-    await tab('group');
+    await tab('mapping');
     console.log('Added PCM and Noise on F4, deleted the PCM assignment, and recalled the Noise from cassette.');
     await choose('CH8');
     await page.locator('#kit-new').click();
@@ -2542,7 +2827,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.locator('#split-sweep-shift').fill('2');
     await page.locator('#split-sweep-shift').press('Tab');
     await setRangeRelease(3);
-    await tab('group');
+    await tab('mapping');
     await page.locator('#kit-add summary').click();
     await page.locator('#kit-free-key').selectOption('65');
     await page.locator('#kit-sound').selectOption('wave');
@@ -2550,7 +2835,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.locator('#kit-key-down').click();
     await page.locator('#split-wave').click({position:{x:2,y:2}});
     await setRangeRelease(2);
-    await tab('group');
+    await tab('mapping');
     await page.locator('#kit-add summary').click();
     await page.locator('#kit-free-key').selectOption('67');
     await page.locator('#kit-sound').selectOption('square2');
@@ -2563,7 +2848,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     const drumSustain=page.getByLabel('sustain',{exact:true});
     await drumSustain.fill('15');
     await drumSustain.press('Tab');
-    await tab('group');
+    await tab('mapping');
     await page.getByLabel('Menu',{exact:true}).click();
     const studioDownload=page.waitForEvent('download');
     await page.locator('#export-cassette').click();
@@ -2582,7 +2867,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.keyboard.down('s');
     await page.waitForFunction(()=>window.kitNoise===0x25);
     await page.keyboard.up('s');
-    await tab('group');
+    await tab('mapping');
     await page.getByRole('button',{name:'E4 · Square 1',exact:true}).click();
     assert.equal(await page.locator('#kit-play-key').textContent(),'61 (C#4)');
     assert.equal(await page.locator('#split-sweep-shift').inputValue(),'2');
@@ -2594,7 +2879,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.waitForFunction(()=>window.squareChannels?.[1]?.key===64 && window.squareChannels[1].duty===1 && window.squarePeak>0);
     await page.keyboard.up('d');
     await page.waitForFunction(()=>!window.squareChannels[1]);
-    await tab('group');
+    await tab('mapping');
     await page.getByRole('button',{name:'F4 · PSG Wave',exact:true}).click();
     assert.equal(await page.locator('#kit-play-key').textContent(),'59 (B3)');
     await tab('adsr');
@@ -2604,7 +2889,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.waitForFunction(()=>window.waveKey===65 && window.soundingWave?.[0]===15 && window.squarePeak>0);
     await page.keyboard.up('f');
     await page.waitForFunction(()=>!window.soundingWave);
-    await tab('group');
+    await tab('mapping');
     await page.getByRole('button',{name:'G4 · Square 2',exact:true}).click();
     assert.equal(await page.locator('#kit-play-key').textContent(),'66 (F#4)');
     assert.equal(await page.locator('#split-duty').inputValue(),'3');
@@ -2644,7 +2929,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.waitForFunction(()=>window.waveKey===64 && window.squarePeak>0);
     await page.waitForFunction(()=>document.querySelector('#status').textContent==='Done');
     console.log('Release comparison overlaps PCM voices, retriggers Wave and replays the edited gap.');
-    await tab('group');
+    await tab('mapping');
     await choose('CH1');
     await page.getByRole('button',{name:'pocket-relay.js',exact:true}).click();
     await page.locator('#run').click();
@@ -2670,7 +2955,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.locator('#new-cassette').click();
     await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='New cassette.');
     await usePiano();
-    await tab('group');
+    await tab('mapping');
     if (await page.locator('#files-pane').isHidden()) await page.locator('#files-toggle').click();
     await page.getByRole('button',{name:'demo-kit.json',exact:true}).click();
     const useWavPan=page.locator('#kit-use-wav-pan'),kitPan=page.locator('#kit-pan');
@@ -2698,7 +2983,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:6,track:CH1,note:67
     await page.locator('#start').press('Tab');
     await page.locator('#end').fill('512');
     await page.locator('#end').press('Tab');
-    await tab('group');
+    await tab('mapping');
     await page.locator('#kit-keys [data-key="62"]').click();
     await tab('pcm');
     assert.equal(await page.locator('#start').inputValue(),'32');
@@ -2742,14 +3027,14 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:1,track:CH1,note:60
       return render();
     }
     const originalKit=await bouncedKit();
-    await tab('group');
+    await tab('mapping');
     await page.locator('#kit-keys [data-key="60"]').click();
     await tab('adsr');
     assert.match(await page.locator('#split-env-target').textContent(),/C4 · PCM · .*demo-metal-tick.wav.json \(shared WAV preset\)/);
     assert.equal(await releaseField.getAttribute('max'),'255');
     await releaseField.fill('0');
     await releaseField.press('Tab');
-    await tab('group');
+    await tab('mapping');
     await page.locator('#kit-keys [data-key="62"]').click();
     await tab('adsr');
     assert.match(await page.locator('#split-env-target').textContent(),/D4 · PCM/);
@@ -2782,7 +3067,7 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:1,track:CH1,note:60
     await page.locator('#cassette-file').setInputFiles({name:'drum-pan.zip',mimeType:'application/zip',buffer:panZip});
     await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='Cassette imported.');
     assert.deepEqual(await bouncedKit(),dryKit);
-    await tab('group');
+    await tab('mapping');
     await page.locator('#kit-keys [data-key="60"]').click();
     await tab('pcm');
     assert.equal(await page.locator('#end').inputValue(),drumLoopEnd);
@@ -2811,9 +3096,9 @@ await chip.scheduleNotes([{frame:0,track:CH1,note:60},{frame:1,track:CH1,note:60
     await page.locator('#cassette-file').setInputFiles({name:'legacy.zip',mimeType:'application/zip',buffer:await variantZip('legacy')});
     await page.waitForFunction(()=>document.querySelector('#file-status').textContent==='Cassette imported.');
     assert.equal(await page.locator('#sample-name').textContent(),'my-bell.wav');
-    await tab('group');
+    await tab('controls');
     assert.equal(await page.locator('#assigned-program').textContent(),'Direct assignment');
-    assert.equal(await page.locator('#group-programs option').count(),5);
+    assert.equal(await page.locator('#group-programs option').count(),7);
     assert.deepEqual(errors,[]);
     await checkSongFiles();
     await checkTransportParity();

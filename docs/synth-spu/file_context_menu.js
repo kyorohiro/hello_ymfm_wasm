@@ -2,7 +2,7 @@
 // File selection and actions belong to the host. Opening this menu never opens
 // a document, applies an instrument or dispatches an audition command.
 export function installSpuFileContextMenu({root,document:doc=root?.ownerDocument??globalThis.document,
-  getActions,onAction,onTarget=()=>{},isBusy=()=>false,onError=()=>{}}={}) {
+  getActions,onAction,closeOnScroll=true,onTarget=()=>{},isBusy=()=>false,onError=()=>{}}={}) {
   if(!root||!doc?.body||[getActions,onAction,onTarget,isBusy,onError].some(value=>typeof value!=='function'))
     throw TypeError('SPU file context menu needs a root and host callbacks.');
   const win=doc.defaultView??globalThis,element=doc.createElement('div'),listeners=[];
@@ -93,7 +93,7 @@ export function installSpuFileContextMenu({root,document:doc=root?.ownerDocument
   },true);
   listen(doc,'pointerdown',event=>{if(!element.hidden&&!element.contains(event.target))close();},true);
   listen(doc,'contextmenu',event=>{if(!root.contains(event.target)&&!element.contains(event.target))close();},true);
-  listen(doc,'scroll',event=>{if(!element.contains(event.target))close();},true);
+  if(closeOnScroll)listen(doc,'scroll',event=>{if(!element.contains(event.target))close();},true);
   listen(win,'resize',()=>close());listen(win,'blur',()=>close());
   return {element,close:()=>close(),dispose(){if(disposed)return;close();disposed=true;for(const remove of listeners)remove();element.remove();items=[];}};
 }

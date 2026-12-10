@@ -6,8 +6,9 @@ import {setupWaveEditor} from './pcm-wave-editor.mjs';
 import {waveShapes,validWave,waveAdsr,waveVolumeCode} from './pcm-wave.mjs';
 import {pulseWidths,squareAdsr,squareLimits,validSquareAdsr} from './pcm-square.mjs';
 import {setupSequencer} from './pcm-sequencer.mjs';
-import {setupSamples,presetKey} from './pcm-files.mjs';
-import {exampleScripts,scriptPath,setupProject} from './pcm-cassette.mjs';
+import {setupSamples,presetKey,compareFileNames} from './pcm-files.mjs';
+import {installSpuFileContextMenu} from '../synth-spu/file_context_menu.js';
+import {scriptPath,setupProject} from './pcm-cassette.mjs';
 import {loadMonacoRuntime} from '../playground/playground_monaco.js?v=fm2610-code-monaco-1';
 import {setupSynthMonacoEditor} from '../synth/synth_monaco_editor.js';
 import {mp2kDeclarations} from './pcm-code-types.mjs';
@@ -17,6 +18,7 @@ import {zipSync} from '../playground/vendor/fflate.js';
 import {compileNativeScore} from './pcm-native-score.mjs';
 import {compileSong,controlValue,initialTrackChanges,trackDefaults,midi,trackControlLimits as trackLimits} from './pcm-song.mjs';
 import {setupWorkspace} from './pcm-workspace.mjs';
+import {voiceNumber,voiceAddress,voiceDocument} from './pcm-voice-files.mjs';
 let audioNode,codeEditor,referenceState;
 let selectedTrack=-1, followedTrack=0;
 const trackIndex=()=>selectedTrack<0 ? followedTrack : selectedTrack;
@@ -49,10 +51,9 @@ function useProgram(track,bank,program) {
   const index=psgIndex(descriptor);
   if (index>=0) psgSettings[track][index]=assignments[track];
   audioNode?.port.postMessage({type:'trackSample',track,sample});
-  if (track===trackIndex()) inspectTrack();
+  if (track===trackIndex()) {inspectTrack();followVoice();}
   else showTrack();
 }
-let editingSongProgram=false;
 function storeProgram(track,bank,program) {
   if (!Number.isInteger(track) || track<0 || track>=16) throw RangeError('Expected CH1–CH16');
   const key=programKey(bank,program);
@@ -61,8 +62,7 @@ function storeProgram(track,bank,program) {
   delete descriptor.program;
   assignmentSample(descriptor);
   programs[key]=descriptor;
-  sequencer.refreshPrograms();
-  showProgramChoices();
+  saveVoiceFiles();
   for (let i=0;i<assignments.length;i++)
     if (i===track || (assignments[i]?.bank===bank && assignments[i]?.program===program))
       useProgram(i,bank,program);
@@ -82,7 +82,6 @@ const files=setupSamples(message=>{
   if (['refreshAssignments','sharedPresetEdited','mappingEdited','settings'].includes(message.type)) {
     inspectedSample=null;
     showGroupTone();
-    sequencer?.refreshVoice();
   }
   if (message.type==='refreshAssignments') {
     for (let i=0;i<assignments.length;i++) sendPreset(i);
@@ -151,9 +150,15 @@ function nativeBundle(song,effect) {
     el('reverb-depth').valueAsNumber,el('pcm-master').valueAsNumber,Number(voiceSetting.value),controls);
 }
 el('export-native').onclick=()=>{
+  el('native-effect').replaceChildren(new Option('None',''),...files.songs().map(([name])=>new Option(name,name)));
+  el('native-export-dialog').returnValue='';
+  el('native-export-dialog').showModal();
+};
+el('native-export-dialog').onclose=()=>{
+  if (el('native-export-dialog').returnValue!=='export') return;
   try {
     const name=el('score-select').value;
-    const effect=el('score-effect').value;
+    const effect=el('native-effect').value;
     const zip=zipSync(nativeBundle(sequencer.readSong(name),effect?sequencer.readSong(effect):undefined));
     const link=document.createElement('a');
     link.href=URL.createObjectURL(new Blob([zip],{type:'application/zip'}));
@@ -166,7 +171,7 @@ function sendPreset(track) {
   if (audioNode) audioNode.port.postMessage({type:'trackSample',track,sample:assignmentSample(assignments[track])});
 }
 function showGroupTone() {
-  if (el('group-panel').hidden) return;
+  if (el('mapping-panel').hidden) return;
   const track=trackIndex(),item=assignments[track],key=groupKeys[track];
   if (inspectedAssignment!==item || !inspectedSample) {
     inspectedSample=assignmentSample(item);
@@ -194,22 +199,96 @@ el('group-key').onchange=showGroupTone;
 function programLabel(voice) {
   return voice.noiseWidth ? 'Noise' : voice.wave ? 'Wave' : voice.squareDuty!==undefined ? 'Square '+(voice.square ?? 1) : voice.path || 'Reed';
 }
-function showProgramChoices() {
-  const prefix=el('group-bank').value+'/';
-  const options=[];
-  for (const [key,voice] of Object.entries(programs)) {
-    if (!key.startsWith(prefix)) continue;
-    options.push(new Option(programLabel(voice),key.slice(prefix.length)));
-  }
-  el('group-programs').replaceChildren(...options.sort((a,b)=>Number(a.value)-Number(b.value)));
+function voiceEntries() {
+  return Object.entries(programs).map(([key,voice])=>[voiceNumber(...key.split('/').map(Number)),voice]).sort((a,b)=>a[0]-b[0]);
 }
-el('group-bank').oninput=showProgramChoices;
+let selectedVoice=0;
+function showVoiceDefinitions() {
+  if (el('group-panel').hidden) return;
+  const body=el('voice-definitions');
+  const entries=voiceEntries();
+  if (!entries.some(([number])=>number===selectedVoice)) selectedVoice=entries[0]?.[0];
+  body.replaceChildren();
+  for (const [number,voice] of entries) {
+    const button=document.createElement('button');
+    button.textContent='V'+number;button.title=programLabel(voice);
+    button.setAttribute('aria-pressed',number===selectedVoice);
+    button.onclick=()=>{selectedVoice=number;showVoiceDefinitions();body.querySelector('[aria-pressed=true]').focus();};
+    body.append(button);
+  }
+  const item=entries.find(([number])=>number===selectedVoice)?.[1];
+  const picker=el('voice-preset');
+  picker.replaceChildren();picker.disabled=!item;
+  el('voice-file-title').textContent=item?'V'+selectedVoice+' · '+selectedVoice+'.voice.json':'Voice Group';
+  el('voice-source').textContent='';
+  if (!item) return;
+  const inline=psgIndex(item)>=0;
+  if (inline) picker.add(new Option(programLabel(item)+' (inline)','@inline'));
+  for (const option of el('synth-preset').options) picker.add(new Option(option.text,option.value));
+  picker.value=inline?'@inline':item.path;
+  const doc=voiceDocument(item,files.reedFileName());
+  el('voice-source').textContent=doc.preset ?? programLabel(item);
+
+}
+function renderVoiceFiles() {
+  const list=el('voice-files');
+  list.replaceChildren();
+  for (const [number] of voiceEntries()) {
+    const button=document.createElement('button');
+    button.textContent=number+'.voice.json';button.dataset.filePath='/voices/'+button.textContent;button.onclick=()=>openVoice(number);
+    list.append(button);
+  }
+}
+function saveVoiceFiles() {
+  files.updateWorkspace([[':voices',structuredClone(programs)]]);
+  renderVoiceFiles();showVoiceDefinitions();showProgramChoices();
+}
+function openVoice(number) {
+  selectedVoice=number;
+  el('top-tabs').querySelector('[data-panel=mp2k]').click();
+  el('mp2k-tabs').querySelector('[data-panel=group]').click();
+}
+el('voice-preset').onchange=()=>{
+  const [bank,program]=voiceAddress(selectedVoice),key=programKey(bank,program);
+  const path=el('voice-preset').value;
+  if (path==='@inline') return;
+  programs[key]={path};
+  for (const [i,linked] of assignments.entries())
+    if (linked?.bank===bank && linked.program===program) useProgram(i,bank,program);
+  saveVoiceFiles();
+};
+el('new-voice').onclick=()=>{
+  openVoice(selectedVoice);
+  const input=el('add-voice-number');
+  let next=0;
+  const taken=new Set(voiceEntries().map(([number])=>number));
+  while (taken.has(next)) next++;
+  input.value=next;input.setCustomValidity('');
+  el('add-voice-form').hidden=false;input.focus();input.select();
+};
+el('add-voice-number').oninput=e=>e.target.setCustomValidity('');
+el('cancel-add-voice').onclick=()=>{el('add-voice-form').hidden=true;};
+el('add-voice-form').onsubmit=e=>{
+  e.preventDefault();
+  const input=el('add-voice-number'),number=input.valueAsNumber;
+  const key=programKey(...voiceAddress(number));
+  if (Object.hasOwn(programs,key)) {input.setCustomValidity('Voice number already exists');input.reportValidity();return;}
+  selectedVoice=number;programs[key]={path:''};
+  el('add-voice-form').hidden=true;saveVoiceFiles();
+};
+function showProgramChoices() {
+  const options=voiceEntries().map(([number,voice])=>new Option('Voice '+number+' · '+programLabel(voice),String(number)));
+  el('group-programs').replaceChildren(...options);
+  el('group-programs').value=el('group-program').value;
+}
+renderVoiceFiles();
+el('group-program').oninput=()=>{el('group-programs').value=el('group-program').value;};
+el('group-programs').onchange=()=>{el('group-program').value=el('group-programs').value;};
 showProgramChoices();
 for (const [id,action] of [['use-program',useProgram],['store-program',storeProgram]]) {
   el(id).onclick=()=>{
     try {
-      action(trackIndex(),el('group-bank').valueAsNumber,el('group-program').valueAsNumber);
-      if (action===storeProgram) editingSongProgram=false;
+      action(trackIndex(),...voiceAddress(el('group-program').valueAsNumber));
       el('group-status').textContent='';
     } catch(error) {el('group-status').textContent=error.message;}
   };
@@ -220,7 +299,9 @@ for (const [field,title] of Object.entries({volume:'Volume',pan:'Pan',bend:'Bend
   slider.id='track-'+field;slider.type='range';
   [slider.min,slider.max]=trackLimits[field];
   slider.setAttribute('aria-label','Track '+title);
-  label.append(title+' ',slider,value);el('track-controls').append(label);
+  const command={volume:'VOL',pan:'PAN',bend:'BEND',bendRange:'BENDR',keyShift:'KEYSH',tune:'TUNE'}[field];
+  label.title=title+' · '+command;
+  label.append(command+' ',slider,value);el('track-controls').append(label);
   let dragTrack;
   slider.onpointerdown=event=>{dragTrack=trackIndex();slider.setPointerCapture(event.pointerId);};
   slider.onlostpointercapture=()=>{dragTrack=undefined;showControls(trackIndex());};
@@ -310,7 +391,15 @@ function setNoise(track,width=15,adsr=assignments[track]?.noiseAdsr ?? squareAds
   showTrack();
 }
 
-for (const width of [7,15]) el('noise-'+width).onclick=()=>setNoise(trackIndex(),width);
+function editPsgProgram(change) {
+  const track=trackIndex();
+  if (psgIndex(assignments[track])<0) selectPsg(0);
+  const previous=assignments[track];
+  change(track);
+  if (previous?.program!==undefined && psgIndex(previous)===psgIndex(assignments[track]))
+    storeProgram(track,previous.bank,previous.program);
+}
+for (const width of [7,15]) el('noise-'+width).onclick=()=>editPsgProgram(track=>setNoise(track,width));
 function setWave(track,shape='stairs',adsr=assignments[track]?.waveAdsr ?? waveAdsr) {
   if (!validSquareAdsr(adsr)) throw RangeError('Expected Wave attack, decay, release 0–7 and sustain 0–15');
   const points=typeof shape==='string' ? waveShapes[shape] : shape;
@@ -326,13 +415,17 @@ el('create-wave-split').onclick=()=>{
   const item=assignments[trackIndex()];
   if (!item?.wave) return;
   files.createWaveSplit(item.wave,item.waveAdsr ?? waveAdsr);
-  el('mp2k-tabs').querySelector('[data-panel=group]').click();
+  el('mp2k-detail-tabs').querySelector('[data-panel=mapping]').click();
 };
-for (const shape of Object.keys(waveShapes)) el('wave-'+shape).onclick=()=>setWave(trackIndex(),shape);
+for (const shape of Object.keys(waveShapes)) el('wave-'+shape).onclick=()=>editPsgProgram(track=>setWave(track,shape));
 function selectPsg(index) {
   const track=trackIndex(),current=assignments[track];
   if (index===psgIndex(current)) return;
   const saved=psgSettings[track][index];
+  if (saved?.program!==undefined && psgIndex(programs[programKey(saved.bank,saved.program)])===index)
+    return useProgram(track,saved.bank,saved.program);
+  if (!saved && psgIndex(programs[programKey(0,index+1)])===index)
+    return useProgram(track,0,index+1);
   if (index===2) setWave(track,saved?.wave ?? 'stairs',saved?.waveAdsr ?? waveAdsr);
   else if (index===3) setNoise(track,saved?.noiseWidth ?? 15,saved?.noiseAdsr ?? squareAdsr);
   else setSquare(track,saved?.squareDuty ?? 2,false,saved?.squareAdsr ?? squareAdsr,saved?.squareSweep ?? 0,index+1);
@@ -347,12 +440,15 @@ psgIds.forEach((id,index)=>{
     el(psgIds[next]).focus();selectPsg(next);
   };
 });
-el('group-psg').onclick=()=>el('mp2k-tabs').querySelector('[data-panel=psg]').click();
+el('group-psg').onclick=()=>{
+  el('mp2k-tabs').querySelector('[data-panel=track]').click();
+  el('mp2k-detail-tabs').querySelector('[data-panel=psg]').click();
+};
 el('group-pcm').onclick=()=>files.select(assignments[trackIndex()]?.path ?? '');
 for (const [duty,width] of pulseWidths.entries()) {
   const button=document.createElement('button');
   button.textContent=width*100+'%';
-  button.onclick=()=>setSquare(trackIndex(),duty,true);
+  button.onclick=()=>editPsgProgram(track=>setSquare(track,duty,true));
   el('square-duty').append(button);
 }
 function editSweep(field) {
@@ -361,7 +457,7 @@ function editSweep(field) {
   const current=item?.squareSweep ?? 0;
   const sweep=field==='direction' ? current^8 :
     (el('sweep-period').valueAsNumber<<4)|(current&8)|el('sweep-shift').valueAsNumber;
-  setSquare(track,item?.squareDuty ?? 2,false,item?.squareAdsr,sweep,1);
+  editPsgProgram(i=>setSquare(i,item?.squareDuty ?? 2,false,item?.squareAdsr,sweep,1));
 }
 el('sweep-direction').onclick=()=>editSweep('direction');
 for (const field of ['period','shift']) el('sweep-'+field).oninput=()=>editSweep(field);
@@ -369,9 +465,21 @@ const squareStates=[null,null,null,null];
 const waveCanvas=el('square-wave');
 const renderWave=setupWaveEditor(waveCanvas,el('wave-point'),{
   identity:trackIndex,read:()=>assignments[trackIndex()]?.wave,
-  write:points=>setWave(trackIndex(),points),playing:()=>squareStates[2]?.points,
+  write:points=>editPsgProgram(track=>setWave(track,points)),playing:()=>squareStates[2]?.points,
   playingLabel:el('wave-playing')
 });
+// Keep the default Square 1 audition when opening its envelope from PSG.
+let psgPreviewTrack, psgPreviewAssignment, pcmPreviewTrack;
+function previewPcmEnvelope(track) {
+  return !el('adsr-panel').hidden && pcmPreviewTrack===track;
+}
+function showPsgControls(track) {
+  return !previewPcmEnvelope(track) && (psgIndex(assignments[track])>=0 || previewSquareEnvelope(track));
+}
+function previewSquareEnvelope(track) {
+  return !el('adsr-panel').hidden && psgPreviewTrack===track &&
+    psgPreviewAssignment===assignments[track] && psgIndex(assignments[track])<0;
+}
 function showSquareEnvelope(track) {
   const wave=assignments[track]?.wave;
   const noise=assignments[track]?.noiseWidth;
@@ -390,23 +498,28 @@ for (const [field,max] of Object.entries(squareLimits)) {
   label.append(field[0].toUpperCase()+field.slice(1),slider,value);
   slider.type='range';slider.min=0;slider.max=max;slider.id='sq-'+field;slider.setAttribute('aria-label','Square '+field);
   slider.oninput=()=>{
-    const track=trackIndex(),item=assignments[track];
-    if (item?.noiseWidth) {
-      const adsr={...(item.noiseAdsr ?? squareAdsr),[field]:slider.valueAsNumber};
-      setNoise(track,item.noiseWidth,adsr);
-      audioNode?.port.postMessage({type:'squareAdsr',square:4,track,adsr});
-      return;
+    const track=trackIndex();
+    let item=assignments[track];
+    const value=slider.valueAsNumber;
+    if (psgIndex(item)<0 && previewSquareEnvelope(track)) {
+      selectPsg(0);
+      item=assignments[track];
     }
-    if (item?.wave) {
-      const adsr={...(item.waveAdsr ?? waveAdsr),[field]:slider.valueAsNumber};
-      setWave(track,item.wave,adsr);
-      audioNode?.port.postMessage({type:'squareAdsr',square:3,track,adsr});
-      return;
-    }
-    if (item?.squareDuty===undefined) return;
-    const adsr={...(item.squareAdsr ?? squareAdsr),[field]:slider.valueAsNumber};
-    setSquare(track,item.squareDuty,false,adsr);
-    audioNode?.port.postMessage({type:'squareAdsr',square:item.square ?? 1,track,adsr});
+    const index=psgIndex(item);
+    if (index<0) return;
+    const property=['squareAdsr','squareAdsr','waveAdsr','noiseAdsr'][index];
+    const adsr={...(item[property] ?? (index===2 ? waveAdsr : squareAdsr)),[field]:value};
+    const linked=item.program!==undefined;
+    if (linked) programs[programKey(item.bank,item.program)]={...programAt(item.bank,item.program),[property]:adsr};
+    assignments.forEach((other,i)=>{
+      if (i!==track && !(linked && other?.bank===item.bank && other?.program===item.program)) return;
+      assignments[i]={...other,[property]:adsr};
+      psgSettings[i][index]=assignments[i];
+      sendPreset(i);
+      audioNode?.port.postMessage({type:'squareAdsr',square:index+1,track:i,adsr});
+    });
+    if (linked) saveVoiceFiles();
+    showTrack();
   };
   el('square-adsr').append(label);
 }
@@ -427,18 +540,23 @@ function showTrack() {
   showSquareEnvelope(track);
   for (const field of Object.keys(squareLimits)) {
     const slider=el('sq-'+field);
-    slider.value=slider.nextElementSibling.value=(noise ? assignments[track].noiseAdsr ?? squareAdsr : assignments[track]?.wave ? assignments[track].waveAdsr ?? waveAdsr : assignments[track]?.squareAdsr ?? squareAdsr)[field];
+    slider.value=slider.nextElementSibling.value=(noise ? assignments[track].noiseAdsr ?? squareAdsr : assignments[track]?.wave ? assignments[track].waveAdsr ?? waveAdsr : (psgIndex(assignments[track])<0 && psgIndex(programs['0/1'])===0 ? programs['0/1'].squareAdsr : assignments[track]?.squareAdsr) ?? squareAdsr)[field];
     slider.setAttribute('aria-label',(noise ? 'Noise ' : assignments[track]?.wave ? 'Wave ' : 'Square ')+field);
   }
   const wave=assignments[track]?.wave;
   el('body-pane').classList.toggle('wave-track',!!wave);
-  el('body-pane').classList.toggle('square-track',!!noise || !!wave || duty!==undefined);
+  el('body-pane').classList.toggle('square-track',showPsgControls(track));
   const square=assignments[track]?.square ?? 1;
   const name=noise?'Noise':wave?'Wave':'Square '+square;
   el('psg-name').textContent=!noise && !wave && duty===undefined ? 'PSG' : name;
   if (noise || wave || duty!==undefined) el('synth-preset').selectedIndex=-1;
   else el('synth-preset').value=assignments[track]?.path ?? '';
-  el('env-name').textContent=name;
+  const assignedVoice=assignments[track];
+  const preview=psgIndex(assignedVoice)<0 && psgIndex(programs['0/1'])===0;
+  const voice=preview ? {bank:0,program:1} : assignedVoice;
+  el('env-name').textContent=voice?.program!==undefined
+    ? 'Voice Group · VOICE '+voiceNumber(voice.bank,voice.program)+' · '+name
+    : 'Direct PSG preset · '+name;
   const selected=Math.max(0,psgIndex(assignments[track]));
   psgIds.forEach((id,i)=>{
     const button=el(id);
@@ -476,8 +594,11 @@ function showTrack() {
   }
   showGroupTone();
   const assigned=assignments[track];
-  el('assigned-program').textContent=assigned?.program===undefined ? 'Direct assignment' : 'Bank '+assigned.bank+' · Program '+assigned.program;
+  el('assigned-program').textContent=assigned?.program===undefined ? 'Direct assignment' : 'Voice '+voiceNumber(assigned.bank,assigned.program);
+  el('track-voice-source').textContent=assigned?.program===undefined ? 'Direct preset' : 'VOICE '+voiceNumber(assigned.bank,assigned.program);
   el('track-name').textContent='CH'+(track+1);
+  el('controls-heading').textContent='Track '+(track+1);
+  el('lfo-heading').textContent='Track '+(track+1)+' · LFO';
   for (const [i,b] of [...el('tracks').children].entries()) b.setAttribute('aria-pressed',i-1===selectedTrack);
   for (const [i,b] of [...el('assignments').children].entries()) b.textContent='CH'+(i+1)+' · '+(assignments[i]?.noiseWidth ? 'Noise' : assignments[i]?.wave ? 'Wave' : assignments[i]?.squareDuty!==undefined ? 'Square '+(assignments[i].square ?? 1) : assignments[i]?.path || 'Reed');
 }
@@ -491,10 +612,7 @@ el('compare-wav').onclick=()=>{
 };
 function inspectTrack() {
   const track=trackIndex(),path=assignments[track]?.path ?? '';
-  if (!editingSongProgram) {
-    el('group-bank').value=assignments[track]?.bank ?? 0;
-    el('group-program').value=assignments[track]?.program ?? 0;
-  }
+  el('group-program').value=voiceNumber(assignments[track]?.bank ?? 0,assignments[track]?.program ?? 0);
   showProgramChoices();
   el('group-status').textContent='';
   showLfoState(0,0);
@@ -504,7 +622,7 @@ function inspectTrack() {
   files.showEditTarget();
   showTrack();
 }
-function chooseTrack(track) {editingSongProgram=false;selectedTrack=track;inspectTrack();}
+function chooseTrack(track) {selectedTrack=track;inspectTrack();followVoice();}
 const apuRows=['Square 1','Square 2','Wave','Noise'].map(name=>{
   const row=el('apu-voices').tBodies[0].insertRow();
   row.insertCell().textContent=name;
@@ -625,64 +743,26 @@ function drawFifos(pairs,start=0,length=frameLength,remaining=0) {
     ctx.stroke();
   });
 }
-let monitorPlayhead=false,captureFifos=false,monitorLfo=false,monitorAllocation=false;
+let monitorPlayhead=false,captureFifos=false,monitorLfo=false;
 let selectedSlot=null,monitoredSlot=null;
+let synthVoices=[];
 function showSlotDetail(state) {
-  const values={
-    source:state ? trackLabel(state.track)+' · '+state.wav+' · '+noteName(state.key)+' → '+noteName(state.playKey) : 'Idle',
-    rate:state && state.hz.toFixed(2)+' Hz · '+(state.fixed?'Fixed':'Pitched'),
-    position:state?.position,phase:state && '0x'+state.phase.toString(16).padStart(8,'0'),
-    level:state && state.stage+' · '+state.level,adsr:state?.adsr.join(' / '),
-    tail:state && state.tailLevel+' / '+state.tailFrames,gain:state && state.left+' / '+state.right
-  };
-  for (const [key,value] of Object.entries(values)) {
-    const cell=el('slot-'+key),text=String(value ?? '—');
-    if (cell.textContent!==text) cell.textContent=text;
-  }
+  el('voice-readout').textContent=state?'V'+(monitoredSlot+1)+' · '+trackLabel(state.track)+' · '+noteName(state.key)+' · '+
+    state.hz.toFixed(1)+' Hz · Env '+state.level+' · Gain '+state.left+' / '+state.right:'';
 }
 function watchSlot() {
-  const slot=el('pcm-panel').hidden || document.hidden ? null : selectedSlot;
+  const sounding=synthVoices.findIndex(Boolean);
+  const index=selectedSlot!==null && synthVoices[selectedSlot]?selectedSlot:sounding;
+  const slot=el('pcm-panel').hidden || !el('pcm-voice-list').open || document.hidden || (referenceState && !referenceState.gb) || index<0 ? null : index;
   if (slot===monitoredSlot) return;
-  monitoredSlot=slot;
-  showSlotDetail(null);
+  monitoredSlot=slot;showSlotDetail(null);
   audioNode?.port.postMessage({type:'inspectSlot',slot});
 }
+el('pcm-voice-list').ontoggle=()=>{watchSlot();showReferencePanels();};
 function chooseSlot(slot) {
   selectedSlot=slot;
-  el('pcm-slot-detail').hidden=slot===null;
-  el('slot-name').textContent=slot===null?'':'Voice '+(slot+1);
   indicators.forEach((button,i)=>button.setAttribute('aria-pressed',i===slot));
-  watchSlot();
-}
-function watchAllocation() {
-  const enabled=el('pcm-conflicts').open && !el('pcm-panel').hidden && !document.hidden;
-  if (enabled===monitorAllocation) return;
-  monitorAllocation=enabled;
-  audioNode?.port.postMessage({type:'monitorAllocation',enabled});
-}
-el('pcm-conflicts').ontoggle=watchAllocation;
-function conflictVoice(v) {
-  return trackLabel(v.track)+' '+noteName(v.key)+(v.key===v.playKey?'':' → '+noteName(v.playKey))+' (priority '+v.priority+')';
-}
-function showConflicts(events) {
-  const log=el('pcm-conflict-log');
-  for (const {result,slot,incoming,occupants} of events) {
-    const item=document.createElement('li');
-    if (result==='rejected') {
-      const blockers=occupants.map((v,i)=>{
-        const reasons=[];
-        if (v.priority>incoming.priority) reasons.push('higher priority');
-        if (v.track<incoming.track) reasons.push('earlier track');
-        return 'Voice '+(i+1)+' '+conflictVoice(v)+' · '+reasons.join(' and ');
-      });
-      item.textContent='Rejected '+conflictVoice(incoming)+' — '+blockers.join(', ');
-    } else {
-      const why=result==='reused'?'reused releasing voice':'replaced held voice (priority ≥ occupant, track no later):';
-      item.textContent='Voice '+(slot+1)+' · '+conflictVoice(incoming)+' '+why+' '+conflictVoice(occupants[0]);
-    }
-    log.prepend(item);
-    if (log.children.length>12) log.lastChild.remove();
-  }
+  watchSlot();showReferencePanels();
 }
 function lfoUnit(target) {
   return target==='volume'?'volume units':target==='pan'?'pan units':'semitones';
@@ -695,9 +775,20 @@ function showLfoState(phase,offset,effective=effectiveTrackShift(controls[trackI
   el('lfo-unit').textContent=lfoUnit(target);
 }
 function monitorPanel() {
+  showVoiceDefinitions();
+  const track=trackIndex();
+  if (!el('psg-panel').hidden) {
+    pcmPreviewTrack=undefined;
+    psgPreviewTrack=track;
+    psgPreviewAssignment=assignments[track];
+  } else if (el('adsr-panel').hidden) {
+    psgPreviewTrack=undefined;
+    pcmPreviewTrack=el('pcm-panel').hidden ? undefined : track;
+  }
+  el('body-pane').classList.toggle('square-track',showPsgControls(track));
   placeRegisterControls();
   watchSlot();
-  watchAllocation();
+  showReferencePanels();
   showGroupTone();
   if (codeEditor && !el('code-panel').hidden) {codeEditor.load();codeEditor.layout();}
   const showPlayhead=(!el('pcm-panel').hidden || !el('adsr-panel').hidden) && !document.hidden;
@@ -721,7 +812,7 @@ function monitorPanel() {
 }
 apuRows.forEach((_,i)=>showApuVoice(i));
 drawFifos();
-const keyboardFamily=setupWorkspace(chooseTrack,monitorPanel);
+const {keyboardFamily,followVoice}=setupWorkspace(chooseTrack,monitorPanel,()=>psgIndex(assignments[trackIndex()])>=0 ? 'psg' : 'pcm');
 document.addEventListener('visibilitychange',monitorPanel);
 for (let i=0;i<16;i++) {
   const b=document.createElement('button');b.onclick=()=>chooseTrack(i);el('assignments').append(b);
@@ -747,7 +838,6 @@ function displaySlot(div,voice) {
   const details=voice ? 'Play '+noteName(playKey)+' · Vel '+velocity+' · Pri '+priority : '';
   div.className='voice'+(voice ? stage==='release' ? ' release' : ' active' : '');
   div.querySelector('b').textContent=heading;
-  div.querySelector('small').textContent=details;
   div.dataset.stage=stage ?? 'idle';
   div.title=voice ? [heading,details,stage].join(' · ') : 'Idle';
 }
@@ -755,7 +845,7 @@ const indicators = Array.from({length:maxPcmVoices},(_,i)=>{
   const div = document.createElement('button');
   div.type='button';div.setAttribute('aria-pressed','false');
   div.onclick=()=>chooseSlot(selectedSlot===i?null:i);
-  div.append('Voice '+(i+1),document.createElement('b'),document.createElement('small'));
+  div.append('V'+(i+1),document.createElement('b'));
   displaySlot(div,null);
   el('voices').append(div);
   return div;
@@ -780,26 +870,86 @@ const resetReference=setupReferencePlayer(async()=>{
   await startAudio();
   return {context:audio,apuGain,masterGain,referenceMix:()=>({direct:el('mix-volume').valueAsNumber/100,apu:el('apu-volume').valueAsNumber/100})};
 },updateReference,()=>captureFifos);
+function gsfVoices(bytes) {
+  if (!bytes) return [];
+  const rows=[];
+  for (let i=0;i<bytes.length;i+=75) {
+    const v=bytes.subarray(i,i+75);
+    if (!v[0]) {rows.push(null);continue;}
+    const view=new DataView(v.buffer,v.byteOffset,v.byteLength);
+    rows.push({key:noteName(v[17]),status:v[0]&0x40?'release':'on',level:v[9],
+      adsr:Array.from(v.slice(4,8)).join(' / '),hz:view.getUint32(32,true),
+      gain:v[3]+' / '+v[2],sample:'$'+view.getUint32(36,true).toString(16).toUpperCase().padStart(8,'0'),
+      owner:v[64]?'$'+view.getUint32(44,true).toString(16).toUpperCase().padStart(8,'0'):'—',
+      mix:v[64]?[v[65],64+view.getInt8(66),view.getInt8(67)].join(' / '):'—',
+      lfo:v[64]?[['Pitch','Volume','Pan'][v[70]] ?? v[70],v[71],v[69],v[73],v[72],view.getInt8(68)]:null});
+  }
+  return rows;
+}
+function gsfTable(panel,values,empty) {
+  const box=el('gsf-'+panel),body=box.querySelector('tbody');
+  while (body.rows.length>values.length) body.deleteRow(-1);
+  values.forEach((fields,i)=>{
+    const row=body.rows[i] ?? body.insertRow();
+    fields.forEach((value,j)=>{
+      const cell=row.cells[j] ?? row.insertCell();
+      if (cell.textContent!==String(value)) cell.textContent=value;
+    });
+  });
+  box.querySelector('table').hidden=!values.length;
+  const status=box.querySelector('output');
+  status.textContent=values.length?'':empty;
+}
+function showReferencePanels() {
+  const gsf=referenceState?.gb===false ? referenceState : null;
+  document.querySelector('main').classList.toggle('gsf-monitor',!!gsf);
+  if (!el('lfo-panel').hidden) el('lfo-heading').textContent=gsf ? 'GSF · Track LFO' : 'Track '+(trackIndex()+1)+' · LFO';
+  if (!el('controls-panel').hidden) el('controls-heading').textContent=gsf ? 'GSF · Track controls' : 'Track '+(trackIndex()+1);
+  const apu=el('apu-voices');
+  const psgVisible=gsf && !el('psg-panel').hidden;
+  const parent=el(psgVisible?'gsf-psg':'dmgapu-panel');
+  if (apu.parentElement!==parent) parent.append(apu);
+  if (psgVisible || !el('dmgapu-panel').hidden) apuRows.forEach((_,i)=>showApuVoice(i));
+  if (!gsf) return;
+  const voices=gsfVoices(gsf.mp2k);
+  const empty=gsf.mp2k?'No active PCM voices':'MP2K voice data unavailable';
+  if (!el('pcm-panel').hidden && el('pcm-voice-list').open) {
+    indicators.forEach((button,i)=>{
+      button.hidden=i>=voices.length;
+      if (button.hidden) return;
+      const v=voices[i];
+      button.className='voice'+(v?v.status==='release'?' release':' active':'');
+      button.dataset.stage=v?.status ?? 'idle';
+      button.querySelector('b').textContent=v?v.key+' · '+v.sample:'—';
+      button.title=v?v.hz+' Hz · Gain '+v.gain:'Idle';
+    });
+    const index=selectedSlot!==null && voices[selectedSlot]?selectedSlot:voices.findIndex(Boolean);
+    const v=voices[index];
+    el('voice-readout').textContent=v?'V'+(index+1)+' · '+v.key+' · '+v.hz+' Hz · Env '+v.level+' · Gain '+v.gain:gsf.mp2k?'':empty;
+  }
+  for (const panel of ['adsr','lfo','group','controls']) {
+    if (el((panel==='group'?'mapping':panel)+'-panel').hidden) continue;
+    const rows=[];
+    voices.forEach((v,i)=>{
+      if (!v) return;
+      const label='V'+(i+1);
+      if (panel==='adsr') rows.push([label,v.key,v.level,v.adsr]);
+      if (panel==='lfo' && v.lfo) rows.push([label,...v.lfo]);
+      if (panel==='controls') rows.push([label,v.owner,v.mix]);
+      if (panel==='group') rows.push([label,v.key,v.sample,v.owner,v.mix]);
+    });
+    gsfTable(panel,rows,panel==='lfo' && voices.some(Boolean)?'Track LFO unavailable':empty);
+  }
+}
 function updateReference(snapshot) {
+  const wasGsf=referenceState && !referenceState.gb;
   referenceState=snapshot;
-  if (!el('dmgapu-panel').hidden) {
-    apuRows.forEach((_,i)=>showApuVoice(i));
-    placeRegisterControls();
+  if (wasGsf && (!snapshot || snapshot.gb)) {
+    indicators.forEach((button,i)=>{button.hidden=i>=Number(voiceSetting.value);displaySlot(button,synthVoices[i]);});
+    showSlotDetail(null);
   }
-  const slots=el('reference-slots'), bytes=snapshot?.mp2k;
-  slots.hidden=!bytes;
-  el('voices').hidden=!!bytes;
-  if (bytes && !el('pcm-panel').hidden) {
-    const body=slots.querySelector('tbody'),count=bytes.length/68;
-    while (body.rows.length>count) body.deleteRow(-1);
-    for (let i=0;i<count;i++) {
-      const ch=bytes.subarray(i*68),row=body.rows[i] ?? body.insertRow();
-      const hz=new DataView(ch.buffer,ch.byteOffset).getUint32(32,true);
-      const values=[i+1,...(ch[0] ? [noteName(ch[17]),ch[9],Array.from(ch.slice(4,8)).join(' / '),
-        ch[3]+' / '+ch[2],hz+' Hz',ch[64] ? ch[65]+' / '+(64+((ch[66]<<24)>>24))+' / '+((ch[67]<<24)>>24) : '—'] : ['—','—','—','—','—','—'])];
-      values.forEach((v,j)=>(row.cells[j] ?? row.insertCell()).textContent=v);
-    }
-  }
+  watchSlot();showReferencePanels();
+  if (!el('dmgapu-panel').hidden) placeRegisterControls();
   if (snapshot) {
     for (const [i,canvas] of fifoCanvases.entries()) {
       const bits=snapshot.registers[24]>>(i*4);
@@ -854,8 +1004,7 @@ async function startAudio() {
     const node = new AudioWorkletNode(audio,'tetorica-mp2k',{numberOfInputs:0,numberOfOutputs:2,outputChannelCount:[2,2]});
     node.port.addEventListener('message',({data})=>{
       if (node!==audioNode) return;
-      if (data.type==='slotState' && data.slot===monitoredSlot) showSlotDetail(data.state);
-      if (data.type==='pcmConflicts' && monitorAllocation) showConflicts(data.events);
+      if (data.type==='slotState' && data.slot===monitoredSlot && !(referenceState && !referenceState.gb)) showSlotDetail(data.state);
       if (data.type==='songControl') {
         const {track,control,value}=data;
         if (control==='pitchLfo') Object.assign(controls[track],lfoDefaults,value);
@@ -878,11 +1027,14 @@ async function startAudio() {
       if (data.type==='playhead' && monitorPlayhead && data.track===trackIndex()) files.showPlayback(data);
     });
     node.port.onmessage=({data})=>{
-      if (audioNode===node && Array.isArray(data)) data.forEach((voice,i)=>displaySlot(indicators[i],voice));
+      if (audioNode!==node || !Array.isArray(data)) return;
+      synthVoices=data;
+      if (referenceState && !referenceState.gb) return;
+      data.forEach((voice,i)=>displaySlot(indicators[i],voice));
+      watchSlot();
     };
     audioNode=node;
     if (monitorPlayhead) node.port.postMessage({type:'monitorPlayhead',enabled:true});
-    if (monitorAllocation) node.port.postMessage({type:'monitorAllocation',enabled:true});
     if (monitorLfo) node.port.postMessage({type:'monitorLfo',enabled:true});
     setPcmMaster(el('pcm-master').valueAsNumber);
     setReverb(el('reverb-depth').valueAsNumber);
@@ -964,27 +1116,9 @@ for (const field of ['level','frames']) {
 let activeSong,lastSong;
 sequencer=setupSequencer(files,async song=>client(await startAudio()).playSong(song),
   ()=>activeSong?.send(activeSong.paused?'resume':'pause'),()=>{activeSong?.stop();consoleChip?.stopEffect();},
-  async song=>(await window.useSoundChip('mp2k')).playEffect(song),
-  (bank,program,key)=>{
-    const voice=programs[programKey(bank,program)];
-    if (!voice) return;
-    const name=programLabel(voice);
-    if (key===undefined || !voice.path || /\.wav$/i.test(voice.path)) return name;
-    const sample=assignmentSample(voice);
-    return sample.keys ? name+' · '+keyToneLabel(sample,key) : name;
-  },
-  (bank,program)=>{
-    el('top-tabs').querySelector('[data-panel=mp2k]').click();
-    editingSongProgram=true;
-    el('mp2k-tabs').querySelector('[data-panel=group]').click();
-    el('group-bank').value=bank;
-    el('group-program').value=program;
-    showProgramChoices();
-    el('group-status').textContent='Choose a preset, then store the current voice for songs using this program.';
-  },()=>Object.keys(programs),loadMonacoRuntime);
-el('body-pane').addEventListener('click',event=>{
-  if (event.target.closest('button[data-panel=sequencer]')) editingSongProgram=false;
-},true);
+  bank=>Object.keys(programs).filter(key=>key.startsWith(bank+'/')).map(key=>({
+    program:Number(key.split('/')[1]),name:programLabel(programs[key])
+  })),loadMonacoRuntime);
 function displayTransport(state) {
   el('song-transport').hidden=!lastSong;
   el('stop').disabled=!session && !activeSong;
@@ -992,7 +1126,6 @@ function displayTransport(state) {
   el('song-replay').disabled=!!session && !activeSong;
   el('song-pause').textContent=(state?.paused ?? activeSong?.paused) ? 'Resume' : 'Pause';
   if (state) {
-    activeSong.paused=state.paused;
     el('song-clock').textContent=state.seeking!==undefined ? 'Seeking '+state.seeking :
       state.position+' / '+(state.end ?? '∞');
   }
@@ -1080,7 +1213,12 @@ function client(node,audition=false,family,effect=false) {
     if (effect) cancelSchedule?.(true,false); // Replacement is one worklet message.
     return new Promise((resolve,reject)=>{
       if (song) {
-        activeSong={label:song.label,source:song.source,id:sequence,stop:()=>cancelSchedule?.(true),send:(action,position)=>node.port.postMessage({type:'songTransport',sequence,action,position})};
+        const transport={label:song.label,source:song.source,id:sequence,paused:false,stop:()=>cancelSchedule?.(true),
+          send(action,position) {
+            if (action==='pause' || action==='resume' || action==='replay') transport.paused=action==='pause';
+            node.port.postMessage({type:'songTransport',sequence,action,position});
+          }};
+        activeSong=transport;
         songCommand=activeSong.send;
         displayTransport();
       }
@@ -1125,7 +1263,7 @@ function client(node,audition=false,family,effect=false) {
       const preset = sample && {...sample};
       if (release!==undefined) preset.adsr = {...sample.adsr,release};
       if (playbackRate!==undefined) preset.playbackRate = playbackRate;
-      const selected=path && !/\.wav\.json$/i.test(path) ? presetKey(path) : sample?.wav ?? '';
+      const selected=path && presetKey(path)!==files.reedFileName() && !/\.wav\.json$/i.test(path) ? presetKey(path) : sample?.wav ?? '';
       assignments[track]={path:selected,playbackRate,release};
       if (show && selectedTrack<0) followedTrack=track;
       if (track===trackIndex()) inspectTrack();
@@ -1137,7 +1275,8 @@ function client(node,audition=false,family,effect=false) {
       if (!Number.isInteger(track)||track<0||track>15||!Number.isInteger(priority)||priority<0||priority>255||
           !Number.isInteger(velocity)||velocity<0||velocity>127) throw Error('Invalid track, priority or velocity');
       const id=++serial;
-      node.port.postMessage({on:true,id,track,key,priority,velocity,audition,owner,family});
+      const preview=family==='square1' && psgIndex(programs['0/1'])===0 ? assignmentSample(programs['0/1']) : undefined;
+      node.port.postMessage({on:true,id,track,key,priority,velocity,audition,owner,family,preview});
       return id;
     },
     noteOff(track,note) {
@@ -1207,9 +1346,9 @@ async function press(token,key,button) {
   const track=trackIndex();
   groupKeys[track]=key;
   showGroupTone();
-  const previewSquare=!el('psg-panel').hidden && psgIndex(assignments[track])<0;
+  const previewSquare=(!el('psg-panel').hidden && psgIndex(assignments[track])<0) || previewSquareEnvelope(track);
   const options={velocity:el('key-velocity').valueAsNumber,priority:el('key-priority').valueAsNumber};
-  const state={button,track,key,family:previewSquare ? 'square1' : keyboardFamily()};
+  const state={button,track,key,family:previewSquare ? 'square1' : previewPcmEnvelope(track) ? 'pcm' : keyboardFamily()};
   held.set(token,state);
   button.classList.add('down');
   try {
@@ -1339,6 +1478,7 @@ example.onchange=()=>{
 el('stop').onclick=stop;
 el('run').onclick=async()=>{
   if (session) stop();
+  if (activeSong?.paused) activeSong.stop();
   if (!activeSong) lastSong=null;
   displayTransport();
   el('allocation-result').textContent='';
@@ -1375,36 +1515,154 @@ el('run').onclick=async()=>{
   finally {run.chip?.releaseAll();run.active=false;if(session===run){session=null;el('stop').disabled=true;displayTransport();}}
 };
 
-const scriptFiles=el('script-files');
 function highlightScript() {
   for (const button of document.querySelectorAll('#files-pane button[data-example]'))
     button.setAttribute('aria-pressed',button.dataset.example===example.value);
 }
-for (const option of example.options) {
-  const button=document.createElement('button');
-  button.textContent=option.value+'.js';
-  button.dataset.example=option.value;
-  button.onclick=()=>{
-    if (example.value!==option.value) {
-      example.value=option.value;
-      example.dispatchEvent(new Event('change'));
-    }
-    files.selectFile(':js:'+option.value);
-    const tabs=document.querySelector('main').classList.contains('code-mode') ? 'top-tabs' : 'bottom-tabs';
-    el(tabs).querySelector('[data-panel="code"]').click();
-  };
-  (option.value==='index' ? el('root-script') : exampleScripts.includes(option.value) ? el('example-files') : scriptFiles).append(button);
+const filePane=el('files-pane');
+const fixedFolders=new Map([['/examples','example-files'],['/presets','preset-files'],['/files','sample-files'],['/songs','song-files']]);
+const folders=new Set();
+const parentPath=path=>path.slice(0,path.lastIndexOf('/')) || '/';
+const basename=path=>path.slice(path.lastIndexOf('/')+1);
+const scriptId=path=>path==='/index.js'?'index':/^\/examples\/[^/]+\.js$/.test(path)?basename(path).slice(0,-3):path;
+const titles=new Map([...example.options].map(option=>[option.value,option.textContent]));
+function projectLayout() {return {ids:[...drafts.keys()],folders:[...folders]};}
+function renderScriptFiles() {
+  const collapsed=new Set([...filePane.querySelectorAll('[data-custom-folder]:not([open])')].map(row=>row.dataset.customFolder));
+  for (const row of filePane.querySelectorAll('[data-custom-folder],button[data-example]')) row.remove();
+  const parents=new Map([['/',el('root-script')]]);
+  for (const [path,id] of fixedFolders) parents.set(path,el(id).parentElement);
+  for (const path of [...folders].sort(compareFileNames)) {
+    const details=document.createElement('details'),summary=document.createElement('summary');
+    details.className='file-folder';details.dataset.customFolder=path;details.open=!collapsed.has(path);
+    summary.dataset.filePath=path;summary.textContent=basename(path)+'/';
+    details.append(summary);parents.get(parentPath(path))?.append(details);parents.set(path,details);
+  }
+  example.replaceChildren();
+  for (const id of [...drafts.keys()].sort((a,b)=>compareFileNames(scriptPath(a),scriptPath(b)))) {
+    const path=scriptPath(id),button=document.createElement('button');
+    example.add(new Option(titles.get(id) ?? path,id));
+    button.textContent=basename(path);button.dataset.example=id;button.dataset.filePath=path;
+    button.onclick=()=>{
+      if (example.value!==id) {example.value=id;example.dispatchEvent(new Event('change'));}
+      files.selectFile(':js:'+id);
+      const tabs=document.querySelector('main').classList.contains('code-mode')?'top-tabs':'bottom-tabs';
+      el(tabs).querySelector('[data-panel="code"]').click();
+    };
+    const dir=parentPath(path);
+    (dir==='/examples'?el('example-files'):parents.get(dir)).append(button);
+  }
+  example.value=selectedExample;highlightScript();
 }
 example.addEventListener('change',highlightScript);
-highlightScript();
+renderScriptFiles();
 
+function askFileName(title,parent,suggestion,extension='') {
+  const answer=prompt(title,suggestion);
+  if (answer===null) return;
+  let leaf=answer.trim();
+  if (!leaf || leaf==='.' || leaf==='..' || /[\\/:\x00-\x1f]/.test(leaf)) throw Error('Enter a file or folder name');
+  if (extension && !leaf.toLowerCase().endsWith(extension)) leaf+=extension;
+  const path=(parent==='/'?'':parent)+'/'+leaf;
+  if (filePane.querySelector('[data-file-path="'+CSS.escape(path)+'"]')) throw Error('Name already exists');
+  return path;
+}
+function fileActions(path) {
+  if (/^\/voices\/\d+\.voice\.json$/.test(path))
+    return [{id:'open',label:'Open'},{id:'download',label:'Download'},{id:'copy',label:'Copy path'}];
+  const dir=path==='/' || folders.has(path) || fixedFolders.has(path);
+  const asset=files.fileContents(path);
+  const protectedFile=path==='/index.js' || path==='/presets/'+files.reedFileName() ||
+    (path.startsWith('/presets/') && typeof asset?.wav==='string');
+  const actions=[];
+  if (path!=='/') actions.push({id:'open',label:dir?'Toggle folder':path.startsWith('/songs/')&&!path.endsWith('.js')?'Open in Sequencer':'Open'});
+  for (const [id,label] of [['duplicate','Duplicate'],['rename','Rename…'],['delete','Delete']]) {
+    actions.push({id,label,disabled:path==='/' || fixedFolders.has(path) || (id!=='duplicate' && protectedFile)});
+  }
+  actions.push({id:'new',label:'New instrument…'},{id:'code',label:'New JavaScript file…'},{id:'folder',label:'New folder…'},
+    {id:'new-song',label:'New song…'},{id:'import-sample',label:'Import WAV / preset JSON…'});
+  if (!dir) actions.push({id:'download',label:'Download'},{id:'copy',label:'Copy path'});
+  return actions;
+}
+function editScriptTree(action,path,dest) {
+  const dir=folders.has(path),removed=[],entries=[];
+  const affected=id=>dir?scriptPath(id).startsWith(path+'/'):scriptPath(id)===path;
+  const moved=p=>dest+p.slice(path.length);
+  const previous=selectedExample;
+  if (action==='folder') folders.add(dest);
+  else if (action==='code') {
+    const id=scriptId(dest);
+    drafts.set(id,'');entries.push([':js:'+id,'']);selectedExample=id;
+  } else {
+    for (const id of [...drafts.keys()].filter(affected)) {
+      if (action!=='delete') {
+        const next=scriptId(moved(scriptPath(id))),code=drafts.get(id);
+        drafts.set(next,code);entries.push([':js:'+next,code]);
+        if (previous===id) selectedExample=next;
+      } else if (previous===id) selectedExample='index';
+      if (action!=='duplicate') {drafts.delete(id);removed.push(':js:'+id);}
+    }
+    if (dir) for (const d of [...folders].filter(d=>d===path || d.startsWith(path+'/'))) {
+      if (action!=='delete') folders.add(moved(d));
+      if (action!=='duplicate') folders.delete(d);
+    }
+  }
+  files.updateWorkspace([...entries,[':layout',projectLayout()]],removed);
+  renderScriptFiles();
+  if (selectedExample!==previous) {
+    if (session) stop();
+    codeEditor.setSource(drafts.get(selectedExample));lastRunCode=null;updateRunLabel();
+    filePane.querySelector('[data-file-path="'+CSS.escape(scriptPath(selectedExample))+'"]').click();
+  }
+}
+installSpuFileContextMenu({
+  root:filePane,closeOnScroll:false,getActions:fileActions,
+  async onAction(action,path) {
+    if (action==='open') {filePane.querySelector('[data-file-path="'+CSS.escape(path)+'"]')?.click();return;}
+    if (action==='new-song' || action==='import-sample') return el(action).click();
+    if (action==='copy') return navigator.clipboard.writeText(path);
+    const leaf=basename(path),isDir=folders.has(path) || fixedFolders.has(path) || path==='/';
+    const parent=isDir?path:parentPath(path);
+    if (action==='folder' || action==='code') {
+      const dest=askFileName(action==='code'?'New JavaScript file':'New folder',parent,action==='code'?'untitled.js':'untitled',action==='code'?'.js':'');
+      if (dest) editScriptTree(action,path,dest);
+      return;
+    }
+    if (action==='new') {
+      const dest=askFileName('New instrument','/presets','untitled.json','.json');
+      if (dest) files.editAsset('new',path,basename(dest));
+      return;
+    }
+    const script=drafts.has(scriptId(path)) && scriptPath(scriptId(path))===path;
+    const song=!isDir && !script && parent==='/songs';
+    if (action==='download') {
+      const data=/^\/voices\/\d+\.voice\.json$/.test(path) ? voiceDocument(programAt(...voiceAddress(Number(leaf.split('.')[0]))),files.reedFileName()) : song?files.songText(leaf):script?drafts.get(scriptId(path)):files.fileContents(path);
+      const binary=data instanceof ArrayBuffer;
+      const blob=new Blob([binary || typeof data==='string'?data:JSON.stringify(data,null,2)],{type:binary?'audio/wav':script?'text/javascript':'application/json'});
+      const link=document.createElement('a');link.download=leaf;link.href=URL.createObjectURL(blob);link.click();
+      setTimeout(()=>URL.revokeObjectURL(link.href),30000);return;
+    }
+    const extension=isDir?'':script?'.js':path.startsWith('/files/')?'.wav':'.json';
+    let dest;
+    if (action==='delete') {if (!confirm('Delete '+path+'?')) return;}
+    else {
+      const stem=extension?leaf.slice(0,-extension.length):leaf;
+      dest=askFileName(action==='rename'?'Rename':'Duplicate',parentPath(path),action==='rename'?leaf:stem+'-copy'+extension,extension);
+      if (!dest) return;
+    }
+    if (script || isDir) {editScriptTree(action,path,dest);return;}
+    if (song) {sequencer.editFile(action,leaf,dest && basename(dest));return;}
+    files.editAsset(action,path,dest && basename(dest),key=>[...assignments,...Object.values(programs)].some(item=>item?.path===key));
+  },
+  onError:error=>{el('file-status').textContent=error.message;}
+});
 setupCassette().catch(error=>{el('file-status').textContent=error.message;});
 async function setupCassette() {
   drafts.set(selectedExample,el('code').value);
   const factoryScripts=new Map(drafts);
   const snapshot=()=>{
     drafts.set(selectedExample,el('code').value);
-    return {scripts:Object.fromEntries([...drafts].map(([id,text])=>[id,files.savedScript(id,text)])),example:selectedExample,selected:files.selected(),reed:files.reedSettings(),
+    return {layout:projectLayout(),scripts:Object.fromEntries([...drafts].map(([id,text])=>[id,files.savedScript(id,text)])),example:selectedExample,selected:files.selected(),reed:files.reedSettings(),
       trackControls:controls.map(({volume,pan,bend,bendRange,keyShift,tune,echoLevel,echoFrames})=>({volume,pan,bend,bendRange,keyShift,tune,echoLevel,echoFrames})),
       pcmMaster:el('pcm-master').valueAsNumber,reverbDepth:el('reverb-depth').valueAsNumber,
       keyVelocity:el('key-velocity').valueAsNumber,keyPriority:el('key-priority').valueAsNumber,
@@ -1422,13 +1680,14 @@ async function setupCassette() {
     audio=null; mixGain=null; apuGain=null; masterGain=null; audioNode=null; ready=null; consoleChip=null;
     selectedTrack=project.selectedTrack ?? -1;followedTrack=project.followedTrack ?? 0;
     performanceMods.fill(0);pitchTrack=undefined;
-    editingSongProgram=false;
-    programs=structuredClone(project.programs ?? factoryPrograms());
+    programs=structuredClone(files.storedVoices() ?? project.programs ?? factoryPrograms());
+    renderVoiceFiles();
+    showVoiceDefinitions();
     assignments.fill(null);
     groupKeys.fill(60);
     inspectedSample=null;
     psgSettings.forEach(bank=>bank.length=0);
-    if (project.assignments) project.assignments.forEach((item,i)=>assignments[i]=item);
+    if (project.assignments) project.assignments.forEach((item,i)=>assignments[i]=item?.bank===undefined ? item : {...programAt(item.bank,item.program),bank:item.bank,program:item.program});
     else assignments[0]={path:project.selected};
     assignments.forEach((item,track)=>{
       const index=psgIndex(item);
@@ -1442,15 +1701,10 @@ async function setupCassette() {
     project.pitchLfo?.forEach(({speed,depth,target="pitch",delay=0},i)=>Object.assign(controls[i],{speed,depth,target,delay}));
     inspectTrack();
     chooseSlot(null);
-    el('pcm-conflict-log').replaceChildren();
+    synthVoices=[];watchSlot();showSlotDetail(null);
     for (const div of indicators) displaySlot(div,null);
-    for (const [key,code] of Object.entries(project.scripts)) {
-      files.initScript(key,code);
-      drafts.set(key,files.workingScript(key,code));
-    }
+    restoreScripts(project);
     lastSong=null;displayTransport();sequencer.refresh();
-    selectedExample=example.value=project.example;
-    highlightScript();
     codeEditor.setSource(drafts.get(selectedExample));
     lastRunCode=null; updateRunLabel();
     rateSetting.value=project.rate; showFifoTiming(); voiceSetting.value=project.voices;voiceSetting.onchange();
@@ -1465,13 +1719,23 @@ async function setupCassette() {
     el('allocation-result').textContent='';
     squareStates.fill(null);apuRows.forEach((_,i)=>showApuVoice(i));drawFifos();showSquareEnvelope(trackIndex());el('square-state').textContent='Idle';
   }
+  function restoreScripts(project) {
+    const layout=files.layout() ?? project.layout;
+    folders.clear();
+    for (const dir of layout?.folders ?? []) folders.add(dir);
+    drafts.clear();
+    for (const id of layout?.ids ?? Object.keys(project.scripts)) {
+      const code=files.workingScript(id,project.scripts[id] ?? factoryScripts.get(id) ?? '');
+      files.initScript(id,code);drafts.set(id,code);
+    }
+    selectedExample=drafts.has(project.example)?project.example:'index';
+    renderScriptFiles();
+  }
   await setupProject(files,factoryScripts,snapshot,apply);
   sequencer.refresh();
   if (!files.session()) {
-    for (const [id,text] of factoryScripts) {
-      files.initScript(id,text);
-      drafts.set(id,files.workingScript(id,text));
-    }
+    programs=structuredClone(files.storedVoices() ?? programs);renderVoiceFiles();showProgramChoices();
+    restoreScripts({scripts:Object.fromEntries(factoryScripts),example:'index'});
     codeEditor.setSource(drafts.get(selectedExample));
   }
 }

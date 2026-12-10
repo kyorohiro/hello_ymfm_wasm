@@ -20,4 +20,4 @@ patch -s -F 0 "$stage/SkyEmu-$rev/src/gba.h" < "$repo/scripts/gba-gsf/skyemu-cha
 EM_CACHE="${EM_CACHE:-$cache/emscripten-cache}" emcc "$repo/scripts/gba-gsf/skyemu_gsf.c" -I "$stage/SkyEmu-$rev/src" \
     -std=gnu11 -O3 -w -fwrapv -fno-strict-aliasing -DNDEBUG -s STANDALONE_WASM=1 -s FILESYSTEM=0 \
     -s ALLOW_MEMORY_GROWTH=1 -s MAXIMUM_MEMORY=134217728 -s STACK_SIZE=262144 \
-    -s 'EXPORTED_FUNCTIONS=["_malloc","_gsf_open","_gsf_render","_gsf_set_mix","_gsf_sound_state","_gsf_mp2k_slots"]' --no-entry -o "$repo/docs/vgm_analyzer/gsf/skyemu-gsf.wasm"
+    -s 'EXPORTED_FUNCTIONS=["_malloc","_gsf_open","_gsf_render","_gsf_set_mix","_gsf_sound_state","_gsf_mp2k_slots","_gsf_mp2k_voice_state"]' --no-entry -o "$repo/docs/vgm_analyzer/gsf/skyemu-gsf.wasm"

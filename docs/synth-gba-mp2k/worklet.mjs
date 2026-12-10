@@ -146,7 +146,7 @@ class Mp2kProcessor extends AudioWorkletProcessor {
       }
       else if (e.type === 'releaseNotes') this.chip.releaseNotes(e.owner,e.track,e.key);
       else if (e.on) {
-        const preview=e.audition && e.family ? this.keyboardPreset(e.track,e.key,e.family) : undefined;
+        const preview=e.audition && e.family ? e.preview ?? this.keyboardPreset(e.track,e.key,e.family) : undefined;
         this.chip.noteOn(e.id,e.track,e.key,e.priority,e.velocity,e.audition,e.owner,0,preview);
       }
       else this.chip.noteOff(e.id);
