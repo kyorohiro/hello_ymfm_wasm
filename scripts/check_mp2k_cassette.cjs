@@ -275,9 +275,12 @@ async function main() {
       console.log('Voice 9999: independent PCM copy, reload, audition, ZIP and import passed');return;
     }
     if (process.argv.includes('--psg-adsr')) {
+      const pressedSource=page.locator('.audition-source button[aria-pressed=true]');
+
       await page.locator('#piano').click();
       await tab('psg');
       await tab('adsr');
+      assert.equal(await pressedSource.textContent(),'PSG');
       assert.ok(await page.locator('#square-envelope').isVisible());
       await page.keyboard.down('a');
       await page.waitForFunction(()=>window.squarePeak>0 && window.pcmVoices.length===0);
@@ -294,6 +297,7 @@ async function main() {
       assert.deepEqual(errors,[]);
       await tab('pcm');
       await tab('adsr');
+      assert.equal(await pressedSource.textContent(),'PCM');
       assert.ok(await page.locator('#adsr').isVisible());
       await page.keyboard.down('a');
       await page.waitForFunction(()=>window.pcmVoices?.some(v=>v[1]===60) && window.squarePeak===0);
@@ -303,6 +307,7 @@ async function main() {
       await page.keyboard.up('a');
       await tab('psg');
       await tab('adsr');
+      assert.equal(await pressedSource.textContent(),'PSG');
       assert.ok(await page.locator('#square-envelope').isVisible());
       assert.equal(await page.locator('#sq-sustain').inputValue(),'8');
       assert.deepEqual(errors,[]);
@@ -337,8 +342,17 @@ async function main() {
       assert.equal(await page.locator('#lfo-heading').textContent(),'Track 3 · LFO');
       await page.locator('#code-mode').click();
       await tab('adsr');
+      assert.equal(await pressedSource.textContent(),'PSG');
       assert.ok(await page.locator('#square-envelope').isVisible());
       assert.ok(await page.locator('#track-volume').isHidden());
+      await page.locator('#track-voice').selectOption('128');
+      assert.equal(await pressedSource.textContent(),'PCM');
+      await page.locator('#track-voice').selectOption('3');
+      assert.equal(await pressedSource.textContent(),'PSG');
+      assert.ok(await page.locator('#square-envelope').isVisible());
+      await page.keyboard.down('a');
+      await page.waitForFunction(()=>window.waveKey===60 && window.pcmVoices.length===0);
+      await page.keyboard.up('a');
       assert.deepEqual(errors,[]);
       console.log('Voice, Voice Group and Track navigation, PCM/PSG audition and shared edits passed');
       return;

@@ -48,6 +48,10 @@ function useProgram(track,bank,program) {
   if (!Number.isInteger(track) || track<0 || track>=16) throw RangeError('Expected CH1–CH16');
   const descriptor=programAt(bank,program);
   const sample=assignmentSample(descriptor);
+  if (track===trackIndex() && !el('adsr-panel').hidden) {
+    pcmPreviewTrack=undefined;
+    psgPreviewTrack=undefined;
+  }
   assignments[track]={...descriptor,bank,program};
   const index=psgIndex(descriptor);
   if (index>=0) psgSettings[track][index]=assignments[track];
@@ -528,6 +532,15 @@ function previewPcmEnvelope(track) {
 function showPsgControls(track) {
   return !previewPcmEnvelope(track) && (psgIndex(assignments[track])>=0 || previewSquareEnvelope(track));
 }
+function updateEnvelopeSource(track) {
+  const psg=showPsgControls(track);
+  el('body-pane').classList.toggle('square-track',psg);
+  if (el('adsr-panel').hidden) return;
+  const source=psg ? 'psg' : 'pcm';
+  for (const button of el('mp2k-detail-tabs').querySelectorAll('.audition-source button')) {
+    button.setAttribute('aria-pressed',String(button.dataset.panel===source));
+  }
+}
 function previewSquareEnvelope(track) {
   return !el('adsr-panel').hidden && psgPreviewTrack===track &&
     psgPreviewAssignment===assignments[track] && psgIndex(assignments[track])<0;
@@ -597,7 +610,7 @@ function showTrack() {
   }
   const wave=assignments[track]?.wave;
   el('body-pane').classList.toggle('wave-track',!!wave);
-  el('body-pane').classList.toggle('square-track',showPsgControls(track));
+  updateEnvelopeSource(track);
   const square=assignments[track]?.square ?? 1;
   const name=noise?'Noise':wave?'Wave':'Square '+square;
   el('psg-name').textContent=!noise && !wave && duty===undefined ? 'PSG' : name;
@@ -840,7 +853,7 @@ function monitorPanel() {
     pcmPreviewTrack=el('pcm-panel').hidden ? undefined : track;
   }
   updateAutoVoiceLabel();
-  el('body-pane').classList.toggle('square-track',showPsgControls(track));
+  updateEnvelopeSource(track);
   placeRegisterControls();
   watchSlot();
   showReferencePanels();
