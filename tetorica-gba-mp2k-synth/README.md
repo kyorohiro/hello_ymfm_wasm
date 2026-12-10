@@ -1310,6 +1310,8 @@ SkyEmu 上の AE7J「000a Chapter Introduction」で明記版と省略版を比�
 
 `held-keyshift-tune.json` は C を保持中に `KEYSH +12`（1オクターブ上）と `TUNE +32`（さらに半音の半分上）を指定し、同じ C を弾き直してから両方を 0 に戻す。設定はトラックごとに次の音へ引き継がれる。EOT には入力したキーを書く。固定レート PCM の再生速度は一定。
 
+`tempo-relay.json` は48 tick のリフを8回繰り返す。各回の tick 0・7・18・31 にテンポを 150 → 90 → 240 → 150 BPM と変え、tick 36 でベースの離鍵と別トラックの短音が重なる。ASOJ の SkyEmu 参照では同じフレーズを8回書き下した。全40音について PCM 枠が有効な更新・キー・強さが一致し、最後のベース離鍵と短音の開始はいずれも更新391（初音を0とする）。再現は `node reference/check-tempo-riff.mjs "<Sonic Advance ZIP>"`。
+
 `tempo-riff.json` の Track 2 は `TEMPO 75` → `TEMPO 45` → `TEMPO 75` で曲全体を 150 → 90 → 150 BPM に変える。オペランドは BPM の半分（11～255）。トラック1のリフ、変更をまたいで保持した音のリリース、再生行の表示も同じテンポに従う。同じ tick に複数の指定があるとき、エディターではトラック番号順・各トラックの実行順で最後の指定を採用する。
 
 SkyEmu の AKLE「01b Title」上で、tick 4 にテンポを維持・減速・加速した3条件の PCM と Square 2 の発音・リリース位置（各6点）を命令テキストのコンパイル結果と照合した。再現手順は `node reference/capture-native-tempo-duet.mjs <Klonoa GSF ZIP>`。

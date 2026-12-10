@@ -212,3 +212,14 @@ test('command clock keeps tick 235 aligned across gate, EOT, attack and source m
     assert.equal(sourceFrames[2].at(-2).frame,235);
   }
 });
+
+test('tempo relay keeps the last hit aligned with the bass release across eight passes',()=>{
+  const song=parseScore(factorySongs['tempo-relay.json']);
+  const {events}=compileSong(song,176);
+  const releases=events.filter(e=>e.off && e.note===48).map(e=>e.frame);
+  const hits=events.filter(e=>!e.off && e.note===72);
+  assert.equal(releases.length,8);
+  assert.equal(hits.length,32);
+  assert.deepEqual(hits.filter((_,i)=>i%4===3).map(e=>e.frame),releases);
+  assert.equal(releases.at(-1),391);
+});

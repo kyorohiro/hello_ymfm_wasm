@@ -15,6 +15,7 @@
 !/reference/check-command-prio.mjs
 !/reference/check-note-operands.mjs
 !/reference/check-gate-length.mjs
+!/reference/check-tempo-riff.mjs
 !/reference/check-lfo-isolation.mjs
 !/reference/check-tremolo.mjs
 !/reference/scan-tremolo.mjs

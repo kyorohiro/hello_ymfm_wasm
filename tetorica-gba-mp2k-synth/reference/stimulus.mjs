@@ -60,6 +60,24 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     rom.set(samples, base + 112);
     return rom;
   }
+  if (mode==='sonic-tempo-riff') {
+    const fixture=stimulus(source,hash,voices,'sonic-plain-0'),base=source.length;
+    const rom=new Uint8Array(fixture.length+512);
+    rom.set(fixture);
+    rom[base]=2;
+    rom[base+43]=0;
+    const view=new DataView(rom.buffer);
+    const setup=[0xbd,0,0xbe,127,0xbf,64];
+    // Unroll the reference phrases independently of the text editor's REPT.
+    const bass=[0xbb,75,0xeb,48,96,0x87,0xbb,45,0x8b,0xbb,120,0x8d,0xbb,75,0x91];
+    const hits=[0x87,0xd2,72,100,0x8b,0xd2,72,100,0x8d,0xd2,72,100,0x85,0xd2,72,100,0x8c];
+    for (const [i,phrase] of [bass,hits].entries()) {
+      const start=base+256+i*256;
+      view.setUint32(base+8+i*4,0x08000000+start,true);
+      rom.set([...setup,...Array.from({length:8},()=>phrase).flat(),0xb1],start);
+    }
+    return rom;
+  }
   if (mode==='sonic-gate-clock') {
     const rom=stimulus(source,hash,voices,'sonic-plain-0'),base=source.length;
     const view=new DataView(rom.buffer);

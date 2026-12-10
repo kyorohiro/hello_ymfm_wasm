@@ -53,6 +53,10 @@ export const factorySongs={
   'held-keyshift-tune.json':JSON.stringify({version:1,bpm:120,previewTicks:144,commandTracks:[
     ';; Shift the held C up an octave, then sharpen by half a semitone.\nVOICE 0\nTIE Cn3, v096\nW24\nKEYSH +12\nW24\nTUNE +32\nW24\nEOT Cn3\nW06\nN18 Cn3, v096  ;; The next C inherits both settings.\nW24\nKEYSH 0\nTUNE 0\nN24 Cn3, v096\nW24\nFINE'
   ]},null,2),
+  'tempo-relay.json':JSON.stringify({version:1,previewTicks:385,commandTracks:[
+    'riff:\nTEMPO 75\nN36 Cn2, v096\nW07\nTEMPO 45\nW11\nTEMPO 120\nW13\nTEMPO 75\nW17\nREPT 8, riff\nFINE',
+    'hits:\nW07\nN03 Cn4, v100\nW11\nN03\nW13\nN03\nW05\nN03\nW12\nREPT 8, hits\nFINE'
+  ]},null,2),
   'tempo-riff.json':JSON.stringify({version:1,previewTicks:192,commandTracks:[
     ';; Repeat the bass through both tempo changes.\nVOICE 0\nVOL 72\nriff:\nN12 Cn2, v096\nW18\nN04 Gn2, v080\nW06\nREPT 8, riff\nFINE',
     'TEMPO 75  ;; 150 BPM for both tracks\nVOICE 0\nTIE Gn3, v096\nW48\nTEMPO 45  ;; Hold G while the bass slows to 90 BPM.\nW48\nEOT Gn3\nN48 En3, v096\nW48\nTEMPO 75\nN36 Cn3, v096\nW48\nFINE'
