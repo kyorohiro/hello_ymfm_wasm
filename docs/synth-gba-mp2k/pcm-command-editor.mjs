@@ -94,10 +94,13 @@ export function setupCommandEditor(loadRuntime,commit,bankVoices) {
     validate();
   }
   async function enhance() {
-    if (editor || loading) return;
+    if (!song || panel.closest('[hidden]')) return;
+    if (editor) {editor.layout();return;}
+    if (loading) return;
     loading=true;
     try {
       monaco=await loadRuntime();
+      if (panel.closest('[hidden]')) return;
       const language='mp2k-track';
       monaco.languages.register({id:language});
       monaco.languages.setLanguageConfiguration(language,{comments:{lineComment:';;'}});
@@ -145,12 +148,12 @@ export function setupCommandEditor(loadRuntime,commit,bankVoices) {
             kind:jump?monaco.languages.CompletionItemKind.Reference:monaco.languages.CompletionItemKind.Keyword}))};
         }
       });
+      text.hidden=true;
       host.hidden=false;
       editor=monaco.editor.create(host,{value:text.value,language,automaticLayout:true,minimap:{enabled:false},
         ariaLabel:'MP2K sequence instructions',scrollBeyondLastLine:false});
       decorations=editor.createDecorationsCollection();
       lastMark=null;
-      text.hidden=true;
       editor.onDidChangeModelContent(()=>{text.value=editor.getValue();changed();});
       validate();
     } catch {host.hidden=true;text.hidden=false;}
@@ -159,6 +162,7 @@ export function setupCommandEditor(loadRuntime,commit,bankVoices) {
   text.oninput=changed;
   select.onchange=()=>{lastMark=undefined;showPosition();};
   const thisEditor={
+    show:enhance,
     applyEdits() {
       if (text.value===applied) return;
       const updated=parseSequence(text.value);

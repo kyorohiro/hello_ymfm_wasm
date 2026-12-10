@@ -141,6 +141,22 @@ async function main() {
       await height();assert.deepEqual(errors,[]);
       console.log('Sequencer mode, editor resize and Files navigation passed.');return;
     }
+    if (process.argv.includes('--auto-psg')) {
+      await tab('pcm');await page.locator('#piano').click();
+      await tab('psg');
+      for (const [index,id] of ['assign-square','assign-square2','assign-wave','assign-noise'].entries()) {
+        if (index) await page.click('#'+id);
+        await page.keyboard.down('a');
+        await page.waitForFunction(i=>window.squarePeak>0 && !window.pcmVoices.length &&
+          (i<2 ? window.squareChannels?.[i+1]?.key===60 : i===2 ? window.waveKey===60 : !!window.noiseStage),index);
+        await page.keyboard.up('a');
+        await page.waitForFunction(()=>window.squarePeak===0);
+      }
+      await tab('pcm');await page.keyboard.down('a');
+      await page.waitForFunction(()=>window.pcmVoices?.some(v=>v[0]==='0.voice.dat@0'));
+      await page.keyboard.up('a');assert.deepEqual(errors,[]);
+      console.log('AUTO keyboard sounds all four PSG voices and returns to V0 on PCM.');return;
+    }
     if (process.argv.includes('--auto-voice')) {
       await tab('pcm');await page.locator('#piano').click();
       await page.locator('#tracks').getByText('CH1',{exact:true}).click();
@@ -461,11 +477,18 @@ async function main() {
         const file=new URL(route.request().url()).pathname.split('/min/')[1].replace('loader.min.js','loader.js');
         return route.fulfill({path:path.join(process.env.MP2K_MONACO_MIN,file),headers:{'Access-Control-Allow-Origin':'*'}});
       });
-      await page.locator('#song-files button').filter({hasText:'track-jump.json'}).click();
+      await page.click('#sequencer-mode');
       const view=page.locator('#command-monaco .monaco-editor');
       await view.waitFor();
+      assert.ok((await view.boundingBox()).height>120);
+      assert.ok(await page.locator('#command-source').isHidden());
+      await page.locator('#song-files button').filter({hasText:'track-jump.json'}).click();
       await page.locator('#command-track').selectOption('1');
-      await view.click();await page.keyboard.press('Control+End');
+      await page.evaluate(()=>{
+        const editor=monaco.editor.getEditors().find(e=>e.getModel()?.getLanguageId()==='mp2k-track');
+        editor.setPosition(editor.getModel().getFullModelRange().getEndPosition());
+        editor.focus();
+      });
       await page.keyboard.press('Enter');await page.keyboard.type('GO');
       await page.keyboard.press('Control+Space');
       await view.locator('.suggest-widget.visible').getByText('GOTO',{exact:true}).first().waitFor();
@@ -512,8 +535,11 @@ async function main() {
       const at=label=>page.waitForFunction(label=>document.querySelector('#command-position').textContent===label,label);
       const offset=(await page.locator('#command-source').inputValue()).split('\n').indexOf('TRACK 2')+1;
       await at('Line '+(offset+3)+' → '+(offset+12));
-      assert.ok(await view.locator('.command-current-line').count());
-      assert.ok(await view.locator('.command-call-line').count());
+      await page.waitForFunction(()=>{
+        const model=monaco.editor.getModels().find(m=>m.getLanguageId()==='mp2k-track');
+        const classes=model.getAllDecorations().map(d=>d.options.className);
+        return classes.includes('command-current-line') && classes.includes('command-call-line');
+      });
       await at('Line '+(offset+5));
       await at('Line '+(offset+6)+' → '+(offset+12));
       await at('Line '+(offset+8));

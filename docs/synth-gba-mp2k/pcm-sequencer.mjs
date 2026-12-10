@@ -119,5 +119,5 @@ export function setupSequencer(files,play,pause,stop,bankVoices,loadRuntime) {
     files.selectSong(to ?? files.songs()[0][0]);
     refresh(false);
   }
-  return {readSong,editFile,name:song=>names.get(song),refresh,transport,restore(name){commands.discard(name);open(name);}};
+  return {show:commands.show,readSong,editFile,name:song=>names.get(song),refresh,transport,restore(name){commands.discard(name);open(name);}};
 }

@@ -633,7 +633,7 @@ function showTrack() {
   const assigned=assignments[track];
   el('assigned-program').textContent=assigned?.program===undefined ? 'Direct assignment' : 'Voice '+voiceNumber(assigned.bank,assigned.program);
   el('track-voice-source').textContent=assigned?.program===undefined ? 'Direct preset' : 'VOICE '+voiceNumber(assigned.bank,assigned.program);
-  el('auto-keyboard-voice').hidden=selectedTrack>=0 || !el('group-panel').hidden;
+  updateAutoVoiceLabel();
   el('track-name').textContent='CH'+(track+1);
   el('controls-heading').textContent='Track '+(track+1);
   el('lfo-heading').textContent='Track '+(track+1)+' · LFO';
@@ -813,7 +813,6 @@ function showLfoState(phase,offset,effective=effectiveTrackShift(controls[trackI
   el('lfo-unit').textContent=lfoUnit(target);
 }
 function monitorPanel() {
-  el('auto-keyboard-voice').hidden=selectedTrack>=0 || !el('group-panel').hidden;
   showVoiceDefinitions();
   const track=trackIndex();
   if (!el('psg-panel').hidden) {
@@ -824,11 +823,13 @@ function monitorPanel() {
     psgPreviewTrack=undefined;
     pcmPreviewTrack=el('pcm-panel').hidden ? undefined : track;
   }
+  updateAutoVoiceLabel();
   el('body-pane').classList.toggle('square-track',showPsgControls(track));
   placeRegisterControls();
   watchSlot();
   showReferencePanels();
   showGroupTone();
+  if (!el('sequencer-panel').hidden) void sequencer?.show();
   if (codeEditor && !el('code-panel').hidden) {codeEditor.load();codeEditor.layout();}
   const showPlayhead=(!el('pcm-panel').hidden || !el('adsr-panel').hidden) && !document.hidden;
   if (showPlayhead!==monitorPlayhead) {
@@ -1392,14 +1393,26 @@ for (const id of ['key-velocity','key-priority']) {
   const input=el(id);
   input.oninput=()=>{input.nextElementSibling.value=input.value;};
 }
+function psgAudition(track) {
+  return !el('psg-panel').hidden || !el('dmgapu-panel').hidden ||
+    (!el('adsr-panel').hidden && showPsgControls(track));
+}
+function updateAutoVoiceLabel() {
+  el('auto-keyboard-voice').hidden=selectedTrack>=0 || !el('group-panel').hidden || psgAudition(trackIndex()) || previewPcmEnvelope(trackIndex());
+}
+function keyboardTarget(track) {
+  if (!el('group-panel').hidden) return selectedVoice;
+  if (psgAudition(track)) return psgIndex(assignments[track])<0?'square1':'psg';
+  if (previewPcmEnvelope(track)) return 'pcm';
+  return selectedTrack<0?0:keyboardFamily();
+}
 async function press(token,key,button) {
   if (held.has(token)) return;
   const track=trackIndex();
   groupKeys[track]=key;
   showGroupTone();
-  const previewSquare=(!el('psg-panel').hidden && psgIndex(assignments[track])<0) || previewSquareEnvelope(track);
   const options={velocity:el('key-velocity').valueAsNumber,priority:el('key-priority').valueAsNumber};
-  const state={button,track,key,family:!el('group-panel').hidden ? selectedVoice : selectedTrack<0 ? 0 : previewSquare ? 'square1' : previewPcmEnvelope(track) ? 'pcm' : keyboardFamily()};
+  const state={button,track,key,family:keyboardTarget(track)};
   held.set(token,state);
   button.classList.add('down');
   try {
