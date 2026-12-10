@@ -681,7 +681,7 @@ chipTab.addEventListener('click',()=>{
   if(codeHost.controls.isExpanded())chipTab.focus();else chipTab.blur();
 });
 expandedTabs=setupSynthExpandedTabs({codeControls:codeHost.controls,selectChip,
-  elements:{editor:$('dmgSynthEditor'),chipTabs:[chipTab],volume:$('masterVolume').closest('.master-control')},
+  elements:{editor:$('dmgSynthEditor'),chipTabs:[chipTab],volume:null},
   getChipView:tab=>tab.dataset.dmgChip});
 codeLive=createGameboyCodeLive({getAudio:()=>audio,isRunning:()=>Boolean(codeHost?.isRunning()),onUpdate:renderCodeLive,retainSnapshot:true});
 editorLive=createGameboyCodeLive({getAudio:()=>audio,isRunning:()=>Boolean(audio&&channelContext()==='synth'),onUpdate:renderCodeLive,method:'observeEditor',retainSnapshot:true});

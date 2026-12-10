@@ -10,33 +10,13 @@
   <title>Tetorica DMG Synth</title>
   <link rel="icon" type="image/webp" href="../tetorica_dmg_synth.webp">
   <link rel="apple-touch-icon" href="../tetorica_dmg_synth.webp">
-  <link rel="stylesheet" href="./synth.css?v=dmg-timed-1">
+  <link rel="stylesheet" href="./synth.css?v=dmg-compact-code-2">
 </head>
 <body>
   <main>
-    <header class="masthead">
-      <a class="laboratory-link" href="../index.html">Tetorica <span>Sound Laboratory</span></a>
-      <nav aria-label="Sound Laboratory">
-        <a href="../synth/index.html">FM2612 Synth</a>
-        <a href="../synth-spu/index.html">SPU Synth</a>
-        <a href="../playground/index.html?mode=gameboy">Playground</a>
-      </nav>
-    </header>
     <article class="synth-shell" aria-labelledby="synthTitle">
       <header class="synth-heading">
-        <div class="title-row">
-          <div class="product-identity">
-            <img class="product-icon" src="../tetorica_dmg_synth.webp" width="112" height="112" alt="" decoding="async">
-            <div class="product-copy">
-              <p class="eyebrow">PULSE · WAVE · NOISE</p>
-              <h1 id="synthTitle">Tetorica <span class="product-name">DMG Synth</span></h1>
-              <p class="description">Explore the sound. Draw a wave. Take the code.</p>
-            </div>
-          </div>
-          <span class="engine-badge">APU <span>ONE DMG APU</span></span>
-        </div>
         <div class="audio-toolbar">
-          <div class="transport-actions">
             <details id="synthMenu" class="synth-menu">
               <summary id="synthMenuButton" class="synth-icon-button" aria-label="Menu" title="Menu" aria-expanded="false" aria-controls="synthMenuPanel"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></summary>
               <div id="synthMenuPanel" class="synth-menu-panel">
@@ -72,8 +52,24 @@
                   <h2>Instrument</h2>
                   <div class="synth-menu-actions"><button id="resetPreset" type="button" data-close-synth-menu>Reset instrument</button></div>
                 </section>
+                <nav class="dmg-lab-links" aria-label="Sound Laboratory">
+                  <a href="../index.html">Tetorica Sound Laboratory</a>
+                  <a href="../synth/index.html">FM2612 Synth</a>
+                  <a href="../synth-spu/index.html">SPU Synth</a>
+                  <a href="../playground/index.html?mode=gameboy">Playground</a>
+                  <a href="https://github.com/kyorohiro/hello_ymfm_wasm/blob/main/packages/fm2612/README.md#api-entry-points">API guide</a>
+                  <a href="../js/gameboysynth.js">JavaScript source</a>
+                </nav>
+                <details class="dmg-about"><summary>About DMG Synth</summary>
+                  <p>One Game Boy APU: two Pulse channels, one Wave and one Noise. Pulse Sweep uses CH1 only. Round robin, pitch bend, waveform drawing and preset files are software tools. Hardware Envelope and Sweep are configured for the next trigger. VGM playback uses a separate APU through the same Master. GBS playback is not included.</p>
+                </details>
               </div>
             </details>
+            <div class="product-identity">
+              <img class="product-icon" src="../tetorica_dmg_synth.webp" width="32" height="32" alt="">
+              <h1 id="synthTitle">Tetorica <span class="product-name">DMG Synth</span></h1>
+            </div>
+          <div class="transport-actions">
             <button id="startAudio" class="primary" type="button">Enable audio</button>
             <button id="stopAudio" type="button">Stop all sound</button>
             <button id="dmgFilesToggle" type="button" aria-expanded="false" aria-controls="dmgFilesPanel">Files</button>
@@ -195,22 +191,21 @@
         </div>
         <div id="synthCodePanel" class="dmg-code-panel" role="tabpanel" aria-labelledby="synthInputCodeTab" hidden>
           <div class="dmg-code-toolbar"><button id="synthCodeRunButton" class="primary" type="button">Run</button><button id="synthCodeApplyButton" type="button" disabled>Apply</button><button id="synthCodeStopButton" type="button" disabled>Stop</button><span id="synthCodeState" role="status">Idle</span></div>
-          <p class="gb-help dmg-code-caption">Software performance · the same DMG APU as the controls above. Run: Ctrl/Cmd+Enter · Apply: Ctrl/Cmd+Shift+Enter.</p>
+
           <div id="synthCodeEditorHost" class="dmg-code-editor-host"></div>
           <textarea id="synthCodeEditor" class="dmg-code-editor" spellcheck="false" aria-label="DMG performance JavaScript" rows="12" readonly></textarea>
-          <p id="synthCodeEditorNote" class="gb-help">Code is saved in Files. Loading a project never runs it automatically.</p>
+
           <pre id="synthCodeError" class="dmg-code-error" role="alert"></pre>
-          <details class="dmg-code-console"><summary>Console</summary><pre id="synthCodeLog" aria-live="polite"></pre></details>
-          <details class="dmg-inline-help"><summary aria-label="About DMG Code">?</summary><p>Use <code>const dmg = await useSoundChip("gameboy")</code> and await its methods. CH1 / CH2 are Pulse, CH3 is Wave, CH4 is Noise. Use <code>dmg.keyOn(CH4)</code> for Noise, which has no musical note pitch. Run starts fresh; Apply keeps context and named loops. Stop fades the software output and restores your edited sound and Wave RAM. Wave uploads stop CH3; trigger it again afterward. Timing, keyboard allocation, Pitch and liveFx are software features. Hardware Envelope and Sweep remain APU features.</p></details>
+          <div class="dmg-code-foot">
+            <details class="dmg-code-console"><summary>Console</summary><pre id="synthCodeLog" aria-live="polite"></pre></details>
+          <details class="dmg-inline-help"><summary aria-label="About DMG Code">?</summary><p id="synthCodeEditorNote" class="gb-help">Code is saved in Files. Loading a project never runs it automatically.</p><p class="gb-help dmg-code-caption">Software performance · the same DMG APU as the controls above. Run: Ctrl/Cmd+Enter · Apply: Ctrl/Cmd+Shift+Enter.</p><p>Use <code>const dmg = await useSoundChip("gameboy")</code> and await its methods. CH1 / CH2 are Pulse, CH3 is Wave, CH4 is Noise. Use <code>dmg.keyOn(CH4)</code> for Noise, which has no musical note pitch. Run starts fresh; Apply keeps context and named loops. Stop fades the software output and restores your edited sound and Wave RAM. Wave uploads stop CH3; trigger it again afterward. Timing, keyboard allocation, Pitch and liveFx are software features. Hardware Envelope and Sweep remain APU features.</p></details>
+          </div>
         </div>
       </section>
         <div id="synthExpandedCodeSlot" class="dmg-expanded-code" hidden></div>
         </div>
       </div>
-      <footer>
-        <p>One Game Boy APU: two Pulse channels, one Wave and one Noise. Pulse Sweep uses CH1 only. Round robin, Pitch bend, waveform drawing and preset files are software performance tools. Hardware Envelope and Sweep are configured for the next trigger. Reference VGM playback uses a separate APU through the same Master. GBS song playback is not included.</p>
-        <div><a href="../playground/index.html?mode=gameboy">Open Playground</a> · <a href="https://github.com/kyorohiro/hello_ymfm_wasm/blob/main/packages/fm2612/README.md#api-entry-points">API guide</a> · <a href="../js/gameboysynth.js">JavaScript source</a></div>
-      </footer>
+
     </article>
     <noscript><p class="noscript-message">Enable JavaScript to play this synthesizer.</p></noscript>
   </main>

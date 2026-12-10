@@ -136,13 +136,23 @@ async function check(browser,name,origin,fixture){
     assert.match(await page.locator('#synthCodeState').textContent(),/Playing|Running/);}
   async function sameGraph(before){const after=await audit();assert.equal(after.contexts,before.contexts);assert.deepEqual(after.nodeNames,before.nodeNames);assert.equal(after.destinationConnections,before.destinationConnections);assert(after.physicallyMuted);}
   async function snapshotLayout(label,width){
-    await page.setViewportSize({width,height:1050});await pause(450);const visible=await page.locator('#synthCodePanel').isVisible();
+    await page.setViewportSize({width,height:width<600?750:1050});await pause(450);const visible=await page.locator('#synthCodePanel').isVisible();
     const inspect=()=>page.evaluate(()=>({elements:['body','main','#synthWorkspace','#dmgSynthMain','#dmgSynthEditor','#dmgFilesPanel','#synthExpandedTabsSlot','#synthExpandedVolumeSlot','#synthExpandedCodeSlot','#synthCodePanel','#synthCodeEditorHost','#keyboard'].flatMap(selector=>{
       const node=document.querySelector(selector),r=node?.getBoundingClientRect();return r?.width&&r.height?[{selector,width:r.width,left:r.left,right:r.right,client:node.clientWidth,scroll:node.scrollWidth}]:[];
     }),monaco:window.monaco?.editor?.getEditors().filter(editor=>document.getElementById('synthCodeEditorHost').contains(editor.getDomNode())).map(editor=>({width:editor.getLayoutInfo().width,height:editor.getLayoutInfo().height}))??[]}));
     const validate=value=>{for(const node of value.elements){assert(node.left>=-1&&node.right<=width+1,label+' viewport '+JSON.stringify(node));
       if(['body','main','#synthWorkspace','#dmgSynthMain'].includes(node.selector))assert(node.scroll<=node.client+1,label+' unmasked overflow '+JSON.stringify(node));}
       if(visible&&config.editor==='monaco')for(const node of value.monaco)assert(node.width>100&&node.height>100,label+' nonzero Monaco');};
+    if(await expanded()){
+      const geometry=await page.evaluate(()=>{
+        const files=document.getElementById('dmgFilesPanel'),run=document.getElementById('synthCodeRunButton').getBoundingClientRect();
+        return {pageHeight:document.scrollingElement.scrollHeight,height:innerHeight,runTop:run.top,runBottom:run.bottom,
+          filesOverflow:getComputedStyle(files).overflowY};
+      });
+      assert(geometry.pageHeight<=geometry.height+1,label+' vertical overflow '+JSON.stringify(geometry));
+      assert(geometry.runTop>=0 && geometry.runBottom<=geometry.height,label+' Run outside viewport');
+      assert.equal(geometry.filesOverflow,'auto');
+    }
     const before=await inspect();validate(before);const filename=path.join(config.screenshots,`${name}-${config.editor}-${label}-${width}.png`);await page.screenshot({path:filename,fullPage:true});await pause(60);const after=await inspect();validate(after);measurements.layouts.push({filename,before,after});
   }
   const returnCode=async()=>{await choose('synthInputCodeTab');await editorReady();};
@@ -158,7 +168,7 @@ async function check(browser,name,origin,fixture){
       globalThis.__dmgWorkspaceDom={master:document.getElementById('masterVolume'),masterParent:document.getElementById('masterVolume').closest('label'),textarea:document.getElementById('synthCodeEditor'),host:document.getElementById('synthCodeEditorHost'),editor,model:editor?.getModel(),run:document.getElementById('synthCodeRunButton'),keyboard:document.getElementById('synthKeyboardPanel'),section:document.getElementById('synthInputSection')};
     });
     for(const id of TAB_IDS){await choose(id);await assertTabs(id);await identity();}
-    assert(await page.locator('#synthExpandedVolumeSlot #masterVolume').count());
+    assert(await page.locator('.audio-toolbar #masterVolume').count());
     assert.equal((await audit()).contexts,0);step('Header Code opens one persistent Code / DMG APU / Keyboard workspace without starting audio, cloning controls or losing Master');
 
     await returnCode();await page.locator('#synthInputCodeTab').focus();
