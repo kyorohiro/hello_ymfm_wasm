@@ -190,3 +190,13 @@ test('note memory follows executed pattern calls and is private to each track',(
   for (const invalid of ['N12 , v096','N12 Cn3,','TIE v096','N12 Gn3, v128','N12 En3, v096, v080'])
     assert.throws(()=>parseCommands(invalid),/Line 1/);
 });
+
+test('gate extension changes only the current release, independently of waits',()=>{
+  const demo=JSON.parse(factorySongs['gate-length.json']);
+  const notes=commandPreview(demo).tracks[0].notes;
+  assert.deepEqual(notes.map(n=>[n.tick,n.duration]),[[0,12],[24,13],[48,14],[72,12]]);
+  const overlap=commandPreview({version:1,previewTicks:28,commandTracks:['N12 Cn3, v096, 127\nW24\nN12']});
+  assert.deepEqual(overlap.tracks[0].notes.map(n=>n.duration),[28,4]);
+  for (const args of ['N12 Cn3, v096, 128','N12 Cn3, v096, -1','N12 Cn3, v096,','TIE Cn3, v096, gtp2'])
+    assert.throws(()=>parseCommands(args),/Line 1/);
+});

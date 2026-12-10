@@ -27,15 +27,21 @@ export function parseCommands(source) {
       if (args) {
         const operands=args.split(',').map(part=>part.trim());
         const key=/^([A-G])([ns])(M?[0-8])$/i.exec(operands[0]);
-        if (!key || operands.length>(release?1:2)) fail(line,release?'Expected a key, e.g. Cn3':'Expected a key and velocity, e.g. Cn3, v096');
+        const maxOperands=release?1:op==='TIE'?2:3;
+        if (!key || operands.length>maxOperands) fail(line,release?'Expected a key, e.g. Cn3':'Expected a key and velocity, e.g. Cn3, v096');
         const octave=Number(key[3].toUpperCase().replace('M','-'));
         const sharp=key[2].toLowerCase()==='s';
         item.key=12*(octave+2)+({C:0,D:2,E:4,F:5,G:7,A:9,B:11})[key[1].toUpperCase()]+Number(sharp);
         if (item.key<0 || item.key>127 || (sharp && /[EB]/i.test(key[1]))) fail(line,'Invalid MP2K key');
-        if (operands.length===2) {
+        if (operands.length>=2) {
           const velocity=/^v(\d{1,3})$/i.exec(operands[1]);
           if (!velocity || Number(velocity[1])>127) fail(line,'Invalid MP2K velocity');
           item.velocity=Number(velocity[1]);
+        }
+        if (operands.length===3) {
+          const gate=/^(?:gtp)?(\d{1,3})$/i.exec(operands[2]);
+          if (!gate || Number(gate[1])>127) fail(line,'Expected 0–127 extra gate ticks, e.g. gtp2');
+          item.extraTicks=Number(gate[1]);
         }
       }
     } else if (op==='PRIO') {
@@ -117,7 +123,7 @@ export function commandPreview(song,monitor=false) {
           lastKey=item.key ?? lastKey;
           lastVelocity=item.velocity ?? lastVelocity;
           const remaining=previewTicks-tick;
-          const duration=op==='TIE'?remaining:Math.min(Number(op.slice(1)),remaining);
+          const duration=op==='TIE'?remaining:Math.min(Number(op.slice(1))+(item.extraTicks ?? 0),remaining);
           const note={tick,program,note:lastKey,duration,velocity:lastVelocity};
           if (priority!==undefined) note.priority=priority;
           notes.push(note);

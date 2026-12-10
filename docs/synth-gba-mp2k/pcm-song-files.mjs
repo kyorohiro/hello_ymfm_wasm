@@ -26,6 +26,9 @@ export const factorySongs={
   [starterCommandSong]:JSON.stringify({version:1,bpm:104,previewTicks:144,commandTracks:[
     ';; Hold C and G together.\nVOICE 0\nVOL 96\nTIE Cn3, v096\nTIE Gn3, v080\nW24\nPAN 40\nW24\nEOT Gn3  ;; Release G while C keeps playing.\nVOL 72\nW48\nEOT Cn3\nW48\nFINE'
   ]},null,2),
+  'gate-length.json':JSON.stringify({version:1,bpm:80,previewTicks:96,commandTracks:[
+    ';; Same C every 24 ticks. Listen to the space after each release.\nVOICE 0\nN12 Cn3, v096, gtp0\nW24\nN12 Cn3, v096, gtp1\nW24\nN12 Cn3, v096, gtp2\nW24\nN12  ;; Back to 12 ticks\nW24\nFINE'
+  ]},null,2),
   'note-memory.json':JSON.stringify({version:1,bpm:108,previewTicks:144,commandTracks:[
     'VOICE 0\nN12 Cn3, v096\nW18\nPATT riff\nTIE  ;; Hold the last G at v048.\nW36\nEOT\nFINE\nriff:\nN12 En3  ;; Keep v096 from the caller.\nW18\nN12 Gn3, v048\nW18\nN12  ;; Repeat G at v048.\nW18\nPEND'
   ]},null,2),

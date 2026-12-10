@@ -60,6 +60,15 @@ export function stimulus(source, hash, voices, mode = 'fixed') {
     rom.set(samples, base + 112);
     return rom;
   }
+  const gateProfile=/^(chapter|emerald|sonic)-gate-length$/.exec(mode);
+  if (gateProfile) {
+    const rom=stimulus(source,hash,voices,gateProfile[1]+'-plain-0'),base=source.length;
+    rom[base+43]=0; // Zero release makes each gate end observable in the slot trace.
+    rom.set([0xbb,75,0xbd,0,0xbe,127,0xbf,64,
+      0xdb,60,96,0,0x98,0xdb,60,96,1,0x98,0xdb,60,96,2,0x98,
+      0xdb,0x98,0xdb,60,96,127,0xb0,0xb0,0xb1],base+64);
+    return rom;
+  }
   if (mode==='chapter-operands-full' || mode==='chapter-operands-short') {
     const rom=stimulus(source,hash,voices,'chapter-plain-0'),base=source.length;
     const full=mode==='chapter-operands-full';
