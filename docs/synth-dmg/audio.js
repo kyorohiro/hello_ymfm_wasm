@@ -29,7 +29,7 @@ export async function createAudio({volume = .7, apuVolume = 1, onError = () => {
   if (!Context) throw new Error('This browser does not support Web Audio');
   const context = new Context({latencyHint:'interactive'});
   const controller = new AbortController(), pending = new Map();
-  let node = null, balance = null, codeFade = null, apuMix = null, master = null, songInput = null, disposed = false, closing = null;
+  let node = null, balance = null, codeFade = null, apuMix = null, directMix = null, master = null, songInput = null, disposed = false, closing = null;
   let codeGeneration = 0, codeOwner = null;
   const invalidateCode = () => {
     const retired=codeOwner;codeGeneration++;codeOwner=null;
@@ -67,6 +67,7 @@ export async function createAudio({volume = .7, apuVolume = 1, onError = () => {
     balance?.disconnect();
     codeFade?.disconnect();
     songInput?.disconnect();
+    directMix?.disconnect();
     apuMix?.disconnect();
     master?.disconnect();
     closing = (async () => { if (context.state !== 'closed') await context.close(); })();
@@ -135,6 +136,7 @@ export async function createAudio({volume = .7, apuVolume = 1, onError = () => {
     // joins keyboard and Code at the DMG APU fader before Master.
     songInput = context.createGain(); songInput.gain.value = GAMEBOY_SYNTH_BALANCE;
     songInput.connect(apuMix);
+    directMix = context.createGain(); directMix.connect(master);
 
     function rampGain(parameter,value) {
       const now = context.currentTime;
@@ -216,7 +218,7 @@ export async function createAudio({volume = .7, apuVolume = 1, onError = () => {
       check();const result=await command('applyChannelEdit',[edit]);check();return result;
     }
     return {
-      context, outputNode:master, codeInputNode:balance, codeOutputNode:codeFade, codeFadeNode:codeFade, songInputNode:songInput,
+      context, directSoundInput:directMix, outputNode:master, codeInputNode:balance, codeOutputNode:codeFade, codeFadeNode:codeFade, songInputNode:songInput,
       sampleRate:context.sampleRate, command, read:() => command('read'), getGameboyClient, applyCodePreset, applyCodeEdit, applyChannelEdit,
       async resume() {
         assertOpen();
@@ -226,6 +228,10 @@ export async function createAudio({volume = .7, apuVolume = 1, onError = () => {
       setVolume(value) {
         assertOpen(); validateVolume(value);
         rampGain(master.gain,value);
+      },
+      setDirectSoundVolume(value) {
+        assertOpen(); validateVolume(value,'Direct Sound volume');
+        rampGain(directMix.gain,value);
       },
       setApuVolume(value) {
         assertOpen(); validateVolume(value,'APU volume');

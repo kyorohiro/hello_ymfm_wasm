@@ -45,7 +45,7 @@ export async function packageDmgSynth({version='dev',releaseDir=join(root,'relea
   try{await readFile(archive);throw new Error(`Archive already exists: ${archive}`);}catch(error){if(error.code!=='ENOENT') throw error;}
   const stage=await mkdtemp(join(releaseDir,`itch_dmg_synth_${version}-`));
   const browser=await copyReadableModules({root,stage,
-    entries:['docs/synth-dmg/synth.js','docs/synth-dmg/processor.js','docs/synth-dmg/synth.css','docs/js/native-fx-worklet.js'],
+    entries:['docs/synth-dmg/synth.js','docs/synth-dmg/processor.js','docs/synth-dmg/direct_sound_processor.js','docs/synth-dmg/synth.css','docs/js/native-fx-worklet.js'],
     factories:['docs/generated/gameboy_apu_wasm.js']});
   const inputs=new Set(browser.inputs),bundles=browser.entries;
   // These named Monaco resources and the software FX binary are not static

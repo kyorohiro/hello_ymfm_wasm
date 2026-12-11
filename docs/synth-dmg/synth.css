@@ -261,3 +261,8 @@ main:has(.is-code-expanded) { height:100dvh; }
 .dmg-code-workspace:not(.is-code-expanded) .dmg-code-editor[hidden] { display:none; }
 .dmg-input-section[data-input-mode="code"] { margin-top:6px; padding-top:5px; }
 .dmg-input-section[data-input-mode="code"] .dmg-input-tabs { margin-bottom:4px; }
+
+#directSoundPanel fieldset { min-width:0; margin:0 0 8px; }
+#directSoundPanel label { display:inline-flex; flex-wrap:wrap; align-items:center; gap:4px; max-width:100%; }
+#directSoundPanel input { max-width:100%; min-width:0; }
+#directSoundPanel output { font-size:.8rem; }

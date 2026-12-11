@@ -279,6 +279,14 @@ connection. Idle / hidden displays stop updating.
 **Mixer → DMG APU** adjusts keyboard, Code and VGM volume together before Master.
 The fader ranges from 0 to 380% and starts at 100%.
 
+**GBA Direct Sound** adds two independent WAV audition slots. Load a WAV and press
+Play in FIFO A or B. Each plays signed 8-bit mono PCM at the WAV sample rate,
+holding each sample until the next tick. Stereo WAVs are downmixed to mono.
+A starts on the right and B on the left. Each can also feed both speakers.
+The keyboard continues playing the DMG APU. The Direct Sound fader and Master
+apply during playback. WAV selections are session-only. This preview models
+the PCM output and routing, without GBA DMA transfers or timer registers.
+
 Master ranges from **0 to 380%** and turns **orange above 100%**. It scales
 the output separately from the chip's authored volume / envelope settings,
 using the existing Game Boy source balance as its reference.

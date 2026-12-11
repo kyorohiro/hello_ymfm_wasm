@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {setupDirectSound} from './direct_sound.js';
 import {createAudio} from './audio.js?v=dmg-timed-1';
 import {setupGameboyCodeHost} from './code_host.js?v=dmg-timed-1';
 import {createGameboyCodeLive,gameboyCodeLiveView} from './code_live.js?v=dmg-vgm-manual-1';
@@ -96,6 +97,7 @@ function updatePresetUi() {
   else updateKeys();
 }
 function audioFailed(error) {
+  directSound.stop();
   songControls?.stop();
   void stopAudition().catch(()=>{});
   epoch++;
@@ -127,6 +129,7 @@ async function ensureAudio() {
         if (disposed) throw new Error('DMG Synth is closed');
         engine.setVolume(Number($('masterVolume').value));
         engine.setApuVolume(Number($('dmgApuVolume').value));
+        engine.setDirectSoundVolume(Number($('directSoundVolume').value));
         audio = engine;
         visualizer.connect(engine.context, engine.outputNode);
         $('startAudio').textContent = 'Audio ready';
@@ -488,6 +491,7 @@ $('copyCode').addEventListener('click',async()=>{
 });
 window.addEventListener('pagehide',event=>{
   if(event.persisted){void stopAll();return;}
+  directSound.stop();
   expandedTabs?.dispose();
   disposed=true;songControls?.dispose();void audition?.dispose().catch(()=>{});epoch++;applySequence++;notes.clear();vgmNotes.clear();codeLive?.dispose();editorLive?.dispose();monitorResize.disconnect();visualizer.dispose();editor.dispose();vgmImport.dispose();
   const closing=audio;
@@ -495,6 +499,7 @@ window.addEventListener('pagehide',event=>{
   audio=null;
 });
 async function stopAll(message) {
+  directSound.stop();
   songControls?.stop();
   await songControls?.whenIdle();
   await captureWork?.catch(()=>{});
@@ -683,7 +688,8 @@ codeHost=setupGameboyCodeHost({ensureAudio,getAudio:()=>audio,getSettings:()=>re
   onViewChange:mode=>{expandedTabs?.showInput(mode);renderChannelView();},
   onExpandedChange:value=>{expandedTabs?.setExpanded(value);renderChannelView();},
   onActivity:syncCodeActivity,setStatus:status});
-const chipTabs=[$('dmgChipTab'),$('dmgMixerTab')];
+const directSound=setupDirectSound({panel:$('directSoundPanel'),ensureAudio,wake:()=>visualizer.wake(),report});
+const chipTabs=[$('dmgChipTab'),$('directSoundTab'),$('dmgMixerTab')];
 function selectChip(tab){
   if(disposed||!chipTabs.includes(tab))return false;
   for(const button of chipTabs){
@@ -705,10 +711,17 @@ for(const tab of chipTabs){
     let next;
     if(event.key==='Home')next=chipTabs[0];
     else if(event.key==='End')next=chipTabs.at(-1);
-    else if(['ArrowLeft','ArrowRight'].includes(event.key))next=chipTabs.find(button=>button!==tab);
+    else if(['ArrowLeft','ArrowRight'].includes(event.key))next=chipTabs[(chipTabs.indexOf(tab)+(event.key==='ArrowRight'?1:-1)+chipTabs.length)%chipTabs.length];
     if(next){event.preventDefault();selectChip(next);next.focus();}
   });
 }
+const directVolume=$('directSoundVolume');
+directVolume.addEventListener('input',()=>{
+  const value=Number(directVolume.value);
+  $('directSoundVolumeValue').textContent=`${Math.round(value*100)}%`;
+  audio?.setDirectSoundVolume(value);visualizer.wake();
+});
+directVolume.addEventListener('change',()=>directVolume.blur());
 const apuVolume=$('dmgApuVolume');
 apuVolume.addEventListener('input',()=>{
   const value=Number(apuVolume.value);

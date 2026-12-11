@@ -28,7 +28,7 @@ const server=http.createServer(async(request,response)=>{
   }catch(error){missing.push({url:request.url,error:error.message});response.writeHead(404).end(error.message);}
 });
 const CODE='/index.js',TONE='/presets/Workspace.dmg.json',TEXT='/notes.txt',SONG='/vgm/workspace.vgm',DB='tetorica-dmg-synth-files';
-const TAB_IDS=['synthInputCodeTab','dmgChipTab','dmgMixerTab','synthInputKeyboardTab'];
+const TAB_IDS=['synthInputCodeTab','dmgChipTab','directSoundTab','dmgMixerTab','synthInputKeyboardTab'];
 const HOLD=`const gb=await useSoundChip('gameboy');
 context.starts=(context.starts??0)+1;
 const prepared=await livePrepare('workspace-motion',()=>({visits:0}));
@@ -47,7 +47,9 @@ function installAudit(){
   AudioNode.prototype.connect=function(destination,...args){
     if(destination!==this.context.destination)return connect.call(this,destination,...args);
     const analyser=this.context.createAnalyser(),mute=this.context.createGain();analyser.fftSize=8192;mute.gain.value=0;
-    connect.call(this,analyser,...args);connect.call(analyser,mute);connect.call(mute,destination);meters.push({analyser,mute});return destination;
+    connect.call(this,analyser,...args);connect.call(analyser,mute);connect.call(mute,destination);const split=this.context.createChannelSplitter(2);connect.call(this,split);
+    const stereo=[0,1].map(channel=>{const meter=this.context.createAnalyser();connect.call(split,meter,channel);return meter;});
+    meters.push({analyser,mute,stereo});return destination;
   };
   MessagePort.prototype.postMessage=function(value,...args){if(value?.method)commands.push({method:value.method,args:value.args});return post.call(this,value,...args);};
   window.addEventListener('unhandledrejection',event=>rejections.push(String(event.reason?.stack??event.reason)));
@@ -64,7 +66,7 @@ function installAudit(){
       function receive({data}){if(data?.id!==id)return;clearTimeout(timer);node.port.removeEventListener('message',receive);data.error?reject(Error(data.error)):resolve(data.value);}
       node.port.addEventListener('message',receive);node.port.start();node.port.postMessage({id,method,args});});
   }
-  window.__dmgWorkspaceAudit={read,commands:()=>commands.slice(),output:()=>meters.map(sample).sort((a,b)=>b.acRms-a.acRms)[0]??null,
+  window.__dmgWorkspaceAudit={read,stereo:()=>meters.at(-1).stereo.map(analyser=>sample({analyser,mute:meters.at(-1).mute}).acRms),commands:()=>commands.slice(),output:()=>meters.map(sample).sort((a,b)=>b.acRms-a.acRms)[0]??null,
     state:()=>({contexts:contexts.length,nodeNames:nodes.map(item=>item.name),destinationConnections:meters.length,
       physicallyMuted:meters.every(item=>item.mute.gain.value===0),rejections:rejections.slice()})};
 }
@@ -137,7 +139,7 @@ async function check(browser,name,origin,fixture){
   async function save(shortcut='Control+s'){
     await page.keyboard.press(shortcut);await ready();await until(()=>draft(page).then(value=>fileText(value,'working')===fileText(value,'saved')),'Source saved');
   }
-  async function running(){const tick=await page.evaluate(()=>__dmgWorkspaceProbe.ticks);await pause(90);assert((await page.evaluate(()=>__dmgWorkspaceProbe.ticks))>tick);
+  async function running(){const tick=await page.evaluate(()=>__dmgWorkspaceProbe.ticks);await until(()=>page.evaluate(previous=>__dmgWorkspaceProbe.ticks>previous,tick),'Code loop advances');
     assert(await page.evaluate(()=>__dmgWorkspaceProbe===__dmgWorkspaceIdentity&&__dmgWorkspaceProbe.context===__dmgWorkspaceIdentity.context&&__dmgWorkspaceProbe.prepared===__dmgWorkspaceIdentity.prepared&&__dmgWorkspaceProbe.gb===__dmgWorkspaceIdentity.gb));
     assert.match(await page.locator('#synthCodeState').textContent(),/Playing|Running/);}
   async function sameGraph(before){const after=await audit();assert.equal(after.contexts,before.contexts);assert.deepEqual(after.nodeNames,before.nodeNames);assert.equal(after.destinationConnections,before.destinationConnections);assert(after.physicallyMuted);}
@@ -231,6 +233,30 @@ async function check(browser,name,origin,fixture){
       await page.locator('#synthWorkspaceSynthButton').click();assert.equal(await expanded(),false);await snapshotLayout('restored',width);await identity();
       await page.locator('#synthWorkspaceCodeButton').click();await openFiles(false);await snapshotLayout('expanded-Code-files-closed',width);await openFiles();
     }
+    const apuBeforeFifo=(await output()).acRms;
+    await choose('directSoundTab');
+    const rows=page.locator('#directSoundPanel fieldset');
+    const rate=8192,frames=rate*20,wav=Buffer.alloc(44+frames);
+    wav.write('RIFF');wav.writeUInt32LE(36+frames,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);
+    wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(rate,24);wav.writeUInt32LE(rate,28);
+    wav.writeUInt16LE(1,32);wav.writeUInt16LE(8,34);wav.write('data',36);wav.writeUInt32LE(frames,40);
+    for(let i=0;i<frames;i++)wav[44+i]=(i%32<16)?160:96;
+    for(const row of await rows.all()){
+      await row.locator('input').setInputFiles({name:'tone.wav',mimeType:'audio/wav',buffer:wav});
+      await row.locator('[data-play]').click();
+    }
+    const stereo=()=>page.evaluate(()=>__dmgWorkspaceAudit.stereo());
+    await setApuMix(0);await until(async()=>(await stereo()).every(value=>value>.1),'both FIFO outputs');
+    await choose('directSoundTab');await rows.nth(1).locator('[data-stop]').click();
+    await until(async()=>{const [l,r]=await stereo();return l<1e-5&&r>.1;},'FIFO A right only');
+    await rows.first().locator('select').selectOption('left');
+    await until(async()=>{const [l,r]=await stereo();return l>.1&&r<1e-5;},'FIFO A rerouted live');
+    await setApuMix(1);
+    await page.locator('#directSoundVolume').evaluate(el=>{el.value='0';el.dispatchEvent(new Event('input'));});
+    await until(async()=>Math.abs((await output()).acRms/apuBeforeFifo-1)<.08,'Direct Sound mute preserves held APU tone');
+    await choose('directSoundTab');await rows.first().locator('[data-stop]').click();
+    await running();
+    step('FIFO A/B play WAVs alongside Code with independent routing, stop and mixer gain');
     await page.setViewportSize({width:1360,height:1050});await returnCode();await page.locator('#synthCodeStopButton').click();await until(()=>page.locator('#synthCodeState').textContent().then(value=>/Stopped|Idle/.test(value)),'Stopped Code');
     step('Desktop and 390px Code/APU/Keyboard layouts, Files open/closed and restoration fit without zero-size Monaco or unmasked page overflow');
 

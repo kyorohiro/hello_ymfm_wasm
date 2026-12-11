@@ -83,6 +83,7 @@ test('Game Boy audio is lazy and routes one fixed balance before the user Master
   assert.deepEqual(audio.songInputNode.connections,[mix],'VGM has the same single Master without Code FX/fade');
   audio.setVolume(3.8); assert.equal(master.gain.value,3.8); assert.equal(balance.gain.value,.28);
   assert.equal(mix.gain.value,1); audio.setApuVolume(.4); assert.equal(mix.gain.value,.4); assert.equal(master.gain.value,3.8);
+  audio.setDirectSoundVolume(.25); assert.equal(audio.directSoundInput.gain.value,.25); assert.deepEqual(audio.directSoundInput.connections,[master]); assert.equal(mix.gain.value,.4);
   audio.setVolume(0); assert.equal(master.gain.value,0);
   assert.throws(() => audio.setVolume(3.81),/Master/);
   assert.deepEqual(await audio.read(),{voices:[]});
@@ -188,7 +189,7 @@ test('Code acquisition is cached, nested APIs use the same engine RPC and invali
   const count = f.messages.length;
   for (const invoke of [() => client.pulse.noteOn(2,'C4'),() => client.noteOn(3,'C4'),() => client.noteOn(0,'C0'),
     () => client.setClock(1),() => client.wave.keyOn(2)]) assert.throws(invoke);
-  assert.equal(f.messages.length,count); assert.equal(f.context.gains.length,5); assert.equal(f.context.closeCount,0);
+  assert.equal(f.messages.length,count); assert.equal(f.context.gains.length,6); assert.equal(f.context.closeCount,0);
   await audio.dispose(); assert(!client.isCurrent()); assert.throws(() => client.keyOn(0),{name:'AbortError'});
 });
 
