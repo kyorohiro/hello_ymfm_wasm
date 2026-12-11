@@ -12,7 +12,7 @@ const chipBytes = async name => {
   return response.arrayBuffer();
 };
 
-export function setupSongPlayer(startAudio,fail) {
+export function setupSongPlayer(startAudio,fail,onMonitor) {
   const tracks=[], levels=()=>['fm-level','pcm-level'].map(id=>Number($(id).value)/100);
   let node, revision=0, state='idle', duration=0;
   function controls(next) {
@@ -29,6 +29,7 @@ export function setupSongPlayer(startAudio,fail) {
       node.port.postMessage({stop:true});node.disconnect();node.port.close();node=null;
     }
     $('songTime').textContent='';
+    onMonitor(null);
     controls('idle');
   }
   $('chooseSong').onclick=()=>$('songFile').click();
@@ -56,9 +57,9 @@ export function setupSongPlayer(startAudio,fail) {
   };
   $('songs').onchange=stop;
   $('stopSong').onclick=stop;
-  $('pauseSong').onclick=()=>{node.port.postMessage({paused:true});controls('paused');};
+  $('pauseSong').onclick=()=>{node.port.postMessage({paused:true});controls('loading');};
   $('playSong').onclick=async()=>{
-    if (state==='paused') {node.port.postMessage({paused:false});controls('playing');return;}
+    if (state==='paused') {node.port.postMessage({paused:false});controls('loading');return;}
     const request=++revision, file=tracks[$('songs').selectedIndex];
     controls('loading');
     try {
@@ -83,10 +84,15 @@ export function setupSongPlayer(startAudio,fail) {
         if (request!==revision) return;
         if (data.done) {stop();if(data.error)fail(Error(data.error));}
         else if (data.ready) controls('playing');
-        else if (data.seconds!==undefined) $('songTime').textContent=time(data.seconds)+' / '+time(duration);
+        else if (data.monitor) {
+          onMonitor(data);
+          $('songTime').textContent=time(data.seconds)+' / '+time(duration);
+          controls(data.paused?'paused':'playing');
+        }
       };
       node.onprocessorerror=()=>{stop();fail(Error('VGM playback failed.'));};
     } catch(error) {if(request===revision){stop();fail(error);}}
   };
   for(const id of ['fm-level','pcm-level']) $(id).addEventListener('input',()=>node?.port.postMessage({levels:levels()}));
+  return command => node?.port.postMessage({preview:command});
 }

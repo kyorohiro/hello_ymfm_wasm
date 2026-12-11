@@ -5,6 +5,10 @@ import {Oki6258AudioEngine} from '../js/okim6258audioengine.js';
 import fmFactory from '../generated/ym2151_wasm.js';
 import pcmFactory from '../generated/okim6258_wasm.js';
 
+import {Ym2151VoiceInspector} from '../js/playground_ym2151_inspector.js';
+import {Oki6258Stream} from '../js/okim6258synth.js';
+import {createOki6258Registers,oki6258Divisor} from '../vgm_analyzer/oki6258_samples.js';
+
 class X68Song extends AudioWorkletProcessor {
   constructor({processorOptions}) {
     super();
@@ -13,7 +17,10 @@ class X68Song extends AudioWorkletProcessor {
     this.port.onmessage = ({data}) => {
       if (data.stop) this.finish();
       else if (data.levels) this.levels = data.levels;
-      else this.paused = data.paused;
+      else if (data.preview) this.audition(data.preview);
+      else if (typeof data.paused === 'boolean') {
+        try {this.setPaused(data.paused);} catch(error) {this.finish(error.message);}
+      }
     };
     this.levels = processorOptions.levels;
     this.init(processorOptions).catch(error => this.finish(error.message));
@@ -25,10 +32,23 @@ class X68Song extends AudioWorkletProcessor {
       moduleFactory:()=>pcmFactory({wasmBinary:pcmBinary}),clock:header.okim6258Clock,
       flags:header.okim6258Flags,outputSampleRate:sampleRate});
     if (this.done) {this.dispose();return;}
+    this.fmState = this.fm && new Ym2151VoiceInspector({clock:header.ym2151Clock});
+    this.lastMasks = new Uint8Array(8).fill(15);
+    this.pcmState = this.pcm && createOki6258Registers(header.okim6258Clock,header.okim6258Flags);
+    this.capture = new Uint8Array(65536);
+    this.length = 0;
+    this.wave = new Float32Array(128);
+    this.waveCursor = 0;
     const engine = {
       sampleRate:()=>sampleRate,
       processFrames:n=>{
         const fm=this.fm?.processFrames(n), pcm=this.pcm?.processFrames(n);
+        if (pcm) {
+          for (let i=0;i<n;i++) {
+            const v=Math.abs(pcm.left[i])>Math.abs(pcm.right[i])?pcm.left[i]:pcm.right[i];
+            this.wave[this.waveCursor++ % this.wave.length]=v;
+          }
+        }
         const out=fm ?? pcm;
         for (let i=0;i<n;i++) {
           out.left[i]=(fm?.left[i] ?? 0)*this.levels[0]+(pcm?.left[i] ?? 0)*this.levels[1];
@@ -37,14 +57,86 @@ class X68Song extends AudioWorkletProcessor {
         return out;
       },
       vgmTargets:{
-        ym2151:this.fm && {writeRegister:(r,v)=>this.fm.writeYm2151(r,v)},
-        okim6258:this.pcm && {writeRegister:(r,v)=>this.pcm.writeOki6258(r,v)},
+        ym2151:this.fm && {writeRegister:(r,v)=>{
+          this.fm.writeYm2151(r,v); this.fmState.observeWrite(r,v);
+          if (r===8 && (v&120)) this.lastMasks[v&7]=v>>3;
+        }},
+        okim6258:this.pcm && {writeRegister:(r,v)=>{
+          this.pcm.writeOki6258(r,v);
+          const wasPlaying=this.pcmState.state.playing;
+          this.pcmState.write(r,v);
+          if (r===0 && !wasPlaying && this.pcmState.state.playing) this.length=0;
+          if (r===1 && this.pcmState.state.playing && this.length<this.capture.length) this.capture[this.length++]=v;
+        }},
       },
     };
     this.player = new VgmPlayer(engine);
     this.player.load(bytes);
     this.player.play();
     this.port.postMessage({ready:true});
+  }
+  sampleBytes() {
+    // A DAC stream describes the entire hit, including bytes after the pause point.
+    for (const s of this.player.parser.streams.values()) {
+      if (s.chipType!==0x17 || s.register!==1 || !s.active || !s.dataLength) continue;
+      if (s.dataLength>0x1000000) break;
+      if (!s.reverse && s.stepSize===1) return s.data.subarray(s.dataOffset,s.dataOffset+s.dataLength);
+      return Uint8Array.from({length:s.dataLength},(_,i)=>
+        s.data[s.dataOffset+(s.reverse?s.dataLength-1-i:i)*s.stepSize]);
+    }
+    return this.capture.subarray(0,this.length);
+  }
+  snapshot(paused=false) {
+    const fm=this.fmState;
+    const pcm=this.pcmState?.state;
+    const bytes=paused ? this.previewPcm?.bytes : null;
+    this.port.postMessage({monitor:true,paused,seconds:this.frames/sampleRate,
+      fm:fm && {clock:fm.clock(),registers:fm.registers,keyMasks:fm.keyMasks,amDepth:fm.amDepth,pmDepth:fm.pmDepth},
+      masks:this.lastMasks,
+      pcm:pcm && {...pcm,divisor:oki6258Divisor(pcm.divider),bytes:bytes?.length ?? this.length,
+        wave:this.wave.map((_,i)=>this.wave[(this.waveCursor+i)%this.wave.length]),sample:bytes}});
+  }
+  setPaused(paused) {
+    if (!this.player || this.done || this.paused===paused) return;
+    if (paused) {
+      this.savedFm=this.fm?.saveState(); this.savedPcm=this.pcm?.saveState();
+      if (this.fm) {
+        this.fm.reset();
+        const {registers,amDepth,pmDepth}=this.fmState;
+        for(let r=15;r<256;r++) if(r!==0x19) this.fm.writeYm2151(r,registers[r]);
+        this.fm.writeYm2151(0x19,amDepth); this.fm.writeYm2151(0x19,128|pmDepth);
+      }
+      if (this.pcm) {
+        const {clock,divider,pan}=this.pcmState.state;
+        this.previewPcm=new Oki6258Stream(this.pcm,{clock});
+        this.previewPcm.writeRegister(12,divider);
+        this.previewPcm.writeRegister(2,pan);
+        const bytes=this.sampleBytes();
+        if (bytes.length) this.previewPcm.loadMemory(bytes);
+      }
+    } else {
+      if (this.savedFm) this.fm.loadState(this.savedFm);
+      if (this.savedPcm) this.pcm.loadState(this.savedPcm);
+      this.previewPcm=this.savedFm=this.savedPcm=null;
+    }
+    this.paused=paused;
+    this.snapshot(paused);
+  }
+  audition(command) {
+    if (!this.paused) return;
+    if (command.write) this.fm?.writeYm2151(...command.write);
+    else if (command.sample==='play' && this.previewPcm?.bytes.length) this.previewPcm.play();
+    else if (command.sample==='stop') this.previewPcm?.stop();
+  }
+  renderPreview(left,right) {
+    if (this.previewPcm?.streaming) {
+      this.previewPcm.process(left,right);
+      for(let i=0;i<left.length;i++) {left[i]*=this.levels[1];right[i]*=this.levels[1];}
+    }
+    if (this.fm) {
+      const fm=this.fm.processFrames(left.length);
+      for(let i=0;i<left.length;i++) {left[i]+=fm.left[i]*this.levels[0];right[i]+=fm.right[i]*this.levels[0];}
+    }
   }
   dispose() {
     this.fm?.dispose(); this.pcm?.dispose();
@@ -57,14 +149,15 @@ class X68Song extends AudioWorkletProcessor {
   }
   process(inputs,outputs) {
     if (this.done) return false;
-    if (!this.player || this.paused) return true;
+    if (!this.player) return true;
     try {
       const [left,right]=outputs[0];
+      if (this.paused) {this.renderPreview(left,right);return true;}
       this.frames+=this.player.process(left,right,left.length);
       if (!this.player.playing && !this.player.queuedFrames) this.finish();
       else if (this.frames>=this.nextReport) {
-        this.port.postMessage({seconds:this.frames/sampleRate});
-        this.nextReport=this.frames+sampleRate/4;
+        this.snapshot();
+        this.nextReport=this.frames+sampleRate/12;
       }
     } catch(error) {this.finish(error.message);}
     return !this.done;

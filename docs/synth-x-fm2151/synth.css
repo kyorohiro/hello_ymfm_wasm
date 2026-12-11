@@ -1,8 +1,85 @@
 @import url('../synth-cps1/synth.css');
 
-:root { --shell:#e5e9e2; --panel:#f5f7f1; --line:#acb8ad; --blue:#31483d }
-header::after { display:none }
+:root {
+  color-scheme: dark;
+  --shell: #222627;
+  --panel: #2a2f30;
+  --line: #515858;
+  --ink: #e4e9e6;
+  --muted: #b5c0ba;
+  --keycap: #373d3f;
+  --green: #ade2bd;
+  --deep-green: #355347;
+  --blue: #24292a;
+}
+body { background: #131617; }
+main { padding: clamp(.45rem, 1.4vw, 1rem); border-inline: 1px solid #373d3e; }
+header {
+  gap: .7rem; padding: .48rem .8rem; color: var(--ink);
+  border: 1px solid #555a59; border-radius: .25rem;
+  background: linear-gradient(100deg, #333839, #242829 65%, #1c2021);
+  box-shadow: inset 0 1px #686c68, inset 0 -3px #191c1d;
+}
+header::after { display: none; }
+header img { width: 3rem; border-radius: .15rem; }
+.nameplate a { color: #d0be90; font-size: .78rem; letter-spacing: .07em; text-decoration: none; }
+.nameplate a:hover { text-decoration: underline; }
+.nameplate h1 { font-size: clamp(1.15rem, 2.8vw, 1.85rem); color: #eadfc1; }
+#synthMenu summary { border-color: var(--line); border-radius: .18rem; }
+main > section, #files, #workbench > section, .voice-tool { border-radius: .22rem; }
+.output { background: #1c2222; box-shadow: inset 0 1px #414846; }
+.output canvas { border: 1px solid #43524a; }
+button, select, input:not([type=range]), textarea {
+  background: var(--keycap); color: var(--ink); border-color: #606869; border-radius: .2rem;
+}
+button:hover, .mode-switch button:hover { background: #474f50; }
+button:disabled { background: #303435; color: #959e99; }
+button:is([aria-pressed=true],.active,[data-sounding=true],:active),
+.mode-switch button[aria-pressed=true], .key[aria-pressed=true] {
+  background: var(--deep-green); color: #e1ffe9;
+}
+:focus-visible { outline-color: var(--green); }
+input[type=range], input[type=checkbox] { accent-color: var(--green); }
+.mode-switch, .mode-switch button:last-child { border-color: var(--line); }
+.mode-switch { background: #25292b; }
+.mode-switch button { color: var(--ink); }
+nav, [data-mode=code] #sourceTabs { background: var(--shell); }
+#sourceTabs button, #performanceTabs button, .voice-tabs button {
+  background: #343a3b; border-radius: .17rem .17rem 0 0;
+}
+#workbench [role=tab][aria-selected=true], .voice-tabs button[aria-pressed=true] {
+  background: #34463e; box-shadow: inset 0 -2px var(--green);
+}
+#fm .chip-channel-list [data-sounding=true] { box-shadow: inset 0 -3px #a6edae; }
+.chip-field-label, .subtext, #status { color: var(--muted); }
+.param-control { border-color: #545c59; background: #212625; }
+.param-control button { color: #d9e6dc; }
+.param-control button:hover { background: #404c45; }
+#workbench #keyboardPanel { color: var(--ink); border: 1px solid var(--line); background: #24292a; }
+.key { background: #454b4c; box-shadow: inset 0 1px #646a69, inset 0 -2px #252a2a; }
+#power::before {
+  content: ''; display: inline-block; width: .45rem; height: .45rem; margin-right: .35rem;
+  border-radius: 50%; background: #69756d;
+}
+#power:disabled::before { background: #a6edae; box-shadow: 0 0 4px #93da9b; }
 #keyboardPanel.pcm-keys #keys .key,
 #keyboardPanel.pcm-keys #keys .key-row,
-#keyboardPanel.pcm-keys #keys .key span { display:revert }
-#pcm label, #mixer label { display:inline-flex; align-items:center; gap:.45rem; margin:.4rem }
+#keyboardPanel.pcm-keys #keys .key span { display: revert; }
+#pcm label, #mixer label { display: inline-flex; align-items: center; gap: .45rem; margin: .4rem; }
+@media (max-width: 480px) {
+  header { gap: .35rem; padding: .4rem; }
+  header img { width: 2.1rem; }
+  .workspace-actions { margin-left: auto; }
+}
+@media (min-width: 720px) {
+  header { padding-left: 2.45rem; }
+  /* The two vertical drive openings occupy the left half of the original case. */
+  header::before {
+    content: ''; position: absolute; left: .7rem; top: .55rem; bottom: .55rem; width: 1.12rem;
+    pointer-events: none; border-right: 3px solid #151819;
+    background: linear-gradient(90deg, #121516 0 2px, #525859 2px 3px, transparent 3px 8px,
+      #121516 8px 10px, #525859 10px 11px, transparent 11px);
+  }
+}
+
+#pcmSongWave { display:block; width:100%; height:4.5rem; margin:.3rem 0; background:#1c2222 }

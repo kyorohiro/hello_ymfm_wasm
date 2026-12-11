@@ -10,7 +10,7 @@
 <h2>New</h2><button id="newScript" data-close-synth-menu>Reset index.js…</button>
 <h2>Import</h2><button id="chooseSong" data-close-synth-menu>VGM / VGZ / ZIP…</button><button id="chooseSample" data-close-synth-menu>WAV sample…</button><button id="chooseScript" data-close-synth-menu>JavaScript…</button>
 <h2>Export</h2><button id="exportScript" data-close-synth-menu>index.js</button>
-</div></details><input type="file" id="scriptFile" accept=".js,.mjs" hidden><img src="../tetorica_x68000_synth.png" alt="" width="80" height="80"><div><a href="../index.html">← Tetorica</a><h1>Tetorica X FM2151 Synth</h1></div><div class="workspace-actions"><button id="filesToggle" disabled aria-expanded="false" aria-controls="files">Files</button><div class="mode-switch" role="group" aria-label="Workspace mode"><button id="synthMode" aria-pressed="true">Synth</button><button id="codeMode" aria-pressed="false">Code</button></div></div></header>
+</div></details><input type="file" id="scriptFile" accept=".js,.mjs" hidden><img src="../tetorica_x68000_synth.png" alt="" width="80" height="80"><div class="nameplate"><a href="../index.html">Tetorica</a><h1>X FM2151 Synth</h1></div><div class="workspace-actions"><button id="filesToggle" disabled aria-expanded="false" aria-controls="files">Files</button><div class="mode-switch" role="group" aria-label="Workspace mode"><button id="synthMode" aria-pressed="true">Synth</button><button id="codeMode" aria-pressed="false">Code</button></div></div></header>
 <input id="songFile" type="file" accept=".vgm,.vgz,.zip" multiple hidden>
 <section id="referenceSong" aria-label="VGM reference playback" hidden>
 <div class="bar"><label>VGM <select id="songs"></select></label><button id="playSong" disabled>Play</button><button id="pauseSong" disabled>Pause</button><button id="stopSong" disabled>Stop</button><output id="songTime"></output></div>
@@ -38,10 +38,11 @@
 <output data-envelope-readout></output>
 <p class="subtext">Drag a point sideways to change its rate. Drag the attack or decay point vertically to change TL or D1L. Curves show relative settings.</p>
 </template>
-<section id="fm"></section>
+<section id="fm"><small id="fmSongState" hidden></small></section>
 <section id="pcm" hidden><h2>ADPCM <small>1 stream</small></h2>
-<label>Sample <input type="file" id="file" accept=".wav,audio/wav"></label><p id="material">Built-in kick</p>
-<label>Playback rate <select id="playbackRate"></select></label>
+<div id="songPcm" hidden><output id="pcmSongState"></output><canvas id="pcmSongWave" width="768" height="72" aria-label="VGM ADPCM waveform"></canvas></div>
+<div id="sampleControls"><label>Sample <input type="file" id="file" accept=".wav,audio/wav"></label><p id="material">Built-in kick</p>
+<label>Playback rate <select id="playbackRate"></select></label></div>
 <button id="trigger">Play sample</button><button id="stopSample">Stop</button></section>
 <nav id="performanceTabs" aria-label="Performance"><button data-tab="keyboardPanel">Keyboard</button><button data-tab="code">Code</button></nav>
 <section id="keyboardPanel" aria-label="Performance keyboard"><div class="keyboard-toolbar"><span id="pcmKeysHint" hidden>MSM6258 · sample trigger</span><div id="keyChannels" role="group" aria-label="Keyboard channel"></div></div>
