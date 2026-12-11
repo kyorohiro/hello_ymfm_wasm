@@ -30,12 +30,12 @@ export function setupReferenceTransport({getAudio,onSnapshot,wantsFifos,workerUr
     stopButton.disabled=!tracks.value || (seek ? !['Loading…','Playing','Paused'].includes(value) : !play.disabled);
     displayPosition();
   }
-  function stop() {
+  function stop(holdSnapshot=false) {
     generation++;clock=null;offset=0;draft=null;
     clearTimeout(timer);
     worker?.terminate();worker=null;
     for (const source of sources) {source.onended=null;source.stop();source.disconnect();}
-    sources.clear();onSnapshot?.(null);show('Stopped');
+    sources.clear();onSnapshot?.(null,{paused:holdSnapshot===true});show('Stopped');
   }
   async function start(from=0) {
     stop();offset=from;
@@ -70,10 +70,10 @@ export function setupReferenceTransport({getAudio,onSnapshot,wantsFifos,workerUr
           const source=host.context.createBufferSource();
           source.buffer=buffer;source.connect(gb ? host.apuGain : host.masterGain);sources.add(source);
           if (next<=host.context.currentTime) next=host.context.currentTime+.12;
-          const {registers,levels,waves,mp2k}=data.value;
+          const {registers,levels,waves,waveRam,mp2k}=data.value;
           source.onended=()=>{
             sources.delete(source);source.disconnect();
-            if (ticket===generation) onSnapshot?.({gb,registers,levels,waves,mp2k});
+            if (ticket===generation) onSnapshot?.({gb,registers,levels,waves,waveRam,mp2k});
             if (ended && !sources.size && ticket===generation) {stop();offset=duration;show('Ended');}
           };
           source.start(next);
@@ -116,7 +116,7 @@ export function setupReferenceTransport({getAudio,onSnapshot,wantsFifos,workerUr
   tracks.onchange=()=>{duration=0;stop();show('Ready');};
   play.onclick=()=>{
     if (seek && phase==='Playing') {
-      const at=elapsed();stop();offset=at;show('Paused');
+      const at=elapsed();stop(true);offset=at;show('Paused');
     } else void start(phase==='Paused'?offset:0);
   };
   if (seek) {

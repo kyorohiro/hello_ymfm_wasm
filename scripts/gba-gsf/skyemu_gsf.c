@@ -58,6 +58,11 @@ void gsf_sound_state(uint8_t *out) {
     out[24]=gba_io_read8(&gba,GBA_SOUNDCNT_H+1);
 }
 
+// Read the same 32 four-bit samples used by the SkyEmu wave channel.
+void gsf_wave_ram(uint8_t *out) {
+    for (unsigned i=0; i<16; i++) out[i]=gba_read_wave_ram(&gba,i);
+}
+
 // Layout observed by the MP2K FIFO probe. Accept only a bounded SoundInfo
 // with the driver signature and a plausible number of physical PCM voices.
 static unsigned read_mp2k_slots(uint8_t *out, unsigned stride) {

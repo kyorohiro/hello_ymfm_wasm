@@ -35,7 +35,7 @@ try { autoUpdate=localStorage.getItem(autoUpdateKey)!=='false'; } catch { /* Kee
 let channelBank=createGameboyChannelBank(preset),channelTarget='synth',editorLive=null;
 let queue = Promise.resolve(), captureWork = null;
 let vgmImport = null, codeHost = null, codeLive = null, applySequence = 0, liveSignature = null, songControls = null, lastSongState = null, audition = null, auditionSelectionKey = null, pausedVoiceCache = null;
-let expandedTabs=null, gsfPlayer=null;
+let expandedTabs=null, gsfPlayer=null, gsfVoiceState=null;
 const notes = new Map(), auditionNotes = new Map(), vgmNotes = new Map(), fret = createFretboardState();
 const pitchWheels = [[$('pitchBend'), $('pitchValue')], [$('keyboardPitchBend'), $('keyboardPitchValue')]];
 const visualizer = createSpuOutputVisualizer({canvas: $('outputCanvas')});
@@ -522,10 +522,11 @@ async function stopAll(message) {
 function renderCodeLive() {renderChannelView();}
 function renderChannelView(){
   if(disposed)return;
-  const context=channelContext(),ch=channelTarget==='synth'?null:channelTarget,song=lastSongState;
+  const ch=channelTarget==='synth'?null:channelTarget,song=lastSongState;
+  const context=ch!==null && gsfVoiceState?'gsf':channelContext();
   const observed=context==='code'?codeLive?.read():context==='synth'?editorLive?.read():null;
-  const snapshot=context==='vgm'?song?.liveState:observed?.liveState;
-  const blocked=context==='vgm'&&(Boolean(song?.seeking||song?.seekPreparing||song?.capturing)||song?.playing&&!song.canInteract||ch!==null&&!song?.playing)||context==='code'&&ch!==null&&!snapshot;
+  const snapshot=context==='gsf'?gsfVoiceState:context==='vgm'?song?.liveState:observed?.liveState;
+  const blocked=context==='gsf'||context==='vgm'&&(Boolean(song?.seeking||song?.seekPreparing||song?.capturing)||song?.playing&&!song.canInteract||ch!==null&&!song?.playing)||context==='code'&&ch!==null&&!snapshot;
   for(const button of channelButtons){
     button.setAttribute('aria-pressed',String(button.value===String(channelTarget)));
     button.disabled=Boolean(song?.capturing||song?.seeking);
@@ -537,7 +538,7 @@ function renderChannelView(){
   $('dmgSettingAutoUpdate').disabled=busy;
   $('dmgSongCaptureButton').hidden=context!=='vgm';
   $('voiceEditor').inert=blocked;$('voiceEditor').dataset.readonly=String(blocked);
-  $('voiceEditor').setAttribute('aria-label',context==='vgm'&&ch!==null?blocked?'Read-only paused VGM channel settings':`Edit playing VGM CH ${ch+1}`:ch===null?'Round robin instrument editor':`Edit CH ${ch+1}`);
+  $('voiceEditor').setAttribute('aria-label',context==='gsf'?`GSF CH ${ch+1} register settings`:context==='vgm'&&ch!==null?blocked?'Read-only paused VGM channel settings':`Edit playing VGM CH ${ch+1}`:ch===null?'Round robin instrument editor':`Edit CH ${ch+1}`);
   $('instrumentName').readOnly=ch!==null;
   for(const [wheel]of pitchWheels)wheel.disabled=Boolean(song?.seeking||song?.seekPreparing)||context==='vgm'&&(song?.playing?!song.canInteract:!song?.paused||ch!==null&&!pausedSongVoice()?.playable)||keyboardTarget().source==='noise';
   let value=preset,readout='',origin='Synth';
@@ -547,16 +548,16 @@ function renderChannelView(){
       catch(error){readout=error.message;}
     }
     if(context==='synth')value=channelBank[ch];
-    origin=context==='vgm'?song?.playing?'VGM live':'VGM':context==='code'?'Code':'Synth';
+    origin=context==='gsf'?'GSF':context==='vgm'?song?.playing?'VGM live':'VGM':context==='code'?'Code':'Synth';
   }
   const targetKey=`${context}:${channelTarget}${context==='vgm'?song?.playing?':playing':':paused':''}`,signature=JSON.stringify(value)+':'+targetKey;
   const sameTarget=liveSignature?.endsWith(':'+targetKey);
   if(signature!==liveSignature&&(!editor.isInteracting()||!sameTarget)){editor.update(value,{channel:ch,origin});liveSignature=signature;}
   const mixed=ch===null&&preset.source==='pulse'&&!channelBank[0].pulse.sweep.enabled&&
     JSON.stringify([channelBank[0].pulse.duty,channelBank[0].pulse.volume,channelBank[0].pulse.envelope,channelBank[0].pan])!==JSON.stringify([channelBank[1].pulse.duty,channelBank[1].pulse.volume,channelBank[1].pulse.envelope,channelBank[1].pan]);
-  const source=context==='vgm'?`VGM · ${song?.paused?'Paused':song?.seeking?'Seeking':'Playing'}`:context==='code'?'Code · Run continues':'Synth';
+  const source=context==='gsf'?'GSF':context==='vgm'?`VGM · ${song?.paused?'Paused':song?.seeking?'Seeking':'Playing'}`:context==='code'?'Code · Run continues':'Synth';
   const target=ch===null?'Synth (Round robin)':`CH${ch+1} · ${ch<2?'Pulse':ch===2?'Wave':'Noise'}`;
-  const mode=context==='vgm'&&song?.playing? song.canInteract?'edit and play · VGM continues':song.interactionMessage??'Finishing the song…':ch===null?`edit common instrument${mixed?' · mixed CH settings':''}`:context==='vgm'?'read-only · keyboard auditions this CH':context==='code'&&!snapshot?'waiting for channel settings…':'edit and play this CH';
+  const mode=context==='gsf'?'observed register settings':context==='vgm'&&song?.playing? song.canInteract?'edit and play · VGM continues':song.interactionMessage??'Finishing the song…':ch===null?`edit common instrument${mixed?' · mixed CH settings':''}`:context==='vgm'?'read-only · keyboard auditions this CH':context==='code'&&!snapshot?'waiting for channel settings…':'edit and play this CH';
   $('dmgChannelStatus').textContent=`${source} · ${target} · ${mode}${ch!==null&&!autoUpdate?' · Auto update Off':''}`;
   $('dmgChannelReadout').textContent=readout;
   updateKeys();
@@ -741,8 +742,20 @@ gsfPlayer=setupReferenceTransport({
   workerUrl:()=>new URL('../vgm_analyzer/gsf/worker.js',import.meta.url),
   onImport:()=>showReferenceFormat('gsf'),
   wantsFifos:()=>!document.hidden && $('directSoundPanel').getClientRects().length>0,
-  onSnapshot:snapshot=>{
+  onSnapshot:(snapshot,{paused=false}={})=>{
     if(referenceFormat!=='gsf') return;
+    if (snapshot?.waveRam && (!gsfVoiceState || autoUpdate)) {
+      const registers=Array(48).fill(0);
+      for(let i=0;i<23;i++) registers[i]=snapshot.registers[i];
+      registers.splice(32,16,...snapshot.waveRam);
+      if (!gsfVoiceState || registers.some((value,i)=>value!==gsfVoiceState.registers[i])) {
+        gsfVoiceState={registers,voice:registers};
+        if(channelTarget!=='synth') renderChannelView();
+      }
+    } else if (!snapshot && !paused && gsfVoiceState) {
+      gsfVoiceState=null;
+      if(channelTarget!=='synth') renderChannelView();
+    }
     const peaks=snapshot?.levels;
     const active=ch=>peaks && (peaks[2*ch]>0 || peaks[2*ch+1]>0);
     let mask=0;
