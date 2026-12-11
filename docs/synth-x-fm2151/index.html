@@ -9,8 +9,12 @@
 <div id="synthMenuPanel" class="synth-menu-panel">
 <h2>New</h2><button id="newScript" data-close-synth-menu>Reset index.js…</button>
 <h2>Import</h2><button id="chooseSong" data-close-synth-menu>VGM / VGZ / ZIP…</button><button id="chooseSample" data-close-synth-menu>WAV sample…</button><button id="chooseScript" data-close-synth-menu>JavaScript…</button>
+<button id="importVoice" data-close-synth-menu>YM2151 voice (.opm)…</button>
+<button id="importCapture" data-close-synth-menu>MSM6258 sample (.zip)…</button>
 <h2>Export</h2><button id="exportScript" data-close-synth-menu>index.js</button>
-</div></details><input type="file" id="scriptFile" accept=".js,.mjs" hidden><img src="../tetorica_x68000_synth.png" alt="" width="80" height="80"><div class="nameplate"><a href="../index.html">Tetorica</a><h1>X FM2151 Synth</h1></div><div class="workspace-actions"><button id="filesToggle" disabled aria-expanded="false" aria-controls="files">Files</button><div class="mode-switch" role="group" aria-label="Workspace mode"><button id="synthMode" aria-pressed="true">Synth</button><button id="codeMode" aria-pressed="false">Code</button></div></div></header>
+<label>YM2151 voice <select id="voiceChoice"></select></label><button id="exportVoice" data-close-synth-menu disabled>Export .opm</button>
+<label>MSM6258 sample <select id="sampleChoice"></select></label><button id="exportCapture" data-close-synth-menu disabled>Export sample ZIP</button>
+</div></details><input type="file" id="voiceFile" accept=".opm" hidden><input type="file" id="captureFile" accept=".zip" hidden><input type="file" id="scriptFile" accept=".js,.mjs" hidden><img src="../tetorica_x68000_synth.png" alt="" width="80" height="80"><div class="nameplate"><a href="../index.html">Tetorica</a><h1>X FM2151 Synth</h1></div><div class="workspace-actions"><button id="filesToggle" disabled aria-expanded="false" aria-controls="files">Files</button><div class="mode-switch" role="group" aria-label="Workspace mode"><button id="synthMode" aria-pressed="true">Synth</button><button id="codeMode" aria-pressed="false">Code</button></div></div></header>
 <input id="songFile" type="file" accept=".vgm,.vgz,.zip" multiple hidden>
 <section id="referenceSong" aria-label="VGM reference playback" hidden>
 <div class="bar"><label>VGM <select id="songs"></select></label><button id="playSong" disabled>Play</button><button id="pauseSong" disabled>Pause</button><button id="stopSong" disabled>Stop</button><output id="songTime"></output></div>

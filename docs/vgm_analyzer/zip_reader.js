@@ -7,7 +7,7 @@ var ZIP_END_OF_CENTRAL_DIRECTORY = 101010256;
 var ZIP_STORED = 0;
 var ZIP_DEFLATE = 8;
 var MAX_CASSETTE_BYTES = 16 * 1024 * 1024;
-async function readZipEntries(bytes, crc32) {
+async function readZipEntries(bytes, crc32, maxExpandedBytes = MAX_CASSETTE_BYTES) {
   const view = new DataView(
     bytes.buffer,
     bytes.byteOffset,
@@ -35,6 +35,7 @@ async function readZipEntries(bytes, crc32) {
   }
   const entries = [];
   const readState = {
+    maxExpandedBytes,
     totalUncompressedBytes: 0
   };
   let offset = centralDirectoryOffset;
@@ -101,7 +102,7 @@ async function readZipEntries(bytes, crc32) {
       );
     }
     totalUncompressedSize += uncompressedSize;
-    if (totalUncompressedSize > MAX_CASSETTE_BYTES) {
+    if (totalUncompressedSize > maxExpandedBytes) {
       throw new Error(
         "Cassette zip exceeds the 16 MiB expanded size limit."
       );
@@ -187,7 +188,7 @@ async function readZipEntryData(entry) {
   );
   const result = compression === ZIP_STORED ? compressed : await inflateRaw(
     compressed,
-    MAX_CASSETTE_BYTES - readState.totalUncompressedBytes
+    readState.maxExpandedBytes - readState.totalUncompressedBytes
   );
   if (result.byteLength !== uncompressedSize) {
     throw new Error(
@@ -197,7 +198,7 @@ async function readZipEntryData(entry) {
   if (crc32 && crc32(result) !== checksum) {
     throw new Error("Cassette zip entry has an invalid checksum.");
   }
-  if (readState.totalUncompressedBytes + result.byteLength > MAX_CASSETTE_BYTES) {
+  if (readState.totalUncompressedBytes + result.byteLength > readState.maxExpandedBytes) {
     throw new Error(
       "Cassette zip exceeds the 16 MiB expanded size limit."
     );

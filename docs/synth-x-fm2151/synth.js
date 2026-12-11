@@ -1,3 +1,4 @@
+import {packSample,unpackSample} from './sample-archive.js';
 import {listSamples,saveSample,readSample} from './sample-files.js';
 import {formatOpmVoice,parseOpm} from '../synth-cps1/opm.js';
 import {setupSongPlayer} from './song-player.js';
@@ -389,6 +390,7 @@ async function loadCapture(id) {
     synth.endpoint.dispose();
     Object.assign(synth,{adpcm,endpoint});
     adopted=true;
+    $('sampleChoice').value=String(id);
     selectRate(sample.clock,sample.divisor);
     loadedWave=summarizeOki6258(sample.bytes,{bins:256}).waveform;
     showWave(loadedWave);
@@ -397,7 +399,7 @@ async function loadCapture(id) {
     status('Loaded /samples/'+sampleName(id));
   } finally { if (!adopted) endpoint.dispose(); }
 }
-async function refreshSamples() {
+async function refreshSamples(selected) {
   const ids=await listSamples();
   $('sampleFiles').replaceChildren(...ids.map(id=>{
     const button=document.createElement('button');
@@ -405,6 +407,10 @@ async function refreshSamples() {
     button.onclick=()=>loadCapture(id).catch(fail);
     return button;
   }));
+  const choice=$('sampleChoice'), previous=selected ?? choice.value;
+  choice.replaceChildren(...ids.map(id=>new Option(sampleName(id),String(id))));
+  if (ids.includes(Number(previous))) choice.value=String(previous);
+  $('exportCapture').disabled=!ids.length;
   $('sampleFolder').hidden=!ids.length;
 }
 refreshSamples().catch(fail);
@@ -413,7 +419,7 @@ $('saveSample').onclick=async () => {
   if (!sample) return;
   try {
     const id=await saveSample(sample);
-    await refreshSamples();
+    await refreshSamples(id);
     setFilesOpen(true);
     $('sampleFolder').open=true;
     status('Saved /samples/'+sampleName(id));
@@ -485,7 +491,7 @@ const presetKey = 'x-fm2151.opm-presets';
 function readPresets() {
   return JSON.parse(localStorage.getItem(presetKey) ?? '{}');
 }
-function showPresets(presets) {
+function showPresets(presets,selected) {
   const list = $('opmFiles');
   list.replaceChildren();
   for (const [name,text] of Object.entries(presets)) {
@@ -503,12 +509,17 @@ function showPresets(presets) {
           editVoice('setLFO',[voice.lfo]);
           editVoice('setNoise',[voice.noise]);
         }
+        $('voiceChoice').value=name;
         dirty = true;
         status('Loaded /presets/'+name+' on CH'+(ch+1));
       } catch (error) { fail(error); }
     };
     list.append(button);
   }
+  const choice=$('voiceChoice'), previous=selected ?? choice.value;
+  choice.replaceChildren(...Object.keys(presets).map(name=>new Option(name,name)));
+  if (Object.hasOwn(presets,previous)) choice.value=previous;
+  $('exportVoice').disabled=!list.childElementCount;
   $('presetFolder').hidden = !list.childElementCount;
 }
 try { showPresets(readPresets()); } catch (error) { fail(error); }
@@ -517,15 +528,9 @@ $('saveCh').onclick = () => {
     const ch = panel.getSelectedChannel();
     const state = (songFm ?? inspector).read();
     const voice = {...state.channels[ch],keyMask:(songMasks ?? keyMasks)[ch]};
-    const presets = readPresets();
-    const stem = 'ch'+(ch+1);
-    let name = stem+'.opm';
-    for (let n=2; Object.hasOwn(presets,name); n++) name = stem+'-'+n+'.opm';
-    presets[name] = formatOpmVoice(name.slice(0,-4),voice,state.lfo,state.noise,'Tetorica X FM2151 Synth');
-    localStorage.setItem(presetKey,JSON.stringify(presets));
-    showPresets(presets);
-    setFilesOpen(true);
-    $('presetFolder').open = true;
+    const stem='ch'+(ch+1);
+    const text=formatOpmVoice(stem,voice,state.lfo,state.noise,'Tetorica X FM2151 Synth');
+    const [name]=storeVoiceFiles([{stem,text}]);
     status('Saved /presets/'+name);
   } catch (error) { fail(error); }
 };
@@ -579,13 +584,68 @@ $('scriptFile').onchange = async event => {
   if (!file) return;
   try { replaceScript(await file.text()); } catch (error) { fail(error); }
 };
-$('exportScript').onclick = () => {
-  const url = URL.createObjectURL(new Blob([$('editor').value],{type:'text/javascript'}));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = 'index.js';
+function storeVoiceFiles(files) {
+  const presets=readPresets(), names=[];
+  for (const {stem,text} of files) {
+    let name=stem+'.opm';
+    for (let n=2; Object.hasOwn(presets,name); n++) name=stem+'-'+n+'.opm';
+    presets[name]=text;
+    names.push(name);
+  }
+  localStorage.setItem(presetKey,JSON.stringify(presets));
+  showPresets(presets,names[0]);
+  setFilesOpen(true);
+  $('presetFolder').open=true;
+  return names;
+}
+function download(name,data,type) {
+  const url=URL.createObjectURL(new Blob([data],{type}));
+  const link=document.createElement('a');
+  link.href=url;
+  link.download=name;
   link.click();
-  setTimeout(() => URL.revokeObjectURL(url),1000);
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+$('exportScript').onclick=()=>download('index.js',$('editor').value,'text/javascript');
+$('exportVoice').onclick=()=>{
+  const name=$('voiceChoice').value;
+  const text=readPresets()[name];
+  if (text) download(name,text,'text/plain');
+};
+$('exportCapture').onclick=async ()=>{
+  try {
+    const id=Number($('sampleChoice').value);
+    download('sample-'+id+'.zip',packSample(await readSample(id)),'application/zip');
+  } catch(error) { fail(error); }
+};
+$('importVoice').onclick=()=>$('voiceFile').click();
+$('voiceFile').onchange=async ({target})=>{
+  const [file]=target.files;
+  target.value='';
+  if (!file) return;
+  try {
+    const text=await file.text(), voices=parseOpm(text);
+    const stem=file.name.replace(/\.opm$/i,'').replace(/[/\\]/g,'_') || 'voice';
+    const files=voices.length===1 ? [{stem,text}] : voices.map((voice,i)=>({
+      stem:stem+'-'+(i+1),
+      text:formatOpmVoice(voice.name,{...voice.patch,keyMask:voice.mask},voice.lfo,voice.noise,'Tetorica X FM2151 Synth')
+    }));
+    const names=storeVoiceFiles(files);
+    status('Imported '+names.length+' YM2151 voice(s) into /presets/');
+  } catch(error) { fail(error); }
+};
+$('importCapture').onclick=()=>$('captureFile').click();
+$('captureFile').onchange=async ({target})=>{
+  const [file]=target.files;
+  target.value='';
+  if (!file) return;
+  try {
+    const id=await saveSample(await unpackSample(file));
+    await refreshSamples(id);
+    setFilesOpen(true);
+    $('sampleFolder').open=true;
+    status('Imported /samples/'+sampleName(id));
+  } catch(error) { fail(error); }
 };
 
 const sendPreview = setupSongPlayer(startAudio,fail,updateSongMonitor);

@@ -302,7 +302,7 @@ function describeCassettePath(path) {
   };
 }
 
-async function readZipEntries(bytes, crc32) {
+async function readZipEntries(bytes, crc32, maxExpandedBytes = MAX_CASSETTE_BYTES) {
   const view = new DataView(
     bytes.buffer,
     bytes.byteOffset,
@@ -335,7 +335,7 @@ async function readZipEntries(bytes, crc32) {
   }
 
   const entries = [];
-  const readState = {
+  const readState = {maxExpandedBytes,
     totalUncompressedBytes: 0,
   };
   let offset = centralDirectoryOffset;
@@ -412,7 +412,7 @@ async function readZipEntries(bytes, crc32) {
       );
     }
     totalUncompressedSize += uncompressedSize;
-    if (totalUncompressedSize > MAX_CASSETTE_BYTES) {
+    if (totalUncompressedSize > maxExpandedBytes) {
       throw new Error(
         "Cassette zip exceeds the 16 MiB expanded size limit."
       );
@@ -520,7 +520,7 @@ async function readZipEntryData(entry) {
     ? compressed
     : await inflateRaw(
       compressed,
-      MAX_CASSETTE_BYTES -
+      readState.maxExpandedBytes -
         readState.totalUncompressedBytes
     );
 
@@ -536,7 +536,7 @@ async function readZipEntryData(entry) {
   if (
     readState.totalUncompressedBytes +
       result.byteLength >
-    MAX_CASSETTE_BYTES
+    readState.maxExpandedBytes
   ) {
     throw new Error(
       "Cassette zip exceeds the 16 MiB expanded size limit."
