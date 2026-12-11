@@ -13,6 +13,7 @@ function fixture() {
   const initialization = new Promise((yes,no) => {resolve = yes; reject = no;});
   class Instrument {
     constructor(chip) {
+      this.gateMask=0;
       this.chip = chip; this.calls = []; this.codeEpoch = 0; this.codeActive = false; this.stopCount = 0;
       const state={clock:4194304,initialized:true,registers:Array(48).fill(0),voice:Array(48).fill(0)};
       state.registers[22]=state.voice[22]=128;
@@ -95,6 +96,7 @@ test('Actual Game Boy worklet imports and renders WASM without URL or Node globa
     assert.equal(processor.last.id,1); assert.equal(processor.last.error,undefined);
     const left=new Float32Array(2048), right=new Float32Array(2048);
     assert.equal(processor.process([],[[left,right]]),true);
+    assert.equal(processor.last.gateMask,1);
     assert(left.every(Number.isFinite)); assert(left.some(value => Math.abs(value)>.0001));
     processor.receive({method:'dispose'});
     assert.equal(processor.process([],[[left,right]]),false);

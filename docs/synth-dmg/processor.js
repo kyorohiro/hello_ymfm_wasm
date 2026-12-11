@@ -15,6 +15,7 @@ class GameboySynthProcessor extends AudioWorkletProcessor {
     this.dead = false;
     this.instrument = null;
     this.commandEpoch = 0; this.codeSerial = 0; this.codeOwner = null;
+    this.lastGateMask=0;
     this.timedFrame=0;this.timedIdentity=`dmg-synth:${Math.random().toString(36).slice(2)}`;
     this.writeMetadata=null;
     this.performance=createProcessorPerformance({chip:'gameboy',rate:sampleRate,nowFrame:()=>this.timedFrame,
@@ -164,6 +165,11 @@ class GameboySynthProcessor extends AudioWorkletProcessor {
       this.performance.render(left,right??new Float32Array(left.length),(l,r)=>{
         const pcm=this.instrument.generateStereo(l.length);l.set(pcm.left);r.set(pcm.right);
       });
+      const mask=this.instrument.gateMask;
+      if (mask!==this.lastGateMask) {
+        this.lastGateMask=mask;
+        this.port.postMessage({gateMask:mask});
+      }
       this.timedFrame+=left.length;
     } catch (error) {
       left.fill(0); right?.fill(0); this.fail(error); return false;

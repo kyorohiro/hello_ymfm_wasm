@@ -46,7 +46,7 @@ function installSilentAudit(){
     editorWorklets:nodes.filter(item=>item.name==='tetorica-gameboy-synth').length,destinationConnections:meters.length,muted:meters.every(item=>item.mute.gain.value===0)})};
 }
 const read=(page,method='read')=>page.evaluate(method=>__dmgChannelAudit.read(method),method);
-const view=page=>page.evaluate(()=>({target:document.querySelector('#dmgChannelSelect [aria-pressed=true]').value,auto:document.getElementById('dmgSettingAutoUpdate').checked,
+const view=page=>page.evaluate(()=>({target:document.querySelector('#dmgChannelSelect [aria-selected=true]').value,auto:document.getElementById('dmgSettingAutoUpdate').checked,
   status:document.getElementById('dmgChannelStatus').textContent,readout:document.getElementById('dmgChannelReadout').textContent,
   source:document.querySelector('#source [aria-checked=true]')?.dataset.choiceValue,duty:document.querySelector('#pulseDuty [aria-checked=true]')?.dataset.choiceValue,
   inputMode:document.getElementById('synthInputSection').dataset.inputMode,readonly:document.getElementById('voiceEditor').dataset.readonly,song:document.getElementById('dmgSongPlayer').dataset.state,

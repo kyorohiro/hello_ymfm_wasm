@@ -70,6 +70,11 @@ export class GameboyInstrument {
       capacity: this._pool().length, pitch: this.pitch,
       registers: Array.from(this.codeCheckpoint?.synth.registers ?? this.synth._getState().registers)};
   }
+  get gateMask() {
+    let mask=0;
+    for(let ch=0;ch<4;ch++) if(this.gateOwners[ch]) mask|=1<<ch;
+    return mask;
+  }
   observeEditor(...args){
     this._open();if(args.length)throw new TypeError('Game Boy editor observation takes no arguments');
     const state=this.codeCheckpoint?.synth??this.synth._getState();

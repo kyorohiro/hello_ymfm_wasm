@@ -35,6 +35,7 @@ try { autoUpdate=localStorage.getItem(autoUpdateKey)!=='false'; } catch { /* Kee
 let channelBank=createGameboyChannelBank(preset),channelTarget='synth',editorLive=null;
 let queue = Promise.resolve(), captureWork = null;
 let vgmImport = null, codeHost = null, codeLive = null, applySequence = 0, liveSignature = null, songControls = null, lastSongState = null, audition = null, auditionSelectionKey = null, pausedVoiceCache = null;
+let localGateMask=0, referenceGateMask=0, auditionGateMask=0;
 let expandedTabs=null, gsfPlayer=null, gsfVoiceState=null;
 const notes = new Map(), auditionNotes = new Map(), vgmNotes = new Map(), fret = createFretboardState();
 const pitchWheels = [[$('pitchBend'), $('pitchValue')], [$('keyboardPitchBend'), $('keyboardPitchValue')]];
@@ -94,8 +95,8 @@ function updatePresetUi() {
   else updateKeys();
 }
 function audioFailed(error) {
+  localGateMask=0;renderChannelActivity();
   gsfPlayer?.stop();
-  directSound.stop();
   songControls?.stop();
   void stopAudition().catch(()=>{});
   epoch++;
@@ -113,7 +114,7 @@ async function ensureAudio() {
     $('startAudio').disabled = true;
     status('Preparing DMG audio…');
     opening = (async () => {
-      const engine = await createAudio({volume: Number($('masterVolume').value), apuVolume: Number($('dmgApuVolume').value), onError: audioFailed});
+      const engine = await createAudio({volume: Number($('masterVolume').value), apuVolume: Number($('dmgApuVolume').value), onGateChange:mask=>{localGateMask=mask;renderChannelActivity();}, onError: audioFailed});
       try {
         // Manual drafts remain visible while WASM loads, but only accepted
         // settings and the existing physical-channel bank may reach the APU.
@@ -127,7 +128,6 @@ async function ensureAudio() {
         if (disposed) throw new Error('DMG Synth is closed');
         engine.setVolume(Number($('masterVolume').value));
         engine.setApuVolume(Number($('dmgApuVolume').value));
-        engine.setDirectSoundVolume(Number($('directSoundVolume').value));
         audio = engine;
         visualizer.connect(engine.context, engine.outputNode);
         $('startAudio').textContent = 'Audio ready';
@@ -494,7 +494,6 @@ $('copyCode').addEventListener('click',async()=>{
 window.addEventListener('pagehide',event=>{
   if(event.persisted){void stopAll();return;}
   gsfPlayer?.stop();
-  directSound.stop();
   expandedTabs?.dispose();
   disposed=true;songControls?.dispose();void audition?.dispose().catch(()=>{});epoch++;applySequence++;notes.clear();vgmNotes.clear();codeLive?.dispose();editorLive?.dispose();monitorResize.disconnect();visualizer.dispose();editor.dispose();vgmImport.dispose();
   const closing=audio;
@@ -503,7 +502,6 @@ window.addEventListener('pagehide',event=>{
 });
 async function stopAll(message) {
   gsfPlayer?.stop();
-  directSound.stop();
   songControls?.stop();
   await songControls?.whenIdle();
   await captureWork?.catch(()=>{});
@@ -521,7 +519,10 @@ function renderChannelView(){
   const snapshot=context==='gsf'?gsfVoiceState:context==='vgm'?song?.liveState:observed?.liveState;
   const blocked=context==='gsf'||context==='vgm'&&(Boolean(song?.seeking||song?.seekPreparing||song?.capturing)||song?.playing&&!song.canInteract||ch!==null&&!song?.playing)||context==='code'&&ch!==null&&!snapshot;
   for(const button of channelButtons){
-    button.setAttribute('aria-pressed',String(button.value===String(channelTarget)));
+    const selected=button.value===String(channelTarget);
+    button.setAttribute('aria-selected',String(selected));
+    button.tabIndex=selected?0:-1;
+    if(selected) $('dmgVoicePanel').setAttribute('aria-labelledby',button.id);
     button.disabled=Boolean(song?.capturing||song?.seeking);
   }
   $('dmgSettingAutoUpdate').checked=autoUpdate;
@@ -589,6 +590,8 @@ function getAuditionSelection() {
 }
 function showAuditionState(state) {
   if(disposed)return;
+  auditionGateMask=state.soundingCount && state.channel!==null ? 1<<state.channel : 0;
+  renderChannelActivity();
   const root=$('dmgSongPlayer');
   root.dataset.auditionState=state.state;root.dataset.auditionHeld=String(state.heldCount);root.dataset.auditionSounding=String(state.soundingCount);
   $('dmgSongAuditionStatus').textContent=state.active||state.error?state.message:'';
@@ -724,11 +727,16 @@ referenceSong.onchange=()=>{
 new MutationObserver(syncReferenceList).observe(vgmTracks,{childList:true});
 const activityButtons=[...$('dmgChannelSelect').querySelectorAll('button')].slice(1);
 function showSongActivity(mask){
+  referenceGateMask=mask??0;
+  renderChannelActivity();
+}
+function renderChannelActivity(){
+  const mask=localGateMask|referenceGateMask|auditionGateMask;
   $('dmgChipTab').toggleAttribute('data-song-active',!!mask);
   activityButtons.forEach((button,ch)=>{
     const on=!!(mask&(1<<ch));
     button.toggleAttribute('data-song-active',on);
-    $('dmgSongChannel'+(ch+1)+'Toggle').toggleAttribute('data-song-active',on);
+    $('dmgSongChannel'+(ch+1)+'Toggle').toggleAttribute('data-song-active',!!(referenceGateMask&(1<<ch)));
   });
 }
 gsfPlayer=setupReferenceTransport({
@@ -755,7 +763,7 @@ gsfPlayer=setupReferenceTransport({
     for(let ch=0;ch<4;ch++) if(active(ch)) mask|=1<<ch;
     showSongActivity(mask & ~(lastSongState?.channelMuteMask??0));
     $('directSoundTab').toggleAttribute('data-song-active',!!(active(4)||active(5)));
-    directSound.showReference(snapshot);
+    if (!paused || snapshot) directSound.showReference(snapshot);
   },
   async getAudio(current){
     songControls?.stop();
@@ -766,7 +774,7 @@ gsfPlayer=setupReferenceTransport({
       referenceMix:()=>({direct:$('directSoundVolume').valueAsNumber,apu:$('dmgApuVolume').valueAsNumber})};
   }
 });
-const directSound=setupDirectSound({panel:$('directSoundPanel'),ensureAudio,wake:()=>visualizer.wake(),report});
+const directSound=setupDirectSound($('directSoundPanel'));
 const chipTabs=[$('dmgChipTab'),$('directSoundTab'),$('dmgMixerTab'),$('dmgSettingTab')];
 function selectChip(tab){
   if(disposed||!chipTabs.includes(tab))return false;
@@ -797,7 +805,7 @@ const directVolume=$('directSoundVolume');
 directVolume.addEventListener('input',()=>{
   const value=Number(directVolume.value);
   $('directSoundVolumeValue').textContent=`${Math.round(value*100)}%`;
-  audio?.setDirectSoundVolume(value);visualizer.wake();
+  visualizer.wake();
 });
 directVolume.addEventListener('change',()=>directVolume.blur());
 const apuVolume=$('dmgApuVolume');
@@ -813,6 +821,15 @@ expandedTabs=setupSynthExpandedTabs({codeControls:codeHost.controls,selectChip,
 codeLive=createGameboyCodeLive({getAudio:()=>audio,isRunning:()=>Boolean(codeHost?.isRunning()),onUpdate:renderCodeLive,retainSnapshot:true});
 editorLive=createGameboyCodeLive({getAudio:()=>audio,isRunning:()=>Boolean(audio&&channelContext()==='synth'),onUpdate:renderCodeLive,method:'observeEditor',retainSnapshot:true});
 for(const button of channelButtons) button.addEventListener('click',()=>{void setChannelTarget(button.value).catch(report);});
+$('dmgChannelSelect').addEventListener('keydown',event=>{
+  const tabs=Array.from(channelButtons),i=tabs.indexOf(event.target);
+  if(i<0 || event.altKey || event.ctrlKey || event.metaKey) return;
+  const index={Home:0,End:tabs.length-1,ArrowRight:(i+1)%tabs.length,ArrowLeft:(i+tabs.length-1)%tabs.length}[event.key];
+  if(index===undefined || tabs[index].disabled) return;
+  event.preventDefault();
+  tabs[index].focus();
+  void setChannelTarget(tabs[index].value).catch(report);
+});
 $('dmgSettingAutoUpdate').addEventListener('change',event=>{
   autoUpdate=event.currentTarget.checked;
   try { localStorage.setItem(autoUpdateKey,String(autoUpdate)); } catch { /* The change still applies for this session. */ }

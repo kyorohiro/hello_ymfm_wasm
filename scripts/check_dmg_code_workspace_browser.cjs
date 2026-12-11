@@ -167,7 +167,7 @@ async function check(browser,name,origin,fixture){
   try{
     await page.goto(origin+config.entry);await ready();
     const setting=page.locator('#dmgSettingAutoUpdate');
-    assert.equal(await page.locator('#dmgChannelTools input[type=checkbox]').count(),0);
+    assert.equal(await page.locator('#dmgChannelTools #dmgSettingAutoUpdate').count(),0);
     await choose('dmgSettingTab');assert(await setting.isChecked());
     await setting.uncheck();
     await page.reload();await ready();await choose('dmgSettingTab');assert.equal(await setting.isChecked(),false);
@@ -215,13 +215,13 @@ async function check(browser,name,origin,fixture){
 
     await choose('dmgChipTab');await page.locator('#dmgChannelSelect button[value="1"]').click();
     const before=await read('observeCode'),graph=await audit();await until(async()=>{const value=await output();return value?.finite&&value.muted&&value.acRms>1e-5;},'Held PCM');measurements.initialOutput=await output();
-    for(const id of TAB_IDS){await choose(id);await assertTabs(id);await running();await identity();assert.equal(await page.locator('#dmgChannelSelect [aria-pressed=true]').getAttribute('value'),'1');
+    for(const id of TAB_IDS){await choose(id);await assertTabs(id);await running();await identity();assert.equal(await page.locator('#dmgChannelSelect [aria-selected=true]').getAttribute('value'),'1');
       const current=await read('observeCode');assert.deepEqual(current.registers,before.registers);assert.deepEqual(current.voice,before.voice);await sameGraph(graph);}
     measurements.afterViews=await output();assert(Math.abs(measurements.afterViews.acRms/measurements.initialOutput.acRms-1)<.08);
-    await setApuMix(.5);
+    await setApuMix(.14);
     await until(async()=>Math.abs((await output()).acRms/measurements.initialOutput.acRms-.5)<.04,'DMG APU fader halves Code output');
     assert.equal(await page.locator('#masterVolumeValue').textContent(),'70%');
-    await setApuMix(1);
+    await setApuMix(.28);
     await returnCode();await page.locator('#masterVolume').evaluate(node=>{node.value='1.4';node.dispatchEvent(new Event('input',{bubbles:true}));});await until(()=>page.locator('#masterVolumeValue').textContent().then(value=>value==='140%'),'Master boost');
     await pause(220);measurements.boosted=await output();assert(measurements.boosted.acRms>measurements.afterViews.acRms*1.8);assert.equal(await page.locator('#masterVolume').getAttribute('data-boosted'),'true');
     await page.locator('#masterVolume').evaluate(node=>{node.value='.7';node.dispatchEvent(new Event('input',{bubbles:true}));});
@@ -244,41 +244,21 @@ async function check(browser,name,origin,fixture){
       await page.locator('#synthWorkspaceSynthButton').click();assert.equal(await expanded(),false);await snapshotLayout('restored',width);await identity();
       await page.locator('#synthWorkspaceCodeButton').click();await openFiles(false);await snapshotLayout('expanded-Code-files-closed',width);await openFiles();
     }
-    const apuBeforeFifo=(await output()).acRms;
     await choose('directSoundTab');
-    const rows=page.locator('#directSoundPanel fieldset');
-    const rate=8192,frames=rate*20,wav=Buffer.alloc(44+frames);
-    wav.write('RIFF');wav.writeUInt32LE(36+frames,4);wav.write('WAVEfmt ',8);wav.writeUInt32LE(16,16);
-    wav.writeUInt16LE(1,20);wav.writeUInt16LE(1,22);wav.writeUInt32LE(rate,24);wav.writeUInt32LE(rate,28);
-    wav.writeUInt16LE(1,32);wav.writeUInt16LE(8,34);wav.write('data',36);wav.writeUInt32LE(frames,40);
-    for(let i=0;i<frames;i++)wav[44+i]=(i%32<16)?160:96;
-    for(const row of await rows.all()){
-      await row.locator('input').setInputFiles({name:'tone.wav',mimeType:'audio/wav',buffer:wav});
-      await row.locator('[data-play]').click();
-    }
-    const stereo=()=>page.evaluate(()=>__dmgWorkspaceAudit.stereo());
-    await setApuMix(0);await until(async()=>(await stereo()).every(value=>value>.1),'both FIFO outputs');
-    await choose('directSoundTab');await rows.nth(1).locator('[data-stop]').click();
-    await until(async()=>{const [l,r]=await stereo();return l<1e-5&&r>.1;},'FIFO A right only');
-    await rows.first().locator('select').selectOption('left');
-    await until(async()=>{const [l,r]=await stereo();return l>.1&&r<1e-5;},'FIFO A rerouted live');
-    await setApuMix(1);
-    await page.locator('#directSoundVolume').evaluate(el=>{el.value='0';el.dispatchEvent(new Event('input'));});
-    await until(async()=>Math.abs((await output()).acRms/apuBeforeFifo-1)<.08,'Direct Sound mute preserves held APU tone');
-    await choose('directSoundTab');await rows.first().locator('[data-stop]').click();
+    assert.deepEqual(await page.locator('#directSoundPanel legend').allTextContents(),['FIFO A','FIFO B']);
+    assert.deepEqual(await page.locator('.gsf-fifo span').allTextContents(),['Idle','Idle']);
     await running();
-    step('FIFO A/B play WAVs alongside Code with independent routing, stop and mixer gain');
     await page.setViewportSize({width:1360,height:1050});await returnCode();await page.locator('#synthCodeStopButton').click();await until(()=>page.locator('#synthCodeState').textContent().then(value=>/Stopped|Idle/.test(value)),'Stopped Code');
     step('Desktop and 390px Code/APU/Keyboard layouts, Files open/closed and restoration fit without zero-size Monaco or unmasked page overflow');
 
     await page.locator('#synthWorkspaceSynthButton').click();await choose('dmgChipTab');await page.locator('#dmgSongSelect').selectOption(SONG);await page.locator('#dmgSongPlayButton').click();await until(()=>page.locator('#dmgSongPlayer').getAttribute('data-state').then(value=>value==='playing'),'VGM playing');
     await until(()=>page.locator('#dmgSongPlayer').getAttribute('data-position-frames').then(value=>Number(value)>4410),'Nonzero VGM position');const playingFrame=Number(await page.locator('#dmgSongPlayer').getAttribute('data-position-frames'));
     await setApuMix(0);await until(async()=>(await output()).acRms<1e-7,'DMG APU fader silences VGM');
-    await setApuMix(1);await until(async()=>(await output()).acRms>1e-5,'VGM audible again');
+    await setApuMix(.28);await until(async()=>(await output()).acRms>1e-5,'VGM audible again');
     await page.locator('#synthWorkspaceCodeButton').click();for(const id of TAB_IDS){await choose(id);assert.equal(await page.locator('#dmgSongPlayer').getAttribute('data-state'),'playing');}
     assert(Number(await page.locator('#dmgSongPlayer').getAttribute('data-position-frames'))>=playingFrame);await choose('dmgChipTab');await page.locator('#dmgSongPlayButton').click();await until(()=>page.locator('#dmgSongPlayer').getAttribute('data-state').then(value=>value==='paused'),'VGM paused');
     const frame=await page.locator('#dmgSongPlayer').getAttribute('data-position-frames');assert(Number(frame)>4410);measurements.pausedVgmFrames=Number(frame);await page.locator('#dmgChannelSelect button[value="0"]').click();
-    for(const id of TAB_IDS){await choose(id);assert.equal(await page.locator('#dmgSongPlayer').getAttribute('data-state'),'paused');assert.equal(await page.locator('#dmgSongPlayer').getAttribute('data-position-frames'),frame);assert.equal(await page.locator('#dmgChannelSelect [aria-pressed=true]').getAttribute('value'),'0');}
+    for(const id of TAB_IDS){await choose(id);assert.equal(await page.locator('#dmgSongPlayer').getAttribute('data-state'),'paused');assert.equal(await page.locator('#dmgSongPlayer').getAttribute('data-position-frames'),frame);assert.equal(await page.locator('#dmgChannelSelect [aria-selected=true]').getAttribute('value'),'0');}
     await page.locator('#synthWorkspaceSynthButton').click();await choose('dmgChipTab');assert.equal(await page.locator('#dmgSongPlayer').getAttribute('data-position-frames'),frame);await page.locator('#dmgSongStopButton').click();
     step('Header and workspace navigation preserve VGM Play/Pause, exact nonzero paused frame and selected channel without starting Code');
     classifyErrors();measurements.audit=await audit();assert(measurements.audit.physicallyMuted);assert.deepEqual(measurements.audit.rejections,[]);assert.deepEqual(errors,[]);assert.deepEqual(consoleErrors,[]);

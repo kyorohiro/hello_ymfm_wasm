@@ -72,7 +72,7 @@ async function download(page,selector){if(await page.locator(selector).evaluate(
 const trialState=page=>page.evaluate(()=>{const node=document.querySelector('#dmgSongPlayer');return{
   phase:node.dataset.state,frame:Number(node.dataset.positionFrames),rendered:Number(node.dataset.renderedFrames),view:node.dataset.view,
   state:node.dataset.auditionState,held:Number(node.dataset.auditionHeld),sounding:Number(node.dataset.auditionSounding),
-  channel:document.querySelector('#dmgChannelSelect [aria-pressed=true]').value,status:document.querySelector('#dmgSongStatus').textContent};});
+  channel:document.querySelector('#dmgChannelSelect [aria-selected=true]').value,status:document.querySelector('#dmgSongStatus').textContent};});
 async function view(page,channel){await page.locator(`#dmgChannelSelect button[value="${channel}"]`).click();await until(()=>trialState(page).then(value=>value.view===(channel==='synth'?'synth':'song')),'selected view');}
 async function paused(page,path='/vgm/reference.vgm',minimum=7000){
   await choose(page,path);await view(page,0);await play(page);await until(()=>trialState(page).then(value=>value.frame>=minimum),'song reaches paused test position');
@@ -182,7 +182,7 @@ async function check(browser,name,origin,fixture,loadCassette){
     const captureFrame=await paused(page);await view(page,2);await trial(page);await releaseTrial(page);
     await page.locator('#dmgSongCaptureButton').click();await until(()=>trialState(page).then(value=>value.view==='synth'&&value.phase==='paused'),'captured Synth view');
     await until(()=>page.locator('#voiceEditor').getAttribute('data-readonly').then(value=>value==='false'),'captured editor enabled');
-    fixed(await trialState(page),captureFrame);assert.equal(await page.locator('#dmgChannelSelect [aria-pressed=true]').getAttribute('value'),'synth');assert(await page.locator('#dmgSettingAutoUpdate').isChecked());
+    fixed(await trialState(page),captureFrame);assert.equal(await page.locator('#dmgChannelSelect [aria-selected=true]').getAttribute('value'),'synth');assert(await page.locator('#dmgSettingAutoUpdate').isChecked());
     const captured=(await read(page)).preset;assert.equal(captured.source,'wave');assert.deepEqual(captured.wave.samples,fixture.initialWave);assert.equal(captured.wave.level,.5);
     assert.equal(await read(page,'observeCode'),null);assert(await page.locator('#dmgSongCaptureButton').isHidden()||await page.locator('#dmgSongCaptureButton').isDisabled());
     await files(page);const projectBytes=await download(page,'#dmgProjectExportButton'),project=await loadCassette(projectBytes),json=[];

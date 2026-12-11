@@ -19,7 +19,7 @@ test('DMG ZIP runs original editable modules with standalone deterministic runti
   const directory=await mkdtemp(join(tmpdir(),'dmg-synth-package-'));t.after(()=>rm(directory,{recursive:true,force:true}));
   const a=await packageDmgSynth({version:'test',releaseDir:join(directory,'a')});
   const b=await packageDmgSynth({version:'test',releaseDir:join(directory,'b')});
-  assert.deepEqual(await readFile(a.archive),await readFile(b.archive));assert(a.files<1000);assert.equal(a.bundles,6);
+  assert.deepEqual(await readFile(a.archive),await readFile(b.archive));assert(a.files<1000);assert.equal(a.bundles,5);
   const info=JSON.parse(execFileSync('python3',['-c',String.raw`
 import json,sys,zipfile,io,hashlib
 with zipfile.ZipFile(sys.argv[1]) as z:
@@ -47,7 +47,7 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   assert(info.names.includes('vgm_analyzer/gsf/NOTICES.txt'));
   for(const name of ['playground_code_runtime.js','native-fx-worklet.js'])assert(info.names.some(path=>path.endsWith(name)));
   for(const name of ['synth-dmg/song_preview.js','synth-dmg/song_state.js','synth-dmg/song_controls.js',
-    'synth-dmg/direct_sound_processor.js','synth-gba-mp2k/pcm-wav.mjs','synth-dmg/song_voice.js','synth-dmg/song_audition.js','js/gameboyapuaudioengine.js','js/vgmplayer.js'])
+    'synth-dmg/direct_sound.js','synth-dmg/song_voice.js','synth-dmg/song_audition.js','js/gameboyapuaudioengine.js','js/vgmplayer.js'])
     assert(info.names.includes(name),`standalone reference-song dependency: ${name}`);
   assert(info.names.includes('licenses/tetorica-virtual-files/LICENSE'));assert(info.names.includes('playground/vendor/fflate-LICENSE'));
   assert(info.names.includes('sources/code-effects/scripts/build_native_audio_effect.sh'));

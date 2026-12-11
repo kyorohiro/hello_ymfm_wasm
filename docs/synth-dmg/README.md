@@ -276,20 +276,17 @@ layouts, the Pitch wheel and preset files are software performance tools.
 through a passive analyser branch. The display does not add a second speaker
 connection. Idle / hidden displays stop updating.
 
-**Mixer → DMG APU** adjusts keyboard, Code and VGM volume together before Master.
-The fader ranges from 0 to 380% and starts at 100%.
+**Mixer → DMG APU** adjusts keyboard, Code, VGM and the APU in GSF playback before Master.
+It starts at 28%, with unity gain at 100%. GBA Direct Sound starts at 100%.
 
-**GBA Direct Sound** adds two independent WAV audition slots. Load a WAV and press
-Play in FIFO A or B. Each plays signed 8-bit mono PCM at the WAV sample rate,
-holding each sample until the next tick. Stereo WAVs are downmixed to mono.
-A starts on the right and B on the left. Each can also feed both speakers.
-The keyboard continues playing the DMG APU. The Direct Sound fader and Master
-apply during playback. WAV selections are session-only. This preview models
-the PCM output and routing, without GBA DMA transfers or timer registers.
+**GBA Direct Sound** shows FIFO A and B during GSF / miniGSF playback.
+Each FIFO displays its sample waveform, stereo routing, timer, hardware volume
+and left/right peak levels. Pause holds the display. The Direct Sound fader in
+Mixer adjusts both FIFOs before Master.
 
 Master ranges from **0 to 380%** and turns **orange above 100%**. It scales
 the output separately from the chip's authored volume / envelope settings,
-using the existing Game Boy source balance as its reference.
+after the Mixer faders.
 
 ## Reference VGM songs
 
@@ -395,8 +392,8 @@ generated PCM; the short pre-rendered buffer retains its old mix until consumed
 (also after Resume). Keeping those samples avoids skipping song time or
 resetting the oscillators, Envelope / Sweep and Noise state.
 
-The reference uses its own DMG APU, sharing the existing audio context, source
-balance, Master and output monitor. Master affects the song in real time. Starting
+The reference uses its own DMG APU, sharing the existing audio context, APU
+fader, Master and output monitor. Master affects the song in real time. Starting
 Code or importing a project stops the reference song. Loading an instrument
 keeps playback or Pause; edits in the paused **Synth** view keep the position.
 Repeated VGM loops are later work; this version plays the recorded command
