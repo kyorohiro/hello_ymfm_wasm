@@ -46,16 +46,49 @@ test('a common round-robin parameter edit broadcasts that field while preserving
   const name=instrument.read().preset;name.name='Bank label';writes.length=0;instrument.setPreset(name);assert.deepEqual(writes,[]);
 });
 
-test('held initial envelope edits are desired per-channel values until the next trigger and preserve current PCM exactly',async t=>{
-  const {instrument,core,writes}=await fixture(t);
-  instrument.noteOn('held',60,{channel:1});pcm(instrument);
-  const native=core.saveState(),expected=core.generateStereo(2048);core.loadState(native);
-  const before=instrument.observeEditor();writes.length=0;
-  instrument.applyChannelEdit({channel:1,changes:{'pulse.volume':6,'pulse.envelope.period':3}});
-  assert.deepEqual(writes,[]);assert.equal(instrument.read().channelPresets[1].pulse.volume,6);
-  assert.equal(volume(instrument.observeEditor(),1),volume(before,1));assert.deepEqual(instrument.generateStereo(2048),expected);
-  instrument.noteOff('held');instrument.noteOn('next',64,{channel:1});
-  assert.equal(instrument.observeEditor().voice[7],(6<<4)|3);assert.equal(volume(instrument.observeEditor(),0),10);
+test('editing a held Pulse or Noise envelope cuts its DAC without retriggering in keyboard and Code sessions',async t=>{
+  for(const runningCode of [false,true]){
+    for(const channel of [0,1,3]){
+      const {instrument}=await fixture(t);
+      const token=runningCode ? instrument.beginCode() : null;
+      const source=channel===3?'noise':'pulse', register=channel===3?17:channel*5+2;
+      const edit=changes=>{
+        const patch={channel,changes};
+        if(token)instrument.applyCodeEdit(token.session,patch);
+        else instrument.applyChannelEdit(patch);
+      };
+      instrument.noteOn('held',60,{channel}); pcm(instrument);
+      const writes=[];instrument.onRegisterWrite=(address,value)=>writes.push([address,value]);
+      edit({[source+'.volume']:6,[source+'.envelope.direction']:'up',[source+'.envelope.period']:3});
+      edit({[source+'.volume']:0,[source+'.envelope.direction']:'down'});
+      assert.deepEqual(writes,[[register,0x6b],[register,3]]);
+      instrument.generateStereo(2048);
+      const silent=instrument.generateStereo(1024);
+      assert(silent.left.every(x=>x===0)&&silent.right.every(x=>x===0));
+      assert(instrument.noteOff('held'));
+      edit({[source+'.volume']:8});
+      instrument.noteOn('next',64,{channel});pcm(instrument);
+    }
+  }
+});
+
+test('held CH1 sweep edits match direct NR10 writes, including subsequent PCM',async t=>{
+  for(const runningCode of [false,true]){
+    const {instrument,core}=await fixture(t);
+    const preset=instrument.read().preset;preset.pulse.sweep.enabled=true;instrument.setPreset(preset);
+    const token=runningCode ? instrument.beginCode() : null;
+    instrument.noteOn('held',60,{channel:0});pcm(instrument);
+    const snapshot=core.saveState();
+    core.writeRegister(0,0x12);
+    const expected=core.generateStereo(4096);core.loadState(snapshot);
+    const writes=[];instrument.onRegisterWrite=(address,value)=>writes.push([address,value]);
+    const patch={channel:0,changes:{'pulse.sweep.period':1,'pulse.sweep.direction':'up','pulse.sweep.shift':2}};
+    if(token)instrument.applyCodeEdit(token.session,patch);
+    else instrument.applyChannelEdit(patch);
+    assert.deepEqual(writes,[[0,0x12]]);
+    assert.deepEqual(instrument.generateStereo(4096),expected);
+    assert(instrument.noteOff('held'));
+  }
 });
 
 test('Code edits retain the independent author bank through Stop while only the selected live CH changes',async t=>{

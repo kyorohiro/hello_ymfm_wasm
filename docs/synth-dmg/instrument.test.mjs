@@ -58,7 +58,7 @@ test('live duty and pitch preserve owners and never retrigger hardware envelopes
   preset.pulse.duty = 0.25; preset.pulse.volume = 6; preset.pulse.envelope = {direction: 'down', period: 3};
   instrument.setPreset(preset);
   assert.deepEqual(instrument.read().voices, owners);
-  assert.deepEqual(writes.map(([offset]) => offset), [1, 6], 'held initial volume and envelope changes wait for the next key trigger');
+  assert.deepEqual(writes.map(([offset]) => offset), [2, 1, 7, 6], 'both held Pulse channels receive only envelope and duty writes');
   writes.length = 0; instrument.setPitch(2);
   assert.equal(instrument.read().pitch, 2); assert.deepEqual(instrument.read().voices, owners);
   assert(writes.every(([offset, value]) => [3, 4, 8, 9].includes(offset) && (![4, 9].includes(offset) || !(value & 0x80))));

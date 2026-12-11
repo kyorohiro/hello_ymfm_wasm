@@ -243,9 +243,7 @@ JavaScript clock and does not promise sample-accurate or background execution.
 
 ## Hardware controls and the waveform editor
 
-Pulse Duty changes the square-wave width. Initial volume and hardware
-Envelope / Sweep edits are used on the next note, rather than restarting a
-held note. Envelope pace is a hardware code: 0 holds the initial volume;
+Pulse Duty changes the square-wave width. Pulse and Noise envelope edits write NR12, NR22 or NR42 immediately. A trigger loads the initial volume. Setting it to zero with direction Down switches off the DAC and silences the channel. CH1 Sweep pace, direction and shift write NR10 on edit. These register edits do not retrigger a held note. Envelope pace is a hardware code: 0 holds the initial volume;
 1–7 changes it at multiples of 1/64 second. It is a rising or falling volume
 envelope, not an ADSR editor.
 

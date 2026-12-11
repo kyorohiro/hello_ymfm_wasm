@@ -349,6 +349,8 @@ async function runEngine(name, engine, origin) {
     await number('#sweepPeriod',3); await waitState(value => value.preset.pulse.sweep.period === 3);
     if (config.screenshots) await page.screenshot({path:path.join(config.screenshots,`dmg-${name}-steppers-desktop.png`),fullPage:true});
     await page.keyboard.down('a'); state = await waitState(value => value.voices.length === 1); const sweepFirst = state.voices[0].id;
+    await number('#sweepPeriod', 4);
+    await waitState(value => ((value.registers[0] >> 4) & 7) === 4 && value.voices[0]?.id === sweepFirst);
     await page.keyboard.down('s'); state = await waitState(value => value.voices.length === 1 && value.voices[0].id !== sweepFirst);
     assert.equal(state.voices[0].channel,0);
     await page.keyboard.up('a'); assert.equal((await inspect()).voices[0].id,state.voices[0].id);

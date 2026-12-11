@@ -221,7 +221,7 @@ async function applyPreset(value, {load=false,message,isCurrent=()=>true,keepSon
       readVoices(state);
       if(retainSong&&interactionRun!==null&&interactionRun!==undefined)songControls?.applyPreset(next,{previous,replace:load,runId:interactionRun});
       visualizer.wake();
-      status(message??(retainSong?'Instrument updated · VGM continues; later song writes can change it again.':'Instrument updated · play a new note to hear Envelope and Sweep edits.'));
+      status(message??(retainSong?'Instrument updated · VGM continues; later song writes can change it again.':'Instrument updated.'));
       return true;
     }catch(error){
       await reconcile();

@@ -57,21 +57,17 @@ export class GameboyInstrument {
     for (let ch = 0; ch < 2; ch++) {
       const patch={};
       for(const key of ['duty','volume','envelope'])if(!previous||!equal(previous[ch].pulse[key],next[ch].pulse[key]))patch[key]=next[ch].pulse[key];
-      // Envelope register writes have hardware side effects. Defer authored
-      // initial volume/envelope edits on held channels until their next trigger.
-      const live = this.slots[ch] ? ('duty' in patch ? {duty: patch.duty} : {}) : patch;
-      if (Object.keys(live).length) this.synth.pulse.setVoice(ch, live);
+      if (Object.keys(patch).length) this.synth.pulse.setVoice(ch, patch);
     }
     if (!previous||!equal(previous[0].pulse.sweep,next[0].pulse.sweep)) {
       const sweep = next[0].pulse.sweep;
-      if (!this.slots[0]) this.synth.pulse.setSweep(sweep.enabled ? {direction: sweep.direction, period: sweep.period, shift: sweep.shift} : {direction: 'up', period: 0, shift: 0});
+      this.synth.pulse.setSweep(sweep.enabled ? {direction: sweep.direction, period: sweep.period, shift: sweep.shift} : {direction: 'up', period: 0, shift: 0});
     }
     if (!previous||!equal(previous[2].wave.samples,next[2].wave.samples)) this._editWave(next[2].wave.samples);
     if (!previous||previous[2].wave.level!==next[2].wave.level) this.synth.wave.setLevel(next[2].wave.level);
     const noise = {};
     for (const key of ['volume', 'envelope', 'divisor', 'shift', 'width']) if (!previous||!equal(previous[3].noise[key],next[3].noise[key])) noise[key] = next[3].noise[key];
-    const liveNoise = this.slots[3] ? Object.fromEntries(Object.entries(noise).filter(([key]) => key !== 'volume' && key !== 'envelope')) : noise;
-    if (Object.keys(liveNoise).length) this.synth.noise.setVoice(liveNoise);
+    if (Object.keys(noise).length) this.synth.noise.setVoice(noise);
     for(let ch=0;ch<4;ch++)if(!previous||!equal(previous[ch].pan,next[ch].pan))this.synth.setPan(ch,next[ch].pan.left,next[ch].pan.right);
   }
   read() {

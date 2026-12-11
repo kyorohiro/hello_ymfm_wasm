@@ -4,11 +4,13 @@
 
 現在の製品名は **Tetorica DMG Synth**（`tetorica-dmg-synth`）、正本は`docs/synth-dmg/`。以下の初版・旧ZIP名は当時の検証記録として残す。
 
-## 次回修正：鍵盤演奏中の Envelope と Sweep（0.100.2 時点で未着手）
+## 鍵盤演奏中の Envelope と Sweep（開発版で実装）
 
-- [ ] CH1・CH2 Pulse と CH4 Noise の初期音量、Envelope の方向・周期を、鍵盤の押下・離鍵にかかわらず編集時に NR12・NR22・NR42 へ書く。初期音量のロードは APU のトリガー処理に任せる。
-- [ ] CH1 Pitch Sweep の方向・周期・Shift を編集時に NR10 へ書く。Auto の発音枠選択とハードウェア Sweep の設定を切り分け、パラメーター編集による自動再トリガーを避ける。
-- [ ] Auto と個別 CH の鍵盤演奏で、レジスタ書き込みと実際の出力を検証する。Code 演奏中の同じ編集と比較し、余分な Key On の有無、DAC を切った際の消音、離鍵後の次の発音を確認する。確認した挙動に合わせて README の「次の音で反映」を更新する。
+- [x] CH1・CH2 Pulse と CH4 Noise の初期音量、Envelope の方向・周期を、鍵盤の押下・離鍵にかかわらず編集時に NR12・NR22・NR42 へ書く。初期音量のロードは APU のトリガー処理に任せる。
+- [x] CH1 Pitch Sweep の方向・周期・Shift を編集時に NR10 へ書く。Auto の発音枠選択とハードウェア Sweep の設定を切り分け、パラメーター編集による自動再トリガーを避ける。
+- [x] Auto と個別 CH の鍵盤演奏で、レジスタ書き込みと実際の出力を検証する。Code 演奏中の同じ編集と比較し、余分な Key On の有無、DAC を切った際の消音、離鍵後の次の発音を確認する。確認した挙動に合わせて README の「次の音で反映」を更新する。
+
+WASM テストで、押鍵中の編集で書かれたレジスタ、DAC を切った後の左右の無音、次の発音を確認した。CH1 Sweep は同じ APU 状態に NR10 を直接書いた場合と、その後の 4096 フレームを比較した。
 
 対象の実装は `_applyBank`、比較先は `_applyCodeFields`。CH3 Wave RAM の更新には発音中のアクセス制限があるため、別扱いとする。[実装](../synth-dmg/instrument.js)・[Pan Docs の音源レジスタ](https://github.com/gbdev/pandocs/blob/master/src/Audio_Registers.md)・[発音中の書き込みの挙動](https://github.com/gbdev/pandocs/blob/master/src/Audio_details.md)
 

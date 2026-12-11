@@ -181,7 +181,7 @@ export function createEditor({root, sourceControls, onChange = () => {}, onError
     const controls = group(section(parent, 'Hardware volume envelope'));
     select(controls, 'Direction', `${prefix}EnvelopeDirection`, [['down', 'Fade out'], ['up', 'Fade in']], value => value[source].envelope.direction, (value, direction) => {value[source].envelope.direction = direction;});
     number(controls, 'Pace · 0 = hold', `${prefix}EnvelopePeriod`, 0, 7, value => value[source].envelope.period, (value, period) => {value[source].envelope.period = period;});
-    help(parent, 'Initial volume and envelope settings apply on the next note. Pace is a hardware code: 1–7 steps at multiples of 1/64 second; 0 holds the initial level. This is not an ADSR envelope.');
+    help(parent, 'Edits write the envelope register immediately. Key On loads the initial volume. Zero initial volume with a falling envelope switches the DAC off. Pace is a hardware code: 1–7 steps at multiples of 1/64 second; 0 holds the initial level. This is not an ADSR envelope.');
   }
   const body = make('div', 'gb-editor'); root.append(body);
   const sourceBar = make('div', 'gb-source-bar'); (sourceControls ?? body).append(sourceBar);
@@ -210,7 +210,7 @@ export function createEditor({root, sourceControls, onChange = () => {}, onError
     number(sweepFields, 'Pace · 0 = disabled', 'sweepPeriod', 0, 7, value => value.pulse.sweep.period, (value, period) => {value.pulse.sweep.period = period;}),
     number(sweepFields, 'Shift · 0 = no change', 'sweepShift', 0, 7, value => value.pulse.sweep.shift, (value, shift) => {value.pulse.sweep.shift = shift;}),
   ];
-  help(pulse, 'Sweep is only available on CH1. Enabling it selects one Pulse voice and stops held notes; disabling it restores the two-voice round robin. Sweep settings apply on the next note.');
+  help(pulse, 'Sweep is only available on CH1. Enabling it selects one Pulse voice and stops held notes; disabling it restores the two-voice round robin. Pace, direction and shift update CH1 while you play.');
 
   const wave = card('Wave · hardware Wave RAM');
   const waveHeading = make('div', 'gb-wave-heading'), shapes = make('div', 'gb-wave-actions'); waveHeading.append(make('span', 'gb-help', 'Draw 32 four-bit samples'), shapes); wave.append(waveHeading);
