@@ -42,7 +42,7 @@
 <output data-envelope-readout></output>
 <p class="subtext">Drag a point sideways to change its rate. Drag the attack or decay point vertically to change TL or D1L. Curves show relative settings.</p>
 </template>
-<section id="fm"><div class="fm-file-bar"><small id="fmSongState" hidden></small><button id="saveCh">Save CH</button></div></section>
+<section id="fm"><div class="fm-file-bar"><small id="fmSongState" hidden></small><label><input type="checkbox" id="showAllFm"> Show all</label><button id="saveCh">Save CH</button></div><div id="fmOverview" hidden></div></section>
 <section id="pcm" hidden><h2>ADPCM <small>1 stream</small></h2>
 <div id="songPcm" hidden><output id="pcmSongState"></output><button id="saveSample" hidden>Save sample</button></div><canvas hidden id="pcmSongWave" width="768" height="72" aria-label="ADPCM waveform"></canvas>
 <div id="sampleControls"><label>Sample <input type="file" id="file" accept=".wav,audio/wav"></label><p id="material">Built-in kick</p>

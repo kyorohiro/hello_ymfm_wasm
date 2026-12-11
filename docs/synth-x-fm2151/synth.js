@@ -7,7 +7,8 @@ import {arrangeVoiceSections} from '../synth-cps1/voice-tabs.js';
 import {createYm2151Audio} from '../js/playground_ym2151_audio.js';
 import {createYm2151RegisterClient} from '../js/playground_ym2151.js';
 import {Ym2151VoiceInspector} from '../js/playground_ym2151_inspector.js';
-import {createPlaygroundYm2151VoicePanel} from '../playground/playground_ym2151_voice_panel.js';
+import {createChannelOverview} from '../synth/synth_channel_overview.js';
+import {ym2151Routing,createPlaygroundYm2151VoicePanel} from '../playground/playground_ym2151_voice_panel.js';
 import {createParamControl} from '../synth/synth_controls.js';
 import {noteToHz,opmPitchFromHz} from '../js/soundchip_pitch.js';
 import {createFretboardLayout,createFretboardState,buildKeyboard,renderFretboardControls,
@@ -135,8 +136,23 @@ new ResizeObserver(([entry]) => {
   canvas.width = Math.max(1,Math.round(entry.contentRect.width));
   canvas.height = Math.max(1,Math.round(entry.contentRect.height));
 }).observe(canvas);
+const overview=$('fmOverview'), showAllFm=$('showAllFm');
+const renderOverview=createChannelOverview(overview,Array.from({length:8},(_,i)=>ym2151Routing(i)),ch=>panel.selectChannel(ch));
+showAllFm.checked=localStorage.getItem('x-fm2151.showAllFm')==='true';
+overview.hidden=!showAllFm.checked;
+showAllFm.onchange=()=>{
+  overview.hidden=!showAllFm.checked;
+  dirty=true;
+  localStorage.setItem('x-fm2151.showAllFm',String(showAllFm.checked));
+};
 function draw() {
-  if (dirty && !$('fm').hidden) { panel.update((songFm ?? inspector).read()); syncKeyChannels(); dirty=false; }
+  if (dirty && !$('fm').hidden) {
+    const state=(songFm ?? inspector).read();
+    panel.update(state);
+    if (!overview.hidden) renderOverview('ym2151',state);
+    syncKeyChannels();
+    dirty=false;
+  }
   scope.draw(canvas,ctx,mode);
   requestAnimationFrame(draw);
 }
@@ -223,6 +239,11 @@ function keyboardChannel() {
 }
 function syncKeyChannels() {
   const target=autoChannel?-1:panel.getSelectedChannel();
+  if (!$('fmOverview').hidden) {
+    for (const button of $('fmOverview').querySelectorAll('[data-overview-channel]')) {
+      button.setAttribute('aria-pressed',String(Number(button.dataset.overviewChannel)===target));
+    }
+  }
   const showNoise=target===-1 || target===7;
   const noiseTab=$('fm').querySelector('[data-voice-page="Noise"]');
   noiseTab.hidden=!showNoise;
