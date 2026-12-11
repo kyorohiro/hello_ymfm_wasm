@@ -275,3 +275,6 @@ main:has(.is-code-expanded) { height:100dvh; }
 #dmgSongPlayer:not([data-format="gsf"]) :is(#reference-play,#reference-stop,#reference-seek,#reference-position,#reference-status),
 #dmgSongPlayer[data-format="gsf"] :is(#dmgSongPlayButton,#dmgSongStopButton,.dmg-song-seek,#dmgSongPosition,#dmgSongStatus,.dmg-inline-help) { display:none; }
 #dmgChannelSelect [data-song-active], .dmg-chip-tabs [data-song-active], .dmg-song-channel-buttons [data-song-active] { box-shadow:inset 0 -4px #c87727; }
+
+.gsf-fifo { font-size:.8rem; font-variant-numeric:tabular-nums; }
+.gsf-fifo canvas { display:block; width:100%; height:54px; margin:4px 0; background:#18242a; }

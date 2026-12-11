@@ -87,7 +87,7 @@ export function setupReferenceTransport({getAudio,onSnapshot,wantsFifos,workerUr
           if (phase!=='Playing') show('Playing');
         }
         if (ended && !sources.size) {stop();offset=duration;show('Ended');return;}
-        if (!ended) timer=setTimeout(()=>thread.postMessage({id:2,method:'render',muteMask:0,mix:host.referenceMix(),captureRegisters:!!onSnapshot,captureWaves:wantsFifos?.() ?? false}),
+        if (!ended) timer=setTimeout(()=>thread.postMessage({id:2,method:'render',muteMask:host.referenceMuteMask?.()??0,mix:host.referenceMix(),captureRegisters:!!onSnapshot,captureWaves:wantsFifos?.() ?? false}),
           Math.max(0,(next-host.context.currentTime-.32)*1000));
       };
       thread.postMessage(gb?{method:'open',file,sampleRate:host.context.sampleRate}:{id:1,method:'open',path:tracks.value,files:files.filter(f=>/\.(?:gsf|minigsf|gsflib)$/i.test(f.name)).map(file=>({file,path:file.name}))});

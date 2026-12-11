@@ -125,6 +125,10 @@
           <div id="directSoundPanel" role="tabpanel" aria-labelledby="directSoundTab" hidden>
 
             <fieldset><legend>FIFO A</legend>
+              <div class="gsf-fifo" hidden>
+                <span></span>
+                <canvas width="400" height="54" aria-label="GSF FIFO A sample waveform"></canvas>
+              </div>
               <label>WAV <input type="file" accept=".wav,audio/wav"></label>
               <label>Output <select><option value="left">Left</option><option value="right" selected>Right</option><option value="both">Both</option></select></label>
               <button type="button" data-play disabled>Play</button>
@@ -132,6 +136,10 @@
               <output aria-live="polite"></output>
             </fieldset>
             <fieldset><legend>FIFO B</legend>
+              <div class="gsf-fifo" hidden>
+                <span></span>
+                <canvas width="400" height="54" aria-label="GSF FIFO B sample waveform"></canvas>
+              </div>
               <label>WAV <input type="file" accept=".wav,audio/wav"></label>
               <label>Output <select><option value="left" selected>Left</option><option value="right">Right</option><option value="both">Both</option></select></label>
               <button type="button" data-play disabled>Play</button>
@@ -148,7 +156,7 @@
               <input id="directSoundVolume" type="range" min="0" max="3.8" step="0.01" value="1">
               <output id="directSoundVolumeValue" for="directSoundVolume">100%</output>
             </label>
-            <div class="dmg-song-channels" role="group" aria-label="VGM song channels, software playback mute">
+            <div class="dmg-song-channels" role="group" aria-label="Song channels, software playback mute">
               <span>Song channels · software mute</span>
               <div class="dmg-song-channel-buttons">
                 <button id="dmgSongChannel1Toggle" type="button" data-dmg-song-channel="0" aria-pressed="true">CH1 · Pulse · On</button>

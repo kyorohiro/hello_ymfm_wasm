@@ -740,11 +740,23 @@ function showSongActivity(mask){
 gsfPlayer=setupReferenceTransport({
   workerUrl:()=>new URL('../vgm_analyzer/gsf/worker.js',import.meta.url),
   onImport:()=>showReferenceFormat('gsf'),
+  wantsFifos:()=>!document.hidden && $('directSoundPanel').getClientRects().length>0,
+  onSnapshot:snapshot=>{
+    if(referenceFormat!=='gsf') return;
+    const peaks=snapshot?.levels;
+    const active=ch=>peaks && (peaks[2*ch]>0 || peaks[2*ch+1]>0);
+    let mask=0;
+    for(let ch=0;ch<4;ch++) if(active(ch)) mask|=1<<ch;
+    showSongActivity(mask & ~(lastSongState?.channelMuteMask??0));
+    $('directSoundTab').toggleAttribute('data-song-active',!!(active(4)||active(5)));
+    directSound.showReference(snapshot);
+  },
   async getAudio(current){
     songControls?.stop();
     const engine=await ensureAudio();
     if(current())await codeHost.stop();
     return {context:engine.context,masterGain:engine.outputNode,
+      referenceMuteMask:()=>lastSongState?.channelMuteMask??0,
       referenceMix:()=>({direct:$('directSoundVolume').valueAsNumber,apu:$('dmgApuVolume').valueAsNumber})};
   }
 });
@@ -825,7 +837,8 @@ songControls=setupGameboySongControls({project:codeHost.project,getAudio:ensureA
   onLiveView:syncSongActivity,onState:state=>{lastSongState=state;
     if(referenceFormat==='vgm' && referenceSong.value!==vgmTracks.value) referenceSong.value=vgmTracks.value;
     referenceSong.disabled=Boolean(state.capturing);
-    showSongActivity(state.activityMask);syncCodeActivity();},onStatus:status});
+    if(referenceFormat==='vgm') showSongActivity(state.activityMask);
+    syncCodeActivity();},onStatus:status});
 void codeHost.ready.then(()=>{if(!disposed)syncCodeActivity();}).catch(report);
 updatePresetUi();setVolume();setPitchUi(0);syncCodeActivity();
 
