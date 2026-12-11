@@ -1,0 +1,8 @@
+@import url('../synth-cps1/synth.css');
+
+:root { --shell:#e5e9e2; --panel:#f5f7f1; --line:#acb8ad; --blue:#31483d }
+header::after { display:none }
+#keyboardPanel.pcm-keys #keys .key,
+#keyboardPanel.pcm-keys #keys .key-row,
+#keyboardPanel.pcm-keys #keys .key span { display:revert }
+#pcm label, #mixer label { display:inline-flex; align-items:center; gap:.45rem; margin:.4rem }

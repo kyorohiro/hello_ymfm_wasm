@@ -1,0 +1,440 @@
+import {setupSongPlayer} from './song-player.js';
+import {setupSynthMenu} from '../synth/synth_menu.js';
+import {arrangeVoiceSections} from '../synth-cps1/voice-tabs.js';
+import {createYm2151Audio} from '../js/playground_ym2151_audio.js';
+import {createYm2151RegisterClient} from '../js/playground_ym2151.js';
+import {Ym2151VoiceInspector} from '../js/playground_ym2151_inspector.js';
+import {createPlaygroundYm2151VoicePanel} from '../playground/playground_ym2151_voice_panel.js';
+import {createParamControl} from '../synth/synth_controls.js';
+import {noteToHz,opmPitchFromHz} from '../js/soundchip_pitch.js';
+import {createFretboardLayout,createFretboardState,buildKeyboard,renderFretboardControls,
+  setInstrument,setFretPosition,setStringWindowIndex,shiftFretPosition,shiftStringWindowIndex} from '../synth/synth_keyboard.js';
+import {createSynthOutputVisualizer} from '../synth/synth_output_visualizer.js';
+import {createOki6258Audio} from '../js/playground_okim6258_audio.js';
+import {createOki6258Client} from '../js/playground_okim6258.js';
+import {encodeOki6258} from '../js/okim6258synth.js';
+import {CHIP_CLOCKS} from '../js/playground_chip_clock.js';
+import {setupSynthMonacoEditor} from '../synth/synth_monaco_editor.js';
+
+const $ = id => document.getElementById(id);
+const clock = CHIP_CLOCKS.x68000;
+const status = message => { $('status').textContent = message; };
+const fail = error => status(error.message ?? String(error));
+const scope = createSynthOutputVisualizer({trace:'#a5df69',waveformMinRange:.04});
+let audio, starting, dirty = true, mode = 'waveform', worker, runId = 0;
+const keyMasks = Array(8).fill(15);
+const inspector = new Ym2151VoiceInspector({clock,dispatch({method,args}) {
+  if (method === 'writeRegister') opm.writeRegister(...args);
+  if (method === 'forceKeyOff') opm.keyOff(args[0]);
+  if (method === 'auditionKeyOn') opm.keyOn(args[0]);
+}});
+const opm = createYm2151RegisterClient((method,args) => {
+  if (method !== 'writeRegister') throw Error('Unsupported OPM command');
+  inspector.observeWrite(...args);
+  audio?.fm.port.postMessage({method,args});
+  dirty = true;
+},{clock});
+const keyOn = opm.keyOn;
+opm.keyOn = (ch,mask=keyMasks[ch]) => keyOn(ch,mask);
+let autoChannel=true, nextChannel=0;
+let voicePage='Voice';
+const autoHeld=new Map();
+function editVoice(method,args) {
+  const result = inspector.invoke(method,args);
+  if (autoChannel && ['setVoice','setOperator'].includes(method)) {
+    for (const ch of new Set(autoHeld.values())) if (ch !== args[0]) inspector.invoke(method,[ch,...args.slice(1)]);
+  }
+  return result;
+}
+const panel = createPlaygroundYm2151VoicePanel({root:$('fm'),arrangeSections:sections=>arrangeVoiceSections(sections,{
+  read:()=>keyMasks[panel.getSelectedChannel()],
+  toggle(bit) {
+    const ch=panel.getSelectedChannel();
+    keyMasks[ch]^=bit;
+  },
+},(ch,op,patch)=>editVoice('setOperator',[ch,op,patch]),page=>{
+  voicePage=page;
+  syncKeyChannels();
+}),onChannelChange:()=>{autoChannel=false;syncKeyChannels();},createOperatorControl:createParamControl,invoke(method,args) {
+  if (method === 'auditionOn') startAudio().catch(fail);
+  return editVoice(method,args);
+},onError:fail});
+panel.setConnected(true);
+for (let ch=0;ch<8;ch++) {
+  opm.setPan(ch,true,true);
+  opm.setAlgo(ch,4,2);
+  for (let op=0;op<4;op++) opm.setOperator(ch,op,{
+    mul:[2,1,3,1][op],tl:[38,26,46,31][op],ar:31,d1r:8,d1l:5,d2r:2,rr:9,
+  });
+}
+
+async function startAudio() {
+  if (audio) { await audio.context.resume(); return audio; }
+  if (starting) return starting;
+  const context = new AudioContext();
+  starting = (async () => {
+    try {
+      await context.resume();
+      const master = context.createGain();
+      master.connect(context.destination);
+      const gains = ['fm-level','pcm-level'].map(() => {
+        const gain = context.createGain(); gain.connect(master); return gain;
+      });
+      const fm = await createYm2151Audio(context,gains[0]);
+      const adpcm = createOki6258Client((await createOki6258Audio(context,gains[1])).port);
+      const rate = 15625;
+      const kick = Float32Array.from({length:3125}, (_, i) => {
+        const t = i / rate;
+        return .6 * Math.sin(2 * Math.PI * (65*t + 3*(1-Math.exp(-45*t)))) * Math.exp(-22*t);
+      });
+      await adpcm.loadSample({channels:[kick],sampleRate:rate});
+
+      fm.port.postMessage({method:'clock',args:[clock]});
+      const state = inspector.read();
+      const writes = [];
+      state.registers.forEach((v,r) => { if (r >= 15 && r !== 0x19) writes.push([r,v]); });
+      writes.push([0x19,state.lfo.amDepth],[0x19,128|state.lfo.pmDepth]);
+      for (const {channel,keyMask} of state.channels) if (keyMask) writes.push([8,channel|(keyMask<<3)]);
+      fm.port.postMessage(writes.map(args => ({method:'writeRegister',args})));
+      master.gain.value = Number($('master').value)/100;
+      gains.forEach((g,i) => { g.gain.value = Number($(i?'pcm-level':'fm-level').value)/100; });
+      scope.connect(context,[master]);
+      audio = {context, master, gains, fm, adpcm};
+      await applyPlaybackRate(adpcm);
+      $('power').disabled = true; $('power').textContent = 'Audio on'; status('Audio ready');
+      return audio;
+    } catch (error) { audio = null; await context.close(); throw error; }
+    finally { starting = null; }
+  })();
+  return starting;
+}
+$('power').onclick = () => startAudio().catch(fail);
+$('master').oninput = () => {
+  $('volume').value = $('master').value+'%';
+  if (audio) audio.master.gain.setTargetAtTime(Number($('master').value)/100,audio.context.currentTime,.01);
+};
+const visualModes=document.querySelectorAll('[data-visual-mode]');
+for (const button of visualModes) button.onclick=()=>{
+  mode=button.dataset.visualMode;
+  for (const item of visualModes) item.setAttribute('aria-pressed',String(item===button));
+  $('scope').setAttribute('aria-label','Output '+mode);
+};
+const canvas = $('scope'), ctx = canvas.getContext('2d');
+new ResizeObserver(([entry]) => {
+  canvas.width = Math.max(1,Math.round(entry.contentRect.width));
+  canvas.height = Math.max(1,Math.round(entry.contentRect.height));
+}).observe(canvas);
+function draw() {
+  if (dirty && !$('fm').hidden) { panel.update(inspector.read()); syncKeyChannels(); dirty=false; }
+  scope.draw(canvas,ctx,mode);
+  requestAnimationFrame(draw);
+}
+draw();
+function setFilesOpen(open) {
+  $('files').hidden=!open;
+  $('filesToggle').setAttribute('aria-expanded',String(open));
+}
+$('filesToggle').onclick=()=>setFilesOpen($('files').hidden);
+const main = document.querySelector('main');
+const tabs = [...document.querySelectorAll('[data-tab]')];
+const synthView = {source:'fm',performance:'keyboardPanel'};
+let codeView = 'code', lastCodeChip='fm';
+let editor;
+let pcmKeyboard=false;
+function renderWorkspace() {
+  const synth = main.dataset.mode === 'synth';
+  $('performanceTabs').hidden = !synth;
+  $('sourceTabs').setAttribute('aria-label',synth ? 'Sound chips' : 'Code workspace');
+  $('synthMode').setAttribute('aria-pressed',String(synth));
+  $('codeMode').setAttribute('aria-pressed',String(!synth));
+  for (const tab of tabs) {
+    const id = tab.dataset.tab;
+    const visible = synth ? id === synthView.source || id === synthView.performance : id === codeView;
+    $(id).hidden = !visible;
+    tab.setAttribute('role','tab');
+    tab.setAttribute('aria-selected',String(visible));
+    tab.tabIndex=visible?0:-1;
+    $(id).setAttribute('role','tabpanel');
+    tab.setAttribute('aria-controls',id);
+  }
+  pcmKeyboard=!$('pcm').hidden || (!synth && lastCodeChip==='pcm');
+  $('keyboardPanel').classList.toggle('pcm-keys',pcmKeyboard);
+  $('pcmKeysHint').hidden=!pcmKeyboard;
+  $('keyChannels').hidden=$('fretboardControls').hidden=pcmKeyboard;
+  panel.setVisible(!$('fm').hidden);
+  if (editor && !$('code').hidden) editor.load().then(()=>editor.layout());
+  syncKeyChannels();
+}
+function changeMode(mode) {
+  if (mode === 'synth') synthView.performance = 'keyboardPanel';
+  if (main.dataset.mode === mode) {renderWorkspace();return;}
+  main.dataset.mode = mode;
+  const codeTab = tabs.find(tab=>tab.dataset.tab==='code');
+  const keyboardTab = tabs.find(tab=>tab.dataset.tab==='keyboardPanel');
+  if (mode === 'code') {
+    setFilesOpen(true);
+    $('sourceTabs').prepend(codeTab);
+    $('sourceTabs').append(keyboardTab);
+    if(['fm','pcm'].includes(synthView.source))lastCodeChip=synthView.source;
+    codeView = 'code';
+  } else {
+    $('performanceTabs').append(keyboardTab,codeTab);
+  }
+  renderWorkspace();
+}
+$('synthMode').onclick = () => changeMode('synth');
+$('codeMode').onclick = () => changeMode('code');
+for (const tab of tabs) tab.onclick = () => {
+  const id = tab.dataset.tab;
+  if(id==='pcm' || id==='fm')lastCodeChip=id;
+  if (main.dataset.mode === 'code') {
+    codeView=id;
+  }
+  else if (tab.parentElement === $('performanceTabs')) synthView.performance = id;
+  else synthView.source = id;
+  renderWorkspace();
+};
+for (const bar of [$('sourceTabs'),$('performanceTabs')]) {
+  bar.setAttribute('role','tablist');
+  bar.onkeydown=e=>{
+    const items=[...bar.children], index=items.indexOf(e.target);
+    if (index<0 || !['ArrowLeft','ArrowRight','Home','End'].includes(e.key)) return;
+    e.preventDefault();
+    const target=e.key==='Home'?0:e.key==='End'?items.length-1:(index+(e.key==='ArrowRight'?1:-1)+items.length)%items.length;
+    items[target].focus();items[target].click();
+  };
+}
+renderWorkspace();
+
+function keyboardChannel() {
+  if (autoChannel && voicePage==='Noise' && !$('fm').hidden) return 7;
+  return autoChannel?-1:panel.getSelectedChannel();
+}
+function syncKeyChannels() {
+  const target=autoChannel?-1:panel.getSelectedChannel();
+  const showNoise=target===-1 || target===7;
+  const noiseTab=$('fm').querySelector('[data-voice-page="Noise"]');
+  noiseTab.hidden=!showNoise;
+  if (!showNoise && voicePage==='Noise') {
+    $('fm').querySelector('[data-voice-page="Voice"]').click();
+    return;
+  }
+  for (const button of document.querySelectorAll('[data-key-channel],[data-chip-channel]')) {
+    const ch=Number(button.dataset.keyChannel ?? button.dataset.chipChannel);
+    button.setAttribute('aria-pressed',String(ch===target));
+  }
+}
+function channelButton(ch) {
+  const button=document.createElement('button');
+  button.dataset.keyChannel=String(ch);button.textContent=ch<0?'AUTO':'CH'+(ch+1);
+  button.onclick=()=>{
+    if (ch<0) {autoChannel=true;nextChannel=panel.getSelectedChannel();syncKeyChannels();}
+    else panel.selectChannel(ch);
+  };
+  return button;
+}
+$('fm').querySelector('.chip-channel-list').prepend(channelButton(-1));
+for (let ch=-1;ch<8;ch++) $('keyChannels').append(channelButton(ch));
+syncKeyChannels();
+const fretboard = createFretboardState();
+let layout = createFretboardLayout({state:fretboard});
+let keyboardOctave=0;
+function refreshFretboard(){
+  layout=createFretboardLayout({state:fretboard,octave:keyboardOctave});
+  // Update the mounted keys so a held pointer can still release its original note.
+  const keys=$('keys');
+  for(const row of keys.querySelectorAll('.key-row'))row.dataset.string=layout.rowDefs[Number(row.dataset.row)].stringNumber;
+  for(const entry of layout.entries){
+    const button=keys.querySelector('[data-key="'+entry.key+'"]');
+    button.dataset.string=entry.stringNumber;
+    button.dataset.fret=entry.fret;
+    button.querySelector('span').textContent=entry.noteName;
+  }
+  renderFretboardControls({
+    instrumentRoot:$('instrumentControls'),positionRoot:$('positionControls'),stringWindowRoot:$('stringWindowControls'),
+    fretDisplayRoot:$('fretDisplay'),stringDisplayRoot:$('stringDisplay'),state:fretboard,
+    onInstrumentChange:value=>{setInstrument(fretboard,value);refreshFretboard();},
+    onPositionPresetSelect:value=>{setFretPosition(fretboard,value);refreshFretboard();},
+    onStringWindowChange:value=>{setStringWindowIndex(fretboard,value);refreshFretboard();},
+  });
+  for(const button of $('fretboardControls').querySelectorAll('.toolbar-button')){
+    button.setAttribute('aria-pressed',String(button.classList.contains('is-selected')));
+  }
+}
+const octaveControl = createParamControl({label:'Octave',min:-2,max:2,step:1,value:0,showLabel:false,
+  formatValue:value => value > 0 ? '+'+value : String(value),
+  onChange:value=>{keyboardOctave=value;refreshFretboard();},
+});
+$('keyOctave').append(octaveControl.element);
+const held = new Map();
+function press(id,entry) {
+  if (held.has(id)) return;
+  if (pcmKeyboard) { trigger(); return; }
+  let ch=keyboardChannel();
+  if (ch<0) {
+    ch=panel.getSelectedChannel();
+    const channels=inspector.read().channels;
+    const free=Array.from({length:8},(_,i)=>(nextChannel+i)%8).find(i=>!channels[i].active);
+    const oldest=autoHeld.entries().next().value;
+    if (free===undefined && !oldest) return;
+    const target=free ?? oldest[1];
+    for (const [owner,used] of autoHeld) if (used===target) autoHeld.delete(owner);
+    if (target!==ch) {
+      const {algorithm,feedback,pan,ams,pms,operators}=channels[ch];
+      inspector.invoke('setVoice',[target,{algorithm,feedback,pan,ams,pms,operators}]);
+      keyMasks[target]=keyMasks[ch];
+    }
+    ch=target;nextChannel=(ch+1)%8;autoHeld.set(id,ch);
+  }
+  held.set(id,ch); inspector.invoke('auditionOn',[ch,entry.midi,id]); startAudio().catch(fail);
+}
+function release(id) {
+  if(held.has(id)){
+    inspector.invoke('auditionOff',[held.get(id),id]);
+  }
+  held.delete(id);autoHeld.delete(id);
+}
+buildKeyboard({root:$('keys'),rowDefs:layout.rowDefs,layoutEntries:layout.entries,showPitch:false,
+  onPointerDown:(e,key) => press('pointer'+e.pointerId,layout.entries.find(entry => entry.key === key.key)),
+  onPointerUp:e => release('pointer'+e.pointerId),onPointerCancel:e => release('pointer'+e.pointerId)});
+refreshFretboard();
+window.addEventListener('keydown',e => {
+  if (e.defaultPrevented || e.isComposing || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.target.closest('dialog,.monaco-editor,textarea,input:not([type=range]),select,[contenteditable=true]')) return;
+  if(!pcmKeyboard && !e.target.closest('input,[role="tablist"],dialog') && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){
+    e.preventDefault();
+    if(e.key==='ArrowLeft'||e.key==='ArrowRight')shiftFretPosition(fretboard,e.key==='ArrowRight'?1:-1);
+    else shiftStringWindowIndex(fretboard,e.key==='ArrowUp'?1:-1);
+    refreshFretboard();return;
+  }
+  const entry = layout.entries.find(v => v.key === e.key.toLowerCase());
+  if (entry) {e.preventDefault();press(e.code,entry);}
+});
+window.addEventListener('keyup',e => release(e.code));
+window.addEventListener('blur',() => {for (const id of held.keys()) release(id);});
+
+// Standard X68000 rates. 7.8125 kHz can also be obtained with 4 MHz / 512.
+const playbackRates = [[4000000,1024],[4000000,768],[8000000,1024],[8000000,768],[8000000,512]];
+const rateSelect = $('playbackRate');
+for (const [index,[hz,divider]] of playbackRates.entries()) {
+  const khz = (hz / divider / 1000).toFixed(3);
+  rateSelect.add(new Option(khz+' kHz · '+hz/1000000+' MHz ÷ '+divider,String(index)));
+}
+rateSelect.selectedIndex = playbackRates.length - 1;
+function applyPlaybackRate(adpcm) {
+  const [hz,divider] = playbackRates[rateSelect.selectedIndex];
+  // Post both controls in order, even when the previous clock acknowledgement is pending.
+  const applied = adpcm.setClock(hz);
+  adpcm.setDivider(divider);
+  return applied;
+}
+rateSelect.onchange = () => { if (audio) applyPlaybackRate(audio.adpcm).catch(fail); };
+let triggerVersion = 0;
+async function trigger() {
+  const version = ++triggerVersion;
+  try { const {adpcm} = await startAudio(); if (version === triggerVersion) adpcm.play(); } catch (error) { fail(error); }
+};
+$('hitPad').onclick = $('trigger').onclick = trigger;
+$('stopSample').onclick = () => { triggerVersion++; audio?.adpcm.stop(); };
+$('file').onchange = async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  $('file').disabled = $('hitPad').disabled = $('trigger').disabled = true;
+  try {
+    const {context,adpcm} = await startAudio();
+    const sample = await context.decodeAudioData(await file.arrayBuffer());
+    adpcm.stop();
+    // Encode at a fixed reference rate so the selector transposes imported and built-in sounds alike.
+    const channels = Array.from({length:sample.numberOfChannels}, (_,i) => sample.getChannelData(i));
+    const encoded = encodeOki6258({channels,sampleRate:sample.sampleRate},15625);
+    await adpcm.loadMemory(encoded.bytes);
+    $('material').textContent = file.name;
+  } catch (error) { fail(error); }
+  finally { $('file').disabled = $('hitPad').disabled = $('trigger').disabled = false; }
+};
+for (const [index,id] of ['fm-level','pcm-level'].entries()) $(id).oninput = e => {
+  e.target.nextElementSibling.value = e.target.value + '%';
+  if (audio) audio.gains[index].gain.setTargetAtTime(Number(e.target.value)/100,audio.context.currentTime,.01);
+};
+
+const storageKey = 'x-fm2151.index.js';
+const starterCode = `setBpm(120);
+liveLoop('x68', async () => {
+  for (const note of ['C3','E3','G3','D3']) {
+    opm.noteOn(0,note);
+    adpcm.play();
+    await beat(0.4);
+    opm.keyOff(0);
+    await beat(0.1);
+  }
+});`;
+$('editor').value = localStorage.getItem(storageKey) ?? starterCode;
+function saveCode() { localStorage.setItem(storageKey,$('editor').value); }
+editor = setupSynthMonacoEditor({
+  textarea:$('editor'), editorHost:$('codeEditorHost'), editorNote:$('editorNote'), chip:'x68000',
+  getPath:()=>'/index.js', listFiles:()=>[{path:'/index.js',type:'text',data:$('editor').value}],
+  openFile:()=>changeMode('code'), onEdit:saveCode, visible:()=>!$('code').hidden,
+  run:apply=>$(apply?'applyCode':'run').click(),
+});
+$('filesToggle').disabled = false;
+$('openScript').onclick = () => changeMode('code');
+function stopCode() {
+  runId++;
+  worker?.terminate();
+  worker = null;
+  $('applyCode').disabled = true;
+  for (let ch=0;ch<8;ch++) opm.keyOff(ch);
+  audio?.adpcm.stop();
+}
+$('stop').onclick = () => {stopCode(); status('Stopped');};
+$('run').onclick = async () => {
+  stopCode();
+  const current = runId;
+  try {
+    await startAudio();
+    if (current !== runId) return;
+    worker = new Worker(new URL('./code-worker.js',import.meta.url),{type:'module'});
+    worker.onmessage = ({data}) => {
+      if (current !== runId) return;
+      try {
+        if (data.error) throw Error(data.error);
+        if (data.status) {status(data.status); $('applyCode').disabled=false; return;}
+        if (data.done) {worker.terminate(); worker=null; $('applyCode').disabled=true; status('Finished'); return;}
+        (data.chip==='ym2151'?opm:audio.adpcm)[data.method](...data.args);
+      } catch (error) {stopCode(); fail(error);}
+    };
+    worker.onerror = e => {stopCode(); fail(e);};
+    worker.postMessage({source:$('editor').value});
+  } catch (error) {fail(error);}
+};
+$('applyCode').onclick = () => worker?.postMessage({source:$('editor').value,apply:true});
+
+
+setupSynthMenu({document,window});
+function replaceScript(source) {
+  if ($('editor').value !== source && !window.confirm('Replace the current index.js?')) return;
+  stopCode();
+  editor.setSource(source);
+  saveCode();
+  changeMode('code');
+}
+$('newScript').onclick = () => replaceScript(starterCode);
+$('chooseSample').onclick = () => $('file').click();
+$('chooseScript').onclick = () => $('scriptFile').click();
+$('scriptFile').onchange = async event => {
+  const input = event.target;
+  const file = input.files[0];
+  input.value = '';
+  if (!file) return;
+  try { replaceScript(await file.text()); } catch (error) { fail(error); }
+};
+$('exportScript').onclick = () => {
+  const url = URL.createObjectURL(new Blob([$('editor').value],{type:'text/javascript'}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'index.js';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url),1000);
+};
+
+setupSongPlayer(startAudio,fail);
