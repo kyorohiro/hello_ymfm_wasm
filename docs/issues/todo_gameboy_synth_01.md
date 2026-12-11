@@ -29,6 +29,8 @@ Chromium と WebKit で、ドラッグ終了と Manual の Apply が各1回だ�
 
 実 APU コアを 44.1 / 48 kHz で動かし、C3・C4・G4 を保持しながら正弦波の末尾1点を50 ms間隔で各20回変更した。更新後128フレームの左出力に値が厳密にゼロのサンプルはなかった。更新直前を含む隣接サンプルの最大段差は両レートで0.100。同じ状態から波形を更新せずに進めた対照は0.0166だった。開発版では Live を50 msに据え置き、既定はドラッグ終了時の1回反映とする。実聴でのクリックの目立ち方と低性能端末での処理負荷は未測定。[PCM比較](../synth-dmg/instrument.test.mjs)・[Code所有時の検証](../synth-dmg/channel_instrument.test.mjs)
 
+CH3 の C4 を保持して同じ波形を描き替えた比較音源（2秒、48 kHz、ステレオ）。[ドラッグ終了時](dmg-ch3-wave-comparison/drag-release.wav)は1.25秒で1回反映し、[Live 50 ms](dmg-ch3-wave-comparison/live-50ms.wav)は0.80秒から1.25秒までに10回反映する。
+
 ## itch.io 初回リリース（2026-11-04）
 
 - [x] ユーザーが **v0.0.1** をitch.ioへ公開したと報告。
