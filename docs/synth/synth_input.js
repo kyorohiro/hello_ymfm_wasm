@@ -20,6 +20,7 @@ export function createSynthInputController({
   getSynth,
   getPitchBend = () => 0,
   isInputEnabled = () => true,
+  tremoloEnabled = () => false,
   ensureAudioReady,
   chooseVoice,
   updateKeyboardVisuals,
@@ -29,6 +30,62 @@ export function createSynthInputController({
   onShiftStringWindow,
   onToggleRecord,
 }) {
+  let tremoloMode = 'normal', onMs = 125, offMs = 10;
+  const repeats = new Map();
+
+  function cancelRepeat(key) {
+    clearTimeout(repeats.get(key)?.timer);
+    repeats.delete(key);
+  }
+
+  function armRepeat(key, voice, closed = false) {
+    cancelRepeat(key);
+    if (!tremoloEnabled() || !isInputEnabled()) return;
+    const ownsChannel = () => heldKeys.has(key) && activeKeys.get(key) === voice.channel && voice.key === key;
+    function attack(target) {
+      const pitch = bendPitch(voice.basePitch, getPitchBend());
+      target.noteOn(voice.channel, pitch.block, pitch.fnum);
+    }
+    if (!ownsChannel()) return;
+    if (closed && (tremoloMode !== 'on-off' || offMs === 0)) {
+      closed = false;
+      const target = getSynth();
+      if (target) attack(target);
+    }
+    if (tremoloMode === 'normal') return;
+    const repeat = {closed, timer:null};
+    repeats.set(key, repeat);
+    function tick() {
+      if (repeats.get(key) !== repeat) return;
+      if (!ownsChannel() || !isInputEnabled() || !tremoloEnabled()) return cancelRepeat(key);
+      const target = getSynth();
+      if (!target) return cancelRepeat(key);
+      try {
+        // YM2612 operators need a fresh gate edge to restart their envelopes.
+        if (!repeat.closed) target.noteOff(voice.channel);
+        repeat.closed = tremoloMode === 'on-off' && offMs > 0 && !repeat.closed;
+        if (!repeat.closed) attack(target);
+        repeat.timer = setTimeout(tick, repeat.closed ? offMs : onMs);
+      } catch (error) {
+        cancelRepeat(key);
+        setStatus(`Keyboard tremolo: ${error.message}`);
+      }
+    }
+    repeat.timer = setTimeout(tick, repeat.closed ? offMs : onMs);
+  }
+
+  function setTremolo(mode, nextOnMs, nextOffMs = offMs) {
+    const modeChanged = mode !== tremoloMode;
+    const onChanged = nextOnMs !== onMs, offChanged = nextOffMs !== offMs;
+    tremoloMode = mode;
+    onMs = nextOnMs;
+    offMs = nextOffMs;
+    for (const [key, channel] of activeKeys) {
+      const closed = repeats.get(key)?.closed ?? false;
+      if (modeChanged || (closed ? offChanged : onChanged)) armRepeat(key, voices[channel], closed);
+    }
+  }
+
   async function pressKey(key) {
     if (!isInputEnabled()) return;
     heldKeys.add(key);
@@ -100,6 +157,7 @@ export function createSynthInputController({
       );
 
       if (voice.key) {
+        cancelRepeat(voice.key);
         activeKeys.delete(
           voice.key
         );
@@ -124,6 +182,7 @@ export function createSynthInputController({
       voice.channel
     );
 
+    armRepeat(key, voice);
     updateKeyboardVisuals();
 
     setStatus(
@@ -132,6 +191,7 @@ export function createSynthInputController({
   }
 
   function releaseKey(key) {
+    cancelRepeat(key);
     heldKeys.delete(key);
 
     const synth = getSynth();
@@ -390,6 +450,8 @@ export function createSynthInputController({
   }
 
   return {
+    setTremolo,
+    clearRepeats() { for (const key of repeats.keys()) cancelRepeat(key); },
     pressKey,
     releaseKey,
     releasePointerKey,

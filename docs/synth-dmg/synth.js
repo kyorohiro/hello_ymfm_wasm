@@ -20,7 +20,7 @@ import {createFretboardState, createFretboardLayout, renderFretboardControls, bu
   setInstrument, setFretPosition, setStringWindowIndex, midiToNoteName} from '../synth/synth_keyboard.js';
 
 const $ = id => document.getElementById(id);
-const tremolo={root:$('keyboardTremolo'),mode:'normal',interval:125,change:updateTremolo};
+const tremolo={root:$('keyboardTremolo'),mode:'normal',onMs:125,offMs:10,change:updateTremolo};
 const channelButtons=$('dmgChannelSelect').querySelectorAll('button');
 const status = (text, error = false) => {
   $('audioStatus').textContent = text;
@@ -338,31 +338,41 @@ function keyboardTarget(){
 }
 function armTremolo(note){
   clearTimeout(note.timer);
-  const {mode,interval}=tremolo;
-  if(note.gateClosed){note.gateClosed=false;sendGate(true);}
+  const {mode}=tremolo;
+  if(note.gateClosed && (mode!=='on-off' || tremolo.offMs===0)){
+    note.gateClosed=false;
+    sendGate(true);
+  }
   if(mode==='normal')return;
-  const halfGate=mode==='on-off';
-  const delay=halfGate?interval/2:interval;
   function sendGate(on){
     if(note.isHeld())Promise.resolve().then(()=>note.isHeld() && note.gate(on)).catch(report);
   }
   function tick(){
     if(!note.isHeld())return;
-    const on=!halfGate || note.gateClosed===true;
-    note.gateClosed=!on;
-    sendGate(on);
-    note.timer=setTimeout(tick,delay);
+    if(mode==='on-off' && !note.gateClosed){
+      sendGate(false);
+      note.gateClosed=tremolo.offMs>0;
+    }else{
+      note.gateClosed=false;
+    }
+    if(!note.gateClosed)sendGate(true);
+    schedule();
   }
-  note.timer=setTimeout(tick,delay);
+  function schedule(){
+    note.timer=setTimeout(tick,note.gateClosed?tremolo.offMs:tremolo.onMs);
+  }
+  schedule();
 }
 function attachTremolo(note,map,source,gate){
   note.isHeld=()=>!disposed && map.get(source)===note;
   note.gate=gate;
   if(note.isHeld())armTremolo(note);
 }
-function updateTremolo(){
+function updateTremolo(phase){
   for(const map of [notes,vgmNotes,auditionNotes]){
-    for(const note of map.values())if(note.gate)armTremolo(note);
+    for(const note of map.values()){
+      if(note.gate && (!phase || phase===(note.gateClosed?'off':'on')))armTremolo(note);
+    }
   }
 }
 function pressVgm(source,entry){

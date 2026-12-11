@@ -18,7 +18,7 @@ function harness({ready=Promise.resolve(),running=true}={}){
   const songControls={noteOn(id,midi,target){calls.push(['vgmOn',id,midi,target]);return{channel:0};},noteOff(id){calls.push(['vgmOff',id]);},releaseKeyboard(){calls.push(['vgmRelease']);}};
   scope=vm.createContext({setTimeout(fn,delay){timers.set(++timerId,{fn,delay});return timerId;},clearTimeout(id){timers.delete(id);},Promise,Map,Set,Number,Math,DOMException,document:doc,window:{addEventListener(type,fn){listeners.set(type,fn);}},$:id=>doc.getElementById(id),
     notes,vgmNotes,auditionNotes,codeHost:{isCodeMode:()=>code.mode,isRunning:()=>code.running,getState:()=>({busy:code.busy}),openOutput(){code.opens++;return code.openAllowed;},stop(){assert.fail('Performance never stops Code');}},
-    tremolo:{mode:"normal",interval:125},audio:engine,switchingAudioOutput:false,disposed:false,epoch:0,sequence:0,channelTarget:1,octave:0,preset:{source:'pulse'},layout:{entries:[{key:'a',midi:60}]},
+    tremolo:{mode:"normal",onMs:125,offMs:10},audio:engine,switchingAudioOutput:false,disposed:false,epoch:0,sequence:0,channelTarget:1,octave:0,preset:{source:'pulse'},layout:{entries:[{key:'a',midi:60}]},
     lastSongState:null,pausedVoice:null,queue,
     isSongActive:()=>Boolean(scope.lastSongState?.playing||scope.lastSongState?.paused),isSongChannelView:()=>true,pausedSongVoice:()=>scope.pausedVoice,
     songControls,audition:{async noteOn(id,midi){calls.push(['trialOn',id,midi]);return{channel:0};},async noteOff(id){calls.push(['trialOff',id]);},stop:async()=>{}},
@@ -76,21 +76,26 @@ test('Code view remains a view while live and paused VGM keyboard routes retain 
   h.listeners.get('keyup')(h.event());await h.idle();assert.equal(h.auditionNotes.size,0);assert(h.scope.lastSongState.paused);
 });
 
-test('Keyboard tremolo repeats the held identity with optional half-cycle Off and stops on release',async()=>{
+test('Keyboard tremolo repeats the held identity with independent On and Off times and stops on release',async()=>{
   for(const mode of ['on','on-off']){
     const h=harness();
     h.scope.tremolo.mode=mode;
     h.scope.press('key:KeyA',{key:'a',midi:60});await h.idle();
     const id=h.notes.get('key:KeyA').id;
-    async function advance(){
+    async function advance(delay){
       const [key,timer]=[...h.timers][0];
-      assert.equal(timer.delay,mode==='on'?125:62.5);
+      assert.equal(timer.delay,delay);
       h.timers.delete(key);timer.fn();await h.idle();
     }
-    await advance();await advance();
+    await advance(125);await advance(mode==='on'?125:10);
     const gates=()=>h.calls.filter(call=>call[1]==='keyboardGate').map(call=>call[2]);
     assert.deepEqual(gates(),[[id,mode==='on'],[id,true]]);
-    h.scope.release('key:KeyA');await h.idle();await advance();
-    assert.equal(gates().length,2);assert.equal(h.timers.size,0);
+    if(mode==='on-off'){
+      h.scope.tremolo.offMs=0;h.scope.updateTremolo('off');
+      await advance(125);assert.deepEqual(gates().slice(2),[[id,false],[id,true]]);
+    }
+    const count=gates().length;
+    h.scope.release('key:KeyA');await h.idle();await advance(125);
+    assert.equal(gates().length,count);assert.equal(h.timers.size,0);
   }
 });

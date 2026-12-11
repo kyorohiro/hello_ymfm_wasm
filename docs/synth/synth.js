@@ -80,7 +80,7 @@ import {
 } from "./synth_runtime.js?v=channel-mixer-1";
 import {
   createSynthInputController,
-} from "./synth_input.js?v=vgm-audition-1";
+} from "./synth_input.js?v=fm-keyboard-tremolo-2";
 
 const status = document.getElementById("status");
 
@@ -598,6 +598,7 @@ function selectEditorChip(button) {
     if(hasActiveRecordingPerformance())void stopRecordingForReference({keepCode:codeActive});
   }
   editorChip = button.dataset.synthChip;
+  document.getElementById("fmKeyboardTremolo").hidden = editorChip !== "ym2612";
   songControls?.setVisible(['ym2612','psg','pcm'].includes(editorChip));
   showEditorTab(button);
   psgAudio.setEnabled(codeActive||editorChip === 'psg');
@@ -3521,6 +3522,7 @@ function updateKeyboardVisuals() {
 }
 
 function clearInputState() {
+  inputController?.clearRepeats();
   clearRuntimeInputState({
     heldKeys,
     activePointers,
@@ -4276,6 +4278,7 @@ inputController =
     isInputEnabled: isPerformanceInputEnabled,
     getSynth: () =>
       getPlayableSynth(),
+    tremoloEnabled: () => editorChip === 'ym2612',
     ensureAudioReady:ensurePerformanceAudioReady,
     chooseVoice: available => editorChip==='cdda'?available[0]:isLocalChannelTarget()?available[localChannel()]
       :isPcmReferenceKeyboard()?available[Number(String(songTargetState.target).split(':')[1])]
@@ -4320,6 +4323,38 @@ inputController =
     },
   });
 
+const tremoloRoot = document.getElementById('fmKeyboardTremolo');
+let tremoloMode = 'normal';
+const tremoloTimes = {on:125, off:10};
+function applyTremoloTiming() {
+  inputController.setTremolo(tremoloMode, tremoloTimes.on, tremoloTimes.off);
+}
+for (const [phase, id] of [['on','fmRepeatInterval'], ['off','fmRepeatOffInterval']]) {
+  const control = createParamControl({
+    label:`Tremolo key ${phase} time in milliseconds`, showLabel:false, min:phase === 'on' ? 20 : 0, max:2000,
+    step:1, value:tremoloTimes[phase], dragPixelsPerStep:1, wheelAdjust:false,
+    onChange(ms) { tremoloTimes[phase] = ms; applyTremoloTiming(); },
+  });
+  document.getElementById(id).append(control.element);
+}
+function updateTremoloButtons() {
+  for (const button of tremoloRoot.querySelectorAll('[data-repeat]')) {
+    const selected = button.dataset.repeat === tremoloMode;
+    button.classList.toggle('is-selected', selected);
+    button.setAttribute('aria-pressed', String(selected));
+  }
+  for (const button of tremoloRoot.querySelectorAll('#fmRepeatInterval button')) button.disabled = tremoloMode === 'normal';
+  for (const button of tremoloRoot.querySelectorAll('#fmRepeatOffInterval button')) button.disabled = tremoloMode !== 'on-off';
+}
+tremoloRoot.addEventListener('mousedown', event => event.preventDefault());
+tremoloRoot.addEventListener('click', event => {
+  const button = event.target.closest('[data-repeat]');
+  if (!button || button.dataset.repeat === tremoloMode) return;
+  tremoloMode = button.dataset.repeat;
+  applyTremoloTiming();
+  updateTremoloButtons();
+});
+updateTremoloButtons();
 inputController.attachWindowInput();
 setupSynthMenu({document, window});
 

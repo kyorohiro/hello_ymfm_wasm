@@ -184,12 +184,16 @@ export function createEditor({root, sourceControls, tremolo, onChange = () => {}
     const modes=choice(tremolo.root,'Tremolo','tremoloMode',[
       ['normal','Normal'],['on','Key On'],['on-off','Key On/Off']
     ],()=>tremolo.mode,mode=>{
-      tremolo.mode=mode; modes.refresh(); timing.setDisabled(mode==='normal'); tremolo.change();
+      tremolo.mode=mode; modes.refresh(); onTime.setDisabled(mode==='normal'); offTime.setDisabled(mode!=='on-off'); tremolo.change();
     });
-    const timing=stepper(tremolo.root,'ms','tremoloInterval',20,2000,()=>tremolo.interval,ms=>{
-      tremolo.interval=ms; timing.refresh(); tremolo.change();
+    const onTime=stepper(tremolo.root,'On ms','tremoloInterval',20,2000,()=>tremolo.onMs,ms=>{
+      tremolo.onMs=ms; onTime.refresh(); tremolo.change('on');
     });
-    timing.setDisabled(tremolo.mode==='normal');
+    const offTime=stepper(tremolo.root,'Off ms','tremoloOffInterval',0,2000,()=>tremolo.offMs,ms=>{
+      tremolo.offMs=ms; offTime.refresh(); tremolo.change('off');
+    });
+    onTime.setDisabled(tremolo.mode==='normal');
+    offTime.setDisabled(tremolo.mode!=='on-off');
   }
   const pulse = card('Pulse · hardware square waves'), pulseFields = group(pulse);
   select(pulseFields, 'Duty', 'pulseDuty', [[.125, '12.5%'], [.25, '25%'], [.5, '50%'], [.75, '75%']], value => value.pulse.duty, (value, duty) => {value.pulse.duty = Number(duty);});

@@ -506,6 +506,17 @@
         margin-bottom: 2px;
       }
 
+      #fmKeyboardTremolo, .tremolo-modes { display:inline-flex; align-items:center; }
+      #fmKeyboardTremolo { gap:4px; font-size:.56rem; }
+      #fmKeyboardTremolo[hidden] { display:none; }
+      .tremolo-modes .toolbar-button { font-size:inherit; min-height:22px; border-radius:0; padding:2px 5px; }
+      .tremolo-modes button:first-child { border-radius:12px 0 0 12px; }
+      .tremolo-modes button:last-child { border-radius:0 12px 12px 0; }
+      .tremolo-modes button + button { border-left-width:0; }
+      .fm-repeat-time { display:inline-flex; align-items:center; gap:3px; }
+      .fm-repeat-time .param-control { grid-template-columns:14px 4ch 14px; min-width:0; gap:1px; padding:0 2px; }
+      .fm-repeat-time button { font-size:inherit; min-width:0; min-height:18px; padding:0; }
+
       .octave-control { display: inline-flex; align-items: center; gap: 6px; color: #b8cac6; font-size: 0.68rem; }
       .octave-control button { min-width: 24px; }
       .octave-control output { min-width: 1.5em; display: inline-block; text-align: center; }
@@ -1936,6 +1947,16 @@
                   </div>
                   <div class="fret-display" id="fretDisplay">Fret: 0</div>
                   <div class="fret-display" id="stringDisplay">String 6-3</div>
+                  <div id="fmKeyboardTremolo" role="group" aria-label="FM keyboard tremolo">
+                    <span>Tremolo</span>
+                    <div class="tremolo-modes">
+                      <button type="button" class="toolbar-button is-selected" data-repeat="normal" aria-pressed="true">Normal</button>
+                      <button type="button" class="toolbar-button" data-repeat="on" aria-pressed="false">Key On</button>
+                      <button type="button" class="toolbar-button" data-repeat="on-off" aria-pressed="false">Key On/Off</button>
+                    </div>
+                    <span class="fm-repeat-time" id="fmRepeatInterval">On ms</span>
+                    <span class="fm-repeat-time" id="fmRepeatOffInterval">Off ms</span>
+                  </div>
                 </div>
                 <div class="fretboard-row">
                   <div class="toolbar-group" id="instrumentControls"></div>
@@ -2008,7 +2029,7 @@
     </div>
 
     <script type="module">
-      import "./synth.js?v=overview-grid-1";
+      import "./synth.js?v=fm-keyboard-tremolo-2";
     </script>
   </body>
 </html>

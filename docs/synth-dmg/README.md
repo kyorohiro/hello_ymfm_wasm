@@ -241,7 +241,7 @@ not instrument settings. Code completion and source navigation use the existing
 Game Boy API declarations and readable modules. Timing runs on the browser's
 JavaScript clock and does not promise sample-accurate or background execution.
 
-Keyboard Tremolo appears beside Fret and String. Normal plays once per press. Key On retriggers the same hardware channel while held. Key On/Off also gates it off halfway between triggers. The interval is measured between triggers (default 125 ms). Screen and computer keys use the same setting.
+Keyboard Tremolo appears beside Fret and String. Normal plays once per press. Key On retriggers the same hardware channel while held. On ms sets the time each note stays on (20–2000 ms, default 125). Key On/Off adds a separate Off ms interval (0–2000 ms, default 10) before the next trigger. At 0 ms, Key Off and Key On are sent together in that order. Screen and computer keys use the same setting.
 
 ## Hardware controls and the waveform editor
 

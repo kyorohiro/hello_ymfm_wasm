@@ -281,6 +281,8 @@ async function runEngine(name, engine, origin) {
     check('Keyboard tremolo beside Fret and String / repeating the held channel');
     assert.equal(await page.locator('.fretboard-summary #tremoloMode [aria-checked=true]').getAttribute('data-choice-value'),'normal');
     assert(await page.isDisabled('#tremoloInterval'));
+    assert(await page.isDisabled('#tremoloOffInterval'));
+    assert.equal(await page.locator('#tremoloOffInterval').getAttribute('aria-valuenow'),'10');
     for(const mode of ['on','on-off']){
       await choose('#tremoloMode',mode);
       await page.keyboard.down('a');
@@ -289,6 +291,8 @@ async function runEngine(name, engine, origin) {
       const gates=await page.evaluate(id=>window.audit.outgoing.filter(m=>m.method==='keyboardGate'&&m.args[0]===id).map(m=>m.args[1]),held.id);
       assert.deepEqual(gates.slice(0,2),[mode==='on',true]);
       await number('#tremoloInterval',126);
+      assert.equal(await page.isDisabled('#tremoloOffInterval'),mode==='on');
+      if(mode==='on-off')await number('#tremoloOffInterval',0);
       await choose('#tremoloMode',mode);
       await page.keyboard.down('s'); await waitState(value=>value.voices.length===2);
       await page.keyboard.up('s'); await number('#tremoloInterval',125);

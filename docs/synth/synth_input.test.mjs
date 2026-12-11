@@ -202,3 +202,43 @@ test('focused performance sliders keep musical letters and native navigation wit
   assert.deepEqual(ui.notes,[[0,4,553]]);
   ui.handlers.get('keyup')(keyEvent('a',range));assert.deepEqual(ui.releases,[0]);
 });
+
+test('FM tremolo keeps each held key on its channel and restores a closed gate in Normal', async t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const voices = [{channel:0}, {channel:1}];
+  const gates = [];
+  const controller = createSynthInputController({
+    getKeyLayout:()=>[], findLayoutEntry:()=>({pitch:{block:4,fnum:553},noteName:'D4'}),
+    heldKeys:new Set(), activePointers:new Map(), activeKeys:new Map(), voices,
+    getAudioReadyPromise:()=>null, ensureAudioReady:async()=>{}, tremoloEnabled:()=>true,
+    getSynth:()=>({noteOn:ch=>gates.push('on'+ch), noteOff:ch=>gates.push('off'+ch)}),
+    chooseVoice:()=>voices.find(v=>!v.held) ?? voices[0], updateKeyboardVisuals(){}, setStatus(){},
+  });
+  await controller.pressKey('a'); await controller.pressKey('s');
+  controller.setTremolo('on', 100);
+  t.mock.timers.tick(100);
+  assert.deepEqual(gates.splice(0), ['on0','on1','off0','on0','off1','on1']);
+  await controller.pressKey('d'); // steals CH1 from a
+  controller.releaseKey('a');
+  controller.setTremolo('on-off', 100, 0);
+  t.mock.timers.tick(100);
+  assert.deepEqual(gates.splice(0), ['off0','on0','off1','on1','off0','on0']);
+  controller.setTremolo('on-off', 100, 35);
+  t.mock.timers.tick(99);
+  assert.deepEqual(gates, []);
+  t.mock.timers.tick(1);
+  assert.deepEqual(gates.splice(0), ['off1','off0']);
+  t.mock.timers.tick(34);
+  assert.deepEqual(gates, []);
+  t.mock.timers.tick(1);
+  assert.deepEqual(gates.splice(0), ['on1','on0']);
+  t.mock.timers.tick(100);
+  assert.deepEqual(gates.splice(0), ['off1','off0']);
+  controller.releaseKey('s');
+  controller.setTremolo('normal', 100);
+  t.mock.timers.tick(200);
+  assert.deepEqual(gates.splice(0), ['off1','on0']);
+  controller.releaseKey('d');
+  t.mock.timers.tick(200);
+  assert.deepEqual(gates, ['off0']);
+});
