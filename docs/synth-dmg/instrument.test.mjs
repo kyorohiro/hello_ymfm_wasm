@@ -157,3 +157,36 @@ test('saving Wave RAM resumes held CH3 and preserves held Pulse/Noise notes at b
     audible(instrument.generateStereo(1024));assert.equal(instrument.noteOff('held-3'),true);
   }
 });
+
+test('CH3 Live edits at 50 ms keep producing PCM across waveform restarts',async t=>{
+  for(const rate of [44100,48000]){
+    const {instrument,core}=await fixture(t,rate);
+    const original=waveShape('sine'),edited=[...original];
+    edited[31]+=1;
+    let maxEditedStep=0,maxControlStep=0,maxZeroRun=0;
+    for(const midi of [48,60,67]){
+      instrument.applyChannelEdit({channel:2,changes:{'wave.samples':original}});
+      instrument.noteOn('held',midi,{channel:2});
+      let before=instrument.generateStereo(rate/20).left;
+      for(let i=0;i<20;i++){
+        const snapshot=core.saveState(),control=core.generateStereo(128).left;
+        core.loadState(snapshot);
+        instrument.applyChannelEdit({channel:2,changes:{'wave.samples':i%2?original:edited}});
+        const after=instrument.generateStereo(rate/20).left;
+        let zeros=0;
+        for(let n=0;n<128;n++){
+          const previous=n?after[n-1]:before.at(-1);
+          maxEditedStep=Math.max(maxEditedStep,Math.abs(after[n]-previous));
+          maxControlStep=Math.max(maxControlStep,Math.abs(control[n]-(n?control[n-1]:before.at(-1))));
+          zeros=after[n]===0?zeros+1:0;
+          maxZeroRun=Math.max(maxZeroRun,zeros);
+        }
+        before=after;
+      }
+      assert(instrument.noteOff('held'));
+    }
+    t.diagnostic(JSON.stringify({rate,maxEditedStep,maxControlStep,maxZeroRun}));
+    assert(maxZeroRun<128,'no silent 128-frame block immediately after a restart');
+    assert(Number.isFinite(maxEditedStep) && maxControlStep>0,'finite output and an audible control signal');
+  }
+});

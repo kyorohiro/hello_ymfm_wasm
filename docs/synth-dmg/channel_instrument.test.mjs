@@ -167,3 +167,23 @@ test('Code round-robin capacity follows actual NR10 instead of the saved author 
   instrument.releaseKeyboard();code('writeRegister',0,0);assert.equal(instrument.read().capacity,2);
   instrument.stop();assert.equal(instrument.read().capacity,1);assert(instrument.read().channelPresets[0].pulse.sweep.enabled);
 });
+
+test('a drawing finished after Code takes CH3 preserves its PCM and restores the edited waveform on Stop',async t=>{
+  const {instrument,core}=await fixture(t);
+  const {session}=instrument.beginCode();
+  instrument.noteOn('keyboard',60,{channel:2});
+  instrument.code(session,'wave.noteOn',[67]);
+  instrument.code(session,'pulse.noteOn',[1,64]);
+  pcm(instrument);
+  const saved=core.saveState(),expected=core.generateStereo(4096);
+  core.loadState(saved);
+  const samples=waveShape('square'),writes=[];
+  instrument.onRegisterWrite=(address,value)=>writes.push([address,value]);
+  instrument.applyCodeEdit(session,{channel:2,changes:{'wave.samples':samples}});
+  assert.equal(instrument.noteOff('keyboard'),false);
+  assert.deepEqual(writes,[]);
+  assert.deepEqual(instrument.generateStereo(4096),expected);
+  instrument.stop();
+  assert.deepEqual(instrument.read().registers.slice(32,48),Array.from({length:16},(_,i)=>16*samples[i*2]+samples[i*2+1]));
+  assert.equal(instrument.gateMask,0);
+});

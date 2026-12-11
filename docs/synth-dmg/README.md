@@ -255,7 +255,9 @@ per 50 ms during a stroke, then flushes the final shape on release.
 still control whether a common instrument edit reaches audio.
 An editor upload restarts a keyboard-held CH3 at its current pitch. Releasing
 that key stops it. Editing an idle channel leaves it silent. Restarting CH3
-resets its phase and can click; explicit Code waveform uploads still stop CH3.
+resets its phase and can click. While Code owns CH3, a drawing is saved for
+the editor when Code stops and the sequence keeps playing its current wave.
+An explicit Code waveform upload still stops CH3.
 
 Wave level, Pulse Duty, Noise clock parameters and left / right routing can
 change while a note is held. Source, Duty, directions, Wave level and Noise

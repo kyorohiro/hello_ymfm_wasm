@@ -208,7 +208,9 @@ export class GameboyInstrument {
       for(const key of ['direction','period','shift'])if(own('pulse.sweep.'+key))sweep[key]=changes['pulse.sweep.'+key];
       this.synth.pulse.setSweep(own('pulse.sweep.enabled')&&!changes['pulse.sweep.enabled']?{direction:'up',period:0,shift:0}:sweep);
     }
-    if(own('wave.samples'))this._editWave(next.wave.samples);
+    // The edited RAM is already in the author checkpoint. Uploading it to a
+    // Code-owned CH3 here would cut the running sequence's note.
+    if(own('wave.samples') && this.gateOwners[2] !== 'code')this._editWave(next.wave.samples);
     if(own('wave.level'))this.synth.wave.setLevel(next.wave.level);
     for(const key of ['volume','divisor','shift','width'])if(own('noise.'+key))noise[key]=changes['noise.'+key];
     for(const key of ['direction','period'])if(own('noise.envelope.'+key))(noise.envelope??={})[key]=changes['noise.envelope.'+key];
