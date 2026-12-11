@@ -396,11 +396,11 @@ export class VgmPlayer {
    * @param {Float32Array} left
    * @param {Float32Array} right
    * @param {number} frames
-   * @param {{budgetMs?: number}} [options] Optional cooperative budget; a short
+   * @param {{budgetMs?: number, interactive?: boolean}} [options] Interactive rendering caps wait slices for live mixer changes. Optional cooperative budget; a short
    * return contains only generated audio and must be retried, not padded for playback.
    * @returns {number} Audio frames copied, excluding end-of-track zero padding.
    */
-  process(left, right, frames, {budgetMs = Infinity} = {}) {
+  process(left, right, frames, {budgetMs = Infinity, interactive = false} = {}) {
     if (!this.parser || this.paused) {
       left.fill(0, 0, frames);
       right.fill(0, 0, frames);
@@ -408,7 +408,7 @@ export class VgmPlayer {
     }
 
     if (this.playing) {
-      this.#fillQueue(Math.ceil(frames * this.prefetchFactor), frames, budgetMs);
+      this.#fillQueue(Math.ceil(frames * this.prefetchFactor), frames, budgetMs, interactive);
     }
 
     if (!this.playing && !this.paused && this.queuedFrames === 0) {
@@ -428,7 +428,7 @@ export class VgmPlayer {
    * @param {number} targetFrames
    * @returns {void}
    */
-  #fillQueue(targetFrames, requiredFrames = targetFrames, budgetMs = Infinity) {
+  #fillQueue(targetFrames, requiredFrames = targetFrames, budgetMs = Infinity, interactive = false) {
     let steps = 0;
     const cooperative = Number.isFinite(budgetMs) && budgetMs > 0;
     const deadline = cooperative ? performance.now() + budgetMs : Infinity;
@@ -448,7 +448,7 @@ export class VgmPlayer {
       if (this.pendingWaitSamples > 0) {
         // Bound native synthesis too: one long VGM wait can span over a second.
         // Advance DAC streams alongside each slice before reading another command.
-        const samples = cooperative ? Math.min(this.pendingWaitSamples, 256) : this.pendingWaitSamples;
+        const samples = cooperative || interactive ? Math.min(this.pendingWaitSamples, 256) : this.pendingWaitSamples;
         this.parser.consumeWait(targets, samples, vgmSamples => this.#renderWaitSegment(vgmSamples));
         this.pendingWaitSamples -= samples;
         continue;

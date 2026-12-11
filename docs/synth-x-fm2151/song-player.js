@@ -14,6 +14,33 @@ const chipBytes = async name => {
 
 export function setupSongPlayer(startAudio,fail,onMonitor) {
   const tracks=[], levels=()=>['fm-level','pcm-level'].map(id=>Number($(id).value)/100);
+  const muted=new Set(), solo=new Set();
+  let muteMask=0;
+  for (let i=0;i<9;i++) {
+    const row=document.createElement('div'), label=document.createElement('strong');
+    label.textContent=i===8?'MSM6258':'FM CH'+(i+1);
+    row.append(label);
+    for (const [name,channels] of [['Mute',muted],['Solo',solo]]) {
+      const button=document.createElement('button');
+      button.textContent=name;
+      button.setAttribute('aria-label',name+' '+label.textContent);
+      button.setAttribute('aria-pressed','false');
+      button.onpointerdown=event=>event.preventDefault();
+      button.onclick=()=>{
+        if (channels.has(i)) channels.delete(i); else channels.add(i);
+        button.setAttribute('aria-pressed',String(channels.has(i)));
+        muteMask=0;
+        for (let ch=0;ch<9;ch++) {
+          const silent=muted.has(ch) || (solo.size>0 && !solo.has(ch));
+          if (silent) muteMask|=1<<ch;
+          $('songMixer').children[ch].classList.toggle('song-muted',silent);
+        }
+        node?.port.postMessage({muteMask});
+      };
+      row.append(button);
+    }
+    $('songMixer').append(row);
+  }
   let node, revision=0, state='idle', duration=0;
   function controls(next) {
     state=next;
@@ -78,7 +105,7 @@ export function setupSongPlayer(startAudio,fail,onMonitor) {
       if (request!==revision) return;
       duration=header.totalSamples/44100;
       node=new AudioWorkletNode(audio.context,'x68-song',{numberOfInputs:0,outputChannelCount:[2],
-        processorOptions:{bytes,header,fmBinary,pcmBinary,levels:levels()}});
+        processorOptions:{bytes,header,fmBinary,pcmBinary,muteMask,levels:levels()}});
       node.connect(audio.master);
       node.port.onmessage=({data})=>{
         if (request!==revision) return;

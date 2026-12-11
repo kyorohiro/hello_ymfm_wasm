@@ -112,3 +112,9 @@ nav, [data-mode=code] #sourceTabs { background: var(--shell); }
   #fmOverview .overview-detail { grid-template-columns:minmax(0,1fr) }
   #fmOverview canvas { width:6rem }
 }
+
+#songMixer { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); gap:.25rem .6rem }
+#songMixer > div { display:flex; align-items:center; gap:.2rem; padding:.2rem }
+#songMixer strong { margin-inline-end:auto; font-size:.84rem }
+#songMixer button { padding:.18rem .4rem; font-size:.8rem }
+#songMixer .song-muted strong { color:var(--muted); font-weight:normal }

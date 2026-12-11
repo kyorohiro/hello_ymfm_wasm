@@ -14,9 +14,14 @@ class X68Song extends AudioWorkletProcessor {
     super();
     this.frames = 0;
     this.nextReport = 0;
+    this.muteMask=processorOptions.muteMask ?? 0;
     this.port.onmessage = ({data}) => {
       if (data.stop) this.finish();
       else if (data.levels) this.levels = data.levels;
+      else if (Number.isInteger(data.muteMask)) {
+        this.muteMask=data.muteMask;
+        this.applyFmMask(this.muteMask);
+      }
       else if (data.preview) this.audition(data.preview);
       else if (typeof data.paused === 'boolean') {
         try {this.setPaused(data.paused);} catch(error) {this.finish(error.message);}
@@ -50,10 +55,11 @@ class X68Song extends AudioWorkletProcessor {
             this.wave[this.waveCursor++ % this.wave.length]=v;
           }
         }
+        const pcmGain=this.pcmGain();
         const out=fm ?? pcm;
         for (let i=0;i<n;i++) {
-          out.left[i]=(fm?.left[i] ?? 0)*this.levels[0]+(pcm?.left[i] ?? 0)*this.levels[1];
-          out.right[i]=(fm?.right[i] ?? 0)*this.levels[0]+(pcm?.right[i] ?? 0)*this.levels[1];
+          out.left[i]=(fm?.left[i] ?? 0)*this.levels[0]+(pcm?.left[i] ?? 0)*pcmGain;
+          out.right[i]=(fm?.right[i] ?? 0)*this.levels[0]+(pcm?.right[i] ?? 0)*pcmGain;
         }
         return out;
       },
@@ -76,9 +82,16 @@ class X68Song extends AudioWorkletProcessor {
     };
     this.player = new VgmPlayer(engine);
     this.player.load(bytes);
+    this.applyFmMask(this.muteMask);
     this.player.play();
     this.port.postMessage({ready:true});
   }
+  applyFmMask(mask) {
+    if (!this.fm) return;
+    const changed=this.fm.ym2151.muteMask ^ mask;
+    for (let ch=0;ch<8;ch++) if (changed & (1<<ch)) this.fm.setChannelMuted(ch,Boolean(mask & (1<<ch)));
+  }
+  pcmGain() { return this.muteMask & 256 ? 0 : this.levels[1]; }
   sampleBytes() {
     // A DAC stream describes the entire hit, including bytes after the pause point.
     for (const s of this.player.parser.streams.values()) {
@@ -105,6 +118,7 @@ class X68Song extends AudioWorkletProcessor {
   setPaused(paused) {
     if (!this.player || this.done || this.paused===paused) return;
     if (paused) {
+      this.savedMask=this.muteMask;
       this.savedFm=this.fm?.saveState(); this.savedPcm=this.pcm?.saveState();
       if (this.fm) {
         this.fm.reset();
@@ -121,7 +135,12 @@ class X68Song extends AudioWorkletProcessor {
         if (bytes.length) this.previewPcm.loadMemory(bytes);
       }
     } else {
-      if (this.savedFm) this.fm.loadState(this.savedFm);
+      if (this.savedFm) {
+        // The core checks its output mask when restoring the saved playback position.
+        this.applyFmMask(this.savedMask);
+        this.fm.loadState(this.savedFm);
+        this.applyFmMask(this.muteMask);
+      }
       if (this.savedPcm) this.pcm.loadState(this.savedPcm);
       this.previewPcm=this.savedFm=this.savedPcm=null;
     }
@@ -137,7 +156,8 @@ class X68Song extends AudioWorkletProcessor {
   renderPreview(left,right) {
     if (this.previewPcm?.streaming) {
       this.previewPcm.process(left,right);
-      for(let i=0;i<left.length;i++) {left[i]*=this.levels[1];right[i]*=this.levels[1];}
+      const gain=this.pcmGain();
+      for(let i=0;i<left.length;i++) {left[i]*=gain;right[i]*=gain;}
     }
     if (this.fm) {
       const fm=this.fm.processFrames(left.length);
@@ -159,7 +179,7 @@ class X68Song extends AudioWorkletProcessor {
     try {
       const [left,right]=outputs[0];
       if (this.paused) {this.renderPreview(left,right);return true;}
-      this.frames+=this.player.process(left,right,left.length);
+      this.frames+=this.player.process(left,right,left.length,{interactive:true});
       if (!this.player.playing && !this.player.queuedFrames) this.finish();
       else if (this.frames>=this.nextReport) {
         this.snapshot();
