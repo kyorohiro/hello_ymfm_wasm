@@ -304,3 +304,21 @@ test('loading a new song removes the script output callback', async () => {
   assert.deepEqual([...left], [5,0,0,0]);
   assert.equal(p.process(left, right, 4), 0);
  });
+
+test('worklet checkpoints preserve stream aliases and isolate restored sample bytes', async () => {
+  const {cloneVgmState} = await import('../../tetorica_src/runtime/ym2612vgm.js');
+  // AudioWorkletGlobalScope does not expose this API in every browser.
+  const descriptor=Object.getOwnPropertyDescriptor(globalThis,'structuredClone');
+  Object.defineProperty(globalThis,'structuredClone',{...descriptor,value:undefined});
+  try {
+    const bank=Uint8Array.of(1,2,3,4);
+    const stream={data:bank.subarray(1,3)};
+    const restored=cloneVgmState({bank,streams:new Map([[0,stream]]),active:new Set([stream])});
+    assert.equal(restored.streams.get(0),[...restored.active][0]);
+    restored.streams.get(0).data[0]=9;
+    assert.deepEqual([...restored.bank],[1,9,3,4]);
+    assert.deepEqual([...bank],[1,2,3,4]);
+  } finally {
+    Object.defineProperty(globalThis,'structuredClone',descriptor);
+  }
+});

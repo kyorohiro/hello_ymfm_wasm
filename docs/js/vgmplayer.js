@@ -3,7 +3,7 @@
  * 実行環境: Browser / Node.js
  * 依存: VGM パーサーと注入された音声エンジン。PCM 生成にはエンジンが必要。AudioContext は不要。
  */
-import { Ym2612VGM } from "./ym2612vgm.js?v=pokey-vgm-1";
+import { Ym2612VGM, cloneVgmState } from "./ym2612vgm.js?v=pokey-vgm-1";
 
 /**
  * One rendered stereo chunk waiting to be copied into the audio callback
@@ -217,7 +217,7 @@ export class VgmPlayer {
   saveState() {
     if (!this.supportsState()) throw new Error('Playback state saving unavailable');
     const data = {parser: this.parser.savePlaybackState(), engine: this.engine.saveState(),
-      queue: structuredClone(this.chunkQueue), queuedFrames: this.queuedFrames,
+      queue: cloneVgmState(this.chunkQueue), queuedFrames: this.queuedFrames,
       waitAccumulator: this.waitAccumulator, pendingWaitSamples: this.pendingWaitSamples, processedEvents: this.processedEvents,
       processedWaitSamples: this.processedWaitSamples, hasLooped: this.#hasLooped,
       playing: this.playing, paused: this.paused, ui: this.captureSeekState?.()};
@@ -231,13 +231,13 @@ export class VgmPlayer {
     const d = saved.data;
     this.engine.validateState(d.engine);
     // Allocate JS copies before modifying native chips.
-    const queue = structuredClone(d.queue), parser = structuredClone(d.parser);
+    const queue = cloneVgmState(d.queue), parser = cloneVgmState(d.parser);
     this.engine.loadState(d.engine);
     this.parser.loadPlaybackState(parser);
     this.chunkQueue = queue;
     for (const key of ['queuedFrames', 'waitAccumulator', 'pendingWaitSamples', 'processedEvents', 'processedWaitSamples', 'playing', 'paused']) this[key] = d[key];
     this.#hasLooped = d.hasLooped;
-    if (d.ui !== undefined) this.restoreSeekState?.(structuredClone(d.ui));
+    if (d.ui !== undefined) this.restoreSeekState?.(cloneVgmState(d.ui));
   }
   #checkSettings() {
     const key = this.engine.stateSettingsKey?.() + ':' + (this.seekSettingsKey?.() ?? '');

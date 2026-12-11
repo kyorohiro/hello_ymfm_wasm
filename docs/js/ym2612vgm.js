@@ -333,10 +333,10 @@ export class Ym2612VGM {
    */
   // Playback-only state; clone the whole graph at once to retain bank/stream aliases.
   savePlaybackState() {
-    return structuredClone(Object.fromEntries(PARSER_STATE_KEYS.map(key => [key, this[key]])));
+    return cloneVgmState(Object.fromEntries(PARSER_STATE_KEYS.map(key => [key, this[key]])));
   }
   loadPlaybackState(state) {
-    const copy = structuredClone(state);
+    const copy = cloneVgmState(state);
     for (const key of PARSER_STATE_KEYS) this[key] = copy[key];
   }
 
@@ -3013,3 +3013,35 @@ function ignoredCommandLength(command) {
 const PARSER_STATE_KEYS = ['position', 'ended', 'dataBanks', 'bankBlocks', 'decompressionTables',
   'bankBlocksSeen', 'rf5c164BlocksSeen', 'pwmBlocks', 'pwmBlocksSeen', 'dataBlocks', 'dataBlockInfo',
   'streams', 'dataBankCursor', 'pendingYm2612DataBankWrite', 'pcmRamWrites'];
+
+// AudioWorkletGlobalScope may lack structuredClone. Preserve aliases between
+// stream views and their data banks when copying a playback checkpoint.
+export function cloneVgmState(state) {
+  if (typeof structuredClone === 'function') return structuredClone(state);
+  const seen = new Map();
+  function copy(value) {
+    if (value === null || typeof value !== 'object') return value;
+    if (seen.has(value)) return seen.get(value);
+    let result;
+    if (value instanceof ArrayBuffer) result = value.slice(0);
+    else if (ArrayBuffer.isView(value)) {
+      const length = value instanceof DataView ? value.byteLength : value.length;
+      result = new value.constructor(copy(value.buffer),value.byteOffset,length);
+    } else if (value instanceof Map) {
+      result = new Map();
+      seen.set(value,result);
+      for (const [key,item] of value) result.set(copy(key),copy(item));
+    } else if (value instanceof Set) {
+      result = new Set();
+      seen.set(value,result);
+      for (const item of value) result.add(copy(item));
+    } else {
+      result = Array.isArray(value) ? new Array(value.length) : {};
+      seen.set(value,result);
+      for (const key of Object.keys(value)) result[key] = copy(value[key]);
+    }
+    seen.set(value,result);
+    return result;
+  }
+  return copy(state);
+}
