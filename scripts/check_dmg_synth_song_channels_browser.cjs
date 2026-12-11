@@ -90,7 +90,7 @@ async function check(browser,name,origin,fixture,loadCassette){
   const page=await browser.newPage({viewport:{width:1240,height:1050},acceptDownloads:true,serviceWorkers:'block'}),pageErrors=[],consoleErrors=[],checks=[],measurements={};let stage='startup',wasmGate=null;
   page.setDefaultTimeout(20000);page.on('pageerror',error=>pageErrors.push(error.stack??error.message));
   page.on('console',message=>{if(message.type()==='error'&&!/cdnjs|Failed to load resource/.test(message.text()+' '+message.location().url))consoleErrors.push(message.text());});
-  await page.route('**/*',async route=>{const url=new URL(route.request().url());if(url.hostname==='cdnjs.cloudflare.com'){blockedMonaco.push(url.href);return route.abort();}
+  await page.route('**/*',async route=>{const url=new URL(route.request().url());if((url.hostname==='cdnjs.cloudflare.com'||url.pathname.endsWith('/vendor/monaco/vs/loader.js'))){blockedMonaco.push(url.href);return route.abort();}
     if(url.origin!==origin&&!['data:','blob:'].includes(url.protocol)){external.push(url.href);return route.abort();}
     if(wasmGate&&/gameboy_apu_wasm\.wasm$/.test(url.pathname)){const gate=wasmGate;gate.entered=true;await new Promise(resolve=>{gate.release=resolve;});}return route.continue();});
   await page.addInitScript(installSilentAudit);const step=label=>{stage=label;checks.push(label);console.log(`CHECK ${name}: ${label}`);};

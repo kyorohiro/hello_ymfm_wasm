@@ -159,7 +159,7 @@ async function check(browser,name,origin,loadCassette){
   page.setDefaultTimeout(20000);
   page.on('pageerror',error=>errors.push(error.stack??error.message));
   page.on('console',message=>{if(message.type()==='error'&&!/cdnjs|Failed to load resource/.test(message.text()+' '+message.location().url))consoleErrors.push(message.text());});
-  await page.route('**/*',route=>{const url=new URL(route.request().url());if(url.hostname==='cdnjs.cloudflare.com'){blockedMonaco.push(url.href);return route.abort();}if(url.origin!==origin&&!['data:','blob:'].includes(url.protocol)){external.push(url.href);return route.abort();}return route.continue();});
+  await page.route('**/*',route=>{const url=new URL(route.request().url());if((url.hostname==='cdnjs.cloudflare.com'||url.pathname.endsWith('/vendor/monaco/vs/loader.js'))){blockedMonaco.push(url.href);return route.abort();}if(url.origin!==origin&&!['data:','blob:'].includes(url.protocol)){external.push(url.href);return route.abort();}return route.continue();});
   await page.addInitScript(installSilentAudit);
   const step=value=>{stage=value;checks.push(value);console.log(`CHECK ${name}: ${value}`);};
   try{

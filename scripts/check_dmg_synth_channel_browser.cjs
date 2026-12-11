@@ -72,7 +72,7 @@ async function check(browser,name,origin,fixture){
   page.setDefaultTimeout(20000);page.on('pageerror',error=>errors.push(error.stack??error.message));
   page.on('console',message=>{if(message.type()==='error'&&!/cdnjs|Failed to load resource/.test(message.text()+' '+message.location().url))consoleErrors.push(message.text());});
   page.on('response',response=>{if(response.status()>=400)httpErrors.push({url:response.url(),status:response.status()});});
-  await page.route('**/*',route=>{const url=new URL(route.request().url());if(url.hostname==='cdnjs.cloudflare.com'){blockedMonaco.push(url.href);return route.abort();}
+  await page.route('**/*',route=>{const url=new URL(route.request().url());if((url.hostname==='cdnjs.cloudflare.com'||url.pathname.endsWith('/vendor/monaco/vs/loader.js'))){blockedMonaco.push(url.href);return route.abort();}
     if(url.origin!==origin&&!['data:','blob:'].includes(url.protocol)){external.push(url.href);return route.abort();}return route.continue();});
   await page.addInitScript(installSilentAudit);const step=label=>{stage=label;checks.push(label);console.log(`CHECK ${name}: ${label}`);};
   try{

@@ -25,7 +25,7 @@ async function until(check,label,timeout=25000){
 const served=new Map(),missing=[],external=[],cdn=[],results=[],localMonaco=new Map();
 const mime={'.html':'text/html','.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.wasm':'application/wasm',
   '.json':'application/json','.svg':'image/svg+xml','.webp':'image/webp','.png':'image/png','.ico':'image/x-icon'};
-const isMonaco=url=>url.startsWith('https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.2/min/vs/');
+const isMonaco=url=>url.includes('/vendor/monaco/vs/')||url.startsWith('https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.2/min/vs/');
 const server=http.createServer(async(request,response)=>{
   try{
     const pathname=decodeURIComponent(new URL(request.url,'http://local').pathname);
@@ -167,7 +167,8 @@ async function check(browser,name,origin,fixture){
   }
   page.on('requestfailed',request=>{if(isMonaco(request.url()))cdnFailures.push(request.url());});
   await context.route('**/*',async route=>{
-    const url=new URL(route.request().url());if(url.origin===origin||['blob:','data:'].includes(url.protocol))return route.continue();
+    const url=new URL(route.request().url());if(config.editor==='fallback'&&url.pathname.endsWith('/vendor/monaco/vs/loader.js')){abortedMonaco.add(url.href);return route.abort();}
+    if(url.origin===origin||['blob:','data:'].includes(url.protocol))return route.continue();
     if(isMonaco(url.href)){
       cdn.push(url.href);if(config.editor==='fallback'){abortedMonaco.add(url.href);return route.abort();}
       assert(config.monacoRoot,'--editor=monaco requires --monaco-root pointing to an existing pinned 0.52.2 min/vs fixture');

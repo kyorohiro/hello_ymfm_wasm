@@ -71,6 +71,7 @@ export function setupGameboyCodeHost({ensureAudio,getAudio,getSettings,getSaveSo
     return runtime;
   }
   controls=setupSynthCodeControls({project,files,getRuntime,
+    monacoLoaderUrl:new URL('./vendor/monaco/vs/loader.js',import.meta.url).href,
     keepRunningOnKeyboard:true,persistentExpanded:true,
     allowTextFiles:true,maxTextLength:GAMEBOY_PROJECT_FILE_BYTES,writeText:(path,source)=>project.writeEditorText(path,source),
     editorChip:'gameboy',transformDeclarations:selectGameboyCodeDeclarations,

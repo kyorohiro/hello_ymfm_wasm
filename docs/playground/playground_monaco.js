@@ -412,7 +412,7 @@ export async function registerMonacoPlaygroundGlobals(
   return libraryModels;
 }
 
-function loadMonacoLoader() {
+function loadMonacoLoader(loaderUrl) {
   return new Promise(
     (resolve, reject) => {
       if (
@@ -428,7 +428,7 @@ function loadMonacoLoader() {
           "script"
         );
       script.src =
-        "https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.2/min/vs/loader.min.js";
+        loaderUrl;
       script.onload = () => {
         resolve();
       };
@@ -465,18 +465,20 @@ async function checkJavaScriptWorker(monaco) {
 }
 
 let runtimePromise;
-export function loadMonacoRuntime() {
+export function loadMonacoRuntime(loaderUrl = "https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.2/min/vs/loader.min.js") {
   if (window.monaco?.editor) return Promise.resolve(window.monaco);
   if (!runtimePromise) runtimePromise = (async () => {
-    await loadMonacoLoader();
+    const base = new URL("../", loaderUrl).href;
+    const vs = new URL(".", loaderUrl).href.slice(0, -1);
+    await loadMonacoLoader(loaderUrl);
     await new Promise(
       (resolve, reject) => {
         window.MonacoEnvironment = {
           getWorkerUrl() {
             const workerSource =
               `
-                self.MonacoEnvironment = { baseUrl: "https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.2/min/" };
-                importScripts("https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.2/min/vs/base/worker/workerMain.js");
+                self.MonacoEnvironment = { baseUrl: ${JSON.stringify(base)} };
+                importScripts(${JSON.stringify(vs + "/base/worker/workerMain.js")});
               `;
             return URL.createObjectURL(
               new Blob(
@@ -491,7 +493,7 @@ export function loadMonacoRuntime() {
 
         window.require.config({
           paths: {
-            vs: "https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.2/min/vs",
+            vs,
           },
         });
 
@@ -526,7 +528,7 @@ export async function initializePlaygroundMonaco(
   } = options;
 
   try {
-    const monaco = await loadMonacoRuntime();
+    const monaco = await loadMonacoRuntime(options.monacoLoaderUrl);
     monaco.languages.typescript.javascriptDefaults.setEagerModelSync(
       true
     );

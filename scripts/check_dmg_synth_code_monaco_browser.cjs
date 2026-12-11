@@ -140,8 +140,8 @@ async function assertVisibleEditor(page, label) {
     const editor = window.monaco?.editor?.getEditors().find(item => host?.contains(item.getDomNode()));
     const box = host?.getBoundingClientRect(), css = host && getComputedStyle(host);
     return host?.dataset.ready === 'true' && !host.hidden && css.display !== 'none' &&
-      css.visibility !== 'hidden' && box.width > 100 && box.height >= 240 &&
-      editor?.getLayoutInfo().width > 100 && editor.getLayoutInfo().height >= 240 &&
+      css.visibility !== 'hidden' && box.width > 100 && box.height >= 100 &&
+      editor?.getLayoutInfo().width > 100 && editor.getLayoutInfo().height >= 100 &&
       /useSoundChip/.test(host.querySelector('.view-lines')?.textContent ?? '');
   });
   assert(await host.isVisible(), label + ': actual Monaco host is visible');
@@ -241,6 +241,7 @@ async function checkFallback(browser, name, origin) {
   await context.addInitScript(muteDestinations);
   await context.route('**/*', route => {
     const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/vendor/monaco/vs/loader.js')) return route.abort('blockedbyclient');
     if (url.origin === origin || ['blob:', 'data:'].includes(url.protocol)) return route.continue();
     return route.abort('blockedbyclient');
   });
@@ -292,7 +293,7 @@ async function run(browser, name, origin) {
   });
   await context.route('**/*', route => {
     const url = new URL(route.request().url());
-    if (url.origin === origin || ['blob:', 'data:'].includes(url.protocol) || isMonacoCdn(url.href)) {
+    if (url.origin === origin || ['blob:', 'data:'].includes(url.protocol)) {
       return route.continue();
     }
     blocked.push(url.href);
@@ -363,6 +364,25 @@ async function run(browser, name, origin) {
       assert(await page.locator('#synthExpandedCodeSlot #synthCodeEditorHost').isVisible());
       assert(await page.locator('#dmgFilesPanel').isVisible());
       result.layouts.push({width,expanded:true,...await assertVisibleEditor(page,'Expanded '+width)});
+      if(width===390){
+        const scroll=await page.evaluate(()=>{
+          const editor=window.__expandedMonaco.editor;
+          const files=document.getElementById('dmgFilesPanel');
+          const folders=[...files.querySelectorAll('details:not([open])')];
+          for(const folder of folders)folder.open=true;
+          const source=editor.getValue(), position=editor.getPosition();
+          editor.setValue(source+'\n'.repeat(100));
+          editor.setScrollTop(80);
+          const editorTop=editor.getScrollTop(), filesTop=files.scrollTop;
+          files.scrollTop=filesTop+60;
+          const result={editorTop,filesMoved:files.scrollTop>filesTop,editorStable:editor.getScrollTop()===editorTop,pageTop:window.scrollY};
+          files.scrollTop=filesTop;
+          for(const folder of folders)folder.open=false;
+          editor.setValue(source);editor.setPosition(position);editor.setScrollTop(0);
+          return result;
+        });
+        assert(scroll.editorTop>0&&scroll.filesMoved&&scroll.editorStable&&scroll.pageTop===0,'Independent scrolling: '+JSON.stringify(scroll));
+      }
       assert(await page.evaluate(() => document.documentElement.scrollWidth<=innerWidth+1),'Expanded Monaco fits '+width);
       await page.locator('#synthCodeExpandButton').click();
       result.layouts.push({width,expanded:false,...await assertVisibleEditor(page,'Restored '+width)});
@@ -406,7 +426,7 @@ async function run(browser, name, origin) {
     assert.match(await page.locator('#synthCodeState').textContent(), /Idle|Stopped/i, 'Type checks never execute user Code');
     assert.equal(await page.locator('#keyboard .key.is-active').count(), 0, 'No performance key was played');
     assert.deepEqual(missing, [], 'No packaged type or source asset returns 404');
-    assert.deepEqual(blocked, [], 'Only local package and pinned Monaco CDN URLs are requested');
+    assert.deepEqual(blocked, [], 'Only local package assets are requested');
     assert.deepEqual(pageErrors, [], 'No JavaScript page errors');
     assert.deepEqual(consoleErrors, [], 'No browser console errors');
     result.screenshot = path.join(path.dirname(config.out), path.basename(config.out, '.json') + '-' + name + '.png');

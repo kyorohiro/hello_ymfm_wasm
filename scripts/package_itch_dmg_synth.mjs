@@ -56,6 +56,9 @@ export async function packageDmgSynth({version='dev',releaseDir=join(root,'relea
   for(const [source,destination]of [['docs/playground/vendor/fflate-LICENSE','playground/vendor/fflate-LICENSE'],['packages/virtual-files/LICENSE','licenses/tetorica-virtual-files/LICENSE']]){
     await mkdir(join(stage,destination.slice(0,destination.lastIndexOf('/'))),{recursive:true});await copyFile(join(root,source),join(stage,destination));inputs.add(source);
   }
+  const monacoDir='synth-dmg/vendor/monaco';
+  await cp(join(root,'docs',monacoDir),join(stage,monacoDir),{recursive:true});
+  for(const name of await filesIn(join(stage,monacoDir)))inputs.add('docs/'+monacoDir+'/'+name);
   const effectSource='tetorica_src/runtime/generated/effects/gain.wasm',effectPath='js/native_audio_effect.wasm';
   await copyFile(join(root,effectSource),join(stage,effectPath));inputs.add(effectSource);
   const effectKit='sources/code-effects';

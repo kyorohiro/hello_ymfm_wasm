@@ -27,7 +27,7 @@ function textFile(project,path,allowTextFiles=false) {
 
 export function setupSynthCodeControls({project,files,getRuntime,onBeforeRun=async()=>{},onModeChange=()=>{},onViewChange=()=>{},onExpandedChange=()=>{},setStatus=()=>{},getStarterCode=()=>DEFAULT_CODE,
   onRunRequest,onStopRequest,onPlaybackChange,
-  editorChip='ym2612',transformDeclarations=selectSynthCodeDeclarations,journalKey=JOURNAL_KEY,definitionRuntimeFile='playground_code_runtime.js',
+  monacoLoaderUrl,editorChip='ym2612',transformDeclarations=selectSynthCodeDeclarations,journalKey=JOURNAL_KEY,definitionRuntimeFile='playground_code_runtime.js',
   allowTextFiles=false,keepRunningOnKeyboard=false,persistentExpanded=false,maxTextLength=MAX_CODE_LENGTH,writeText=(path,source)=>project.fs.writeText(path,source),
   loadEditor=async()=>({initializePlaygroundMonaco})}={}) {
   if(!project?.fs||typeof getRuntime!=='function')throw TypeError('Code input needs a project and runtime factory.');
@@ -175,7 +175,7 @@ export function setupSynthCodeControls({project,files,getRuntime,onBeforeRun=asy
     if(monacoLoading||disposed)return monacoLoading;
     monacoLoading=Promise.resolve().then(()=>loadEditor()).then(({initializePlaygroundMonaco})=>{
       if(disposed)return;
-      return initializePlaygroundMonaco({chip:editorChip,editor:textarea,editorHost,
+      return initializePlaygroundMonaco({monacoLoaderUrl,chip:editorChip,editor:textarea,editorHost,
         declarationFiles:['tetorica-playground-globals'],transformDeclarations,
         definitionRuntimeFile,
         getEditorValue:()=>adapter.getValue(),getActiveVirtualPath:()=>activePath??'/index.js',
