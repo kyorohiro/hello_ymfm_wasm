@@ -1,3 +1,4 @@
+import {formatOpmVoice,parseOpm} from '../synth-cps1/opm.js';
 import {setupSongPlayer} from './song-player.js';
 import {setupSynthMenu} from '../synth/synth_menu.js';
 import {arrangeVoiceSections} from '../synth-cps1/voice-tabs.js';
@@ -397,6 +398,54 @@ editor = setupSynthMonacoEditor({
 });
 $('filesToggle').disabled = false;
 $('openScript').onclick = () => changeMode('code');
+const presetKey = 'x-fm2151.opm-presets';
+function readPresets() {
+  return JSON.parse(localStorage.getItem(presetKey) ?? '{}');
+}
+function showPresets(presets) {
+  const list = $('opmFiles');
+  list.replaceChildren();
+  for (const [name,text] of Object.entries(presets)) {
+    const button = document.createElement('button');
+    button.textContent = name;
+    button.title = 'Load on the selected FM channel';
+    button.onclick = () => {
+      try {
+        const [voice] = parseOpm(text);
+        const ch = panel.getSelectedChannel();
+        panel.selectChannel(ch);
+        editVoice('setVoice',[ch,voice.patch]);
+        (songMasks ?? keyMasks)[ch] = voice.mask;
+        if ($('opmGlobals').checked) {
+          editVoice('setLFO',[voice.lfo]);
+          editVoice('setNoise',[voice.noise]);
+        }
+        dirty = true;
+        status('Loaded /presets/'+name+' on CH'+(ch+1));
+      } catch (error) { fail(error); }
+    };
+    list.append(button);
+  }
+  $('presetFolder').hidden = !list.childElementCount;
+}
+try { showPresets(readPresets()); } catch (error) { fail(error); }
+$('saveCh').onclick = () => {
+  try {
+    const ch = panel.getSelectedChannel();
+    const state = (songFm ?? inspector).read();
+    const voice = {...state.channels[ch],keyMask:(songMasks ?? keyMasks)[ch]};
+    const presets = readPresets();
+    const stem = 'ch'+(ch+1);
+    let name = stem+'.opm';
+    for (let n=2; Object.hasOwn(presets,name); n++) name = stem+'-'+n+'.opm';
+    presets[name] = formatOpmVoice(name.slice(0,-4),voice,state.lfo,state.noise,'Tetorica X FM2151 Synth');
+    localStorage.setItem(presetKey,JSON.stringify(presets));
+    showPresets(presets);
+    setFilesOpen(true);
+    $('presetFolder').open = true;
+    status('Saved /presets/'+name);
+  } catch (error) { fail(error); }
+};
 function stopCode() {
   runId++;
   worker?.terminate();
@@ -476,6 +525,8 @@ function updateSongMonitor(data) {
     Object.assign(songFm,{registers,keyMasks,amDepth,pmDepth});
     songMasks=data.masks;
   } else {songFm=null; songMasks=null;}
+  $('saveCh').disabled = Boolean(songFm && !paused);
+  $('opmFiles').inert = $('saveCh').disabled;
   const pcm=data?.pcm;
   songHasPcm=Boolean(pcm);
   $('songPcm').hidden=!pcm;

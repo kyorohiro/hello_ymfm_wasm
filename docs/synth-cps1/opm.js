@@ -39,10 +39,10 @@ export function parseOpm(text) {
   return voices;
 }
 
-export function formatOpmVoice(name,voice,lfo,noise){
+export function formatOpmVoice(name,voice,lfo,noise,source='Tetorica CPS1 Synth'){
   const {pan={},feedback=0,algorithm=0,ams=0,pms=0,keyMask=15}=voice;
   const lines=[
-    '// Tetorica CPS1 Synth',
+    '// '+source,
     '@:0 '+name,
     'LFO: '+[lfo.frequency,lfo.amDepth,lfo.pmDepth,lfo.waveform,noise.frequency].join(' '),
     'CH: '+[(pan.left?64:0)|(pan.right?128:0),feedback,algorithm,ams,pms,keyMask<<3,noise.enabled?128:0].join(' '),
