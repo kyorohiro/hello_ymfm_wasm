@@ -28,7 +28,7 @@ const server=http.createServer(async(request,response)=>{
   }catch(error){missing.push({url:request.url,error:error.message});response.writeHead(404).end(error.message);}
 });
 const CODE='/index.js',TONE='/presets/Workspace.dmg.json',TEXT='/notes.txt',SONG='/vgm/workspace.vgm',DB='tetorica-dmg-synth-files';
-const TAB_IDS=['synthInputCodeTab','dmgChipTab','synthInputKeyboardTab'];
+const TAB_IDS=['synthInputCodeTab','dmgChipTab','dmgMixerTab','synthInputKeyboardTab'];
 const HOLD=`const gb=await useSoundChip('gameboy');
 context.starts=(context.starts??0)+1;
 const prepared=await livePrepare('workspace-motion',()=>({visits:0}));
@@ -114,6 +114,11 @@ async function check(browser,name,origin,fixture){
   }
   async function openFiles(value=true){if(await page.locator('#dmgFilesPanel').isVisible()!==value)await page.locator('#dmgFilesToggle').click();
     if(value)for(let n=0;n<20;n++){const closed=page.locator('#dmgFilesTree details:not([open]) > summary');if(!await closed.count())break;await closed.first().click();}}
+  async function setApuMix(value){
+    await choose('dmgMixerTab');
+    await page.locator('#dmgApuVolume').evaluate((input,value)=>{input.value=String(value);input.dispatchEvent(new Event('input',{bubbles:true}));},value);
+    assert.equal(await page.locator('#dmgApuVolumeValue').textContent(),Math.round(value*100)+'%');
+  }
   async function select(name){await openFiles();await row(name).click();await ready();await until(()=>page.locator('#dmgFilesSelected').textContent().then(value=>value===name),'Selected file '+name);}
   async function choose(id){await page.locator('#'+id).click();await until(()=>page.locator('#'+id).getAttribute('aria-selected').then(value=>value==='true'),'Selected tab '+id);}
   async function assertTabs(selected){
@@ -200,6 +205,10 @@ async function check(browser,name,origin,fixture){
     for(const id of TAB_IDS){await choose(id);await assertTabs(id);await running();await identity();assert.equal(await page.locator('#dmgChannelSelect [aria-pressed=true]').getAttribute('value'),'1');
       const current=await read('observeCode');assert.deepEqual(current.registers,before.registers);assert.deepEqual(current.voice,before.voice);await sameGraph(graph);}
     measurements.afterViews=await output();assert(Math.abs(measurements.afterViews.acRms/measurements.initialOutput.acRms-1)<.08);
+    await setApuMix(.5);
+    await until(async()=>Math.abs((await output()).acRms/measurements.initialOutput.acRms-.5)<.04,'DMG APU fader halves Code output');
+    assert.equal(await page.locator('#masterVolumeValue').textContent(),'70%');
+    await setApuMix(1);
     await returnCode();await page.locator('#masterVolume').evaluate(node=>{node.value='1.4';node.dispatchEvent(new Event('input',{bubbles:true}));});await until(()=>page.locator('#masterVolumeValue').textContent().then(value=>value==='140%'),'Master boost');
     await pause(220);measurements.boosted=await output();assert(measurements.boosted.acRms>measurements.afterViews.acRms*1.8);assert.equal(await page.locator('#masterVolume').getAttribute('data-boosted'),'true');
     await page.locator('#masterVolume').evaluate(node=>{node.value='.7';node.dispatchEvent(new Event('input',{bubbles:true}));});
@@ -225,13 +234,15 @@ async function check(browser,name,origin,fixture){
     await page.setViewportSize({width:1360,height:1050});await returnCode();await page.locator('#synthCodeStopButton').click();await until(()=>page.locator('#synthCodeState').textContent().then(value=>/Stopped|Idle/.test(value)),'Stopped Code');
     step('Desktop and 390px Code/APU/Keyboard layouts, Files open/closed and restoration fit without zero-size Monaco or unmasked page overflow');
 
-    await page.locator('#synthWorkspaceSynthButton').click();await page.locator('#dmgSongSelect').selectOption(SONG);await page.locator('#dmgSongPlayButton').click();await until(()=>page.locator('#dmgSongPlayer').getAttribute('data-state').then(value=>value==='playing'),'VGM playing');
+    await page.locator('#synthWorkspaceSynthButton').click();await choose('dmgChipTab');await page.locator('#dmgSongSelect').selectOption(SONG);await page.locator('#dmgSongPlayButton').click();await until(()=>page.locator('#dmgSongPlayer').getAttribute('data-state').then(value=>value==='playing'),'VGM playing');
     await until(()=>page.locator('#dmgSongPlayer').getAttribute('data-position-frames').then(value=>Number(value)>4410),'Nonzero VGM position');const playingFrame=Number(await page.locator('#dmgSongPlayer').getAttribute('data-position-frames'));
+    await setApuMix(0);await until(async()=>(await output()).acRms<1e-7,'DMG APU fader silences VGM');
+    await setApuMix(1);await until(async()=>(await output()).acRms>1e-5,'VGM audible again');
     await page.locator('#synthWorkspaceCodeButton').click();for(const id of TAB_IDS){await choose(id);assert.equal(await page.locator('#dmgSongPlayer').getAttribute('data-state'),'playing');}
     assert(Number(await page.locator('#dmgSongPlayer').getAttribute('data-position-frames'))>=playingFrame);await choose('dmgChipTab');await page.locator('#dmgSongPlayButton').click();await until(()=>page.locator('#dmgSongPlayer').getAttribute('data-state').then(value=>value==='paused'),'VGM paused');
     const frame=await page.locator('#dmgSongPlayer').getAttribute('data-position-frames');assert(Number(frame)>4410);measurements.pausedVgmFrames=Number(frame);await page.locator('#dmgChannelSelect button[value="0"]').click();
     for(const id of TAB_IDS){await choose(id);assert.equal(await page.locator('#dmgSongPlayer').getAttribute('data-state'),'paused');assert.equal(await page.locator('#dmgSongPlayer').getAttribute('data-position-frames'),frame);assert.equal(await page.locator('#dmgChannelSelect [aria-pressed=true]').getAttribute('value'),'0');}
-    await page.locator('#synthWorkspaceSynthButton').click();assert.equal(await page.locator('#dmgSongPlayer').getAttribute('data-position-frames'),frame);await page.locator('#dmgSongStopButton').click();
+    await page.locator('#synthWorkspaceSynthButton').click();await choose('dmgChipTab');assert.equal(await page.locator('#dmgSongPlayer').getAttribute('data-position-frames'),frame);await page.locator('#dmgSongStopButton').click();
     step('Header and workspace navigation preserve VGM Play/Pause, exact nonzero paused frame and selected channel without starting Code');
     classifyErrors();measurements.audit=await audit();assert(measurements.audit.physicallyMuted);assert.deepEqual(measurements.audit.rejections,[]);assert.deepEqual(errors,[]);assert.deepEqual(consoleErrors,[]);
     if(config.editor==='monaco'){assert.deepEqual(rawConsoleErrors,[]);assert.deepEqual(cdnFailures,[]);}

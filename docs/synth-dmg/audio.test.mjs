@@ -74,14 +74,15 @@ test('Game Boy audio is lazy and routes one fixed balance before the user Master
   const f = fixture(); assert.equal(f.context,undefined);
   const audio = await f.create({volume:.7});
   assert.equal(f.events[0],'resume'); assert.equal(f.timers.size,0);
-  const [balance, fade, master] = f.context.gains;
+  const [balance, fade, mix, master] = f.context.gains;
   assert.equal(balance.gain.value,.28); assert.equal(master.gain.value,.7);
   assert.equal(audio.outputNode,master);
   assert.equal(fade.gain.value,1); assert.equal(audio.codeInputNode,balance); assert.equal(audio.codeOutputNode,fade); assert.equal(audio.codeFadeNode,fade);
-  assert.deepEqual(f.node.connections,[balance]); assert.deepEqual(balance.connections,[fade]); assert.deepEqual(fade.connections,[master]); assert.deepEqual(master.connections,[f.context.destination]);
+  assert.deepEqual(f.node.connections,[balance]); assert.deepEqual(balance.connections,[fade]); assert.deepEqual(fade.connections,[mix]); assert.deepEqual(mix.connections,[master]); assert.deepEqual(master.connections,[f.context.destination]);
   assert.equal(audio.songInputNode.gain.value,.28);
-  assert.deepEqual(audio.songInputNode.connections,[master],'VGM has the same single Master without Code FX/fade');
+  assert.deepEqual(audio.songInputNode.connections,[mix],'VGM has the same single Master without Code FX/fade');
   audio.setVolume(3.8); assert.equal(master.gain.value,3.8); assert.equal(balance.gain.value,.28);
+  assert.equal(mix.gain.value,1); audio.setApuVolume(.4); assert.equal(mix.gain.value,.4); assert.equal(master.gain.value,3.8);
   audio.setVolume(0); assert.equal(master.gain.value,0);
   assert.throws(() => audio.setVolume(3.81),/Master/);
   assert.deepEqual(await audio.read(),{voices:[]});
@@ -92,12 +93,12 @@ test('Game Boy audio is lazy and routes one fixed balance before the user Master
 
 test('the final Master bus can route to a desktop tap while retaining passive monitors and the same engine', async () => {
   const f = fixture(), audio = await f.create({volume:.7});
-  const [balance, fade, master] = f.context.gains, monitor = {}, desktopTap = {};
+  const [balance, fade, mix, master] = f.context.gains, monitor = {}, desktopTap = {};
   master.connect(monitor);
   audio.outputNode.disconnect(audio.context.destination);
   audio.outputNode.connect(desktopTap);
   assert.deepEqual(master.connections,[monitor, desktopTap]);
-  assert.deepEqual(f.node.connections,[balance]); assert.deepEqual(balance.connections,[fade]); assert.deepEqual(fade.connections,[master]);
+  assert.deepEqual(f.node.connections,[balance]); assert.deepEqual(balance.connections,[fade]); assert.deepEqual(fade.connections,[mix]); assert.deepEqual(mix.connections,[master]);
   audio.setVolume(3.8); assert.equal(master.gain.value,3.8);
   await audio.command('stop'); await audio.command('setPitch',[0]);
   audio.outputNode.disconnect(desktopTap); audio.outputNode.connect(audio.context.destination);
@@ -187,7 +188,7 @@ test('Code acquisition is cached, nested APIs use the same engine RPC and invali
   const count = f.messages.length;
   for (const invoke of [() => client.pulse.noteOn(2,'C4'),() => client.noteOn(3,'C4'),() => client.noteOn(0,'C0'),
     () => client.setClock(1),() => client.wave.keyOn(2)]) assert.throws(invoke);
-  assert.equal(f.messages.length,count); assert.equal(f.context.gains.length,4); assert.equal(f.context.closeCount,0);
+  assert.equal(f.messages.length,count); assert.equal(f.context.gains.length,5); assert.equal(f.context.closeCount,0);
   await audio.dispose(); assert(!client.isCurrent()); assert.throws(() => client.keyOn(0),{name:'AbortError'});
 });
 

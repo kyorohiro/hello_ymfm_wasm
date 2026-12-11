@@ -113,7 +113,7 @@ async function ensureAudio() {
     $('startAudio').disabled = true;
     status('Preparing DMG audio…');
     opening = (async () => {
-      const engine = await createAudio({volume: Number($('masterVolume').value), onError: audioFailed});
+      const engine = await createAudio({volume: Number($('masterVolume').value), apuVolume: Number($('dmgApuVolume').value), onError: audioFailed});
       try {
         // Manual drafts remain visible while WASM loads, but only accepted
         // settings and the existing physical-channel bank may reach the APU.
@@ -126,6 +126,7 @@ async function ensureAudio() {
         } while (applied !== playbackRevision || appliedPitch !== pitch);
         if (disposed) throw new Error('DMG Synth is closed');
         engine.setVolume(Number($('masterVolume').value));
+        engine.setApuVolume(Number($('dmgApuVolume').value));
         audio = engine;
         visualizer.connect(engine.context, engine.outputNode);
         $('startAudio').textContent = 'Audio ready';
@@ -682,18 +683,41 @@ codeHost=setupGameboyCodeHost({ensureAudio,getAudio:()=>audio,getSettings:()=>re
   onViewChange:mode=>{expandedTabs?.showInput(mode);renderChannelView();},
   onExpandedChange:value=>{expandedTabs?.setExpanded(value);renderChannelView();},
   onActivity:syncCodeActivity,setStatus:status});
-const chipTab=$('dmgChipTab');
+const chipTabs=[$('dmgChipTab'),$('dmgMixerTab')];
 function selectChip(tab){
-  if(disposed||tab!==chipTab)return false;
+  if(disposed||!chipTabs.includes(tab))return false;
+  for(const button of chipTabs){
+    const selected=button===tab;
+    $(button.getAttribute('aria-controls')).hidden=!selected;
+    button.setAttribute('aria-selected',String(selected));
+    button.tabIndex=selected?0:-1;
+  }
   expandedTabs?.showChip(tab);
   renderChannelView();visualizer.wake();return true;
 }
-chipTab.addEventListener('click',()=>{
-  selectChip(chipTab);
-  if(codeHost.controls.isExpanded())chipTab.focus();else chipTab.blur();
+for(const tab of chipTabs){
+  tab.addEventListener('click',()=>{
+    selectChip(tab);
+    if(codeHost.controls.isExpanded())tab.focus();else tab.blur();
+  });
+  tab.addEventListener('keydown',event=>{
+    if(codeHost.controls.isExpanded())return;
+    let next;
+    if(event.key==='Home')next=chipTabs[0];
+    else if(event.key==='End')next=chipTabs.at(-1);
+    else if(['ArrowLeft','ArrowRight'].includes(event.key))next=chipTabs.find(button=>button!==tab);
+    if(next){event.preventDefault();selectChip(next);next.focus();}
+  });
+}
+const apuVolume=$('dmgApuVolume');
+apuVolume.addEventListener('input',()=>{
+  const value=Number(apuVolume.value);
+  $('dmgApuVolumeValue').textContent=`${Math.round(value*100)}%`;
+  audio?.setApuVolume(value);visualizer.wake();
 });
+apuVolume.addEventListener('change',()=>apuVolume.blur());
 expandedTabs=setupSynthExpandedTabs({codeControls:codeHost.controls,selectChip,
-  elements:{editor:$('dmgSynthEditor'),chipTabs:[chipTab],volume:null},
+  elements:{editor:$('dmgSynthEditor'),chipTabs,volume:null},
   getChipView:tab=>tab.dataset.dmgChip});
 codeLive=createGameboyCodeLive({getAudio:()=>audio,isRunning:()=>Boolean(codeHost?.isRunning()),onUpdate:renderCodeLive,retainSnapshot:true});
 editorLive=createGameboyCodeLive({getAudio:()=>audio,isRunning:()=>Boolean(audio&&channelContext()==='synth'),onUpdate:renderCodeLive,method:'observeEditor',retainSnapshot:true});

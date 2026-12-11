@@ -276,6 +276,9 @@ layouts, the Pitch wheel and preset files are software performance tools.
 through a passive analyser branch. The display does not add a second speaker
 connection. Idle / hidden displays stop updating.
 
+**Mixer → DMG APU** adjusts keyboard, Code and VGM volume together before Master.
+The fader ranges from 0 to 380% and starts at 100%.
+
 Master ranges from **0 to 380%** and turns **orange above 100%**. It scales
 the output separately from the chip's authored volume / envelope settings,
 using the existing Game Boy source balance as its reference.

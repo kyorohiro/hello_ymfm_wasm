@@ -12,23 +12,24 @@ export const GAMEBOY_SYNTH_BALANCE = .28;
 const DEADLINE_MS = 15000;
 const COMMANDS = new Set(['read', 'observeCode', 'observeEditor', 'setPreset', 'loadPreset', 'loadChannelBank', 'applyChannelEdit', 'applyCodePreset', 'applyCodeEdit', 'releaseKeyboard', 'noteOn', 'noteOff', 'setPitch', 'stop', 'beginCode', 'code', 'codeTimed']);
 
-function validateVolume(value) {
-  if (!Number.isFinite(value) || value < 0 || value > 3.8) throw new RangeError('Game Boy Master must be from 0 to 3.8');
+function validateVolume(value, label='Master') {
+  if (!Number.isFinite(value) || value < 0 || value > 3.8) throw new RangeError(`Game Boy ${label} must be from 0 to 3.8`);
 }
 
 /** A user-gesture-created, single-APU audio engine. Importing this module starts
  * no audio. outputNode carries the final, Master-scaled signal; attach meters
  * there as passive branches, without connecting them to destination again.
- * @param {{volume?:number,onError?:(error:Error)=>void}} [options]
+ * @param {{volume?:number,apuVolume?:number,onError?:(error:Error)=>void}} [options]
  */
-export async function createAudio({volume = .7, onError = () => {}, signal} = {}) {
+export async function createAudio({volume = .7, apuVolume = 1, onError = () => {}, signal} = {}) {
   validateVolume(volume);
+  validateVolume(apuVolume,'APU volume');
   signal?.throwIfAborted();
   const Context = globalThis.AudioContext ?? globalThis.webkitAudioContext;
   if (!Context) throw new Error('This browser does not support Web Audio');
   const context = new Context({latencyHint:'interactive'});
   const controller = new AbortController(), pending = new Map();
-  let node = null, balance = null, codeFade = null, master = null, songInput = null, disposed = false, closing = null;
+  let node = null, balance = null, codeFade = null, apuMix = null, master = null, songInput = null, disposed = false, closing = null;
   let codeGeneration = 0, codeOwner = null;
   const invalidateCode = () => {
     const retired=codeOwner;codeGeneration++;codeOwner=null;
@@ -66,6 +67,7 @@ export async function createAudio({volume = .7, onError = () => {}, signal} = {}
     balance?.disconnect();
     codeFade?.disconnect();
     songInput?.disconnect();
+    apuMix?.disconnect();
     master?.disconnect();
     closing = (async () => { if (context.state !== 'closed') await context.close(); })();
     return closing;
@@ -126,12 +128,20 @@ export async function createAudio({volume = .7, onError = () => {}, signal} = {}
     nativeClearTimer(startupTimer);
     balance = context.createGain(); balance.gain.value = GAMEBOY_SYNTH_BALANCE;
     codeFade = context.createGain(); codeFade.gain.value = 1;
+    apuMix = context.createGain(); apuMix.gain.value = apuVolume;
     master = context.createGain(); master.gain.value = volume;
-    node.connect(balance); balance.connect(codeFade); codeFade.connect(master); master.connect(context.destination);
+    node.connect(balance); balance.connect(codeFade); codeFade.connect(apuMix); apuMix.connect(master); master.connect(context.destination);
     // Reference VGM PCM has its own APU and bypasses Code's FX/fade, then
-    // shares this one post-balance Master bus and passive output monitor.
+    // joins keyboard and Code at the DMG APU fader before Master.
     songInput = context.createGain(); songInput.gain.value = GAMEBOY_SYNTH_BALANCE;
-    songInput.connect(master);
+    songInput.connect(apuMix);
+
+    function rampGain(parameter,value) {
+      const now = context.currentTime;
+      if (typeof parameter.cancelAndHoldAtTime === 'function') parameter.cancelAndHoldAtTime(now);
+      else { const current = parameter.value; parameter.cancelScheduledValues(now); parameter.setValueAtTime(current, now); }
+      parameter.linearRampToValueAtTime(value, now + .01);
+    }
 
     async function command(method, args = []) {
       assertOpen();
@@ -215,10 +225,11 @@ export async function createAudio({volume = .7, onError = () => {}, signal} = {}
       },
       setVolume(value) {
         assertOpen(); validateVolume(value);
-        const parameter = master.gain, now = context.currentTime;
-        if (typeof parameter.cancelAndHoldAtTime === 'function') parameter.cancelAndHoldAtTime(now);
-        else { const current = parameter.value; parameter.cancelScheduledValues(now); parameter.setValueAtTime(current, now); }
-        parameter.linearRampToValueAtTime(value, now + .01);
+        rampGain(master.gain,value);
+      },
+      setApuVolume(value) {
+        assertOpen(); validateVolume(value,'APU volume');
+        rampGain(apuMix.gain,value);
       },
       dispose,
     };

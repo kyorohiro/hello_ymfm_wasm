@@ -93,8 +93,16 @@
           <div id="synthExpandedTabsSlot" hidden></div>
           <div id="dmgSynthEditor">
           <div id="dmgChipTabs" class="dmg-chip-tabs" role="tablist" aria-label="Sound chip">
-            <button id="dmgChipTab" type="button" role="tab" aria-selected="true" aria-controls="dmgSynthEditor" data-dmg-chip="gameboy">DMG APU</button>
+            <button id="dmgChipTab" type="button" role="tab" aria-selected="true" aria-controls="dmgApuPanel" data-dmg-chip="gameboy">DMG APU</button>
+            <button id="dmgMixerTab" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="dmgMixerPanel" data-dmg-chip="mixer">Mixer</button>
           </div>
+          <div id="dmgMixerPanel" role="tabpanel" aria-labelledby="dmgMixerTab" hidden>
+            <label class="master-control" for="dmgApuVolume">DMG APU
+              <input id="dmgApuVolume" type="range" min="0" max="3.8" step="0.01" value="1">
+              <output id="dmgApuVolumeValue" for="dmgApuVolume">100%</output>
+            </label>
+          </div>
+          <div id="dmgApuPanel" role="tabpanel" aria-labelledby="dmgChipTab">
       <section id="dmgSongPlayer" class="dmg-song-player" aria-label="VGM reference song">
         <div class="dmg-song-transport">
           <label for="dmgSongSelect">VGM <select id="dmgSongSelect" aria-label="VGM songs in Files"><option value="">No songs in /vgm</option></select></label>
@@ -164,6 +172,7 @@
         <label class="instrument-name-control" for="instrumentName">Instrument name <input id="instrumentName" type="text" maxlength="80" value="Pulse" autocomplete="off"></label>
         <textarea id="codeOutput" readonly spellcheck="false" rows="8" aria-label="Generated instrument JavaScript" hidden></textarea>
       </section>
+          </div>
           </div>
 
       <section id="synthInputSection" class="keyboard-section dmg-input-section" aria-labelledby="keyboardHeading" data-input-mode="keyboard">

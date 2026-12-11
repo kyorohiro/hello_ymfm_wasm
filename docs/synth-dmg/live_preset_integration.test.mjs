@@ -20,7 +20,7 @@ function fixture({audio=true,autoApply=true,blockedQueue=null,apply=async(_value
   let running=!vgm,owner={current:true},backend=createDefaultPreset(),bank=createGameboyChannelBank(backend),queue=Promise.resolve();
   const calls=[],publishes=[],songCalls=[],elements=new Map();
   const commit=value=>{bank=updateGameboyChannelBank(bank,backend,value);backend=readPreset(value);};
-  const engine={context:{},outputNode:{},setVolume(){},resume:async()=>{},dispose:async()=>{},
+  const engine={context:{},outputNode:{},setVolume(){},setApuVolume(){},resume:async()=>{},dispose:async()=>{},
     getGameboyClient(){const pinned=owner;return Promise.resolve({isCurrent:()=>pinned.current});},
     async applyCodePreset(value,options){calls.push({method:'apply',value:readPreset(value),replace:options.replace,isCurrent:options.isCurrent});
       await apply(value,options,()=>{bank=updateGameboyChannelBank(bank,backend,value,{replace:options.replace});backend=readPreset(value);});return true;},
