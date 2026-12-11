@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+const {setChannelAutoUpdate}=require('../test/helpers/dmg_channel_setting.cjs');
 // Original VGM / VGZ, actual DMG APU, headless only. Intercept every speaker
 // destination before app JS and force gain zero; Chromium is muted as well.
 // node scripts/check_dmg_synth_song_channels_browser.cjs --root=docs --entry=/synth-dmg/index.html
@@ -130,8 +131,8 @@ async function check(browser,name,origin,fixture,loadCassette){
     }
     measurements.isolated=isolated;await channels(page,[]);measurements.allOff=await drained(page,false);assert.equal((await state(page)).phase,'playing');
     await page.locator('#dmgChannelSelect button[value="2"]').click();const wave=await page.evaluate(()=>__dmgSongAudit.wave());assert.deepEqual(wave,fixture.wave);
-    await page.locator('#dmgAutoUpdate').uncheck();const readout=await page.locator('#dmgChannelReadout').textContent();
-    await channels(page,[2]);await drained(page,true);assert.deepEqual(await page.evaluate(()=>__dmgSongAudit.wave()),wave);assert.equal(await page.locator('#dmgChannelReadout').textContent(),readout);await page.locator('#dmgAutoUpdate').check();
+    await setChannelAutoUpdate(page,false);const readout=await page.locator('#dmgChannelReadout').textContent();
+    await channels(page,[2]);await drained(page,true);assert.deepEqual(await page.evaluate(()=>__dmgSongAudit.wave()),wave);assert.equal(await page.locator('#dmgChannelReadout').textContent(),readout);await setChannelAutoUpdate(page,true);
     assert.deepEqual((await read(page)).preset,author.preset);
 
     step('Channel choices persist through Stop, source change, replay and seek');

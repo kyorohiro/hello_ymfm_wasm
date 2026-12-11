@@ -208,7 +208,7 @@ async function check(browser,name,origin,loadCassette){
     await until(()=>page.locator('#voiceEditor').getAttribute('data-readonly').then(value=>value==='false'),'Live editable');
     const startCommands=await page.evaluate(()=>__dmgCodeAudit.drain());
     assert.equal(await page.locator('#instrumentName').evaluate(input=>input.readOnly),true);
-    await page.locator('#instrumentName').focus();await page.keyboard.press('Enter');
+    await page.locator('#synthMenuButton').click();await page.locator('#instrumentName').focus();await page.keyboard.press('Enter');if(await page.locator('#synthMenu').evaluate(menu=>menu.open))await page.locator('#synthMenuButton').click();
     assert(await read(page,'observeCode'),'Enter in the read-only instrument name keeps the Code lease');
     assert.match(await page.locator('#synthCodeState').textContent(),/Running|Playing/);
     for(const [channel,kind]of [[0,'Pulse'],[1,'Pulse'],[2,'Wave'],[3,'Noise']]){

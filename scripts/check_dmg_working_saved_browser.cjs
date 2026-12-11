@@ -325,7 +325,7 @@ async function check(browser,name,origin,fixture){
     if(config.editor==='fallback')await page.locator('#synthCodeEditor').focus();
     else await page.evaluate(()=>monaco.editor.getEditors().find(editor=>document.getElementById('synthCodeEditorHost').contains(editor.getDomNode())).focus());
     await page.keyboard.press('a');await noExecution();await edit(A,focusSource);await save(A);
-    const focusName=await page.locator('#instrumentName').inputValue();await page.locator('#instrumentName').focus();await page.keyboard.press('a');await noExecution();await page.locator('#instrumentName').fill(focusName);await page.locator('#instrumentName').press('Escape');
+    const focusName=await page.locator('#instrumentName').inputValue();await page.locator('#synthMenuButton').click();await page.locator('#instrumentName').focus();await page.keyboard.press('a');await noExecution();await page.locator('#instrumentName').fill(focusName);await page.locator('#instrumentName').press('Escape');if(await page.locator('#synthMenu').evaluate(menu=>menu.open))await page.locator('#synthMenuButton').click();
     await edit(A,source('discard all'));await edit(B,"export const NOTE='D4';\n");
     await page.locator('#dmgFileDiscardAllButton').click();await ready();await dot(A,false);await dot(B,false);
     await durable(A,source('Meta save'),source('Meta save'));await durable(B,"export const NOTE='G4';\n","export const NOTE='G4';\n");

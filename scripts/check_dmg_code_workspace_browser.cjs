@@ -166,12 +166,14 @@ async function check(browser,name,origin,fixture){
   const returnCode=async()=>{await choose('synthInputCodeTab');await editorReady();};
   try{
     await page.goto(origin+config.entry);await ready();
-    const setting=page.locator('#dmgSettingAutoUpdate'), channelUpdate=page.locator('#dmgAutoUpdate');
+    const setting=page.locator('#dmgSettingAutoUpdate');
+    assert.equal(await page.locator('#dmgChannelTools input[type=checkbox]').count(),0);
     await choose('dmgSettingTab');assert(await setting.isChecked());
-    await setting.uncheck();assert.equal(await channelUpdate.isChecked(),false);
+    await setting.uncheck();
     await page.reload();await ready();await choose('dmgSettingTab');assert.equal(await setting.isChecked(),false);
     await choose('dmgChipTab');await page.locator('#dmgChannelSelect button[value="0"]').click();
-    assert.equal(await channelUpdate.isChecked(),false);await channelUpdate.check();assert(await setting.isChecked());
+    assert.match(await page.locator('#dmgChannelStatus').textContent(),/Auto update Off/);
+    await choose('dmgSettingTab');await setting.check();
     await page.reload();await ready();await choose('dmgSettingTab');assert(await setting.isChecked());
     assert.equal((await audit()).contexts,0);
     await choose('dmgChipTab');await openFiles();

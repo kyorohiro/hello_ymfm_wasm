@@ -241,6 +241,8 @@ async function runEngine(name, engine, origin) {
     await number('#pulseVolume', 11); await number('#pulseVolume', 10);
     assert.equal(await page.evaluate(() => window.audit.contexts.length), 0, 'stepping a value does not start audio');
     await choose('#pulseDuty', .25);
+    assert.equal(await page.locator('#instrumentName').isVisible(),false);
+    await openMenu('#instrumentName');
     await page.fill('#instrumentName', 'DMG browser audit'); await page.press('#instrumentName', 'Enter');
     assert.equal(await page.evaluate(() => window.audit.contexts.length), 0);
     check('Menu VGM import saves source and all extracted presets without starting audio or replacing the edited instrument');

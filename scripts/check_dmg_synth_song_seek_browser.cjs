@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+const {setChannelAutoUpdate}=require('../test/helpers/dmg_channel_setting.cjs');
 // Original VGM / VGZ, actual DMG APU, headless only. Intercept every speaker
 // destination before app JS and force gain zero; Chromium is muted as well.
 // node scripts/check_dmg_synth_song_seek_browser.cjs --root=docs --entry=/synth-dmg/index.html
@@ -118,16 +119,16 @@ async function check(browser,name,origin,fixture,loadCassette){
     await until(async()=>{try{return Boolean((await read(page)).preset);}catch{return false;}},'editor APU ready');const author=await read(page);measurements.initialSeek=await seekState(page);
 
     step('Paused forward / backward seek refreshes every channel at the exact destination even with Live Off');
-    await channel(page,0);await page.locator('#dmgAutoUpdate').uncheck();await seek(page,1.12);await channel(page,0);
+    await channel(page,0);await setChannelAutoUpdate(page,false);await seek(page,1.12);await channel(page,0);
     assert.equal(await page.locator('#pulseDuty [aria-checked=true]').getAttribute('data-choice-value'),'0.75');
     await channel(page,1);assert.equal(await page.locator('#pulseDuty [aria-checked=true]').getAttribute('data-choice-value'),'0.125');
     await channel(page,2);assert.deepEqual(await page.evaluate(()=>__dmgSongAudit.wave()),fixture.futureWave);
     await channel(page,3);assert.equal(await page.locator('#noiseVolume').textContent(),'6');assert.equal(await page.locator('#noiseShift').textContent(),'1');assert.equal(await page.locator('#noiseWidth [aria-checked=true]').getAttribute('data-choice-value'),'7');
-    assert.equal(await page.locator('#dmgAutoUpdate').isChecked(),false);assert.deepEqual((await read(page)).preset,author.preset);
+    assert.equal(await page.locator('#dmgSettingAutoUpdate').isChecked(),false);assert.deepEqual((await read(page)).preset,author.preset);
     await seek(page,.23);await channel(page,0);assert.equal(await page.locator('#pulseDuty [aria-checked=true]').getAttribute('data-choice-value'),'0.25');
     await channel(page,2);assert.deepEqual(await page.evaluate(()=>__dmgSongAudit.wave()),fixture.initialWave);
     await channel(page,3);assert.equal(await page.locator('#noiseShift').textContent(),'4');
-    await page.locator('#dmgAutoUpdate').check();
+    await setChannelAutoUpdate(page,true);
 
     step('Seek retires a held trial; audition and Capture use the new Wave RAM while preserving Pause');
     await channel(page,2);await page.keyboard.down('z');await until(()=>seekState(page).then(value=>value.sounding===1),'held original Wave trial');await pcm(page);

@@ -22,7 +22,7 @@ function harness({ready=Promise.resolve(),running=true}={}){
     isSongActive:()=>Boolean(scope.lastSongState?.playing||scope.lastSongState?.paused),isSongChannelView:()=>true,pausedSongVoice:()=>scope.pausedVoice,
     songControls,audition:{async noteOn(id,midi){calls.push(['trialOn',id,midi]);return{channel:0};},async noteOff(id){calls.push(['trialOff',id]);},stop:async()=>{}},
     enqueue(fn){const task=queue.then(fn);queue=task.catch(error=>{throw error;});scope.queue=queue;return task;},
-    ensureAudio:async()=>{await ready;return engine;},updateKeys(){},updateCapacity(){},readVoices(){},status(){},report:error=>{throw error;},
+    ensureAudio:async()=>{await ready;return engine;},updateKeys(){},updateKeyboardHint(){},readVoices(){},status(){},report:error=>{throw error;},
     capacity:()=>4,midiToNoteName:midi=>String(midi),visualizer:{stop(){}},setPitch(){},stopAll(){assert.fail('Performance never stops the session');},renderKeyboard(){},
   });
   vm.runInContext(keyboard+'\n'+audition,scope);

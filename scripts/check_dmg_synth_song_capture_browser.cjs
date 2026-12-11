@@ -182,7 +182,7 @@ async function check(browser,name,origin,fixture,loadCassette){
     const captureFrame=await paused(page);await view(page,2);await trial(page);await releaseTrial(page);
     await page.locator('#dmgSongCaptureButton').click();await until(()=>trialState(page).then(value=>value.view==='synth'&&value.phase==='paused'),'captured Synth view');
     await until(()=>page.locator('#voiceEditor').getAttribute('data-readonly').then(value=>value==='false'),'captured editor enabled');
-    fixed(await trialState(page),captureFrame);assert.equal(await page.locator('#dmgChannelSelect [aria-pressed=true]').getAttribute('value'),'synth');assert(await page.locator('#dmgAutoUpdate').isChecked());
+    fixed(await trialState(page),captureFrame);assert.equal(await page.locator('#dmgChannelSelect [aria-pressed=true]').getAttribute('value'),'synth');assert(await page.locator('#dmgSettingAutoUpdate').isChecked());
     const captured=(await read(page)).preset;assert.equal(captured.source,'wave');assert.deepEqual(captured.wave.samples,fixture.initialWave);assert.equal(captured.wave.level,.5);
     assert.equal(await read(page,'observeCode'),null);assert(await page.locator('#dmgSongCaptureButton').isHidden()||await page.locator('#dmgSongCaptureButton').isDisabled());
     await files(page);const projectBytes=await download(page,'#dmgProjectExportButton'),project=await loadCassette(projectBytes),json=[];

@@ -56,47 +56,40 @@ function updateKeys() {
     if(entry)button.disabled=!canPlay(entry.midi+octave*12);
   }
   visualizer.setRunning(notes.size > 0 || Boolean(codeHost?.isRunning()) || Boolean(lastSongState?.playing) || Boolean(audition?.read().soundingCount));
-  updateCapacity();
+  updateKeyboardHint();
 }
 function readVoices(state) {
   if(state.channelPresets)channelBank=readGameboyChannelBank(state.channelPresets);
   const owners = new Set(state.voices.map(voice => voice.id));
   for (const [source, note] of notes) if (note.started && !owners.has(note.id)) notes.delete(source);
   updateKeys();
-  updateCapacity();
+  updateKeyboardHint();
 }
 function channelContext(){return isSongActive()?'vgm':codeHost?.isRunning()?'code':'synth';}
 function selectedPreset(){return channelTarget==='synth'||channelContext()==='vgm'?readPreset(preset):readPreset(channelBank[channelTarget]);}
-function updateCapacity() {
+function updateKeyboardHint() {
   const trial=pausedSongVoice();
   $('dmgKeyboardHint').textContent=lastSongState?.paused&&isSongChannelView()?trial?.playable?`Paused VGM CH ${lastSongState.liveVoice+1} · keyboard audition · one physical voice${trial.source==='noise'?' · keys retrigger the same Noise':''}.`:trial?.reason??'Select a playable VGM channel.':lastSongState?.playing?'Pause to audition a song channel.':'Every key plays the selected source. No keyboard split.';
   if(lastSongState?.playing){
-    const target=keyboardTarget();
-    $('voiceCapacity').textContent=`VGM + Keyboard · ${target.channel===null?`${target.source} round robin`:`CH ${target.channel+1}`} · ${vgmNotes.size} held`;
     $('dmgKeyboardHint').textContent=lastSongState.canInteract?'Keyboard and controls write to the same four song channels. Later VGM writes can change them again.':lastSongState.interactionMessage??'Finishing the song…';
     return;
   }
-  if(isSongActive()&&isSongChannelView()){ $('voiceCapacity').textContent=`VGM CH ${lastSongState.liveVoice+1} · paused audition · ${auditionNotes.size} held`; return; }
+  if(isSongActive()&&isSongChannelView()) return;
   if(codeHost?.isRunning()){
     const target=keyboardTarget();
-    $('voiceCapacity').textContent=target.channel===null?'Code + Keyboard · selected source · physical CH1–4':`Code + Keyboard · CH ${target.channel+1} · ${notes.size} held`;
     $('dmgKeyboardHint').textContent=target.channel===null?'Keyboard uses the selected source. Code continues; the latest Key On owns each physical channel.':`Keyboard plays CH ${target.channel+1}, using its live settings. The latest Key On owns this physical channel.`;
     return;
   }
   if(channelTarget!=='synth'){
-    $('voiceCapacity').textContent=`CH ${channelTarget+1} · ${keyboardTarget().source} · ${notes.size} held`;
     $('dmgKeyboardHint').textContent='Display, controls and keyboard use this physical channel. Selecting it does not copy settings.';
     return;
   }
-  const description = playbackPreset.source === 'pulse' ? channelBank[0].pulse.sweep.enabled ? 'Pulse · CH1 Sweep' : 'Pulse · CH1 / CH2'
-    : playbackPreset.source === 'wave' ? 'Wave · CH3' : 'Noise · CH4 · keys trigger the same noise';
-  $('voiceCapacity').textContent = `${description} · ${capacity()} ${capacity() === 1 ? 'voice' : 'voices'} · round robin · ${notes.size} held`;
 }
 function updatePresetUi() {
   renderChannelView();
   if (document.activeElement !== $('instrumentName')) $('instrumentName').value = preset.name;
   if (!$('codeOutput').hidden) $('codeOutput').value = presetToCode(preset);
-  updateCapacity();
+  updateKeyboardHint();
   if (!layout || keyboardSource !== preset.source) renderKeyboard();
   else updateKeys();
 }
@@ -278,7 +271,7 @@ async function applyEditorChange(value,{previous,channel,origin}={}) {
     }
   });
 }
-const editor = createEditor({root: $('voiceEditor'), onChange: applyEditorChange, onError: report});
+const editor = createEditor({root: $('voiceEditor'), sourceControls: $('dmgSourceControls'), onChange: applyEditorChange, onError: report});
 setupSynthMenu({document,window});
 vgmImport = setupGameboyVgmImport({root:$('vgmImport'),onStatus:status,
   onSource:async(source,options)=>{
@@ -382,7 +375,7 @@ function release(source) {
   if (!note) return;
   notes.delete(source);updateKeys();
   if (note.started) void enqueue(async()=>{
-    if (audio && note.epoch===epoch) {await audio.command('noteOff',[note.id]);updateCapacity();}
+    if (audio && note.epoch===epoch) {await audio.command('noteOff',[note.id]);updateKeyboardHint();}
   });
 }
 function stopNotes(message) {
@@ -455,7 +448,7 @@ const monitorResize = new ResizeObserver(() => {
   const canvas=$('outputCanvas');
   if(!canvas.clientWidth||!canvas.clientHeight) return;
   canvas.width=Math.max(240,Math.round(canvas.clientWidth));
-  canvas.height=Math.max(150,Math.round(canvas.clientHeight));
+  canvas.height=Math.round(canvas.clientHeight);
   visualizer.setMode(document.querySelector('[data-visual-mode][aria-pressed="true"]').dataset.visualMode);
 });
 monitorResize.observe($('outputCanvas'));
@@ -531,12 +524,11 @@ function renderChannelView(){
     button.setAttribute('aria-pressed',String(button.value===String(channelTarget)));
     button.disabled=Boolean(song?.capturing||song?.seeking);
   }
-  $('dmgAutoUpdate').checked=autoUpdate;
   $('dmgSettingAutoUpdate').checked=autoUpdate;
   const busy=Boolean(song?.capturing||song?.seeking);
-  $('dmgAutoUpdate').disabled=ch===null||busy;
   $('dmgSettingAutoUpdate').disabled=busy;
   $('dmgSongCaptureButton').hidden=context!=='vgm';
+  $('dmgSourceControls').inert=blocked;
   $('voiceEditor').inert=blocked;$('voiceEditor').dataset.readonly=String(blocked);
   $('voiceEditor').setAttribute('aria-label',context==='gsf'?`GSF CH ${ch+1} register settings`:context==='vgm'&&ch!==null?blocked?'Read-only paused VGM channel settings':`Edit playing VGM CH ${ch+1}`:ch===null?'Round robin instrument editor':`Edit CH ${ch+1}`);
   $('instrumentName').readOnly=ch!==null;
@@ -558,6 +550,7 @@ function renderChannelView(){
   const source=context==='gsf'?'GSF':context==='vgm'?`VGM · ${song?.paused?'Paused':song?.seeking?'Seeking':'Playing'}`:context==='code'?'Code · Run continues':'Synth';
   const target=ch===null?'Synth (Round robin)':`CH${ch+1} · ${ch<2?'Pulse':ch===2?'Wave':'Noise'}`;
   const mode=context==='gsf'?'observed register settings':context==='vgm'&&song?.playing? song.canInteract?'edit and play · VGM continues':song.interactionMessage??'Finishing the song…':ch===null?`edit common instrument${mixed?' · mixed CH settings':''}`:context==='vgm'?'read-only · keyboard auditions this CH':context==='code'&&!snapshot?'waiting for channel settings…':'edit and play this CH';
+  $('dmgChannelStatus').hidden=context==='synth' && !mixed && (ch===null || autoUpdate);
   $('dmgChannelStatus').textContent=`${source} · ${target} · ${mode}${ch!==null&&!autoUpdate?' · Auto update Off':''}`;
   $('dmgChannelReadout').textContent=readout;
   updateKeys();
@@ -820,15 +813,12 @@ expandedTabs=setupSynthExpandedTabs({codeControls:codeHost.controls,selectChip,
 codeLive=createGameboyCodeLive({getAudio:()=>audio,isRunning:()=>Boolean(codeHost?.isRunning()),onUpdate:renderCodeLive,retainSnapshot:true});
 editorLive=createGameboyCodeLive({getAudio:()=>audio,isRunning:()=>Boolean(audio&&channelContext()==='synth'),onUpdate:renderCodeLive,method:'observeEditor',retainSnapshot:true});
 for(const button of channelButtons) button.addEventListener('click',()=>{void setChannelTarget(button.value).catch(report);});
-for(const checkbox of [$('dmgAutoUpdate'),$('dmgSettingAutoUpdate')]){
-  checkbox.addEventListener('change',()=>{
-    autoUpdate=checkbox.checked;
-    try { localStorage.setItem(autoUpdateKey,String(autoUpdate)); } catch { /* The change still applies for this session. */ }
-    if(checkbox.id==='dmgAutoUpdate')checkbox.blur();
-    songControls?.setLiveEnabled(autoUpdate);
-    syncChannelObservers();renderChannelView();
-  });
-}
+$('dmgSettingAutoUpdate').addEventListener('change',event=>{
+  autoUpdate=event.currentTarget.checked;
+  try { localStorage.setItem(autoUpdateKey,String(autoUpdate)); } catch { /* The change still applies for this session. */ }
+  songControls?.setLiveEnabled(autoUpdate);
+  syncChannelObservers();renderChannelView();
+});
 audition=createGameboySongAudition({ensureAudio,getAudio:()=>audio,getSelection:getAuditionSelection,onUpdate:showAuditionState});
 songControls=setupGameboySongControls({project:codeHost.project,getAudio:ensureAudio,onCapture:captureSongVoice,
   channelElement:null,liveElement:null,initialView:channelTarget,initialLiveEnabled:autoUpdate,

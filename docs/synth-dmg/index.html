@@ -52,6 +52,7 @@
                 </section>
                 <section class="synth-menu-section">
                   <h2>Instrument</h2>
+                  <label class="instrument-name-control" for="instrumentName">Instrument name <input id="instrumentName" type="text" maxlength="80" value="Pulse" autocomplete="off"></label>
                   <div class="synth-menu-actions"><button id="resetPreset" type="button" data-close-synth-menu>Reset instrument</button></div>
                 </section>
                 <nav class="dmg-lab-links" aria-label="Sound Laboratory">
@@ -172,31 +173,13 @@
           <div id="dmgApuPanel" role="tabpanel" aria-labelledby="dmgChipTab">
 
 
-      <section id="dmgChannelTools" class="dmg-code-live-tools" aria-label="Channel selection">
-        <div class="dmg-live-controls">
-          <div id="dmgChannelSelect" role="group" aria-label="Edit and play channel">
-            <button type="button" value="synth" aria-pressed="true" title="Use the instrument’s round-robin channel allocation">Synth (Auto)</button>
-            <button type="button" value="0" aria-pressed="false">CH1 Pulse + Sweep</button>
-            <button type="button" value="1" aria-pressed="false">CH2 Pulse</button>
-            <button type="button" value="2" aria-pressed="false">CH3 Wave</button>
-            <button type="button" value="3" aria-pressed="false">CH4 Noise</button>
-          </div>
-          <label><input id="dmgAutoUpdate" type="checkbox" checked> Auto update</label>
-          <button id="dmgSongCaptureButton" type="button" disabled hidden>Capture to Synth</button>
-          <details class="dmg-inline-help"><summary aria-label="About channel selection">?</summary><p>One selection controls the displayed settings and keyboard. Synth uses your instrument's source pool in round robin. CH1 / CH2 are Pulse, CH3 is Wave and CH4 is Noise. Selecting a channel never copies settings or restarts Code or the song. Edit a CH to change only its touched fields. Synth edits share the touched field with its compatible channels; different CH settings stay distinct until edited. While VGM plays, knobs and keyboard directly share its four channels. Later recorded writes can change the same value or trigger again. Numbered-CH edits are temporary; Synth controls and loaded presets also update your authored sound. Pause freezes the numbered-CH controls for audition; Capture to Synth keeps that sound. VGM and Code are exclusive automatic sources, and both allow hand controls alongside them. Auto update refreshes the selected view; Off freezes automatic observation without changing the channel or keyboard route; deliberate edits appear immediately in only their touched fields while queued audio catches up. Other fields keep following the audible song. Code and Keyboard are views of the same running program. The latest Key On owns a physical channel. Wave RAM changes can end a Wave note. Save sound keeps the selected Synth channel as a single preset; VGM sounds must be captured first. Per-CH variations are session settings, not a new four-channel preset format.</p></details>
-        </div>
-        <p id="dmgChannelStatus" role="status">Synth · Round robin · edit and play.</p>
-        <p id="dmgChannelReadout"></p>
-      </section>
-
       <section class="spu-monitor gb-monitor" aria-label="Instrument display">
-        <div class="visual-mode-controls" role="group" aria-label="Audio visualization">
-          <button type="button" data-visual-mode="waveform" aria-pressed="true">Waveform</button>
-          <button type="button" data-visual-mode="spectrum" aria-pressed="false">Spectrum</button>
-        </div>
-        <p id="visualizerDescription">Live output after Master volume.</p>
         <div class="monitor-body">
           <div class="monitor-plot">
+            <div class="visual-mode-controls" role="group" aria-label="Audio visualization">
+              <button type="button" data-visual-mode="waveform" aria-pressed="true">Waveform</button>
+              <button type="button" data-visual-mode="spectrum" aria-pressed="false">Spectrum</button>
+            </div>
             <canvas id="outputCanvas" width="900" height="220" role="img" aria-label="Live DMG audio visualization"></canvas>
           </div>
           <label class="monitor-pitch" for="pitchBend" title="Software pitch bend, ±2 semitones. Release to return to center. Noise does not follow note pitch.">
@@ -207,15 +190,28 @@
         </div>
       </section>
 
+      <section id="dmgChannelTools" class="dmg-code-live-tools" aria-label="Channel selection">
+        <div class="dmg-live-controls">
+          <div id="dmgChannelSelect" role="group" aria-label="Edit and play channel">
+            <button type="button" value="synth" aria-pressed="true" title="Use the instrument’s round-robin channel allocation">Synth (Auto)</button>
+            <button type="button" value="0" aria-pressed="false">CH1 Pulse + Sweep</button>
+            <button type="button" value="1" aria-pressed="false">CH2 Pulse</button>
+            <button type="button" value="2" aria-pressed="false">CH3 Wave</button>
+            <button type="button" value="3" aria-pressed="false">CH4 Noise</button>
+          </div>
+          <button id="dmgSongCaptureButton" type="button" disabled hidden>Capture to Synth</button>
+          <details class="dmg-inline-help"><summary aria-label="About channel selection">?</summary><p>One selection controls the displayed settings and keyboard. Synth uses your instrument's source pool in round robin. CH1 / CH2 are Pulse, CH3 is Wave and CH4 is Noise. Selecting a channel never copies settings or restarts Code or the song. Edit a CH to change only its touched fields. Synth edits share the touched field with its compatible channels; different CH settings stay distinct until edited. While VGM plays, knobs and keyboard directly share its four channels. Later recorded writes can change the same value or trigger again. Numbered-CH edits are temporary; Synth controls and loaded presets also update your authored sound. Pause freezes the numbered-CH controls for audition; Capture to Synth keeps that sound. VGM and Code are exclusive automatic sources, and both allow hand controls alongside them. Auto update refreshes the selected view; Off freezes automatic observation without changing the channel or keyboard route; deliberate edits appear immediately in only their touched fields while queued audio catches up. Other fields keep following the audible song. Code and Keyboard are views of the same running program. The latest Key On owns a physical channel. Wave RAM changes can end a Wave note. Save sound keeps the selected Synth channel as a single preset; VGM sounds must be captured first. Per-CH variations are session settings, not a new four-channel preset format.</p></details>
+        </div>
+        <p id="dmgChannelStatus" role="status" hidden>Synth · Round robin · edit and play.</p>
+        <div id="dmgSourceControls"></div>
+        <p id="dmgChannelReadout"></p>
+      </section>
+
       <section class="instrument-workspace gb-workspace" aria-label="Instrument editor">
-        <div class="section-heading"><h2>Sound source</h2><p id="voiceCapacity" role="status">Pulse · 2 voices · round robin</p></div>
         <div id="voiceEditor"></div>
       </section>
 
-      <section class="instrument-toolbar" aria-label="Instrument files">
-        <label class="instrument-name-control" for="instrumentName">Instrument name <input id="instrumentName" type="text" maxlength="80" value="Pulse" autocomplete="off"></label>
-        <textarea id="codeOutput" readonly spellcheck="false" rows="8" aria-label="Generated instrument JavaScript" hidden></textarea>
-      </section>
+      <textarea id="codeOutput" readonly spellcheck="false" rows="8" aria-label="Generated instrument JavaScript" hidden></textarea>
           </div>
           </div>
 

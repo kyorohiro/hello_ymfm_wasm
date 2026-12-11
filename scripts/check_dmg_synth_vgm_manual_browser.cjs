@@ -1,4 +1,5 @@
 // VGM and manual DMG controls share one reference APU, without stopping the song.
+const {setChannelAutoUpdate}=require('../test/helpers/dmg_channel_setting.cjs');
 // Headless only: every destination is intercepted before app JS at gain zero,
 // and Chromium additionally runs with --mute-audio. No OS audio is changed.
 const assert=require('node:assert/strict'),fs=require('node:fs/promises'),http=require('node:http'),path=require('node:path');
@@ -45,7 +46,7 @@ function installSilentAudit(){
     editorWorklets:nodes.filter(item=>item.name==='tetorica-gameboy-synth').length,destinationConnections:meters.length,muted:meters.every(item=>item.mute.gain.value===0)})};
 }
 const read=(page,method='read')=>page.evaluate(method=>__dmgManualAudit.read(method),method);
-const view=page=>page.evaluate(()=>({target:document.querySelector('#dmgChannelSelect [aria-pressed=true]').value,auto:document.getElementById('dmgAutoUpdate').checked,
+const view=page=>page.evaluate(()=>({target:document.querySelector('#dmgChannelSelect [aria-pressed=true]').value,auto:document.getElementById('dmgSettingAutoUpdate').checked,
   status:document.getElementById('dmgChannelStatus').textContent,readout:document.getElementById('dmgChannelReadout').textContent,
   source:document.querySelector('#source [aria-checked=true]')?.dataset.choiceValue,duty:document.querySelector('#pulseDuty [aria-checked=true]')?.dataset.choiceValue,
   inputMode:document.getElementById('synthInputSection').dataset.inputMode,readonly:document.getElementById('voiceEditor').dataset.readonly,song:document.getElementById('dmgSongPlayer').dataset.state,
@@ -84,7 +85,7 @@ async function installReferenceAudit(page){await page.evaluate(async()=>{
 const reference=page=>page.evaluate(()=>__dmgReferenceAudit.current());
 const manualView=page=>page.evaluate(()=>{const root=document.getElementById('dmgSongPlayer');return{
   state:root.dataset.state,frame:Number(root.dataset.positionFrames),rendered:Number(root.dataset.renderedFrames),canInteract:root.dataset.canInteract==='true',held:Number(root.dataset.manualHeld),run:root.dataset.interactionRun,
-  target:document.querySelector('#dmgChannelSelect [aria-pressed=true]').value,auto:document.getElementById('dmgAutoUpdate').checked,readonly:document.getElementById('voiceEditor').dataset.readonly,
+  target:document.querySelector('#dmgChannelSelect [aria-pressed=true]').value,auto:document.getElementById('dmgSettingAutoUpdate').checked,readonly:document.getElementById('voiceEditor').dataset.readonly,
   duty:document.querySelector('#pulseDuty [aria-checked=true]')?.dataset.choiceValue,volume:document.getElementById('pulseVolume').textContent,inputMode:document.getElementById('synthInputSection').dataset.inputMode,
   status:document.getElementById('dmgChannelStatus').textContent};});
 async function keyboard(page){await page.locator('#synthInputKeyboardTab').click();await until(()=>manualView(page).then(value=>value.inputMode==='keyboard'),'Keyboard view ready');}
@@ -129,14 +130,14 @@ async function check(browser,name,origin,fixture){
 
     step('Auto Off keeps untouched frozen fields while a later VGM write and a sparse manual Duty edit share the same APU');
     await seek(page,2.8);await select(page,0);await until(()=>manualView(page).then(value=>value.duty==='0.25'&&value.volume==='8'),'pre-event observed fields');
-    await page.locator('#dmgAutoUpdate').uncheck();const frozen=await manualView(page),authorBefore=await read(page);
+    await setChannelAutoUpdate(page,false);const frozen=await manualView(page),authorBefore=await read(page);
     await until(()=>manualView(page).then(value=>value.frame>Math.round(4.12*44100)),'future song parameter write audible');
     assert.equal((await manualView(page)).duty,frozen.duty);assert.equal((await manualView(page)).volume,frozen.volume);
     native=await reference(page);assert.equal(native.registers[1]>>6,3);assert.equal(native.registers[2]>>4,12);
     const currentPeriod=period(native,0);await choice(page,'pulseDuty','0.125');await until(()=>reference(page).then(value=>(value.registers[1]>>6)===0),'manual Duty overrides latest song Duty');
     native=await reference(page);assert.equal(native.registers[2]>>4,12);assert.equal(period(native,0),currentPeriod);assert.equal((await manualView(page)).volume,'8');
     assert.equal((await read(page)).channelPresets[0].pulse.volume,authorBefore.channelPresets[0].pulse.volume,'recorded volume is not adopted as an author edit');
-    await page.locator('#dmgAutoUpdate').check();await until(()=>manualView(page).then(value=>value.volume==='12'),'Auto On catches up');
+    await setChannelAutoUpdate(page,true);await until(()=>manualView(page).then(value=>value.volume==='12'),'Auto On catches up');
 
     step('Keyboard uses that same reference CH; later VGM KeyOn owns it and ignores the older key-up');
     await seek(page,7);await select(page,0);await keyboard(page);await page.evaluate(()=>__dmgManualAudit.drain());

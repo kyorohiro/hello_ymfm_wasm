@@ -1,4 +1,5 @@
 // Unified DMG channel selection against the real packaged editor and APU.
+const {setChannelAutoUpdate}=require('../test/helpers/dmg_channel_setting.cjs');
 // Headless only: every destination is intercepted before app JS at gain zero,
 // and Chromium additionally runs with --mute-audio. No OS audio is changed.
 const assert=require('node:assert/strict'),fs=require('node:fs/promises'),http=require('node:http'),path=require('node:path');
@@ -45,7 +46,7 @@ function installSilentAudit(){
     editorWorklets:nodes.filter(item=>item.name==='tetorica-gameboy-synth').length,destinationConnections:meters.length,muted:meters.every(item=>item.mute.gain.value===0)})};
 }
 const read=(page,method='read')=>page.evaluate(method=>__dmgChannelAudit.read(method),method);
-const view=page=>page.evaluate(()=>({target:document.querySelector('#dmgChannelSelect [aria-pressed=true]').value,auto:document.getElementById('dmgAutoUpdate').checked,
+const view=page=>page.evaluate(()=>({target:document.querySelector('#dmgChannelSelect [aria-pressed=true]').value,auto:document.getElementById('dmgSettingAutoUpdate').checked,
   status:document.getElementById('dmgChannelStatus').textContent,readout:document.getElementById('dmgChannelReadout').textContent,
   source:document.querySelector('#source [aria-checked=true]')?.dataset.choiceValue,duty:document.querySelector('#pulseDuty [aria-checked=true]')?.dataset.choiceValue,
   inputMode:document.getElementById('synthInputSection').dataset.inputMode,readonly:document.getElementById('voiceEditor').dataset.readonly,song:document.getElementById('dmgSongPlayer').dataset.state,
@@ -78,7 +79,7 @@ async function check(browser,name,origin,fixture){
   try{
     await page.goto(origin+config.entry);
     step('One shared selector is passive before audio, with no old hidden channel states');
-    assert.equal(await page.locator('#dmgChannelSelect').count(),1);assert.equal(await page.locator('#dmgAutoUpdate').count(),1);
+    assert.equal(await page.locator('#dmgChannelSelect').count(),1);assert.equal(await page.locator('#dmgSettingAutoUpdate').count(),1);
     assert.equal(await page.locator('#dmgLiveChannel,#dmgSongChannelSelect,#dmgLiveEnabled,#dmgSongLiveEnabled').count(),0);
     assert.deepEqual(await page.locator('#dmgChannelSelect button').evaluateAll(nodes=>nodes.map(node=>node.value)),['synth','0','1','2','3']);
     assert.equal((await view(page)).target,'synth');assert((await view(page)).auto);
@@ -105,9 +106,9 @@ async function check(browser,name,origin,fixture){
     const beforeSelect=authored.registers;await page.evaluate(()=>__dmgChannelAudit.drain());
     for(const target of [0,2,3,'synth',1])await select(page,target);
     assert.deepEqual((await read(page)).registers,beforeSelect);passive(await page.evaluate(()=>__dmgChannelAudit.drain()));
-    const idleAuto=await page.locator('#dmgAutoUpdate').isEnabled();if(idleAuto)await page.locator('#dmgAutoUpdate').uncheck();assert.equal((await view(page)).target,'1');
+    const idleAuto=await page.locator('#dmgSettingAutoUpdate').isEnabled();if(idleAuto)await setChannelAutoUpdate(page,false);assert.equal((await view(page)).target,'1');
     await page.keyboard.down('z');await until(async()=> (await read(page)).voices.some(voice=>voice.channel===1),'idle keyboard fixed CH2');measurements.idlePcm=await pcm(page);
-    await page.keyboard.up('z');await until(async()=>!(await read(page)).voices.length,'idle key-up');await pcm(page,false);if(idleAuto)await page.locator('#dmgAutoUpdate').check();
+    await page.keyboard.up('z');await until(async()=>!(await read(page)).voices.length,'idle key-up');await pcm(page,false);if(idleAuto)await setChannelAutoUpdate(page,true);
 
     step('Code view changes preserve raw per-CH settings, context, preparation, FX and the same live client');
     await select(page,'synth');await source(page,`const gb=await useSoundChip('gameboy');await gb.initialize();
@@ -126,7 +127,7 @@ liveLoop('heartbeat',async()=>{prepared.ticks++;await sleep(.04);});`);
     assert.equal((await view(page)).duty,'0.75');assert.match((await view(page)).status,/Code/i);
 
     step('Auto Off freezes observation without changing CH routing; editing a frozen field preserves untouched current hardware fields');
-    await page.locator('#dmgAutoUpdate').uncheck();const frozen=await view(page);
+    await setChannelAutoUpdate(page,false);const frozen=await view(page);
     await page.evaluate(async()=>{await __dmgChannelProbe.gb.pulse.setVoice(1,{duty:.5,volume:9});await __dmgChannelProbe.gb.setPan(1,false,true);});await wait(130);
     assert.equal((await view(page)).target,'1');assert.equal((await view(page)).duty,frozen.duty);assert.equal(await page.locator('#pulseVolume').textContent(),'6');
     await select(page,0);await select(page,'synth');await select(page,1);assert.equal((await view(page)).duty,'0.75');
@@ -138,7 +139,7 @@ liveLoop('heartbeat',async()=>{prepared.ticks++;await sleep(.04);});`);
     await stopCode(page);assert.equal((await view(page)).target,'1');assert.equal((await view(page)).auto,false);assert.equal((await view(page)).duty,'0.125');
     await page.locator('#synthInputCodeTab').click();await until(()=>page.locator('#synthInputSection').getAttribute('data-input-mode').then(value=>value==='code'),'Code view ready');await run(page);
     await until(()=>view(page).then(value=>value.target==='1'&&value.readonly==='false'&&/CH 2/.test(value.readout)),'a fresh Run supplies one initial CH snapshot even with Auto Off');
-    assert.equal((await view(page)).auto,false);await stopCode(page);await page.locator('#dmgAutoUpdate').check();await select(page,1);assert.equal((await view(page)).duty,'0.125');
+    assert.equal((await view(page)).auto,false);await stopCode(page);await setChannelAutoUpdate(page,true);await select(page,1);assert.equal((await view(page)).duty,'0.125');
 
     step('VGM uses the same selector; paused Capture returns to Synth and same-CH comparison preserves the edited author');
     await files(page);await page.locator('#dmgFilesInput').setInputFiles({name:'unified-reference.vgm',mimeType:'application/octet-stream',buffer:Buffer.from(fixture.bytes)});
@@ -148,7 +149,7 @@ liveLoop('heartbeat',async()=>{prepared.ticks++;await sleep(.04);});`);
     await page.locator('#dmgSongPlayButton').click();await until(()=>view(page).then(value=>value.song==='paused'),'Pause');
     await page.locator('#dmgSongSeek').evaluate(node=>{node.value='.2';node.dispatchEvent(new Event('input',{bubbles:true}));node.dispatchEvent(new Event('change',{bubbles:true}));});
     await until(()=>view(page).then(value=>value.song==='paused'&&value.frame===8820),'paused initial-state position');const paused=await view(page);
-    assert.equal(paused.readonly,'true');await page.locator('#dmgAutoUpdate').uncheck();
+    assert.equal(paused.readonly,'true');await setChannelAutoUpdate(page,false);
     for(const target of [0,1,3,2]){await select(page,target);assert.equal((await view(page)).frame,paused.frame);assert.equal((await view(page)).readonly,'true');}
     assert.deepEqual(await page.evaluate(()=>__dmgChannelAudit.wave()),fixture.initialWave);
     await page.locator('#synthInputKeyboardTab').click();await until(()=>view(page).then(value=>value.inputMode==='keyboard'),'Keyboard view before paused audition');

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+const {setChannelAutoUpdate}=require('../test/helpers/dmg_channel_setting.cjs');
 // Original VGM / VGZ, actual DMG APU, headless only. Intercept every speaker
 // destination before app JS and force gain zero; Chromium is muted as well.
 // node scripts/check_dmg_synth_song_browser.cjs --root=docs --entry=/synth-dmg/index.html
@@ -144,15 +145,15 @@ async function check(browser,name,origin,fixture,loadCassette){
       if(channel===2)assert.deepEqual(await page.evaluate(()=>__dmgSongAudit.wave()),fixture.futureWave);
       if(channel===3){assert.equal(await page.locator('#noiseVolume').textContent(),'6');assert.equal(await page.locator('#noiseDivisor').textContent(),'3');assert.equal(await page.locator('#noiseShift').textContent(),'1');assert.equal(await page.locator('#noiseWidth [aria-checked=true]').getAttribute('data-choice-value'),'7');}
     }
-    await page.locator('#dmgAutoUpdate').uncheck();const off=await state(page);await wait(120);assert.equal((await state(page)).frame,frozen.frame);assert.equal(off.readonly,'true');assert.match(off.live,/Frozen|Paused/);
-    await page.locator('#dmgAutoUpdate').check();assert.equal((await state(page)).frame,frozen.frame);
+    await setChannelAutoUpdate(page,false);const off=await state(page);await wait(120);assert.equal((await state(page)).frame,frozen.frame);assert.equal(off.readonly,'true');assert.match(off.live,/Frozen|Paused/);
+    await setChannelAutoUpdate(page,true);assert.equal((await state(page)).frame,frozen.frame);
     assert(!(await page.evaluate(()=>__dmgSongAudit.drain())).some(command=>['code','beginCode','noteOn','noteOff','setPreset','loadPreset','stop'].includes(command.method)),'observing never writes the authored APU');
     await page.locator('#dmgChannelSelect button[value="2"]').click();await fs.mkdir(config.screenshots,{recursive:true});
     await page.locator('#dmgSongPlayer').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(config.screenshots,name+'-paused-wave.png'),fullPage:true});
-    await page.locator('#dmgChannelSelect button[value="3"]').click();await page.locator('#dmgAutoUpdate').uncheck();
+    await page.locator('#dmgChannelSelect button[value="3"]').click();await setChannelAutoUpdate(page,false);
     await play(page);await until(()=>state(page).then(value=>value.frame>72765+2205),'Resume advances past the authored DAC-off writes');
     assert.equal(await page.locator('#noiseVolume').textContent(),'6','Live Off retains the old Noise settings while audio keeps advancing');
-    await page.locator('#dmgAutoUpdate').check();await until(()=>page.locator('#noiseVolume').textContent().then(value=>value==='0'),'Live On catches up to the audible DAC-off event');
+    await setChannelAutoUpdate(page,true);await until(()=>page.locator('#noiseVolume').textContent().then(value=>value==='0'),'Live On catches up to the audible DAC-off event');
     await until(()=>state(page).then(value=>value.phase==='ended'),'song EOF');await pcm(page,false);assert.deepEqual((await read(page)).preset,author.preset);
 
     step('The reference APU uses one Master / monitor path; keyboard writes the same song channels while playback continues');

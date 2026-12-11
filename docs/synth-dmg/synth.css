@@ -9,21 +9,25 @@ h1 > .product-name { color:#55446d; }
 button[aria-pressed="true"] { background:#685486; border-color:#5a4674; }
 .engine-badge { background:#514d5d; border-color:#6e6279; }
 .engine-badge span { color:#d0c4dc; }
-.gb-monitor { border-color:#6c7263; }
+.gb-monitor { --plot-height:152px; border-color:#6c7263; padding-block:7px; margin-bottom:10px; }
+.gb-monitor .monitor-body { min-height:0; height:var(--plot-height); }
+.gb-monitor .monitor-plot { position:relative; }
+.gb-monitor .visual-mode-controls { position:absolute; top:4px; left:clamp(30px,6%,48px); z-index:1; gap:3px; }
+.gb-monitor .visual-mode-controls button { min-height:24px; padding:2px 6px; font-size:.68rem; }
+.gb-monitor .monitor-pitch { gap:2px; padding-block:4px; }
+.gb-monitor .monitor-pitch input { height:0; min-height:0; }
 .synth-menu-panel { background:#eeece7; }
 .synth-icon-button { background:linear-gradient(#f0eee8,#d0cec8); color:var(--accent-dark); border-color:var(--line); }
 .synth-icon-button:hover { background:#e1d6ec; border-color:var(--accent); }
 .dmg-vgm-import { display:grid; gap:6px; }
 #vgmStatus { margin:2px 0 6px; font-size:.7rem; line-height:1.5; overflow-wrap:anywhere; }
 #vgmStatus[data-error="true"] { color:#a02f31; }
-#outputCanvas { display:block; width:100%; height:190px; border-radius:8px; }
+#outputCanvas { display:block; width:100%; height:var(--plot-height); border-radius:8px; }
 .gb-workspace { padding:8px 0 0; }
-.gb-workspace .section-heading { justify-content:space-between; margin-bottom:10px; }
-#voiceCapacity { color:#544269; font-weight:650; }
 .gb-editor { min-width:0; }
 .gb-source-bar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px 20px; margin:0 0 14px; }
+#dmgSourceControls .gb-source-bar { margin:4px 0 0; }
 .gb-source-bar .gb-field { flex:0 1 250px; }
-.gb-source-bar p { flex:1 1 250px; margin:0; color:var(--muted); font-size:.73rem; line-height:1.6; }
 .gb-card { min-width:0; border:1px solid #b5b0b6; background:#eeece7; border-radius:10px; padding:17px; }
 .gb-card h3 { margin:0 0 15px; font-size:.86rem; color:#564268; }
 .gb-fields { display:flex; flex-wrap:wrap; gap:14px 20px; align-items:end; }
@@ -77,9 +81,8 @@ footer div { display:flex; flex-wrap:wrap; align-items:baseline; gap:5px; }
   .gb-check { flex-basis:auto; }
   .gb-source-bar { gap:9px; }
   .gb-source-bar .gb-field { flex-basis:100%; }
-  .gb-source-bar p { flex-basis:100%; }
   #waveCanvas { height:170px; }
-  #outputCanvas { height:170px; }
+  .gb-monitor { --plot-height:136px; }
   .gb-pan { gap:10px 18px; }
 }
 
