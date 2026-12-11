@@ -394,11 +394,13 @@ function showWave(wave) {
   ctx.stroke();
 }
 function sampleName(id) { return 'sample-'+id+'.adpcm'; }
-async function loadCapture(id) {
+async function loadCapture(id,codeActive) {
   const version=++loadVersion;
   const sample=await readSample(id);
+  if (!sample) throw Error('Sample not found: /samples/'+sampleName(id));
   const synth=await startAudio();
-  if (version!==loadVersion || songHasPcm) return;
+  const current=()=>version===loadVersion && (codeActive ? codeActive() : !songHasPcm);
+  if (!current()) throw Error('Sample load superseded');
   // Prepare a fresh decoder so the VGM's 10/12-bit output setting follows the sample.
   const endpoint=await createOki6258Audio(synth.context,synth.gains[1],{clock:sample.clock,flags:sample.flags});
   let adopted=false;
@@ -407,17 +409,19 @@ async function loadCapture(id) {
     adpcm.setDivider(sample.divisor);
     adpcm.setPan(!(sample.pan&2),!(sample.pan&1));
     await adpcm.loadMemory(sample.bytes);
-    if (version!==loadVersion || songHasPcm) return;
+    if (!current()) throw Error('Sample load superseded');
     synth.endpoint.dispose();
     Object.assign(synth,{adpcm,endpoint});
     adopted=true;
     $('sampleChoice').value=String(id);
     selectRate(sample.clock,sample.divisor);
     loadedWave=summarizeOki6258(sample.bytes,{bins:256}).waveform;
-    showWave(loadedWave);
+    if (!songHasPcm) showWave(loadedWave);
     $('material').textContent=sampleName(id)+' · '+sample.bytes.length+' bytes · '+sample.range+' · '+['L + R','L','R','Muted'][sample.pan];
-    document.querySelector('[data-tab=pcm]').click();
-    status('Loaded /samples/'+sampleName(id));
+    if (!codeActive) {
+      document.querySelector('[data-tab=pcm]').click();
+      status('Loaded /samples/'+sampleName(id));
+    }
   } finally { if (!adopted) endpoint.dispose(); }
 }
 async function refreshSamples(selected) {
@@ -433,6 +437,7 @@ async function refreshSamples(selected) {
   if (ids.includes(Number(previous))) choice.value=String(previous);
   $('exportCapture').disabled=!ids.length;
   $('sampleFolder').hidden=!ids.length;
+  syncAssetLoop();
 }
 refreshSamples().catch(fail);
 $('saveSample').onclick=async () => {
@@ -502,6 +507,9 @@ $('editor').value = localStorage.getItem(storageKey) ?? starterCode;
 function saveCode() { localStorage.setItem(storageKey,$('editor').value); }
 editor = setupSynthMonacoEditor({
   textarea:$('editor'), editorHost:$('codeEditorHost'), editorNote:$('editorNote'), chip:'x68000',
+  transformDeclarations:source=>source+
+    '\ninterface PlaygroundYm2151 {loadVoice(channel:number,path:string):Promise<void>}'+
+    '\ninterface PlaygroundOki6258 {loadSample(path:string):Promise<void>}',
   getPath:()=>'/index.js', listFiles:()=>[{path:'/index.js',type:'text',data:$('editor').value}],
   openFile:()=>changeMode('code'), onEdit:saveCode, visible:()=>!$('code').hidden,
   run:apply=>$(apply?'applyCode':'run').click(),
@@ -542,6 +550,7 @@ function showPresets(presets,selected) {
   if (Object.hasOwn(presets,previous)) choice.value=previous;
   $('exportVoice').disabled=!list.childElementCount;
   $('presetFolder').hidden = !list.childElementCount;
+  syncAssetLoop();
 }
 try { showPresets(readPresets()); } catch (error) { fail(error); }
 $('saveCh').onclick = () => {
@@ -571,9 +580,33 @@ $('run').onclick = async () => {
     await startAudio();
     if (current !== runId) return;
     worker = new Worker(new URL('./code-worker.js',import.meta.url),{type:'module'});
-    worker.onmessage = ({data}) => {
+    let editId=0;
+    worker.onmessage = async ({data}) => {
       if (current !== runId) return;
       try {
+        if (data.request!==undefined) {
+          const sender=worker, epoch=editId;
+          const active=()=>current===runId && epoch===editId;
+          try {
+            const [first,path]=data.args;
+            if (data.method==='loadVoice') {
+              const match=typeof path==='string' && /^\/?presets\/([^/]+\.opm)$/i.exec(path);
+              const presets=readPresets();
+              if (!match || !Object.hasOwn(presets,match[1])) throw Error('Voice not found: '+path);
+              const [voice]=parseOpm(presets[match[1]]);
+              inspector.invoke('setVoice',[first,voice.patch]);
+              keyMasks[first]=voice.mask;
+            } else if (data.method==='loadSample') {
+              const match=typeof first==='string' && /^\/?samples\/sample-([1-9]\d*)\.adpcm$/.exec(first);
+              if (!match) throw Error('Sample not found: '+first);
+              await loadCapture(Number(match[1]),active);
+            } else throw Error('Unknown file operation');
+            if (current===runId) sender.postMessage({reply:data.request});
+          } catch(error) {
+            if (current===runId) sender.postMessage({reply:data.request,error:error.message});
+          }
+          return;
+        }
         if (data.error) throw Error(data.error);
         if (data.status) {status(data.status); $('applyCode').disabled=false; return;}
         if (data.done) {worker.terminate(); worker=null; $('applyCode').disabled=true; status('Finished'); return;}
@@ -581,10 +614,14 @@ $('run').onclick = async () => {
       } catch (error) {stopCode(); fail(error);}
     };
     worker.onerror = e => {stopCode(); fail(e);};
+    $('applyCode').onclick=()=>{
+      editId++;
+      worker?.postMessage({source:$('editor').value,apply:true});
+    };
     worker.postMessage({source:$('editor').value});
   } catch (error) {fail(error);}
 };
-$('applyCode').onclick = () => worker?.postMessage({source:$('editor').value,apply:true});
+
 
 
 setupSynthMenu({document,window});
@@ -595,6 +632,14 @@ function replaceScript(source) {
   saveCode();
   changeMode('code');
 }
+function syncAssetLoop() {
+  $('assetLoop').disabled=!$('voiceChoice').value || !$('sampleChoice').value;
+}
+$('assetLoop').onclick=()=>{
+  const voice=JSON.stringify('/presets/'+$('voiceChoice').value);
+  const sample=JSON.stringify('/samples/'+sampleName($('sampleChoice').value));
+  replaceScript('await opm.loadVoice(0, '+voice+');\nawait adpcm.loadSample('+sample+');\n\n'+starterCode);
+};
 $('newScript').onclick = () => replaceScript(starterCode);
 $('chooseSample').onclick = () => $('file').click();
 $('chooseScript').onclick = () => $('scriptFile').click();
