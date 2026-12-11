@@ -72,11 +72,15 @@ test('Sweep restricts Pulse to CH1 and source changes clear previous owners', as
   instrument.noteOn('one', 60); instrument.noteOn('two', 64);
   const preset = instrument.read().preset; preset.pulse.sweep = {enabled: true, direction: 'down', period: 2, shift: 2};
   instrument.setPreset(preset);
-  assert.equal(instrument.read().capacity, 1); assert.deepEqual(instrument.read().voices, []);
-  assert.equal(instrument.noteOff('two'), false);
-  assert.deepEqual(instrument.noteOn('sweep-a', 60), {channel: 0, stolenId: null});
+  assert.equal(instrument.read().capacity, 1); assert.deepEqual(instrument.read().voices.map(v => v.id), ['one','two']);
+  assert.equal(instrument.noteOff('two'), true);
+  assert.deepEqual(instrument.noteOn('sweep-a', 60), {channel: 0, stolenId: 'one'});
   assert.deepEqual(instrument.noteOn('sweep-b', 64), {channel: 0, stolenId: 'sweep-a'});
   audible(instrument.generateStereo(1024));
+  preset.pulse.sweep.enabled = false; instrument.setPreset(preset);
+  assert.equal(instrument.read().capacity, 2); assert.equal(instrument.read().voices[0].id, 'sweep-b');
+  assert.equal(instrument.read().registers[0] & 0x7f, 8);
+  audible(instrument.generateStereo(2048));
   preset.source = 'wave'; instrument.setPreset(preset);
   assert.deepEqual(instrument.read().voices, []); assert.equal(instrument.read().capacity, 1);
   assert.deepEqual(instrument.noteOn('wave', 60), {channel: 2, stolenId: null});

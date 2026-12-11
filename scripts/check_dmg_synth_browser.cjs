@@ -386,7 +386,9 @@ async function runEngine(name, engine, origin) {
     await page.keyboard.down('s'); state = await waitState(value => value.voices.length === 1 && value.voices[0].id !== sweepFirst);
     assert.equal(state.voices[0].channel,0);
     await page.keyboard.up('a'); assert.equal((await inspect()).voices[0].id,state.voices[0].id);
-    await page.keyboard.up('s'); await page.uncheck('#sweepEnabled'); await waitState(value => value.capacity === 2);
+    await page.uncheck('#sweepEnabled');
+    await waitState(value => value.capacity === 2 && value.voices[0]?.id === state.voices[0].id);
+    await sound(); await page.keyboard.up('s'); await waitState(value => value.voices.length === 0);
 
     check('Wave source choice leaves immediate keyboard performance / auto-applied drawing');
     await choose('#source','wave'); state = await waitState(value => value.preset.source === 'wave');

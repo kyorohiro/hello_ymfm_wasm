@@ -172,7 +172,7 @@ async function applyPreset(value, {load=false,message,isCurrent=()=>true,keepSon
   const codeClient=keepCode?engineAtSelection.getGameboyClient():null;
   void codeClient?.catch(()=>{});
   const previous=playbackPreset;
-  const replacesVoices=load||previous.source!==next.source||previous.pulse.sweep.enabled!==next.pulse.sweep.enabled;
+  const replacesVoices=load||previous.source!==next.source;
   function publish(){
     // Do not replace a newer manual JSON/drawing that arrived during the reply.
     if(revision===displayRevision){

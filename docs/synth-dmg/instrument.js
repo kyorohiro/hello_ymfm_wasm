@@ -63,7 +63,7 @@ export class GameboyInstrument {
     }
     if (!previous||!equal(previous[0].pulse.sweep,next[0].pulse.sweep)) {
       const sweep = next[0].pulse.sweep;
-      this.synth.pulse.setSweep(sweep.enabled ? {direction: sweep.direction, period: sweep.period, shift: sweep.shift} : {direction: 'up', period: 0, shift: 0});
+      this.synth.pulse.setSweep(sweep.enabled ? {direction: sweep.direction, period: sweep.period, shift: sweep.shift} : {direction: previous?.[0].pulse.sweep.direction ?? 'up', period: 0, shift: 0});
     }
     if (!previous||!equal(previous[2].wave.samples,next[2].wave.samples)) this._editWave(next[2].wave.samples);
     if (!previous||previous[2].wave.level!==next[2].wave.level) this.synth.wave.setLevel(next[2].wave.level);
@@ -116,8 +116,7 @@ export class GameboyInstrument {
     this._open();
     const next = readPreset(value), previous = this.preset,bank=updateGameboyChannelBank(this.channelPresets,previous,next);
     if (this.codeActive) this.stop();
-    const clear = previous.source !== next.source || !equal(poolFor(previous,this.channelPresets), poolFor(next,bank));
-    if (clear) this.stop();
+    if (previous.source !== next.source) this.stop();
     return this._commitAuthorBank(bank,next);
   }
   loadPreset(value) {
@@ -208,7 +207,7 @@ export class GameboyInstrument {
     if(Object.keys(changes).some(key=>key.startsWith('pulse.sweep.'))){
       const bits=live.voice[0],sweep={direction:bits&8?'down':'up',period:bits>>4&7,shift:bits&7};
       for(const key of ['direction','period','shift'])if(own('pulse.sweep.'+key))sweep[key]=changes['pulse.sweep.'+key];
-      this.synth.pulse.setSweep(own('pulse.sweep.enabled')&&!changes['pulse.sweep.enabled']?{direction:'up',period:0,shift:0}:sweep);
+      this.synth.pulse.setSweep(own('pulse.sweep.enabled')&&!changes['pulse.sweep.enabled']?{...sweep,period:0,shift:0}:sweep);
     }
     // The edited RAM is already in the author checkpoint. Uploading it to a
     // Code-owned CH3 here would cut the running sequence's note.
