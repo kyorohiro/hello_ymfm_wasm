@@ -96,6 +96,7 @@
             <button id="dmgChipTab" type="button" role="tab" aria-selected="true" aria-controls="dmgApuPanel" data-dmg-chip="gameboy">DMG APU</button>
             <button id="directSoundTab" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="directSoundPanel" data-dmg-chip="direct-sound">GBA Direct Sound</button>
             <button id="dmgMixerTab" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="dmgMixerPanel" data-dmg-chip="mixer">Mixer</button>
+            <button id="dmgSettingTab" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="dmgSettingPanel" data-dmg-chip="setting">Setting</button>
           </div>
           <div id="directSoundPanel" role="tabpanel" aria-labelledby="directSoundTab" hidden>
             <fieldset><legend>FIFO A</legend>
@@ -122,6 +123,9 @@
               <input id="directSoundVolume" type="range" min="0" max="3.8" step="0.01" value="1">
               <output id="directSoundVolumeValue" for="directSoundVolume">100%</output>
             </label>
+          </div>
+          <div id="dmgSettingPanel" role="tabpanel" aria-labelledby="dmgSettingTab" hidden>
+            <label><input id="dmgSettingAutoUpdate" type="checkbox" checked> Auto update channel values</label>
           </div>
           <div id="dmgApuPanel" role="tabpanel" aria-labelledby="dmgChipTab">
       <section id="dmgSongPlayer" class="dmg-song-player" aria-label="VGM reference song">

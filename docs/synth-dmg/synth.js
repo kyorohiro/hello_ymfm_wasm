@@ -28,7 +28,10 @@ const report = error => status(error?.message ?? String(error), true);
 let audio = null, opening = null, disposed = false, epoch = 0, sequence = 0, importSequence = 0, switchingAudioOutput = false;
 let preset = createDefaultPreset(), revision = 0, octave = 0, pitch = 0;
 let playbackPreset=readPreset(preset),playbackRevision=0;
-let channelBank=createGameboyChannelBank(preset),channelTarget='synth',autoUpdate=true,editorLive=null;
+const autoUpdateKey='tetorica-dmg-synth.autoUpdate';
+let autoUpdate=true;
+try { autoUpdate=localStorage.getItem(autoUpdateKey)!=='false'; } catch { /* Keep the session default if storage is unavailable. */ }
+let channelBank=createGameboyChannelBank(preset),channelTarget='synth',editorLive=null;
 let queue = Promise.resolve(), captureWork = null;
 let vgmImport = null, codeHost = null, codeLive = null, applySequence = 0, liveSignature = null, songControls = null, lastSongState = null, audition = null, auditionSelectionKey = null, pausedVoiceCache = null;
 let expandedTabs=null;
@@ -520,7 +523,10 @@ function renderChannelView(){
     button.disabled=Boolean(song?.capturing||song?.seeking);
   }
   $('dmgAutoUpdate').checked=autoUpdate;
-  $('dmgAutoUpdate').disabled=ch===null||Boolean(song?.capturing||song?.seeking);
+  $('dmgSettingAutoUpdate').checked=autoUpdate;
+  const busy=Boolean(song?.capturing||song?.seeking);
+  $('dmgAutoUpdate').disabled=ch===null||busy;
+  $('dmgSettingAutoUpdate').disabled=busy;
   $('dmgSongCaptureButton').hidden=context!=='vgm';
   $('voiceEditor').inert=blocked;$('voiceEditor').dataset.readonly=String(blocked);
   $('voiceEditor').setAttribute('aria-label',context==='vgm'&&ch!==null?blocked?'Read-only paused VGM channel settings':`Edit playing VGM CH ${ch+1}`:ch===null?'Round robin instrument editor':`Edit CH ${ch+1}`);
@@ -689,7 +695,7 @@ codeHost=setupGameboyCodeHost({ensureAudio,getAudio:()=>audio,getSettings:()=>re
   onExpandedChange:value=>{expandedTabs?.setExpanded(value);renderChannelView();},
   onActivity:syncCodeActivity,setStatus:status});
 const directSound=setupDirectSound({panel:$('directSoundPanel'),ensureAudio,wake:()=>visualizer.wake(),report});
-const chipTabs=[$('dmgChipTab'),$('directSoundTab'),$('dmgMixerTab')];
+const chipTabs=[$('dmgChipTab'),$('directSoundTab'),$('dmgMixerTab'),$('dmgSettingTab')];
 function selectChip(tab){
   if(disposed||!chipTabs.includes(tab))return false;
   for(const button of chipTabs){
@@ -735,7 +741,15 @@ expandedTabs=setupSynthExpandedTabs({codeControls:codeHost.controls,selectChip,
 codeLive=createGameboyCodeLive({getAudio:()=>audio,isRunning:()=>Boolean(codeHost?.isRunning()),onUpdate:renderCodeLive,retainSnapshot:true});
 editorLive=createGameboyCodeLive({getAudio:()=>audio,isRunning:()=>Boolean(audio&&channelContext()==='synth'),onUpdate:renderCodeLive,method:'observeEditor',retainSnapshot:true});
 for(const button of channelButtons) button.addEventListener('click',()=>{void setChannelTarget(button.value).catch(report);});
-$('dmgAutoUpdate').addEventListener('change',()=>{autoUpdate=$('dmgAutoUpdate').checked;$('dmgAutoUpdate').blur();songControls?.setLiveEnabled(autoUpdate);syncChannelObservers();renderChannelView();});
+for(const checkbox of [$('dmgAutoUpdate'),$('dmgSettingAutoUpdate')]){
+  checkbox.addEventListener('change',()=>{
+    autoUpdate=checkbox.checked;
+    try { localStorage.setItem(autoUpdateKey,String(autoUpdate)); } catch { /* The change still applies for this session. */ }
+    if(checkbox.id==='dmgAutoUpdate')checkbox.blur();
+    songControls?.setLiveEnabled(autoUpdate);
+    syncChannelObservers();renderChannelView();
+  });
+}
 audition=createGameboySongAudition({ensureAudio,getAudio:()=>audio,getSelection:getAuditionSelection,onUpdate:showAuditionState});
 songControls=setupGameboySongControls({project:codeHost.project,getAudio:ensureAudio,onCapture:captureSongVoice,
   channelElement:null,liveElement:null,initialView:channelTarget,initialLiveEnabled:autoUpdate,

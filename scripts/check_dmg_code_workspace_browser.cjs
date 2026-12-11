@@ -28,7 +28,7 @@ const server=http.createServer(async(request,response)=>{
   }catch(error){missing.push({url:request.url,error:error.message});response.writeHead(404).end(error.message);}
 });
 const CODE='/index.js',TONE='/presets/Workspace.dmg.json',TEXT='/notes.txt',SONG='/vgm/workspace.vgm',DB='tetorica-dmg-synth-files';
-const TAB_IDS=['synthInputCodeTab','dmgChipTab','directSoundTab','dmgMixerTab','synthInputKeyboardTab'];
+const TAB_IDS=['synthInputCodeTab','dmgChipTab','directSoundTab','dmgMixerTab','dmgSettingTab','synthInputKeyboardTab'];
 const HOLD=`const gb=await useSoundChip('gameboy');
 context.starts=(context.starts??0)+1;
 const prepared=await livePrepare('workspace-motion',()=>({visits:0}));
@@ -165,7 +165,16 @@ async function check(browser,name,origin,fixture){
   }
   const returnCode=async()=>{await choose('synthInputCodeTab');await editorReady();};
   try{
-    await page.goto(origin+config.entry);await ready();await openFiles();
+    await page.goto(origin+config.entry);await ready();
+    const setting=page.locator('#dmgSettingAutoUpdate'), channelUpdate=page.locator('#dmgAutoUpdate');
+    await choose('dmgSettingTab');assert(await setting.isChecked());
+    await setting.uncheck();assert.equal(await channelUpdate.isChecked(),false);
+    await page.reload();await ready();await choose('dmgSettingTab');assert.equal(await setting.isChecked(),false);
+    await choose('dmgChipTab');await page.locator('#dmgChannelSelect button[value="0"]').click();
+    assert.equal(await channelUpdate.isChecked(),false);await channelUpdate.check();assert(await setting.isChecked());
+    await page.reload();await ready();await choose('dmgSettingTab');assert(await setting.isChecked());
+    assert.equal((await audit()).contexts,0);
+    await choose('dmgChipTab');await openFiles();
     await page.locator('#dmgProjectFileInput').setInputFiles({name:'workspace.cassette.zip',mimeType:'application/zip',buffer:fixture.cassette});
     await page.locator('#dmgImportCassetteDialog').waitFor({state:'visible'});await page.locator('#dmgImportCassetteReplace').click();await page.locator('#dmgImportCassetteDialog').waitFor({state:'hidden'});await ready();
     await until(()=>draft(page).then(value=>fileText(value,'working')===HOLD),'Imported workspace');

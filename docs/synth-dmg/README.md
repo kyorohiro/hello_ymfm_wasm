@@ -28,7 +28,7 @@ control in Synth applies only that touched field across the relevant channels;
 it does not replace their other settings. A mixed-settings indication explains
 when the physical channels differ.
 
-**Auto update** is On by default. It updates the displayed physical-CH values;
+**Auto update** starts On. Change it beside a selected channel or in **Setting**. Both controls share one preference, which the browser remembers across sessions. It updates the displayed physical-CH values;
 Off freezes automatic observation; deliberate edits still update their touched
 fields. It does not change the selected CH, keyboard routing,
 Code execution or song playback. Use this same selector and Auto update control
