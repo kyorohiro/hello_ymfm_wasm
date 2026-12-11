@@ -12,7 +12,7 @@ const chipBytes = async name => {
   return response.arrayBuffer();
 };
 
-export function setupSongPlayer(startAudio,fail,onMonitor) {
+export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
   const tracks=[], levels=()=>['fm-level','pcm-level'].map(id=>Number($(id).value)/100);
   const muted=new Set(), solo=new Set();
   let muteMask=0;
@@ -42,15 +42,35 @@ export function setupSongPlayer(startAudio,fail,onMonitor) {
     $('songMixer').append(row);
   }
   let node, revision=0, state='idle', duration=0;
+  const seek=$('songSeek');
+  let dragging=false, seekId=0, waitingForSeek=false;
+  seek.oninput=()=>{
+    dragging=true;
+    $('songTime').textContent=time(Number(seek.value))+' / '+time(duration);
+  };
+  seek.onpointercancel=()=>{dragging=false;};
+  seek.onpointerup=()=>{dragging=false;};
+  seek.onchange=()=>{
+    dragging=false;
+    if (!node || seek.disabled) return;
+    onSeekStart();
+    waitingForSeek=true;
+    node.port.postMessage({seek:Number(seek.value),seekId:++seekId,paused:state==='paused'});
+    controls('seeking');
+    $('songTime').textContent='Seeking '+time(Number(seek.value))+' / '+time(duration);
+  };
   function controls(next) {
     state=next;
-    $('playSong').disabled=!tracks.length || next==='loading' || next==='playing';
+    seek.disabled=duration<=0 || !['playing','paused'].includes(next);
+    $('playSong').disabled=!tracks.length || next==='loading' || next==='playing' || next==='seeking';
     $('playSong').textContent=next==='paused'?'Resume':'Play';
     $('pauseSong').disabled=next!=='playing';
     $('stopSong').disabled=next==='idle';
   }
   function stop() {
     revision++;
+    waitingForSeek=dragging=false;
+    seek.value='0';
     if (node) {
       node.port.onmessage=node.onprocessorerror=null;
       node.port.postMessage({stop:true});node.disconnect();node.port.close();node=null;
@@ -104,6 +124,7 @@ export function setupSongPlayer(startAudio,fail,onMonitor) {
       ]);
       if (request!==revision) return;
       duration=header.totalSamples/44100;
+      seek.max=String(duration);
       node=new AudioWorkletNode(audio.context,'x68-song',{numberOfInputs:0,outputChannelCount:[2],
         processorOptions:{bytes,header,fmBinary,pcmBinary,muteMask,levels:levels()}});
       node.connect(audio.master);
@@ -112,8 +133,11 @@ export function setupSongPlayer(startAudio,fail,onMonitor) {
         if (data.done) {stop();if(data.error)fail(Error(data.error));}
         else if (data.ready) controls('playing');
         else if (data.monitor) {
+          if (waitingForSeek && data.seekId!==seekId) return;
+          waitingForSeek=false;
           onMonitor(data);
-          $('songTime').textContent=time(data.seconds)+' / '+time(duration);
+          if (!dragging) seek.value=String(data.seconds);
+          if (!dragging) $('songTime').textContent=time(data.seconds)+' / '+time(duration);
           controls(data.paused?'paused':'playing');
         }
       };
@@ -121,5 +145,5 @@ export function setupSongPlayer(startAudio,fail,onMonitor) {
     } catch(error) {if(request===revision){stop();fail(error);}}
   };
   for(const id of ['fm-level','pcm-level']) $(id).addEventListener('input',()=>node?.port.postMessage({levels:levels()}));
-  return command => node?.port.postMessage({preview:command});
+  return command => { if (!waitingForSeek) node?.port.postMessage({preview:command}); };
 }

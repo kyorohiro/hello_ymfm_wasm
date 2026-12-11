@@ -22,6 +22,9 @@ class X68Song extends AudioWorkletProcessor {
         this.muteMask=data.muteMask;
         this.applyFmMask(this.muteMask);
       }
+      else if (Number.isFinite(data.seek)) {
+        try {this.beginSeek(data);} catch(error) {this.finish(error.message);}
+      }
       else if (data.preview) this.audition(data.preview);
       else if (typeof data.paused === 'boolean') {
         try {this.setPaused(data.paused);} catch(error) {this.finish(error.message);}
@@ -46,6 +49,13 @@ class X68Song extends AudioWorkletProcessor {
     this.wave = new Float32Array(128);
     this.waveCursor = 0;
     const engine = {
+      reset:()=>{
+        this.fm?.reset();this.pcm?.reset();
+        this.fmState?.reset();this.lastMasks.fill(15);
+        if (this.pcm) this.pcmState=createOki6258Registers(header.okim6258Clock,this.flags);
+        this.length=this.waveCursor=0;this.truncated=false;this.wave.fill(0);
+        this.applyFmMask(this.muteMask);
+      },
       sampleRate:()=>sampleRate,
       processFrames:n=>{
         const fm=this.fm?.processFrames(n), pcm=this.pcm?.processFrames(n);
@@ -86,6 +96,45 @@ class X68Song extends AudioWorkletProcessor {
     this.player.play();
     this.port.postMessage({ready:true});
   }
+  beginSeek({seek,seekId,paused}) {
+    if (!this.player || this.done) return;
+    // Discard paused audition edits. For a forward seek continue from the saved song chips.
+    if (this.paused) this.restoreSong();
+    const target=Math.max(0,Math.round(seek*sampleRate));
+    if (target<this.frames || target===0) {
+      this.player.reset();
+      this.player.play();
+      this.frames=0;
+    }
+    this.seek={target,id:seekId,paused};
+    this.seekLeft ??=new Float32Array(128);
+    this.seekRight ??=new Float32Array(128);
+  }
+  advanceSeek() {
+    const {target,id,paused}=this.seek;
+    // Yield between batches so Stop and the other worklets keep responding.
+    for (let i=0;i<16 && this.frames<target;i++) {
+      const count=Math.min(target-this.frames,this.seekLeft.length);
+      const copied=this.player.process(this.seekLeft,this.seekRight,count,{interactive:true});
+      this.frames+=copied;
+      if (copied<count) break;
+    }
+    if (this.frames<target && (this.player.playing || this.player.queuedFrames)) return;
+    this.seek=null;
+    this.seekId=id;
+    this.nextReport=this.frames+sampleRate/12;
+    if (paused) this.setPaused(true); else this.snapshot();
+  }
+  restoreSong() {
+    if (this.savedFm) {
+      this.applyFmMask(this.savedMask);
+      this.fm.loadState(this.savedFm);
+      this.applyFmMask(this.muteMask);
+    }
+    if (this.savedPcm) this.pcm.loadState(this.savedPcm);
+    this.previewPcm=this.savedFm=this.savedPcm=null;
+    this.paused=false;
+  }
   applyFmMask(mask) {
     if (!this.fm) return;
     const changed=this.fm.ym2151.muteMask ^ mask;
@@ -109,7 +158,7 @@ class X68Song extends AudioWorkletProcessor {
     const fm=this.fmState;
     const pcm=this.pcmState?.state;
     const bytes=paused ? this.previewPcm?.bytes : null;
-    this.port.postMessage({monitor:true,paused,seconds:this.frames/sampleRate,
+    this.port.postMessage({monitor:true,seekId:this.seekId,paused,seconds:this.frames/sampleRate,
       fm:fm && {clock:fm.clock(),registers:fm.registers,keyMasks:fm.keyMasks,amDepth:fm.amDepth,pmDepth:fm.pmDepth},
       masks:this.lastMasks,
       pcm:pcm && {...pcm,flags:this.flags,range:paused ? this.captureRange : undefined,divisor:oki6258Divisor(pcm.divider),bytes:bytes?.length ?? this.length,
@@ -135,14 +184,7 @@ class X68Song extends AudioWorkletProcessor {
         if (bytes.length) this.previewPcm.loadMemory(bytes);
       }
     } else {
-      if (this.savedFm) {
-        // The core checks its output mask when restoring the saved playback position.
-        this.applyFmMask(this.savedMask);
-        this.fm.loadState(this.savedFm);
-        this.applyFmMask(this.muteMask);
-      }
-      if (this.savedPcm) this.pcm.loadState(this.savedPcm);
-      this.previewPcm=this.savedFm=this.savedPcm=null;
+      this.restoreSong();
     }
     this.paused=paused;
     this.snapshot(paused);
@@ -178,6 +220,7 @@ class X68Song extends AudioWorkletProcessor {
     if (!this.player) return true;
     try {
       const [left,right]=outputs[0];
+      if (this.seek) {this.advanceSeek();return true;}
       if (this.paused) {this.renderPreview(left,right);return true;}
       this.frames+=this.player.process(left,right,left.length,{interactive:true});
       if (!this.player.playing && !this.player.queuedFrames) this.finish();

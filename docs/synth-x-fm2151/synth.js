@@ -669,7 +669,12 @@ $('captureFile').onchange=async ({target})=>{
   } catch(error) { fail(error); }
 };
 
-const sendPreview = setupSongPlayer(startAudio,fail,updateSongMonitor);
+const sendPreview = setupSongPlayer(startAudio,fail,updateSongMonitor,()=>{
+  for (const id of held.keys()) release(id);
+  panel.releaseAll();
+  $('saveCh').disabled=true;
+  $('saveSample').hidden=true;
+});
 function updateSongMonitor(data) {
   const paused=Boolean(data?.paused);
   if (paused!==songPaused || Boolean(data?.fm)!==Boolean(songFm)) {
