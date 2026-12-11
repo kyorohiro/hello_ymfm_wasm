@@ -1,3 +1,4 @@
+import {listSamples,saveSample,readSample} from './sample-files.js';
 import {formatOpmVoice,parseOpm} from '../synth-cps1/opm.js';
 import {setupSongPlayer} from './song-player.js';
 import {setupSynthMenu} from '../synth/synth_menu.js';
@@ -89,7 +90,8 @@ async function startAudio() {
         const gain = context.createGain(); gain.connect(master); return gain;
       });
       const fm = await createYm2151Audio(context,gains[0]);
-      const adpcm = createOki6258Client((await createOki6258Audio(context,gains[1])).port);
+      const endpoint = await createOki6258Audio(context,gains[1]);
+      const adpcm = createOki6258Client(endpoint.port);
       const rate = 15625;
       const kick = Float32Array.from({length:3125}, (_, i) => {
         const t = i / rate;
@@ -107,7 +109,7 @@ async function startAudio() {
       master.gain.value = Number($('master').value)/100;
       gains.forEach((g,i) => { g.gain.value = Number($(i?'pcm-level':'fm-level').value)/100; });
       scope.connect(context,[master]);
-      audio = {context, master, gains, fm, adpcm};
+      audio = {context, master, gains, fm, adpcm, endpoint};
       await applyPlaybackRate(adpcm);
       $('power').disabled = true; $('power').textContent = 'Audio on'; status('Audio ready');
       return audio;
@@ -338,13 +340,85 @@ for (const [index,[hz,divider]] of playbackRates.entries()) {
 }
 rateSelect.selectedIndex = playbackRates.length - 1;
 function applyPlaybackRate(adpcm) {
-  const [hz,divider] = playbackRates[rateSelect.selectedIndex];
+  const [hz,divider] = playbackRates[rateSelect.selectedIndex] ?? customRate;
   // Post both controls in order, even when the previous clock acknowledgement is pending.
   const applied = adpcm.setClock(hz);
   adpcm.setDivider(divider);
   return applied;
 }
 rateSelect.onchange = () => { if (audio) applyPlaybackRate(audio.adpcm).catch(fail); };
+let customRate, pausedSample, loadedWave, loadVersion=0;
+function selectRate(clock,divider) {
+  if (rateSelect.options.length>playbackRates.length) rateSelect.remove(playbackRates.length);
+  const index=playbackRates.findIndex(([hz,div])=>hz===clock && div===divider);
+  if (index>=0) rateSelect.selectedIndex=index;
+  else {
+    customRate=[clock,divider];
+    rateSelect.add(new Option((clock/divider).toFixed(1)+' Hz · '+clock+' Hz ÷ '+divider));
+    rateSelect.selectedIndex=playbackRates.length;
+  }
+}
+function showWave(wave) {
+  const canvas=$('pcmSongWave');
+  canvas.hidden=!wave?.length;
+  if (canvas.hidden) return;
+  const ctx=canvas.getContext('2d');
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  ctx.strokeStyle='#a6edae'; ctx.beginPath();
+  wave.forEach((v,i)=>{
+    const x=i*canvas.width/Math.max(1,wave.length-1), y=(1-v)*canvas.height/2;
+    if (i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+  });
+  ctx.stroke();
+}
+function sampleName(id) { return 'sample-'+id+'.adpcm'; }
+async function loadCapture(id) {
+  const version=++loadVersion;
+  const sample=await readSample(id);
+  const synth=await startAudio();
+  if (version!==loadVersion || songHasPcm) return;
+  // Prepare a fresh decoder so the VGM's 10/12-bit output setting follows the sample.
+  const endpoint=await createOki6258Audio(synth.context,synth.gains[1],{clock:sample.clock,flags:sample.flags});
+  let adopted=false;
+  try {
+    const adpcm=createOki6258Client(endpoint.port,{clock:sample.clock});
+    adpcm.setDivider(sample.divisor);
+    adpcm.setPan(!(sample.pan&2),!(sample.pan&1));
+    await adpcm.loadMemory(sample.bytes);
+    if (version!==loadVersion || songHasPcm) return;
+    synth.endpoint.dispose();
+    Object.assign(synth,{adpcm,endpoint});
+    adopted=true;
+    selectRate(sample.clock,sample.divisor);
+    loadedWave=summarizeOki6258(sample.bytes,{bins:256}).waveform;
+    showWave(loadedWave);
+    $('material').textContent=sampleName(id)+' · '+sample.bytes.length+' bytes · '+sample.range+' · '+['L + R','L','R','Muted'][sample.pan];
+    document.querySelector('[data-tab=pcm]').click();
+    status('Loaded /samples/'+sampleName(id));
+  } finally { if (!adopted) endpoint.dispose(); }
+}
+async function refreshSamples() {
+  const ids=await listSamples();
+  $('sampleFiles').replaceChildren(...ids.map(id=>{
+    const button=document.createElement('button');
+    button.textContent=sampleName(id);
+    button.onclick=()=>loadCapture(id).catch(fail);
+    return button;
+  }));
+  $('sampleFolder').hidden=!ids.length;
+}
+refreshSamples().catch(fail);
+$('saveSample').onclick=async () => {
+  const sample=pausedSample;
+  if (!sample) return;
+  try {
+    const id=await saveSample(sample);
+    await refreshSamples();
+    setFilesOpen(true);
+    $('sampleFolder').open=true;
+    status('Saved /samples/'+sampleName(id));
+  } catch(error) { fail(error); }
+};
 let triggerVersion = 0;
 async function trigger() {
   if (songHasPcm) {
@@ -359,18 +433,27 @@ $('stopSample').onclick = () => { triggerVersion++; if(songHasPcm) sendPreview({
 $('file').onchange = async e => {
   const file = e.target.files[0];
   if (!file) return;
+  const version=++loadVersion;
   $('file').disabled = $('hitPad').disabled = $('trigger').disabled = true;
   try {
     const {context,adpcm} = await startAudio();
     const sample = await context.decodeAudioData(await file.arrayBuffer());
+    if (version!==loadVersion) return;
     adpcm.stop();
     // Encode at a fixed reference rate so the selector transposes imported and built-in sounds alike.
     const channels = Array.from({length:sample.numberOfChannels}, (_,i) => sample.getChannelData(i));
     const encoded = encodeOki6258({channels,sampleRate:sample.sampleRate},15625);
     await adpcm.loadMemory(encoded.bytes);
+    if (version!==loadVersion) return;
+    adpcm.setPan(true,true);
+    loadedWave=summarizeOki6258(encoded.bytes,{bins:256}).waveform;
+    if (!songHasPcm) showWave(loadedWave);
     $('material').textContent = file.name;
   } catch (error) { fail(error); }
-  finally { $('file').disabled = $('hitPad').disabled = $('trigger').disabled = false; }
+  finally {
+    $('file').disabled=false;
+    $('hitPad').disabled=$('trigger').disabled=songHasPcm && !pausedSample;
+  }
 };
 for (const [index,id] of ['fm-level','pcm-level'].entries()) $(id).oninput = e => {
   e.target.nextElementSibling.value = e.target.value + '%';
@@ -529,6 +612,11 @@ function updateSongMonitor(data) {
   $('opmFiles').inert = $('saveCh').disabled;
   const pcm=data?.pcm;
   songHasPcm=Boolean(pcm);
+  $('sampleFiles').inert=songHasPcm;
+  pausedSample=paused && pcm?.sample?.length ? {
+    bytes:pcm.sample,clock:pcm.clock,divisor:pcm.divisor,pan:pcm.pan,flags:pcm.flags,range:pcm.range
+  } : null;
+  $('saveSample').hidden=!pausedSample;
   $('songPcm').hidden=!pcm;
   $('sampleControls').hidden=Boolean(pcm);
   $('fmSongState').hidden=!songFm;
@@ -542,15 +630,10 @@ function updateSongMonitor(data) {
   if (pcm) {
     $('pcmSongState').textContent=(paused?'Paused':pcm.playing?'Playing':'Idle')+' · '+
       (pcm.clock/1e6)+' MHz ÷ '+pcm.divisor+' · '+(pcm.clock/pcm.divisor).toFixed(1)+' Hz'+
-      (paused?' · '+pcm.bytes+' captured bytes':'');
+      (paused?' · '+pcm.bytes+' bytes · '+pcm.range:'');
     const wave=paused && pcm.sample?.length ? summarizeOki6258(pcm.sample,{bins:256}).waveform : pcm.wave;
-    const canvas=$('pcmSongWave'),ctx=canvas.getContext('2d');
-    ctx.clearRect(0,0,canvas.width,canvas.height);
-    ctx.strokeStyle='#a6edae';ctx.beginPath();
-    wave.forEach((v,i)=>{const x=i*canvas.width/Math.max(1,wave.length-1),y=(1-v)*canvas.height/2;
-      if(i===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);});
-    ctx.stroke();
-  }
+    showWave(wave);
+  } else showWave(loadedWave);
   $('trigger').disabled=$('hitPad').disabled=Boolean(pcm && (!paused || !pcm.bytes)) || $('file').disabled;
   $('stopSample').disabled=Boolean(pcm && !paused);
   dirty=true;

@@ -82,9 +82,9 @@ nav, [data-mode=code] #sourceTabs { background: var(--shell); }
   }
 }
 
-#pcmSongWave { display:block; width:100%; height:4.5rem; margin:.3rem 0; background:#1c2222 }
+#pcmSongWave:not([hidden]) { display:block; width:100%; height:4.5rem; margin:.3rem 0; background:#1c2222 }
 
 .fm-file-bar { display:flex; align-items:center; justify-content:space-between }
 #saveCh { margin-inline-start:auto }
-#opmFiles { display:grid; gap:.15rem }
-#opmFiles button { text-align:start }
+#opmFiles, #sampleFiles { display:grid; gap:.15rem }
+#opmFiles button, #sampleFiles button { text-align:start }

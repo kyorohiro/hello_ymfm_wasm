@@ -17,7 +17,7 @@
 </section>
 <section class="output"><div class="bar"><h2>Output</h2><div class="scope-modes" role="group" aria-label="Output display"><button data-visual-mode="waveform" aria-pressed="true">Waveform</button><button data-visual-mode="spectrum" aria-pressed="false">Spectrum</button></div><label>Master <input id="master" type="range" min="0" max="380" value="85"><output id="volume">85%</output></label><button id="power" title="Enable audio now, or play a note to start automatically">Start audio</button></div>
 <canvas id="scope" width="900" height="96" aria-label="Output waveform"></canvas><output id="status" role="status">Ready</output></section>
-<div id="workspace"><aside id="files" hidden><h2>Files</h2><button id="openScript">index.js</button><details id="presetFolder" open hidden><summary>presets/</summary><div id="opmFiles"></div><label><input type="checkbox" id="opmGlobals"> Load shared LFO and CH8 noise</label></details></aside>
+<div id="workspace"><aside id="files" hidden><h2>Files</h2><button id="openScript">index.js</button><details id="presetFolder" open hidden><summary>presets/</summary><div id="opmFiles"></div><label><input type="checkbox" id="opmGlobals"> Load shared LFO and CH8 noise</label></details><details id="sampleFolder" hidden open><summary>samples/</summary><div id="sampleFiles"></div></details></aside>
 <div id="workbench">
 <nav id="sourceTabs" aria-label="Sound chips"><button data-tab="fm">YM2151</button><button data-tab="pcm">MSM6258</button><button data-tab="mixer">Mixer</button></nav>
 <section id="mixer" hidden><h2>Mixer</h2><label>YM2151 <input id="fm-level" type="range" min="0" max="100" value="70"><output>70%</output></label><label>MSM6258 <input id="pcm-level" type="range" min="0" max="100" value="70"><output>70%</output></label></section>
@@ -40,7 +40,7 @@
 </template>
 <section id="fm"><div class="fm-file-bar"><small id="fmSongState" hidden></small><button id="saveCh">Save CH</button></div></section>
 <section id="pcm" hidden><h2>ADPCM <small>1 stream</small></h2>
-<div id="songPcm" hidden><output id="pcmSongState"></output><canvas id="pcmSongWave" width="768" height="72" aria-label="VGM ADPCM waveform"></canvas></div>
+<div id="songPcm" hidden><output id="pcmSongState"></output><button id="saveSample" hidden>Save sample</button></div><canvas hidden id="pcmSongWave" width="768" height="72" aria-label="ADPCM waveform"></canvas>
 <div id="sampleControls"><label>Sample <input type="file" id="file" accept=".wav,audio/wav"></label><p id="material">Built-in kick</p>
 <label>Playback rate <select id="playbackRate"></select></label></div>
 <button id="trigger">Play sample</button><button id="stopSample">Stop</button></section>

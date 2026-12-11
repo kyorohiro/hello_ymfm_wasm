@@ -37,8 +37,8 @@ class Processor extends AudioWorkletProcessor {
         remote.start();
       } else this.receive(data, this.port);
     };
-    const {clock = OKIM6258_CLOCK, wasmBinary} = options.processorOptions;
-    Oki6258AudioEngine.create({moduleFactory:() => factory({wasmBinary}), clock, flags:12, outputSampleRate:sampleRate})
+    const {clock = OKIM6258_CLOCK, flags = 12, wasmBinary} = options.processorOptions;
+    Oki6258AudioEngine.create({moduleFactory:() => factory({wasmBinary}), clock, flags, outputSampleRate:sampleRate})
       .then(engine => {
         if (this.dead) { engine.dispose(); return; }
         this.engine = engine; this.stream = new Oki6258Stream(engine, {clock});
