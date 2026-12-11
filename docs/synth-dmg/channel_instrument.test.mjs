@@ -99,11 +99,11 @@ test('a running round-robin field edit matches direct physical writes sample-exa
   a.instrument.stop();assert.deepEqual(a.instrument.read().channelPresets,bank);assert.equal(duty(a.instrument.observeEditor(),1),.75);
 });
 
-test('Wave editing releases only Wave and failed or malformed bank edits preserve the exact native state and note owners',async t=>{
+test('Wave editing keeps the held Wave key and failed or malformed bank edits preserve the exact native state and note owners',async t=>{
   const {instrument,core,writes}=await fixture(t);
   instrument.noteOn('pulse',60,{channel:0});instrument.noteOn('wave',60,{channel:2});instrument.noteOn('noise',0,{channel:3});pcm(instrument);
   instrument.applyChannelEdit({channel:2,changes:{'wave.samples':waveShape('square')}});
-  assert.deepEqual(instrument.read().voices.map(value=>value.id),['pulse','noise']);assert.equal(instrument.noteOff('wave'),false);pcm(instrument);
+  assert.deepEqual(instrument.read().voices.map(value=>value.id),['pulse','wave','noise']);assert.equal(instrument.noteOff('wave'),true);pcm(instrument);
   const before=instrument.read(),shadow=instrument.observeEditor(),count=writes.length,native=core.saveState(),expected=core.generateStereo(2048);core.loadState(native);
   assert.throws(()=>instrument.applyChannelEdit({channel:1,changes:{'pulse.sweep.enabled':true}}));
   assert.throws(()=>instrument.loadChannelBank(Array(4)));assert.equal(writes.length,count);assert.deepEqual(instrument.read(),before);

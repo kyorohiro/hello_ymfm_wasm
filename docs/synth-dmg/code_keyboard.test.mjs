@@ -65,10 +65,10 @@ test('Noise ignores keyboard pitch and Sweep keeps default pulse allocation on C
   assert.equal(instrument.noteOff('first'),false);const sweep=instrument.observeCode().voice[0];instrument.noteOn('explicit-ch2',67,{channel:1});assert.equal(instrument.observeCode().voice[0],sweep);
 });
 
-test('Wave drawing retires only its necessary Wave gate; invalid or failed edits preserve the exact live machine, keyboard IDs and Stop bank',async t=>{
+test('Wave drawing resumes the held Wave key; invalid or failed edits preserve the exact live machine, keyboard IDs and Stop bank',async t=>{
   const {instrument,core,code,token,writes}=await fixture(t);code('pulse.noteOn',0,'C4');instrument.noteOn('wave-key',60,{channel:2});sounding(instrument);
   const before=instrument.observeCode(),samples=waveShape('square');instrument.applyCodeEdit(token.session,{channel:2,changes:{'wave.samples':samples}});
-  const after=instrument.observeCode();assert(!active(instrument,2));assert(active(instrument,0));assert.equal(pitch(after,2),pitch(before,2));assert.deepEqual(instrument.read().voices,[]);
+  const after=instrument.observeCode();assert(active(instrument,2));assert(active(instrument,0));assert.equal(pitch(after,2),pitch(before,2));assert(instrument.noteOff('wave-key'));assert(!active(instrument,2));
   instrument.noteOn('held',64,{channel:0});const state=instrument.observeCode(),author=instrument.read().preset,keyboard=instrument.read().voices,native=core.saveState(),expected=core.generateStereo(2048);core.loadState(native);
   const count=writes.length;for(const edit of [{channel:1,changes:{'pulse.sweep.period':3}},{channel:0,changes:{'pulse.duty':.3}},{channel:2,changes:{'wave.samples':Array(31).fill(0)}}])assert.throws(()=>instrument.applyCodeEdit(token.session,edit));
   assert.equal(writes.length,count);assert.deepEqual(instrument.observeCode(),state);assert.deepEqual(instrument.read().voices,keyboard);

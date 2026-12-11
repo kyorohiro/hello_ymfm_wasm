@@ -43,6 +43,16 @@ export class GameboyInstrument {
     if (!Number.isInteger(period) || period < 0 || period > 2047) throw new RangeError(`Note is outside the Game Boy ${source === 'wave' ? 'Wave' : 'Pulse'} frequency range`);
     return hz;
   }
+  _editWave(samples) {
+    const held = this.slots[2];
+    const keyboardOwnsWave = held && this.gateOwners[2] === held;
+    this.synth.wave.stopAndSetWaveform(samples);
+    if (keyboardOwnsWave) this.synth.wave.keyOn();
+    else {
+      this._forgetKeyboard(2);
+      this.gateOwners[2] = null;
+    }
+  }
   _applyBank(previous, next) {
     for (let ch = 0; ch < 2; ch++) {
       const patch={};
@@ -56,7 +66,7 @@ export class GameboyInstrument {
       const sweep = next[0].pulse.sweep;
       if (!this.slots[0]) this.synth.pulse.setSweep(sweep.enabled ? {direction: sweep.direction, period: sweep.period, shift: sweep.shift} : {direction: 'up', period: 0, shift: 0});
     }
-    if (!previous||!equal(previous[2].wave.samples,next[2].wave.samples)) this.synth.wave.stopAndSetWaveform(next[2].wave.samples);
+    if (!previous||!equal(previous[2].wave.samples,next[2].wave.samples)) this._editWave(next[2].wave.samples);
     if (!previous||previous[2].wave.level!==next[2].wave.level) this.synth.wave.setLevel(next[2].wave.level);
     const noise = {};
     for (const key of ['volume', 'envelope', 'divisor', 'shift', 'width']) if (!previous||!equal(previous[3].noise[key],next[3].noise[key])) noise[key] = next[3].noise[key];
@@ -85,12 +95,10 @@ export class GameboyInstrument {
     if(this.codeActive)throw new Error('Release the borrowed Code APU before editing an idle channel');
     const native=this.core.saveState(),shadow=this.synth._getState(),previous=this.preset,previousBank=this.channelPresets;
     const voices=new Map(this.voices),slots=this.slots.slice(),owners=this.gateOwners.slice(),cursor=this.cursor,pitch=this.pitch;
-    const waveChanged=!equal(previousBank[2].wave.samples,bank[2].wave.samples);
     try{
       if(replace){for(let channel=0;channel<4;channel++)this.synth.keyOff(channel);this.slots=Array(4).fill(null);}
       this._applyBank(replace?null:previousBank,bank);
       if(replace){for(let channel=0;channel<4;channel++)this.synth.keyOff(channel);this.voices.clear();this.gateOwners.fill(null);this.cursor=0;this.pitch=0;}
-      else if(waveChanged){this._forgetKeyboard(2);this.gateOwners[2]=null;}
       this.channelPresets=bank;this.preset=preset;return this.read();
     }catch(error){
       this.core.loadState(native);this.synth._adoptState(shadow);this.preset=previous;this.channelPresets=previousBank;
@@ -112,8 +120,6 @@ export class GameboyInstrument {
     if (this.codeActive) this.stop();
     const clear = previous.source !== next.source || !equal(poolFor(previous,this.channelPresets), poolFor(next,bank));
     if (clear) this.stop();
-    // A Wave RAM upload retires CH3, while the other three voices retain
-    // their gates and positions. A saved drawing is not a global Key Off.
     return this._commitAuthorBank(bank,next);
   }
   loadPreset(value) {
@@ -151,7 +157,7 @@ export class GameboyInstrument {
         restored = {native:this.core.saveState(),synth:this.synth._getState(),pitch:0};
       }finally{this.silentRegisterWrites--;}
       this.core.loadState(native); this.synth._adoptState(shadow);
-      this.slots=slots.slice();
+      this.slots=slots.slice();this.gateOwners=owners.slice();
       if(edit||common){
         for(const patch of edit?[edit]:createGameboyCommonChannelEdits(previous,next))this._applyCodeFields(patch,next,shadow);
         this.preset=next;this.channelPresets=bank;this.codeCheckpoint=restored;
@@ -206,7 +212,7 @@ export class GameboyInstrument {
       for(const key of ['direction','period','shift'])if(own('pulse.sweep.'+key))sweep[key]=changes['pulse.sweep.'+key];
       this.synth.pulse.setSweep(own('pulse.sweep.enabled')&&!changes['pulse.sweep.enabled']?{direction:'up',period:0,shift:0}:sweep);
     }
-    if(own('wave.samples')){this.synth.wave.stopAndSetWaveform(next.wave.samples);this._forgetKeyboard(2);this.gateOwners[2]=null;}
+    if(own('wave.samples'))this._editWave(next.wave.samples);
     if(own('wave.level'))this.synth.wave.setLevel(next.wave.level);
     for(const key of ['volume','divisor','shift','width'])if(own('noise.'+key))noise[key]=changes['noise.'+key];
     for(const key of ['direction','period'])if(own('noise.envelope.'+key))(noise.envelope??={})[key]=changes['noise.envelope.'+key];

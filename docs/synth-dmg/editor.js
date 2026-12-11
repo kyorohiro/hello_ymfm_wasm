@@ -50,6 +50,9 @@ export function createEditor({root, sourceControls, onChange = () => {}, onError
     row.append(make('span', '', label)); parent.append(row); return row;
   }
   function select(parent, label, id, choices, get, set) {
+    return choice(parent, label, id, choices, get, value => commit(preset => set(preset, value)));
+  }
+  function choice(parent, label, id, choices, get, change) {
     const row = make('div', 'gb-field gb-choice-field'), title = make('span', '', label);
     title.id = `${id}Label`; row.dataset.choice = id; row.append(title); parent.append(row);
     const group = make('div', 'gb-choice-group'); group.id = id;
@@ -77,7 +80,7 @@ export function createEditor({root, sourceControls, onChange = () => {}, onError
     }
     function choose(value, focus = false) {
       if (disabled) return;
-      if (value !== String(get(preset))) commit(preset => set(preset, value));
+      if (value !== String(get(preset))) change(value);
       if (focus) buttons.find(button => button.dataset.choiceValue === value)?.focus();
     }
     listen(group, 'keydown', event => {
@@ -211,15 +214,44 @@ export function createEditor({root, sourceControls, onChange = () => {}, onError
 
   const wave = card('Wave · hardware Wave RAM');
   const waveHeading = make('div', 'gb-wave-heading'), shapes = make('div', 'gb-wave-actions'); waveHeading.append(make('span', 'gb-help', 'Draw 32 four-bit samples'), shapes); wave.append(waveHeading);
+  let timing = 'release';
+  choice(waveHeading, 'Apply waveform', 'waveApplyTiming', [
+    ['release','On drag release'], ['live','Live'], ['manual','Manual']
+  ], () => timing, value => {cancelStroke(); timing = value; render();});
+  const applyWave = make('button', '', 'Apply');
+  applyWave.type = 'button'; applyWave.id = 'applyWave'; waveHeading.append(applyWave);
+  let draft = null, liveTimer = null;
+  function applySamples(samples) {
+    if (samples && samples.some((v,i) => v !== preset.wave.samples[i])) {
+      commit(value => {value.wave.samples = [...samples];});
+    }
+  }
+  function acceptWave(samples) {
+    if (timing === 'manual') {
+      draft = samples.some((v,i) => v !== preset.wave.samples[i]) ? [...samples] : null;
+    } else {
+      draft = null;
+      applySamples(samples);
+    }
+    render();
+  }
+  function clearLiveTimer() {
+    if (liveTimer !== null) win.clearTimeout(liveTimer);
+    liveTimer = null;
+  }
+  listen(applyWave, 'click', () => {
+    applyWave.blur();
+    const samples = draft; draft = null; applySamples(samples); render();
+  });
   for (const [name, label] of [['sine', 'Sine'], ['triangle', 'Triangle'], ['saw', 'Saw'], ['square', 'Square']]) {
     const button = make('button', '', label); button.type = 'button'; button.dataset.waveShape = name; shapes.append(button);
-    listen(button, 'click', () => {button.blur(); commit(value => {value.wave.samples = waveShape(name);});});
+    listen(button, 'click', () => {button.blur(); acceptWave(waveShape(name));});
   }
   const canvas = make('canvas'); canvas.id = 'waveCanvas'; canvas.width = 900; canvas.height = 220; canvas.setAttribute('role', 'img');
   canvas.setAttribute('aria-label', 'Editable Game Boy waveform, 32 samples with values from 0 to 15'); wave.append(canvas);
   const waveReadout = make('p', 'gb-wave-readout', '32 samples · 4-bit levels · draw, then release to apply'); wave.append(waveReadout);
   select(group(wave), 'Wave output level', 'waveLevel', [[1, '100%'], [.5, '50%'], [.25, '25%'], [0, 'Mute']], value => value.wave.level, (value, level) => {value.wave.level = Number(level);});
-  help(wave, 'Wave has one hardware channel. Drawing is a software editor for Wave RAM. Releasing a stroke or choosing a shape applies the wave automatically and stops any held Wave note. Press a key again to hear it.');
+  help(wave, 'Applying Wave RAM restarts a held keyboard note on CH3 at the same pitch.');
 
   const noise = card('Noise · hardware LFSR'), noiseFields = group(noise);
   number(noiseFields, 'Initial volume · 0–15', 'noiseVolume', 0, 15, value => value.noise.volume, (value, volume) => {value.noise.volume = volume;});
@@ -233,7 +265,7 @@ export function createEditor({root, sourceControls, onChange = () => {}, onError
   checkbox(pan, 'Left', 'panLeft', value => value.pan.left, (value, enabled) => {value.pan.left = enabled;});
   checkbox(pan, 'Right', 'panRight', value => value.pan.right, (value, enabled) => {value.pan.right = enabled;});
 
-  function drawWave(samples = preset.wave.samples) {
+  function drawWave(samples = draft ?? preset.wave.samples) {
     drawGameboyWave(canvas, samples);
   }
   function point(event) {
@@ -250,26 +282,31 @@ export function createEditor({root, sourceControls, onChange = () => {}, onError
       stroke.samples[index] = Math.round(previous.value + (next.value - previous.value) * ratio);
     }
     stroke.previous = next; drawWave(stroke.samples);
-    waveReadout.textContent = `Sample ${next.index} · value ${next.value} / 15 · release to apply`;
+    waveReadout.textContent = `Sample ${next.index} · value ${next.value} / 15`;
+    if (timing === 'live' && liveTimer === null) {
+      liveTimer = win.setTimeout(() => {
+        liveTimer = null;
+        if (stroke) applySamples(stroke.samples);
+      }, 50);
+    }
   }
   listen(canvas, 'pointerdown', event => {
     if (event.button !== 0 || stroke || preset.source !== 'wave') return;
     event.preventDefault(); canvas.setPointerCapture(event.pointerId);
-    stroke = {id:event.pointerId, samples:[...preset.wave.samples], previous:point(event)}; moveStroke(event);
+    stroke = {id:event.pointerId, samples:[...(draft ?? preset.wave.samples)], previous:point(event)}; moveStroke(event);
   });
   listen(canvas, 'pointermove', moveStroke);
   listen(canvas, 'pointerup', event => {
     if (!stroke || stroke.id !== event.pointerId) return;
     moveStroke(event); const samples = stroke.samples; stroke = null;
     if (canvas.hasPointerCapture?.(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
-    commit(value => {value.wave.samples = samples;});
-    waveReadout.textContent = 'Wave applied · press a key to hear it';
+    clearLiveTimer(); acceptWave(samples);
   });
   function cancelStroke(event) {
     if (!stroke || event?.pointerId !== undefined && stroke.id !== event.pointerId) return;
-    const pointer=stroke.id;stroke = null;
+    clearLiveTimer(); const pointer=stroke.id;stroke = null;
     if(canvas.hasPointerCapture?.(pointer))canvas.releasePointerCapture(pointer);
-    drawWave(); waveReadout.textContent = 'Drawing cancelled · previous wave kept';
+    render();
   }
   listen(canvas, 'pointercancel', cancelStroke); listen(canvas, 'lostpointercapture', cancelStroke);
   listen(win, 'blur', cancelStroke);
@@ -304,18 +341,21 @@ export function createEditor({root, sourceControls, onChange = () => {}, onError
     const high = preset.pulse.duty * 80; let path = '';
     for (let index = 0; index < 4; index++) {const x = index * 80; path += `${index ? 'L' : 'M'}${x} 10 L${x + high} 10 L${x + high} 36 L${x + 80} 36 `;}
     pulsePath.setAttribute('d', path); resizeWave(); drawWave(stroke?.samples);
-    if (!stroke) waveReadout.textContent = liveOrigin==='GSF'?'GSF Wave RAM · 32 samples · 4-bit levels':'32 samples · 4-bit levels · draw, then release to apply';
+    applyWave.hidden = timing !== 'manual' && !draft;
+    applyWave.disabled = !draft;
+    if (!stroke) waveReadout.textContent = liveOrigin==='GSF'?'GSF Wave RAM · 32 samples · 4-bit levels':(draft ? 'Unapplied waveform' : '32 samples · 4-bit levels');
   }
   render();
   return {
     update(value, {channel = null, origin = 'Code'} = {}) {
       if (disposed) return;
       const next = readPreset(value);
-      if(channel!==liveChannel||origin!==liveOrigin||next.source!==preset.source){for(const cancel of cancelGestures)cancel();cancelStroke();}
-      if (stroke && next.wave.samples.some((sample, index) => sample !== preset.wave.samples[index])) cancelStroke();
+      if(channel!==liveChannel||origin!==liveOrigin||next.source!==preset.source){draft=null;for(const cancel of cancelGestures)cancel();cancelStroke();}
+      if (next.wave.samples.some((sample, index) => sample !== preset.wave.samples[index])) {draft=null;cancelStroke();}
       preset = next; liveChannel = channel; liveOrigin = origin; render();
     },
+    discardWaveDraft() {draft=null;cancelStroke();render();},
     isInteracting:()=>Boolean(stroke||dragging),
-    dispose() {if (disposed) return; disposed = true; stroke = null; for (const cleanup of cleanups) cleanup(); sourceBar.remove(); body.remove();},
+    dispose() {if (disposed) return; disposed = true; clearLiveTimer(); stroke = null; for (const cleanup of cleanups) cleanup(); sourceBar.remove(); body.remove();},
   };
 }

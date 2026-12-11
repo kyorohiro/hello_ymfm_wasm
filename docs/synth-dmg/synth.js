@@ -151,6 +151,7 @@ async function applyPreset(value, {load=false,message,isCurrent=()=>true,keepSon
   // Selecting an author document shows its working version in Auto. Physical
   // CH selection itself never copies settings into this document.
   // Capture owns the view change until its Files transaction commits.
+  if(load)editor.discardWaveDraft();
   if(load&&!keepSongPaused&&channelTarget!=='synth'){
     channelTarget='synth';liveSignature=null;songControls?.setView?.('synth',{notify:false});syncChannelObservers();
   }
@@ -180,8 +181,8 @@ async function applyPreset(value, {load=false,message,isCurrent=()=>true,keepSon
     updatePresetUi();
   }
   if(!audio){
-    publish();channelBank=updateGameboyChannelBank(channelBank,previous,next,{replace:load});
-    playbackPreset=next;playbackRevision++;
+    channelBank=updateGameboyChannelBank(channelBank,previous,next,{replace:load});
+    playbackPreset=next;playbackRevision++;publish();
     if(load||previous.source!==next.source)setPitchUi(0);
     status(message??'Instrument updated · enable audio, then play.');return true;
   }
@@ -212,7 +213,7 @@ async function applyPreset(value, {load=false,message,isCurrent=()=>true,keepSon
       if(keepCode)await engine.applyCodePreset(accepted,{isCurrent:current,replace:load});
       else await engine.command(load?'loadPreset':'setPreset',[accepted]);
       if(!current()){await reconcile();return false;}
-      publish();playbackPreset=next;playbackRevision++;
+      playbackPreset=next;playbackRevision++;publish();
       if(replacesVoices&&!keepCode){epoch++;notes.clear();updateKeys();}
       if(!keepCode&&(load||previous.source!==next.source)){setPitchUi(0);await engine.command('setPitch',[0]);}
       if(!current())return false;

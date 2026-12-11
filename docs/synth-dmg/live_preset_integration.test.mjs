@@ -29,7 +29,7 @@ function fixture({audio=true,autoApply=true,blockedQueue=null,apply=async(_value
       if(['setPreset','loadPreset'].includes(method)){bank=updateGameboyChannelBank(bank,backend,args[0],{replace:method==='loadPreset'});backend=readPreset(args[0]);}
       if(method==='loadChannelBank')bank=readGameboyChannelBank(args[0]);return true;},
   };
-  const realm={readPreset,readGameboyChannelBank,updateGameboyChannelBank,applyGameboyDocumentChanges,
+  const realm={editor:{discardWaveDraft(){}},readPreset,readGameboyChannelBank,updateGameboyChannelBank,applyGameboyDocumentChanges,
     channelBank:createGameboyChannelBank(createDefaultPreset()),channelTarget:'synth',applySequence:0,disposed:false,lastSongState:vgm,
     isSongChannelView:()=>false,isSongActive:()=>Boolean(vgm),audition:null,stopAudition:async()=>{},
     songControls:vgm?{stop(){songCalls.push({method:'stop'});},setView(){},applyPreset(value,options){songCalls.push({method:'applyPreset',value:readPreset(value),options});}}:null,
