@@ -380,7 +380,7 @@ Resume continues from the retained song position. Capture recreates configured
 registers for a new trigger; it does not recover game note history, length
 counters or the elapsed Envelope / Sweep phase.
 
-**Song channels · software mute** provides separate On / Off switches for
+**Mixer → Song channels · software mute** provides separate On / Off switches for
 CH1 Pulse (+ hardware Sweep), CH2 Pulse, CH3 Wave and CH4 Noise. Leave only the
 channels you want to hear On. This is a reference-playback output control:
 recorded registers, channel observation, paused keyboard audition, Code and Capture keep
@@ -408,6 +408,12 @@ dual/variant chips, different clocks, DAC streams/data blocks and other commands
 are rejected with a reason before acquiring audio. The shared parser does not
 implement Game Boy DAC stream target `0x13`; it is not silently skipped. Invalid
 or cancelled source validation keeps the previous playable song and instrument.
+
+During VGM playback, the DMG APU tab, CH selectors and Mixer channel buttons underline active voices. The indicators estimate gates from audible-timeline trigger writes, configured length and envelope, DAC enable, routing and software mute.
+
+## Play a GBA reference track
+
+Choose **Menu → Import → GBA · GSF / miniGSF / GSFLIB…**. Select a standalone GSF, or select a miniGSF together with its GSFLIB dependencies. You can import a missing library later and press Play again. The shared **Song** selector above the chip tabs lists these session tracks alongside project VGM/VGZ files. Use Play, Pause, Resume, Stop or the position slider for either format. Seeking in GSF reconstructs the driver state from the beginning. Mixer adjusts Direct Sound and DMG APU separately, and Master controls their combined output. The player uses [SkyEmu and the bundled dependency notices](../vgm_analyzer/gsf/NOTICES.txt).
 
 ## Import sounds from VGM
 

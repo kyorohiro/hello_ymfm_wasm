@@ -35,6 +35,7 @@ export function createGameboySongTimeline(engine,clock = 4194304) {
   for (const method of ['writeGameboyApu','processFrames','reset']) if (typeof engine?.[method] !== 'function') throw new TypeError('Expected a Game Boy VGM audio engine');
   const original = {write:engine.writeGameboyApu,process:engine.processFrames,reset:engine.reset};
   const state = createGameboyRegisterState(clock);
+  const triggers=[4,9,14,19],dac=[2,7,10,17],gateEnd=[0,0,0,0];
   let generated = 0, readFrame = 0, events = [], head = 0, disposed = false;
   function write(register,value) {
     integer(register,47,'DMG register'); integer(value,255,'DMG byte');
@@ -50,6 +51,7 @@ export function createGameboySongTimeline(engine,clock = 4194304) {
   }
   function reset(...args) {
     const result = original.reset.apply(this,args);
+    gateEnd.fill(0);
     generated = readFrame = 0;events=[];head=0;state.reset();
     return result;
   }
@@ -60,12 +62,32 @@ export function createGameboySongTimeline(engine,clock = 4194304) {
       const next = Math.max(0,Math.min(generated,Math.floor(frame)));
       if (!Number.isFinite(next) || next < readFrame) throw new RangeError('DMG song observation cannot move backwards without reset');
       while (head < events.length && events[head].frame <= next) {
-        const event = events[head++];state.write(event.register,event.value);
+        const {frame,register,value}=events[head++];
+        state.write(register,value);
+        const ch=triggers.indexOf(register);
+        if (ch>=0 && (value&128)) {
+          const r=state.snapshot(frame).registers;
+          const lengthUnits=ch===2 ? 256-r[11] : 64-(r[[1,6,11,16][ch]]&63);
+          const lengthSeconds=value&64 ? lengthUnits/256 : Infinity;
+          const envelope=r[dac[ch]],period=envelope&7;
+          const decaySeconds=ch!==2 && !(envelope&8) && period ? (envelope>>4)*period/64 : Infinity;
+          gateEnd[ch]=frame+Math.min(lengthSeconds,decaySeconds)*(engine.sampleRate?.()??44100);
+        }
+        const disabled=dac.indexOf(register);
+        if (disabled>=0 && !(value & (disabled===2?128:248))) gateEnd[disabled]=0;
+        if (register===22 && !(value&128)) gateEnd.fill(0);
       }
       readFrame = next;
       if (head === events.length) {events=[];head=0;}
       else if (head > 256) {events=events.slice(head);head=0;}
       return state.snapshot(next);
+    },
+    channelActivity(frame) {
+      const r=state.snapshot(frame).registers;
+      if (!(r[22]&128)) return 0;
+      return gateEnd.reduce((mask,end,ch)=>frame<end && (r[21]&(17<<ch)) &&
+        (ch!==2 || (r[12]&96)) &&
+        (r[dac[ch]]&(ch===2?128:248)) ? mask|(1<<ch) : mask,0);
     },
     get generatedFrames() {return generated;},
     get pendingEvents() {return events.length-head;},

@@ -20,7 +20,7 @@ const shared=new Set([
   'synth-dmg/code_parameter_edit.js','synth-dmg/preset.js','synth-dmg/song_interaction.js',
   'synth-dmg/song_preview.js','synth-dmg/song_state.js','synth-nitro-ds/2sf_source.js',
   'synth-nitro-ds/nds-skyemu-wasm.js','synth-scsp/ssf_source.js','synth/synth_output_visualizer.js',
-  'vgm_analyzer/gsf/renderer.js','vgm_analyzer/gsf/worker.js',
+  'vgm_analyzer/gsf/renderer.js','vgm_analyzer/gsf/worker.js','synth/reference_transport.js',
   'synth-spu/file_context_menu.js','synth/synth_keyboard.js','synth/synth_monaco_editor.js','js/soundchip_pitch.js','js/megasynth-fm-presets.js',
   'playground/playground_cassette.js','playground/playground_monaco.js','playground/playground_monaco_completion.js',
   'playground/playground_monaco_definitions.js','playground/playground_declarations.js','playground/vendor/fflate.js'

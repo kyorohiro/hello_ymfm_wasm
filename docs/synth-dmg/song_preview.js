@@ -161,6 +161,7 @@ export function createGameboySongPreview({getAudio,beforePlay=async()=>{},onStat
     const interaction=active?{...active.interaction.read(),runId:active.runId}:null,message=interactionMessage(interaction);
     return {playback,playing:playback==='playing',paused:playback==='paused',busy:loading||playback==='starting'||Boolean(seeking)||seekPreparing>0,loading,
       hasSource:Boolean(source),name,errorMessage,sampleRate,positionFrames:frame,consumedFrames:frame,positionSeconds:frame/sampleRate,
+      activityMask:active && playback==='playing' ? active.timeline.channelActivity(frame) & ~channelMuteMask : 0,
       channelEnabled:Array.from({length:4},(_,channel)=>!(channelMuteMask&(1<<channel))),channelMuteMask,
       durationSeconds:(source?.totalSamples??0)/44100,totalSamples:source?.totalSamples??0,metadata:source?.metadata??null,warnings:source?.warnings??[],
       liveKind:'song',liveEnabled,liveVoice,liveActive:Boolean(present&&liveSnapshot),liveWaiting:Boolean(playback==='starting'||present&&!liveSnapshot),

@@ -19,7 +19,7 @@ test('DMG ZIP runs original editable modules with standalone deterministic runti
   const directory=await mkdtemp(join(tmpdir(),'dmg-synth-package-'));t.after(()=>rm(directory,{recursive:true,force:true}));
   const a=await packageDmgSynth({version:'test',releaseDir:join(directory,'a')});
   const b=await packageDmgSynth({version:'test',releaseDir:join(directory,'b')});
-  assert.deepEqual(await readFile(a.archive),await readFile(b.archive));assert(a.files<1000);assert.equal(a.bundles,5);
+  assert.deepEqual(await readFile(a.archive),await readFile(b.archive));assert(a.files<1000);assert.equal(a.bundles,6);
   const info=JSON.parse(execFileSync('python3',['-c',String.raw`
 import json,sys,zipfile,io,hashlib
 with zipfile.ZipFile(sys.argv[1]) as z:
@@ -41,9 +41,10 @@ with zipfile.ZipFile(sys.argv[1]) as z:
   assert(info.receipt.originalInputs.some(input=>input.path==='docs/tetorica_dmg_synth.webp'));
   assert.deepEqual(await readFile(join(a.stage,'tetorica_dmg_synth.webp')),await readFile(new URL('../docs/tetorica_dmg_synth.webp',import.meta.url)));
   for(const name of ['gameboy_apu_wasm.js','gameboy_apu_wasm.wasm']) assert.deepEqual(await readFile(join(a.stage,'generated',name)),await readFile(new URL('../tetorica_src/runtime/generated/'+name,import.meta.url)));
-  assert.deepEqual(info.names.filter(name=>name.endsWith('.wasm')).sort(),['generated/gameboy_apu_wasm.wasm','js/native_audio_effect.wasm'],'ship only the APU and host effects binaries');
+  assert.deepEqual(info.names.filter(name=>name.endsWith('.wasm')).sort(),['generated/gameboy_apu_wasm.wasm','js/native_audio_effect.wasm','vgm_analyzer/gsf/skyemu-gsf.wasm'],'ship the APU, effects and GSF binaries');
   assert.deepEqual(await readFile(join(a.stage,'js/native_audio_effect.wasm')),await readFile(new URL('../tetorica_src/runtime/generated/effects/gain.wasm',import.meta.url)));
   for(const name of ['tetorica-playground-globals.d.ts','tetorica-playground-gameboy.d.ts','tetorica-shell.d.ts'])assert.deepEqual(await readFile(join(a.stage,'playground',name)),await readFile(new URL('../docs/playground/'+name,import.meta.url)));
+  assert(info.names.includes('vgm_analyzer/gsf/NOTICES.txt'));
   for(const name of ['playground_code_runtime.js','native-fx-worklet.js'])assert(info.names.some(path=>path.endsWith(name)));
   for(const name of ['synth-dmg/song_preview.js','synth-dmg/song_state.js','synth-dmg/song_controls.js',
     'synth-dmg/direct_sound_processor.js','synth-gba-mp2k/pcm-wav.mjs','synth-dmg/song_voice.js','synth-dmg/song_audition.js','js/gameboyapuaudioengine.js','js/vgmplayer.js'])
@@ -71,6 +72,8 @@ with zipfile.ZipFile(sys.argv[1]) as z:
     for(const match of bytes.toString().matchAll(/new URL\(\s*(['"])([^'"]+)\1\s*,\s*import\.meta\.url\s*\)/g)) {
       const url=new URL(match[2],new URL(module.path,'https://zip.invalid/'));
       if(url.origin!=='https://zip.invalid') continue;
+      // GSF uses instantiateSkyEmu with its own module; the DS-only loader is unused.
+      if(module.path==='synth-nitro-ds/nds-skyemu-wasm.js' && url.pathname==='/synth-nitro-ds/generated/skyemu-2sf.wasm')continue;
       assert(info.names.includes(decodeURIComponent(url.pathname.slice(1))),`${module.path}: ${match[2]}`);staticAssets++;
     }
   }

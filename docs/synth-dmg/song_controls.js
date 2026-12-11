@@ -28,7 +28,7 @@ export function setupGameboySongControls({project, getAudio, beforePlay,
   onViewChange = () => {},
   createPreview = createGameboySongPreview, document: doc = globalThis.document} = {}) {
   const $ = id => doc.getElementById(id);
-  const root = $('dmgSongPlayer'), select = $('dmgSongSelect');
+  const root = $('dmgSongPlayer'), select = $('vgm-track') || $('dmgSongSelect');
   const play = $('dmgSongPlayButton'), stop = $('dmgSongStopButton');
   // The application may own one shared Synth / CH selector and Live checkbox
   // across idle, Code and VGM. null means API-only: never write or listen to
@@ -106,7 +106,7 @@ export function setupGameboySongControls({project, getAudio, beforePlay,
       state.playback === 'error' ? state.errorMessage || 'Playback failed.' :
       state.hasSource ? 'Ready. Press Play; your instrument is kept.' : 'Add a VGM / VGZ to Files to hear a reference song.');
     text(status, message); status.dataset.error = String(Boolean(selectionError || state.playback === 'error' || state.seekMessage?.startsWith('Seek failed:')));
-    text(position, `${time(state.positionSeconds)}${state.durationSeconds != null ? ` / ${time(state.durationSeconds)}` : ''}`);
+    text(position, `${time(seekDraft??(state.seeking?state.seekTargetSeconds:state.positionSeconds))}${state.durationSeconds != null ? ` / ${time(state.durationSeconds)}` : ''}`);
     if(seek){
       const duration=Math.max(0,state.durationSeconds??0);
       const displayed=seekDraft??(state.seeking?state.seekTargetSeconds:state.positionSeconds)??0;

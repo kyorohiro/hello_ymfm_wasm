@@ -75,12 +75,14 @@ async function download(page,selector){if(await page.locator(selector).evaluate(
 
 const mask=page=>page.locator('#dmgSongPlayer').getAttribute('data-channel-mute-mask').then(Number);
 async function channels(page,enabled){
+  await page.locator('#dmgMixerTab').click();
   for(let channel=0;channel<4;channel++){
     const button=page.locator('#dmgSongChannel'+(channel+1)+'Toggle'),on=enabled.includes(channel);
     if((await button.getAttribute('aria-pressed')==='true')!==on)await button.click();
     assert.equal(await button.getAttribute('aria-pressed'),String(on));assert.match(await button.textContent(),new RegExp(`CH${channel+1}.*${on?'On':'Off'}`));
   }
-  const expected=[0,1,2,3].reduce((value,channel)=>enabled.includes(channel)?value:value|(1<<channel),0);assert.equal(await mask(page),expected);return expected;
+  const expected=[0,1,2,3].reduce((value,channel)=>enabled.includes(channel)?value:value|(1<<channel),0);assert.equal(await mask(page),expected);
+  await page.locator('#dmgChipTab').click();return expected;
 }
 async function seek(page,seconds){await page.locator('#dmgSongSeek').evaluate((input,value)=>{input.value=String(value);input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));},seconds);
   await until(()=>state(page).then(value=>value.phase==='paused'&&value.frame===Math.round(seconds*44100)),'paused seek');}
@@ -99,10 +101,14 @@ async function check(browser,name,origin,fixture,loadCassette){
     await page.goto(origin+config.entry);await files(page);
     step('Four accessible channel buttons default On and can be changed before files or audio exist');
     assert.equal(await page.locator('[data-dmg-song-channel]').count(),4);assert.equal(await mask(page),0);
+    assert.equal(await page.locator('#dmgSongPlayer [data-dmg-song-channel]').count(),0);
+    await page.locator('#dmgMixerTab').click();
+    assert.equal(await page.locator('#dmgMixerPanel [data-dmg-song-channel]:visible').count(),4);
     assert.match(await page.locator('.dmg-song-channels').textContent(),/software mute/);
     for(let channel=0;channel<4;channel++)assert.equal(await page.locator('#dmgSongChannel'+(channel+1)+'Toggle').getAttribute('aria-pressed'),'true');
     await page.locator('#dmgSongChannel2Toggle').focus();await page.keyboard.press('Space');assert.equal(await page.locator('#dmgSongChannel2Toggle').getAttribute('aria-pressed'),'false');assert.equal(await page.evaluate(()=>document.activeElement.id),'dmgSongChannel2Toggle');
     await page.locator('#dmgSongChannel4Toggle').focus();await page.keyboard.press('Enter');assert.equal(await mask(page),10);assert.equal((await page.evaluate(()=>__dmgSongAudit.graph())).contexts,0);
+    await page.locator('#dmgChipTab').click();
     await page.locator('#dmgFilesInput').setInputFiles([
       {name:'held-channels.vgm',mimeType:'application/octet-stream',buffer:Buffer.from(fixture.bytes)},
       {name:'held-channels.vgz',mimeType:'application/gzip',buffer:gzipSync(fixture.bytes)},
@@ -159,6 +165,7 @@ async function check(browser,name,origin,fixture,loadCassette){
 
     step('390px buttons fit; channel monitor settings are session-only and restore defaults without autoplay');
     await seek(page,2);await page.locator('#dmgChannelSelect button[value="2"]').click();await fs.mkdir(config.screenshots,{recursive:true});
+    await page.locator('#dmgMixerTab').click();
     for(const width of [1240,390]){await page.setViewportSize({width,height:1050});await page.locator('#dmgSongChannel1Toggle').scrollIntoViewIfNeeded();
       const layout=await page.locator('[data-dmg-song-channel]').evaluateAll(nodes=>({width:innerWidth,scroll:document.documentElement.scrollWidth,buttons:nodes.map(node=>{const r=node.getBoundingClientRect();return{id:node.id,left:r.left,right:r.right,width:r.width,height:r.height,text:node.textContent};})}));
       assert(layout.scroll<=width+1);assert(layout.buttons.every(value=>value.left>=-1&&value.right<=width+1&&value.width>=40&&value.height>=25));measurements['layout'+width]=layout;

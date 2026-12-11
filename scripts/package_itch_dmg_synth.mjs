@@ -45,7 +45,7 @@ export async function packageDmgSynth({version='dev',releaseDir=join(root,'relea
   try{await readFile(archive);throw new Error(`Archive already exists: ${archive}`);}catch(error){if(error.code!=='ENOENT') throw error;}
   const stage=await mkdtemp(join(releaseDir,`itch_dmg_synth_${version}-`));
   const browser=await copyReadableModules({root,stage,
-    entries:['docs/synth-dmg/synth.js','docs/synth-dmg/processor.js','docs/synth-dmg/direct_sound_processor.js','docs/synth-dmg/synth.css','docs/js/native-fx-worklet.js'],
+    entries:['docs/synth-dmg/synth.js','docs/synth-dmg/processor.js','docs/synth-dmg/direct_sound_processor.js','docs/vgm_analyzer/gsf/worker.js','docs/synth-dmg/synth.css','docs/js/native-fx-worklet.js'],
     factories:['docs/generated/gameboy_apu_wasm.js']});
   const inputs=new Set(browser.inputs),bundles=browser.entries;
   // These named Monaco resources and the software FX binary are not static
@@ -53,7 +53,7 @@ export async function packageDmgSynth({version='dev',releaseDir=join(root,'relea
   for(const name of ['tetorica-playground-globals.d.ts','tetorica-playground-gameboy.d.ts','tetorica-shell.d.ts']){
     const source='docs/playground/'+name;await mkdir(join(stage,'playground'),{recursive:true});await copyFile(join(root,source),join(stage,'playground',name));inputs.add(source);
   }
-  for(const [source,destination]of [['docs/playground/vendor/fflate-LICENSE','playground/vendor/fflate-LICENSE'],['packages/virtual-files/LICENSE','licenses/tetorica-virtual-files/LICENSE']]){
+  for(const [source,destination]of [['docs/vgm_analyzer/gsf/skyemu-gsf.wasm','vgm_analyzer/gsf/skyemu-gsf.wasm'],['docs/vgm_analyzer/gsf/NOTICES.txt','vgm_analyzer/gsf/NOTICES.txt'],['docs/playground/vendor/fflate-LICENSE','playground/vendor/fflate-LICENSE'],['packages/virtual-files/LICENSE','licenses/tetorica-virtual-files/LICENSE']]){
     await mkdir(join(stage,destination.slice(0,destination.lastIndexOf('/'))),{recursive:true});await copyFile(join(root,source),join(stage,destination));inputs.add(source);
   }
   const monacoDir='synth-dmg/vendor/monaco';

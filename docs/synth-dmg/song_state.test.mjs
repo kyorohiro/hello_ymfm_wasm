@@ -53,3 +53,20 @@ test('a zero-time command burst has a fixed pending-event bound and capacity is 
   assert.equal(timeline.read(0).registers[1],255);assert.equal(timeline.pendingEvents,0);
   engine.writeGameboyApu(1,64);assert.equal(timeline.read(0).registers[1],64);timeline.dispose();
 });
+
+test('song activity follows the consumed frames, held notes, DAC and stereo routing',()=>{
+  const engine={sampleRate:()=>44100,writeGameboyApu(){},processFrames(){},reset(){}};
+  const timeline=createGameboySongTimeline(engine);
+  for(const [reg,value] of [[22,128],[21,0x11],[2,0xf0],[4,128]]) engine.writeGameboyApu(reg,value);
+  engine.processFrames(44100);
+  engine.writeGameboyApu(21,0);
+  engine.processFrames(100);
+  engine.writeGameboyApu(21,0x11);
+  engine.processFrames(100);
+  engine.writeGameboyApu(2,0);
+  for(const [frame,mask] of [[0,1],[44099,1],[44100,0],[44200,1],[44300,0]]){
+    timeline.read(frame);
+    assert.equal(timeline.channelActivity(frame),mask);
+  }
+  timeline.dispose();
+});
