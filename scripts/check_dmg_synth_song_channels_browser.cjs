@@ -123,7 +123,7 @@ async function check(browser,name,origin,fixture,loadCassette){
       isolated.push({channel,output,spectrum});
     }
     measurements.isolated=isolated;await channels(page,[]);measurements.allOff=await drained(page,false);assert.equal((await state(page)).phase,'playing');
-    await page.locator('#dmgChannelSelect').selectOption('2');const wave=await page.evaluate(()=>__dmgSongAudit.wave());assert.deepEqual(wave,fixture.wave);
+    await page.locator('#dmgChannelSelect button[value="2"]').click();const wave=await page.evaluate(()=>__dmgSongAudit.wave());assert.deepEqual(wave,fixture.wave);
     await page.locator('#dmgAutoUpdate').uncheck();const readout=await page.locator('#dmgChannelReadout').textContent();
     await channels(page,[2]);await drained(page,true);assert.deepEqual(await page.evaluate(()=>__dmgSongAudit.wave()),wave);assert.equal(await page.locator('#dmgChannelReadout').textContent(),readout);await page.locator('#dmgAutoUpdate').check();
     assert.deepEqual((await read(page)).preset,author.preset);
@@ -137,7 +137,7 @@ async function check(browser,name,origin,fixture,loadCassette){
     await play(page);await drained(page,false);await pause(page);
 
     step('An Off song channel remains available for paused keyboard audition and Capture');
-    await page.locator('#dmgChannelSelect').selectOption('2');const frozen=await state(page);assert(await page.locator('#dmgSongCaptureButton').isEnabled());
+    await page.locator('#dmgChannelSelect button[value="2"]').click();const frozen=await state(page);assert(await page.locator('#dmgSongCaptureButton').isEnabled());
     await page.keyboard.down('z');await until(()=>page.locator('#dmgSongPlayer').getAttribute('data-audition-sounding').then(value=>value==='1'),'muted-channel trial');await pcm(page);
     assert.equal((await state(page)).frame,frozen.frame);assert.equal(await mask(page),15);assert.deepEqual((await read(page)).preset,author.preset);
     await page.keyboard.up('z');await pcm(page,false);await page.locator('#dmgSongCaptureButton').click();
@@ -158,7 +158,7 @@ async function check(browser,name,origin,fixture,loadCassette){
     const graph=await page.evaluate(()=>__dmgSongAudit.graph());assert.equal(graph.contexts,1);assert.equal(graph.editorWorklets,1);assert.equal(graph.destinationConnections,1);assert(graph.muted);measurements.graph=graph;
 
     step('390px buttons fit; channel monitor settings are session-only and restore defaults without autoplay');
-    await seek(page,2);await page.locator('#dmgChannelSelect').selectOption('2');await fs.mkdir(config.screenshots,{recursive:true});
+    await seek(page,2);await page.locator('#dmgChannelSelect button[value="2"]').click();await fs.mkdir(config.screenshots,{recursive:true});
     for(const width of [1240,390]){await page.setViewportSize({width,height:1050});await page.locator('#dmgSongChannel1Toggle').scrollIntoViewIfNeeded();
       const layout=await page.locator('[data-dmg-song-channel]').evaluateAll(nodes=>({width:innerWidth,scroll:document.documentElement.scrollWidth,buttons:nodes.map(node=>{const r=node.getBoundingClientRect();return{id:node.id,left:r.left,right:r.right,width:r.width,height:r.height,text:node.textContent};})}));
       assert(layout.scroll<=width+1);assert(layout.buttons.every(value=>value.left>=-1&&value.right<=width+1&&value.width>=40&&value.height>=25));measurements['layout'+width]=layout;

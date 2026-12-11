@@ -194,9 +194,9 @@ async function check(browser,name,origin,fixture){
     await setSource(pending+'// Cmd save\n');await choose('dmgChipTab');await save('Meta+s');await running();await returnCode();
     step('Working/saved source and editor model survive every view; Run shortcut executes once, and Ctrl/Cmd+S saves without running or restarting Code');
 
-    await choose('dmgChipTab');await page.locator('#dmgChannelSelect').selectOption('1');await page.locator('#dmgChannelSelect').blur();
+    await choose('dmgChipTab');await page.locator('#dmgChannelSelect button[value="1"]').click();
     const before=await read('observeCode'),graph=await audit();await until(async()=>{const value=await output();return value?.finite&&value.muted&&value.acRms>1e-5;},'Held PCM');measurements.initialOutput=await output();
-    for(const id of TAB_IDS){await choose(id);await assertTabs(id);await running();await identity();assert.equal(await page.locator('#dmgChannelSelect').inputValue(),'1');
+    for(const id of TAB_IDS){await choose(id);await assertTabs(id);await running();await identity();assert.equal(await page.locator('#dmgChannelSelect [aria-pressed=true]').getAttribute('value'),'1');
       const current=await read('observeCode');assert.deepEqual(current.registers,before.registers);assert.deepEqual(current.voice,before.voice);await sameGraph(graph);}
     measurements.afterViews=await output();assert(Math.abs(measurements.afterViews.acRms/measurements.initialOutput.acRms-1)<.08);
     await returnCode();await page.locator('#masterVolume').evaluate(node=>{node.value='1.4';node.dispatchEvent(new Event('input',{bubbles:true}));});await until(()=>page.locator('#masterVolumeValue').textContent().then(value=>value==='140%'),'Master boost');
@@ -209,7 +209,7 @@ async function check(browser,name,origin,fixture){
     await returnCode();const beforeType=(await page.evaluate(()=>__dmgWorkspaceAudit.commands())).filter(item=>item.method==='noteOn').length;await focusEditor();await page.keyboard.type('x');await pause(70);
     assert.equal((await page.evaluate(()=>__dmgWorkspaceAudit.commands())).filter(item=>item.method==='noteOn').length,beforeType,'Editor typing does not play');await setSource(pending+'// Cmd save\n');
     await page.locator('#masterVolumeValue').click();await page.keyboard.down('a');await until(()=>page.evaluate(count=>__dmgWorkspaceAudit.commands().filter(item=>item.method==='noteOn').length>count,beforeType),'Code background performance');await page.keyboard.up('a');await running();
-    await choose('dmgChipTab');await page.locator('#dmgChannelSelect').selectOption('synth');await select(TONE);await until(()=>page.locator('#synthCodePanel').getAttribute('data-runnable').then(value=>value==='false'),'JSON editor selected');await editorReady();
+    await choose('dmgChipTab');await page.locator('#dmgChannelSelect button[value="synth"]').click();await select(TONE);await until(()=>page.locator('#synthCodePanel').getAttribute('data-runnable').then(value=>value==='false'),'JSON editor selected');await editorReady();
     const tone=structuredClone(fixture.preset);tone.pulse.volume=6;const toneText=JSON.stringify(tone,null,2)+'\n';await setSource(toneText);await until(()=>draft(page).then(value=>fileText(value,'working',TONE)===toneText&&fileText(value,'saved',TONE)===fixture.presetText),'Manual JSON retained');
     await choose('synthInputKeyboardTab');await select(TEXT);assert.equal(await page.locator('#synthKeyboardPanel').isVisible(),true,'Text selection never forces Keyboard to Code');await returnCode();assert.equal(await currentSource(),fixture.notes);
     await select(TONE);await until(()=>currentSource().then(value=>value===toneText),'Pending JSON model selected');assert.equal(await currentSource(),toneText);assert.equal(await page.locator('#synthCodePanel').getAttribute('data-runnable'),'false');await running();
@@ -228,8 +228,8 @@ async function check(browser,name,origin,fixture){
     await until(()=>page.locator('#dmgSongPlayer').getAttribute('data-position-frames').then(value=>Number(value)>4410),'Nonzero VGM position');const playingFrame=Number(await page.locator('#dmgSongPlayer').getAttribute('data-position-frames'));
     await page.locator('#synthWorkspaceCodeButton').click();for(const id of TAB_IDS){await choose(id);assert.equal(await page.locator('#dmgSongPlayer').getAttribute('data-state'),'playing');}
     assert(Number(await page.locator('#dmgSongPlayer').getAttribute('data-position-frames'))>=playingFrame);await choose('dmgChipTab');await page.locator('#dmgSongPlayButton').click();await until(()=>page.locator('#dmgSongPlayer').getAttribute('data-state').then(value=>value==='paused'),'VGM paused');
-    const frame=await page.locator('#dmgSongPlayer').getAttribute('data-position-frames');assert(Number(frame)>4410);measurements.pausedVgmFrames=Number(frame);await page.locator('#dmgChannelSelect').selectOption('0');
-    for(const id of TAB_IDS){await choose(id);assert.equal(await page.locator('#dmgSongPlayer').getAttribute('data-state'),'paused');assert.equal(await page.locator('#dmgSongPlayer').getAttribute('data-position-frames'),frame);assert.equal(await page.locator('#dmgChannelSelect').inputValue(),'0');}
+    const frame=await page.locator('#dmgSongPlayer').getAttribute('data-position-frames');assert(Number(frame)>4410);measurements.pausedVgmFrames=Number(frame);await page.locator('#dmgChannelSelect button[value="0"]').click();
+    for(const id of TAB_IDS){await choose(id);assert.equal(await page.locator('#dmgSongPlayer').getAttribute('data-state'),'paused');assert.equal(await page.locator('#dmgSongPlayer').getAttribute('data-position-frames'),frame);assert.equal(await page.locator('#dmgChannelSelect [aria-pressed=true]').getAttribute('value'),'0');}
     await page.locator('#synthWorkspaceSynthButton').click();assert.equal(await page.locator('#dmgSongPlayer').getAttribute('data-position-frames'),frame);await page.locator('#dmgSongStopButton').click();
     step('Header and workspace navigation preserve VGM Play/Pause, exact nonzero paused frame and selected channel without starting Code');
     classifyErrors();measurements.audit=await audit();assert(measurements.audit.physicallyMuted);assert.deepEqual(measurements.audit.rejections,[]);assert.deepEqual(errors,[]);assert.deepEqual(consoleErrors,[]);

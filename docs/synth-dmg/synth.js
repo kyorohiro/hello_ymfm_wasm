@@ -18,6 +18,7 @@ import {createFretboardState, createFretboardLayout, renderFretboardControls, bu
   setInstrument, setFretPosition, setStringWindowIndex, midiToNoteName} from '../synth/synth_keyboard.js';
 
 const $ = id => document.getElementById(id);
+const channelButtons=$('dmgChannelSelect').querySelectorAll('button');
 const status = (text, error = false) => {
   $('audioStatus').textContent = text;
   $('audioStatus').dataset.error = String(error);
@@ -147,7 +148,8 @@ async function applyPreset(value, {load=false,message,isCurrent=()=>true,keepSon
   catch(error){liveSignature=null;updatePresetUi();throw error;}
   // Selecting an author document shows its working version in Auto. Physical
   // CH selection itself never copies settings into this document.
-  if(load&&channelTarget!=='synth'){
+  // Capture owns the view change until its Files transaction commits.
+  if(load&&!keepSongPaused&&channelTarget!=='synth'){
     channelTarget='synth';liveSignature=null;songControls?.setView?.('synth',{notify:false});syncChannelObservers();
   }
   if(!audible){
@@ -186,9 +188,9 @@ async function applyPreset(value, {load=false,message,isCurrent=()=>true,keepSon
     const current=()=>!disposed&&request===applySequence&&isCurrent()&&audio===engine
       &&(keepCode?engine===engineAtSelection&&codeHost?.isRunning()&&client?.isCurrent():!codeHost?.isRunning());
     async function reconcile(){
-      if(!accepted||disposed||request!==applySequence||!isCurrent()||audio!==engine)return;
+      if(!accepted||disposed||request!==applySequence||audio!==engine||(!keepSongPaused&&!isCurrent()))return;
       const state=await engine.read();
-      if(disposed||request!==applySequence||!isCurrent()||audio!==engine)return;
+      if(disposed||request!==applySequence||audio!==engine||(!keepSongPaused&&!isCurrent()))return;
       // A Stop may arrive after native acceptance but before its reply. The
       // checkpoint already contains this edit; keep its accepted author cache
       // aligned without replacing a later working draft or a newer selection.
@@ -507,8 +509,10 @@ function renderChannelView(){
   const observed=context==='code'?codeLive?.read():context==='synth'?editorLive?.read():null;
   const snapshot=context==='vgm'?song?.liveState:observed?.liveState;
   const blocked=context==='vgm'&&(Boolean(song?.seeking||song?.seekPreparing||song?.capturing)||song?.playing&&!song.canInteract||ch!==null&&!song?.playing)||context==='code'&&ch!==null&&!snapshot;
-  $('dmgChannelSelect').value=String(channelTarget);
-  $('dmgChannelSelect').disabled=Boolean(song?.capturing||song?.seeking);
+  for(const button of channelButtons){
+    button.setAttribute('aria-pressed',String(button.value===String(channelTarget)));
+    button.disabled=Boolean(song?.capturing||song?.seeking);
+  }
   $('dmgAutoUpdate').checked=autoUpdate;
   $('dmgAutoUpdate').disabled=ch===null||Boolean(song?.capturing||song?.seeking);
   $('dmgSongCaptureButton').hidden=context!=='vgm';
@@ -658,7 +662,15 @@ function syncSongActivity(state){
 }
 function syncCodeActivity(){if(disposed)return;syncChannelObservers();renderChannelView();}
 codeHost=setupGameboyCodeHost({ensureAudio,getAudio:()=>audio,getSettings:()=>readPreset(preset),getSaveSoundSettings:selectedPreset,
-  applySettings:(value,options={})=>applyPreset(value,{load:true,...options}),
+  applySettings:(value,options={})=>{
+    if(options.channelCopy&&channelTarget!=='synth'){
+      if(disposed||!options.isCurrent())return false;
+      // Saving the selected voice changes the author document only.
+      preset=readPreset(value);revision++;updatePresetUi();
+      return true;
+    }
+    return applyPreset(value,{load:true,...options});
+  },
   stopKeyboard:()=>stopNotes(),stopSong:async()=>{songControls?.stop();await songControls?.whenIdle();await captureWork?.catch(()=>{});await stopAudition();},beforeRun:async()=>{
     await queue;
     setPitchUi(0);
@@ -685,7 +697,7 @@ expandedTabs=setupSynthExpandedTabs({codeControls:codeHost.controls,selectChip,
   getChipView:tab=>tab.dataset.dmgChip});
 codeLive=createGameboyCodeLive({getAudio:()=>audio,isRunning:()=>Boolean(codeHost?.isRunning()),onUpdate:renderCodeLive,retainSnapshot:true});
 editorLive=createGameboyCodeLive({getAudio:()=>audio,isRunning:()=>Boolean(audio&&channelContext()==='synth'),onUpdate:renderCodeLive,method:'observeEditor',retainSnapshot:true});
-$('dmgChannelSelect').addEventListener('change',()=>{const value=$('dmgChannelSelect').value;$('dmgChannelSelect').blur();void setChannelTarget(value).catch(report);});
+for(const button of channelButtons) button.addEventListener('click',()=>{void setChannelTarget(button.value).catch(report);});
 $('dmgAutoUpdate').addEventListener('change',()=>{autoUpdate=$('dmgAutoUpdate').checked;$('dmgAutoUpdate').blur();songControls?.setLiveEnabled(autoUpdate);syncChannelObservers();renderChannelView();});
 audition=createGameboySongAudition({ensureAudio,getAudio:()=>audio,getSelection:getAuditionSelection,onUpdate:showAuditionState});
 songControls=setupGameboySongControls({project:codeHost.project,getAudio:ensureAudio,onCapture:captureSongVoice,

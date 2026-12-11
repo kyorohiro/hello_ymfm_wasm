@@ -724,7 +724,7 @@ export function setupGameboyCodeFiles({project=createGameboyCodeProject(),getSet
       candidate.importFiles([{path,type:'text',data:JSON.stringify(sound,null,2)+'\n'}]);candidate.saveFiles([path]);
       if(select){
         candidate.select(path);candidate.setActiveSoundPath(path);candidate.setSettings(sound);candidate.setSavedSettings(sound);
-        const applied=await applySettings(sound,{record:false,source:'save',load:false,applyAudio:true,displayPreset:sound,isCurrent:current});
+        const applied=await applySettings(sound,{record:false,source:'save',channelCopy:true,load:false,applyAudio:true,displayPreset:sound,isCurrent:current});
         if(applied===false||!current())return false;
       }
       if(!current())return false;

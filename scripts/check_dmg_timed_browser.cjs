@@ -211,7 +211,7 @@ async function check(browser,name,origin,fixture){
     await apply(BAD);await until(()=>page.locator('#synthCodeError').textContent().then(value=>value.includes('intentional failed Apply')),'Failed Apply reported');await pause(600);await audible(440);assert.equal(await begins(),firstBegin);
     await apply(INVALID);await until(()=>page.locator('#synthCodeError').textContent().then(value=>/channel|integer|0\.\.3/i.test(value)),'Invalid reservation rejected');await pause(500);await audible(440);assert.equal(await begins(),firstBegin);step('Code/APU/Keyboard views retain scheduled sound; Apply replaces its named pattern on the same APU/context/FX, and failed/staged or invalid replacements retain the old pattern');
 
-    await choose('dmgChipTab');await page.locator('#dmgChannelSelect').selectOption('0');await page.locator('#dmgChannelSelect').blur();
+    await choose('dmgChipTab');await page.locator('#dmgChannelSelect button[value="0"]').click();
     await page.keyboard.down('a');await until(()=>read().then(value=>value.voices.length===1),'Manual CH1 note');const manual=await read();
     await page.evaluate(()=>{globalThis.__dmgTimedRequestClear=true;});await until(()=>page.evaluate(()=>globalThis.__dmgTimedCleared===true),'Pattern clear');await pause(600);const afterClear=await read();assert.deepEqual(afterClear.voices,manual.voices,'clear cannot release later manual Gate');assert((await output()).acRms>1e-5);await page.keyboard.up('a');await until(()=>read().then(value=>value.voices.length===0),'Manual key release');await silent();step('A later keyboard Gate owns the physical channel; clearing the old reservation preserves it and its normal key-up release');
 

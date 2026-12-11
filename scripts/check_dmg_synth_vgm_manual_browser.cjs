@@ -45,12 +45,12 @@ function installSilentAudit(){
     editorWorklets:nodes.filter(item=>item.name==='tetorica-gameboy-synth').length,destinationConnections:meters.length,muted:meters.every(item=>item.mute.gain.value===0)})};
 }
 const read=(page,method='read')=>page.evaluate(method=>__dmgManualAudit.read(method),method);
-const view=page=>page.evaluate(()=>({target:document.getElementById('dmgChannelSelect').value,auto:document.getElementById('dmgAutoUpdate').checked,
+const view=page=>page.evaluate(()=>({target:document.querySelector('#dmgChannelSelect [aria-pressed=true]').value,auto:document.getElementById('dmgAutoUpdate').checked,
   status:document.getElementById('dmgChannelStatus').textContent,readout:document.getElementById('dmgChannelReadout').textContent,
   source:document.querySelector('#source [aria-checked=true]')?.dataset.choiceValue,duty:document.querySelector('#pulseDuty [aria-checked=true]')?.dataset.choiceValue,
   inputMode:document.getElementById('synthInputSection').dataset.inputMode,readonly:document.getElementById('voiceEditor').dataset.readonly,song:document.getElementById('dmgSongPlayer').dataset.state,
   frame:Number(document.getElementById('dmgSongPlayer').dataset.positionFrames),rendered:Number(document.getElementById('dmgSongPlayer').dataset.renderedFrames)}));
-async function select(page,target){await page.locator('#dmgChannelSelect').selectOption(String(target));await until(()=>view(page).then(state=>state.target===String(target)),'target '+target);}
+async function select(page,target){await page.locator(`#dmgChannelSelect button[value="${target}"]`).click();await until(()=>view(page).then(state=>state.target===String(target)),'target '+target);}
 async function pcm(page,audible=true){let value;await until(async()=>{value=await page.evaluate(()=>__dmgManualAudit.output());return value.muted&&value.finite&&(audible?value.rms>.0001:value.peak<1e-7);},audible?'actual finite PCM':'output silence');return value;}
 // Deliberately fast, like a real spinbutton gesture: Live must not rewind its
 // just-edited field between these events. Do not await a native ACK per step.
@@ -84,7 +84,7 @@ async function installReferenceAudit(page){await page.evaluate(async()=>{
 const reference=page=>page.evaluate(()=>__dmgReferenceAudit.current());
 const manualView=page=>page.evaluate(()=>{const root=document.getElementById('dmgSongPlayer');return{
   state:root.dataset.state,frame:Number(root.dataset.positionFrames),rendered:Number(root.dataset.renderedFrames),canInteract:root.dataset.canInteract==='true',held:Number(root.dataset.manualHeld),run:root.dataset.interactionRun,
-  target:document.getElementById('dmgChannelSelect').value,auto:document.getElementById('dmgAutoUpdate').checked,readonly:document.getElementById('voiceEditor').dataset.readonly,
+  target:document.querySelector('#dmgChannelSelect [aria-pressed=true]').value,auto:document.getElementById('dmgAutoUpdate').checked,readonly:document.getElementById('voiceEditor').dataset.readonly,
   duty:document.querySelector('#pulseDuty [aria-checked=true]')?.dataset.choiceValue,volume:document.getElementById('pulseVolume').textContent,inputMode:document.getElementById('synthInputSection').dataset.inputMode,
   status:document.getElementById('dmgChannelStatus').textContent};});
 async function keyboard(page){await page.locator('#synthInputKeyboardTab').click();await until(()=>manualView(page).then(value=>value.inputMode==='keyboard'),'Keyboard view ready');}

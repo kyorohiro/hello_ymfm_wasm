@@ -72,8 +72,8 @@ async function download(page,selector){if(await page.locator(selector).evaluate(
 const trialState=page=>page.evaluate(()=>{const node=document.querySelector('#dmgSongPlayer');return{
   phase:node.dataset.state,frame:Number(node.dataset.positionFrames),rendered:Number(node.dataset.renderedFrames),view:node.dataset.view,
   state:node.dataset.auditionState,held:Number(node.dataset.auditionHeld),sounding:Number(node.dataset.auditionSounding),
-  channel:document.querySelector('#dmgChannelSelect').value,status:document.querySelector('#dmgSongStatus').textContent};});
-async function view(page,channel){await page.locator('#dmgChannelSelect').selectOption(String(channel));await until(()=>trialState(page).then(value=>value.view===(channel==='synth'?'synth':'song')),'selected view');}
+  channel:document.querySelector('#dmgChannelSelect [aria-pressed=true]').value,status:document.querySelector('#dmgSongStatus').textContent};});
+async function view(page,channel){await page.locator(`#dmgChannelSelect button[value="${channel}"]`).click();await until(()=>trialState(page).then(value=>value.view===(channel==='synth'?'synth':'song')),'selected view');}
 async function paused(page,path='/vgm/reference.vgm',minimum=7000){
   await choose(page,path);await view(page,0);await play(page);await until(()=>trialState(page).then(value=>value.frame>=minimum),'song reaches paused test position');
   await pause(page);return trialState(page);
@@ -182,7 +182,7 @@ async function check(browser,name,origin,fixture,loadCassette){
     const captureFrame=await paused(page);await view(page,2);await trial(page);await releaseTrial(page);
     await page.locator('#dmgSongCaptureButton').click();await until(()=>trialState(page).then(value=>value.view==='synth'&&value.phase==='paused'),'captured Synth view');
     await until(()=>page.locator('#voiceEditor').getAttribute('data-readonly').then(value=>value==='false'),'captured editor enabled');
-    fixed(await trialState(page),captureFrame);assert.equal(await page.locator('#dmgChannelSelect').inputValue(),'synth');assert(await page.locator('#dmgAutoUpdate').isChecked());
+    fixed(await trialState(page),captureFrame);assert.equal(await page.locator('#dmgChannelSelect [aria-pressed=true]').getAttribute('value'),'synth');assert(await page.locator('#dmgAutoUpdate').isChecked());
     const captured=(await read(page)).preset;assert.equal(captured.source,'wave');assert.deepEqual(captured.wave.samples,fixture.initialWave);assert.equal(captured.wave.level,.5);
     assert.equal(await read(page,'observeCode'),null);assert(await page.locator('#dmgSongCaptureButton').isHidden()||await page.locator('#dmgSongCaptureButton').isDisabled());
     await files(page);const projectBytes=await download(page,'#dmgProjectExportButton'),project=await loadCassette(projectBytes),json=[];
@@ -215,6 +215,7 @@ async function check(browser,name,origin,fixture,loadCassette){
 
     step('Captured JSON round-trips without autoplay; 390px views fit and pagehide disposes a held trial');
     await page.locator('#dmgProjectFileInput').setInputFiles({name:'capture-project.zip',mimeType:'application/zip',buffer:projectBytes});
+    await page.locator('#dmgImportCassetteReplace').click();
     await until(()=>page.locator('#dmgFilesStatus').textContent().then(value=>/imported|loaded/i.test(value)),'project JSON roundtrip');
     await until(()=>page.evaluate(expected=>new Promise(resolve=>{const open=indexedDB.open('tetorica-dmg-synth-files',1);open.onerror=()=>resolve(false);open.onsuccess=()=>{
       const db=open.result,request=db.transaction('projects','readonly').objectStore('projects').get('current');request.onerror=()=>{db.close();resolve(false);};request.onsuccess=()=>{db.close();resolve(request.result?.codeState?.path===expected&&request.result?.codeState?.mode==='keyboard');};

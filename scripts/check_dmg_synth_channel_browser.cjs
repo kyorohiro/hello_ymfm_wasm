@@ -45,12 +45,12 @@ function installSilentAudit(){
     editorWorklets:nodes.filter(item=>item.name==='tetorica-gameboy-synth').length,destinationConnections:meters.length,muted:meters.every(item=>item.mute.gain.value===0)})};
 }
 const read=(page,method='read')=>page.evaluate(method=>__dmgChannelAudit.read(method),method);
-const view=page=>page.evaluate(()=>({target:document.getElementById('dmgChannelSelect').value,auto:document.getElementById('dmgAutoUpdate').checked,
+const view=page=>page.evaluate(()=>({target:document.querySelector('#dmgChannelSelect [aria-pressed=true]').value,auto:document.getElementById('dmgAutoUpdate').checked,
   status:document.getElementById('dmgChannelStatus').textContent,readout:document.getElementById('dmgChannelReadout').textContent,
   source:document.querySelector('#source [aria-checked=true]')?.dataset.choiceValue,duty:document.querySelector('#pulseDuty [aria-checked=true]')?.dataset.choiceValue,
   inputMode:document.getElementById('synthInputSection').dataset.inputMode,readonly:document.getElementById('voiceEditor').dataset.readonly,song:document.getElementById('dmgSongPlayer').dataset.state,
   frame:Number(document.getElementById('dmgSongPlayer').dataset.positionFrames),rendered:Number(document.getElementById('dmgSongPlayer').dataset.renderedFrames)}));
-async function select(page,target){await page.locator('#dmgChannelSelect').selectOption(String(target));await until(()=>view(page).then(state=>state.target===String(target)),'target '+target);}
+async function select(page,target){await page.locator(`#dmgChannelSelect button[value="${target}"]`).click();await until(()=>view(page).then(state=>state.target===String(target)),'target '+target);}
 async function pcm(page,audible=true){let value;await until(async()=>{value=await page.evaluate(()=>__dmgChannelAudit.output());return value.muted&&value.finite&&(audible?value.rms>.0001:value.peak<1e-7);},audible?'actual finite PCM':'output silence');return value;}
 async function number(page,id,value){await page.locator('#'+id).focus();await page.keyboard.press('Home');for(let i=0;i<value;i++)await page.keyboard.press('ArrowRight');await page.locator('#'+id).evaluate(node=>node.blur());await until(()=>page.locator('#'+id).textContent().then(text=>Number(text)===value),id+'='+value);}
 const choice=(page,id,value)=>page.locator(`[data-choice-for="${id}"][data-choice-value="${value}"]`).click();
@@ -60,7 +60,8 @@ async function source(page,text){await files(page);for(let i=0;i<10;i++){const c
 async function run(page){await page.locator('#synthCodeRunButton').click();await until(async()=>{const error=await page.locator('#synthCodeError').textContent();if(error)throw Error(error);return /Running|Playing/.test(await page.locator('#synthCodeState').textContent());},'Code running');}
 async function stopCode(page){await page.locator('#synthCodeStopButton').click();await until(()=>page.locator('#synthCodeState').textContent().then(text=>/Idle|Stopped/.test(text)),'Code Stop');await pcm(page,false);}
 async function saveSound(page){await files(page);const previous=await page.locator('#dmgFilesStatus').textContent();await page.locator('#dmgFileSaveSoundButton').click();
-  await until(()=>page.locator('#dmgFilesStatus').textContent().then(text=>text!==previous&&/Current DMG instrument saved/.test(text)),'fixed channel JSON saved');return JSON.parse(await page.locator('#synthCodeEditor').inputValue());}
+  await page.locator('#dmgFileNameConfirm').click();
+  await until(()=>page.locator('#dmgFilesStatus').textContent().then(text=>text!==previous&&text.startsWith('Saved to /presets/')),'fixed channel JSON saved');return JSON.parse(await page.locator('#synthCodeEditor').inputValue());}
 const period=(raw,ch)=>raw.registers[ch*5+3]|((raw.registers[ch*5+4]&7)<<8);
 const stable=state=>({registers:state.registers,voice:state.voice});
 const allowedSelection=new Set(['read','observeCode','observeEditor','releaseKeyboard']);
@@ -79,7 +80,7 @@ async function check(browser,name,origin,fixture){
     step('One shared selector is passive before audio, with no old hidden channel states');
     assert.equal(await page.locator('#dmgChannelSelect').count(),1);assert.equal(await page.locator('#dmgAutoUpdate').count(),1);
     assert.equal(await page.locator('#dmgLiveChannel,#dmgSongChannelSelect,#dmgLiveEnabled,#dmgSongLiveEnabled').count(),0);
-    assert.deepEqual(await page.locator('#dmgChannelSelect option').evaluateAll(nodes=>nodes.map(node=>node.value)),['synth','0','1','2','3']);
+    assert.deepEqual(await page.locator('#dmgChannelSelect button').evaluateAll(nodes=>nodes.map(node=>node.value)),['synth','0','1','2','3']);
     assert.equal((await view(page)).target,'synth');assert((await view(page)).auto);
     for(const [target,kind]of [[0,'pulse'],[1,'pulse'],[2,'wave'],[3,'noise']]){await select(page,target);assert.equal((await view(page)).source,kind);}await select(page,'synth');
     assert.equal((await page.evaluate(()=>__dmgChannelAudit.graph())).contexts,0);

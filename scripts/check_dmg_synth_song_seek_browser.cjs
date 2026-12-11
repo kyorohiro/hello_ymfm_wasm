@@ -80,7 +80,7 @@ async function seek(page,seconds,playback='paused'){
   await until(()=>seekState(page).then(value=>!value.seeking&&!value.preparing&&value.phase===playback&&(playback==='playing'?value.frame>=frame&&value.frame<frame+8820:value.frame===frame)),'seek '+seconds+' '+playback);
   return seekState(page);
 }
-async function channel(page,value){await page.locator('#dmgChannelSelect').selectOption(String(value));await until(()=>page.locator('#dmgChannelSelect').inputValue().then(current=>current===String(value)),'selected channel');}
+async function channel(page,value){await page.locator(`#dmgChannelSelect button[value="${value}"]`).click();await until(()=>page.locator('#dmgChannelSelect [aria-pressed=true]').getAttribute('value').then(current=>current===String(value)),'selected channel');}
 const CODE_HOLD=`const gb=await useSoundChip('gameboy');\nawait gb.initialize();\nawait gb.pulse.setVoice(0,{duty:.5,volume:5,envelope:{direction:'down',period:0}});\nawait gb.pulse.noteOn(0,'C4');\n`;
 
 async function check(browser,name,origin,fixture,loadCassette){
