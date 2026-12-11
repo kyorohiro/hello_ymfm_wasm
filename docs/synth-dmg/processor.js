@@ -6,7 +6,7 @@ import {GameboyInstrument} from './instrument.js?v=dmg-timed-1';
 import {createProcessorPerformance} from '../js/playground_performance_processor.js';
 import {createGameboyTimedProcessor,gameboyTimedCommandCost} from '../js/gameboy_timed_processor.js';
 
-const COMMANDS = new Set(['read', 'observeCode', 'observeEditor', 'setPreset', 'loadPreset', 'loadChannelBank', 'applyChannelEdit', 'applyCodePreset', 'applyCodeEdit', 'releaseKeyboard', 'noteOn', 'noteOff', 'setPitch', 'stop', 'beginCode', 'code', 'codeTimed']);
+const COMMANDS = new Set(['read', 'observeCode', 'observeEditor', 'setPreset', 'loadPreset', 'loadChannelBank', 'applyChannelEdit', 'applyCodePreset', 'applyCodeEdit', 'releaseKeyboard', 'keyboardGate', 'noteOn', 'noteOff', 'setPitch', 'stop', 'beginCode', 'code', 'codeTimed']);
 const cancelled = () => {const error = new Error('Game Boy command cancelled by Stop or a newer Code session');error.name='AbortError';return error;};
 
 class GameboySynthProcessor extends AudioWorkletProcessor {

@@ -20,6 +20,7 @@ import {createFretboardState, createFretboardLayout, renderFretboardControls, bu
   setInstrument, setFretPosition, setStringWindowIndex, midiToNoteName} from '../synth/synth_keyboard.js';
 
 const $ = id => document.getElementById(id);
+const tremolo={root:$('keyboardTremolo'),mode:'normal',interval:125,change:updateTremolo};
 const channelButtons=$('dmgChannelSelect').querySelectorAll('button');
 const status = (text, error = false) => {
   $('audioStatus').textContent = text;
@@ -54,7 +55,7 @@ function updateKeys() {
     button.classList.toggle('is-active', active);
     button.setAttribute('aria-pressed', String(active));
     const entry=layout?.entries.find(item=>item.key===button.dataset.key);
-    if(entry)button.disabled=!canPlay(entry.midi+octave*12);
+    if(entry)button.disabled=!active&&!canPlay(entry.midi+octave*12);
   }
   visualizer.setRunning(notes.size > 0 || Boolean(codeHost?.isRunning()) || Boolean(lastSongState?.playing) || Boolean(audition?.read().soundingCount));
   updateKeyboardHint();
@@ -272,7 +273,7 @@ async function applyEditorChange(value,{previous,channel,origin}={}) {
     }
   });
 }
-const editor = createEditor({root: $('voiceEditor'), sourceControls: $('dmgSourceControls'), onChange: applyEditorChange, onError: report});
+const editor = createEditor({tremolo,root: $('voiceEditor'), sourceControls: $('dmgSourceControls'), onChange: applyEditorChange, onError: report});
 setupSynthMenu({document,window});
 vgmImport = setupGameboyVgmImport({root:$('vgmImport'),onStatus:status,
   onSource:async(source,options)=>{
@@ -290,11 +291,11 @@ const tools = Object.fromEntries(['instrument','position','fret','strings','wind
   return [name,node];
 }));
 const toolbar = document.createElement('div'); toolbar.className = 'fretboard-toolbar';
-const summary = document.createElement('div'); summary.className = 'fretboard-row fretboard-summary'; summary.append(tools.fret,tools.strings);
+const summary = document.createElement('div'); summary.className = 'fretboard-row fretboard-summary'; summary.append(tools.fret,tools.strings,$('keyboardTremolo'));
 const choices = document.createElement('div'); choices.className = 'fretboard-row';
 for (const name of ['instrument','position','window']) choices.append(tools[name]);
 toolbar.append(summary,choices); $('keyboardFretboard').append(toolbar);
-let layout, keyboardSource;
+let layout, keyboardSource, keyboardEntries;
 function renderKeyboard() {
   {
     keyboardSource = preset.source;
@@ -304,7 +305,7 @@ function renderKeyboard() {
       onInstrumentChange(value) {stopNotes();setInstrument(fret,value);renderKeyboard();},
       onPositionPresetSelect(value) {stopNotes();setFretPosition(fret,value);renderKeyboard();},
       onStringWindowChange(value) {stopNotes();setStringWindowIndex(fret,value);renderKeyboard();}});
-    const entries = layout.entries.map(entry => ({...entry,midi:entry.midi+octave*12,noteName:midiToNoteName(entry.midi+octave*12)}));
+    const entries = keyboardEntries = layout.entries.map(entry => ({...entry,midi:entry.midi+octave*12,noteName:midiToNoteName(entry.midi+octave*12)}));
     buildKeyboard({root:keyboard,rowDefs:layout.rowDefs,layoutEntries:entries,showPitch:false,
       onPointerDown(event,entry) {if (event.button===0) press(`pointer:${event.pointerId}`,entry);},
       onPointerUp(event) {release(`pointer:${event.pointerId}`);},onPointerCancel(event) {release(`pointer:${event.pointerId}`);}});
@@ -335,6 +336,35 @@ function keyboardTarget(){
   const channel=channelTarget==='synth'?null:channelTarget;
   return {channel,source:channel===null?playbackPreset.source:channel<2?'pulse':channel===2?'wave':'noise'};
 }
+function armTremolo(note){
+  clearTimeout(note.timer);
+  const {mode,interval}=tremolo;
+  if(note.gateClosed){note.gateClosed=false;sendGate(true);}
+  if(mode==='normal')return;
+  const halfGate=mode==='on-off';
+  const delay=halfGate?interval/2:interval;
+  function sendGate(on){
+    if(note.isHeld())Promise.resolve().then(()=>note.isHeld() && note.gate(on)).catch(report);
+  }
+  function tick(){
+    if(!note.isHeld())return;
+    const on=!halfGate || note.gateClosed===true;
+    note.gateClosed=!on;
+    sendGate(on);
+    note.timer=setTimeout(tick,delay);
+  }
+  note.timer=setTimeout(tick,delay);
+}
+function attachTremolo(note,map,source,gate){
+  note.isHeld=()=>!disposed && map.get(source)===note;
+  note.gate=gate;
+  if(note.isHeld())armTremolo(note);
+}
+function updateTremolo(){
+  for(const map of [notes,vgmNotes,auditionNotes]){
+    for(const note of map.values())if(note.gate)armTremolo(note);
+  }
+}
 function pressVgm(source,entry){
   if(switchingAudioOutput||vgmNotes.has(source)||!canPlay(entry.midi))return;
   const note={id:`dmg-vgm-key:${++sequence}`,key:entry.key,midi:entry.midi};
@@ -343,6 +373,7 @@ function pressVgm(source,entry){
     const result=songControls.noteOn(note.id,note.midi,keyboardTarget());
     if(!result){vgmNotes.delete(source);updateKeys();return;}
     if(result.stolenId)for(const [key,old]of vgmNotes)if(old.id===result.stolenId)vgmNotes.delete(key);
+    attachTremolo(note,vgmNotes,source,on=>songControls.keyboardGate(note.id,on));
     updateKeys();status(`VGM CH ${result.channel+1} · keyboard plays alongside the song.`);
   }catch(error){vgmNotes.delete(source);updateKeys();report(error);}
 }
@@ -365,6 +396,7 @@ function press(source, entry) {
     const result = await engine.command('noteOn',[note.id,note.midi,...(target.channel===null?[]:[{channel:target.channel}])]);
     if (audio!==engine||note.epoch!==epoch) return;
     if (result.stolenId) for (const [key,old] of notes) if (old.id===result.stolenId) notes.delete(key);
+    attachTremolo(note,notes,source,on=>engine.command('keyboardGate',[note.id,on]));
     readVoices(await engine.read());
     status(target.source==='noise' ? 'Noise triggered · pitch is set by Noise clock controls.' : `${midiToNoteName(note.midi)} · ${notes.size}/${capacity()} voices`);
   }).catch(error=>{if(notes.get(source)===note) notes.delete(source);updateKeys();report(error);});
@@ -386,9 +418,23 @@ function stopNotes(message) {
 }
 $('startAudio').addEventListener('click',()=>{$('startAudio').blur();void enqueue(ensureAudio).catch(report);});
 $('stopAudio').addEventListener('click',()=>{$('stopAudio').blur();void stopAll('Stopped · instrument retained. Play to resume.').catch(report);});
-for(const [id,delta] of [['octaveDown',-1],['octaveUp',1]]) $(id).addEventListener('click',()=>{
-  $(id).blur();stopNotes();octave=Math.max(-2,Math.min(2,octave+delta));renderKeyboard();
-});
+for(const [id,delta] of [['octaveDown',-1],['octaveUp',1]]) {
+  const button=$(id);
+  button.addEventListener('mousedown',event=>event.preventDefault());
+  button.addEventListener('click',()=>{
+    octave=Math.max(-2,Math.min(2,octave+delta));
+    // Keep the original buttons and pointer captures until their keys are released.
+    for(const [index,entry] of keyboardEntries.entries()){
+      entry.midi=layout.entries[index].midi+octave*12;
+      entry.noteName=midiToNoteName(entry.midi);
+      keyboard.querySelector(`[data-key="${entry.key}"] span`).textContent=entry.noteName;
+    }
+    $('octaveValue').textContent=octave>0?`+${octave}`:String(octave);
+    $('octaveDown').disabled=octave<=-2;
+    $('octaveUp').disabled=octave>=2;
+    updateKeys();
+  });
+}
 function editing(target) {
   if(target?.closest?.('dialog[open],.monaco-editor,#synthCodeEditorHost,[contenteditable]:not([contenteditable="false"])'))return true;
   const control=target?.closest?.('input,select,textarea');
@@ -630,6 +676,7 @@ function pressAudition(source,entry) {
     await keyboardReady;
     return isCurrent()?audition.noteOn(note.id,note.midi,{isCurrent}):null;
   }).then(result=>{
+    if(result)attachTremolo(note,auditionNotes,source,on=>audition.keyboardGate(note.id,on));
     if(result?.stolenId)for(const [key,old] of auditionNotes)if(old.id===result.stolenId)auditionNotes.delete(key);
     if(!result&&auditionNotes.get(source)===note)auditionNotes.delete(source);
     updateKeys();

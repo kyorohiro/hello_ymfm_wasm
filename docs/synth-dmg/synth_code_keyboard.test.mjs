@@ -11,13 +11,14 @@ const audition=source.slice(source.indexOf('function pressAudition('),source.ind
 const deferred=()=>{let resolve;const promise=new Promise(yes=>resolve=yes);return{promise,resolve};};
 function harness({ready=Promise.resolve(),running=true}={}){
   const notes=new Map(),vgmNotes=new Map(),auditionNotes=new Map(),calls=[],listeners=new Map(),documentListeners=new Map();
-  const nodes=new Map(),doc={hidden:false,getElementById(id){if(!nodes.has(id))nodes.set(id,{hidden:true,addEventListener(){},blur(){}});return nodes.get(id);},addEventListener(type,fn){documentListeners.set(type,fn);}};
+  const timers=new Map();let timerId=0;
+  const nodes=new Map(),doc={hidden:false,getElementById(id){if(!nodes.has(id))nodes.set(id,{value:id==='tremoloMode'?'normal':'',hidden:true,addEventListener(){},blur(){}});return nodes.get(id);},addEventListener(type,fn){documentListeners.set(type,fn);}};
   const code={mode:true,running,busy:false,opens:0,openAllowed:true},engine={async command(method,args){calls.push(['command',method,structuredClone(args)]);return{};},async read(){return{};}};
   let queue=Promise.resolve(),scope;
   const songControls={noteOn(id,midi,target){calls.push(['vgmOn',id,midi,target]);return{channel:0};},noteOff(id){calls.push(['vgmOff',id]);},releaseKeyboard(){calls.push(['vgmRelease']);}};
-  scope=vm.createContext({Promise,Map,Set,Number,Math,DOMException,document:doc,window:{addEventListener(type,fn){listeners.set(type,fn);}},$:id=>doc.getElementById(id),
+  scope=vm.createContext({setTimeout(fn,delay){timers.set(++timerId,{fn,delay});return timerId;},clearTimeout(id){timers.delete(id);},Promise,Map,Set,Number,Math,DOMException,document:doc,window:{addEventListener(type,fn){listeners.set(type,fn);}},$:id=>doc.getElementById(id),
     notes,vgmNotes,auditionNotes,codeHost:{isCodeMode:()=>code.mode,isRunning:()=>code.running,getState:()=>({busy:code.busy}),openOutput(){code.opens++;return code.openAllowed;},stop(){assert.fail('Performance never stops Code');}},
-    audio:engine,switchingAudioOutput:false,disposed:false,epoch:0,sequence:0,channelTarget:1,octave:0,preset:{source:'pulse'},layout:{entries:[{key:'a',midi:60}]},
+    tremolo:{mode:"normal",interval:125},audio:engine,switchingAudioOutput:false,disposed:false,epoch:0,sequence:0,channelTarget:1,octave:0,preset:{source:'pulse'},layout:{entries:[{key:'a',midi:60}]},
     lastSongState:null,pausedVoice:null,queue,
     isSongActive:()=>Boolean(scope.lastSongState?.playing||scope.lastSongState?.paused),isSongChannelView:()=>true,pausedSongVoice:()=>scope.pausedVoice,
     songControls,audition:{async noteOn(id,midi){calls.push(['trialOn',id,midi]);return{channel:0};},async noteOff(id){calls.push(['trialOff',id]);},stop:async()=>{}},
@@ -27,7 +28,7 @@ function harness({ready=Promise.resolve(),running=true}={}){
   });
   vm.runInContext(keyboard+'\n'+audition,scope);
   const event=(target=null,extra={})=>({key:'a',code:'KeyA',target,repeat:false,preventDefault(){this.defaultPrevented=true;},...extra});
-  return{scope,code,calls,notes,vgmNotes,auditionNotes,listeners,documentListeners,doc,event,async idle(){await queue;await Promise.resolve();await queue;}};
+  return{scope,code,calls,timers,notes,vgmNotes,auditionNotes,listeners,documentListeners,doc,event,async idle(){await queue;await Promise.resolve();await queue;}};
 }
 const control=selector=>{const node={closest:query=>query.split(',').includes(selector)?node:null,matches:()=>false};return node;};
 
@@ -73,4 +74,23 @@ test('Code view remains a view while live and paused VGM keyboard routes retain 
   h.scope.lastSongState={paused:true};h.scope.pausedVoice={playable:true,source:'pulse'};
   h.listeners.get('keydown')(h.event());await h.idle();await Promise.resolve();assert.equal(h.auditionNotes.size,1);assert(h.calls.some(call=>call[0]==='trialOn'));
   h.listeners.get('keyup')(h.event());await h.idle();assert.equal(h.auditionNotes.size,0);assert(h.scope.lastSongState.paused);
+});
+
+test('Keyboard tremolo repeats the held identity with optional half-cycle Off and stops on release',async()=>{
+  for(const mode of ['on','on-off']){
+    const h=harness();
+    h.scope.tremolo.mode=mode;
+    h.scope.press('key:KeyA',{key:'a',midi:60});await h.idle();
+    const id=h.notes.get('key:KeyA').id;
+    async function advance(){
+      const [key,timer]=[...h.timers][0];
+      assert.equal(timer.delay,mode==='on'?125:62.5);
+      h.timers.delete(key);timer.fn();await h.idle();
+    }
+    await advance();await advance();
+    const gates=()=>h.calls.filter(call=>call[1]==='keyboardGate').map(call=>call[2]);
+    assert.deepEqual(gates(),[[id,mode==='on'],[id,true]]);
+    h.scope.release('key:KeyA');await h.idle();await advance();
+    assert.equal(gates().length,2);assert.equal(h.timers.size,0);
+  }
 });

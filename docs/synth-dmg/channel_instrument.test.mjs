@@ -187,3 +187,17 @@ test('a drawing finished after Code takes CH3 preserves its PCM and restores the
   assert.deepEqual(instrument.read().registers.slice(32,48),Array.from({length:16},(_,i)=>16*samples[i*2]+samples[i*2+1]));
   assert.equal(instrument.gateMask,0);
 });
+
+test('keyboard tremolo preserves its physical channel through Off and leaves stolen notes alone',async t=>{
+  const {instrument,writes}=await fixture(t);
+  instrument.noteOn('first',60);instrument.noteOn('second',64);
+  instrument.keyboardGate('first',false);
+  assert.equal(instrument.gateMask,2);
+  instrument.applyChannelEdit({channel:0,changes:{'pulse.volume':7}});
+  writes.length=0;instrument.keyboardGate('first',true);
+  assert(writes.some(([r,v])=>r===2 && v>>4===7));
+  assert.deepEqual(writes.filter(([r,v])=>[4,9].includes(r)&&v&128).map(([r])=>r),[4]);
+  assert.equal(instrument.noteOn('third',67).stolenId,'first');
+  writes.length=0;assert.equal(instrument.keyboardGate('first',false),false);
+  assert.equal(instrument.noteOff('first'),false);assert.equal(writes.length,0);
+});

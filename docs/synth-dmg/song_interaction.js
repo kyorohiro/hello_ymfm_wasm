@@ -124,6 +124,13 @@ export function createGameboySongInteraction(engine){
     const voice={id,midi,channel:selected,order:++sequence};voices.set(id,voice);slots[selected]=voice;cursor=(pool.indexOf(selected)+1)%pool.length;
     return{id,midi,channel:selected,stolenId:previous?.id??null};
   }
+  function keyboardGate(id,on){
+    open();const voice=voices.get(id);
+    if(!voice||slots[voice.channel]!==voice)return false;
+    if(on)synth.keyOn(voice.channel);
+    else synth.keyOff(voice.channel);
+    return true;
+  }
   function noteOff(id){
     open();const voice=voices.get(id);
     if(!voice||slots[voice.channel]!==voice)return false;
@@ -144,5 +151,5 @@ export function createGameboySongInteraction(engine){
     if(engine.reset===reset)engine.reset=originalReset;
     synth.dispose();
   }
-  return{applyEdit,applyPreset,noteOn,noteOff,releaseKeyboard,setPitch,read,dispose};
+  return{applyEdit,applyPreset,noteOn,keyboardGate,noteOff,releaseKeyboard,setPitch,read,dispose};
 }

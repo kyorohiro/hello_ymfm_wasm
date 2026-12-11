@@ -241,6 +241,8 @@ not instrument settings. Code completion and source navigation use the existing
 Game Boy API declarations and readable modules. Timing runs on the browser's
 JavaScript clock and does not promise sample-accurate or background execution.
 
+Keyboard Tremolo appears beside Fret and String. Normal plays once per press. Key On retriggers the same hardware channel while held. Key On/Off also gates it off halfway between triggers. The interval is measured between triggers (default 125 ms). Screen and computer keys use the same setting.
+
 ## Hardware controls and the waveform editor
 
 Pulse Duty changes the square-wave width. Pulse and Noise envelope edits write NR12, NR22 or NR42 immediately. A trigger loads the initial volume. Setting it to zero with direction Down switches off the DAC and silences the channel. CH1 Sweep pace, direction and shift write NR10 on edit. These register edits do not retrigger a held note. Envelope pace is a hardware code: 0 holds the initial volume;

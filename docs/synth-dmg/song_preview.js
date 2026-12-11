@@ -471,6 +471,7 @@ export function createGameboySongPreview({getAudio,beforePlay=async()=>{},onStat
       return interact('applyPreset',[value,options]);
     },
     noteOn:(id,midi,options)=>interact('noteOn',[id,midi,options]),
+    keyboardGate:(id,on)=>interact('keyboardGate',[id,on]),
     noteOff:id=>interact('noteOff',[id],{release:true}),
     releaseKeyboard:()=>interact('releaseKeyboard',[],{release:true}),
     // Releasing a wheel must clear its software bend even if the VGM just

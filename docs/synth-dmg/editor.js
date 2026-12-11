@@ -4,9 +4,9 @@ import {drawGameboyWave} from '../js/gameboy_wave_canvas.js';
 import {createDefaultPreset, readPreset, waveShape} from './preset.js';
 
 /** A passive editor. Editing never creates an audio device. */
-export function createEditor({root, sourceControls, onChange = () => {}, onError = () => {}}) {
+export function createEditor({root, sourceControls, tremolo, onChange = () => {}, onError = () => {}}) {
   const doc = root.ownerDocument, win = doc.defaultView ?? globalThis;
-  const cleanups = [], fields = new Map(), pointerControls = new WeakSet(), cancelGestures=[];
+  const cleanups = [], fields = new Map(), cancelGestures=[];
   let dragging=0;
   let preset = createDefaultPreset(), disposed = false, stroke = null, liveChannel = null, liveOrigin = 'Code';
   const make = (tag, className, text) => {
@@ -28,22 +28,6 @@ export function createEditor({root, sourceControls, onChange = () => {}, onError
       preset = readPreset(next); render();
       Promise.resolve(onChange(readPreset(preset),{previous,channel,origin})).catch(report);
     } catch (error) { render(); report(error); }
-  }
-  function performanceFocus(input) {
-    listen(input, 'pointerdown', () => pointerControls.add(input));
-    listen(input, 'keydown', event => {
-      pointerControls.delete(input);
-      if (event.key === 'Enter' || event.key === 'Escape') {
-        // Native select navigation is allowed to finish before returning to keys.
-        queueMicrotask(() => input.blur());
-      }
-    });
-    listen(input, 'change', () => {
-      if (pointerControls.has(input)) {
-        pointerControls.delete(input); queueMicrotask(() => input.blur());
-      }
-    });
-    listen(input, 'blur', () => pointerControls.delete(input));
   }
   function field(parent, label, id) {
     const row = make('label', 'gb-field'); row.htmlFor = id;
@@ -95,9 +79,12 @@ export function createEditor({root, sourceControls, onChange = () => {}, onError
       event.preventDefault(); event.stopPropagation(); choose(buttons[index].dataset.choiceValue, true);
     });
     fields.set(id, {input: group, get, update: refresh});
-    return {setDisabled(value) {disabled = value;refresh();}};
+    return {refresh,setDisabled(value) {disabled = value;refresh();}};
   }
   function number(parent, label, id, min, max, get, set) {
+    return stepper(parent,label,id,min,max,get,next=>commit(value=>set(value,next)));
+  }
+  function stepper(parent, label, id, min, max, get, change) {
     const row = make('div', 'gb-field'), title = make('span', '', label);
     title.id = `${id}Label`; row.append(title); parent.append(row);
     const group = make('div', 'gb-stepper'); group.setAttribute('role', 'group');
@@ -128,7 +115,7 @@ export function createEditor({root, sourceControls, onChange = () => {}, onError
     function adjust(value) {
       if (disabled) return;
       const next = Math.max(min, Math.min(max, Math.round(value)));
-      if (next !== get(preset)) commit(value => set(value, next));
+      if (next !== get(preset)) change(next);
     }
     listen(group, 'keydown', event => {
       let next;
@@ -160,14 +147,19 @@ export function createEditor({root, sourceControls, onChange = () => {}, onError
     listen(win, 'blur', endDrag);
     cancelGestures.push(()=>endDrag());
     fields.set(id, {input: output, get, update: refresh});
-    return {setDisabled(value) {disabled = value;if(disabled) endDrag();refresh();}};
+    return {refresh,setDisabled(value) {disabled = value;if(disabled) endDrag();refresh();}};
   }
   function checkbox(parent, label, id, get, set) {
     const row = field(parent, label, id); row.classList.add('gb-check');
     const input = make('input'); input.type = 'checkbox'; input.id = id; row.prepend(input);
     fields.set(id, {input, get});
     listen(input, 'change', () => commit(value => set(value, input.checked)));
-    performanceFocus(input); return input;
+    // Cover both the native checkbox and clicks forwarded from its label.
+    listen(row, 'mousedown', event => { if(event.button===0) event.preventDefault(); });
+    listen(row, 'click', event => {
+      if(event.detail>0) queueMicrotask(()=>{if(doc.activeElement===input) input.blur();});
+    });
+    return input;
   }
   function card(title) {
     const element = make('section', 'gb-card'); element.append(make('h3', '', title)); body.append(element); return element;
@@ -188,6 +180,17 @@ export function createEditor({root, sourceControls, onChange = () => {}, onError
   const sourceControl=select(sourceBar, 'Source', 'source', [['pulse', 'Pulse'], ['wave', 'Wave'], ['noise', 'Noise']], value => value.source, (value, source) => {value.source = source;});
   sourceBar.querySelector('#sourceLabel').classList.add('dmg-sr-only');
 
+  if(tremolo){
+    const modes=choice(tremolo.root,'Tremolo','tremoloMode',[
+      ['normal','Normal'],['on','Key On'],['on-off','Key On/Off']
+    ],()=>tremolo.mode,mode=>{
+      tremolo.mode=mode; modes.refresh(); timing.setDisabled(mode==='normal'); tremolo.change();
+    });
+    const timing=stepper(tremolo.root,'ms','tremoloInterval',20,2000,()=>tremolo.interval,ms=>{
+      tremolo.interval=ms; timing.refresh(); tremolo.change();
+    });
+    timing.setDisabled(tremolo.mode==='normal');
+  }
   const pulse = card('Pulse · hardware square waves'), pulseFields = group(pulse);
   select(pulseFields, 'Duty', 'pulseDuty', [[.125, '12.5%'], [.25, '25%'], [.5, '50%'], [.75, '75%']], value => value.pulse.duty, (value, duty) => {value.pulse.duty = Number(duty);});
   number(pulseFields, 'Initial volume · 0–15', 'pulseVolume', 0, 15, value => value.pulse.volume, (value, volume) => {value.pulse.volume = volume;});

@@ -47,7 +47,9 @@ export class GameboyInstrument {
     const held = this.slots[2];
     const keyboardOwnsWave = held && this.gateOwners[2] === held;
     this.synth.wave.stopAndSetWaveform(samples);
-    if (keyboardOwnsWave) this.synth.wave.keyOn();
+    if (keyboardOwnsWave) {
+      if (!held.gateClosed) this.synth.wave.keyOn();
+    }
     else {
       this._forgetKeyboard(2);
       this.gateOwners[2] = null;
@@ -78,7 +80,7 @@ export class GameboyInstrument {
   }
   get gateMask() {
     let mask=0;
-    for(let ch=0;ch<4;ch++) if(this.gateOwners[ch]) mask|=1<<ch;
+    for(let ch=0;ch<4;ch++) if(this.gateOwners[ch] && !this.gateOwners[ch].gateClosed) mask|=1<<ch;
     return mask;
   }
   observeEditor(...args){
@@ -257,6 +259,15 @@ export class GameboyInstrument {
     this.gateOwners[channel]=voice;
     this.slots[channel] = voice; this.voices.set(id, voice); this.cursor = (pool.indexOf(channel) + 1) % pool.length;
     return {channel, stolenId: previous?.id ?? null};
+  }
+  keyboardGate(id,on) {
+    this._open();
+    const voice=this.voices.get(id);
+    if(!voice || this.gateOwners[voice.channel]!==voice)return false;
+    if(on)this.synth.keyOn(voice.channel);
+    else this.synth.keyOff(voice.channel);
+    voice.gateClosed=!on;
+    return true;
   }
   noteOff(id) {
     this._open();

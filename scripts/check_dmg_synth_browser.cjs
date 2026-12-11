@@ -278,6 +278,34 @@ async function runEngine(name, engine, origin) {
     assert.equal(await page.evaluate(() => window.audit.contexts.length),1);
     assert.equal(await page.evaluate(() => window.audit.analysers.length),1, 'one final destination branch; monitor is passive');
 
+    check('Keyboard tremolo beside Fret and String / repeating the held channel');
+    assert.equal(await page.locator('.fretboard-summary #tremoloMode [aria-checked=true]').getAttribute('data-choice-value'),'normal');
+    assert(await page.isDisabled('#tremoloInterval'));
+    for(const mode of ['on','on-off']){
+      await choose('#tremoloMode',mode);
+      await page.keyboard.down('a');
+      const held=(await waitState(value=>value.voices.length===1)).voices[0];
+      await page.waitForFunction(id=>window.audit.outgoing.filter(m=>m.method==='keyboardGate'&&m.args[0]===id).length>=2,held.id);
+      const gates=await page.evaluate(id=>window.audit.outgoing.filter(m=>m.method==='keyboardGate'&&m.args[0]===id).map(m=>m.args[1]),held.id);
+      assert.deepEqual(gates.slice(0,2),[mode==='on',true]);
+      await number('#tremoloInterval',126);
+      await choose('#tremoloMode',mode);
+      await page.keyboard.down('s'); await waitState(value=>value.voices.length===2);
+      await page.keyboard.up('s'); await number('#tremoloInterval',125);
+      assert.deepEqual((await inspect()).voices,[held]);
+      await page.keyboard.up('a');await waitState(value=>value.voices.length===0);
+    }
+    await choose('#tremoloMode','normal');
+
+    check('Octave affects subsequent keys and retains the original held note');
+    await page.keyboard.down('a');
+    const beforeOctave=(await waitState(value=>value.voices.length===1)).voices[0];
+    await page.click('#octaveUp');
+    assert.deepEqual((await inspect()).voices,[beforeOctave]);
+    await page.keyboard.up('a'); await waitState(value=>value.voices.length===0);
+    await page.keyboard.down('a'); await waitState(value=>value.voices[0]?.midi===beforeOctave.midi+12);
+    await page.keyboard.up('a'); await page.click('#octaveDown');
+
     check('two Pulse owners / oldest stealing / late key release');
     await page.keyboard.down('a'); state = await waitState(value => value.voices.length === 1);
     const first = state.voices[0]; await sound();
@@ -340,7 +368,11 @@ async function runEngine(name, engine, origin) {
     check('CH1 Sweep selects one hardware Pulse voice');
     for (const selector of ['#sweepPeriod','#sweepShift']) for (const delta of [-1,1]) assert.equal(await stepButton(selector,delta).isDisabled(),true);
     for (const value of ['up','down']) assert.equal(await choiceButton('#sweepDirection',value).isDisabled(),true);
-    await page.check('#sweepEnabled'); await waitState(value => value.capacity === 1);
+    await page.locator('label[for=sweepEnabled] span').click();
+    await waitState(value => value.capacity === 1);
+    assert.equal(await page.locator('#sweepEnabled').evaluate(el=>document.activeElement===el),false);
+    await page.keyboard.down('a'); await waitState(value=>value.voices.length===1);
+    await page.keyboard.up('a'); await waitState(value=>value.voices.length===0);
     for (const selector of ['#sweepPeriod','#sweepShift']) for (const delta of [-1,1]) assert.equal(await stepButton(selector,delta).isDisabled(),false);
     for (const value of ['up','down']) assert.equal(await choiceButton('#sweepDirection',value).isDisabled(),false);
     await choose('#sweepDirection','up');await waitState(value=>value.preset.pulse.sweep.direction==='up');

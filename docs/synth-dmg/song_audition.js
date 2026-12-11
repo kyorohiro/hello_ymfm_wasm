@@ -23,7 +23,7 @@ export function createGameboySongAudition({ensureAudio,getAudio,getSelection,onU
   const notes=new Map();
   function read(){
     const active=Boolean(lease||pending||notes.size),state=stopping||lease?.retiring?'stopping':lease?.ready?'ready':active?'preparing':lastError?'error':'idle';
-    return {state,active,heldCount:notes.size,soundingCount:lease?.sounding?1:0,channel:lease?.prepared.channel??null,
+    return {state,active,heldCount:notes.size,soundingCount:lease?.sounding?.gated?1:0,channel:lease?.prepared.channel??null,
       source:lease?.prepared.source??null,pitch:lease?.prepared.source==='noise'?0:pitch,error:Boolean(lastError),
       message:lastError||(state==='ready'?`Paused VGM CH ${lease.prepared.channel+1} audition · ${notes.size} held`:
         state==='preparing'?'Preparing the paused Game Boy voice…':state==='stopping'?'Restoring your edited sound…':'Paused VGM audition stopped.')};
@@ -143,6 +143,15 @@ export function createGameboySongAudition({ensureAudio,getAudio,getSelection,onU
       }finally{emit();}
     });
   }
+  function keyboardGate(id,on){
+    return enqueue(async()=>{
+      const note=notes.get(id),item=note?.lease;
+      if(!item||!noteCurrent(note)||item.sounding!==note||!valid(item))return false;
+      if(on)await item.client.keyOn(item.prepared.channel);
+      else await item.client.keyOff(item.prepared.channel);
+      note.gated=on;emit();return true;
+    });
+  }
   function noteOff(id){identity(id);const note=notes.get(id);if(!note)return Promise.resolve(false);forget(note);emit();return enqueue(()=>release(note.lease,note));}
   function allNotesOff(){
     const held=[...notes.values()],requestEpoch=epoch;for(const note of held)forget(note);emit();
@@ -170,5 +179,5 @@ export function createGameboySongAudition({ensureAudio,getAudio,getSelection,onU
     return enqueue(async()=>{try{await retire(item);}finally{stopping--;emit();}});
   }
   async function dispose(){if(disposed)return tail;disposed=true;await stop();}
-  return {noteOn,noteOff,allNotesOff,setPitch,stop,invalidate:stop,read,isRunning:()=>read().active,dispose};
+  return {noteOn,keyboardGate,noteOff,allNotesOff,setPitch,stop,invalidate:stop,read,isRunning:()=>read().active,dispose};
 }
