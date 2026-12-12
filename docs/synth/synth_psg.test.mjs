@@ -200,3 +200,21 @@ test('real WASM fixed Noise ignores note pitch/bend, while Tone3 clock responds 
     first.voice.stop();second.voice.stop();assert(second.chip.generateStereo(1024).left.every(value=>value===0));
   } finally {first.voice.stop();second.voice.stop();first.chip.dispose();second.chip.dispose();}
 });
+
+test('editing the Tone 3 reference period retunes held noise without retriggering',async()=>{
+  const f=fixture({source:'noise',noiseRate:'tone3'});
+  f.voice.noteOn(3,4,1083);
+  f.writes.length=0;
+  f.voice.setSettings({tone3Period:1004});
+  const period=f.voice.getState().voices[0].period;
+  assert.equal(period,1004);
+  assert.deepEqual(f.writes,[0xc0|(period&15),period>>4]);
+  const {chip,voice}=await native({source:'noise',noiseRate:'tone3',noiseType:'periodic',tone3Period:1004});
+  try {
+    voice.noteOn(3,4,1083);
+    const low=risingFrequency(chip.generateStereo(48000).left,48000);
+    voice.setSettings({tone3Period:251});
+    const high=risingFrequency(chip.generateStereo(48000).left,48000);
+    assert(Math.abs(high/low-4)<0.1);
+  } finally {voice.stop();chip.dispose();}
+});

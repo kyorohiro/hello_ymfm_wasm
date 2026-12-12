@@ -248,7 +248,9 @@ export function createSynthCodeAudio({ensureChip=async()=>{},getContext,getInput
   const psgOverrides={tone:psgTone,noteOn:(ch,note)=>psgTone(ch,{note}),
     keyOn:ch=>{
       integer(ch,3,'PSG channel');const api=required(getPsg,'PSG'),settings=settingsPsg();
-      if(ch===3){api.setNoise({type:settings.noiseType,rate:settings.noiseRate});rememberPsgNoise({type:settings.noiseType,rate:settings.noiseRate});}
+      if(ch===3){
+        if(settings.noiseRate==='tone3'&&settings.tone3Period!==undefined)api.setPeriod(2,settings.tone3Period);
+        api.setNoise({type:settings.noiseType,rate:settings.noiseRate});rememberPsgNoise({type:settings.noiseType,rate:settings.noiseRate});}
       if(settings.envelope.enabled)api.envelopeNoteOn?.(ch,settings.envelope,settings.attenuation);
       else api.setAttenuation(ch,settings.attenuation);
       psgLatch(api,(ch<<1)|1);
@@ -258,6 +260,7 @@ export function createSynthCodeAudio({ensureChip=async()=>{},getContext,getInput
     noise(options={}) {
       const settings=settingsPsg(),api=required(getPsg,'PSG');
       const next={type:settings.noiseType,rate:settings.noiseRate,attenuation:settings.attenuation,...options};
+      if(next.rate==='tone3'&&settings.tone3Period!==undefined)api.setPeriod(2,settings.tone3Period);
       const value=api.noise(next);rememberPsgNoise(next);psgLatch(api,7);
       claim('segapsg',3);psgActive.set(3,{source:'noise'});
       if(settings.envelope.enabled)api.envelopeNoteOn?.(3,settings.envelope,settings.attenuation);
@@ -447,6 +450,10 @@ export function createSynthCodeAudio({ensureChip=async()=>{},getContext,getInput
     if(changed('attenuation')) {
       if(next.envelope.enabled)api.setEnvelopeAttenuation?.(next.attenuation);
       else for(const ch of psgActive.keys())api.setAttenuation(ch,next.attenuation);
+    }
+    if(psgActive.has(3)&&next.tone3Period!==undefined&&(changed('noiseRate')?next.noiseRate:psgNoise?.rate)==='tone3'&&
+      (changed('tone3Period')||changed('noiseRate'))) {
+      api.setPeriod(2,next.tone3Period);psgLatch(api,4);
     }
     if((psgActive.has(3)||psgNoise)&&(changed('noiseType')||changed('noiseRate'))) {
       const current=psgNoise??{type:previous?.noiseType??next.noiseType,rate:previous?.noiseRate??next.noiseRate};

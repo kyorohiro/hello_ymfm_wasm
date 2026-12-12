@@ -66,9 +66,10 @@ export function createSynthPsgSongInteraction(engine,{clockHz=3579545}={}) {
   const original={write:engine.writePsg,process:engine.processFrames,reset:engine.reset};
   const decoder=createPsgRegisterState(clockHz),voices=new Map(),slots=Array(4).fill(null),pitchSlots=Array(3).fill(null);
   const edits=new Map(),levels=new Map();
+  let noiseReferencePeriod;
   let sourceLatch=0,generatedFrames=0,pitch=0,disposed=false;
   const open=()=>{if(disposed){const error=new Error('PSG song interaction is disposed');error.name='AbortError';throw error;}};
-  const clear=()=>{voices.clear();slots.fill(null);pitchSlots.fill(null);edits.clear();levels.clear();pitch=0;};
+  const clear=()=>{noiseReferencePeriod=undefined;voices.clear();slots.fill(null);pitchSlots.fill(null);edits.clear();levels.clear();pitch=0;};
   function losePitch(voice) {
     if(!voice)return;
     voice.pitchOwned=false;
@@ -99,6 +100,7 @@ export function createSynthPsgSongInteraction(engine,{clockHz=3579545}={}) {
     } else if(channel===3)forget(3);
     else {
       forget(channel);
+      if(channel===2)noiseReferencePeriod=undefined;
       // Tone 3 supplies Noise's clock, not its gate/volume. Its new pitch must
       // defeat an old wheel reset, while Noise key-up still releases our gate.
       if(channel===2&&current.channels[3].noiseRate==='tone3')losePitch(slots[3]);
@@ -148,6 +150,7 @@ export function createSynthPsgSongInteraction(engine,{clockHz=3579545}={}) {
     const changes={...next};
     if(own('period')) {
       const target=edit.channel===3?2:edit.channel;invalidatePitch(target);setPeriod(target,next.period);
+      if(target===2)noiseReferencePeriod=edit.channel===3?next.period:undefined;
       if(edit.channel===3){delete changes.period;normalized.push({channel:2,changes:{period:next.period}});}
     }
     if(own('attenuation')) {
@@ -176,7 +179,9 @@ export function createSynthPsgSongInteraction(engine,{clockHz=3579545}={}) {
   }
   function updateFrequency(voice,semitones) {
     const hz=voice.fnum*voice.pitchClock*2**(voice.block-1)/(144*2**20)*2**(semitones/12);
-    const period=Math.max(2,Math.min(1023,Math.round(clockHz/(32*hz))));
+    const period=voice.channel===3&&noiseReferencePeriod!==undefined
+      ? Math.min(1023,Math.round(noiseReferencePeriod*(440*2**(-9/12))/hz))
+      : Math.max(2,Math.min(1023,Math.round(clockHz/(32*hz))));
     setPeriod(voice.pitchChannel,period);return period;
   }
   function noteOn(id,note,{channel,pitchClock=7670454}={}) {

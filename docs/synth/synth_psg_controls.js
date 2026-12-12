@@ -23,6 +23,7 @@ export function setupSynthPsgControls({
   const envelopePanel = document.getElementById('synthPsgEnvelopeControls');
   const envelopeCaption = root.querySelector('.synth-psg-envelope-caption');
   const periodRow = document.getElementById('synthPsgPeriodRow');
+  const followKeyboard=document.getElementById('synthPsgKeyboardPitch');
   const periodHost = document.getElementById('synthPsgPeriodControl');
   const listeners = [];
   let settings = voice.getSettings(), visualMode = 'waveform', disposed = false;
@@ -38,7 +39,9 @@ export function setupSynthPsgControls({
   attenuation.id = 'synthPsgAttenuation';
   const periodControl=createParamControl({label:'PSG period',min:0,max:1023,step:1,value:0,
     showLabel:false,category:'pitch',onChange:value=>{
-      if(getObservation()?.editable)onObservationEdit({period:value});
+      const observation=getObservation();
+      if(observation?.editable)onObservationEdit({period:value});
+      else if(!observation)change('tone3Period',value);
     }});
   periodControl.element.classList.add('synth-psg-number');
   periodHost.replaceWith(periodControl.element);
@@ -112,8 +115,12 @@ export function setupSynthPsgControls({
       button.title=observed?'Tone 1–3 and Noise are fixed hardware channels. Select another CH tab above.':'';
     }
     const periodVoice=observation?.snapshot.channels[observation.channel];
-    periodRow.hidden=!periodVoice||(periodVoice.source==='noise'&&settings.noiseRate!=='tone3');
-    if(periodVoice)periodControl.updateVisual(periodVoice.period);
+    const linkedNoise=settings.source==='noise'&&settings.noiseRate==='tone3';
+    periodRow.hidden=!(linkedNoise||periodVoice?.source==='tone');
+    followKeyboard.hidden=observed||!linkedNoise||settings.tone3Period===undefined;
+    periodRow.inert=observed&&!observation.editable;
+    periodControl.updateVisual(periodVoice?.period??settings.tone3Period??428);
+    periodRow.querySelector('.synth-psg-scale').textContent=!observed&&settings.tone3Period===undefined?'Keyboard pitch · edit to set period':'Hardware code · 0–1023';
     periodRow.querySelector('[data-psg-period-label]').textContent=settings.source==='noise'?'Tone 3 period':'Period';
     attenuationControl.updateVisual(settings.attenuation);
     attenuation.title = (settings.attenuation === 15 ? 'Muted' : `−${settings.attenuation * 2} dB from loudest`) + ' · Drag left/right to adjust.';
@@ -138,7 +145,7 @@ export function setupSynthPsgControls({
       : settings.source === 'tone'
       ? 'Tone · 3 hardware channels · round robin.'
       : settings.noiseRate === 'tone3'
-        ? 'Noise · 1 hardware channel · Tone 3 clock follows keyboard and Pitch.'
+        ? settings.tone3Period===undefined?'Noise · 1 hardware channel · Tone 3 clock follows keyboard and Pitch.':'Noise · 1 hardware channel · manual Tone 3 period.'
         : `Noise · 1 hardware channel · ${clockLabels[settings.noiseRate]} · keys retrigger the fixed clock.`;
     if (hint.textContent !== text) hint.textContent = text;
     return readState();
@@ -196,6 +203,8 @@ export function setupSynthPsgControls({
       else if (button === envelopeEnabled) changeEnvelope('enabled', !voice.getSettings().envelope.enabled);
     });
   }
+  listen(followKeyboard,'pointerdown',event=>event.preventDefault());
+  listen(followKeyboard,'click',()=>change('tone3Period',undefined));
   listen(attenuation, 'lostpointercapture', () => attenuation.classList.remove('is-dragging'));
   for (const control of envelopeControls.values()) {
     const value = control.element.querySelector('.param-value');

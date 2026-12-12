@@ -31,7 +31,7 @@ export function createSynthPsgRecordingPlayer({sampleRate,beginCycle,onEnded=()=
     if(command.type==='setSettings') {
       if(options.ignorePatch)return;
       const previous=voice.getSettings();
-      voice.setSettings(command.settings);
+      voice.setSettings({tone3Period:undefined,...command.settings});
       if(previous.source!==command.settings.source||previous.envelope.enabled!==command.settings.envelope.enabled)owners.clear();
       return;
     }

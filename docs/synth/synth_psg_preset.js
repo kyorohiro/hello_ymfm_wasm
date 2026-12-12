@@ -21,7 +21,8 @@ export const isPsgPresetPath=path=>/\.psg\.json$/i.test(String(path));
 export function normalizePsgPreset(value) {
   exactObject(value,['version','kind','settings'],'PSG preset document');
   if(![1,PSG_PRESET_VERSION].includes(value.version)||value.kind!==PSG_PRESET_KIND)throw new Error('Unsupported PSG preset version or kind');
-  exactObject(value.settings,value.version===1?legacyFields:fields,'PSG preset settings');
+  const currentFields=Object.hasOwn(value.settings??{},'tone3Period')?[...fields,'tone3Period']:fields;
+  exactObject(value.settings,value.version===1?legacyFields:currentFields,'PSG preset settings');
   if(value.version===PSG_PRESET_VERSION)exactObject(value.settings.envelope,envelopeFields,'PSG software envelope');
   const settings=value.version===1?{...value.settings,envelope:{enabled:false}}:value.settings;
   return {version:PSG_PRESET_VERSION,kind:PSG_PRESET_KIND,settings:normalizeSynthPsgSettings(settings)};

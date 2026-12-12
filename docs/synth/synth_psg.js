@@ -6,7 +6,7 @@ export const SYNTH_PSG_DEFAULTS=Object.freeze({
   source:'tone',attenuation:6,noiseType:'white',noiseRate:'medium',
   envelope:SYNTH_PSG_ENVELOPE_DEFAULTS,
 });
-const fields=Object.keys(SYNTH_PSG_DEFAULTS);
+const fields=[...Object.keys(SYNTH_PSG_DEFAULTS),'tone3Period'];
 const integer=(value,max,name)=>{
   if(!Number.isInteger(value)||value<0||value>max)throw new RangeError(`${name} must be an integer in range 0..${max}`);
   return value;
@@ -27,6 +27,8 @@ export function normalizeSynthPsgSettings(value={}) {
   integer(next.attenuation,15,'PSG attenuation');
   if(!['white','periodic'].includes(next.noiseType))throw new RangeError('PSG noise type must be white or periodic');
   if(!['low','medium','high','tone3'].includes(next.noiseRate))throw new RangeError('Invalid PSG noise clock');
+  if(next.tone3Period===undefined)delete next.tone3Period;
+  else integer(next.tone3Period,1023,'Tone 3 period');
   next.envelope=normalizeSynthPsgEnvelope(next.envelope);
   return next;
 }
@@ -59,7 +61,10 @@ export function createSynthPsgVoice({getPsg,getPitchClock=()=>7670454,onState=()
   }
   function setPitch(psg,ch,note) {
     if(current.source==='tone')return psg.setFrequency(ch,note.frequencyHz);
-    if(current.noiseRate==='tone3')return psg.setFrequency(2,note.frequencyHz);
+    if(current.noiseRate==='tone3') {
+      if(current.tone3Period===undefined)return psg.setFrequency(2,note.frequencyHz);
+      return psg.setPeriod(2,current.tone3Period);
+    }
     return null;
   }
   function silence() {
@@ -119,10 +124,14 @@ export function createSynthPsgVoice({getPsg,getPitchClock=()=>7670454,onState=()
         if(current.source==='noise'&&(current.noiseRate!==previous.noiseRate||current.noiseType!==previous.noiseType)) {
           if(current.noiseRate==='tone3') {
             psg.setAttenuation(2,15);
-            const voice=held.get(3);voice.period=psg.setFrequency(2,voice.frequencyHz);
+            const voice=held.get(3);voice.period=setPitch(psg,3,voice);
           } else held.get(3).period=null;
           // The real noise control resets its LFSR; attenuation alone does not.
           psg.setNoise({type:current.noiseType,rate:current.noiseRate});
+        }
+        else if(current.source==='noise'&&current.noiseRate==='tone3'&&current.tone3Period!==previous.tone3Period) {
+          const voice=held.get(3);
+          voice.period=setPitch(psg,3,voice);
         }
         if(!current.envelope.enabled&&current.attenuation!==previous.attenuation)for(const ch of held.keys())psg.setAttenuation(ch,current.attenuation);
       }

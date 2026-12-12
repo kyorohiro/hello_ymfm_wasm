@@ -446,7 +446,7 @@
       .synth-psg-number button:disabled { opacity: .3; cursor: default; }
       .synth-psg-number .param-value { min-width: 32px; min-height: 26px; font-size: .78rem; font-variant-numeric: tabular-nums; touch-action: none; }
       .synth-psg-scale { color: #a8bfba; font-size: .65rem; }
-      .synth-psg-noise[hidden] { display: none; }
+      .synth-psg-row[hidden], .synth-psg-noise[hidden] { display: none; }
       .synth-psg-envelope { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
       .synth-psg-envelope-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
       .synth-psg-envelope-heading h3 { margin: 0; font-size: .76rem; }
@@ -1764,6 +1764,7 @@
                 <div id="synthPsgPeriodRow" class="synth-psg-row" hidden>
                   <span class="synth-psg-label" data-psg-period-label>Period</span>
                   <div id="synthPsgPeriodControl"></div>
+                  <button type="button" id="synthPsgKeyboardPitch" class="toolbar-button" hidden>Follow keyboard</button>
                   <span class="synth-psg-scale">Hardware code · 0–1023</span>
                 </div>
                 <div id="synthPsgNoiseControls" class="synth-psg-noise" hidden>

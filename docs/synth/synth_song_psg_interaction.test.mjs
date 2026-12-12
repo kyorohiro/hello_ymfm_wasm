@@ -231,3 +231,13 @@ test('actual WASM tone/noise PCM matches an independent explicit-register oracle
     const muted=check();assert(muted.left.every(value=>value===0)&&muted.right.every(value=>value===0));
   } finally {hand.dispose();timeline.dispose();actual.dispose();oracle.dispose();}
 });
+
+test('Noise keyboard retains its edited Tone 3 reference until a source write replaces the clock',()=>{
+  const host=fake();
+  send(host,[0xe7]);
+  edit(host,{period:1004},3);
+  assert.equal(host.hand.noteOn('a',pitch,{channel:3}).period,Math.round(1004*(440*2**(-9/12))/frequency(0)));
+  host.hand.noteOff('a');
+  send(host,[0xc0,24]);
+  assert.equal(host.hand.noteOn('b',pitch,{channel:3}).period,period(0));
+});

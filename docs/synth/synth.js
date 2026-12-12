@@ -227,7 +227,7 @@ function appliedFmModulation() {
 
 function applyPsgAuthorPreset(preset) {
   const next=normalizePsgPreset(preset).settings,previous=psgPlaybackVoice.getSettings();
-  psgPlaybackVoice.setSettings(next);codeAudio?.syncPsgSettings(previous,next);
+  psgPlaybackVoice.setSettings({tone3Period:undefined,...next});codeAudio?.syncPsgSettings(previous,next);
 }
 
 function applyPcmAuthorPreset(preset,{sampleEdit=false,force=false}={}) {
@@ -1290,6 +1290,8 @@ function forwardAuthorPsgSettings(patch) {
   if(Object.hasOwn(patch,'source'))patch=settings;
   const fields=settings.source==='noise'?['attenuation','noiseType','noiseRate']:['attenuation'];
   const changes=Object.fromEntries(fields.filter(field=>Object.hasOwn(patch,field)).map(field=>[field,settings[field]]));
+  if(settings.source==='noise'&&settings.noiseRate==='tone3'&&settings.tone3Period!==undefined&&
+    (Object.hasOwn(patch,'tone3Period')||Object.hasOwn(patch,'noiseRate')))changes.period=settings.tone3Period;
   if(!Object.keys(changes).length)return;
   for(const channel of settings.source==='noise'?[3]:[0,1,2])songControls.applyPsgPreset(channel,changes);
 }
@@ -2783,7 +2785,7 @@ function applyPresetData(preset, presetName, {restoreEditor=false}={}) {
     return;
   }
   if (kind === 'psg') {
-    psgVoice.setSettings(psgPreset.settings);
+    psgVoice.setSettings({tone3Period:undefined,...psgPreset.settings});
     if(!isDeferredAuthorEdit())applyPsgAuthorPreset(psgPreset);
     currentPsgPresetName = presetName;
     psgPresetSelect.value = presetName;
