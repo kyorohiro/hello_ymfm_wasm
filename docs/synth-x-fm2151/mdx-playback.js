@@ -130,7 +130,6 @@ export function mdxPlayback(bytes,pdxBytes) {
     function word() {const value=byte()*256+byte();return value>=32768?value-65536:value;}
     function write(reg,value) {event(tick,reg,value);}
     function levels(at=tick,carriersOnly=false) {
-      if (ch>=8 && pcm8) event(tick,'volume',volume,ch-8);
       if (!patch) return;
       const mask=carriers[patch[1]&7];
       lastAttenuation=volumeOffset();
@@ -168,8 +167,12 @@ export function mdxPlayback(bytes,pdxBytes) {
           if (!pdxBytes) throw Error('PCM notes require a PDX bank.');
           if (!held && delay<sounding && samplesBySlot.has(slot)) {
             usedSlots.add(slot);
-            // MXDRVg latches the PCM8 rate when a new sample is triggered.
-            if (pcm8) event(tick+delay,'rate',pcmRate,ch-8);
+            // PCM8 reads these part settings at sample start, including after a tie.
+            if (pcm8) {
+              event(tick+delay,'rate',pcmRate,ch-8);
+              event(tick+delay,'volume',volume,ch-8);
+              event(tick+delay,'pan',pan,ch-8);
+            }
             event(tick+delay,'sample',slot,ch-8);
             held=true;
           }
@@ -203,7 +206,7 @@ export function mdxPlayback(bytes,pdxBytes) {
         case 0xff: event(tick,-1,byte()); break;
         case 0xfe: write(byte(),byte());lastPitch=null;break;
         case 0xfd: {const id=byte();if(ch<8)setVoice(id);else pcmBank=id;break;}
-        case 0xfc: pan=byte()&3;if(ch<8)write(0x20+ch,(pan<<6)|((patch?.[1]??0)&63));else event(tick,'pan',pan,ch-8);break;
+        case 0xfc: pan=byte()&3;if(ch<8)write(0x20+ch,(pan<<6)|((patch?.[1]??0)&63));else if(!pcm8) event(tick,'pan',pan,ch-8);break;
         case 0xfb: volume=byte();if(volume>15 && volume<128)throw Error('Invalid MDX volume.');levels();break;
         case 0xfa: volume=volume>=128?Math.min(255,volume+1):Math.max(0,volume-1);levels();break;
         case 0xf9: volume=volume>=128?Math.max(128,volume-1):Math.min(15,volume+1);levels();break;
@@ -286,10 +289,13 @@ export function mdxPlayback(bytes,pdxBytes) {
     ({events,lastTick}=applyFmFade(events,lastTick));
   }
   const extendedNote=events.some(e=>e.register==='sample' && e.channel>0);
-  const directOnly=events.some(e=>(e.register==='pan' && (e.value===1 || e.value===2)) ||
-    (e.register==='volume' && e.value>15));
-  const stereo=pcm8 && extendedNote && events.some(e=>e.register==='pan' && (e.value===1 || e.value===2));
-  if (pcm8 && usedSlots.size && (extendedNote || !directOnly)) {
+  const hasSidePan=events.some(e=>e.register==='pan' && (e.value===1 || e.value===2));
+  const fineVolume=events.some(e=>e.register==='volume' && e.value>15);
+  const unityVolume=events.every(e=>e.register!=='volume' || e.value===15);
+  const directPartP=!extendedNote && (fineVolume || (hasSidePan && unityVolume));
+  const mixParts=pcm8 && usedSlots.size>0 && !directPartP;
+  const stereo=mixParts && hasSidePan;
+  if (mixParts) {
     const output=events.filter(e=>e.channel===undefined);
     const phrases=new Map();
     for(const mask of stereo?[1,2]:[3]) {

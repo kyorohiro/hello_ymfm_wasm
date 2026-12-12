@@ -191,3 +191,43 @@ async function measureRates(label,play){
 }
 await measureRates('Tetorica',render);
 if(process.argv[2]) await measureRates('MXDRVg',reference);
+
+function controlScore(heldCommand=[],nextCommand=[]){
+  const end=[0xf1,0],rest=[95,...end],tracks=Array.from({length:16},()=>rest);
+  tracks[0]=[0xe8,0xff,216,...rest];
+  tracks[8]=[0xfb,15,0xfc,1,0xed,4,0x80,95,...end];
+  tracks[9]=[0xfb,15,0xfc,2,0xed,4,0xf7,0x82,7,...heldCommand,0x82,23,...nextCommand,0x82,63,...end];
+  return assemble(tracks);
+}
+async function measureControls(label,play){
+  const baseline=await play(controlScore(),'baseline');
+  for(const [name,cmd] of [['volume',[0xfb,8]],['pan',[0xfc,3]]]){
+    const held=await play(controlScore(cmd),name);
+    const deferred=await play(controlScore([],cmd),name+'-next');
+    // The held command is at tick 8. The control sets it just before tick 32's
+    // new note. Both renders must agree, including the intervening release.
+    assert.deepEqual(held,deferred,label+' '+name+' applies at retrigger');
+    const nextNote=Math.round(32*.01024*outputRate);
+    for(let side=0;side<2;side++)
+      assert.deepEqual(held[side].subarray(0,nextNote),baseline[side].subarray(0,nextNote));
+    if(name==='volume'){
+      assert.deepEqual(held[0],baseline[0]);
+      const ratio=rms(held[1],18000,21000)/rms(baseline[1],18000,21000);
+      assert.ok(Math.abs(ratio-.2)<.01,label+' v8/v15 RMS');
+      console.log(label,'Q v8/v15 RMS',ratio.toFixed(4));
+    } else {
+      assert.deepEqual(held[1],baseline[1]);
+      const residual=held[0].map((v,i)=>v-baseline[0][i]-held[1][i]);
+      // Allow ADPCM re-encoding error, small relative to even the quieter P.
+      assert.ok(rms(residual,18000,21000)<.2*rms(baseline[0],18000,21000),label+' centered Q adds to P');
+      console.log(label,'Q right to center: P + Q on left, Q unchanged on right');
+    }
+  }
+}
+await measureControls('Tetorica',render);
+if(process.argv[2]) await measureControls('MXDRVg',reference);
+
+// A panned song using only part P also needs the PCM8 volume curve.
+const [soloQuiet]=await render(score('p',9,8,1));
+const [soloLoud]=await render(score('p',9,15,1));
+assert.ok(Math.abs(rms(soloQuiet,12500,16200)/rms(soloLoud,12500,16200)-.2)<.01);
