@@ -61,8 +61,8 @@ test('PDX slots, rate, pan and stop reach MSM6258 alongside FM writes',()=>{
 });
 
 // Relative KC/KF trajectories sampled once per MXDRVg tick (see REFERENCES.md).
-function registerTrace(commands,count,read,algorithm=7) {
-  const vgm=mdxPlayback(song([0xff,216,0xfd,0,...commands,0xf1,0],'',[0xf1,0],algorithm));
+function registerTrace(commands,count,read,algorithm=7,otherTrack=[0xf1,0]) {
+  const vgm=mdxPlayback(song([0xff,216,0xfd,0,...commands,0xf1,0],'',otherTrack,algorithm));
   const trace=[];
   const registers=new Uint8Array(256);
   for(let i=64;i<vgm.length;) {
@@ -119,4 +119,20 @@ test('volume LFO resumes from its start and honors note delay and fractional neg
   const trace=registerTrace([0xe9,3,...setup,0xa0,7,0xeb,0x80,0xa0,3,0xeb,0x81,0xa0,5],18,r=>r[0x78]-21);
   assert.deepEqual(trace,[0,0,2,1,1,0,0,0,0,0,0,0,0,0,2,1,1,0]);
   assert.throws(()=>mdxPlayback(song([0xeb,3])),/volume LFO waveform 3/);
+});
+
+test('fade command on another track attenuates carriers at the MXDRVg interval and ends the song',()=>{
+  for(const [speed,interval] of [[0,2],[10,7],[60,32]]) {
+    const notes=Array.from({length:10},()=>[0xa0,255]).flat();
+    const trace=registerTrace(notes,Infinity,r=>[r[0x60],r[0x78]],0,[3,0xe7,1,speed,0xf1,0]);
+    assert.equal(trace.length,4+63*interval);
+    for(const [tick,levels] of trace.entries())
+      assert.deepEqual(levels,[0,21+Math.max(0,Math.floor((tick-4)/interval))]);
+  }
+});
+test('reissuing fade keeps the attenuation and restarts its timer',()=>{
+  const trace=registerTrace([0xe7,1,0,0xa0,6,0xe7,1,10,0xa0,8],16,r=>r[0x78]-21);
+  assert.deepEqual(trace,[0,0,1,1,2,2,3,3,3,3,3,3,3,3,4,4]);
+  assert.throws(()=>mdxPlayback(song([0xe7,1])),/Truncated/);
+  assert.throws(()=>mdxPlayback(song([0xe7,2])),/subcommand 2/);
 });

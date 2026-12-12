@@ -8,6 +8,45 @@ const steps=[42,40,37,34,32,29,26,24,21,18,16,13,10,8,5,2];
 const carriers=[8,8,8,8,12,14,14,15];
 const semitones=[0,1,2,4,5,6,8,9,10,12,13,14];
 
+// Fade timing and carrier TL changes measured with MXDRVg (REFERENCES.md).
+function applyFmFade(events,lastTick) {
+  const output=[],baseTL=new Map(),algorithms=new Uint8Array(8);
+  let attenuation=0,interval=0,next=Infinity;
+  function faded(reg,value) {
+    const mask=carriers[algorithms[reg&7]];
+    return (mask&(1<<((reg-0x60)>>3))) ? Math.min(127,value+attenuation) : value;
+  }
+  function advance(until) {
+    while (next<=until) {
+      if (++attenuation===63) {
+        for(let ch=0;ch<8;ch++) output.push({tick:next,register:8,value:ch});
+        return true;
+      }
+      for(const [reg,base] of baseTL) {
+        const value=faded(reg,base);
+        if(value!==base) output.push({tick:next,register:reg,value});
+      }
+      next+=interval;
+    }
+    return false;
+  }
+  for(const e of events) {
+    if(advance(e.tick)) break;
+    if(e.register==='fade') {
+      interval=(e.value>>1)+2;
+      next=e.tick+interval;
+    } else if(e.register>=0x60 && e.register<0x80) {
+      baseTL.set(e.register,e.value&127);
+      output.push({...e,value:faded(e.register,e.value&127)});
+    } else {
+      if(e.register>=0x20 && e.register<0x28) algorithms[e.register&7]=e.value&7;
+      output.push(e);
+    }
+  }
+  if(attenuation<63) advance(lastTick);
+  return {events:output,lastTick:Math.min(next,lastTick)};
+}
+
 // Fine volume encodes the attenuation in the low seven bits (YURAYSAN, MXDRV data notes).
 // https://w.atwiki.jp/mxdrv/pages/23.html
 // Share the VGM transport for OPM writes and a single MSM6258 ADPCM stream.
@@ -221,6 +260,12 @@ export function mdxPlayback(bytes,pdxBytes) {
           }
           break;
         }
+        case 0xe7: {
+          const sub=byte();
+          if(sub!==1) throw Error('Unsupported MDX $E7 subcommand '+sub+' on track '+(ch+1)+'.');
+          event(tick,'fade',byte());
+          break;
+        }
         case 0xe8: break; // Enabling PCM8 alone produces no sound.
         default: throw Error('Unsupported MDX command $'+op.toString(16).toUpperCase()+' on track '+(ch+1)+'.');
       }
@@ -229,6 +274,10 @@ export function mdxPlayback(bytes,pdxBytes) {
     lastTick=Math.max(lastTick,tick);
   }
   events.sort((a,b)=>a.tick-b.tick);
+  if(events.some(e=>e.register==='fade')) {
+    if(usedSlots.size) throw Error('MDX fade-out with PDX sample playback is not supported.');
+    ({events,lastTick}=applyFmFade(events,lastTick));
+  }
   const extendedNote=events.some(e=>e.register==='sample' && e.channel>0);
   const directOnly=events.some(e=>(e.register==='pan' && (e.value===1 || e.value===2)) ||
     (e.register==='volume' && e.value>15));
