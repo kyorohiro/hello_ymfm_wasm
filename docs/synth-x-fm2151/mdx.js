@@ -22,8 +22,18 @@ export function mdxBankName(bytes) {return pdxName(mdxHeader(bytes).bank);}
 export function readMdxLayout(bytes) {
   const {bank,base}=mdxHeader(bytes);
   const view=new DataView(bytes.buffer,bytes.byteOffset+base,bytes.length-base);
-  const start=view.getUint16(0);
+  const voiceOffset=view.getUint16(0);
+  if (voiceOffset===0x6026) {
+    const signature=String.fromCharCode(...bytes.subarray(base+4,base+12));
+    const branch=view.getUint16(2);
+    if ((branch===0x6032 && signature==='LZX 0.32') ||
+        (branch===0x604a && signature==='LZX 0.42')) {
+      throw Error(signature+' compressed MDX. Decompress the MDX before importing it.');
+    }
+  }
   const firstTrack=view.getUint16(2);
+  const pcmOnly=voiceOffset===0 && firstTrack===20 && Boolean(bank);
+  const start=pcmOnly ? view.byteLength : voiceOffset;
   const tracks=Math.min(start,firstTrack)>=34 ? 16 : 9;
   const tableEnd=2*(1+tracks);
   if (start<tableEnd || start>view.byteLength) throw Error('Invalid MDX voice offset.');
@@ -52,6 +62,11 @@ export function readMdxLayout(bytes) {
     const next=Math.min(...boundaries.filter(value=>value>offset),view.byteLength);
     return bytes.subarray(base+offset,base+next);
   });
+  // ROT94 has no FM table. Its eight FM tracks end immediately (F1 00).
+  if (pcmOnly && (sequences[8].length===0 ||
+      !sequences.slice(0,8).every(t=>t[0]===0xf1 && t[1]===0))) {
+    throw Error('Invalid MDX voice offset.');
+  }
   return {bank,patches,sequences};
 }
 

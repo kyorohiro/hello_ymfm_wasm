@@ -17,6 +17,27 @@ function song(track,bank='',pcm=[0xf1,0],algorithm=7) {
   voice.set([0,algorithm,15]);
   return Uint8Array.from([13,10,26,...new TextEncoder().encode(bank),0,...header,...tracks.flat(),...voice,255]);
 }
+test('a zero voice offset is accepted for a nine-track PDX score with eight inactive FM tracks',()=>{
+  const mdx=song([0xf1,0],'KIT',[0x80,7,0xf1,0]).slice(0,-28);
+  const table=new DataView(mdx.buffer,7);
+  const pdx=new Uint8Array(769),sample=new DataView(pdx.buffer);
+  sample.setUint32(0,768);sample.setUint32(4,1);pdx[768]=0x42;
+  const control=mdxPlayback(mdx,pdx);
+  table.setUint16(0,0);
+  assert.deepEqual(readMdx(mdx).voices,[]);
+  assert.deepEqual(mdxPlayback(mdx,pdx),control);
+  mdx[27]=0x80;
+  assert.throws(()=>readMdx(mdx),/Invalid MDX voice offset/);
+});
+test('recognizes the observed LZX MDX signatures at the start of the score',()=>{
+  for(const [branch,version] of [[0x32,'0.32'],[0x4a,'0.42']]){
+    const mdx=song([0xf1,0]);
+    mdx.set([0x60,0x26,0x60,branch,...new TextEncoder().encode('LZX '+version)],4);
+    assert.throws(()=>readMdx(mdx),/compressed MDX/);
+    mdx[7]=0;
+    assert.throws(()=>readMdx(mdx),/Invalid MDX voice offset/);
+  }
+});
 test('an aligned Michiko trailer after the final voice preserves import and playback',()=>{
   const plain=song([0xfd,0,0x80,7,0xf1,0]).slice(0,-1);
   const trailer=new TextEncoder().encode('Michiko');
