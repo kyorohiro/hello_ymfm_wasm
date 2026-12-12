@@ -65,7 +65,7 @@ test('an aligned Michiko trailer after the final voice preserves import and play
   assert.deepEqual(readMdx(signed),readMdx(plain));
   assert.deepEqual(mdxPlayback(signed),mdxPlayback(plain));
   for(const malformed of [
-    plain.slice(0,-1),
+    plain.slice(0,-2),
     Uint8Array.from([...plain.slice(0,-1),...trailer]),
     Uint8Array.from([...plain.slice(0,-27),...trailer]),
     Uint8Array.from([...plain,...trailer.slice(0,-1),0])
@@ -74,6 +74,22 @@ test('an aligned Michiko trailer after the final voice preserves import and play
   const internal=Uint8Array.from([...signed,0xf1,0]);
   new DataView(internal.buffer,4).setUint16(18,signed.length-4);
   assert.throws(()=>readMdx(internal),/Incomplete MDX voice/);
+});
+
+test('a final 26-byte FM voice imports and plays with a zero OP4 D1L/RR byte',()=>{
+  const first=song([0xfd,59,0x80,7,0xf1,0]).slice(0,-1);
+  const last=first.slice(-27);
+  last[0]=59;
+  last[25]=0xfa;
+  const complete=Uint8Array.from([...first,...last]);
+  const short=complete.slice(0,-1);
+  assert.equal(readMdx(short).voices.length,2);
+  assert.deepEqual(readMdx(short),readMdx(complete));
+  assert.deepEqual(mdxPlayback(short),mdxPlayback(complete));
+  const internal=Uint8Array.from([...short,0xf1,0]);
+  new DataView(internal.buffer,4).setUint16(18,short.length-4);
+  assert.throws(()=>readMdx(internal),/Incomplete MDX voice/);
+  assert.throws(()=>mdxPlayback(short.slice(0,-1)),/Incomplete MDX voice/);
 });
 
 test('two repeated notes produce separate gates at the Timer B rate',()=>{

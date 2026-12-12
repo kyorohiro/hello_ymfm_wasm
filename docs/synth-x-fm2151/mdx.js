@@ -47,10 +47,18 @@ export function readMdxLayout(bytes) {
     end-=michikoTrailer.length;
   }
   if ((end-start)%27===1 && score[end-1]===0xff) end--;
-  if ((end-start)%27) throw Error('Incomplete MDX voice.');
-  for (let pos=start;pos<end;pos+=27) {
+  const remainder=(end-start)%27;
+  if (remainder && !(end===score.length && remainder===26)) throw Error('Incomplete MDX voice.');
+  const completeEnd=end-remainder;
+  for (let pos=start;pos<completeEnd;pos+=27) {
     const b=score.subarray(pos,pos+27);
     patches.set(b[0],b);
+  }
+  if (remainder) {
+    // MXDRVg plays this EOF form with OP4's D1L/RR byte set to zero.
+    const last=new Uint8Array(27);
+    last.set(score.subarray(completeEnd,end));
+    patches.set(last[0],last);
   }
   const boundaries=[...offsets,start,view.byteLength];
   const sequences=offsets.map(offset=>{
