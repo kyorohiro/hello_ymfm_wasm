@@ -123,6 +123,18 @@ function pitchTrace(commands,count) {
     return ((kc>>4)*12+(kc&15)-((kc&15)>>2)-32)*64+(r[0x30]>>2);
   });
 }
+test('a round trip between FM A and PCM P resumes FM on the next tick',()=>{
+  // A signals P at tick 8 then waits. P returns the signal in the same tick.
+  const actual=mdxPlayback(song([0xff,216,7,0xef,8,0xee,0xa0,3,0xf1,0],'',[0xee,0xef,0,0xf1,0]));
+  const control=mdxPlayback(song([0xff,216,8,0xa0,3,0xf1,0]));
+  assert.deepEqual(actual,control);
+});
+test('a pending self-signal satisfies just one wait',()=>{
+  const actual=mdxPlayback(song([0xef,0,0xef,0,0xee,0xa0,7,0xee,0xa1,7,0xf1,0]));
+  assert.deepEqual(actual,mdxPlayback(song([0xa0,7,0xf1,0])));
+  assert.throws(()=>mdxPlayback(song([0xef,16])),/Invalid MDX sync target/);
+});
+
 test('MXDRVg FM pitch trajectories for saw, square, triangle and coarse triangle',()=>{
   for(const [mode,expected] of [
     [0,[0,1,-2,-1,0,1,-2,-1]],

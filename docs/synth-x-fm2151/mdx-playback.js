@@ -71,11 +71,13 @@ export function mdxPlayback(bytes,pdxBytes) {
   let events=[];
   const pcm8=sequences.length===16;
   let lastTick=0, operations=0;
-  function event(tick,register,value,channel,baseAttenuation) {
-    if (events.length>=500000) throw Error('MDX exceeds the playback event limit.');
-    events.push({tick,register,value,channel,baseAttenuation});
-  }
-  for (const [ch,track] of sequences.entries()) {
+  let eventCount=0;
+  const trackEvents=sequences.map(()=>[]);
+  function* readTrack(ch,track) {
+    function event(tick,register,value,channel,baseAttenuation) {
+      if (++eventCount>500000) throw Error('MDX exceeds the playback event limit.');
+      trackEvents[ch].push({tick,register,value,channel,baseAttenuation});
+    }
     let sensitivity=0,hardwareLfoSync=false,pcmBank=0,pcmRate=4;
     let pos=0,tick=0,volume=8,pan=3,patch,gate=8,detune=0,legato=false,held=false,delay=0;
     let glide=0,lfo=null,lfoEnabled=false,lfoDelay=0,lfoWait=0;
@@ -248,6 +250,16 @@ export function mdxPlayback(bytes,pdxBytes) {
         case 0xf3: detune=word();break;
         case 0xf1: {if(byte())byte();pos=track.length;break;} // Play one pass of song loops.
         case 0xf0: delay=byte();break;
+        case 0xef: {
+          const target=byte();
+          if (target>=16) throw Error('Invalid MDX sync target '+target+'.');
+          yield {tick,target};
+          break;
+        }
+        case 0xee:
+          lastTick=Math.max(lastTick,tick);
+          tick=yield {tick};
+          break;
         case 0xed: {const noise=byte();if(ch<8)write(15,noise);else {
           if(noise>4)throw Error('Unsupported PCM rate F'+noise+'.');
           if (pcm8) pcmRate=noise;
@@ -300,6 +312,41 @@ export function mdxPlayback(bytes,pdxBytes) {
     off(tick);
     lastTick=Math.max(lastTick,tick);
   }
+  // Parse independently up to the next sync instruction. MXDRV visits tracks
+  // in channel order within a tick and latches at most one signal per target.
+  const tracks=sequences.map((bytes,ch)=>{
+    const reader=readTrack(ch,bytes);
+    return {reader,sync:reader.next().value,pending:false,blocked:false};
+  });
+  while (true) {
+    let ch=-1,tick=Infinity;
+    for (const [index,track] of tracks.entries()) {
+      if (!track.blocked && track.sync && track.sync.tick<tick) {
+        ch=index;
+        tick=track.sync.tick;
+      }
+    }
+    if (ch<0) break;
+    const track=tracks[ch];
+    if (track.sync.target===undefined) {
+      if (!track.pending) {
+        track.blocked=true;
+        continue;
+      }
+      track.pending=false;
+    } else {
+      const target=tracks[track.sync.target];
+      if (target) {
+        target.pending=true;
+        if (target.blocked) {
+          target.blocked=false;
+          target.sync.tick=tick+Number(track.sync.target<ch);
+        }
+      }
+    }
+    track.sync=track.reader.next(tick).value;
+  }
+  events=trackEvents.flat();
   events.sort((a,b)=>a.tick-b.tick);
   let fadeEnded=false;
   if(events.some(e=>e.register==='fade')) {

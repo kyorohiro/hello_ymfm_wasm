@@ -342,3 +342,39 @@ async function compareBankSwitch(label,play){
 }
 await compareBankSwitch('Tetorica',render);
 if(process.argv[2]) await compareBankSwitch('MXDRVg',reference);
+
+// P waits while either an earlier FM track or the later PCM8 Q track signals it.
+// R supplies an independent right-side control even when P remains blocked.
+function syncFixture(sender,send,receive,expectedTick){
+  const end=[0xf1,0],tracks=Array.from({length:16},()=>[95,...end]);
+  tracks[sender]=[...send,79,...end];
+  tracks[0]=[0xe8,0xff,216,...tracks[0]];
+  const note=[0x82,7];
+  let phrase=[...receive,...note];
+  if(expectedTick===null) phrase=[];
+  else if(expectedTick!==undefined) phrase=[...(expectedTick?[expectedTick-1]:[]),...note];
+  tracks[8]=[0xfb,15,0xfc,1,0xed,4,...phrase,63,...end];
+  tracks[10]=[0xfb,15,0xfc,2,0x81,63,...end];
+  return assemble(tracks);
+}
+async function compareSync(label,play){
+  for(const sender of [0,9]){
+    const next=Number(sender>8),signal=[0xef,8],wait=0xee;
+    const cases=[
+      ['late',[7,...signal],[wait],8+next],
+      ['early',signal,[7,wait],8],
+      ['same tick',signal,[wait],next],
+      ['two early signals',[...signal,...signal],[7,wait,wait],null],
+      ['two simultaneous signals',[7,...signal,...signal],[wait,wait],null],
+      ['separate signals',[7,...signal,3,...signal],[wait,wait],12+next],
+      ['no signal',[],[wait],null]
+    ];
+    for(const [name,send,receive,tick] of cases){
+      const actual=await play(syncFixture(sender,send,receive),name);
+      const expected=await play(syncFixture(sender,[],[],tick),'control');
+      for(let side=0;side<2;side++) assert.deepEqual(actual[side],expected[side],label+' '+name+' '+sender);
+    }
+  }
+}
+await compareSync('Tetorica',render);
+if(process.argv[2]) await compareSync('MXDRVg',reference);
