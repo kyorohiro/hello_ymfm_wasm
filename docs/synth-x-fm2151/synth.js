@@ -681,6 +681,30 @@ $('exportCassette').onclick=async ()=>{
     download('x-fm2151-cassette.zip',packCassette(source,presets,samples),'application/zip');
   } catch(error) { fail(error); }
 };
+async function storeCassette({source,presets,samples}) {
+  const previous=[storageKey,presetKey].map(key=>[key,localStorage.getItem(key)]);
+  stopCode();
+  loadVersion++;
+  try {
+    localStorage.setItem(storageKey,source);
+    localStorage.setItem(presetKey,JSON.stringify(presets));
+    await replaceSamples(samples);
+  } catch(error) {
+    for (const [key,value] of previous) {
+      if (value===null) localStorage.removeItem(key);
+      else localStorage.setItem(key,value);
+    }
+    throw error;
+  }
+}
+$('newCassette').onclick=async ()=>{
+  if (!window.confirm('Start a new cassette? This replaces index.js and clears all saved FM voices and ADPCM samples.')) return;
+  try {
+    await storeCassette({source:starterCode,presets:{},samples:[]});
+    // Reinitialize the chip registers, sample decoder and reference player together.
+    window.location.reload();
+  } catch(error) { fail(error); }
+};
 $('importCassette').onclick=()=>$('cassetteFile').click();
 $('cassetteFile').onchange=async ({target})=>{
   const [file]=target.files;
@@ -689,20 +713,7 @@ $('cassetteFile').onchange=async ({target})=>{
   try {
     const {source,presets,samples}=await unpackCassette(file);
     if (!window.confirm('Replace index.js, saved FM voices and ADPCM samples with this cassette?')) return;
-    const previous=[storageKey,presetKey].map(key=>[key,localStorage.getItem(key)]);
-    stopCode();
-    loadVersion++;
-    try {
-      localStorage.setItem(storageKey,source);
-      localStorage.setItem(presetKey,JSON.stringify(presets));
-      await replaceSamples(samples);
-    } catch(error) {
-      for (const [key,value] of previous) {
-        if (value===null) localStorage.removeItem(key);
-        else localStorage.setItem(key,value);
-      }
-      throw error;
-    }
+    await storeCassette({source,presets,samples});
     editor.setSource(source);
     showPresets(presets);
     await refreshSamples();
