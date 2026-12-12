@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {mdxPlayback} from './mdx-playback.js';
+import {mdxBankName} from './mdx.js';
 import {openMusicArchive} from '../vgm_analyzer/archive_import.js';
 import {maybeDecodeVgmFile} from '../js/vgm_file.js';
 import {Ym2612VGM} from '../js/ym2612vgm.js';
@@ -68,7 +68,20 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
     $('pauseSong').disabled=next!=='playing';
     $('stopSong').disabled=next==='idle';
   }
+  let cancelCompilation;
+  function compileMdx(bytes,bank,request) {
+    if (request!==revision) throw Error('Song changed.');
+    return new Promise((resolve,reject)=>{
+      const worker=new Worker(new URL('./mdx-worker.js',import.meta.url),{type:'module'});
+      function finish() {worker.terminate();cancelCompilation=null;}
+      cancelCompilation=()=>{finish();reject(Error('Song changed.'));};
+      worker.onmessage=({data})=>{finish();if(data.error) reject(Error(data.error));else resolve(data.bytes);};
+      worker.onerror=event=>{finish();reject(Error(event.message));};
+      worker.postMessage({bytes,bank},bank?[bytes.buffer,bank.buffer]:[bytes.buffer]);
+    });
+  }
   function stop() {
+    cancelCompilation?.();
     revision++;
     waitingForSeek=dragging=false;
     seek.value='0';
@@ -80,6 +93,37 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
     onMonitor(null);
     controls('idle');
   }
+  const attached=new WeakMap(),bankChoices=new WeakMap();
+  let importId=0,missingBank='';
+  function clearBankRequest() {missingBank='';$('attachBank').hidden=true;}
+  $('attachBank').onclick=()=>$('songBankFile').click();
+  $('songBankFile').onchange=({target})=>{
+    const [bank]=target.files;target.value='';
+    if (!bank || !missingBank) return;
+    if (bank.name.toLowerCase()!==missingBank.toLowerCase()) {fail(Error('Select '+missingBank+'.'));return;}
+    attached.set(tracks[$('songs').selectedIndex],bank);
+    clearBankRequest();$('playSong').click();
+  };
+  async function loadSong(file,request) {
+    const buffer=await file.arrayBuffer();
+    if (!/\.mdx$/i.test(file.name)) return maybeDecodeVgmFile(buffer,{maxBytes:64*1024*1024});
+    const bytes=new Uint8Array(buffer),name=mdxBankName(bytes);
+    if (!name) return compileMdx(bytes,null,request);
+    const matches=(bankChoices.get(file)??[]).filter(bank=>bank.name.toLowerCase()===name.toLowerCase());
+    const dir=f=>f.webkitRelativePath?.split('/').slice(0,-1).join('/');
+    const archive=matches.filter(bank=>bank.archiveRoot===file.archiveRoot);
+    const nearby=archive.filter(bank=>dir(bank)===dir(file));
+    const candidates=nearby.length?nearby:archive.length?archive:matches;
+    const bank=attached.get(file)??(candidates.length===1?candidates[0]:null);
+    if (!bank) {
+      if (request===revision) {
+        missingBank=name;
+        $('attachBank').textContent='Select '+name+'…';$('attachBank').hidden=false;
+      }
+      throw Error('Select '+name+' to play '+file.name+'.');
+    }
+    return compileMdx(bytes,new Uint8Array(await bank.arrayBuffer()),request);
+  }
   $('chooseSong').onclick=()=>$('songFile').click();
   $('songFile').onchange=async event=>{
     const files=Array.from(event.target.files);
@@ -87,23 +131,32 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
     const input=event.target;
     input.disabled=true;
     try {
-      const added=[];
+      const added=[],banks=[];
       for (const file of files) {
-        const members=/\.zip$/i.test(file.name)?await openMusicArchive(file,0,/\.(?:vg[mz]|mdx)$/i):[file];
+        const members=/\.zip$/i.test(file.name)?await openMusicArchive(file,++importId,/\.(?:vg[mz]|mdx|pdx)$/i):[file];
+        banks.push(...members.filter(f=>/\.pdx$/i.test(f.name)));
         added.push(...members.filter(f=>/\.(?:vg[mz]|mdx)$/i.test(f.name)));
+      }
+      if (!added.length && banks.length && missingBank) {
+        const matches=banks.filter(f=>f.name.toLowerCase()===missingBank.toLowerCase());
+        if(matches.length!==1) throw Error('Select '+missingBank+'.');
+        attached.set(tracks[$('songs').selectedIndex],matches[0]);
+        clearBankRequest();$('playSong').click();return;
       }
       if (!added.length) throw Error('No MDX, VGM or VGZ tracks found.');
       stop();
+      clearBankRequest();
       const first=tracks.length;
       for (const file of added) {
         $('songs').add(new Option(file.name,String(tracks.length)));
+        bankChoices.set(file,banks);
         tracks.push(file);
       }
       $('songs').selectedIndex=first;
       $('referenceSong').hidden=false;controls('idle');
     } catch(error) {fail(error);} finally {input.disabled=false;}
   };
-  $('songs').onchange=stop;
+  $('songs').onchange=()=>{clearBankRequest();stop();};
   $('stopSong').onclick=stop;
   $('pauseSong').onclick=()=>{node.port.postMessage({paused:true});controls('loading');};
   $('playSong').onclick=async()=>{
@@ -112,8 +165,7 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
     controls('loading');
     try {
       const audioPromise=startAudio();
-      const [audio,bytes]=await Promise.all([audioPromise,file.arrayBuffer().then(b=>/\.mdx$/i.test(file.name)
-        ? mdxPlayback(new Uint8Array(b)) : maybeDecodeVgmFile(b,{maxBytes:64*1024*1024}))]);
+      const [audio,bytes]=await Promise.all([audioPromise,loadSong(file,request)]);
       if (request!==revision) return;
       const {header}=new Ym2612VGM(bytes);
       if ((!header.ym2151Clock && !header.okim6258Clock) || header.ym2151Clock & 0xc0000000 ||
@@ -133,7 +185,7 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
       node.port.onmessage=({data})=>{
         if (request!==revision) return;
         if (data.done) {stop();if(data.error)fail(Error(data.error));}
-        else if (data.ready) controls('playing');
+        else if (data.ready) {controls('playing');$('status').textContent='Loaded '+file.name;}
         else if (data.monitor) {
           if (waitingForSeek && data.seekId!==seekId) return;
           waitingForSeek=false;

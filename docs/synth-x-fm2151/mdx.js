@@ -2,12 +2,23 @@
 // Layout: https://github.com/vampirefrog/mdxtools/blob/master/docs/MDX.md
 import {formatOpmVoice} from '../synth-cps1/opm.js';
 
-export function readMdxLayout(bytes) {
+function mdxHeader(bytes) {
   const titleEnd=bytes.findIndex((b,i)=>b===13 && bytes[i+1]===10 && bytes[i+2]===26);
   const bankEnd=bytes.indexOf(0,titleEnd+3);
   const base=bankEnd+1;
   if (titleEnd<0 || bankEnd<0 || bytes.length-base<20) throw Error('Incomplete MDX header.');
   const bank=new TextDecoder('shift_jis').decode(bytes.subarray(titleEnd+3,bankEnd));
+  return {bank,base};
+}
+
+export function pdxName(name) {
+  const leaf=name.split(/[\\/]/).pop().trim();
+  return leaf && (/\.pdx$/i.test(leaf)?leaf:leaf+'.pdx');
+}
+export function mdxBankName(bytes) {return pdxName(mdxHeader(bytes).bank);}
+
+export function readMdxLayout(bytes) {
+  const {bank,base}=mdxHeader(bytes);
   const view=new DataView(bytes.buffer,bytes.byteOffset+base,bytes.length-base);
   const start=view.getUint16(0);
   const firstTrack=view.getUint16(2);

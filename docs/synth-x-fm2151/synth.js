@@ -1,7 +1,7 @@
 import {packSample,unpackSample} from './sample-archive.js';
 import {packCassette,unpackCassette} from './cassette.js';
 import {listSamples,saveSample,readSample,replaceSamples} from './sample-files.js';
-import {readMdx,readPdx} from './mdx.js';
+import {readMdx,readPdx,pdxName} from './mdx.js';
 import {formatOpmVoice,parseOpm} from '../synth-cps1/opm.js';
 import {setupSongPlayer} from './song-player.js';
 import {setupSynthMenu} from '../synth/synth_menu.js';
@@ -828,7 +828,7 @@ $('mdxFile').onchange=async ({target})=>{
   try {
     const {bank,voices}=readMdx(new Uint8Array(await file.arrayBuffer()));
     if (voices.length) storeVoiceFiles(voices);
-    const expected=bank && (/\.pdx$/i.test(bank) ? bank : bank+'.pdx');
+    const expected=pdxName(bank);
     $('importPdx').textContent=expected ? 'PDX ADPCM sample ('+expected+')…' : 'PDX ADPCM sample…';
     status(file.name+' · '+voices.length+' FM voices'+(expected ? ' · Select '+expected+' separately for ADPCM.' : ''));
   } catch(error) { fail(error); }
