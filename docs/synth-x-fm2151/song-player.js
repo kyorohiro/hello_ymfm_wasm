@@ -171,6 +171,8 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
       if ((!header.ym2151Clock && !header.okim6258Clock) || header.ym2151Clock & 0xc0000000 ||
           Object.entries(header).some(([key,value])=>key.endsWith('Clock') && !['ym2151Clock','okim6258Clock'].includes(key) && value))
         throw Error('Choose an X68000 VGM using YM2151 and/or MSM6258.');
+      const stereoPcm8=/\.mdx$/i.test(file.name) && Boolean(header.okim6258Clock&0x40000000);
+      if(stereoPcm8) header.okim6258Clock&=~0x40000000;
       if (header.okim6258Clock) validateOki6258Header(header);
       const [fmBinary,pcmBinary]=await Promise.all([
         header.ym2151Clock && chipBytes('ym2151'),header.okim6258Clock && chipBytes('okim6258'),
@@ -180,7 +182,7 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
       duration=header.totalSamples/44100;
       seek.max=String(duration);
       node=new AudioWorkletNode(audio.context,'x68-song',{numberOfInputs:0,outputChannelCount:[2],
-        processorOptions:{bytes,header,fmBinary,pcmBinary,muteMask,levels:levels()}});
+        processorOptions:{bytes,header,stereoPcm8,fmBinary,pcmBinary,muteMask,levels:levels()}});
       node.connect(audio.master);
       node.port.onmessage=({data})=>{
         if (request!==revision) return;

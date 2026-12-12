@@ -49,7 +49,7 @@ function applyFmFade(events,lastTick) {
 
 // Fine volume encodes the attenuation in the low seven bits (YURAYSAN, MXDRV data notes).
 // https://w.atwiki.jp/mxdrv/pages/23.html
-// Share the VGM transport for OPM writes and a single MSM6258 ADPCM stream.
+// Share the VGM timeline for OPM and ADPCM, with separate streams for split PCM8 output.
 export function mdxPlayback(bytes,pdxBytes) {
   const {bank,patches,sequences}=readMdxLayout(bytes);
   if (bank && !pdxBytes) throw Error('Select PDX '+bank+' for this song.');
@@ -285,13 +285,21 @@ export function mdxPlayback(bytes,pdxBytes) {
   const extendedNote=events.some(e=>e.register==='sample' && e.channel>0);
   const directOnly=events.some(e=>(e.register==='pan' && (e.value===1 || e.value===2)) ||
     (e.register==='volume' && e.value>15));
+  const stereo=pcm8 && extendedNote && events.some(e=>e.register==='pan' && (e.value===1 || e.value===2));
   if (pcm8 && usedSlots.size && (extendedNote || !directOnly)) {
-    const mix=mixPcm8(events,samplesBySlot,lastTick);
-    events=mix.events;
-    usedSlots.clear();samplesBySlot.clear();
-    for(const [id,bytes] of mix.phrases.entries()) {
-      usedSlots.add(id);samplesBySlot.set(id,bytes);
+    const output=events.filter(e=>e.channel===undefined);
+    const phrases=new Map();
+    for(const mask of stereo?[1,2]:[3]) {
+      for(const {tick,bytes} of mixPcm8(events,samplesBySlot,lastTick,mask)) {
+        const id=phrases.size;
+        if(id>=65536) throw Error('Too many PCM8 phrases.');
+        phrases.set(id,bytes);
+        output.push({tick,register:'sample',value:id,side:Number(mask===2)});
+      }
     }
+    events=output.sort((a,b)=>a.tick-b.tick);
+    samplesBySlot.clear();usedSlots.clear();
+    for(const [id,data] of phrases) {usedSlots.add(id);samplesBySlot.set(id,data);}
   }
   if (!extendedNote) events=events.filter(e=>e.channel===undefined || e.channel===0);
   const hasPcm=usedSlots.size>0;
@@ -306,21 +314,28 @@ export function mdxPlayback(bytes,pdxBytes) {
     blockSize+=7+data.length;
     if (blockSize>16*1024*1024) throw Error('PDX samples exceed the playback size limit.');
   }
-  if (hasPcm) output.push(0x90,0,0x17,0,1,0x91,0,4,1,0);
+  const sides=stereo?[0,1]:[0];
+  if (hasPcm) for(const side of sides) {
+    output.push(0x90,side,0x17|(side<<7),0,1,0x91,side,4,1,0);
+    if(stereo) output.push(0xb7,2|(side<<7),side+1);
+  }
   let timer=200,tick=0,exact=0,samples=0;
-  let byteRate=0,endSample=Infinity,releaseLfo=Infinity;
-  const stopPcm=()=>{
-    output.push(0x94,0,0xb7,0,1);
-    endSample=Infinity;
+  let byteRate=0,releaseLfo=Infinity;
+  const ends=sides.map(()=>Infinity);
+  const stopPcm=(side=0)=>{
+    output.push(0x94,side,0xb7,side<<7,1);
+    ends[side]=Infinity;
   };
   function rate(mode) {
     const hz=mode<2?4000000:8000000;
     const divider=[0,1,0,1,2][mode];
     const nextRate=hz/[1024,768,512][divider]/2;
-    if (endSample!==Infinity) endSample=samples+Math.ceil((endSample-samples)*byteRate/nextRate);
+    for(const side of sides) {
+      if (ends[side]!==Infinity) ends[side]=samples+Math.ceil((ends[side]-samples)*byteRate/nextRate);
+      le32(hz).forEach((v,i)=>output.push(0xb7,(8+i)|(side<<7),v));
+      output.push(0xb7,12|(side<<7),divider,0x92,side,...le32(Math.round(nextRate)));
+    }
     byteRate=nextRate;
-    le32(hz).forEach((v,i)=>output.push(0xb7,8+i,v));
-    output.push(0xb7,12,divider,0x92,0,...le32(Math.round(byteRate)));
   }
   if (hasPcm) rate(4);
   function waitUntil(frame) {
@@ -337,13 +352,12 @@ export function mdxPlayback(bytes,pdxBytes) {
     const frame=Math.round(exact);
     // ymfm clocks the shared LFO while rendering. Give its reset pulse one
     // VGM sample inside the existing wait so the MDX tick grid stays intact.
-    if (releaseLfo<=frame) {
-      if (endSample<releaseLfo) {waitUntil(endSample);stopPcm();}
-      waitUntil(releaseLfo);
-      output.push(0x54,1,0);
-      releaseLfo=Infinity;
+    let due;
+    while ((due=Math.min(releaseLfo,...ends))<=frame) {
+      waitUntil(due);
+      if(releaseLfo===due) {output.push(0x54,1,0);releaseLfo=Infinity;}
+      for(const side of sides) if(ends[side]===due) stopPcm(side);
     }
-    if (endSample<=frame) {waitUntil(endSample);stopPcm();}
     waitUntil(frame);
     tick=next;
   }
@@ -355,11 +369,12 @@ export function mdxPlayback(bytes,pdxBytes) {
       releaseLfo=samples+1;
     }
     else if (e.register==='sample') {
-      stopPcm();
-      output.push(0xb7,0,2,0x95,0,blockIds.get(e.value)&255,blockIds.get(e.value)>>8,0);
-      endSample=samples+Math.ceil(samplesBySlot.get(e.value).length*44100/byteRate);
+      const side=e.side??0;
+      stopPcm(side);
+      output.push(0xb7,side<<7,2,0x95,side,blockIds.get(e.value)&255,blockIds.get(e.value)>>8,0);
+      ends[side]=samples+Math.ceil(samplesBySlot.get(e.value).length*44100/byteRate);
     }
-    else if (e.register==='stop') {if(endSample!==Infinity) stopPcm();}
+    else if (e.register==='stop') {if(ends[0]!==Infinity) stopPcm();}
     else if (e.register==='rate') {if(hasPcm) rate(e.value);}
     else if (e.register==='pan') {if(hasPcm) output.push(0xb7,2,[3,1,2,0][e.value]);}
     else if (typeof e.register==='number') {
@@ -373,7 +388,7 @@ export function mdxPlayback(bytes,pdxBytes) {
   let at=headerSize;
   for (const block of blocks) {result.set(block,at);at+=block.length;}
   result.set(output,at);
-  if (hasPcm) {view.setUint32(0x90,8000000,true);result[0x94]=6;}
+  if (hasPcm) {view.setUint32(0x90,8000000|(stereo?0x40000000:0),true);result[0x94]=6;}
   result.set([86,103,109,32]);
   for (const [offset,value] of [[4,result.length-4],[8,hasPcm?0x171:0x150],[0x18,samples],[0x30,clock],[0x34,headerSize-0x34]])
     view.setUint32(offset,value,true);

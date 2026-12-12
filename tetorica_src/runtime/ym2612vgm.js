@@ -1159,11 +1159,12 @@ export class Ym2612VGM {
       return event;
     }
     if (event.type === "okim6258-write") {
-      if (event.chipIndex) this.#warn("Skipping unsupported second OKIM6258 chip");
-      else if (!targets.okim6258) this.#warn("OKIM6258 playback target unavailable; ADPCM audio omitted");
+      const target = event.chipIndex ? targets.resolveChip?.('okim6258',1) : targets.okim6258;
+      if (event.chipIndex && !target) this.#warn("Skipping unsupported second OKIM6258 chip");
+      else if (!target) this.#warn("OKIM6258 playback target unavailable; ADPCM audio omitted");
       else {
         if (event.register === 0 && (event.value & 4)) this.#warn("OKIM6258 recording is not supported");
-        targets.okim6258.writeRegister(event.register,event.value);
+        target.writeRegister(event.register,event.value);
       }
       return event;
     }
@@ -1514,7 +1515,7 @@ export class Ym2612VGM {
       const stream = this.#streamState(this.bytes[this.position + 1]);
       stream.chipType = this.bytes[this.position + 2];
       // POKEY and WonderSwan resolve their second instances independently.
-      stream.disabled = !(stream.chipType === 0x82 && (this.header.ym2612Clock & 0x40000000)) && ![0x00, 0x02, 0x11, 0x17, 0x1b, 0x1e, 0x9e, 0x21, 0xa1].includes(stream.chipType);
+      stream.disabled = !(stream.chipType === 0x82 && (this.header.ym2612Clock & 0x40000000)) && ![0x00, 0x02, 0x11, 0x17, 0x97, 0x1b, 0x1e, 0x9e, 0x21, 0xa1].includes(stream.chipType);
       stream.active = false;
       if (stream.disabled) {
         const names = {0x00:'PSG',0x01:'YM2413',0x02:'YM2612',0x03:'YM2151',0x09:'YM3812',0x0a:'YM3526',0x0b:'Y8950',0x0c:'YMF262',0x0d:'YMF278B',0x10:'RF5C164',0x11:'PWM',0x12:'AY',0x17:'OKIM6258',0x18:'OKIM6295',0x1b:'HuC6280',0x1e:'POKEY'};
@@ -1606,7 +1607,7 @@ export class Ym2612VGM {
    * @returns {void}
    */
   #startStream(stream, data, start, mode, length) {
-    if (stream.disabled || ![0x00, 0x02, 0x82, 0x11, 0x17, 0x1b, 0x1e, 0x9e, 0x21, 0xa1].includes(stream.chipType)) { stream.active = false; return; }
+    if (stream.disabled || ![0x00, 0x02, 0x82, 0x11, 0x17, 0x97, 0x1b, 0x1e, 0x9e, 0x21, 0xa1].includes(stream.chipType)) { stream.active = false; return; }
     if ((stream.chipType & 0x7f) === 0x11) {
       if (start === 0xffffffff) start = stream.pwmStart || 0;
       stream.pwmStart = start;
@@ -1787,9 +1788,10 @@ export class Ym2612VGM {
     } else if (stream.chipType === 0x1b) {
       if (!targets.huc6280?.writeStream) {stream.active=false;this.#warn("HuC6280 stream requires a playback target");return;}
       targets.huc6280.writeStream(stream.port,stream.register,value);
-    } else if (stream.chipType === 0x17) {
-      if (!targets.okim6258) {stream.active=false;this.#warn("OKIM6258 stream requires a playback target");return;}
-      targets.okim6258.writeRegister(stream.register,value);
+    } else if ((stream.chipType & 0x7f) === 0x17) {
+      const target = stream.chipType & 0x80 ? targets.resolveChip?.('okim6258',1) : targets.okim6258;
+      if (!target) {stream.active=false;this.#warn("OKIM6258 stream requires a playback target");return;}
+      target.writeRegister(stream.register,value);
     } else if (stream.chipType === 0) {
       if (typeof targets.psg?.write !== 'function') {
         stream.active = false;

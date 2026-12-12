@@ -37,12 +37,14 @@ class X68Song extends AudioWorkletProcessor {
     this.levels = processorOptions.levels;
     this.init(processorOptions).catch(error => this.finish(error.message));
   }
-  async init({bytes,header,fmBinary,pcmBinary}) {
+  async init({bytes,header,fmBinary,pcmBinary,stereoPcm8}) {
     if (fmBinary) this.fm = await Ym2151AudioEngine.create({ym2151ModuleFactory:fmFactory,
       ym2151ModuleOptions:{wasmBinary:fmBinary},ym2151Clock:header.ym2151Clock,outputSampleRate:sampleRate});
-    if (!this.done && pcmBinary) this.pcm = await Oki6258AudioEngine.create({
+    const createPcm=()=>Oki6258AudioEngine.create({
       moduleFactory:()=>pcmFactory({wasmBinary:pcmBinary}),clock:header.okim6258Clock,
       flags:header.okim6258Flags,outputSampleRate:sampleRate});
+    if (!this.done && pcmBinary) this.pcm=await createPcm();
+    if (!this.done && stereoPcm8) this.rightPcm=await createPcm();
     if (this.done) {this.dispose();return;}
     this.fmState = this.fm && new Ym2151VoiceInspector({clock:header.ym2151Clock});
     this.lastMasks = new Uint8Array(8).fill(15);
@@ -52,7 +54,13 @@ class X68Song extends AudioWorkletProcessor {
     this.length = 0;
     this.wave = new Float32Array(128);
     this.waveCursor = 0;
-    const chips=[this.fm,this.pcm].filter(Boolean);
+    const chips=[this.fm,this.pcm,this.rightPcm].filter(Boolean);
+    const rightTarget=this.rightPcm && {writeRegister:(reg,value)=>{
+      this.rightPcm.writeOki6258(reg,value);
+      this.rightState.write(reg,value);
+    }};
+    const resetRight=()=>{if(this.rightPcm) this.rightState=createOki6258Registers(header.okim6258Clock,this.flags);};
+    resetRight();
     const engine = {
       supportsState:()=>chips.every(chip=>chip.supportsState()),
       saveState:()=>{
@@ -63,7 +71,8 @@ class X68Song extends AudioWorkletProcessor {
       loadState:({states})=>chips.forEach((chip,i)=>chip.loadState(states[i])),
 
       reset:()=>{
-        this.fm?.reset();this.pcm?.reset();
+        for(const chip of chips) chip.reset();
+        resetRight();
         this.fmState?.reset();this.lastMasks.fill(15);
         if (this.pcm) this.pcmState=createOki6258Registers(header.okim6258Clock,this.flags);
         this.length=this.waveCursor=0;this.truncated=false;this.wave.fill(0);
@@ -72,6 +81,10 @@ class X68Song extends AudioWorkletProcessor {
       sampleRate:()=>sampleRate,
       processFrames:n=>{
         const fm=this.fm?.processFrames(n), pcm=this.pcm?.processFrames(n);
+        if(this.rightPcm) {
+          const extra=this.rightPcm.processFrames(n);
+          for(let i=0;i<n;i++) pcm.right[i]+=extra.right[i];
+        }
         if (pcm) {
           for (let i=0;i<n;i++) {
             const v=Math.abs(pcm.left[i])>Math.abs(pcm.right[i])?pcm.left[i]:pcm.right[i];
@@ -87,6 +100,7 @@ class X68Song extends AudioWorkletProcessor {
         return out;
       },
       vgmTargets:{
+        resolveChip:(name,index)=>name==='okim6258' && index===1 ? rightTarget : undefined,
         ym2151:this.fm && {writeRegister:(r,v)=>{
           this.fm.writeYm2151(r,v); this.fmState.observeWrite(r,v);
           if (r===8 && (v&120)) this.lastMasks[v&7]=v>>3;
@@ -112,6 +126,7 @@ class X68Song extends AudioWorkletProcessor {
       return {
         fm:fm && {registers:fm.registers.slice(),keyMasks:fm.keyMasks.slice(),amDepth:fm.amDepth,pmDepth:fm.pmDepth},
         masks:this.lastMasks.slice(),
+        right:this.rightState && {...this.rightState.state},
         pcm:this.pcmState && {...this.pcmState.state},
         bytes:this.capture.slice(0,this.length),truncated:this.truncated,
         wave:this.wave.slice(),waveCursor:this.waveCursor,
@@ -120,6 +135,7 @@ class X68Song extends AudioWorkletProcessor {
     this.player.restoreSeekState=state=>{
       if (state.fm) Object.assign(this.fmState,state.fm);
       this.lastMasks.set(state.masks);
+      if(state.right) Object.assign(this.rightState.state,state.right);
       if (state.pcm) Object.assign(this.pcmState.state,state.pcm);
       this.capture.set(state.bytes);
       this.length=state.bytes.length;
@@ -181,7 +197,7 @@ class X68Song extends AudioWorkletProcessor {
   sampleBytes() {
     // A DAC stream describes the entire hit, including bytes after the pause point.
     for (const s of this.player.parser.streams.values()) {
-      if (s.chipType!==0x17 || s.register!==1 || !s.active || !s.dataLength) continue;
+      if ((s.chipType&0x7f)!==0x17 || s.register!==1 || !s.active || !s.dataLength) continue;
       if (s.dataLength>0x1000000) break;
       this.captureRange='full DAC stream';
       if (!s.reverse && s.stepSize===1) return s.data.subarray(s.dataOffset,s.dataOffset+s.dataLength);
@@ -191,9 +207,12 @@ class X68Song extends AudioWorkletProcessor {
     this.captureRange=this.truncated?'first 65536 bytes (capture limit)':this.pcmState.state.playing?'start to pause':'captured register writes';
     return this.capture.subarray(0,this.length);
   }
+  monitorPcm() {
+    return this.rightState?.state.playing && !this.pcmState.state.playing ? this.rightState : this.pcmState;
+  }
   snapshot(paused=false) {
     const fm=this.fmState;
-    const pcm=this.pcmState?.state;
+    const pcm=this.monitorPcm()?.state;
     const bytes=paused ? this.previewPcm?.bytes : null;
     this.port.postMessage({monitor:true,seekId:this.seekId,paused,seconds:this.frames/sampleRate,
       fm:fm && {clock:fm.clock(),registers:fm.registers,keyMasks:fm.keyMasks,amDepth:fm.amDepth,pmDepth:fm.pmDepth},
@@ -213,7 +232,7 @@ class X68Song extends AudioWorkletProcessor {
         this.fm.writeYm2151(0x19,amDepth); this.fm.writeYm2151(0x19,128|pmDepth);
       }
       if (this.pcm) {
-        const {clock,divider,pan}=this.pcmState.state;
+        const {clock,divider,pan}=this.monitorPcm().state;
         this.previewPcm=new Oki6258Stream(this.pcm,{clock});
         this.previewPcm.writeRegister(12,divider);
         this.previewPcm.writeRegister(2,pan);
@@ -244,8 +263,8 @@ class X68Song extends AudioWorkletProcessor {
     }
   }
   dispose() {
-    this.fm?.dispose(); this.pcm?.dispose();
-    this.fm=this.pcm=null;
+    this.fm?.dispose(); this.pcm?.dispose(); this.rightPcm?.dispose();
+    this.fm=this.pcm=this.rightPcm=null;
   }
   finish(error) {
     this.done=true;

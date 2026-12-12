@@ -39,13 +39,27 @@ function score(variant,second=9,volume=15,pPan=3,qPan=3){
   return bytes;
 }
 async function render(bytes){
-  const engine=await Oki6258AudioEngine.create({moduleFactory:factory,clock:8000000,flags:6,outputSampleRate:outputRate});
+  const create=()=>Oki6258AudioEngine.create({moduleFactory:factory,clock:8000000,flags:6,outputSampleRate:outputRate});
+  const data=mdxPlayback(bytes,bank);
+  const engine=await create();
+  const extra=(new DataView(data.buffer).getUint32(0x90,true)&0x40000000) ? await create() : null;
+  const target=chip=>({writeRegister:(r,v)=>chip.writeOki6258(r,v)});
+  const rightTarget=extra && target(extra);
+  const playback=extra ? {
+    reset(){engine.reset();extra.reset();},sampleRate:()=>outputRate,
+    vgmTargets:{okim6258:target(engine),resolveChip:(name,index)=>name==='okim6258' && index===1 ? rightTarget : undefined},
+    processFrames(n){
+      const out=engine.processFrames(n),r=extra.processFrames(n);
+      for(let i=0;i<n;i++) out.right[i]+=r.right[i];
+      return out;
+    }
+  } : engine;
   try {
-    const player=new VgmPlayer(engine),left=new Float32Array(frames),right=new Float32Array(frames);
-    player.load(mdxPlayback(bytes,bank));player.play();
+    const player=new VgmPlayer(playback),left=new Float32Array(frames),right=new Float32Array(frames);
+    player.load(data);player.play();
     for(let i=0;i<frames;i+=128) player.process(left.subarray(i,i+128),right.subarray(i,i+128),128);
     return [left,right];
-  } finally {engine.dispose();}
+  } finally {extra?.dispose();engine.dispose();}
 }
 async function reference(bytes,id){
   let Processor;
@@ -111,3 +125,15 @@ if(process.argv[2]) {
   assert.ok(levels.every(v=>v>0.005));
   console.log('MXDRVg split P/Q RMS (L/R), frames 12500..16199',...levels.map(v=>v.toFixed(6)));
 }
+
+const [left,right]=await render(score('pq',9,15,1,2));
+const [isolatedP,silentRight]=await render(score('pq',9,15,1,0));
+const [silentLeft,isolatedQ]=await render(score('pq',9,15,0,2));
+const [swapLeft,swapRight]=await render(score('pq',9,15,2,1));
+assert.deepEqual(left,isolatedP);
+assert.deepEqual(right,isolatedQ);
+assert.deepEqual(swapLeft,right);
+assert.deepEqual(swapRight,left);
+assert.ok(silentLeft.every(v=>v===0) && silentRight.every(v=>v===0));
+assert.ok([left,right].every(w=>rms(w,12500,16200)>0.001));
+console.log('Tetorica stereo overlap and swapped pan verified');

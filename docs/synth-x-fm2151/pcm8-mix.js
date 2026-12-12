@@ -7,10 +7,10 @@ const speed=[1/4,1/3,1/2,2/3,1];
 const hz=15625;
 const maxFrames=0x2000000;
 
-// Render overlapping PCM parts to one physical ADPCM stream. Flush on an idle
+// Render the parts routed to this output. Flush on an idle
 // boundary so rests take no sample storage and paused audition selects the phrase.
-export function mixPcm8(input,samples,lastTick) {
-  const events=[],phrases=[],decoded=new Map();
+export function mixPcm8(input,samples,lastTick,panMask=3) {
+  const phrases=[],decoded=new Map();
   const lanes=Array.from({length:8},()=>({pcm:null,position:0,rate:4,volume:8,pan:3}));
   let decodedFrames=0;
   let timer=200,tick=0,phraseTick=0,length=0,total=0;
@@ -19,15 +19,14 @@ export function mixPcm8(input,samples,lastTick) {
     if (!length) return;
     if (phrases.length>=65536) throw Error('Too many PCM8 phrases.');
     const encoded=encodeOki6258({channels:[buffer.subarray(0,length)],sampleRate:hz},hz);
-    events.push({tick:phraseTick,register:'sample',value:phrases.length});
-    phrases.push(encoded.bytes);
+    phrases.push({tick:phraseTick,bytes:encoded.bytes});
     total+=length;length=0;
   }
   function render(until) {
     const frames=(until-tick)*4*(256-timer);
     if (!frames) return;
     let count=0;
-    for(const lane of lanes) if (lane.pcm) {
+    for(const lane of lanes) if (lane.pcm && (lane.pan&panMask)) {
       count=Math.max(count,Math.min(frames,Math.ceil((lane.pcm.length-lane.position)/speed[lane.rate])));
     }
     if (count) {
@@ -38,8 +37,7 @@ export function mixPcm8(input,samples,lastTick) {
         larger.set(buffer);buffer=larger;
       }
       buffer.fill(0,length,length+count);
-      for(const lane of lanes) if (lane.pcm) {
-        if (lane.pan===1 || lane.pan===2) throw Error('PCM8 per-part left/right output is not supported.');
+      for(const lane of lanes) if (lane.pcm && (lane.pan&panMask)) {
         const step=speed[lane.rate],gain=lane.pan?volumeSteps[lane.volume]/80:0;
         for(let i=0;i<count && lane.position<lane.pcm.length;i++,lane.position+=step)
           buffer[length+i]+=lane.pcm[Math.floor(lane.position)]*gain;
@@ -47,14 +45,17 @@ export function mixPcm8(input,samples,lastTick) {
       }
       length+=count;
     }
-    if (!lanes.some(l=>l.pcm)) flush();
+    for(const lane of lanes) if(lane.pcm && !(lane.pan&panMask)) {
+      lane.position+=frames*speed[lane.rate];
+      if(lane.position>=lane.pcm.length) lane.pcm=null;
+    }
+    if (!lanes.some(l=>l.pcm && (l.pan&panMask))) flush();
     tick=until;
   }
   for(const e of input) {
     render(e.tick);
     if (e.channel===undefined) {
       if(e.register===-1) timer=e.value;
-      events.push(e);
       continue;
     }
     const lane=lanes[e.channel];
@@ -74,9 +75,8 @@ export function mixPcm8(input,samples,lastTick) {
       case 'rate': lane.rate=e.value;break;
       case 'pan': lane.pan=e.value;break;
     }
-    if (!lanes.some(l=>l.pcm)) flush();
+    if (!lanes.some(l=>l.pcm && (l.pan&panMask))) flush();
   }
   render(lastTick);flush();
-  events.sort((a,b)=>a.tick-b.tick);
-  return {events,phrases};
+  return phrases;
 }
