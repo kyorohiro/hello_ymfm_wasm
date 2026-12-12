@@ -31,7 +31,7 @@ test('a zero voice offset is accepted for a nine-track PDX score with eight inac
   assert.throws(()=>readMdx(mdx),/Invalid MDX voice offset/);
 });
 test('recognizes the observed LZX MDX signatures at the start of the score',()=>{
-  for(const [branch,version] of [[0x32,'0.32'],[0x4a,'0.42']]){
+  for(const [branch,version] of [[0x32,'0.31'],[0x32,'0.32'],[0x4a,'0.42']]){
     const mdx=song([0xf1,0]);
     mdx.set([0x60,0x26,0x60,branch,...new TextEncoder().encode('LZX '+version)],4);
     assert.throws(()=>readMdx(mdx),/Invalid LZX .* stream header/);
@@ -39,8 +39,8 @@ test('recognizes the observed LZX MDX signatures at the start of the score',()=>
     assert.throws(()=>readMdx(mdx),/Invalid MDX voice offset/);
   }
 });
-test('both X68000 LZX wrappers decode overlapping short, long and extended copies',()=>{
-  for(const [branch,version,start] of [[0x32,'0.32',140],[0x4a,'0.42',164]]){
+test('X68000 LZX wrappers decode overlapping short, long and extended copies',()=>{
+  for(const [branch,version,start] of [[0x32,'0.31',122],[0x32,'0.32',140],[0x4a,'0.42',164]]){
     const stream=[0x82,65,0xff,0xff,0xf9,0xa0,0xff,0xf8,3,0xff,0xf8,0];
     const packed=new Uint8Array(start+stream.length),view=new DataView(packed.buffer);
     packed.set([0x60,0x26,0x60,branch,...new TextEncoder().encode('LZX '+version)]);

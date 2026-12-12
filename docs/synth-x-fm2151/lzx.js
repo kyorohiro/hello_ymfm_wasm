@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// X68000 LZX 0.32 / 0.42 data stream. See REFERENCES.md for format observations.
+// X68000 LZX 0.31 / 0.32 / 0.42 data stream. See REFERENCES.md for format observations.
 export function unpackX68Lzx(bytes) {
   if (bytes.length<12) return bytes;
   const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.length);
@@ -7,7 +7,8 @@ export function unpackX68Lzx(bytes) {
   const version=String.fromCharCode(...bytes.subarray(4,12));
   const branch=view.getUint16(2);
   let input;
-  if (branch===0x6032 && version==='LZX 0.32') input=140;
+  if (branch===0x6032 && version==='LZX 0.31') input=122;
+  else if (branch===0x6032 && version==='LZX 0.32') input=140;
   else if (branch===0x604a && version==='LZX 0.42') input=164;
   else return bytes;
   if (bytes.length<input || view.getUint32(input-4)!==0x7fffff4c) {
