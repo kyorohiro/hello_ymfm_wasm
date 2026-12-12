@@ -19,3 +19,9 @@ async function request(mode, operation) {
 export const listSamples = () => request('readonly',store=>store.getAllKeys());
 export const saveSample = sample => request('readwrite',store=>store.add(sample));
 export const readSample = id => request('readonly',store=>store.get(id));
+
+export const replaceSamples = samples => request('readwrite',store=>{
+  let last=store.clear();
+  for (const [id,sample] of samples) last=store.add(sample,id);
+  return last;
+});

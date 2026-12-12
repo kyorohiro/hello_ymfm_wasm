@@ -1,5 +1,6 @@
 import {packSample,unpackSample} from './sample-archive.js';
-import {listSamples,saveSample,readSample} from './sample-files.js';
+import {packCassette,unpackCassette} from './cassette.js';
+import {listSamples,saveSample,readSample,replaceSamples} from './sample-files.js';
 import {formatOpmVoice,parseOpm} from '../synth-cps1/opm.js';
 import {setupSongPlayer} from './song-player.js';
 import {setupSynthMenu} from '../synth/synth_menu.js';
@@ -672,6 +673,44 @@ function download(name,data,type) {
   link.click();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
+$('exportCassette').onclick=async ()=>{
+  try {
+    const source=$('editor').value, presets=readPresets();
+    const ids=await listSamples();
+    const samples=await Promise.all(ids.map(async id=>[id,await readSample(id)]));
+    download('x-fm2151-cassette.zip',packCassette(source,presets,samples),'application/zip');
+  } catch(error) { fail(error); }
+};
+$('importCassette').onclick=()=>$('cassetteFile').click();
+$('cassetteFile').onchange=async ({target})=>{
+  const [file]=target.files;
+  target.value='';
+  if (!file) return;
+  try {
+    const {source,presets,samples}=await unpackCassette(file);
+    if (!window.confirm('Replace index.js, saved FM voices and ADPCM samples with this cassette?')) return;
+    const previous=[storageKey,presetKey].map(key=>[key,localStorage.getItem(key)]);
+    stopCode();
+    loadVersion++;
+    try {
+      localStorage.setItem(storageKey,source);
+      localStorage.setItem(presetKey,JSON.stringify(presets));
+      await replaceSamples(samples);
+    } catch(error) {
+      for (const [key,value] of previous) {
+        if (value===null) localStorage.removeItem(key);
+        else localStorage.setItem(key,value);
+      }
+      throw error;
+    }
+    editor.setSource(source);
+    showPresets(presets);
+    await refreshSamples();
+    setFilesOpen(true);
+    changeMode('code');
+    status('Imported '+file.name);
+  } catch(error) { fail(error); }
+};
 $('exportScript').onclick=()=>download('index.js',$('editor').value,'text/javascript');
 $('exportVoice').onclick=()=>{
   const name=$('voiceChoice').value;
