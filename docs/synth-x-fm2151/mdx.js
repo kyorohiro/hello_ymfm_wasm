@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Layout: https://github.com/vampirefrog/mdxtools/blob/master/docs/MDX.md
 import {formatOpmVoice} from '../synth-cps1/opm.js';
+import {unpackX68Lzx} from './lzx.js';
 
 const michikoTrailer=new TextEncoder().encode('Michiko');
 
@@ -21,16 +22,10 @@ export function mdxBankName(bytes) {return pdxName(mdxHeader(bytes).bank);}
 
 export function readMdxLayout(bytes) {
   const {bank,base}=mdxHeader(bytes);
-  const view=new DataView(bytes.buffer,bytes.byteOffset+base,bytes.length-base);
+  const score=unpackX68Lzx(bytes.subarray(base));
+  if (score.length<20) throw Error('Incomplete MDX score.');
+  const view=new DataView(score.buffer,score.byteOffset,score.length);
   const voiceOffset=view.getUint16(0);
-  if (voiceOffset===0x6026) {
-    const signature=String.fromCharCode(...bytes.subarray(base+4,base+12));
-    const branch=view.getUint16(2);
-    if ((branch===0x6032 && signature==='LZX 0.32') ||
-        (branch===0x604a && signature==='LZX 0.42')) {
-      throw Error(signature+' compressed MDX. Decompress the MDX before importing it.');
-    }
-  }
   const firstTrack=view.getUint16(2);
   const pcmOnly=voiceOffset===0 && firstTrack===20 && Boolean(bank);
   const start=pcmOnly ? view.byteLength : voiceOffset;
@@ -48,19 +43,19 @@ export function readMdxLayout(bytes) {
   const patches=new Map();
   const size=end-start;
   if (end===view.byteLength && size>=27 && size%27===michikoTrailer.length &&
-      michikoTrailer.every((byte,i)=>bytes[base+end-michikoTrailer.length+i]===byte)) {
+      michikoTrailer.every((byte,i)=>score[end-michikoTrailer.length+i]===byte)) {
     end-=michikoTrailer.length;
   }
-  if ((end-start)%27===1 && bytes[base+end-1]===0xff) end--;
+  if ((end-start)%27===1 && score[end-1]===0xff) end--;
   if ((end-start)%27) throw Error('Incomplete MDX voice.');
   for (let pos=start;pos<end;pos+=27) {
-    const b=bytes.subarray(base+pos,base+pos+27);
+    const b=score.subarray(pos,pos+27);
     patches.set(b[0],b);
   }
   const boundaries=[...offsets,start,view.byteLength];
   const sequences=offsets.map(offset=>{
     const next=Math.min(...boundaries.filter(value=>value>offset),view.byteLength);
-    return bytes.subarray(base+offset,base+next);
+    return score.subarray(offset,next);
   });
   // ROT94 has no FM table. Its eight FM tracks end immediately (F1 00).
   if (pcmOnly && (sequences[8].length===0 ||
@@ -91,7 +86,8 @@ export function readMdx(bytes) {
 // PDX layout: https://hed0rah.github.io/audio_files_anatomy/pdx-anatomy.html
 // Each bank has 96 offset/length pairs. Offsets are absolute file positions.
 export const pdxSlotsPerBank=96;
-export function readPdxLayout(bytes) {
+export function readPdxLayout(input) {
+  const bytes=unpackX68Lzx(input);
   const bankSize=pdxSlotsPerBank*8;
   if (bytes.length<bankSize) throw Error('Incomplete PDX sample table.');
   const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.length);

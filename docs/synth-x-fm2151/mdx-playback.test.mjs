@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {unpackX68Lzx} from './lzx.js';
 import {mdxPlayback} from './mdx-playback.js';
 import {readMdx,readPdxLayout} from './mdx.js';
 
@@ -33,9 +34,28 @@ test('recognizes the observed LZX MDX signatures at the start of the score',()=>
   for(const [branch,version] of [[0x32,'0.32'],[0x4a,'0.42']]){
     const mdx=song([0xf1,0]);
     mdx.set([0x60,0x26,0x60,branch,...new TextEncoder().encode('LZX '+version)],4);
-    assert.throws(()=>readMdx(mdx),/compressed MDX/);
+    assert.throws(()=>readMdx(mdx),/Invalid LZX .* stream header/);
     mdx[7]=0;
     assert.throws(()=>readMdx(mdx),/Invalid MDX voice offset/);
+  }
+});
+test('both X68000 LZX wrappers decode overlapping short, long and extended copies',()=>{
+  for(const [branch,version,start] of [[0x32,'0.32',140],[0x4a,'0.42',164]]){
+    const stream=[0x82,65,0xff,0xff,0xf9,0xa0,0xff,0xf8,3,0xff,0xf8,0];
+    const packed=new Uint8Array(start+stream.length),view=new DataView(packed.buffer);
+    packed.set([0x60,0x26,0x60,branch,...new TextEncoder().encode('LZX '+version)]);
+    view.setUint32(start-4,0x7fffff4c);
+    view.setUint32(18,10);
+    packed.set(stream,start);
+    assert.deepEqual(unpackX68Lzx(packed),new Uint8Array(10).fill(65));
+    assert.throws(()=>unpackX68Lzx(packed.slice(0,-1)),/Truncated/);
+    packed[start+2]=0xfe;
+    assert.throws(()=>unpackX68Lzx(packed),/copy range/);
+    packed[start+2]=0xff;
+    view.setUint32(18,11);
+    assert.throws(()=>unpackX68Lzx(packed),/unpacked length/);
+    view.setUint32(18,0xffffffff);
+    assert.throws(()=>unpackX68Lzx(packed),/size limit/);
   }
 });
 test('an aligned Michiko trailer after the final voice preserves import and playback',()=>{
