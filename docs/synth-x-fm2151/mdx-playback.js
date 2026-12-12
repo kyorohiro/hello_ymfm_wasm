@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // MXDRV command layout: https://github.com/vampirefrog/mdxtools/blob/master/docs/MDX.md
 import {mixPcm8} from './pcm8-mix.js';
-import {readMdxLayout,readPdx} from './mdx.js';
+import {readMdxLayout,readPdxLayout,pdxSlotsPerBank} from './mdx.js';
 
 const clock=4000000;
 const steps=[42,40,37,34,32,29,26,24,21,18,16,13,10,8,5,2];
@@ -65,7 +65,8 @@ function applyFade(events,lastTick,pcm8) {
 export function mdxPlayback(bytes,pdxBytes) {
   const {bank,patches,sequences}=readMdxLayout(bytes);
   if (bank && !pdxBytes) throw Error('Select PDX '+bank+' for this song.');
-  const samplesBySlot=new Map((pdxBytes ? readPdx(pdxBytes) : []).map(s=>[s.slot,s.bytes]));
+  const pdx=pdxBytes ? readPdxLayout(pdxBytes) : {bankCount:0,samples:[]};
+  const samplesBySlot=new Map(pdx.samples.map(s=>[s.slot,s.bytes]));
   const usedSlots=new Set();
   let events=[];
   const pcm8=sequences.length===16;
@@ -174,9 +175,10 @@ export function mdxPlayback(bytes,pdxBytes) {
         const length=byte()+1;
         const sounding=gate<=8 ? Math.max(1,Math.floor(length*gate/8)) : Math.max(1,length-(256-gate));
         if (ch>=8) {
-          if (pcmBank!==0) throw Error('Extended PDX banks are not supported.');
-          const slot=op-128;
           if (!pdxBytes) throw Error('PCM notes require a PDX bank.');
+          const bankIndex=pcm8?pcmBank:0;
+          if (bankIndex>=pdx.bankCount) throw Error('Missing PDX bank '+bankIndex+'.');
+          const slot=bankIndex*pdxSlotsPerBank+op-128;
           if (!held && delay<sounding && samplesBySlot.has(slot)) {
             usedSlots.add(slot);
             // PCM8 reads these part settings at sample start, including after a tie.

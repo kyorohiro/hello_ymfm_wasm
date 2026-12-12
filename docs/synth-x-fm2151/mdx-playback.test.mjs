@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {mdxPlayback} from './mdx-playback.js';
-import {readMdx} from './mdx.js';
+import {readMdx,readPdxLayout} from './mdx.js';
 
 import {MockSoundEngine,drainPlayer} from '../../tetorica_src/runtime/test-support/vgm-engine-mock.js';
 import {VgmPlayer} from '../js/vgmplayer.js';
@@ -54,6 +54,26 @@ test('reports external banks, unsupported instructions and truncated notes',()=>
   assert.throws(()=>mdxPlayback(song([0xf1,0],'KIT')),/PDX KIT/);
   assert.throws(()=>mdxPlayback(song([0xec,0])),/Truncated/);
   assert.throws(()=>mdxPlayback(song([0x83])),/Truncated/);
+});
+
+test('extended PDX tables retain empty banks, sparse slots and absolute offsets',()=>{
+  const bytes=new Uint8Array(3*768+2),view=new DataView(bytes.buffer);
+  // Bank 0 is empty. The first sample in file order belongs to bank 2.
+  view.setUint32(96*8,2305);view.setUint32(96*8+4,1);
+  view.setUint32(287*8,2304);view.setUint32(287*8+4,1);
+  bytes.set([0xab,0xcd],2304);
+  const {bankCount,samples}=readPdxLayout(bytes);
+  assert.equal(bankCount,3);
+  assert.deepEqual(samples.map(s=>[s.slot,...s.bytes]),[[96,0xcd],[287,0xab]]);
+});
+test('padding before single-bank samples does not expose a partial second table',()=>{
+  const bytes=new Uint8Array(1601),view=new DataView(bytes.buffer);
+  view.setUint32(0,1600);view.setUint32(4,1);
+  view.setUint32(768,1550);view.setUint32(772,1);
+  assert.equal(readPdxLayout(bytes).bankCount,1);
+  assert.deepEqual(readPdxLayout(bytes).samples.map(s=>s.slot),[0]);
+  view.setUint32(0,767);
+  assert.throws(()=>readPdxLayout(bytes),/Invalid PDX sample 0/);
 });
 
 test('PDX slots, rate, pan and stop reach MSM6258 alongside FM writes',()=>{

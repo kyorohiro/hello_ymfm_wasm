@@ -73,17 +73,33 @@ export function readMdx(bytes) {
   return {bank,voices};
 }
 
-// Original single-bank PDX: https://hed0rah.github.io/audio_files_anatomy/pdx-anatomy.html
-export function readPdx(bytes) {
-  if (bytes.length<768) throw Error('Incomplete PDX sample table.');
+// PDX layout: https://hed0rah.github.io/audio_files_anatomy/pdx-anatomy.html
+// Each bank has 96 offset/length pairs. Offsets are absolute file positions.
+export const pdxSlotsPerBank=96;
+export function readPdxLayout(bytes) {
+  const bankSize=pdxSlotsPerBank*8;
+  if (bytes.length<bankSize) throw Error('Incomplete PDX sample table.');
   const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.length);
   const samples=[];
-  for (let slot=0;slot<96;slot++) {
-    const offset=view.getUint32(slot*8), length=view.getUint32(slot*8+4);
-    if (!length) continue;
-    if (offset<768 || offset+length>bytes.length) throw Error('Invalid PDX sample '+slot+'.');
-    samples.push({slot,bytes:bytes.subarray(offset,offset+length)});
+  let dataStart=bytes.length,firstBankSamples=0;
+  banks: for (let bank=0;bank<256;bank++) {
+    const tableEnd=(bank+1)*bankSize;
+    if (tableEnd>dataStart) break;
+    for (let slot=bank*pdxSlotsPerBank;slot<tableEnd/8;slot++) {
+      const offset=view.getUint32(slot*8),length=view.getUint32(slot*8+4);
+      if (!length) continue;
+      if (offset<tableEnd || offset+length>bytes.length) {
+        if (!bank) throw Error('Invalid PDX sample '+slot+'.');
+        // An older single-bank file can have padding before its samples.
+        break banks;
+      }
+      dataStart=Math.min(dataStart,offset);
+      samples.push({slot,bytes:bytes.subarray(offset,offset+length)});
+    }
+    if (!bank) firstBankSamples=samples.length;
+    if (dataStart===tableEnd && samples.length) return {bankCount:bank+1,samples};
   }
-  if (!samples.length) throw Error('No ADPCM samples in the first PDX bank.');
-  return samples;
+  if (!firstBankSamples) throw Error('No ADPCM samples in the PDX banks.');
+  return {bankCount:1,samples:samples.slice(0,firstBankSamples)};
 }
+export function readPdx(bytes) {return readPdxLayout(bytes).samples;}

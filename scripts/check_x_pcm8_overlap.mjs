@@ -45,9 +45,9 @@ function assemble(tracks){
   view.setUint16(0,offset);
   return bytes;
 }
-async function render(bytes){
+async function render(bytes,id,pdx=bank){
   const create=()=>Oki6258AudioEngine.create({moduleFactory:factory,clock:8000000,flags:6,outputSampleRate:outputRate});
-  const data=mdxPlayback(bytes,bank);
+  const data=mdxPlayback(bytes,pdx);
   const engine=await create();
   const extra=(new DataView(data.buffer).getUint32(0x90,true)&0x40000000) ? await create() : null;
   const target=chip=>({writeRegister:(r,v)=>chip.writeOki6258(r,v)});
@@ -68,7 +68,7 @@ async function render(bytes){
     return [left,right];
   } finally {extra?.dispose();engine.dispose();}
 }
-async function reference(bytes,id){
+async function reference(bytes,id,pdx=bank){
   let Processor;
   const {promise,resolve}=Promise.withResolvers();
   const context=vm.createContext({sampleRate:outputRate,console,TextDecoder,performance,
@@ -80,7 +80,7 @@ async function reference(bytes,id){
   vm.runInContext(glue,context,{filename:'reference-'+id});
   await promise;
   const processor=new Processor(),send=data=>processor.port.onmessage({data});
-  send('KIT.PDX');send(bank.buffer);send('MDX');send(bytes.buffer);send('REPLAY');
+  send('KIT.PDX');send(pdx.buffer.slice(pdx.byteOffset,pdx.byteOffset+pdx.byteLength));send('MDX');send(bytes.buffer);send('REPLAY');
   const left=new Float32Array(frames),right=new Float32Array(frames);
   for(let i=0;i<frames;i+=128) processor.process([],[[left.subarray(i,i+128),right.subarray(i,i+128)]]);
   return [left,right];
@@ -315,3 +315,30 @@ async function compareSingleAdpcmFade(label,play){
 }
 await compareSingleAdpcmFade('Tetorica',render);
 if(process.argv[2]) await compareSingleAdpcmFade('MXDRVg',reference);
+
+// Bank 1, note 0 aliases bank 0, note 1. The two source samples sound different.
+async function compareBankSwitch(label,play){
+  const extended=new Uint8Array(bank.length+768),table=new DataView(extended.buffer);
+  extended.set(bank.subarray(768),1536);
+  for(let slot=0;slot<parts.length;slot++){
+    table.setUint32(slot*8,new DataView(bank.buffer).getUint32(slot*8)+768);
+    table.setUint32(slot*8+4,parts[slot].length);
+  }
+  extended.set(extended.subarray(8,16),96*8);
+  function fixture(trackCount,control){
+    const end=[0xf1,0],tracks=Array.from({length:trackCount},()=>[95,...end]);
+    tracks[0]=[...(trackCount===16?[0xe8]:[]),0xff,216,95,...end];
+    tracks[8]=[0xfb,15,0xfc,1,0x80,23,0xfd,control?0:1,
+      control && trackCount===16?0x81:0x80,23,0xfd,0,0x80,23,23,...end];
+    if(trackCount===16) tracks[9]=[0xfb,15,0xfc,2,0x80,71,23,...end];
+    return assemble(tracks);
+  }
+  for(const count of [9,16]){
+    const switched=await play(fixture(count,false),'bank-switch',extended);
+    const control=await play(fixture(count,true),'bank-control',extended);
+    for(let side=0;side<2;side++) assert.deepEqual(switched[side],control[side],label+' bank selection');
+    assert.ok(rms(switched[0],12500,16500)>.001,label+' bank note sounds');
+  }
+}
+await compareBankSwitch('Tetorica',render);
+if(process.argv[2]) await compareBankSwitch('MXDRVg',reference);
