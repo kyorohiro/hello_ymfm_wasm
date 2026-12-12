@@ -100,6 +100,22 @@ export function readMdx(bytes) {
 // PDX layout: https://hed0rah.github.io/audio_files_anatomy/pdx-anatomy.html
 // Extended banks use 96 offset/length pairs. Sample offsets are absolute.
 export const pdxSlotsPerBank=96;
+// Truncated single-bank files retain consecutive lengths. Some writers pin
+// subsequent offsets to EOF. Verify the entire table before extending it.
+function restorePdxTail(bytes,view) {
+  let next=pdxSlotsPerBank*8,end=next;
+  for (let slot=0;slot<pdxSlotsPerBank;slot++) {
+    const offset=view.getUint32(slot*8),length=view.getUint32(slot*8+4);
+    if (!length) continue;
+    if (offset!==next && !(offset===bytes.length && next>bytes.length)) return null;
+    next=offset+length;
+    end=Math.max(end,next);
+  }
+  if (end<=bytes.length || end>16*1024*1024) return null;
+  const restored=new Uint8Array(end);
+  restored.set(bytes);
+  return restored;
+}
 export function readPdxLayout(input) {
   const bytes=unpackX68Lzx(input);
   const bankSize=pdxSlotsPerBank*8;
@@ -123,7 +139,13 @@ export function readPdxLayout(input) {
       const offset=view.getUint32(slot*8),length=view.getUint32(slot*8+4);
       if (!length) continue;
       if (offset<tableEnd || offset+length>bytes.length) {
-        if (!bank) throw Error('Invalid PDX sample '+slot+'.');
+        if (!bank) {
+          if (tableEnd===bankSize && offset>=tableEnd && offset<bytes.length) {
+            const restored=restorePdxTail(bytes,view);
+            if (restored) return readPdxLayout(restored);
+          }
+          throw Error('Invalid PDX sample '+slot+'.');
+        }
         // An older single-bank file can have padding before its samples.
         break banks;
       }

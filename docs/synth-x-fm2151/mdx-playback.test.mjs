@@ -183,6 +183,24 @@ test('compact 26- and 64-slot PDX banks retain slot numbers and absolute sample 
   }
 });
 
+test('truncated consecutive PDX samples retain their declared lengths and zero ADPCM bytes',()=>{
+  for (const lastOffset of [772,774]) {
+    const data=new Uint8Array(772),table=new DataView(data.buffer);
+    table.setUint32(0,768);table.setUint32(4,2);
+    table.setUint32(8,770);table.setUint32(12,4);
+    table.setUint32(24,lastOffset);table.setUint32(28,3);
+    data.set([0x12,0x34,0x56,0x78],768);
+    const full=new Uint8Array(lastOffset+3);full.set(data);
+    assert.deepEqual(readPdxLayout(data),readPdxLayout(full));
+    const mdx=song([0xf1,0],'KIT',[0x81,7,0x83,7,0xf1,0]);
+    assert.deepEqual(mdxPlayback(mdx,data),mdxPlayback(mdx,full));
+    table.setUint32(24,800);
+    assert.throws(()=>readPdxLayout(data),/Invalid PDX sample 1/);
+    table.setUint32(24,lastOffset);table.setUint32(28,0xffffffff);
+    assert.throws(()=>readPdxLayout(data),/Invalid PDX sample 1/);
+  }
+});
+
 test('padding before single-bank samples does not expose a partial second table',()=>{
   const bytes=new Uint8Array(1601),view=new DataView(bytes.buffer);
   view.setUint32(0,1600);view.setUint32(4,1);
