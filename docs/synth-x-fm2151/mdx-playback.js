@@ -9,8 +9,9 @@ const carriers=[8,8,8,8,12,14,14,15];
 const semitones=[0,1,2,4,5,6,8,9,10,12,13,14];
 
 // Fade timing and carrier TL changes measured with MXDRVg (REFERENCES.md).
-function applyFmFade(events,lastTick) {
+function applyFade(events,lastTick,hasPcm8) {
   const output=[],baseTL=new Map(),algorithms=new Uint8Array(8);
+  const mutedParts=new Set();
   let attenuation=0,interval=0,next=Infinity;
   function faded(reg,value) {
     const mask=carriers[algorithms[reg&7]];
@@ -20,6 +21,7 @@ function applyFmFade(events,lastTick) {
     while (next<=until) {
       if (++attenuation===63) {
         for(let ch=0;ch<8;ch++) output.push({tick:next,register:8,value:ch});
+        if(hasPcm8) output.push({tick:next,register:'stop',value:0,channel:0});
         return true;
       }
       for(const [reg,base] of baseTL) {
@@ -35,6 +37,13 @@ function applyFmFade(events,lastTick) {
     if(e.register==='fade') {
       interval=(e.value>>1)+2;
       next=e.tick+interval;
+    } else if(e.register==='volume') {
+      const level=steps.findLastIndex(a=>a>=e.baseAttenuation+attenuation);
+      if(level<0) mutedParts.add(e.channel);
+      else mutedParts.delete(e.channel);
+      output.push({...e,value:Math.max(0,level)});
+    } else if(e.register==='pan' && mutedParts.has(e.channel)) {
+      output.push({...e,value:0});
     } else if(e.register>=0x60 && e.register<0x80) {
       baseTL.set(e.register,e.value&127);
       output.push({...e,value:faded(e.register,e.value&127)});
@@ -58,9 +67,9 @@ export function mdxPlayback(bytes,pdxBytes) {
   let events=[];
   const pcm8=sequences.length===16;
   let lastTick=0, operations=0;
-  function event(tick,register,value,channel) {
+  function event(tick,register,value,channel,baseAttenuation) {
     if (events.length>=500000) throw Error('MDX exceeds the playback event limit.');
-    events.push({tick,register,value,channel});
+    events.push({tick,register,value,channel,baseAttenuation});
   }
   for (const [ch,track] of sequences.entries()) {
     let sensitivity=0,hardwareLfoSync=false,pcmBank=0,pcmRate=4;
@@ -173,7 +182,7 @@ export function mdxPlayback(bytes,pdxBytes) {
               // Fine attenuation selects the loudest coarse step at or below
               // the requested level. Beyond the quietest step MXDRVg mutes.
               const level=volume<128?volume:steps.findLastIndex(a=>a>=(volume&127));
-              event(tick+delay,'volume',Math.max(0,level),ch-8);
+              event(tick+delay,'volume',Math.max(0,level),ch-8,volume<128?steps[volume]:volume&127);
               event(tick+delay,'pan',level<0?0:pan,ch-8);
             }
             event(tick+delay,'sample',slot,ch-8);
@@ -288,8 +297,8 @@ export function mdxPlayback(bytes,pdxBytes) {
   }
   events.sort((a,b)=>a.tick-b.tick);
   if(events.some(e=>e.register==='fade')) {
-    if(usedSlots.size) throw Error('MDX fade-out with PDX sample playback is not supported.');
-    ({events,lastTick}=applyFmFade(events,lastTick));
+    if(!pcm8 && usedSlots.size) throw Error('MDX fade-out with single-channel ADPCM playback is not supported.');
+    ({events,lastTick}=applyFade(events,lastTick,usedSlots.size>0));
   }
   const extendedNote=events.some(e=>e.register==='sample' && e.channel>0);
   const hasSidePan=events.some(e=>e.register==='pan' && (e.value===1 || e.value===2));

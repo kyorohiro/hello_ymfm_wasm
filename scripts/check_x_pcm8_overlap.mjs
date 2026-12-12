@@ -255,3 +255,30 @@ async function compareFineVolume(label,play){
 }
 await compareFineVolume('Tetorica',render);
 if(process.argv[2]) await compareFineVolume('MXDRVg',reference);
+
+function pcmFadeScore(fade,volume){
+  const end=[0xf1,0], tracks=Array.from({length:16},()=>[127,30,...end]);
+  tracks[0]=[0xe8,0xff,216,7,...(fade?[0xe7,1,0]:[]),127,30,...end];
+  tracks[8]=[0xfb,15,0xfc,1,0xed,0,0xf8,8,0x80,127,30,...end];
+  const attenuation=volume>=128 ? volume-128 : [42,40,37,34,32,29,26,24,21,18,16,13,10,8,5,2][volume];
+  const notes=[];
+  for(let tick=0;tick<128;tick+=4){
+    const loss=Math.max(0,Math.floor((tick-8)/2));
+    notes.push(0xfb,fade?volume:128+Math.min(127,attenuation+loss),0x82,3);
+  }
+  tracks[9]=[0xfc,2,0xed,4,0xf8,8,...notes,31,...end];
+  return assemble(tracks);
+}
+
+async function compareFade(label,play){
+  // P sustains before the fade. Q retriggers every four ticks. Compare against
+  // explicit fine-volume commands up to tick 124, before the fade ends the song.
+  for(const volume of [15,8,0,0x84]){
+    const faded=await play(pcmFadeScore(true,volume),'fade');
+    const control=await play(pcmFadeScore(false,volume),'explicit');
+    for(let side=0;side<2;side++)
+      assert.deepEqual(faded[side].subarray(0,56000),control[side].subarray(0,56000),label+' PCM8 fade');
+  }
+}
+await compareFade('Tetorica',render);
+if(process.argv[2]) await compareFade('MXDRVg',reference);
