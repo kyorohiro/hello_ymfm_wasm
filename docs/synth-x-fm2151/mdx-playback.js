@@ -63,6 +63,10 @@ function applyFade(events,lastTick,pcm8) {
 // https://w.atwiki.jp/mxdrv/pages/23.html
 // Share the VGM timeline for OPM and ADPCM, with separate streams for split PCM8 output.
 export function mdxPlayback(bytes,pdxBytes) {
+  return encodeMdxTimeline(compileMdxTimeline(bytes,pdxBytes));
+}
+
+export function compileMdxTimeline(bytes,pdxBytes) {
   const {bank,patches,sequences}=readMdxLayout(bytes);
   if (bank && !pdxBytes) throw Error('Select PDX '+bank+' for this song.');
   const pdx=pdxBytes ? readPdxLayout(pdxBytes) : {bankCount:0,samples:[]};
@@ -375,6 +379,10 @@ export function mdxPlayback(bytes,pdxBytes) {
     for(const [id,data] of phrases) {usedSlots.add(id);samplesBySlot.set(id,data);}
   }
   if (!extendedNote) events=events.filter(e=>e.channel===undefined || e.channel===0);
+  return {events,lastTick,usedSlots,samplesBySlot,stereo,finishPcm:fadeEnded && !pcm8};
+}
+
+export function encodeMdxTimeline({events,lastTick,usedSlots,samplesBySlot,stereo,finishPcm}) {
   const hasPcm=usedSlots.size>0;
   const headerSize=hasPcm?256:64;
   const output=[],blocks=[],blockIds=new Map();
@@ -456,7 +464,7 @@ export function mdxPlayback(bytes,pdxBytes) {
     }
   }
   advance(lastTick);
-  if(fadeEnded && !pcm8 && ends[0]!==Infinity) {
+  if(finishPcm && ends[0]!==Infinity) {
     // The sequencer has ended, but the single ADPCM transfer runs to completion.
     if(ends[0]>44100*3600) throw Error('MDX exceeds the playback duration limit.');
     waitUntil(ends[0]);
