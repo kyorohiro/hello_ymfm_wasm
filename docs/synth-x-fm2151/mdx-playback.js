@@ -9,7 +9,7 @@ const carriers=[8,8,8,8,12,14,14,15];
 const semitones=[0,1,2,4,5,6,8,9,10,12,13,14];
 
 // Fade timing and carrier TL changes measured with MXDRVg (REFERENCES.md).
-function applyFade(events,lastTick,hasPcm8) {
+function applyFade(events,lastTick,pcm8) {
   const output=[],baseTL=new Map(),algorithms=new Uint8Array(8);
   const mutedParts=new Set();
   let attenuation=0,interval=0,next=Infinity;
@@ -21,7 +21,7 @@ function applyFade(events,lastTick,hasPcm8) {
     while (next<=until) {
       if (++attenuation===63) {
         for(let ch=0;ch<8;ch++) output.push({tick:next,register:8,value:ch});
-        if(hasPcm8) output.push({tick:next,register:'stop',value:0,channel:0});
+        if(pcm8) output.push({tick:next,register:'stop',value:0,channel:0});
         return true;
       }
       for(const [reg,base] of baseTL) {
@@ -37,6 +37,9 @@ function applyFade(events,lastTick,hasPcm8) {
     if(e.register==='fade') {
       interval=(e.value>>1)+2;
       next=e.tick+interval;
+    } else if(!pcm8 && e.register==='sample' && attenuation>=11) {
+      // MXDRVg stops accepting new single-channel ADPCM notes at step 11.
+      continue;
     } else if(e.register==='volume') {
       const level=steps.findLastIndex(a=>a>=e.baseAttenuation+attenuation);
       if(level<0) mutedParts.add(e.channel);
@@ -53,7 +56,7 @@ function applyFade(events,lastTick,hasPcm8) {
     }
   }
   if(attenuation<63) advance(lastTick);
-  return {events:output,lastTick:Math.min(next,lastTick)};
+  return {events:output,lastTick:Math.min(next,lastTick),fadeEnded:attenuation===63};
 }
 
 // Fine volume encodes the attenuation in the low seven bits (YURAYSAN, MXDRV data notes).
@@ -296,9 +299,9 @@ export function mdxPlayback(bytes,pdxBytes) {
     lastTick=Math.max(lastTick,tick);
   }
   events.sort((a,b)=>a.tick-b.tick);
+  let fadeEnded=false;
   if(events.some(e=>e.register==='fade')) {
-    if(!pcm8 && usedSlots.size) throw Error('MDX fade-out with single-channel ADPCM playback is not supported.');
-    ({events,lastTick}=applyFade(events,lastTick,usedSlots.size>0));
+    ({events,lastTick,fadeEnded}=applyFade(events,lastTick,pcm8));
   }
   const extendedNote=events.some(e=>e.register==='sample' && e.channel>0);
   const hasSidePan=events.some(e=>e.register==='pan' && (e.value===1 || e.value===2));
@@ -403,6 +406,12 @@ export function mdxPlayback(bytes,pdxBytes) {
     }
   }
   advance(lastTick);
+  if(fadeEnded && !pcm8 && ends[0]!==Infinity) {
+    // The sequencer has ended, but the single ADPCM transfer runs to completion.
+    if(ends[0]>44100*3600) throw Error('MDX exceeds the playback duration limit.');
+    waitUntil(ends[0]);
+    stopPcm();
+  }
   output.push(0x66);
   const result=new Uint8Array(headerSize+blockSize+output.length),view=new DataView(result.buffer);
   let at=headerSize;

@@ -37,9 +37,10 @@ function score(variant,second=9,volume=15,pPan=3,qPan=3){
   return assemble(tracks);
 }
 function assemble(tracks){
-  const header=[80,81,13,10,26,75,73,84,0],bytes=Uint8Array.from([...header,...new Uint8Array(34),...tracks.flat()]);
+  const tableSize=2*(1+tracks.length);
+  const header=[80,81,13,10,26,75,73,84,0],bytes=Uint8Array.from([...header,...new Uint8Array(tableSize),...tracks.flat()]);
   const view=new DataView(bytes.buffer,header.length);
-  let offset=34;
+  let offset=tableSize;
   tracks.forEach((track,i)=>{view.setUint16(2+2*i,offset);offset+=track.length;});
   view.setUint16(0,offset);
   return bytes;
@@ -282,3 +283,35 @@ async function compareFade(label,play){
 }
 await compareFade('Tetorica',render);
 if(process.argv[2]) await compareFade('MXDRVg',reference);
+
+function singleAdpcmScore(notes,fadeSpeed){
+  const end=[0xf1,0],tracks=Array.from({length:9},()=>[127,63,...end]);
+  tracks[0]=[0xff,216,3,...(fadeSpeed===undefined?[]:[0xe7,1,fadeSpeed]),127,63,...end];
+  tracks[8]=[0xfc,3,0xf8,8,...notes,...end];
+  return assemble(tracks);
+}
+
+async function compareSingleAdpcmFade(label,play){
+  for(const speed of [0,4]){
+    const cutoff=4+11*((speed>>1)+2);
+    for(const volume of [15,0,0xab]){
+      // One note starts immediately before the cutoff, the next exactly on it.
+      const prefix=[0xfb,volume,0xed,4,cutoff-2,0x82,0];
+      const faded=await play(singleAdpcmScore([...prefix,0x82,15],speed),'cutoff');
+      const control=await play(singleAdpcmScore([...prefix,15]),'cutoff-control');
+      const start=Math.round((cutoff-1)*.01024*outputRate);
+      assert.ok(rms(faded[0],start,start+900)>.001,label+' last admitted note sounds');
+      for(let side=0;side<2;side++)
+        assert.deepEqual(faded[side].subarray(0,48000),control[side].subarray(0,48000),label+' new note cutoff');
+    }
+  }
+  for(const duration of [40,128]){
+    const notes=[0xed,0,11,0x80,duration-1];
+    const [faded]=await play(singleAdpcmScore(notes,0),'held');
+    const [control]=await play(singleAdpcmScore(notes),'held-control');
+    assert.deepEqual(faded.subarray(0,56000),control.subarray(0,56000),label+' held level and gate');
+    if(duration===128) assert.ok(rms(faded,66000,68000)>.001,label+' held tail past sequencer end');
+  }
+}
+await compareSingleAdpcmFade('Tetorica',render);
+if(process.argv[2]) await compareSingleAdpcmFade('MXDRVg',reference);
