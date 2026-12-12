@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {mdxPlayback} from './mdx-playback.js';
 import {openMusicArchive} from '../vgm_analyzer/archive_import.js';
 import {maybeDecodeVgmFile} from '../js/vgm_file.js';
 import {Ym2612VGM} from '../js/ym2612vgm.js';
@@ -88,10 +89,10 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
     try {
       const added=[];
       for (const file of files) {
-        const members=/\.zip$/i.test(file.name)?await openMusicArchive(file,0):[file];
-        added.push(...members.filter(f=>/\.vg[mz]$/i.test(f.name)));
+        const members=/\.zip$/i.test(file.name)?await openMusicArchive(file,0,/\.(?:vg[mz]|mdx)$/i):[file];
+        added.push(...members.filter(f=>/\.(?:vg[mz]|mdx)$/i.test(f.name)));
       }
-      if (!added.length) throw Error('No VGM or VGZ tracks found.');
+      if (!added.length) throw Error('No MDX, VGM or VGZ tracks found.');
       stop();
       const first=tracks.length;
       for (const file of added) {
@@ -111,7 +112,8 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
     controls('loading');
     try {
       const audioPromise=startAudio();
-      const [audio,bytes]=await Promise.all([audioPromise,file.arrayBuffer().then(b=>maybeDecodeVgmFile(b,{maxBytes:64*1024*1024}))]);
+      const [audio,bytes]=await Promise.all([audioPromise,file.arrayBuffer().then(b=>/\.mdx$/i.test(file.name)
+        ? mdxPlayback(new Uint8Array(b)) : maybeDecodeVgmFile(b,{maxBytes:64*1024*1024}))]);
       if (request!==revision) return;
       const {header}=new Ym2612VGM(bytes);
       if ((!header.ym2151Clock && !header.okim6258Clock) || header.ym2151Clock & 0xc0000000 ||
@@ -141,7 +143,7 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
           controls(data.paused?'paused':'playing');
         }
       };
-      node.onprocessorerror=()=>{stop();fail(Error('VGM playback failed.'));};
+      node.onprocessorerror=()=>{stop();fail(Error('Song playback failed.'));};
     } catch(error) {if(request===revision){stop();fail(error);}}
   };
   for(const id of ['fm-level','pcm-level']) $(id).addEventListener('input',()=>node?.port.postMessage({levels:levels()}));

@@ -2,7 +2,7 @@
 // Layout: https://github.com/vampirefrog/mdxtools/blob/master/docs/MDX.md
 import {formatOpmVoice} from '../synth-cps1/opm.js';
 
-export function readMdx(bytes) {
+export function readMdxLayout(bytes) {
   const titleEnd=bytes.findIndex((b,i)=>b===13 && bytes[i+1]===10 && bytes[i+2]===26);
   const bankEnd=bytes.indexOf(0,titleEnd+3);
   const base=bankEnd+1;
@@ -15,15 +15,32 @@ export function readMdx(bytes) {
   const tableEnd=2*(1+tracks);
   if (start<tableEnd || start>view.byteLength) throw Error('Invalid MDX voice offset.');
   let end=view.byteLength;
+  const offsets=[];
   for (let i=1;i<=tracks;i++) {
     const track=view.getUint16(2*i);
     if (track<tableEnd || track>view.byteLength) throw Error('Invalid MDX track offset.');
+    offsets.push(track);
     if (track>=start) end=Math.min(end,track);
   }
-  const voices=[];
+  const patches=new Map();
+  if ((end-start)%27===1 && bytes[base+end-1]===0xff) end--;
   if ((end-start)%27) throw Error('Incomplete MDX voice.');
   for (let pos=start;pos<end;pos+=27) {
     const b=bytes.subarray(base+pos,base+pos+27);
+    patches.set(b[0],b);
+  }
+  const boundaries=[...offsets,start,view.byteLength];
+  const sequences=offsets.map(offset=>{
+    const next=Math.min(...boundaries.filter(value=>value>offset),view.byteLength);
+    return bytes.subarray(base+offset,base+next);
+  });
+  return {bank,patches,sequences};
+}
+
+export function readMdx(bytes) {
+  const {bank,patches}=readMdxLayout(bytes);
+  const voices=[];
+  for (const b of patches.values()) {
     const operators=[0,2,1,3].map(i=>({
       dt1:b[3+i]>>4&7,mul:b[3+i]&15,tl:b[7+i]&127,ks:b[11+i]>>6,ar:b[11+i]&31,
       am:Boolean(b[15+i]&128),d1r:b[15+i]&31,dt2:b[19+i]>>6,d2r:b[19+i]&31,

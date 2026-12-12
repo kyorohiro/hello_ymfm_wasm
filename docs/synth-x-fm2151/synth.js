@@ -912,7 +912,7 @@ function updateSongMonitor(data) {
   $('songPcm').hidden=!pcm;
   $('sampleControls').hidden=Boolean(pcm);
   $('fmSongState').hidden=!songFm;
-  if (songFm) $('fmSongState').textContent=paused?'VGM paused · play the selected CH':'VGM live';
+  if (songFm) $('fmSongState').textContent=paused?'Song paused · play the selected CH':'Song live';
   // Channel selection stays available while the song owns the parameter values.
   $('fm').querySelector('.voice-pages').inert=Boolean(songFm && !paused);
   if(songFm && autoChannel) {

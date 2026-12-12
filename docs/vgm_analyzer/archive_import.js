@@ -4,13 +4,13 @@ import {crc32} from './stored_zip.js';
 
 const musicMember = /\.(?:vgm|vgz|s98|gym|gbs|nsfe?|hes|m3u|spc|sid|gsf|minigsf|gsflib|2sf|mini2sf|2sflib|ssf|minissf|ssflib|psf|minipsf|psf1?lib)$/i;
 
-export async function openMusicArchive(archive, index) {
+export async function openMusicArchive(archive, index, memberPattern = musicMember) {
   if (archive.size > MAX_CASSETTE_BYTES) throw new Error('ZIP exceeds the 16 MiB input limit.');
   const entries = await readZipEntries(new Uint8Array(await archive.arrayBuffer()), crc32);
   const files = [];
   const paths = new Set();
   for (const entry of entries) {
-    if (!musicMember.test(entry.path) || entry.path.split('/').includes('__MACOSX')) continue;
+    if (!memberPattern.test(entry.path) || entry.path.split('/').includes('__MACOSX')) continue;
     const name = entry.path.split('/').pop();
     if (name.startsWith('._')) continue;
     const key = entry.path.toLowerCase();
