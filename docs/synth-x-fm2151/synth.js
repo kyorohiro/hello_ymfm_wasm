@@ -80,6 +80,15 @@ for (let ch=0;ch<8;ch++) {
   });
 }
 
+function createKickSample() {
+  const sampleRate=15625;
+  const kick=Float32Array.from({length:3125},(_,i)=>{
+    const t=i/sampleRate;
+    return .6*Math.sin(2*Math.PI*(65*t+3*(1-Math.exp(-45*t))))*Math.exp(-22*t);
+  });
+  return {channels:[kick],sampleRate};
+}
+
 async function startAudio() {
   if (audio) { await audio.context.resume(); return audio; }
   if (starting) return starting;
@@ -95,12 +104,7 @@ async function startAudio() {
       const fm = await createYm2151Audio(context,gains[0]);
       const endpoint = await createOki6258Audio(context,gains[1]);
       const adpcm = createOki6258Client(endpoint.port);
-      const rate = 15625;
-      const kick = Float32Array.from({length:3125}, (_, i) => {
-        const t = i / rate;
-        return .6 * Math.sin(2 * Math.PI * (65*t + 3*(1-Math.exp(-45*t)))) * Math.exp(-22*t);
-      });
-      await adpcm.loadSample({channels:[kick],sampleRate:rate});
+      await adpcm.loadSample(createKickSample());
 
       fm.port.postMessage({method:'clock',args:[clock]});
       const state = inspector.read();
@@ -705,6 +709,46 @@ $('newCassette').onclick=async ()=>{
     window.location.reload();
   } catch(error) { fail(error); }
 };
+async function openCassette(cassette) {
+  await storeCassette(cassette);
+  editor.setSource(cassette.source);
+  showPresets(cassette.presets);
+  await refreshSamples();
+  setFilesOpen(true);
+  changeMode('code');
+}
+$('demoCassette').onclick=async ()=>{
+  if (!window.confirm('Open the bass and kick demo? This replaces index.js, saved FM voices and ADPCM samples.')) return;
+  try {
+    const kick=createKickSample();
+    const sample={bytes:encodeOki6258(kick,kick.sampleRate).bytes,clock:8000000,divisor:512,
+      pan:0,flags:4,range:'Synthesized kick'};
+    const bass=[
+      '@:0 Pulse Bass','LFO: 0 0 0 0 0','CH: 192 3 4 0 0 120 0',
+      'M1: 31 15 4 9 6 28 0 1 0 0 0','C1: 31 9 3 10 4 15 0 1 0 0 0',
+      'M2: 31 20 6 9 8 34 0 2 0 0 0','C2: 31 12 3 10 5 19 0 1 0 0 0',
+    ].join('\n')+'\n';
+    const source=`await opm.loadVoice(0, "/presets/bass.opm");
+await adpcm.loadSample("/samples/sample-1.adpcm");
+setBpm(112);
+
+// Edit the eight bass notes or kick steps, then press Apply.
+const bass = ["C2", "C2", "G2", "Eb2", "F2", "Ab2", "G2", "Bb1"];
+const kick = [true, false, false, true, true, false, false, false];
+
+liveLoop("bass-and-kick", async () => {
+  for (let step = 0; step < bass.length; step++) {
+    if (kick[step]) adpcm.play();
+    opm.noteOn(0, bass[step]);
+    await beat(0.35);
+    opm.keyOff(0);
+    await beat(0.15);
+  }
+});`;
+    await openCassette({source,presets:{'bass.opm':bass},samples:[[1,sample]]});
+    status('Bass and kick demo ready');
+  } catch(error) { fail(error); }
+};
 $('importCassette').onclick=()=>$('cassetteFile').click();
 $('cassetteFile').onchange=async ({target})=>{
   const [file]=target.files;
@@ -713,12 +757,7 @@ $('cassetteFile').onchange=async ({target})=>{
   try {
     const {source,presets,samples}=await unpackCassette(file);
     if (!window.confirm('Replace index.js, saved FM voices and ADPCM samples with this cassette?')) return;
-    await storeCassette({source,presets,samples});
-    editor.setSource(source);
-    showPresets(presets);
-    await refreshSamples();
-    setFilesOpen(true);
-    changeMode('code');
+    await openCassette({source,presets,samples});
     status('Imported '+file.name);
   } catch(error) { fail(error); }
 };
