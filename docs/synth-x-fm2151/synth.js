@@ -1,6 +1,7 @@
 import {packSample,unpackSample} from './sample-archive.js';
 import {packCassette,unpackCassette} from './cassette.js';
 import {listSamples,saveSample,readSample,replaceSamples} from './sample-files.js';
+import {readMdx,readPdx} from './mdx.js';
 import {formatOpmVoice,parseOpm} from '../synth-cps1/opm.js';
 import {setupSongPlayer} from './song-player.js';
 import {setupSynthMenu} from '../synth/synth_menu.js';
@@ -817,6 +818,47 @@ $('voiceFile').onchange=async ({target})=>{
     }));
     const names=storeVoiceFiles(files);
     status('Imported '+names.length+' YM2151 voice(s) into /presets/');
+  } catch(error) { fail(error); }
+};
+$('importMdx').onclick=()=>$('mdxFile').click();
+$('mdxFile').onchange=async ({target})=>{
+  const [file]=target.files;
+  target.value='';
+  if (!file) return;
+  try {
+    const {bank,voices}=readMdx(new Uint8Array(await file.arrayBuffer()));
+    if (voices.length) storeVoiceFiles(voices);
+    const expected=bank && (/\.pdx$/i.test(bank) ? bank : bank+'.pdx');
+    $('importPdx').textContent=expected ? 'PDX ADPCM sample ('+expected+')…' : 'PDX ADPCM sample…';
+    status(file.name+' · '+voices.length+' FM voices'+(expected ? ' · Select '+expected+' separately for ADPCM.' : ''));
+  } catch(error) { fail(error); }
+};
+let pdxSamples=[];
+$('importPdx').onclick=()=>$('pdxFile').click();
+$('pdxFile').onchange=async ({target})=>{
+  const [file]=target.files;
+  target.value='';
+  if (!file) return;
+  try {
+    pdxSamples=readPdx(new Uint8Array(await file.arrayBuffer()));
+    $('pdxName').textContent=file.name;
+    $('pdxSlot').replaceChildren(...pdxSamples.map(({slot,bytes},i)=>new Option('#'+slot+' · '+bytes.length+' bytes',i)));
+    $('pdxPicker').returnValue='';
+    $('pdxPicker').showModal();
+  } catch(error) { fail(error); }
+};
+$('pdxPicker').onclose=async ()=>{
+  const sample=pdxSamples[Number($('pdxSlot').value)];
+  pdxSamples=[];
+  if ($('pdxPicker').returnValue!=='import' || !sample) return;
+  try {
+    const range=$('pdxName').textContent+' #'+sample.slot;
+    const id=await saveSample({bytes:sample.bytes.slice(),clock:8000000,divisor:512,pan:0,flags:4,range});
+    await refreshSamples(id);
+    setFilesOpen(true);
+    $('sampleFolder').open=true;
+    if (!songHasPcm) await loadCapture(id);
+    else status('Imported /samples/'+sampleName(id));
   } catch(error) { fail(error); }
 };
 $('importCapture').onclick=()=>$('captureFile').click();

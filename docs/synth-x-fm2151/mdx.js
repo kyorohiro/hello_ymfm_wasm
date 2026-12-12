@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: BSD-3-Clause
+// Layout: https://github.com/vampirefrog/mdxtools/blob/master/docs/MDX.md
+import {formatOpmVoice} from '../synth-cps1/opm.js';
+
+export function readMdx(bytes) {
+  const titleEnd=bytes.findIndex((b,i)=>b===13 && bytes[i+1]===10 && bytes[i+2]===26);
+  const bankEnd=bytes.indexOf(0,titleEnd+3);
+  const base=bankEnd+1;
+  if (titleEnd<0 || bankEnd<0 || bytes.length-base<20) throw Error('Incomplete MDX header.');
+  const bank=new TextDecoder('shift_jis').decode(bytes.subarray(titleEnd+3,bankEnd));
+  const view=new DataView(bytes.buffer,bytes.byteOffset+base,bytes.length-base);
+  const start=view.getUint16(0);
+  const firstTrack=view.getUint16(2);
+  const tracks=Math.min(start,firstTrack)>=34 ? 16 : 9;
+  const tableEnd=2*(1+tracks);
+  if (start<tableEnd || start>view.byteLength) throw Error('Invalid MDX voice offset.');
+  let end=view.byteLength;
+  for (let i=1;i<=tracks;i++) {
+    const track=view.getUint16(2*i);
+    if (track<tableEnd || track>view.byteLength) throw Error('Invalid MDX track offset.');
+    if (track>=start) end=Math.min(end,track);
+  }
+  const voices=[];
+  if ((end-start)%27) throw Error('Incomplete MDX voice.');
+  for (let pos=start;pos<end;pos+=27) {
+    const b=bytes.subarray(base+pos,base+pos+27);
+    const operators=[0,2,1,3].map(i=>({
+      dt1:b[3+i]>>4&7,mul:b[3+i]&15,tl:b[7+i]&127,ks:b[11+i]>>6,ar:b[11+i]&31,
+      am:Boolean(b[15+i]&128),d1r:b[15+i]&31,dt2:b[19+i]>>6,d2r:b[19+i]&31,
+      d1l:b[23+i]>>4,rr:b[23+i]&15
+    }));
+    const stem='Voice '+b[0];
+    const text=formatOpmVoice(stem,{algorithm:b[1]&7,feedback:b[1]>>3&7,keyMask:b[2]&15,
+      pan:{left:true,right:true},operators},{frequency:0,amDepth:0,pmDepth:0,waveform:0},
+      {enabled:false,frequency:0},'MDX');
+    voices.push({stem,text});
+  }
+  return {bank,voices};
+}
+
+// Original single-bank PDX: https://hed0rah.github.io/audio_files_anatomy/pdx-anatomy.html
+export function readPdx(bytes) {
+  if (bytes.length<768) throw Error('Incomplete PDX sample table.');
+  const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.length);
+  const samples=[];
+  for (let slot=0;slot<96;slot++) {
+    const offset=view.getUint32(slot*8), length=view.getUint32(slot*8+4);
+    if (!length) continue;
+    if (offset<768 || offset+length>bytes.length) throw Error('Invalid PDX sample '+slot+'.');
+    samples.push({slot,bytes:bytes.subarray(offset,offset+length)});
+  }
+  if (!samples.length) throw Error('No ADPCM samples in the first PDX bank.');
+  return samples;
+}
