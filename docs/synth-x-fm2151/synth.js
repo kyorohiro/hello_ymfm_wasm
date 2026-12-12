@@ -144,8 +144,16 @@ new ResizeObserver(([entry]) => {
 const overview=$('fmOverview'), showAllFm=$('showAllFm');
 const renderOverview=createChannelOverview(overview,Array.from({length:8},(_,i)=>ym2151Routing(i)),ch=>panel.selectChannel(ch));
 showAllFm.checked=localStorage.getItem('x-fm2151.showAllFm')==='true';
+$('settingShowAllFm').checked=showAllFm.checked;
+$('opmGlobals').checked=localStorage.getItem('x-fm2151.opmGlobals')==='true';
+$('opmGlobals').onchange=()=>localStorage.setItem('x-fm2151.opmGlobals',String($('opmGlobals').checked));
+$('settingShowAllFm').onchange=()=>{
+  showAllFm.checked=$('settingShowAllFm').checked;
+  showAllFm.onchange();
+};
 overview.hidden=!showAllFm.checked;
 showAllFm.onchange=()=>{
+  $('settingShowAllFm').checked=showAllFm.checked;
   overview.hidden=!showAllFm.checked;
   dirty=true;
   localStorage.setItem('x-fm2151.showAllFm',String(showAllFm.checked));
@@ -425,6 +433,7 @@ async function loadCapture(id,codeActive) {
     $('material').textContent=sampleName(id)+' · '+sample.bytes.length+' bytes · '+sample.range+' · '+['L + R','L','R','Muted'][sample.pan];
     if (!codeActive) {
       document.querySelector('[data-tab=pcm]').click();
+      selectFile('/samples/'+sampleName(id));
       status('Loaded /samples/'+sampleName(id));
     }
   } finally { if (!adopted) endpoint.dispose(); }
@@ -433,6 +442,8 @@ async function refreshSamples(selected) {
   const ids=await listSamples();
   $('sampleFiles').replaceChildren(...ids.map(id=>{
     const button=document.createElement('button');
+    button.className='file-entry';
+    button.dataset.path='/samples/'+sampleName(id);
     button.textContent=sampleName(id);
     button.onclick=()=>loadCapture(id).catch(fail);
     return button;
@@ -442,6 +453,7 @@ async function refreshSamples(selected) {
   if (ids.includes(Number(previous))) choice.value=String(previous);
   $('exportCapture').disabled=!ids.length;
   $('sampleFolder').hidden=!ids.length;
+  selectFile(currentFile);
   syncAssetLoop();
 }
 refreshSamples().catch(fail);
@@ -520,7 +532,19 @@ editor = setupSynthMonacoEditor({
   run:apply=>$(apply?'applyCode':'run').click(),
 });
 $('filesToggle').disabled = false;
-$('openScript').onclick = () => changeMode('code');
+let currentFile='/index.js';
+function selectFile(path) {
+  currentFile=path;
+  for (const item of $('fileTree').querySelectorAll('.file-entry')) {
+    if(item.dataset.path===path)item.setAttribute('aria-current','true');
+    else item.removeAttribute('aria-current');
+  }
+}
+$('openScript').onclick = () => {
+  codeView='code';
+  changeMode('code');
+  selectFile('/index.js');
+};
 const presetKey = 'x-fm2151.opm-presets';
 function readPresets() {
   return JSON.parse(localStorage.getItem(presetKey) ?? '{}');
@@ -530,6 +554,8 @@ function showPresets(presets,selected) {
   list.replaceChildren();
   for (const [name,text] of Object.entries(presets)) {
     const button = document.createElement('button');
+    button.className='file-entry';
+    button.dataset.path='/presets/'+name;
     button.textContent = name;
     button.title = 'Load on the selected FM channel';
     button.onclick = () => {
@@ -544,6 +570,8 @@ function showPresets(presets,selected) {
           editVoice('setNoise',[voice.noise]);
         }
         $('voiceChoice').value=name;
+        selectFile(button.dataset.path);
+        document.querySelector('[data-tab=fm]').click();
         dirty = true;
         status('Loaded /presets/'+name+' on CH'+(ch+1));
       } catch (error) { fail(error); }
@@ -555,6 +583,7 @@ function showPresets(presets,selected) {
   if (Object.hasOwn(presets,previous)) choice.value=previous;
   $('exportVoice').disabled=!list.childElementCount;
   $('presetFolder').hidden = !list.childElementCount;
+  selectFile(currentFile);
   syncAssetLoop();
 }
 try { showPresets(readPresets()); } catch (error) { fail(error); }
@@ -712,6 +741,7 @@ $('newCassette').onclick=async ()=>{
 async function openCassette(cassette) {
   await storeCassette(cassette);
   editor.setSource(cassette.source);
+  selectFile('/index.js');
   showPresets(cassette.presets);
   await refreshSamples();
   setFilesOpen(true);

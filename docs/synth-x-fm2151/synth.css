@@ -118,3 +118,15 @@ nav, [data-mode=code] #sourceTabs { background: var(--shell); }
 #songMixer strong { margin-inline-end:auto; font-size:.84rem }
 #songMixer button { padding:.18rem .4rem; font-size:.8rem }
 #songMixer .song-muted strong { color:var(--muted); font-weight:normal }
+
+#files .files-heading h2 { margin:0 0 .35rem }
+#fileTree details > div { margin-left:.55rem; padding-left:.35rem; border-left:1px solid var(--line) }
+#fileTree .file-entry:hover { background:var(--keycap) }
+#fileTree .file-entry[aria-current=true] { background:var(--deep-green) }
+#mixer { display:block }
+#workbench :is(#mixer,#setting) fieldset + fieldset { margin-top:.7rem }
+#workbench :is(#mixer,#setting) legend { font-size:.86rem; font-weight:700 }
+#mixer .chip-levels label { display:grid; grid-template-columns:5rem minmax(4rem,16rem) 4ch; gap:.5rem; margin:.25rem 0; font-size:.86rem }
+#mixer .chip-levels input { width:100%; margin:0 }
+#songMixer { grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)) }
+#setting label { display:flex; align-items:center; gap:.4rem; margin:.35rem 0; font-size:.86rem }
