@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {mdxPlayback} from './mdx-playback.js';
+import {readMdx} from './mdx.js';
 
 import {MockSoundEngine,drainPlayer} from '../../tetorica_src/runtime/test-support/vgm-engine-mock.js';
 import {VgmPlayer} from '../js/vgmplayer.js';
@@ -16,6 +17,24 @@ function song(track,bank='',pcm=[0xf1,0],algorithm=7) {
   voice.set([0,algorithm,15]);
   return Uint8Array.from([13,10,26,...new TextEncoder().encode(bank),0,...header,...tracks.flat(),...voice,255]);
 }
+test('an aligned Michiko trailer after the final voice preserves import and playback',()=>{
+  const plain=song([0xfd,0,0x80,7,0xf1,0]).slice(0,-1);
+  const trailer=new TextEncoder().encode('Michiko');
+  const signed=Uint8Array.from([...plain,...trailer]);
+  assert.deepEqual(readMdx(signed),readMdx(plain));
+  assert.deepEqual(mdxPlayback(signed),mdxPlayback(plain));
+  for(const malformed of [
+    plain.slice(0,-1),
+    Uint8Array.from([...plain.slice(0,-1),...trailer]),
+    Uint8Array.from([...plain.slice(0,-27),...trailer]),
+    Uint8Array.from([...plain,...trailer.slice(0,-1),0])
+  ]) assert.throws(()=>readMdx(malformed),/Incomplete MDX voice/);
+  // Put a track immediately after the signature, making the voice table non-final.
+  const internal=Uint8Array.from([...signed,0xf1,0]);
+  new DataView(internal.buffer,4).setUint16(18,signed.length-4);
+  assert.throws(()=>readMdx(internal),/Incomplete MDX voice/);
+});
+
 test('two repeated notes produce separate gates at the Timer B rate',()=>{
   const vgm=mdxPlayback(song([0xff,215,0xfd,0,0xfb,0x83,0xf6,2,0,0x80,47,0xf5,0xff,0xfb,0xf1,0]));
   const view=new DataView(vgm.buffer);

@@ -2,6 +2,8 @@
 // Layout: https://github.com/vampirefrog/mdxtools/blob/master/docs/MDX.md
 import {formatOpmVoice} from '../synth-cps1/opm.js';
 
+const michikoTrailer=new TextEncoder().encode('Michiko');
+
 function mdxHeader(bytes) {
   const titleEnd=bytes.findIndex((b,i)=>b===13 && bytes[i+1]===10 && bytes[i+2]===26);
   const bankEnd=bytes.indexOf(0,titleEnd+3);
@@ -34,6 +36,11 @@ export function readMdxLayout(bytes) {
     if (track>=start) end=Math.min(end,track);
   }
   const patches=new Map();
+  const size=end-start;
+  if (end===view.byteLength && size>=27 && size%27===michikoTrailer.length &&
+      michikoTrailer.every((byte,i)=>bytes[base+end-michikoTrailer.length+i]===byte)) {
+    end-=michikoTrailer.length;
+  }
   if ((end-start)%27===1 && bytes[base+end-1]===0xff) end--;
   if ((end-start)%27) throw Error('Incomplete MDX voice.');
   for (let pos=start;pos<end;pos+=27) {
