@@ -16,6 +16,16 @@ for (const [label, Parser] of [['web',Ym2612VGM],['docs',DocsVGM]]) {
     assert.deepEqual(mock.trace, [register(0,chip,port,address,value)]);
     assert.deepEqual(mock.warnings, []);
   });
+  test(`${label}: consecutive PCM blocks preceding the first event use bounded stack`,()=>{
+    const commands=[];
+    for(let i=0;i<10000;i++) commands.push(0x67,0x66,4,1,0,0,0,i&255);
+    commands.push(0x62,0x66);
+    const parser=new Parser(vgmBytes(commands));
+    assert.deepEqual(parser.step(),{type:'wait',samples:735});
+    assert.equal(parser.dataBanks.get(4).length,10000);
+    assert.equal(parser.dataBanks.get(4).at(-1),9999&255);
+    assert.deepEqual(parser.step(),{type:'end'});
+  });
   test(`${label}: wait forms preserve absolute write times and end ignores trailing data`, () => {
     const mock = mockChips();
     const bytes = vgmBytes([0x50,0x90, 0x70,0x51,0x10,1, 0x7f,0x51,0x10,2,

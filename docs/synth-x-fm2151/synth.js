@@ -827,6 +827,7 @@ $('mdxFile').onchange=async ({target})=>{
   if (!file) return;
   try {
     const {bank,voices}=readMdx(new Uint8Array(await file.arrayBuffer()));
+    selectSongs([file]);
     if (voices.length) storeVoiceFiles(voices);
     const expected=pdxName(bank);
     $('importPdx').textContent=expected ? 'PDX ADPCM sample ('+expected+')…' : 'PDX ADPCM sample…';
@@ -875,7 +876,7 @@ $('captureFile').onchange=async ({target})=>{
   } catch(error) { fail(error); }
 };
 
-const sendPreview = setupSongPlayer(startAudio,fail,updateSongMonitor,()=>{
+const {sendPreview,selectSongs} = setupSongPlayer(startAudio,fail,updateSongMonitor,()=>{
   for (const id of held.keys()) release(id);
   panel.releaseAll();
   $('saveCh').disabled=true;

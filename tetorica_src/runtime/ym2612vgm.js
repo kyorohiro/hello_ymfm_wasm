@@ -513,6 +513,12 @@ export class Ym2612VGM {
    * @returns {Ym2612VgmEvent}
    */
   step() {
+    let event;
+    do {event=this.#readCommand();} while (event===undefined);
+    return event;
+  }
+
+  #readCommand() {
     if (this.ended) {
       return { type: "end" };
     }
@@ -815,7 +821,7 @@ export class Ym2612VGM {
         if ((dataType === 1 || dataType === 2) && rawSize >>> 31) {
           this.#warn("Skipping data for unsupported second " + (dataType === 1 ? "RF5C68" : "RF5C164") + " chip");
           this.position += 7 + size;
-          return this.step();
+          return;
         }
         if ([0x84, 0x87, 0x88].includes(dataType)) {
           if (size < 8) throw new Error('Invalid OPL sample block header');
@@ -888,7 +894,7 @@ export class Ym2612VGM {
         }
         this.#storeDataBlock(dataType, this.position + 7, size);
         this.position += 7 + size;
-        return this.step();
+        return;
       }
       case 0x61: {
         this.#ensureAvailable(3);
@@ -928,7 +934,7 @@ export class Ym2612VGM {
       }
       this.#storePcmRamWrite(this.position);
       this.position += 12;
-      return this.step();
+      return;
     }
 
     if (command >= 0x70 && command <= 0x7f) {
@@ -944,14 +950,14 @@ export class Ym2612VGM {
 
     if (command >= 0x90 && command <= 0x95) {
       this.#handleDacStreamCommand(command);
-      return this.step();
+      return;
     }
 
     if (command === 0xe0) {
       this.#ensureAvailable(5);
       this.dataBankCursor = readUint32LE(this.view, this.position + 1);
       this.position += 5;
-      return this.step();
+      return;
     }
 
     const ignoredLength = ignoredCommandLength(command);
@@ -959,7 +965,7 @@ export class Ym2612VGM {
       this.#ensureAvailable(ignoredLength);
       this.#warn(`Skipping known unsupported VGM command ${formatHexNumber(command)} (${ignoredLength} bytes)`);
       this.position += ignoredLength;
-      return this.step();
+      return;
     }
 
     throw new Error(`Unsupported VGM command 0x${command.toString(16).padStart(2, "0")}`);

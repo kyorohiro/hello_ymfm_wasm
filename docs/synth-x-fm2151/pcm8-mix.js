@@ -70,7 +70,6 @@ export function mixPcm8(input,samples,lastTick,panMask=3) {
         lane.pcm=decoded.get(e.value);lane.position=0;break;
       case 'stop': lane.pcm=null;break;
       case 'volume':
-        if (e.value>15) throw Error('PCM8 fine volume is not supported.');
         lane.volume=e.value;break;
       case 'rate': lane.rate=e.value;break;
       case 'pan': lane.pan=e.value;break;

@@ -124,6 +124,18 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
     }
     return compileMdx(bytes,new Uint8Array(await bank.arrayBuffer()),request);
   }
+  function selectSongs(added,banks=[]) {
+    stop();
+    clearBankRequest();
+    const first=tracks.length;
+    for (const file of added) {
+      $('songs').add(new Option(file.name,String(tracks.length)));
+      bankChoices.set(file,banks);
+      tracks.push(file);
+    }
+    $('songs').selectedIndex=first;
+    $('referenceSong').hidden=false;controls('idle');
+  }
   $('chooseSong').onclick=()=>$('songFile').click();
   $('songFile').onchange=async event=>{
     const files=Array.from(event.target.files);
@@ -144,16 +156,7 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
         clearBankRequest();$('playSong').click();return;
       }
       if (!added.length) throw Error('No MDX, VGM or VGZ tracks found.');
-      stop();
-      clearBankRequest();
-      const first=tracks.length;
-      for (const file of added) {
-        $('songs').add(new Option(file.name,String(tracks.length)));
-        bankChoices.set(file,banks);
-        tracks.push(file);
-      }
-      $('songs').selectedIndex=first;
-      $('referenceSong').hidden=false;controls('idle');
+      selectSongs(added,banks);
     } catch(error) {fail(error);} finally {input.disabled=false;}
   };
   $('songs').onchange=()=>{clearBankRequest();stop();};
@@ -201,5 +204,5 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
     } catch(error) {if(request===revision){stop();fail(error);}}
   };
   for(const id of ['fm-level','pcm-level']) $(id).addEventListener('input',()=>node?.port.postMessage({levels:levels()}));
-  return command => { if (!waitingForSeek) node?.port.postMessage({preview:command}); };
+  return {selectSongs,sendPreview(command) {if (!waitingForSeek) node?.port.postMessage({preview:command});}};
 }

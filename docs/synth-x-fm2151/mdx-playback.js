@@ -170,8 +170,11 @@ export function mdxPlayback(bytes,pdxBytes) {
             // PCM8 reads these part settings at sample start, including after a tie.
             if (pcm8) {
               event(tick+delay,'rate',pcmRate,ch-8);
-              event(tick+delay,'volume',volume,ch-8);
-              event(tick+delay,'pan',pan,ch-8);
+              // Fine attenuation selects the loudest coarse step at or below
+              // the requested level. Beyond the quietest step MXDRVg mutes.
+              const level=volume<128?volume:steps.findLastIndex(a=>a>=(volume&127));
+              event(tick+delay,'volume',Math.max(0,level),ch-8);
+              event(tick+delay,'pan',level<0?0:pan,ch-8);
             }
             event(tick+delay,'sample',slot,ch-8);
             held=true;
@@ -290,9 +293,8 @@ export function mdxPlayback(bytes,pdxBytes) {
   }
   const extendedNote=events.some(e=>e.register==='sample' && e.channel>0);
   const hasSidePan=events.some(e=>e.register==='pan' && (e.value===1 || e.value===2));
-  const fineVolume=events.some(e=>e.register==='volume' && e.value>15);
   const unityVolume=events.every(e=>e.register!=='volume' || e.value===15);
-  const directPartP=!extendedNote && (fineVolume || (hasSidePan && unityVolume));
+  const directPartP=!extendedNote && hasSidePan && unityVolume;
   const mixParts=pcm8 && usedSlots.size>0 && !directPartP;
   const stereo=mixParts && hasSidePan;
   if (mixParts) {

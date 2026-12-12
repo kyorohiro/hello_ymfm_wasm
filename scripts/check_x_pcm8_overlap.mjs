@@ -231,3 +231,27 @@ if(process.argv[2]) await measureControls('MXDRVg',reference);
 const [soloQuiet]=await render(score('p',9,8,1));
 const [soloLoud]=await render(score('p',9,15,1));
 assert.ok(Math.abs(rms(soloQuiet,12500,16200)/rms(soloLoud,12500,16200)-.2)<.01);
+
+// Each lower bound was measured by sweeping $80..$FF on Q in MXDRVg.
+async function compareFineVolume(label,play){
+  const starts=[0x80,0x83,0x86,0x89,0x8b,0x8e,0x91,0x93,0x96,0x99,0x9b,0x9e,0xa1,0xa3,0xa6,0xa9,0xab];
+  const fixture=volume=>{
+    const end=[0xf1,0],rest=[95,...end],tracks=Array.from({length:16},()=>rest);
+    tracks[0]=[0xe8,0xff,216,...rest];
+    tracks[8]=[0xfb,15,0xfc,1,0x80,79,...end];
+    tracks[9]=[0xfb,volume,0xfc,2,0x81,39,...end];
+    return assemble(tracks);
+  };
+  const coarse=[];
+  for(let level=0;level<=15;level++) coarse.push(await play(fixture(level),'v'+level));
+  const silent=new Float32Array(frames);
+  for(let value=128;value<=255;value++){
+    const level=15-starts.findLastIndex(start=>value>=start);
+    const [left,right]=await play(fixture(value),'fine'+value);
+    assert.deepEqual(left,coarse[15][0],label+' independent P, '+value);
+    assert.deepEqual(right,level<0?silent:coarse[level][1],label+' Q level, '+value);
+  }
+  console.log(label,'128 fine volume values matched the coarse or silent control');
+}
+await compareFineVolume('Tetorica',render);
+if(process.argv[2]) await compareFineVolume('MXDRVg',reference);
