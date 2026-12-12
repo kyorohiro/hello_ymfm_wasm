@@ -6,14 +6,14 @@ import {MockSoundEngine,drainPlayer} from '../../tetorica_src/runtime/test-suppo
 import {VgmPlayer} from '../js/vgmplayer.js';
 import {createOki6258Registers,oki6258Divisor} from '../vgm_analyzer/oki6258_samples.js';
 
-function song(track,bank='',pcm=[0xf1,0]) {
+function song(track,bank='',pcm=[0xf1,0],algorithm=7) {
   const tracks=[track,...Array.from({length:7},()=>[0xf1,0]),pcm];
   const header=new Uint8Array(20),v=new DataView(header.buffer);
   let offset=20;
   tracks.forEach((commands,i)=>{v.setUint16(i*2+2,offset);offset+=commands.length;});
   v.setUint16(0,offset);
   const voice=new Uint8Array(27);
-  voice.set([0,7,15]);
+  voice.set([0,algorithm,15]);
   return Uint8Array.from([13,10,26,...new TextEncoder().encode(bank),0,...header,...tracks.flat(),...voice,255]);
 }
 test('two repeated notes produce separate gates at the Timer B rate',()=>{
@@ -61,24 +61,28 @@ test('PDX slots, rate, pan and stop reach MSM6258 alongside FM writes',()=>{
 });
 
 // Relative KC/KF trajectories sampled once per MXDRVg tick (see REFERENCES.md).
-function pitchTrace(commands,count) {
-  const vgm=mdxPlayback(song([0xff,216,0xfd,0,...commands,0xf1,0]));
+function registerTrace(commands,count,read,algorithm=7) {
+  const vgm=mdxPlayback(song([0xff,216,0xfd,0,...commands,0xf1,0],'',[0xf1,0],algorithm));
   const trace=[];
-  let kc=0,kf=0;
+  const registers=new Uint8Array(256);
   for(let i=64;i<vgm.length;) {
     const op=vgm[i++];
     if(op===0x54) {
       const register=vgm[i++],value=vgm[i++];
-      if(register===0x28) kc=value;
-      if(register===0x30) kf=value>>2;
+      registers[register]=value;
     } else if(op===0x61) {
       const wait=vgm[i]+256*vgm[i+1];i+=2;
       const ticks=Math.round(wait/(44100*0.01024));
-      const pitch=((kc>>4)*12+(kc&15)-((kc&15)>>2))*64+kf;
-      for(let t=0;t<ticks;t++) trace.push(pitch-32*64);
+      for(let t=0;t<ticks;t++) trace.push(read(registers));
     } else {assert.equal(op,0x66);break;}
   }
   return trace.slice(0,count);
+}
+function pitchTrace(commands,count) {
+  return registerTrace(commands,count,r=>{
+    const kc=r[0x28];
+    return ((kc>>4)*12+(kc&15)-((kc&15)>>2)-32)*64+(r[0x30]>>2);
+  });
 }
 test('MXDRVg FM pitch trajectories for saw, square, triangle and coarse triangle',()=>{
   for(const [mode,expected] of [
@@ -97,4 +101,22 @@ test('pitch LFO delay restarts at note boundaries, and off/on disables/restarts 
 test('portamento accumulates signed fractional pitch and resets on the next note',()=>{
   assert.deepEqual(pitchTrace([0xf2,1,128,0xa0,5,0xa0,2],9),[0,1,3,4,6,7,0,0,0]);
   assert.deepEqual(pitchTrace([0xf2,255,128,0xa0,5,0xa0,2],9),[0,-1,-1,-2,-2,-3,0,0,0]);
+});
+
+test('MXDRVg volume LFO drives carrier TL independently of modulator TL',()=>{
+  for(const [mode,expected] of [
+    [0,[0,1,2,3,0,1,2,3]],
+    [1,[0,0,0,0,1,1,1,1]],
+    [2,[0,1,2,3,4,3,2,1]]
+  ]) {
+    const trace=registerTrace([0xeb,mode,0,4,1,0,0xa0,7],8,
+      r=>[r[0x60],r[0x68],r[0x70],r[0x78]],4);
+    assert.deepEqual(trace,expected.map(offset=>[0,0,21+offset,21+offset]));
+  }
+});
+test('volume LFO resumes from its start and honors note delay and fractional negative depth',()=>{
+  const setup=[0xeb,2,0,4,255,128];
+  const trace=registerTrace([0xe9,3,...setup,0xa0,7,0xeb,0x80,0xa0,3,0xeb,0x81,0xa0,5],18,r=>r[0x78]-21);
+  assert.deepEqual(trace,[0,0,2,1,1,0,0,0,0,0,0,0,0,0,2,1,1,0]);
+  assert.throws(()=>mdxPlayback(song([0xeb,3])),/volume LFO waveform 3/);
 });

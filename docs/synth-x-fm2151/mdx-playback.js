@@ -58,12 +58,29 @@ export function mdxPlayback(bytes,pdxBytes) {
       event(at,0x30+ch,(pitch&63)<<2);
       lastPitch=pitch;
     }
-    function advancePitch(length,amount) {
-      if (ch>=8 || (!amount && !lfoEnabled)) return;
+    let tremolo=null,tremoloEnabled=false,tremoloTick=0,tremoloWait=0,lastAttenuation=0;
+    function volumeOffset() {
+      if (!tremoloEnabled || tremoloWait) return 0;
+      const {shape,period,depth}=tremolo;
+      const phase=tremoloTick%period,back=tremoloTick>=period;
+      const step=shape===0?phase:shape===1?Number(back):back?period-phase:phase;
+      const span=((shape===1?1:period)*depth)<<16>>16;
+      return (((step*depth-Math.min(0,span))&65535)>>8);
+    }
+    function updateVolume(at) {
+      const offset=volumeOffset();
+      if (offset!==lastAttenuation) levels(at,true);
+    }
+    function advanceModulation(length,amount) {
+      if (ch>=8 || (!amount && !lfoEnabled && !tremoloEnabled)) return;
       for(let n=1;n<=length;n++) {
         slideOffset+=amount;
         stepLfo();
-        if (n<length) pitchAt(tick+n);
+        if (tremoloEnabled) {
+          if (tremoloWait) tremoloWait--;
+          else tremoloTick=(tremoloTick+1)%(2*tremolo.period);
+        }
+        if (n<length) {pitchAt(tick+n);updateVolume(tick+n);}
       }
     }
     const repeats=[];
@@ -73,13 +90,15 @@ export function mdxPlayback(bytes,pdxBytes) {
     }
     function word() {const value=byte()*256+byte();return value>=32768?value-65536:value;}
     function write(reg,value) {event(tick,reg,value);}
-    function levels() {
+    function levels(at=tick,carriersOnly=false) {
       if (ch>=8 && pcm8) event(tick,'volume',volume,ch-8);
       if (!patch) return;
       const mask=carriers[patch[1]&7];
+      lastAttenuation=volumeOffset();
       for (let i=0;i<4;i++) {
         const attenuation=volume>=128 ? volume&127 : steps[volume];
-        write(0x60+8*i+ch,Math.min(127,(patch[7+i]&127)+((mask>>i&1)?attenuation:0)));
+        const carrier=Boolean(mask&(1<<i));
+        if (carrier || !carriersOnly) event(at,0x60+8*i+ch,Math.min(127,(patch[7+i]&127)+(carrier?attenuation+lastAttenuation:0)));
       }
     }
     function setVoice(id) {
@@ -100,7 +119,7 @@ export function mdxPlayback(bytes,pdxBytes) {
     while (pos<track.length) {
       if (++operations>250000 || tick>1000000) throw Error('MDX exceeds the playback sequence limit.');
       const op=byte();
-      if (op<128) {off(tick);if(ch<8) pitchAt(tick);advancePitch(op+1,0);tick+=op+1;continue;}
+      if (op<128) {off(tick);if(ch<8) {pitchAt(tick);updateVolume(tick);}advanceModulation(op+1,0);tick+=op+1;continue;}
       if (op<224) {
         const length=byte()+1;
         const sounding=gate<=8 ? Math.max(1,Math.floor(length*gate/8)) : Math.max(1,length-(256-gate));
@@ -125,10 +144,12 @@ export function mdxPlayback(bytes,pdxBytes) {
           lfoWait=lfoDelay-1;
           if(lfoWait) lfo.offset=0;
         }
+        if (lfoDelay && tremoloEnabled && !held) {tremoloTick=0;tremoloWait=lfoDelay-1;}
+        updateVolume(tick);
         pitchAt(tick);
         if (!held && delay<sounding) {event(tick+delay,8,ch|((patch?.[2]??15)&15)<<3);held=true;}
         if (!legato) off(tick+sounding);
-        advancePitch(length,glide);glide=0;
+        advanceModulation(length,glide);glide=0;
         legato=false;
         tick+=length;
         continue;
@@ -175,6 +196,18 @@ export function mdxPlayback(bytes,pdxBytes) {
             const period=word()&65535,depth=word()*(mode>=4?256:1);
             lfo={shape:mode&3,period,depth};lfoEnabled=true;lfoWait=0;resetLfo();
           }
+          break;
+        }
+        case 0xeb: {
+          const mode=byte();
+          if (mode===0x80) tremoloEnabled=false;
+          else if (mode===0x81) tremoloEnabled=Boolean(tremolo);
+          else {
+            if (mode>2) throw Error('Unsupported MDX volume LFO waveform '+mode+' on track '+(ch+1)+'.');
+            tremolo={shape:mode,period:(word()&65535)||65536,depth:word()};
+            tremoloEnabled=true;
+          }
+          tremoloTick=0;tremoloWait=0;
           break;
         }
         case 0xe9: lfoDelay=byte();break;
