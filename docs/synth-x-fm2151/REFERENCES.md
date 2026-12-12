@@ -49,3 +49,11 @@ PCM8 対応の目標は、MXDRV で同じ MDX・PDX を演奏したときの挙�
 curl -fsSL https://goroman.github.io/mdx/mdx.wasm.js -o /tmp/mxdrvg-worklet.js
 node scripts/check_x_pcm8_overlap.mjs /tmp/mxdrvg-worklet.js
 ```
+
+### FM の音程 LFO とポルタメント（2026-12-12）
+
+対象は MDX の $EC（ソフトウェア音程 LFO）、$E9（LFO ディレイ）、$F2（ポルタメント）。バイナリの並びは [MXDRV データ資料](https://w.atwiki.jp/mxdrv/pages/23.html) と [mdxtools の命令表](https://github.com/vampirefrog/mdxtools/blob/master/docs/MDX.md) を参照した。$EC の短縮形の ON/OFF は資料間で表記が異なるため、上記 MXDRVg ワークレットの出力を採用した。$80 で変調が止まり、$81 で設定済みの波形が先頭から再開した。
+
+FM A で同じ音符を繰り返し、別トラックで毎 tick マーカーを書き、YM2151 の KC/KF（$28/$30）を観測した。タイマー B は216。周期4、変位 $0100 の三角波の最初の8 tick は、無変調時からの相対値が 1, 2, 3, 2, 1, 0, −1, 0（単位は半音の1/64）になった。$F2 $01 $80 は 0, 1, 3, 4, 6, 7 と上昇し、次の通常音符で変位がゼロに戻った。比較は音程の相対変化を対象とした。波形番号3・7の挙動は未確定。
+
+[回帰テスト](./mdx-playback.test.mjs) には波形、ディレイ、停止／再開、正負の滑音を収録。実曲では TAMA.MDX と SOLM0A.MDX をブラウザーで開き、発音・一時停止後の試奏・シーク・再開を確認した。

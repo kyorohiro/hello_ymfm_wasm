@@ -26,6 +26,46 @@ export function mdxPlayback(bytes,pdxBytes) {
   for (const [ch,track] of sequences.entries()) {
     let sensitivity=0,pcmBank=0;
     let pos=0,tick=0,volume=8,pan=3,patch,gate=8,detune=0,legato=false,held=false,delay=0;
+    let glide=0,lfo=null,lfoEnabled=false,lfoDelay=0,lfoWait=0;
+    let notePitch=null,lastPitch=null,slideOffset=0;
+    // LFO and glide accumulators use 1/256 of a YM2151 key-fraction step.
+    function resetLfo() {
+      lfo.delta=lfo.depth;
+      lfo.left=(lfo.shape===1?lfo.period:lfo.period>>1)||65536;
+      lfo.offset=lfo.shape===2?lfo.depth:0;
+    }
+    function stepLfo() {
+      if (!lfoEnabled || !lfo) return;
+      if (lfoWait) {
+        if (!--lfoWait) resetLfo();
+        return;
+      }
+      if (lfo.shape===1) lfo.offset=lfo.delta;
+      else lfo.offset+=lfo.delta;
+      if (!--lfo.left) {
+        lfo.left=lfo.period||65536;
+        if (lfo.shape===0) lfo.offset=-lfo.offset;
+        else lfo.delta=-lfo.delta;
+      }
+    }
+    function pitchAt(at) {
+      if (notePitch===null) return;
+      const offset=slideOffset+(lfoEnabled && lfo?lfo.offset:0);
+      const pitch=Math.max(0,Math.min(95*64+63,notePitch+Math.floor(offset/256)));
+      if (pitch===lastPitch) return;
+      const note=pitch>>6;
+      event(at,0x28+ch,(Math.floor(note/12)<<4)|semitones[note%12]);
+      event(at,0x30+ch,(pitch&63)<<2);
+      lastPitch=pitch;
+    }
+    function advancePitch(length,amount) {
+      if (ch>=8 || (!amount && !lfoEnabled)) return;
+      for(let n=1;n<=length;n++) {
+        slideOffset+=amount;
+        stepLfo();
+        if (n<length) pitchAt(tick+n);
+      }
+    }
     const repeats=[];
     function byte() {
       if (pos>=track.length) throw Error('Truncated MDX track '+(ch+1)+'.');
@@ -60,7 +100,7 @@ export function mdxPlayback(bytes,pdxBytes) {
     while (pos<track.length) {
       if (++operations>250000 || tick>1000000) throw Error('MDX exceeds the playback sequence limit.');
       const op=byte();
-      if (op<128) {off(tick);tick+=op+1;continue;}
+      if (op<128) {off(tick);if(ch<8) pitchAt(tick);advancePitch(op+1,0);tick+=op+1;continue;}
       if (op<224) {
         const length=byte()+1;
         const sounding=gate<=8 ? Math.max(1,Math.floor(length*gate/8)) : Math.max(1,length-(256-gate));
@@ -78,19 +118,24 @@ export function mdxPlayback(bytes,pdxBytes) {
           tick+=length;
           continue;
         }
-        const pitch=Math.max(0,Math.min(95*64+63,(op-128)*64+detune));
-        const note=pitch>>6;
-        write(0x28+ch,(Math.floor(note/12)<<4)|semitones[note%12]);
-        write(0x30+ch,(pitch&63)<<2);
+        notePitch=(op-128)*64+detune;
+        slideOffset=0;
+        if (lfoDelay && lfoEnabled && lfo && !held) {
+          resetLfo();
+          lfoWait=lfoDelay-1;
+          if(lfoWait) lfo.offset=0;
+        }
+        pitchAt(tick);
         if (!held && delay<sounding) {event(tick+delay,8,ch|((patch?.[2]??15)&15)<<3);held=true;}
         if (!legato) off(tick+sounding);
+        advancePitch(length,glide);glide=0;
         legato=false;
         tick+=length;
         continue;
       }
       switch (op) {
         case 0xff: event(tick,-1,byte()); break;
-        case 0xfe: write(byte(),byte()); break;
+        case 0xfe: write(byte(),byte());lastPitch=null;break;
         case 0xfd: {const id=byte();if(ch<8)setVoice(id);else pcmBank=id;break;}
         case 0xfc: pan=byte()&3;if(ch<8)write(0x20+ch,(pan<<6)|((patch?.[1]??0)&63));else event(tick,'pan',pan,ch-8);break;
         case 0xfb: volume=byte();if(volume>15 && volume<128)throw Error('Invalid MDX volume.');levels();break;
@@ -113,6 +158,7 @@ export function mdxPlayback(bytes,pdxBytes) {
           if (repeats.at(-1).remaining===1) {pos=target+2;repeats.pop();}
           break;
         }
+        case 0xf2: glide=word();break;
         case 0xf3: detune=word();break;
         case 0xf1: {if(byte())byte();pos=track.length;break;} // Play one pass of song loops.
         case 0xf0: delay=byte();break;
@@ -120,6 +166,18 @@ export function mdxPlayback(bytes,pdxBytes) {
           if(noise>4)throw Error('Unsupported PCM rate F'+noise+'.');
           event(tick,'rate',noise,ch-8);
         }break;}
+        case 0xec: {
+          const mode=byte();
+          if (mode===0x80) lfoEnabled=false;
+          else if (mode===0x81) {lfoEnabled=Boolean(lfo);if(lfo)resetLfo();lfoWait=0;}
+          else {
+            if (mode>7 || (mode&3)===3) throw Error('Unsupported MDX pitch LFO waveform '+mode+' on track '+(ch+1)+'.');
+            const period=word()&65535,depth=word()*(mode>=4?256:1);
+            lfo={shape:mode&3,period,depth};lfoEnabled=true;lfoWait=0;resetLfo();
+          }
+          break;
+        }
+        case 0xe9: lfoDelay=byte();break;
         case 0xea: {
           const mode=byte();
           if (mode===0x80 || mode===0x81) write(0x38+ch,mode===0x81?sensitivity:0);

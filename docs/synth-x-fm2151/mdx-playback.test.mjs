@@ -33,7 +33,7 @@ test('two repeated notes produce separate gates at the Timer B rate',()=>{
 });
 test('reports external banks, unsupported instructions and truncated notes',()=>{
   assert.throws(()=>mdxPlayback(song([0xf1,0],'KIT')),/PDX KIT/);
-  assert.throws(()=>mdxPlayback(song([0xec,0])),/\$EC on track 1/);
+  assert.throws(()=>mdxPlayback(song([0xec,0])),/Truncated/);
   assert.throws(()=>mdxPlayback(song([0x83])),/Truncated/);
 });
 
@@ -58,4 +58,43 @@ test('PDX slots, rate, pan and stop reach MSM6258 alongside FM writes',()=>{
   assert.equal(writes[2][0],Math.round(4*56*1024*44100/4000000));
   assert.deepEqual(gates,[120,0]);
   assert.equal(regs.state.playing,false);
+});
+
+// Relative KC/KF trajectories sampled once per MXDRVg tick (see REFERENCES.md).
+function pitchTrace(commands,count) {
+  const vgm=mdxPlayback(song([0xff,216,0xfd,0,...commands,0xf1,0]));
+  const trace=[];
+  let kc=0,kf=0;
+  for(let i=64;i<vgm.length;) {
+    const op=vgm[i++];
+    if(op===0x54) {
+      const register=vgm[i++],value=vgm[i++];
+      if(register===0x28) kc=value;
+      if(register===0x30) kf=value>>2;
+    } else if(op===0x61) {
+      const wait=vgm[i]+256*vgm[i+1];i+=2;
+      const ticks=Math.round(wait/(44100*0.01024));
+      const pitch=((kc>>4)*12+(kc&15)-((kc&15)>>2))*64+kf;
+      for(let t=0;t<ticks;t++) trace.push(pitch-32*64);
+    } else {assert.equal(op,0x66);break;}
+  }
+  return trace.slice(0,count);
+}
+test('MXDRVg FM pitch trajectories for saw, square, triangle and coarse triangle',()=>{
+  for(const [mode,expected] of [
+    [0,[0,1,-2,-1,0,1,-2,-1]],
+    [1,[0,1,1,1,1,-1,-1,-1]],
+    [2,[1,2,3,2,1,0,-1,0]],
+    [6,[256,512,768,512,256,0,-256,0]]
+  ]) assert.deepEqual(pitchTrace([0xec,mode,0,4,1,0,0xa0,7],8),expected);
+});
+test('pitch LFO delay restarts at note boundaries, and off/on disables/restarts modulation',()=>{
+  const setup=[0xec,2,0,4,1,0];
+  assert.deepEqual(pitchTrace([0xe9,3,...setup,0xa0,5,0xa0,5],12),[0,0,1,2,3,2,0,0,1,2,3,2]);
+  assert.deepEqual(pitchTrace([...setup,0xa0,3,0xec,0x80,0xa0,3,0xec,0x81,0xa0,3],12),
+    [1,2,3,2,0,0,0,0,1,2,3,2]);
+});
+test('portamento accumulates signed fractional pitch and resets on the next note',()=>{
+  assert.deepEqual(pitchTrace([0xf2,1,128,0xa0,5,0xa0,2],9),[0,1,3,4,6,7,0,0,0]);
+  assert.deepEqual(pitchTrace([0xf2,255,128,0xa0,5,0xa0,2],9),[0,-1,-1,-2,-2,-3,0,0,0]);
 });
