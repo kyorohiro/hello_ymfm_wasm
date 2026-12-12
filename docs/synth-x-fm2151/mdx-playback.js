@@ -63,7 +63,7 @@ export function mdxPlayback(bytes,pdxBytes) {
     events.push({tick,register,value,channel});
   }
   for (const [ch,track] of sequences.entries()) {
-    let sensitivity=0,hardwareLfoSync=false,pcmBank=0;
+    let sensitivity=0,hardwareLfoSync=false,pcmBank=0,pcmRate=4;
     let pos=0,tick=0,volume=8,pan=3,patch,gate=8,detune=0,legato=false,held=false,delay=0;
     let glide=0,lfo=null,lfoEnabled=false,lfoDelay=0,lfoWait=0;
     let notePitch=null,lastPitch=null,slideOffset=0;
@@ -168,6 +168,8 @@ export function mdxPlayback(bytes,pdxBytes) {
           if (!pdxBytes) throw Error('PCM notes require a PDX bank.');
           if (!held && delay<sounding && samplesBySlot.has(slot)) {
             usedSlots.add(slot);
+            // MXDRVg latches the PCM8 rate when a new sample is triggered.
+            if (pcm8) event(tick+delay,'rate',pcmRate,ch-8);
             event(tick+delay,'sample',slot,ch-8);
             held=true;
           }
@@ -228,7 +230,8 @@ export function mdxPlayback(bytes,pdxBytes) {
         case 0xf0: delay=byte();break;
         case 0xed: {const noise=byte();if(ch<8)write(15,noise);else {
           if(noise>4)throw Error('Unsupported PCM rate F'+noise+'.');
-          event(tick,'rate',noise,ch-8);
+          if (pcm8) pcmRate=noise;
+          else event(tick,'rate',noise,ch-8);
         }break;}
         case 0xec: {
           const mode=byte();

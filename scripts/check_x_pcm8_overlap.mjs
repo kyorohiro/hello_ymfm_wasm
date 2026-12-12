@@ -18,7 +18,10 @@ const parts=[0,1].map(part=>{
   });
   return encodeOki6258({channels:[wave],sampleRate:rate},rate).bytes;
 });
-const bank=new Uint8Array(768+parts[0].length+parts[1].length);
+// Exactly 160 periods and an even number of ADPCM nibbles.
+parts.push(encodeOki6258({channels:[Float32Array.from({length:4000},
+  (_,i)=>0.08*Math.sin(2*Math.PI*i/25))],sampleRate:rate},rate).bytes);
+const bank=new Uint8Array(768+parts.reduce((sum,b)=>sum+b.length,0));
 let address=768;
 parts.forEach((bytes,i)=>{
   const table=new DataView(bank.buffer);
@@ -31,6 +34,9 @@ function score(variant,second=9,volume=15,pPan=3,qPan=3){
   const setup=pan=>[0xfb,volume,0xfc,pan,0xed,4,0xf8,8];
   if(variant.includes('p')) tracks[8]=[...setup(pPan),0x80,79,15,...end];
   if(variant.includes('q')) tracks[second]=[...setup(qPan),19,0x81,19,55,...end];
+  return assemble(tracks);
+}
+function assemble(tracks){
   const header=[80,81,13,10,26,75,73,84,0],bytes=Uint8Array.from([...header,...new Uint8Array(34),...tracks.flat()]);
   const view=new DataView(bytes.buffer,header.length);
   let offset=34;
@@ -137,3 +143,51 @@ assert.deepEqual(swapRight,left);
 assert.ok(silentLeft.every(v=>v===0) && silentRight.every(v=>v===0));
 assert.ok([left,right].every(w=>rms(w,12500,16200)>0.001));
 console.log('Tetorica stereo overlap and swapped pan verified');
+
+function rateScore(mode,change=false){
+  const end=[0xf1,0],rest=[127,20,...end];
+  const tracks=Array.from({length:16},()=>rest);
+  tracks[0]=[0xe8,0xff,216,...rest];
+  tracks[8]=[0xfb,15,0xfc,1,0xed,4,0x80,127,...end];
+  const start=[0xfb,15,0xfc,2,0xed,mode];
+  tracks[9]=change ? [...start,0xf7,0x82,7,0xed,0,0x82,101,0x82,30,...end]
+    : [...start,0x82,109,0x82,30,...end];
+  return assemble(tracks);
+}
+function frequency(w,from,to){
+  const crossings=[];
+  let armed=false;
+  for(let i=Math.round(from*outputRate);i<to*outputRate;i++){
+    if(w[i]<-0.003) armed=true;
+    if(armed && w[i]>0.003) {crossings.push(i);armed=false;}
+  }
+  return (crossings.length-1)*outputRate/(crossings.at(-1)-crossings[0]);
+}
+function bounds(w){
+  const region=w.subarray(0,Math.round(1.10*outputRate));
+  const audible=v=>Math.abs(v)>0.003;
+  return [region.findIndex(audible),region.findLastIndex(audible)];
+}
+async function measureRates(label,play){
+  let baseline;
+  const ratios=[1/4,1/3,1/2,2/3,1];
+  for(const [mode,ratio] of ratios.entries()){
+    const channels=await play(rateScore(mode),'F'+mode),w=channels[1];
+    const [first,last]=bounds(w);
+    const pitch=frequency(w,.05,.18),duration=(last-first)/outputRate;
+    assert.ok(Math.abs(pitch-625*ratio)<1,label+' F'+mode+' pitch');
+    assert.ok(first>=0 && Math.abs(duration-4000/(rate*ratio))<.001,label+' F'+mode+' duration');
+    console.log(label,'F'+mode,pitch.toFixed(2)+' Hz',duration.toFixed(6)+' s');
+    if(mode===4) baseline=channels;
+  }
+  const [left,right]=await play(rateScore(4,true),'switch');
+  // The F0 command at tick 8 is under a tie. Compare every frame through
+  // the first sample's natural end and the rest before the tick-110 retrigger.
+  const nextNote=Math.round(110*.01024*outputRate);
+  assert.deepEqual(right.subarray(0,nextNote),baseline[1].subarray(0,nextNote));
+  assert.ok(Math.abs(frequency(right,1.19,1.35)-156.25)<1,label+' next note uses F0');
+  assert.deepEqual(left,baseline[0]);
+  console.log(label,'F4 held sample unchanged, next note F0, left output unchanged');
+}
+await measureRates('Tetorica',render);
+if(process.argv[2]) await measureRates('MXDRVg',reference);
