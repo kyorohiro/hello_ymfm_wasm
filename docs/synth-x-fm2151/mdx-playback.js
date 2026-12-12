@@ -155,8 +155,9 @@ export function mdxPlayback(bytes,pdxBytes) {
       }
     }
     function setVoice(id) {
-      patch=patches.get(id);
-      if (!patch) throw Error('Missing MDX voice '+id+'.');
+      const next=patches.get(id);
+      if (!next) return;
+      patch=next;
       write(0x20+ch,(pan<<6)|(patch[1]&63));
       for (let group=0;group<6;group++) {
         if (group===1) continue;
@@ -212,7 +213,7 @@ export function mdxPlayback(bytes,pdxBytes) {
         pitchAt(tick);
         if (!held && delay<sounding) {
           if (hardwareLfoSync) event(tick+delay,'lfoReset',0);
-          event(tick+delay,8,ch|((patch?.[2]??15)&15)<<3);
+          event(tick+delay,8,ch|((patch?.[2]??0)&15)<<3);
           held=true;
         }
         if (!legato) off(tick+sounding);

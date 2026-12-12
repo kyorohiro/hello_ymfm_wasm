@@ -129,6 +129,22 @@ test('two repeated notes produce separate gates at the Timer B rate',()=>{
   assert.equal(tl.at(-1),3);
   assert.deepEqual(gates,[[0,120],[Math.round(t/2),0],[Math.round(t/2),120],[t,0]]);
 });
+test('undefined FM voice selections preserve the current patch and start with no active operators',()=>{
+  const note=[0xa4,7],end=[0xf1,0],valid=[0xfd,0],missing=[0xfd,107];
+  for (const prefix of [[],[...valid,...note]]) {
+    const suffix=[...note,...valid,...note,...end];
+    const actual=mdxPlayback(song([...prefix,...missing,...suffix]));
+    assert.deepEqual(actual,mdxPlayback(song([...prefix,...suffix])));
+  }
+  const engine=new MockSoundEngine(),gates=[];
+  engine.writeYm2151=(reg,value)=>{if(reg===8) gates.push(value);};
+  const player=new VgmPlayer(engine);
+  player.load(mdxPlayback(song([...missing,...note,...valid,...note,...end])));
+  player.play();
+  drainPlayer(player);
+  assert.deepEqual(gates.filter(value=>value&120),[120]);
+});
+
 test('reports external banks, unsupported instructions and truncated notes',()=>{
   assert.throws(()=>mdxPlayback(song([0xf1,0],'KIT')),/PDX KIT/);
   assert.throws(()=>mdxPlayback(song([0xec,0])),/Truncated/);
