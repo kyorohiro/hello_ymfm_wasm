@@ -116,14 +116,33 @@ function restorePdxTail(bytes,view) {
   restored.set(bytes);
   return restored;
 }
+const emuBankLabel=new TextEncoder().encode('E-mu SYSTEMS \0\0\0');
+
+// These banks use otherwise unused leading slots for a label or document.
+function pdxPrefixSize(bytes,view) {
+  const bankSize=pdxSlotsPerBank*8;
+  if (bytes.length<bankSize) return 0;
+  if (view.getUint32(0)===4 && view.getUint32(4)===0xf0390000) return 8;
+  if (emuBankLabel.every((byte,i)=>byte===bytes[i])) return 16;
+
+  // ABC.PDX stores a DOS text document in bank 0 and its samples in bank 1.
+  if (bytes.length<2*bankSize || bytes[0]<32) return 0;
+  const header=bytes.subarray(0,bankSize);
+  const eof=header.indexOf(0x1a);
+  if (eof<2 || header[eof-2]!==13 || header[eof-1]!==10) return 0;
+  if (header.subarray(0,eof).some(b=>b<32 && b!==9 && b!==10 && b!==13)) return 0;
+  return header.subarray(eof+1).every(b=>b===0) ? bankSize : 0;
+}
+
 export function readPdxLayout(input) {
   const bytes=unpackX68Lzx(input);
   const bankSize=pdxSlotsPerBank*8;
   const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.length);
   // A compact single bank ends at its lowest nonempty sample offset.
   // Sample offsets need not be in slot order (RX_15 starts at slot 1).
+  const prefix=pdxPrefixSize(bytes,view);
   let firstTableEnd=bankSize;
-  for (let entry=0;entry+8<=Math.min(bytes.length,firstTableEnd);entry+=8) {
+  for (let entry=prefix;entry+8<=Math.min(bytes.length,firstTableEnd);entry+=8) {
     const offset=view.getUint32(entry);
     if ((offset===26*8 || offset===64*8) && offset>=entry+8 && view.getUint32(entry+4)) {
       firstTableEnd=Math.min(firstTableEnd,offset);
@@ -135,7 +154,8 @@ export function readPdxLayout(input) {
   banks: for (let bank=0;bank<256;bank++) {
     const tableEnd=bank===0 ? firstTableEnd : (bank+1)*bankSize;
     if (tableEnd>dataStart) break;
-    for (let slot=bank*pdxSlotsPerBank;slot<tableEnd/8;slot++) {
+    const firstSlot=bank===0 ? prefix/8 : bank*pdxSlotsPerBank;
+    for (let slot=firstSlot;slot<tableEnd/8;slot++) {
       const offset=view.getUint32(slot*8),length=view.getUint32(slot*8+4);
       if (!length) continue;
       if (offset<tableEnd || offset+length>bytes.length) {

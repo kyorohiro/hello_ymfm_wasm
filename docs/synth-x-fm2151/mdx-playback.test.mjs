@@ -201,6 +201,25 @@ test('truncated consecutive PDX samples retain their declared lengths and zero A
   }
 });
 
+test('embedded PDX labels and a DOS document leave hardware slot numbers intact',()=>{
+  for (const [prefix,slot] of [
+    [[0,0,0,4,0xf0,0x39,0,0],10],
+    [new TextEncoder().encode('E-mu SYSTEMS '),2],
+    [new TextEncoder().encode('ABC notes\r\n\x1a'),97]
+  ]) {
+    const offset=slot<96 ? 768 : 1536;
+    const bytes=new Uint8Array(offset+2),view=new DataView(bytes.buffer);
+    view.setUint32(slot*8,offset);view.setUint32(slot*8+4,2);
+    bytes.set([0xab,0xcd],offset);
+    const plain=readPdxLayout(bytes);
+    bytes.set(prefix);
+    assert.deepEqual(readPdxLayout(bytes),plain);
+    assert.deepEqual(plain.samples.map(s=>[s.slot,...s.bytes]),[[slot,0xab,0xcd]]);
+    view.setUint32(slot*8,1);
+    assert.throws(()=>readPdxLayout(bytes),/Invalid PDX sample|No ADPCM samples/);
+  }
+});
+
 test('padding before single-bank samples does not expose a partial second table',()=>{
   const bytes=new Uint8Array(1601),view=new DataView(bytes.buffer);
   view.setUint32(0,1600);view.setUint32(4,1);
