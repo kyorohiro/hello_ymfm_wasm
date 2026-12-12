@@ -161,6 +161,28 @@ test('extended PDX tables retain empty banks, sparse slots and absolute offsets'
   assert.equal(bankCount,3);
   assert.deepEqual(samples.map(s=>[s.slot,...s.bytes]),[[96,0xcd],[287,0xab]]);
 });
+test('compact 26- and 64-slot PDX banks retain slot numbers and absolute sample offsets',()=>{
+  for (const slots of [26,64]) {
+    function makeBank(tableSize) {
+      const bytes=new Uint8Array(tableSize+4),view=new DataView(bytes.buffer);
+      view.setUint32(0,tableSize+2);
+      view.setUint32(4,2);
+      view.setUint32(8,tableSize);
+      view.setUint32(12,1);
+      view.setUint32((slots-1)*8,tableSize+1);
+      view.setUint32((slots-1)*8+4,1);
+      bytes.set([0x12,0x34,0x56,0x78],tableSize);
+      return bytes;
+    }
+    const compact=makeBank(slots*8),full=makeBank(768);
+    assert.deepEqual(readPdxLayout(compact),readPdxLayout(full));
+    const mdx=song([0xf1,0],'KIT',[0x81,3,0x80+slots-1,3,0xf1,0]);
+    assert.deepEqual(mdxPlayback(mdx,compact),mdxPlayback(mdx,full));
+    new DataView(compact.buffer).setUint32(4,3);
+    assert.throws(()=>readPdxLayout(compact),/Invalid PDX sample 0/);
+  }
+});
+
 test('padding before single-bank samples does not expose a partial second table',()=>{
   const bytes=new Uint8Array(1601),view=new DataView(bytes.buffer);
   view.setUint32(0,1600);view.setUint32(4,1);

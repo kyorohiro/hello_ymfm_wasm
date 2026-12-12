@@ -98,17 +98,26 @@ export function readMdx(bytes) {
 }
 
 // PDX layout: https://hed0rah.github.io/audio_files_anatomy/pdx-anatomy.html
-// Each bank has 96 offset/length pairs. Offsets are absolute file positions.
+// Extended banks use 96 offset/length pairs. Sample offsets are absolute.
 export const pdxSlotsPerBank=96;
 export function readPdxLayout(input) {
   const bytes=unpackX68Lzx(input);
   const bankSize=pdxSlotsPerBank*8;
-  if (bytes.length<bankSize) throw Error('Incomplete PDX sample table.');
   const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.length);
+  // A compact single bank ends at its lowest nonempty sample offset.
+  // Sample offsets need not be in slot order (RX_15 starts at slot 1).
+  let firstTableEnd=bankSize;
+  for (let entry=0;entry+8<=Math.min(bytes.length,firstTableEnd);entry+=8) {
+    const offset=view.getUint32(entry);
+    if ((offset===26*8 || offset===64*8) && offset>=entry+8 && view.getUint32(entry+4)) {
+      firstTableEnd=Math.min(firstTableEnd,offset);
+    }
+  }
+  if (bytes.length<firstTableEnd) throw Error('Incomplete PDX sample table.');
   const samples=[];
   let dataStart=bytes.length,firstBankSamples=0;
   banks: for (let bank=0;bank<256;bank++) {
-    const tableEnd=(bank+1)*bankSize;
+    const tableEnd=bank===0 ? firstTableEnd : (bank+1)*bankSize;
     if (tableEnd>dataStart) break;
     for (let slot=bank*pdxSlotsPerBank;slot<tableEnd/8;slot++) {
       const offset=view.getUint32(slot*8),length=view.getUint32(slot*8+4);
