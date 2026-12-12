@@ -136,3 +136,24 @@ test('reissuing fade keeps the attenuation and restarts its timer',()=>{
   assert.throws(()=>mdxPlayback(song([0xe7,1])),/Truncated/);
   assert.throws(()=>mdxPlayback(song([0xe7,2])),/subcommand 2/);
 });
+
+test('hardware LFO sync pulses on delayed FM key-on, including MHOF, but skips legato',()=>{
+  const setup=[0xea,0x42,210,255,0,0x70];
+  const track=[0xff,216,0xfd,0,...setup,0xf0,2,0xf7,0xa0,7,0xa1,7,
+    0xea,0x80,0xa2,7,0xea,0x81,0xa3,7,...[0xea,2,210,255,0,0x70],0xa4,7,0xf1,0];
+  const vgm=mdxPlayback(song(track)),sync=[],keys=[];
+  let frame=0;
+  for(let i=64;i<vgm.length;) {
+    const op=vgm[i++];
+    if(op===0x61) {frame+=vgm[i]+256*vgm[i+1];i+=2;}
+    else if(op===0x54) {
+      const reg=vgm[i++],value=vgm[i++];
+      if(reg===1) sync.push([frame,value]);
+      if(reg===8 && (value&120)) keys.push(frame);
+    } else {assert.equal(op,0x66);break;}
+  }
+  const at=tick=>Math.round(tick*44100*0.01024);
+  assert.deepEqual(keys,[2,18,26,34].map(at));
+  assert.deepEqual(sync,[2,18,26].flatMap(t=>[[at(t),2],[at(t)+1,0]]));
+  assert.equal(frame,at(40));
+});

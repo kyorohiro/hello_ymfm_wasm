@@ -63,7 +63,7 @@ export function mdxPlayback(bytes,pdxBytes) {
     events.push({tick,register,value,channel});
   }
   for (const [ch,track] of sequences.entries()) {
-    let sensitivity=0,pcmBank=0;
+    let sensitivity=0,hardwareLfoSync=false,pcmBank=0;
     let pos=0,tick=0,volume=8,pan=3,patch,gate=8,detune=0,legato=false,held=false,delay=0;
     let glide=0,lfo=null,lfoEnabled=false,lfoDelay=0,lfoWait=0;
     let notePitch=null,lastPitch=null,slideOffset=0;
@@ -186,7 +186,11 @@ export function mdxPlayback(bytes,pdxBytes) {
         if (lfoDelay && tremoloEnabled && !held) {tremoloTick=0;tremoloWait=lfoDelay-1;}
         updateVolume(tick);
         pitchAt(tick);
-        if (!held && delay<sounding) {event(tick+delay,8,ch|((patch?.[2]??15)&15)<<3);held=true;}
+        if (!held && delay<sounding) {
+          if (hardwareLfoSync) event(tick+delay,'lfoReset',0);
+          event(tick+delay,8,ch|((patch?.[2]??15)&15)<<3);
+          held=true;
+        }
         if (!legato) off(tick+sounding);
         advanceModulation(length,glide);glide=0;
         legato=false;
@@ -254,7 +258,7 @@ export function mdxPlayback(bytes,pdxBytes) {
           const mode=byte();
           if (mode===0x80 || mode===0x81) write(0x38+ch,mode===0x81?sensitivity:0);
           else {
-            if (mode&0x40) throw Error('Unsupported MDX hardware LFO key sync.');
+            hardwareLfoSync=Boolean(mode&0x40);
             write(0x1b,mode&3);write(0x18,byte());write(0x19,byte()|128);write(0x19,byte()&127);
             sensitivity=byte();write(0x38+ch,sensitivity);
           }
@@ -304,7 +308,7 @@ export function mdxPlayback(bytes,pdxBytes) {
   }
   if (hasPcm) output.push(0x90,0,0x17,0,1,0x91,0,4,1,0);
   let timer=200,tick=0,exact=0,samples=0;
-  let byteRate=0,endSample=Infinity;
+  let byteRate=0,endSample=Infinity,releaseLfo=Infinity;
   const stopPcm=()=>{
     output.push(0x94,0,0xb7,0,1);
     endSample=Infinity;
@@ -331,6 +335,14 @@ export function mdxPlayback(bytes,pdxBytes) {
     exact+=(next-tick)*(256-timer)*1024*44100/clock;
     if (exact>44100*3600) throw Error('MDX exceeds the playback duration limit.');
     const frame=Math.round(exact);
+    // ymfm clocks the shared LFO while rendering. Give its reset pulse one
+    // VGM sample inside the existing wait so the MDX tick grid stays intact.
+    if (releaseLfo<=frame) {
+      if (endSample<releaseLfo) {waitUntil(endSample);stopPcm();}
+      waitUntil(releaseLfo);
+      output.push(0x54,1,0);
+      releaseLfo=Infinity;
+    }
     if (endSample<=frame) {waitUntil(endSample);stopPcm();}
     waitUntil(frame);
     tick=next;
@@ -338,6 +350,10 @@ export function mdxPlayback(bytes,pdxBytes) {
   for (const e of events) {
     advance(e.tick);
     if (e.register===-1) timer=e.value;
+    else if (e.register==='lfoReset') {
+      output.push(0x54,1,2);
+      releaseLfo=samples+1;
+    }
     else if (e.register==='sample') {
       stopPcm();
       output.push(0xb7,0,2,0x95,0,blockIds.get(e.value)&255,blockIds.get(e.value)>>8,0);
@@ -346,7 +362,10 @@ export function mdxPlayback(bytes,pdxBytes) {
     else if (e.register==='stop') {if(endSample!==Infinity) stopPcm();}
     else if (e.register==='rate') {if(hasPcm) rate(e.value);}
     else if (e.register==='pan') {if(hasPcm) output.push(0xb7,2,[3,1,2,0][e.value]);}
-    else if (typeof e.register==='number') output.push(0x54,e.register,e.value);
+    else if (typeof e.register==='number') {
+      if (e.register===1) releaseLfo=Infinity;
+      output.push(0x54,e.register,e.value);
+    }
   }
   advance(lastTick);
   output.push(0x66);
