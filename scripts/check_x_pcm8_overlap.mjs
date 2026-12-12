@@ -25,12 +25,12 @@ parts.forEach((bytes,i)=>{
   table.setUint32(8*i,address);table.setUint32(8*i+4,bytes.length);
   bank.set(bytes,address);address+=bytes.length;
 });
-function score(variant,second=9,volume=15){
+function score(variant,second=9,volume=15,pPan=3,qPan=3){
   const end=[0xf1,0],rest=[95,...end],tracks=Array.from({length:16},()=>rest);
   tracks[0]=[0xe8,0xff,216,...rest];
-  const setup=[0xfb,volume,0xfc,3,0xed,4,0xf8,8];
-  if(variant.includes('p')) tracks[8]=[...setup,0x80,79,15,...end];
-  if(variant.includes('q')) tracks[second]=[...setup,19,0x81,19,55,...end];
+  const setup=pan=>[0xfb,volume,0xfc,pan,0xed,4,0xf8,8];
+  if(variant.includes('p')) tracks[8]=[...setup(pPan),0x80,79,15,...end];
+  if(variant.includes('q')) tracks[second]=[...setup(qPan),19,0x81,19,55,...end];
   const header=[80,81,13,10,26,75,73,84,0],bytes=Uint8Array.from([...header,...new Uint8Array(34),...tracks.flat()]);
   const view=new DataView(bytes.buffer,header.length);
   let offset=34;
@@ -41,10 +41,10 @@ function score(variant,second=9,volume=15){
 async function render(bytes){
   const engine=await Oki6258AudioEngine.create({moduleFactory:factory,clock:8000000,flags:6,outputSampleRate:outputRate});
   try {
-    const player=new VgmPlayer(engine),left=new Float32Array(frames),right=new Float32Array(128);
+    const player=new VgmPlayer(engine),left=new Float32Array(frames),right=new Float32Array(frames);
     player.load(mdxPlayback(bytes,bank));player.play();
-    for(let i=0;i<frames;i+=128) player.process(left.subarray(i,i+128),right,128);
-    return left;
+    for(let i=0;i<frames;i+=128) player.process(left.subarray(i,i+128),right.subarray(i,i+128),128);
+    return [left,right];
   } finally {engine.dispose();}
 }
 async function reference(bytes,id){
@@ -60,9 +60,9 @@ async function reference(bytes,id){
   await promise;
   const processor=new Processor(),send=data=>processor.port.onmessage({data});
   send('KIT.PDX');send(bank.buffer);send('MDX');send(bytes.buffer);send('REPLAY');
-  const left=new Float32Array(frames),right=new Float32Array(128);
-  for(let i=0;i<frames;i+=128) processor.process([],[[left.subarray(i,i+128),right]]);
-  return left;
+  const left=new Float32Array(frames),right=new Float32Array(frames);
+  for(let i=0;i<frames;i+=128) processor.process([],[[left.subarray(i,i+128),right.subarray(i,i+128)]]);
+  return [left,right];
 }
 function rms(wave,from,to){
   let sum=0;
@@ -70,8 +70,8 @@ function rms(wave,from,to){
   return Math.sqrt(sum/(to-from));
 }
 async function compare(label,play){
-  const p=await play(score('p'),'p'),q=await play(score('q'),'q');
-  const pq=await play(score('pq'),'pq');
+  const [p]=await play(score('p'),'p'),[q]=await play(score('q'),'q');
+  const [pq]=await play(score('pq'),'pq');
   const onset=w=>w.findIndex(v=>Math.abs(v)>0.002);
   const delay=onset(q)-onset(p);
   assert.ok(Math.abs(delay-0.2048*outputRate)<16);
@@ -87,4 +87,27 @@ async function compare(label,play){
 }
 await compare('Tetorica',render);
 assert.deepEqual(await render(score('pq',15)),await render(score('pq',9)));
-if(process.argv[2]) await compare('MXDRVg',reference);
+// Check single-part pan through the existing MSM6258 path.
+for(const pan of [1,2]) {
+  const sides=await render(score('p',9,15,pan));
+  const levels=sides.map(w=>rms(w,12500,16200));
+  assert.ok(levels[pan-1]>0.005);
+  assert.equal(levels[2-pan],0);
+  console.log('Tetorica single-part pan',pan,...levels.map(v=>v.toFixed(6)));
+}
+if(process.argv[2]) {
+  await compare('MXDRVg',reference);
+  const stereo=(variant,pPan,qPan)=>reference(score(variant,9,15,pPan,qPan),variant);
+  const [p,mutedRight]=await stereo('p',1,2);
+  const [mutedLeft,q]=await stereo('q',1,2);
+  const [left,right]=await stereo('pq',1,2);
+  const [swappedLeft,swappedRight]=await stereo('pq',2,1);
+  for(const silent of [mutedLeft,mutedRight]) assert.ok(silent.every(v=>v===0));
+  assert.deepEqual(left,p);
+  assert.deepEqual(right,q);
+  assert.deepEqual(swappedLeft,q);
+  assert.deepEqual(swappedRight,p);
+  const levels=[left,right].map(w=>rms(w,12500,16200));
+  assert.ok(levels.every(v=>v>0.005));
+  console.log('MXDRVg split P/Q RMS (L/R), frames 12500..16199',...levels.map(v=>v.toFixed(6)));
+}
