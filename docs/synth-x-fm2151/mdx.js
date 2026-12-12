@@ -48,14 +48,20 @@ export function readMdxLayout(bytes) {
   }
   if ((end-start)%27===1 && score[end-1]===0xff) end--;
   const remainder=(end-start)%27;
-  if (remainder && !(end===score.length && remainder===26)) throw Error('Incomplete MDX voice.');
+  if (remainder && (end!==score.length || ![23,25,26].includes(remainder))) throw Error('Incomplete MDX voice.');
   const completeEnd=end-remainder;
   for (let pos=start;pos<completeEnd;pos+=27) {
     const b=score.subarray(pos,pos+27);
     patches.set(b[0],b);
   }
   if (remainder) {
-    // MXDRVg plays this EOF form with OP4's D1L/RR byte set to zero.
+    // A short tail can also be track data or a footer. Only recover the
+    // 23/25-byte forms with a distinct voice ID and an active operator mask.
+    const mask=score[completeEnd+2];
+    if (remainder!==26 && (patches.has(score[completeEnd]) || mask===0 || mask>15)) {
+      throw Error('Incomplete MDX voice.');
+    }
+    // The missing bytes are trailing D1L/RR registers.
     const last=new Uint8Array(27);
     last.set(score.subarray(completeEnd,end));
     patches.set(last[0],last);
