@@ -281,7 +281,10 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
           const bankIndex=pcm8?pcmBank:0;
           if (bankIndex>=pdx.bankCount) throw Error('Missing PDX bank '+bankIndex+'.');
           const slot=bankIndex*pdxSlotsPerBank+op-128;
-          if (!held && delay<sounding && samplesBySlot.has(slot)) {
+          // MXDRV services gate-off before a delayed key-on on the same tick.
+          // A delay reaching the next note boundary expires without keying on.
+          if (!legato && sounding<=delay) off(tick+sounding);
+          if (!held && delay<length && samplesBySlot.has(slot)) {
             usedSlots.add(slot);
             // PCM8 reads these part settings at sample start, including after a tie.
             if (pcm8) {
@@ -293,12 +296,10 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
               event(tick+delay,'pan',level<0?0:pan,ch-8);
             }
             event(tick+delay,'sample',slot,ch-8);
-            held=true;
-          } else if (legato && delay<sounding) {
-            // An empty PDX slot still keys the track for the following tied note.
-            held=true;
           }
-          if (!legato) off(tick+sounding);
+          // Even an empty slot keys the track until the next gate-off.
+          if (delay<length) held=true;
+          if (!legato && delay<sounding) off(tick+sounding);
           legato=false;
           tick+=length;
           continue;

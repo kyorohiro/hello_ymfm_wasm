@@ -416,6 +416,32 @@ async function compareBankSwitch(label,play){
 await compareBankSwitch('Tetorica',render);
 if(process.argv[2]) await compareBankSwitch('MXDRVg',reference);
 
+// Q4 gates an eight-tick note at tick 4. Use explicit rests, ties and Q8
+// notes as controls so the expected score does not depend on key-on delay.
+async function compareKeyDelay(label,play) {
+  for (const count of [9,16]) {
+    function fixture(notes) {
+      const end=[0xf1,0],tracks=Array.from({length:count},()=>[95,...end]);
+      tracks[0]=[...(count===16?[0xe8]:[]),0xff,216,95,...end];
+      tracks[8]=[0xfb,15,0xfc,1,...notes,0x80,31,...end];
+      if (count===16) tracks[9]=[0xfb,15,0xfc,2,0x81,63,...end];
+      return assemble(tracks);
+    }
+    for (const tied of [false,true]) for (const delay of [3,4,5,7,8,9]) {
+      const notes=[0xf8,4,0xf0,delay,...(tied?[0xf7]:[]),0x82,7,0xf0,0,0xf8,8,0x81,23];
+      let control;
+      if (delay>=8) control=[7,0x81,23];
+      else if (!tied && delay<4) control=[delay-1,0x82,4-delay-1,3,0x81,23];
+      else control=[delay-1,0xf7,0x82,8-delay-1,0x81,23];
+      assert.deepEqual(await play(fixture(notes),'delayed-key'),
+        await play(fixture([0xf8,8,...control]),'explicit-key'),
+        label+' tracks='+count+' delay='+delay+' tie='+tied);
+    }
+  }
+}
+await compareKeyDelay('Tetorica',render);
+if(process.argv[2]) await compareKeyDelay('MXDRVg',reference);
+
 // P waits while either an earlier FM track or the later PCM8 Q track signals it.
 // R supplies an independent right-side control even when P remains blocked.
 function syncFixture(sender,send,receive,expectedTick){

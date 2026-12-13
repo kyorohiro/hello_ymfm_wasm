@@ -256,6 +256,20 @@ test('an empty tied PDX slot suppresses all retriggers through the end of the ti
   assert.deepEqual(ticks([0x81,7,0xf7,0x80,7,0x80,7,0x80,7]),[8,24]);
 });
 
+test('PCM key-on delay can outlast the gate but not the note',()=>{
+  const pdx=new Uint8Array(769),table=new DataView(pdx.buffer);
+  table.setUint32(0,768);table.setUint32(4,1);
+  function trace(delay,tie) {
+    const notes=[0xf8,4,0xf0,delay,...(tie?[0xf7]:[]),0x80,7,0xf0,0,0xf8,8,0x80,7,0xf1,0];
+    return compileMdxTimeline(song([0xf1,0],'KIT',notes),pdx).events
+      .filter(e=>e.register==='sample' || e.register==='stop').map(e=>[e.tick,e.register]);
+  }
+  assert.deepEqual(trace(3,false),[[3,'sample'],[4,'stop'],[8,'sample'],[16,'stop']]);
+  assert.deepEqual(trace(4,false),[[4,'sample'],[16,'stop']]);
+  assert.deepEqual(trace(7,true),[[7,'sample'],[16,'stop']]);
+  assert.deepEqual(trace(8,true),[[8,'sample'],[16,'stop']]);
+});
+
 // Relative KC/KF trajectories sampled once per MXDRVg tick (see REFERENCES.md).
 function registerTrace(commands,count,read,algorithm=7,otherTrack=[0xf1,0]) {
   const vgm=mdxPlayback(song([0xff,216,0xfd,0,...commands,0xf1,0],'',otherTrack,algorithm));
