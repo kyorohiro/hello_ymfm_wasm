@@ -89,7 +89,7 @@ export function fadePlaybackFrames(plan,sequenceFrames) {
   return Math.max(sequenceFrames,end);
 }
 
-export function* mdxCommandChunks({events,lastTick,usedSlots,samplesBySlot,stereo,mixParts,finishPcm},maxSamples=44100*3600) {
+export function* mdxCommandChunks({events,lastTick,usedSlots,samplesBySlot,stereo,mixParts,finishPcm,fadeEnded},maxSamples=44100*3600) {
   const hasPcm=usedSlots.size>0;
   const headerSize=hasPcm?256:64;
   const output=[],blocks=[],blockIds=new Map();
@@ -216,6 +216,16 @@ export function* mdxCommandChunks({events,lastTick,usedSlots,samplesBySlot,stere
     }
   }
   advance(lastTick);
+  // The mixed phrases already end at the fade cutoff. Their final ADPCM
+  // byte can finish just after that tick rounds to a VGM output frame.
+  if (fadeEnded && mixParts) {
+    for (const side of sides.slice().sort((a,b)=>ends[a]-ends[b])) {
+      if (ends[side]===Infinity) continue;
+      if (ends[side]>maxSamples) throw Error('MDX exceeds the playback duration limit.');
+      waitUntil(ends[side]);
+      stopPcm(side);
+    }
+  }
   if(finishPcm && ends[0]!==Infinity) {
     // The sequencer has ended, but the single ADPCM transfer runs to completion.
     if(ends[0]>maxSamples) throw Error('MDX exceeds the playback duration limit.');
