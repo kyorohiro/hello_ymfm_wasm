@@ -2,8 +2,9 @@
 // MXDRV command layout: https://github.com/vampirefrog/mdxtools/blob/master/docs/MDX.md
 import {mixPcm8} from './pcm8-mix.js';
 import {readMdxLayout,readPdxLayout,pdxSlotsPerBank} from './mdx.js';
+import {encodeMdxTimeline,mdxCommandChunks} from './mdx-encoder.js';
+export {encodeMdxTimeline};
 
-const clock=4000000;
 const steps=[42,40,37,34,32,29,26,24,21,18,16,13,10,8,5,2];
 const carriers=[8,8,8,8,12,14,14,15];
 const semitones=[0,1,2,4,5,6,8,9,10,12,13,14];
@@ -66,7 +67,7 @@ export function mdxPlayback(bytes,pdxBytes) {
   return encodeMdxTimeline(compileMdxTimeline(bytes,pdxBytes));
 }
 
-export function compileMdxTimeline(bytes,pdxBytes) {
+export function compileMdxTimeline(bytes,pdxBytes,probe) {
   const {bank,patches,sequences}=readMdxLayout(bytes);
   if (bank && !pdxBytes) throw Error('Select PDX '+bank+' for this song.');
   const pdx=pdxBytes ? readPdxLayout(pdxBytes) : {bankCount:0,samples:[]};
@@ -76,6 +77,7 @@ export function compileMdxTimeline(bytes,pdxBytes) {
   const pcm8=sequences.length===16;
   let lastTick=0, operations=0;
   let eventCount=0;
+  if (probe && pcm8) throw unsupportedRepeat;
   const trackEvents=sequences.map(()=>[]);
   function* readTrack(ch,track) {
     function event(tick,register,value,channel,baseAttenuation) {
@@ -142,6 +144,12 @@ export function compileMdxTimeline(bytes,pdxBytes) {
       }
     }
     const repeats=[];
+    let outer;
+    function loopState() {
+      return JSON.stringify([sensitivity,hardwareLfoSync,pcmBank,pcmRate,volume,pan,patch?.[0],gate,
+        detune,legato,held,delay,glide,lfo,lfoEnabled,lfoDelay,lfoWait,notePitch,lastPitch,slideOffset,
+        tremolo,tremoloEnabled,tremoloTick,tremoloWait,lastAttenuation]);
+    }
     function byte() {
       if (pos>=track.length) throw Error('Truncated MDX track '+(ch+1)+'.');
       return track[pos++];
@@ -236,10 +244,29 @@ export function compileMdxTimeline(bytes,pdxBytes) {
         case 0xf9: volume=volume>=128?Math.max(128,volume-1):Math.min(15,volume+1);levels();break;
         case 0xf8: gate=byte();break;
         case 0xf7: legato=true;break;
-        case 0xf6: {const count=byte();byte();repeats.push({remaining:count||256,start:pos});break;}
+        case 0xf6: {
+          const count=byte()||256;
+          byte();
+          const repeat={remaining:count,start:pos};
+          if (probe && !repeats.length && count>4) {
+            if (outer) throw unsupportedRepeat;
+            outer=repeat;
+            repeat.remaining=probe.passes;
+            repeat.boundaries=[];
+            probe.loops.push({count,boundaries:repeat.boundaries});
+          }
+          repeats.push(repeat);
+          break;
+        }
         case 0xf5: {
           const offset=word(),repeat=repeats.at(-1);
           if (!repeat || pos+offset!==repeat.start) throw Error('Invalid MDX repeat.');
+          if (repeat===outer && repeat.remaining>1) {
+            const state=loopState();
+            if (repeat.state!==undefined && state!==repeat.state) throw unsupportedRepeat;
+            repeat.state=state;
+            repeat.boundaries.push(tick);
+          }
           if (--repeat.remaining) pos=repeat.start;
           else repeats.pop();
           break;
@@ -256,12 +283,14 @@ export function compileMdxTimeline(bytes,pdxBytes) {
         case 0xf1: {if(byte())byte();pos=track.length;break;} // Play one pass of song loops.
         case 0xf0: delay=byte();break;
         case 0xef: {
+          if (probe) throw unsupportedRepeat;
           const target=byte();
           if (target>=16) throw Error('Invalid MDX sync target '+target+'.');
           yield {tick,target};
           break;
         }
         case 0xee:
+          if (probe) throw unsupportedRepeat;
           lastTick=Math.max(lastTick,tick);
           tick=yield {tick};
           break;
@@ -305,6 +334,7 @@ export function compileMdxTimeline(bytes,pdxBytes) {
           break;
         }
         case 0xe7: {
+          if (probe) throw unsupportedRepeat;
           const sub=byte();
           if(sub!==1) throw Error('Unsupported MDX $E7 subcommand '+sub+' on track '+(ch+1)+'.');
           event(tick,'fade',byte());
@@ -314,6 +344,7 @@ export function compileMdxTimeline(bytes,pdxBytes) {
         default: throw Error('Unsupported MDX command $'+op.toString(16).toUpperCase()+' on track '+(ch+1)+'.');
       }
     }
+    if (probe && !outer) probe.otherEnds.push(tick);
     off(tick);
     lastTick=Math.max(lastTick,tick);
   }
@@ -382,102 +413,55 @@ export function compileMdxTimeline(bytes,pdxBytes) {
   return {events,lastTick,usedSlots,samplesBySlot,stereo,finishPcm:fadeEnded && !pcm8};
 }
 
-export function encodeMdxTimeline({events,lastTick,usedSlots,samplesBySlot,stereo,finishPcm}) {
-  const hasPcm=usedSlots.size>0;
-  const headerSize=hasPcm?256:64;
-  const output=[],blocks=[],blockIds=new Map();
-  const le32=n=>[n&255,n>>>8&255,n>>>16&255,n>>>24];
-  let blockSize=0;
-  for (const slot of usedSlots) {
-    const data=samplesBySlot.get(slot);
-    blockIds.set(slot,blockIds.size);
-    blocks.push([0x67,0x66,4,...le32(data.length)],data);
-    blockSize+=7+data.length;
-    if (blockSize>16*1024*1024) throw Error('PDX samples exceed the playback size limit.');
+// A long repeat may be shortened only if its interpreter state recurs at the
+// same instruction. A separate four-pass run checks the combined track cut.
+const unsupportedRepeat=Symbol('unverified repeat');
+
+function prepareRepeatedScore(bytes,bank) {
+  const probe={passes:3,loops:[],otherEnds:[]};
+  const timeline=compileMdxTimeline(bytes,bank,probe);
+  if (!probe.loops.length) throw unsupportedRepeat;
+  const {count,boundaries}=probe.loops[0];
+  const period=boundaries[1]-boundaries[0];
+  const start=Math.max(...probe.loops.map(loop=>loop.boundaries[0]));
+  if (!(period>0) || probe.otherEnds.some(tick=>tick>=start) ||
+      probe.loops.some(loop=>loop.count!==count || loop.boundaries.length!==2 ||
+        loop.boundaries[1]-loop.boundaries[0]!==period || start-loop.boundaries[0]>=period)) throw unsupportedRepeat;
+
+  const events=timeline.events;
+  const first=events.findIndex(e=>e.tick>=start);
+  const end=events.findIndex(e=>e.tick>=start+period);
+  if (first<0 || end<=first) throw unsupportedRepeat;
+  const extra=count-3;
+  if (events.length+(end-first)*extra>3000000) throw unsupportedRepeat;
+  let timer=200;
+  for (const event of events) {
+    if (event.register!==-1) continue;
+    if (event.tick!==0 && event.value!==timer) throw unsupportedRepeat;
+    timer=event.value;
   }
-  const sides=stereo?[0,1]:[0];
-  if (hasPcm) for(const side of sides) {
-    output.push(0x90,side,0x17|(side<<7),0,1,0x91,side,4,1,0);
-    if(stereo) output.push(0xb7,2|(side<<7),side+1);
+  const frames=Math.round((timeline.lastTick+extra*period)*(256-timer)*1024*44100/4000000);
+  if (frames>44100*86400) throw unsupportedRepeat;
+  const control=compileMdxTimeline(bytes,bank,{passes:4,loops:[],otherEnds:[]});
+  if (control.lastTick!==timeline.lastTick+period || control.events.length!==events.length+end-first) throw unsupportedRepeat;
+  for (const [i,actual] of control.events.entries()) {
+    const expected=events[i<end?i:i-(end-first)];
+    if (actual.tick!==expected.tick+(i<end?0:period) || actual.register!==expected.register ||
+        actual.value!==expected.value || actual.channel!==expected.channel) throw unsupportedRepeat;
   }
-  let timer=200,tick=0,exact=0,samples=0;
-  let byteRate=0,releaseLfo=Infinity;
-  const ends=sides.map(()=>Infinity);
-  const stopPcm=(side=0)=>{
-    output.push(0x94,side,0xb7,side<<7,1);
-    ends[side]=Infinity;
-  };
-  function rate(mode) {
-    const hz=mode<2?4000000:8000000;
-    const divider=[0,1,0,1,2][mode];
-    const nextRate=hz/[1024,768,512][divider]/2;
-    for(const side of sides) {
-      if (ends[side]!==Infinity) ends[side]=samples+Math.ceil((ends[side]-samples)*byteRate/nextRate);
-      le32(hz).forEach((v,i)=>output.push(0xb7,(8+i)|(side<<7),v));
-      output.push(0xb7,12|(side<<7),divider,0x92,side,...le32(Math.round(nextRate)));
-    }
-    byteRate=nextRate;
-  }
-  if (hasPcm) rate(4);
-  function waitUntil(frame) {
-    let wait=frame-samples;
-    while (wait>0) {
-      const count=Math.min(65535,wait);
-      output.push(0x61,count&255,count>>8);
-      wait-=count;samples+=count;
-    }
-  }
-  function advance(next) {
-    exact+=(next-tick)*(256-timer)*1024*44100/clock;
-    if (exact>44100*3600) throw Error('MDX exceeds the playback duration limit.');
-    const frame=Math.round(exact);
-    // ymfm clocks the shared LFO while rendering. Give its reset pulse one
-    // VGM sample inside the existing wait so the MDX tick grid stays intact.
-    let due;
-    while ((due=Math.min(releaseLfo,...ends))<=frame) {
-      waitUntil(due);
-      if(releaseLfo===due) {output.push(0x54,1,0);releaseLfo=Infinity;}
-      for(const side of sides) if(ends[side]===due) stopPcm(side);
-    }
-    waitUntil(frame);
-    tick=next;
-  }
-  for (const e of events) {
-    advance(e.tick);
-    if (e.register===-1) timer=e.value;
-    else if (e.register==='lfoReset') {
-      output.push(0x54,1,2);
-      releaseLfo=samples+1;
-    }
-    else if (e.register==='sample') {
-      const side=e.side??0;
-      stopPcm(side);
-      output.push(0xb7,side<<7,2,0x95,side,blockIds.get(e.value)&255,blockIds.get(e.value)>>8,0);
-      ends[side]=samples+Math.ceil(samplesBySlot.get(e.value).length*44100/byteRate);
-    }
-    else if (e.register==='stop') {if(ends[0]!==Infinity) stopPcm();}
-    else if (e.register==='rate') {if(hasPcm) rate(e.value);}
-    else if (e.register==='pan') {if(hasPcm) output.push(0xb7,2,[3,1,2,0][e.value]);}
-    else if (typeof e.register==='number') {
-      if (e.register===1) releaseLfo=Infinity;
-      output.push(0x54,e.register,e.value);
+  const header=mdxCommandChunks(timeline).next().value;
+  new DataView(header.buffer).setUint32(0x18,frames,true);
+  return {bytes:header,repeat:{timeline,start,period,extra,frames}};
+}
+
+export async function prepareMdxPlayback(bytes,bank) {
+  try {return {bytes:mdxPlayback(bytes,bank)};}
+  catch (error) {
+    if (!/^MDX exceeds the playback (sequence|event|duration) limit\.$/.test(error.message)) throw error;
+    try {return prepareRepeatedScore(bytes,bank);}
+    catch (reason) {
+      if (reason!==unsupportedRepeat) throw reason;
+      throw error;
     }
   }
-  advance(lastTick);
-  if(finishPcm && ends[0]!==Infinity) {
-    // The sequencer has ended, but the single ADPCM transfer runs to completion.
-    if(ends[0]>44100*3600) throw Error('MDX exceeds the playback duration limit.');
-    waitUntil(ends[0]);
-    stopPcm();
-  }
-  output.push(0x66);
-  const result=new Uint8Array(headerSize+blockSize+output.length),view=new DataView(result.buffer);
-  let at=headerSize;
-  for (const block of blocks) {result.set(block,at);at+=block.length;}
-  result.set(output,at);
-  if (hasPcm) {view.setUint32(0x90,8000000|(stereo?0x40000000:0),true);result[0x94]=6;}
-  result.set([86,103,109,32]);
-  for (const [offset,value] of [[4,result.length-4],[8,hasPcm?0x171:0x150],[0x18,samples],[0x30,clock],[0x34,headerSize-0x34]])
-    view.setUint32(offset,value,true);
-  return result;
 }

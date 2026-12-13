@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {mdxPlayback} from './mdx-playback.js';
+import {prepareMdxPlayback} from './mdx-playback.js';
 
-self.onmessage=({data})=>{
+self.onmessage=async ({data})=>{
   try {
-    const bytes=mdxPlayback(data.bytes,data.bank);
-    self.postMessage({bytes},[bytes.buffer]);
+    const song=await prepareMdxPlayback(data.bytes,data.bank);
+    self.postMessage(song,[song.bytes.buffer]);
   } catch(error) {self.postMessage({error:error.message});}
 };

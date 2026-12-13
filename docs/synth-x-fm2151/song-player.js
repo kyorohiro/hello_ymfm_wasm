@@ -75,7 +75,7 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
       const worker=new Worker(new URL('./mdx-worker.js',import.meta.url),{type:'module'});
       function finish() {worker.terminate();cancelCompilation=null;}
       cancelCompilation=()=>{finish();reject(Error('Song changed.'));};
-      worker.onmessage=({data})=>{finish();if(data.error) reject(Error(data.error));else resolve(data.bytes);};
+      worker.onmessage=({data})=>{finish();if(data.error) reject(Error(data.error));else resolve(data);};
       worker.onerror=event=>{finish();reject(Error(event.message));};
       worker.postMessage({bytes,bank},bank?[bytes.buffer,bank.buffer]:[bytes.buffer]);
     });
@@ -106,7 +106,7 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
   };
   async function loadSong(file,request) {
     const buffer=await file.arrayBuffer();
-    if (!/\.mdx$/i.test(file.name)) return maybeDecodeVgmFile(buffer,{maxBytes:64*1024*1024});
+    if (!/\.mdx$/i.test(file.name)) return {bytes:await maybeDecodeVgmFile(buffer,{maxBytes:64*1024*1024})};
     const bytes=new Uint8Array(buffer),name=mdxBankName(bytes);
     if (!name) return compileMdx(bytes,null,request);
     const matches=(bankChoices.get(file)??[]).filter(bank=>bank.name.toLowerCase()===name.toLowerCase());
@@ -168,7 +168,7 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
     controls('loading');
     try {
       const audioPromise=startAudio();
-      const [audio,bytes]=await Promise.all([audioPromise,loadSong(file,request)]);
+      const [audio,{bytes,repeat}]=await Promise.all([audioPromise,loadSong(file,request)]);
       if (request!==revision) return;
       const {header}=new Ym2612VGM(bytes);
       if ((!header.ym2151Clock && !header.okim6258Clock) || header.ym2151Clock & 0xc0000000 ||
@@ -185,7 +185,7 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
       duration=header.totalSamples/44100;
       seek.max=String(duration);
       node=new AudioWorkletNode(audio.context,'x68-song',{numberOfInputs:0,outputChannelCount:[2],
-        processorOptions:{bytes,header,stereoPcm8,fmBinary,pcmBinary,muteMask,levels:levels()}});
+        processorOptions:{bytes,repeat,header,stereoPcm8,fmBinary,pcmBinary,muteMask,levels:levels()}});
       node.connect(audio.master);
       node.port.onmessage=({data})=>{
         if (request!==revision) return;

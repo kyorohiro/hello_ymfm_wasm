@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {unpackX68Lzx} from './lzx.js';
-import {mdxPlayback} from './mdx-playback.js';
-import {readMdx,readPdxLayout} from './mdx.js';
+import {mdxPlayback,prepareMdxPlayback} from './mdx-playback.js';
+import {readMdx,readMdxLayout,readPdxLayout} from './mdx.js';
 
 import {MockSoundEngine,drainPlayer} from '../../tetorica_src/runtime/test-support/vgm-engine-mock.js';
 import {VgmPlayer} from '../js/vgmplayer.js';
@@ -361,4 +361,24 @@ test('hardware LFO sync pulses on delayed FM key-on, including MHOF, but skips l
   assert.deepEqual(keys,[2,18,26,34].map(at));
   assert.deepEqual(sync,[2,18,26].flatMap(t=>[[at(t),2],[at(t)+1,0]]));
   assert.equal(frame,at(40));
+});
+
+test('long finite repeats use measured ticks and preserve a final-iteration exit',async()=>{
+  const count=201;
+  const body=[0x98,15,...Array(45).fill(127),0xf4,0,3,0x99,15];
+  // F4 points to the operand of F5; F5 returns to the first byte of body.
+  const back=-(body.length+3);
+  const commands=[0xff,248,0xfd,0,0xf6,count,0,...body,0xf5,back>>8,back,0xf1,0];
+  const original=song(commands);
+  const {repeat}=await prepareMdxPlayback(original);
+  assert.equal(repeat.extra,count-3);
+  assert.equal(repeat.period,16+45*128+16);
+  assert.equal(repeat.frames,Math.round((count*repeat.period-16)*8*1024*44100/4000000));
+  assert.equal(readMdxLayout(original).sequences[0][5],count);
+
+  // A changing track volume is carried into subsequent iterations.
+  const changing=[...commands];
+  changing.splice(7,0,0xfa);
+  changing[changing.length-3]=(back-1)&255;
+  await assert.rejects(prepareMdxPlayback(song(changing)),/playback sequence limit/);
 });

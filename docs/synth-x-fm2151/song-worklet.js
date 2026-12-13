@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {MdxRepeatParser} from './mdx-repeat-player.js';
 import {VgmPlayer} from '../js/vgmplayer.js';
 import {Ym2151AudioEngine} from '../js/ym2151audioengine.js';
 import {Oki6258AudioEngine} from '../js/okim6258audioengine.js';
@@ -37,7 +38,7 @@ class X68Song extends AudioWorkletProcessor {
     this.levels = processorOptions.levels;
     this.init(processorOptions).catch(error => this.finish(error.message));
   }
-  async init({bytes,header,fmBinary,pcmBinary,stereoPcm8}) {
+  async init({bytes,repeat,header,fmBinary,pcmBinary,stereoPcm8}) {
     if (fmBinary) this.fm = await Ym2151AudioEngine.create({ym2151ModuleFactory:fmFactory,
       ym2151ModuleOptions:{wasmBinary:fmBinary},ym2151Clock:header.ym2151Clock,outputSampleRate:sampleRate});
     const createPcm=()=>Oki6258AudioEngine.create({
@@ -118,7 +119,8 @@ class X68Song extends AudioWorkletProcessor {
       },
     };
     this.player = new VgmPlayer(engine);
-    this.player.load(bytes);
+    if (repeat) this.player.parser=new MdxRepeatParser(bytes,repeat);
+    else this.player.load(bytes);
     const seconds=header.totalSamples/44100;
     this.player.checkpointIntervalSeconds=seconds>0 ? Math.min(5,seconds/6) : 5;
     this.player.captureSeekState=()=>{

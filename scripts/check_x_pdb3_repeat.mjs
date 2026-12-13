@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {readMdxLayout} from '../docs/synth-x-fm2151/mdx.js';
-import {compileMdxTimeline,encodeMdxTimeline,mdxPlayback} from '../docs/synth-x-fm2151/mdx-playback.js';
+import {compileMdxTimeline,encodeMdxTimeline,mdxPlayback,prepareMdxPlayback} from '../docs/synth-x-fm2151/mdx-playback.js';
 
+import {MdxRepeatParser} from '../docs/synth-x-fm2151/mdx-repeat-player.js';
 import {VgmPlayer} from '../docs/js/vgmplayer.js';
 import {Ym2151AudioEngine} from '../docs/js/ym2151audioengine.js';
 import {Oki6258AudioEngine} from '../docs/js/okim6258audioengine.js';
@@ -45,7 +46,29 @@ assert.deepEqual(repeated,control);
 const samples=new DataView(repeated.buffer,repeated.byteOffset).getUint32(0x18,true);
 console.log('Identical VGM:',repeated.length,'bytes,',samples,'frames, SHA-256',createHash('sha256').update(repeated).digest('hex'));
 
-async function render(vgm) {
+const song=await prepareMdxPlayback(original,bank);
+const reader=new MdxRepeatParser(song.bytes,song.repeat);
+let total=0,commands=0;
+for (;;) {
+  const event=reader.step();
+  if (event.type==='end') break;
+  if (event.type==='wait') total+=event.samples;
+  commands++;
+  if (commands===1000) {
+    const saved=reader.savePlaybackState();
+    const following=Array.from({length:500},()=>reader.step());
+    reader.loadPlaybackState(saved);
+    assert.deepEqual(Array.from({length:500},()=>reader.step()),following);
+    reader.loadPlaybackState(saved);
+  }
+}
+assert.equal(total,907362493);
+assert.equal(reader.header.totalSamples,total);
+reader.reset();
+assert.equal(reader.position,reader.header.dataOffset);
+console.log('Original 99 passes:',commands,'events before end,',total,'frames.');
+
+async function render(vgm,parser) {
   const fm=await Ym2151AudioEngine.create({ym2151ModuleFactory:fmFactory,ym2151Clock:4000000});
   const pcm=await Oki6258AudioEngine.create({moduleFactory:pcmFactory,clock:8000000,flags:6,outputSampleRate:44100});
   const engine={
@@ -65,7 +88,8 @@ async function render(vgm) {
   try {
     const player=new VgmPlayer(engine),left=new Float32Array(1024),right=new Float32Array(1024);
     const hashes=[createHash('sha256'),createHash('sha256')];
-    player.load(vgm);
+    if (parser) player.parser=parser;
+    else player.load(vgm);
     player.play();
     for (let at=0;at<samples;at+=left.length) {
       const count=Math.min(left.length,samples-at);
@@ -83,6 +107,8 @@ async function render(vgm) {
     pcm.dispose();
   }
 }
-const audio=await render(repeated);
+const fourPassHeader=song.bytes.slice();
+new DataView(fourPassHeader.buffer).setUint32(0x18,samples,true);
+const audio=await render(null,new MdxRepeatParser(fourPassHeader,{...song.repeat,extra:1,frames:samples}));
 assert.deepEqual(audio,await render(control));
 console.log('Identical stereo Float32 output through stop:',audio.join(' / '));

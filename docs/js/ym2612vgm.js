@@ -514,11 +514,11 @@ export class Ym2612VGM {
    */
   step() {
     let event;
-    do {event=this.#readCommand();} while (event===undefined);
+    do {event=this.readCommand();} while (event===undefined);
     return event;
   }
 
-  #readCommand() {
+  readCommand() {
     if (this.ended) {
       return { type: "end" };
     }
