@@ -1888,8 +1888,16 @@ export class Ym2612VGM {
       blocks.push(data);
       this.bankBlocks.set(bankId, blocks);
       const old = this.dataBanks.get(bankId) || new Uint8Array();
-      const joined = new Uint8Array(old.length + data.length);
-      joined.set(old); joined.set(data, old.length);
+      const length = old.length + data.length;
+      let buffer = old.buffer;
+      if (length > buffer.byteLength) {
+        const storage = new Uint8Array(Math.max(length, old.length * 2));
+        storage.set(old);
+        buffer = storage.buffer;
+      }
+      // Streams and checkpoint readers must only see the bytes loaded so far.
+      const joined = new Uint8Array(buffer, 0, length);
+      joined.set(data, old.length);
       this.dataBanks.set(bankId, joined);
       // Streams retain their current bank when later blocks extend it.
       for (const stream of this.streams.values()) {

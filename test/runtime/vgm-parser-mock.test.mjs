@@ -26,6 +26,25 @@ for (const [label, Parser] of [['web',Ym2612VGM],['docs',DocsVGM]]) {
     assert.equal(parser.dataBanks.get(4).at(-1),9999&255);
     assert.deepEqual(parser.step(),{type:'end'});
   });
+  test(`${label}: appended PCM blocks reuse capacity and expose only loaded bytes`, () => {
+    const commands = [];
+    for (let value = 1; value <= 4; value++) {
+      commands.push(0x67, 0x66, 4, 1, 0, 0, 0, value, 0x62);
+    }
+    const parser = new Parser(vgmBytes([...commands, 0x66]));
+    for (let i = 0; i < 3; i++) parser.step();
+    const firstThree = parser.dataBanks.get(4);
+    const state = parser.savePlaybackState();
+    parser.step();
+    const full = parser.dataBanks.get(4);
+    assert.equal(full.buffer, firstThree.buffer);
+    assert.deepEqual([...firstThree], [1, 2, 3]);
+    assert.deepEqual([...full], [1, 2, 3, 4]);
+    parser.loadPlaybackState(state);
+    assert.deepEqual([...parser.dataBanks.get(4)], [1, 2, 3]);
+    parser.step();
+    assert.deepEqual([...parser.dataBanks.get(4)], [1, 2, 3, 4]);
+  });
   test(`${label}: wait forms preserve absolute write times and end ignores trailing data`, () => {
     const mock = mockChips();
     const bytes = vgmBytes([0x50,0x90, 0x70,0x51,0x10,1, 0x7f,0x51,0x10,2,
