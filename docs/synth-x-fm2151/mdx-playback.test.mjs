@@ -955,8 +955,9 @@ test('streamed tempo changes preserve every key-on and the final wait across 201
   assert.equal(parser.header.totalSamples,frames);
 });
 
-test('a streamed PCM8 fade includes the last mixed ADPCM frame in its VGM duration',async()=>{
+test('a streamed PCM8 fade preserves the last frame and both DMA streams across a checkpoint',async()=>{
   const end=[0xf1,0],bank=new Uint8Array(768+16000);
+  for (let i=768;i<bank.length;i++) bank[i]=(i*17+(i>>3))&255;
   const table=new DataView(bank.buffer);
   table.setUint32(0,768);table.setUint32(4,16000);
   function score(rests,latePart) {
@@ -969,23 +970,53 @@ test('a streamed PCM8 fade includes the last mixed ADPCM frame in its VGM durati
     }
     return trackSong(tracks,'KIT');
   }
-  function duration(parser) {
-    let frames=0;
-    for (;;) {
-      const event=parser.step();
-      if (event.type==='end') break;
-      if (event.type==='wait') frames+=event.samples;
+  function readTail(parser,prefixFrames,verifyRestore) {
+    const checkpointFrame=prefixFrames+10000;
+    let frame=0,writes=[];
+    const targets=[0,1].map(side=>({writeRegister(register,value) {
+      if (frame>=checkpointFrame) writes.push([frame-prefixFrames,side,register,value]);
+    }}));
+    const chips={okim6258:targets[0],resolveChip:(_,side)=>targets[side]};
+    const advance=count=>parser.consumeWait(chips,count,n=>{frame+=n;});
+    let saved,remaining;
+    function finish() {
+      for (;;) {
+        const event=parser.playStep(chips);
+        if (event.type==='end') break;
+        if (event.type!=='wait') continue;
+        if (frame<checkpointFrame && frame+event.samples>checkpointFrame) {
+          remaining=frame+event.samples-checkpointFrame;
+          advance(checkpointFrame-frame);
+          saved=parser.savePlaybackState();
+          advance(remaining);
+        } else advance(event.samples);
+      }
+      assert.equal(frame,parser.header.totalSamples);
+      return {frames:frame-prefixFrames,writes};
     }
-    assert.equal(parser.header.totalSamples,frames);
-    return frames;
+    const result=finish();
+    assert.ok(saved && remaining>0);
+    for (const side of [0,1]) {
+      assert.ok(writes.some(([,chip,reg])=>chip===side && reg===1));
+      assert.ok(writes.some(([,chip,reg,value])=>chip===side && reg===0 && value===1));
+    }
+    if (verifyRestore) {
+      parser.reset();
+      parser.loadPlaybackState(saved);
+      frame=checkpointFrame;
+      writes=[];
+      advance(remaining);
+      assert.deepEqual(finish(),result);
+    }
+    return result;
   }
   const rests=Array(625).fill(127); // Exactly 80,000 ticks; integral frame count.
   const prefixFrames=80000*256*7056/625;
   for (const latePart of [0,7]) {
-    const short=duration(new Ym2612VGM(mdxPlayback(score([],latePart),bank)));
+    const short=readTail(new Ym2612VGM(mdxPlayback(score([],latePart),bank)),0,false);
     const long=await prepareMdxPlayback(score(rests,latePart),bank);
     assert.ok(long.repeat);
-    assert.equal(duration(new MdxRepeatParser(long.bytes,long.repeat)),prefixFrames+short);
+    assert.deepEqual(readTail(new MdxRepeatParser(long.bytes,long.repeat),prefixFrames,true),short);
   }
 });
 
