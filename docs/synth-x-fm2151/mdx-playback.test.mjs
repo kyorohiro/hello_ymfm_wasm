@@ -122,6 +122,24 @@ test('two repeated notes produce separate gates at the Timer B rate',()=>{
   assert.equal(tl.at(-1),3);
   assert.deepEqual(gates,[[0,120],[Math.round(t/2),0],[Math.round(t/2),120],[t,0]]);
 });
+test('first FM voice is written at delayed key-on and uses the latest selection, pan and volume',()=>{
+  const end=[0xf1,0];
+  function trace(notes) {
+    const base=song([0xfd,0,...notes,...end]);
+    const patch=base.slice(-28,-1);
+    patch[0]=1;patch[1]=7;patch[3]=31;patch[7]=35;
+    const bytes=Uint8Array.from([...base.slice(0,-1),...patch,255]);
+    return compileMdxTimeline(bytes).events.filter(e=>e.register===0x20 ||
+      e.register===0x40 || e.register===0x60 || (e.register===8 && e.value));
+  }
+  const setup=[3,0xfd,1,0xfc,1,0xfb,11,3,0xf0,4];
+  assert.deepEqual(trace(setup),[]);
+  const writes=trace([...setup,0xa0,15]);
+  assert.deepEqual(writes.map(e=>[e.tick,e.register,e.value]),[
+    [12,0x20,71],[12,0x40,31],[12,0x60,48],[12,8,120]
+  ]);
+});
+
 test('undefined FM voice selections preserve the current patch and start with no active operators',()=>{
   const note=[0xa4,7],end=[0xf1,0],valid=[0xfd,0],missing=[0xfd,107];
   for (const prefix of [[],[...valid,...note]]) {
@@ -710,7 +728,7 @@ test('a bounded timeline streams different consecutive repeats beyond one hour',
 
 test('verified FM repeats fit by encoded size and reject oversized command streams',async()=>{
   function denseScore(changes) {
-    const body=Array.from({length:changes},()=>[0xfd,0,0]).flat();
+    const body=Array.from({length:changes},()=>[0xfd,0,0xa0,0]).flat();
     const back=-(body.length+3);
     return song([0xf6,255,0,...body,0xf5,back>>8,back,0xf1,0]);
   }
@@ -727,7 +745,7 @@ test('a dense FM repeat can stream alongside a repeating PDX sample',async()=>{
     const back=-(body.length+3);
     return [0xf6,255,0,...body,0xf5,back>>8,back,0xf1,0];
   };
-  const fm=loop(Array.from({length:500},()=>[0xfd,0,0]).flat());
+  const fm=loop(Array.from({length:500},()=>[0xfd,0,0xa0,0]).flat());
   const pcm=loop([0x80,115,127,127,127]);
   const pdx=new Uint8Array(769),view=new DataView(pdx.buffer);
   view.setUint32(0,768);view.setUint32(4,1);pdx[768]=0x42;
