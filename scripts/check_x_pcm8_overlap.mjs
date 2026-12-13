@@ -423,7 +423,10 @@ if (process.argv[2]) {
     pdx.set(encoded,768);
     return pdx;
   }
-  for (const hz of [100,250,625,1250,2500]) {
+  // The 200 ms RMS window contains whole cycles at these frequencies.
+  // Use one midband reference for each engine and playback route.
+  const response=new Map();
+  for (const hz of [20,25,40,50,80,100,125,160,200,250,275,300,310,320,330,340,350,375,400,500,625,800,1000,1250,2500]) {
     const pdx=sineBank(hz,0.04);
     const volumes=hz===625 ? Array.from({length:16},(_,i)=>i) : [11];
     for (const volume of volumes) {
@@ -442,7 +445,15 @@ if (process.argv[2]) {
         levels.push(pair);
         console.log(name,hz,'Hz v'+volume,'Synth / MXDRVg levels',...pair,'MXDRVg / Synth RMS',pair[1]/pair[0]);
       }
+      if(volume===11) response.set(hz,levels);
       console.log('PCM8 / single',hz,'Hz v'+volume,'Synth',levels[0][0]/levels[1][0],'MXDRVg',levels[0][1]/levels[1][1]);
+    }
+  }
+
+  for (const [hz,levels] of response) {
+    for (const [index,[name]] of routes.entries()) {
+      const db=levels[index].map((value,i)=>20*Math.log10(value/response.get(1250)[index][i]));
+      console.log('response',name,hz,'Hz relative to 1250 Hz (dB): Synth, MXDRVg',...db);
     }
   }
 
