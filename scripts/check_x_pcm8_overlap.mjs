@@ -339,14 +339,15 @@ async function compareDelayedFade(label,play) {
 await compareDelayedFade('Tetorica',render);
 if (process.argv[2]) await compareDelayedFade('MXDRVg',reference);
 
-function pcmFadeEndScore(parts,duration,commands=[],shortSample=null) {
+function pcmFadeEndScore(parts,duration,commands=[],shortSample=null,timer=236) {
   const end=[0xf1,0],idle=[127,127,...end],tracks=Array(16).fill(idle);
-  tracks[0]=[0xe8,0xff,236,3,...commands,...idle];
+  tracks[0]=[0xe8,0xff,timer,3,...commands,...idle];
   for (const part of parts) {
     const side=part%2;
     const short=shortSample?.side===side;
-    tracks[8+part]=[0xfb,15,0xfc,side+1,0xed,short?shortSample.mode:0,0xf8,8,
-      short?0x82:0x80+side,duration-1,31,...end];
+    const start=short ? shortSample.start??0 : 0;
+    tracks[8+part]=[...(start?[start-1]:[]),0xfb,15,0xfc,side+1,0xed,short?shortSample.mode:0,0xf8,8,
+      short?0x82:0x80+side,duration-start-1,31,...end];
   }
   return assemble(tracks);
 }
@@ -439,6 +440,29 @@ async function compareNaturalEndDuringFade(label,play) {
 }
 await compareNaturalEndDuringFade('Tetorica',render);
 if (process.argv[2]) await compareNaturalEndDuringFade('MXDRVg',reference);
+
+// First frame that differs from a sustained note, measured at 44.1 kHz.
+async function compareF1StopTiming(label,play) {
+  for (const [timer,referenceOffsets] of [
+    [236,[11,0,5,10,0]], [240,[4,0,20,4,0]], [244,[0,0,0,0,0]]
+  ]) {
+    for (const [start,offset] of referenceOffsets.entries()) {
+      const score=(end,commands)=>pcmFadeEndScore([0,7],end,commands,{side:0,mode:1,start},timer);
+      const faded=await play(score(220,[0xe7,1,0]),'F1-fade');
+      const gated=await play(score(130,[]),'F1-gate');
+      const sustained=await play(score(220,[]),'F1-sustained');
+      const firstChange=wave=>wave.findIndex((value,i)=>value!==sustained[0][i]);
+      const fadeFrame=firstChange(faded[0]),gateFrame=firstChange(gated[0]);
+      const context=label+' F1 stop timing '+[timer,start].join('/');
+      assert.ok(fadeFrame>0 && gateFrame>0,context+' both stops are audible');
+      assert.equal(gateFrame-fadeFrame,play===reference?offset:0,context);
+      if (gateFrame===fadeFrame) assert.deepEqual(faded[0],gated[0],context);
+      assert.deepEqual(faded[1],gated[1],context+' held F0 on the right');
+    }
+  }
+}
+await compareF1StopTiming('Tetorica',render);
+if (process.argv[2]) await compareF1StopTiming('MXDRVg',reference);
 
 function singleAdpcmScore(notes,fadeSpeed){
   const end=[0xf1,0],tracks=Array.from({length:9},()=>[127,63,...end]);
