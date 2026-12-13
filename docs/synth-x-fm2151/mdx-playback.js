@@ -146,6 +146,11 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
       lfo.left=lfo.shape===3 ? 1 : (lfo.shape===1?lfo.period:lfo.period>>1)||65536;
       lfo.offset=lfo.shape===2?lfo.depth:0;
     }
+    function restartPitchDelay() {
+      resetLfo();
+      lfoWait=lfoDelay-1;
+      if (lfoWait) lfo.offset=0;
+    }
     function stepLfo(randomWord) {
       if (!lfoEnabled || !lfo) return;
       if (lfoWait) {
@@ -194,14 +199,18 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
       const offset=volumeOffset();
       if (offset!==lastAttenuation) levels(at,true);
     }
-    function* advanceModulation(length,amount) {
+    function* advanceModulation(length,amount,pitchKeyDelay=0,restartAtKey=false) {
       if (ch>=8 || (!amount && !lfoEnabled && !tremoloEnabled)) return;
       for(let n=1;n<=length;n++) {
         slideOffset+=amount;
-        let randomWord;
-        if (lfoEnabled && lfo.shape===3 && !lfoWait && lfo.left===1)
-          randomWord=yield {tick:tick+n,random:true};
-        stepLfo(randomWord);
+        if (n>=pitchKeyDelay) {
+          let randomWord;
+          if (lfoEnabled && lfo.shape===3 && !lfoWait && lfo.left===1)
+            randomWord=yield {tick:tick+n,random:true};
+          stepLfo(randomWord);
+          // The driver consumes this tick's random draw before key-on resets the LFO.
+          if (restartAtKey && n===pitchKeyDelay && n<length) restartPitchDelay();
+        }
         if (tremoloEnabled) {
           if (tremoloWait) tremoloWait--;
           else tremoloTick=(tremoloTick+1)%(2*tremolo.period);
@@ -306,11 +315,9 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
         }
         notePitch=(op-128)*64+detune;
         slideOffset=0;
-        if (lfoDelay && lfoEnabled && lfo && !held) {
-          resetLfo();
-          lfoWait=lfoDelay-1;
-          if(lfoWait) lfo.offset=0;
-        }
+        const pitchKeyDelay=lfoEnabled && lfoDelay ? delay : 0;
+        const restartPitch=lfoEnabled && lfoDelay && (!held || (!legato && sounding<=delay));
+        if (restartPitch && !delay) restartPitchDelay();
         if (lfoDelay && tremoloEnabled && !held) {tremoloTick=0;tremoloWait=lfoDelay-1;}
         updateVolume(tick);
         pitchAt(tick);
@@ -321,7 +328,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
           held=true;
         }
         if (!legato && delay<sounding) off(tick+sounding);
-        yield* advanceModulation(length,glide);glide=0;
+        yield* advanceModulation(length,glide,pitchKeyDelay,restartPitch);glide=0;
         legato=false;
         tick+=length;
         continue;

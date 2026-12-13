@@ -371,6 +371,23 @@ test('pitch LFO delay restarts at note boundaries, and off/on disables/restarts 
   assert.deepEqual(pitchTrace([...setup,0xa0,3,0xec,0x80,0xa0,3,0xec,0x81,0xa0,3],12),
     [1,2,3,2,0,0,0,0,1,2,3,2]);
 });
+test('MXDRVg pitch LFO waits for delayed FM key-on and preserves phase on a tie',()=>{
+  const setup=[0xec,2,0,4,1,0];
+  for (const [delay,wait,tied,expected] of [
+    [3,0,false,[1,2,3,2,1,0,-1,0,1,2,3,2,1,0,-1,0]],
+    [3,1,false,[1,1,1,1,2,3,2,1,0,0,0,1,2,3,2,1]],
+    [3,3,false,[1,1,1,0,0,1,2,3,2,2,2,0,0,1,2,3]],
+    [3,3,true, [1,1,1,0,0,1,2,3,2,2,2,1,0,-1,0,1]],
+    [7,3,false,[1,1,1,1,1,1,1,0,0,0,0,0,0,0,0,0]],
+    [8,3,false,[1,1,1,1,1,1,1,1,2,2,2,2,2,2,2,2]],
+    [9,3,false,[1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]],
+  ]) {
+    const notes=[0xe9,wait,...setup,0xf0,delay,...(tied?[0xf7]:[]),0xa0,7,0xa0,7];
+    assert.deepEqual(pitchTrace(notes,16),expected,'key delay='+delay+' LFO delay='+wait+' tie='+tied);
+  }
+  assert.deepEqual(pitchTrace([0xe9,3,0xec,3,0,4,0,8,0xf0,3,0xa0,7,0xa0,7],16),
+    [0,0,0,0,0,0,-517,-517,-517,-517,-517,0,0,0,685,685]);
+});
 test('full linear playback bounds instructions per track and across the song',()=>{
   const end=[0xf1,0];
   const track=n=>{
