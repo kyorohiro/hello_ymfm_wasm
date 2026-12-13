@@ -378,3 +378,51 @@ async function compareSync(label,play){
 }
 await compareSync('Tetorica',render);
 if(process.argv[2]) await compareSync('MXDRVg',reference);
+
+// Compare onsets independently of loudness. Use the same PDX attack for all
+// notes and leave a rest longer than its gate before measuring the next one.
+if (process.argv[2]) {
+  for (const timer of [200,229,248]) {
+    const end=[0xf1,0], tracks=Array.from({length:16},()=>end);
+    tracks[0]=[0xe8,0xff,timer,...end];
+    tracks[9]=[0xfb,11,0xed,4,0xfc,2,...Array(3).fill([0x82,7,23]).flat(),...end];
+    const bytes=assemble(tracks);
+    const onsets=[];
+    for (const play of [render,reference]) {
+      const [,right]=await play(bytes,'onsets-'+timer);
+      const times=[];
+      let previous=-outputRate;
+      for (let i=0;i<right.length;i++) {
+        if (Math.abs(right[i])<=0.001) continue;
+        if (i-previous>outputRate*0.02) times.push(i);
+        previous=i;
+      }
+      assert.equal(times.length,3);
+      onsets.push(times);
+    }
+    const offsets=onsets[1].map((at,i)=>at-onsets[0][i]);
+    assert.ok(Math.max(...offsets)-Math.min(...offsets)<=4);
+    console.log('Timer B',timer,'MXDRVg minus Synth onset (frames)',offsets);
+  }
+
+  const tracks=Array.from({length:16},()=>[0xf1,0]);
+  tracks[0]=[0xe8,0xff,229,0xf1,0];
+  tracks[9]=[0xfb,11,0xed,4,0xfc,2,0x80,95,95,0xf1,0];
+  const bytes=assemble(tracks);
+  for (const hz of [100,250,625,1250,2500]) {
+    const wave=Float32Array.from({length:rate},(_,i)=>0.04*Math.sin(2*Math.PI*i*hz/rate));
+    const encoded=encodeOki6258({channels:[wave],sampleRate:rate},rate).bytes;
+    const pdx=new Uint8Array(768+encoded.length),table=new DataView(pdx.buffer);
+    table.setUint32(0,768);
+    table.setUint32(4,encoded.length);
+    pdx.set(encoded,768);
+    const levels=[];
+    for (const play of [render,reference]) {
+      const [,right]=await play(bytes,'gain-'+hz,pdx);
+      const first=right.findIndex(value=>Math.abs(value)>0.001);
+      assert.ok(first>=0);
+      levels.push(rms(right,first+4410,first+13230));
+    }
+    console.log(hz,'Hz, MXDRVg / Synth RMS',levels[1]/levels[0]);
+  }
+}
