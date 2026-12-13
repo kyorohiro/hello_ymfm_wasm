@@ -82,10 +82,15 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
   const usedSlots=new Set();
   let events=[];
   const pcm8=sequences.length===16;
-  let lastTick=0, operations=0;
+  // Several independent FM/PCM8 parts can each be inexpensive to expand.
+  // Only elapsed track ticks earn extra instructions in the full linear render.
+  // A zero-time loop cannot raise its budget by executing more commands.
+  const songOperationLimit=packFmWrites && !probe && throughTick===Infinity ? 1000000 : 250000;
+  let lastTick=0, operations=0,elapsedTrackTicks=0;
   let eventCount=0,randomSeed=0x1234;
   const trackEvents=sequences.map(()=>[]);
   function* readTrack(ch,track) {
+    let trackOperations=0,accountedTick=0;
     function event(tick,register,value,channel,baseAttenuation) {
       if (++eventCount>500000) throw Error('MDX exceeds the playback event limit.');
       const entry={tick,register,value,channel,baseAttenuation};
@@ -216,7 +221,9 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
         lastTick=Math.max(lastTick,throughTick);
         return;
       }
-      if (++operations>250000 || tick>1000000) throw Error('MDX exceeds the playback sequence limit.');
+      elapsedTrackTicks+=tick-accountedTick;
+      accountedTick=tick;
+      if (++trackOperations>250000 || ++operations>Math.min(songOperationLimit,250000+elapsedTrackTicks) || tick>1000000) throw Error('MDX exceeds the playback sequence limit.');
       const op=byte();
       if (op<128) {off(tick);if(ch<8) {pitchAt(tick);updateVolume(tick);}yield* advanceModulation(op+1,0);tick+=op+1;continue;}
       if (op<224) {

@@ -331,6 +331,20 @@ test('pitch LFO delay restarts at note boundaries, and off/on disables/restarts 
   assert.deepEqual(pitchTrace([...setup,0xa0,3,0xec,0x80,0xa0,3,0xec,0x81,0xa0,3],12),
     [1,2,3,2,0,0,0,0,1,2,3,2]);
 });
+test('full linear playback bounds instructions per track and across the song',()=>{
+  const end=[0xf1,0];
+  const track=n=>{
+    const body=Array(n).fill(0);
+    const back=-(body.length+3);
+    return [0xf6,255,0,...body,0xf5,back>>8,back,0xfd,0,0xa0,7,...end];
+  };
+  const score=parts=>trackSong([...parts,...Array(9-parts.length).fill(end)],'');
+  const reference=[...Array(996).fill(127),11,0xfd,0,0xa0,7,...end];
+  assert.deepEqual(mdxPlayback(score([track(500),track(500)])),mdxPlayback(score([reference,reference])));
+  assert.throws(()=>mdxPlayback(score([track(1000)])),/sequence limit/);
+  assert.throws(()=>mdxPlayback(score(Array(8).fill(track(500)))),/sequence limit/);
+});
+
 test('dense pitch modulation in consecutive repeats preserves the ordered KC and KF writes',async()=>{
   const score=count=>{
     const phrase=note=>[0xf6,count,0,note,255,0xf5,0xff,0xfb];
