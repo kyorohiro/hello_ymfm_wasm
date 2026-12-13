@@ -10,9 +10,10 @@ const carriers=[8,8,8,8,12,14,14,15];
 const semitones=[0,1,2,4,5,6,8,9,10,12,13,14];
 
 // Fade timing and carrier TL changes measured with MXDRVg (REFERENCES.md).
-function applyFade(events,lastTick,pcm8) {
+function applyFade(events,lastTick,pcm8,voiceSelections) {
   const output=[],baseTL=new Map(),algorithms=new Uint8Array(8);
   const lastGain=new Map(),mutedParts=new Set();
+  const selectionIndex=Array(8).fill(-1);
   let attenuation=0,interval=0,next=Infinity,refreshTick=null;
   function carrier(reg) {
     return carriers[algorithms[reg&7]] & (1<<((reg-0x60)>>3));
@@ -32,7 +33,14 @@ function applyFade(events,lastTick,pcm8) {
     for (const [reg,{base,gain}] of baseTL) {
       if (onlyChannel!==undefined && (reg&7)!==onlyChannel) continue;
       if (!carrier(reg)) continue;
-      const value=currentLevel(reg,base,gain,false);
+      // The driver reads the selected voice's base TL even before loading its algorithm.
+      const ch=reg&7,selections=voiceSelections[ch];
+      let i=selectionIndex[ch];
+      while (i+1<selections.length && selections[i+1].tick<=refreshTick) i++;
+      selectionIndex[ch]=i;
+      const slot=(reg-0x60)>>3;
+      const selectedBase=i<0?base:Math.min(127,(selections[i].patch[7+slot]&127)+gain);
+      const value=currentLevel(reg,selectedBase,gain,false);
       if (value!==undefined) output.push({tick:refreshTick,register:reg,value});
     }
     if (onlyChannel===undefined) refreshTick=null;
@@ -148,6 +156,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
   let lastTick=0, operations=0,elapsedTrackTicks=0;
   let eventCount=0,randomSeed=0x1234;
   const trackEvents=sequences.map(()=>[]);
+  const voiceSelections=Array.from({length:8},()=>[]);
   function* readTrack(ch,track) {
     let trackOperations=0,accountedTick=0;
     let checkedRestTail=false;
@@ -434,7 +443,13 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
           const id=byte();
           if (ch>=8) pcmBank=id;
           else if (patches.has(id)) {
-            pendingPatch=patches.get(id);
+            const selected=patches.get(id);
+            if (patch && selected!==(pendingPatch??patch)) {
+              const selections=voiceSelections[ch];
+              if (selections.at(-1)?.tick===tick) selections.at(-1).patch=selected;
+              else selections.push({tick,patch:selected});
+            }
+            pendingPatch=selected;
           }
           break;
         }
@@ -683,7 +698,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
   events.sort((a,b)=>a.tick-b.tick);
   let fadeEnded=false;
   if(events.some(e=>e.register==='fade')) {
-    ({events,lastTick,fadeEnded}=applyFade(events,lastTick,pcm8));
+    ({events,lastTick,fadeEnded}=applyFade(events,lastTick,pcm8,voiceSelections));
   }
   const extendedNote=events.some(e=>e.register==='sample' && e.channel>0);
   const hasSidePan=events.some(e=>e.register==='pan' && (e.value===1 || e.value===2));

@@ -707,6 +707,33 @@ test('direct operator TL writes during fade last until the driver refreshes the 
     }
   }
 });
+test('fade uses the selected voice levels and the loaded voice carrier mask until the note starts',()=>{
+  const registers=[0x20,0x40,0x60,0x68,0x70,0x78];
+  const end=[0xf1,0],raw=[0xfe,0x20,0xaf];
+  for (const laterTrack of [false,true]) for (const at of [7,8]) {
+    const notes=[0xfd,0,0xa0,at-1,...(laterTrack?[]:raw),15-at,0xfd,1,0xf0,3,0xac,15,...end];
+    const fade=[3,0xe7,1,0,at-5,...(laterTrack?raw:[]),55,...end];
+    const base=song(notes,'',fade);
+    const voice=(id,alg,start)=>[id,alg,15,...Array.from({length:24},(_,i)=>start+i)];
+    const bytes=Uint8Array.from([...base.slice(0,-28),...voice(0,4,1),...voice(1,7,31),255]);
+    const timeline=compileMdxTimeline(bytes);
+    assert.deepEqual(mdxPlayback(bytes),encodeMdxTimeline(timeline));
+    const values=new Map();
+    let index=0;
+    for (let tick=0;tick<32;tick++) {
+      while (index<timeline.events.length && timeline.events[index].tick===tick) {
+        const e=timeline.events[index++];
+        values.set(e.register,e.value);
+      }
+      const gain=21+Math.floor(Math.max(0,tick-4)/2);
+      const expected=tick<16?[5,6,7+gain,8+gain]:
+        tick<19?[5,6,37+gain,38+gain]:[35+gain,36+gain,37+gain,38+gain];
+      assert.deepEqual(registers.map(r=>values.get(r)),[
+        tick<at?196:tick<19?175:199,tick<19?1:31,...expected
+      ]);
+    }
+  }
+});
 test('reissuing fade keeps the attenuation and restarts its timer',()=>{
   const trace=registerTrace([0xe7,1,0,0xa0,6,0xe7,1,10,0xa0,8],16,r=>r[0x78]-21);
   assert.deepEqual(trace,[0,0,1,1,2,2,3,3,3,3,3,3,3,3,4,4]);
