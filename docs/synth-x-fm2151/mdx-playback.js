@@ -138,7 +138,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
     }
     let sensitivity=0,hardwareLfoSync=false,pcmBank=0,pcmRate=4;
     let pos=0,tick=0,volume=8,pan=3,patch,gate=8,detune=0,legato=false,held=false,delay=0;
-    let pendingPatch=null;
+    let pendingPatch=null,pendingPan=false;
     let glide=0,lfo=null,lfoEnabled=false,lfoDelay=0,lfoWait=0;
     let pendingKey=null; // Ticks remaining after a note ends, until another note replaces it.
     let pendingPcmNote=null;
@@ -235,7 +235,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
     const repeats=[];
     let outer;
     function loopState() {
-      return JSON.stringify([sensitivity,hardwareLfoSync,pcmBank,pcmRate,volume,pan,patch?.[0],pendingPatch?.[0],gate,
+      return JSON.stringify([sensitivity,hardwareLfoSync,pcmBank,pcmRate,volume,pan,pendingPan,patch?.[0],pendingPatch?.[0],gate,
         detune,legato,held,delay,pendingKey,pendingPcmNote,glide,lfo,lfoEnabled,lfoDelay,lfoWait,notePitch,lastPitch,slideOffset,
         tremolo,tremoloEnabled,tremoloTick,tremoloWait,lastAttenuation]);
     }
@@ -272,10 +272,12 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
       } else if (operatorLevels) event(at,0x60+ch).operatorLevels=operatorLevels;
     }
     function applyPendingVoice(at) {
+      const voice=pendingPatch??patch;
+      if (pendingPatch || pendingPan) event(at,0x20+ch,(pan<<6)|((voice?.[1]??0)&63));
+      pendingPan=false;
       if (!pendingPatch) return;
       patch=pendingPatch;
       pendingPatch=null;
-      event(at,0x20+ch,(pan<<6)|(patch[1]&63));
       if (packFmWrites) event(at,'voiceOperators',ch).patch=patch;
       else for (let group=0;group<6;group++) {
         if (group===1) continue;
@@ -400,7 +402,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
           pan=byte()&3;
           if (ch>=8) {
             if (!pcm8) event(tick,'pan',pan,ch-8);
-          } else if (patch && !pendingPatch) write(0x20+ch,(pan<<6)|(patch[1]&63));
+          } else pendingPan=true;
           break;
         case 0xfb: volume=byte();if(volume>15 && volume<128)throw Error('Invalid MDX volume.');levels();break;
         case 0xfa: case 0xf9: {

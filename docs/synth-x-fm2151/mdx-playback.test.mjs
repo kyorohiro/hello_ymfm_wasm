@@ -162,6 +162,28 @@ test('later FM voice changes wait for the note deadline, including tied notes an
   }
 });
 
+test('FM pan is latched at the next scheduled note without reloading the voice',()=>{
+  const end=[0xf1,0];
+  function panWrites(notes) {
+    return compileMdxTimeline(song(notes.concat(end),'',end,4)).events
+      .filter(e=>e.register===0x20).map(e=>[e.tick,e.value]);
+  }
+  for (const tied of [false,true]) for (const rest of [false,true]) {
+    for (const delay of [0,3,9]) for (const pan of [0,1,2,3]) {
+      const notes=[0xfd,0,...(tied?[0xf7]:[]),0xa0,7,0xfe,0x20,0xab,0xfc,pan,
+        ...(rest?[7]:[]),0xf0,delay,0xf7,0xac,7,7];
+      const events=compileMdxTimeline(song(notes.concat(end),'',end,4)).events;
+      assert.deepEqual(events.filter(e=>e.register===0x20).map(e=>[e.tick,e.value]),
+        [[0,196],[8,171],[(rest?16:8)+delay,(pan<<6)|4]]);
+      assert.deepEqual(events.filter(e=>e.register===0x40).map(e=>e.tick),[0]);
+    }
+  }
+  const raw=[0xa0,7,0xfe,0x20,0xab];
+  assert.deepEqual(panWrites([...raw,7,0xac,7]),[[8,171]]);
+  assert.deepEqual(panWrites([...raw,0xfc,1,3,0xfc,2,7,0xac,7]),[[8,171],[20,128]]);
+  assert.deepEqual(panWrites([...raw,0xfc,1,7]),[[8,171]]);
+});
+
 test('undefined FM voice selections preserve the current patch and start with no active operators',()=>{
   const note=[0xa4,7],end=[0xf1,0],valid=[0xfd,0],missing=[0xfd,107];
   for (const prefix of [[],[...valid,...note]]) {
