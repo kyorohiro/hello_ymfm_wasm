@@ -2,7 +2,7 @@
 // MXDRV command layout: https://github.com/vampirefrog/mdxtools/blob/master/docs/MDX.md
 import {mixPcm8} from './pcm8-mix.js';
 import {readMdxLayout,readPdxLayout,pdxSlotsPerBank} from './mdx.js';
-import {encodeMdxTimeline,mdxCommandChunks,fadePlaybackFrames,timelineTimerCounts,timerCountsToSamples} from './mdx-encoder.js';
+import {encodeMdxTimeline,mdxCommandChunks,repeatedEvents,fadePlaybackFrames,timelineTimerCounts,timerCountsToSamples} from './mdx-encoder.js';
 export {encodeMdxTimeline};
 
 const steps=[42,40,37,34,32,29,26,24,21,18,16,13,10,8,5,2];
@@ -407,29 +407,36 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity) {
   const mixParts=pcm8 && usedSlots.size>0 && !directPartP;
   const stereo=mixParts && hasSidePan;
   if (mixParts) {
-    const output=events.filter(e=>e.channel===undefined);
-    const phrases=new Map();
     const outputs=(stereo?[1,2]:[3]).map(mask=>mixPcm8(events,samplesBySlot,lastTick,mask));
     if (probe && probe.loops.length) {
       const boundary=Math.max(...probe.loops.map(loop=>loop.boundaries[0]));
       const [a,b]=probe.loops[0].boundaries;
       if (!(b>a) || !Number.isFinite(boundary)) throw unsupportedRepeat;
       probe.pcmCut=findPcmRepeatCut(outputs,boundary,b-a,lastTick);
-    }
-    for(const [side,parts] of outputs.entries()) {
-      for(const {tick,bytes} of parts) {
-        const id=phrases.size;
-        if(id>=65536) throw Error('Too many PCM8 phrases.');
-        phrases.set(id,bytes);
-        output.push({tick,register:'sample',value:id,side});
+      if (probe.pcmCut===null) {
+        // Keep source sample IDs and timed part writes. A continuous phrase
+        // must be mixed across the original number of passes before encoding.
+        return {events,lastTick,usedSlots,samplesBySlot,stereo,finishPcm:false};
       }
     }
-    events=output.sort((a,b)=>a.tick-b.tick);
-    samplesBySlot.clear();usedSlots.clear();
-    for(const [id,data] of phrases) {usedSlots.add(id);samplesBySlot.set(id,data);}
+    return {...mixedTimeline(events.filter(e=>e.channel===undefined),outputs,lastTick,stereo),fadeEnded};
   }
   if (!extendedNote) events=events.filter(e=>e.channel===undefined || e.channel===0);
   return {events,lastTick,usedSlots,samplesBySlot,stereo,mixParts,fadeEnded,finishPcm:fadeEnded && !pcm8};
+}
+
+function mixedTimeline(output,outputs,lastTick,stereo) {
+  const phrases=new Map();
+  for(const [side,parts] of outputs.entries()) {
+    for(const {tick,bytes} of parts) {
+      const id=phrases.size;
+      if(id>=65536) throw Error('Too many PCM8 phrases.');
+      phrases.set(id,bytes);
+      output.push({tick,register:'sample',value:id,side});
+    }
+  }
+  return {events:output.sort((a,b)=>a.tick-b.tick),lastTick,usedSlots:new Set(phrases.keys()),
+    samplesBySlot:phrases,stereo,mixParts:true,finishPcm:false};
 }
 
 // A long repeat may be shortened only if its interpreter state recurs at the
@@ -459,11 +466,12 @@ function findPcmRepeatCut(outputs,start,period,lastTick) {
   function cursor(parts) {
     let index=0;
     return tick=>{
-      while (index<parts.length && parts[index].endTick<tick) index++;
+      // endTick is exclusive: a new phrase may start on this same tick.
+      while (index<parts.length && parts[index].endTick<=tick) index++;
       const phrase=parts[index];
       if (!phrase) return {idle:true,next:Infinity};
       if (tick<=phrase.tick) return {idle:true,next:phrase.tick+1};
-      return {idle:false,next:Math.floor(phrase.endTick)+1};
+      return {idle:false,next:Math.ceil(phrase.endTick)};
     };
   }
   const passes=outputs.map(parts=>[cursor(parts),cursor(parts)]);
@@ -482,7 +490,7 @@ function findPcmRepeatCut(outputs,start,period,lastTick) {
   // Left and right keep playing over the shared splice. Each side still
   // needs its own matching rest, checked against the four-pass mix below.
   if (outputs.every((_,side)=>rests[side]!==undefined)) return Math.max(...rests);
-  throw unsupportedRepeat;
+  return null;
 }
 
 function prepareRepeatedScore(bytes,bank) {
@@ -528,6 +536,15 @@ function prepareRepeatedScore(bytes,bank) {
   const repeat={timeline,start,period,extra,frames};
   if (timeline.finishPcm && timeline.usedSlots.size) repeat.frames=fadePlaybackFrames(repeat,frames);
   if (repeat.frames>44100*86400) throw unsupportedRepeat;
+  if (probe.pcmCut===null) {
+    if (frames>44100*3600) throw unsupportedRepeat;
+    const lastTick=timeline.lastTick+period*extra;
+    const output=[];
+    for (const e of repeatedEvents(repeat)) if (e.channel===undefined) output.push(e);
+    const outputs=(timeline.stereo?[1,2]:[3]).map(mask=>
+      mixPcm8(repeatedEvents(repeat),timeline.samplesBySlot,lastTick,mask));
+    return {bytes:encodeMdxTimeline(mixedTimeline(output,outputs,lastTick,timeline.stereo))};
+  }
   const header=mdxCommandChunks(timeline).next().value;
   new DataView(header.buffer).setUint32(0x18,repeat.frames,true);
   return {bytes:header,repeat};

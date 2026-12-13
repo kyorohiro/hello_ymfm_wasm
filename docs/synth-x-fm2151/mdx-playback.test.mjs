@@ -567,6 +567,8 @@ test('201 PCM8 repeats reuse stereo phrases and match linear audio through stop'
         tied:[note,7,7,0xf7,note,7],
         staggered:slot?[note,11,7,0xf7,note,3]:[note,7,7,0xf7,note,7],
         alternating:slot?[7,note,7,7]:[note,7,7,0xf7,note,7],
+        overlap:slot?[6,note,9,6]:[note,7,7,0xf7,note,7],
+        retrigger:[note,23],
         continuous:[0xf7,note,23],
       };
       const body=[...Array(padding).fill(0xe8),...notes[mode]];
@@ -608,23 +610,35 @@ test('201 PCM8 repeats reuse stereo phrases and match linear audio through stop'
   assert.ok(output.every(side=>side.some(value=>value!==0)));
   assert.notDeepEqual(output[0],output[1]);
   assert.deepEqual(output,await render(linear));
-  for (const mode of ['stopAtBoundary','tied','staggered','alternating']) {
+  for (const mode of ['stopAtBoundary','tied','staggered','alternating','retrigger']) {
     const held=await prepareMdxPlayback(score(700,mode),bank);
-    assert.ok(held.repeat.start>24 && held.repeat.start<48);
+    assert.ok(held.repeat.start>=24 && held.repeat.start<48);
     assert.deepEqual(await render(held),await render(await prepareMdxPlayback(score(0,mode),bank)));
   }
   const swapped=await prepareMdxPlayback(score(700,'alternating',[2,1]),bank);
   assert.equal(swapped.repeat.extra,198);
   assert.deepEqual(await render(swapped),await render(await prepareMdxPlayback(score(0,'alternating',[2,1]),bank)));
-  // The centered lane also contributes to the left output, which now has no rest.
-  await assert.rejects(prepareMdxPlayback(score(700,'alternating',[1,3]),bank),/sequence limit/);
+  // Center and left meet on one tick. Only an actual phrase boundary is reusable.
+  const centered=await prepareMdxPlayback(score(700,'alternating',[1,3]),bank);
+  assert.equal(centered.repeat.extra,198);
+  assert.deepEqual(await render(centered),await render(await prepareMdxPlayback(score(0,'alternating',[1,3]),bank)));
+  async function checkContinuousMix(pdx,rates,pans) {
+    const full=score(700,'overlap',pans,rates);
+    assert.throws(()=>mdxPlayback(full,pdx),/sequence limit/);
+    const prepared=await prepareMdxPlayback(full,pdx);
+    const control=await prepareMdxPlayback(score(0,'overlap',pans,rates),pdx);
+    assert.deepEqual(prepared.bytes,control.bytes);
+    assert.deepEqual(await render(prepared),await render(control));
+  }
+  await checkContinuousMix(bank,[4,4],[1,3]);
+  await checkContinuousMix(bank,[4,4],[3,2]);
   // P stays keyed across the boundary, but its 15-byte sample runs out
   // 7.5 ticks after onset at F4. At F0 it lasts until the explicit stop.
   const short=bank.slice();
   new DataView(short.buffer).setUint32(4,15);
-  const earlyEnd=await prepareMdxPlayback(score(700,'alternating',[1,3]),short);
+  const earlyEnd=await prepareMdxPlayback(score(700,'overlap',[1,3]),short);
   assert.equal(earlyEnd.repeat.extra,198);
-  assert.deepEqual(await render(earlyEnd),await render(await prepareMdxPlayback(score(0,'alternating',[1,3]),short)));
-  await assert.rejects(prepareMdxPlayback(score(700,'alternating',[1,3],[0,4]),short),/sequence limit/);
+  assert.deepEqual(await render(earlyEnd),await render(await prepareMdxPlayback(score(0,'overlap',[1,3]),short)));
+  await checkContinuousMix(short,[0,4],[1,3]);
   await assert.rejects(prepareMdxPlayback(score(700,'continuous'),bank),/sequence limit/);
 });
