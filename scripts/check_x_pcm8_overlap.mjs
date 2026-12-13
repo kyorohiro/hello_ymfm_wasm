@@ -452,6 +452,33 @@ async function compareKeyDelay(label,play) {
 await compareKeyDelay('Tetorica',render);
 if(process.argv[2]) await compareKeyDelay('MXDRVg',reference);
 
+// Part P reads its settings at tick 9. Part Q stays on the right throughout.
+async function comparePendingPcm8Settings(label,play) {
+  function fixture(phrase) {
+    const end=[0xf1,0],tracks=Array.from({length:16},()=>[95,...end]);
+    tracks[0]=[0xe8,0xff,216,95,...end];
+    tracks[8]=[0xfb,15,0xfc,1,0xed,4,0xf8,8,...phrase,...end];
+    tracks[9]=[0xfb,15,0xfc,2,0x81,63,...end];
+    return assemble(tracks);
+  }
+  const unchanged=await play(fixture([8,0x82,14]),'unchanged');
+  for (const [name,settings] of [
+    ['volume',[0xfb,8]],['pan',[0xfc,2]],['rate',[0xed,1]],
+    ['combined',[0xfb,8,0xfc,2,0xed,1]]
+  ]) {
+    const waiting=await play(fixture([0xf0,9,0x82,7,...settings,15]),'pending-'+name);
+    const explicit=await play(fixture([8,...settings,0x82,14]),'explicit-'+name);
+    for (const [side,wave] of waiting.entries()) {
+      assert.ok(wave.length===explicit[side].length && wave.every((v,i)=>v===explicit[side][i]),
+        label+' pending '+name+' side '+side);
+    }
+    assert.ok(waiting.some((wave,side)=>wave.some((v,i)=>v!==unchanged[side][i])),
+      label+' audible change to '+name);
+  }
+}
+await comparePendingPcm8Settings('Tetorica',render);
+if (process.argv[2]) await comparePendingPcm8Settings('MXDRVg',reference);
+
 // P waits while either an earlier FM track or the later PCM8 Q track signals it.
 // R supplies an independent right-side control even when P remains blocked.
 function syncFixture(sender,send,receive,expectedTick){
