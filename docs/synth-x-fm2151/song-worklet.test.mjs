@@ -4,6 +4,10 @@ import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import {vgmBytes} from '../../tetorica_src/runtime/test-support/vgm-mock.js';
 
+import {song} from '../../test/support/x-mdx-score.mjs';
+import {mdxPlayback} from './mdx-playback.js';
+import {Ym2612VGM} from '../js/ym2612vgm.js';
+
 globalThis.sampleRate = 48000;
 let Processor;
 globalThis.registerProcessor = (_, ctor) => { Processor = ctor; };
@@ -16,11 +20,12 @@ globalThis.AudioWorkletProcessor = class {
   initialized = new Promise((resolve, reject) => { this.ready = resolve; this.fail = reject; });
 };
 await import('./song-worklet.js');
-async function createProcessor() {
-  const header = {okim6258Clock: 8000000, okim6258Flags: 6, totalSamples: 44100};
+async function createProcessor(bytes = vgmBytes([0x62, 0x66]), stereoPcm8 = true) {
+  const header = stereoPcm8 ? {okim6258Clock: 8000000, okim6258Flags: 6, totalSamples: 44100}
+    : new Ym2612VGM(bytes).header;
   const pcmBinary = await readFile(new URL('../generated/okim6258_wasm.wasm', import.meta.url));
   const processor = new Processor({processorOptions: {
-    bytes: vgmBytes([0x62, 0x66]), header, pcmBinary, stereoPcm8: true, levels: [1, 1],
+    bytes, header, pcmBinary, stereoPcm8, levels: [1, 1],
   }});
   await processor.initialized;
   return processor;
@@ -104,5 +109,49 @@ test('left and right PCM8 previews play at each captured X68000 clock and divide
     }
   } finally {
     processor.dispose();
+  }
+});
+
+test('MDX rate changes during a held MSM6258 note survive pause, audition and resume', async () => {
+  const length = 4096;
+  const pdx = new Uint8Array(768 + length);
+  const view = new DataView(pdx.buffer);
+  view.setUint32(0, 768);
+  view.setUint32(4, length);
+  pdx.fill(0x77, 768);
+  // Keep one sample held through F0 -> F4 -> F0 (eight ticks per segment).
+  const tied = [0xf7, 0x80, 7];
+  const mdx = song([0xf1, 0], 'KIT',
+    [0xed, 0, ...tied, 0xed, 4, ...tied, 0xed, 0, ...tied, 0xf1, 0]);
+  const bytes = mdxPlayback(mdx, pdx);
+  const player = await createProcessor(bytes, false);
+  const control = await createProcessor(bytes, false);
+  function render(processor) {
+    const output = [new Float32Array(128), new Float32Array(128)];
+    assert(processor.process([], [output]));
+    return output;
+  }
+  try {
+    for (const [block, hz] of [[10, 3906.25], [55, 15625], [96, 3906.25]]) {
+      while (player.frames < block * 128) assert.deepEqual(render(player), render(control));
+      const position = player.frames;
+      player.setPaused(true);
+      assert.equal(player.monitor.clock / player.monitor.divisor, hz);
+      assert.deepEqual(player.monitor.sample, pdx.subarray(768));
+      player.audition({sample: 'play'});
+      const expectedEnd = 2 * length * sampleRate / hz;
+      let lastAudible = -1;
+      for (let frame = 0; frame < expectedEnd + 128; frame += 128) {
+        const [left] = render(player);
+        for (let i = 0; i < left.length; i++) if (Math.abs(left[i]) > 1e-5) lastAudible = frame + i;
+      }
+      assert(Math.abs(lastAudible + 1 - expectedEnd) <= 1);
+      assert.equal(player.frames, position);
+      player.setPaused(false);
+      assert.deepEqual(render(player), render(control));
+    }
+  } finally {
+    player.dispose();
+    control.dispose();
   }
 });
