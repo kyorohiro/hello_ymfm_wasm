@@ -288,6 +288,17 @@ function registerTrace(commands,count,read,algorithm=7,otherTrack=[0xf1,0]) {
   }
   return trace.slice(0,count);
 }
+test('MXDRVg FM gate and pitch across delayed key-on, gate-off and note boundaries',()=>{
+  for (const tied of [false,true]) for (const delay of [0,3,4,5,7,8,9]) {
+    const notes=[0xf8,4,0xf0,delay,...(tied?[0xf7]:[]),0xa0,7,0xf8,8,0xf0,0,0xac,7,7];
+    const actual=registerTrace(notes,17,r=>[Boolean(r[8]&0x78),r[0x28]]);
+    const expected=Array.from({length:17},(_,tick)=>{
+      const firstOn=tick>=delay && tick<8 && (tied || delay>=4 || tick<4);
+      return [firstOn || (tick>=8 && tick<16),tick<8?42:58];
+    });
+    assert.deepEqual(actual,expected,'tie='+tied+' delay='+delay);
+  }
+});
 function pitchTrace(commands,count) {
   return registerTrace(commands,count,r=>{
     const kc=r[0x28];

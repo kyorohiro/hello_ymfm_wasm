@@ -314,12 +314,13 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
         if (lfoDelay && tremoloEnabled && !held) {tremoloTick=0;tremoloWait=lfoDelay-1;}
         updateVolume(tick);
         pitchAt(tick);
-        if (!held && delay<sounding) {
+        if (!legato && sounding<=delay) off(tick+sounding);
+        if (!held && delay<length) {
           if (hardwareLfoSync) event(tick+delay,'lfoReset',0);
           event(tick+delay,8,ch|((patch?.[2]??0)&15)<<3);
           held=true;
         }
-        if (!legato) off(tick+sounding);
+        if (!legato && delay<sounding) off(tick+sounding);
         yield* advanceModulation(length,glide);glide=0;
         legato=false;
         tick+=length;
