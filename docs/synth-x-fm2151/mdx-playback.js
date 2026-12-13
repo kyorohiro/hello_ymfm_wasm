@@ -203,7 +203,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
       return (((step*depth-Math.min(0,span))&65535)>>8);
     }
     function attenuation() {
-      return (volume>=128 ? volume&127 : steps[volume])+volumeOffset();
+      return Math.min(127,(volume>=128 ? volume&127 : steps[volume])+volumeOffset());
     }
     function updateVolume(at) {
       if (patch && attenuation()!==lastAttenuation) levels(at,true);

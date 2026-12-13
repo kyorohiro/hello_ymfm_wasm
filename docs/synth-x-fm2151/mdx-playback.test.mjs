@@ -627,6 +627,18 @@ test('FM volume updates only carriers when the final attenuation changes on a ti
   }
 });
 
+test('tremolo at maximum track attenuation preserves direct TL writes until attenuation falls',()=>{
+  const registers=[0x60,0x68,0x70,0x78];
+  const raw=registers.flatMap(reg=>[0xfe,reg,97]);
+  // Base attenuation 124 plus triangle offsets 0,1,2,3,4,3,2,1.
+  // Tick 5 is still at 127. Tick 6 drops to 126 and refreshes the carriers.
+  const notes=[0xfb,252,0xeb,2,0,4,1,0,0xf7,0xa0,4,...raw,10];
+  const trace=registerTrace(notes,8,r=>registers.map(reg=>r[reg]),4);
+  assert.deepEqual(trace.slice(3),[
+    [0,0,127,127],[0,0,127,127],[97,97,97,97],[97,97,126,126],[97,97,125,125]
+  ]);
+});
+
 test('packed and unpacked FM volume steps agree across saturation, patch reload and fade',()=>{
   const louder=Array(19).fill(0xf9),quieter=Array(21).fill(0xfa);
   for (const initial of [0,15,128,255]) {
