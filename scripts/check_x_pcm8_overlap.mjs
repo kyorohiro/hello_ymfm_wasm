@@ -437,6 +437,23 @@ async function compareKeyDelay(label,play) {
       assert.ok(actual.every((wave,side)=>wave.length===expected[side].length &&
         wave.every((sample,i)=>sample===expected[side][i])),label+' rest delay='+delay+' tracks='+count);
     }
+    // At tick 8 a second delayed note replaces the first. Its own deadline
+    // can fall inside the note (tick 12) or in the following rest (tick 17).
+    for (const nextDelay of [4,9]) {
+      const start=8+nextDelay,stop=nextDelay<8?16:24;
+      for (const slot of [1,3]) { // Slot 1 has a sample, slot 3 is empty.
+        const explicit=slot===3?[23]:[start-1,0x80+slot,stop-start-1,...(stop===16?[7]:[])];
+        const expected=await play(fixture([0xf8,8,...explicit]),'explicit-replacement');
+        for (const firstDelay of [8,start-1,start,start+1,25]) {
+          const phrase=[0xf8,8,0xf0,firstDelay,0x82,7,0xf0,nextDelay,0x80+slot,7,7,0xf0,0];
+          const actual=await play(fixture(phrase),'pending-replacement');
+          for (const [side,wave] of actual.entries()) {
+            assert.ok(wave.length===expected[side].length && wave.every((v,i)=>v===expected[side][i]),
+              label+' replacement: tracks='+count+' slot='+slot+' delays='+firstDelay+'/'+nextDelay+' side='+side);
+          }
+        }
+      }
+    }
     for (const tied of [false,true]) for (const delay of [3,4,5,7,8,9]) {
       const notes=[0xf8,4,0xf0,delay,...(tied?[0xf7]:[]),0x82,7,0xf0,0,0xf8,8,0x81,23];
       let control;
