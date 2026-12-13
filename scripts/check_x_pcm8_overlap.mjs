@@ -309,6 +309,36 @@ async function compareFade(label,play){
 await compareFade('Tetorica',render);
 if(process.argv[2]) await compareFade('MXDRVg',reference);
 
+// P is already sounding. Q's note is read at tick 8 but keys on after one or
+// more fade steps. The second fade command at tick 12 changes the step interval.
+function delayedFadeScore(delay,base,explicit) {
+  const end=[0xf1,0],tracks=Array.from({length:16},()=>[95,...end]);
+  tracks[0]=[0xe8,0xff,216,3,...(explicit?[]:[0xe7,1,0]),7,...(explicit?[]:[0xe7,1,6]),79,...end];
+  tracks[8]=[0xfc,1,0xfb,15,0xed,0,0x80,63,...end];
+  const onset=8+delay;
+  const loss=Math.floor((Math.min(onset,12)-4)/2)+Math.floor(Math.max(0,onset-12)/5);
+  const note=explicit?[onset-1,0xfb,128+base+loss,0x82,31-delay]:
+    [7,0xfb,128+base,0xf0,delay,0x82,31];
+  tracks[9]=[0xfc,2,0xf8,8,...note,...end];
+  return assemble(tracks);
+}
+async function compareDelayedFade(label,play) {
+  for (const base of [16,37]) for (const delay of [3,4,5,8,9,10,14]) {
+    const actual=await play(delayedFadeScore(delay,base,false),'pending-fade');
+    const control=await play(delayedFadeScore(delay,base,true),'explicit-fade');
+    // Both samples overlap here, except at tick 22 with base 37: attenuation
+    // reaches 43 and Q falls below the PCM8 volume table.
+    assert.ok(rms(actual[0],12500,15000)>.001,label+' held P remains audible');
+    const right=rms(actual[1],12500,15000);
+    if (base===37 && delay===14) assert.equal(right,0,label+' Q muted at attenuation 43');
+    else assert.ok(right>.0001,label+' Q still audible');
+    for (const [side,wave] of actual.entries())
+      assert.ok(wave.every((v,i)=>v===control[side][i]),label+' delayed fade '+[base,delay,side]);
+  }
+}
+await compareDelayedFade('Tetorica',render);
+if (process.argv[2]) await compareDelayedFade('MXDRVg',reference);
+
 function singleAdpcmScore(notes,fadeSpeed){
   const end=[0xf1,0],tracks=Array.from({length:9},()=>[127,63,...end]);
   tracks[0]=[0xff,216,3,...(fadeSpeed===undefined?[]:[0xe7,1,fadeSpeed]),127,63,...end];
