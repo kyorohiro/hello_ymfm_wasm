@@ -339,9 +339,9 @@ async function compareDelayedFade(label,play) {
 await compareDelayedFade('Tetorica',render);
 if (process.argv[2]) await compareDelayedFade('MXDRVg',reference);
 
-function pcmFadeEndScore(parts,duration,fadeCommands=[]) {
+function pcmFadeEndScore(parts,duration,commands=[]) {
   const end=[0xf1,0],idle=[127,127,...end],tracks=Array(16).fill(idle);
-  tracks[0]=[0xe8,0xff,236,3,...fadeCommands,...idle];
+  tracks[0]=[0xe8,0xff,236,3,...commands,...idle];
   for (const part of parts) {
     const side=part%2;
     tracks[8+part]=[0xfb,15,0xfc,side+1,0xed,0,0xf8,8,0x80+side,duration-1,31,...end];
@@ -389,6 +389,28 @@ async function compareLateFadeSpeed(label,play) {
 }
 await compareLateFadeSpeed('Tetorica',render);
 if (process.argv[2]) await compareLateFadeSpeed('MXDRVg',reference);
+
+// Timer B changes the time between ticks while PCM8 continues reading at F0.
+async function compareFadeTempo(label,play) {
+  const score=(length,commands)=>pcmFadeEndScore([0,7],length,commands);
+  const unchanged=await play(score(130,[]),'constant-tempo');
+  for (const at of [64,129,130]) for (const tempo of [226,246]) {
+    const tempoChange=[at-5,0xff,tempo];
+    const faded=await play(score(220,[0xe7,1,0,...tempoChange]),'tempo-during-fade');
+    for (const [side,wave] of faded.entries())
+      assert.equal(wave.every((v,i)=>v===unchanged[side][i]),at===130,
+        label+' tempo changes elapsed playback '+[at,tempo,side].join('/'));
+    for (const stop of [129,130,131]) {
+      const control=await play(score(stop,tempoChange),'tempo-explicit-stop');
+      for (const [side,wave] of faded.entries()) {
+        const same=wave.length===control[side].length && wave.every((v,i)=>v===control[side][i]);
+        assert.equal(same,stop===130,label+' fade tempo '+[at,tempo,stop,side].join('/'));
+      }
+    }
+  }
+}
+await compareFadeTempo('Tetorica',render);
+if (process.argv[2]) await compareFadeTempo('MXDRVg',reference);
 
 function singleAdpcmScore(notes,fadeSpeed){
   const end=[0xf1,0],tracks=Array.from({length:9},()=>[127,63,...end]);
