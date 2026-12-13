@@ -139,7 +139,8 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
     let sensitivity=0,hardwareLfoSync=false,pcmBank=0,pcmRate=4;
     let pos=0,tick=0,volume=8,pan=3,patch,gate=8,detune=0,legato=false,held=false,delay=0;
     let glide=0,lfo=null,lfoEnabled=false,lfoDelay=0,lfoWait=0;
-    let pendingFmKey=null; // Ticks remaining after a note ends, until another note replaces it.
+    let pendingKey=null; // Ticks remaining after a note ends, until another note replaces it.
+    let pendingPcmNote=null;
     let notePitch=null,lastPitch=null,slideOffset=0;
     // LFO and glide accumulators use 1/256 of a YM2151 key-fraction step.
     function resetLfo() {
@@ -223,7 +224,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
     let outer;
     function loopState() {
       return JSON.stringify([sensitivity,hardwareLfoSync,pcmBank,pcmRate,volume,pan,patch?.[0],gate,
-        detune,legato,held,delay,pendingFmKey,glide,lfo,lfoEnabled,lfoDelay,lfoWait,notePitch,lastPitch,slideOffset,
+        detune,legato,held,delay,pendingKey,pendingPcmNote,glide,lfo,lfoEnabled,lfoDelay,lfoWait,notePitch,lastPitch,slideOffset,
         tremolo,tremoloEnabled,tremoloTick,tremoloWait,lastAttenuation]);
     }
     function byte() {
@@ -268,6 +269,24 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
       }
       levels();
     }
+    function pcmKeyOn(at,note) {
+      const bankIndex=pcm8?pcmBank:0;
+      if (bankIndex>=pdx.bankCount) throw Error('Missing PDX bank '+bankIndex+'.');
+      const slot=bankIndex*pdxSlotsPerBank+note;
+      if (samplesBySlot.has(slot)) {
+        usedSlots.add(slot);
+        if (pcm8) {
+          event(at,'rate',pcmRate,ch-8);
+          // Fine attenuation uses the loudest coarse step at or below the requested level.
+          const level=volume<128?volume:steps.findLastIndex(a=>a>=(volume&127));
+          event(at,'volume',Math.max(0,level),ch-8,volume<128?steps[volume]:volume&127);
+          event(at,'pan',level<0?0:pan,ch-8);
+        }
+        event(at,'sample',slot,ch-8);
+      }
+      // An empty slot also keys the track until the next gate-off.
+      held=true;
+    }
     function fmKeyOn(at) {
       if (hardwareLfoSync) event(at,'lfoReset',0);
       event(at,8,ch|((patch?.[2]??0)&15)<<3);
@@ -289,19 +308,21 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
       const op=byte();
       if (op<128) {
         const length=op+1;
-        if (ch>=8) off(tick);
-        else {
-          const wait=pendingFmKey;
-          const keyDue=wait!==null && wait<length;
+        const wait=pendingKey;
+        const keyDue=wait!==null && wait<length;
+        if (ch>=8) {
+          if (keyDue && !held) pcmKeyOn(tick+wait,pendingPcmNote);
+          if (keyDue) pendingPcmNote=null;
+        } else {
           const pitchDelay=lfoEnabled && lfoDelay ? wait??0 : 0;
           const restartPitch=keyDue && !held && lfoEnabled && lfoDelay;
           if (restartPitch && wait===0) restartPitchDelay();
           pitchAt(tick);updateVolume(tick);
           if (keyDue && !held) fmKeyOn(tick+wait);
           yield* advanceModulation(length,0,pitchDelay,restartPitch);
-          if (wait!==null) pendingFmKey=keyDue?null:wait-length;
-          off(tick+length);
         }
+        if (wait!==null) pendingKey=keyDue?null:wait-length;
+        off(tick+length);
         tick+=length;
         continue;
       }
@@ -310,27 +331,10 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
         const sounding=gate<=8 ? Math.max(1,Math.floor(length*gate/8)) : Math.max(1,length-(256-gate));
         if (ch>=8) {
           if (!pdxBytes) throw Error('PCM notes require a PDX bank.');
-          const bankIndex=pcm8?pcmBank:0;
-          if (bankIndex>=pdx.bankCount) throw Error('Missing PDX bank '+bankIndex+'.');
-          const slot=bankIndex*pdxSlotsPerBank+op-128;
-          // MXDRV services gate-off before a delayed key-on on the same tick.
-          // A delay reaching the next note boundary expires without keying on.
           if (!legato && sounding<=delay) off(tick+sounding);
-          if (!held && delay<length && samplesBySlot.has(slot)) {
-            usedSlots.add(slot);
-            // PCM8 reads these part settings at sample start, including after a tie.
-            if (pcm8) {
-              event(tick+delay,'rate',pcmRate,ch-8);
-              // Fine attenuation selects the loudest coarse step at or below
-              // the requested level. Beyond the quietest step MXDRVg mutes.
-              const level=volume<128?volume:steps.findLastIndex(a=>a>=(volume&127));
-              event(tick+delay,'volume',Math.max(0,level),ch-8,volume<128?steps[volume]:volume&127);
-              event(tick+delay,'pan',level<0?0:pan,ch-8);
-            }
-            event(tick+delay,'sample',slot,ch-8);
-          }
-          // Even an empty slot keys the track until the next gate-off.
-          if (delay<length) held=true;
+          pendingKey=delay>=length ? delay-length : null;
+          pendingPcmNote=pendingKey===null ? null : op-128;
+          if (!held && delay<length) pcmKeyOn(tick+delay,op-128);
           if (!legato && delay<sounding) off(tick+sounding);
           legato=false;
           tick+=length;
@@ -345,7 +349,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
         updateVolume(tick);
         pitchAt(tick);
         if (!legato && sounding<=delay) off(tick+sounding);
-        pendingFmKey=delay>=length ? delay-length : null;
+        pendingKey=delay>=length ? delay-length : null;
         if (!held && delay<length) fmKeyOn(tick+delay);
         if (!legato && delay<sounding) off(tick+sounding);
         yield* advanceModulation(length,glide,pitchKeyDelay,restartPitch);glide=0;
@@ -375,7 +379,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
         case 0xf8: gate=byte();break;
         case 0xf7: legato=true;break;
         case 0xf6: {
-          if (!checkedRestTail && ch===8 && !pcm8 && !held && !probe && throughTick===Infinity) {
+          if (!checkedRestTail && ch===8 && !pcm8 && !held && pendingKey===null && !probe && throughTick===Infinity) {
             checkedRestTail=true;
             const duration=trailingRestTicks(track,pos-1);
             if (duration!==null) {

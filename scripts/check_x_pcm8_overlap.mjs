@@ -427,6 +427,16 @@ async function compareKeyDelay(label,play) {
       if (count===16) tracks[9]=[0xfb,15,0xfc,2,0x81,63,...end];
       return assemble(tracks);
     }
+    assert.deepEqual(await play(fixture([0xf8,8,0xf7,0x82,7,7,7]),'tied-rest'),
+      await play(fixture([0xf8,8,0x82,15,7]),'explicit-tied-rest'),label+' held sample through first rest');
+    for (const delay of [8,9,15,16,17,23,24,25]) {
+      const restEnd=delay<16?16:24;
+      const explicit=delay>=24?[23]:[delay-1,0x82,restEnd-delay-1,...(restEnd===16?[7]:[])];
+      const actual=await play(fixture([0xf8,8,0xf0,delay,0x82,7,7,7,0xf0,0]),'rest-delay');
+      const expected=await play(fixture([0xf8,8,...explicit]),'explicit-rest-delay');
+      assert.ok(actual.every((wave,side)=>wave.length===expected[side].length &&
+        wave.every((sample,i)=>sample===expected[side][i])),label+' rest delay='+delay+' tracks='+count);
+    }
     for (const tied of [false,true]) for (const delay of [3,4,5,7,8,9]) {
       const notes=[0xf8,4,0xf0,delay,...(tied?[0xf7]:[]),0x82,7,0xf0,0,0xf8,8,0x81,23];
       let control;

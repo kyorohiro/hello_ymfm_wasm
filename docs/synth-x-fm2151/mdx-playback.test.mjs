@@ -256,7 +256,7 @@ test('an empty tied PDX slot suppresses all retriggers through the end of the ti
   assert.deepEqual(ticks([0x81,7,0xf7,0x80,7,0x80,7,0x80,7]),[8,24]);
 });
 
-test('PCM key-on delay can outlast the gate but not the note',()=>{
+test('PCM key-on delay can outlast the gate until the next note replaces it',()=>{
   const pdx=new Uint8Array(769),table=new DataView(pdx.buffer);
   table.setUint32(0,768);table.setUint32(4,1);
   function trace(delay,tie) {
@@ -268,6 +268,21 @@ test('PCM key-on delay can outlast the gate but not the note',()=>{
   assert.deepEqual(trace(4,false),[[4,'sample'],[16,'stop']]);
   assert.deepEqual(trace(7,true),[[7,'sample'],[16,'stop']]);
   assert.deepEqual(trace(8,true),[[8,'sample'],[16,'stop']]);
+});
+
+test('pending PCM8 note reads the bank selected during its first rest',()=>{
+  const bank=new Uint8Array(1538),table=new DataView(bank.buffer);
+  for (const [slot,offset] of [[0,1536],[96,1537]]) {
+    table.setUint32(slot*8,offset);
+    table.setUint32(slot*8+4,1);
+  }
+  const end=[0xf1,0],tracks=Array.from({length:16},()=>end);
+  tracks[0]=[0xe8,31,...end];
+  tracks[8]=[0xfb,15,0xfc,1,0xf0,9,0x80,7,0xfd,1,7,...end];
+  const {events}=compileMdxTimeline(trackSong(tracks,'KIT'),bank);
+  const starts=events.filter(e=>e.register==='sample').map(e=>[e.tick,e.value]);
+  assert.deepEqual(starts,[[9,96]]);
+  assert.deepEqual(events.filter(e=>e.register==='stop').map(e=>e.tick),[16]);
 });
 
 // Relative KC/KF trajectories sampled once per MXDRVg tick (see REFERENCES.md).
