@@ -523,6 +523,23 @@ test('MXDRVg volume LFO drives carrier TL independently of modulator TL',()=>{
     assert.deepEqual(trace,expected.map(offset=>[0,0,21+offset,21+offset]));
   }
 });
+test('standalone FM tremolo keeps clocking through sync waits and delays from key-on',()=>{
+  const offsets=[[0,1,2,3],[0,0,0,0,1,1,1,1],[0,1,2,3,4,3,2,1]];
+  for (const signal of [false,true]) for (const [shape,cycle] of offsets.entries()) {
+    for (const lag of [0,3]) for (const delay of [0,3,13,19]) {
+      const notes=[0xeb,shape,0,4,1,0,0xe9,lag,0xf0,delay,0xf7,0xa0,7,0xee,7,0xf0,0,0xac,7];
+      const sender=signal?[15,0xef,0,31,0xf1,0]:[55,0xf1,0];
+      const actual=registerTrace(notes,32,r=>[r[0x60],r[0x68],r[0x70],r[0x78]],4,sender);
+      for (let tick=delay;tick<32;tick++) {
+        const keyOn=signal && tick>=25?25:delay;
+        const phase=lag?Math.max(0,tick-keyOn-lag+1):tick;
+        const tl=21+cycle[phase%cycle.length];
+        assert.deepEqual(actual[tick],[0,0,tl,tl],[signal,shape,lag,delay,tick].join('/'));
+      }
+    }
+  }
+});
+
 test('grouped operator levels preserve each carrier mask and register order during fade',()=>{
   for (let algorithm=0;algorithm<8;algorithm++) {
     const mdx=song([0xfd,0,0xeb,2,0,4,1,0,0xa0,15,0xe7,1,0,

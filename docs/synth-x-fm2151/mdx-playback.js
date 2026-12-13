@@ -189,6 +189,10 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
       lastPitch=pitch;
     }
     let tremolo=null,tremoloEnabled=false,tremoloTick=0,tremoloWait=0,lastAttenuation=0;
+    function restartTremoloDelay() {
+      tremoloTick=0;
+      tremoloWait=lfoDelay-1;
+    }
     function volumeOffset() {
       if (!tremoloEnabled || tremoloWait) return 0;
       const {shape,period,depth}=tremolo;
@@ -202,7 +206,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
       if (offset!==lastAttenuation) levels(at,true);
     }
     let inSyncWait=false;
-    function* advanceModulation(length,amount,pitchKeyDelay=0,restartAtKey=false) {
+    function* advanceModulation(length,amount,pitchKeyDelay=0,restartAtKey=false,tremoloKeyDelay=null) {
       if (ch>=8 || (!amount && !lfoEnabled && !tremoloEnabled)) return;
       for(let n=1;n<=length;n++) {
         slideOffset+=amount;
@@ -215,7 +219,8 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
           if (restartAtKey && n===pitchKeyDelay && n<length) restartPitchDelay();
         }
         if (tremoloEnabled) {
-          if (tremoloWait) tremoloWait--;
+          if (n===tremoloKeyDelay) restartTremoloDelay();
+          else if (tremoloWait) tremoloWait--;
           else tremoloTick=(tremoloTick+1)%(2*tremolo.period);
         }
         if (n<length) {pitchAt(tick+n);updateVolume(tick+n);}
@@ -329,10 +334,12 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
           const keyDue=wait!==null && wait<length;
           const pitchDelay=lfoEnabled && lfoDelay ? wait??0 : 0;
           const restartPitch=keyDue && !held && lfoEnabled && lfoDelay;
+          const tremoloKeyDelay=keyDue && !held && tremoloEnabled && lfoDelay ? wait : null;
+          if (tremoloKeyDelay===0) restartTremoloDelay();
           if (restartPitch && wait===0) restartPitchDelay();
           pitchAt(tick);updateVolume(tick);
           if (keyDue && !held) fmKeyOn(tick+wait);
-          yield* advanceModulation(length,0,pitchDelay,restartPitch);
+          yield* advanceModulation(length,0,pitchDelay,restartPitch,tremoloKeyDelay);
           if (wait!==null) pendingKey=keyDue?null:wait-length;
         }
         off(tick+length);
@@ -356,16 +363,18 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
         notePitch=(op-128)*64+detune;
         slideOffset=0;
         const pitchKeyDelay=lfoEnabled && lfoDelay ? delay : 0;
-        const restartPitch=lfoEnabled && lfoDelay && (!held || (!legato && sounding<=delay));
+        const newKey=!held || (!legato && sounding<=delay);
+        const restartPitch=lfoEnabled && lfoDelay && newKey;
+        const tremoloKeyDelay=tremoloEnabled && lfoDelay && newKey && delay<length ? delay : null;
         if (restartPitch && !delay) restartPitchDelay();
-        if (lfoDelay && tremoloEnabled && !held) {tremoloTick=0;tremoloWait=lfoDelay-1;}
+        if (tremoloKeyDelay===0) restartTremoloDelay();
         updateVolume(tick);
         pitchAt(tick);
         if (!legato && sounding<=delay) off(tick+sounding);
         pendingKey=delay>=length ? delay-length : null;
         if (!held && delay<length) fmKeyOn(tick+delay);
         if (!legato && delay<sounding) off(tick+sounding);
-        yield* advanceModulation(length,glide,pitchKeyDelay,restartPitch);glide=0;
+        yield* advanceModulation(length,glide,pitchKeyDelay,restartPitch,tremoloKeyDelay);glide=0;
         legato=false;
         tick+=length;
         continue;
@@ -452,14 +461,17 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
         case 0xee: {
           if (probe) throw needsFadeScan;
           lastTick=Math.max(lastTick,tick);
-          if (ch<8 && lfoEnabled) {
+          if (ch<8 && (lfoEnabled || tremoloEnabled)) {
             // A sync wait suspends score commands, but the driver still clocks the LFO.
             inSyncWait=true;
             while (!(yield {tick,modulatedWait:true})) {
               if (tick>1000000) throw Error('MDX exceeds the playback sequence limit.');
               // The next tick clocks pitch once the key-on delay reaches zero.
               const deferPitch=lfoDelay && pendingKey>1;
-              if (pendingKey===0 && !held && lfoDelay) restartPitchDelay();
+              if (pendingKey===0 && !held && lfoDelay) {
+                if (lfoEnabled) restartPitchDelay();
+                if (tremoloEnabled) restartTremoloDelay();
+              }
               advancePendingKey(1);
               pitchAt(tick);updateVolume(tick);
               yield* advanceModulation(1,0,deferPitch ? 2 : 0);
