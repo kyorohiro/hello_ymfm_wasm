@@ -562,18 +562,36 @@ function verifyRepeatedScore(bytes,bank,minCount) {
       mixPcm8(repeatedEvents(repeat),timeline.samplesBySlot,lastTick,mask));
     return {bytes:encodeMdxTimeline(mixedTimeline(output,outputs,lastTick,timeline.stereo))};
   }
-  const header=mdxCommandChunks(timeline).next().value;
+  return streamTimeline(repeat);
+}
+
+function streamTimeline(repeat) {
+  const header=mdxCommandChunks(repeat.timeline).next().value;
   new DataView(header.buffer).setUint32(0x18,repeat.frames,true);
   return {bytes:header,repeat};
 }
 
 export async function prepareMdxPlayback(bytes,bank) {
-  try {return {bytes:mdxPlayback(bytes,bank)};}
+  let timeline;
+  try {
+    timeline=compileMdxTimeline(bytes,bank);
+    return {bytes:encodeMdxTimeline(timeline)};
+  }
   catch (error) {
     if (!/^MDX exceeds the playback (sequence|event|duration) limit\.$/.test(error.message) &&
         error.message!=='PCM8 mix exceeds 16 MiB of ADPCM.' && error.message!=='Too many PCM8 phrases.') throw error;
     try {return prepareRepeatedScore(bytes,bank);}
     catch (reason) {
+      // The interpreter already reached the end within its normal budgets.
+      // Different repeats need no shared splice when only the VGM duration
+      // exceeded the eager encoder limit. Keep the compact plan if verified.
+      if (timeline && error.message==='MDX exceeds the playback duration limit.') {
+        const repeat={timeline,start:0,period:0,extra:0,
+          frames:Math.round(timerCountsToSamples(timelineTimerCounts(timeline)))};
+        if (timeline.finishPcm && timeline.usedSlots.size) repeat.frames=fadePlaybackFrames(repeat,repeat.frames);
+        if (repeat.frames>44100*86400) throw error;
+        return streamTimeline(repeat);
+      }
       if (reason instanceof FadeInRepeat) return prepareFadedPrefix(bytes,bank,reason.endTick,error);
       if (reason===needsFadeScan || reason===unsupportedRepeat) {
         // This byte pair is only a quick rejection test. The scheduler must

@@ -19,6 +19,7 @@ export function timelineTimerCounts({events,lastTick}) {
 
 export function* repeatedEvents({timeline,start,period,extra}) {
   const events=timeline.events;
+  if (extra===0) {yield* events;return;}
   let first=0;
   while (first<events.length && events[first].tick<start) first++;
   let end=first;

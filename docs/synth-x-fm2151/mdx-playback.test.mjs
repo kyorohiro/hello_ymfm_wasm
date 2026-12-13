@@ -407,6 +407,25 @@ test('short phrase repeats remain intact before a long streamed repeat',async()=
   assert.equal(frame,Math.round((12*8+201*(16+45*128))*8*1024*44100/4000000));
 });
 
+test('a bounded timeline streams different consecutive repeats beyond one hour',async()=>{
+  const loop=note=>[0xf6,250,0,note,127,127,0xf5,0xff,0xfa];
+  const score=song([0xff,32,0xfd,0,...loop(0x98),...loop(0x99),0xf1,0]);
+  assert.throws(()=>mdxPlayback(score),/duration limit/);
+  const {bytes,repeat}=await prepareMdxPlayback(score);
+  assert.equal(repeat.extra,0);
+  const parser=new MdxRepeatParser(bytes,repeat);
+  let frames=0,attacks=0;
+  for(;;) {
+    const event=parser.step();
+    if(event.type==='end') break;
+    if(event.type==='wait') frames+=event.samples;
+    if(event.type==='ym2151-write' && event.register===8 && (event.value&120)) attacks++;
+  }
+  assert.equal(attacks,500);
+  assert.equal(frames,Math.round(500*256*224*1024*44100/4000000));
+  assert.equal(frames,parser.header.totalSamples);
+});
+
 test('streamed tempo changes preserve every key-on and the final wait across 201 passes',async()=>{
   const count=201;
   const body=[0x98,15,0xff,250,...Array(45).fill(127),0xf4,0,5,0xff,246,0x99,15];
