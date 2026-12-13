@@ -294,6 +294,9 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
             }
             event(tick+delay,'sample',slot,ch-8);
             held=true;
+          } else if (legato && delay<sounding) {
+            // An empty PDX slot still keys the track for the following tied note.
+            held=true;
           }
           if (!legato) off(tick+sounding);
           legato=false;

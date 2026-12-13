@@ -392,6 +392,26 @@ async function compareBankSwitch(label,play){
     assert.notDeepEqual(held[side].subarray(start,end),unchanged[side].subarray(start,end));
   }
   console.log(label,'tied PCM8 bank exchange matched deferred and note-alias controls');
+
+  // An empty slot can start a tie chain even though it emits no PCM bytes.
+  for (const trackCount of [9,16]) {
+    function emptySlotScore(mode) {
+      const end=[0xf1,0],tracks=Array.from({length:trackCount},()=>[95,...end]);
+      const pcm8=trackCount===16;
+      tracks[0]=[...(pcm8?[0xe8]:[]),0xff,216,95,...end];
+      const first=mode==='rests'?[7]:[...(mode==='tied'?[0xf7]:[]),pcm8?0x81:0x83,7];
+      tracks[8]=[0xfb,15,0xfc,1,0xfd,pcm8?1:0,...first,
+        ...(mode==='rests'?[23]:[0x80,23]),0x80,31,...end];
+      if (pcm8) tracks[9]=[0xfb,15,0xfc,2,0x82,63,...end];
+      return assemble(tracks);
+    }
+    const tied=await play(emptySlotScore('tied'),'empty-tie',extended);
+    const rests=await play(emptySlotScore('rests'),'empty-rests',extended);
+    const untied=await play(emptySlotScore('untied'),'empty-untied',extended);
+    assert.deepEqual(tied,rests,label+' empty tied slot stays silent until retrigger');
+    assert.ok(rms(tied[0],16500,18000)>.001,label+' audible retrigger');
+    assert.ok(rms(untied[0],6000,8000)>.001,label+' empty untied slot permits the next note');
+  }
 }
 await compareBankSwitch('Tetorica',render);
 if(process.argv[2]) await compareBankSwitch('MXDRVg',reference);

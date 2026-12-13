@@ -246,6 +246,16 @@ test('PDX slots, rate, pan and stop reach MSM6258 alongside FM writes',()=>{
   assert.equal(regs.state.playing,false);
 });
 
+test('an empty tied PDX slot suppresses all retriggers through the end of the tie',()=>{
+  const pdx=new Uint8Array(769),table=new DataView(pdx.buffer);
+  table.setUint32(0,768);table.setUint32(4,1);pdx[768]=0x77;
+  const end=[0xf1,0];
+  const ticks=(notes)=>compileMdxTimeline(song(end,'KIT',[...notes,...end]),pdx)
+    .events.filter(event=>event.register==='sample').map(event=>event.tick);
+  assert.deepEqual(ticks([0xf7,0x81,7,0xf7,0x80,7,0x80,7,0x80,7]),[24]);
+  assert.deepEqual(ticks([0x81,7,0xf7,0x80,7,0x80,7,0x80,7]),[8,24]);
+});
+
 // Relative KC/KF trajectories sampled once per MXDRVg tick (see REFERENCES.md).
 function registerTrace(commands,count,read,algorithm=7,otherTrack=[0xf1,0]) {
   const vgm=mdxPlayback(song([0xff,216,0xfd,0,...commands,0xf1,0],'',otherTrack,algorithm));
