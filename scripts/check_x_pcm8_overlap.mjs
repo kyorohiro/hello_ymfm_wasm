@@ -529,6 +529,29 @@ async function compareShiftedFadeEnd(label,play) {
 await compareShiftedFadeEnd('Tetorica',render);
 if (process.argv[2]) await compareShiftedFadeEnd('MXDRVg',reference);
 
+async function compareFadeDurations(label,play) {
+  for (const mode of [1,3]) {
+    const score=(commands,duration=220)=>pcmFadeEndScore([0,7],duration,commands,{side:0,mode,slot:0},240);
+    const sustained=await play(score([]),'no-fade');
+    for (let delay=0;delay<8;delay++) {
+      // 63 steps of 3 ticks from tick 4, or 63 steps of 2 ticks from tick 67.
+      const early=await play(score([...(delay?[delay-1]:[]),0xe7,1,2]),'early-slow-fade');
+      const late=await play(score([62+delay,0xe7,1,0]),'late-fast-fade');
+      const endTick=193+delay;
+      const gated=await play(score([],endTick),'gate-at-fade-end');
+      const context=label+' PCM8 fade duration '+[mode,endTick].join('/');
+      for (const [side,wave] of early.entries()) {
+        assert.deepEqual(wave,late[side],context+' same end tick, side '+side);
+        assert.ok(wave.some((value,i)=>value!==sustained[side][i]),context+' audible cutoff, side '+side);
+        const sameGate=side===1 || play!==reference || endTick===195 || endTick===198;
+        assert.equal(wave.every((v,i)=>v===gated[side][i]),sameGate,context+' explicit gate, side '+side);
+      }
+    }
+  }
+}
+await compareFadeDurations('Tetorica',render);
+if (process.argv[2]) await compareFadeDurations('MXDRVg',reference);
+
 function singleAdpcmScore(notes,fadeSpeed){
   const end=[0xf1,0],tracks=Array.from({length:9},()=>[127,63,...end]);
   tracks[0]=[0xff,216,3,...(fadeSpeed===undefined?[]:[0xe7,1,fadeSpeed]),127,63,...end];
