@@ -202,9 +202,11 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
       const span=((shape===1?1:period)*depth)<<16>>16;
       return (((step*depth-Math.min(0,span))&65535)>>8);
     }
+    function attenuation() {
+      return (volume>=128 ? volume&127 : steps[volume])+volumeOffset();
+    }
     function updateVolume(at) {
-      const offset=volumeOffset();
-      if (offset!==lastAttenuation) levels(at,true);
+      if (patch && attenuation()!==lastAttenuation) levels(at,true);
     }
     let inSyncWait=false;
     function* advanceModulation(length,amount,pitchKeyDelay=0,restartAtKey=false,tremoloKeyDelay=null,voiceDelay=null) {
@@ -250,8 +252,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
       const levelPatch=pendingPatch??patch;
       if (pendingPatch) carriersOnly=true;
       const mask=carriers[patch[1]&7];
-      lastAttenuation=volumeOffset();
-      const attenuation=volume>=128 ? volume&127 : steps[volume];
+      lastAttenuation=attenuation();
       const multipleOperators=!carriersOnly || (mask & (mask-1))!==0;
       const packAll=packFmWrites && !carriersOnly;
       const operatorLevels=packFmWrites && carriersOnly && multipleOperators ? [] : null;
@@ -259,7 +260,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
       for (let i=0;i<4;i++) {
         const carrier=Boolean(mask&(1<<i));
         if (!carrier && carriersOnly) continue;
-        const level=Math.min(127,(levelPatch[7+i]&127)+(carrier?attenuation+lastAttenuation:0));
+        const level=Math.min(127,(levelPatch[7+i]&127)+(carrier?lastAttenuation:0));
         if (packAll) word|=level<<(8*i);
         else if (operatorLevels) operatorLevels[i]=level;
         else event(at,0x60+8*i+ch,level);
@@ -404,14 +405,13 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
             if (!pcm8) event(tick,'pan',pan,ch-8);
           } else pendingPan=true;
           break;
-        case 0xfb: volume=byte();if(volume>15 && volume<128)throw Error('Invalid MDX volume.');levels();break;
+        case 0xfb: volume=byte();if(volume>15 && volume<128)throw Error('Invalid MDX volume.');break;
         case 0xfa: case 0xf9: {
           // Decode a bounded run of adjacent volume steps at the same tick.
           let step=op;
           for (let n=1;;n++) {
             const delta=step===0xfa ? 1 : -1;
             volume=volume>=128 ? Math.max(128,Math.min(255,volume+delta)) : Math.max(0,Math.min(15,volume-delta));
-            levels();
             if (!packFmWrites || n===16 || (track[pos]!==0xfa && track[pos]!==0xf9)) break;
             step=byte();
             if (++operations>Math.min(songOperationLimit,250000+elapsedTrackTicks)) throw Error('MDX exceeds the playback sequence limit.');
@@ -500,9 +500,14 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
             inSyncWait=false;
             break;
           }
-          const advance=pendingKey!==null ? advancePendingKey : null;
+          const advance=length=>{
+            if (length>0) {
+              updateVolume(tick);
+              advancePendingKey(length);
+            }
+          };
           const resumed=yield {tick,advance};
-          if (advance) advance(Math.min(resumed,throughTick+1)-tick);
+          advance(Math.min(resumed,throughTick+1)-tick);
           tick=resumed;
           break;
         }
@@ -565,6 +570,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
         default: throw Error('Unsupported MDX command $'+op.toString(16).toUpperCase()+' on track '+(ch+1)+'.');
       }
     }
+    updateVolume(tick);
     if (probe && !outer) probe.otherEnds.push(tick);
     off(tick);
     if (probe?.parts) probe.parts[ch]={events:trackEvents[ch],lastTick:tick};

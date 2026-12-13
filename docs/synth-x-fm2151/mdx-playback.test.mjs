@@ -611,7 +611,23 @@ test('grouped operator levels preserve each carrier mask and register order duri
   }
 });
 
-test('adjacent FM volume steps retain every TL write across saturation, patch reload and fade',()=>{
+test('FM volume updates only carriers when the final attenuation changes on a tick',()=>{
+  const registers=[0x60,0x68,0x70,0x78],masks=[8,8,8,8,12,14,14,15];
+  const raw=registers.flatMap(reg=>[0xfe,reg,97]);
+  for (const [algorithm,mask] of masks.entries()) for (const tied of [false,true]) {
+    for (const tail of [[7],[0xf0,3,0xac,7],[0xee]]) {
+      for (const [commands,level] of [[[0xfb,8],null],[[0xfb,11],13],[[0xf9],18],[[0xfa],24],
+        [[0xf9,0xfa],null],[[0xfb,149],null],[[0xfb,255],127]]) {
+        const notes=[...(tied?[0xf7]:[]),0xa0,7,...raw,...commands,...tail,0xf0,0,0xa0,31];
+        const trace=registerTrace(notes,32,r=>registers.map(reg=>r[reg]),algorithm,[15,0xef,0,31,0xf1,0]);
+        const expected=registers.map((_,i)=>level!==null && (mask&(1<<i))?level:97);
+        assert.deepEqual(trace.slice(8),Array(24).fill(expected));
+      }
+    }
+  }
+});
+
+test('packed and unpacked FM volume steps agree across saturation, patch reload and fade',()=>{
   const louder=Array(19).fill(0xf9),quieter=Array(21).fill(0xfa);
   for (const initial of [0,15,128,255]) {
     const score=song([0xfd,0,0xfb,initial,...quieter,...louder,0xa0,7,
