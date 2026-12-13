@@ -339,15 +339,15 @@ async function compareDelayedFade(label,play) {
 await compareDelayedFade('Tetorica',render);
 if (process.argv[2]) await compareDelayedFade('MXDRVg',reference);
 
-function pcmFadeEndScore(parts,duration,commands=[],partSettings=null,timer=236) {
+function pcmFadeEndScore(parts,duration,commands=[],partSettings=null,timer=236,gateTail=0) {
   const end=[0xf1,0],idle=[127,127,...end],tracks=Array(16).fill(idle);
   tracks[0]=[0xe8,0xff,timer,3,...commands,...idle];
   for (const part of parts) {
     const side=part%2;
     const settings=partSettings?.side===side ? partSettings : {};
     const {start=0,mode=0,slot=side}=settings;
-    tracks[8+part]=[...(start?[start-1]:[]),0xfb,15,0xfc,side+1,0xed,mode,0xf8,8,
-      0x80+slot,duration-start-1,31,...end];
+    tracks[8+part]=[...(start?[start-1]:[]),0xfb,15,0xfc,side+1,0xed,mode,0xf8,gateTail?256-gateTail:8,
+      0x80+slot,duration+gateTail-start-1,31,...end];
   }
   return assemble(tracks);
 }
@@ -454,13 +454,19 @@ async function compareStopTiming(label,play) {
     [0,4,[zero,zero,zero]]
   ]) for (const [row,timer] of [236,240,244].entries()) {
     for (const [start,offset] of rows[row].entries()) {
-      const score=(end,commands)=>pcmFadeEndScore([0,7],end,commands,{side:0,mode,start,slot},timer);
+      const score=(end,commands,gateTail=0)=>pcmFadeEndScore([0,7],end,commands,{side:0,mode,start,slot},timer,gateTail);
       const faded=await play(score(220,[0xe7,1,0]),'rate-fade');
       const gated=await play(score(130,[]),'rate-gate');
       const sustained=await play(score(220,[]),'rate-sustained');
       const firstChange=wave=>wave.findIndex((value,i)=>value!==sustained[0][i]);
       const fadeFrame=firstChange(faded[0]),gateFrame=firstChange(gated[0]);
       const context=label+' PCM8 stop timing '+[slot,mode,timer,start].join('/');
+      if (slot===0 && (mode===1 || mode===3)) {
+        // Keep the track on this note until tick 138, but key off at tick 130.
+        const shortened=await play(score(130,[],8),'absolute-gate');
+        assert.deepEqual(shortened[0],gated[0],context+' absolute gate on the left');
+        assert.deepEqual(shortened[1],gated[1],context+' absolute gate on the right');
+      }
       assert.ok(fadeFrame>0 && gateFrame>0,context+' both stops are audible');
       assert.equal(gateFrame-fadeFrame,play===reference?offset:0,context);
       // The first departure can coincide even when the rest of the stop transient differs.
