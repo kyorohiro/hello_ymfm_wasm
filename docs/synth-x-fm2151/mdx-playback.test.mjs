@@ -409,6 +409,29 @@ test('MXDRVg random pitch holds signed draws for the requested period',()=>{
     [0,0,0,57,57,57,0,0,0,-517,-517,-517,-517,685]);
 });
 
+test('FM pitch modulation during a sync wait matches uninterrupted ticks in MXDRVg',()=>{
+  const pitch=r=>[r[0x28],r[0x30]];
+  for (const signal of [false,true]) for (const shape of [0,1,2,3]) {
+    for (const lag of [0,3]) for (const delay of [0,13]) {
+      const lead=[0xec,shape,0,4,...(shape===3?[0,8]:[1,0]),0xe9,lag,0xf0,delay,0xf7,0xa0,7];
+      const sender=signal?[15,0xef,0,31,0xf1,0]:[55,0xf1,0];
+      const trace=middle=>registerTrace([...lead,...middle,0xf0,0,0xac,7],32,pitch,7,sender);
+      assert.deepEqual(trace([0xee,7]),trace([signal?16:47]),[signal,shape,lag,delay].join('/'));
+    }
+  }
+});
+
+test('two unsignalled FM parts with random vibrato end at the last active track',()=>{
+  const phrase=[0xfd,0,0xec,3,0,1,0,8,0xf7,0xa0,7];
+  const songWith=tail=>trackSong([[...phrase,...tail],[...phrase,...tail],[31,0xf1,0],
+    ...Array.from({length:6},()=>[0xf1,0])],'');
+  const waiting=compileMdxTimeline(songWith([0xee,0xf1,0]));
+  const continuous=compileMdxTimeline(songWith([23,0xf1,0]));
+  const pitch=timeline=>timeline.events.filter(e=>e.register>=0x28 && e.register<=0x31);
+  assert.equal(waiting.lastTick,32);
+  assert.deepEqual(pitch(waiting),pitch(continuous));
+});
+
 test('two FM parts draw random pitch in tick and track order',()=>{
   const track=[0xfd,0,0xec,3,0,1,0,1,0xa0,15,0xf1,0];
   const {events}=compileMdxTimeline(trackSong([track,track,...Array.from({length:7},()=>[0xf1,0])],''));

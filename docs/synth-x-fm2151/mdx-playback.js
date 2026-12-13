@@ -201,6 +201,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
       const offset=volumeOffset();
       if (offset!==lastAttenuation) levels(at,true);
     }
+    let inSyncWait=false;
     function* advanceModulation(length,amount,pitchKeyDelay=0,restartAtKey=false) {
       if (ch>=8 || (!amount && !lfoEnabled && !tremoloEnabled)) return;
       for(let n=1;n<=length;n++) {
@@ -208,7 +209,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
         if (n>=pitchKeyDelay) {
           let randomWord;
           if (lfoEnabled && lfo.shape===3 && !lfoWait && lfo.left===1)
-            randomWord=yield {tick:tick+n,random:true};
+            randomWord=yield {tick:tick+n,random:true,inSyncWait};
           stepLfo(randomWord);
           // The driver consumes this tick's random draw before key-on resets the LFO.
           if (restartAtKey && n===pitchKeyDelay && n<length) restartPitchDelay();
@@ -451,6 +452,22 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
         case 0xee: {
           if (probe) throw needsFadeScan;
           lastTick=Math.max(lastTick,tick);
+          if (ch<8 && lfoEnabled) {
+            // A sync wait suspends score commands, but the driver still clocks the LFO.
+            inSyncWait=true;
+            while (!(yield {tick,modulatedWait:true})) {
+              if (tick>1000000) throw Error('MDX exceeds the playback sequence limit.');
+              // The next tick clocks pitch once the key-on delay reaches zero.
+              const deferPitch=lfoDelay && pendingKey>1;
+              if (pendingKey===0 && !held && lfoDelay) restartPitchDelay();
+              advancePendingKey(1);
+              pitchAt(tick);updateVolume(tick);
+              yield* advanceModulation(1,0,deferPitch ? 2 : 0);
+              tick++;
+            }
+            inSyncWait=false;
+            break;
+          }
           const advance=pendingKey!==null ? advancePendingKey : null;
           const resumed=yield {tick,advance};
           if (advance) advance(Math.min(resumed,throughTick+1)-tick);
@@ -529,7 +546,15 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
   });
   while (true) {
     let ch=-1,tick=Infinity;
+    // Poll modulated waits only while another part can still advance the song.
+    let horizon=lastTick;
+    for (const track of tracks) {
+      if (!track.blocked && track.sync && !track.sync.inSyncWait && (!track.sync.modulatedWait || track.pending))
+        horizon=Math.max(horizon,track.sync.tick+1);
+    }
     for (const [index,track] of tracks.entries()) {
+      if (track.sync?.modulatedWait && !track.pending &&
+          (track.sync.tick>=horizon || track.sync.tick>throughTick)) continue;
       if (!track.blocked && track.sync && track.sync.tick<tick) {
         ch=index;
         tick=track.sync.tick;
@@ -537,6 +562,12 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
     }
     if (ch<0) break;
     const track=tracks[ch];
+    if (track.sync.modulatedWait) {
+      const signalled=track.pending;
+      track.pending=false;
+      track.sync=track.reader.next(signalled).value;
+      continue;
+    }
     if (track.sync.random) {
       // All FM parts draw from one driver seed, in tick and channel order.
       const next=randomSeed*0xc549+12;
