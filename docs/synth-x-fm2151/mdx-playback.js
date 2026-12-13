@@ -12,24 +12,42 @@ const semitones=[0,1,2,4,5,6,8,9,10,12,13,14];
 // Fade timing and carrier TL changes measured with MXDRVg (REFERENCES.md).
 function applyFade(events,lastTick,pcm8) {
   const output=[],baseTL=new Map(),algorithms=new Uint8Array(8);
-  const mutedParts=new Set();
-  let attenuation=0,interval=0,next=Infinity;
-  function faded(reg,value) {
-    const mask=carriers[algorithms[reg&7]];
-    return (mask&(1<<((reg-0x60)>>3))) ? Math.min(127,value+attenuation) : value;
+  const lastGain=new Map(),mutedParts=new Set();
+  let attenuation=0,interval=0,next=Infinity,refreshTick=null;
+  function carrier(reg) {
+    return carriers[algorithms[reg&7]] & (1<<((reg-0x60)>>3));
+  }
+  function currentLevel(reg,base,gain,force) {
+    const effective=Math.min(127,gain+attenuation);
+    if (!force && lastGain.get(reg)===effective) return;
+    lastGain.set(reg,effective);
+    return carrier(reg)?Math.min(127,base+attenuation):base;
+  }
+  function setLevel(reg,base,gain,force) {
+    baseTL.set(reg,{base,gain});
+    return currentLevel(reg,base,gain,force);
+  }
+  function refresh(onlyChannel) {
+    if (refreshTick===null) return;
+    for (const [reg,{base,gain}] of baseTL) {
+      if (onlyChannel!==undefined && (reg&7)!==onlyChannel) continue;
+      if (!carrier(reg)) continue;
+      const value=currentLevel(reg,base,gain,false);
+      if (value!==undefined) output.push({tick:refreshTick,register:reg,value});
+    }
+    if (onlyChannel===undefined) refreshTick=null;
   }
   function advance(until) {
+    if (refreshTick!==null && refreshTick<until) refresh();
     while (next<=until) {
       if (++attenuation===63) {
         for(let ch=0;ch<8;ch++) output.push({tick:next,register:8,value:ch});
         if(pcm8) output.push({tick:next,register:'stop',value:0,channel:0});
         return true;
       }
-      for(const [reg,base] of baseTL) {
-        const value=faded(reg,base);
-        if(value!==base) output.push({tick:next,register:reg,value});
-      }
+      refreshTick=next;
       next+=interval;
+      if (refreshTick<until) refresh();
     }
     return false;
   }
@@ -51,30 +69,33 @@ function applyFade(events,lastTick,pcm8) {
     } else if(e.levelSequence) {
       const levelSequence=e.levelSequence.map(word=>{
         let result=0;
-        for(let slot=0;slot<4;slot++) {
-          const reg=e.register+8*slot,level=(word>>>(8*slot))&127;
-          baseTL.set(reg,level);
-          result|=faded(reg,level)<<(8*slot);
+        for (let slot=0;slot<4;slot++) {
+          const base=(word>>>(8*slot))&127;
+          result|=setLevel(e.register+8*slot,base,e.trackGain,true)<<(8*slot);
         }
         return result;
       });
       output.push({...e,levelSequence});
     } else if(e.operatorLevels) {
-      const operatorLevels=e.operatorLevels.map((level,slot)=>{
-        const reg=e.register+8*slot;
-        baseTL.set(reg,level);
-        return faded(reg,level);
+      const operatorLevels=[];
+      e.operatorLevels.forEach((level,slot)=>{
+        const value=setLevel(e.register+8*slot,level,e.trackGain,false);
+        if (value!==undefined) operatorLevels[slot]=value;
       });
-      output.push({...e,operatorLevels});
-    } else if(e.register>=0x60 && e.register<0x80) {
-      baseTL.set(e.register,e.value&127);
-      output.push({...e,value:faded(e.register,e.value&127)});
+      if (operatorLevels.length) output.push({...e,operatorLevels});
+    } else if(e.trackGain!==undefined) {
+      const value=setLevel(e.register,e.value,e.trackGain,!e.carrierOnly);
+      if (value!==undefined) output.push({...e,value});
+    } else if(e.directTrack!==undefined) {
+      // A later track writes after the target track's fade update on the same tick.
+      if ((e.register&7)<e.directTrack) refresh(e.register&7);
+      output.push(e);
     } else {
       if(e.register>=0x20 && e.register<0x28) algorithms[e.register&7]=e.value&7;
       output.push(e);
     }
   }
-  if(attenuation<63) advance(lastTick);
+  if(attenuation<63) {advance(lastTick);refresh();}
   return {events:output,lastTick:Math.min(next,lastTick),fadeEnded:attenuation===63};
 }
 
@@ -263,14 +284,27 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
         const level=Math.min(127,(levelPatch[7+i]&127)+(carrier?lastAttenuation:0));
         if (packAll) word|=level<<(8*i);
         else if (operatorLevels) operatorLevels[i]=level;
-        else event(at,0x60+8*i+ch,level);
+        else {
+          const entry=event(at,0x60+8*i+ch,level);
+          entry.trackGain=lastAttenuation;
+          entry.carrierOnly=carriersOnly;
+        }
       }
       // Slots omitted by a carrier-only update have no register write.
       if (packAll) {
         const previous=trackEvents[ch].at(-1);
-        if (previous?.tick===at && previous.levelSequence?.length<16) previous.levelSequence.push(word);
-        else event(at,0x60+ch).levelSequence=[word];
-      } else if (operatorLevels) event(at,0x60+ch).operatorLevels=operatorLevels;
+        if (previous?.tick===at && previous.trackGain===lastAttenuation && previous.levelSequence?.length<16) {
+          previous.levelSequence.push(word);
+        } else {
+          const entry=event(at,0x60+ch);
+          entry.levelSequence=[word];
+          entry.trackGain=lastAttenuation;
+        }
+      } else if (operatorLevels) {
+        const entry=event(at,0x60+ch);
+        entry.operatorLevels=operatorLevels;
+        entry.trackGain=lastAttenuation;
+      }
     }
     function applyPendingVoice(at) {
       const voice=pendingPatch??patch;
@@ -390,7 +424,12 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
       }
       switch (op) {
         case 0xff: event(tick,-1,byte()); break;
-        case 0xfe: write(byte(),byte());lastPitch=null;break;
+        case 0xfe: {
+          const reg=byte(),entry=event(tick,reg,byte());
+          if ((reg>=0x60 && reg<0x80) || (reg>=0x20 && reg<0x28)) entry.directTrack=ch;
+          lastPitch=null;
+          break;
+        }
         case 0xfd: {
           const id=byte();
           if (ch>=8) pcmBank=id;

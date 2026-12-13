@@ -688,6 +688,25 @@ test('MXDRVg tremolo continues through fade, saturation and a track volume chang
   }
 });
 
+test('direct operator TL writes during fade last until the driver refreshes the carrier',()=>{
+  const raw=[0x60,0x68,0x70,0x78].flatMap(reg=>[0xfe,reg,97]);
+  for (const laterTrack of [false,true]) for (const at of [7,8,9]) {
+    for (const [volume,base] of [[8,21],[252,124],[255,127]]) {
+      const notes=[0xfb,volume,0xf7,0xa0,at-1,...(laterTrack?[]:raw),15-at,0xfb,11,0xac,31];
+      const fade=[3,0xe7,1,0,at-5,...(laterTrack?raw:[]),55,0xf1,0];
+      const trace=registerTrace(notes,32,r=>[r[0x60],r[0x78]],4,fade);
+      let carrier=base,previous=base;
+      for (let tick=0;tick<32;tick++) {
+        const gain=Math.min(127,(tick<16?base:13)+Math.floor(Math.max(0,tick-4)/2));
+        if (tick===at && !laterTrack) carrier=97;
+        if (previous!==gain) carrier=gain;
+        if (tick===at && laterTrack) carrier=97;
+        assert.deepEqual(trace[tick],[tick<at?0:97,carrier],[laterTrack,at,volume,tick].join('/'));
+        previous=gain;
+      }
+    }
+  }
+});
 test('reissuing fade keeps the attenuation and restarts its timer',()=>{
   const trace=registerTrace([0xe7,1,0,0xa0,6,0xe7,1,10,0xa0,8],16,r=>r[0x78]-21);
   assert.deepEqual(trace,[0,0,1,1,2,2,3,3,3,3,3,3,3,3,4,4]);
