@@ -503,6 +503,32 @@ async function compareStopTiming(label,play) {
 await compareStopTiming('Tetorica',render);
 if (process.argv[2]) await compareStopTiming('MXDRVg',reference);
 
+async function compareShiftedFadeEnd(label,play) {
+  for (const [mode,moveNote,offsets] of [
+    [1,false,[16,6,0,13,8,0,22,2]], [1,true,[16,17,16,14,13,13,16,15]],
+    [3,false,[1,5,0,16,5,0,4,2]], [3,true,[1,3,0,5,3,2,1,4]]
+  ]) for (const [delay,referenceOffset] of offsets.entries()) {
+    if (delay===0 && moveNote) continue; // Same score as the fixed-onset baseline.
+    const part={side:0,mode,slot:0,start:moveNote?delay:0};
+    const score=(duration,commands)=>pcmFadeEndScore([0,7],duration,commands,part);
+    const wait=delay?[delay-1]:[];
+    const faded=await play(score(220,[...wait,0xe7,1,0]),'shifted-fade');
+    const gated=await play(score(130+delay,[]),'shifted-gate');
+    const sustained=await play(score(220,[]),'shifted-sustained');
+    const firstChange=wave=>wave.findIndex((v,i)=>v!==sustained[0][i]);
+    const fadeFrame=firstChange(faded[0]),gateFrame=firstChange(gated[0]);
+    const context=label+' shifted fade '+[mode,moveNote,delay].join('/');
+    assert.ok(fadeFrame>0 && gateFrame>0,context+' both stops are audible');
+    assert.equal(gateFrame-fadeFrame,play===reference?referenceOffset:0,context);
+    // At F3 with both starts shifted two ticks the stop transients diverge later.
+    const same=play!==reference || (!moveNote && referenceOffset===0);
+    assert.equal(faded[0].every((v,i)=>v===gated[0][i]),same,context+' left waveform');
+    assert.deepEqual(faded[1],gated[1],context+' right F0');
+  }
+}
+await compareShiftedFadeEnd('Tetorica',render);
+if (process.argv[2]) await compareShiftedFadeEnd('MXDRVg',reference);
+
 function singleAdpcmScore(notes,fadeSpeed){
   const end=[0xf1,0],tracks=Array.from({length:9},()=>[127,63,...end]);
   tracks[0]=[0xff,216,3,...(fadeSpeed===undefined?[]:[0xe7,1,fadeSpeed]),127,63,...end];
