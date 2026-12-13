@@ -77,7 +77,6 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity) {
   const pcm8=sequences.length===16;
   let lastTick=0, operations=0;
   let eventCount=0;
-  if (probe && pcm8) throw needsFadeScan;
   const trackEvents=sequences.map(()=>[]);
   function* readTrack(ch,track) {
     function event(tick,register,value,channel,baseAttenuation) {
@@ -342,6 +341,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity) {
           if(sub!==1) throw Error('Unsupported MDX $E7 subcommand '+sub+' on track '+(ch+1)+'.');
           const speed=byte();
           if (probe) {
+            if (pcm8) throw needsFadeScan;
             if (!outer || repeats.includes(outer)) throw new FadeInRepeat(tick+63*((speed>>1)+2));
             probe.fadeTick=Math.min(probe.fadeTick??Infinity,tick);
           }
@@ -407,6 +407,12 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity) {
   const mixParts=pcm8 && usedSlots.size>0 && !directPartP;
   const stereo=mixParts && hasSidePan;
   if (mixParts) {
+    if (probe && probe.loops.length) {
+      const boundary=Math.max(...probe.loops.map(loop=>loop.boundaries[0]));
+      const [a,b]=probe.loops[0].boundaries;
+      if (!(b>a) || !Number.isFinite(boundary)) throw unsupportedRepeat;
+      probe.pcmCut=findPcmRepeatCut(events,boundary,b-a,lastTick);
+    }
     const output=events.filter(e=>e.channel===undefined);
     const phrases=new Map();
     for(const mask of stereo?[1,2]:[3]) {
@@ -422,7 +428,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity) {
     for(const [id,data] of phrases) {usedSlots.add(id);samplesBySlot.set(id,data);}
   }
   if (!extendedNote) events=events.filter(e=>e.channel===undefined || e.channel===0);
-  return {events,lastTick,usedSlots,samplesBySlot,stereo,fadeEnded,finishPcm:fadeEnded && !pcm8};
+  return {events,lastTick,usedSlots,samplesBySlot,stereo,mixParts,fadeEnded,finishPcm:fadeEnded && !pcm8};
 }
 
 // A long repeat may be shortened only if its interpreter state recurs at the
@@ -446,29 +452,63 @@ function prepareFadedPrefix(bytes,bank,endTick,limitError) {
   }
 }
 
+// Find matching rests inside two consecutive passes. A tied note may cross
+// the MDX repeat instruction: keep that entire phrase on one side of the cut.
+function findPcmRepeatCut(events,start,period,lastTick) {
+  function cursor() {
+    let index=0,active=0;
+    return tick=>{
+      while (index<events.length && events[index].tick<tick) {
+        const e=events[index++];
+        if (e.register==='sample') active|=1<<e.channel;
+        else if (e.register==='stop') active&=~(1<<e.channel);
+      }
+      return {active,next:events[index]?.tick??Infinity};
+    };
+  }
+  const first=cursor(),second=cursor();
+  for (let cut=start;cut<start+period && cut+period<=lastTick;) {
+    const a=first(cut),b=second(cut+period);
+    if (!(a.active|b.active)) return cut;
+    cut=Math.min(a.next,b.next-period)+1;
+  }
+  throw unsupportedRepeat;
+}
+
 function prepareRepeatedScore(bytes,bank) {
   const probe={passes:3,loops:[],otherEnds:[]};
   const timeline=compileMdxTimeline(bytes,bank,probe);
   if (!probe.loops.length) throw unsupportedRepeat;
   const {count,boundaries}=probe.loops[0];
   const period=boundaries[1]-boundaries[0];
-  const start=Math.max(...probe.loops.map(loop=>loop.boundaries[0]));
-  if (!(period>0) || probe.fadeTick<start+period || probe.otherEnds.some(tick=>tick>=start) ||
+  const boundary=Math.max(...probe.loops.map(loop=>loop.boundaries[0]));
+  const start=probe.pcmCut??boundary;
+  if (!(period>0) || probe.fadeTick<start+period || probe.otherEnds.some(tick=>tick>=boundary) ||
       probe.loops.some(loop=>loop.count!==count || loop.boundaries.length!==2 ||
-        loop.boundaries[1]-loop.boundaries[0]!==period || start-loop.boundaries[0]>=period)) throw unsupportedRepeat;
+        loop.boundaries[1]-loop.boundaries[0]!==period || boundary-loop.boundaries[0]>=period)) throw unsupportedRepeat;
 
   const events=timeline.events;
   const first=events.findIndex(e=>e.tick>=start);
-  const end=events.findIndex(e=>e.tick>=start+period);
+  let end=events.findIndex(e=>e.tick>=start+period);
+  if (end<0) end=events.length;
   if (first<0 || end<=first) throw unsupportedRepeat;
   const extra=count-3;
   if (events.length+(end-first)*extra>3000000) throw unsupportedRepeat;
-  const control=compileMdxTimeline(bytes,bank,{passes:4,loops:[],otherEnds:[]});
-  if (control.lastTick!==timeline.lastTick+period || control.events.length!==events.length+end-first) throw unsupportedRepeat;
+  const controlProbe={passes:4,loops:[],otherEnds:[]};
+  const control=compileMdxTimeline(bytes,bank,controlProbe);
+  if (controlProbe.pcmCut!==probe.pcmCut) throw unsupportedRepeat;
+  if (control.stereo!==timeline.stereo || control.mixParts!==timeline.mixParts ||
+      control.lastTick!==timeline.lastTick+period || control.events.length!==events.length+end-first) throw unsupportedRepeat;
   for (const [i,actual] of control.events.entries()) {
     const expected=events[i<end?i:i-(end-first)];
     if (actual.tick!==expected.tick+(i<end?0:period) || actual.register!==expected.register ||
-        actual.value!==expected.value || actual.channel!==expected.channel) throw unsupportedRepeat;
+        actual.side!==expected.side || actual.channel!==expected.channel) throw unsupportedRepeat;
+    if (actual.register==='sample' && timeline.mixParts) {
+      // Mixed phrases get sequential IDs, which shift in the four-pass run.
+      const phrase=timeline.samplesBySlot.get(expected.value);
+      const comparison=control.samplesBySlot.get(actual.value);
+      if (phrase.length!==comparison.length || !phrase.every((byte,j)=>byte===comparison[j])) throw unsupportedRepeat;
+    } else if (actual.value!==expected.value) throw unsupportedRepeat;
   }
   // The verified extra pass includes the tempo carried across the splice.
   // Subtract integer timer counts before rounding the complete song to frames.
@@ -486,17 +526,19 @@ function prepareRepeatedScore(bytes,bank) {
 export async function prepareMdxPlayback(bytes,bank) {
   try {return {bytes:mdxPlayback(bytes,bank)};}
   catch (error) {
-    if (!/^MDX exceeds the playback (sequence|event|duration) limit\.$/.test(error.message)) throw error;
+    if (!/^MDX exceeds the playback (sequence|event|duration) limit\.$/.test(error.message) &&
+        error.message!=='PCM8 mix exceeds 16 MiB of ADPCM.' && error.message!=='Too many PCM8 phrases.') throw error;
     try {return prepareRepeatedScore(bytes,bank);}
     catch (reason) {
       if (reason instanceof FadeInRepeat) return prepareFadedPrefix(bytes,bank,reason.endTick,error);
-      if (reason===needsFadeScan) {
+      if (reason===needsFadeScan || reason===unsupportedRepeat) {
         // This byte pair is only a quick rejection test. The scheduler must
         // actually execute the fade and reach silence with the original counts.
         const {sequences}=readMdxLayout(bytes);
-        if (sequences.some(track=>track.some((op,i)=>op===0xe7 && track[i+1]===1)))
+        if ((reason===needsFadeScan || sequences.length===16) &&
+            sequences.some(track=>track.some((op,i)=>op===0xe7 && track[i+1]===1)))
           return prepareFadedPrefix(bytes,bank,63*2,error);
-      } else if (reason!==unsupportedRepeat) throw reason;
+      } else throw reason;
       throw error;
     }
   }

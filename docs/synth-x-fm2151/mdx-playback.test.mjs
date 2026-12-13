@@ -546,3 +546,74 @@ test('long PCM8 fades retain both panned sample streams up to the final tick',as
   assert.notDeepEqual(blocks[0],blocks[1]);
   await assert.rejects(prepareMdxPlayback(score(201,false),bank),/sequence limit/);
 });
+
+test('201 PCM8 repeats reuse stereo phrases and match linear audio through stop',async()=>{
+  const bank=new Uint8Array(768+128),view=new DataView(bank.buffer);
+  for (const slot of [0,1]) {
+    const offset=768+slot*64;
+    view.setUint32(8*slot,offset);view.setUint32(8*slot+4,64);
+    for (let i=0;i<64;i++) bank[offset+i]=(slot?0xbc:0x23)^(i*37);
+  }
+  function score(padding,mode='rest') {
+    const end=[0xf1,0],tracks=Array.from({length:16},()=>end);
+    tracks[0]=[0xe8,0xff,255,...end];
+    for (const [part,slot] of [[8,0],[15,1]]) {
+      // Repeated PCM8-enable commands have no timing or sound effect. They
+      // exceed the linear instruction budget without changing the control song.
+      const note=0x80+slot;
+      const notes={
+        rest:[note,15,7],
+        stopAtBoundary:[7,note,15],
+        tied:[note,7,7,0xf7,note,7],
+        staggered:slot?[note,11,7,0xf7,note,3]:[note,7,7,0xf7,note,7],
+        alternating:slot?[7,note,7,7]:[note,7,7,0xf7,note,7],
+        continuous:[0xf7,note,23],
+      };
+      const body=[...Array(padding).fill(0xe8),...notes[mode]];
+      const back=-(body.length+3);
+      tracks[part]=[0xfc,slot+1,0xfb,15,0xf6,201,0,...body,0xf5,back>>8,back,...end];
+    }
+    return trackSong(tracks,'KIT');
+  }
+  const streamed=await prepareMdxPlayback(score(700),bank);
+  assert.equal(streamed.repeat.extra,198);
+  const linear=await prepareMdxPlayback(score(0),bank);
+  assert.ok(!linear.repeat);
+
+  const {Oki6258AudioEngine}=await import('../js/okim6258audioengine.js');
+  const {default:factory}=await import('../generated/okim6258_wasm.js');
+  async function render(song) {
+    const chips=[];
+    try {
+      for(let i=0;i<2;i++) chips.push(await Oki6258AudioEngine.create({moduleFactory:factory,clock:8000000,flags:6,outputSampleRate:44100}));
+      const targets=chips.map(chip=>({writeRegister:(r,v)=>chip.writeOki6258(r,v)}));
+      const player=new VgmPlayer({
+        sampleRate:()=>44100,reset:()=>chips.forEach(chip=>chip.reset()),
+        vgmTargets:{okim6258:targets[0],resolveChip:(name,i)=>name==='okim6258'?targets[i]:undefined},
+        processFrames(n){return {left:chips[0].processFrames(n).left,right:chips[1].processFrames(n).right};}
+      });
+      if(song.repeat) player.parser=new MdxRepeatParser(song.bytes,song.repeat);
+      else player.load(song.bytes);
+      player.play();
+      const n=player.parser.header.totalSamples,out=[new Float32Array(n),new Float32Array(n)];
+      for(let i=0;i<n;i+=128) {
+        const size=Math.min(128,n-i);
+        assert.equal(player.process(out[0].subarray(i,i+size),out[1].subarray(i,i+size),size),size);
+      }
+      assert.equal(player.process(new Float32Array(1),new Float32Array(1),1),0);
+      return out;
+    } finally {chips.forEach(chip=>chip.dispose());}
+  }
+  const output=await render(streamed);
+  assert.ok(output.every(side=>side.some(value=>value!==0)));
+  assert.notDeepEqual(output[0],output[1]);
+  assert.deepEqual(output,await render(linear));
+  for (const mode of ['stopAtBoundary','tied','staggered']) {
+    const held=await prepareMdxPlayback(score(700,mode),bank);
+    assert.ok(held.repeat.start>24 && held.repeat.start<48);
+    assert.deepEqual(await render(held),await render(await prepareMdxPlayback(score(0,mode),bank)));
+  }
+  for (const mode of ['continuous','alternating']) {
+    await assert.rejects(prepareMdxPlayback(score(700,mode),bank),/sequence limit/);
+  }
+});
