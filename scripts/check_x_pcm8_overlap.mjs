@@ -344,9 +344,10 @@ function pcmFadeEndScore(parts,duration,commands=[],partSettings=null,timer=236,
   tracks[0]=[0xe8,0xff,timer,3,...commands,...idle];
   for (const part of parts) {
     const side=part%2;
+    const pan=partSettings?.swapPan ? 2-side : side+1;
     const settings=partSettings?.side===side ? partSettings : {};
     const {start=0,mode=0,slot=side}=settings;
-    tracks[8+part]=[...(start?[start-1]:[]),0xfb,15,0xfc,side+1,0xed,mode,0xf8,gateTail?256-gateTail:8,
+    tracks[8+part]=[...(start?[start-1]:[]),0xfb,15,0xfc,pan,0xed,mode,0xf8,gateTail?256-gateTail:8,
       0x80+slot,duration+gateTail-start-1,31,...end];
   }
   return assemble(tracks);
@@ -462,6 +463,14 @@ async function compareStopTiming(label,play) {
       const fadeFrame=firstChange(faded[0]),gateFrame=firstChange(gated[0]);
       const context=label+' PCM8 stop timing '+[slot,mode,timer,start].join('/');
       if (slot===0 && (mode===1 || mode===3)) {
+        const reversed=(duration,commands)=>pcmFadeEndScore([0,7],duration,commands,
+          {side:0,mode,start,slot,swapPan:true},timer);
+        const reversedFade=await play(reversed(220,[0xe7,1,0]),'swapped-fade');
+        const reversedGate=await play(reversed(130,[]),'swapped-gate');
+        for (const side of [0,1]) {
+          assert.deepEqual(reversedFade[1-side],faded[side],context+' swapped fade '+side);
+          assert.deepEqual(reversedGate[1-side],gated[side],context+' swapped gate '+side);
+        }
         for (const part of [0,2]) {
           const solo=(duration,commands)=>pcmFadeEndScore([part],duration,commands,{side:0,mode,start,slot},timer);
           const soloFade=await play(solo(220,[0xe7,1,0]),'solo-fade');
