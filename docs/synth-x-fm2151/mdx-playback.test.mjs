@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {unpackX68Lzx} from './lzx.js';
-import {mdxPlayback,prepareMdxPlayback} from './mdx-playback.js';
+import {encodeMdxTimeline,mdxPlayback,prepareMdxPlayback} from './mdx-playback.js';
 import {MdxRepeatParser} from './mdx-repeat-player.js';
 import {readMdx,readMdxLayout,readPdxLayout} from './mdx.js';
 
@@ -641,4 +641,29 @@ test('201 PCM8 repeats reuse stereo phrases and match linear audio through stop'
   assert.deepEqual(await render(earlyEnd),await render(await prepareMdxPlayback(score(0,'overlap',[1,3]),short)));
   await checkContinuousMix(short,[0,4],[1,3]);
   await assert.rejects(prepareMdxPlayback(score(700,'continuous'),bank),/sequence limit/);
+});
+
+test('long mixed PCM8 phrases feed bytes at the chip clock on both outputs',()=>{
+  const phrase=new Uint8Array(200000);
+  const events=[0,1].map(side=>({tick:side*100,register:'sample',value:0,side}));
+  const parser=new Ym2612VGM(encodeMdxTimeline({events,lastTick:2000,stereo:true,mixParts:true,
+    usedSlots:new Set([0]),samplesBySlot:new Map([[0,phrase]])}));
+  let frame=0;
+  const counts=[0,0],start=[0,0],maxLead=[0,0];
+  const chips=counts.map((_,side)=>({writeRegister(register,value){
+    if(register===0 && value===2) start[side]=frame;
+    if(register===1) {
+      const expected=(frame-start[side])*7812.5/44100;
+      maxLead[side]=Math.max(maxLead[side],Math.abs(counts[side]++-expected));
+    }
+  }}));
+  const targets={okim6258:chips[0],resolveChip:()=>chips[1]};
+  for(;;) {
+    const event=parser.playStep(targets);
+    if(event.type==='end') break;
+    if(event.type==='wait') parser.consumeWait(targets,event.samples,n=>{frame+=n;});
+  }
+  assert.deepEqual(counts,[phrase.length,phrase.length]);
+  assert.ok(start[1]>start[0]);
+  for(const lead of maxLead) assert.ok(lead<1, 'stream drift in bytes: '+lead);
 });

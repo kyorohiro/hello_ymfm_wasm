@@ -74,7 +74,7 @@ export function fadePlaybackFrames(plan,sequenceFrames) {
   return Math.max(sequenceFrames,end);
 }
 
-export function* mdxCommandChunks({events,lastTick,usedSlots,samplesBySlot,stereo,finishPcm},maxSamples=44100*3600) {
+export function* mdxCommandChunks({events,lastTick,usedSlots,samplesBySlot,stereo,mixParts,finishPcm},maxSamples=44100*3600) {
   const hasPcm=usedSlots.size>0;
   const headerSize=hasPcm?256:64;
   const output=[],blocks=[],blockIds=new Map();
@@ -95,9 +95,16 @@ export function* mdxCommandChunks({events,lastTick,usedSlots,samplesBySlot,stere
   let timer=200,tick=0,timerCounts=0,samples=0;
   let byteRate=0,releaseLfo=Infinity;
   const ends=sides.map(()=>Infinity);
+  // A mixed phrase is clocked at 15625 nibbles/s. VGM stream rates are
+  // integer bytes/s; rounding up throughout a long phrase overflows the FIFO.
+  const rateChange=sides.map(()=>Infinity),roundUp=sides.map(()=>true);
+  function setMixRate(side,up) {
+    roundUp[side]=up;
+    output.push(0x92,side,...le32(up?7813:7812));
+  }
   const stopPcm=(side=0)=>{
     output.push(0x94,side,0xb7,side<<7,1);
-    ends[side]=Infinity;
+    ends[side]=Infinity;rateChange[side]=Infinity;
   };
   function rate(mode) {
     const hz=pcmClock(mode);
@@ -138,10 +145,16 @@ export function* mdxCommandChunks({events,lastTick,usedSlots,samplesBySlot,stere
     // ymfm clocks the shared LFO while rendering. Give its reset pulse one
     // VGM sample inside the existing wait so the MDX tick grid stays intact.
     let due;
-    while ((due=Math.min(releaseLfo,...ends))<=frame) {
+    while ((due=Math.min(releaseLfo,...ends,...rateChange))<=frame) {
       waitUntil(due);
       if(releaseLfo===due) {output.push(0x54,1,0);releaseLfo=Infinity;}
-      for(const side of sides) if(ends[side]===due) stopPcm(side);
+      for(const side of sides) {
+        if(ends[side]===due) stopPcm(side);
+        else if(rateChange[side]===due) {
+          setMixRate(side,!roundUp[side]);
+          rateChange[side]+=44100;
+        }
+      }
     }
     waitUntil(frame);
     tick=next;
@@ -160,6 +173,10 @@ export function* mdxCommandChunks({events,lastTick,usedSlots,samplesBySlot,stere
     else if (e.register==='sample') {
       const side=e.side??0;
       stopPcm(side);
+      if(mixParts) {
+        if(!roundUp[side]) setMixRate(side,true);
+        rateChange[side]=samples+44100;
+      }
       output.push(0xb7,side<<7,2,0x95,side,blockIds.get(e.value)&255,blockIds.get(e.value)>>8,0);
       ends[side]=sampleEnd(samples,samplesBySlot.get(e.value).length,byteRate);
     }
