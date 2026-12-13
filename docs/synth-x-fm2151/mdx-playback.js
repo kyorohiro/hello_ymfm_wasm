@@ -523,10 +523,12 @@ function verifyRepeatedScore(bytes,bank,minCount) {
         loop.boundaries[1]-loop.boundaries[0]!==period || boundary-loop.boundaries[0]>=period)) throw unsupportedRepeat;
 
   const events=timeline.events;
-  const first=events.findIndex(e=>e.tick>=start);
+  // A rest-only pass has an empty event range but still advances Timer B.
+  let first=events.findIndex(e=>e.tick>=start);
+  if (first<0) first=events.length;
   let end=events.findIndex(e=>e.tick>=start+period);
   if (end<0) end=events.length;
-  if (first<0 || end<=first) throw unsupportedRepeat;
+  if (first===end && timeline.usedSlots.size) throw unsupportedRepeat;
   const extra=count-3;
   const expandedEvents=events.length+(end-first)*extra;
   if (expandedEvents>3000000 && (timeline.mixParts || probe.pcmCut===null)) throw unsupportedRepeat;

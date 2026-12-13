@@ -455,6 +455,29 @@ test('a dense FM repeat can stream alongside a repeating PDX sample',async()=>{
   assert.deepEqual(repeat.timeline.samplesBySlot.get(0),Uint8Array.of(0x42));
 });
 
+test('a repeated rest advances the clock through a later note or the end of the track',async()=>{
+  const rests=Array(32).fill(127);
+  const back=-(rests.length+3);
+  for (const suffix of [[],[0x98,7]]) {
+    const mdx=song([0xfd,0,0x98,7,0xf6,255,0,...rests,0xf5,back>>8,back,...suffix,0xf1,0]);
+    const {bytes,repeat}=await prepareMdxPlayback(mdx);
+    const parser=new MdxRepeatParser(bytes,repeat);
+    const attacks=[];
+    let frames=0;
+    for (;;) {
+      const e=parser.step();
+      if(e.type==='end') break;
+      if(e.type==='wait') frames+=e.samples;
+      if(e.type==='ym2151-write' && e.register===8 && (e.value&120)) attacks.push(frames);
+    }
+    const toFrames=ticks=>Math.round(ticks*56*1024*44100/4000000);
+    const afterRests=8+255*32*128;
+    assert.deepEqual(attacks,suffix.length ? [0,toFrames(afterRests)] : [0]);
+    assert.equal(frames,toFrames(afterRests+(suffix.length?8:0)));
+    assert.equal(parser.header.totalSamples,frames);
+  }
+});
+
 test('streamed tempo changes preserve every key-on and the final wait across 201 passes',async()=>{
   const count=201;
   const body=[0x98,15,0xff,250,...Array(45).fill(127),0xf4,0,5,0xff,246,0x99,15];
