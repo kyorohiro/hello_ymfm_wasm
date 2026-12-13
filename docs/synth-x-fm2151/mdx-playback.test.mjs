@@ -469,6 +469,27 @@ test('short phrase repeats remain intact before a long streamed repeat',async()=
   assert.equal(frame,Math.round((12*8+201*(16+45*128))*8*1024*44100/4000000));
 });
 
+test('nested rests on the ADPCM part preserve the full song clock',async()=>{
+  const loop=(count,body)=>{
+    const back=-(body.length+3);
+    return [0xf6,count,0,...body,0xf5,back>>8,back];
+  };
+  const fm=[0xfd,0,0xa0,7,0xf1,0],end=[0xf1,0];
+  const score=(timer,body)=>song(fm,'',[0xff,timer,...body,...end]);
+  const short=loop(2,[1,...loop(3,[3]),0]);
+  assert.deepEqual(mdxPlayback(score(255,short)),mdxPlayback(score(255,[29])));
+  const long=loop(0,[...loop(100,[127]),1]);
+  const ticks=256*(100*128+2);
+  const playback=await prepareMdxPlayback(score(255,long));
+  const frames=Math.round(ticks*1024*44100/4000000);
+  assert.equal(new DataView(playback.bytes.buffer).getUint32(0x18,true),frames);
+  await assert.rejects(prepareMdxPlayback(score(0,long)),/duration limit .*24 hours/);
+  const bad=loop(2,[1]);bad[bad.length-1]++;
+  assert.throws(()=>mdxPlayback(score(255,bad)),/Invalid MDX repeat/);
+  assert.deepEqual(mdxPlayback(score(255,loop(2,[0xff,200,3]))),
+    mdxPlayback(score(255,[0xff,200,3,0xff,200,3])));
+});
+
 test('a bounded timeline streams different consecutive repeats beyond one hour',async()=>{
   const loop=note=>[0xf6,250,0,note,127,127,0xf5,0xff,0xfa];
   const score=song([0xff,32,0xfd,0,...loop(0x98),...loop(0x99),0xf1,0]);

@@ -74,6 +74,33 @@ export function mdxPlayback(bytes,pdxBytes) {
   return encodeMdxTimeline(compileMdxTimeline(bytes,pdxBytes,null,Infinity,true));
 }
 
+// An idle ADPCM part may keep the song clock running with nested rest loops.
+// Measure a trailing sequence only when every instruction up to track end is
+// accounted for. Anything else goes through the normal interpreter.
+function trailingRestTicks(track,start) {
+  const loops=[];
+  let ticks=0;
+  for (let pos=start;pos<track.length;) {
+    const op=track[pos++];
+    if (op<128) ticks+=op+1;
+    else if (op===0xf6 && pos+2<=track.length) {
+      loops.push({count:track[pos]||256,body:pos+2,before:ticks});
+      pos+=2;
+    } else if (op===0xf5 && pos+2<=track.length) {
+      const loop=loops.pop();
+      const offset=track[pos]*256+track[pos+1]-65536;
+      pos+=2;
+      if (!loop || offset< -32768 || pos+offset!==loop.body) return null;
+      ticks=loop.before+(ticks-loop.before)*loop.count;
+    } else if (op===0xf1 && !loops.length && pos<track.length &&
+               (!track[pos] || pos+1<track.length)) return ticks;
+    else return null;
+    // Keep timer-count arithmetic exact even at the slowest tempo.
+    if (ticks>0xffffffff) return null;
+  }
+  return null;
+}
+
 export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,packFmWrites=false) {
   const {bank,patches,sequences}=readMdxLayout(bytes);
   if (bank && !pdxBytes) throw Error('Select PDX '+bank+' for this song.');
@@ -91,6 +118,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
   const trackEvents=sequences.map(()=>[]);
   function* readTrack(ch,track) {
     let trackOperations=0,accountedTick=0;
+    let checkedRestTail=false;
     function event(tick,register,value,channel,baseAttenuation) {
       if (++eventCount>500000) throw Error('MDX exceeds the playback event limit.');
       const entry={tick,register,value,channel,baseAttenuation};
@@ -285,6 +313,15 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
         case 0xf8: gate=byte();break;
         case 0xf7: legato=true;break;
         case 0xf6: {
+          if (!checkedRestTail && ch===8 && !pcm8 && !held && !probe && throughTick===Infinity) {
+            checkedRestTail=true;
+            const duration=trailingRestTicks(track,pos-1);
+            if (duration!==null) {
+              tick+=duration;
+              pos=track.length;
+              break;
+            }
+          }
           const count=byte()||256;
           byte();
           const repeat={remaining:count,start:pos};
@@ -663,7 +700,10 @@ export async function prepareMdxPlayback(bytes,bank) {
         const repeat={timeline,start:0,period:0,extra:0,
           frames:Math.round(timerCountsToSamples(timelineTimerCounts(timeline)))};
         if (timeline.finishPcm && timeline.usedSlots.size) repeat.frames=fadePlaybackFrames(repeat,repeat.frames);
-        if (repeat.frames>44100*86400) throw error;
+        if (repeat.frames>44100*86400) {
+          const hours=(repeat.frames/(44100*3600)).toFixed(2);
+          throw Error(`MDX exceeds the playback duration limit (24 hours; score: ${hours} hours).`);
+        }
         return streamTimeline(repeat);
       }
       if (reason instanceof FadeInRepeat) return prepareFadedPrefix(bytes,bank,reason.endTick,error);
