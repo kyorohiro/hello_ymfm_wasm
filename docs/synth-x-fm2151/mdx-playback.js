@@ -251,8 +251,12 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity) {
           const count=byte()||256;
           byte();
           const repeat={remaining:count,start:pos};
-          if (probe && !repeats.length && count>4) {
-            if (outer) throw unsupportedRepeat;
+          if (probe && !repeats.length && count>=probe.minCount) {
+            probe.largestCount=Math.max(probe.largestCount,count);
+            if (outer) {
+              if (probe.minCount===5 && probe.largestCount>5) throw new MultipleRepeats(probe.largestCount);
+              throw unsupportedRepeat;
+            }
             outer=repeat;
             repeat.remaining=probe.passes;
             repeat.boundaries=[];
@@ -493,8 +497,21 @@ function findPcmRepeatCut(outputs,start,period,lastTick) {
   return null;
 }
 
+class MultipleRepeats {
+  constructor(largestCount) {this.largestCount=largestCount;}
+}
+
 function prepareRepeatedScore(bytes,bank) {
-  const probe={passes:3,loops:[],otherEnds:[]};
+  try {return verifyRepeatedScore(bytes,bank,5);}
+  catch (reason) {
+    if (!(reason instanceof MultipleRepeats)) throw reason;
+    // Expand short musical phrases normally and verify the longer song loop.
+    return verifyRepeatedScore(bytes,bank,reason.largestCount);
+  }
+}
+
+function verifyRepeatedScore(bytes,bank,minCount) {
+  const probe={passes:3,minCount,largestCount:0,loops:[],otherEnds:[]};
   const timeline=compileMdxTimeline(bytes,bank,probe);
   if (!probe.loops.length) throw unsupportedRepeat;
   const {count,boundaries}=probe.loops[0];
@@ -512,7 +529,7 @@ function prepareRepeatedScore(bytes,bank) {
   if (first<0 || end<=first) throw unsupportedRepeat;
   const extra=count-3;
   if (events.length+(end-first)*extra>3000000) throw unsupportedRepeat;
-  const controlProbe={passes:4,loops:[],otherEnds:[]};
+  const controlProbe={passes:4,minCount,largestCount:0,loops:[],otherEnds:[]};
   const control=compileMdxTimeline(bytes,bank,controlProbe);
   if (controlProbe.pcmCut!==probe.pcmCut) throw unsupportedRepeat;
   if (control.stereo!==timeline.stereo || control.mixParts!==timeline.mixParts ||

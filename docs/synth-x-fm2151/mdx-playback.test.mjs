@@ -388,6 +388,25 @@ test('long finite repeats use measured ticks and preserve a final-iteration exit
   await assert.rejects(prepareMdxPlayback(song(changing)),/playback sequence limit/);
 });
 
+test('short phrase repeats remain intact before a long streamed repeat',async()=>{
+  const body=[0x98,15,...Array(45).fill(127)];
+  const back=-(body.length+3);
+  const mdx=song([0xff,248,0xfd,0,0xf6,12,0,0x99,7,0xf5,0xff,0xfb,
+    0xf6,201,0,...body,0xf5,back>>8,back,0xf1,0]);
+  const {bytes,repeat}=await prepareMdxPlayback(mdx);
+  assert.equal(repeat.extra,198);
+  const parser=new MdxRepeatParser(bytes,repeat);
+  let frame=0,attacks=0;
+  for (;;) {
+    const event=parser.step();
+    if(event.type==='end') break;
+    if(event.type==='wait') frame+=event.samples;
+    if(event.type==='ym2151-write' && event.register===8 && (event.value&120)) attacks++;
+  }
+  assert.equal(attacks,12+201);
+  assert.equal(frame,Math.round((12*8+201*(16+45*128))*8*1024*44100/4000000));
+});
+
 test('streamed tempo changes preserve every key-on and the final wait across 201 passes',async()=>{
   const count=201;
   const body=[0x98,15,0xff,250,...Array(45).fill(127),0xf4,0,5,0xff,246,0x99,15];
