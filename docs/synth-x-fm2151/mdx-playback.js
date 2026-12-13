@@ -407,20 +407,21 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity) {
   const mixParts=pcm8 && usedSlots.size>0 && !directPartP;
   const stereo=mixParts && hasSidePan;
   if (mixParts) {
+    const output=events.filter(e=>e.channel===undefined);
+    const phrases=new Map();
+    const outputs=(stereo?[1,2]:[3]).map(mask=>mixPcm8(events,samplesBySlot,lastTick,mask));
     if (probe && probe.loops.length) {
       const boundary=Math.max(...probe.loops.map(loop=>loop.boundaries[0]));
       const [a,b]=probe.loops[0].boundaries;
       if (!(b>a) || !Number.isFinite(boundary)) throw unsupportedRepeat;
-      probe.pcmCut=findPcmRepeatCut(events,boundary,b-a,lastTick);
+      probe.pcmCut=findPcmRepeatCut(outputs,boundary,b-a,lastTick);
     }
-    const output=events.filter(e=>e.channel===undefined);
-    const phrases=new Map();
-    for(const mask of stereo?[1,2]:[3]) {
-      for(const {tick,bytes} of mixPcm8(events,samplesBySlot,lastTick,mask)) {
+    for(const [side,parts] of outputs.entries()) {
+      for(const {tick,bytes} of parts) {
         const id=phrases.size;
         if(id>=65536) throw Error('Too many PCM8 phrases.');
         phrases.set(id,bytes);
-        output.push({tick,register:'sample',value:id,side:Number(mask===2)});
+        output.push({tick,register:'sample',value:id,side});
       }
     }
     events=output.sort((a,b)=>a.tick-b.tick);
@@ -454,24 +455,33 @@ function prepareFadedPrefix(bytes,bank,endTick,limitError) {
 
 // Find matching rests inside two consecutive passes. A tied note may cross
 // the MDX repeat instruction: keep that entire phrase on one side of the cut.
-function findPcmRepeatCut(events,start,period,lastTick) {
-  function cursor() {
-    let index=0,active=0;
+function findPcmRepeatCut(outputs,start,period,lastTick) {
+  function cursor(parts) {
+    let index=0;
     return tick=>{
-      while (index<events.length && events[index].tick<tick) {
-        const e=events[index++];
-        if (e.register==='sample') active|=1<<e.channel;
-        else if (e.register==='stop') active&=~(1<<e.channel);
-      }
-      return {active,next:events[index]?.tick??Infinity};
+      while (index<parts.length && parts[index].endTick<tick) index++;
+      const phrase=parts[index];
+      if (!phrase) return {idle:true,next:Infinity};
+      if (tick<=phrase.tick) return {idle:true,next:phrase.tick+1};
+      return {idle:false,next:Math.floor(phrase.endTick)+1};
     };
   }
-  const first=cursor(),second=cursor();
+  const passes=outputs.map(parts=>[cursor(parts),cursor(parts)]);
+  const rests=[];
   for (let cut=start;cut<start+period && cut+period<=lastTick;) {
-    const a=first(cut),b=second(cut+period);
-    if (!(a.active|b.active)) return cut;
-    cut=Math.min(a.next,b.next-period)+1;
+    let next=Infinity,allIdle=true;
+    for (const [side,[first,second]] of passes.entries()) {
+      const a=first(cut),b=second(cut+period);
+      if (a.idle && b.idle) rests[side]??=cut;
+      else allIdle=false;
+      next=Math.min(next,a.next,b.next-period);
+    }
+    if (allIdle) return cut;
+    cut=next;
   }
+  // Left and right keep playing over the shared splice. Each side still
+  // needs its own matching rest, checked against the four-pass mix below.
+  if (outputs.every((_,side)=>rests[side]!==undefined)) return Math.max(...rests);
   throw unsupportedRepeat;
 }
 

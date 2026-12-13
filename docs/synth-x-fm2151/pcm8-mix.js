@@ -13,13 +13,13 @@ export function mixPcm8(input,samples,lastTick,panMask=3) {
   const phrases=[],decoded=new Map();
   const lanes=Array.from({length:8},()=>({pcm:null,position:0,rate:4,volume:8,pan:3}));
   let decodedFrames=0;
-  let timer=200,tick=0,phraseTick=0,length=0,total=0;
+  let timer=200,tick=0,phraseTick=0,phraseEnd=0,length=0,total=0;
   let buffer=new Float32Array(4096);
   function flush(){
     if (!length) return;
     if (phrases.length>=65536) throw Error('Too many PCM8 phrases.');
     const encoded=encodeOki6258({channels:[buffer.subarray(0,length)],sampleRate:hz},hz);
-    phrases.push({tick:phraseTick,bytes:encoded.bytes});
+    phrases.push({tick:phraseTick,endTick:phraseEnd,bytes:encoded.bytes});
     total+=length;length=0;
   }
   function render(until) {
@@ -43,6 +43,8 @@ export function mixPcm8(input,samples,lastTick,panMask=3) {
           buffer[length+i]+=lane.pcm[Math.floor(lane.position)]*gain;
         if(lane.position>=lane.pcm.length) lane.pcm=null;
       }
+      // A short sample can finish between MDX events, or between two ticks.
+      phraseEnd=tick+count/(4*(256-timer));
       length+=count;
     }
     for(const lane of lanes) if(lane.pcm && !(lane.pan&panMask)) {
