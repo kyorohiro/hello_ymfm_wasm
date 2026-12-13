@@ -440,6 +440,21 @@ test('verified FM repeats fit by encoded size and reject oversized command strea
   await assert.rejects(prepareMdxPlayback(denseScore(3600)),/playback .* limit/);
 });
 
+test('a dense FM repeat can stream alongside a repeating PDX sample',async()=>{
+  const loop=body=>{
+    const back=-(body.length+3);
+    return [0xf6,255,0,...body,0xf5,back>>8,back,0xf1,0];
+  };
+  const fm=loop(Array.from({length:500},()=>[0xfd,0,0]).flat());
+  const pcm=loop([0x80,115,127,127,127]);
+  const pdx=new Uint8Array(769),view=new DataView(pdx.buffer);
+  view.setUint32(0,768);view.setUint32(4,1);pdx[768]=0x42;
+  const {repeat}=await prepareMdxPlayback(song(fm,'KIT',pcm),pdx);
+  assert.equal(repeat.extra,252);
+  assert.equal(repeat.period,500);
+  assert.deepEqual(repeat.timeline.samplesBySlot.get(0),Uint8Array.of(0x42));
+});
+
 test('streamed tempo changes preserve every key-on and the final wait across 201 passes',async()=>{
   const count=201;
   const body=[0x98,15,0xff,250,...Array(45).fill(127),0xf4,0,5,0xff,246,0x99,15];
