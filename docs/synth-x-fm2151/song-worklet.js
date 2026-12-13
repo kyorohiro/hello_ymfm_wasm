@@ -10,6 +10,35 @@ import {Ym2151VoiceInspector} from '../js/playground_ym2151_inspector.js';
 import {Oki6258Stream} from '../js/okim6258synth.js';
 import {createOki6258Registers,oki6258Divisor} from '../vgm_analyzer/oki6258_samples.js';
 
+function createPcmMonitor(clock, flags) {
+  const registers = createOki6258Registers(clock, flags);
+  const capture = new Uint8Array(65536);
+  let length = 0, truncated = false;
+  return {
+    state: registers.state,
+    get bytes() { return capture.subarray(0, length); },
+    get length() { return length; },
+    get truncated() { return truncated; },
+    write(reg, value) {
+      const wasPlaying = registers.state.playing;
+      registers.write(reg, value);
+      if (!registers.state.playing) return;
+      if (reg === 0 && !wasPlaying) { length = 0; truncated = false; }
+      if (reg === 1) {
+        if (length < capture.length) capture[length++] = value;
+        else truncated = true;
+      }
+    },
+    save() { return {registers: {...registers.state}, bytes: capture.slice(0, length), truncated}; },
+    restore(saved) {
+      Object.assign(registers.state, saved.registers);
+      capture.set(saved.bytes);
+      length = saved.bytes.length;
+      truncated = saved.truncated;
+    },
+  };
+}
+
 class X68Song extends AudioWorkletProcessor {
   constructor({processorOptions}) {
     super();
@@ -49,10 +78,8 @@ class X68Song extends AudioWorkletProcessor {
     if (this.done) {this.dispose();return;}
     this.fmState = this.fm && new Ym2151VoiceInspector({clock:header.ym2151Clock});
     this.lastMasks = new Uint8Array(8).fill(15);
-    this.pcmState = this.pcm && createOki6258Registers(header.okim6258Clock,header.okim6258Flags);
+    this.pcmState = this.pcm && createPcmMonitor(header.okim6258Clock,header.okim6258Flags);
     this.flags = header.okim6258Flags;
-    this.capture = new Uint8Array(65536);
-    this.length = 0;
     this.wave = new Float32Array(128);
     this.waveCursor = 0;
     const chips=[this.fm,this.pcm,this.rightPcm].filter(Boolean);
@@ -60,7 +87,7 @@ class X68Song extends AudioWorkletProcessor {
       this.rightPcm.writeOki6258(reg,value);
       this.rightState.write(reg,value);
     }};
-    const resetRight=()=>{if(this.rightPcm) this.rightState=createOki6258Registers(header.okim6258Clock,this.flags);};
+    const resetRight=()=>{if(this.rightPcm) this.rightState=createPcmMonitor(header.okim6258Clock,this.flags);};
     resetRight();
     const engine = {
       supportsState:()=>chips.every(chip=>chip.supportsState()),
@@ -75,8 +102,8 @@ class X68Song extends AudioWorkletProcessor {
         for(const chip of chips) chip.reset();
         resetRight();
         this.fmState?.reset();this.lastMasks.fill(15);
-        if (this.pcm) this.pcmState=createOki6258Registers(header.okim6258Clock,this.flags);
-        this.length=this.waveCursor=0;this.truncated=false;this.wave.fill(0);
+        if (this.pcm) this.pcmState=createPcmMonitor(header.okim6258Clock,this.flags);
+        this.waveCursor=0;this.wave.fill(0);
         this.applyFmMask(this.muteMask);
       },
       sampleRate:()=>sampleRate,
@@ -108,13 +135,7 @@ class X68Song extends AudioWorkletProcessor {
         }},
         okim6258:this.pcm && {writeRegister:(r,v)=>{
           this.pcm.writeOki6258(r,v);
-          const wasPlaying=this.pcmState.state.playing;
           this.pcmState.write(r,v);
-          if (r===0 && !wasPlaying && this.pcmState.state.playing) {this.length=0;this.truncated=false;}
-          if (r===1 && this.pcmState.state.playing) {
-            if (this.length<this.capture.length) this.capture[this.length++]=v;
-            else this.truncated=true;
-          }
         }},
       },
     };
@@ -128,20 +149,16 @@ class X68Song extends AudioWorkletProcessor {
       return {
         fm:fm && {registers:fm.registers.slice(),keyMasks:fm.keyMasks.slice(),amDepth:fm.amDepth,pmDepth:fm.pmDepth},
         masks:this.lastMasks.slice(),
-        right:this.rightState && {...this.rightState.state},
-        pcm:this.pcmState && {...this.pcmState.state},
-        bytes:this.capture.slice(0,this.length),truncated:this.truncated,
+        right:this.rightState?.save(),
+        pcm:this.pcmState?.save(),
         wave:this.wave.slice(),waveCursor:this.waveCursor,
       };
     };
     this.player.restoreSeekState=state=>{
       if (state.fm) Object.assign(this.fmState,state.fm);
       this.lastMasks.set(state.masks);
-      if(state.right) Object.assign(this.rightState.state,state.right);
-      if (state.pcm) Object.assign(this.pcmState.state,state.pcm);
-      this.capture.set(state.bytes);
-      this.length=state.bytes.length;
-      this.truncated=state.truncated;
+      if (state.right) this.rightState.restore(state.right);
+      if (state.pcm) this.pcmState.restore(state.pcm);
       this.wave.set(state.wave);
       this.waveCursor=state.waveCursor;
     };
@@ -197,29 +214,32 @@ class X68Song extends AudioWorkletProcessor {
   }
   pcmGain() { return this.muteMask & 256 ? 0 : this.levels[1]; }
   sampleBytes() {
+    const monitor=this.monitorPcm();
+    const chipType=monitor===this.rightState ? 0x97 : 0x17;
     // A DAC stream describes the entire hit, including bytes after the pause point.
     for (const s of this.player.parser.streams.values()) {
-      if ((s.chipType&0x7f)!==0x17 || s.register!==1 || !s.active || !s.dataLength) continue;
+      if (s.chipType!==chipType || s.register!==1 || !s.active || !s.dataLength) continue;
       if (s.dataLength>0x1000000) break;
       this.captureRange='full DAC stream';
       if (!s.reverse && s.stepSize===1) return s.data.subarray(s.dataOffset,s.dataOffset+s.dataLength);
       return Uint8Array.from({length:s.dataLength},(_,i)=>
         s.data[s.dataOffset+(s.reverse?s.dataLength-1-i:i)*s.stepSize]);
     }
-    this.captureRange=this.truncated?'first 65536 bytes (capture limit)':this.pcmState.state.playing?'start to pause':'captured register writes';
-    return this.capture.subarray(0,this.length);
+    this.captureRange=monitor.truncated?'first 65536 bytes (capture limit)':monitor.state.playing?'start to pause':'captured register writes';
+    return monitor.bytes;
   }
   monitorPcm() {
     return this.rightState?.state.playing && !this.pcmState.state.playing ? this.rightState : this.pcmState;
   }
   snapshot(paused=false) {
     const fm=this.fmState;
-    const pcm=this.monitorPcm()?.state;
+    const monitor=this.monitorPcm();
+    const pcm=monitor?.state;
     const bytes=paused ? this.previewPcm?.bytes : null;
     this.port.postMessage({monitor:true,seekId:this.seekId,paused,seconds:this.frames/sampleRate,
       fm:fm && {clock:fm.clock(),registers:fm.registers,keyMasks:fm.keyMasks,amDepth:fm.amDepth,pmDepth:fm.pmDepth},
       masks:this.lastMasks,
-      pcm:pcm && {...pcm,flags:this.flags,range:paused ? this.captureRange : undefined,divisor:oki6258Divisor(pcm.divider),bytes:bytes?.length ?? this.length,
+      pcm:pcm && {...pcm,flags:this.flags,range:paused ? this.captureRange : undefined,divisor:oki6258Divisor(pcm.divider),bytes:bytes?.length ?? monitor.length,
         wave:this.wave.map((_,i)=>this.wave[(this.waveCursor+i)%this.wave.length]),sample:bytes}});
   }
   setPaused(paused) {
