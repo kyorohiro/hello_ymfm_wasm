@@ -1,6 +1,35 @@
 // SPDX-License-Identifier: BSD-3-Clause
 const clock=4000000;
 
+// One Timer B count lasts 1024 clocks at 4 MHz.
+export function timerCountsToSamples(counts) {
+  return counts*(1024*44100/clock);
+}
+
+export function timelineTimerCounts({events,lastTick}) {
+  let counts=0,tick=0,timer=200;
+  for (const event of events) {
+    if (event.register!==-1) continue;
+    counts+=(event.tick-tick)*(256-timer);
+    tick=event.tick;
+    timer=event.value;
+  }
+  return counts+(lastTick-tick)*(256-timer);
+}
+
+export function* repeatedEvents({timeline,start,period,extra}) {
+  const events=timeline.events;
+  let first=0;
+  while (first<events.length && events[first].tick<start) first++;
+  let end=first;
+  while (end<events.length && events[end].tick<start+period) end++;
+  for (let i=0;i<end;i++) yield events[i];
+  for (let pass=1;pass<=extra;pass++) {
+    for (let i=first;i<end;i++) yield {...events[i],tick:events[i].tick+pass*period};
+  }
+  for (let i=end;i<events.length;i++) yield {...events[i],tick:events[i].tick+extra*period};
+}
+
 export function encodeMdxTimeline(timeline) {
   const chunks=mdxCommandChunks(timeline);
   const parts=[];
@@ -17,6 +46,32 @@ export function encodeMdxTimeline(timeline) {
   view.setUint32(4,size-4,true);
   view.setUint32(0x18,part.value,true);
   return bytes;
+}
+
+const pcmClock=mode=>mode<2?4000000:8000000;
+const pcmDivider=[0,1,0,1,2];
+const pcmByteRate=mode=>pcmClock(mode)/[1024,768,512][pcmDivider[mode]]/2;
+const sampleEnd=(frame,length,rate)=>frame+Math.ceil(length*44100/rate);
+const retimedEnd=(frame,end,oldRate,newRate)=>frame+Math.ceil((end-frame)*oldRate/newRate);
+
+// Only the tempo and single-ADPCM stream commands can affect a fading song's
+// final DMA deadline. Walk these in playback order, without emitting VGM bytes.
+export function fadePlaybackFrames(plan,sequenceFrames) {
+  const events=plan.timeline.events.filter(e=>[-1,'rate','stop','sample'].includes(e.register));
+  let tick=0,counts=0,timer=200,rate=pcmByteRate(4),end=0;
+  for (const e of repeatedEvents({...plan,timeline:{events}})) {
+    counts+=(e.tick-tick)*(256-timer);
+    tick=e.tick;
+    const frame=Math.round(timerCountsToSamples(counts));
+    if (e.register===-1) timer=e.value;
+    else if (e.register==='rate') {
+      const next=pcmByteRate(e.value);
+      if (end>frame) end=retimedEnd(frame,end,rate,next);
+      rate=next;
+    } else if (e.register==='sample') end=sampleEnd(frame,plan.timeline.samplesBySlot.get(e.value).length,rate);
+    else end=0;
+  }
+  return Math.max(sequenceFrames,end);
 }
 
 export function* mdxCommandChunks({events,lastTick,usedSlots,samplesBySlot,stereo,finishPcm},maxSamples=44100*3600) {
@@ -37,7 +92,7 @@ export function* mdxCommandChunks({events,lastTick,usedSlots,samplesBySlot,stere
     output.push(0x90,side,0x17|(side<<7),0,1,0x91,side,4,1,0);
     if(stereo) output.push(0xb7,2|(side<<7),side+1);
   }
-  let timer=200,tick=0,exact=0,samples=0;
+  let timer=200,tick=0,timerCounts=0,samples=0;
   let byteRate=0,releaseLfo=Infinity;
   const ends=sides.map(()=>Infinity);
   const stopPcm=(side=0)=>{
@@ -45,11 +100,11 @@ export function* mdxCommandChunks({events,lastTick,usedSlots,samplesBySlot,stere
     ends[side]=Infinity;
   };
   function rate(mode) {
-    const hz=mode<2?4000000:8000000;
-    const divider=[0,1,0,1,2][mode];
-    const nextRate=hz/[1024,768,512][divider]/2;
+    const hz=pcmClock(mode);
+    const divider=pcmDivider[mode];
+    const nextRate=pcmByteRate(mode);
     for(const side of sides) {
-      if (ends[side]!==Infinity) ends[side]=samples+Math.ceil((ends[side]-samples)*byteRate/nextRate);
+      if (ends[side]!==Infinity) ends[side]=retimedEnd(samples,ends[side],byteRate,nextRate);
       le32(hz).forEach((v,i)=>output.push(0xb7,(8+i)|(side<<7),v));
       output.push(0xb7,12|(side<<7),divider,0x92,side,...le32(Math.round(nextRate)));
     }
@@ -76,7 +131,8 @@ export function* mdxCommandChunks({events,lastTick,usedSlots,samplesBySlot,stere
     }
   }
   function advance(next) {
-    exact+=(next-tick)*(256-timer)*1024*44100/clock;
+    timerCounts+=(next-tick)*(256-timer);
+    const exact=timerCountsToSamples(timerCounts);
     if (exact>maxSamples) throw Error('MDX exceeds the playback duration limit.');
     const frame=Math.round(exact);
     // ymfm clocks the shared LFO while rendering. Give its reset pulse one
@@ -105,7 +161,7 @@ export function* mdxCommandChunks({events,lastTick,usedSlots,samplesBySlot,stere
       const side=e.side??0;
       stopPcm(side);
       output.push(0xb7,side<<7,2,0x95,side,blockIds.get(e.value)&255,blockIds.get(e.value)>>8,0);
-      ends[side]=samples+Math.ceil(samplesBySlot.get(e.value).length*44100/byteRate);
+      ends[side]=sampleEnd(samples,samplesBySlot.get(e.value).length,byteRate);
     }
     else if (e.register==='stop') {if(ends[0]!==Infinity) stopPcm();}
     else if (e.register==='rate') {if(hasPcm) rate(e.value);}

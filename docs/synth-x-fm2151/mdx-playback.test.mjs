@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {unpackX68Lzx} from './lzx.js';
 import {mdxPlayback,prepareMdxPlayback} from './mdx-playback.js';
+import {MdxRepeatParser} from './mdx-repeat-player.js';
 import {readMdx,readMdxLayout,readPdxLayout} from './mdx.js';
 
 import {MockSoundEngine,drainPlayer} from '../../tetorica_src/runtime/test-support/vgm-engine-mock.js';
+import {Ym2612VGM} from '../js/ym2612vgm.js';
 import {VgmPlayer} from '../js/vgmplayer.js';
 import {createOki6258Registers,oki6258Divisor} from '../vgm_analyzer/oki6258_samples.js';
 
@@ -381,4 +383,75 @@ test('long finite repeats use measured ticks and preserve a final-iteration exit
   changing.splice(7,0,0xfa);
   changing[changing.length-3]=(back-1)&255;
   await assert.rejects(prepareMdxPlayback(song(changing)),/playback sequence limit/);
+});
+
+test('streamed tempo changes preserve every key-on and the final wait across 201 passes',async()=>{
+  const count=201;
+  const body=[0x98,15,0xff,250,...Array(45).fill(127),0xf4,0,5,0xff,246,0x99,15];
+  const back=-(body.length+3);
+  const mdx=song([0xfd,0,0xff,252,3,0xf6,count,0,...body,0xf5,back>>8,back,7,0xf1,0]);
+  const {bytes,repeat}=await prepareMdxPlayback(mdx);
+  const parser=new MdxRepeatParser(bytes,repeat);
+  const observed=[];
+  let frames=0;
+  for (;;) {
+    const e=parser.step();
+    if (e.type==='end') break;
+    if (e.type==='wait') frames+=e.samples;
+    if (e.type==='ym2151-write' && e.register===8 && (e.value&120)) observed.push(frames);
+  }
+
+  // Four intro ticks. Each new pass inherits the previous pass's last tempo.
+  const sampleAt=counts=>Math.round(counts*7056/625);
+  let counts=4*4;
+  const expected=[];
+  for (let i=0;i<count;i++) {
+    expected.push(sampleAt(counts));
+    counts+=16*(i===0?4:10)+45*128*6;
+    if (i+1<count) {
+      expected.push(sampleAt(counts));
+      counts+=16*10;
+    }
+  }
+  // The final repeat exit skips the last tempo write and second note.
+  counts+=8*6;
+  assert.deepEqual(observed,expected);
+  assert.equal(frames,sampleAt(counts));
+  assert.equal(parser.header.totalSamples,frames);
+});
+
+test('post-repeat fade matches linear FM writes and the final retimed ADPCM stop',async()=>{
+  const period=5625;
+  function loop(count,head) {
+    const body=[...head,...Array(43).fill(127),104];
+    const back=-(body.length+3);
+    return [0xf6,count,0,...body,0xf5,back>>8,back];
+  }
+  function score(count) {
+    return song([0xff,248,0xfd,0,...loop(count,[0x98,15]),0xe7,1,0,0xa0,255,0xf1,0],
+      'KIT',[...loop(count,[15]),0xf7,0x80,7,0xed,0,0xf7,0x80,255,0xf1,0]);
+  }
+  const bank=new Uint8Array(768+8192),view=new DataView(bank.buffer);
+  view.setUint32(0,768);view.setUint32(4,8192);
+  // This period spans an integral number of samples; the two suffixes
+  // therefore have identical rounding even though their start times differ.
+  function tail(parser,count) {
+    const start=count*period*8*7056/625;
+    let frame=0;
+    const writes=[];
+    for (;;) {
+      const e=parser.step();
+      if (e.type==='end') break;
+      if (e.type==='wait') frame+=e.samples;
+      else if (frame>=start) writes.push([frame-start,e]);
+    }
+    assert.equal(frame,parser.header.totalSamples);
+    return {writes,length:frame-start};
+  }
+  const linear=tail(new Ym2612VGM(mdxPlayback(score(4),bank)),4);
+  const {bytes,repeat}=await prepareMdxPlayback(score(201),bank);
+  const streamed=tail(new MdxRepeatParser(bytes,repeat),201);
+  assert.deepEqual(streamed,linear);
+  assert.ok(streamed.length>Math.round(126*8*7056/625));
+  assert.ok(streamed.writes.some(([,e])=>e.type==='ym2151-write' && e.register===0x78));
 });

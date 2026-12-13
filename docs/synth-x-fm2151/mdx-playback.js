@@ -2,7 +2,7 @@
 // MXDRV command layout: https://github.com/vampirefrog/mdxtools/blob/master/docs/MDX.md
 import {mixPcm8} from './pcm8-mix.js';
 import {readMdxLayout,readPdxLayout,pdxSlotsPerBank} from './mdx.js';
-import {encodeMdxTimeline,mdxCommandChunks} from './mdx-encoder.js';
+import {encodeMdxTimeline,mdxCommandChunks,fadePlaybackFrames,timelineTimerCounts,timerCountsToSamples} from './mdx-encoder.js';
 export {encodeMdxTimeline};
 
 const steps=[42,40,37,34,32,29,26,24,21,18,16,13,10,8,5,2];
@@ -334,7 +334,10 @@ export function compileMdxTimeline(bytes,pdxBytes,probe) {
           break;
         }
         case 0xe7: {
-          if (probe) throw unsupportedRepeat;
+          if (probe) {
+            if (!outer || repeats.includes(outer)) throw unsupportedRepeat;
+            probe.fadeTick=Math.min(probe.fadeTick??Infinity,tick);
+          }
           const sub=byte();
           if(sub!==1) throw Error('Unsupported MDX $E7 subcommand '+sub+' on track '+(ch+1)+'.');
           event(tick,'fade',byte());
@@ -424,7 +427,7 @@ function prepareRepeatedScore(bytes,bank) {
   const {count,boundaries}=probe.loops[0];
   const period=boundaries[1]-boundaries[0];
   const start=Math.max(...probe.loops.map(loop=>loop.boundaries[0]));
-  if (!(period>0) || probe.otherEnds.some(tick=>tick>=start) ||
+  if (!(period>0) || probe.fadeTick<start+period || probe.otherEnds.some(tick=>tick>=start) ||
       probe.loops.some(loop=>loop.count!==count || loop.boundaries.length!==2 ||
         loop.boundaries[1]-loop.boundaries[0]!==period || start-loop.boundaries[0]>=period)) throw unsupportedRepeat;
 
@@ -434,14 +437,6 @@ function prepareRepeatedScore(bytes,bank) {
   if (first<0 || end<=first) throw unsupportedRepeat;
   const extra=count-3;
   if (events.length+(end-first)*extra>3000000) throw unsupportedRepeat;
-  let timer=200;
-  for (const event of events) {
-    if (event.register!==-1) continue;
-    if (event.tick!==0 && event.value!==timer) throw unsupportedRepeat;
-    timer=event.value;
-  }
-  const frames=Math.round((timeline.lastTick+extra*period)*(256-timer)*1024*44100/4000000);
-  if (frames>44100*86400) throw unsupportedRepeat;
   const control=compileMdxTimeline(bytes,bank,{passes:4,loops:[],otherEnds:[]});
   if (control.lastTick!==timeline.lastTick+period || control.events.length!==events.length+end-first) throw unsupportedRepeat;
   for (const [i,actual] of control.events.entries()) {
@@ -449,9 +444,17 @@ function prepareRepeatedScore(bytes,bank) {
     if (actual.tick!==expected.tick+(i<end?0:period) || actual.register!==expected.register ||
         actual.value!==expected.value || actual.channel!==expected.channel) throw unsupportedRepeat;
   }
+  // The verified extra pass includes the tempo carried across the splice.
+  // Subtract integer timer counts before rounding the complete song to frames.
+  const three=timelineTimerCounts(timeline);
+  const perPass=timelineTimerCounts(control)-three;
+  const frames=Math.round(timerCountsToSamples(three+extra*perPass));
+  const repeat={timeline,start,period,extra,frames};
+  if (timeline.finishPcm && timeline.usedSlots.size) repeat.frames=fadePlaybackFrames(repeat,frames);
+  if (repeat.frames>44100*86400) throw unsupportedRepeat;
   const header=mdxCommandChunks(timeline).next().value;
-  new DataView(header.buffer).setUint32(0x18,frames,true);
-  return {bytes:header,repeat:{timeline,start,period,extra,frames}};
+  new DataView(header.buffer).setUint32(0x18,repeat.frames,true);
+  return {bytes:header,repeat};
 }
 
 export async function prepareMdxPlayback(bytes,bank) {
