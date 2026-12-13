@@ -613,8 +613,10 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
           if(sub!==1) throw Error('Unsupported MDX $E7 subcommand '+sub+' on track '+(ch+1)+'.');
           const speed=byte();
           if (probe) {
-            if (pcm8) throw needsFadeScan;
-            if (!outer || repeats.includes(outer)) throw new FadeInRepeat(tick+63*((speed>>1)+2));
+            if (!outer || repeats.includes(outer)) {
+              if (pcm8) throw needsFadeScan;
+              throw new FadeInRepeat(tick+63*((speed>>1)+2));
+            }
             probe.fadeTick=Math.min(probe.fadeTick??Infinity,tick);
           }
           event(tick,'fade',speed);
@@ -714,6 +716,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
       if (!(b>a) || !Number.isFinite(boundary)) throw unsupportedRepeat;
       probe.pcmCut=findPcmRepeatCut(outputs,boundary,b-a,lastTick);
       if (probe.pcmCut===null) {
+        if (probe.fadeTick!==undefined) throw needsFadeScan;
         // Keep source sample IDs and timed part writes. A continuous phrase
         // must be mixed across the original number of passes before encoding.
         return {events,lastTick,usedSlots,samplesBySlot,stereo,finishPcm:false};
@@ -874,7 +877,7 @@ function verifyRepeatedScore(bytes,bank,minCount) {
   const controlProbe={passes:4,minCount,largestCount:0,loops:[],otherEnds:[]};
   const control=compileMdxTimeline(bytes,bank,controlProbe);
   if (controlProbe.pcmCut!==probe.pcmCut) throw unsupportedRepeat;
-  if (control.stereo!==timeline.stereo || control.mixParts!==timeline.mixParts ||
+  if (control.fadeEnded!==timeline.fadeEnded || control.stereo!==timeline.stereo || control.mixParts!==timeline.mixParts ||
       control.lastTick!==timeline.lastTick+period || control.events.length!==events.length+end-first) throw unsupportedRepeat;
   for (const [i,actual] of control.events.entries()) {
     const expected=events[i<end?i:i-(end-first)];

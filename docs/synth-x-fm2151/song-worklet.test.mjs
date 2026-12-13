@@ -4,8 +4,8 @@ import {readFile} from 'node:fs/promises';
 import test from 'node:test';
 import {vgmBytes} from '../../tetorica_src/runtime/test-support/vgm-mock.js';
 
-import {song} from '../../test/support/x-mdx-score.mjs';
-import {mdxPlayback} from './mdx-playback.js';
+import {song,trackSong} from '../../test/support/x-mdx-score.mjs';
+import {mdxPlayback,prepareMdxPlayback} from './mdx-playback.js';
 import {Ym2612VGM} from '../js/ym2612vgm.js';
 
 globalThis.sampleRate = 48000;
@@ -20,12 +20,15 @@ globalThis.AudioWorkletProcessor = class {
   initialized = new Promise((resolve, reject) => { this.ready = resolve; this.fail = reject; });
 };
 await import('./song-worklet.js');
-async function createProcessor(bytes = vgmBytes([0x62, 0x66]), stereoPcm8 = true) {
-  const header = stereoPcm8 ? {okim6258Clock: 8000000, okim6258Flags: 6, totalSamples: 44100}
-    : new Ym2612VGM(bytes).header;
+async function createProcessor(bytes = vgmBytes([0x62, 0x66]), stereoPcm8 = true, repeat) {
+  const header = new Ym2612VGM(bytes).header;
+  if (stereoPcm8) {
+    header.okim6258Clock = (header.okim6258Clock & ~0x40000000) || 8000000;
+    header.okim6258Flags = 6;
+  }
   const pcmBinary = await readFile(new URL('../generated/okim6258_wasm.wasm', import.meta.url));
   const processor = new Processor({processorOptions: {
-    bytes, header, pcmBinary, stereoPcm8, levels: [1, 1],
+    bytes, repeat, header, pcmBinary, stereoPcm8, levels: [1, 1],
   }});
   await processor.initialized;
   return processor;
@@ -152,6 +155,68 @@ test('MDX rate changes during a held MSM6258 note survive pause, audition and re
     }
   } finally {
     player.dispose();
+    control.dispose();
+  }
+});
+
+test('seeking back into a streamed PCM8 fade reproduces both audio outputs through EOF', async () => {
+  const bank=new Uint8Array(768+8192),view=new DataView(bank.buffer);
+  for (const slot of [0,1]) {
+    const offset=768+4096*slot;
+    view.setUint32(8*slot,offset);view.setUint32(8*slot+4,4096);
+    for (let i=0;i<4096;i++) bank[offset+i]=(i*37+slot*91)&255;
+  }
+  function score(padding) {
+    const end=[0xf1,0],tracks=Array(16).fill(end);
+    function repeat(body) {
+      const back=-(body.length+3);
+      return [0xf6,201,0,...body,0xf5,back>>8,back];
+    }
+    // Reissuing PCM8 enable adds interpreter work without changing the audio.
+    tracks[0]=[0xe8,0xff,255,...repeat([23]),0xe7,1,0,127,...end];
+    for (const slot of [0,1]) {
+      const note=0x80+slot;
+      tracks[8+7*slot]=[0xfc,slot+1,0xfb,15,0xed,slot?3:1,
+        ...repeat([...Array(padding).fill(0xe8),note,15,7]),note,219,...end];
+    }
+    return trackSong(tracks,'KIT');
+  }
+  const long=await prepareMdxPlayback(score(700),bank);
+  assert.ok(long.repeat);
+  const control=await createProcessor(mdxPlayback(score(0),bank));
+  const streamed=await createProcessor(long.bytes,true,long.repeat);
+  function block(processor,count) {
+    const out=[new Float32Array(count),new Float32Array(count)];
+    processor.process([],[out]);
+    return out;
+  }
+  try {
+    const target=Math.round((201*24+30)*1024/4000000*sampleRate);
+    while (control.frames<target) {
+      const count=Math.min(128,target-control.frames);
+      assert.deepEqual(block(streamed,count),block(control,count));
+      assert.ok(!control.done && !streamed.done);
+    }
+    block(streamed,128);
+    streamed.port.onmessage({data:{seek:target/sampleRate,seekId:1,paused:false}});
+    assert.ok(streamed.frames>0 && streamed.frames<=target);
+    while (streamed.seek) {
+      const before=streamed.frames;
+      block(streamed,128);
+      assert.ok(!streamed.done && (!streamed.seek || streamed.frames>before));
+    }
+    assert.equal(streamed.frames,target);
+    const audible=[false,false];
+    while (!control.done) {
+      const expected=block(control,128);
+      assert.deepEqual(block(streamed,128),expected);
+      assert.equal(streamed.frames,control.frames);
+      assert.equal(streamed.done,control.done);
+      expected.forEach((wave,side)=>{if (wave.some(value=>value!==0)) audible[side]=true;});
+    }
+    assert.deepEqual(audible,[true,true]);
+  } finally {
+    streamed.dispose();
     control.dispose();
   }
 });
