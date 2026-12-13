@@ -191,6 +191,29 @@ async function measureRates(label,play){
   assert.ok(Math.abs(frequency(right,1.19,1.35)-156.25)<1,label+' next note uses F0');
   assert.deepEqual(left,baseline[0]);
   console.log(label,'F4 held sample unchanged, next note F0, left output unchanged');
+
+  // P and Q exchange rates under ties, then retrigger on different ticks.
+  // Moving each rate write to just before its retrigger must give identical audio.
+  function exchangeRates(defer) {
+    const end=[0xf1,0],tracks=Array.from({length:16},()=>end);
+    tracks[0]=[0xe8,0xff,216,...end];
+    for(const [part,pan,initial,next,tick] of [[8,1,0,4,24],[9,2,4,0,40]]) {
+      const change=[0xed,next];
+      tracks[part]=[0xfb,15,0xfc,pan,0xed,initial,0xf7,0x82,7,
+        ...(defer?[]:change),0x82,tick-9,...(defer?change:[]),0x82,63,...end];
+    }
+    return assemble(tracks);
+  }
+  const swapped=await play(exchangeRates(false),'rate-exchange');
+  assert.deepEqual(swapped,await play(exchangeRates(true),'rate-at-retrigger'));
+  for(const [side,from,to,expected] of [
+    [0,.05,.18,156.25],[1,.05,.18,625], // includes the tick-8 writes
+    [0,.28,.38,625],[1,.46,.60,156.25],
+  ]) {
+    const hz=frequency(swapped[side],from,to);
+    assert.ok(Math.abs(hz-expected)<1,label+' rate exchange: '+hz+' Hz, expected '+expected);
+    console.log(label,'stereo rate exchange',side?'R':'L',from,to,hz.toFixed(2)+' Hz');
+  }
 }
 await measureRates('Tetorica',render);
 if(process.argv[2]) await measureRates('MXDRVg',reference);
