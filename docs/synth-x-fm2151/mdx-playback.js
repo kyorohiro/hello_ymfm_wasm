@@ -334,7 +334,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
             outer=repeat;
             repeat.remaining=probe.passes;
             repeat.boundaries=[];
-            probe.loops.push({count,boundaries:repeat.boundaries});
+            probe.loops.push({ch,count,boundaries:repeat.boundaries});
           }
           repeats.push(repeat);
           break;
@@ -436,6 +436,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
     }
     if (probe && !outer) probe.otherEnds.push(tick);
     off(tick);
+    if (probe?.parts) probe.parts[ch]={events:trackEvents[ch],lastTick:tick};
     lastTick=Math.max(lastTick,tick);
   }
   // Parse independently up to a sync instruction or shared random draw. MXDRV visits tracks
@@ -596,14 +597,57 @@ function prepareRepeatedScore(bytes,bank) {
   }
 }
 
+function independentRepeats(bytes,bank,minCount,probe,timeline) {
+  // PCM8 mixing, sync, fades and shared random draws need a joint timeline.
+  if (probe.parts.length!==9 || probe.fadeTick!==undefined) throw unsupportedRepeat;
+  const check={passes:4,minCount,largestCount:0,loops:[],otherEnds:[],parts:[]};
+  compileMdxTimeline(bytes,bank,check);
+  const parts=[];
+  let lastTick=0,byteBound=mdxCommandChunks(timeline).next().value.length+4;
+  for (const [ch,part] of probe.parts.entries()) {
+    const loop=probe.loops.find(loop=>loop.ch===ch);
+    const start=loop?.boundaries[0]??0;
+    const period=loop ? loop.boundaries[1]-start : 0;
+    if (loop && !(period>0)) throw unsupportedRepeat;
+    const extra=loop ? loop.count-3 : 0;
+    part.events.sort((a,b)=>a.tick-b.tick);
+    const plan={timeline:part,start,period,extra};
+    const expected=repeatedEvents({...plan,extra:loop ? 1 : 0});
+    const control=check.parts[ch];
+    if (control.lastTick!==part.lastTick+period) throw unsupportedRepeat;
+    for (const actual of control.events.sort((a,b)=>a.tick-b.tick)) {
+      const e=expected.next().value;
+      if (!e || e.tick!==actual.tick || e.register!==actual.register || e.value!==actual.value ||
+          e.channel!==actual.channel) throw unsupportedRepeat;
+    }
+    if (!expected.next().done) throw unsupportedRepeat;
+    for (const e of part.events) {
+      const copies=e.tick>=start && e.tick<start+period ? extra+1 : 1;
+      // Includes a wait per event plus any automatic DMA stop or LFO release.
+      const cost=e.register==='rate' || e.register==='sample' ? 24 :
+        e.register==='lfoReset' ? 12 : e.register==='stop' ? 8 : 6;
+      byteBound+=copies*cost;
+    }
+    lastTick=Math.max(lastTick,part.lastTick+extra*period);
+    parts.push(plan);
+  }
+  if (byteBound>64*1024*1024) throw unsupportedRepeat;
+  const tempos=parts.map(part=>({...part,timeline:{events:part.timeline.events.filter(e=>e.register===-1)}}));
+  const frames=Math.round(timerCountsToSamples(timelineTimerCounts({events:repeatedEvents({parts:tempos}),lastTick})));
+  if (frames>44100*86400 || byteBound+3*Math.ceil(frames/65535)>64*1024*1024) throw unsupportedRepeat;
+  return streamTimeline({parts,timeline:{...timeline,events:[],lastTick},start:0,period:0,extra:0,frames});
+}
+
 function verifyRepeatedScore(bytes,bank,minCount) {
-  const probe={passes:3,minCount,largestCount:0,loops:[],otherEnds:[]};
+  const probe={passes:3,minCount,largestCount:0,loops:[],otherEnds:[],parts:[]};
   const timeline=compileMdxTimeline(bytes,bank,probe);
   if (!probe.loops.length) throw unsupportedRepeat;
   const {count,boundaries}=probe.loops[0];
   const period=boundaries[1]-boundaries[0];
   const boundary=Math.max(...probe.loops.map(loop=>loop.boundaries[0]));
   const start=probe.pcmCut??boundary;
+  if (probe.loops.some(loop=>loop.boundaries[1]-loop.boundaries[0]!==period))
+    return independentRepeats(bytes,bank,minCount,probe,timeline);
   if (!(period>0) || probe.fadeTick<start+period || probe.otherEnds.some(tick=>tick>=boundary) ||
       probe.loops.some(loop=>loop.count!==count || loop.boundaries.length!==2 ||
         loop.boundaries[1]-loop.boundaries[0]!==period || boundary-loop.boundaries[0]>=period)) throw unsupportedRepeat;

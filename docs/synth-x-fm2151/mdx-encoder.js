@@ -17,7 +17,21 @@ export function timelineTimerCounts({events,lastTick}) {
   return counts+(lastTick-tick)*(256-timer);
 }
 
-export function* repeatedEvents({timeline,start,period,extra}) {
+export function* repeatedEvents({timeline,start,period,extra,parts}) {
+  if (parts) {
+    // Stable merge: the lower-numbered track writes first on the same tick.
+    const readers=parts.map(part=>repeatedEvents(part));
+    const heads=readers.map(reader=>reader.next().value);
+    for (;;) {
+      let next=-1;
+      for (let ch=0;ch<heads.length;ch++) {
+        if (heads[ch] && (next<0 || heads[ch].tick<heads[next].tick)) next=ch;
+      }
+      if (next<0) return;
+      yield heads[next];
+      heads[next]=readers[next].next().value;
+    }
+  }
   const events=timeline.events;
   if (extra===0) {yield* events;return;}
   let first=0;

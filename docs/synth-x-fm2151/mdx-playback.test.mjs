@@ -490,6 +490,33 @@ test('nested rests on the ADPCM part preserve the full song clock',async()=>{
     mdxPlayback(score(255,[0xff,200,3,0xff,200,3])));
 });
 
+test('independent FM loops retain their own periods and channel order on coincident attacks',async()=>{
+  const end=[0xf1,0];
+  function track(rest) {
+    const body=[0xa0,0,...Array(31).fill(127),...rest];
+    const back=-(body.length+3);
+    return [0xfd,0,0xf6,255,0,...body,0xf5,back>>8,back,...end];
+  }
+  // Periods 4096 and 4160 meet again after 65 and 64 passes.
+  const score=trackSong([track([126]),track([126,63]),...Array(7).fill(end)],'');
+  const {bytes,repeat}=await prepareMdxPlayback(score);
+  const parser=new MdxRepeatParser(bytes,structuredClone(repeat));
+  const attacks=[];
+  let frames=0;
+  for (;;) {
+    const e=parser.step();
+    if (e.type==='end') break;
+    if (e.type==='wait') frames+=e.samples;
+    if (e.type==='ym2151-write' && e.register===8 && (e.value&120)) attacks.push([frames,e.value&7]);
+  }
+  const toFrames=tick=>Math.round(tick*56*1024*44100/4000000);
+  const expected=[4096,4160].flatMap((period,ch)=>
+    Array.from({length:255},(_,i)=>[toFrames(i*period),ch]));
+  assert.deepEqual(attacks,expected.sort((a,b)=>a[0]-b[0] || a[1]-b[1]));
+  assert.equal(frames,toFrames(4160*255));
+  assert.equal(parser.header.totalSamples,frames);
+});
+
 test('a bounded timeline streams different consecutive repeats beyond one hour',async()=>{
   const loop=note=>[0xf6,250,0,note,127,127,0xf5,0xff,0xfa];
   const score=song([0xff,32,0xfd,0,...loop(0x98),...loop(0x99),0xf1,0]);
