@@ -302,6 +302,29 @@ test('MXDRVg FM pitch trajectories for saw, square, triangle and coarse triangle
     [6,[256,512,768,512,256,0,-256,0]]
   ]) assert.deepEqual(pitchTrace([0xec,mode,0,4,1,0,0xa0,7],8),expected);
 });
+test('MXDRVg random pitch holds signed draws for the requested period',()=>{
+  for(const [mode,period,depth,expected] of [
+    [3,1,8,[0,57,-517,685,562,-191,-672,454]],
+    [3,2,255,[0,-8,-8,64,64,-86,-86,-71]],
+    [3,4,1,[0,7,7,7,7,-65,-65,-65]],
+    [7,1,8,[0,0,0,0,0,0,0,0]]
+  ]) assert.deepEqual(pitchTrace([0xec,mode,0,period,0,depth,0xa0,7],8),expected);
+  assert.deepEqual(pitchTrace([0xe9,3,0xec,3,0,4,0,8,0xa0,5,0xa0,7],14),
+    [0,0,0,57,57,57,0,0,0,-517,-517,-517,-517,685]);
+});
+
+test('two FM parts draw random pitch in tick and track order',()=>{
+  const track=[0xfd,0,0xec,3,0,1,0,1,0xa0,15,0xf1,0];
+  const {events}=compileMdxTimeline(trackSong([track,track,...Array.from({length:7},()=>[0xf1,0])],''));
+  const actual=[];
+  let kc=0;
+  for(const e of events) {
+    if(e.register===0x28) kc=e.value;
+    if(e.register===0x30) actual.push(((kc>>4)*12+(kc&15)-((kc&15)>>2)-32)*64+(e.value>>2));
+  }
+  assert.deepEqual(actual.slice(0,9),[0,7,85,-24,56,102,89,-26,-46]);
+});
+
 test('pitch LFO delay restarts at note boundaries, and off/on disables/restarts modulation',()=>{
   const setup=[0xec,2,0,4,1,0];
   assert.deepEqual(pitchTrace([0xe9,3,...setup,0xa0,5,0xa0,5],12),[0,0,1,2,3,2,0,0,1,2,3,2]);

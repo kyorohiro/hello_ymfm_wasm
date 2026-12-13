@@ -83,7 +83,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
   let events=[];
   const pcm8=sequences.length===16;
   let lastTick=0, operations=0;
-  let eventCount=0;
+  let eventCount=0,randomSeed=0x1234;
   const trackEvents=sequences.map(()=>[]);
   function* readTrack(ch,track) {
     function event(tick,register,value,channel,baseAttenuation) {
@@ -99,13 +99,20 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
     // LFO and glide accumulators use 1/256 of a YM2151 key-fraction step.
     function resetLfo() {
       lfo.delta=lfo.depth;
-      lfo.left=(lfo.shape===1?lfo.period:lfo.period>>1)||65536;
+      lfo.left=lfo.shape===3 ? 1 : (lfo.shape===1?lfo.period:lfo.period>>1)||65536;
       lfo.offset=lfo.shape===2?lfo.depth:0;
     }
-    function stepLfo() {
+    function stepLfo(randomWord) {
       if (!lfoEnabled || !lfo) return;
       if (lfoWait) {
         if (!--lfoWait) resetLfo();
+        return;
+      }
+      if (lfo.shape===3) {
+        if (!--lfo.left) {
+          lfo.offset=randomWord*lfo.depth;
+          lfo.left=lfo.period||65536;
+        }
         return;
       }
       if (lfo.shape===1) lfo.offset=lfo.delta;
@@ -143,11 +150,14 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
       const offset=volumeOffset();
       if (offset!==lastAttenuation) levels(at,true);
     }
-    function advanceModulation(length,amount) {
+    function* advanceModulation(length,amount) {
       if (ch>=8 || (!amount && !lfoEnabled && !tremoloEnabled)) return;
       for(let n=1;n<=length;n++) {
         slideOffset+=amount;
-        stepLfo();
+        let randomWord;
+        if (lfoEnabled && lfo.shape===3 && !lfoWait && lfo.left===1)
+          randomWord=yield {tick:tick+n,random:true};
+        stepLfo(randomWord);
         if (tremoloEnabled) {
           if (tremoloWait) tremoloWait--;
           else tremoloTick=(tremoloTick+1)%(2*tremolo.period);
@@ -208,7 +218,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
       }
       if (++operations>250000 || tick>1000000) throw Error('MDX exceeds the playback sequence limit.');
       const op=byte();
-      if (op<128) {off(tick);if(ch<8) {pitchAt(tick);updateVolume(tick);}advanceModulation(op+1,0);tick+=op+1;continue;}
+      if (op<128) {off(tick);if(ch<8) {pitchAt(tick);updateVolume(tick);}yield* advanceModulation(op+1,0);tick+=op+1;continue;}
       if (op<224) {
         const length=byte()+1;
         const sounding=gate<=8 ? Math.max(1,Math.floor(length*gate/8)) : Math.max(1,length-(256-gate));
@@ -252,7 +262,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
           held=true;
         }
         if (!legato) off(tick+sounding);
-        advanceModulation(length,glide);glide=0;
+        yield* advanceModulation(length,glide);glide=0;
         legato=false;
         tick+=length;
         continue;
@@ -331,9 +341,13 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
           if (mode===0x80) lfoEnabled=false;
           else if (mode===0x81) {lfoEnabled=Boolean(lfo);if(lfo)resetLfo();lfoWait=0;}
           else {
-            if (mode>7 || (mode&3)===3) throw Error('Unsupported MDX pitch LFO waveform '+mode+' on track '+(ch+1)+'.');
+            if (mode>7) throw Error('Unsupported MDX pitch LFO waveform '+mode+' on track '+(ch+1)+'.');
             const period=word()&65535,depth=word()*(mode>=4?256:1);
-            lfo={shape:mode&3,period,depth};lfoEnabled=true;lfoWait=0;resetLfo();
+            // A repeated score must not splice a fresh random sequence into a later pass.
+            if (probe && (mode&3)===3) throw unsupportedRepeat;
+            // The random multiply uses the signed low byte after coarse scaling.
+            const randomDepth=(depth<<24)>>24;
+            lfo={shape:mode&3,period,depth:(mode&3)===3 ? randomDepth : depth};lfoEnabled=true;lfoWait=0;resetLfo();
           }
           break;
         }
@@ -380,7 +394,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
     off(tick);
     lastTick=Math.max(lastTick,tick);
   }
-  // Parse independently up to the next sync instruction. MXDRV visits tracks
+  // Parse independently up to a sync instruction or shared random draw. MXDRV visits tracks
   // in channel order within a tick and latches at most one signal per target.
   const tracks=sequences.map((bytes,ch)=>{
     const reader=readTrack(ch,bytes);
@@ -396,6 +410,14 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
     }
     if (ch<0) break;
     const track=tracks[ch];
+    if (track.sync.random) {
+      // All FM parts draw from one driver seed, in tick and channel order.
+      const next=randomSeed*0xc549+12;
+      randomSeed=next&0xffff;
+      const signedWord=(next>>>8)<<16>>16;
+      track.sync=track.reader.next(signedWord).value;
+      continue;
+    }
     if (track.sync.target===undefined) {
       if (!track.pending) {
         track.blocked=true;
