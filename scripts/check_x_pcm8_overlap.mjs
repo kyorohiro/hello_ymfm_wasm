@@ -339,15 +339,15 @@ async function compareDelayedFade(label,play) {
 await compareDelayedFade('Tetorica',render);
 if (process.argv[2]) await compareDelayedFade('MXDRVg',reference);
 
-function pcmFadeEndScore(parts,duration,commands=[],shortSample=null,timer=236) {
+function pcmFadeEndScore(parts,duration,commands=[],partSettings=null,timer=236) {
   const end=[0xf1,0],idle=[127,127,...end],tracks=Array(16).fill(idle);
   tracks[0]=[0xe8,0xff,timer,3,...commands,...idle];
   for (const part of parts) {
     const side=part%2;
-    const short=shortSample?.side===side;
-    const start=short ? shortSample.start??0 : 0;
-    tracks[8+part]=[...(start?[start-1]:[]),0xfb,15,0xfc,side+1,0xed,short?shortSample.mode:0,0xf8,8,
-      short?0x82:0x80+side,duration-start-1,31,...end];
+    const settings=partSettings?.side===side ? partSettings : {};
+    const {start=0,mode=0,slot=side}=settings;
+    tracks[8+part]=[...(start?[start-1]:[]),0xfb,15,0xfc,side+1,0xed,mode,0xf8,8,
+      0x80+slot,duration-start-1,31,...end];
   }
   return assemble(tracks);
 }
@@ -417,7 +417,7 @@ if (process.argv[2]) await compareFadeTempo('MXDRVg',reference);
 
 async function compareNaturalEndDuringFade(label,play) {
   for (const side of [0,1]) for (const mode of [0,1,2,3,4]) {
-    const score=(duration,commands)=>pcmFadeEndScore([0,7],duration,commands,{side,mode});
+    const score=(duration,commands)=>pcmFadeEndScore([0,7],duration,commands,{side,mode,slot:2});
     const faded=await play(score(220,[0xe7,1,0]),'fade-with-short-sample');
     const gated=await play(score(130,[]),'explicit-gate');
     const sustained=await play(score(220,[]),'sustained-control');
@@ -442,27 +442,37 @@ await compareNaturalEndDuringFade('Tetorica',render);
 if (process.argv[2]) await compareNaturalEndDuringFade('MXDRVg',reference);
 
 // First frame that differs from a sustained note, measured at 44.1 kHz.
-async function compareF1StopTiming(label,play) {
-  for (const [timer,referenceOffsets] of [
-    [236,[11,0,5,10,0]], [240,[4,0,20,4,0]], [244,[0,0,0,0,0]]
-  ]) {
-    for (const [start,offset] of referenceOffsets.entries()) {
-      const score=(end,commands)=>pcmFadeEndScore([0,7],end,commands,{side:0,mode:1,start},timer);
-      const faded=await play(score(220,[0xe7,1,0]),'F1-fade');
-      const gated=await play(score(130,[]),'F1-gate');
-      const sustained=await play(score(220,[]),'F1-sustained');
+async function compareStopTiming(label,play) {
+  const zero=[0,0,0,0,0];
+  // For each PDX slot/rate, rows are Timer B 236, 240, 244; columns are onset ticks 0–4.
+  for (const [slot,mode,rows] of [
+    [2,1,[[11,0,5,10,0],[4,0,20,4,0],zero]],
+    [0,0,[zero,zero,zero]],
+    [0,1,[[16,0,10,6,0],[-1,0,12,13,0],zero]],
+    [0,2,[zero,zero,zero]],
+    [0,3,[[1,0,6,4,0],[8,0,0,5,0],zero]],
+    [0,4,[zero,zero,zero]]
+  ]) for (const [row,timer] of [236,240,244].entries()) {
+    for (const [start,offset] of rows[row].entries()) {
+      const score=(end,commands)=>pcmFadeEndScore([0,7],end,commands,{side:0,mode,start,slot},timer);
+      const faded=await play(score(220,[0xe7,1,0]),'rate-fade');
+      const gated=await play(score(130,[]),'rate-gate');
+      const sustained=await play(score(220,[]),'rate-sustained');
       const firstChange=wave=>wave.findIndex((value,i)=>value!==sustained[0][i]);
       const fadeFrame=firstChange(faded[0]),gateFrame=firstChange(gated[0]);
-      const context=label+' F1 stop timing '+[timer,start].join('/');
+      const context=label+' PCM8 stop timing '+[slot,mode,timer,start].join('/');
       assert.ok(fadeFrame>0 && gateFrame>0,context+' both stops are audible');
       assert.equal(gateFrame-fadeFrame,play===reference?offset:0,context);
-      if (gateFrame===fadeFrame) assert.deepEqual(faded[0],gated[0],context);
+      // The first departure can coincide even when the rest of the stop transient differs.
+      const laterDifference=play===reference && slot===0 && mode===3 && timer===240 && start===2;
+      assert.equal(faded[0].every((v,i)=>v===gated[0][i]),
+        gateFrame===fadeFrame && !laterDifference,context+' whole waveform');
       assert.deepEqual(faded[1],gated[1],context+' held F0 on the right');
     }
   }
 }
-await compareF1StopTiming('Tetorica',render);
-if (process.argv[2]) await compareF1StopTiming('MXDRVg',reference);
+await compareStopTiming('Tetorica',render);
+if (process.argv[2]) await compareStopTiming('MXDRVg',reference);
 
 function singleAdpcmScore(notes,fadeSpeed){
   const end=[0xf1,0],tracks=Array.from({length:9},()=>[127,63,...end]);
