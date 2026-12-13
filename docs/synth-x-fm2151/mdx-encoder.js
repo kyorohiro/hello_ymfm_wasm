@@ -198,6 +198,14 @@ export function* mdxCommandChunks({events,lastTick,usedSlots,samplesBySlot,stere
     else if (e.register==='stop') {if(ends[0]!==Infinity) stopPcm();}
     else if (e.register==='rate') {if(hasPcm) rate(e.value);}
     else if (e.register==='pan') {if(hasPcm) output.push(0xb7,2,[3,1,2,0][e.value]);}
+    else if (e.register==='voiceOperators') {
+      for (const group of [0,2,3,4,5]) for (let slot=0;slot<4;slot++)
+        output.push(0x54,0x40+32*group+8*slot+e.value,e.patch[3+group*4+slot]);
+    }
+    else if (e.levelSequence) {
+      for (const word of e.levelSequence) for (let slot=0;slot<4;slot++)
+        output.push(0x54,e.register+8*slot,(word>>>(slot*8))&127);
+    }
     else if (e.operatorLevels) {
       e.operatorLevels.forEach((level,slot)=>output.push(0x54,e.register+8*slot,level));
     }

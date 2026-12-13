@@ -386,6 +386,15 @@ test('grouped operator levels preserve each carrier mask and register order duri
   }
 });
 
+test('adjacent FM volume steps retain every TL write across saturation, patch reload and fade',()=>{
+  const louder=Array(19).fill(0xf9),quieter=Array(21).fill(0xfa);
+  for (const initial of [0,15,128,255]) {
+    const score=song([0xfd,0,0xfb,initial,...quieter,...louder,0xa0,7,
+      0xe7,1,0,3,0xfe,0x60,99,...louder,0xfd,0,...quieter,0xa0,127,0xf1,0]);
+    assert.deepEqual(mdxPlayback(score),encodeMdxTimeline(compileMdxTimeline(score)));
+  }
+});
+
 test('volume LFO resumes from its start and honors note delay and fractional negative depth',()=>{
   const setup=[0xeb,2,0,4,255,128];
   const trace=registerTrace([0xe9,3,...setup,0xa0,7,0xeb,0x80,0xa0,3,0xeb,0x81,0xa0,5],18,r=>r[0x78]-21);

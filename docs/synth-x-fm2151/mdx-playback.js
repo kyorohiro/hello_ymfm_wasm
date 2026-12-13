@@ -48,6 +48,17 @@ function applyFade(events,lastTick,pcm8) {
       output.push({...e,value:Math.max(0,level)});
     } else if(e.register==='pan' && mutedParts.has(e.channel)) {
       output.push({...e,value:0});
+    } else if(e.levelSequence) {
+      const levelSequence=e.levelSequence.map(word=>{
+        let result=0;
+        for(let slot=0;slot<4;slot++) {
+          const reg=e.register+8*slot,level=(word>>>(8*slot))&127;
+          baseTL.set(reg,level);
+          result|=faded(reg,level)<<(8*slot);
+        }
+        return result;
+      });
+      output.push({...e,levelSequence});
     } else if(e.operatorLevels) {
       const operatorLevels=e.operatorLevels.map((level,slot)=>{
         const reg=e.register+8*slot;
@@ -217,23 +228,31 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
       lastAttenuation=volumeOffset();
       const attenuation=volume>=128 ? volume&127 : steps[volume];
       const multipleOperators=!carriersOnly || (mask & (mask-1))!==0;
-      const operatorLevels=packFmWrites && multipleOperators ? [] : null;
+      const packAll=packFmWrites && !carriersOnly;
+      const operatorLevels=packFmWrites && carriersOnly && multipleOperators ? [] : null;
+      let word=0;
       for (let i=0;i<4;i++) {
         const carrier=Boolean(mask&(1<<i));
         if (!carrier && carriersOnly) continue;
         const level=Math.min(127,(patch[7+i]&127)+(carrier?attenuation+lastAttenuation:0));
-        if (operatorLevels) operatorLevels[i]=level;
+        if (packAll) word|=level<<(8*i);
+        else if (operatorLevels) operatorLevels[i]=level;
         else event(at,0x60+8*i+ch,level);
       }
       // Slots omitted by a carrier-only update have no register write.
-      if (operatorLevels) event(at,0x60+ch).operatorLevels=operatorLevels;
+      if (packAll) {
+        const previous=trackEvents[ch].at(-1);
+        if (previous?.tick===at && previous.levelSequence?.length<16) previous.levelSequence.push(word);
+        else event(at,0x60+ch).levelSequence=[word];
+      } else if (operatorLevels) event(at,0x60+ch).operatorLevels=operatorLevels;
     }
     function setVoice(id) {
       const next=patches.get(id);
       if (!next) return;
       patch=next;
       write(0x20+ch,(pan<<6)|(patch[1]&63));
-      for (let group=0;group<6;group++) {
+      if (packFmWrites) event(tick,'voiceOperators',ch).patch=patch;
+      else for (let group=0;group<6;group++) {
         if (group===1) continue;
         for (let slot=0;slot<4;slot++) write(0x40+32*group+8*slot+ch,patch[3+group*4+slot]);
       }
@@ -308,8 +327,19 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
         case 0xfd: {const id=byte();if(ch<8)setVoice(id);else pcmBank=id;break;}
         case 0xfc: pan=byte()&3;if(ch<8)write(0x20+ch,(pan<<6)|((patch?.[1]??0)&63));else if(!pcm8) event(tick,'pan',pan,ch-8);break;
         case 0xfb: volume=byte();if(volume>15 && volume<128)throw Error('Invalid MDX volume.');levels();break;
-        case 0xfa: volume=volume>=128?Math.min(255,volume+1):Math.max(0,volume-1);levels();break;
-        case 0xf9: volume=volume>=128?Math.max(128,volume-1):Math.min(15,volume+1);levels();break;
+        case 0xfa: case 0xf9: {
+          // Decode a bounded run of adjacent volume steps at the same tick.
+          let step=op;
+          for (let n=1;;n++) {
+            const delta=step===0xfa ? 1 : -1;
+            volume=volume>=128 ? Math.max(128,Math.min(255,volume+delta)) : Math.max(0,Math.min(15,volume-delta));
+            levels();
+            if (!packFmWrites || n===16 || (track[pos]!==0xfa && track[pos]!==0xf9)) break;
+            step=byte();
+            if (++operations>Math.min(songOperationLimit,250000+elapsedTrackTicks)) throw Error('MDX exceeds the playback sequence limit.');
+          }
+          break;
+        }
         case 0xf8: gate=byte();break;
         case 0xf7: legato=true;break;
         case 0xf6: {
