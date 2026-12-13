@@ -455,3 +455,34 @@ test('post-repeat fade matches linear FM writes and the final retimed ADPCM stop
   assert.ok(streamed.length>Math.round(126*8*7056/625));
   assert.ok(streamed.writes.some(([,e])=>e.type==='ym2151-write' && e.register===0x78));
 });
+
+test('fade within a long repeat follows reissued fade timing and drains active PCM',async()=>{
+  const bank=new Uint8Array(768+8192),view=new DataView(bank.buffer);
+  view.setUint32(0,768);
+  view.setUint32(4,8192);
+  const body=[0xe7,1,0,0x98,15,0xe7,1,12,0xa0,255,...Array(45).fill(127)];
+  const back=-(body.length+3);
+  function score(count) {
+    return song([0xff,255,0xfd,0,0xf6,count,0,...body,0xf5,back>>8,back,0xf1,0],
+      'KIT',[0xf7,0x80,255,0xed,0,0xf7,0x80,255,0xf1,0]);
+  }
+  const expected=mdxPlayback(score(4),bank);
+  assert.throws(()=>mdxPlayback(score(201),bank),/sequence limit/);
+  const {bytes}=await prepareMdxPlayback(score(201),bank);
+  assert.deepEqual(bytes,expected);
+  // Eight attenuation steps before the second fade, then 55 at eight ticks.
+  const fmEnd=Math.round((16+55*8)*7056/625);
+  assert.ok(new DataView(bytes.buffer).getUint32(0x18,true)>fmEnd);
+});
+
+test('repeated fade commands can reach silence several iterations into the original loop',async()=>{
+  function score(count) {
+    const body=[0xe7,1,0,0x98,9];
+    const back=-(body.length+3);
+    return song([0xfd,0,0xf6,count,0,...body,0xf5,back>>8,back,
+      0xf6,201,0,...Array(45).fill(127),0xf5,0xff,0xd0,0xf1,0]);
+  }
+  // The second repeat would exceed the tick limit after the audible song.
+  const short=song([0xfd,0,...Array.from({length:20},()=>[0xe7,1,0,0x98,9]).flat(),0xf1,0]);
+  assert.deepEqual((await prepareMdxPlayback(score(201))).bytes,mdxPlayback(short));
+});
