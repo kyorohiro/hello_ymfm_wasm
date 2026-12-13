@@ -12,8 +12,11 @@ import {createOki6258Registers,oki6258Divisor} from '../vgm_analyzer/oki6258_sam
 
 function song(track,bank='',pcm=[0xf1,0],algorithm=7) {
   const tracks=[track,...Array.from({length:7},()=>[0xf1,0]),pcm];
-  const header=new Uint8Array(20),v=new DataView(header.buffer);
-  let offset=20;
+  return trackSong(tracks,bank,algorithm);
+}
+function trackSong(tracks,bank,algorithm=7) {
+  const header=new Uint8Array(2+tracks.length*2),v=new DataView(header.buffer);
+  let offset=header.length;
   tracks.forEach((commands,i)=>{v.setUint16(i*2+2,offset);offset+=commands.length;});
   v.setUint16(0,offset);
   const voice=new Uint8Array(27);
@@ -485,4 +488,61 @@ test('repeated fade commands can reach silence several iterations into the origi
   // The second repeat would exceed the tick limit after the audible song.
   const short=song([0xfd,0,...Array.from({length:20},()=>[0xe7,1,0,0x98,9]).flat(),0xf1,0]);
   assert.deepEqual((await prepareMdxPlayback(score(201))).bytes,mdxPlayback(short));
+});
+
+test('synchronized fade prefixes preserve same-tick and next-tick signals at the scan boundary',async()=>{
+  // A starts P at tick 126. P signals A back, so A wakes at tick 127,
+  // resets the fade speed and keys on. The initial prefix ends at tick 126.
+  function score(count) {
+    const body=Array(45).fill(127);
+    return song([0xff,248,0xfd,0,125,0xef,8,0xee,0xe7,1,8,0x98,255,
+      0xf6,count,0,...body,0xf5,0xff,0xd0,0xf1,0],'',
+      [0xee,0xef,0,0xe7,1,0,0xf1,0]);
+  }
+  const control=mdxPlayback(score(4));
+  assert.throws(()=>mdxPlayback(score(201)),/sequence limit/);
+  const {bytes}=await prepareMdxPlayback(score(201));
+  assert.deepEqual(bytes,control);
+  assert.equal(new DataView(bytes.buffer).getUint32(0x18,true),Math.round((127+63*6)*8*7056/625));
+});
+
+test('a fade behind an unsignalled wait cannot terminate another long track',async()=>{
+  const body=Array(45).fill(127);
+  const mdx=song([0xef,0,0xf6,201,0,...body,0xf5,0xff,0xd0,0xf1,0],'',
+    [0xee,0xe7,1,0,0xf1,0]);
+  await assert.rejects(prepareMdxPlayback(mdx),/sequence limit/);
+});
+
+test('long PCM8 fades retain both panned sample streams up to the final tick',async()=>{
+  const length=8192,bank=new Uint8Array(768+2*length),v=new DataView(bank.buffer);
+  for (const slot of [0,1]) {
+    const offset=768+slot*length;
+    v.setUint32(slot*8,offset);v.setUint32(slot*8+4,length);
+    bank.fill(slot===0?0x15:0xba,offset,offset+length);
+  }
+  function score(count,fade=true) {
+    const end=[0xf1,0],tracks=Array.from({length:16},()=>end);
+    // Reissue the fade at tick 16 to move its end beyond the initial scan.
+    tracks[0]=[0xe8,0xff,254,...(fade?[0xe7,1,0]:[]),15,...(fade?[0xe7,1,4]:[]),
+      0xf6,count,0,...Array(45).fill(127),0xf5,0xff,0xd0,...end];
+    tracks[8]=[0xfb,15,0xfc,1,0x80,255,...end];
+    tracks[15]=[0xfb,15,0xfc,2,0x81,255,...end];
+    return trackSong(tracks,'KIT');
+  }
+  const control=mdxPlayback(score(4),bank);
+  assert.throws(()=>mdxPlayback(score(201),bank),/sequence limit/);
+  const {bytes}=await prepareMdxPlayback(score(201),bank);
+  assert.deepEqual(bytes,control);
+  const header=new DataView(bytes.buffer);
+  assert.ok(header.getUint32(0x90,true)&0x40000000);
+  assert.equal(header.getUint32(0x18,true),Math.round((16+55*4)*2*7056/625));
+  const blocks=[];
+  for (let at=0x100;bytes[at]===0x67;) {
+    const size=header.getUint32(at+3,true);
+    blocks.push(bytes.subarray(at+7,at+7+size));
+    at+=7+size;
+  }
+  assert.deepEqual(blocks.map(block=>block.length),[944,944]);
+  assert.notDeepEqual(blocks[0],blocks[1]);
+  await assert.rejects(prepareMdxPlayback(score(201,false),bank),/sequence limit/);
 });

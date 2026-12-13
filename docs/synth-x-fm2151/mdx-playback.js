@@ -77,7 +77,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity) {
   const pcm8=sequences.length===16;
   let lastTick=0, operations=0;
   let eventCount=0;
-  if ((probe || Number.isFinite(throughTick)) && pcm8) throw unsupportedRepeat;
+  if (probe && pcm8) throw needsFadeScan;
   const trackEvents=sequences.map(()=>[]);
   function* readTrack(ch,track) {
     function event(tick,register,value,channel,baseAttenuation) {
@@ -287,14 +287,14 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity) {
         case 0xf1: {if(byte())byte();pos=track.length;break;} // Play one pass of song loops.
         case 0xf0: delay=byte();break;
         case 0xef: {
-          if (probe || Number.isFinite(throughTick)) throw unsupportedRepeat;
+          if (probe) throw needsFadeScan;
           const target=byte();
           if (target>=16) throw Error('Invalid MDX sync target '+target+'.');
           yield {tick,target};
           break;
         }
         case 0xee:
-          if (probe || Number.isFinite(throughTick)) throw unsupportedRepeat;
+          if (probe) throw needsFadeScan;
           lastTick=Math.max(lastTick,tick);
           tick=yield {tick};
           break;
@@ -422,12 +422,13 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity) {
     for(const [id,data] of phrases) {usedSlots.add(id);samplesBySlot.set(id,data);}
   }
   if (!extendedNote) events=events.filter(e=>e.channel===undefined || e.channel===0);
-  return {events,lastTick,usedSlots,samplesBySlot,stereo,finishPcm:fadeEnded && !pcm8};
+  return {events,lastTick,usedSlots,samplesBySlot,stereo,fadeEnded,finishPcm:fadeEnded && !pcm8};
 }
 
 // A long repeat may be shortened only if its interpreter state recurs at the
 // same instruction. A separate four-pass run checks the combined track cut.
 const unsupportedRepeat=Symbol('unverified repeat');
+const needsFadeScan=Symbol('check original timeline for fade');
 
 class FadeInRepeat {
   constructor(endTick) {this.endTick=endTick;}
@@ -439,7 +440,7 @@ function prepareFadedPrefix(bytes,bank,endTick,limitError) {
   for (;;) {
     const throughTick=Math.min(endTick,1000000);
     const timeline=compileMdxTimeline(bytes,bank,null,throughTick);
-    if (timeline.finishPcm) return {bytes:encodeMdxTimeline(timeline)};
+    if (timeline.fadeEnded) return {bytes:encodeMdxTimeline(timeline)};
     if (throughTick===1000000 || timeline.lastTick<throughTick) throw limitError;
     endTick=throughTick*2;
   }
@@ -488,9 +489,13 @@ export async function prepareMdxPlayback(bytes,bank) {
     if (!/^MDX exceeds the playback (sequence|event|duration) limit\.$/.test(error.message)) throw error;
     try {return prepareRepeatedScore(bytes,bank);}
     catch (reason) {
-      if (reason instanceof FadeInRepeat) {
-        try {return prepareFadedPrefix(bytes,bank,reason.endTick,error);}
-        catch (prefixError) {if (prefixError!==unsupportedRepeat) throw prefixError;}
+      if (reason instanceof FadeInRepeat) return prepareFadedPrefix(bytes,bank,reason.endTick,error);
+      if (reason===needsFadeScan) {
+        // This byte pair is only a quick rejection test. The scheduler must
+        // actually execute the fade and reach silence with the original counts.
+        const {sequences}=readMdxLayout(bytes);
+        if (sequences.some(track=>track.some((op,i)=>op===0xe7 && track[i+1]===1)))
+          return prepareFadedPrefix(bytes,bank,63*2,error);
       } else if (reason!==unsupportedRepeat) throw reason;
       throw error;
     }
