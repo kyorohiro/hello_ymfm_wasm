@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
-import {encodeOki6258} from '../docs/js/okim6258synth.js';
-import {mdxPlayback} from '../docs/synth-x-fm2151/mdx-playback.js';
+import {decodeOki6258,encodeOki6258} from '../docs/js/okim6258synth.js';
+import {compileMdxTimeline,encodeMdxTimeline,mdxPlayback} from '../docs/synth-x-fm2151/mdx-playback.js';
 import {VgmPlayer} from '../docs/js/vgmplayer.js';
 import {Oki6258AudioEngine} from '../docs/js/okim6258audioengine.js';
 import factory from '../docs/generated/okim6258_wasm.js';
@@ -46,8 +46,10 @@ function assemble(tracks){
   return bytes;
 }
 async function render(bytes,id,pdx=bank){
+  return renderVgm(mdxPlayback(bytes,pdx));
+}
+async function renderVgm(data){
   const create=()=>Oki6258AudioEngine.create({moduleFactory:factory,clock:8000000,flags:6,outputSampleRate:outputRate});
-  const data=mdxPlayback(bytes,pdx);
   const engine=await create();
   const extra=(new DataView(data.buffer).getUint32(0x90,true)&0x40000000) ? await create() : null;
   const target=chip=>({writeRegister:(r,v)=>chip.writeOki6258(r,v)});
@@ -466,6 +468,43 @@ if (process.argv[2]) {
           const rails=window.reduce((n,v)=>n+Number(v<=min || v>=max),0);
           console.log('clip',engine,amplitude,volume,voices,Math.min(...window),Math.max(...window),rails,level/levels[0]);
         }
+      }
+    }
+  }
+
+  // For this single sustained phrase, changing the summed PCM before encoding
+  // isolates pre-gain. Keep MDX timing and the actual VGM/WASM decoder.
+  for (const hz of [100,625,1250]) for (const amplitude of [0.04,0.4]) {
+    const pdx=sineBank(hz,amplitude);
+    const source=decodeOki6258(pdx.subarray(768));
+    for (const [volume,step] of [[8,16],[11,32],[15,80]]) for (const voices of [1,2]) {
+      tracks[9][1]=volume;
+      tracks[10]=voices===2 ? tracks[9] : [0xf1,0];
+      const bytes=assemble(tracks),timeline=compileMdxTimeline(bytes,pdx);
+      assert.equal(timeline.samplesBySlot.size,1);
+      const [[slot,original]]=timeline.samplesBySlot;
+      const [,ref]=await reference(bytes,'gain-placement',pdx);
+      const refStart=ref.findIndex(v=>Math.abs(v)>0.0001);
+      assert.ok(refStart>=0);
+      const refLevel=rms(ref,refStart+4410,refStart+13230);
+      for (const pre of [1,1.25,2.5,5]) {
+        const post=5/pre;
+        const mix=Float32Array.from(source,v=>Math.fround(v*step/80)*voices*pre);
+        const encoded=encodeOki6258({channels:[mix],sampleRate:rate},rate).bytes.subarray(0,original.length);
+        // Gate truncation can pad the final nibble. The measured window ends well before it.
+        if(pre===1) assert.deepEqual(encoded.subarray(0,2500),original.subarray(0,2500));
+        timeline.samplesBySlot.set(slot,encoded);
+        const [,right]=await renderVgm(encodeMdxTimeline(timeline));
+        const first=right.findIndex(v=>Math.abs(v)>0.0001);
+        assert.ok(first>=0 && first+13230<=right.length);
+        const window=right.slice(first+4410,first+13230);
+        let clipped=0;
+        for(let i=0;i<window.length;i++) {
+          const scaled=window[i]*post;
+          if(Math.abs(scaled)>=1) clipped++;
+          window[i]=Math.max(-1,Math.min(1,scaled));
+        }
+        console.log('placement',hz,amplitude,volume,voices,pre,post,refLevel,rms(window,0,window.length),clipped);
       }
     }
   }
