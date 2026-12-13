@@ -339,6 +339,32 @@ async function compareDelayedFade(label,play) {
 await compareDelayedFade('Tetorica',render);
 if (process.argv[2]) await compareDelayedFade('MXDRVg',reference);
 
+function pcmFadeEndScore(parts,speed,duration,fade) {
+  const end=[0xf1,0],idle=[127,127,...end],tracks=Array(16).fill(idle);
+  tracks[0]=[0xe8,0xff,236,3,...(fade?[0xe7,1,speed]:[]),...idle];
+  for (const part of parts) {
+    const side=part%2;
+    tracks[8+part]=[0xfb,15,0xfc,side+1,0xed,0,0xf8,8,0x80+side,duration-1,31,...end];
+  }
+  return assemble(tracks);
+}
+async function comparePcmFadeEnd(label,play) {
+  for (const parts of [[0],[1],[7],[0,1],[0,1,2,3,4,5,6,7]]) for (const speed of [0,2]) {
+    const stop=4+63*((speed>>1)+2);
+    const actual=await play(pcmFadeEndScore(parts,speed,220,true),'pcm8-fade-end');
+    for (const offset of [-1,0,1]) {
+      const control=await play(pcmFadeEndScore(parts,speed,stop+offset,false),'explicit-stop');
+      for (const [side,wave] of actual.entries()) {
+        const same=wave.length===control[side].length && wave.every((v,i)=>v===control[side][i]);
+        assert.equal(same,offset===0 || !parts.some(part=>part%2===side),
+          label+' fade stop '+[parts,speed,offset,side].join('/'));
+      }
+    }
+  }
+}
+await comparePcmFadeEnd('Tetorica',render);
+if (process.argv[2]) await comparePcmFadeEnd('MXDRVg',reference);
+
 function singleAdpcmScore(notes,fadeSpeed){
   const end=[0xf1,0],tracks=Array.from({length:9},()=>[127,63,...end]);
   tracks[0]=[0xff,216,3,...(fadeSpeed===undefined?[]:[0xe7,1,fadeSpeed]),127,63,...end];
