@@ -140,6 +140,28 @@ test('first FM voice is written at delayed key-on and uses the latest selection,
   ]);
 });
 
+test('later FM voice changes wait for the note deadline, including tied notes and rests',()=>{
+  for (const tied of [false,true]) for (const rest of [false,true]) for (const delay of [0,3,9]) {
+    const notes=[0xfd,0,0xeb,2,0,4,1,0,...(tied?[0xf7]:[]),0xa0,7,
+      0xfd,1,0xfc,1,0xfb,11,...(rest?[7]:[]),0xf0,delay,0xf7,0xac,7,7,0xf1,0];
+    const base=song(notes,'',[0xf1,0],4);
+    const voice=(id,algorithm,mask,start)=>[id,algorithm,mask,...Array.from({length:24},(_,i)=>start+i)];
+    const bytes=Uint8Array.from([...base.slice(0,-28),...voice(0,4,15,1),...voice(1,7,3,31),255]);
+    const {events}=compileMdxTimeline(bytes);
+    const due=(rest?16:8)+delay;
+    assert.deepEqual(events.filter(e=>e.register===0x40).map(e=>[e.tick,e.value]),[[0,1],[due,31]]);
+    assert.deepEqual(events.filter(e=>e.register===0x20).map(e=>[e.tick,e.value]),[[0,196],[due,71]]);
+    const keys=events.filter(e=>e.register===8 && e.value);
+    assert.deepEqual(keys.map(e=>[e.tick,e.value]),tied && !rest?[[0,120]]:[[0,120],[due,24]]);
+    const cycle=[0,1,2,3,4,3,2,1];
+    for (let tick=8;tick<=due;tick++) {
+      const tl=reg=>events.filter(e=>e.register===reg && e.tick<=tick).at(-1).value;
+      assert.equal(tl(0x60),tick<due?5:48+cycle[tick%8]);
+      assert.equal(tl(0x70),50+cycle[tick%8]);
+    }
+  }
+});
+
 test('undefined FM voice selections preserve the current patch and start with no active operators',()=>{
   const note=[0xa4,7],end=[0xf1,0],valid=[0xfd,0],missing=[0xfd,107];
   for (const prefix of [[],[...valid,...note]]) {

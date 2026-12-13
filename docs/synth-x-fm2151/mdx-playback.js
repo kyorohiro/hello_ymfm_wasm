@@ -138,7 +138,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
     }
     let sensitivity=0,hardwareLfoSync=false,pcmBank=0,pcmRate=4;
     let pos=0,tick=0,volume=8,pan=3,patch,gate=8,detune=0,legato=false,held=false,delay=0;
-    let pendingPatch=null,patchStart=0;
+    let pendingPatch=null;
     let glide=0,lfo=null,lfoEnabled=false,lfoDelay=0,lfoWait=0;
     let pendingKey=null; // Ticks remaining after a note ends, until another note replaces it.
     let pendingPcmNote=null;
@@ -207,8 +207,12 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
       if (offset!==lastAttenuation) levels(at,true);
     }
     let inSyncWait=false;
-    function* advanceModulation(length,amount,pitchKeyDelay=0,restartAtKey=false,tremoloKeyDelay=null) {
-      if (ch>=8 || (!amount && !lfoEnabled && !tremoloEnabled)) return;
+    function* advanceModulation(length,amount,pitchKeyDelay=0,restartAtKey=false,tremoloKeyDelay=null,voiceDelay=null) {
+      if (voiceDelay===0) fmKeyOn(tick);
+      if (!amount && !lfoEnabled && !tremoloEnabled) {
+        if (voiceDelay>0) fmKeyOn(tick+voiceDelay);
+        return;
+      }
       for(let n=1;n<=length;n++) {
         slideOffset+=amount;
         if (n>=pitchKeyDelay) {
@@ -224,6 +228,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
           else if (tremoloWait) tremoloWait--;
           else tremoloTick=(tremoloTick+1)%(2*tremolo.period);
         }
+        if (n===voiceDelay) fmKeyOn(tick+n);
         if (n<length) {pitchAt(tick+n);updateVolume(tick+n);}
       }
     }
@@ -241,7 +246,9 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
     function word() {const value=byte()*256+byte();return value>=32768?value-65536:value;}
     function write(reg,value) {event(tick,reg,value);}
     function levels(at=tick,carriersOnly=false) {
-      if (!patch || at<patchStart) return;
+      if (!patch) return;
+      const levelPatch=pendingPatch??patch;
+      if (pendingPatch) carriersOnly=true;
       const mask=carriers[patch[1]&7];
       lastAttenuation=volumeOffset();
       const attenuation=volume>=128 ? volume&127 : steps[volume];
@@ -252,7 +259,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
       for (let i=0;i<4;i++) {
         const carrier=Boolean(mask&(1<<i));
         if (!carrier && carriersOnly) continue;
-        const level=Math.min(127,(patch[7+i]&127)+(carrier?attenuation+lastAttenuation:0));
+        const level=Math.min(127,(levelPatch[7+i]&127)+(carrier?attenuation+lastAttenuation:0));
         if (packAll) word|=level<<(8*i);
         else if (operatorLevels) operatorLevels[i]=level;
         else event(at,0x60+8*i+ch,level);
@@ -268,7 +275,6 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
       if (!pendingPatch) return;
       patch=pendingPatch;
       pendingPatch=null;
-      patchStart=at;
       event(at,0x20+ch,(pan<<6)|(patch[1]&63));
       if (packFmWrites) event(at,'voiceOperators',ch).patch=patch;
       else for (let group=0;group<6;group++) {
@@ -301,15 +307,14 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
         pendingKey-=length;
         return;
       }
-      if (!held) {
-        if (ch>=8) pcmKeyOn(tick+pendingKey,pendingPcmNote);
-        else fmKeyOn(tick+pendingKey);
-      }
+      if (ch<8) fmKeyOn(tick+pendingKey);
+      else if (!held) pcmKeyOn(tick+pendingKey,pendingPcmNote);
       pendingKey=null;
       pendingPcmNote=null;
     }
     function fmKeyOn(at) {
       applyPendingVoice(at);
+      if (held) return;
       if (hardwareLfoSync) event(at,'lfoReset',0);
       event(at,8,ch|((patch?.[2]??0)&15)<<3);
       held=true;
@@ -341,8 +346,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
           if (tremoloKeyDelay===0) restartTremoloDelay();
           if (restartPitch && wait===0) restartPitchDelay();
           pitchAt(tick);updateVolume(tick);
-          if (keyDue && !held) fmKeyOn(tick+wait);
-          yield* advanceModulation(length,0,pitchDelay,restartPitch,tremoloKeyDelay);
+          yield* advanceModulation(length,0,pitchDelay,restartPitch,tremoloKeyDelay,keyDue?wait:null);
           if (wait!==null) pendingKey=keyDue?null:wait-length;
         }
         off(tick+length);
@@ -375,9 +379,8 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
         pitchAt(tick);
         if (!legato && sounding<=delay) off(tick+sounding);
         pendingKey=delay>=length ? delay-length : null;
-        if (!held && delay<length) fmKeyOn(tick+delay);
+        yield* advanceModulation(length,glide,pitchKeyDelay,restartPitch,tremoloKeyDelay,delay<length?delay:null);glide=0;
         if (!legato && delay<sounding) off(tick+sounding);
-        yield* advanceModulation(length,glide,pitchKeyDelay,restartPitch,tremoloKeyDelay);glide=0;
         legato=false;
         tick+=length;
         continue;
@@ -390,7 +393,6 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
           if (ch>=8) pcmBank=id;
           else if (patches.has(id)) {
             pendingPatch=patches.get(id);
-            if (patch) applyPendingVoice(tick);
           }
           break;
         }
@@ -398,7 +400,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
           pan=byte()&3;
           if (ch>=8) {
             if (!pcm8) event(tick,'pan',pan,ch-8);
-          } else if (patch) write(0x20+ch,(pan<<6)|(patch[1]&63));
+          } else if (patch && !pendingPatch) write(0x20+ch,(pan<<6)|(patch[1]&63));
           break;
         case 0xfb: volume=byte();if(volume>15 && volume<128)throw Error('Invalid MDX volume.');levels();break;
         case 0xfa: case 0xf9: {
