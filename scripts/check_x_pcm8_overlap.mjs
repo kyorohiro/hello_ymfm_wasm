@@ -412,13 +412,17 @@ if (process.argv[2]) {
   single[0]=tracks[0].slice(1); // Omit the PCM8 enable command.
   single[8]=tracks[9];
   const routes=[["PCM8 Q",tracks],["ADPCM P",single]];
-  for (const hz of [100,250,625,1250,2500]) {
-    const wave=Float32Array.from({length:rate},(_,i)=>0.04*Math.sin(2*Math.PI*i*hz/rate));
+  function sineBank(hz,amplitude) {
+    const wave=Float32Array.from({length:rate},(_,i)=>amplitude*Math.sin(2*Math.PI*i*hz/rate));
     const encoded=encodeOki6258({channels:[wave],sampleRate:rate},rate).bytes;
     const pdx=new Uint8Array(768+encoded.length),table=new DataView(pdx.buffer);
     table.setUint32(0,768);
     table.setUint32(4,encoded.length);
     pdx.set(encoded,768);
+    return pdx;
+  }
+  for (const hz of [100,250,625,1250,2500]) {
+    const pdx=sineBank(hz,0.04);
     const volumes=hz===625 ? Array.from({length:16},(_,i)=>i) : [11];
     for (const volume of volumes) {
       tracks[9][1]=volume; // Both scores use the same ADPCM note commands.
@@ -437,6 +441,32 @@ if (process.argv[2]) {
         console.log(name,hz,'Hz v'+volume,'Synth / MXDRVg levels',...pair,'MXDRVg / Synth RMS',pair[1]/pair[0]);
       }
       console.log('PCM8 / single',hz,'Hz v'+volume,'Synth',levels[0][0]/levels[1][0],'MXDRVg',levels[0][1]/levels[1][1]);
+    }
+  }
+
+  // Q and R start the same sample on the same tick and pan to the right.
+  // Compare each engine to its own solo, including raw output rail hits.
+  for (const amplitude of [0.04,0.4]) {
+    const pdx=sineBank(625,amplitude);
+    for (let volume=0;volume<=15;volume++) {
+      tracks[9][1]=volume;
+      // The generated VGM uses 10-bit OKI output; the reference exports signed 16-bit audio.
+      for (const [engine,play,min,max] of [['Synth',render,-512/2048,511/2048],
+                                           ['MXDRVg',reference,-1,32767/32768]]) {
+        const levels=[];
+        for (const voices of [1,2]) {
+          tracks[10]=voices===2 ? tracks[9] : [0xf1,0];
+          const [,right]=await play(assemble(tracks),'clip-'+voices,pdx);
+          const first=right.findIndex(value=>Math.abs(value)>0.0001);
+          assert.ok(first>=0 && first+13230<=right.length);
+          const window=right.subarray(first+4410,first+13230);
+          const level=rms(window,0,window.length);
+          assert.ok(level>0);
+          levels.push(level);
+          const rails=window.reduce((n,v)=>n+Number(v<=min || v>=max),0);
+          console.log('clip',engine,amplitude,volume,voices,Math.min(...window),Math.max(...window),rails,level/levels[0]);
+        }
+      }
     }
   }
 }
