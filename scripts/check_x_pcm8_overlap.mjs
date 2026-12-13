@@ -462,6 +462,20 @@ async function compareStopTiming(label,play) {
       const fadeFrame=firstChange(faded[0]),gateFrame=firstChange(gated[0]);
       const context=label+' PCM8 stop timing '+[slot,mode,timer,start].join('/');
       if (slot===0 && (mode===1 || mode===3)) {
+        for (const part of [0,2]) {
+          const solo=(duration,commands)=>pcmFadeEndScore([part],duration,commands,{side:0,mode,start,slot},timer);
+          const soloFade=await play(solo(220,[0xe7,1,0]),'solo-fade');
+          const soloGate=await play(solo(130,[]),'solo-gate');
+          assert.ok(soloFade[1].every(v=>v===0) && soloGate[1].every(v=>v===0),context+' silent right');
+          if (part===2 || play===reference) {
+            assert.deepEqual(soloFade[0],faded[0],context+' solo left fade');
+            assert.deepEqual(soloGate[0],gated[0],context+' solo left gate');
+          } else {
+            // Synth plays isolated, hard-panned P at full volume through its direct ADPCM path.
+            assert.ok(rms(soloGate[0],2000,4000)>.001,context+' direct P sounds');
+            assert.deepEqual(soloFade[0],soloGate[0],context+' direct P fade and gate');
+          }
+        }
         // Keep the track on this note until tick 138, but key off at tick 130.
         const shortened=await play(score(130,[],8),'absolute-gate');
         assert.deepEqual(shortened[0],gated[0],context+' absolute gate on the left');
