@@ -287,13 +287,16 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
       // An empty slot also keys the track until the next gate-off.
       held=true;
     }
-    function advancePendingPcm(length) {
+    function advancePendingKey(length) {
       if (pendingKey===null) return;
       if (pendingKey>=length) {
         pendingKey-=length;
         return;
       }
-      if (!held) pcmKeyOn(tick+pendingKey,pendingPcmNote);
+      if (!held) {
+        if (ch>=8) pcmKeyOn(tick+pendingKey,pendingPcmNote);
+        else fmKeyOn(tick+pendingKey);
+      }
       pendingKey=null;
       pendingPcmNote=null;
     }
@@ -319,7 +322,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
       if (op<128) {
         const length=op+1;
         if (ch>=8) {
-          advancePendingPcm(length);
+          advancePendingKey(length);
         } else {
           const wait=pendingKey;
           const keyDue=wait!==null && wait<length;
@@ -448,7 +451,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
         case 0xee: {
           if (probe) throw needsFadeScan;
           lastTick=Math.max(lastTick,tick);
-          const advance=ch>=8 && pendingKey!==null ? advancePendingPcm : null;
+          const advance=pendingKey!==null ? advancePendingKey : null;
           const resumed=yield {tick,advance};
           if (advance) advance(Math.min(resumed,throughTick+1)-tick);
           tick=resumed;
@@ -560,7 +563,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
     }
     track.sync=track.reader.next(tick).value;
   }
-  // A part can stay blocked until the song ends while its pending sample starts.
+  // A part can stay blocked until the song ends while its delayed key-on still takes effect.
   for (const track of tracks) {
     if (track.blocked && track.sync.advance) track.sync.advance(Math.min(lastTick,throughTick+1)-track.sync.tick);
   }

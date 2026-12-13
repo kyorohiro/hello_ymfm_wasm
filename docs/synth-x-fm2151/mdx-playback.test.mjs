@@ -313,6 +313,19 @@ function registerTrace(commands,count,read,algorithm=7,otherTrack=[0xf1,0]) {
   }
   return trace.slice(0,count);
 }
+test('MXDRVg FM key-on deadline runs during sync wait with or without a later signal',()=>{
+  for (const signal of [false,true]) for (const delay of [8,13,17,19,25,29]) {
+    // The sender follows FM A in scan order: signal at 16, resume at 17.
+    const sender=signal?[15,0xef,0,31,0xf1,0]:[55,0xf1,0];
+    const notes=[0xf8,8,0xf0,delay,0xa0,7,0xee,7,0xf0,0,0xac,7];
+    const actual=registerTrace(notes,32,r=>[Boolean(r[8]&0x78),r[0x28]],7,sender);
+    const expected=Array.from({length:32},(_,tick)=>[
+      tick>=delay || (signal && tick>=25),signal && tick>=25?58:42
+    ]);
+    assert.deepEqual(actual,expected,'signal='+signal+' delay='+delay);
+  }
+});
+
 test('MXDRVg FM gate and pitch across delayed key-on, gate-off and note boundaries',()=>{
   for (const tied of [false,true]) for (const delay of [0,3,4,5,7,8,9]) {
     const notes=[0xf8,4,0xf0,delay,...(tied?[0xf7]:[]),0xa0,7,0xf8,8,0xf0,0,0xac,7,7];
