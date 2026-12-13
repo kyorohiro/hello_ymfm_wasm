@@ -339,12 +339,14 @@ async function compareDelayedFade(label,play) {
 await compareDelayedFade('Tetorica',render);
 if (process.argv[2]) await compareDelayedFade('MXDRVg',reference);
 
-function pcmFadeEndScore(parts,duration,commands=[]) {
+function pcmFadeEndScore(parts,duration,commands=[],shortSample=null) {
   const end=[0xf1,0],idle=[127,127,...end],tracks=Array(16).fill(idle);
   tracks[0]=[0xe8,0xff,236,3,...commands,...idle];
   for (const part of parts) {
     const side=part%2;
-    tracks[8+part]=[0xfb,15,0xfc,side+1,0xed,0,0xf8,8,0x80+side,duration-1,31,...end];
+    const short=shortSample?.side===side;
+    tracks[8+part]=[0xfb,15,0xfc,side+1,0xed,short?shortSample.mode:0,0xf8,8,
+      short?0x82:0x80+side,duration-1,31,...end];
   }
   return assemble(tracks);
 }
@@ -411,6 +413,32 @@ async function compareFadeTempo(label,play) {
 }
 await compareFadeTempo('Tetorica',render);
 if (process.argv[2]) await compareFadeTempo('MXDRVg',reference);
+
+async function compareNaturalEndDuringFade(label,play) {
+  for (const side of [0,1]) for (const mode of [0,1,2,3,4]) {
+    const score=(duration,commands)=>pcmFadeEndScore([0,7],duration,commands,{side,mode});
+    const faded=await play(score(220,[0xe7,1,0]),'fade-with-short-sample');
+    const gated=await play(score(130,[]),'explicit-gate');
+    const sustained=await play(score(220,[]),'sustained-control');
+    for (const [output,wave] of faded.entries()) {
+      const context=label+' short PCM8 sample '+[side,mode,output].join('/');
+      assert.ok(rms(wave,1000,4000)>.001,context+' sounds');
+      const gateWave=gated[output];
+      if (play===reference && output===side && mode===1) {
+        // MXDRVg's global fade stop and a track gate differ briefly at F1.
+        assert.deepEqual(wave.subarray(0,29987),gateWave.subarray(0,29987),context+' before stop');
+        assert.notDeepEqual(wave.subarray(29987,30052),gateWave.subarray(29987,30052),context+' at stop');
+        assert.deepEqual(wave.subarray(30052),gateWave.subarray(30052),context+' after stop');
+      } else {
+        assert.deepEqual(wave,gateWave,context+' gate at tick 130');
+      }
+      // At F2–F4 the short sample has ended before the fade reaches step 63.
+      assert.equal(wave.every((v,i)=>v===sustained[output][i]),output===side && mode>=2,context);
+    }
+  }
+}
+await compareNaturalEndDuringFade('Tetorica',render);
+if (process.argv[2]) await compareNaturalEndDuringFade('MXDRVg',reference);
 
 function singleAdpcmScore(notes,fadeSpeed){
   const end=[0xf1,0],tracks=Array.from({length:9},()=>[127,63,...end]);
