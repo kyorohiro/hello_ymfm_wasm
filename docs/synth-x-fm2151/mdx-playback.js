@@ -48,6 +48,13 @@ function applyFade(events,lastTick,pcm8) {
       output.push({...e,value:Math.max(0,level)});
     } else if(e.register==='pan' && mutedParts.has(e.channel)) {
       output.push({...e,value:0});
+    } else if(e.operatorLevels) {
+      const operatorLevels=e.operatorLevels.map((level,slot)=>{
+        const reg=e.register+8*slot;
+        baseTL.set(reg,level);
+        return faded(reg,level);
+      });
+      output.push({...e,operatorLevels});
     } else if(e.register>=0x60 && e.register<0x80) {
       baseTL.set(e.register,e.value&127);
       output.push({...e,value:faded(e.register,e.value&127)});
@@ -67,7 +74,7 @@ export function mdxPlayback(bytes,pdxBytes) {
   return encodeMdxTimeline(compileMdxTimeline(bytes,pdxBytes,null,Infinity,true));
 }
 
-export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,packPitch=false) {
+export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,packFmWrites=false) {
   const {bank,patches,sequences}=readMdxLayout(bytes);
   if (bank && !pdxBytes) throw Error('Select PDX '+bank+' for this song.');
   const pdx=pdxBytes ? readPdxLayout(pdxBytes) : {bankCount:0,samples:[]};
@@ -119,7 +126,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
       const fraction=(pitch&63)<<2;
       // KC and KF are adjacent writes on the same tick. A linear playback
       // timeline can retain the pair in one event and emit both in order.
-      if (packPitch) keyCode.keyFraction=fraction;
+      if (packFmWrites) keyCode.keyFraction=fraction;
       else event(at,0x30+ch,fraction);
       lastPitch=pitch;
     }
@@ -165,11 +172,18 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
       if (!patch) return;
       const mask=carriers[patch[1]&7];
       lastAttenuation=volumeOffset();
+      const attenuation=volume>=128 ? volume&127 : steps[volume];
+      const multipleOperators=!carriersOnly || (mask & (mask-1))!==0;
+      const operatorLevels=packFmWrites && multipleOperators ? [] : null;
       for (let i=0;i<4;i++) {
-        const attenuation=volume>=128 ? volume&127 : steps[volume];
         const carrier=Boolean(mask&(1<<i));
-        if (carrier || !carriersOnly) event(at,0x60+8*i+ch,Math.min(127,(patch[7+i]&127)+(carrier?attenuation+lastAttenuation:0)));
+        if (!carrier && carriersOnly) continue;
+        const level=Math.min(127,(patch[7+i]&127)+(carrier?attenuation+lastAttenuation:0));
+        if (operatorLevels) operatorLevels[i]=level;
+        else event(at,0x60+8*i+ch,level);
       }
+      // Slots omitted by a carrier-only update have no register write.
+      if (operatorLevels) event(at,0x60+ch).operatorLevels=operatorLevels;
     }
     function setVoice(id) {
       const next=patches.get(id);

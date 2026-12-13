@@ -340,6 +340,15 @@ test('MXDRVg volume LFO drives carrier TL independently of modulator TL',()=>{
     assert.deepEqual(trace,expected.map(offset=>[0,0,21+offset,21+offset]));
   }
 });
+test('grouped operator levels preserve each carrier mask and register order during fade',()=>{
+  for (let algorithm=0;algorithm<8;algorithm++) {
+    const mdx=song([0xfd,0,0xeb,2,0,4,1,0,0xa0,15,0xe7,1,0,
+      0xfb,15,0xa1,31,0xfe,0x60,127,0xa0,127,0xf1,0],'',[0xf1,0],algorithm);
+    const separateWrites=encodeMdxTimeline(compileMdxTimeline(mdx));
+    assert.deepEqual(mdxPlayback(mdx),separateWrites);
+  }
+});
+
 test('volume LFO resumes from its start and honors note delay and fractional negative depth',()=>{
   const setup=[0xeb,2,0,4,255,128];
   const trace=registerTrace([0xe9,3,...setup,0xa0,7,0xeb,0x80,0xa0,3,0xeb,0x81,0xa0,5],18,r=>r[0x78]-21);

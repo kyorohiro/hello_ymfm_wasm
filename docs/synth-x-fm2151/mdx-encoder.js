@@ -184,6 +184,9 @@ export function* mdxCommandChunks({events,lastTick,usedSlots,samplesBySlot,stere
     else if (e.register==='stop') {if(ends[0]!==Infinity) stopPcm();}
     else if (e.register==='rate') {if(hasPcm) rate(e.value);}
     else if (e.register==='pan') {if(hasPcm) output.push(0xb7,2,[3,1,2,0][e.value]);}
+    else if (e.operatorLevels) {
+      e.operatorLevels.forEach((level,slot)=>output.push(0x54,e.register+8*slot,level));
+    }
     else if (typeof e.register==='number') {
       if (e.register===1) releaseLfo=Infinity;
       output.push(0x54,e.register,e.value);
