@@ -522,6 +522,19 @@ async function compareSync(label,play){
       ['separate signals',[7,...signal,3,...signal],[wait,wait],12+next],
       ['no signal',[],[wait],null]
     ];
+    // Sync blocks the score reader at tick 8, but the sample timer keeps running.
+    const resume=16+next,end=resume+8;
+    for (const delay of [8,13,resume,resume+2]) {
+      const actual=await play(syncFixture(sender,[15,...signal],[0xf0,delay,0x82,7,wait,7,0xf0,0]),'pending-sync');
+      const direct=await play(syncFixture(sender,[],[delay-1,0x82,end-delay-1]),'direct-sync');
+      for (const [side,wave] of actual.entries())
+        assert.ok(wave.every((v,i)=>v===direct[side][i]),label+' sync delay '+delay+' sender '+sender);
+    }
+    const blocked=await play(syncFixture(sender,[],[0xf0,13,0x82,7,wait]),'blocked-delay');
+    const sustained=await play(syncFixture(sender,[],[12,0x82,50],undefined),'natural-end');
+    // Compare through the natural sample end, before the control's next note.
+    for (const [side,wave] of blocked.entries())
+      assert.ok(wave.subarray(0,24000).every((v,i)=>v===sustained[side][i]),label+' unsignalled pending sample');
     for(const [name,send,receive,tick] of cases){
       const actual=await play(syncFixture(sender,send,receive),name);
       const expected=await play(syncFixture(sender,[],[],tick),'control');

@@ -287,6 +287,16 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
       // An empty slot also keys the track until the next gate-off.
       held=true;
     }
+    function advancePendingPcm(length) {
+      if (pendingKey===null) return;
+      if (pendingKey>=length) {
+        pendingKey-=length;
+        return;
+      }
+      if (!held) pcmKeyOn(tick+pendingKey,pendingPcmNote);
+      pendingKey=null;
+      pendingPcmNote=null;
+    }
     function fmKeyOn(at) {
       if (hardwareLfoSync) event(at,'lfoReset',0);
       event(at,8,ch|((patch?.[2]??0)&15)<<3);
@@ -299,7 +309,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
     }
     while (pos<track.length) {
       if (tick>throughTick) {
-        lastTick=Math.max(lastTick,throughTick);
+        lastTick=Math.max(lastTick,tick);
         return;
       }
       elapsedTrackTicks+=tick-accountedTick;
@@ -308,20 +318,19 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
       const op=byte();
       if (op<128) {
         const length=op+1;
-        const wait=pendingKey;
-        const keyDue=wait!==null && wait<length;
         if (ch>=8) {
-          if (keyDue && !held) pcmKeyOn(tick+wait,pendingPcmNote);
-          if (keyDue) pendingPcmNote=null;
+          advancePendingPcm(length);
         } else {
+          const wait=pendingKey;
+          const keyDue=wait!==null && wait<length;
           const pitchDelay=lfoEnabled && lfoDelay ? wait??0 : 0;
           const restartPitch=keyDue && !held && lfoEnabled && lfoDelay;
           if (restartPitch && wait===0) restartPitchDelay();
           pitchAt(tick);updateVolume(tick);
           if (keyDue && !held) fmKeyOn(tick+wait);
           yield* advanceModulation(length,0,pitchDelay,restartPitch);
+          if (wait!==null) pendingKey=keyDue?null:wait-length;
         }
-        if (wait!==null) pendingKey=keyDue?null:wait-length;
         off(tick+length);
         tick+=length;
         continue;
@@ -436,11 +445,15 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
           yield {tick,target};
           break;
         }
-        case 0xee:
+        case 0xee: {
           if (probe) throw needsFadeScan;
           lastTick=Math.max(lastTick,tick);
-          tick=yield {tick};
+          const advance=ch>=8 && pendingKey!==null ? advancePendingPcm : null;
+          const resumed=yield {tick,advance};
+          if (advance) advance(Math.min(resumed,throughTick+1)-tick);
+          tick=resumed;
           break;
+        }
         case 0xed: {const noise=byte();if(ch<8)write(15,noise);else {
           if(noise>4)throw Error('Unsupported PCM rate F'+noise+'.');
           if (pcm8) pcmRate=noise;
@@ -546,6 +559,10 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
       }
     }
     track.sync=track.reader.next(tick).value;
+  }
+  // A part can stay blocked until the song ends while its pending sample starts.
+  for (const track of tracks) {
+    if (track.blocked && track.sync.advance) track.sync.advance(Math.min(lastTick,throughTick+1)-track.sync.tick);
   }
   events=trackEvents.flat();
   if (Number.isFinite(throughTick)) {

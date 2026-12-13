@@ -285,6 +285,16 @@ test('pending PCM8 note reads the bank selected during its first rest',()=>{
   assert.deepEqual(events.filter(e=>e.register==='stop').map(e=>e.tick),[16]);
 });
 
+test('PCM delay continues during a sync wait, including the final tick of a scanned prefix',()=>{
+  const bank=new Uint8Array(769),table=new DataView(bank.buffer);
+  table.setUint32(0,768);table.setUint32(4,1);
+  const score=song([31,0xf1,0],'KIT',[0xf0,13,0x80,7,0xee,0xf1,0]);
+  for (const limit of [12,13,14,Infinity]) {
+    const {events}=compileMdxTimeline(score,bank,null,limit);
+    assert.deepEqual(events.filter(e=>e.register==='sample').map(e=>e.tick),limit<13?[]:[13]);
+  }
+});
+
 // Relative KC/KF trajectories sampled once per MXDRVg tick (see REFERENCES.md).
 function registerTrace(commands,count,read,algorithm=7,otherTrack=[0xf1,0]) {
   const vgm=mdxPlayback(song([0xff,216,0xfd,0,...commands,0xf1,0],'',otherTrack,algorithm));
