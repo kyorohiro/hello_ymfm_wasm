@@ -38,6 +38,15 @@ function render(hash) {
   const channels = [new Float32Array(quantum), new Float32Array(quantum)];
   assert(processor.process([], [channels]), 'Playback stopped before the requested frame');
   if (hash) for (const channel of channels) hash.update(channel);
+  return channels;
+}
+function audiblePreview() {
+  let audible = false;
+  for (let i = 0; i < 32; i++) {
+    const channels = render();
+    audible ||= channels.some(channel => channel.some(sample => Math.abs(sample) > 1e-5));
+  }
+  return audible;
 }
 function nextSecond() {
   const hash = createHash('sha256');
@@ -60,7 +69,37 @@ try {
     assert.equal(processor.frames, second * rate);
     assert.equal(nextSecond(), reference.get(second), 'PCM mismatch at ' + second + ' s');
   }
-  console.log(mdx + ' matched continuous stereo output at 12, 7 and 17 seconds');
+  const send = data => processor.port.onmessage({data});
+  let pcmPreviews = 0;
+  for (const second of [12, 7, 17]) {
+    send({paused: true});
+    send({seek: second, seekId: second, paused: true});
+    while (processor.seek) render();
+    assert(processor.paused);
+    assert.equal(processor.frames, second * rate);
+    // Exercise the same preview messages as the keyboard. Resume while the
+    // preview is sounding so restoration cannot rely on receiving key-off.
+    const hasSample = Boolean(processor.previewPcm?.bytes.length);
+    if (hasSample) {
+      send({preview: {sample: 'play'}});
+      assert(audiblePreview(), 'Expected audible PCM preview at ' + second + ' s');
+      if (processor.fm) send({preview: {sample: 'stop'}});
+      pcmPreviews++;
+    }
+    if (processor.fm) {
+      send({preview: {write: [0x20, 0xc7]}}); // CH1, stereo, four carriers
+      send({preview: {write: [0x28, 0x4a]}});
+      send({preview: {write: [0x60, 0]}});
+      send({preview: {write: [0x80, 31]}});
+      send({preview: {write: [8, 0x78]}});
+      assert(audiblePreview(), 'Expected audible FM preview at ' + second + ' s');
+    }
+    assert.equal(processor.frames, second * rate, 'Preview advanced the song');
+    send({paused: false});
+    assert.equal(nextSecond(), reference.get(second), 'Resume mismatch at ' + second + ' s');
+  }
+  console.log(mdx + ' matched continuous playback after seek and paused audition at 12, 7 and 17 seconds'
+    + ' (' + pcmPreviews + ' PCM previews)');
 } finally {
   processor.dispose();
 }
