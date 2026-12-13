@@ -411,7 +411,7 @@ if (process.argv[2]) {
   const single=Array.from({length:9},()=>[0xf1,0]);
   single[0]=tracks[0].slice(1); // Omit the PCM8 enable command.
   single[8]=tracks[9];
-  const scores=[["PCM8 Q",assemble(tracks)],["ADPCM P",assemble(single)]];
+  const routes=[["PCM8 Q",tracks],["ADPCM P",single]];
   for (const hz of [100,250,625,1250,2500]) {
     const wave=Float32Array.from({length:rate},(_,i)=>0.04*Math.sin(2*Math.PI*i*hz/rate));
     const encoded=encodeOki6258({channels:[wave],sampleRate:rate},rate).bytes;
@@ -419,16 +419,24 @@ if (process.argv[2]) {
     table.setUint32(0,768);
     table.setUint32(4,encoded.length);
     pdx.set(encoded,768);
-    for (const [name,bytes] of scores) {
+    const volumes=hz===625 ? Array.from({length:16},(_,i)=>i) : [11];
+    for (const volume of volumes) {
+      tracks[9][1]=volume; // Both scores use the same ADPCM note commands.
       const levels=[];
-      for (const play of [render,reference]) {
-        const [,right]=await play(bytes,'gain-'+hz,pdx);
-        const first=right.findIndex(value=>Math.abs(value)>0.001);
-        assert.ok(first>=0 && first+13230<=right.length);
-        levels.push(rms(right,first+4410,first+13230));
-        assert.ok(levels.at(-1)>0);
+      for (const [name,trackList] of routes) {
+        const bytes=assemble(trackList),pair=[];
+        for (const play of [render,reference]) {
+          const [,right]=await play(bytes,'gain-'+hz+'-v'+volume,pdx);
+          const first=right.findIndex(value=>Math.abs(value)>0.0001);
+          assert.ok(first>=0 && first+13230<=right.length);
+          const level=rms(right,first+4410,first+13230);
+          assert.ok(level>0);
+          pair.push(level);
+        }
+        levels.push(pair);
+        console.log(name,hz,'Hz v'+volume,'Synth / MXDRVg levels',...pair,'MXDRVg / Synth RMS',pair[1]/pair[0]);
       }
-      console.log(name,hz,'Hz, Synth / MXDRVg levels',...levels,'MXDRVg / Synth RMS',levels[1]/levels[0]);
+      console.log('PCM8 / single',hz,'Hz v'+volume,'Synth',levels[0][0]/levels[1][0],'MXDRVg',levels[0][1]/levels[1][1]);
     }
   }
 }
