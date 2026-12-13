@@ -528,7 +528,8 @@ function verifyRepeatedScore(bytes,bank,minCount) {
   if (end<0) end=events.length;
   if (first<0 || end<=first) throw unsupportedRepeat;
   const extra=count-3;
-  if (events.length+(end-first)*extra>3000000) throw unsupportedRepeat;
+  const expandedEvents=events.length+(end-first)*extra;
+  if (expandedEvents>3000000 && (timeline.usedSlots.size || probe.pcmCut===null)) throw unsupportedRepeat;
   const controlProbe={passes:4,minCount,largestCount:0,loops:[],otherEnds:[]};
   const control=compileMdxTimeline(bytes,bank,controlProbe);
   if (controlProbe.pcmCut!==probe.pcmCut) throw unsupportedRepeat;
@@ -550,6 +551,20 @@ function verifyRepeatedScore(bytes,bank,minCount) {
   const three=timelineTimerCounts(timeline);
   const perPass=timelineTimerCounts(control)-three;
   const frames=Math.round(timerCountsToSamples(three+extra*perPass));
+  if (expandedEvents>3000000) {
+    // Bound the cached command bytes without expanding the repeated FM score.
+    // Each distinct tick needs at most one wait plus long-wait continuations.
+    // An LFO reset also schedules a release write and can split a wait.
+    let bytes=64+1+3*(1+Math.ceil(frames/65535));
+    for (let i=0;i<events.length;i++) {
+      const e=events[i],copies=i>=first && i<end ? extra+1 : 1;
+      const wait=i===0 || i===first || e.tick!==events[i-1].tick ? 3 : 0;
+      const writes=e.register==='lfoReset' ? 9 : e.register===-1 ? 0 : 3;
+      bytes+=(wait+writes)*copies;
+    }
+    // Same byte ceiling as importing a VGM through the song player.
+    if (bytes>64*1024*1024) throw unsupportedRepeat;
+  }
   const repeat={timeline,start,period,extra,frames};
   if (timeline.finishPcm && timeline.usedSlots.size) repeat.frames=fadePlaybackFrames(repeat,frames);
   if (repeat.frames>44100*86400) throw unsupportedRepeat;

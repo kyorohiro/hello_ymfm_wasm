@@ -426,6 +426,20 @@ test('a bounded timeline streams different consecutive repeats beyond one hour',
   assert.equal(frames,parser.header.totalSamples);
 });
 
+test('verified FM repeats fit by encoded size and reject oversized command streams',async()=>{
+  function denseScore(changes) {
+    const body=Array.from({length:changes},()=>[0xfd,0,0]).flat();
+    const back=-(body.length+3);
+    return song([0xf6,255,0,...body,0xf5,back>>8,back,0xf1,0]);
+  }
+  const {bytes,repeat}=await prepareMdxPlayback(denseScore(500));
+  assert.equal(repeat.extra,252);
+  assert.equal(repeat.period,500);
+  const parser=new MdxRepeatParser(bytes,repeat);
+  assert.equal(parser.header.totalSamples,Math.round(255*500*56*1024*44100/4000000));
+  await assert.rejects(prepareMdxPlayback(denseScore(3600)),/playback .* limit/);
+});
+
 test('streamed tempo changes preserve every key-on and the final wait across 201 passes',async()=>{
   const count=201;
   const body=[0x98,15,0xff,250,...Array(45).fill(127),0xf4,0,5,0xff,246,0x99,15];
