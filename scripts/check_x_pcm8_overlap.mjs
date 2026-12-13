@@ -364,6 +364,34 @@ async function compareBankSwitch(label,play){
     for(let side=0;side<2;side++) assert.deepEqual(switched[side],control[side],label+' bank selection');
     assert.ok(rms(switched[0],12500,16500)>.001,label+' bank note sounds');
   }
+
+  // Both parts use note 0. During the tie they exchange banks, then
+  // retrigger independently. The alias control never issues a bank command.
+  function tiedBanks(selection) {
+    const end=[0xf1,0],tracks=Array.from({length:16},()=>[95,...end]);
+    tracks[0]=[0xe8,0xff,216,95,...end];
+    for (const [part,pan,initial,tick] of [[8,1,0,24],[9,2,1,40]]) {
+      const next=1-initial, alias=selection==='aliases';
+      const bankChange=[0xfd,next];
+      tracks[part]=[0xfb,15,0xfc,pan,...(alias?[]:[0xfd,initial]),
+        0xf7,0x80+(alias?initial:0),7,...(selection==='held'?bankChange:[]),
+        0x80+(alias?initial:0),tick-9,...(selection==='retrigger'?bankChange:[]),
+        0x80+(alias?next:0),47,...end];
+    }
+    return assemble(tracks);
+  }
+  const held=await play(tiedBanks('held'),'held-bank',extended);
+  const retrigger=await play(tiedBanks('retrigger'),'deferred-bank',extended);
+  const aliases=await play(tiedBanks('aliases'),'bank-note-aliases',extended);
+  assert.deepEqual(held,retrigger,label+' held sample survives bank change');
+  assert.deepEqual(held,aliases,label+' each retrigger selects the new bank sample');
+  const unchanged=await play(tiedBanks('unchanged'),'fixed-banks',extended);
+  for (const [side,from,to] of [[0,.28,.38],[1,.46,.60]]) {
+    const start=Math.round(from*outputRate),end=Math.round(to*outputRate);
+    assert.ok(rms(held[side],start,end)>.001);
+    assert.notDeepEqual(held[side].subarray(start,end),unchanged[side].subarray(start,end));
+  }
+  console.log(label,'tied PCM8 bank exchange matched deferred and note-alias controls');
 }
 await compareBankSwitch('Tetorica',render);
 if(process.argv[2]) await compareBankSwitch('MXDRVg',reference);
