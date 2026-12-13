@@ -299,6 +299,23 @@ test('MXDRVg FM gate and pitch across delayed key-on, gate-off and note boundari
     assert.deepEqual(actual,expected,'tie='+tied+' delay='+delay);
   }
 });
+test('MXDRVg delayed FM key-on after an incoming tie preserves pitch and gate order',()=>{
+  const sequence=(tied,delay)=>[0xf7,0x94,7,0xf8,4,0xf0,delay,...(tied?[0xf7]:[]),
+    0xa0,7,0xf8,8,0xf0,0,0xac,7,7];
+  for (const tied of [false,true]) for (const delay of [0,3,4,5,7,8,9]) {
+    const actual=registerTrace(sequence(tied,delay),25,r=>[Boolean(r[8]&0x78),r[0x28]]);
+    const expected=Array.from({length:25},(_,tick)=>{
+      const regated=delay>=4 && delay<8 && tick>=8+delay;
+      const on=tick<12 || (tick<16 && (tied || regated)) || (tick>=16 && tick<24);
+      return [on,tick<8?26:tick<16?42:58];
+    });
+    assert.deepEqual(actual,expected,'incoming tie, outgoing tie='+tied+' delay='+delay);
+  }
+  // At the boundary both writes happen in one tick; a sampled register alone misses the restart.
+  const mdx=song([0xfd,0,...sequence(false,4),0xf1,0]);
+  const gates=compileMdxTimeline(mdx).events.filter(e=>e.register===8).map(e=>[e.tick,e.value]);
+  assert.deepEqual(gates,[[0,120],[12,0],[12,120],[24,0]]);
+});
 function pitchTrace(commands,count) {
   return registerTrace(commands,count,r=>{
     const kc=r[0x28];
