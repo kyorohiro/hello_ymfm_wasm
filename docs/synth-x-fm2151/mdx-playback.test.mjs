@@ -664,6 +664,30 @@ test('fade command on another track attenuates carriers at the MXDRVg interval a
       assert.deepEqual(levels,[0,21+Math.max(0,Math.floor((tick-4)/interval))]);
   }
 });
+test('MXDRVg tremolo continues through fade, saturation and a track volume change',()=>{
+  const cycles=[
+    {depth:[1,0],shapes:[[0,1,2,3],[0,0,0,0,1,1,1,1],[0,1,2,3,4,3,2,1]]},
+    {depth:[255,128],shapes:[[2,1,1,0],[0],[2,1,1,0,0,0,1,1]]}
+  ];
+  for (const [algorithm,mask] of [[0,8],[4,12],[5,14],[7,15]]) {
+    for (const [volume,base] of [[8,21],[252,124],[255,127]]) {
+      for (const [speed,interval] of [[0,2],[2,3],[7,5]]) {
+        for (const {depth,shapes} of cycles) for (const [shape,cycle] of shapes.entries()) {
+          const notes=[0xfb,volume,0xeb,shape,0,4,...depth,0xf7,0xa0,15,0xfb,11,0xac,31];
+          const fade=[3,0xe7,1,speed,55,0xf1,0];
+          const actual=registerTrace(notes,32,r=>[r[0x60],r[0x68],r[0x70],r[0x78]],algorithm,fade);
+          const expected=Array.from({length:32},(_,tick)=>{
+            const fadeStep=Math.floor(Math.max(0,tick-4)/interval);
+            const level=Math.min(127,(tick<16?base:13)+cycle[tick%cycle.length]+fadeStep);
+            return [1,2,4,8].map(bit=>mask&bit?level:0);
+          });
+          assert.deepEqual(actual,expected,[algorithm,volume,speed,depth,shape].join('/'));
+        }
+      }
+    }
+  }
+});
+
 test('reissuing fade keeps the attenuation and restarts its timer',()=>{
   const trace=registerTrace([0xe7,1,0,0xa0,6,0xe7,1,10,0xa0,8],16,r=>r[0x78]-21);
   assert.deepEqual(trace,[0,0,1,1,2,2,3,3,3,3,3,3,3,3,4,4]);
