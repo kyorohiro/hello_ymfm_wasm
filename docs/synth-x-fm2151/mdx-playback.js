@@ -139,6 +139,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
     let sensitivity=0,hardwareLfoSync=false,pcmBank=0,pcmRate=4;
     let pos=0,tick=0,volume=8,pan=3,patch,gate=8,detune=0,legato=false,held=false,delay=0;
     let glide=0,lfo=null,lfoEnabled=false,lfoDelay=0,lfoWait=0;
+    let pendingFmKey=null; // Ticks remaining after a note ends, until another note replaces it.
     let notePitch=null,lastPitch=null,slideOffset=0;
     // LFO and glide accumulators use 1/256 of a YM2151 key-fraction step.
     function resetLfo() {
@@ -222,7 +223,7 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
     let outer;
     function loopState() {
       return JSON.stringify([sensitivity,hardwareLfoSync,pcmBank,pcmRate,volume,pan,patch?.[0],gate,
-        detune,legato,held,delay,glide,lfo,lfoEnabled,lfoDelay,lfoWait,notePitch,lastPitch,slideOffset,
+        detune,legato,held,delay,pendingFmKey,glide,lfo,lfoEnabled,lfoDelay,lfoWait,notePitch,lastPitch,slideOffset,
         tremolo,tremoloEnabled,tremoloTick,tremoloWait,lastAttenuation]);
     }
     function byte() {
@@ -267,6 +268,11 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
       }
       levels();
     }
+    function fmKeyOn(at) {
+      if (hardwareLfoSync) event(at,'lfoReset',0);
+      event(at,8,ch|((patch?.[2]??0)&15)<<3);
+      held=true;
+    }
     function off(at) {
       if (held && ch>=8) event(at,'stop',0,ch-8);
       else if (held) event(at,8,ch);
@@ -281,7 +287,24 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
       accountedTick=tick;
       if (++trackOperations>250000 || ++operations>Math.min(songOperationLimit,250000+elapsedTrackTicks) || tick>1000000) throw Error('MDX exceeds the playback sequence limit.');
       const op=byte();
-      if (op<128) {off(tick);if(ch<8) {pitchAt(tick);updateVolume(tick);}yield* advanceModulation(op+1,0);tick+=op+1;continue;}
+      if (op<128) {
+        const length=op+1;
+        if (ch>=8) off(tick);
+        else {
+          const wait=pendingFmKey;
+          const keyDue=wait!==null && wait<length;
+          const pitchDelay=lfoEnabled && lfoDelay ? wait??0 : 0;
+          const restartPitch=keyDue && !held && lfoEnabled && lfoDelay;
+          if (restartPitch && wait===0) restartPitchDelay();
+          pitchAt(tick);updateVolume(tick);
+          if (keyDue && !held) fmKeyOn(tick+wait);
+          yield* advanceModulation(length,0,pitchDelay,restartPitch);
+          if (wait!==null) pendingFmKey=keyDue?null:wait-length;
+          off(tick+length);
+        }
+        tick+=length;
+        continue;
+      }
       if (op<224) {
         const length=byte()+1;
         const sounding=gate<=8 ? Math.max(1,Math.floor(length*gate/8)) : Math.max(1,length-(256-gate));
@@ -322,11 +345,8 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
         updateVolume(tick);
         pitchAt(tick);
         if (!legato && sounding<=delay) off(tick+sounding);
-        if (!held && delay<length) {
-          if (hardwareLfoSync) event(tick+delay,'lfoReset',0);
-          event(tick+delay,8,ch|((patch?.[2]??0)&15)<<3);
-          held=true;
-        }
+        pendingFmKey=delay>=length ? delay-length : null;
+        if (!held && delay<length) fmKeyOn(tick+delay);
         if (!legato && delay<sounding) off(tick+sounding);
         yield* advanceModulation(length,glide,pitchKeyDelay,restartPitch);glide=0;
         legato=false;

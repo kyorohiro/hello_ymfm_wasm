@@ -316,6 +316,24 @@ test('MXDRVg delayed FM key-on after an incoming tie preserves pitch and gate or
   const gates=compileMdxTimeline(mdx).events.filter(e=>e.register===8).map(e=>[e.tick,e.value]);
   assert.deepEqual(gates,[[0,120],[12,0],[12,120],[24,0]]);
 });
+test('delayed FM key-ons cross rests until the next note replaces them',()=>{
+  for (const tied of [false,true]) {
+    for (const delay of [0,5,8,9,12,16,17,20,24,25]) {
+      for (const restLength of [4,8,16]) {
+        const rests=Array(16/restLength).fill(restLength-1);
+        const notes=[0xf8,4,0xf0,delay,...(tied?[0xf7]:[]),0xa0,7,...rests,
+          0xf8,8,0xf0,0,0xac,3,3];
+        const actual=registerTrace(notes,32,r=>[Boolean(r[8]&0x78),r[0x28]]);
+        const restEnd=8+(Math.floor(Math.max(0,delay-8)/restLength)+1)*restLength;
+        const offTick=!tied && delay===0 ? 4 : restEnd;
+        const expected=Array.from({length:32},(_,t)=>[
+          (delay<24 && t>=delay && t<offTick) || (t>=24 && t<28),t<24?42:58,
+        ]);
+        assert.deepEqual(actual,expected,'tie='+tied+' delay='+delay+' rest='+restLength);
+      }
+    }
+  }
+});
 function pitchTrace(commands,count) {
   return registerTrace(commands,count,r=>{
     const kc=r[0x28];
@@ -387,6 +405,16 @@ test('MXDRVg pitch LFO waits for delayed FM key-on and preserves phase on a tie'
   }
   assert.deepEqual(pitchTrace([0xe9,3,0xec,3,0,4,0,8,0xf0,3,0xa0,7,0xa0,7],16),
     [0,0,0,0,0,0,-517,-517,-517,-517,-517,0,0,0,685,685]);
+});
+test('pitch LFO delay starts on the pending FM key-on inside a rest',()=>{
+  const prefix=[0xe9,3,0xec,2,0,4,1,0,0xf0];
+  for (const [delay,expected] of [
+    [8,[0,0,1,2,3,2,1,0]],
+    [9,[1,0,0,1,2,3,2,1]],
+    [20,[1,1,1,1,1,1,1,1]],
+  ]) {
+    assert.deepEqual(pitchTrace([...prefix,delay,0xa0,7,7,0xf0,0,0xa0,7],16).slice(8),expected);
+  }
 });
 test('full linear playback bounds instructions per track and across the song',()=>{
   const end=[0xf1,0];
