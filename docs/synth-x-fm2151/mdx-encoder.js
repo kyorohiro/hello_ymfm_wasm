@@ -187,6 +187,7 @@ export function* mdxCommandChunks({events,lastTick,usedSlots,samplesBySlot,stere
     else if (typeof e.register==='number') {
       if (e.register===1) releaseLfo=Infinity;
       output.push(0x54,e.register,e.value);
+      if (e.keyFraction!==undefined) output.push(0x54,e.register+8,e.keyFraction);
     }
   }
   advance(lastTick);

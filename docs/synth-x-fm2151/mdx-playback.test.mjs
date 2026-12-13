@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {unpackX68Lzx} from './lzx.js';
-import {encodeMdxTimeline,mdxPlayback,prepareMdxPlayback} from './mdx-playback.js';
+import {compileMdxTimeline,encodeMdxTimeline,mdxPlayback,prepareMdxPlayback} from './mdx-playback.js';
 import {MdxRepeatParser} from './mdx-repeat-player.js';
 import {readMdx,readMdxLayout,readPdxLayout} from './mdx.js';
 
@@ -308,6 +308,22 @@ test('pitch LFO delay restarts at note boundaries, and off/on disables/restarts 
   assert.deepEqual(pitchTrace([...setup,0xa0,3,0xec,0x80,0xa0,3,0xec,0x81,0xa0,3],12),
     [1,2,3,2,0,0,0,0,1,2,3,2]);
 });
+test('dense pitch modulation in consecutive repeats preserves the ordered KC and KF writes',async()=>{
+  const score=count=>{
+    const phrase=note=>[0xf6,count,0,note,255,0xf5,0xff,0xfb];
+    const track=[0xfd,0,0xec,2,0,4,1,0,...phrase(0xa0),...phrase(0xa1),0xf1,0];
+    return trackSong([track,track,...Array.from({length:7},()=>[0xf1,0])],'');
+  };
+  const short=score(2);
+  assert.deepEqual(mdxPlayback(short),encodeMdxTimeline(compileMdxTimeline(short)));
+  const dense=score(255);
+  assert.throws(()=>compileMdxTimeline(dense),/event limit/);
+  const {bytes,repeat}=await prepareMdxPlayback(dense);
+  assert.equal(repeat,undefined);
+  assert.equal(new DataView(bytes.buffer).getUint32(0x18,true),
+    Math.round(2*255*256*56*1024*44100/4000000));
+});
+
 test('portamento accumulates signed fractional pitch and resets on the next note',()=>{
   assert.deepEqual(pitchTrace([0xf2,1,128,0xa0,5,0xa0,2],9),[0,1,3,4,6,7,0,0,0]);
   assert.deepEqual(pitchTrace([0xf2,255,128,0xa0,5,0xa0,2],9),[0,-1,-1,-2,-2,-3,0,0,0]);

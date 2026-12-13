@@ -64,10 +64,10 @@ function applyFade(events,lastTick,pcm8) {
 // https://w.atwiki.jp/mxdrv/pages/23.html
 // Share the VGM timeline for OPM and ADPCM, with separate streams for split PCM8 output.
 export function mdxPlayback(bytes,pdxBytes) {
-  return encodeMdxTimeline(compileMdxTimeline(bytes,pdxBytes));
+  return encodeMdxTimeline(compileMdxTimeline(bytes,pdxBytes,null,Infinity,true));
 }
 
-export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity) {
+export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,packPitch=false) {
   const {bank,patches,sequences}=readMdxLayout(bytes);
   if (bank && !pdxBytes) throw Error('Select PDX '+bank+' for this song.');
   const pdx=pdxBytes ? readPdxLayout(pdxBytes) : {bankCount:0,samples:[]};
@@ -81,7 +81,9 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity) {
   function* readTrack(ch,track) {
     function event(tick,register,value,channel,baseAttenuation) {
       if (++eventCount>500000) throw Error('MDX exceeds the playback event limit.');
-      trackEvents[ch].push({tick,register,value,channel,baseAttenuation});
+      const entry={tick,register,value,channel,baseAttenuation};
+      trackEvents[ch].push(entry);
+      return entry;
     }
     let sensitivity=0,hardwareLfoSync=false,pcmBank=0,pcmRate=4;
     let pos=0,tick=0,volume=8,pan=3,patch,gate=8,detune=0,legato=false,held=false,delay=0;
@@ -113,8 +115,12 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity) {
       const pitch=Math.max(0,Math.min(95*64+63,notePitch+Math.floor(offset/256)));
       if (pitch===lastPitch) return;
       const note=pitch>>6;
-      event(at,0x28+ch,(Math.floor(note/12)<<4)|semitones[note%12]);
-      event(at,0x30+ch,(pitch&63)<<2);
+      const keyCode=event(at,0x28+ch,(Math.floor(note/12)<<4)|semitones[note%12]);
+      const fraction=(pitch&63)<<2;
+      // KC and KF are adjacent writes on the same tick. A linear playback
+      // timeline can retain the pair in one event and emit both in order.
+      if (packPitch) keyCode.keyFraction=fraction;
+      else event(at,0x30+ch,fraction);
       lastPitch=pitch;
     }
     let tremolo=null,tremoloEnabled=false,tremoloTick=0,tremoloWait=0,lastAttenuation=0;
@@ -599,7 +605,7 @@ function streamTimeline(repeat) {
 export async function prepareMdxPlayback(bytes,bank) {
   let timeline;
   try {
-    timeline=compileMdxTimeline(bytes,bank);
+    timeline=compileMdxTimeline(bytes,bank,null,Infinity,true);
     return {bytes:encodeMdxTimeline(timeline)};
   }
   catch (error) {
