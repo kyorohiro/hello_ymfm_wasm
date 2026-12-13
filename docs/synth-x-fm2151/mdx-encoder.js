@@ -69,24 +69,28 @@ const pcmByteRate=mode=>pcmClock(mode)/[1024,768,512][pcmDivider[mode]]/2;
 const sampleEnd=(frame,length,rate)=>frame+Math.ceil(length*44100/rate);
 const retimedEnd=(frame,end,oldRate,newRate)=>frame+Math.ceil((end-frame)*oldRate/newRate);
 
-// Only the tempo and single-ADPCM stream commands can affect a fading song's
-// final DMA deadline. Walk these in playback order, without emitting VGM bytes.
+// The final transfer on either output may outlive the last rounded tick.
 export function fadePlaybackFrames(plan,sequenceFrames) {
-  const events=plan.timeline.events.filter(e=>[-1,'rate','stop','sample'].includes(e.register));
-  let tick=0,counts=0,timer=200,rate=pcmByteRate(4),end=0;
+  const {timeline}=plan;
+  if (!timeline.usedSlots.size || !(timeline.finishPcm || (timeline.fadeEnded && timeline.mixParts)))
+    return sequenceFrames;
+  const events=timeline.events.filter(e=>[-1,'rate','stop','sample'].includes(e.register));
+  let tick=0,counts=0,timer=200,rate=pcmByteRate(4);
+  const ends=timeline.stereo?[0,0]:[0];
   for (const e of repeatedEvents({...plan,timeline:{events}})) {
     counts+=(e.tick-tick)*(256-timer);
     tick=e.tick;
-    const frame=Math.round(timerCountsToSamples(counts));
+    const frame=Math.round(timerCountsToSamples(counts)),side=e.side??0;
     if (e.register===-1) timer=e.value;
     else if (e.register==='rate') {
       const next=pcmByteRate(e.value);
-      if (end>frame) end=retimedEnd(frame,end,rate,next);
+      for (let i=0;i<ends.length;i++)
+        if (ends[i]>frame) ends[i]=retimedEnd(frame,ends[i],rate,next);
       rate=next;
-    } else if (e.register==='sample') end=sampleEnd(frame,plan.timeline.samplesBySlot.get(e.value).length,rate);
-    else end=0;
+    } else if (e.register==='sample') ends[side]=sampleEnd(frame,timeline.samplesBySlot.get(e.value).length,rate);
+    else ends[side]=0;
   }
-  return Math.max(sequenceFrames,end);
+  return Math.max(sequenceFrames,...ends);
 }
 
 export function* mdxCommandChunks({events,lastTick,usedSlots,samplesBySlot,stereo,mixParts,finishPcm,fadeEnded},maxSamples=44100*3600) {

@@ -955,6 +955,40 @@ test('streamed tempo changes preserve every key-on and the final wait across 201
   assert.equal(parser.header.totalSamples,frames);
 });
 
+test('a streamed PCM8 fade includes the last mixed ADPCM frame in its VGM duration',async()=>{
+  const end=[0xf1,0],bank=new Uint8Array(768+16000);
+  const table=new DataView(bank.buffer);
+  table.setUint32(0,768);table.setUint32(4,16000);
+  function score(rests,latePart) {
+    const tracks=Array(16).fill(end);
+    tracks[0]=[0xe8,0xff,0,...rests,0xff,236,6,0xe7,1,0,127,31,...end];
+    for (const part of [0,7]) {
+      const start=part===latePart?3:0;
+      tracks[8+part]=[...rests,...(start?[start-1]:[]),0xfb,15,0xfc,part?2:1,
+        0xed,0,0xf8,8,0x80,219,...end];
+    }
+    return trackSong(tracks,'KIT');
+  }
+  function duration(parser) {
+    let frames=0;
+    for (;;) {
+      const event=parser.step();
+      if (event.type==='end') break;
+      if (event.type==='wait') frames+=event.samples;
+    }
+    assert.equal(parser.header.totalSamples,frames);
+    return frames;
+  }
+  const rests=Array(625).fill(127); // Exactly 80,000 ticks; integral frame count.
+  const prefixFrames=80000*256*7056/625;
+  for (const latePart of [0,7]) {
+    const short=duration(new Ym2612VGM(mdxPlayback(score([],latePart),bank)));
+    const long=await prepareMdxPlayback(score(rests,latePart),bank);
+    assert.ok(long.repeat);
+    assert.equal(duration(new MdxRepeatParser(long.bytes,long.repeat)),prefixFrames+short);
+  }
+});
+
 test('post-repeat fade matches linear FM writes and the final retimed ADPCM stop',async()=>{
   const period=5625;
   function loop(count,head) {

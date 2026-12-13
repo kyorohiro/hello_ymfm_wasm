@@ -893,7 +893,7 @@ function verifyRepeatedScore(bytes,bank,minCount) {
   const perPass=timelineTimerCounts(control)-three;
   const frames=Math.round(timerCountsToSamples(three+extra*perPass));
   const repeat={timeline,start,period,extra,frames};
-  if (timeline.finishPcm && timeline.usedSlots.size) repeat.frames=fadePlaybackFrames(repeat,frames);
+  repeat.frames=fadePlaybackFrames(repeat,frames);
   if (repeat.frames>44100*86400) throw unsupportedRepeat;
   if (expandedEvents>3000000) {
     // Include the actual encoder header, PDX blocks and stream setup once.
@@ -952,7 +952,7 @@ export async function prepareMdxPlayback(bytes,bank) {
       if (timeline && error.message==='MDX exceeds the playback duration limit.') {
         const repeat={timeline,start:0,period:0,extra:0,
           frames:Math.round(timerCountsToSamples(timelineTimerCounts(timeline)))};
-        if (timeline.finishPcm && timeline.usedSlots.size) repeat.frames=fadePlaybackFrames(repeat,repeat.frames);
+        repeat.frames=fadePlaybackFrames(repeat,repeat.frames);
         if (repeat.frames>44100*86400) {
           const hours=(repeat.frames/(44100*3600)).toFixed(2);
           throw Error(`MDX exceeds the playback duration limit (24 hours; score: ${hours} hours).`);
