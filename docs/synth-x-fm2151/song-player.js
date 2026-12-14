@@ -57,15 +57,15 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
     onSeekStart();
     waitingForSeek=true;
     node.port.postMessage({seek:Number(seek.value),seekId:++seekId,paused:state==='paused'});
-    controls('seeking');
+    controls(state);
     $('songTime').textContent='Seeking '+time(Number(seek.value))+' / '+time(duration);
   };
   function controls(next) {
     state=next;
     seek.disabled=duration<=0 || !['playing','paused'].includes(next);
-    $('playSong').disabled=!tracks.length || next==='loading' || next==='playing' || next==='seeking';
+    $('playSong').disabled=!tracks.length || next==='loading' || next==='playing' || waitingForSeek;
     $('playSong').textContent=next==='paused'?'Resume':'Play';
-    $('pauseSong').disabled=next!=='playing';
+    $('pauseSong').disabled=next!=='playing' || waitingForSeek;
     $('stopSong').disabled=next==='idle';
   }
   let cancelCompilation;

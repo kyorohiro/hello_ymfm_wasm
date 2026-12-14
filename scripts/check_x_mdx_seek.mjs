@@ -78,18 +78,11 @@ try {
   }
   const send = data => processor.port.onmessage({data});
   let pcmPreviews = 0;
-  for (const second of [12, 7, 17]) {
-    send({paused: true});
-    send({seek: second, seekId: second, paused: true});
-    while (processor.seek) render();
-    assert(processor.paused);
-    assert.equal(processor.frames, second * rate);
-    // Exercise the same preview messages as the keyboard. Resume while the
-    // preview is sounding so restoration cannot rely on receiving key-off.
+  function audition() {
     const hasSample = Boolean(processor.previewPcm?.bytes.length);
     if (hasSample) {
       send({preview: {sample: 'play'}});
-      assert(audiblePreview(), 'Expected audible PCM preview at ' + second + ' s');
+      assert(audiblePreview(), 'Expected audible PCM preview at ' + processor.frames + ' frames');
       if (processor.fm) send({preview: {sample: 'stop'}});
       pcmPreviews++;
     }
@@ -99,8 +92,18 @@ try {
       send({preview: {write: [0x60, 0]}});
       send({preview: {write: [0x80, 31]}});
       send({preview: {write: [8, 0x78]}});
-      assert(audiblePreview(), 'Expected audible FM preview at ' + second + ' s');
+      assert(audiblePreview(), 'Expected audible FM preview at ' + processor.frames + ' frames');
     }
+  }
+  for (const second of [12, 7, 17]) {
+    send({paused: true});
+    send({seek: second, seekId: second, paused: true});
+    while (processor.seek) render();
+    assert(processor.paused);
+    assert.equal(processor.frames, second * rate);
+    // Exercise the same preview messages as the keyboard. Resume while the
+    // preview is sounding so restoration cannot rely on receiving key-off.
+    audition();
     assert.equal(processor.frames, second * rate, 'Preview advanced the song');
     send({paused: false});
     assert.equal(nextSecond(), reference.get(second), 'Resume mismatch at ' + second + ' s');
@@ -120,8 +123,27 @@ try {
     send({paused: false});
     assert.deepEqual(render(), expected, 'Resume inside audio block at frame ' + frame);
   }
+  for (const [start, destination, stayPaused] of [[7, 12, true], [17, 7, false], [12, 17, true]]) {
+    send({seek: start, seekId: start, paused: true});
+    while (processor.seek) render();
+    audition();
+    if (processor.previewPcm?.bytes.length) {
+      send({preview: {sample: 'play'}});
+      render();
+    }
+    send({seek: 18, seekId: -3, paused: true});
+    render();
+    assert.ok(processor.seek);
+    send({seek: destination, seekId: destination, paused: stayPaused});
+    while (processor.seek) render();
+    assert.equal(processor.seekId, destination);
+    assert.equal(processor.frames, destination * rate);
+    assert.equal(processor.paused, stayPaused);
+    if (stayPaused) send({paused: false});
+    assert.equal(nextSecond(), reference.get(destination), 'Audition leaked across scrub');
+  }
   console.log(mdx + ' matched continuous playback after seek and paused audition at 12, 7 and 17 seconds'
-    + ' (' + pcmPreviews + ' PCM previews; 3 interrupted sub-block seeks)');
+    + ' (' + pcmPreviews + ' PCM previews; 3 interrupted sub-block seeks; 3 seeks during audition)');
 } finally {
   processor.dispose();
 }
