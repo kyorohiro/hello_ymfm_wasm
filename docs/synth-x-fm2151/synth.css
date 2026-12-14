@@ -172,3 +172,26 @@ nav, [data-mode=code] #sourceTabs { background: var(--shell); }
 #pcmParameters, #pcmRange:not([hidden]) {display:flex; flex-wrap:wrap; align-items:center; gap:.35rem .8rem; margin:.4rem 0}
 #pcmParameters label, #pcmRange label {white-space:nowrap}
 #pcmParameters input, #pcmRange input {width:6.5rem}
+
+.performance-choice {display:inline-grid; gap:.15rem; margin:.2rem .4rem .2rem 0; font-size:.8rem}
+.performance-choice [role=group] {display:flex; flex-wrap:wrap}
+.performance-choice button {border-radius:0; margin:0; font-size:.8rem; padding:.2rem .45rem}
+.performance-choice button[aria-pressed=true] {background:var(--deep-green); color:white}
+#pcm .param-control {min-width:8rem}
+#pcm .param-control input[hidden], #pcm .performance-choice select[hidden] {display:none}
+:is([data-voice-section], .opm-envelope-editor) {margin:.25rem 0}
+:is([data-voice-section], .opm-envelope-editor) > summary {
+  width:fit-content; padding:.12rem .45rem;
+  border-inline-start:2px solid #668b76; border-radius:.15rem;
+  background:#263730; color:var(--green);
+  font-size:.8rem; font-weight:600; cursor:pointer;
+}
+:is([data-voice-section], .opm-envelope-editor) > summary:hover,
+:is([data-voice-section], .opm-envelope-editor)[open] > summary {background:var(--deep-green)}
+:is([data-voice-section], .opm-envelope-editor) > summary button.voice-help-button {
+  width:1.1rem; height:1.1rem; font-size:.7rem;
+}
+.voice-page button.voice-help-button {
+  width:1.35rem;height:1.35rem;padding:0;margin-inline-start:.4rem;
+  border-radius:50%;line-height:1;vertical-align:middle;
+}

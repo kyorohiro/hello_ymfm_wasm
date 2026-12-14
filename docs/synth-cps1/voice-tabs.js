@@ -2,7 +2,7 @@
 import {createOperatorEnvelopeView} from '../synth/synth_operator_envelope.js';
 import {createParamControl} from '../synth/synth_controls.js';
 
-export function arrangeVoiceSections({body,channelList,selected,common,audition,operatorsCard,lfoCard,noiseCard,details,registers,code,status},keyMask,editOperator,onPageChange) {
+export function arrangeVoiceSections({body,channelList,selected,common,audition,operatorsCard,lfoCard,noiseCard,details,registers,code,status},keyMask,editOperator,onPageChange,{inlineGlobals=false}={}) {
   const controls=[];
   for (const input of body.querySelectorAll('.chip-field > input,.chip-field > select')) {
     const isSelect=input.tagName==='SELECT', isToggle=input.type==='checkbox';
@@ -58,6 +58,15 @@ export function arrangeVoiceSections({body,channelList,selected,common,audition,
     popup.append(...nodes);parent.append(toggle,popup);
     return popup;
   }
+  function addHelp(heading,label,notes) {
+    const button=document.createElement('button'), popup=document.createElement('div');
+    button.type='button';button.className='voice-help-button';button.textContent='?';
+    button.setAttribute('aria-label',label+' help');
+    popup.className='voice-tool';popup.popover='auto';
+    popup.setAttribute('role','note');popup.setAttribute('aria-label',label);
+    popup.append(...notes);body.append(popup);
+    button.popoverTargetElement=popup;heading.append(button);
+  }
   const tools=document.createElement('div');
   tools.className='voice-tools';selected.append(tools);
   tool(tools,'Pitch / gate',[common]);
@@ -69,7 +78,11 @@ export function arrangeVoiceSections({body,channelList,selected,common,audition,
   editor.append(summary,document.getElementById('envelopeEditor').content.cloneNode(true));
   selected.querySelector('.chip-fields').before(editor);
   operatorsCard.querySelector('canvas').remove();
-  for (const guide of operatorsCard.querySelectorAll('p.subtext')) editor.append(guide);
+  const operatorNotes=Array.from(operatorsCard.querySelectorAll('p.subtext'));
+  if (inlineGlobals) {
+    addHelp(table.tHead.rows[0].cells[0],'Operator parameters',[operatorNotes[0]]);
+    addHelp(summary,'Envelope',[...editor.querySelectorAll('p.subtext'),...operatorNotes.slice(1)]);
+  } else editor.append(...operatorNotes);
   let operatorStates, envelopeChannel;
   const envelopeView=createOperatorEnvelopeView({
     root:editor,
@@ -114,7 +127,20 @@ export function arrangeVoiceSections({body,channelList,selected,common,audition,
   }
   range.onchange=()=>updateRegisters(values);
 
-  const groups=[['Voice',selected,operatorsCard],['LFO',lfoCard],['Noise',noiseCard],['Registers',registerPage]];
+  const groups=[['Voice',selected,operatorsCard]];
+  if (inlineGlobals) {
+    for (const [label,card] of [['LFO',lfoCard],['Noise',noiseCard]]) {
+      const section=document.createElement('details'),heading=document.createElement('summary');
+      section.dataset.voiceSection=label;
+      heading.textContent=card.querySelector('h3')?.textContent ?? label;
+      card.querySelector('h3')?.remove();
+      addHelp(heading,label,card.querySelectorAll('p.subtext'));
+      section.append(heading,card);
+      groups[0].push(section);
+    }
+    keyboardHint.textContent='AUTO uses CH8 while Noise is open.';
+  } else groups.push(['LFO',lfoCard],['Noise',noiseCard]);
+  groups.push(['Registers',registerPage]);
   for (const [index,[label,...sections]] of groups.entries()) {
     const tab=document.createElement('button'), page=document.createElement('div');
     page.className='voice-page';page.id='opm-page-'+index;

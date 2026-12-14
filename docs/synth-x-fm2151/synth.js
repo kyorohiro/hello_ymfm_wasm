@@ -82,7 +82,7 @@ const panel = createPlaygroundYm2151VoicePanel({root:$('fm'),arrangeSections:sec
 },(ch,op,patch)=>editVoice('setOperator',[ch,op,patch]),page=>{
   voicePage=page;
   syncKeyChannels();
-}),onChannelChange:()=>{autoChannel=false;syncKeyChannels();},createOperatorControl:createParamControl,invoke(method,args) {
+},{inlineGlobals:true}),onChannelChange:()=>{autoChannel=false;syncKeyChannels();},createOperatorControl:createParamControl,invoke(method,args) {
   if (method === 'auditionOn') startAudio().catch(fail);
   return editVoice(method,args);
 },onError:fail});
@@ -284,7 +284,7 @@ for (const bar of [$('sourceTabs'),$('performanceTabs')]) {
 renderWorkspace();
 
 function keyboardChannel() {
-  if (autoChannel && voicePage==='Noise' && !$('fm').hidden) return 7;
+  if (autoChannel && voicePage==='Voice' && !$('fm').hidden && $('fm').querySelector('[data-voice-section="Noise"]').open) return 7;
   return autoChannel?-1:panel.getSelectedChannel();
 }
 function syncKeyChannels() {
@@ -294,13 +294,9 @@ function syncKeyChannels() {
       button.setAttribute('aria-pressed',String(Number(button.dataset.overviewChannel)===target));
     }
   }
-  const showNoise=target===-1 || target===7;
-  const noiseTab=$('fm').querySelector('[data-voice-page="Noise"]');
-  noiseTab.hidden=!showNoise;
-  if (!showNoise && voicePage==='Noise') {
-    $('fm').querySelector('[data-voice-page="Voice"]').click();
-    return;
-  }
+  const noiseSection=$('fm').querySelector('[data-voice-section="Noise"]');
+  noiseSection.hidden=target!==-1 && target!==7;
+  if (noiseSection.hidden) noiseSection.open=false;
   for (const button of document.querySelectorAll('[data-key-channel],[data-chip-channel]')) {
     const ch=Number(button.dataset.keyChannel ?? button.dataset.chipChannel);
     button.setAttribute('aria-pressed',String(ch===target));
@@ -438,17 +434,66 @@ function editableSample(sample,id=null,label='Captured sample') {
 let localSample=editableSample({bytes:encodeOki6258(createKickSample(),15625).bytes,
   clock:8000000,divisor:512,pan:0,flags:12,range:'Built-in kick'},null,'Built-in kick');
 function selectedBytes(s) {return s.bytes.subarray(s.start,s.end);}
+// Keep the native values as the single source for playback, capture and Code.
+function mountPerformanceControl(control,label) {
+  const select=control.tagName==='SELECT';
+  const container=control.closest('label');
+  control.hidden=true;
+  if (select) {
+    const group=document.createElement('div'), title=document.createElement('span'), choices=document.createElement('div');
+    group.className='performance-choice';title.textContent=label;
+    choices.setAttribute('role','group');choices.setAttribute('aria-label',label);
+    container.replaceWith(group);group.append(title,choices,control);
+    return ()=>{
+      while (choices.children.length>control.options.length) choices.lastElementChild.remove();
+      for (const [i,option] of Array.from(control.options).entries()) {
+        let button=choices.children[i];
+        if (!button) {
+          button=document.createElement('button');button.type='button';
+          button.onclick=()=>{control.selectedIndex=i;control.dispatchEvent(new Event('change',{bubbles:true}));};
+          choices.append(button);
+        }
+        const text=option.textContent.split(' · ')[0];
+        if (button.textContent!==text) button.textContent=text;
+        button.title=option.textContent;button.disabled=control.disabled;
+        button.setAttribute('aria-pressed',String(i===control.selectedIndex));
+      }
+    };
+  }
+  const view=createParamControl({label,min:Number(control.min),max:Number(control.max || control.min),step:1,value:Number(control.value),
+    directEntry:'doubleClick',coarseDragSteps:control.id==='pcmClock'?100000:256,dragPixelsPerStep:2,
+    onChange:value=>{control.value=value;control.dispatchEvent(new Event('change',{bubbles:true}));},
+  });
+  container.replaceWith(view.element);view.element.append(control);
+  return ()=>{
+    view.updateRange(Number(control.min),Number(control.max || control.min));
+    view.updateVisual(Number(control.value));
+  };
+}
+const chipControlViews=new Map();
+for (const [id,label] of Object.entries({playbackRate:'Playback rate',pcmClock:'Clock (Hz)',pcmDivider:'Divider',
+  pcmPan:'Output',pcmBits:'DAC precision (bits)',pcmStart:'Start byte',pcmEnd:'End byte (exclusive)',
+  fmFormat:'FM Save CH format',projectStorage:'Write presets and scripts to localStorage'})) {
+  const control=$(id),sync=mountPerformanceControl(control,label);
+  chipControlViews.set(id,sync);control.addEventListener('change',sync);sync();
+}
+for (const id of ['pcm','fm','setting','files']) $(id).addEventListener('pointerdown',event=>{
+  if (event.button===0 && event.target.closest('button,summary,input[type="checkbox"]')) event.preventDefault();
+});
+$('pickWav').onclick=()=>$('file').click();
 function renderPcmParameters(s,live=false) {
   selectRate(s.clock,s.divisor);
   if (!live || document.activeElement!==$('pcmClock')) $('pcmClock').value=s.clock;
   $('pcmDivider').value=s.divisor;
   $('pcmPan').value=s.pan;
   $('pcmBits').value=s.flags&8?12:10;
+  for (const id of ['playbackRate','pcmClock','pcmDivider','pcmPan','pcmBits']) chipControlViews.get(id)();
 }
 function renderSample(s) {
   renderPcmParameters(s);
   $('pcmStart').value=s.start;$('pcmStart').max=s.end-1;
   $('pcmEnd').value=s.end;$('pcmEnd').min=s.start+1;$('pcmEnd').max=s.bytes.length;
+  for (const id of ['pcmStart','pcmEnd']) chipControlViews.get(id)();
   const label=s.label===s.range?s.label:s.label+' · '+s.range;
   $('material').textContent=label+' · '+(s.end-s.start)+' / '+s.bytes.length+' bytes';
   $('saveSample').textContent=s.id==null?'Save sample':'Save '+sampleName(s.id);
@@ -641,6 +686,7 @@ const storageMode=$('projectStorage');
 const modeKey='x-fm2151.projectStorage';
 const storedMode=localStorage.getItem(modeKey);
 storageMode.value=['always','never'].includes(storedMode)?storedMode:'deferred';
+chipControlViews.get('projectStorage')();
 const pendingWrites=new Set();
 function flushProject() {
   if (storageMode.value==='never') return;
@@ -1387,16 +1433,16 @@ function updateSongMonitor(data) {
     loadCapture(null,()=>!songHasPcm,pausedSample).catch(fail);
   }
   livePcm=pcm;
+  $('pcmBits').disabled=Boolean(pcm && !pausedSample);
   if (pcm && !pausedSample) renderPcmParameters(pcm,true);
   else if (pcm && pausedSample) renderSample(pausedSample);
   else if (hadPcm) renderSample(localSample);
-  $('pcmBits').disabled=Boolean(pcm && !pausedSample);
   $('pcmRange').hidden=Boolean(pcm && !pausedSample);
   $('saveSample').hidden=Boolean(pcm && !pausedSample);
   $('songPcm').hidden=!pcm;
   if (!pcm) $('pcmSongState').textContent='';
   $('sampleControls').hidden=Boolean(pcm && !pausedSample);
-  $('file').closest('label').hidden=Boolean(pcm);
+  $('pickWav').hidden=Boolean(pcm);
   $('fmSongState').hidden=!songFm;
   if (songFm) $('fmSongState').textContent=paused?'Song paused · play the selected CH':'Song live';
   // Channel selection stays available while the song owns the parameter values.

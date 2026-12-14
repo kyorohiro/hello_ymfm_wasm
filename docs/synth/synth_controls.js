@@ -236,7 +236,7 @@ export function createParamControl(config) {
   });
 
   if (directEntry && !booleanMode) {
-    valueElement.title = 'Click to enter a value or drag to adjust.' +
+    valueElement.title = (directEntry==='doubleClick'?'Double-click':'Click')+' to enter a value or drag to adjust.' +
       (coarseDragSteps > 1 ? ' Shift-drag for steps of '+coarseDragSteps+'.' : '');
     const input = document.createElement('input');
     input.type = 'text';
@@ -245,7 +245,7 @@ export function createParamControl(config) {
     input.spellcheck = false;
     let editing = false;
     valueElement.addEventListener('click', event => {
-      if (event.detail && dragged) return;
+      if (event.detail && (dragged || (directEntry==='doubleClick' && event.detail!==2))) return;
       editing = true;
       input.value = formatValue(currentValue);
       input.setCustomValidity('');
