@@ -42,12 +42,13 @@
 <div id="workbench">
 <nav id="sourceTabs" aria-label="Sound chips"><button data-tab="fm">YM2151</button><button data-tab="pcm">MSM6258</button><button data-tab="psg">YM2149</button><button data-tab="mixer">Mixer</button><button data-tab="setting">Setting</button></nav>
 <section id="psg" aria-label="X1 YM2149 PSG" hidden>
-<nav id="psgChannels" aria-label="PSG channels"><button aria-pressed="true">Auto</button><button>A</button><button>B</button><button>C</button></nav>
+<nav id="psgChannels" aria-label="PSG channels"><button aria-pressed="true">Auto</button><button>A</button><button>B</button><button>C</button><label><input type="checkbox" id="showAllPsg"> Show all</label></nav>
 <label>Preset <select id="psgPreset"></select></label> <button id="savePsgPreset">Save preset…</button>
 <fieldset><legend>X1 PSG · Channel</legend><div class="psg-controls">
 <button type="button" id="psgTone" role="switch" aria-checked="true">Tone<span class="switch-state" aria-hidden="true">On</span></button><button type="button" id="psgNoise" role="switch" aria-checked="false">Noise<span class="switch-state" aria-hidden="true">Off</span></button>
 <div id="psgVolume"></div><button type="button" id="psgEnv" role="switch" aria-checked="false">Hardware envelope<span class="switch-state" aria-hidden="true">Off</span></button>
 </div></fieldset>
+<div id="psgOverview" hidden><table aria-label="YM2149 channel states"><thead><tr><th>CH</th><th>Gate</th><th>Tone</th><th>Noise</th><th>Tone period</th><th>Vol</th><th>HW env</th></tr></thead><tbody></tbody></table></div>
 <fieldset><legend>Shared by A / B / C</legend><div class="psg-controls">
 <div id="psgNoisePeriod"></div><div id="psgEnvPeriod"></div><div id="psgShape"></div>
 </div></fieldset>
@@ -68,6 +69,7 @@
 <label>FM Save CH format <select id="fmFormat"><option value=".fm.json">JSON (.fm.json)</option><option value=".opm">OPM (.opm)</option></select></label>
 <p>YM2151 engine · ymfm</p></fieldset>
 <fieldset><legend>YM2151 display</legend><label><input type="checkbox" id="settingShowAllFm"> Show all FM channels</label></fieldset>
+<fieldset><legend>YM2149 display</legend><label><input type="checkbox" id="settingShowAllPsg"> Show all PSG channels</label></fieldset>
 <fieldset><legend>FM voice files</legend><label><input type="checkbox" id="opmGlobals"> Load shared LFO and CH8 noise when opening a voice from Files</label></fieldset>
 </section>
 <template id="envelopeEditor">

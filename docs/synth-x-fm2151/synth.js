@@ -265,6 +265,7 @@ function renderWorkspace() {
     $(id).setAttribute('role','tabpanel');
     tab.setAttribute('aria-controls',id);
   }
+  x1.renderOverview();
   pcmKeyboard=!$('pcm').hidden || (!synth && lastCodeChip==='pcm');
   psgKeyboard=!$('psg').hidden || (!synth && lastCodeChip==='psg');
   $('keyChannels').hidden=pcmKeyboard || psgKeyboard;

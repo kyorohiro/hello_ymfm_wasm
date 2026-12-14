@@ -218,10 +218,27 @@ async function checkSongSwitch(page) {
 async function checkPsgAudition(page) {
   await page.locator('#songFile').setInputFiles({name:'audition.vgm',mimeType:'application/octet-stream',buffer:Buffer.from(x1PsgSong())});
   await page.locator('[data-tab=psg]').click();
+  const overview=page.locator('#psgOverview');
+  const readRows=()=>overview.locator('tbody tr').evaluateAll(rows=>rows.map(row=>Array.from(row.cells,c=>c.textContent)));
+  assert.ok(await overview.isHidden());
+  await page.locator('#showAllPsg').check();
+  await page.locator('[data-tab=setting]').click();
+  assert.ok(await page.locator('#settingShowAllPsg').isChecked());
+  await page.locator('#settingShowAllPsg').uncheck();
+  await page.locator('[data-tab=psg]').click();
+  assert.ok(await overview.isHidden());
+  await page.locator('#showAllPsg').check();
   await page.locator('#playSong').click();
   await page.waitForFunction(()=>Number(songSeek.value)>.3);
+  const sounding=[
+    ['A','On','On','Off','120','12','Off'],
+    ['B','On','Off','On','180','9','Off'],
+    ['C','On','On','On','200','0','On'],
+  ];
+  assert.deepEqual(await readRows(),sounding);
   await page.locator('#pauseSong').click();
   await page.waitForFunction(()=>playSong.textContent==='Resume' && !playSong.disabled);
+  assert.deepEqual(await readRows(),sounding.map(([ch,,...params])=>[ch,'Off',...params]));
   const readNumber=id=>page.locator('#'+id+' .param-value').innerText();
   assert.equal(await readNumber('psgNoisePeriod'),'7');
   assert.equal(await readNumber('psgEnvPeriod'),'512');
@@ -243,10 +260,13 @@ async function checkPsgAudition(page) {
   }
   page.once('dialog',d=>d.accept('Captured C'));
   await page.locator('#savePsgPreset').click();
+  const pausedRows=await readRows();
   await page.locator('#stopSong').click();
+  assert.deepEqual(await readRows(),pausedRows);
   await page.locator('#fileSave').evaluate(b=>b.click());
   await page.reload();
   await page.locator('[data-tab=psg]').click();
+  assert.ok(await overview.isVisible());
   await page.locator('#power').click();
   await page.locator('#psgChannels').getByRole('button',{name:'A',exact:true}).click();
   // Follow the local PSG port from the noise-period write on preset recall.
@@ -270,6 +290,8 @@ async function checkPsgAudition(page) {
   await waitForSignal(false);
   await page.keyboard.down('q');
   await waitForSignal(true);
+  const keyboardRows=await readRows();
+  assert.equal(keyboardRows[0][1],'On');
   const keyboardRegs=await page.evaluate(()=>window.psgRegisters.slice());
   const note=await page.locator('#keys [data-key="q"] span').textContent();
   await page.keyboard.up('q');
@@ -286,6 +308,9 @@ async function checkPsgAudition(page) {
   assert.equal(await page.evaluate(()=>window.psgRegisters[8]),16,await page.locator('#status').innerText());
   await waitForSignal(true);
   assert.deepEqual(await page.evaluate(()=>window.psgRegisters.slice()),keyboardRegs);
+  await page.locator('[data-tab=psg]').click();
+  assert.deepEqual(await readRows(),keyboardRows);
+  await page.locator('[data-tab=code]').click();
   await page.locator('#stop').click();
   await waitForSignal(false);
   await page.locator('#synthMode').click();

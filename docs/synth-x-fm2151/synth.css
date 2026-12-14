@@ -229,3 +229,10 @@ nav, [data-mode=code] #sourceTabs { background: var(--shell); }
 }
 
 #psgChannels button[data-sounding] { box-shadow: inset 0 -3px #ff8379; }
+
+#psgChannels label { margin-inline-start:auto; align-self:center; }
+#psgOverview { overflow-x:auto; }
+#psgOverview table { border-collapse:collapse; font-size:.8rem; font-variant-numeric:tabular-nums; }
+#psgOverview :is(th,td) { text-align:center; padding:.12rem clamp(.16rem,1vw,.65rem); }
+#psgOverview tbody tr:nth-child(odd) { background:var(--shell); }
+#psgOverview [data-sounding] td:first-of-type { color:var(--green); font-weight:bold; }
