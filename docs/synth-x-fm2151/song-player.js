@@ -44,21 +44,29 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
   }
   let node, revision=0, state='idle', duration=0;
   const seek=$('songSeek');
-  let dragging=false, seekId=0, waitingForSeek=false;
+  let dragging=false, seekId=0, waitingForSeek=false, position=0;
+  const showPosition=(seconds,pending=false)=>{
+    seek.value=String(seconds);
+    $('songTime').textContent=(pending?'Seeking ':'')+time(seconds)+' / '+time(duration);
+  };
   seek.oninput=()=>{
     dragging=true;
     $('songTime').textContent=time(Number(seek.value))+' / '+time(duration);
   };
-  seek.onpointercancel=()=>{dragging=false;};
+  seek.onpointercancel=()=>{
+    if (dragging) showPosition(position,waitingForSeek);
+    dragging=false;
+  };
   seek.onpointerup=()=>{dragging=false;};
   seek.onchange=()=>{
     dragging=false;
     if (!node || seek.disabled) return;
     onSeekStart();
     waitingForSeek=true;
-    node.port.postMessage({seek:Number(seek.value),seekId:++seekId,paused:state==='paused'});
+    position=Number(seek.value);
+    node.port.postMessage({seek:position,seekId:++seekId,paused:state==='paused'});
     controls(state);
-    $('songTime').textContent='Seeking '+time(Number(seek.value))+' / '+time(duration);
+    showPosition(position,true);
   };
   function controls(next) {
     state=next;
@@ -84,6 +92,7 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
     cancelCompilation?.();
     revision++;
     waitingForSeek=dragging=false;
+    position=0;
     seek.value='0';
     if (node) {
       node.port.onmessage=node.onprocessorerror=null;
@@ -195,8 +204,8 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
           if (waitingForSeek && data.seekId!==seekId) return;
           waitingForSeek=false;
           onMonitor(data);
-          if (!dragging) seek.value=String(data.seconds);
-          if (!dragging) $('songTime').textContent=time(data.seconds)+' / '+time(duration);
+          position=data.seconds;
+          if (!dragging) showPosition(position);
           controls(data.paused?'paused':'playing');
         }
       };
