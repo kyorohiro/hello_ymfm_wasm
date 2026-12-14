@@ -193,6 +193,57 @@ function switchFixture(keyOn) {
   bytes.set(commands, 0x100);
   return bytes;
 }
+async function checkPcmKeyboard(page) {
+  // A sustained sample makes an early stop distinguishable from its natural end.
+  const header=Buffer.from(switchFixture(false).subarray(0,0x100));
+  const commands=[0xb7,0,2];
+  for(let i=0;i<12000;i++){
+    commands.push(0xb7,1,i%16<8?0x44:0xcc);
+    if(i%128===127)commands.push(0x61,128,0);
+  }
+  commands.push(0x61,0xff,0xff,0x61,0xff,0xff,0x61,0xff,0xff,0x66);
+  header.writeUInt32LE(0,0x30);
+  header.writeUInt32LE(8000000,0x90);
+  header[0x94]=6; // 4-bit ADPCM, divide by 512.
+  header.writeUInt32LE(header.length+commands.length-4,4);
+  header.writeUInt32LE(3*65535+93*128,0x18);
+  await page.locator('#songFile').setInputFiles({name:'key-gate.vgm',mimeType:'application/octet-stream',
+    buffer:Buffer.concat([header,Buffer.from(commands)])});
+  await page.locator('[data-tab=pcm]').click();
+  await page.locator('#songs').selectOption({label:'key-gate.vgm'});
+  await page.locator('#playSong').click();
+  await page.waitForFunction(()=>Number(songSeek.value)>0.35);
+  await page.locator('#pauseSong').click();
+  await page.waitForFunction(()=>playSong.textContent==='Resume' && !trigger.disabled);
+  const audible=expected=>page.waitForFunction(expected=>{
+    const samples=new Float32Array(window.masterMeter.fftSize);
+    window.masterMeter.getFloatTimeDomainData(samples);
+    return (Math.max(...samples)-Math.min(...samples)>.002)===expected;
+  },expected,{timeout:800});
+  async function checkGate(){
+    await page.keyboard.down('a');
+    await audible(true);
+    const key=page.locator('#keys [data-key="s"]');
+    await key.hover();
+    await page.mouse.down();
+    await page.keyboard.up('a');
+    await page.waitForTimeout(80);
+    await audible(true);
+    await page.mouse.up();
+    await audible(false);
+    await page.keyboard.down('a');
+    await audible(true);
+    await page.keyboard.up('a');
+    await audible(false);
+  }
+  const position=await page.locator('#songTime').textContent();
+  await checkGate();
+  assert.equal(await page.locator('#songTime').textContent(),position);
+  await page.locator('#stopSong').click();
+  await page.waitForFunction(()=>!document.querySelector('#sampleFiles').inert);
+  await checkGate();
+}
+
 async function checkSongSwitch(page) {
   const zip = createStoredZipBytes(['tone','quiet'].map(part => ({
     name:part+'/switch.vgm', data:switchFixture(part==='tone'),
@@ -497,6 +548,7 @@ try {
         await checkBankSelection(page, ...files);
         console.log(engine.name(), 'passed same-folder, ambiguous, remembered and missing PDX selection');
       }
+      await checkPcmKeyboard(page);
       await checkPsgAudition(page);
       await checkSongSwitch(page);
       await page.locator('[data-tab=pcm]').click();

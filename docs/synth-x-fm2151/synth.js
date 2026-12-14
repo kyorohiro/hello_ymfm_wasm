@@ -270,7 +270,9 @@ function renderWorkspace() {
     tab.setAttribute('aria-controls',id);
   }
   x1.renderOverview();
+  const wasPcm=pcmKeyboard;
   pcmKeyboard=!$('pcm').hidden || (!synth && lastCodeChip==='pcm');
+  if(wasPcm && !pcmKeyboard) for(const [id,note] of held) if(note?.pcm) release(id);
   psgKeyboard=!$('psg').hidden || (!synth && lastCodeChip==='psg');
   $('keyChannels').hidden=pcmKeyboard || psgKeyboard;
   panel.setVisible(!$('fm').hidden);
@@ -389,7 +391,11 @@ function press(id,entry) {
     startAudio().then(()=>{if(held.get(id)===token) x1.press(token,entry.midi);}).catch(error=>{release(id);fail(error);});
     return;
   }
-  if (pcmKeyboard) { trigger(); return; }
+  if (pcmKeyboard) {
+    if (songHasPcm && (!songPaused || !pausedSample)) return;
+    trigger(id);
+    return;
+  }
   if (songFm) {
     if (!songPaused) return;
     const ch=panel.getSelectedChannel();
@@ -416,7 +422,10 @@ function press(id,entry) {
   held.set(id,ch); inspector.invoke('auditionOn',[ch,entry.midi,id]); startAudio().catch(fail);
 }
 function release(id) {
-  if (held.get(id)?.psg) x1.release(held.get(id));
+  const note=held.get(id);
+  if (note?.pcm) {
+    if (note.version===triggerVersion) stopSample(note.preview);
+  } else if (note?.psg) x1.release(note);
   else if(held.has(id)){
     editVoice('auditionOff',[held.get(id),id]);
   }
@@ -688,16 +697,22 @@ $('saveSample').onclick=async () => {
   } catch(error) { fail(error); }
 };
 let triggerVersion = 0;
-async function trigger() {
+async function trigger(keyId) {
+  const version = ++triggerVersion;
+  if (keyId!==undefined) held.set(keyId,{pcm:true,version,preview:songHasPcm});
   if (songHasPcm) {
     if (songPaused) sendPreview({sample:'play'});
     return;
   }
-  const version = ++triggerVersion;
   try { const synth=await startAudio();await decoderChange;if (version===triggerVersion && !songHasPcm) synth.adpcm.play(); } catch (error) { fail(error); }
-};
-$('hitPad').onclick = $('trigger').onclick = trigger;
-$('stopSample').onclick = () => { triggerVersion++; if(songHasPcm) sendPreview({sample:'stop'}); else audio?.adpcm.stop(); };
+}
+function stopSample(preview) {
+  triggerVersion++;
+  if (preview) sendPreview({sample:'stop'});
+  else audio?.adpcm.stop();
+}
+$('hitPad').onclick = $('trigger').onclick = () => trigger();
+$('stopSample').onclick = () => stopSample(songHasPcm);
 $('file').onchange = async e => {
   const file = e.target.files[0];
   if (!file) return;
