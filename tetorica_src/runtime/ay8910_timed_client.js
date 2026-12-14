@@ -123,9 +123,9 @@ export function attachAyTimedClient(api, configuration = {}, port) {
       else throw new TypeError('Unsupported AY staged scheduling method');
       return request({action:'stage',transactionId:transaction(transactionId),owner:owner(scheduleOwner),method,args:copied});
     },
-    async commit(transactionId, scheduleOwner) {
+    async commit(transactionId, scheduleOwner, startFrame) {
       check(); if (native) return false;
-      return request({action:'commit',transactionId:transaction(transactionId),owner:owner(scheduleOwner)});
+      return request({action:'commit',...(startFrame===undefined?{}:{startFrame}),transactionId:transaction(transactionId),owner:owner(scheduleOwner)});
     },
     async abort(transactionId, scheduleOwner) {
       check(); if (native) return false;

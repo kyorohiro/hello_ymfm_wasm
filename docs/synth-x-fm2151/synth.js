@@ -1414,7 +1414,7 @@ async function openCassette(cassette) {
   changeMode('code');
 }
 $('demoCassette').onclick=async ()=>{
-  if (!window.confirm('Open the bass and kick demo? This replaces index.js, saved FM voices, ADPCM samples and songs.')) return;
+  if (!window.confirm('Open the FM bass, PSG melody and kick demo? This replaces index.js, saved FM voices, ADPCM samples and songs.')) return;
   try {
     const kick=createKickSample();
     const sample={bytes:encodeOki6258(kick,kick.sampleRate).bytes,clock:8000000,divisor:512,
@@ -1424,23 +1424,32 @@ await adpcm.loadSample("/samples/sample-1.adpcm");
 const bpm = 112;
 const stepSeconds = 60 / bpm / 2;
 const bass = ["C2", "C2", "G2", "Eb2", "F2", "Ab2", "G2", "Bb1"];
+const melody = ["G4", "Eb4", "F4", "D4"];
 const kicks = [0, 3, 4];
 const repeatSeconds = bass.length * stepSeconds;
 
-// Both patterns start on the same audio frame. Edit either one and press Apply.
+// All three parts start on the same audio frame. Edit the melody and press Apply.
 const notes = opm.build(r => {
   bass.forEach((note, step) => {
     r.atSeconds(step * stepSeconds).noteOn(0, note);
     r.atSeconds((step + 0.7) * stepSeconds).keyOff(0);
   });
 });
+const lead = psg.build(r => {
+  r.setVoice(0, {tone:true, noise:false, volume:9, envelope:false});
+  melody.forEach((note, beat) => {
+    r.atSeconds(beat * 2 * stepSeconds).noteOn(0, note);
+    r.atSeconds((beat * 2 + 1) * stepSeconds).keyOff(0);
+  });
+});
 const hits = adpcm.build(r => {
   kicks.forEach(step => r.atSeconds(step * stepSeconds).play());
 });
 await opm.schedule(notes, {name:"bass", repeatSeconds});
+await psg.schedule(lead, {name:"melody", repeatSeconds});
 await adpcm.schedule(hits, {name:"kick", repeatSeconds});`;
     await openCassette({source,presets:{'bass.opm':bassPreset},samples:[[1,sample]]});
-    status('Bass and kick demo ready');
+    status('Bass, melody and kick demo ready');
   } catch(error) { fail(error); }
 };
 $('importCassette').onclick=()=>$('cassetteFile').click();

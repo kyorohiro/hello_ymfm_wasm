@@ -41,12 +41,7 @@ attachTiming(chips.ay8910,'psg',buildAyOperations);
 attachTiming(chips.ym2151,'opm',(callback,options)=>buildOpmOperations(callback,options,keyMasks));
 const runtime = createPlaygroundCodeRuntime({
   async commitTimedGroup(controllers,tx,owner){
-    const paired=controllers.filter(c=>c.prefix==='opm'||c.prefix==='pcm');
-    if(paired.length===2){
-      await requestHost('commitGroup',[paired.map(c=>c.prefix),tx,owner]);
-      controllers=controllers.filter(c=>!paired.includes(c));
-    }
-    for(const controller of controllers) await controller.commit(tx,owner);
+    await requestHost('commitGroup',[controllers.map(c=>c.prefix),tx,owner]);
   },
   ensureReady:()=>{}, now:()=>performance.now()/1000,
   supportedSoundChips:Object.keys(chips), useSoundChip:name=>chips[name],
