@@ -135,7 +135,7 @@ async function startAudio() {
       const fm = await createYm2151Audio(context,gains[0]);
       const endpoint = await createOki6258Audio(context,gains[1],{flags:localSample.flags});
       const psgEndpoint=await createAy8910Audio(context,gains[2],{clock:x1Clock,type:16});
-      const psg=createAy8910Client(psgEndpoint.port,{clock:x1Clock});
+      const psg=createAy8910Client(psgEndpoint.port,psgEndpoint);
       psg.initialize();
       psg.allNotesOff();
       const adpcm = createOki6258Client(endpoint.port);
@@ -906,7 +906,7 @@ editor = setupSynthMonacoEditor({
   transformDeclarations:source=>selectPlaygroundDeclarations(source,'x68000')+
     "\ntype TetoricaSelectedChip = 'x68000';"+
     '\ninterface PlaygroundYm2151 {loadVoice(channel:number,path:string):Promise<void>}'+
-    '\ninterface X1Psg {loadPreset(channel:0|1|2,path:string):Promise<void>; noteOn(channel:0|1|2,note:number|string):void; keyOff(channel:0|1|2):void}'+
+    '\ninterface X1Psg extends Pick<PlaygroundAy8910,"build"|"compile"|"schedule"|"clearSchedule"|"captureState"> {loadPreset(channel:0|1|2,path:string):Promise<void>; noteOn(channel:0|1|2,note:number|string):void; keyOff(channel:0|1|2):void}'+
     '\ndeclare const psg:X1Psg; declare function useSoundChip(name:"ay8910"):Promise<X1Psg>;'+
     '\ninterface PlaygroundOki6258 {loadSample(path:string):Promise<void>}',
   getPath:()=>scriptPath, listFiles:()=>['/index.js',...Object.keys(extras).filter(p=>p.endsWith('.js'))].map(path=>({path,type:'text',data:projectText(path)})),
@@ -1030,7 +1030,12 @@ function psgChannel(value){
   if (!Number.isInteger(value) || value<0 || value>2) throw Error('PSG channel must be 0, 1 or 2.');
   return value;
 }
+// Stop can terminate the Worker before its cleanup runs. Retire its reservations
+// on the same AudioWorklet port before a subsequent Run can add new ones.
+const psgScheduleOwners=new Set();
 function stopCode() {
+  for(const owner of psgScheduleOwners) audio.psg._timedOperations.releaseOwner(owner).catch(fail);
+  psgScheduleOwners.clear();
   psgCodeKeys.forEach(token=>x1.release(token));
   runId++;
   worker?.terminate();
@@ -1056,7 +1061,25 @@ $('run').onclick = async () => {
           const active=()=>current===runId && epoch===editId;
           try {
             const [first,path]=data.args;
-            if (data.method==='loadVoice') {
+            let value;
+            if (data.method==='psgRead') {
+              if (!['compile','captureState'].includes(first)) throw Error('Unknown PSG read operation');
+              value=await audio.psg[first](...data.args.slice(1));
+            } else if (data.method==='psgTimed') {
+              const [, ...args]=data.args;
+              const controller=audio.psg._timedOperations;
+              let owner;
+              switch(first){
+                case 'stage': case 'commit': case 'abort': owner=args[1]; break;
+                case 'schedule': case 'clearSchedule': owner=args.at(-1)?.owner; break;
+                case 'cancelOwner': case 'releaseOwner': owner=args[0]; break;
+                default: throw Error('Unknown PSG scheduling operation');
+              }
+              if(typeof owner!=='string') throw Error('Missing PSG schedule owner');
+              if(first==='stage' || first==='schedule' || first==='clearSchedule') psgScheduleOwners.add(owner);
+              value=await controller[first](...args);
+              if(first==='releaseOwner' || first==='cancelOwner') psgScheduleOwners.delete(owner);
+            } else if (data.method==='loadVoice') {
               const match=typeof path==='string' && /^\/?presets\/([^/]+(?:\.opm|\.fm\.json))$/i.exec(path);
               const presets=readPresets();
               if (!match || !Object.hasOwn(presets,match[1])) throw Error('Voice not found: '+path);
@@ -1073,7 +1096,7 @@ $('run').onclick = async () => {
               if (!match) throw Error('Sample not found: '+first);
               await loadCapture(Number(match[1]),active);
             } else throw Error('Unknown file operation');
-            if (current===runId) sender.postMessage({reply:data.request});
+            if (current===runId) sender.postMessage({reply:data.request,value});
           } catch(error) {
             if (current===runId) sender.postMessage({reply:data.request,error:error.message});
           }
@@ -1081,6 +1104,9 @@ $('run').onclick = async () => {
         }
         if (data.error) throw Error(data.error);
         if (data.status) {status(data.status); $('applyCode').disabled=false; return;}
+        if (data.done && psgScheduleOwners.size) {
+          $('applyCode').disabled=false; status('PSG schedule applied'); return;
+        }
         if (data.done) {flushProject();updateSaveButtons();worker.terminate(); worker=null; $('applyCode').disabled=true; status('Finished'); return;}
         if(data.chip==='ay8910'){
           const ch=psgChannel(data.args[0]);

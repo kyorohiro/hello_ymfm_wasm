@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createPlaygroundCodeRuntime} from '../js/playground_code_runtime.js';
 
+import {buildAyOperations} from '../js/ay8910_operations.js';
+
 function facade(chip, methods) {
   return Object.fromEntries(methods.map(method => [method,(...args) => postMessage({chip,method,args})]));
 }
@@ -11,16 +13,25 @@ const chips = {
 };
 const pending=new Map();
 let nextRequest=0;
-function loadFile(method,args) {
+function requestHost(method,args) {
   const request=++nextRequest;
   return new Promise((resolve,reject)=>{
     pending.set(request,{resolve,reject});
     postMessage({request,method,args});
   });
 }
-chips.ay8910.loadPreset=(channel,path)=>loadFile('loadPsgPreset',[channel,path]);
-chips.ym2151.loadVoice=(channel,path)=>loadFile('loadVoice',[channel,path]);
-chips.okim6258.loadSample=path=>loadFile('loadSample',[path]);
+chips.ay8910.loadPreset=(channel,path)=>requestHost('loadPsgPreset',[channel,path]);
+chips.ym2151.loadVoice=(channel,path)=>requestHost('loadVoice',[channel,path]);
+chips.okim6258.loadSample=path=>requestHost('loadSample',[path]);
+const psg=chips.ay8910;
+psg.build=buildAyOperations;
+for(const method of ['compile','captureState']) psg[method]=(...args)=>requestHost('psgRead',[method,...args]);
+const timed={};
+for(const method of ['stage','commit','abort','schedule','clearSchedule','cancelOwner','releaseOwner'])
+  timed[method]=(...args)=>requestHost('psgTimed',[method,...args]);
+Object.defineProperty(psg,'_timedOperations',{value:timed});
+psg.schedule=timed.schedule;
+psg.clearSchedule=timed.clearSchedule;
 const runtime = createPlaygroundCodeRuntime({
   ensureReady:()=>{}, now:()=>performance.now()/1000,
   supportedSoundChips:Object.keys(chips), useSoundChip:name=>chips[name],
@@ -33,7 +44,7 @@ onmessage = async ({data}) => {
     const call=pending.get(data.reply);
     if (call) {
       pending.delete(data.reply);
-      if (data.error) call.reject(Error(data.error)); else call.resolve();
+      if (data.error) call.reject(Error(data.error)); else call.resolve(data.value);
     }
     return;
   }

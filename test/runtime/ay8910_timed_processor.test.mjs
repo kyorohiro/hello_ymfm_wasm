@@ -125,6 +125,25 @@ for(const rate of [44100,48000])test(`real ${rate}Hz timed batches match compila
   } finally { p.close(); }
 });
 
+test('X1 Code staged note gate lands at its compiled sample offsets',async () => {
+  const p=await setup(48000);
+  try {
+    const plan=p.client.build(b=>{
+      b.atSample(37).setVoice(0,{tone:true,noise:false,volume:12,envelope:false});
+      b.noteOn(0,'C4');
+      b.atSample(4837).keyOff(0);
+    },{referenceSampleRate:p.rate});
+    const trace=await p.client.compile(plan);
+    const timed=p.client._timedOperations;
+    await timed.stage('run','entry','schedule',[plan,{name:'pulse'}]);
+    const {reservations:[{startFrame}]}=await timed.commit('run','entry');
+    p.render(startFrame+4838,113);
+    const writes=p.writes.map(({frame,register,value})=>[frame-startFrame,register,value]);
+    assert.deepEqual(writes,trace.map(w=>[Math.round(w.offsetSeconds*p.rate),w.register,w.value]));
+    assert.deepEqual(writes.filter(([,reg])=>reg===8),[[37,8,12],[37,8,12],[4837,8,0]]);
+  } finally {p.close();}
+});
+
 test('one YM2149 gate keeps Tone and Noise enabled together on the same channel',async () => {
   const p = await setup();
   try {

@@ -313,6 +313,45 @@ async function checkPsgAudition(page) {
   await page.locator('[data-tab=code]').click();
   await page.locator('#stop').click();
   await waitForSignal(false);
+  await editor.evaluate(el=>{
+    el.value=`const state=await psg.captureState();
+if(state.type!==16 || state.clock!==2000000) throw Error("Unexpected X1 PSG profile");
+const plan=psg.build(b=>{
+  b.atSample(37).setVoice(0,{tone:true,noise:false,volume:12,envelope:false});
+  b.noteOn(0,"C4");
+  b.atSample(4837).keyOff(0);
+},{referenceSampleRate:48000});
+const trace=await psg.compile(plan,{initialState:state});
+const gates=trace.filter(w=>w.register===8);
+if(Math.round(gates[0].offsetSeconds*48000)!==37 || Math.round(gates.at(-1).offsetSeconds*48000)!==4837 || gates.at(-1).value!==0)
+  throw Error("Unexpected compiled gate offsets");
+const receipt=await psg.schedule(plan,{name:"pulse",repeatSeconds:.25});
+if(!receipt.staged || receipt.name!=="pulse") throw Error("Missing schedule receipt");`;
+  });
+  await page.locator('#run').click();
+  await page.waitForFunction(()=>document.querySelector('#status').textContent==='PSG schedule applied');
+  await waitForSignal(true);
+  await waitForSignal(false);
+  await waitForSignal(true);
+  const pulseSource=await editor.inputValue();
+  await editor.evaluate(el=>{el.value='await psg.clearSchedule("pulse");';});
+  await page.locator('#applyCode').click();
+  await waitForSignal(false);
+  await editor.evaluate((el,source)=>{el.value=source;},pulseSource);
+  await page.locator('#applyCode').click();
+  await waitForSignal(true);
+  await page.locator('#stop').click();
+  await waitForSignal(false);
+  // Monitor across two repeat intervals to catch a reservation surviving Stop.
+  assert.ok(await page.evaluate(async()=>{
+    const meter=window.masterMeter, samples=new Float32Array(meter.fftSize), end=meter.context.currentTime+.5;
+    while(meter.context.currentTime<end){
+      meter.getFloatTimeDomainData(samples);
+      if(Math.max(...samples)-Math.min(...samples)>.002) return false;
+      await new Promise(resolve=>setTimeout(resolve,16));
+    }
+    return true;
+  }));
   await page.locator('#synthMode').click();
   await page.locator('[data-tab=fm]').click();
 }
