@@ -241,9 +241,21 @@ async function checkPsgAudition(page) {
     await waitForSignal(true);
     await page.keyboard.up('q');
   }
-  await page.locator('#playSong').click();
-  await page.waitForFunction(()=>!pauseSong.disabled);
+  page.once('dialog',d=>d.accept('Captured C'));
+  await page.locator('#savePsgPreset').click();
   await page.locator('#stopSong').click();
+  await page.locator('#fileSave').evaluate(b=>b.click());
+  await page.reload();
+  await page.locator('[data-tab=psg]').click();
+  await page.locator('#power').click();
+  await page.locator('#psgChannels').getByRole('button',{name:'A',exact:true}).click();
+  await page.locator('#psgPreset').selectOption('/presets/Captured C.psg.json');
+  assert.equal(await page.locator('#psgEnv').getAttribute('aria-checked'),'true');
+  assert.equal(await readNumber('psgVolume'),'0');
+  await waitForSignal(false);
+  await page.keyboard.down('q');
+  await waitForSignal(true);
+  await page.keyboard.up('q');
   await page.locator('[data-tab=fm]').click();
 }
 const root = fileURLToPath(new URL('../docs/', import.meta.url));
@@ -327,7 +339,8 @@ try {
       await page.locator('[data-tab=fm][data-chip-active]').waitFor({state:'detached'});
       const presets=page.locator('#opmFiles .file-entry');
       const channelPresets=await presets.count();
-      assert.equal(channelPresets,8);
+      assert.equal(channelPresets,9);
+      assert.equal(await page.locator('#projectVoices option[value$=".psg.json"]').count(),0);
       await page.locator('#songFiles .file-entry').filter({hasText:'switch.vgm'}).first().evaluate(b=>b.click());
       await page.locator('#importSongOpm').click();
       await page.waitForFunction(n=>document.querySelector('#opmFiles').childElementCount>n,channelPresets);
@@ -341,6 +354,10 @@ try {
       await page.locator('#cassetteFile').setInputFiles(saved);
       await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Imported '));
       assert.equal(await page.locator('#songFiles .file-entry').count(),savedCount);
+      await page.locator('[data-path="/presets/Captured C.psg.json"]').evaluate(b=>b.click());
+      assert.equal(await page.locator('#psgEnv').getAttribute('aria-checked'),'true');
+      assert.equal(await page.locator('#psgNoisePeriod .param-value').innerText(),'7');
+      assert.equal(await page.locator('#psgShape .param-value').innerText(),'0');
       if (/\.mdx$/i.test(files[0])) {
         await page.locator('#songFiles .file-entry').first().click();
         const before=await presets.count();

@@ -4,6 +4,8 @@ import {readZipEntries,MAX_CASSETTE_BYTES} from '../vgm_analyzer/zip_reader.js';
 import {sampleMetadata,decodeSample} from './sample-archive.js';
 import {readVoices} from './voice-file.js';
 
+import {isPsgPreset,readPsgPreset} from './psg-preset.js';
+
 const format='tetorica-x-fm2151';
 const encoder=new TextEncoder();
 const decoder=new TextDecoder('utf-8',{fatal:true});
@@ -57,10 +59,11 @@ export async function unpackCassette(file) {
   }
   const presets=Object.create(null), samples=new Map();
   for (const path of [...files.keys()]) {
-    const voice=/^presets\/([^/\\]+(?:\.opm|\.fm\.json))$/i.exec(path);
+    const voice=/^presets\/([^/\\]+(?:\.opm|\.(?:fm|psg)\.json))$/i.exec(path);
     if (voice) {
       const text=decoder.decode(await take(path));
-      if (readVoices(voice[1],text).length!==1) throw Error('Expected one voice in '+path);
+      if (isPsgPreset(voice[1])) readPsgPreset(text);
+      else if (readVoices(voice[1],text).length!==1) throw Error('Expected one voice in '+path);
       presets[voice[1]]=text;
     }
     const capture=/^samples\/sample-([1-9]\d*)\.adpcm$/.exec(path);

@@ -43,6 +43,7 @@
 <nav id="sourceTabs" aria-label="Sound chips"><button data-tab="fm">YM2151</button><button data-tab="pcm">MSM6258</button><button data-tab="psg">YM2149</button><button data-tab="mixer">Mixer</button><button data-tab="setting">Setting</button></nav>
 <section id="psg" aria-label="X1 YM2149 PSG" hidden>
 <nav id="psgChannels" aria-label="PSG channels"><button aria-pressed="true">Auto</button><button>A</button><button>B</button><button>C</button></nav>
+<label>Preset <select id="psgPreset"></select></label> <button id="savePsgPreset">Save preset…</button>
 <fieldset><legend>X1 PSG · Channel</legend><div class="psg-controls">
 <button type="button" id="psgTone" role="switch" aria-checked="true">Tone<span class="switch-state" aria-hidden="true">On</span></button><button type="button" id="psgNoise" role="switch" aria-checked="false">Noise<span class="switch-state" aria-hidden="true">Off</span></button>
 <div id="psgVolume"></div><button type="button" id="psgEnv" role="switch" aria-checked="false">Hardware envelope<span class="switch-state" aria-hidden="true">Off</span></button>

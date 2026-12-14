@@ -1,5 +1,6 @@
 import {createAy8910Audio} from '../js/playground_ay8910_audio.js';
 import {createAy8910Client} from '../js/playground_ay8910.js';
+import {isPsgPreset,readPsgPreset} from './psg-preset.js';
 import {setupX1Psg} from './x1-psg.js';
 import {extractOpmPatches} from '../vgm_analyzer/opm_export.js';
 import {maybeDecodeVgmFile} from '../js/vgm_file.js';
@@ -814,7 +815,7 @@ function channelFile(ch) {
 }
 const initialVoices=new Map();
 function editFile(ch) {
-  return !$('protectFm').checked && currentFile.startsWith('/presets/')?currentFile:channelFile(ch);
+  return !$('protectFm').checked && currentFile.startsWith('/presets/') && !isPsgPreset(currentFile)?currentFile:channelFile(ch);
 }
 function stageVoiceEdit(ch) {
   if (loadingVoice) return;
@@ -952,6 +953,23 @@ $('voicePreset').onchange=event=>{
     }
   } catch(error){fail(error);}
 };
+$('psgPreset').onchange=event=>{
+  const select=event.currentTarget, path=select.value;
+  select.value='';select.blur();
+  if(path) $('opmFiles').querySelector('[data-path="'+CSS.escape(path)+'"]').click();
+};
+$('savePsgPreset').onclick=()=>{
+  const snapshot=x1.preset();
+  const input=window.prompt('PSG preset name','X1 PSG')?.trim();
+  if (!input) return;
+  try {
+    const stem=input.replace(/\.psg\.json$/i,'');
+    if (!stem || /[\\/]/.test(stem)) throw Error('Enter a preset name without a folder.');
+    const [name]=storeVoiceFiles([{stem,ext:'.psg.json',text:JSON.stringify(snapshot,null,2)}]);
+    selectFile('/presets/'+name);
+    status('Saved /presets/'+name);
+  } catch(error){fail(error);}
+};
 function showPresets(presets,selected) {
   const list = $('opmFiles');
   list.replaceChildren();
@@ -961,9 +979,16 @@ function showPresets(presets,selected) {
     button.className='file-entry';
     button.dataset.path='/presets/'+name;
     button.textContent = name;
-    button.title = 'Load on the selected FM channel';
+    button.title = isPsgPreset(name)?'Load on the selected PSG channel':'Load on the selected FM channel';
     button.onclick = () => {
       try {
+        if(isPsgPreset(name)){
+          x1.loadPreset(readPsgPreset(projectText(button.dataset.path)));
+          selectFile(button.dataset.path);
+          document.querySelector('[data-tab=psg]').click();
+          status('Loaded '+button.dataset.path);
+          return;
+        }
         const ch=panel.getSelectedChannel();
         applyFmPreset(name,projectText(button.dataset.path));
         $('voiceChoice').value=name;
@@ -975,11 +1000,14 @@ function showPresets(presets,selected) {
     };
     list.append(button);
   }
-  $('projectVoices').replaceChildren(...names.map(name=>new Option(name,'/presets/'+name)));
-  const choice=$('voiceChoice'), previous=selected ?? choice.value;
-  choice.replaceChildren(...names.map(name=>new Option(name,name)));
-  if (Object.hasOwn(presets,previous)) choice.value=previous;
-  $('exportVoice').disabled=!list.childElementCount;
+  const fmNames=names.filter(name=>!isPsgPreset(name)), psgNames=names.filter(isPsgPreset);
+  $('psgPreset').replaceChildren(new Option('Load preset…',''),...psgNames.map(name=>new Option(name,'/presets/'+name)));
+  $('psgPreset').disabled=!psgNames.length;
+  $('projectVoices').replaceChildren(...fmNames.map(name=>new Option(name,'/presets/'+name)));
+  const choice=$('voiceChoice'), previous=fmNames.includes(selected)?selected:choice.value;
+  choice.replaceChildren(...fmNames.map(name=>new Option(name,name)));
+  if (fmNames.includes(previous)) choice.value=previous;
+  $('exportVoice').disabled=!fmNames.length;
   selectFile(currentFile);
   syncAssetLoop();
 }
@@ -1085,7 +1113,7 @@ let contextPath='/';
 function openFileActions(event) {
   const row=event.target.closest('.file-entry,summary');
   contextPath=row?.dataset.path ?? (row?.parentElement.id==='presetFolder'?'/presets/':row?.parentElement.id==='sampleFolder'?'/samples/':row?.parentElement.id==='songFolder'?'/vgm/':'/');
-  const preset=/\.(?:opm|fm\.json)$/i.test(contextPath),sample=contextPath.endsWith('.adpcm');
+  const preset=/\.(?:opm|(?:fm|psg)\.json)$/i.test(contextPath),sample=contextPath.endsWith('.adpcm');
   const actions=contextPath.endsWith('/')?[
     ...(['/', '/presets/'].includes(contextPath)?['voice']:[]), ...(['/', '/samples/'].includes(contextPath)?['sample']:[]), ...(['/', '/vgm/'].includes(contextPath)?['song']:[]),
   ]:['open','export',...(preset || sample?['duplicate','delete']:[]),...(preset?['rename']:[])];
@@ -1203,17 +1231,17 @@ fileActions.onclick=async event=>{
     if (projectText(path)===undefined) throw Error('Voice not found: '+path);
     if (action==='export') return download(name,projectText(path),'text/plain');
     if (action==='duplicate') {
-      const ext=voiceExtension(name);
+      const ext=isPsgPreset(name)?'.psg.json':voiceExtension(name);
       const [copy]=storeVoiceFiles([{stem:name.slice(0,-ext.length),ext,text:projectText(path)}]);
       selectFile('/presets/'+copy);
       return;
     }
     let nextName;
     if (action==='rename') {
-      nextName=window.prompt('Rename FM voice',name)?.trim();
+      nextName=window.prompt('Rename preset',name)?.trim();
       if (!nextName || nextName===name) return;
       if (/[\\/]/.test(nextName)) throw Error('Enter a file name without a folder.');
-      const ext=voiceExtension(name);
+      const ext=isPsgPreset(name)?'.psg.json':voiceExtension(name);
       if (!nextName.toLowerCase().endsWith(ext)) nextName+=ext;
       if (nextName===name) return;
       if (Object.hasOwn(presets,nextName)) throw Error('File already exists: '+nextName);
@@ -1278,7 +1306,7 @@ async function storeCassette({source,presets,samples,library=null,projectFiles={
   drafts.clear();initialVoices.clear();scriptPath='/index.js';renderExtras();
 }
 $('newCassette').onclick=async ()=>{
-  if (!window.confirm('Start a new cassette? This replaces index.js and clears all saved FM voices, ADPCM samples and songs.')) return;
+  if (!window.confirm('Start a new cassette? This replaces index.js and clears all saved FM and PSG presets, ADPCM samples and songs.')) return;
   try {
     const empty={source:starterCode,presets:{},samples:[]};
     if (storageMode.value==='never') return await openCassette(empty);

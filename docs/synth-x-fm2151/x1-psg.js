@@ -45,6 +45,7 @@ export function setupX1Psg($, chip) {
     let value=initial;
     const view=numberControl(id,label,max,value,v=>{value=v;apply(v);});
     return {
+      get value(){return value;},
       sync(v,capture){value=v;view.updateVisual(v);if(capture) apply(v);},
       initialize(){apply(value);},
     };
@@ -56,6 +57,16 @@ export function setupX1Psg($, chip) {
     envelopeShape,
   ];
   return {
+    preset(){
+      const [noisePeriod,envelopePeriod,envelopeShape]=shared.map(control=>control.value);
+      return {format:'tetorica-x1-psg',version:1,channel:{...patches[selected]},shared:{noisePeriod,envelopePeriod,envelopeShape}};
+    },
+    loadPreset({channel,shared:{noisePeriod,envelopePeriod,envelopeShape}}){
+      patches[selected]={...channel};
+      refreshControls();
+      [noisePeriod,envelopePeriod,envelopeShape].forEach((v,i)=>shared[i].sync(v,true));
+      owners.forEach((owner,ch)=>{if(owner?.patch===selected) chip().setVoice(ch,patches[selected]);});
+    },
     monitor(regs,capture){
       for(let ch=0;ch<3;ch++){
         const level=regs?.[8+ch]??0;
