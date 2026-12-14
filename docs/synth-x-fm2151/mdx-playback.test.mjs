@@ -1151,13 +1151,13 @@ test('201 PCM8 repeats reuse stereo phrases and match linear audio through stop'
     view.setUint32(8*slot,offset);view.setUint32(8*slot+4,64);
     for (let i=0;i<64;i++) bank[offset+i]=(slot?0xbc:0x23)^(i*37);
   }
-  function score(padding,mode='rest',pans=[1,2],rates=[4,4],fade=false) {
+  function score(padding,mode='rest',pans=[1,2],rates=[4,4],fade=null) {
     const end=[0xf1,0],tracks=Array.from({length:16},()=>end);
     function repeat(body) {
       const back=-(body.length+3);
       return [0xf6,201,0,...body,0xf5,back>>8,back];
     }
-    tracks[0]=[0xe8,0xff,255,...(fade?[...repeat([23]),0xe7,1,0,127]:[]),...end];
+    tracks[0]=[0xe8,0xff,255,...(fade?[...repeat([23]),...fade,127]:[]),...end];
     for (const [part,slot] of [[8,0],[15,1]]) {
       // Repeated PCM8-enable commands have no timing or sound effect. They
       // exceed the linear instruction budget without changing the control song.
@@ -1222,7 +1222,7 @@ test('201 PCM8 repeats reuse stereo phrases and match linear audio through stop'
   const centered=await prepareMdxPlayback(score(700,'alternating',[1,3]),bank);
   assert.equal(centered.repeat.extra,198);
   assert.deepEqual(await render(centered),await render(await prepareMdxPlayback(score(0,'alternating',[1,3]),bank)));
-  async function checkContinuousMix(pdx,rates,pans,fade=false) {
+  async function checkContinuousMix(pdx,rates,pans,fade=null) {
     const full=score(700,'overlap',pans,rates,fade);
     assert.throws(()=>mdxPlayback(full,pdx),/sequence limit/);
     const prepared=await prepareMdxPlayback(full,pdx);
@@ -1239,8 +1239,28 @@ test('201 PCM8 repeats reuse stereo phrases and match linear audio through stop'
     table.setUint32(8*slot,offset);table.setUint32(8*slot+4,512);
     for (let i=0;i<512;i++) sustained[offset+i]=bank[768+64*slot+i%64];
   }
-  await checkContinuousMix(sustained,[1,3],[1,3],true);
-  await checkContinuousMix(sustained,[3,1],[3,2],true);
+  const initialFade=[0xe7,1,0];
+  await checkContinuousMix(sustained,[1,3],[1,3],initialFade);
+  await checkContinuousMix(sustained,[3,1],[3,2],initialFade);
+  // At tick 126 the original fade has already ended. Just before that,
+  // changing the speed resets the interval until the next attenuation step.
+  for (const [at,endTick] of [[123,133],[124,129],[125,130],[126,126]]) {
+    const commands=[...initialFade,at-1,0xe7,1,6];
+    for (const [mode,pans] of [['rest',[1,2]],['overlap',[1,3]]]) {
+      const build=padding=>score(padding,mode,pans,[1,3],commands);
+      const prepared=await prepareMdxPlayback(build(700),sustained);
+      assert.equal(Boolean(prepared.repeat),mode==='rest');
+      const control={bytes:mdxPlayback(build(0),sustained)};
+      const total=new DataView(prepared.bytes.buffer).getUint32(0x18,true);
+      assert.equal(total,new DataView(control.bytes.buffer).getUint32(0x18,true));
+      // A last mixed ADPCM byte can extend the rounded stop by one frame.
+      const expected=Math.round((201*24+endTick)*7056/625);
+      assert.ok(total===expected || total===expected+1, 'fade at '+at+' ended at '+total);
+      const audio=await render(prepared);
+      assert.ok(audio.every(side=>side.subarray(-128).some(value=>value!==0)));
+      assert.deepEqual(audio,await render(control));
+    }
+  }
   // P stays keyed across the boundary, but its 15-byte sample runs out
   // 7.5 ticks after onset at F4. At F0 it lasts until the explicit stop.
   const short=bank.slice();
