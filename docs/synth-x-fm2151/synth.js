@@ -905,6 +905,8 @@ editor = setupSynthMonacoEditor({
   transformDeclarations:source=>selectPlaygroundDeclarations(source,'x68000')+
     "\ntype TetoricaSelectedChip = 'x68000';"+
     '\ninterface PlaygroundYm2151 {loadVoice(channel:number,path:string):Promise<void>}'+
+    '\ninterface X1Psg {loadPreset(channel:0|1|2,path:string):Promise<void>; noteOn(channel:0|1|2,note:number|string):void; keyOff(channel:0|1|2):void}'+
+    '\ndeclare const psg:X1Psg; declare function useSoundChip(name:"ay8910"):Promise<X1Psg>;'+
     '\ninterface PlaygroundOki6258 {loadSample(path:string):Promise<void>}',
   getPath:()=>scriptPath, listFiles:()=>['/index.js',...Object.keys(extras).filter(p=>p.endsWith('.js'))].map(path=>({path,type:'text',data:projectText(path)})),
   openFile:openScriptPath, onEdit:saveCode, visible:()=>!$('code').hidden,
@@ -1003,6 +1005,7 @@ function showPresets(presets,selected) {
   const fmNames=names.filter(name=>!isPsgPreset(name)), psgNames=names.filter(isPsgPreset);
   $('psgPreset').replaceChildren(new Option('Load preset…',''),...psgNames.map(name=>new Option(name,'/presets/'+name)));
   $('psgPreset').disabled=!psgNames.length;
+  $('psgLoop').disabled=!psgNames.length;
   $('projectVoices').replaceChildren(...fmNames.map(name=>new Option(name,'/presets/'+name)));
   const choice=$('voiceChoice'), previous=fmNames.includes(selected)?selected:choice.value;
   choice.replaceChildren(...fmNames.map(name=>new Option(name,name)));
@@ -1021,7 +1024,13 @@ $('saveCh').onclick = () => {
     status('Saved /presets/'+name);
   } catch (error) { fail(error); }
 };
+const psgCodeKeys=Array.from({length:3},()=>Symbol('Code PSG note'));
+function psgChannel(value){
+  if (!Number.isInteger(value) || value<0 || value>2) throw Error('PSG channel must be 0, 1 or 2.');
+  return value;
+}
 function stopCode() {
+  psgCodeKeys.forEach(token=>x1.release(token));
   runId++;
   worker?.terminate();
   worker = null;
@@ -1053,6 +1062,11 @@ $('run').onclick = async () => {
               const [voice]=readVoices(match[1],presets[match[1]]);
               inspector.invoke('setVoice',[first,voice.patch]);
               keyMasks[first]=voice.mask;
+            } else if (data.method==='loadPsgPreset') {
+              const match=typeof path==='string' && /^\/?presets\/([^/\\]+\.psg\.json)$/i.exec(path);
+              const text=match && projectText('/presets/'+match[1]);
+              if (typeof text!=='string') throw Error('PSG preset not found: '+path);
+              x1.loadPreset(readPsgPreset(text),psgChannel(first)+1);
             } else if (data.method==='loadSample') {
               const match=typeof first==='string' && /^\/?samples\/sample-([1-9]\d*)\.adpcm$/.exec(first);
               if (!match) throw Error('Sample not found: '+first);
@@ -1067,6 +1081,12 @@ $('run').onclick = async () => {
         if (data.error) throw Error(data.error);
         if (data.status) {status(data.status); $('applyCode').disabled=false; return;}
         if (data.done) {flushProject();updateSaveButtons();worker.terminate(); worker=null; $('applyCode').disabled=true; status('Finished'); return;}
+        if(data.chip==='ay8910'){
+          const ch=psgChannel(data.args[0]);
+          if(data.method==='noteOn') x1.press(psgCodeKeys[ch],data.args[1],ch+1);
+          else if(data.method==='keyOff') x1.release(psgCodeKeys[ch]);
+          return;
+        }
         (data.chip==='ym2151'?opm:audio.adpcm)[data.method](...data.args);
       } catch (error) {stopCode(); fail(error);}
     };
@@ -1097,6 +1117,19 @@ $('assetLoop').onclick=()=>{
   const voice=JSON.stringify('/presets/'+$('voiceChoice').value);
   const sample=JSON.stringify('/samples/'+sampleName($('sampleChoice').value));
   replaceScript('await opm.loadVoice(0, '+voice+');\nawait adpcm.loadSample('+sample+');\n\n'+starterCode);
+};
+$('psgLoop').onclick=()=>{
+  const path=isPsgPreset(currentFile)?currentFile:$('psgPreset').options[1]?.value;
+  if(path) replaceScript(`await psg.loadPreset(0, ${JSON.stringify(path)});
+setBpm(120);
+liveLoop("x1-psg", async () => {
+  for (const note of ["C4", "E4", "G4", "E4"]) {
+    psg.noteOn(0, note);
+    await beat(0.4);
+    psg.keyOff(0);
+    await beat(0.1);
+  }
+});`);
 };
 $('newScript').onclick = () => replaceScript(starterCode);
 $('chooseSample').onclick = () => $('file').click();

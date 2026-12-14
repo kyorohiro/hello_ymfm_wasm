@@ -249,13 +249,46 @@ async function checkPsgAudition(page) {
   await page.locator('[data-tab=psg]').click();
   await page.locator('#power').click();
   await page.locator('#psgChannels').getByRole('button',{name:'A',exact:true}).click();
+  // Follow the local PSG port from the noise-period write on preset recall.
+  await page.evaluate(()=>{
+    const send=MessagePort.prototype.postMessage, regs=window.psgRegisters=Array(14).fill(0);
+    let port;
+    MessagePort.prototype.postMessage=function(message,...rest){
+      if(Array.isArray(message)){
+        for(const {method,args} of message){
+          if(method!=='writeRegister') continue;
+          if(args[0]===6 && !port) port=this;
+          if(this===port && args[0]<14) regs[args[0]]=args[1];
+        }
+      }
+      return send.call(this,message,...rest);
+    };
+  });
   await page.locator('#psgPreset').selectOption('/presets/Captured C.psg.json');
   assert.equal(await page.locator('#psgEnv').getAttribute('aria-checked'),'true');
   assert.equal(await readNumber('psgVolume'),'0');
   await waitForSignal(false);
   await page.keyboard.down('q');
   await waitForSignal(true);
+  const keyboardRegs=await page.evaluate(()=>window.psgRegisters.slice());
+  const note=await page.locator('#keys [data-key="q"] span').textContent();
   await page.keyboard.up('q');
+  page.once('dialog',d=>d.accept());
+  await page.locator('#psgLoop').evaluate(b=>b.click());
+  const editor=page.locator('#editor');
+  assert.match(await editor.inputValue(),/psg\.loadPreset\(0, "\/presets\/Captured C\.psg\.json"\)/);
+  await editor.evaluate((el,note)=>{
+    el.value=el.value.replace('["C4", "E4", "G4", "E4"]',JSON.stringify([note])).replace('beat(0.4)','beat(4)');
+  },note);
+  assert.equal(await page.evaluate(()=>window.psgRegisters[8]),0);
+  await page.locator('#run').click();
+  await page.waitForFunction(()=>window.psgRegisters[8]===16 || /error|invalid|not found|declared/i.test(document.querySelector('#status').textContent));
+  assert.equal(await page.evaluate(()=>window.psgRegisters[8]),16,await page.locator('#status').innerText());
+  await waitForSignal(true);
+  assert.deepEqual(await page.evaluate(()=>window.psgRegisters.slice()),keyboardRegs);
+  await page.locator('#stop').click();
+  await waitForSignal(false);
+  await page.locator('#synthMode').click();
   await page.locator('[data-tab=fm]').click();
 }
 const root = fileURLToPath(new URL('../docs/', import.meta.url));

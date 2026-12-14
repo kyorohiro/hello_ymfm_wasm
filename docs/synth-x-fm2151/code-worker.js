@@ -5,6 +5,7 @@ function facade(chip, methods) {
   return Object.fromEntries(methods.map(method => [method,(...args) => postMessage({chip,method,args})]));
 }
 const chips = {
+  ay8910:facade('ay8910',['noteOn','keyOff']),
   ym2151:facade('ym2151',['writeRegister','setOperator','setAlgo','setPan','setNote','setPitch','setFrequency','noteOn','keyOn','keyOff','setNoise']),
   okim6258:facade('okim6258',['play','stop','setDivider','setPan']),
 };
@@ -17,12 +18,13 @@ function loadFile(method,args) {
     postMessage({request,method,args});
   });
 }
+chips.ay8910.loadPreset=(channel,path)=>loadFile('loadPsgPreset',[channel,path]);
 chips.ym2151.loadVoice=(channel,path)=>loadFile('loadVoice',[channel,path]);
 chips.okim6258.loadSample=path=>loadFile('loadSample',[path]);
 const runtime = createPlaygroundCodeRuntime({
   ensureReady:()=>{}, now:()=>performance.now()/1000,
   supportedSoundChips:Object.keys(chips), useSoundChip:name=>chips[name],
-  prepareSource:source=>'const opm=await useSoundChip("ym2151"), adpcm=await useSoundChip("okim6258");\n'+source,
+  prepareSource:source=>'const opm=await useSoundChip("ym2151"), adpcm=await useSoundChip("okim6258"), psg=await useSoundChip("ay8910");\n{\n'+source+'\n}',
   guardExecution:false, onState:({status})=>{if(status.startsWith('Loop error')) postMessage({status});},
 });
 let revision = 0;

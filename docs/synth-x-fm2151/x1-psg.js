@@ -61,11 +61,11 @@ export function setupX1Psg($, chip) {
       const [noisePeriod,envelopePeriod,envelopeShape]=shared.map(control=>control.value);
       return {format:'tetorica-x1-psg',version:1,channel:{...patches[selected]},shared:{noisePeriod,envelopePeriod,envelopeShape}};
     },
-    loadPreset({channel,shared:{noisePeriod,envelopePeriod,envelopeShape}}){
-      patches[selected]={...channel};
+    loadPreset({channel,shared:{noisePeriod,envelopePeriod,envelopeShape}},patch=selected){
+      patches[patch]={...channel};
       refreshControls();
       [noisePeriod,envelopePeriod,envelopeShape].forEach((v,i)=>shared[i].sync(v,true));
-      owners.forEach((owner,ch)=>{if(owner?.patch===selected) chip().setVoice(ch,patches[selected]);});
+      owners.forEach((owner,ch)=>{if(owner?.patch===patch) chip().setVoice(ch,patches[patch]);});
     },
     monitor(regs,capture){
       for(let ch=0;ch<3;ch++){
@@ -84,17 +84,17 @@ export function setupX1Psg($, chip) {
       shared.forEach((control,i)=>control.sync(values[i],capture));
     },
     initialize(){shared.forEach(control=>control.initialize());},
-    press(token,note){
+    press(token,note,patch=selected){
       const free=[next,(next+1)%3,(next+2)%3].find(i=>!owners[i]);
-      const ch=selected?selected-1:(free??next);
+      const ch=patch?patch-1:(free??next);
       next=(ch+1)%3;
       // A one-shot shape may have finished while the transport was paused.
       // Retrigger the audition envelope unless another held key is using it.
-      if(patches[selected].envelope && !owners.some((owner,i)=>i!==ch && owner && patches[owner.patch].envelope))
+      if(patches[patch].envelope && !owners.some((owner,i)=>i!==ch && owner && patches[owner.patch].envelope))
         envelopeShape.initialize();
-      owners[ch]={token,patch:selected};
+      owners[ch]={token,patch};
       light(ch,true);
-      chip().setVoice(ch,patches[selected]);
+      chip().setVoice(ch,patches[patch]);
       chip().noteOn(ch,note);
     },
     release(token){
