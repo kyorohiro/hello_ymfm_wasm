@@ -56,9 +56,16 @@ function nextSecond() {
 try {
   await ready;
   const reference = new Map();
-  for (const second of [7, 12, 17]) {
+  const partialBlocks = new Map();
+  for (const [second, offset] of [[7, 1], [12, 63], [17, 127]]) {
     while (processor.frames < second * rate) render();
-    reference.set(second, nextSecond());
+    const blocks = [render(), render()];
+    partialBlocks.set(second * rate + offset, blocks[0].map((channel, side) =>
+      Float32Array.from([...channel.subarray(offset), ...blocks[1][side].subarray(0, offset)])));
+    const hash = createHash('sha256');
+    for (const block of blocks) for (const channel of block) hash.update(channel);
+    for (let i = 2; i < rate / quantum; i++) render(hash);
+    reference.set(second, hash.digest('hex'));
   }
   for (const second of [12, 7, 17]) {
     const backward = processor.frames > second * rate;
@@ -98,8 +105,23 @@ try {
     send({paused: false});
     assert.equal(nextSecond(), reference.get(second), 'Resume mismatch at ' + second + ' s');
   }
+  // A second scrub can arrive before the worklet finishes moving to the first.
+  for (const [frame, expected] of partialBlocks) {
+    send({seek: 0, seekId: -1, paused: false});
+    while (processor.seek) render();
+    send({seek: 17, seekId: -2, paused: false});
+    render();
+    assert.ok(processor.seek, 'First scrub should still be in progress');
+    send({seek: frame / rate, seekId: frame, paused: true});
+    while (processor.seek) render();
+    assert.equal(processor.seekId, frame);
+    assert.equal(processor.frames, frame);
+    assert.ok(processor.paused);
+    send({paused: false});
+    assert.deepEqual(render(), expected, 'Resume inside audio block at frame ' + frame);
+  }
   console.log(mdx + ' matched continuous playback after seek and paused audition at 12, 7 and 17 seconds'
-    + ' (' + pcmPreviews + ' PCM previews)');
+    + ' (' + pcmPreviews + ' PCM previews; 3 interrupted sub-block seeks)');
 } finally {
   processor.dispose();
 }
