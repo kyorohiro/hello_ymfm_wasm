@@ -716,19 +716,18 @@ export function compileMdxTimeline(bytes,pdxBytes,probe,throughTick=Infinity,pac
       if (!(b>a) || !Number.isFinite(boundary)) throw unsupportedRepeat;
       probe.pcmCut=findPcmRepeatCut(outputs,boundary,b-a,lastTick);
       if (probe.pcmCut===null) {
-        if (probe.fadeTick!==undefined) throw needsFadeScan;
         // Keep source sample IDs and timed part writes. A continuous phrase
         // must be mixed across the original number of passes before encoding.
-        return {events,lastTick,usedSlots,samplesBySlot,stereo,finishPcm:false};
+        return {events,lastTick,usedSlots,samplesBySlot,stereo,fadeEnded,finishPcm:false};
       }
     }
-    return {...mixedTimeline(events.filter(e=>e.channel===undefined),outputs,lastTick,stereo),fadeEnded};
+    return mixedTimeline(events.filter(e=>e.channel===undefined),outputs,lastTick,stereo,fadeEnded);
   }
   if (!extendedNote) events=events.filter(e=>e.channel===undefined || e.channel===0);
   return {events,lastTick,usedSlots,samplesBySlot,stereo,mixParts,fadeEnded,finishPcm:fadeEnded && !pcm8};
 }
 
-function mixedTimeline(output,outputs,lastTick,stereo) {
+function mixedTimeline(output,outputs,lastTick,stereo,fadeEnded) {
   const phrases=new Map();
   for(const [side,parts] of outputs.entries()) {
     for(const {tick,bytes} of parts) {
@@ -739,7 +738,7 @@ function mixedTimeline(output,outputs,lastTick,stereo) {
     }
   }
   return {events:output.sort((a,b)=>a.tick-b.tick),lastTick,usedSlots:new Set(phrases.keys()),
-    samplesBySlot:phrases,stereo,mixParts:true,finishPcm:false};
+    samplesBySlot:phrases,stereo,fadeEnded,mixParts:true,finishPcm:false};
 }
 
 // A long repeat may be shortened only if its interpreter state recurs at the
@@ -927,7 +926,7 @@ function verifyRepeatedScore(bytes,bank,minCount) {
     for (const e of repeatedEvents(repeat)) if (e.channel===undefined) output.push(e);
     const outputs=(timeline.stereo?[1,2]:[3]).map(mask=>
       mixPcm8(repeatedEvents(repeat),timeline.samplesBySlot,lastTick,mask));
-    return {bytes:encodeMdxTimeline(mixedTimeline(output,outputs,lastTick,timeline.stereo))};
+    return {bytes:encodeMdxTimeline(mixedTimeline(output,outputs,lastTick,timeline.stereo,timeline.fadeEnded))};
   }
   return streamTimeline(repeat);
 }

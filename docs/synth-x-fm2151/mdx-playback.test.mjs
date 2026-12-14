@@ -1151,9 +1151,13 @@ test('201 PCM8 repeats reuse stereo phrases and match linear audio through stop'
     view.setUint32(8*slot,offset);view.setUint32(8*slot+4,64);
     for (let i=0;i<64;i++) bank[offset+i]=(slot?0xbc:0x23)^(i*37);
   }
-  function score(padding,mode='rest',pans=[1,2],rates=[4,4]) {
+  function score(padding,mode='rest',pans=[1,2],rates=[4,4],fade=false) {
     const end=[0xf1,0],tracks=Array.from({length:16},()=>end);
-    tracks[0]=[0xe8,0xff,255,...end];
+    function repeat(body) {
+      const back=-(body.length+3);
+      return [0xf6,201,0,...body,0xf5,back>>8,back];
+    }
+    tracks[0]=[0xe8,0xff,255,...(fade?[...repeat([23]),0xe7,1,0,127]:[]),...end];
     for (const [part,slot] of [[8,0],[15,1]]) {
       // Repeated PCM8-enable commands have no timing or sound effect. They
       // exceed the linear instruction budget without changing the control song.
@@ -1169,8 +1173,7 @@ test('201 PCM8 repeats reuse stereo phrases and match linear audio through stop'
         continuous:[0xf7,note,23],
       };
       const body=[...Array(padding).fill(0xe8),...notes[mode]];
-      const back=-(body.length+3);
-      tracks[part]=[0xfc,pans[slot],0xfb,15,0xed,rates[slot],0xf6,201,0,...body,0xf5,back>>8,back,...end];
+      tracks[part]=[0xfc,pans[slot],0xfb,15,0xed,rates[slot],...repeat(body),...(fade?[note,219]:[]),...end];
     }
     return trackSong(tracks,'KIT');
   }
@@ -1219,16 +1222,25 @@ test('201 PCM8 repeats reuse stereo phrases and match linear audio through stop'
   const centered=await prepareMdxPlayback(score(700,'alternating',[1,3]),bank);
   assert.equal(centered.repeat.extra,198);
   assert.deepEqual(await render(centered),await render(await prepareMdxPlayback(score(0,'alternating',[1,3]),bank)));
-  async function checkContinuousMix(pdx,rates,pans) {
-    const full=score(700,'overlap',pans,rates);
+  async function checkContinuousMix(pdx,rates,pans,fade=false) {
+    const full=score(700,'overlap',pans,rates,fade);
     assert.throws(()=>mdxPlayback(full,pdx),/sequence limit/);
     const prepared=await prepareMdxPlayback(full,pdx);
-    const control=await prepareMdxPlayback(score(0,'overlap',pans,rates),pdx);
+    const control=await prepareMdxPlayback(score(0,'overlap',pans,rates,fade),pdx);
     assert.deepEqual(prepared.bytes,control.bytes);
     assert.deepEqual(await render(prepared),await render(control));
   }
   await checkContinuousMix(bank,[4,4],[1,3]);
   await checkContinuousMix(bank,[4,4],[3,2]);
+  // Both samples outlast the 126-tick fade even at the fastest PCM8 rate.
+  const sustained=new Uint8Array(768+2*512),table=new DataView(sustained.buffer);
+  for (const slot of [0,1]) {
+    const offset=768+512*slot;
+    table.setUint32(8*slot,offset);table.setUint32(8*slot+4,512);
+    for (let i=0;i<512;i++) sustained[offset+i]=bank[768+64*slot+i%64];
+  }
+  await checkContinuousMix(sustained,[1,3],[1,3],true);
+  await checkContinuousMix(sustained,[3,1],[3,2],true);
   // P stays keyed across the boundary, but its 15-byte sample runs out
   // 7.5 ticks after onset at F4. At F0 it lasts until the explicit stop.
   const short=bank.slice();
