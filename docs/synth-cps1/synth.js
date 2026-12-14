@@ -286,7 +286,7 @@ function renderWorkspace() {
   }
   const wasPcm=pcmKeyboard;
   pcmKeyboard=!$('pcm').hidden || (!synth && lastCodeChip==='pcm');
-  if(!wasPcm && pcmKeyboard) for(const id of held.keys()) release(id);
+  if(wasPcm !== pcmKeyboard) for(const id of held.keys()) release(id);
   $('keyboardPanel').classList.toggle('pcm-keys',pcmKeyboard);
   $('pcmKeysHint').hidden=!pcmKeyboard;
   $('keyChannels').hidden=$('fretboardControls').hidden=pcmKeyboard;
@@ -619,7 +619,7 @@ function holdFm(id,ch,midi,song=null){
   scheduleRepeat(note);
 }
 function refreshRepeat(){
-  for(const note of held.values())scheduleRepeat(note);
+  for(const note of held.values())if(note.voice===undefined)scheduleRepeat(note);
   for(const button of $('fmTremolo').querySelectorAll('[data-repeat]'))
     button.setAttribute('aria-pressed',String(button.dataset.repeat===repeatMode));
   for(const phase of ['on','off']){
@@ -644,16 +644,21 @@ function press(id,entry) {
     try {
       const voice=pcmKeys.indexOf(entry.key);
       if(voice<0)return;
+      for(const previous of held.values()){
+        if(previous.voice===voice)release(previous.id);
+      }
       if(observation?.oki){
         const seen=observation.oki.voices[voice];
         const assigned=observation.assignments[voice]??seen.sample??seen.requestedSample;
         const sample=assigned==null || assigned<0 ? selectedSlot : assigned;
         const level=observation.attenuation??observation.oki.sourceAttenuation??sampleAttenuation;
         songNode.port.postMessage({keyboardPcm:{voice,sample,level}});
+        held.set(id,{id,voice,song:songNode});
         return;
       }
       oki.stop(voice);
       oki.play(voice,voiceSample(voice),sampleAttenuation);
+      held.set(id,{id,voice});
       startAudio().catch(fail);
     } catch (error) {fail(error);}
     return;
@@ -686,7 +691,10 @@ function press(id,entry) {
 }
 function release(id) {
   const note=held.get(id);
-  if(note){
+  if(note?.voice!==undefined){
+    if(note.song)note.song.port.postMessage({keyboardPcm:{voice:note.voice}});
+    else oki.stop(note.voice);
+  } else if(note){
     clearTimeout(note.timer);
     if(note.sounding)keyGate(note,false);
   }

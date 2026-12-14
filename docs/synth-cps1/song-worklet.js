@@ -26,8 +26,10 @@ class Song extends AudioWorkletProcessor {
       else if(data.keyboardPcm && this.keyboardPcm){
         const {voice,sample,level}=data.keyboardPcm;
         this.keyboardPcm.command(8<<voice);
-        this.keyboardPcm.command(128|sample);
-        this.keyboardPcm.command((16<<voice)|level);
+        if(sample!==undefined){
+          this.keyboardPcm.command(128|sample);
+          this.keyboardPcm.command((16<<voice)|level);
+        }
       }else if(data.fmEdit && this.fm){
         this.voiceState.invoke(data.fmEdit.method,data.fmEdit.args);
         if(this.paused)this.port.postMessage({editedFm:this.fmSnapshot()});
