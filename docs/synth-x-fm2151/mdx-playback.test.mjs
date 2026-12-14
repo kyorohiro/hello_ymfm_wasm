@@ -1151,7 +1151,7 @@ test('201 PCM8 repeats reuse stereo phrases and match linear audio through stop'
     view.setUint32(8*slot,offset);view.setUint32(8*slot+4,64);
     for (let i=0;i<64;i++) bank[offset+i]=(slot?0xbc:0x23)^(i*37);
   }
-  function score(padding,mode='rest',pans=[1,2],rates=[4,4],fade=null) {
+  function score(padding,mode='rest',pans=[1,2],rates=[4,4],fade=null,postRepeatP=null) {
     const end=[0xf1,0],tracks=Array.from({length:16},()=>end);
     function repeat(body) {
       const back=-(body.length+3);
@@ -1173,7 +1173,7 @@ test('201 PCM8 repeats reuse stereo phrases and match linear audio through stop'
         continuous:[0xf7,note,23],
       };
       const body=[...Array(padding).fill(0xe8),...notes[mode]];
-      tracks[part]=[0xfc,pans[slot],0xfb,15,0xed,rates[slot],...repeat(body),...(fade?[note,219]:[]),...end];
+      tracks[part]=[0xfc,pans[slot],0xfb,15,0xed,rates[slot],...repeat(body),...(slot===0 && postRepeatP ? postRepeatP : fade?[note,219]:[]),...end];
     }
     return trackSong(tracks,'KIT');
   }
@@ -1275,6 +1275,50 @@ test('201 PCM8 repeats reuse stereo phrases and match linear audio through stop'
     [130,[123,...speed,5,...tempo]]
   ]) {
     await checkFadeTiming([...initialFade,...events],129+5*Math.max(0,129-tempoTick));
+  }
+  // P changes sample after 12 ticks; W sustains throughout the fade. Slot 2
+  // is a short copy of slot 1, so length alone controls natural completion.
+  const tailBank=new Uint8Array(sustained.length+16);
+  tailBank.set(sustained);
+  const slotOne=table.getUint32(8);
+  tailBank.set(sustained.subarray(slotOne,slotOne+16),sustained.length);
+  const tailTable=new DataView(tailBank.buffer);
+  tailTable.setUint32(16,sustained.length);tailTable.setUint32(20,16);
+  const fadeFrame=tick=>Math.round((201*24+tick)*7056/625);
+  for (const [mode,pans] of [['rest',[1,2]],['overlap',[3,2]]]) {
+    const build=(padding,tail)=>score(padding,mode,pans,[1,3],initialFade,tail);
+    const linear=tail=>({bytes:mdxPlayback(build(0,tail),tailBank)});
+    async function compareDelayed(tail,explicit) {
+      const expanded=await prepareMdxPlayback(build(700,tail),tailBank);
+      assert.equal(Boolean(expanded.repeat),mode==='rest');
+      const audio=await render(expanded);
+      assert.deepEqual(audio,await render(linear(tail)));
+      // A written rest moves the note itself to the delayed key-on tick.
+      assert.deepEqual(audio,await render(linear(explicit)));
+      return audio;
+    }
+    const silent=await render(linear([0x80,11,127]));
+    for (const slot of [1,2]) for (const delay of [0,4,9]) {
+      const note=0x80+slot;
+      const tail=[0x80,11,0xf0,delay,note,199];
+      const explicit=[0x80,11,...(delay?[delay-1]:[]),note,199-delay];
+      const audio=await compareDelayed(tail,explicit);
+      const first=audio[0].findIndex((v,i)=>v!==silent[0][i]);
+      assert.ok(Math.abs(first-fadeFrame(12+delay))<16,'retrigger at tick '+(12+delay)+' frame '+first);
+      const tailSounds=audio[0].subarray(-128).some(value=>value!==0);
+      assert.equal(tailSounds,slot===1,'natural end of slot '+slot);
+      assert.ok(audio[1].subarray(-128).some(value=>value!==0),'W remains audible');
+    }
+    // Base attenuation 37 reaches the PCM8 mute threshold (43) at tick 12.
+    const quiet=await render(linear([0x80,7,127]));
+    for (const delay of [3,4,5]) {
+      const setup=[0x80,7,0xfb,128+37];
+      const audio=await compareDelayed([...setup,0xf0,delay,0x81,199],
+        [...setup,delay-1,0x81,199-delay]);
+      assert.equal(audio[0].every((v,i)=>v===quiet[0][i]),delay>=4,
+        'fade attenuation at delayed tick '+(8+delay));
+      assert.ok(audio[1].subarray(-128).some(value=>value!==0));
+    }
   }
   // P stays keyed across the boundary, but its 15-byte sample runs out
   // 7.5 ticks after onset at F4. At F0 it lasts until the explicit stop.
