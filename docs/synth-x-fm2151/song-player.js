@@ -104,14 +104,30 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
   }
   const attached=new WeakMap(),bankChoices=new WeakMap();
   let importId=0,missingBank='';
-  function clearBankRequest() {missingBank='';$('attachBank').hidden=true;}
+  const bankChoice=$('songBankChoice');
+  let pendingBanks=[];
+  function clearBankRequest() {
+    missingBank='';
+    pendingBanks=[];
+    bankChoice.hidden=true;
+    bankChoice.replaceChildren();
+    $('attachBank').hidden=true;
+  }
+  function useBank(bank) {
+    attached.set(tracks[$('songs').selectedIndex],bank);
+    clearBankRequest();
+    $('playSong').click();
+  }
+  bankChoice.onchange=()=>{
+    const bank=pendingBanks[bankChoice.selectedIndex-1];
+    if (bank) useBank(bank);
+  };
   $('attachBank').onclick=()=>$('songBankFile').click();
   $('songBankFile').onchange=({target})=>{
     const [bank]=target.files;target.value='';
     if (!bank || !missingBank) return;
     if (bank.name.toLowerCase()!==missingBank.toLowerCase()) {fail(Error('Select '+missingBank+'.'));return;}
-    attached.set(tracks[$('songs').selectedIndex],bank);
-    clearBankRequest();$('playSong').click();
+    useBank(bank);
   };
   async function loadSong(file,request) {
     const buffer=await file.arrayBuffer();
@@ -126,12 +142,26 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
     const bank=attached.get(file)??(candidates.length===1?candidates[0]:null);
     if (!bank) {
       if (request===revision) {
+        clearBankRequest();
         missingBank=name;
+        if (candidates.length>1) {
+          pendingBanks=candidates;
+          bankChoice.add(new Option('Choose '+name+'…'));
+          for (const [i, candidate] of candidates.entries()) {
+            bankChoice.add(new Option(candidate.webkitRelativePath || (i+1)+'. '+candidate.name));
+          }
+          bankChoice.hidden=false;
+        }
         $('attachBank').textContent='Select '+name+'…';$('attachBank').hidden=false;
       }
       throw Error('Select '+name+' to play '+file.name+'.');
     }
-    return compileMdx(bytes,new Uint8Array(await bank.arrayBuffer()),request);
+    try {
+      return await compileMdx(bytes,new Uint8Array(await bank.arrayBuffer()),request);
+    } catch (error) {
+      if (request===revision) attached.delete(file);
+      throw error;
+    }
   }
   function selectSongs(added,banks=[]) {
     stop();
@@ -161,8 +191,7 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
       if (!added.length && banks.length && missingBank) {
         const matches=banks.filter(f=>f.name.toLowerCase()===missingBank.toLowerCase());
         if(matches.length!==1) throw Error('Select '+missingBank+'.');
-        attached.set(tracks[$('songs').selectedIndex],matches[0]);
-        clearBankRequest();$('playSong').click();return;
+        useBank(matches[0]);return;
       }
       if (!added.length) throw Error('No MDX, VGM or VGZ tracks found.');
       selectSongs(added,banks);

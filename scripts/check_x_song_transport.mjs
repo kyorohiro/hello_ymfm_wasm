@@ -6,9 +6,51 @@ import {readFile} from 'node:fs/promises';
 import {extname, resolve, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {chromium, webkit} from 'playwright';
+import {mdxBankName} from '../docs/synth-x-fm2151/mdx.js';
+import {createStoredZipBytes} from '../docs/vgm_analyzer/stored_zip.js';
 
 const files = process.argv.slice(2);
 assert.ok(files.length, 'Expected a song path');
+async function checkBankSelection(page, scorePath, bankPath) {
+  const score = await readFile(scorePath);
+  const name = mdxBankName(score);
+  if (!name) return;
+  const bank = await readFile(bankPath);
+  const archive = createStoredZipBytes([
+    {name:'first/song.mdx', data:score},
+    {name:'second/song.mdx', data:score},
+    {name:'second/' + name, data:bank},
+    {name:'other/' + name, data:new Uint8Array(1)},
+  ]);
+  const input = page.locator('#songFile');
+  const play = page.locator('#playSong');
+  const choice = page.locator('#songBankChoice');
+  await input.setInputFiles({name:'banks.zip', mimeType:'application/zip', buffer:Buffer.from(archive)});
+  // The page already contains the original song, followed by the two ZIP members.
+  await play.click();
+  await choice.waitFor();
+  assert.equal(await choice.locator('option').count(), 3);
+  await page.locator('#songs').selectOption('2');
+  assert.ok(await choice.isHidden());
+  await play.click();
+  await page.waitForFunction(() => !pauseSong.disabled);
+  await page.locator('#songs').selectOption('1');
+  await play.click();
+  await choice.waitFor();
+  const label = await choice.locator('option').allTextContents();
+  await choice.selectOption({label:label.find(path => path.endsWith('/second/' + name))});
+  await page.waitForFunction(() => !pauseSong.disabled);
+  await page.locator('#stopSong').click();
+  await play.click();
+  await page.waitForFunction(() => !pauseSong.disabled);
+  assert.ok(await choice.isHidden());
+  await input.setInputFiles(scorePath);
+  await play.click();
+  await page.locator('#attachBank').waitFor();
+  assert.ok(await choice.isHidden());
+  await page.locator('#songBankFile').setInputFiles(bankPath);
+  await page.waitForFunction(() => !pauseSong.disabled);
+}
 const root = fileURLToPath(new URL('../docs/', import.meta.url));
 const types = {'.html':'text/html', '.js':'text/javascript', '.wasm':'application/wasm', '.css':'text/css'};
 const server = createServer(async (req, res) => {
@@ -65,6 +107,10 @@ try {
       assert.ok(await page.locator('#songSeek').isDisabled());
       await page.locator('#playSong').click();
       await page.waitForFunction(() => !pauseSong.disabled && Number(songSeek.value) > 0 && Number(songSeek.value) < 2);
+      if (/\.mdx$/i.test(files[0]) && files.length === 2) {
+        await checkBankSelection(page, ...files);
+        console.log(engine.name(), 'passed same-folder, ambiguous, remembered and missing PDX selection');
+      }
       assert.deepEqual(errors, []);
       console.log(engine.name(), 'passed paused and playing scrubs, cancelled drag, stop and restart');
     } finally { await browser.close(); }

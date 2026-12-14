@@ -1145,3 +1145,7 @@ KMSM023、KMSM034（KMSM028.PDX）、KMSM048、UTABI45H の4曲を48 kHzで再�
 ### ブラウザーでのシーク取り消し・連続操作
 
 Chromium と WebKit の実画面で KMSM023.MDX＋KMSM023.PDX と約119秒の VGM をそれぞれ読み込んだ。一時停止して17→7→12秒と続けて指定し、12秒の停止位置から4秒までドラッグした後に pointercancel を送ると、スライダーと時刻表示は12秒に戻った。再開後の17→7秒への再指定、シーク直後の Stop、曲頭からの再生も両形式で確認した。[ブラウザー検証スクリプト](../../scripts/check_x_song_transport.mjs)
+
+### ZIP 内の同名 PDX の選択
+
+KMSM023.MDX を2フォルダーに配置し、一方の曲と同じフォルダーに正しい PDX、別フォルダーに同名の1バイトのファイルを入れた ZIP を Chromium と WebKit に読み込んだ。曲の隣に PDX がある場合は直接再生でき、もう一方では ZIP 内のパスから選択できた。曲の切り替えで候補が閉じること、選択後の Stop → Play で同じ PDX を使うこと、MDX 単体を別途読み込んだ場合は外部 PDX を選んで再生できることも確認した。[ブラウザー検証スクリプト](../../scripts/check_x_song_transport.mjs)
