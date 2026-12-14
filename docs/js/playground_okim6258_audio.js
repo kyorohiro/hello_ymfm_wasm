@@ -8,7 +8,7 @@ const modules = new WeakMap();
  * @param {AudioNode|null} destination
  * @param {{clock?:number,flags?:number,wasmUrl?:string|URL,workletUrl?:string|URL,signal?:AbortSignal,fetch?:typeof fetch}} [options]
  */
-export async function createOki6258Audio(context, destination, {clock = OKIM6258_CLOCK, flags = 12,
+export async function createOki6258Audio(context, destination, {clock = OKIM6258_CLOCK, flags = 12, processorName = 'tetorica-okim6258',
   wasmUrl = new URL('../generated/okim6258_wasm.wasm', import.meta.url),
   workletUrl = new URL('./playground_okim6258_worklet.js?v=rf5c164-notes-1', import.meta.url), signal, fetch:fetchBytes = nativeFetch} = {}) {
   validateChipClock(clock);
@@ -37,7 +37,7 @@ export async function createOki6258Audio(context, destination, {clock = OKIM6258
     module,
   ]));
   signal?.throwIfAborted();
-  const node = new AudioWorkletNode(context, 'tetorica-okim6258', {
+  const node = new AudioWorkletNode(context, processorName, {
     numberOfInputs:0, numberOfOutputs:1, outputChannelCount:[2], processorOptions:{wasmBinary, clock, flags},
   });
   const channel = new MessageChannel();

@@ -25,7 +25,7 @@ import {createFretboardLayout,createFretboardState,buildKeyboard,renderFretboard
   setInstrument,setFretPosition,setStringWindowIndex,shiftFretPosition,shiftStringWindowIndex} from '../synth/synth_keyboard.js';
 import {createSynthOutputVisualizer} from '../synth/synth_output_visualizer.js';
 import {createOki6258Audio} from '../js/playground_okim6258_audio.js';
-import {createOki6258Client} from '../js/playground_okim6258.js';
+import {createTimedSampleClient} from '../js/okim6258_timed.js';
 import {encodeOki6258,summarizeOki6258} from '../js/okim6258synth.js';
 import {CHIP_CLOCKS} from '../js/playground_chip_clock.js';
 import {selectPlaygroundDeclarations} from '../playground/playground_declarations.js';
@@ -33,6 +33,7 @@ import {setupSynthMonacoEditor} from '../synth/synth_monaco_editor.js';
 
 const $ = id => document.getElementById(id);
 const clock = CHIP_CLOCKS.x68000;
+const sampleWorklet={processorName:'tetorica-timed-msm6258',workletUrl:new URL('../js/okim6258_timed_worklet.js',import.meta.url)};
 const status = message => { $('status').textContent = message; };
 const fail = error => status(error.message ?? String(error));
 const scope = createSynthOutputVisualizer({trace:'#a5df69',waveformMinRange:.04});
@@ -136,12 +137,12 @@ async function startAudio() {
       const fm = await createYm2151Audio(context,gains[0],{
         workletUrl:new URL('../js/ym2151_timed_worklet.js',import.meta.url),processorName:'tetorica-timed-opm',
       });
-      const endpoint = await createOki6258Audio(context,gains[1],{flags:localSample.flags});
+      const endpoint = await createOki6258Audio(context,gains[1],{...sampleWorklet,flags:localSample.flags});
       const psgEndpoint=await createAy8910Audio(context,gains[2],{clock:x1Clock,type:16});
       const psg=createAy8910Client(psgEndpoint.port,psgEndpoint);
       psg.initialize();
       psg.allNotesOff();
-      const adpcm = createOki6258Client(endpoint.port);
+      const adpcm = createTimedSampleClient(endpoint.port);
       await adpcm.loadMemory(selectedBytes(localSample));
       adpcm.setPan(!(localSample.pan&2),!(localSample.pan&1));
 
@@ -617,16 +618,16 @@ let decoderVersion=0;
 async function installDecoder(s,current) {
   const version=++decoderVersion;
   const synth=audio;
-  const endpoint=await createOki6258Audio(synth.context,synth.gains[1],{clock:s.clock,flags:s.flags});
+  const endpoint=await createOki6258Audio(synth.context,synth.gains[1],{...sampleWorklet,clock:s.clock,flags:s.flags});
   let adopted=false;
   try {
-    const adpcm=createOki6258Client(endpoint.port,{clock:s.clock});
+    const adpcm=createTimedSampleClient(endpoint.port,{clock:s.clock});
     await adpcm.loadMemory(selectedBytes(s));
     if (version!==decoderVersion || !current()) return false;
     await adpcm.setClock(s.clock);
     if (version!==decoderVersion || !current()) return false;
     adpcm.setDivider(s.divisor);adpcm.setPan(!(s.pan&2),!(s.pan&1));
-    synth.endpoint.dispose();Object.assign(synth,{adpcm,endpoint});adopted=true;
+    synth.adpcm.dispose();synth.endpoint.dispose();Object.assign(synth,{adpcm,endpoint});adopted=true;
     return true;
   } finally {if (!adopted) endpoint.dispose();}
 }
@@ -911,7 +912,7 @@ editor = setupSynthMonacoEditor({
     '\ninterface PlaygroundYm2151 extends X1OpmTiming {loadVoice(channel:number,path:string):Promise<void>}'+
     '\ninterface X1Psg extends Pick<PlaygroundAy8910,"build"|"compile"|"schedule"|"clearSchedule"|"captureState"> {loadPreset(channel:0|1|2,path:string):Promise<void>; noteOn(channel:0|1|2,note:number|string):void; keyOff(channel:0|1|2):void}'+
     '\ndeclare const psg:X1Psg; declare function useSoundChip(name:"ay8910"):Promise<X1Psg>;'+
-    '\ninterface PlaygroundOki6258 {loadSample(path:string):Promise<void>}'+
+    '\ninterface XSampleRecorder {atSample(frame:number):XSampleRecorder;atSeconds(seconds:number):XSampleRecorder;play():XSampleRecorder;stop():XSampleRecorder}\ninterface XSamplePlan {readonly chip:"okim6258";readonly version:1;readonly referenceSampleRate:number;readonly operations:readonly unknown[]}\ninterface PlaygroundOki6258 {build(callback:(r:XSampleRecorder)=>void,options?:{referenceSampleRate?:number}):XSamplePlan;compile(plan:XSamplePlan):Promise<{method:"play"|"stop";offsetSeconds:number}[]>;captureState():Promise<{playing:boolean;bytePosition:number;frame:number;clock:number;sampleRate:number;instanceId:string}>;schedule(plan:XSamplePlan,options:PlaygroundAy8910ScheduleOptions):Promise<PlaygroundAy8910ScheduleReceipt>;clearSchedule(name:string):Promise<boolean>;loadSample(path:string):Promise<void>}'+
     '\ntype X1OpmMethods="setAlgo"|"setOperator"|"setPan"|"setNote"|"setFrequency"|"setPitch"|"keyOn"|"keyOff"|"setNoise"|"writeRegister";'+
     '\ntype X1OpmRecorder={ [K in X1OpmMethods]:(...args:Parameters<PlaygroundYm2151[K]>)=>X1OpmRecorder } & {atSample(frame:number):X1OpmRecorder;atSeconds(seconds:number):X1OpmRecorder;noteOn(ch:number,note:number|string,mask?:number):X1OpmRecorder};'+
     '\ninterface X1OpmPlan {readonly chip:"ym2151";readonly version:1;readonly referenceSampleRate:number;readonly operations:readonly unknown[]}'+
@@ -1040,10 +1041,13 @@ function psgChannel(value){
 }
 // Stop can terminate the Worker before its cleanup runs. Retire its reservations
 // on the same AudioWorklet port before a subsequent Run can add new ones.
-const scheduleOwners={psg:new Set(),opm:new Set()};
+const scheduleOwners={psg:new Set(),opm:new Set(),pcm:new Set()};
+function timedChip(name){
+  return {psg:audio?.psg,opm:audio?.timedOpm,pcm:audio?.adpcm}[name];
+}
 function stopCode() {
   for(const [chip,owners] of Object.entries(scheduleOwners)){
-    const client=chip==='opm'?audio?.timedOpm:audio?.psg;
+    const client=timedChip(chip);
     for(const owner of owners) client._timedOperations.releaseOwner(owner).catch(fail);
     owners.clear();
   }
@@ -1073,13 +1077,24 @@ $('run').onclick = async () => {
           try {
             const [first,path]=data.args;
             let value;
-            const isOpm=data.method==='opmRead' || data.method==='opmTimed';
-            const timedClient=isOpm?audio.timedOpm:audio.psg;
-            const owners=isOpm?scheduleOwners.opm:scheduleOwners.psg;
-            if (data.method==='psgRead' || data.method==='opmRead') {
+            const match=/^(opm|psg|pcm)(Timed|Read)$/.exec(data.method);
+            const timedClient=match && timedChip(match[1]);
+            const owners=match && scheduleOwners[match[1]];
+            if(data.method==='commitGroup'){
+              const [names,transaction,owner]=data.args;
+              const controllers=names.map(name=>timedChip(name)._timedOperations);
+              const context=audio.context;
+              const startFrame=Math.ceil((context.currentTime+.05)*context.sampleRate);
+              const results=await Promise.allSettled(controllers.map(c=>c.commit(transaction,owner,startFrame)));
+              const failed=results.find(r=>r.status==='rejected');
+              if(failed){
+                await Promise.all(controllers.map(c=>c.cancelOwner(owner)));
+                throw failed.reason;
+              }
+            } else if (match?.[2]==='Read') {
               if (!['compile','captureState'].includes(first)) throw Error('Unknown timed read operation');
               value=await timedClient[first](...data.args.slice(1));
-            } else if (data.method==='psgTimed' || data.method==='opmTimed') {
+            } else if (match?.[2]==='Timed') {
               const [, ...args]=data.args;
               const controller=timedClient._timedOperations;
               let owner;
@@ -1118,8 +1133,8 @@ $('run').onclick = async () => {
         }
         if (data.error) throw Error(data.error);
         if (data.status) {status(data.status); $('applyCode').disabled=false; return;}
-        if (data.done && (scheduleOwners.psg.size || scheduleOwners.opm.size)) {
-          $('applyCode').disabled=false; status(scheduleOwners.opm.size?'FM schedule applied':'PSG schedule applied'); return;
+        if (data.done && Object.values(scheduleOwners).some(owners=>owners.size)) {
+          $('applyCode').disabled=false; status(scheduleOwners.pcm.size?'Sample schedule applied':scheduleOwners.opm.size?'FM schedule applied':'PSG schedule applied'); return;
         }
         if (data.done) {flushProject();updateSaveButtons();worker.terminate(); worker=null; $('applyCode').disabled=true; status('Finished'); return;}
         if(data.chip==='ay8910'){
@@ -1406,21 +1421,24 @@ $('demoCassette').onclick=async ()=>{
       pan:0,flags:4,range:'Synthesized kick'};
     const source=`await opm.loadVoice(0, "/presets/bass.opm");
 await adpcm.loadSample("/samples/sample-1.adpcm");
-setBpm(112);
-
-// Edit the eight bass notes or kick steps, then press Apply.
+const bpm = 112;
+const stepSeconds = 60 / bpm / 2;
 const bass = ["C2", "C2", "G2", "Eb2", "F2", "Ab2", "G2", "Bb1"];
-const kick = [true, false, false, true, true, false, false, false];
+const kicks = [0, 3, 4];
+const repeatSeconds = bass.length * stepSeconds;
 
-liveLoop("bass-and-kick", async () => {
-  for (let step = 0; step < bass.length; step++) {
-    if (kick[step]) adpcm.play();
-    opm.noteOn(0, bass[step]);
-    await beat(0.35);
-    opm.keyOff(0);
-    await beat(0.15);
-  }
-});`;
+// Both patterns start on the same audio frame. Edit either one and press Apply.
+const notes = opm.build(r => {
+  bass.forEach((note, step) => {
+    r.atSeconds(step * stepSeconds).noteOn(0, note);
+    r.atSeconds((step + 0.7) * stepSeconds).keyOff(0);
+  });
+});
+const hits = adpcm.build(r => {
+  kicks.forEach(step => r.atSeconds(step * stepSeconds).play());
+});
+await opm.schedule(notes, {name:"bass", repeatSeconds});
+await adpcm.schedule(hits, {name:"kick", repeatSeconds});`;
     await openCassette({source,presets:{'bass.opm':bassPreset},samples:[[1,sample]]});
     status('Bass and kick demo ready');
   } catch(error) { fail(error); }

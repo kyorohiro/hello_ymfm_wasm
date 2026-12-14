@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createPlaygroundCodeRuntime} from '../js/playground_code_runtime.js';
 
+import {buildSampleOperations} from '../js/okim6258_timed.js';
 import {buildOpmOperations} from '../js/ym2151_timed.js';
 import {buildAyOperations} from '../js/ay8910_operations.js';
 
@@ -28,16 +29,25 @@ chips.okim6258.loadSample=path=>requestHost('loadSample',[path]);
 function attachTiming(chip,prefix,build){
   chip.build=build;
   for(const method of ['compile','captureState']) chip[method]=(...args)=>requestHost(prefix+'Read',[method,...args]);
-  const timed={};
+  const timed={prefix};
   for(const method of ['stage','commit','abort','schedule','clearSchedule','cancelOwner','releaseOwner'])
     timed[method]=(...args)=>requestHost(prefix+'Timed',[method,...args]);
   Object.defineProperty(chip,'_timedOperations',{value:timed});
   chip.schedule=timed.schedule;
   chip.clearSchedule=timed.clearSchedule;
 }
+attachTiming(chips.okim6258,'pcm',buildSampleOperations);
 attachTiming(chips.ay8910,'psg',buildAyOperations);
 attachTiming(chips.ym2151,'opm',(callback,options)=>buildOpmOperations(callback,options,keyMasks));
 const runtime = createPlaygroundCodeRuntime({
+  async commitTimedGroup(controllers,tx,owner){
+    const paired=controllers.filter(c=>c.prefix==='opm'||c.prefix==='pcm');
+    if(paired.length===2){
+      await requestHost('commitGroup',[paired.map(c=>c.prefix),tx,owner]);
+      controllers=controllers.filter(c=>!paired.includes(c));
+    }
+    for(const controller of controllers) await controller.commit(tx,owner);
+  },
   ensureReady:()=>{}, now:()=>performance.now()/1000,
   supportedSoundChips:Object.keys(chips), useSoundChip:name=>chips[name],
   prepareSource:source=>'const opm=await useSoundChip("ym2151"), adpcm=await useSoundChip("okim6258"), psg=await useSoundChip("ay8910");\n{\n'+source+'\n}',

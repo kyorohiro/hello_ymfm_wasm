@@ -17,7 +17,7 @@ try{
   const entries=[
     'docs/synth-x-fm2151/synth.js','docs/synth-x-fm2151/synth.css',
     'docs/synth-x-fm2151/mdx-worker.js','docs/synth-x-fm2151/code-worker.js','docs/synth-x-fm2151/song-worklet.js',
-    'docs/js/playground_ay8910_worklet.js','docs/js/ym2151_timed_worklet.js','docs/js/playground_okim6258_worklet.js',
+    'docs/js/playground_ay8910_worklet.js','docs/js/ym2151_timed_worklet.js','docs/js/okim6258_timed_worklet.js',
   ];
   const chips=['ym2151','okim6258','ay8910'];
   await copyReadableModules({root,stage:web,entries,factories:chips.map(chip=>'docs/generated/'+chip+'_wasm.js')});

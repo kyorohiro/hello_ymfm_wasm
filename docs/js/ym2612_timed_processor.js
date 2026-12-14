@@ -17,7 +17,7 @@ const transactionKey = value => {
 export function createYm2612TimedProcessor({performance: timeline, getState, getConfig, dispatch,
   nowFrame, sampleRate, leadFrames = 128, protocol = 'ym2612Timed', errorType = 'ym2612-timed-error',
   validateOperations = validateYm2612Operations, createResolver = createYm2612OperationResolver,
-  createResetState = createYm2612OperationResetState, createSnapshot = createYm2612TimedSnapshot}) {
+  createResetState = createYm2612OperationResetState, createSnapshot = createYm2612TimedSnapshot, commandForOperation}) {
   const staged = new Map();
   let resolver, resolverClock;
   const freshTime = () => (nowFrame() + leadFrames) / sampleRate;
@@ -41,9 +41,11 @@ export function createYm2612TimedProcessor({performance: timeline, getState, get
       Object.keys(options).some(key => !['name','repeatSeconds'].includes(key))) throw new TypeError('Invalid YM2612 schedule options');
     const config=getConfig();
     const plan = validateOperations(operations, {...config,validateArguments:false});
-    const admissionResolver=createResolver(config);
+    const admissionResolver=commandForOperation ? null : createResolver(config);
     let admissionState=createResetState();
     const entries=plan.operations.map(operation=>{
+      if(commandForOperation) return {offsetSeconds:ym2612OperationOffsetSeconds(operation,plan.referenceSampleRate),
+        command:commandForOperation(operation)};
       const resolved=admissionResolver.resolve(operation,admissionState);admissionState=resolved.state;
       return {offsetSeconds:ym2612OperationOffsetSeconds(operation,plan.referenceSampleRate),
         command:{method:'applyTimedOperation',operation,writeCost:Math.max(1,resolved.writes.length)}};
@@ -115,7 +117,12 @@ export function createYm2612TimedProcessor({performance: timeline, getState, get
     if (payload.action === 'commit') {
       // Use one fresh anchor after the user evaluation has completed, not its old stage time.
       const records = staged.get(key)?.records ?? new Map();
-      const receipt = timeline.commitPatterns(changesFor(records, {...ownerContext,time:Math.max(freshTime(),ownerContext.time)}), {session,owner}, reportTo(port,ownerContext));
+      let time=Math.max(freshTime(),ownerContext.time);
+      if(payload.startFrame!==undefined){
+        if(!Number.isSafeInteger(payload.startFrame) || payload.startFrame<nowFrame()) throw RangeError('Missed shared schedule start frame');
+        time=payload.startFrame/sampleRate;
+      }
+      const receipt = timeline.commitPatterns(changesFor(records, {...ownerContext,time}), {session,owner}, reportTo(port,ownerContext));
       staged.delete(key);
       return receipt;
     }

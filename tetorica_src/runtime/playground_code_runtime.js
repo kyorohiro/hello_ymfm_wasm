@@ -53,6 +53,7 @@ let nextScheduleRuntime=0;
  * @property {(state:PlaygroundCodeRuntimeState)=>void} [onState]
  * @property {()=>unknown} [beforeStopSoundChips] Await the host output fade before releasing notes/resources.
  * @property {()=>unknown} [stopSoundChips] Stop the borrowed chips; may return a promise.
+ * @property {Function} [commitTimedGroup] Commit staged chip controllers on one host audio clock.
  * @property {boolean} [guardExecution]
  * @property {object} [realm] Realm whose user-code network/navigation guards are installed temporarily.
  * @property {typeof globalThis.setTimeout} [setTimer]
@@ -73,7 +74,7 @@ let nextScheduleRuntime=0;
 export function createPlaygroundCodeRuntime({ensureReady,now,useSoundChip,supportedSoundChips=CODE_SOUND_CHIPS,getFm=()=>null,createMidi,createMidiPart,fx={},
   resolveNoteTarget=(target,_method,args)=>Number.isInteger(args[0])?{target,channel:args[0]}:null,
   readFile=()=>{throw Error('Virtual files are unavailable');},prepareSource=source=>source,
-  onLog=()=>{},onState=()=>{},beforeStopSoundChips=()=>{},stopSoundChips=()=>{},guardExecution=true,realm=globalThis,
+  onLog=()=>{},onState=()=>{},beforeStopSoundChips=()=>{},stopSoundChips=()=>{},commitTimedGroup,guardExecution=true,realm=globalThis,
   setTimer=(fn,ms)=>setTimeout(fn,ms),clearTimer=id=>clearTimeout(id),createTaskChannel,
 }={}) {
   for(const fn of [ensureReady,now,useSoundChip,getFm,resolveNoteTarget,readFile,prepareSource,onLog,onState,beforeStopSoundChips,stopSoundChips,setTimer,clearTimer]) {
@@ -195,7 +196,9 @@ export function createPlaygroundCodeRuntime({ensureReady,now,useSoundChip,suppor
   async function commitTimedEvaluation(scope) {
     await waitForScope(Promise.all(scope.timedPending),scope);check(scope);
     for(const controller of scope.timedState.entryControllers)scope.timedControllers.add(controller);
-    for(const controller of scope.timedControllers) {
+    if(commitTimedGroup && scope.timedControllers.size>1) {
+      await waitForScope(commitTimedGroup([...scope.timedControllers],scope.timedTransaction,scope.timedState.entryOwner),scope);check(scope);
+    } else for(const controller of scope.timedControllers) {
       await waitForScope(controller.commit(scope.timedTransaction,scope.timedState.entryOwner),scope);check(scope);
     }
     for(const controller of scope.timedControllers)scope.timedState.entryControllers.add(controller);

@@ -6,10 +6,10 @@ import {createProcessorPerformance} from './playground_performance_processor.js?
 import {Oki6258VoiceInspector} from './playground_okim6258_inspector.js?v=pokey-prepare-1';
 import {receiveChipInspector} from './playground_chip_inspector_state.js?v=rf5c164-notes-1';
 
-class Processor extends AudioWorkletProcessor {
+export class Oki6258Processor extends AudioWorkletProcessor {
   constructor(options) {
     super(); this.dead = false;
-    this.performance = createProcessorPerformance({chip:'okim6258', apply:(data, port) => this.apply(data, port),
+    this.performance = createProcessorPerformance({chip:'okim6258',releasePatternNotes:!!options.processorOptions.releasePatternNotes, apply:(data,port,frame,metadata)=>this.apply(data,port,frame,metadata),
       prepare:(data, port) => {
         if(data.method==='stopVoices'){this.apply(data,port);return null;}
         if(this.rejectHeldRequest(data,port))return null;
@@ -99,4 +99,4 @@ class Processor extends AudioWorkletProcessor {
     else { left.fill(0); right.fill(0); }
   }
 }
-registerProcessor('tetorica-okim6258', Processor);
+registerProcessor('tetorica-okim6258', Oki6258Processor);

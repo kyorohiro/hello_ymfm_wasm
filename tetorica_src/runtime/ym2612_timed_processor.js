@@ -113,7 +113,12 @@ export function createYm2612TimedProcessor({performance: timeline, getState, get
     if (payload.action === 'commit') {
       // Use one fresh anchor after the user evaluation has completed, not its old stage time.
       const records = staged.get(key)?.records ?? new Map();
-      const receipt = timeline.commitPatterns(changesFor(records, {...ownerContext,time:Math.max(freshTime(),ownerContext.time)}), {session,owner}, reportTo(port,ownerContext));
+      let time=Math.max(freshTime(),ownerContext.time);
+      if(payload.startFrame!==undefined){
+        if(!Number.isSafeInteger(payload.startFrame) || payload.startFrame<nowFrame()) throw RangeError('Missed shared schedule start frame');
+        time=payload.startFrame/sampleRate;
+      }
+      const receipt = timeline.commitPatterns(changesFor(records, {...ownerContext,time}), {session,owner}, reportTo(port,ownerContext));
       staged.delete(key);
       return receipt;
     }
