@@ -113,6 +113,19 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
     bankChoice.replaceChildren();
     $('attachBank').hidden=true;
   }
+  function showBankRequest(name,candidates) {
+    clearBankRequest();
+    missingBank=name;
+    if (candidates.length) {
+      pendingBanks=candidates;
+      bankChoice.add(new Option('Choose '+name+'…'));
+      for (const [i, candidate] of candidates.entries()) {
+        bankChoice.add(new Option(candidate.webkitRelativePath || (i+1)+'. '+candidate.name));
+      }
+      bankChoice.hidden=false;
+    }
+    $('attachBank').textContent='Select '+name+'…';$('attachBank').hidden=false;
+  }
   function useBank(bank) {
     attached.set(tracks[$('songs').selectedIndex],bank);
     clearBankRequest();
@@ -142,24 +155,19 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
     const bank=attached.get(file)??(candidates.length===1?candidates[0]:null);
     if (!bank) {
       if (request===revision) {
-        clearBankRequest();
-        missingBank=name;
-        if (candidates.length>1) {
-          pendingBanks=candidates;
-          bankChoice.add(new Option('Choose '+name+'…'));
-          for (const [i, candidate] of candidates.entries()) {
-            bankChoice.add(new Option(candidate.webkitRelativePath || (i+1)+'. '+candidate.name));
-          }
-          bankChoice.hidden=false;
-        }
-        $('attachBank').textContent='Select '+name+'…';$('attachBank').hidden=false;
+        showBankRequest(name,candidates);
       }
       throw Error('Select '+name+' to play '+file.name+'.');
     }
     try {
-      return await compileMdx(bytes,new Uint8Array(await bank.arrayBuffer()),request);
+      const song=await compileMdx(bytes,new Uint8Array(await bank.arrayBuffer()),request);
+      if (request===revision) clearBankRequest();
+      return song;
     } catch (error) {
-      if (request===revision) attached.delete(file);
+      if (request===revision) {
+        attached.delete(file);
+        showBankRequest(name,matches);
+      }
       throw error;
     }
   }

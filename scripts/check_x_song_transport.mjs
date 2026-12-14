@@ -19,6 +19,7 @@ async function checkBankSelection(page, scorePath, bankPath) {
   const archive = createStoredZipBytes([
     {name:'first/song.mdx', data:score},
     {name:'second/song.mdx', data:score},
+    {name:'other/song.mdx', data:score},
     {name:'second/' + name, data:bank},
     {name:'other/' + name, data:new Uint8Array(1)},
   ]);
@@ -26,7 +27,7 @@ async function checkBankSelection(page, scorePath, bankPath) {
   const play = page.locator('#playSong');
   const choice = page.locator('#songBankChoice');
   await input.setInputFiles({name:'banks.zip', mimeType:'application/zip', buffer:Buffer.from(archive)});
-  // The page already contains the original song, followed by the two ZIP members.
+  // The page already contains the original song, followed by the three ZIP songs.
   await play.click();
   await choice.waitFor();
   assert.equal(await choice.locator('option').count(), 3);
@@ -38,17 +39,31 @@ async function checkBankSelection(page, scorePath, bankPath) {
   await play.click();
   await choice.waitFor();
   const label = await choice.locator('option').allTextContents();
+  await choice.selectOption({label:label.find(path => path.endsWith('/other/' + name))});
+  await choice.waitFor();
+  await page.waitForFunction(() => !playSong.disabled && document.querySelector('#status').textContent.includes('PDX'));
   await choice.selectOption({label:label.find(path => path.endsWith('/second/' + name))});
   await page.waitForFunction(() => !pauseSong.disabled);
   await page.locator('#stopSong').click();
   await play.click();
   await page.waitForFunction(() => !pauseSong.disabled);
   assert.ok(await choice.isHidden());
+  await page.locator('#songs').selectOption('3');
+  await play.click();
+  await choice.waitFor();
+  assert.ok((await page.locator('#status').textContent()).includes('Incomplete PDX'));
+  await choice.selectOption({label:label.find(path => path.endsWith('/second/' + name))});
+  await page.waitForFunction(() => !pauseSong.disabled);
   await input.setInputFiles(scorePath);
   await play.click();
   await page.locator('#attachBank').waitFor();
   assert.ok(await choice.isHidden());
-  await page.locator('#songBankFile').setInputFiles(bankPath);
+  const external = page.locator('#songBankFile');
+  await external.setInputFiles({name:'wrong.pdx', mimeType:'application/octet-stream', buffer:bank});
+  await page.waitForFunction(() => !attachBank.hidden && document.querySelector('#status').textContent.startsWith('Select '));
+  await external.setInputFiles({name, mimeType:'application/octet-stream', buffer:Buffer.alloc(1)});
+  await page.waitForFunction(() => !attachBank.hidden && !playSong.disabled && document.querySelector('#status').textContent.includes('Incomplete PDX'));
+  await external.setInputFiles(bankPath);
   await page.waitForFunction(() => !pauseSong.disabled);
 }
 const root = fileURLToPath(new URL('../docs/', import.meta.url));
