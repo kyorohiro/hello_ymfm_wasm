@@ -6,8 +6,17 @@ import {createPlaygroundCodeRuntime} from '../js/playground_code_runtime.js';
 
 const facade = (chip,methods) => Object.fromEntries(methods.map(method => [method,
   (...args) => postMessage({chip,method,args})]));
-const opm = facade('opm',['loadVoice','writeRegister','setOperator','setAlgo','setPan','setNote','setPitch','setFrequency','noteOn','keyOn','keyOff','setNoise']);
+const opm = facade('opm',['writeRegister','setOperator','setAlgo','setPan','setNote','setPitch','setFrequency','noteOn','keyOn','keyOff','setNoise']);
 const oki = facade('oki',['write','play','stop','setVoiceMuted']);
+let voiceState;
+opm.loadVoice=(channel,path,index=0)=>{
+  const preset=voiceState.presets[path];
+  const mask=preset?.channel!==undefined && index===0 ? voiceState.masks[preset.channel] : preset?.masks?.[index];
+  if(!Number.isInteger(channel)||channel<0||channel>7||!Number.isInteger(index)||!Number.isInteger(mask))
+    throw Error('Unknown FM channel, preset or voice index: '+path+' ['+index+']');
+  voiceState.masks[channel]=mask;
+  postMessage({chip:'opm',method:'loadVoice',args:[channel,path,index]});
+};
 const pending=new Map();
 let sequence=0, evaluation=0, scheduled=false;
 for(const [chip,api] of [['ym2151',opm],['msm6295',oki]]){
@@ -16,7 +25,7 @@ for(const [chip,api] of [['ym2151',opm],['msm6295',oki]]){
     pending.set(seq,{resolve,reject});
     postMessage({chip,timedRequest:seq,payload});
     if(payload.action==='stage' && payload.method==='schedule')scheduled=true;
-  }),planTools(chip));
+  }),planTools(chip,ch=>voiceState.masks[ch]));
 }
 const runtime=createPlaygroundCodeRuntime({
   ensureReady:()=>{}, now:()=>performance.now()/1000,
@@ -31,6 +40,7 @@ onmessage=async ({data})=>{
     if(call){pending.delete(seq);if(data.failure)call.reject(Error(data.failure));else call.resolve(data.value);}
     return;
   }
+  voiceState=data.voiceState;
   const {source,path,apply}=data;
   const revision=++evaluation;
   scheduled=false;

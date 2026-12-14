@@ -965,11 +965,11 @@ $('run').onclick = async () => {
       } catch (error) {stopRun();fail(error);}
     };
     worker.onerror = event => {stopRun();fail(event.message);};
-    worker.postMessage({source,path:$('codeFile').value});
+    worker.postMessage({source,path:$('codeFile').value,voiceState:files.codeVoiceState()});
   } catch (error) {stopRun();fail(error);}
 };
 
-$('applyCode').onclick=()=>worker?.postMessage({source:$('editor').value,path:$('codeFile').value,apply:true});
+$('applyCode').onclick=()=>worker?.postMessage({source:$('editor').value,path:$('codeFile').value,apply:true,voiceState:files.codeVoiceState()});
 
 const romCreator=setupSampleRomCreator({
   defaultName:()=>'samples.rom',

@@ -585,12 +585,23 @@ export function setupFiles({resetCreator,inspector,panel,keyMasks,loadPreset,def
     useBank(path);el('romList').value=path;
     return true;
   }
-  return {layoutCode,flush,loadOpmVoice(ch,path,index=0){
+  function codeVoiceState(){
+    const presets=Object.create(null);
+    for(const [path,file] of files){
+      if(file.kind==='opm') presets[path]={masks:file.voices.map(v=>v.mask)};
+      if(file.kind==='voice') presets[path]={masks:[file.voice.keyMask??15]};
+      if(file.kind==='channel') presets[path]={channel:file.ch};
+    }
+    return {presets,masks:[...keyMasks]};
+  }
+  return {layoutCode,flush,codeVoiceState,loadOpmVoice(ch,path,index=0){
     const file=files.get(path);
-    if(file?.kind!=='opm')throw Error('OPM file not found: '+path);
-    if(!Number.isInteger(index)||!file.voices[index])throw Error('Unknown OPM voice index: '+index);
-    const {patch,mask}=file.voices[index];
-    applyVoice(ch,{...patch,keyMask:mask});
+    if(file?.kind==='opm' && Number.isInteger(index) && file.voices[index]){
+      const {patch,mask}=file.voices[index];
+      applyVoice(ch,{...patch,keyMask:mask});
+    }else if(index===0 && file?.kind==='channel') applyVoice(ch,currentVoice(file.ch));
+    else if(index===0 && file?.kind==='voice') applyVoice(ch,file.voice);
+    else throw Error('Unknown FM preset or voice index: '+path+' ['+index+']');
   },keepSongBank,persist,addBank,assignSample,loadSampleFile,deleteSample(slot){updateSample(editableBank(),null,slot);},restoreKit(){restoreKit();render();persist();},voiceBeforeEdit(ch){return currentVoice(ch);},recordEdit(ch,before){
     const voice=currentVoice(ch);
     const target=files.get(editPath);

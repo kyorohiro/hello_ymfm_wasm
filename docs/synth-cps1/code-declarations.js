@@ -11,7 +11,7 @@ interface RecorderTime {atSeconds(seconds:number):this; atSample(sample:number):
 interface OpmRecorder extends RecorderTime {
   writeRegister(register:number,value:number):this; setPitch(channel:number,kc:number,kf?:number):this;
   setNote(channel:number,note:string|number):this; setFrequency(channel:number,hz:number):this;
-  noteOn(channel:number,note:string|number):this; keyOn(channel:number,mask?:number):this;
+  noteOn(channel:number,note:string|number,mask?:number):this; keyOn(channel:number,mask?:number):this;
   keyOff(channel:number):this; setNoise(enabled:boolean,frequency?:number):this;
 }
 interface OkiRecorder extends RecorderTime {

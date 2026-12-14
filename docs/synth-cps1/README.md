@@ -33,7 +33,7 @@ await sleep(0.5);
 opm.keyOff(0);
 ```
 
-The first argument is the zero-based YM2151 channel. For a bank pass a third argument to select a voice by its zero-based position in the file. Loading applies the channel patch and operator mask. Shared LFO and noise settings remain under the Files control above.
+The first argument is the zero-based YM2151 channel. For a bank pass a third argument to select a voice by its zero-based position in the file. You can also load a saved `.fm.json` instrument or a channel preset such as `/presets/ch1.fm.json`. Loading applies the channel patch and operator mask. Subsequent `build()` calls use that mask for scheduled notes. Open `/examples/scheduled-response.js` to play a bass and melody together, edit the CH2 notes, and press Apply. Shared LFO and noise settings remain under the Files control above.
 
 **☰ → Export → Presets (.opm) · ZIP** downloads the channel and saved instrument files as individual OPM voices alongside the original imported OPM banks. Converted voices snapshot the current shared LFO and noise rate. Only a CH8 snapshot enables noise. Cassette continues to store channel and instrument files as JSON.
 

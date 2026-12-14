@@ -7,7 +7,7 @@ function integer(value,max,label){
   if(!Number.isInteger(value)||value<0||value>max)throw RangeError(label+' is out of range');
   return value;
 }
-export function planTools(chip){
+export function planTools(chip,readKeyMask=()=>15){
   const fm=chip==='ym2151', limit=PERFORMANCE_PATTERN_LIMITS.maxPatternEntries;
   function validateOperations(plan){
     validation.validateTimedFields(plan,['chip','version','writes','referenceSampleRate'],'CPS1 plan');
@@ -42,8 +42,10 @@ export function planTools(chip){
       atSample(n){return builder.atSeconds(integer(n,Number.MAX_SAFE_INTEGER,'Sample offset')/rate);},
     };
     if(fm){
-      for(const method of ['writeRegister','setPitch','setFrequency','setNote','noteOn','keyOn','keyOff','setNoise'])
+      for(const method of ['writeRegister','setPitch','setFrequency','setNote','keyOff','setNoise'])
         builder[method]=(...args)=>{opm[method](...args);return builder;};
+      builder.keyOn=(ch,mask=readKeyMask(ch))=>{opm.keyOn(ch,mask);return builder;};
+      builder.noteOn=(ch,note,mask)=>{opm.setNote(ch,note);return builder.keyOn(ch,mask);};
     }else{
       builder.write=byte=>{write(0,integer(byte,255,'Command'));return builder;};
       builder.play=(voice,sample,level=2)=>{
