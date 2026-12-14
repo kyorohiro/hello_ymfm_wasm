@@ -65,6 +65,56 @@ async function checkBankSelection(page, scorePath, bankPath) {
   await page.waitForFunction(() => !attachBank.hidden && !playSong.disabled && document.querySelector('#status').textContent.includes('Incomplete PDX'));
   await external.setInputFiles(bankPath);
   await page.waitForFunction(() => !pauseSong.disabled);
+  const companion = entries => ({
+    name:'companion.zip', mimeType:'application/zip', buffer:Buffer.from(createStoredZipBytes(entries)),
+  });
+  for (const picker of [input, external]) {
+    await input.setInputFiles(scorePath);
+    await play.click();
+    await page.locator('#attachBank').waitFor();
+    const song = await page.locator('#songs').inputValue();
+    await picker.setInputFiles(companion([
+      {name:'old/' + name, data:new Uint8Array(1)}, {name:'new/' + name, data:bank},
+    ]));
+    await choice.waitFor();
+    assert.equal(await choice.locator('option').count(), 3);
+    await page.locator('#songs').selectOption('0');
+    assert.ok(await choice.isHidden());
+    await page.locator('#songs').selectOption(song);
+    await play.click();
+    await choice.waitFor();
+    const labels = await choice.locator('option').allTextContents();
+    await choice.selectOption({label:labels.find(path => path.endsWith('/new/' + name))});
+    await page.waitForFunction(() => !pauseSong.disabled);
+  }
+  await input.setInputFiles(scorePath);
+  await play.click();
+  await page.locator('#attachBank').waitFor();
+  await external.setInputFiles(companion([{name:'single/' + name, data:bank}]));
+  await page.waitForFunction(() => !pauseSong.disabled);
+
+  await input.setInputFiles(scorePath);
+  await play.click();
+  await page.locator('#attachBank').waitFor();
+  // Hold just this ZIP read until another song has been selected.
+  await page.evaluate(() => {
+    const read = File.prototype.arrayBuffer;
+    File.prototype.arrayBuffer = async function () {
+      if (this.name === 'companion.zip') {
+        File.prototype.arrayBuffer = read;
+        await new Promise(resolve => { window.finishBankRead = resolve; });
+      }
+      return read.call(this);
+    };
+  });
+  await external.setInputFiles(companion([{name, data:bank}]));
+  await page.waitForFunction(() => typeof window.finishBankRead === 'function');
+  await page.locator('#songs').selectOption('0');
+  await page.evaluate(() => window.finishBankRead());
+  await page.waitForFunction(() => !songBankFile.disabled);
+  assert.equal(await page.locator('#songs').inputValue(), '0');
+  assert.ok(await play.isEnabled());
+  assert.ok(await page.locator('#stopSong').isDisabled());
 }
 const root = fileURLToPath(new URL('../docs/', import.meta.url));
 const types = {'.html':'text/html', '.js':'text/javascript', '.wasm':'application/wasm', '.css':'text/css'};

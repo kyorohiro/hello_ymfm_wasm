@@ -124,7 +124,7 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
       }
       bankChoice.hidden=false;
     }
-    $('attachBank').textContent='Select '+name+'…';$('attachBank').hidden=false;
+    $('attachBank').textContent='Select '+name+' or ZIP…';$('attachBank').hidden=false;
   }
   function useBank(bank) {
     attached.set(tracks[$('songs').selectedIndex],bank);
@@ -136,11 +136,23 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
     if (bank) useBank(bank);
   };
   $('attachBank').onclick=()=>$('songBankFile').click();
-  $('songBankFile').onchange=({target})=>{
+  function importBanks(banks,file,request) {
+    if (request!==revision || !missingBank) return;
+    const matches=banks.filter(bank=>bank.name.toLowerCase()===missingBank.toLowerCase());
+    if (!matches.length) throw Error('Select '+missingBank+'.');
+    if (matches.length===1) {useBank(matches[0]);return;}
+    bankChoices.set(file,[...(bankChoices.get(file)??[]),...matches]);
+    showBankRequest(missingBank,matches);
+  }
+  $('songBankFile').onchange=async ({target})=>{
     const [bank]=target.files;target.value='';
     if (!bank || !missingBank) return;
-    if (bank.name.toLowerCase()!==missingBank.toLowerCase()) {fail(Error('Select '+missingBank+'.'));return;}
-    useBank(bank);
+    const file=tracks[$('songs').selectedIndex],request=revision;
+    target.disabled=true;
+    try {
+      const banks=/\.zip$/i.test(bank.name)?await openMusicArchive(bank,++importId,/\.pdx$/i):[bank];
+      importBanks(banks,file,request);
+    } catch(error) {if (request===revision) fail(error);} finally {target.disabled=false;}
   };
   async function loadSong(file,request) {
     const buffer=await file.arrayBuffer();
@@ -188,6 +200,7 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
     const files=Array.from(event.target.files);
     event.target.value='';
     const input=event.target;
+    const song=tracks[$('songs').selectedIndex],request=revision,requestedBank=missingBank;
     input.disabled=true;
     try {
       const added=[],banks=[];
@@ -196,10 +209,8 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
         banks.push(...members.filter(f=>/\.pdx$/i.test(f.name)));
         added.push(...members.filter(f=>/\.(?:vg[mz]|mdx)$/i.test(f.name)));
       }
-      if (!added.length && banks.length && missingBank) {
-        const matches=banks.filter(f=>f.name.toLowerCase()===missingBank.toLowerCase());
-        if(matches.length!==1) throw Error('Select '+missingBank+'.');
-        useBank(matches[0]);return;
+      if (!added.length && banks.length && requestedBank) {
+        importBanks(banks,song,request);return;
       }
       if (!added.length) throw Error('No MDX, VGM or VGZ tracks found.');
       selectSongs(added,banks);
