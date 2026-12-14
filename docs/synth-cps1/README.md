@@ -95,6 +95,12 @@ Open **/examples/live-round.js**, select **0_default.rom** and **YM2151 CH4**, t
 
 **/examples/scheduled-response.js** records FM notes and PCM triggers in two audio-thread plans. Both chip clients support `build`, `compile`, `schedule` and `clearSchedule`. A synchronous builder records writes at increasing offsets with `atSeconds` or `atSample` (48 kHz reference by default). Compile returns the ordered register bytes; MSM6295 writes use command port 0. Supply a name when scheduling; omit `repeatSeconds` for one pass. Apply replaces the entry's reservations, and Stop clears both worklet queues. Each chip starts its reservation on its own audio queue.
 
+### CPS-1 hardware timing references
+
+In *Street Fighter II*, the YM2151 timer interrupts the Z80 roughly every 4 ms. The sound driver advances the score on these ticks. The same score supplies FM notes for the YM2151 and drum triggers for the MSM6295, so both parts follow the same beat. [Fabien Sanglard, *Street Fighter II, Sound System internals*](https://fabiensanglard.net/sf2_sound_system/index.html)
+
+The Z80 issues separate bus writes to the two chips. MAME’s historical CPS-1 driver maps the YM2151 register selector and data port to `0xF000` and `0xF001`, and the MSM6295 command port to `0xF002`. [MAME historical CPS-1 driver, sound CPU memory map](https://github.com/mamedev/historic-mame/blob/master/src/mame/drivers/cps1.c)
+
 ### Browser release
 
 From the repository root, run `sh scripts/package_itch_cps1_synth.sh VERSION` to create `release/tetorica_cps1_synth_VERSION_itch.zip`. Use a new version for each build. Upload the ZIP as a playable HTML file on itch.io. To test the packaged app locally, extract the ZIP and run `node scripts/check_cps1_synth.mjs PATH_TO_EXTRACTED_DIRECTORY`.
