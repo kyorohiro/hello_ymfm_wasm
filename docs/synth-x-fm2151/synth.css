@@ -28,7 +28,7 @@ header img { width: 3rem; border-radius: .15rem; }
 #synthMenu summary { border-color: var(--line); border-radius: .18rem; }
 main > section, #files, #workbench > section, .voice-tool { border-radius: .22rem; }
 .output { background: #1c2222; box-shadow: inset 0 1px #414846; }
-.output canvas { border: 1px solid #43524a; }
+#outputPanel #scope { border: 1px solid #43524a; }
 button, select, input:not([type=range]), textarea {
   background: var(--keycap); color: var(--ink); border-color: #606869; border-radius: .2rem;
 }
@@ -129,7 +129,7 @@ nav, [data-mode=code] #sourceTabs { background: var(--shell); }
 #songMixer { grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)) }
 #setting label { display:flex; align-items:center; gap:.4rem; margin:.35rem 0; font-size:.86rem }
 
-#sourceTabs button:is([data-tab=fm],[data-tab=pcm])::before {
+#sourceTabs button:is([data-tab=fm],[data-tab=pcm],[data-tab=psg])::before {
   content: ''; display: inline-block; width: .5em; height: .5em;
   margin-right: .4em; border-radius: 50%; background: #47514e;
 }
@@ -177,11 +177,11 @@ nav, [data-mode=code] #sourceTabs { background: var(--shell); }
 .performance-choice [role=group] {display:flex; flex-wrap:wrap}
 .performance-choice button {border-radius:0; margin:0; font-size:.8rem; padding:.2rem .45rem}
 .performance-choice button[aria-pressed=true] {background:var(--deep-green); color:white}
-#pcm .param-control {
+:is(#pcm,#psg) .param-control {
   width:fit-content; max-width:100%; min-width:8rem;
   grid-template-columns:1.75rem minmax(7ch,auto) 1.75rem;
 }
-#pcm .param-label {
+:is(#pcm,#psg) .param-label {
   grid-column:1 / -1; padding:.1rem .3rem; font-size:.8rem; text-align:center;
 }
 #pcm .param-control input[hidden], #pcm .performance-choice select[hidden] {display:none}
@@ -201,3 +201,31 @@ nav, [data-mode=code] #sourceTabs { background: var(--shell); }
   width:1.35rem;height:1.35rem;padding:0;margin-inline-start:.4rem;
   border-radius:50%;line-height:1;vertical-align:middle;
 }
+
+#workbench > #psg {
+  --panel: #35282a;
+  --shell: #2c2022;
+  --line: #785456;
+  --keycap: #473638;
+  --green: #f0aaa4;
+  background: var(--panel);
+}
+#psg button:hover { background: #634647; }
+#workbench #sourceTabs [data-tab=psg][aria-selected=true] { box-shadow: inset 0 -2px #f0aaa4; }
+#sourceTabs [data-tab=psg] { color: #ffb5ad; border-bottom-color: #cb6059; }
+#workbench #sourceTabs [data-tab=psg][aria-selected=true], #psgChannels [aria-pressed=true] { background: #733a39; color: white; }
+#sourceTabs [data-tab=psg][data-chip-active]::before { background: #ff8379; box-shadow: 0 0 5px #ff8379; }
+#psg fieldset { margin: .4rem 0; border-color: #805653; }
+#psg .psg-controls { display: flex; flex-wrap: wrap; align-items: end; gap: .4rem; }
+#psg [role=switch] { display: inline-flex; align-items: center; gap: .45rem; }
+#psg .switch-state { display: inline-flex; align-items: center; gap: .3rem; min-width: 3.5rem; }
+#psg .switch-state::before {
+  content: ''; width: 1.6rem; height: .9rem; border: 1px solid currentColor; border-radius: 1rem;
+  background: radial-gradient(circle at .44rem center, currentColor .29rem, transparent .32rem);
+}
+#psg [aria-checked=true] { background: #733a39; color: white; }
+#psg [aria-checked=true] .switch-state::before {
+  background: radial-gradient(circle at calc(100% - .44rem) center, currentColor .29rem, transparent .32rem);
+}
+
+#psgChannels button[data-sounding] { box-shadow: inset 0 -3px #ff8379; }

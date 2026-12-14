@@ -23,8 +23,8 @@
 <section id="referenceSong" aria-label="Reference playback" hidden>
 <div class="bar"><label>Song <select id="songs"></select></label><select id="songBankChoice" aria-label="PDX file from import" hidden></select><button id="attachBank" hidden></button><input type="file" id="songBankFile" accept=".pdx,.zip" hidden><button id="playSong" disabled>Play</button><button id="pauseSong" disabled>Pause</button><button id="stopSong" disabled>Stop</button><button id="importSongOpm" title="Extract FM voices from the selected song into presets/">Import OPM</button><input id="songSeek" type="range" min="0" max="0" step="any" value="0" aria-label="Song playback position" disabled><output id="songTime"></output></div>
 </section>
-<section class="output"><div class="bar"><h2>Output</h2><div class="scope-modes" role="group" aria-label="Output display"><button data-visual-mode="waveform" aria-pressed="true">Waveform</button><button data-visual-mode="spectrum" aria-pressed="false">Spectrum</button></div><label>Master <input id="master" type="range" min="0" max="480" value="100"><output id="volume">100%</output></label><button id="power" title="Enable audio now, or play a note to start automatically">Start audio</button></div>
-<canvas id="scope" width="900" height="96" aria-label="Output waveform"></canvas><output id="status" role="status">Ready</output></section>
+<section id="outputPanel" class="output"><div class="bar"><h2><button id="scopeToggle" type="button" aria-expanded="true" aria-controls="scope scopeModes">Output</button></h2><div id="scopeModes" class="scope-modes" role="group" aria-label="Output display"><button data-visual-mode="waveform" aria-pressed="true">Waveform</button><button data-visual-mode="spectrum" aria-pressed="false">Spectrum</button></div><label>Master <input id="master" type="range" min="0" max="480" value="100"><output id="volume">100%</output></label><button id="power" title="Enable audio now, or play a note to start automatically">Start audio</button></div>
+<canvas id="scope" width="900" height="116" aria-label="Output waveform"></canvas><output id="status" role="status">Ready</output></section>
 <div id="workspace"><aside id="files" hidden>
 <div class="files-heading"><h2>Files</h2><button id="addVoice">+ Instrument</button><button id="addJs">+ JS</button></div>
 <div class="file-save"><label><input id="autoApply" type="checkbox" checked> Auto apply</label><button id="fileSave">Save</button><button id="fileSaveAll">Save all</button><button id="fileDiscard">Discard</button></div>
@@ -40,10 +40,21 @@
 <button data-action="newVoice">New instrument…</button><button data-action="newJs">New JavaScript file…</button><button data-action="newFolder">New folder…</button><button data-action="export">Export…</button><button data-action="song">Import song…</button><button data-action="voice">Import FM voice…</button><button data-action="sample">Import ADPCM sample ZIP…</button>
 </div></aside>
 <div id="workbench">
-<nav id="sourceTabs" aria-label="Sound chips"><button data-tab="fm">YM2151</button><button data-tab="pcm">MSM6258</button><button data-tab="mixer">Mixer</button><button data-tab="setting">Setting</button></nav>
+<nav id="sourceTabs" aria-label="Sound chips"><button data-tab="fm">YM2151</button><button data-tab="pcm">MSM6258</button><button data-tab="psg">YM2149</button><button data-tab="mixer">Mixer</button><button data-tab="setting">Setting</button></nav>
+<section id="psg" aria-label="X1 YM2149 PSG" hidden>
+<nav id="psgChannels" aria-label="PSG channels"><button aria-pressed="true">Auto</button><button>A</button><button>B</button><button>C</button></nav>
+<fieldset><legend>X1 PSG · Channel</legend><div class="psg-controls">
+<button type="button" id="psgTone" role="switch" aria-checked="true">Tone<span class="switch-state" aria-hidden="true">On</span></button><button type="button" id="psgNoise" role="switch" aria-checked="false">Noise<span class="switch-state" aria-hidden="true">Off</span></button>
+<div id="psgVolume"></div><button type="button" id="psgEnv" role="switch" aria-checked="false">Hardware envelope<span class="switch-state" aria-hidden="true">Off</span></button>
+</div></fieldset>
+<fieldset><legend>Shared by A / B / C</legend><div class="psg-controls">
+<div id="psgNoisePeriod"></div><div id="psgEnvPeriod"></div><div id="psgShape"></div>
+</div></fieldset>
+</section>
 <section id="mixer" aria-label="Mixer" hidden>
 <fieldset class="chip-levels"><legend>Chip volume</legend>
 <label>YM2151 <input id="fm-level" type="range" min="0" max="480" value="88"><output>88%</output></label>
+<label>X1 · YM2149 <input id="psg-level" type="range" min="0" max="480" value="70"><output>70%</output></label>
 <label>MSM6258 <input id="pcm-level" type="range" min="0" max="480" value="32"><output>32%</output></label>
 </fieldset>
 <fieldset><legend>Song channels</legend><div id="songMixer"></div></fieldset>

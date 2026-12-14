@@ -205,6 +205,14 @@ for (const button of visualModes) button.onclick=()=>{
   $('scope').setAttribute('aria-label','Output '+mode);
 };
 const canvas = $('scope'), ctx = canvas.getContext('2d');
+const scopeToggle=$('scopeToggle');
+scopeToggle.onpointerdown=event=>{if(event.button===0) event.preventDefault();};
+scopeToggle.onclick=()=>{
+  const collapse=!canvas.hidden;
+  canvas.hidden=collapse;
+  $('scopeModes').hidden=collapse;
+  scopeToggle.setAttribute('aria-expanded',String(!collapse));
+};
 new ResizeObserver(([entry]) => {
   canvas.width = Math.max(1,Math.round(entry.contentRect.width));
   canvas.height = Math.max(1,Math.round(entry.contentRect.height));
@@ -245,7 +253,7 @@ function draw() {
     }
     syncKeyChannels();dirty=false;
   }
-  scope.draw(canvas,ctx,mode);
+  if (!canvas.hidden) scope.draw(canvas,ctx,mode);
   requestAnimationFrame(draw);
 }
 draw();

@@ -1,3 +1,6 @@
+import {createAy8910Audio} from '../js/playground_ay8910_audio.js';
+import {createAy8910Client} from '../js/playground_ay8910.js';
+import {setupX1Psg} from './x1-psg.js';
 import {extractOpmPatches} from '../vgm_analyzer/opm_export.js';
 import {maybeDecodeVgmFile} from '../js/vgm_file.js';
 import {packSample,unpackSample} from './sample-archive.js';
@@ -113,6 +116,9 @@ function createKickSample() {
   return {channels:[kick],sampleRate};
 }
 
+const levelIds=['fm-level','pcm-level','psg-level'];
+const x1Clock=2000000;
+const x1=setupX1Psg($,()=>audio?.psg);
 async function startAudio() {
   if (audio) { await audio.context.resume(); return audio; }
   if (starting) return starting;
@@ -122,11 +128,15 @@ async function startAudio() {
       await context.resume();
       const master = context.createGain();
       master.connect(context.destination);
-      const gains = ['fm-level','pcm-level'].map(() => {
+      const gains = levelIds.map(() => {
         const gain = context.createGain(); gain.connect(master); return gain;
       });
       const fm = await createYm2151Audio(context,gains[0]);
       const endpoint = await createOki6258Audio(context,gains[1],{flags:localSample.flags});
+      const psgEndpoint=await createAy8910Audio(context,gains[2],{clock:x1Clock,type:16});
+      const psg=createAy8910Client(psgEndpoint.port,{clock:x1Clock});
+      psg.initialize();
+      psg.allNotesOff();
       const adpcm = createOki6258Client(endpoint.port);
       await adpcm.loadMemory(selectedBytes(localSample));
       adpcm.setPan(!(localSample.pan&2),!(localSample.pan&1));
@@ -139,7 +149,7 @@ async function startAudio() {
       for (const {channel,keyMask} of state.channels) if (keyMask) writes.push([8,channel|(keyMask<<3)]);
       fm.port.postMessage(writes.map(args => ({method:'writeRegister',args})));
       master.gain.value = Number($('master').value)/100;
-      gains.forEach((g,i) => { g.gain.value = Number($(i?'pcm-level':'fm-level').value)/100; });
+      gains.forEach((g,i) => { g.gain.value = Number($(levelIds[i]).value)/100; });
       scope.connect(context,[master]);
       const meters=gains.map(gain=>{
         const meter=context.createAnalyser();
@@ -147,7 +157,8 @@ async function startAudio() {
         gain.connect(meter);
         return meter;
       });
-      audio = {context, master, gains, fm, adpcm, endpoint, meters};
+      audio = {context, master, gains, fm, adpcm, endpoint, psg, meters};
+      x1.initialize();
       await applyPlaybackRate(adpcm);
       $('power').disabled = true; $('power').textContent = 'Audio on'; status('Audio ready');
       return audio;
@@ -168,6 +179,14 @@ for (const button of visualModes) button.onclick=()=>{
   $('scope').setAttribute('aria-label','Output '+mode);
 };
 const canvas = $('scope'), ctx = canvas.getContext('2d');
+const scopeToggle=$('scopeToggle');
+scopeToggle.onpointerdown=event=>{if(event.button===0) event.preventDefault();};
+scopeToggle.onclick=()=>{
+  const collapse=!canvas.hidden;
+  canvas.hidden=collapse;
+  $('scopeModes').hidden=collapse;
+  scopeToggle.setAttribute('aria-expanded',String(!collapse));
+};
 new ResizeObserver(([entry]) => {
   canvas.width = Math.max(1,Math.round(entry.contentRect.width));
   canvas.height = Math.max(1,Math.round(entry.contentRect.height));
@@ -193,8 +212,8 @@ showAllFm.onchange=()=>{
   dirty=true;
   localStorage.setItem('x-fm2151.showAllFm',String(showAllFm.checked));
 };
-const chipTabs=['fm','pcm'].map(id=>document.querySelector('[data-tab='+id+']'));
-const chipSamples=new Float32Array(2048), litUntil=[0,0];
+const chipTabs=['fm','pcm','psg'].map(id=>document.querySelector('[data-tab='+id+']'));
+const chipSamples=new Float32Array(2048), litUntil=[0,0,0];
 let songActivity=0, nextMeterRead=0;
 function draw() {
   const now=performance.now();
@@ -214,7 +233,7 @@ function draw() {
     syncKeyChannels();
     dirty=false;
   }
-  scope.draw(canvas,ctx,mode);
+  if (!canvas.hidden) scope.draw(canvas,ctx,mode);
   requestAnimationFrame(draw);
 }
 draw();
@@ -228,7 +247,7 @@ const tabs = [...document.querySelectorAll('[data-tab]')];
 const synthView = {source:'fm',performance:'keyboardPanel'};
 let codeView = 'code', lastCodeChip='fm';
 let editor;
-let pcmKeyboard=false;
+let pcmKeyboard=false, psgKeyboard=false;
 function renderWorkspace() {
   const synth = main.dataset.mode === 'synth';
   $('performanceTabs').hidden = !synth;
@@ -246,7 +265,8 @@ function renderWorkspace() {
     tab.setAttribute('aria-controls',id);
   }
   pcmKeyboard=!$('pcm').hidden || (!synth && lastCodeChip==='pcm');
-  $('keyChannels').hidden=pcmKeyboard;
+  psgKeyboard=!$('psg').hidden || (!synth && lastCodeChip==='psg');
+  $('keyChannels').hidden=pcmKeyboard || psgKeyboard;
   panel.setVisible(!$('fm').hidden);
   if (editor && !$('code').hidden) editor.load().then(()=>editor.layout());
   syncKeyChannels();
@@ -261,7 +281,7 @@ function changeMode(mode) {
     setFilesOpen(true);
     $('sourceTabs').prepend(codeTab);
     $('sourceTabs').append(keyboardTab);
-    if(['fm','pcm'].includes(synthView.source))lastCodeChip=synthView.source;
+    if(['fm','pcm','psg'].includes(synthView.source))lastCodeChip=synthView.source;
     codeView = 'code';
   } else {
     $('performanceTabs').append(keyboardTab,codeTab);
@@ -272,7 +292,7 @@ $('synthMode').onclick = () => changeMode('synth');
 $('codeMode').onclick = () => changeMode('code');
 for (const tab of tabs) tab.onclick = () => {
   const id = tab.dataset.tab;
-  if(id==='pcm' || id==='fm')lastCodeChip=id;
+  if(['fm','pcm','psg'].includes(id))lastCodeChip=id;
   if (main.dataset.mode === 'code') {
     codeView=id;
   }
@@ -357,6 +377,12 @@ $('keyOctave').append(octaveControl.element);
 const held = new Map();
 function press(id,entry) {
   if (held.has(id)) return;
+  if (psgKeyboard) {
+    const token={psg:true};
+    held.set(id,token);
+    startAudio().then(()=>{if(held.get(id)===token) x1.press(token,entry.midi);}).catch(error=>{release(id);fail(error);});
+    return;
+  }
   if (pcmKeyboard) { trigger(); return; }
   if (songFm) {
     if (!songPaused) return;
@@ -384,7 +410,8 @@ function press(id,entry) {
   held.set(id,ch); inspector.invoke('auditionOn',[ch,entry.midi,id]); startAudio().catch(fail);
 }
 function release(id) {
-  if(held.has(id)){
+  if (held.get(id)?.psg) x1.release(held.get(id));
+  else if(held.has(id)){
     editVoice('auditionOff',[held.get(id),id]);
   }
   held.delete(id);autoHeld.delete(id);
@@ -486,7 +513,7 @@ for (const [id,label] of Object.entries({playbackRate:'Playback rate',pcmClock:'
   const control=$(id),sync=mountPerformanceControl(control,label);
   chipControlViews.set(id,sync);control.addEventListener('change',sync);sync();
 }
-for (const id of ['pcm','fm','setting','files']) $(id).addEventListener('pointerdown',event=>{
+for (const id of ['pcm','fm','psg','setting','files']) $(id).addEventListener('pointerdown',event=>{
   if (event.button===0 && event.target.closest('button,summary,input[type="checkbox"]')) event.preventDefault();
 });
 $('pickWav').onclick=()=>$('file').click();
@@ -691,7 +718,7 @@ $('file').onchange = async e => {
     $('hitPad').disabled=$('trigger').disabled=songHasPcm && !pausedSample;
   }
 };
-for (const [index,id] of ['fm-level','pcm-level'].entries()) $(id).oninput = e => {
+for (const [index,id] of levelIds.entries()) $(id).oninput = e => {
   e.target.nextElementSibling.value = e.target.value + '%';
   if (audio) audio.gains[index].gain.setTargetAtTime(Number(e.target.value)/100,audio.context.currentTime,.01);
 };
@@ -1451,6 +1478,7 @@ function updateSongMonitor(data) {
     panel.releaseAll();
   }
   songPaused=paused;
+  x1.monitor(data?.psg,paused || Boolean(data?.ended));
   if (data?.fm) {
     if (!songFm) songFm=new Ym2151VoiceInspector({clock:data.fm.clock, dispatch({method,args}) {
       let write=args;

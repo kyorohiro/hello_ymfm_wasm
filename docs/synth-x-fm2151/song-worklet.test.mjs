@@ -246,3 +246,30 @@ test('MSM6258 preview edits a muted capture independently of live register chang
     assert.equal(processor.monitor.divisor,768);
   } finally {processor.dispose();}
 });
+
+test('X1 VGM routes PSG register commands and mutes channel A independently', async () => {
+  const bytes=vgmBytes([0xa0,0,120,0xa0,1,0,0xa0,7,0x3e,0xa0,8,15,0x61,255,127,0x66]);
+  new DataView(bytes.buffer).setUint32(0x74,2000000,true);
+  bytes[0x78]=0x10;
+  bytes[0x79]=1;
+  const header=new Ym2612VGM(bytes).header;
+  const psgBinary=await readFile(new URL('../generated/ay8910_wasm.wasm',import.meta.url));
+  const processor=new Processor({processorOptions:{bytes,header,psgBinary,levels:[1,1,.7]}});
+  await processor.initialized;
+  try {
+    const signal=()=>{
+      const output=[new Float32Array(256),new Float32Array(256)];
+      processor.process([],[output]);
+      return Math.max(...output[0])-Math.min(...output[0]);
+    };
+    assert.ok(signal()>.01);
+    processor.port.onmessage({data:{muteMask:1<<9}});
+    const drain=()=>{ const blocks=Math.ceil(processor.player.queuedFrames/256); for(let i=0;i<blocks;i++) signal(); };
+    drain();
+    assert.ok(signal()<.0001);
+    processor.port.onmessage({data:{muteMask:0}});
+    drain();
+    assert.ok(signal()>.01);
+    assert.equal(processor.psgRegisters[8],15);
+  } finally {processor.finish();}
+});

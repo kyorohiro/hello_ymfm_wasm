@@ -15,12 +15,12 @@ const chipBytes = async name => {
 };
 
 export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart,onActivity,onSongSelect,importOpm) {
-  const tracks=[], levels=()=>['fm-level','pcm-level'].map(id=>Number($(id).value)/100);
+  const tracks=[], levels=()=>['fm-level','pcm-level','psg-level'].map(id=>Number($(id).value)/100);
   const muted=new Set(), solo=new Set();
   let muteMask=0;
-  for (let i=0;i<9;i++) {
+  for (let i=0;i<12;i++) {
     const row=document.createElement('div'), label=document.createElement('strong');
-    label.textContent=i===8?'MSM6258':'FM CH'+(i+1);
+    label.textContent=i<8?'FM CH'+(i+1):i===8?'MSM6258':'PSG '+ 'ABC'[i-9];
     row.append(label);
     for (const [name,channels] of [['Mute',muted],['Solo',solo]]) {
       const button=document.createElement('button');
@@ -32,7 +32,7 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart,onActivity
         if (channels.has(i)) channels.delete(i); else channels.add(i);
         button.setAttribute('aria-pressed',String(channels.has(i)));
         muteMask=0;
-        for (let ch=0;ch<9;ch++) {
+        for (let ch=0;ch<12;ch++) {
           const silent=muted.has(ch) || (solo.size>0 && !solo.has(ch));
           if (silent) muteMask|=1<<ch;
           $('songMixer').children[ch].classList.toggle('song-muted',silent);
@@ -359,21 +359,21 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart,onActivity
       const [audio,{bytes,repeat}]=await Promise.all([audioPromise,loadSong(file,request)]);
       if (request!==revision) return;
       const {header}=new Ym2612VGM(bytes);
-      if ((!header.ym2151Clock && !header.okim6258Clock) || header.ym2151Clock & 0xc0000000 ||
-          Object.entries(header).some(([key,value])=>key.endsWith('Clock') && !['ym2151Clock','okim6258Clock'].includes(key) && value))
-        throw Error('Choose an X68000 VGM using YM2151 and/or MSM6258.');
+      if ((!header.ym2151Clock && !header.okim6258Clock && !header.ay8910Clock) || header.ym2151Clock & 0xc0000000 ||
+          Object.entries(header).some(([key,value])=>key.endsWith('Clock') && !['ym2151Clock','okim6258Clock','ay8910Clock'].includes(key) && value))
+        throw Error('Choose an X1 or X68000 VGM using YM2151, YM2149/AY PSG or MSM6258.');
       const stereoPcm8=/\.mdx$/i.test(file.name) && Boolean(header.okim6258Clock&0x40000000);
       if(stereoPcm8) header.okim6258Clock&=~0x40000000;
       if (header.okim6258Clock) validateOki6258Header(header);
-      const [fmBinary,pcmBinary]=await Promise.all([
-        header.ym2151Clock && chipBytes('ym2151'),header.okim6258Clock && chipBytes('okim6258'),
+      const [fmBinary,pcmBinary,psgBinary]=await Promise.all([
+        header.ym2151Clock && chipBytes('ym2151'),header.okim6258Clock && chipBytes('okim6258'),header.ay8910Clock && chipBytes('ay8910'),
         audio.context.audioWorklet.addModule(new URL('./song-worklet.js',import.meta.url)),
       ]);
       if (request!==revision) return;
       duration=header.totalSamples/44100;
       seek.max=String(duration);
       node=new AudioWorkletNode(audio.context,'x68-song',{numberOfInputs:0,outputChannelCount:[2],
-        processorOptions:{bytes,repeat,header,stereoPcm8,fmBinary,pcmBinary,muteMask,levels:levels()}});
+        processorOptions:{bytes,repeat,header,stereoPcm8,fmBinary,pcmBinary,psgBinary,muteMask,levels:levels()}});
       node.connect(audio.master);
       node.port.onmessage=({data})=>{
         if (request!==revision) return;
@@ -392,7 +392,7 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart,onActivity
       node.onprocessorerror=()=>{stop();fail(Error('Song playback failed.'));};
     } catch(error) {if(request===revision){stop();fail(error);}}
   };
-  for(const id of ['fm-level','pcm-level']) $(id).addEventListener('input',()=>node?.port.postMessage({levels:levels()}));
+  for(const id of ['fm-level','pcm-level','psg-level']) $(id).addEventListener('input',()=>node?.port.postMessage({levels:levels()}));
   $('importSongOpm').onclick=async()=>{
     const button=$('importSongOpm'),file=tracks[$('songs').selectedIndex];
     if (!file || button.disabled) return;

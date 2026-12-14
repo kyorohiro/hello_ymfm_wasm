@@ -17,9 +17,9 @@ try{
   const entries=[
     'docs/synth-x-fm2151/synth.js','docs/synth-x-fm2151/synth.css',
     'docs/synth-x-fm2151/mdx-worker.js','docs/synth-x-fm2151/code-worker.js','docs/synth-x-fm2151/song-worklet.js',
-    'docs/js/playground_ym2151_worklet.js','docs/js/playground_okim6258_worklet.js',
+    'docs/js/playground_ay8910_worklet.js','docs/js/playground_ym2151_worklet.js','docs/js/playground_okim6258_worklet.js',
   ];
-  const chips=['ym2151','okim6258'];
+  const chips=['ym2151','okim6258','ay8910'];
   await copyReadableModules({root,stage:web,entries,factories:chips.map(chip=>'docs/generated/'+chip+'_wasm.js')});
   async function copy(source,destination){
     await mkdir(dirname(join(web,destination)),{recursive:true});
@@ -31,6 +31,7 @@ try{
     await copy('docs/'+path,path);
   }
   await copy('LICENSE','LICENSE');
+  await copy('third_party/mame-ay8910','third_party/mame-ay8910');
   await copy('third_party/mame-okim6258','third_party/mame-okim6258');
   await copy('third_party/tetorica-soundchip-native/LICENSE','licenses/tetorica-soundchip-native/LICENSE');
   await copy('third_party/tetorica-soundchip-native/vendor/ymfm/LICENSE','licenses/ymfm/LICENSE');

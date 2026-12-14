@@ -3,6 +3,8 @@ import {MdxRepeatParser} from './mdx-repeat-player.js';
 import {VgmPlayer} from '../js/vgmplayer.js';
 import {Ym2151AudioEngine} from '../js/ym2151audioengine.js';
 import {Oki6258AudioEngine} from '../js/okim6258audioengine.js';
+import {Ay8910AudioEngine} from '../js/ay8910audioengine.js';
+import psgFactory from '../generated/ay8910_wasm.js';
 import fmFactory from '../generated/ym2151_wasm.js';
 import pcmFactory from '../generated/okim6258_wasm.js';
 
@@ -70,9 +72,12 @@ class X68Song extends AudioWorkletProcessor {
     this.levels = processorOptions.levels;
     this.init(processorOptions).catch(error => this.finish(error.message));
   }
-  async init({bytes,repeat,header,fmBinary,pcmBinary,stereoPcm8}) {
+  async init({bytes,repeat,header,fmBinary,pcmBinary,psgBinary,stereoPcm8}) {
     if (fmBinary) this.fm = await Ym2151AudioEngine.create({ym2151ModuleFactory:fmFactory,
       ym2151ModuleOptions:{wasmBinary:fmBinary},ym2151Clock:header.ym2151Clock,outputSampleRate:sampleRate});
+    if (!this.done && psgBinary) this.psg=await Ay8910AudioEngine.create({moduleFactory:psgFactory,
+      moduleOptions:{wasmBinary:psgBinary},clock:header.ay8910Clock,type:header.ay8910Type,
+      flags:header.ay8910Flags,outputSampleRate:sampleRate});
     const createPcm=()=>Oki6258AudioEngine.create({
       moduleFactory:()=>pcmFactory({wasmBinary:pcmBinary}),clock:header.okim6258Clock,
       flags:header.okim6258Flags,outputSampleRate:sampleRate});
@@ -92,8 +97,14 @@ class X68Song extends AudioWorkletProcessor {
     }};
     const resetRight=()=>{if(this.rightPcm) this.rightState=createPcmMonitor(header.okim6258Clock,this.flags);};
     resetRight();
+    const psgRegisters=this.psg && new Uint8Array(16);
+    this.psgRegisters=psgRegisters;
+    const psgTarget=this.psg && {writeRegister:(reg,value)=>{
+      this.psg.writeAy8910(reg,value);
+      if (reg<16) psgRegisters[reg]=value;
+    }};
     const engine = {
-      supportsState:()=>chips.every(chip=>chip.supportsState()),
+      supportsState:()=>!this.psg && chips.every(chip=>chip.supportsState()),
       saveState:()=>{
         const states=chips.map(chip=>chip.saveState());
         return {states,byteLength:states.reduce((sum,state)=>sum+state.byteLength,0)};
@@ -103,6 +114,7 @@ class X68Song extends AudioWorkletProcessor {
 
       reset:()=>{
         for(const chip of chips) chip.reset();
+        this.psg?.reset();psgRegisters?.fill(0);
         resetRight();
         this.fmState?.reset();this.lastMasks.fill(15);
         if (this.pcm) this.pcmState=createPcmMonitor(header.okim6258Clock,this.flags);
@@ -112,6 +124,7 @@ class X68Song extends AudioWorkletProcessor {
       sampleRate:()=>sampleRate,
       processFrames:n=>{
         const fm=this.fm?.processFrames(n), pcm=this.pcm?.processFrames(n);
+        const psg=this.psg?.processFrames(n);
         if(this.rightPcm) {
           const extra=this.rightPcm.processFrames(n);
           for(let i=0;i<n;i++) pcm.right[i]+=extra.right[i];
@@ -125,17 +138,20 @@ class X68Song extends AudioWorkletProcessor {
         const pcmGain=this.pcmGain();
         if (!this.seek) {
           if (fm) this.measureActivity(1,fm.left,fm.right,this.levels[0]);
+          // The YM DAC can hold a nonzero DC level even during a rest.
+          if (psg && this.levels[2] && psg.left.some(v=>Math.abs(v-psg.left[0])*this.levels[2]>0.0001)) this.activity|=4;
           if (pcm) this.measureActivity(2,pcm.left,pcm.right,pcmGain);
         }
-        const out=fm ?? pcm;
+        const out=fm ?? pcm ?? psg;
         for (let i=0;i<n;i++) {
-          out.left[i]=(fm?.left[i] ?? 0)*this.levels[0]+(pcm?.left[i] ?? 0)*pcmGain;
-          out.right[i]=(fm?.right[i] ?? 0)*this.levels[0]+(pcm?.right[i] ?? 0)*pcmGain;
+          out.left[i]=(fm?.left[i] ?? 0)*this.levels[0]+(pcm?.left[i] ?? 0)*pcmGain+(psg?.left[i] ?? 0)*(this.levels[2] ?? 1);
+          out.right[i]=(fm?.right[i] ?? 0)*this.levels[0]+(pcm?.right[i] ?? 0)*pcmGain+(psg?.right[i] ?? 0)*(this.levels[2] ?? 1);
         }
         return out;
       },
       vgmTargets:{
-        resolveChip:(name,index)=>name==='okim6258' && index===1 ? rightTarget : undefined,
+        resolveChip:(name,index)=>name==='okim6258' && index===1 ? rightTarget : name==='ay8910' && index===0 ? psgTarget : undefined,
+        ay8910:psgTarget,
         ym2151:this.fm && {writeRegister:(r,v)=>{
           this.fm.writeYm2151(r,v); this.fmState.observeWrite(r,v);
           if (r===8 && (v&120)) this.lastMasks[v&7]=v>>3;
@@ -218,6 +234,7 @@ class X68Song extends AudioWorkletProcessor {
     this.paused=false;
   }
   applyFmMask(mask) {
+    if (this.psg) for (let ch=0;ch<3;ch++) this.psg.setAyChannelMuted(ch,Boolean(mask & (1<<(9+ch))));
     if (!this.fm) return;
     const changed=this.fm.ym2151.muteMask ^ mask;
     for (let ch=0;ch<8;ch++) if (changed & (1<<ch)) this.fm.setChannelMuted(ch,Boolean(mask & (1<<ch)));
@@ -249,7 +266,7 @@ class X68Song extends AudioWorkletProcessor {
     const bytes=paused ? this.previewPcm?.bytes : ended && pcm ? this.sampleBytes() : null;
     this.port.postMessage({monitor:true,ended,seekId:this.seekId,paused,seconds:this.frames/sampleRate,
       fm:fm && {clock:fm.clock(),registers:fm.registers,keyMasks:fm.keyMasks,amDepth:fm.amDepth,pmDepth:fm.pmDepth},
-      masks:this.lastMasks,
+      psg:this.psgRegisters, masks:this.lastMasks,
       pcm:pcm && {...pcm,...(edited && {clock:edited.clock,pan:edited.pan}),flags:edited?this.previewFlags:this.flags,range:paused || ended ? this.captureRange : undefined,divisor:edited?.divider ?? oki6258Divisor(pcm.divider),bytes:bytes?.length ?? monitor.length,
         wave:this.wave.map((_,i)=>this.wave[(this.waveCursor+i)%this.wave.length]),sample:bytes}});
   }
@@ -348,6 +365,7 @@ class X68Song extends AudioWorkletProcessor {
   }
   dispose() {
     this.previewDecoder?.dispose();this.previewDecoder=null;
+    this.psg?.dispose();this.psg=null;
     this.fm?.dispose(); this.pcm?.dispose(); this.rightPcm?.dispose();
     this.fm=this.pcm=this.rightPcm=null;
   }

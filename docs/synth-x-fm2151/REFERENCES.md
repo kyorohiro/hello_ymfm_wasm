@@ -1169,3 +1169,9 @@ KMSM023.MDX を2曲分収めた ZIP と、同じ PDX 名を要求する別の ZI
 ### 同名曲を再生中に切り替えたときのマスター出力
 
 同じ ZIP に tone/switch.vgm と quiet/switch.vgm を生成した。いずれも6秒間の YM2151 データで、一方は CH1 をキーオンし、もう一方はキーオフのままにした。発音曲→無音曲→発音曲の順に切り替え、各回で Play 前の選択パスとシーク範囲の初期化、Play 後の読み込みパスを確認した。再生位置が0.35秒を過ぎてから Web Audio のマスター出力を観測し、振幅の絶対値が0.001を超えるサンプルの有無を確認した。[ブラウザー検証スクリプト](../../scripts/check_x_song_transport.mjs)
+
+## X1 PSG
+
+- [Sharp X1 machine configuration in MAME](https://github.com/mamedev/mame/blob/master/src/mame/sharp/x1.cpp)
+- [VGMRips YM2149 catalog](https://vgmrips.net/packs/chip/ym2149) lists both PSG-only X1 Turbo recordings and YM2151 + YM2149 recordings.
+- [AY/YM core, supported chip types and clock flags](../../third_party/mame-ay8910/README.md)

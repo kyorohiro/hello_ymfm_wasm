@@ -323,3 +323,26 @@ main:has(#referenceSong:not([hidden])) .output canvas {height:48px;margin:.25rem
   border-radius:50%;background:currentColor;opacity:.3;
 }
 #sourceTabs button[data-chip-active]::before {background:#e79515;box-shadow:0 0 .3em #c97d0d;opacity:1}
+
+#outputPanel #scope { height: 116px; }
+.output { container-type: inline-size; }
+@container (max-width: 519px) {
+  #outputPanel #scope[aria-label="Output spectrum"] { height: 204px; }
+}
+#scopeToggle { padding: .1rem 0; border: 0; background: transparent; color: inherit; font: inherit; }
+#scopeToggle::before { content: '▾'; display: inline-block; width: 1em; }
+#scopeToggle[aria-expanded=false]::before { content: '▸'; }
+#outputPanel:has(#scopeToggle[aria-expanded=false]) {
+  display:flex; align-items:center; gap:.55rem; margin:.2rem 0; padding:2px .4rem;
+}
+#outputPanel:has(#scopeToggle[aria-expanded=false]) > .bar {
+  display:flex; flex-wrap:nowrap; gap:.4rem; font-size:.8rem; line-height:1.1;
+}
+#outputPanel:has(#scopeToggle[aria-expanded=false]) :is(h2, label, #power) {
+  margin:0; font-size:inherit; line-height:inherit;
+}
+#outputPanel:has(#scopeToggle[aria-expanded=false]) #power {padding:2px .35rem; white-space:nowrap}
+#outputPanel:has(#scopeToggle[aria-expanded=false]) #master {width:clamp(3rem,10vw,6rem)}
+#outputPanel:has(#scopeToggle[aria-expanded=false]) #status {
+  min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:.75rem;
+}
