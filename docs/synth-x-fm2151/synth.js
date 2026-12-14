@@ -91,7 +91,7 @@ for (let ch=0;ch<8;ch++) {
   opm.setPan(ch,true,true);
   opm.setAlgo(ch,4,2);
   for (let op=0;op<4;op++) opm.setOperator(ch,op,{
-    mul:[2,1,3,1][op],tl:[38,26,46,31][op],ar:31,d1r:8,d1l:5,d2r:2,rr:9,
+    mul:[2,1,3,1][op],tl:[38,26,32,17][op],ar:31,d1r:8,d1l:5,d2r:2,rr:9,
   });
 }
 

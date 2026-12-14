@@ -177,7 +177,13 @@ nav, [data-mode=code] #sourceTabs { background: var(--shell); }
 .performance-choice [role=group] {display:flex; flex-wrap:wrap}
 .performance-choice button {border-radius:0; margin:0; font-size:.8rem; padding:.2rem .45rem}
 .performance-choice button[aria-pressed=true] {background:var(--deep-green); color:white}
-#pcm .param-control {min-width:8rem}
+#pcm .param-control {
+  width:fit-content; max-width:100%; min-width:8rem;
+  grid-template-columns:1.75rem minmax(7ch,auto) 1.75rem;
+}
+#pcm .param-label {
+  grid-column:1 / -1; padding:.1rem .3rem; font-size:.8rem; text-align:center;
+}
 #pcm .param-control input[hidden], #pcm .performance-choice select[hidden] {display:none}
 :is([data-voice-section], .opm-envelope-editor) {margin:.25rem 0}
 :is([data-voice-section], .opm-envelope-editor) > summary {

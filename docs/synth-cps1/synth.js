@@ -59,7 +59,7 @@ let sampleRom = createKit(), rawOki = [];
 const voiceMutes = Array(4).fill(false);
 const muteButtons = [], mixerVoiceButtons = [];
 const fmMutes = Array(8).fill(false);
-const mix = {fm:{level:100,muted:false},pcm:{level:100,muted:false}};
+const mix = {fm:{level:88,muted:false},pcm:{level:32,muted:false}};
 
 // Mask only the stereo output enables. Preserve the patch, phase and envelopes.
 function audibleRegister(register,value) {
@@ -128,7 +128,7 @@ for (let ch=0;ch<8;ch++) {
   opm.setPan(ch,true,true);
   opm.setAlgo(ch,4,2);
   for (let op=0;op<4;op++) opm.setOperator(ch,op,{
-    mul:[2,1,3,1][op],tl:[38,26,46,31][op],ar:31,d1r:8,d1l:5,d2r:2,rr:9,
+    mul:[2,1,3,1][op],tl:[38,26,32,17][op],ar:31,d1r:8,d1l:5,d2r:2,rr:9,
   });
 }
 
@@ -433,8 +433,8 @@ for (const [id,name,mutes] of [['fm','YM2151',fmMutes],['pcm','MSM6295',voiceMut
   const row = document.createElement('div'), channels = document.createElement('div');
   row.className=channels.className='bar';
   const source = mix[id], slider=document.createElement('input'), value=document.createElement('output');
-  Object.assign(slider,{type:'range',min:'0',max:'380',value:'100'});
-  slider.setAttribute('aria-label',name+' volume'); value.value='100%';
+  Object.assign(slider,{type:'range',min:'0',max:'480',value:String(source.level)});
+  slider.setAttribute('aria-label',name+' volume'); value.value=source.level+'%';
   function apply() {
     if (audio) audio.buses[id].gain.setTargetAtTime(gainFor(source),context.currentTime,.01);
   }
