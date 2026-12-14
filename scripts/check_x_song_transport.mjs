@@ -343,17 +343,56 @@ if(!receipt.staged || receipt.name!=="pulse") throw Error("Missing schedule rece
   await page.locator('#stop').click();
   await waitForSignal(false);
   // Monitor across two repeat intervals to catch a reservation surviving Stop.
-  assert.ok(await page.evaluate(async()=>{
-    const meter=window.masterMeter, samples=new Float32Array(meter.fftSize), end=meter.context.currentTime+.5;
-    while(meter.context.currentTime<end){
+  await checkStoppedMeter(page,.5);
+  await page.locator('#synthMode').click();
+  await page.locator('[data-tab=fm]').click();
+}
+async function checkStoppedMeter(page,seconds){
+  assert.ok(await page.evaluate(async seconds=>{
+    const meter=window.masterMeter, samples=new Float32Array(meter.fftSize), end=performance.now()+seconds*1000;
+    while(performance.now()<end){
       meter.getFloatTimeDomainData(samples);
       if(Math.max(...samples)-Math.min(...samples)>.002) return false;
       await new Promise(resolve=>setTimeout(resolve,16));
     }
     return true;
-  }));
-  await page.locator('#synthMode').click();
-  await page.locator('[data-tab=fm]').click();
+  },seconds));
+}
+async function checkOpmSchedule(page){
+  await page.locator('#stopSong').evaluate(b=>b.click());
+  const voice=['@:0 Timed bell','LFO: 0 0 0 0 0','CH: 192 0 7 0 0 64 0',
+    ...['M1','C1','M2','C2'].map(op=>op+': 31 0 0 15 0 20 0 1 0 0 0')].join('\n');
+  await page.locator('#voiceFile').setInputFiles({name:'timed.opm',mimeType:'text/plain',buffer:Buffer.from(voice)});
+  await page.locator('[data-path="/presets/timed.opm"]').waitFor({state:'attached'});
+  await page.locator('#codeMode').click();
+  await page.locator('[data-tab=code]').click();
+  const source=`await opm.loadVoice(0,"/presets/timed.opm");
+await opm.loadVoice(1,"/presets/timed.opm");
+const duet=opm.build(r=>r.atSample(37).noteOn(0,"C4").atSample(2400).noteOn(1,"G4")
+  .atSample(4800).keyOff(0).atSample(7200).keyOff(1),{referenceSampleRate:48000});
+const gates=(await opm.compile(duet)).filter(w=>w.register===8).map(w=>w.value);
+if(gates.join(",")!=="64,65,0,1") throw Error("Incorrect saved operator masks "+gates);
+await opm.schedule(duet,{name:"duet",repeatSeconds:.3});`;
+  const editor=page.locator('#editor');
+  const runSource=async(text,button)=>{
+    await editor.evaluate((el,value)=>{el.value=value;},text);
+    await page.locator(button).click();
+  };
+  await runSource(source,'#run');
+  await page.waitForFunction(()=>document.querySelector('#status').textContent==='FM schedule applied');
+  const hear=expected=>page.waitForFunction(expected=>{
+    const meter=window.masterMeter, samples=new Float32Array(meter.fftSize);
+    meter.getFloatTimeDomainData(samples);
+    return (Math.max(...samples)-Math.min(...samples)>.002)===expected;
+  },expected);
+  await hear(true);
+  await runSource('await opm.clearSchedule("duet");','#applyCode');
+  await hear(false);
+  await runSource(source,'#applyCode');
+  await hear(true);
+  await page.locator('#stop').click();
+  await hear(false);
+  await checkStoppedMeter(page,.65);
 }
 const root = fileURLToPath(new URL('../docs/', import.meta.url));
 const types = {'.html':'text/html', '.js':'text/javascript', '.wasm':'application/wasm', '.css':'text/css'};
@@ -463,6 +502,7 @@ try {
         await page.locator('#playSong').click();
         await page.waitForFunction(()=>!pauseSong.disabled);
       }
+      await checkOpmSchedule(page);
       assert.deepEqual(errors, []);
       console.log(engine.name(), 'passed paused and playing scrubs, cancelled drag, stop and restart');
     } finally { await browser.close(); }

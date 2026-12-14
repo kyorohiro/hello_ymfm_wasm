@@ -14,6 +14,7 @@ import {setupSongPlayer} from './song-player.js';
 import {setupSynthMenu} from '../synth/synth_menu.js';
 import {arrangeVoiceSections} from '../synth-cps1/voice-tabs.js';
 import {createYm2151Audio} from '../js/playground_ym2151_audio.js';
+import {createTimedOpmClient} from '../js/ym2151_timed.js';
 import {createYm2151RegisterClient} from '../js/playground_ym2151.js';
 import {Ym2151VoiceInspector} from '../js/playground_ym2151_inspector.js';
 import {createChannelOverview} from '../synth/synth_channel_overview.js';
@@ -132,7 +133,9 @@ async function startAudio() {
       const gains = levelIds.map(() => {
         const gain = context.createGain(); gain.connect(master); return gain;
       });
-      const fm = await createYm2151Audio(context,gains[0]);
+      const fm = await createYm2151Audio(context,gains[0],{
+        workletUrl:new URL('../js/ym2151_timed_worklet.js',import.meta.url),processorName:'tetorica-timed-opm',
+      });
       const endpoint = await createOki6258Audio(context,gains[1],{flags:localSample.flags});
       const psgEndpoint=await createAy8910Audio(context,gains[2],{clock:x1Clock,type:16});
       const psg=createAy8910Client(psgEndpoint.port,psgEndpoint);
@@ -158,7 +161,7 @@ async function startAudio() {
         gain.connect(meter);
         return meter;
       });
-      audio = {context, master, gains, fm, adpcm, endpoint, psg, meters};
+      audio = {context, master, gains, fm, timedOpm:createTimedOpmClient(fm.port,{clock}), adpcm, endpoint, psg, meters};
       x1.initialize();
       await applyPlaybackRate(adpcm);
       $('power').disabled = true; $('power').textContent = 'Audio on'; status('Audio ready');
@@ -905,10 +908,15 @@ editor = setupSynthMonacoEditor({
   textarea:$('editor'), editorHost:$('codeEditorHost'), editorNote:$('editorNote'), chip:'x68000',
   transformDeclarations:source=>selectPlaygroundDeclarations(source,'x68000')+
     "\ntype TetoricaSelectedChip = 'x68000';"+
-    '\ninterface PlaygroundYm2151 {loadVoice(channel:number,path:string):Promise<void>}'+
+    '\ninterface PlaygroundYm2151 extends X1OpmTiming {loadVoice(channel:number,path:string):Promise<void>}'+
     '\ninterface X1Psg extends Pick<PlaygroundAy8910,"build"|"compile"|"schedule"|"clearSchedule"|"captureState"> {loadPreset(channel:0|1|2,path:string):Promise<void>; noteOn(channel:0|1|2,note:number|string):void; keyOff(channel:0|1|2):void}'+
     '\ndeclare const psg:X1Psg; declare function useSoundChip(name:"ay8910"):Promise<X1Psg>;'+
-    '\ninterface PlaygroundOki6258 {loadSample(path:string):Promise<void>}',
+    '\ninterface PlaygroundOki6258 {loadSample(path:string):Promise<void>}'+
+    '\ntype X1OpmMethods="setAlgo"|"setOperator"|"setPan"|"setNote"|"setFrequency"|"setPitch"|"keyOn"|"keyOff"|"setNoise"|"writeRegister";'+
+    '\ntype X1OpmRecorder={ [K in X1OpmMethods]:(...args:Parameters<PlaygroundYm2151[K]>)=>X1OpmRecorder } & {atSample(frame:number):X1OpmRecorder;atSeconds(seconds:number):X1OpmRecorder;noteOn(ch:number,note:number|string,mask?:number):X1OpmRecorder};'+
+    '\ninterface X1OpmPlan {readonly chip:"ym2151";readonly version:1;readonly referenceSampleRate:number;readonly operations:readonly unknown[]}'+
+    '\ninterface X1OpmSnapshot {readonly format:"tetorica-ym2151-state";readonly registers:readonly number[];readonly clock:number;readonly frame:number;readonly sampleRate:number;readonly instanceId:string}'+
+    '\ninterface X1OpmTiming {build(callback:(r:X1OpmRecorder)=>void,options?:{referenceSampleRate?:number}):X1OpmPlan; compile(plan:X1OpmPlan,options?:{initialState?:"reset"|"current"|X1OpmSnapshot}):Promise<PlaygroundAy8910CompiledWrite[]>;captureState():Promise<X1OpmSnapshot>;schedule(plan:X1OpmPlan,options:PlaygroundAy8910ScheduleOptions):Promise<PlaygroundAy8910ScheduleReceipt>;clearSchedule(name:string):Promise<boolean>}',
   getPath:()=>scriptPath, listFiles:()=>['/index.js',...Object.keys(extras).filter(p=>p.endsWith('.js'))].map(path=>({path,type:'text',data:projectText(path)})),
   openFile:openScriptPath, onEdit:saveCode, visible:()=>!$('code').hidden,
   run:apply=>$(apply?'applyCode':'run').click(),
@@ -1032,10 +1040,13 @@ function psgChannel(value){
 }
 // Stop can terminate the Worker before its cleanup runs. Retire its reservations
 // on the same AudioWorklet port before a subsequent Run can add new ones.
-const psgScheduleOwners=new Set();
+const scheduleOwners={psg:new Set(),opm:new Set()};
 function stopCode() {
-  for(const owner of psgScheduleOwners) audio.psg._timedOperations.releaseOwner(owner).catch(fail);
-  psgScheduleOwners.clear();
+  for(const [chip,owners] of Object.entries(scheduleOwners)){
+    const client=chip==='opm'?audio?.timedOpm:audio?.psg;
+    for(const owner of owners) client._timedOperations.releaseOwner(owner).catch(fail);
+    owners.clear();
+  }
   psgCodeKeys.forEach(token=>x1.release(token));
   runId++;
   worker?.terminate();
@@ -1062,30 +1073,33 @@ $('run').onclick = async () => {
           try {
             const [first,path]=data.args;
             let value;
-            if (data.method==='psgRead') {
-              if (!['compile','captureState'].includes(first)) throw Error('Unknown PSG read operation');
-              value=await audio.psg[first](...data.args.slice(1));
-            } else if (data.method==='psgTimed') {
+            const isOpm=data.method==='opmRead' || data.method==='opmTimed';
+            const timedClient=isOpm?audio.timedOpm:audio.psg;
+            const owners=isOpm?scheduleOwners.opm:scheduleOwners.psg;
+            if (data.method==='psgRead' || data.method==='opmRead') {
+              if (!['compile','captureState'].includes(first)) throw Error('Unknown timed read operation');
+              value=await timedClient[first](...data.args.slice(1));
+            } else if (data.method==='psgTimed' || data.method==='opmTimed') {
               const [, ...args]=data.args;
-              const controller=audio.psg._timedOperations;
+              const controller=timedClient._timedOperations;
               let owner;
               switch(first){
                 case 'stage': case 'commit': case 'abort': owner=args[1]; break;
                 case 'schedule': case 'clearSchedule': owner=args.at(-1)?.owner; break;
                 case 'cancelOwner': case 'releaseOwner': owner=args[0]; break;
-                default: throw Error('Unknown PSG scheduling operation');
+                default: throw Error('Unknown scheduling operation');
               }
-              if(typeof owner!=='string') throw Error('Missing PSG schedule owner');
-              if(first==='stage' || first==='schedule' || first==='clearSchedule') psgScheduleOwners.add(owner);
+              if(typeof owner!=='string') throw Error('Missing schedule owner');
+              if(first==='stage' || first==='schedule' || first==='clearSchedule') owners.add(owner);
               value=await controller[first](...args);
-              if(first==='releaseOwner' || first==='cancelOwner') psgScheduleOwners.delete(owner);
+              if(first==='releaseOwner' || first==='cancelOwner') owners.delete(owner);
             } else if (data.method==='loadVoice') {
               const match=typeof path==='string' && /^\/?presets\/([^/]+(?:\.opm|\.fm\.json))$/i.exec(path);
               const presets=readPresets();
               if (!match || !Object.hasOwn(presets,match[1])) throw Error('Voice not found: '+path);
               const [voice]=readVoices(match[1],presets[match[1]]);
               inspector.invoke('setVoice',[first,voice.patch]);
-              keyMasks[first]=voice.mask;
+              keyMasks[first]=voice.mask;value=voice.mask;
             } else if (data.method==='loadPsgPreset') {
               const match=typeof path==='string' && /^\/?presets\/([^/\\]+\.psg\.json)$/i.exec(path);
               const text=match && projectText('/presets/'+match[1]);
@@ -1104,8 +1118,8 @@ $('run').onclick = async () => {
         }
         if (data.error) throw Error(data.error);
         if (data.status) {status(data.status); $('applyCode').disabled=false; return;}
-        if (data.done && psgScheduleOwners.size) {
-          $('applyCode').disabled=false; status('PSG schedule applied'); return;
+        if (data.done && (scheduleOwners.psg.size || scheduleOwners.opm.size)) {
+          $('applyCode').disabled=false; status(scheduleOwners.opm.size?'FM schedule applied':'PSG schedule applied'); return;
         }
         if (data.done) {flushProject();updateSaveButtons();worker.terminate(); worker=null; $('applyCode').disabled=true; status('Finished'); return;}
         if(data.chip==='ay8910'){
@@ -1120,9 +1134,9 @@ $('run').onclick = async () => {
     worker.onerror = e => {stopCode(); fail(e);};
     $('applyCode').onclick=()=>{
       editId++;
-      worker?.postMessage({source:$('editor').value,path:scriptPath,apply:true});
+      worker?.postMessage({source:$('editor').value,path:scriptPath,keyMasks,apply:true});
     };
-    worker.postMessage({source:$('editor').value,path:scriptPath});
+    worker.postMessage({source:$('editor').value,path:scriptPath,keyMasks});
   } catch (error) {fail(error);}
 };
 

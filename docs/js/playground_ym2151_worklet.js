@@ -11,7 +11,7 @@ export class Ym2151Processor extends AudioWorkletProcessor {
     this.counts = new Uint32Array(128);
     this.registers = new Uint8Array(256); this.mutedChannels = new Set(); this.silent = false;
     this.auditionStarts=new Map();
-    this.performance=createProcessorPerformance({chip:'ym2151',immediate:['stopVoices'],apply:(data,port,frame,metadata)=>this.apply(data,port,frame,metadata)});
+    this.performance=createProcessorPerformance({chip:'ym2151',releasePatternNotes:options.processorOptions.releasePatternNotes===true,immediate:['stopVoices'],apply:(data,port,frame,metadata)=>this.apply(data,port,frame,metadata)});
     this.renderSegment=this.renderSegment.bind(this);
     this.port.onmessage = ({data}) => {
       if(data.primaryWorker) {

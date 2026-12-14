@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {createPlaygroundCodeRuntime} from '../js/playground_code_runtime.js';
 
+import {buildOpmOperations} from '../js/ym2151_timed.js';
 import {buildAyOperations} from '../js/ay8910_operations.js';
 
 function facade(chip, methods) {
@@ -21,17 +22,21 @@ function requestHost(method,args) {
   });
 }
 chips.ay8910.loadPreset=(channel,path)=>requestHost('loadPsgPreset',[channel,path]);
-chips.ym2151.loadVoice=(channel,path)=>requestHost('loadVoice',[channel,path]);
+let keyMasks=[];
+chips.ym2151.loadVoice=async(channel,path)=>{keyMasks[channel]=await requestHost('loadVoice',[channel,path]);};
 chips.okim6258.loadSample=path=>requestHost('loadSample',[path]);
-const psg=chips.ay8910;
-psg.build=buildAyOperations;
-for(const method of ['compile','captureState']) psg[method]=(...args)=>requestHost('psgRead',[method,...args]);
-const timed={};
-for(const method of ['stage','commit','abort','schedule','clearSchedule','cancelOwner','releaseOwner'])
-  timed[method]=(...args)=>requestHost('psgTimed',[method,...args]);
-Object.defineProperty(psg,'_timedOperations',{value:timed});
-psg.schedule=timed.schedule;
-psg.clearSchedule=timed.clearSchedule;
+function attachTiming(chip,prefix,build){
+  chip.build=build;
+  for(const method of ['compile','captureState']) chip[method]=(...args)=>requestHost(prefix+'Read',[method,...args]);
+  const timed={};
+  for(const method of ['stage','commit','abort','schedule','clearSchedule','cancelOwner','releaseOwner'])
+    timed[method]=(...args)=>requestHost(prefix+'Timed',[method,...args]);
+  Object.defineProperty(chip,'_timedOperations',{value:timed});
+  chip.schedule=timed.schedule;
+  chip.clearSchedule=timed.clearSchedule;
+}
+attachTiming(chips.ay8910,'psg',buildAyOperations);
+attachTiming(chips.ym2151,'opm',(callback,options)=>buildOpmOperations(callback,options,keyMasks));
 const runtime = createPlaygroundCodeRuntime({
   ensureReady:()=>{}, now:()=>performance.now()/1000,
   supportedSoundChips:Object.keys(chips), useSoundChip:name=>chips[name],
@@ -48,6 +53,7 @@ onmessage = async ({data}) => {
     }
     return;
   }
+  if(data.keyMasks) keyMasks=data.keyMasks;
   const current = ++revision;
   try {
     const result = await runtime[data.apply?'apply':'run'](data.source,{path:data.path ?? '/index.js'});
