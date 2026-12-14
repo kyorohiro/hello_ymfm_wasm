@@ -1278,12 +1278,19 @@ test('201 PCM8 repeats reuse stereo phrases and match linear audio through stop'
   }
   // P changes sample after 12 ticks; W sustains throughout the fade. Slot 2
   // is a short copy of slot 1, so length alone controls natural completion.
-  const tailBank=new Uint8Array(sustained.length+16);
-  tailBank.set(sustained);
+  const tailBank=new Uint8Array(sustained.length+768+16);
+  tailBank.set(sustained.subarray(768),1536);
   const slotOne=table.getUint32(8);
-  tailBank.set(sustained.subarray(slotOne,slotOne+16),sustained.length);
+  tailBank.set(sustained.subarray(slotOne,slotOne+16),tailBank.length-16);
   const tailTable=new DataView(tailBank.buffer);
-  tailTable.setUint32(16,sustained.length);tailTable.setUint32(20,16);
+  for (const slot of [0,1]) {
+    tailTable.setUint32(slot*8,table.getUint32(slot*8)+768);
+    tailTable.setUint32(slot*8+4,table.getUint32(slot*8+4));
+  }
+  tailTable.setUint32(16,tailBank.length-16);tailTable.setUint32(20,16);
+  // Bank 1 maps notes 0 and 2 to the long and short samples; note 1 is empty.
+  tailBank.set(tailBank.subarray(8,16),96*8);
+  tailBank.set(tailBank.subarray(16,24),98*8);
   const fadeFrame=tick=>Math.round((201*24+tick)*7056/625);
   for (const [mode,pans] of [['rest',[1,2]],['overlap',[3,2]]]) {
     const build=(padding,tail)=>score(padding,mode,pans,[1,3],initialFade,tail);
@@ -1326,6 +1333,23 @@ test('201 PCM8 repeats reuse stereo phrases and match linear audio through stop'
         }
         assert.ok(audio.some((wave,side)=>wave.subarray(onset).some((v,i)=>v!==unchanged[side][onset+i])),
           'control writes affect the next PCM8 note: '+[mode,mask,delay]);
+      }
+    }
+    // Switch banks under the tie, sample the new bank on the next attack,
+    // then return to bank 0. Explicit note numbers in bank 0 are the control.
+    for (const delay of [0,5]) {
+      const keyDelay=[0xf0,delay],back=[0xfd,0,0xf0,0,0x80,127];
+      const lead=[...tied,...continuation,...keyDelay];
+      const restControl=[...lead,23,...back];
+      const rested=await render(linear(restControl));
+      for (const [note,alias] of [[0,1],[1,null],[2,2]]) {
+        const tail=[...tied,0xfd,1,...continuation,...keyDelay,0x80+note,23,...back];
+        const explicit=alias===null?restControl:[...lead,0x80+alias,23,...back];
+        const audio=await compareTail(tail,explicit);
+        const attack=fadeFrame(24+delay),release=fadeFrame(48);
+        const differs=audio[0].subarray(attack,release).some((v,i)=>v!==rested[0][attack+i]);
+        assert.equal(differs,alias!==null,'bank 1 slot '+note);
+        assert.ok(audio[0].subarray(release+16,release+128).some(v=>v!==0),'bank 0 sounds again');
       }
     }
     // Base attenuation 37 reaches the PCM8 mute threshold (43) at tick 12.

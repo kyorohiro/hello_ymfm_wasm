@@ -654,6 +654,29 @@ async function compareBankSwitch(label,play){
   }
   console.log(label,'tied PCM8 bank exchange matched deferred and note-alias controls');
 
+  // P switches during a fade while Q keeps its original sample on the right.
+  // Bank 1 note 0 aliases bank 0 note 1; bank 1 note 1 is empty.
+  for (const note of [0,1]) for (const delay of [0,5]) {
+    function fadingBank(selection) {
+      const end=[0xf1,0],tracks=Array.from({length:16},()=>[95,...end]);
+      tracks[0]=[0xe8,0xff,216,3,0xe7,1,0,95,...end];
+      tracks[9]=[0xfc,2,0xfb,15,0xed,0,0x80,95,...end];
+      const held=selection==='held',deferred=selection==='deferred';
+      const attack=held || deferred?[0x80+note,23]:selection==='alias' && note===0?[0x81,23]:[23];
+      tracks[8]=[0xfc,1,0xfb,15,0xed,1,0xf7,0x80,7,...(held?[0xfd,1]:[]),
+        0x80,15,...(deferred?[0xfd,1]:[]),0xf0,delay,...attack,0xf0,0,0xfd,0,0x80,47,...end];
+      return assemble(tracks);
+    }
+    const run=selection=>play(fadingBank(selection),'fading-bank-'+selection,extended);
+    const actual=await run('held');
+    assert.deepEqual(actual,await run('deferred'),label+' bank latched on attack');
+    assert.deepEqual(actual,await run('alias'),label+' bank sample or rest');
+    const rest=await run('rest');
+    assert.deepEqual(actual[1],rest[1],label+' other part retains its bank');
+    assert.equal(actual[0].every((v,i)=>v===rest[0][i]),note===1,label+' bank slot audibility');
+    assert.ok(rms(actual[0],24000,27000)>.0001,label+' original bank plays after return');
+  }
+
   // An empty slot can start a tie chain even though it emits no PCM bytes.
   for (const trackCount of [9,16]) {
     function emptySlotScore(mode) {
