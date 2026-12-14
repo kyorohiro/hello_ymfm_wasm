@@ -173,6 +173,43 @@ async function checkBankSelection(page, scorePath, bankPath) {
   await page.waitForFunction(() => !pauseSong.disabled);
 
 }
+// Same basename, deliberately different YM2151 output. Six seconds lets us
+// measure the signal after the old node has disconnected and the analyser has drained.
+function switchFixture(keyOn) {
+  const commands = [0x54, 0x20, 0xc7, 0x54, 0x28, 0x4a];
+  for (const slot of [0, 8, 16, 24]) {
+    commands.push(0x54, 0x40 + slot, 1, 0x54, 0x60 + slot, 32, 0x54, 0x80 + slot, 31);
+  }
+  commands.push(0x54, 8, keyOn ? 0x78 : 0);
+  for (let second = 0; second < 6; second++) commands.push(0x61, 0x44, 0xac);
+  commands.push(0x66);
+  const bytes = Buffer.alloc(0x100 + commands.length);
+  bytes.write('Vgm ');
+  for (const [offset, value] of [[4, bytes.length-4], [8, 0x171], [0x18, 6*44100], [0x30, 4000000], [0x34, 0xcc]]) {
+    bytes.writeUInt32LE(value, offset);
+  }
+  bytes.set(commands, 0x100);
+  return bytes;
+}
+async function checkSongSwitch(page) {
+  const zip = createStoredZipBytes(['tone','quiet'].map(part => ({
+    name:part+'/switch.vgm', data:switchFixture(part==='tone'),
+  })));
+  await page.locator('#songFile').setInputFiles({name:'switch.zip', mimeType:'application/zip', buffer:Buffer.from(zip)});
+  for (const part of ['tone', 'quiet', 'tone']) {
+    const label = 'switch.zip/'+part+'/switch.vgm';
+    await page.locator('#songs').selectOption({label});
+    assert.equal(await page.locator('#status').textContent(), 'Selected '+label);
+    assert.equal(await page.locator('#songSeek').getAttribute('max'), '0');
+    await page.locator('#playSong').click();
+    await page.waitForFunction(label => document.querySelector('#status').textContent==='Loaded '+label && Number(songSeek.value) > 0.35, label);
+    await page.waitForFunction(sounding => {
+      const samples = new Float32Array(window.masterMeter.fftSize);
+      window.masterMeter.getFloatTimeDomainData(samples);
+      return samples.some(value => Math.abs(value)>0.001) === sounding;
+    }, part==='tone');
+  }
+}
 const root = fileURLToPath(new URL('../docs/', import.meta.url));
 const types = {'.html':'text/html', '.js':'text/javascript', '.wasm':'application/wasm', '.css':'text/css'};
 const server = createServer(async (req, res) => {
@@ -191,6 +228,17 @@ try {
       const page = await browser.newPage();
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
+      await page.addInitScript(() => {
+        const createGain = AudioContext.prototype.createGain;
+        AudioContext.prototype.createGain = function () {
+          const gain = createGain.call(this);
+          if (!window.masterMeter) {
+            window.masterMeter = this.createAnalyser();
+            gain.connect(window.masterMeter);
+          }
+          return gain;
+        };
+      });
       await page.goto('http://127.0.0.1:' + server.address().port + '/synth-x-fm2151/index.html');
       await page.locator('#songFile').setInputFiles(files);
       await page.locator('#playSong').click();
@@ -233,6 +281,7 @@ try {
         await checkBankSelection(page, ...files);
         console.log(engine.name(), 'passed same-folder, ambiguous, remembered and missing PDX selection');
       }
+      await checkSongSwitch(page);
       assert.deepEqual(errors, []);
       console.log(engine.name(), 'passed paused and playing scrubs, cancelled drag, stop and restart');
     } finally { await browser.close(); }

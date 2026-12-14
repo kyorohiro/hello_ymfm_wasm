@@ -92,8 +92,8 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
     cancelCompilation?.();
     revision++;
     waitingForSeek=dragging=false;
-    position=0;
-    seek.value='0';
+    position=duration=0;
+    seek.max=seek.value='0';
     if (node) {
       node.port.onmessage=node.onprocessorerror=null;
       node.port.postMessage({stop:true});node.disconnect();node.port.close();node=null;
@@ -223,6 +223,7 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
     }
     updateSongLabels();
     $('songs').selectedIndex=first;
+    showSelectedSong();
     $('referenceSong').hidden=false;controls('idle');
   }
   $('chooseSong').onclick=()=>$('songFile').click();
@@ -246,7 +247,11 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
       selectSongs(added,banks);
     } catch(error) {fail(error);} finally {input.disabled=false;}
   };
-  $('songs').onchange=()=>{clearBankRequest();stop();};
+  function showSelectedSong() {
+    const option=$('songs').selectedOptions[0];
+    if (option) $('status').textContent='Selected '+option.text;
+  }
+  $('songs').onchange=()=>{clearBankRequest();stop();showSelectedSong();};
   $('stopSong').onclick=stop;
   $('pauseSong').onclick=()=>{node.port.postMessage({paused:true});controls('loading');};
   $('playSong').onclick=async()=>{
