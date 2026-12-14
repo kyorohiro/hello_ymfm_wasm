@@ -208,6 +208,9 @@ async function checkSongSwitch(page) {
       window.masterMeter.getFloatTimeDomainData(samples);
       return samples.some(value => Math.abs(value)>0.001) === sounding;
     }, part==='tone');
+    await page.waitForFunction(on =>
+      document.querySelector('[data-tab=fm]').hasAttribute('data-chip-active')===on &&
+      !document.querySelector('[data-tab=pcm]').hasAttribute('data-chip-active'), part==='tone');
   }
 }
 const root = fileURLToPath(new URL('../docs/', import.meta.url));
@@ -282,6 +285,36 @@ try {
         console.log(engine.name(), 'passed same-folder, ambiguous, remembered and missing PDX selection');
       }
       await checkSongSwitch(page);
+      await page.locator('[data-tab=pcm]').click();
+      await page.locator('#trigger').click();
+      await page.locator('#sourceTabs:has([data-tab=fm][data-chip-active]) [data-tab=pcm][data-chip-active]').waitFor();
+      await page.locator('[data-tab=pcm][data-chip-active]').waitFor({state:'detached'});
+      await page.locator('#stopSong').click();
+      await page.locator('[data-tab=fm][data-chip-active]').waitFor({state:'detached'});
+      const presets=page.locator('#opmFiles .file-entry');
+      const channelPresets=await presets.count();
+      assert.equal(channelPresets,8);
+      await page.locator('#songFiles .file-entry').filter({hasText:'switch.vgm'}).first().evaluate(b=>b.click());
+      await page.locator('#importSongOpm').click();
+      await page.waitForFunction(n=>document.querySelector('#opmFiles').childElementCount>n,channelPresets);
+      const savedCount=await page.locator('#songFiles .file-entry').count();
+      const download=page.waitForEvent('download');
+      await page.locator('#exportCassette').evaluate(b=>b.click());
+      const saved=await (await download).path();
+      await page.reload();
+      await page.waitForFunction(n=>document.querySelector('#songFiles').childElementCount===n,savedCount);
+      page.once('dialog',d=>d.accept());
+      await page.locator('#cassetteFile').setInputFiles(saved);
+      await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('Imported '));
+      assert.equal(await page.locator('#songFiles .file-entry').count(),savedCount);
+      if (/\.mdx$/i.test(files[0])) {
+        await page.locator('#songFiles .file-entry').first().click();
+        const before=await presets.count();
+        await page.locator('#importSongOpm').click();
+        await page.waitForFunction(n=>document.querySelector('#opmFiles').childElementCount>n,before);
+        await page.locator('#playSong').click();
+        await page.waitForFunction(()=>!pauseSong.disabled);
+      }
       assert.deepEqual(errors, []);
       console.log(engine.name(), 'passed paused and playing scrubs, cancelled drag, stop and restart');
     } finally { await browser.close(); }

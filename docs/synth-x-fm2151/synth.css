@@ -62,9 +62,7 @@ nav, [data-mode=code] #sourceTabs { background: var(--shell); }
   border-radius: 50%; background: #69756d;
 }
 #power:disabled::before { background: #a6edae; box-shadow: 0 0 4px #93da9b; }
-#keyboardPanel.pcm-keys #keys .key,
-#keyboardPanel.pcm-keys #keys .key-row,
-#keyboardPanel.pcm-keys #keys .key span { display: revert; }
+#keyChannels[hidden] { display: none; }
 #pcm label, #mixer label { display: inline-flex; align-items: center; gap: .45rem; margin: .4rem; }
 @media (max-width: 480px) {
   header { gap: .35rem; padding: .4rem; }
@@ -130,3 +128,47 @@ nav, [data-mode=code] #sourceTabs { background: var(--shell); }
 #mixer .chip-levels input { width:100%; margin:0 }
 #songMixer { grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)) }
 #setting label { display:flex; align-items:center; gap:.4rem; margin:.35rem 0; font-size:.86rem }
+
+#sourceTabs button:is([data-tab=fm],[data-tab=pcm])::before {
+  content: ''; display: inline-block; width: .5em; height: .5em;
+  margin-right: .4em; border-radius: 50%; background: #47514e;
+}
+#sourceTabs button[data-chip-active]::before {
+  background: #adf1bb; box-shadow: 0 0 .35em #81dc98;
+}
+
+/* Reserve routing space so live algorithm changes cannot move the audition tools. */
+#opm-page-0 { container-type: inline-size; }
+#opm-page-0 .chip-opm-routing {
+  display: block;
+  margin: .15rem 0;
+  min-block-size: 2lh;
+}
+@container (min-width: 40rem) {
+  #opm-page-0 .chip-opm-routing { min-block-size: 1lh; }
+}
+@container (max-width: 18rem) {
+  #opm-page-0 .chip-opm-routing { min-block-size: 3lh; }
+}
+
+#fileTree { max-height: 65vh; overflow-y: auto; }
+#fileTree summary { padding: .28rem .15rem; font-size: .78rem; }
+#projectRoot > summary { border-bottom: 1px solid var(--line); margin-bottom: .25rem; }
+#projectRoot > :is(details,.file-entry) { margin-inline-start: .45rem; }
+#projectRoot > .file-entry { width: calc(100% - .45rem); }
+#fileTree .file-entry { display: block; padding: .32rem .38rem; font-size: .75rem; }
+#fileTree summary:hover { background: var(--keycap); }
+#fileActions { position: fixed; inset: auto; margin: 0; min-width: 10rem; padding: .3rem;
+  color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: .25rem; }
+#fileActions button:not([hidden]) { display: block; width: 100%; text-align: start; font-size: .8rem; }
+#fileTree [data-context] { outline: 1px solid var(--green); outline-offset: -1px; }
+
+.files-heading,.file-save { display:flex; flex-wrap:wrap; align-items:center; gap:.25rem; margin-bottom:.35rem }
+#files .files-heading h2 { margin:0 auto 0 0 }
+.files-heading button,.file-save button,.file-save label { font-size:.75rem }
+#projectEntries details { margin-inline-start:.5rem }
+#fileTree [data-dirty]::after { content:' *' }
+
+#pcmParameters, #pcmRange:not([hidden]) {display:flex; flex-wrap:wrap; align-items:center; gap:.35rem .8rem; margin:.4rem 0}
+#pcmParameters label, #pcmRange label {white-space:nowrap}
+#pcmParameters input, #pcmRange input {width:6.5rem}

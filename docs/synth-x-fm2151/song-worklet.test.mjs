@@ -220,3 +220,29 @@ test('seeking back into a streamed PCM8 fade reproduces both audio outputs throu
     control.dispose();
   }
 });
+
+test('MSM6258 preview edits a muted capture independently of live register changes', async () => {
+  const processor=await createProcessor();
+  try {
+    const target=processor.player.engine.vgmTargets.okim6258;
+    target.writeRegister(0,2);
+    for (const byte of [0x11,0x77,0x77,0x22]) target.writeRegister(1,byte);
+    processor.audition({pcmRegisters:{pan:3,clock:4000000,divisor:768}});
+    processor.setPaused(true);
+    assert.equal(processor.monitor.pan,3);
+    assert.equal(processor.monitor.clock,4000000);
+    assert.equal(processor.monitor.divisor,768);
+    processor.audition({pcmSettings:{pan:2,flags:12,clock:8000000,divisor:512,start:1,end:3}});
+    processor.audition({sample:'play'});
+    const output=[new Float32Array(128),new Float32Array(128)];
+    processor.process([],[output]);
+    assert.deepEqual(output.map(side=>side.some(v=>Math.abs(v)>0.00001)),[false,true]);
+    processor.snapshot(true,true);
+    assert.deepEqual([...processor.monitor.sample],[0x77,0x77]);
+    assert.equal(processor.monitor.flags,12);
+    assert.equal(processor.monitor.pan,2);
+    processor.setPaused(false);
+    assert.equal(processor.monitor.pan,3);
+    assert.equal(processor.monitor.divisor,768);
+  } finally {processor.dispose();}
+});

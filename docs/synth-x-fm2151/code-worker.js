@@ -37,7 +37,7 @@ onmessage = async ({data}) => {
   }
   const current = ++revision;
   try {
-    const result = await runtime[data.apply?'apply':'run'](data.source,{path:'/index.js'});
+    const result = await runtime[data.apply?'apply':'run'](data.source,{path:data.path ?? '/index.js'});
     if (revision === current) postMessage(result.loopNames.length ? {status:result.status} : {done:true});
   } catch (error) { if (revision === current) postMessage(data.apply ? {status:error.message} : {error:error.message}); }
 };

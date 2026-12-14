@@ -44,6 +44,9 @@ class X68Song extends AudioWorkletProcessor {
     super();
     this.frames = 0;
     this.nextReport = 0;
+    this.activity = 0;
+    this.lastActivity = 0;
+    this.activityFrames = 0;
     this.muteMask=processorOptions.muteMask ?? 0;
     this.port.onmessage = ({data}) => {
       if (data.stop) this.finish();
@@ -120,6 +123,10 @@ class X68Song extends AudioWorkletProcessor {
           }
         }
         const pcmGain=this.pcmGain();
+        if (!this.seek) {
+          if (fm) this.measureActivity(1,fm.left,fm.right,this.levels[0]);
+          if (pcm) this.measureActivity(2,pcm.left,pcm.right,pcmGain);
+        }
         const out=fm ?? pcm;
         for (let i=0;i<n;i++) {
           out.left[i]=(fm?.left[i] ?? 0)*this.levels[0]+(pcm?.left[i] ?? 0)*pcmGain;
@@ -178,6 +185,7 @@ class X68Song extends AudioWorkletProcessor {
         this.player.play();
       }
     }
+    this.activity=0;
     this.seek={target,id:seekId,paused};
     this.seekLeft ??=new Float32Array(128);
     this.seekRight ??=new Float32Array(128);
@@ -204,6 +212,8 @@ class X68Song extends AudioWorkletProcessor {
       this.applyFmMask(this.muteMask);
     }
     if (this.savedPcm) this.pcm.loadState(this.savedPcm);
+    this.previewDecoder?.dispose();this.previewDecoder=null;
+    this.previewSource=null;
     this.previewPcm=this.savedFm=this.savedPcm=null;
     this.paused=false;
   }
@@ -231,15 +241,16 @@ class X68Song extends AudioWorkletProcessor {
   monitorPcm() {
     return this.rightState?.state.playing && !this.pcmState.state.playing ? this.rightState : this.pcmState;
   }
-  snapshot(paused=false) {
+  snapshot(paused=false, ended=false) {
     const fm=this.fmState;
     const monitor=this.monitorPcm();
     const pcm=monitor?.state;
-    const bytes=paused ? this.previewPcm?.bytes : null;
-    this.port.postMessage({monitor:true,seekId:this.seekId,paused,seconds:this.frames/sampleRate,
+    const edited=paused && ended ? this.previewPcm : null;
+    const bytes=paused ? this.previewPcm?.bytes : ended && pcm ? this.sampleBytes() : null;
+    this.port.postMessage({monitor:true,ended,seekId:this.seekId,paused,seconds:this.frames/sampleRate,
       fm:fm && {clock:fm.clock(),registers:fm.registers,keyMasks:fm.keyMasks,amDepth:fm.amDepth,pmDepth:fm.pmDepth},
       masks:this.lastMasks,
-      pcm:pcm && {...pcm,flags:this.flags,range:paused ? this.captureRange : undefined,divisor:oki6258Divisor(pcm.divider),bytes:bytes?.length ?? monitor.length,
+      pcm:pcm && {...pcm,...(edited && {clock:edited.clock,pan:edited.pan}),flags:edited?this.previewFlags:this.flags,range:paused || ended ? this.captureRange : undefined,divisor:edited?.divider ?? oki6258Divisor(pcm.divider),bytes:bytes?.length ?? monitor.length,
         wave:this.wave.map((_,i)=>this.wave[(this.waveCursor+i)%this.wave.length]),sample:bytes}});
   }
   setPaused(paused) {
@@ -259,6 +270,9 @@ class X68Song extends AudioWorkletProcessor {
         this.previewPcm.writeRegister(12,divider);
         this.previewPcm.writeRegister(2,pan);
         const bytes=this.sampleBytes();
+        this.previewSource=bytes;
+        this.previewFlags=this.flags;
+        this.previewStart=0;this.previewEnd=bytes.length;
         if (bytes.length) this.previewPcm.loadMemory(bytes);
       }
     } else {
@@ -268,27 +282,77 @@ class X68Song extends AudioWorkletProcessor {
     this.snapshot(paused);
   }
   audition(command) {
-    if (!this.paused) return;
+    if (!this.paused) {
+      if (command.pcmRegisters && this.pcm) {
+        const monitor=this.monitorPcm();
+        const chip=monitor===this.rightState?this.rightPcm:this.pcm;
+        const write=(r,v)=>{chip.writeOki6258(r,v);monitor.write(r,v);};
+        const {clock,divisor,pan}=command.pcmRegisters;
+        if (clock!==undefined) for (let i=0;i<4;i++) write(8+i,(clock>>>(8*i))&255);
+        if (divisor!==undefined) write(12,[1024,768,512].indexOf(divisor));
+        if (pan!==undefined) write(2,pan);
+      }
+      if (command.write) {
+        this.fm?.writeYm2151(...command.write);
+        this.fmState?.observeWrite(...command.write);
+      }
+      return;
+    }
     if (command.write) this.fm?.writeYm2151(...command.write);
+    else if (command.pcmSettings && this.previewPcm && this.previewSource?.length) {
+      const {clock,divisor,pan,flags,start,end}=command.pcmSettings;
+      const rebuild=Boolean((flags^this.previewFlags)&8);
+      if (rebuild) {
+        this.previewPcm.stop();
+        this.previewDecoder?.dispose();
+        this.previewDecoder=new Oki6258AudioEngine(this.pcm.module,clock,flags,sampleRate,1);
+        this.previewPcm=new Oki6258Stream(this.previewDecoder,{clock});
+      }
+      const stream=this.previewPcm;
+      stream.setClock(clock);stream.writeRegister(12,[1024,768,512].indexOf(divisor));stream.writeRegister(2,pan);
+      if (rebuild || start!==this.previewStart || end!==this.previewEnd) stream.loadMemory(this.previewSource.subarray(start,end));
+      this.previewFlags=flags;this.previewStart=start;this.previewEnd=end;
+    }
     else if (command.sample==='play' && this.previewPcm?.bytes.length) this.previewPcm.play();
     else if (command.sample==='stop') this.previewPcm?.stop();
+  }
+  measureActivity(bit,left,right,gain) {
+    if ((this.activity & bit) || !gain) return;
+    const threshold=0.0001/gain;
+    for (let i=0;i<left.length;i++) {
+      if (Math.abs(left[i])>threshold || Math.abs(right[i])>threshold) {
+        this.activity|=bit;
+        break;
+      }
+    }
+  }
+  reportActivity(frames) {
+    this.activityFrames+=frames;
+    if (this.activityFrames<sampleRate/20) return;
+    if (this.activity!==this.lastActivity) this.port.postMessage({activity:this.activity});
+    this.lastActivity=this.activity;
+    this.activity=this.activityFrames=0;
   }
   renderPreview(left,right) {
     if (this.previewPcm?.streaming) {
       this.previewPcm.process(left,right);
       const gain=this.pcmGain();
+      this.measureActivity(2,left,right,gain);
       for(let i=0;i<left.length;i++) {left[i]*=gain;right[i]*=gain;}
     }
     if (this.fm) {
       const fm=this.fm.processFrames(left.length);
+      this.measureActivity(1,fm.left,fm.right,this.levels[0]);
       for(let i=0;i<left.length;i++) {left[i]+=fm.left[i]*this.levels[0];right[i]+=fm.right[i]*this.levels[0];}
     }
   }
   dispose() {
+    this.previewDecoder?.dispose();this.previewDecoder=null;
     this.fm?.dispose(); this.pcm?.dispose(); this.rightPcm?.dispose();
     this.fm=this.pcm=this.rightPcm=null;
   }
   finish(error) {
+    if (!error && this.player && !this.done) this.snapshot(this.paused,true);
     this.done=true;
     this.dispose();
     this.port.postMessage({done:true,error});
@@ -298,9 +362,10 @@ class X68Song extends AudioWorkletProcessor {
     if (!this.player) return true;
     try {
       const [left,right]=outputs[0];
-      if (this.seek) {this.advanceSeek();return true;}
-      if (this.paused) {this.renderPreview(left,right);return true;}
+      if (this.seek) {this.advanceSeek();this.reportActivity(left.length);return true;}
+      if (this.paused) {this.renderPreview(left,right);this.reportActivity(left.length);return true;}
       this.frames+=this.player.process(left,right,left.length,{interactive:true});
+      this.reportActivity(left.length);
       if (!this.player.playing && !this.player.queuedFrames) this.finish();
       else if (this.frames>=this.nextReport) {
         this.snapshot();

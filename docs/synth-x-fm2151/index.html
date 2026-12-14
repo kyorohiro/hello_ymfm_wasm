@@ -9,28 +9,35 @@
 <div id="synthMenuPanel" class="synth-menu-panel">
 <h2>New</h2><button id="newCassette" data-close-synth-menu>New cassette…</button><button id="demoCassette" data-close-synth-menu>Demo cassette…</button><button id="newScript" data-close-synth-menu>Reset index.js…</button><button id="assetLoop" data-close-synth-menu disabled>Loop from saved voice and sample…</button>
 <h2>Import</h2><button id="importCassette" data-close-synth-menu>Cassette ZIP…</button><button id="chooseSong" data-close-synth-menu>VGM / VGZ / MDX + PDX / ZIP…</button><button id="chooseSample" data-close-synth-menu>WAV sample…</button><button id="chooseScript" data-close-synth-menu>JavaScript…</button>
-<button id="importVoice" data-close-synth-menu>YM2151 voice (.opm)…</button>
+<button id="importVoice" data-close-synth-menu>YM2151 voice (.fm.json / .opm)…</button>
 <button id="importMdx" data-close-synth-menu>MDX FM voices…</button><button id="importPdx" data-close-synth-menu>PDX ADPCM sample…</button>
 <button id="importCapture" data-close-synth-menu>MSM6258 sample (.zip)…</button>
 <h2>Export</h2><button id="exportCassette" data-close-synth-menu>Cassette ZIP</button><button id="exportScript" data-close-synth-menu>index.js</button>
-<label>YM2151 voice <select id="voiceChoice"></select></label><button id="exportVoice" data-close-synth-menu disabled>Export .opm</button>
+<label>YM2151 voice <select id="voiceChoice"></select></label><button id="exportVoice" data-close-synth-menu disabled>Export FM voice</button>
 <label>MSM6258 sample <select id="sampleChoice"></select></label><button id="exportCapture" data-close-synth-menu disabled>Export sample ZIP</button>
-</div></details><input type="file" id="cassetteFile" accept=".zip" hidden><input type="file" id="voiceFile" accept=".opm" hidden><input type="file" id="captureFile" accept=".zip" hidden><input type="file" id="scriptFile" accept=".js,.mjs" hidden><img src="../tetorica_x68000_synth.png" alt="" width="80" height="80"><div class="nameplate"><a href="../index.html">Tetorica</a><h1>X FM2151 Synth</h1></div><div class="workspace-actions"><button id="filesToggle" disabled aria-expanded="false" aria-controls="files">Files</button><div class="mode-switch" role="group" aria-label="Workspace mode"><button id="synthMode" aria-pressed="true">Synth</button><button id="codeMode" aria-pressed="false">Code</button></div></div></header>
+</div></details><input type="file" id="cassetteFile" accept=".zip" hidden><input type="file" id="voiceFile" accept=".opm,.json" hidden><input type="file" id="captureFile" accept=".zip" hidden><input type="file" id="scriptFile" accept=".js,.mjs" hidden><img src="../tetorica_x68000_synth.png" alt="" width="80" height="80"><div class="nameplate"><a href="../index.html">Tetorica</a><h1>X FM2151 Synth</h1></div><div class="workspace-actions"><button id="filesToggle" disabled aria-expanded="false" aria-controls="files">Files</button><div class="mode-switch" role="group" aria-label="Workspace mode"><button id="synthMode" aria-pressed="true">Synth</button><button id="codeMode" aria-pressed="false">Code</button></div></div></header>
 <input type="file" id="mdxFile" accept=".mdx" hidden><input type="file" id="pdxFile" accept=".pdx" hidden>
 <dialog id="pdxPicker"><form method="dialog"><h2 id="pdxName">PDX sample</h2><label>Sample <select id="pdxSlot"></select></label>
 <button value="import">Import sample</button><button value="cancel">Cancel</button></form></dialog>
 <input id="songFile" type="file" accept=".vgm,.vgz,.mdx,.pdx,.zip" multiple hidden>
 <section id="referenceSong" aria-label="Reference playback" hidden>
-<div class="bar"><label>Song <select id="songs"></select></label><select id="songBankChoice" aria-label="PDX file from import" hidden></select><button id="attachBank" hidden></button><input type="file" id="songBankFile" accept=".pdx,.zip" hidden><button id="playSong" disabled>Play</button><button id="pauseSong" disabled>Pause</button><button id="stopSong" disabled>Stop</button><input id="songSeek" type="range" min="0" max="0" step="any" value="0" aria-label="Song playback position" disabled><output id="songTime"></output></div>
+<div class="bar"><label>Song <select id="songs"></select></label><select id="songBankChoice" aria-label="PDX file from import" hidden></select><button id="attachBank" hidden></button><input type="file" id="songBankFile" accept=".pdx,.zip" hidden><button id="playSong" disabled>Play</button><button id="pauseSong" disabled>Pause</button><button id="stopSong" disabled>Stop</button><button id="importSongOpm" title="Extract FM voices from the selected song into presets/">Import OPM</button><input id="songSeek" type="range" min="0" max="0" step="any" value="0" aria-label="Song playback position" disabled><output id="songTime"></output></div>
 </section>
 <section class="output"><div class="bar"><h2>Output</h2><div class="scope-modes" role="group" aria-label="Output display"><button data-visual-mode="waveform" aria-pressed="true">Waveform</button><button data-visual-mode="spectrum" aria-pressed="false">Spectrum</button></div><label>Master <input id="master" type="range" min="0" max="380" value="85"><output id="volume">85%</output></label><button id="power" title="Enable audio now, or play a note to start automatically">Start audio</button></div>
 <canvas id="scope" width="900" height="96" aria-label="Output waveform"></canvas><output id="status" role="status">Ready</output></section>
 <div id="workspace"><aside id="files" hidden>
-<div class="files-heading"><h2>Files</h2></div>
+<div class="files-heading"><h2>Files</h2><button id="addVoice">+ Instrument</button><button id="addJs">+ JS</button></div>
+<div class="file-save"><label><input id="autoApply" type="checkbox" checked> Auto apply</label><button id="fileSave">Save</button><button id="fileSaveAll">Save all</button><button id="fileDiscard">Discard</button></div>
 <div id="fileTree" aria-label="Cassette files">
-<details id="presetFolder" open hidden><summary>presets/</summary><div id="opmFiles"></div></details>
-<details id="sampleFolder" open hidden><summary>samples/</summary><div id="sampleFiles"></div></details>
-<button id="openScript" class="file-entry" data-path="/index.js">index.js</button>
+<details id="projectRoot" open><summary>/</summary>
+<details id="presetFolder" open><summary>presets/</summary><div id="opmFiles"></div></details>
+<details id="sampleFolder" open><summary>samples/</summary><div id="sampleFiles"></div></details>
+<details id="songFolder" open><summary>vgm/</summary><div id="songFiles"></div></details>
+<div id="projectEntries"></div><button id="openScript" class="file-entry" data-path="/index.js">index.js</button>
+</details></div>
+<div id="fileActions" popover="manual" aria-label="File actions">
+<button data-action="open">Open</button><button data-action="duplicate">Duplicate</button><button data-action="rename">Rename…</button><button data-action="delete">Delete…</button>
+<button data-action="newVoice">New instrument…</button><button data-action="newJs">New JavaScript file…</button><button data-action="newFolder">New folder…</button><button data-action="export">Export…</button><button data-action="song">Import song…</button><button data-action="voice">Import FM voice…</button><button data-action="sample">Import ADPCM sample ZIP…</button>
 </div></aside>
 <div id="workbench">
 <nav id="sourceTabs" aria-label="Sound chips"><button data-tab="fm">YM2151</button><button data-tab="pcm">MSM6258</button><button data-tab="mixer">Mixer</button><button data-tab="setting">Setting</button></nav>
@@ -42,8 +49,14 @@
 <fieldset><legend>Song channels</legend><div id="songMixer"></div></fieldset>
 </section>
 <section id="setting" aria-label="Setting" hidden>
+<fieldset><legend>Project files</legend><label>Write presets and scripts to localStorage
+<select id="projectStorage"><option value="deferred">On Pause, Stop, background or Save</option><option value="always">On every change</option><option value="never">Never (session only)</option></select></label></fieldset>
+<fieldset><legend>YM2151 instruments</legend>
+<label><input type="checkbox" id="protectFm" checked> Save FM edits to Auto and CH1–CH8 presets only</label>
+<label>FM Save CH format <select id="fmFormat"><option value=".fm.json">JSON (.fm.json)</option><option value=".opm">OPM (.opm)</option></select></label>
+<p>YM2151 engine · ymfm</p></fieldset>
 <fieldset><legend>YM2151 display</legend><label><input type="checkbox" id="settingShowAllFm"> Show all FM channels</label></fieldset>
-<fieldset><legend>OPM files</legend><label><input type="checkbox" id="opmGlobals"> Load shared LFO and CH8 noise when opening a voice from Files</label></fieldset>
+<fieldset><legend>FM voice files</legend><label><input type="checkbox" id="opmGlobals"> Load shared LFO and CH8 noise when opening a voice from Files</label></fieldset>
 </section>
 <template id="envelopeEditor">
 <div role="group" aria-label="Edit operator envelope">
@@ -64,12 +77,20 @@
 </template>
 <section id="fm"><div class="fm-file-bar"><small id="fmSongState" hidden></small><label><input type="checkbox" id="showAllFm"> Show all</label><button id="saveCh">Save CH</button></div><div id="fmOverview" hidden></div></section>
 <section id="pcm" hidden><h2>ADPCM <small>1 stream</small></h2>
-<div id="songPcm" hidden><output id="pcmSongState"></output><button id="saveSample" hidden>Save sample</button></div><canvas hidden id="pcmSongWave" width="768" height="72" aria-label="ADPCM waveform"></canvas>
+<div id="songPcm" hidden><output id="pcmSongState"></output></div><canvas hidden id="pcmSongWave" width="768" height="72" aria-label="ADPCM waveform"></canvas>
 <div id="sampleControls"><label>Sample <input type="file" id="file" accept=".wav,audio/wav"></label><p id="material">Built-in kick</p>
-<label>Playback rate <select id="playbackRate"></select></label></div>
+</div><fieldset id="pcmParameters"><legend>MSM6258 playback</legend>
+<label>Playback rate <select id="playbackRate"></select></label>
+<label>Clock (Hz) <input id="pcmClock" type="number" min="100000" max="100000000" value="8000000"></label>
+<label>Divider <select id="pcmDivider"><option>1024</option><option>768</option><option selected>512</option></select></label>
+<label>Output <select id="pcmPan"><option value="0">L + R</option><option value="1">Left</option><option value="2">Right</option><option value="3">Muted</option></select></label>
+<label>DAC precision <select id="pcmBits"><option>10</option><option selected>12</option></select> bits</label>
+</fieldset><div id="pcmRange"><label>Start byte <input id="pcmStart" type="number" min="0" value="0"></label>
+<label>End byte (exclusive) <input id="pcmEnd" type="number" min="1"></label>
+<button id="saveSample">Save sample</button></div>
 <button id="trigger">Play sample</button><button id="stopSample">Stop</button></section>
 <nav id="performanceTabs" aria-label="Performance"><button data-tab="keyboardPanel">Keyboard</button><button data-tab="code">Code</button></nav>
-<section id="keyboardPanel" aria-label="Performance keyboard"><div class="keyboard-toolbar"><span id="pcmKeysHint" hidden>MSM6258 · sample trigger</span><div id="keyChannels" role="group" aria-label="Keyboard channel"></div></div>
+<section id="keyboardPanel" aria-label="Performance keyboard"><div id="keyChannels" class="keyboard-toolbar" role="group" aria-label="Keyboard channel"></div>
 <div id="fretboardControls">
 <div class="fretboard-row"><div id="keyOctave" role="group" aria-label="Keyboard octave">Octave</div><output id="fretDisplay"></output><output id="stringDisplay"></output></div>
 <div class="fretboard-row"><div id="instrumentControls" role="group" aria-label="Instrument"></div><div id="positionControls" role="group" aria-label="Fret position"></div><div id="stringWindowControls" role="group" aria-label="Visible strings"></div></div>
@@ -79,7 +100,7 @@
 <button id="run" title="Run (Ctrl/Cmd+Enter)">Run</button>
 <button id="applyCode" title="Apply (Ctrl/Cmd+Shift+Enter)" disabled>Apply</button>
 <button id="stop">Stop</button>
-<span>/index.js</span>
+<span id="scriptPath">/index.js</span>
 </div>
 <label class="sr" for="editor">Live code</label><textarea id="editor" rows="12" spellcheck="false"></textarea><div id="codeEditorHost"></div><small id="editorNote" hidden></small>
 </section>

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {readLibrary,saveLibrary,upgradeBlocked} from './sample-files.js';
 import {mdxBankName} from './mdx.js';
 import {openMusicArchive} from '../vgm_analyzer/archive_import.js';
 import {maybeDecodeVgmFile} from '../js/vgm_file.js';
@@ -13,7 +14,7 @@ const chipBytes = async name => {
   return response.arrayBuffer();
 };
 
-export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
+export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart,onActivity,onSongSelect,importOpm) {
   const tracks=[], levels=()=>['fm-level','pcm-level'].map(id=>Number($(id).value)/100);
   const muted=new Set(), solo=new Set();
   let muteMask=0;
@@ -99,10 +100,81 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
       node.port.postMessage({stop:true});node.disconnect();node.port.close();node=null;
     }
     $('songTime').textContent='';
+    onActivity(0);
     onMonitor(null);
     controls('idle');
   }
   const attached=new WeakMap(),bankChoices=new WeakMap();
+  const paths=new Map(),usedPaths=new Set();
+  function filePath(file) {
+    if (!paths.has(file)) {
+      const name=file.name.replace(/[/\\]/g,'_'), dot=name.lastIndexOf('.');
+      let path=name;
+      for (let n=2;usedPaths.has(path.toLowerCase());n++) path=name.slice(0,dot)+' ('+n+')'+name.slice(dot);
+      paths.set(file,path);usedPaths.add(path.toLowerCase());
+    }
+    return paths.get(file);
+  }
+  function library() {
+    const groups=[], files=[...paths.keys()], ids=new Map(files.map((f,i)=>[f,i]));
+    const groupIds=new Map();
+    const songs=tracks.map(file=>{
+      const banks=bankChoices.get(file);
+      if (!groupIds.has(banks)) {groupIds.set(banks,groups.length);groups.push(banks.map(b=>ids.get(b)));}
+      return [ids.get(file),groupIds.get(banks),ids.get(attached.get(file))??null];
+    });
+    return {items:files.map(file=>({file,path:paths.get(file),name:file.name,relative:file.webkitRelativePath,root:file.archiveRoot})),groups,songs};
+  }
+  const storedBytes=new WeakMap();
+  let libraryWrite=Promise.resolve();
+  async function exportLibrary(snapshot=library()) {
+    const items=await Promise.all(snapshot.items.map(async item=>{
+      let bytes=storedBytes.get(item.file);
+      if (!bytes) {
+        bytes=new Uint8Array(await item.file.arrayBuffer());
+        storedBytes.set(item.file,bytes);
+      }
+      return {...item,file:bytes};
+    }));
+    return {...snapshot,items};
+  }
+  function rememberLibrary() {
+    const snapshot=library();
+    libraryWrite=libraryWrite.then(async()=>saveLibrary(await exportLibrary(snapshot))).catch(fail);
+  }
+  function restoreLibrary(saved) {
+    stop();clearBankRequest();tracks.length=0;paths.clear();usedPaths.clear();$('songs').replaceChildren();
+    const files=(saved?.items??[]).map(item=>{
+      const f=new File([item.file],item.name);
+      Object.defineProperties(f,{webkitRelativePath:{value:item.relative??''},archiveRoot:{value:item.root}});
+      importId=Math.max(importId,parseInt(item.root)||0);
+      paths.set(f,item.path);usedPaths.add(item.path.toLowerCase());return f;
+    });
+    const groups=(saved?.groups??[]).map(group=>group.map(i=>files[i]));
+    for (const [i,g,a] of saved?.songs??[]) {
+      const f=files[i];bankChoices.set(f,groups[g]);if (a!==null) attached.set(f,files[a]);
+      $('songs').add(new Option(f.name,String(tracks.length)));tracks.push(f);
+    }
+    updateSongLabels();renderSongFiles();$('referenceSong').hidden=!tracks.length;controls('idle');
+  }
+  function renderSongFiles() {
+    const tree=$('songFiles');
+    tree.replaceChildren();
+    const indices=new Map(tracks.map((f,i)=>[f,i]));
+    for (const file of [...tracks,...[...paths.keys()].filter(f=>!indices.has(f))]) {
+      const i=indices.get(file);
+      const button=document.createElement('button');
+      button.className='file-entry';button.dataset.path='/vgm/'+filePath(file);
+      button.textContent=filePath(file);
+      button.title=i===undefined?'PDX sample bank':$('songs').options[i].text;
+      button.onclick=()=>{
+        if (i===undefined) {onSongSelect(button.dataset.path);return;}
+        if ($('songs').selectedIndex!==i) {clearBankRequest();stop();$('songs').selectedIndex=i;}
+        showSelectedSong();
+      };
+      tree.append(button);
+    }
+  }
   let importId=0,missingBank='';
   const bankChoice=$('songBankChoice');
   let pendingBanks=[];
@@ -127,7 +199,9 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
     $('attachBank').textContent='Select '+name+' or ZIP…';$('attachBank').hidden=false;
   }
   function useBank(bank) {
+    filePath(bank);
     attached.set(tracks[$('songs').selectedIndex],bank);
+    renderSongFiles();rememberLibrary();
     clearBankRequest();
     $('playSong').click();
   }
@@ -140,8 +214,10 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
     if (request!==revision || !missingBank) return;
     const matches=banks.filter(bank=>bank.name.toLowerCase()===missingBank.toLowerCase());
     if (!matches.length) throw Error('Select '+missingBank+'.');
+    banks.forEach(filePath);
     bankChoices.get(file).push(...banks);
     if (matches.length===1) {useBank(matches[0]);return;}
+    renderSongFiles();rememberLibrary();
     showBankRequest(missingBank,matches);
   }
   $('songBankFile').onchange=async ({target})=>{
@@ -177,7 +253,7 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
       return song;
     } catch (error) {
       if (request===revision) {
-        attached.delete(file);
+        if (attached.delete(file)) rememberLibrary();
         showBankRequest(name,matches);
       }
       throw error;
@@ -209,7 +285,10 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
       }
     }
   }
-  function selectSongs(added,banks=[]) {
+  async function selectSongs(added,banks=[]) {
+    // An older tab can hold the v1 sample database open. That version has no
+    // song library to merge, so playback can start while persistence waits.
+    await Promise.race([ready,upgradeBlocked]);
     stop();
     clearBankRequest();
     const first=tracks.length;
@@ -221,7 +300,8 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
       bankChoices.set(file,groups.get(file.archiveRoot));
       tracks.push(file);
     }
-    updateSongLabels();
+    added.forEach(filePath);banks.forEach(filePath);
+    updateSongLabels();renderSongFiles();rememberLibrary();
     $('songs').selectedIndex=first;
     showSelectedSong();
     $('referenceSong').hidden=false;controls('idle');
@@ -244,15 +324,31 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
         importBanks(banks,song,request);return;
       }
       if (!added.length) throw Error('No MDX, VGM or VGZ tracks found.');
-      selectSongs(added,banks);
+      await selectSongs(added,banks);
     } catch(error) {fail(error);} finally {input.disabled=false;}
   };
   function showSelectedSong() {
     const option=$('songs').selectedOptions[0];
-    if (option) $('status').textContent='Selected '+option.text;
+    if (option) {onSongSelect('/vgm/'+filePath(tracks[option.index]));$('status').textContent='Selected '+option.text;}
   }
   $('songs').onchange=()=>{clearBankRequest();stop();showSelectedSong();};
-  $('stopSong').onclick=stop;
+  $('stopSong').onclick=()=>{
+    if (!node) return stop();
+    const ending=node;
+    node=null;
+    ending.disconnect();
+    stop();
+    const stoppedRevision=revision;
+    ending.port.onmessage=({data})=>{
+      if (data.ended && revision===stoppedRevision) {
+        onMonitor(data);
+        onMonitor(null);
+      }
+      if (data.done) ending.port.close();
+    };
+    ending.onprocessorerror=()=>ending.port.close();
+    ending.port.postMessage({stop:true});
+  };
   $('pauseSong').onclick=()=>{node.port.postMessage({paused:true});controls('loading');};
   $('playSong').onclick=async()=>{
     if (state==='paused') {node.port.postMessage({paused:false});controls('loading');return;}
@@ -282,9 +378,10 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
       node.port.onmessage=({data})=>{
         if (request!==revision) return;
         if (data.done) {stop();if(data.error)fail(Error(data.error));}
+        else if (data.activity!==undefined) onActivity(data.activity);
         else if (data.ready) {controls('playing');$('status').textContent='Loaded '+$('songs').selectedOptions[0].text;}
         else if (data.monitor) {
-          if (waitingForSeek && data.seekId!==seekId) return;
+          if (!data.ended && waitingForSeek && data.seekId!==seekId) return;
           waitingForSeek=false;
           onMonitor(data);
           position=data.seconds;
@@ -296,5 +393,12 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
     } catch(error) {if(request===revision){stop();fail(error);}}
   };
   for(const id of ['fm-level','pcm-level']) $(id).addEventListener('input',()=>node?.port.postMessage({levels:levels()}));
-  return {selectSongs,sendPreview(command) {if (!waitingForSeek) node?.port.postMessage({preview:command});}};
+  $('importSongOpm').onclick=async()=>{
+    const button=$('importSongOpm'),file=tracks[$('songs').selectedIndex];
+    if (!file || button.disabled) return;
+    button.disabled=true;
+    try {await importOpm(file);} catch(error) {fail(error);} finally {button.disabled=false;}
+  };
+  const ready=readLibrary().then(saved=>{if(saved && !tracks.length) restoreLibrary(saved);}).catch(fail);
+  return {selectSongs,exportLibrary,flushLibrary:()=>libraryWrite,restoreLibrary,ready,sourceFile:path=>[...paths.keys()].find(f=>paths.get(f)===path),sendPreview(command) {if (!waitingForSeek) node?.port.postMessage({preview:command});}};
 }
