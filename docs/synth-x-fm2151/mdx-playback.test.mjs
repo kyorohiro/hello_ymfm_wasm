@@ -1242,10 +1242,7 @@ test('201 PCM8 repeats reuse stereo phrases and match linear audio through stop'
   const initialFade=[0xe7,1,0];
   await checkContinuousMix(sustained,[1,3],[1,3],initialFade);
   await checkContinuousMix(sustained,[3,1],[3,2],initialFade);
-  // At tick 126 the original fade has already ended. Just before that,
-  // changing the speed resets the interval until the next attenuation step.
-  for (const [at,endTick] of [[123,133],[124,129],[125,130],[126,126]]) {
-    const commands=[...initialFade,at-1,0xe7,1,6];
+  async function checkFadeTiming(commands,timerCounts) {
     for (const [mode,pans] of [['rest',[1,2]],['overlap',[1,3]]]) {
       const build=padding=>score(padding,mode,pans,[1,3],commands);
       const prepared=await prepareMdxPlayback(build(700),sustained);
@@ -1254,12 +1251,30 @@ test('201 PCM8 repeats reuse stereo phrases and match linear audio through stop'
       const total=new DataView(prepared.bytes.buffer).getUint32(0x18,true);
       assert.equal(total,new DataView(control.bytes.buffer).getUint32(0x18,true));
       // A last mixed ADPCM byte can extend the rounded stop by one frame.
-      const expected=Math.round((201*24+endTick)*7056/625);
-      assert.ok(total===expected || total===expected+1, 'fade at '+at+' ended at '+total);
+      const expected=Math.round((201*24+timerCounts)*7056/625);
+      assert.ok(total===expected || total===expected+1, 'fade with '+timerCounts+' timer counts ended at '+total);
       const audio=await render(prepared);
       assert.ok(audio.every(side=>side.subarray(-128).some(value=>value!==0)));
       assert.deepEqual(audio,await render(control));
     }
+  }
+  // At tick 126 the original fade has already ended. Just before that,
+  // changing the speed resets the interval until the next attenuation step.
+  for (const [at,endTick] of [[123,133],[124,129],[125,130],[126,126]]) {
+    await checkFadeTiming([...initialFade,at-1,0xe7,1,6],endTick);
+  }
+  // At Timer B 255 each tick takes one timer count. Switching to 250
+  // adds five counts per remaining tick without changing the fade's end tick.
+  const speed=[0xe7,1,6],tempo=[0xff,250];
+  for (const [tempoTick,events] of [
+    [123,[122,...tempo,0,...speed]],
+    [124,[123,...tempo,...speed]],
+    [124,[123,...speed,...tempo]],
+    [125,[123,...speed,0,...tempo]],
+    [129,[123,...speed,4,...tempo]],
+    [130,[123,...speed,5,...tempo]]
+  ]) {
+    await checkFadeTiming([...initialFade,...events],129+5*Math.max(0,129-tempoTick));
   }
   // P stays keyed across the boundary, but its 15-byte sample runs out
   // 7.5 ticks after onset at F4. At F0 it lasts until the explicit stop.
