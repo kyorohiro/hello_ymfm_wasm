@@ -31,11 +31,11 @@ async function checkBankSelection(page, scorePath, bankPath) {
   await play.click();
   await choice.waitFor();
   assert.equal(await choice.locator('option').count(), 3);
-  await page.locator('#songs').selectOption('2');
+  await page.locator('#songs').selectOption({label:'banks.zip/second/song.mdx'});
   assert.ok(await choice.isHidden());
   await play.click();
   await page.waitForFunction(() => !pauseSong.disabled);
-  await page.locator('#songs').selectOption('1');
+  await page.locator('#songs').selectOption({label:'banks.zip/first/song.mdx'});
   await play.click();
   await choice.waitFor();
   const label = await choice.locator('option').allTextContents();
@@ -48,7 +48,7 @@ async function checkBankSelection(page, scorePath, bankPath) {
   await play.click();
   await page.waitForFunction(() => !pauseSong.disabled);
   assert.ok(await choice.isHidden());
-  await page.locator('#songs').selectOption('3');
+  await page.locator('#songs').selectOption({label:'banks.zip/other/song.mdx'});
   await play.click();
   await choice.waitFor();
   assert.ok((await page.locator('#status').textContent()).includes('Incomplete PDX'));
@@ -155,6 +155,23 @@ async function checkBankSelection(page, scorePath, bankPath) {
   await selectTitle('left.mdx');
   await play.click();
   await page.waitForFunction(() => !pauseSong.disabled);
+  for (let copy=0; copy<2; copy++) {
+    await input.setInputFiles(songZip('disc.zip', ['tune.mdx']));
+    await page.waitForFunction(count =>
+      Array.from(songs.options).filter(option => option.text.includes('tune.mdx')).length === count, copy+1);
+  }
+  await selectTitle('disc.zip/tune.mdx (1)');
+  await selectTitle('disc.zip/tune.mdx (2)');
+  const loose = {name:'tune.mdx', mimeType:'application/octet-stream', buffer:score};
+  await input.setInputFiles(loose);
+  await selectTitle('tune.mdx');
+  await input.setInputFiles(loose);
+  await selectTitle('tune.mdx (1)');
+  await selectTitle('tune.mdx (2)');
+  await selectTitle('right.mdx');
+  await play.click();
+  await page.waitForFunction(() => !pauseSong.disabled);
+
 }
 const root = fileURLToPath(new URL('../docs/', import.meta.url));
 const types = {'.html':'text/html', '.js':'text/javascript', '.wasm':'application/wasm', '.css':'text/css'};

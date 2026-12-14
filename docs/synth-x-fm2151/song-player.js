@@ -183,6 +183,32 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
       throw error;
     }
   }
+  function updateSongLabels() {
+    const byName=new Map();
+    tracks.forEach((file,index)=>{
+      const key=file.name.toLowerCase();
+      if (!byName.has(key)) byName.set(key,[]);
+      byName.get(key).push(index);
+    });
+    const options=$('songs').options;
+    for (const indices of byName.values()) {
+      if (indices.length<2) continue;
+      const byPath=new Map();
+      for (const index of indices) {
+        const file=tracks[index];
+        // Archive paths begin with an internal import ID before the ZIP name.
+        const path=file.archiveRoot ? file.webkitRelativePath.replace(/^\d+\//,'') : file.webkitRelativePath || file.name;
+        const key=path.toLowerCase();
+        if (!byPath.has(key)) byPath.set(key,[]);
+        byPath.get(key).push({index,path});
+      }
+      for (const group of byPath.values()) {
+        group.forEach(({index,path},i)=>{
+          options[index].text=group.length===1 ? path : path+' ('+(i+1)+')';
+        });
+      }
+    }
+  }
   function selectSongs(added,banks=[]) {
     stop();
     clearBankRequest();
@@ -195,6 +221,7 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
       bankChoices.set(file,groups.get(file.archiveRoot));
       tracks.push(file);
     }
+    updateSongLabels();
     $('songs').selectedIndex=first;
     $('referenceSong').hidden=false;controls('idle');
   }
@@ -250,7 +277,7 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
       node.port.onmessage=({data})=>{
         if (request!==revision) return;
         if (data.done) {stop();if(data.error)fail(Error(data.error));}
-        else if (data.ready) {controls('playing');$('status').textContent='Loaded '+file.name;}
+        else if (data.ready) {controls('playing');$('status').textContent='Loaded '+$('songs').selectedOptions[0].text;}
         else if (data.monitor) {
           if (waitingForSeek && data.seekId!==seekId) return;
           waitingForSeek=false;
