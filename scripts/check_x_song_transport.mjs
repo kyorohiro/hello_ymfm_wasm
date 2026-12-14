@@ -9,6 +9,8 @@ import {chromium, webkit} from 'playwright';
 import {mdxBankName} from '../docs/synth-x-fm2151/mdx.js';
 import {createStoredZipBytes} from '../docs/vgm_analyzer/stored_zip.js';
 
+import {x1PsgSong} from '../test/support/x1-psg-song.mjs';
+
 const files = process.argv.slice(2);
 assert.ok(files.length, 'Expected a song path');
 async function checkBankSelection(page, scorePath, bankPath) {
@@ -213,6 +215,37 @@ async function checkSongSwitch(page) {
       !document.querySelector('[data-tab=pcm]').hasAttribute('data-chip-active'), part==='tone');
   }
 }
+async function checkPsgAudition(page) {
+  await page.locator('#songFile').setInputFiles({name:'audition.vgm',mimeType:'application/octet-stream',buffer:Buffer.from(x1PsgSong())});
+  await page.locator('[data-tab=psg]').click();
+  await page.locator('#playSong').click();
+  await page.waitForFunction(()=>Number(songSeek.value)>.3);
+  await page.locator('#pauseSong').click();
+  await page.waitForFunction(()=>playSong.textContent==='Resume' && !playSong.disabled);
+  const readNumber=id=>page.locator('#'+id+' .param-value').innerText();
+  assert.equal(await readNumber('psgNoisePeriod'),'7');
+  assert.equal(await readNumber('psgEnvPeriod'),'512');
+  assert.equal(await readNumber('psgShape'),'0');
+  const waitForSignal=sounding=>page.waitForFunction(expected=>{
+    const samples=new Float32Array(window.masterMeter.fftSize);
+    window.masterMeter.getFloatTimeDomainData(samples);
+    return (Math.max(...samples)-Math.min(...samples)>.002)===expected;
+  },sounding,{timeout:3000});
+  for(const [ch,tone,noise,volume,envelope] of [['A',true,false,12,false],['B',false,true,9,false],['C',true,true,0,true]]){
+    await page.locator('#psgChannels').getByRole('button',{name:ch,exact:true}).click();
+    for(const [id,expected] of [['psgTone',tone],['psgNoise',noise],['psgEnv',envelope]])
+      assert.equal(await page.locator('#'+id).getAttribute('aria-checked'),String(expected));
+    assert.equal(await readNumber('psgVolume'),String(volume));
+    await waitForSignal(false);
+    await page.keyboard.down('q');
+    await waitForSignal(true);
+    await page.keyboard.up('q');
+  }
+  await page.locator('#playSong').click();
+  await page.waitForFunction(()=>!pauseSong.disabled);
+  await page.locator('#stopSong').click();
+  await page.locator('[data-tab=fm]').click();
+}
 const root = fileURLToPath(new URL('../docs/', import.meta.url));
 const types = {'.html':'text/html', '.js':'text/javascript', '.wasm':'application/wasm', '.css':'text/css'};
 const server = createServer(async (req, res) => {
@@ -284,6 +317,7 @@ try {
         await checkBankSelection(page, ...files);
         console.log(engine.name(), 'passed same-folder, ambiguous, remembered and missing PDX selection');
       }
+      await checkPsgAudition(page);
       await checkSongSwitch(page);
       await page.locator('[data-tab=pcm]').click();
       await page.locator('#trigger').click();

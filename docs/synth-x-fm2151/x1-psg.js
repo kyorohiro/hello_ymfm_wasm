@@ -49,10 +49,11 @@ export function setupX1Psg($, chip) {
       initialize(){apply(value);},
     };
   }
+  const envelopeShape=sharedControl('psgShape','Envelope shape',15,10,v=>chip()?.setEnvelope({shape:v}));
   const shared=[
     sharedControl('psgNoisePeriod','Noise period',31,8,v=>chip()?.setNoisePeriod(v)),
     sharedControl('psgEnvPeriod','Envelope period',65535,512,v=>chip()?.setEnvelope({period:v})),
-    sharedControl('psgShape','Envelope shape',15,10,v=>chip()?.setEnvelope({shape:v})),
+    envelopeShape,
   ];
   return {
     monitor(regs,capture){
@@ -76,6 +77,10 @@ export function setupX1Psg($, chip) {
       const free=[next,(next+1)%3,(next+2)%3].find(i=>!owners[i]);
       const ch=selected?selected-1:(free??next);
       next=(ch+1)%3;
+      // A one-shot shape may have finished while the transport was paused.
+      // Retrigger the audition envelope unless another held key is using it.
+      if(patches[selected].envelope && !owners.some((owner,i)=>i!==ch && owner && patches[owner.patch].envelope))
+        envelopeShape.initialize();
       owners[ch]={token,patch:selected};
       light(ch,true);
       chip().setVoice(ch,patches[selected]);

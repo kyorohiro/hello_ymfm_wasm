@@ -273,3 +273,26 @@ test('X1 VGM routes PSG register commands and mutes channel A independently', as
     assert.equal(processor.psgRegisters[8],15);
   } finally {processor.finish();}
 });
+
+test('X1 FM and PSG resume at the same samples after paused keyboard audition', async () => {
+  const {x1PsgSong}=await import('../../test/support/x1-psg-song.mjs');
+  const bytes=x1PsgSong(), header=new Ym2612VGM(bytes).header;
+  const binary=name=>readFile(new URL('../generated/'+name+'_wasm.wasm',import.meta.url));
+  const [fmBinary,psgBinary]=await Promise.all([binary('ym2151'),binary('ay8910')]);
+  const options={processorOptions:{bytes,header,fmBinary,psgBinary,levels:[.88,.32,.7]}};
+  const control=new Processor(options),audition=new Processor(options);
+  function render(processor){
+    const stereo=[new Float32Array(128),new Float32Array(128)];
+    processor.process([],[stereo]);
+    return stereo;
+  }
+  try {
+    await Promise.all([control.initialized,audition.initialized]);
+    for(let i=0;i<30;i++) assert.deepEqual(render(audition),render(control));
+    audition.setPaused(true);
+    // Keyboard PSG has a separate output bus; only the song worklet is frozen.
+    for(let i=0;i<120;i++) render(audition);
+    audition.setPaused(false);
+    for(let i=0;i<300;i++) assert.deepEqual(render(audition),render(control));
+  } finally {control.dispose();audition.dispose();}
+});
