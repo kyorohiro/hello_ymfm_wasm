@@ -1288,12 +1288,11 @@ test('201 PCM8 repeats reuse stereo phrases and match linear audio through stop'
   for (const [mode,pans] of [['rest',[1,2]],['overlap',[3,2]]]) {
     const build=(padding,tail)=>score(padding,mode,pans,[1,3],initialFade,tail);
     const linear=tail=>({bytes:mdxPlayback(build(0,tail),tailBank)});
-    async function compareDelayed(tail,explicit) {
+    async function compareTail(tail,explicit) {
       const expanded=await prepareMdxPlayback(build(700,tail),tailBank);
       assert.equal(Boolean(expanded.repeat),mode==='rest');
       const audio=await render(expanded);
       assert.deepEqual(audio,await render(linear(tail)));
-      // A written rest moves the note itself to the delayed key-on tick.
       assert.deepEqual(audio,await render(linear(explicit)));
       return audio;
     }
@@ -1302,18 +1301,38 @@ test('201 PCM8 repeats reuse stereo phrases and match linear audio through stop'
       const note=0x80+slot;
       const tail=[0x80,11,0xf0,delay,note,199];
       const explicit=[0x80,11,...(delay?[delay-1]:[]),note,199-delay];
-      const audio=await compareDelayed(tail,explicit);
+      const audio=await compareTail(tail,explicit);
       const first=audio[0].findIndex((v,i)=>v!==silent[0][i]);
       assert.ok(Math.abs(first-fadeFrame(12+delay))<16,'retrigger at tick '+(12+delay)+' frame '+first);
       const tailSounds=audio[0].subarray(-128).some(value=>value!==0);
       assert.equal(tailSounds,slot===1,'natural end of slot '+slot);
       assert.ok(audio[1].subarray(-128).some(value=>value!==0),'W remains audible');
     }
+    // The second note continues the tie. Move the parameter writes from
+    // tick 8 to the next untied note to test exactly when they take effect.
+    const tied=[0xf7,0x80,7],continuation=[0x80,15];
+    const changes=[[0xfb,8],[0xfc,2],[0xed,4]];
+    for (const delay of [0,5]) {
+      const next=[0xf0,delay,0x81,199];
+      const unchanged=await render(linear([...tied,...continuation,...next]));
+      for (let mask=1;mask<8;mask++) {
+        const writes=changes.flatMap((command,index)=>mask&(1<<index)?command:[]);
+        const tail=[...tied,...writes,...continuation,...next];
+        const atRetrigger=[...tied,...continuation,...writes,...next];
+        const audio=await compareTail(tail,atRetrigger);
+        const onset=fadeFrame(24+delay);
+        for (const side of [0,1]) {
+          assert.deepEqual(audio[side].subarray(0,onset-1),unchanged[side].subarray(0,onset-1));
+        }
+        assert.ok(audio.some((wave,side)=>wave.subarray(onset).some((v,i)=>v!==unchanged[side][onset+i])),
+          'control writes affect the next PCM8 note: '+[mode,mask,delay]);
+      }
+    }
     // Base attenuation 37 reaches the PCM8 mute threshold (43) at tick 12.
     const quiet=await render(linear([0x80,7,127]));
     for (const delay of [3,4,5]) {
       const setup=[0x80,7,0xfb,128+37];
-      const audio=await compareDelayed([...setup,0xf0,delay,0x81,199],
+      const audio=await compareTail([...setup,0xf0,delay,0x81,199],
         [...setup,delay-1,0x81,199-delay]);
       assert.equal(audio[0].every((v,i)=>v===quiet[0][i]),delay>=4,
         'fade attenuation at delayed tick '+(8+delay));

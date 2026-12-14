@@ -218,9 +218,9 @@ async function measureRates(label,play){
 await measureRates('Tetorica',render);
 if(process.argv[2]) await measureRates('MXDRVg',reference);
 
-function controlScore(heldCommand=[],nextCommand=[]){
+function controlScore(heldCommand=[],nextCommand=[],fade=false){
   const end=[0xf1,0],rest=[95,...end],tracks=Array.from({length:16},()=>rest);
-  tracks[0]=[0xe8,0xff,216,...rest];
+  tracks[0]=[0xe8,0xff,216,...(fade?[3,0xe7,1,0]:[]),...rest];
   tracks[8]=[0xfb,15,0xfc,1,0xed,4,0x80,95,...end];
   tracks[9]=[0xfb,15,0xfc,2,0xed,4,0xf7,0x82,7,...heldCommand,0x82,23,...nextCommand,0x82,63,...end];
   return assemble(tracks);
@@ -252,6 +252,24 @@ async function measureControls(label,play){
 }
 await measureControls('Tetorica',render);
 if(process.argv[2]) await measureControls('MXDRVg',reference);
+
+async function compareFadingControls(label,play) {
+  const changes=[[0xfb,8],[0xfc,3],[0xed,1]];
+  for (const delay of [0,5]) {
+    const keyDelay=[0xf0,delay];
+    const baseline=await play(controlScore([],keyDelay,true),'fade-baseline');
+    for (let mask=1;mask<8;mask++) {
+      const commands=changes.flatMap((command,index)=>mask&(1<<index)?command:[]);
+      const held=await play(controlScore(commands,keyDelay,true),'fade-held-controls');
+      const deferred=await play(controlScore([],[...commands,...keyDelay],true),'fade-next-controls');
+      const context=label+' fade controls '+[mask,delay].join('/');
+      assert.deepEqual(held,deferred,context+' defer until next note');
+      assert.ok(held.some((wave,side)=>wave.some((v,i)=>v!==baseline[side][i])),context+' controls audible');
+    }
+  }
+}
+await compareFadingControls('Tetorica',render);
+if (process.argv[2]) await compareFadingControls('MXDRVg',reference);
 
 // A panned song using only part P also needs the PCM8 volume curve.
 const [soloQuiet]=await render(score('p',9,8,1));
