@@ -140,8 +140,8 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
     if (request!==revision || !missingBank) return;
     const matches=banks.filter(bank=>bank.name.toLowerCase()===missingBank.toLowerCase());
     if (!matches.length) throw Error('Select '+missingBank+'.');
+    bankChoices.get(file).push(...banks);
     if (matches.length===1) {useBank(matches[0]);return;}
-    bankChoices.set(file,[...(bankChoices.get(file)??[]),...matches]);
     showBankRequest(missingBank,matches);
   }
   $('songBankFile').onchange=async ({target})=>{
@@ -187,9 +187,12 @@ export function setupSongPlayer(startAudio,fail,onMonitor,onSeekStart) {
     stop();
     clearBankRequest();
     const first=tracks.length;
+    // Companion banks belong to songs imported together from the same archive.
+    const groups=new Map();
     for (const file of added) {
       $('songs').add(new Option(file.name,String(tracks.length)));
-      bankChoices.set(file,banks);
+      if (!groups.has(file.archiveRoot)) groups.set(file.archiveRoot,[...banks]);
+      bankChoices.set(file,groups.get(file.archiveRoot));
       tracks.push(file);
     }
     $('songs').selectedIndex=first;
