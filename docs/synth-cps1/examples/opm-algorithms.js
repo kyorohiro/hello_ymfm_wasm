@@ -7,7 +7,7 @@ opm.setPan(ch, true, true);
 opm.writeRegister(0x38 + ch, 0); // Disable LFO sensitivity on this channel.
 
 // setOperator uses register order: OP3 (C1) is index 1, OP4 (C2) is index 3.
-const envelope = {ar:31, d1r:0, d1l:0, d2r:0, rr:15, ks:0, am:0, dt1:0, dt2:0};
+const envelope = Object.freeze({ar:31, d1r:0, d1l:0, d2r:0, rr:15, ks:0, am:0, dt1:0, dt2:0});
 opm.setOperator(ch, 1, {...envelope, mul:2, tl:22});
 opm.setOperator(ch, 3, {...envelope, mul:1, tl:20});
 opm.setNote(ch, 'A3');

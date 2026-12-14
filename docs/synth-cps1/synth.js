@@ -3,7 +3,8 @@ import {setupSynthMenu} from '../synth/synth_menu.js';
 import {createYm2151Audio} from '../js/playground_ym2151_audio.js';
 import {createYm2151RegisterClient} from '../js/playground_ym2151.js';
 import {Ym2151VoiceInspector} from '../js/playground_ym2151_inspector.js';
-import {createPlaygroundYm2151VoicePanel} from '../playground/playground_ym2151_voice_panel.js';
+import {createChannelOverview} from '../synth/synth_channel_overview.js';
+import {ym2151Routing,createPlaygroundYm2151VoicePanel} from '../playground/playground_ym2151_voice_panel.js';
 import {createParamControl} from '../synth/synth_controls.js';
 import {noteToHz,opmPitchFromHz} from '../js/soundchip_pitch.js';
 import {createFretboardLayout,createFretboardState,buildKeyboard,renderFretboardControls,
@@ -123,7 +124,8 @@ const panel = createPlaygroundYm2151VoicePanel({root:$('fm'),arrangeSections:sec
   return editVoice(method,args);
 },onError:fail});
 panel.setConnected(true);
-$('fm').querySelector('.voice-tabs').append($('fmPreset'));
+$('opm-page-0').prepend($('fmPresetField'));
+$('fm').querySelector('.chip-channel-list').after($('showAllFmField'),$('fmOverview'));
 for (let ch=0;ch<8;ch++) {
   opm.setPan(ch,true,true);
   opm.setAlgo(ch,4,2);
@@ -165,7 +167,12 @@ async function startAudio() {
       };
       pcm.connect(buses.pcm); master.connect(context.destination);
       scope.connect(context,[master]);
-      audio = {fm,pcm,master,buses};
+      const meters=Object.values(buses).map(bus=>{
+        const meter=context.createAnalyser();meter.fftSize=2048;
+        bus.connect(meter);
+        return meter;
+      });
+      audio = {fm,pcm,master,buses,meters};
       const state = inspector.read();
       const writes = [];
       state.registers.forEach((value,r) => {
@@ -202,10 +209,40 @@ new ResizeObserver(([entry]) => {
   canvas.width = Math.max(1,Math.round(entry.contentRect.width));
   canvas.height = Math.max(1,Math.round(entry.contentRect.height));
 }).observe(canvas);
+const overview=$('fmOverview');
+const showAllControls=[$('showAllFm'),$('settingShowAllFm')];
+const renderOverview=createChannelOverview(overview,Array.from({length:8},(_,i)=>ym2151Routing(i)),ch=>panel.selectChannel(ch));
+function showAllChannels(on){
+  for(const input of showAllControls)input.checked=on;
+  overview.hidden=!on;
+  dirty=true;
+}
+try {showAllChannels(localStorage.getItem('cps1.showAllFm')==='true');} catch {}
+for(const input of showAllControls)input.onchange=()=>{
+  showAllChannels(input.checked);
+  try {localStorage.setItem('cps1.showAllFm',String(input.checked));} catch {}
+  input.blur();
+};
+const chipTabs=['fm','pcm'].map(id=>document.querySelector('[data-tab="'+id+'"]'));
+const meterSamples=new Float32Array(2048), litUntil=[0,0];
+let nextMeterRead=0;
 function draw() {
+  const now=performance.now();
+  if(audio && now>=nextMeterRead){
+    nextMeterRead=now+32;
+    audio.meters.forEach((meter,i)=>{
+      meter.getFloatTimeDomainData(meterSamples);
+      if (meterSamples.some(value=>Math.abs(value)>0.0001)) litUntil[i]=now+110;
+      chipTabs[i].toggleAttribute('data-chip-active',context.state==='running' && Number($('master').value)>0 && now<litUntil[i]);
+    });
+  }
   if (dirty && (!observation || !$('fm').hidden)) {
     const source=observation ? observation.fm ?? observation.idleFm : inspector;
-    if (source) panel.update(source.read());
+    if (source) {
+      const state=source.read();
+      panel.update(state);
+      if(!overview.hidden && !$('fm').hidden)renderOverview('ym2151',state);
+    }
     syncKeyChannels();dirty=false;
   }
   scope.draw(canvas,ctx,mode);
@@ -239,10 +276,13 @@ function renderWorkspace() {
     $(id).setAttribute('role','tabpanel');
     tab.setAttribute('aria-controls',id);
   }
+  const wasPcm=pcmKeyboard;
   pcmKeyboard=!$('pcm').hidden || (!synth && lastCodeChip==='pcm');
+  if(!wasPcm && pcmKeyboard) for(const id of held.keys()) release(id);
   $('keyboardPanel').classList.toggle('pcm-keys',pcmKeyboard);
   $('pcmKeysHint').hidden=!pcmKeyboard;
   $('keyChannels').hidden=$('fretboardControls').hidden=pcmKeyboard;
+  dirty=true;
   panel.setVisible(!$('fm').hidden);
   files?.layoutCode();
   syncKeyChannels();
@@ -483,6 +523,8 @@ function keyboardChannel() {
 }
 function syncKeyChannels() {
   const target=autoChannel?-1:panel.getSelectedChannel();
+  if(!overview.hidden) for(const button of overview.querySelectorAll('[data-overview-channel]'))
+    button.setAttribute('aria-pressed',String(Number(button.dataset.overviewChannel)===target));
   const showNoise=target===-1 || target===7;
   const noiseTab=$('fm').querySelector('[data-voice-page="Noise"]');
   noiseTab.hidden=!showNoise;
@@ -538,6 +580,56 @@ const octaveControl = createParamControl({label:'Octave',min:-2,max:2,step:1,val
 });
 $('keyOctave').append(octaveControl.element);
 const held = new Map();
+let repeatMode='normal';
+const repeatTimes={on:125,off:10};
+function keyGate(note,on){
+  if(note.song){
+    note.song.port.postMessage({keyboardFm:on ? {channel:note.ch,midi:note.midi,id:note.id} : {channel:note.ch,id:note.id}});
+  } else if(on) inspector.invoke('auditionOn',[note.ch,note.midi,note.id]);
+  else inspector.invoke('auditionOff',[note.ch,note.id]);
+  note.sounding=on;
+}
+function scheduleRepeat(note){
+  clearTimeout(note.timer);
+  if(!note.sounding && (repeatMode!=='on-off' || !repeatTimes.off)) keyGate(note,true);
+  if(repeatMode==='normal') return;
+  note.timer=setTimeout(()=>{
+    if(held.get(note.id)!==note)return;
+    try {
+      keyGate(note,!(note.sounding && repeatMode==='on-off' && repeatTimes.off>0));
+      scheduleRepeat(note);
+    } catch(error){release(note.id);fail(error);}
+  },note.sounding?repeatTimes.on:repeatTimes.off);
+}
+function holdFm(id,ch,midi,song=null){
+  for(const previous of held.values()){
+    if(previous.ch===ch)release(previous.id);
+  }
+  const note={id,ch,midi,song,sounding:false,timer:null};
+  keyGate(note,true);
+  held.set(id,note);
+  scheduleRepeat(note);
+}
+function refreshRepeat(){
+  for(const note of held.values())scheduleRepeat(note);
+  for(const button of $('fmTremolo').querySelectorAll('[data-repeat]'))
+    button.setAttribute('aria-pressed',String(button.dataset.repeat===repeatMode));
+  for(const phase of ['on','off']){
+    const root=$(phase==='on'?'repeatOn':'repeatOff');
+    for(const button of root.querySelectorAll('button'))
+      button.disabled=repeatMode==='normal' || (phase==='off' && repeatMode!=='on-off');
+  }
+}
+for(const phase of ['on','off']){
+  const control=createParamControl({label:'Key '+phase+' time in milliseconds',showLabel:false,
+    min:phase==='on'?20:0,max:2000,step:1,value:repeatTimes[phase],dragPixelsPerStep:1,wheelAdjust:false,
+    onChange:value=>{repeatTimes[phase]=value;refreshRepeat();}});
+  $(phase==='on'?'repeatOn':'repeatOff').append(control.element);
+}
+$('fmTremolo').addEventListener('mousedown',event=>event.preventDefault());
+for(const button of $('fmTremolo').querySelectorAll('[data-repeat]'))
+  button.onclick=()=>{repeatMode=button.dataset.repeat;refreshRepeat();};
+refreshRepeat();
 function press(id,entry) {
   if (held.has(id)) return;
   if (pcmKeyboard) {
@@ -562,15 +654,15 @@ function press(id,entry) {
   catch(error){fail(error);return;}
   if(observation?.fm){
     const channel=panel.getSelectedChannel();
-    held.set(id,channel);
-    songNode.port.postMessage({keyboardFm:{channel,midi:entry.midi,id}});
+    holdFm(id,channel,entry.midi,songNode);
     return;
   }
   let ch=keyboardChannel();
   if (ch<0) {
     ch=panel.getSelectedChannel();
     const channels=inspector.read().channels;
-    const free=Array.from({length:8},(_,i)=>(nextChannel+i)%8).find(i=>!channels[i].active);
+    const reserved=new Set([...held.values()].map(note=>note.ch));
+    const free=Array.from({length:8},(_,i)=>(nextChannel+i)%8).find(i=>!channels[i].active&&!reserved.has(i));
     const oldest=autoHeld.entries().next().value;
     if (free===undefined && !oldest) return;
     const target=free ?? oldest[1];
@@ -582,12 +674,13 @@ function press(id,entry) {
     }
     ch=target;nextChannel=(ch+1)%8;autoHeld.set(id,ch);
   }
-  held.set(id,ch); inspector.invoke('auditionOn',[ch,entry.midi,id]); startAudio().catch(fail);
+  holdFm(id,ch,entry.midi);startAudio().catch(fail);
 }
 function release(id) {
-  if(held.has(id)){
-    if(observation?.fm)songNode.port.postMessage({keyboardFm:{channel:held.get(id),id}});
-    else inspector.invoke('auditionOff',[held.get(id),id]);
+  const note=held.get(id);
+  if(note){
+    clearTimeout(note.timer);
+    if(note.sounding)keyGate(note,false);
   }
   held.delete(id);autoHeld.delete(id);
 }
@@ -710,6 +803,7 @@ function setSongView(active) {
   dirty=true;
 }
 $('pauseSong').onclick=()=>{
+  files?.flush();
   $('pauseSong').disabled=true;
   songNode?.port.postMessage({pause:true});
 };
@@ -749,6 +843,7 @@ function stopSong(keepSettings=false) {
     if(keep)files.persist();
     setSongView(false);syncKeyChannels();
   }
+  files?.flush();
   songRequest++;
   if (songNode) {
     songNode.port.onmessage=null;songNode.port.postMessage({stop:true});songNode.disconnect();
@@ -829,7 +924,8 @@ function stopRun(keepSettings=false) {
   $('applyCode').disabled=true;
   runId++; worker?.terminate(); worker = null;
   audio?.fm.port.postMessage({clearTimeline:true});audio?.pcm.port.postMessage({clearTimeline:true});
-  panel.releaseAll(); held.clear();autoHeld.clear();
+  for(const id of held.keys())release(id);
+  panel.releaseAll();autoHeld.clear();
   for (let ch=0;ch<8;ch++) opm.keyOff(ch);
   write(0x78);
 }

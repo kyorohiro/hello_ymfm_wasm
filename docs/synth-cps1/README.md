@@ -18,7 +18,7 @@ Files lists the eight current channel voices, saved FM presets, sample banks and
 
 ### Load an Analyzer OPM voice
 
-In Analyzer’s Instrument tab, export the selected YM2151 voice as an `.opm` file. In the Synth, select the destination channel under YM2151, then use **☰ → Import → OPM voice…**. The first voice is applied immediately. For a text bank, choose another **OPM voice** in Files. The keyboard uses the imported SLOT mask. Code may override it with an explicit `opm.keyOn(ch, mask)`.
+In Analyzer’s Instrument tab, export the selected YM2151 voice as an `.opm` file. In the Synth, select the destination channel under YM2151, then use **☰ → Import → FM voice (.fm.json / .opm)…**. The first voice is applied immediately. In **YM2151 → Voice → Preset**, select a saved instrument from its folder or a named voice from an OPM bank. The same import command accepts a CPS1 instrument in `.fm.json` format and places it under `/presets`. The keyboard uses the imported SLOT mask. Code may override it with an explicit `opm.keyOn(ch, mask)`.
 
 **Apply shared LFO / CH8 noise** applies the selected OPM voice’s global settings. Import leaves the running LFO and noise settings intact. Cassette retains the imported OPM texts and channel masks. The source clock, note pitch and playback position are not restored by voice import.
 
@@ -36,6 +36,8 @@ opm.keyOff(0);
 The first argument is the zero-based YM2151 channel. For a bank pass a third argument to select a voice by its zero-based position in the file. Loading applies the channel patch and operator mask. Shared LFO and noise settings remain under the Files control above.
 
 **☰ → Export → Presets (.opm) · ZIP** downloads the channel and saved instrument files as individual OPM voices alongside the original imported OPM banks. Converted voices snapshot the current shared LFO and noise rate. Only a CH8 snapshot enables noise. Cassette continues to store channel and instrument files as JSON.
+
+Enable **Show all** in YM2151 or Setting to see all eight channels with their operator values, envelopes and algorithm routing. Select a channel card to edit or audition it.
 
 ### Compare OPM algorithms
 

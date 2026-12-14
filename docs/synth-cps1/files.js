@@ -47,7 +47,10 @@ export function setupFiles({resetCreator,inspector,panel,keyMasks,loadPreset,def
   function applyVoice(ch,{keyMask=15,...patch}) {
     inspector.invoke('setVoice',[ch,patch]);keyMasks[ch]=keyMask;
   }
-  const fm=()=>document.querySelector('[data-tab="fm"]').click();
+  const fm=()=>{
+    document.querySelector('[data-tab="fm"]').click();
+    document.querySelector('[data-voice-page="Voice"]').click();
+  };
   const items=kind=>[...files].filter(([,v])=>v.kind===kind);
   const songEntries=()=>items('song');
   function script(path,show=true) {
@@ -89,7 +92,7 @@ export function setupFiles({resetCreator,inspector,panel,keyMasks,loadPreset,def
     option('Factory','Initial voice',()=>initialVoices[0]);
     for(const [path,file] of files){
       if(file.kind==='channel')option('Channels',base(path),()=>currentVoice(file.ch));
-      if(file.kind==='voice')option('Saved voices',path,()=>files.get(path).voice,path);
+      if(file.kind==='voice')option(dirname(path).replace(/\/?$/,'/'),base(path),()=>files.get(path).voice,path);
       if(file.kind==='opm')file.voices.forEach(({name,patch,mask})=>option(path,name,()=>({...patch,keyMask:mask})));
     }
     select.replaceChildren(new Option('Load preset…',''),...groups.values());
@@ -137,12 +140,36 @@ export function setupFiles({resetCreator,inspector,panel,keyMasks,loadPreset,def
     el('fileSave').disabled=!v;
     el('fileSaveAll').disabled=!pending.size;el('fileDiscard').disabled=!pending.has(selected);
   }
+  const storageMode=el('projectStorage'), protection=el('protectFm');
+  try {
+    const saved=localStorage.getItem('cps1.projectStorage');
+    if(['always','deferred','never'].includes(saved)) storageMode.value=saved;
+    protection.checked=localStorage.getItem('cps1.protectFm')!=='false';
+  } catch {}
+  function rememberOption(key,value){
+    try {localStorage.setItem(key,value);} catch {}
+  }
+  protection.onchange=()=>rememberOption('cps1.protectFm',protection.checked);
+  let dirtyProject=false;
+  storageMode.onchange=()=>{
+    rememberOption('cps1.projectStorage',storageMode.value);
+    clearTimeout(saveTimer);
+    if(dirtyProject && storageMode.value==='always') persist();
+  };
+  function flush(){
+    if(dirtyProject) writeDraft();
+  }
   function persist(){
+    dirtyProject=true;
+    if(storageMode.value!=='always') return;
     clearTimeout(saveTimer);
     saveTimer=setTimeout(writeDraft,180);
   }
   function writeDraft(){
     clearTimeout(saveTimer);saveTimer=null;
+    if(storageMode.value==='never'){dirtyProject=true;return;}
+    dirtyProject=false;
+    persistCode();
     store.write({...capture(),...soundState()}).catch(error=>report('Local save failed: '+error.message));
   }
   function soundState() {
@@ -155,14 +182,15 @@ export function setupFiles({resetCreator,inspector,panel,keyMasks,loadPreset,def
     inspector.invoke('setLFO',[state.lfo]);inspector.invoke('setNoise',[state.noise]);
     el('fileAuto').checked=state.auto;el('cassetteName').textContent=state.name;
   }
-  window.addEventListener('pagehide',()=>{if(saveTimer)writeDraft();});
+  window.addEventListener('pagehide',flush);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)flush();});
   function editFile(path,value,previous=files.get(path)) {
     if(!el('fileAuto').checked&&!pending.has(path))pending.set(path,previous);
     files.set(path,value);updateButtons();persist();
   }
   function save(all=false){
     if(all)pending.clear();else pending.delete(selected);
-    updateButtons();persist();report(all?'Saved all files.':'Saved '+selected);
+    updateButtons();writeDraft();report(all?'Saved all files.':'Saved '+selected);
   }
   el('fileSave').onclick=()=>save();
   el('fileSaveAll').onclick=()=>save(true);
@@ -269,7 +297,6 @@ export function setupFiles({resetCreator,inspector,panel,keyMasks,loadPreset,def
   function saveSource(){
     if(!editor)return;
     editFile(editor,{kind:'code',text:el('editor').value});
-    persistCode();
   };
   function persistCode() {
     try {localStorage.setItem('cps1.scripts.v2',JSON.stringify(items('code').map(([path,v])=>[path,v.text])));} catch {}
@@ -317,7 +344,10 @@ export function setupFiles({resetCreator,inspector,panel,keyMasks,loadPreset,def
         const source=await f.text();v={kind:'opm',source,voices:parseOpm(source)};
         if(numbered)path=nextPath(i=>'presets/'+f.name.slice(0,-4)+(i?' ('+i+')':'')+'.opm',0,additions);
       }else if(/\.m?js$/i.test(path))v={kind:'code',text:await f.text()};
-      else if(/\.fm\.json$/i.test(path))v={kind:'voice',voice:validateVoice(JSON.parse(await f.text()),new Ym2151VoiceInspector({dispatch(){}}))};
+      else if(/\.fm\.json$/i.test(path)){
+        v={kind:'voice',voice:validateVoice(JSON.parse(await f.text()),new Ym2151VoiceInspector({dispatch(){}}))};
+        if(numbered)path=nextPath(i=>'presets/'+f.name.slice(0,-8)+(i?' ('+i+')':'')+'.fm.json',0,additions);
+      }
       else if(/\.(bin|rom)$/i.test(path)&&f.size>=8&&f.size<=0x40000)v=newBank({kind:'bank',bytes:new Uint8Array(await f.arrayBuffer()),names:Array(128).fill('ROM sample'),name:f.name});
       else throw Error('Unsupported file: '+f.name);
       if(occupied(path)||additions.has(path))throw Error('Already exists: '+path);
@@ -344,8 +374,16 @@ export function setupFiles({resetCreator,inspector,panel,keyMasks,loadPreset,def
     for(const row of el('fileTree').querySelectorAll('[data-file-path]'))row.setAttribute('aria-current',String(row.dataset.filePath===path));
     updateButtons();},root:el('fileTree'),getFiles:()=>files,getFolders:()=>folders,selected:()=>selected,open,
     label:file=>file.kind==='bank'?undefined:file.name,create,change,undo,canUndo:()=>history.length>0,importFiles,report});
+  function refreshAlgorithmExample(docs){
+    const path='/examples/opm-algorithms.js';
+    const current=defaults.get(path);
+    const previous=current.replace(/const envelope = Object\.freeze\((\{[^\n]+\})\);/,'const envelope = $1;');
+    const file=docs.get(path);
+    if(file?.kind==='code' && file.text===previous)docs.set(path,{...file,text:current});
+  }
   function factory(code=defaults) {
     const docs=new Map([...code].map(([path,text])=>[path,{kind:'code',text}]));
+    refreshAlgorithmExample(docs);
     initialVoices.forEach((_,ch)=>docs.set('/'+voicePath(ch),{kind:'channel',ch}));
     docs.set(defaultPath,{kind:'bank',...defaultBank});
     docs.set('/banks/1_sample.rom',createSampleBank());
@@ -356,7 +394,7 @@ export function setupFiles({resetCreator,inspector,panel,keyMasks,loadPreset,def
     remember(soundState());revision++;resetCreator();stop();files=project.docs;folders=project.dirs;editor=files.has(entry)?entry:items('code')[0]?.[0]??null;selected=editor??'/';editPath=opmBank=presetChannel=null;pending.clear();
     project.voices.forEach((v,i)=>applyVoice(i,v));
     inspector.invoke('setLFO',[project.lfo]);inspector.invoke('setNoise',[project.noise]);
-    useBank(project.active);script(editor,false);render();persistCode();persist();el('rom').value='';
+    useBank(project.active);script(editor,false);render();persist();el('rom').value='';
   }
   el('newCassette').onclick=()=>{
     if(confirm('Start a new Cassette? This replaces the current voices, sample banks and code.')){
@@ -500,6 +538,7 @@ export function setupFiles({resetCreator,inspector,panel,keyMasks,loadPreset,def
     }
     if(!draft.liveExamplesVersion)addLiveExamples();
     pending=draft.pending??new Map();restoreSound(draft);
+    refreshAlgorithmExample(files);
     useBank(draft.activeBank);script(draft.editor,false);el('cassetteName').textContent=draft.name;render();
   }
   function editableBank(){
@@ -546,7 +585,7 @@ export function setupFiles({resetCreator,inspector,panel,keyMasks,loadPreset,def
     useBank(path);el('romList').value=path;
     return true;
   }
-  return {layoutCode,loadOpmVoice(ch,path,index=0){
+  return {layoutCode,flush,loadOpmVoice(ch,path,index=0){
     const file=files.get(path);
     if(file?.kind!=='opm')throw Error('OPM file not found: '+path);
     if(!Number.isInteger(index)||!file.voices[index])throw Error('Unknown OPM voice index: '+index);
@@ -555,7 +594,7 @@ export function setupFiles({resetCreator,inspector,panel,keyMasks,loadPreset,def
   },keepSongBank,persist,addBank,assignSample,loadSampleFile,deleteSample(slot){updateSample(editableBank(),null,slot);},restoreKit(){restoreKit();render();persist();},voiceBeforeEdit(ch){return currentVoice(ch);},recordEdit(ch,before){
     const voice=currentVoice(ch);
     const target=files.get(editPath);
-    if(ch===presetChannel&&target?.kind==='voice'){
+    if(!protection.checked&&ch===presetChannel&&target?.kind==='voice'){
       editFile(editPath,{...target,voice});
       return;
     }

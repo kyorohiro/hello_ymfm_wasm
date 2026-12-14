@@ -95,6 +95,15 @@ for (let ch=0;ch<8;ch++) {
   });
 }
 
+$('opm-page-0').prepend($('voicePresetField'));
+const initialState=inspector.read();
+const initialPreset=encodeVoice('Initial voice.opm',initialState.channels[0],keyMasks[0],initialState.lfo,initialState.noise);
+const bassPreset=[
+      '@:0 Pulse Bass','LFO: 0 0 0 0 0','CH: 192 3 4 0 0 120 0',
+      'M1: 31 15 4 9 6 28 0 1 0 0 0','C1: 31 9 3 10 4 15 0 1 0 0 0',
+      'M2: 31 20 6 9 8 34 0 2 0 0 0','C2: 31 12 3 10 5 19 0 1 0 0 0',
+    ].join('\n')+'\n';
+
 function createKickSample() {
   const sampleRate=15625;
   const kick=Float32Array.from({length:3125},(_,i)=>{
@@ -589,6 +598,27 @@ async function installDecoder(s,current) {
     return true;
   } finally {if (!adopted) endpoint.dispose();}
 }
+function loadSamplePreset(value) {
+  if (value!=='kick' && value!=='rim') return loadCapture(Number(value));
+  const wave=value==='kick'?createKickSample():{
+    sampleRate:15625,channels:[Float32Array.from({length:1250},(_,i)=>{
+      const t=i/15625;
+      return .32*(Math.sin(2*Math.PI*780*t)+Math.sin(2*Math.PI*1840*t))*Math.exp(-85*t);
+    })],
+  };
+  const label=value==='kick'?'Built-in kick':'Built-in rim';
+  return loadCapture(null,null,editableSample({bytes:encodeOki6258(wave,wave.sampleRate).bytes,
+    clock:8000000,divisor:512,pan:0,flags:12,range:label},null,label));
+}
+$('samplePreset').onchange=async event=>{
+  const select=event.currentTarget, value=select.value;
+  select.value='';select.blur();
+  if (!value || songHasPcm) return;
+  const pending=loadSamplePreset(value);
+  decoderChange=pending;
+  try {await pending;} catch(error) {if(decoderChange===pending)fail(error);}
+  finally {if(decoderChange===pending)decoderChange=null;}
+};
 async function refreshSamples(selected) {
   const ids=await listSamples();
   $('sampleFiles').replaceChildren(...ids.map(id=>{
@@ -599,6 +629,7 @@ async function refreshSamples(selected) {
     button.onclick=()=>loadCapture(id).catch(fail);
     return button;
   }));
+  $('projectSamples').replaceChildren(...ids.map(id=>new Option(sampleName(id),String(id))));
   const choice=$('sampleChoice'), previous=selected ?? choice.value;
   choice.replaceChildren(...ids.map(id=>new Option(sampleName(id),String(id))));
   if (ids.includes(Number(previous))) choice.value=String(previous);
@@ -866,6 +897,34 @@ renderExtras();
 function readPresets() {
   return {...presetFiles};
 }
+function applyFmPreset(name,text) {
+  const [voice]=readVoices(name,text), ch=panel.getSelectedChannel();
+  loadingVoice=true;
+  try {
+    editVoice('setVoice',[ch,voice.patch]);
+    (songMasks ?? keyMasks)[ch]=voice.mask;
+    if ($('opmGlobals').checked || restoringVoice) {
+      editVoice('setLFO',[voice.lfo]);editVoice('setNoise',[voice.noise]);
+    }
+    dirty=true;
+  } finally {loadingVoice=false;}
+}
+$('voicePreset').onchange=event=>{
+  const select=event.currentTarget, value=select.value;
+  select.value='';select.blur();
+  if (!value)return;
+  try {
+    if(value.startsWith('/presets/')){
+      $('opmFiles').querySelector('[data-path="'+CSS.escape(value)+'"]').click();
+    } else {
+      const ch=panel.getSelectedChannel(), name=value==='bass'?'Pulse Bass.opm':'Initial voice.opm';
+      selectFile(channelFile(ch));rememberVoice(ch);
+      applyFmPreset(name,value==='bass'?bassPreset:initialPreset);
+      stageVoiceEdit(ch);
+      status('Loaded '+name+' on CH'+(ch+1));
+    }
+  } catch(error){fail(error);}
+};
 function showPresets(presets,selected) {
   const list = $('opmFiles');
   list.replaceChildren();
@@ -878,25 +937,18 @@ function showPresets(presets,selected) {
     button.title = 'Load on the selected FM channel';
     button.onclick = () => {
       try {
-        loadingVoice=true;
-        const [voice] = readVoices(name,projectText(button.dataset.path));
-        const ch = panel.getSelectedChannel();
-
-        editVoice('setVoice',[ch,voice.patch]);
-        (songMasks ?? keyMasks)[ch] = voice.mask;
-        if ($('opmGlobals').checked || restoringVoice) {
-          editVoice('setLFO',[voice.lfo]);
-          editVoice('setNoise',[voice.noise]);
-        }
+        const ch=panel.getSelectedChannel();
+        applyFmPreset(name,projectText(button.dataset.path));
         $('voiceChoice').value=name;
         selectFile(button.dataset.path);
         document.querySelector('[data-tab=fm]').click();
         dirty = true;
         status('Loaded /presets/'+name+' on CH'+(ch+1));
-      } catch (error) { fail(error); } finally {loadingVoice=false;}
+      } catch (error) { fail(error); }
     };
     list.append(button);
   }
+  $('projectVoices').replaceChildren(...names.map(name=>new Option(name,'/presets/'+name)));
   const choice=$('voiceChoice'), previous=selected ?? choice.value;
   choice.replaceChildren(...names.map(name=>new Option(name,name)));
   if (Object.hasOwn(presets,previous)) choice.value=previous;
@@ -1223,11 +1275,6 @@ $('demoCassette').onclick=async ()=>{
     const kick=createKickSample();
     const sample={bytes:encodeOki6258(kick,kick.sampleRate).bytes,clock:8000000,divisor:512,
       pan:0,flags:4,range:'Synthesized kick'};
-    const bass=[
-      '@:0 Pulse Bass','LFO: 0 0 0 0 0','CH: 192 3 4 0 0 120 0',
-      'M1: 31 15 4 9 6 28 0 1 0 0 0','C1: 31 9 3 10 4 15 0 1 0 0 0',
-      'M2: 31 20 6 9 8 34 0 2 0 0 0','C2: 31 12 3 10 5 19 0 1 0 0 0',
-    ].join('\n')+'\n';
     const source=`await opm.loadVoice(0, "/presets/bass.opm");
 await adpcm.loadSample("/samples/sample-1.adpcm");
 setBpm(112);
@@ -1245,7 +1292,7 @@ liveLoop("bass-and-kick", async () => {
     await beat(0.15);
   }
 });`;
-    await openCassette({source,presets:{'bass.opm':bass},samples:[[1,sample]]});
+    await openCassette({source,presets:{'bass.opm':bassPreset},samples:[[1,sample]]});
     status('Bass and kick demo ready');
   } catch(error) { fail(error); }
 };
@@ -1424,6 +1471,7 @@ function updateSongMonitor(data) {
   const hadPcm=songHasPcm;
   songHasPcm=Boolean(pcm);
   $('sampleFiles').inert=songHasPcm;
+  $('samplePreset').disabled=songHasPcm;
   if (pcm?.sample?.length && (paused || data.ended)) {
     if (!(data.ended && paused && pausedSample)) pausedSample=editableSample({
       bytes:pcm.sample,clock:pcm.clock,divisor:pcm.divisor,pan:pcm.pan,flags:pcm.flags,range:pcm.range

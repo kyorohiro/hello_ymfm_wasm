@@ -75,10 +75,10 @@
 <output data-envelope-readout></output>
 <p class="subtext">Drag a point sideways to change its rate. Drag the attack or decay point vertically to change TL or D1L. Curves show relative settings.</p>
 </template>
-<section id="fm"><div class="fm-file-bar"><small id="fmSongState" hidden></small><label><input type="checkbox" id="showAllFm"> Show all</label><button id="saveCh">Save CH</button></div><div id="fmOverview" hidden></div></section>
+<section id="fm"><label id="voicePresetField">Preset <select id="voicePreset"><option value="">Load voice…</option><optgroup label="Built-in"><option value="initial">Initial voice</option><option value="bass">Pulse Bass</option></optgroup><optgroup id="projectVoices" label="presets/"></optgroup></select></label><div class="fm-file-bar"><small id="fmSongState" hidden></small><label><input type="checkbox" id="showAllFm"> Show all</label><button id="saveCh">Save CH</button></div><div id="fmOverview" hidden></div></section>
 <section id="pcm" hidden><h2>ADPCM <small>1 stream</small></h2>
 <div id="songPcm" hidden><output id="pcmSongState"></output></div><canvas hidden id="pcmSongWave" width="768" height="72" aria-label="ADPCM waveform"></canvas>
-<div id="sampleControls"><button type="button" id="pickWav">Load WAV…</button><input type="file" id="file" accept=".wav,audio/wav" hidden><p id="material">Built-in kick</p>
+<div id="sampleControls"><label>Sample <select id="samplePreset"><option value="">Load sample…</option><optgroup label="Built-in"><option value="kick">Kick</option><option value="rim">Rim</option></optgroup><optgroup id="projectSamples" label="samples/"></optgroup></select></label> <button type="button" id="pickWav">Load WAV…</button><input type="file" id="file" accept=".wav,audio/wav" hidden><p id="material">Built-in kick</p>
 </div><fieldset id="pcmParameters"><legend>MSM6258 playback</legend>
 <label>Playback rate <select id="playbackRate"></select></label>
 <label>Clock (Hz) <input id="pcmClock" type="number" min="100000" max="100000000" value="8000000"></label>

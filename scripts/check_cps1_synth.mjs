@@ -68,7 +68,8 @@ try {
   assert.ok(await page.locator('#fm').isVisible());
   assert.ok(await page.locator('#keyboardPanel').isVisible());
   await page.click('#hitPad');
-  await page.waitForFunction(()=>document.querySelector('#hitPad').dataset.sounding==='true');
+  await page.waitForSelector('[data-tab="pcm"][data-chip-active]');
+  assert.equal(await page.locator('[data-tab="fm"][data-chip-active]').count(),0);
   await page.waitForFunction(()=>document.querySelector('#hitPad').dataset.sounding==='false');
   const voiceTab=name=>page.locator('.voice-tabs').getByRole('button',{name,exact:true});
   async function checkVoicePages() {
@@ -88,15 +89,77 @@ try {
     await voiceTab('Voice').click();
   }
   await checkVoicePages();
+  assert.ok(await page.locator('#fmOverview').isHidden());
+  await page.check('#showAllFm');
+  await page.locator('#fmOverview [data-overview-channel="3"]').click();
+  assert.equal(await page.locator('#keyChannels [data-key-channel="3"]').getAttribute('aria-pressed'),'true');
+  assert.equal(await page.locator('#fmOverview .overview-card canvas').count(),8);
+  await page.click('[data-tab="setting"]');
+  assert.ok(await page.locator('#settingShowAllFm').isChecked());
+  await page.uncheck('#settingShowAllFm');
+  await page.click('[data-tab="fm"]');
+  assert.ok(await page.locator('#fmOverview').isHidden());
+  await page.click('#keyChannels [data-key-channel="-1"]');
   const factoryCode = await page.inputValue('#editor');
   if (await page.locator('#power').isEnabled()) await page.click('#power');
   await page.waitForFunction(() => document.querySelector('#power').disabled);
+  await page.click('[data-tab="setting"]');
+  assert.equal(await page.locator('#protectFm').isChecked(),true);
+  assert.equal(await page.inputValue('#projectStorage'),'deferred');
+  const initialSource=await page.inputValue('#editor');
+  const storedSource=()=>page.evaluate(()=>localStorage.getItem('cps1.scripts.v2'));
+  const previousScripts=await storedSource();
+  await page.selectOption('#projectStorage','never');
+  await page.click('[data-tab="code"]');
+  await fillCode(initialSource+'\n// session edit');
+  if(await page.locator('#files').isHidden())await page.click('#filesToggle');
+  await page.click('#fileSave');
+  assert.equal(await storedSource(),previousScripts);
+  await page.click('[data-tab="setting"]');
+  await page.selectOption('#projectStorage','deferred');
+  await page.click('[data-tab="code"]');
+  await fillCode(initialSource+'\n// deferred edit');
+  assert.equal(await storedSource(),previousScripts);
+  await page.click('#fileSave');
+  assert.match(await storedSource(),/deferred edit/);
+  await page.click('[data-tab="setting"]');
+  await page.selectOption('#projectStorage','always');
+  await page.click('[data-tab="code"]');
+  await fillCode(initialSource);
+  await page.waitForFunction(source=>new Map(JSON.parse(localStorage.getItem('cps1.scripts.v2'))).get('/index.js')===source,initialSource);
+  await page.click('[data-tab="setting"]');
+  await page.selectOption('#projectStorage','deferred');
+  await page.click('#filesToggle');
+  await page.click('[data-tab="keyboardPanel"]');
+  await page.click('[data-tab="fm"]');
+  await page.evaluate(()=>{
+    const send=MessagePort.prototype.postMessage;
+    window.keyboardGates=[];
+    MessagePort.prototype.postMessage=function(message,...args){
+      if(message?.method==='writeRegister' && message.args[0]===8)
+        window.keyboardGates.push(message.args[1]);
+      return send.call(this,message,...args);
+    };
+  });
+  await page.click('#keyChannels [data-key-channel="0"]');
+  await page.keyboard.down('a');
+  await page.click('[data-repeat="on-off"]');
+  await page.waitForFunction(()=>window.keyboardGates.filter(value=>value===120).length>=3);
+  await page.keyboard.up('a');
+  const count=await page.evaluate(()=>window.keyboardGates.length);
+  await page.waitForTimeout(180);
+  assert.equal(await page.evaluate(()=>window.keyboardGates.length),count);
+  assert.equal(await page.evaluate(()=>window.keyboardGates.at(-1)),0);
+  await page.click('[data-repeat="normal"]');
+  assert.ok(await page.locator('#repeatOn .param-value').isDisabled());
+  await page.click('#keyChannels [data-key-channel="-1"]');
   const keyChannels = page.locator('#keyChannels');
   const chipChannel = ch => page.locator('[data-chip-channel="'+(ch-1)+'"]');
   const chooseKeyChannel = ch => keyChannels.getByRole('button',{name:'CH'+ch,exact:true}).click();
   assert.equal(await keyChannels.getByText('AUTO').getAttribute('aria-pressed'),'true');
   await page.keyboard.down('a');await page.keyboard.down('s');
   await page.waitForFunction(()=>document.querySelectorAll('#fm [data-chip-channel][data-sounding=true]').length===2);
+  await page.waitForSelector('[data-tab="fm"][data-chip-active]');
   await page.keyboard.up('s');await page.keyboard.up('a');
   await voiceTab('Noise').click();
   assert.equal(await keyChannels.getByText('AUTO').getAttribute('aria-pressed'),'true');
@@ -300,6 +363,15 @@ try {
   await algorithmFile.click();
   await page.waitForFunction(path=>document.querySelector('#codeFile').value===path,algorithmPath);
   const algorithmSource=await page.inputValue('#editor');
+  if(process.env.MONACO_MIN){
+    const issues=await page.evaluate(async()=>{
+      const model=monaco.editor.getEditors()[0].getModel();
+      const worker=await (await monaco.languages.typescript.getJavaScriptWorker())(model.uri);
+      const diagnostics=await worker.getSemanticDiagnostics(model.uri.toString());
+      return diagnostics.filter(d=>model.getLineContent(model.getPositionAt(d.start).lineNumber).includes('opm.setOperator('));
+    });
+    assert.deepEqual(issues,[]);
+  }
   const editedAlgorithm=algorithmSource+'\n// comparison';
   await fillCode(editedAlgorithm);
   await page.click('#run');
@@ -790,6 +862,18 @@ try {
   await page.evaluate(()=>{window.peak=0;});
   await page.keyboard.press('g');
   await page.waitForFunction(()=>window.peak>.001 && document.querySelector('#command').value.startsWith('0x81 '));
+  const standaloneVoice={...parseOpm(opmText)[0].patch,feedback:6};
+  await page.locator('#importOpm').setInputFiles({name:'brass.fm.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(standaloneVoice))});
+  await page.getByText('Imported brass.fm.json',{exact:true}).waitFor();
+  const preset=page.locator('#opm-page-0 #fmPreset');
+  assert.ok(await preset.isVisible());
+  assert.equal(await preset.locator('optgroup[label="/presets/"] option').filter({hasText:'brass.fm.json'}).count(),1);
+  await page.click('#filesToggle');
+  await chooseKeyChannel(2);
+  await preset.selectOption({label:'brass.fm.json'});
+  await page.waitForFunction(()=>document.querySelector('[data-chip-control="ym2151-feedback"]').value==='6');
+  await voiceTab('Registers').click();
+  assert.ok(await preset.isHidden());
   assert.deepEqual(errors,[]);
   console.log('CPS1 FM audio, held-note editing, OKI audio/status, Code, cassette round-trip and responsive layouts passed');
 } finally {await browser?.close(); server.close();}

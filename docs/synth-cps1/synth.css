@@ -283,3 +283,43 @@ main:has(#referenceSong:not([hidden])) .output canvas {height:48px;margin:.25rem
 .code-toolbar {display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px}
 .code-toolbar button {min-height:24px;padding:2px 8px;border-radius:999px;font-size:.68rem;font-weight:inherit;line-height:1.2}
 .code-toolbar select {margin-left:auto;max-width:100%;min-width:0}
+
+#fmTremolo {font-size:.7rem}
+#fmTremolo span {display:inline-flex;align-items:center;gap:.2rem}
+#fmTremolo .repeat-modes {gap:0}
+.repeat-modes button {font-size:inherit;border-radius:0;padding:.2em .5em}
+.repeat-modes button:first-child {border-radius:.6em 0 0 .6em}
+.repeat-modes button:last-child {border-radius:0 .6em .6em 0}
+.repeat-modes button + button {border-left:0}
+.repeat-modes [aria-pressed=true] {background:var(--deep-green);color:white}
+#fmTremolo .param-control {min-width:4rem}
+#fmTremolo .param-control button {font-size:inherit}
+
+#fmPresetField,#showAllFmField {display:inline-flex;align-items:center;gap:.3rem;font-size:.85rem}
+#showAllFmField {justify-self:start}
+#fmOverview { container-type:inline-size }
+#fmOverview .overview-grid { display:grid; gap:.3rem; margin-block:.35rem }
+@container (min-width: 54rem) {
+  #fmOverview .overview-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
+#fmOverview .overview-card { position:relative; min-width:0; padding:.3rem; border:1px solid var(--line); background:var(--panel) }
+#fmOverview .overview-card:has([aria-pressed=true]) { border-color:var(--deep-green) }
+#fmOverview .overview-heading { display:flex; flex-wrap:wrap; align-items:center; gap:.15rem .5rem; font-size:.75rem }
+#fmOverview .overview-heading button { padding:.1rem .35rem }
+#fmOverview .overview-heading button::after { content:''; position:absolute; inset:0; cursor:pointer }
+#fmOverview .overview-routing { color:var(--ink); font:.72rem monospace; margin:.15rem 0 }
+#fmOverview .overview-detail { display:grid; grid-template-columns:minmax(0,1fr) minmax(17rem,3fr); align-items:center }
+#fmOverview canvas { width:100%; background:#171c1c }
+#fmOverview table { text-align:center; font:.68rem/1.3 monospace }
+#fmOverview :is(th,td) { padding:0 }
+#fmOverview .operator-key-on { font-weight:bold; text-decoration:underline }
+@container (max-width: 23rem) {
+  #fmOverview .overview-detail { grid-template-columns:minmax(0,1fr) }
+  #fmOverview canvas { width:6rem }
+}
+
+#sourceTabs button:is([data-tab=fm],[data-tab=pcm])::before {
+  content:'';display:inline-block;width:.5em;height:.5em;margin-right:.35em;
+  border-radius:50%;background:currentColor;opacity:.3;
+}
+#sourceTabs button[data-chip-active]::before {background:#e79515;box-shadow:0 0 .3em #c97d0d;opacity:1}
