@@ -29,7 +29,7 @@ export function createOki6258Cursor(buffer,index=0) {
   });
 }
 
-export function mountOki6258Monitor(root, buffer,index=0) {
+export function mountOki6258Monitor(root, buffer, index=0, readCursor) {
   root.className = 'oki6258-monitor';
   const readout = mountRegisterReadout(root, 'OKIM6258', createOki6258Cursor(buffer,index),
     ['Playback command','Output','Input clock','Divider','Sample rate'], state => {
@@ -53,7 +53,7 @@ export function mountOki6258Monitor(root, buffer,index=0) {
   let decoder;
   const moduleFactory = () => decoder ??= import('../generated/okim6258_wasm.js').then(m => m.default());
   const header = new Ym2612VGM(buffer, {logger:null}).header;
-  async function updateWave() {
+  async function updateWave(position, looping) {
     if (!captures) return;
     const hit = lastOki6258Hit(captures.events, position, captures.time,
       looping && header.loopOffset ? header.loopSamples : 0);
@@ -100,12 +100,14 @@ export function mountOki6258Monitor(root, buffer,index=0) {
         return;
       }
     }
-    updateWave();
+    // A newly opened tab may not have received its first monitor tick yet.
+    const cursor = readCursor?.() ?? {position, looping};
+    await updateWave(cursor.position, cursor.looping);
   };
   return {root, render(nextPosition, nextLooping) {
     readout.render(nextPosition, nextLooping);
     position = nextPosition;
     looping = nextLooping;
-    if (toggle.checked) updateWave();
+    if (toggle.checked) updateWave(position, looping);
   }, dispose() {scan?.abort(); revision++;}};
 }

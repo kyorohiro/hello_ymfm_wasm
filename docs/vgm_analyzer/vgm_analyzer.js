@@ -253,6 +253,10 @@ function playbackHeadSample() {
   return Math.max(0,player.processedWaitSamples-queued*44100/player.sampleRate());
 }
 
+function monitorPlaybackPosition() {
+  return timelineSelectionPending ? (seekSelection ?? songTimeline.selected()) : playbackHeadSample();
+}
+
 function updateSeekPosition() {
   if (songPlayer) {
     refreshGbaVoices();
@@ -1522,7 +1526,7 @@ function ensureChannelMonitorRenderTimer() {
       nesVoiceView.render(timelineSelectionPending ? (seekSelection ?? songTimeline.selected()) : playbackHeadSample(), loopCheckbox.checked);
     }
     for (const monitor of cursorMonitors) {
-      if (!monitor.root.closest('[hidden]')) monitor.render(timelineSelectionPending && seekSelection !== null ? seekSelection : playbackHeadSample(),loopCheckbox.checked);
+      if (!monitor.root.closest('[hidden]')) monitor.render(monitorPlaybackPosition(),loopCheckbox.checked);
     }
     const recentAdpcm = currentChipKind === 'mixed' ? dualFm[inspectedFm]?.adpcm : opnAdpcm;
     const activePsg = dualPsg[inspectedPsg]?.monitor ?? psgMonitor;
@@ -5554,7 +5558,10 @@ function configureChipMonitorTabs(vgm) {
     const count=noteishHeader.okim6258Clock & 0x40000000 ? 2 : 1;
     for(let i=0;i<count;i++){
       const root=document.createElement('section');
-      cursorMonitors.push(mountOki6258Monitor(root,currentBuffer,i));
+      cursorMonitors.push(mountOki6258Monitor(root,currentBuffer,i,() => ({
+        position: monitorPlaybackPosition(),
+        looping: loopCheckbox.checked,
+      })));
       add(count===1?'OKIM6258':'OKIM6258 '+(i+1),root);
     }
   }

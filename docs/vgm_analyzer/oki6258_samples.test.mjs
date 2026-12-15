@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
-import {createOki6258Cursor} from './oki6258_monitor.js';
+import {createOki6258Cursor,mountOki6258Monitor} from './oki6258_monitor.js';
 import {createOki6258Samples,lastOki6258Hit} from './oki6258_samples.js';
 import {extractSamples,listSamples,exportSamples} from './sample_core.js';
 import {renderSamplePreview} from './sample_render.js';
@@ -143,4 +143,33 @@ test('last waveform follows seeks, retains hits in silence and across the loop b
   assert.equal(lastOki6258Hit(events,position,100,60),events[index]);
  }
  assert.equal(lastOki6258Hit([],105,100,60),undefined);
+});
+
+test('opening the OKI waveform uses the paused transport before its first monitor tick',async t=>{
+ const nodes = new Map();
+ const node = tag => {
+   const element = {style:{},classList:{add(){}},append(){},setAttribute(){},
+     getContext:()=>({fillRect(){}})};
+   nodes.set(tag, element);
+   return element;
+ };
+ const previous = globalThis.document;
+ globalThis.document = {createElement:node};
+ t.after(()=>{if(previous===undefined) delete globalThis.document; else globalThis.document=previous;});
+ const hit = [...write(0,2),...write(1,0x77),0x61,100,0,...write(0,1)];
+ const song = file([...hit,0x61,0x44,0xac,...hit,0x66]);
+ let position = 44200;
+ const monitor = mountOki6258Monitor(node('section'),song,0,()=>({position,looping:false}));
+ t.after(()=>monitor.dispose());
+ const toggle = nodes.get('input');
+ toggle.checked = true;
+ await toggle.onchange();
+ assert.match(nodes.get('small').textContent,/ADPCM at 1.002 s/);
+ assert.equal(nodes.get('canvas').hidden,false);
+ toggle.checked = false;
+ await toggle.onchange();
+ position = 0;
+ toggle.checked = true;
+ await toggle.onchange();
+ assert.match(nodes.get('small').textContent,/ADPCM at 0.000 s/);
 });
