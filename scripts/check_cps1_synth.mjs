@@ -4,6 +4,7 @@ import {parseOpm} from '../docs/synth-cps1/opm.js';
 import {gzipSync} from 'node:zlib';
 import {loadPlaygroundCassette,createPlaygroundCassetteZip} from '../docs/playground/playground_cassette.js';
 import {demoFm425} from '../docs/synth-cps1/sequencer/fm-audition.js';
+import {Oki6295AudioEngine} from '../docs/js/okim6295audioengine.js';
 import {createKit} from '../docs/synth-cps1/kit.js';
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
@@ -44,7 +45,12 @@ try {
   await page.addInitScript(() => {
     const post = MessagePort.prototype.postMessage;
     window.fmBatches = [];
+    window.okiAuditions = [];
+    const romByPort = new WeakMap();
     MessagePort.prototype.postMessage = function(message, ...rest) {
+      if (message?.rom) romByPort.set(this,message.rom);
+      if (message?.commands?.length === 2 && romByPort.has(this))
+        window.okiAuditions.push({bytes:message.commands,rom:romByPort.get(this)});
       if (Array.isArray(message) && message.every(command => command.method === 'writeRegister'))
         window.fmBatches.push(message.map(command => command.args));
       return post.call(this,message,...rest);
@@ -123,6 +129,28 @@ try {
   assert.equal(await page.textContent('#seqStatus'),'Tick 6 · End');
   assert.ok(await page.locator('#seqStep').isDisabled());
   assert.deepEqual(await monitorRows.locator('td:nth-child(2)').allTextContents(), ['End','End']);
+  await page.selectOption('#seqSampleBank','/banks/99_empty.rom');
+  for(let tick=0;tick<=3;tick++) await page.click('#seqStep');
+  assert.match(await page.textContent('#seqTrace tbody'), /Phrase 11 · Empty/);
+  assert.equal(await page.inputValue('#romList'),'/banks/0_default.rom');
+  await page.selectOption('#seqVersion','2.00');
+  for (const path of ['/banks/0_default.rom','/banks/1_sample.rom']) {
+    await page.selectOption('#seqSampleBank',path);
+    for(let tick=0;tick<=3;tick++) await page.click('#seqStep');
+    await page.waitForFunction(()=>!document.querySelector('#seqStep').disabled);
+  }
+  const captured = await page.evaluate(()=>window.okiAuditions.slice(-2).map(({bytes,rom})=>({bytes,rom:Array.from(rom)})));
+  const audition = captured.map(({bytes,rom})=>{
+    const chip = new Oki6295AudioEngine({clock:0x80000000+1000000,outputSampleRate:44100});
+    chip.loadOki6295Rom(Uint8Array.from(rom));
+    bytes.forEach(byte=>chip.command(byte));
+    return {bytes,wave:chip.processFrames(256).left};
+  });
+  assert.deepEqual(audition.map(a=>a.bytes),[[0x81,0x24],[0x81,0x24]]);
+  assert.ok(audition.every(a=>a.wave.some(v=>v!==0)));
+  assert.notDeepEqual(audition[0].wave,audition[1].wave);
+  await page.selectOption('#seqVersion','4.25');
+  await page.selectOption('#seqSampleBank','');
   const partialVoice = demoFm425.slice(40);
   partialVoice[7] = 0x20;
   await page.locator('#seqFmFile').setInputFiles({name:'second-voice.bin',mimeType:'application/octet-stream',
@@ -137,7 +165,7 @@ try {
     buffer:Buffer.from([128,1,0,0,128,9,0,0])});
   await page.waitForFunction(()=>document.querySelector('#seqOkiTable').value==='custom');
   for(let tick=0;tick<=3;tick++) await page.click('#seqStep');
-  assert.match(await page.textContent('#seqTrace tbody'), /Phrase \$09 · Select \$89/);
+  assert.match(await page.textContent('#seqTrace tbody'), /Phrase 9 · Empty/);
   await page.selectOption('#seqVersion','5.00');
   assert.ok(await page.locator('#seqOkiBank').isHidden());
   await page.click('#seqStep');

@@ -124,3 +124,7 @@ Run `node scripts/compare_cps1_oki_phrase.mjs "/path/to/05 Japan (Ryu) I.vgz" 11
 | Ending (Ryu) | 1 | $12 × 34, $13 × 30 |
 
 All 574 first bytes matched $8B. At sample 275695 in Japan (Ryu) I, the pair $8B $24 addresses voice 2 with attenuation 4. Running the trace CLI with `275660 275700 --oki-replay` shows renderer busy mask $1 → $3: voice 1 continues while voice 2 starts. This rules out a fixed hardware voice or attenuation per phrase for this capture. The originating score slot, driver allocation policy and conversion from VOL to attenuation remain unknown.
+
+### Step audition with independent sample banks
+
+A synthetic V4.25 table maps instrument 1 to phrase 11. With audition voice 2 and attenuation 4, the chip receives $8B $24. Two original ROMs point entry 11 at kick and snare data respectively. Rendering 256 output frames at 44100 Hz gives nonzero, different PCM blocks for the same command pair. The browser regression also selects the two starter Files banks for phrase 1, captures the actual ROM and command messages sent to the audition worklet, and renders those payloads through the OKI core. The empty starter bank produces a phrase-specific Empty trace. These tests cover user-selected banks for audition. Board bank-latch behavior during game playback requires separate evidence. [Phrase tests](../oki-phrase.test.mjs) · [Browser check](../../../scripts/check_cps1_synth.mjs)

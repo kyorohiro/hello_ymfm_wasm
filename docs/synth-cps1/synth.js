@@ -1,4 +1,3 @@
-import {createOkiAuditionRom} from './sequencer/oki-audition.js';
 import {setupSequencer} from './sequencer/panel.js';
 import {arrangeVoiceSections} from './voice-tabs.js';
 import {setupSynthMenu} from '../synth/synth_menu.js';
@@ -273,7 +272,7 @@ const synthView = {source:'fm',performance:'keyboardPanel'};
 let codeView = 'code', lastCodeChip='fm';
 let files;
 let pcmKeyboard=false;
-let seqFm, seqStarting, seqPcm;
+let seqFm, seqStarting, seqPcm, seqRom;
 const sequencer = setupSequencer($, {
   async prepare() {
     await startAudio();
@@ -284,12 +283,15 @@ const sequencer = setupSequencer($, {
     }
     return seqFm.port;
   },
-  async prepareOki() {
+  async prepareOki(rom) {
     await startAudio();
     if (!seqPcm) {
       seqPcm = new AudioWorkletNode(context,'cps1-oki',{numberOfInputs:0,outputChannelCount:[2]});
-      seqPcm.port.postMessage({rom:createOkiAuditionRom()});
       seqPcm.connect(audio.buses.pcm);
+    }
+    if (seqRom !== rom) {
+      seqPcm.port.postMessage({rom});
+      seqRom = rom;
     }
     return seqPcm.port;
   },
@@ -1031,7 +1033,7 @@ const romCreator=setupSampleRomCreator({
     files.addBank(bank.bytes,bank.names,/\.rom$/i.test(name)?name:name+'.rom');
   }
 });
-files = setupFiles({resetCreator:romCreator.reset,inspector,panel,keyMasks,loadPreset({keyMask=15,...patch}){
+files = setupFiles({onBanksChanged:sequencer.setBanks,resetCreator:romCreator.reset,inspector,panel,keyMasks,loadPreset({keyMask=15,...patch}){
   const ch=panel.getSelectedChannel();
   const before=files.voiceBeforeEdit(ch);
   if(observation){

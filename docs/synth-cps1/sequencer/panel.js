@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {okiStartBytes, okiStopByte} from './oki-audition.js';
+import {playableSamples} from '../sample-view.js';
+import {createOkiAuditionRom, okiStartBytes, okiStopByte} from './oki-audition.js';
 import {loadMonacoRuntime} from '../../playground/playground_monaco.js?v=fm2610-code-monaco-1';
 import {auditionPatch, demoFm425, readFm425Table} from './fm-audition.js';
 import {assembleSongWithLines} from './assembler.js';
@@ -40,6 +41,17 @@ export function setupSequencer($, audio) {
     audio.stopOki(command);
     status.textContent = 'Stop voice '+voice.value+' · $'+hex(command);
   };
+
+  const sampleBank = $('seqSampleBank'), demoRom = createOkiAuditionRom();
+  let banks = new Map(), rom = demoRom, phrases = playableSamples(rom);
+  function selectSampleBank() {
+    const next = banks.get(sampleBank.value)?.bytes ?? demoRom;
+    if (rom === next) return;
+    rom = next;
+    phrases = playableSamples(rom);
+    reset();
+  }
+  sampleBank.onchange = selectSampleBank;
 
   const audibleSlots = new Set();
   let generation = 0, pendingAudio = false;
@@ -172,11 +184,11 @@ export function setupSequencer($, audio) {
           const hex = n => '$'+n.toString(16).toUpperCase().padStart(2,'0');
           const phrase = item.okiPreview.phrase;
           preview.textContent = 'Phrase '+hex(phrase)+' · Select '+hex(item.okiPreview.selectByte);
-          if ([1,2,3,11].includes(phrase)) {
+          if (phrases.includes(phrase)) {
             const commands = okiStartBytes(phrase, Number(voice.value), Number(attenuation.value));
             okiCommands.push(...commands);
             preview.textContent += ' · Start '+hex(commands[1])+' · Voice '+voice.value+' · Attenuation '+attenuation.value;
-          } else preview.textContent += ' · No demo sample';
+          } else preview.textContent = 'Phrase '+phrase+' · Empty';
         } else preview.textContent = item.okiPreview?.reason ?? item.fmPreview?.reason ?? '';
       }
       status.textContent = 'Tick '+frame.tick+(score.ended ? ' · End' : '');
@@ -190,7 +202,7 @@ export function setupSequencer($, audio) {
         pendingAudio = true;
         const [port, okiPort] = await Promise.all([
           writes.length ? audio.prepare() : null,
-          okiCommands.length ? audio.prepareOki() : null
+          okiCommands.length ? audio.prepareOki(rom) : null
         ]);
         if (current !== generation) return;
         pendingAudio = false;
@@ -282,6 +294,14 @@ export function setupSequencer($, audio) {
     }
   }
   return {
+    setBanks(entries) {
+      const selected = sampleBank.value;
+      banks = new Map(entries);
+      sampleBank.replaceChildren(new Option('Duet (example)', ''),
+        ...Array.from(banks.keys(), path => new Option(path, path)));
+      sampleBank.value = banks.has(selected) ? selected : '';
+      selectSampleBank();
+    },
     leave() { if (pendingAudio) reset(); else silence(); },
     open() {
       loading ??= load().catch(error => {status.textContent = error.message; loading = null;});

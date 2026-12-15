@@ -52,3 +52,23 @@ test('audition starts two hardware voices and stopping one leaves the other soun
   chip.command(okiStopByte(2));
   assert.equal(chip.readStatus() & 15,0);
 });
+
+test('V4.25 phrase 11 plays the waveform stored at the selected bank entry', () => {
+  const instrumentTable = Uint8Array.of(128,1,0,0,128,11,0,0);
+  const {phrase} = note('4.25','INSTR 1\nNOTE 12, 1',instrumentTable);
+  const commands = okiStartBytes(phrase,2,4);
+  assert.deepEqual(commands,[0x8b,0x24]);
+  const chip = new Oki6295AudioEngine({clock:0x80000000+1000000,outputSampleRate:44100});
+  const render = rom => {
+    chip.reset();
+    chip.loadOki6295Rom(rom);
+    commands.forEach(byte => chip.command(byte));
+    return chip.processFrames(256).left;
+  };
+  const bank = createOkiAuditionRom();
+  const kick = render(bank);
+  bank.copyWithin(11*8,8,16); // Place the original snare in the same slot.
+  const snare = render(bank);
+  assert.ok(kick.some(v=>v!==0) && snare.some(v=>v!==0));
+  assert.notDeepEqual(kick,snare);
+});

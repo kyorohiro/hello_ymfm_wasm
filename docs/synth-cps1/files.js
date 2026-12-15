@@ -37,7 +37,7 @@ function validateVoice(patch,validator) {
 import {setupSynthMonacoEditor} from '../synth/synth_monaco_editor.js';
 import {cps1Declarations} from './code-declarations.js';
 
-export function setupFiles({resetCreator,inspector,panel,keyMasks,loadPreset,defaultBank,defaults,initialCode,store,draft,applyBank,stop,playSong,stopSong,openFiles}) {
+export function setupFiles({onBanksChanged,resetCreator,inspector,panel,keyMasks,loadPreset,defaultBank,defaults,initialCode,store,draft,applyBank,stop,playSong,stopSong,openFiles}) {
   let files=new Map(),folders=[],selected=entry,editor=entry,activeBank,presetChannel=null,opmBank=null,revision=0;
   let pending=new Map(),editPath=null,saveTimer;
   const songBanks=new WeakMap();
@@ -109,6 +109,7 @@ export function setupFiles({resetCreator,inspector,panel,keyMasks,loadPreset,def
     renderPresets();
     tree();
     const banks=items('bank');
+    onBanksChanged(banks);
     el('romList').replaceChildren(...banks.map(([path])=>new Option(base(path),path)));
     el('romList').value=activeBank??'';
     el('romList').disabled=!banks.length;
