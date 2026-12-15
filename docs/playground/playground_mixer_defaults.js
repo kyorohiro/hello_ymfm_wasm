@@ -216,7 +216,7 @@ const factoryDefaults = freeze({
     },
     {
       "name": "scsp",
-      "volume": 0.128826
+      "volume": 0.128825
     },
     {
       "name": "sid",
@@ -647,7 +647,7 @@ const factoryModes = freeze({
         "id": "pokey",
         "name": "pokey",
         "settings": {
-          "volume": 0.41305
+          "volume": 0.413052
         }
       }
     ]
@@ -659,7 +659,7 @@ const factoryModes = freeze({
         "id": "pokey",
         "name": "pokey",
         "settings": {
-          "volume": 0.41305
+          "volume": 0.413051
         }
       },
       {
