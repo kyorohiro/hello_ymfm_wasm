@@ -26,50 +26,56 @@ export function disassembleTrack(input, {version, base = 0} = {}) {
     throw new RangeError('Track slice must fit in the 16-bit address space');
   const rows = [];
   for (let offset = 0; offset < input.length;) {
-    const pc = base + offset;
-    const op = input[offset];
-    const size = instructionSize(op, input, offset, relative);
-    const bytes = Array.from(input.subarray(offset, offset + size));
-    const row = {pc, bytes, mnemonic: '', operands: [], target: null, status: 'decoded'};
+    const row = decodeInstruction(input, offset, base, relative);
     rows.push(row);
-    offset += bytes.length;
-    if (bytes.length < size) {
-      row.mnemonic = 'DB';
-      row.operands = bytes.map(value => hex(value));
-      row.status = 'truncated';
-      break;
-    }
-    if (op >= 0x20) {
-      const pitch = op & 31;
-      row.mnemonic = pitch ? 'NOTE' : 'REST';
-      if (pitch) row.operands.push(hex(pitch));
-      row.operands.push(String(op >> 5));
-    } else if (op >= 0x0e && op <= 0x16) {
-      if (op === 0x16) row.mnemonic = 'GOTO';
-      else {
-        const counted = op <= 0x11;
-        row.mnemonic = counted ? 'LOOP' : 'LOOP_BREAK';
-        row.operands.push(String(op - (counted ? 0x0e : 0x12)), hex(bytes[1]));
-      }
-      if (relative && op <= 0x11 && size === 3) {
-        row.target = (pc + size - bytes[2]) & 0xffff;
-      } else {
-        const word = bytes[size - 2] * 256 + bytes[size - 1];
-        const displacement = word >= 0x8000 ? word - 0x10000 : word;
-        row.target = relative ? (pc + size + displacement) & 0xffff : word;
-      }
-      row.operands.push(hex(row.target, 4));
-    } else {
-      row.mnemonic = op === 0x17 ? 'END' : controls[op] ?? settings[op - 0x18];
-      if (!row.mnemonic) {
-        row.mnemonic = 'DB';
-        row.status = 'unknown';
-        row.operands = bytes.map(value => hex(value));
-      } else if (size === 3) row.operands.push(hex(bytes[1] * 256 + bytes[2], 4));
-      else if (size === 2) row.operands.push(hex(bytes[1]));
-    }
+    offset += row.bytes.length;
   }
   return rows;
+}
+
+// Called with an in-bounds offset and a validated revision/address context.
+export function decodeInstruction(input, offset, base, relative) {
+  const pc = base + offset;
+  const op = input[offset];
+  const size = instructionSize(op, input, offset, relative);
+  const bytes = Array.from(input.subarray(offset, offset + size));
+  const row = {pc, bytes, mnemonic: '', operands: [], target: null, status: 'decoded'};
+  if (bytes.length < size) {
+    row.mnemonic = 'DB';
+    row.operands = bytes.map(value => hex(value));
+    row.status = 'truncated';
+    return row;
+  }
+  if (op >= 0x20) {
+    const pitch = op & 31;
+    row.mnemonic = pitch ? 'NOTE' : 'REST';
+    if (pitch) row.operands.push(hex(pitch));
+    row.operands.push(String(op >> 5));
+  } else if (op >= 0x0e && op <= 0x16) {
+    if (op === 0x16) row.mnemonic = 'GOTO';
+    else {
+      const counted = op <= 0x11;
+      row.mnemonic = counted ? 'LOOP' : 'LOOP_BREAK';
+      row.operands.push(String(op - (counted ? 0x0e : 0x12)), hex(bytes[1]));
+    }
+    if (relative && op <= 0x11 && size === 3) {
+      row.target = (pc + size - bytes[2]) & 0xffff;
+    } else {
+      const word = bytes[size - 2] * 256 + bytes[size - 1];
+      const displacement = word >= 0x8000 ? word - 0x10000 : word;
+      row.target = relative ? (pc + size + displacement) & 0xffff : word;
+    }
+    row.operands.push(hex(row.target, 4));
+  } else {
+    row.mnemonic = op === 0x17 ? 'END' : controls[op] ?? settings[op - 0x18];
+    if (!row.mnemonic) {
+      row.mnemonic = 'DB';
+      row.status = 'unknown';
+      row.operands = bytes.map(value => hex(value));
+    } else if (size === 3) row.operands.push(hex(bytes[1] * 256 + bytes[2], 4));
+    else if (size === 2) row.operands.push(hex(bytes[1]));
+  }
+  return row;
 }
 
 export function formatInstruction(row) {

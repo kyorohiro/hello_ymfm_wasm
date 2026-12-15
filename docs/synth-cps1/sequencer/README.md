@@ -34,6 +34,27 @@ The [assembler](assembler.js) exports `assembleTrack(source, {version, base})` a
 
 Place `LOOP 0, 2, phrase` before END to branch back using loop slot 0. Through 4.25, LOOP writes a 16-bit absolute target. In 5.00/5.02, LOOP uses a backwards distance of 0–127 bytes from the instruction end. Use `LOOP.L` for the negative 16-bit displacement form. Explicit widths keep label layout predictable and preserve both encodings when editing an existing track. GOTO and LOOP_BREAK take labels or numeric addresses. Unknown bytes can be entered as `DB $19, $00`. The disassembler’s `--source` output preserves the original bytes, including unknown instructions and truncated tails.
 
+## Step through one track
+
+The [track interpreter](track.js) accepts assembled bytes or a raw track slice. This example runs in an ES module alongside the sequencer files:
+
+```js
+import {assembleTrack} from './assembler.js';
+import {Cps1Track} from './track.js';
+
+const options = {version: '4.25', base: 0x4000};
+const bytes = assembleTrack('GATE 128\nriff:\nNOTE 3, 3\nLOOP 0, 2, riff\nEND', options);
+const track = new Cps1Track(bytes, options);
+track.stepInstruction(); // GATE
+track.stepInstruction(); // NOTE
+console.log(track.getState()); // pc 0x4003, wait 12, gate 6
+track.advanceTick();     // tick 1, wait 11, gate 5
+```
+
+Each instruction step returns the decoded instruction with its original PC and bytes. It returns null while waiting or after END. Each successful tick consumes one score tick; it returns false when an instruction must be fetched or the track has ended. A jump takes exactly one step, including a jump to itself. Unknown or truncated instructions and out-of-slice fetches throw with the revision and PC. State snapshots are independent copies; reset rewinds the track and clears counters.
+
+Wait and gate use the decoder's duration table and integer gate product. Gate is the computed score duration; chip key-off and tie articulation still require a driver trace. Instrument, volume, pitch controls, tempo and global parameters retain their raw operands for inspection. Cross-track propagation, timer accumulation and register writes belong to the next execution layers.
+
 ## Disassemble a track
 
 Run the CLI on a raw track slice with its driver version and Z80 address. It lists the entire supplied slice in physical byte order, including bytes following END or GOTO. Extract the track from its song header before using this command.

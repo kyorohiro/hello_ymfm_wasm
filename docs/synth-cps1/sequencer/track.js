@@ -1,0 +1,109 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import {decodeInstruction} from './disassembler.js';
+import {usesRelativeBranches} from './encoding.js';
+
+// Logical score ticks, derived from the duration tables documented in OPCODES.md.
+function durationTicks(selector, flags) {
+  if (flags & 0x10) return selector === 1 || selector === 7 ? 0 : 9 << (selector - 2);
+  return ((flags & 0x20) ? 2 : 3) << (selector - 1);
+}
+
+// Operand latches for inspection. Hardware side effects are a separate stage.
+const parameters = new Map([
+  [0x06, 'gateFactor'], [0x07, 'volume'], [0x08, 'instrument'],
+  [0x0a, 'globalTransposeRaw'], [0x0b, 'transposeRaw'], [0x0c, 'bendRaw'],
+  [0x0d, 'portamentoRate'], [0x18, 'pan'], [0x1a, 'masterVolume']
+]);
+
+export class Cps1Track {
+  #input;
+  #base;
+  #relative;
+  #version;
+  #state;
+
+  constructor(input, {version, base = 0} = {}) {
+    if (!(input instanceof Uint8Array)) throw TypeError('Expected track bytes');
+    if (!Number.isInteger(base) || base < 0 || base > 65535 || base + input.length > 65536)
+      throw RangeError('Track slice must fit in the 16-bit address space');
+    this.#version = version;
+    this.#relative = usesRelativeBranches(version);
+    this.#base = base;
+    this.#input = new Uint8Array(input);
+    this.reset();
+  }
+
+  reset() {
+    this.#state = {
+      pc: this.#base, tick: 0, wait: 0, gate: 0, gateFactor: 255, noteFlags: 0,
+      noteCode: null, loops: [null, null, null, null], ended: false,
+      tempoRaw: null, instrument: null, volume: null, pan: null,
+      globalTransposeRaw: null, transposeRaw: null, bendRaw: null,
+      portamentoRate: null, masterVolume: null
+    };
+  }
+
+  getState() {
+    return structuredClone(this.#state);
+  }
+
+  // Advance one elapsed score tick while waiting. Do not fetch a new instruction.
+  advanceTick() {
+    const state = this.#state;
+    if (!state.wait || state.ended) return false;
+    state.tick++;
+    state.wait--;
+    if (state.gate > 0) state.gate--;
+    return true;
+  }
+
+  stepInstruction() {
+    const state = this.#state;
+    if (state.ended || state.wait) return null;
+    const offset = state.pc - this.#base;
+    const fault = message => Error('CPS1 ' + this.#version + ' at $' +
+      state.pc.toString(16).padStart(4, '0') + ': ' + message);
+    if (offset < 0 || offset >= this.#input.length) throw fault('PC outside track slice');
+    const row = decodeInstruction(this.#input, offset, this.#base, this.#relative);
+    if (row.status !== 'decoded') throw fault(row.status + ' instruction: ' + row.operands.join(', '));
+    const [op, value] = row.bytes;
+    let next = (state.pc + row.bytes.length) & 0xffff;
+    if (op >= 0x20) {
+      state.wait = durationTicks(op >> 5, state.noteFlags);
+      state.noteFlags &= ~0x10;
+      state.noteCode = (op & 31) || null;
+      state.gate = state.noteCode === null ? 0 : (state.wait * state.gateFactor) >> 8;
+    } else if (op <= 0x03) {
+      if (op === 2) state.noteFlags |= 0x10;
+      else state.noteFlags ^= [0x20, 0x40, 0, 8][op];
+    } else if (op === 4 || op === 9) {
+      state.noteFlags = (state.noteFlags & (op === 4 ? 0x97 : 0xf8)) | value;
+    } else if (op === 5) {
+      state.tempoRaw = value * 256 + row.bytes[2];
+    } else if (parameters.has(op)) {
+      state[parameters.get(op)] = value;
+    } else if (op >= 0x0e && op <= 0x11) {
+      const slot = op - 0x0e;
+      const loop = state.loops[slot];
+      if (loop && loop.pc !== state.pc) throw fault('Loop slot already in use: ' + slot);
+      const remaining = loop ? loop.remaining - 1 : value;
+      state.loops[slot] = remaining ? {pc: state.pc, remaining} : null;
+      if (remaining) next = row.target;
+    } else if (op >= 0x12 && op <= 0x15) {
+      const slot = op - 0x12;
+      if (state.loops[slot]?.remaining === 1) {
+        state.loops[slot] = null;
+        state.noteFlags = (state.noteFlags & 0x97) | value;
+        next = row.target;
+      }
+    } else if (op === 0x16) {
+      next = row.target;
+    } else if (op === 0x17) {
+      state.ended = true;
+    } else {
+      throw fault('Unsupported instruction ' + row.mnemonic);
+    }
+    state.pc = next;
+    return row;
+  }
+}
