@@ -13,6 +13,7 @@
 | Step ready FM and OKI slots on shared score ticks | Header slot order selected for inspection | [Score runner](score.js) | [Coincident events, independent ends and faults](../score.test.mjs) |
 | Integrate tempo carry, global state and verify driver update order | Driver observation required | Pending | Multi-track loop trace |
 | Show KC/KF/Key On for plain FM notes at their source line | Neutral instrument assumptions; one VGM excerpt | Register-client preview | [Three ordered writes compared](VERIFICATION.md#fm-note-register-preview); timing pending |
+| Trace positive FM gate expiry to originating NOTE and tick | Logical gate counter; captured Key Off encoding | Score API and source-linked UI | Repeat, simultaneous expiry and reset tested; Z80 release tick pending |
 | Connect FM patch, KC/KF, carrier TL, key events and modulation | Exact update arithmetic open | Pending | Compare ordered YM writes and timestamps |
 | Connect OKI instrument/sample bank, volume, start/stop, retrigger and allocation | Version-specific sample mapping surveyed | Pending | Compare command pairs, busy voices, SFX conflicts and board bank writes |
 | Expose create/load, bank/track setup, transport, reset, instruction/update step, state and trace to JavaScript | API design | Pending | Pause/resume/reset and trace replay |

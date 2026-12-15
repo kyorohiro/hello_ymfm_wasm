@@ -37,3 +37,36 @@ test('unresolved notes report why the preview is omitted, and leave score execut
     assert.equal(frame.instructions.at(-1).fmPreview.writes,undefined);
   }
 });
+
+test('FM gate expiry links back to each note instance and stays separate from opcode fetches', () => {
+  const score = load('TRACK FM8\nriff:\nNOTE 13, 1\nLOOP 0, 1, riff\nEND');
+  for (let tick=0; tick<=6; tick++) {
+    const frame = score.stepTick();
+    if (tick === 2 || tick === 5) {
+      assert.deepEqual(frame.instructions, []);
+      assert.deepEqual(frame.gateReleases, [
+        {slot:'FM8',notePc:0x4019,noteTick:tick-2,write:{register:8,value:7}}
+      ]);
+    } else assert.deepEqual(frame.gateReleases, []);
+  }
+});
+
+test('two FM gates can expire together; reset clears outstanding notes', () => {
+  const score = load('TRACK FM1\nGATE 128\nNOTE 13, 2\nEND\nTRACK FM7\nGATE 128\nNOTE 14, 2\nEND\nTRACK OKI1\nREST 1\nEND');
+  score.stepTick();
+  score.stepTick();
+  score.reset();
+  for(let tick=0;tick<3;tick++) assert.deepEqual(score.stepTick().gateReleases,[]);
+  const frame = score.stepTick();
+  assert.deepEqual(frame.gateReleases.map(e=>[e.slot,e.write]),[
+    ['FM1',{register:8,value:0}],['FM7',{register:8,value:6}]
+  ]);
+  assert.deepEqual(frame.instructions.map(e=>[e.slot,e.mnemonic]),[['OKI1','END']]);
+});
+
+test('zero gates, rests and unpreviewed notes produce no speculative key-off', () => {
+  for (const part of ['GATE 0\nNOTE 13, 1','TOGGLE_TIE\nNOTE 13, 1','REST 1','BEND 4\nNOTE 13, 1']) {
+    const score = load('TRACK FM2\n'+part+'\nEND');
+    while (!score.ended) assert.deepEqual(score.stepTick().gateReleases, []);
+  }
+});

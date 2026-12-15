@@ -68,7 +68,18 @@ try {
   await page.click('#codeMode');
   await page.click('#seqMode');
   assert.equal(await page.textContent('#seqStatus'),'Tick 0');
-  for(let tick=1;tick<=6;tick++) await page.click('#seqStep');
+  await page.click('#seqStep');
+  assert.equal(await page.locator('#seqTrace tbody tr').count(),0);
+  await page.click('#seqStep');
+  assert.equal(await page.textContent('#seqTrace tbody'),'FM1$401B5Gate end (note at tick 0)Key Off $08←$00');
+  await page.getByRole('button',{name:'Show source line 5',exact:true}).click();
+  if (process.env.MONACO_MIN) {
+    const lines = await page.evaluate(()=>monaco.editor.getEditors()
+      .find(e=>e.getDomNode().closest('#seqEditor')).getModel().getAllDecorations()
+      .filter(d=>d.options.className==='seq-current-line').map(d=>d.range.startLineNumber));
+    assert.deepEqual(lines,[5]);
+  } else assert.equal(await page.locator('#seqText').evaluate(e=>e.value.slice(e.selectionStart,e.selectionEnd).trim()),'NOTE 13, 1');
+  for(let tick=3;tick<=6;tick++) await page.click('#seqStep');
   assert.equal(await page.textContent('#seqStatus'),'Tick 6 · End');
   assert.ok(await page.locator('#seqStep').isDisabled());
   await page.selectOption('#seqVersion','5.00');

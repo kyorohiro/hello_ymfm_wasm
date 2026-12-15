@@ -12,6 +12,7 @@ export class Cps1Score {
   #limit;
   #globalTranspose;
   #tiedSlots;
+  #openGates;
 
   static fromBinary(bytes, {version, base = 0, headerAddress = base, maxInstructionsPerTick} = {}) {
     const {tracks} = readSongHeader(bytes, {version, base, headerAddress});
@@ -36,6 +37,7 @@ export class Cps1Score {
   reset() {
     this.#globalTranspose = 0;
     this.#tiedSlots = new Set();
+    this.#openGates = new Map();
     this.#tick = null;
     this.#fault = null;
     for (const [, track] of this.#tracks) track.reset();
@@ -54,10 +56,18 @@ export class Cps1Score {
 
   stepTick() {
     if (this.ended || this.#fault) return null;
+    const gateReleases = [];
     if (this.#tick === null) this.#tick = 0;
     else {
       this.#tick++;
-      for (const [, track] of this.#tracks) track.advanceTick();
+      for (const [slot, track] of this.#tracks) {
+        track.advanceTick();
+        const note = this.#openGates.get(slot);
+        if (note && track.gate === 0) {
+          gateReleases.push({...note, slot, write:{register:0x08, value:Number(slot.slice(2)) - 1}});
+          this.#openGates.delete(slot);
+        }
+      }
     }
     const instructions = [];
     for (const [slot, track] of this.#tracks) {
@@ -69,6 +79,8 @@ export class Cps1Score {
           if (row.mnemonic === 'NOTE' && slot.startsWith('FM')) {
             const state = track.getState();
             row.fmPreview = previewFmNote(Number(slot.slice(2)) - 1, state, this.#globalTranspose, this.#tiedSlots.has(slot));
+            if (row.fmPreview.writes && state.gate > 0)
+              this.#openGates.set(slot, {notePc:row.pc, noteTick:this.#tick});
             if (state.noteFlags & 0x40) this.#tiedSlots.add(slot);
             else this.#tiedSlots.delete(slot);
           }
@@ -79,6 +91,6 @@ export class Cps1Score {
         break;
       }
     }
-    return {tick: this.#tick, instructions, fault: structuredClone(this.#fault)};
+    return {tick: this.#tick, instructions, gateReleases, fault: structuredClone(this.#fault)};
   }
 }

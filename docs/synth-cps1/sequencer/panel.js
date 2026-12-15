@@ -42,7 +42,11 @@ export function setupSequencer($) {
       const frame = score.stepTick();
       table.replaceChildren();
       markings?.clear();
-      for (const item of frame.instructions) {
+      const releases = frame.gateReleases.map(({slot,notePc,noteTick,write}) => ({
+        slot, pc:notePc, mnemonic:'Gate end', operands:['(note at tick '+noteTick+')'], fmPreview:{writes:[write]}
+      }));
+      const events = [...releases, ...frame.instructions];
+      for (const item of events) {
         const row = table.insertRow();
         const line = lines.get(item.pc);
         for (const value of [item.slot, '$'+item.pc.toString(16).toUpperCase(), line,
@@ -56,13 +60,13 @@ export function setupSequencer($) {
         if (item.fmPreview?.writes) {
           const hex = value => '$' + value.toString(16).toUpperCase().padStart(2, '0');
           preview.textContent = item.fmPreview.writes.map(({register,value}) => {
-            const name = register === 8 ? 'Key On' : register < 0x30 ? 'KC' : 'KF';
+            const name = register === 8 ? ((value & 0x78) ? 'Key On' : 'Key Off') : register < 0x30 ? 'KC' : 'KF';
             return name + ' ' + hex(register) + '←' + hex(value);
           }).join(' · ');
         } else preview.textContent = item.fmPreview?.reason ?? '';
       }
       status.textContent = 'Tick '+frame.tick+(score.ended ? ' · End' : '');
-      const last = frame.instructions.at(-1);
+      const last = events.at(-1);
       if (last) showLine(lines.get(last.pc));
       if (frame.fault) {
         showLine(lines.get(frame.fault.pc));

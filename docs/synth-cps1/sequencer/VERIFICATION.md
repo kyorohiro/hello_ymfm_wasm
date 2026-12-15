@@ -38,3 +38,9 @@ This marker identifies the VGM player's loop destination. The originating score 
 In the same decompressed Japan (Ryu) I capture, the half-open sample interval [318720, 318731) contains exactly three YM2151 writes. Channel 2 KC receives `$29 ← $32` at 318720, KF receives `$31 ← $00` at 318722, and Key On receives `$08 ← $79` at 318730. Four operator TL writes precede this interval.
 
 Using `TRACK FM2`, `OCTAVE 3` and `NOTE 4, 1` in an original fixture produced the same three ordered register/value pairs. That input was chosen to exercise the captured output. The original score bytes and pitch corrections for this passage are unknown. This comparison checks the encoding and order of three writes; their spacing, instrument setup and opcode attribution still require a driver trace. [Regression tests](../fm-note.test.mjs)
+
+## FM gate release preview
+
+In the original duet, FM1 NOTE at PC `$401B` starts at tick 0. Its wait is 3 ticks and its initial gate is floor(3 × 255 / 256) = 2. The counter reaches zero on tick 2. The step result contains a release for `$08 ← $00` and no instruction fetch. The loop starts the same NOTE again on tick 3; its release at tick 5 references the same PC and the new start tick. The UI resolves both events to line 5.
+
+The Japan (Ryu) I reference window includes YM2151 CH7 Key Off at sample 316586 (`$08 ← $06`) and CH8 Key Off at sample 320129 (`$08 ← $07`). This checks the register and channel encoding. The capture alone cannot establish whether either command was caused by a gate counter or at which score tick that counter expired. Same-tick release ordering and zero initial gates still need a Z80 trace. [Synthetic regression cases](../fm-note.test.mjs)
