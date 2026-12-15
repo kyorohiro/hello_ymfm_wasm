@@ -1,3 +1,4 @@
+import {createOkiAuditionRom} from './sequencer/oki-audition.js';
 import {setupSequencer} from './sequencer/panel.js';
 import {arrangeVoiceSections} from './voice-tabs.js';
 import {setupSynthMenu} from '../synth/synth_menu.js';
@@ -272,7 +273,7 @@ const synthView = {source:'fm',performance:'keyboardPanel'};
 let codeView = 'code', lastCodeChip='fm';
 let files;
 let pcmKeyboard=false;
-let seqFm, seqStarting;
+let seqFm, seqStarting, seqPcm;
 const sequencer = setupSequencer($, {
   async prepare() {
     await startAudio();
@@ -283,7 +284,20 @@ const sequencer = setupSequencer($, {
     }
     return seqFm.port;
   },
-  stop() { seqFm?.port.postMessage({method:'allNotesOff'}); }
+  async prepareOki() {
+    await startAudio();
+    if (!seqPcm) {
+      seqPcm = new AudioWorkletNode(context,'cps1-oki',{numberOfInputs:0,outputChannelCount:[2]});
+      seqPcm.port.postMessage({rom:createOkiAuditionRom()});
+      seqPcm.connect(audio.buses.pcm);
+    }
+    return seqPcm.port;
+  },
+  stopOki(byte) { seqPcm?.port.postMessage({commands:[byte]}); },
+  stop() {
+    seqFm?.port.postMessage({method:'allNotesOff'});
+    seqPcm?.port.postMessage({commands:[0x78]});
+  }
 });
 function renderWorkspace() {
   const synth = main.dataset.mode === 'synth';

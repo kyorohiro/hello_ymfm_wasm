@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {okiStartBytes, okiStopByte} from './oki-audition.js';
 import {loadMonacoRuntime} from '../../playground/playground_monaco.js?v=fm2610-code-monaco-1';
 import {auditionPatch, demoFm425, readFm425Table} from './fm-audition.js';
 import {assembleSongWithLines} from './assembler.js';
@@ -30,6 +31,15 @@ export function setupSequencer($, audio) {
   const bank = $('seqOkiTable'), file = $('seqOkiFile');
   let customTable, customFm;
   const fmBank = $('seqFmTable'), fmFile = $('seqFmFile');
+
+  const voice = $('seqOkiVoice'), attenuation = $('seqOkiAtt');
+  for (let code = 0; code < 16; code++) attenuation.add(new Option(String(code), String(code)));
+  attenuation.value = '1';
+  $('seqOkiStop').onclick = () => {
+    const command = okiStopByte(Number(voice.value));
+    audio.stopOki(command);
+    status.textContent = 'Stop voice '+voice.value+' · $'+hex(command);
+  };
 
   const audibleSlots = new Set();
   let generation = 0, pendingAudio = false;
@@ -109,7 +119,7 @@ export function setupSequencer($, audio) {
         slot, pc:notePc, mnemonic:'Gate end', operands:['(note at tick '+noteTick+')'], fmPreview:{writes:[write]}
       }));
       const events = [...releases, ...frame.instructions];
-      const writes = [];
+      const writes = [], okiCommands = [];
       for (const item of events) {
         const row = table.insertRow();
         const line = lines.get(item.pc);
@@ -160,7 +170,13 @@ export function setupSequencer($, audio) {
           }).join(' · ');
         } else if (item.okiPreview?.phrase) {
           const hex = n => '$'+n.toString(16).toUpperCase().padStart(2,'0');
-          preview.textContent = 'Phrase '+hex(item.okiPreview.phrase)+' · Select '+hex(item.okiPreview.selectByte);
+          const phrase = item.okiPreview.phrase;
+          preview.textContent = 'Phrase '+hex(phrase)+' · Select '+hex(item.okiPreview.selectByte);
+          if ([1,2,3,11].includes(phrase)) {
+            const commands = okiStartBytes(phrase, Number(voice.value), Number(attenuation.value));
+            okiCommands.push(...commands);
+            preview.textContent += ' · Start '+hex(commands[1])+' · Voice '+voice.value+' · Attenuation '+attenuation.value;
+          } else preview.textContent += ' · No demo sample';
         } else preview.textContent = item.okiPreview?.reason ?? item.fmPreview?.reason ?? '';
       }
       status.textContent = 'Tick '+frame.tick+(score.ended ? ' · End' : '');
@@ -170,12 +186,16 @@ export function setupSequencer($, audio) {
         showLine(lines.get(frame.fault.pc));
         throw Error(frame.fault.slot+' · '+frame.fault.message);
       }
-      if (writes.length) {
+      if (writes.length || okiCommands.length) {
         pendingAudio = true;
-        const port = await audio.prepare();
+        const [port, okiPort] = await Promise.all([
+          writes.length ? audio.prepare() : null,
+          okiCommands.length ? audio.prepareOki() : null
+        ]);
         if (current !== generation) return;
         pendingAudio = false;
-        port.postMessage(writes.map(({register,value}) => ({method:'writeRegister',args:[register,value]})));
+        okiPort?.postMessage({commands:okiCommands});
+        port?.postMessage(writes.map(({register,value}) => ({method:'writeRegister',args:[register,value]})));
       }
       if (score.ended) audio.stop();
       step.disabled = score.ended;

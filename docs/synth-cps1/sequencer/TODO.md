@@ -22,6 +22,7 @@
 | Audition V4.25 FM BEND before and during notes | VGMTrans pitch interpretation and held KF capture | Signed six-bit step model | [Pitch registers and PCM frequency](VERIFICATION.md#v425-fm-bend-audition); Z80 arithmetic and timing pending |
 | Connect FM patch, KC/KF, carrier TL, key events and modulation | Exact update arithmetic open | Pending | Compare ordered YM writes and timestamps |
 | Inspect OKI phrase and first command byte | Revision-specific decoder and instrument record mapping | Score API, example and optional 4.25 table import | [Five revision tests](../oki-phrase.test.mjs) and browser table replacement |
+| Step an OKI note through a dedicated audition chip | Original bank, explicit voice and attenuation | Step trace, PCM mixer bus, selected voice stop | Two simultaneous voices, isolated stop and browser audio checked |
 | Connect OKI instrument/sample bank, volume, start/stop, retrigger and allocation | Version-specific sample mapping surveyed | Pending | Compare command pairs, busy voices, SFX conflicts and board bank writes |
 | Expose create/load, bank/track setup, transport, reset, instruction/update step, state and trace to JavaScript | API design | Pending | Pause/resume/reset and trace replay |
 | Add Sequencer mode, editable duet and tick trace with source lines | Assembler PC mapping | Browser editor and trace available | Browser step and mode-switch tests |

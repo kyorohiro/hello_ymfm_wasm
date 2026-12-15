@@ -32,3 +32,23 @@ test('missing, terminated, truncated and out-of-range records are explicit', () 
   assert.match(note('5.00','OCTAVE 15\nNOTE 31, 1').reason,/range/);
   assert.match(note('4.25','INSTR 0\nNOTE 1, 1',Uint8Array.of(128,255,0,0)).reason,/range/);
 });
+
+import {createOkiAuditionRom, okiStartBytes, okiStopByte} from './sequencer/oki-audition.js';
+import {Oki6295AudioEngine} from '../js/okim6295audioengine.js';
+
+test('audition starts two hardware voices and stopping one leaves the other sounding', () => {
+  const chip = new Oki6295AudioEngine({clock:0x80000000 + 1000000,outputSampleRate:44100});
+  chip.loadOki6295Rom(createOkiAuditionRom());
+  for (const [voice, attenuation, expected] of [[1,1,0x11],[2,4,0x24]]) {
+    const pair = okiStartBytes(11,voice,attenuation);
+    assert.deepEqual(pair,[0x8b,expected]);
+    pair.forEach(byte => chip.command(byte));
+    assert.equal(chip.readStatus() & 15,voice === 1 ? 1 : 3);
+    assert.ok(chip.processFrames(128).left.some(value => value !== 0));
+  }
+  chip.command(okiStopByte(1));
+  assert.equal(chip.readStatus() & 15,2);
+  assert.ok(chip.processFrames(128).left.some(value => value !== 0));
+  chip.command(okiStopByte(2));
+  assert.equal(chip.readStatus() & 15,0);
+});

@@ -79,6 +79,8 @@
 <div class="bar"><strong>duet.seq</strong><label>Driver <select id="seqVersion"><option>2.00</option><option>3.50</option><option selected>4.25</option><option>5.00</option><option>5.02</option></select></label>
 <label id="seqFmBank">FM instrument table <select id="seqFmTable"><option value="demo">Sine / FM pair (example)</option><option value="load">Load binary…</option></select></label><input hidden type="file" id="seqFmFile">
 <label id="seqOkiBank">OKI instrument table <select id="seqOkiTable"><option value="duet">Duet (example)</option><option value="none">None</option><option value="load">Load binary…</option></select></label><input hidden type="file" id="seqOkiFile">
+<label>OKI audition voice <select id="seqOkiVoice"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+<label>Attenuation <select id="seqOkiAtt"></select></label><button id="seqOkiStop">Stop selected voice</button>
 <button id="seqStep" disabled>Step tick</button><button id="seqReset">Reset</button><output id="seqStatus" role="status"></output></div>
 <textarea id="seqText" aria-label="Sequence source" spellcheck="false" disabled></textarea><div id="seqEditor" hidden></div>
 <details id="seqTracks" open hidden><summary>Track monitor</summary>

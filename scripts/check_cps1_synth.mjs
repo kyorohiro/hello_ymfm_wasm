@@ -110,7 +110,13 @@ try {
       .filter(d=>d.options.className==='seq-current-line').map(d=>d.range.startLineNumber));
     assert.deepEqual(lines,[5]);
   } else assert.equal(await page.locator('#seqText').evaluate(e=>e.value.slice(e.selectionStart,e.selectionEnd).trim()),'NOTE 13, 1');
+  await page.selectOption('#seqOkiVoice','2');
+  await page.selectOption('#seqOkiAtt','4');
   await page.click('#seqStep');
+  await page.waitForFunction(()=>document.querySelector('[data-tab="pcm"]').hasAttribute('data-chip-active'));
+  assert.match(await page.textContent('#seqTrace tbody'), /Start \$24 · Voice 2 · Attenuation 4/);
+  await page.click('#seqOkiStop');
+  assert.equal(await page.textContent('#seqStatus'),'Stop voice 2 · $10');
   assert.match(await page.textContent('#seqTrace tbody'), /OKI1.*Phrase \$0B · Select \$8B/);
   assert.equal(await monitorRows.first().locator('td').last().textContent(), '0 / 1');
   for(let tick=4;tick<=6;tick++) await page.click('#seqStep');
