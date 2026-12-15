@@ -1,0 +1,39 @@
+# CPS1 V2 opcode survey
+
+All entries below describe the [pinned VGMTrans V2 decoder and its tables](../REFERENCES.md). Operand lengths exclude the opcode. A range covers every byte in the range. These are decoder observations for the revisions listed in the [design](README.md). Actual driver effects, register values, timing and write order are unverified throughout. Mnemonics are working editor names.
+
+| Hex | Operand bytes | Reader interpretation and state | Chip question for capture |
+| --- | --- | --- | --- |
+| 00 | 0 | Toggle duration-table bit 5. | Changes later event spacing. |
+| 01 | 0 | Toggle tie bit 6. | Measure same-note and changed-note key transitions. |
+| 02 | 0 | Set bit 4 for one duration-table lookup. | Changes next event spacing. |
+| 03 | 0 | Toggle bit 3 of the octave-table index. | Measure FM pitch and late-version OKI phrase selection. |
+| 04 | 1 | Merge operand with note state after masking old state with 97 hex. | Can change multiple later note properties. |
+| 05 | 2 | Big-endian ticks per iteration, interpreted with eight fractional bits. | Measure actual IRQ cadence, accumulator carry and tempo scope. |
+| 06 | 1 | Set gate factor for subsequent notes. | Determine cutoff tick and effect on OKI. |
+| 07 | 1 | Track volume. OKI export uses the low nibble of 8 minus the operand for attenuation lookup. | Measure FM carrier TL and actual OKI command nibble. |
+| 08 | 1 | Instrument index. FM reader also looks up instrument transpose. | Capture patch register order and version-specific OKI mapping. |
+| 09 | 1 | Clear low three state bits then OR operand to select octave. | Affects later notes. |
+| 0A | 1 | Global transpose, signed. | Test scope and FM pitch boundaries. |
+| 0B | 1 | Track transpose. | Test signed boundaries and OKI behavior. |
+| 0C | 1 | Pitch bend. Reader interprets upper six bits and identifies YM key fraction. | Measure KC carry, KF writes and update timing. |
+| 0D | 1 | Portamento rate operand consumed. | Fixed-point units, direction and per-update pitch remain open. |
+| 0E–11 | 2 or 3 | Four loop-counter slots. Count byte then destination. On first visit load count, on revisit decrement; branch while nonzero. | Verify zero count and reuse of an active slot. |
+| 12–15 | 3 | For corresponding slot at count 1, clear slot, merge first operand into note state as in 04, and jump using next two bytes. Otherwise skip operands. | Verify last iteration and state at destination. |
+| 16 | 2 | Unconditional jump. | Compare cycle length and event order at loop boundary. |
+| 17 | 0 | End track. | Measure key release and remaining OKI playback. |
+| 18 | 1 | Pan, reader describes 00 left, 10 hex centre, 20 hex right. | Measure YM routing thresholds; OKI handling open. |
+| 19 | 1 | Unknown. | Unknown. |
+| 1A | 1 | Reader updates sequence master volume. | Measure when already-sounding channels change. |
+| 1B | 1 | Possible vibrato depth. | Unknown. |
+| 1C | 1 | Possible tremolo. | Unknown. |
+| 1D | 1 | Possible LFO rate. | Unknown. |
+| 1E | 1 | Possible LFO reset. | Unknown. |
+| 1F | 1 | Unknown. | Unknown. |
+| 20–FF | 0 | Upper three bits select duration (1–7); low five select rest (0) or note (1–31). | FM pitch/key events; OKI sample start and stop depend on revision and driver. |
+
+For loop destinations through 4.25, the reader takes a two-byte big-endian absolute address. In 5.00/5.02, counted loops use a one-byte backwards distance when its high bit is clear, otherwise a signed big-endian two-byte displacement. Break and unconditional jump use signed two-byte displacements. Relative offsets are based at the end of the instruction.
+
+The duration lookup consumes bit 4 first (table 2); otherwise bit 5 selects table 0 when set, table 1 when clear. For selector 3 the corresponding waits are 18, 8 and 12 ticks respectively. The decoder computes the gate product as the high byte of duration times gate factor, and adjusts duration for MIDI note export. The driver's zero and underflow cases need traces. For OKI in 5.00/5.02 the reader derives the program from note code plus octave offset minus one. Its exported constant MIDI pitch is a representation choice.
+
+Bytes 20–23 enter the packed event path before the control-opcode switch, despite duplicate case labels in the upstream source. Unknown operands should remain visible as raw bytes; execution of unverified opcodes should report revision, PC and bytes.

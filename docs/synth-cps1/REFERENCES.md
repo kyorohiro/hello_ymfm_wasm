@@ -1,0 +1,19 @@
+# CPS1 Synth references
+
+## Driver and score format
+
+Source inspection used VGMTrans commit `cf8eddb0ebbd2bd3f43076d2410ac42fe5aea802`. These links credit the VGMTrans project and lead to each file's history. The format reader interprets events for export. Register timing needs a separate observation of the Z80.
+
+| Source | What it establishes for this investigation |
+| --- | --- |
+| [VGMTrans contributors, CPS1Scanner.cpp](https://github.com/vgmtrans/vgmtrans/blob/cf8eddb0ebbd2bd3f43076d2410ac42fe5aea802/src/main/formats/CPS/CPS1Scanner.cpp) | Driver revision names, program and OKI ROM regions, per-version table discovery. |
+| [CPS1Seq.cpp](https://github.com/vgmtrans/vgmtrans/blob/cf8eddb0ebbd2bd3f43076d2410ac42fe5aea802/src/main/formats/CPS/CPS1Seq.cpp) | Track slots, empty pointers, byte order and pointer base. |
+| [CPS1TrackV2.cpp](https://github.com/vgmtrans/vgmtrans/blob/cf8eddb0ebbd2bd3f43076d2410ac42fe5aea802/src/main/formats/CPS/CPS1TrackV2.cpp) and [CPSCommon.h](https://github.com/vgmtrans/vgmtrans/blob/cf8eddb0ebbd2bd3f43076d2410ac42fe5aea802/src/main/formats/CPS/CPSCommon.h) | Opcode boundaries, duration tables, control flow, revision differences and explicitly uncertain labels. Track source credits VGMTrans under zlib. |
+| [CPS1Instr.cpp](https://github.com/vgmtrans/vgmtrans/blob/cf8eddb0ebbd2bd3f43076d2410ac42fe5aea802/src/main/formats/CPS/CPS1Instr.cpp) | Revision-dependent OPM instrument records, OKI instrument/sample mappings and sample pointer reader. |
+
+## Board, chips and timing
+
+- [Fabien Sanglard, Street Fighter II, Sound System internals](https://fabiensanglard.net/sf2_sound_system/index.html) describes the Z80, the YM timer interrupt and music playback for Street Fighter II. Measure the selected ROM's interrupt period independently.
+- [MAME contributors, CPS1 machine driver](https://github.com/mamedev/mame/blob/701cae983fdc844788fb9f6b2a2a85100128d927/src/mame/capcom/cps1.cpp) is the board and memory-map reference for a debugger capture. Record the actual emulator revision with each result.
+- [OKI MSM6295 datasheet](https://consolemods.org/wiki/images/1/1b/MSM6295.pdf) describes command bytes, phrase selection, attenuation and status. [Tetorica's OKI renderer](../js/okim6295audioengine.js) contains the existing implementation credits. The [Synth README](README.md) describes slot zero and its whole-image bank loader.
+- [MAME's CPS1 bootleg PIC driver](https://github.com/mamedev/mame/blob/701cae983fdc844788fb9f6b2a2a85100128d927/src/mame/capcom/cps1bl_pic.cpp) is a board-specific example of sample banking. Establish the selected board's mapping before interpreting any write as an OKI bank change.
