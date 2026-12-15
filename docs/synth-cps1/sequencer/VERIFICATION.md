@@ -50,3 +50,9 @@ The Japan (Ryu) I reference window includes YM2151 CH7 Key Off at sample 316586 
 The pinned CPS1TrackV2 and CPS1Instr readers identify separate mappings for 2.00/3.50, 4.25 and 5.00/5.02. For 4.25 the reader walks up to 128 four-byte records while bit 7 of byte zero is set. Byte one supplies the phrase number. VGMTrans subtracts one when indexing its sample collection, which begins with hardware phrase 1. The preview displays the hardware number. The other record fields remain uninterpreted.
 
 The original duet with its synthetic 4.25 table produces select byte `$8B`. In the Champion Edition capture, sample 318634 contains OKI writes `$8B $11` in that order. This verifies the first-byte encoding for phrase 11. The original score bytes, table contents and voice allocation for this passage have not been recovered. A custom test table changes the same NOTE to `$89` without changing the score. In 5.00 the table is unused. [Tests](../oki-phrase.test.mjs) · [Source index](../REFERENCES.md)
+
+### OKI voice and attenuation requests
+
+The trace CLI also emits `okiCommands`. A start request is timestamped at its second byte and includes the first byte's time and file offset. Voice numbers run from 1 through 4. The raw 4-bit attenuation code is retained. Stop requests list the voices addressed by the stop mask.
+
+Run the same command above with bounds `318645 318646`. The raw window contains one byte, $11 at offset 29412. Its preceding $8B is outside the window at sample 318644, offset 29408. Together they request phrase 11 on voice 1 with attenuation code 1. This repeated request does not establish whether the chip was busy or how the driver chose the voice. [Command decoding test](../../../scripts/cps1_oki_commands.test.mjs)
