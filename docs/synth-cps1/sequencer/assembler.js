@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {controls, settings, usesRelativeBranches} from './encoding.js';
 
+import {slotOrder, songHeaderSize} from './song-header.js';
+
 const identifier = /^[A-Za-z_][A-Za-z0-9_]*$/;
 const operations = new Map();
 for (const [op, name] of controls.entries()) operations.set(name, op);
@@ -21,13 +23,17 @@ function word(value) {
 }
 
 export function assembleTrack(source, {version, base = 0} = {}) {
+  return assembleLines(source.split(/\r?\n/), version, base, 0);
+}
+
+function assembleLines(lines, version, base, lineOffset) {
   const relative = usesRelativeBranches(version);
   if (!Number.isInteger(base) || base < 0 || base > 0xffff) throw RangeError('Invalid track base');
   const data = [], branches = [], labels = new Map();
   let track;
-  let lineNumber = 0;
+  let lineNumber = lineOffset;
   try {
-    for (const line of source.split(/\r?\n/)) {
+    for (const line of lines) {
       lineNumber++;
       const text = line.split(';;', 1)[0].trim();
       if (!text) continue;
@@ -98,4 +104,53 @@ export function assembleTrack(source, {version, base = 0} = {}) {
     throw new SyntaxError('Line ' + lineNumber + ': ' + error.message);
   }
   return Uint8Array.from(data);
+}
+
+// Pack track bodies in declaration order. Each section has its own label scope.
+export function assembleSong(source, {version, base = 0} = {}) {
+  const relative = usesRelativeBranches(version);
+  if (!Number.isInteger(base) || base < 0 || base + songHeaderSize > 0xffff)
+    throw RangeError('Song header and first track must fit in the 16-bit address space');
+  const header = new Uint8Array(songHeaderSize);
+  const bodies = [];
+  let length = header.length;
+  let section;
+
+  function finishSection() {
+    if (!section) return;
+    const {lines, lineOffset, slot} = section;
+    if (base + length > 0xffff) throw RangeError('Line ' + (lineOffset + 1) + ': no space for ' + slot);
+    const body = assembleLines(lines, version, base + length, lineOffset);
+    if (!body.length) throw SyntaxError('Line ' + (lineOffset + 1) + ': empty track ' + slot);
+    header.set(word(relative ? length : base + length), 1 + 2 * slotOrder.indexOf(slot));
+    bodies.push(body);
+    length += body.length;
+  }
+
+  const slots = new Set();
+  const lines = source.split(/\r?\n/);
+  for (const [index, line] of lines.entries()) {
+    const text = line.split(';;', 1)[0].trim();
+    if (/^TRACK(?:\s|$)/i.test(text)) {
+      finishSection();
+      const slot = text.slice(5).trim().toUpperCase();
+      if (!slotOrder.includes(slot) || slots.has(slot))
+        throw SyntaxError('Line ' + (index + 1) + ': invalid or duplicate track ' + slot);
+      slots.add(slot);
+      section = {slot, lineOffset: index, lines: []};
+    } else if (!section && text) {
+      throw SyntaxError('Line ' + (index + 1) + ': expected TRACK before instructions or labels');
+    }
+    if (section) section.lines.push(line);
+  }
+  if (!section) throw SyntaxError('Song must declare at least one TRACK');
+  finishSection();
+  const bytes = new Uint8Array(length);
+  bytes.set(header);
+  let offset = header.length;
+  for (const body of bodies) {
+    bytes.set(body, offset);
+    offset += body.length;
+  }
+  return bytes;
 }

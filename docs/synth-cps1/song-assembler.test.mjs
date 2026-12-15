@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {readFileSync} from 'node:fs';
+import {assembleSong} from './sequencer/assembler.js';
+import {Cps1Score} from './sequencer/score.js';
+import {readSongHeader} from './sequencer/song-header.js';
+
+const duet = readFileSync(new URL('./sequencer/duet.seq', import.meta.url), 'utf8');
+
+test('original duet assembles, loads and reaches both ENDs in five driver revisions', () => {
+  for (const version of ['2.00','3.50','4.25','5.00','5.02']) {
+    const options = {base: 0x4000, version};
+    const bytes = assembleSong(duet, options);
+    const relative = version.startsWith('5.');
+    const header = Array(25).fill(0);
+    header.splice(1, 2, relative ? 0 : 0x40, 25);
+    header.splice(17, 2, relative ? 0 : 0x40, relative ? 32 : 33);
+    assert.deepEqual([...bytes], [...header, 8,0,0x21,0x0e,1,...(relative ? [4] : [0x40,27]),0x17,0x20,0x21,0x17]);
+    const score = Cps1Score.fromBinary(bytes, options);
+    const trace = [];
+    for (let i=0; i<=6; i++) {
+      const frame = score.stepTick();
+      assert.equal(frame.fault,null);
+      for (const row of frame.instructions) trace.push([frame.tick,row.slot,row.mnemonic]);
+    }
+    assert.deepEqual(trace, [
+      [0,'FM1','INSTR'],[0,'FM1','NOTE'],[0,'OKI1','REST'],
+      [3,'FM1','LOOP'],[3,'FM1','NOTE'],[3,'OKI1','NOTE'],
+      [6,'FM1','LOOP'],[6,'FM1','END'],[6,'OKI1','END']
+    ]);
+    assert.equal(score.ended,true);
+  }
+});
+
+test('slot pointers follow names; local labels and CRLF survive reverse declaration order', () => {
+  const source = ';; intro\r\ntrack oki4\r\na:\r\nGOTO a\r\nTRACK FM8\r\na:\r\nGOTO a';
+  const options = {base:0x1000,version:'4.25'};
+  const image = assembleSong(source, options);
+  assert.deepEqual(readSongHeader(image, options).tracks.map(t=>[t.slot,t.entry]),
+    [['FM8',0x101c],['OKI4',0x1019]]);
+  assert.deepEqual([...image.slice(25)], [0x16,0x10,0x19,0x16,0x10,0x1c]);
+});
+
+test('invalid scores report original line numbers and respect the top of memory', () => {
+  const options = {version:'4.25'};
+  for (const [source, message] of [
+    [';; no tracks', /at least one/], ['END', /Line 1/], ['TRACK FM9', /Line 1/],
+    ['TRACK FM1\nEND\ntrack fm1', /Line 3/], ['TRACK FM1\na:\nTRACK FM2\nEND', /Line 1.*empty/],
+    ['TRACK FM1\na:\nEND\nTRACK OKI1\nGOTO a', /Line 5.*Unknown label/],
+    ['TRACK FM1\nEND\nTRACK OKI1\nNOTE 0, 1', /Line 4/]
+  ]) assert.throws(()=>assembleSong(source, options), message);
+  assert.equal(assembleSong('TRACK FM1\nEND',{...options, base:0xffe6}).length,26);
+  assert.throws(()=>assembleSong('TRACK FM1\nEND',{...options,base:0xffe7}),RangeError);
+  assert.throws(()=>assembleSong('TRACK FM1\nEND\nTRACK FM8\nEND',{...options,base:0xffe6}), /Line 3.*no space/);
+});

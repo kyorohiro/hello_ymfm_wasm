@@ -6,6 +6,8 @@ export const slotOrder = Object.freeze([
   'OKI1', 'OKI2', 'OKI3', 'OKI4'
 ]);
 
+export const songHeaderSize = 1 + 2 * slotOrder.length;
+
 // One mapped Z80 address window. headerAddress and returned entries are CPU addresses.
 export function readSongHeader(bytes, {version, base = 0, headerAddress = base} = {}) {
   const relative = usesRelativeBranches(version);
@@ -13,8 +15,7 @@ export function readSongHeader(bytes, {version, base = 0, headerAddress = base} 
   const end = base + bytes.length;
   if (!Number.isInteger(base) || base < 0 || base > 0xffff || end > 0x10000)
     throw RangeError('Song image must fit in the 16-bit address space');
-  const headerSize = 1 + 2 * slotOrder.length;
-  if (!Number.isInteger(headerAddress) || headerAddress < base || headerAddress + headerSize > end)
+  if (!Number.isInteger(headerAddress) || headerAddress < base || headerAddress + songHeaderSize > end)
     throw RangeError('Incomplete CPS1 song header at supplied address');
 
   const start = headerAddress - base;
@@ -28,7 +29,7 @@ export function readSongHeader(bytes, {version, base = 0, headerAddress = base} 
     const entry = relative ? headerAddress + pointer : pointer;
     if (entry < base || entry >= end)
       throw RangeError(slot + ' entry outside supplied song image: $' + entry.toString(16));
-    if (entry >= headerAddress && entry < headerAddress + headerSize)
+    if (entry >= headerAddress && entry < headerAddress + songHeaderSize)
       throw RangeError(slot + ' entry overlaps song header');
     tracks.push({slot, pointer, entry});
   }

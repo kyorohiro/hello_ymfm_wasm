@@ -21,6 +21,28 @@ VGMTrans dispatches versions 2.00, 3.50, 4.25, 5.00 and 5.02 through its V2 trac
 
 Instruction stepping should show the track PC, consumed bytes and generated writes. Update stepping should show all tracks, waits, gates and register changes during a driver update, including updates with no instruction fetch.
 
+## Assemble a song
+
+[duet.seq](duet.seq) is an original FM1 and OKI1 score. FM1 repeats a note while OKI1 waits three ticks and enters on the repeat. Both tracks reach END at tick 6. Assemble the full song from the repository root:
+
+```sh
+node scripts/assemble_cps1_track.mjs 4.25 0x4000 docs/synth-cps1/sequencer/duet.seq duet.bin --song
+```
+
+In JavaScript, pass the same revision and header address to the assembler and loader:
+
+```js
+import {assembleSong} from './assembler.js';
+import {Cps1Score} from './score.js';
+
+const options = {version: '4.25', base: 0x4000};
+const source = await (await fetch('./duet.seq')).text();
+const score = Cps1Score.fromBinary(assembleSong(source, options), options);
+console.log(score.stepTick()); // tick 0: FM1 INSTR, FM1 NOTE, OKI1 REST
+```
+
+Start each section with a unique TRACK slot. Labels belong to their section. The writer emits a zero flag byte, twelve big-endian pointers, and track bodies in source order. Unused slots have zero pointers. Absolute and relative pointer encodings follow the selected revision. Track endings and branches are written exactly as specified in the source; include END where execution should stop.
+
 ## Assemble a track
 
 Save the phrase above as `phrase.seq`. Use the same version and Z80 base when moving between text and bytes:
