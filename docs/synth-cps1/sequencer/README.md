@@ -55,6 +55,32 @@ Each instruction step returns the decoded instruction with its original PC and b
 
 Wait and gate use the decoder's duration table and integer gate product. Gate is the computed score duration; chip key-off and tie articulation still require a driver trace. Instrument, volume, pitch controls, tempo and global parameters retain their raw operands for inspection. Cross-track propagation, timer accumulation and register writes belong to the next execution layers.
 
+## Step FM and OKI tracks together
+
+The [score runner](score.js) takes one to twelve named track slices. Each slice has its own address base. The first call to `stepTick()` dispatches tick 0. Later calls advance all pending waits by one score tick and dispatch the ready tracks. The returned instruction array is in execution order and includes the slot, PC and original bytes.
+
+```js
+import {assembleTrack} from './assembler.js';
+import {Cps1Score} from './score.js';
+
+const version = '4.25';
+const fm = assembleTrack('INSTR 1\nriff:\nNOTE 3, 1\nLOOP 0, 1, riff\nEND', {version, base: 0x4000});
+const oki = assembleTrack('REST 2\nNOTE 1, 1\nEND', {version, base: 0x5000});
+const score = new Cps1Score([
+  {slot: 'FM2', base: 0x4000, bytes: fm},
+  {slot: 'OKI1', base: 0x5000, bytes: oki}
+], {version});
+
+for (let frame; (frame = score.stepTick()) !== null;) {
+  console.log(frame.tick, frame.instructions);
+  if (frame.fault) throw Error(frame.fault.message);
+}
+```
+
+At tick 6 FM2 completes its loop and ends, and OKI1 reaches its note. OKI1 ends at tick 9. The runner visits FM1–FM8 then OKI1–OKI4 in header slot order, draining ready instructions for each slot before visiting the next. This order makes tests reproducible; the Z80's order within an IRQ still needs a reference capture. Score ticks have no wall-clock duration here. The per-track operand latches show what the track has read; applying global tempo and producing chip writes are pending.
+
+A tick with only waiting tracks returns an empty instruction array. On a decode error or a zero-time loop that exhausts the per-tick instruction budget (default 4096), the result retains the completed instructions and reports the slot, PC and cause. After a fault or the last END, further calls return null. Use `getState()` to inspect the tracks or `reset()` to replay.
+
 ## Disassemble a track
 
 Run the CLI on a raw track slice with its driver version and Z80 address. It lists the entire supplied slice in physical byte order, including bytes following END or GOTO. Extract the track from its song header before using this command.

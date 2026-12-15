@@ -43,6 +43,10 @@ export class Cps1Track {
     };
   }
 
+  get ended() { return this.#state.ended; }
+
+  get ready() { return !this.ended && this.#state.wait === 0; }
+
   getState() {
     return structuredClone(this.#state);
   }
@@ -59,7 +63,7 @@ export class Cps1Track {
 
   stepInstruction() {
     const state = this.#state;
-    if (state.ended || state.wait) return null;
+    if (!this.ready) return null;
     const offset = state.pc - this.#base;
     const fault = message => Error('CPS1 ' + this.#version + ' at $' +
       state.pc.toString(16).padStart(4, '0') + ': ' + message);
