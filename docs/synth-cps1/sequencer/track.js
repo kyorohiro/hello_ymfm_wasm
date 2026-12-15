@@ -18,14 +18,19 @@ const parameters = new Map([
 export class Cps1Track {
   #input;
   #base;
+  #entry;
   #relative;
   #version;
   #state;
 
-  constructor(input, {version, base = 0} = {}) {
+  constructor(input, {version, base = 0, entry = base} = {}) {
     if (!(input instanceof Uint8Array)) throw TypeError('Expected track bytes');
     if (!Number.isInteger(base) || base < 0 || base > 65535 || base + input.length > 65536)
       throw RangeError('Track slice must fit in the 16-bit address space');
+    if (!Number.isInteger(entry) || entry < base ||
+        (entry !== base && entry >= base + input.length))
+      throw RangeError('Track entry outside supplied bytes');
+    this.#entry = entry;
     this.#version = version;
     this.#relative = usesRelativeBranches(version);
     this.#base = base;
@@ -35,7 +40,7 @@ export class Cps1Track {
 
   reset() {
     this.#state = {
-      pc: this.#base, tick: 0, wait: 0, gate: 0, gateFactor: 255, noteFlags: 0,
+      pc: this.#entry, tick: 0, wait: 0, gate: 0, gateFactor: 255, noteFlags: 0,
       noteCode: null, loops: [null, null, null, null], ended: false,
       tempoRaw: null, instrument: null, volume: null, pan: null,
       globalTransposeRaw: null, transposeRaw: null, bendRaw: null,

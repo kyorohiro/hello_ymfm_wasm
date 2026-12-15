@@ -8,6 +8,7 @@
 | Decode bounded track slices and display addresses and branch targets | [Opcode survey](OPCODES.md) | Reader and CLI available | [Synthetic opcode, revision and truncation tests](../disassembler.test.mjs) |
 | Assemble score text with address context | Single-track source and explicit loop widths | Assembler and CLI available | [Round-trip and label tests](../assembler.test.mjs) |
 | Step one track: PC, waits, gate product, operand latches, counted loops, breaks and jumps | Decoder semantics | [Track interpreter](track.js) | [Synthetic execution tests](../track.test.mjs); original driver comparison pending |
+| Load a song header from mapped bytes and initialize its track slots | [Pinned sequence reader](../REFERENCES.md) | Binary score loader | [Five revision, shared-code and invalid-header tests](../song-header.test.mjs); original ROM trace pending |
 | Step ready FM and OKI slots on shared score ticks | Header slot order selected for inspection | [Score runner](score.js) | [Coincident events, independent ends and faults](../score.test.mjs) |
 | Integrate tempo carry, global state and verify driver update order | Driver observation required | Pending | Multi-track loop trace |
 | Connect FM patch, KC/KF, carrier TL, key events and modulation | Exact update arithmetic open | Pending | Compare ordered YM writes and timestamps |

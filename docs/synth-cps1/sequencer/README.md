@@ -81,6 +81,26 @@ At tick 6 FM2 completes its loop and ends, and OKI1 reaches its note. OKI1 ends 
 
 A tick with only waiting tracks returns an empty instruction array. On a decode error or a zero-time loop that exhausts the per-tick instruction budget (default 4096), the result retains the completed instructions and reports the slot, PC and cause. After a fault or the last END, further calls return null. Use `getState()` to inspect the tracks or `reset()` to replay.
 
+## Step a song binary
+
+A song with its header and track bytes can be loaded directly. For example, this original song starts both FM1 and OKI1 at score tick zero:
+
+```js
+import {Cps1Score} from './score.js';
+
+const bytes = new Uint8Array(29);
+bytes.set([0, 25], 1);    // FM1, offset 25 from the song header
+bytes.set([0, 27], 17);   // OKI1, offset 27
+bytes.set([0x61, 0x17, 0x21, 0x17], 25);
+const score = Cps1Score.fromBinary(bytes, {version: '5.00', base: 0x4000});
+console.log(score.stepTick().instructions.map(({slot, pc}) => [slot, pc]));
+// FM1 at 0x4019, OKI1 at 0x401b
+```
+
+`base` maps byte zero to a Z80 address. When the header is inside a larger program image, supply its CPU address as `headerAddress`. For example, an image mapped at 0x6000 with a header at file offset 8 uses `base: 0x6000, headerAddress: 0x6008`. Provide one mapped window (up to 64 KiB). Through 4.25 the pointers contain CPU addresses; in 5.x they are unsigned offsets from the header. A zero pointer disables its slot. Tracks can share code and jump anywhere inside the supplied window. Reset returns each active slot to its own entry.
+
+[readSongHeader](song-header.js) returns the raw flags and each active slot's raw pointer and resolved entry. The loader reports incomplete headers, entries outside the image or inside the header, empty slot tables and unsupported flag bit 7. It expects a known header address and revision; ROM-set recognition and bank mapping are still pending.
+
 ## Disassemble a track
 
 Run the CLI on a raw track slice with its driver version and Z80 address. It lists the entire supplied slice in physical byte order, including bytes following END or GOTO. Extract the track from its song header before using this command.
