@@ -26,11 +26,13 @@ class Cps1FmProcessor extends Ym2151Processor {
     super.apply(data,...args);
   }
   receive(data,port){
+    if ('auditionPaused' in data) {this.auditionPaused=data.auditionPaused;return;}
     if(data.fmMutes){this.mutes=data.fmMutes;return;}
     if(!this.timeline.receive(data,port))super.receive(data,port);
   }
   process(inputs,outputs){
     if(this.dead)return false;
+    if(this.auditionPaused)return true;
     const [left,right]=outputs[0];
     this.timeline.render(left.length,(offset,n)=>this.renderFrames(left,right,offset,n));
     if(this.updates.length){this.remote?.postMessage({timedWrites:this.updates});this.updates.length=0;}

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {AuditionClock} from './audition-clock.js';
 import {playableSamples} from '../sample-view.js';
 import {createOkiAuditionRom, okiStartBytes, okiStopByte} from './oki-audition.js';
 import {loadMonacoRuntime} from '../../playground/playground_monaco.js?v=fm2610-code-monaco-1';
@@ -55,11 +56,26 @@ export function setupSequencer($, audio) {
 
   const audibleSlots = new Set();
   let generation = 0, pendingAudio = false;
+  const play = $('seqPlay'), pause = $('seqPause');
+  let playing = false, paused = false, timer, deadline = 0, remaining = 0;
+  let clock = new AuditionClock();
+  function controls() {
+    step.disabled = source.disabled || playing || paused || pendingAudio || !!score?.ended || !!score?.getState().fault;
+    play.disabled = source.disabled || playing || paused || pendingAudio;
+    pause.disabled = (!playing && !paused) || pendingAudio;
+    pause.textContent = paused ? 'Resume' : 'Pause';
+  }
+  function cancelPlayback() {
+    clearTimeout(timer);
+    playing = paused = false;
+    audio.pause(false);
+  }
   function silence() {
+    cancelPlayback();
     generation++;
     pendingAudio = false;
     audio.stop();
-    step.disabled = source.disabled || !!score?.ended || !!score?.getState().fault;
+    controls();
   }
 
   function reset() {
@@ -75,7 +91,9 @@ export function setupSequencer($, audio) {
     table.replaceChildren();
     markings?.clear();
     status.textContent = '';
-    step.disabled = source.disabled;
+    clock = new AuditionClock();
+    remaining = 0;
+    controls();
   }
 
   function showLine(line, focus = false) {
@@ -104,7 +122,7 @@ export function setupSequencer($, audio) {
     }
   }
 
-  step.onclick = async () => {
+  async function advance() {
     const current = generation;
     step.disabled = true;
     try {
@@ -200,24 +218,68 @@ export function setupSequencer($, audio) {
       }
       if (writes.length || okiCommands.length) {
         pendingAudio = true;
+        controls();
         const [port, okiPort] = await Promise.all([
           writes.length ? audio.prepare() : null,
           okiCommands.length ? audio.prepareOki(rom) : null
         ]);
         if (current !== generation) return;
         pendingAudio = false;
-        okiPort?.postMessage({commands:okiCommands});
         port?.postMessage(writes.map(({register,value}) => ({method:'writeRegister',args:[register,value]})));
+        okiPort?.postMessage({commands:okiCommands});
       }
-      if (score.ended) audio.stop();
-      step.disabled = score.ended;
+      remaining = clock.nextDelay(frame.instructions);
+      if (score.ended) {
+        cancelPlayback();
+        audio.stop();
+      }
+      controls();
     } catch (error) {
       if (current !== generation) return;
       pendingAudio = false;
+      cancelPlayback();
       audio.stop();
+      controls();
       status.textContent = error.message;
       step.disabled = true;
     }
+  }
+  step.onclick = advance;
+  function schedule(delay, origin = performance.now()) {
+    if (!Number.isFinite(delay)) {
+      status.textContent += ' · TEMPO 0';
+      return;
+    }
+    deadline = origin + delay;
+    timer = setTimeout(run, Math.max(0, deadline - performance.now()));
+  }
+  async function run() {
+    const origin = score ? deadline : null;
+    const current = generation;
+    await advance();
+    if (playing && current === generation) schedule(remaining, origin ?? performance.now());
+  }
+  play.onclick = () => {
+    if (score?.ended || score?.getState().fault) reset();
+    playing = true;
+    controls();
+    if (score) schedule(remaining);
+    else run();
+  };
+  pause.onclick = () => {
+    if (paused) {
+      paused = false;
+      playing = true;
+      audio.pause(false);
+      schedule(remaining);
+    } else {
+      clearTimeout(timer);
+      if (Number.isFinite(remaining)) remaining = Math.max(0, deadline - performance.now());
+      paused = true;
+      playing = false;
+      audio.pause(true);
+    }
+    controls();
   };
   source.oninput = reset;
   $('seqVersion').onchange = () => {

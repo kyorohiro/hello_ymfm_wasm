@@ -11,7 +11,7 @@
 | Step one track: PC, waits, gate product, operand latches, counted loops, breaks and jumps | Decoder semantics | [Track interpreter](track.js) | [Synthetic execution tests](../track.test.mjs); original driver comparison pending |
 | Load a song header from mapped bytes and initialize its track slots | [Pinned sequence reader](../REFERENCES.md) | Binary score loader | [Five revision, shared-code and invalid-header tests](../song-header.test.mjs); original ROM trace pending |
 | Step ready FM and OKI slots on shared score ticks | Header slot order selected for inspection | [Score runner](score.js) | [Coincident events, independent ends and faults](../score.test.mjs) |
-| Integrate tempo carry, global state and verify driver update order | Driver observation required | Pending | Multi-track loop trace |
+| Play, pause/resume and tempo carry | Pinned VGMTrans conversion, 62.5 Hz audition | Browser transport and integer audition clock | Synthetic tempo change and duet Play/Step comparison; IRQ timing and driver update order await trace |
 | Show KC/KF/Key On for plain FM notes at their source line | Neutral instrument assumptions; one VGM excerpt | Register-client preview | [Three ordered writes compared](VERIFICATION.md#fm-note-register-preview); timing pending |
 | Trace positive FM gate expiry to originating NOTE and tick | Logical gate counter; captured Key Off encoding | Score API and source-linked UI | Repeat, simultaneous expiry and reset tested; Z80 release tick pending |
 | Audition instrument 0 and plain FM notes while stepping | Original demo patch | Dedicated YM2151 on FM bus | Browser checks pitch/key command order, gate release and reset silence |

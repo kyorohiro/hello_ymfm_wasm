@@ -295,6 +295,10 @@ const sequencer = setupSequencer($, {
     }
     return seqPcm.port;
   },
+  pause(paused) {
+    seqPcm?.port.postMessage({auditionPaused:paused});
+    seqFm?.port.postMessage({auditionPaused:paused});
+  },
   stopOki(byte) { seqPcm?.port.postMessage({commands:[byte]}); },
   stop() {
     seqFm?.port.postMessage({method:'allNotesOff'});

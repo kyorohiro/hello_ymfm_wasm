@@ -1,6 +1,6 @@
 # CPS1 Sound Driver / Sequencer V2
 
-Open **Sequencer** to edit the original duet and inspect its instructions. **Step tick** executes all ready tracks for one score tick. The trace shows the slot, PC, source line and instruction in execution order. Select a line number to locate it in the editor. Reset, editing the source, or changing the driver revision rewinds execution; switching workspace modes preserves the current session. Edits live in this page session. The **Chip preview** column lists the KC, KF and Key On register/value pairs generated for a plain FM note. They are available to JavaScript as `frame.instructions[i].fmPreview.writes`. When a previewed FM note’s positive gate counter reaches zero, **Gate end** shows the Key Off write. Its PC and line link point to the originating NOTE, and the note's starting tick distinguishes repeats of the same line. Stepping is silent.
+Open **Sequencer** to edit the original duet and inspect its instructions. **Step tick** executes all ready tracks for one score tick. The trace shows the slot, PC, source line and instruction in execution order. Select a line number to locate it in the editor. Stop, editing the source, or changing the driver revision rewinds execution; switching workspace modes preserves the current session. Edits live in this page session. The **Chip preview** column lists the KC, KF and Key On register/value pairs generated for a plain FM note. They are available to JavaScript as `frame.instructions[i].fmPreview.writes`. When a previewed FM note’s positive gate counter reaches zero, **Gate end** shows the Key Off write. Its PC and line link point to the originating NOTE, and the note's starting tick distinguishes repeats of the same line. Play advances the same ticks automatically. Pause freezes the sequencer’s FM and OKI renderers and retains the time left until the next tick. Resume continues the interval. Stop silences both and rewinds.
 
 The preview interprets the packed note, octave and signed transposes, then uses the Synth's OPM pitch encoder at nominal tuning. A loaded V4.25 record supplies its signed transpose and key mask. Without a mapped record the pitch preview uses zero instrument transpose and four enabled operators. Dynamic TL updates, sub-tick timing and original driver rounding are pending. For a tie or its continuation, nonzero portamento, a bend outside the supported revision, or a pitch outside the encodable range, the column gives the reason for omitting the preview. [Reference capture and comparison](VERIFICATION.md#fm-note-register-preview)
 
@@ -87,7 +87,7 @@ track.advanceTick();     // tick 1, wait 11, gate 5
 
 Each instruction step returns the decoded instruction with its original PC and bytes. It returns null while waiting or after END. Each successful tick consumes one score tick; it returns false when an instruction must be fetched or the track has ended. A jump takes exactly one step, including a jump to itself. Unknown or truncated instructions and out-of-slice fetches throw with the revision and PC. State snapshots are independent copies; reset rewinds the track and clears counters.
 
-Wait and gate use the decoder's duration table and integer gate product. Gate is the computed score duration; chip key-off and tie articulation still require a driver trace. Instrument, volume, pitch controls, tempo and global parameters retain their raw operands for inspection. The score runner applies global transpose to the FM note preview in slot order. Timer accumulation and writes to the audio engine remain pending.
+Wait and gate use the decoder's duration table and integer gate product. Gate is the computed score duration; chip key-off and tie articulation still require a driver trace. Instrument, volume, pitch controls, tempo and global parameters retain their raw operands for inspection. The score runner applies global transpose to the FM note preview in slot order. Play uses the separate audition clock documented below.
 
 ## Step FM and OKI tracks together
 
@@ -111,7 +111,7 @@ for (let frame; (frame = score.stepTick()) !== null;) {
 }
 ```
 
-At tick 6 FM2 completes its loop and ends, and OKI1 reaches its note. OKI1 ends at tick 9. The runner visits FM1–FM8 then OKI1–OKI4 in header slot order, draining ready instructions for each slot before visiting the next. This order makes tests reproducible; the Z80's order within an IRQ still needs a reference capture. Score ticks have no wall-clock duration here. The per-track operand latches show what the track has read; global tempo and sending writes to the chips remain pending.
+At tick 6 FM2 completes its loop and ends, and OKI1 reaches its note. OKI1 ends at tick 9. The runner visits FM1–FM8 then OKI1–OKI4 in header slot order, draining ready instructions for each slot before visiting the next. This order makes tests reproducible; the Z80's order within an IRQ still needs a reference capture. Score ticks have no wall-clock duration here. The per-track operand latches show what the track has read; the audition clock follows TEMPO writes in that slot order.
 
 A tick with only waiting tracks returns an empty instruction array. Gate expiry can still occur on that tick: inspect `frame.gateReleases` for the slot, original `notePc`, starting `noteTick` and register/value pair. Releases are displayed in slot order before new instruction fetches. The logical preview emits one release per positive gate of a previewed note; zero initial gate and tie articulation await driver evidence. On a decode error or a zero-time loop that exhausts the per-tick instruction budget (default 4096), the result retains the completed instructions and reports the slot, PC and cause. After a fault or the last END, further calls return null. Use `getState()` to inspect the tracks or `reset()` to replay.
 
@@ -158,7 +158,7 @@ After each **Step tick**, the **Track monitor** shows the interpreter state for 
 
 **Events this tick** includes the hexadecimal opcode and operand bytes fetched at each PC. A gate release shows a dash in the Bytes column because the counter expired without fetching an instruction. Expand **Sequence binary · hex** to inspect the assembled song header and track bodies at their mapped addresses, 16 bytes per row.
 
-**Step tick** auditions FM on the Synth FM mixer bus. Each note starts on its step and stays audible until a later step releases it. Reset, leaving Sequencer, or reaching the end silences the audition.
+**Step tick** auditions FM on the Synth FM mixer bus. Each note starts on its step and stays audible until a later step releases it. Stop, leaving Sequencer, or reaching the end silences the audition.
 
 In driver **4.25**, choose **FM instrument table**. The example bank has two original voices. **Load binary…** accepts an extracted table starting at instrument 0, with 1–128 complete 40-byte records. Expand an INSTR event to inspect Algorithm, Feedback and the patch writes. Other revisions retain the single original audition instrument. To compare both V4.25 voices on the same note, step through:
 
@@ -192,3 +192,8 @@ In the V4.25 FM audition, put `VOL 111` in place of a PAN command above to hear 
 
 
 For V4.25 FM, replace the PAN commands in the example with `BEND 128` and `BEND 0` to lower a held note by half a semitone and restore it. BEND also applies to the next NOTE. The audition reads bits 7–2 as a signed offset in 1/64-semitone steps: $7C is +31, $80 is −32, and $FC is −1. The register preview shows KC borrowing from the previous semitone for negative offsets. Tie and portamento combinations still require a driver trace. [Pitch comparison](VERIFICATION.md#v425-fm-bend-audition)
+
+
+### Audition clock
+
+Play uses 62.5 iterations per second. Each iteration adds the big-endian TEMPO operand to an accumulator; each 256 units advances one score tick. The audition starts tick 0 immediately and defaults to 32 units per iteration (128 ms per tick) until TEMPO is set. TEMPO 0 suspends further clock advances once accumulated ticks are exhausted. Step remains a manual logical tick. Browser timers deliver events on the main thread, so actual audio timing depends on browser load. [Model and verification](VERIFICATION.md#tempo-and-transport-audition)
