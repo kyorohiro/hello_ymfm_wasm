@@ -3,6 +3,7 @@
 | Work | Evidence | Implementation | Verification |
 | --- | --- | --- | --- |
 | Inventory V2 revisions, opcode boundaries and pointer encodings | [Decoder survey](OPCODES.md) | Documented | Source checked |
+| Extract a local VGM reference window | [Champion Edition observation](VERIFICATION.md) | CLI available | 51 ordered writes independently checked |
 | Select first ROM revision and capture FM, OKI and one loop | [Procedure](VERIFICATION.md) | Pending | Awaiting local reference |
 | Build bounded bytecode reader, disassembler and text assembler with address context | Operand widths surveyed | Pending | Round-trip each opcode, branch and truncated input |
 | Implement track PC, waits, gates, tempo carry, loops and update ordering | Decoder semantics partly known | Pending | Unit cases plus multi-track loop trace |

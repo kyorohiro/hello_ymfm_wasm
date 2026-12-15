@@ -1,6 +1,6 @@
 # Reference verification
 
-Status: decoder survey only. No MAME/Z80 trace has been collected for this Sequencer.
+Status: one VGM reference window checked (below). No MAME/Z80 trace has been collected for this Sequencer.
 
 1. Identify the local, lawfully supplied ROM set, board, driver revision, program/sample SHA-256, song ID and address base. Record the emulator build, clocks and start condition. Keep ROM contents and commercial music outside distribution.
 2. In MAME record the Z80 IRQ boundaries, instruction PC and ordered bus writes with emulated timestamps. Resolve YM address/data pairs, raw OKI command bytes and each board-specific bank latch separately. Distinguish program banking from sample banking. Track PC and counters need driver RAM observations.
@@ -9,3 +9,26 @@ Status: decoder survey only. No MAME/Z80 trace has been collected for this Seque
 5. Publish reproducible tests with original fixture bytes, self-authored voices and samples. Record local reference observations, source revisions and mismatch summaries without bundling commercial assets.
 
 For each result record the opcode and operands, starting state, revision, affected tracks/voices, expected and observed writes, timing difference, and a test or capture procedure. Shared timestamps must retain event order.
+
+## Street Fighter II′ Champion Edition — Japan (Ryu) I
+
+Local capture: `05 Japan (Ryu) I.vgz`. SHA-256 of the **decompressed VGM** is `52d82027a641fd9482dedcce646706f26d7a1493bd7f4a32b8612d0b0197ea4b`. From the repository root:
+
+```sh
+node scripts/trace_cps1_vgm.mjs "/path/to/05 Japan (Ryu) I.vgz" 316000 321000
+```
+
+Time is measured from the start of the VGM command stream in 1/44100-second units. The half-open window spans 5000 samples (113.38 ms) around the file's loop destination at sample 316586. One pass ends at sample 2376656. The extractor records every YM/OKI write in file order, including repeated writes and writes sharing a timestamp. Offsets address the decompressed VGM.
+
+| VGM sample | Observation |
+| ---: | --- |
+| 316586 | YM register 08 receives 06 (CH7 key-off, channels numbered 1–8). |
+| 316673, 316772 | Register 08 receives 7E then 7F (CH7 and CH8 key-on). |
+| 318633 | OKI command 08 requests a stop on voice 1. |
+| 318634 | OKI commands 8B then 11 at the same timestamp request phrase 0B on voice 1, attenuation 1. |
+| 318644, 318645 | The same start request is issued again across two timestamps. Busy status and acceptance are unobserved. |
+| 318730 | YM register 08 receives 79 (CH2 key-on), 96 samples after the first OKI start pair. |
+
+The window contains **46 YM2151 and 5 MSM6295 writes**. Expected `writesSha256`: `4e67dd6b79c59d4b8d7aba5a713a3d4efafd594fe0c5fe7ae2bc5021f0ad9051` (compact JSON of the ordered writes, including file offsets). An independent walk of the raw VGM commands matched all 51 records, the loop marker time and the end time. For a later MAME comparison, use chip/register/value, order and elapsed time; offsets only identify positions in this file.
+
+This marker identifies the VGM player's loop destination. The originating score instruction, its PC, IRQ phase, and Z80 ROM revision still require a driver trace. No song, ROM data or full trace is included here.
