@@ -11,7 +11,7 @@ All entries below describe the [pinned VGMTrans V2 decoder and its tables](../RE
 | 04 | 1 | Merge operand with note state after masking old state with 97 hex. | Can change multiple later note properties. |
 | 05 | 2 | Big-endian ticks per iteration, interpreted with eight fractional bits. | Measure actual IRQ cadence, accumulator carry and tempo scope. |
 | 06 | 1 | Set gate factor for subsequent notes. | Determine cutoff tick and effect on OKI. |
-| 07 | 1 | Track volume. OKI export uses the low nibble of 8 minus the operand for attenuation lookup. | Measure FM carrier TL and actual OKI command nibble. |
+| 07 | 1 | Track volume. OKI export uses the low nibble of 8 minus the operand for attenuation lookup. | V4.25 FM audition adjusts carrier TL. [Observed writes and provisional formula](VERIFICATION.md#v425-track-volume-audition). Verify original operand arithmetic and OKI nibble. |
 | 08 | 1 | Instrument index. FM reader also looks up instrument transpose. | Capture patch register order and version-specific OKI mapping. |
 | 09 | 1 | Clear low three state bits then OR operand to select octave. | Affects later notes. |
 | 0A | 1 | Global transpose, signed. | Test scope and FM pitch boundaries. |

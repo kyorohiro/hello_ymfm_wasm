@@ -155,7 +155,7 @@ export function setupSequencer($, audio) {
           if (audibleSlots.has(item.slot)) writes.push(...item.fmPreview.writes);
           const hex = value => '$' + value.toString(16).toUpperCase().padStart(2, '0');
           preview.textContent = item.fmPreview.writes.map(({register,value}) => {
-            const name = register === 8 ? ((value & 0x78) ? 'Key On' : 'Key Off') : register < 0x28 ? 'Pan' : register < 0x30 ? 'KC' : 'KF';
+            const name = item.mnemonic === 'VOL' ? 'TL (audition)' : register === 8 ? ((value & 0x78) ? 'Key On' : 'Key Off') : register < 0x28 ? 'Pan' : register < 0x30 ? 'KC' : 'KF';
             return name + ' ' + hex(register) + '←' + hex(value);
           }).join(' · ');
         } else if (item.okiPreview?.phrase) {

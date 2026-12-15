@@ -153,3 +153,42 @@ test('unverified PAN operands preserve the last known routing across INSTR', () 
   score.reset();
   assert.equal(score.stepTick().instructions[0].fmPatch.writes[0].value,0xc7);
 });
+
+test('FM volume audition changes carrier TL while a note stays keyed', async () => {
+  const module = await factory({wasmBinary:readFileSync(new URL('../generated/ym2151_wasm.wasm',import.meta.url))});
+  for (const instrument of [0,1]) {
+    const text = 'TRACK FM1\nVOL 127\nINSTR '+instrument+'\nGATE 0\nNOTE 13, 1\nVOL 111\nREST 1\nVOL 127\nREST 1\nEND';
+    const score = Cps1Score.fromBinary(assembleSong(text,options),options);
+    const chip = await Ym2151.create({moduleFactory:async()=>module});
+    let attacks = 0;
+    const rms = [];
+    try {
+      for (let tick=0;tick<=6;tick++) {
+        const frame = score.stepTick();
+        const writes = frame.instructions.flatMap(row=>row.fmPatch?.writes ?? row.fmPreview?.writes ?? []);
+        if (tick===3 || tick===6) {
+          assert.deepEqual(writes.map(w=>w.register),instrument===0 ? [96,104,112,120] : [112,120]);
+          assert.deepEqual(writes.map(w=>w.value),instrument===0 ? [tick===3?34:18,127,127,127] : [tick===3?34:18,127]);
+        }
+        for (const {register,value} of writes) {
+          chip.write(0,register); chip.write(1,value);
+          if (register===8 && (value&120)) attacks++;
+        }
+        const pcm=chip.generateStereo(8192).left.subarray(128);
+        rms[tick]=Math.sqrt(pcm.reduce((sum,v)=>sum+v*v,0)/pcm.length);
+      }
+      assert.equal(attacks,1);
+      assert.ok(rms[3]/rms[2] > 0.20 && rms[3]/rms[2] < 0.30);
+      assert.ok(rms[6]/rms[2] > 0.9 && rms[6]/rms[2] < 1.1);
+    } finally { chip.dispose(); }
+  }
+});
+
+test('FM volume carries across instrument changes and stays local to its track', () => {
+  const text='TRACK FM1\nVOL 0\nVOL 255\nINSTR 1\nEND\nTRACK FM2\nINSTR 1\nEND';
+  const score=Cps1Score.fromBinary(assembleSong(text,options),options);
+  const rows=score.stepTick().instructions;
+  assert.equal(rows[1].fmPreview.reason,'Unverified FM volume');
+  assert.equal(rows[2].fmPatch.writes.find(w=>w.register===112).value,127);
+  assert.equal(rows[4].fmPatch.writes.find(w=>w.register===113).value,18);
+});

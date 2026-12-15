@@ -144,7 +144,7 @@ try {
   assert.equal(await page.textContent('#seqHex pre'),'');
   await page.selectOption('#seqVersion','4.25');
   await page.selectOption('#seqFmTable','demo');
-  const panSource = 'TRACK FM1\nINSTR 1\nGATE 0\nNOTE 13, 1\nPAN 32\nREST 1\nEND';
+  const panSource = 'TRACK FM1\nINSTR 1\nGATE 0\nNOTE 13, 1\nPAN 32\nREST 1\nVOL 111\nREST 1\nEND';
   if (process.env.MONACO_MIN) await page.evaluate(text => monaco.editor.getEditors()
     .find(editor => editor.getDomNode().closest('#seqEditor')).setValue(text),panSource);
   else await page.fill('#seqText',panSource);
@@ -152,6 +152,10 @@ try {
   await page.waitForFunction(()=>!document.querySelector('#seqStep').disabled);
   assert.match(await page.textContent('#seqTrace tbody'),/Pan \$20←\$A4/);
   assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1)),[[0x20,0xa4]]);
+  for (let tick=4; tick<=6; tick++) await page.click('#seqStep');
+  await page.waitForFunction(()=>!document.querySelector('#seqStep').disabled);
+  assert.match(await page.textContent('#seqTrace tbody'),/TL \(audition\) \$70←\$22/);
+  assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1)),[[0x70,34],[0x78,127]]);
   for (const name of ['Synth','Code','Synth']) {
     await modes.getByRole('button',{name,exact:true}).click();
     assert.equal(await modes.getByRole('button',{pressed:true}).textContent(),name);

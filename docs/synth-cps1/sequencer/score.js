@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {fm425KeyMask, fm425Patch, fm425Route, readFm425Table} from './fm-audition.js';
+import {fm425KeyMask, fm425Patch, fm425Route, fm425VolumeWrites, readFm425Table} from './fm-audition.js';
 import {previewOkiPhrase, readOkiInstrumentTable} from './oki-phrase.js';
 import {previewFmNote} from './fm-note.js';
 import {Cps1Track} from './track.js';
@@ -15,6 +15,7 @@ export class Cps1Score {
   #okiTable;
   #fmTable;
   #fmOutputs;
+  #fmVolumes;
   #tick;
   #fault;
   #limit;
@@ -50,6 +51,7 @@ export class Cps1Score {
 
   reset() {
     this.#fmOutputs = new Map();
+    this.#fmVolumes = new Map();
     this.#globalTranspose = 0;
     this.#tiedSlots = new Set();
     this.#openGates = new Map();
@@ -100,9 +102,18 @@ export class Cps1Score {
               if (record) row.fmPreview = {writes:[fm425Route(Number(slot.slice(2))-1, record, bits)]};
             }
           }
+          if (this.#fmTable && row.mnemonic === 'VOL' && slot.startsWith('FM')) {
+            const volume = row.bytes[1];
+            if (volume > 127) row.fmPreview = {reason:'Unverified FM volume'};
+            else {
+              this.#fmVolumes.set(slot, volume);
+              const record = this.#fmTable[track.getState().instrument];
+              if (record) row.fmPreview = {writes:fm425VolumeWrites(Number(slot.slice(2))-1,record,volume)};
+            }
+          }
           if (this.#fmTable && row.mnemonic === 'INSTR' && slot.startsWith('FM')) {
             const record = this.#fmTable[row.bytes[1]];
-            if (record) row.fmPatch = fm425Patch(Number(slot.slice(2))-1, record, this.#fmOutputs.get(slot));
+            if (record) row.fmPatch = fm425Patch(Number(slot.slice(2))-1, record, this.#fmOutputs.get(slot), this.#fmVolumes.get(slot));
           }
           if (row.mnemonic === 'NOTE' && slot.startsWith('FM')) {
             const state = track.getState();

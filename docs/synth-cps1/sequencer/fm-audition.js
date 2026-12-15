@@ -36,15 +36,28 @@ export function fm425Route(channel, record, outputBits) {
   return {register:0x20 + channel, value:outputBits | (record[5] & 63)};
 }
 
-export function fm425Patch(channel, record, outputBits = 0xc0) {
+// Register slot order. Each threshold is the first algorithm in which
+// that slot feeds the output rather than another operator.
+const firstCarrierAlgorithm = [7,5,4,0];
+
+function slotLevel(record, slot, trackVolume) {
+  const packed = record[10 + slot * 3];
+  const base = 16 + (packed & 15) - Math.floor(30 * ((packed >> 4) & 7) / 16)
+    + record[8 + slot * 3];
+  if ((record[5] & 7) < firstCarrierAlgorithm[slot]) return base & 127;
+  return Math.min(127, base + 127 - trackVolume);
+}
+
+export function fm425VolumeWrites(channel, record, volume) {
+  return firstCarrierAlgorithm.flatMap((threshold, slot) => (record[5] & 7) >= threshold
+    ? [{register:0x60 + channel + slot * 8, value:slotLevel(record,slot,volume)}] : []);
+}
+
+export function fm425Patch(channel, record, outputBits = 0xc0, trackVolume = 127) {
   const algorithm = record[5] & 7, feedback = (record[5] >> 3) & 7;
   const writes = [fm425Route(channel, record, outputBits)];
   for (let op = 0; op < 4; op++) {
-    const volume = record[10 + op * 3];
-    // Static reference conversion at maximum master volume, without key scaling.
-    const attenuation = 16 + (volume & 15) - Math.floor(30 * ((volume >> 4) & 7) / 16);
-    const sum = attenuation + record[8 + op * 3];
-    const tl = algorithm >= [7,5,4,0][op] ? Math.min(127, sum) : sum & 127;
+    const tl = slotLevel(record,op,trackVolume);
     for (const [base,value] of [[0x40,record[20+op]], [0x60,tl], [0x80,record[24+op]],
       [0xa0,record[28+op]], [0xc0,record[32+op]], [0xe0,record[36+op]]])
       writes.push({register:base + channel + op * 8,value});

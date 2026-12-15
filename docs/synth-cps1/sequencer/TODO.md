@@ -18,6 +18,7 @@
 | Load V4.25 FM table and switch instruments | Pinned reader and SF2 extractor | Score API and table picker | [Original two-voice PCM comparison](VERIFICATION.md#v425-fm-instrument-table); original driver trace pending |
 | Apply V4.25 slot mask on FM notes | Instrument reader and chip encoding | Score preview and audition | All masks on FM8, isolated ymfm slots and partial-mask VGM observation; original driver association pending |
 | Route V4.25 PAN anchor values | Track reader and YM2151 routing bits | Per-track FM audition | [Stereo PCM on one held note](VERIFICATION.md#v425-fm-pan-audition); intermediate values and driver timing pending |
+| Audition V4.25 FM track volume on carriers | Algorithm 4/7 held-note VGM windows and extractor operand | Provisional step-time TL model | [Register groups and PCM levels](VERIFICATION.md#v425-track-volume-audition); original opcode-to-TL calculation pending |
 | Connect FM patch, KC/KF, carrier TL, key events and modulation | Exact update arithmetic open | Pending | Compare ordered YM writes and timestamps |
 | Inspect OKI phrase and first command byte | Revision-specific decoder and instrument record mapping | Score API, example and optional 4.25 table import | [Five revision tests](../oki-phrase.test.mjs) and browser table replacement |
 | Connect OKI instrument/sample bank, volume, start/stop, retrigger and allocation | Version-specific sample mapping surveyed | Pending | Compare command pairs, busy voices, SFX conflicts and board bank writes |

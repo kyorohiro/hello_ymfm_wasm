@@ -185,3 +185,5 @@ TRACK FM1
     REST 1
     END
 ```
+
+In the V4.25 FM audition, put `VOL 111` in place of a PAN command above to hear the held note become quieter. Use `VOL 127` to restore the instrument level. **TL (audition)** lists the carrier writes. The setting follows its track across instrument changes. Values above 127 leave the last audition level in place. The track-volume formula is provisional. [Capture windows and RMS comparison](VERIFICATION.md#v425-track-volume-audition)
