@@ -3576,7 +3576,7 @@ function updatePlaybackButtons(state = {}) {
   exportLilyPondButton.title='Editable reference transcription: semitone pitches, 1/16 grid, assumed 4/4.';
   const playing = Boolean(state.playing);
   const paused = Boolean(state.paused);
-  playButton.disabled = !hasBuffer || playing || wavExportBusy;
+  playButton.disabled = !hasBuffer || playing || Boolean(timelineSeekController) || wavExportBusy;
   playButton.textContent = "Play";
   replayButton.disabled = !hasBuffer || wavExportBusy;
   pauseButton.disabled = !playing || wavExportBusy;
@@ -5025,7 +5025,7 @@ playbackSeek.addEventListener("change", async () => {
     stopActiveStream();
     const controller = new AbortController();
     timelineSeekController = controller;
-    playbackSeek.disabled = true;
+    updatePlaybackButtons(player.stats());
     try {
       await seekPlayback(player, sample, {signal:controller.signal});
       if(currentChipKind==='ym2151')opmMonitor.render();

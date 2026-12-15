@@ -114,6 +114,19 @@ test('stopped VGM seek previews a position and playing VGM seeks immediately',as
  assert.deepEqual(actions,[['preview',88200],['cursor',88200]]);
  playing=true;c.playbackSeek.value='44100';await handlers.change();
  assert.deepEqual(actions.slice(-2),[['cursor',44100],['play',44100]]);
+ playing=false;c.player.isPaused=()=>true;
+ let finishSeek;
+ const busy=[];
+ Object.assign(c,{
+  currentChipKind:'ym2151',timelineSeekController:null,AbortController,
+  stopActiveStream(){},opmMonitor:{render(){}},requestChannelMonitorRender(){},requestNoteishRender(){},
+  seekPlayback:()=>new Promise(resolve=>{finishSeek=resolve;}),
+  updatePlaybackButtons:()=>busy.push(Boolean(c.timelineSeekController)),
+ });
+ const pending=handlers.change();
+ assert.deepEqual(busy,[true],'refresh transport while the paused seek is pending');
+ finishSeek();await pending;
+ assert.deepEqual(busy,[true,false],'refresh transport again when playback can resume');
  c.spcView.active=true;c.playbackSeek.value='1500';await handlers.change();
  assert.deepEqual(actions.at(-1),['spc-seek',1.5]);
  assert.equal(c.timelineSelectionPending,false,'SPC transport seek uses milliseconds independently of 44100-Hz display ticks');
