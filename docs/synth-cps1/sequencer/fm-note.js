@@ -5,7 +5,7 @@ import {createYm2151RegisterClient} from '../../js/playground_ym2151.js';
 
 // Isolated register sink. The preview uses a neutral instrument and the existing
 // pitch encoder; it never sends writes to the live Synth or either worklet.
-export function previewFmNote(channel, state, globalTranspose, followsTie) {
+export function previewFmNote(channel, state, globalTranspose, followsTie, keyMask = 15) {
   const {noteFlags, noteCode, transposeRaw, bendRaw, portamentoRate} = state;
   if ((noteFlags & 0x40) || followsTie || portamentoRate || bendRaw)
     return {reason:'Tie, portamento or bend pending'};
@@ -19,6 +19,6 @@ export function previewFmNote(channel, state, globalTranspose, followsTie) {
   });
   const {keyCode, keyFraction} = opmPitchFromSteps((key - 13) * 64);
   opm.setPitch(channel, keyCode, keyFraction);
-  opm.keyOn(channel);
+  opm.keyOn(channel, keyMask);
   return {writes};
 }

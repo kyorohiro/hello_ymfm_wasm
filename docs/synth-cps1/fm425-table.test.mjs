@@ -67,3 +67,51 @@ test('signed instrument transpose follows the selected FM entry', () => {
   assert.equal(first[0].value - second[0].value, 16);
   assert.deepEqual(first.slice(1),second.slice(1));
 });
+
+test('record byte 7 independently selects four key bits on FM8', async () => {
+  const module = await factory({wasmBinary:readFileSync(new URL('../generated/ym2151_wasm.wasm',import.meta.url))});
+  const bank = demoFm425.slice(0,40);
+  const bytes = assembleSong('TRACK FM8\nINSTR 0\nNOTE 13, 1\nEND', options);
+  for (let mask=0; mask<16; mask++) {
+    bank[7] = 0x87 | (mask << 3); // Non-slot bits must not select the channel.
+    const score = Cps1Score.fromBinary(bytes,{...options,fmInstrumentTable:bank});
+    const [instrument,note] = score.stepTick().instructions;
+    assert.equal(instrument.fmPatch.keyMask,mask);
+    assert.deepEqual(note.fmPreview.writes.at(-1),{register:8,value:(mask<<3)|7});
+    score.stepTick();
+    assert.equal(score.stepTick().gateReleases.length,mask ? 1 : 0);
+  }
+
+  // Enable AR on exactly one register slot. With the other three at AR=0,
+  // any nonzero PCM identifies the slot actually keyed by the tested bit.
+  for (let slot=0; slot<4; slot++) {
+    bank.fill(0,24,28);
+    bank[24+slot]=31;
+    bank[8+slot*3]=0;
+    const activeBits=[];
+    for (const bit of [8,16,32,64]) {
+      bank[7]=bit;
+      const score=Cps1Score.fromBinary(bytes,{...options,fmInstrumentTable:bank});
+      const [instrument,note]=score.stepTick().instructions;
+      const chip=await Ym2151.create({moduleFactory:async()=>module});
+      try {
+        for (const {register,value} of [...instrument.fmPatch.writes,...note.fmPreview.writes]) {
+          chip.write(0,register); chip.write(1,value);
+        }
+        if (chip.generateStereo(2048).left.some(v=>v!==0)) activeBits.push(bit);
+      } finally { chip.dispose(); }
+    }
+    assert.deepEqual(activeBits,[[8],[32],[16],[64]][slot]);
+  }
+});
+
+test('a new INSTR replaces the preceding note mask on the same track', () => {
+  const bank = demoFm425.slice();
+  bank[7] = 0x08;
+  bank[47] = 0x40;
+  const score = Cps1Score.fromBinary(assembleSong(source, options), {...options,fmInstrumentTable:bank});
+  assert.deepEqual(score.stepTick().instructions[1].fmPreview.writes.at(-1), {register:8,value:8});
+  score.stepTick();
+  assert.deepEqual(score.stepTick().gateReleases[0].write, {register:8,value:0});
+  assert.deepEqual(score.stepTick().instructions[1].fmPreview.writes.at(-1), {register:8,value:64});
+});

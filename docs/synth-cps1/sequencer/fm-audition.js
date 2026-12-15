@@ -28,6 +28,10 @@ export function readFm425Table(bytes) {
   return table;
 }
 
+export function fm425KeyMask(record) {
+  return (record[7] >> 3) & 15;
+}
+
 export function fm425Patch(channel, record) {
   const algorithm = record[5] & 7, feedback = (record[5] >> 3) & 7;
   const writes = [{register:0x20 + channel, value:0xc0 | (record[5] & 63)}];
@@ -41,7 +45,7 @@ export function fm425Patch(channel, record) {
       [0xa0,record[28+op]], [0xc0,record[32+op]], [0xe0,record[36+op]]])
       writes.push({register:base + channel + op * 8,value});
   }
-  return {algorithm,feedback,writes};
+  return {algorithm,feedback,keyMask:fm425KeyMask(record),writes};
 }
 
 // Two original records: a single sine carrier and a two-operator FM voice.

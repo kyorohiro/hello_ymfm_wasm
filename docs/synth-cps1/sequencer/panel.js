@@ -130,14 +130,19 @@ export function setupSequencer($, audio) {
             writes.push(...patch);
             const details = document.createElement('details');
             const summary = document.createElement('summary');
-            summary.textContent = item.fmPatch ? 'Voice '+item.bytes[1]+' · Alg '+item.fmPatch.algorithm+' · FB '+item.fmPatch.feedback : 'Demo voice 0';
+            summary.textContent = item.fmPatch ? 'Voice '+item.bytes[1]+' · Alg '+item.fmPatch.algorithm+' · FB '+item.fmPatch.feedback+' · Key mask $'+hex(item.fmPatch.keyMask << 3) : 'Demo voice 0';
             const registers = document.createElement('div');
             const fields = ['DT1/MUL','TL','KS/AR','AM/D1R','DT2/D2R','D1L/RR'];
             patch.forEach(({register,value}, index) => {
               const word = '$'+hex(register)+'←$'+hex(value);
               if (!index) { registers.append(word); return; }
               const field = (index - 1) % fields.length;
-              if (!field) registers.append(document.createElement('br'), 'Slot '+(1 + Math.floor((index - 1) / fields.length))+' · ');
+              if (!field) {
+                const slot = Math.floor((index - 1) / fields.length);
+                // Parameter register order differs from key-bit order for the middle slots.
+                const enabled = !item.fmPatch || (item.fmPatch.keyMask & [1,4,2,8][slot]);
+                registers.append(document.createElement('br'), 'Slot '+(slot+1)+(enabled ? ' On' : ' Off')+' · ');
+              }
               registers.append(fields[field]+' '+word+(field < fields.length-1 ? ' · ' : ''));
             });
             details.append(summary, registers);

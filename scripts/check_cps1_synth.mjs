@@ -117,13 +117,16 @@ try {
   assert.equal(await page.textContent('#seqStatus'),'Tick 6 · End');
   assert.ok(await page.locator('#seqStep').isDisabled());
   assert.deepEqual(await monitorRows.locator('td:nth-child(2)').allTextContents(), ['End','End']);
+  const partialVoice = demoFm425.slice(40);
+  partialVoice[7] = 0x20;
   await page.locator('#seqFmFile').setInputFiles({name:'second-voice.bin',mimeType:'application/octet-stream',
-    buffer:Buffer.from(demoFm425.slice(40))});
+    buffer:Buffer.from(partialVoice)});
   await page.waitForFunction(()=>document.querySelector('#seqFmTable').value==='custom');
   await page.click('#seqStep');
-  assert.match(await page.textContent('#seqTrace tbody'), /Voice 0 · Alg 4 · FB 4/);
+  assert.match(await page.textContent('#seqTrace tbody'), /Voice 0 · Alg 4 · FB 4 · Key mask \$20.*Slot 1 Off.*Slot 2 On.*Slot 3 Off.*Slot 4 Off/);
   await page.waitForFunction(()=>!document.querySelector('#seqStep').disabled);
   assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1)[0]),[0x20,0xe4]);
+  assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1).at(-1)),[8,0x20]);
   await page.locator('#seqOkiFile').setInputFiles({name:'test-table.bin',mimeType:'application/octet-stream',
     buffer:Buffer.from([128,1,0,0,128,9,0,0])});
   await page.waitForFunction(()=>document.querySelector('#seqOkiTable').value==='custom');

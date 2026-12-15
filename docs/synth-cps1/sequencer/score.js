@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {fm425Patch, readFm425Table} from './fm-audition.js';
+import {fm425KeyMask, fm425Patch, readFm425Table} from './fm-audition.js';
 import {previewOkiPhrase, readOkiInstrumentTable} from './oki-phrase.js';
 import {previewFmNote} from './fm-note.js';
 import {Cps1Track} from './track.js';
@@ -93,11 +93,14 @@ export class Cps1Score {
           }
           if (row.mnemonic === 'NOTE' && slot.startsWith('FM')) {
             const state = track.getState();
-            const transposeByte = this.#fmTable?.[state.instrument]?.[0] ?? 0;
+            const record = this.#fmTable?.[state.instrument];
+            const keyMask = record ? fm425KeyMask(record) : 15;
+            const transposeByte = record?.[0] ?? 0;
             const instrumentTranspose = transposeByte < 128 ? transposeByte : transposeByte - 256;
             row.fmPreview = previewFmNote(Number(slot.slice(2)) - 1, state,
-              this.#globalTranspose + instrumentTranspose, this.#tiedSlots.has(slot));
-            if (row.fmPreview.writes && state.gate > 0)
+              this.#globalTranspose + instrumentTranspose, this.#tiedSlots.has(slot), keyMask);
+            if (row.fmPreview.writes && !keyMask) this.#openGates.delete(slot);
+            else if (row.fmPreview.writes && state.gate > 0)
               this.#openGates.set(slot, {notePc:row.pc, noteTick:this.#tick});
             if (state.noteFlags & 0x40) this.#tiedSlots.add(slot);
             else this.#tiedSlots.delete(slot);
