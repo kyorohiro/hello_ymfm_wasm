@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {loadMonacoRuntime} from '../../playground/playground_monaco.js?v=fm2610-code-monaco-1';
 import {assembleSongWithLines} from './assembler.js';
+import {readOkiInstrumentTable} from './oki-phrase.js';
 import {Cps1Score} from './score.js';
 
 export function setupSequencer($) {
   const source = $('seqText'), host = $('seqEditor'), status = $('seqStatus');
   const step = $('seqStep'), table = $('seqTrace').tBodies[0];
   let editor, markings, score, lines, loading;
+
+  // Original example entries for instruments 0 and 1, independent of any game ROM.
+  const duetTable = Uint8Array.of(0x80,1,0,0, 0x80,11,0,0);
+  const bank = $('seqOkiTable'), file = $('seqOkiFile');
+  let customTable;
 
   function reset() {
     score = null;
@@ -35,6 +41,10 @@ export function setupSequencer($) {
     try {
       if (!score) {
         const options = {version:$('seqVersion').value,base:0x4000};
+        if (options.version === '4.25') {
+          if (bank.value === 'duet') options.okiInstrumentTable = duetTable;
+          if (bank.value === 'custom') options.okiInstrumentTable = customTable;
+        }
         const built = assembleSongWithLines(source.value,options);
         score = Cps1Score.fromBinary(built.bytes,options);
         lines = built.lines;
@@ -63,7 +73,10 @@ export function setupSequencer($) {
             const name = register === 8 ? ((value & 0x78) ? 'Key On' : 'Key Off') : register < 0x30 ? 'KC' : 'KF';
             return name + ' ' + hex(register) + '←' + hex(value);
           }).join(' · ');
-        } else preview.textContent = item.fmPreview?.reason ?? '';
+        } else if (item.okiPreview?.phrase) {
+          const hex = n => '$'+n.toString(16).toUpperCase().padStart(2,'0');
+          preview.textContent = 'Phrase '+hex(item.okiPreview.phrase)+' · Select '+hex(item.okiPreview.selectByte);
+        } else preview.textContent = item.okiPreview?.reason ?? item.fmPreview?.reason ?? '';
       }
       status.textContent = 'Tick '+frame.tick+(score.ended ? ' · End' : '');
       const last = events.at(-1);
@@ -79,7 +92,35 @@ export function setupSequencer($) {
     }
   };
   source.oninput = reset;
-  $('seqVersion').onchange = reset;
+  $('seqVersion').onchange = () => {
+    $('seqOkiBank').hidden = $('seqVersion').value !== '4.25';
+    reset();
+  };
+  let selectedTable = bank.value;
+  bank.onchange = () => {
+    if (bank.value === 'load') {
+      bank.value = selectedTable;
+      file.click();
+      return;
+    }
+    selectedTable = bank.value;
+    reset();
+  };
+  file.onchange = async () => {
+    const picked = file.files[0];
+    if (!picked) return;
+    file.value = '';
+    try {
+      const bytes = new Uint8Array(await picked.slice(0,512).arrayBuffer());
+      if (!readOkiInstrumentTable(bytes).length) throw Error('No active OKI instrument entries');
+      customTable = bytes;
+      let option = bank.querySelector('[value="custom"]');
+      if (!option) { option = new Option('', 'custom'); bank.add(option); }
+      option.textContent = picked.name;
+      bank.value = selectedTable = 'custom';
+      reset();
+    } catch (error) { status.textContent = error.message; }
+  };
   $('seqReset').onclick = reset;
 
   async function load() {

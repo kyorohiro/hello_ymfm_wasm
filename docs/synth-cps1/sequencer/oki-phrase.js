@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import {octaveOffset} from './encoding.js';
+
+// The v4.25 sample instrument table is in the program image, separate from
+// the OKI sample ROM. Keep its raw phrase byte until a note requests it.
+export function readOkiInstrumentTable(bytes) {
+  if (!(bytes instanceof Uint8Array)) throw TypeError('Expected OKI instrument table bytes');
+  const phrases = [];
+  for (let offset = 0; offset < bytes.length && phrases.length < 128; offset += 4) {
+    if (!(bytes[offset] & 0x80)) break;
+    if (offset + 4 > bytes.length) throw RangeError('Incomplete OKI instrument record ' + phrases.length);
+    phrases.push(bytes[offset + 1]);
+  }
+  return phrases;
+}
+
+export function previewOkiPhrase(version, state, table) {
+  let phrase;
+  if (version === '5.00' || version === '5.02') {
+    phrase = state.noteCode - 1 + octaveOffset(state.noteFlags);
+  } else {
+    const instrument = state.instrument;
+    if (instrument === null) return {reason:'Set INSTR to select a phrase'};
+    if (instrument > 127) return {reason:'Instrument outside mapped range'};
+    if (version === '4.25') {
+      if (!table) return {reason:'Load a 4.25 instrument table'};
+      if (instrument >= table.length) return {reason:'Missing table entry for INSTR ' + instrument};
+      phrase = table[instrument];
+    } else phrase = instrument;
+  }
+  if (phrase < 1 || phrase > 127) return {reason:'Phrase outside mapped range (1–127)'};
+  return {phrase, selectByte:0x80 | phrase};
+}

@@ -15,6 +15,7 @@
 | Show KC/KF/Key On for plain FM notes at their source line | Neutral instrument assumptions; one VGM excerpt | Register-client preview | [Three ordered writes compared](VERIFICATION.md#fm-note-register-preview); timing pending |
 | Trace positive FM gate expiry to originating NOTE and tick | Logical gate counter; captured Key Off encoding | Score API and source-linked UI | Repeat, simultaneous expiry and reset tested; Z80 release tick pending |
 | Connect FM patch, KC/KF, carrier TL, key events and modulation | Exact update arithmetic open | Pending | Compare ordered YM writes and timestamps |
+| Inspect OKI phrase and first command byte | Revision-specific decoder and instrument record mapping | Score API, example and optional 4.25 table import | [Five revision tests](../oki-phrase.test.mjs) and browser table replacement |
 | Connect OKI instrument/sample bank, volume, start/stop, retrigger and allocation | Version-specific sample mapping surveyed | Pending | Compare command pairs, busy voices, SFX conflicts and board bank writes |
 | Expose create/load, bank/track setup, transport, reset, instruction/update step, state and trace to JavaScript | API design | Pending | Pause/resume/reset and trace replay |
 | Add Sequencer mode, editable duet and tick trace with source lines | Assembler PC mapping | Browser editor and trace available | Browser step and mode-switch tests |

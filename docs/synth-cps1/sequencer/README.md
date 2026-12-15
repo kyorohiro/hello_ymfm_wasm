@@ -1,6 +1,6 @@
 # CPS1 Sound Driver / Sequencer V2
 
-Open **Sequencer** to edit the original duet and inspect its instructions. **Step tick** executes all ready tracks for one score tick. The trace shows the slot, PC, source line and instruction in execution order. Select a line number to locate it in the editor. Reset, editing the source, or changing the driver revision rewinds execution; switching workspace modes preserves the current session. Edits live in this page session. The **YM2151 note preview** column lists the KC, KF and Key On register/value pairs generated for a plain FM note. They are available to JavaScript as `frame.instructions[i].fmPreview.writes`. When a previewed FM note’s positive gate counter reaches zero, **Gate end** shows the Key Off write. Its PC and line link point to the originating NOTE, and the note's starting tick distinguishes repeats of the same line. Stepping is silent.
+Open **Sequencer** to edit the original duet and inspect its instructions. **Step tick** executes all ready tracks for one score tick. The trace shows the slot, PC, source line and instruction in execution order. Select a line number to locate it in the editor. Reset, editing the source, or changing the driver revision rewinds execution; switching workspace modes preserves the current session. Edits live in this page session. The **Chip preview** column lists the KC, KF and Key On register/value pairs generated for a plain FM note. They are available to JavaScript as `frame.instructions[i].fmPreview.writes`. When a previewed FM note’s positive gate counter reaches zero, **Gate end** shows the Key Off write. Its PC and line link point to the originating NOTE, and the note's starting tick distinguishes repeats of the same line. Stepping is silent.
 
 The preview interprets the packed note, octave and signed transposes, then uses the Synth's OPM pitch encoder and register client at nominal tuning. It assumes zero instrument transpose and all four operators enabled. Instrument patches, TL updates, sub-tick timing and original driver rounding are pending. For a tie or its continuation, nonzero portamento or bend, or a pitch outside the encodable range, the column gives the reason for omitting the preview. [Reference capture and comparison](VERIFICATION.md#fm-note-register-preview)
 
@@ -22,6 +22,14 @@ phrase:
 VGMTrans dispatches versions 2.00, 3.50, 4.25, 5.00 and 5.02 through its V2 track reader. The first implementation target will be one identified sound ROM revision. The V2 header reader consumes a flags byte and twelve big-endian track pointers (eight FM, four OKI slots). Zero denotes an unused slot. Through 4.25 pointers use the program address space; 5.00 and 5.02 add the song base. A sliced score therefore needs version and address context. The meaning of header flag bit 7 remains open.
 
 Instruction stepping should show the track PC, consumed bytes and generated writes. Update stepping should show all tracks, waits, gates and register changes during a driver update, including updates with no instruction fetch.
+
+## Inspect an OKI phrase
+
+At tick 3 of the duet, OKI1 reads `INSTR 1` and `NOTE 12, 1`. In 2.00 and 3.50 the selected instrument gives phrase 1. In 4.25 the selected program indexes a four-byte instrument record. The built-in **Duet (example)** table maps instrument 1 to phrase 11. In 5.00 and 5.02 the packed note selects the phrase: note code minus one plus the octave offset gives 11. The trace displays `Phrase $0B · Select $8B` for these last three setups.
+
+For 4.25 use **OKI instrument table → Load binary…** to open a raw table starting at its first record. The table lives in the driver program image; the separate OKI sample ROM supplies the waveform. The filename identifies the active table. Choose **None** to inspect an unresolved instrument. Choosing a table rewinds the score. Imported tables stay in the page session. In JavaScript pass the bytes as `okiInstrumentTable` to `Cps1Score.fromBinary` or the score constructor. The programmatic default has no table.
+
+Each resolved OKI NOTE exposes `okiPreview.phrase` (1–127) and `okiPreview.selectByte` (the first start-command byte). The decoder leaves unknown or reserved selections unresolved. Physical voice selection, attenuation, retrigger and acceptance by the chip require further driver evidence. [Format sources](../REFERENCES.md) · [Reference comparison](VERIFICATION.md#oki-phrase-selection)
 
 ## Assemble a song
 

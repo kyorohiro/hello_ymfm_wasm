@@ -79,12 +79,22 @@ try {
       .filter(d=>d.options.className==='seq-current-line').map(d=>d.range.startLineNumber));
     assert.deepEqual(lines,[5]);
   } else assert.equal(await page.locator('#seqText').evaluate(e=>e.value.slice(e.selectionStart,e.selectionEnd).trim()),'NOTE 13, 1');
-  for(let tick=3;tick<=6;tick++) await page.click('#seqStep');
+  await page.click('#seqStep');
+  assert.match(await page.textContent('#seqTrace tbody'), /OKI1.*Phrase \$0B · Select \$8B/);
+  for(let tick=4;tick<=6;tick++) await page.click('#seqStep');
   assert.equal(await page.textContent('#seqStatus'),'Tick 6 · End');
   assert.ok(await page.locator('#seqStep').isDisabled());
+  await page.locator('#seqOkiFile').setInputFiles({name:'test-table.bin',mimeType:'application/octet-stream',
+    buffer:Buffer.from([128,1,0,0,128,9,0,0])});
+  await page.waitForFunction(()=>document.querySelector('#seqOkiTable').value==='custom');
+  for(let tick=0;tick<=3;tick++) await page.click('#seqStep');
+  assert.match(await page.textContent('#seqTrace tbody'), /Phrase \$09 · Select \$89/);
   await page.selectOption('#seqVersion','5.00');
+  assert.ok(await page.locator('#seqOkiBank').isHidden());
   await page.click('#seqStep');
   assert.match(await page.textContent('#seqTrace tbody'),/OKI1\$402010REST 1/);
+  for(let tick=1;tick<=3;tick++) await page.click('#seqStep');
+  assert.match(await page.textContent('#seqTrace tbody'), /Phrase \$0B · Select \$8B/);
   await page.click('#seqReset');
   for (const name of ['Synth','Code','Synth']) {
     await modes.getByRole('button',{name,exact:true}).click();

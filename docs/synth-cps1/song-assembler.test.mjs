@@ -16,7 +16,7 @@ test('original duet assembles, loads and reaches both ENDs in five driver revisi
     const header = Array(25).fill(0);
     header.splice(1, 2, relative ? 0 : 0x40, 25);
     header.splice(17, 2, relative ? 0 : 0x40, relative ? 32 : 33);
-    assert.deepEqual([...bytes], [...header, 8,0,0x2d,0x0e,1,...(relative ? [4] : [0x40,27]),0x17,0x20,0x21,0x17]);
+    assert.deepEqual([...bytes], [...header, 8,0,0x2d,0x0e,1,...(relative ? [4] : [0x40,27]),0x17,0x20,8,1,0x2c,0x17]);
     const score = Cps1Score.fromBinary(bytes, options);
     const trace = [];
     for (let i=0; i<=6; i++) {
@@ -26,7 +26,7 @@ test('original duet assembles, loads and reaches both ENDs in five driver revisi
     }
     assert.deepEqual(trace, [
       [0,'FM1','INSTR'],[0,'FM1','NOTE'],[0,'OKI1','REST'],
-      [3,'FM1','LOOP'],[3,'FM1','NOTE'],[3,'OKI1','NOTE'],
+      [3,'FM1','LOOP'],[3,'FM1','NOTE'],[3,'OKI1','INSTR'],[3,'OKI1','NOTE'],
       [6,'FM1','LOOP'],[6,'FM1','END'],[6,'OKI1','END']
     ]);
     assert.equal(score.ended,true);

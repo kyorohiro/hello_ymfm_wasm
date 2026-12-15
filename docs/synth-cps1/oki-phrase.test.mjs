@@ -1,0 +1,34 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {assembleSong} from './sequencer/assembler.js';
+import {Cps1Score} from './sequencer/score.js';
+import {readOkiInstrumentTable} from './sequencer/oki-phrase.js';
+
+function note(version, source, okiInstrumentTable) {
+  const options = {version,base:0x4000,okiInstrumentTable};
+  const bytes = assembleSong('TRACK OKI3\n'+source+'\nEND',options);
+  return Cps1Score.fromBinary(bytes,options).stepTick().instructions.at(-1).okiPreview;
+}
+
+test('the same score selects an instrument, a table entry or a packed note by revision', () => {
+  const source = 'INSTR 1\nNOTE 12, 1';
+  const table = Uint8Array.of(128,1,0,0,128,7,0,0);
+  for (const version of ['2.00','3.50']) assert.deepEqual(note(version,source),{phrase:1,selectByte:129});
+  assert.deepEqual(note('4.25',source,table),{phrase:7,selectByte:135});
+  for (const version of ['5.00','5.02']) {
+    assert.deepEqual(note(version,source),{phrase:11,selectByte:139});
+    assert.deepEqual(note(version,'OCTAVE 1\nTOGGLE_OCTAVE\nNOTE 1, 1'),{phrase:36,selectByte:164});
+  }
+});
+
+test('missing, terminated, truncated and out-of-range records are explicit', () => {
+  const source = 'INSTR 1\nNOTE 2, 1';
+  assert.match(note('4.25',source).reason,/Load/);
+  assert.match(note('4.25',source,Uint8Array.of(128,2,0,0,0,0,0,0,128,4,0,0)).reason,/Missing/);
+  assert.throws(()=>readOkiInstrumentTable(Uint8Array.of(128,2)),/Incomplete/);
+  assert.match(note('2.00','NOTE 2, 1').reason,/INSTR/);
+  assert.match(note('5.02','NOTE 1, 1').reason,/range/);
+  assert.match(note('5.00','OCTAVE 15\nNOTE 31, 1').reason,/range/);
+  assert.match(note('4.25','INSTR 0\nNOTE 1, 1',Uint8Array.of(128,255,0,0)).reason,/range/);
+});

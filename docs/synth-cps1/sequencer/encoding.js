@@ -11,3 +11,7 @@ export function usesRelativeBranches(version) {
   if (!revisions.includes(version)) throw new RangeError('Unsupported CPS1 revision: ' + version);
   return version === '5.00' || version === '5.02';
 }
+
+export function octaveOffset(noteFlags) {
+  return 12 * ((noteFlags & 7) + ((noteFlags & 8) ? 2 : 0));
+}

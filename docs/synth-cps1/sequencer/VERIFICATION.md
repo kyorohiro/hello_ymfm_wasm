@@ -44,3 +44,9 @@ Using `TRACK FM2`, `OCTAVE 3` and `NOTE 4, 1` in an original fixture produced th
 In the original duet, FM1 NOTE at PC `$401B` starts at tick 0. Its wait is 3 ticks and its initial gate is floor(3 × 255 / 256) = 2. The counter reaches zero on tick 2. The step result contains a release for `$08 ← $00` and no instruction fetch. The loop starts the same NOTE again on tick 3; its release at tick 5 references the same PC and the new start tick. The UI resolves both events to line 5.
 
 The Japan (Ryu) I reference window includes YM2151 CH7 Key Off at sample 316586 (`$08 ← $06`) and CH8 Key Off at sample 320129 (`$08 ← $07`). This checks the register and channel encoding. The capture alone cannot establish whether either command was caused by a gate counter or at which score tick that counter expired. Same-tick release ordering and zero initial gates still need a Z80 trace. [Synthetic regression cases](../fm-note.test.mjs)
+
+## OKI phrase selection
+
+The pinned CPS1TrackV2 and CPS1Instr readers identify separate mappings for 2.00/3.50, 4.25 and 5.00/5.02. For 4.25 the reader walks up to 128 four-byte records while bit 7 of byte zero is set. Byte one supplies the phrase number. VGMTrans subtracts one when indexing its sample collection, which begins with hardware phrase 1. The preview displays the hardware number. The other record fields remain uninterpreted.
+
+The original duet with its synthetic 4.25 table produces select byte `$8B`. In the Champion Edition capture, sample 318634 contains OKI writes `$8B $11` in that order. This verifies the first-byte encoding for phrase 11. The original score bytes, table contents and voice allocation for this passage have not been recovered. A custom test table changes the same NOTE to `$89` without changing the score. In 5.00 the table is unused. [Tests](../oki-phrase.test.mjs) · [Source index](../REFERENCES.md)

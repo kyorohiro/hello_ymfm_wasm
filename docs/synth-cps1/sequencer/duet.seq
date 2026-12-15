@@ -8,5 +8,6 @@ phrase:
 
 TRACK OKI1
     REST 1
-    NOTE 1, 1
+    INSTR 1
+    NOTE 12, 1
     END

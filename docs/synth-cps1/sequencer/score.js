@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {previewOkiPhrase, readOkiInstrumentTable} from './oki-phrase.js';
 import {previewFmNote} from './fm-note.js';
 import {Cps1Track} from './track.js';
 
@@ -7,6 +8,8 @@ import {readSongHeader, slotOrder} from './song-header.js';
 // Logical score time. The original driver's IRQ cadence and slot order need a ROM trace.
 export class Cps1Score {
   #tracks;
+  #version;
+  #okiTable;
   #tick;
   #fault;
   #limit;
@@ -14,13 +17,13 @@ export class Cps1Score {
   #tiedSlots;
   #openGates;
 
-  static fromBinary(bytes, {version, base = 0, headerAddress = base, maxInstructionsPerTick} = {}) {
+  static fromBinary(bytes, {version, base = 0, headerAddress = base, maxInstructionsPerTick, okiInstrumentTable} = {}) {
     const {tracks} = readSongHeader(bytes, {version, base, headerAddress});
     return new Cps1Score(tracks.map(({slot, entry}) => ({slot, entry, base, bytes})),
-      {version, maxInstructionsPerTick});
+      {version, maxInstructionsPerTick, okiInstrumentTable});
   }
 
-  constructor(tracks, {version, maxInstructionsPerTick = 4096} = {}) {
+  constructor(tracks, {version, maxInstructionsPerTick = 4096, okiInstrumentTable} = {}) {
     if (!Array.isArray(tracks) || !tracks.length) throw TypeError('Expected one or more tracks');
     if (!Number.isSafeInteger(maxInstructionsPerTick) || maxInstructionsPerTick < 1)
       throw RangeError('Expected a positive per-tick instruction limit');
@@ -30,6 +33,8 @@ export class Cps1Score {
       bySlot.set(slot, new Cps1Track(bytes, {version, base, entry}));
     }
     this.#tracks = slotOrder.filter(slot => bySlot.has(slot)).map(slot => [slot, bySlot.get(slot)]);
+    this.#version = version;
+    if (okiInstrumentTable !== undefined) this.#okiTable = readOkiInstrumentTable(okiInstrumentTable);
     this.#limit = maxInstructionsPerTick;
     this.reset();
   }
@@ -84,6 +89,8 @@ export class Cps1Score {
             if (state.noteFlags & 0x40) this.#tiedSlots.add(slot);
             else this.#tiedSlots.delete(slot);
           }
+          if (row.mnemonic === 'NOTE' && slot.startsWith('OKI'))
+            row.okiPreview = previewOkiPhrase(this.#version, track.getState(), this.#okiTable);
           instructions.push(row);
         }
       } catch (error) {
