@@ -170,3 +170,18 @@ TRACK FM1
 ```
 
 The audition applies signed instrument transpose and a static TL conversion at maximum master volume. The instrument summary displays the key mask and shows On/Off for each parameter slot. Mask bits $08, $20, $10 and $40 select parameter slots 1 through 4 respectively. Mask zero releases the channel. LFO, key scaling and live driver volume updates await verification. [Verification](VERIFICATION.md#v425-fm-instrument-table)
+
+For V4.25 FM audition, `PAN 0` selects left, `PAN 16` both outputs and `PAN 32` right. A PAN event updates only the output bits in the channel register; a later INSTR keeps the selected routing. Other operands are shown as “Unverified pan value” and leave the audition routing in place. The following fixture uses the step interpreter's zero gate to hold a note. Step to ticks 0, 3 and 6 to hear its position change.
+
+```text
+TRACK FM1
+    PAN 0
+    INSTR 1
+    GATE 0
+    NOTE 13, 1
+    PAN 16
+    REST 1
+    PAN 32
+    REST 1
+    END
+```

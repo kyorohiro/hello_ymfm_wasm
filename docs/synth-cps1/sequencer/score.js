@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {fm425KeyMask, fm425Patch, readFm425Table} from './fm-audition.js';
+import {fm425KeyMask, fm425Patch, fm425Route, readFm425Table} from './fm-audition.js';
 import {previewOkiPhrase, readOkiInstrumentTable} from './oki-phrase.js';
 import {previewFmNote} from './fm-note.js';
 import {Cps1Track} from './track.js';
 
 import {readSongHeader, slotOrder} from './song-header.js';
+
+const fmPanAnchors = new Map([[0,0x40], [0x10,0xc0], [0x20,0x80]]);
 
 // Logical score time. The original driver's IRQ cadence and slot order need a ROM trace.
 export class Cps1Score {
@@ -12,6 +14,7 @@ export class Cps1Score {
   #version;
   #okiTable;
   #fmTable;
+  #fmOutputs;
   #tick;
   #fault;
   #limit;
@@ -46,6 +49,7 @@ export class Cps1Score {
   }
 
   reset() {
+    this.#fmOutputs = new Map();
     this.#globalTranspose = 0;
     this.#tiedSlots = new Set();
     this.#openGates = new Map();
@@ -87,9 +91,18 @@ export class Cps1Score {
           if (instructions.length >= this.#limit) throw Error('Per-tick instruction limit reached');
           const row = {slot, ...track.stepInstruction()};
           if (row.bytes[0] === 0x0a) this.#globalTranspose = row.bytes[1] << 24 >> 24;
+          if (this.#fmTable && row.mnemonic === 'PAN' && slot.startsWith('FM')) {
+            const bits = fmPanAnchors.get(row.bytes[1]);
+            if (bits === undefined) row.fmPreview = {reason:'Unverified pan value'};
+            else {
+              this.#fmOutputs.set(slot, bits);
+              const record = this.#fmTable[track.getState().instrument];
+              if (record) row.fmPreview = {writes:[fm425Route(Number(slot.slice(2))-1, record, bits)]};
+            }
+          }
           if (this.#fmTable && row.mnemonic === 'INSTR' && slot.startsWith('FM')) {
             const record = this.#fmTable[row.bytes[1]];
-            if (record) row.fmPatch = fm425Patch(Number(slot.slice(2))-1, record);
+            if (record) row.fmPatch = fm425Patch(Number(slot.slice(2))-1, record, this.#fmOutputs.get(slot));
           }
           if (row.mnemonic === 'NOTE' && slot.startsWith('FM')) {
             const state = track.getState();

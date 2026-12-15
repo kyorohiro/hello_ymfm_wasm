@@ -32,9 +32,13 @@ export function fm425KeyMask(record) {
   return (record[7] >> 3) & 15;
 }
 
-export function fm425Patch(channel, record) {
+export function fm425Route(channel, record, outputBits) {
+  return {register:0x20 + channel, value:outputBits | (record[5] & 63)};
+}
+
+export function fm425Patch(channel, record, outputBits = 0xc0) {
   const algorithm = record[5] & 7, feedback = (record[5] >> 3) & 7;
-  const writes = [{register:0x20 + channel, value:0xc0 | (record[5] & 63)}];
+  const writes = [fm425Route(channel, record, outputBits)];
   for (let op = 0; op < 4; op++) {
     const volume = record[10 + op * 3];
     // Static reference conversion at maximum master volume, without key scaling.

@@ -22,7 +22,7 @@ All entries below describe the [pinned VGMTrans V2 decoder and its tables](../RE
 | 12–15 | 3 | For corresponding slot at count 1, clear slot, merge first operand into note state as in 04, and jump using next two bytes. Otherwise skip operands. | Verify last iteration and state at destination. |
 | 16 | 2 | Unconditional jump. | Compare cycle length and event order at loop boundary. |
 | 17 | 0 | End track. | Measure key release and remaining OKI playback. |
-| 18 | 1 | Pan, reader describes 00 left, 10 hex centre, 20 hex right. | Measure YM routing thresholds; OKI handling open. |
+| 18 | 1 | Pan, reader describes 00 left, 10 hex centre, 20 hex right. | V4.25 step audition routes the three anchors. Intermediate thresholds, driver update time and OKI handling remain open. |
 | 19 | 1 | Unknown. | Unknown. |
 | 1A | 1 | Reader updates sequence master volume. | Measure when already-sounding channels change. |
 | 1B | 1 | Possible vibrato depth. | Unknown. |

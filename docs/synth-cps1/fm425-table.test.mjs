@@ -115,3 +115,41 @@ test('a new INSTR replaces the preceding note mask on the same track', () => {
   assert.deepEqual(score.stepTick().gateReleases[0].write, {register:8,value:0});
   assert.deepEqual(score.stepTick().instructions[1].fmPreview.writes.at(-1), {register:8,value:64});
 });
+
+test('FM pan routes one sustained note left, centre and right with no retrigger', async () => {
+  const text = 'TRACK FM3\nPAN 0\nINSTR 1\nGATE 0\nNOTE 13, 1\nPAN 16\nREST 1\nPAN 32\nREST 1\nEND';
+  const score = Cps1Score.fromBinary(assembleSong(text,options),options);
+  const chip = await Ym2151.create({moduleFactory:factory, moduleOptions:{
+    wasmBinary:readFileSync(new URL('../generated/ym2151_wasm.wasm',import.meta.url))}});
+  let attacks = 0;
+  try {
+    for (let tick=0; tick<=6; tick++) {
+      const frame=score.stepTick();
+      assert.deepEqual(frame.gateReleases,[]);
+      const writes=frame.instructions.flatMap(row=>row.fmPatch?.writes ?? row.fmPreview?.writes ?? []);
+      for (const {register,value} of writes) {
+        chip.write(0,register); chip.write(1,value);
+        if (register===8 && (value & 120)) attacks++;
+      }
+      if (tick===0) assert.equal(writes[0].value,0x64);
+      if (tick===3 || tick===6)
+        assert.deepEqual(writes,[{register:0x22,value:tick===3 ? 0xe4 : 0xa4}]);
+      const {left,right}=chip.generateStereo(2048);
+      // Skip the first frames on a route change (output pipeline).
+      assert.equal(left.subarray(16).some(v=>v!==0),tick<6);
+      assert.equal(right.subarray(16).some(v=>v!==0),tick>=3);
+    }
+    assert.equal(attacks,1);
+  } finally { chip.dispose(); }
+});
+
+test('unverified PAN operands preserve the last known routing across INSTR', () => {
+  const text='TRACK FM1\nINSTR 0\nPAN 32\nPAN 17\nINSTR 1\nEND\nTRACK FM2\nINSTR 1\nEND';
+  const score=Cps1Score.fromBinary(assembleSong(text,options),options);
+  const rows=score.stepTick().instructions;
+  assert.equal(rows[2].fmPreview.reason,'Unverified pan value');
+  assert.equal(rows[3].fmPatch.writes[0].value,0xa4);
+  assert.equal(rows[5].fmPatch.writes[0].value,0xe4);
+  score.reset();
+  assert.equal(score.stepTick().instructions[0].fmPatch.writes[0].value,0xc7);
+});
