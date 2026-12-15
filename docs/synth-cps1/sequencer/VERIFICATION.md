@@ -56,3 +56,18 @@ The original duet with its synthetic 4.25 table produces select byte `$8B`. In t
 The trace CLI also emits `okiCommands`. A start request is timestamped at its second byte and includes the first byte's time and file offset. Voice numbers run from 1 through 4. The raw 4-bit attenuation code is retained. Stop requests list the voices addressed by the stop mask.
 
 Run the same command above with bounds `318645 318646`. The raw window contains one byte, $11 at offset 29412. Its preceding $8B is outside the window at sample 318644, offset 29408. Together they request phrase 11 on voice 1 with attenuation code 1. This repeated request does not establish whether the chip was busy or how the driver chose the voice. [Command decoding test](../../../scripts/cps1_oki_commands.test.mjs)
+
+### Busy status around the duplicate start
+
+Add `--oki-replay` to the CLI to run the Synth's OKI renderer from VGM time zero. Each decoded command includes the four voice busy bits before and after its write. Use the same capture with bounds `318633 318646`. At sample 318633 the stop changes the renderer mask from $7 to $6. At 318634 the start changes $6 to $7. At 318645 the second start reaches a busy voice 1 ($7 to $7). The renderer ignores a start on an already playing voice. Bit 0 denotes voice 1. This replay uses the embedded sample ROM, clock and recorded waits. It samples the renderer internally and cannot establish whether the Z80 read the port.
+
+For a local Champion Edition driver capture, the [pinned MAME CPS1 map](https://github.com/mamedev/mame/blob/701cae983fdc844788fb9f6b2a2a85100128d927/src/mame/capcom/cps1.cpp#L637) maps the Z80 program address $F002 to the OKI read and write handlers. In the debugger, select the audio CPU, then log both access directions while reproducing the passage:
+
+```text
+focus audiocpu
+wp f002,1,r,1,{ printf "OKI read PC=%04X\n",pc ; g }
+wp f002,1,w,1,{ printf "OKI write PC=%04X byte=%02X\n",pc,wpdata ; g }
+g
+```
+
+Align the log on the stop and both start pairs. A read logged between those writes establishes a port access; inspect the surrounding Z80 instructions to determine which bits it tested. Record the ROM identity and the polling/branch instructions before assigning the result to a driver revision. The read watchpoint records the access only. The debugger documents `wpdata` for writes. [MAME watchpoint commands](https://docs.mamedev.org/debugger/watchpoint.html)
