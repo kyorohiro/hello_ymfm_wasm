@@ -71,3 +71,7 @@ g
 ```
 
 Align the log on the stop and both start pairs. A read logged between those writes establishes a port access; inspect the surrounding Z80 instructions to determine which bits it tested. Record the ROM identity and the polling/branch instructions before assigning the result to a driver revision. The read watchpoint records the access only. The debugger documents `wpdata` for writes. [MAME watchpoint commands](https://docs.mamedev.org/debugger/watchpoint.html)
+
+## FM step audition
+
+The browser regression steps the original duet using a dedicated ymfm endpoint connected to the FM mixer bus. At tick 0 it compares the expanded patch and note preview (25 patch writes plus KC, KF and Key On) in order with the batch sent to that endpoint, and observes nonzero audio output. Tick 2 sends the single gate write $08 ← $00. The FM level falls back below the channel activity threshold. The test steps to the next attack and resets during the held note to check that the bus goes quiet again. These measurements exercise the original demo patch and logical score ticks. They do not measure Z80 register timing or recover a ROM instrument.

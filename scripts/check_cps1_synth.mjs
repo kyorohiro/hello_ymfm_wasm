@@ -41,6 +41,13 @@ try {
   const errors = [];
   page.on('pageerror',e => errors.push(e.message));
   await page.addInitScript(() => {
+    const post = MessagePort.prototype.postMessage;
+    window.fmBatches = [];
+    MessagePort.prototype.postMessage = function(message, ...rest) {
+      if (Array.isArray(message) && message.every(command => command.method === 'writeRegister'))
+        window.fmBatches.push(message.map(command => command.args));
+      return post.call(this,message,...rest);
+    };
     const readSpectrum=AnalyserNode.prototype.getFloatFrequencyData;
     AnalyserNode.prototype.getFloatFrequencyData=function(buffer){
       readSpectrum.call(this,buffer);window.spectrumPeak=Math.max(...buffer);
@@ -60,8 +67,23 @@ try {
   if(process.env.MONACO_MIN) await page.waitForSelector('#seqEditor .monaco-editor');
   await page.click('#seqStep');
   assert.equal(await page.textContent('#seqStatus'),'Tick 0');
-  assert.deepEqual(await page.locator('#seqTrace tbody tr').allTextContents(),
-    ['FM1$40193INSTR $0008 00','FM1$401B5NOTE $0D, 12DKC $28←$0E · KF $30←$00 · Key On $08←$78','OKI1$402110REST 120']);
+  await page.waitForFunction(() => window.peak > .001 && document.querySelector('[data-tab="fm"]').hasAttribute('data-chip-active') && !document.querySelector('#seqStep').disabled);
+  const preview = await page.locator('#seqTrace tbody tr td:last-child').allTextContents();
+  const displayed = preview.flatMap(text => Array.from(text.matchAll(/\$([0-9A-F]{2})←\$([0-9A-F]{2})/g),
+    match => match.slice(1).map(value => parseInt(value,16))));
+  assert.equal(displayed.length,28);
+  assert.deepEqual(await page.evaluate(() => window.fmBatches.at(-1)), displayed);
+  await page.click('#seqStep');
+  await page.click('#seqStep');
+  await page.waitForFunction(() => !document.querySelector('[data-tab=fm]').hasAttribute('data-chip-active') && !document.querySelector('#seqStep').disabled);
+  assert.deepEqual(await page.evaluate(() => window.fmBatches.at(-1)), [[8,0]]);
+  await page.click('#seqStep');
+  await page.waitForFunction(() => document.querySelector('[data-tab=fm]').hasAttribute('data-chip-active'));
+  await page.click('#seqReset');
+  await page.waitForFunction(() => !document.querySelector('[data-tab=fm]').hasAttribute('data-chip-active'));
+  await page.click('#seqStep');
+  assert.deepEqual((await page.locator('#seqTrace tbody tr').allTextContents()).slice(1),
+    ['FM1$401B5NOTE $0D, 12DKC $28←$0E · KF $30←$00 · Key On $08←$78','OKI1$402110REST 120']);
   await page.getByRole('button',{name:'Show source line 5',exact:true}).click();
   if(process.env.MONACO_MIN) assert.ok(await page.locator('#seqEditor .seq-current-line').count());
   else assert.equal(await page.locator('#seqText').evaluate(e=>e.value.slice(e.selectionStart,e.selectionEnd).trim()),'NOTE 13, 1');

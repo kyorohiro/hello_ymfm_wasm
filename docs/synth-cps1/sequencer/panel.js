@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {loadMonacoRuntime} from '../../playground/playground_monaco.js?v=fm2610-code-monaco-1';
+import {auditionPatch} from './fm-audition.js';
 import {assembleSongWithLines} from './assembler.js';
 import {readOkiInstrumentTable} from './oki-phrase.js';
 import {Cps1Score} from './score.js';
@@ -7,7 +8,7 @@ import {Cps1Score} from './score.js';
 const hex = (value, digits = 2) => value.toString(16).toUpperCase().padStart(digits, '0');
 const hexBytes = bytes => Array.from(bytes, byte => hex(byte)).join(' ');
 
-export function setupSequencer($) {
+export function setupSequencer($, audio) {
   const source = $('seqText'), host = $('seqEditor'), status = $('seqStatus');
   const step = $('seqStep'), table = $('seqTrace').tBodies[0];
   const monitor = $('seqTracks'), tracksBody = monitor.querySelector('tbody');
@@ -29,7 +30,18 @@ export function setupSequencer($) {
   const bank = $('seqOkiTable'), file = $('seqOkiFile');
   let customTable;
 
+  const audibleSlots = new Set();
+  let generation = 0, pendingAudio = false;
+  function silence() {
+    generation++;
+    pendingAudio = false;
+    audio.stop();
+    step.disabled = source.disabled || !!score?.ended || !!score?.getState().fault;
+  }
+
   function reset() {
+    silence();
+    audibleSlots.clear();
     binary = null;
     binaryView.hidden = true;
     dump.textContent = '';
@@ -69,7 +81,9 @@ export function setupSequencer($) {
     }
   }
 
-  step.onclick = () => {
+  step.onclick = async () => {
+    const current = generation;
+    step.disabled = true;
     try {
       if (!score) {
         const options = {version:$('seqVersion').value,base:0x4000};
@@ -93,6 +107,7 @@ export function setupSequencer($) {
         slot, pc:notePc, mnemonic:'Gate end', operands:['(note at tick '+noteTick+')'], fmPreview:{writes:[write]}
       }));
       const events = [...releases, ...frame.instructions];
+      const writes = [];
       for (const item of events) {
         const row = table.insertRow();
         const line = lines.get(item.pc);
@@ -105,7 +120,23 @@ export function setupSequencer($) {
         row.cells[2].replaceChildren(button);
         row.insertCell().textContent = item.bytes ? hexBytes(item.bytes) : '—';
         const preview = row.insertCell();
-        if (item.fmPreview?.writes) {
+        if (item.slot.startsWith('FM') && item.mnemonic === 'INSTR') {
+          const channel = Number(item.slot.slice(2)) - 1;
+          const patch = auditionPatch(channel, item.bytes[1]);
+          if (patch) {
+            audibleSlots.add(item.slot);
+            writes.push(...patch);
+            const details = document.createElement('details');
+            const summary = document.createElement('summary');
+            summary.textContent = 'Demo voice 0';
+            details.append(summary, patch.map(w => '$'+hex(w.register)+'←$'+hex(w.value)).join(' · '));
+            preview.append(details);
+          } else {
+            if (audibleSlots.delete(item.slot)) writes.push({register:8,value:channel});
+            preview.textContent = 'No audition instrument';
+          }
+        } else if (item.fmPreview?.writes) {
+          if (audibleSlots.has(item.slot)) writes.push(...item.fmPreview.writes);
           const hex = value => '$' + value.toString(16).toUpperCase().padStart(2, '0');
           preview.textContent = item.fmPreview.writes.map(({register,value}) => {
             const name = register === 8 ? ((value & 0x78) ? 'Key On' : 'Key Off') : register < 0x30 ? 'KC' : 'KF';
@@ -123,8 +154,19 @@ export function setupSequencer($) {
         showLine(lines.get(frame.fault.pc));
         throw Error(frame.fault.slot+' · '+frame.fault.message);
       }
+      if (writes.length) {
+        pendingAudio = true;
+        const port = await audio.prepare();
+        if (current !== generation) return;
+        pendingAudio = false;
+        port.postMessage(writes.map(({register,value}) => ({method:'writeRegister',args:[register,value]})));
+      }
+      if (score.ended) audio.stop();
       step.disabled = score.ended;
     } catch (error) {
+      if (current !== generation) return;
+      pendingAudio = false;
+      audio.stop();
       status.textContent = error.message;
       step.disabled = true;
     }
@@ -179,8 +221,11 @@ export function setupSequencer($) {
       host.hidden = true;
     }
   }
-  return () => {
-    loading ??= load().catch(error => {status.textContent = error.message; loading = null;});
-    editor?.layout();
+  return {
+    leave() { if (pendingAudio) reset(); else silence(); },
+    open() {
+      loading ??= load().catch(error => {status.textContent = error.message; loading = null;});
+      editor?.layout();
+    }
   };
 }

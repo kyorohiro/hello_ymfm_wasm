@@ -135,6 +135,9 @@ for (let ch=0;ch<8;ch++) {
   });
 }
 
+function createFmBusEndpoint(bus) {
+  return createYm2151Audio(context, bus, {processorName:'cps1-fm', workletUrl:new URL('./fm-worklet.js',import.meta.url)});
+}
 async function startAudio() {
   if (audio) {await context.resume();return;}
   if (starting) return starting;
@@ -147,7 +150,7 @@ async function startAudio() {
       master.gain.value = Number($('master').value)/100;
       await context.audioWorklet.addModule(new URL('./oki-worklet.js',import.meta.url));
       const buses = {fm:context.createGain(),pcm:context.createGain()};
-      fm = await createYm2151Audio(context,buses.fm,{processorName:'cps1-fm',workletUrl:new URL('./fm-worklet.js',import.meta.url)});
+      fm = await createFmBusEndpoint(buses.fm);
       fm.port.postMessage({fmMutes});
       fm.port.onmessage=({data})=>{
         if(timedReply(data))return;
@@ -269,7 +272,19 @@ const synthView = {source:'fm',performance:'keyboardPanel'};
 let codeView = 'code', lastCodeChip='fm';
 let files;
 let pcmKeyboard=false;
-const openSequencer = setupSequencer($);
+let seqFm, seqStarting;
+const sequencer = setupSequencer($, {
+  async prepare() {
+    await startAudio();
+    if (!seqFm) {
+      seqStarting ??= createFmBusEndpoint(audio.buses.fm)
+        .then(endpoint => seqFm = endpoint).finally(() => { seqStarting = null; });
+      await seqStarting;
+    }
+    return seqFm.port;
+  },
+  stop() { seqFm?.port.postMessage({method:'allNotesOff'}); }
+});
 function renderWorkspace() {
   const synth = main.dataset.mode === 'synth';
   const sequence = main.dataset.mode === 'sequencer';
@@ -304,6 +319,7 @@ function renderWorkspace() {
 function changeMode(mode) {
   if (mode === 'synth') synthView.performance = 'keyboardPanel';
   if (main.dataset.mode === mode) {renderWorkspace();return;}
+  if (main.dataset.mode === 'sequencer') sequencer.leave();
   main.dataset.mode = mode;
   const codeTab = tabs.find(tab=>tab.dataset.tab==='code');
   const keyboardTab = tabs.find(tab=>tab.dataset.tab==='keyboardPanel');
@@ -317,7 +333,7 @@ function changeMode(mode) {
     $('performanceTabs').append(keyboardTab,codeTab);
   }
   renderWorkspace();
-  if (mode === 'sequencer') openSequencer();
+  if (mode === 'sequencer') sequencer.open();
 }
 $('seqMode').onclick = () => changeMode('sequencer');
 $('synthMode').onclick = () => changeMode('synth');
