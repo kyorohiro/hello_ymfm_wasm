@@ -89,6 +89,8 @@ segapcm_monitor.js
 oki6258_samples.js
 dac_samples.js
 gym_file.js
+mdx_import.js
+mdx_worker.js
 sample_window.js
 ym2612_dac_monitor.js
 pwm_samples.js
@@ -268,6 +270,7 @@ pokey.js
 pokeysynth.js
 pokeyaudioengine.js
 okim6258audioengine.js
+okim6258synth.js
 qsoundpcm.js
 okim6295audioengine.js
 ym2610b.js
@@ -453,7 +456,12 @@ perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./synth-2a03/#./synth-2a03/#g' "${STAGE_D
 mkdir -p "${STAGE_DIR}/synth-cps2"
 cp "${ROOT_DIR}/docs/synth-cps2/bank-wave.js" "${STAGE_DIR}/synth-cps2/"
 perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./synth-cps2/#./synth-cps2/#g; s#\.\./synth-cps1/#./synth-cps1/#g' "${STAGE_DIR}/qsound_monitor.js"
-mkdir -p "${STAGE_DIR}/synth-cps1"
+mkdir -p "${STAGE_DIR}/synth-x-fm2151" "${STAGE_DIR}/synth-cps1"
+for file in mdx.js mdx-encoder.js mdx-playback.js pcm8-mix.js lzx.js; do
+  cp "${ROOT_DIR}/docs/synth-x-fm2151/${file}" "${STAGE_DIR}/synth-x-fm2151/"
+done
+cp "${ROOT_DIR}/docs/synth-cps1/opm.js" "${STAGE_DIR}/synth-cps1/"
+perl -0pi -e 's#\.\./synth-x-fm2151/#./synth-x-fm2151/#g' "${STAGE_DIR}/mdx_import.js" "${STAGE_DIR}/mdx_worker.js"
 cp "${ROOT_DIR}/docs/synth-cps1/song-samples.js" "${ROOT_DIR}/docs/synth-cps1/sample-view.js" "${STAGE_DIR}/synth-cps1/"
 perl -0pi -e 's#\.\./js/#./js/#g; s#\.\./synth-cps1/#./synth-cps1/#g; s#\.\./generated/#./generated/#g' "${STAGE_DIR}/pwm_monitor.js" "${STAGE_DIR}/oki6258_monitor.js" "${STAGE_DIR}/opn_adpcm_a_waves.js" "${STAGE_DIR}/ymf278b_pcm_monitor.js" "${STAGE_DIR}/oki6295_monitor.js" "${STAGE_DIR}/k054539_instruments.js" "${STAGE_DIR}/pcm_instrument_samples.js" "${STAGE_DIR}/c140_instruments.js" "${STAGE_DIR}/oki6295_instruments.js" "${STAGE_DIR}/rf5c68_monitor.js" "${STAGE_DIR}/pcm_monitor_cursor.js" "${STAGE_DIR}/msm5205_monitor.js" "${STAGE_DIR}/y8950_adpcm_monitor.js" "${STAGE_DIR}/stream_monitor_cursor.js" "${STAGE_DIR}/c140_monitor.js" "${STAGE_DIR}/c352_monitor.js" "${STAGE_DIR}/k053260_monitor.js" "${STAGE_DIR}/ymz280b_instruments.js" "${STAGE_DIR}/ymz280b_monitor.js" "${STAGE_DIR}/x1_010_monitor.js" "${STAGE_DIR}/k054539_monitor.js" "${STAGE_DIR}/segapcm_monitor.js"
 

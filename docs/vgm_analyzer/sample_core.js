@@ -19,7 +19,8 @@ export async function extractSamples(source, { signal, roms = {} } = {}) {
   const parser = new Ym2612VGM(source, { logger: { warn: m => warnings.add(m) } });
   if (parser.header.wonderswanClock & 0xc0000000) throw new Error('WonderSwan waveform extraction requires a single chip without variant flags');
   const opl4 = createYmf278bSamples(parser.header.ymf278bClock & 0x3fffffff, roms.ymf278bWave);
-  const oki = createOki6258Samples(parser.header.okim6258Clock, parser.header.okim6258Flags);
+  const oki = createOki6258Samples(parser.header.okim6258Clock & ~0x40000000, parser.header.okim6258Flags);
+  const secondOki=parser.header.okim6258Clock & 0x40000000 ? createOki6258Samples(parser.header.okim6258Clock & ~0x40000000,parser.header.okim6258Flags) : null;
   const dac = createDacSamples();
   const gb = createGameboyWaves();
   const ws = parser.header.wonderswanClock ? createWonderSwanWaves(parser.header.wonderswanClock & 0x3fffffff) : null;
@@ -173,6 +174,10 @@ export async function extractSamples(source, { signal, roms = {} } = {}) {
       rf.apply({type:'rf5c164-data',data,offset,chipIndex:0},time);
     }}
   };
+  if(secondOki){
+    const second={writeRegister:(r,v)=>secondOki.write(r,v,time)};
+    targets.resolveChip=(type,index)=>type==='okim6258' && index===1?second:index===0?targets[type]:undefined;
+  }
   for (let count = 0; ; count++) {
     if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
     const e = parser.playStep(targets);
@@ -184,11 +189,14 @@ export async function extractSamples(source, { signal, roms = {} } = {}) {
     if (count % 4096 === 4095) await new Promise(resolve => setTimeout(resolve, 0));
   }
   if (parser.header.ym2608Clock & 0x40000000) warnings.add('Second YM2608 chip is not analyzed.');
-  oki.finish(time,'VGM end');
-  const okiBase=samples.length;
-  for(const sample of oki.samples)samples.push({...sample,id:sample.id+okiBase});
-  for(const event of oki.events)events.push({...event,sampleId:event.sampleId+okiBase});
-  for(const warning of oki.warnings)warnings.add(warning);
+  for(const [index,chip] of [oki,secondOki].entries()){
+    if(!chip)continue;
+    chip.finish(time,'VGM end');
+    const base=samples.length;
+    for(const sample of chip.samples)samples.push({...sample,id:sample.id+base});
+    for(const event of chip.events)events.push({...event,channel:index+1,sampleId:event.sampleId+base});
+    for(const warning of chip.warnings)warnings.add(warning);
+  }
   if(oki.samples.length)warnings.add('OKIM6258 captures are play/stop register streams, not recovered instruments. JSON preserves timing, data, pan and clock/divider writes. Preview/WAV replays up to 10 seconds with a fresh divider phase at each start.');
   sega.finish(time);
   const segaBase=samples.length;

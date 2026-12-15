@@ -82,9 +82,11 @@ test('OKI initial committed clock and unfinished clock writes survive a stopped 
  const pcm=await renderSamplePreview(t.samples[0],t.events[0],{getFactory:getNodePlaybackFactory});assert(pcm.left.every(Number.isFinite));assert(pcm.left.some(v=>v!==0));
 });
 test('OKI unsupported formats, recording and second instance are explicit; preview bounded and cancellable scan',async()=>{
- for(const [flags,clock] of [[0,8192000],[12,0x407d0000]]){
+ for(const [flags,clock] of [[0,8192000],[0,0x407d0000]]){
   const r=await extractSamples(file([...write(0,2),...write(1,0x77),0x61,20,0,0x66],flags,clock));assert.equal(r.samples.length,0);assert.match(r.warnings.join(' '),/3-bit/);
  }
+ const dual=await extractSamples(file([...write(0,2),...write(0x80,2),...write(1,0x77),...write(0x81,0x12),0x61,20,0,0x66],12,0x407d0000));
+ assert.deepEqual(dual.events.map(e=>[e.channel,e.sampleId]),[[1,1],[2,2]]);
  const rec=await extractSamples(file([...write(0,4),...write(1,0x77),0x61,20,0,...write(0x80,2),0x66]));assert.equal(rec.samples.length,0);assert.match(rec.warnings.join(' '),/recording/);assert.match(rec.warnings.join(' '),/Second|second/);
  const t=createOki6258Samples(8192000,12);t.write(0,2,0);t.write(1,0x77,0);t.finish(882000,'VGM end');
  const pcm=await renderSamplePreview(t.samples[0],t.events[0],{getFactory:getNodePlaybackFactory});assert.equal(pcm.left.length,441000);

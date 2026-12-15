@@ -8,29 +8,30 @@ import {extractSamples} from './sample_core.js';
 import {renderSamplePreview} from './sample_render.js';
 import {drawWave} from '../synth-cps1/sample-view.js';
 
-export function createOki6258Cursor(buffer) {
+export function createOki6258Cursor(buffer,index=0) {
   let registers;
   const ignoreStream = {writeRegister() {}};
+  const target={writeRegister(r,v){registers.write(r,v);}};
   return createStreamMonitorCursor(buffer, {
     reset(header) {
-      registers = createOki6258Registers(header.okim6258Clock, header.okim6258Flags);
+      registers = createOki6258Registers(header.okim6258Clock & 0x3fffffff, header.okim6258Flags);
     },
     // Direct commands for other chips need no targets. Timed stream writes
     // are dispatched separately by the parser as the cursor consumes waits.
     onEvent(event) {
-      if (event.type === 'okim6258-write' && !event.chipIndex) registers.write(event.register, event.value);
+      if (event.type === 'okim6258-write' && (event.chipIndex??0)===index) registers.write(event.register, event.value);
     },
     targets: {
-      okim6258: {writeRegister(r,v) {registers.write(r,v);}},
-      resolveChip() {return ignoreStream;},
+      okim6258: index===0?target:ignoreStream,
+      resolveChip(type,i) {return type==='okim6258' && i===index?target:ignoreStream;},
     },
     snapshot() {return registers.state;},
   });
 }
 
-export function mountOki6258Monitor(root, buffer) {
+export function mountOki6258Monitor(root, buffer,index=0) {
   root.className = 'oki6258-monitor';
-  const readout = mountRegisterReadout(root, 'OKIM6258', createOki6258Cursor(buffer),
+  const readout = mountRegisterReadout(root, 'OKIM6258', createOki6258Cursor(buffer,index),
     ['Playback command','Output','Input clock','Divider','Sample rate'], state => {
       const divisor = oki6258Divisor(state.divider);
       return [state.playing ? 'Play' : 'Stop', ['Left + right','Left','Right','Off'][state.pan],
@@ -92,7 +93,7 @@ export function mountOki6258Monitor(root, buffer) {
       try {
         const result = await extractSamples(buffer, {signal:own.signal});
         if (own.signal.aborted) return;
-        captures = {time:result.time, events:result.events.filter(e => e.chip === 'okim6258'),
+        captures = {time:result.time, events:result.events.filter(e => e.chip === 'okim6258' && e.channel===index+1),
           samples:new Map(result.samples.filter(s => s.chip === 'okim6258').map(s => [s.id,s]))};
       } catch (error) {
         if (!own.signal.aborted) caption.textContent = error.message;

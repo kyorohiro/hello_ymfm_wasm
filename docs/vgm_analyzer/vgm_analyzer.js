@@ -120,6 +120,7 @@ import segaPsgModuleFactory from "../generated/segapsg_wasm.js?v=channel-mute-1"
 const segaPsgWasmUrl = new URL('../generated/segapsg_wasm.wasm?v=channel-mute-1', import.meta.url);
 const gameboyApuWasmUrl = new URL('../generated/gameboy_apu_wasm.wasm?v=seek-state-1', import.meta.url);
 import { VgmPlayer } from "../js/vgmplayer.js?v=pokey-vgm-1";
+import {associateMdxBanks,importMdx} from './mdx_import.js';
 import { isGymFile, convertGymToVgm } from "./gym_file.js";
 import { looksLikeS98, convertS98ToVgm } from "../js/s98_file.js";
 import { maybeDecodeVgmFile, parseVgmMetadata, VGM_METADATA_FIELDS } from "../js/vgm_file.js";
@@ -4363,6 +4364,8 @@ async function loadTrackFile(file, preserveEditor, requestedAt, progress) {
         registerContinuousHes(buffer, rawBuffer, track);
         sourceHeader = {format:'HES', track, untimed:true, analysisPreviewSeconds:5};
       }
+    } else if (/\.mdx$/i.test(file.name)) {
+      ({buffer,sourceHeader}=await importMdx(file,rawBuffer));
     } else {
       buffer = await maybeDecodeVgmFile(rawBuffer);
       if (isGymFile(buffer, file.name)) {
@@ -4767,7 +4770,7 @@ async function prepareConsoleTrack(song) {
 }
 
 document.getElementById('consoleFolder').onchange = event => {
-  const files = Array.from(event.target.files).filter(file => /\.(sid|gsf|minigsf|gsflib|2sf|mini2sf|2sflib|ssf|minissf|ssflib|psf|minipsf|psf1?lib|zip|vgm|vgz|s98|gym|gbs|nsfe?|hes|m3u|spc)$/i.test(file.name));
+  const files = Array.from(event.target.files).filter(file => /\.(sid|gsf|minigsf|gsflib|2sf|mini2sf|2sflib|ssf|minissf|ssflib|psf|minipsf|psf1?lib|zip|vgm|vgz|s98|gym|mdx|pdx|gbs|nsfe?|hes|m3u|spc)$/i.test(file.name));
   event.target.value = '';
   if (files.length) void importPlaylistFiles(files);
 };
@@ -4799,7 +4802,7 @@ async function importPlaylistFiles(selection) {
 }
 
 function importExpandedPlaylist(files, requestedAt) {
-  const tracks = files.filter(file => /\.(vgm|vgz|s98|gym|gbs|nsfe?|hes|spc|sid)$/i.test(file.name));
+  const tracks = files.filter(file => /\.(vgm|vgz|s98|gym|mdx|gbs|nsfe?|hes|spc|sid)$/i.test(file.name));
   for (const [members, playable] of [[/\.(gsf|minigsf|gsflib)$/i,/\.(gsf|minigsf)$/i],
       [/\.(2sf|mini2sf|2sflib)$/i,/\.(2sf|mini2sf)$/i],
       [/\.(ssf|minissf|ssflib)$/i,/\.(ssf|minissf)$/i],
@@ -4818,6 +4821,8 @@ function importExpandedPlaylist(files, requestedAt) {
       }});
     }
   }
+  const bankImport=!tracks.length && files.some(file=>/\.pdx$/i.test(file.name));
+  associateMdxBanks(tracks.length?tracks:playlistFiles,files,bankImport?playlistFiles[playlistIndex]:null);
   const revision = tracks.length ? ++playlistRevision : playlistRevision;
   if (tracks.length) {
     songPlayer?.stop();
@@ -4872,13 +4877,17 @@ function importExpandedPlaylist(files, requestedAt) {
         await loadRomFile(file, handleYmf278bRomFile);
       } else if (/\.bin$/i.test(file.name)) {
         await loadRomFile(file, handleYm2608RomFile);
-      } else if (!/\.(vgm|vgz|s98|gym|gbs|nsfe?|hes|m3u|spc|sid|gsf|minigsf|gsflib|2sf|mini2sf|2sflib|ssf|minissf|ssflib|psf|minipsf|psf1?lib)$/i.test(file.name)) {
+      } else if (!/\.(vgm|vgz|s98|gym|mdx|pdx|gbs|nsfe?|hes|m3u|spc|sid|gsf|minigsf|gsflib|2sf|mini2sf|2sflib|ssf|minissf|ssflib|psf|minipsf|psf1?lib)$/i.test(file.name)) {
         rejected.push(file.name);
       }
     }
     if (tracks.length) await loadPlaylistTrack(0, false, revision, requestedAt);
     if (!tracks.length && files.some(file => /\.(gsflib|2sflib|ssflib|psf1?lib)$/i.test(file.name))) setStatus('Choose a song together with its library files.');
-    if (rejected.length) setStatus(`Unsupported files: ${rejected.join(", ")}. Import VGM, VGZ, S98, GYM, HES, NSF/NSFe, GBS, SPC, SID, SSF/miniSSF, PSF1/miniPSF, GSF/miniGSF, 2SF/mini2SF, yrw801.rom or a YM2608 ROM .bin file.`);
+    if (bankImport && revision===playlistRevision) {
+      if (/\.mdx$/i.test(playlistFiles[playlistIndex]?.name)) await loadPlaylistTrack(playlistIndex,false,revision,requestedAt);
+      else setStatus('Select the MDX song for this PDX bank.');
+    }
+    if (rejected.length) setStatus(`Unsupported files: ${rejected.join(", ")}. Import VGM, VGZ, S98, GYM, MDX (+ PDX), HES, NSF/NSFe, GBS, SPC, SID, SSF/miniSSF, PSF1/miniPSF, GSF/miniGSF, 2SF/mini2SF, yrw801.rom or a YM2608 ROM .bin file.`);
   });
 }
 
@@ -5541,10 +5550,13 @@ function configureChipMonitorTabs(vgm) {
     cursorMonitors.push(mountPwmMonitor(root, currentBuffer));
     add('32X PWM', root);
   }
-  if (has('okim6258') && !(noteishHeader.okim6258Clock & 0xc0000000) && (noteishHeader.okim6258Flags & 4)) {
-    const root = document.createElement('section');
-    cursorMonitors.push(mountOki6258Monitor(root, currentBuffer));
-    add('OKIM6258', root);
+  if (has('okim6258') && !(noteishHeader.okim6258Clock & 0x80000000) && (noteishHeader.okim6258Flags & 4)) {
+    const count=noteishHeader.okim6258Clock & 0x40000000 ? 2 : 1;
+    for(let i=0;i<count;i++){
+      const root=document.createElement('section');
+      cursorMonitors.push(mountOki6258Monitor(root,currentBuffer,i));
+      add(count===1?'OKIM6258':'OKIM6258 '+(i+1),root);
+    }
   }
   if (has('msm5205') && !(noteishHeader.msm5205Clock & 0xc0000000) && vgm.analyzeCommandUsage().has('0x32')) {
     const root = document.createElement('section');

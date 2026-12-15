@@ -45,13 +45,14 @@ export function* repeatedEvents({timeline,start,period,extra,parts}) {
   for (let i=end;i<events.length;i++) yield {...events[i],tick:events[i].tick+extra*period};
 }
 
-export function encodeMdxTimeline(timeline) {
-  const chunks=mdxCommandChunks(timeline);
+export function encodeMdxTimeline(timeline,maxSamples,maxBytes=Infinity) {
+  const chunks=mdxCommandChunks(timeline,maxSamples);
   const parts=[];
   let size=0,part=chunks.next();
   while (!part.done) {
     parts.push(part.value);
     size+=part.value.length;
+    if(size>maxBytes)throw Error('Expanded MDX exceeds the analysis byte limit ('+maxBytes+' bytes).');
     part=chunks.next();
   }
   const bytes=new Uint8Array(size);

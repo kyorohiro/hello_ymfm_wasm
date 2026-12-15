@@ -141,7 +141,7 @@ const composition = {
   ym3812: ['ym3812','psg','okim6295'], ymf262: ['ymf262','psg'],
   huc6280: ['huc6280','msm5205'], msm5205:['msm5205'], segapcm: ['segaPcm','psg'], nes: ['nesApu'], gameboy: ['gameBoyDmg'], wonderswan: ['wonderswan'], pokey:['pokey'], okim6258: ['okim6258'], okim6295: ['okim6295'],
 };
-const dualKinds = new Set(['x1010','ymz280b','c352','c140','k054539','k053260','ym2612','ym2608','ym2610','gameBoyDmg','psg']);
+const dualKinds = new Set(['x1010','ymz280b','c352','c140','k054539','k053260','ym2612','ym2608','ym2610','gameBoyDmg','psg','okim6258']);
 export function selectPlaybackConfiguration(vgm) {
   const header = {...vgm.header};
   const usage=vgm.analyzeCommandUsage();
@@ -172,11 +172,11 @@ export function selectPlaybackConfiguration(vgm) {
       throw new Error('QSound PCM preview supports one QSound chip and input clocks up to 8 MHz');
     if (header.pokeyClock) pokeyPlaybackConfiguration(header.pokeyClock);
     if (header.nesApuClock) validateNesApuClock(header.nesApuClock & 0x3fffffff);
-    if (header.okim6258Clock) validateOki6258Header(header);
+    if (header.okim6258Clock) validateOki6258Header({...header,okim6258Clock:header.okim6258Clock & ~0x40000000});
     if (header.ay8910Clock) validateAyPlaybackHeader({ay8910Clock:header.ay8910Clock,ay8910Type:header.ay8910Type,ay8910Flags:header.ay8910Flags});
     // These are compatibility paths (monitors and snapshots), not an allowlist.
     // Any other combination of supported chips is assembled by the mixer.
-    if (chips.some(c=>dualKinds.has(c.id) && (c.rawClock & 0x40000000)) || (header.ym2612Clock & 0x80000000) || header.x1010Clock || header.ymz280bClock || header.rf5c68Clock || header.k053260Clock || header.k054539Clock || header.c140Clock || header.c352Clock || kind==='msm5205' || !chips.every(c=>composition[kind].includes(c.id) || c.id==='okim6258')) kind='mixed';
+    if (chips.some(c=>dualKinds.has(c.id) && (c.rawClock & 0x40000000) && !(c.id==='okim6258' && kind==='ym2151')) || (header.ym2612Clock & 0x80000000) || header.x1010Clock || header.ymz280bClock || header.rf5c68Clock || header.k053260Clock || header.k054539Clock || header.c140Clock || header.c352Clock || kind==='msm5205' || !chips.every(c=>composition[kind].includes(c.id) || c.id==='okim6258')) kind='mixed';
   } catch (error) { throw new PlaybackError('UNSUPPORTED_CONFIGURATION', error.message, {kind,header}); }
   const sources = chips.flatMap(chip => {
     if (chip.id === 'c140' && header.c140Banking===2) {
@@ -523,9 +523,23 @@ export async function createPlaybackEngine(vgm, {getFactory, masterVolume=1, rom
       attachOki6295(engine, oki);
     }
     if (configuration.kind!=='mixed' && vgm.header.okim6258Clock && typeof engine.writeOki6258 !== 'function') {
-      const oki = await Oki6258AudioEngine.create({moduleFactory:await resource('okim6258'),clock:vgm.header.okim6258Clock,flags:vgm.header.okim6258Flags,outputSampleRate:engine.sampleRate()});
+      const oki = await Oki6258AudioEngine.create({moduleFactory:await resource('okim6258'),clock:vgm.header.okim6258Clock & 0x3fffffff,flags:vgm.header.okim6258Flags,outputSampleRate:engine.sampleRate()});
       mixer.addSource('okim6258', oki, 'processFrames', engine.sampleRate(),1);
       attachOki6258(engine,oki);
+      if(vgm.header.okim6258Clock & 0x40000000){
+        const second=await Oki6258AudioEngine.create({moduleFactory:await resource('okim6258'),clock:vgm.header.okim6258Clock & 0x3fffffff,flags:vgm.header.okim6258Flags,outputSampleRate:engine.sampleRate()});
+        mixer.addSource('okim6258:2',second,'processFrames',engine.sampleRate(),1);
+        const firstWrite=engine.writeOki6258;
+        attachOki6258(engine,second);
+        engine.writeOki6258=firstWrite;
+        engine.setOkiMuted=value=>{oki.setOkiMuted(value);second.setOkiMuted(value);};
+        const targets=createVgmTargets(engine);
+        const secondTarget={writeRegister:(r,v)=>second.writeOki6258(r,v)};
+        engine.getVgmTarget=(type,index=0)=>index===0 ? targets[type] :
+          index===1 && type==='okim6258' ? secondTarget : undefined;
+        // The YM2151 checkpoint contains only one attached decoder. Replay both on seek.
+        engine.supportsState=()=>false;
+      }
     }
     if (configuration.header.ym2608Clock && allowMissingYm2608RhythmRom && !roms.ym2608AdpcmA) engine.setRhythmMuted(true);
     if (roms.ym2608AdpcmA && engine.loadAdpcmARom) engine.loadAdpcmARom(roms.ym2608AdpcmA);

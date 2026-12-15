@@ -1,3 +1,4 @@
+import {associateMdxBanks} from './mdx_import.js';
 import {readNsfHeader} from './nsf/driver.js';
 import {hesPlaylistRow,expandHesPlaylist,readHesPlaylists} from './hes/subtunes.js';
 import {processWithHesFade} from './hes/fade.js';
@@ -21,7 +22,7 @@ function setup(load = async () => true, desktopHost = {}) {
   const input = element();
   const context = vm.createContext({
     connectDesktop: options => connectDesktop(options, desktopHost),
-    readNsfHeader,hesPlaylistRow,expandHesPlaylist,readHesPlaylists,console, performance, songPlayer:null, playlistList: list, playlistSummary: element(), fileInput: input,
+    associateMdxBanks,readNsfHeader,hesPlaylistRow,expandHesPlaylist,readHesPlaylists,console, performance, songPlayer:null, playlistList: list, playlistSummary: element(), fileInput: input,
     playlistLoopCheckbox: Object.assign(element(), { checked: false }), playlistLoopControl: element(),
     playlistPrevButton: element(), playlistNextButton: element(), wavExportBusy: false,
     document: { createElement: element, getElementById: element }, currentBuffer: null, spcView:{active:false},
@@ -323,4 +324,12 @@ test('NSF default song, M3U ordering, hex IDs and timing select the right playli
   await p.context.importPlaylistFiles([song,{name:'test.m3u',arrayBuffer:async()=>list.buffer}]);
   assert.deepEqual(p.list.children.map(row=>row.children[0].textContent),['test.nsf · 1 · First','test.nsf · 3 · Last']);
   assert.deepEqual(p.list.children.map(row=>row.children[0].children[0].textContent),['0:03','∞']);
+});
+
+test('MDX playlist retains its song for a later PDX import', async () => {
+  const p = setup();
+  await p.add(['song.mdx']);
+  await p.add(['SAMPLES.PDX']);
+  assert.deepEqual(p.calls, [['load', 'song.mdx'], ['load', 'song.mdx']]);
+  assert.equal(p.list.children.length, 1);
 });

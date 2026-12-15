@@ -2,7 +2,7 @@
 import {readZipEntries, MAX_CASSETTE_BYTES} from './zip_reader.js';
 import {crc32} from './stored_zip.js';
 
-const musicMember = /\.(?:vgm|vgz|s98|gym|gbs|nsfe?|hes|m3u|spc|sid|gsf|minigsf|gsflib|2sf|mini2sf|2sflib|ssf|minissf|ssflib|psf|minipsf|psf1?lib)$/i;
+const musicMember = /\.(?:vgm|vgz|s98|gym|mdx|pdx|gbs|nsfe?|hes|m3u|spc|sid|gsf|minigsf|gsflib|2sf|mini2sf|2sflib|ssf|minissf|ssflib|psf|minipsf|psf1?lib)$/i;
 
 export async function openMusicArchive(archive, index, memberPattern = musicMember) {
   if (archive.size > MAX_CASSETTE_BYTES) throw new Error('ZIP exceeds the 16 MiB input limit.');

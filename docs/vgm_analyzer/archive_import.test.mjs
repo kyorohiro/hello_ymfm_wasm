@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {song} from '../../test/support/x-mdx-score.mjs';
+import {associateMdxBanks,matchingMdxBank} from './mdx_import.js';
 import {openMusicArchive} from './archive_import.js';
 import {createStoredZipBytes} from './stored_zip.js';
 import {readHesPlaylists} from './hes/subtunes.js';
@@ -27,4 +29,19 @@ test('relative M3U paths stay with their NSF when two ZIPs have identical member
 test('an archive without music and ambiguous companion paths report errors', async () => {
   await assert.rejects(openMusicArchive(archive({'readme.txt':'text'}), 0), /No supported/);
   await assert.rejects(openMusicArchive(archive({'A.sid':'a','a.sid':'b'}), 0), /Ambiguous/);
+});
+
+test('MDX resolves a case-insensitive PDX name within its own ZIP', async () => {
+  const score = song([0xf1,0], 'Kit');
+  const groups = await Promise.all([0,1].map(index => openMusicArchive(archive({
+    'songs/tune.MDX': '', 'banks/KIT.PDX': String(index)
+  }), index)));
+  const files = groups.flat(), tracks = files.filter(file => file.name === 'tune.MDX');
+  associateMdxBanks(tracks, files);
+  for (const [index,track] of tracks.entries()) assert.equal(await matchingMdxBank(track,score).text(), String(index));
+  const loose = new File([score], 'loose.mdx');
+  associateMdxBanks([loose], files);
+  assert.throws(() => matchingMdxBank(loose, score), /Multiple matching/);
+  associateMdxBanks([loose], [groups[1].find(file => file.name === 'KIT.PDX')], loose);
+  assert.equal(await matchingMdxBank(loose, score).text(), '1');
 });
