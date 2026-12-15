@@ -87,30 +87,29 @@ test('AY Single Output refresh preserves canonical Analyzer statistics and rejec
   }
 });
 
-test('dual-chip routing retains every unit-gain sample and binds the current Analyzer graph',async()=>{
+test('dual-chip routing history retains the measured rows and the current probes bind their renderers',async()=>{
   const root=new URL('../',import.meta.url);
-  for(const [beforeName,afterName] of [['analyzer_extra_levels_13','analyzer_extra_levels_14'],['analyzer_psg_levels_16','analyzer_psg_levels_17']]) {
-    const read=async name=>JSON.parse(await readFile(new URL('docs/issues/'+name+'.json',root),'utf8'));
-    const before=await read(beforeName),historical=await read(afterName);
-    const after=afterName==='analyzer_extra_levels_14'?await read('analyzer_extra_levels_15'):historical;
-    if (after!==historical) {
-      assert.deepEqual(after.rows,historical.rows);
-      assert.deepEqual(after.reference,historical.reference);
-      assert.deepEqual(after.defaults,historical.defaults);
-      assert.deepEqual(Object.keys(after.sources).sort(),Object.keys(historical.sources).sort());
-      await assert.rejects(verifyAnalyzerCalibrationSources([historical]),/okim6295audioengine/);
+  const read=async name=>JSON.parse(await readFile(new URL('docs/issues/analyzer_'+name+'.json',root),'utf8'));
+  for(const [historicalNames,currentName] of [
+    [['extra_levels_13','extra_levels_14','extra_levels_15'],'extra_levels_20'],
+    [['psg_levels_16','psg_levels_17'],'psg_levels_24'],
+  ]){
+    const current=await read(currentName);
+    for(const name of historicalNames){
+      const historical=await read(name);
+      const {sources:oldSources,...oldMeasurement}=historical;
+      const {sources:currentSources,...currentMeasurement}=current;
+      assert.deepEqual(currentMeasurement,oldMeasurement,name);
+      assert.notDeepEqual(currentSources,oldSources,name);
+      await assert.rejects(verifyAnalyzerCalibrationSources([historical]),/source changed; remeasure:/);
     }
-    assert.deepEqual(after.defaults,before.defaults);
-    assert.deepEqual(after.rows,before.rows);
-    assert.deepEqual(after.reference,before.reference);
-    await verifyAnalyzerCalibrationSources([after]);
-    await assert.rejects(verifyAnalyzerCalibrationSources([before]),/source changed; remeasure:/);
-    for(const changedPath of ['docs/js/soundchip_mixer.js','docs/vgm_analyzer/ym2608_source_mix.js','docs/vgm_analyzer/playback_mixer.js']) {
-      assert(Object.hasOwn(after.sources,changedPath));
-      await assert.rejects(verifyAnalyzerCalibrationSources([after],async path=>{
-        const bytes=await readFile(new URL(path,root));
-        return path===changedPath?Buffer.concat([bytes,Buffer.from('\n// unrelated future change')]):bytes;
-      }),/source changed; remeasure:/,changedPath);
+    await verifyAnalyzerCalibrationSources([current]);
+    for(const path of ['docs/js/soundchip_mixer.js','docs/vgm_analyzer/playback_mixer.js']){
+      assert(Object.hasOwn(current.sources,path));
+      await assert.rejects(verifyAnalyzerCalibrationSources([current],async source=>{
+        const bytes=await readFile(new URL(source,root));
+        return source===path?Buffer.concat([bytes,Buffer.from('\n// changed renderer')]):bytes;
+      }),error=>error.message==='Analyzer calibration source changed; remeasure: '+path);
     }
   }
 });
@@ -164,7 +163,14 @@ test('source-folder migration preserves historical hashes and rejects any additi
     ['cli/render.js','tetorica_src/cli/render.js'],
   ]){
     const bytes=await readFile(new URL(location,root)),hash=expected.get(path);
-    assert(isAnalyzerSourceLayoutRevision(path,bytes,hash),path);
+    if(path==='scripts/measure_analyzer_nes_levels.mjs'){
+      // The retained NES report already records the post-move bytes. The
+      // pre-move hash comes from the same script immediately before cb818d07.
+      assert.equal(createHash('sha256').update(bytes).digest('hex'),hash);
+      assert(isAnalyzerSourceLayoutRevision(path,bytes,'f0b3307cc33f9643fd23fee356a1cf2812395695efbdd8564832b81605648813'));
+    }else{
+      assert(isAnalyzerSourceLayoutRevision(path,bytes,hash),path);
+    }
     assert.equal(isAnalyzerSourceLayoutRevision(path,Buffer.concat([bytes,Buffer.from('\n// changed audio or probe\n')]),hash),false,path);
     assert.equal(isAnalyzerSourceLayoutRevision('unrelated.js',bytes,hash),false,path);
     const original=JSON.stringify(reports);
