@@ -61,10 +61,10 @@ try {
   await page.click('#seqStep');
   assert.equal(await page.textContent('#seqStatus'),'Tick 0');
   assert.deepEqual(await page.locator('#seqTrace tbody tr').allTextContents(),
-    ['FM1$40193INSTR $00','FM1$401B5NOTE $01, 1','OKI1$402110REST 1']);
+    ['FM1$40193INSTR $00','FM1$401B5NOTE $0D, 1KC $28←$0E · KF $30←$00 · Key On $08←$78','OKI1$402110REST 1']);
   await page.getByRole('button',{name:'Show source line 5',exact:true}).click();
   if(process.env.MONACO_MIN) assert.ok(await page.locator('#seqEditor .seq-current-line').count());
-  else assert.equal(await page.locator('#seqText').evaluate(e=>e.value.slice(e.selectionStart,e.selectionEnd).trim()),'NOTE 1, 1');
+  else assert.equal(await page.locator('#seqText').evaluate(e=>e.value.slice(e.selectionStart,e.selectionEnd).trim()),'NOTE 13, 1');
   await page.click('#codeMode');
   await page.click('#seqMode');
   assert.equal(await page.textContent('#seqStatus'),'Tick 0');

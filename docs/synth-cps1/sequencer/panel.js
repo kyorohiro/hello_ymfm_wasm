@@ -52,6 +52,14 @@ export function setupSequencer($) {
         button.setAttribute('aria-label','Show source line '+line);
         button.onclick = () => showLine(line,true);
         row.cells[2].replaceChildren(button);
+        const preview = row.insertCell();
+        if (item.fmPreview?.writes) {
+          const hex = value => '$' + value.toString(16).toUpperCase().padStart(2, '0');
+          preview.textContent = item.fmPreview.writes.map(({register,value}) => {
+            const name = register === 8 ? 'Key On' : register < 0x30 ? 'KC' : 'KF';
+            return name + ' ' + hex(register) + '←' + hex(value);
+          }).join(' · ');
+        } else preview.textContent = item.fmPreview?.reason ?? '';
       }
       status.textContent = 'Tick '+frame.tick+(score.ended ? ' · End' : '');
       const last = frame.instructions.at(-1);

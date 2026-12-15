@@ -1,6 +1,8 @@
 # CPS1 Sound Driver / Sequencer V2
 
-Open **Sequencer** to edit the original duet and inspect its instructions. **Step tick** executes all ready tracks for one score tick. The trace shows the slot, PC, source line and instruction in execution order. Select a line number to locate it in the editor. Reset, editing the source, or changing the driver revision rewinds execution; switching workspace modes preserves the current session. Edits live in this page session. Chip audio and register writes are pending.
+Open **Sequencer** to edit the original duet and inspect its instructions. **Step tick** executes all ready tracks for one score tick. The trace shows the slot, PC, source line and instruction in execution order. Select a line number to locate it in the editor. Reset, editing the source, or changing the driver revision rewinds execution; switching workspace modes preserves the current session. Edits live in this page session. The **YM2151 note preview** column lists the KC, KF and Key On register/value pairs generated for a plain FM note. They are available to JavaScript as `frame.instructions[i].fmPreview.writes`. Stepping is silent.
+
+The preview interprets the packed note, octave and signed transposes, then uses the Synth's OPM pitch encoder and register client at nominal tuning. It assumes zero instrument transpose and all four operators enabled. Instrument patches, TL updates, gate-driven key-off, sub-tick timing and original driver rounding are pending. For a tie or its continuation, nonzero portamento or bend, or a pitch outside the encodable range, the column gives the reason for omitting the preview. [Reference capture and comparison](VERIFICATION.md#fm-note-register-preview)
 
 Select **Synth | Sequencer | Code**. The Sequencer design follows Tetorica MP2K's text editor: one instruction per line, comma-separated operands, labels ending in a colon and comments starting with two semicolons. The score assembles to CPS1 bytes. JavaScript remains available in Code.
 
@@ -75,7 +77,7 @@ track.advanceTick();     // tick 1, wait 11, gate 5
 
 Each instruction step returns the decoded instruction with its original PC and bytes. It returns null while waiting or after END. Each successful tick consumes one score tick; it returns false when an instruction must be fetched or the track has ended. A jump takes exactly one step, including a jump to itself. Unknown or truncated instructions and out-of-slice fetches throw with the revision and PC. State snapshots are independent copies; reset rewinds the track and clears counters.
 
-Wait and gate use the decoder's duration table and integer gate product. Gate is the computed score duration; chip key-off and tie articulation still require a driver trace. Instrument, volume, pitch controls, tempo and global parameters retain their raw operands for inspection. Cross-track propagation, timer accumulation and register writes belong to the next execution layers.
+Wait and gate use the decoder's duration table and integer gate product. Gate is the computed score duration; chip key-off and tie articulation still require a driver trace. Instrument, volume, pitch controls, tempo and global parameters retain their raw operands for inspection. The score runner applies global transpose to the FM note preview in slot order. Timer accumulation and writes to the audio engine remain pending.
 
 ## Step FM and OKI tracks together
 
@@ -99,7 +101,7 @@ for (let frame; (frame = score.stepTick()) !== null;) {
 }
 ```
 
-At tick 6 FM2 completes its loop and ends, and OKI1 reaches its note. OKI1 ends at tick 9. The runner visits FM1–FM8 then OKI1–OKI4 in header slot order, draining ready instructions for each slot before visiting the next. This order makes tests reproducible; the Z80's order within an IRQ still needs a reference capture. Score ticks have no wall-clock duration here. The per-track operand latches show what the track has read; applying global tempo and producing chip writes are pending.
+At tick 6 FM2 completes its loop and ends, and OKI1 reaches its note. OKI1 ends at tick 9. The runner visits FM1–FM8 then OKI1–OKI4 in header slot order, draining ready instructions for each slot before visiting the next. This order makes tests reproducible; the Z80's order within an IRQ still needs a reference capture. Score ticks have no wall-clock duration here. The per-track operand latches show what the track has read; global tempo and sending writes to the chips remain pending.
 
 A tick with only waiting tracks returns an empty instruction array. On a decode error or a zero-time loop that exhausts the per-tick instruction budget (default 4096), the result retains the completed instructions and reports the slot, PC and cause. After a fault or the last END, further calls return null. Use `getState()` to inspect the tracks or `reset()` to replay.
 

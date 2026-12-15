@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {previewFmNote} from './fm-note.js';
 import {Cps1Track} from './track.js';
 
 import {readSongHeader, slotOrder} from './song-header.js';
@@ -9,6 +10,8 @@ export class Cps1Score {
   #tick;
   #fault;
   #limit;
+  #globalTranspose;
+  #tiedSlots;
 
   static fromBinary(bytes, {version, base = 0, headerAddress = base, maxInstructionsPerTick} = {}) {
     const {tracks} = readSongHeader(bytes, {version, base, headerAddress});
@@ -31,6 +34,8 @@ export class Cps1Score {
   }
 
   reset() {
+    this.#globalTranspose = 0;
+    this.#tiedSlots = new Set();
     this.#tick = null;
     this.#fault = null;
     for (const [, track] of this.#tracks) track.reset();
@@ -59,7 +64,15 @@ export class Cps1Score {
       try {
         while (track.ready) {
           if (instructions.length >= this.#limit) throw Error('Per-tick instruction limit reached');
-          instructions.push({slot, ...track.stepInstruction()});
+          const row = {slot, ...track.stepInstruction()};
+          if (row.bytes[0] === 0x0a) this.#globalTranspose = row.bytes[1] << 24 >> 24;
+          if (row.mnemonic === 'NOTE' && slot.startsWith('FM')) {
+            const state = track.getState();
+            row.fmPreview = previewFmNote(Number(slot.slice(2)) - 1, state, this.#globalTranspose, this.#tiedSlots.has(slot));
+            if (state.noteFlags & 0x40) this.#tiedSlots.add(slot);
+            else this.#tiedSlots.delete(slot);
+          }
+          instructions.push(row);
         }
       } catch (error) {
         this.#fault = {slot, pc: track.getState().pc, message: error.message};

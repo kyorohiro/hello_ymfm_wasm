@@ -32,3 +32,9 @@ Time is measured from the start of the VGM command stream in 1/44100-second unit
 The window contains **46 YM2151 and 5 MSM6295 writes**. Expected `writesSha256`: `4e67dd6b79c59d4b8d7aba5a713a3d4efafd594fe0c5fe7ae2bc5021f0ad9051` (compact JSON of the ordered writes, including file offsets). An independent walk of the raw VGM commands matched all 51 records, the loop marker time and the end time. For a later MAME comparison, use chip/register/value, order and elapsed time; offsets only identify positions in this file.
 
 This marker identifies the VGM player's loop destination. The originating score instruction, its PC, IRQ phase, and Z80 ROM revision still require a driver trace. No song, ROM data or full trace is included here.
+
+## FM note register preview
+
+In the same decompressed Japan (Ryu) I capture, the half-open sample interval [318720, 318731) contains exactly three YM2151 writes. Channel 2 KC receives `$29 ← $32` at 318720, KF receives `$31 ← $00` at 318722, and Key On receives `$08 ← $79` at 318730. Four operator TL writes precede this interval.
+
+Using `TRACK FM2`, `OCTAVE 3` and `NOTE 4, 1` in an original fixture produced the same three ordered register/value pairs. That input was chosen to exercise the captured output. The original score bytes and pitch corrections for this passage are unknown. This comparison checks the encoding and order of three writes; their spacing, instrument setup and opcode attribution still require a driver trace. [Regression tests](../fm-note.test.mjs)

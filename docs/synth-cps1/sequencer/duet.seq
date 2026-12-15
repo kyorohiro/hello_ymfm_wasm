@@ -2,7 +2,7 @@
 TRACK FM1
     INSTR 0
 phrase:
-    NOTE 1, 1
+    NOTE 13, 1
     LOOP 0, 1, phrase
     END
 

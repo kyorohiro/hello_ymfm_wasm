@@ -16,7 +16,7 @@ test('original duet assembles, loads and reaches both ENDs in five driver revisi
     const header = Array(25).fill(0);
     header.splice(1, 2, relative ? 0 : 0x40, 25);
     header.splice(17, 2, relative ? 0 : 0x40, relative ? 32 : 33);
-    assert.deepEqual([...bytes], [...header, 8,0,0x21,0x0e,1,...(relative ? [4] : [0x40,27]),0x17,0x20,0x21,0x17]);
+    assert.deepEqual([...bytes], [...header, 8,0,0x2d,0x0e,1,...(relative ? [4] : [0x40,27]),0x17,0x20,0x21,0x17]);
     const score = Cps1Score.fromBinary(bytes, options);
     const trace = [];
     for (let i=0; i<=6; i++) {
