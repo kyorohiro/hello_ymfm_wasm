@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: BSD-3-Clause
+export const revisions = ['2.00', '3.50', '4.25', '5.00', '5.02'];
+export const controls = [
+  'TOGGLE_TABLE', 'TOGGLE_TIE', 'NEXT_TABLE', 'TOGGLE_OCTAVE',
+  'NOTE_STATE', 'TEMPO', 'GATE', 'VOL', 'INSTR', 'OCTAVE',
+  'GLOBAL_TRANSPOSE', 'TRANSPOSE', 'BEND', 'PORTAMENTO'
+];
+export const settings = ['PAN', null, 'MASTER_VOL', null, null, null, null, null];
+
+export function usesRelativeBranches(version) {
+  if (!revisions.includes(version)) throw new RangeError('Unsupported CPS1 revision: ' + version);
+  return version === '5.00' || version === '5.02';
+}

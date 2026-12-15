@@ -1,12 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Encoding sources and version boundaries are listed in OPCODES.md.
-const revisions = ['2.00', '3.50', '4.25', '5.00', '5.02'];
-const controls = [
-  'TOGGLE_TABLE', 'TOGGLE_TIE', 'NEXT_TABLE', 'TOGGLE_OCTAVE',
-  'NOTE_STATE', 'TEMPO', 'GATE', 'VOL', 'INSTR', 'OCTAVE',
-  'GLOBAL_TRANSPOSE', 'TRANSPOSE', 'BEND', 'PORTAMENTO'
-];
-const settings = ['PAN', null, 'MASTER_VOL', null, null, null, null, null];
+import {controls, settings, usesRelativeBranches} from './encoding.js';
 
 function hex(value, width = 2) {
   return '$' + value.toString(16).toUpperCase().padStart(width, '0');
@@ -27,10 +21,9 @@ function instructionSize(op, input, offset, relative) {
 // Linear listing of a single bounded track slice. PC is a Z80 address.
 export function disassembleTrack(input, {version, base = 0} = {}) {
   if (!(input instanceof Uint8Array)) throw new TypeError('Expected track bytes');
-  if (!revisions.includes(version)) throw new RangeError('Unsupported CPS1 revision: ' + version);
+  const relative = usesRelativeBranches(version);
   if (!Number.isInteger(base) || base < 0 || base > 0xffff || base + input.length > 0x10000)
     throw new RangeError('Track slice must fit in the 16-bit address space');
-  const relative = version === '5.00' || version === '5.02';
   const rows = [];
   for (let offset = 0; offset < input.length;) {
     const pc = base + offset;
@@ -84,4 +77,10 @@ export function formatInstruction(row) {
   const instruction = [row.mnemonic, row.operands.join(', ')].filter(Boolean).join(' ');
   const comment = row.status === 'decoded' ? '' : '  ;; ' + row.status;
   return hex(row.pc, 4) + '  ' + raw.padEnd(11) + '  ' + instruction + comment;
+}
+
+// Preserve a long counted-loop encoding even when its target fits the short form.
+export function formatSource(row, version) {
+  const longLoop = row.mnemonic === 'LOOP' && row.bytes.length === 4 && usesRelativeBranches(version);
+  return [longLoop ? 'LOOP.L' : row.mnemonic, row.operands.join(', ')].filter(Boolean).join(' ');
 }

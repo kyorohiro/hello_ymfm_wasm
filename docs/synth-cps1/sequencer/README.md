@@ -4,7 +4,7 @@ Design and source survey. The existing Synth plays YM2151 and MSM6295 through Ja
 
 Select **Synth | Sequencer | Code**. The Sequencer design follows Tetorica MP2K's text editor: one instruction per line, comma-separated operands, labels ending in a colon and comments starting with two semicolons. The score assembles to CPS1 bytes. JavaScript remains available in Code.
 
-Proposed notation for one FM phrase (illustrative, not yet executable):
+Source for an original FM phrase that the track assembler accepts:
 
 ```text
 TRACK FM1
@@ -15,11 +15,24 @@ phrase:
     END
 ```
 
-`TRACK` selects a slot for the song header. Labels and comments occupy no track bytes. In this example the intended track bytes are `08 00 61 60 17`. NOTE and REST each encode one byte. Selector 3 indexes the active duration table. The gate factor determines how long the FM note sounds within that interval.
+`TRACK` optionally identifies the intended FM1–FM8 or OKI1–OKI4 slot. The single-track assembler emits only the track body. Labels and comments occupy no track bytes. In this example the track bytes are `08 00 61 60 17`. NOTE and REST each encode one byte. Selector 3 indexes the active duration table. The gate factor determines how long the FM note sounds within that interval.
 
 VGMTrans dispatches versions 2.00, 3.50, 4.25, 5.00 and 5.02 through its V2 track reader. The first implementation target will be one identified sound ROM revision. The V2 header reader consumes a flags byte and twelve big-endian track pointers (eight FM, four OKI slots). Zero denotes an unused slot. Through 4.25 pointers use the program address space; 5.00 and 5.02 add the song base. A sliced score therefore needs version and address context. The meaning of header flag bit 7 remains open.
 
 Instruction stepping should show the track PC, consumed bytes and generated writes. Update stepping should show all tracks, waits, gates and register changes during a driver update, including updates with no instruction fetch.
+
+## Assemble a track
+
+Save the phrase above as `phrase.seq`. Use the same version and Z80 base when moving between text and bytes:
+
+```sh
+node scripts/assemble_cps1_track.mjs 4.25 0x4000 phrase.seq phrase.bin
+node scripts/disassemble_cps1_track.mjs 4.25 0x4000 phrase.bin --source
+```
+
+The [assembler](assembler.js) exports `assembleTrack(source, {version, base})` and returns a Uint8Array. Mnemonics are case-insensitive. Labels are case-sensitive and appear on their own lines. Numbers use decimal, `$hex` or `0xhex`. Byte operands represent raw unsigned values (for example, `$FF` for a signed transpose of −1).
+
+Place `LOOP 0, 2, phrase` before END to branch back using loop slot 0. Through 4.25, LOOP writes a 16-bit absolute target. In 5.00/5.02, LOOP uses a backwards distance of 0–127 bytes from the instruction end. Use `LOOP.L` for the negative 16-bit displacement form. Explicit widths keep label layout predictable and preserve both encodings when editing an existing track. GOTO and LOOP_BREAK take labels or numeric addresses. Unknown bytes can be entered as `DB $19, $00`. The disassembler’s `--source` output preserves the original bytes, including unknown instructions and truncated tails.
 
 ## Disassemble a track
 
