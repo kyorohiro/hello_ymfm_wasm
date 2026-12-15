@@ -21,4 +21,21 @@ VGMTrans dispatches versions 2.00, 3.50, 4.25, 5.00 and 5.02 through its V2 trac
 
 Instruction stepping should show the track PC, consumed bytes and generated writes. Update stepping should show all tracks, waits, gates and register changes during a driver update, including updates with no instruction fetch.
 
+## Disassemble a track
+
+Run the CLI on a raw track slice with its driver version and Z80 address. It lists the entire supplied slice in physical byte order, including bytes following END or GOTO. Extract the track from its song header before using this command.
+
+```sh
+node scripts/disassemble_cps1_track.mjs 5.00 0x4000 track.bin
+```
+
+For input bytes `0E 02 03 17`, version 5.00 produces:
+
+```text
+$4000  0E 02 03     LOOP 0, $02, $4000
+$4003  17           END
+```
+
+In version 4.25 the same four bytes form one loop instruction with absolute destination `$0317`. Unknown instructions retain their bytes as `DB`. A truncated tail is printed with its PC and makes the CLI exit with status 1. The [JavaScript reader](disassembler.js) returns the raw bytes, PC, display operands, resolved 16-bit target and decode status of each row. Targets outside the supplied slice are displayed without following them.
+
 [Opcode survey](OPCODES.md) · [Verification procedure](VERIFICATION.md) · [Work list](TODO.md) · [Sources](../REFERENCES.md)
