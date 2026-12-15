@@ -112,3 +112,15 @@ The pinned [VGMTrans track reader](https://github.com/vgmtrans/vgmtrans/blob/cf8
 The original held-note fixture sends one Key On, applies $80 at tick 3, and restores zero at tick 6. KC/KF change together and no extra Key On is issued. At an octave boundary a negative bend selects the preceding octave's last KC. With the sine demo instrument the regression measures rising zero-crossing periods over 32768 native samples per tick, skipping the first 128 samples. The half-semitone drop and subsequent return match expected period ratios within 0.002. Additional cases cover bend before attack, discarded low bits, pitch-range underflow, gate expiry and reset. [Register tests](../fm-note.test.mjs) · [Audio test](../fm425-table.test.mjs)
 
 In the Champion Edition Japan (Ryu) I capture, channel 2's last key command before sample 1116254 is Key On at 1110786. At 1116254 register $31 changes from $00 to $F0 while the gate is on. The trace window [1116220,1116260) contains just this write. This shows a held pitch can change at the chip. The score opcode, cause (e.g. bend or modulation), and relationship to sequencer ticks are unobserved; the audition's KC/KF batch is not an order or timing match to this window.
+
+### Same OKI phrase on different voices
+
+Run `node scripts/compare_cps1_oki_phrase.mjs "/path/to/05 Japan (Ryu) I.vgz" 11` and repeat with `32 Ending (Ryu).vgz` (Champion Edition, decompressed hashes above). The tool runs a synthetic V4.25 instrument/NOTE through the score runner and compares its select byte to the first raw write of every matching pair in one linear VGM pass. The second byte comes from the capture. Counts are requests, including retries.
+
+| Capture | Voice | Raw second byte × occurrences |
+| --- | --- | --- |
+| Japan (Ryu) I | 1 | $11 × 432, $12 × 10, $13 × 28, $14 × 14, $15 × 10 |
+| Japan (Ryu) I | 2 | $21 × 4, $22 × 4, $23 × 4, $24 × 4 |
+| Ending (Ryu) | 1 | $12 × 34, $13 × 30 |
+
+All 574 first bytes matched $8B. At sample 275695 in Japan (Ryu) I, the pair $8B $24 addresses voice 2 with attenuation 4. Running the trace CLI with `275660 275700 --oki-replay` shows renderer busy mask $1 → $3: voice 1 continues while voice 2 starts. This rules out a fixed hardware voice or attenuation per phrase for this capture. The originating score slot, driver allocation policy and conversion from VOL to attenuation remain unknown.
