@@ -69,6 +69,30 @@ test('an aligned Michiko trailer after the final voice preserves import and play
   assert.throws(()=>readMdx(internal),/Incomplete MDX voice/);
 });
 
+test('appended LH1 members share the final operator byte with the last MDX voice',()=>{
+  const plain=song([0xfd,0,0x80,7,0xf1,0]).slice(0,-1);
+  function member(name) {
+    const header=new Uint8Array(24+name.length);
+    header[0]=header.length-2;
+    header.set(new TextEncoder().encode('-lh1-'),2);
+    header[7]=header[11]=3;
+    header[21]=name.length;
+    header.set(new TextEncoder().encode(name),22);
+    header[1]=header.subarray(2).reduce((a,b)=>a+b,0)&255;
+    return [...header,1,2,3];
+  }
+  const first=member('song.doc'), second=member('song.pdx');
+  plain[plain.length-1]=first[0];
+  const archive=Uint8Array.from([...plain.slice(0,-1),...first,...second,0,255]);
+  assert.deepEqual(readMdx(archive),readMdx(plain));
+  assert.deepEqual(mdxPlayback(archive),mdxPlayback(plain));
+  for (const offset of [plain.length,plain.length+first.length,archive.length-2]) {
+    const broken=archive.slice();
+    broken[offset]^=1;
+    assert.throws(()=>readMdx(broken),/Incomplete MDX voice/);
+  }
+});
+
 test('a final 26-byte FM voice imports and plays with a zero OP4 D1L/RR byte',()=>{
   const first=song([0xfd,59,0x80,7,0xf1,0]).slice(0,-1);
   const last=first.slice(-27);

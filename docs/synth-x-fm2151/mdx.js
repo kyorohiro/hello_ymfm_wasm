@@ -20,6 +20,25 @@ export function pdxName(name) {
 }
 export function mdxBankName(bytes) {return pdxName(mdxHeader(bytes).bank);}
 
+// In LAPUTA00 the first level-0 LH1 header starts on the last voice's RR byte.
+// Validate member boundaries through the archive terminator without unpacking.
+function hasLh1Trailer(score, offset) {
+  const view=new DataView(score.buffer,score.byteOffset,score.byteLength);
+  const first=offset;
+  while (offset+24<=score.length) {
+    const size=score[offset];
+    const data=offset+2+size;
+    if (score[offset+2]!==0x2d || score[offset+3]!==0x6c || score[offset+4]!==0x68 ||
+        score[offset+5]!==0x31 || score[offset+6]!==0x2d || score[offset+20]!==0 ||
+        size!==22+score[offset+21] || data>score.length) return false;
+    let sum=0;
+    for (let i=offset+2;i<data;i++) sum+=score[i];
+    if ((sum&255)!==score[offset+1]) return false;
+    offset=data+view.getUint32(offset+7,true);
+  }
+  return offset>first && offset+2===score.length && score[offset]===0 && score[offset+1]===0xff;
+}
+
 export function readMdxLayout(bytes) {
   const {bank,base}=mdxHeader(bytes);
   const score=unpackX68Lzx(bytes.subarray(base));
@@ -41,6 +60,14 @@ export function readMdxLayout(bytes) {
     if (track>=start) end=Math.min(end,track);
   }
   const patches=new Map();
+  if (end===score.length) {
+    for (let last=start+26;last<end;last+=27) {
+      if (score[last+2]===0x2d && hasLh1Trailer(score,last)) {
+        end=last+1;
+        break;
+      }
+    }
+  }
   const size=end-start;
   if (end===view.byteLength && size>=27 && size%27===michikoTrailer.length &&
       michikoTrailer.every((byte,i)=>score[end-michikoTrailer.length+i]===byte)) {

@@ -1175,3 +1175,9 @@ KMSM023.MDX を2曲分収めた ZIP と、同じ PDX 名を要求する別の ZI
 - [Sharp X1 machine configuration in MAME](https://github.com/mamedev/mame/blob/master/src/mame/sharp/x1.cpp)
 - [VGMRips YM2149 catalog](https://vgmrips.net/packs/chip/ym2149) lists both PSG-only X1 Turbo recordings and YM2151 + YM2149 recordings.
 - [AY/YM core, supported chip types and clock flags](../../third_party/mame-ay8910/README.md)
+
+### LAPUTA00.MDX の音色表と LH1 アーカイブ
+
+原本 3,538 バイトの FM 音色は 1 と 2。ファイル位置 1,491（0 起算）の `20` は音色 2 の最後の OP4 D1L/RR であり、直後の LH1 アーカイブの最初のヘッダー長でもある。レベル 0 のメンバーは `laputa.doc` と `laputa.pdx` で、それぞれの圧縮サイズは 990、987 バイト。末尾は `00 FF`。MDX ヘッダーの外部 PDX 名は空だった。
+
+MXDRVg V2.00a の新しいワークレットで、原本と先頭 1,492 バイトだけを残した対照を再生した。先頭 96 秒（44,100 Hz、左右各 4,233,600 フレーム）の Float32 出力を左・右の順に連結した SHA-256 は両方とも `d08b1234193587688324332c1dbd18e6f648d17118be3e153013a7ef76595bab`。対照の最終バイトを 00 または FF にすると、それぞれ原本と異なる出力になった。共有リーダーでは音色の最終バイトを保持し、各ヘッダーのチェックサム・圧縮サイズと終端が整合する場合に後続データを音色表から除く。原本と対照から生成した VGM は曲末まで 8,144 バイトすべてが一致した。[MXDRVg 参照プレイヤー](https://goroman.github.io/mdx/)・[回帰テスト](./mdx-playback.test.mjs)
