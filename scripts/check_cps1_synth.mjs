@@ -70,6 +70,9 @@ try {
   assert.equal(await page.textContent('#seqStatus'),'Tick 0');
   await page.click('#seqStep');
   assert.equal(await page.locator('#seqTrace tbody tr').count(),0);
+  const monitorRows = page.locator('#seqTracks tbody tr');
+  assert.deepEqual(await monitorRows.first().locator('td').allTextContents(), ['FM1','Waiting','$401C','2','1','—']);
+  assert.equal(await monitorRows.count(),2);
   await page.click('#seqStep');
   assert.equal(await page.textContent('#seqTrace tbody'),'FM1$401B5Gate end (note at tick 0)Key Off $08←$00');
   await page.getByRole('button',{name:'Show source line 5',exact:true}).click();
@@ -81,9 +84,11 @@ try {
   } else assert.equal(await page.locator('#seqText').evaluate(e=>e.value.slice(e.selectionStart,e.selectionEnd).trim()),'NOTE 13, 1');
   await page.click('#seqStep');
   assert.match(await page.textContent('#seqTrace tbody'), /OKI1.*Phrase \$0B · Select \$8B/);
+  assert.equal(await monitorRows.first().locator('td').last().textContent(), '0 / 1');
   for(let tick=4;tick<=6;tick++) await page.click('#seqStep');
   assert.equal(await page.textContent('#seqStatus'),'Tick 6 · End');
   assert.ok(await page.locator('#seqStep').isDisabled());
+  assert.deepEqual(await monitorRows.locator('td:nth-child(2)').allTextContents(), ['End','End']);
   await page.locator('#seqOkiFile').setInputFiles({name:'test-table.bin',mimeType:'application/octet-stream',
     buffer:Buffer.from([128,1,0,0,128,9,0,0])});
   await page.waitForFunction(()=>document.querySelector('#seqOkiTable').value==='custom');
@@ -96,6 +101,7 @@ try {
   for(let tick=1;tick<=3;tick++) await page.click('#seqStep');
   assert.match(await page.textContent('#seqTrace tbody'), /Phrase \$0B · Select \$8B/);
   await page.click('#seqReset');
+  assert.ok(await page.locator('#seqTracks').isHidden());
   for (const name of ['Synth','Code','Synth']) {
     await modes.getByRole('button',{name,exact:true}).click();
     assert.equal(await modes.getByRole('button',{pressed:true}).textContent(),name);

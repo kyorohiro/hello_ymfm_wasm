@@ -80,6 +80,8 @@
 <label id="seqOkiBank">OKI instrument table <select id="seqOkiTable"><option value="duet">Duet (example)</option><option value="none">None</option><option value="load">Load binary…</option></select></label><input hidden type="file" id="seqOkiFile">
 <button id="seqStep" disabled>Step tick</button><button id="seqReset">Reset</button><output id="seqStatus" role="status"></output></div>
 <textarea id="seqText" aria-label="Sequence source" spellcheck="false" disabled></textarea><div id="seqEditor" hidden></div>
+<details id="seqTracks" open hidden><summary>Track monitor</summary>
+<table><thead><tr><th>Track</th><th>State</th><th>Next PC</th><th>Wait</th><th>Gate</th><th>Loop slot / remaining</th></tr></thead><tbody></tbody></table></details>
 <table id="seqTrace"><caption>Events this tick</caption><thead><tr><th>Track</th><th>PC</th><th>Line</th><th>Event</th><th>Chip preview</th></tr></thead><tbody></tbody></table>
 </section>
 <section id="code" hidden>

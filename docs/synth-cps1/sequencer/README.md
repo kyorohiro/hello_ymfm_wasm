@@ -151,3 +151,5 @@ $4003  17           END
 In version 4.25 the same four bytes form one loop instruction with absolute destination `$0317`. Unknown instructions retain their bytes as `DB`. A truncated tail is printed with its PC and makes the CLI exit with status 1. The [JavaScript reader](disassembler.js) returns the raw bytes, PC, display operands, resolved 16-bit target and decode status of each row. Targets outside the supplied slice are displayed without following them.
 
 [Opcode survey](OPCODES.md) · [Verification procedure](VERIFICATION.md) · [Work list](TODO.md) · [Sources](../REFERENCES.md)
+
+After each **Step tick**, the **Track monitor** shows the interpreter state for each populated track, including ticks when no instruction is fetched. **Next PC** is the program counter after the step. At End it points just past the final instruction. Wait and Gate count logical score ticks. Each active loop displays its slot number (0–3) and remaining counter. The events table below shows the addresses executed during that tick.

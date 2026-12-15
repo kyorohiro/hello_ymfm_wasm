@@ -7,6 +7,7 @@ import {Cps1Score} from './score.js';
 export function setupSequencer($) {
   const source = $('seqText'), host = $('seqEditor'), status = $('seqStatus');
   const step = $('seqStep'), table = $('seqTrace').tBodies[0];
+  const monitor = $('seqTracks'), tracksBody = monitor.querySelector('tbody');
   let editor, markings, score, lines, loading;
 
   // Original example entries for instruments 0 and 1, independent of any game ROM.
@@ -15,6 +16,8 @@ export function setupSequencer($) {
   let customTable;
 
   function reset() {
+    monitor.hidden = true;
+    tracksBody.replaceChildren();
     score = null;
     lines = null;
     table.replaceChildren();
@@ -37,6 +40,18 @@ export function setupSequencer($) {
     }
   }
 
+  function showTracks({tracks, fault}) {
+    monitor.hidden = false;
+    tracksBody.replaceChildren();
+    for (const [slot, track] of Object.entries(tracks)) {
+      const row = tracksBody.insertRow();
+      const loops = track.loops.flatMap((loop, index) => loop ? [index+' / '+loop.remaining] : []);
+      const state = fault?.slot === slot ? 'Fault' : track.ended ? 'End' : track.wait ? 'Waiting' : 'Ready';
+      for (const value of [slot, state, '$'+track.pc.toString(16).toUpperCase().padStart(4,'0'),
+        track.wait, track.gate, loops.join(', ') || '—']) row.insertCell().textContent = value;
+    }
+  }
+
   step.onclick = () => {
     try {
       if (!score) {
@@ -50,6 +65,7 @@ export function setupSequencer($) {
         lines = built.lines;
       }
       const frame = score.stepTick();
+      showTracks(score.getState());
       table.replaceChildren();
       markings?.clear();
       const releases = frame.gateReleases.map(({slot,notePc,noteTick,write}) => ({

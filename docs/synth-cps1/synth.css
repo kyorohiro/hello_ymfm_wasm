@@ -350,6 +350,6 @@ main:has(#referenceSong:not([hidden])) .output canvas {height:48px;margin:.25rem
 #seqText, #seqEditor {width:100%;height:clamp(16rem,43vh,32rem);margin:.45rem 0}
 #seqText {box-sizing:border-box}
 .seq-current-line {background:rgba(235,180,48,.22)}
-#seqTrace {border-collapse:collapse;font: .9rem monospace}
+#seqTracks table, #seqTrace {border-collapse:collapse;font: .9rem monospace}
 #seqTrace caption {text-align:left}
-#seqTrace :is(th,td) {text-align:left;padding:.12rem .55rem .12rem 0}
+:is(#seqTracks, #seqTrace) :is(th,td) {text-align:left;padding:.12rem .55rem .12rem 0}
