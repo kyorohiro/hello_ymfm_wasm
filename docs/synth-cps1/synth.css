@@ -351,5 +351,6 @@ main:has(#referenceSong:not([hidden])) .output canvas {height:48px;margin:.25rem
 #seqText {box-sizing:border-box}
 .seq-current-line {background:rgba(235,180,48,.22)}
 #seqTracks table, #seqTrace {border-collapse:collapse;font: .9rem monospace}
+#seqHex pre {max-height:16rem;overflow:auto;margin:.35rem 0}
 #seqTrace caption {text-align:left}
 :is(#seqTracks, #seqTrace) :is(th,td) {text-align:left;padding:.12rem .55rem .12rem 0}

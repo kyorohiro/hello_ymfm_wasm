@@ -4,10 +4,24 @@ import {assembleSongWithLines} from './assembler.js';
 import {readOkiInstrumentTable} from './oki-phrase.js';
 import {Cps1Score} from './score.js';
 
+const hex = (value, digits = 2) => value.toString(16).toUpperCase().padStart(digits, '0');
+const hexBytes = bytes => Array.from(bytes, byte => hex(byte)).join(' ');
+
 export function setupSequencer($) {
   const source = $('seqText'), host = $('seqEditor'), status = $('seqStatus');
   const step = $('seqStep'), table = $('seqTrace').tBodies[0];
   const monitor = $('seqTracks'), tracksBody = monitor.querySelector('tbody');
+  const binaryView = $('seqHex'), dump = binaryView.querySelector('pre');
+  let binary, baseAddress;
+  function showBinary() {
+    if (!binaryView.open || !binary || dump.textContent) return;
+    const rows = [];
+    for (let offset = 0; offset < binary.length; offset += 16) {
+      rows.push('$'+hex(baseAddress + offset, 4)+'  '+hexBytes(binary.subarray(offset, offset+16)));
+    }
+    dump.textContent = rows.join('\n');
+  }
+  binaryView.ontoggle = showBinary;
   let editor, markings, score, lines, loading;
 
   // Original example entries for instruments 0 and 1, independent of any game ROM.
@@ -16,6 +30,9 @@ export function setupSequencer($) {
   let customTable;
 
   function reset() {
+    binary = null;
+    binaryView.hidden = true;
+    dump.textContent = '';
     monitor.hidden = true;
     tracksBody.replaceChildren();
     score = null;
@@ -63,6 +80,10 @@ export function setupSequencer($) {
         const built = assembleSongWithLines(source.value,options);
         score = Cps1Score.fromBinary(built.bytes,options);
         lines = built.lines;
+        binary = built.bytes;
+        baseAddress = options.base;
+        binaryView.hidden = false;
+        showBinary();
       }
       const frame = score.stepTick();
       showTracks(score.getState());
@@ -82,6 +103,7 @@ export function setupSequencer($) {
         button.setAttribute('aria-label','Show source line '+line);
         button.onclick = () => showLine(line,true);
         row.cells[2].replaceChildren(button);
+        row.insertCell().textContent = item.bytes ? hexBytes(item.bytes) : '—';
         const preview = row.insertCell();
         if (item.fmPreview?.writes) {
           const hex = value => '$' + value.toString(16).toUpperCase().padStart(2, '0');

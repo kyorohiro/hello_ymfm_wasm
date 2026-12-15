@@ -153,3 +153,5 @@ In version 4.25 the same four bytes form one loop instruction with absolute dest
 [Opcode survey](OPCODES.md) · [Verification procedure](VERIFICATION.md) · [Work list](TODO.md) · [Sources](../REFERENCES.md)
 
 After each **Step tick**, the **Track monitor** shows the interpreter state for each populated track, including ticks when no instruction is fetched. **Next PC** is the program counter after the step. At End it points just past the final instruction. Wait and Gate count logical score ticks. Each active loop displays its slot number (0–3) and remaining counter. The events table below shows the addresses executed during that tick.
+
+**Events this tick** includes the hexadecimal opcode and operand bytes fetched at each PC. A gate release shows a dash in the Bytes column because the counter expired without fetching an instruction. Expand **Sequence binary · hex** to inspect the assembled song header and track bodies at their mapped addresses, 16 bytes per row.

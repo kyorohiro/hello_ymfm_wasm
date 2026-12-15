@@ -61,10 +61,15 @@ try {
   await page.click('#seqStep');
   assert.equal(await page.textContent('#seqStatus'),'Tick 0');
   assert.deepEqual(await page.locator('#seqTrace tbody tr').allTextContents(),
-    ['FM1$40193INSTR $00','FM1$401B5NOTE $0D, 1KC $28←$0E · KF $30←$00 · Key On $08←$78','OKI1$402110REST 1']);
+    ['FM1$40193INSTR $0008 00','FM1$401B5NOTE $0D, 12DKC $28←$0E · KF $30←$00 · Key On $08←$78','OKI1$402110REST 120']);
   await page.getByRole('button',{name:'Show source line 5',exact:true}).click();
   if(process.env.MONACO_MIN) assert.ok(await page.locator('#seqEditor .seq-current-line').count());
   else assert.equal(await page.locator('#seqText').evaluate(e=>e.value.slice(e.selectionStart,e.selectionEnd).trim()),'NOTE 13, 1');
+  await page.click('#seqHex summary');
+  await page.waitForFunction(() => document.querySelector('#seqHex pre').textContent.length > 0);
+  assert.match(await page.textContent('#seqHex pre'), /^\$4000  (?:[0-9A-F]{2} ){15}[0-9A-F]{2}\n\$4010  /);
+  const dumpBytes = (await page.textContent('#seqHex pre')).split('\n').flatMap(row => row.slice(7).split(' '));
+  assert.deepEqual(dumpBytes.slice(0x19,0x1c), ['08','00','2D']);
   await page.click('#codeMode');
   await page.click('#seqMode');
   assert.equal(await page.textContent('#seqStatus'),'Tick 0');
@@ -74,7 +79,7 @@ try {
   assert.deepEqual(await monitorRows.first().locator('td').allTextContents(), ['FM1','Waiting','$401C','2','1','—']);
   assert.equal(await monitorRows.count(),2);
   await page.click('#seqStep');
-  assert.equal(await page.textContent('#seqTrace tbody'),'FM1$401B5Gate end (note at tick 0)Key Off $08←$00');
+  assert.equal(await page.textContent('#seqTrace tbody'),'FM1$401B5Gate end (note at tick 0)—Key Off $08←$00');
   await page.getByRole('button',{name:'Show source line 5',exact:true}).click();
   if (process.env.MONACO_MIN) {
     const lines = await page.evaluate(()=>monaco.editor.getEditors()
@@ -102,6 +107,8 @@ try {
   assert.match(await page.textContent('#seqTrace tbody'), /Phrase \$0B · Select \$8B/);
   await page.click('#seqReset');
   assert.ok(await page.locator('#seqTracks').isHidden());
+  assert.ok(await page.locator('#seqHex').isHidden());
+  assert.equal(await page.textContent('#seqHex pre'),'');
   for (const name of ['Synth','Code','Synth']) {
     await modes.getByRole('button',{name,exact:true}).click();
     assert.equal(await modes.getByRole('button',{pressed:true}).textContent(),name);
