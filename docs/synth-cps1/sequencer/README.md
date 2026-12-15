@@ -1,6 +1,6 @@
 # CPS1 Sound Driver / Sequencer V2
 
-Design and source survey. The existing Synth plays YM2151 and MSM6295 through JavaScript and imports VGM. The proposed Sequencer adds a score interpreter alongside those paths.
+Open **Sequencer** to edit the original duet and inspect its instructions. **Step tick** executes all ready tracks for one score tick. The trace shows the slot, PC, source line and instruction in execution order. Select a line number to locate it in the editor. Reset, editing the source, or changing the driver revision rewinds execution; switching workspace modes preserves the current session. Edits live in this page session. Chip audio and register writes are pending.
 
 Select **Synth | Sequencer | Code**. The Sequencer design follows Tetorica MP2K's text editor: one instruction per line, comma-separated operands, labels ending in a colon and comments starting with two semicolons. The score assembles to CPS1 bytes. JavaScript remains available in Code.
 

@@ -15,7 +15,8 @@
 | Connect FM patch, KC/KF, carrier TL, key events and modulation | Exact update arithmetic open | Pending | Compare ordered YM writes and timestamps |
 | Connect OKI instrument/sample bank, volume, start/stop, retrigger and allocation | Version-specific sample mapping surveyed | Pending | Compare command pairs, busy voices, SFX conflicts and board bank writes |
 | Expose create/load, bank/track setup, transport, reset, instruction/update step, state and trace to JavaScript | API design | Pending | Pause/resume/reset and trace replay |
-| Add Synth / Sequencer / Code, editor, track/chip monitors, disassembly, hex and write monitor | UI design | Pending | Follow executed bytes to writes during playback and step |
+| Add Sequencer mode, editable duet and tick trace with source lines | Assembler PC mapping | Browser editor and trace available | Browser step and mode-switch tests |
+| Add chip monitors, hex and write monitor | UI design | Pending | Follow executed bytes to writes during playback and step |
 | Ship original demo and independent BSD-3-Clause implementation | Original phrase sketched | Pending | Run bundled demo and check package contents |
 
 Track unresolved commands individually as observations arrive. Record hardware or ROM confirmation separately from passing a synthetic test.

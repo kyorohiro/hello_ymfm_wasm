@@ -10,7 +10,7 @@
 <h2>New</h2><button id="newCassette" data-close-synth-menu>Cassette · ZIP</button>
 <h2>Import</h2><button id="chooseOpm" data-close-synth-menu>FM voice (.fm.json / .opm)…</button><input id="importOpm" type="file" accept=".fm.json,.opm" hidden><button id="chooseVgm" data-close-synth-menu>VGM / VGZ…</button><button id="chooseCassette" data-close-synth-menu>Cassette…</button>
 <h2>Export</h2><button id="exportPresets" data-close-synth-menu>Presets (.opm) · ZIP</button><button id="exportCassette" data-close-synth-menu>Cassette · ZIP</button>
-</div></details><input id="vgmFile" type="file" accept=".vgm,.vgz" hidden><input type="file" id="importCassette" aria-label="Import Cassette" accept=".zip" hidden><img src="../tetorica_cps1_synth.webp" alt="" width="80" height="80"><div><a href="../index.html">← Tetorica</a><h1>Tetorica CPS1 Synth</h1></div><div class="workspace-actions"><button id="filesToggle" disabled aria-expanded="false" aria-controls="files">Files</button><div class="mode-switch" role="group" aria-label="Workspace mode"><button id="synthMode" aria-pressed="true">Synth</button><button id="codeMode" aria-pressed="false">Code</button></div></div></header>
+</div></details><input id="vgmFile" type="file" accept=".vgm,.vgz" hidden><input type="file" id="importCassette" aria-label="Import Cassette" accept=".zip" hidden><img src="../tetorica_cps1_synth.webp" alt="" width="80" height="80"><div><a href="../index.html">← Tetorica</a><h1>Tetorica CPS1 Synth</h1></div><div class="workspace-actions"><button id="filesToggle" disabled aria-expanded="false" aria-controls="files">Files</button><div class="mode-switch" role="group" aria-label="Workspace mode"><button id="synthMode" aria-pressed="true">Synth</button><button id="seqMode" aria-pressed="false">Sequencer</button><button id="codeMode" aria-pressed="false">Code</button></div></div></header>
 <section id="referenceSong" aria-label="VGM reference playback" hidden>
 <div class="bar"><label>VGM <select id="songs" disabled></select></label><button id="playSong" disabled>Play</button><button id="pauseSong" disabled>Pause</button><button id="stopSong" disabled>Stop</button><output id="songTime"></output></div>
 </section>
@@ -75,6 +75,12 @@
 <span id="repeatOn">On ms</span><span id="repeatOff">Off ms</span></div></div>
 <div class="fretboard-row"><div id="instrumentControls" role="group" aria-label="Instrument"></div><div id="positionControls" role="group" aria-label="Fret position"></div><div id="stringWindowControls" role="group" aria-label="Visible strings"></div></div>
 </div><div id="keys"></div><button id="hitPad">Hit · Voice 4</button></section>
+<section id="sequence" aria-label="CPS1 V2 Sequencer" hidden>
+<div class="bar"><strong>duet.seq</strong><label>Driver <select id="seqVersion"><option>2.00</option><option>3.50</option><option selected>4.25</option><option>5.00</option><option>5.02</option></select></label>
+<button id="seqStep" disabled>Step tick</button><button id="seqReset">Reset</button><output id="seqStatus" role="status"></output></div>
+<textarea id="seqText" aria-label="Sequence source" spellcheck="false" disabled></textarea><div id="seqEditor" hidden></div>
+<table id="seqTrace"><caption>Instructions this tick</caption><thead><tr><th>Track</th><th>PC</th><th>Line</th><th>Instruction</th></tr></thead><tbody></tbody></table>
+</section>
 <section id="code" hidden>
 <div class="code-toolbar">
 <button id="run" title="Run (Ctrl/Cmd+Enter)">Run</button>

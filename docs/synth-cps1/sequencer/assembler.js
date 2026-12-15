@@ -26,7 +26,7 @@ export function assembleTrack(source, {version, base = 0} = {}) {
   return assembleLines(source.split(/\r?\n/), version, base, 0);
 }
 
-function assembleLines(lines, version, base, lineOffset) {
+function assembleLines(lines, version, base, lineOffset, sourceLines) {
   const relative = usesRelativeBranches(version);
   if (!Number.isInteger(base) || base < 0 || base > 0xffff) throw RangeError('Invalid track base');
   const data = [], branches = [], labels = new Map();
@@ -49,6 +49,7 @@ function assembleLines(lines, version, base, lineOffset) {
       const expect = count => {
         if (args.length !== count) throw Error(name + ' expects ' + count + ' operands');
       };
+      const start = data.length;
       if (name === 'TRACK') {
         expect(1);
         if (track || data.length || !/^(FM[1-8]|OKI[1-4])$/i.test(args[0]))
@@ -81,6 +82,9 @@ function assembleLines(lines, version, base, lineOffset) {
         if (op === 5) data.push(...word(number(args[0], 65535)));
         else if (args.length) data.push(number(args[0], 255));
       }
+      if (sourceLines) {
+        for (let i = start; i < data.length; i++) sourceLines.set(base + i, lineNumber);
+      }
       if (base + data.length > 0x10000) throw Error('Track exceeds the 16-bit address space');
     }
 
@@ -107,7 +111,17 @@ function assembleLines(lines, version, base, lineOffset) {
 }
 
 // Pack track bodies in declaration order. Each section has its own label scope.
-export function assembleSong(source, {version, base = 0} = {}) {
+export function assembleSong(source, options) {
+  return buildSong(source, options);
+}
+
+export function assembleSongWithLines(source, options) {
+  const lines = new Map();
+  const bytes = buildSong(source, options, lines);
+  return {bytes, lines};
+}
+
+function buildSong(source, {version, base = 0} = {}, sourceLines) {
   const relative = usesRelativeBranches(version);
   if (!Number.isInteger(base) || base < 0 || base + songHeaderSize > 0xffff)
     throw RangeError('Song header and first track must fit in the 16-bit address space');
@@ -120,7 +134,7 @@ export function assembleSong(source, {version, base = 0} = {}) {
     if (!section) return;
     const {lines, lineOffset, slot} = section;
     if (base + length > 0xffff) throw RangeError('Line ' + (lineOffset + 1) + ': no space for ' + slot);
-    const body = assembleLines(lines, version, base + length, lineOffset);
+    const body = assembleLines(lines, version, base + length, lineOffset, sourceLines);
     if (!body.length) throw SyntaxError('Line ' + (lineOffset + 1) + ': empty track ' + slot);
     header.set(word(relative ? length : base + length), 1 + 2 * slotOrder.indexOf(slot));
     bodies.push(body);

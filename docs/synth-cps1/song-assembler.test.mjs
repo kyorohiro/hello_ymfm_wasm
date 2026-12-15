@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {readFileSync} from 'node:fs';
-import {assembleSong} from './sequencer/assembler.js';
+import {assembleSong, assembleSongWithLines} from './sequencer/assembler.js';
 import {Cps1Score} from './sequencer/score.js';
 import {readSongHeader} from './sequencer/song-header.js';
 
@@ -53,4 +53,17 @@ test('invalid scores report original line numbers and respect the top of memory'
   assert.equal(assembleSong('TRACK FM1\nEND',{...options, base:0xffe6}).length,26);
   assert.throws(()=>assembleSong('TRACK FM1\nEND',{...options,base:0xffe7}),RangeError);
   assert.throws(()=>assembleSong('TRACK FM1\nEND\nTRACK FM8\nEND',{...options,base:0xffe6}), /Line 3.*no space/);
+});
+
+test('source lines follow instruction bytes through labels and revision-dependent loop widths', () => {
+  const source = ';; intro\nTRACK OKI4\nagain:\n  REST 1\n  LOOP 0, 1, again\nTRACK FM2\nEND';
+  for (const version of ['4.25', '5.00']) {
+    const options = {version, base:0x4000};
+    const {bytes, lines} = assembleSongWithLines(source, options);
+    assert.deepEqual(bytes, assembleSong(source, options));
+    assert.equal(lines.has(0x4018), false);
+    const loopWidth = version === '5.00' ? 3 : 4;
+    assert.deepEqual([...lines.values()], [4, ...Array(loopWidth).fill(5), 7]);
+    assert.equal(lines.get(0x401a + loopWidth), 7);
+  }
 });

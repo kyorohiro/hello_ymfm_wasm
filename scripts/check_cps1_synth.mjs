@@ -35,7 +35,7 @@ try {
   if(!process.env.MONACO_MIN)await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
   async function fillCode(source){
     if(await page.locator('#codeEditorHost[data-ready="true"]').count()){
-      await page.evaluate(source=>window.monaco.editor.getEditors()[0].setValue(source),source);
+      await page.evaluate(source=>window.monaco.editor.getEditors().find(e=>e.getDomNode().closest('#codeEditorHost')).setValue(source),source);
     }else await page.fill('#editor',source);
   }
   const errors = [];
@@ -54,7 +54,27 @@ try {
   });
   await page.goto('http://127.0.0.1:'+server.address().port+(process.argv[2]?'/index.html':'/synth-cps1/index.html'));
   const modes=page.getByRole('group',{name:'Workspace mode'});
-  assert.deepEqual(await modes.getByRole('button').allTextContents(),['Synth','Code']);
+  assert.deepEqual(await modes.getByRole('button').allTextContents(),['Synth','Sequencer','Code']);
+  await page.click('#seqMode');
+  await page.waitForFunction(()=>!document.querySelector('#seqStep').disabled);
+  if(process.env.MONACO_MIN) await page.waitForSelector('#seqEditor .monaco-editor');
+  await page.click('#seqStep');
+  assert.equal(await page.textContent('#seqStatus'),'Tick 0');
+  assert.deepEqual(await page.locator('#seqTrace tbody tr').allTextContents(),
+    ['FM1$40193INSTR $00','FM1$401B5NOTE $01, 1','OKI1$402110REST 1']);
+  await page.getByRole('button',{name:'Show source line 5',exact:true}).click();
+  if(process.env.MONACO_MIN) assert.ok(await page.locator('#seqEditor .seq-current-line').count());
+  else assert.equal(await page.locator('#seqText').evaluate(e=>e.value.slice(e.selectionStart,e.selectionEnd).trim()),'NOTE 1, 1');
+  await page.click('#codeMode');
+  await page.click('#seqMode');
+  assert.equal(await page.textContent('#seqStatus'),'Tick 0');
+  for(let tick=1;tick<=6;tick++) await page.click('#seqStep');
+  assert.equal(await page.textContent('#seqStatus'),'Tick 6 · End');
+  assert.ok(await page.locator('#seqStep').isDisabled());
+  await page.selectOption('#seqVersion','5.00');
+  await page.click('#seqStep');
+  assert.match(await page.textContent('#seqTrace tbody'),/OKI1\$402010REST 1/);
+  await page.click('#seqReset');
   for (const name of ['Synth','Code','Synth']) {
     await modes.getByRole('button',{name,exact:true}).click();
     assert.equal(await modes.getByRole('button',{pressed:true}).textContent(),name);
@@ -319,7 +339,7 @@ try {
   if(process.env.MONACO_MIN){
     await page.waitForSelector('#codeEditorHost[data-ready="true"]');
     const names=await page.evaluate(async()=>{
-      const model=monaco.editor.getEditors()[0].getModel(), original=model.getValue();
+      const model=monaco.editor.getEditors().find(e=>e.getDomNode().closest('#codeEditorHost')).getModel(), original=model.getValue();
       const worker=await (await monaco.languages.typescript.getJavaScriptWorker())(model.uri);
       const results=[];
       for(const prefix of ['opm.','oki.','liveL']){
@@ -370,7 +390,7 @@ try {
   const algorithmSource=await page.inputValue('#editor');
   if(process.env.MONACO_MIN){
     const issues=await page.evaluate(async()=>{
-      const model=monaco.editor.getEditors()[0].getModel();
+      const model=monaco.editor.getEditors().find(e=>e.getDomNode().closest('#codeEditorHost')).getModel();
       const worker=await (await monaco.languages.typescript.getJavaScriptWorker())(model.uri);
       const diagnostics=await worker.getSemanticDiagnostics(model.uri.toString());
       return diagnostics.filter(d=>model.getLineContent(model.getPositionAt(d.start).lineNumber).includes('opm.setOperator('));

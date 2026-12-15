@@ -1,3 +1,4 @@
+import {setupSequencer} from './sequencer/panel.js';
 import {arrangeVoiceSections} from './voice-tabs.js';
 import {setupSynthMenu} from '../synth/synth_menu.js';
 import {createYm2151Audio} from '../js/playground_ym2151_audio.js';
@@ -268,15 +269,20 @@ const synthView = {source:'fm',performance:'keyboardPanel'};
 let codeView = 'code', lastCodeChip='fm';
 let files;
 let pcmKeyboard=false;
+const openSequencer = setupSequencer($);
 function renderWorkspace() {
   const synth = main.dataset.mode === 'synth';
+  const sequence = main.dataset.mode === 'sequencer';
+  $('sequence').hidden = !sequence;
+  $('sourceTabs').hidden = sequence;
+  $('seqMode').setAttribute('aria-pressed', String(sequence));
   $('performanceTabs').hidden = !synth;
   $('sourceTabs').setAttribute('aria-label',synth ? 'Sound chips' : 'Code workspace');
   $('synthMode').setAttribute('aria-pressed',String(synth));
-  $('codeMode').setAttribute('aria-pressed',String(!synth));
+  $('codeMode').setAttribute('aria-pressed',String(!synth && !sequence));
   for (const tab of tabs) {
     const id = tab.dataset.tab;
-    const visible = synth ? id === synthView.source || id === synthView.performance : id === codeView;
+    const visible = synth ? id === synthView.source || id === synthView.performance : !sequence && id === codeView;
     $(id).hidden = !visible;
     tab.setAttribute('role','tab');
     tab.setAttribute('aria-selected',String(visible));
@@ -285,7 +291,7 @@ function renderWorkspace() {
     tab.setAttribute('aria-controls',id);
   }
   const wasPcm=pcmKeyboard;
-  pcmKeyboard=!$('pcm').hidden || (!synth && lastCodeChip==='pcm');
+  pcmKeyboard=!$('pcm').hidden || (!synth && !sequence && lastCodeChip==='pcm');
   if(wasPcm !== pcmKeyboard) for(const id of held.keys()) release(id);
   $('keyboardPanel').classList.toggle('pcm-keys',pcmKeyboard);
   $('pcmKeysHint').hidden=!pcmKeyboard;
@@ -311,11 +317,14 @@ function changeMode(mode) {
     $('performanceTabs').append(keyboardTab,codeTab);
   }
   renderWorkspace();
+  if (mode === 'sequencer') openSequencer();
 }
+$('seqMode').onclick = () => changeMode('sequencer');
 $('synthMode').onclick = () => changeMode('synth');
 $('codeMode').onclick = () => changeMode('code');
 for (const tab of tabs) tab.onclick = () => {
   const id = tab.dataset.tab;
+  if (main.dataset.mode === 'sequencer') changeMode(id === 'code' ? 'code' : 'synth');
   if(id==='pcm' || id==='fm')lastCodeChip=id;
   if (main.dataset.mode === 'code') {
     codeView=id;
@@ -711,6 +720,7 @@ Array.from(pcmKeys).forEach((key,voice)=>{
 });
 refreshFretboard();
 window.addEventListener('keydown',e => {
+  if (main.dataset.mode === 'sequencer') return;
   if (e.defaultPrevented || e.isComposing || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target.closest('dialog,.monaco-editor,textarea,input:not([type=range]),select,[contenteditable=true]')) return;
   if(!pcmKeyboard && !e.target.closest('input,[role="tablist"],dialog') && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){

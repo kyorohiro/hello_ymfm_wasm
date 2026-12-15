@@ -2,7 +2,7 @@
 
 Open `synth-cps1/index.html` from the docs HTTP server. Choose a YM2151 channel and play the guitar keyboard. The first note starts browser audio automatically. **Start audio** enables it in advance. A held note responds to operator edits. The central operator value supports horizontal dragging. Each operator row uses the Playground editor's logical M1, M2, C1, C2 order. The generated JavaScript uses the existing OPM client's register order M1, C1, M2, C2.
 
-For the planned BASIC-style score editor and CPS1 V2 bytecode interpreter, see the [Sequencer design](sequencer/README.md), [opcode survey](sequencer/OPCODES.md) and [implementation checklist](sequencer/TODO.md). The [source index](REFERENCES.md) records the driver, board and chip references.
+Choose **Sequencer** to edit the original duet and step through CPS1 V2 score ticks. Select a trace line to locate its source. For details, see the [Sequencer design](sequencer/README.md), [opcode survey](sequencer/OPCODES.md) and [implementation checklist](sequencer/TODO.md). The [source index](REFERENCES.md) records the driver, board and chip references.
 
 The browser combines the existing ymfm-backed YM2151 worklet and Tetorica's OKIM6295 renderer. The latter uses the BSD-3-Clause MAME/libvgm adaptation credited in [the core](../js/okim6295audioengine.js). This first configuration uses a 3,579,545 Hz OPM and 1 MHz OKI with pin 7 high. The two sources feed a common output with separate left/right FM routing for inspection. The original board's analog mix and per-game clock settings are outside this first version. [MAME CPS-1 machine configurations](https://github.com/mamedev/mame/blob/master/src/mame/capcom/cps1.cpp)
 
