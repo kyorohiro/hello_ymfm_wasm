@@ -156,4 +156,17 @@ After each **Step tick**, the **Track monitor** shows the interpreter state for 
 
 **Events this tick** includes the hexadecimal opcode and operand bytes fetched at each PC. A gate release shows a dash in the Bytes column because the counter expired without fetching an instruction. Expand **Sequence binary · hex** to inspect the assembled song header and track bodies at their mapped addresses, 16 bytes per row.
 
-**Step tick** auditions FM tracks after `INSTR 0` using the bundled original sine patch. Expand **Demo voice 0** to see its register writes. A note starts on its step and stays audible until a later step releases it. Reset, leaving Sequencer, or reaching the end silences the audition. The audition uses its own YM2151 on the Synth FM mixer bus. Other instrument numbers and OKI phrase selections remain inspectable. Real driver instrument tables, register timing and continuous playback remain open.
+**Step tick** auditions FM on the Synth FM mixer bus. Each note starts on its step and stays audible until a later step releases it. Reset, leaving Sequencer, or reaching the end silences the audition.
+
+In driver **4.25**, choose **FM instrument table**. The example bank has two original voices. **Load binary…** accepts an extracted table starting at instrument 0, with 1–128 complete 40-byte records. Expand an INSTR event to inspect Algorithm, Feedback and the patch writes. Other revisions retain the single original audition instrument. To compare both V4.25 voices on the same note, step through:
+
+```text
+TRACK FM1
+    INSTR 0
+    NOTE 13, 1
+    INSTR 1
+    NOTE 13, 1
+    END
+```
+
+The audition applies signed instrument transpose and a static TL conversion at maximum master volume. LFO, key scaling, slot-mask control and live driver volume updates await verification. Key On uses all four operators. [Verification](VERIFICATION.md#v425-fm-instrument-table)

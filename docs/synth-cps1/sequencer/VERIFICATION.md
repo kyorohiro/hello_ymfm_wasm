@@ -75,3 +75,9 @@ Align the log on the stop and both start pairs. A read logged between those writ
 ## FM step audition
 
 The browser regression steps the original duet using a dedicated ymfm endpoint connected to the FM mixer bus. At tick 0 it compares the expanded patch and note preview (25 patch writes plus KC, KF and Key On) in order with the batch sent to that endpoint, and observes nonzero audio output. Tick 2 sends the single gate write $08 ← $00. The FM level falls back below the channel activity threshold. The test steps to the next attack and resets during the held note to check that the bus goes quiet again. These measurements exercise the original demo patch and logical score ticks. They do not measure Z80 register timing or recover a ROM instrument.
+
+## V4.25 FM instrument table
+
+The record layout and static attenuation model follow the [pinned VGMTrans instrument definitions](https://github.com/vgmtrans/vgmtrans/blob/cf8eddb0ebbd2bd3f43076d2410ac42fe5aea802/src/main/formats/CPS/CPS1Instr.h). The 40-byte stride and signed pitch offset also appear in the [SF2 tune extractor](https://github.com/bentorkington/cps1-sound-extract/blob/e09d19fc226aa9e7f588e477ead1b50706b2c545/bin/extract-tune.js). The importer accepts whole records and stops at the reader's zero-word sentinel at offsets 0 and 4. No commercial instruments are bundled.
+
+The original FM1 fixture switches instrument 0 (algorithm 7, feedback 0) to instrument 1 (algorithm 4, feedback 4). The tests compare identical KC, KF and Key On writes, render 8192 native stereo frames from each patch with ymfm, and check that both left-channel buffers contain signal and differ. An independent imported-table browser case makes the second record instrument 0 and checks channel register $20 receives $E4. Static preview TL uses maximum master volume; dynamic attenuation, LFO, slot-mask handling and original write timing are unverified. [Tests](../fm425-table.test.mjs)

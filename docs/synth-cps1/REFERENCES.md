@@ -9,6 +9,7 @@ Source inspection used VGMTrans commit `cf8eddb0ebbd2bd3f43076d2410ac42fe5aea802
 | [VGMTrans contributors, CPS1Scanner.cpp](https://github.com/vgmtrans/vgmtrans/blob/cf8eddb0ebbd2bd3f43076d2410ac42fe5aea802/src/main/formats/CPS/CPS1Scanner.cpp) | Driver revision names, program and OKI ROM regions, per-version table discovery. |
 | [CPS1Seq.cpp](https://github.com/vgmtrans/vgmtrans/blob/cf8eddb0ebbd2bd3f43076d2410ac42fe5aea802/src/main/formats/CPS/CPS1Seq.cpp) | Track slots, empty pointers, byte order and pointer base. |
 | [CPS1TrackV2.cpp](https://github.com/vgmtrans/vgmtrans/blob/cf8eddb0ebbd2bd3f43076d2410ac42fe5aea802/src/main/formats/CPS/CPS1TrackV2.cpp) and [CPSCommon.h](https://github.com/vgmtrans/vgmtrans/blob/cf8eddb0ebbd2bd3f43076d2410ac42fe5aea802/src/main/formats/CPS/CPSCommon.h) | Opcode boundaries, duration tables, control flow, revision differences and explicitly uncertain labels. Track source credits VGMTrans under zlib. |
+| [CPS1Instr.h](https://github.com/vgmtrans/vgmtrans/blob/cf8eddb0ebbd2bd3f43076d2410ac42fe5aea802/src/main/formats/CPS/CPS1Instr.h) | V4.25 FM instrument record fields and static attenuation conversion. |
 | [CPS1Instr.cpp](https://github.com/vgmtrans/vgmtrans/blob/cf8eddb0ebbd2bd3f43076d2410ac42fe5aea802/src/main/formats/CPS/CPS1Instr.cpp) | Revision-dependent OPM instrument records, OKI instrument/sample mappings and sample pointer reader. |
 
 ## Board, chips and timing

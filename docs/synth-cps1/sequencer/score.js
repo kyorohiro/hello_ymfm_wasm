@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {fm425Patch, readFm425Table} from './fm-audition.js';
 import {previewOkiPhrase, readOkiInstrumentTable} from './oki-phrase.js';
 import {previewFmNote} from './fm-note.js';
 import {Cps1Track} from './track.js';
@@ -10,6 +11,7 @@ export class Cps1Score {
   #tracks;
   #version;
   #okiTable;
+  #fmTable;
   #tick;
   #fault;
   #limit;
@@ -17,13 +19,13 @@ export class Cps1Score {
   #tiedSlots;
   #openGates;
 
-  static fromBinary(bytes, {version, base = 0, headerAddress = base, maxInstructionsPerTick, okiInstrumentTable} = {}) {
+  static fromBinary(bytes, {version, base = 0, headerAddress = base, maxInstructionsPerTick, okiInstrumentTable, fmInstrumentTable} = {}) {
     const {tracks} = readSongHeader(bytes, {version, base, headerAddress});
     return new Cps1Score(tracks.map(({slot, entry}) => ({slot, entry, base, bytes})),
-      {version, maxInstructionsPerTick, okiInstrumentTable});
+      {version, maxInstructionsPerTick, okiInstrumentTable, fmInstrumentTable});
   }
 
-  constructor(tracks, {version, maxInstructionsPerTick = 4096, okiInstrumentTable} = {}) {
+  constructor(tracks, {version, maxInstructionsPerTick = 4096, okiInstrumentTable, fmInstrumentTable} = {}) {
     if (!Array.isArray(tracks) || !tracks.length) throw TypeError('Expected one or more tracks');
     if (!Number.isSafeInteger(maxInstructionsPerTick) || maxInstructionsPerTick < 1)
       throw RangeError('Expected a positive per-tick instruction limit');
@@ -34,6 +36,10 @@ export class Cps1Score {
     }
     this.#tracks = slotOrder.filter(slot => bySlot.has(slot)).map(slot => [slot, bySlot.get(slot)]);
     this.#version = version;
+    if (fmInstrumentTable !== undefined) {
+      if (version !== '4.25') throw RangeError('FM instrument table requires driver 4.25');
+      this.#fmTable = readFm425Table(fmInstrumentTable);
+    }
     if (okiInstrumentTable !== undefined) this.#okiTable = readOkiInstrumentTable(okiInstrumentTable);
     this.#limit = maxInstructionsPerTick;
     this.reset();
@@ -81,9 +87,16 @@ export class Cps1Score {
           if (instructions.length >= this.#limit) throw Error('Per-tick instruction limit reached');
           const row = {slot, ...track.stepInstruction()};
           if (row.bytes[0] === 0x0a) this.#globalTranspose = row.bytes[1] << 24 >> 24;
+          if (this.#fmTable && row.mnemonic === 'INSTR' && slot.startsWith('FM')) {
+            const record = this.#fmTable[row.bytes[1]];
+            if (record) row.fmPatch = fm425Patch(Number(slot.slice(2))-1, record);
+          }
           if (row.mnemonic === 'NOTE' && slot.startsWith('FM')) {
             const state = track.getState();
-            row.fmPreview = previewFmNote(Number(slot.slice(2)) - 1, state, this.#globalTranspose, this.#tiedSlots.has(slot));
+            const transposeByte = this.#fmTable?.[state.instrument]?.[0] ?? 0;
+            const instrumentTranspose = transposeByte < 128 ? transposeByte : transposeByte - 256;
+            row.fmPreview = previewFmNote(Number(slot.slice(2)) - 1, state,
+              this.#globalTranspose + instrumentTranspose, this.#tiedSlots.has(slot));
             if (row.fmPreview.writes && state.gate > 0)
               this.#openGates.set(slot, {notePc:row.pc, noteTick:this.#tick});
             if (state.noteFlags & 0x40) this.#tiedSlots.add(slot);

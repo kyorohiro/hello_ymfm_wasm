@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {loadMonacoRuntime} from '../../playground/playground_monaco.js?v=fm2610-code-monaco-1';
-import {auditionPatch} from './fm-audition.js';
+import {auditionPatch, demoFm425, readFm425Table} from './fm-audition.js';
 import {assembleSongWithLines} from './assembler.js';
 import {readOkiInstrumentTable} from './oki-phrase.js';
 import {Cps1Score} from './score.js';
@@ -28,7 +28,8 @@ export function setupSequencer($, audio) {
   // Original example entries for instruments 0 and 1, independent of any game ROM.
   const duetTable = Uint8Array.of(0x80,1,0,0, 0x80,11,0,0);
   const bank = $('seqOkiTable'), file = $('seqOkiFile');
-  let customTable;
+  let customTable, customFm;
+  const fmBank = $('seqFmTable'), fmFile = $('seqFmFile');
 
   const audibleSlots = new Set();
   let generation = 0, pendingAudio = false;
@@ -88,6 +89,7 @@ export function setupSequencer($, audio) {
       if (!score) {
         const options = {version:$('seqVersion').value,base:0x4000};
         if (options.version === '4.25') {
+          options.fmInstrumentTable = fmBank.value === 'custom' ? customFm : demoFm425;
           if (bank.value === 'duet') options.okiInstrumentTable = duetTable;
           if (bank.value === 'custom') options.okiInstrumentTable = customTable;
         }
@@ -122,14 +124,23 @@ export function setupSequencer($, audio) {
         const preview = row.insertCell();
         if (item.slot.startsWith('FM') && item.mnemonic === 'INSTR') {
           const channel = Number(item.slot.slice(2)) - 1;
-          const patch = auditionPatch(channel, item.bytes[1]);
+          const patch = $('seqVersion').value === '4.25' ? item.fmPatch?.writes : auditionPatch(channel, item.bytes[1]);
           if (patch) {
             audibleSlots.add(item.slot);
             writes.push(...patch);
             const details = document.createElement('details');
             const summary = document.createElement('summary');
-            summary.textContent = 'Demo voice 0';
-            details.append(summary, patch.map(w => '$'+hex(w.register)+'←$'+hex(w.value)).join(' · '));
+            summary.textContent = item.fmPatch ? 'Voice '+item.bytes[1]+' · Alg '+item.fmPatch.algorithm+' · FB '+item.fmPatch.feedback : 'Demo voice 0';
+            const registers = document.createElement('div');
+            const fields = ['DT1/MUL','TL','KS/AR','AM/D1R','DT2/D2R','D1L/RR'];
+            patch.forEach(({register,value}, index) => {
+              const word = '$'+hex(register)+'←$'+hex(value);
+              if (!index) { registers.append(word); return; }
+              const field = (index - 1) % fields.length;
+              if (!field) registers.append(document.createElement('br'), 'Slot '+(1 + Math.floor((index - 1) / fields.length))+' · ');
+              registers.append(fields[field]+' '+word+(field < fields.length-1 ? ' · ' : ''));
+            });
+            details.append(summary, registers);
             preview.append(details);
           } else {
             if (audibleSlots.delete(item.slot)) writes.push({register:8,value:channel});
@@ -173,8 +184,32 @@ export function setupSequencer($, audio) {
   };
   source.oninput = reset;
   $('seqVersion').onchange = () => {
+    $('seqFmBank').hidden = $('seqVersion').value !== '4.25';
     $('seqOkiBank').hidden = $('seqVersion').value !== '4.25';
     reset();
+  };
+  let selectedFm = fmBank.value;
+  fmBank.onchange = () => {
+    if (fmBank.value === 'load') {
+      fmBank.value = selectedFm;
+      fmFile.click();
+    } else { selectedFm = fmBank.value; reset(); }
+  };
+  fmFile.onchange = async () => {
+    const picked = fmFile.files[0];
+    if (!picked) return;
+    fmFile.value = '';
+    try {
+      if (picked.size > 5120) throw Error('Expected an extracted FM table of at most 5120 bytes');
+      const bytes = new Uint8Array(await picked.arrayBuffer());
+      readFm425Table(bytes);
+      customFm = bytes;
+      let option = fmBank.querySelector('[value="custom"]');
+      if (!option) { option = new Option('', 'custom'); fmBank.add(option); }
+      option.textContent = picked.name;
+      fmBank.value = selectedFm = 'custom';
+      reset();
+    } catch (error) { status.textContent = error.message; }
   };
   let selectedTable = bank.value;
   bank.onchange = () => {

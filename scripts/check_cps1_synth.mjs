@@ -3,6 +3,7 @@ import {unzipSync,strFromU8} from '../docs/playground/vendor/fflate.js';
 import {parseOpm} from '../docs/synth-cps1/opm.js';
 import {gzipSync} from 'node:zlib';
 import {loadPlaygroundCassette,createPlaygroundCassetteZip} from '../docs/playground/playground_cassette.js';
+import {demoFm425} from '../docs/synth-cps1/sequencer/fm-audition.js';
 import {createKit} from '../docs/synth-cps1/kit.js';
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
@@ -116,6 +117,13 @@ try {
   assert.equal(await page.textContent('#seqStatus'),'Tick 6 · End');
   assert.ok(await page.locator('#seqStep').isDisabled());
   assert.deepEqual(await monitorRows.locator('td:nth-child(2)').allTextContents(), ['End','End']);
+  await page.locator('#seqFmFile').setInputFiles({name:'second-voice.bin',mimeType:'application/octet-stream',
+    buffer:Buffer.from(demoFm425.slice(40))});
+  await page.waitForFunction(()=>document.querySelector('#seqFmTable').value==='custom');
+  await page.click('#seqStep');
+  assert.match(await page.textContent('#seqTrace tbody'), /Voice 0 · Alg 4 · FB 4/);
+  await page.waitForFunction(()=>!document.querySelector('#seqStep').disabled);
+  assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1)[0]),[0x20,0xe4]);
   await page.locator('#seqOkiFile').setInputFiles({name:'test-table.bin',mimeType:'application/octet-stream',
     buffer:Buffer.from([128,1,0,0,128,9,0,0])});
   await page.waitForFunction(()=>document.querySelector('#seqOkiTable').value==='custom');

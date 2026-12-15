@@ -15,6 +15,7 @@
 | Show KC/KF/Key On for plain FM notes at their source line | Neutral instrument assumptions; one VGM excerpt | Register-client preview | [Three ordered writes compared](VERIFICATION.md#fm-note-register-preview); timing pending |
 | Trace positive FM gate expiry to originating NOTE and tick | Logical gate counter; captured Key Off encoding | Score API and source-linked UI | Repeat, simultaneous expiry and reset tested; Z80 release tick pending |
 | Audition instrument 0 and plain FM notes while stepping | Original demo patch | Dedicated YM2151 on FM bus | Browser checks pitch/key command order, gate release and reset silence |
+| Load V4.25 FM table and switch instruments | Pinned reader and SF2 extractor | Score API and table picker | [Original two-voice PCM comparison](VERIFICATION.md#v425-fm-instrument-table); original driver trace pending |
 | Connect FM patch, KC/KF, carrier TL, key events and modulation | Exact update arithmetic open | Pending | Compare ordered YM writes and timestamps |
 | Inspect OKI phrase and first command byte | Revision-specific decoder and instrument record mapping | Score API, example and optional 4.25 table import | [Five revision tests](../oki-phrase.test.mjs) and browser table replacement |
 | Connect OKI instrument/sample bank, volume, start/stop, retrigger and allocation | Version-specific sample mapping surveyed | Pending | Compare command pairs, busy voices, SFX conflicts and board bank writes |

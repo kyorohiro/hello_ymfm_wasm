@@ -77,6 +77,7 @@
 </div><div id="keys"></div><button id="hitPad">Hit · Voice 4</button></section>
 <section id="sequence" aria-label="CPS1 V2 Sequencer" hidden>
 <div class="bar"><strong>duet.seq</strong><label>Driver <select id="seqVersion"><option>2.00</option><option>3.50</option><option selected>4.25</option><option>5.00</option><option>5.02</option></select></label>
+<label id="seqFmBank">FM instrument table <select id="seqFmTable"><option value="demo">Sine / FM pair (example)</option><option value="load">Load binary…</option></select></label><input hidden type="file" id="seqFmFile">
 <label id="seqOkiBank">OKI instrument table <select id="seqOkiTable"><option value="duet">Duet (example)</option><option value="none">None</option><option value="load">Load binary…</option></select></label><input hidden type="file" id="seqOkiFile">
 <button id="seqStep" disabled>Step tick</button><button id="seqReset">Reset</button><output id="seqStatus" role="status"></output></div>
 <textarea id="seqText" aria-label="Sequence source" spellcheck="false" disabled></textarea><div id="seqEditor" hidden></div>
