@@ -192,3 +192,34 @@ test('FM volume carries across instrument changes and stays local to its track',
   assert.equal(rows[2].fmPatch.writes.find(w=>w.register===112).value,127);
   assert.equal(rows[4].fmPatch.writes.find(w=>w.register===113).value,18);
 });
+
+test('held FM bend lowers and restores waveform frequency without another Key On', async () => {
+  const text='TRACK FM1\nOCTAVE 4\nINSTR 0\nGATE 0\nNOTE 2, 1\nBEND 128\nREST 1\nBEND 0\nREST 1\nEND';
+  const score=Cps1Score.fromBinary(assembleSong(text,options),options);
+  const chip=await Ym2151.create({moduleFactory:factory,moduleOptions:{
+    wasmBinary:readFileSync(new URL('../generated/ym2151_wasm.wasm',import.meta.url))}});
+  let attacks=0;
+  const periods=[];
+  try {
+    for(let tick=0;tick<=6;tick++) {
+      const frame=score.stepTick();
+      const writes=frame.instructions.flatMap(row=>row.fmPatch?.writes ?? row.fmPreview?.writes ?? []);
+      if(tick===3 || tick===6) assert.deepEqual(writes.map(w=>w.register),[0x28,0x30]);
+      for(const {register,value} of writes) {
+        chip.write(0,register); chip.write(1,value);
+        if(register===8 && (value & 120)) attacks++;
+      }
+      const samples=chip.generateStereo(32768).left;
+      let first=0,last=0,count=0;
+      for(let i=129;i<samples.length;i++) if(samples[i-1]<=0 && samples[i]>0) {
+        if(!count) first=i;
+        last=i; count++;
+      }
+      assert.ok(count>32);
+      periods.push((last-first)/(count-1));
+    }
+    assert.equal(attacks,1);
+    assert.ok(Math.abs(periods[3]/periods[0] - 2**(0.5/12)) < .002);
+    assert.ok(Math.abs(periods[6]/periods[0] - 1) < .002);
+  } finally { chip.dispose(); }
+});

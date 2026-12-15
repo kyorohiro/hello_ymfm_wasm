@@ -16,7 +16,7 @@ All entries below describe the [pinned VGMTrans V2 decoder and its tables](../RE
 | 09 | 1 | Clear low three state bits then OR operand to select octave. | Affects later notes. |
 | 0A | 1 | Global transpose, signed. | Test scope and FM pitch boundaries. |
 | 0B | 1 | Track transpose. | Test signed boundaries and OKI behavior. |
-| 0C | 1 | Pitch bend. Reader interprets upper six bits and identifies YM key fraction. | Measure KC carry, KF writes and update timing. |
+| 0C | 1 | Pitch bend. Reader interprets upper six bits and identifies YM key fraction. | V4.25 FM signed-step audition, including KC borrow and held pitch updates. Original rounding and write timing remain open. |
 | 0D | 1 | Portamento rate operand consumed. | Fixed-point units, direction and per-update pitch remain open. |
 | 0E–11 | 2 or 3 | Four loop-counter slots. Count byte then destination. On first visit load count, on revisit decrement; branch while nonzero. | Verify zero count and reuse of an active slot. |
 | 12–15 | 3 | For corresponding slot at count 1, clear slot, merge first operand into note state as in 04, and jump using next two bytes. Otherwise skip operands. | Verify last iteration and state at destination. |

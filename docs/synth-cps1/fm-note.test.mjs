@@ -30,7 +30,7 @@ test('each note uses current local and score-global transpose in slot order', ()
 });
 
 test('unresolved notes report why the preview is omitted, and leave score execution running', () => {
-  for (const source of ['NOTE 1, 1','BEND 4\nNOTE 13, 1','PORTAMENTO 1\nNOTE 13, 1','TOGGLE_TIE\nNOTE 13, 1']) {
+  for (const source of ['NOTE 1, 1','PORTAMENTO 1\nNOTE 13, 1','TOGGLE_TIE\nNOTE 13, 1']) {
     const frame = load('TRACK FM1\n'+source+'\nEND').stepTick();
     assert.equal(frame.fault,null);
     assert.ok(frame.instructions.at(-1).fmPreview.reason);
@@ -65,8 +65,42 @@ test('two FM gates can expire together; reset clears outstanding notes', () => {
 });
 
 test('zero gates, rests and unpreviewed notes produce no speculative key-off', () => {
-  for (const part of ['GATE 0\nNOTE 13, 1','TOGGLE_TIE\nNOTE 13, 1','REST 1','BEND 4\nNOTE 13, 1']) {
+  for (const part of ['GATE 0\nNOTE 13, 1','TOGGLE_TIE\nNOTE 13, 1','REST 1']) {
     const score = load('TRACK FM2\n'+part+'\nEND');
     while (!score.ended) assert.deepEqual(score.stepTick().gateReleases, []);
+  }
+});
+
+test('4.25 bends use signed KF steps at attack, carry into KC and ignore low bits', () => {
+  for (const [raw,kc,kf] of [[0,0x10,0],[3,0x10,0],[4,0x10,4],[127,0x10,124],
+    [128,0x0e,128],[252,0x0e,252],[255,0x0e,252]]) {
+    const rows = load('TRACK FM8\nOCTAVE 1\nBEND '+raw+'\nNOTE 2, 1\nEND').stepTick().instructions;
+    assert.equal(rows[1].fmPreview,undefined);
+    assert.deepEqual(rows[2].fmPreview.writes,[{register:47,value:kc},{register:55,value:kf},{register:8,value:127}]);
+  }
+});
+
+test('held bend ends at gate release and does not leak to other tracks or after reset', () => {
+  const score = load('TRACK FM1\nBEND 8\nNOTE 13, 1\nBEND 4\nEND\nTRACK FM2\nBEND 128\nEND');
+  const first = score.stepTick();
+  assert.equal(first.instructions.at(-2).fmPreview,undefined);
+  score.stepTick();
+  assert.equal(score.stepTick().gateReleases.length,1);
+  assert.equal(score.stepTick().instructions[0].fmPreview,undefined);
+  score.reset();
+  assert.deepEqual(score.stepTick(),first);
+});
+
+test('out-of-range held bend keeps the last valid base and other revisions retain their preview limits', () => {
+  const score=load('TRACK FM1\nGATE 0\nNOTE 2, 1\nBEND 128\nREST 1\nBEND 0\nREST 1\nEND');
+  const initial=score.stepTick().instructions.at(-1).fmPreview.writes;
+  score.stepTick(); score.stepTick();
+  assert.equal(score.stepTick().instructions[0].fmPreview.reason,'Outside preview pitch range');
+  score.stepTick(); score.stepTick();
+  assert.deepEqual(score.stepTick().instructions[0].fmPreview.writes,initial.slice(0,2));
+  for (const version of ['2.00','3.50','5.00','5.02']) {
+    const options={version,base:0x4000};
+    const image=assembleSong('TRACK FM1\nBEND 4\nNOTE 13, 1\nEND',options);
+    assert.ok(Cps1Score.fromBinary(image,options).stepTick().instructions[1].fmPreview.reason);
   }
 });

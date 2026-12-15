@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {fm425KeyMask, fm425Patch, fm425Route, fm425VolumeWrites, readFm425Table} from './fm-audition.js';
 import {previewOkiPhrase, readOkiInstrumentTable} from './oki-phrase.js';
-import {previewFmNote} from './fm-note.js';
+import {fmBasePitch, previewFmNote, previewFmPitch} from './fm-note.js';
 import {Cps1Track} from './track.js';
 
 import {readSongHeader, slotOrder} from './song-header.js';
@@ -16,6 +16,7 @@ export class Cps1Score {
   #fmTable;
   #fmOutputs;
   #fmVolumes;
+  #heldPitches;
   #tick;
   #fault;
   #limit;
@@ -52,6 +53,7 @@ export class Cps1Score {
   reset() {
     this.#fmOutputs = new Map();
     this.#fmVolumes = new Map();
+    this.#heldPitches = new Map();
     this.#globalTranspose = 0;
     this.#tiedSlots = new Set();
     this.#openGates = new Map();
@@ -83,6 +85,7 @@ export class Cps1Score {
         if (note && track.gate === 0) {
           gateReleases.push({...note, slot, write:{register:0x08, value:Number(slot.slice(2)) - 1}});
           this.#openGates.delete(slot);
+          this.#heldPitches.delete(slot);
         }
       }
     }
@@ -115,14 +118,19 @@ export class Cps1Score {
             const record = this.#fmTable[row.bytes[1]];
             if (record) row.fmPatch = fm425Patch(Number(slot.slice(2))-1, record, this.#fmOutputs.get(slot), this.#fmVolumes.get(slot));
           }
+          if (row.mnemonic === 'BEND' && this.#version === '4.25' && this.#heldPitches.has(slot))
+            row.fmPreview = previewFmPitch(Number(slot.slice(2))-1, this.#heldPitches.get(slot), row.bytes[1]);
           if (row.mnemonic === 'NOTE' && slot.startsWith('FM')) {
             const state = track.getState();
             const record = this.#fmTable?.[state.instrument];
             const keyMask = record ? fm425KeyMask(record) : 15;
             const transposeByte = record?.[0] ?? 0;
             const instrumentTranspose = transposeByte < 128 ? transposeByte : transposeByte - 256;
+            const transpose = this.#globalTranspose + instrumentTranspose;
             row.fmPreview = previewFmNote(Number(slot.slice(2)) - 1, state,
-              this.#globalTranspose + instrumentTranspose, this.#tiedSlots.has(slot), keyMask);
+              transpose, this.#tiedSlots.has(slot), keyMask, this.#version === '4.25');
+            if (row.fmPreview.writes && keyMask) this.#heldPitches.set(slot,fmBasePitch(state,transpose));
+            else this.#heldPitches.delete(slot);
             if (row.fmPreview.writes && !keyMask) this.#openGates.delete(slot);
             else if (row.fmPreview.writes && state.gate > 0)
               this.#openGates.set(slot, {notePc:row.pc, noteTick:this.#tick});
