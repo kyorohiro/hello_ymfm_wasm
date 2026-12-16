@@ -548,3 +548,51 @@ The V4.25 table audition now uses the observed grouped order for its full 25-wri
 **Tuning control.** Compare all known attacks, including those without new programming. Group by feedback/algorithm (excluding pan), key mask and the 20 operator settings, then repeat with all four TL values required and included. Ignore channel, pitch, PMS/AMS and global state. A matching register signature cannot identify a ROM instrument.
 
 The [Credits Roll exception](#attack-pitch-inheritance) signature without TL occurred at 609 attacks across 11 files on FM1–4 and FM6–8. Raw KF values 0, 12, 24, 232 and 236 occurred 566, 1, 18, 20 and 4 times. With TL included, 21 attacks matched on CH8 of the same file, once at 12 and 20 times at 232. Across the corpus, 278 of 4958 signatures including TL had more than one KF. Keep signed instrument transpose and track bend separate. Resolving fine tuning needs the actual record, track state and commands before and after the transition.
+
+### Missing patch writes and spacing
+
+Use the [instrument order survey](#instrument-programming-order-and-attack-kf) with the same files and digests. Only grouped programming windows enter the timing report. A missing address means that no such write was recorded in the window. A repeat means an exact byte match to the last observed value at that address on that channel, including writes outside the window. An unknown previous value never counts as a repeat.
+
+```sh
+node scripts/survey_cps1_patch_order.mjs "$PACKS"/*Fighter_II*/*.vgz
+for pack in "$PACKS"/*/; do
+  echo "$pack"
+  node scripts/survey_cps1_patch_order.mjs "$pack"*.vgz
+done
+for file in "$PACKS"/*Fighter_II*/05*.vgz; do
+  node scripts/compare_cps1_modulation.mjs "$file" skipRepeats 0 1323000
+done
+node --test scripts/cps1_patch_order.test.mjs
+```
+
+In the two SF2 packs, 1555 grouped windows give 1555 possible route writes and 6220 possible writes per operator field. The last two columns are subsets of recorded writes.
+
+| Field | Missing | Recorded | Prior unknown | Repeated |
+| --- | ---: | ---: | ---: | ---: |
+| Route | 111 | 1444 | 688 | 25 |
+| DT1/MUL | 558 | 5662 | 2752 | 84 |
+| KS/AR | 758 | 5462 | 0 | 108 |
+| AM/D1R | 884 | 5336 | 0 | 100 |
+| DT2/D2R | 3015 | 3205 | 0 | 232 |
+| D1L/RR | 50 | 6170 | 0 | 24 |
+| TL | 282 | 5938 | 0 | 24 |
+
+Measure gaps in 44100 Hz VGM samples on one channel. Keep other intervening traffic in elapsed time. Across the 239 complete SF2 batches, the median span of the 20 non-TL operator writes was 48 samples and the four TL writes spanned 41 samples. Divide by 19 and 3 respectively. For pairs in incomplete batches separated by at least one missing address within the same phase, predict elapsed samples by multiplying the estimate by the distance in the full order and rounding once. Compare with always advancing one position. Count absolute errors of at most one sample. Complete batches and tested gaps are disjoint, though the songs can overlap.
+
+| SF2 phase | Estimated samples per position | Pairs | Position model hits | One-step hits |
+| --- | ---: | ---: | ---: | ---: |
+| Non-TL operators | 2.526 | 1939 | 1868 | 0 |
+| TL | 13.667 | 90 | 84 | 0 |
+
+For non-TL positions one through four apart the median intervals were 3, 5, 8 and 10 samples. For TL one and two apart they were 14 and 27. In complete batches the median last TL to Key On interval was 13 samples. The non-TL to TL transition across grouped windows ranged widely (10th/50th/90th percentiles 26/40/84663). Do not use it as a fixed delay.
+
+The apparent spacing also varies across packs. Estimating TL spacing separately gave 7/3 samples for Alpha, 8/3 for Mega Man and 41/3 for each SF2 pack. Pooling all nine packs gave just 9/246 TL position hits. Timing alone cannot determine whether the driver, capture or subsequent processing omitted writes. A Z80 trace must include unchanged writes, busy waits and intervening instructions.
+
+**Replay control.** In the first 30 seconds of each Japan (Ryu) I capture, suppress exact repeats only for $20–$27 and $40–$FF throughout playback, including outside programming windows. Preserve every other write and timestamp. In ymfm both comparisons matched exactly.
+
+| Pack | Decompressed SHA-256 | Skipped | Changed / compared stereo frames |
+| --- | --- | ---: | ---: |
+| Champion Edition | `52d82027a641fd9482dedcce646706f26d7a1493bd7f4a32b8612d0b0197ea4b` | 37 | 0 / 1677900 |
+| World Warrior | `1b075e41ca30318f8b84f68489d8df3cb0f789782d724fa30127d3dab8c8754f` | 34 | 0 / 1677900 |
+
+This control covers only the selected addresses, intervals and renderer. Keep the V4.25 preview batch intact until the original driver policy is known.

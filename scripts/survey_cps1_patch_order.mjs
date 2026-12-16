@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {gunzipSync} from 'node:zlib';
 import {Ym2612VGM} from '../docs/js/ym2612vgm.js';
 import {inspectSong} from '../docs/synth-cps1/vgm.js';
-import {observePatchOrder} from './cps1_patch_order.mjs';
+import {observePatchOrder,patchTiming} from './cps1_patch_order.mjs';
 
 const files=process.argv.slice(2);
 if(!files.length) throw Error('Usage: node scripts/survey_cps1_patch_order.mjs song.vgz ...');
@@ -13,6 +13,7 @@ const hashes=[], counts={known:0,programmed:0,grouped:0,complete:0,shapeOrdered:
 const pitch={}, signatures=new Map(), full=new Map(), orders=new Map();
 const target='31117bba69f8ebf5d1990f5104b51170a0359db77cd75cba4803db71217f650a';
 let ref;
+const timing=patchTiming();
 function add(map,key,sha,row){
   if(key===null) return;
   if(!map.has(key)) map.set(key,{count:0,files:new Set(),channels:new Set(),kf:{}});
@@ -35,6 +36,7 @@ for(const file of files){
     if(sha===target && row.channel===8 && row.time===1879721) ref=row;
     if(!row.programmed) return;
     counts.programmed++;
+    timing.add(row);
     for(const k of ['grouped','complete','shapeOrdered','tlLast','byRegister','bySlot']){
       if(row[k]) counts[k]++;
     }
@@ -56,6 +58,6 @@ function describe(map,key){
   return {groups:map.size,variable:[...map.values()].filter(x=>Object.keys(x.kf).length>1).length,
     reference:group && {count:group.count,files:group.files.size,channels:[...group.channels].sort(),kf:group.kf}};
 }
-console.log(JSON.stringify({files:files.length,corpusSha256:hash(hashes.sort().join('\n')),counts,pitch,
+console.log(JSON.stringify({files:files.length,corpusSha256:hash(hashes.sort().join('\n')),counts,pitch,...timing.report(),
   shape:describe(signatures,ref?.signature),full:describe(full,ref?.full),
   orders:[...orders].sort((a,b)=>b[1]-a[1]).slice(0,4)}));

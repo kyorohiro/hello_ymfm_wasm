@@ -61,3 +61,5 @@ Bytes 20–23 enter the packed event path before the control-opcode switch, desp
 ### INSTR register order
 
 The V4.25 table preview writes route, then four slots per parameter group in the order DT1/MUL, KS/AR, AM/D1R, DT2/D2R, D1L/RR and finally TL. [Register comparisons and tuning controls](VERIFICATION.md#instrument-programming-order-and-attack-kf) support this relative order. Timing, skipped writes and instrument-specific fine tuning remain unverified.
+
+[Spacing across missing addresses](VERIFICATION.md#missing-patch-writes-and-spacing) supports retaining register positions in timing experiments. Capture gaps do not establish a driver-side write cache or a universal per-write delay.

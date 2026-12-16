@@ -13,9 +13,9 @@ const rekey=/^rekey[1-8]$/.test(mode)?Number(mode.at(-1))-1:null;
 const freeze=/^freeze[1-8]$/.test(mode)?Number(mode.at(-1))-1:null;
 const attack=/^attackKF[1-8]$/.test(mode)?Number(mode.at(-1))-1:null;
 if(!file || extra.length || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) ||
-   start<0 || end<=start || (rekey===null && freeze===null && attack===null && !['pm','am'].includes(mode) &&
+   start<0 || end<=start || (rekey===null && freeze===null && attack===null && !['pm','am','skipRepeats'].includes(mode) &&
    !(Number.isInteger(reg) && ((reg>=0x30 && reg<=0x37)||(reg>=0x60 && reg<=0x7f)))))
-  throw Error('Usage: node scripts/compare_cps1_modulation.mjs song.vgz pm|am|register|rekey1..rekey8|freeze1..freeze8|attackKF1..attackKF8 startSample endExclusive');
+  throw Error('Usage: node scripts/compare_cps1_modulation.mjs song.vgz pm|am|skipRepeats|register|rekey1..rekey8|freeze1..freeze8|attackKF1..attackKF8 startSample endExclusive');
 
 const input=readFileSync(file);
 const bytes=input[0]===31 && input[1]===139?gunzipSync(input):input;
@@ -30,6 +30,7 @@ try{
   const frameAt=t=>Math.round(t*rate/44100);
   let time=0, rendered=0, changedWrites=0, differentFrames=0, firstDifference=null;
   // Counterfactual attack. Preserve the operator mask and all pitch writes.
+  const patchValues=[];
   let released=false, kf, attackKF, replaced=false;
   let keyMask=0, restoreAt=null;
   function advance(sample){
@@ -65,6 +66,14 @@ try{
       keyMask=value&120;
     }
     original.write(0,register);original.write(1,value);
+    if(mode==='skipRepeats' && ((register>=0x20 && register<0x28) || register>=0x40)){
+      const previous=patchValues[register];
+      patchValues[register]=value;
+      if(time>=start && previous===value){
+        changedWrites++;
+        continue;
+      }
+    }
     if(freeze!==null && time>=start){
       if(register===8 && (value&7)===freeze){
         if(time!==start || (value&120) || released) throw Error('Expected a single release at start');
