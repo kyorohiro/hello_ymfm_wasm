@@ -4,6 +4,7 @@
 | --- | --- | --- | --- |
 | Inventory V2 revisions, opcode boundaries and pointer encodings | [Decoder survey](OPCODES.md) | Documented | Source checked |
 | Extract a local VGM reference window | [Champion Edition observation](VERIFICATION.md) | CLI available | 51 ordered writes independently checked |
+| Compare ordered VGM writes with V4.25 audition output | [Encoding probes and timing survey](VERIFICATION.md#v425-ordered-comparison-harness) | Offline CLI for source or mapped bytes | FM order matches, timing differs. OKI pair matches, wider window differs. Same-song ROM comparison pending |
 | Select first ROM revision and capture FM, OKI and one loop | [Procedure](VERIFICATION.md) | Pending | Awaiting local reference |
 | Decode bounded track slices and display addresses and branch targets | [Opcode survey](OPCODES.md) | Reader and CLI available | [Synthetic opcode, revision and truncation tests](../disassembler.test.mjs) |
 | Assemble score text with address context | Single-track source and explicit loop widths | Assembler and CLI available | [Round-trip and label tests](../assembler.test.mjs) |

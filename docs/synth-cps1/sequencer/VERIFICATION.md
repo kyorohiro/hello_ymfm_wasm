@@ -138,3 +138,55 @@ Synthetic V4.25 score: TEMPO 100 at tick 0, TEMPO 160 at tick 3. Model tick time
 ### Sequencer monitors
 
 The [browser regression](../../../scripts/check_cps1_synth.mjs) opens all three monitors, pauses the duet, and steps to tick 3. The trace sends $8B $24 for OKI1. The worklet reports voice 2 at sample 0 of 1800, phrase 11 and attenuation 4. Resume advances the sample cursor. The history records the batches dispatched to each audition port. Worklet snapshots report actual OKI playback, with periodic updates at about 20 Hz during active playback. Timing and gates refer to the browser audition.
+
+## V4.25 ordered comparison harness
+
+The [comparison CLI](../../../scripts/compare_cps1_sequence.mjs) runs the Synth's V4.25 score interpreter, audition dispatch and preview clock offline. It compares two ordered streams without sorting, deduplication or searching for a favorable alignment. The first write on each side defines elapsed time zero. It reports the first mismatching chip/register/value or missing write, and separately the first timing mismatch and maximum absolute sample delta over the matching prefix. Delta is preview minus reference. Tolerance defaults to zero. A mismatch exits with code 1. Empty windows are errors.
+
+Reproduce the two **encoding probes** below on the Japan (Ryu) I file identified above. Save each JSON object as its own local file. Inputs were chosen to exercise observed outputs. Neither fixture recovers the original program.
+
+```json
+{"source":"TRACK FM2\nINSTR 0\nOCTAVE 3\nNOTE 4, 1\nEND","ticks":1,"skipWrites":25}
+```
+
+```json
+{"source":"TRACK OKI1\nINSTR 1\nNOTE 12, 1\nEND","ticks":1}
+```
+
+```sh
+node scripts/trace_cps1_vgm.mjs "$VGM" 318720 318731 > /tmp/fm.trace
+node scripts/compare_cps1_sequence.mjs /tmp/fm.trace /tmp/fm.json
+node scripts/trace_cps1_vgm.mjs "$VGM" 318634 318635 > /tmp/pair.trace
+node scripts/compare_cps1_sequence.mjs /tmp/pair.trace /tmp/oki.json
+node scripts/trace_cps1_vgm.mjs "$VGM" 318633 318646 > /tmp/window.trace
+node scripts/compare_cps1_sequence.mjs /tmp/window.trace /tmp/oki.json
+```
+
+| Probe | Observed result at 44100 Hz |
+| --- | --- |
+| FM, explicitly excluding 25 demo patch writes | All 3 register/value pairs match. KF is 2 samples early, Key On 10 samples early. Timing fails. |
+| OKI start only | Both bytes match with zero elapsed time in both streams. |
+| OKI including the surrounding stop and repeated start | 5 reference writes versus 2 preview writes. First mismatch at index 0, stop $08 versus select $8B. |
+
+For a same-song comparison replace `source` with `"score":"mapped.bin"`, a local mapped Z80 window of at most 64 KiB. Set numeric `base` (default 16384), `headerAddress` (default base), `ticks` and local paths `fmInstrumentTable`, `okiInstrumentTable` and `sampleBank`. Paths resolve beside the config. Omitted banks use the original audition fixtures. Record the report's input hashes and config. The default voice 1 and attenuation 1 are explicit audition choices, configurable as `voice` and `attenuation`. Do not discard setup writes for a full comparison. The CLI accepts the trace extractor's JSON schema with integer sample times. A separate capture and time conversion would be needed for a MAME log.
+
+The preview assigns a single rounded deadline to each tick and compares dispatch order before the two audio worklets. Neither scheduling jitter nor actual inter-chip bus timing is measured. Board bank latches and IRQs are outside this comparison. No local Z80 program or MAME executable was identified for this run. V4.25 names the selected interpreter profile only.
+
+## VGM timing survey
+
+Run `node scripts/survey_cps1_writes.mjs /path/to/pack/*.vgz`. Input identity is SHA-256 of the newline-joined sorted list of decompressed SHA-256 hex digests. Count each file once through its end. For each YM2151 Key On with a nonzero operator mask, inspect the two immediately preceding YM writes for same-channel KC then KF. Other chip traffic does not interrupt this test. Delays from KC to Key On are in VGM samples. Quantiles use floor(p × (n − 1)).
+
+For OKI, count completed start requests regardless of busy status. A close stop means the previous decoded command stopped exactly the requested nonempty voice mask within 16 samples before selection. A close repeat means an identical phrase and start byte on consecutive starts within 16 samples between completions. The 16-sample window is a survey choice, not a driver constant.
+
+Champion Edition (47 files, corpus `a35d754f9784cdc46acea23ac851ba85ada552437b64334dd47c25decf1940db`)
+
+- 47,011 Key Ons, 650 adjacent triples, none simultaneous. Minimum, P05, median, P95 and maximum were 5, 6, 11, 17 and 18 samples.
+- 19,555 starts, 11,556 with simultaneous select and start. 7,157 followed a close stop. 3,829 were close repeats, including 2,977 whose preceding start followed a close stop.
+
+The remaining Key Ons do not satisfy this narrow adjacency condition. Neither the distribution nor repeated requests establish the instruction, the driver revision, or whether a busy voice actually restarted. No constant delay or automatic duplicate writes were introduced.
+
+All five unpacked local packs including Champion Edition (178 VGZ files, corpus `d4c1c5f49663824a16638c835347cdf9f48013febd433d8b68ba67251b7fa271`)
+
+- 163,969 Key Ons, 8,179 adjacent triples, none simultaneous. The same five statistics were 4, 4, 5, 11 and 18 samples.
+- 54,438 starts, 32,550 simultaneous pairs, 15,196 following close stops and 7,462 close repeats, including 5,864 whose preceding start followed a close stop.
+- This mixed collection does not identify a single driver version. Its median differs from Champion Edition's by six samples.
