@@ -49,3 +49,7 @@ Bytes 20–23 enter the packed event path before the control-opcode switch, desp
 ### Pitch bend and portamento candidates $0C–$0D
 
 [Held pitch ramps](VERIFICATION.md#held-pitch-ramps) include constant signed increments spanning KC boundaries. The VGM survey cannot disambiguate these commands or establish whether either operand controls the rate. Keep the existing bend audition and leave portamento arithmetic unresolved.
+
+### Tie and portamento $01 / $0D
+
+[Key command survey](VERIFICATION.md#pitch-ramps-across-key-commands) found pitch changes both with and without a release. A held key mask cannot establish a tied note boundary or an active portamento rate.

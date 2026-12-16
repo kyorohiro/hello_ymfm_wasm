@@ -405,3 +405,37 @@ Across all 250 wide windows the integer model predicted 63 complete suffixes. Ac
 The 10th, 50th and 90th percentiles of the 2000 wide-window KF gaps were 666, 707 and 774 VGM samples. Extrapolating the mean prefix interval from point five put every suffix timestamp within 44 samples in 86 windows. Using a fixed 706 samples (about 16 ms, chosen from the pooled median over all 3856 windows) gave 131, including 45 with exact raw integer pitch. This exploratory timing comparison includes capture jitter and potentially skipped writes. It cannot establish a Z80 timer period.
 
 In Alpha Opening Demo (hash above), CH2 gate at 528830, the prefix changed by −320 raw units and the next four changes continued at −80 each. Suppressing the nine KF writes in [689150, 694810) while retaining KC changed 7099 of 7179 stereo frames in ymfm. No score PC, target note, tie or operand was observed. A ramp could also be part of vibrato or explicit automation. Compare isolated $0C and $0D changes against synchronized driver traces before assigning either effect.
+
+### Pitch ramps across key commands
+
+Use the [292-file corpus](#held-tl-prediction). This survey detects runs before inspecting key commands, so the population differs from [Held pitch ramps](#held-pitch-ramps).
+
+```sh
+node scripts/survey_cps1_articulation.mjs "$PACKS"/*/*.vgz
+node scripts/compare_cps1_modulation.mjs "$PACKS"/*Champion*/42*.vgz rekey7 130085 150085
+node scripts/compare_cps1_modulation.mjs "$PACKS"/*Mega*/06*.vgz rekey1 1823983 1843983
+node --test scripts/cps1_articulation.test.mjs
+```
+
+At each KF write combine the current valid KC and all eight KF bits. Find at least four consecutive identical signed increments of magnitude ≥64 (quarter semitone) spaced 1–900 VGM samples apart. Extend through one smaller nonzero increment in the same direction within 900 samples if present. Count $08 writes on that channel after the first KF through the final KF in bus order. A mask describes the last key command, not the audible envelope or the score's tie flag.
+
+| Observation | Runs |
+| --- | ---: |
+| All candidates | 251 |
+| No active mask at first KF | 23 |
+| Active initially, no key write through final KF | 148 |
+| Active initially, Key Off during run | 80 |
+| Active initially, any nonzero key write during run | 0 |
+
+Of the 80 releases, 30 had a subsequent nonzero key command within 900 samples **after** the final KF, including same-timestamp writes later in bus order. No assumption is made about the next note's identity.
+
+Of the 148 uninterrupted runs, 88 had at least 1412 samples after the endpoint before any key command, KC or KF change, or capture end. All 88 included a shorter last step. 67 ascended and 21 descended. 64 ended on a raw whole semitone. This is consistent with stopping at a target but the target itself is unknown. The selection includes other possible automation and multiple runs per song.
+
+For two uninterrupted examples replay the original writes in ymfm and compare with an artificial release immediately after the endpoint KF followed by the same operator mask 44 VGM samples later. Preserve pitch writes in both renders. The release duration is an experimental choice. Count different stereo frames over 20000 VGM samples starting at the endpoint.
+
+| Capture | Decompressed SHA-256 | Channel | Endpoint | Different / total frames |
+| --- | --- | ---: | ---: | ---: |
+| Champion Edition 42 | `54a72bdcc9ae7be744da2394f8923c73e6c82a42692044aa734ab5c0b2122042` | 7 | 130085 | 25284 / 25365 |
+| Mega Man 06 | `1029b7ab907efaa9fdc7af052100286d8f761f4bd95d172dcfe61741a8d6edfb` | 1 | 1823983 | 25311 / 25365 |
+
+Re-attacking changes the output in both examples. These traces do not establish execution of $01 or $0D. Compare identical and changed notes with tie toggled and rate zero versus nonzero in a driver trace, recording PC, source and target pitch, gate expiry and ordered $08/KC/KF writes. Keep the audition guard until that evidence exists.
