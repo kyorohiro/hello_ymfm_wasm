@@ -342,3 +342,36 @@ Of 178 files, Mega Man yielded 199 windows and Alpha yielded 472. The other thre
 Requiring triangle nearest amplitude ≥8 raw units and maximum prefix error ≤2 selects 71 windows in 11 Mega Man files and 291 in 25 Alpha files. In this subset, 305/362 windows met tolerance and 4975/5792 chip predictions matched exactly. Selection favors triangle nearest. Repeated phrases can contribute multiple windows. The grid variant was added after inspecting fitted rates, so its comparison is exploratory.
 
 These captures support triangle-like pitch changes in a subset of gates. Neither accumulator width nor rounding rule is resolved. The remaining windows may contain different shapes, interrupted modulation or unrelated pitch changes. An opcode attribution needs synchronized Z80 PC, operands and ordered KC/KF writes over several cycles. No driver ROM comparison was performed here.
+
+### Held TL prediction
+
+The [FM modulation survey](#fm-modulation-survey) corpus plus Carrier Air Wing, Ghouls'n Ghosts, UN Squadron and Varth gives 292 VGZ files. The SHA-256 of the sorted decompressed file hashes joined by LF is `e0e03fd117cc3c3daa653f1f53e9f625ca623544498219462ad28e7d0497838b`. Use one extracted directory per pack.
+
+```sh
+node scripts/survey_cps1_tl.mjs "$PACKS"/*/*.vgz
+node scripts/compare_cps1_modulation.mjs "$PACKS"/Ghouls*/21\ Name*vgz 0x7c 1882768 2113694
+node scripts/compare_cps1_modulation.mjs "$PACKS"/Varth*/20*HAWK.vgz 0x60 262493 378267
+node --test scripts/cps1_tl_model.test.mjs
+```
+
+Count each keyed register slot separately from key command to next key command, algorithm change or file end. Require a known algorithm and previous TL. Use the carrier thresholds in [fm-audition.js](fm-audition.js), mask TL to seven bits and omit repeats when scoring. A reversal uses the sign of successive changes including the transition from the previous TL.
+
+| Role | Series with changes | Longest run of changes | ≥4 reversals | ≥16 changes |
+| --- | ---: | ---: | ---: | ---: |
+| Carrier | 1204 | 23 | 7 | 45 |
+| Modulator | 358 | 8 | 6 | 0 |
+
+The 48+16 pitch experiment cannot be repeated here. For each eligible series use the starting level and eight changes to predict changes 9–16. Across 360 predictions, repeating the first eight changes matched 42 values and holding level eight matched 7.
+
+Six prefixes had constant absolute increments and a direction reversal. All six came from a single passage in Ghouls'n Ghosts track 21, CH4 and CH5, algorithm 5. For these 48 predictions, reflecting the signed integer step at the observed extrema matched 40 values, as did repeating the first eight. A rounded cosine with the same extrema, last level, direction and half-cycle length (range divided by step magnitude) matched 20. Holding matched 5. These prefixes were selected for step regularity. The example motivated the model and does not constitute independent validation.
+
+On CH5 register $7C the step magnitude was 3 and the gaps between changes ranged from 5217 to 85303 VGM samples. The sequence of levels repeats despite irregular timing. Scripted volume changes remain plausible. No periodic software tremolo, update clock, rounding rule or sequence operand has been established.
+
+Suppressing only the indicated writes in the intervals above during ymfm replay gave the following stereo frame differences.
+
+| File SHA-256 | Role | Writes omitted | Different / compared frames |
+| --- | --- | ---: | ---: |
+| `e829d43282f5c44c23d240daa8d8fa25ddba2620bd2e50c8c84b47c63b43acc6` | Ghouls'n Ghosts carrier $7C | 16 | 256086 / 292873 |
+| `37546392a697db737ca8198104af93bd82658ee75f7971b6eee332b87c9cb140` | Varth modulator $60 | 5 | 3537 / 146831 |
+
+A modulator TL change can affect timbre. Frame differences alone cannot identify amplitude modulation. Capture concurrent driver PC, volume events, TL and hardware AM state before assigning a command.

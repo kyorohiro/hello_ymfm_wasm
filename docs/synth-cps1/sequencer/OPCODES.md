@@ -43,3 +43,5 @@ Bytes 20–23 enter the packed event path before the control-opcode switch, desp
 [Register survey and PCM comparisons](VERIFICATION.md#fm-modulation-survey) show hardware PM/AM configurations in some packs and repeated pitch or level writes in others. Sequence opcode numbers and YM register addresses are separate namespaces. No correspondence between these four operands and specific registers has been established. Preserve raw operands and the unknown-opcode stop.
 
 [Held pitch prediction](VERIFICATION.md#held-pitch-prediction) compares candidate software waveforms across KC changes. Triangle-like motion alone cannot identify the instruction or its operand scale.
+
+[Held TL prediction](VERIFICATION.md#held-tl-prediction) found repeated carrier levels with irregular time gaps. Keep automated tremolo attribution unresolved.
