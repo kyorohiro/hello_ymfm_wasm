@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {allocationTotals,observeAllocation} from './cps1_oki_allocation.mjs';
 import {Oki6295AudioEngine} from '../docs/js/okim6295audioengine.js';
 
 export function voiceTotals(){
   return {
+    allocation:allocationTotals(),
     voices:Array.from({length:4},()=>({
       stops:0, stoppedBusy:0, requests:0, started:0, busy:0, empty:0,
       repeats:0, repeatBusy:0, repeatStarted:0, repeatAfterStop:0,
@@ -15,7 +17,8 @@ export function voiceTotals(){
 }
 
 // One fresh renderer per song. Keep command adjacency independent of ROM updates.
-export function createVoiceReplay(clock, totals){
+export function createVoiceReplay(clock, totals, songHash){
+  const observe=observeAllocation(totals.allocation,songHash);
   const chip=new Oki6295AudioEngine({clock,outputSampleRate:44100});
   const accepted=Array(4);
   // Control run: defer select until its second byte and suppress only
@@ -99,6 +102,7 @@ export function createVoiceReplay(clock, totals){
       }else if(started){
         accepted[i]={sample,duplicates:0};
         stats.started++;
+        observe(cmd,before,lastStop?.before);
         if(prior.some((v,j)=>(before&(1<<j)) && v.sample===cmd.phrase)) stats.startedOverSamePhrase++;
       }else {
         stats.empty++;

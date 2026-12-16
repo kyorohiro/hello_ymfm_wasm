@@ -66,3 +66,37 @@ test('one command can target both busy and idle voices',()=>{
   assert.equal(totals.voices[0].empty,1);
   assert.equal(totals.voices[0].closeStops,0);
 });
+
+test('allocation separates close replacements, natural expiry and busy duplicates',()=>{
+  const {totals,write}=fixture();
+  write(0,0x81,0x11);
+  write(1,0x81,0x11);
+  write(2,8,0x81,0x11);
+  write(20000,0x81,0x21);
+  write(40000,0x81,0x21);
+  const a=totals.allocation;
+  assert.equal(a.accepted,4);
+  assert.deepEqual(a.byPhrase[1],[2,2,0,0]);
+  assert.deepEqual(a.withoutCloseStop[0],[1,2,0,0]);
+  assert.equal(a.choices,3);
+  assert.equal(a.interruptedWithFreeSlot,1);
+  assert.equal(a.repeatedSongPhrases,1);
+  assert.equal(a.multipleSlots,1);
+  assert.equal(a.repeatedMask,1);
+  assert.equal(a.sameMaskDifferentSlot,1);
+  assert.equal(a.idleDifferentSlot,1);
+  assert.equal(a.examples[0].other.sample,20000);
+});
+
+test('only actual choices score the 24 priority orders',()=>{
+  const {totals,write}=fixture();
+  write(0,0x80,0x81,0x81,0x41,0x82,0x21,0x83,0x11);
+  const a=totals.allocation;
+  assert.equal(a.choices,3);
+  assert.equal(a.forced,1);
+  assert.equal(Object.keys(a.priorityMatches).length,24);
+  assert.equal(a.priorityMatches['1234'],0);
+  assert.equal(a.priorityMatches['4321'],3);
+  assert.equal(Object.values(a.priorityMatches).filter(n=>n===3).length,1);
+  assert.deepEqual(a.byBusyMask[14],[1,0,0,0]);
+});

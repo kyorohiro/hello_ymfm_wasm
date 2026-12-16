@@ -216,3 +216,23 @@ Each song starts with fresh MSM6295 instances at its recorded clock and 44,100 o
 - All 15,196 close stop/start sequences started successfully. The stop interrupted a playing slot in 15,086 cases, including 8,693 replacements by a different phrase. Among all accepted starts, 971 began while another slot played the same phrase.
 - In the control renderer, defer selection to the second byte, then omit the pair only for an identical single-slot request on a busy voice. Retain stops, replacements and layers. Both channels matched sample for sample across 304,504,110 output frames. Busy masks also matched after every completed command. This uses the same emulator on both sides and checks its behavior only.
 - Keep duplicate writes in traces. Sending them to free slots would add layers not requested by the captured masks. The data does not identify the driver's allocation algorithm, polling behavior, BGM versus SFX ownership, or why two packs repeat their starts. All 30 idle-to-idle requests targeted slot 1. The six address bytes were present in VGM ROM blocks and decoded to start = stop = 0 (phrase 75 once, 76 four times and 0 twenty-five times). The renderer requires start < stop. This describes the supplied VGM image only. The survey reports these as `idleRanges` keyed by slot/phrase/start/stop/table coverage.
+
+## OKI slot selection
+
+Run `node scripts/survey_cps1_writes.mjs --oki-replay /path/to/pack/*.vgz` separately for each pack in the preceding survey. Inspect `replay.allocation`. [Allocation counters](../../../scripts/cps1_oki_allocation.mjs) · [Replay tests](../../../scripts/cps1_oki_replay.test.mjs)
+
+Use the busy mask immediately before the second start byte. Count only single-target starts accepted by the renderer. A song/phrase is one phrase number within one file. Do not equate IDs across songs. The fixed-slot test includes all 35,296 accepted starts. In 173 of 777 song/phrase combinations with at least two starts, the target slot changed at least once.
+
+For the priority test, exclude 15,196 starts immediately following a matching close stop (defined above) and 163 starts with only one idle slot. For each remaining start, predict the first idle slot in each of 24 fixed orders. Score each prediction against the recorded target. These are in-sample matches, with no fitted driver parameters or assumptions about reserved slots.
+
+| Pack | Multiple slots / repeated song-phrases | Best order | Matches / choices | Match rate |
+| --- | ---: | --- | ---: | ---: |
+| Final Fight | 6 / 79 | 1234 or 1243 | 2959 / 3055 | 96.86% |
+| Mega Man The Power Battle | 24 / 134 | 4321 | 5492 / 6098 | 90.06% |
+| Street Fighter Alpha CPS Changer | 65 / 153 | 1234 | 5233 / 5792 | 90.35% |
+| Street Fighter II Champion Edition | 40 / 211 | 1234 | 2499 / 2581 | 96.82% |
+| Street Fighter II The World Warrior | 38 / 200 | 1234 | 2341 / 2411 | 97.10% |
+
+A third test asks whether the same phrase with the same busy mask always selected the same slot within a song. Exclude close stops and count each song/phrase with a repeated mask once. Conflicts occurred in 2/79, 7/127, 8/141, 0/109 and 0/101 respectively, in table order. Ten conflicts occurred even with all four slots idle. Example from Final Fight, decompressed SHA-256 `0b4c51158fa0b2cec51ade3fdfa9552f57df40e9a88501965870281b4a1b4a63`: phrase 67 used slot 1 at sample 1629 and slot 2 at 48270, both from mask 0.
+
+The pre-stop mask matters. Of 15,086 close stops interrupting a busy slot, 14,990 occurred while another slot was free. A policy that interrupts only when all four slots are occupied does not explain these observations. Stop causality, logical track ownership, internal reservations, polling time and revision still require a Z80 trace. Keep the explicit audition slot until these are resolved.

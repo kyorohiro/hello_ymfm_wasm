@@ -17,10 +17,11 @@ let keys=0, starts=0, sameTime=0, stopped=0, repeated=0, repeatedAfterStop=0;
 for(const file of files){
   const input=readFileSync(file);
   const bytes=input[0]===31 && input[1]===139 ? gunzipSync(input) : input;
-  hashes.push(sha(bytes));
+  const songHash=sha(bytes);
+  hashes.push(songHash);
   inspectSong(bytes);
   const parser=new Ym2612VGM(bytes), read=createOkiSurveyReader();
-  const replay=totals && parser.header.okim6295Clock ? createVoiceReplay(parser.header.okim6295Clock,totals) : null;
+  const replay=totals && parser.header.okim6295Clock ? createVoiceReplay(parser.header.okim6295Clock,totals,songHash) : null;
   let sample=0,last,previous;
   while(!parser.ended){
     const offset=parser.position, event=parser.step();
