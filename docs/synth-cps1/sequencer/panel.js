@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {createMonitors} from './monitors.js';
 import {AuditionClock} from './audition-clock.js';
 import {playableSamples} from '../sample-view.js';
 import {createOkiAuditionRom, okiStartBytes, okiStopByte} from './oki-audition.js';
@@ -12,6 +13,7 @@ const hex = (value, digits = 2) => value.toString(16).toUpperCase().padStart(dig
 const hexBytes = bytes => Array.from(bytes, byte => hex(byte)).join(' ');
 
 export function setupSequencer($, audio) {
+  const monitors = createMonitors($,showLine);
   const source = $('seqText'), host = $('seqEditor'), status = $('seqStatus');
   const step = $('seqStep'), table = $('seqTrace').tBodies[0];
   const monitor = $('seqTracks'), tracksBody = monitor.querySelector('tbody');
@@ -39,7 +41,10 @@ export function setupSequencer($, audio) {
   attenuation.value = '1';
   $('seqOkiStop').onclick = () => {
     const command = okiStopByte(Number(voice.value));
-    audio.stopOki(command);
+    if (audio.stopOki(command) && score) {
+      const state = score.getState();
+      monitors.record(state.tick,state,[{slot:'MSM6295',writes:[],commands:[command]}]);
+    }
     status.textContent = 'Stop voice '+voice.value+' · $'+hex(command);
   };
 
@@ -60,7 +65,7 @@ export function setupSequencer($, audio) {
   let playing = false, paused = false, timer, deadline = 0, remaining = 0;
   let clock = new AuditionClock();
   function controls() {
-    step.disabled = source.disabled || playing || paused || pendingAudio || !!score?.ended || !!score?.getState().fault;
+    step.disabled = source.disabled || playing || pendingAudio || !!score?.ended || !!score?.getState().fault;
     play.disabled = source.disabled || playing || paused || pendingAudio;
     pause.disabled = (!playing && !paused) || pendingAudio;
     pause.textContent = paused ? 'Resume' : 'Pause';
@@ -70,16 +75,21 @@ export function setupSequencer($, audio) {
     playing = paused = false;
     audio.pause(false);
   }
+  function stopChips() {
+    audio.stop();
+    monitors.silence();
+  }
   function silence() {
     cancelPlayback();
     generation++;
     pendingAudio = false;
-    audio.stop();
+    stopChips();
     controls();
   }
 
   function reset() {
     silence();
+    monitors.reset();
     audibleSlots.clear();
     binary = null;
     binaryView.hidden = true;
@@ -142,15 +152,17 @@ export function setupSequencer($, audio) {
         showBinary();
       }
       const frame = score.stepTick();
-      showTracks(score.getState());
+      const state = score.getState();
+      showTracks(state);
       table.replaceChildren();
       markings?.clear();
       const releases = frame.gateReleases.map(({slot,notePc,noteTick,write}) => ({
         slot, pc:notePc, mnemonic:'Gate end', operands:['(note at tick '+noteTick+')'], fmPreview:{writes:[write]}
       }));
       const events = [...releases, ...frame.instructions];
-      const writes = [], okiCommands = [];
+      const writes = [], okiCommands = [], groups = [];
       for (const item of events) {
+        const fmStart = writes.length, pcmStart = okiCommands.length;
         const row = table.insertRow();
         const line = lines.get(item.pc);
         for (const value of [item.slot, '$'+item.pc.toString(16).toUpperCase(), line,
@@ -208,6 +220,9 @@ export function setupSequencer($, audio) {
             preview.textContent += ' · Start '+hex(commands[1])+' · Voice '+voice.value+' · Attenuation '+attenuation.value;
           } else preview.textContent = 'Phrase '+phrase+' · Empty';
         } else preview.textContent = item.okiPreview?.reason ?? item.fmPreview?.reason ?? '';
+        if (writes.length !== fmStart || okiCommands.length !== pcmStart) {
+          groups.push({slot:item.slot,line,writes:writes.slice(fmStart),commands:okiCommands.slice(pcmStart)});
+        }
       }
       status.textContent = 'Tick '+frame.tick+(score.ended ? ' · End' : '');
       const last = events.at(-1);
@@ -225,20 +240,22 @@ export function setupSequencer($, audio) {
         ]);
         if (current !== generation) return;
         pendingAudio = false;
+        if (paused) audio.pause(true);
         port?.postMessage(writes.map(({register,value}) => ({method:'writeRegister',args:[register,value]})));
         okiPort?.postMessage({commands:okiCommands});
       }
+      monitors.record(frame.tick,state,groups);
       remaining = clock.nextDelay(frame.instructions);
       if (score.ended) {
         cancelPlayback();
-        audio.stop();
+        stopChips();
       }
       controls();
     } catch (error) {
       if (current !== generation) return;
       pendingAudio = false;
       cancelPlayback();
-      audio.stop();
+      stopChips();
       controls();
       status.textContent = error.message;
       step.disabled = true;
@@ -356,6 +373,7 @@ export function setupSequencer($, audio) {
     }
   }
   return {
+    positions:monitors.positions,
     setBanks(entries) {
       const selected = sampleBank.value;
       banks = new Map(entries);

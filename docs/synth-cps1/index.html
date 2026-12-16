@@ -86,6 +86,12 @@
 <textarea id="seqText" aria-label="Sequence source" spellcheck="false" disabled></textarea><div id="seqEditor" hidden></div>
 <details id="seqTracks" open hidden><summary>Track monitor</summary>
 <table><thead><tr><th>Track</th><th>State</th><th>Next PC</th><th>Wait</th><th>Gate</th><th>Loop slot / remaining</th></tr></thead><tbody></tbody></table></details>
+<details class="seq-monitor" id="seqFmMonitor"><summary>YM2151 · FM channels</summary>
+<table><thead><tr><th>CH</th><th>Gate</th><th>INSTR</th><th>KC / KF</th><th>VOL</th><th>Pan</th><th>Alg</th><th>TL · OP1 / 2 / 3 / 4</th></tr></thead><tbody></tbody></table></details>
+<details class="seq-monitor" id="seqPcmMonitor"><summary>MSM6295 · ADPCM voices</summary>
+<table><thead><tr><th>Voice</th><th>State</th><th>Phrase</th><th>Attenuation</th><th>Position / samples</th></tr></thead><tbody></tbody></table></details>
+<details class="seq-monitor" id="seqWrites"><summary>Register writes · last 64 events</summary>
+<table><thead><tr><th>Tick</th><th>Track</th><th>Line</th><th>YM2151 register ← value / MSM6295 bytes</th></tr></thead><tbody></tbody></table></details>
 <table id="seqTrace"><caption>Events this tick</caption><thead><tr><th>Track</th><th>PC</th><th>Line</th><th>Event</th><th>Bytes</th><th>Chip preview</th></tr></thead><tbody></tbody></table>
 <details id="seqHex" hidden><summary>Sequence binary · hex</summary><pre></pre></details>
 </section>

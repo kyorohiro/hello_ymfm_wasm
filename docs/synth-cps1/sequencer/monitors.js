@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import {Ym2151VoiceInspector} from '../../js/playground_ym2151_inspector.js';
+
+const hex = value => '$'+value.toString(16).toUpperCase().padStart(2,'0');
+
+function updateRows(panel, rows) {
+  const body = panel.querySelector('tbody');
+  rows.forEach((values,index) => {
+    const row = body.rows[index] ?? body.insertRow();
+    values.forEach((value,column) => {
+      const cell = row.cells[column] ?? row.insertCell();
+      const text = String(value ?? '—');
+      if (cell.textContent !== text) cell.textContent = text;
+    });
+    row.classList.toggle('sounding',values[1] === 'On');
+  });
+}
+
+export function createMonitors($, showLine) {
+  const fm = $('seqFmMonitor'), pcm = $('seqPcmMonitor'), log = $('seqWrites');
+  const inspector = new Ym2151VoiceInspector();
+  const history = [];
+  let tracks = {}, voices = [];
+  const pitched = new Set();
+  function renderFm() {
+    if (!fm.open) return;
+    updateRows(fm, inspector.read().channels.map(({channel,active,keyCode,keyFraction,pan,algorithm,operators}) => {
+      const slot = 'FM'+(channel+1), state = tracks[slot];
+      const route = (pan.left ? 'L' : '') + (pan.right ? 'R' : '');
+      return [slot, active ? 'On' : 'Off', state?.instrument,
+        pitched.has(channel) ? hex(keyCode)+' / '+hex(keyFraction << 2) : null, state?.volume,
+        route || '—', route ? algorithm : null, route ? operators.map(op=>op.tl).join(' / ') : null];
+    }));
+  }
+  function renderPcm() {
+    if (!pcm.open) return;
+    updateRows(pcm, Array.from({length:4},(_,i)=>{
+      const voice = voices[i];
+      return [i+1, voice?.playing ? 'On' : 'Idle', voice?.sample, voice?.attenuation,
+        voice?.count ? voice.cursor+' / '+voice.count : null];
+    }));
+  }
+  function renderLog() {
+    if (!log.open) return;
+    const body = log.querySelector('tbody');
+    body.replaceChildren();
+    for (const {tick,slot,line,bytes} of history.slice().reverse()) {
+      const row = body.insertRow();
+      row.insertCell().textContent = tick ?? '—';
+      row.insertCell().textContent = slot;
+      const cell = row.insertCell();
+      if (line) {
+        const link = document.createElement('button');
+        link.textContent = line;
+        link.onclick = () => showLine(line,true);
+        cell.append(link);
+      } else cell.textContent = '—';
+      row.insertCell().textContent = bytes;
+    }
+  }
+  fm.ontoggle = renderFm;
+  pcm.ontoggle = renderPcm;
+  log.ontoggle = renderLog;
+  return {
+    record(tick, state, groups) {
+      tracks = state.tracks;
+      for (const {slot,line,writes,commands} of groups) {
+        for (const {register,value} of writes) {
+          inspector.observeWrite(register,value);
+          if (register >= 0x28 && register < 0x30) pitched.add(register - 0x28);
+        }
+        const bytes = writes.length ? writes.map(w=>hex(w.register)+'←'+hex(w.value)) : commands.map(hex);
+        history.push({tick,slot,line,bytes:bytes.join(' ')});
+      }
+      history.splice(0,Math.max(0,history.length-64));
+      renderFm();
+      if (groups.length) renderLog();
+    },
+    positions(snapshot) {
+      voices = snapshot;
+      renderPcm();
+    },
+    silence() {
+      inspector.keyMasks.fill(0);
+      voices = [];
+      renderFm();
+      renderPcm();
+    },
+    reset() {
+      tracks = {};
+      inspector.reset();
+      pitched.clear();
+      history.length = 0;
+      renderLog();
+      renderFm();
+    }
+  };
+}

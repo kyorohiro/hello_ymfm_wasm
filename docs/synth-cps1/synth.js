@@ -272,7 +272,7 @@ const synthView = {source:'fm',performance:'keyboardPanel'};
 let codeView = 'code', lastCodeChip='fm';
 let files;
 let pcmKeyboard=false;
-let seqFm, seqStarting, seqPcm, seqRom;
+let seqFm, seqStarting, seqPcm, seqRom, seqEpoch = 0;
 const sequencer = setupSequencer($, {
   async prepare() {
     await startAudio();
@@ -287,10 +287,13 @@ const sequencer = setupSequencer($, {
     await startAudio();
     if (!seqPcm) {
       seqPcm = new AudioWorkletNode(context,'cps1-oki',{numberOfInputs:0,outputChannelCount:[2]});
+      seqPcm.port.onmessage = ({data}) => {
+        if (data.voices && data.epoch === seqEpoch) sequencer.positions(data.voices);
+      };
       seqPcm.connect(audio.buses.pcm);
     }
     if (seqRom !== rom) {
-      seqPcm.port.postMessage({rom});
+      seqPcm.port.postMessage({rom,epoch:++seqEpoch});
       seqRom = rom;
     }
     return seqPcm.port;
@@ -299,10 +302,14 @@ const sequencer = setupSequencer($, {
     seqPcm?.port.postMessage({auditionPaused:paused});
     seqFm?.port.postMessage({auditionPaused:paused});
   },
-  stopOki(byte) { seqPcm?.port.postMessage({commands:[byte]}); },
+  stopOki(byte) {
+    if (!seqPcm) return false;
+    seqPcm.port.postMessage({commands:[byte]});
+    return true;
+  },
   stop() {
     seqFm?.port.postMessage({method:'allNotesOff'});
-    seqPcm?.port.postMessage({commands:[0x78]});
+    seqPcm?.port.postMessage({commands:[0x78],epoch:++seqEpoch});
   }
 });
 function renderWorkspace() {

@@ -197,3 +197,11 @@ For V4.25 FM, replace the PAN commands in the example with `BEND 128` and `BEND 
 ### Audition clock
 
 Play uses 62.5 iterations per second. Each iteration adds the big-endian TEMPO operand to an accumulator; each 256 units advances one score tick. The audition starts tick 0 immediately and defaults to 32 units per iteration (128 ms per tick) until TEMPO is set. TEMPO 0 suspends further clock advances once accumulated ticks are exhausted. Step remains a manual logical tick. Browser timers deliver events on the main thread, so actual audio timing depends on browser load. [Model and verification](VERIFICATION.md#tempo-and-transport-audition)
+
+### Inspect playback
+
+Open the three monitors below Track monitor as needed. Pause freezes audio rendering. While paused, **Step tick** applies one logical tick of commands with the audio cursors frozen. Resume starts rendering from that state.
+
+- **YM2151** shows eight key gates, score INSTR and VOL operands, raw KC/KF bytes, pan, algorithm and OP1–4 total levels in algorithm order. A blank VOL means no operand was read. Gate tracks Key On and Key Off, including the end of the gate before a release tail fades.
+- **MSM6295** shows four renderer voices, the accepted phrase, attenuation code and decoded sample count. A request to a busy voice can appear in the log while the voice continues playing its previous phrase.
+- **Register writes** groups the last 64 audition events by tick and track, newest first. Click a line number to reveal its instruction. Gate releases link to the original NOTE. A manual selected-voice stop has no score line. Stop clears the history.

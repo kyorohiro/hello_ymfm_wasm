@@ -21,7 +21,15 @@ class OkiProcessor extends AudioWorkletProcessor {
       }
     },this.port);
     this.port.onmessage = ({data}) => {
-      if ('auditionPaused' in data) {this.auditionPaused=data.auditionPaused;return;}
+      if ('epoch' in data) {
+        this.epoch = data.epoch;
+        if (!data.rom) this.chip.reset();
+      }
+      if ('auditionPaused' in data) {
+        this.auditionPaused = data.auditionPaused;
+        if (this.auditionPaused) this.report(true);
+        return;
+      }
       if(this.timeline.receive(data)){if(data.clearTimeline)this.chip.pending=-1;return;}
       if (data.rom) {
         if (!data.extended) this.chip.reset();
@@ -52,6 +60,13 @@ class OkiProcessor extends AudioWorkletProcessor {
   }
   report(afterCommand=false) {
     const status = this.chip.readStatus();
+    if (this.epoch !== undefined && (afterCommand || status !== this.status ||
+        ((status & 15) && currentFrame >= this.nextReport))) {
+      this.nextReport = currentFrame + sampleRate / 20;
+      const voices = this.chip.voices.map(({playing,sample,attenuation,cursor,count}) =>
+        ({playing,sample,attenuation,cursor,count}));
+      this.port.postMessage({epoch:this.epoch,voices});
+    }
     if (status !== this.status || (afterCommand && this.chip.voices.some((v,i)=>v.sample!==this.samples?.[i]))) {
       this.status = status;
       this.samples=this.chip.voices.map(voice=>voice.sample);

@@ -29,7 +29,7 @@
 | Add Sequencer mode, editable duet and tick trace with source lines | Assembler PC mapping | Browser editor and trace available | Browser step and mode-switch tests |
 | Show per-track PC, wait, gate and active loop counters after each tick | Interpreter snapshots | Collapsible Track monitor | Browser checks cover a waiting tick, loop, track end and reset |
 | Inspect assembled song bytes and fetched instructions | Assembler image and decoder | Addressed hex viewer and per-event bytes | Browser checks compare duet bytes at the FM1 entry and distinguish gate expiry |
-| Add chip monitors and write monitor | UI design | Pending | Follow executed bytes to writes during playback and step |
+| Add chip monitors and write monitor | Dispatched FM writes and renderer OKI snapshots | Collapsible monitors and source-linked history | [Browser playback, pause and step](VERIFICATION.md#sequencer-monitors) |
 | Ship original demo and independent BSD-3-Clause implementation | Original phrase sketched | Pending | Run bundled demo and check package contents |
 
 Track unresolved commands individually as observations arrive. Record hardware or ROM confirmation separately from passing a synthetic test.
