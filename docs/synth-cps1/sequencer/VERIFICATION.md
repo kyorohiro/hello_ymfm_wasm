@@ -311,3 +311,34 @@ Decompressed SHA-256 in capture order (Ryu listed once):
 - Dan Ending `ca49cf09231bdfa24bda02e88eebef4afe20301ad4cdc79b29b8c4913c821307`
 
 Next capture the score PC and operand alongside writes to $01, $18, $19, $1B, $38–$3F and $A0–$BF. Observe KC/KF and TL over multiple updates while changing one operand at a time. Keep the audition's opcode mapping unresolved until then.
+
+### Held pitch prediction
+
+Run from the repository root on the same five packs as the [FM modulation survey](#fm-modulation-survey).
+
+```sh
+for pack in "$HOME"/Documents/tetorica-soundchip/cps1/*/; do
+  node scripts/survey_cps1_pitch.mjs "$pack"*.vgz
+done
+node --test scripts/cps1_pitch_model.test.mjs
+```
+
+Use the first run of 64 KF writes per gate spaced 500–900 VGM samples apart. Start a fresh gate on any nonzero operator mask in $08. At each KF write take the most recent seven-bit KC for that channel. Missing KC or a low pair of 11 resets the run. Unpack pitch as
+`(KC - (KC >> 2)) * 256 + KF` using the inverse of the [OPM mapping](../../js/soundchip_pitch.js). Keep all bus bits for raw comparisons and drop two low bits for chip comparisons. This samples writes, including repeated values. KC-only updates and the time between writes are not predicted.
+
+Fit only writes 1–48. For sine and triangle search 2048–16384 phase units per write on a 65536-unit cycle (periods 4–32 writes). Search rate and initial phase at increments of 64 and 1024, then refine locally at 4 and 64, then 1 and 8. Fit center and positive amplitude by least squares. For triangle round both to integers, fold phase into a signed ±16384 wave, multiply by amplitude and divide by 16384. Compare nearest (half toward positive infinity), floor and truncation with the same fit. The grid variant rounds rate and phase to multiples of 64 after fitting and uses nearest. The sine and linear controls round their final predictions.
+
+Of 178 files, Mega Man yielded 199 windows and Alpha yielded 472. The other three packs yielded none. All 671 prefixes varied. Score only writes 49–64 (10736 predictions). The last column requires all 16 predictions within one chip step (1/64 semitone).
+
+| Model | Exact raw | Exact chip | Windows within tolerance |
+| --- | ---: | ---: | ---: |
+| Triangle nearest | 3839 | 5332 | 322 |
+| Triangle nearest, 1024 phases | 3922 | 5378 | 321 |
+| Triangle floor | 2746 | 5030 | 322 |
+| Triangle truncate | 3180 | 5134 | 322 |
+| Sine | 352 | 1987 | 103 |
+| Linear | 112 | 532 | 0 |
+
+Requiring triangle nearest amplitude ≥8 raw units and maximum prefix error ≤2 selects 71 windows in 11 Mega Man files and 291 in 25 Alpha files. In this subset, 305/362 windows met tolerance and 4975/5792 chip predictions matched exactly. Selection favors triangle nearest. Repeated phrases can contribute multiple windows. The grid variant was added after inspecting fitted rates, so its comparison is exploratory.
+
+These captures support triangle-like pitch changes in a subset of gates. Neither accumulator width nor rounding rule is resolved. The remaining windows may contain different shapes, interrupted modulation or unrelated pitch changes. An opcode attribution needs synchronized Z80 PC, operands and ordered KC/KF writes over several cycles. No driver ROM comparison was performed here.
