@@ -211,7 +211,7 @@ main:has(#referenceSong:not([hidden])) .output canvas {height:48px;margin:.25rem
 #fileTree summary {cursor:pointer;font-weight:600}
 #fileTree .file-entry {background:transparent;border:0;padding:.18rem .4rem;text-align:left;overflow-wrap:anywhere;width:100%;font-weight:400}
 #fileTree .file-entry[aria-current=true] {color:white;background:var(--deep-green)}
-.files-heading {display:flex;align-items:center;justify-content:space-between;gap:.4rem}
+.files-heading {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.4rem}
 .files-heading h2 {text-transform:uppercase;letter-spacing:.1em;font-size:.9rem}
 .files-heading button,#cassetteName {font-size:.75rem}
 #cassetteName {color:#58533f;overflow-wrap:anywhere}
@@ -361,3 +361,5 @@ main:has(#referenceSong:not([hidden])) .output canvas {height:48px;margin:.25rem
 .seq-monitor td {white-space:nowrap}
 #seqWrites td:last-child {white-space:normal;overflow-wrap:anywhere}
 #seqWrites button {padding:.05rem .35rem}
+
+#seqFile {max-width:min(100%,22rem)}

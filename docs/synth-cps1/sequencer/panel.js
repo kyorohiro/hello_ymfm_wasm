@@ -298,7 +298,11 @@ export function setupSequencer($, audio) {
     }
     controls();
   };
-  source.oninput = reset;
+  let currentPath, onEdit;
+  source.oninput = () => {
+    reset();
+    if (currentPath) onEdit(source.value);
+  };
   $('seqVersion').onchange = () => {
     $('seqFmBank').hidden = $('seqVersion').value !== '4.25';
     $('seqOkiBank').hidden = $('seqVersion').value !== '4.25';
@@ -355,24 +359,40 @@ export function setupSequencer($, audio) {
   $('seqReset').onclick = reset;
 
   async function load() {
-    const response = await fetch(new URL('./duet.seq', import.meta.url));
-    if (!response.ok) throw Error('Could not load duet.seq');
-    source.value = await response.text();
-    source.disabled = false;
-    reset();
     try {
       const monaco = await loadMonacoRuntime();
-      host.hidden = false;
+      host.hidden = !currentPath;
       editor = monaco.editor.create(host, {value:source.value, language:'plaintext', theme:'vs-dark',
         ariaLabel:'Sequence source', automaticLayout:true, minimap:{enabled:false}, scrollBeyondLastLine:false});
       markings = editor.createDecorationsCollection();
-      editor.onDidChangeModelContent(() => {source.value = editor.getValue(); reset();});
+      editor.onDidChangeModelContent(() => {
+        const text = editor.getValue();
+        if (source.value === text) return;
+        source.value = text;
+        source.oninput();
+      });
       source.hidden = true;
     } catch {
       host.hidden = true;
     }
   }
   return {
+    setSource(path,text,edit) {
+      onEdit = edit;
+      if (currentPath === path && source.value === text) return;
+      currentPath = path;
+      source.disabled = !path;
+      source.value = text;
+      source.hidden = !!editor || !path;
+      if (editor) {
+        host.hidden = !path;
+        editor.setValue(source.value);
+        editor.setPosition({lineNumber:1,column:1});
+        editor.setScrollTop(0);
+        editor.layout();
+      }
+      reset();
+    },
     positions:monitors.positions,
     setBanks(entries) {
       const selected = sampleBank.value;

@@ -38,6 +38,11 @@ for(const option of Array.from($('codeFile').options).slice(1)){
   if(!response.ok)throw Error('Could not load '+option.value);
   defaults.set(option.value,await response.text());
 }
+const sequences = new Map(await Promise.all(['duet','bass-and-drums','fm-bend'].map(async name => {
+  const response = await fetch(new URL('./sequencer/'+name+'.seq', import.meta.url));
+  if (!response.ok) throw Error('Could not load '+name+'.seq');
+  return ['/sequences/'+name+'.seq', await response.text()];
+})));
 let initialCode=new Map(defaults);
 try{
   const saved=localStorage.getItem('cps1.scripts.v2');
@@ -1044,7 +1049,7 @@ const romCreator=setupSampleRomCreator({
     files.addBank(bank.bytes,bank.names,/\.rom$/i.test(name)?name:name+'.rom');
   }
 });
-files = setupFiles({onBanksChanged:sequencer.setBanks,resetCreator:romCreator.reset,inspector,panel,keyMasks,loadPreset({keyMask=15,...patch}){
+files = setupFiles({sequencer,sequences,onBanksChanged:sequencer.setBanks,resetCreator:romCreator.reset,inspector,panel,keyMasks,loadPreset({keyMask=15,...patch}){
   const ch=panel.getSelectedChannel();
   const before=files.voiceBeforeEdit(ch);
   if(observation){

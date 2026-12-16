@@ -17,7 +17,7 @@ export function checkPath(path) {
 
 export function installProjectTree({root,getFiles,getFolders,selected,select,open,label,create,change,undo,canUndo,importFiles,report}) {
   const expanded=new Map([['/examples',true]]);
-  const actions={duplicate:'Duplicate',rename:'Rename…',delete:'Delete',instrument:'New instrument…',code:'New JavaScript file…',folder:'New folder…'};
+  const actions={duplicate:'Duplicate',rename:'Rename…',delete:'Delete',instrument:'New instrument…',code:'New JavaScript file…',sequence:'New sequence…',folder:'New folder…'};
   function index() {
     const fs=createVirtualFileSystem();
     fs.replace([...getFiles().keys()].map(path=>({path,data:''})),getFolders());
@@ -60,13 +60,15 @@ export function installProjectTree({root,getFiles,getFolders,selected,select,ope
       do {to=named(dirname(path),stem+' copy'+(n>1?' '+n:''),ext);n++;} while (fs.has(to)||fs.listDirectories().includes(to));
       transfer(path,to,true);return;
     }
-    const ext=action==='rename'&&file?suffix(path):action==='code'?'.js':action==='instrument'?'.fm.json':'';
+    const ext=action==='rename'&&file?suffix(path):action==='sequence'?'.seq':action==='code'?'.js':action==='instrument'?'.fm.json':'';
     const name=await askName(actions[action],action==='rename'?base(path):'untitled'+ext);
     if (name===null) return;
-    const directory=action==='instrument'&&!parent.startsWith('/presets')?'/presets':
+    const directory=action==='sequence' && (parent==='/' || (file && !/\.seq$/i.test(path))) ? '/sequences' :
+      action==='instrument'&&!parent.startsWith('/presets')?'/presets':
       action==='code'&&file&&!/\.m?js$/i.test(path)?'/':parent;
     const to=named(action==='rename'?dirname(path):directory,name,ext);
     if (action==='rename') {transfer(path,to,false);return;}
+    if (fs.has(directory)) throw Error('A file occupies '+directory);
     available(fs,to);
     create(action,to);
   }

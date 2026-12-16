@@ -37,9 +37,10 @@ function validateVoice(patch,validator) {
 import {setupSynthMonacoEditor} from '../synth/synth_monaco_editor.js';
 import {cps1Declarations} from './code-declarations.js';
 
-export function setupFiles({onBanksChanged,resetCreator,inspector,panel,keyMasks,loadPreset,defaultBank,defaults,initialCode,store,draft,applyBank,stop,playSong,stopSong,openFiles}) {
+export function setupFiles({sequencer,sequences,onBanksChanged,resetCreator,inspector,panel,keyMasks,loadPreset,defaultBank,defaults,initialCode,store,draft,applyBank,stop,playSong,stopSong,openFiles}) {
   let files=new Map(),folders=[],selected=entry,editor=entry,activeBank,presetChannel=null,opmBank=null,revision=0;
   let pending=new Map(),editPath=null,saveTimer;
+  let sequence = '/sequences/duet.seq';
   const songBanks=new WeakMap();
   const initial=inspector.read(), history=[];
   const currentVoice=ch=>({...voicePatch(inspector.read().channels[ch]),keyMask:keyMasks[ch]});
@@ -67,6 +68,11 @@ export function setupFiles({onBanksChanged,resetCreator,inspector,panel,keyMasks
     const v=files.get(path);if(!v)return;
     selected=path;opmBank=null;
     if(['channel','voice','opm'].includes(v.kind)){editPath=path;presetChannel=null;}
+    if(v.kind==='sequence'){
+      sequence=path;
+      el('seqMode').click();
+      persist();
+    }
     if(v.kind==='code')script(path);
     if(v.kind==='channel'){panel.selectChannel(v.ch);files.set(path,{...v,voice:currentVoice(v.ch)});fm();}
     if(v.kind==='voice'){presetChannel=panel.getSelectedChannel();applyVoice(presetChannel,v.voice);fm();}
@@ -105,7 +111,24 @@ export function setupFiles({onBanksChanged,resetCreator,inspector,panel,keyMasks
       select.selectedIndex=0;select.blur();
     };
   }
+  el('seqFile').onchange=()=>open(el('seqFile').value);
+  function renderSequences() {
+    const entries=items('sequence');
+    if(files.get(sequence)?.kind!=='sequence')sequence=entries[0]?.[0]??null;
+    const picker=el('seqFile');
+    picker.replaceChildren(...entries.map(([path])=>new Option(path,path)));
+    picker.disabled=!sequence;
+    picker.value=sequence??'';
+    sequencer.setSource(sequence, files.get(sequence)?.text??'', text=>{
+      if(selected!==sequence){
+        selected=sequence;
+        tree();
+      }
+      editFile(sequence,{kind:'sequence',text});
+    });
+  }
   function render() {
+    renderSequences();
     renderPresets();
     tree();
     const banks=items('bank');
@@ -189,9 +212,9 @@ export function setupFiles({onBanksChanged,resetCreator,inspector,panel,keyMasks
     if(!el('fileAuto').checked&&!pending.has(path))pending.set(path,previous);
     files.set(path,value);updateButtons();persist();
   }
-  function save(all=false){
-    if(all)pending.clear();else pending.delete(selected);
-    updateButtons();writeDraft();report(all?'Saved all files.':'Saved '+selected);
+  function save(all=false,path=selected){
+    if(all)pending.clear();else pending.delete(path);
+    updateButtons();writeDraft();report(all?'Saved all files.':'Saved '+path);
   }
   el('fileSave').onclick=()=>save();
   el('fileSaveAll').onclick=()=>save(true);
@@ -212,11 +235,13 @@ export function setupFiles({onBanksChanged,resetCreator,inspector,panel,keyMasks
   };
   window.addEventListener('keydown',event=>{
     if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='s'){
-      event.preventDefault();if(files.has(selected))save();
+      event.preventDefault();
+      const path=event.target.closest('#seqEditor,#seqText') ? sequence : selected;
+      if(files.has(path)) save(false,path);
     }
-  });
+  },true);
   function capture(){
-    return {liveExamplesVersion:1,starterBanksVersion:1,files:new Map(files),folders:[...folders],selected,editor,activeBank,presetChannel,editPath,pending:new Map(pending)};
+    return {sequence,sequenceVersion:1,liveExamplesVersion:1,starterBanksVersion:1,files:new Map(files),folders:[...folders],selected,editor,activeBank,presetChannel,editPath,pending:new Map(pending)};
   }
   function remember(extra={}){history.push({...capture(),...extra});if(history.length>20)history.shift();}
   function nextPath(make,start=0,pendingFiles) {
@@ -234,6 +259,10 @@ export function setupFiles({onBanksChanged,resetCreator,inspector,panel,keyMasks
   function create(action,path) {
     remember();
     if(action==='folder'){folders.push(path);selected=path;}
+    if(action==='sequence'){
+      files.set(path,{kind:'sequence',text:'TRACK FM1\n    INSTR 0\n    NOTE 13, 1\n    END\n'});
+      open(path);
+    }
     if(action==='code'){files.set(path,{kind:'code',text:''});open(path);}
     if(action==='instrument')makeVoice(path);
     render();writeDraft();report('Created '+path);
@@ -254,10 +283,11 @@ export function setupFiles({onBanksChanged,resetCreator,inspector,panel,keyMasks
     const bank=moved(activeBank);
     if(!bank)useBank(items('bank')[0]?.[0]??null);
     else if(bank!==activeBank)useBank(bank);
+    sequence=moved(sequence);
     const nextEditor=moved(editor)??items('code')[0]?.[0]??null;
     if(nextEditor!==editor)script(nextEditor,false);
     editPath=moved(editPath);selected=to??nextEditor??'/';opmBank=null;
-    if(copy&&['code','voice'].includes(files.get(to)?.kind))open(to);else render();
+    if(copy&&['code','voice','sequence'].includes(files.get(to)?.kind))open(to);else render();
     writeDraft();
     report((copy?'Duplicated ':to?'Moved ':'Deleted ')+from);
   }
@@ -269,7 +299,7 @@ export function setupFiles({onBanksChanged,resetCreator,inspector,panel,keyMasks
   function undo(){
     const state=history.pop();if(!state)return;
     if(state.voices){revision++;stop();restoreSound(state);}else stopSong();
-    files=state.files;folders=state.folders;selected=state.selected;presetChannel=state.presetChannel;editPath=state.editPath;pending=state.pending;opmBank=null;
+    sequence=state.sequence;files=state.files;folders=state.folders;selected=state.selected;presetChannel=state.presetChannel;editPath=state.editPath;pending=state.pending;opmBank=null;
     useBank(state.activeBank);script(state.editor,false);render();persist();report('Undid file operation.');
   }
   el('romList').onchange=()=>{open(el('romList').value);persist();};
@@ -345,6 +375,7 @@ export function setupFiles({onBanksChanged,resetCreator,inspector,panel,keyMasks
         const source=await f.text();v={kind:'opm',source,voices:parseOpm(source)};
         if(numbered)path=nextPath(i=>'presets/'+f.name.slice(0,-4)+(i?' ('+i+')':'')+'.opm',0,additions);
       }else if(/\.m?js$/i.test(path))v={kind:'code',text:await f.text()};
+      else if(/\.seq$/i.test(path))v={kind:'sequence',text:await f.text()};
       else if(/\.fm\.json$/i.test(path)){
         v={kind:'voice',voice:validateVoice(JSON.parse(await f.text()),new Ym2151VoiceInspector({dispatch(){}}))};
         if(numbered)path=nextPath(i=>'presets/'+f.name.slice(0,-8)+(i?' ('+i+')':'')+'.fm.json',0,additions);
@@ -382,9 +413,17 @@ export function setupFiles({onBanksChanged,resetCreator,inspector,panel,keyMasks
     const file=docs.get(path);
     if(file?.kind==='code' && file.text===previous)docs.set(path,{...file,text:current});
   }
+  function addSequences(docs,dirs) {
+    if(docs.has('/sequences'))return;
+    for(const [path,text] of sequences) {
+      if(docs.has(path)||dirs.includes(path)||[...docs.keys()].some(p=>p.startsWith(path+'/')))continue;
+      docs.set(path,{kind:'sequence',text});
+    }
+  }
   function factory(code=defaults) {
     const docs=new Map([...code].map(([path,text])=>[path,{kind:'code',text}]));
     refreshAlgorithmExample(docs);
+    addSequences(docs,[]);
     initialVoices.forEach((_,ch)=>docs.set('/'+voicePath(ch),{kind:'channel',ch}));
     docs.set(defaultPath,{kind:'bank',...defaultBank});
     docs.set('/banks/1_sample.rom',createSampleBank());
@@ -393,6 +432,7 @@ export function setupFiles({onBanksChanged,resetCreator,inspector,panel,keyMasks
   }
   function replace(project) {
     remember(soundState());revision++;resetCreator();stop();files=project.docs;folders=project.dirs;editor=files.has(entry)?entry:items('code')[0]?.[0]??null;selected=editor??'/';editPath=opmBank=presetChannel=null;pending.clear();
+    sequence=project.sequence??'/sequences/duet.seq';
     project.voices.forEach((v,i)=>applyVoice(i,v));
     inspector.invoke('setLFO',[project.lfo]);inspector.invoke('setNoise',[project.noise]);
     useBank(project.active);script(editor,false);render();persist();el('rom').value='';
@@ -412,11 +452,12 @@ export function setupFiles({onBanksChanged,resetCreator,inspector,panel,keyMasks
         case 'bank':record.names=v.names;record.name=v.name;record.voiceSamples=v.voiceSamples;data=v.bytes;break;
         case 'song':record.bankPaths=v.bankPaths;record.name=v.name;data=v.raw;break;
         case 'opm':data=v.source;break;
+        case 'sequence':
         case 'code':data=v.text;break;
       }
       entries.push({path,type:typeof data==='string'?'text':'binary',data});records.push(record);
     }
-    const cps1={version:2,records,active:activeBank,voices:state.channels.map((_,i)=>currentVoice(i)),lfo:state.lfo,noise:state.noise};
+    const cps1={version:2,sequence,sequenceVersion:1,records,active:activeBank,voices:state.channels.map((_,i)=>currentVoice(i)),lfo:state.lfo,noise:state.noise};
     return createPlaygroundCassetteZip(entries,{directories:folders,metadata:{cps1}});
   }
   function presetZip(){
@@ -466,6 +507,9 @@ export function setupFiles({onBanksChanged,resetCreator,inspector,panel,keyMasks
             if(!Number.isInteger(r.ch)||r.ch<0||r.ch>7)throw Error('Invalid channel.');
             value={ch:r.ch};break;
           case 'voice':value={voice:validateVoice(JSON.parse(decode(bytes)),validator)};break;
+          case 'sequence':
+            if(!/\.seq$/i.test(path))throw Error('Invalid sequence path.');
+            value={text:decode(bytes)};break;
           case 'code':value={text:decode(bytes)};break;
           case 'opm':{const source=decode(bytes);value={source,voices:parseOpm(source)};break;}
           case 'song':value=await loadSong(r.name,bytes);if(r.bankPaths && Object.values(r.bankPaths).every(p=>typeof p==='string'))value.bankPaths=r.bankPaths;break;
@@ -501,9 +545,10 @@ export function setupFiles({onBanksChanged,resetCreator,inspector,panel,keyMasks
     }
     if(active!==null&&docs.get(active)?.kind!=='bank')throw Error('Missing active ROM.');
     const dirs=archive.directories.filter(p=>p!=='/').map(checkPath);
+    if(!m.sequenceVersion)addSequences(docs,dirs);
     createVirtualFileSystem().replace(Array.from(docs.keys(),path=>({path,data:''})),dirs);
     validator.invoke('setLFO',[m.lfo]);validator.invoke('setNoise',[m.noise]);
-    return {docs,dirs,active,voices,lfo:m.lfo,noise:m.noise};
+    return {docs,dirs,active,voices,sequence:m.sequence,lfo:m.lfo,noise:m.noise};
   }
   async function importCassette(file){
     const epoch=revision;
@@ -538,6 +583,8 @@ export function setupFiles({onBanksChanged,resetCreator,inspector,panel,keyMasks
       for(const [path,file] of start.docs)if(file.kind==='bank' && !occupied(path))files.set(path,file);
     }
     if(!draft.liveExamplesVersion)addLiveExamples();
+    if(!draft.sequenceVersion)addSequences(files,folders);
+    sequence=draft.sequence??'/sequences/duet.seq';
     pending=draft.pending??new Map();restoreSound(draft);
     refreshAlgorithmExample(files);
     useBank(draft.activeBank);script(draft.editor,false);el('cassetteName').textContent=draft.name;render();

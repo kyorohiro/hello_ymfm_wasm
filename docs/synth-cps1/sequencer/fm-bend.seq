@@ -1,0 +1,15 @@
+;; V4.25 · Hold one note while BEND changes KC and KF.
+TRACK FM1
+    INSTR 0
+    OCTAVE 3
+    GATE 0
+    NOTE 13, 1
+    BEND 128
+    REST 1
+    BEND 0
+    REST 1
+    BEND 124
+    REST 1
+    BEND 0
+    REST 1
+    END

@@ -41,7 +41,7 @@ try {
     }else await page.fill('#editor',source);
   }
   const errors = [];
-  page.on('pageerror',e => errors.push(e.message));
+  page.on('pageerror',e => errors.push(e.stack || e.message));
   await page.addInitScript(() => {
     const post = MessagePort.prototype.postMessage;
     window.fmBatches = [];
@@ -891,6 +891,37 @@ await opm.schedule(plan,{name:"duet",repeatSeconds:.35});`;
       await page.locator('#fileNameDialog').getByRole('button',{name:'Save',exact:true}).click();
     }
   }
+  async function fillSequence(text) {
+    if(process.env.MONACO_MIN) await page.evaluate(value=>{
+      const editor=monaco.editor.getEditors().find(e=>e.getDomNode().closest('#seqEditor'));
+      editor.setValue(value);
+      editor.focus();
+    },text);
+    else await page.fill('#seqText',text);
+  }
+  const seqText='TRACK FM1\n    INSTR 0\n    NOTE 8, 1\n    END';
+  await fileAction('/','New sequence…','trial');
+  await page.waitForFunction(()=>document.querySelector('#seqFile').value==='/sequences/trial.seq');
+  assert.ok(await page.locator('#sequence').isVisible());
+  await fillSequence(seqText);
+  await fileAction('/sequences/trial.seq','Duplicate');
+  await fileAction('/sequences/trial copy.seq','Rename…','second');
+  await row('/sequences/second.seq').waitFor({state:'attached'});
+  assert.equal(await page.inputValue('#seqFile'),'/sequences/second.seq');
+  await page.uncheck('#fileAuto');
+  await fillSequence(';; discarded');
+  await page.click('#fileDiscard');
+  assert.equal(await page.inputValue('#seqText'),seqText);
+  await fillSequence(seqText+'\n;; saved');
+  await page.keyboard.press('Control+s');
+  assert.equal(await row('/sequences/second.seq').getAttribute('data-draft'),null);
+  await page.check('#fileAuto');
+  await fileAction('/sequences/trial.seq','Delete');
+  await page.selectOption('#seqFile','/sequences/fm-bend.seq');
+  assert.match(await page.inputValue('#seqText'),/BEND 128/);
+  await row('/sequences/second.seq').click();
+  assert.equal(await page.inputValue('#seqText'),seqText+'\n;; saved');
+  await page.click('#codeMode');
   await fileAction('/','New folder…','lab');
   await fileAction('/lab','New JavaScript file…','riff');
   await page.waitForFunction(()=>document.querySelector('#codeFile').value==='/lab/riff.js');
@@ -945,6 +976,9 @@ await opm.schedule(plan,{name:"duet",repeatSeconds:.35});`;
   page.once('dialog',d=>d.accept());
   await page.locator('#importCassette').setInputFiles({name:'files.cassette.zip',mimeType:'application/zip',buffer:saved});
   await page.getByText('Imported files.cassette.zip',{exact:true}).waitFor();
+  assert.equal(await page.inputValue('#seqFile'),'/sequences/second.seq');
+  assert.equal(await page.inputValue('#seqText'),seqText+'\n;; saved');
+  assert.equal(await row('/sequences/trial.seq').count(),0);
   await row('/examples/take.js').click();
   assert.equal(await page.inputValue('#editor'),'// riff');
   // Wait for the ordered draft write before reopening in the same browser profile.
@@ -965,7 +999,10 @@ await opm.schedule(plan,{name:"duet",repeatSeconds:.35});`;
   await row('/examples/take.js').click();
   assert.equal(await page.inputValue('#editor'),'// riff');
 
+  assert.equal(await page.inputValue('#seqFile'),'/sequences/second.seq');
+  assert.equal(await page.inputValue('#seqText'),seqText+'\n;; saved');
   const archived=await loadPlaygroundCassette(saved);
+  assert.equal(strFromU8(archived.files.get('sequences/second.seq')),seqText+'\n;; saved');
   const state=archived.metadata.cps1;
   const legacyMeta={version:1,banks:[{name:'Legacy kit',names:['Kick']}],active:0,presets:0,songs:['legacy.vgz'],lfo:state.lfo,noise:state.noise};
   const legacy=createPlaygroundCassetteZip([

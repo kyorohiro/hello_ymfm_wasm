@@ -1,0 +1,23 @@
+;; V4.25 · Duet banks. Kick on the downbeat, snare on the backbeat.
+TRACK FM1
+    TEMPO 48
+    INSTR 1
+    OCTAVE 2
+bass:
+    NOTE 1, 1
+    NOTE 8, 1
+    NOTE 13, 1
+    REST 1
+    LOOP 0, 3, bass
+    END
+
+TRACK OKI1
+drums:
+    INSTR 1
+    NOTE 12, 1
+    REST 1
+    INSTR 0
+    NOTE 2, 1
+    REST 1
+    LOOP 0, 3, drums
+    END

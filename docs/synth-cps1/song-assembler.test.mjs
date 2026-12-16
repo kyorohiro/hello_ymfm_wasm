@@ -67,3 +67,21 @@ test('source lines follow instruction bytes through labels and revision-dependen
     assert.equal(lines.get(0x401a + loopWidth), 7);
   }
 });
+
+test('starter sequences reach END and demonstrate drum changes and held bends', () => {
+  const options = {version:'4.25',base:0x4000,okiInstrumentTable:Uint8Array.of(128,1,0,0,128,11,0,0)};
+  for (const name of ['bass-and-drums','fm-bend']) {
+    const text = readFileSync(new URL('./sequencer/'+name+'.seq',import.meta.url),'utf8');
+    const score = Cps1Score.fromBinary(assembleSong(text,options),options);
+    const events = [];
+    for (let i=0; i<100 && !score.ended; i++) {
+      const frame = score.stepTick();
+      assert.equal(frame.fault,null);
+      events.push(...frame.instructions);
+    }
+    assert.ok(score.ended);
+    if (name==='bass-and-drums')
+      assert.deepEqual(events.filter(e=>e.okiPreview).map(e=>e.okiPreview.phrase),[11,1,11,1,11,1,11,1]);
+    else assert.deepEqual(events.filter(e=>e.mnemonic==='BEND').map(e=>e.bytes[1]),[128,0,124,0]);
+  }
+});
