@@ -1,6 +1,6 @@
 # Reference verification
 
-Status: one VGM reference window checked (below). No MAME/Z80 trace has been collected for this Sequencer.
+The [implementation and capture plan](TODO.md) separates synthetic tests, VGM surveys and ymfm replay controls. No MAME/Z80 trace has been collected for this Sequencer.
 
 1. Identify the local, lawfully supplied ROM set, board, driver revision, program/sample SHA-256, song ID and address base. Record the emulator build, clocks and start condition. Keep ROM contents and commercial music outside distribution.
 2. In MAME record the Z80 IRQ boundaries, instruction PC and ordered bus writes with emulated timestamps. Resolve YM address/data pairs, raw OKI command bytes and each board-specific bank latch separately. Distinguish program banking from sample banking. Track PC and counters need driver RAM observations.
@@ -596,3 +596,18 @@ The apparent spacing also varies across packs. Estimating TL spacing separately 
 | World Warrior | `1b075e41ca30318f8b84f68489d8df3cb0f789782d724fa30127d3dab8c8754f` | 34 | 0 / 1677900 |
 
 This control covers only the selected addresses, intervals and renderer. Keep the V4.25 preview batch intact until the original driver policy is known.
+
+### Event view and package checks
+
+The FM instrument detail now derives the slot and field from the actual register address. It preserves the dispatched order for both the grouped V4.25 table and the slot-major demo. S1–S4 denote register slots, corresponding to OP1, OP3, OP2 and OP4 in key-mask order. The FM monitor's TL columns use logical operator order.
+
+```sh
+node --test docs/synth-cps1/*.test.mjs scripts/*cps1*.test.mjs
+node scripts/check_cps1_synth.mjs
+archive=$(sh scripts/package_itch_cps1_synth.sh "verify-instr-$(date +%s)")
+stage=$(mktemp -d)
+unzip -q "$archive" -d "$stage"
+node scripts/check_cps1_synth.mjs "$stage"
+```
+
+The address tests covered both batch orders on all eight FM channels. Chromium passed on the source tree and the extracted web ZIP with the fallback editor. For a partial mask of $20 the browser check verifies that register slot 2 is enabled and that $48, $F8 and $68 display the correct fields. The ZIP included the license files and the original scores. A separate V4.25 interpreter check using the extracted modules ran duet, bass-and-drums and fm-bend through END in 7, 49 and 16 tick calls respectively. This was a local packaging check.

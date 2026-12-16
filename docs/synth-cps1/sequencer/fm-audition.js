@@ -74,3 +74,27 @@ export const demoFm425 = Uint8Array.of(
   0,0,0,0,0,0x24,0,0x78, 0,0,0, 111,0,0, 2,0,0, 111,0,0,
   3,1,1,1, 31,31,31,31, 0,0,0,0, 0,0,0,0, 15,15,15,15
 );
+
+// The event view must preserve bus order for both slot-major and grouped patches.
+export function patchRegisterLines(writes, keyMask=15) {
+  const fields=['DT1/MUL','TL','KS/AR','AM/D1R','DT2/D2R','D1L/RR'];
+  const hex=n=>'$'+n.toString(16).toUpperCase().padStart(2,'0');
+  const slots=[1,3,2,4].map((op,i)=>
+    'Slot '+(i+1)+(keyMask & (1<<(op-1)) ? ' On' : ' Off')+' (OP'+op+')');
+  const lines=[slots.join(' · ')];
+  let previous;
+  for(const {register,value} of writes){
+    const word=hex(register)+'←'+hex(value);
+    if(register<0x40){
+      lines.push('Route / FB / Alg · '+word);
+      previous=undefined;
+      continue;
+    }
+    const field=fields[(register>>5)-2], slot=((register>>3)&3)+1;
+    const label='S'+slot+' '+field+' '+word;
+    if(!previous || (previous.field!==field && previous.slot!==slot)) lines.push(label);
+    else lines[lines.length-1]+=' · '+label;
+    previous={field,slot};
+  }
+  return lines;
+}

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import factory from '../generated/ym2151_wasm.js';
 import {Ym2151} from '../js/ym2151.js';
-import {demoFm425, fm425Patch, readFm425Table} from './sequencer/fm-audition.js';
+import {demoFm425, fm425Patch, readFm425Table, auditionPatch, patchRegisterLines} from './sequencer/fm-audition.js';
 import {Cps1Score} from './sequencer/score.js';
 import {assembleSong} from './sequencer/assembler.js';
 
@@ -267,4 +267,21 @@ test('4.25 grouped and slot-major writes render identical stereo for atomic batc
   const current=await render(false);
   assert.ok(current.some(channel=>channel.some(v=>v!==0)));
   assert.deepEqual(current,await render(true));
+});
+
+test('patch view decodes actual register addresses and preserves both bus orders',()=>{
+  const record=readFm425Table(demoFm425)[1];
+  for(let ch=0;ch<8;ch++){
+    for(const writes of [fm425Patch(ch,record).writes,auditionPatch(ch,0)]){
+      const [mask,...lines]=patchRegisterLines(writes,4);
+      assert.equal(mask,'Slot 1 Off (OP1) · Slot 2 On (OP3) · Slot 3 Off (OP2) · Slot 4 Off (OP4)');
+      const text=lines.join(' ');
+      const words=Array.from(text.matchAll(/\$([0-9A-F]{2})←\$([0-9A-F]{2})/g),
+        ([,r,v])=>({register:parseInt(r,16),value:parseInt(v,16)}));
+      assert.deepEqual(words,writes);
+      for(const [base,name] of [[64,'DT1/MUL'],[96,'TL'],[128,'KS/AR'],[160,'AM/D1R'],[192,'DT2/D2R'],[224,'D1L/RR']])
+        for(let slot=0;slot<4;slot++)
+          assert.ok(text.includes('S'+(slot+1)+' '+name+' $'+(base+slot*8+ch).toString(16).toUpperCase()+'←'));
+    }
+  }
 });

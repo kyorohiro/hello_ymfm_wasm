@@ -6,7 +6,7 @@ import {playableSamples} from '../sample-view.js';
 import {createOkiAuditionRom, okiStopByte} from './oki-audition.js';
 import {loadMonacoRuntime} from '../../playground/playground_monaco.js?v=fm2610-code-monaco-1';
 import {dispatch, duetTable, eventsForTick} from "./dispatch.js";
-import {demoFm425, readFm425Table} from './fm-audition.js';
+import {demoFm425, readFm425Table, patchRegisterLines} from './fm-audition.js';
 import {assembleSongWithLines} from './assembler.js';
 import {readOkiInstrumentTable} from './oki-phrase.js';
 import {Cps1Score} from './score.js';
@@ -185,19 +185,11 @@ export function setupSequencer($, audio) {
             const summary = document.createElement('summary');
             summary.textContent = item.fmPatch ? 'Voice '+item.bytes[1]+' · Alg '+item.fmPatch.algorithm+' · FB '+item.fmPatch.feedback+' · Key mask $'+hex(item.fmPatch.keyMask << 3) : 'Demo voice 0';
             const registers = document.createElement('div');
-            const fields = ['DT1/MUL','TL','KS/AR','AM/D1R','DT2/D2R','D1L/RR'];
-            patch.forEach(({register,value}, index) => {
-              const word = '$'+hex(register)+'←$'+hex(value);
-              if (!index) { registers.append(word); return; }
-              const field = (index - 1) % fields.length;
-              if (!field) {
-                const slot = Math.floor((index - 1) / fields.length);
-                // Parameter register order differs from key-bit order for the middle slots.
-                const enabled = !item.fmPatch || (item.fmPatch.keyMask & [1,4,2,8][slot]);
-                registers.append(document.createElement('br'), 'Slot '+(slot+1)+(enabled ? ' On' : ' Off')+' · ');
-              }
-              registers.append(fields[field]+' '+word+(field < fields.length-1 ? ' · ' : ''));
-            });
+            for (const text of patchRegisterLines(patch,item.fmPatch?.keyMask)) {
+              const line = document.createElement('div');
+              line.textContent = text;
+              registers.append(line);
+            }
             details.append(summary, registers);
             preview.append(details);
           } else {

@@ -1,5 +1,7 @@
 # CPS1 Sound Driver / Sequencer V2
 
+See [preview coverage and remaining driver captures](TODO.md) for the limits of the current audition.
+
 Choose a score under **Files → sequences/** or use **New sequence…**. Right-click a file to duplicate, rename or delete it. Drop a UTF-8 .seq file into Files to import it. **Auto apply** follows the Files setting. With it off, use Cmd/Ctrl+S to save the current score or **Discard** to restore the saved text. Cassette export includes current source text, comments and the active sequence path. The driver version and audition controls are session settings.
 
 ### JavaScript in Code

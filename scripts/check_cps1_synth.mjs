@@ -212,6 +212,11 @@ try {
   await page.waitForFunction(()=>document.querySelector('#seqFmTable').value==='custom');
   await page.click('#seqStep');
   assert.match(await page.textContent('#seqTrace tbody'), /Voice 0 · Alg 4 · FB 4 · Key mask \$20.*Slot 1 Off.*Slot 2 On.*Slot 3 Off.*Slot 4 Off/);
+  const patchView = await page.textContent("#seqTrace details");
+  assert.ok(patchView.includes("S2 DT1/MUL $48←$01"));
+  assert.ok(patchView.includes("S4 D1L/RR $F8←$0F"));
+  assert.ok(patchView.includes("S2 TL $68←$7F"));
+  assert.ok(patchView.indexOf("S4 D1L/RR") < patchView.indexOf("S1 TL"));
   await page.waitForFunction(()=>!document.querySelector('#seqStep').disabled);
   assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1)[0]),[0x20,0xe4]);
   assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1).at(-1)),[8,0x20]);

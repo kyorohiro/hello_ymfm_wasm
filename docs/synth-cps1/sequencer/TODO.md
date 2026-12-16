@@ -1,5 +1,34 @@
 # Sequencer work list
 
+## What can ship in the preview
+
+The interpreter executes score bytes. The audition translates a subset of those events into chip writes. Neither a passing synthetic test nor an ordered VGM match proves the original driver used that translation. The [opcode inventory](OPCODES.md) and [verification log](VERIFICATION.md) record the evidence separately.
+
+| Area | Keep enabled | Boundary |
+| --- | --- | --- |
+| Score and editor | Text, mapped binary, disassembly, loops, waits, tempo carry, tick and instruction stepping, state and traces | Five decoder revisions. Tick scheduling and counter edge cases are preview conventions. |
+| FM table | V4.25 grouped parameter batches, TL last, signed instrument transpose and slot mask | Preserve full batches. No inferred write cache, delay or fine tuning from instrument identity. |
+| FM playback | Plain notes, positive gate expiry, V4.25 pan anchors, carrier volume and bend | Intermediate pan, zero gate and release behavior need driver evidence. The volume and bend arithmetic is provisional. |
+| OKI | Revision-dependent phrase selection, explicit audition voice and attenuation, start and stop controls | The preview controls do not determine the driver's slot choice, busy checks or bank switching. |
+| Diagnostics | Slot and operator labels decoded by address in bus order, chip monitors and original demos | Register traces describe dispatched preview events. [View and package checks](VERIFICATION.md#event-view-and-package-checks) |
+
+## Next driver captures
+
+Start with one identified V4.25 build. Follow the [capture procedure](VERIFICATION.md#reference-verification) and retain a baseline with one FM note, one OKI request and one loop. Record the score PC as well as the Z80 PC, raw operands, update boundaries and ordered writes. Change one input at a time. Do not extend one revision's result to another without a matching trace.
+
+| Priority | Experiment | Evidence needed to change playback |
+| --- | --- | --- |
+| 1 | $08 INSTR followed by the same record, then a different one | Record address, prior channel state, every YM address/data pair and busy waits. Distinguish unchanged writes from capture omissions and check KF at the next attack. |
+| 2 | $01 tie off/on with same and changed notes, then $0D zero/nonzero in both directions | Log target and current pitch, gate, KC/KF and key masks through release. Include fractional endpoints and the first update after Key Off. |
+| 3 | $05 tempo, $06 gate, packed events, loops and END | Measure IRQ and accumulator carry, gate zero/underflow, simultaneous ready tracks, loop count zero and final release. |
+| 4 | $07 volume, $0C bend, $18 pan, $1A master | Compare carrier and modulator TL, pitch borrow, intermediate pan and effect on held notes. Separate FM and OKI. |
+| 5 | $19 and $1B–$1F | Identify the handler and state changes before assigning semantics. Correlate hardware LFO registers and AM enables with repeated KC/KF and TL writes. |
+| 6 | Overlap BGM and effects, then repeat a busy phrase | Capture logical owner, status reads, stop/start bytes, attenuation and board bank latches while voices remain active. |
+
+The pitch, modulation, spacing and OKI allocation surveys are offline experiments. Keep unresolved commands guarded. A new model needs a driver-linked prediction and an independent trace to test it.
+
+## Implementation and evidence ledger
+
 | Work | Evidence | Implementation | Verification |
 | --- | --- | --- | --- |
 | Inventory V2 revisions, opcode boundaries and pointer encodings | [Decoder survey](OPCODES.md) | Documented | Source checked |
@@ -30,7 +59,7 @@
 | Separate hardware PM/AM from held pitch and level writes | [178 VGZ files and five PCM comparisons](VERIFICATION.md#fm-modulation-survey) | Survey and differential playback tools | Register effects confirmed in ymfm. Opcode mapping, waveform arithmetic and update phase pending Z80 traces |
 | Predict held KC/KF changes | [671 windows](VERIFICATION.md#held-pitch-prediction) | Offline triangle, sine and linear comparisons | Capture driver PC and operands to resolve phase width and rounding |
 | Distinguish repeated TL changes from tremolo | [292 files and two PCM comparisons](VERIFICATION.md#held-tl-prediction) | Offline carrier and modulator survey | Check volume commands and hardware AM alongside driver PC |
-| Connect FM patch, KC/KF, carrier TL, key events and modulation | Exact update arithmetic open | Pending | Compare ordered YM writes and timestamps |
+| Connect remaining FM modulation | [Hardware and software candidates](OPCODES.md) | FM patch, pitch, TL and keys are active. Modulation mapping pending | Capture 5 above |
 | Inspect OKI phrase and first command byte | Revision-specific decoder and instrument record mapping | Score API, example and optional 4.25 table import | [Five revision tests](../oki-phrase.test.mjs) and browser table replacement |
 | Step an OKI note through a dedicated audition chip | Original bank, explicit voice and attenuation | Step trace, PCM mixer bus, selected voice stop | Two simultaneous voices, isolated stop and browser audio checked |
 | Select a Files sample bank for Step | Raw phrase table ranges | Separate Sequencer sample bank selector | Same command pair, different rendered samples; empty phrase in browser |
@@ -45,6 +74,6 @@
 | Add chip monitors and write monitor | Dispatched FM writes and renderer OKI snapshots | Collapsible monitors and source-linked history | [Browser playback, pause and step](VERIFICATION.md#sequencer-monitors) |
 | Monaco language support | Assembler syntax and selected tables | Highlighting, parameter help, scoped completions and first error | [Completion tests](../sequence-language.test.mjs) and browser checks |
 | Edit sequences in Files and round-trip Cassette | UTF-8 .seq source | Project tree, picker, drafts and three original scores | Browser edits and archive round-trip, assembler tests |
-| Ship original demo and independent BSD-3-Clause implementation | Original phrase sketched | Pending | Run bundled demo and check package contents |
+| Package the original demo scores | Three original .seq files | Web ZIP assembled locally | [Package check](VERIFICATION.md#event-view-and-package-checks). Publication is separate |
 
 Track unresolved commands individually as observations arrive. Record hardware or ROM confirmation separately from passing a synthetic test.
