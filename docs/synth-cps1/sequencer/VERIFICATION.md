@@ -439,3 +439,46 @@ For two uninterrupted examples replay the original writes in ymfm and compare wi
 | Mega Man 06 | `1029b7ab907efaa9fdc7af052100286d8f761f4bd95d172dcfe61741a8d6edfb` | 1 | 1823983 | 25311 / 25365 |
 
 Re-attacking changes the output in both examples. These traces do not establish execution of $01 or $0D. Compare identical and changed notes with tie toggled and rate zero versus nonzero in a driver trace, recording PC, source and target pitch, gate expiry and ordered $08/KC/KF writes. Keep the audition guard until that evidence exists.
+
+### Landing and release during pitch ramps
+
+Re-run the [key command survey](#pitch-ramps-across-key-commands) on the same 292 files. The landing and release groups use raw pitch (256 units per semitone).
+
+**Landing.** For each of the 88 stable uninterrupted runs, take the last full step's pitch P. Given an offset F, choose the closest point strictly ahead in the direction of travel on the grid F + 256n. All 88 step magnitudes were below 256. The test uses the observed last full step, so it cannot predict the stop time, note number from attack alone or how the target was encoded.
+
+| Grid offset | Exact endpoints |
+| --- | ---: |
+| Zero | 64 / 88 |
+| First point minus one signed step | 81 / 88 |
+| KC/KF at most recent nonzero $08 command | 87 / 88 |
+
+The exception was Alpha 33 Credits Roll, CH8, sample 1886691, decompressed SHA-256 `31117bba69f8ebf5d1990f5104b51170a0359db77cd75cba4803db71217f650a`. Attack KF was 12 and endpoint KF was 232. Preserve the exception when testing other explanations. The attack offset was chosen after inspecting this corpus.
+
+**Release.** Among the earlier 80 runs containing Key Off, 72 had at least one full step after release and 34 had at least two. All 12 shortened endpoints in that group matched the attack grid. These counts condition on the run extending across the release.
+
+To include ramps that stop at release, separately select a release within 900 samples after five consecutive KF points under one active mask, with four equal signed steps of magnitude ≥64 and 1–900 samples per gap. Require 900 samples of remaining capture before EOF or an invalid KC. Continue only while the gap between successive KF points stays in range and no further key command intervenes. Use bus order at equal timestamps.
+
+| First post-release KF observation | Releases |
+| --- | ---: |
+| Same signed step | 49 |
+| Shorter step in the same direction | 8 |
+| Other change or repeat | 10 |
+| No adjacent point before cutoff or key command | 7 |
+
+18 of the 74 releases had at least two consecutive full steps after release. A step is dated by KF, so a preceding KC write can fall before release. Missing adjacent points do not establish that the driver stopped updating pitch.
+
+**Differential replay.** Keep the release and suppress only subsequent KC and KF writes to that channel until the exclusive end. The tool rejects a missing release or another key command inside the interval.
+
+```sh
+node scripts/compare_cps1_modulation.mjs "$PACKS"/Varth*/17*.vgz freeze2 293474 313474
+node scripts/compare_cps1_modulation.mjs "$PACKS"/Varth*/17*.vgz freeze8 300626 320626
+node scripts/compare_cps1_modulation.mjs "$PACKS"/Varth*/07*.vgz freeze6 473675 477832
+```
+
+| Varth capture | Channel | Writes omitted | Different / compared stereo frames |
+| --- | ---: | ---: | ---: |
+| 17 | 2 | 9 | 9810 / 25365 |
+| 17 | 8 | 10 | 8700 / 25365 |
+| 07 | 6 | 7 | 5162 / 5272 |
+
+Decompressed SHA-256 for 17 is `97f3865c34d9d88063fd5e5a20ec3a3f83664d7da086d34148010f8514d14c28` and for 07 is `7a01e569e7d22a36fe3b838921628f46d70230970e84a94a48c0e6337bdf0b42`. Post-release writes affect ymfm output in these examples. Neither opcode identity nor Z80 control flow is present in VGM. Verify the target and the release update rule with synchronized driver state before changing playback.

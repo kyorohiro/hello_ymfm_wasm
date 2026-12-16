@@ -53,3 +53,5 @@ Bytes 20–23 enter the packed event path before the control-opcode switch, desp
 ### Tie and portamento $01 / $0D
 
 [Key command survey](VERIFICATION.md#pitch-ramps-across-key-commands) found pitch changes both with and without a release. A held key mask cannot establish a tied note boundary or an active portamento rate.
+
+[Landing and release measurements](VERIFICATION.md#landing-and-release-during-pitch-ramps) support testing attack KF retention and continued pitch writes after Key Off. The $0D rate conversion and its interaction with $01 remain unresolved.

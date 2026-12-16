@@ -10,10 +10,11 @@ import {inspectSong} from '../docs/synth-cps1/vgm.js';
 const [file,mode,from,until,...extra]=process.argv.slice(2);
 const start=Number(from), end=Number(until), reg=Number(mode);
 const rekey=/^rekey[1-8]$/.test(mode)?Number(mode.at(-1))-1:null;
+const freeze=/^freeze[1-8]$/.test(mode)?Number(mode.at(-1))-1:null;
 if(!file || extra.length || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) ||
-   start<0 || end<=start || (rekey===null && !['pm','am'].includes(mode) &&
+   start<0 || end<=start || (rekey===null && freeze===null && !['pm','am'].includes(mode) &&
    !(Number.isInteger(reg) && ((reg>=0x30 && reg<=0x37)||(reg>=0x60 && reg<=0x7f)))))
-  throw Error('Usage: node scripts/compare_cps1_modulation.mjs song.vgz pm|am|register|rekey1..rekey8 startSample endExclusive');
+  throw Error('Usage: node scripts/compare_cps1_modulation.mjs song.vgz pm|am|register|rekey1..rekey8|freeze1..freeze8 startSample endExclusive');
 
 const input=readFileSync(file);
 const bytes=input[0]===31 && input[1]===139?gunzipSync(input):input;
@@ -28,6 +29,7 @@ try{
   const frameAt=t=>Math.round(t*rate/44100);
   let time=0, rendered=0, changedWrites=0, differentFrames=0, firstDifference=null;
   // Counterfactual attack. Preserve the operator mask and all pitch writes.
+  let released=false;
   let keyMask=0, restoreAt=null;
   function advance(sample){
     if(restoreAt!==null && sample>=restoreAt){
@@ -62,6 +64,16 @@ try{
       keyMask=value&120;
     }
     original.write(0,register);original.write(1,value);
+    if(freeze!==null && time>=start){
+      if(register===8 && (value&7)===freeze){
+        if(time!==start || (value&120) || released) throw Error('Expected a single release at start');
+        released=true;
+      }
+      if(released && (register===0x28+freeze || register===0x30+freeze)){
+        changedWrites++;
+        continue;
+      }
+    }
     if(time>=start && register===reg){changedWrites++;continue;}
     let adjusted=value;
     if(time>=start && register>=0x38 && register<=0x3f){
@@ -79,6 +91,7 @@ try{
   }
   if(time<end) throw Error('Window extends beyond song');
   advance(end);
+  if(freeze!==null && !released) throw Error('Missing release at start');
   if(rekey!==null && changedWrites!==2) throw Error("Start must match a held KF write");
   console.log(JSON.stringify({sha256:createHash('sha256').update(bytes).digest('hex'),
     mode,start,end,rate,changedWrites,frames:rendered-frameAt(start),differentFrames,firstDifference}));
