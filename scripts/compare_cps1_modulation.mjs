@@ -11,10 +11,11 @@ const [file,mode,from,until,...extra]=process.argv.slice(2);
 const start=Number(from), end=Number(until), reg=Number(mode);
 const rekey=/^rekey[1-8]$/.test(mode)?Number(mode.at(-1))-1:null;
 const freeze=/^freeze[1-8]$/.test(mode)?Number(mode.at(-1))-1:null;
+const attack=/^attackKF[1-8]$/.test(mode)?Number(mode.at(-1))-1:null;
 if(!file || extra.length || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) ||
-   start<0 || end<=start || (rekey===null && freeze===null && !['pm','am'].includes(mode) &&
+   start<0 || end<=start || (rekey===null && freeze===null && attack===null && !['pm','am'].includes(mode) &&
    !(Number.isInteger(reg) && ((reg>=0x30 && reg<=0x37)||(reg>=0x60 && reg<=0x7f)))))
-  throw Error('Usage: node scripts/compare_cps1_modulation.mjs song.vgz pm|am|register|rekey1..rekey8|freeze1..freeze8 startSample endExclusive');
+  throw Error('Usage: node scripts/compare_cps1_modulation.mjs song.vgz pm|am|register|rekey1..rekey8|freeze1..freeze8|attackKF1..attackKF8 startSample endExclusive');
 
 const input=readFileSync(file);
 const bytes=input[0]===31 && input[1]===139?gunzipSync(input):input;
@@ -29,7 +30,7 @@ try{
   const frameAt=t=>Math.round(t*rate/44100);
   let time=0, rendered=0, changedWrites=0, differentFrames=0, firstDifference=null;
   // Counterfactual attack. Preserve the operator mask and all pitch writes.
-  let released=false;
+  let released=false, kf, attackKF, replaced=false;
   let keyMask=0, restoreAt=null;
   function advance(sample){
     if(restoreAt!==null && sample>=restoreAt){
@@ -76,6 +77,17 @@ try{
     }
     if(time>=start && register===reg){changedWrites++;continue;}
     let adjusted=value;
+    if(attack!==null){
+      if(register===8 && (value&7)===attack) attackKF=value&120?kf:undefined;
+      if(register===0x30+attack){
+        kf=value;
+        if(time===start){
+          if(replaced || attackKF===undefined) throw Error('Expected one KF with known attack pitch');
+          adjusted=attackKF;
+          replaced=true;
+        }
+      }
+    }
     if(time>=start && register>=0x38 && register<=0x3f){
       if(mode==='pm') adjusted&=~0x70;
       if(mode==='am') adjusted&=~3;
@@ -91,6 +103,7 @@ try{
   }
   if(time<end) throw Error('Window extends beyond song');
   advance(end);
+  if(attack!==null && !replaced) throw Error('Missing KF at start');
   if(freeze!==null && !released) throw Error('Missing release at start');
   if(rekey!==null && changedWrites!==2) throw Error("Start must match a held KF write");
   console.log(JSON.stringify({sha256:createHash('sha256').update(bytes).digest('hex'),

@@ -482,3 +482,27 @@ node scripts/compare_cps1_modulation.mjs "$PACKS"/Varth*/07*.vgz freeze6 473675 
 | 07 | 6 | 7 | 5162 / 5272 |
 
 Decompressed SHA-256 for 17 is `97f3865c34d9d88063fd5e5a20ec3a3f83664d7da086d34148010f8514d14c28` and for 07 is `7a01e569e7d22a36fe3b838921628f46d70230970e84a94a48c0e6337bdf0b42`. Post-release writes affect ymfm output in these examples. Neither opcode identity nor Z80 control flow is present in VGM. Verify the target and the release update rule with synchronized driver state before changing playback.
+
+### Attack pitch inheritance
+
+Revisit the [landing exception](#landing-and-release-during-pitch-ramps) using the same 292-file corpus. This separate detector starts at a nonzero key command following an observed release with known KC and KF. It includes KC-only writes and pairs a KC with the next KF on that channel within the chosen gap, timestamped at KF. Stop at the next key command or capture end. Require the entire pitch sequence to contain at least two equal signed increments of magnitude 64–255, then a smaller increment in the same direction and at least 1412 samples without another pitch write. Gaps after the first point must be 1–900 samples. Compare raw KF including both low bits.
+
+```sh
+node scripts/survey_cps1_attack_ramp.mjs "$PACKS"/*/*.vgz
+node scripts/compare_cps1_modulation.mjs "$PACKS"/*Alpha*/33*.vgz attackKF8 1886691 1906691
+node scripts/compare_cps1_modulation.mjs "$PACKS"/*Alpha*/33*.vgz attackKF8 1996955 2016955
+node --test scripts/cps1_attack_ramp.test.mjs
+```
+
+| KC to KF gap limit | First update limit | Files matching | Runs | Same attack and final KF | Final KF zero |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 900 | 0 | 0 | 0 | 0 |
+| 8 | 900 | 3 | 41 | 40 | 24 |
+| 44 | 900 | 3 | 41 | 40 | 24 |
+| 44 | 44100 | 28 | 187 | 186 | 122 |
+
+All times are VGM samples. These nested selections overlap the earlier survey. Exact timestamp pairing loses the examples. In the widest selection 141 runs had only two to four full increments. All 141 retained attack KF. The other 46 included one mismatch.
+
+On Alpha 33 Credits Roll CH8 the last release was at 1765872. Operator parameters were written starting at 1879639. The next key command at 1879721 reused KC $3E and KF $0C without intervening pitch writes. Nine increments of 254 and a final increment of 238 reached KF $E8 at 1886691. The next attack at 1992689 retained $E8 and its ramp ended at $E8. The observed offset changed across the first ramp. This was the only qualifying run both inheriting pitch without a write and having operator programming between release and attack. The operator marker counts any write to $40–$5F or $80–$FF for that channel, even if unchanged. It cannot identify a score instrument command or establish causality.
+
+Replace only the endpoint KF with the attack KF in the ymfm control render. The first intervention changed 25173 of 25365 stereo frames. The next endpoint was already equal and changed zero of 25365 frames. Do not force an attack offset in playback. A synchronized score trace is needed to distinguish a new instrument's tuning, a bend or an explicit target.
