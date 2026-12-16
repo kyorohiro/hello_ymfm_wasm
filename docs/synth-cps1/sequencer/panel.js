@@ -17,7 +17,7 @@ const hexBytes = bytes => Array.from(bytes, byte => hex(byte)).join(' ');
 export function setupSequencer($, audio) {
   const monitors = createMonitors($,showLine);
   const source = $('seqText'), host = $('seqEditor'), status = $('seqStatus');
-  const step = $('seqStep'), table = $('seqTrace').tBodies[0];
+  const step = $('seqStep'), instruction = $('seqInstruction'), table = $('seqTrace').tBodies[0];
   const monitor = $('seqTracks'), tracksBody = monitor.querySelector('tbody');
   const binaryView = $('seqHex'), dump = binaryView.querySelector('pre');
   let binary, baseAddress;
@@ -65,7 +65,7 @@ export function setupSequencer($, audio) {
   let playing = false, paused = false, timer, deadline = 0, remaining = 0;
   let clock = new AuditionClock();
   function controls() {
-    step.disabled = source.disabled || playing || pendingAudio || !!score?.ended || !!score?.getState().fault;
+    instruction.disabled = step.disabled = source.disabled || playing || pendingAudio || !!score?.ended || !!score?.getState().fault;
     play.disabled = source.disabled || playing || paused || pendingAudio;
     pause.disabled = (!playing && !paused) || pendingAudio;
     pause.textContent = paused ? 'Resume' : 'Pause';
@@ -142,9 +142,9 @@ export function setupSequencer($, audio) {
     return options;
   }
 
-  async function advance() {
+  async function advance(single=false) {
     const current = generation;
-    step.disabled = true;
+    instruction.disabled = step.disabled = true;
     try {
       if (!score) {
         const options = scoreOptions();
@@ -156,7 +156,7 @@ export function setupSequencer($, audio) {
         binaryView.hidden = false;
         showBinary();
       }
-      const frame = score.stepTick();
+      const frame = single ? score.stepInstruction() : score.stepTick();
       const state = score.getState();
       showTracks(state);
       table.replaceChildren();
@@ -219,10 +219,10 @@ export function setupSequencer($, audio) {
           } else preview.textContent = 'Phrase '+phrase+' · Empty';
         } else preview.textContent = item.okiPreview?.reason ?? item.fmPreview?.reason ?? '';
         if (result.writes.length || result.commands.length) {
-          groups.push({slot:item.slot,line,writes:result.writes,commands:result.commands});
+          groups.push({tick:item.tick ?? frame.tick,slot:item.slot,line,writes:result.writes,commands:result.commands});
         }
       }
-      status.textContent = 'Tick '+frame.tick+(score.ended ? ' · End' : '');
+      status.textContent = 'Tick '+frame.tick+(single && frame.instructions.length ? ' · '+frame.instructions[0].slot+' '+frame.instructions[0].mnemonic : '')+(score.ended ? ' · End' : '');
       const last = events.at(-1);
       if (last) showLine(lines.get(last.pc));
       if (frame.fault) {
@@ -243,7 +243,7 @@ export function setupSequencer($, audio) {
         okiPort?.postMessage({commands:okiCommands});
       }
       monitors.record(frame.tick,state,groups);
-      remaining = clock.nextDelay(frame.instructions);
+      remaining = clock.frameDelay(frame);
       if (score.ended) {
         cancelPlayback();
         stopChips();
@@ -256,10 +256,11 @@ export function setupSequencer($, audio) {
       stopChips();
       controls();
       status.textContent = error.message;
-      step.disabled = true;
+      instruction.disabled = step.disabled = true;
     }
   }
-  step.onclick = advance;
+  step.onclick = () => advance();
+  instruction.onclick = () => advance(true);
   function schedule(delay, origin = performance.now()) {
     if (!Number.isFinite(delay)) {
       status.textContent += ' · TEMPO 0';

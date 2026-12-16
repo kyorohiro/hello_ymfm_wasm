@@ -103,3 +103,21 @@ test('revision, address mapping and a missing FM patch are honored',async()=>{
     song.stop();
   }
 });
+
+test('instruction stepping reproduces all duet writes, including gate expiry on skipped ticks',async()=>{
+  const {sequence}=fixture();
+  const song=sequence.create(source);
+  while(!song.getState().ended) await song.step();
+  const expected=song.getTrace(), final=song.getState();
+  song.reset();
+  const steps=[];
+  while(!song.getState().ended){
+    const frame=await song.stepInstruction();
+    assert.equal(frame.instructions.length,1);
+    steps.push([frame.tick,frame.instructions[0].mnemonic,frame.tickComplete]);
+  }
+  assert.deepEqual(steps.slice(0,4),[[0,'INSTR',false],[0,'NOTE',false],[0,'REST',true],[3,'LOOP',false]]);
+  assert.deepEqual(song.getTrace(),expected);
+  assert.deepEqual(song.getState(),final);
+  assert.equal(await song.stepInstruction(),null);
+});

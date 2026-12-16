@@ -4,10 +4,30 @@ export class AuditionClock {
   tempo = 32;
   carry = 0;
 
-  nextDelay(instructions) {
+  // A partial tick can latch TEMPO, but must not consume a timer interval.
+  frameDelay({tick, instructions, tickComplete}) {
+    while (this.nextTick < tick) {
+      this.nextDelay([]);
+      this.nextTick++;
+    }
+    if (tickComplete) {
+      this.nextTick++;
+      return this.nextDelay(instructions);
+    }
+    this.updateTempo(instructions);
+    return 0;
+  }
+
+  nextTick = 0;
+
+  updateTempo(instructions) {
     for (const row of instructions) {
       if (row.mnemonic === 'TEMPO') this.tempo = row.bytes[1] * 256 + row.bytes[2];
     }
+  }
+
+  nextDelay(instructions) {
+    this.updateTempo(instructions);
     if (this.carry >= 256) {
       this.carry -= 256;
       return 0;

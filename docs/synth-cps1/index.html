@@ -82,7 +82,7 @@
 <label>OKI sample bank <select id="seqSampleBank"><option value="">Duet (example)</option></select></label>
 <label>OKI audition voice <select id="seqOkiVoice"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
 <label>Attenuation <select id="seqOkiAtt"></select></label><button id="seqOkiStop">Stop selected voice</button>
-<button id="seqPlay" disabled>Play</button><button id="seqPause" disabled>Pause</button><button id="seqReset">Stop</button><button id="seqStep" disabled>Step tick</button><small>Audition clock · 62.5 Hz</small><output id="seqStatus" role="status"></output></div>
+<button id="seqPlay" disabled>Play</button><button id="seqPause" disabled>Pause</button><button id="seqReset">Stop</button><button id="seqStep" disabled>Step tick</button><button id="seqInstruction" disabled>Step instruction</button><small>Audition clock · 62.5 Hz</small><output id="seqStatus" role="status"></output></div>
 <textarea id="seqText" aria-label="Sequence source" spellcheck="false" disabled></textarea><div id="seqEditor" hidden></div>
 <details id="seqTracks" open hidden><summary>Track monitor</summary>
 <table><thead><tr><th>Track</th><th>State</th><th>Next PC</th><th>Wait</th><th>Gate</th><th>Loop slot / remaining</th></tr></thead><tbody></tbody></table></details>
@@ -92,7 +92,7 @@
 <table><thead><tr><th>Voice</th><th>State</th><th>Phrase</th><th>Attenuation</th><th>Position / samples</th></tr></thead><tbody></tbody></table></details>
 <details class="seq-monitor" id="seqWrites"><summary>Register writes · last 64 events</summary>
 <table><thead><tr><th>Tick</th><th>Track</th><th>Line</th><th>YM2151 register ← value / MSM6295 bytes</th></tr></thead><tbody></tbody></table></details>
-<table id="seqTrace"><caption>Events this tick</caption><thead><tr><th>Track</th><th>PC</th><th>Line</th><th>Event</th><th>Bytes</th><th>Chip preview</th></tr></thead><tbody></tbody></table>
+<table id="seqTrace"><caption>Events this step</caption><thead><tr><th>Track</th><th>PC</th><th>Line</th><th>Event</th><th>Bytes</th><th>Chip preview</th></tr></thead><tbody></tbody></table>
 <details id="seqHex" hidden><summary>Sequence binary · hex</summary><pre></pre></details>
 </section>
 <section id="code" hidden>

@@ -16,10 +16,12 @@ interface Cps1TrackState {
   portamentoRate:number|null; masterVolume:number|null;
 }
 interface Cps1Write {register:number;value:number}
+type Cps1Frame = {tick:number;tickComplete:boolean;instructions:{pc:number;slot:Cps1Slot;mnemonic:string;bytes:number[];operands:unknown[]}[];
+    gateReleases:{tick?:number;slot:Cps1Slot;notePc:number;noteTick:number;write:Cps1Write}[]};
 interface Cps1Song {
   play():Promise<void>; pause():void; resume():void; stop():void; reset():void;
-  step():Promise<{tick:number;instructions:{pc:number;slot:Cps1Slot;mnemonic:string;bytes:number[];operands:unknown[]}[];
-    gateReleases:{slot:Cps1Slot;notePc:number;noteTick:number;write:Cps1Write}[]}|null>;
+  step():Promise<Cps1Frame|null>;
+  stepInstruction():Promise<Cps1Frame|null>;
   getState():{tick:number|null;status:string;ended:boolean;fault:{slot:string;pc:number;message:string}|null;tracks:Partial<Record<Cps1Slot,Cps1TrackState>>};
   getTrace():{tick:number;slot:Cps1Slot;pc:number;mnemonic:string;writes:Cps1Write[];commands:number[]}[];
 }

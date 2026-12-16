@@ -20,6 +20,8 @@ export class Cps1Score {
   #tick;
   #fault;
   #limit;
+  #partial;
+  #count;
   #globalTranspose;
   #tiedSlots;
   #openGates;
@@ -58,6 +60,8 @@ export class Cps1Score {
     this.#tiedSlots = new Set();
     this.#openGates = new Map();
     this.#tick = null;
+    this.#partial = false;
+    this.#count = 0;
     this.#fault = null;
     for (const [, track] of this.#tracks) track.reset();
   }
@@ -73,9 +77,8 @@ export class Cps1Score {
     };
   }
 
-  stepTick() {
-    if (this.ended || this.#fault) return null;
-    const gateReleases = [];
+  #beginTick(gateReleases, single) {
+    this.#count = 0;
     if (this.#tick === null) this.#tick = 0;
     else {
       this.#tick++;
@@ -83,17 +86,31 @@ export class Cps1Score {
         track.advanceTick();
         const note = this.#openGates.get(slot);
         if (note && track.gate === 0) {
-          gateReleases.push({...note, slot, write:{register:0x08, value:Number(slot.slice(2)) - 1}});
+          gateReleases.push({...note, slot, ...(single ? {tick:this.#tick} : {}), write:{register:0x08, value:Number(slot.slice(2)) - 1}});
           this.#openGates.delete(slot);
           this.#heldPitches.delete(slot);
         }
       }
     }
+  }
+
+  stepTick() { return this.#advance(false); }
+  stepInstruction() { return this.#advance(true); }
+
+  #advance(single) {
+    if (this.ended || this.#fault) return null;
+    const gateReleases = [];
+    if (!this.#partial) {
+      do {
+        this.#beginTick(gateReleases, single);
+      } while (single && !this.#tracks.some(([,track]) => track.ready));
+    }
+    this.#partial = false;
     const instructions = [];
-    for (const [slot, track] of this.#tracks) {
+    slots: for (const [slot, track] of this.#tracks) {
       try {
         while (track.ready) {
-          if (instructions.length >= this.#limit) throw Error('Per-tick instruction limit reached');
+          if (this.#count >= this.#limit) throw Error('Per-tick instruction limit reached');
           const row = {slot, ...track.stepInstruction()};
           if (row.bytes[0] === 0x0a) this.#globalTranspose = row.bytes[1] << 24 >> 24;
           if (this.#fmTable && row.mnemonic === 'PAN' && slot.startsWith('FM')) {
@@ -140,12 +157,17 @@ export class Cps1Score {
           if (row.mnemonic === 'NOTE' && slot.startsWith('OKI'))
             row.okiPreview = previewOkiPhrase(this.#version, track.getState(), this.#okiTable);
           instructions.push(row);
+          this.#count++;
+          if (single) {
+            this.#partial = this.#tracks.some(([,next]) => next.ready);
+            break slots;
+          }
         }
       } catch (error) {
         this.#fault = {slot, pc: track.getState().pc, message: error.message};
         break;
       }
     }
-    return {tick: this.#tick, instructions, gateReleases, fault: structuredClone(this.#fault)};
+    return {tick: this.#tick, tickComplete: !this.#partial, instructions, gateReleases, fault: structuredClone(this.#fault)};
   }
 }

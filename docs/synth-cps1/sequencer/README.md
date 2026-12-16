@@ -33,6 +33,21 @@ await song.play();
 - Await `play()` to start. Playback continues after the script returns. One Code song can be active at a time. `pause()` freezes both chip renderers. `await song.step()` advances one logical tick across all tracks while paused or idle. The paused renderers remain frozen until `resume()`. Step returns null at end. `stop()` silences the player and preserves inspection data until the next start. `reset()` also clears the trace and rewinds. The Code Stop button ends the worker.
 - `getState()` snapshots the score and transport. `getTrace()` returns up to 1024 recent groups of FM writes and OKI commands with their tick, slot, PC and mnemonic. It excludes transport cleanup. This is a trace of the preview engine. Timing uses the same approximate audition clock as the panel. Original driver IRQ timing and OKI voice allocation remain open.
 
+### Step instruction
+
+In Sequencer, open `duet.seq` and press Stop to rewind. Press **Step instruction** three times. Tick 0 runs FM1 INSTR, FM1 NOTE and OKI1 REST in that order. The next press advances to FM1 LOOP on tick 3. The register monitor still credits the intervening Key Off to tick 2. Manual stepping skips the elapsed listening time.
+
+```js
+const song = await cps1.sequence.load('/sequences/duet.seq');
+const frame = await song.stepInstruction();
+console.log(frame.instructions[0].pc, frame.tickComplete);
+console.log(song.getState().tracks.FM1.pc); // next PC
+await song.step(); // finish tick 0
+await song.play();
+```
+
+Each press executes one CPS1 score opcode across the active tracks. A single opcode can generate many register writes. This does not step Z80 machine instructions. While playing, pause first. A partial tick returns `tickComplete: false`. Step tick, Play or Resume finishes the remaining instructions before advancing time. The instruction limit applies across all steps within a tick. After END on all tracks the next step returns null.
+
 ### Monaco editing
 
 Press Ctrl+Space for instructions. After `TRACK` the editor lists unused slots. After `GOTO` or the final comma of `LOOP` and `LOOP_BREAK`, it lists labels from the current track. In V4.25, type `INSTR ` to inspect FM algorithms and feedback or OKI phrase numbers from the selected instrument tables. The OKI sample bank determines whether a phrase is playable.
@@ -199,7 +214,7 @@ In version 4.25 the same four bytes form one loop instruction with absolute dest
 
 [Opcode survey](OPCODES.md) · [Verification procedure](VERIFICATION.md) · [Work list](TODO.md) · [Sources](../REFERENCES.md)
 
-After each **Step tick**, the **Track monitor** shows the interpreter state for each populated track, including ticks when no instruction is fetched. **Next PC** is the program counter after the step. At End it points just past the final instruction. Wait and Gate count logical score ticks. Each active loop displays its slot number (0–3) and remaining counter. The events table below shows the addresses executed during that tick.
+After each manual step, the **Track monitor** shows the interpreter state for each populated track, including ticks when no instruction is fetched. **Next PC** is the program counter after the step. At End it points just past the final instruction. Wait and Gate count logical score ticks. Each active loop displays its slot number (0–3) and remaining counter. The events table below shows the addresses executed during that tick.
 
 **Events this tick** includes the hexadecimal opcode and operand bytes fetched at each PC. A gate release shows a dash in the Bytes column because the counter expired without fetching an instruction. Expand **Sequence binary · hex** to inspect the assembled song header and track bodies at their mapped addresses, 16 bytes per row.
 

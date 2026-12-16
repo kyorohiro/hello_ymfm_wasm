@@ -63,3 +63,18 @@ test('validates slots and permits a completed tick exactly at its instruction li
   assert.throws(() => new Cps1Score([],{version}), /tracks/);
   assert.equal(new Cps1Score([fm],{version,maxInstructionsPerTick:1}).stepTick().fault,null);
 });
+
+test('switching step size preserves the tick budget and fault PC',()=>{
+  const version='4.25';
+  const score=new Cps1Score([part('FM1','spin:\nGOTO spin',0x4019,version)],
+    {version,maxInstructionsPerTick:3});
+  assert.equal(score.stepInstruction().tickComplete,false);
+  assert.equal(score.stepInstruction().tick,0);
+  const rest=score.stepTick();
+  assert.equal(rest.tick,0);
+  assert.equal(rest.instructions.length,1);
+  assert.equal(rest.fault.pc,0x4019);
+  assert.equal(score.stepInstruction(),null);
+  score.reset();
+  assert.equal(score.stepTick().instructions.length,3);
+});

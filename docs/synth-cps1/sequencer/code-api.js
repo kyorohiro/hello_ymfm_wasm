@@ -64,8 +64,8 @@ export function createSequenceApi(host) {
       catch (error) { if (generation === current) stop(); throw error; }
       return current;
     }
-    function advance() {
-      const frame = score.stepTick();
+    function advance(single=false) {
+      const frame = single ? score.stepInstruction() : score.stepTick();
       if (frame.fault) {
         stop();
         throw Error(frame.fault.slot+' · '+frame.fault.message);
@@ -76,12 +76,12 @@ export function createSequenceApi(host) {
         if (!group.writes.length && !group.commands.length) continue;
         writes.push(...group.writes);
         commands.push(...group.commands);
-        trace.push({tick:frame.tick,slot:item.slot,pc:item.pc,mnemonic:item.mnemonic,
+        trace.push({tick:item.tick ?? frame.tick,slot:item.slot,pc:item.pc,mnemonic:item.mnemonic,
           writes:group.writes,commands:group.commands});
       }
       if (trace.length > 1024) trace.splice(0,trace.length-1024);
       if (writes.length || commands.length) host.write(writes,commands);
-      delay = clock.nextDelay(frame.instructions);
+      delay = clock.frameDelay(frame);
       if (score.ended) {
         stop();
         state = 'ended';
@@ -124,15 +124,17 @@ export function createSequenceApi(host) {
         state = 'playing';
         schedule();
       },
-      async step() {
-        if (state === 'playing') throw Error('Pause before stepping');
-        if (state === 'ended') return null;
-        const current = await acquire();
-        if (current !== generation) throw Error('Sequence cancelled');
-        if (state !== 'paused') state = 'stepping';
-        return structuredClone(advance());
-      }
+      step() { return manualStep(false); },
+      stepInstruction() { return manualStep(true); }
     };
+    async function manualStep(single) {
+      if (state === 'playing') throw Error('Pause before stepping');
+      if (state === 'ended') return null;
+      const current = await acquire();
+      if (current !== generation) throw Error('Sequence cancelled');
+      if (state !== 'paused') state = 'stepping';
+      return structuredClone(advance(single));
+    }
     return song;
   }
   return {

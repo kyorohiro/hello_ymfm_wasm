@@ -64,13 +64,13 @@ export function createMonitors($, showLine) {
   return {
     record(tick, state, groups) {
       tracks = state.tracks;
-      for (const {slot,line,writes,commands} of groups) {
+      for (const {slot,line,writes,commands,tick:eventTick=tick} of groups) {
         for (const {register,value} of writes) {
           inspector.observeWrite(register,value);
           if (register >= 0x28 && register < 0x30) pitched.add(register - 0x28);
         }
         const bytes = writes.length ? writes.map(w=>hex(w.register)+'←'+hex(w.value)) : commands.map(hex);
-        history.push({tick,slot,line,bytes:bytes.join(' ')});
+        history.push({tick:eventTick,slot,line,bytes:bytes.join(' ')});
       }
       history.splice(0,Math.max(0,history.length-64));
       renderFm();

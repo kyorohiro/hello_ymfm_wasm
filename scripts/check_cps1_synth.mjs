@@ -72,6 +72,17 @@ try {
   await page.click('#seqMode');
   await page.waitForFunction(()=>!document.querySelector('#seqStep').disabled);
   if(process.env.MONACO_MIN) await page.waitForSelector('#seqEditor .monaco-editor');
+  await page.click('#seqInstruction');
+  await page.waitForFunction(()=>!document.querySelector('#seqInstruction').disabled);
+  assert.equal(await page.textContent('#seqStatus'),'Tick 0 · FM1 INSTR');
+  assert.equal(await page.locator('#seqTrace tbody tr').count(),1);
+  assert.equal(await page.evaluate(()=>window.fmBatches.at(-1).length),25);
+  await page.click('#seqStep');
+  await page.waitForFunction(()=>!document.querySelector('#seqInstruction').disabled);
+  assert.equal(await page.textContent('#seqStatus'),'Tick 0');
+  assert.equal(await page.locator('#seqTrace tbody tr').count(),2);
+  assert.equal(await page.evaluate(()=>window.fmBatches.at(-1).length),3);
+  await page.click('#seqReset');
   await page.click('#seqStep');
   assert.equal(await page.textContent('#seqStatus'),'Tick 0');
   await page.waitForFunction(() => window.peak > .001 && document.querySelector('[data-tab="fm"]').hasAttribute('data-chip-active') && !document.querySelector('#seqStep').disabled);
@@ -558,6 +569,9 @@ try {
   const beforeSequence = await counts();
   await fillCode(`
     const song = await cps1.sequence.load('/sequences/fm-bend.seq');
+    const first = await song.stepInstruction();
+    if(first.tickComplete || first.instructions.length!==1) throw Error('Expected one opcode');
+    await song.step();
     await song.play();
     song.pause();
     await sleep(0.18);

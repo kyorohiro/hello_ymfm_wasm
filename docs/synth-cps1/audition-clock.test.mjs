@@ -28,3 +28,13 @@ test('preview handles multiple ticks on an iteration and a zero increment', () =
   assert.equal(clock.nextDelay([]),0);
   assert.equal(clock.nextDelay(tempo(0)),Infinity);
 });
+
+test('partial ticks latch tempo once and skipped waits preserve fractional clock carry',()=>{
+  const a=new AuditionClock(), b=new AuditionClock();
+  const tempo=[{mnemonic:'TEMPO',bytes:[5,0,97]}];
+  assert.equal(a.frameDelay({tick:0,instructions:tempo,tickComplete:false}),0);
+  assert.equal(a.frameDelay({tick:0,instructions:[],tickComplete:true}),b.nextDelay(tempo));
+  for(let i=1;i<6;i++)b.nextDelay([]);
+  assert.equal(a.frameDelay({tick:6,instructions:[],tickComplete:true}),b.nextDelay([]));
+  assert.equal(a.carry,b.carry);
+});
