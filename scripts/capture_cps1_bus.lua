@@ -1,0 +1,20 @@
+-- SPDX-License-Identifier: BSD-3-Clause
+-- External MAME tool for the standard CPS1 sound map, not QSound.
+local machine = manager.machine
+local cpu = assert(machine.devices[":audiocpu"], "Missing audiocpu")
+local space = cpu.spaces["program"]
+local function record(kind, address, data)
+    local t = machine.time
+    print(string.format("CPS1BUS %d %018d %04X %s %04X %02X",
+        t.seconds, t.attoseconds, cpu.state["PC"].value, kind, address, data))
+end
+-- Keep both taps alive. Never return an integer from these callbacks.
+cps1_bus_taps = {
+    space:install_write_tap(0xf000, 0xf006, "cps1_write", function(a,d)
+        if a <= 0xf002 or a == 0xf004 or a == 0xf006 then record("W",a,d) end
+    end),
+    space:install_read_tap(0xf000, 0xf00a, "cps1_read", function(a,d)
+        if a <= 0xf002 or a == 0xf008 or a == 0xf00a then record("R",a,d) end
+    end)
+}
+print("CPS1CAP " .. emu.app_version() .. " " .. machine.system.name)

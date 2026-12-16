@@ -29,3 +29,8 @@ For [OKI slot reuse](sequencer/VERIFICATION.md#previous-phrase-slot-versus-idle-
 
 - [Aaron Giles, ymfm OPM register map, 7c14828549bcfc0fde5347aa32518eb25386d68b](https://github.com/aaronsgiles/ymfm/blob/7c14828549bcfc0fde5347aa32518eb25386d68b/src/ymfm_opm.h#L49-L99). Register fields for the [capture survey](sequencer/VERIFICATION.md#fm-modulation-survey). Playback uses the existing repository WASM build.
 - [VGMTrans CPS1TrackV2, cf8eddb0ebbd2bd3f43076d2410ac42fe5aea802](https://github.com/vgmtrans/vgmtrans/blob/cf8eddb0ebbd2bd3f43076d2410ac42fe5aea802/src/main/formats/CPS/CPS1TrackV2.cpp#L416-L434). The labels for $1B–$1E are tentative. No decoder code was imported.
+
+## External MAME capture
+
+- [MAME contributors, CPS1 machine and sound map at tag mame0289](https://github.com/mamedev/mame/blob/f34f02505e32c1993c6a782b6814232cbfc74e36/src/mame/capcom/cps1.cpp). Tag commit `f34f02505e32c1993c6a782b6814232cbfc74e36`. The local Homebrew binary reported 0.289 with an unknown build hash.
+- [MAME Lua memory taps](https://docs.mamedev.org/luascript/ref-mem.html) and [machine API](https://docs.mamedev.org/luascript/ref-core.html). The [capture procedure](sequencer/VERIFICATION.md#external-mame-bus-capture) uses independent scripts and an external executable.

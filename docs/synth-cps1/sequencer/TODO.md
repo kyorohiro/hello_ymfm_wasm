@@ -14,7 +14,7 @@ The interpreter executes score bytes. The audition translates a subset of those 
 
 ## Next driver captures
 
-Start with one identified V4.25 build. Follow the [capture procedure](VERIFICATION.md#reference-verification) and retain a baseline with one FM note, one OKI request and one loop. Record the score PC as well as the Z80 PC, raw operands, update boundaries and ordered writes. Change one input at a time. Do not extend one revision's result to another without a matching trace.
+The [external MAME capture path](VERIFICATION.md#external-mame-bus-capture) passed an original Z80 fixture. Start with one identified V4.25 build. Follow the [capture procedure](VERIFICATION.md#reference-verification) and retain a baseline with one FM note, one OKI request and one loop. Record the score PC as well as the Z80 PC, raw operands, update boundaries and ordered writes. Change one input at a time. Do not extend one revision's result to another without a matching trace.
 
 | Priority | Experiment | Evidence needed to change playback |
 | --- | --- | --- |
@@ -34,6 +34,7 @@ The pitch, modulation, spacing and OKI allocation surveys are offline experiment
 | Inventory V2 revisions, opcode boundaries and pointer encodings | [Decoder survey](OPCODES.md) | Documented | Source checked |
 | Extract a local VGM reference window | [Champion Edition observation](VERIFICATION.md) | CLI available | 51 ordered writes independently checked |
 | Compare ordered VGM writes with V4.25 audition output | [Encoding probes and timing survey](VERIFICATION.md#v425-ordered-comparison-harness) | Offline CLI for source or mapped bytes | FM order matches, timing differs. OKI pair matches, wider window differs. Same-song ROM comparison pending |
+| Record the standard CPS1 audio bus | [MAME 0.289 synthetic run](VERIFICATION.md#external-mame-bus-capture) | Lua taps, bus importer and ordered comparison | 161 accesses, 80 matched writes, 38 samples timing difference. Driver RAM, IRQ and score PC pending |
 | Select first ROM revision and capture FM, OKI and one loop | [Procedure](VERIFICATION.md) | Pending | Awaiting local reference |
 | Decode bounded track slices and display addresses and branch targets | [Opcode survey](OPCODES.md) | Reader and CLI available | [Synthetic opcode, revision and truncation tests](../disassembler.test.mjs) |
 | Assemble score text with address context | Single-track source and explicit loop widths | Assembler and CLI available | [Round-trip and label tests](../assembler.test.mjs) |

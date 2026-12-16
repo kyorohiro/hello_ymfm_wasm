@@ -1,6 +1,6 @@
 # Reference verification
 
-The [implementation and capture plan](TODO.md) separates synthetic tests, VGM surveys and ymfm replay controls. No MAME/Z80 trace has been collected for this Sequencer.
+The [implementation and capture plan](TODO.md) separates synthetic tests, VGM surveys and ymfm replay controls. The [synthetic MAME check](#external-mame-bus-capture) exercises the capture path. No original game driver has been traced yet.
 
 1. Identify the local, lawfully supplied ROM set, board, driver revision, program/sample SHA-256, song ID and address base. Record the emulator build, clocks and start condition. Keep ROM contents and commercial music outside distribution.
 2. In MAME record the Z80 IRQ boundaries, instruction PC and ordered bus writes with emulated timestamps. Resolve YM address/data pairs, raw OKI command bytes and each board-specific bank latch separately. Distinguish program banking from sample banking. Track PC and counters need driver RAM observations.
@@ -611,3 +611,42 @@ node scripts/check_cps1_synth.mjs "$stage"
 ```
 
 The address tests covered both batch orders on all eight FM channels. Chromium passed on the source tree and the extracted web ZIP with the fallback editor. For a partial mask of $20 the browser check verifies that register slot 2 is enabled and that $48, $F8 and $68 display the correct fields. The ZIP included the license files and the original scores. A separate V4.25 interpreter check using the extracted modules ran duet, bass-and-drums and fm-bend through END in 7, 49 and 16 tick calls respectively. This was a local packaging check.
+
+## External MAME bus capture
+
+Use MAME as an external reference only. The capture tools and temporary images stay outside the Synth package. The tested target is the standard CPS1 sound map in MAME 0.289, machine `sf2ce`. See [source and API links](../REFERENCES.md#external-mame-capture). Do not use these addresses for QSound.
+
+### Check without game data
+
+```sh
+python3 scripts/check_cps1_mame.py
+node --test scripts/trace_cps1_mame.test.mjs
+```
+
+The Python 3.10+ check uses MAME's XML for image sizes, then builds blank temporary regions, a looping main CPU stub and an original Z80 program. No game ROM input is used. MAME checksum warnings for these synthetic images are expected. The Z80 waits for Lua initialization, writes the program bank and OKI pin, sends Tetorica demo voice 0 twice then voice 1, triggers an FM note, issues an OKI start pair and reads status. The blank OKI region cannot validate sample playback. The fixture checks the bus path only.
+
+On Apple silicon with Homebrew MAME 0.289, 161 accesses yielded 80 chip writes (75 patch, three FM note and two OKI bytes). All 80 matched the single-tick V4.25 fixture in address, data and order. The expected strict timing comparison failed with a maximum aligned difference of 38 samples at 44100 Hz. The test checks for a timing mismatch because the audition emits one atomic tick while the synthetic CPU runs separate instructions. Never transfer this delta to production timing.
+
+### Record an identified local set
+
+Use a private working directory and absolute paths. Set ROMDIR to the directory containing your own verified set. The session below starts the machine. Select the passage using the emulator controls, then exit MAME normally. Skip this step until the matching set is available.
+
+```sh
+mame sf2ce -rompath "$ROMDIR" -verifyroms
+mame sf2ce -rompath "$ROMDIR" -autoboot_delay 0 \
+  -autoboot_script "$REPO/scripts/capture_cps1_bus.lua" > bus.log
+node "$REPO/scripts/trace_cps1_mame.mjs" bus.log > bus.json
+```
+
+The header records the application version and machine. Preserve the program and sample hashes, driver identification, clocks, score ID and starting conditions separately. The standard machine XML reports an audio CPU clock of 3579545 Hz. Lua taps begin at script startup. They cannot recover earlier writes. A YM data byte with no observed address is rejected in the chosen window.
+
+- `bus` preserves read/write order, raw address, value, observed Z80 PC and absolute emulated time in attoseconds as a decimal string. The PC observed during the access may already point past the instruction. It is distinct from the score PC. The fixture's first store starts at $000B and reports $000E.
+- `writes` contains resolved YM address/data and OKI commands, with links back to the bus event IDs. The importer retains repeated writes and resolves the YM latch before windowing. Read accesses, the $F004 program bank and $F006 OKI pin remain in the bus log. Neither port establishes a sample bank change.
+- Choose zero-based bus IDs FIRST and END (exclusive). Use an independently identified score image and [comparison configuration](#v425-ordered-comparison-harness). Check the first aligned divergence and inspect the raw events for sub-sample order. Keep captures and score images local.
+
+```sh
+node "$REPO/scripts/trace_cps1_mame.mjs" bus.log "$FIRST" "$END" > window.json
+node "$REPO/scripts/compare_cps1_sequence.mjs" window.json config.json
+```
+
+IRQ entry, score fetch PC, command operands, track RAM and busy-loop branches still need a driver-specific debugger trace. A chip bus capture alone cannot assign an opcode or identify a driver revision.
