@@ -37,3 +37,7 @@ For loop destinations through 4.25, the reader takes a two-byte big-endian absol
 The duration lookup consumes bit 4 first (table 2); otherwise bit 5 selects table 0 when set, table 1 when clear. For selector 3 the corresponding waits are 18, 8 and 12 ticks respectively. The decoder computes the gate product as the high byte of duration times gate factor, and adjusts duration for MIDI note export. The driver's zero and underflow cases need traces. For OKI in 5.00/5.02 the reader derives the program from note code plus octave offset minus one. Its exported constant MIDI pitch is a representation choice.
 
 Bytes 20–23 enter the packed event path before the control-opcode switch, despite duplicate case labels in the upstream source. Unknown operands should remain visible as raw bytes; execution of unverified opcodes should report revision, PC and bytes.
+
+### Modulation candidates $1B–$1E
+
+[Register survey and PCM comparisons](VERIFICATION.md#fm-modulation-survey) show hardware PM/AM configurations in some packs and repeated pitch or level writes in others. Sequence opcode numbers and YM register addresses are separate namespaces. No correspondence between these four operands and specific registers has been established. Preserve raw operands and the unknown-opcode stop.

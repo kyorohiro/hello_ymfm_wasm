@@ -264,3 +264,50 @@ Compare the previous slot to the first free slot in the best order from the prec
 Zero disagreements at 706 in Final Fight leave no basis for comparison. In Champion Edition, phrase 11 in decompressed file `b9cb3e0345c4466c6ac426565a2a09b01c8f44f29dfb8295141f3ca658fee318` moved from slot 2 at sample 67977 to slot 1 at 89060. All slots were idle at the second request, with no targeted stop in the preceding 706 samples. This contradicts unconditional reuse by phrase.
 
 A phrase can occur on multiple score tracks and a track can switch phrases. None of these comparisons establishes track ownership. For a Z80 test, identify the track RAM entry and sequence PC generating each request, record the assigned slot before and after stop and natural expiry, then compare the same track switching phrases with different tracks playing the same phrase. Retain the explicit audition slot until the ownership evidence is available.
+
+## FM modulation survey
+
+Run `node scripts/survey_cps1_writes.mjs /path/to/pack/*.vgz` separately for the five packs identified above. The [observer](../../../scripts/cps1_fm_modulation.mjs) uses the Synth's YM2151 inspector. The register map and score decoder are [separate references](../REFERENCES.md#fm-modulation). Neither VGM nor the PCM comparison identifies the originating sequence instruction.
+
+A gate begins at a nonzero operator mask on register $08 and ends at the next key command on that channel or file end. Count a gate once per condition, including changes during the gate. PM requires nonzero PMD and PMS. AM requires nonzero AMD and AMS with AM enabled on a keyed operator. Both exclude moments with LFO reset asserted. These are configuration checks. They do not measure duration, audibility, operator routing or envelope level. LFO frequency and waveform are shared. The two depths are separately latched via $19.
+
+| Pack | Gates | PM configured | AM configured | Gates with KC / KF / TL changes | Consecutive KF intervals | P25 / median / P75 in samples |
+| --- | ---: | ---: | ---: | --- | ---: | --- |
+| Final Fight | 12490 | 4 | 0 | 75 / 74 / 0 | 862 | 705 / 707 / 708 |
+| Mega Man | 34508 | 0 | 0 | 2204 / 2279 / 89 | 53993 | 702 / 707 / 712 |
+| Street Fighter Alpha | 25610 | 0 | 0 | 3593 / 5134 / 194 | 133309 | 702 / 706 / 711 |
+| Champion Edition | 47011 | 10528 | 5374 | 45 / 43 / 21 | 291 | 706 / 706 / 707 |
+| The World Warrior | 44350 | 10281 | 5269 | 33 / 31 / 21 | 110 | 706 / 707 / 707 |
+
+Changes require a previous observed register value and a difference in significant bits. TL counts only keyed operators. KF intervals include unchanged writes on the same channel within one gate. The medians correspond to about 16 ms at 44100 Hz. This is compatible with the existing audition interval but does not prove a Z80 IRQ period or LFO frequency.
+
+Mega Man and Street Fighter Alpha had no observed $18, $19 or $1B writes. To flag repeated changes, count four direction reversals in one KF or TL register within a gate. Restart the KF series at KC changes and skip the first subsequent KF transition. Mega Man had 17 qualifying KF gates, Alpha had 290 KF and 4 TL gates. The other packs had none. Reversals need not be periodic. A bend, portamento, articulation, volume automation or instrument change may also cause register changes. Conversely, hardware modulation can run without a stream of KC/KF or TL writes.
+
+### Differential YM2151 playback
+
+[Comparison tool](../../../scripts/compare_cps1_modulation.mjs). Replay from time zero in two fresh ymfm instances using the VGM clock. Round absolute VGM times to native PCM frames (55930 Hz here). Compare left and right exactly before mixing, counting a frame once if either differs. The control clears PMS or AMS on sensitivity writes in the selected window, or omits writes to one selected KF or TL register. PCM before the window must match. No OKI data is rendered. A difference establishes output dependence, not perceptual magnitude.
+
+```sh
+node scripts/compare_cps1_modulation.mjs "$CE/05 Japan (Ryu) I.vgz" pm 0 2376656
+node scripts/compare_cps1_modulation.mjs "$CE/05 Japan (Ryu) I.vgz" am 0 2376656
+node scripts/compare_cps1_modulation.mjs "$CE/10 U.S.A. (Guile) I.vgz" am 0 3142558
+node scripts/compare_cps1_modulation.mjs "$ALPHA/01 Opening Demo.vgz" 0x35 373457 379793
+node scripts/compare_cps1_modulation.mjs "$ALPHA/32 Dan Ending.vgz" 0x7d 55497 88664
+```
+
+| Capture / intervention | Changed writes | Different / compared frames |
+| --- | ---: | ---: |
+| Champion Edition Ryu PMS | 10 | 2783230 / 3014203 |
+| Champion Edition Ryu AMS (negative control) | 0 | 0 / 3014203 |
+| Champion Edition Guile AMS | 6 | 2670659 / 3985562 |
+| Alpha Opening Demo CH6 KF | 9 | 7114 / 8036 |
+| Alpha Dan Ending CH6 TL, register slot 4 | 6 | 35684 / 42064 |
+
+Decompressed SHA-256 in capture order (Ryu listed once):
+
+- Ryu `52d82027a641fd9482dedcce646706f26d7a1493bd7f4a32b8612d0b0197ea4b`
+- Guile `b9cb3e0345c4466c6ac426565a2a09b01c8f44f29dfb8295141f3ca658fee318`
+- Opening Demo `894ef10c92631fa4a9e808478db51c3c38a48d7612984e8db28b83eb6a6950f3`
+- Dan Ending `ca49cf09231bdfa24bda02e88eebef4afe20301ad4cdc79b29b8c4913c821307`
+
+Next capture the score PC and operand alongside writes to $01, $18, $19, $1B, $38–$3F and $A0–$BF. Observe KC/KF and TL over multiple updates while changing one operand at a time. Keep the audition's opcode mapping unresolved until then.

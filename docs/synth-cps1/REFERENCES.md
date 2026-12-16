@@ -24,3 +24,8 @@ Ben Torkington’s [sf2ua tune extractor](https://github.com/bentorkington/cps1-
 For the FM volume investigation, [Fabien Sanglard's board overview](https://fabiensanglard.net/sf2_sound_system/) and the [cps2recomp CPS1 sound board at ae5a4268](https://github.com/tmcleroy/cps2recomp/blob/ae5a4268869d8530a2d5d19fe750c41b66d5203b/machine/cps1_sound.cpp) provide board-level context. The operand and static patch references used by the audition are identified separately in the [volume verification notes](sequencer/VERIFICATION.md#v425-track-volume-audition).
 
 For [OKI slot reuse](sequencer/VERIFICATION.md#previous-phrase-slot-versus-idle-priority), the [cps2recomp board change](https://github.com/tmcleroy/cps2recomp/pull/298), [sound driver discussion](https://github.com/tmcleroy/cps2recomp/issues/312) and [driver source inspected at f62ac98f](https://github.com/tmcleroy/cps2recomp/blob/f62ac98ff40db26ff3b826c2cff088ca980e9d9c/sound/driver.cpp) were checked for context. No code was imported. The reported counts come from local VGM replay, without an attribution to a logical Z80 track.
+
+## FM modulation
+
+- [Aaron Giles, ymfm OPM register map, 7c14828549bcfc0fde5347aa32518eb25386d68b](https://github.com/aaronsgiles/ymfm/blob/7c14828549bcfc0fde5347aa32518eb25386d68b/src/ymfm_opm.h#L49-L99). Register fields for the [capture survey](sequencer/VERIFICATION.md#fm-modulation-survey). Playback uses the existing repository WASM build.
+- [VGMTrans CPS1TrackV2, cf8eddb0ebbd2bd3f43076d2410ac42fe5aea802](https://github.com/vgmtrans/vgmtrans/blob/cf8eddb0ebbd2bd3f43076d2410ac42fe5aea802/src/main/formats/CPS/CPS1TrackV2.cpp#L416-L434). The labels for $1B–$1E are tentative. No decoder code was imported.
