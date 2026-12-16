@@ -375,3 +375,33 @@ Suppressing only the indicated writes in the intervals above during ymfm replay 
 | `37546392a697db737ca8198104af93bd82658ee75f7971b6eee332b87c9cb140` | Varth modulator $60 | 5 | 3537 / 146831 |
 
 A modulator TL change can affect timbre. Frame differences alone cannot identify amplitude modulation. Capture concurrent driver PC, volume events, TL and hardware AM state before assigning a command.
+
+### Held pitch ramps
+
+Use the same 292 files and digest as [Held TL prediction](#held-tl-prediction).
+
+```sh
+node scripts/survey_cps1_glides.mjs "$PACKS"/*/*.vgz
+node scripts/survey_cps1_glides.mjs "$PACKS"/Varth*/*.vgz
+node scripts/compare_cps1_modulation.mjs "$PACKS"/*Alpha*/01\ Opening*vgz 0x31 689150 694810
+node --test scripts/cps1_glide.test.mjs
+```
+
+Sample the [unpacked pitch](#held-pitch-prediction) at KF writes within each nonzero key command. Carry the last KC across gates. Discard a point and reset the window on unknown or reserved KC, multiple KC writes since the previous KF within the gate, or non-increasing KF timestamps. A new key command ends the search. Keep at most one complete window per gate. Require five strictly ascending or descending points and score the next four regardless of direction. No maximum gap is imposed. This excludes isolated bends and misses KC-only movements.
+
+Of 3856 windows, 250 moved at least 256 raw units (one semitone) over the first four intervals. Of these, 117 stayed within one raw unit of the straight line joining the prefix endpoints. The table scores all four subsequent writes exactly, including the low KF bits, using a constant signed increment rounded from the prefix span divided by four.
+
+| Pack | At least one semitone | Near-linear prefix | Exact continuation among near-linear |
+| --- | ---: | ---: | ---: |
+| Mega Man | 86 | 39 | 0 |
+| Street Fighter Alpha | 98 | 26 | 11 |
+| Champion Edition | 16 | 16 | 16 |
+| The World Warrior | 4 | 4 | 4 |
+| Varth | 46 | 32 | 32 |
+| Four remaining packs | 0 | 0 | 0 |
+
+Across all 250 wide windows the integer model predicted 63 complete suffixes. Accumulating the fractional increment before rounding each output also gave 63. Rounding uses JavaScript Math.round (ties toward positive infinity). Converting both prefix endpoints to chip steps first and rounding the resulting increment to whole chip steps predicted 39 complete suffixes at chip precision. The raw model predicted 24 additional suffixes at that precision and lost none. Holding the last pitch predicted zero. This supports retaining sub-step precision for experiments. It does not establish an accumulator width or a driver rounding rule.
+
+The 10th, 50th and 90th percentiles of the 2000 wide-window KF gaps were 666, 707 and 774 VGM samples. Extrapolating the mean prefix interval from point five put every suffix timestamp within 44 samples in 86 windows. Using a fixed 706 samples (about 16 ms, chosen from the pooled median over all 3856 windows) gave 131, including 45 with exact raw integer pitch. This exploratory timing comparison includes capture jitter and potentially skipped writes. It cannot establish a Z80 timer period.
+
+In Alpha Opening Demo (hash above), CH2 gate at 528830, the prefix changed by −320 raw units and the next four changes continued at −80 each. Suppressing the nine KF writes in [689150, 694810) while retaining KC changed 7099 of 7179 stereo frames in ymfm. No score PC, target note, tie or operand was observed. A ramp could also be part of vibrato or explicit automation. Compare isolated $0C and $0D changes against synchronized driver traces before assigning either effect.

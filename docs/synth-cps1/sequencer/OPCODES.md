@@ -45,3 +45,7 @@ Bytes 20–23 enter the packed event path before the control-opcode switch, desp
 [Held pitch prediction](VERIFICATION.md#held-pitch-prediction) compares candidate software waveforms across KC changes. Triangle-like motion alone cannot identify the instruction or its operand scale.
 
 [Held TL prediction](VERIFICATION.md#held-tl-prediction) found repeated carrier levels with irregular time gaps. Keep automated tremolo attribution unresolved.
+
+### Pitch bend and portamento candidates $0C–$0D
+
+[Held pitch ramps](VERIFICATION.md#held-pitch-ramps) include constant signed increments spanning KC boundaries. The VGM survey cannot disambiguate these commands or establish whether either operand controls the rate. Keep the existing bend audition and leave portamento arithmetic unresolved.
