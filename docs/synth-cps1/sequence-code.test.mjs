@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createSequenceApi} from './sequencer/code-api.js';
+import {demoFm425} from './sequencer/fm-audition.js';
+import {createKit} from './kit.js';
+
+const source = readFileSync(new URL('./sequencer/duet.seq',import.meta.url),'utf8');
+function fixture() {
+  const calls = [];
+  const {sequence} = createSequenceApi({
+    read(path,kind) {
+      if (kind === 'sequence' && path === '/sequences/duet.seq') return source;
+      if (kind === 'bank' && path === '/banks/kit.rom') return createKit();
+      throw Error('Unknown file');
+    },
+    prepare:()=>calls.push('prepare'), write:(writes,commands)=>calls.push({writes,commands}),
+    pause:paused=>calls.push(paused), stop:()=>calls.push('stop'), error:assert.fail
+  });
+  return {sequence,calls};
+}
+
+test('track builder, binary snapshot, Files and rewind give identical FM + OKI traces',async()=>{
+  const {sequence,calls}=fixture();
+  const tracks={FM1:[['INSTR',0],['phrase:'],['NOTE',13,1],['LOOP',0,1,'phrase'],['END']],
+    OKI1:[['REST',1],['INSTR',1],['NOTE',12,1],['END']]};
+  const bytes=sequence.build(tracks);
+  assert.deepEqual(bytes,sequence.build(source));
+  const binary=await sequence.load(bytes);
+  bytes.fill(0);
+  const file=await sequence.load('/sequences/duet.seq');
+  const render=async song=>{
+    for(let i=0;i<10 && !song.getState().ended;i++) await song.step();
+    assert.equal(song.getState().status,'ended');
+    assert.equal(await song.step(),null);
+    return song.getTrace();
+  };
+  const expected=await render(file);
+  assert.deepEqual(expected.find(g=>g.slot==='OKI1').commands,[0x8b,0x11]);
+  assert.ok(expected.some(g=>g.mnemonic==='Gate end'));
+  assert.deepEqual(calls.filter(c=>c.writes).flatMap(c=>c.writes),expected.flatMap(g=>g.writes));
+  assert.deepEqual(await render(binary),expected);
+  binary.reset();
+  assert.deepEqual(binary.getTrace(),[]);
+  assert.equal(binary.getState().tick,null);
+  assert.deepEqual(await render(binary),expected);
+});
+
+test('pause, frozen step, resume, ownership and stop',async()=>{
+  const {sequence,calls}=fixture();
+  const song=sequence.create(source);
+  await song.play();
+  song.pause();
+  await song.step();
+  assert.equal(song.getState().tick,1);
+  assert.equal(song.getState().status,'paused');
+  song.resume();
+  assert.deepEqual(calls.slice(-2),[true,false]);
+  const other=sequence.create(source);
+  await other.step();
+  assert.equal(song.getState().status,'stopped');
+  song.stop();
+  assert.notEqual(calls.at(-1),'stop');
+  other.stop();
+  assert.equal(calls.at(-1),'stop');
+});
+
+test('sample bank, explicit OKI voice, attenuation and instrument tables',async()=>{
+  const {sequence}=fixture();
+  const song=await sequence.load('/sequences/duet.seq',{sampleBank:'/banks/kit.rom',
+    fmInstrumentTable:demoFm425,okiInstrumentTable:Uint8Array.of(128,1,0,0,128,2,0,0),voice:4,attenuation:3});
+  for(let i=0;i<=3;i++) await song.step();
+  assert.deepEqual(song.getTrace().at(-1).commands,[0x82,0x83]);
+  assert.throws(()=>sequence.create(source,{voice:5}),RangeError);
+  await assert.rejects(sequence.load('/missing.seq'),/Unknown file/);
+  await assert.rejects(sequence.load(new Uint8Array(1)),/header/);
+  song.stop();
+});
+
+test('stop during audio startup cancels the pending tick',async()=>{
+  let resolve;
+  const {sequence}=createSequenceApi({
+    prepare:()=>new Promise(done=>{resolve=done;}), stop(){}, write:()=>assert.fail('Late write')
+  });
+  const song=sequence.create(source);
+  const start=song.play();
+  song.stop();
+  resolve();
+  await assert.rejects(start,/cancelled/);
+  assert.equal(song.getState().tick,null);
+  assert.deepEqual(song.getTrace(),[]);
+});
+
+test('revision, address mapping and a missing FM patch are honored',async()=>{
+  const {sequence}=fixture();
+  for(const version of ['2.00','3.50','4.25','5.00','5.02']){
+    const options={version,base:0x2000};
+    const song=sequence.create(sequence.build('TRACK FM2\nINSTR 99\nNOTE 13, 1\nEND',options),options);
+    const first=await song.step();
+    assert.equal(first.instructions[0].pc,0x2019);
+    assert.deepEqual(song.getTrace(),[]);
+    song.stop();
+  }
+});

@@ -190,6 +190,11 @@ main:has(#referenceSong:not([hidden])) .output canvas {height:48px;margin:.25rem
   #workbench > section {padding:.38rem}
   #keyChannels button {font-size:.78rem}
 }
+@media(min-width:720px) and (max-height:900px) {
+  [data-mode=synth] .voice-page .chip-opm-table :is(th,td) {padding-block:0}
+  [data-mode=synth] .voice-page .chip-fields {margin-block:0;row-gap:.1rem}
+  [data-mode=synth] #workbench nav button {padding-block:.1rem}
+}
 #opm-page-0 > .chip-section > h3 {display:none}
 @media(min-width:720px) {
   #workbench #fm {padding-block:.35rem}

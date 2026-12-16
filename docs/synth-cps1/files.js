@@ -241,7 +241,7 @@ export function setupFiles({sequencer,sequences,onBanksChanged,resetCreator,insp
     }
   },true);
   function capture(){
-    return {sequence,sequenceVersion:1,liveExamplesVersion:1,starterBanksVersion:1,files:new Map(files),folders:[...folders],selected,editor,activeBank,presetChannel,editPath,pending:new Map(pending)};
+    return {sequence,sequenceVersion:1,liveExamplesVersion:2,starterBanksVersion:1,files:new Map(files),folders:[...folders],selected,editor,activeBank,presetChannel,editPath,pending:new Map(pending)};
   }
   function remember(extra={}){history.push({...capture(),...extra});if(history.length>20)history.shift();}
   function nextPath(make,start=0,pendingFiles) {
@@ -569,7 +569,7 @@ export function setupFiles({sequencer,sequences,onBanksChanged,resetCreator,insp
     run:apply=>el(apply?'applyCode':'run').click(),
   });
   function layoutCode(){if(editor && !el('code').hidden)codeEditor.load().then(()=>codeEditor.layout());}
-  const newExamples=['/examples/live-round.js','/examples/scheduled-response.js'];
+  const newExamples=['/examples/live-round.js','/examples/scheduled-response.js','/examples/sequence.js'];
   const start=factory(initialCode);
   function addLiveExamples(){
     if(files.has('/examples'))return;
@@ -583,6 +583,8 @@ export function setupFiles({sequencer,sequences,onBanksChanged,resetCreator,insp
       for(const [path,file] of start.docs)if(file.kind==='bank' && !occupied(path))files.set(path,file);
     }
     if(!draft.liveExamplesVersion)addLiveExamples();
+    else if(draft.liveExamplesVersion===1 && !files.has('/examples') && !occupied('/examples/sequence.js'))
+      files.set('/examples/sequence.js',{kind:'code',text:defaults.get('/examples/sequence.js')});
     if(!draft.sequenceVersion)addSequences(files,folders);
     sequence=draft.sequence??'/sequences/duet.seq';
     pending=draft.pending??new Map();restoreSound(draft);
@@ -642,7 +644,11 @@ export function setupFiles({sequencer,sequences,onBanksChanged,resetCreator,insp
     }
     return {presets,masks:[...keyMasks]};
   }
-  return {layoutCode,flush,codeVoiceState,loadOpmVoice(ch,path,index=0){
+  return {layoutCode,flush,codeVoiceState,readSequenceFile(path,kind){
+    const file=files.get(path);
+    if(!['sequence','bank'].includes(kind)||file?.kind!==kind)throw Error('Unknown '+kind+' file: '+path);
+    return kind==='sequence'?file.text:file.bytes;
+  },loadOpmVoice(ch,path,index=0){
     const file=files.get(path);
     if(file?.kind==='opm' && Number.isInteger(index) && file.voices[index]){
       const {patch,mask}=file.voices[index];

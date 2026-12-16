@@ -2,6 +2,37 @@
 
 Choose a score under **Files → sequences/** or use **New sequence…**. Right-click a file to duplicate, rename or delete it. Drop a UTF-8 .seq file into Files to import it. **Auto apply** follows the Files setting. With it off, use Cmd/Ctrl+S to save the current score or **Discard** to restore the saved text. Cassette export includes current source text, comments and the active sequence path. The driver version and audition controls are session settings.
 
+### JavaScript in Code
+
+Open [examples/sequence.js](../examples/sequence.js) and press Run. The example loads the current Files text, including unsaved edits. Look in the browser console for the state and trace.
+
+```js
+const song = await cps1.sequence.load('/sequences/duet.seq');
+await song.play();
+await sleep(0.45);
+song.pause();
+console.log(song.getState().tracks.FM1);
+await song.step();
+console.table(song.getTrace());
+song.resume();
+```
+
+Build an original song image with the same assembler used by the Sequencer editor. Each key selects a track slot. Each array is one instruction or label.
+
+```js
+const bytes = cps1.sequence.build({
+  FM1: [['INSTR', 0], ['riff:'], ['NOTE', 13, 1], ['LOOP', 0, 1, 'riff'], ['END']],
+  OKI1: [['REST', 1], ['INSTR', 1], ['NOTE', 12, 1], ['END']]
+});
+const song = await cps1.sequence.load(bytes);
+await song.play();
+```
+
+- `build` also accepts a complete score string. `create(sourceOrBytes, options)` returns a player synchronously. `load(pathOrBytes, options)` resolves Files paths asynchronously. Supply a mapped song image as a Uint8Array with the same version and base used for assembly. Defaults are version `'4.25'`, base 0x4000 and headerAddress equal to base.
+- Set `fmInstrumentTable` and `okiInstrumentTable` to raw V4.25 table bytes. `sampleBank` accepts a sample ROM as a Uint8Array or, with load, a Files bank path. The defaults are the original duet banks, OKI voice 1 and attenuation 1. Use `voice` (1–4) and `attenuation` (0–15) to change audition routing. These settings are independent of the Sequencer panel.
+- Await `play()` to start. Playback continues after the script returns. One Code song can be active at a time. `pause()` freezes both chip renderers. `await song.step()` advances one logical tick across all tracks while paused or idle. The paused renderers remain frozen until `resume()`. Step returns null at end. `stop()` silences the player and preserves inspection data until the next start. `reset()` also clears the trace and rewinds. The Code Stop button ends the worker.
+- `getState()` snapshots the score and transport. `getTrace()` returns up to 1024 recent groups of FM writes and OKI commands with their tick, slot, PC and mnemonic. It excludes transport cleanup. This is a trace of the preview engine. Timing uses the same approximate audition clock as the panel. Original driver IRQ timing and OKI voice allocation remain open.
+
 ### Monaco editing
 
 Press Ctrl+Space for instructions. After `TRACK` the editor lists unused slots. After `GOTO` or the final comma of `LOOP` and `LOOP_BREAK`, it lists labels from the current track. In V4.25, type `INSTR ` to inspect FM algorithms and feedback or OKI phrase numbers from the selected instrument tables. The OKI sample bank determines whether a phrase is playable.

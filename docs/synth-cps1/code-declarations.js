@@ -1,5 +1,33 @@
 // SPDX-License-Identifier: BSD-3-Clause
 export const cps1Declarations = () => `
+type Cps1Version = '2.00'|'3.50'|'4.25'|'5.00'|'5.02';
+type Cps1Slot = 'FM1'|'FM2'|'FM3'|'FM4'|'FM5'|'FM6'|'FM7'|'FM8'|'OKI1'|'OKI2'|'OKI3'|'OKI4';
+type Cps1Source = string | Partial<Record<Cps1Slot,[string,...(string|number)[]][]>>;
+interface Cps1Options {
+  version?:Cps1Version; base?:number; headerAddress?:number; maxInstructionsPerTick?:number;
+  fmInstrumentTable?:Uint8Array; okiInstrumentTable?:Uint8Array;
+  sampleBank?:Uint8Array; voice?:1|2|3|4; attenuation?:number;
+}
+interface Cps1TrackState {
+  pc:number; tick:number; wait:number; gate:number; gateFactor:number; noteFlags:number;
+  noteCode:number|null; ended:boolean; loops:({pc:number;remaining:number}|null)[];
+  tempoRaw:number|null; instrument:number|null; volume:number|null; pan:number|null;
+  globalTransposeRaw:number|null; transposeRaw:number|null; bendRaw:number|null;
+  portamentoRate:number|null; masterVolume:number|null;
+}
+interface Cps1Write {register:number;value:number}
+interface Cps1Song {
+  play():Promise<void>; pause():void; resume():void; stop():void; reset():void;
+  step():Promise<{tick:number;instructions:{pc:number;slot:Cps1Slot;mnemonic:string;bytes:number[];operands:unknown[]}[];
+    gateReleases:{slot:Cps1Slot;notePc:number;noteTick:number;write:Cps1Write}[]}|null>;
+  getState():{tick:number|null;status:string;ended:boolean;fault:{slot:string;pc:number;message:string}|null;tracks:Partial<Record<Cps1Slot,Cps1TrackState>>};
+  getTrace():{tick:number;slot:Cps1Slot;pc:number;mnemonic:string;writes:Cps1Write[];commands:number[]}[];
+}
+declare const cps1: {sequence:{
+  build(source:Cps1Source,options?:{version?:Cps1Version;base?:number}):Uint8Array;
+  create(source:Cps1Source|Uint8Array,options?:Cps1Options):Cps1Song;
+  load(pathOrBytes:string|Uint8Array,options?:Omit<Cps1Options,'sampleBank'>&{sampleBank?:string|Uint8Array}):Promise<Cps1Song>;
+}};
 declare function liveLoop(name: string, play: () => Promise<void>): void;
 declare function beat(beats?: number): Promise<void>;
 declare function sleep(seconds: number): Promise<void>;

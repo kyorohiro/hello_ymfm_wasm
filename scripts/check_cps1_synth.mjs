@@ -525,14 +525,14 @@ try {
       const model=monaco.editor.getEditors().find(e=>e.getDomNode().closest('#codeEditorHost')).getModel(), original=model.getValue();
       const worker=await (await monaco.languages.typescript.getJavaScriptWorker())(model.uri);
       const results=[];
-      for(const prefix of ['opm.','oki.','liveL']){
+      for(const prefix of ['opm.','oki.','liveL','cps1.sequence.']){
         model.setValue(prefix);
         const completions=await worker.getCompletionsAtPosition(model.uri.toString(),prefix.length,{});
         results.push(completions.entries.map(entry=>entry.name));
       }
       model.setValue(original);return results;
     });
-    assert.ok(names[0].includes('loadVoice') && names[1].includes('play') && names[2].includes('liveLoop'));
+    assert.ok(names[0].includes('loadVoice') && names[1].includes('play') && names[2].includes('liveLoop') && names[3].includes('load'));
   }
   await page.click('#run');
   await page.waitForFunction(()=>!document.querySelector('#applyCode').disabled);
@@ -555,6 +555,26 @@ try {
     document.querySelector('[data-chip-channel="0"]').dataset.sounding==='false');
   await page.click('#stop');
   await page.selectOption('#codeFile','/index.js');
+  const beforeSequence = await counts();
+  await fillCode(`
+    const song = await cps1.sequence.load('/sequences/fm-bend.seq');
+    await song.play();
+    song.pause();
+    await sleep(0.18);
+    if(song.getState().tick!==0) throw Error('Pause advanced');
+    await song.step();
+    if(song.getState().tick!==1 || !song.getTrace().length) throw Error('Missing step');
+    song.resume();
+    song.stop();
+    const bytes = cps1.sequence.build({OKI1:[['INSTR',1],['NOTE',12,1],['END']]});
+    const drum = await cps1.sequence.load(bytes);
+    await drum.play();
+  `);
+  await page.click('#run');
+  await page.waitForFunction(()=>document.querySelector('#status').textContent==='Finished');
+  const afterSequence = await counts();
+  assert.ok(afterSequence[0]>beforeSequence[0] && afterSequence[1]>beforeSequence[1]);
+  await page.click('#stop');
   await fillCode('while (true) {}');
   await page.click('#run');
   await page.waitForFunction(()=>document.querySelector('#status').textContent==='Running' && window.lastPeak===0);
@@ -884,7 +904,7 @@ await opm.schedule(plan,{name:"duet",repeatSeconds:.35});`;
     // Check the instrument and keyboard together from the top of the instrument.
     await page.locator('#sourceTabs').evaluate(node=>node.scrollIntoView({block:'start'}));
     const keyboard = await page.locator('#keys [data-key="a"]').boundingBox();
-    assert.ok(keyboard.y >= 0 && keyboard.y + keyboard.height <= 850, JSON.stringify({width,keyboard}));
+    assert.ok(keyboard.y >= 0 && keyboard.y + keyboard.height <= 850, JSON.stringify({width,keyboard,layout:await page.evaluate(()=>['sourceTabs','fm','keyboardPanel','keys'].map(id=>document.getElementById(id).getBoundingClientRect()))}));
     await page.click('[data-tab="pcm"]');
     assert.equal(await page.locator('#voices').getByRole('button',{name:/^(Play|Stop|Load)/}).count(),0);
     const voiceTops=await page.locator('#voices > .bar').evaluateAll(rows=>rows.map(row=>row.getBoundingClientRect().top));

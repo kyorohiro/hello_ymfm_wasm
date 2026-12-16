@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import {auditionPatch} from './fm-audition.js';
+import {okiStartBytes} from './oki-audition.js';
+
+export const duetTable = Uint8Array.of(0x80,1,0,0, 0x80,11,0,0);
+
+export function eventsForTick(frame) {
+  const releases = frame.gateReleases.map(({slot,notePc,noteTick,write}) => ({
+    slot, pc:notePc, mnemonic:'Gate end', operands:['(note at tick '+noteTick+')'], fmPreview:{writes:[write]}
+  }));
+  return [...releases, ...frame.instructions];
+}
+
+// Both editors audition only initialized FM slots and populated OKI phrases.
+export function dispatch(item, audible, version, phrases, voice, attenuation) {
+  const {slot, mnemonic, bytes} = item;
+  const writes = [], commands = [];
+  let patch;
+  if (slot.startsWith('FM') && mnemonic === 'INSTR') {
+    const channel = Number(slot.slice(2)) - 1;
+    patch = version === '4.25' ? item.fmPatch?.writes : auditionPatch(channel, bytes[1]);
+    if (patch) {
+      audible.add(slot);
+      writes.push(...patch);
+    } else if (audible.delete(slot)) writes.push({register:8,value:channel});
+  } else if (item.fmPreview?.writes && audible.has(slot)) {
+    writes.push(...item.fmPreview.writes);
+  } else if (item.okiPreview?.phrase && phrases.includes(item.okiPreview.phrase)) {
+    commands.push(...okiStartBytes(item.okiPreview.phrase,voice,attenuation));
+  }
+  return {patch,writes,commands};
+}

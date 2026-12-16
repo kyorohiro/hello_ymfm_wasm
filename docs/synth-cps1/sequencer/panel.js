@@ -3,9 +3,10 @@ import {installSequenceLanguage, validateSequence} from './language.js';
 import {createMonitors} from './monitors.js';
 import {AuditionClock} from './audition-clock.js';
 import {playableSamples} from '../sample-view.js';
-import {createOkiAuditionRom, okiStartBytes, okiStopByte} from './oki-audition.js';
+import {createOkiAuditionRom, okiStopByte} from './oki-audition.js';
 import {loadMonacoRuntime} from '../../playground/playground_monaco.js?v=fm2610-code-monaco-1';
-import {auditionPatch, demoFm425, readFm425Table} from './fm-audition.js';
+import {dispatch, duetTable, eventsForTick} from "./dispatch.js";
+import {demoFm425, readFm425Table} from './fm-audition.js';
 import {assembleSongWithLines} from './assembler.js';
 import {readOkiInstrumentTable} from './oki-phrase.js';
 import {Cps1Score} from './score.js';
@@ -31,8 +32,6 @@ export function setupSequencer($, audio) {
   binaryView.ontoggle = showBinary;
   let editor, markings, score, lines, loading;
 
-  // Original example entries for instruments 0 and 1, independent of any game ROM.
-  const duetTable = Uint8Array.of(0x80,1,0,0, 0x80,11,0,0);
   const bank = $('seqOkiTable'), file = $('seqOkiFile');
   let customTable, customFm;
   const fmBank = $('seqFmTable'), fmFile = $('seqFmFile');
@@ -162,13 +161,12 @@ export function setupSequencer($, audio) {
       showTracks(state);
       table.replaceChildren();
       markings?.clear();
-      const releases = frame.gateReleases.map(({slot,notePc,noteTick,write}) => ({
-        slot, pc:notePc, mnemonic:'Gate end', operands:['(note at tick '+noteTick+')'], fmPreview:{writes:[write]}
-      }));
-      const events = [...releases, ...frame.instructions];
+      const events = eventsForTick(frame);
       const writes = [], okiCommands = [], groups = [];
       for (const item of events) {
-        const fmStart = writes.length, pcmStart = okiCommands.length;
+        const result = dispatch(item,audibleSlots,$('seqVersion').value,phrases,Number(voice.value),Number(attenuation.value));
+        writes.push(...result.writes);
+        okiCommands.push(...result.commands);
         const row = table.insertRow();
         const line = lines.get(item.pc);
         for (const value of [item.slot, '$'+item.pc.toString(16).toUpperCase(), line,
@@ -181,11 +179,8 @@ export function setupSequencer($, audio) {
         row.insertCell().textContent = item.bytes ? hexBytes(item.bytes) : '—';
         const preview = row.insertCell();
         if (item.slot.startsWith('FM') && item.mnemonic === 'INSTR') {
-          const channel = Number(item.slot.slice(2)) - 1;
-          const patch = $('seqVersion').value === '4.25' ? item.fmPatch?.writes : auditionPatch(channel, item.bytes[1]);
+          const {patch} = result;
           if (patch) {
-            audibleSlots.add(item.slot);
-            writes.push(...patch);
             const details = document.createElement('details');
             const summary = document.createElement('summary');
             summary.textContent = item.fmPatch ? 'Voice '+item.bytes[1]+' · Alg '+item.fmPatch.algorithm+' · FB '+item.fmPatch.feedback+' · Key mask $'+hex(item.fmPatch.keyMask << 3) : 'Demo voice 0';
@@ -206,11 +201,9 @@ export function setupSequencer($, audio) {
             details.append(summary, registers);
             preview.append(details);
           } else {
-            if (audibleSlots.delete(item.slot)) writes.push({register:8,value:channel});
             preview.textContent = 'No audition instrument';
           }
         } else if (item.fmPreview?.writes) {
-          if (audibleSlots.has(item.slot)) writes.push(...item.fmPreview.writes);
           const hex = value => '$' + value.toString(16).toUpperCase().padStart(2, '0');
           preview.textContent = item.fmPreview.writes.map(({register,value}) => {
             const name = item.mnemonic === 'VOL' ? 'TL (audition)' : register === 8 ? ((value & 0x78) ? 'Key On' : 'Key Off') : register < 0x28 ? 'Pan' : register < 0x30 ? 'KC' : 'KF';
@@ -220,14 +213,13 @@ export function setupSequencer($, audio) {
           const hex = n => '$'+n.toString(16).toUpperCase().padStart(2,'0');
           const phrase = item.okiPreview.phrase;
           preview.textContent = 'Phrase '+hex(phrase)+' · Select '+hex(item.okiPreview.selectByte);
-          if (phrases.includes(phrase)) {
-            const commands = okiStartBytes(phrase, Number(voice.value), Number(attenuation.value));
-            okiCommands.push(...commands);
+          const {commands} = result;
+          if (commands.length) {
             preview.textContent += ' · Start '+hex(commands[1])+' · Voice '+voice.value+' · Attenuation '+attenuation.value;
           } else preview.textContent = 'Phrase '+phrase+' · Empty';
         } else preview.textContent = item.okiPreview?.reason ?? item.fmPreview?.reason ?? '';
-        if (writes.length !== fmStart || okiCommands.length !== pcmStart) {
-          groups.push({slot:item.slot,line,writes:writes.slice(fmStart),commands:okiCommands.slice(pcmStart)});
+        if (result.writes.length || result.commands.length) {
+          groups.push({slot:item.slot,line,writes:result.writes,commands:result.commands});
         }
       }
       status.textContent = 'Tick '+frame.tick+(score.ended ? ' · End' : '');
