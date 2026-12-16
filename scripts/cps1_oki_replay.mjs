@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {observeReuse,reuseTotals} from './cps1_oki_reuse.mjs';
 import {allocationTotals,observeAllocation} from './cps1_oki_allocation.mjs';
 import {Oki6295AudioEngine} from '../docs/js/okim6295audioengine.js';
 
 export function voiceTotals(){
   return {
-    allocation:allocationTotals(),
+    allocation:allocationTotals(),reuse:reuseTotals(),
     voices:Array.from({length:4},()=>({
       stops:0, stoppedBusy:0, requests:0, started:0, busy:0, empty:0,
       repeats:0, repeatBusy:0, repeatStarted:0, repeatAfterStop:0,
@@ -18,6 +19,7 @@ export function voiceTotals(){
 
 // One fresh renderer per song. Keep command adjacency independent of ROM updates.
 export function createVoiceReplay(clock, totals, songHash){
+  const reuse=observeReuse(totals.reuse,songHash);
   const observe=observeAllocation(totals.allocation,songHash);
   const chip=new Oki6295AudioEngine({clock,outputSampleRate:44100});
   const accepted=Array(4);
@@ -68,6 +70,7 @@ export function createVoiceReplay(clock, totals, songHash){
     if(control.readStatus()!==chip.readStatus()) throw Error('Control status differs at '+sample);
     const after=chip.readStatus()&15;
     if(cmd.kind==='stop-request'){
+      reuse(cmd,before);
       lastStop={before,prior};
       for(const voice of cmd.voices){
         const stats=totals.voices[voice-1], bit=1<<(voice-1);
@@ -77,6 +80,7 @@ export function createVoiceReplay(clock, totals, songHash){
       }
       return;
     }
+    if((after & ~before)!==0) reuse(cmd,before);
     if(cmd.voices.length>1) totals.multiVoiceStarts++;
     if(!cmd.voices.length) totals.zeroVoiceStarts++;
     for(const voice of cmd.voices){

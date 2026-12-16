@@ -100,3 +100,44 @@ test('only actual choices score the 24 priority orders',()=>{
   assert.equal(Object.values(a.priorityMatches).filter(n=>n===3).length,1);
   assert.deepEqual(a.byBusyMask[14],[1,0,0,0]);
 });
+
+test('reuse and priority are scored only when the two predictions differ',()=>{
+  const {totals,write}=fixture();
+  write(0,0x81,0x21);
+  write(20000,0x81,0x21);
+  write(40000,0x81,0x41);
+  write(60000,0x81,0x11);
+  write(80000,0x81,0x11);
+  const r=totals.reuse;
+  assert.equal(r.eligible,4);
+  assert.equal(r.reused,2);
+  assert.deepEqual(r.windows[706].ascending,{disagree:3,reuse:1,priority:1,neither:1});
+  assert.deepEqual(r.windows[706].descending,{disagree:4,reuse:2,priority:0,neither:2});
+  assert.equal(r.examples[0].previous.sample,20000);
+});
+
+test('reuse excludes busy retries, occupied prior slots, forced targets and close stops',()=>{
+  const {totals,write}=fixture();
+  write(0,0x81,0x11);
+  write(1,0x81,0x11);
+  write(2,0x81,0x21);
+  write(3,0x10,0x81,0x21);
+  write(4,0x10,0x82,0x41,0x82,0x81);
+  write(30,0x81,0x21);
+  const r=totals.reuse;
+  assert.equal(r.repeatPhrase,4);
+  assert.equal(r.previousBusy,2);
+  assert.equal(r.closeStop,1);
+  assert.equal(r.forced,1);
+  assert.equal(r.eligible,0);
+});
+
+test('an intervening stop on another slot uses the selection timestamp for the exclusion window',()=>{
+  const {totals,write}=fixture();
+  write(0,0x81,0x21);
+  write(20000,8);
+  write(20064,0x81);
+  write(20070,0x21);
+  assert.equal(totals.reuse.windows[16].reused,1);
+  assert.equal(totals.reuse.windows[64].eligible,0);
+});

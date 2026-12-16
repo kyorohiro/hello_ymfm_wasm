@@ -236,3 +236,31 @@ For the priority test, exclude 15,196 starts immediately following a matching cl
 A third test asks whether the same phrase with the same busy mask always selected the same slot within a song. Exclude close stops and count each song/phrase with a repeated mask once. Conflicts occurred in 2/79, 7/127, 8/141, 0/109 and 0/101 respectively, in table order. Ten conflicts occurred even with all four slots idle. Example from Final Fight, decompressed SHA-256 `0b4c51158fa0b2cec51ade3fdfa9552f57df40e9a88501965870281b4a1b4a63`: phrase 67 used slot 1 at sample 1629 and slot 2 at 48270, both from mask 0.
 
 The pre-stop mask matters. Of 15,086 close stops interrupting a busy slot, 14,990 occurred while another slot was free. A policy that interrupts only when all four slots are occupied does not explain these observations. Stop causality, logical track ownership, internal reservations, polling time and revision still require a Z80 trace. Keep the explicit audition slot until these are resolved.
+
+## Previous phrase slot versus idle priority
+
+Use the same 178 VGZ files as the slot survey. Run `node scripts/survey_cps1_writes.mjs --oki-replay /path/to/pack/*.vgz` once per pack and inspect `replay.reuse`. [Observer](../../../scripts/cps1_oki_reuse.mjs) · [Synthetic tests](../../../scripts/cps1_oki_replay.test.mjs)
+
+Remember the last accepted single-slot start per phrase within each file. Busy retries and empty ranges do not replace it. A new accepted start updates history even if excluded from scoring. Exclude first occurrences, matching close stops, a still-busy previous slot and forced choices. At least two slots must be free immediately before the second byte. Further exclude starts whose select byte is within the stated number of samples after **any** targeted stop, even on another slot. Cutoffs are sensitivity checks at 44,100 Hz.
+
+Compare the previous slot to the first free slot in the best order from the preceding survey (descending for Mega Man, ascending elsewhere). Only disagreements distinguish these predictions. The last three columns count outcomes among disagreements. These are descriptive counts on the same corpus used to select the orders.
+
+| Pack | Reused / eligible, 16 samples | Disagreements | Reused | Priority | Neither |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Final Fight | 2956 / 2959 | 95 | 93 | 2 | 0 |
+| Mega Man | 5496 / 5671 | 456 | 373 | 78 | 5 |
+| Street Fighter Alpha | 4556 / 4714 | 627 | 473 | 153 | 1 |
+| Champion Edition | 2137 / 2251 | 154 | 40 | 114 | 0 |
+| The World Warrior | 1979 / 2090 | 139 | 28 | 111 | 0 |
+
+| Pack | Reused / disagreements at 64 | At 320 | At 706 |
+| --- | ---: | ---: | ---: |
+| Final Fight | 93 / 95 | 91 / 91 | 0 / 0 |
+| Mega Man | 195 / 253 | 95 / 123 | 95 / 123 |
+| Street Fighter Alpha | 330 / 402 | 177 / 204 | 176 / 203 |
+| Champion Edition | 40 / 154 | 33 / 147 | 26 / 140 |
+| The World Warrior | 28 / 139 | 21 / 132 | 14 / 125 |
+
+Zero disagreements at 706 in Final Fight leave no basis for comparison. In Champion Edition, phrase 11 in decompressed file `b9cb3e0345c4466c6ac426565a2a09b01c8f44f29dfb8295141f3ca658fee318` moved from slot 2 at sample 67977 to slot 1 at 89060. All slots were idle at the second request, with no targeted stop in the preceding 706 samples. This contradicts unconditional reuse by phrase.
+
+A phrase can occur on multiple score tracks and a track can switch phrases. None of these comparisons establishes track ownership. For a Z80 test, identify the track RAM entry and sequence PC generating each request, record the assigned slot before and after stop and natural expiry, then compare the same track switching phrases with different tracks playing the same phrase. Retain the explicit audition slot until the ownership evidence is available.
