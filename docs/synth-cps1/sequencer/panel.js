@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {installSequenceLanguage, validateSequence} from './language.js';
 import {createMonitors} from './monitors.js';
 import {AuditionClock} from './audition-clock.js';
 import {playableSamples} from '../sample-view.js';
@@ -132,17 +133,22 @@ export function setupSequencer($, audio) {
     }
   }
 
+  function scoreOptions() {
+    const options = {version:$('seqVersion').value,base:0x4000};
+    if (options.version === '4.25') {
+      options.fmInstrumentTable = fmBank.value === 'custom' ? customFm : demoFm425;
+      if (bank.value === 'duet') options.okiInstrumentTable = duetTable;
+      if (bank.value === 'custom') options.okiInstrumentTable = customTable;
+    }
+    return options;
+  }
+
   async function advance() {
     const current = generation;
     step.disabled = true;
     try {
       if (!score) {
-        const options = {version:$('seqVersion').value,base:0x4000};
-        if (options.version === '4.25') {
-          options.fmInstrumentTable = fmBank.value === 'custom' ? customFm : demoFm425;
-          if (bank.value === 'duet') options.okiInstrumentTable = duetTable;
-          if (bank.value === 'custom') options.okiInstrumentTable = customTable;
-        }
+        const options = scoreOptions();
         const built = assembleSongWithLines(source.value,options);
         score = Cps1Score.fromBinary(built.bytes,options);
         lines = built.lines;
@@ -361,10 +367,19 @@ export function setupSequencer($, audio) {
   async function load() {
     try {
       const monaco = await loadMonacoRuntime();
+      const language = installSequenceLanguage(monaco,scoreOptions);
       host.hidden = !currentPath;
-      editor = monaco.editor.create(host, {value:source.value, language:'plaintext', theme:'vs-dark',
+      editor = monaco.editor.create(host, {value:source.value, language, theme:'vs-dark', wordBasedSuggestions:'off',
         ariaLabel:'Sequence source', automaticLayout:true, minimap:{enabled:false}, scrollBeyondLastLine:false});
       markings = editor.createDecorationsCollection();
+      const validate = () => validateSequence(monaco,editor.getModel(),scoreOptions());
+      let validationTimer;
+      editor.onDidChangeModelContent(() => {
+        clearTimeout(validationTimer);
+        validationTimer = setTimeout(validate,120);
+      });
+      $('seqVersion').addEventListener('change',validate);
+      validate();
       editor.onDidChangeModelContent(() => {
         const text = editor.getValue();
         if (source.value === text) return;

@@ -2,6 +2,12 @@
 
 Choose a score under **Files → sequences/** or use **New sequence…**. Right-click a file to duplicate, rename or delete it. Drop a UTF-8 .seq file into Files to import it. **Auto apply** follows the Files setting. With it off, use Cmd/Ctrl+S to save the current score or **Discard** to restore the saved text. Cassette export includes current source text, comments and the active sequence path. The driver version and audition controls are session settings.
 
+### Monaco editing
+
+Press Ctrl+Space for instructions. After `TRACK` the editor lists unused slots. After `GOTO` or the final comma of `LOOP` and `LOOP_BREAK`, it lists labels from the current track. In V4.25, type `INSTR ` to inspect FM algorithms and feedback or OKI phrase numbers from the selected instrument tables. The OKI sample bank determines whether a phrase is playable.
+
+Hover over an instruction for its operand ranges and audition behavior. A space or comma opens parameter help. Red underlines identify the first assembler error. Editing the source or changing the driver revision runs validation again. The fallback text area still checks assembly on Play or Step.
+
 Try these scores with V4.25 and the example banks.
 
 - [duet.seq](duet.seq) plays an FM note and adds the kick on its repeat.

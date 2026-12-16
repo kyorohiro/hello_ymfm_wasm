@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: BSD-3-Clause
+import {assembleSong} from './assembler.js';
+import {usesRelativeBranches} from './encoding.js';
+import {slotOrder} from './song-header.js';
+import {readFm425Table} from './fm-audition.js';
+import {readOkiInstrumentTable} from './oki-phrase.js';
+
+const language = 'cps1-sequence';
+const loop = ['slot 0–3','count 0–255','label or address'];
+const duration = 'duration 1–7';
+const byte = 'byte 0–255';
+const commands = new Map([
+  ['TRACK', [['FM1–FM8 or OKI1–OKI4'], 'Start a track with its own labels.']],
+  ['NOTE', [['note 1–31',duration], 'Play a note. Duration selects a table entry, in ticks.']],
+  ['REST', [[duration], 'Wait using the active duration table.']],
+  ['TOGGLE_TABLE', [[], 'Toggle the duration table.']],
+  ['TOGGLE_TIE', [[], 'Toggle the tie flag. FM tie articulation is unverified.']],
+  ['NEXT_TABLE', [[], 'Use the alternate table for the next NOTE or REST.']],
+  ['TOGGLE_OCTAVE', [[], 'Toggle octave flag bit 3.']],
+  ['NOTE_STATE', [[byte], 'Mask the old note flags with $97 and merge this byte.']],
+  ['TEMPO', [['increment 0–65535'], 'Units of 1/256 tick per audition clock update (62.5 Hz).']],
+  ['GATE', [['factor 0–255'], 'FM gate ticks = floor(duration ticks × factor / 256).']],
+  ['VOL', [[byte], 'V4.25 FM preview uses 0–127 to adjust carrier TL.']],
+  ['INSTR', [['index 0–255'], 'Select an instrument within this track.']],
+  ['OCTAVE', [[byte], 'Select the octave using the low three bits.']],
+  ['GLOBAL_TRANSPOSE', [[byte], 'Signed semitones for all FM tracks. $FF means −1.']],
+  ['TRANSPOSE', [[byte], 'Signed track transpose. $FF means −1 semitone.']],
+  ['BEND', [[byte], 'V4.25 FM preview uses the upper six bits as signed 1/64-semitone steps. 128 lowers pitch by half a semitone. 0 restores pitch. Driver rounding is unverified.']],
+  ['PORTAMENTO', [[byte], 'Store the rate. Pitch slides are not yet rendered.']],
+  ['LOOP', [loop, 'Repeat from a local target. In 5.x use LOOP.L beyond 127 bytes.']],
+  ['LOOP.L', [loop, 'Long backward loop for 5.x.']],
+  ['LOOP_BREAK', [['slot 0–3','note state 0–255','label or address'], 'Jump on the last iteration and merge note state.']],
+  ['GOTO', [['label or address'], 'Jump to a local label or 16-bit address.']],
+  ['END', [[], 'End this track.']],
+  ['PAN', [[byte], 'V4.25 FM preview supports 0 left, 16 center and 32 right.']],
+  ['MASTER_VOL', [[byte], 'Store master volume. Audio scaling is unverified.']],
+  ['DB', [[byte,'…'], 'Insert raw bytes into the track.']]
+]);
+
+function commandHelp(name) {
+  const [args, documentation] = commands.get(name);
+  return {label:[name,args.join(', ')].join(' ').trim(),documentation,
+    parameters:args.map(label=>({label}))};
+}
+
+export function suggestions(lines,index,prefix,options) {
+  if (prefix.includes(';;')) return [];
+  const relative = usesRelativeBranches(options.version);
+  if (/^\s*[\w.]*$/.test(prefix)) {
+    return [...commands.keys()].filter(name=>name!=='LOOP.L'||relative).map(label=>{
+      const help = commandHelp(label);
+      return {label,detail:help.label,documentation:help.documentation};
+    });
+  }
+  const text = prefix.trimStart().toUpperCase();
+  if (/^TRACK\s+\w*$/.test(text)) {
+    const used = new Set(lines.map((line,i)=>i!==index && /^\s*TRACK\s+(\w+)/i.exec(line)?.[1].toUpperCase()));
+    return slotOrder.filter(slot=>!used.has(slot)).map(label=>({label}));
+  }
+  const isTrack = line=>/^\s*TRACK\b/i.test(line);
+  let first = index;
+  while (first>=0 && !isTrack(lines[first])) first--;
+  if (first<0) return [];
+  if (/^(GOTO\s+|LOOP(?:\.L|_BREAK)?\s+[^,]+,[^,]+,\s*)\w*$/.test(text)) {
+    const labels = [];
+    for (let i=first+1;i<lines.length && !isTrack(lines[i]);i++) {
+      const label = /^\s*([A-Za-z_]\w*):\s*(?:;;.*)?$/.exec(lines[i])?.[1];
+      if (label) labels.push({label});
+    }
+    return labels;
+  }
+  if (!/^INSTR\s+\d*$/.test(text)) return [];
+  const fm = /^\s*TRACK\s+FM[1-8]\b/i.test(lines[first]);
+  if (options.version!=='4.25') return fm ? [{label:'0',detail:'Demo FM voice'}] : [];
+  if (fm) return readFm425Table(options.fmInstrumentTable).map((record,i)=>({
+    label:String(i),detail:'FM · Alg '+(record[5]&7)+' · FB '+((record[5]>>3)&7)
+  }));
+  if (!options.okiInstrumentTable) return [];
+  return readOkiInstrumentTable(options.okiInstrumentTable).flatMap((phrase,i)=>
+    phrase>0 && phrase<=127 ? [{label:String(i),detail:'OKI · Phrase '+phrase}] : []);
+}
+
+export function installSequenceLanguage(monaco,getOptions) {
+  const api = monaco.languages;
+  api.register({id:language});
+  api.setLanguageConfiguration(language,{comments:{lineComment:';;'},wordPattern:/[\w.]+/g});
+  api.setMonarchTokensProvider(language,{
+    ignoreCase:true,keywords:[...commands.keys()],
+    tokenizer:{root:[
+      [/;;.*$/,'comment'],[/[a-z_]\w*:/,'type.identifier'],[/(?:\$|0x)[\da-f]+|\d+/,'number'],
+      [/(?:FM[1-8]|OKI[1-4])\b/,'type'],[/[a-z_][\w.]*/,{cases:{'@keywords':'keyword','@default':'type.identifier'}}],
+      [/,/,'delimiter']
+    ]}
+  });
+  api.registerCompletionItemProvider(language,{
+    triggerCharacters:[' ', ',', '.'],
+    provideCompletionItems(model,pos) {
+      const prefix = model.getLineContent(pos.lineNumber).slice(0,pos.column-1);
+      const word = model.getWordAtPosition(pos);
+      const range = new monaco.Range(pos.lineNumber,word?.startColumn??pos.column,pos.lineNumber,word?.endColumn??pos.column);
+      const items = suggestions(model.getLinesContent(),pos.lineNumber-1,prefix,getOptions());
+      return {suggestions:items.map((item,i)=>({...item,
+        label:item.detail && !item.documentation ? {label:item.label,description:item.detail} : item.label,
+        insertText:item.label,range,
+        sortText:String(i).padStart(3,'0'),kind:item.documentation ? api.CompletionItemKind.Keyword : api.CompletionItemKind.Value}))};
+    }
+  });
+  api.registerHoverProvider(language,{
+    provideHover(model,pos) {
+      const word = model.getWordAtPosition(pos);
+      const name = word?.word.toUpperCase();
+      if (!commands.has(name) || model.getLineFirstNonWhitespaceColumn(pos.lineNumber)!==word.startColumn ||
+          model.getLineContent(pos.lineNumber)[word.endColumn-1]===':') return;
+      const help = commandHelp(name);
+      return {contents:[{value:'**'+help.label+'**'},{value:help.documentation}]};
+    }
+  });
+  api.registerSignatureHelpProvider(language,{
+    signatureHelpTriggerCharacters:[' ', ','],
+    provideSignatureHelp(model,pos) {
+      const prefix = model.getLineContent(pos.lineNumber).slice(0,pos.column-1);
+      const name = /^\s*([\w.]+)\s/.exec(prefix)?.[1].toUpperCase();
+      if (!commands.has(name) || prefix.includes(';;')) return;
+      const help = commandHelp(name);
+      if (!help.parameters.length) return;
+      const activeParameter = Math.min(prefix.split(',').length-1,help.parameters.length-1);
+      return {value:{signatures:[help],activeSignature:0,activeParameter},dispose(){}};
+    }
+  });
+  return language;
+}
+
+export function validateSequence(monaco,model,options) {
+  const markers = [];
+  try {
+    if (model.getValue().trim()) assembleSong(model.getValue(),options);
+  } catch (error) {
+    const match = /^Line (\d+): (.*)$/.exec(error.message);
+    const line = Number(match?.[1] ?? 1);
+    const text = model.getLineContent(line).split(';;')[0].trimEnd();
+    markers.push({severity:monaco.MarkerSeverity.Error,message:match?.[2]??error.message,
+      startLineNumber:line,endLineNumber:line,startColumn:Math.max(1,text.search(/\S/)+1),endColumn:text.length+1});
+  }
+  monaco.editor.setModelMarkers(model,language,markers);
+}

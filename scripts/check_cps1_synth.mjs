@@ -221,10 +221,31 @@ try {
   assert.equal(await page.textContent('#seqHex pre'),'');
   await page.selectOption('#seqVersion','4.25');
   await page.selectOption('#seqFmTable','demo');
+  if (process.env.MONACO_MIN) {
+    const tokenTypes = await page.evaluate(()=>monaco.editor.tokenize('riff:\n  note $0D, 1 ;; hold','cps1-sequence')
+      .flat().map(token=>token.type.split('.')[0]));
+    for(const token of ['type','keyword','number','comment']) assert.ok(tokenTypes.includes(token),token);
+    await page.evaluate(()=>{
+      const editor=monaco.editor.getEditors().find(e=>e.getDomNode().closest('#seqEditor'));
+      editor.setValue('TRACK OKI1\nINSTR ');
+      editor.setPosition({lineNumber:2,column:7});
+      editor.focus();
+      editor.trigger('test','editor.action.triggerSuggest',{});
+    });
+    await page.locator('#seqEditor .suggest-widget').getByText(/Phrase 9/).first().waitFor({timeout:5000});
+    await page.keyboard.press('Escape');
+    await page.evaluate(()=>{
+      const editor=monaco.editor.getEditors().find(e=>e.getDomNode().closest('#seqEditor'));
+      editor.setValue('TRACK FM1\nGOTO missing');
+    });
+    await page.waitForFunction(()=>monaco.editor.getModelMarkers({owner:'cps1-sequence'})
+      .some(m=>m.startLineNumber===2 && /Unknown label/.test(m.message)));
+  }
   const panSource = 'TRACK FM1\nINSTR 1\nGATE 0\nNOTE 13, 1\nPAN 32\nREST 1\nVOL 111\nREST 1\nBEND 128\nREST 1\nEND';
   if (process.env.MONACO_MIN) await page.evaluate(text => monaco.editor.getEditors()
     .find(editor => editor.getDomNode().closest('#seqEditor')).setValue(text),panSource);
   else await page.fill('#seqText',panSource);
+  if(process.env.MONACO_MIN) await page.waitForFunction(()=>!monaco.editor.getModelMarkers({owner:'cps1-sequence'}).length);
   for (let tick=0; tick<=3; tick++) await page.click('#seqStep');
   await page.waitForFunction(()=>!document.querySelector('#seqStep').disabled);
   assert.match(await page.textContent('#seqTrace tbody'),/Pan \$20←\$A4/);

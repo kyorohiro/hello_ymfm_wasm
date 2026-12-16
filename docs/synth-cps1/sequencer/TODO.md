@@ -30,6 +30,7 @@
 | Show per-track PC, wait, gate and active loop counters after each tick | Interpreter snapshots | Collapsible Track monitor | Browser checks cover a waiting tick, loop, track end and reset |
 | Inspect assembled song bytes and fetched instructions | Assembler image and decoder | Addressed hex viewer and per-event bytes | Browser checks compare duet bytes at the FM1 entry and distinguish gate expiry |
 | Add chip monitors and write monitor | Dispatched FM writes and renderer OKI snapshots | Collapsible monitors and source-linked history | [Browser playback, pause and step](VERIFICATION.md#sequencer-monitors) |
+| Monaco language support | Assembler syntax and selected tables | Highlighting, parameter help, scoped completions and first error | [Completion tests](../sequence-language.test.mjs) and browser checks |
 | Edit sequences in Files and round-trip Cassette | UTF-8 .seq source | Project tree, picker, drafts and three original scores | Browser edits and archive round-trip, assembler tests |
 | Ship original demo and independent BSD-3-Clause implementation | Original phrase sketched | Pending | Run bundled demo and check package contents |
 
