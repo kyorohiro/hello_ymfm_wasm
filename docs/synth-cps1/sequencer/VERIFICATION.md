@@ -190,3 +190,29 @@ All five unpacked local packs including Champion Edition (178 VGZ files, corpus 
 - 163,969 Key Ons, 8,179 adjacent triples, none simultaneous. The same five statistics were 4, 4, 5, 11 and 18 samples.
 - 54,438 starts, 32,550 simultaneous pairs, 15,196 following close stops and 7,462 close repeats, including 5,864 whose preceding start followed a close stop.
 - This mixed collection does not identify a single driver version. Its median differs from Champion Edition's by six samples.
+
+## OKI voice replay and duplicate requests
+
+Run `node scripts/survey_cps1_writes.mjs --oki-replay /path/to/pack/*.vgz` separately for each pack or pass all five sets of paths from the survey above. [Replay logic](../../../scripts/cps1_oki_replay.mjs) · [Synthetic checks](../../../scripts/cps1_oki_replay.test.mjs)
+
+Each song starts with fresh MSM6295 instances at its recorded clock and 44,100 output frames/s. Replay embedded ROM blocks, configuration writes and waits through the end of one pass. On the second byte of each start, compare the targeted slot's busy bit before and after the command. Check that a busy slot keeps its sample, cursor and attenuation. Count stops per targeted slot. All 54,438 starts specified exactly one slot. No OKI bank configuration writes (registers 14–19) were recorded. VGM cannot rule out unlogged board operations.
+
+| Pack | Files | Starts requested | Idle to busy | Already busy | Idle stayed idle | Stereo frames compared |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Final Fight | 20 | 3060 | 3055 | 0 | 5 | 33861929 |
+| Mega Man The Power Battle | 31 | 6692 | 6692 | 0 | 0 | 62645822 |
+| Street Fighter Alpha CPS Changer | 35 | 6457 | 6432 | 0 | 25 | 67201726 |
+| Street Fighter II Champion Edition | 47 | 19555 | 9779 | 9776 | 0 | 72508806 |
+| Street Fighter II The World Warrior | 45 | 18674 | 9338 | 9336 | 0 | 68285827 |
+
+| Slot | Starts requested | Idle to busy | Already busy | Busy stops | Close stop then start |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 30867 | 18713 | 12124 | 12733 | 9278 |
+| 2 | 12329 | 7475 | 4854 | 4846 | 3752 |
+| 3 | 6155 | 4084 | 2071 | 2834 | 1711 |
+| 4 | 5087 | 5024 | 63 | 4084 | 455 |
+
+- All 19,112 busy requests matched the playing phrase and attenuation. Each was the first duplicate of its accepted start. The interval between second bytes ranged from 7 to 272 samples. The earlier 16-sample adjacency test captured only 7,462 of these. In 18,981 cases another slot was idle.
+- All 15,196 close stop/start sequences started successfully. The stop interrupted a playing slot in 15,086 cases, including 8,693 replacements by a different phrase. Among all accepted starts, 971 began while another slot played the same phrase.
+- In the control renderer, defer selection to the second byte, then omit the pair only for an identical single-slot request on a busy voice. Retain stops, replacements and layers. Both channels matched sample for sample across 304,504,110 output frames. Busy masks also matched after every completed command. This uses the same emulator on both sides and checks its behavior only.
+- Keep duplicate writes in traces. Sending them to free slots would add layers not requested by the captured masks. The data does not identify the driver's allocation algorithm, polling behavior, BGM versus SFX ownership, or why two packs repeat their starts. All 30 idle-to-idle requests targeted slot 1. The six address bytes were present in VGM ROM blocks and decoded to start = stop = 0 (phrase 75 once, 76 four times and 0 twenty-five times). The renderer requires start < stop. This describes the supplied VGM image only. The survey reports these as `idleRanges` keyed by slot/phrase/start/stop/table coverage.

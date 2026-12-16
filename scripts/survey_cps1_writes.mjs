@@ -4,10 +4,13 @@ import {gunzipSync} from 'node:zlib';
 import {createHash} from 'node:crypto';
 import {Ym2612VGM} from '../docs/js/ym2612vgm.js';
 import {inspectSong} from '../docs/synth-cps1/vgm.js';
-import {createOkiCommandReader} from './cps1_oki_commands.mjs';
+import {createOkiSurveyReader} from './cps1_oki_commands.mjs';
+import {createVoiceReplay,voiceTotals} from './cps1_oki_replay.mjs';
 
 const files=process.argv.slice(2);
-if(!files.length) throw Error('Usage: node scripts/survey_cps1_writes.mjs song.vgz ...');
+const totals=files[0]==='--oki-replay'?voiceTotals():null;
+if(totals) files.shift();
+if(!files.length) throw Error('Usage: node scripts/survey_cps1_writes.mjs [--oki-replay] song.vgz ...');
 const sha=bytes=>createHash('sha256').update(bytes).digest('hex');
 const hashes=[],delays=[];
 let keys=0, starts=0, sameTime=0, stopped=0, repeated=0, repeatedAfterStop=0;
@@ -16,8 +19,9 @@ for(const file of files){
   const bytes=input[0]===31 && input[1]===139 ? gunzipSync(input) : input;
   hashes.push(sha(bytes));
   inspectSong(bytes);
-  const parser=new Ym2612VGM(bytes), read=createOkiCommandReader();
-  let sample=0,last,previous,prevOki;
+  const parser=new Ym2612VGM(bytes), read=createOkiSurveyReader();
+  const replay=totals && parser.header.okim6295Clock ? createVoiceReplay(parser.header.okim6295Clock,totals) : null;
+  let sample=0,last,previous;
   while(!parser.ended){
     const offset=parser.position, event=parser.step();
     if(event.type==='wait') sample+=event.samples;
@@ -32,26 +36,20 @@ for(const file of files){
       last={register,sample};
     }
     const cmd=read(event,sample,offset);
-    if(!cmd) continue;
+    if(!cmd){replay?.(event,sample,null);continue;}
     if(cmd.kind==='start-request'){
       starts++;
       if(cmd.selectSample===sample) sameTime++;
-      const mask=event.value>>4;
-      cmd.startByte=event.value;
-      cmd.afterStop=prevOki?.kind==='stop-request' && mask!==0 &&
-        prevOki.voices.join()===cmd.voices.join() && cmd.selectSample-prevOki.sample<=16;
       if(cmd.afterStop) stopped++;
-      if(prevOki?.kind==='start-request' && prevOki.startByte===cmd.startByte &&
-         prevOki.phrase===cmd.phrase && sample-prevOki.sample<=16){
-        repeated++;
-        if(prevOki.afterStop) repeatedAfterStop++;
-      }
+      if(cmd.repeat) repeated++;
+      if(cmd.repeatAfterStop) repeatedAfterStop++;
     }
-    prevOki=cmd;
+    replay?.(event,sample,cmd);
   }
+  replay?.({type:"end"},sample,null);
 }
 delays.sort((a,b)=>a-b);
 const quantile=p=>delays[Math.floor(p*(delays.length-1))]??null;
 console.log(JSON.stringify({files:files.length,corpusSha256:sha(hashes.sort().join('\n')),keys,
   adjacentKcKfKey:delays.length,zeroDelay:delays.filter(n=>n===0).length,
-  samples:[0,.05,.5,.95,1].map(quantile),starts,sameTime,stopped,repeated,repeatedAfterStop},null,2));
+  samples:[0,.05,.5,.95,1].map(quantile),starts,sameTime,stopped,repeated,repeatedAfterStop,...(totals?{replay:totals}:{})},null,2));
