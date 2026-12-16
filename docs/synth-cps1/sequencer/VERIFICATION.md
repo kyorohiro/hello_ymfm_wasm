@@ -506,3 +506,45 @@ All times are VGM samples. These nested selections overlap the earlier survey. E
 On Alpha 33 Credits Roll CH8 the last release was at 1765872. Operator parameters were written starting at 1879639. The next key command at 1879721 reused KC $3E and KF $0C without intervening pitch writes. Nine increments of 254 and a final increment of 238 reached KF $E8 at 1886691. The next attack at 1992689 retained $E8 and its ramp ended at $E8. The observed offset changed across the first ramp. This was the only qualifying run both inheriting pitch without a write and having operator programming between release and attack. The operator marker counts any write to $40–$5F or $80–$FF for that channel, even if unchanged. It cannot identify a score instrument command or establish causality.
 
 Replace only the endpoint KF with the attack KF in the ymfm control render. The first intervention changed 25173 of 25365 stereo frames. The next endpoint was already equal and changed zero of 25365 frames. Do not force an attack offset in playback. A synchronized score trace is needed to distinguish a new instrument's tuning, a bend or an explicit target.
+
+### Instrument programming order and attack KF
+
+Run the [292-file corpus](#held-tl-prediction) and the two Street Fighter II packs separately. The latter contains 92 files with corpus digest `2fe7b2a7b49677b0c0a6f83c7703a1c83adba2854887ccee0e80da1315a3e907`.
+
+```sh
+node scripts/survey_cps1_patch_order.mjs "$PACKS"/*/*.vgz
+node scripts/survey_cps1_patch_order.mjs "$PACKS"/*Fighter_II*/*.vgz
+node --test scripts/cps1_patch_order.test.mjs docs/synth-cps1/fm425-table.test.mjs
+```
+
+For each channel, observe the writes between an explicit all-slot release and the next nonzero key mask. Restart the window on repeated release. Carry register state across windows and require known feedback/algorithm, valid KC, KF and all 20 non-TL operator parameters at attack. Count a programming window when it includes at least one non-TL operator parameter write. This can include partial edits or multiple commands. VGM does not identify INSTR boundaries or driver revision.
+
+Compare the channel-relative subsequence of route ($20) and operator registers against this order, skipping absent addresses but rejecting duplicates or reversals. Ignore sensitivity, pitch and unrelated registers for this comparison.
+
+```text
+20
+40 48 50 58
+80 88 90 98
+A0 A8 B0 B8
+C0 C8 D0 D8
+E0 E8 F0 F8
+60 68 70 78
+```
+
+| Observation | All packs | Street Fighter II pair |
+| --- | ---: | ---: |
+| Attacks with known state | 252697 | 89647 |
+| Programming windows | 10047 | 1557 |
+| Subsequence matches | 9730 | 1555 |
+| Complete 25-address matches included above | 1535 | 239 |
+| Non-TL operator writes ascending | 10017 | 1555 |
+| TL present and all TL after non-TL parameters | 9678 | 1552 |
+| Operator subsequence matches previous slot-major preview | 0 | 0 |
+
+In the two SF2 packs, 796 programming windows wrote KC then KF, 627 wrote only KC and 134 wrote neither. This does not establish whether the original driver or a capture optimization omitted writes.
+
+The V4.25 table audition now uses the observed grouped order for its full 25-write batch. It retains all values, with no inserted delays or redundant-write suppression. The original two-entry fixture rendered identical stereo samples in ymfm across four blocks of 2048 frames when comparing this order with the previous slot-major order. This checks atomic preview batches only. Tests separately check register order on FM1–FM8.
+
+**Tuning control.** Compare all known attacks, including those without new programming. Group by feedback/algorithm (excluding pan), key mask and the 20 operator settings, then repeat with all four TL values required and included. Ignore channel, pitch, PMS/AMS and global state. A matching register signature cannot identify a ROM instrument.
+
+The [Credits Roll exception](#attack-pitch-inheritance) signature without TL occurred at 609 attacks across 11 files on FM1–4 and FM6–8. Raw KF values 0, 12, 24, 232 and 236 occurred 566, 1, 18, 20 and 4 times. With TL included, 21 attacks matched on CH8 of the same file, once at 12 and 20 times at 232. Across the corpus, 278 of 4958 signatures including TL had more than one KF. Keep signed instrument transpose and track bend separate. Resolving fine tuning needs the actual record, track state and commands before and after the transition.

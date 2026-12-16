@@ -56,12 +56,14 @@ export function fm425VolumeWrites(channel, record, volume) {
 export function fm425Patch(channel, record, outputBits = 0xc0, trackVolume = 127) {
   const algorithm = record[5] & 7, feedback = (record[5] >> 3) & 7;
   const writes = [fm425Route(channel, record, outputBits)];
-  for (let op = 0; op < 4; op++) {
-    const tl = slotLevel(record,op,trackVolume);
-    for (const [base,value] of [[0x40,record[20+op]], [0x60,tl], [0x80,record[24+op]],
-      [0xa0,record[28+op]], [0xc0,record[32+op]], [0xe0,record[36+op]]])
-      writes.push({register:base + channel + op * 8,value});
+  // Parameter-major, then TL, as observed in the SF2 register captures.
+  // Keep the full batch even when the previous instrument shares values.
+  for (const [base,index] of [[0x40,20],[0x80,24],[0xa0,28],[0xc0,32],[0xe0,36]]) {
+    for (let slot = 0; slot < 4; slot++)
+      writes.push({register:base + channel + slot * 8,value:record[index+slot]});
   }
+  for (let slot = 0; slot < 4; slot++)
+    writes.push({register:0x60 + channel + slot * 8,value:slotLevel(record,slot,trackVolume)});
   return {algorithm,feedback,keyMask:fm425KeyMask(record),writes};
 }
 

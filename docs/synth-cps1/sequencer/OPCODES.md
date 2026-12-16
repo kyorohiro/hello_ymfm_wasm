@@ -57,3 +57,7 @@ Bytes 20–23 enter the packed event path before the control-opcode switch, desp
 [Landing and release measurements](VERIFICATION.md#landing-and-release-during-pitch-ramps) support testing attack KF retention and continued pitch writes after Key Off. The $0D rate conversion and its interaction with $01 remain unresolved.
 
 [Attack pitch inheritance](VERIFICATION.md#attack-pitch-inheritance) documents an offset change across one ramp even though no KC/KF write preceded the new attack after release. The cause remains unresolved.
+
+### INSTR register order
+
+The V4.25 table preview writes route, then four slots per parameter group in the order DT1/MUL, KS/AR, AM/D1R, DT2/D2R, D1L/RR and finally TL. [Register comparisons and tuning controls](VERIFICATION.md#instrument-programming-order-and-attack-kf) support this relative order. Timing, skipped writes and instrument-specific fine tuning remain unverified.

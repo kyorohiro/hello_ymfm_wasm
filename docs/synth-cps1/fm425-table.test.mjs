@@ -223,3 +223,48 @@ test('held FM bend lowers and restores waveform frequency without another Key On
     assert.ok(Math.abs(periods[6]/periods[0] - 1) < .002);
   } finally { chip.dispose(); }
 });
+
+test('4.25 loads operator parameter groups before TL on all eight channels',()=>{
+  const record=readFm425Table(demoFm425)[0];
+  for(let i=20;i<40;i++) record[i]=i;
+  for(let ch=0;ch<8;ch++){
+    const {writes}=fm425Patch(ch,record);
+    const order=[0x20,0x40,0x48,0x50,0x58,0x80,0x88,0x90,0x98,
+      0xa0,0xa8,0xb0,0xb8,0xc0,0xc8,0xd0,0xd8,0xe0,0xe8,0xf0,0xf8,
+      0x60,0x68,0x70,0x78];
+    assert.deepEqual(writes.map(w=>w.register),order.map(a=>a+ch));
+    assert.deepEqual(writes.slice(1,21).map(w=>w.value),Array.from(record.slice(20)));
+    assert.deepEqual(writes.slice(-4).map(w=>w.value),[18,127,127,127]);
+  }
+});
+
+test('4.25 grouped and slot-major writes render identical stereo for atomic batches',async()=>{
+  const module=await factory({wasmBinary:readFileSync(new URL('../generated/ym2151_wasm.wasm',import.meta.url))});
+  const score=Cps1Score.fromBinary(assembleSong(source,options),options);
+  const frames=Array.from({length:4},()=>score.stepTick());
+  async function render(legacy){
+    const chip=await Ym2151.create({moduleFactory:async()=>module});
+    const pcm=[];
+    try{
+      for(const frame of frames){
+        for(const row of frame.instructions){
+          let writes=row.fmPatch?.writes??row.fmPreview?.writes??[];
+          if(legacy && row.fmPatch){
+            const slot=a=>a===32?-1:(a&24);
+            writes=[...writes].sort((a,b)=>slot(a.register)-slot(b.register)||a.register-b.register);
+          }
+          for(const {register,value} of writes){
+            chip.write(0,register);
+            chip.write(1,value);
+          }
+        }
+        const {left,right}=chip.generateStereo(2048);
+        pcm.push(left.slice(),right.slice());
+      }
+      return pcm;
+    }finally{chip.dispose();}
+  }
+  const current=await render(false);
+  assert.ok(current.some(channel=>channel.some(v=>v!==0)));
+  assert.deepEqual(current,await render(true));
+});
