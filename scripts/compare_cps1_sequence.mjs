@@ -79,7 +79,7 @@ export function compareRam(bus,input,{ramMap,...options}){
   if(!Array.isArray(maps)||!maps.length) throw Error('Missing RAM track maps');
   const fields={tempo}, markers=new Map(), slots=new Set();
   const prefix=slot=>multi?slot+'.':'';
-  for(const {slot,marker,wait,gate,pc,loops={}} of maps){
+  for(const {slot,marker,wait,gate,pc,noteFlags,loops={}} of maps){
     if(slots.has(slot)) throw Error('Duplicate RAM track '+slot);
     slots.add(slot);
     if(multi){
@@ -89,6 +89,7 @@ export function compareRam(bus,input,{ramMap,...options}){
     const key=prefix(slot);
     fields[key+'wait']=wait;
     fields[key+'gate']=gate;
+    if(noteFlags!==undefined) fields[key+'noteFlags']=noteFlags;
     if(pc!==undefined) fields[key+'pc']=pc;
     for(const [n,bytes] of Object.entries(loops)){
       if(!/^[0-3]$/.test(n)) throw Error('Invalid loop slot '+n);
@@ -107,11 +108,12 @@ export function compareRam(bus,input,{ramMap,...options}){
     const expected={tempo}, order=[];
     // getState preserves the sequencer's slot order, independent of config order.
     const active=Object.keys(tracks).filter(slot=>slots.has(slot)&&!ended.has(slot));
-    for(const {slot,loops={},pc} of maps){
+    for(const {slot,loops={},pc,noteFlags} of maps){
       if(!Object.hasOwn(tracks,slot)) throw Error('Missing track '+slot);
       const track=tracks[slot], key=prefix(slot);
       expected[key+'wait']=track.wait;
       expected[key+'gate']=track.gate;
+      if(noteFlags!==undefined) expected[key+'noteFlags']=track.noteFlags;
       if(pc!==undefined) expected[key+'pc']=track.pc;
       for(const n of Object.keys(loops))
         expected[key+'loop'+n]=track.loops[n]?.remaining??0;

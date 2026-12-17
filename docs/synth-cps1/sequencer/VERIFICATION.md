@@ -724,3 +724,20 @@ The following `ramMap` replaces the single-track map. Capture $D000–$D022 incl
 ```
 
 Each marker is a distinct store address visited once per active track, including its END tick. Count marker visits even when the value is unchanged. The shared boundary follows all updates. Previously ended tracks retain their final values without another marker. Optional `pc` and `loops` fields also work with the single-track map. Loop keys are 0–3 and an inactive counter is represented by zero. Missing bytes remain unknown. Confirm these conventions and addresses independently for any real driver. This measures a synthetic implementation of the audition rules, with no evidence yet for original slot order, count-zero behavior or loop breaks.
+
+### Zero count, nested loops and conditional exit
+
+The fifth fixture in `python3 scripts/check_cps1_mame.py` runs a synthetic FM1 track in MAME 0.289. Its Z80 routine implements the audition rules for absolute destinations, selector 1 and the four counter slots. This is a consistency test of the 4.25 profile. No original driver code was executed.
+
+| Tick | Observed synthetic execution |
+| --- | --- |
+| 3 | Slot 0 loads zero and falls through. The first note plays once. |
+| 9, 12 | Slot 1 goes from 1 to 0. Slot 2 branches back with 1 remaining on tick 12. |
+| 18, 21 | Slots 1 and 2 both hold 1 at tick 18. Both clear on tick 21. |
+| 24, 30 | Slot 3 is inactive, then has 2 remaining. Both breaks fall through without changing flags. |
+| 36 | Slot 3 has 1 remaining. The break clears it, sets flags to $20 and jumps to $4035. The next note lasts two ticks with gate 1. |
+| 38 | END leaves PC at $4037. |
+
+All 39 post-tick snapshots matched for wait, gate, tempo, next PC, note flags, counter bytes and relative vector count. A separate check at the Z80 opcode reader verified 26 fetches including multiple commands during one tick. The fixture consumes TEMPO before the first interrupt. For this program only, $D000–$D003 hold the counters and $D004 holds flags. Set optional `noteFlags` to `[53252]` in the corresponding RAM track map. Identify the correct address separately for any other program.
+
+Node tests exercise zero, nested reuse and all four break slots in profiles 2.00, 3.50, 4.25, 5.00 and 5.02, including preserving octave bits while replacing tie and duration flags. Original zero-count underflow, counter representation and the break mask remain unverified.

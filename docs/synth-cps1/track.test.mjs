@@ -74,3 +74,50 @@ test('zero duration resumes immediately; conflicting loop slot reports both exec
   assert.throws(() => track.stepInstruction(), /4005.*Loop slot already in use/);
   assert.deepEqual(track.getState(), before);
 });
+
+test('zero count falls through and an inner slot can restart on every outer pass',()=>{
+  for(const version of ['2.00','3.50','4.25','5.00','5.02']){
+    const track=makeTrack(`zero:
+LOOP 0, 0, zero
+outer:
+inner:
+LOOP 1, 1, inner
+LOOP 2, 1, outer
+END`,version);
+    const counters=[];
+    for(let i=0;i<8;i++){
+      track.stepInstruction();
+      counters.push(track.getState().loops.map(loop=>loop?.remaining??0).join(''));
+    }
+    assert.deepEqual(counters,['0000','0100','0000','0010','0110','0010','0000','0000'],version);
+    assert.ok(track.ended);
+  }
+});
+
+test('all break slots skip at inactive and two, then clear at one and merge flags',()=>{
+  for(const version of ['2.00','3.50','4.25','5.00','5.02']){
+    for(let slot=0;slot<4;slot++){
+      const track=makeTrack(`OCTAVE 5
+TOGGLE_TIE
+again:
+LOOP_BREAK ${slot}, $20, done
+LOOP ${slot}, 2, again
+done:
+NOTE 17, 1
+END`,version);
+      track.stepInstruction();
+      track.stepInstruction();
+      for(const remaining of [null,2,1]){
+        assert.equal(track.getState().loops[slot]?.remaining??null,remaining);
+        assert.equal(track.stepInstruction().mnemonic,'LOOP_BREAK');
+        if(remaining===1) break;
+        assert.equal(track.getState().noteFlags,0x45);
+        assert.equal(track.stepInstruction().mnemonic,'LOOP');
+      }
+      assert.equal(track.getState().loops[slot],null);
+      assert.equal(track.getState().noteFlags,0x25);
+      assert.equal(track.stepInstruction().mnemonic,'NOTE');
+      assert.equal(track.getState().wait,2);
+    }
+  }
+});

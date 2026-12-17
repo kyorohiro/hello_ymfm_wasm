@@ -94,3 +94,11 @@ test('RAM counter mismatches identify track, loop slot and first affected tick',
   assert.throws(()=>change({slot:a.slot}),/Duplicate/);
   assert.equal(change({pc:[0xd00a,0xd00b]}).firstMismatch.observed['FM1.pc'],null);
 });
+
+test('RAM comparison detects a note flag difference even with the same wait and gate',()=>{
+  const config={ticks:1,ramMap:{...ramMap,noteFlags:[0xd005]}};
+  const compare=value=>compareRam([store(5,value),...ramBus],sourceRam,config);
+  assert.equal(compare(0).matchedTicks,1);
+  const {expected,observed}=compare(32).firstMismatch;
+  assert.deepEqual(observed,{...expected,noteFlags:32});
+});

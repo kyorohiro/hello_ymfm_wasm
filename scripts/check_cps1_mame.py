@@ -220,3 +220,118 @@ with tempfile.TemporaryDirectory() as tmp:
     report=json.loads(result.stdout)
     assert report['matchedTicks']==13 and report['firstMismatch'] is None
     print('Synthetic FM1/FM2 order, next PC and loop counters matched',report['matchedTicks'],'ticks')
+
+    # Fifth fixture exercises the four absolute LOOP slots on a single track.
+    source = """TRACK FM1
+TEMPO 256
+zero:
+NOTE 12, 1
+LOOP 0, 0, zero
+outer:
+NOTE 13, 1
+inner:
+NOTE 14, 1
+LOOP 1, 1, inner
+LOOP 2, 1, outer
+again:
+NOTE 15, 1
+LOOP_BREAK 3, $20, done
+NOTE 16, 1
+LOOP 3, 2, again
+done:
+NOTE 17, 1
+END"""
+    song = assemble(source)
+    assert song[25:]==bytes.fromhex('05 0100 2c 0e00401c 2d 2e 0f014022 10014021 '
+                                   '2f 15204035 30 1102402b 31 17')
+    data = bytearray(audio.stat().st_size)
+    # Clear four counters and flags, then consume the fixed TEMPO at startup.
+    boot = (bytes.fromhex('f3 01 0000 0b 78 b1 20 fb 31 ffd7 ed56')
+            + bytes.fromhex('af 2100d0 0605 7723 10fc 211940 23 7e23 3221d0 7e23 3220d0')
+            + ym(0x12,200) + ym(0x14,10) + bytes.fromhex('fb 76 18 fd'))
+    data[:3] = bytes.fromhex('c3 0002')
+    data[0x200:0x200+len(boot)] = boot
+
+    # Small Z80 routine for duration selector 1, LOOP, LOOP_BREAK and END.
+    # HL = next opcode, BC = wait/gate, DE = address of chosen counter.
+    code = bytearray()
+    labels, jumps = {}, []
+    def emit(hex_bytes):
+        code.extend(bytes.fromhex(hex_bytes))
+    def label(name):
+        labels[name] = len(code)
+    def jump(op, target):
+        jumps.append((len(code)+1,target))
+        code.extend([op,0])
+    emit('79 b7 2801 0d 78 b7 2803 05')
+    jump(0x20,'publish')
+    label('fetch')
+    emit('7e23 fe17')
+    jump(0x28,'end')
+    emit('fe20')
+    jump(0x30,'note')
+    emit('d60e fe04')
+    jump(0x30,'break')
+    emit('5f 16d0 1a b7')  # read selected counter
+    jump(0x20,'decrement')
+    emit('7e')
+    jump(0x18,'store')
+    label('decrement')
+    emit('3d')
+    label('store')
+    emit('12 23 b7')
+    jump(0x20,'target')
+    emit('2323')
+    jump(0x18,'fetch')
+    label('break')
+    emit('e603 5f 16d0 1a fe01')
+    jump(0x28,'take')
+    emit('232323')
+    jump(0x18,'fetch')
+    label('take')
+    emit('af 12 3a04d0 e697 b6 3204d0 23')  # clear slot, merge flags
+    label('target')
+    emit('7e23 6e 67')
+    jump(0x18,'fetch')
+    label('note')
+    emit('3a04d0 e620 0603 2801 05 48 0d')  # 3 or 2 ticks, gate=wait-1
+    label('publish')
+    emit('af c9')
+    label('end')
+    emit('3e01 c9')
+    for pos,target in jumps:
+        displacement = labels[target]-pos-1
+        assert -128<=displacement<=127
+        code[pos] = displacement & 255
+    data[0x100:0x100+len(code)] = code
+    # Preserve the completion flag during publication. Stop on END.
+    handler = (bytes.fromhex('cd0001 f5 78 3205d0 79 3206d0 2207d0 f1 3209d0 b7')
+               + bytes([0x20,len(resume)]) + resume + ym(0x14,0x20) + bytes.fromhex('ed4d'))
+    data[0x38:0x38+len(handler)] = handler
+    data[0x4000:0x4000+len(song)] = song
+    audio.write_bytes(data)
+    log.write_text(run(CPS1_VECTOR='0038',CPS1_RAM_FIRST='D000',CPS1_RAM_LAST='D021',
+                       CPS1_SCORE_FIRST='4019',CPS1_SCORE_LAST='4036'))
+    trace.write_bytes(subprocess.check_output(['node',scripts/'trace_cps1_mame.mjs',log]))
+    bus = json.loads(trace.read_bytes())['bus']
+    ram = dict(slot='FM1',compareVectors=True,boundary=0xd009,wait=[0xd005],gate=[0xd006],
+               pc=[0xd007,0xd008],noteFlags=[0xd004],tempo=[0xd020,0xd021],
+               loops={n:[0xd000+n] for n in range(4)})
+    config.write_text(json.dumps(dict(source=source,ticks=39,ramMap=ram)))
+    result = subprocess.run(['node',scripts/'compare_cps1_sequence.mjs',trace,config],
+                            capture_output=True,text=True)
+    assert result.returncode==0, result.stdout or result.stderr
+    assert json.loads(result.stdout)['matchedTicks']==39
+    assert [e['value'] for e in bus if e['address']==0xd009]==[0]*38+[1]
+    # Verify all intermediate opcodes, including several on the same tick.
+    fetched = {}
+    tick = -1
+    for event in bus:
+        if event['port']=='vectorRead':
+            tick += 1
+        if event['port']=='scoreRead' and event['z80Pc']==0x101+labels['fetch']:
+            fetched.setdefault(tick,[]).append(event['value'])
+    assert fetched=={0:[0x2c],3:[0xe,0x2d],6:[0x2e],9:[0xf,0x2e],12:[0xf,0x10,0x2d],
+                     15:[0x2e],18:[0xf,0x2e],21:[0xf,0x10,0x2f],24:[0x15,0x30],
+                     27:[0x11,0x2f],30:[0x15,0x30],33:[0x11,0x2f],36:[0x15,0x31],38:[0x17]}, fetched
+    print('Synthetic zero, nested LOOP and LOOP_BREAK matched 39 ticks and',sum(map(len,fetched.values())),'fetches')
