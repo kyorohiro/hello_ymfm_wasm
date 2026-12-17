@@ -56,6 +56,7 @@ export function parseMameBus(log,first=0,until=Infinity){
     const origin={busEvent:id,sample,z80Pc,value,...context};
     if(address===0xf001){
       if(!latch) throw Error('YM2151 data without address at bus event '+id);
+      Object.assign(bus.at(-1),latch);
       writes.push({...origin,chip:'YM2151',...latch});
     }else if(address===0xf002) writes.push({...origin,chip:'MSM6295',register:0});
   }

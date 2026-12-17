@@ -2,6 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {assembleSong} from './sequencer/assembler.js';
+import {eventsForTick} from './sequencer/dispatch.js';
 import {Cps1Score} from './sequencer/score.js';
 
 function load(source) {
@@ -102,5 +103,29 @@ test('out-of-range held bend keeps the last valid base and other revisions retai
     const options={version,base:0x4000};
     const image=assembleSong('TRACK FM1\nBEND 4\nNOTE 13, 1\nEND',options);
     assert.ok(Cps1Score.fromBinary(image,options).stepTick().instructions[1].fmPreview.reason);
+  }
+});
+
+test('gate expiry precedes a simultaneous attack on a different track',()=>{
+  const score=load('TRACK FM1\nGATE 128\nNOTE 13, 2\nEND\nTRACK FM2\nREST 1\nNOTE 14, 1\nEND');
+  for(let i=0;i<3;i++) score.stepTick();
+  const frame=score.stepTick();
+  assert.equal(frame.tick,3);
+  assert.deepEqual(frame.gateReleases.map(e=>e.write),[{register:8,value:0}]);
+  const keys=eventsForTick(frame).flatMap(row=>row.fmPreview?.writes??[]).filter(w=>w.register===8);
+  assert.deepEqual(keys.map(w=>w.value),[0,121]);
+});
+
+test('tie suppresses preview through the following note, then normal key timing returns',()=>{
+  for(const pitch of [13,14]){
+    const score=load('TRACK FM1\nTOGGLE_TIE\nNOTE 13, 1\nTOGGLE_TIE\nNOTE '+pitch+', 1\nNOTE 13, 1\nEND');
+    const keys=[];
+    while(!score.ended){
+      const frame=score.stepTick();
+      for(const e of frame.gateReleases) keys.push([frame.tick,e.write.value]);
+      for(const row of frame.instructions)
+        for(const w of row.fmPreview?.writes??[]) if(w.register===8) keys.push([frame.tick,w.value]);
+    }
+    assert.deepEqual(keys,[[6,120],[8,0]]);
   }
 });

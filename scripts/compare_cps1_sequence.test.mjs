@@ -102,3 +102,15 @@ test('RAM comparison detects a note flag difference even with the same wait and 
   const {expected,observed}=compare(32).firstMismatch;
   assert.deepEqual(observed,{...expected,noteFlags:32});
 });
+
+test('compare selected FM keys per boundary, including missing, extra and delayed releases',()=>{
+  const key=value=>({port:'ymData',access:'W',register:8,value});
+  const source=sourceRam.replace('NOTE','INSTR 0\nNOTE');
+  const config={ticks:2,ramMap:{...ramMap,compareKeys:true}};
+  const check=(first,second)=>compareRam([...first,...ramBus.slice(0,6),...second,...ramBus.slice(6)],source,config);
+  assert.equal(check([key(121),key(120)],[key(0)]).matchedTicks,2);
+  assert.equal(check([key(120)],[]).firstMismatch.expected.keys,'0');
+  assert.equal(check([key(120),key(0)],[]).firstMismatch.tick,0);
+  assert.equal(check([key(120)],[key(0),key(0)]).firstMismatch.observed.keys,'0,0');
+  assert.throws(()=>check([{...key(120),register:undefined}],[]),/Re-import/);
+});

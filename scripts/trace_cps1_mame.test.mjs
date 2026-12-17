@@ -32,6 +32,8 @@ test('resolve an address before the requested window, including repeated data wr
   const {writes,bus}=parseMameBus(log,2,6);
   assert.equal(bus.length,4);
   assert.equal(writes[0].addressEvent,0);
+  assert.equal(bus[0].register,0x28);
+  assert.equal(bus[0].addressEvent,0);
   assert.equal(writes.length,3);
   assert.equal(parseMameBus(log,8).writes[0].register,40);
 });

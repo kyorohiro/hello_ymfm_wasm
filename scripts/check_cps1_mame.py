@@ -263,6 +263,13 @@ END"""
     def jump(op, target):
         jumps.append((len(code)+1,target))
         code.extend([op,0])
+    def install_routine():
+        for pos,target in jumps:
+            displacement = labels[target]-pos-1
+            assert -128<=displacement<=127
+            code[pos] = displacement & 255
+        data[0x100:0x100+len(code)] = code
+
     emit('79 b7 2801 0d 78 b7 2803 05')
     jump(0x20,'publish')
     label('fetch')
@@ -299,11 +306,7 @@ END"""
     emit('af c9')
     label('end')
     emit('3e01 c9')
-    for pos,target in jumps:
-        displacement = labels[target]-pos-1
-        assert -128<=displacement<=127
-        code[pos] = displacement & 255
-    data[0x100:0x100+len(code)] = code
+    install_routine()
     # Preserve the completion flag during publication. Stop on END.
     handler = (bytes.fromhex('cd0001 f5 78 3205d0 79 3206d0 2207d0 f1 3209d0 b7')
                + bytes([0x20,len(resume)]) + resume + ym(0x14,0x20) + bytes.fromhex('ed4d'))
@@ -335,3 +338,90 @@ END"""
                      15:[0x2e],18:[0xf,0x2e],21:[0xf,0x10,0x2f],24:[0x15,0x30],
                      27:[0x11,0x2f],30:[0x15,0x30],33:[0x11,0x2f],36:[0x15,0x31],38:[0x17]}, fetched
     print('Synthetic zero, nested LOOP and LOOP_BREAK matched 39 ticks and',sum(map(len,fetched.values())),'fetches')
+
+    # Sixth fixture. Exercise audition policy, not a claim about game tie handling.
+    source = """TRACK FM1
+TEMPO 256
+INSTR 0
+GATE 255
+NOTE 13, 1
+GATE 85
+NOTE 13, 1
+GATE 86
+NOTE 14, 1
+GATE 0
+NOTE 14, 1
+GATE 128
+NOTE 13, 1
+TOGGLE_TIE
+NOTE 13, 1
+NOTE 14, 1
+TOGGLE_TIE
+NOTE 14, 1
+NOTE 13, 1
+END"""
+    song = assemble(source)
+    assert song[25:]==bytes.fromhex('05 0100 0800 06ff 2d 0655 2d 0656 2e 0600 2e '
+                                   '0680 2d 01 2d 2e 01 2e 2d 17')
+    # Same boot, publish routine and IM 1 layout as fixture five. Skip INSTR 0.
+    # D holds the factor, E the previous tie bit, D000 arms gate expiry.
+    code, labels, jumps = bytearray(), {}, []
+    emit('79 b7')
+    jump(0x28,'wait')
+    emit('0d')
+    jump(0x20,'wait')
+    emit('3a00d0 b7')
+    jump(0x28,'wait')
+    code.extend(ym(8,0))
+    emit('af 3200d0')
+    label('wait')
+    emit('78 b7')
+    jump(0x28,'init')
+    emit('05')
+    jump(0x20,'publish')
+    jump(0x18,'fetch')
+    label('init')
+    emit('2323 1e00')
+    label('fetch')
+    emit('7e23 fe17')
+    jump(0x28,'end')
+    emit('fe06')
+    jump(0x20,'toggle')
+    emit('5623')
+    jump(0x18,'fetch')
+    label('toggle')
+    emit('fe01')
+    jump(0x20,'note')
+    emit('3a04d0 ee40 3204d0')
+    jump(0x18,'fetch')
+    label('note')
+    # Count the two possible carries in factor + factor + factor.
+    emit('0603 0e00 7a 82 3001 0c 82 3001 0c')
+    # OR current and previous tie, then latch current without changing flags.
+    emit('3a04d0 b3 3a04d0 5f')
+    jump(0x20,'publish')
+    code.extend(ym(8,0x78))
+    emit('79 3200d0')
+    label('publish')
+    emit('af c9')
+    label('end')
+    emit('3e01 c9')
+    install_routine()
+    data[0x4000:0x4000+len(song)] = song
+    audio.write_bytes(data)
+    log.write_text(run(CPS1_VECTOR='0038',CPS1_RAM_FIRST='D000',CPS1_RAM_LAST='D021'))
+    trace.write_bytes(subprocess.check_output(['node',scripts/'trace_cps1_mame.mjs',log]))
+    timer = json.loads(trace.read_bytes())
+    vectors = [e['id'] for e in timer['bus'] if e['port']=='vectorRead']
+    keys = [(vectors.index(w['vectorEvent']),w['value']) for w in timer['writes'] if w['register']==8]
+    assert len(vectors)==28 and keys==[(0,120),(2,0),(3,120),(6,120),(7,0),(9,120),
+                                      (12,120),(13,0),(24,120),(25,0)], keys[:30]
+    ram = dict(slot='FM1',compareVectors=True,compareKeys=True,boundary=0xd009,
+               wait=[0xd005],gate=[0xd006],pc=[0xd007,0xd008],noteFlags=[0xd004],
+               tempo=[0xd020,0xd021])
+    config.write_text(json.dumps(dict(source=source,ticks=28,ramMap=ram)))
+    result = subprocess.run(['node',scripts/'compare_cps1_sequence.mjs',trace,config],
+                            capture_output=True,text=True)
+    assert result.returncode==0, result.stdout or result.stderr
+    assert json.loads(result.stdout)['matchedTicks']==28
+    print('Synthetic gate rounding and tie suppression matched 28 ticks and',len(keys),'key writes')

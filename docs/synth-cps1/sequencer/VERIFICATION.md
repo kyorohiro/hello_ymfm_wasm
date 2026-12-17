@@ -741,3 +741,22 @@ The fifth fixture in `python3 scripts/check_cps1_mame.py` runs a synthetic FM1 t
 All 39 post-tick snapshots matched for wait, gate, tempo, next PC, note flags, counter bytes and relative vector count. A separate check at the Z80 opcode reader verified 26 fetches including multiple commands during one tick. The fixture consumes TEMPO before the first interrupt. For this program only, $D000–$D003 hold the counters and $D004 holds flags. Set optional `noteFlags` to `[53252]` in the corresponding RAM track map. Identify the correct address separately for any other program.
 
 Node tests exercise zero, nested reuse and all four break slots in profiles 2.00, 3.50, 4.25, 5.00 and 5.02, including preserving octave bits while replacing tie and duration flags. Original zero-count underflow, counter representation and the break mask remain unverified.
+
+### Gate rounding and tie preview
+
+The sixth Z80 fixture in `python3 scripts/check_cps1_mame.py` exercises the current 4.25 **audition policy**. It deliberately skips patch loading and pitch writes, uses a four-operator key mask and sends real $08 writes to MAME's YM2151. No audio or game-driver equivalence is inferred. The CPU counts the carries in three additions of the gate factor starting from zero. The Sequencer takes the high byte of the product. Each note waits three ticks.
+
+| Tick starting the note | Factor | Gate ticks | Key On / Off ticks |
+| --- | --- | --- | --- |
+| 0 | 255 | 2 | 0 / 2 |
+| 3 | 85 | 0 | 3 / none |
+| 6 | 86 | 1 | 6 / 7 |
+| 9 | 0 | 0 | 9 / none |
+| 12 | 128 | 1 | 12 / 13 |
+| 15, 18 | 128 | 1 | none, tie flag set |
+| 21 | 128 | 1 | none, first note after tie |
+| 24 | 128 | 1 | 24 / 25 |
+
+The test ends at tick 27. MAME 0.289 matched all 28 snapshots and ten key writes. A repeated Key On without a preceding Key Off is counted as a write, with no claim of audible retrigger. The preview omits tied attacks and the following transition. This leaves original legato behavior unresolved. Separate Node tests cover unchanged and changed pitch after a tie and simultaneous FM1 release before FM2 attack.
+
+To check a local capture, add `"compareKeys": true` to the RAM map and regenerate the trace JSON with `trace_cps1_mame.mjs`. Choose boundaries after both track publication and key writes. The comparison includes every YM $08 data byte for mapped FM channels since the previous boundary (or the window start). The report's `keys` lists ordered decimal bytes including repeated values. An empty string means no writes. A zero byte is FM1 Key Off. Use a matching INSTR and instrument table because the audition only dispatches initialized slots. This checks tick placement and order. Use the separate ordered bus comparison for sub-tick timing.
