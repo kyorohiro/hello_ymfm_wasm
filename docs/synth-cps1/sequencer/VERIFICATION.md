@@ -817,3 +817,25 @@ node scripts/compare_cps1_oki_bus.mjs bus.json mapped-oki.rom 1
 ```
 
 The comparator assumes 1 MHz, advances in 44100 Hz frames, preserves same-frame bus order and reports the first differing status with command context. Reads do not clear a pending selection. A $F004 program bank store does not change this sample image. The Node tests separately exercise the 4.25 Sequencer's two demo instrument selections with two note codes and four explicit audition slots. Neither test establishes the original driver's BGM/SFX ownership, allocation or polling rules.
+
+### MSM6295 attenuation and competing requests
+
+Run `python3 scripts/check_cps1_mame.py`. The tenth fixture records MAME 0.289 sf2ce mono 16-bit WAV at 44100 Hz with FM silent. It replays the same bus times and sample image through Tetorica, collecting the left float output through the optional fourth argument to `compareOkiBus`. WAV, ROM and captures are temporary. The two original ADPCM phrases use runs of nibble 3 and B with periods of 32 and 16 nibbles. These signals keep the step index constant and do not exercise clipping or the full decoder.
+
+For each attenuation code use frames [200,1400) relative to the start command's second byte. Divide RMS by each renderer's own code-0 RMS. This removes board gain. The acceptance limit is 0.01 absolute difference in normalized level.
+
+| Code | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9–15 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| MAME | 1 | .6841 | .4992 | .3398 | .2472 | .1835 | .1216 | .0898 | .0590 | 0 |
+| Tetorica | 1 | .6873 | .5029 | .3457 | .2512 | .1883 | .1255 | .0941 | .0627 | 0 |
+
+A long phrase on V1 stands in for BGM. About 36 ms later the Z80 requests a short effect. Measure 500 frames starting at offsets 1700 and 2500 from the background start, still relative to the same code-0 baseline. The short window covers a different part of the waveform, so the background alone need not read exactly 1.
+
+| Request | MAME during / after | Tetorica during / after |
+| --- | --- | --- |
+| Background only | 1.0481 / 1.0388 | 1.0463 / .9930 |
+| Effect to busy V1 | 1.0486 / 1.0380 | 1.0446 / 1.0025 |
+| Effect to idle V2 | 1.4574 / 1.0373 | 1.4589 / 1.0006 |
+| Stop V1 then start effect there | .4905 / 0 | .4967 / 0 |
+
+One alignment from the first burst (Pearson correlation, ±25 frames) placed the MAME window 10 frames later. With this offset held fixed, minimum correlation was .90915 across the nine audible codes and four effect trials. The regression threshold is .85. This comparison does not establish sample equality, absolute gain or a fixed hardware latency. Separate Node controls compare Tetorica PCM exactly against the background, the sum of independent voices and the replacement from the stop frame. Silent attenuation codes still occupied the slot. The synthetic program chooses slots explicitly. Original BGM and effect priority, attenuation mapping and preemption rules remain open.

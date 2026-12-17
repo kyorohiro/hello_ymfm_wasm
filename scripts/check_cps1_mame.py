@@ -1,6 +1,9 @@
 # SPDX-License-Identifier: BSD-3-Clause
 """Run an original Z80 I/O fixture in MAME with temporary blank ROM regions."""
+import math
+import struct
 import subprocess
+import wave
 import json
 import os
 import tempfile
@@ -43,8 +46,8 @@ with tempfile.TemporaryDirectory() as tmp:
     audio = folder / machine.find("rom[@region='audiocpu']").attrib['name']
     env = {k:v for k,v in os.environ.items() if not k.startswith('CPS1_')}
     env['SDL_VIDEO_DRIVER']='dummy'
-    def run(**probes):
-        result = subprocess.run(['mame','sf2ce','-noreadconfig','-rompath',tmp,'-bench','2',
+    def run(*options, **probes):
+        result = subprocess.run(['mame','sf2ce','-noreadconfig','-rompath',tmp,'-bench','2',*options,
             '-autoboot_delay','0','-autoboot_script',str(scripts / 'capture_cps1_bus.lua')],
             cwd=tmp, env={**env,**probes}, capture_output=True, text=True, timeout=45)
         if result.returncode:
@@ -671,3 +674,78 @@ END"""
     report = json.loads(result.stdout)
     assert report==dict(starts=11,stops=5,busyRequests=2,reads=22,mismatches=0,firstMismatch=None), report
     print('Synthetic MSM6295 matched 22 busy masks across 11 starts and 5 stops')
+
+    # Tenth fixture. Distinct, low-level triangular waves made from ADPCM
+    # nibbles with a constant step index. No FM or other sound sources.
+    sample[0x400:0x600] = (b'\x33'*8+b'\xbb'*8)*32
+    sample[0x800:0x840] = (b'\x33'*4+b'\xbb'*4)*8
+    bank.write_bytes(sample)
+    (folder/machine.find("rom[@region='oki'][@offset='0']").attrib['name']).write_bytes(sample[:0x20000])
+    program = bytearray.fromhex('f3 01 0000 0b 78 b1 20 fb 3e01 3206f0')
+    for attenuation in range(16):
+        oki(0x81,0x10|attenuation)
+        wait_oki()
+        oki(0x08)
+        program.extend(bytes.fromhex('01 c409 0b 78 b1 20 fb'))
+    for effect in [(),(0x8b,0x10),(0x8b,0x20),(0x08,0x8b,0x10)]:
+        oki(0x81,0x10)
+        wait_oki()
+        oki(*effect)
+        wait_oki()
+        oki(0x78)
+        program.extend(bytes.fromhex('01 c409 0b 78 b1 20 fb'))
+    program.append(0x76)
+    audio.write_bytes(program.ljust(audio.stat().st_size,b'\0'))
+    wav = Path(tmp)/'output.wav'
+    log.write_text(run('-wavwrite',str(wav),'-samplerate','44100'))
+    trace.write_bytes(subprocess.check_output(['node',scripts/'trace_cps1_mame.mjs',log]))
+    with wave.open(str(wav)) as recording:
+        assert (recording.getframerate(),recording.getnchannels(),recording.getsampwidth())==(44100,1,2)
+        frames = recording.getnframes()
+        reference = struct.unpack(f'<{frames}h',recording.readframes(frames))
+    raw = subprocess.check_output(['node','--input-type=module','-e',"""
+        import {readFileSync} from 'node:fs';
+        import {compareOkiBus} from './scripts/compare_cps1_oki_bus.mjs';
+        const report=compareOkiBus(JSON.parse(readFileSync(process.argv[1])),readFileSync(process.argv[2]),
+          undefined, block=>process.stdout.write(Buffer.from(block.buffer,block.byteOffset,block.byteLength)));
+        if(report.mismatches) throw Error(JSON.stringify(report.firstMismatch));
+    """,trace,bank],cwd=scripts.parent)
+    replay = struct.unpack(f'={len(raw)//4}f',raw)
+    writes = [e for e in json.loads(trace.read_bytes())['bus'] if e['port']=='oki' and e['access']=='W']
+    starts = [writes[i+1]['sample'] for i,e in enumerate(writes) if e['value']==0x81]
+    assert len(starts)==20
+    def rms(x):
+        return math.sqrt(sum(v*v for v in x)/len(x))
+
+    def measure(pcm):
+        levels = [rms(pcm[t+200:t+1400]) for t in starts[:16]]
+        assert levels[0]>0 and levels[9:]==[0]*7, levels
+        relative = [level/levels[0] for level in levels]
+        assert all(a>b for a,b in zip(relative[:8],relative[1:9])), relative
+        # Four trials: background alone, busy request, overlay, replacement.
+        during,after = [[rms(pcm[t+n:t+n+500])/levels[0] for t in starts[16:]]
+                        for n in (1700,2500)]
+        assert abs(during[1]-during[0])<0.03 and during[2]>during[0]*1.25, during
+        assert 0.35<during[3]<0.65, during
+        assert all(abs(x-1)<0.08 for x in after[:3]) and after[3]==0, after
+        return relative,during,after
+
+    def correlation(t,lag):
+        a,b = reference[t+lag:t+lag+500],replay[t:t+500]
+        assert len(a)==len(b)==500
+        x,y = sum(a)/len(a),sum(b)/len(b)
+        cross = sum((v-x)*(w-y) for v,w in zip(a,b,strict=True))
+        return cross/math.sqrt(sum((v-x)**2 for v in a)*sum((w-y)**2 for w in b))
+
+    # One alignment from the first burst only. Never re-align individual notes.
+    lag = max(range(-25,26),key=lambda n:correlation(starts[0]+200,n))
+    windows = [t+200 for t in starts[:9]]+[t+1700 for t in starts[16:]]
+    correlations = [correlation(t,lag) for t in windows]
+    assert min(correlations)>0.85, correlations
+    measurements = [measure(pcm) for pcm in (reference,replay)]
+    for label,values in zip(('MAME','Tetorica'),measurements):
+        for key,row in zip(('attenuation','during','after'),values):
+            print(label,key,[round(x,4) for x in row])
+    errors = [max(abs(a-b) for a,b in zip(left,right)) for left,right in zip(*measurements)]
+    assert errors[0]<0.01 and max(errors[1:])<0.08, errors
+    print('MSM6295 PCM lag',lag,'frames, min correlation',round(min(correlations),5))

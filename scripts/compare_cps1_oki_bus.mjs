@@ -6,7 +6,7 @@ import {createOkiCommandReader} from './cps1_oki_commands.mjs';
 
 // Standard sf2ce board, 1 MHz. Start from idle with a known pin level.
 // Status reveals active slots only; phrase and attenuation are command operands.
-export function compareOkiBus({bus,timebaseHz},rom,initialPin){
+export function compareOkiBus({bus,timebaseHz},rom,initialPin,onPcm){
   if(timebaseHz!==44100 || !bus?.length || bus[0].id!==0) throw Error('Expected full 44100 Hz bus capture');
   if(!(rom instanceof Uint8Array)||rom.length!==0x40000) throw Error('Expected 256 KiB OKI image');
   if(initialPin!==undefined && ![0,1].includes(initialPin)) throw Error('Invalid initial pin 7');
@@ -22,7 +22,8 @@ export function compareOkiBus({bus,timebaseHz},rom,initialPin){
       throw Error('Invalid OKI bus event '+id);
     while(rendered<sample){
       const n=Math.min(65536,sample-rendered);
-      chip.processFrames(n);
+      const pcm=chip.processFrames(n);
+      onPcm?.(pcm.left);
       rendered+=n;
     }
     if(port==='okiPin7'){

@@ -44,3 +44,39 @@ test('reject absent clock context, sliced captures or missing status observation
   assert.throws(()=>compareOkiBus(trace(write(129)),rom,0),/No OKI status/);
   assert.throws(()=>compareOkiBus(trace({...status(0),id:1}),rom,0),/full/);
 });
+
+test('busy request leaves PCM intact, independent slot adds only the effect, stop replaces it',()=>{
+  const bank=rom.slice();
+  bank.fill(0x3b,0x400,0x600);
+  bank.fill(0xb3,0x800,0x840);
+  function render(background,effect,endMask){
+    const capture=trace(...background.map(write),
+      ...effect.map(value=>({...write(value),sample:800})),status(endMask,2400));
+    const pcm=[];
+    const report=compareOkiBus(capture,bank,1,block=>pcm.push(...block));
+    assert.equal(report.mismatches,0);
+    assert.equal(pcm.length,2400);
+    return pcm;
+  }
+  const bg=[0x81,0x10], fx=[0x8b,0x10];
+  const base=render(bg,[],1), solo=render([],fx,0);
+  assert.ok(base.some(Boolean) && solo.some(Boolean));
+  assert.deepEqual(render(bg,fx,1),base);
+  assert.deepEqual(render(bg,[0x8b,0x20],1),base.map((v,i)=>v+solo[i]));
+  assert.deepEqual(render(bg,[8,...fx],0),base.slice(0,800).concat(solo.slice(800)));
+});
+
+test('all attenuation codes scale the same PCM without shortening voice activity',()=>{
+  const render=code=>{
+    const pcm=[];
+    const report=compareOkiBus(trace(write(129),write(16|code),status(1,1024)),rom,1,
+      block=>pcm.push(...block));
+    assert.equal(report.mismatches,0);
+    return pcm;
+  };
+  const base=render(0);
+  assert.ok(base.some(Boolean));
+  const gains=[32,22,16,11,8,6,4,3,2,0,0,0,0,0,0,0];
+  for(const [code,gain] of gains.entries())
+    assert.deepEqual(render(code),base.map(v=>v*gain/32));
+});
