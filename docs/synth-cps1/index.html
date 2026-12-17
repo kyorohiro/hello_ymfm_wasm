@@ -90,15 +90,17 @@
 <pre hidden id="seqListing"></pre><div id="seqHex" hidden><pre></pre></div>
 <div class="voice-tabs bar" id="seqMonitors" role="group" aria-label="Sequence monitor">
 <button aria-controls="seqTracks" aria-pressed="true">Track</button><button aria-controls="seqFmMonitor" aria-pressed="false">YM2151</button><button aria-controls="seqPcmMonitor" aria-pressed="false">MSM6295</button><button aria-controls="seqWrites" aria-pressed="false">Register</button></div>
-<div id="seqTracks" class="seq-monitor">
+<div id="seqTracks"><div class="seq-monitor">
 <table aria-label="Track monitor"><thead><tr><th>Track</th><th>State</th><th>Next PC</th><th>Wait</th><th>Gate</th><th>Loop slot / remaining</th></tr></thead><tbody></tbody></table></div>
+<details id="seqState"><summary>Track state · <span id="seqSlot">—</span></summary>
+<dl id="seqFields"></dl><div id="seqSkipped"></div></details></div>
 <div class="seq-monitor" id="seqFmMonitor" hidden>
 <table aria-label="YM2151 · FM channels"><thead><tr><th>CH</th><th>Gate</th><th>INSTR</th><th>KC / KF</th><th>VOL</th><th>Pan</th><th>Alg</th><th>TL · OP1 / 2 / 3 / 4</th></tr></thead><tbody></tbody></table></div>
 <div class="seq-monitor" id="seqPcmMonitor" hidden>
 <table aria-label="MSM6295 · ADPCM voices"><thead><tr><th>Voice</th><th>State</th><th>Phrase</th><th>Attenuation</th><th>Position / samples</th></tr></thead><tbody></tbody></table></div>
 <div class="seq-monitor" id="seqWrites" hidden>
 <table aria-label="Register writes · last 64 events"><thead><tr><th>Tick</th><th>Track</th><th>Line</th><th>YM2151 register ← value / MSM6295 bytes</th></tr></thead><tbody></tbody></table></div>
-<div id="seqEvents"><table id="seqTrace"><caption>Events this step</caption><thead><tr><th>Track</th><th>PC</th><th>Line</th><th>Event</th><th>Bytes</th><th>Chip preview</th></tr></thead><tbody></tbody></table></div>
+<div id="seqEvents"><table id="seqTrace"><caption>Events this step</caption><thead><tr><th>Track</th><th>PC</th><th>Line</th><th>Event</th><th>Bytes</th><th>Chip writes / reason</th></tr></thead><tbody></tbody></table></div>
 </section>
 <section id="code" hidden>
 <div class="code-toolbar">

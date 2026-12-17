@@ -369,7 +369,16 @@ main:has(#referenceSong:not([hidden])) .output canvas {height:48px;margin:.25rem
 #sequence :is(.seq-monitor,#seqEvents) {overflow:auto;scrollbar-gutter:stable;overflow-anchor:none}
 #sequence :is(.seq-monitor,#seqEvents) table {table-layout:fixed}
 #sequence :is(.seq-monitor,#seqEvents) th {position:sticky;top:0;background:var(--panel);z-index:1}
-#seqTracks {height:6rem}
+#seqTracks .seq-monitor {height:6rem}
+#seqTracks button {padding:0 .32rem;line-height:1.1}
+#seqTracks button[aria-pressed=true] {background:var(--deep-green);color:white}
+#seqState summary {cursor:pointer;font-size:.85rem;font-weight:600;color:var(--deep-green)}
+#seqFields {display:grid;grid-template-columns:repeat(auto-fit,minmax(8.8rem,1fr));gap:.2rem .65rem;margin:.3rem 0;font-size:.78rem}
+#seqFields div {display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
+#seqFields dd {margin:0;font:bold .82rem monospace}
+#seqSkipped {font-size:.8rem;white-space:nowrap;overflow:auto;height:2.7em;color:#794110}
+#seqTrace .seq-result {font-weight:bold;color:#794110}
+#seqTrace .seq-result[data-sent] {color:var(--deep-green)}
 #seqTracks table {min-width:37rem}
 #seqTracks th:last-child {width:23ch}
 #seqTracks td:last-child {white-space:normal}

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {installSequenceLanguage, validateSequence} from './language.js';
+import {trackFields, explainEvent} from './inspection.js';
 import {createMonitors} from './monitors.js';
 import {AuditionClock} from './audition-clock.js';
 import {playableSamples} from '../sample-view.js';
@@ -123,6 +124,9 @@ export function setupSequencer($, audio) {
     listing.textContent = dump.textContent = '';
     if ($('seqSource').hidden) selectView('seqSource');
     tracksBody.replaceChildren();
+    selectedSlot = null;
+    skippedNotes.clear();
+    showFields();
     score = null;
     lines = null;
     table.replaceChildren();
@@ -148,15 +152,52 @@ export function setupSequencer($, audio) {
     }
   }
 
+  let selectedSlot = null;
+  const fields = new Map(), skippedNotes = new Map();
+  for (const name of Object.keys(trackFields())) {
+    const pair = document.createElement('div');
+    const label = document.createElement('dt'), value = document.createElement('dd');
+    label.textContent = name;
+    pair.append(label,value);
+    $('seqFields').append(pair);
+    fields.set(name,value);
+  }
+  function showFields(track) {
+    $('seqSlot').textContent = selectedSlot ?? '—';
+    $('seqSkipped').textContent = 'Last skipped NOTE · '+(skippedNotes.get(selectedSlot) ?? '—');
+    for (const [name, value] of Object.entries(trackFields(track,score?.globalTranspose))) {
+      const cell = fields.get(name), text = String(value ?? '—');
+      if (cell.textContent !== text) cell.textContent = text;
+    }
+  }
   function showTracks({tracks, fault}) {
-    tracksBody.replaceChildren();
+    if (!selectedSlot) selectedSlot = Object.keys(tracks)[0];
+    // Slots stay in score order until reset. Keep the buttons and focus stable.
+    let index = 0;
     for (const [slot, track] of Object.entries(tracks)) {
-      const row = tracksBody.insertRow();
+      let row = tracksBody.rows[index++];
+      if (!row) {
+        row = tracksBody.insertRow();
+        const button = document.createElement('button');
+        button.textContent = slot;
+        button.setAttribute('aria-controls','seqState');
+        button.onclick = () => {
+          selectedSlot = slot;
+          $('seqState').open = true;
+          showTracks(score.getState());
+        };
+        row.insertCell().append(button);
+      }
+      row.cells[0].firstChild.setAttribute('aria-pressed',String(slot === selectedSlot));
       const loops = track.loops.flatMap((loop, index) => loop ? [index+' / '+loop.remaining] : []);
       const state = fault?.slot === slot ? 'Fault' : track.ended ? 'End' : track.wait ? 'Waiting' : 'Ready';
-      for (const value of [slot, state, '$'+track.pc.toString(16).toUpperCase().padStart(4,'0'),
-        track.wait, track.gate, loops.join(', ') || '—']) row.insertCell().textContent = value;
+      const values = [state, '$'+hex(track.pc,4), track.wait, track.gate, loops.join(', ') || '—'];
+      values.forEach((value,i) => {
+        const cell = row.cells[i+1] ?? row.insertCell();
+        if (cell.textContent !== String(value)) cell.textContent = value;
+      });
     }
+    showFields(tracks[selectedSlot]);
   }
 
   function scoreOptions() {
@@ -171,6 +212,7 @@ export function setupSequencer($, audio) {
 
   async function advance(single=false) {
     const current = generation;
+    const deliveries = [];
     instruction.disabled = step.disabled = true;
     try {
       if (!score) {
@@ -181,7 +223,6 @@ export function setupSequencer($, audio) {
       }
       const frame = single ? score.stepInstruction() : score.stepTick();
       const state = score.getState();
-      showTracks(state);
       table.replaceChildren();
       markings?.clear();
       const events = eventsForTick(frame);
@@ -215,8 +256,8 @@ export function setupSequencer($, audio) {
             }
             details.append(summary, registers);
             preview.append(details);
-          } else {
-            preview.textContent = 'No audition instrument';
+          } else if (result.writes.length) {
+            preview.textContent = '$08←$'+hex(result.writes[0].value);
           }
         } else if (item.fmPreview?.writes) {
           const hex = value => '$' + value.toString(16).toUpperCase().padStart(2, '0');
@@ -224,19 +265,25 @@ export function setupSequencer($, audio) {
             const name = item.mnemonic === 'VOL' ? 'TL (audition)' : register === 8 ? ((value & 0x78) ? 'Key On' : 'Key Off') : register < 0x28 ? 'Pan' : register < 0x30 ? 'KC' : 'KF';
             return name + ' ' + hex(register) + '←' + hex(value);
           }).join(' · ');
-        } else if (item.okiPreview?.phrase) {
-          const hex = n => '$'+n.toString(16).toUpperCase().padStart(2,'0');
-          const phrase = item.okiPreview.phrase;
-          preview.textContent = 'Phrase '+hex(phrase)+' · Select '+hex(item.okiPreview.selectByte);
-          const {commands} = result;
-          if (commands.length) {
-            preview.textContent += ' · Start '+hex(commands[1])+' · Voice '+voice.value+' · Attenuation '+attenuation.value;
-          } else preview.textContent = 'Phrase '+phrase+' · Empty';
-        } else preview.textContent = item.okiPreview?.reason ?? item.fmPreview?.reason ?? '';
+        } else if (result.commands.length) {
+          preview.textContent = 'Phrase $'+hex(item.okiPreview.phrase)+' · Select $'+hex(result.commands[0])+
+            ' · Start $'+hex(result.commands[1])+' · Voice '+voice.value+' · Attenuation '+attenuation.value;
+        }
+        const reason = explainEvent(item,result,$('seqVersion').value);
+        if (reason) preview.prepend(reason+(preview.textContent ? ' · ' : ''));
+        const badge = document.createElement('span');
+        badge.className = 'seq-result';
+        preview.prepend(badge);
         if (result.writes.length || result.commands.length) {
+          badge.textContent = 'Pending · ';
+          deliveries.push({badge, fm:result.writes.length > 0});
           groups.push({tick:item.tick ?? frame.tick,slot:item.slot,line,writes:result.writes,commands:result.commands});
+        } else {
+          badge.textContent = 'No write · ';
+          if (item.mnemonic === 'NOTE') skippedNotes.set(item.slot,'Tick '+frame.tick+' · Line '+line+' · '+reason);
         }
       }
+      showTracks(state);
       status.textContent = 'Tick '+frame.tick+(single && frame.instructions.length ? ' · '+frame.instructions[0].slot+' '+frame.instructions[0].mnemonic : '')+(score.ended ? ' · End' : '');
       const last = events.at(-1);
       if (last) showLine(lines.get(last.pc));
@@ -254,8 +301,20 @@ export function setupSequencer($, audio) {
         if (current !== generation) return;
         pendingAudio = false;
         if (paused) audio.pause(true);
-        port?.postMessage(writes.map(({register,value}) => ({method:'writeRegister',args:[register,value]})));
-        okiPort?.postMessage({commands:okiCommands});
+        function markSent(isFm) {
+          for (const {badge,fm} of deliveries) if (fm === isFm) {
+            badge.textContent = 'Sent · ';
+            badge.dataset.sent = '';
+          }
+        }
+        if (port) {
+          port.postMessage(writes.map(({register,value}) => ({method:'writeRegister',args:[register,value]})));
+          markSent(true);
+        }
+        if (okiPort) {
+          okiPort.postMessage({commands:okiCommands});
+          markSent(false);
+        }
       }
       monitors.record(frame.tick,state,groups);
       remaining = clock.frameDelay(frame);
@@ -266,6 +325,8 @@ export function setupSequencer($, audio) {
       controls();
     } catch (error) {
       if (current !== generation) return;
+      for (const {badge} of deliveries)
+        if (!badge.hasAttribute('data-sent')) badge.textContent = 'Not sent · ';
       pendingAudio = false;
       cancelPlayback();
       stopChips();

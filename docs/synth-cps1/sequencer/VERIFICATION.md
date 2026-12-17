@@ -135,6 +135,12 @@ The pinned [CPS1 V2 track reader](https://github.com/vgmtrans/vgmtrans/blob/cf8e
 
 Synthetic V4.25 score: TEMPO 100 at tick 0, TEMPO 160 at tick 3. Model tick times through tick 6 in milliseconds are 0, 48, 96, 128, 160, 176, 208; note starts occur at 0 and 128. These are model deadlines, not measured board or Web Audio timestamps. The browser regression compares per-chip FM register batches and OKI command pairs for Play with Pause/Resume versus seven manual steps of duet.seq. [Clock test](../audition-clock.test.mjs) · [Browser test](../../../scripts/check_cps1_synth.mjs)
 
+### Track inspection and dispatch
+
+[Inspection tests](../sequence-inspection.test.mjs) run an original four-track score with a silent OKI bank. The UI dispatch path and Code trace agree on tick, track, PC, mnemonic and bytes for each emitted group. FM3 sends the only NOTE. FM1 has no patch, FM2 exercises tie, the following note and nonzero portamento, and OKI1 requests an empty phrase. MASTER_VOL updates the operand without a write. A second score checks signed transposes, a one-shot duration, a 64 gate factor yielding 4 ticks from 18 and reset defaults.
+
+The [browser checks](../../../scripts/check_cps1_synth.mjs) compare the FM1–FM3 state and reasons with the Register tab after instruction and tick steps. They check that the selected track and skipped note survive an empty tick and clear on Stop. These checks describe the current audition. They do not establish how the Z80 driver handles the suppressed cases.
+
 ### Sequencer monitors
 
 The workspace test opens the same score below the Synth controls, in the dedicated Sequencer workspace and beside Code. For the original duet it checks the first decoded instruction at $4019 before playback and the header at $4000 in Hex. It switches workspaces while paused, checks the same tick and Resume state, and compares the resulting chip commands with manual stepping. It also checks that a manually held FM note survives workspace changes and Stop clears the activity indicator. This covers the browser UI and audition state only.

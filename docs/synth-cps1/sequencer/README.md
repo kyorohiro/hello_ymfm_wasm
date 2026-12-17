@@ -66,7 +66,7 @@ In **Synth**, choose **Sequencer** between Keyboard and Code to keep chip contro
 
 Choose **Editor** to write a score, **Disassembly** for the linear instruction listing after the song header, or **Hex** for the full assembled bytes. Both views work before playback. Selecting a source line in the trace or register history returns to Editor.
 
-**Step tick** executes all ready tracks for one score tick. The trace shows the slot, PC, source line and instruction in execution order. Select a line number to locate it in the editor. Stop, editing the source, or changing the driver revision rewinds execution; switching workspace modes preserves the current session. The sequence picker and Files share the same editable .seq files. The **Chip preview** column lists the KC, KF and Key On register/value pairs generated for a plain FM note. They are available to JavaScript as `frame.instructions[i].fmPreview.writes`. When a previewed FM note’s positive gate counter reaches zero, **Gate end** shows the Key Off write. Its PC and line link point to the originating NOTE, and the note's starting tick distinguishes repeats of the same line. Play advances the same ticks automatically. Pause freezes the sequencer’s FM and OKI renderers and retains the time left until the next tick. Resume continues the interval. Stop silences both and rewinds.
+**Step tick** executes all ready tracks for one score tick. The trace shows the slot, PC, source line and instruction in execution order. Select a line number to locate it in the editor. Stop, editing the source, or changing the driver revision rewinds execution; switching workspace modes preserves the current session. The sequence picker and Files share the same editable .seq files. The **Chip writes / reason** column lists the KC, KF and Key On register/value pairs generated for a plain FM note. They are available to JavaScript as `frame.instructions[i].fmPreview.writes`. When a previewed FM note’s positive gate counter reaches zero, **Gate end** shows the Key Off write. Its PC and line link point to the originating NOTE, and the note's starting tick distinguishes repeats of the same line. Play advances the same ticks automatically. Pause freezes the sequencer’s FM and OKI renderers and retains the time left until the next tick. Resume continues the interval. Stop silences both and rewinds.
 
 The preview interprets the packed note, octave and signed transposes, then uses the Synth's OPM pitch encoder at nominal tuning. A loaded V4.25 record supplies its signed transpose and key mask. Without a mapped record the pitch preview uses zero instrument transpose and four enabled operators. The 4.25 preview updates carrier TL on VOL. Original driver rounding, sub-tick timing and MASTER_VOL scaling remain open. For a tie or its continuation, nonzero portamento, a bend outside the supported revision, or a pitch outside the encodable range, the column gives the reason for omitting the preview. [Reference capture and comparison](VERIFICATION.md#fm-note-register-preview)
 
@@ -263,6 +263,29 @@ For V4.25 FM, replace the PAN commands in the example with `BEND 128` and `BEND 
 ### Audition clock
 
 Play uses 62.5 iterations per second. Each iteration adds the big-endian TEMPO operand to an accumulator; each 256 units advances one score tick. The audition starts tick 0 immediately and defaults to 32 units per iteration (128 ms per tick) until TEMPO is set. TEMPO 0 suspends further clock advances once accumulated ticks are exhausted. Step remains a manual logical tick. Browser timers deliver events on the main thread, so actual audio timing depends on browser load. [Model and verification](VERIFICATION.md#tempo-and-transport-audition)
+
+### Inspect a track and its writes
+
+Open **Track**, then click a slot such as **FM1** or **OKI1**. **Track state** follows that slot until Stop or a score reset. Collapse it to keep just the counters. A dash means no operand has been set. Zero is a value. The table shows the remaining gate ticks, while **Gate factor** is the multiplier used at a note.
+
+- **Octave** shows bits 0–2. **Octave +2** shows bit 3. **Octave offset** combines both in semitones. **Duration table** is the base table. **Next table** overrides it for one NOTE or REST.
+- **Transpose** and **Global cmd** show signed operands from the selected track. **Global FM** shows the current shared transpose used by FM pitch calculations, initially zero. An instruction on another track can change it.
+- **Bend raw**, **Portamento**, **Volume**, **Pan** and **Master cmd** show operand bytes. In particular, MASTER_VOL does not move the browser's Master slider. The original driver's gain calculation remains unverified.
+- **Sent** means the browser posted a register batch or OKI commands to the audio port. A Key Off or muted instrument can still be silent. **No write** explains state changes, waits, and suppressed events. **Preview only** marks calculated register values withheld from the chip. The most recent skipped NOTE for each track remains visible with its tick and source line.
+
+Try this original score with driver 4.25 and the example FM bank.
+
+```text
+TRACK FM1
+    MASTER_VOL 0
+    OCTAVE 2
+    NOTE 13, 1
+    INSTR 0
+    NOTE 13, 1
+    END
+```
+
+Press **Step instruction** three times. FM1 now has octave 2 and master operand 0. The first NOTE has a pitch preview but no active patch, so **Register** is empty. Step through INSTR and the next NOTE to see the patch and pitch/key writes. The same distinction applies to the Code API. Compare a step's `fmPreview` with `song.getTrace()` for dispatched groups.
 
 ### Inspect playback
 

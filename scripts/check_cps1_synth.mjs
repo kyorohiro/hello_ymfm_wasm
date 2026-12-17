@@ -109,7 +109,7 @@ try {
   await page.waitForFunction(() => !document.querySelector('[data-tab=fm]').hasAttribute('data-chip-active'));
   await page.click('#seqStep');
   assert.deepEqual((await page.locator('#seqTrace tbody tr').allTextContents()).slice(1),
-    ['FM1$401B5NOTE $0D, 12DKC $28←$0E · KF $30←$00 · Key On $08←$78','OKI1$402110REST 120']);
+    ['FM1$401B5NOTE $0D, 12DSent · KC $28←$0E · KF $30←$00 · Key On $08←$78','OKI1$402110REST 120No write · Wait · no trigger']);
   await page.getByRole('button',{name:'Show source line 5',exact:true}).click();
   if(process.env.MONACO_MIN) assert.ok(await page.locator('#seqEditor .seq-current-line').count());
   else assert.equal(await page.locator('#seqText').evaluate(e=>e.value.slice(e.selectionStart,e.selectionEnd).trim()),'NOTE 13, 1');
@@ -130,7 +130,7 @@ try {
   assert.deepEqual(await monitorRows.first().locator('td').allTextContents(), ['FM1','Waiting','$401C','2','1','—']);
   assert.equal(await monitorRows.count(),2);
   await page.click('#seqStep');
-  assert.equal(await page.textContent('#seqTrace tbody'),'FM1$401B5Gate end (note at tick 0)—Key Off $08←$00');
+  assert.equal(await page.textContent('#seqTrace tbody'),'FM1$401B5Gate end (note at tick 0)—Sent · Key Off $08←$00');
   await page.getByRole('button',{name:'Show source line 5',exact:true}).click();
   if (process.env.MONACO_MIN) {
     const lines = await page.evaluate(()=>monaco.editor.getEditors()
@@ -210,8 +210,9 @@ try {
   const originalScore = await page.inputValue('#seqFile');
   await page.selectOption('#seqFile','/sequences/bass-and-drums.seq');
   await page.click('[aria-controls=seqTracks]');
+  await page.click('#seqState summary');
   const layout = () => page.evaluate(() => {
-    const selectors = '#seqPlay,#seqPause,#seqViews,#seqSource,#seqMonitors,#seqEvents,#seqTracks th,#seqTrace th';
+    const selectors = '#seqPlay,#seqPause,#seqViews,#seqSource,#seqMonitors,#seqFields,#seqEvents,#seqTracks th,#seqTrace th';
     return [document.documentElement.scrollHeight, ...Array.from(document.querySelectorAll(selectors), el=>{
       const r = el.getBoundingClientRect();
       return [r.x + scrollX, r.y + scrollY, r.width, r.height].map(Math.round);
@@ -237,6 +238,7 @@ try {
     assert.deepEqual(await layout(),idle,'Stop at '+width);
   }
   await page.setViewportSize(originalViewport);
+  await page.click('#seqState summary');
   await page.selectOption('#seqFile',originalScore);
   await page.selectOption('#seqSampleBank','/banks/99_empty.rom');
   for(let tick=0;tick<=3;tick++) await page.click('#seqStep');
@@ -312,6 +314,45 @@ try {
     await page.waitForFunction(()=>monaco.editor.getModelMarkers({owner:'cps1-sequence'})
       .some(m=>m.startLineNumber===2 && /Unknown label/.test(m.message)));
   }
+  const inspectionSource = [
+    'TRACK FM1','MASTER_VOL 0','OCTAVE 2','GATE 64','GLOBAL_TRANSPOSE $FF','NOTE 13, 1','END',
+    'TRACK FM2','INSTR 0','TOGGLE_TIE','NOTE 13, 1','END',
+    'TRACK FM3','INSTR 1','PORTAMENTO 5','NOTE 13, 1','END'
+  ].join('\n');
+  await fillSequence(inspectionSource);
+  await page.click('[aria-controls=seqTracks]');
+  await page.click('#seqInstruction');
+  await page.click('#seqTracks button:text-is("FM1")');
+  const fields = () => page.locator('#seqFields div').evaluateAll(pairs=>Object.fromEntries(
+    pairs.map(pair=>[pair.firstChild.textContent,pair.lastChild.textContent])));
+  assert.equal((await fields())['Master cmd'],'0');
+  assert.equal((await fields()).Volume,'—');
+  assert.match(await page.textContent('#seqTrace tbody'),/No write · State only · master gain/);
+  await page.click('#seqStep');
+  await page.waitForFunction(()=>!document.querySelector('#seqStep').disabled);
+  assert.equal((await fields()).Octave,'2');
+  assert.equal((await fields())['Gate factor'],'64');
+  assert.match(await page.textContent('#seqSkipped'),/Line 6 · Preview only/);
+  assert.match(await page.textContent('#seqTrace tbody'),/no active FM patch.*KC /);
+  await page.click('#seqTracks button:text-is("FM2")');
+  assert.equal((await fields()).Tie,'On');
+  assert.equal((await fields())['Global cmd'],'—');
+  assert.equal((await fields())['Global FM'],'-1');
+  assert.match(await page.textContent('#seqSkipped'),/Tie enabled/);
+  await page.click('#seqTracks button:text-is("FM3")');
+  assert.equal((await fields()).Portamento,'5');
+  assert.match(await page.textContent('#seqSkipped'),/Portamento 5/);
+  await page.click('#seqStep');
+  assert.equal(await page.textContent('#seqSlot'),'FM3');
+  assert.match(await page.textContent('#seqSkipped'),/Portamento 5/);
+  await page.click('[aria-controls=seqWrites]');
+  assert.equal(await page.locator('#seqWrites tbody tr').count(),2);
+  assert.doesNotMatch(await page.textContent('#seqWrites tbody'),/FM1/);
+  await page.click('#seqReset');
+  await page.click('[aria-controls=seqTracks]');
+  assert.ok(Object.values(await fields()).every(v=>v==='—'));
+  assert.equal(await page.textContent('#seqSkipped'),'Last skipped NOTE · —');
+  await page.click('#seqState summary');
   const panSource = 'TRACK FM1\nINSTR 1\nGATE 0\nNOTE 13, 1\nPAN 32\nREST 1\nVOL 111\nREST 1\nBEND 128\nREST 1\nEND';
   if (process.env.MONACO_MIN) await page.evaluate(text => monaco.editor.getEditors()
     .find(editor => editor.getDomNode().closest('#seqEditor')).setValue(text),panSource);

@@ -17,8 +17,12 @@ export function previewFmPitch(channel, basePitch, bendRaw) {
 }
 
 export function previewFmNote(channel, state, globalTranspose, followsTie, keyMask = 15, allowBend = false) {
-  if ((state.noteFlags & 0x40) || followsTie || state.portamentoRate || (!allowBend && state.bendRaw))
-    return {reason:'Tie, portamento or unsupported bend'};
+  const skipped = [];
+  if (state.noteFlags & 0x40) skipped.push('Tie enabled');
+  else if (followsTie) skipped.push('Note follows a tie');
+  if (state.portamentoRate) skipped.push('Portamento '+state.portamentoRate);
+  if (!allowBend && state.bendRaw) skipped.push('Bend requires 4.25');
+  if (skipped.length) return {reason:skipped.join(' · ')+' · skipped in audition'};
   const preview = previewFmPitch(channel, fmBasePitch(state, globalTranspose), state.bendRaw);
   preview.writes?.push({register:8,value:channel | (keyMask << 3)});
   return preview;

@@ -66,6 +66,8 @@ export class Cps1Score {
     for (const [, track] of this.#tracks) track.reset();
   }
 
+  get globalTranspose() { return this.#globalTranspose; }
+
   get ended() {
     return this.#tracks.every(([, track]) => track.ended);
   }
