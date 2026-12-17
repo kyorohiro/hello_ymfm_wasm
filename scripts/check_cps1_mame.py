@@ -40,13 +40,19 @@ with tempfile.TemporaryDirectory() as tmp:
             program.extend(bytes.fromhex('3a 02f0 76'))
             data[:len(program)] = program
         (folder / rom.attrib['name']).write_bytes(data)
-    result = subprocess.run(['mame','sf2ce','-noreadconfig','-rompath',tmp,'-bench','2',
-        '-autoboot_delay','0','-autoboot_script',str(scripts / 'capture_cps1_bus.lua')],
-        cwd=tmp, env={**os.environ,"SDL_VIDEO_DRIVER":"dummy"}, capture_output=True, text=True, timeout=45)
-    if result.returncode:
-        raise RuntimeError(result.stdout[-1000:] + result.stderr[-1000:])
+    audio = folder / machine.find("rom[@region='audiocpu']").attrib['name']
+    env = {k:v for k,v in os.environ.items() if not k.startswith('CPS1_')}
+    env['SDL_VIDEO_DRIVER']='dummy'
+    def run(**probes):
+        result = subprocess.run(['mame','sf2ce','-noreadconfig','-rompath',tmp,'-bench','2',
+            '-autoboot_delay','0','-autoboot_script',str(scripts / 'capture_cps1_bus.lua')],
+            cwd=tmp, env={**env,**probes}, capture_output=True, text=True, timeout=45)
+        if result.returncode:
+            raise RuntimeError(result.stdout[-1000:] + result.stderr[-1000:])
+        return result.stdout
+
     log = Path(tmp)/'bus.log'
-    log.write_text(result.stdout)
+    log.write_text(run())
     trace = Path(tmp)/'trace.json'
     trace.write_bytes(subprocess.check_output(['node',scripts/'trace_cps1_mame.mjs',log]))
     capture = json.loads(trace.read_bytes())
@@ -67,3 +73,44 @@ with tempfile.TemporaryDirectory() as tmp:
     assert report['firstTimingMismatch'] and report['maxPrefixDeltaSamples']>0
     print('Synthetic MAME',capture['mame'],'bus events',len(bus),'matched writes',
           report['matchedPrefix'],'max delta samples',report['maxPrefixDeltaSamples'])
+
+    # Second fixture. IM 1 dispatches to $0038. Keep the score cursor in HL.
+    def ym(reg, value):
+        return bytes([0x3e,reg,0x32,0x00,0xf0,0x3e,value,0x32,0x01,0xf0])
+    data = bytearray(audio.stat().st_size)
+    boot = (bytes.fromhex('f3 01 0000 0b 78 b1 20 fb 31 ffd7 21 1940 ed56')
+            + ym(0x12,200) + ym(0x14,10) + bytes.fromhex('fb 76 18 fd'))
+    assert len(boot)<0x38
+    data[:len(boot)] = boot
+    # Read next opcode. END stops timer B, INSTR consumes an operand,
+    # NOTE $2D or $2E selects a KC. Only the synthetic score is accepted.
+    note = bytes.fromhex('d62d 87 c60e 47 3e28 3200f0 78 3201f0 1802')
+    resume = ym(0x14,0x2a) + bytes.fromhex('fb ed4d')
+    body = bytes([0xfe,8,0x28,len(note)]) + note + bytes.fromhex('7e23') + resume
+    handler = (bytes.fromhex('7e 23 fe17 28') + bytes([len(body)]) + body
+               + ym(0x14,0x20) + bytes.fromhex('ed4d'))
+    data[0x38:0x38+len(handler)] = handler
+    song = subprocess.check_output(['node','--input-type=module','-e',r'''
+        import {assembleSong} from './docs/synth-cps1/sequencer/assembler.js';
+        const source = 'TRACK FM1\nINSTR 0\nNOTE 13, 1\nNOTE 14, 1\nEND';
+        process.stdout.write(assembleSong(source,{version:'4.25',base:0x4000}));
+    '''],cwd=scripts.parent)
+    assert song[25:] == bytes.fromhex('08 00 2d 2e 17')
+    data[0x4000:0x4000+len(song)] = song
+    audio.write_bytes(data)
+    log.write_text(run(CPS1_VECTOR='0038',CPS1_SCORE_FIRST='4019',CPS1_SCORE_LAST='401D'))
+    timer = json.loads(subprocess.check_output(['node',scripts/'trace_cps1_mame.mjs',log]))
+    vectors = [e for e in timer['bus'] if e['port']=='vectorRead']
+    reads = [e for e in timer['bus'] if e['port']=='scoreRead']
+    assert len(vectors)==4 and all(e['address']==e['z80Pc']==0x38 for e in vectors)
+    assert [e['address'] for e in reads]==list(range(0x4019,0x401e))
+    assert bytes(e['value'] for e in reads)==song[25:]
+    assert [e['vectorEvent'] for e in reads]==[vectors[i]['id'] for i in (0,0,1,2,3)]
+    assert [(e['register'],e['value'],e.get('lastScoreAddress')) for e in timer['writes']]==[
+        (0x12,200,None),(0x14,10,None),(0x14,42,0x401a),(0x28,14,0x401b),
+        (0x14,42,0x401b),(0x28,16,0x401c),(0x14,42,0x401c),(0x14,32,0x401d)]
+    times = [int(e['attoseconds']) for e in vectors]
+    intervals = [(b-a)/10**15 for a,b in zip(times,times[1:])]
+    assert all(15.9 < dt < 16.1 for dt in intervals)
+    print('Synthetic timer B vector intervals (ms)',[round(dt,6) for dt in intervals],
+          'score reads',len(reads),'matched writes',len(timer['writes']))

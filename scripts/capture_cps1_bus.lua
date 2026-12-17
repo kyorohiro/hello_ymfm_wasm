@@ -18,3 +18,27 @@ cps1_bus_taps = {
     end)
 }
 print("CPS1CAP " .. emu.app_version() .. " " .. machine.system.name)
+
+-- Optional fixed-ROM read probes. These observe memory accesses, not decoded
+-- instructions. Configure only after identifying the driver and score layout.
+local function address(name)
+    local raw = os.getenv(name)
+    if not raw then return nil end
+    assert(raw:match("^%x%x%x%x$"), name .. " must be four hex digits")
+    return tonumber(raw,16)
+end
+local vector = address("CPS1_VECTOR")
+local first, last = address("CPS1_SCORE_FIRST"), address("CPS1_SCORE_LAST")
+if vector then
+    assert(vector < 0x8000, "Expected fixed ROM vector")
+    table.insert(cps1_bus_taps, space:install_read_tap(vector,vector,"cps1_vector",function(a,d)
+        record("V",a,d)
+    end))
+end
+if first or last then
+    assert(first and last and first <= last and last < 0x8000, "Expected fixed ROM score range")
+    assert(not vector or vector < first or vector > last, "Overlapping probes")
+    table.insert(cps1_bus_taps, space:install_read_tap(first,last,"cps1_score",function(a,d)
+        record("S",a,d)
+    end))
+end

@@ -650,3 +650,20 @@ node "$REPO/scripts/compare_cps1_sequence.mjs" window.json config.json
 ```
 
 IRQ entry, score fetch PC, command operands, track RAM and busy-loop branches still need a driver-specific debugger trace. A chip bus capture alone cannot assign an opcode or identify a driver revision.
+
+### Timer B and score reads in fixed ROM
+
+The second fixture in `python3 scripts/check_cps1_mame.py` assembles an original FM1 track with the 4.25 profile at $4000. A minimal IM 1 handler reads the track from $4019. It consumes INSTR 0, translates the two specific note bytes to KC and stops timer B on END. It does not implement a game driver or generate a full note.
+
+| Vector visit | Score reads | YM2151 register and value (hex) |
+| --- | --- | --- |
+| 1 | $4019 08, $401A 00 | 14 2A |
+| 2 | $401B 2D | 28 0E, 14 2A |
+| 3 | $401C 2E | 28 10, 14 2A |
+| 4 | $401D 17 | 14 20 |
+
+MAME 0.289 recorded four reads at $0038, five score reads and eight YM writes including setup ($12 C8 and $14 0A). The three successive vector intervals measured 16.019354, 16.019634 and 16.020751 ms. These include CPU dispatch latency for this fixture. They do not establish the game's tempo or IRQ rate.
+
+To enable probes, prefix the MAME capture command with environment assignments. The fixture uses `CPS1_VECTOR=0038 CPS1_SCORE_FIRST=4019 CPS1_SCORE_LAST=401D`. Use independently identified addresses for another program. The vector and inclusive score range are independently optional, disjoint and limited to four hex digits in $0000–$7FFF. Leave them unset for the original bus-only capture. Keep raw logs private as score reads contain program data.
+
+The importer records V and S as reads on `vectorRead` and `scoreRead`. A vector read resets the score context. Bus events and chip writes retain the latest `vectorEvent`, `lastScoreReadEvent` and `lastScoreAddress` when available, including references before a selected window. Event numbers include probes. A vector address may be read as data. A score read may fetch an operand, another track or a future command. For example, the first acknowledgement follows $401A even though INSTR starts at $4019. Verify control flow before interpreting these fields.

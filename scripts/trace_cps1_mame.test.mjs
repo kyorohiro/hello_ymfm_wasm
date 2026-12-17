@@ -44,3 +44,23 @@ test('reject corrupt or ambiguous sessions without inventing register addresses'
   assert.throws(()=>parseMameBus(log.replace('F001 0E','F001 0')),/Invalid/);
   assert.throws(()=>parseMameBus(log,2,10),/incomplete/);
 });
+
+test('retain vector and last read across a slice, clear stale reads on next vector',()=>{
+  const trace=header+[
+    '0038 V 0038 7E','0039 S 4019 08','0054 S 401A 00','005A W F000 14',
+    '005F W F001 2A','0038 V 0038 7E','0040 W F002 81'
+  ].map(row=>'CPS1BUS 0 000000000000000000 '+row).join('\n');
+  const {bus,writes}=parseMameBus(trace);
+  assert.deepEqual(bus.slice(0,3).map(e=>[e.access,e.port]),
+    [['R','vectorRead'],['R','scoreRead'],['R','scoreRead']]);
+  assert.equal(writes.length,2);
+  assert.equal(writes[0].vectorEvent,0);
+  assert.equal(writes[0].lastScoreReadEvent,2);
+  assert.equal(writes[0].lastScoreAddress,0x401a);
+  assert.equal(writes[1].vectorEvent,5);
+  assert.equal(writes[1].lastScoreReadEvent,undefined);
+  assert.equal(writes[1].lastScoreAddress,undefined);
+  assert.deepEqual(parseMameBus(trace,4,5).writes,[writes[0]]);
+  for(const bad of ['V 8000','S F002','W 0038','R 0038'])
+    assert.throws(()=>parseMameBus(trace.replace('V 0038',bad)),/Unexpected CPS1 port/);
+});

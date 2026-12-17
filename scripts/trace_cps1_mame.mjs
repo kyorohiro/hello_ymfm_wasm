@@ -13,7 +13,7 @@ export function parseMameBus(log,first=0,until=Infinity){
   if(!Number.isSafeInteger(first)||first<0||until<=first||
      (until!==Infinity&&!Number.isSafeInteger(until))) throw Error('Invalid bus window');
   const bus=[], writes=[];
-  let header, latch, index=0, previous=-1n;
+  let header, latch, vectorEvent, lastScoreReadEvent, lastScoreAddress, index=0, previous=-1n;
   for(const raw of log.split(/\r?\n/)){
     const line=raw.trim();
     if(!line.startsWith('CPS1')) continue;
@@ -23,24 +23,36 @@ export function parseMameBus(log,first=0,until=Infinity){
       header={mame:meta[1],machine:meta[2]};
       continue;
     }
-    const fields=/^CPS1BUS (\d+) (\d{18}) ([0-9A-F]{4}) ([RW]) ([0-9A-F]{4}) ([0-9A-F]{2})$/.exec(line);
+    const fields=/^CPS1BUS (\d+) (\d{18}) ([0-9A-F]{4}) ([RWVS]) ([0-9A-F]{4}) ([0-9A-F]{2})$/.exec(line);
     if(!fields||!header) throw Error('Invalid MAME trace at bus event '+index);
     const [,sec,frac,pc,access,addr,byte]=fields;
     const time=BigInt(sec)*second+BigInt(frac);
     if(time<previous) throw Error('MAME time moved backwards at bus event '+index);
     previous=time;
     const address=parseInt(addr,16),value=parseInt(byte,16),z80Pc=parseInt(pc,16);
-    const port=ports.get(address);
+    const probe=access==='V'||access==='S';
+    const port=probe ? (address<0x8000 && (access==='V'?'vectorRead':'scoreRead')) : ports.get(address);
     if(!port || (address>0xf002 && (access==='W')!==(address<=0xf006)))
       throw Error('Unexpected CPS1 port at bus event '+index);
     const sample=Number((time*44100n+second/2n)/second);
     if(!Number.isSafeInteger(sample)) throw Error('Invalid MAME time');
     const id=index++;
     if(access==='W' && address===0xf000) latch={register:value,addressEvent:id};
+    if(access==='V'){
+      vectorEvent=id;
+      lastScoreReadEvent=lastScoreAddress=undefined;
+    }else if(access==='S'){
+      lastScoreReadEvent=id;
+      lastScoreAddress=address;
+    }
     if(id<first || id>=until) continue;
-    bus.push({id,attoseconds:String(time),sample,z80Pc,access,address,port,value});
-    if(access==='R') continue;
-    const origin={busEvent:id,sample,z80Pc,value};
+    // Temporal context only. A score read can be an operand or a lookahead.
+    const context={};
+    if(vectorEvent!==undefined) context.vectorEvent=vectorEvent;
+    if(lastScoreReadEvent!==undefined) Object.assign(context,{lastScoreReadEvent,lastScoreAddress});
+    bus.push({id,attoseconds:String(time),sample,z80Pc,access:probe?'R':access,address,port,value,...context});
+    if(access!=='W') continue;
+    const origin={busEvent:id,sample,z80Pc,value,...context};
     if(address===0xf001){
       if(!latch) throw Error('YM2151 data without address at bus event '+id);
       writes.push({...origin,chip:'YM2151',...latch});
