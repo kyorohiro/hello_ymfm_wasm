@@ -20,7 +20,7 @@ export function setupSequencer($, audio) {
   const monitors = createMonitors($,showLine);
   const source = $('seqText'), host = $('seqEditor'), status = $('seqStatus');
   const step = $('seqStep'), instruction = $('seqInstruction'), table = $('seqTrace').tBodies[0];
-  const monitor = $('seqTracks'), tracksBody = monitor.querySelector('tbody');
+  const tracksBody = $('seqTracks').querySelector('tbody');
   const dump = $('seqHex').querySelector('pre'), listing = $('seqListing');
   function selectPanel(group, id) {
     for (const button of group.children) {
@@ -57,7 +57,6 @@ export function setupSequencer($, audio) {
     button.onclick = () => selectView(button.getAttribute('aria-controls'));
   for (const button of $('seqMonitors').children) button.onclick = () => {
     selectPanel($('seqMonitors'), button.getAttribute('aria-controls'));
-    if (!score) monitor.hidden = true;
     monitors.refresh();
   };
   let editor, markings, score, lines, loading;
@@ -123,7 +122,6 @@ export function setupSequencer($, audio) {
     audibleSlots.clear();
     listing.textContent = dump.textContent = '';
     if ($('seqSource').hidden) selectView('seqSource');
-    monitor.hidden = true;
     tracksBody.replaceChildren();
     score = null;
     lines = null;
@@ -151,7 +149,6 @@ export function setupSequencer($, audio) {
   }
 
   function showTracks({tracks, fault}) {
-    monitor.hidden = $('seqMonitors').firstElementChild.getAttribute('aria-pressed') !== 'true';
     tracksBody.replaceChildren();
     for (const [slot, track] of Object.entries(tracks)) {
       const row = tracksBody.insertRow();

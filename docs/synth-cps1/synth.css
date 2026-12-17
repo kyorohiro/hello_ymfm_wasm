@@ -363,13 +363,38 @@ main:has(#referenceSong:not([hidden])) .output canvas {height:48px;margin:.25rem
 .seq-current-line {background:rgba(235,180,48,.22)}
 .seq-monitor table, #seqTracks table, #seqTrace {border-collapse:collapse;font: .9rem monospace}
 #seqHex pre, #seqListing {height:clamp(16rem,43vh,32rem);overflow:auto;margin:.45rem 0;background:#1e1e1e;color:#eee;padding:.5rem;box-sizing:border-box}
-#seqTracks, #seqEvents {overflow:auto}
+/* Transport labels and tick counts must not change flex line breaks. */
+#seqPause {width:5.6rem}
+#seqStatus {flex:1 1 14rem;min-width:0;min-height:1.45em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#sequence :is(.seq-monitor,#seqEvents) {overflow:auto;scrollbar-gutter:stable;overflow-anchor:none}
+#sequence :is(.seq-monitor,#seqEvents) table {table-layout:fixed}
+#sequence :is(.seq-monitor,#seqEvents) th {position:sticky;top:0;background:var(--panel);z-index:1}
+#seqTracks {height:6rem}
+#seqTracks table {min-width:37rem}
+#seqTracks th:last-child {width:23ch}
+#seqTracks td:last-child {white-space:normal}
+#seqFmMonitor {height:13.5rem}
+#seqFmMonitor table {min-width:45rem}
+#seqFmMonitor th:nth-child(4) {width:11ch}
+#seqFmMonitor th:last-child {width:23ch}
+#seqPcmMonitor {height:8rem}
+#seqPcmMonitor table {min-width:38rem}
+#seqPcmMonitor th:last-child {width:21ch}
+#seqWrites {height:12rem}
+#seqWrites table {min-width:32rem}
+#seqWrites th:not(:last-child) {width:8ch}
+#seqEvents {height:clamp(8rem,20vh,12rem)}
+#seqTrace {min-width:43rem;overflow-wrap:anywhere}
+#seqTrace th:nth-child(-n+3) {width:7ch}
+#seqTrace th:nth-child(4) {width:23%}
+#seqTrace th:nth-child(5) {width:13ch}
+#seqTrace button {padding:.05rem .35rem}
 #seqMonitors,#seqViews,#sourceTabs {flex-wrap:wrap}
 #seqViews {margin-top:.4rem}
 #seqTrace caption {text-align:left}
 :is(.seq-monitor, #seqTracks, #seqTrace) :is(th,td) {text-align:left;padding:.12rem .55rem .12rem 0}
 
-.seq-monitor {overflow:auto;max-height:16rem;margin:.25rem 0}
+.seq-monitor {margin:.25rem 0}
 .seq-monitor .sounding {color:var(--deep-green);background:#d5ebac}
 .seq-monitor td {white-space:nowrap}
 #seqWrites td:last-child {white-space:normal;overflow-wrap:anywhere}

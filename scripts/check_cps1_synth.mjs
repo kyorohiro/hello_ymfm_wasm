@@ -204,6 +204,40 @@ try {
   await page.click('#seqReset');
   assert.equal(await page.textContent('#seqStatus'),'');
   assert.ok(await page.locator('#seqStep').isEnabled());
+  // Dense instructions, empty ticks and the Pause/Resume label must all fit
+  // without moving the editor or changing the document's scroll range.
+  const originalViewport = page.viewportSize();
+  const originalScore = await page.inputValue('#seqFile');
+  await page.selectOption('#seqFile','/sequences/bass-and-drums.seq');
+  await page.click('[aria-controls=seqTracks]');
+  const layout = () => page.evaluate(() => {
+    const selectors = '#seqPlay,#seqPause,#seqViews,#seqSource,#seqMonitors,#seqEvents,#seqTracks th,#seqTrace th';
+    return [document.documentElement.scrollHeight, ...Array.from(document.querySelectorAll(selectors), el=>{
+      const r = el.getBoundingClientRect();
+      return [r.x + scrollX, r.y + scrollY, r.width, r.height].map(Math.round);
+    })];
+  });
+  for (const width of [390,860,1080]) {
+    await page.setViewportSize({width,height:780});
+    await page.waitForFunction(()=>document.querySelector('#seqSource').offsetHeight > 0);
+    const idle = await layout();
+    await page.click('#seqPlay');
+    await page.waitForFunction(()=>document.querySelector('#seqStatus').textContent.startsWith('Tick '));
+    await page.click('#seqPause');
+    assert.deepEqual(await layout(),idle,'Pause at '+width);
+    await page.click('#seqPause');
+    await page.waitForFunction(()=>document.querySelector('#seqTrace tbody').rows.length===0);
+    assert.deepEqual(await layout(),idle,'Empty tick at '+width);
+    await page.click('#seqReset');
+    await page.click('#seqStep');
+    await page.waitForFunction(()=>!document.querySelector('#seqStep').disabled);
+    assert.ok(await page.locator('#seqTrace tbody tr').count()>2);
+    assert.deepEqual(await layout(),idle,'Multi-track step at '+width);
+    await page.click('#seqReset');
+    assert.deepEqual(await layout(),idle,'Stop at '+width);
+  }
+  await page.setViewportSize(originalViewport);
+  await page.selectOption('#seqFile',originalScore);
   await page.selectOption('#seqSampleBank','/banks/99_empty.rom');
   for(let tick=0;tick<=3;tick++) await page.click('#seqStep');
   assert.match(await page.textContent('#seqTrace tbody'), /Phrase 11 · Empty/);
@@ -253,7 +287,7 @@ try {
   for(let tick=1;tick<=3;tick++) await page.click('#seqStep');
   assert.match(await page.textContent('#seqTrace tbody'), /Phrase \$0B · Select \$8B/);
   await page.click('#seqReset');
-  assert.ok(await page.locator('#seqTracks').isHidden());
+  assert.equal(await page.locator('#seqTracks tbody tr').count(),0);
   assert.ok(await page.locator('#seqHex').isHidden());
   assert.equal(await page.textContent('#seqHex pre'),'');
   await page.selectOption('#seqVersion','4.25');
