@@ -23,7 +23,7 @@ export function createMonitors($, showLine) {
   let tracks = {}, voices = [];
   const pitched = new Set();
   function renderFm() {
-    if (!fm.open) return;
+    if (fm.hidden) return;
     updateRows(fm, inspector.read().channels.map(({channel,active,keyCode,keyFraction,pan,algorithm,operators}) => {
       const slot = 'FM'+(channel+1), state = tracks[slot];
       const route = (pan.left ? 'L' : '') + (pan.right ? 'R' : '');
@@ -33,7 +33,7 @@ export function createMonitors($, showLine) {
     }));
   }
   function renderPcm() {
-    if (!pcm.open) return;
+    if (pcm.hidden) return;
     updateRows(pcm, Array.from({length:4},(_,i)=>{
       const voice = voices[i];
       return [i+1, voice?.playing ? 'On' : 'Idle', voice?.sample, voice?.attenuation,
@@ -41,7 +41,7 @@ export function createMonitors($, showLine) {
     }));
   }
   function renderLog() {
-    if (!log.open) return;
+    if (log.hidden && history.length) return;
     const body = log.querySelector('tbody');
     body.replaceChildren();
     for (const {tick,slot,line,bytes} of history.slice().reverse()) {
@@ -58,10 +58,8 @@ export function createMonitors($, showLine) {
       row.insertCell().textContent = bytes;
     }
   }
-  fm.ontoggle = renderFm;
-  pcm.ontoggle = renderPcm;
-  log.ontoggle = renderLog;
   return {
+    refresh() { renderFm(); renderPcm(); renderLog(); },
     record(tick, state, groups) {
       tracks = state.tracks;
       for (const {slot,line,writes,commands,tick:eventTick=tick} of groups) {

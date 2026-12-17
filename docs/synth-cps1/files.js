@@ -70,7 +70,7 @@ export function setupFiles({sequencer,sequences,onBanksChanged,resetCreator,insp
     if(['channel','voice','opm'].includes(v.kind)){editPath=path;presetChannel=null;}
     if(v.kind==='sequence'){
       sequence=path;
-      el('seqMode').click();
+      document.querySelector('[data-tab="sequence"]').click();
       persist();
     }
     if(v.kind==='code')script(path);

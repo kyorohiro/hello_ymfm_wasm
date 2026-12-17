@@ -353,16 +353,15 @@ async function handleSequence(id, data) {
 function renderWorkspace() {
   const synth = main.dataset.mode === 'synth';
   const sequence = main.dataset.mode === 'sequencer';
-  $('sequence').hidden = !sequence;
-  $('sourceTabs').hidden = sequence;
+
   $('seqMode').setAttribute('aria-pressed', String(sequence));
   $('performanceTabs').hidden = !synth;
-  $('sourceTabs').setAttribute('aria-label',synth ? 'Sound chips' : 'Code workspace');
+  $('sourceTabs').setAttribute('aria-label',synth ? 'Sound chips' : sequence ? 'Sequencer workspace' : 'Code workspace');
   $('synthMode').setAttribute('aria-pressed',String(synth));
   $('codeMode').setAttribute('aria-pressed',String(!synth && !sequence));
   for (const tab of tabs) {
     const id = tab.dataset.tab;
-    const visible = synth ? id === synthView.source || id === synthView.performance : !sequence && id === codeView;
+    const visible = synth ? id === synthView.source || id === synthView.performance : id === codeView;
     $(id).hidden = !visible;
     tab.setAttribute('role','tab');
     tab.setAttribute('aria-selected',String(visible));
@@ -371,45 +370,43 @@ function renderWorkspace() {
     tab.setAttribute('aria-controls',id);
   }
   const wasPcm=pcmKeyboard;
-  pcmKeyboard=!$('pcm').hidden || (!synth && !sequence && lastCodeChip==='pcm');
+  pcmKeyboard=!$('pcm').hidden || (!synth && lastCodeChip==='pcm');
   if(wasPcm !== pcmKeyboard) for(const id of held.keys()) release(id);
   $('keyboardPanel').classList.toggle('pcm-keys',pcmKeyboard);
   $('pcmKeysHint').hidden=!pcmKeyboard;
   $('keyChannels').hidden=$('fretboardControls').hidden=pcmKeyboard;
   dirty=true;
   panel.setVisible(!$('fm').hidden);
+  if (!$('sequence').hidden) sequencer.open();
   files?.layoutCode();
   syncKeyChannels();
 }
 function changeMode(mode) {
-  if (mode === 'synth') synthView.performance = 'keyboardPanel';
-  if (main.dataset.mode === mode) {renderWorkspace();return;}
-  if (main.dataset.mode === 'sequencer') sequencer.leave();
   main.dataset.mode = mode;
-  const codeTab = tabs.find(tab=>tab.dataset.tab==='code');
-  const keyboardTab = tabs.find(tab=>tab.dataset.tab==='keyboardPanel');
-  if (mode === 'code') {
-    setFilesOpen(true);
-    $('sourceTabs').prepend(codeTab);
-    $('sourceTabs').append(keyboardTab);
-    if(['fm','pcm'].includes(synthView.source))lastCodeChip=synthView.source;
-    codeView = 'code';
+  const tab = id => tabs.find(button => button.dataset.tab === id);
+  const keyboard = tab('keyboardPanel'), sequence = tab('sequence'), code = tab('code');
+  if (mode === 'synth') {
+    synthView.performance = 'keyboardPanel';
+    $('performanceTabs').append(keyboard,sequence,code);
   } else {
-    $('performanceTabs').append(keyboardTab,codeTab);
+    if (mode === 'code') setFilesOpen(true);
+    if (['fm','pcm'].includes(synthView.source)) lastCodeChip = synthView.source;
+    $('sourceTabs').prepend(sequence);
+    if (mode === 'code') $('sourceTabs').prepend(code);
+    else $('performanceTabs').append(code);
+    $('sourceTabs').append(keyboard);
+    codeView = mode === 'code' ? 'code' : 'sequence';
   }
   renderWorkspace();
-  if (mode === 'sequencer') sequencer.open();
 }
 $('seqMode').onclick = () => changeMode('sequencer');
 $('synthMode').onclick = () => changeMode('synth');
 $('codeMode').onclick = () => changeMode('code');
 for (const tab of tabs) tab.onclick = () => {
   const id = tab.dataset.tab;
-  if (main.dataset.mode === 'sequencer') changeMode(id === 'code' ? 'code' : 'synth');
+  if (main.dataset.mode === 'sequencer' && id === 'code') return changeMode('code');
   if(id==='pcm' || id==='fm')lastCodeChip=id;
-  if (main.dataset.mode === 'code') {
-    codeView=id;
-  }
+  if (main.dataset.mode !== 'synth') codeView=id;
   else if (tab.parentElement === $('performanceTabs')) synthView.performance = id;
   else synthView.source = id;
   renderWorkspace();
@@ -801,7 +798,7 @@ Array.from(pcmKeys).forEach((key,voice)=>{
 });
 refreshFretboard();
 window.addEventListener('keydown',e => {
-  if (main.dataset.mode === 'sequencer') return;
+  if (!$('sequence').hidden) return;
   if (e.defaultPrevented || e.isComposing || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.target.closest('dialog,.monaco-editor,textarea,input:not([type=range]),select,[contenteditable=true]')) return;
   if(!pcmKeyboard && !e.target.closest('input,[role="tablist"],dialog') && ['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){

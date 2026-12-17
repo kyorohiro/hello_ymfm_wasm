@@ -137,6 +137,8 @@ Synthetic V4.25 score: TEMPO 100 at tick 0, TEMPO 160 at tick 3. Model tick time
 
 ### Sequencer monitors
 
+The workspace test opens the same score below the Synth controls, in the dedicated Sequencer workspace and beside Code. For the original duet it checks the first decoded instruction at $4019 before playback and the header at $4000 in Hex. It switches workspaces while paused, checks the same tick and Resume state, and compares the resulting chip commands with manual stepping. It also checks that a manually held FM note survives workspace changes and Stop clears the activity indicator. This covers the browser UI and audition state only.
+
 The [browser regression](../../../scripts/check_cps1_synth.mjs) opens all three monitors, pauses the duet, and steps to tick 3. The trace sends $8B $24 for OKI1. The worklet reports voice 2 at sample 0 of 1800, phrase 11 and attenuation 4. Resume advances the sample cursor. The history records the batches dispatched to each audition port. Worklet snapshots report actual OKI playback, with periodic updates at about 20 Hz during active playback. Timing and gates refer to the browser audition.
 
 ## V4.25 ordered comparison harness

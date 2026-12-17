@@ -62,7 +62,11 @@ Try these scores with V4.25 and the example banks.
 - [bass-and-drums.seq](bass-and-drums.seq) runs two loops together, alternating kick and snare using INSTR.
 - [fm-bend.seq](fm-bend.seq) holds one note and changes KC/KF with BEND.
 
-Open **Sequencer** to edit the original duet and inspect its instructions. **Step tick** executes all ready tracks for one score tick. The trace shows the slot, PC, source line and instruction in execution order. Select a line number to locate it in the editor. Stop, editing the source, or changing the driver revision rewinds execution; switching workspace modes preserves the current session. The sequence picker and Files share the same editable .seq files. The **Chip preview** column lists the KC, KF and Key On register/value pairs generated for a plain FM note. They are available to JavaScript as `frame.instructions[i].fmPreview.writes`. When a previewed FM note’s positive gate counter reaches zero, **Gate end** shows the Key Off write. Its PC and line link point to the originating NOTE, and the note's starting tick distinguishes repeats of the same line. Play advances the same ticks automatically. Pause freezes the sequencer’s FM and OKI renderers and retains the time left until the next tick. Resume continues the interval. Stop silences both and rewinds.
+In **Synth**, choose **Sequencer** between Keyboard and Code to keep chip controls above the score. In **Code**, it is beside the JavaScript tab. The dedicated **Sequencer** workspace puts the score first and keeps the chips and Keyboard in the same tab row. All three share the draft, audition and playhead. A held note can continue sounding when switching tabs. Use Stop to silence it.
+
+Choose **Editor** to write a score, **Disassembly** for the linear instruction listing after the song header, or **Hex** for the full assembled bytes. Both views work before playback. Selecting a source line in the trace or register history returns to Editor.
+
+**Step tick** executes all ready tracks for one score tick. The trace shows the slot, PC, source line and instruction in execution order. Select a line number to locate it in the editor. Stop, editing the source, or changing the driver revision rewinds execution; switching workspace modes preserves the current session. The sequence picker and Files share the same editable .seq files. The **Chip preview** column lists the KC, KF and Key On register/value pairs generated for a plain FM note. They are available to JavaScript as `frame.instructions[i].fmPreview.writes`. When a previewed FM note’s positive gate counter reaches zero, **Gate end** shows the Key Off write. Its PC and line link point to the originating NOTE, and the note's starting tick distinguishes repeats of the same line. Play advances the same ticks automatically. Pause freezes the sequencer’s FM and OKI renderers and retains the time left until the next tick. Resume continues the interval. Stop silences both and rewinds.
 
 The preview interprets the packed note, octave and signed transposes, then uses the Synth's OPM pitch encoder at nominal tuning. A loaded V4.25 record supplies its signed transpose and key mask. Without a mapped record the pitch preview uses zero instrument transpose and four enabled operators. The 4.25 preview updates carrier TL on VOL. Original driver rounding, sub-tick timing and MASTER_VOL scaling remain open. For a tie or its continuation, nonzero portamento, a bend outside the supported revision, or a pitch outside the encodable range, the column gives the reason for omitting the preview. [Reference capture and comparison](VERIFICATION.md#fm-note-register-preview)
 
@@ -218,7 +222,7 @@ In version 4.25 the same four bytes form one loop instruction with absolute dest
 
 After each manual step, the **Track monitor** shows the interpreter state for each populated track, including ticks when no instruction is fetched. **Next PC** is the program counter after the step. At End it points just past the final instruction. Wait and Gate count logical score ticks. Each active loop displays its slot number (0–3) and remaining counter. The events table below shows the addresses executed during that tick.
 
-**Events this tick** includes the hexadecimal opcode and operand bytes fetched at each PC. A gate release shows a dash in the Bytes column because the counter expired without fetching an instruction. Expand **Sequence binary · hex** to inspect the assembled song header and track bodies at their mapped addresses, 16 bytes per row.
+**Events this tick** includes the hexadecimal opcode and operand bytes fetched at each PC. A gate release shows a dash in the Bytes column because the counter expired without fetching an instruction. Select **Hex** to inspect the assembled song header and track bodies at their mapped addresses, 16 bytes per row.
 
 **Step tick** auditions FM on the Synth FM mixer bus. Each note starts on its step and stays audible until a later step releases it. Stop, leaving Sequencer, or reaching the end silences the audition.
 
@@ -262,7 +266,7 @@ Play uses 62.5 iterations per second. Each iteration adds the big-endian TEMPO o
 
 ### Inspect playback
 
-Open the three monitors below Track monitor as needed. Pause freezes audio rendering. While paused, **Step tick** applies one logical tick of commands with the audio cursors frozen. Resume starts rendering from that state.
+Switch between **Track**, **YM2151**, **MSM6295** and **Register** below the score. Pause freezes audio rendering. While paused, **Step tick** applies one logical tick of commands with the audio cursors frozen. Resume starts rendering from that state.
 
 - **YM2151** shows eight key gates, score INSTR and VOL operands, raw KC/KF bytes, pan, algorithm and OP1–4 total levels in algorithm order. A blank VOL means no operand was read. Gate tracks Key On and Key Off, including the end of the gate before a release tail fades.
 - **MSM6295** shows four renderer voices, the accepted phrase, attenuation code and decoded sample count. A request to a busy voice can appear in the log while the voice continues playing its previous phrase.

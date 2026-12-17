@@ -7,6 +7,8 @@ import {createOkiAuditionRom, okiStopByte} from './oki-audition.js';
 import {loadMonacoRuntime} from '../../playground/playground_monaco.js?v=fm2610-code-monaco-1';
 import {dispatch, duetTable, eventsForTick} from "./dispatch.js";
 import {demoFm425, readFm425Table, patchRegisterLines} from './fm-audition.js';
+import {songHeaderSize} from './song-header.js';
+import {disassembleTrack, formatInstruction} from './disassembler.js';
 import {assembleSongWithLines} from './assembler.js';
 import {readOkiInstrumentTable} from './oki-phrase.js';
 import {Cps1Score} from './score.js';
@@ -19,17 +21,45 @@ export function setupSequencer($, audio) {
   const source = $('seqText'), host = $('seqEditor'), status = $('seqStatus');
   const step = $('seqStep'), instruction = $('seqInstruction'), table = $('seqTrace').tBodies[0];
   const monitor = $('seqTracks'), tracksBody = monitor.querySelector('tbody');
-  const binaryView = $('seqHex'), dump = binaryView.querySelector('pre');
-  let binary, baseAddress;
-  function showBinary() {
-    if (!binaryView.open || !binary || dump.textContent) return;
-    const rows = [];
-    for (let offset = 0; offset < binary.length; offset += 16) {
-      rows.push('$'+hex(baseAddress + offset, 4)+'  '+hexBytes(binary.subarray(offset, offset+16)));
+  const dump = $('seqHex').querySelector('pre'), listing = $('seqListing');
+  function selectPanel(group, id) {
+    for (const button of group.children) {
+      const target = button.getAttribute('aria-controls');
+      button.setAttribute('aria-pressed', String(target === id));
+      $(target).hidden = target !== id;
     }
-    dump.textContent = rows.join('\n');
   }
-  binaryView.ontoggle = showBinary;
+  function selectView(id) {
+    selectPanel($('seqViews'), id);
+    if (id === 'seqSource') {
+      editor?.layout();
+      return;
+    }
+    const output = id === 'seqHex' ? dump : listing;
+    if (output.textContent) return;
+    try {
+      const options = scoreOptions();
+      const {bytes} = assembleSongWithLines(source.value, options);
+      if (output === listing) {
+        listing.textContent = disassembleTrack(bytes.subarray(songHeaderSize), {
+          version:options.version, base:options.base + songHeaderSize
+        }).map(formatInstruction).join('\n');
+      } else {
+        const rows = [];
+        for (let offset = 0; offset < bytes.length; offset += 16) {
+          rows.push('$'+hex(options.base + offset, 4)+'  '+hexBytes(bytes.subarray(offset, offset+16)));
+        }
+        dump.textContent = rows.join('\n');
+      }
+    } catch (error) { output.textContent = error.message; }
+  }
+  for (const button of $('seqViews').children)
+    button.onclick = () => selectView(button.getAttribute('aria-controls'));
+  for (const button of $('seqMonitors').children) button.onclick = () => {
+    selectPanel($('seqMonitors'), button.getAttribute('aria-controls'));
+    if (!score) monitor.hidden = true;
+    monitors.refresh();
+  };
   let editor, markings, score, lines, loading;
 
   const bank = $('seqOkiTable'), file = $('seqOkiFile');
@@ -91,9 +121,8 @@ export function setupSequencer($, audio) {
     silence();
     monitors.reset();
     audibleSlots.clear();
-    binary = null;
-    binaryView.hidden = true;
-    dump.textContent = '';
+    listing.textContent = dump.textContent = '';
+    if ($('seqSource').hidden) selectView('seqSource');
     monitor.hidden = true;
     tracksBody.replaceChildren();
     score = null;
@@ -108,6 +137,7 @@ export function setupSequencer($, audio) {
 
   function showLine(line, focus = false) {
     if (!line) return;
+    if (focus && $('seqSource').hidden) selectView('seqSource');
     if (editor) {
       markings.set([{range: {startLineNumber:line, endLineNumber:line, startColumn:1, endColumn:1},
         options:{isWholeLine:true,className:'seq-current-line'}}]);
@@ -121,7 +151,7 @@ export function setupSequencer($, audio) {
   }
 
   function showTracks({tracks, fault}) {
-    monitor.hidden = false;
+    monitor.hidden = $('seqMonitors').firstElementChild.getAttribute('aria-pressed') !== 'true';
     tracksBody.replaceChildren();
     for (const [slot, track] of Object.entries(tracks)) {
       const row = tracksBody.insertRow();
@@ -151,10 +181,6 @@ export function setupSequencer($, audio) {
         const built = assembleSongWithLines(source.value,options);
         score = Cps1Score.fromBinary(built.bytes,options);
         lines = built.lines;
-        binary = built.bytes;
-        baseAddress = options.base;
-        binaryView.hidden = false;
-        showBinary();
       }
       const frame = single ? score.stepInstruction() : score.stepTick();
       const state = score.getState();
@@ -402,7 +428,6 @@ export function setupSequencer($, audio) {
       sampleBank.value = banks.has(selected) ? selected : '';
       selectSampleBank();
     },
-    leave() { if (pendingAudio) reset(); else silence(); },
     open() {
       loading ??= load().catch(error => {status.textContent = error.message; loading = null;});
       editor?.layout();

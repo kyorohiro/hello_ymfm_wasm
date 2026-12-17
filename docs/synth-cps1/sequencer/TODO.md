@@ -6,7 +6,7 @@ The interpreter executes score bytes. The audition translates a subset of those 
 
 | Area | Keep enabled | Boundary |
 | --- | --- | --- |
-| Score and editor | Monaco text editor, assembled hex, fetched events, loops, waits, tempo carry, tick and instruction stepping, state and traces | Mapped binary input via JS and linear disassembly via CLI. Tick scheduling and counter edge cases are preview conventions. |
+| Score and editor | Monaco text editor, assembled hex and disassembly, fetched events, loops, waits, tempo carry, tick and instruction stepping, state and traces | Mapped binary input via JS and linear disassembly via CLI. Tick scheduling and counter edge cases are preview conventions. |
 | FM table | V4.25 grouped parameter batches, TL last, signed instrument transpose and slot mask | Preserve full batches. No inferred write cache, delay or fine tuning from instrument identity. |
 | FM playback | Plain notes, positive gate expiry, V4.25 pan anchors, carrier volume and bend | Intermediate pan, zero gate and release behavior need driver evidence. The volume and bend arithmetic is provisional. |
 | OKI | Revision-dependent phrase selection, explicit audition voice and attenuation, start and stop controls | The preview controls do not determine the driver's slot choice, busy checks or bank switching. |
@@ -103,9 +103,9 @@ The pitch, modulation, spacing and OKI allocation surveys are offline experiment
 | Connect OKI driver volume, start/stop, retrigger and allocation | Version-specific sample mapping surveyed | Pending | Compare command pairs, busy voices, SFX conflicts and board bank writes |
 | Expose create/load, bank/track setup, transport, reset, instruction/update step, state and trace to JavaScript | [Code API](README.md#javascript-in-code) | Track builder, binary and Files loader, tables, transport, tick and [instruction stepping](README.md#step-instruction), trace implemented | [Trace replay and cancellation](../sequence-code.test.mjs), browser Code and Monaco checks |
 | Add Sequencer mode, editable duet and tick trace with source lines | Assembler PC mapping | Browser editor and trace available | Browser step and mode-switch tests |
-| Show per-track PC, wait, gate and active loop counters after each tick | Interpreter snapshots | Collapsible Track monitor | Browser checks cover a waiting tick, loop, track end and reset |
+| Show per-track PC, wait, gate and active loop counters after each tick | Interpreter snapshots | Track tab | Browser checks cover a waiting tick, loop, track end and reset |
 | Inspect assembled song bytes and fetched instructions | Assembler image and decoder | Addressed hex viewer and per-event bytes | Browser checks compare duet bytes at the FM1 entry and distinguish gate expiry |
-| Add chip monitors and write monitor | Dispatched FM writes and renderer OKI snapshots | Collapsible monitors and source-linked history | [Browser playback, pause and step](VERIFICATION.md#sequencer-monitors) |
+| Add chip monitors and write monitor | Dispatched FM writes and renderer OKI snapshots | Monitor tabs and source-linked history | [Browser playback, pause and step](VERIFICATION.md#sequencer-monitors) |
 | Monaco language support | Assembler syntax and selected tables | Highlighting, parameter help, scoped completions and first error | [Completion tests](../sequence-language.test.mjs) and browser checks |
 | Edit sequences in Files and round-trip Cassette | UTF-8 .seq source | Project tree, picker, drafts and three original scores | Browser edits and archive round-trip, assembler tests |
 | Package the original demo scores | Three original .seq files | Web ZIP assembled locally | [Package check](VERIFICATION.md#event-view-and-package-checks). Publication is separate |
