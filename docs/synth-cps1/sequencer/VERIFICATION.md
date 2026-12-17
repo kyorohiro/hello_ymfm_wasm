@@ -794,3 +794,26 @@ The eighth program in `python3 scripts/check_cps1_mame.py` plays demo instrument
 MAME 0.289 matched 13 snapshots and 17 selected writes. The carrier at $70 reaches the TL ceiling of 127. The other carrier at $78 stays at 127 and is still written. Neither modulator ($60, $68) is rewritten after initialization. The low six routing bits remain $24. Separate Node tests check 8 algorithms × 128 volumes using distinct base levels, comparing initial patch TL and subsequent carrier writes.
 
 Set `ramMap.compareLevels` to true to include routing/FB/algorithm ($20–27) and TL ($60–7F) for the selected FM channels. The report's `levelWrites` preserves order with any selected key and pitch writes. Optional track fields `volume`, `pan` and `masterVolume` take byte addresses as arrays ($D000, $D001 and $D002 in this fixture). Initialize mapped operands before the first boundary. These fields compare the last operand on the issuing track. They cannot establish whether the original driver scales all tracks, how it combines levels or when it updates held notes. Intermediate pan values also remain unverified.
+
+### MSM6295 status replay against MAME
+
+The ninth test in `python3 scripts/check_cps1_mame.py` installs a temporary original ADPCM image in the two OKI regions of MAME 0.289's sf2ce machine. Phrase 1 spans 512 bytes and phrase 11 spans 64. An original Z80 program sets pin 7 high and reads $F002 before, between and after commands. The same image and timed writes then drive Tetorica's existing Oki6295AudioEngine.
+
+| Operation | MAME and Tetorica busy masks (hex, V1 = bit 0) |
+| --- | --- |
+| Idle, select phrase 1, start V1 | 0, 0, 1 |
+| Request short phrase on busy V1, then idle V2, wait about 36 ms | 1, 3, 1 |
+| Start long phrase on V2, V3 and V4 | 3, 7, F |
+| Stop V1 and V3, restart short V1, stop V2 and V4, wait | A, B, 1, 0 |
+| Start, stop and immediately restart long V1, then stop all | 1, 0 |
+| Start long V1, wait three intervals, repeat on busy V1, wait two more intervals | 1, 1, 1, 1, 1, 0, 0 |
+
+All 22 low-nibble observations matched across 11 start requests and 5 stop commands. The long phrase survived the busy replacement request while the short one on V2 expired. The duplicate at about 108 ms did not extend the original playback to a second full duration. These observations test slot activity at sampled times. They do not compare decoded audio, attenuation or the exact last frame.
+
+To replay a complete unsliced standard-board capture from idle, use a local, mapped 256 KiB sample image and a known initial pin level. The initial level can be omitted if a pin store precedes the first command.
+
+```sh
+node scripts/compare_cps1_oki_bus.mjs bus.json mapped-oki.rom 1
+```
+
+The comparator assumes 1 MHz, advances in 44100 Hz frames, preserves same-frame bus order and reports the first differing status with command context. Reads do not clear a pending selection. A $F004 program bank store does not change this sample image. The Node tests separately exercise the 4.25 Sequencer's two demo instrument selections with two note codes and four explicit audition slots. Neither test establishes the original driver's BGM/SFX ownership, allocation or polling rules.

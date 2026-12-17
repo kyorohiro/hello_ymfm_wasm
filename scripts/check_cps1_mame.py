@@ -614,3 +614,60 @@ END"""
     assert result.returncode==0, result.stdout or result.stderr
     assert json.loads(result.stdout)['matchedTicks']==13
     print('Synthetic volume, pan and master latch matched 13 ticks and 17 route/TL/pitch/key writes')
+
+    # Ninth fixture. Two original ADPCM ranges with clearly separated end
+    # times. A short phrase ending while the long one survives distinguishes
+    # a rejected busy request from successful replacement.
+    sample = bytearray(0x40000)
+    for phrase,start,size in [(1,0x400,512),(11,0x800,64)]:
+        offset = phrase*8
+        sample[offset:offset+6] = start.to_bytes(3,'big')+(start+size-1).to_bytes(3,'big')
+        sample[start:start+size] = bytes.fromhex('123489ab')*(size//4)
+    for rom in machine.findall("rom[@region='oki']"):
+        start = int(rom.attrib['offset'],16)
+        (folder/rom.attrib['name']).write_bytes(sample[start:start+int(rom.attrib['size'])])
+    bank = Path(tmp)/'synthetic.rom'
+    bank.write_bytes(sample)
+    program = bytearray.fromhex('f3 01 0000 0b 78 b1 20 fb 3e01 3206f0')
+    def oki(*commands):
+        for value in commands:
+            program.extend([0x3e,value,0x32,2,0xf0])
+        program.extend(bytes.fromhex('3a02f0'))  # read status
+    def wait_oki():
+        program.extend(bytes.fromhex('01 8813 0b 78 b1 20 fb'))  # ~36 ms
+        oki()
+    oki()
+    oki(0x81)         # selection alone must not start a voice
+    oki(0x11)         # V1 long
+    oki(0x8b,0x12)    # V1 busy, different phrase
+    oki(0x8b,0x23)    # V2 short
+    wait_oki()
+    oki(0x81,0x24)    # V2 long after natural end
+    oki(0x81,0x45)    # V3 long
+    oki(0x81,0x86)    # V4 long, bit 7 belongs to voice mask
+    oki(0x28)         # stop V1 and V3
+    oki(0x8b,0x11)    # restart V1 short
+    oki(0x10,0x40)    # stop V2 then V4
+    wait_oki()
+    oki(0x81,0x11,0x08,0x81,0x11)  # immediate same-slot restart
+    oki(0x78)
+    # A busy re-request after ~108 ms must not rewind a ~135 ms phrase.
+    oki(0x81,0x11)
+    for _ in range(3):
+        wait_oki()
+    oki(0x81,0x11)
+    for _ in range(2):
+        wait_oki()
+    program.append(0x76)
+    audio.write_bytes(program.ljust(audio.stat().st_size,b'\0'))
+    log.write_text(run())
+    trace.write_bytes(subprocess.check_output(['node',scripts/'trace_cps1_mame.mjs',log]))
+    reads = [e['value']&15 for e in json.loads(trace.read_bytes())['bus']
+             if e['port']=='oki' and e['access']=='R']
+    assert reads==[0,0,1,1,3,1,3,7,15,10,11,1,0,1,0, 1,1,1,1,1,0,0], reads
+    result = subprocess.run(['node',scripts/'compare_cps1_oki_bus.mjs',trace,bank],
+                            capture_output=True,text=True)
+    assert result.returncode==0, result.stdout or result.stderr
+    report = json.loads(result.stdout)
+    assert report==dict(starts=11,stops=5,busyRequests=2,reads=22,mismatches=0,firstMismatch=None), report
+    print('Synthetic MSM6295 matched 22 busy masks across 11 starts and 5 stops')
