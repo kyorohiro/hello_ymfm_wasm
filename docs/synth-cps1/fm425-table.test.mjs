@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import factory from '../generated/ym2151_wasm.js';
 import {Ym2151} from '../js/ym2151.js';
-import {demoFm425, fm425Patch, readFm425Table, auditionPatch, patchRegisterLines} from './sequencer/fm-audition.js';
+import {demoFm425, fm425VolumeWrites, fm425Patch, readFm425Table, auditionPatch, patchRegisterLines} from './sequencer/fm-audition.js';
 import {Cps1Score} from './sequencer/score.js';
 import {assembleSong} from './sequencer/assembler.js';
 
@@ -282,6 +282,26 @@ test('patch view decodes actual register addresses and preserves both bus orders
       for(const [base,name] of [[64,'DT1/MUL'],[96,'TL'],[128,'KS/AR'],[160,'AM/D1R'],[192,'DT2/D2R'],[224,'D1L/RR']])
         for(let slot=0;slot<4;slot++)
           assert.ok(text.includes('S'+(slot+1)+' '+name+' $'+(base+slot*8+ch).toString(16).toUpperCase()+'←'));
+    }
+  }
+});
+
+test('all eight algorithms keep modulator TL fixed across every audition volume',()=>{
+  const carriers=[[3],[3],[3],[3],[2,3],[1,2,3],[1,2,3],[0,1,2,3]];
+  const record=demoFm425.slice(0,40);
+  const base=[16,24,32,40];
+  for(let slot=0;slot<4;slot++) record[8+slot*3]=base[slot]-16;
+  for(let alg=0;alg<8;alg++){
+    record[5]=0x38|alg;
+    for(let volume=0;volume<=127;volume++){
+      const levels=base.map((tl,slot)=>({
+        register:0x67+8*slot,
+        value:carriers[alg].includes(slot)?Math.min(127,tl+127-volume):tl
+      }));
+      const patch=fm425Patch(7,record,0x80,volume);
+      assert.deepEqual(patch.writes[0],{register:0x27,value:0xb8|alg});
+      assert.deepEqual(patch.writes.slice(-4),levels);
+      assert.deepEqual(fm425VolumeWrites(7,record,volume),carriers[alg].map(i=>levels[i]));
     }
   }
 });

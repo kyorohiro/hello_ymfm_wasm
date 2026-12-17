@@ -520,3 +520,97 @@ END"""
     assert result.returncode==0, result.stdout or result.stderr
     assert json.loads(result.stdout)['matchedTicks']==22
     print('Synthetic bend and portamento suppression matched 22 ticks and',len(writes),'pitch/key writes')
+
+    # Eighth fixture. Demo instrument 1, algorithm 4. Track the three raw
+    # operands separately. MASTER_VOL has no verified audio scaling rule.
+    source = """TRACK FM1
+TEMPO 256
+VOL 127
+PAN 16
+MASTER_VOL 127
+INSTR 1
+GATE 0
+NOTE 14, 1
+VOL 96
+PAN 0
+REST 1
+MASTER_VOL 0
+REST 1
+VOL 0
+PAN 32
+REST 1
+VOL 127
+PAN 16
+MASTER_VOL 127
+END"""
+    song = assemble(source)
+    assert song[25:]==bytes.fromhex('050100 077f 1810 1a7f 0801 0600 2e 0760 1800 20 '
+                                   '1a00 20 0700 1820 20 077f 1810 1a7f 17')
+    # Reuse the original patch bytes from the first bus test. Only the two
+    # carrier slots are updated after INSTR. Clamp 145 - VOL at 127.
+    patch = b''.join(ym(r,v) for r,v in zip(addresses,second,strict=True)) + b'\xc9'
+    data[0x400:0x400+len(patch)] = patch
+    volume = (bytes.fromhex('3e70 3200f0 3a00d0 57 3e91 92 fe80 3802 3e7f 3201f0')
+              + ym(0x78,127) + b'\xc9')
+    data[0x500:0x500+len(volume)] = volume
+    # PAN 0/16/32 indexes the three routes, retaining FB=4 and ALG=4.
+    pan = bytes.fromhex('3e20 3200f0 3a01d0 b7 3e64 280b 3a01d0 fe10 3ee4 2802 3ea4 3201f0 c9')
+    data[0x540:0x540+len(pan)] = pan
+    # E indicates an initialized patch. GATE 0 leaves the key held.
+    code, labels, jumps = bytearray(), {}, []
+    emit('78 b7')
+    jump(0x28,'init')
+    emit('05')
+    jump(0x20,'publish')
+    jump(0x18,'fetch')
+    label('init')
+    emit('1e00')
+    label('fetch')
+    emit('7e23 fe17 2003 3e01 c9 fe07')
+    jump(0x20,'pan')
+    emit('7e23 3200d0 7b b7 c40005')
+    jump(0x18,'fetch')
+    label('pan')
+    emit('fe18')
+    jump(0x20,'master')
+    emit('7e23 3201d0 7b b7 c44005')
+    jump(0x18,'fetch')
+    label('master')
+    emit('fe1a')
+    jump(0x20,'instrument')
+    emit('7e23 3202d0')
+    jump(0x18,'fetch')
+    label('instrument')
+    emit('fe08')
+    jump(0x20,'duration')
+    emit('232323 cd0004 1e01')  # consume INSTR operand and fixed GATE 0
+    jump(0x18,'fetch')
+    label('duration')
+    emit('0603 fe20')
+    jump(0x28,'publish')
+    code.extend(ym(0x28,16)+ym(0x30,0)+ym(8,0x78))
+    label('publish')
+    emit('af c9')
+    install_routine()
+    data[0x4000:0x4000+len(song)] = song
+    audio.write_bytes(data)
+    log.write_text(run(CPS1_VECTOR='0038',CPS1_RAM_FIRST='D000',CPS1_RAM_LAST='D021'))
+    trace.write_bytes(subprocess.check_output(['node',scripts/'trace_cps1_mame.mjs',log]))
+    timer = json.loads(trace.read_bytes())
+    vectors = [e['id'] for e in timer['bus'] if e['port']=='vectorRead']
+    changes = [(vectors.index(w['vectorEvent']),w['register'],w['value'])
+               for w in timer['writes'] if w['register'] not in (0x12,0x14)]
+    assert len(vectors)==13 and changes==[
+        *((0,r,v) for r,v in zip(addresses,second,strict=True)),
+        (0,40,16),(0,48,0),(0,8,120),(3,112,49),(3,120,127),(3,32,100),
+        (9,112,127),(9,120,127),(9,32,164),(12,112,18),(12,120,127),(12,32,228)
+    ], changes[:40]
+    ram = dict(slot='FM1',compareVectors=True,compareKeys=True,comparePitch=True,compareLevels=True,
+               boundary=0xd009,wait=[0xd005],gate=[0xd006],pc=[0xd007,0xd008],
+               volume=[0xd000],pan=[0xd001],masterVolume=[0xd002],tempo=[0xd020,0xd021])
+    config.write_text(json.dumps(dict(source=source,ticks=13,ramMap=ram)))
+    result = subprocess.run(['node',scripts/'compare_cps1_sequence.mjs',trace,config],
+                            capture_output=True,text=True)
+    assert result.returncode==0, result.stdout or result.stderr
+    assert json.loads(result.stdout)['matchedTicks']==13
+    print('Synthetic volume, pan and master latch matched 13 ticks and 17 route/TL/pitch/key writes')

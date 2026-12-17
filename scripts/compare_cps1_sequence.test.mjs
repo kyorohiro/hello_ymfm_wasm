@@ -132,3 +132,18 @@ test('KC/KF and key bytes retain order, duplicates and slot identity in one tick
   assert.equal(wrong.observed.portamentoRate,null);
   assert.equal(wrong.expected.portamentoRate,0);
 });
+
+test('compare route and TL order, repeated levels and raw master volume separately',()=>{
+  const source=sourceRam.replace('NOTE','VOL 127\nPAN 16\nMASTER_VOL 0\nINSTR 1\nVOL 96\nPAN 0\nNOTE');
+  const map={...ramMap,volume:[0xd005],pan:[0xd006],masterVolume:[0xd007],compareLevels:true};
+  const write=(register,value)=>({port:'ymData',access:'W',register,value});
+  const bytes=[write(32,228),write(96,16),write(104,127),write(112,18),write(120,127),
+    write(112,49),write(120,127),write(32,100)];
+  const check=(events,master=0)=>compareRam([...events,store(5,96),store(6,0),store(7,master),...ramBus],
+    source,{ticks:1,ramMap:map});
+  assert.equal(check([...bytes,write(97,1),write(33,0)]).matchedTicks,1);
+  assert.equal(check(bytes,1).firstMismatch.expected.masterVolume,0);
+  assert.equal(check(bytes.toSpliced(6,1)).firstMismatch.tick,0);
+  assert.equal(check([...bytes,write(96,17)]).firstMismatch.tick,0);
+  assert.equal(check(bytes.with(-1,write(32,164))).firstMismatch.tick,0);
+});

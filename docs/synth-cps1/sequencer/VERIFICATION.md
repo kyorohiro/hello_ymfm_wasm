@@ -778,3 +778,19 @@ The seventh synthetic Z80 program in `python3 scripts/check_cps1_mame.py` target
 MAME 0.289 matched 22 tick snapshots and 19 ordered writes (seven KC/KF pairs and five key commands). Node tests also checked all 256 bend operands at attack and while held for this pitch. This validates the comparison path and current preview rules only. A nonzero portamento rate still suppresses note preview. No glide rate, target, rounding or update cadence was inferred from the synthetic program.
 
 For a RAM comparison set `comparePitch` on the RAM map. Also set `compareKeys` to check key and pitch order together. The report's `pitchWrites` contains decimal register=value pairs in bus order for mapped FM channels, preserving duplicates. Optional per-track fields `bendRaw` and `portamentoRate` use address lists like `noteFlags`. This fixture uses $D000 and $D001 respectively. Set both operands explicitly before the first compared boundary when mapping both fields. An unset latch has no assumed reset byte. See [the gate procedure](#gate-rounding-and-tie-preview) for alignment and [held pitch ramps](#held-pitch-ramps) for separate VGM observations.
+
+### Volume, pan and master operand
+
+The eighth program in `python3 scripts/check_cps1_mame.py` plays demo instrument 1 (algorithm 4, feedback 4) on FM1 with GATE 0. It writes the patch once and changes routing and attenuation without another attack. The test uses the 4.25 audition rules, including the absence of scaling for MASTER_VOL.
+
+| Tick | Raw changes (decimal) | Selected YM2151 writes (hex) |
+| --- | --- | --- |
+| 0 | VOL 127, PAN 16, MASTER_VOL 127, INSTR 1, NOTE 14 | $20=E4, $60=10, $68=7F, $70=12, $78=7F, $28=10, $30=00, $08=78 |
+| 3 | VOL 96, PAN 0 | $70=31, $78=7F, $20=64 |
+| 6 | MASTER_VOL 0 | None |
+| 9 | VOL 0, PAN 32 | $70=7F, $78=7F, $20=A4 |
+| 12 | VOL 127, PAN 16, MASTER_VOL 127, END | $70=12, $78=7F, $20=E4 |
+
+MAME 0.289 matched 13 snapshots and 17 selected writes. The carrier at $70 reaches the TL ceiling of 127. The other carrier at $78 stays at 127 and is still written. Neither modulator ($60, $68) is rewritten after initialization. The low six routing bits remain $24. Separate Node tests check 8 algorithms × 128 volumes using distinct base levels, comparing initial patch TL and subsequent carrier writes.
+
+Set `ramMap.compareLevels` to true to include routing/FB/algorithm ($20–27) and TL ($60–7F) for the selected FM channels. The report's `levelWrites` preserves order with any selected key and pitch writes. Optional track fields `volume`, `pan` and `masterVolume` take byte addresses as arrays ($D000, $D001 and $D002 in this fixture). Initialize mapped operands before the first boundary. These fields compare the last operand on the issuing track. They cannot establish whether the original driver scales all tracks, how it combines levels or when it updates held notes. Intermediate pan values also remain unverified.

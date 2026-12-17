@@ -80,7 +80,7 @@ export function compareRam(bus,input,{ramMap,...options}){
   if(!Array.isArray(maps)||!maps.length) throw Error('Missing RAM track maps');
   const fields={tempo}, markers=new Map(), slots=new Set();
   const prefix=slot=>multi?slot+'.':'';
-  const optional=['pc','noteFlags','bendRaw','portamentoRate'];
+  const optional=['pc','noteFlags','bendRaw','portamentoRate','volume','pan','masterVolume'];
   for(const map of maps){
     const {slot,marker,wait,gate,loops={}}=map;
     if(slots.has(slot)) throw Error('Duplicate RAM track '+slot);
@@ -104,16 +104,19 @@ export function compareRam(bus,input,{ramMap,...options}){
   const addresses=Object.values(fields).flat();
   if(new Set(addresses).size!==addresses.length) throw Error('Overlapping RAM fields');
   const selectedChannel=value=>slots.has('FM'+((value&7)+1));
-  const compareFm=ramMap.compareKeys||ramMap.comparePitch;
+  const compareFm=ramMap.compareKeys||ramMap.comparePitch||ramMap.compareLevels;
   if(compareFm && !Array.from(slots).some(slot=>/^FM[1-8]$/.test(slot)))
-    throw Error('Key or pitch comparison requires an FM slot');
+    throw Error('FM register comparison requires an FM slot');
   // Compare one ordered stream so an attack before KC/KF cannot pass.
-  const stream=ramMap.comparePitch?'pitchWrites':'keys';
+  const stream=ramMap.compareLevels?'levelWrites':ramMap.comparePitch?'pitchWrites':'keys';
   function collect(out,{register,value}){
     if(register===8 && ramMap.compareKeys && selectedChannel(value)){
-      out.push(ramMap.comparePitch?'8='+value:value);
-    }else if(ramMap.comparePitch && register>=0x28 && register<=0x37 && selectedChannel(register)){
-      out.push(register+'='+value);
+      out.push(stream==='keys'?value:'8='+value);
+    }else if(selectedChannel(register)){
+      const pitch=register>=0x28 && register<=0x37;
+      const level=(register>=0x20 && register<=0x27)||(register>=0x60 && register<=0x7f);
+      if((ramMap.comparePitch && pitch)||(ramMap.compareLevels && level))
+        out.push(register+'='+value);
     }
   }
   const memory=new Map(), ended=new Set();
