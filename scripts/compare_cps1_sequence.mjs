@@ -72,20 +72,51 @@ export function compareWrites(reference,actual,tolerance=0) {
 // A boundary is an independently identified post-tick store, not an IRQ.
 // A field can span two bytes. Addresses are listed least significant first.
 export function compareRam(bus,input,{ramMap,...options}){
-  const {slot,boundary,wait,gate,tempo}=ramMap;
+  const {boundary,tempo}=ramMap;
   const valid=a=>Number.isInteger(a)&&a>=0xd000&&a<=0xd7ff;
-  const fields={wait,gate,tempo};
+  const multi=ramMap.tracks!==undefined;
+  const maps=multi?ramMap.tracks:[ramMap];
+  if(!Array.isArray(maps)||!maps.length) throw Error('Missing RAM track maps');
+  const fields={tempo}, markers=new Map(), slots=new Set();
+  const prefix=slot=>multi?slot+'.':'';
+  for(const {slot,marker,wait,gate,pc,loops={}} of maps){
+    if(slots.has(slot)) throw Error('Duplicate RAM track '+slot);
+    slots.add(slot);
+    if(multi){
+      if(!valid(marker)||marker===boundary||markers.has(marker)) throw Error('Invalid track marker');
+      markers.set(marker,slot);
+    }
+    const key=prefix(slot);
+    fields[key+'wait']=wait;
+    fields[key+'gate']=gate;
+    if(pc!==undefined) fields[key+'pc']=pc;
+    for(const [n,bytes] of Object.entries(loops)){
+      if(!/^[0-3]$/.test(n)) throw Error('Invalid loop slot '+n);
+      fields[key+'loop'+n]=bytes;
+    }
+  }
   if(!Array.isArray(bus)||!valid(boundary)||Object.values(fields).some(
       list=>!Array.isArray(list)||list.length<1||list.length>2||!list.every(valid)))
     throw Error('Expected a work RAM boundary and byte addresses for wait, gate and tempo');
   const addresses=Object.values(fields).flat();
   if(new Set(addresses).size!==addresses.length) throw Error('Overlapping RAM fields');
-  const memory=new Map();
+  const memory=new Map(), ended=new Set();
   let vector=-1, initialVector, i=0, matchedTicks=0, firstMismatch=null;
   const {imageSha256}=scoreWrites(input,{...options,onTick:({tick,tracks},tempo,ms)=>{
     if(firstMismatch) return;
-    if(!Object.hasOwn(tracks,slot)) throw Error('Missing track '+slot);
-    const expected={wait:tracks[slot].wait,gate:tracks[slot].gate,tempo};
+    const expected={tempo}, order=[];
+    // getState preserves the sequencer's slot order, independent of config order.
+    const active=Object.keys(tracks).filter(slot=>slots.has(slot)&&!ended.has(slot));
+    for(const {slot,loops={},pc} of maps){
+      if(!Object.hasOwn(tracks,slot)) throw Error('Missing track '+slot);
+      const track=tracks[slot], key=prefix(slot);
+      expected[key+'wait']=track.wait;
+      expected[key+'gate']=track.gate;
+      if(pc!==undefined) expected[key+'pc']=track.pc;
+      for(const n of Object.keys(loops))
+        expected[key+'loop'+n]=track.loops[n]?.remaining??0;
+      if(track.ended) ended.add(slot);
+    }
     while(i<bus.length){
       const event=bus[i++];
       if(event.port==='vectorRead') vector++;
@@ -93,11 +124,16 @@ export function compareRam(bus,input,{ramMap,...options}){
       if(!valid(event.address)||!Number.isInteger(event.value)||event.value<0||event.value>255)
         throw Error('Invalid work RAM write');
       memory.set(event.address,event.value);
+      if(markers.has(event.address)) order.push(markers.get(event.address));
       if(event.address!==boundary) continue;
       const observed={};
       for(const [name,list] of Object.entries(fields)){
         observed[name]=list.every(a=>memory.has(a))
           ? list.reduce((n,a,k)=>n+(memory.get(a)<<(8*k)),0) : null;
+      }
+      if(multi){
+        expected.order=active.join(',');
+        observed.order=order.join(',');
       }
       if(ramMap.compareVectors){
         initialVector??=vector;

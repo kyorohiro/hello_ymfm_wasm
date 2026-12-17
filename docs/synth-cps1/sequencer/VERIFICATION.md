@@ -696,3 +696,31 @@ Use one or two byte addresses per field, least significant first. Identify a sto
 | 9 (END) | 15 | 0 | 0 | 128 |
 
 All ten observations matched the Sequencer over sixteen vector visits. This exercises capture and comparison only. The fixture does not issue note writes or establish the gate calculation, tempo overflow or track update order of an original driver.
+
+### Track order and loop counters
+
+The fourth test in `python3 scripts/check_cps1_mame.py` runs two original FM tracks on MAME 0.289. Each has a separate Z80 register set selected by EXX. FM1 plays a three-tick note with LOOP slot 0 and count 3. FM2 plays a six-tick note with LOOP slot 1 and count 1. The handler supports only these notes, absolute loop targets and the final END. It reads the fixed tempo at startup.
+
+| Tick | Tracks fetching score bytes in order | FM1 remaining | FM2 remaining |
+| --- | --- | --- | --- |
+| 0 | FM1, FM2 | 0 | 0 |
+| 3 | FM1 | 3 | 0 |
+| 6 | FM1, FM2 | 2 | 1 |
+| 9 | FM1 | 1 | 1 |
+| 12 | FM1, FM2 | 0 | 0 |
+
+All 13 ticks matched, including the eight ticks with no score reads. Both tracks published state in FM1, FM2 order on each tick. The test independently groups score reads by vector and track range. The next PC after a taken loop points past the newly consumed note. The final PC points past END.
+
+The following `ramMap` replaces the single-track map. Capture $D000–$D022 including tempo initialization. The example deliberately lists FM2 first to check that the expected order comes from the Sequencer.
+
+```json
+{
+  "boundary": 53282, "compareVectors": true, "tempo": [53280, 53281],
+  "tracks": [
+    {"slot":"FM2","marker":53269,"wait":[53264],"gate":[53265],"pc":[53267,53268],"loops":{"1":[53266]}},
+    {"slot":"FM1","marker":53253,"wait":[53248],"gate":[53249],"pc":[53251,53252],"loops":{"0":[53250]}}
+  ]
+}
+```
+
+Each marker is a distinct store address visited once per active track, including its END tick. Count marker visits even when the value is unchanged. The shared boundary follows all updates. Previously ended tracks retain their final values without another marker. Optional `pc` and `loops` fields also work with the single-track map. Loop keys are 0–3 and an inactive counter is represented by zero. Missing bytes remain unknown. Confirm these conventions and addresses independently for any real driver. This measures a synthetic implementation of the audition rules, with no evidence yet for original slot order, count-zero behavior or loop breaks.

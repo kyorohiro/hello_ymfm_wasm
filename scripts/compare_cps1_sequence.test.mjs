@@ -56,3 +56,41 @@ test('missing observations cannot match zero and a short capture fails at its fi
   assert.equal(check(ramBus.map(e=>e.id===9?store(1,1):e)).observed.gate,1);
   assert.throws(()=>compareRam(ramBus,sourceRam,{ramMap:{...ramMap,gate:ramMap.wait},ticks:2}),/Overlapping/);
 });
+
+const duetRam='TRACK FM1\na:\nNOTE 13, 1\nLOOP 0, 2, a\nEND\nTRACK FM2\nEND';
+const duetMap={boundary:0xd009,tempo:[0xd000],tracks:[
+  {slot:'FM2',wait:[0xd001],gate:[0xd002],marker:0xd003},
+  {slot:'FM1',wait:[0xd004],gate:[0xd005],marker:0xd006,loops:{0:[0xd007]}}
+]};
+const duetBus=[
+  store(0,32),store(1,0),store(2,0),store(4,3),store(5,2),store(7,0),
+  store(6,0),store(3,0),store(9,0),
+  store(4,2),store(5,1),store(6,0),store(9,0),
+  store(4,1),store(5,0),store(6,0),store(9,0),
+  store(4,3),store(5,2),store(7,2),store(6,0),store(9,0)
+];
+const checkDuet=(bus,ramMap=duetMap)=>compareRam(bus,duetRam,{ticks:4,ramMap});
+
+test('track markers follow score order through END, with silent waiting ticks',()=>{
+  assert.equal(checkDuet(duetBus).matchedTicks,4);
+  const reversed=duetBus.slice();
+  [reversed[6],reversed[7]]=[reversed[7],reversed[6]];
+  const mismatch=checkDuet(reversed).firstMismatch;
+  assert.equal(mismatch.expected.order,'FM1,FM2');
+  assert.equal(mismatch.observed.order,'FM2,FM1');
+  assert.equal(checkDuet(duetBus.toSpliced(7,1)).firstMismatch.tick,0);
+  assert.equal(checkDuet(duetBus.toSpliced(11,0,store(6,0))).firstMismatch.tick,1);
+});
+
+test('RAM counter mismatches identify track, loop slot and first affected tick',()=>{
+  const {firstMismatch:m}=checkDuet(duetBus.with(-3,store(7,1)));
+  assert.equal(m.tick,3);
+  assert.equal(m.expected['FM1.loop0'],2);
+  assert.equal(m.observed['FM1.loop0'],1);
+  const [a,b]=duetMap.tracks;
+  const change=props=>checkDuet(duetBus,{...duetMap,tracks:[a,{...b,...props}]});
+  assert.throws(()=>change({marker:a.marker}),/marker/);
+  assert.throws(()=>change({loops:{4:[0xd007]}}),/loop slot/);
+  assert.throws(()=>change({slot:a.slot}),/Duplicate/);
+  assert.equal(change({pc:[0xd00a,0xd00b]}).firstMismatch.observed['FM1.pc'],null);
+});
