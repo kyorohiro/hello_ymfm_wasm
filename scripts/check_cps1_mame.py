@@ -695,22 +695,27 @@ END"""
         oki(0x78)
         program.extend(bytes.fromhex('01 c409 0b 78 b1 20 fb'))
     program.append(0x76)
-    audio.write_bytes(program.ljust(audio.stat().st_size,b'\0'))
-    wav = Path(tmp)/'output.wav'
-    log.write_text(run('-wavwrite',str(wav),'-samplerate','44100'))
-    trace.write_bytes(subprocess.check_output(['node',scripts/'trace_cps1_mame.mjs',log]))
-    with wave.open(str(wav)) as recording:
-        assert (recording.getframerate(),recording.getnchannels(),recording.getsampwidth())==(44100,1,2)
-        frames = recording.getnframes()
-        reference = struct.unpack(f'<{frames}h',recording.readframes(frames))
-    raw = subprocess.check_output(['node','--input-type=module','-e',"""
-        import {readFileSync} from 'node:fs';
-        import {compareOkiBus} from './scripts/compare_cps1_oki_bus.mjs';
-        const report=compareOkiBus(JSON.parse(readFileSync(process.argv[1])),readFileSync(process.argv[2]),
-          undefined, block=>process.stdout.write(Buffer.from(block.buffer,block.byteOffset,block.byteLength)));
-        if(report.mismatches) throw Error(JSON.stringify(report.firstMismatch));
-    """,trace,bank],cwd=scripts.parent)
-    replay = struct.unpack(f'={len(raw)//4}f',raw)
+
+    def capture_audio(image, filename, **probes):
+        audio.write_bytes(image.ljust(audio.stat().st_size,b'\0'))
+        wav = Path(tmp)/filename
+        log.write_text(run('-wavwrite',str(wav),'-samplerate','44100',**probes))
+        trace.write_bytes(subprocess.check_output(['node',scripts/'trace_cps1_mame.mjs',log]))
+        with wave.open(str(wav)) as recording:
+            assert (recording.getframerate(),recording.getnchannels(),recording.getsampwidth())==(44100,1,2)
+            frames = recording.getnframes()
+            reference = struct.unpack(f'<{frames}h',recording.readframes(frames))
+        raw = subprocess.check_output(['node','--input-type=module','-e',"""
+            import {readFileSync} from 'node:fs';
+            import {compareOkiBus} from './scripts/compare_cps1_oki_bus.mjs';
+            const report=compareOkiBus(JSON.parse(readFileSync(process.argv[1])),readFileSync(process.argv[2]),
+              undefined, block=>process.stdout.write(Buffer.from(block.buffer,block.byteOffset,block.byteLength)));
+            if(report.mismatches) throw Error(JSON.stringify(report.firstMismatch));
+        """,trace,bank],cwd=scripts.parent)
+        replay = struct.unpack(f'={len(raw)//4}f',raw)
+        return reference,replay
+
+    reference,replay = capture_audio(program,'output.wav')
     writes = [e for e in json.loads(trace.read_bytes())['bus'] if e['port']=='oki' and e['access']=='W']
     starts = [writes[i+1]['sample'] for i,e in enumerate(writes) if e['value']==0x81]
     assert len(starts)==20
@@ -749,3 +754,74 @@ END"""
     errors = [max(abs(a-b) for a,b in zip(left,right)) for left,right in zip(*measurements)]
     assert errors[0]<0.01 and max(errors[1:])<0.08, errors
     print('MSM6295 PCM lag',lag,'frames, min correlation',round(min(correlations),5))
+
+    # Eleventh fixture. Fixed 1 MHz clock, switch pin 7 mid-phrase.
+    # Read two different bytes at the same Z80 address while OKI is busy.
+    program = bytearray.fromhex('f3 01 0000 0b 78 b1 20 fb')
+    trials = [(1,1),(0,0),(1,0),(0,1)]
+    def write_port(port,value):
+        program.extend([0x3e,value,0x32,port,0xf0])
+    bank_operands = []
+    def check_bank(value):
+        bank_operands.append(len(program)+1)
+        write_port(4,value)
+        program.extend(bytes.fromhex('3a0080 3200d0'))
+    for before,after in trials:
+        write_port(6,before)
+        oki(0x81,0x10)
+        for poll in range(50):
+            if poll==5:
+                check_bank(0)
+            if poll==10:
+                check_bank(1)
+            if poll==16:
+                write_port(6,after)
+            if poll==25:
+                check_bank(0)
+            program.extend(bytes.fromhex('01 f401 0b 78 b1 20 fb'))
+            oki()
+    assert len(program)<0x8000
+    program.append(0x76)
+    program = program.ljust(0xc001,b'\0')
+    program[0x8000],program[0xc000] = 0x5a,0xa5
+    reference,replay = capture_audio(program,'pin7.wav',CPS1_RAM_FIRST='D000',CPS1_RAM_LAST='D000')
+    bus = json.loads(trace.read_bytes())['bus']
+    assert [e['value'] for e in bus if e['port']=='workRam']==[0x5a,0xa5,0x5a]*4
+    starts = [e['sample'] for e in bus if e['port']=='oki' and e['access']=='W' and e['value']==16]
+    switches = [e['sample'] for e in bus if e['port']=='okiPin7'][1::2]
+    reads = [e for e in bus if e['port']=='oki' and e['access']=='R']
+    def frequency(pcm,begin,end):
+        # Estimate period across complete rising-edge intervals only.
+        segment = pcm[begin:end]
+        midpoint = (min(segment)+max(segment))/2
+        crossings = [j+(midpoint-a)/(b-a) for j,(a,b) in enumerate(zip(segment,segment[1:]))
+                     if a<=midpoint<b]
+        assert len(crossings)>=7
+        return 44100*(len(crossings)-1)/(crossings[-1]-crossings[0])
+
+    assert len(reads)==204
+    for i,((before,after),start,switch) in enumerate(zip(trials,starts,switches,strict=True)):
+        window = reads[i*51:(i+1)*51]
+        idle = next(j for j,e in enumerate(window) if not e['value']&1)
+        assert idle>25 and all(not e['value']&1 for e in window[idle:])
+        bounds = [(e['sample']-start)/44.1 for e in window[idle-1:idle+1]]
+        switch_ms = (switch-start)/44.1
+        prior,following = [132 if pin else 165 for pin in (before,after)]
+        end_ms = switch_ms+(1024-switch_ms*1000/prior)*following/1000
+        assert bounds[0]<end_ms<bounds[1], (end_ms,bounds)
+        rates = []
+        for pcm in (reference,replay):
+            hz = [frequency(pcm,start+180,switch-180),frequency(pcm,switch+180,start+5500)]
+            assert all(abs(f*32*d/1000000-1)<0.01 for f,d in zip(hz,[prior,following])),hz
+            rates.append([round(f,2) for f in hz])
+        print('Pin 7',before,after,'end ms',[round(x,2) for x in bounds],'MAME/Tetorica Hz',rates)
+
+    # Control: same Z80 timing, but every program bank selection is bank zero.
+    control = program.copy()
+    for operand in bank_operands:
+        control[operand] = 0
+    fixed_wav,fixed_replay = capture_audio(control,'fixed-bank.wav',CPS1_RAM_FIRST='D000',CPS1_RAM_LAST='D000')
+    fixed_bus = json.loads(trace.read_bytes())['bus']
+    assert [e['value'] for e in fixed_bus if e['port']=='workRam']==[0x5a]*12
+    assert fixed_wav==reference and fixed_replay==replay
+    print('Program bank 0/1/0 vs fixed 0 matched each renderer sample for sample')

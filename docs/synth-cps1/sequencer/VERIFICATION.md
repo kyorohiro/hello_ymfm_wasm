@@ -839,3 +839,20 @@ A long phrase on V1 stands in for BGM. About 36 ms later the Z80 requests a shor
 | Stop V1 then start effect there | .4905 / 0 | .4967 / 0 |
 
 One alignment from the first burst (Pearson correlation, ±25 frames) placed the MAME window 10 frames later. With this offset held fixed, minimum correlation was .90915 across the nine audible codes and four effect trials. The regression threshold is .85. This comparison does not establish sample equality, absolute gain or a fixed hardware latency. Separate Node controls compare Tetorica PCM exactly against the background, the sum of independent voices and the replacement from the stop frame. Silent attenuation codes still occupied the slot. The synthetic program chooses slots explicitly. Original BGM and effect priority, attenuation mapping and preemption rules remain open.
+
+### MSM6295 pin 7 and Z80 program bank
+
+The eleventh fixture in `python3 scripts/check_cps1_mame.py` uses the [standard sound map](../REFERENCES.md#external-mame-capture) of MAME 0.289 sf2ce. The input clock stays at 1 MHz. Bit 0 of $F006 selects the divider. Each trial starts the same 512-byte phrase on V1, then writes pin 7 again at 58.23 ms without another start. The 32-nibble triangle exposes the effective rate through its period. Measure rising midpoint crossings before and after the write, excluding the transition. The end interval runs from the last busy read to the first idle read, relative to the start command.
+
+| Pin 7 | MAME tone Hz | Tetorica tone Hz | End interval ms |
+| --- | --- | --- | --- |
+| 1 → 1 | 236.72 → 236.72 | 236.75 → 236.73 | 134.63–138.25 |
+| 0 → 0 | 189.37 → 189.37 | 189.37 → 189.34 | 167.35–170.98 |
+| 1 → 0 | 236.21 → 189.38 | 236.75 → 189.42 | 152.79–156.44 |
+| 0 → 1 | 190.01 → 236.72 | 189.37 → 236.73 | 145.51–149.16 |
+
+All 204 status observations matched. Rates were within 1% of 1 MHz divided by 132 (high) or 165 (low), then by 32. Each end interval includes the predicted time to consume 1024 nibbles at the two successive rates. The polling interval does not resolve the exact transition sample.
+
+During each trial, writes to $F004 selected program banks 0, 1 and 0. The Z80 read $5A, $A5 and $5A at $8000 and copied each result to $D000. A control program with identical instruction timing selected only bank 0 and always read $5A. Within each renderer the two runs produced identical PCM. No sample bank command was sent.
+
+A separate Node test changes the generic OKI renderer's VGM bank register $0F mid-phrase. Its PCM matches a single image containing the corresponding splice at the byte cursor. This is a renderer test only. A board with a different sound map needs its own evidence. These synthetic trials do not establish when a game driver changes pin 7.
