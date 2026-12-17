@@ -64,3 +64,15 @@ test('retain vector and last read across a slice, clear stale reads on next vect
   for(const bad of ['V 8000','S F002','W 0038','R 0038'])
     assert.throws(()=>parseMameBus(trace.replace('V 0038',bad)),/Unexpected CPS1 port/);
 });
+
+test('RAM stores retain vector context and leave the YM latch and chip trace intact',()=>{
+  const trace=header+['W F000 28','V 0038 7E','W D000 03','W D7FF 01','W F001 0E']
+    .map(row=>'CPS1BUS 0 000000000000000000 0040 '+row).join('\n');
+  const {bus,writes}=parseMameBus(trace);
+  assert.equal(bus[2].port,'workRam');
+  assert.equal(bus[3].vectorEvent,1);
+  assert.equal(writes.length,1);
+  assert.equal(writes[0].register,0x28);
+  for(const bad of ['R D000','W CFFF','W D800'])
+    assert.throws(()=>parseMameBus(trace.replace('W D000',bad)),/Unexpected CPS1 port/);
+});

@@ -31,7 +31,8 @@ export function parseMameBus(log,first=0,until=Infinity){
     previous=time;
     const address=parseInt(addr,16),value=parseInt(byte,16),z80Pc=parseInt(pc,16);
     const probe=access==='V'||access==='S';
-    const port=probe ? (address<0x8000 && (access==='V'?'vectorRead':'scoreRead')) : ports.get(address);
+    const ram=access==='W' && address>=0xd000 && address<=0xd7ff;
+    const port=ram ? 'workRam' : probe ? (address<0x8000 && (access==='V'?'vectorRead':'scoreRead')) : ports.get(address);
     if(!port || (address>0xf002 && (access==='W')!==(address<=0xf006)))
       throw Error('Unexpected CPS1 port at bus event '+index);
     const sample=Number((time*44100n+second/2n)/second);
@@ -51,7 +52,7 @@ export function parseMameBus(log,first=0,until=Infinity){
     if(vectorEvent!==undefined) context.vectorEvent=vectorEvent;
     if(lastScoreReadEvent!==undefined) Object.assign(context,{lastScoreReadEvent,lastScoreAddress});
     bus.push({id,attoseconds:String(time),sample,z80Pc,access:probe?'R':access,address,port,value,...context});
-    if(access!=='W') continue;
+    if(ram || access!=='W') continue;
     const origin={busEvent:id,sample,z80Pc,value,...context};
     if(address===0xf001){
       if(!latch) throw Error('YM2151 data without address at bus event '+id);

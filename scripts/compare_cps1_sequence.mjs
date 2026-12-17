@@ -14,7 +14,7 @@ import {playableSamples} from '../docs/synth-cps1/sample-view.js';
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 
 export function scoreWrites(input,{base=0x4000,headerAddress=base,fmInstrumentTable=demoFm425,
-  okiInstrumentTable=duetTable,sampleBank=createOkiAuditionRom(),voice=1,attenuation=1,ticks}={}) {
+  okiInstrumentTable=duetTable,sampleBank=createOkiAuditionRom(),voice=1,attenuation=1,ticks,onTick}={}) {
   if (!Number.isSafeInteger(ticks) || ticks<1 || ticks>100000) throw Error('Expected ticks 1–100000');
   okiStartBytes(1,voice,attenuation);
   const options={version:'4.25',base,headerAddress,fmInstrumentTable,okiInstrumentTable};
@@ -32,7 +32,9 @@ export function scoreWrites(input,{base=0x4000,headerAddress=base,fmInstrumentTa
       for(const value of commands) writes.push({...origin,chip:'MSM6295',register:0,value});
       if(writes.length>1000000) throw Error('Reduce the tick window');
     }
-    ms+=clock.frameDelay(frame);
+    const delay=clock.frameDelay(frame);
+    if(onTick) onTick(score.getState(),clock.tempo,ms);
+    ms+=delay;
     if(!Number.isFinite(ms) && tick+1<ticks && !score.ended) throw Error('Tempo stopped before requested tick');
   }
   return {writes,imageSha256:hash(bytes),fmSha256:hash(fmInstrumentTable),
@@ -67,6 +69,51 @@ export function compareWrites(reference,actual,tolerance=0) {
     firstWriteMismatch,firstTimingMismatch};
 }
 
+// A boundary is an independently identified post-tick store, not an IRQ.
+// A field can span two bytes. Addresses are listed least significant first.
+export function compareRam(bus,input,{ramMap,...options}){
+  const {slot,boundary,wait,gate,tempo}=ramMap;
+  const valid=a=>Number.isInteger(a)&&a>=0xd000&&a<=0xd7ff;
+  const fields={wait,gate,tempo};
+  if(!Array.isArray(bus)||!valid(boundary)||Object.values(fields).some(
+      list=>!Array.isArray(list)||list.length<1||list.length>2||!list.every(valid)))
+    throw Error('Expected a work RAM boundary and byte addresses for wait, gate and tempo');
+  const addresses=Object.values(fields).flat();
+  if(new Set(addresses).size!==addresses.length) throw Error('Overlapping RAM fields');
+  const memory=new Map();
+  let vector=-1, initialVector, i=0, matchedTicks=0, firstMismatch=null;
+  const {imageSha256}=scoreWrites(input,{...options,onTick:({tick,tracks},tempo,ms)=>{
+    if(firstMismatch) return;
+    if(!Object.hasOwn(tracks,slot)) throw Error('Missing track '+slot);
+    const expected={wait:tracks[slot].wait,gate:tracks[slot].gate,tempo};
+    while(i<bus.length){
+      const event=bus[i++];
+      if(event.port==='vectorRead') vector++;
+      if(event.port!=='workRam'||event.access!=='W') continue;
+      if(!valid(event.address)||!Number.isInteger(event.value)||event.value<0||event.value>255)
+        throw Error('Invalid work RAM write');
+      memory.set(event.address,event.value);
+      if(event.address!==boundary) continue;
+      const observed={};
+      for(const [name,list] of Object.entries(fields)){
+        observed[name]=list.every(a=>memory.has(a))
+          ? list.reduce((n,a,k)=>n+(memory.get(a)<<(8*k)),0) : null;
+      }
+      if(ramMap.compareVectors){
+        initialVector??=vector;
+        expected.vectorOffset=ms/16;
+        observed.vectorOffset=initialVector<0?null:vector-initialVector;
+      }
+      if(Object.keys(expected).some(k=>expected[k]!==observed[k]))
+        firstMismatch={tick,busEvent:event.id,vectorEvent:event.vectorEvent,expected,observed};
+      else matchedTicks++;
+      return;
+    }
+    firstMismatch={tick,expected,observed:null};
+  }});
+  return {imageSha256,ramMap,matchedTicks,firstMismatch};
+}
+
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
   const [tracePath,configPath]=process.argv.slice(2);
   if(!configPath) throw Error('Usage: node scripts/compare_cps1_sequence.mjs trace.json config.json');
@@ -80,8 +127,15 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
   const tables={};
   for(const name of ['fmInstrumentTable','okiInstrumentTable','sampleBank'])
     if(config[name]!==undefined) tables[name]=read(config[name]);
-  const {writes,...hashes}=scoreWrites(source??read(score),{...config,...tables});
-  const report=compareWrites(reference.writes,writes.slice(skipWrites),tolerance);
-  console.log(JSON.stringify({referenceSha256:hash(readFileSync(tracePath)),...hashes,skipWrites,...report},null,2));
-  if(report.firstWriteMismatch||report.firstTimingMismatch) process.exitCode=1;
+  const input=source??read(score);
+  if(config.ramMap){
+    const report=compareRam(reference.bus,input,{...config,...tables});
+    console.log(JSON.stringify({referenceSha256:hash(readFileSync(tracePath)),...report},null,2));
+    if(report.firstMismatch) process.exitCode=1;
+  }else{
+    const {writes,...hashes}=scoreWrites(input,{...config,...tables});
+    const report=compareWrites(reference.writes,writes.slice(skipWrites),tolerance);
+    console.log(JSON.stringify({referenceSha256:hash(readFileSync(tracePath)),...hashes,skipWrites,...report},null,2));
+    if(report.firstWriteMismatch||report.firstTimingMismatch) process.exitCode=1;
+  }
 }

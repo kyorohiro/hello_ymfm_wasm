@@ -42,3 +42,12 @@ if first or last then
         record("S",a,d)
     end))
 end
+
+-- Opt in only for a known work RAM range. Keep stack traffic out of the log.
+local lo, hi = address("CPS1_RAM_FIRST"), address("CPS1_RAM_LAST")
+if lo or hi then
+    assert(lo and hi and lo >= 0xd000 and lo <= hi and hi <= 0xd7ff, "Expected CPS1 work RAM range")
+    table.insert(cps1_bus_taps, space:install_write_tap(lo,hi,"cps1_ram",function(a,d)
+        record("W",a,d)
+    end))
+end

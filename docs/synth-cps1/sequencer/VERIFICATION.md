@@ -667,3 +667,32 @@ MAME 0.289 recorded four reads at $0038, five score reads and eight YM writes in
 To enable probes, prefix the MAME capture command with environment assignments. The fixture uses `CPS1_VECTOR=0038 CPS1_SCORE_FIRST=4019 CPS1_SCORE_LAST=401D`. Use independently identified addresses for another program. The vector and inclusive score range are independently optional, disjoint and limited to four hex digits in $0000–$7FFF. Leave them unset for the original bus-only capture. Keep raw logs private as score reads contain program data.
 
 The importer records V and S as reads on `vectorRead` and `scoreRead`. A vector read resets the score context. Bus events and chip writes retain the latest `vectorEvent`, `lastScoreReadEvent` and `lastScoreAddress` when available, including references before a selected window. Event numbers include probes. A vector address may be read as data. A score read may fetch an operand, another track or a future command. For example, the first acknowledgement follows $401A even though INSTR starts at $4019. Verify control flow before interpreting these fields.
+
+### Work RAM and track counters
+
+Run `python3 scripts/check_cps1_mame.py` for the original synthetic FM1 counter test on MAME 0.289. The third program implements just two durations, a half gate and two tempo values. It publishes B (wait), C (gate) and DE (tempo) to $D000–$D003, then writes $D004 once per completed logical tick. $D005 holds fractional carry. **These addresses and the marker are fixture choices.** No commercial driver's RAM layout has been identified.
+
+For the [external capture](#external-mame-bus-capture), set both `CPS1_RAM_FIRST=D000 CPS1_RAM_LAST=D005` to enable the inclusive write probe. Only $D000–$D7FF is accepted. Use `CPS1_VECTOR=0038` for this fixture. RAM stores appear as `workRam` events and never as chip writes. Keep the selected window's initialization stores and first vector. The importer does not synthesize a RAM image from before the window.
+
+Use the same trace conversion and comparison CLI with the following config to compare state. Omit `ramMap` for the separate chip write comparison.
+
+```json
+{
+  "source": "TRACK FM1\nTEMPO 256\nGATE 128\nNOTE 13, 1\nTEMPO 128\nNOTE 14, 2\nEND",
+  "ticks": 10,
+  "ramMap": {
+    "slot": "FM1", "boundary": 53252, "compareVectors": true,
+    "wait": [53248], "gate": [53249], "tempo": [53250, 53251]
+  }
+}
+```
+
+Use one or two byte addresses per field, least significant first. Identify a store that occurs once after the track update, including ticks without new instructions. The comparison samples RAM after that store, retaining unchanged bytes. An unseen byte gives a null field and a missing boundary gives a null observation. The first mismatch reports the tick and available event IDs. Comparison stops at the requested tick count or song end. Optional `compareVectors` compares vector counts relative to the first boundary against the audition clock's 16 ms iterations. It does not check absolute time or startup phase.
+
+| Tick | Vector offset | Wait | Gate | Tempo |
+| --- | --- | --- | --- | --- |
+| 0–2 | 0, 1, 2 | 3, 2, 1 | 1, 0, 0 | 256 |
+| 3–8 | 3, 5, 7, 9, 11, 13 | 6, 5, 4, 3, 2, 1 | 3, 2, 1, 0, 0, 0 | 128 |
+| 9 (END) | 15 | 0 | 0 | 128 |
+
+All ten observations matched the Sequencer over sixteen vector visits. This exercises capture and comparison only. The fixture does not issue note writes or establish the gate calculation, tempo overflow or track update order of an original driver.
