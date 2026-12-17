@@ -864,3 +864,9 @@ All 204 status observations matched. Rates were within 1% of 1 MHz divided by 13
 During each trial, writes to $F004 selected program banks 0, 1 and 0. The Z80 read $5A, $A5 and $5A at $8000 and copied each result to $D000. A control program with identical instruction timing selected only bank 0 and always read $5A. Within each renderer the two runs produced identical PCM. No sample bank command was sent.
 
 A separate Node test changes the generic OKI renderer's VGM bank register $0F mid-phrase. Its PCM matches a single image containing the corresponding splice at the byte cursor. This is a renderer test only. A board with a different sound map needs its own evidence. These synthetic trials do not establish when a game driver changes pin 7.
+
+## Mapped sequence inspection
+
+The [image tests](../sequence-image.test.mjs) compare reachable rows with PCs visited by the Tetorica interpreter on a shared two-track loop across all five revision profiles. They also cover a cyclic GOTO with unused bytes, out-of-window and overlapping targets, unknown opcodes and truncated operands.
+
+The [browser test](../../../scripts/check_cps1_synth.mjs) imports an original 4.25 image at $5000 with its header at $5006. FM1 INSTR spans $501F and $5020. Both bytes highlight across the row boundary, then Step instruction advances to NOTE at $5021. The test checks invalid header rejection, OKI1 selection, the event jump, unsaved text recovery, exact cassette bytes and mapping after reload. Both the textarea build and the packaged build with Monaco passed. These checks establish agreement between the inspector and the preview interpreter. The displayed PC is the track bytecode address, distinct from the CPU instruction address in a MAME capture.

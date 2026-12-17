@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {readSongHeader} from './sequencer/song-header.js';
+import {parseAddress} from './sequencer/image.js';
 import {createPlaygroundCassetteZip,loadPlaygroundCassette} from '../playground/playground_cassette.js';
 import {Ym2151VoiceInspector} from '../js/playground_ym2151_inspector.js';
 import {maybeDecodeVgmFile} from '../js/vgm_file.js';
@@ -64,11 +66,12 @@ export function setupFiles({sequencer,sequences,onBanksChanged,resetCreator,insp
     activeBank=path;const bank=files.get(path)??defaultBank;
     applyBank(bank.bytes,bank.names,path?base(path):'—',bank.voiceSamples);
   }
+  const isSequence=file=>file?.kind==='sequence'||file?.kind==='sequenceBinary';
   function open(path) {
     const v=files.get(path);if(!v)return;
     selected=path;opmBank=null;
     if(['channel','voice','opm'].includes(v.kind)){editPath=path;presetChannel=null;}
-    if(v.kind==='sequence'){
+    if(isSequence(v)){
       sequence=path;
       document.querySelector('[data-tab="sequence"]').click();
       persist();
@@ -113,12 +116,14 @@ export function setupFiles({sequencer,sequences,onBanksChanged,resetCreator,insp
   }
   el('seqFile').onchange=()=>open(el('seqFile').value);
   function renderSequences() {
-    const entries=items('sequence');
-    if(files.get(sequence)?.kind!=='sequence')sequence=entries[0]?.[0]??null;
+    const entries=[...files].filter(([,file])=>isSequence(file));
+    if(!isSequence(files.get(sequence)))sequence=entries[0]?.[0]??null;
     const picker=el('seqFile');
     picker.replaceChildren(...entries.map(([path])=>new Option(path,path)));
     picker.disabled=!sequence;
     picker.value=sequence??'';
+    const file=files.get(sequence);
+    if(file?.kind==='sequenceBinary')return sequencer.setBinary(sequence,file);
     sequencer.setSource(sequence, files.get(sequence)?.text??'', text=>{
       if(selected!==sequence){
         selected=sequence;
@@ -287,7 +292,7 @@ export function setupFiles({sequencer,sequences,onBanksChanged,resetCreator,insp
     const nextEditor=moved(editor)??items('code')[0]?.[0]??null;
     if(nextEditor!==editor)script(nextEditor,false);
     editPath=moved(editPath);selected=to??nextEditor??'/';opmBank=null;
-    if(copy&&['code','voice','sequence'].includes(files.get(to)?.kind))open(to);else render();
+    if(copy&&['code','voice','sequence','sequenceBinary'].includes(files.get(to)?.kind))open(to);else render();
     writeDraft();
     report((copy?'Duplicated ':to?'Moved ':'Deleted ')+from);
   }
@@ -395,6 +400,38 @@ export function setupFiles({sequencer,sequences,onBanksChanged,resetCreator,insp
     }
     openFiles();open(additions.keys().next().value);persist();report('Imported '+incoming.map(f=>f.name).join(', '));
   }
+  const dialog=el('seqImport'), driver=el('seqImportVersion');
+  driver.replaceChildren(...Array.from(el('seqVersion').options,o=>o.cloneNode(true)));
+  el('chooseSeqBinary').onclick=()=>{
+    el('seqImportForm').reset();
+    el('seqImportError').textContent='';
+    driver.value=el('seqVersion').value;
+    dialog.showModal();
+  };
+  el('seqCancel').onclick=()=>dialog.close();
+  el('seqImportForm').onsubmit=async event=>{
+    event.preventDefault();
+    const button=event.submitter, epoch=revision;
+    if(button)button.disabled=true;
+    try {
+      const file=el('seqBinary').files[0];
+      const mapping={version:driver.value,base:parseAddress(el('seqBase').value),headerAddress:parseAddress(el('seqHeader').value)};
+      if(file.size>65536)throw Error('Select a mapped window of at most 64 KiB.');
+      const bytes=new Uint8Array(await file.arrayBuffer());
+      if(!dialog.open||revision!==epoch)return;
+      readSongHeader(bytes,mapping);
+      if(files.has('/sequences'))throw Error('A file occupies /sequences.');
+      const stem=file.name.replace(/\.(bin|rom)$/i,'');
+      const path=checkPath(nextPath(i=>'sequences/'+stem+(i?' ('+i+')':'')+'.bin'));
+      remember();
+      files.set(path,{kind:'sequenceBinary',bytes,mapping});
+      dialog.close();
+      openFiles();
+      open(path);
+      report('Imported '+path);
+    }catch(error){el('seqImportError').textContent=error.message;}
+    finally{if(button)button.disabled=false;}
+  };
   for(const [button,input] of [['chooseVgm','vgmFile'],['chooseOpm','importOpm'],['chooseSamples','audioSamples']]) {
     el(button).onclick=()=>el(input).click();
     el(input).onchange=event=>{
@@ -452,6 +489,7 @@ export function setupFiles({sequencer,sequences,onBanksChanged,resetCreator,insp
         case 'bank':record.names=v.names;record.name=v.name;record.voiceSamples=v.voiceSamples;data=v.bytes;break;
         case 'song':record.bankPaths=v.bankPaths;record.name=v.name;data=v.raw;break;
         case 'opm':data=v.source;break;
+        case 'sequenceBinary':record.mapping=v.mapping;data=v.bytes;break;
         case 'sequence':
         case 'code':data=v.text;break;
       }
@@ -507,6 +545,13 @@ export function setupFiles({sequencer,sequences,onBanksChanged,resetCreator,insp
             if(!Number.isInteger(r.ch)||r.ch<0||r.ch>7)throw Error('Invalid channel.');
             value={ch:r.ch};break;
           case 'voice':value={voice:validateVoice(JSON.parse(decode(bytes)),validator)};break;
+          case 'sequenceBinary': {
+            const {version,base,headerAddress}=r.mapping??{};
+            if(!Number.isInteger(base)||!Number.isInteger(headerAddress))throw Error('Missing binary mapping.');
+            const mapping={version,base,headerAddress};
+            readSongHeader(bytes,mapping);
+            value={bytes,mapping};break;
+          }
           case 'sequence':
             if(!/\.seq$/i.test(path))throw Error('Invalid sequence path.');
             value={text:decode(bytes)};break;

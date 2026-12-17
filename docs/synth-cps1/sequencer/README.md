@@ -2,7 +2,28 @@
 
 Start with [what works and what remains](TODO.md). The [ROM-independent tasks](TODO.md#next-work-without-a-game-rom) cover editor and inspection improvements. The [driver capture plan](TODO.md#next-driver-captures) lists experiments that need an identified driver.
 
-Choose a score under **Files → sequences/** or use **New sequence…**. Right-click a file to duplicate, rename or delete it. Drop a UTF-8 .seq file into Files to import it. **Auto apply** follows the Files setting. With it off, use Cmd/Ctrl+S to save the current score or **Discard** to restore the saved text. Cassette export includes current source text, comments and the active sequence path. The driver version and audition controls are session settings.
+Choose a score under **Files → sequences/** or use **New sequence…**. Right-click a file to duplicate, rename or delete it. Drop a UTF-8 .seq file into Files to import it. **Auto apply** follows the Files setting. With it off, use Cmd/Ctrl+S to save the current score or **Discard** to restore the saved text. Cassette export includes current source text, comments and the active sequence path. For text scores the driver version and audition controls are session settings.
+
+### Inspect a sequence binary
+
+Choose **☰ → Import → CPS1 Sequence Binary…**. Select the driver revision and enter the Z80 address of byte zero (Base) and the address of the 25-byte song header (Header). Both fields use hex. For a header six bytes into a window starting at `$5000`, use `$5006`. The window must fit in the 16-bit address space. Use the menu for this operation. Dropping a raw .bin into Files still targets the sample bank importer.
+
+To try it without a game ROM, run this from the repository root to create a new file from the original duet. Select 4.25 and use `$4000` for both addresses.
+
+```sh
+node --input-type=module <<'JS'
+import {readFileSync, writeFileSync} from 'node:fs';
+import {assembleSong} from './docs/synth-cps1/sequencer/assembler.js';
+const source = readFileSync('docs/synth-cps1/sequencer/duet.seq', 'utf8');
+writeFileSync('duet.bin', assembleSong(source, {version:'4.25', base:0x4000}), {flag:'wx'});
+JS
+```
+
+The file opens read-only under **Files → sequences/**. Import never starts playback. Cassette export includes the original bytes, revision and addresses. To try another mapping, import the file again. Select instrument and sample banks separately. A VGM register log cannot supply a sequence header.
+
+In **Disassembly** or **Hex**, choose **Follow** to select a track. Before playback the marker indicates its entry. Step twice on FM1 in the duet to see INSTR at `$4019` and NOTE at `$401B`. While waiting, the highlight stays on NOTE and **Next** shows `$401C`, the PC in the track monitor. Pause to inspect the last instruction of a tick or use Step instruction for individual changes. Binary event and register links jump to the responsible instruction.
+
+Disassembly follows reachable branches and labels shared entries. Hex includes padding and unused bytes. Invalid headers are rejected. Reachable unknown or truncated instructions, overlaps and invalid destinations restrict the binary to inspection. The importer assumes a single supplied address window and does not scan a game ROM or emulate bank switching.
 
 ### JavaScript in Code
 

@@ -6,7 +6,7 @@ The interpreter executes score bytes. The audition translates a subset of those 
 
 | Area | Keep enabled | Boundary |
 | --- | --- | --- |
-| Score and editor | Monaco text editor, assembled hex and disassembly, fetched events, loops, waits, tempo carry, tick and instruction stepping, state and traces | Mapped binary input via JS and linear disassembly via CLI. Tick scheduling and counter edge cases are preview conventions. |
+| Score and editor | Monaco text editor, assembled hex and disassembly, fetched events, loops, waits, tempo carry, tick and instruction stepping, state and traces | Mapped binary input via JS and the Sequencer panel. Single address window only. Tick scheduling and counter edge cases are preview conventions. |
 | FM table | V4.25 grouped parameter batches, TL last, signed instrument transpose and slot mask | Preserve full batches. No inferred write cache, delay or fine tuning from instrument identity. |
 | FM playback | Plain notes, positive gate expiry, V4.25 pan anchors, carrier volume and bend | Intermediate pan, zero gate and release behavior need driver evidence. The volume and bend arithmetic is provisional. |
 | OKI | Revision-dependent phrase selection, explicit audition voice and attenuation, start and stop controls | The preview controls do not determine the driver's slot choice, busy checks or bank switching. |
@@ -30,7 +30,7 @@ Work in this order. Each item should include a test and a short example using an
 
 - [x] **1. Explain silent events in the editor.** Show the difference between an operand update, a proposed register write and a dispatched write. Cover MASTER_VOL, tied notes, nonzero PORTAMENTO, an FM note without an initialized patch and an empty OKI phrase. Compare the event view with the write monitor and Code trace. [Results](VERIFICATION.md#track-inspection-and-dispatch)
 - [x] **2. Expose decoded track state.** Add a compact optional view for the selected track. Show octave, tie and duration flags, gate factor, transposes, bend, portamento, raw volume, pan and master operand. Distinguish unset from zero. Demonstrate changes across Step instruction, Step tick and Reset. [Example](README.md#inspect-a-track-and-its-writes)
-- [ ] **3. Inspect binary scores in Sequencer.** Reuse the JS mapped-image loader and bounded disassembler. Select revision, base and header address. Link the current PC to hex and disassembly even before playback. Preserve text drafts and handle shared track pointers, invalid targets and unknown bytes without running imported data automatically.
+- [x] **3. [Inspect binary scores in Sequencer](README.md#inspect-a-sequence-binary).** Reuse the JS mapped-image loader and bounded disassembler. Select revision, base and header address. Link the current PC to hex and disassembly even before playback. Preserve text drafts and handle shared track pointers, invalid targets and unknown bytes without running imported data automatically.
 - [ ] **4. Export reproducible comparisons.** Save the assembled original score and a trace with revision, addresses, bank fingerprints and timing settings. Round-trip the demo through the offline comparison tools. Exclude imported bank contents from the trace.
 - [ ] **5. Recheck the complete user path.** Run the [browser checks](../../../scripts/check_cps1_synth.mjs) and package checks after editor changes. Exercise Files, cassette, pause, step, resume, Stop and switching to Code.
 

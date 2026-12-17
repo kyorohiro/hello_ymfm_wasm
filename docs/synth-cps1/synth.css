@@ -410,3 +410,13 @@ main:has(#referenceSong:not([hidden])) .output canvas {height:48px;margin:.25rem
 #seqWrites button {padding:.05rem .35rem}
 
 #seqFile {max-width:min(100%,22rem)}
+
+#seqImport {max-width:min(95vw,28rem);background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:.65rem}
+#seqImportForm {display:grid;gap:.5rem}
+#seqImportForm input {max-width:100%;min-width:0}
+#seqImportError {color:#922b10;overflow-wrap:anywhere}
+#seqLocation {display:flex;align-items:center;flex-wrap:wrap;gap:.25rem .65rem;font-size:.84rem}
+#seqPc {font-family:monospace;min-width:24ch}
+#seqMapping {color:var(--deep-green)}
+#seqHex pre,#seqListing {position:relative;white-space:pre}
+#sequence pre mark {background:#ffe28d;color:#241c0b}

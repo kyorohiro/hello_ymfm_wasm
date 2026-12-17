@@ -8,7 +8,7 @@
 <summary id="synthMenuButton" aria-label="Menu" title="Menu" aria-expanded="false" aria-controls="synthMenuPanel">☰</summary>
 <div id="synthMenuPanel" class="synth-menu-panel">
 <h2>New</h2><button id="newCassette" data-close-synth-menu>Cassette · ZIP</button>
-<h2>Import</h2><button id="chooseOpm" data-close-synth-menu>FM voice (.fm.json / .opm)…</button><input id="importOpm" type="file" accept=".fm.json,.opm" hidden><button id="chooseVgm" data-close-synth-menu>VGM / VGZ…</button><button id="chooseCassette" data-close-synth-menu>Cassette…</button>
+<h2>Import</h2><button id="chooseOpm" data-close-synth-menu>FM voice (.fm.json / .opm)…</button><input id="importOpm" type="file" accept=".fm.json,.opm" hidden><button id="chooseVgm" data-close-synth-menu>VGM / VGZ…</button><button id="chooseSeqBinary" data-close-synth-menu>CPS1 Sequence Binary…</button><button id="chooseCassette" data-close-synth-menu>Cassette…</button>
 <h2>Export</h2><button id="exportPresets" data-close-synth-menu>Presets (.opm) · ZIP</button><button id="exportCassette" data-close-synth-menu>Cassette · ZIP</button>
 </div></details><input id="vgmFile" type="file" accept=".vgm,.vgz" hidden><input type="file" id="importCassette" aria-label="Import Cassette" accept=".zip" hidden><img src="../tetorica_cps1_synth.webp" alt="" width="80" height="80"><div><a href="../index.html">← Tetorica</a><h1>Tetorica CPS1 Synth</h1></div><div class="workspace-actions"><button id="filesToggle" disabled aria-expanded="false" aria-controls="files">Files</button><div class="mode-switch" role="group" aria-label="Workspace mode"><button id="synthMode" aria-pressed="true">Synth</button><button id="seqMode" aria-pressed="false">Sequencer</button><button id="codeMode" aria-pressed="false">Code</button></div></div></header>
 <section id="referenceSong" aria-label="VGM reference playback" hidden>
@@ -26,6 +26,17 @@
 <dialog id="fileNameDialog" aria-labelledby="fileNameTitle"><form method="dialog">
 <h3 id="fileNameTitle"></h3><label>Name <input id="fileName" required autocomplete="off"></label>
 <div class="file-tools"><button type="submit" value="save">Save</button><button type="button" id="fileNameCancel">Cancel</button></div>
+</form></dialog>
+<dialog id="seqImport" aria-labelledby="seqImportTitle">
+<form id="seqImportForm">
+<h3 id="seqImportTitle">Import CPS1 Sequence Binary</h3>
+<input type="file" required id="seqBinary" aria-label="Sequence binary">
+<label>Driver <select id="seqImportVersion"></select></label>
+<label>Base address (hex) <input id="seqBase" required value="$4000" size="7"></label>
+<label>Header address (hex) <input id="seqHeader" required value="$4000" size="7"></label>
+<small>One mapped Z80 window · up to 64 KiB. Opens read-only without playback.</small>
+<output id="seqImportError" role="alert"></output>
+<div class="bar"><button type="button" id="seqCancel">Cancel</button><button type="submit">Import</button></div>
 </form></dialog>
 <div id="workbench">
 <nav id="sourceTabs" aria-label="Sound chips"><button data-tab="fm">YM2151</button><button data-tab="pcm">MSM6295</button><button data-tab="rom-creator">ROM Creator</button><button data-tab="mixer">Mixer</button><button data-tab="setting">Setting</button></nav>
@@ -86,6 +97,7 @@
 <button id="seqPlay" disabled>Play</button><button id="seqPause" disabled>Pause</button><button id="seqReset">Stop</button><button id="seqStep" disabled>Step tick</button><button id="seqInstruction" disabled>Step instruction</button><small>Audition clock · 62.5 Hz</small><output id="seqStatus" role="status"></output></div>
 <div class="voice-tabs bar" id="seqViews" aria-label="Sequence view" role="group">
 <button aria-controls="seqSource" aria-pressed="true">Editor</button><button aria-controls="seqListing" aria-pressed="false">Disassembly</button><button aria-controls="seqHex" aria-pressed="false">Hex</button></div>
+<div id="seqLocation" hidden><label>Follow <select id="seqFollow"></select></label> <span id="seqPc"></span> <small id="seqMapping"></small></div>
 <div id="seqSource"><textarea id="seqText" aria-label="Sequence source" spellcheck="false" disabled></textarea><div id="seqEditor" hidden></div></div>
 <pre hidden id="seqListing"></pre><div id="seqHex" hidden><pre></pre></div>
 <div class="voice-tabs bar" id="seqMonitors" role="group" aria-label="Sequence monitor">

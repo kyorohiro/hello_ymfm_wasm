@@ -52,7 +52,7 @@ export function createMonitors($, showLine) {
       if (line) {
         const link = document.createElement('button');
         link.textContent = line;
-        link.onclick = () => showLine(line,true);
+        link.onclick = () => showLine(line,true,slot);
         cell.append(link);
       } else cell.textContent = '—';
       row.insertCell().textContent = bytes;

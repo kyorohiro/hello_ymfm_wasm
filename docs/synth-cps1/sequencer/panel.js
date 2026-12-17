@@ -8,8 +8,8 @@ import {createOkiAuditionRom, okiStopByte} from './oki-audition.js';
 import {loadMonacoRuntime} from '../../playground/playground_monaco.js?v=fm2610-code-monaco-1';
 import {dispatch, duetTable, eventsForTick} from "./dispatch.js";
 import {demoFm425, readFm425Table, patchRegisterLines} from './fm-audition.js';
-import {songHeaderSize} from './song-header.js';
-import {disassembleTrack, formatInstruction} from './disassembler.js';
+import {inspectImage, address} from './image.js';
+import {createPcView} from './pc-view.js';
 import {assembleSongWithLines} from './assembler.js';
 import {readOkiInstrumentTable} from './oki-phrase.js';
 import {Cps1Score} from './score.js';
@@ -22,7 +22,28 @@ export function setupSequencer($, audio) {
   const source = $('seqText'), host = $('seqEditor'), status = $('seqStatus');
   const step = $('seqStep'), instruction = $('seqInstruction'), table = $('seqTrace').tBodies[0];
   const tracksBody = $('seqTracks').querySelector('tbody');
-  const dump = $('seqHex').querySelector('pre'), listing = $('seqListing');
+  const pcView = createPcView($), lastPcs = new Map();
+  let binary = null, image = null, textVersion = $('seqVersion').value;
+  function inspect() {
+    if (!image) {
+      const options = scoreOptions();
+      const {bytes} = binary ?? assembleSongWithLines(source.value,options);
+      image = {bytes,base:options.base,...inspectImage(bytes,options)};
+    }
+    return image;
+  }
+  function followPc(state) {
+    if ($('seqLocation').hidden || !image) return;
+    const track = image.tracks.find(t=>t.slot===selectedSlot) ?? image.tracks[0];
+    const current = state?.tracks[track.slot];
+    const pc = state?.fault?.slot === track.slot ? state.fault.pc : lastPcs.get(track.slot) ?? track.entry;
+    pcView.follow(track.slot,pc,current?.ended ? null : current?.pc);
+  }
+  $('seqFollow').onchange = () => {
+    selectedSlot = $('seqFollow').value;
+    if (score) showTracks(score.getState());
+    else followPc();
+  };
   function selectPanel(group, id) {
     for (const button of group.children) {
       const target = button.getAttribute('aria-controls');
@@ -31,28 +52,21 @@ export function setupSequencer($, audio) {
     }
   }
   function selectView(id) {
+    if (binary && id === 'seqSource') id = 'seqListing';
     selectPanel($('seqViews'), id);
+    $('seqLocation').hidden = true;
     if (id === 'seqSource') {
       editor?.layout();
       return;
     }
-    const output = id === 'seqHex' ? dump : listing;
-    if (output.textContent) return;
     try {
-      const options = scoreOptions();
-      const {bytes} = assembleSongWithLines(source.value, options);
-      if (output === listing) {
-        listing.textContent = disassembleTrack(bytes.subarray(songHeaderSize), {
-          version:options.version, base:options.base + songHeaderSize
-        }).map(formatInstruction).join('\n');
-      } else {
-        const rows = [];
-        for (let offset = 0; offset < bytes.length; offset += 16) {
-          rows.push('$'+hex(options.base + offset, 4)+'  '+hexBytes(bytes.subarray(offset, offset+16)));
-        }
-        dump.textContent = rows.join('\n');
-      }
-    } catch (error) { output.textContent = error.message; }
+      pcView.render(id,inspect());
+      $('seqLocation').hidden = false;
+      followPc(score?.getState());
+    } catch (error) {
+      const output = id === 'seqHex' ? $('seqHex').querySelector('pre') : $('seqListing');
+      output.textContent = error.message;
+    }
   }
   for (const button of $('seqViews').children)
     button.onclick = () => selectView(button.getAttribute('aria-controls'));
@@ -95,8 +109,8 @@ export function setupSequencer($, audio) {
   let playing = false, paused = false, timer, deadline = 0, remaining = 0;
   let clock = new AuditionClock();
   function controls() {
-    instruction.disabled = step.disabled = source.disabled || playing || pendingAudio || !!score?.ended || !!score?.getState().fault;
-    play.disabled = source.disabled || playing || paused || pendingAudio;
+    instruction.disabled = step.disabled = !currentPath || !!binary?.problem || playing || pendingAudio || !!score?.ended || !!score?.getState().fault;
+    play.disabled = !currentPath || !!binary?.problem || playing || paused || pendingAudio;
     pause.disabled = (!playing && !paused) || pendingAudio;
     pause.textContent = paused ? 'Resume' : 'Pause';
   }
@@ -121,8 +135,10 @@ export function setupSequencer($, audio) {
     silence();
     monitors.reset();
     audibleSlots.clear();
-    listing.textContent = dump.textContent = '';
-    if ($('seqSource').hidden) selectView('seqSource');
+    const view = $('seqHex').hidden ? 'seqListing' : 'seqHex';
+    lastPcs.clear();
+    pcView.clear();
+    image = binary;
     tracksBody.replaceChildren();
     selectedSlot = null;
     skippedNotes.clear();
@@ -131,14 +147,25 @@ export function setupSequencer($, audio) {
     lines = null;
     table.replaceChildren();
     markings?.clear();
-    status.textContent = '';
+    status.textContent = binary?.problem ? 'Inspection only · '+binary.problem : '';
+    if (binary) selectView(view);
+    else if ($('seqSource').hidden) selectView('seqSource');
     clock = new AuditionClock();
     remaining = 0;
     controls();
   }
 
-  function showLine(line, focus = false) {
+  function showLine(line, focus = false, slot) {
     if (!line) return;
+    if (binary) {
+      if (focus) {
+        selectedSlot = slot;
+        showTracks(score.getState());
+        if ($('seqListing').hidden) selectView('seqListing');
+        pcView.follow(slot,parseInt(line.slice(1),16));
+      }
+      return;
+    }
     if (focus && $('seqSource').hidden) selectView('seqSource');
     if (editor) {
       markings.set([{range: {startLineNumber:line, endLineNumber:line, startColumn:1, endColumn:1},
@@ -198,10 +225,11 @@ export function setupSequencer($, audio) {
       });
     }
     showFields(tracks[selectedSlot]);
+    followPc({tracks,fault});
   }
 
   function scoreOptions() {
-    const options = {version:$('seqVersion').value,base:0x4000};
+    const options = {...(binary?.mapping ?? {version:$('seqVersion').value,base:0x4000,headerAddress:0x4000})};
     if (options.version === '4.25') {
       options.fmInstrumentTable = fmBank.value === 'custom' ? customFm : demoFm425;
       if (bank.value === 'duet') options.okiInstrumentTable = duetTable;
@@ -217,12 +245,13 @@ export function setupSequencer($, audio) {
     try {
       if (!score) {
         const options = scoreOptions();
-        const built = assembleSongWithLines(source.value,options);
+        const built = binary ?? assembleSongWithLines(source.value,options);
         score = Cps1Score.fromBinary(built.bytes,options);
         lines = built.lines;
       }
       const frame = single ? score.stepInstruction() : score.stepTick();
       const state = score.getState();
+      for (const row of frame.instructions) lastPcs.set(row.slot,row.pc);
       table.replaceChildren();
       markings?.clear();
       const events = eventsForTick(frame);
@@ -232,13 +261,13 @@ export function setupSequencer($, audio) {
         writes.push(...result.writes);
         okiCommands.push(...result.commands);
         const row = table.insertRow();
-        const line = lines.get(item.pc);
+        const line = binary ? address(item.pc) : lines.get(item.pc);
         for (const value of [item.slot, '$'+item.pc.toString(16).toUpperCase(), line,
           [item.mnemonic, item.operands.join(', ')].join(' ').trim()]) row.insertCell().textContent = value;
         const button = document.createElement('button');
-        button.textContent = String(line);
-        button.setAttribute('aria-label','Show source line '+line);
-        button.onclick = () => showLine(line,true);
+        button.textContent = binary ? 'View' : String(line);
+        button.setAttribute('aria-label',(binary?'Show instruction ':'Show source line ')+line);
+        button.onclick = () => showLine(line,true,item.slot);
         row.cells[2].replaceChildren(button);
         row.insertCell().textContent = item.bytes ? hexBytes(item.bytes) : '—';
         const preview = row.insertCell();
@@ -280,15 +309,14 @@ export function setupSequencer($, audio) {
           groups.push({tick:item.tick ?? frame.tick,slot:item.slot,line,writes:result.writes,commands:result.commands});
         } else {
           badge.textContent = 'No write · ';
-          if (item.mnemonic === 'NOTE') skippedNotes.set(item.slot,'Tick '+frame.tick+' · Line '+line+' · '+reason);
+          if (item.mnemonic === 'NOTE') skippedNotes.set(item.slot,'Tick '+frame.tick+(binary?' · PC ':' · Line ')+line+' · '+reason);
         }
       }
       showTracks(state);
       status.textContent = 'Tick '+frame.tick+(single && frame.instructions.length ? ' · '+frame.instructions[0].slot+' '+frame.instructions[0].mnemonic : '')+(score.ended ? ' · End' : '');
-      const last = events.at(-1);
-      if (last) showLine(lines.get(last.pc));
+      if (!binary && !$('seqSource').hidden) showLine(lines.get(lastPcs.get(selectedSlot)));
       if (frame.fault) {
-        showLine(lines.get(frame.fault.pc));
+        if (!binary) showLine(lines.get(frame.fault.pc));
         throw Error(frame.fault.slot+' · '+frame.fault.message);
       }
       if (writes.length || okiCommands.length) {
@@ -376,11 +404,20 @@ export function setupSequencer($, audio) {
   let currentPath, onEdit;
   source.oninput = () => {
     reset();
-    if (currentPath) onEdit(source.value);
+    if (currentPath && !binary) onEdit(source.value);
   };
-  $('seqVersion').onchange = () => {
+  function updateVersion() {
     $('seqFmBank').hidden = $('seqVersion').value !== '4.25';
     $('seqOkiBank').hidden = $('seqVersion').value !== '4.25';
+    $('seqVersion').disabled = !!binary;
+    $('seqViews').firstElementChild.hidden = !!binary;
+    $('seqMapping').textContent = binary ? 'Read-only · Base '+address(binary.mapping.base)+' · Header '+address(binary.mapping.headerAddress) : '';
+    $('seqWrites').querySelectorAll('th')[2].textContent = binary ? 'PC' : 'Line';
+    $('seqTrace').querySelectorAll('th')[2].textContent = binary ? 'Jump' : 'Line';
+  }
+  $('seqVersion').onchange = () => {
+    textVersion = $('seqVersion').value;
+    updateVersion();
     reset();
   };
   let selectedFm = fmBank.value;
@@ -437,7 +474,7 @@ export function setupSequencer($, audio) {
     try {
       const monaco = await loadMonacoRuntime();
       const language = installSequenceLanguage(monaco,scoreOptions);
-      host.hidden = !currentPath;
+      host.hidden = !currentPath || !!binary;
       editor = monaco.editor.create(host, {value:source.value, language, theme:'vs-dark', wordBasedSuggestions:'off',
         ariaLabel:'Sequence source', automaticLayout:true, minimap:{enabled:false}, scrollBeyondLastLine:false});
       markings = editor.createDecorationsCollection();
@@ -461,9 +498,22 @@ export function setupSequencer($, audio) {
     }
   }
   return {
+    setBinary(path,file) {
+      if (currentPath === path && binary?.bytes === file.bytes) return;
+      const inspection = inspectImage(file.bytes,file.mapping);
+      binary = {...file,...inspection,base:file.mapping.base};
+      currentPath = path;
+      source.disabled = source.hidden = host.hidden = true;
+      $('seqVersion').value = file.mapping.version;
+      updateVersion();
+      reset();
+    },
     setSource(path,text,edit) {
       onEdit = edit;
-      if (currentPath === path && source.value === text) return;
+      if (!binary && currentPath === path && source.value === text) return;
+      binary = null;
+      $('seqVersion').value = textVersion;
+      updateVersion();
       currentPath = path;
       source.disabled = !path;
       source.value = text;

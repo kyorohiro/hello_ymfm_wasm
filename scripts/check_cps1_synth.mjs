@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {unzipSync,strFromU8} from '../docs/playground/vendor/fflate.js';
 import {parseOpm} from '../docs/synth-cps1/opm.js';
+import {assembleSong} from '../docs/synth-cps1/sequencer/assembler.js';
 import {gzipSync} from 'node:zlib';
 import {loadPlaygroundCassette,createPlaygroundCassetteZip} from '../docs/playground/playground_cassette.js';
 import {demoFm425} from '../docs/synth-cps1/sequencer/fm-audition.js';
@@ -118,6 +119,7 @@ try {
   assert.match(await page.textContent('#seqHex pre'), /^\$4000  (?:[0-9A-F]{2} ){15}[0-9A-F]{2}\n\$4010  /);
   const dumpBytes = (await page.textContent('#seqHex pre')).split('\n').flatMap(row => row.slice(7).split(' '));
   assert.deepEqual(dumpBytes.slice(0x19,0x1c), ['08','00','2D']);
+  assert.equal(await page.textContent('#seqHex pre mark'),'2D');
   await page.click('#codeMode');
   assert.deepEqual((await tabOrder('sourceTabs')).slice(0,2),['code','sequence']);
   await page.click('[data-tab=sequence]');
@@ -1072,6 +1074,38 @@ await opm.schedule(plan,{name:"duet",repeatSeconds:.35});`;
   assert.equal(await page.inputValue('#seqFile'),'/sequences/second.seq');
   await page.uncheck('#fileAuto');
   await fillSequence(';; discarded');
+  const mapped=Buffer.concat([Buffer.alloc(6),Buffer.from(assembleSong(
+    'TRACK FM1\nINSTR 0\nriff:\nNOTE 13, 1\nLOOP 0, 1, riff\nEND\nTRACK OKI1\nREST 1\nEND',
+    {version:'4.25',base:0x5006}))]);
+  await page.click('#synthMenuButton');
+  await page.click('#chooseSeqBinary');
+  await page.setInputFiles('#seqBinary',{name:'mapped.bin',mimeType:'application/octet-stream',buffer:mapped});
+  await page.selectOption('#seqImportVersion','4.25');
+  await page.fill('#seqBase','$5000');
+  await page.fill('#seqHeader','$4999');
+  await page.click('#seqImportForm [type=submit]');
+  await page.waitForFunction(()=>document.querySelector('#seqImportError').textContent.includes('header'));
+  await page.fill('#seqHeader','$5006');
+  await page.click('#seqImportForm [type=submit]');
+  await page.locator('#seqImport').waitFor({state:'hidden'});
+  assert.equal(await page.inputValue('#seqFile'),'/sequences/mapped.bin');
+  assert.match(await page.textContent('#seqListing mark'),/^\$501F +08 00 +INSTR/);
+  await page.selectOption('#seqFollow','OKI1');
+  assert.match(await page.textContent('#seqListing mark'),/REST/);
+  await page.selectOption('#seqFollow','FM1');
+  await page.click('[aria-controls=seqHex]');
+  assert.deepEqual(await page.locator('#seqHex pre mark').allTextContents(),['08','00']);
+  await page.click('#seqInstruction');
+  await page.waitForFunction(()=>!document.querySelector('#seqInstruction').disabled);
+  assert.match(await page.textContent('#seqPc'),/Next \$5021/);
+  await page.click('#seqInstruction');
+  await page.waitForFunction(()=>!document.querySelector('#seqInstruction').disabled);
+  assert.equal(await page.textContent('#seqHex pre mark'),'2D');
+  await page.click('#seqTrace tbody button');
+  assert.match(await page.textContent('#seqListing mark'),/NOTE/);
+  await page.click('#seqReset');
+  await page.selectOption('#seqFile','/sequences/second.seq');
+  assert.equal(await page.inputValue('#seqText'),';; discarded');
   await page.click('#fileDiscard');
   assert.equal(await page.inputValue('#seqText'),seqText);
   await fillSequence(seqText+'\n;; saved');
@@ -1165,6 +1199,12 @@ await opm.schedule(plan,{name:"duet",repeatSeconds:.35});`;
   assert.equal(await page.inputValue('#seqText'),seqText+'\n;; saved');
   const archived=await loadPlaygroundCassette(saved);
   assert.equal(strFromU8(archived.files.get('sequences/second.seq')),seqText+'\n;; saved');
+  assert.deepEqual(Buffer.from(archived.files.get('sequences/mapped.bin')),mapped);
+  await page.click('#seqMode');
+  await page.selectOption('#seqFile','/sequences/mapped.bin');
+  assert.match(await page.textContent('#seqListing mark'),/^\$501F/);
+  await page.selectOption('#seqFile','/sequences/second.seq');
+  await page.click('#codeMode');
   const state=archived.metadata.cps1;
   const legacyMeta={version:1,banks:[{name:'Legacy kit',names:['Kick']}],active:0,presets:0,songs:['legacy.vgz'],lfo:state.lfo,noise:state.noise};
   const legacy=createPlaygroundCassetteZip([
