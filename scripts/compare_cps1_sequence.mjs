@@ -80,7 +80,9 @@ export function compareRam(bus,input,{ramMap,...options}){
   if(!Array.isArray(maps)||!maps.length) throw Error('Missing RAM track maps');
   const fields={tempo}, markers=new Map(), slots=new Set();
   const prefix=slot=>multi?slot+'.':'';
-  for(const {slot,marker,wait,gate,pc,noteFlags,loops={}} of maps){
+  const optional=['pc','noteFlags','bendRaw','portamentoRate'];
+  for(const map of maps){
+    const {slot,marker,wait,gate,loops={}}=map;
     if(slots.has(slot)) throw Error('Duplicate RAM track '+slot);
     slots.add(slot);
     if(multi){
@@ -90,8 +92,7 @@ export function compareRam(bus,input,{ramMap,...options}){
     const key=prefix(slot);
     fields[key+'wait']=wait;
     fields[key+'gate']=gate;
-    if(noteFlags!==undefined) fields[key+'noteFlags']=noteFlags;
-    if(pc!==undefined) fields[key+'pc']=pc;
+    for(const name of optional) if(map[name]!==undefined) fields[key+name]=map[name];
     for(const [n,bytes] of Object.entries(loops)){
       if(!/^[0-3]$/.test(n)) throw Error('Invalid loop slot '+n);
       fields[key+'loop'+n]=bytes;
@@ -102,26 +103,41 @@ export function compareRam(bus,input,{ramMap,...options}){
     throw Error('Expected a work RAM boundary and byte addresses for wait, gate and tempo');
   const addresses=Object.values(fields).flat();
   if(new Set(addresses).size!==addresses.length) throw Error('Overlapping RAM fields');
-  const selectedKey=value=>slots.has('FM'+((value&7)+1));
-  if(ramMap.compareKeys && !Array.from(slots).some(slot=>/^FM[1-8]$/.test(slot)))
-    throw Error('Key comparison requires an FM slot');
+  const selectedChannel=value=>slots.has('FM'+((value&7)+1));
+  const compareFm=ramMap.compareKeys||ramMap.comparePitch;
+  if(compareFm && !Array.from(slots).some(slot=>/^FM[1-8]$/.test(slot)))
+    throw Error('Key or pitch comparison requires an FM slot');
+  // Compare one ordered stream so an attack before KC/KF cannot pass.
+  const stream=ramMap.comparePitch?'pitchWrites':'keys';
+  function collect(out,{register,value}){
+    if(register===8 && ramMap.compareKeys && selectedChannel(value)){
+      out.push(ramMap.comparePitch?'8='+value:value);
+    }else if(ramMap.comparePitch && register>=0x28 && register<=0x37 && selectedChannel(register)){
+      out.push(register+'='+value);
+    }
+  }
   const memory=new Map(), ended=new Set();
   let vector=-1, initialVector, i=0, matchedTicks=0, firstMismatch=null;
   const {imageSha256}=scoreWrites(input,{...options,onTick:({tick,tracks},tempo,ms,writes)=>{
     if(firstMismatch) return;
-    const expected={tempo}, order=[], keys=[];
-    if(ramMap.compareKeys)
-      expected.keys=writes.filter(w=>w.chip==='YM2151' && w.register===8 && selectedKey(w.value))
-        .map(w=>w.value).join(',');
+    const expected={tempo}, order=[], actualWrites=[];
+    if(compareFm){
+      const selected=[];
+      for(const w of writes) if(w.chip==='YM2151') collect(selected,w);
+      expected[stream]=selected.join(',');
+    }
     // getState preserves the sequencer's slot order, independent of config order.
     const active=Object.keys(tracks).filter(slot=>slots.has(slot)&&!ended.has(slot));
-    for(const {slot,loops={},pc,noteFlags} of maps){
+    for(const map of maps){
+      const {slot,loops={}}=map;
       if(!Object.hasOwn(tracks,slot)) throw Error('Missing track '+slot);
       const track=tracks[slot], key=prefix(slot);
       expected[key+'wait']=track.wait;
       expected[key+'gate']=track.gate;
-      if(noteFlags!==undefined) expected[key+'noteFlags']=track.noteFlags;
-      if(pc!==undefined) expected[key+'pc']=track.pc;
+      for(const name of optional) if(map[name]!==undefined){
+        if(track[name]===null) throw Error('Set '+name+' before comparing '+slot);
+        expected[key+name]=track[name];
+      }
       for(const n of Object.keys(loops))
         expected[key+'loop'+n]=track.loops[n]?.remaining??0;
       if(track.ended) ended.add(slot);
@@ -129,9 +145,9 @@ export function compareRam(bus,input,{ramMap,...options}){
     while(i<bus.length){
       const event=bus[i++];
       if(event.port==='vectorRead') vector++;
-      if(ramMap.compareKeys && event.port==='ymData' && event.access==='W'){
+      if(compareFm && event.port==='ymData' && event.access==='W'){
         if(!Number.isInteger(event.register)) throw Error('Re-import trace to resolve YM registers');
-        if(event.register===8 && selectedKey(event.value)) keys.push(event.value);
+        collect(actualWrites,event);
       }
       if(event.port!=='workRam'||event.access!=='W') continue;
       if(!valid(event.address)||!Number.isInteger(event.value)||event.value<0||event.value>255)
@@ -140,7 +156,7 @@ export function compareRam(bus,input,{ramMap,...options}){
       if(markers.has(event.address)) order.push(markers.get(event.address));
       if(event.address!==boundary) continue;
       const observed={};
-      if(ramMap.compareKeys) observed.keys=keys.join(',');
+      if(compareFm) observed[stream]=actualWrites.join(',');
       for(const [name,list] of Object.entries(fields)){
         observed[name]=list.every(a=>memory.has(a))
           ? list.reduce((n,a,k)=>n+(memory.get(a)<<(8*k)),0) : null;

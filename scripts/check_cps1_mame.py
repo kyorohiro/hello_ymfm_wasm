@@ -425,3 +425,98 @@ END"""
     assert result.returncode==0, result.stdout or result.stderr
     assert json.loads(result.stdout)['matchedTicks']==28
     print('Synthetic gate rounding and tie suppression matched 28 ticks and',len(keys),'key writes')
+
+    # Seventh fixture. NOTE 14 is on a KC octave boundary. DE retains the
+    # chosen gate (0 or 1 tick) and whether BEND can update a held pitch.
+    source = """TRACK FM1
+TEMPO 256
+INSTR 0
+BEND 3
+PORTAMENTO 0
+GATE 0
+NOTE 14, 1
+BEND 127
+REST 1
+BEND 128
+REST 1
+BEND 255
+REST 1
+BEND 4
+GATE 128
+NOTE 14, 1
+BEND 252
+PORTAMENTO 8
+NOTE 14, 1
+BEND 0
+PORTAMENTO 0
+NOTE 14, 1
+BEND 12
+END"""
+    song = assemble(source)
+    assert song[25:]==bytes.fromhex('050100 0800 0c03 0d00 0600 2e 0c7f 20 0c80 20 0cff 20 '
+                                   '0c04 0680 2e 0cfc 0d08 2e 0c00 0d00 2e 0c0c 17')
+    # For this one base pitch choose KC $0E on negative bend, $10 otherwise.
+    # Preserve bits 7..2 of the operand for KF, including repeated writes.
+    pitch = bytes.fromhex('3e28 3200f0 3a00d0 e680 3e10 2802 3e0e 3201f0 '
+                          '3e30 3200f0 3a00d0 e6fc 3201f0 c9')
+    data[0x300:0x300+len(pitch)] = pitch
+    code, labels, jumps = bytearray(), {}, []
+    emit('79 b7')
+    jump(0x28,'wait')
+    emit('0d 7b b7')
+    jump(0x28,'wait')
+    code.extend(ym(8,0))
+    emit('1e00')
+    label('wait')
+    emit('78 b7')
+    jump(0x28,'init')
+    emit('05')
+    jump(0x20,'publish')
+    jump(0x18,'fetch')
+    label('init')
+    emit('2323 110000')  # skip INSTR, initialize DE
+    label('fetch')
+    emit('7e23 fe17 2003 3e01 c9 fe0c')
+    jump(0x20,'portamento')
+    emit('7e23 3200d0 7b b7 c40003')  # CALL NZ pitch
+    jump(0x18,'fetch')
+    label('portamento')
+    emit('fe0d')
+    jump(0x20,'gate')
+    emit('7e23 3201d0')
+    jump(0x18,'fetch')
+    label('gate')
+    emit('fe06')
+    jump(0x20,'duration')
+    emit('7e23 07 57')  # 0 or 128 rotated to 0 or 1
+    jump(0x18,'fetch')
+    label('duration')
+    emit('0603 0e00 fe20')
+    jump(0x28,'publish')
+    emit('4a 1e00 3a01d0 b7')
+    jump(0x20,'publish')  # audition omits notes at nonzero portamento
+    emit('1e01 cd0003')
+    code.extend(ym(8,0x78))
+    label('publish')
+    emit('af c9')
+    install_routine()
+    data[0x4000:0x4000+len(song)] = song
+    audio.write_bytes(data)
+    log.write_text(run(CPS1_VECTOR='0038',CPS1_RAM_FIRST='D000',CPS1_RAM_LAST='D021'))
+    trace.write_bytes(subprocess.check_output(['node',scripts/'trace_cps1_mame.mjs',log]))
+    timer = json.loads(trace.read_bytes())
+    vectors = [e['id'] for e in timer['bus'] if e['port']=='vectorRead']
+    writes = [(vectors.index(w['vectorEvent']),w['register'],w['value'])
+              for w in timer['writes'] if w['register'] in (8,40,48)]
+    assert len(vectors)==22 and writes==[
+        (0,40,16),(0,48,0),(0,8,120),(3,40,16),(3,48,124),
+        (6,40,14),(6,48,128),(9,40,14),(9,48,252),
+        (12,40,16),(12,48,4),(12,40,16),(12,48,4),(12,8,120),(13,8,0),
+        (18,40,16),(18,48,0),(18,8,120),(19,8,0)], writes[:30]
+    ram.update(comparePitch=True,bendRaw=[0xd000],portamentoRate=[0xd001])
+    config.write_text(json.dumps(dict(source=source,ticks=22,ramMap=ram)))
+    result = subprocess.run(['node',scripts/'compare_cps1_sequence.mjs',trace,config],
+                            capture_output=True,text=True)
+    assert result.returncode==0, result.stdout or result.stderr
+    assert json.loads(result.stdout)['matchedTicks']==22
+    print('Synthetic bend and portamento suppression matched 22 ticks and',len(writes),'pitch/key writes')

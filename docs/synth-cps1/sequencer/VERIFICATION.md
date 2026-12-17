@@ -760,3 +760,21 @@ The sixth Z80 fixture in `python3 scripts/check_cps1_mame.py` exercises the curr
 The test ends at tick 27. MAME 0.289 matched all 28 snapshots and ten key writes. A repeated Key On without a preceding Key Off is counted as a write, with no claim of audible retrigger. The preview omits tied attacks and the following transition. This leaves original legato behavior unresolved. Separate Node tests cover unchanged and changed pitch after a tie and simultaneous FM1 release before FM2 attack.
 
 To check a local capture, add `"compareKeys": true` to the RAM map and regenerate the trace JSON with `trace_cps1_mame.mjs`. Choose boundaries after both track publication and key writes. The comparison includes every YM $08 data byte for mapped FM channels since the previous boundary (or the window start). The report's `keys` lists ordered decimal bytes including repeated values. An empty string means no writes. A zero byte is FM1 Key Off. Use a matching INSTR and instrument table because the audition only dispatches initialized slots. This checks tick placement and order. Use the separate ordered bus comparison for sub-tick timing.
+
+### Bend and portamento preview at an octave boundary
+
+The seventh synthetic Z80 program in `python3 scripts/check_cps1_mame.py` targets FM1 NOTE 14 with the 4.25 audition profile. It skips instrument setup, uses one base pitch and supports only the durations and gates in this test. The Z80 selects KC $10 or $0E from the sign bit and masks the two low bits for KF. This provides a check against the Sequencer's signed pitch calculation at a single octave crossing.
+
+| Tick | Commands and observed register writes in hex |
+| --- | --- |
+| 0 | BEND 3, KC $10, KF $00, Key On |
+| 3, 6, 9 | Held with GATE 0. BEND 127, 128 and 255 give KC/KF $10/$7C, $0E/$80 and $0E/$FC |
+| 12 | BEND 4 updates the held pitch. The next attack repeats $10/$04 before Key On |
+| 13 | Key Off |
+| 15 | BEND 252 after release changes the latch only. PORTAMENTO 8 suppresses the note preview |
+| 18, 19 | BEND 0 and PORTAMENTO 0 restore $10/$00 and Key On, then Key Off |
+| 21 | BEND 12 updates RAM without sending pitch after release. END |
+
+MAME 0.289 matched 22 tick snapshots and 19 ordered writes (seven KC/KF pairs and five key commands). Node tests also checked all 256 bend operands at attack and while held for this pitch. This validates the comparison path and current preview rules only. A nonzero portamento rate still suppresses note preview. No glide rate, target, rounding or update cadence was inferred from the synthetic program.
+
+For a RAM comparison set `comparePitch` on the RAM map. Also set `compareKeys` to check key and pitch order together. The report's `pitchWrites` contains decimal register=value pairs in bus order for mapped FM channels, preserving duplicates. Optional per-track fields `bendRaw` and `portamentoRate` use address lists like `noteFlags`. This fixture uses $D000 and $D001 respectively. Set both operands explicitly before the first compared boundary when mapping both fields. An unset latch has no assumed reset byte. See [the gate procedure](#gate-rounding-and-tie-preview) for alignment and [held pitch ramps](#held-pitch-ramps) for separate VGM observations.

@@ -129,3 +129,15 @@ test('tie suppresses preview through the following note, then normal key timing 
     assert.deepEqual(keys,[[6,120],[8,0]]);
   }
 });
+
+test('all 256 bend bytes agree at attack and while held across the octave boundary',()=>{
+  for(let raw=0;raw<256;raw++){
+    const score=load(`TRACK FM1\nGATE 0\nBEND ${raw}\nNOTE 14, 1\nBEND ${raw}\nEND`);
+    const attack=score.stepTick().instructions.at(-1).fmPreview.writes;
+    score.stepTick();
+    score.stepTick();
+    const held=score.stepTick().instructions[0].fmPreview.writes;
+    assert.deepEqual(held,[{register:40,value:raw<128?16:14},{register:48,value:raw&252}]);
+    assert.deepEqual(attack,[...held,{register:8,value:120}]);
+  }
+});
