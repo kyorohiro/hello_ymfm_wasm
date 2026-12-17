@@ -6,11 +6,35 @@ The interpreter executes score bytes. The audition translates a subset of those 
 
 | Area | Keep enabled | Boundary |
 | --- | --- | --- |
-| Score and editor | Text, mapped binary, disassembly, loops, waits, tempo carry, tick and instruction stepping, state and traces | Five decoder revisions. Tick scheduling and counter edge cases are preview conventions. |
+| Score and editor | Monaco text editor, assembled hex, fetched events, loops, waits, tempo carry, tick and instruction stepping, state and traces | Mapped binary input via JS and linear disassembly via CLI. Tick scheduling and counter edge cases are preview conventions. |
 | FM table | V4.25 grouped parameter batches, TL last, signed instrument transpose and slot mask | Preserve full batches. No inferred write cache, delay or fine tuning from instrument identity. |
 | FM playback | Plain notes, positive gate expiry, V4.25 pan anchors, carrier volume and bend | Intermediate pan, zero gate and release behavior need driver evidence. The volume and bend arithmetic is provisional. |
 | OKI | Revision-dependent phrase selection, explicit audition voice and attenuation, start and stop controls | The preview controls do not determine the driver's slot choice, busy checks or bank switching. |
 | Diagnostics | Slot and operator labels decoded by address in bus order, chip monitors and original demos | Register traces describe dispatched preview events. [View and package checks](VERIFICATION.md#event-view-and-package-checks) |
+
+## Interpreter coverage
+
+The [one-step inventory](../track.test.mjs) checks 256 leading bytes for each of 2.00, 3.50, 4.25, 5.00 and 5.02. Run `node --test docs/synth-cps1/track.test.mjs` from the repository root. Each test starts from reset with representative operands. The counts describe execution paths, not verified sound effects.
+
+| Leading bytes per profile | Track behavior | Playback limits |
+| --- | --- | --- |
+| 224 packed events ($20–FF) | 217 NOTE and 7 REST encodings update wait and gate | FM and OKI interpret pitch and gate differently. |
+| 26 controls ($00–18, $1A) | Execute a control or store its operands | FM preview skips tied notes, the first note after a tie and notes with nonzero portamento. MASTER_VOL stores the operand without applying gain. |
+| 6 unresolved ($19, $1B–1F) | Disassembly preserves raw bytes. Execution faults at the original PC without changing track state. | Keep tentative vibrato, tremolo and LFO names out of playback until identified. |
+
+Evidence levels are separate. [VGM observations](VERIFICATION.md) establish emitted register sequences. [Synthetic Z80 programs](VERIFICATION.md#external-mame-bus-capture) check the comparison tools and selected chip behavior. No original driver revision has a matched score, RAM and chip trace yet. The eleven synthetic fixtures do not close the six driver experiments below.
+
+## Next work without a game ROM
+
+Work in this order. Each item should include a test and a short example using an original score.
+
+- [ ] **1. Explain silent events in the editor.** Show the difference between an operand update, a proposed register write and a dispatched write. Cover MASTER_VOL, tied notes, nonzero PORTAMENTO, an FM note without an initialized patch and an empty OKI phrase. Compare the event view with the write monitor and Code trace.
+- [ ] **2. Expose decoded track state.** Add a compact optional view for the selected track. Show octave, tie and duration flags, gate factor, transposes, bend, portamento, raw volume, pan and master operand. Distinguish unset from zero. Demonstrate changes across Step instruction, Step tick and Reset.
+- [ ] **3. Inspect binary scores in Sequencer.** Reuse the JS mapped-image loader and bounded disassembler. Select revision, base and header address. Link the current PC to hex and disassembly even before playback. Preserve text drafts and handle shared track pointers, invalid targets and unknown bytes without running imported data automatically.
+- [ ] **4. Export reproducible comparisons.** Save the assembled original score and a trace with revision, addresses, bank fingerprints and timing settings. Round-trip the demo through the offline comparison tools. Exclude imported bank contents from the trace.
+- [ ] **5. Recheck the complete user path.** Run the [browser checks](../../../scripts/check_cps1_synth.mjs) and package checks after editor changes. Exercise Files, cassette, pause, step, resume, Stop and switching to Code.
+
+For each driver experiment, an existing private trace can substitute for running the original locally if it identifies the revision and includes the necessary inputs and observations. Keep ROMs, samples and full commercial traces outside the repository.
 
 ## Next driver captures
 

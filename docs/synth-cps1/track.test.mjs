@@ -121,3 +121,42 @@ END`,version);
     }
   }
 });
+
+test('every leading byte executes one step or faults without consuming an unknown command',()=>{
+  const unsupported=new Set([0x19,0x1b,0x1c,0x1d,0x1e,0x1f]);
+  const operands=new Map([[0x06,'gateFactor'],[0x07,'volume'],[0x08,'instrument'],[0x0a,'globalTransposeRaw'],
+    [0x0b,'transposeRaw'],[0x0c,'bendRaw'],[0x0d,'portamentoRate'],[0x18,'pan'],[0x1a,'masterVolume']]);
+  for(const version of ['2.00','3.50','4.25','5.00','5.02']){
+    const relative=version.startsWith('5.');
+    for(let op=0;op<256;op++){
+      const context=version+' $'+op.toString(16);
+      const branch=op>=0x0e && op<=0x16;
+      const target=relative?[255,op===0x16?253:252]:[0x40,0];
+      const bytes=branch?[op,...(op===0x16?[]:[2]),...target]:[op,5,6];
+      const track=new Cps1Track(Uint8Array.from(bytes),{version,base:0x4000});
+      if(unsupported.has(op)){
+        const before=track.getState();
+        assert.throws(()=>track.stepInstruction(),/unknown instruction/,context);
+        assert.deepEqual(track.getState(),before,context);
+        continue;
+      }
+      const row=track.stepInstruction();
+      const state=track.getState();
+      assert.equal(row.bytes[0],op,context);
+      const taken=(op>=0x0e && op<=0x11)||op===0x16;
+      assert.equal(state.pc,0x4000+(taken?0:row.bytes.length),context);
+      assert.equal(state.ended,op===0x17,context);
+      if(op<5) assert.equal(state.noteFlags,[32,64,16,8,5][op],context);
+      if(op===5) assert.equal(state.tempoRaw,0x0506,context);
+      if(op===9) assert.equal(state.noteFlags,5,context);
+      if(operands.has(op)) assert.equal(state[operands.get(op)],5,context);
+      if(op>=0x0e && op<=0x11) assert.equal(state.loops[op-0x0e].remaining,2,context);
+      if(op>=0x20){
+        const duration=[0,3,6,12,24,48,96,192][op>>5];
+        assert.equal(state.noteCode,(op&31)||null,context);
+        assert.equal(state.wait,duration,context);
+        assert.equal(state.gate,(op&31)?duration-1:0,context);
+      }
+    }
+  }
+});

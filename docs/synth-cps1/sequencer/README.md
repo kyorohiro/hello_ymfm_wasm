@@ -1,6 +1,6 @@
 # CPS1 Sound Driver / Sequencer V2
 
-See [preview coverage and remaining driver captures](TODO.md) for the limits of the current audition.
+Start with [what works and what remains](TODO.md). The [ROM-independent tasks](TODO.md#next-work-without-a-game-rom) cover editor and inspection improvements. The [driver capture plan](TODO.md#next-driver-captures) lists experiments that need an identified driver.
 
 Choose a score under **Files → sequences/** or use **New sequence…**. Right-click a file to duplicate, rename or delete it. Drop a UTF-8 .seq file into Files to import it. **Auto apply** follows the Files setting. With it off, use Cmd/Ctrl+S to save the current score or **Discard** to restore the saved text. Cassette export includes current source text, comments and the active sequence path. The driver version and audition controls are session settings.
 
@@ -64,7 +64,7 @@ Try these scores with V4.25 and the example banks.
 
 Open **Sequencer** to edit the original duet and inspect its instructions. **Step tick** executes all ready tracks for one score tick. The trace shows the slot, PC, source line and instruction in execution order. Select a line number to locate it in the editor. Stop, editing the source, or changing the driver revision rewinds execution; switching workspace modes preserves the current session. The sequence picker and Files share the same editable .seq files. The **Chip preview** column lists the KC, KF and Key On register/value pairs generated for a plain FM note. They are available to JavaScript as `frame.instructions[i].fmPreview.writes`. When a previewed FM note’s positive gate counter reaches zero, **Gate end** shows the Key Off write. Its PC and line link point to the originating NOTE, and the note's starting tick distinguishes repeats of the same line. Play advances the same ticks automatically. Pause freezes the sequencer’s FM and OKI renderers and retains the time left until the next tick. Resume continues the interval. Stop silences both and rewinds.
 
-The preview interprets the packed note, octave and signed transposes, then uses the Synth's OPM pitch encoder at nominal tuning. A loaded V4.25 record supplies its signed transpose and key mask. Without a mapped record the pitch preview uses zero instrument transpose and four enabled operators. Dynamic TL updates, sub-tick timing and original driver rounding are pending. For a tie or its continuation, nonzero portamento, a bend outside the supported revision, or a pitch outside the encodable range, the column gives the reason for omitting the preview. [Reference capture and comparison](VERIFICATION.md#fm-note-register-preview)
+The preview interprets the packed note, octave and signed transposes, then uses the Synth's OPM pitch encoder at nominal tuning. A loaded V4.25 record supplies its signed transpose and key mask. Without a mapped record the pitch preview uses zero instrument transpose and four enabled operators. The 4.25 preview updates carrier TL on VOL. Original driver rounding, sub-tick timing and MASTER_VOL scaling remain open. For a tie or its continuation, nonzero portamento, a bend outside the supported revision, or a pitch outside the encodable range, the column gives the reason for omitting the preview. [Reference capture and comparison](VERIFICATION.md#fm-note-register-preview)
 
 Select **Synth | Sequencer | Code**. The Sequencer design follows Tetorica MP2K's text editor: one instruction per line, comma-separated operands, labels ending in a colon and comments starting with two semicolons. The score assembles to CPS1 bytes. JavaScript remains available in Code.
 
@@ -81,9 +81,9 @@ phrase:
 
 `TRACK` optionally identifies the intended FM1–FM8 or OKI1–OKI4 slot. The single-track assembler emits only the track body. Labels and comments occupy no track bytes. In this example the track bytes are `08 00 61 60 17`. NOTE and REST each encode one byte. Selector 3 indexes the active duration table. The gate factor determines how long the FM note sounds within that interval.
 
-VGMTrans dispatches versions 2.00, 3.50, 4.25, 5.00 and 5.02 through its V2 track reader. The first implementation target will be one identified sound ROM revision. The V2 header reader consumes a flags byte and twelve big-endian track pointers (eight FM, four OKI slots). Zero denotes an unused slot. Through 4.25 pointers use the program address space; 5.00 and 5.02 add the song base. A sliced score therefore needs version and address context. The meaning of header flag bit 7 remains open.
+VGMTrans dispatches versions 2.00, 3.50, 4.25, 5.00 and 5.02 through its V2 track reader. The most complete audition profile is 4.25. Verification against an identified original driver is still pending. The V2 header reader consumes a flags byte and twelve big-endian track pointers (eight FM, four OKI slots). Zero denotes an unused slot. Through 4.25 pointers use the program address space; 5.00 and 5.02 add the song base. A sliced score therefore needs version and address context. The meaning of header flag bit 7 remains open.
 
-Instruction stepping should show the track PC, consumed bytes and generated writes. Update stepping should show all tracks, waits, gates and register changes during a driver update, including updates with no instruction fetch.
+Step instruction shows the score PC, consumed bytes and preview events. Step tick advances the logical score, including ticks with gate releases and no instruction fetch. The timer can require several iterations per tick. Neither step mode executes a Z80 instruction.
 
 ## Inspect an OKI phrase
 
@@ -93,7 +93,7 @@ In the Sequencer, choose **OKI audition voice** and **Attenuation** before stepp
 
 For 4.25 use **OKI instrument table → Load binary…** to open a raw table starting at its first record. The table lives in the driver program image; the separate OKI sample ROM supplies the waveform. The filename identifies the active table. Choose **None** to inspect an unresolved instrument. Choosing a table rewinds the score. Imported tables stay in the page session. In JavaScript pass the bytes as `okiInstrumentTable` to `Cps1Score.fromBinary` or the score constructor. The programmatic default has no table.
 
-Each resolved OKI NOTE exposes `okiPreview.phrase` (1–127) and `okiPreview.selectByte` (the first start-command byte). The decoder leaves unknown or reserved selections unresolved. Physical voice selection, attenuation, retrigger and acceptance by the chip require further driver evidence. [Format sources](../REFERENCES.md) · [Reference comparison](VERIFICATION.md#oki-phrase-selection)
+Each resolved OKI NOTE exposes `okiPreview.phrase` (1–127) and `okiPreview.selectByte` (the first start-command byte). The decoder leaves unknown or reserved selections unresolved. The [MSM6295 status tests](VERIFICATION.md#msm6295-status-replay-against-mame) cover busy and idle requests. The [PCM tests](VERIFICATION.md#msm6295-attenuation-and-competing-requests) cover all 16 attenuation codes. The original driver’s rules for choosing slots, stopping voices and converting score volume still need evidence. [Format sources](../REFERENCES.md) · [Reference comparison](VERIFICATION.md#oki-phrase-selection)
 
 ## Assemble a song
 
