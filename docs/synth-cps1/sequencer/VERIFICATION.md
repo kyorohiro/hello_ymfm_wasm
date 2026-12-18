@@ -1788,4 +1788,21 @@ All 5,132 bus writes and 642 four-track snapshots agreed. The sweep assigns 64 c
 - SF2CE flags at $D482 + 16 × (voice − 1) were checked. The mixed trace showed no corresponding FM parameter writes in the OKI records for those controls. The UI retains the PAN operand for inspection. GLOBAL_TRANSPOSE affects the shared FM pitch in both cases.
 - Bit 0 marks REST. Bit 7 on entry to NOTE suppresses the entire stop/start sequence, even if the previous sample has ended. REST preserves it. NOTE copies bit 6 to bit 7, clearing bit 6 on 1941 and retaining it on SF2CE. Clearing bit 6 does not cancel an already pending suppression. No sound is stretched or restarted to fill a tie.
 
-Only these sets and ordinary music slots were measured. Other revisions, high OCTAVE operands and interactions with effect ownership during a tie remain open.
+Only these sets and ordinary music slots were measured. Other revisions and high OCTAVE operands remain open. See the separate effect experiment below.
+
+### OKI tie during effect ownership
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-ties`. The [generator](../../../scripts/cps1_oki_tie_probe.mjs) supplies four synthetic OKI tracks, 2,048-byte music samples and one replacement sound command ($25) in temporary emulator memory. MAME 0.289 runs the identified sound programs above. The song starts at frame callback 30 and the effect at 35. TEMPO 256 gives one tick per update. Compare updates 0–20, excluding final cleanup.
+
+The four music tracks attack at 3 and arm ties at 3 and 9. SF2CE explicitly toggles the persistent flag off at 6 and 12. The effect takes one voice at update 4. Test each voice in turn, plus an untied V1 control for each duration. At update 4 on 1941, the queued music start precedes the effect stop and start. At 6 the pending tie suppresses the note. The remaining three voices provide a concurrent check for unintended interference.
+
+| Effect size | Ownership cleared, 1941 / SF2CE | First eligible music NOTE, tied / control |
+| --- | --- | --- |
+| 200 bytes | 7 / 8 | 9 / 9 |
+| 400 bytes | 11 / 11 | 15 / 12 |
+
+The longer effect blocks the NOTE at 9. The track still updates the tie, suppressing the NOTE at 12 even though the slot is free. The eligible NOTE sends a stop and queues a start one update later on 1941. SF2CE starts on that update and retries. No missed event is replayed.
+
+All 20 runs matched the ordered $F002 bytes and update numbers (537 for 1941, 845 for SF2CE), 420 four-track flag snapshots and both ownership transitions per run. Ownership is observed at $D084–87 (1941, value 8 on the targeted voice) or $D050 (SF2CE, bit mask). Flag addresses and update markers follow the preceding experiment.
+
+This is an ownership replay test. The generator supplies measured release updates for these particular scores, and checks them against the RAM trace. It does not predict end time from sample size. The 1941 clock accepts an external ownership mask for this comparison. The one-shot trigger in that case belongs to the probe. Interactive effects are still 4.25 only. No conclusions about other priorities, looping effects or the interval between a stop and its queued start.

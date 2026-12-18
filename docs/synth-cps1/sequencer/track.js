@@ -96,7 +96,7 @@ export class Cps1Track {
         // 1941 consumes bit 6 on NOTE. SF2CE keeps it until toggled.
         if (state.noteCode === null) state.noteFlags |= 1;
         else {
-          if (state.noteFlags & 0x80) row.okiPreview = {reason:'Tie · no sample retrigger'};
+          if (state.noteFlags & 0x80) row.okiPreview = {tied:true,reason:'Tie · no sample retrigger'};
           const nextTie = (state.noteFlags & 0x40) << 1;
           state.noteFlags = (state.noteFlags & (this.#version === '2.00' ? 0x3e : 0x7e)) | nextTie;
         }

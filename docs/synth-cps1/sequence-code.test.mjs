@@ -439,3 +439,26 @@ test('SF2CE driver clears sensitivity on all eight patches and fades only carrie
     }
   }
 });
+
+test('SF2CE consumes a blocked tie and resumes only on the next eligible NOTE', async()=>{
+  const batches=[];
+  const api=createSequenceApi({prepare(){},stop(){},write:(_,commands,ticket)=>{
+    if(commands.length) batches.push({commands,ticket});
+  }});
+  const song=api.sequence.create({OKI1:[['TEMPO',256],['INSTR',1],['REST',1],
+    ['TOGGLE_TIE'],['NOTE',13,1],['TOGGLE_TIE'],['NOTE',14,1],
+    ['TOGGLE_TIE'],['NOTE',15,1],['TOGGLE_TIE'],['NOTE',16,1],['NOTE',17,1],['END']]},
+    {okiMode:'driver'});
+  for(let t=0;t<=15;t++){
+    await song.step();
+    if(t===4) assert.ok(song.effect(1,1,{attenuation:0}));
+    if(t===11) api.reportOki(batches.at(-1).ticket,0);
+    if(t===12) assert.equal(song.getState().oki.effectMask,0);
+  }
+  assert.deepEqual(song.getTrace().filter(e=>e.mnemonic.startsWith('NOTE skipped'))
+    .map(e=>[e.tick,e.mnemonic,e.commands]),[
+      [6,'NOTE skipped · tie',[]],[9,'NOTE skipped · effect',[]],[12,'NOTE skipped · tie',[]]
+    ]);
+  assert.deepEqual(batches.map(b=>b.commands),[[139,16,139,16],[8,129,16,129,16],[139,16,139,16]]);
+  song.stop();
+});

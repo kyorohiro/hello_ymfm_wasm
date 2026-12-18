@@ -109,8 +109,10 @@ Select **4.25**, enable **Driver slots** and press **Step tick** on the duet.
 Choose effect voice 1, sample 11, priority 1 and **Loop**, then press **Trigger**.
 Step through tick 3. The effect owns V1, so the music skips its OKI1 note.
 **Stop effects** frees all effect slots. A missed note stays silent until the
-next scheduled attack. **Stop selected voice** also works on a music slot.
+next eligible attack. **Stop selected voice** also works on a music slot.
 Changing modes resets playback. Manual routing remains the default.
+
+A [tied NOTE blocked by an effect](VERIFICATION.md#oki-tie-during-effect-ownership) still arms the next tie. For example, if the effect blocks a tied note at tick 9 and ends before tick 12, the music can stay silent until tick 15. In Code, `song.getTrace()` distinguishes `NOTE skipped · effect` at 9 from `NOTE skipped · tie` at 12. Neither sends an OKI command. A tie does not restart the old sample.
 
 In Code, the same experiment uses the built-in kit and one physical voice.
 

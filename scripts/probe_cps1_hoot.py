@@ -158,6 +158,10 @@ def run(root, game, command, batch=None):
             """ for frame,command425,speed in events)
             script = script.replace('if frames == 30 then',schedule+'if frames == 30 then')
             env.update(CPS1_RAM_FIRST='D006', CPS1_RAM_LAST='D050')
+        if batch and batch.get('tieEffect'):
+            script = script.replace('if frames == 30 then', '''
+    if frames == 35 then machine.devices[":maincpu"].spaces["program"]:write_u16(0x800180,0x25) end
+    if frames == 30 then''')
         if batch and batch.get('okiControls'):
             env.update(CPS1_RAM_FIRST='D000', CPS1_RAM_LAST='D4BF')
         if batch and batch.get('fmTrace'):
@@ -1108,6 +1112,44 @@ def check_pitch(log, batch):
           batch['name'], sum(map(len, batch['expected'])), flush=True)
 
 
+def verify_oki_ties(root):
+    for trial in json.loads(subprocess.check_output(['node', scripts/'cps1_oki_tie_probe.mjs'])):
+        early, v = trial['early'], trial['voice']-1
+        game = '1941' if early else 'sf2ce'
+        marker = ('00E3','D01C') if early else ('00CA','D047')
+        registers = [0xd383+32*i if early else 0xd482+16*i for i in range(4)]
+        owner = 0xd084+v if early else 0xd050
+        log = run(root, game, 64 if early else 1, dict(trial,okiControls=True,tieEffect=True))
+        update, state = -1, [0]*4
+        observed, changes, flags = [], [], []
+        for line in log.splitlines():
+            if not line.startswith('CPS1BUS '):
+                continue
+            _, _, _, pc, op, port, raw = line.split()
+            if op != 'W':
+                continue
+            if (pc,port) == marker:
+                if update >= 0:
+                    flags.append(state.copy())
+                update += 1
+                if update > trial['end']:
+                    break
+            address, value = int(port,16), int(raw,16)
+            if address in registers:
+                state[registers.index(address)] = value
+            if update >= 0 and port == 'F002':
+                observed.append([update,value])
+            if update >= 0 and address == owner and value != (changes[-1][1] if changes else 0):
+                changes.append([update,value])
+        label = f"{game} V{v+1} {trial['length']} bytes tie={trial['tied']}"
+        owners = [[4,8 if early else 1<<v],[trial['release'],0]]
+        for key,actual,expected in [('owner',changes,owners),('flags',flags,trial['flags']),('commands',observed,trial['expected'])]:
+            if actual != expected:
+                i = next((i for i,(a,b) in enumerate(zip(actual,expected)) if a != b),min(len(actual),len(expected)))
+                raise ValueError(f'{label} {key} {i}: {actual[i:i+6]} vs {expected[i:i+6]}')
+        print(label,len(observed),'commands matched',flush=True)
+
+
 def verify_oki_controls(root):
     trials = json.loads(subprocess.check_output(['node', scripts/'cps1_oki_controls_probe.mjs']))
     for trial in trials:
@@ -1442,6 +1484,9 @@ def volume_sweep(root, mode):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[2] == '--oki-ties':
+        verify_oki_ties(Path(sys.argv[1]).resolve())
+        sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] == '--oki-controls':
         verify_oki_controls(Path(sys.argv[1]).resolve())
         sys.exit(0)
@@ -1507,6 +1552,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

@@ -101,10 +101,12 @@ export function createSequenceApi(host) {
       fade?.apply(frame);
       const writes = [], commands = [];
       for (const [item,group] of dispatchTick(frame,audible,version,phrases,voice,attenuation,slots)) {
-        if (!group.writes.length && !group.commands.length && !group.blocked && !group.volumeSkipped) continue;
+        const skipped = item.okiPreview?.tied ? 'tie' : group.blocked ? 'effect' : group.volumeSkipped ? 'volume' : null;
+        if (!group.writes.length && !group.commands.length && !skipped) continue;
         writes.push(...group.writes);
         commands.push(...group.commands);
-        trace.push({tick:item.tick ?? frame.tick,timeMs:item.timeMs ?? frame.timeMs,slot:item.slot,pc:item.pc,mnemonic:group.volumeSkipped?'NOTE skipped · volume':group.blocked?'NOTE skipped · effect':item.mnemonic,
+        trace.push({tick:item.tick ?? frame.tick,timeMs:item.timeMs ?? frame.timeMs,slot:item.slot,pc:item.pc,
+          mnemonic:skipped ? 'NOTE skipped · '+skipped : item.mnemonic,
           writes:group.writes,commands:group.commands});
       }
       if (trace.length > 1024) trace.splice(0,trace.length-1024);

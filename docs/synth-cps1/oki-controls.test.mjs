@@ -58,3 +58,17 @@ for(const version of ['2.00','4.25']) {
     }
   });
 }
+
+test('1941 consumes a blocked tie without queuing a delayed start or muting another slot',()=>{
+  const options={base:0x4000,version:'2.00'};
+  const text=['OKI1','OKI2'].map(slot=>'TRACK '+slot+'\nTEMPO 256\nINSTR 1\nTOGGLE_TIE\nNOTE 13, 1\nNOTE 14, 1\nNOTE 15, 1\nEND').join('\n');
+  const score=Cps1Score.fromBinary(assembleSong(text,options),options);
+  const clock=new PlaybackClock(true), events=[];
+  for(let u=0;u<8;u++){
+    const frame=clock.advance(score,{live:true,effectMask:u===0?1:0});
+    for(const [,group] of dispatchTick(frame,new Set(),options.version,[1],1,0,null)){
+      if(group.commands.length) events.push([u,...group.commands]);
+    }
+  }
+  assert.deepEqual(events,[[0,16],[1,129,32],[6,8],[6,16],[7,129,16],[7,129,32]]);
+});

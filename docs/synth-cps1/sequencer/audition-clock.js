@@ -51,7 +51,7 @@ export class PlaybackClock extends AuditionClock {
 
   // 1941 queues the start pair for the following driver update, after FM.
   // Keep it out of the opcode list so stepping still fetches one instruction.
-  #okiEvents(frame) {
+  #okiEvents(frame, effectMask) {
     if (!this.#earlyOki) return;
     const fmStep = !frame.subtick && !frame.tickComplete && frame.instructions[0]?.slot.startsWith('FM');
     const pending = [];
@@ -62,6 +62,12 @@ export class PlaybackClock extends AuditionClock {
     this.#starts = pending;
     for (const row of frame.instructions) {
       if (!row.okiPreview?.phrase) continue;
+      // 1941 checks ownership after consuming the note and updating Tie.
+      // Reject before queueing: a delayed start must not escape after release.
+      if (effectMask & (1 << (Number(row.slot.slice(3))-1))) {
+        row.okiPreview = {reason:'Effect owns this OKI voice · note skipped'};
+        continue;
+      }
       row.okiStop = true;
       this.#starts.push({...row,okiStop:false,okiStart:true,bytes:null,mnemonic:'OKI start',
         operands:[],tick:frame.tick,timeMs:frame.timeMs+16});
@@ -114,10 +120,10 @@ export class PlaybackClock extends AuditionClock {
     }
   }
 
-  advance(score, {single=false,live=false}={}) {
+  advance(score, {single=false,live=false,effectMask=0}={}) {
     if (live && this.hasUpdates) {
       const update = this.#pending[this.#index++];
-      this.#okiEvents(update);
+      this.#okiEvents(update,effectMask);
       update.delay = this.nextMs - update.timeMs;
       return update;
     }
@@ -149,7 +155,7 @@ export class PlaybackClock extends AuditionClock {
       }
     }
     frame.timeMs = this.#nextMs;
-    this.#okiEvents(frame);
+    this.#okiEvents(frame,effectMask);
     if (score.driverGates && frame.instructions.some(row=>row.mnemonic === 'TEMPO')) {
       // TEMPO clears the shared fractional accumulator even on a same-value
       // write. Undo that fraction in every outstanding gate, keeping whole ticks.
