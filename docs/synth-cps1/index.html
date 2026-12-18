@@ -113,6 +113,11 @@
 <button id="seqTrigger">Trigger</button> <button id="seqStopEffects">Stop effects</button>
 <small id="seqOwners"></small></span>
 <button id="seqPlay" disabled>Play</button><button id="seqPause" disabled>Pause</button><button id="seqReset">Stop</button><button id="seqStep" disabled>Step tick</button><button id="seqInstruction" disabled>Step instruction</button><small>Audition clock · 62.5 Hz</small><output id="seqStatus" role="status"></output></div>
+<div id="seqFade" class="bar" role="group" aria-label="SF2CE music fade" hidden>
+<label>Fade speed <input type="range" min="1" max="255" value="255" id="seqFadeSpeed"></label><output for="seqFadeSpeed" id="seqFadeValue">255</output>
+<button id="seqFadeIn" disabled>Fade in</button><button id="seqFadeOut" disabled>Fade out</button><button id="seqFadeClear" disabled>Clear fade</button>
+<span id="seqFadeState" title="Driver attenuation for subsequent notes. Higher values are quieter."></span>
+</div>
 <div class="voice-tabs bar" id="seqViews" aria-label="Sequence view" role="group">
 <button aria-controls="seqSource" aria-pressed="true">Editor</button><button aria-controls="seqListing" aria-pressed="false">Disassembly</button><button aria-controls="seqHex" aria-pressed="false">Hex</button></div>
 <div id="seqLocation" hidden><label>Follow <select id="seqFollow"></select></label> <span id="seqPc"></span> <small id="seqMapping"></small></div>

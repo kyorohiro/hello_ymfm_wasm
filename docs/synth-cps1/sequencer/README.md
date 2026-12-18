@@ -151,6 +151,21 @@ await song.play();
   divided by 132. The exported score trace excludes interactive effects.
   See [verification limits](VERIFICATION.md#driver-slots-in-the-preview).
 
+### SF2CE 4.25 playback fades in Sequencer
+
+Select **4.25** and enable **Driver slots**. Press **Step tick** or **Play**
+to initialize the chips. Set **Fade speed** (1–255) and press **Fade out**
+($F9) or **Fade in** ($F8). The slider sets the next command's speed.
+The readout shows the latched direction and speed, then the FM and OKI
+attenuation applied to new notes. Larger attenuation means quieter notes.
+
+Reverse direction to change a running fade, or use **Clear fade** to
+clear the latch and attenuation before repeating the same direction.
+A new fade-in from idle silences and restores FM and stops OKI music
+while preserving effect slots. Open **Register** to inspect both batches.
+Pause holds driver time. Stop resets the latch. These controls use the
+same driver model as Code and do not add instructions to the sequence.
+
 ### SF2CE 4.25 playback fades in Code
 
 Start or step a 4.25 song in Driver slots mode before calling `song.fade`.

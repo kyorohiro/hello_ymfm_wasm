@@ -365,6 +365,11 @@ main:has(#referenceSong:not([hidden])) .output canvas {height:48px;margin:.25rem
 #seqHex pre, #seqListing {height:clamp(16rem,43vh,32rem);overflow:auto;margin:.45rem 0;background:#1e1e1e;color:#eee;padding:.5rem;box-sizing:border-box}
 /* Transport labels and tick counts must not change flex line breaks. */
 #seqPause {width:5.6rem}
+#seqFade[hidden] {display:none}
+#seqFade {margin-top:.35rem;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+#seqFadeSpeed {width:7rem}
+#seqFadeValue {width:3ch;text-align:right}
+#seqFadeState {flex:0 1 22rem;font-size:.85rem;font-family:monospace;overflow-wrap:anywhere}
 #seqStatus {flex:1 1 14rem;min-width:0;min-height:1.45em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 #sequence :is(.seq-monitor,#seqEvents) {overflow:auto;scrollbar-gutter:stable;overflow-anchor:none}
 #sequence :is(.seq-monitor,#seqEvents) table {table-layout:fixed}

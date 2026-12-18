@@ -3,6 +3,7 @@ import {installSequenceLanguage, validateSequence} from './language.js';
 import {trackFields, explainEvent} from './inspection.js';
 import {createMonitors} from './monitors.js';
 import {slotOrder} from './song-header.js';
+import {MusicFade425} from './fade425.js';
 import {PlaybackClock} from './audition-clock.js';
 import {playableSamples} from '../sample-view.js';
 import {createOkiAuditionRom, okiStopByte, OkiSlots425} from './oki-audition.js';
@@ -85,12 +86,46 @@ export function setupSequencer($, audio) {
   for (let code = 0; code < 16; code++) attenuation.add(new Option(String(code), String(code)));
   attenuation.value = '1';
   const driver = $('seqDriverOki'), phrase = $('seqPhrase');
-  let slots = null, driverPort = null;
+  let slots = null, driverPort = null, fmPort = null, fade = null;
+  const speed = $('seqFadeSpeed');
+  speed.oninput = () => { $('seqFadeValue').value = speed.value; };
+  function sendFm(port,writes) {
+    port.postMessage(writes.map(({register,value}) => ({method:'writeRegister',args:[register,value]})));
+  }
+  function sendFade(command,value) {
+    if (!fade || !driverPort || pendingAudio) return;
+    const {writes,commands} = fade.send(command,value,slots);
+    if (writes.length) sendFm(fmPort,writes);
+    if (commands.length) driverPort.postMessage({commands,ticket:slots.sent()});
+    if (writes.length || commands.length) {
+      const state = score.getState();
+      const groups = [];
+      if (writes.length) groups.push({slot:'Fade FM',writes,commands:[]});
+      if (commands.length) groups.push({slot:'Fade OKI',writes:[],commands});
+      monitors.record(state.tick,state,groups);
+    }
+    controls();
+  }
+  $('seqFadeIn').onclick = () => sendFade(0xf8,Number(speed.value));
+  $('seqFadeOut').onclick = () => sendFade(0xf9,Number(speed.value));
+  $('seqFadeClear').onclick = () => sendFade(0xf9,0);
+  function showFade() {
+    if (!fade) return;
+    const {command,active,speed,fm,oki} = fade.state;
+    const busy = !driverPort || pendingAudio;
+    $('seqFadeIn').disabled = busy || command === 0xf8;
+    $('seqFadeOut').disabled = busy || command === 0xf9;
+    $('seqFadeClear').disabled = busy || !command;
+    const direction = command === 0xf8 ? 'In' : 'Out';
+    const label = command ? direction+' '+speed+(active ? '' : ' done') : 'Idle';
+    const text = label+' · Att. FM '+fm+' / OKI '+oki;
+    if ($('seqFadeState').textContent !== text) $('seqFadeState').textContent = text;
+  }
   function configureSlots() {
     const early = driver.checked && $('seqVersion').value === '2.00';
     slots = driver.checked && !early ? new OkiSlots425() : null;
     voice.closest('label').hidden = attenuation.closest('label').hidden = $('seqOkiStop').hidden = early;
-    $('seqEffects').hidden = !slots;
+    $('seqFade').hidden = $('seqEffects').hidden = !slots;
     $('seqAttLabel').textContent = slots ? 'Effect attenuation' : 'Attenuation';
     $('seqVoiceLabel').textContent = slots ? 'Effect voice' : 'OKI audition voice';
     reset();
@@ -154,6 +189,7 @@ export function setupSequencer($, audio) {
   let playing = false, paused = false, timer, deadline = 0, remaining = 0;
   let clock = new PlaybackClock();
   function controls() {
+    showFade();
     $('seqStopEffects').disabled = !driverPort || pendingAudio;
     $('seqTrigger').disabled = !driverPort || pendingAudio || !phrases.length;
     $('seqOkiStop').disabled = !!slots && (!driverPort || pendingAudio);
@@ -168,7 +204,8 @@ export function setupSequencer($, audio) {
     audio.pause(false);
   }
   function stopChips() {
-    driverPort = null;
+    driverPort = fmPort = null;
+    fade = slots ? new MusicFade425() : null;
     slots?.reset();
     showOwners();
     audio.stop();
@@ -306,6 +343,7 @@ export function setupSequencer($, audio) {
         lines = built.lines;
       }
       const frame = clock.advance(score,{single,live:playing});
+      fade?.apply(frame);
       const state = score.getState();
       for (const row of frame.instructions) lastPcs.set(row.slot,row.pc);
       table.replaceChildren();
@@ -383,7 +421,7 @@ export function setupSequencer($, audio) {
         pendingAudio = true;
         controls();
         const [port, okiPort] = await Promise.all([
-          writes.length ? audio.prepare() : null,
+          writes.length || (slots && !fmPort) ? audio.prepare() : null,
           needOki ? audio.prepareOki(rom) : null
         ]);
         if (current !== generation) return;
@@ -395,8 +433,9 @@ export function setupSequencer($, audio) {
             badge.dataset.sent = '';
           }
         }
-        if (port) {
-          port.postMessage(writes.map(({register,value}) => ({method:'writeRegister',args:[register,value]})));
+        if (slots && port) fmPort = port;
+        if (writes.length) {
+          sendFm(port,writes);
           markSent(true);
         }
         if (slots && okiPort) driverPort = okiPort;

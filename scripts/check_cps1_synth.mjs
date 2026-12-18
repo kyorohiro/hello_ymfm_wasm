@@ -48,9 +48,11 @@ try {
     const post = MessagePort.prototype.postMessage;
     window.fmBatches = [];
     window.okiAuditions = [];
+    window.okiStops = [];
     const romByPort = new WeakMap();
     MessagePort.prototype.postMessage = function(message, ...rest) {
       if (message?.rom) romByPort.set(this,message.rom);
+      if (message?.ticket && message.commands?.length === 1 && romByPort.has(this)) window.okiStops.push(message.commands[0]);
       if ((message?.commands?.length === 2 || message?.ticket && message.commands?.length >= 4) && romByPort.has(this))
         window.okiAuditions.push({bytes:message.commands,rom:romByPort.get(this)});
       if (Array.isArray(message) && message.every(command => command.method === 'writeRegister'))
@@ -176,7 +178,9 @@ try {
   assert.ok(await page.locator('#seqStep').isDisabled());
   assert.deepEqual(await monitorRows.locator('td:nth-child(2)').allTextContents(), ['End','End']);
   // A looping effect survives natural sample ends until explicitly stopped.
+  assert.ok(await page.locator('#seqFade').isHidden());
   await page.check('#seqDriverOki');
+  assert.ok(await page.locator('#seqFadeIn').isDisabled());
   await page.click('#seqStep');
   await page.selectOption('#seqPhrase','11');
   await page.check('#seqLoop');
@@ -184,14 +188,41 @@ try {
   await page.click('#seqTrigger');
   await page.waitForFunction(n=>window.okiAuditions.length>=n+2,beforeLoop);
   assert.match(await page.textContent('#seqOwners'),/V2 · #11 P1/);
+  const fadeTop = () => page.locator('#seqViews').evaluate(el=>el.offsetTop);
+  const beforeFade = await fadeTop();
+  const beforeIn = await page.evaluate(()=>window.okiStops.length);
+  await page.click('#seqFadeIn');
+  assert.match(await page.textContent('#seqFadeState'),/In 255 · Att. FM 88 . OKI 0/);
+  assert.ok(await page.evaluate(n=>window.okiStops.slice(n).includes(0x68),beforeIn));
+  assert.ok(await page.evaluate(()=>window.fmBatches.at(-1).length>=176));
+  assert.match(await page.textContent('#seqOwners'),/V2 · #11 P1/);
+  await page.click('#seqStep');
+  assert.match(await page.textContent('#seqFadeState'),/FM 36 . OKI 9/);
+  await page.fill('#seqFadeSpeed','128');
+  await page.click('#seqFadeOut');
+  assert.match(await page.textContent('#seqFadeState'),/Out 128 · Att. FM 36 . OKI 9/);
+  assert.equal(await fadeTop(),beforeFade);
+  await page.click('[aria-controls=seqWrites]');
+  assert.match(await page.textContent('#seqWrites tbody'),/Fade OKI—\$68.*Fade FM—\$60←\$7F/);
+  await page.click('[aria-controls=seqTracks]');
+  await page.click('#seqFadeClear');
+  assert.match(await page.textContent('#seqFadeState'),/Idle · Att. FM 0 . OKI 0/);
   await page.click('#seqStopEffects');
   assert.equal(await page.textContent('#seqOwners'),'No effects');
   await page.uncheck('#seqLoop');
   await page.click('#seqTrigger');
   await page.waitForFunction(()=>document.querySelector('#seqOwners').textContent==='No effects');
   assert.equal(await page.textContent('#seqAttLabel'),'Effect attenuation');
-  for(let i=0;i<3;i++) await page.click('#seqStep');
+  for(let i=0;i<2;i++) await page.click('#seqStep');
   assert.match(await page.textContent('#seqTrace tbody'),/Start \$10 · Voice 1 · Attenuation 0/);
+  await page.click('#seqReset');
+  await page.click('#seqPlay');
+  await page.click('#seqPause');
+  await page.click('#seqFadeOut');
+  assert.match(await page.textContent('#seqFadeState'),/Out 128 · Att. FM 0 . OKI 0/);
+  await page.click('#seqReset');
+  assert.ok(await page.locator('#seqFadeIn').isDisabled());
+  assert.match(await page.textContent('#seqFadeState'),/^Idle/);
   await page.uncheck('#seqDriverOki');
   assert.equal(await page.textContent('#seqAttLabel'),'Attenuation');
   const counts = () => page.evaluate(()=>[window.fmBatches.length,window.okiAuditions.length]);
@@ -306,6 +337,7 @@ try {
   assert.ok(await page.isVisible('#seqFmBank'));
   await page.check('#seqDriverOki');
   assert.ok(await page.locator('#seqEffects').isHidden());
+  assert.ok(await page.locator('#seqFade').isHidden());
   assert.ok(await page.locator('#seqOkiAtt').isHidden());
   for(let tick=0;tick<=3;tick++) await page.click('#seqStep');
   assert.match(await page.textContent('#seqTrace tbody'),/Stop \$08 · Start on next update/);

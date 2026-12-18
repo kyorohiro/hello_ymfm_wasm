@@ -1613,3 +1613,23 @@ The MAME comparison covers these fixtures and selected writes, not
 arbitrary patches, competing FM effects, commands between browser
 callbacks, full chip waveforms or cycle timing. The score editor does
 not encode latch commands as opcodes.
+
+### Sequencer fade controls
+
+Run `node scripts/check_cps1_synth.mjs`. The browser fixture uses the
+original demo score with 4.25 Driver slots and a looping effect on voice 2.
+The test observes messages sent to the audio ports and the Register view.
+
+- Fresh $F8 at speed 255 sends the FM silence/restore batch and OKI $68
+  (stop voices 1, 3 and 4). Voice 2 retains its effect. Initial attenuation
+  is FM 88 and OKI 0.
+- At default tempo 32, the next score tick spans eight driver updates.
+  Phase $B000 + 8 × 255 = $B7F8 gives FM 36 and OKI 9. Reversing to $F9
+  at speed 128 keeps both levels at the command boundary. The view tabs
+  retain their vertical position. Clear resets both levels.
+- Pause accepts a fade command. Stop clears the latch and disables the
+  commands until playback or stepping starts again. The controls stay
+  hidden in manual mode and 2.00 Driver slots.
+
+This checks browser integration. The separate [driver comparisons](#sf2ce-fade-direction-and-effects)
+cover the latch model. No new game ROM or music data is used in this test.
