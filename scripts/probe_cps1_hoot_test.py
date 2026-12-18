@@ -2,7 +2,7 @@
 """ROM-free checks for the SF2CE status and ownership probes."""
 import unittest
 
-from probe_cps1_hoot import stop_trace, verify_stops, verify_effect, check_priority, check_extended, extended_cases
+from probe_cps1_hoot import stop_trace, verify_stops, verify_effect, check_priority, check_extended, extended_cases, check_song
 
 
 class StopProbeTest(unittest.TestCase):
@@ -118,6 +118,41 @@ class ExtendedProbeTest(unittest.TestCase):
         for value,after in [(8,14),(32,15)]:
             with self.assertRaisesRegex(ValueError,'cancellation'):
                 check_extended(batch,expected,[(1,'05CC',value,15,after,0,0)],[])
+
+
+class SongProbeTest(unittest.TestCase):
+    def test_third_slot_retains_priority_after_song_change(self):
+        params = (2,0xf5,True,1)
+        sweep = list(range(8))
+        ram = [('key','06A6',k) for k in sweep+[3,3]+sweep+[3]*3]
+        ram.extend([(1,'0375',4),(0xd461,3),(1,'0486',0)])
+        rows = []
+        def stop(mask):
+            rows.append((1,'05CC',mask*8,mask,0,0,0))
+        def start(mask,phrase):
+            rows.extend([(1,'06DB',128+phrase,0,0,0,0),
+                         (1,'06E1',16*mask,0,mask,0,0),
+                         (1,'06F6',128+phrase,mask,mask,0,0),
+                         (1,'06FB',16*mask,mask,mask,0,0)])
+        stop(15)
+        for mask,phrase in zip((1,2,4,8),(1,2,3,4)):
+            start(mask,phrase)
+        start(4,5)
+        stop(4)
+        for mask,phrase in zip((1,2,4,8),(1,2,3,4)):
+            start(mask,phrase)
+        stop(15)
+        for _ in range(3):
+            for mask,phrase in zip((1,2,4,8),(2,3,4,1)):
+                start(mask,phrase)
+        check_song(params,rows,ram)
+        with self.assertRaisesRegex(ValueError,'priority'):
+            check_song(params,rows,ram+[(0xd461,0)])
+        with self.assertRaisesRegex(ValueError,'FM key'):
+            check_song(params,rows,ram[1:])
+        start(4,6)
+        with self.assertRaisesRegex(ValueError,'OKI starts'):
+            check_song(params,rows,ram)
 
 
 if __name__ == '__main__':

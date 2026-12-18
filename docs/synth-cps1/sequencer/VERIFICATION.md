@@ -1205,3 +1205,33 @@ The equal saved rank (3) case is distinguishable by phrase ID even though the ra
 For $F5/$F6 the active and saved priority bytes remained 3 despite silence. Local inspection of the SHA-1 checked sound program with MAME unidasm shows direct addresses at $045A/$0461 and indirect loads at $0468/$046F before the common clearing path. This may explain the asymmetry. It does not establish design intent or behavior on another revision. The table only describes OKI effects. In particular $F0 and $F2 need not be equivalent for music.
 
 All 35 runs (5 zero, 6 triple, 24 cancellation) matched their controls without status taps for command PCs, bytes, timestamps and tracked RAM writes. All 9352 bracketing status reads around 4676 OKI command bytes matched the fixed-high MAME clock comparison. A multi-voice stop is checked against the full mask. No commercial audio assets are distributed. These tests do not change the Synth's interactive playback.
+
+## SF2CE stops during BGM and song changes
+
+Run `python3 scripts/probe_cps1_hoot.py /path/to/roms --oki-song` with MAME 0.289 and the private SF2CE 4.25 sound program. The [assembler fixture](../../../scripts/cps1_bus_probe.mjs) places two original TEMPO 256 scores at $23B6 and $2FD9. Both play FM4 and all four OKI tracks. Song 1 uses phrase IDs 1/2/3/4 and song 2 uses 2/3/4/1. Each sample is 2048 bytes. The [probe](../../../scripts/probe_cps1_hoot.py) compares YM2151 register $08 key sequences, OKI commands and status, the $D050 ownership mask and active priority writes.
+
+Frame 30 starts song 1. Frame 35 sends a priority-3 type $81 effect (phrase 5) on one slot after the first BGM attack. Frame 36 optionally sends a control. Each row runs separately on V1–V4. The individual control always targets the slot occupied by the effect. The mask below is the four-bit voice mask, before shifting left three bits for the OKI stop byte.
+
+| Control | Stop mask at PC $05CC after control | Later BGM attacks | Effect |
+| --- | --- | --- | --- |
+| None | None | FM4 and three free slots | Repeats |
+| $F0 | All four | None | Stops |
+| $F1 | None | FM4 and three free slots | Repeats |
+| $F2 | Effect slot | FM4 and all four slots | Stops |
+| $F3–$F6 | Selected slot | FM4 and all four slots | Stops |
+| $F7 | Three BGM slots | None | Repeats |
+
+The FM check separates the eight-channel key sweep from the three scheduled FM4 attacks. The $F1 result concerns this score only. It does not establish a general no-op. The $F2 mask differs from the four-loop trial because only one slot was owned by an effect here.
+
+**Song change.** Four additional trials per slot send song 2 on frame 38 and a type $80 effect (phrase 6) on frame 43, between the first and second attacks of song 2.
+
+| Frame 36 control | Incoming priority | Result on the target slot |
+| --- | ---: | --- |
+| None | 1 | Original loop continues through the song change. Song 2 skips its slot. Phrase 6 is rejected. |
+| $F2 | 1 | Song 2 uses the slot, then phrase 6 takes it on all four voices. |
+| Individual stop | 1 | Song 2 uses the slot on all voices. Phrase 6 takes V1/V2 but is rejected on V3/V4. |
+| Individual stop | 3 | Phrase 6 takes the slot on all voices. |
+
+After $F5/$F6 the ownership bit cleared and the rotated song played, yet the active priority byte ($D461/$D471) retained 3. The song command did not clear it. The equal-priority trial distinguishes this from a disabled voice. These findings cover a single effect, the two synthetic songs and a running driver, not power-on or other revisions.
+
+All 40 runs matched paired controls without observer status reads for OKI command bytes, PCs, timestamps, tracked RAM writes and YM key sequences. The fixed-high MAME clock replay matched 5364 status reads around 2682 command bytes. The [ROM-free test](../../../scripts/probe_cps1_hoot_test.py) rejects a spurious priority reset, missing FM key event or unexpected phrase 6 on V3. Interactive playback remains unchanged.

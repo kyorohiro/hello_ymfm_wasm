@@ -22,6 +22,11 @@ function fixture(early,tempo,channels) {
   const patch={};
   function put(address,data){data.forEach((v,i)=>patch[address+i]=v);}
   put(base,bytes);
+  if(!early && process.argv[2]==='--oki-song'){
+    // Command 2: rotate OKI phrases to distinguish a new song from a restart.
+    const rotated=tracks.map(line=>line.replace(/^INSTR ([1-4])$/,(_,n)=>'INSTR '+(n%4+1)));
+    put(0x2fd9,assembleSong(rotated.join('\n'),{version,base:0x2fd9}));
+  }
   put(early?0x10db:0x1222,fmInstrumentTable);
   if(!early) put(0x2222,okiInstrumentTable);
   const score=Cps1Score.fromBinary(bytes,{base,version,fmInstrumentTable,okiInstrumentTable});
