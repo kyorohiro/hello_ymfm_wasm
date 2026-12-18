@@ -346,3 +346,49 @@ END`,opts);
     assert.deepEqual(fm425VolumeWrites(0,record,96,0,v).map(w=>w.value),[16,16,16,50]);
   assert.throws(()=>assembleSong('TRACK FM1\nTL_BIAS 1\nEND',{version:'2.00',base:0}),/TL_BIAS/);
 });
+
+test('SF2CE master attenuates carriers independently of TL bias and VOL',()=>{
+  const record=demoFm425.slice(0,40);
+  record[5]=4;
+  for(let i=0;i<4;i++) record.set([0,0,0x70],8+3*i);
+  const levels=(m,v=127,b=127)=>fm425VolumeWrites(0,record,v,12,b,m).map(w=>w.value);
+  assert.deepEqual(levels(127),[3,3,6,6]);
+  assert.deepEqual(levels(64),[3,3,69,69]);
+  assert.deepEqual(levels(64,96,0),[29,29,126,126]);
+  for(const m of [0,1,128,200,255]) assert.deepEqual(levels(m),[3,3,127,127]);
+});
+
+test('SF2CE master follows execution order, survives stepping and resets with score',()=>{
+  const record=demoFm425.slice(0,40);
+  record[5]=7;
+  for(let i=0;i<4;i++) record.set([0,0,0],8+3*i);
+  const opts={...options,fmInstrumentTable:record};
+  const bytes=assembleSong(`TRACK FM1
+INSTR 0
+NOTE 13, 1
+NOTE 13, 1
+END
+TRACK FM3
+INSTR 0
+NOTE 13, 1
+NOTE 13, 1
+END
+TRACK OKI2
+MASTER_VOL 64
+REST 2
+END`,opts);
+  const score=Cps1Score.fromBinary(bytes,opts);
+  for(const step of ['stepTick','stepInstruction']){
+    score.reset();
+    const levels=[];
+    while(!score.ended){
+      const frame=score[step]();
+      assert.equal(frame.fault,null);
+      for(const row of frame.instructions){
+        if(row.mnemonic==='NOTE') levels.push([row.slot,row.fmPreview.writes[0].value]);
+        if(row.mnemonic==='MASTER_VOL') assert.equal(row.fmPreview,undefined);
+      }
+    }
+    assert.deepEqual(levels,[['FM1',19],['FM3',82],['FM1',82],['FM3',82]]);
+  }
+});

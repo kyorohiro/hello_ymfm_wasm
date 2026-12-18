@@ -4,8 +4,60 @@ import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
 import {assembleSong} from '../docs/synth-cps1/sequencer/assembler.js';
 import {demoFm200, fm200Levels, demoFm425, fm425VolumeWrites} from '../docs/synth-cps1/sequencer/fm-audition.js';
 
+import {PlaybackClock} from '../docs/synth-cps1/sequencer/audition-clock.js';
+import {eventsForTick} from '../docs/synth-cps1/sequencer/dispatch.js';
+
+function master425(writer,group,mode='mixed'){
+  const held=mode==='held';
+  const base=0x23b6, version='4.25', patch={}, expected=[], tracks=[];
+  const fmInstrumentTable=new Uint8Array(8*40);
+  for(let ch=0;ch<8;ch++){
+    const record=demoFm425.slice(0,40);
+    record[5]=8|ch;
+    for(let i=0;i<4;i++) record.set([2*i,0,((7-i)<<4)|i],8+3*i);
+    fmInstrumentTable.set(record,40*ch);
+    const slot='FM'+(ch+1);
+    tracks.push('TRACK '+slot,'TEMPO 256','INSTR '+ch,'GATE 192','REST 1');
+    if(held){
+      tracks.push('NOTE 13, 3','NOTE 13, 1');
+    }else for(let i=0;i<32;i++){
+      if(slot===writer) tracks.push('MASTER_VOL '+(group*32+i));
+      if(mode==='mixed') tracks.push('VOL '+[127,96,64,0][i%4],'TL_BIAS '+[127,64,0,255][(i>>2)%4]);
+      tracks.push('NOTE 13, 1');
+    }
+    tracks.push('REST 1','END');
+  }
+  if(writer.startsWith('OKI')){
+    tracks.push('TRACK '+writer,'TEMPO 256','REST 1');
+    if(held) tracks.push('REST 1','MASTER_VOL 64','REST 3');
+    else for(let i=0;i<32;i++) tracks.push('MASTER_VOL '+(group*32+i),'REST 1');
+    tracks.push('REST 1','END');
+  }
+  const bytes=assembleSong(tracks.join('\n'),{version,base});
+  bytes.forEach((v,i)=>patch[base+i]=v);
+  fmInstrumentTable.forEach((v,i)=>patch[0x1222+i]=v);
+  const score=Cps1Score.fromBinary(bytes,{version,base,fmInstrumentTable});
+  const clock=new PlaybackClock(false);
+  let end;
+  while(!score.ended){
+    const frame=clock.advance(score,{live:true});
+    if(frame.fault) throw Error(frame.fault.message);
+    const update=frame.timeMs/16;
+    if(frame.tick===(held?18:99)) end=update;
+    for(const event of eventsForTick(frame))
+      for(const {register,value} of event.fmPreview?.writes ?? []) expected.push([update,register,value]);
+  }
+  if(!end) throw Error('Missing end update');
+  return {name:'bus-master-'+writer+'-'+mode+'-'+group,early:false,patch,end,expected};
+}
+
 const batches=[];
-if(process.argv[2]==='--levels200'){
+if(process.argv[2]==='--master425'){
+  for(const mode of ['default','mixed'])
+    for(let group=0;group<8;group++) batches.push(master425('OKI1',group,mode));
+  for(const writer of ['FM4','OKI2']) batches.push(master425(writer,3));
+  batches.push(master425('OKI1',0,'held'));
+}else if(process.argv[2]==='--levels200'){
   for(const baseLevels of [[11,22,33,44],[128,240,0,127]]){
     const patch={}, expected=[], tracks=[];
     const fmInstrumentTable=new Uint8Array(256);

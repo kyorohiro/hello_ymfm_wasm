@@ -526,7 +526,7 @@ END"""
     print('Synthetic bend latch matched 22 ticks and',len(writes),'pitch/key writes')
 
     # Eighth fixture. Demo instrument 1, algorithm 4. Track the three raw
-    # operands separately. MASTER_VOL has no verified audio scaling rule.
+    # operands separately. Only the initial MASTER_VOL 127 precedes an attack here.
     source = """TRACK FM1
 TEMPO 256
 VOL 127

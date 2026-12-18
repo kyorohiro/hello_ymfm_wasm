@@ -137,7 +137,7 @@ test('compare route and TL order, repeated levels and raw master volume separate
   const source=sourceRam.replace('NOTE','VOL 127\nPAN 16\nMASTER_VOL 0\nINSTR 1\nVOL 96\nPAN 0\nNOTE');
   const map={...ramMap,volume:[0xd005],pan:[0xd006],masterVolume:[0xd007],compareLevels:true};
   const write=(register,value)=>({port:'ymData',access:'W',register,value});
-  const bytes=[write(32,228),write(32,100),write(96,16),write(104,127),write(112,52),write(120,127)];
+  const bytes=[write(32,228),write(32,100),write(96,16),write(104,127),write(112,127),write(120,127)];
   const check=(events,master=0)=>compareRam([...events,store(5,96),store(6,0),store(7,master),...ramBus],
     source,{ticks:1,ramMap:map});
   assert.equal(check([...bytes,write(97,1),write(33,0)]).matchedTicks,1);

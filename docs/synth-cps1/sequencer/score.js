@@ -28,7 +28,7 @@ export class Cps1Score {
   #partial;
   #count;
   #globalTranspose;
-  #okiMaster;
+  #master425;
   #tiedSlots;
   #openGates;
 
@@ -65,7 +65,7 @@ export class Cps1Score {
     this.#targets = new Map();
     this.#slides = new Map();
     this.#globalTranspose = 0;
-    this.#okiMaster = null;
+    this.#master425 = null;
     this.#tiedSlots = new Set();
     this.#openGates = new Map();
     this.#tick = null;
@@ -191,7 +191,7 @@ export class Cps1Score {
               keyMask,modeled,this.#targets.get(slot));
             if (row.fmPreview.writes) {
               if (record && !early) row.fmPreview.writes.unshift(...fm425VolumeWrites(
-                channel,record,this.#fmVolumes.get(slot),pitch/64+1,state.tlBias));
+                channel,record,this.#fmVolumes.get(slot),pitch/64+1,state.tlBias,this.#master425 ?? 127));
               if (modeled) row.fmGate = {duration:state.wait,factor:state.gateFactor,
                 enabled:!!keyMask && !(state.noteFlags & 0x40)};
               this.#targets.set(slot,target);
@@ -203,7 +203,7 @@ export class Cps1Score {
             if (state.noteFlags & 0x40) this.#tiedSlots.add(slot);
             else this.#tiedSlots.delete(slot);
           }
-          if (this.#version === '4.25' && row.mnemonic === 'MASTER_VOL') this.#okiMaster = row.bytes[1];
+          if (this.#version === '4.25' && row.mnemonic === 'MASTER_VOL') this.#master425 = row.bytes[1];
           if (row.mnemonic === 'NOTE' && slot.startsWith('OKI')) {
             const state = track.getState();
             row.okiPreview = previewOkiPhrase(this.#version, state, this.#okiTable);
@@ -212,7 +212,7 @@ export class Cps1Score {
               row.okiTrigger = (0x10 << (Number(slot.slice(3))-1)) | ((8-(state.volume ?? 8))&255);
               row.okiAttenuation = row.okiTrigger & 15;
             }
-            if (this.#version === '4.25') row.okiAttenuation = okiAttenuation425(state.volume,this.#okiMaster);
+            if (this.#version === '4.25') row.okiAttenuation = okiAttenuation425(state.volume,this.#master425);
           }
           instructions.push(row);
           this.#count++;

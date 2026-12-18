@@ -196,7 +196,7 @@ Choose **Editor** to write a score, **Disassembly** for the linear instruction l
 
 **Step tick** executes all ready tracks for one score tick. The trace shows the slot, PC, source line and instruction in execution order. Select a line number to locate it in the editor. Stop, editing the source, or changing the driver revision rewinds execution; switching workspace modes preserves the current session. The sequence picker and Files share the same editable .seq files. The **Chip writes / reason** column lists the KC, KF and Key On register/value pairs generated for a plain FM note. They are available to JavaScript as `frame.instructions[i].fmPreview.writes`. For 2.00 and 4.25, **Gate end** shows each Key Off, including repeated writes between ticks. Hover over the tick in the register history to see the scheduled time. Manual steps collect intervening writes in time order. Its PC and line link point to the originating NOTE, and the note's starting tick distinguishes repeats of the same line. Play advances the same ticks automatically. Pause freezes the sequencer’s FM and OKI renderers and retains the time left until the next scheduled update. Resume continues the interval. Stop silences both and rewinds.
 
-The preview interprets the packed note, octave and signed transposes, then uses the Synth's OPM pitch encoder at nominal tuning. A loaded V4.25 record supplies its signed transpose and key mask. Without a mapped record the pitch preview uses zero instrument transpose and four enabled operators. V2.00 writes TL on VOL and INSTR. V4.25 applies the stored volume on NOTE. Original driver rounding, sub-tick timing and MASTER_VOL scaling remain open. For unsupported revision and pitch combinations, the column gives the reason for omitting the preview. [Reference capture and comparison](VERIFICATION.md#fm-note-register-preview)
+The preview interprets the packed note, octave and signed transposes, then uses the Synth's OPM pitch encoder at nominal tuning. A loaded V4.25 record supplies its signed transpose and key mask. Without a mapped record the pitch preview uses zero instrument transpose and four enabled operators. V2.00 writes TL on VOL and INSTR. V4.25 applies VOL and the [shared MASTER_VOL](VERIFICATION.md#sf2ce-fm-master-volume) on NOTE. With MASTER_VOL 64 instead of 127, carrier TL increases by 63 up to a ceiling of 127. Modulators keep their levels. Held notes keep their previous TL. Exact sub-tick timing remains open. For unsupported revision and pitch combinations, the column gives the reason for omitting the preview. [Reference capture and comparison](VERIFICATION.md#fm-note-register-preview)
 
 Select **Synth | Sequencer | Code**. The Sequencer design follows Tetorica MP2K's text editor: one instruction per line, comma-separated operands, labels ending in a colon and comments starting with two semicolons. The score assembles to CPS1 bytes. JavaScript remains available in Code.
 
@@ -400,7 +400,7 @@ Open **Track**, then click a slot such as **FM1** or **OKI1**. **Track state** f
 
 - **Octave** shows bits 0–2. **Octave +2** shows bit 3. **Octave offset** combines both in semitones. **Duration table** is the base table. **Next table** overrides it for one NOTE or REST.
 - **Transpose** and **Global cmd** show signed operands from the selected track. **Global FM** shows the current shared transpose used by FM pitch calculations, initially zero. An instruction on another track can change it.
-- **Bend raw**, **Portamento**, **Volume**, **Pan**, **TL bias** and **Master cmd** show operand bytes. In particular, MASTER_VOL does not move the browser's Master slider. The original driver's gain calculation remains unverified.
+- **Bend raw**, **Portamento**, **Volume**, **Pan**, **TL bias** and **Master cmd** show operand bytes. In particular, MASTER_VOL does not move the browser's Master slider. Master cmd shows the last operand issued by the selected track. All 4.25 tracks share the most recently executed setting.
 - **Sent** means the browser posted a register batch or OKI commands to the audio port. A Key Off or muted instrument can still be silent. **No write** explains state changes, waits, and suppressed events. **Preview only** marks calculated register values withheld from the chip. The most recent skipped NOTE for each track remains visible with its tick and source line.
 
 Try this original score with driver 4.25 and the example FM bank.
@@ -415,7 +415,7 @@ TRACK FM1
     END
 ```
 
-Press **Step instruction** three times. FM1 now has octave 2 and master operand 0. The first NOTE has a pitch preview but no active patch, so **Register** is empty. Step through INSTR and the next NOTE to see the patch and pitch/key writes. The same distinction applies to the Code API. Compare a step's `fmPreview` with `song.getTrace()` for dispatched groups.
+Press **Step instruction** three times. FM1 now has octave 2 and master operand 0. The first NOTE has a pitch preview but no active patch, so **Register** is empty. Step through INSTR and the next NOTE to see the patch and pitch/key writes. MASTER_VOL 0 leaves the carriers at TL 127. Change it to 127 to hear the attack. The same distinction applies to the Code API. Compare a step's `fmPreview` with `song.getTrace()` for dispatched groups.
 
 ### Inspect playback
 

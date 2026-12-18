@@ -923,7 +923,7 @@ For a controlled run use `python3 scripts/probe_cps1_hoot.py /path/to/roms --lev
 - One run covered eight algorithms, nine volumes (127, 126, 119, 111, 96, 80, 64, 32, 0) and four operator slots. All 288 values matched.
 - An exploratory held-note test with VOL 127, 80 and 60 and rests between commands produced no intermediate TL group. The next attack used 60.
 
-The following integer model fits those observations. For transposed semitone index k (OCTAVE 3 and NOTE 1 give 36 before transpose), compute s = max(0, floor((k − 10) × 2 / 3)), then m = min(255, round(s × 256 / 52)). Add floor(m × lowScale / 128) to the existing static slot level. Carriers add 3 + 127 − VOL and clamp at 127. Modulators retain the low seven bits. This is an empirical fit. Upper scale bits, master gain, extreme overflow, ties and other revisions need separate experiments.
+The following integer model fits those observations. For transposed semitone index k (OCTAVE 3 and NOTE 1 give 36 before transpose), compute s = max(0, floor((k − 10) × 2 / 3)), then m = min(255, round(s × 256 / 52)). Add floor(m × lowScale / 128) to the existing static slot level. Carriers add 3 + 127 − VOL and clamp at 127. Modulators retain the low seven bits. This is an empirical fit. See [FM master volume](#sf2ce-fm-master-volume) for the additional carrier offset. Upper scale bits, extreme overflow, ties and other revisions need separate experiments.
 
 ## 1941 FM records
 
@@ -1469,3 +1469,43 @@ the CPU before YM2151 TL writes. The editor calls this operand TL_BIAS
 as a description of the measured behavior. All 8,192 TL values matched
 in channel-local order for 2,048 attacks at VOL 96. The sweep does not
 cover every combination of key scaling, tied notes and TL overflow.
+
+## SF2CE FM master volume
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --master425`
+with the same SHA-1 checked SF2CE program and MAME 0.289. The
+[level fixtures](../../../scripts/cps1_level_probe.mjs) replace the song
+at $23B6 and eight 40-byte instruments at $1222 in memory. The
+[bus checker](../../../scripts/probe_cps1_hoot.py) compares the score
+against Z80 writes in order, including driver update number, YM address
+and value for $08, $28–37 and $60–7F. Updates use the $00CA write
+to $D047. The comparison starts at update 1 after initialization and
+ends on the rest after the final attack.
+
+| Writer and conditions | Runs | FM attacks | Selected writes matched |
+| --- | ---: | ---: | ---: |
+| OKI1, master 0–255, default VOL and TL_BIAS | 8 | 2,048 | 18,432 |
+| OKI1, master 0–255, varying VOL and TL_BIAS | 8 | 2,048 | 18,432 |
+| FM4 and OKI2 separately, master 96–127, varying VOL and TL_BIAS | 2 | 512 | 4,608 |
+| OKI1 changes master to 64 during eight sustained notes | 1 | 16 | 144 |
+
+All 41,616 writes matched, including 18,496 TL values. FM1–8 used
+algorithms 0–7 respectively. In mixed runs VOL cycles through 127, 96,
+64 and 0. TL_BIAS cycles through 127, 64, 0 and 255 every four notes.
+These are paired cases, not a full Cartesian product.
+
+- At reset the FM result matches master 127. With M in 0–127, add
+  127 − M to the existing carrier attenuation before saturation at 127.
+  With M in 128–255 every tested carrier TL was 127. Modulator TL
+  still follows its patch and TL_BIAS. The measured output does not
+  identify the exact intermediate Z80 arithmetic.
+- At TEMPO 256, a note at tick 3 with duration 12 and GATE 192 was
+  already sounding when OKI1 set M at tick 6. No immediate TL change
+  occurred. All eight tracks used the new setting at tick 15.
+- OKI1 runs before FM1. OKI2 runs between FM2 and FM3. FM4's write
+  before its own note affects FM4–8 in that update. Earlier attacks
+  retain their original values. The [OKI attenuation rule](#sf2ce-oki-volume)
+  consumes the same operand with a different scale.
+
+This covers ordinary attacks, not fades, tied notes, exact Z80 cycle
+timing or other revisions. The Web Audio Master slider is independent.

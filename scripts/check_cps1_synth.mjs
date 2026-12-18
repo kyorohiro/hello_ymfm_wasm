@@ -389,7 +389,7 @@ try {
   assert.equal((await fields())['Master cmd'],'0');
   assert.equal((await fields())['TL bias'],'127');
   assert.equal((await fields()).Volume,'—');
-  assert.match(await page.textContent('#seqTrace tbody'),/No write · State only · master gain/);
+  assert.match(await page.textContent('#seqTrace tbody'),/No write · Shared level stored for next FM/);
   await page.click('#seqStep');
   await page.waitForFunction(()=>!document.querySelector('#seqStep').disabled);
   assert.equal((await fields()).Octave,'2');
