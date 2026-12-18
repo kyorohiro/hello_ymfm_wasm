@@ -1769,3 +1769,23 @@ and 127–128 for tremolo. The maximum to minimum 512-frame RMS ratios were
 approximately 1.02 and 7.2 respectively. These are measurements of ymfm
 output. The MAME comparison covers bus writes and driver updates, not
 sample-accurate audio equivalence, analog output or sub-update latency.
+
+### OKI control instructions
+
+Run `python3 scripts/probe_cps1_hoot.py /path/to/roms --oki-controls` with the SHA-1 checked 1941 and SF2CE sets. [Synthetic scores](../../../scripts/cps1_oki_controls_probe.mjs) replace the music and banks in temporary memory. No game bytes are required for the [unit tests](../oki-controls.test.mjs).
+
+MAME 0.289 runs the sound CPU. At TEMPO 256, compare update number, order, address and value of all $F002 commands from update zero and all non-timer YM2151 writes after setup (updates 1 onward). Stop before END cleanup. At each subsequent update boundary sample the last stored bytes for all four OKI tracks. Markers are 1941 $00E3 → $D01C and SF2CE $00CA → $D047.
+
+| Case | Updates | 1941 matched writes | SF2CE matched writes |
+| --- | ---: | ---: | ---: |
+| FM1–4 with OKI1–4, 18-byte samples | 0–62 | 568 | 948 |
+| Same score, 2,048-byte samples still busy at retrigger | 0–62 | 568 | 1,000 |
+| OKI1–4, 18-byte samples, operand sweep | 0–194 | 1,024 | 1,024 |
+
+All 5,132 bus writes and 642 four-track snapshots agreed. The sweep assigns 64 consecutive values to each slot, covering 0–255 once per driver for PAN, GATE, BEND, TRANSPOSE and PORTAMENTO in combination. OCTAVE cycles through 0–7 and NOTE through 1–31. The mixed score separates commands with notes, changes global transpose with FM active, and crosses rests and repeated ties. These runs check update boundaries, not individual CPU cycles.
+
+- 1941 at $D380 + 32 × (voice − 1) stores flags at +3, GATE at +5, octave × 12 at +7, transpose at +8, bend at +9, portamento at +13 and PAN at +18. No timed sample stop or phrase change followed those controls. PAN stores (old & $3F) OR operand and writes that byte to YM2151 $28–2B (KC of FM1–4). For example OKI1 PAN 69 then 128 wrote $45 then $85 to $28. This can affect a sounding FM note.
+- SF2CE flags at $D482 + 16 × (voice − 1) were checked. The mixed trace showed no corresponding FM parameter writes in the OKI records for those controls. The UI retains the PAN operand for inspection. GLOBAL_TRANSPOSE affects the shared FM pitch in both cases.
+- Bit 0 marks REST. Bit 7 on entry to NOTE suppresses the entire stop/start sequence, even if the previous sample has ended. REST preserves it. NOTE copies bit 6 to bit 7, clearing bit 6 on 1941 and retaining it on SF2CE. Clearing bit 6 does not cancel an already pending suppression. No sound is stretched or restarted to fill a tie.
+
+Only these sets and ordinary music slots were measured. Other revisions, high OCTAVE operands and interactions with effect ownership during a tie remain open.

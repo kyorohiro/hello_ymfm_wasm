@@ -480,12 +480,27 @@ Play uses 62.5 iterations per second. Each iteration adds the big-endian TEMPO o
 
 ### Inspect a track and its writes
 
-Open **Track**, then click a slot such as **FM1** or **OKI1**. **Track state** follows that slot until Stop or a score reset. Collapse it to keep just the counters. A dash means no operand has been set. Zero is a value. The table shows the remaining gate ticks, while **Gate factor** is the multiplier used at a note.
+Open **Track**, then click a slot such as **FM1** or **OKI1**. **Track state** follows that slot until Stop or a score reset. Collapse it to keep just the counters. A dash means unset or inapplicable. Zero is a value. The table shows the remaining gate ticks, while **Gate factor** is the multiplier used at a note.
 
-- **Octave** shows bits 0–2. **Octave +2** shows bit 3. **Octave offset** combines both in semitones. **Duration table** is the base table. **Next table** overrides it for one NOTE or REST.
+- On FM, **Octave** shows bits 0–2. **Octave +2** shows bit 3. **Octave offset** combines both in semitones. **Duration table** is the base table. **Next table** overrides it for one NOTE or REST.
 - **Transpose** and **Global cmd** show signed operands from the selected track. **Global FM** shows the current shared transpose used by FM pitch calculations, initially zero. An instruction on another track can change it.
 - **Bend raw**, **Portamento**, **Volume**, **Pan cmd**, **TL bias** and **Master cmd** show operand bytes. In particular, MASTER_VOL does not move the browser's Master slider. Master cmd shows the last operand issued by the selected track. All 4.25 tracks share the most recently executed setting.
 - **Sent** means the browser posted a register batch or OKI commands to the audio port. A Key Off or muted instrument can still be silent. **No write** explains state changes, waits, and suppressed events. **Preview only** marks calculated register values withheld from the chip. The most recent skipped NOTE for each track remains visible with its tick and source line.
+
+On [1941 and SF2CE OKI tracks](VERIFICATION.md#oki-control-instructions), **Gate** stays blank. The sample plays independently of note length. 1941 stores the octave and gate operands. SF2CE skips them. **Tie** shows the current switch and adds **hold** when the next NOTE will skip retrigger, even after REST. For example, step through this with an instrument mapped to a populated phrase.
+
+```text
+TRACK OKI1
+    INSTR 1
+    TOGGLE_TIE
+    NOTE 13, 1
+    REST 1
+    NOTE 14, 1
+    NOTE 15, 1
+    END
+```
+
+1941 triggers the first and third notes. SF2CE triggers only the first. Check **Last skipped NOTE** for the reason. On 1941, PAN on OKI1–4 can change FM1–4 pitch via KC. The write monitor shows the actual destination.
 
 Try this original score with driver 4.25 and the example FM bank.
 

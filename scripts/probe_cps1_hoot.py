@@ -158,6 +158,8 @@ def run(root, game, command, batch=None):
             """ for frame,command425,speed in events)
             script = script.replace('if frames == 30 then',schedule+'if frames == 30 then')
             env.update(CPS1_RAM_FIRST='D006', CPS1_RAM_LAST='D050')
+        if batch and batch.get('okiControls'):
+            env.update(CPS1_RAM_FIRST='D000', CPS1_RAM_LAST='D4BF')
         if batch and batch.get('fmTrace'):
             marker = 'D01C' if game == '1941' else 'D047'
             env.update(CPS1_RAM_FIRST=marker, CPS1_RAM_LAST=marker)
@@ -198,7 +200,7 @@ def run(root, game, command, batch=None):
             if result.returncode or 'SEND\n' not in result.stdout:
                 raise RuntimeError(result.stderr[-500:] + result.stdout[-300:])
             if batch:
-                if batch.get('dispatch200') or batch.get('dispatch425') or batch.get('fade425') or batch.get('fmTrace'):
+                if batch.get('dispatch200') or batch.get('dispatch425') or batch.get('fade425') or batch.get('fmTrace') or batch.get('okiControls'):
                     return result.stdout.partition('SEND\n')[2]
                 if batch.get('name','').startswith('bus-'):
                     if 'lengths' in batch:
@@ -1106,6 +1108,46 @@ def check_pitch(log, batch):
           batch['name'], sum(map(len, batch['expected'])), flush=True)
 
 
+def verify_oki_controls(root):
+    trials = json.loads(subprocess.check_output(['node', scripts/'cps1_oki_controls_probe.mjs']))
+    for trial in trials:
+        early, mode = trial['early'], trial['mode']
+        game = '1941' if early else 'sf2ce'
+        marker = ('00E3', 'D01C') if early else ('00CA', 'D047')
+        offsets = [3,5,7,8,9,13,18] if early else [2]
+        records = [[(0xd380+32*i if early else 0xd480+16*i)+offset for offset in offsets]
+                   for i in range(4)]
+        log = run(root, game, 64 if early else 1, dict(trial, okiControls=True))
+        update, reg, state = -1, None, dict.fromkeys(sum(records, []), 0)
+        actual, snapshots = [], []
+        for line in log.splitlines():
+            if not line.startswith('CPS1BUS '):
+                continue
+            _, _, _, pc, op, port, raw = line.split()
+            if op != 'W':
+                continue
+            address, value = int(port,16), int(raw,16)
+            if (pc,port) == marker:
+                if update >= 0:
+                    snapshots.append([[state[a] for a in record] for record in records])
+                update += 1
+                if update > trial['end']:
+                    break
+            if address in state:
+                state[address] = value
+            if port == 'F000':
+                reg = value
+            if update > 0 and port == 'F001' and reg not in (16,17,18,20):
+                actual.append([update,reg,value])
+            if update >= 0 and port == 'F002':
+                actual.append([update,address,value])
+        for name, rows, expected in [('bus',actual,trial['expected']),('flags',snapshots,trial['flags'])]:
+            if rows != expected:
+                i = next((i for i,(a,b) in enumerate(zip(rows,expected)) if a != b),min(len(rows),len(expected)))
+                raise ValueError(f'{game} {mode} {name} {i}: {rows[i:i+4]} vs {expected[i:i+4]}')
+        print(game, mode, len(actual), 'matched writes,', len(snapshots), 'flag snapshots', flush=True)
+
+
 def verify_fm(root, kind):
     for trial in json.loads(subprocess.check_output(['node', scripts/f'cps1_{kind}_probe.mjs'])):
         early = trial['early']
@@ -1400,6 +1442,9 @@ def volume_sweep(root, mode):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[2] == '--oki-controls':
+        verify_oki_controls(Path(sys.argv[1]).resolve())
+        sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] == '--pan':
         verify_fm(Path(sys.argv[1]).resolve(), 'pan')
         sys.exit(0)
@@ -1462,6 +1507,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

@@ -5,24 +5,24 @@ All entries below describe the [pinned VGMTrans V2 decoder and its tables](../RE
 | Hex | Operand bytes | Reader interpretation and state | Chip question for capture |
 | --- | --- | --- | --- |
 | 00 | 0 | Toggle duration-table bit 5. | Changes later event spacing. |
-| 01 | 0 | Toggle tie bit 6. | 2.00 and 4.25 FM suppress gate expiry and the next attack. [Measurements](VERIFICATION.md#driver-pitch-probes). |
+| 01 | 0 | Toggle tie bit 6. | 2.00 and 4.25 FM suppress gate expiry and the next attack. [OKI](VERIFICATION.md#oki-control-instructions) suppresses retrigger across rests. 1941 consumes tie on NOTE, SF2CE retains it. [Measurements](VERIFICATION.md#driver-pitch-probes). |
 | 02 | 0 | Set bit 4 for one duration-table lookup. | Changes next event spacing. |
 | 03 | 0 | Toggle bit 3 of the octave-table index. | Measure FM pitch and late-version OKI phrase selection. |
 | 04 | 1 | Merge operand with note state after masking old state with 97 hex. | Can change multiple later note properties. |
 | 05 | 2 | Big-endian ticks per iteration, interpreted with eight fractional bits. | [1941 and SF2CE](VERIFICATION.md#tempo-during-held-notes) write the shared increment low byte first and clear the fractional phase even when reissuing the same tempo. The last [slot to write](VERIFICATION.md#simultaneous-tempo-writes) sets the next increment. IRQ cadence remains open. |
-| 06 | 1 | Set gate factor for subsequent notes. | 2.00 and 4.25 FM [initialize to zero](VERIFICATION.md#initial-fm-gate-factor) and send repeated Key Off writes around zero. [Timing and carry](VERIFICATION.md#fm-gate-updates). OKI behavior remains open. |
+| 06 | 1 | Set gate factor for subsequent notes. | 2.00 and 4.25 FM [initialize to zero](VERIFICATION.md#initial-fm-gate-factor) and send repeated Key Off writes around zero. [Timing and carry](VERIFICATION.md#fm-gate-updates). No timed OKI stop in 1941 or SF2CE. |
 | 07 | 1 | Track volume. [1941 OKI](VERIFICATION.md#1941-oki-volume-and-start-delay) ORs the entire wrapped byte (8 minus VOL) with the selected voice bit. | [V2.00 FM](VERIFICATION.md#1941-fm-records) rewrites all four TL registers immediately. V4.25 FM audition stores VOL and emits levels on NOTE. [Observed timing](VERIFICATION.md#note-levels). [Observed writes and provisional formula](VERIFICATION.md#v425-track-volume-audition). [SF2CE OKI](VERIFICATION.md#sf2ce-oki-volume) uses a shared offset and skips results outside 0–8 in Driver slots mode. Other revisions remain open. |
 | 08 | 1 | Instrument index. V2.00 FM uses a 32-byte record with key bits at +0. V4.25 FM uses 40 bytes with signed transpose at +0. | [Hardware LFO and phase reset](VERIFICATION.md#hardware-lfo-on-instrument-load). [V2.00 INSTR order and levels](VERIFICATION.md#1941-fm-records). Verify other revisions separately. |
-| 09 | 1 | Clear low three state bits then OR operand to select octave. | Affects later notes. |
+| 09 | 1 | Clear low three state bits then OR operand to select octave. | 1941 OKI stores octave × 12 separately, SF2CE OKI skips it. |
 | 0A | 1 | Global transpose, signed. | Test scope and FM pitch boundaries. |
-| 0B | 1 | Track transpose. | Test signed boundaries and OKI behavior. |
+| 0B | 1 | Track transpose. | 1941 OKI stores $0B–0D, SF2CE OKI skips them. [No phrase change](VERIFICATION.md#oki-control-instructions). |
 | 0C | 1 | Signed pitch offset in 1/256 semitone units. | 2.00 and 4.25 FM latch until NOTE and write all eight KF bits. |
 | 0D | 1 | Unsigned portamento rate. | 2.00 and 4.25 FM move 2 × rate units per waiting tick. [Descending behavior differs](VERIFICATION.md#driver-pitch-probes). |
 | 0E–11 | 2 or 3 | Four loop-counter slots. Count byte then destination. On first visit load count, on revisit decrement; branch while nonzero. | Verify zero count and reuse of an active slot. |
 | 12–15 | 3 | For corresponding slot at count 1, clear slot, merge first operand into note state as in 04, and jump using next two bytes. Otherwise skip operands. | Verify last iteration and state at destination. |
 | 16 | 2 | Unconditional jump. | Compare cycle length and event order at loop boundary. |
 | 17 | 0 | End track. | Measure key release and remaining OKI playback. |
-| 18 | 1 | PAN byte | [1941 FM](VERIFICATION.md#fm-pan-on-two-drivers) writes (previous & $3F) OR operand immediately. SF2CE FM consumes the byte without changing routing. All 256 values tested on both sets. OKI open. |
+| 18 | 1 | PAN byte | [1941 FM](VERIFICATION.md#fm-pan-on-two-drivers) writes (previous & $3F) OR operand immediately. SF2CE FM consumes the byte without changing routing. All 256 values tested on both sets. 1941 OKI1–4 write FM1–4 KC using an independent latch. SF2CE OKI skips PAN. |
 | 19 | 1 | 1941 SKIP_BYTE consumes one literal. [SF2CE TL_BIAS](VERIFICATION.md#sf2ce-operator-level-bias) stores the FM operand for NOTE, while OKI consumes it. Other revisions unknown. | [1941 FM1 and OKI1](VERIFICATION.md#1941-opcode-table-boundary) matched controls for all 256 values, excluding timers. |
 | 1A | 1 | Reader updates sequence master volume. | [SF2CE](VERIFICATION.md#sf2ce-oki-volume) changes the shared offset for subsequent OKI starts in slot order. [FM attacks](VERIFICATION.md#sf2ce-fm-master-volume) apply the shared level to carrier TL. Outside the 1941 dispatch table. |
 | 1B | 1 | Possible vibrato depth. | Unknown. |

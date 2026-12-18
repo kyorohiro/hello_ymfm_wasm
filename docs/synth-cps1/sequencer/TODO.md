@@ -45,7 +45,7 @@ The [external MAME capture path](VERIFICATION.md#external-mame-bus-capture) pass
 | 1 | $08 INSTR followed by the same record, then a different one | Record address, prior channel state, every YM address/data pair and busy waits. Distinguish unchanged writes from capture omissions and check KF at the next attack. |
 | 2 | $01 tie off/on with same and changed notes, then $0D zero/nonzero in both directions | Log target and current pitch, gate, KC/KF and key masks through release. Include fractional endpoints and the first update after Key Off. |
 | 3 | $05 tempo, $06 gate, packed events, loops and END | Measure IRQ and accumulator carry, gate zero/underflow, simultaneous ready tracks, loop count zero and final release. |
-| 4 | $07 volume, $0C bend, $18 pan, $1A master outside 2.00 | Compare carrier and modulator TL, pitch borrow, OKI pan and effect on held notes. Separate FM and OKI. |
+| 4 | $07 volume, $0C bend, $18 pan, $1A master outside 2.00 | Compare carrier and modulator TL, pitch borrow and effect on held notes. Separate FM and OKI. |
 | 5 | $19 and $1B–$1F in 3.50 and 5.x | Identify the handler and state changes before assigning semantics. Correlate hardware LFO registers and AM enables with repeated KC/KF and TL writes. |
 | 6 | Overlap BGM and effects, then repeat a busy phrase | Capture logical owner, status reads, stop/start bytes, attenuation and board bank latches while voices remain active. |
 
@@ -98,6 +98,7 @@ The pitch, modulation, spacing and OKI allocation surveys are offline experiment
 | Match FM programming order and test attack KF | [292 files and SF2 subset](VERIFICATION.md#instrument-programming-order-and-attack-kf) | Grouped V4.25 preview with TL on NOTE | All eight channels and atomic PCM tested. Investigate fine offsets and tie behavior |
 | Measure missing addresses and patch write spacing | [SF2 gap predictions and repeat suppression](VERIFICATION.md#missing-patch-writes-and-spacing) | Offline timing and replay controls | Log Z80 writes and busy waits before applying a timing policy |
 | Apply V4.25 slot mask on FM notes | Instrument reader and chip encoding | Score preview and audition | All masks on FM8, isolated ymfm slots and partial-mask VGM observation; original driver association pending |
+| OKI PAN, pitch, gate and tie | 1941 and SF2CE Z80 | KC side effect, pending ties and per-driver latches | [5,132 writes and 642 snapshots](VERIFICATION.md#oki-control-instructions). Check tied notes during effect ownership |
 | FM PAN across all 256 operands | 1941 and SF2CE Z80 | Immediate route vs no output change | [36,112 ordered writes](VERIFICATION.md#fm-pan-on-two-drivers) |
 | Audition V4.25 FM track volume on carriers | Algorithm 4/7 held-note VGM windows and extractor operand | VOL latch and attack levels | [SF2CE NOTE levels](VERIFICATION.md#note-levels). Investigate upper scale bits |
 | V2.00 FM instrument loading, VOL and PAN | 1941 Stage 1 and synthetic tests | Implemented for mapped 32-byte tables | [Verified windows](VERIFICATION.md#1941-fm-records). Check LFO restart, key policies, MASTER_VOL and further revisions |

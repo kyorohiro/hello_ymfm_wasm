@@ -23,6 +23,7 @@ export class Cps1Track {
   #version;
   #state;
   #oki;
+  #okiDriver;
 
   constructor(input, {version, base = 0, entry = base, slot = 'FM1'} = {}) {
     if (!(input instanceof Uint8Array)) throw TypeError('Expected track bytes');
@@ -33,6 +34,7 @@ export class Cps1Track {
       throw RangeError('Track entry outside supplied bytes');
     this.#entry = entry;
     this.#oki = slot.startsWith('OKI');
+    this.#okiDriver = this.#oki && (version === '2.00' || version === '4.25');
     this.#version = version;
     this.#relative = usesRelativeBranches(version);
     this.#base = base;
@@ -43,7 +45,8 @@ export class Cps1Track {
   reset() {
     this.#state = {
       pc: this.#entry, tick: 0, wait: 0, gate: 0, noteFlags: 0,
-      gateFactor: !this.#oki && (this.#version === '2.00' || this.#version === '4.25') ? 0 : 255,
+      gateFactor: this.#okiDriver ? null : (this.#version === '2.00' || this.#version === '4.25') ? 0 : 255,
+      ...(this.#okiDriver && {okiOctave:null,okiPan:0}),
       noteCode: null, loops: [null, null, null, null], ended: false,
       tempoRaw: null, instrument: null, volume: null, pan: null,
       globalTransposeRaw: null, transposeRaw: null, bendRaw: null,
@@ -58,7 +61,9 @@ export class Cps1Track {
   get ready() { return !this.ended && this.#state.wait === 0; }
 
   getState() {
-    return structuredClone(this.#state);
+    const state = structuredClone(this.#state);
+    if (this.#okiDriver) state.okiTiePending = !!(state.noteFlags & 0x80);
+    return state;
   }
 
   // Advance one elapsed score tick while waiting. Do not fetch a new instruction.
@@ -86,7 +91,23 @@ export class Cps1Track {
       state.wait = durationTicks(op >> 5, state.noteFlags);
       state.noteFlags &= ~0x10;
       state.noteCode = (op & 31) || null;
-      state.gate = state.noteCode === null ? 0 : (state.wait * state.gateFactor) >> 8;
+      if (this.#okiDriver) {
+        // OKI uses bit 0 for rest and bit 7 to suppress the next attack.
+        // 1941 consumes bit 6 on NOTE. SF2CE keeps it until toggled.
+        if (state.noteCode === null) state.noteFlags |= 1;
+        else {
+          if (state.noteFlags & 0x80) row.okiPreview = {reason:'Tie · no sample retrigger'};
+          const nextTie = (state.noteFlags & 0x40) << 1;
+          state.noteFlags = (state.noteFlags & (this.#version === '2.00' ? 0x3e : 0x7e)) | nextTie;
+        }
+      } else state.gate = state.noteCode === null ? 0 : (state.wait * state.gateFactor) >> 8;
+    } else if (this.#okiDriver && op === 9) {
+      if (this.#version === '2.00') state.okiOctave = value;
+    } else if (this.#okiDriver && this.#version === '4.25' && [3,6,11,12,13].includes(op)) {
+      // Operand consumed without the corresponding FM latch.
+    } else if (this.#okiDriver && this.#version === '2.00' && op === 0x18) {
+      state.pan = value;
+      state.okiPan = (state.okiPan & 63) | value;
     } else if (op <= 0x03) {
       if (op === 2) state.noteFlags |= 0x10;
       else state.noteFlags ^= [0x20, 0x40, 0, 8][op];

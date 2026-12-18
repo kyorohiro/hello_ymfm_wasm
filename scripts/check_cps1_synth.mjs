@@ -467,6 +467,20 @@ try {
   assert.ok(Object.values(await fields()).every(v=>v==='—'));
   assert.equal(await page.textContent('#seqSkipped'),'Last skipped NOTE · —');
   await page.click('#seqState summary');
+  await fillSequence(['TRACK OKI1','TEMPO 256','INSTR 1','GATE 128','PAN 64','TOGGLE_TIE',
+    'NOTE 13, 1','NOTE 14, 1','END'].join('\n'));
+  await page.click('[aria-controls=seqTracks]');
+  await page.click('#seqStep');
+  await page.click('#seqTracks button:text-is("OKI1")');
+  assert.equal((await fields())['Gate factor'],'—');
+  assert.equal((await fields())['Pan cmd'],'64');
+  assert.equal((await fields()).Tie,'On · hold');
+  assert.match(await page.textContent('#seqTrace tbody'),/SF2CE · skipped on OKI/);
+  for(let i=0;i<3;i++) await page.click('#seqStep');
+  assert.match(await page.textContent('#seqSkipped'),/Tie · no sample retrigger/);
+  await page.click('#seqReset');
+  await page.click('[aria-controls=seqTracks]');
+  await page.click('#seqState summary');
   const panSource = 'TRACK FM1\nINSTR 1\nGATE 0\nNOTE 13, 1\nPAN 32\nREST 1\nVOL 111\nREST 1\nBEND 128\nNOTE 13, 1\nEND';
   if (process.env.MONACO_MIN) await page.evaluate(text => monaco.editor.getEditors()
     .find(editor => editor.getDomNode().closest('#seqEditor')).setValue(text),panSource);

@@ -308,7 +308,7 @@ export function setupSequencer($, audio) {
       row.cells[0].firstChild.setAttribute('aria-pressed',String(slot === selectedSlot));
       const loops = track.loops.flatMap((loop, index) => loop ? [index+' / '+loop.remaining] : []);
       const state = fault?.slot === slot ? 'Fault' : track.ended ? 'End' : track.wait ? 'Waiting' : 'Ready';
-      const values = [state, '$'+hex(track.pc,4), track.wait, track.gate, loops.join(', ') || '—'];
+      const values = [state, '$'+hex(track.pc,4), track.wait, track.okiTiePending === undefined ? track.gate : '—', loops.join(', ') || '—'];
       values.forEach((value,i) => {
         const cell = row.cells[i+1] ?? row.insertCell();
         if (cell.textContent !== String(value)) cell.textContent = value;

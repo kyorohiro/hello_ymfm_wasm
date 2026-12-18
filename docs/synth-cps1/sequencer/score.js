@@ -198,7 +198,11 @@ export class Cps1Score {
             else this.#tiedSlots.delete(slot);
           }
           if (this.#version === '4.25' && row.mnemonic === 'MASTER_VOL') this.#master425 = row.bytes[1];
-          if (row.mnemonic === 'NOTE' && slot.startsWith('OKI')) {
+          if (this.#version === '2.00' && slot.startsWith('OKI') && row.mnemonic === 'PAN') {
+            // 1941 indexes beyond the eight FM routing registers into KC.
+            row.fmPreview = {writes:[{register:0x28 + Number(slot.slice(3))-1, value:track.getState().okiPan}]};
+          }
+          if (row.mnemonic === 'NOTE' && slot.startsWith('OKI') && !row.okiPreview) {
             const state = track.getState();
             row.okiPreview = previewOkiPhrase(this.#version, state, this.#okiTable);
             if (this.#version === '2.00') {

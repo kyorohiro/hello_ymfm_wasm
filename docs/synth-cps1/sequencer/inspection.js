@@ -7,13 +7,14 @@ const signed = byte => byte == null ? null : (byte << 24) >> 24;
 // a shared transpose which may have been set on a different track.
 export function trackFields(track, globalTranspose) {
   const flags = track?.noteFlags;
+  const oki = track?.okiTiePending !== undefined;
   const bit = mask => !track ? null : flags & mask ? 'On' : 'Off';
   return {
     'Instrument': track?.instrument,
-    'Octave': track && (flags & 7),
+    'Octave': oki ? track.okiOctave : track && (flags & 7),
     'Octave +2': bit(8),
-    'Octave offset': track && octaveOffset(flags),
-    'Tie': bit(0x40),
+    'Octave offset': oki ? null : track && octaveOffset(flags),
+    'Tie': track?.okiTiePending ? (flags & 64 ? 'On · hold' : 'Off · hold') : bit(0x40),
     'Duration table': track && (flags & 0x20 ? 0 : 1),
     'Next table': track && (flags & 0x10 ? 2 : 'Off'),
     'Gate factor': track?.gateFactor,
@@ -34,6 +35,7 @@ export function trackFields(track, globalTranspose) {
 export function explainEvent(item, result, version, driverSlots=false) {
   const {mnemonic:op, slot, fmPreview:fm, okiPreview:oki} = item;
   if (result.writes.length || result.commands.length) {
+    if (op === 'PAN' && slot.startsWith('OKI')) return '1941 · FM'+slot.slice(3)+' pitch';
     if (op === 'INSTR' && !result.patch) return 'Missing instrument · Key Off only';
     if (op === 'NOTE' && fm && !fm.legato && !result.writes.some(w=>w.register===8 && (w.value & 0x78)))
       return 'No operators enabled';
@@ -54,6 +56,13 @@ export function explainEvent(item, result, version, driverSlots=false) {
   if (['END','LOOP','LOOP_BREAK','GOTO'].includes(op)) return 'Track control';
   if (op === 'TEMPO') return 'Timing only';
   if (slot.startsWith('OKI')) {
+    if (version === '2.00' || version === '4.25') {
+      if (op === 'GLOBAL_TRANSPOSE') return 'Shared FM transpose · OKI phrase unchanged';
+      if (op === 'TOGGLE_TIE') return version === '2.00' ? 'One-shot tie · pending tie survives REST' : 'Persistent tie · pending tie survives REST';
+      if (['GATE','OCTAVE','TOGGLE_OCTAVE','BEND','TRANSPOSE','PORTAMENTO','PAN'].includes(op))
+        return version === '4.25' ? 'SF2CE · skipped on OKI' :
+          op === 'GATE' ? 'Stored · no timed OKI stop' : 'Stored · OKI phrase and rate unchanged';
+    }
     if (op === 'INSTR' && !version.startsWith('5.')) return 'State · phrase selected on NOTE';
     if (op === 'VOL') return 'State only · audition uses the Attenuation control';
     return 'State only · no MSM6295 command';
