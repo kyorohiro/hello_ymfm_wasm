@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {readSongHeader} from './sequencer/song-header.js';
 import {parseAddress} from './sequencer/image.js';
+import {exportTrace} from './sequencer/export.js';
 import {createPlaygroundCassetteZip,loadPlaygroundCassette} from '../playground/playground_cassette.js';
 import {Ym2151VoiceInspector} from '../js/playground_ym2151_inspector.js';
 import {maybeDecodeVgmFile} from '../js/vgm_file.js';
@@ -517,13 +518,46 @@ export function setupFiles({sequencer,sequences,onBanksChanged,resetCreator,insp
     if(!used.size)throw Error('No FM presets to export.');
     return zipSync(entries);
   }
-  function downloadZip(filename,makeBytes,message){
-    try{
-      const url=URL.createObjectURL(new Blob([makeBytes()],{type:'application/zip'}));
-      const a=document.createElement('a');a.href=url;a.download=filename;a.click();
-      setTimeout(()=>URL.revokeObjectURL(url),1000);report(message);
-    }catch(error){report(error.message);}
+  function download(filename,bytes,type='application/zip'){
+    const url=URL.createObjectURL(new Blob([bytes],{type}));
+    const a=document.createElement('a');a.href=url;a.download=filename;a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
+  function downloadZip(filename,makeBytes,message){
+    try{download(filename,makeBytes());report(message);}
+    catch(error){report(error.message);}
+  }
+  const exportDialog=el('seqExport');
+  for(const [id,withTrace] of [['exportSequence',false],['exportTrace',true]]){
+    el(id).onclick=()=>{
+      el('seqExportTitle').textContent=withTrace?'Sequence + Register Trace · ZIP':'Sequence Binary';
+      el('seqExportPath').textContent=sequence??'Select a sequence first.';
+      el('seqTraceOptions').hidden=el('seqTicks').disabled=!withTrace;
+      el('seqExportError').textContent='';
+      exportDialog.showModal();
+    };
+  }
+  el('seqExportCancel').onclick=()=>exportDialog.close();
+  el('seqExportForm').onsubmit=async event=>{
+    event.preventDefault();
+    const button=event.currentTarget.querySelector('[type=submit]');
+    if(button.disabled)return;
+    button.disabled=true;
+    try{
+      const withTrace=!el('seqTraceOptions').hidden;
+      const {bytes,options,rom,voice,attenuation}=sequencer.exportWindow(withTrace);
+      const stem=base(sequence).replace(/\.(seq|bin)$/i,'');
+      if(withTrace){
+        const {trace,config}=await exportTrace(bytes,options,rom,voice,attenuation,el('seqTicks').valueAsNumber);
+        if(!exportDialog.open)return;
+        download(stem+'.trace.zip',zipSync({'sequence.bin':bytes,
+          'trace.json':strToU8(JSON.stringify(trace)),
+          'config.json':strToU8(JSON.stringify(config,null,2))},{level:1}));
+      }else download(stem+'.bin',bytes,'application/octet-stream');
+      exportDialog.close();
+    }catch(error){el('seqExportError').textContent=error.message;}
+    finally{button.disabled=false;}
+  };
   el('exportCassette').onclick=()=>downloadZip('tetorica-cps1.cassette.zip',serialize,'Exported Cassette');
   el('exportPresets').onclick=()=>downloadZip('tetorica-cps1-presets.zip',presetZip,'Exported OPM presets');
   async function parseProject(archive) {

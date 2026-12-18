@@ -21,7 +21,7 @@ test('two table entries change the YM2151 output for the same pitch on FM1', asy
     const [instrument,note] = rows;
     assert.equal(instrument.fmPatch.algorithm, tick === 0 ? 7 : 4);
     assert.equal(instrument.fmPatch.feedback, tick === 0 ? 0 : 4);
-    pitches.push(note.fmPreview.writes);
+    pitches.push(note.fmPreview.writes.slice(-3));
     const chip = await Ym2151.create({moduleFactory:async () => module});
     try {
       for (const {register,value} of [...instrument.fmPatch.writes,...note.fmPreview.writes]) {
@@ -47,12 +47,12 @@ test('4.25 table boundaries and per-operator register addressing', () => {
   record[10] = 0x72;
   record[8] = 127;
   record[22] = 0x43;
-  const regs = new Map(fm425Patch(3,record).writes.map(w => [w.register,w.value]));
+  const regs = new Map([...fm425Patch(3,record).writes,...fm425VolumeWrites(3,record)].map(w => [w.register,w.value]));
   assert.equal(regs.get(0x23),0xe4);
   assert.equal(regs.get(0x63),4); // modulator wraps (16+2-13+127)
   assert.equal(regs.get(0x53),0x43);
   record[5] = 7;
-  assert.equal(fm425Patch(3,record).writes.find(w => w.register===0x63).value,127);
+  assert.equal(fm425VolumeWrites(3,record).find(w => w.register===0x63).value,127);
   assert.throws(() => new Cps1Score([{slot:'FM1',bytes:Uint8Array.of(0x17)}], {...options,version:'5.00'}));
 });
 
@@ -64,8 +64,8 @@ test('signed instrument transpose follows the selected FM entry', () => {
   const first = score.stepTick().instructions[1].fmPreview.writes;
   score.stepTick(); score.stepTick();
   const second = score.stepTick().instructions[1].fmPreview.writes;
-  assert.equal(first[0].value - second[0].value, 16);
-  assert.deepEqual(first.slice(1),second.slice(1));
+  assert.equal(first.at(-3).value - second.at(-3).value, 16);
+  assert.deepEqual(first.slice(-2),second.slice(-2));
 });
 
 test('record byte 7 independently selects four key bits on FM8', async () => {
@@ -154,43 +154,38 @@ test('unverified PAN operands preserve the last known routing across INSTR', () 
   assert.equal(score.stepTick().instructions[0].fmPatch.writes[0].value,0xc7);
 });
 
-test('FM volume audition changes carrier TL while a note stays keyed', async () => {
+test('4.25 VOL latches during a held note and each attack rewrites TL before pitch', async () => {
   const module = await factory({wasmBinary:readFileSync(new URL('../generated/ym2151_wasm.wasm',import.meta.url))});
   for (const instrument of [0,1]) {
-    const text = 'TRACK FM1\nVOL 127\nINSTR '+instrument+'\nGATE 0\nNOTE 13, 1\nVOL 111\nREST 1\nVOL 127\nREST 1\nEND';
+    const text = 'TRACK FM1\nVOL 127\nINSTR '+instrument+'\nGATE 0\nNOTE 13, 1\nVOL 111\nREST 1\nNOTE 13, 1\nVOL 127\nNOTE 13, 1\nEND';
     const score = Cps1Score.fromBinary(assembleSong(text,options),options);
     const chip = await Ym2151.create({moduleFactory:async()=>module});
-    let attacks = 0;
-    const rms = [];
+    const rms=[];
     try {
-      for (let tick=0;tick<=6;tick++) {
-        const frame = score.stepTick();
-        const writes = frame.instructions.flatMap(row=>row.fmPatch?.writes ?? row.fmPreview?.writes ?? []);
-        if (tick===3 || tick===6) {
-          assert.deepEqual(writes.map(w=>w.register),instrument===0 ? [96,104,112,120] : [112,120]);
-          assert.deepEqual(writes.map(w=>w.value),instrument===0 ? [tick===3?34:18,127,127,127] : [tick===3?34:18,127]);
+      for (let tick=0;tick<=9;tick++) {
+        const frame=score.stepTick();
+        const writes=frame.instructions.flatMap(row=>row.fmPatch?.writes ?? row.fmPreview?.writes ?? []);
+        if(tick===3)assert.deepEqual(writes,[]);
+        if([0,6,9].includes(tick)){
+          assert.deepEqual(writes.slice(-7).map(w=>w.register),[96,104,112,120,40,48,8]);
+          assert.equal(writes.at(instrument ? -5 : -7).value,tick===6?37:21);
         }
-        for (const {register,value} of writes) {
-          chip.write(0,register); chip.write(1,value);
-          if (register===8 && (value&120)) attacks++;
-        }
+        for(const {register,value} of writes){chip.write(0,register);chip.write(1,value);}
         const pcm=chip.generateStereo(8192).left.subarray(128);
-        rms[tick]=Math.sqrt(pcm.reduce((sum,v)=>sum+v*v,0)/pcm.length);
+        rms.push(Math.sqrt(pcm.reduce((sum,v)=>sum+v*v,0)/pcm.length));
       }
-      assert.equal(attacks,1);
-      assert.ok(rms[3]/rms[2] > 0.20 && rms[3]/rms[2] < 0.30);
-      assert.ok(rms[6]/rms[2] > 0.9 && rms[6]/rms[2] < 1.1);
-    } finally { chip.dispose(); }
+      assert.ok(rms[3]/rms[2]>0.9 && rms[3]/rms[2]<1.1);
+      assert.ok(rms[7]/rms[2]>0.2 && rms[7]/rms[2]<0.3);
+    }finally{chip.dispose();}
   }
 });
 
-test('FM volume carries across instrument changes and stays local to its track', () => {
-  const text='TRACK FM1\nVOL 0\nVOL 255\nINSTR 1\nEND\nTRACK FM2\nINSTR 1\nEND';
-  const score=Cps1Score.fromBinary(assembleSong(text,options),options);
-  const rows=score.stepTick().instructions;
+test('volume latches are local and invalid operands preserve the last valid value',()=>{
+  const text='TRACK FM1\nVOL 0\nVOL 255\nINSTR 1\nNOTE 13, 1\nEND\nTRACK FM2\nINSTR 1\nNOTE 13, 1\nEND';
+  const rows=Cps1Score.fromBinary(assembleSong(text,options),options).stepTick().instructions;
   assert.equal(rows[1].fmPreview.reason,'Unverified FM volume');
-  assert.equal(rows[2].fmPatch.writes.find(w=>w.register===112).value,127);
-  assert.equal(rows[4].fmPatch.writes.find(w=>w.register===113).value,18);
+  assert.equal(rows[3].fmPreview.writes[2].value,127);
+  assert.equal(rows[5].fmPreview.writes[2].value,21);
 });
 
 test('held FM bend lowers and restores waveform frequency without another Key On', async () => {
@@ -230,11 +225,10 @@ test('4.25 loads operator parameter groups before TL on all eight channels',()=>
   for(let ch=0;ch<8;ch++){
     const {writes}=fm425Patch(ch,record);
     const order=[0x20,0x40,0x48,0x50,0x58,0x80,0x88,0x90,0x98,
-      0xa0,0xa8,0xb0,0xb8,0xc0,0xc8,0xd0,0xd8,0xe0,0xe8,0xf0,0xf8,
-      0x60,0x68,0x70,0x78];
+      0xa0,0xa8,0xb0,0xb8,0xc0,0xc8,0xd0,0xd8,0xe0,0xe8,0xf0,0xf8];
     assert.deepEqual(writes.map(w=>w.register),order.map(a=>a+ch));
     assert.deepEqual(writes.slice(1,21).map(w=>w.value),Array.from(record.slice(20)));
-    assert.deepEqual(writes.slice(-4).map(w=>w.value),[18,127,127,127]);
+    assert.deepEqual(fm425VolumeWrites(ch,record).map(w=>w.value),[21,127,127,127]);
   }
 });
 
@@ -272,7 +266,7 @@ test('4.25 grouped and slot-major writes render identical stereo for atomic batc
 test('patch view decodes actual register addresses and preserves both bus orders',()=>{
   const record=readFm425Table(demoFm425)[1];
   for(let ch=0;ch<8;ch++){
-    for(const writes of [fm425Patch(ch,record).writes,auditionPatch(ch,0)]){
+    for(const writes of [[...fm425Patch(ch,record).writes,...fm425VolumeWrites(ch,record)],auditionPatch(ch,0)]){
       const [mask,...lines]=patchRegisterLines(writes,4);
       assert.equal(mask,'Slot 1 Off (OP1) · Slot 2 On (OP3) · Slot 3 Off (OP2) · Slot 4 Off (OP4)');
       const text=lines.join(' ');
@@ -296,12 +290,24 @@ test('all eight algorithms keep modulator TL fixed across every audition volume'
     for(let volume=0;volume<=127;volume++){
       const levels=base.map((tl,slot)=>({
         register:0x67+8*slot,
-        value:carriers[alg].includes(slot)?Math.min(127,tl+127-volume):tl
+        value:carriers[alg].includes(slot)?Math.min(127,tl+130-volume):tl
       }));
       const patch=fm425Patch(7,record,0x80,volume);
       assert.deepEqual(patch.writes[0],{register:0x27,value:0xb8|alg});
-      assert.deepEqual(patch.writes.slice(-4),levels);
-      assert.deepEqual(fm425VolumeWrites(7,record,volume),carriers[alg].map(i=>levels[i]));
+      assert.equal(patch.writes.length,21);
+      assert.deepEqual(fm425VolumeWrites(7,record,volume),levels);
     }
   }
+});
+
+test('4.25 key-dependent TL follows transposition and keeps register slot order',()=>{
+  const bank=demoFm425.slice(0,40);
+  for(let slot=0;slot<4;slot++)bank.set([0,[0,1,8,15][slot],0],8+3*slot);
+  const text='TRACK FM1\nINSTR 0\nVOL 127\nOCTAVE 3\nNOTE 1, 1\nTRANSPOSE 12\nNOTE 1, 1\nEND';
+  const score=Cps1Score.fromBinary(assembleSong(text,options),{...options,fmInstrumentTable:bank});
+  const attacks=[];
+  while(!score.ended)for(const row of score.stepTick().instructions){
+    if(row.mnemonic==='NOTE')attacks.push(row.fmPreview.writes.slice(0,4).map(w=>w.value));
+  }
+  assert.deepEqual(attacks,[[19,19,24,28],[19,19,26,33]]);
 });

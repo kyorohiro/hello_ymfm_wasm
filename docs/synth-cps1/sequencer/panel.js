@@ -7,7 +7,7 @@ import {playableSamples} from '../sample-view.js';
 import {createOkiAuditionRom, okiStopByte} from './oki-audition.js';
 import {loadMonacoRuntime} from '../../playground/playground_monaco.js?v=fm2610-code-monaco-1';
 import {dispatch, duetTable, eventsForTick} from "./dispatch.js";
-import {demoFm425, readFm425Table, patchRegisterLines} from './fm-audition.js';
+import {demoFm200, readFm200Table, demoFm425, readFm425Table, patchRegisterLines} from './fm-audition.js';
 import {inspectImage, address} from './image.js';
 import {createPcView} from './pc-view.js';
 import {assembleSongWithLines} from './assembler.js';
@@ -77,7 +77,7 @@ export function setupSequencer($, audio) {
   let editor, markings, score, lines, loading;
 
   const bank = $('seqOkiTable'), file = $('seqOkiFile');
-  let customTable, customFm;
+  let customTable, customFm, customVersion;
   const fmBank = $('seqFmTable'), fmFile = $('seqFmFile');
 
   const voice = $('seqOkiVoice'), attenuation = $('seqOkiAtt');
@@ -230,8 +230,11 @@ export function setupSequencer($, audio) {
 
   function scoreOptions() {
     const options = {...(binary?.mapping ?? {version:$('seqVersion').value,base:0x4000,headerAddress:0x4000})};
+    if (['2.00','4.25'].includes(options.version)) {
+      options.fmInstrumentTable = fmBank.value === 'custom' && customVersion === options.version
+        ? customFm : options.version === '2.00' ? demoFm200 : demoFm425;
+    }
     if (options.version === '4.25') {
-      options.fmInstrumentTable = fmBank.value === 'custom' ? customFm : demoFm425;
       if (bank.value === 'duet') options.okiInstrumentTable = duetTable;
       if (bank.value === 'custom') options.okiInstrumentTable = customTable;
     }
@@ -291,7 +294,7 @@ export function setupSequencer($, audio) {
         } else if (item.fmPreview?.writes) {
           const hex = value => '$' + value.toString(16).toUpperCase().padStart(2, '0');
           preview.textContent = item.fmPreview.writes.map(({register,value}) => {
-            const name = item.mnemonic === 'VOL' ? 'TL (audition)' : register === 8 ? ((value & 0x78) ? 'Key On' : 'Key Off') : register < 0x28 ? 'Pan' : register < 0x30 ? 'KC' : 'KF';
+            const name = register >= 0x60 && register < 0x80 ? 'TL' : register === 8 ? ((value & 0x78) ? 'Key On' : 'Key Off') : register < 0x28 ? 'Pan' : register < 0x30 ? 'KC' : 'KF';
             return name + ' ' + hex(register) + '←' + hex(value);
           }).join(' · ');
         } else if (result.commands.length) {
@@ -407,7 +410,13 @@ export function setupSequencer($, audio) {
     if (currentPath && !binary) onEdit(source.value);
   };
   function updateVersion() {
-    $('seqFmBank').hidden = $('seqVersion').value !== '4.25';
+    const version = $('seqVersion').value;
+    $('seqFmBank').hidden = !['2.00','4.25'].includes(version);
+    const custom = fmBank.querySelector('[value="custom"]');
+    if (custom) {
+      custom.disabled = custom.hidden = customVersion !== version;
+      if (custom.disabled && selectedFm === 'custom') fmBank.value = selectedFm = 'demo';
+    }
     $('seqOkiBank').hidden = $('seqVersion').value !== '4.25';
     $('seqVersion').disabled = !!binary;
     $('seqViews').firstElementChild.hidden = !!binary;
@@ -432,13 +441,19 @@ export function setupSequencer($, audio) {
     if (!picked) return;
     fmFile.value = '';
     try {
-      if (picked.size > 5120) throw Error('Expected an extracted FM table of at most 5120 bytes');
+      const version = $('seqVersion').value;
+      const early = version === '2.00';
+      if (picked.size > (early ? 8192 : 5120)) throw Error('Expected an extracted FM table');
       const bytes = new Uint8Array(await picked.arrayBuffer());
-      readFm425Table(bytes);
+      if (version !== $('seqVersion').value) return;
+      if (early) readFm200Table(bytes);
+      else readFm425Table(bytes);
+      customVersion = version;
       customFm = bytes;
       let option = fmBank.querySelector('[value="custom"]');
       if (!option) { option = new Option('', 'custom'); fmBank.add(option); }
       option.textContent = picked.name;
+      option.hidden = option.disabled = false;
       fmBank.value = selectedFm = 'custom';
       reset();
     } catch (error) { status.textContent = error.message; }
@@ -498,6 +513,13 @@ export function setupSequencer($, audio) {
     }
   }
   return {
+    exportWindow(withTrace) {
+      if (!currentPath) throw Error('Select a sequence first.');
+      if (withTrace && binary?.problem) throw Error('Inspection only · '+binary.problem);
+      const options = scoreOptions();
+      const {bytes} = binary ?? assembleSongWithLines(source.value,options);
+      return {bytes,options,rom,voice:Number(voice.value),attenuation:Number(attenuation.value)};
+    },
     setBinary(path,file) {
       if (currentPath === path && binary?.bytes === file.bytes) return;
       const inspection = inspectImage(file.bytes,file.mapping);

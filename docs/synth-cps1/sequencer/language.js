@@ -2,7 +2,7 @@
 import {assembleSong} from './assembler.js';
 import {usesRelativeBranches} from './encoding.js';
 import {slotOrder} from './song-header.js';
-import {readFm425Table} from './fm-audition.js';
+import {readFm200Table, readFm425Table} from './fm-audition.js';
 import {readOkiInstrumentTable} from './oki-phrase.js';
 
 const language = 'cps1-sequence';
@@ -20,7 +20,7 @@ const commands = new Map([
   ['NOTE_STATE', [[byte], 'Mask the old note flags with $97 and merge this byte.']],
   ['TEMPO', [['increment 0–65535'], 'Units of 1/256 tick per audition clock update (62.5 Hz).']],
   ['GATE', [['factor 0–255'], 'FM gate ticks = floor(duration ticks × factor / 256).']],
-  ['VOL', [[byte], 'V4.25 FM preview uses 0–127 to adjust carrier TL.']],
+  ['VOL', [[byte], 'V2.00 writes TL immediately. V4.25 FM preview uses 0–127 to adjust carrier TL.']],
   ['INSTR', [['index 0–255'], 'Select an instrument within this track.']],
   ['OCTAVE', [[byte], 'Select the octave using the low three bits.']],
   ['GLOBAL_TRANSPOSE', [[byte], 'Signed semitones for all FM tracks. $FF means −1.']],
@@ -32,7 +32,7 @@ const commands = new Map([
   ['LOOP_BREAK', [['slot 0–3','note state 0–255','label or address'], 'Jump on the last iteration and merge note state.']],
   ['GOTO', [['label or address'], 'Jump to a local label or 16-bit address.']],
   ['END', [[], 'End this track.']],
-  ['PAN', [[byte], 'V4.25 FM preview supports 0 left, 16 center and 32 right.']],
+  ['PAN', [[byte], 'V2.00 routes with bits 7–6. V4.25 FM preview supports 0 left, 16 center and 32 right.']],
   ['MASTER_VOL', [[byte], 'Store master volume. Audio scaling is unverified.']],
   ['DB', [[byte,'…'], 'Insert raw bytes into the track.']]
 ]);
@@ -71,6 +71,10 @@ export function suggestions(lines,index,prefix,options) {
   }
   if (!/^INSTR\s+\d*$/.test(text)) return [];
   const fm = /^\s*TRACK\s+FM[1-8]\b/i.test(lines[first]);
+  if (fm && options.version==='2.00' && options.fmInstrumentTable)
+    return readFm200Table(options.fmInstrumentTable).map((record,i)=>({
+      label:String(i),detail:'FM · Alg '+(record[7]&7)+' · FB '+((record[7]>>3)&7)
+    }));
   if (options.version!=='4.25') return fm ? [{label:'0',detail:'Demo FM voice'}] : [];
   if (fm) return readFm425Table(options.fmInstrumentTable).map((record,i)=>({
     label:String(i),detail:'FM · Alg '+(record[5]&7)+' · FB '+((record[5]>>3)&7)

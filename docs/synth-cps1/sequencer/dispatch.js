@@ -18,12 +18,12 @@ export function dispatch(item, audible, version, phrases, voice, attenuation) {
   let patch;
   if (slot.startsWith('FM') && mnemonic === 'INSTR') {
     const channel = Number(slot.slice(2)) - 1;
-    patch = version === '4.25' ? item.fmPatch?.writes : auditionPatch(channel, bytes[1]);
+    patch = version === '4.25' || item.fmPatch !== undefined ? item.fmPatch?.writes : auditionPatch(channel, bytes[1]);
     if (patch) {
       audible.add(slot);
       writes.push(...patch);
     } else if (audible.delete(slot)) writes.push({register:8,value:channel});
-  } else if (item.fmPreview?.writes && audible.has(slot)) {
+  } else if (item.fmPreview?.writes && (audible.has(slot) || (version === '2.00' && ['VOL','PAN'].includes(mnemonic)))) {
     writes.push(...item.fmPreview.writes);
   } else if (item.okiPreview?.phrase && phrases.includes(item.okiPreview.phrase)) {
     commands.push(...okiStartBytes(item.okiPreview.phrase,voice,attenuation));

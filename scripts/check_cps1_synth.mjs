@@ -2,9 +2,10 @@
 import {unzipSync,strFromU8} from '../docs/playground/vendor/fflate.js';
 import {parseOpm} from '../docs/synth-cps1/opm.js';
 import {assembleSong} from '../docs/synth-cps1/sequencer/assembler.js';
+import {scoreWrites} from './compare_cps1_sequence.mjs';
 import {gzipSync} from 'node:zlib';
 import {loadPlaygroundCassette,createPlaygroundCassetteZip} from '../docs/playground/playground_cassette.js';
-import {demoFm425} from '../docs/synth-cps1/sequencer/fm-audition.js';
+import {demoFm200,demoFm425} from '../docs/synth-cps1/sequencer/fm-audition.js';
 import {Oki6295AudioEngine} from '../docs/js/okim6295audioengine.js';
 import {createKit} from '../docs/synth-cps1/kit.js';
 import assert from 'node:assert/strict';
@@ -84,13 +85,31 @@ try {
   await page.click('#seqInstruction');
   await page.waitForFunction(()=>!document.querySelector('#seqInstruction').disabled);
   assert.equal(await page.textContent('#seqStatus'),'Tick 0 · FM1 INSTR');
+  async function sequenceDownload(id){
+    await page.click('#synthMenuButton');
+    await page.click('#'+id);
+    const pending=page.waitForEvent('download');
+    await page.click('#seqExportForm [type=submit]');
+    return readFile(await (await pending).path());
+  }
+  const comparisonZip=unzipSync(await sequenceDownload('exportTrace'));
+  assert.deepEqual(Object.keys(comparisonZip).sort(),['config.json','sequence.bin','trace.json']);
+  const traceConfig=JSON.parse(strFromU8(comparisonZip['config.json']));
+  const exportedTrace=JSON.parse(strFromU8(comparisonZip['trace.json']));
+  assert.equal(exportedTrace.ended,true);
+  assert.equal(traceConfig.ticks,7);
+  const replay=scoreWrites(comparisonZip['sequence.bin'],traceConfig);
+  assert.deepEqual(exportedTrace.writes,replay.writes);
+  for(const name of ['imageSha256','fmSha256','okiSha256','sampleSha256'])
+    assert.equal(traceConfig[name],replay[name]);
+  assert.equal(await page.textContent('#seqStatus'),'Tick 0 · FM1 INSTR');
   assert.equal(await page.locator('#seqTrace tbody tr').count(),1);
-  assert.equal(await page.evaluate(()=>window.fmBatches.at(-1).length),25);
+  assert.equal(await page.evaluate(()=>window.fmBatches.at(-1).length),21);
   await page.click('#seqStep');
   await page.waitForFunction(()=>!document.querySelector('#seqInstruction').disabled);
   assert.equal(await page.textContent('#seqStatus'),'Tick 0');
   assert.equal(await page.locator('#seqTrace tbody tr').count(),2);
-  assert.equal(await page.evaluate(()=>window.fmBatches.at(-1).length),3);
+  assert.equal(await page.evaluate(()=>window.fmBatches.at(-1).length),7);
   await page.click('#seqReset');
   await page.click('#seqStep');
   assert.equal(await page.textContent('#seqStatus'),'Tick 0');
@@ -110,7 +129,7 @@ try {
   await page.waitForFunction(() => !document.querySelector('[data-tab=fm]').hasAttribute('data-chip-active'));
   await page.click('#seqStep');
   assert.deepEqual((await page.locator('#seqTrace tbody tr').allTextContents()).slice(1),
-    ['FM1$401B5NOTE $0D, 12DSent · KC $28←$0E · KF $30←$00 · Key On $08←$78','OKI1$402110REST 120No write · Wait · no trigger']);
+    ['FM1$401B5NOTE $0D, 12DSent · TL $60←$15 · TL $68←$7F · TL $70←$7F · TL $78←$7F · KC $28←$0E · KF $30←$00 · Key On $08←$78','OKI1$402110REST 120No write · Wait · no trigger']);
   await page.getByRole('button',{name:'Show source line 5',exact:true}).click();
   if(process.env.MONACO_MIN) assert.ok(await page.locator('#seqEditor .seq-current-line').count());
   else assert.equal(await page.locator('#seqText').evaluate(e=>e.value.slice(e.selectionStart,e.selectionEnd).trim()),'NOTE 13, 1');
@@ -262,7 +281,15 @@ try {
   assert.deepEqual(audition.map(a=>a.bytes),[[0x81,0x24],[0x81,0x24]]);
   assert.ok(audition.every(a=>a.wave.some(v=>v!==0)));
   assert.notDeepEqual(audition[0].wave,audition[1].wave);
+  assert.ok(await page.isVisible('#seqFmBank'));
+  await page.locator('#seqFmFile').setInputFiles({name:'early.bin',mimeType:'application/octet-stream',
+    buffer:Buffer.from(demoFm200.slice(32))});
+  await page.waitForFunction(()=>document.querySelector('#seqFmTable').value==='custom');
+  await page.click('#seqStep');
+  await page.waitForFunction(()=>!document.querySelector('#seqStep').disabled);
+  assert.match(await page.textContent('#seqTrace tbody'), /Voice 0 · Alg 4 · FB 0.*PMS .*S3 TL/);
   await page.selectOption('#seqVersion','4.25');
+  assert.equal(await page.inputValue('#seqFmTable'),'demo');
   await page.selectOption('#seqSampleBank','');
   const partialVoice = demoFm425.slice(40);
   partialVoice[7] = 0x20;
@@ -274,8 +301,8 @@ try {
   const patchView = await page.textContent("#seqTrace details");
   assert.ok(patchView.includes("S2 DT1/MUL $48←$01"));
   assert.ok(patchView.includes("S4 D1L/RR $F8←$0F"));
-  assert.ok(patchView.includes("S2 TL $68←$7F"));
-  assert.ok(patchView.indexOf("S4 D1L/RR") < patchView.indexOf("S1 TL"));
+  assert.ok(!patchView.includes(" TL "));
+  assert.ok((await page.textContent("#seqTrace tbody")).includes("TL $68←$7F"));
   await page.waitForFunction(()=>!document.querySelector('#seqStep').disabled);
   assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1)[0]),[0x20,0xe4]);
   assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1).at(-1)),[8,0x20]);
@@ -366,8 +393,8 @@ try {
   assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1)),[[0x20,0xa4]]);
   for (let tick=4; tick<=6; tick++) await page.click('#seqStep');
   await page.waitForFunction(()=>!document.querySelector('#seqStep').disabled);
-  assert.match(await page.textContent('#seqTrace tbody'),/TL \(audition\) \$70←\$22/);
-  assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1)),[[0x70,34],[0x78,127]]);
+  assert.match(await page.textContent('#seqTrace tbody'),/Volume stored for next NOTE/);
+  assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1)),[[0x20,0xa4]]);
   for (let tick=7; tick<=9; tick++) await page.click('#seqStep');
   await page.waitForFunction(()=>!document.querySelector('#seqStep').disabled);
   assert.match(await page.textContent('#seqTrace tbody'),/KC \$28←\$0D · KF \$30←\$80/);
@@ -1089,6 +1116,7 @@ await opm.schedule(plan,{name:"duet",repeatSeconds:.35});`;
   await page.click('#seqImportForm [type=submit]');
   await page.locator('#seqImport').waitFor({state:'hidden'});
   assert.equal(await page.inputValue('#seqFile'),'/sequences/mapped.bin');
+  assert.deepEqual(await sequenceDownload('exportSequence'),mapped);
   assert.match(await page.textContent('#seqListing mark'),/^\$501F +08 00 +INSTR/);
   await page.selectOption('#seqFollow','OKI1');
   assert.match(await page.textContent('#seqListing mark'),/REST/);

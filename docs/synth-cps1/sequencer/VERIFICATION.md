@@ -1,6 +1,6 @@
 # Reference verification
 
-The [implementation and capture plan](TODO.md) separates synthetic tests, VGM surveys and ymfm replay controls. The [synthetic MAME check](#external-mame-bus-capture) exercises the capture path. No original game driver has been traced yet.
+The [implementation and capture plan](TODO.md) separates synthetic tests, VGM surveys and ymfm replay controls. The [synthetic MAME check](#external-mame-bus-capture) exercises the capture path. See the [first two audio ROM captures](#audio-rom-comparison) for the observed 2.00 and 4.25 builds.
 
 1. Identify the local, lawfully supplied ROM set, board, driver revision, program/sample SHA-256, song ID and address base. Record the emulator build, clocks and start condition. Keep ROM contents and commercial music outside distribution.
 2. In MAME record the Z80 IRQ boundaries, instruction PC and ordered bus writes with emulated timestamps. Resolve YM address/data pairs, raw OKI command bytes and each board-specific bank latch separately. Distinguish program banking from sample banking. Track PC and counters need driver RAM observations.
@@ -98,6 +98,8 @@ The pinned [VGMTrans track reader](https://github.com/vgmtrans/vgmtrans/blob/cf8
 A pass through the Japan (Ryu) I reference VGM found 18 writes to $20–$27, all enabling both outputs. That passage cannot validate a left/right transition, the intermediate thresholds, zero-gate semantics or the Z80 update time. These remain open. [Regression tests](../fm425-table.test.mjs)
 
 ### V4.25 track volume audition
+
+Historical preview. [NOTE levels](#note-levels) supersedes the immediate VOL behavior.
 
 Two Champion Edition captures contain TL changes on FM6 after Key On and before the next key command on that channel. In “05 Japan (Ryu) I” the channel uses algorithm 4. Register $75 changes from 14 to 17 at sample 1912201, then $7D receives 17 at 1912215. In “32 Ending (Ryu)” (decompressed SHA-256 `4ad64b102f9e11d66c4b46a98824372222bab53d73c8224ece24872bbbc90a8d`) algorithm 7 is active. Registers $65/$6D/$75/$7D receive 36/28/35/30 at samples 2369784/2369798/2369812/2369825. To reproduce the register groups, run the reference CLI with windows [1912181,1912266) and [2369764,2369849). The observed register groups select the two or four carriers respectively. VGM omits the originating score PC and volume operand.
 
@@ -870,3 +872,71 @@ A separate Node test changes the generic OKI renderer's VGM bank register $0F mi
 The [image tests](../sequence-image.test.mjs) compare reachable rows with PCs visited by the Tetorica interpreter on a shared two-track loop across all five revision profiles. They also cover a cyclic GOTO with unused bytes, out-of-window and overlapping targets, unknown opcodes and truncated operands.
 
 The [browser test](../../../scripts/check_cps1_synth.mjs) imports an original 4.25 image at $5000 with its header at $5006. FM1 INSTR spans $501F and $5020. Both bytes highlight across the row boundary, then Step instruction advances to NOTE at $5021. The test checks invalid header rejection, OKI1 selection, the event jump, unsaved text recovery, exact cassette bytes and mapping after reload. Both the textarea build and the packaged build with Monaco passed. These checks establish agreement between the inspector and the preview interpreter. The displayed PC is the track bytecode address, distinct from the CPU instruction address in a MAME capture.
+
+## Reproducible sequence exports
+
+The [export checks](../../../scripts/cps1_sequence_export.test.mjs) compare full write records from a mapped duet with offline replay on five driver profiles. With the 4.25 demo banks the original CLI matched all 35 writes over seven ticks with zero relative sample delta. Changing one unused sample-bank byte caused the fingerprint check to fail. A separate four-tick run checked TEMPO 64 with the OKI table disabled.
+
+The export and offline comparison share the interpreter, preview clock and dispatch logic. Agreement checks serialization, mapping, order and timing within this model. An original Z80 driver capture remains outstanding.
+
+The [Chromium integration suite](../../../scripts/check_cps1_synth.mjs) passed against the source tree with the textarea fallback and the unpacked web ZIP with Monaco. It downloaded the ZIP after the first INSTR, checked all bank hashes and writes against offline replay, continued stepping, and exported a mapped binary byte for byte. The suite also covers cassette restore, Files, pause, resume, Stop and switching to Code.
+
+## Audio ROM comparison
+
+Run `python3 scripts/probe_cps1_hoot.py /path/to/roms` from the project root with extracted 1941 and sf2ce subfolders. The [runner](../../../scripts/probe_cps1_hoot.py) checks audio CPU and OKI SHA-1s against MAME XML, links those files in a temporary directory and supplies blank regions and a waiting 68k stub. Non-audio checksum warnings are expected. Song numbers come from the local HootArchive20180626 xml2/capcom.xml. The [board map](../REFERENCES.md) supplies the command latch. No Hoot runtime is required.
+
+MAME 0.289, four emulated seconds per process, command sent at frame callback 30 to 0x800180. Each separate zero-command control produced zero Key Ons and zero OKI starts. The [comparison](../../../scripts/compare_cps1_hoot.mjs) uses the fixed ROM window for the observed addresses. The model runs up to 1024 ticks and compares a prefix per slot. The PC reported by the read tap identifies the reader. IX identifies the slot even when tracks share addresses.
+
+| Measurement | 1941 Stage 1 | sf2ce Japan (Ryu) I |
+| --- | --- | --- |
+| Version string, command, header | 2.00, $40, $1F16 | 4.25, $01, $23B6 |
+| Audio CPU SHA-1 | 3a00dd5772f38081fde11d8d61ba467379e2a636 | 8258fcaca4ac419312531eec67079b97f471179c |
+| Reader PC | $0B36 | $0579 after 12 entry checks |
+| IX base and stride | $D280 + $20 per slot | FM $D300 + $20, OKI $D200 + $40 |
+| Per-slot fetch addresses matched | 280/280, 208 instructions | 240/240, 160 instructions |
+| First track observed vs preview | FM1 vs FM1 | OKI1 vs FM1 |
+| First to last opcode fetch vs preview | 3353 vs 3328 ms | 3481 vs 3472 ms |
+| Largest absolute offset after aligning first opcode | 25 ms | 23 ms |
+| YM2151 Key Ons including eight before fetch | 49 | 37 |
+| KC and KF at eligible Key Ons | 30/30 | 29/29 |
+| OKI phrase matches by note | 24/24 | 24/24 |
+| OKI start command pairs | 24 | 48 |
+| Writes to $F004 | 280 | 277 |
+
+Each comparison uses the latest timed event on the same FM channel, or the latest timed OKI event across OKI tracks. Only notes with one associated Key On and preview pitch writes enter the pitch comparison. Of 49 and 30 FM NOTE events, 41 and 29 had associated Key Ons. Initial key writes are excluded. This attribution is a working model. A matching phrase ID does not verify voice allocation or busy handling. All 24 sf2ce groups contained two identical start pairs. Hardware acceptance of the second pair remains open.
+
+The 4.25 driver skipped two target bytes on a fallthrough LOOP_BREAK. The interpreter decodes the full operand. FM7 also read code in FM1's region. Ordering across tracks, work RAM, IRQ cadence and bank selection remain open. The timing comparison aligns first fetches and includes time spent processing other tracks.
+
+For sf2ce, using the big-endian table pointers at $1102 and $1104, eight FM INSTR windows were observed. From the route write until the next opcode fetch, six matched all first 21 modeled writes in order. Excluding timer registers $10, $11 and $14 gives eight matches. None of these eight windows included TL writes. The earlier preview appended four TL writes immediately. See [NOTE levels](#note-levels) for the revision. See [1941 FM records](#1941-fm-records) for V2.00.
+
+## NOTE levels
+
+Repeat the [audio ROM comparison](#audio-rom-comparison) first. In the observed sf2ce window, the same-channel TL write counts between consecutive opcode reads were 116 after NOTE, zero after INSTR and zero after VOL. For each of 29 comparable attacks the filtered TL, KC, KF and key register stream was identical in order and value (203 writes). One further NOTE lacked an associated attack. The 21-write patch comparison starts at the route register and excludes timer traffic and earlier modulation programming. The two-attack duet now produces 39 writes over seven ticks.
+
+In 1941 the corresponding counts were 32 after VOL, 32 after INSTR and zero after NOTE. The [1941 model](#1941-fm-records) now matches all 16 groups of four TL writes.
+
+For a controlled run use `python3 scripts/probe_cps1_hoot.py /path/to/roms --levels`. The [generator](../../../scripts/cps1_level_probe.mjs) supplies original scores and 40-byte test records. Lua changes only the private MAME memory image before sending the command. The file on disk keeps its checked hash. The probe compares each channel's ordered TL data bytes after checking the four initial silence writes.
+
+- Four runs covered 96 semitone indices and low scale nibble 0–15 at volume 127. All 1,536 values matched.
+- One run covered eight algorithms, nine volumes (127, 126, 119, 111, 96, 80, 64, 32, 0) and four operator slots. All 288 values matched.
+- An exploratory held-note test with VOL 127, 80 and 60 and rests between commands produced no intermediate TL group. The next attack used 60.
+
+The following integer model fits those observations. For transposed semitone index k (OCTAVE 3 and NOTE 1 give 36 before transpose), compute s = max(0, floor((k − 10) × 2 / 3)), then m = min(255, round(s × 256 / 52)). Add floor(m × lowScale / 128) to the existing static slot level. Carriers add 3 + 127 − VOL and clamp at 127. Modulators retain the low seven bits. This is an empirical fit. Upper scale bits, master gain, extreme overflow, ties and other revisions need separate experiments.
+
+## 1941 FM records
+
+Scope is the 2.00 audio CPU image identified in [Audio ROM comparison](#audio-rom-comparison). The big-endian pointer at $1001 points to $10DB. Read taps near $0946/$0948 and $0957 showed the pointer and a stride of 32 bytes. The comparison bounds the local slice at $1DDB (104 slots). This bound is specific to the probe.
+
+| Record offset (decimal) | Observed YM2151 programming |
+| --- | --- |
+| 0 | NOTE key bits 3–6 for $08. The preview only uses valid operator mask bits. |
+| 1–6 | Nonzero +1 enables writes to $1B, $18, $19, $19 using +2, +3, +4 OR $80, +5. Then $38+ch gets +6, or zero if disabled. |
+| 7 | $20+ch gets (previous AND $C0) OR byte 7. Reset routing defaults to both outputs. |
+| 8–11, 16–31 | Groups $40, $80, $A0, $C0, $E0 in that order. Each group uses offsets 0, 8, 16, 24 plus channel. |
+| 12–15 | Four TL base values. INSTR writes these last with track volume applied. VOL repeats this group immediately. |
+
+The first carrier algorithm per register slot is 7, 5, 4, 0. Modulators pass through unchanged. For carriers the empirical rule is `min(127, (base + 127 - VOL) & 255)`. Before the first INSTR, VOL behaved like zero bases and algorithm 0. Default VOL was 127. PAN writes `(previous & 63) | operand`. On algorithm 4, PAN 1 followed by PAN 64 left algorithm 5 active ($45). VOL 100 then raised slot 2 TL from 22 to 49. Reloading the instrument restores its low bits.
+
+The Stage 1 prefix matched 8/8 patch sequences from the first modeled register through TL after filtering YM timer registers $10, $11, $12 and $14. Only 2/8 were contiguous without filtering. All 64 TL writes matched by channel, address, order and value across VOL and INSTR. This does not verify IRQ placement.
+
+Run `python3 scripts/probe_cps1_hoot.py /path/to/roms --levels200`. Two original eight-track scores replace only in-memory data. The test checks 16 INSTR and 48 PAN windows, with alternating LFO enable, eight algorithms, PAN operands 0, 1, 16, 32, 64, 128, 192, 255 and repeated routing changes. Both runs matched all 256 TL data bytes each (one load plus seven volume changes per channel), including high-bit and wrap cases. Initial and final silence writes are checked separately in the probe. The INSTR windows overlap the TL test. Additional NOTE modulation, special key flags, exact timing, MASTER_VOL and end-of-track silencing in the preview remain open.

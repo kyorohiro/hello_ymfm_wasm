@@ -40,30 +40,34 @@ export function fm425Route(channel, record, outputBits) {
 // that slot feeds the output rather than another operator.
 const firstCarrierAlgorithm = [7,5,4,0];
 
-function slotLevel(record, slot, trackVolume) {
+// Empirical 4.25 model for SF2CE. See VERIFICATION.md, NOTE levels.
+// key is the transposed semitone index before the YM2151 C# offset.
+function slotLevel(record, slot, trackVolume, key) {
   const packed = record[10 + slot * 3];
   const base = 16 + (packed & 15) - Math.floor(30 * ((packed >> 4) & 7) / 16)
     + record[8 + slot * 3];
-  if ((record[5] & 7) < firstCarrierAlgorithm[slot]) return base & 127;
-  return Math.min(127, base + 127 - trackVolume);
+  const step = Math.max(0, Math.floor((key - 10) * 2 / 3));
+  const scale = Math.min(255, Math.round(step * 256 / 52));
+  const scaled = base + ((scale * (record[9 + slot * 3] & 15)) >> 7);
+  if ((record[5] & 7) < firstCarrierAlgorithm[slot]) return scaled & 127;
+  return Math.min(127, scaled + 3 + 127 - trackVolume);
 }
 
-export function fm425VolumeWrites(channel, record, volume) {
-  return firstCarrierAlgorithm.flatMap((threshold, slot) => (record[5] & 7) >= threshold
-    ? [{register:0x60 + channel + slot * 8, value:slotLevel(record,slot,volume)}] : []);
+export function fm425VolumeWrites(channel, record, volume = 127, key = 0) {
+  return firstCarrierAlgorithm.map((_,slot) => ({
+    register:0x60 + channel + slot * 8, value:slotLevel(record,slot,volume,key)
+  }));
 }
 
-export function fm425Patch(channel, record, outputBits = 0xc0, trackVolume = 127) {
+export function fm425Patch(channel, record, outputBits = 0xc0) {
   const algorithm = record[5] & 7, feedback = (record[5] >> 3) & 7;
   const writes = [fm425Route(channel, record, outputBits)];
-  // Parameter-major, then TL, as observed in the SF2 register captures.
+  // Parameter-major. Four TL writes follow at NOTE, even on repeated attacks.
   // Keep the full batch even when the previous instrument shares values.
   for (const [base,index] of [[0x40,20],[0x80,24],[0xa0,28],[0xc0,32],[0xe0,36]]) {
     for (let slot = 0; slot < 4; slot++)
       writes.push({register:base + channel + slot * 8,value:record[index+slot]});
   }
-  for (let slot = 0; slot < 4; slot++)
-    writes.push({register:0x60 + channel + slot * 8,value:slotLevel(record,slot,trackVolume)});
   return {algorithm,feedback,keyMask:fm425KeyMask(record),writes};
 }
 
@@ -86,7 +90,10 @@ export function patchRegisterLines(writes, keyMask=15) {
   for(const {register,value} of writes){
     const word=hex(register)+'←'+hex(value);
     if(register<0x40){
-      lines.push('Route / FB / Alg · '+word);
+      const label = register===27 ? 'LFO waveform' : register===24 ? 'LFO rate' :
+        register===25 ? (value&128 ? 'PM depth' : 'AM depth') :
+        register>=56 ? 'PMS / AMS' : 'Route / FB / Alg';
+      lines.push(label+' · '+word);
       previous=undefined;
       continue;
     }
@@ -97,4 +104,46 @@ export function patchRegisterLines(writes, keyMask=15) {
     previous={field,slot};
   }
   return lines;
+}
+
+// V2.00 (1941). Register slots are ordered OP1, OP3, OP2, OP4.
+// Original sine and two-operator examples, independent of game data.
+export const demoFm200 = Uint8Array.of(
+  120,0,0,0,0,0,0,7, 1,1,1,1,18,127,127,127,
+  31,31,31,31,0,0,0,0, 0,0,0,0,15,15,15,15,
+  120,0,0,0,0,0,0,4, 2,1,1,1,28,127,18,127,
+  31,31,31,31,0,0,0,0, 0,0,0,0,15,15,15,15
+);
+
+export function readFm200Table(bytes) {
+  if (!(bytes instanceof Uint8Array) || !bytes.length || bytes.length % 32 || bytes.length > 256 * 32)
+    throw RangeError('Expected 1–256 complete 32-byte FM instruments');
+  return Array.from({length: bytes.length / 32}, (_, i) => new Uint8Array(bytes.subarray(i*32,i*32+32)));
+}
+
+export function fm200Route(channel, previous, operand) {
+  return {register:32+channel,value:(previous & 63) | operand};
+}
+
+export function fm200Levels(channel, record, volume=127, route=record[7]) {
+  return firstCarrierAlgorithm.map((threshold, slot) => {
+    const base = record[12+slot];
+    // The accumulator wraps before the high-bit saturation check.
+    const value = (route&7) < threshold ? base : Math.min(127,(base+127-volume)&255);
+    return {register:96+8*slot+channel,value};
+  });
+}
+
+export function fm200Patch(channel, record, previous=192, volume) {
+  const writes = [];
+  if (record[1]) {
+    writes.push({register:27,value:record[2]}, {register:24,value:record[3]},
+      {register:25,value:128|record[4]}, {register:25,value:record[5]});
+  }
+  writes.push({register:56+channel,value:record[1]?record[6]:0}, {register:32+channel,value:(previous&192)|record[7]});
+  for (const offset of [8,16,20,24,28]) {
+    for (let i=0;i<4;i++) writes.push({register:offset*8+i*8+channel,value:record[offset+i]});
+  }
+  writes.push(...fm200Levels(channel,record,volume));
+  return {writes,algorithm:record[7]&7, feedback:(record[7]>>3)&7, keyMask:(record[0]>>3)&15};
 }

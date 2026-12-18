@@ -25,6 +25,23 @@ In **Disassembly** or **Hex**, choose **Follow** to select a track. Before playb
 
 Disassembly follows reachable branches and labels shared entries. Hex includes padding and unused bytes. Invalid headers are rejected. Reachable unknown or truncated instructions, overlaps and invalid destinations restrict the binary to inspection. The importer assumes a single supplied address window and does not scan a game ROM or emulate bank switching.
 
+### Export a sequence and register trace
+
+Select a score, then open **☰ → Export**.
+
+- **Sequence Binary…** assembles the current text including unsaved edits at `$4000`. For binary input it saves the entire original address window, including any unused bytes.
+- **Sequence + Register Trace…** creates a ZIP containing `sequence.bin`, `trace.json` and `config.json`. Select 1–4096 ticks starting at tick 0. The default is 256. An earlier END shortens the window. Use a smaller window if the preview reaches 100,000 instructions or 50,000 writes.
+
+Export runs a separate preview with the current driver, mapping, tables, sample bank, OKI voice and attenuation. It leaves playback and the PC unchanged. Timing uses the 62.5 Hz preview clock, initial tempo 32 and timestamps in 44,100 Hz units. Each write includes its tick, slot, instruction PC and mnemonic. The trace omits manual stop commands, pauses and browser scheduling delays. An empty write window, interpreter fault or suspended tempo before the requested end produces an error.
+
+To reproduce the duet, select `duet.seq`, driver 4.25 and the default banks. Export the ZIP, extract it to `/tmp/duet` and run from the repository root.
+
+```sh
+node scripts/compare_cps1_sequence.mjs /tmp/duet/trace.json /tmp/duet/config.json
+```
+
+The config records SHA-256 fingerprints. For custom inputs add local file paths under `fmInstrumentTable`, `okiInstrumentTable` or `sampleBank` relative to config.json. For the OKI instrument table use the same loaded slice (up to 512 bytes). A null OKI table disables it. The ZIP excludes separate bank files. It includes the complete sequence image and the values written to the chips, so keep private inputs and their exports local.
+
 ### JavaScript in Code
 
 Open [examples/sequence.js](../examples/sequence.js) and press Run. The example loads the current Files text, including unsaved edits. Look in the browser console for the state and trace.
@@ -52,7 +69,7 @@ await song.play();
 ```
 
 - `build` also accepts a complete score string. `create(sourceOrBytes, options)` returns a player synchronously. `load(pathOrBytes, options)` resolves Files paths asynchronously. Supply a mapped song image as a Uint8Array with the same version and base used for assembly. Defaults are version `'4.25'`, base 0x4000 and headerAddress equal to base.
-- Set `fmInstrumentTable` and `okiInstrumentTable` to raw V4.25 table bytes. `sampleBank` accepts a sample ROM as a Uint8Array or, with load, a Files bank path. The defaults are the original duet banks, OKI voice 1 and attenuation 1. Use `voice` (1–4) and `attenuation` (0–15) to change audition routing. These settings are independent of the Sequencer panel.
+- Use raw FM records for the selected revision (2.00 or 4.25) in `fmInstrumentTable`. The `okiInstrumentTable` option uses V4.25 records. `sampleBank` accepts a sample ROM as a Uint8Array or, with load, a Files bank path. The defaults are the original duet banks, OKI voice 1 and attenuation 1. Use `voice` (1–4) and `attenuation` (0–15) to change audition routing. These settings are independent of the Sequencer panel.
 - Await `play()` to start. Playback continues after the script returns. One Code song can be active at a time. `pause()` freezes both chip renderers. `await song.step()` advances one logical tick across all tracks while paused or idle. The paused renderers remain frozen until `resume()`. Step returns null at end. `stop()` silences the player and preserves inspection data until the next start. `reset()` also clears the trace and rewinds. The Code Stop button ends the worker.
 - `getState()` snapshots the score and transport. `getTrace()` returns up to 1024 recent groups of FM writes and OKI commands with their tick, slot, PC and mnemonic. It excludes transport cleanup. This is a trace of the preview engine. Timing uses the same approximate audition clock as the panel. Original driver IRQ timing and OKI voice allocation remain open.
 
@@ -73,7 +90,7 @@ Each press executes one CPS1 score opcode across the active tracks. A single opc
 
 ### Monaco editing
 
-Press Ctrl+Space for instructions. After `TRACK` the editor lists unused slots. After `GOTO` or the final comma of `LOOP` and `LOOP_BREAK`, it lists labels from the current track. In V4.25, type `INSTR ` to inspect FM algorithms and feedback or OKI phrase numbers from the selected instrument tables. The OKI sample bank determines whether a phrase is playable.
+Press Ctrl+Space for instructions. After `TRACK` the editor lists unused slots. After `GOTO` or the final comma of `LOOP` and `LOOP_BREAK`, it lists labels from the current track. Type `INSTR ` to inspect FM algorithms and feedback in 2.00 or 4.25, and OKI phrase numbers in 4.25. The OKI sample bank determines whether a phrase is playable.
 
 Hover over an instruction for its operand ranges and audition behavior. A space or comma opens parameter help. Red underlines identify the first assembler error. Editing the source or changing the driver revision runs validation again. The fallback text area still checks assembly on Play or Step.
 
@@ -89,7 +106,7 @@ Choose **Editor** to write a score, **Disassembly** for the linear instruction l
 
 **Step tick** executes all ready tracks for one score tick. The trace shows the slot, PC, source line and instruction in execution order. Select a line number to locate it in the editor. Stop, editing the source, or changing the driver revision rewinds execution; switching workspace modes preserves the current session. The sequence picker and Files share the same editable .seq files. The **Chip writes / reason** column lists the KC, KF and Key On register/value pairs generated for a plain FM note. They are available to JavaScript as `frame.instructions[i].fmPreview.writes`. When a previewed FM note’s positive gate counter reaches zero, **Gate end** shows the Key Off write. Its PC and line link point to the originating NOTE, and the note's starting tick distinguishes repeats of the same line. Play advances the same ticks automatically. Pause freezes the sequencer’s FM and OKI renderers and retains the time left until the next tick. Resume continues the interval. Stop silences both and rewinds.
 
-The preview interprets the packed note, octave and signed transposes, then uses the Synth's OPM pitch encoder at nominal tuning. A loaded V4.25 record supplies its signed transpose and key mask. Without a mapped record the pitch preview uses zero instrument transpose and four enabled operators. The 4.25 preview updates carrier TL on VOL. Original driver rounding, sub-tick timing and MASTER_VOL scaling remain open. For a tie or its continuation, nonzero portamento, a bend outside the supported revision, or a pitch outside the encodable range, the column gives the reason for omitting the preview. [Reference capture and comparison](VERIFICATION.md#fm-note-register-preview)
+The preview interprets the packed note, octave and signed transposes, then uses the Synth's OPM pitch encoder at nominal tuning. A loaded V4.25 record supplies its signed transpose and key mask. Without a mapped record the pitch preview uses zero instrument transpose and four enabled operators. V2.00 writes TL on VOL and INSTR. V4.25 applies the stored volume on NOTE. Original driver rounding, sub-tick timing and MASTER_VOL scaling remain open. For a tie or its continuation, nonzero portamento, a bend outside the supported revision, or a pitch outside the encodable range, the column gives the reason for omitting the preview. [Reference capture and comparison](VERIFICATION.md#fm-note-register-preview)
 
 Select **Synth | Sequencer | Code**. The Sequencer design follows Tetorica MP2K's text editor: one instruction per line, comma-separated operands, labels ending in a colon and comments starting with two semicolons. The score assembles to CPS1 bytes. JavaScript remains available in Code.
 
@@ -247,7 +264,9 @@ After each manual step, the **Track monitor** shows the interpreter state for ea
 
 **Step tick** auditions FM on the Synth FM mixer bus. Each note starts on its step and stays audible until a later step releases it. Stop, leaving Sequencer, or reaching the end silences the audition.
 
-In driver **4.25**, choose **FM instrument table**. The example bank has two original voices. **Load binary…** accepts an extracted table starting at instrument 0, with 1–128 complete 40-byte records. Expand an INSTR event to inspect Algorithm, Feedback and the patch writes. Other revisions retain the single original audition instrument. To compare both V4.25 voices on the same note, step through:
+In driver **2.00**, use **FM instrument table → Load binary…** for a raw slice starting at instrument 0 (32 bytes per entry, up to 256 entries). The two example instruments are original. Step through `INSTR 1`, `VOL 100`, `PAN 192` and inspect the register monitor. Use 64, 128 or 192 to select output bits. Low PAN bits can change the algorithm and feedback. See [1941 FM records](VERIFICATION.md#1941-fm-records). Switching revisions resets an incompatible table selection.
+
+In driver **4.25**, choose **FM instrument table**. The example bank has two original voices. **Load binary…** accepts an extracted table starting at instrument 0, with 1–128 complete 40-byte records. Expand an INSTR event to inspect Algorithm, Feedback and the patch writes. 3.50 and 5.x retain the single original audition instrument. To compare both V4.25 voices on the same note, step through:
 
 ```text
 TRACK FM1
@@ -258,7 +277,7 @@ TRACK FM1
     END
 ```
 
-The audition applies signed instrument transpose and a static TL conversion at maximum master volume. The instrument summary displays the key mask and shows On/Off for each parameter slot. Mask bits $08, $20, $10 and $40 select parameter slots 1 through 4 respectively. Mask zero releases the channel. LFO, key scaling and live driver volume updates await verification. [Verification](VERIFICATION.md#v425-fm-instrument-table)
+The audition applies signed instrument transpose and key-dependent TL at NOTE. The instrument summary displays the key mask and shows On/Off for each parameter slot. Mask bits $08, $20, $10 and $40 select parameter slots 1 through 4 respectively. Mask zero releases the channel. LFO and additional key-scaling modes await verification. [Verification](VERIFICATION.md#v425-fm-instrument-table)
 
 For V4.25 FM audition, `PAN 0` selects left, `PAN 16` both outputs and `PAN 32` right. A PAN event updates only the output bits in the channel register; a later INSTR keeps the selected routing. Other operands are shown as “Unverified pan value” and leave the audition routing in place. The following fixture uses the step interpreter's zero gate to hold a note. Step to ticks 0, 3 and 6 to hear its position change.
 
@@ -275,7 +294,7 @@ TRACK FM1
     END
 ```
 
-In the V4.25 FM audition, put `VOL 111` in place of a PAN command above to hear the held note become quieter. Use `VOL 127` to restore the instrument level. **TL (audition)** lists the carrier writes. The setting follows its track across instrument changes. Values above 127 leave the last audition level in place. The track-volume formula is provisional. [Capture windows and RMS comparison](VERIFICATION.md#v425-track-volume-audition)
+In the V4.25 FM audition, play `NOTE 13, 1`, then `VOL 111` and the same NOTE again. VOL stores a track value for the next attack. The first note retains its level. INSTR writes the route and twenty operator settings. Each previewed NOTE writes all four TL values before KC, KF and Key On. Values above 127 retain the previous valid volume. See [NOTE levels](VERIFICATION.md#note-levels) for measured limits.
 
 
 For V4.25 FM, replace the PAN commands in the example with `BEND 128` and `BEND 0` to lower a held note by half a semitone and restore it. BEND also applies to the next NOTE. The audition reads bits 7–2 as a signed offset in 1/64-semitone steps: $7C is +31, $80 is −32, and $FC is −1. The register preview shows KC borrowing from the previous semitone for negative offsets. Tie and portamento combinations still require a driver trace. [Pitch comparison](VERIFICATION.md#v425-fm-bend-audition)

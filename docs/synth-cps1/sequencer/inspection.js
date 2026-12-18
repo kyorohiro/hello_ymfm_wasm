@@ -54,6 +54,6 @@ export function explainEvent(item, result, version) {
   if (op === 'PORTAMENTO' && item.bytes[1]) return 'State only · glide not implemented in audition';
   if (op === 'BEND') return version === '4.25' ? 'State · no held FM pitch' : 'State only · bend audition requires 4.25';
   if (op === 'PAN' || op === 'VOL')
-    return version === '4.25' ? 'State · waiting for a valid INSTR' : 'State only · FM audition of '+op+' requires 4.25';
+    return ['2.00','4.25'].includes(version) ? 'State · waiting for a valid INSTR' : 'State only · FM audition of '+op+' requires 4.25';
   return 'State · no immediate write';
 }

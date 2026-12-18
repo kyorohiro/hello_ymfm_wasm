@@ -2,13 +2,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {observePatchOrder,patchTiming} from './cps1_patch_order.mjs';
-import {demoFm425,fm425Patch} from '../docs/synth-cps1/sequencer/fm-audition.js';
+import {demoFm425,fm425Patch,fm425VolumeWrites} from '../docs/synth-cps1/sequencer/fm-audition.js';
 
 test('normalize channel and pan while distinguishing TL, shape and key masks',()=>{
   const rows=[], write=observePatchOrder(row=>rows.push(row));
   for(const ch of [0,7]){
     write(8,ch);
-    for(const w of fm425Patch(ch,demoFm425,ch?128:64).writes) write(w.register,w.value);
+    for(const w of [...fm425Patch(ch,demoFm425,ch?128:64).writes,...fm425VolumeWrites(ch,demoFm425)]) write(w.register,w.value);
     write(40+ch,64);
     write(48+ch,ch?232:12);
     write(8,120+ch);
@@ -46,7 +46,7 @@ test('require known state and an explicit release, reject duplicate or reversed 
 
 test('estimate skipped positions using only full batches and separate TL timing',()=>{
   const stats=patchTiming(), write=observePatchOrder(stats.add);
-  const patch=fm425Patch(0,demoFm425).writes;
+  const patch=[...fm425Patch(0,demoFm425).writes,...fm425VolumeWrites(0,demoFm425)];
   for(const start of [0,200]){
     write(8,0,start);
     for(const [i,{register,value}] of patch.entries()){

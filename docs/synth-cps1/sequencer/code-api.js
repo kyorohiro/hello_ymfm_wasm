@@ -2,7 +2,7 @@
 import {assembleSong} from './assembler.js';
 import {AuditionClock} from './audition-clock.js';
 import {dispatch, duetTable, eventsForTick} from './dispatch.js';
-import {demoFm425} from './fm-audition.js';
+import {demoFm200, demoFm425} from './fm-audition.js';
 import {createOkiAuditionRom, okiStartBytes} from './oki-audition.js';
 import {Cps1Score} from './score.js';
 import {playableSamples} from '../sample-view.js';
@@ -30,7 +30,7 @@ export function createSequenceApi(host) {
     const bank = new Uint8Array(rom);
     const phrases = playableSamples(bank);
     const bytes = source instanceof Uint8Array ? new Uint8Array(source) : build(source,options);
-    const defaults = version === '4.25' ? {fmInstrumentTable:demoFm425,okiInstrumentTable:duetTable} : {};
+    const defaults = version === '4.25' ? {fmInstrumentTable:demoFm425,okiInstrumentTable:duetTable} : version === '2.00' ? {fmInstrumentTable:demoFm200} : {};
     const score = Cps1Score.fromBinary(bytes,{...defaults,...options,version,base});
     const audible = new Set(), trace = [];
     let clock = new AuditionClock(), timer, deadline, delay = 0, state = 'ready';

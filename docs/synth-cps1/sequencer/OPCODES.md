@@ -1,6 +1,6 @@
 # CPS1 V2 opcode survey
 
-All entries below describe the [pinned VGMTrans V2 decoder and its tables](../REFERENCES.md). Operand lengths exclude the opcode. A range covers every byte in the range. These are decoder observations for the revisions listed in the [design](README.md). Actual driver effects, register values, timing and write order are unverified throughout. Mnemonics are working editor names.
+All entries below describe the [pinned VGMTrans V2 decoder and its tables](../REFERENCES.md). Operand lengths exclude the opcode. A range covers every byte in the range. These are decoder observations for the revisions listed in the [design](README.md). See [audio ROM comparisons](VERIFICATION.md#audio-rom-comparison) for measured exceptions to the decoder-only evidence. Mnemonics are working editor names.
 
 | Hex | Operand bytes | Reader interpretation and state | Chip question for capture |
 | --- | --- | --- | --- |
@@ -11,8 +11,8 @@ All entries below describe the [pinned VGMTrans V2 decoder and its tables](../RE
 | 04 | 1 | Merge operand with note state after masking old state with 97 hex. | Can change multiple later note properties. |
 | 05 | 2 | Big-endian ticks per iteration, interpreted with eight fractional bits. | Measure actual IRQ cadence, accumulator carry and tempo scope. |
 | 06 | 1 | Set gate factor for subsequent notes. | Determine cutoff tick and effect on OKI. |
-| 07 | 1 | Track volume. OKI export uses the low nibble of 8 minus the operand for attenuation lookup. | V4.25 FM audition adjusts carrier TL. [Observed writes and provisional formula](VERIFICATION.md#v425-track-volume-audition). Verify original operand arithmetic and OKI nibble. |
-| 08 | 1 | Instrument index. FM reader also looks up instrument transpose. | Capture patch register order and version-specific OKI mapping. |
+| 07 | 1 | Track volume. OKI export uses the low nibble of 8 minus the operand for attenuation lookup. | [V2.00 FM](VERIFICATION.md#1941-fm-records) rewrites all four TL registers immediately. V4.25 FM audition stores VOL and emits levels on NOTE. [Observed timing](VERIFICATION.md#note-levels). [Observed writes and provisional formula](VERIFICATION.md#v425-track-volume-audition). Verify original operand arithmetic and OKI nibble. |
+| 08 | 1 | Instrument index. V2.00 FM uses a 32-byte record with key bits at +0. V4.25 FM uses 40 bytes with signed transpose at +0. | [V2.00 INSTR order and levels](VERIFICATION.md#1941-fm-records). Verify other revisions separately. |
 | 09 | 1 | Clear low three state bits then OR operand to select octave. | Affects later notes. |
 | 0A | 1 | Global transpose, signed. | Test scope and FM pitch boundaries. |
 | 0B | 1 | Track transpose. | Test signed boundaries and OKI behavior. |
@@ -22,7 +22,7 @@ All entries below describe the [pinned VGMTrans V2 decoder and its tables](../RE
 | 12–15 | 3 | For corresponding slot at count 1, clear slot, merge first operand into note state as in 04, and jump using next two bytes. Otherwise skip operands. | Verify last iteration and state at destination. |
 | 16 | 2 | Unconditional jump. | Compare cycle length and event order at loop boundary. |
 | 17 | 0 | End track. | Measure key release and remaining OKI playback. |
-| 18 | 1 | Pan, reader describes 00 left, 10 hex centre, 20 hex right. | V4.25 step audition routes the three anchors. Intermediate thresholds, driver update time and OKI handling remain open. |
+| 18 | 1 | Pan, reader describes 00 left, 10 hex centre, 20 hex right. | V2.00 FM writes (previous & $3F) OR operand, including low bits. V4.25 step audition routes the three anchors. Intermediate thresholds, driver update time and OKI handling remain open. |
 | 19 | 1 | Unknown. | Unknown. |
 | 1A | 1 | Reader updates sequence master volume. | Measure when already-sounding channels change. |
 | 1B | 1 | Possible vibrato depth. | Unknown. |
