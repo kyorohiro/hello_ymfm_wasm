@@ -37,7 +37,7 @@ END`);
   assert.deepEqual(read(),{
     Instrument:null, Octave:2, 'Octave +2':'On','Octave offset':48,Tie:'Off',
     'Duration table':0,'Next table':2,'Gate factor':64,Transpose:-2,'Global cmd':null,
-    'Global FM':-1,'Bend raw':128,Portamento:null,Volume:0,Pan:0,'TL bias':127,'Master cmd':0
+    'Global FM':-1,'Bend raw':128,Portamento:null,Volume:0,'Pan cmd':0,'TL bias':127,'Master cmd':0
   });
   score.stepTick();
   assert.equal(read()['Next table'],'Off');

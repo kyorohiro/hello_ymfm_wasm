@@ -451,20 +451,22 @@ TRACK FM1
 
 The audition applies signed instrument transpose and key-dependent TL at NOTE. The instrument summary displays the key mask and shows On/Off for each parameter slot. Mask bits $08, $20, $10 and $40 select parameter slots 1 through 4 respectively. Mask zero releases the channel. See [hardware LFO measurements](VERIFICATION.md#hardware-lfo-on-instrument-load). Additional key-scaling modes await verification. [Verification](VERIFICATION.md#v425-fm-instrument-table)
 
-For V4.25 FM audition, `PAN 0` selects left, `PAN 16` both outputs and `PAN 32` right. A PAN event updates only the output bits in the channel register; a later INSTR keeps the selected routing. Other operands are shown as “Unverified pan value” and leave the audition routing in place. The following fixture uses a tie to hold a note. Step to ticks 0, 3 and 6 to hear its position change.
+In **2.00 (1941)**, step to ticks 0, 3 and 6 to hear left, both and right on a held FM note. PAN 0 mutes both outputs. Keep the lower six bits clear unless you intend to OR them into feedback and algorithm. INSTR replaces these fields while retaining the output selection.
 
 ```text
 TRACK FM1
-    PAN 0
+    PAN 64
     INSTR 1
     TOGGLE_TIE
     NOTE 13, 1
-    PAN 16
+    PAN 192
     REST 1
-    PAN 32
+    PAN 128
     REST 1
     END
 ```
+
+In **4.25 (SF2CE)** the same [PAN commands](VERIFICATION.md#fm-pan-on-two-drivers) leave the FM output unchanged. Compare **Pan cmd** in the track view with **LR** in the YM2151 monitor.
 
 In the V4.25 FM audition, play `NOTE 13, 1`, then `VOL 111` and the same NOTE again. VOL stores a track value for the next attack. The first note retains its level. INSTR sets modulation sensitivity before the route and twenty operator settings. Each previewed NOTE writes all four TL values before KC, KF and Key On. Values above 127 retain the previous valid volume. See [NOTE levels](VERIFICATION.md#note-levels) for measured limits.
 
@@ -482,7 +484,7 @@ Open **Track**, then click a slot such as **FM1** or **OKI1**. **Track state** f
 
 - **Octave** shows bits 0–2. **Octave +2** shows bit 3. **Octave offset** combines both in semitones. **Duration table** is the base table. **Next table** overrides it for one NOTE or REST.
 - **Transpose** and **Global cmd** show signed operands from the selected track. **Global FM** shows the current shared transpose used by FM pitch calculations, initially zero. An instruction on another track can change it.
-- **Bend raw**, **Portamento**, **Volume**, **Pan**, **TL bias** and **Master cmd** show operand bytes. In particular, MASTER_VOL does not move the browser's Master slider. Master cmd shows the last operand issued by the selected track. All 4.25 tracks share the most recently executed setting.
+- **Bend raw**, **Portamento**, **Volume**, **Pan cmd**, **TL bias** and **Master cmd** show operand bytes. In particular, MASTER_VOL does not move the browser's Master slider. Master cmd shows the last operand issued by the selected track. All 4.25 tracks share the most recently executed setting.
 - **Sent** means the browser posted a register batch or OKI commands to the audio port. A Key Off or muted instrument can still be silent. **No write** explains state changes, waits, and suppressed events. **Preview only** marks calculated register values withheld from the chip. The most recent skipped NOTE for each track remains visible with its tick and source line.
 
 Try this original score with driver 4.25 and the example FM bank.

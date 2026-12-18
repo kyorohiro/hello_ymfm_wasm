@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {fm200Patch, fm200Levels, fm200Route, readFm200Table, fm425KeyMask, fm425Patch, fm425Route, fm425VolumeWrites, readFm425Table} from './fm-audition.js';
+import {fm200Patch, fm200Levels, fm200Route, readFm200Table, fm425KeyMask, fm425Patch, fm425VolumeWrites, readFm425Table} from './fm-audition.js';
 import {okiAttenuation425, previewOkiPhrase, readOkiInstrumentTable} from './oki-phrase.js';
 import {fmBasePitch, previewFmNote, pitchWrites, nextSlide} from './fm-note.js';
 import {Cps1Track} from './track.js';
 
 import {readSongHeader, slotOrder} from './song-header.js';
-
-const fmPanAnchors = new Map([[0,0x40], [0x10,0xc0], [0x20,0x80]]);
 
 // SF2CE interleaves OKI with FM pairs. Binary pointers stay in header order.
 // See VERIFICATION.md, simultaneous tempo writes.
@@ -155,14 +153,8 @@ export class Cps1Score {
               row.fmPreview = {writes:fm200Levels(channel,record,volume,previous)};
             }
           }
-          if (this.#version === '4.25' && this.#fmTable && row.mnemonic === 'PAN' && slot.startsWith('FM')) {
-            const bits = fmPanAnchors.get(row.bytes[1]);
-            if (bits === undefined) row.fmPreview = {reason:'Unverified pan value'};
-            else {
-              this.#fmOutputs.set(slot, bits);
-              const record = this.#fmTable[track.getState().instrument];
-              if (record) row.fmPreview = {writes:[fm425Route(Number(slot.slice(2))-1, record, bits)]};
-            }
+          if (this.#version === '4.25' && row.mnemonic === 'PAN' && slot.startsWith('FM')) {
+            row.fmPreview = {reason:'SF2CE · PAN consumed without changing FM output'};
           }
           if (this.#version === '4.25' && this.#fmTable && row.mnemonic === 'VOL' && slot.startsWith('FM')) {
             const volume = row.bytes[1];
@@ -174,7 +166,7 @@ export class Cps1Score {
           }
           if (this.#version === '4.25' && this.#fmTable && row.mnemonic === 'INSTR' && slot.startsWith('FM')) {
             const record = this.#fmTable[row.bytes[1]];
-            if (record) row.fmPatch = fm425Patch(Number(slot.slice(2))-1, record, this.#fmOutputs.get(slot));
+            if (record) row.fmPatch = fm425Patch(Number(slot.slice(2))-1, record);
           }
           if (row.mnemonic === 'NOTE' && slot.startsWith('FM')) {
             const state = track.getState();

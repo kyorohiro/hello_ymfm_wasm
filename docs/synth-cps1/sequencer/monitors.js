@@ -21,7 +21,7 @@ export function createMonitors($, showLine) {
   const inspector = new Ym2151VoiceInspector();
   const history = [];
   let tracks = {}, voices = [];
-  const pitched = new Set();
+  const pitched = new Set(), routed = new Set();
   function renderFm() {
     if (fm.hidden) return;
     const {channels,lfo} = inspector.read();
@@ -33,8 +33,8 @@ export function createMonitors($, showLine) {
       const route = (pan.left ? 'L' : '') + (pan.right ? 'R' : '');
       return [slot, active ? 'On' : 'Off', state?.instrument,
         pitched.has(channel) ? hex(keyCode)+' / '+hex(keyFraction << 2) : null, state?.volume,
-        route || '—', route ? algorithm : null, pms+' / '+ams,
-        operators.map((op,i)=>op.am ? i+1 : '–').join(''), route ? operators.map(op=>op.tl).join(' / ') : null];
+        routed.has(channel) ? route || 'Mute' : null, routed.has(channel) ? algorithm : null, pms+' / '+ams,
+        operators.map((op,i)=>op.am ? i+1 : '–').join(''), routed.has(channel) ? operators.map(op=>op.tl).join(' / ') : null];
     }));
   }
   function renderPcm() {
@@ -72,6 +72,7 @@ export function createMonitors($, showLine) {
       for (const {slot,line,writes,commands,timeMs,tick:eventTick=tick} of groups) {
         for (const {register,value} of writes) {
           inspector.observeWrite(register,value);
+          if (register >= 0x20 && register < 0x28) routed.add(register - 0x20);
           if (register >= 0x28 && register < 0x30) pitched.add(register - 0x28);
         }
         const bytes = writes.length ? writes.map(w=>hex(w.register)+'←'+hex(w.value)) : commands.map(hex);
@@ -95,6 +96,7 @@ export function createMonitors($, showLine) {
       tracks = {};
       inspector.reset();
       pitched.clear();
+      routed.clear();
       history.length = 0;
       renderLog();
       renderFm();

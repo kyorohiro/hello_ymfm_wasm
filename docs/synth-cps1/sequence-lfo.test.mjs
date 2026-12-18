@@ -22,11 +22,11 @@ test('SF2CE separates the shared LFO, local sensitivity and reset after attack',
   assert.deepEqual(bytes().slice(0,5),prefix);
   assert.deepEqual(bytes().slice(-3),[[8,120],[1,2],[1,0]]);
   song.fade(0xf8,255);
-  assert.deepEqual(bytes().slice(22,28),[...prefix,[32,0x47]]);
+  assert.deepEqual(bytes().slice(22,28),[...prefix,[32,0xc7]]);
   for(let i=0;i<3;i++) await song.step();
   assert.ok(!bytes().some(([r])=>r===1 || r===8));
   for(let i=0;i<3;i++) await song.step();
-  assert.deepEqual(bytes().slice(-29,-27),[[56,0],[32,0x64]]);
+  assert.deepEqual(bytes().slice(-29,-27),[[56,0],[32,0xe4]]);
   assert.ok(!bytes().some(([r])=>[1,24,25,27].includes(r)));
   song.stop();
 });

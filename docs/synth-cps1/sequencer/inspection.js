@@ -23,7 +23,7 @@ export function trackFields(track, globalTranspose) {
     'Bend raw': track?.bendRaw,
     'Portamento': track?.portamentoRate,
     'Volume': track?.volume,
-    'Pan': track?.pan,
+    'Pan cmd': track?.pan,
     'TL bias': track?.tlBias,
     'Master cmd': track?.masterVolume
   };

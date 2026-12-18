@@ -158,7 +158,7 @@ def run(root, game, command, batch=None):
             """ for frame,command425,speed in events)
             script = script.replace('if frames == 30 then',schedule+'if frames == 30 then')
             env.update(CPS1_RAM_FIRST='D006', CPS1_RAM_LAST='D050')
-        if batch and batch.get('lfo'):
+        if batch and batch.get('fmTrace'):
             marker = 'D01C' if game == '1941' else 'D047'
             env.update(CPS1_RAM_FIRST=marker, CPS1_RAM_LAST=marker)
         if batch and batch.get('dispatch200'):
@@ -198,7 +198,7 @@ def run(root, game, command, batch=None):
             if result.returncode or 'SEND\n' not in result.stdout:
                 raise RuntimeError(result.stderr[-500:] + result.stdout[-300:])
             if batch:
-                if batch.get('dispatch200') or batch.get('dispatch425') or batch.get('fade425') or batch.get('lfo'):
+                if batch.get('dispatch200') or batch.get('dispatch425') or batch.get('fade425') or batch.get('fmTrace'):
                     return result.stdout.partition('SEND\n')[2]
                 if batch.get('name','').startswith('bus-'):
                     if 'lengths' in batch:
@@ -1106,12 +1106,12 @@ def check_pitch(log, batch):
           batch['name'], sum(map(len, batch['expected'])), flush=True)
 
 
-def verify_lfo(root):
-    for trial in json.loads(subprocess.check_output(['node', scripts/'cps1_lfo_probe.mjs'])):
+def verify_fm(root, kind):
+    for trial in json.loads(subprocess.check_output(['node', scripts/f'cps1_{kind}_probe.mjs'])):
         early = trial['early']
         game = '1941' if early else 'sf2ce'
         marker = ('00E3', 'D01C') if early else ('00CA', 'D047')
-        log = run(root, game, 0x40 if early else 1, dict(patch=trial['patch'], lfo=True))
+        log = run(root, game, 0x40 if early else 1, dict(patch=trial['patch'], fmTrace=True))
         actual, update, reg = [], -1, None
         for line in log.splitlines():
             if not line.startswith('CPS1BUS '):
@@ -1135,8 +1135,9 @@ def verify_lfo(root):
             i = next((i for i, pair in enumerate(zip(actual, expected)) if pair[0] != pair[1]),
                      min(len(actual), len(expected)))
             raise ValueError(f'{game} write {i}: {actual[i:i+3]} vs {expected[i:i+3]}')
-        print(game, len(actual), 'matched writes,', sum(r == 1 and v == 2 for _, r, v in actual),
-              'LFO resets', flush=True)
+        detail = (f"{sum(r == 1 and v == 2 for _, r, v in actual)} LFO resets" if kind == 'lfo'
+                  else 'PAN before ' + ('NOTE' if trial['delayed'] else 'INSTR'))
+        print(game, len(actual), 'matched writes,', detail, flush=True)
 
 
 def fade_matrix425(root, lfo=False):
@@ -1399,8 +1400,11 @@ def volume_sweep(root, mode):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[2] == '--pan':
+        verify_fm(Path(sys.argv[1]).resolve(), 'pan')
+        sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] == '--lfo':
-        verify_lfo(Path(sys.argv[1]).resolve())
+        verify_fm(Path(sys.argv[1]).resolve(), 'lfo')
         fade_matrix425(Path(sys.argv[1]).resolve(), lfo=True)
         sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] == '--fade-matrix425':
@@ -1458,6 +1462,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

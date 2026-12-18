@@ -32,7 +32,7 @@ const commands = new Map([
   ['LOOP_BREAK', [['slot 0–3','note state 0–255','label or address'], 'Jump on the last iteration and merge note state.']],
   ['GOTO', [['label or address'], 'Jump to a local label or 16-bit address.']],
   ['END', [[], 'End this track.']],
-  ['PAN', [[byte], 'V2.00 routes with bits 7–6. V4.25 FM preview supports 0 left, 16 center and 32 right.']],
+  ['PAN', [[byte], '1941 FM: 0 mute, 64 left, 128 right, 192 both. Low bits OR into feedback/algorithm. SF2CE FM consumes PAN without changing output.']],
   ['TL_BIAS', [[byte], 'SF2CE FM operator level offset on NOTE, weighted by the patch. OKI skips the byte.']],
   ['SKIP_BYTE', [[byte], '1941 (2.00) reads one byte. No sound change observed.']],
   ['MASTER_VOL', [[byte], '4.25 shares this level across tracks. Next FM attack adjusts carrier TL. Driver slots also apply it to OKI starts.']],

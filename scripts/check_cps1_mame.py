@@ -29,11 +29,11 @@ with tempfile.TemporaryDirectory() as tmp:
             # Load the first FM patch twice, then switch to the second.
             # Driver 4.25 visits OKI1 before FM1.
             io = [(0xf004,1),(0xf006,1),(0xf002,0x81),(0xf002,0x11)]
-            addresses = [0x20] + [base+8*slot for base in (64,128,160,192,224,96)
+            addresses = [0x38,0x20] + [base+8*slot for base in (64,128,160,192,224,96)
                                   for slot in range(4)]
             common = [31]*4 + [0]*8 + [15]*4
-            first = [199,1,1,1,1] + common + [18,127,127,127]
-            second = [228,3,1,1,1] + common + [16,127,21,127]
+            first = [0,199,1,1,1,1] + common + [18,127,127,127]
+            second = [0,228,3,1,1,1] + common + [16,127,21,127]
             for patch in (first[:-4],first[:-4],second):
                 for reg, value in zip(addresses[:len(patch)],patch,strict=True):
                     io.extend([(0xf000,reg),(0xf001,value)])
@@ -64,16 +64,16 @@ with tempfile.TemporaryDirectory() as tmp:
     assert [(e['address'],e['value']) for e in bus[:-1]] == io
     assert all(e['access']=='W' for e in bus[:-1])
     assert bus[-1]['access']=='R' and bus[-1]['address']==0xf002
-    assert len(capture['writes'])==72
+    assert len(capture['writes'])==75
     config = Path(tmp)/'score.json'
-    source = 'TRACK FM1\nINSTR 0\nINSTR 0\nINSTR 1\nNOTE 13, 1\nEND\nTRACK OKI1\nINSTR 0\nNOTE 12, 1\nEND'
+    source = 'TRACK FM1\nTEMPO 256\nINSTR 0\nINSTR 0\nINSTR 1\nNOTE 13, 1\nEND\nTRACK OKI1\nINSTR 0\nNOTE 12, 1\nEND'
     config.write_text(json.dumps(dict(source=source,ticks=1)))
     compare = subprocess.run(['node',scripts/'compare_cps1_sequence.mjs',trace,config],
                              capture_output=True,text=True)
     if compare.returncode!=1 or not compare.stdout:
         raise RuntimeError(compare.stderr)
     report = json.loads(compare.stdout)
-    assert report['matchedPrefix']==72 and report['firstWriteMismatch'] is None
+    assert report['matchedPrefix']==75 and report['firstWriteMismatch'] is None, report['firstWriteMismatch']
     assert report['firstTimingMismatch'] and report['maxPrefixDeltaSamples']>0
     print('Synthetic MAME',capture['mame'],'bus events',len(bus),'matched writes',
           report['matchedPrefix'],'max delta samples',report['maxPrefixDeltaSamples'])
@@ -191,7 +191,7 @@ with tempfile.TemporaryDirectory() as tmp:
     # visit, decrement thereafter. Skip target on exit and consume END.
     count = bytes.fromhex('79 b7 2801 0d 78 b7 2802 05 c0')
     loop = bytes.fromhex('7a b7 2003 56 1801 15 23 7a b7 2007 2323 7e23 1e01 c9 7e23 6e 67 7e23')
-    note = bytes.fromhex('fe2d 0603 2802 0606 48 0d c9')
+    note = bytes.fromhex('fe2d 0603 2802 0606 0e00 c9')
     routine = count + bytes.fromhex('7e23 fe20') + bytes([0x30,len(loop)]) + loop + note
     data[0x100:0x100+len(routine)] = routine
     data[0x4000:0x4000+len(song)] = song
@@ -305,7 +305,7 @@ END"""
     emit('7e23 6e 67')
     jump(0x18,'fetch')
     label('note')
-    emit('3a04d0 e620 0603 2801 05 48 0d')  # 3 or 2 ticks, gate=wait-1
+    emit('3a04d0 e620 0603 2801 05 0e00')  # 3 or 2 ticks, initial gate=0
     label('publish')
     emit('af c9')
     label('end')
@@ -555,9 +555,6 @@ END"""
     data[0x400:0x400+len(patch)] = patch
     levels = b''.join(ym(r,v) for r,v in zip(addresses[-4:],second[-4:],strict=True)) + b'\xc9'
     data[0x500:0x500+len(levels)] = levels
-    # PAN 0/16/32 indexes the three routes, retaining FB=4 and ALG=4.
-    pan = bytes.fromhex('3e20 3200f0 3a01d0 b7 3e64 280b 3a01d0 fe10 3ee4 2802 3ea4 3201f0 c9')
-    data[0x540:0x540+len(pan)] = pan
     # E=2 arms one GATE 0 release, E=1 keeps the patch initialized.
     code, labels, jumps = bytearray(), {}, []
     emit('78 b7')
@@ -582,7 +579,7 @@ END"""
     label('pan')
     emit('fe18')
     jump(0x20,'master')
-    emit('7e23 3201d0 7b b7 c44005')
+    emit('7e23 3201d0')  # publish raw PAN for inspection only
     jump(0x18,'fetch')
     label('master')
     emit('fe1a')
@@ -612,8 +609,7 @@ END"""
                for w in timer['writes'] if w['register'] not in (0x12,0x14)]
     assert len(vectors)==13 and changes==[
         *((0,r,v) for r,v in zip(addresses,second,strict=True)),
-        (0,40,16),(0,48,0),(0,8,120),(1,8,0),(3,32,100),
-        (9,32,164),(12,32,228)
+        (0,40,16),(0,48,0),(0,8,120),(1,8,0)
     ], changes[:40]
     ram = dict(slot='FM1',compareVectors=True,compareKeys=True,comparePitch=True,compareLevels=True,
                boundary=0xd009,wait=[0xd005],gate=[0xd006],pc=[0xd007,0xd008],
@@ -623,7 +619,7 @@ END"""
                             capture_output=True,text=True)
     assert result.returncode==0, result.stdout or result.stderr
     assert json.loads(result.stdout)['matchedTicks']==13
-    print('Synthetic volume, pan and master latch matched 13 ticks and 12 route/TL/pitch/key writes')
+    print('Synthetic volume, pan and master latch matched 13 ticks and 9 route/TL/pitch/key writes')
 
     # Ninth fixture. Two original ADPCM ranges with clearly separated end
     # times. A short phrase ending while the long one survives distinguishes

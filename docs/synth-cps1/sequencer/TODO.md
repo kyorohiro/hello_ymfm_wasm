@@ -8,7 +8,7 @@ The interpreter executes score bytes. The audition translates a subset of those 
 | --- | --- | --- |
 | Score and editor | Monaco text editor, assembled hex and disassembly, fetched events, loops, waits, tempo carry, tick and instruction stepping, state and traces | Mapped binary input via JS and the Sequencer panel. Single address window only. Tick scheduling and counter edge cases are preview conventions. |
 | FM table | V4.25 grouped parameter batches, four TL writes per attack, signed instrument transpose and slot mask | Preserve full batches. No inferred write cache, delay or fine tuning from instrument identity. |
-| FM playback | Plain notes, positive gate expiry, V4.25 pan anchors, carrier volume and bend | Intermediate pan and variable-tempo releases need more measurements. The volume and bend arithmetic is provisional. |
+| FM playback | Plain notes, positive gate expiry, 1941 and SF2CE FM PAN, carrier volume and bend | OKI PAN and variable-tempo releases need more measurements. The volume and bend arithmetic is provisional. |
 | OKI | Revision-dependent phrase selection, explicit audition voice and attenuation, start and stop controls | [2.00](README.md#1941-200-driver-slots) and [4.25](README.md#sf2ce-425-driver-slots) driver slots are opt-in. Original IRQ timing and bank switching remain open. |
 | Diagnostics | Slot and operator labels decoded by address in bus order, chip monitors and original demos | Register traces describe dispatched preview events. [View and package checks](VERIFICATION.md#event-view-and-package-checks) |
 
@@ -45,7 +45,7 @@ The [external MAME capture path](VERIFICATION.md#external-mame-bus-capture) pass
 | 1 | $08 INSTR followed by the same record, then a different one | Record address, prior channel state, every YM address/data pair and busy waits. Distinguish unchanged writes from capture omissions and check KF at the next attack. |
 | 2 | $01 tie off/on with same and changed notes, then $0D zero/nonzero in both directions | Log target and current pitch, gate, KC/KF and key masks through release. Include fractional endpoints and the first update after Key Off. |
 | 3 | $05 tempo, $06 gate, packed events, loops and END | Measure IRQ and accumulator carry, gate zero/underflow, simultaneous ready tracks, loop count zero and final release. |
-| 4 | $07 volume, $0C bend, $18 pan, $1A master outside 2.00 | Compare carrier and modulator TL, pitch borrow, intermediate pan and effect on held notes. Separate FM and OKI. |
+| 4 | $07 volume, $0C bend, $18 pan, $1A master outside 2.00 | Compare carrier and modulator TL, pitch borrow, OKI pan and effect on held notes. Separate FM and OKI. |
 | 5 | $19 and $1B–$1F in 3.50 and 5.x | Identify the handler and state changes before assigning semantics. Correlate hardware LFO registers and AM enables with repeated KC/KF and TL writes. |
 | 6 | Overlap BGM and effects, then repeat a busy phrase | Capture logical owner, status reads, stop/start bytes, attenuation and board bank latches while voices remain active. |
 
@@ -67,7 +67,7 @@ The pitch, modulation, spacing and OKI allocation surveys are offline experiment
 | SF2CE fade changes | [MAME and effect loop](VERIFICATION.md#sf2ce-fade-direction-and-effects) | Code song.fade and [Sequencer controls](VERIFICATION.md#sequencer-fade-controls) | 7 changes, 1,967 snapshots. See matrix below. |
 | SF2CE fade matrix | [Eight algorithms and two looping effects](VERIFICATION.md#sf2ce-fade-matrix) | Driver slots sensitivity reset before INSTR | 6,569 music and 32 effect writes matched. See [modulated fade runs](VERIFICATION.md#hardware-lfo-on-instrument-load). |
 | 1941 and SF2CE initial FM gate | [Omitted GATE](VERIFICATION.md#initial-fm-gate-factor) | Reset factor to zero | 18 runs and 1,472 key writes matched. Other revisions unverified. |
-| Compare VOL, PAN, MASTER_VOL, routing and TL | [Synthetic FM1 volume trace](VERIFICATION.md#volume-pan-and-master-operand) | Track operands and ordered level writes | 13 ticks, 17 selected writes, 1024 Node volume cases. Original master scaling and pan thresholds pending |
+| Compare VOL, PAN, MASTER_VOL, routing and TL | [Synthetic FM1 volume trace](VERIFICATION.md#volume-pan-and-master-operand) | Track operands and ordered level writes | 13 ticks, 9 selected writes, 1024 Node volume cases |
 | Compare BEND, PORTAMENTO and ordered KC/KF/key writes | [Synthetic pitch trace](VERIFICATION.md#bend-and-portamento-preview-at-an-octave-boundary) | Per-tick register comparison and operand latches | 22 ticks, 19 writes and separate Node checks for 256 bend values. Original slide arithmetic and timing remain open |
 | FM gate updates at seven fixed tempos | [1941 and SF2CE](VERIFICATION.md#fm-gate-updates) | 544 key writes per driver matched by update | Playback and trace export use the same clock. Test overloaded IRQs |
 | TEMPO during held FM notes | [1941 and SF2CE](VERIFICATION.md#tempo-during-held-notes) | 676 key writes and 140 phase resets per driver | See simultaneous writes below |
@@ -98,7 +98,7 @@ The pitch, modulation, spacing and OKI allocation surveys are offline experiment
 | Match FM programming order and test attack KF | [292 files and SF2 subset](VERIFICATION.md#instrument-programming-order-and-attack-kf) | Grouped V4.25 preview with TL on NOTE | All eight channels and atomic PCM tested. Investigate fine offsets and tie behavior |
 | Measure missing addresses and patch write spacing | [SF2 gap predictions and repeat suppression](VERIFICATION.md#missing-patch-writes-and-spacing) | Offline timing and replay controls | Log Z80 writes and busy waits before applying a timing policy |
 | Apply V4.25 slot mask on FM notes | Instrument reader and chip encoding | Score preview and audition | All masks on FM8, isolated ymfm slots and partial-mask VGM observation; original driver association pending |
-| Route V4.25 PAN anchor values | Track reader and YM2151 routing bits | Per-track FM audition | [Stereo PCM on one held note](VERIFICATION.md#v425-fm-pan-audition); intermediate values and driver timing pending |
+| FM PAN across all 256 operands | 1941 and SF2CE Z80 | Immediate route vs no output change | [36,112 ordered writes](VERIFICATION.md#fm-pan-on-two-drivers) |
 | Audition V4.25 FM track volume on carriers | Algorithm 4/7 held-note VGM windows and extractor operand | VOL latch and attack levels | [SF2CE NOTE levels](VERIFICATION.md#note-levels). Investigate upper scale bits |
 | V2.00 FM instrument loading, VOL and PAN | 1941 Stage 1 and synthetic tests | Implemented for mapped 32-byte tables | [Verified windows](VERIFICATION.md#1941-fm-records). Check LFO restart, key policies, MASTER_VOL and further revisions |
 | 2.00 and 4.25 FM BEND, tie and portamento | [Driver pitch probes](VERIFICATION.md#driver-pitch-probes) | Implemented and checked on 96 tracks | Check combined bend and glide, rests, long downward slides, Key Off and IRQ timing |

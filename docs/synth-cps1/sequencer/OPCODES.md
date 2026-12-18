@@ -22,7 +22,7 @@ All entries below describe the [pinned VGMTrans V2 decoder and its tables](../RE
 | 12–15 | 3 | For corresponding slot at count 1, clear slot, merge first operand into note state as in 04, and jump using next two bytes. Otherwise skip operands. | Verify last iteration and state at destination. |
 | 16 | 2 | Unconditional jump. | Compare cycle length and event order at loop boundary. |
 | 17 | 0 | End track. | Measure key release and remaining OKI playback. |
-| 18 | 1 | Pan, reader describes 00 left, 10 hex centre, 20 hex right. | V2.00 FM writes (previous & $3F) OR operand, including low bits. V4.25 step audition routes the three anchors. Intermediate thresholds, driver update time and OKI handling remain open. |
+| 18 | 1 | PAN byte | [1941 FM](VERIFICATION.md#fm-pan-on-two-drivers) writes (previous & $3F) OR operand immediately. SF2CE FM consumes the byte without changing routing. All 256 values tested on both sets. OKI open. |
 | 19 | 1 | 1941 SKIP_BYTE consumes one literal. [SF2CE TL_BIAS](VERIFICATION.md#sf2ce-operator-level-bias) stores the FM operand for NOTE, while OKI consumes it. Other revisions unknown. | [1941 FM1 and OKI1](VERIFICATION.md#1941-opcode-table-boundary) matched controls for all 256 values, excluding timers. |
 | 1A | 1 | Reader updates sequence master volume. | [SF2CE](VERIFICATION.md#sf2ce-oki-volume) changes the shared offset for subsequent OKI starts in slot order. [FM attacks](VERIFICATION.md#sf2ce-fm-master-volume) apply the shared level to carrier TL. Outside the 1941 dispatch table. |
 | 1B | 1 | Possible vibrato depth. | Unknown. |

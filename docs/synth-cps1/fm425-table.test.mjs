@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import factory from '../generated/ym2151_wasm.js';
 import {Ym2151} from '../js/ym2151.js';
-import {demoFm425, fm425VolumeWrites, fm425Patch, readFm425Table, auditionPatch, patchRegisterLines} from './sequencer/fm-audition.js';
+import {demoFm200, demoFm425, fm425VolumeWrites, fm425Patch, readFm425Table, auditionPatch, patchRegisterLines} from './sequencer/fm-audition.js';
 import {Cps1Score} from './sequencer/score.js';
 import {assembleSong} from './sequencer/assembler.js';
 
@@ -115,8 +115,9 @@ test('a new INSTR replaces the preceding note mask on the same track', () => {
   assert.deepEqual(score.stepTick().instructions[1].fmPreview.writes.at(-1), {register:8,value:64});
 });
 
-test('FM pan routes one sustained note left, centre and right with no retrigger', async () => {
-  const text = 'TRACK FM3\nPAN 0\nINSTR 1\nTOGGLE_TIE\nNOTE 13, 1\nPAN 16\nREST 1\nPAN 32\nREST 1\nEND';
+test('1941 FM pan routes one sustained note left, centre and right with no retrigger', async () => {
+  const options = {version:'2.00',base:0x4000,fmInstrumentTable:demoFm200};
+  const text = 'TRACK FM3\nPAN 64\nINSTR 1\nTOGGLE_TIE\nNOTE 13, 1\nPAN 192\nREST 1\nPAN 128\nREST 1\nEND';
   const score = Cps1Score.fromBinary(assembleSong(text,options),options);
   const chip = await Ym2151.create({moduleFactory:factory, moduleOptions:{
     wasmBinary:readFileSync(new URL('../generated/ym2151_wasm.wasm',import.meta.url))}});
@@ -130,9 +131,9 @@ test('FM pan routes one sustained note left, centre and right with no retrigger'
         chip.write(0,register); chip.write(1,value);
         if (register===8 && (value & 120)) attacks++;
       }
-      if (tick===0) assert.equal(writes[0].value,0x64);
+      if (tick===0) assert.equal(writes[0].value,0x40);
       if (tick===3 || tick===6)
-        assert.deepEqual(writes,[{register:0x22,value:tick===3 ? 0xe4 : 0xa4}]);
+        assert.deepEqual(writes,[{register:0x22,value:tick===3 ? 0xc4 : 0x84}]);
       const {left,right}=chip.generateStereo(2048);
       // Skip the first frames on a route change (output pipeline).
       assert.equal(left.subarray(16).some(v=>v!==0),tick<6);
@@ -142,15 +143,26 @@ test('FM pan routes one sustained note left, centre and right with no retrigger'
   } finally { chip.dispose(); }
 });
 
-test('unverified PAN operands preserve the last known routing across INSTR', () => {
-  const text='TRACK FM1\nINSTR 0\nPAN 32\nPAN 17\nINSTR 1\nEND\nTRACK FM2\nINSTR 1\nEND';
-  const score=Cps1Score.fromBinary(assembleSong(text,options),options);
-  const rows=score.stepTick().instructions;
-  assert.equal(rows[2].fmPreview.reason,'Unverified pan value');
-  assert.equal(rows[3].fmPatch.writes[0].value,0xa4);
-  assert.equal(rows[5].fmPatch.writes[0].value,0xe4);
-  score.reset();
-  assert.equal(score.stepTick().instructions[0].fmPatch.writes[0].value,0xc7);
+test('all FM PAN bytes during a tie and across instrument changes', () => {
+  for (const early of [true,false]) {
+    for (let pan=0;pan<256;pan++) {
+      const score=new Cps1Score([{slot:'FM1',bytes:Uint8Array.of(
+        8,0, 1,0x2d, 0x18,pan, 8,1, 0x17)}],early
+        ? {version:'2.00',fmInstrumentTable:demoFm200} : options);
+      score.stepTick();
+      let frame;
+      do { frame=score.stepTick(); } while (frame && !frame.instructions.length);
+      const [command,reload]=frame.instructions;
+      assert.equal(command.mnemonic,'PAN');
+      assert.equal(score.getState().tracks.FM1.pan,pan);
+      if (early) assert.deepEqual(command.fmPreview.writes,[{register:32,value:7|pan}]);
+      else {
+        assert.match(command.fmPreview.reason,/SF2CE/);
+        assert.equal(command.fmPreview.writes,undefined);
+      }
+      assert.equal(reload.fmPatch.writes.find(w=>w.register===32).value,early ? 4|(pan&192) : 0xe4);
+    }
+  }
 });
 
 test('4.25 VOL latches during a held note and each attack rewrites TL before pitch', async () => {

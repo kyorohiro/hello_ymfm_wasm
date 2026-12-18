@@ -91,11 +91,18 @@ Champion Edition's Japan (Ryu) I capture contains 1318 writes with no slots and 
 
 One linear pass through each of the 178 local CPS1-directory VGZ files found mask $70 in 10 files (1441 writes). Across all files the remaining mask counts were $00: 163392 and $78: 162528. Counts group register $08 values by bits 3–6 only; this mixed corpus does not identify instrument record formats.
 
-### V4.25 FM pan audition
+### FM PAN on two drivers
 
-The pinned [VGMTrans track reader](https://github.com/vgmtrans/vgmtrans/blob/cf8eddb0ebbd2bd3f43076d2410ac42fe5aea802/src/main/formats/CPS/CPS1TrackV2.cpp) labels three pan anchors. With the original second instrument on FM3, the step audition sends channel register $22 values $64, $E4 and $A4 on ticks 0, 3 and 6. All three preserve algorithm 4 and feedback 4. The synthetic fixture uses GATE 0 so that the current interpreter issues exactly one Key On across the comparison. At each tick the test renders 2048 native stereo frames with ymfm, skipping the first 16 frames for output pipeline latency. Nonzero signal changes from left only to both sides to right only. Audio routing is independent between FM tracks and resets to both sides on score reset.
+The pinned [VGMTrans track reader](https://github.com/vgmtrans/vgmtrans/blob/cf8eddb0ebbd2bd3f43076d2410ac42fe5aea802/src/main/formats/CPS/CPS1TrackV2.cpp) labels three pan anchors. These informed the old audition model. Direct driver measurements supersede that model for the two sets below.
 
-A pass through the Japan (Ryu) I reference VGM found 18 writes to $20–$27, all enabling both outputs. That passage cannot validate a left/right transition, the intermediate thresholds, zero-gate semantics or the Z80 update time. These remain open. [Regression tests](../fm425-table.test.mjs)
+Run `python3 scripts/probe_cps1_hoot.py /path/to/roms --pan` with the local sets described below. [Original test scores](../../../scripts/cps1_pan_probe.mjs) replace music and two instruments in memory. Each of eight FM tracks tests 32 consecutive operands at TEMPO 256. Issue PAN before the first instrument, then during a tied note. In one pass INSTR follows PAN immediately. In the other the next note precedes INSTR. Compare ordered non-timer YM2151 writes by driver update after removing the leading silence sequence and 1941's final silence sequence.
+
+| Local set | PAN then INSTR | PAN then NOTE | Observed routing |
+| --- | ---: | ---: | --- |
+| 1941 (2.00) | 8,664 | 8,664 | Immediate $20–27 write. Bits 7–6 select mute, L, R, LR in ascending order. Low bits accumulate by OR until INSTR, which retains the output bits. |
+| SF2CE (4.25) | 9,392 | 9,392 | No routing write from PAN. Per channel all 33 routing writes came from INSTR with both outputs enabled. |
+
+All 36,112 writes matched in MAME 0.289. This checks update indices, not CPU cycle offsets. The inspector retains the command operand without assuming that SF2CE stores it in RAM. No assertion about OKI, other revisions or board variants. A separate [ymfm test](../fm425-table.test.mjs) renders 2,048 stereo frames per tick on 1941 FM3 and checks the active sides after 16 frames of pipeline latency.
 
 ### V4.25 track volume audition
 
@@ -637,7 +644,7 @@ node --test scripts/trace_cps1_mame.test.mjs
 
 The Python 3.10+ check uses MAME's XML for image sizes, then builds blank temporary regions, a looping main CPU stub and an original Z80 program. No game ROM input is used. MAME checksum warnings for these synthetic images are expected. The Z80 waits for Lua initialization, writes the program bank and OKI pin, sends Tetorica demo voice 0 twice then voice 1, triggers an FM note, issues an OKI start pair and reads status. The blank OKI region cannot validate sample playback. The fixture checks the bus path only.
 
-The synthetic fixture now starts OKI1 before FM1 to exercise the observed 4.25 order. It produced 145 accesses and 72 chip writes (63 patch, seven FM note and two OKI bytes). All matched in order and value. The largest timing delta was 35 samples.
+The synthetic fixture now starts OKI1 before FM1 to exercise the observed 4.25 order. It produced 151 accesses and 75 chip writes (66 patch, seven FM note and two OKI bytes). All matched in order and value. The largest timing delta was 37 samples.
 
 ### Record an identified local set
 
@@ -793,19 +800,19 @@ For a RAM comparison set `comparePitch` on the RAM map. Also set `compareKeys` t
 
 ### Volume, pan and master operand
 
-The eighth program in `python3 scripts/check_cps1_mame.py` plays demo instrument 1 (algorithm 4, feedback 4) on FM1 with GATE 0. It releases at tick 1, writes the patch once and changes routing and the volume latch without another attack. The test uses the 4.25 audition rules, including the absence of scaling for MASTER_VOL.
+The eighth program in `python3 scripts/check_cps1_mame.py` plays demo instrument 1 (algorithm 4, feedback 4) on FM1 with GATE 0. It releases at tick 1, writes the patch once and records raw PAN and volume without another attack. The test uses the 4.25 audition rules, with MASTER_VOL 127 at the only attack.
 
 | Tick | Raw changes (decimal) | Selected YM2151 writes (hex) |
 | --- | --- | --- |
 | 0 | VOL 127, PAN 16, MASTER_VOL 127, INSTR 1, NOTE 14 | $20=E4, $60=10, $68=7F, $70=15, $78=7F, $28=10, $30=00, $08=78 |
-| 3 | VOL 96, PAN 0 | $20=64 |
+| 3 | VOL 96, PAN 0 | None |
 | 6 | MASTER_VOL 0 | None |
-| 9 | VOL 0, PAN 32 | $20=A4 |
-| 12 | VOL 127, PAN 16, MASTER_VOL 127, END | $20=E4 |
+| 9 | VOL 0, PAN 32 | None |
+| 12 | VOL 127, PAN 16, MASTER_VOL 127, END | None |
 
-MAME 0.289 matched 13 snapshots and 12 selected writes. VOL changes the latch while PAN writes the route immediately.
+MAME 0.289 matched 13 snapshots and 9 selected writes. The synthetic program records PAN for inspection without writing the route.
 
-Set `ramMap.compareLevels` to true to include routing/FB/algorithm ($20–27) and TL ($60–7F) for the selected FM channels. The report's `levelWrites` preserves order with any selected key and pitch writes. Optional track fields `volume`, `pan` and `masterVolume` take byte addresses as arrays ($D000, $D001 and $D002 in this fixture). Initialize mapped operands before the first boundary. These fields compare the last operand on the issuing track. They cannot establish whether the original driver scales all tracks, how it combines levels or when it updates held notes. Intermediate pan values also remain unverified.
+Set `ramMap.compareLevels` to true to include routing/FB/algorithm ($20–27) and TL ($60–7F) for the selected FM channels. The report's `levelWrites` preserves order with any selected key and pitch writes. Optional track fields `volume`, `pan` and `masterVolume` take byte addresses as arrays ($D000, $D001 and $D002 in this fixture). Initialize mapped operands before the first boundary. These fields compare the last operand on the issuing track. They cannot establish whether the original driver scales all tracks, how it combines levels or when it updates held notes.
 
 ### MSM6295 status replay against MAME
 
