@@ -6,7 +6,7 @@ import {pathToFileURL} from 'node:url';
 import {assembleSong} from '../docs/synth-cps1/sequencer/assembler.js';
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
 import {PlaybackClock} from '../docs/synth-cps1/sequencer/audition-clock.js';
-import {dispatch,duetTable,eventsForTick} from '../docs/synth-cps1/sequencer/dispatch.js';
+import {dispatchTick,duetTable} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {demoFm200,demoFm425} from '../docs/synth-cps1/sequencer/fm-audition.js';
 import {createOkiAuditionRom,okiStartBytes,replaySlots} from '../docs/synth-cps1/sequencer/oki-audition.js';
 import {playableSamples} from '../docs/synth-cps1/sample-view.js';
@@ -34,8 +34,7 @@ export function scoreWrites(input,{version='4.25',base=0x4000,headerAddress=base
     if(!frame.subtick) count++;
     if(frame.fault) throw Error(frame.fault.slot+' '+frame.fault.message);
     slots?.seek(Math.round(ms*44.1));
-    for(const item of eventsForTick(frame)){
-      const {writes:fm,commands}=dispatch(item,audible,version,phrases,voice,attenuation,slots);
+    for(const [item,{writes:fm,commands}] of dispatchTick(frame,audible,version,phrases,voice,attenuation,slots)){
       const origin={sample:Math.round(ms*44.1),tick,pc:item.pc,slot:item.slot,mnemonic:item.mnemonic};
       for(const w of fm) writes.push({...origin,chip:'YM2151',...w});
       for(const value of commands) writes.push({...origin,chip:'MSM6295',register:0,value});

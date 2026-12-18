@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {Cps1Score} from './score.js';
 import {PlaybackClock} from './audition-clock.js';
-import {eventsForTick, dispatch} from './dispatch.js';
+import {dispatchTick} from './dispatch.js';
 import {playableSamples} from '../sample-view.js';
 import {okiStartBytes,replaySlots} from './oki-audition.js';
 
@@ -30,9 +30,8 @@ export async function exportTrace(bytes, options, sampleBank, voice, attenuation
     if (instructions>100000) throw Error('Too many instructions. Reduce the tick window.');
     const sample = Math.round(elapsed*44.1);
     slots?.seek(sample);
-    for (const item of eventsForTick(frame)) {
+    for (const [item,{writes:fm,commands}] of dispatchTick(frame,audible,version,phrases,voice,attenuation,slots)) {
       const {slot,pc,mnemonic} = item;
-      const {writes:fm,commands} = dispatch(item,audible,version,phrases,voice,attenuation,slots);
       const origin = {sample,tick:frame.tick,pc,slot,mnemonic};
       for (const {register,value} of fm) writes.push({...origin,chip:'YM2151',register,value});
       for (const value of commands) writes.push({...origin,chip:'MSM6295',register:0,value});

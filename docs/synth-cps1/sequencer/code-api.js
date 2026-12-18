@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {assembleSong} from './assembler.js';
 import {PlaybackClock} from './audition-clock.js';
-import {dispatch, duetTable, eventsForTick} from './dispatch.js';
+import {dispatchTick, duetTable} from './dispatch.js';
 import {demoFm200, demoFm425} from './fm-audition.js';
 import {createOkiAuditionRom, okiStartBytes, okiStop425, OkiSlots425} from './oki-audition.js';
 import {Cps1Score} from './score.js';
@@ -95,8 +95,7 @@ export function createSequenceApi(host) {
       }
       lastTime=frame.timeMs ?? 0;
       const writes = [], commands = [];
-      for (const item of eventsForTick(frame)) {
-        const group = dispatch(item,audible,version,phrases,voice,attenuation,slots);
+      for (const [item,group] of dispatchTick(frame,audible,version,phrases,voice,attenuation,slots)) {
         if (!group.writes.length && !group.commands.length && !group.blocked) continue;
         writes.push(...group.writes);
         commands.push(...group.commands);

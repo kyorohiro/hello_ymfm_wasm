@@ -254,7 +254,7 @@ test('4.25 driver mode shares OKI3 with effects and ignores stale end reports',a
   api.reportOki(batches[0].ticket,0);
   assert.equal(batches.length,2);
   api.reportOki(batches[1].ticket,0);
-  assert.deepEqual(batches.map(b=>b.commands),[[0x8b,0x41],[0x20,0x8b,0x41],[0x8b,0x41]]);
+  assert.deepEqual(batches.map(b=>b.commands),[[0x8b,0x41,0x8b,0x41],[0x20,0x8b,0x41,0x8b,0x41],[0x8b,0x41,0x8b,0x41]]);
   for(let i=1;i<=3;i++) await song.step();
   assert.match(song.getTrace().at(-1).mnemonic,/skipped/);
   assert.equal(song.getState().oki.effectMask,4);
@@ -262,8 +262,35 @@ test('4.25 driver mode shares OKI3 with effects and ignores stale end reports',a
   assert.deepEqual(batches.at(-1).commands,[0x20]);
   assert.equal(song.getState().oki.effectMask,0);
   for(let i=4;i<=6;i++) await song.step();
-  assert.deepEqual(batches.at(-1).commands,[0x8b,0x41]);
+  assert.deepEqual(batches.at(-1).commands,[0x8b,0x41,0x8b,0x41]);
   song.stop();
   api.reportOki(batches.at(-1).ticket,4);
   assert.equal(song.getState().oki.busyMask,0);
+});
+
+test('driver snapshots busy once across instructions and retries between FM slots',async()=>{
+  const batches=[];
+  const api=createSequenceApi({prepare(){},stop(){},write:(_,commands,ticket)=>{
+    if (commands.length) batches.push({commands,ticket});
+  }});
+  const fm=[['INSTR',0],['NOTE',13,1],['END']];
+  const tracks={OKI1:[['INSTR',1],['NOTE',12,1],['NOTE',12,1],['END']],FM1:fm,FM2:fm};
+  const song=api.sequence.create(tracks,{okiMode:'driver'});
+  await song.step();
+  const first=song.getTrace().map(g=>g.slot+' '+g.mnemonic);
+  assert.deepEqual(first,['OKI1 NOTE','FM1 INSTR','FM1 NOTE','OKI1 OKI retry','FM2 INSTR','FM2 NOTE']);
+  const split=api.sequence.create(tracks,{okiMode:'driver'});
+  for(let i=0;i<6;i++) await split.stepInstruction();
+  assert.deepEqual(split.getTrace(),song.getTrace());
+
+  const boundary=api.sequence.create({OKI1:[['INSTR',1],['NOTE',12,1],['INSTR',1],['NOTE',12,1],['END']]},
+    {okiMode:'driver'});
+  await boundary.step();
+  const ticket=batches.at(-1).ticket;
+  await boundary.stepInstruction();
+  api.reportOki(ticket,0);
+  assert.equal(boundary.getState().oki.busyMask,0);
+  assert.equal(boundary.getState().oki.savedBusyMask,1);
+  await boundary.stepInstruction();
+  assert.deepEqual(batches.at(-1).commands,[8,0x8b,0x11,0x8b,0x11]);
 });

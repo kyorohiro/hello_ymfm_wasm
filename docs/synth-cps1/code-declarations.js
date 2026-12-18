@@ -26,7 +26,7 @@ interface Cps1Song {
   play():Promise<void>; pause():void; resume():void; stop():void; reset():void;
   step():Promise<Cps1Frame|null>;
   stepInstruction():Promise<Cps1Frame|null>;
-  getState():{oki?:{busyMask:number;effectMask:number;slots:{priority:number;active:Cps1Effect|null;saved:Cps1Effect|null}[]};tick:number|null;status:string;ended:boolean;fault:{slot:string;pc:number;message:string}|null;tracks:Partial<Record<Cps1Slot,Cps1TrackState>>};
+  getState():{oki?:{savedBusyMask:number|null;busyMask:number;effectMask:number;slots:{priority:number;active:Cps1Effect|null;saved:Cps1Effect|null}[]};tick:number|null;status:string;ended:boolean;fault:{slot:string;pc:number;message:string}|null;tracks:Partial<Record<Cps1Slot,Cps1TrackState>>};
   getTrace():{tick:number;timeMs:number;slot:Cps1Slot|'MSM6295';pc:number|null;mnemonic:string;writes:Cps1Write[];commands:number[]}[];
 }
 declare const cps1: {sequence:{

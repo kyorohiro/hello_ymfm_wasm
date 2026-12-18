@@ -39,6 +39,9 @@ export class OkiSlots425 {
   constructor() { this.reset(); }
   reset() {
     this.busy = 0;
+    this.savedBusy = null;
+    this.update = null;
+    this.retry = null;
     this.ticket = null;
     this.slots = Array.from({length:4},()=>({active:null,saved:null,priority:0}));
   }
@@ -46,18 +49,28 @@ export class OkiSlots425 {
     return this.slots.reduce((m,s,i)=>s.active ? m | (1<<i) : m,0);
   }
   state() {
-    return structuredClone({effectMask:this.mask,busyMask:this.busy,slots:this.slots});
+    return structuredClone({savedBusyMask:this.savedBusy,effectMask:this.mask,busyMask:this.busy,slots:this.slots});
   }
   // Ignore delayed worklet reports from before a replacement, reset or Stop.
   sent() { return this.ticket = ++serial; }
-  start({voice,phrase,attenuation}) {
+  // $05D9 -> $D022. Instruction stepping can span several worklet reports.
+  beginUpdate(tick) {
+    if (this.update === tick) return;
+    this.update = tick;
+    this.savedBusy = this.busy;
+  }
+  start({voice,phrase,attenuation},busy=this.busy) {
     const bit = 1<<(voice-1);
-    const commands = this.busy & bit ? [okiStopByte(voice)] : [];
+    const commands = busy & bit ? [okiStopByte(voice)] : [];
     this.busy |= bit;
     return commands.concat(okiStartBytes(phrase,voice,attenuation));
   }
   music(voice,phrase,attenuation) {
-    return this.slots[voice-1].active ? [] : this.start({voice,phrase,attenuation});
+    return this.slots[voice-1].active ? [] : this.start({voice,phrase,attenuation},this.savedBusy ?? this.busy);
+  }
+  startEffect(effect) {
+    const commands = this.start(effect);
+    return commands.concat(commands.slice(-2));
   }
   effect(voice,phrase,{priority=1,loop=false,attenuation=0}={}) {
     okiStartBytes(phrase,voice,attenuation);
@@ -71,9 +84,10 @@ export class OkiSlots425 {
     }
     if (loop) slot.saved = priority ? effect : null;
     else if (slot.saved?.priority===priority) slot.saved=null;
+    if (this.retry?.voice === voice) this.retry = null;
     slot.active=effect;
     slot.priority=priority;
-    return this.start(effect);
+    return this.startEffect(effect);
   }
   poll(ticket,busy) {
     if (!ticket || ticket!==this.ticket) return [];
@@ -83,11 +97,12 @@ export class OkiSlots425 {
       if (!slot.active || (this.busy & (1<<i))) return;
       slot.active=slot.saved;
       slot.priority=slot.active?.priority ?? 0;
-      if (slot.active) restarts.push({voice:i+1,commands:this.start(slot.active)});
+      if (slot.active) restarts.push({voice:i+1,commands:this.startEffect(slot.active)});
     });
     return restarts;
   }
   stop(voice) {
+    if (voice !== undefined && this.retry?.voice === voice) this.retry = null;
     const command=voice===undefined ? okiStop425(0xf2,this.mask) : okiStopByte(voice);
     this.slots.forEach((slot,i)=>{
       if (voice!==undefined && voice!==i+1) return;
@@ -109,15 +124,17 @@ export function replaySlots(mode,version,rom) {
   if (mode !== 'driver' || version !== '4.25') throw Error('OKI driver mode requires version 4.25');
   const chip = new Oki6295AudioEngine({clock:0x80000000+1000000});
   chip.loadOki6295Rom(rom);
-  const slots = new OkiSlots425(), ends = [0,0,0,0];
-  let now = 0;
-  return {
-    seek(sample) { now = Math.floor(sample*1000000/(44100*132)); },
-    music(voice,phrase,attenuation) {
-      slots.busy = ends.reduce((mask,end,i)=>end>now ? mask|(1<<i) : mask,0);
-      const {start,stop} = chip.sampleRange(phrase);
-      ends[voice-1] = now + 2*(stop-start+1);
-      return slots.music(voice,phrase,attenuation);
+  const ends = [0,0,0,0];
+  class ReplaySlots extends OkiSlots425 {
+    seek(sample) {
+      this.now = Math.floor(sample*1000000/(44100*132));
+      this.busy = ends.reduce((mask,end,i)=>end>this.now ? mask|(1<<i) : mask,0);
     }
-  };
+    music(voice,phrase,attenuation) {
+      const {start,stop} = chip.sampleRange(phrase);
+      ends[voice-1] = this.now + 2*(stop-start+1);
+      return super.music(voice,phrase,attenuation);
+    }
+  }
+  return new ReplaySlots();
 }

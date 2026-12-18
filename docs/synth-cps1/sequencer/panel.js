@@ -7,7 +7,7 @@ import {PlaybackClock} from './audition-clock.js';
 import {playableSamples} from '../sample-view.js';
 import {createOkiAuditionRom, okiStopByte, OkiSlots425} from './oki-audition.js';
 import {loadMonacoRuntime} from '../../playground/playground_monaco.js?v=fm2610-code-monaco-1';
-import {dispatch, duetTable, eventsForTick} from "./dispatch.js";
+import {dispatchTick, duetTable} from "./dispatch.js";
 import {demoFm200, readFm200Table, demoFm425, readFm425Table, patchRegisterLines} from './fm-audition.js';
 import {inspectImage, address} from './image.js';
 import {createPcView} from './pc-view.js';
@@ -307,10 +307,8 @@ export function setupSequencer($, audio) {
       for (const row of frame.instructions) lastPcs.set(row.slot,row.pc);
       table.replaceChildren();
       markings?.clear();
-      const events = eventsForTick(frame);
       const writes = [], okiCommands = [], groups = [];
-      for (const item of events) {
-        const result = dispatch(item,audibleSlots,$('seqVersion').value,phrases,Number(voice.value),Number(attenuation.value),slots);
+      for (const [item,result] of dispatchTick(frame,audibleSlots,$('seqVersion').value,phrases,Number(voice.value),Number(attenuation.value),slots)) {
         writes.push(...result.writes);
         okiCommands.push(...result.commands);
         const row = table.insertRow();

@@ -1131,7 +1131,7 @@ At each tempo and FM layout the first run uses 2048 bytes per phrase. For each v
 
 All 240 retriggers followed the saved bit. Of these, 116 skipped the stop, 76 stopped an already idle voice and 48 stopped a busy voice. The gap from poll to the first command (stop or select) ranged from 459.83 to 15684.95 microseconds. For example, at TEMPO 256 with FM1–8, increasing the four lengths from 159/141/122/103 bytes to 160/142/123/104 produced four stops on already idle voices across eight retriggers, up from zero.
 
-All 30 controls matched. All 3128 observer reads matched the fixed-high [MAME clock diagnostic](#oki-short-phrase-end-timing), including the 120 initial attacks excluded from the retrigger counts. This result applies to these BGM tracks. Effect arbitration and other RAM flags remain untested. The interactive player does not simulate this cache or the measured gaps.
+All 30 controls matched. All 3128 observer reads matched the fixed-high [MAME clock diagnostic](#oki-short-phrase-end-timing), including the 120 initial attacks excluded from the retrigger counts. This result applies to these BGM tracks. Effect arbitration and other RAM flags remain untested. The [4.25 preview](#driver-slots-in-the-preview) now stores a tick snapshot. The measured gaps remain open.
 
 ## SF2CE BGM and effect ownership
 
@@ -1286,7 +1286,33 @@ These tests use generated scores and the original Tetorica demo kit.
   a busy V3 retrigger and a later idle start.
 
 The live player tags each command batch and accepts status only for the latest
-batch. The offline player counts elapsed nibble clocks. Neither reproduces the
-Z80 saved-status read at $D022, the duplicate start pairs, nor the delay to the
-next interrupt. Browser scheduling can shift loop restarts. The tests establish
-preview behavior only. No additional ROM captures were used for this integration.
+batch. The offline player counts elapsed nibble clocks. BGM snapshots the busy
+mask at the first dispatch of each score tick. A change during instruction
+stepping leaves the saved bits intact. For example, if the renderer reports an
+idle V1 after INSTR, the following NOTE still sends $08 if V1 was busy at the
+start of the tick. An explicit individual stop or effect takeover cancels a
+pending music retry on that slot.
+
+### Comparing the preview dispatcher with SF2CE
+
+Run the [local probe](../../../scripts/probe_cps1_hoot.py) twice with the ROM
+directory and respectively `--bus` and `--oki-stop`. Both use the Synth's
+[dispatchTick](dispatch.js) for 4.25. The bus fixture keeps long samples busy.
+Across six SF2CE layouts the selected 756 FM writes and 336 OKI bytes matched
+in driver update and relative order. The six 1941 controls used the separate
+2.00 probe logic (432 FM writes and 216 OKI bytes).
+
+For the [boundary sweep](#sf2ce-stop-decision-at-natural-end), feed the
+measured low status bits from each poll to the dispatcher before processing
+that update. Compare the resulting OKI bytes and update numbers against the
+capture. The comparison does not supply expected stops or retry bytes to the
+dispatcher. All 1,564 command bytes matched across 30 trials, including
+240 retrigger decisions (116 idle, 76 expired after polling, 48 still busy).
+This checks the decision given the poll, not prediction of poll time.
+
+The trace places each music retry between the corresponding odd and even FM
+slots, including when either slot is absent. Interactive effects send both
+pairs together. Separate Web Audio ports do not guarantee cross-chip timing.
+A worklet batch contains no emulated Z80 delay between requests, so it cannot
+reproduce an idle retry caused by a sample ending within that gap. For the
+observed range of gaps see [busy and idle voices](#oki-retries-on-busy-and-idle-voices).

@@ -410,6 +410,17 @@ def stop_sweep(root,batches):
             if writes != control:
                 raise ValueError('Observer changed command stream')
             measured,counts,delays = verify_stops(batch,writes,observations,decisions)
+            # Supply only the saved poll to the actual preview dispatcher.
+            # Do not feed the observed command bytes or stop decisions back.
+            polls = {}
+            for update, _, status, _ in decisions:
+                if polls.setdefault(update, status) != status:
+                    raise ValueError('Inconsistent status within a driver update')
+            predicted = json.loads(subprocess.check_output(
+                ['node', scripts / 'cps1_bus_probe.mjs', '--saved-status'],
+                input=json.dumps(dict(name=batch['name'], polls=polls)), text=True))
+            if predicted != [[u,v] for u,_,v,_,_ in writes]:
+                raise ValueError(f"Driver slot replay differs at {batch['name']} {lengths}")
             if boundary is None:
                 boundary = measured
             replay_busy(lengths,writes,observations)

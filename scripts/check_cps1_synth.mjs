@@ -51,7 +51,7 @@ try {
     const romByPort = new WeakMap();
     MessagePort.prototype.postMessage = function(message, ...rest) {
       if (message?.rom) romByPort.set(this,message.rom);
-      if (message?.commands?.length === 2 && romByPort.has(this))
+      if ((message?.commands?.length === 2 || message?.ticket && message.commands?.length >= 4) && romByPort.has(this))
         window.okiAuditions.push({bytes:message.commands,rom:romByPort.get(this)});
       if (Array.isArray(message) && message.every(command => command.method === 'writeRegister'))
         window.fmBatches.push(message.map(command => command.args));

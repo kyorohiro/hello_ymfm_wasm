@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// Original simultaneous attacks. Only the probe projects the observed OKI
-// retrigger protocol. The interactive audition still owns its voice selection.
+// Original simultaneous attacks. Use the Synth's 4.25 driver routing.
+import {readFileSync} from 'node:fs';
 import {assembleSong} from '../docs/synth-cps1/sequencer/assembler.js';
 import {PlaybackClock} from '../docs/synth-cps1/sequencer/audition-clock.js';
-import {eventsForTick} from '../docs/synth-cps1/sequencer/dispatch.js';
+import {dispatchTick} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {demoFm200,demoFm425} from '../docs/synth-cps1/sequencer/fm-audition.js';
-import {okiStartBytes,okiStopByte,okiStop425} from '../docs/synth-cps1/sequencer/oki-audition.js';
+import {OkiSlots425,okiStartBytes,okiStopByte,okiStop425} from '../docs/synth-cps1/sequencer/oki-audition.js';
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
 import {slotOrder} from '../docs/synth-cps1/sequencer/song-header.js';
 
-function fixture(early,tempo,channels) {
+function fixture(early,tempo,channels,polls) {
   const version=early?'2.00':'4.25', base=early?0x1f16:0x23b6;
   const fmInstrumentTable=early?demoFm200:demoFm425;
   const okiInstrumentTable=Uint8Array.from([0,1,2,3,4].flatMap(i=>[128,i,0,0]));
@@ -30,41 +30,36 @@ function fixture(early,tempo,channels) {
   put(early?0x10db:0x1222,fmInstrumentTable);
   if(!early) put(0x2222,okiInstrumentTable);
   const score=Cps1Score.fromBinary(bytes,{base,version,fmInstrumentTable,okiInstrumentTable});
-  const clock=new PlaybackClock(), expected=[], started=new Set();
+  const clock=new PlaybackClock(), expected=[], slots=early ? null : new OkiSlots425(), audible=new Set();
   let end;
   while(!score.ended){
     const frame=clock.advance(score,{live:true});
     if(frame.fault) throw Error(frame.fault.message);
     const update=frame.timeMs/16;
     if(frame.tick===12 && !frame.subtick) end=update;
-    const repeat=new Map();
-    for(const event of eventsForTick(frame)){
-      const {slot,okiPreview,fmPreview}=event;
-      if(okiPreview){
-        const voice=Number(slot.slice(3));
-        if(early || started.has(slot)) expected.push([update,0xf002,okiStopByte(voice)]);
-        started.add(slot);
-        const pair=okiStartBytes(okiPreview.phrase,voice,0);
-        for(const value of pair) expected.push([update+Number(early),0xf002,value]);
-        if(!early) repeat.set(voice,pair);
+    if (polls && Object.hasOwn(polls,update)) slots.busy = polls[update]&15;
+    for (const [event,result] of dispatchTick(frame,audible,version,[1,2,3,4],1,0,slots)) {
+      if (early && event.okiPreview) {
+        const voice=Number(event.slot.slice(3));
+        expected.push([update,0xf002,okiStopByte(voice)]);
+        for(const value of okiStartBytes(event.okiPreview.phrase,voice,0))
+          expected.push([update+1,0xf002,value]);
+      } else {
+        for(const value of result.commands) expected.push([update,0xf002,value]);
       }
-      for(const {register,value} of fmPreview?.writes ?? []) expected.push([update,register,value]);
-    }
-    // 4.25 sends the second pair between the two FM slots in each group,
-    // even when the first FM slot has no score. Insert it before the next group.
-    for(const [voice,pair] of repeat){
-      const at=expected.findIndex(([u,r,v])=>u===update && r===0xf002 && v===pair[0]);
-      let pos=at+2;
-      while(pos<expected.length){
-        const [,r,v]=expected[pos];
-        if(r===0xf002 || ((r===8?v:r)&7)!==2*(voice-1)) break;
-        pos++;
-      }
-      expected.splice(pos,0,...pair.map(value=>[update,0xf002,value]));
+      for(const {register,value} of event.fmPreview?.writes ?? []) expected.push([update,register,value]);
     }
   }
   if(early) expected.sort((a,b)=>a[0]-b[0] || Number(a[1]===0xf002)-Number(b[1]===0xf002));
   return {name:'bus-'+tempo+'-'+channels.join(''),early,patch,end,expected};
+}
+
+if (process.argv[2]==='--saved-status') {
+  const {name,polls}=JSON.parse(readFileSync(0,'utf8'));
+  const [,tempo,channels]=name.split('-');
+  const {expected}=fixture(false,Number(tempo),Array.from(channels,Number),polls);
+  console.log(JSON.stringify(expected.filter(([,port])=>port===0xf002).map(([u,,v])=>[u,v])));
+  process.exit(0);
 }
 
 const batches=[];

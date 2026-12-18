@@ -91,5 +91,6 @@ test('driver trace routes each track and stops only still-busy retriggers',async
   const {trace,config}=await exportTrace(bytes,options,rom,1,2,256);
   assert.equal(config.okiMode,'driver');
   assert.deepEqual(trace.writes,scoreWrites(bytes,config).writes);
-  assert.deepEqual(trace.writes.map(w=>w.value),[0x8b,0x22,0x8b,0x42,0x20,0x8b,0x42,0x8b,0x42]);
+  assert.deepEqual(trace.writes.map(w=>w.value),[0x8b,0x22,0x8b,0x22,0x8b,0x42,0x8b,0x42,
+    0x20,0x8b,0x42,0x8b,0x42,0x8b,0x42,0x8b,0x42]);
 });

@@ -41,3 +41,25 @@ export function dispatch(item, audible, version, phrases, voice, attenuation, sl
   }
   return {patch,writes,commands};
 }
+
+// SF2CE polls once, then visits OKI1, FM1, retry 1, FM2, OKI2, ...
+// A retry is a second select/trigger pair, never another stop or score fetch.
+export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,slots) {
+  function takeRetry() {
+    const {item,commands} = slots.retry;
+    slots.retry = null;
+    return [{...item,mnemonic:'OKI retry',bytes:null,operands:[]},{writes:[],commands}];
+  }
+  if (slots && !frame.subtick) slots.beginUpdate(frame.tick);
+  for (const item of eventsForTick(frame)) {
+    if (slots?.retry && frame.executionOrder.indexOf(item.slot) >=
+        frame.executionOrder.indexOf('FM'+(2*slots.retry.voice))) yield takeRetry();
+    const result = dispatch(item,audible,version,phrases,voice,attenuation,slots);
+    if (slots && result.commands.length) {
+      slots.retry = {item:{...item,tick:frame.tick,timeMs:frame.timeMs},
+        voice:Number(item.slot.slice(3)),commands:result.commands.slice(-2)};
+    }
+    yield [item,result];
+  }
+  if (slots?.retry && frame.tickComplete) yield takeRetry();
+}
