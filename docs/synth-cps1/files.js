@@ -266,7 +266,7 @@ export function setupFiles({sequencer,sequences,onBanksChanged,resetCreator,insp
     remember();
     if(action==='folder'){folders.push(path);selected=path;}
     if(action==='sequence'){
-      files.set(path,{kind:'sequence',text:'TRACK FM1\n    INSTR 0\n    NOTE 13, 1\n    END\n'});
+      files.set(path,{kind:'sequence',text:'TRACK FM1\n    INSTR 0\n    GATE 255\n    NOTE 13, 1\n    END\n'});
       open(path);
     }
     if(action==='code'){files.set(path,{kind:'code',text:''});open(path);}

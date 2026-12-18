@@ -23,7 +23,7 @@ function fixture() {
 
 test('track builder, binary snapshot, Files and rewind give identical FM + OKI traces',async()=>{
   const {sequence,calls}=fixture();
-  const tracks={FM1:[['INSTR',0],['phrase:'],['NOTE',13,1],['LOOP',0,1,'phrase'],['END']],
+  const tracks={FM1:[['INSTR',0],['GATE',255],['phrase:'],['NOTE',13,1],['LOOP',0,1,'phrase'],['END']],
     OKI1:[['REST',1],['INSTR',1],['NOTE',12,1],['END']]};
   const bytes=sequence.build(tracks);
   assert.deepEqual(bytes,sequence.build(source));
@@ -116,7 +116,7 @@ test('instruction stepping reproduces all duet writes, including gate expiry on 
     assert.equal(frame.instructions.length,1);
     steps.push([frame.tick,frame.instructions[0].mnemonic,frame.tickComplete]);
   }
-  assert.deepEqual(steps.slice(0,4),[[0,'REST',false],[0,'INSTR',false],[0,'NOTE',true],[3,'INSTR',false]]);
+  assert.deepEqual(steps.slice(0,5),[[0,'REST',false],[0,'INSTR',false],[0,'GATE',false],[0,'NOTE',true],[3,'INSTR',false]]);
   assert.deepEqual(song.getTrace(),expected);
   assert.deepEqual(song.getState(),final);
   assert.equal(await song.stepInstruction(),null);

@@ -21,7 +21,7 @@ JS
 
 The file opens read-only under **Files → sequences/**. Import never starts playback. Cassette export includes the original bytes, revision and addresses. To try another mapping, import the file again. Select instrument and sample banks separately. A VGM register log cannot supply a sequence header.
 
-In **Disassembly** or **Hex**, choose **Follow** to select a track. Before playback the marker indicates its entry. Step twice on FM1 in the duet to see INSTR at `$4019` and NOTE at `$401B`. While waiting, the highlight stays on NOTE and **Next** shows `$401C`, the PC in the track monitor. Pause to inspect the last instruction of a tick or use Step instruction for individual changes. Binary event and register links jump to the responsible instruction.
+In **Disassembly** or **Hex**, choose **Follow** to select a track. Before playback the marker indicates its entry. Follow FM1 in the duet and step through INSTR at `$4019`, GATE at `$401B` and NOTE at `$401D`. While waiting, the highlight stays on NOTE and **Next** shows `$401E`, the PC in the track monitor. Pause to inspect the last instruction of a tick or use Step instruction for individual changes. Binary event and register links jump to the responsible instruction.
 
 Disassembly follows reachable branches and labels shared entries. Hex includes padding and unused bytes. Invalid headers are rejected. Reachable unknown or truncated instructions, overlaps and invalid destinations restrict the binary to inspection. The importer assumes a single supplied address window and does not scan a game ROM or emulate bank switching.
 
@@ -266,12 +266,15 @@ Source for an original FM phrase that the track assembler accepts:
 TRACK FM1
 phrase:
     INSTR $00
+    GATE  255
     NOTE  $01, 3  ;; pitch code 1, duration selector 3
     REST  3
     END
 ```
 
-`TRACK` optionally identifies the intended FM1–FM8 or OKI1–OKI4 slot. The single-track assembler emits only the track body. Labels and comments occupy no track bytes. In this example the track bytes are `08 00 61 60 17`. NOTE and REST each encode one byte. Selector 3 indexes the active duration table. The gate factor determines how long the FM note sounds within that interval.
+`TRACK` optionally identifies the intended FM1–FM8 or OKI1–OKI4 slot. The single-track assembler emits only the track body. Labels and comments occupy no track bytes. In this example the track bytes are `08 00 06 FF 61 60 17`. NOTE and REST each encode one byte. Selector 3 indexes the active duration table. The gate factor determines how long the FM note sounds within that interval.
+
+In the 1941 (2.00) and SF2CE (4.25) profiles, FM tracks [start at GATE 0](VERIFICATION.md#initial-fm-gate-factor). An untied note receives Key Off on the next driver update even if the track waits much longer. Add `GATE 255` before the first NOTE in older scores to keep the former preview timing. The supplied duet and bass examples now specify it explicitly.
 
 VGMTrans dispatches versions 2.00, 3.50, 4.25, 5.00 and 5.02 through its V2 track reader. The most complete audition profile is 4.25. Verification against an identified original driver is still pending. The V2 header reader consumes a flags byte and twelve big-endian track pointers (eight FM, four OKI slots). Zero denotes an unused slot. Through 4.25 pointers use the program address space; 5.00 and 5.02 add the song base. A sliced score therefore needs version and address context. The meaning of header flag bit 7 remains open.
 

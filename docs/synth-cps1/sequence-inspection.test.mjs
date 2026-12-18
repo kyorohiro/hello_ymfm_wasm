@@ -45,7 +45,7 @@ END`);
   assert.equal(score.getState().tracks.FM2.gate,4);
   score.reset();
   assert.equal(read()['Global FM'],0);
-  assert.equal(read()['Gate factor'],255);
+  assert.equal(read()['Gate factor'],0);
 });
 
 test('browser explanations distinguish suppressed previews from writes in the Code trace',async()=>{

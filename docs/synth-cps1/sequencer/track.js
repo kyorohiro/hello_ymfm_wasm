@@ -42,7 +42,8 @@ export class Cps1Track {
 
   reset() {
     this.#state = {
-      pc: this.#entry, tick: 0, wait: 0, gate: 0, gateFactor: 255, noteFlags: 0,
+      pc: this.#entry, tick: 0, wait: 0, gate: 0, noteFlags: 0,
+      gateFactor: !this.#oki && (this.#version === '2.00' || this.#version === '4.25') ? 0 : 255,
       noteCode: null, loops: [null, null, null, null], ended: false,
       tempoRaw: null, instrument: null, volume: null, pan: null,
       globalTransposeRaw: null, transposeRaw: null, bendRaw: null,

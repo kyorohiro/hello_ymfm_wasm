@@ -78,7 +78,6 @@ test('record byte 7 independently selects four key bits on FM8', async () => {
     const [instrument,note] = score.stepTick().instructions;
     assert.equal(instrument.fmPatch.keyMask,mask);
     assert.deepEqual(note.fmPreview.writes.at(-1),{register:8,value:(mask<<3)|7});
-    score.stepTick();
     assert.equal(score.stepTick().gateReleases.length,mask ? 1 : 0);
   }
 
@@ -111,8 +110,8 @@ test('a new INSTR replaces the preceding note mask on the same track', () => {
   bank[47] = 0x40;
   const score = Cps1Score.fromBinary(assembleSong(source, options), {...options,fmInstrumentTable:bank});
   assert.deepEqual(score.stepTick().instructions[1].fmPreview.writes.at(-1), {register:8,value:8});
-  score.stepTick();
   assert.deepEqual(score.stepTick().gateReleases[0].write, {register:8,value:0});
+  score.stepTick();
   assert.deepEqual(score.stepTick().instructions[1].fmPreview.writes.at(-1), {register:8,value:64});
 });
 

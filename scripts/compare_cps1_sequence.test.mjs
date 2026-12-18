@@ -5,7 +5,7 @@ import {compareRam,compareWrites,scoreWrites} from './compare_cps1_sequence.mjs'
 import {assembleSong} from '../docs/synth-cps1/sequencer/assembler.js';
 
 test('comparison aligns the first write and distinguishes timing from register order',()=>{
-  const {writes}=scoreWrites('TRACK FM1\nINSTR 0\nNOTE 7, 1\nEND',{ticks:1});
+  const {writes}=scoreWrites('TRACK FM1\nINSTR 0\nGATE 255\nNOTE 7, 1\nEND',{ticks:1});
   const actual=writes.slice(25);
   const ref=actual.map((w,i)=>({...w,sample:200+i*3}));
   const result=compareWrites(ref,actual);
@@ -21,7 +21,7 @@ test('comparison aligns the first write and distinguishes timing from register o
 });
 
 test('binary and text score deadlines agree across gates and simultaneous OKI starts',()=>{
-  const source='TRACK FM1\nINSTR 0\nNOTE 7, 1\nEND\nTRACK OKI1\nINSTR 1\nNOTE 12, 1\nEND';
+  const source='TRACK FM1\nINSTR 0\nGATE 255\nNOTE 7, 1\nEND\nTRACK OKI1\nINSTR 1\nNOTE 12, 1\nEND';
   const image=assembleSong(source,{version:'4.25',base:0x4000});
   const a=scoreWrites(source,{ticks:4});
   assert.deepEqual(scoreWrites(image,{ticks:4}),a);
@@ -57,7 +57,7 @@ test('missing observations cannot match zero and a short capture fails at its fi
   assert.throws(()=>compareRam(ramBus,sourceRam,{ramMap:{...ramMap,gate:ramMap.wait},ticks:2}),/Overlapping/);
 });
 
-const duetRam='TRACK FM1\na:\nNOTE 13, 1\nLOOP 0, 2, a\nEND\nTRACK FM2\nEND';
+const duetRam='TRACK FM1\nGATE 255\na:\nNOTE 13, 1\nLOOP 0, 2, a\nEND\nTRACK FM2\nEND';
 const duetMap={boundary:0xd009,tempo:[0xd000],tracks:[
   {slot:'FM2',wait:[0xd001],gate:[0xd002],marker:0xd003},
   {slot:'FM1',wait:[0xd004],gate:[0xd005],marker:0xd006,loops:{0:[0xd007]}}

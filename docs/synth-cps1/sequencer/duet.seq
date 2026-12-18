@@ -1,6 +1,7 @@
 ;; Original two-track example. A duration selector of 1 waits three score ticks.
 TRACK FM1
     INSTR 0
+    GATE 255
 phrase:
     NOTE 13, 1
     LOOP 0, 1, phrase

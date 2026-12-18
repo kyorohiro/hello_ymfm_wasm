@@ -16,7 +16,8 @@ const falls=bends.map((_,i)=>['PORTAMENTO 128','TOGGLE_TIE','NOTE '+(14+i)+', 1'
 const gates=[0,1,85,86,128,170,171,255].map(g=>['GATE '+g,'NOTE 13, 1','NOTE 14, 2','TOGGLE_TIE','NOTE 15, 1','TOGGLE_TIE','NOTE 16, 3','REST 1']);
 const conflicts=process.argv[2]==='--tempo-conflicts';
 const changes=conflicts || process.argv[2]==='--tempo';
-const gateMode=changes || process.argv[2]==='--gates';
+const initial=process.argv[2]==='--initial-gates';
+const gateMode=initial || changes || process.argv[2]==='--gates';
 const transitions={};
 for(const [from,to] of [[64,256],[256,64],[192,320],[320,192],[128,512],[512,128],[320,320]]){
   for(const conductor of [8,1]){
@@ -40,7 +41,17 @@ for(const slots of [[8,9],[9,12],[1,4,8],[1,8],[3,4],Array.from({length:12},(_,i
 }
 const fixed=Object.fromEntries([64,128,192,256,320,384,512].map(n=>['gates'+n,gates]));
 const pitch={held,ties,slides,long,falls,plain:slides.map(part=>part.filter(cmd=>cmd!=="TOGGLE_TIE"))};
-const fixtures=conflicts ? simultaneous : changes ? transitions : gateMode ? fixed : pitch;
+const initialGates={};
+for(const tempo of [256,128,384]){
+  for(const factor of [null,0,255]){
+    const parts=Array.from({length:8},()=>[
+      ...(factor===null?[]:['GATE '+factor]),
+      'NOTE 13, 1','NOTE 14, 2','NOTE 15, 3','NOTE 16, 4','REST 1'
+    ]);
+    initialGates['gates'+tempo+'-'+(factor??'default')]=parts;
+  }
+}
+const fixtures=initial ? initialGates : conflicts ? simultaneous : changes ? transitions : gateMode ? fixed : pitch;
 const batches=[];
 for(const early of [true,false]){
   const version=early?'2.00':'4.25', base=early?0x1f16:0x23b6;
@@ -51,7 +62,7 @@ for(const early of [true,false]){
     const last=early?11:7;
     const tracks=parts.flatMap((part,i)=>['TRACK '+slotOrder[i],
       'TEMPO '+(conflicts && parts.length===12 && i!==last ? 257+i : tempo),
-      ...(i<8?['INSTR 0','OCTAVE 3','GATE 192']:[]),...part,'END']);
+      ...(i<8?['INSTR 0','OCTAVE 3',...(initial?[]:['GATE 192'])]:[]),...part,'END']);
     const bytes=assembleSong(tracks.join('\n'),{base,version});
     bytes.forEach((v,i)=>patch[base+i]=v);
     (early?demoFm200:demoFm425).forEach((v,i)=>patch[(early?0x10db:0x1222)+i]=v);
@@ -73,7 +84,8 @@ for(const early of [true,false]){
         }
       }
     }
-    batches.push({patch,name,early,expected,updates,tempo,tempoWrites});
+    const gateStores=initial ? (name.endsWith('-default') ? [0] : [0,Number(name.split('-')[1])]) : undefined;
+    batches.push({patch,name,early,expected,updates,tempo,tempoWrites,gateStores});
   }
 }
 console.log(JSON.stringify(batches));

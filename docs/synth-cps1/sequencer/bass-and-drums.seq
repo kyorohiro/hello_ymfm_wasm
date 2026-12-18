@@ -3,6 +3,7 @@ TRACK FM1
     TEMPO 48
     INSTR 1
     OCTAVE 2
+    GATE 255
 bass:
     NOTE 1, 1
     NOTE 8, 1

@@ -15,8 +15,8 @@ test('original duet assembles, loads and reaches both ENDs in five driver revisi
     const relative = version.startsWith('5.');
     const header = Array(25).fill(0);
     header.splice(1, 2, relative ? 0 : 0x40, 25);
-    header.splice(17, 2, relative ? 0 : 0x40, relative ? 32 : 33);
-    assert.deepEqual([...bytes], [...header, 8,0,0x2d,0x0e,1,...(relative ? [4] : [0x40,27]),0x17,0x20,8,1,0x2c,0x17]);
+    header.splice(17, 2, relative ? 0 : 0x40, relative ? 34 : 35);
+    assert.deepEqual([...bytes], [...header, 8,0,6,255,0x2d,0x0e,1,...(relative ? [4] : [0x40,29]),0x17,0x20,8,1,0x2c,0x17]);
     const score = Cps1Score.fromBinary(bytes, options);
     const trace = [];
     for (let i=0; i<=6; i++) {
@@ -25,11 +25,11 @@ test('original duet assembles, loads and reaches both ENDs in five driver revisi
       for (const row of frame.instructions) trace.push([frame.tick,row.slot,row.mnemonic]);
     }
     assert.deepEqual(trace, version==='4.25' ? [
-      [0,'OKI1','REST'],[0,'FM1','INSTR'],[0,'FM1','NOTE'],
+      [0,'OKI1','REST'],[0,'FM1','INSTR'],[0,'FM1','GATE'],[0,'FM1','NOTE'],
       [3,'OKI1','INSTR'],[3,'OKI1','NOTE'],[3,'FM1','LOOP'],[3,'FM1','NOTE'],
       [6,'OKI1','END'],[6,'FM1','LOOP'],[6,'FM1','END']
     ] : [
-      [0,'FM1','INSTR'],[0,'FM1','NOTE'],[0,'OKI1','REST'],
+      [0,'FM1','INSTR'],[0,'FM1','GATE'],[0,'FM1','NOTE'],[0,'OKI1','REST'],
       [3,'FM1','LOOP'],[3,'FM1','NOTE'],[3,'OKI1','INSTR'],[3,'OKI1','NOTE'],
       [6,'FM1','LOOP'],[6,'FM1','END'],[6,'OKI1','END']
     ]);

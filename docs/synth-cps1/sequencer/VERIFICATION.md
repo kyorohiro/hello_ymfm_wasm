@@ -41,7 +41,7 @@ Using `TRACK FM2`, `OCTAVE 3` and `NOTE 4, 1` in an original fixture produced th
 
 ## FM gate release preview
 
-In the original duet, FM1 NOTE at PC `$401B` starts at tick 0. Its wait is 3 ticks and its initial gate is floor(3 × 255 / 256) = 2. The counter reaches zero on tick 2. The step result contains a release for `$08 ← $00` and no instruction fetch. The loop starts the same NOTE again on tick 3; its release at tick 5 references the same PC and the new start tick. The UI resolves both events to line 5.
+In the current duet with explicit GATE 255, FM1 NOTE at PC `$401D` starts at tick 0. Its wait is 3 ticks and its initial gate is floor(3 × 255 / 256) = 2. The counter reaches zero on tick 2. The step result contains a release for `$08 ← $00` and no instruction fetch. The loop starts the same NOTE again on tick 3; its release at tick 5 references the same PC and the new start tick. The UI resolves both events to line 6.
 
 The Japan (Ryu) I reference window includes YM2151 CH7 Key Off at sample 316586 (`$08 ← $06`) and CH8 Key Off at sample 320129 (`$08 ← $07`). This checks the register and channel encoding. The capture alone cannot establish whether either command was caused by a gate counter or at which score tick that counter expired. Same-tick release ordering and zero initial gates still need a Z80 trace. [Synthetic regression cases](../fm-note.test.mjs)
 
@@ -1676,11 +1676,35 @@ OKI effect restarts from the music stream. Both streams matched.
   their unfaded values. The comparison covers these records and levels,
   not arbitrary modulation settings or the final analog signal.
 
-### Open comparison for omitted GATE
+### Initial FM gate factor
 
-A preliminary run with no GATE command (VOL step 7) showed a single
-Key Off at update 25 after the attack at 24. The preview initialized
-the factor to 255 and emitted releases at 26 and 27. The mismatch also
-occurred with $F9. Reproduce without a fade and compare omitted GATE
-against explicit 0 and 255 over multiple note lengths before changing
-the default. The passing matrix explicitly sets GATE 0.
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --initial-gates`
+with MAME 0.289 and the local 1941 and SF2CE audio programs identified
+above. The [generated tracks](../../../scripts/cps1_pitch_probe.mjs)
+use no fade or OKI commands. Each FM track plays four notes of 3, 6, 12
+and 24 ticks followed by a three-tick rest. Run all eight channels with
+GATE omitted, GATE 0 and GATE 255. Compare the gate-factor stores in
+each 32-byte track block and every YM2151 $08 value and update per
+channel. Check initialization and the 1941 cleanup separately.
+
+| Program | FM1 factor | Initialization PC | GATE store PC |
+| --- | --- | --- | --- |
+| 1941 (2.00) | $D285 | $02AF | $090A |
+| SF2CE (4.25) | $D304 | $0281 | $0D96 |
+
+Both programs wrote zero on initialization. Only the explicit cases
+wrote a second value. Counts below are per program across eight channels,
+excluding initialization and cleanup. Repeated Key Off writes count.
+
+| TEMPO | Omitted | GATE 0 | GATE 255 |
+| --- | ---: | ---: | ---: |
+| 128 | 96 | 96 | 128 |
+| 256 | 64 | 64 | 96 |
+| 384 | 64 | 64 | 64 |
+
+All 1,472 key writes agreed across 18 runs. At TEMPO 256 the attacks
+occurred at updates 0, 3, 9 and 21. With omitted or zero GATE, releases
+were at 1, 4, 10 and 22. With 255, they occurred at 2/3, 8/9, 20/21
+and 44/45. This explains the earlier update 25 release in the preliminary
+fade trial. Initial FM state now uses zero for these two profiles.
+Other revisions and OKI tracks retain the previous unverified default.

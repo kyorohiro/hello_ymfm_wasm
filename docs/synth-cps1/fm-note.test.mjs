@@ -44,7 +44,7 @@ test('FM gate expiry links back to each note instance and stays separate from op
   const score = load('TRACK FM8\nriff:\nNOTE 13, 1\nLOOP 0, 1, riff\nEND');
   for (let tick=0; tick<=6; tick++) {
     const frame = score.stepTick();
-    if ([2,3,5,6].includes(tick)) {
+    if ([1,4].includes(tick)) {
       assert.equal(frame.instructions.length === 0, tick % 3 !== 0);
       assert.deepEqual(frame.gateReleases, [
         {slot:'FM8',notePc:0x4019,noteTick:tick<4?0:3,write:{register:8,value:7}}
@@ -86,8 +86,8 @@ test('held bend ends at gate release and does not leak to other tracks or after 
   const score = load('TRACK FM1\nBEND 8\nNOTE 13, 1\nBEND 4\nEND\nTRACK FM2\nBEND 128\nEND');
   const first = score.stepTick();
   assert.equal(first.instructions.at(-2).fmPreview,undefined);
-  score.stepTick();
   assert.equal(score.stepTick().gateReleases.length,1);
+  score.stepTick();
   assert.equal(score.stepTick().instructions[0].fmPreview,undefined);
   score.reset();
   assert.deepEqual(score.stepTick(),first);
@@ -121,7 +121,7 @@ test('tie changes pitch without retrigger and normal key timing returns',()=>{
       for(const row of frame.instructions)
         for(const w of row.fmPreview?.writes??[]) if(w.register===8) keys.push([frame.tick,w.value]);
     }
-    assert.deepEqual(keys,[[0,120],[5,0],[6,0],[6,120],[8,0],[9,0]]);
+    assert.deepEqual(keys,[[0,120],[4,0],[6,120],[7,0]]);
   }
 });
 
@@ -196,3 +196,24 @@ for(const version of ['2.00','4.25','3.50','5.00','5.02']){
       : [[0,120],[3,120],[5,0],[6,120],[8,0]]);
   });
 }
+
+test('1941 and SF2CE reset FM gate to zero until GATE is executed',()=>{
+  for(const version of ['2.00','4.25']){
+    const options={version,base:0x4000};
+    for(const factor of [null,0,255]){
+      const lines=['TRACK FM1','TEMPO 256'];
+      if(factor!==null) lines.push('GATE '+factor);
+      for(let i=1;i<=4;i++) lines.push('NOTE 13, '+i);
+      lines.push('REST 1','END');
+      const score=Cps1Score.fromBinary(assembleSong(lines.join('\n'),options),options);
+      const releases=[];
+      while(!score.ended){
+        const frame=score.stepTick();
+        for(const release of frame.gateReleases) releases.push(frame.tick);
+      }
+      assert.deepEqual(releases,factor===255?[2,3,8,9,20,21,44,45]:[1,4,10,22]);
+      score.reset();
+      assert.equal(score.getState().tracks.FM1.gateFactor,0);
+    }
+  }
+});

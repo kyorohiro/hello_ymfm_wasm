@@ -19,7 +19,7 @@ const commands = new Map([
   ['TOGGLE_OCTAVE', [[], 'Toggle octave flag bit 3.']],
   ['NOTE_STATE', [[byte], 'Mask the old note flags with $97 and merge this byte.']],
   ['TEMPO', [['increment 0–65535'], 'Units of 1/256 tick per audition clock update (62.5 Hz).']],
-  ['GATE', [['factor 0–255'], 'FM gate ticks = floor(duration ticks × factor / 256). In 2.00 and 4.25 use TOGGLE_TIE to sustain. GATE 0 releases on the next update.']],
+  ['GATE', [['factor 0–255'], 'FM gate ticks = floor(duration ticks × factor / 256). 2.00 and 4.25 FM default to GATE 0. Use TOGGLE_TIE to sustain. GATE 0 releases on the next update.']],
   ['VOL', [[byte], 'V2.00 writes TL immediately. V4.25 FM uses 0–127 for carrier TL. Driver slots use 0–8 for OKI at default master (8 loudest).']],
   ['INSTR', [['index 0–255'], 'Select an instrument within this track.']],
   ['OCTAVE', [[byte], 'Select the octave using the low three bits.']],

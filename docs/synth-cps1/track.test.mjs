@@ -155,7 +155,7 @@ test('every leading byte executes one step or faults without consuming an unknow
         const duration=[0,3,6,12,24,48,96,192][op>>5];
         assert.equal(state.noteCode,(op&31)||null,context);
         assert.equal(state.wait,duration,context);
-        assert.equal(state.gate,(op&31)?duration-1:0,context);
+        assert.equal(state.gate,(op&31) && !['2.00','4.25'].includes(version)?duration-1:0,context);
       }
     }
   }

@@ -1017,6 +1017,7 @@ def check_gates(log, batch):
     tempo_writes = []
     tick = [0]*8
     events = [[] for _ in tick]
+    gate_stores = [[] for _ in tick]
     pending = [None]*8
     waits = []
     vectors = 0
@@ -1038,6 +1039,8 @@ def check_gates(log, batch):
         if pc == reset_pc and address == phase:
             tempo_writes.append((update,0,value))
         ch, offset = divmod(address-base,32)
+        if 0 <= ch < 8 and offset == (5 if early else 4):
+            gate_stores[ch].append(value)
         if 0 <= ch < 8 and pc == gate_pc and offset == (6 if early else 5):
             pending[ch] = (tick[ch]+1, value)
         if 0 <= ch < 8 and pc == wait_pc and offset == (4 if early else 3):
@@ -1052,6 +1055,8 @@ def check_gates(log, batch):
             if pending[ch] and pending[ch][1] not in (0,255,254):
                 raise ValueError('Key write at unexpected gate value')
             events[ch].append([pending[ch][0] if pending[ch] else tick[ch],value])
+    if 'gateStores' in batch and gate_stores != [batch['gateStores']]*8:
+        raise ValueError(f'Unexpected FM gate factor writes {gate_stores}')
     if batch.get('tempoWrites'):
         expected_writes = [(update,offset,value) for update,tempo in batch['tempoWrites']
                            for offset,value in [(2,tempo & 255),(3,tempo >> 8),(0,0)]]
@@ -1385,7 +1390,7 @@ if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[2] == '--oki-priority':
         priority_sweep(Path(sys.argv[1]).resolve())
         sys.exit(0)
-    if len(sys.argv) == 3 and sys.argv[2] in ('--pitch','--gates','--tempo','--tempo-conflicts','--bus','--oki-busy','--oki-stop','--oki-effects'):
+    if len(sys.argv) == 3 and sys.argv[2] in ('--pitch','--gates','--initial-gates','--tempo','--tempo-conflicts','--bus','--oki-busy','--oki-stop','--oki-effects'):
         script = 'cps1_bus_probe.mjs' if sys.argv[2] in ('--bus','--oki-busy','--oki-stop','--oki-effects') else 'cps1_pitch_probe.mjs'
         batches = json.loads(subprocess.check_output(['node', scripts / script, sys.argv[2]]))
         if sys.argv[2] == '--oki-effects':
@@ -1410,6 +1415,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --pitch | --gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)
