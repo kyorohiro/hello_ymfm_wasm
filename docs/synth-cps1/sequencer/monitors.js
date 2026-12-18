@@ -24,12 +24,17 @@ export function createMonitors($, showLine) {
   const pitched = new Set();
   function renderFm() {
     if (fm.hidden) return;
-    updateRows(fm, inspector.read().channels.map(({channel,active,keyCode,keyFraction,pan,algorithm,operators}) => {
+    const {channels,lfo} = inspector.read();
+    const wave = ['Saw','Square','Triangle','Noise'][lfo.waveform];
+    const label = 'Shared LFO · '+wave+' · Rate '+hex(lfo.frequency)+' · PMD '+lfo.pmDepth+' · AMD '+lfo.amDepth;
+    if ($('seqLfo').textContent !== label) $('seqLfo').textContent = label;
+    updateRows(fm, channels.map(({channel,active,keyCode,keyFraction,pan,algorithm,pms,ams,operators}) => {
       const slot = 'FM'+(channel+1), state = tracks[slot];
       const route = (pan.left ? 'L' : '') + (pan.right ? 'R' : '');
       return [slot, active ? 'On' : 'Off', state?.instrument,
         pitched.has(channel) ? hex(keyCode)+' / '+hex(keyFraction << 2) : null, state?.volume,
-        route || '—', route ? algorithm : null, route ? operators.map(op=>op.tl).join(' / ') : null];
+        route || '—', route ? algorithm : null, pms+' / '+ams,
+        operators.map((op,i)=>op.am ? i+1 : '–').join(''), route ? operators.map(op=>op.tl).join(' / ') : null];
     }));
   }
   function renderPcm() {

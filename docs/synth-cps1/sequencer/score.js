@@ -192,6 +192,8 @@ export class Cps1Score {
             if (row.fmPreview.writes) {
               if (record && !early) row.fmPreview.writes.unshift(...fm425VolumeWrites(
                 channel,record,this.#fmVolumes.get(slot),pitch/64+1,state.tlBias,this.#master425 ?? 127));
+              if (!early && record && (record[1] & 2) && !row.fmPreview.legato)
+                row.fmPreview.writes.push({register:1,value:2},{register:1,value:0});
               if (modeled) row.fmGate = {duration:state.wait,factor:state.gateFactor,
                 enabled:!!keyMask && !(state.noteFlags & 0x40)};
               this.#targets.set(slot,target);

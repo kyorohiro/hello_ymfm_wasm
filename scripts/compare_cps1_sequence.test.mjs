@@ -6,7 +6,7 @@ import {assembleSong} from '../docs/synth-cps1/sequencer/assembler.js';
 
 test('comparison aligns the first write and distinguishes timing from register order',()=>{
   const {writes}=scoreWrites('TRACK FM1\nINSTR 0\nGATE 255\nNOTE 7, 1\nEND',{ticks:1});
-  const actual=writes.slice(25);
+  const actual=writes.slice(26);
   const ref=actual.map((w,i)=>({...w,sample:200+i*3}));
   const result=compareWrites(ref,actual);
   assert.equal(result.firstWriteMismatch,null);
@@ -25,7 +25,7 @@ test('binary and text score deadlines agree across gates and simultaneous OKI st
   const image=assembleSong(source,{version:'4.25',base:0x4000});
   const a=scoreWrites(source,{ticks:4});
   assert.deepEqual(scoreWrites(image,{ticks:4}),a);
-  assert.deepEqual([...a.writes.slice(0,2),...a.writes.slice(30)].map(w=>[w.sample,w.chip,w.value]),
+  assert.deepEqual([...a.writes.slice(0,2),...a.writes.slice(31)].map(w=>[w.sample,w.chip,w.value]),
     [[0,'MSM6295',139],[0,'MSM6295',17],...Array.from({length:9},(_,i)=>[Math.round((16+i)*16*44.1),'YM2151',0])]);
   assert.throws(()=>scoreWrites(source,{ticks:0}),/ticks/);
 });

@@ -109,7 +109,7 @@ try {
     assert.equal(traceConfig[name],replay[name]);
   assert.equal(await page.textContent('#seqStatus'),'Tick 0 · FM1 INSTR');
   assert.equal(await page.locator('#seqTrace tbody tr').count(),1);
-  assert.equal(await page.evaluate(()=>window.fmBatches.at(-1).length),21);
+  assert.equal(await page.evaluate(()=>window.fmBatches.at(-1).length),22);
   await page.click('#seqInstruction');
   assert.equal(await page.textContent('#seqStatus'),'Tick 0 · FM1 GATE');
   await page.click('#seqStep');
@@ -124,7 +124,7 @@ try {
   const preview = await page.locator('#seqTrace tbody tr td:last-child').allTextContents();
   const displayed = preview.flatMap(text => Array.from(text.matchAll(/\$([0-9A-F]{2})←\$([0-9A-F]{2})/g),
     match => match.slice(1).map(value => parseInt(value,16))));
-  assert.equal(displayed.length,28);
+  assert.equal(displayed.length,29);
   assert.deepEqual(await page.evaluate(() => window.fmBatches.at(-1)), displayed);
   await page.click('#seqStep');
   await page.click('#seqStep');
@@ -357,8 +357,18 @@ try {
   await page.selectOption('#seqVersion','4.25');
   assert.equal(await page.inputValue('#seqFmTable'),'demo');
   await page.selectOption('#seqSampleBank','');
+  await page.click('[aria-controls=seqFmMonitor]');
+  for (const [mode,depths] of [['vibrato','PMD 48 · AMD 0'],['tremolo','PMD 0 · AMD 24']]) {
+    await page.selectOption('#seqFmTable',mode);
+    await page.click('#seqStep');
+    await page.waitForFunction(()=>!document.querySelector('#seqStep').disabled);
+    assert.equal(await page.textContent('#seqLfo'),'Shared LFO · Triangle · Rate $C8 · '+depths);
+  }
+  await page.click('[aria-controls=seqTracks]');
   const partialVoice = demoFm425.slice(40);
   partialVoice[7] = 0x20;
+  partialVoice.set([0xc2,0xd8,41,26,0x24,0x72],1);
+  partialVoice[28] = 128;
   await page.locator('#seqFmFile').setInputFiles({name:'second-voice.bin',mimeType:'application/octet-stream',
     buffer:Buffer.from(partialVoice)});
   await page.waitForFunction(()=>document.querySelector('#seqFmTable').value==='custom');
@@ -370,8 +380,15 @@ try {
   assert.ok(!patchView.includes(" TL "));
   assert.ok((await page.textContent("#seqTrace tbody")).includes("TL $68←$7F"));
   await page.waitForFunction(()=>!document.querySelector('#seqStep').disabled);
-  assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1)[0]),[0x20,0xe4]);
-  assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1).at(-1)),[8,0x20]);
+  assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1).slice(0,6)),
+    [[27,2],[24,216],[25,169],[25,26],[56,114],[32,228]]);
+  assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1).slice(-3)),[[8,32],[1,2],[1,0]]);
+  await page.click('[aria-controls=seqFmMonitor]');
+  assert.match(await page.textContent('#seqLfo'),/Triangle · Rate \$D8 · PMD 41 · AMD 26/);
+  assert.deepEqual((await page.locator('#seqFmMonitor tbody tr').first().locator('td').allTextContents()).slice(7,9),['7 / 2','1–––']);
+  await page.click('[aria-controls=seqWrites]');
+  assert.match(await page.textContent('#seqWrites tbody'),/\$1B←\$02 .*\$19←\$A9 \$19←\$1A \$38←\$72/);
+  await page.click('[aria-controls=seqTracks]');
   await page.locator('#seqOkiFile').setInputFiles({name:'test-table.bin',mimeType:'application/octet-stream',
     buffer:Buffer.from([128,1,0,0,128,9,0,0])});
   await page.waitForFunction(()=>document.querySelector('#seqOkiTable').value==='custom');

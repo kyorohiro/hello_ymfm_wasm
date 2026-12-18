@@ -63,15 +63,23 @@ export function fm425VolumeWrites(channel, record, volume = 127, key = 0, bias =
   }));
 }
 
-// SF2CE Driver slots clear channel sensitivity before the route and operators
-// on INSTR and fresh fade-in. Verified with non-modulated records.
+// Plain preview banks retain the original route-first patch layout. The driver
+// also clears sensitivity on INSTR and fade restore for unmodulated voices.
 export function driverPatch425(channel, patch) {
+  if (patch.writes[0].register !== 0x20+channel) return patch.writes;
   return [{register:0x38+channel,value:0}, ...patch.writes];
 }
 
 export function fm425Patch(channel, record, outputBits = 0xc0) {
   const algorithm = record[5] & 7, feedback = (record[5] >> 3) & 7;
-  const writes = [fm425Route(channel, record, outputBits)];
+  const writes = [];
+  // SF2CE +1 bit 7 loads the shared hardware LFO. Bit 1 acts at Key On.
+  if (record[1] & 0x80) {
+    writes.push({register:0x1b,value:(record[1]>>5)&3}, {register:0x18,value:record[2]},
+      {register:0x19,value:0x80|record[3]}, {register:0x19,value:record[4]},
+      {register:0x38+channel,value:record[6]});
+  }
+  writes.push(fm425Route(channel, record, outputBits));
   // Parameter-major. Four TL writes follow at NOTE, even on repeated attacks.
   // Keep the full batch even when the previous instrument shares values.
   for (const [base,index] of [[0x40,20],[0x80,24],[0xa0,28],[0xc0,32],[0xe0,36]]) {
@@ -156,4 +164,19 @@ export function fm200Patch(channel, record, previous=192, volume) {
   }
   writes.push(...fm200Levels(channel,record,volume));
   return {writes,algorithm:record[7]&7, feedback:(record[7]>>3)&7, keyMask:(record[0]>>3)&15};
+}
+
+// Keep the original pair's pitches and levels. Enable only PM or only AM.
+export function demoLfoBank(version, mode) {
+  const early = version === '2.00', vibrato = mode === 'vibrato';
+  if ((!early && version !== '4.25') || (!vibrato && mode !== 'tremolo'))
+    throw RangeError('Expected a 2.00 or 4.25 vibrato or tremolo bank');
+  const table = (early ? demoFm200 : demoFm425).slice();
+  const rate = 0xc8, pm = vibrato ? 48 : 0, am = vibrato ? 0 : 24;
+  for (let start=0;start<table.length;start+=early ? 32 : 40) {
+    table.set(early ? [1,2,rate,pm,am] : [0xc0,rate,pm,am], start+1);
+    table[start+6] = vibrato ? 0x50 : 3;
+    if (!vibrato) for (let op=0;op<4;op++) table[start+(early ? 20 : 28)+op] |= 128;
+  }
+  return table;
 }

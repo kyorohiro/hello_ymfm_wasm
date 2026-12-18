@@ -9,7 +9,7 @@ import {playableSamples} from '../sample-view.js';
 import {createOkiAuditionRom, okiStopByte, OkiSlots425} from './oki-audition.js';
 import {loadMonacoRuntime} from '../../playground/playground_monaco.js?v=fm2610-code-monaco-1';
 import {dispatchTick, duetTable} from "./dispatch.js";
-import {demoFm200, readFm200Table, demoFm425, readFm425Table, patchRegisterLines} from './fm-audition.js';
+import {demoLfoBank, demoFm200, readFm200Table, demoFm425, readFm425Table, patchRegisterLines} from './fm-audition.js';
 import {inspectImage, address} from './image.js';
 import {createPcView} from './pc-view.js';
 import {assembleSongWithLines} from './assembler.js';
@@ -321,8 +321,9 @@ export function setupSequencer($, audio) {
   function scoreOptions() {
     const options = {...(binary?.mapping ?? {version:$('seqVersion').value,base:0x4000,headerAddress:0x4000})};
     if (['2.00','4.25'].includes(options.version)) {
-      options.fmInstrumentTable = fmBank.value === 'custom' && customVersion === options.version
-        ? customFm : options.version === '2.00' ? demoFm200 : demoFm425;
+      if (fmBank.value === 'custom' && customVersion === options.version) options.fmInstrumentTable = customFm;
+      else if (['vibrato','tremolo'].includes(fmBank.value)) options.fmInstrumentTable = demoLfoBank(options.version,fmBank.value);
+      else options.fmInstrumentTable = options.version === '2.00' ? demoFm200 : demoFm425;
     }
     if (options.version === '4.25') {
       if (bank.value === 'duet') options.okiInstrumentTable = duetTable;
@@ -370,7 +371,7 @@ export function setupSequencer($, audio) {
             const summary = document.createElement('summary');
             summary.textContent = item.fmPatch ? 'Voice '+item.bytes[1]+' · Alg '+item.fmPatch.algorithm+' · FB '+item.fmPatch.feedback+' · Key mask $'+hex(item.fmPatch.keyMask << 3) : 'Demo voice 0';
             const registers = document.createElement('div');
-            for (const text of patchRegisterLines(patch,item.fmPatch?.keyMask)) {
+            for (const text of patchRegisterLines(result.writes,item.fmPatch?.keyMask)) {
               const line = document.createElement('div');
               line.textContent = text;
               registers.append(line);
@@ -383,7 +384,7 @@ export function setupSequencer($, audio) {
         } else if (item.fmPreview?.writes) {
           const hex = value => '$' + value.toString(16).toUpperCase().padStart(2, '0');
           preview.textContent = item.fmPreview.writes.map(({register,value}) => {
-            const name = register >= 0x60 && register < 0x80 ? 'TL' : register === 8 ? ((value & 0x78) ? 'Key On' : 'Key Off') : register < 0x28 ? 'Pan' : register < 0x30 ? 'KC' : 'KF';
+            const name = register === 1 ? 'LFO reset' : register >= 0x60 && register < 0x80 ? 'TL' : register === 8 ? ((value & 0x78) ? 'Key On' : 'Key Off') : register < 0x28 ? 'Pan' : register < 0x30 ? 'KC' : 'KF';
             return name + ' ' + hex(register) + '←' + hex(value);
           }).join(' · ');
         } else if (item.okiStop && result.commands.length) {

@@ -388,7 +388,9 @@ main:has(#referenceSong:not([hidden])) .output canvas {height:48px;margin:.25rem
 #seqTracks th:last-child {width:23ch}
 #seqTracks td:last-child {white-space:normal}
 #seqFmMonitor {height:13.5rem}
-#seqFmMonitor table {min-width:45rem}
+#seqLfo {display:block;font: .9rem monospace;white-space:nowrap}
+#seqFmMonitor table {min-width:56rem}
+#seqFmMonitor th:nth-child(8) {width:11ch}
 #seqFmMonitor th:nth-child(4) {width:11ch}
 #seqFmMonitor th:last-child {width:23ch}
 #seqPcmMonitor {height:8rem}

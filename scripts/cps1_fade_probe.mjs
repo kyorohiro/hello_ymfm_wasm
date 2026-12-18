@@ -31,6 +31,10 @@ function matrix(command) {
     // Algorithm 0 needs nonzero feedback to avoid the table terminator.
     instrument[5]=ch*9 || 8;
     instrument[20]=ch+1;
+    if(process.argv.includes('--lfo')){
+      instrument.set([0x82+(ch%4)*32,180+ch,20+ch,45-ch],1);
+      instrument[6]=0x73;
+    }
     table.set(instrument,40*ch);
     source.push('TRACK FM'+(ch+1),'TEMPO 256','GATE 0','VOL '+(127-14*ch),'INSTR '+ch,'REST 1');
     for(let i=0;i<35;i++){

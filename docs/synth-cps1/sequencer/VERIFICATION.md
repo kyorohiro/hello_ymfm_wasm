@@ -913,7 +913,7 @@ For sf2ce, using the big-endian table pointers at $1102 and $1104, eight FM INST
 
 ## NOTE levels
 
-Repeat the [audio ROM comparison](#audio-rom-comparison) first. In the observed sf2ce window, the same-channel TL write counts between consecutive opcode reads were 116 after NOTE, zero after INSTR and zero after VOL. For each of 29 comparable attacks the filtered TL, KC, KF and key register stream was identical in order and value (203 writes). One further NOTE lacked an associated attack. The 21-write patch comparison starts at the route register and excludes timer traffic and earlier modulation programming. The two-attack duet now produces 55 writes over seven ticks including repeated Key Off writes.
+Repeat the [audio ROM comparison](#audio-rom-comparison) first. In the observed sf2ce window, the same-channel TL write counts between consecutive opcode reads were 116 after NOTE, zero after INSTR and zero after VOL. For each of 29 comparable attacks the filtered TL, KC, KF and key register stream was identical in order and value (203 writes). One further NOTE lacked an associated attack. The 21-write patch comparison starts at the route register and excludes timer traffic and earlier modulation programming. The initial two-attack duet had 55 writes. It now has 56 including the initial channel sensitivity clear.
 
 In 1941 the corresponding counts were 32 after VOL, 32 after INSTR and zero after NOTE. The [1941 model](#1941-fm-records) now matches all 16 groups of four TL writes.
 
@@ -1669,8 +1669,8 @@ OKI effect restarts from the music stream. Both streams matched.
   or cross-chip ordering between a restart and a music write.
 - Before the fix each INSTR missed $38+channel ← 0 immediately before
   $20+channel. Driver slots now use the same sensitivity reset as fresh
-  $F8. This observation covers records with modulation disabled. The
-  21-write route/operator group remains unchanged for manual audition.
+  $F8. This observation covers records with modulation disabled. Manual audition now also includes the sensitivity clear before the
+  21-write route/operator group.
 - In register slot order the fade offset affected TL starting at algorithms
   7, 5, 4 and 0 respectively, capped at 127. Modulator levels retained
   their unfaded values. The comparison covers these records and levels,
@@ -1708,3 +1708,57 @@ were at 1, 4, 10 and 22. With 255, they occurred at 2/3, 8/9, 20/21
 and 44/45. This explains the earlier update 25 release in the preliminary
 fade trial. Initial FM state now uses zero for these two profiles.
 Other revisions and OKI tracks retain the previous unverified default.
+
+## Hardware LFO on instrument load
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --lfo` with MAME
+0.289 and the two local programs identified in [Audio ROM comparison](#audio-rom-comparison).
+The [original fixture](../../../scripts/cps1_lfo_probe.mjs) rotates 20 records
+through all eight channels at TEMPO 256. Each track loads an instrument,
+plays a tied pair and attacks again. The initial phase of the shared LFO
+is a chip property. The Z80 programs its registers and requests resets.
+
+| Record field | 1941 (32 bytes) | SF2CE (40 bytes) |
+| --- | --- | --- |
+| Enable shared writes | +1 nonzero | +1 bit 7 |
+| $1B waveform | +2 | (+1 >> 5) & 3 |
+| $18 rate | +3 | +2 |
+| $19 PM depth | +4 OR $80 | +3 OR $80 |
+| $19 AM depth | +5 | +4 |
+| $38 + channel | +6 when enabled, else zero | +6 when enabled, else zero |
+| Operator AM enables | +20 through +23 bit 7 | +28 through +31 bit 7 |
+| Phase reset | None observed | +1 bit 1, independent of bit 7 |
+
+Offsets are decimal from the record start. When enabled, the five
+writes from $1B through sensitivity occur in table order above. When
+disabled, only channel sensitivity is cleared before routing. Other
+channels keep their sensitivity and the last shared settings remain.
+On SF2CE a reset writes $02 then $00 to $01 after $08 on attack. The
+second note of the tied pair had neither a new attack nor a reset.
+The Z80 does not need to write a stream of KC/KF or TL values to produce
+hardware vibrato or tremolo. This does not identify software modulation
+opcodes or resolve the untested revisions.
+
+The [comparison](../../../scripts/probe_cps1_hoot.py) checks every non-timer
+YM write in order with its update number, using $D01C or $D047 markers.
+Exclude $10, $11, $12 and $14, the 176-write silence sweep before playback
+and the equivalent 1941 cleanup. Results include 160 instrument loads and
+480 notes per program.
+
+| Program | Matching YM writes | Phase reset pairs |
+| --- | ---: | ---: |
+| 1941 | 6,336 | 0 |
+| SF2CE | 7,584 | 128 |
+
+The same command repeats the [fade matrix](#sf2ce-fade-matrix) with
+bit 7 and bit 1 set, four waveform codes and channel sensitivity $73.
+$F8 matched 4,209 music writes and $F9 matched 3,752. Each also matched
+16 effect writes. This includes restoration of the shared LFO on $F8.
+
+The [WASM test](../sequence-lfo.test.mjs) renders the original sine voice
+at KC $4A for 65,536 stereo frames on each profile. After the first 512
+frames, rising zero-crossing intervals spanned 124–130 samples for vibrato
+and 127–128 for tremolo. The maximum to minimum 512-frame RMS ratios were
+approximately 1.02 and 7.2 respectively. These are measurements of ymfm
+output. The MAME comparison covers bus writes and driver updates, not
+sample-accurate audio equivalence, analog output or sub-update latency.

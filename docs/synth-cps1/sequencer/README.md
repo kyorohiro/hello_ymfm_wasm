@@ -417,6 +417,25 @@ After each manual step, the **Track monitor** shows the interpreter state for ea
 
 **Step tick** auditions FM on the Synth FM mixer bus. Each note starts on its step and stays audible until a later step releases it. Stop, leaving Sequencer, or reaching the end silences the audition.
 
+#### Try the hardware LFO
+
+Open **fm-bend.seq** for a sustained phrase, or **duet.seq** for repeated
+attacks. In 2.00 or 4.25 select **FM instrument table → Vibrato (example)**
+or **Tremolo (example)**, then press **Play**. Choose **Sine / FM pair**
+to hear the original. No external bank is needed. Both example banks
+use a triangle wave at rate $C8. Vibrato changes pitch with PMD 48
+and PMS 5. Tremolo changes level with AMD 24, AMS 3 and AM enabled
+on all four operators.
+
+**YM2151** shows the shared waveform, rate and depths above the channels.
+PMS and AMS are per-channel. The AM column shows enabled operator numbers
+in OP1–4 order. A later INSTR can change the shared LFO while another
+channel is sounding. Use **Register** to see the actual write order.
+The two writes to $19 set different depths. On 4.25, $01 ← 2 then 0
+after a key write resets the shared LFO phase when requested by the record.
+
+#### Load an instrument table
+
 In driver **2.00**, use **FM instrument table → Load binary…** for a raw slice starting at instrument 0 (32 bytes per entry, up to 256 entries). The two example instruments are original. Step through `INSTR 1`, `VOL 100`, `PAN 192` and inspect the register monitor. Use 64, 128 or 192 to select output bits. Low PAN bits can change the algorithm and feedback. See [1941 FM records](VERIFICATION.md#1941-fm-records). Switching revisions resets an incompatible table selection.
 
 In driver **4.25**, choose **FM instrument table**. The example bank has two original voices. **Load binary…** accepts an extracted table starting at instrument 0, with 1–128 complete 40-byte records. Expand an INSTR event to inspect Algorithm, Feedback and the patch writes. 3.50 and 5.x retain the single original audition instrument. To compare both V4.25 voices on the same note, step through:
@@ -430,9 +449,9 @@ TRACK FM1
     END
 ```
 
-The audition applies signed instrument transpose and key-dependent TL at NOTE. The instrument summary displays the key mask and shows On/Off for each parameter slot. Mask bits $08, $20, $10 and $40 select parameter slots 1 through 4 respectively. Mask zero releases the channel. LFO and additional key-scaling modes await verification. [Verification](VERIFICATION.md#v425-fm-instrument-table)
+The audition applies signed instrument transpose and key-dependent TL at NOTE. The instrument summary displays the key mask and shows On/Off for each parameter slot. Mask bits $08, $20, $10 and $40 select parameter slots 1 through 4 respectively. Mask zero releases the channel. See [hardware LFO measurements](VERIFICATION.md#hardware-lfo-on-instrument-load). Additional key-scaling modes await verification. [Verification](VERIFICATION.md#v425-fm-instrument-table)
 
-For V4.25 FM audition, `PAN 0` selects left, `PAN 16` both outputs and `PAN 32` right. A PAN event updates only the output bits in the channel register; a later INSTR keeps the selected routing. Other operands are shown as “Unverified pan value” and leave the audition routing in place. The following fixture uses the step interpreter's zero gate to hold a note. Step to ticks 0, 3 and 6 to hear its position change.
+For V4.25 FM audition, `PAN 0` selects left, `PAN 16` both outputs and `PAN 32` right. A PAN event updates only the output bits in the channel register; a later INSTR keeps the selected routing. Other operands are shown as “Unverified pan value” and leave the audition routing in place. The following fixture uses a tie to hold a note. Step to ticks 0, 3 and 6 to hear its position change.
 
 ```text
 TRACK FM1
@@ -447,7 +466,7 @@ TRACK FM1
     END
 ```
 
-In the V4.25 FM audition, play `NOTE 13, 1`, then `VOL 111` and the same NOTE again. VOL stores a track value for the next attack. The first note retains its level. INSTR writes the route and twenty operator settings. Each previewed NOTE writes all four TL values before KC, KF and Key On. Values above 127 retain the previous valid volume. See [NOTE levels](VERIFICATION.md#note-levels) for measured limits.
+In the V4.25 FM audition, play `NOTE 13, 1`, then `VOL 111` and the same NOTE again. VOL stores a track value for the next attack. The first note retains its level. INSTR sets modulation sensitivity before the route and twenty operator settings. Each previewed NOTE writes all four TL values before KC, KF and Key On. Values above 127 retain the previous valid volume. See [NOTE levels](VERIFICATION.md#note-levels) for measured limits.
 
 
 For 2.00 and 4.25 FM, BEND stores a signed byte until the next NOTE. Try [fm-bend.seq](fm-bend.seq). TOGGLE_TIE before a NOTE keeps the next NOTE connected without another Key On. A second TOGGLE_TIE before the last NOTE restores its normal gate. BEND 128 lowers that next pitch by half a semitone. PORTAMENTO 64 moves by half a semitone per waiting tick. See [driver measurements](VERIFICATION.md#driver-pitch-probes) for version differences.

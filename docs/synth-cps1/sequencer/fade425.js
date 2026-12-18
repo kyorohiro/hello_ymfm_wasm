@@ -41,7 +41,8 @@ export class MusicFade425 {
       const patch=this.#patches.get(slot);
       if(!patch) continue;
       if(mnemonic==='PAN' && row.fmPreview?.writes)
-        this.#patches.set(slot,{...patch,writes:[row.fmPreview.writes[0],...patch.writes.slice(1)]});
+        this.#patches.set(slot,{...patch,writes:patch.writes.map(write=>
+          write.register===row.fmPreview.writes[0].register ? row.fmPreview.writes[0] : write)});
       if(mnemonic==='NOTE' && row.fmPreview?.writes){
         const writes=row.fmPreview.writes;
         this.#notes.set(slot,writes);

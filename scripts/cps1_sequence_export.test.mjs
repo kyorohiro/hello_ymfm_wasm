@@ -8,7 +8,7 @@ import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {assembleSong} from '../docs/synth-cps1/sequencer/assembler.js';
 import {exportTrace} from '../docs/synth-cps1/sequencer/export.js';
-import {demoFm200,demoFm425} from '../docs/synth-cps1/sequencer/fm-audition.js';
+import {demoFm200,demoFm425,demoLfoBank} from '../docs/synth-cps1/sequencer/fm-audition.js';
 import {duetTable} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {createOkiAuditionRom} from '../docs/synth-cps1/sequencer/oki-audition.js';
 import {revisions} from '../docs/synth-cps1/sequencer/encoding.js';
@@ -65,7 +65,7 @@ test('comparison CLI verifies the original duet and rejects mismatched private b
   const result=compare(config);
   assert.equal(result.status,0,result.stderr);
   const report=JSON.parse(result.stdout);
-  assert.equal(report.matchedPrefix,55);
+  assert.equal(report.matchedPrefix,56);
   assert.equal(report.maxPrefixDeltaSamples,0);
   const other=rom.slice();
   other[other.length-1]^=1;
@@ -104,5 +104,16 @@ test('1941 exports stop then start on the next update at slow and fast tempos',a
     assert.deepEqual(trace.writes,scoreWrites(bytes,config).writes);
     assert.deepEqual(trace.writes.map(w=>[w.sample,w.value]),[[0,16],[706,129],[706,35]]);
     assert.equal(trace.writes[0].pc,trace.writes[1].pc);
+  }
+});
+
+test('LFO examples replay from exported fingerprints without external banks',async()=>{
+  for(const version of ['2.00','4.25']) for(const mode of ['vibrato','tremolo']){
+    const options={...mapping,version,fmInstrumentTable:demoLfoBank(version,mode)};
+    const bytes=build('TRACK FM1\nINSTR 0\nNOTE 13, 1\nEND',options);
+    const {trace,config}=await exportTrace(bytes,options,rom,1,1,4);
+    const replay=scoreWrites(bytes,config);
+    assert.equal(replay.fmSha256,config.fmSha256);
+    assert.deepEqual(replay.writes,trace.writes);
   }
 });

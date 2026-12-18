@@ -28,7 +28,7 @@ export function dispatch(item, audible, version, phrases, voice, attenuation, sl
     patch = version === '4.25' || item.fmPatch !== undefined ? item.fmPatch?.writes : auditionPatch(channel, bytes[1]);
     if (patch) {
       audible.add(slot);
-      writes.push(...(slots && version === '4.25' ? driverPatch425(channel,item.fmPatch) : patch));
+      writes.push(...(version === '4.25' ? driverPatch425(channel,item.fmPatch) : patch));
     } else if (audible.delete(slot)) writes.push({register:8,value:channel});
   } else if (item.fmPreview?.writes && (audible.has(slot) || (version === '2.00' && ['VOL','PAN'].includes(mnemonic)))) {
     writes.push(...item.fmPreview.writes);

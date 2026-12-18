@@ -100,7 +100,7 @@
 <section id="sequence" aria-label="CPS1 V2 Sequencer" hidden>
 <small class="seq-origin">Based on analysis of <strong>CAPCOM’s CPS-1 V2 sequencer</strong></small>
 <div class="bar"><select id="seqFile" aria-label="Sequence file"></select><button data-tree-action="sequence">New sequence…</button><label>Driver <select id="seqVersion"><option>2.00</option><option>3.50</option><option selected>4.25</option><option>5.00</option><option>5.02</option></select></label>
-<label id="seqFmBank">FM instrument table <select id="seqFmTable"><option value="demo">Sine / FM pair (example)</option><option value="load">Load binary…</option></select></label><input hidden type="file" id="seqFmFile">
+<label id="seqFmBank">FM instrument table <select id="seqFmTable"><option value="demo">Sine / FM pair (example)</option><option value="vibrato">Vibrato (example)</option><option value="tremolo">Tremolo (example)</option><option value="load">Load binary…</option></select></label><input hidden type="file" id="seqFmFile">
 <label id="seqOkiBank">OKI instrument table <select id="seqOkiTable"><option value="duet">Duet (example)</option><option value="none">None</option><option value="load">Load binary…</option></select></label><input hidden type="file" id="seqOkiFile">
 <label>OKI sample bank <select id="seqSampleBank"><option value="">Duet (example)</option></select></label>
 <label id="seqDriverChoice"><input type="checkbox" id="seqDriverOki"> Driver slots</label>
@@ -130,7 +130,8 @@
 <details id="seqState"><summary>Track state · <span id="seqSlot">—</span></summary>
 <dl id="seqFields"></dl><div id="seqSkipped"></div></details></div>
 <div class="seq-monitor" id="seqFmMonitor" hidden>
-<table aria-label="YM2151 · FM channels"><thead><tr><th>CH</th><th>Gate</th><th>INSTR</th><th>KC / KF</th><th>VOL</th><th>Pan</th><th>Alg</th><th>TL · OP1 / 2 / 3 / 4</th></tr></thead><tbody></tbody></table></div>
+<small id="seqLfo"></small>
+<table aria-label="YM2151 · FM channels"><thead><tr><th>CH</th><th>Gate</th><th>INSTR</th><th>KC / KF</th><th>VOL</th><th>Pan</th><th>Alg</th><th>PMS / AMS</th><th>AM · OP</th><th>TL · OP1 / 2 / 3 / 4</th></tr></thead><tbody></tbody></table></div>
 <div class="seq-monitor" id="seqPcmMonitor" hidden>
 <table aria-label="MSM6295 · ADPCM voices"><thead><tr><th>Voice</th><th>State</th><th>Phrase</th><th>Attenuation</th><th>Position / samples</th></tr></thead><tbody></tbody></table></div>
 <div class="seq-monitor" id="seqWrites" hidden>
