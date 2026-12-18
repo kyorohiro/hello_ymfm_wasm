@@ -93,7 +93,7 @@ def run(root, game, command, batch=None):
         (Path(tmp) / 'probe.lua').write_text(script)
         env = {k:v for k,v in os.environ.items() if not k.startswith('CPS1_')}
         if batch and batch.get('name','').startswith('gates'):
-            env.update(CPS1_VECTOR='0038', CPS1_RAM_FIRST='D280', CPS1_RAM_LAST='D3FF')
+            env.update(CPS1_VECTOR='0038', CPS1_RAM_FIRST='D000' if batch.get('tempoWrites') else 'D280', CPS1_RAM_LAST='D3FF')
         for song in ([command] if batch else [0, command]):
             result = subprocess.run(['mame', game, '-noreadconfig','-rompath',tmp,'-bench','4',
                                      '-autoboot_delay','0','-autoboot_script','probe.lua'],
@@ -117,6 +117,8 @@ def run(root, game, command, batch=None):
 def check_gates(log, batch):
     early = batch['early']
     base, gate_pc, wait_pc = (0xd280, '056E', '0588') if early else (0xd300, '0741', '075B')
+    phase, reset_pc, tempo_pc = (0xd01b, '0903', '08FF') if early else (0xd046, '0D8F', '0D8B')
+    tempo_writes = []
     tick = [0]*8
     events = [[] for _ in tick]
     pending = [None]*8
@@ -132,7 +134,12 @@ def check_gates(log, batch):
             vectors += 1
         if kind != 'W':
             continue
-        ch, offset = divmod(int(port,16)-base,32)
+        address = int(port,16)
+        if pc == tempo_pc and address in (phase+2,phase+3):
+            tempo_writes.append((address-phase,value))
+        if pc == reset_pc and address == phase:
+            tempo_writes.append((0,value))
+        ch, offset = divmod(address-base,32)
         if 0 <= ch < 8 and pc == gate_pc and offset == (6 if early else 5):
             pending[ch] = (tick[ch]+1, value)
         if 0 <= ch < 8 and pc == wait_pc and offset == (4 if early else 3):
@@ -147,6 +154,11 @@ def check_gates(log, batch):
             if pending[ch] and pending[ch][1] not in (0,255,254):
                 raise ValueError('Key write at unexpected gate value')
             events[ch].append([pending[ch][0] if pending[ch] else tick[ch],value])
+    if batch.get('tempoWrites'):
+        expected_writes = [item for tempo in batch['tempoWrites']
+                           for item in [(2,tempo & 255),(3,tempo >> 8),(0,0)]]
+        if tempo_writes != expected_writes:
+            raise ValueError(f'Unexpected tempo or phase writes {tempo_writes}')
     for ch, expected in enumerate(batch['expected']):
         actual = events[ch][2:-2] if early else events[ch][2:]
         if events[ch][:2] != [[0,120+ch],[0,ch]] or (early and events[ch][-2:] != [[batch['updates'],120+ch],[batch['updates'],ch]]):
@@ -189,7 +201,7 @@ def check_pitch(log, batch):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) == 3 and sys.argv[2] in ('--pitch','--gates'):
+    if len(sys.argv) == 3 and sys.argv[2] in ('--pitch','--gates','--tempo'):
         batches = json.loads(subprocess.check_output(['node', scripts / 'cps1_pitch_probe.mjs', sys.argv[2]]))
         for batch in batches:
             early = batch['early']
@@ -202,6 +214,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --pitch | --gates]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --pitch | --gates | --tempo]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

@@ -157,3 +157,45 @@ END`);
   await until(()=>song.getState().status==='ended');
   assert.deepEqual(song.getTrace(),expected);
 });
+
+// FM8 writes TEMPO on ticks 3 and 9 while FM1 holds its first note.
+// Update numbers come from the FM1 wait stores in both Z80 programs.
+for (const version of ['2.00','4.25']) {
+  test(version+' TEMPO clears fractional phase during FM playback',async()=>{
+    const {sequence}=fixture();
+    for (const [from,to,updates] of [
+      [64,256,[0,8,9,10,11,12,30,34,35,36,37,38]],
+      [256,64,[0,2,3,30,31,32]],
+      [192,320,[0,3,4,13,15,16]],
+      [320,192,[0,2,3,14,15]],
+      [128,512,[0,4,5,6,15,17,18,19]],
+      [512,128,[0,1,2,14,15]],
+      [320,320,[0,2,3,11,12]]
+    ]) {
+      const song=sequence.create(`TRACK FM1
+TEMPO ${from}
+INSTR 0
+OCTAVE 3
+GATE 63
+NOTE 13, 3
+NOTE 15, 2
+REST 1
+END
+TRACK FM8
+TEMPO ${from}
+REST 1
+TEMPO ${to}
+REST 2
+TEMPO ${from}
+REST 3
+END`,{version});
+      while (await song.step()) {}
+      const trace=song.getTrace();
+      const keys=trace.filter(g=>g.slot==='FM1' && g.writes.some(w=>w.register===8));
+      assert.deepEqual(keys.map(g=>g.timeMs/16),updates,from+' → '+to);
+      song.reset();
+      while (await song.stepInstruction()) {}
+      assert.deepEqual(song.getTrace(),trace);
+    }
+  });
+}

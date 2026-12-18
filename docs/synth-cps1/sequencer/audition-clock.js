@@ -105,6 +105,13 @@ export class PlaybackClock extends AuditionClock {
     for (const update of frame.updates ?? []) update.timeMs = times.get(update.tick);
     if (score.driverGates) frame.gateReleases = releases;
     frame.timeMs = this.#nextMs;
+    if (score.driverGates && frame.instructions.some(row=>row.mnemonic === 'TEMPO')) {
+      // TEMPO clears the shared fractional accumulator even on a same-value
+      // write. Undo that fraction in every outstanding gate, keeping whole ticks.
+      const phase = this.carry % 256;
+      for (const gate of this.#gates.values()) gate.left += phase;
+      this.carry -= phase;
+    }
     this.updateTempo(frame.instructions);
     for (const row of frame.instructions) {
       if (!row.fmGate) continue;

@@ -9,7 +9,7 @@ All entries below describe the [pinned VGMTrans V2 decoder and its tables](../RE
 | 02 | 0 | Set bit 4 for one duration-table lookup. | Changes next event spacing. |
 | 03 | 0 | Toggle bit 3 of the octave-table index. | Measure FM pitch and late-version OKI phrase selection. |
 | 04 | 1 | Merge operand with note state after masking old state with 97 hex. | Can change multiple later note properties. |
-| 05 | 2 | Big-endian ticks per iteration, interpreted with eight fractional bits. | Measure actual IRQ cadence, accumulator carry and tempo scope. |
+| 05 | 2 | Big-endian ticks per iteration, interpreted with eight fractional bits. | [1941 and SF2CE](VERIFICATION.md#tempo-during-held-notes) write the shared increment low byte first and clear the fractional phase even when reissuing the same tempo. IRQ cadence remains open. |
 | 06 | 1 | Set gate factor for subsequent notes. | 2.00 and 4.25 FM send repeated Key Off writes around zero. [Timing and carry](VERIFICATION.md#fm-gate-updates). OKI behavior remains open. |
 | 07 | 1 | Track volume. OKI export uses the low nibble of 8 minus the operand for attenuation lookup. | [V2.00 FM](VERIFICATION.md#1941-fm-records) rewrites all four TL registers immediately. V4.25 FM audition stores VOL and emits levels on NOTE. [Observed timing](VERIFICATION.md#note-levels). [Observed writes and provisional formula](VERIFICATION.md#v425-track-volume-audition). Verify original operand arithmetic and OKI nibble. |
 | 08 | 1 | Instrument index. V2.00 FM uses a 32-byte record with key bits at +0. V4.25 FM uses 40 bytes with signed transpose at +0. | [V2.00 INSTR order and levels](VERIFICATION.md#1941-fm-records). Verify other revisions separately. |

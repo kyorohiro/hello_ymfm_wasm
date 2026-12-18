@@ -981,6 +981,29 @@ Run `python3 scripts/probe_cps1_hoot.py /path/to/roms --gates` with the audio im
 
 MAME 0.289 matched 544 writes per game. All seven runs now use [PlaybackClock](audition-clock.js), shared by the panel, Code API, trace export and CLI comparison. Positive gate values produced Key Off at zero and again on decrement to $FF. Initial zero produced only the latter. Tie inhibited these writes. The clock subtracts whole ticks of lateness before multiplying the wait by the gate factor, then accounts for fractional lateness in units of 1/256 tick. At TEMPO 512, tick 3 begins on update 2 and a six-tick wait loads as five. Factor 170 gives gate 3 and a single release at update 4. At TEMPO 64 a gate of one generates five releases on updates 4–8.
 
-At TEMPO 256 the 26 FM1 wait intervals averaged 16.018 ms in 1941 and 14.639 ms in SF2CE. The $0038 vector tap counted 6–7 and 2–6 entries per interval respectively. The SF2CE intervals varied from 7.911 to 24.474 ms during this short eight-track run. These are RAM write intervals including processing latency. They cannot establish a constant IRQ frequency. The preview schedules updates at nominal 16 ms intervals. Browser timers and audio delivery can add jitter. Exact wall time, tempo changes, simultaneous channel ordering and long waits require further tests.
+At TEMPO 256 the 26 FM1 wait intervals averaged 16.018 ms in 1941 and 14.639 ms in SF2CE. The $0038 vector tap counted 6–7 and 2–6 entries per interval respectively. The SF2CE intervals varied from 7.911 to 24.474 ms during this short eight-track run. These are RAM write intervals including processing latency. They cannot establish a constant IRQ frequency. The preview schedules updates at nominal 16 ms intervals. Browser timers and audio delivery can add jitter. Exact wall time, simultaneous channel ordering and long waits require further tests.
 
 The trace includes intermediate updates before the requested tick limit. A release exactly at the next tick belongs to that tick, before its instructions. With TEMPO 64 and GATE 0 a one-tick export includes releases at 16, 32 and 48 ms. The next tick includes the release at 64 ms. The [export test](../../../scripts/cps1_sequence_export.test.mjs) checks these positions and the RAM comparison windows. The [Code test](../sequence-code.test.mjs) compares pause/resume, tick stepping and instruction stepping with a glide and repeated releases. Raw Cps1Score steps alone still operate in logical ticks.
+
+## TEMPO during held notes
+
+Run `python3 scripts/probe_cps1_hoot.py /path/to/roms --tempo` with the same local audio images. The [fixture](../../../scripts/cps1_pitch_probe.mjs) initializes all eight tracks with the starting tempo. FM1 or FM8 writes the second tempo at tick 3 and restores the first at tick 9. The other seven tracks use gate factors 63, 64, 85, 128, 170, 192 and 255 with notes lasting 12 and 6 ticks followed by 3 ticks of rest.
+
+| Program | Tempo low/high addresses | Store PC | Fraction address | Reset PC |
+| --- | --- | --- | --- | --- |
+| 1941 | $D01D / $D01E | $08FF | $D01B | $0903 |
+| SF2CE | $D048 / $D049 | $0D8B | $D046 | $0D8F |
+
+Each TEMPO writes the low byte, high byte and then zero to the fractional accumulator. In the 192 → 320 → 192 run the fraction reached $40 before the second change. Keeping that fraction produced an extra FM1 Key Off on update 14 with FM8 controlling tempo. Clearing it gave the observed releases on updates 15 and 16. The [playback clock](audition-clock.js) now discards the fractional progress of outstanding gates and retains whole ticks. This also applies to a repeated 320 operand.
+
+| Start → second → start | Updates per track | Matched YM $08 writes per run |
+| --- | ---: | ---: |
+| 64 → 256 → 64 | 66 | 72 |
+| 256 → 64 → 256 | 39 | 54 |
+| 192 → 320 → 192 | 25 | 44 |
+| 320 → 192 → 320 | 21 | 42 |
+| 128 → 512 → 128 | 33 | 51 |
+| 512 → 128 → 512 | 18 | 37 |
+| 320 → 320 → 320 | 18 | 38 |
+
+Both conductor positions gave the same counts. Across 14 runs per program the [MAME probe](../../../scripts/probe_cps1_hoot.py) checks 676 ordered key writes per program by channel and update, plus 140 tempo/reset triplets per program. Cross-channel bus order, conflicting tempo operands on one update and absolute IRQ timing remain open. The [ROM-free regression](../sequence-code.test.mjs) checks FM1 with FM8 controlling tempo under both stepping modes.
