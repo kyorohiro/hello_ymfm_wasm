@@ -169,3 +169,22 @@ test('an OKI target bit never hides differences on other voices',()=>{
   assert.equal(result.targetMismatches,1);
   assert.throws(()=>compareOkiBus(trace({...status(0),targetBit:3}),rom,1),/target voice/);
 });
+
+test('fixed pin status comparison distinguishes raw MAME time from rounded audio frames',()=>{
+  const image=rom.slice();
+  image.set([0,4,0,0,4,1],8);
+  const timed=(event,us)=>({...event,sample:Math.round(us*44100/1e6),attoseconds:String(BigInt(us)*10n**12n)});
+  // Fourth stream tick at 4 / 7575 s. Both reads map to frame 23.
+  const bus=trace(timed(write(129),0),timed(write(16),0),timed(status(1),528),timed(status(0),529));
+  const run=mode=>compareOkiBus(bus,image,1,undefined,mode);
+  assert.equal(run('mame').mismatches,0);
+  assert.equal(run('raw').mismatches,1);
+  assert.equal(run('integer-frame').mismatches,1);
+  assert.equal(run('renderer').mismatches,1);
+  assert.throws(()=>run('unknown'),/fixed pin/);
+  bus.bus[2].attoseconds='0';
+  assert.throws(()=>run('mame'),/Inconsistent/);
+  delete bus.bus[2].attoseconds;
+  assert.throws(()=>run('mame'),/Missing/);
+  assert.throws(()=>compareOkiBus(trace(timed({port:'okiPin7',access:'W',value:0},0)),image,1,undefined,'mame'),/Pin change/);
+});

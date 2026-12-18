@@ -162,16 +162,18 @@ def check_busy(log, batch):
     early = batch['early']
     marker = ('00E3','D01C') if early else ('00CA','D047')
     update = -1
-    before = pending = None
+    before = pending = last_read = None
     writes, observations = [], []
     for line in log.splitlines():
         if line.startswith('BEFORE '):
-            before = int(line.split()[1]) & 15
+            before = (int(line.split()[1]) & 15,last_read)
         elif line.startswith('AFTER ') and pending:
-            observations.append((*pending,int(line.split()[1]) & 15))
+            observations.append((*pending[:3],pending[3][0],int(line.split()[1]) & 15,pending[3][1],last_read))
             pending = None
         elif line.startswith('CPS1BUS '):
             _, sec, frac, pc, kind, port, raw = line.split()
+            if port == 'F002' and kind == 'R':
+                last_read = int(sec)*10**18 + int(frac)
             if kind != 'W':
                 continue
             if (pc,port) == marker:
@@ -216,7 +218,7 @@ def verify_busy(batch, observations):
                 expected.extend([(start,'07F7',0x81+voice),(start,'0800',16<<voice)])
     if [row[:3] for row in observations] != expected:
         raise ValueError(f"Unexpected OKI sequence in {batch['name']}: {observations}")
-    for update,pc,value,before,after in observations:
+    for update,pc,value,before,after,_,_ in observations:
         if pc in ('088C','06BD'):
             mask = value >> 3
             counts['stop_busy' if before & mask else 'stop_idle'] += 1
@@ -236,34 +238,41 @@ def verify_busy(batch, observations):
 def replay_busy(lengths, writes, observations):
     bus = []
     gaps = []
-    for (_,pc,value,sec,frac),(_,_,_,before,after) in zip(writes,observations,strict=True):
+    for (_,pc,value,sec,frac),(_,_,_,before,after,pre,post) in zip(writes,observations,strict=True):
         at = int(sec)*10**18 + int(frac)
         if pc == '06E1':
             first = at
         elif pc == '06FB':
             gaps.append((at-first)/10**12)
-        sample = (at*44100+5*10**17)//10**18
         if pc in ('088C','06BD'):
             bit = value >> 3
         elif pc in ('07F7','06DB','06F6'):
             bit = 1 << ((value & 127)-1)
         else:
             bit = value >> 4
-        for access,data in [('R',before),('W',value),('R',after)]:
-            bus.append(dict(id=len(bus),sample=sample,z80Pc=pc,port='oki',access=access,value=data,targetBit=bit))
+        if not pre <= at <= post:
+            raise ValueError('Status reads do not bracket the command')
+        for access,data,time in [('R',before,pre),('W',value,at),('R',after,post)]:
+            sample = (time*44100+5*10**17)//10**18
+            bus.append(dict(id=len(bus),sample=sample,z80Pc=pc,port='oki',access=access,value=data,targetBit=bit,attoseconds=str(time)))
     with tempfile.TemporaryDirectory() as tmp:
         trace,bank = Path(tmp)/'trace.json',Path(tmp)/'bank.rom'
         trace.write_text(json.dumps(dict(timebaseHz=44100,bus=bus)))
         bank.write_bytes(sample_image(lengths))
         differences = []
         for pin in (0,1):
-            result = subprocess.run(['node',scripts/'compare_cps1_oki_bus.mjs',trace,bank,str(pin)],
+            result = subprocess.run(['node',scripts/'compare_cps1_oki_bus.mjs',trace,bank,str(pin),*(['--clocks'] if pin else [])],
                                     stdout=subprocess.PIPE,text=True)
-            report = json.loads(result.stdout)
+            reports = json.loads(result.stdout)
+            report = reports['renderer'] if pin else reports
+            if pin:
+                clocks = {key:value['mismatches'] for key,value in reports.items()}
+                if clocks['mame']:
+                    raise ValueError(f"Fixed clock mismatch: {reports['mame']}")
             if report['targetReads'] != 2*len(writes):
                 raise ValueError(f'Target mismatch at pin {pin}: {report}')
             differences.append((report['targetMismatches'],report['mismatches']))
-    return differences, ([round(min(gaps),2),round(max(gaps),2)] if gaps else [])
+    return differences, clocks, ([round(min(gaps),2),round(max(gaps),2)] if gaps else [])
 
 
 def busy_sweep(root, batches):
@@ -277,8 +286,8 @@ def busy_sweep(root, batches):
             if writes != control:
                 raise ValueError('Status taps changed OKI command timing or bytes')
             counts = verify_busy(batch,observations)
-            differences, gaps = replay_busy(lengths,writes,observations)
-            print(args[1],batch['name'],lengths,len(writes),counts,'(target, mask) deltas low/high',differences,'retry us',gaps,flush=True)
+            differences, clocks, gaps = replay_busy(lengths,writes,observations)
+            print(args[1],batch['name'],lengths,len(writes),counts,'(target, mask) deltas low/high',differences,clocks,'retry us',gaps,flush=True)
 
 
 def check_bus(log, batch):

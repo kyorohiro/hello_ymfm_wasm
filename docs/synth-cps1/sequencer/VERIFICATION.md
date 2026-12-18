@@ -637,7 +637,7 @@ node --test scripts/trace_cps1_mame.test.mjs
 
 The Python 3.10+ check uses MAME's XML for image sizes, then builds blank temporary regions, a looping main CPU stub and an original Z80 program. No game ROM input is used. MAME checksum warnings for these synthetic images are expected. The Z80 waits for Lua initialization, writes the program bank and OKI pin, sends Tetorica demo voice 0 twice then voice 1, triggers an FM note, issues an OKI start pair and reads status. The blank OKI region cannot validate sample playback. The fixture checks the bus path only.
 
-The revised synthetic fixture produced 145 accesses and 72 chip writes (63 patch, seven FM note and two OKI bytes). All matched in order and value. The largest timing delta was 34 samples.
+The synthetic fixture now starts OKI1 before FM1 to exercise the observed 4.25 order. It produced 145 accesses and 72 chip writes (63 patch, seven FM note and two OKI bytes). All matched in order and value. The largest timing delta was 35 samples.
 
 ### Record an identified local set
 
@@ -1069,11 +1069,34 @@ In MAME 0.289 the write tap samples the low four bits of $F002 before each comma
 
 ### Replay and limits
 
-The [replay](../../../scripts/compare_cps1_oki_bus.mjs) drives Tetorica's existing MSM6295 renderer at 1 MHz. Command times are rounded to 44,100 Hz and both status checks use the command frame. Pin 7 low and high are separate sensitivity checks. Neither result establishes the physical pin level. The probe reports differences on the addressed voice separately from differences in the complete four-bit status.
+The [replay](../../../scripts/compare_cps1_oki_bus.mjs) drives Tetorica's existing MSM6295 renderer at 1 MHz. In the original comparison command times were rounded to 44,100 Hz and both status checks used the command frame. Pin 7 low and high are separate sensitivity checks. Neither result establishes the physical pin level. The probe reports differences on the addressed voice separately from differences in the complete four-bit status.
 
 | Driver | Status observations per pin setting | Addressed bit differences low / high | Full mask differences low / high |
 | --- | ---: | ---: | ---: |
 | 1941 | 864 | 4 / 0 | 80 / 12 |
 | SF2CE | 1232 | 0 / 0 | 48 / 0 |
 
-The four addressed-bit differences with pin 7 low occurred at TEMPO 128 with only FM4 in the 1941 fixture. Other voices can reach their sample ends between adjacent writes. The exact end boundary on 1941 remains open. These tests compare status, not PCM waveform equality. The [ROM-free tests](../../../scripts/compare_cps1_oki_bus.test.mjs) check cursor preservation and restart on all four voices with representative gaps. Interactive audition still sends one pair using the selected voice and attenuation. Driver scheduling and the audio renderer are unchanged.
+The four addressed-bit differences with pin 7 low occurred at TEMPO 128 with only FM4 in the 1941 fixture. Other voices can reach their sample ends between adjacent writes. See the [follow-up](#oki-short-phrase-end-timing) for the 12 high-pin differences. These tests compare status, not PCM waveform equality. The [ROM-free tests](../../../scripts/compare_cps1_oki_bus.test.mjs) check cursor preservation and restart on all four voices with representative gaps. Interactive audition still sends one pair using the selected voice and attenuation. Driver scheduling and the audio renderer are unchanged.
+
+## OKI short phrase end timing
+
+Repeat the preceding `--oki-busy` probe with the updated scripts. Each observer read now retains its own $F002 timestamp, including the read at the next opcode fetch. The 12 differing masks in 1941 all concerned bit 0 while addressing other voices. V1 played the two-byte phrase (four nibbles). Sampling before and after adjacent writes counted four distinct ends multiple times.
+
+| TEMPO | FM tracks | Update | Differing reads | Renderer first idle frame | MAME model first idle frame |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 256 | 4 | 10 | 2 | 29927 | 29930 |
+| 128 | 1–8 | 19 | 4 | 36657 | 36654 |
+| 320 | 1–8 | 6 | 2 | 27471 | 27473 |
+| 320 | 4 | 6 | 4 | 27092 | 27095 |
+
+Frames are derived at 44,100 Hz from capture origin, rounding the predicted MAME end up to the next frame. They describe status boundaries, not measured audio latency.
+
+[MAME 0.289](../REFERENCES.md#external-mame-capture) uses an integer stream rate. At fixed pin 7 high, 1 MHz divided by 132 gives 7575 Hz there. The renderer retains the fractional rate (about 7575.758 Hz). The diagnostic advances the existing decoder to the whole tick count at each absolute timestamp, preserving event order. Changing one factor at a time gives these full-mask mismatch counts.
+
+| Capture | Reads | Renderer, rounded frames | Fractional, raw time | Integer, rounded frames | Integer, raw time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1941 | 864 | 12 | 11 | 2 | 0 |
+| SF2CE | 1232 | 0 | 0 | 0 | 0 |
+| Original Z80 test | 6432 | 539 | 544 | 115 | 0 |
+
+Run `python3 scripts/check_cps1_mame.py` for the independent Z80 test (32 starts with varied delays, 201 reads each). For a full fixed-pin trace with attosecond timestamps use `node scripts/compare_cps1_oki_bus.mjs trace.json bank.rom 1 --clocks`. Only the integer/raw comparison determines success in this mode. The result explains the emulator observations without changing playback, allocation or retry behavior. It does not establish a rounded clock on physical hardware.

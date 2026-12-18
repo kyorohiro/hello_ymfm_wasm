@@ -6,7 +6,14 @@ import {createOkiCommandReader} from './cps1_oki_commands.mjs';
 
 // Standard sf2ce board, 1 MHz. Start from idle with a known pin level.
 // Status reveals active slots only; phrase and attenuation are command operands.
-export function compareOkiBus({bus,timebaseHz},rom,initialPin,onPcm){
+export function compareOkiBus({bus,timebaseHz},rom,initialPin,onPcm,timing='renderer'){
+  // Diagnostics use the same decoder at fixed pin 7, with no PCM resampling.
+  const diagnostic=timing!=='renderer';
+  if(diagnostic && (!['raw','integer-frame','mame'].includes(timing) || initialPin===undefined || onPcm))
+    throw Error('Status diagnostics require a known fixed pin and no PCM callback');
+  const divisor=initialPin?132n:165n;
+  const hz=1000000n/divisor;
+  let lastTime=0n, ticks=0n;
   if(timebaseHz!==44100 || !bus?.length || bus[0].id!==0) throw Error('Expected full 44100 Hz bus capture');
   if(!(rom instanceof Uint8Array)||rom.length!==0x40000) throw Error('Expected 256 KiB OKI image');
   if(initialPin!==undefined && ![0,1].includes(initialPin)) throw Error('Invalid initial pin 7');
@@ -16,10 +23,21 @@ export function compareOkiBus({bus,timebaseHz},rom,initialPin,onPcm){
   let pin=initialPin, rendered=0, reads=0, mismatches=0, firstMismatch=null, lastCommand=null;
   let starts=0, stops=0, busyRequests=0, targetReads=0, targetMismatches=0;
   if(pin!==undefined) chip.writeOki6295(12,pin);
-  for(const {id,port,access,value,sample,z80Pc,targetBit} of bus){
+  for(const {id,port,access,value,sample,z80Pc,targetBit,attoseconds} of bus){
     if(port!=='oki' && port!=='okiPin7') continue;
     if(!Number.isSafeInteger(sample)||sample<rendered||!Number.isInteger(value)||value<0||value>255)
       throw Error('Invalid OKI bus event '+id);
+    if(diagnostic){
+      if(typeof attoseconds!=='string' || !/^\d+$/.test(attoseconds)) throw Error('Missing raw MAME timestamp');
+      const time=BigInt(attoseconds);
+      if(time<lastTime || (time*44100n+500000000000000000n)/1000000000000000000n!==BigInt(sample))
+        throw Error('Inconsistent MAME timestamp');
+      lastTime=time;
+      const next=timing==='raw' ? time*1000000n/(divisor*10n**18n) :
+        timing==='integer-frame' ? BigInt(sample)*hz/44100n : time*hz/(10n**18n);
+      while(ticks<next){chip.tick();ticks++;}
+      rendered=sample;
+    }
     while(rendered<sample){
       const n=Math.min(65536,sample-rendered);
       const pcm=chip.processFrames(n);
@@ -28,6 +46,7 @@ export function compareOkiBus({bus,timebaseHz},rom,initialPin,onPcm){
     }
     if(port==='okiPin7'){
       if(access!=='W') throw Error('Unexpected pin read');
+      if(diagnostic && (value&1)!==initialPin) throw Error('Pin change in fixed-pin diagnostic');
       pin=value&1;
       chip.writeOki6295(12,pin);
     }else if(access==='R'){
@@ -63,9 +82,12 @@ export function compareOkiBus({bus,timebaseHz},rom,initialPin,onPcm){
 }
 
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
-  const [trace,bank,pin]=process.argv.slice(2);
-  if(!bank) throw Error('Usage: node scripts/compare_cps1_oki_bus.mjs trace.json bank.rom [initialPin7]');
-  const report=compareOkiBus(JSON.parse(readFileSync(trace)),readFileSync(bank),pin===undefined?undefined:Number(pin));
+  const [trace,bank,pin,mode]=process.argv.slice(2);
+  if(!bank) throw Error('Usage: node scripts/compare_cps1_oki_bus.mjs trace.json bank.rom [initialPin7] [--clocks]');
+  const capture=JSON.parse(readFileSync(trace)), image=readFileSync(bank);
+  const run=timing=>compareOkiBus(capture,image,pin===undefined?undefined:Number(pin),undefined,timing);
+  if(mode && mode!=='--clocks') throw Error('Unknown comparison option');
+  const report=mode ? Object.fromEntries(['renderer','raw','integer-frame','mame'].map(key=>[key,run(key)])) : run();
   console.log(JSON.stringify(report,null,2));
-  if(report.mismatches) process.exitCode=1;
+  if((mode?report.mame:report).mismatches) process.exitCode=1;
 }

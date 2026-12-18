@@ -26,8 +26,9 @@ with tempfile.TemporaryDirectory() as tmp:
             # Disable interrupts, leave time for Lua setup, then write the bus.
             program = bytearray.fromhex('f3 01 0000 0b 78 b1 20 fb')
             # Independent bus script for the two original Tetorica demo voices.
-            # Load the first twice, switch to the second, then start FM and OKI.
-            io = [(0xf004,1),(0xf006,1)]
+            # Load the first FM patch twice, then switch to the second.
+            # Driver 4.25 visits OKI1 before FM1.
+            io = [(0xf004,1),(0xf006,1),(0xf002,0x81),(0xf002,0x11)]
             addresses = [0x20] + [base+8*slot for base in (64,128,160,192,224,96)
                                   for slot in range(4)]
             common = [31]*4 + [0]*8 + [15]*4
@@ -37,7 +38,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 for reg, value in zip(addresses[:len(patch)],patch,strict=True):
                     io.extend([(0xf000,reg),(0xf001,value)])
             io.extend([(0xf000,0x28),(0xf001,0x0e),(0xf000,0x30),(0xf001,0),
-                       (0xf000,8),(0xf001,120),(0xf002,0x81),(0xf002,0x11)])
+                       (0xf000,8),(0xf001,120)])
             for address, value in io:
                 program.extend([0x3e,value,0x32,address & 255,0xf0])
             program.extend(bytes.fromhex('3a 02f0 76'))
@@ -831,3 +832,26 @@ END"""
     assert [e['value'] for e in fixed_bus if e['port']=='workRam']==[0x5a]*12
     assert fixed_wav==reference and fixed_replay==replay
     print('Program bank 0/1/0 vs fixed 0 matched each renderer sample for sample')
+
+    # Twelfth fixture: sweep a four-nibble phrase across the OKI stream phase.
+    # Independent of any game program or instrument data.
+    sample[8:14] = bytes.fromhex('000400 000401')
+    bank.write_bytes(sample)
+    (folder/machine.find("rom[@region='oki'][@offset='0']").attrib['name']).write_bytes(sample[:0x20000])
+    program = bytearray.fromhex('f3 01 0000 0b 78 b1 20 fb 3e01 3206f0')
+    for i in range(32):
+        program.extend(bytes(i))
+        oki(0x81,0x10)
+        program.extend(bytes.fromhex('3a02f0')*200)
+    program.append(0x76)
+    assert len(program)<0x8000
+    audio.write_bytes(program.ljust(audio.stat().st_size,b'\0'))
+    log.write_text(run())
+    trace.write_bytes(subprocess.check_output(['node',scripts/'trace_cps1_mame.mjs',log]))
+    result = subprocess.run(['node',scripts/'compare_cps1_oki_bus.mjs',trace,bank,'1','--clocks'],
+                            capture_output=True,text=True)
+    reports = json.loads(result.stdout)
+    print('Short phrase status differences', {k:r['mismatches'] for k,r in reports.items()})
+    exact = reports['mame']
+    assert exact['starts']==32 and exact['reads']==32*201 and not exact['busyRequests']
+    assert result.returncode==0, exact
