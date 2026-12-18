@@ -1153,3 +1153,22 @@ All 12 effects arriving during the first note stopped the busy BGM slot before s
 All 24 controls without observer status reads matched the instrumented runs in command bytes, PCs, updates and timestamps. Across 1216 command bytes, 2432 bracketing status reads matched the [fixed-high MAME timing comparison](#oki-short-phrase-end-timing). The [ROM-free tests](../../../scripts/probe_cps1_hoot_test.py) reject a wrong ownership mask, missing stop or missing return to BGM.
 
 Priority 0 and 5 gave the same ownership outcome against BGM for long one-shot effects. This does not establish how two effects compare their priorities, what type $81 does, or how starting a new song affects an existing effect. The first send was always the BGM command, even when the effect sounded first. These are bus and status results. The audition engine is unchanged.
+
+## SF2CE effect priorities and restarts
+
+Run `python3 scripts/probe_cps1_hoot.py /path/to/roms --oki-priority` with the same SHA-1 checked SF2CE sound program and MAME 0.289. This [probe](../../../scripts/probe_cps1_hoot.py) sends only effects. In temporary memory it redirects commands $25–$2C to eight original four-byte records. The two synthetic phrases use 240 and 160 bytes. Both select one fixed voice with attenuation zero. No program code is patched.
+
+For V1–V4 send A (phrase 5, priority 3) at video frames 30, 48, 66 and 84 respectively. Send B (phrase 6) two frames later while A is busy. Stop collecting at frame 102. Earlier slots can keep repeating as later slots start. Group writes by the actual stop or trigger mask. Each table cell was tested on all four voices.
+
+| A | B | Lower B (1) | Equal B (3) | Higher B (5) |
+| --- | --- | --- | --- | --- |
+| $80 | $80 | A finishes | B cuts A, then idle | B cuts A, then idle |
+| $80 | $81 | A finishes, then B repeats | B cuts A and repeats | B cuts A and repeats |
+| $81 | $80 | A repeats | B cuts A, then idle | B cuts A, then A repeats |
+| $81 | $81 | A repeats | B cuts A and repeats | B cuts A and repeats |
+
+For these nonzero priorities an equal or higher B stopped the active voice and started immediately in all 32 cases. None of the 16 lower-priority requests interrupted A. A lower $81 could still become the next repeating phrase when A was $80. The equal-priority $80 cleared the saved $81 priority, whereas a higher $80 left it available after the interruption.
+
+The probe checks each stop and its busy transition, the first start pair, the immediate busy retry and the later starts on an idle slot. A repeat means at least two further starts in the observation window. These are fresh sample commands, not continuation at a saved sample offset. For each slot, RAM writes at $D440 + 16 × (voice − 1) + 1 tracked active priority. The last priority at offset +4 (zero if never written) agreed with the repeating phrase or idle outcome.
+
+All 12 paired runs with observer status reads disabled matched command bytes, PCs, timestamps and the sequence of tracked RAM writes. The [fixed-high clock comparison](#oki-short-phrase-end-timing) matched all 4280 status observations around 2140 command bytes. The [ROM-free tests](../../../scripts/probe_cps1_hoot_test.py) reject missing stops, incorrect saved priorities and incorrect returns. Priority zero, a third competing effect, explicit cancellation and other driver revisions remain open. This diagnostic does not change interactive playback.

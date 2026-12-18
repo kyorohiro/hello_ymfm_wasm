@@ -2,7 +2,7 @@
 """ROM-free checks for the SF2CE status and ownership probes."""
 import unittest
 
-from probe_cps1_hoot import stop_trace, verify_stops, verify_effect
+from probe_cps1_hoot import stop_trace, verify_stops, verify_effect, check_priority
 
 
 class StopProbeTest(unittest.TestCase):
@@ -70,6 +70,30 @@ class EffectProbeTest(unittest.TestCase):
             verify_effect(batch,[e for e in events if e[:3] != (4,'06BD',16)],ownership)
         with self.assertRaisesRegex(ValueError, 'OKI writes'):
             verify_effect(batch,[e for e in events if e[:3] != (9,'06DB',130)],ownership)
+
+
+class PriorityProbeTest(unittest.TestCase):
+    def test_higher_one_shot_interrupts_then_saved_effect_restarts(self):
+        events,ram = [],[]
+        for voice in range(4):
+            bit = 1 << voice
+            base = 0xd440 + 16*voice
+            ram.append((base+4,3))
+            for index,phrase in enumerate((5,6,5,5)):
+                ram.append((base+1,5 if index==1 else 3))
+                if index == 1:
+                    events.append((1,'06BD',8*bit,bit,0,0,0))
+                events.extend([(1,'06DB',128+phrase,0,0,0,0),
+                               (1,'06E1',16*bit,0,bit,0,0),
+                               (1,'06F6',128+phrase,bit,bit,0,0),
+                               (1,'06FB',16*bit,bit,bit,0,0)])
+        self.assertEqual(check_priority(0x81,0x80,5,events,ram),(True,5))
+        with self.assertRaisesRegex(ValueError,'Unexpected restarts'):
+            check_priority(0x81,0x80,3,events,ram)
+        with self.assertRaisesRegex(ValueError,'saved priority'):
+            check_priority(0x81,0x80,5,events,ram+[(0xd444,0)])
+        with self.assertRaisesRegex(ValueError,'active effect'):
+            check_priority(0x81,0x80,5,events[:4]+events[5:],ram)
 
 
 if __name__ == '__main__':

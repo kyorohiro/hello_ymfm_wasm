@@ -133,7 +133,13 @@ def run(root, game, command, batch=None):
         env = {k:v for k,v in os.environ.items() if not k.startswith('CPS1_')}
         if batch and batch.get('name','').startswith('gates'):
             env.update(CPS1_VECTOR='0038', CPS1_RAM_FIRST='D000' if batch.get('tempoWrites') else 'D280', CPS1_RAM_LAST='D3FF')
-        if batch and batch.get('effect'):
+        if batch and batch.get('sends'):
+            schedule = '\n'.join(f'if frames == {frame} then '
+                                 f'machine.devices[":maincpu"].spaces["program"]:write_u16(0x800180,{cmd}) end'
+                                 for frame,cmd in batch['sends'].items() if frame != 30)
+            script = script.replace('if frames == 30 then',schedule+'\nif frames == 102 then print("DONE") end\nif frames == 30 then')
+            env.update(CPS1_RAM_FIRST='D440', CPS1_RAM_LAST='D47F')
+        elif batch and batch.get('effect'):
             frame = batch['effect'][1]
             script = script.replace('if frames == 30 then', f"""
     if frames == {frame} then
@@ -172,11 +178,13 @@ def run(root, game, command, batch=None):
 def check_busy(log, batch):
     early = batch['early']
     marker = ('00E3','D01C') if early else ('00CA','D047')
-    update = -1
+    update = 1 if batch.get('sends') else -1
     before = pending = last_read = None
     writes, observations = [], []
     ownership = []
     for line in log.splitlines():
+        if line == 'DONE':
+            break
         if line.startswith('BEFORE '):
             before = (int(line.split()[1]) & 15,last_read)
         elif line.startswith('AFTER ') and pending:
@@ -192,6 +200,8 @@ def check_busy(log, batch):
                 update += 1
                 if update > batch['end']:
                     break
+            if batch.get('sends') and 'D440' <= port <= 'D47F':
+                ownership.append((int(port,16),int(raw,16)))
             if port == 'D050' and update >= 1:
                 ownership.append((update,pc,int(raw,16)))
             if port == 'F002' and update >= 1:
@@ -204,7 +214,7 @@ def check_busy(log, batch):
                     before = None
     if batch['observe'] and len(observations) != len(writes):
         raise ValueError('Incomplete status capture')
-    if batch.get('effect'):
+    if batch.get('effect') or batch.get('sends'):
         return writes, observations, ownership
     if batch.get('stopProbe'):
         return writes, observations, stop_trace(log,batch)
@@ -459,6 +469,93 @@ def effect_sweep(root,batches):
                 print('OKI',voice+1,frame,priority,length,ownership,'writes',len(writes),flush=True)
 
 
+def priority_case(first, second, priority):
+    # Four independent pairs. Leave 16 video frames after each challenger.
+    patch, sends = {}, {}
+    for voice in range(4):
+        for offset,(kind,rank) in enumerate(((first,3),(second,priority))):
+            command = 0x25 + voice*2 + offset
+            address = 0x228a + 8*voice + 4*offset
+            patch[0x1106+2*command] = address >> 8
+            patch[0x1107+2*command] = address & 255
+            for i,v in enumerate((kind,5+offset,16<<voice,rank)):
+                patch[address+i] = v
+            sends[30+18*voice+2*offset] = command
+    return dict(name='bus-priority',early=False,patch=patch,sends=sends,
+                lengths=[2]*4+[240,160],observe=True)
+
+
+def check_priority(first,second,priority,observations,ram):
+    # First effect A has priority 3. B is the challenger.
+    interrupt = priority >= 3
+    if second == 0x81 and (interrupt or first == 0x80):
+        repeat,rank = 6,priority
+    elif first == 0x81 and priority != 3:
+        repeat,rank = 5,3
+    else:
+        repeat,rank = None,0
+    # Earlier voices can continue looping during the later pairs.
+    by_mask = {1:[],2:[],4:[],8:[]}
+    for index,row in enumerate(observations):
+        _,pc,value,*_ = row
+        if pc == '06BD':
+            target = value >> 3
+        elif pc in ('06DB','06F6'):
+            target = observations[index+1][2] >> 4
+        else:
+            target = value >> 4
+        by_mask[target].append(row)
+    for voice,(mask,rows) in enumerate(by_mask.items()):
+        cursor = 0
+        phrases = []
+        while cursor < len(rows):
+            stop = interrupt and len(phrases)==1
+            if stop:
+                _,pc,value,before,after,_,_ = rows[cursor]
+                if (pc,value)!=('06BD',8*mask) or not before & mask or after & mask:
+                    raise ValueError('Expected active effect to stop')
+                cursor += 1
+            block = rows[cursor:cursor+4]
+            phrase = block[0][2]-128
+            if [row[1:3] for row in block] != [('06DB',128+phrase),('06E1',16*mask),
+                                                ('06F6',128+phrase),('06FB',16*mask)]:
+                raise ValueError('Unexpected effect command order')
+            if block[1][3] & mask or not block[1][4] & mask or not block[3][3] & mask:
+                raise ValueError('Unexpected busy state on effect start')
+            phrases.append(phrase)
+            cursor += 4
+        prefix = [5,6] if interrupt else [5]
+        if phrases[:len(prefix)] != prefix:
+            raise ValueError(f'Wrong winner: {phrases}')
+        tail = phrases[len(prefix):]
+        if (repeat and len(tail)<2) or any(p!=repeat for p in tail):
+            raise ValueError(f'Unexpected restarts {phrases} expected {repeat}')
+        base = 0xd440+16*voice
+        active = [v for a,v in ram if a==base+1]
+        expected = [3]+([priority] if interrupt else [])+[rank]*(len(tail) if repeat else 1)
+        if active != expected:
+            raise ValueError(f'Unexpected active priorities {active} vs {expected}')
+        saved = [v for a,v in ram if a==base+4]
+        if (saved or [0])[-1] != rank:
+            raise ValueError(f'Unexpected saved priority {saved}')
+    return interrupt,repeat
+
+
+def priority_sweep(root):
+    for first in (0x80,0x81):
+        for second in (0x80,0x81):
+            for priority in (1,3,5):
+                batch = priority_case(first,second,priority)
+                writes,obs,ram = run(root,'sf2ce',0x25,batch)
+                interrupt,repeat = check_priority(first,second,priority,obs,ram)
+                control,_,control_ram = run(root,'sf2ce',0x25,dict(batch,observe=False))
+                if writes != control or ram != control_ram:
+                    raise ValueError('Status taps changed effect behavior')
+                replay_busy(batch['lengths'],writes,obs)
+                print(hex(first),hex(second),priority,'interrupt',interrupt,
+                      'repeat',repeat,'writes',len(writes),flush=True)
+
+
 def busy_sweep(root, batches):
     for batch in batches:
         early = batch['early']
@@ -597,6 +694,9 @@ def check_pitch(log, batch):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[2] == '--oki-priority':
+        priority_sweep(Path(sys.argv[1]).resolve())
+        sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] in ('--pitch','--gates','--tempo','--tempo-conflicts','--bus','--oki-busy','--oki-stop','--oki-effects'):
         script = 'cps1_bus_probe.mjs' if sys.argv[2] in ('--bus','--oki-busy','--oki-stop','--oki-effects') else 'cps1_pitch_probe.mjs'
         batches = json.loads(subprocess.check_output(['node', scripts / script, sys.argv[2]]))
@@ -620,6 +720,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --pitch | --gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-stop | --oki-effects]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --pitch | --gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-stop | --oki-effects | --oki-priority]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)
