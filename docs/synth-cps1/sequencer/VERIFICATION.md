@@ -109,6 +109,8 @@ With the original two instruments, switching 127 → 111 → 127 while holding o
 
 ### V4.25 FM bend audition
 
+Historical preview only. The [driver pitch probes](#driver-pitch-probes) supersede its immediate BEND and KF masking assumptions.
+
 The pinned [VGMTrans track reader](https://github.com/vgmtrans/vgmtrans/blob/cf8eddb0ebbd2bd3f43076d2410ac42fe5aea802/src/main/formats/CPS/CPS1TrackV2.cpp) discards the low two bits of opcode $0C's operand and treats the upper half of the resulting range as nonpositive in its MIDI conversion. Its cents calculation divides by 63 and subtracts 100 in that range. The audition uses YM2151's 64 KF positions per semitone, interpreting the six bits as −32…+31. These differ at the endpoints: $FC is −1/64 semitone here and maps to zero cents in that export. Original driver rounding is unresolved.
 
 The original held-note fixture sends one Key On, applies $80 at tick 3, and restores zero at tick 6. KC/KF change together and no extra Key On is issued. At an octave boundary a negative bend selects the preceding octave's last KC. With the sine demo instrument the regression measures rising zero-crossing periods over 32768 native samples per tick, skipping the first 128 samples. The half-semitone drop and subsequent return match expected period ratios within 0.002. Additional cases cover bend before attack, discarded low bits, pitch-range underflow, gate expiry and reset. [Register tests](../fm-note.test.mjs) · [Audio test](../fm425-table.test.mjs)
@@ -635,7 +637,7 @@ node --test scripts/trace_cps1_mame.test.mjs
 
 The Python 3.10+ check uses MAME's XML for image sizes, then builds blank temporary regions, a looping main CPU stub and an original Z80 program. No game ROM input is used. MAME checksum warnings for these synthetic images are expected. The Z80 waits for Lua initialization, writes the program bank and OKI pin, sends Tetorica demo voice 0 twice then voice 1, triggers an FM note, issues an OKI start pair and reads status. The blank OKI region cannot validate sample playback. The fixture checks the bus path only.
 
-On Apple silicon with Homebrew MAME 0.289, 161 accesses yielded 80 chip writes (75 patch, three FM note and two OKI bytes). All 80 matched the single-tick V4.25 fixture in address, data and order. The expected strict timing comparison failed with a maximum aligned difference of 38 samples at 44100 Hz. The test checks for a timing mismatch because the audition emits one atomic tick while the synthetic CPU runs separate instructions. Never transfer this delta to production timing.
+The revised synthetic fixture produced 145 accesses and 72 chip writes (63 patch, seven FM note and two OKI bytes). All matched in order and value. The largest timing delta was 34 samples.
 
 ### Record an identified local set
 
@@ -763,45 +765,45 @@ The sixth Z80 fixture in `python3 scripts/check_cps1_mame.py` exercises the curr
 | 6 | 86 | 1 | 6 / 7 |
 | 9 | 0 | 0 | 9 / none |
 | 12 | 128 | 1 | 12 / 13 |
-| 15, 18 | 128 | 1 | none, tie flag set |
-| 21 | 128 | 1 | none, first note after tie |
+| 15, 18 | 128 | 1 | attack at 15 only, tie holds |
+| 21 | 128 | 1 | no attack, release at 22 |
 | 24 | 128 | 1 | 24 / 25 |
 
-The test ends at tick 27. MAME 0.289 matched all 28 snapshots and ten key writes. A repeated Key On without a preceding Key Off is counted as a write, with no claim of audible retrigger. The preview omits tied attacks and the following transition. This leaves original legato behavior unresolved. Separate Node tests cover unchanged and changed pitch after a tie and simultaneous FM1 release before FM2 attack.
+The test ends at tick 27. MAME 0.289 matched 28 snapshots and 12 key writes. See [driver pitch probes](#driver-pitch-probes) for the separate game driver experiment.
 
 To check a local capture, add `"compareKeys": true` to the RAM map and regenerate the trace JSON with `trace_cps1_mame.mjs`. Choose boundaries after both track publication and key writes. The comparison includes every YM $08 data byte for mapped FM channels since the previous boundary (or the window start). The report's `keys` lists ordered decimal bytes including repeated values. An empty string means no writes. A zero byte is FM1 Key Off. Use a matching INSTR and instrument table because the audition only dispatches initialized slots. This checks tick placement and order. Use the separate ordered bus comparison for sub-tick timing.
 
 ### Bend and portamento preview at an octave boundary
 
-The seventh synthetic Z80 program in `python3 scripts/check_cps1_mame.py` targets FM1 NOTE 14 with the 4.25 audition profile. It skips instrument setup, uses one base pitch and supports only the durations and gates in this test. The Z80 selects KC $10 or $0E from the sign bit and masks the two low bits for KF. This provides a check against the Sequencer's signed pitch calculation at a single octave crossing.
+The seventh synthetic Z80 program in `python3 scripts/check_cps1_mame.py` targets FM1 NOTE 14 with the 4.25 audition profile. It skips instrument setup, uses one base pitch and supports only the durations and gates in this test. The Z80 selects KC $10 or $0E from the sign bit and copies the full operand into KF. This provides a check against the Sequencer's signed pitch calculation at a single octave crossing.
 
 | Tick | Commands and observed register writes in hex |
 | --- | --- |
-| 0 | BEND 3, KC $10, KF $00, Key On |
-| 3, 6, 9 | Held with GATE 0. BEND 127, 128 and 255 give KC/KF $10/$7C, $0E/$80 and $0E/$FC |
-| 12 | BEND 4 updates the held pitch. The next attack repeats $10/$04 before Key On |
+| 0 | BEND 3, KC $10, KF $03, Key On |
+| 3, 6, 9 | BEND 127, 128 and 255 change the latch only |
+| 12 | BEND 4 followed by NOTE writes $10/$04 then Key On |
 | 13 | Key Off |
-| 15 | BEND 252 after release changes the latch only. PORTAMENTO 8 suppresses the note preview |
+| 15 | BEND 252 followed by NOTE writes $0E/$FC then Key On, release at 16 |
 | 18, 19 | BEND 0 and PORTAMENTO 0 restore $10/$00 and Key On, then Key Off |
 | 21 | BEND 12 updates RAM without sending pitch after release. END |
 
-MAME 0.289 matched 22 tick snapshots and 19 ordered writes (seven KC/KF pairs and five key commands). Node tests also checked all 256 bend operands at attack and while held for this pitch. This validates the comparison path and current preview rules only. A nonzero portamento rate still suppresses note preview. No glide rate, target, rounding or update cadence was inferred from the synthetic program.
+MAME 0.289 matched 22 snapshots and 15 writes (four pitch pairs, seven key commands).
 
 For a RAM comparison set `comparePitch` on the RAM map. Also set `compareKeys` to check key and pitch order together. The report's `pitchWrites` contains decimal register=value pairs in bus order for mapped FM channels, preserving duplicates. Optional per-track fields `bendRaw` and `portamentoRate` use address lists like `noteFlags`. This fixture uses $D000 and $D001 respectively. Set both operands explicitly before the first compared boundary when mapping both fields. An unset latch has no assumed reset byte. See [the gate procedure](#gate-rounding-and-tie-preview) for alignment and [held pitch ramps](#held-pitch-ramps) for separate VGM observations.
 
 ### Volume, pan and master operand
 
-The eighth program in `python3 scripts/check_cps1_mame.py` plays demo instrument 1 (algorithm 4, feedback 4) on FM1 with GATE 0. It writes the patch once and changes routing and attenuation without another attack. The test uses the 4.25 audition rules, including the absence of scaling for MASTER_VOL.
+The eighth program in `python3 scripts/check_cps1_mame.py` plays demo instrument 1 (algorithm 4, feedback 4) on FM1 with GATE 0. It writes the patch once and changes routing and the volume latch without another attack. The test uses the 4.25 audition rules, including the absence of scaling for MASTER_VOL.
 
 | Tick | Raw changes (decimal) | Selected YM2151 writes (hex) |
 | --- | --- | --- |
-| 0 | VOL 127, PAN 16, MASTER_VOL 127, INSTR 1, NOTE 14 | $20=E4, $60=10, $68=7F, $70=12, $78=7F, $28=10, $30=00, $08=78 |
-| 3 | VOL 96, PAN 0 | $70=31, $78=7F, $20=64 |
+| 0 | VOL 127, PAN 16, MASTER_VOL 127, INSTR 1, NOTE 14 | $20=E4, $60=10, $68=7F, $70=15, $78=7F, $28=10, $30=00, $08=78 |
+| 3 | VOL 96, PAN 0 | $20=64 |
 | 6 | MASTER_VOL 0 | None |
-| 9 | VOL 0, PAN 32 | $70=7F, $78=7F, $20=A4 |
-| 12 | VOL 127, PAN 16, MASTER_VOL 127, END | $70=12, $78=7F, $20=E4 |
+| 9 | VOL 0, PAN 32 | $20=A4 |
+| 12 | VOL 127, PAN 16, MASTER_VOL 127, END | $20=E4 |
 
-MAME 0.289 matched 13 snapshots and 17 selected writes. The carrier at $70 reaches the TL ceiling of 127. The other carrier at $78 stays at 127 and is still written. Neither modulator ($60, $68) is rewritten after initialization. The low six routing bits remain $24. Separate Node tests check 8 algorithms × 128 volumes using distinct base levels, comparing initial patch TL and subsequent carrier writes.
+MAME 0.289 matched 13 snapshots and 11 selected writes. VOL changes the latch while PAN writes the route immediately.
 
 Set `ramMap.compareLevels` to true to include routing/FB/algorithm ($20–27) and TL ($60–7F) for the selected FM channels. The report's `levelWrites` preserves order with any selected key and pitch writes. Optional track fields `volume`, `pan` and `masterVolume` take byte addresses as arrays ($D000, $D001 and $D002 in this fixture). Initialize mapped operands before the first boundary. These fields compare the last operand on the issuing track. They cannot establish whether the original driver scales all tracks, how it combines levels or when it updates held notes. Intermediate pan values also remain unverified.
 
@@ -898,7 +900,7 @@ MAME 0.289, four emulated seconds per process, command sent at frame callback 30
 | First to last opcode fetch vs preview | 3353 vs 3328 ms | 3481 vs 3472 ms |
 | Largest absolute offset after aligning first opcode | 25 ms | 23 ms |
 | YM2151 Key Ons including eight before fetch | 49 | 37 |
-| KC and KF at eligible Key Ons | 30/30 | 29/29 |
+| KC and KF at eligible Key Ons | 41/41 | 29/29 |
 | OKI phrase matches by note | 24/24 | 24/24 |
 | OKI start command pairs | 24 | 48 |
 | Writes to $F004 | 280 | 277 |
@@ -940,3 +942,20 @@ The first carrier algorithm per register slot is 7, 5, 4, 0. Modulators pass thr
 The Stage 1 prefix matched 8/8 patch sequences from the first modeled register through TL after filtering YM timer registers $10, $11, $12 and $14. Only 2/8 were contiguous without filtering. All 64 TL writes matched by channel, address, order and value across VOL and INSTR. This does not verify IRQ placement.
 
 Run `python3 scripts/probe_cps1_hoot.py /path/to/roms --levels200`. Two original eight-track scores replace only in-memory data. The test checks 16 INSTR and 48 PAN windows, with alternating LFO enable, eight algorithms, PAN operands 0, 1, 16, 32, 64, 128, 192, 255 and repeated routing changes. Both runs matched all 256 TL data bytes each (one load plus seven volume changes per channel), including high-bit and wrap cases. Initial and final silence writes are checked separately in the probe. The INSTR windows overlap the TL test. Additional NOTE modulation, special key flags, exact timing, MASTER_VOL and end-of-track silencing in the preview remain open.
+
+## Driver pitch probes
+
+Run `python3 scripts/probe_cps1_hoot.py /path/to/roms --pitch` with the SHA-1 checked sound programs listed in [Audio ROM comparison](#audio-rom-comparison). The [generator](../../../scripts/cps1_pitch_probe.mjs) installs original tracks and demo FM records in private MAME memory. The Z80 program runs unchanged. For each FM slot, compare the ordered KC, KF and Key On writes, retaining duplicates. Exclude the initial key-on and the final silent key-on in 1941. This test excludes Key Off, TL, timing and cross-channel ordering.
+
+| Eight-track case, TEMPO 256 | 1941 2.00 matches | SF2CE 4.25 matches |
+| --- | ---: | ---: |
+| Held, BEND then REST | 24 | 24 |
+| Same and changed pitches with tie | 80 | 80 |
+| Three-tick slides with tie | 164 | 164 |
+| Twelve-tick slides with tie | 418 | 356 |
+| Descending two semitones from eight starting notes | 216 | 88 |
+| Three-tick slides with separate attacks | 180 | 180 |
+
+BEND values 0, 1, 3, 4, 124, 128, 252 and 255 appeared in the raw KF byte on NOTE. Negative offsets borrow one semitone from KC. The YM2151 uses the high six fraction bits. BEND followed by REST gave no new pitch pair. With tie set the first note attacks, the following notes write pitch without Key On, including the first NOTE after clearing the flag.
+
+For rates 0, 1, 4, 16, 64, 127, 128 and 255, the tested nonzero slides started from the previous target, including interrupted slides. The model steps by twice the unsigned rate in 1/256-semitone units on intervening ticks. Rising results clamp at the target. SF2CE descending results stop after passing it and writing the target, repeating an exact landing once. In 1941 a rate-128 descent from KC $41 to $3E continued through $3D down to $32 within the twelve-tick note. The model stops updates outside the preview pitch range. Long-run underflow, combined BEND and glide, REST transitions, and IRQ offsets remain unverified.

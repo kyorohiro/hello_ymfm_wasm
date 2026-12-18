@@ -8,7 +8,8 @@ export function eventsForTick(frame) {
   const releases = frame.gateReleases.map(({slot,notePc,noteTick,write,tick}) => ({
     slot, tick, pc:notePc, mnemonic:'Gate end', operands:['(note at tick '+noteTick+')'], fmPreview:{writes:[write]}
   }));
-  return [...releases, ...frame.instructions];
+  const timed = frame.updates ? [...releases,...frame.updates].sort((a,b)=>a.tick-b.tick) : releases;
+  return [...timed, ...frame.instructions];
 }
 
 // Both editors audition only initialized FM slots and populated OKI phrases.

@@ -34,7 +34,7 @@ export function explainEvent(item, result, version) {
   const {mnemonic:op, slot, fmPreview:fm, okiPreview:oki} = item;
   if (result.writes.length || result.commands.length) {
     if (op === 'INSTR' && !result.patch) return 'Missing instrument · Key Off only';
-    if (op === 'NOTE' && fm && !result.writes.some(w=>w.register===8 && (w.value & 0x78)))
+    if (op === 'NOTE' && fm && !fm.legato && !result.writes.some(w=>w.register===8 && (w.value & 0x78)))
       return 'No operators enabled';
     return '';
   }
@@ -51,8 +51,8 @@ export function explainEvent(item, result, version) {
     return 'State only · no MSM6295 command';
   }
   if (op === 'INSTR') return 'No audition instrument for this INSTR';
-  if (op === 'PORTAMENTO' && item.bytes[1]) return 'State only · glide not implemented in audition';
-  if (op === 'BEND') return version === '4.25' ? 'State · no held FM pitch' : 'State only · bend audition requires 4.25';
+  if (op === 'PORTAMENTO' && item.bytes[1] && !['2.00','4.25'].includes(version)) return 'State only · glide not implemented in audition';
+  if (op === 'BEND') return ['2.00','4.25'].includes(version) ? 'Bend stored for next NOTE' : 'State only · bend audition requires 2.00 or 4.25';
   if (op === 'PAN' || op === 'VOL')
     return ['2.00','4.25'].includes(version) ? 'State · waiting for a valid INSTR' : 'State only · FM audition of '+op+' requires 4.25';
   return 'State · no immediate write';

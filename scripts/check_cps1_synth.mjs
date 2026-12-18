@@ -367,22 +367,22 @@ try {
   assert.equal((await fields()).Tie,'On');
   assert.equal((await fields())['Global cmd'],'—');
   assert.equal((await fields())['Global FM'],'-1');
-  assert.match(await page.textContent('#seqSkipped'),/Tie enabled/);
+  assert.match(await page.textContent('#seqSkipped'),/Last skipped NOTE · —/);
   await page.click('#seqTracks button:text-is("FM3")');
   assert.equal((await fields()).Portamento,'5');
-  assert.match(await page.textContent('#seqSkipped'),/Portamento 5/);
+  assert.match(await page.textContent('#seqSkipped'),/Last skipped NOTE · —/);
   await page.click('#seqStep');
   assert.equal(await page.textContent('#seqSlot'),'FM3');
-  assert.match(await page.textContent('#seqSkipped'),/Portamento 5/);
+  assert.match(await page.textContent('#seqSkipped'),/Last skipped NOTE · —/);
   await page.click('[aria-controls=seqWrites]');
-  assert.equal(await page.locator('#seqWrites tbody tr').count(),2);
+  assert.equal(await page.locator('#seqWrites tbody tr').count(),4);
   assert.doesNotMatch(await page.textContent('#seqWrites tbody'),/FM1/);
   await page.click('#seqReset');
   await page.click('[aria-controls=seqTracks]');
   assert.ok(Object.values(await fields()).every(v=>v==='—'));
   assert.equal(await page.textContent('#seqSkipped'),'Last skipped NOTE · —');
   await page.click('#seqState summary');
-  const panSource = 'TRACK FM1\nINSTR 1\nGATE 0\nNOTE 13, 1\nPAN 32\nREST 1\nVOL 111\nREST 1\nBEND 128\nREST 1\nEND';
+  const panSource = 'TRACK FM1\nINSTR 1\nGATE 0\nNOTE 13, 1\nPAN 32\nREST 1\nVOL 111\nREST 1\nBEND 128\nNOTE 13, 1\nEND';
   if (process.env.MONACO_MIN) await page.evaluate(text => monaco.editor.getEditors()
     .find(editor => editor.getDomNode().closest('#seqEditor')).setValue(text),panSource);
   else await page.fill('#seqText',panSource);
@@ -398,7 +398,7 @@ try {
   for (let tick=7; tick<=9; tick++) await page.click('#seqStep');
   await page.waitForFunction(()=>!document.querySelector('#seqStep').disabled);
   assert.match(await page.textContent('#seqTrace tbody'),/KC \$28←\$0D · KF \$30←\$80/);
-  assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1)),[[0x28,13],[0x30,128]]);
+  assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1).slice(-3)),[[0x28,13],[0x30,128],[8,120]]);
   for (const name of ['Synth','Code','Synth']) {
     await modes.getByRole('button',{name,exact:true}).click();
     assert.equal(await modes.getByRole('button',{pressed:true}).textContent(),name);

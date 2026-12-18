@@ -2,14 +2,16 @@
 TRACK FM1
     INSTR 0
     OCTAVE 3
-    GATE 0
+    GATE 192
+    TOGGLE_TIE
     NOTE 13, 1
     BEND 128
-    REST 1
+    NOTE 13, 1
     BEND 0
-    REST 1
+    NOTE 13, 1
     BEND 124
-    REST 1
+    NOTE 13, 1
     BEND 0
-    REST 1
+    TOGGLE_TIE
+    NOTE 13, 1
     END

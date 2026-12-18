@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {fm200Patch, fm200Levels, fm200Route, readFm200Table, fm425KeyMask, fm425Patch, fm425Route, fm425VolumeWrites, readFm425Table} from './fm-audition.js';
 import {previewOkiPhrase, readOkiInstrumentTable} from './oki-phrase.js';
-import {fmBasePitch, previewFmNote, previewFmPitch} from './fm-note.js';
+import {fmBasePitch, previewFmNote, pitchWrites, nextSlide} from './fm-note.js';
 import {Cps1Track} from './track.js';
 
 import {readSongHeader, slotOrder} from './song-header.js';
@@ -16,7 +16,8 @@ export class Cps1Score {
   #fmTable;
   #fmOutputs;
   #fmVolumes;
-  #heldPitches;
+  #targets;
+  #slides;
   #tick;
   #fault;
   #limit;
@@ -56,7 +57,8 @@ export class Cps1Score {
   reset() {
     this.#fmOutputs = new Map();
     this.#fmVolumes = new Map();
-    this.#heldPitches = new Map();
+    this.#targets = new Map();
+    this.#slides = new Map();
     this.#globalTranspose = 0;
     this.#tiedSlots = new Set();
     this.#openGates = new Map();
@@ -80,7 +82,7 @@ export class Cps1Score {
     };
   }
 
-  #beginTick(gateReleases, single) {
+  #beginTick(gateReleases, single, updates) {
     this.#count = 0;
     if (this.#tick === null) this.#tick = 0;
     else {
@@ -91,7 +93,16 @@ export class Cps1Score {
         if (note && track.gate === 0) {
           gateReleases.push({...note, slot, ...(single ? {tick:this.#tick} : {}), write:{register:0x08, value:Number(slot.slice(2)) - 1}});
           this.#openGates.delete(slot);
-          this.#heldPitches.delete(slot);
+        }
+        const slide = this.#slides.get(slot);
+        if (slide) {
+          if (track.ready || track.ended) this.#slides.delete(slot);
+          else {
+            const done = nextSlide(slide,this.#version);
+            const fmPreview = pitchWrites(Number(slot.slice(2))-1,slide.current);
+            if (done || !fmPreview.writes) this.#slides.delete(slot);
+            updates.push({slot,pc:slide.pc,tick:this.#tick,mnemonic:'Glide',operands:[],fmPreview});
+          }
         }
       }
     }
@@ -102,10 +113,10 @@ export class Cps1Score {
 
   #advance(single) {
     if (this.ended || this.#fault) return null;
-    const gateReleases = [];
+    const gateReleases = [], updates = [];
     if (!this.#partial) {
       do {
-        this.#beginTick(gateReleases, single);
+        this.#beginTick(gateReleases, single, updates);
       } while (single && !this.#tracks.some(([,track]) => track.ready));
     }
     this.#partial = false;
@@ -154,8 +165,6 @@ export class Cps1Score {
             const record = this.#fmTable[row.bytes[1]];
             if (record) row.fmPatch = fm425Patch(Number(slot.slice(2))-1, record, this.#fmOutputs.get(slot));
           }
-          if (row.mnemonic === 'BEND' && this.#version === '4.25' && this.#heldPitches.has(slot))
-            row.fmPreview = previewFmPitch(Number(slot.slice(2))-1, this.#heldPitches.get(slot), row.bytes[1]);
           if (row.mnemonic === 'NOTE' && slot.startsWith('FM')) {
             const state = track.getState();
             const record = this.#fmTable?.[state.instrument];
@@ -163,19 +172,21 @@ export class Cps1Score {
             const transposeByte = early ? 0 : record?.[0] ?? 0;
             const instrumentTranspose = transposeByte < 128 ? transposeByte : transposeByte - 256;
             const transpose = this.#globalTranspose + instrumentTranspose;
-            row.fmPreview = previewFmNote(Number(slot.slice(2)) - 1, state,
-              transpose, this.#tiedSlots.has(slot), keyMask, this.#version === '4.25');
+            const modeled = this.#version === '2.00' || this.#version === '4.25';
+            const pitch = fmBasePitch(state,transpose);
+            const target = pitch*4 + ((state.bendRaw << 24) >> 24);
+            const channel = Number(slot.slice(2))-1;
+            row.fmPreview = previewFmNote(channel,state,target,this.#tiedSlots.has(slot),
+              keyMask,modeled,this.#targets.get(slot));
             if (row.fmPreview.writes) {
-              const pitch = fmBasePitch(state,transpose);
               if (record && !early) row.fmPreview.writes.unshift(...fm425VolumeWrites(
-                Number(slot.slice(2))-1,record,this.#fmVolumes.get(slot),pitch/64+1));
-              if (keyMask) this.#heldPitches.set(slot,pitch);
-              else this.#heldPitches.delete(slot);
+                channel,record,this.#fmVolumes.get(slot),pitch/64+1));
+              this.#targets.set(slot,target);
+              if (row.fmPreview.slide) this.#slides.set(slot,{...row.fmPreview.slide,pc:row.pc});
+              this.#openGates.delete(slot);
+              if (keyMask && !(state.noteFlags & 0x40) && state.gate > 0)
+                this.#openGates.set(slot, {notePc:row.pc, noteTick:this.#tick});
             }
-            else this.#heldPitches.delete(slot);
-            if (row.fmPreview.writes && !keyMask) this.#openGates.delete(slot);
-            else if (row.fmPreview.writes && state.gate > 0)
-              this.#openGates.set(slot, {notePc:row.pc, noteTick:this.#tick});
             if (state.noteFlags & 0x40) this.#tiedSlots.add(slot);
             else this.#tiedSlots.delete(slot);
           }
@@ -193,6 +204,6 @@ export class Cps1Score {
         break;
       }
     }
-    return {tick: this.#tick, tickComplete: !this.#partial, instructions, gateReleases, fault: structuredClone(this.#fault)};
+    return {tick: this.#tick, tickComplete: !this.#partial, instructions, gateReleases, ...(updates.length ? {updates} : {}), fault: structuredClone(this.#fault)};
   }
 }

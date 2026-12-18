@@ -19,7 +19,7 @@ The [one-step inventory](../track.test.mjs) checks 256 leading bytes for each of
 | Leading bytes per profile | Track behavior | Playback limits |
 | --- | --- | --- |
 | 224 packed events ($20–FF) | 217 NOTE and 7 REST encodings update wait and gate | FM and OKI interpret pitch and gate differently. |
-| 26 controls ($00–18, $1A) | Execute a control or store its operands | FM preview skips tied notes, the first note after a tie and notes with nonzero portamento. MASTER_VOL stores the operand without applying gain. |
+| 26 controls ($00–18, $1A) | Execute a control or store its operands | Tie and portamento playback applies to 2.00 and 4.25 FM. MASTER_VOL stores the operand without applying gain. |
 | 6 unresolved ($19, $1B–1F) | Disassembly preserves raw bytes. Execution faults at the original PC without changing track state. | Keep tentative vibrato, tremolo and LFO names out of playback until identified. |
 
 Evidence levels are separate. [VGM observations](VERIFICATION.md) establish emitted register sequences. [Synthetic Z80 programs](VERIFICATION.md#external-mame-bus-capture) check the comparison tools and selected chip behavior. No original driver revision has a matched score, RAM and chip trace yet. The eleven synthetic fixtures do not close the six driver experiments below.
@@ -83,7 +83,7 @@ The pitch, modulation, spacing and OKI allocation surveys are offline experiment
 | Route V4.25 PAN anchor values | Track reader and YM2151 routing bits | Per-track FM audition | [Stereo PCM on one held note](VERIFICATION.md#v425-fm-pan-audition); intermediate values and driver timing pending |
 | Audition V4.25 FM track volume on carriers | Algorithm 4/7 held-note VGM windows and extractor operand | VOL latch and attack levels | [SF2CE NOTE levels](VERIFICATION.md#note-levels). Investigate upper scale bits |
 | V2.00 FM instrument loading, VOL and PAN | 1941 Stage 1 and synthetic tests | Implemented for mapped 32-byte tables | [Verified windows](VERIFICATION.md#1941-fm-records). Check LFO restart, key policies, MASTER_VOL and further revisions |
-| Audition V4.25 FM BEND before and during notes | VGMTrans pitch interpretation and held KF capture | Signed six-bit step model | [Pitch registers and PCM frequency](VERIFICATION.md#v425-fm-bend-audition); Z80 arithmetic and timing pending |
+| 2.00 and 4.25 FM BEND, tie and portamento | [Driver pitch probes](VERIFICATION.md#driver-pitch-probes) | Implemented and checked on 96 tracks | Check combined bend and glide, rests, long downward slides, Key Off and IRQ timing |
 | Measure signed pitch ramps and KF timing | [292 files and differential replay](VERIFICATION.md#held-pitch-ramps) | Offline integer and fractional models | Trace isolated $0C and $0D with target pitch and tie state |
 | Compare key commands during pitch ramps | [251 runs and two re-attack comparisons](VERIFICATION.md#pitch-ramps-across-key-commands) | Offline key mask and endpoint analysis | Capture same and changed notes with tie and rate independently varied |
 | Test pitch landing and release tails | [88 endpoints, 74 releases, three PCM comparisons](VERIFICATION.md#landing-and-release-during-pitch-ramps) | Offline attack KF and freeze controls | Trace target, bend and pitch accumulator through Key Off |

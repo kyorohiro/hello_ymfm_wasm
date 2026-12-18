@@ -5,7 +5,7 @@ All entries below describe the [pinned VGMTrans V2 decoder and its tables](../RE
 | Hex | Operand bytes | Reader interpretation and state | Chip question for capture |
 | --- | --- | --- | --- |
 | 00 | 0 | Toggle duration-table bit 5. | Changes later event spacing. |
-| 01 | 0 | Toggle tie bit 6. | Measure same-note and changed-note key transitions. |
+| 01 | 0 | Toggle tie bit 6. | 2.00 and 4.25 FM suppress gate expiry and the next attack. [Measurements](VERIFICATION.md#driver-pitch-probes). |
 | 02 | 0 | Set bit 4 for one duration-table lookup. | Changes next event spacing. |
 | 03 | 0 | Toggle bit 3 of the octave-table index. | Measure FM pitch and late-version OKI phrase selection. |
 | 04 | 1 | Merge operand with note state after masking old state with 97 hex. | Can change multiple later note properties. |
@@ -16,8 +16,8 @@ All entries below describe the [pinned VGMTrans V2 decoder and its tables](../RE
 | 09 | 1 | Clear low three state bits then OR operand to select octave. | Affects later notes. |
 | 0A | 1 | Global transpose, signed. | Test scope and FM pitch boundaries. |
 | 0B | 1 | Track transpose. | Test signed boundaries and OKI behavior. |
-| 0C | 1 | Pitch bend. Reader interprets upper six bits and identifies YM key fraction. | V4.25 FM signed-step audition, including KC borrow and held pitch updates. Original rounding and write timing remain open. |
-| 0D | 1 | Portamento rate operand consumed. | Fixed-point units, direction and per-update pitch remain open. |
+| 0C | 1 | Signed pitch offset in 1/256 semitone units. | 2.00 and 4.25 FM latch until NOTE and write all eight KF bits. |
+| 0D | 1 | Unsigned portamento rate. | 2.00 and 4.25 FM move 2 × rate units per waiting tick. [Descending behavior differs](VERIFICATION.md#driver-pitch-probes). |
 | 0E–11 | 2 or 3 | Four loop-counter slots. Count byte then destination. On first visit load count, on revisit decrement; branch while nonzero. | Verify zero count and reuse of an active slot. |
 | 12–15 | 3 | For corresponding slot at count 1, clear slot, merge first operand into note state as in 04, and jump using next two bytes. Otherwise skip operands. | Verify last iteration and state at destination. |
 | 16 | 2 | Unconditional jump. | Compare cycle length and event order at loop boundary. |
@@ -48,7 +48,7 @@ Bytes 20–23 enter the packed event path before the control-opcode switch, desp
 
 ### Pitch bend and portamento candidates $0C–$0D
 
-[Held pitch ramps](VERIFICATION.md#held-pitch-ramps) include constant signed increments spanning KC boundaries. The VGM survey cannot disambiguate these commands or establish whether either operand controls the rate. Keep the existing bend audition and leave portamento arithmetic unresolved.
+[Held pitch ramps](VERIFICATION.md#held-pitch-ramps) include constant signed increments spanning KC boundaries. The VGM survey cannot disambiguate these commands or establish whether either operand controls the rate. The [controlled Z80 experiments](VERIFICATION.md#driver-pitch-probes) separate these effects.
 
 ### Tie and portamento $01 / $0D
 

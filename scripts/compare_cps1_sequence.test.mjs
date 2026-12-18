@@ -119,11 +119,11 @@ test('KC/KF and key bytes retain order, duplicates and slot identity in one tick
   const write=(register,value)=>({port:'ymData',access:'W',register,value});
   const source=sourceRam.replace('NOTE','INSTR 0\nBEND 255\nPORTAMENTO 0\nNOTE').replace('13,','14,');
   const map={...ramMap,comparePitch:true,compareKeys:true,bendRaw:[0xd005],portamentoRate:[0xd006]};
-  const kc=write(40,14), kf=write(48,252), attack=write(8,120);
+  const kc=write(40,14), kf=write(48,255), attack=write(8,120);
   const check=(writes,opts=map)=>compareRam([...writes,store(5,255),store(6,0),...ramBus],source,
     {ticks:1,ramMap:opts});
   assert.equal(check([write(41,7),kc,write(49,8),kf,attack]).matchedTicks,1);
-  assert.equal(check([attack,kc,kf]).firstMismatch.expected.pitchWrites,'40=14,48=252,8=120');
+  assert.equal(check([attack,kc,kf]).firstMismatch.expected.pitchWrites,'40=14,48=255,8=120');
   assert.equal(check([kc,kf,kf,attack]).firstMismatch.tick,0);
   assert.equal(check([kc,attack]).firstMismatch.tick,0);
   assert.equal(check([kc,kf],{...map,compareKeys:false}).matchedTicks,1);

@@ -32,9 +32,9 @@ with tempfile.TemporaryDirectory() as tmp:
                                   for slot in range(4)]
             common = [31]*4 + [0]*8 + [15]*4
             first = [199,1,1,1,1] + common + [18,127,127,127]
-            second = [228,3,1,1,1] + common + [16,127,18,127]
-            for patch in (first,first,second):
-                for reg, value in zip(addresses,patch,strict=True):
+            second = [228,3,1,1,1] + common + [16,127,21,127]
+            for patch in (first[:-4],first[:-4],second):
+                for reg, value in zip(addresses[:len(patch)],patch,strict=True):
                     io.extend([(0xf000,reg),(0xf001,value)])
             io.extend([(0xf000,0x28),(0xf001,0x0e),(0xf000,0x30),(0xf001,0),
                        (0xf000,8),(0xf001,120),(0xf002,0x81),(0xf002,0x11)])
@@ -63,7 +63,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert [(e['address'],e['value']) for e in bus[:-1]] == io
     assert all(e['access']=='W' for e in bus[:-1])
     assert bus[-1]['access']=='R' and bus[-1]['address']==0xf002
-    assert len(capture['writes'])==80
+    assert len(capture['writes'])==72
     config = Path(tmp)/'score.json'
     source = 'TRACK FM1\nINSTR 0\nINSTR 0\nINSTR 1\nNOTE 13, 1\nEND\nTRACK OKI1\nINSTR 0\nNOTE 12, 1\nEND'
     config.write_text(json.dumps(dict(source=source,ticks=1)))
@@ -72,7 +72,7 @@ with tempfile.TemporaryDirectory() as tmp:
     if compare.returncode!=1 or not compare.stdout:
         raise RuntimeError(compare.stderr)
     report = json.loads(compare.stdout)
-    assert report['matchedPrefix']==80 and report['firstWriteMismatch'] is None
+    assert report['matchedPrefix']==72 and report['firstWriteMismatch'] is None
     assert report['firstTimingMismatch'] and report['maxPrefixDeltaSamples']>0
     print('Synthetic MAME',capture['mame'],'bus events',len(bus),'matched writes',
           report['matchedPrefix'],'max delta samples',report['maxPrefixDeltaSamples'])
@@ -400,10 +400,13 @@ END"""
     label('note')
     # Count the two possible carries in factor + factor + factor.
     emit('0603 0e00 7a 82 3001 0c 82 3001 0c')
-    # OR current and previous tie, then latch current without changing flags.
-    emit('3a04d0 b3 3a04d0 5f')
-    jump(0x20,'publish')
+    # Previous tie prevents attack. Current tie inhibits gate expiry.
+    emit('7b b7')
+    jump(0x20,'legato')
     code.extend(ym(8,0x78))
+    label('legato')
+    emit('3a04d0 5f b7')
+    jump(0x20,'publish')
     emit('79 3200d0')
     label('publish')
     emit('af c9')
@@ -418,7 +421,7 @@ END"""
     vectors = [e['id'] for e in timer['bus'] if e['port']=='vectorRead']
     keys = [(vectors.index(w['vectorEvent']),w['value']) for w in timer['writes'] if w['register']==8]
     assert len(vectors)==28 and keys==[(0,120),(2,0),(3,120),(6,120),(7,0),(9,120),
-                                      (12,120),(13,0),(24,120),(25,0)], keys[:30]
+                                      (12,120),(13,0),(15,120),(22,0),(24,120),(25,0)], keys[:30]
     ram = dict(slot='FM1',compareVectors=True,compareKeys=True,boundary=0xd009,
                wait=[0xd005],gate=[0xd006],pc=[0xd007,0xd008],noteFlags=[0xd004],
                tempo=[0xd020,0xd021])
@@ -427,7 +430,7 @@ END"""
                             capture_output=True,text=True)
     assert result.returncode==0, result.stdout or result.stderr
     assert json.loads(result.stdout)['matchedTicks']==28
-    print('Synthetic gate rounding and tie suppression matched 28 ticks and',len(keys),'key writes')
+    print('Synthetic gate rounding and tie articulation matched 28 ticks and',len(keys),'key writes')
 
     # Seventh fixture. NOTE 14 is on a KC octave boundary. DE retains the
     # chosen gate (0 or 1 tick) and whether BEND can update a held pitch.
@@ -448,7 +451,7 @@ BEND 4
 GATE 128
 NOTE 14, 1
 BEND 252
-PORTAMENTO 8
+PORTAMENTO 0
 NOTE 14, 1
 BEND 0
 PORTAMENTO 0
@@ -457,11 +460,11 @@ BEND 12
 END"""
     song = assemble(source)
     assert song[25:]==bytes.fromhex('050100 0800 0c03 0d00 0600 2e 0c7f 20 0c80 20 0cff 20 '
-                                   '0c04 0680 2e 0cfc 0d08 2e 0c00 0d00 2e 0c0c 17')
+                                   '0c04 0680 2e 0cfc 0d00 2e 0c00 0d00 2e 0c0c 17')
     # For this one base pitch choose KC $0E on negative bend, $10 otherwise.
-    # Preserve bits 7..2 of the operand for KF, including repeated writes.
+    # Preserve all eight bits of the operand for KF, including repeated writes.
     pitch = bytes.fromhex('3e28 3200f0 3a00d0 e680 3e10 2802 3e0e 3201f0 '
-                          '3e30 3200f0 3a00d0 e6fc 3201f0 c9')
+                          '3e30 3200f0 3a00d0 3201f0 c9')
     data[0x300:0x300+len(pitch)] = pitch
     code, labels, jumps = bytearray(), {}, []
     emit('79 b7')
@@ -481,7 +484,7 @@ END"""
     label('fetch')
     emit('7e23 fe17 2003 3e01 c9 fe0c')
     jump(0x20,'portamento')
-    emit('7e23 3200d0 7b b7 c40003')  # CALL NZ pitch
+    emit('7e23 3200d0')  # Latch until NOTE
     jump(0x18,'fetch')
     label('portamento')
     emit('fe0d')
@@ -496,9 +499,7 @@ END"""
     label('duration')
     emit('0603 0e00 fe20')
     jump(0x28,'publish')
-    emit('4a 1e00 3a01d0 b7')
-    jump(0x20,'publish')  # audition omits notes at nonzero portamento
-    emit('1e01 cd0003')
+    emit('4a 1e01 cd0003')
     code.extend(ym(8,0x78))
     label('publish')
     emit('af c9')
@@ -512,9 +513,9 @@ END"""
     writes = [(vectors.index(w['vectorEvent']),w['register'],w['value'])
               for w in timer['writes'] if w['register'] in (8,40,48)]
     assert len(vectors)==22 and writes==[
-        (0,40,16),(0,48,0),(0,8,120),(3,40,16),(3,48,124),
-        (6,40,14),(6,48,128),(9,40,14),(9,48,252),
-        (12,40,16),(12,48,4),(12,40,16),(12,48,4),(12,8,120),(13,8,0),
+        (0,40,16),(0,48,3),(0,8,120),
+        (12,40,16),(12,48,4),(12,8,120),(13,8,0),
+        (15,40,14),(15,48,252),(15,8,120),(16,8,0),
         (18,40,16),(18,48,0),(18,8,120),(19,8,0)], writes[:30]
     ram.update(comparePitch=True,bendRaw=[0xd000],portamentoRate=[0xd001])
     config.write_text(json.dumps(dict(source=source,ticks=22,ramMap=ram)))
@@ -522,7 +523,7 @@ END"""
                             capture_output=True,text=True)
     assert result.returncode==0, result.stdout or result.stderr
     assert json.loads(result.stdout)['matchedTicks']==22
-    print('Synthetic bend and portamento suppression matched 22 ticks and',len(writes),'pitch/key writes')
+    print('Synthetic bend latch matched 22 ticks and',len(writes),'pitch/key writes')
 
     # Eighth fixture. Demo instrument 1, algorithm 4. Track the three raw
     # operands separately. MASTER_VOL has no verified audio scaling rule.
@@ -549,13 +550,11 @@ END"""
     song = assemble(source)
     assert song[25:]==bytes.fromhex('050100 077f 1810 1a7f 0801 0600 2e 0760 1800 20 '
                                    '1a00 20 0700 1820 20 077f 1810 1a7f 17')
-    # Reuse the original patch bytes from the first bus test. Only the two
-    # carrier slots are updated after INSTR. Clamp 145 - VOL at 127.
-    patch = b''.join(ym(r,v) for r,v in zip(addresses,second,strict=True)) + b'\xc9'
+    # INSTR programs the voice. NOTE writes the four TL values.
+    patch = b''.join(ym(r,v) for r,v in zip(addresses[:-4],second[:-4],strict=True)) + b'\xc9'
     data[0x400:0x400+len(patch)] = patch
-    volume = (bytes.fromhex('3e70 3200f0 3a00d0 57 3e91 92 fe80 3802 3e7f 3201f0')
-              + ym(0x78,127) + b'\xc9')
-    data[0x500:0x500+len(volume)] = volume
+    levels = b''.join(ym(r,v) for r,v in zip(addresses[-4:],second[-4:],strict=True)) + b'\xc9'
+    data[0x500:0x500+len(levels)] = levels
     # PAN 0/16/32 indexes the three routes, retaining FB=4 and ALG=4.
     pan = bytes.fromhex('3e20 3200f0 3a01d0 b7 3e64 280b 3a01d0 fe10 3ee4 2802 3ea4 3201f0 c9')
     data[0x540:0x540+len(pan)] = pan
@@ -571,7 +570,7 @@ END"""
     label('fetch')
     emit('7e23 fe17 2003 3e01 c9 fe07')
     jump(0x20,'pan')
-    emit('7e23 3200d0 7b b7 c40005')
+    emit('7e23 3200d0')
     jump(0x18,'fetch')
     label('pan')
     emit('fe18')
@@ -591,6 +590,7 @@ END"""
     label('duration')
     emit('0603 fe20')
     jump(0x28,'publish')
+    emit("cd0005")
     code.extend(ym(0x28,16)+ym(0x30,0)+ym(8,0x78))
     label('publish')
     emit('af c9')
@@ -605,8 +605,8 @@ END"""
                for w in timer['writes'] if w['register'] not in (0x12,0x14)]
     assert len(vectors)==13 and changes==[
         *((0,r,v) for r,v in zip(addresses,second,strict=True)),
-        (0,40,16),(0,48,0),(0,8,120),(3,112,49),(3,120,127),(3,32,100),
-        (9,112,127),(9,120,127),(9,32,164),(12,112,18),(12,120,127),(12,32,228)
+        (0,40,16),(0,48,0),(0,8,120),(3,32,100),
+        (9,32,164),(12,32,228)
     ], changes[:40]
     ram = dict(slot='FM1',compareVectors=True,compareKeys=True,comparePitch=True,compareLevels=True,
                boundary=0xd009,wait=[0xd005],gate=[0xd006],pc=[0xd007,0xd008],
@@ -616,7 +616,7 @@ END"""
                             capture_output=True,text=True)
     assert result.returncode==0, result.stdout or result.stderr
     assert json.loads(result.stdout)['matchedTicks']==13
-    print('Synthetic volume, pan and master latch matched 13 ticks and 17 route/TL/pitch/key writes')
+    print('Synthetic volume, pan and master latch matched 13 ticks and 11 route/TL/pitch/key writes')
 
     # Ninth fixture. Two original ADPCM ranges with clearly separated end
     # times. A short phrase ending while the long one survives distinguishes

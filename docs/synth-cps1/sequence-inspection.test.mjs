@@ -88,8 +88,8 @@ END`;
     }
     await song.step();
   }
-  for (const fragment of ['master gain','no active FM patch','Tie enabled','follows a tie','Portamento 4','Phrase 11 · Empty'])
+  for (const fragment of ['master gain','no active FM patch','Phrase 11 · Empty'])
     assert.ok(reasons.some(r=>r.includes(fragment)),fragment);
   assert.deepEqual(sent,song.getTrace());
-  assert.deepEqual(sent.filter(g=>g.mnemonic==='NOTE').map(g=>g.slot),['FM3']);
+  assert.deepEqual(sent.filter(g=>g.mnemonic==='NOTE').map(g=>g.slot),['FM2','FM3','FM2','FM2']);
 });

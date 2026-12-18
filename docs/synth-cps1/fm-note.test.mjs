@@ -31,7 +31,7 @@ test('each note uses current local and score-global transpose in slot order', ()
 });
 
 test('unresolved notes report why the preview is omitted, and leave score execution running', () => {
-  for (const source of ['NOTE 1, 1','PORTAMENTO 1\nNOTE 13, 1','TOGGLE_TIE\nNOTE 13, 1']) {
+  for (const source of ['NOTE 1, 1','BEND 128\nNOTE 2, 1']) {
     const frame = load('TRACK FM1\n'+source+'\nEND').stepTick();
     assert.equal(frame.fault,null);
     assert.ok(frame.instructions.at(-1).fmPreview.reason);
@@ -72,9 +72,9 @@ test('zero gates, rests and unpreviewed notes produce no speculative key-off', (
   }
 });
 
-test('4.25 bends use signed KF steps at attack, carry into KC and ignore low bits', () => {
-  for (const [raw,kc,kf] of [[0,0x10,0],[3,0x10,0],[4,0x10,4],[127,0x10,124],
-    [128,0x0e,128],[252,0x0e,252],[255,0x0e,252]]) {
+test('4.25 bends use signed KF steps at attack, carry into KC and preserve raw low bits', () => {
+  for (const [raw,kc,kf] of [[0,0x10,0],[3,0x10,3],[4,0x10,4],[127,0x10,127],
+    [128,0x0e,128],[252,0x0e,252],[255,0x0e,255]]) {
     const rows = load('TRACK FM8\nOCTAVE 1\nBEND '+raw+'\nNOTE 2, 1\nEND').stepTick().instructions;
     assert.equal(rows[1].fmPreview,undefined);
     assert.deepEqual(rows[2].fmPreview.writes,[{register:47,value:kc},{register:55,value:kf},{register:8,value:127}]);
@@ -92,14 +92,8 @@ test('held bend ends at gate release and does not leak to other tracks or after 
   assert.deepEqual(score.stepTick(),first);
 });
 
-test('out-of-range held bend keeps the last valid base and other revisions retain their preview limits', () => {
-  const score=load('TRACK FM1\nGATE 0\nNOTE 2, 1\nBEND 128\nREST 1\nBEND 0\nREST 1\nEND');
-  const initial=score.stepTick().instructions.at(-1).fmPreview.writes;
-  score.stepTick(); score.stepTick();
-  assert.equal(score.stepTick().instructions[0].fmPreview.reason,'Outside preview pitch range');
-  score.stepTick(); score.stepTick();
-  assert.deepEqual(score.stepTick().instructions[0].fmPreview.writes,initial.slice(0,2));
-  for (const version of ['2.00','3.50','5.00','5.02']) {
+test('unmeasured versions retain their bend preview limits', () => {
+  for (const version of ['3.50','5.00','5.02']) {
     const options={version,base:0x4000};
     const image=assembleSong('TRACK FM1\nBEND 4\nNOTE 13, 1\nEND',options);
     assert.ok(Cps1Score.fromBinary(image,options).stepTick().instructions[1].fmPreview.reason);
@@ -116,7 +110,7 @@ test('gate expiry precedes a simultaneous attack on a different track',()=>{
   assert.deepEqual(keys.map(w=>w.value),[0,121]);
 });
 
-test('tie suppresses preview through the following note, then normal key timing returns',()=>{
+test('tie changes pitch without retrigger and normal key timing returns',()=>{
   for(const pitch of [13,14]){
     const score=load('TRACK FM1\nTOGGLE_TIE\nNOTE 13, 1\nTOGGLE_TIE\nNOTE '+pitch+', 1\nNOTE 13, 1\nEND');
     const keys=[];
@@ -126,18 +120,53 @@ test('tie suppresses preview through the following note, then normal key timing 
       for(const row of frame.instructions)
         for(const w of row.fmPreview?.writes??[]) if(w.register===8) keys.push([frame.tick,w.value]);
     }
-    assert.deepEqual(keys,[[6,120],[8,0]]);
+    assert.deepEqual(keys,[[0,120],[5,0],[6,120],[8,0]]);
   }
 });
 
-test('all 256 bend bytes agree at attack and while held across the octave boundary',()=>{
-  for(let raw=0;raw<256;raw++){
-    const score=load(`TRACK FM1\nGATE 0\nBEND ${raw}\nNOTE 14, 1\nBEND ${raw}\nEND`);
-    const attack=score.stepTick().instructions.at(-1).fmPreview.writes;
-    score.stepTick();
-    score.stepTick();
-    const held=score.stepTick().instructions[0].fmPreview.writes;
-    assert.deepEqual(held,[{register:40,value:raw<128?16:14},{register:48,value:raw&252}]);
-    assert.deepEqual(attack,[...held,{register:8,value:120}]);
-  }
-});
+for(const version of ['2.00','4.25']){
+  const options={version,base:0x4000};
+  const create=text=>Cps1Score.fromBinary(assembleSong(text,options),options);
+  test(version+' BEND latches all 256 values until NOTE, including tied octave crossings',()=>{
+    for(let raw=0;raw<256;raw++){
+      const score=create(`TRACK FM1
+TOGGLE_TIE
+NOTE 14, 1
+BEND ${raw}
+TOGGLE_TIE
+NOTE 14, 1
+END`);
+      assert.equal(score.stepTick().instructions.at(-1).fmPreview.writes.length,3);
+      score.stepTick();
+      score.stepTick();
+      const rows=score.stepTick().instructions;
+      assert.equal(rows[0].fmPreview,undefined);
+      assert.deepEqual(rows[2].fmPreview.writes,[{register:40,value:raw<128?16:14},{register:48,value:raw}]);
+    }
+  });
+  test(version+' glide across octave, instruction stepping and reset',()=>{
+    const score=create(`TRACK FM1
+OCTAVE 3
+PORTAMENTO 128
+TOGGLE_TIE
+NOTE 15, 1
+TOGGLE_TIE
+NOTE 13, 3
+END`);
+    function render(single){
+      const writes=[];
+      while(!score.ended){
+        const frame=single?score.stepInstruction():score.stepTick();
+        for(const row of eventsForTick(frame)){
+          for(const w of row.fmPreview?.writes??[]) writes.push([row.tick??frame.tick,w.register,w.value]);
+        }
+      }
+      return writes;
+    }
+    const writes=render(false);
+    assert.deepEqual(writes.filter(w=>w[1]===40).map(w=>w[2]),version==='2.00'
+      ? [65,65,64,62,61,60,58,57,56,54,53,52,50] : [65,65,64,62,62]);
+    score.reset();
+    assert.deepEqual(render(true),writes);
+  });
+}

@@ -100,13 +100,48 @@ def run(root, game, command, batch=None):
             if result.returncode or 'SEND\n' not in result.stdout:
                 raise RuntimeError(result.stderr[-500:] + result.stdout[-300:])
             if batch:
+                if 'name' in batch:
+                    check_pitch(result.stdout.partition('SEND\n')[2], batch)
+                    return
                 check_levels(result.stdout.partition('SEND\n')[2], batch)
                 return
             subprocess.run(['node', scripts / 'compare_cps1_hoot.mjs', game, program, str(song)],
                            input=result.stdout.partition('SEND\n')[2], text=True, check=True)
 
 
+def check_pitch(log, batch):
+    events = [[] for _ in range(8)]
+    register = None
+    for line in log.splitlines():
+        if not line.startswith('CPS1BUS '):
+            continue
+        _, sec, frac, pc, access, port, raw = line.split()
+        if access != 'W':
+            continue
+        value = int(raw,16)
+        if port == 'F000':
+            register = value
+        elif port == 'F001' and register is not None and (register == 8 or 40 <= register < 56):
+            ch = (value if register==8 else register) & 7
+            events[ch].append([round(float(sec+'.'+frac)*1000,2),register,value])
+    for ch, channel in enumerate(events):
+        actual = [[r,v] for _,r,v in channel if r!=8 or v&120]
+        # One initialization key-on. 1941 also keys on silent slots at END.
+        actual = actual[1:-1] if batch['early'] else actual[1:]
+        expected = batch['expected'][ch]
+        if actual != expected:
+            raise ValueError(f"{batch['name']} FM{ch+1} observed {actual} expected {expected}")
+    print('Matched pitch and attacks', '1941' if batch['early'] else 'sf2ce',
+          batch['name'], sum(map(len, batch['expected'])), flush=True)
+
+
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[2] == '--pitch':
+        batches = json.loads(subprocess.check_output(['node', scripts / 'cps1_pitch_probe.mjs']))
+        for batch in batches:
+            early = batch['early']
+            run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
+        sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] in ('--levels','--levels200'):
         early = sys.argv[2] == '--levels200'
         batches = json.loads(subprocess.check_output(['node', scripts / 'cps1_level_probe.mjs', sys.argv[2]]))
@@ -114,6 +149,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --pitch]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)
