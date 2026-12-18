@@ -2,7 +2,7 @@
 """ROM-free checks for the SF2CE status and ownership probes."""
 import unittest
 
-from probe_cps1_hoot import stop_trace, verify_stops, verify_effect, check_priority, check_extended, extended_cases, check_song
+from probe_cps1_hoot import stop_trace, verify_stops, verify_effect, check_priority, check_extended, extended_cases, check_song, check_multi
 
 
 class StopProbeTest(unittest.TestCase):
@@ -153,6 +153,34 @@ class SongProbeTest(unittest.TestCase):
         start(4,6)
         with self.assertRaisesRegex(ValueError,'OKI starts'):
             check_song(params,rows,ram)
+
+
+class MultiEffectTest(unittest.TestCase):
+    def test_music_stop_with_all_voices_owned(self):
+        params = (15,0xf7)
+        sweep = list(range(8))
+        ram = [('key','06A6',k) for k in sweep+[3]+sweep]
+        ram.extend((1,'0375',mask) for mask in (1,3,7,15))
+        rows = [(1,'05CC',120,0,0,0,0)]
+        for _ in range(3):
+            for mask in (1,2,4,8):
+                rows.extend([(1,'06DB',133,0,0,0,0),
+                             (1,'06E1',16*mask,0,mask,0,0),
+                             (1,'06F6',133,mask,mask,0,0),
+                             (1,'06FB',16*mask,mask,mask,0,0)])
+        check_multi(params,rows,ram)
+        with self.assertRaisesRegex(ValueError,'stop mask'):
+            check_multi(params,rows+[(1,'05CC',120,15,0,0,0)],ram)
+        with self.assertRaisesRegex(ValueError,'ownership'):
+            check_multi(params,rows,ram[:-1])
+        with self.assertRaisesRegex(ValueError,'OKI starts'):
+            check_multi(params,rows[:-4],ram)
+
+    def test_nonadjacent_masks_separate_music_and_effects(self):
+        setup = (1,'05CC',120,0,0,0,0)
+        for cmd,wrong in [(0xf2,10),(0xf7,5)]:
+            with self.assertRaisesRegex(ValueError,'stop mask'):
+                check_multi((5,cmd),[setup,(1,'05CC',wrong*8,15,15^wrong,0,0)],[])
 
 
 if __name__ == '__main__':

@@ -589,13 +589,84 @@ def check_song(params,observations,ram):
             raise ValueError(f'Unexpected OKI starts: {params} V{slot+1} {events}')
 
 
-def song_sweep(root):
-    for params,batch in song_cases():
+def multi_cases():
+    batches = json.loads(subprocess.check_output(['node',scripts/'cps1_bus_probe.mjs','--oki-song']))
+    base = next(b for b in batches if not b['early'] and b['name']=='bus-128-4')
+    for mask in range(3,16):
+        if mask.bit_count() < 2:
+            continue
+        commands = [0,0xf2,0xf7]
+        if mask==15:
+            commands.extend([0xf0,0xf3,0xf4,0xf5,0xf6,2])
+        for cmd in commands:
+            batch = effect_sequence([(0x81,3)])
+            batch['patch'].update(base['patch'])
+            sends = {30:1}
+            for voice in range(4):
+                if mask & (1<<voice):
+                    sends[32+voice] = 0x25+voice
+            if cmd:
+                sends[39] = cmd
+            batch.update(songProbe=True,lengths=[2048]*5,sends=sends)
+            yield (mask,cmd),batch
+
+
+def check_multi(params,observations,ram):
+    mask,cmd = params
+    released = 0
+    if cmd in (0xf0,0xf2):
+        released = mask
+    elif 0xf3 <= cmd <= 0xf6:
+        released = 1 << (cmd-0xf3)
+    stopped = 15^mask if cmd in (2,0xf7) else released
+    expected = [(0x78,0,0)]  # song setup
+    if stopped:
+        expected.append((8*stopped,15,15^stopped))
+    actual = [(value,pre,post) for _,pc,value,pre,post,_,_ in observations if pc=='05CC']
+    if actual != expected:
+        raise ValueError(f'Unexpected stop mask or status {params}: {actual}')
+
+    owners = []
+    for bit in (1,2,4,8):
+        if mask & bit:
+            owners.append(mask & (2*bit-1))
+    if released:
+        owners.append(mask^released)
+    if [row[2] for row in ram if row[0]==1] != owners:
+        raise ValueError(f'Unexpected effect ownership: {params}')
+
+    # Song 2 replaces the partially played first score; controls $F0/$F7
+    # issue a key sweep but no further FM4 attacks.
+    sweep = list(range(8))
+    keys = sweep+[3]
+    if cmd in (0xf0,0xf7,2):
+        keys += sweep
+        if cmd==2:
+            keys += [3]*3
+    else:
+        keys += [3]*2
+    if [row[2] for row in ram if row[0]=='key'] != keys:
+        raise ValueError(f'Unexpected FM key sequence: {params}')
+
+    for slot,events in enumerate(effect_commands(observations)):
+        bit = 1 << slot
+        if mask & bit:
+            starts = [5] if released & bit else [5]*3
+            if released & bit and cmd!=0xf0:
+                starts += [slot+1]*2
+        else:
+            starts = [slot+1]*(1 if cmd==0xf7 else 3)
+        if [v for v in events if isinstance(v,int)] != starts:
+            raise ValueError(f'Unexpected OKI starts: {params} V{slot+1} {events}')
+
+
+def song_sweep(root,cases=song_cases,verify=check_song):
+    for params,batch in cases():
         writes,obs,ram = run(root,'sf2ce',1,batch)
         control,_,control_ram = run(root,'sf2ce',1,dict(batch,observe=False))
         if writes != control or ram != control_ram:
             raise ValueError('Status taps changed song behavior')
-        check_song(params,obs,ram)
+        verify(params,obs,ram)
         replay_busy(batch['lengths'],writes,obs)
         print(params,'writes',len(writes),flush=True)
 
@@ -914,6 +985,9 @@ def check_pitch(log, batch):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[2] == '--oki-multi':
+        song_sweep(Path(sys.argv[1]).resolve(),multi_cases,check_multi)
+        sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] == '--oki-song':
         song_sweep(Path(sys.argv[1]).resolve())
         sys.exit(0)
@@ -946,6 +1020,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --pitch | --gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-stop | --oki-effects | --oki-priority | --oki-extended | --oki-song]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --pitch | --gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-stop | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)
