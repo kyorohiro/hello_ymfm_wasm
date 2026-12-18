@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""ROM-free checks for the SF2CE status cache probe."""
+"""ROM-free checks for the SF2CE status and ownership probes."""
 import unittest
 
-from probe_cps1_hoot import stop_trace, verify_stops
+from probe_cps1_hoot import stop_trace, verify_stops, verify_effect
 
 
 class StopProbeTest(unittest.TestCase):
@@ -43,6 +43,33 @@ CPS1BUS 0 9 06B4 R D022 F3"""
         del observations[16], writes[16]
         with self.assertRaisesRegex(ValueError, 'Unexpected stop'):
             verify_stops(batch,writes,observations,decisions)
+
+
+class EffectProbeTest(unittest.TestCase):
+    def test_effect_steals_second_voice_until_next_note(self):
+        batch = dict(effect=(1,35,1,200),
+                     expected=[(u,0xf002,0x81) for u in (3,3,6,6,9,9)])
+        ownership = [(4,'0375',2),(8,'0D16',0)]
+        events = []
+        # V2 is taken after the first note and skips the middle note.
+        for update,phrases in [(3,[1,2,3,4]),(4,[0,5,0,0]),(6,[1,0,3,4]),(9,[1,2,3,4])]:
+            for voice,phrase in enumerate(phrases):
+                if not phrase:
+                    continue
+                bit = 1 << voice
+                if update > 3 and (update,phrase) != (9,2):
+                    events.append((update,'06BD',8*bit,bit,0,0,0))
+                events.extend([(update,'06DB',128+phrase,0,0,0,0),
+                               (update,'06E1',16*bit,0,bit,0,0),
+                               (update,'06F6',128+phrase,bit,bit,0,0),
+                               (update,'06FB',16*bit,bit,bit,0,0)])
+        verify_effect(batch,events,ownership)
+        with self.assertRaisesRegex(ValueError, 'effect mask'):
+            verify_effect(batch,events,[(4,'0375',1),ownership[1]])
+        with self.assertRaisesRegex(ValueError, 'OKI writes'):
+            verify_effect(batch,[e for e in events if e[:3] != (4,'06BD',16)],ownership)
+        with self.assertRaisesRegex(ValueError, 'OKI writes'):
+            verify_effect(batch,[e for e in events if e[:3] != (9,'06DB',130)],ownership)
 
 
 if __name__ == '__main__':

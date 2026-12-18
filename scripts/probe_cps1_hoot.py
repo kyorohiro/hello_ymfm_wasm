@@ -130,12 +130,20 @@ def run(root, game, command, batch=None):
                 edits.append("""table.insert(cps1_bus_taps,space:install_read_tap(0xd022,0xd022,
                     "oki_cache",function(a,d) record("R",a,d) end))""")
             script = probe.replace('print("SEND")', '\n'.join(edits)+'\nprint("SEND")')
-        (Path(tmp) / 'probe.lua').write_text(script)
         env = {k:v for k,v in os.environ.items() if not k.startswith('CPS1_')}
         if batch and batch.get('name','').startswith('gates'):
             env.update(CPS1_VECTOR='0038', CPS1_RAM_FIRST='D000' if batch.get('tempoWrites') else 'D280', CPS1_RAM_LAST='D3FF')
-        if batch and batch.get('name','').startswith('bus-'):
+        if batch and batch.get('effect'):
+            frame = batch['effect'][1]
+            script = script.replace('if frames == 30 then', f"""
+    if frames == {frame} then
+        machine.devices[":maincpu"].spaces["program"]:write_u16(0x800180,0x25)
+    end
+    if frames == 30 then""")
+            env.update(CPS1_RAM_FIRST='D047', CPS1_RAM_LAST='D050')
+        elif batch and batch.get('name','').startswith('bus-'):
             env.update(CPS1_RAM_FIRST='D000', CPS1_RAM_LAST='D049')
+        (Path(tmp) / 'probe.lua').write_text(script)
         for song in ([command] if batch else [0, command]):
             result = subprocess.run(['mame', game, '-noreadconfig','-rompath',tmp,'-bench','4',
                                      '-autoboot_delay','0','-autoboot_script','probe.lua'],
@@ -167,6 +175,7 @@ def check_busy(log, batch):
     update = -1
     before = pending = last_read = None
     writes, observations = [], []
+    ownership = []
     for line in log.splitlines():
         if line.startswith('BEFORE '):
             before = (int(line.split()[1]) & 15,last_read)
@@ -183,6 +192,8 @@ def check_busy(log, batch):
                 update += 1
                 if update > batch['end']:
                     break
+            if port == 'D050' and update >= 1:
+                ownership.append((update,pc,int(raw,16)))
             if port == 'F002' and update >= 1:
                 value = int(raw,16)
                 writes.append((update,pc,value,sec,frac))
@@ -193,6 +204,8 @@ def check_busy(log, batch):
                     before = None
     if batch['observe'] and len(observations) != len(writes):
         raise ValueError('Incomplete status capture')
+    if batch.get('effect'):
+        return writes, observations, ownership
     if batch.get('stopProbe'):
         return writes, observations, stop_trace(log,batch)
     return writes, observations
@@ -244,7 +257,9 @@ def verify_busy(batch, observations):
 def replay_busy(lengths, writes, observations):
     bus = []
     gaps = []
-    for (_,pc,value,sec,frac),(_,_,_,before,after,pre,post) in zip(writes,observations,strict=True):
+    for index,(write,observation) in enumerate(zip(writes,observations,strict=True)):
+        _,pc,value,sec,frac = write
+        _,_,_,before,after,pre,post = observation
         at = int(sec)*10**18 + int(frac)
         if pc == '06E1':
             first = at
@@ -253,7 +268,10 @@ def replay_busy(lengths, writes, observations):
         if pc in ('088C','06BD'):
             bit = value >> 3
         elif pc in ('07F7','06DB','06F6'):
-            bit = 1 << ((value & 127)-1)
+            # The trigger byte selects the voice independently of the phrase ID.
+            if index+1 >= len(writes) or writes[index+1][1] not in ('0800','06E1','06FB'):
+                raise ValueError('Missing trigger after OKI phrase select')
+            bit = writes[index+1][2] >> 4
         else:
             bit = value >> 4
         if not pre <= at <= post:
@@ -370,6 +388,75 @@ def stop_sweep(root,batches):
                   round(min(delays)/10**12,2),round(max(delays)/10**12,2),flush=True)
         if not all(totals.values()):
             raise ValueError(f'Incomplete stop coverage: {totals}')
+
+
+def verify_effect(batch, observations, ownership):
+    voice, frame, priority, length = batch['effect']
+    bit = 1 << voice
+    # Short effects span one scheduled attack, long ones extend beyond the window.
+    starts = [u for u,r,v in batch['expected'] if r == 0xf002 and v == 0x81][::2]
+    if starts != [3,6,9]:
+        raise ValueError('Unexpected BGM schedule')
+    effect_update = 1 if frame == 32 else 4
+    expected_mask = [(effect_update,'0375',bit)]
+    if length == 200:
+        # The short sample must release ownership between the two BGM attacks.
+        release = ownership[-1][0] if ownership else -1
+        if not effect_update+2 < release < effect_update+5:
+            raise ValueError(f'Unexpected release update: {ownership}')
+        expected_mask.append((release,'0D16',0))
+    if ownership != expected_mask:
+        raise ValueError(f"Unexpected effect mask: {batch['effect']} {ownership}")
+    expected = []
+    def attack(update,slot,phrase,stop):
+        mask = 1 << slot
+        if stop:
+            expected.append((update,'06BD',mask*8))
+        expected.extend([(update,'06DB',128+phrase),(update,'06E1',mask*16),
+                         (update,'06F6',128+phrase),(update,'06FB',mask*16)])
+    for update in sorted([*starts,effect_update]):
+        if update == effect_update:
+            attack(update,voice,5,frame == 35)
+            continue
+        for slot in range(4):
+            if slot == voice and update > effect_update:
+                if length == 2048 or update == (3 if frame == 32 else 6):
+                    continue
+                attack(update,slot,slot+1,frame == 32 and update == 9)
+            else:
+                attack(update,slot,slot+1,update != 3)
+    actual = [row[:3] for row in observations]
+    if actual != expected:
+        raise ValueError(f"Unexpected OKI writes: {batch['effect']} {actual}")
+    for _,pc,value,before,after,_,_ in observations:
+        if pc == '06BD':
+            mask = value >> 3
+            if not before & mask or after & mask:
+                raise ValueError('Expected a busy voice to stop')
+        elif pc in ('06E1','06FB'):
+            mask = value >> 4
+            if bool(before & mask) != (pc == '06FB') or not after & mask:
+                raise ValueError('Unexpected trigger or retry status')
+
+
+def effect_sweep(root,batches):
+    batch = next(b for b in batches if not b['early'] and b['name']=='bus-256-4')
+    for voice in range(4):
+        for frame in (32,35):
+            for priority,length in ((1,200),(0,2048),(5,2048)):
+                # Replace command $25 with an original one-shot record.
+                patch = batch['patch'].copy()
+                for i,value in enumerate((0x80,5,16<<voice,priority)):
+                    patch[str(0x228a+i)] = value
+                effect = (voice,frame,priority,length)
+                case = dict(batch,patch=patch,lengths=[2048]*4+[length],effect=effect,observe=True)
+                writes,observations,ownership = run(root,'sf2ce',1,case)
+                control,_,_ = run(root,'sf2ce',1,dict(case,observe=False))
+                if writes != control:
+                    raise ValueError('Status taps changed command stream')
+                verify_effect(case,observations,ownership)
+                replay_busy(case['lengths'],writes,observations)
+                print('OKI',voice+1,frame,priority,length,ownership,'writes',len(writes),flush=True)
 
 
 def busy_sweep(root, batches):
@@ -510,9 +597,12 @@ def check_pitch(log, batch):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) == 3 and sys.argv[2] in ('--pitch','--gates','--tempo','--tempo-conflicts','--bus','--oki-busy','--oki-stop'):
-        script = 'cps1_bus_probe.mjs' if sys.argv[2] in ('--bus','--oki-busy','--oki-stop') else 'cps1_pitch_probe.mjs'
+    if len(sys.argv) == 3 and sys.argv[2] in ('--pitch','--gates','--tempo','--tempo-conflicts','--bus','--oki-busy','--oki-stop','--oki-effects'):
+        script = 'cps1_bus_probe.mjs' if sys.argv[2] in ('--bus','--oki-busy','--oki-stop','--oki-effects') else 'cps1_pitch_probe.mjs'
         batches = json.loads(subprocess.check_output(['node', scripts / script, sys.argv[2]]))
+        if sys.argv[2] == '--oki-effects':
+            effect_sweep(Path(sys.argv[1]).resolve(),batches)
+            sys.exit(0)
         if sys.argv[2] == '--oki-stop':
             stop_sweep(Path(sys.argv[1]).resolve(),batches)
             sys.exit(0)
@@ -530,6 +620,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --pitch | --gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-stop]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --pitch | --gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-stop | --oki-effects]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

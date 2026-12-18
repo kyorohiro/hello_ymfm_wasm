@@ -1132,3 +1132,24 @@ At each tempo and FM layout the first run uses 2048 bytes per phrase. For each v
 All 240 retriggers followed the saved bit. Of these, 116 skipped the stop, 76 stopped an already idle voice and 48 stopped a busy voice. The gap from poll to the first command (stop or select) ranged from 459.83 to 15684.95 microseconds. For example, at TEMPO 256 with FM1–8, increasing the four lengths from 159/141/122/103 bytes to 160/142/123/104 produced four stops on already idle voices across eight retriggers, up from zero.
 
 All 30 controls matched. All 3128 observer reads matched the fixed-high [MAME clock diagnostic](#oki-short-phrase-end-timing), including the 120 initial attacks excluded from the retrigger counts. This result applies to these BGM tracks. Effect arbitration and other RAM flags remain untested. The interactive player does not simulate this cache or the measured gaps.
+
+## SF2CE BGM and effect ownership
+
+Run `python3 scripts/probe_cps1_hoot.py /path/to/roms --oki-effects` with MAME 0.289 and the local SHA-1 checked SF2CE sound ROMs. The [probe](../../../scripts/probe_cps1_hoot.py) runs the 4.25 Z80 program. The BGM, effect record and sample image are original fixtures in temporary memory. The two sends go through the main CPU sound latch at $800180. No game music or samples are required in the repository.
+
+- Frame 30 sends command 1, the TEMPO 256 / FM4 fixture. BGM tracks OKI1–4 select phrases 1–4 at driver updates 3, 6 and 9. Each phrase is 2048 bytes.
+- Frame 32 or 35 sends command $25. Its replacement at $228A has type $80, phrase 5, a single voice bit in the upper nibble with attenuation zero, and a priority byte. The 200-byte test uses priority 1. The 2048-byte tests use 0 and 5. Each runs separately on V1–V4.
+- The tap sees $D050 set to the target mask at PC $0375. In the short runs it returns to zero at $0D16 before the next eligible BGM attack. The long runs end observation before the effect ends. Each trigger mask comes from the second OKI byte independently of the phrase number.
+
+| Effect start | Length in bytes | Runs | BGM start updates on the targeted slot | Suppressed BGM updates |
+| --- | ---: | ---: | --- | --- |
+| Before first note, update 1 | 200 | 4 | 6, 9 | 3 |
+| Before first note, update 1 | 2048 | 8 | None | 3, 6, 9 |
+| During first note, update 4 | 200 | 4 | 3, 9 | 6 |
+| During first note, update 4 | 2048 | 8 | 3 | 6, 9 |
+
+All 12 effects arriving during the first note stopped the busy BGM slot before selecting phrase 5. The other 12 started on an idle slot. In all eight short trials, the missed BGM note stayed silent after the effect ended until the next scheduled note. There was no immediate restart or relocation to another voice. All other slots retained their three scheduled starts. Both the first and retry pairs are checked separately.
+
+All 24 controls without observer status reads matched the instrumented runs in command bytes, PCs, updates and timestamps. Across 1216 command bytes, 2432 bracketing status reads matched the [fixed-high MAME timing comparison](#oki-short-phrase-end-timing). The [ROM-free tests](../../../scripts/probe_cps1_hoot_test.py) reject a wrong ownership mask, missing stop or missing return to BGM.
+
+Priority 0 and 5 gave the same ownership outcome against BGM for long one-shot effects. This does not establish how two effects compare their priorities, what type $81 does, or how starting a new song affects an existing effect. The first send was always the BGM command, even when the effect sounded first. These are bus and status results. The audition engine is unchanged.
