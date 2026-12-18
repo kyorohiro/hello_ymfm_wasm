@@ -245,7 +245,7 @@ test('4.25 driver mode shares OKI3 with effects and ignores stale end reports',a
   const batches=[];
   const api=createSequenceApi({prepare(){},stop(){},write:(_,commands,ticket)=>batches.push({commands,ticket})});
   const song=api.sequence.create({OKI3:[['REST',1],['INSTR',1],['NOTE',12,1],['NOTE',12,1],['END']]},{okiMode:'driver'});
-  assert.throws(()=>api.sequence.create(source,{version:'2.00',okiMode:'driver'}),/4.25/);
+  assert.throws(()=>api.sequence.create(source,{version:'3.50',okiMode:'driver'}),/4.25/);
   assert.throws(()=>song.effect(3,11),/Start/);
   await song.step();
   assert.throws(()=>song.effect(3,127),/Empty/);
@@ -319,4 +319,31 @@ test('4.25 out-of-range VOL leaves the sounding sample alone until a valid note'
   assert.deepEqual(calls.filter(c=>c.commands).map(c=>c.commands),
     [[139,24,139,24],[8,139,17,139,17]]);
   assert.equal(song.getTrace().filter(g=>g.mnemonic==='NOTE skipped · volume').length,1);
+});
+
+test('1941 driver slots defer each phrase by one update and preserve the full VOL byte',async()=>{
+  const {sequence,calls}=fixture();
+  const tracks={OKI1:[['INSTR',1],['VOL',9],['NOTE',13,1],['END']],
+    OKI3:[['INSTR',2],['VOL',3],['NOTE',13,1],['END']]};
+  const options={version:'2.00',okiMode:'driver',voice:4,attenuation:7};
+  const song=sequence.create(tracks,options);
+  const first=await song.step();
+  assert.equal(first.instructions.find(i=>i.slot==='OKI1' && i.okiStop).okiTrigger,255);
+  assert.deepEqual(calls.at(-1).commands,[8,32]);
+  assert.throws(()=>song.effect(1,1),/4.25/);
+  await song.step();
+  assert.deepEqual(calls.at(-1).commands,[129,255,130,69]);
+  assert.deepEqual(song.getTrace().map(g=>g.timeMs),[0,0,16,16]);
+  const expected=song.getTrace();
+  song.reset();
+  for(let i=0;i<7;i++) await song.stepInstruction();
+  assert.deepEqual(song.getTrace(),expected);
+  song.reset();
+  await song.step();
+  song.stop();
+  await song.step();
+  assert.deepEqual(calls.at(-1).commands,[8,32]);
+  const manual=sequence.create(tracks,{...options,okiMode:'manual'});
+  await manual.step();
+  assert.deepEqual(calls.at(-1).commands,[129,135,130,135]);
 });

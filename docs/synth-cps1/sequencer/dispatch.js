@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {auditionPatch} from './fm-audition.js';
-import {okiStartBytes} from './oki-audition.js';
+import {okiStartBytes,okiStopByte} from './oki-audition.js';
 
 export const duetTable = Uint8Array.of(0x80,1,0,0, 0x80,11,0,0);
 
@@ -33,7 +33,9 @@ export function dispatch(item, audible, version, phrases, voice, attenuation, sl
   } else if (item.fmPreview?.writes && (audible.has(slot) || (version === '2.00' && ['VOL','PAN'].includes(mnemonic)))) {
     writes.push(...item.fmPreview.writes);
   } else if (item.okiPreview?.phrase && phrases.includes(item.okiPreview.phrase)) {
-    if (slots) {
+    if (item.okiStop) commands.push(okiStopByte(Number(slot.slice(3))));
+    else if (item.okiStart) commands.push(item.okiPreview.selectByte,item.okiTrigger);
+    else if (slots) {
       const target = Number(slot.slice(3));
       if (item.okiAttenuation === null) return {writes,commands,volumeSkipped:true};
       commands.push(...slots.music(target,item.okiPreview.phrase,item.okiAttenuation ?? 0));

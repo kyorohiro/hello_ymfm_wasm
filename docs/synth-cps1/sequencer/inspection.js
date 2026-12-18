@@ -39,7 +39,7 @@ export function explainEvent(item, result, version, driverSlots=false) {
     return '';
   }
   if (result.volumeSkipped) return 'VOL / MASTER_VOL outside OKI range · note skipped';
-  if (driverSlots && op === 'MASTER_VOL') return 'Shared level stored for subsequent OKI notes';
+  if (driverSlots && version === '4.25' && op === 'MASTER_VOL') return 'Shared level stored for subsequent OKI notes';
   if (driverSlots && op === 'VOL' && slot.startsWith('OKI')) return 'Track level stored for next OKI note';
   if (result.blocked) return 'Effect owns this OKI voice · note skipped';
   if (fm?.reason || oki?.reason) return fm?.reason ?? oki.reason;

@@ -11,7 +11,7 @@ All entries below describe the [pinned VGMTrans V2 decoder and its tables](../RE
 | 04 | 1 | Merge operand with note state after masking old state with 97 hex. | Can change multiple later note properties. |
 | 05 | 2 | Big-endian ticks per iteration, interpreted with eight fractional bits. | [1941 and SF2CE](VERIFICATION.md#tempo-during-held-notes) write the shared increment low byte first and clear the fractional phase even when reissuing the same tempo. The last [slot to write](VERIFICATION.md#simultaneous-tempo-writes) sets the next increment. IRQ cadence remains open. |
 | 06 | 1 | Set gate factor for subsequent notes. | 2.00 and 4.25 FM send repeated Key Off writes around zero. [Timing and carry](VERIFICATION.md#fm-gate-updates). OKI behavior remains open. |
-| 07 | 1 | Track volume. OKI export uses the low nibble of 8 minus the operand for attenuation lookup. | [V2.00 FM](VERIFICATION.md#1941-fm-records) rewrites all four TL registers immediately. V4.25 FM audition stores VOL and emits levels on NOTE. [Observed timing](VERIFICATION.md#note-levels). [Observed writes and provisional formula](VERIFICATION.md#v425-track-volume-audition). [SF2CE OKI](VERIFICATION.md#sf2ce-oki-volume) uses a shared offset and skips results outside 0–8 in Driver slots mode. Other revisions remain open. |
+| 07 | 1 | Track volume. [1941 OKI](VERIFICATION.md#1941-oki-volume-and-start-delay) ORs the entire wrapped byte (8 minus VOL) with the selected voice bit. | [V2.00 FM](VERIFICATION.md#1941-fm-records) rewrites all four TL registers immediately. V4.25 FM audition stores VOL and emits levels on NOTE. [Observed timing](VERIFICATION.md#note-levels). [Observed writes and provisional formula](VERIFICATION.md#v425-track-volume-audition). [SF2CE OKI](VERIFICATION.md#sf2ce-oki-volume) uses a shared offset and skips results outside 0–8 in Driver slots mode. Other revisions remain open. |
 | 08 | 1 | Instrument index. V2.00 FM uses a 32-byte record with key bits at +0. V4.25 FM uses 40 bytes with signed transpose at +0. | [V2.00 INSTR order and levels](VERIFICATION.md#1941-fm-records). Verify other revisions separately. |
 | 09 | 1 | Clear low three state bits then OR operand to select octave. | Affects later notes. |
 | 0A | 1 | Global transpose, signed. | Test scope and FM pitch boundaries. |
@@ -24,7 +24,7 @@ All entries below describe the [pinned VGMTrans V2 decoder and its tables](../RE
 | 17 | 0 | End track. | Measure key release and remaining OKI playback. |
 | 18 | 1 | Pan, reader describes 00 left, 10 hex centre, 20 hex right. | V2.00 FM writes (previous & $3F) OR operand, including low bits. V4.25 step audition routes the three anchors. Intermediate thresholds, driver update time and OKI handling remain open. |
 | 19 | 1 | Unknown. | Unknown. |
-| 1A | 1 | Reader updates sequence master volume. | [SF2CE](VERIFICATION.md#sf2ce-oki-volume) changes the shared offset for subsequent OKI starts in slot order. FM scaling remains open. |
+| 1A | 1 | Reader updates sequence master volume. | [SF2CE](VERIFICATION.md#sf2ce-oki-volume) changes the shared offset for subsequent OKI starts in slot order. FM scaling and 1941 operand handling remain open. |
 | 1B | 1 | Possible vibrato depth. | Unknown. |
 | 1C | 1 | Possible tremolo. | Unknown. |
 | 1D | 1 | Possible LFO rate. | Unknown. |

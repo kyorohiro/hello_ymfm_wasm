@@ -121,6 +121,7 @@ export class OkiSlots425 {
 // between events. The audition worklet uses 1 MHz with pin 7 high.
 export function replaySlots(mode,version,rom) {
   if (mode === undefined || mode === 'manual') return;
+  if (mode === 'driver' && version === '2.00') return;
   if (mode !== 'driver' || version !== '4.25') throw Error('OKI driver mode requires version 4.25');
   const chip = new Oki6295AudioEngine({clock:0x80000000+1000000});
   chip.loadOki6295Rom(rom);

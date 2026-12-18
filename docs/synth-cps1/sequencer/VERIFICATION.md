@@ -1299,8 +1299,8 @@ Run the [local probe](../../../scripts/probe_cps1_hoot.py) twice with the ROM
 directory and respectively `--bus` and `--oki-stop`. Both use the Synth's
 [dispatchTick](dispatch.js) for 4.25. The bus fixture keeps long samples busy.
 Across six SF2CE layouts the selected 756 FM writes and 336 OKI bytes matched
-in driver update and relative order. The six 1941 controls used the separate
-2.00 probe logic (432 FM writes and 216 OKI bytes).
+in driver update and relative order. The six 1941 controls now use the
+2.00 preview clock (432 FM writes and 216 OKI bytes).
 
 For the [boundary sweep](#sf2ce-stop-decision-at-natural-end), feed the
 measured low status bits from each poll to the dispatcher before processing
@@ -1359,3 +1359,36 @@ open.
 Manual audition, interactive effect attenuation and the Web Audio Master
 slider remain separate. No conclusion about 1941, FM TL scaling, fades or
 the original sample bank follows from this comparison.
+
+## 1941 OKI volume and start delay
+
+Use the private 1941 sound program with MAME and command $40. Run
+`python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-volume200` and
+repeat with `--bus`. The [volume generator](../../../scripts/cps1_oki_volume_probe.mjs)
+uses original tracks mapped at $1F16 and synthetic sample data. The
+[bus generator](../../../scripts/cps1_bus_probe.mjs) uses the same playback
+clock and dispatcher as the Synth for 2.00. No probe-side start shift or
+sorting is applied.
+
+| Volume fixture | Cases | Matching $F002 bytes |
+| --- | ---: | ---: |
+| Each of V1–4 plays all 256 VOL operands, 18-byte samples | 8 | 3,168 |
+| Repeated VOL 0–8 with 2048-byte samples | 1 | 396 |
+| VOL then rest before NOTE, 2048-byte samples | 1 | 204 |
+
+All 3,768 command bytes matched in order and driver update through update
+100. The gap case covers only the attacks in this window. In the six
+additional 1941 bus runs the selected 432 YM writes and 216 OKI bytes
+matched in relative order at TEMPO 128, 256 and 320 with FM4 or FM1–8.
+
+- An attack writes the single-slot stop mask even when idle. One driver
+  update later the driver sends the phrase and trigger after FM processing.
+  No duplicate pair was observed. The preview uses 16 ms per update.
+- The initial trigger matches VOL 8. For voice number V (1–4), the observed
+  second byte is `(0x10 << (V - 1)) | ((8 - VOL) & 255)`. The low nibble
+  selects attenuation. Underflow can set additional voice bits. The tests
+  compare command requests, not whether all requested voices sounded.
+- Separate exploratory $1A streams did not retain the expected attack
+  sequence. Their operand interpretation remains unresolved. No 4.25
+  master scaling or effect priority is applied to 2.00. Exact IRQ duration,
+  concurrent SFX and zero-delay note collisions remain unverified.

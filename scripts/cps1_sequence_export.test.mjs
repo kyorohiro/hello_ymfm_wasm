@@ -94,3 +94,15 @@ test('driver trace routes each track and stops only still-busy retriggers',async
   assert.deepEqual(trace.writes.map(w=>w.value),[0x8b,0x22,0x8b,0x22,0x8b,0x42,0x8b,0x42,
     0x20,0x8b,0x42,0x8b,0x42,0x8b,0x42,0x8b,0x42]);
 });
+
+test('1941 exports stop then start on the next update at slow and fast tempos',async()=>{
+  const options={version:'2.00',base:0x4000,headerAddress:0x4000,fmInstrumentTable:demoFm200,okiMode:'driver'};
+  for(const tempo of [32,128,256,320]){
+    const bytes=assembleSong('TRACK OKI2\nTEMPO '+tempo+'\nINSTR 1\nVOL 5\nNOTE 12, 1\nEND',options);
+    const {trace,config}=await exportTrace(bytes,options,rom,4,7,3);
+    assert.equal(config.okiMode,'driver');
+    assert.deepEqual(trace.writes,scoreWrites(bytes,config).writes);
+    assert.deepEqual(trace.writes.map(w=>[w.sample,w.value]),[[0,16],[706,129],[706,35]]);
+    assert.equal(trace.writes[0].pc,trace.writes[1].pc);
+  }
+});

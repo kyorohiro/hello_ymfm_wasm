@@ -73,6 +73,22 @@ await song.play();
 - Await `play()` to start. Playback continues after the script returns. One Code song can be active at a time. `pause()` freezes both chip renderers. `await song.step()` advances one logical tick across all tracks while paused or idle. The paused renderers remain frozen until `resume()`. Step returns null at end. `stop()` silences the player and preserves inspection data until the next start. `reset()` also clears the trace and rewinds. The Code Stop button ends the worker.
 - `getState()` snapshots the score and transport. `getTrace()` returns up to 1024 recent groups of FM writes and OKI commands with their tick, nominal elapsed milliseconds (`timeMs`), slot, PC and mnemonic. Pause and manual step time do not contribute to `timeMs`. It excludes transport cleanup. This is a trace of the preview engine. Timing uses the same approximate audition clock as the panel. Original driver IRQ timing remains open.
 
+### 1941 2.00 driver slots
+
+Select **2.00**, enable **Driver slots** and step through the duet.
+At tick 3 OKI1 sends Stop $08. The next driver update sends $81 $10.
+The trace labels this **OKI start** and links back to the NOTE. In Code use
+`{version:'2.00', okiMode:'driver'}` with create or load. Step can cross
+multiple driver updates. Check `timeMs` to see the timing within the step.
+
+For ordinary single-voice attacks use **VOL 0–8**, where 8 is loudest.
+Higher operands can select additional voices. For example VOL 9 produces
+trigger $FF. The trace displays the requested voice mask and attenuation.
+See [the 1941 comparison](VERIFICATION.md#1941-oki-volume-and-start-delay).
+This mode uses INSTR as the phrase number. Manual voice and attenuation
+controls remain available with Driver slots off. Interactive effect priority
+and looping are still limited to 4.25.
+
 ### SF2CE 4.25 driver slots
 
 Select **4.25**, enable **Driver slots** and press **Step tick** on the duet.
@@ -195,7 +211,7 @@ In the Sequencer, choose **OKI audition voice** and **Attenuation** before stepp
 
 For 4.25 use **OKI instrument table → Load binary…** to open a raw table starting at its first record. The table lives in the driver program image; the separate OKI sample ROM supplies the waveform. The filename identifies the active table. Choose **None** to inspect an unresolved instrument. Choosing a table rewinds the score. Imported tables stay in the page session. In JavaScript pass the bytes as `okiInstrumentTable` to `Cps1Score.fromBinary` or the score constructor. The programmatic default has no table.
 
-Each resolved OKI NOTE exposes `okiPreview.phrase` (1–127) and `okiPreview.selectByte` (the first start-command byte). The decoder leaves unknown or reserved selections unresolved. The [MSM6295 status tests](VERIFICATION.md#msm6295-status-replay-against-mame) cover busy and idle requests. The [PCM tests](VERIFICATION.md#msm6295-attenuation-and-competing-requests) cover all 16 attenuation codes. For [simultaneous attacks](VERIFICATION.md#simultaneous-fm-and-oki-attacks) the offline probe checks per-slot stops, starts and retries. Manual routing retains the selected audition voice and attenuation. The [busy-state experiment](VERIFICATION.md#oki-retries-on-busy-and-idle-voices) shows why a duplicate request can sound again for a short phrase. The [SF2CE stop test](VERIFICATION.md#sf2ce-stop-decision-at-natural-end) shows how an earlier status poll can cause a stop after the phrase has ended. The [SF2CE effect probe](VERIFICATION.md#sf2ce-bgm-and-effect-ownership) checks how a one-shot effect takes a BGM slot and when BGM returns. See the [effect priority table](VERIFICATION.md#sf2ce-effect-priorities-and-restarts) for overlapping effects on one slot, including the different results for equal and higher priorities. The [extended tests](VERIFICATION.md#sf2ce-priority-zero-cancellation-and-three-effects) cover priority zero, three competing effects and stop commands. See [stops during BGM and song changes](VERIFICATION.md#sf2ce-stops-during-bgm-and-song-changes) for effect ownership and priority across songs. The [multiple-owner tests](VERIFICATION.md#sf2ce-stops-with-multiple-effect-owners) cover $F2 and $F7 with two to four effects. The measured BGM level mapping is specific to SF2CE 4.25. [Format sources](../REFERENCES.md) · [Reference comparison](VERIFICATION.md#oki-phrase-selection)
+Each resolved OKI NOTE exposes `okiPreview.phrase` (1–127) and `okiPreview.selectByte` (the first start-command byte). The decoder leaves unknown or reserved selections unresolved. The [MSM6295 status tests](VERIFICATION.md#msm6295-status-replay-against-mame) cover busy and idle requests. The [PCM tests](VERIFICATION.md#msm6295-attenuation-and-competing-requests) cover all 16 attenuation codes. For [simultaneous attacks](VERIFICATION.md#simultaneous-fm-and-oki-attacks) the offline probe checks per-slot stops, starts and retries. Manual routing retains the selected audition voice and attenuation. The [busy-state experiment](VERIFICATION.md#oki-retries-on-busy-and-idle-voices) shows why a duplicate request can sound again for a short phrase. The [SF2CE stop test](VERIFICATION.md#sf2ce-stop-decision-at-natural-end) shows how an earlier status poll can cause a stop after the phrase has ended. The [SF2CE effect probe](VERIFICATION.md#sf2ce-bgm-and-effect-ownership) checks how a one-shot effect takes a BGM slot and when BGM returns. See the [effect priority table](VERIFICATION.md#sf2ce-effect-priorities-and-restarts) for overlapping effects on one slot, including the different results for equal and higher priorities. The [extended tests](VERIFICATION.md#sf2ce-priority-zero-cancellation-and-three-effects) cover priority zero, three competing effects and stop commands. See [stops during BGM and song changes](VERIFICATION.md#sf2ce-stops-during-bgm-and-song-changes) for effect ownership and priority across songs. The [multiple-owner tests](VERIFICATION.md#sf2ce-stops-with-multiple-effect-owners) cover $F2 and $F7 with two to four effects. The 2.00 and 4.25 BGM level mappings differ. [Format sources](../REFERENCES.md) · [Reference comparison](VERIFICATION.md#oki-phrase-selection)
 
 ## Assemble a song
 

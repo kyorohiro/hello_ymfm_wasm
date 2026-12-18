@@ -24,7 +24,7 @@ export function scoreWrites(input,{version='4.25',base=0x4000,headerAddress=base
     options.okiInstrumentTable=okiInstrumentTable??undefined;
   }
   const bytes=typeof input==='string'?assembleSong(input,options):input;
-  const score=Cps1Score.fromBinary(bytes,options), clock=new PlaybackClock();
+  const score=Cps1Score.fromBinary(bytes,options), clock=new PlaybackClock(okiMode==='driver' && version==='2.00');
   const audible=new Set(), phrases=playableSamples(sampleBank), writes=[];
   const slots=replaySlots(okiMode,version,sampleBank);
   let ms=0, boundary=0;

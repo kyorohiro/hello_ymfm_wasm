@@ -42,6 +42,32 @@ export class AuditionClock {
 // A score tick may span several 16 ms driver updates. Keep the raw score
 // tick interface for inspection, but drive all playback paths from this clock.
 export class PlaybackClock extends AuditionClock {
+  #earlyOki;
+  #starts = [];
+  constructor(earlyOki=false) {
+    super();
+    this.#earlyOki = earlyOki;
+  }
+
+  // 1941 queues the start pair for the following driver update, after FM.
+  // Keep it out of the opcode list so stepping still fetches one instruction.
+  #okiEvents(frame) {
+    if (!this.#earlyOki) return;
+    const fmStep = !frame.subtick && !frame.tickComplete && frame.instructions[0]?.slot.startsWith('FM');
+    const pending = [];
+    for (const start of this.#starts) {
+      if (start.timeMs > frame.timeMs || (start.timeMs === frame.timeMs && fmStep)) pending.push(start);
+      else (frame.updates ??= []).push(start.timeMs === frame.timeMs ? {...start,tick:frame.tick} : start);
+    }
+    this.#starts = pending;
+    for (const row of frame.instructions) {
+      if (!row.okiPreview?.phrase) continue;
+      row.okiStop = true;
+      this.#starts.push({...row,okiStop:false,okiStart:true,bytes:null,mnemonic:'OKI start',
+        operands:[],tick:frame.tick,timeMs:frame.timeMs+16});
+    }
+  }
+
   #gates = new Map();
   #pending = [];
   #boundary = [];
@@ -59,6 +85,9 @@ export class PlaybackClock extends AuditionClock {
     this.nextTick++;
     this.#index = 0;
     this.#pending = [];
+    if (delay > 16 && this.#starts.some(s=>s.timeMs===origin+16)) {
+      this.#pending.push({tick,timeMs:origin+16,gateReleases:[],tickComplete:false,subtick:true,instructions:[]});
+    }
     if (!Number.isFinite(delay) || !delay) return;
     const steps = delay / 16;
     const groups = new Map();
@@ -79,14 +108,16 @@ export class PlaybackClock extends AuditionClock {
       if (last <= steps) this.#gates.delete(slot);
     }
     for (const n of [...groups.keys()].sort((a,b)=>a-b)) {
-      this.#pending.push({tick,timeMs:origin+n*16,gateReleases:groups.get(n).sort((a,b)=>a.write.value-b.write.value),
-        tickComplete:false,subtick:true,instructions:[]});
+      const gateReleases = groups.get(n).sort((a,b)=>a.write.value-b.write.value);
+      if (n===1 && this.#pending.length) this.#pending[0].gateReleases = gateReleases;
+      else this.#pending.push({tick,timeMs:origin+n*16,gateReleases,tickComplete:false,subtick:true,instructions:[]});
     }
   }
 
   advance(score, {single=false,live=false}={}) {
     if (live && this.hasUpdates) {
       const update = this.#pending[this.#index++];
+      this.#okiEvents(update);
       update.delay = this.nextMs - update.timeMs;
       return update;
     }
@@ -118,6 +149,7 @@ export class PlaybackClock extends AuditionClock {
       }
     }
     frame.timeMs = this.#nextMs;
+    this.#okiEvents(frame);
     if (score.driverGates && frame.instructions.some(row=>row.mnemonic === 'TEMPO')) {
       // TEMPO clears the shared fractional accumulator even on a same-value
       // write. Undo that fraction in every outstanding gate, keeping whole ticks.

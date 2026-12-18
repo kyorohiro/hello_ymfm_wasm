@@ -25,9 +25,10 @@ export function createSequenceApi(host) {
     const {version='4.25',base=0x4000,voice=1,attenuation=1,sampleBank} = options;
     okiStartBytes(1,voice,attenuation);
     const mode=options.okiMode ?? 'manual';
-    if (mode!=='manual' && (mode!=='driver' || version!=='4.25'))
-      throw Error('OKI driver mode requires version 4.25');
-    const slots=mode==='driver' ? new OkiSlots425() : null;
+    if (mode!=='manual' && (mode!=='driver' || !['2.00','4.25'].includes(version)))
+      throw Error('OKI driver mode requires version 4.25 or 2.00');
+    const earlyOki=mode==='driver' && version==='2.00';
+    const slots=mode==='driver' && !earlyOki ? new OkiSlots425() : null;
     const rom = sampleBank ?? createOkiAuditionRom();
     if (!(rom instanceof Uint8Array) || rom.length < 8 || rom.length > 0x40000)
       throw RangeError('Expected an OKI sample ROM of 8–262144 bytes');
@@ -37,7 +38,7 @@ export function createSequenceApi(host) {
     const defaults = version === '4.25' ? {fmInstrumentTable:demoFm425,okiInstrumentTable:duetTable} : version === '2.00' ? {fmInstrumentTable:demoFm200} : {};
     const score = Cps1Score.fromBinary(bytes,{...defaults,...options,version,base});
     const audible = new Set(), trace = [];
-    let clock = new PlaybackClock(), timer, deadline, delay = 0, state = 'ready';
+    let clock = new PlaybackClock(earlyOki), timer, deadline, delay = 0, state = 'ready';
     function stop() {
       generation++;
       clearTimeout(timer);
@@ -54,7 +55,7 @@ export function createSequenceApi(host) {
       score.reset();
       audible.clear();
       trace.length = 0;
-      clock = new PlaybackClock();
+      clock = new PlaybackClock(earlyOki);
       state = 'ready';
     }
     let generation = 0;

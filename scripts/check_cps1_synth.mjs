@@ -304,6 +304,16 @@ try {
   assert.ok(audition.every(a=>a.wave.some(v=>v!==0)));
   assert.notDeepEqual(audition[0].wave,audition[1].wave);
   assert.ok(await page.isVisible('#seqFmBank'));
+  await page.check('#seqDriverOki');
+  assert.ok(await page.locator('#seqEffects').isHidden());
+  assert.ok(await page.locator('#seqOkiAtt').isHidden());
+  for(let tick=0;tick<=3;tick++) await page.click('#seqStep');
+  assert.match(await page.textContent('#seqTrace tbody'),/Stop \$08 · Start on next update/);
+  await page.click('#seqStep');
+  assert.match(await page.textContent('#seqTrace tbody'),/OKI start.*Select \$81 · Start \$10 · Voice mask \$01 · Attenuation 0/);
+  await page.waitForFunction(()=>window.okiAuditions.at(-1).bytes.join(',')==='129,16');
+  await page.uncheck('#seqDriverOki');
+  assert.ok(await page.locator('#seqOkiAtt').isVisible());
   await page.locator('#seqFmFile').setInputFiles({name:'early.bin',mimeType:'application/octet-stream',
     buffer:Buffer.from(demoFm200.slice(32))});
   await page.waitForFunction(()=>document.querySelector('#seqFmTable').value==='custom');

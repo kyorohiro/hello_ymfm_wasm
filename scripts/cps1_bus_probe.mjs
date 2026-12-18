@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
-// Original simultaneous attacks. Use the Synth's 4.25 driver routing.
+// Original simultaneous attacks. Use the Synth's 2.00 and 4.25 driver routing.
 import {readFileSync} from 'node:fs';
 import {assembleSong} from '../docs/synth-cps1/sequencer/assembler.js';
 import {PlaybackClock} from '../docs/synth-cps1/sequencer/audition-clock.js';
 import {dispatchTick} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {demoFm200,demoFm425} from '../docs/synth-cps1/sequencer/fm-audition.js';
-import {OkiSlots425,okiStartBytes,okiStopByte,okiStop425} from '../docs/synth-cps1/sequencer/oki-audition.js';
+import {OkiSlots425,okiStop425} from '../docs/synth-cps1/sequencer/oki-audition.js';
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
 import {slotOrder} from '../docs/synth-cps1/sequencer/song-header.js';
 
@@ -30,7 +30,7 @@ function fixture(early,tempo,channels,polls) {
   put(early?0x10db:0x1222,fmInstrumentTable);
   if(!early) put(0x2222,okiInstrumentTable);
   const score=Cps1Score.fromBinary(bytes,{base,version,fmInstrumentTable,okiInstrumentTable});
-  const clock=new PlaybackClock(), expected=[], slots=early ? null : new OkiSlots425(), audible=new Set();
+  const clock=new PlaybackClock(early), expected=[], slots=early ? null : new OkiSlots425(), audible=new Set();
   let end;
   while(!score.ended){
     const frame=clock.advance(score,{live:true});
@@ -39,18 +39,10 @@ function fixture(early,tempo,channels,polls) {
     if(frame.tick===12 && !frame.subtick) end=update;
     if (polls && Object.hasOwn(polls,update)) slots.busy = polls[update]&15;
     for (const [event,result] of dispatchTick(frame,audible,version,[1,2,3,4],1,0,slots)) {
-      if (early && event.okiPreview) {
-        const voice=Number(event.slot.slice(3));
-        expected.push([update,0xf002,okiStopByte(voice)]);
-        for(const value of okiStartBytes(event.okiPreview.phrase,voice,0))
-          expected.push([update+1,0xf002,value]);
-      } else {
-        for(const value of result.commands) expected.push([update,0xf002,value]);
-      }
+      for(const value of result.commands) expected.push([update,0xf002,value]);
       for(const {register,value} of event.fmPreview?.writes ?? []) expected.push([update,register,value]);
     }
   }
-  if(early) expected.sort((a,b)=>a[0]-b[0] || Number(a[1]===0xf002)-Number(b[1]===0xf002));
   return {name:'bus-'+tempo+'-'+channels.join(''),early,patch,end,expected};
 }
 

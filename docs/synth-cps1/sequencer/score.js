@@ -207,6 +207,11 @@ export class Cps1Score {
           if (row.mnemonic === 'NOTE' && slot.startsWith('OKI')) {
             const state = track.getState();
             row.okiPreview = previewOkiPhrase(this.#version, state, this.#okiTable);
+            if (this.#version === '2.00') {
+              // 1941 ORs the entire 8-bit difference into the voice mask.
+              row.okiTrigger = (0x10 << (Number(slot.slice(3))-1)) | ((8-(state.volume ?? 8))&255);
+              row.okiAttenuation = row.okiTrigger & 15;
+            }
             if (this.#version === '4.25') row.okiAttenuation = okiAttenuation425(state.volume,this.#okiMaster);
           }
           instructions.push(row);

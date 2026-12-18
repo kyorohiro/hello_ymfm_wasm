@@ -18,7 +18,7 @@ export async function exportTrace(bytes, options, sampleBank, voice, attenuation
   okiStartBytes(1,voice,attenuation);
   const {version,base,headerAddress,fmInstrumentTable,okiInstrumentTable} = options;
   const score = Cps1Score.fromBinary(bytes,options);
-  const phrases = playableSamples(sampleBank), audible = new Set(), clock = new PlaybackClock();
+  const phrases = playableSamples(sampleBank), audible = new Set(), clock = new PlaybackClock(options.okiMode==='driver' && version==='2.00');
   const slots = replaySlots(options.okiMode,version,sampleBank);
   const writes = [];
   let elapsed = 0, completed = 0, instructions = 0;
@@ -43,7 +43,7 @@ export async function exportTrace(bytes, options, sampleBank, voice, attenuation
   if (!writes.length) throw Error('No chip writes in this window. Check ticks and instrument banks.');
   const [imageSha256,fmSha256,okiSha256,sampleSha256] = await Promise.all(
     [bytes,fmInstrumentTable,okiInstrumentTable,sampleBank].map(fingerprint));
-  const settings = {version,base,headerAddress,voice,attenuation,ticks:completed,...(slots && {okiMode:'driver'}),
+  const settings = {version,base,headerAddress,voice,attenuation,ticks:completed,...(options.okiMode==='driver' && {okiMode:'driver'}),
     imageSha256,fmSha256,okiSha256,sampleSha256};
   const config = {score:'sequence.bin',...settings};
   if (!okiInstrumentTable) config.okiInstrumentTable = null;
