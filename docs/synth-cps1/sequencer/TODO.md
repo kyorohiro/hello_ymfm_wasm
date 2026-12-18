@@ -19,8 +19,8 @@ The [one-step inventory](../track.test.mjs) checks 256 leading bytes for each of
 | Leading bytes per profile | Track behavior | Playback limits |
 | --- | --- | --- |
 | 224 packed events ($20–FF) | 217 NOTE and 7 REST encodings update wait and gate | FM and OKI interpret pitch and gate differently. |
-| 26 controls ($00–18 plus $19 in 2.00 or $1A elsewhere) | Execute a control or store its operands | Tie and portamento playback applies to 2.00 and 4.25 FM. 2.00 skips a literal. 4.25 Driver slots apply MASTER_VOL to OKI starts. |
-| 6 unsupported ($1A–1F in 2.00, $19 and $1B–1F elsewhere) | Disassembly preserves raw bytes. Execution faults at the original PC without changing track state. | Keep tentative vibrato, tremolo and LFO names out of playback until identified. |
+| 27 controls in 4.25 ($00–1A), 26 elsewhere ($00–18 plus $19 in 2.00 or $1A otherwise) | Execute a control or store its operands | Tie and portamento playback applies to 2.00 and 4.25 FM. 2.00 skips a literal. [4.25 TL_BIAS](VERIFICATION.md#sf2ce-operator-level-bias) affects FM NOTE levels. 4.25 Driver slots apply MASTER_VOL to OKI starts. |
+| 5 unsupported in 4.25 ($1B–1F), 6 elsewhere ($1A–1F in 2.00, $19 and $1B–1F otherwise) | Disassembly preserves raw bytes. Execution faults at the original PC without changing track state. | Keep tentative vibrato, tremolo and LFO names out of playback until identified. |
 
 Evidence levels are separate. [VGM observations](VERIFICATION.md) establish emitted register sequences. [Synthetic Z80 programs](VERIFICATION.md#external-mame-bus-capture) check the comparison tools and selected chip behavior. No original driver revision has a matched score, RAM and chip trace yet. The eleven synthetic fixtures do not close the six driver experiments below.
 
@@ -46,7 +46,7 @@ The [external MAME capture path](VERIFICATION.md#external-mame-bus-capture) pass
 | 2 | $01 tie off/on with same and changed notes, then $0D zero/nonzero in both directions | Log target and current pitch, gate, KC/KF and key masks through release. Include fractional endpoints and the first update after Key Off. |
 | 3 | $05 tempo, $06 gate, packed events, loops and END | Measure IRQ and accumulator carry, gate zero/underflow, simultaneous ready tracks, loop count zero and final release. |
 | 4 | $07 volume, $0C bend, $18 pan, $1A master outside 2.00 | Compare carrier and modulator TL, pitch borrow, intermediate pan and effect on held notes. Separate FM and OKI. |
-| 5 | $19 and $1B–$1F outside 2.00 | Identify the handler and state changes before assigning semantics. Correlate hardware LFO registers and AM enables with repeated KC/KF and TL writes. |
+| 5 | $19 and $1B–$1F in 3.50 and 5.x | Identify the handler and state changes before assigning semantics. Correlate hardware LFO registers and AM enables with repeated KC/KF and TL writes. |
 | 6 | Overlap BGM and effects, then repeat a busy phrase | Capture logical owner, status reads, stop/start bytes, attenuation and board bank latches while voices remain active. |
 
 The pitch, modulation, spacing and OKI allocation surveys are offline experiments. Keep unresolved commands guarded. A new model needs a driver-linked prediction and an independent trace to test it.

@@ -1423,3 +1423,49 @@ by update, destination, value and order. Each run included 1,650 YM
 timer writes. Their interleaving can change, including $12/$14 during
 update 3. This test establishes neither cycle equality nor the absence
 of other RAM effects. SKIP_BYTE describes the observed score behavior.
+
+## SF2CE operator level bias
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --bias425`.
+The [probe](../../../scripts/probe_cps1_hoot.py) uses the SHA-1 checked
+SF2CE program in MAME 0.289 with synthetic scores for command $01.
+The first two pairs of runs compare FM1 and OKI1 with and without
+eight $19 commands before each of 32 notes. Each operand occurs once.
+The modified track at $23D0 has 619 bytes and 620 observable reads through
+$0579, including a second read of its first byte.
+
+| Slot | $00 vector → entry | $19 vector → entry | $1A vector → entry |
+| --- | --- | --- | --- |
+| FM1 | $0D1B → $0D51 | $0D4D → $0F1B | $0D4F → $0F22 |
+| OKI1 | $0F5B → $0F91 | $0F8D → $107F | $0F8F → $1079 |
+
+These are two-byte vectors. Each table occupies exactly 54 bytes before
+the first handler. The probe checks vector reads and the $00 entry
+without jumping through $1B–$1F. The other entry addresses come from
+single-instruction memory read traces. The editor treats $1B–$1F as
+out of table for 4.25. No conclusions follow for 3.50 or 5.x.
+
+In FM1 the Z80 initializes $D314 to $7F. All 256 operands appeared in
+order at $D314 with observed write PC $0F21. A separate read tap showed
+four reads per attack at $09A6. OKI1 entered its ordinary byte reader,
+with no corresponding FM1 stores. With MASTER_VOL 64, VOL 6 and an
+18-byte phrase, all 129 OKI command writes including retries matched
+the control in value and order. This comparison does not test timestamps.
+
+The [level fixtures](../../../scripts/cps1_level_probe.mjs) sweep all
+256 operands across eight algorithms, with varying operator weights.
+For register slot s in 0–3, take bits 4–6 of instrument byte 10 + 3s
+as weight w. For operand b, let p = (b >> 2) & 31. The signed adjustment
+to the base TL is truncation toward zero of the following expression.
+
+```
+(p < 16 ? 15 - p : 16 - p) * w / 8
+```
+
+Both carriers and modulators receive this adjustment. With weight 7,
+operands 0, 64 and 127 contribute +13, 0 and −13. The original default
+of 127 reproduces the earlier fixed deduction. The calculation runs on
+the CPU before YM2151 TL writes. The editor calls this operand TL_BIAS
+as a description of the measured behavior. All 8,192 TL values matched
+in channel-local order for 2,048 attacks at VOL 96. The sweep does not
+cover every combination of key scaling, tied notes and TL overflow.

@@ -23,7 +23,7 @@ All entries below describe the [pinned VGMTrans V2 decoder and its tables](../RE
 | 16 | 2 | Unconditional jump. | Compare cycle length and event order at loop boundary. |
 | 17 | 0 | End track. | Measure key release and remaining OKI playback. |
 | 18 | 1 | Pan, reader describes 00 left, 10 hex centre, 20 hex right. | V2.00 FM writes (previous & $3F) OR operand, including low bits. V4.25 step audition routes the three anchors. Intermediate thresholds, driver update time and OKI handling remain open. |
-| 19 | 1 | 1941 SKIP_BYTE consumes one literal. Other revisions unknown. | [1941 FM1 and OKI1](VERIFICATION.md#1941-opcode-table-boundary) matched controls for all 256 values, excluding timers. |
+| 19 | 1 | 1941 SKIP_BYTE consumes one literal. [SF2CE TL_BIAS](VERIFICATION.md#sf2ce-operator-level-bias) stores the FM operand for NOTE, while OKI consumes it. Other revisions unknown. | [1941 FM1 and OKI1](VERIFICATION.md#1941-opcode-table-boundary) matched controls for all 256 values, excluding timers. |
 | 1A | 1 | Reader updates sequence master volume. | [SF2CE](VERIFICATION.md#sf2ce-oki-volume) changes the shared offset for subsequent OKI starts in slot order. FM scaling remains open. Outside the 1941 dispatch table. |
 | 1B | 1 | Possible vibrato depth. | Unknown. |
 | 1C | 1 | Possible tremolo. | Unknown. |
@@ -32,7 +32,7 @@ All entries below describe the [pinned VGMTrans V2 decoder and its tables](../RE
 | 1F | 1 | Unknown. | Unknown. |
 | 20–FF | 0 | Upper three bits select duration (1–7); low five select rest (0) or note (1–31). | FM pitch/key events; OKI sample start and stop depend on revision and driver. |
 
-For 1941 (2.00), $1A–$1F have **no established operand length**.
+In 1941 (2.00) $1A–$1F and in SF2CE (4.25) $1B–$1F have **no established operand length**.
 The widths above for those rows apply only to the reader for other
 profiles. Linear disassembly emits the opcode alone as DB. Execution and
 reachable-image inspection stop at its address.
@@ -43,7 +43,7 @@ The duration lookup consumes bit 4 first (table 2); otherwise bit 5 selects tabl
 
 Bytes 20–23 enter the packed event path before the control-opcode switch, despite duplicate case labels in the upstream source. Unknown operands should remain visible as raw bytes; execution of unverified opcodes should report revision, PC and bytes.
 
-### Modulation candidates $1B–$1E
+### Modulation candidates $1B–$1E in unmeasured revisions
 
 [Register survey and PCM comparisons](VERIFICATION.md#fm-modulation-survey) show hardware PM/AM configurations in some packs and repeated pitch or level writes in others. Sequence opcode numbers and YM register addresses are separate namespaces. No correspondence between these four operands and specific registers has been established. Preserve raw operands and the unknown-opcode stop.
 

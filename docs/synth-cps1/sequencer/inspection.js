@@ -24,6 +24,7 @@ export function trackFields(track, globalTranspose) {
     'Portamento': track?.portamentoRate,
     'Volume': track?.volume,
     'Pan': track?.pan,
+    'TL bias': track?.tlBias,
     'Master cmd': track?.masterVolume
   };
 }
@@ -46,6 +47,7 @@ export function explainEvent(item, result, version, driverSlots=false) {
   if (fm?.writes) return 'Preview only · no active FM patch. Set a valid INSTR';
   if (oki?.phrase) return 'Phrase '+oki.phrase+' · Empty in selected sample bank';
   if (op === 'MASTER_VOL') return 'State only · master gain not implemented in audition';
+  if (op === 'TL_BIAS') return slot.startsWith('OKI') ? 'Operand skipped on OKI' : 'Operator level bias stored for next FM NOTE';
   if (op === 'SKIP_BYTE') return 'One byte consumed · no sound change observed';
   if (op === 'REST') return 'Wait · no trigger';
   if (['END','LOOP','LOOP_BREAK','GOTO'].includes(op)) return 'Track control';

@@ -47,10 +47,10 @@ test('unsafe destinations, unknown and incomplete instructions stay inspectable'
   for(const dest of [0,0x4001,0x401c]) assert.match(inspect(0x16,dest>>8,dest&255).problem,/invalid destination/);
   assert.match(inspect(0x16,0x40,0x1a,0x17).problem,/overlapping/);
   assert.match(inspect(8).problem,/truncated/);
-  const unknown=inspect(0x19,1,0x17);
+  const unknown=inspect(0x1b,1,0x17);
   assert.match(unknown.problem,/unknown/);
   assert.equal(unknown.rows.size,1);
-  assert.deepEqual(unknown.rows.get(0x4019).bytes,[0x19,1]);
+  assert.deepEqual(unknown.rows.get(0x4019).bytes,[0x1b]);
 });
 
 test('1941 inspection never assumes an operand or successor beyond the dispatch table',()=>{

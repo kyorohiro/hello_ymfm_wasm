@@ -35,6 +35,28 @@ if(process.argv[2]==='--levels200'){
     if(Object.keys(windows).length!==32)throw Error('Missing PAN or INSTR window');
     batches.push({patch,expected,windows,start:'2.00 '+baseLevels.join(','),endSilence:true});
   }
+}else if(process.argv[2]==='--bias425'){
+  for(let group=0;group<8;group++){
+    const patch={}, expected=[], tracks=[];
+    for(let ch=0;ch<8;ch++){
+      const record=demoFm425.slice(0,40);
+      record[5]=ch;
+      for(let slot=0;slot<4;slot++)
+        record.set([slot*2,0,(((ch+slot+group)&7)<<4)|slot],8+3*slot);
+      record.forEach((v,i)=>patch[0x1222+ch*40+i]=v);
+      tracks.push('TRACK FM'+(ch+1),'TEMPO 512','INSTR '+ch,'VOL 96');
+      const levels=[];
+      for(let i=0;i<32;i++){
+        const bias=group*32+i;
+        tracks.push('TL_BIAS '+bias,'NOTE 1, 1');
+        levels.push(...fm425VolumeWrites(ch,record,96,0,bias).map(w=>w.value));
+      }
+      tracks.push('END');
+      expected.push(levels);
+    }
+    assembleSong(tracks.join('\n'),{version:'4.25',base:0x23b6}).forEach((v,i)=>patch[0x23b6+i]=v);
+    batches.push({patch,expected,start:'bias '+group});
+  }
 }else for(const start of [0,4,8,12,'volume']){
   const scaling=start!=='volume';
   const patch={}, expected=[], tracks=[];

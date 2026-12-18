@@ -13,7 +13,7 @@ interface Cps1TrackState {
   noteCode:number|null; ended:boolean; loops:({pc:number;remaining:number}|null)[];
   tempoRaw:number|null; instrument:number|null; volume:number|null; pan:number|null;
   globalTransposeRaw:number|null; transposeRaw:number|null; bendRaw:number|null;
-  portamentoRate:number|null; masterVolume:number|null;
+  portamentoRate:number|null; masterVolume:number|null; tlBias:number|null;
 }
 interface Cps1Write {register:number;value:number}
 type Cps1Frame = {tick:number;tickComplete:boolean;instructions:{pc:number;slot:Cps1Slot;mnemonic:string;okiAttenuation?:number|null;okiTrigger?:number;bytes:number[];operands:unknown[]}[];

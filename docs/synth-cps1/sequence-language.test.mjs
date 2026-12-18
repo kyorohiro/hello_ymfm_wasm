@@ -33,6 +33,7 @@ test('completion resolves track-local labels, unused slots and active tables',()
 test('command suggestions follow the selected dispatch table',()=>{
   for(const version of ['2.00','4.25']){
     const names=labels(suggestions([''],0,'',{version}));
+    assert.equal(names.includes('TL_BIAS'),version==='4.25');
     assert.equal(names.includes('SKIP_BYTE'),version==='2.00');
     assert.equal(names.includes('MASTER_VOL'),version==='4.25');
   }

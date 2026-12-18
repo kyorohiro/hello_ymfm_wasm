@@ -11,6 +11,7 @@ for (const [i, name] of settings.entries()) {
 }
 operations.set('END', 0x17);
 operations.set('SKIP_BYTE', 0x19);
+operations.set('TL_BIAS', 0x19);
 
 function number(token, max) {
   if (!/^(?:\$[\da-f]+|0x[\da-f]+|\d+)$/i.test(token)) throw Error('Expected a number, got ' + token);

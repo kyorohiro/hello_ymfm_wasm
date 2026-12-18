@@ -311,3 +311,38 @@ test('4.25 key-dependent TL follows transposition and keeps register slot order'
   }
   assert.deepEqual(attacks,[[19,19,24,28],[19,19,26,33]]);
 });
+
+test('SF2CE $19 weights each operator on the next note and leaves OKI alone',()=>{
+  const record=demoFm425.slice(0,40);
+  record[5]=8;
+  for(let i=0;i<4;i++) record.set([0,0,[0x70,0x30,0,0x70][i]],8+3*i);
+  const opts={...options,fmInstrumentTable:record};
+  const bytes=assembleSong(`TRACK FM1
+INSTR 0
+VOL 96
+TL_BIAS 0
+NOTE 13, 1
+TL_BIAS 255
+NOTE 13, 1
+END
+TRACK OKI1
+TL_BIAS 17
+REST 1
+END`,opts);
+  const score=Cps1Score.fromBinary(bytes,opts);
+  const levels=[];
+  while(!score.ended){
+    const frame=score.stepTick();
+    assert.equal(frame.fault,null);
+    for(const row of frame.instructions){
+      if(row.mnemonic==='NOTE') levels.push(row.fmPreview.writes.slice(0,4).map(w=>w.value));
+    }
+  }
+  assert.deepEqual(levels,[[29,21,16,63],[3,11,16,37]]);
+  assert.equal(score.getState().tracks.OKI1.tlBias,null);
+  score.reset();
+  assert.equal(score.getState().tracks.FM1.tlBias,127);
+  for(const v of [60,63,64,67,188,195])
+    assert.deepEqual(fm425VolumeWrites(0,record,96,0,v).map(w=>w.value),[16,16,16,50]);
+  assert.throws(()=>assembleSong('TRACK FM1\nTL_BIAS 1\nEND',{version:'2.00',base:0}),/TL_BIAS/);
+});

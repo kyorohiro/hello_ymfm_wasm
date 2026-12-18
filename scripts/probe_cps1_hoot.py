@@ -129,6 +129,18 @@ def run(root, game, command, batch=None):
                     "dispatch200",function(a,d)
                         if a==0x0891 or a==0x0892 or (a>=0x08c3 and a<=0x08c5) or a==0x0b1b then print(string.format("ENTRY %04X",a)) end
                     end))""")
+            if batch.get('dispatch425'):
+                edits.append("""table.insert(cps1_bus_taps,space:install_read_tap(0x0d1b,0x0f91,
+                    "dispatch425",function(a,d)
+                        if a==0x0d1b or a==0x0d1c or (a>=0x0d4d and a<=0x0d51)
+                            or a==0x0f5b or a==0x0f5c or (a>=0x0f8d and a<=0x0f91) then
+                            print(string.format("ENTRY %04X",a))
+                        end
+                    end))
+                    table.insert(cps1_bus_taps,space:install_write_tap(0xd314,0xd314,
+                    "bias425",function(a,d)
+                        if cpu.state["PC"].value==0xf21 then print("BIAS "..d) end
+                    end))""")
             if batch.get('observe'):
                 edits.append(status_taps)
             if batch.get('stopProbe'):
@@ -173,7 +185,7 @@ def run(root, game, command, batch=None):
             if result.returncode or 'SEND\n' not in result.stdout:
                 raise RuntimeError(result.stderr[-500:] + result.stdout[-300:])
             if batch:
-                if batch.get('dispatch200'):
+                if batch.get('dispatch200') or batch.get('dispatch425'):
                     return result.stdout.partition('SEND\n')[2]
                 if batch.get('name','').startswith('bus-'):
                     if 'lengths' in batch:
@@ -1076,6 +1088,45 @@ def check_pitch(log, batch):
           batch['name'], sum(map(len, batch['expected'])), flush=True)
 
 
+def dispatch425(root):
+    # Check both vector ranges without executing any out-of-table opcodes.
+    for slot,base in [(0,0xd1b),(8,0xf5b)]:
+        patch = dict.fromkeys(range(0x23b6,0x23cf),0)
+        patch[0x23b7+2*slot] = 0x23
+        patch[0x23b8+2*slot] = 0xd0
+        patch.update({0x2226:128,0x2227:1,0x2228:0,0x2229:0})
+        for enabled in (False,True):
+            data = [5,1,0,8,1,0,0,26,64,32]
+            for group in range(32):
+                if enabled:
+                    for operand in range(group*8,group*8+8):
+                        data.extend([25,operand])
+                data.extend([7,6 if slot else 96,45])
+            data.append(23)
+            patch.update({0x23d0+i:v for i,v in enumerate(data)})
+            log = run(root,'sf2ce',1,dict(patch=patch,dispatch425=True,lengths=[18]))
+            entries,values,commands,reads = [],[],[],[]
+            for line in log.splitlines():
+                if line.startswith('ENTRY '):
+                    entries.append(int(line.split()[1],16)-base)
+                elif line.startswith('BIAS '):
+                    values.append(int(line.split()[1]))
+                elif line.startswith('FETCH 0579 ') and int(line.split()[2],16) >= 0x23d0:
+                    reads.append(int(line.split()[2],16))
+                elif line.startswith('CPS1BUS ') and ' W F002 ' in line:
+                    commands.append(line.split()[-1])
+            expected = [0,1,54]*2 + [52,53] + [50,51]*(256 if enabled else 0)
+            if entries != expected or reads != [0x23d0] + list(range(0x23d0,0x23d0+len(data))):
+                raise ValueError(f'Vectors {entries[:12]} ({len(entries)}), reads {reads[:10]} ({len(reads)})')
+            if values != (list(range(256)) if enabled and not slot else []):
+                raise ValueError('Unexpected SF2CE FM bias stores')
+            if not enabled:
+                control = commands
+            elif commands != control or (slot and commands.count('81') < 32):
+                raise ValueError(f'Unexpected OKI commands {commands[:10]} ({len(commands)} vs {len(control)})')
+        print('SF2CE', 'OKI1' if slot else 'FM1', len(reads), 'fetches,',len(values),'bias stores,',len(commands),'OKI writes')
+
+
 def dispatch200(root):
     # One controlled track. Inspect $00's actual entry to locate the end
     # of the vector table, without jumping through an out-of-table vector.
@@ -1186,13 +1237,15 @@ if __name__ == '__main__':
             early = batch['early']
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
-    if len(sys.argv) == 3 and sys.argv[2] in ('--levels','--levels200'):
+    if len(sys.argv) == 3 and sys.argv[2] in ('--levels','--levels200','--bias425'):
+        if sys.argv[2] == '--bias425':
+            dispatch425(Path(sys.argv[1]).resolve())
         early = sys.argv[2] == '--levels200'
         batches = json.loads(subprocess.check_output(['node', scripts / 'cps1_level_probe.mjs', sys.argv[2]]))
         for batch in batches:
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --pitch | --gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --pitch | --gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

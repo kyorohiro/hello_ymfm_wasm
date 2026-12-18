@@ -33,6 +33,7 @@ const commands = new Map([
   ['GOTO', [['label or address'], 'Jump to a local label or 16-bit address.']],
   ['END', [[], 'End this track.']],
   ['PAN', [[byte], 'V2.00 routes with bits 7–6. V4.25 FM preview supports 0 left, 16 center and 32 right.']],
+  ['TL_BIAS', [[byte], 'SF2CE FM operator level offset on NOTE, weighted by the patch. OKI skips the byte.']],
   ['SKIP_BYTE', [[byte], '1941 (2.00) reads one byte. No sound change observed.']],
   ['MASTER_VOL', [[byte], '4.25 Driver slots share this level across OKI tracks. FM scaling remains unverified.']],
   ['DB', [[byte,'…'], 'Insert raw bytes into the track.']]

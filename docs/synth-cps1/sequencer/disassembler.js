@@ -37,8 +37,8 @@ export function disassembleTrack(input, {version, base = 0} = {}) {
 export function decodeInstruction(input, offset, base, relative, version) {
   const pc = base + offset;
   const op = input[offset];
-  // Unknown length outside the 1941 dispatch table. Keep the next byte intact.
-  if (version === '2.00' && op >= 0x1a && op < 0x20)
+  // Unknown length outside the measured dispatch table. Keep the next byte intact.
+  if (op < 0x20 && ((version === '2.00' && op >= 0x1a) || (version === '4.25' && op >= 0x1b)))
     return {pc,bytes:[op],mnemonic:'DB',operands:[hex(op)],target:null,status:'unknown'};
   const size = instructionSize(op, input, offset, relative);
   const bytes = Array.from(input.subarray(offset, offset + size));
@@ -70,7 +70,9 @@ export function decodeInstruction(input, offset, base, relative, version) {
     }
     row.operands.push(hex(row.target, 4));
   } else {
-    row.mnemonic = version === '2.00' && op === 0x19 ? 'SKIP_BYTE' : op === 0x17 ? 'END' : controls[op] ?? settings[op - 0x18];
+    row.mnemonic = op === 0x17 ? 'END' : controls[op] ?? settings[op - 0x18];
+    if (op === 0x19 && version === '2.00') row.mnemonic = 'SKIP_BYTE';
+    if (op === 0x19 && version === '4.25') row.mnemonic = 'TL_BIAS';
     if (!row.mnemonic) {
       row.mnemonic = 'DB';
       row.status = 'unknown';

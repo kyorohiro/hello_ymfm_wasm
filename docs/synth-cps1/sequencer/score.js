@@ -45,7 +45,7 @@ export class Cps1Score {
     const bySlot = new Map();
     for (const {slot, bytes, base = 0, entry = base} of tracks) {
       if (!slotOrder.includes(slot) || bySlot.has(slot)) throw Error('Invalid or duplicate slot: ' + slot);
-      bySlot.set(slot, new Cps1Track(bytes, {version, base, entry}));
+      bySlot.set(slot, new Cps1Track(bytes, {version, base, entry, slot}));
     }
     this.#version = version;
     this.#tracks = this.executionOrder.filter(slot => bySlot.has(slot)).map(slot => [slot, bySlot.get(slot)]);
@@ -191,7 +191,7 @@ export class Cps1Score {
               keyMask,modeled,this.#targets.get(slot));
             if (row.fmPreview.writes) {
               if (record && !early) row.fmPreview.writes.unshift(...fm425VolumeWrites(
-                channel,record,this.#fmVolumes.get(slot),pitch/64+1));
+                channel,record,this.#fmVolumes.get(slot),pitch/64+1,state.tlBias));
               if (modeled) row.fmGate = {duration:state.wait,factor:state.gateFactor,
                 enabled:!!keyMask && !(state.noteFlags & 0x40)};
               this.#targets.set(slot,target);

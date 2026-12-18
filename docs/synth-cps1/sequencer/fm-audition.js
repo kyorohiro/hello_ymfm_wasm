@@ -42,9 +42,12 @@ const firstCarrierAlgorithm = [7,5,4,0];
 
 // Empirical 4.25 model for SF2CE. See VERIFICATION.md, NOTE levels.
 // key is the transposed semitone index before the YM2151 C# offset.
-function slotLevel(record, slot, trackVolume, key) {
+function slotLevel(record, slot, trackVolume, key, bias) {
   const packed = record[10 + slot * 3];
-  const base = 16 + (packed & 15) - Math.floor(30 * ((packed >> 4) & 7) / 16)
+  // SF2CE $19 uses bits 2–6. Both middle positions give zero offset.
+  const position = (bias >> 2) & 31;
+  const distance = position < 16 ? 15 - position : 16 - position;
+  const base = 16 + (packed & 15) + Math.trunc(distance * ((packed >> 4) & 7) / 8)
     + record[8 + slot * 3];
   const step = Math.max(0, Math.floor((key - 10) * 2 / 3));
   const scale = Math.min(255, Math.round(step * 256 / 52));
@@ -53,9 +56,9 @@ function slotLevel(record, slot, trackVolume, key) {
   return Math.min(127, scaled + 3 + 127 - trackVolume);
 }
 
-export function fm425VolumeWrites(channel, record, volume = 127, key = 0) {
+export function fm425VolumeWrites(channel, record, volume = 127, key = 0, bias = 127) {
   return firstCarrierAlgorithm.map((_,slot) => ({
-    register:0x60 + channel + slot * 8, value:slotLevel(record,slot,volume,key)
+    register:0x60 + channel + slot * 8, value:slotLevel(record,slot,volume,key,bias)
   }));
 }
 

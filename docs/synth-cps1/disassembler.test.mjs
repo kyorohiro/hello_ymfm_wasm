@@ -24,12 +24,13 @@ test('original phrase and packed notes cover all 224 pitch/duration combinations
 test('control widths, preserved unknowns, and truncated prefixes', () => {
   const widths = [1,1,1,1,2,3,2,2,2,2,2,2,2,2,4,4,4,4,4,4,4,4,3,1,2,2,2,2,2,2,2,2];
   for (const version of ['4.25', '5.00']) {
-    for (const [op, width] of widths.entries()) {
+    for (const [op, defaultWidth] of widths.entries()) {
+      const width = version==='4.25' && op>=0x1b ? 1 : defaultWidth;
       const data = [op, ...Array(width - 1).fill(0x80)];
       const [row, next] = list([...data, 0x17], version);
       assert.deepEqual(row.bytes, data);
       assert.equal(next.pc, 0x4000 + width);
-      assert.equal(row.status, op === 0x19 || op >= 0x1b ? 'unknown' : 'decoded');
+      assert.equal(row.status, (op === 0x19 && version !== '4.25') || op >= 0x1b ? 'unknown' : 'decoded');
       for (let length = 1; length < width; length++) {
         const prefix = data.slice(0, length);
         const [tail] = list(prefix, version);

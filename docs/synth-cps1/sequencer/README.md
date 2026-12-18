@@ -73,6 +73,15 @@ await song.play();
 - Await `play()` to start. Playback continues after the script returns. One Code song can be active at a time. `pause()` freezes both chip renderers. `await song.step()` advances one logical tick across all tracks while paused or idle. The paused renderers remain frozen until `resume()`. Step returns null at end. `stop()` silences the player and preserves inspection data until the next start. `reset()` also clears the trace and rewinds. The Code Stop button ends the worker.
 - `getState()` snapshots the score and transport. `getTrace()` returns up to 1024 recent groups of FM writes and OKI commands with their tick, nominal elapsed milliseconds (`timeMs`), slot, PC and mnemonic. Pause and manual step time do not contribute to `timeMs`. It excludes transport cleanup. This is a trace of the preview engine. Timing uses the same approximate audition clock as the panel. Original driver IRQ timing remains open.
 
+### SF2CE 4.25 operator levels
+
+On an FM track, compare `TL_BIAS 0` and `TL_BIAS 127` before two identical
+notes. Use a 4.25 patch with nonzero operator weights. A zero weight
+leaves that operator unchanged. The default is 127. The command changes
+the next NOTE calculation and persists until overwritten. Inspect
+`tracks.FM1.tlBias` and the NOTE writes to $60/$68/$70/$78. OKI consumes
+the byte without applying an FM bias. See [measurements](VERIFICATION.md#sf2ce-operator-level-bias).
+
 ### 1941 2.00 driver slots
 
 In 2.00, step through `SKIP_BYTE $17` followed by `END`. The PC advances
@@ -391,7 +400,7 @@ Open **Track**, then click a slot such as **FM1** or **OKI1**. **Track state** f
 
 - **Octave** shows bits 0–2. **Octave +2** shows bit 3. **Octave offset** combines both in semitones. **Duration table** is the base table. **Next table** overrides it for one NOTE or REST.
 - **Transpose** and **Global cmd** show signed operands from the selected track. **Global FM** shows the current shared transpose used by FM pitch calculations, initially zero. An instruction on another track can change it.
-- **Bend raw**, **Portamento**, **Volume**, **Pan** and **Master cmd** show operand bytes. In particular, MASTER_VOL does not move the browser's Master slider. The original driver's gain calculation remains unverified.
+- **Bend raw**, **Portamento**, **Volume**, **Pan**, **TL bias** and **Master cmd** show operand bytes. In particular, MASTER_VOL does not move the browser's Master slider. The original driver's gain calculation remains unverified.
 - **Sent** means the browser posted a register batch or OKI commands to the audio port. A Key Off or muted instrument can still be silent. **No write** explains state changes, waits, and suppressed events. **Preview only** marks calculated register values withheld from the chip. The most recent skipped NOTE for each track remains visible with its tick and source line.
 
 Try this original score with driver 4.25 and the example FM bank.

@@ -387,6 +387,7 @@ try {
   const fields = () => page.locator('#seqFields div').evaluateAll(pairs=>Object.fromEntries(
     pairs.map(pair=>[pair.firstChild.textContent,pair.lastChild.textContent])));
   assert.equal((await fields())['Master cmd'],'0');
+  assert.equal((await fields())['TL bias'],'127');
   assert.equal((await fields()).Volume,'—');
   assert.match(await page.textContent('#seqTrace tbody'),/No write · State only · master gain/);
   await page.click('#seqStep');

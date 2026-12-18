@@ -50,7 +50,7 @@ test('break on last pass restores flags; one-shot duration overrides persistent 
 });
 
 test('faults preserve current PC; a zero-wait jump is single-steppable', () => {
-  for (const [source, msg] of [['DB $19, 0', /unknown/], ['DB 5, 0', /truncated/]]) {
+  for (const [source, msg] of [['DB $1B, 0', /unknown/], ['DB 5, 0', /truncated/]]) {
     const track = makeTrack(source);
     const before = track.getState();
     assert.throws(() => track.stepInstruction(), msg);
@@ -134,7 +134,7 @@ test('every leading byte executes one step or faults without consuming an unknow
       const target=relative?[255,op===0x16?253:252]:[0x40,0];
       const bytes=branch?[op,...(op===0x16?[]:[2]),...target]:[op,5,6];
       const track=new Cps1Track(Uint8Array.from(bytes),{version,base:0x4000});
-      if(version==='2.00' ? op>=0x1a && op<0x20 : unsupported.has(op)){
+      if(version==='2.00' ? op>=0x1a && op<0x20 : version==='4.25' ? op>=0x1b && op<0x20 : unsupported.has(op)){
         const before=track.getState();
         assert.throws(()=>track.stepInstruction(),/unknown instruction/,context);
         assert.deepEqual(track.getState(),before,context);

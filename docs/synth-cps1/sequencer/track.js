@@ -22,8 +22,9 @@ export class Cps1Track {
   #relative;
   #version;
   #state;
+  #oki;
 
-  constructor(input, {version, base = 0, entry = base} = {}) {
+  constructor(input, {version, base = 0, entry = base, slot = 'FM1'} = {}) {
     if (!(input instanceof Uint8Array)) throw TypeError('Expected track bytes');
     if (!Number.isInteger(base) || base < 0 || base > 65535 || base + input.length > 65536)
       throw RangeError('Track slice must fit in the 16-bit address space');
@@ -31,6 +32,7 @@ export class Cps1Track {
         (entry !== base && entry >= base + input.length))
       throw RangeError('Track entry outside supplied bytes');
     this.#entry = entry;
+    this.#oki = slot.startsWith('OKI');
     this.#version = version;
     this.#relative = usesRelativeBranches(version);
     this.#base = base;
@@ -44,7 +46,7 @@ export class Cps1Track {
       noteCode: null, loops: [null, null, null, null], ended: false,
       tempoRaw: null, instrument: null, volume: null, pan: null,
       globalTransposeRaw: null, transposeRaw: null, bendRaw: null,
-      portamentoRate: null, masterVolume: null
+      portamentoRate: null, masterVolume: null, tlBias: this.#version === '4.25' && !this.#oki ? 127 : null
     };
   }
 
@@ -91,6 +93,8 @@ export class Cps1Track {
       state.noteFlags = (state.noteFlags & (op === 4 ? 0x97 : 0xf8)) | value;
     } else if (op === 5) {
       state.tempoRaw = value * 256 + row.bytes[2];
+    } else if (row.mnemonic === 'TL_BIAS') {
+      if (!this.#oki) state.tlBias = value;
     } else if (row.mnemonic === 'SKIP_BYTE') {
       // 1941 consumes the operand without latching a score parameter.
     } else if (parameters.has(op)) {
