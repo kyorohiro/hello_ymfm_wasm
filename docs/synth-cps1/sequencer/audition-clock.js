@@ -38,3 +38,84 @@ export class AuditionClock {
     return iterations * 16;
   }
 }
+
+// A score tick may span several 16 ms driver updates. Keep the raw score
+// tick interface for inspection, but drive all playback paths from this clock.
+export class PlaybackClock extends AuditionClock {
+  #gates = new Map();
+  #pending = [];
+  #boundary = [];
+  #nextMs = 0;
+  #index = 0;
+
+  get nextMs() { return this.#pending[this.#index]?.timeMs ?? this.#nextMs; }
+  get hasUpdates() { return this.#index < this.#pending.length; }
+
+  #interval(tick) {
+    const origin = this.#nextMs;
+    const delay = this.nextDelay([]);
+    this.#nextMs += delay;
+    this.nextTick++;
+    this.#index = 0;
+    this.#pending = [];
+    if (!Number.isFinite(delay) || !delay) return;
+    const steps = delay / 16;
+    const groups = new Map();
+    for (const [slot,gate] of this.#gates) {
+      const first = Math.max(1,Math.ceil(gate.left / this.tempo));
+      const last = Math.max(1,Math.ceil((gate.left + 256) / this.tempo));
+      for (let n=first;n<=Math.min(last,steps);n++) {
+        const release = {slot,notePc:gate.pc,noteTick:gate.tick,
+          tick:n===steps ? tick+1 : tick, timeMs:origin+n*16,
+          write:{register:8,value:Number(slot.slice(2))-1}};
+        if (n===steps) this.#boundary.push(release);
+        else {
+          if (!groups.has(n)) groups.set(n,[]);
+          groups.get(n).push(release);
+        }
+      }
+      gate.left -= steps * this.tempo;
+      if (last <= steps) this.#gates.delete(slot);
+    }
+    for (const n of [...groups.keys()].sort((a,b)=>a-b)) {
+      this.#pending.push({tick,timeMs:origin+n*16,gateReleases:groups.get(n),
+        tickComplete:false,subtick:true,instructions:[]});
+    }
+  }
+
+  advance(score, {single=false,live=false}={}) {
+    if (live && this.hasUpdates) {
+      const update = this.#pending[this.#index++];
+      update.delay = this.nextMs - update.timeMs;
+      return update;
+    }
+    const frame = single ? score.stepInstruction() : score.stepTick();
+    if (!frame) return null;
+    const releases = [];
+    const times = frame.updates && new Map();
+    // Instruction stepping can jump across several wait-only ticks.
+    for (;;) {
+      times?.set(this.nextTick,this.#nextMs);
+      while (this.hasUpdates) releases.push(...this.#pending[this.#index++].gateReleases);
+      releases.push(...this.#boundary);
+      this.#boundary = [];
+      if (this.nextTick >= frame.tick) break;
+      this.#interval(this.nextTick);
+    }
+    for (const update of frame.updates ?? []) update.timeMs = times.get(update.tick);
+    if (score.driverGates) frame.gateReleases = releases;
+    frame.timeMs = this.#nextMs;
+    this.updateTempo(frame.instructions);
+    for (const row of frame.instructions) {
+      if (!row.fmGate) continue;
+      this.#gates.delete(row.slot);
+      if (!row.fmGate.enabled) continue;
+      const wait = Math.max(0,row.fmGate.duration - Math.floor(this.carry / 256));
+      const left = Math.floor(wait * row.fmGate.factor / 256)*256 - this.carry%256;
+      this.#gates.set(row.slot,{pc:row.pc,tick:frame.tick,left});
+    }
+    if (frame.tickComplete) this.#interval(frame.tick);
+    frame.delay = this.nextMs - frame.timeMs;
+    return frame;
+  }
+}

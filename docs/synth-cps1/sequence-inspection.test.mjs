@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {PlaybackClock} from './sequencer/audition-clock.js';
 import {Cps1Score} from './sequencer/score.js';
 import {assembleSong} from './sequencer/assembler.js';
 import {demoFm425} from './sequencer/fm-audition.js';
@@ -72,14 +73,15 @@ END`;
   const {sequence} = createSequenceApi({prepare(){},write(){},stop(){}});
   const song = sequence.create(source,{sampleBank:new Uint8Array(1024)});
   const score = scoreFor(source), active = new Set(), sent = [], reasons = [];
+  const clock = new PlaybackClock();
   while (!score.ended) {
-    const frame = score.stepTick();
+    const frame = clock.advance(score);
     assert.equal(frame.fault,null);
     for (const item of eventsForTick(frame)) {
       const result = dispatch(item,active,'4.25',[],1,1);
       const reason = explainEvent(item,result,'4.25');
       if (result.writes.length || result.commands.length) {
-        sent.push({tick:frame.tick,slot:item.slot,pc:item.pc,mnemonic:item.mnemonic,
+        sent.push({tick:item.tick??frame.tick,timeMs:item.timeMs ?? frame.timeMs,slot:item.slot,pc:item.pc,mnemonic:item.mnemonic,
           writes:result.writes,commands:result.commands});
       } else {
         assert.ok(reason);

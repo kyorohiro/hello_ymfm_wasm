@@ -121,3 +121,39 @@ test('instruction stepping reproduces all duet writes, including gate expiry on 
   assert.deepEqual(song.getState(),final);
   assert.equal(await song.stepInstruction(),null);
 });
+
+test('Gate writes between ticks survive pause, resume and both kinds of stepping',async()=>{
+  const {sequence,calls}=fixture();
+  const song=sequence.create(`TRACK FM1
+TEMPO 64
+INSTR 0
+OCTAVE 3
+GATE 86
+NOTE 13, 1
+PORTAMENTO 16
+NOTE 15, 1
+END`);
+  while (await song.step()) {}
+  const expected=song.getTrace();
+  assert.deepEqual(expected.filter(g=>g.mnemonic==='Gate end').map(g=>g.timeMs),
+    [64,80,96,112,128,256,272,288,304,320]);
+  assert.ok(expected.some(g=>g.mnemonic==='Glide'));
+  song.reset();
+  while (await song.stepInstruction()) {}
+  assert.deepEqual(song.getTrace(),expected);
+  song.reset();
+  await song.play();
+  const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  const until=async predicate=>{
+    for(let i=0;i<200 && !predicate();i++) await wait(10);
+    assert.ok(predicate());
+  };
+  await until(()=>song.getTrace().some(g=>g.mnemonic==='Gate end'));
+  song.pause();
+  const count=calls.length;
+  await wait(50);
+  assert.equal(calls.length,count);
+  song.resume();
+  await until(()=>song.getState().status==='ended');
+  assert.deepEqual(song.getTrace(),expected);
+});

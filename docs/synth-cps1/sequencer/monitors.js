@@ -44,9 +44,11 @@ export function createMonitors($, showLine) {
     if (log.hidden && history.length) return;
     const body = log.querySelector('tbody');
     body.replaceChildren();
-    for (const {tick,slot,line,bytes} of history.slice().reverse()) {
+    for (const {tick,timeMs,slot,line,bytes} of history.slice().reverse()) {
       const row = body.insertRow();
-      row.insertCell().textContent = tick ?? '—';
+      const tickCell = row.insertCell();
+      tickCell.textContent = tick ?? '—';
+      if (Number.isFinite(timeMs)) tickCell.title = 'Preview time · '+timeMs+' ms';
       row.insertCell().textContent = slot;
       const cell = row.insertCell();
       if (line) {
@@ -62,13 +64,13 @@ export function createMonitors($, showLine) {
     refresh() { renderFm(); renderPcm(); renderLog(); },
     record(tick, state, groups) {
       tracks = state.tracks;
-      for (const {slot,line,writes,commands,tick:eventTick=tick} of groups) {
+      for (const {slot,line,writes,commands,timeMs,tick:eventTick=tick} of groups) {
         for (const {register,value} of writes) {
           inspector.observeWrite(register,value);
           if (register >= 0x28 && register < 0x30) pitched.add(register - 0x28);
         }
         const bytes = writes.length ? writes.map(w=>hex(w.register)+'←'+hex(w.value)) : commands.map(hex);
-        history.push({tick:eventTick,slot,line,bytes:bytes.join(' ')});
+        history.push({tick:eventTick,timeMs,slot,line,bytes:bytes.join(' ')});
       }
       history.splice(0,Math.max(0,history.length-64));
       renderFm();

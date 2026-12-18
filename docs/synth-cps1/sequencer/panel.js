@@ -2,7 +2,7 @@
 import {installSequenceLanguage, validateSequence} from './language.js';
 import {trackFields, explainEvent} from './inspection.js';
 import {createMonitors} from './monitors.js';
-import {AuditionClock} from './audition-clock.js';
+import {PlaybackClock} from './audition-clock.js';
 import {playableSamples} from '../sample-view.js';
 import {createOkiAuditionRom, okiStopByte} from './oki-audition.js';
 import {loadMonacoRuntime} from '../../playground/playground_monaco.js?v=fm2610-code-monaco-1';
@@ -107,7 +107,7 @@ export function setupSequencer($, audio) {
   let generation = 0, pendingAudio = false;
   const play = $('seqPlay'), pause = $('seqPause');
   let playing = false, paused = false, timer, deadline = 0, remaining = 0;
-  let clock = new AuditionClock();
+  let clock = new PlaybackClock();
   function controls() {
     instruction.disabled = step.disabled = !currentPath || !!binary?.problem || playing || pendingAudio || !!score?.ended || !!score?.getState().fault;
     play.disabled = !currentPath || !!binary?.problem || playing || paused || pendingAudio;
@@ -150,7 +150,7 @@ export function setupSequencer($, audio) {
     status.textContent = binary?.problem ? 'Inspection only · '+binary.problem : '';
     if (binary) selectView(view);
     else if ($('seqSource').hidden) selectView('seqSource');
-    clock = new AuditionClock();
+    clock = new PlaybackClock();
     remaining = 0;
     controls();
   }
@@ -252,7 +252,7 @@ export function setupSequencer($, audio) {
         score = Cps1Score.fromBinary(built.bytes,options);
         lines = built.lines;
       }
-      const frame = single ? score.stepInstruction() : score.stepTick();
+      const frame = clock.advance(score,{single,live:playing});
       const state = score.getState();
       for (const row of frame.instructions) lastPcs.set(row.slot,row.pc);
       table.replaceChildren();
@@ -309,7 +309,7 @@ export function setupSequencer($, audio) {
         if (result.writes.length || result.commands.length) {
           badge.textContent = 'Pending · ';
           deliveries.push({badge, fm:result.writes.length > 0});
-          groups.push({tick:item.tick ?? frame.tick,slot:item.slot,line,writes:result.writes,commands:result.commands});
+          groups.push({tick:item.tick ?? frame.tick,timeMs:item.timeMs ?? frame.timeMs,slot:item.slot,line,writes:result.writes,commands:result.commands});
         } else {
           badge.textContent = 'No write · ';
           if (item.mnemonic === 'NOTE') skippedNotes.set(item.slot,'Tick '+frame.tick+(binary?' · PC ':' · Line ')+line+' · '+reason);
@@ -348,7 +348,7 @@ export function setupSequencer($, audio) {
         }
       }
       monitors.record(frame.tick,state,groups);
-      remaining = clock.frameDelay(frame);
+      remaining = frame.delay;
       if (score.ended) {
         cancelPlayback();
         stopChips();

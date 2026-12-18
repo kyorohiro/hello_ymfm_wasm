@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {fmGateWindow} from '../docs/synth-cps1/sequencer/fm-note.js';
+import {PlaybackClock} from '../docs/synth-cps1/sequencer/audition-clock.js';
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
 import {eventsForTick} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {assembleSong} from '../docs/synth-cps1/sequencer/assembler.js';
@@ -25,25 +25,15 @@ for(const early of [true,false]){
     bytes.forEach((v,i)=>patch[base+i]=v);
     (early?demoFm200:demoFm425).forEach((v,i)=>patch[(early?0x10db:0x1222)+i]=v);
     const score=Cps1Score.fromBinary(bytes,{version,base,fmInstrumentTable:early?demoFm200:demoFm425});
+    const clock=new PlaybackClock();
     const expected=parts.map(()=>[]);
     while(!score.ended){
-      const frame=score.stepTick();
+      const frame=clock.advance(score,{live:true});
       if(frame.fault)throw Error(frame.fault.message);
-      if(gateMode && tempo!==256){
-        for(const row of frame.instructions){
-          if(row.mnemonic!=='NOTE')continue;
-          const ch=Number(row.slot.slice(2))-1;
-          const state=score.getState().tracks[row.slot];
-          const {attack,first,last}=fmGateWindow(frame.tick,state.wait,state.gateFactor,tempo);
-          if(!row.fmPreview.legato)expected[ch].push([attack,120+ch]);
-          if(!(state.noteFlags&64))for(let t=first;t<=last;t++)expected[ch].push([t,ch]);
-        }
-        continue;
-      }
       for(const event of eventsForTick(frame)){
         for(const {register:r,value:v} of event.fmPreview?.writes??[]){
           if(gateMode){
-            if(r===8)expected[Number(event.slot.slice(2))-1].push([frame.tick,v]);
+            if(r===8)expected[Number(event.slot.slice(2))-1].push([frame.timeMs/16,v]);
           }else if((r>=40&&r<56)||(r===8&&(v&120)))expected[Number(event.slot.slice(2))-1].push([r,v]);
         }
       }

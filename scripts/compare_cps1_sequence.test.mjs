@@ -26,7 +26,7 @@ test('binary and text score deadlines agree across gates and simultaneous OKI st
   const a=scoreWrites(source,{ticks:4});
   assert.deepEqual(scoreWrites(image,{ticks:4}),a);
   assert.deepEqual(a.writes.slice(28).map(w=>[w.sample,w.chip,w.value]),
-    [[0,'MSM6295',139],[0,'MSM6295',17],[11290,'YM2151',0],[16934,'YM2151',0]]);
+    [[0,'MSM6295',139],[0,'MSM6295',17],...Array.from({length:9},(_,i)=>[Math.round((16+i)*16*44.1),'YM2151',0])]);
   assert.throws(()=>scoreWrites(source,{ticks:0}),/ticks/);
 });
 

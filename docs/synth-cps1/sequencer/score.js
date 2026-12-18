@@ -69,6 +69,8 @@ export class Cps1Score {
     for (const [, track] of this.#tracks) track.reset();
   }
 
+  get driverGates() { return this.#version === '2.00' || this.#version === '4.25'; }
+
   get globalTranspose() { return this.#globalTranspose; }
 
   get ended() {
@@ -174,7 +176,7 @@ export class Cps1Score {
             const transposeByte = early ? 0 : record?.[0] ?? 0;
             const instrumentTranspose = transposeByte < 128 ? transposeByte : transposeByte - 256;
             const transpose = this.#globalTranspose + instrumentTranspose;
-            const modeled = this.#version === '2.00' || this.#version === '4.25';
+            const modeled = this.driverGates;
             const pitch = fmBasePitch(state,transpose);
             const target = pitch*4 + ((state.bendRaw << 24) >> 24);
             const channel = Number(slot.slice(2))-1;
@@ -183,6 +185,8 @@ export class Cps1Score {
             if (row.fmPreview.writes) {
               if (record && !early) row.fmPreview.writes.unshift(...fm425VolumeWrites(
                 channel,record,this.#fmVolumes.get(slot),pitch/64+1));
+              if (modeled) row.fmGate = {duration:state.wait,factor:state.gateFactor,
+                enabled:!!keyMask && !(state.noteFlags & 0x40)};
               this.#targets.set(slot,target);
               if (row.fmPreview.slide) this.#slides.set(slot,{...row.fmPreview.slide,pc:row.pc});
               this.#openGates.delete(slot);

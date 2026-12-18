@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {assembleSong} from './assembler.js';
-import {AuditionClock} from './audition-clock.js';
+import {PlaybackClock} from './audition-clock.js';
 import {dispatch, duetTable, eventsForTick} from './dispatch.js';
 import {demoFm200, demoFm425} from './fm-audition.js';
 import {createOkiAuditionRom, okiStartBytes} from './oki-audition.js';
@@ -33,7 +33,7 @@ export function createSequenceApi(host) {
     const defaults = version === '4.25' ? {fmInstrumentTable:demoFm425,okiInstrumentTable:duetTable} : version === '2.00' ? {fmInstrumentTable:demoFm200} : {};
     const score = Cps1Score.fromBinary(bytes,{...defaults,...options,version,base});
     const audible = new Set(), trace = [];
-    let clock = new AuditionClock(), timer, deadline, delay = 0, state = 'ready';
+    let clock = new PlaybackClock(), timer, deadline, delay = 0, state = 'ready';
     function stop() {
       generation++;
       clearTimeout(timer);
@@ -48,7 +48,7 @@ export function createSequenceApi(host) {
       score.reset();
       audible.clear();
       trace.length = 0;
-      clock = new AuditionClock();
+      clock = new PlaybackClock();
       state = 'ready';
     }
     let generation = 0;
@@ -65,7 +65,7 @@ export function createSequenceApi(host) {
       return current;
     }
     function advance(single=false) {
-      const frame = single ? score.stepInstruction() : score.stepTick();
+      const frame = clock.advance(score,{single,live:state === 'playing'});
       if (frame.fault) {
         stop();
         throw Error(frame.fault.slot+' · '+frame.fault.message);
@@ -76,12 +76,12 @@ export function createSequenceApi(host) {
         if (!group.writes.length && !group.commands.length) continue;
         writes.push(...group.writes);
         commands.push(...group.commands);
-        trace.push({tick:item.tick ?? frame.tick,slot:item.slot,pc:item.pc,mnemonic:item.mnemonic,
+        trace.push({tick:item.tick ?? frame.tick,timeMs:item.timeMs ?? frame.timeMs,slot:item.slot,pc:item.pc,mnemonic:item.mnemonic,
           writes:group.writes,commands:group.commands});
       }
       if (trace.length > 1024) trace.splice(0,trace.length-1024);
       if (writes.length || commands.length) host.write(writes,commands);
-      delay = clock.frameDelay(frame);
+      delay = frame.delay;
       if (score.ended) {
         stop();
         state = 'ended';

@@ -23,7 +23,7 @@ interface Cps1Song {
   step():Promise<Cps1Frame|null>;
   stepInstruction():Promise<Cps1Frame|null>;
   getState():{tick:number|null;status:string;ended:boolean;fault:{slot:string;pc:number;message:string}|null;tracks:Partial<Record<Cps1Slot,Cps1TrackState>>};
-  getTrace():{tick:number;slot:Cps1Slot;pc:number;mnemonic:string;writes:Cps1Write[];commands:number[]}[];
+  getTrace():{tick:number;timeMs:number;slot:Cps1Slot;pc:number;mnemonic:string;writes:Cps1Write[];commands:number[]}[];
 }
 declare const cps1: {sequence:{
   build(source:Cps1Source,options?:{version?:Cps1Version;base?:number}):Uint8Array;

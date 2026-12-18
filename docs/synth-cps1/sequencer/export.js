@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {Cps1Score} from './score.js';
-import {AuditionClock} from './audition-clock.js';
+import {PlaybackClock} from './audition-clock.js';
 import {eventsForTick, dispatch} from './dispatch.js';
 import {playableSamples} from '../sample-view.js';
 import {okiStartBytes} from './oki-audition.js';
@@ -18,12 +18,12 @@ export async function exportTrace(bytes, options, sampleBank, voice, attenuation
   okiStartBytes(1,voice,attenuation);
   const {version,base,headerAddress,fmInstrumentTable,okiInstrumentTable} = options;
   const score = Cps1Score.fromBinary(bytes,options);
-  const phrases = playableSamples(sampleBank), audible = new Set(), clock = new AuditionClock();
+  const phrases = playableSamples(sampleBank), audible = new Set(), clock = new PlaybackClock();
   const writes = [];
   let elapsed = 0, completed = 0, instructions = 0;
-  while (completed<ticks && !score.ended) {
+  while ((completed<ticks || clock.hasUpdates) && !score.ended) {
     if (!Number.isFinite(elapsed)) throw Error('Tempo stopped before requested tick.');
-    const frame = score.stepTick();
+    const frame = clock.advance(score,{live:true});
     if (frame.fault) throw Error(frame.fault.slot+' '+frame.fault.message);
     instructions += frame.instructions.length;
     if (instructions>100000) throw Error('Too many instructions. Reduce the tick window.');
@@ -36,8 +36,8 @@ export async function exportTrace(bytes, options, sampleBank, voice, attenuation
       for (const value of commands) writes.push({...origin,chip:'MSM6295',register:0,value});
       if (writes.length>50000) throw Error('Too many writes. Reduce the tick window.');
     }
-    elapsed += clock.frameDelay(frame);
-    completed++;
+    elapsed += frame.delay;
+    if (!frame.subtick) completed++;
   }
   if (!writes.length) throw Error('No chip writes in this window. Check ticks and instrument banks.');
   const [imageSha256,fmSha256,okiSha256,sampleSha256] = await Promise.all(

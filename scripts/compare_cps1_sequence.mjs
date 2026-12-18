@@ -5,7 +5,7 @@ import {resolve,dirname} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {assembleSong} from '../docs/synth-cps1/sequencer/assembler.js';
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
-import {AuditionClock} from '../docs/synth-cps1/sequencer/audition-clock.js';
+import {PlaybackClock} from '../docs/synth-cps1/sequencer/audition-clock.js';
 import {dispatch,duetTable,eventsForTick} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {demoFm200,demoFm425} from '../docs/synth-cps1/sequencer/fm-audition.js';
 import {createOkiAuditionRom,okiStartBytes} from '../docs/synth-cps1/sequencer/oki-audition.js';
@@ -24,13 +24,14 @@ export function scoreWrites(input,{version='4.25',base=0x4000,headerAddress=base
     options.okiInstrumentTable=okiInstrumentTable??undefined;
   }
   const bytes=typeof input==='string'?assembleSong(input,options):input;
-  const score=Cps1Score.fromBinary(bytes,options), clock=new AuditionClock();
+  const score=Cps1Score.fromBinary(bytes,options), clock=new PlaybackClock();
   const audible=new Set(), phrases=playableSamples(sampleBank), writes=[];
-  let ms=0;
-  for(let tick=0;tick<ticks && !score.ended;tick++){
-    const frame=score.stepTick();
+  let ms=0, boundary=0;
+  for(let count=0;(count<ticks || clock.hasUpdates) && !score.ended;){
+    const frame=clock.advance(score,{live:true});
+    const tick=frame.tick;
+    if(!frame.subtick) count++;
     if(frame.fault) throw Error(frame.fault.slot+' '+frame.fault.message);
-    const start=writes.length;
     for(const item of eventsForTick(frame)){
       const {writes:fm,commands}=dispatch(item,audible,version,phrases,voice,attenuation);
       const origin={sample:Math.round(ms*44.1),tick,pc:item.pc,slot:item.slot,mnemonic:item.mnemonic};
@@ -38,8 +39,12 @@ export function scoreWrites(input,{version='4.25',base=0x4000,headerAddress=base
       for(const value of commands) writes.push({...origin,chip:'MSM6295',register:0,value});
       if(writes.length>1000000) throw Error('Reduce the tick window');
     }
-    const delay=clock.frameDelay(frame);
-    if(onTick) onTick(score.getState(),clock.tempo,ms,writes.slice(start));
+    const delay=frame.delay;
+    // RAM snapshots compare all writes since the preceding tick boundary.
+    if(onTick && !frame.subtick) {
+      onTick(score.getState(),clock.tempo,ms,writes.slice(boundary));
+      boundary=writes.length;
+    }
     ms+=delay;
     if(!Number.isFinite(ms) && tick+1<ticks && !score.ended) throw Error('Tempo stopped before requested tick');
   }

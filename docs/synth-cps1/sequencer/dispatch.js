@@ -5,10 +5,10 @@ import {okiStartBytes} from './oki-audition.js';
 export const duetTable = Uint8Array.of(0x80,1,0,0, 0x80,11,0,0);
 
 export function eventsForTick(frame) {
-  const releases = frame.gateReleases.map(({slot,notePc,noteTick,write,tick}) => ({
-    slot, tick, pc:notePc, mnemonic:'Gate end', operands:['(note at tick '+noteTick+')'], fmPreview:{writes:[write]}
+  const releases = frame.gateReleases.map(({slot,notePc,noteTick,write,tick,timeMs}) => ({
+    slot, tick, timeMs, pc:notePc, mnemonic:'Gate end', operands:['(note at tick '+noteTick+')'], fmPreview:{writes:[write]}
   }));
-  const timed = frame.updates ? [...releases,...frame.updates].sort((a,b)=>a.tick-b.tick) : releases;
+  const timed = frame.updates ? [...releases,...frame.updates].sort((a,b)=>a.tick-b.tick || (a.timeMs ?? 0)-(b.timeMs ?? 0)) : releases;
   return [...timed, ...frame.instructions];
 }
 

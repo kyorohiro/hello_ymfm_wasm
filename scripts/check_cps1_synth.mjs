@@ -211,13 +211,13 @@ try {
   await page.click('#seqPause');
   await page.waitForFunction(()=>document.querySelector('#seqStatus').textContent==='Tick 6 · End');
   const playEvents = await page.evaluate(([fm,oki])=>({
-    fm:window.fmBatches.slice(fm),oki:window.okiAuditions.slice(oki).map(item=>item.bytes)
+    fm:window.fmBatches.slice(fm).flat(),oki:window.okiAuditions.slice(oki).map(item=>item.bytes)
   }),beforePlay);
   await page.click('#seqReset');
   const beforeStep = await counts();
   for(let tick=0;tick<=6;tick++) await page.click('#seqStep');
   assert.deepEqual(await page.evaluate(([fm,oki])=>({
-    fm:window.fmBatches.slice(fm),oki:window.okiAuditions.slice(oki).map(item=>item.bytes)
+    fm:window.fmBatches.slice(fm).flat(),oki:window.okiAuditions.slice(oki).map(item=>item.bytes)
   }),beforeStep),playEvents);
   assert.deepEqual(playEvents.oki,[[0x8b,0x24]]);
   await page.click('#seqPlay');
