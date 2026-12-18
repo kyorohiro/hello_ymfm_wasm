@@ -124,6 +124,11 @@ def run(root, game, command, batch=None):
         if batch:
             edits = ['local rom=machine.memory.regions[":audiocpu"]']
             edits.extend(f'rom:write_u8({int(k)},{int(v)})' for k,v in batch['patch'].items())
+            if batch.get('dispatch200'):
+                edits.append("""table.insert(cps1_bus_taps,space:install_read_tap(0x0891,0x0b1b,
+                    "dispatch200",function(a,d)
+                        if a==0x0891 or a==0x0892 or (a>=0x08c3 and a<=0x08c5) or a==0x0b1b then print(string.format("ENTRY %04X",a)) end
+                    end))""")
             if batch.get('observe'):
                 edits.append(status_taps)
             if batch.get('stopProbe'):
@@ -131,6 +136,8 @@ def run(root, game, command, batch=None):
                     "oki_cache",function(a,d) record("R",a,d) end))""")
             script = probe.replace('print("SEND")', '\n'.join(edits)+'\nprint("SEND")')
         env = {k:v for k,v in os.environ.items() if not k.startswith('CPS1_')}
+        if batch and batch.get('dispatch200'):
+            env.update(CPS1_RAM_FIRST='D01C', CPS1_RAM_LAST='D01C')
         if batch and batch.get('name','').startswith('gates'):
             env.update(CPS1_VECTOR='0038', CPS1_RAM_FIRST='D000' if batch.get('tempoWrites') else 'D280', CPS1_RAM_LAST='D3FF')
         if batch and batch.get('sends'):
@@ -166,6 +173,8 @@ def run(root, game, command, batch=None):
             if result.returncode or 'SEND\n' not in result.stdout:
                 raise RuntimeError(result.stderr[-500:] + result.stdout[-300:])
             if batch:
+                if batch.get('dispatch200'):
+                    return result.stdout.partition('SEND\n')[2]
                 if batch.get('name','').startswith('bus-'):
                     if 'lengths' in batch:
                         return check_busy(result.stdout.partition('SEND\n')[2],batch)
@@ -1067,6 +1076,64 @@ def check_pitch(log, batch):
           batch['name'], sum(map(len, batch['expected'])), flush=True)
 
 
+def dispatch200(root):
+    # One controlled track. Inspect $00's actual entry to locate the end
+    # of the vector table, without jumping through an out-of-table vector.
+    for slot in (0, 8):
+        baseline = None
+        for with19 in (False, True):
+            patch = dict.fromkeys(range(0x1f16,0x1f2f), 0)
+            patch[0x1f17+2*slot] = 0x1f
+            patch[0x1f18+2*slot] = 0x30
+            data = [5,1,0,8,1,0,0,32]
+            for group in range(32):
+                if with19:
+                    for operand in range(group*8, group*8+8):
+                        data.extend([0x19,operand])
+                data.extend([7, 6 if slot else 96, 45])
+            data.extend([32,23])
+            patch.update({0x1f30+i:v for i,v in enumerate(data)})
+            log = run(root,'1941',0x40,dict(patch=patch,dispatch200=True))
+            update = -1
+            writes, reads, entries = [], [], []
+            register = None
+            timers = 0
+            for line in log.splitlines():
+                if line.startswith('ENTRY '):
+                    entries.append(line.split()[1])
+                if line.startswith('FETCH '):
+                    _,pc,addr,ix,*_ = line.split()
+                    if pc=='0B36' and int(ix,16)==0xd280+slot*32:
+                        reads.append(int(addr,16))
+                if not line.startswith('CPS1BUS '):
+                    continue
+                _,_,_,pc,access,port,value = line.split()
+                if (pc,access,port)==('00E3','W','D01C'):
+                    update += 1
+                if access != 'W':
+                    continue
+                if port == 'F000':
+                    register = int(value,16)
+                if 0 <= update <= 101 and port in ('F001','F002'):
+                    if port == 'F001' and register in (16,17,18,20):
+                        timers += 1
+                    else:
+                        writes.append((update,register if port=='F001' else port,value))
+            if reads != list(range(0x1f30,0x1f30+len(data))):
+                raise ValueError(f'Unexpected score fetches: {reads[:12]} ({len(reads)})')
+            expected = ['0891','0892','08C5'] * 2 + ['08C3','08C4','0B1B'] * (256 if with19 else 0)
+            if entries != expected:
+                raise ValueError(f'Unexpected handler entries: {entries[:6]} ({len(entries)})')
+            if not with19:
+                baseline = writes
+                initial_timers = timers
+            elif writes != baseline or not writes:
+                i = next((i for i,pair in enumerate(zip(writes,baseline)) if pair[0]!=pair[1]),min(len(writes),len(baseline)))
+                raise ValueError(f'Changed chip writes on slot {slot}: {i} {writes[i:i+5]} vs {baseline[i:i+5]}')
+            else:
+                print('1941', 'OKI1' if slot else 'FM1', len(reads), 'fetches,', len(writes), 'non-timer writes matched, timer writes', initial_timers, timers)
+
+
 def volume_sweep(root, mode):
     batches = json.loads(subprocess.check_output(['node', scripts / 'cps1_oki_volume_probe.mjs', mode]))
     for batch in batches:
@@ -1082,6 +1149,9 @@ def volume_sweep(root, mode):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[2] == '--dispatch200':
+        dispatch200(Path(sys.argv[1]).resolve())
+        sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] in ('--oki-volume', '--oki-volume200'):
         volume_sweep(Path(sys.argv[1]).resolve(), sys.argv[2])
         sys.exit(0)
@@ -1123,6 +1193,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --pitch | --gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-volume | --oki-volume200 | --oki-stop | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --pitch | --gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {assembleSong} from './assembler.js';
-import {usesRelativeBranches} from './encoding.js';
+import {supportsCommand, usesRelativeBranches} from './encoding.js';
 import {slotOrder} from './song-header.js';
 import {readFm200Table, readFm425Table} from './fm-audition.js';
 import {readOkiInstrumentTable} from './oki-phrase.js';
@@ -33,6 +33,7 @@ const commands = new Map([
   ['GOTO', [['label or address'], 'Jump to a local label or 16-bit address.']],
   ['END', [[], 'End this track.']],
   ['PAN', [[byte], 'V2.00 routes with bits 7–6. V4.25 FM preview supports 0 left, 16 center and 32 right.']],
+  ['SKIP_BYTE', [[byte], '1941 (2.00) reads one byte. No sound change observed.']],
   ['MASTER_VOL', [[byte], '4.25 Driver slots share this level across OKI tracks. FM scaling remains unverified.']],
   ['DB', [[byte,'…'], 'Insert raw bytes into the track.']]
 ]);
@@ -47,7 +48,7 @@ export function suggestions(lines,index,prefix,options) {
   if (prefix.includes(';;')) return [];
   const relative = usesRelativeBranches(options.version);
   if (/^\s*[\w.]*$/.test(prefix)) {
-    return [...commands.keys()].filter(name=>name!=='LOOP.L'||relative).map(label=>{
+    return [...commands.keys()].filter(name=>supportsCommand(options.version,name) && (name!=='LOOP.L'||relative)).map(label=>{
       const help = commandHelp(label);
       return {label,detail:help.label,documentation:help.documentation};
     });
@@ -113,7 +114,7 @@ export function installSequenceLanguage(monaco,getOptions) {
     provideHover(model,pos) {
       const word = model.getWordAtPosition(pos);
       const name = word?.word.toUpperCase();
-      if (!commands.has(name) || model.getLineFirstNonWhitespaceColumn(pos.lineNumber)!==word.startColumn ||
+      if (!commands.has(name) || !supportsCommand(getOptions().version,name) || model.getLineFirstNonWhitespaceColumn(pos.lineNumber)!==word.startColumn ||
           model.getLineContent(pos.lineNumber)[word.endColumn-1]===':') return;
       const help = commandHelp(name);
       return {contents:[{value:'**'+help.label+'**'},{value:help.documentation}]};
@@ -124,7 +125,7 @@ export function installSequenceLanguage(monaco,getOptions) {
     provideSignatureHelp(model,pos) {
       const prefix = model.getLineContent(pos.lineNumber).slice(0,pos.column-1);
       const name = /^\s*([\w.]+)\s/.exec(prefix)?.[1].toUpperCase();
-      if (!commands.has(name) || prefix.includes(';;')) return;
+      if (!commands.has(name) || !supportsCommand(getOptions().version,name) || prefix.includes(';;')) return;
       const help = commandHelp(name);
       if (!help.parameters.length) return;
       const activeParameter = Math.min(prefix.split(',').length-1,help.parameters.length-1);

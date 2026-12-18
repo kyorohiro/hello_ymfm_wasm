@@ -7,6 +7,13 @@ export const controls = [
 ];
 export const settings = ['PAN', null, 'MASTER_VOL', null, null, null, null, null];
 
+// 1941's jump table ends immediately before the handler for opcode $00.
+export function supportsCommand(version,name) {
+  if (name === 'SKIP_BYTE') return version === '2.00';
+  if (name === 'MASTER_VOL') return version !== '2.00';
+  return true;
+}
+
 export function usesRelativeBranches(version) {
   if (!revisions.includes(version)) throw new RangeError('Unsupported CPS1 revision: ' + version);
   return version === '5.00' || version === '5.02';

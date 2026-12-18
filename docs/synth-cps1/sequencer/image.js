@@ -26,7 +26,7 @@ export function inspectImage(bytes, {version,base,headerAddress}) {
   while (pending.length) {
     const pc = pending.pop();
     if (rows.has(pc)) continue;
-    const row = decodeInstruction(bytes,pc-base,base,relative);
+    const row = decodeInstruction(bytes,pc-base,base,relative,version);
     rows.set(pc,row);
     const next = pc+row.bytes.length;
     if (row.status === 'decoded') {

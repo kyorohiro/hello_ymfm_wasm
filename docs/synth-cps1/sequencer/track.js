@@ -75,7 +75,7 @@ export class Cps1Track {
     const fault = message => Error('CPS1 ' + this.#version + ' at $' +
       state.pc.toString(16).padStart(4, '0') + ': ' + message);
     if (offset < 0 || offset >= this.#input.length) throw fault('PC outside track slice');
-    const row = decodeInstruction(this.#input, offset, this.#base, this.#relative);
+    const row = decodeInstruction(this.#input, offset, this.#base, this.#relative, this.#version);
     if (row.status !== 'decoded') throw fault(row.status + ' instruction: ' + row.operands.join(', '));
     const [op, value] = row.bytes;
     let next = (state.pc + row.bytes.length) & 0xffff;
@@ -91,6 +91,8 @@ export class Cps1Track {
       state.noteFlags = (state.noteFlags & (op === 4 ? 0x97 : 0xf8)) | value;
     } else if (op === 5) {
       state.tempoRaw = value * 256 + row.bytes[2];
+    } else if (row.mnemonic === 'SKIP_BYTE') {
+      // 1941 consumes the operand without latching a score parameter.
     } else if (parameters.has(op)) {
       state[parameters.get(op)] = value;
     } else if (op >= 0x0e && op <= 0x11) {

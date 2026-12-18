@@ -75,6 +75,11 @@ await song.play();
 
 ### 1941 2.00 driver slots
 
+In 2.00, step through `SKIP_BYTE $17` followed by `END`. The PC advances
+two bytes before the track ends. The first $17 is data. This profile
+rejects `MASTER_VOL` and stops at raw $1A–$1F. See the
+[1941 dispatch measurements](VERIFICATION.md#1941-opcode-table-boundary).
+
 Select **2.00**, enable **Driver slots** and step through the duet.
 At tick 3 OKI1 sends Stop $08. The next driver update sends $81 $10.
 The trace labels this **OKI start** and links back to the NOTE. In Code use
@@ -246,7 +251,7 @@ node scripts/disassemble_cps1_track.mjs 4.25 0x4000 phrase.bin --source
 
 The [assembler](assembler.js) exports `assembleTrack(source, {version, base})` and returns a Uint8Array. Mnemonics are case-insensitive. Labels are case-sensitive and appear on their own lines. Numbers use decimal, `$hex` or `0xhex`. Byte operands represent raw unsigned values (for example, `$FF` for a signed transpose of −1).
 
-Place `LOOP 0, 2, phrase` before END to branch back using loop slot 0. Through 4.25, LOOP writes a 16-bit absolute target. In 5.00/5.02, LOOP uses a backwards distance of 0–127 bytes from the instruction end. Use `LOOP.L` for the negative 16-bit displacement form. Explicit widths keep label layout predictable and preserve both encodings when editing an existing track. GOTO and LOOP_BREAK take labels or numeric addresses. Unknown bytes can be entered as `DB $19, $00`. The disassembler’s `--source` output preserves the original bytes, including unknown instructions and truncated tails.
+Place `LOOP 0, 2, phrase` before END to branch back using loop slot 0. Through 4.25, LOOP writes a 16-bit absolute target. In 5.00/5.02, LOOP uses a backwards distance of 0–127 bytes from the instruction end. Use `LOOP.L` for the negative 16-bit displacement form. Explicit widths keep label layout predictable and preserve both encodings when editing an existing track. GOTO and LOOP_BREAK take labels or numeric addresses. Unknown bytes can be entered as `DB $1F, $00`. The disassembler’s `--source` output preserves the original bytes, including unknown instructions and truncated tails.
 
 ## Step through one track
 

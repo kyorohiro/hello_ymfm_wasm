@@ -1388,7 +1388,38 @@ matched in relative order at TEMPO 128, 256 and 320 with FM4 or FM1–8.
   second byte is `(0x10 << (V - 1)) | ((8 - VOL) & 255)`. The low nibble
   selects attenuation. Underflow can set additional voice bits. The tests
   compare command requests, not whether all requested voices sounded.
-- Separate exploratory $1A streams did not retain the expected attack
-  sequence. Their operand interpretation remains unresolved. No 4.25
-  master scaling or effect priority is applied to 2.00. Exact IRQ duration,
+- The [dispatch probe](#1941-opcode-table-boundary) explains why $1A
+  disrupted the attack sequence. No 4.25 master scaling or effect
+  priority is applied to 2.00. Exact IRQ duration,
   concurrent SFX and zero-delay note collisions remain unverified.
+
+## 1941 opcode table boundary
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --dispatch200`
+with the 1941 program identified above. MAME 0.289 runs command $40 with
+an original score in memory at $1F16 and one track at $1F30. Repeat for
+FM1 and OKI1. The read tap checks these address sequences in order.
+
+| Score opcode | Vector reads | Handler entry |
+| --- | --- | --- |
+| $00 | $0891, $0892 | $08C5 |
+| $19 | $08C3, $08C4 | $0B1B |
+
+The table occupies 52 bytes from $0891 through $08C4. In a separate
+exploratory trace, $18 used $08C1–$08C2 and entered $0AFF. With $1A
+at $1F36, both slots read $08C5–$08C6 and jumped to $203E in the
+score area. Those vector bytes are actually the start of the $00 handler.
+The repeatable test avoids that jump. Tetorica stops at $1A–$1F rather
+than executing arbitrary score data. This finding applies to the tested
+1941 program only. SF2CE has a separate $1A handler.
+
+The $19 handler calls the byte reader at $0B1F and returns via $0B1E.
+Each track toggles $00 twice, then plays 32 attacks. Insert eight $19
+commands before each attack, sweeping all 256 operand values once.
+Each modified track fetched 618 consecutive score bytes and entered
+$0B1B 256 times. Compare against the same track omitting those commands.
+Across updates 0–101, all 282 FM1 and 96 OKI1 non-timer writes matched
+by update, destination, value and order. Each run included 1,650 YM
+timer writes. Their interleaving can change, including $12/$14 during
+update 3. This test establishes neither cycle equality nor the absence
+of other RAM effects. SKIP_BYTE describes the observed score behavior.

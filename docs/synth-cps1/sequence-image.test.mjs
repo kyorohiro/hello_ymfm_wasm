@@ -52,3 +52,14 @@ test('unsafe destinations, unknown and incomplete instructions stay inspectable'
   assert.equal(unknown.rows.size,1);
   assert.deepEqual(unknown.rows.get(0x4019).bytes,[0x19,1]);
 });
+
+test('1941 inspection never assumes an operand or successor beyond the dispatch table',()=>{
+  const options={base:0x4000,headerAddress:0x4000,version:'2.00'};
+  for(let op=0x1a;op<=0x1f;op++){
+    const bytes=assembleSong('TRACK OKI1\nSKIP_BYTE $17\nDB '+op+', $20\nEND',options);
+    const {rows,problem}=inspectImage(bytes,options);
+    assert.match(problem,/unknown/);
+    assert.deepEqual([...rows.keys()],[0x4019,0x401b]);
+    assert.deepEqual(rows.get(0x401b).bytes,[op]);
+  }
+});

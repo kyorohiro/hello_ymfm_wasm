@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {controls, settings, usesRelativeBranches} from './encoding.js';
+import {controls, settings, supportsCommand, usesRelativeBranches} from './encoding.js';
 
 import {slotOrder, songHeaderSize} from './song-header.js';
 
@@ -10,6 +10,7 @@ for (const [i, name] of settings.entries()) {
   if (name) operations.set(name, 0x18 + i);
 }
 operations.set('END', 0x17);
+operations.set('SKIP_BYTE', 0x19);
 
 function number(token, max) {
   if (!/^(?:\$[\da-f]+|0x[\da-f]+|\d+)$/i.test(token)) throw Error('Expected a number, got ' + token);
@@ -75,6 +76,7 @@ function assembleLines(lines, version, base, lineOffset, sourceLines) {
         data.push(0);
         if (!short) data.push(0);
       } else {
+        if (!supportsCommand(version,name)) throw Error(name+' is unavailable in driver '+version);
         const op = operations.get(name);
         if (op === undefined) throw Error('Unknown instruction: ' + name);
         expect(op < 4 || op === 0x17 ? 0 : 1);

@@ -23,14 +23,19 @@ All entries below describe the [pinned VGMTrans V2 decoder and its tables](../RE
 | 16 | 2 | Unconditional jump. | Compare cycle length and event order at loop boundary. |
 | 17 | 0 | End track. | Measure key release and remaining OKI playback. |
 | 18 | 1 | Pan, reader describes 00 left, 10 hex centre, 20 hex right. | V2.00 FM writes (previous & $3F) OR operand, including low bits. V4.25 step audition routes the three anchors. Intermediate thresholds, driver update time and OKI handling remain open. |
-| 19 | 1 | Unknown. | Unknown. |
-| 1A | 1 | Reader updates sequence master volume. | [SF2CE](VERIFICATION.md#sf2ce-oki-volume) changes the shared offset for subsequent OKI starts in slot order. FM scaling and 1941 operand handling remain open. |
+| 19 | 1 | 1941 SKIP_BYTE consumes one literal. Other revisions unknown. | [1941 FM1 and OKI1](VERIFICATION.md#1941-opcode-table-boundary) matched controls for all 256 values, excluding timers. |
+| 1A | 1 | Reader updates sequence master volume. | [SF2CE](VERIFICATION.md#sf2ce-oki-volume) changes the shared offset for subsequent OKI starts in slot order. FM scaling remains open. Outside the 1941 dispatch table. |
 | 1B | 1 | Possible vibrato depth. | Unknown. |
 | 1C | 1 | Possible tremolo. | Unknown. |
 | 1D | 1 | Possible LFO rate. | Unknown. |
 | 1E | 1 | Possible LFO reset. | Unknown. |
 | 1F | 1 | Unknown. | Unknown. |
 | 20–FF | 0 | Upper three bits select duration (1–7); low five select rest (0) or note (1–31). | FM pitch/key events; OKI sample start and stop depend on revision and driver. |
+
+For 1941 (2.00), $1A–$1F have **no established operand length**.
+The widths above for those rows apply only to the reader for other
+profiles. Linear disassembly emits the opcode alone as DB. Execution and
+reachable-image inspection stop at its address.
 
 For loop destinations through 4.25, the reader takes a two-byte big-endian absolute address. In 5.00/5.02, counted loops use a one-byte backwards distance when its high bit is clear, otherwise a signed big-endian two-byte displacement. Break and unconditional jump use signed two-byte displacements. Relative offsets are based at the end of the instruction.
 

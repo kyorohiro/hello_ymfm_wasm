@@ -134,7 +134,7 @@ test('every leading byte executes one step or faults without consuming an unknow
       const target=relative?[255,op===0x16?253:252]:[0x40,0];
       const bytes=branch?[op,...(op===0x16?[]:[2]),...target]:[op,5,6];
       const track=new Cps1Track(Uint8Array.from(bytes),{version,base:0x4000});
-      if(unsupported.has(op)){
+      if(version==='2.00' ? op>=0x1a && op<0x20 : unsupported.has(op)){
         const before=track.getState();
         assert.throws(()=>track.stepInstruction(),/unknown instruction/,context);
         assert.deepEqual(track.getState(),before,context);
@@ -159,4 +159,16 @@ test('every leading byte executes one step or faults without consuming an unknow
       }
     }
   }
+});
+
+test('1941 skips a literal byte and faults at the first out-of-table opcode',()=>{
+  const track=makeTrack('SKIP_BYTE $17\nDB $1A','2.00');
+  const before=track.getState();
+  assert.deepEqual(track.stepInstruction().bytes,[0x19,0x17]);
+  assert.deepEqual(track.getState(),{...before,pc:0x4002});
+  assert.throws(()=>track.stepInstruction(),/unknown instruction/);
+  assert.equal(track.getState().pc,0x4002);
+  assert.throws(()=>makeTrack('MASTER_VOL 1','2.00'),/MASTER_VOL/);
+  assert.throws(()=>makeTrack('SKIP_BYTE 1','4.25'),/SKIP_BYTE/);
+  assert.deepEqual(makeTrack('MASTER_VOL 1').stepInstruction().bytes,[0x1a,1]);
 });

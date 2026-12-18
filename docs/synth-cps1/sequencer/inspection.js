@@ -46,6 +46,7 @@ export function explainEvent(item, result, version, driverSlots=false) {
   if (fm?.writes) return 'Preview only · no active FM patch. Set a valid INSTR';
   if (oki?.phrase) return 'Phrase '+oki.phrase+' · Empty in selected sample bank';
   if (op === 'MASTER_VOL') return 'State only · master gain not implemented in audition';
+  if (op === 'SKIP_BYTE') return 'One byte consumed · no sound change observed';
   if (op === 'REST') return 'Wait · no trigger';
   if (['END','LOOP','LOOP_BREAK','GOTO'].includes(op)) return 'Track control';
   if (op === 'TEMPO') return 'Timing only';
