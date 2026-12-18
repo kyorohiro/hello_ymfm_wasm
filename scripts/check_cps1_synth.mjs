@@ -84,6 +84,9 @@ try {
   if(process.env.MONACO_MIN) await page.waitForSelector('#seqEditor .monaco-editor');
   await page.click('#seqInstruction');
   await page.waitForFunction(()=>!document.querySelector('#seqInstruction').disabled);
+  assert.equal(await page.textContent('#seqStatus'),'Tick 0 · OKI1 REST');
+  await page.click('#seqInstruction');
+  await page.waitForFunction(()=>!document.querySelector('#seqInstruction').disabled);
   assert.equal(await page.textContent('#seqStatus'),'Tick 0 · FM1 INSTR');
   async function sequenceDownload(id){
     await page.click('#synthMenuButton');
@@ -108,7 +111,7 @@ try {
   await page.click('#seqStep');
   await page.waitForFunction(()=>!document.querySelector('#seqInstruction').disabled);
   assert.equal(await page.textContent('#seqStatus'),'Tick 0');
-  assert.equal(await page.locator('#seqTrace tbody tr').count(),2);
+  assert.equal(await page.locator('#seqTrace tbody tr').count(),1);
   assert.equal(await page.evaluate(()=>window.fmBatches.at(-1).length),7);
   await page.click('#seqReset');
   await page.click('#seqStep');
@@ -128,8 +131,8 @@ try {
   await page.click('#seqReset');
   await page.waitForFunction(() => !document.querySelector('[data-tab=fm]').hasAttribute('data-chip-active'));
   await page.click('#seqStep');
-  assert.deepEqual((await page.locator('#seqTrace tbody tr').allTextContents()).slice(1),
-    ['FM1$401B5NOTE $0D, 12DSent · TL $60←$15 · TL $68←$7F · TL $70←$7F · TL $78←$7F · KC $28←$0E · KF $30←$00 · Key On $08←$78','OKI1$402110REST 120No write · Wait · no trigger']);
+  assert.deepEqual((await page.locator('#seqTrace tbody tr').allTextContents()).filter((_,i)=>i!==1),
+    ['OKI1$402110REST 120No write · Wait · no trigger','FM1$401B5NOTE $0D, 12DSent · TL $60←$15 · TL $68←$7F · TL $70←$7F · TL $78←$7F · KC $28←$0E · KF $30←$00 · Key On $08←$78']);
   await page.getByRole('button',{name:'Show source line 5',exact:true}).click();
   if(process.env.MONACO_MIN) assert.ok(await page.locator('#seqEditor .seq-current-line').count());
   else assert.equal(await page.locator('#seqText').evaluate(e=>e.value.slice(e.selectionStart,e.selectionEnd).trim()),'NOTE 13, 1');
@@ -187,7 +190,7 @@ try {
   assert.deepEqual(await page.locator('#seqPcmMonitor tbody tr').nth(1).locator('td').allTextContents(),['2','On','11','4','0 / 1800']);
   await page.click('[aria-controls=seqWrites]');
   assert.match(await page.textContent('#seqWrites tbody'),/OKI1.*\$8B \$24/);
-  await page.locator('#seqWrites button').first().click();
+  await page.locator('#seqWrites tbody tr').filter({hasText:'OKI1'}).first().locator('button').click();
   if (!process.env.MONACO_MIN) assert.equal(await page.locator('#seqText').evaluate(e=>e.value.slice(e.selectionStart,e.selectionEnd).trim()),'NOTE 12, 1');
   await page.click('#seqPause');
   await page.click('[aria-controls=seqPcmMonitor]');
@@ -1123,6 +1126,9 @@ await opm.schedule(plan,{name:"duet",repeatSeconds:.35});`;
   await page.selectOption('#seqFollow','FM1');
   await page.click('[aria-controls=seqHex]');
   assert.deepEqual(await page.locator('#seqHex pre mark').allTextContents(),['08','00']);
+  await page.click('#seqInstruction');
+  await page.waitForFunction(()=>!document.querySelector('#seqInstruction').disabled);
+  assert.equal(await page.textContent('#seqStatus'),'Tick 0 · OKI1 REST');
   await page.click('#seqInstruction');
   await page.waitForFunction(()=>!document.querySelector('#seqInstruction').disabled);
   assert.match(await page.textContent('#seqPc'),/Next \$5021/);

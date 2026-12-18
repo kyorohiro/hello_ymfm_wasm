@@ -75,7 +75,7 @@ await song.play();
 
 ### Step instruction
 
-In Sequencer, open `duet.seq` and press Stop to rewind. Press **Step instruction** three times. Tick 0 runs FM1 INSTR, FM1 NOTE and OKI1 REST in that order. The next press advances to FM1 LOOP on tick 3. The register monitor still credits the intervening Key Off to tick 2. Manual stepping skips the elapsed listening time.
+In Sequencer, open `duet.seq` and press Stop to rewind. Press **Step instruction** three times. With driver 4.25, tick 0 runs OKI1 REST, FM1 INSTR and FM1 NOTE in that order. The next press advances to OKI1 INSTR on tick 3. The register monitor still credits the intervening Key Off to tick 2. Manual stepping skips the elapsed listening time.
 
 ```js
 const song = await cps1.sequence.load('/sequences/duet.seq');
@@ -215,7 +215,7 @@ for (let frame; (frame = score.stepTick()) !== null;) {
 }
 ```
 
-At tick 6 FM2 completes its loop and ends, and OKI1 reaches its note. OKI1 ends at tick 9. The runner visits FM1–FM8 then OKI1–OKI4 in header slot order, draining ready instructions for each slot before visiting the next. This order makes tests reproducible; the Z80's order within an IRQ still needs a reference capture. Score ticks have no wall-clock duration here. The per-track operand latches show what the track has read; the audition clock follows TEMPO writes in that slot order.
+At tick 6 FM2 completes its loop and ends, and OKI1 reaches its note. OKI1 ends at tick 9. The runner drains ready instructions for each slot before visiting the next. Driver 2.00 visits FM1–FM8 then OKI1–OKI4. Driver 4.25 visits OKI1, FM1, FM2, OKI2, FM3, FM4, OKI3, FM5, FM6, OKI4, FM7, FM8. Other revisions provisionally use header order. The last TEMPO executed determines the next increment. For example, if FM8 and OKI1 set different tempos together, OKI1 wins in 2.00 and FM8 wins in 4.25. The header and Track Monitor always list FM first. See [simultaneous TEMPO writes](VERIFICATION.md#simultaneous-tempo-writes). Score ticks have no wall-clock duration here. The per-track operand latches show what the track has read; the audition clock follows TEMPO writes in that slot order.
 
 A tick with only waiting tracks returns an empty instruction array. Gate expiry can still occur on that tick: inspect `frame.gateReleases` for the slot, original `notePc`, starting `noteTick` and register/value pair. Releases are displayed in slot order before new instruction fetches. For 2.00 and 4.25 FM, the logical preview sends Key Off on positive gate expiry and once more on the following tick. GATE 0 releases on the next tick. Use TOGGLE_TIE for legato. See [driver updates](VERIFICATION.md#fm-gate-updates) for timing limits. During portamento, optional `frame.updates` contains Glide events with the originating NOTE PC. On a decode error or a zero-time loop that exhausts the per-tick instruction budget (default 4096), the result retains the completed instructions and reports the slot, PC and cause. After a fault or the last END, further calls return null. Use `getState()` to inspect the tracks or `reset()` to replay.
 

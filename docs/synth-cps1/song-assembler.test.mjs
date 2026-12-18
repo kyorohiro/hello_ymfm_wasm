@@ -24,7 +24,11 @@ test('original duet assembles, loads and reaches both ENDs in five driver revisi
       assert.equal(frame.fault,null);
       for (const row of frame.instructions) trace.push([frame.tick,row.slot,row.mnemonic]);
     }
-    assert.deepEqual(trace, [
+    assert.deepEqual(trace, version==='4.25' ? [
+      [0,'OKI1','REST'],[0,'FM1','INSTR'],[0,'FM1','NOTE'],
+      [3,'OKI1','INSTR'],[3,'OKI1','NOTE'],[3,'FM1','LOOP'],[3,'FM1','NOTE'],
+      [6,'OKI1','END'],[6,'FM1','LOOP'],[6,'FM1','END']
+    ] : [
       [0,'FM1','INSTR'],[0,'FM1','NOTE'],[0,'OKI1','REST'],
       [3,'FM1','LOOP'],[3,'FM1','NOTE'],[3,'OKI1','INSTR'],[3,'OKI1','NOTE'],
       [6,'FM1','LOOP'],[6,'FM1','END'],[6,'OKI1','END']

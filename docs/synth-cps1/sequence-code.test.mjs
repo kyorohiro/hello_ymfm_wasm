@@ -71,7 +71,7 @@ test('sample bank, explicit OKI voice, attenuation and instrument tables',async(
   const song=await sequence.load('/sequences/duet.seq',{sampleBank:'/banks/kit.rom',
     fmInstrumentTable:demoFm425,okiInstrumentTable:Uint8Array.of(128,1,0,0,128,2,0,0),voice:4,attenuation:3});
   for(let i=0;i<=3;i++) await song.step();
-  assert.deepEqual(song.getTrace().at(-1).commands,[0x82,0x83]);
+  assert.deepEqual(song.getTrace().find(g=>g.slot==="OKI1").commands,[0x82,0x83]);
   assert.throws(()=>sequence.create(source,{voice:5}),RangeError);
   await assert.rejects(sequence.load('/missing.seq'),/Unknown file/);
   await assert.rejects(sequence.load(new Uint8Array(1)),/header/);
@@ -116,7 +116,7 @@ test('instruction stepping reproduces all duet writes, including gate expiry on 
     assert.equal(frame.instructions.length,1);
     steps.push([frame.tick,frame.instructions[0].mnemonic,frame.tickComplete]);
   }
-  assert.deepEqual(steps.slice(0,4),[[0,'INSTR',false],[0,'NOTE',false],[0,'REST',true],[3,'LOOP',false]]);
+  assert.deepEqual(steps.slice(0,4),[[0,'REST',false],[0,'INSTR',false],[0,'NOTE',true],[3,'INSTR',false]]);
   assert.deepEqual(song.getTrace(),expected);
   assert.deepEqual(song.getState(),final);
   assert.equal(await song.stepInstruction(),null);

@@ -2,6 +2,7 @@
 import {installSequenceLanguage, validateSequence} from './language.js';
 import {trackFields, explainEvent} from './inspection.js';
 import {createMonitors} from './monitors.js';
+import {slotOrder} from './song-header.js';
 import {PlaybackClock} from './audition-clock.js';
 import {playableSamples} from '../sample-view.js';
 import {createOkiAuditionRom, okiStopByte} from './oki-audition.js';
@@ -198,10 +199,12 @@ export function setupSequencer($, audio) {
     }
   }
   function showTracks({tracks, fault}) {
-    if (!selectedSlot) selectedSlot = Object.keys(tracks)[0];
-    // Slots stay in score order until reset. Keep the buttons and focus stable.
+    const slots = slotOrder.filter(slot=>tracks[slot]);
+    if (!selectedSlot) selectedSlot = slots[0];
+    // Slots stay in header order until reset. Keep the buttons and focus stable.
     let index = 0;
-    for (const [slot, track] of Object.entries(tracks)) {
+    for (const slot of slots) {
+      const track = tracks[slot];
       let row = tracksBody.rows[index++];
       if (!row) {
         row = tracksBody.insertRow();

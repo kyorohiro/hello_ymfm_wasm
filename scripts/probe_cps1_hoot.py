@@ -118,6 +118,10 @@ def check_gates(log, batch):
     early = batch['early']
     base, gate_pc, wait_pc = (0xd280, '056E', '0588') if early else (0xd300, '0741', '075B')
     phase, reset_pc, tempo_pc = (0xd01b, '0903', '08FF') if early else (0xd046, '0D8F', '0D8B')
+    # The first OKI slot may execute before FM1 decrements its wait.
+    # Count the global integer increment stores, starting with update zero.
+    update_pc = '00E3' if early else '00CA'
+    update = -1
     tempo_writes = []
     tick = [0]*8
     events = [[] for _ in tick]
@@ -135,10 +139,12 @@ def check_gates(log, batch):
         if kind != 'W':
             continue
         address = int(port,16)
+        if pc == update_pc and address == phase+1:
+            update += 1
         if pc == tempo_pc and address in (phase+2,phase+3):
-            tempo_writes.append((address-phase,value))
+            tempo_writes.append((update,address-phase,value))
         if pc == reset_pc and address == phase:
-            tempo_writes.append((0,value))
+            tempo_writes.append((update,0,value))
         ch, offset = divmod(address-base,32)
         if 0 <= ch < 8 and pc == gate_pc and offset == (6 if early else 5):
             pending[ch] = (tick[ch]+1, value)
@@ -155,8 +161,8 @@ def check_gates(log, batch):
                 raise ValueError('Key write at unexpected gate value')
             events[ch].append([pending[ch][0] if pending[ch] else tick[ch],value])
     if batch.get('tempoWrites'):
-        expected_writes = [item for tempo in batch['tempoWrites']
-                           for item in [(2,tempo & 255),(3,tempo >> 8),(0,0)]]
+        expected_writes = [(update,offset,value) for update,tempo in batch['tempoWrites']
+                           for offset,value in [(2,tempo & 255),(3,tempo >> 8),(0,0)]]
         if tempo_writes != expected_writes:
             raise ValueError(f'Unexpected tempo or phase writes {tempo_writes}')
     for ch, expected in enumerate(batch['expected']):
@@ -201,7 +207,7 @@ def check_pitch(log, batch):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) == 3 and sys.argv[2] in ('--pitch','--gates','--tempo'):
+    if len(sys.argv) == 3 and sys.argv[2] in ('--pitch','--gates','--tempo','--tempo-conflicts'):
         batches = json.loads(subprocess.check_output(['node', scripts / 'cps1_pitch_probe.mjs', sys.argv[2]]))
         for batch in batches:
             early = batch['early']
@@ -214,6 +220,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --pitch | --gates | --tempo]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --pitch | --gates | --tempo | --tempo-conflicts]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

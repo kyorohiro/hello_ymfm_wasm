@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {slotOrder} from '../docs/synth-cps1/sequencer/song-header.js';
 import {PlaybackClock} from '../docs/synth-cps1/sequencer/audition-clock.js';
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
 import {eventsForTick} from '../docs/synth-cps1/sequencer/dispatch.js';
@@ -13,7 +14,8 @@ const long=slides.map(part=>part.map(cmd=>cmd.replace(', 1',', 3')));
 const ties=bends.map(v=>['TOGGLE_TIE','NOTE 13, 1','BEND '+v,'NOTE 13, 1','TOGGLE_TIE','NOTE 15, 1','NOTE 16, 1']);
 const falls=bends.map((_,i)=>['PORTAMENTO 128','TOGGLE_TIE','NOTE '+(14+i)+', 1','TOGGLE_TIE','NOTE '+(12+i)+', 3']);
 const gates=[0,1,85,86,128,170,171,255].map(g=>['GATE '+g,'NOTE 13, 1','NOTE 14, 2','TOGGLE_TIE','NOTE 15, 1','TOGGLE_TIE','NOTE 16, 3','REST 1']);
-const changes=process.argv[2]==='--tempo';
+const conflicts=process.argv[2]==='--tempo-conflicts';
+const changes=conflicts || process.argv[2]==='--tempo';
 const gateMode=changes || process.argv[2]==='--gates';
 const transitions={};
 for(const [from,to] of [[64,256],[256,64],[192,320],[320,192],[128,512],[512,128],[320,320]]){
@@ -23,19 +25,39 @@ for(const [from,to] of [[64,256],[256,64],[192,320],[320,192],[128,512],[512,128
     transitions['gates'+from+'-'+to+'-FM'+conductor]=parts;
   }
 }
+const simultaneous={};
+for(const slots of [[8,9],[9,12],[1,4,8],[1,8],[3,4],Array.from({length:12},(_,i)=>i+1)]){
+  for(const reverse of [false,true]){
+    const values=slots.length===2 ? [64,320] : slots.length===3 ? [128,256,384] :
+      slots.map(n=>64+n*16);
+    if(reverse) values.reverse();
+    const parts=[64,85,128,170,192,255,86,63].map(g=>['GATE '+g,'NOTE 13, 3','NOTE 15, 2','REST 1']);
+    slots.forEach((slot,index)=>{
+      parts[slot-1]=['REST 1','TEMPO '+values[index],'REST 2','TEMPO '+values.at(-1-index),'REST 3'];
+    });
+    simultaneous['gates320-'+slots.map(n=>slotOrder[n-1]).join('+')+'-'+values.join('-')]=parts;
+  }
+}
+const fixed=Object.fromEntries([64,128,192,256,320,384,512].map(n=>['gates'+n,gates]));
+const pitch={held,ties,slides,long,falls,plain:slides.map(part=>part.filter(cmd=>cmd!=="TOGGLE_TIE"))};
+const fixtures=conflicts ? simultaneous : changes ? transitions : gateMode ? fixed : pitch;
 const batches=[];
 for(const early of [true,false]){
   const version=early?'2.00':'4.25', base=early?0x1f16:0x23b6;
-  for(const [name,parts] of Object.entries(changes?transitions:gateMode?{gates320:gates,gates64:gates,gates128:gates,gates192:gates,gates256:gates,gates384:gates,gates512:gates}:{held,ties,slides,long,falls,plain:slides.map(part=>part.filter(cmd=>cmd!=="TOGGLE_TIE"))})){
+  for(const [name,parts] of Object.entries(fixtures)){
     const tempo=gateMode?parseInt(name.slice(5),10):256;
     const patch={};
-    const tracks=parts.flatMap((part,i)=>['TRACK FM'+(i+1),'TEMPO '+tempo,'INSTR 0','OCTAVE 3','GATE 192',...part,'END']);
+    // Distinguish all initial writes while keeping the last operand at 320.
+    const last=early?11:7;
+    const tracks=parts.flatMap((part,i)=>['TRACK '+slotOrder[i],
+      'TEMPO '+(conflicts && parts.length===12 && i!==last ? 257+i : tempo),
+      ...(i<8?['INSTR 0','OCTAVE 3','GATE 192']:[]),...part,'END']);
     const bytes=assembleSong(tracks.join('\n'),{base,version});
     bytes.forEach((v,i)=>patch[base+i]=v);
     (early?demoFm200:demoFm425).forEach((v,i)=>patch[(early?0x10db:0x1222)+i]=v);
     const score=Cps1Score.fromBinary(bytes,{version,base,fmInstrumentTable:early?demoFm200:demoFm425});
     const clock=new PlaybackClock();
-    const expected=parts.map(()=>[]);
+    const expected=parts.slice(0,8).map(()=>[]);
     const tempoWrites=changes ? [] : undefined;
     let updates;
     while(!score.ended){
@@ -43,7 +65,7 @@ for(const early of [true,false]){
       updates=frame.timeMs/16;
       if(frame.fault)throw Error(frame.fault.message);
       for(const event of eventsForTick(frame)){
-        if(changes && event.mnemonic==='TEMPO') tempoWrites.push(event.bytes[1]*256+event.bytes[2]);
+        if(changes && event.mnemonic==='TEMPO') tempoWrites.push([updates,event.bytes[1]*256+event.bytes[2]]);
         for(const {register:r,value:v} of event.fmPreview?.writes??[]){
           if(gateMode){
             if(r===8)expected[Number(event.slot.slice(2))-1].push([frame.timeMs/16,v]);

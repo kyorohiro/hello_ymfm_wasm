@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {AuditionClock} from './sequencer/audition-clock.js';
+import {AuditionClock, PlaybackClock} from './sequencer/audition-clock.js';
 import {assembleSongWithLines} from './sequencer/assembler.js';
 import {Cps1Score} from './sequencer/score.js';
 
@@ -38,3 +38,41 @@ test('partial ticks latch tempo once and skipped waits preserve fractional clock
   assert.equal(a.frameDelay({tick:6,instructions:[],tickComplete:true}),b.nextDelay([]));
   assert.equal(a.carry,b.carry);
 });
+
+// Deliberately declare the tracks backwards. The driver determines
+// the traversal order even if the source lists an OKI track before FM.
+for (const version of ['2.00','4.25']) {
+  test(version+' simultaneous TEMPO writes follow slot order in both stepping modes',()=>{
+    const all=['FM1','FM2','FM3','FM4','FM5','FM6','FM7','FM8','OKI1','OKI2','OKI3','OKI4'];
+    if(version==='4.25') {
+      all.splice(0,12,'OKI1','FM1','FM2','OKI2','FM3','FM4','OKI3','FM5','FM6','OKI4','FM7','FM8');
+    }
+    for (const [slots,values,second,end] of [
+      ...[['FM1','FM8'],['FM3','FM4'],version==='4.25'?['OKI1','FM8']:['FM8','OKI1'],['OKI1','OKI4']].flatMap(pair=>[
+        [pair,[64,320],8,56], [pair,[320,64],27,37]
+      ]),
+      [['FM1','FM4','FM8'],[128,256,384],7,31],
+      [['FM1','FM4','FM8'],[384,256,128],15,23],
+      [all,all.map((_,i)=>80+i*16),9,48],
+      [all,all.map((_,i)=>256-i*16),23,35]
+    ]) {
+      const source=slots.map((slot,i)=>[
+        'TRACK '+slot,'TEMPO 320','REST 1','TEMPO '+values[i],
+        'REST 2','TEMPO '+values.at(-1-i),'REST 3','END'
+      ].join('\n')).reverse().join('\n');
+      const options={version,base:0x4000};
+      const {bytes}=assembleSongWithLines(source,options);
+      for (const single of [false,true]) {
+        const score=Cps1Score.fromBinary(bytes,options), clock=new PlaybackClock();
+        const changes=[];
+        while (!score.ended) {
+          const frame=clock.advance(score,{single});
+          assert.equal(frame.fault,null);
+          if (frame.tickComplete && [3,9,21].includes(frame.tick))
+            changes.push([frame.timeMs/16,clock.tempo]);
+        }
+        assert.deepEqual(changes,[[3,values.at(-1)],[second,values[0]],[end,values[0]]]);
+      }
+    }
+  });
+}

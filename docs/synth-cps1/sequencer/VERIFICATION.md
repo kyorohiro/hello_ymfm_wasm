@@ -896,7 +896,7 @@ MAME 0.289, four emulated seconds per process, command sent at frame callback 30
 | Reader PC | $0B36 | $0579 after 12 entry checks |
 | IX base and stride | $D280 + $20 per slot | FM $D300 + $20, OKI $D200 + $40 |
 | Per-slot fetch addresses matched | 280/280, 208 instructions | 240/240, 160 instructions |
-| First track observed vs preview | FM1 vs FM1 | OKI1 vs FM1 |
+| First track observed vs preview | FM1 vs FM1 | OKI1 vs OKI1 |
 | First to last opcode fetch vs preview | 3353 vs 3328 ms | 3481 vs 3472 ms |
 | Largest absolute offset after aligning first opcode | 25 ms | 23 ms |
 | YM2151 Key Ons including eight before fetch | 49 | 37 |
@@ -907,7 +907,7 @@ MAME 0.289, four emulated seconds per process, command sent at frame callback 30
 
 Each comparison uses the latest timed event on the same FM channel, or the latest timed OKI event across OKI tracks. Only notes with one associated Key On and preview pitch writes enter the pitch comparison. Of 49 and 30 FM NOTE events, 41 and 29 had associated Key Ons. Initial key writes are excluded. This attribution is a working model. A matching phrase ID does not verify voice allocation or busy handling. All 24 sf2ce groups contained two identical start pairs. Hardware acceptance of the second pair remains open.
 
-The 4.25 driver skipped two target bytes on a fallthrough LOOP_BREAK. The interpreter decodes the full operand. FM7 also read code in FM1's region. Ordering across tracks, work RAM, IRQ cadence and bank selection remain open. The timing comparison aligns first fetches and includes time spent processing other tracks.
+The 4.25 driver skipped two target bytes on a fallthrough LOOP_BREAK. The interpreter decodes the full operand. FM7 also read code in FM1's region. See [simultaneous TEMPO writes](#simultaneous-tempo-writes) for track order. Full bus ordering, work RAM, IRQ cadence and bank selection remain open. The timing comparison aligns first fetches and includes time spent processing other tracks.
 
 For sf2ce, using the big-endian table pointers at $1102 and $1104, eight FM INSTR windows were observed. From the route write until the next opcode fetch, six matched all first 21 modeled writes in order. Excluding timer registers $10, $11 and $14 gives eight matches. None of these eight windows included TL writes. The earlier preview appended four TL writes immediately. See [NOTE levels](#note-levels) for the revision. See [1941 FM records](#1941-fm-records) for V2.00.
 
@@ -1006,4 +1006,24 @@ Each TEMPO writes the low byte, high byte and then zero to the fractional accumu
 | 512 → 128 → 512 | 18 | 37 |
 | 320 → 320 → 320 | 18 | 38 |
 
-Both conductor positions gave the same counts. Across 14 runs per program the [MAME probe](../../../scripts/probe_cps1_hoot.py) checks 676 ordered key writes per program by channel and update, plus 140 tempo/reset triplets per program. Cross-channel bus order, conflicting tempo operands on one update and absolute IRQ timing remain open. The [ROM-free regression](../sequence-code.test.mjs) checks FM1 with FM8 controlling tempo under both stepping modes.
+Both conductor positions gave the same counts. Across 14 runs per program the [MAME probe](../../../scripts/probe_cps1_hoot.py) checks 676 ordered key writes per program by channel and update, plus 140 tempo/reset triplets per program. Cross-channel bus order and absolute IRQ timing remain open. The [ROM-free regression](../sequence-code.test.mjs) checks FM1 with FM8 controlling tempo under both stepping modes.
+
+## Simultaneous TEMPO writes
+
+Run `python3 scripts/probe_cps1_hoot.py /path/to/roms --tempo-conflicts`. The [fixture](../../../scripts/cps1_pitch_probe.mjs) writes distinct tempo operands at ticks 3 and 9, reversing their assignment at tick 9. Each combination runs again with the assignments swapped. All runs start at effective tempo 320. The full twelve-slot runs also distinguish the initial writes, with no notes. Other runs use the remaining FM slots for held notes.
+
+The [probe](../../../scripts/probe_cps1_hoot.py) indexes the low byte, high byte and phase reset by stores to the global integer increment ($D01C at PC $00E3 for 1941, $D047 at $00CA for SF2CE). The first store counts as update zero. Using FM1's wait counter would put SF2CE's OKI1 writes one update early. The probe separately checks each FM slot's wait count and YM $08 events.
+
+| Program | Observed order at startup and at both changes | Final writer with all slots |
+| --- | --- | --- |
+| 1941 | FM1 through FM8, then OKI1 through OKI4 | OKI4 |
+| SF2CE | OKI1, FM1, FM2, OKI2, FM3, FM4, OKI3, FM5, FM6, OKI4, FM7, FM8 | FM8 |
+
+| Writers | First change operands in listed order | 1941 final update, forward / reversed | SF2CE final update, forward / reversed |
+| --- | --- | --- | --- |
+| FM1 + FM8, FM3 + FM4, or OKI1 + OKI4 | 64, 320 | 56 / 37 | 56 / 37 |
+| FM8 + OKI1 | 64, 320 | 56 / 37 | 37 / 56 |
+| FM1 + FM4 + FM8 | 128, 256, 384 | 31 / 23 | 31 / 23 |
+| All in header order | 80 through 256 by 16 | 48 / 35 | 33 / 30 |
+
+MAME 0.289 matched 202 tempo/reset triplets and 535 key writes in 12 runs per driver. The last writer sets the next increment. Replaying the local unmodified songs also matched the first slot and all 280 and 240 compared per-slot fetch addresses respectively. These results establish TEMPO order for the two measured drivers. They do not establish the complete ordering of interleaved FM and OKI bus traffic or the behavior of other revisions.

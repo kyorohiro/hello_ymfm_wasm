@@ -34,7 +34,7 @@ test('absolute and song-relative headers feed executable PCs for all V2 reader r
     assert.deepEqual(header.tracks.map(t => [t.slot,t.entry]), [['FM8',fm],['OKI4',oki]]);
     const score = Cps1Score.fromBinary(image, options);
     image.fill(0); // running score owns its loaded bytes
-    assert.deepEqual(score.stepTick().instructions.map(r=>r.pc), [fm,end,oki]);
+    assert.deepEqual(score.stepTick().instructions.map(r=>r.pc), version==='4.25' ? [oki,fm,end] : [fm,end,oki]);
     score.stepTick();
     score.stepTick();
     assert.deepEqual(score.stepTick().instructions.map(r=>r.pc), [oki+1,end]);

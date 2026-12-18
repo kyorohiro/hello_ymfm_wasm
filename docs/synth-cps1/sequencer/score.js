@@ -8,7 +8,11 @@ import {readSongHeader, slotOrder} from './song-header.js';
 
 const fmPanAnchors = new Map([[0,0x40], [0x10,0xc0], [0x20,0x80]]);
 
-// Logical score time. The original driver's IRQ cadence and slot order need a ROM trace.
+// SF2CE interleaves OKI with FM pairs. Binary pointers stay in header order.
+// See VERIFICATION.md, simultaneous tempo writes.
+const order425 = ['OKI1','FM1','FM2','OKI2','FM3','FM4',
+  'OKI3','FM5','FM6','OKI4','FM7','FM8'];
+
 export class Cps1Score {
   #tracks;
   #version;
@@ -42,7 +46,8 @@ export class Cps1Score {
       if (!slotOrder.includes(slot) || bySlot.has(slot)) throw Error('Invalid or duplicate slot: ' + slot);
       bySlot.set(slot, new Cps1Track(bytes, {version, base, entry}));
     }
-    this.#tracks = slotOrder.filter(slot => bySlot.has(slot)).map(slot => [slot, bySlot.get(slot)]);
+    const order = version === '4.25' ? order425 : slotOrder;
+    this.#tracks = order.filter(slot => bySlot.has(slot)).map(slot => [slot, bySlot.get(slot)]);
     this.#version = version;
     if (fmInstrumentTable !== undefined) {
       if (version === '2.00') this.#fmTable = readFm200Table(fmInstrumentTable);
