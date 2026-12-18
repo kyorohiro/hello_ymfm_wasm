@@ -1112,6 +1112,86 @@ def check_pitch(log, batch):
           batch['name'], sum(map(len, batch['expected'])), flush=True)
 
 
+def check_loop200(log, trial):
+    """Follow 1941's four status polls. Keep chip end prediction independent."""
+    bit = 1 << (trial['voice']-1)
+    scale = 10**18
+    end = None
+    index = reads = restarts = interruptions = 0
+    pending = list(zip(('036A','079D','07A1'), trial['expected'], strict=True))
+    mismatch = []
+    poll = select = None
+    interrupted = False
+
+    def cycles(delta):
+        return (delta*3579545 + scale//2)//scale
+
+    for line in log.splitlines():
+        if not line.startswith('CPS1BUS '):
+            continue
+        _,sec,frac,pc,access,port,data = line.split()
+        time = int(sec)*scale + int(frac)
+        value = int(data,16)
+        if (pc,access,port) == ('0055','R','F008'):
+            if end is not None and index != 4:
+                raise ValueError('Incomplete slot scan')
+            index = 0
+        if (pc,access,port) == ('003E','R','F001') and value & 1 and poll is not None:
+            interrupted = True
+        if port != 'F002':
+            continue
+        tick = time*7575//scale
+        if access == 'R':
+            if pc != '077B' or (end is not None and pending):
+                raise ValueError('Unexpected status poll or missed restart')
+            index += 1
+            reads += 1
+            if index > 4:
+                raise ValueError('Unexpected fifth poll')
+            predicted = bit if end is not None and tick < end else 0
+            if predicted != value & 15:
+                mismatch.append((time,predicted,value & 15))
+            # First scan triggers directly in place of the target read.
+            if end is not None and index == trial['voice'] and not value & bit:
+                poll = time
+                pending = list(zip(('079D','07A1'),trial['repeat'],strict=True))
+            continue
+        if not pending or pending.pop(0) != (pc,value):
+            raise ValueError(f'Unexpected loop write {pc} {value}')
+        if pc == '079D':
+            select = time
+            if poll is not None:
+                if cycles(time-poll) != (738 if interrupted else 183):
+                    raise ValueError('Unexpected status-to-select timing')
+                interruptions += int(interrupted)
+                restarts += 1
+        if pc == '07A1':
+            if cycles(time-select) != 17:
+                raise ValueError('Unexpected select-to-trigger timing')
+            if end is None:
+                if index != trial['voice']-1:
+                    raise ValueError('Wrong initial slot')
+                index += 1
+            end = tick + 2*trial['lengths'][0]
+            poll = None
+            interrupted = False
+    if pending or restarts < 2:
+        raise ValueError('Incomplete loop capture')
+    return reads,restarts,interruptions,mismatch
+
+
+def verify_loop200(root):
+    trials = json.loads(subprocess.check_output(['node', scripts/'cps1_oki_effects200_probe.mjs','--timing']))
+    totals = [0]*4
+    for trial in trials:
+        log = run(root,'1941',37,dict(trial,okiControls=True))
+        reads,restarts,interruptions,mismatch = check_loop200(log,trial)
+        counts = [reads,restarts,interruptions,len(mismatch)]
+        totals = [a+b for a,b in zip(totals,counts)]
+        print(trial['name'],counts,'clock differences',mismatch[:3],flush=True)
+    print('Reads, restarts, interrupted restarts, predicted status differences:',totals)
+
+
 def verify_effects200(root):
     trials = json.loads(subprocess.check_output(['node', scripts/'cps1_oki_effects200_probe.mjs']))
     for trial in trials:
@@ -1503,6 +1583,9 @@ def volume_sweep(root, mode):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[2] == '--oki-loop200':
+        verify_loop200(Path(sys.argv[1]).resolve())
+        sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] == '--oki-effects200':
         verify_effects200(Path(sys.argv[1]).resolve())
         sys.exit(0)
@@ -1574,6 +1657,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

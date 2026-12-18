@@ -1823,3 +1823,22 @@ The [generator](../../../scripts/cps1_oki_effects200_probe.mjs) redirects comman
 - Priority zero starts on an idle slot but leaves ownership clear ($D084–87). Command $F2 stops occupied effect slots individually in ascending voice order. The Synth's targeted stop has no verified equivalent in this experiment.
 
 All 607 bytes matched across ten cases. Counts were priorities 12, attenuation 24, loop 133, resume 136, deferred loop 133, saved priority 136, equal priority 6, zero priority 3, stop all 16 and stop subset 8. The comparator requires at least two complete repeats for looping cases and takes the repeat count from the capture. This checks byte order, not exact restart timing. Live playback uses renderer status reports. The separate tie comparison above also passed again with both drivers.
+
+### 1941 OKI loop restart timing
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-loop200` with MAME 0.289 and the same local 1941 sound CPU as above. The [generator](../../../scripts/cps1_oki_effects200_probe.mjs) sends one looping effect to one voice per run. The [checker](../../../scripts/probe_cps1_hoot.py) consumes actual Z80 reads without adding status reads. [ROM-free tests](../../../scripts/probe_cps1_hoot_test.py) cover delayed and spurious writes.
+
+Each read at $0055 ($F008) marks a scan. In the initial scan the trigger replaces the targeted slot's status read. Subsequent scans read $F002 at $077B four times in V1–V4 order. Only the target read with the corresponding busy bit clear permits a restart. The checker uses the Synth's expected select/trigger bytes and verifies both PCs and time deltas, rounding MAME attosecond differences to the nearest 3,579,545 Hz Z80 clock.
+
+| Synthetic bytes | V1 restarts | V2 | V3 | V4 | Interrupted |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 11 | 1060 | 1059 | 1059 | 1061 | 7 |
+| 12 | 717 | 736 | 726 | 740 | 7 |
+| 200 | 65 | 65 | 65 | 65 | 0 |
+| 512 | 25 | 25 | 25 | 25 | 1 |
+
+All 7,518 restarts followed the observed target read. In 7,503 cases the phrase select ($079D) followed 183 clocks later. In 15 cases an intervening YM timer A status read at $003E ($F001 bit 0) accompanied a delay of 738 clocks. The trigger ($07A1) followed the select by 17 clocks in every case. These 200 and 755 clock totals start at the driver's poll, excluding time spent waiting for that poll.
+
+**Independent end prediction.** For each read compare the low nibble against a busy interval ending at floor(trigger time in seconds × 7575) + 2 × byte length, using the integer MAME stream rate at pin 7 high. Of 71,280 reads, 71,279 matched. In both runs the 12-byte V4 case read idle at 1.079999832380874720 s, about 0.168 microseconds before the predicted 1.080 s boundary. The cause remains open. The checker prints these differences separately from driver decision failures. No correction offset is applied.
+
+The measurement covers isolated looping effects. It does not establish the scan schedule with concurrent music or multiple effects. The browser still responds to worklet status reports and does not reproduce Z80 instruction timing.

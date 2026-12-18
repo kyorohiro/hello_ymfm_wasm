@@ -1,8 +1,45 @@
 # SPDX-License-Identifier: BSD-3-Clause
-"""ROM-free checks for the SF2CE status and ownership probes."""
+"""ROM-free checks for 1941 and SF2CE status and ownership probes."""
 import unittest
 
-from probe_cps1_hoot import stop_trace, verify_stops, verify_effect, check_priority, check_extended, extended_cases, check_song, check_multi
+from probe_cps1_hoot import check_loop200, stop_trace, verify_stops, verify_effect, check_priority, check_extended, extended_cases, check_song, check_multi
+
+
+class Loop200Test(unittest.TestCase):
+    trial = dict(voice=1, lengths=[11], expected=[8,129,16], repeat=[129,16])
+
+    def capture(self, delay=183, gap=17, busy=False, irq=False):
+        lines = []
+
+        def event(cycle, pc, access, port, value):
+            lines.append(f'CPS1BUS 0 {cycle*279365114840} {pc} {access} {port} {value}')
+
+        for start in (0,15000,30000):
+            event(start,'0055','R','F008','25')
+            if start:
+                event(start+100,'077B','R','F002','F1' if busy else 'F0')
+                if irq:
+                    event(start+160,'003E','R','F001','01')
+            else:
+                event(100,'036A','W','F002','08')
+            event(start+100+delay,'079D','W','F002','81')
+            event(start+100+delay+gap,'07A1','W','F002','10')
+            for offset in (1000,1200,1400):
+                event(start+offset,'077B','R','F002','F1')
+        return '\n'.join(lines)
+
+    def test_normal_and_interrupted_restarts(self):
+        self.assertEqual(check_loop200(self.capture(),self.trial),(11,2,0,[]))
+        self.assertEqual(check_loop200(self.capture(delay=738,irq=True),self.trial),(11,2,2,[]))
+
+    def test_reject_busy_restart_or_wrong_cycles(self):
+        for change in (dict(busy=True),dict(delay=184),dict(gap=18),dict(delay=738)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                check_loop200(self.capture(**change),self.trial)
+
+    def test_report_clock_difference_separately(self):
+        result = check_loop200(self.capture(),dict(self.trial,lengths=[200]))
+        self.assertEqual(len(result[3]),2)
 
 
 class StopProbeTest(unittest.TestCase):

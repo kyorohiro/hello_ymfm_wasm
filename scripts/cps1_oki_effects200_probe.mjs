@@ -20,7 +20,9 @@ function trial(name,records,{length=200,stop=false}={}) {
   const repeat=slots.poll(slots.sent(),0).flatMap(group=>group.commands);
   return {name,patch,sends,expected,repeat,lengths:records.map(()=>length)};
 }
-console.log(JSON.stringify([
+const timing = [11,12,200,512].flatMap(length =>
+  [1,2,3,4].map(voice => ({...trial('loop-'+length+'-V'+voice,[[4,true,voice]],{length}),voice})));
+console.log(JSON.stringify(process.argv.includes('--timing') ? timing : [
   trial('priorities',[8,4,8,10,0,255].map(p=>[p]),{length:2048}),
   trial('attenuation',Array.from({length:8},()=>[8]),{length:2048}),
   trial('loop',[[4,true]]),
