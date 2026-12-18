@@ -1633,3 +1633,54 @@ The test observes messages sent to the audio ports and the Register view.
 
 This checks browser integration. The separate [driver comparisons](#sf2ce-fade-direction-and-effects)
 cover the latch model. No new game ROM or music data is used in this test.
+
+## SF2CE fade matrix
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --fade-matrix425`
+with MAME 0.289 and the SHA-1 checked local SF2CE audio program. The
+[fixture](../../../scripts/cps1_fade_probe.mjs) generates eight original
+40-byte records, eight tracks and two looping effect definitions. The
+[runner](../../../scripts/probe_cps1_hoot.py) uses synthetic OKI phrases.
+No game score, patch, sample or raw trace is required in the repository.
+
+FM1–8 use TEMPO 256, explicit GATE 0, VOL 127 down to 29 in steps of 14,
+and keys 13–20. Rotate all eight algorithms across the channels every
+nine updates from update 33 through 96. Each direction tests 64 INSTR
+changes and 208 attacks after latch acceptance. Effects on OKI voices 2
+and 4 start via commands 37 and 38 on video frames 43 and 45. Send the
+fade with speed 255 on frame 55. The Z80 read of $FF at $F00A occurred
+in update 24 after that update's attacks, one earlier than in the FM1
+experiment. Count $D047 markers at PC $00CA, not video frames.
+
+Compare register, value and order by update from the speed read through
+update 103 inclusive. Exclude YM timer registers $10–12 and $14. Separate
+OKI effect restarts from the music stream. Both streams matched.
+
+| Command | Music writes including initial reset | Effect writes | Restart updates (V2, V4) |
+| --- | ---: | ---: | --- |
+| $F8 | 3,489 | 16 | 45, 48 and 80, 83 |
+| $F9 | 3,080 | 16 | 46, 49 and 80, 83 |
+
+- Each music run includes 64 × 22 patch writes, 208 × 7 attack writes
+  and 216 Key Off writes. Fresh $F8 adds 408 FM reset/restore writes
+  and $28 to stop OKI voices 1 and 3. For the effects, replay the measured
+  idle reports into OkiSlots425 and compare both select/trigger pairs per
+  restart. This checks ownership and commands, not sample-end prediction
+  or cross-chip ordering between a restart and a music write.
+- Before the fix each INSTR missed $38+channel ← 0 immediately before
+  $20+channel. Driver slots now use the same sensitivity reset as fresh
+  $F8. This observation covers records with modulation disabled. The
+  21-write route/operator group remains unchanged for manual audition.
+- In register slot order the fade offset affected TL starting at algorithms
+  7, 5, 4 and 0 respectively, capped at 127. Modulator levels retained
+  their unfaded values. The comparison covers these records and levels,
+  not arbitrary modulation settings or the final analog signal.
+
+### Open comparison for omitted GATE
+
+A preliminary run with no GATE command (VOL step 7) showed a single
+Key Off at update 25 after the attack at 24. The preview initialized
+the factor to 255 and emitted releases at 26 and 27. The mismatch also
+occurred with $F9. Reproduce without a fade and compare omitted GATE
+against explicit 0 and 255 over multiple note lengths before changing
+the default. The passing matrix explicitly sets GATE 0.

@@ -63,6 +63,12 @@ export function fm425VolumeWrites(channel, record, volume = 127, key = 0, bias =
   }));
 }
 
+// SF2CE Driver slots clear channel sensitivity before the route and operators
+// on INSTR and fresh fade-in. Verified with non-modulated records.
+export function driverPatch425(channel, patch) {
+  return [{register:0x38+channel,value:0}, ...patch.writes];
+}
+
 export function fm425Patch(channel, record, outputBits = 0xc0) {
   const algorithm = record[5] & 7, feedback = (record[5] >> 3) & 7;
   const writes = [fm425Route(channel, record, outputBits)];

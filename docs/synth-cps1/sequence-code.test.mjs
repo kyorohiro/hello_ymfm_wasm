@@ -406,3 +406,36 @@ test('SF2CE fresh fade-in clears music slots, preserves an effect and does not r
   assert.equal(calls.at(-1).writes.length,198);
   assert.equal(song.getState().oki.effectMask,2);
 });
+
+test('SF2CE driver clears sensitivity on all eight patches and fades only carriers',async()=>{
+  const {sequence,calls}=fixture();
+  const table=new Uint8Array(320), tracks={};
+  for(let ch=0;ch<8;ch++){
+    const record=demoFm425.slice(0,40);
+    record[5]=8+ch;
+    for(let op=0;op<4;op++) record[8+3*op]=op*12;
+    table.set(record,ch*40);
+    tracks['FM'+(ch+1)]=[['INSTR',ch],['NOTE',13,1],['END']];
+  }
+  const song=sequence.create(tracks,{okiMode:'driver',fmInstrumentTable:table});
+  await song.step();
+  const before=calls.at(-1).writes;
+  song.effect(2,11,{loop:true});
+  song.effect(4,11,{loop:true});
+  song.fade(0xf8,255);
+  const {writes,commands}=calls.at(-1);
+  assert.deepEqual(commands,[0x28]);
+  assert.equal(song.getState().oki.effectMask,10);
+  for(let ch=0;ch<8;ch++){
+    for(const batch of [before,writes]){
+      const route=batch.findIndex(w=>w.register===0x20+ch);
+      assert.deepEqual(batch[route-1],{register:0x38+ch,value:0});
+    }
+    for(let op=0;op<4;op++){
+      const register=0x60+ch+8*op;
+      const base=before.find(w=>w.register===register).value;
+      const carrier=ch>=[7,5,4,0][op];
+      assert.equal(writes.findLast(w=>w.register===register).value,carrier?Math.min(127,base+88):base);
+    }
+  }
+});

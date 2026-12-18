@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {dispatchTick} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {MusicFade425} from '../docs/synth-cps1/sequencer/fade425.js';
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
 import {PlaybackClock} from '../docs/synth-cps1/sequencer/audition-clock.js';
@@ -22,7 +23,60 @@ for(const command of [0xf8,0xf9]) for(const speed of [0,1,64,128,255]){
   const states=Array.from({length:281},(_,u)=>fadeState425(command,speed,u));
   cases.push({command,speed,states});
 }
-if(process.argv[2]==='--changes'){
+function matrix(command) {
+  const version='4.25',base=0x23b6;
+  const table=new Uint8Array(8*40), source=[];
+  for(let ch=0;ch<8;ch++){
+    const instrument=record.slice();
+    // Algorithm 0 needs nonzero feedback to avoid the table terminator.
+    instrument[5]=ch*9 || 8;
+    instrument[20]=ch+1;
+    table.set(instrument,40*ch);
+    source.push('TRACK FM'+(ch+1),'TEMPO 256','GATE 0','VOL '+(127-14*ch),'INSTR '+ch,'REST 1');
+    for(let i=0;i<35;i++){
+      if(i>=10 && i<34 && (i-10)%3===0) source.push('INSTR '+((ch+1+(i-10)/3)%8));
+      source.push('NOTE '+(13+ch)+', 1');
+    }
+    source.push('END');
+  }
+  const bytes=assembleSong(source.join('\n'),{version,base});
+  const score=Cps1Score.fromBinary(bytes,{version,base,fmInstrumentTable:table});
+  const clock=new PlaybackClock(), fade=new MusicFade425(), slots=new OkiSlots425();
+  const patch={}, expected=[], audible=new Set();
+  bytes.forEach((v,i)=>patch[base+i]=v);
+  table.forEach((v,i)=>patch[0x1222+i]=v);
+  for(const [index,voice] of [2,4].entries()){
+    const addr=0x228a+4*index;
+    patch[0x1106+2*(37+index)]=addr>>8;
+    patch[0x1107+2*(37+index)]=addr&255;
+    [129,5+index,(16<<(voice-1))+2,3].forEach((v,i)=>patch[addr+i]=v);
+    slots.effect(voice,5+index,{loop:true,priority:3,attenuation:2});
+  }
+  for(let u=0;u<=103;u++){
+    const frame=clock.advance(score,{live:true});
+    if(frame.timeMs!==16*u) throw Error('Unexpected tempo');
+    fade.apply(frame);
+    const add=w=>expected.push([u,w.register,w.value]);
+    for(const [,result] of dispatchTick(frame,audible,version,[],1,0,slots))
+      if(u>24) result.writes.forEach(add);
+    if(u===24){
+      const result=fade.send(command,255,slots);
+      result.writes.forEach(add);
+      result.commands.forEach(v=>expected.push([u,0xf002,v]));
+    }
+  }
+  // Replay the observed idle reports separately from the FM write stream.
+  const effects=[];
+  const first=command===0xf8 ? 45 : 46;
+  for(const [update,idle] of [[first,2],[first+3,8],[80,2],[83,8]]){
+    for(const group of slots.poll(slots.sent(),10^idle))
+      for(const value of group.commands) effects.push([update,value]);
+  }
+  return {command,patch,expected,effects};
+}
+if(process.argv[2]==='--matrix'){
+  console.log(JSON.stringify([0xf8,0xf9].map(matrix)));
+}else if(process.argv[2]==='--changes'){
   const version='4.25',base=0x23b6;
   const bytes=assembleSong(tracks.join('\n'),{version,base});
   const changes=[];

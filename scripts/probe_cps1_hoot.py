@@ -1098,6 +1098,48 @@ def check_pitch(log, batch):
           batch['name'], sum(map(len, batch['expected'])), flush=True)
 
 
+def fade_matrix425(root):
+    trials = json.loads(subprocess.check_output(['node', scripts/'cps1_fade_probe.mjs', '--matrix']))
+    for trial in trials:
+        command = trial['command']
+        events = [(43, 37, 0), (45, 38, 0), (55, command, 255)]
+        log = run(root, 'sf2ce', 1, dict(patch=trial['patch'], fade425=events,
+                                         lengths=[18]*4 + [2048, 2048]))
+        update, reg, accepted = -1, None, None
+        music, effects = [], []
+        for line in log.splitlines():
+            if not line.startswith('CPS1BUS '):
+                continue
+            _, _, _, pc, op, port, value = line.split()
+            val = int(value, 16)
+            if (pc, op, port) == ('00CA', 'W', 'D047'):
+                update += 1
+            if (op, port, val) == ('R', 'F00A', 255):
+                accepted = update
+            if op != 'W':
+                continue
+            if port == 'F000':
+                reg = val
+            if accepted is None or update > 103:
+                continue
+            if port == 'F001' and reg not in (16, 17, 18, 20):
+                music.append([update, reg, val])
+            if port == 'F002':
+                if val == 0x28:  # Music stop excluding effect voices 2 and 4.
+                    music.append([update, 0xf002, val])
+                else:
+                    effects.append([update, val])
+        if accepted != 24 or update < 104:
+            raise ValueError(f'Unexpected fade window {accepted} to {update}')
+        for label, actual, expected in [('music', music, trial['expected']),
+                                        ('effects', effects, trial['effects'])]:
+            if actual != expected:
+                i = next((i for i, pair in enumerate(zip(actual, expected)) if pair[0] != pair[1]),
+                         min(len(actual), len(expected)))
+                raise ValueError(f'{command:X} {label} {i}: {actual[i:i+3]} vs {expected[i:i+3]}')
+        print(f'{command:X}: {len(music)} music writes, {len(effects)} effect writes matched')
+
+
 def fade_changes425(root):
     data=json.loads(subprocess.check_output(['node',scripts/'cps1_fade_probe.mjs','--changes']))
     patch=data['patch']
@@ -1313,6 +1355,9 @@ def volume_sweep(root, mode):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[2] == '--fade-matrix425':
+        fade_matrix425(Path(sys.argv[1]).resolve())
+        sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] == '--fade-changes425':
         fade_changes425(Path(sys.argv[1]).resolve())
         sys.exit(0)
@@ -1365,6 +1410,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --pitch | --gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --pitch | --gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

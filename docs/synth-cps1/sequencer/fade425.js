@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {firstCarrierAlgorithm} from './fm-audition.js';
+import {firstCarrierAlgorithm, driverPatch425} from './fm-audition.js';
 import {okiAttenuation425} from './oki-phrase.js';
 import {okiStop425} from './oki-audition.js';
 
@@ -59,7 +59,7 @@ export class MusicFade425 {
           for(let i=0;i<4;i++) writes.push({register:base+ch+i*8,value});
         writes.push({register:8,value:120+ch},{register:8,value:ch});
         if(!patch) continue;
-        writes.push({register:0x38+ch,value:0},...patch.writes);
+        writes.push(...driverPatch425(ch,patch));
         const note=this.#notes.get(slot);
         if(note) writes.push(...attenuated(note,patch.algorithm,this.state.fm));
       }
