@@ -8,7 +8,7 @@ import {PlaybackClock} from '../docs/synth-cps1/sequencer/audition-clock.js';
 import {eventsForTick} from '../docs/synth-cps1/sequencer/dispatch.js';
 
 function master425(writer,group,mode='mixed'){
-  const held=mode==='held';
+  const held=mode==='held', tie=mode==='tie';
   const base=0x23b6, version='4.25', patch={}, expected=[], tracks=[];
   const fmInstrumentTable=new Uint8Array(8*40);
   for(let ch=0;ch<8;ch++){
@@ -22,8 +22,9 @@ function master425(writer,group,mode='mixed'){
       tracks.push('NOTE 13, 3','NOTE 13, 1');
     }else for(let i=0;i<32;i++){
       if(slot===writer) tracks.push('MASTER_VOL '+(group*32+i));
-      if(mode==='mixed') tracks.push('VOL '+[127,96,64,0][i%4],'TL_BIAS '+[127,64,0,255][(i>>2)%4]);
-      tracks.push('NOTE 13, 1');
+      if(tie && (i===0 || i===31)) tracks.push('TOGGLE_TIE');
+      if(mode==='mixed' || tie) tracks.push('VOL '+[127,96,64,0][i%4],'TL_BIAS '+[127,64,0,255][(i>>2)%4]);
+      tracks.push(tie && i%4>=2?'NOTE 17, 1':'NOTE 13, 1');
     }
     tracks.push('REST 1','END');
   }
@@ -52,7 +53,9 @@ function master425(writer,group,mode='mixed'){
 }
 
 const batches=[];
-if(process.argv[2]==='--master425'){
+if(process.argv[2]==='--tie425'){
+  for(const writer of ['OKI1','FM4','OKI2']) batches.push(master425(writer,3,'tie'));
+}else if(process.argv[2]==='--master425'){
   for(const mode of ['default','mixed'])
     for(let group=0;group<8;group++) batches.push(master425('OKI1',group,mode));
   for(const writer of ['FM4','OKI2']) batches.push(master425(writer,3));

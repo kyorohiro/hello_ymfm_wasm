@@ -171,3 +171,17 @@ export class PlaybackClock extends AuditionClock {
     return frame;
   }
 }
+
+// SF2CE sound latch, starting from idle. The update index counts Z80
+// driver passes after acceptance, independent of the score's TEMPO.
+export function fadeState425(command,speed,updates) {
+  if (![0xf8,0xf9].includes(command) || !Number.isInteger(speed) || speed<0 || speed>255 ||
+      !Number.isSafeInteger(updates) || updates<0) throw RangeError('Invalid SF2CE fade parameters');
+  if (!speed) return {active:false,phase:0,fm:0,oki:0};
+  const rising=command===0xf8;
+  const sum=(rising?0xb000:1)+speed*updates;
+  const phase=Math.min(sum,0xffff);
+  const high=phase>>8;
+  const fm=rising && !updates ? 88 : (rising ? 255-high : high)>>1;
+  return {active:sum<=0xffff,phase,fm,oki:updates?fm>>2:0};
+}

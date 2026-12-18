@@ -1509,3 +1509,65 @@ These are paired cases, not a full Cartesian product.
 
 This covers ordinary attacks, not fades, tied notes, exact Z80 cycle
 timing or other revisions. The Web Audio Master slider is independent.
+
+## SF2CE levels through ties
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --tie425`.
+The [level fixture](../../../scripts/cps1_level_probe.mjs) uses the FM
+master setup above with eight tracks, algorithms 0–7, TEMPO 256 and
+32 notes per track. Enable tie before the first note and clear it
+before the last. Alternate two notes at code 13 with two at code 17.
+Mix VOL and TL_BIAS as above. One of OKI1, FM4 or OKI2 sets MASTER_VOL
+96–127 before each note in three separate runs.
+
+All 4,680 selected YM writes agreed by update, address, value and order.
+All 768 notes refreshed four TL registers, including consecutive notes
+at the same pitch. Only the first note per track keyed on. The last
+note exited the tie and allowed gate release. The existing NOTE path
+already reproduced this. The test does not cover simultaneous slides.
+
+## SF2CE sound latch fades
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --fade425`.
+The [probe](../../../scripts/probe_cps1_hoot.py) uses MAME 0.289 and the
+same local SF2CE audio program. It installs [original tracks and an FM
+record](../../../scripts/cps1_fade_probe.mjs) and an 18-byte OKI phrase.
+The 68k side sends song 1 on frame 30. On frame 55 it writes speed to
+$800188 then $F8 or $F9 to $800180. The Z80 sees $F00A and $F008.
+The command byte belongs to the main CPU interface, separate from the
+sequence opcode table. The earlier single-latch trial had zero speed.
+
+The observed command update was 25 (RAM $D047 marker). Sample the final
+RAM state after each update through 305 inclusive. Compare active flag
+$D038, little-endian phase $D03C–D and the two attenuation offsets
+$D03E–F. Also compare FM1 register $60 and every OKI write at $F002 in
+update order. NOTE occurs every third update. FM1 uses algorithm 7 and
+starts with TL 6 on the measured operator. OKI1 uses VOL 8.
+
+| Speed | $F8 selected writes | $F9 selected writes |
+| --- | ---: | ---: |
+| 0 | 465 | 465 |
+| 1 | 96 | 465 |
+| 64 | 428 | 465 |
+| 128 | 448 | 285 |
+| 255 | 456 | 189 |
+
+All 2,810 snapshots and 3,762 writes matched. Local address inspection
+with MAME unidasm identified the control entries at $04CF and $04D6
+and the update at $00CA. The [independent model](audition-clock.js)
+uses the following observed behavior for a fresh command from idle.
+
+- Zero speed clears the fade state. Otherwise add speed once per driver
+  update after acceptance. On carry clamp to $FFFF and clear active.
+- $F9 starts at phase 1. FM attenuation is the high byte shifted right
+  once. $F8 starts at $B000. On acceptance the FM offset is 88, OKI is
+  zero, and we observed TL 127 then 94 and OKI stop $78. On subsequent
+  updates complement the phase high byte before shifting right once.
+- After each increment the OKI offset is the FM offset divided by four,
+  rounded down. In this fixture offsets beyond 8 suppress both triggers.
+  FM attacks add the FM offset to 6 with saturation at 127. Test speed
+  255 reached completion in both directions during the window.
+
+The API exposes a calculation only. Live command scheduling, reversal,
+repeated commands, simultaneous effects, alternate tempo and the full
+$F8 silencing sequence remain unverified.

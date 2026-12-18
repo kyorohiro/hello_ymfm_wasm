@@ -148,6 +148,16 @@ def run(root, game, command, batch=None):
                     "oki_cache",function(a,d) record("R",a,d) end))""")
             script = probe.replace('print("SEND")', '\n'.join(edits)+'\nprint("SEND")')
         env = {k:v for k,v in os.environ.items() if not k.startswith('CPS1_')}
+        if batch and batch.get('fade425'):
+            command425,speed = batch['fade425']
+            schedule = f"""if frames == 55 then
+                local bus=machine.devices[":maincpu"].spaces["program"]
+                bus:write_u16(0x800188,{speed})
+                bus:write_u16(0x800180,{command425})
+            end
+            """
+            script = script.replace('if frames == 30 then',schedule+'if frames == 30 then')
+            env.update(CPS1_RAM_FIRST='D006', CPS1_RAM_LAST='D047')
         if batch and batch.get('dispatch200'):
             env.update(CPS1_RAM_FIRST='D01C', CPS1_RAM_LAST='D01C')
         if batch and batch.get('name','').startswith('gates'):
@@ -178,14 +188,14 @@ def run(root, game, command, batch=None):
             env.update(CPS1_RAM_FIRST='D000', CPS1_RAM_LAST='D049')
         (Path(tmp) / 'probe.lua').write_text(script)
         for song in ([command] if batch else [0, command]):
-            result = subprocess.run(['mame', game, '-noreadconfig','-rompath',tmp,'-bench','4',
+            result = subprocess.run(['mame', game, '-noreadconfig','-rompath',tmp,'-bench','6' if batch and batch.get('fade425') else '4',
                                      '-autoboot_delay','0','-autoboot_script','probe.lua'],
                                     cwd=tmp, env={**env,'SDL_VIDEO_DRIVER':'dummy','SONG':str(song)},
                                     capture_output=True, text=True, timeout=45)
             if result.returncode or 'SEND\n' not in result.stdout:
                 raise RuntimeError(result.stderr[-500:] + result.stdout[-300:])
             if batch:
-                if batch.get('dispatch200') or batch.get('dispatch425'):
+                if batch.get('dispatch200') or batch.get('dispatch425') or batch.get('fade425'):
                     return result.stdout.partition('SEND\n')[2]
                 if batch.get('name','').startswith('bus-'):
                     if 'lengths' in batch:
@@ -1088,6 +1098,50 @@ def check_pitch(log, batch):
           batch['name'], sum(map(len, batch['expected'])), flush=True)
 
 
+def fade425(root):
+    cases = json.loads(subprocess.check_output(['node', scripts / 'cps1_fade_probe.mjs']))
+    for trial in cases['cases']:
+        command, speed = trial['command'],trial['speed']
+        log = run(root,'sf2ce',1,dict(patch=cases['patch'],fade425=(command,speed),lengths=[18]))
+        update, reg = -1,None
+        ram,actual,expected = {},[],[]
+        for line in log.splitlines():
+            if not line.startswith('CPS1BUS '):
+                continue
+            _,_,_,pc,op,port,value = line.split()
+            if op != 'W':
+                continue
+            v = int(value,16)
+            if (pc,port)==('00CA','D047'):
+                update += 1
+            if port=='F000':
+                reg=v
+            if 25 <= update <= 305:
+                if port in ('D038','D03C','D03D','D03E','D03F'):
+                    ram.setdefault(update,{})[port]=v
+                if port=='F002' or (port=='F001' and reg==96):
+                    actual.append((update,port,v))
+        snapshot=dict.fromkeys(('D038','D03C','D03D','D03E','D03F'),0)
+        if update<305:
+            raise ValueError(f'Short fade capture: {update}')
+        for n,state in enumerate(trial['states']):
+            u=25+n
+            snapshot.update(ram.get(u,{}))
+            observed=dict(active=bool(snapshot['D038']),phase=snapshot['D03C']+256*snapshot['D03D'],
+                          fm=snapshot['D03E'],oki=snapshot['D03F'])
+            if observed!=state:
+                raise ValueError(f'{command:X}/{speed} update {u}: {observed} vs {state}')
+            if not n and command==0xf8 and speed:
+                expected.extend([(u,'F001',127),(u,'F001',94),(u,'F002',120)])
+            if u%3==0:
+                pair=[(u,'F002',129),(u,'F002',16+state['oki'])] if state['oki']<=8 else []
+                expected.extend(pair+[(u,'F001',min(127,6+state['fm']))]+pair)
+        if actual!=expected:
+            i=next((i for i,(a,b) in enumerate(zip(actual,expected)) if a!=b),min(len(actual),len(expected)))
+            raise ValueError(f'{command:X}/{speed} write {i}: {actual[i:i+4]} vs {expected[i:i+4]}')
+        print(f'SF2CE {command:X}/{speed}: {len(trial["states"])} snapshots and {len(actual)} writes matched',flush=True)
+
+
 def dispatch425(root):
     # Check both vector ranges without executing any out-of-table opcodes.
     for slot,base in [(0,0xd1b),(8,0xf5b)]:
@@ -1200,6 +1254,9 @@ def volume_sweep(root, mode):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[2] == '--fade425':
+        fade425(Path(sys.argv[1]).resolve())
+        sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] == '--dispatch200':
         dispatch200(Path(sys.argv[1]).resolve())
         sys.exit(0)
@@ -1237,7 +1294,7 @@ if __name__ == '__main__':
             early = batch['early']
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
-    if len(sys.argv) == 3 and sys.argv[2] in ('--levels','--levels200','--bias425','--master425'):
+    if len(sys.argv) == 3 and sys.argv[2] in ('--levels','--levels200','--bias425','--master425','--tie425'):
         if sys.argv[2] == '--bias425':
             dispatch425(Path(sys.argv[1]).resolve())
         early = sys.argv[2] == '--levels200'
@@ -1246,6 +1303,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --pitch | --gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --pitch | --gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

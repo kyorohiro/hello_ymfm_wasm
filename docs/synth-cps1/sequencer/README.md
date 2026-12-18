@@ -151,6 +151,22 @@ await song.play();
   divided by 132. The exported score trace excludes interactive effects.
   See [verification limits](VERIFICATION.md#driver-slots-in-the-preview).
 
+### SF2CE 4.25 fade state
+
+Use `cps1.sequence.fadeState425(command, speed, updates)` in Code to
+inspect a fresh $F8 fade-in or $F9 fade-out from idle. Speed is a byte.
+Count driver updates since acceptance, independent of score ticks.
+The helper returns a snapshot without changing playback.
+
+```js
+const fade = cps1.sequence.fadeState425(0xf9, 255, 71);
+// {active: true, phase: 18106, fm: 35, oki: 8}
+```
+
+FM and OKI values are attenuation offsets. Larger values make subsequent
+notes quieter. These [sound latch commands](VERIFICATION.md#sf2ce-sound-latch-fades)
+are separate from MASTER_VOL in a sequence.
+
 ### SF2CE 4.25 OKI stop byte
 
 `cps1.sequence.okiStop425(control, effectMask)` computes the OKI write for $F2 (stop effects) or $F7 (stop music). Supply the four ownership bits, V1 at bit 0 through V4 at bit 3. Keep the mask in your script. The chip's busy bits can differ [near the end of a sample](VERIFICATION.md#sf2ce-stop-decisions-near-a-one-shot-end).

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {assembleSong} from './assembler.js';
-import {PlaybackClock} from './audition-clock.js';
+import {PlaybackClock, fadeState425} from './audition-clock.js';
 import {dispatchTick, duetTable} from './dispatch.js';
 import {demoFm200, demoFm425} from './fm-audition.js';
 import {createOkiAuditionRom, okiStartBytes, okiStop425, OkiSlots425} from './oki-audition.js';
@@ -177,7 +177,7 @@ export function createSequenceApi(host) {
     get active() { return !!active; },
     reportOki(ticket,busy) { report?.(ticket,busy); },
     sequence:{
-      build,create,okiStop425,
+      build,create,okiStop425,fadeState425,
       async load(path,options={}) {
         const input = typeof path === 'string' ? await host.read(path,'sequence') : path;
         if (typeof options.sampleBank === 'string')

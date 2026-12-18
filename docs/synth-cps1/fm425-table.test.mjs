@@ -392,3 +392,32 @@ END`,opts);
     assert.deepEqual(levels,[['FM1',19],['FM3',82],['FM1',82],['FM3',82]]);
   }
 });
+
+test('SF2CE refreshes TL on tied notes even without a pitch change or another Key On',()=>{
+  const record=demoFm425.slice(0,40);
+  record[5]=7;
+  for(let i=0;i<4;i++) record.set([0,0,0x70],8+3*i);
+  const opts={...options,fmInstrumentTable:record};
+  const bytes=assembleSong(`TRACK FM1
+INSTR 0
+TOGGLE_TIE
+NOTE 13, 1
+VOL 96
+NOTE 13, 1
+TL_BIAS 0
+NOTE 17, 1
+MASTER_VOL 64
+TOGGLE_TIE
+NOTE 17, 1
+END`,opts);
+  const score=Cps1Score.fromBinary(bytes,opts);
+  const notes=[];
+  while(!score.ended){
+    const frame=score.stepTick();
+    assert.equal(frame.fault,null);
+    for(const row of frame.instructions)
+      if(row.mnemonic==='NOTE') notes.push(row.fmPreview.writes);
+  }
+  assert.deepEqual(notes.map(w=>w[0].value),[6,37,63,126]);
+  assert.deepEqual(notes.map(w=>w.some(r=>r.register===8)),[true,false,false,false]);
+});

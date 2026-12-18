@@ -30,6 +30,8 @@ interface Cps1Song {
   getTrace():{tick:number;timeMs:number;slot:Cps1Slot|'MSM6295';pc:number|null;mnemonic:string;writes:Cps1Write[];commands:number[]}[];
 }
 declare const cps1: {sequence:{
+  /** Inspect a fresh SF2CE latch fade after N driver updates. Does not change playback. */
+  fadeState425(command:0xf8|0xf9,speed:number,updates:number):{active:boolean;phase:number;fm:number;oki:number};
   /** SF2CE 4.25 OKI stop byte for effects ($F2) or music ($F7). Ownership bits V1–V4, not busy bits. Null skips the write. */
   okiStop425(control:0xf2|0xf7,effectMask:number):number|null;
   build(source:Cps1Source,options?:{version?:Cps1Version;base?:number}):Uint8Array;

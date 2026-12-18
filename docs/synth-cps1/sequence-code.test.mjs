@@ -347,3 +347,20 @@ test('1941 driver slots defer each phrase by one update and preserve the full VO
   await manual.step();
   assert.deepEqual(calls.at(-1).commands,[129,135,130,135]);
 });
+
+test('SF2CE latch fades use driver updates and separate FM and OKI attenuation',()=>{
+  const {sequence:{fadeState425},calls}=fixture();
+  const idle={active:false,phase:0,fm:0,oki:0};
+  for(const command of [0xf8,0xf9]) assert.deepEqual(fadeState425(command,0,100),idle);
+  assert.deepEqual(fadeState425(0xf8,255,0),{active:true,phase:0xb000,fm:88,oki:0});
+  assert.deepEqual(fadeState425(0xf8,255,1),{active:true,phase:0xb0ff,fm:39,oki:9});
+  assert.deepEqual(fadeState425(0xf8,255,81),{active:false,phase:65535,fm:0,oki:0});
+  assert.deepEqual(fadeState425(0xf9,255,71),{active:true,phase:18106,fm:35,oki:8});
+  assert.equal(fadeState425(0xf9,255,74).oki,9);
+  assert.deepEqual(fadeState425(0xf9,255,257),{active:false,phase:65535,fm:127,oki:31});
+  assert.equal(fadeState425(0xf9,1,65534).active,true);
+  assert.equal(fadeState425(0xf9,1,65535).active,false);
+  for(const args of [[0xf0,1,0],[0xf9,256,0],[0xf8,-1,0],[0xf8,1,0.5],[0xf8,1,-1]])
+    assert.throws(()=>fadeState425(...args),RangeError);
+  assert.deepEqual(calls,[]);
+});
