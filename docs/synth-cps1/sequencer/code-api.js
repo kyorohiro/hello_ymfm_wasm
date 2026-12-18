@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {MusicFade425} from './fade425.js';
 import {assembleSong} from './assembler.js';
 import {PlaybackClock, fadeState425} from './audition-clock.js';
 import {dispatchTick, duetTable} from './dispatch.js';
@@ -29,6 +30,7 @@ export function createSequenceApi(host) {
       throw Error('OKI driver mode requires version 4.25 or 2.00');
     const earlyOki=mode==='driver' && version==='2.00';
     const slots=mode==='driver' && !earlyOki ? new OkiSlots425() : null;
+    let fade=slots && new MusicFade425();
     const rom = sampleBank ?? createOkiAuditionRom();
     if (!(rom instanceof Uint8Array) || rom.length < 8 || rom.length > 0x40000)
       throw RangeError('Expected an OKI sample ROM of 8–262144 bytes');
@@ -56,6 +58,7 @@ export function createSequenceApi(host) {
       audible.clear();
       trace.length = 0;
       clock = new PlaybackClock(earlyOki);
+      if(slots) fade=new MusicFade425();
       state = 'ready';
     }
     let generation = 0;
@@ -95,6 +98,7 @@ export function createSequenceApi(host) {
         throw Error(frame.fault.slot+' · '+frame.fault.message);
       }
       lastTime=frame.timeMs ?? 0;
+      fade?.apply(frame);
       const writes = [], commands = [];
       for (const [item,group] of dispatchTick(frame,audible,version,phrases,voice,attenuation,slots)) {
         if (!group.writes.length && !group.commands.length && !group.blocked && !group.volumeSkipped) continue;
@@ -125,7 +129,18 @@ export function createSequenceApi(host) {
     }
     const song = {
       stop, reset,
-      getState:()=>({...score.getState(),status:state,...(slots && {oki:slots.state()})}),
+      getState:()=>({...score.getState(),status:state,...(slots && {oki:slots.state(),fade:{...fade.state}})}),
+      fade(command,speed) {
+        requireDriver();
+        const {writes,commands}=fade.send(command,speed,slots);
+        if(writes.length || commands.length) {
+          trace.push({tick:score.getState().tick,timeMs:lastTime,slot:'Driver',pc:null,
+            mnemonic:'Fade in',writes,commands});
+          if(trace.length>1024) trace.shift();
+          host.write(writes,commands,slots.sent());
+        }
+        return {...fade.state};
+      },
       effect(target,phrase,settings={}) {
         requireDriver();
         if (!phrases.includes(phrase)) throw Error('Empty OKI phrase');

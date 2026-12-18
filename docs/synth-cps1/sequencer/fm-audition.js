@@ -38,7 +38,7 @@ export function fm425Route(channel, record, outputBits) {
 
 // Register slot order. Each threshold is the first algorithm in which
 // that slot feeds the output rather than another operator.
-const firstCarrierAlgorithm = [7,5,4,0];
+export const firstCarrierAlgorithm = [7,5,4,0];
 
 // Empirical 4.25 model for SF2CE. See VERIFICATION.md, NOTE levels.
 // key is the transposed semitone index before the YM2151 C# offset.

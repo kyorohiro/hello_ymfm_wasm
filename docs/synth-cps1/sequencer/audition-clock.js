@@ -172,16 +172,56 @@ export class PlaybackClock extends AuditionClock {
   }
 }
 
-// SF2CE sound latch, starting from idle. The update index counts Z80
-// driver passes after acceptance, independent of the score's TEMPO.
+// Driver commands from the main CPU, separate from the score command stream.
+// See VERIFICATION.md, SF2CE sound latch fades and direction changes.
+export class Fade425 {
+  command = null;
+  speed = 0;
+  active = false;
+  phase = 0;
+  fm = 0;
+  oki = 0;
+
+  advance(updates) {
+    if (!updates || !this.active) return;
+    const sum=this.phase+this.speed*updates;
+    this.active=sum<=0xffff;
+    this.phase=Math.min(sum,0xffff);
+    const high=this.phase>>8;
+    this.fm=(this.command===0xf8 ? 255-high : high)>>1;
+    this.oki=this.fm>>2;
+  }
+
+  // Return true only when the driver also silences the music slots.
+  send(command,speed) {
+    if (![0xf8,0xf9].includes(command) || !Number.isInteger(speed) || speed<0 || speed>255)
+      throw RangeError('Expected $F8 or $F9 and speed 0–255');
+    if (!speed) {
+      Object.assign(this,new Fade425());
+      return false;
+    }
+    if (this.command===command) return false;
+    this.command=command;
+    this.speed=speed;
+    if (this.active) {
+      // Preserve the low byte and the effective levels until the next update.
+      this.phase^=0xff00;
+      if (command===0xf8) this.phase=Math.max(0xb000|(this.phase&255),this.phase);
+      return false;
+    }
+    this.active=true;
+    this.phase=command===0xf8?0xb000:1;
+    if (command===0xf8) this.fm=88;
+    return command===0xf8;
+  }
+}
+
+// A fresh command from idle, measured in driver updates rather than score ticks.
 export function fadeState425(command,speed,updates) {
-  if (![0xf8,0xf9].includes(command) || !Number.isInteger(speed) || speed<0 || speed>255 ||
-      !Number.isSafeInteger(updates) || updates<0) throw RangeError('Invalid SF2CE fade parameters');
-  if (!speed) return {active:false,phase:0,fm:0,oki:0};
-  const rising=command===0xf8;
-  const sum=(rising?0xb000:1)+speed*updates;
-  const phase=Math.min(sum,0xffff);
-  const high=phase>>8;
-  const fm=rising && !updates ? 88 : (rising ? 255-high : high)>>1;
-  return {active:sum<=0xffff,phase,fm,oki:updates?fm>>2:0};
+  if (!Number.isSafeInteger(updates) || updates<0) throw RangeError('Invalid SF2CE fade update count');
+  const fade=new Fade425();
+  fade.send(command,speed);
+  fade.advance(updates);
+  const {active,phase,fm,oki}=fade;
+  return {active,phase,fm,oki};
 }

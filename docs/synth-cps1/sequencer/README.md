@@ -151,6 +151,35 @@ await song.play();
   divided by 132. The exported score trace excludes interactive effects.
   See [verification limits](VERIFICATION.md#driver-slots-in-the-preview).
 
+### SF2CE 4.25 playback fades in Code
+
+Start or step a 4.25 song in Driver slots mode before calling `song.fade`.
+Use $F9 to fade out and $F8 to fade in. Speed 1–255 advances the driver
+phase by that amount per update. Zero clears the fade. Larger values
+advance faster. The following example reverses direction during playback.
+
+```js
+const song = cps1.sequence.create({
+  FM1: [['TEMPO',256],['INSTR',0],['riff:'],['NOTE',13,1],['NOTE',17,1],['GOTO','riff']]
+}, {version:'4.25', okiMode:'driver'});
+await song.play();
+song.fade(0xf9, 255);
+await sleep(1);
+song.fade(0xf8, 128);
+console.log(song.getState().fade);
+await sleep(2);
+song.stop();
+```
+
+A repeated direction keeps the previous speed. A reversal changes speed
+and preserves the current level until the next update. A fresh $F8 also
+silences FM channels, restores loaded patches and stops OKI music slots.
+Looping effects retain their slots. The attenuation changes subsequent
+notes. Neither the browser Master slider nor the score bytes change.
+The API accepts commands at the last processed driver boundary. During a
+pause a command can change the state, but time advances only when stepping
+or playing. See [direction and effect tests](VERIFICATION.md#sf2ce-fade-direction-and-effects).
+
 ### SF2CE 4.25 fade state
 
 Use `cps1.sequence.fadeState425(command, speed, updates)` in Code to

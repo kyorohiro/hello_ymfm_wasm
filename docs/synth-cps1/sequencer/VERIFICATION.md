@@ -1568,6 +1568,48 @@ uses the following observed behavior for a fresh command from idle.
   FM attacks add the FM offset to 6 with saturation at 127. Test speed
   255 reached completion in both directions during the window.
 
-The API exposes a calculation only. Live command scheduling, reversal,
-repeated commands, simultaneous effects, alternate tempo and the full
-$F8 silencing sequence remain unverified.
+The snapshot helper covers fresh commands. The following tests extend
+coverage to the Code playback path.
+
+## SF2CE fade direction and effects
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --fade-changes425`
+with the same MAME and SF2CE audio program as the fresh fade test. The
+[fixture](../../../scripts/cps1_fade_probe.mjs) adds a looping effect on
+OKI2 at frame 45 (phrase 5, 2,048 bytes, attenuation 2, priority 3).
+Send speed 255 at frame 55, release the command latch with $FF at frame
+75, then issue the second command. The normal second send is at frame
+78. The late reversal uses frame 160. In this fixture the observed
+acceptance updates were 25, 49 and 135 respectively.
+
+| First → second | New speed | Selected music writes |
+| --- | ---: | ---: |
+| F8 → F9 | 128 | 153 |
+| F9 → F8 | 128 | 465 |
+| F9 → F9 | 128 | 189 |
+| F8 → F8 | 128 | 453 |
+| F9 → F8 late | 255 | 405 |
+| F9 → F9 | 0 | 465 |
+| F8 → F9 | 0 | 453 |
+
+All 1,967 end-of-update RAM snapshots matched the four fields in the
+fresh fade test. Compare FM1 $60 and ordered OKI music writes separately
+within each update (2,583 writes). All seven cases also retained eight
+effect restarts from update 49 through 287, each sending $85 $22 twice.
+Initial F8 matched another 206 writes per run in order, including the
+FM reset sweep on all eight channels, FM1 patch and note restoration and
+OKI stop $68 excluding voice 2. Exclude timer registers and the ordinary
+FM1 gate release before acceptance. A separate FM1 rest trial restored
+the patch without replaying the previous note.
+
+For an active fade the same direction ignores the new nonzero speed.
+Reversal complements the phase high byte, preserving the low byte.
+When reversing into F8 the high byte has a floor of $B0. The late trial
+gave $B093 at update 135. The offsets stay unchanged until the next
+update. Speed zero clears the state in either direction.
+
+The [Code implementation](fade425.js) advances on the playback clock.
+The MAME comparison covers these fixtures and selected writes, not
+arbitrary patches, competing FM effects, commands between browser
+callbacks, full chip waveforms or cycle timing. The score editor does
+not encode latch commands as opcodes.

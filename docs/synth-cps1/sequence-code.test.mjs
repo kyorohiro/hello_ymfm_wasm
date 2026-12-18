@@ -364,3 +364,45 @@ test('SF2CE latch fades use driver updates and separate FM and OKI attenuation',
     assert.throws(()=>fadeState425(...args),RangeError);
   assert.deepEqual(calls,[]);
 });
+
+test('SF2CE live fades use update time, ignore repeated speed and preserve the low phase byte',async()=>{
+  const {sequence}=fixture();
+  const song=sequence.create({FM1:[['TEMPO',128],['INSTR',0],['NOTE',13,7],['END']]},{okiMode:'driver'});
+  assert.throws(()=>song.fade(0xf9,255),/Start/);
+  await song.step();
+  assert.throws(()=>song.fade(0xf9,256),RangeError);
+  song.fade(0xf9,255);
+  for(let i=0;i<55;i++) await song.step();
+  const state=song.getState().fade;
+  assert.equal(state.phase,1+110*255);
+  assert.deepEqual(song.fade(0xf9,10),state);
+  const reversed=song.fade(0xf8,128);
+  assert.equal(reversed.phase,0xb093);
+  assert.equal(reversed.fm,state.fm);
+  assert.equal(song.getTrace().some(row=>row.mnemonic==='Fade in'),false);
+  await song.step();
+  assert.equal(song.getState().fade.phase,0xb193);
+  assert.equal(song.fade(0xf8,0).fm,0);
+  song.reset();
+  assert.equal(song.getState().fade.active,false);
+  const manual=sequence.create(source);
+  await manual.step();
+  assert.throws(()=>manual.fade(0xf8,1),/driver/);
+});
+
+test('SF2CE fresh fade-in clears music slots, preserves an effect and does not rekey rests',async()=>{
+  const {sequence,calls}=fixture();
+  const song=sequence.create({FM1:[['TEMPO',256],['INSTR',0],['NOTE',13,1],['REST',1],['END']]},{okiMode:'driver'});
+  await song.step();
+  song.effect(2,11,{loop:true});
+  song.fade(0xf8,255);
+  assert.equal(song.getState().oki.effectMask,2);
+  assert.deepEqual(calls.at(-1).commands,[0x68]);
+  assert.equal(calls.at(-1).writes.length,205);
+  assert.equal(song.getTrace().at(-1).slot,'Driver');
+  await song.stepInstruction();
+  song.fade(0xf9,0);
+  song.fade(0xf8,255);
+  assert.equal(calls.at(-1).writes.length,198);
+  assert.equal(song.getState().oki.effectMask,2);
+});

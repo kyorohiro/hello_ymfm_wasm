@@ -3,9 +3,9 @@ import {octaveOffset} from './encoding.js';
 
 // Empirical SF2CE mapping, see VERIFICATION.md. A rejected NOTE leaves
 // even a busy slot alone. Do not mask an out-of-range result into a start.
-export function okiAttenuation425(volume,master) {
+export function okiAttenuation425(volume,master,fade=0) {
   const offset = master == null ? 0 : master < 3 || master >= 128 ? 15 : ((66-master)>>2)&15;
-  const code = 8 - (volume ?? 8) + offset;
+  const code = 8 - (volume ?? 8) + offset + fade;
   return code >= 0 && code <= 8 ? code : null;
 }
 

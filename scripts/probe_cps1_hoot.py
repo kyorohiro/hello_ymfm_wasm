@@ -149,15 +149,15 @@ def run(root, game, command, batch=None):
             script = probe.replace('print("SEND")', '\n'.join(edits)+'\nprint("SEND")')
         env = {k:v for k,v in os.environ.items() if not k.startswith('CPS1_')}
         if batch and batch.get('fade425'):
-            command425,speed = batch['fade425']
-            schedule = f"""if frames == 55 then
+            events = batch['fade425']
+            schedule = ''.join(f"""if frames == {frame} then
                 local bus=machine.devices[":maincpu"].spaces["program"]
                 bus:write_u16(0x800188,{speed})
                 bus:write_u16(0x800180,{command425})
             end
-            """
+            """ for frame,command425,speed in events)
             script = script.replace('if frames == 30 then',schedule+'if frames == 30 then')
-            env.update(CPS1_RAM_FIRST='D006', CPS1_RAM_LAST='D047')
+            env.update(CPS1_RAM_FIRST='D006', CPS1_RAM_LAST='D050')
         if batch and batch.get('dispatch200'):
             env.update(CPS1_RAM_FIRST='D01C', CPS1_RAM_LAST='D01C')
         if batch and batch.get('name','').startswith('gates'):
@@ -1098,11 +1098,70 @@ def check_pitch(log, batch):
           batch['name'], sum(map(len, batch['expected'])), flush=True)
 
 
+def fade_changes425(root):
+    data=json.loads(subprocess.check_output(['node',scripts/'cps1_fade_probe.mjs','--changes']))
+    patch=data['patch']
+    # Loop an effect on voice 2, while music uses voice 1.
+    patch.update({0x228a:0x81,0x228b:5,0x228c:34,0x228d:3})
+    for trial in data['changes']:
+        a,b,v=trial['first'],trial['second'],trial['speed']
+        name=f'{a:X} to {b:X}/{v}'
+        events=[(45,37,0),(55,a,255),(75,255,0),(trial['frame'],b,v)]
+        log=run(root,'sf2ce',1,dict(patch=patch,fade425=events,lengths=[18]*4+[2048]))
+        update,reg=-1,None
+        ram,initial,levels,effects={},[],[],[]
+        for line in log.splitlines():
+            if not line.startswith('CPS1BUS '):
+                continue
+            _,_,_,pc,op,port,value=line.split()
+            if op!='W':
+                continue
+            val=int(value,16)
+            if (pc,port)==('00CA','D047'):
+                update+=1
+            if port=='F000':
+                reg=val
+            if not 25<=update<=305:
+                continue
+            if port in ('D038','D03C','D03D','D03E','D03F'):
+                ram.setdefault(update,{})[port]=val
+            if port=='F001' and reg not in (16,17,18,20):
+                # Drop the scheduled FM1 gate release before latch acceptance.
+                if update==25 and (reg!=8 or initial or val):
+                    initial.append([update,reg,val])
+                elif reg==96:
+                    levels.append([update,reg,val])
+            if port=='F002':
+                if val in (0x85,0x22):
+                    effects.append((update,val))
+                elif update==25:
+                    initial.append([update,0xf002,val])
+                else:
+                    levels.append([update,0xf002,val])
+        snapshot=dict.fromkeys(('D038','D03C','D03D','D03E','D03F'),0)
+        states=[]
+        for u in range(25,306):
+            snapshot.update(ram.get(u,{}))
+            states.append([int(bool(snapshot['D038'])),snapshot['D03C']+256*snapshot['D03D'],
+                           snapshot['D03E'],snapshot['D03F']])
+        if update<305 or effects!=[(u,x) for u in range(49,306,34) for x in (133,34,133,34)]:
+            raise ValueError(f'{name} effect restarts {effects[:8]} ({len(effects)})')
+        for key,actual in [('snapshots',states),('initial',initial),('levels',levels)]:
+            expected=trial[key]
+            if key=='levels':
+                actual.sort(key=lambda x:(x[0],x[1]))
+                expected.sort(key=lambda x:(x[0],x[1]))
+            if actual!=expected:
+                i=next((i for i,(x,y) in enumerate(zip(actual,expected)) if x!=y),min(len(actual),len(expected)))
+                raise ValueError(f'{name} {key} {i}: {actual[i:i+3]} vs {expected[i:i+3]}')
+        print(name,len(states),'states',len(initial),'initial writes',len(levels),'music writes',len(effects),'effect writes',flush=True)
+
+
 def fade425(root):
     cases = json.loads(subprocess.check_output(['node', scripts / 'cps1_fade_probe.mjs']))
     for trial in cases['cases']:
         command, speed = trial['command'],trial['speed']
-        log = run(root,'sf2ce',1,dict(patch=cases['patch'],fade425=(command,speed),lengths=[18]))
+        log = run(root,'sf2ce',1,dict(patch=cases['patch'],fade425=[(55,command,speed)],lengths=[18]))
         update, reg = -1,None
         ram,actual,expected = {},[],[]
         for line in log.splitlines():
@@ -1254,6 +1313,9 @@ def volume_sweep(root, mode):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[2] == '--fade-changes425':
+        fade_changes425(Path(sys.argv[1]).resolve())
+        sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] == '--fade425':
         fade425(Path(sys.argv[1]).resolve())
         sys.exit(0)
@@ -1303,6 +1365,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --pitch | --gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --pitch | --gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

@@ -753,6 +753,9 @@ try {
     const driver = await cps1.sequence.load(bytes,{okiMode:'driver'});
     await driver.step();
     driver.effect(2,11,{loop:true});
+    driver.fade(0xf8,255);
+    if(driver.getState().fade.fm!==88 || driver.getTrace().at(-1).commands[0]!==0x68)
+      throw Error('Fade must spare OKI2');
     for(let i=0;i<40 && !driver.getTrace().some(e=>e.mnemonic==='Effect restart');i++) await sleep(0.05);
     if(!driver.getTrace().some(e=>e.mnemonic==='Effect restart')) throw Error('Missing worklet restart');
     driver.stopEffects();

@@ -19,15 +19,18 @@ interface Cps1Write {register:number;value:number}
 type Cps1Frame = {tick:number;tickComplete:boolean;instructions:{pc:number;slot:Cps1Slot;mnemonic:string;okiAttenuation?:number|null;okiTrigger?:number;bytes:number[];operands:unknown[]}[];
     gateReleases:{tick?:number;slot:Cps1Slot;notePc:number;noteTick:number;write:Cps1Write}[]};
 interface Cps1Effect {voice:number;phrase:number;priority:number;loop:boolean;attenuation:number}
+interface Cps1Fade {command:0xf8|0xf9|null;speed:number;active:boolean;phase:number;fm:number;oki:number}
 interface Cps1Song {
+  /** 4.25 driver mode. $F8 fade in, $F9 fade out, speed 0 cancels. */
+  fade(command:0xf8|0xf9,speed:number):Cps1Fade;
   /** 4.25 driver mode only. Returns true for immediate starts. */
   effect(voice:1|2|3|4,phrase:number,options?:{priority?:number;loop?:boolean;attenuation?:number}):boolean;
   stopEffects(voice?:1|2|3|4):void;
   play():Promise<void>; pause():void; resume():void; stop():void; reset():void;
   step():Promise<Cps1Frame|null>;
   stepInstruction():Promise<Cps1Frame|null>;
-  getState():{oki?:{savedBusyMask:number|null;busyMask:number;effectMask:number;slots:{priority:number;active:Cps1Effect|null;saved:Cps1Effect|null}[]};tick:number|null;status:string;ended:boolean;fault:{slot:string;pc:number;message:string}|null;tracks:Partial<Record<Cps1Slot,Cps1TrackState>>};
-  getTrace():{tick:number;timeMs:number;slot:Cps1Slot|'MSM6295';pc:number|null;mnemonic:string;writes:Cps1Write[];commands:number[]}[];
+  getState():{fade?:Cps1Fade;oki?:{savedBusyMask:number|null;busyMask:number;effectMask:number;slots:{priority:number;active:Cps1Effect|null;saved:Cps1Effect|null}[]};tick:number|null;status:string;ended:boolean;fault:{slot:string;pc:number;message:string}|null;tracks:Partial<Record<Cps1Slot,Cps1TrackState>>};
+  getTrace():{tick:number;timeMs:number;slot:Cps1Slot|'MSM6295'|'Driver';pc:number|null;mnemonic:string;writes:Cps1Write[];commands:number[]}[];
 }
 declare const cps1: {sequence:{
   /** Inspect a fresh SF2CE latch fade after N driver updates. Does not change playback. */
