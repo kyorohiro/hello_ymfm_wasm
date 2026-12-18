@@ -4,7 +4,7 @@ import {assembleSong} from './assembler.js';
 import {PlaybackClock, fadeState425} from './audition-clock.js';
 import {dispatchTick, duetTable} from './dispatch.js';
 import {demoFm200, demoFm425} from './fm-audition.js';
-import {createOkiAuditionRom, okiStartBytes, okiStop425, OkiSlots425} from './oki-audition.js';
+import {createOkiAuditionRom, okiStartBytes, okiStop425, OkiSlots200, OkiSlots425} from './oki-audition.js';
 import {Cps1Score} from './score.js';
 import {playableSamples} from '../sample-view.js';
 
@@ -29,8 +29,8 @@ export function createSequenceApi(host) {
     if (mode!=='manual' && (mode!=='driver' || !['2.00','4.25'].includes(version)))
       throw Error('OKI driver mode requires version 4.25 or 2.00');
     const earlyOki=mode==='driver' && version==='2.00';
-    const slots=mode==='driver' && !earlyOki ? new OkiSlots425() : null;
-    let fade=slots && new MusicFade425();
+    const slots=earlyOki ? new OkiSlots200() : mode==='driver' ? new OkiSlots425() : null;
+    let fade=slots && !earlyOki ? new MusicFade425() : null;
     const rom = sampleBank ?? createOkiAuditionRom();
     if (!(rom instanceof Uint8Array) || rom.length < 8 || rom.length > 0x40000)
       throw RangeError('Expected an OKI sample ROM of 8–262144 bytes');
@@ -58,7 +58,7 @@ export function createSequenceApi(host) {
       audible.clear();
       trace.length = 0;
       clock = new PlaybackClock(earlyOki);
-      if(slots) fade=new MusicFade425();
+      if(fade) fade=new MusicFade425();
       state = 'ready';
     }
     let generation = 0;
@@ -79,7 +79,7 @@ export function createSequenceApi(host) {
       return current;
     }
     function requireDriver() {
-      if (!slots || active!==song || state==='starting') throw Error('Start a 4.25 driver sequence first');
+      if (!slots || active!==song || state==='starting') throw Error('Start a 2.00 or 4.25 driver sequence first');
     }
     function sendEffects(groups,mnemonic) {
       const commands=groups.flatMap(g=>g.commands);
@@ -92,7 +92,7 @@ export function createSequenceApi(host) {
     }
     let lastTime=0;
     function advance(single=false) {
-      const frame = clock.advance(score,{single,live:state === 'playing'});
+      const frame = clock.advance(score,{single,live:state === 'playing',effectMask:slots?.mask});
       if (frame.fault) {
         stop();
         throw Error(frame.fault.slot+' · '+frame.fault.message);
@@ -100,7 +100,7 @@ export function createSequenceApi(host) {
       lastTime=frame.timeMs ?? 0;
       fade?.apply(frame);
       const writes = [], commands = [];
-      for (const [item,group] of dispatchTick(frame,audible,version,phrases,voice,attenuation,slots)) {
+      for (const [item,group] of dispatchTick(frame,audible,version,phrases,voice,attenuation,earlyOki ? null : slots)) {
         const skipped = item.okiPreview?.tied ? 'tie' : group.blocked ? 'effect' : group.volumeSkipped ? 'volume' : null;
         if (!group.writes.length && !group.commands.length && !skipped) continue;
         writes.push(...group.writes);
@@ -131,9 +131,10 @@ export function createSequenceApi(host) {
     }
     const song = {
       stop, reset,
-      getState:()=>({...score.getState(),status:state,...(slots && {oki:slots.state(),fade:{...fade.state}})}),
+      getState:()=>({...score.getState(),status:state,...(slots && {oki:slots.state()}),...(fade && {fade:{...fade.state}})}),
       fade(command,speed) {
         requireDriver();
+        if (!fade) throw Error('Fade requires a 4.25 driver sequence');
         const {writes,commands}=fade.send(command,speed,slots);
         if(writes.length || commands.length) {
           trace.push({tick:score.getState().tick,timeMs:lastTime,slot:'Driver',pc:null,
@@ -147,12 +148,15 @@ export function createSequenceApi(host) {
         requireDriver();
         if (!phrases.includes(phrase)) throw Error('Empty OKI phrase');
         const commands=slots.effect(target,phrase,{attenuation,...settings});
+        if (commands.length && earlyOki) clock.cancelOkiStart(target);
         sendEffects([{voice:target,commands}],'Effect');
         return commands.length>0;
       },
       stopEffects(target) {
         requireDriver();
-        sendEffects([{voice:target,commands:slots.stop(target)}],'Stop effect');
+        const commands=slots.stop(target);
+        if (target && earlyOki) clock.cancelOkiStart(target);
+        sendEffects([{voice:target,commands}],'Stop effect');
       },
       getTrace:()=>structuredClone(trace),
       async play() {

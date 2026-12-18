@@ -100,8 +100,20 @@ Higher operands can select additional voices. For example VOL 9 produces
 trigger $FF. The trace displays the requested voice mask and attenuation.
 See [the 1941 comparison](VERIFICATION.md#1941-oki-volume-and-start-delay).
 This mode uses INSTR as the phrase number. Manual voice and attenuation
-controls remain available with Driver slots off. Interactive effect priority
-and looping are still limited to 4.25.
+controls remain available with Driver slots off. To try [1941 effects](VERIFICATION.md#1941-interactive-effects),
+enable **Driver slots** with **2.00** selected and press **Step tick** or
+**Play**. Choose an effect voice, sample, priority and attenuation. Enable
+**Loop** and press **Trigger**. Trigger a higher-priority one-shot on the
+same voice to hear the loop restart when the one-shot finishes. **Stop
+effects** releases the owned voices. **Stop selected voice** is a Tetorica
+audition control. Fade remains specific to 4.25.
+
+The Code example below also works with `version:'2.00'`. Priority 0 can
+trigger a sample on a free slot but cannot reserve it against music or
+keep it looping. An accepted effect cancels a pending music start on that
+voice. Inspect `song.getState().oki.effectMask` for ownership and
+`song.getTrace()` for the actual command bytes. The 4.25 retry described
+below does not run on 2.00.
 
 ### SF2CE 4.25 driver slots
 

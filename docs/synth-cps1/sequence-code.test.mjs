@@ -330,7 +330,7 @@ test('1941 driver slots defer each phrase by one update and preserve the full VO
   const first=await song.step();
   assert.equal(first.instructions.find(i=>i.slot==='OKI1' && i.okiStop).okiTrigger,255);
   assert.deepEqual(calls.at(-1).commands,[8,32]);
-  assert.throws(()=>song.effect(1,1),/4.25/);
+  assert.throws(()=>song.fade(0xf9,1),/4.25/);
   await song.step();
   assert.deepEqual(calls.at(-1).commands,[129,255,130,69]);
   assert.deepEqual(song.getTrace().map(g=>g.timeMs),[0,0,16,16]);
@@ -460,5 +460,49 @@ test('SF2CE consumes a blocked tie and resumes only on the next eligible NOTE', 
       [6,'NOTE skipped · tie',[]],[9,'NOTE skipped · effect',[]],[12,'NOTE skipped · tie',[]]
     ]);
   assert.deepEqual(batches.map(b=>b.commands),[[139,16,139,16],[8,129,16,129,16],[139,16,139,16]]);
+  song.stop();
+});
+
+test('1941 effect cancels a queued music start, survives lower priority and releases for the next note',async()=>{
+  const batches=[];
+  const api=createSequenceApi({prepare(){},stop(){},write:(_,commands,ticket)=>{
+    if(commands.length) batches.push({commands,ticket});
+  }});
+  const song=api.sequence.create({OKI1:[['TEMPO',256],['INSTR',1],['NOTE',13,1],
+    ['NOTE',14,1],['NOTE',15,1],['REST',1],['END']]},{version:'2.00',okiMode:'driver'});
+  await song.step();
+  assert.equal(song.effect(1,11,{priority:8,attenuation:2}),true);
+  assert.equal(song.effect(1,1,{priority:7}),false);
+  api.reportOki(batches[0].ticket,0);
+  assert.equal(song.getState().oki.effectMask,1);
+  for(let i=1;i<=3;i++) await song.step();
+  assert.equal(song.getTrace().at(-1).mnemonic,'NOTE skipped · effect');
+  assert.deepEqual(batches.map(b=>b.commands),[[8],[8,139,18]]);
+  api.reportOki(batches[1].ticket,0);
+  assert.equal(song.getState().oki.effectMask,0);
+  for(let i=4;i<=7;i++) await song.step();
+  assert.deepEqual(batches.slice(2).map(b=>b.commands),[[8],[129,16]]);
+  assert.equal(song.getState().fade,undefined);
+  song.stop();
+});
+
+test('1941 resumes an interrupted loop once per report and stops only owned slots',async()=>{
+  const batches=[];
+  const api=createSequenceApi({prepare(){},stop(){},write:(_,commands,ticket)=>batches.push({commands,ticket})});
+  const song=api.sequence.create({OKI1:[['REST',2],['END']]},{version:'2.00',okiMode:'driver'});
+  await song.step();
+  song.effect(3,1,{loop:true,priority:3,attenuation:0});
+  song.effect(3,11,{priority:5,attenuation:2});
+  const old=batches.at(-1).ticket;
+  api.reportOki(old,0);
+  api.reportOki(old,0);
+  assert.deepEqual(batches.map(b=>b.commands),[[32,129,64],[32,139,66],[129,64]]);
+  song.effect(1,1);
+  song.effect(4,1,{priority:0});
+  assert.equal(song.getState().oki.effectMask,5);
+  song.stopEffects();
+  assert.deepEqual(batches.at(-1).commands,[8,32]);
+  assert.equal(song.getState().oki.effectMask,0);
+  assert.equal(song.getState().oki.slots[2].priority,0);
   song.stop();
 });

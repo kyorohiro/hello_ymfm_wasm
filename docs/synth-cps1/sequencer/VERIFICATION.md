@@ -1805,4 +1805,21 @@ The longer effect blocks the NOTE at 9. The track still updates the tie, suppres
 
 All 20 runs matched the ordered $F002 bytes and update numbers (537 for 1941, 845 for SF2CE), 420 four-track flag snapshots and both ownership transitions per run. Ownership is observed at $D084–87 (1941, value 8 on the targeted voice) or $D050 (SF2CE, bit mask). Flag addresses and update markers follow the preceding experiment.
 
-This is an ownership replay test. The generator supplies measured release updates for these particular scores, and checks them against the RAM trace. It does not predict end time from sample size. The 1941 clock accepts an external ownership mask for this comparison. The one-shot trigger in that case belongs to the probe. Interactive effects are still 4.25 only. No conclusions about other priorities, looping effects or the interval between a stop and its queued start.
+This is an ownership replay test. The generator supplies measured release updates for these particular scores, and checks them against the RAM trace. It does not predict end time from sample size. The 1941 clock uses the ownership mask from the same effect implementation as the Synth. The following experiment tests priorities and loops separately.
+
+### 1941 interactive effects
+
+Run from the repository root with local ROMs and MAME (tested with 0.289).
+
+```sh
+python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-effects200
+python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-ties
+```
+
+The [generator](../../../scripts/cps1_oki_effects200_probe.mjs) redirects command pointers in the temporary 1941 sound ROM image. Command $25 uses a big-endian pointer at $104D. Each synthetic record contains five bytes in order, $80 for one-shot or $81 for loop, phrase, attenuation, one-hot voice mask and priority. The [runner](../../../scripts/probe_cps1_hoot.py) compares the Z80 writes to $F002 against the Synth's generated commands. No game samples or scores are included.
+
+- An accepted trigger sends a single-voice stop even when idle ($036A), then one select and start pair ($079D, $07A1). A natural loop restart sends only the pair.
+- Equal or higher priority can interrupt the current effect. A lower-priority one-shot is ignored. One pending loop can survive a higher-priority one-shot or wait for it to end. A weaker loop cannot replace a stronger saved loop. A one-shot matching the saved priority clears that loop.
+- Priority zero starts on an idle slot but leaves ownership clear ($D084–87). Command $F2 stops occupied effect slots individually in ascending voice order. The Synth's targeted stop has no verified equivalent in this experiment.
+
+All 607 bytes matched across ten cases. Counts were priorities 12, attenuation 24, loop 133, resume 136, deferred loop 133, saved priority 136, equal priority 6, zero priority 3, stop all 16 and stop subset 8. The comparator requires at least two complete repeats for looping cases and takes the repeat count from the capture. This checks byte order, not exact restart timing. Live playback uses renderer status reports. The separate tie comparison above also passed again with both drivers.

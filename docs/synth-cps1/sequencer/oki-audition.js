@@ -97,7 +97,7 @@ export class OkiSlots425 {
       if (!slot.active || (this.busy & (1<<i))) return;
       slot.active=slot.saved;
       slot.priority=slot.active?.priority ?? 0;
-      if (slot.active) restarts.push({voice:i+1,commands:this.startEffect(slot.active)});
+      if (slot.active) restarts.push({voice:i+1,commands:this.startEffect(slot.active,true)});
     });
     return restarts;
   }
@@ -116,6 +116,35 @@ export class OkiSlots425 {
   }
 }
 
+
+// 1941 shares priority and loop retention with SF2CE. Only effects use
+// these slots here. The playback clock handles deferred BGM starts.
+export class OkiSlots200 extends OkiSlots425 {
+  effect(voice,phrase,settings={}) {
+    const commands=super.effect(voice,phrase,settings);
+    // Priority zero triggers the chip but leaves $D084–87 clear for BGM.
+    if (commands.length && settings.priority===0) this.slots[voice-1].active=null;
+    return commands;
+  }
+  startEffect({voice,phrase,attenuation},restart=false) {
+    this.busy |= 1<<(voice-1);
+    const pair = okiStartBytes(phrase,voice,attenuation);
+    return restart ? pair : [okiStopByte(voice),...pair];
+  }
+  stop(voice) {
+    // $F2 stops owned voices individually. A targeted stop is a Synth control.
+    if (voice !== undefined) okiStopByte(voice);
+    const commands=[];
+    this.slots.forEach((slot,i)=>{
+      if (voice === undefined ? !slot.active : voice !== i+1) return;
+      commands.push(okiStopByte(i+1));
+      slot.active=slot.saved=null;
+      slot.priority=0;
+      this.busy &= ~(1<<i);
+    });
+    return commands;
+  }
+}
 
 // Offline BGM-only replay. Count chip clocks instead of rendering silence
 // between events. The audition worklet uses 1 MHz with pin 7 high.

@@ -23,7 +23,7 @@ interface Cps1Fade {command:0xf8|0xf9|null;speed:number;active:boolean;phase:num
 interface Cps1Song {
   /** 4.25 driver mode. $F8 fade in, $F9 fade out, speed 0 cancels. */
   fade(command:0xf8|0xf9,speed:number):Cps1Fade;
-  /** 4.25 driver mode only. Returns true for immediate starts. */
+  /** 2.00 and 4.25 driver slots. Returns true for immediate starts. */
   effect(voice:1|2|3|4,phrase:number,options?:{priority?:number;loop?:boolean;attenuation?:number}):boolean;
   stopEffects(voice?:1|2|3|4):void;
   play():Promise<void>; pause():void; resume():void; stop():void; reset():void;

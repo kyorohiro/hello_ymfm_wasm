@@ -1112,6 +1112,25 @@ def check_pitch(log, batch):
           batch['name'], sum(map(len, batch['expected'])), flush=True)
 
 
+def verify_effects200(root):
+    trials = json.loads(subprocess.check_output(['node', scripts/'cps1_oki_effects200_probe.mjs']))
+    for trial in trials:
+        log = run(root, '1941', 37, dict(trial,okiControls=True))
+        actual = [int(line.split()[-1],16) for line in log.splitlines()
+                  if line.startswith('CPS1BUS ') and ' W F002 ' in line]
+        expected, repeat = trial['expected'], trial['repeat']
+        if repeat:
+            # Fit whole restarts to the capture window. Check the complete
+            # stream, without claiming that worklet reports match IRQ timing.
+            cycles = (len(actual)-len(expected)) // len(repeat)
+            if cycles < 2:
+                raise ValueError(f"{trial['name']}: missing loop restarts")
+            expected = expected + repeat*cycles
+        if actual != expected:
+            raise ValueError(f"{trial['name']}: {actual[:32]} vs {expected[:32]}")
+        print(trial['name'], len(actual), 'OKI bytes matched', flush=True)
+
+
 def verify_oki_ties(root):
     for trial in json.loads(subprocess.check_output(['node', scripts/'cps1_oki_tie_probe.mjs'])):
         early, v = trial['early'], trial['voice']-1
@@ -1484,6 +1503,9 @@ def volume_sweep(root, mode):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[2] == '--oki-effects200':
+        verify_effects200(Path(sys.argv[1]).resolve())
+        sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] == '--oki-ties':
         verify_oki_ties(Path(sys.argv[1]).resolve())
         sys.exit(0)
@@ -1552,6 +1574,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

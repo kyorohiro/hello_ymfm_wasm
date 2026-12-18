@@ -49,6 +49,11 @@ export class PlaybackClock extends AuditionClock {
     this.#earlyOki = earlyOki;
   }
 
+  // An effect may arrive between a music stop and its queued start.
+  cancelOkiStart(voice) {
+    this.#starts = this.#starts.filter(row=>row.slot !== 'OKI'+voice);
+  }
+
   // 1941 queues the start pair for the following driver update, after FM.
   // Keep it out of the opcode list so stepping still fetches one instruction.
   #okiEvents(frame, effectMask) {
@@ -65,7 +70,7 @@ export class PlaybackClock extends AuditionClock {
       // 1941 checks ownership after consuming the note and updating Tie.
       // Reject before queueing: a delayed start must not escape after release.
       if (effectMask & (1 << (Number(row.slot.slice(3))-1))) {
-        row.okiPreview = {reason:'Effect owns this OKI voice · note skipped'};
+        row.okiPreview = {blocked:true,reason:'Effect owns this OKI voice · note skipped'};
         continue;
       }
       row.okiStop = true;

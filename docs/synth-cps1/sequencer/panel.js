@@ -6,7 +6,7 @@ import {slotOrder} from './song-header.js';
 import {MusicFade425} from './fade425.js';
 import {PlaybackClock} from './audition-clock.js';
 import {playableSamples} from '../sample-view.js';
-import {createOkiAuditionRom, okiStopByte, OkiSlots425} from './oki-audition.js';
+import {createOkiAuditionRom, okiStopByte, OkiSlots200, OkiSlots425} from './oki-audition.js';
 import {loadMonacoRuntime} from '../../playground/playground_monaco.js?v=fm2610-code-monaco-1';
 import {dispatchTick, duetTable} from "./dispatch.js";
 import {demoLfoBank, demoFm200, readFm200Table, demoFm425, readFm425Table, patchRegisterLines} from './fm-audition.js';
@@ -123,9 +123,9 @@ export function setupSequencer($, audio) {
   }
   function configureSlots() {
     const early = driver.checked && $('seqVersion').value === '2.00';
-    slots = driver.checked && !early ? new OkiSlots425() : null;
-    voice.closest('label').hidden = attenuation.closest('label').hidden = $('seqOkiStop').hidden = early;
-    $('seqFade').hidden = $('seqEffects').hidden = !slots;
+    slots = early ? new OkiSlots200() : driver.checked ? new OkiSlots425() : null;
+    $('seqFade').hidden = !slots || early;
+    $('seqEffects').hidden = !slots;
     $('seqAttLabel').textContent = slots ? 'Effect attenuation' : 'Attenuation';
     $('seqVoiceLabel').textContent = slots ? 'Effect voice' : 'OKI audition voice';
     reset();
@@ -153,11 +153,13 @@ export function setupSequencer($, audio) {
     const commands = slots.effect(target,Number(phrase.value),{
       priority:priority.valueAsNumber,loop:$('seqLoop').checked,attenuation:Number(attenuation.value)
     });
+    if (commands.length) clock.cancelOkiStart(target);
     sendEffects([{voice:target,commands}]);
     if (!commands.length) status.textContent = 'Lower priority · no immediate start';
   };
   $('seqStopEffects').onclick = () => sendEffects([{commands:slots.stop()}]);
   $('seqOkiStop').onclick = () => {
+    if (slots) clock.cancelOkiStart(Number(voice.value));
     if (slots) return sendEffects([{voice:voice.value,commands:slots.stop(Number(voice.value))}]);
     const command = okiStopByte(Number(voice.value));
     if (audio.stopOki(command) && score) {
@@ -205,7 +207,7 @@ export function setupSequencer($, audio) {
   }
   function stopChips() {
     driverPort = fmPort = null;
-    fade = slots ? new MusicFade425() : null;
+    fade = slots && !(slots instanceof OkiSlots200) ? new MusicFade425() : null;
     slots?.reset();
     showOwners();
     audio.stop();
@@ -343,14 +345,14 @@ export function setupSequencer($, audio) {
         score = Cps1Score.fromBinary(built.bytes,options);
         lines = built.lines;
       }
-      const frame = clock.advance(score,{single,live:playing});
+      const frame = clock.advance(score,{single,live:playing,effectMask:slots?.mask});
       fade?.apply(frame);
       const state = score.getState();
       for (const row of frame.instructions) lastPcs.set(row.slot,row.pc);
       table.replaceChildren();
       markings?.clear();
       const writes = [], okiCommands = [], groups = [];
-      for (const [item,result] of dispatchTick(frame,audibleSlots,$('seqVersion').value,phrases,Number(voice.value),Number(attenuation.value),slots)) {
+      for (const [item,result] of dispatchTick(frame,audibleSlots,$('seqVersion').value,phrases,Number(voice.value),Number(attenuation.value),fade ? slots : null)) {
         writes.push(...result.writes);
         okiCommands.push(...result.commands);
         const row = table.insertRow();
@@ -422,7 +424,7 @@ export function setupSequencer($, audio) {
         pendingAudio = true;
         controls();
         const [port, okiPort] = await Promise.all([
-          writes.length || (slots && !fmPort) ? audio.prepare() : null,
+          writes.length || (fade && !fmPort) ? audio.prepare() : null,
           needOki ? audio.prepareOki(rom) : null
         ]);
         if (current !== generation) return;

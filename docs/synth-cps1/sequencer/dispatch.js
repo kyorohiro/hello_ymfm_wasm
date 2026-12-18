@@ -22,6 +22,7 @@ export function eventsForTick(frame) {
 export function dispatch(item, audible, version, phrases, voice, attenuation, slots) {
   const {slot, mnemonic, bytes} = item;
   const writes = [], commands = [];
+  if (item.okiPreview?.blocked) return {writes,commands,blocked:true};
   let patch;
   if (slot.startsWith('FM') && mnemonic === 'INSTR') {
     const channel = Number(slot.slice(2)) - 1;

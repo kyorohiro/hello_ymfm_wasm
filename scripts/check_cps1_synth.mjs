@@ -53,7 +53,7 @@ try {
     MessagePort.prototype.postMessage = function(message, ...rest) {
       if (message?.rom) romByPort.set(this,message.rom);
       if (message?.ticket && message.commands?.length === 1 && romByPort.has(this)) window.okiStops.push(message.commands[0]);
-      if ((message?.commands?.length === 2 || message?.ticket && message.commands?.length >= 4) && romByPort.has(this))
+      if ((message?.commands?.length === 2 || message?.ticket && message.commands?.length >= 3) && romByPort.has(this))
         window.okiAuditions.push({bytes:message.commands,rom:romByPort.get(this)});
       if (Array.isArray(message) && message.every(command => command.method === 'writeRegister'))
         window.fmBatches.push(message.map(command => command.args));
@@ -338,14 +338,28 @@ try {
   assert.notDeepEqual(audition[0].wave,audition[1].wave);
   assert.ok(await page.isVisible('#seqFmBank'));
   await page.check('#seqDriverOki');
-  assert.ok(await page.locator('#seqEffects').isHidden());
+  assert.ok(await page.locator('#seqEffects').isVisible());
   assert.ok(await page.locator('#seqFade').isHidden());
-  assert.ok(await page.locator('#seqOkiAtt').isHidden());
+  assert.ok(await page.locator('#seqOkiAtt').isVisible());
   for(let tick=0;tick<=3;tick++) await page.click('#seqStep');
   assert.match(await page.textContent('#seqTrace tbody'),/Stop \$08 · Start on next update/);
   await page.click('#seqStep');
   assert.match(await page.textContent('#seqTrace tbody'),/OKI start.*Select \$81 · Start \$10 · Voice mask \$01 · Attenuation 0/);
   await page.waitForFunction(()=>window.okiAuditions.at(-1).bytes.join(',')==='129,16');
+  await page.selectOption('#seqOkiVoice','2');
+  await page.selectOption('#seqPhrase','1');
+  await page.selectOption('#seqOkiAtt','4');
+  await page.check('#seqLoop');
+  const beforeEarly=await page.evaluate(()=>window.okiAuditions.length);
+  await page.click('#seqTrigger');
+  await page.waitForFunction(n=>window.okiAuditions.length>=n+2,beforeEarly);
+  assert.deepEqual(await page.evaluate(n=>window.okiAuditions.slice(n,n+2).map(a=>a.bytes),beforeEarly),
+    [[16,129,36],[129,36]]);
+  assert.match(await page.textContent('#seqOwners'),/V2 · #1/);
+  await page.click('#seqStopEffects');
+  assert.equal(await page.textContent('#seqOwners'),'No effects');
+  assert.equal(await page.evaluate(()=>window.okiStops.at(-1)),16);
+  await page.uncheck('#seqLoop');
   await page.uncheck('#seqDriverOki');
   assert.ok(await page.locator('#seqOkiAtt').isVisible());
   await page.locator('#seqFmFile').setInputFiles({name:'early.bin',mimeType:'application/octet-stream',
