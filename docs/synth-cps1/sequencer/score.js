@@ -91,8 +91,10 @@ export class Cps1Score {
         track.advanceTick();
         const note = this.#openGates.get(slot);
         if (note && track.gate === 0) {
-          gateReleases.push({...note, slot, ...(single ? {tick:this.#tick} : {}), write:{register:0x08, value:Number(slot.slice(2)) - 1}});
-          this.#openGates.delete(slot);
+          gateReleases.push({notePc:note.notePc,noteTick:note.noteTick,slot, ...(single ? {tick:this.#tick} : {}), write:{register:0x08, value:Number(slot.slice(2)) - 1}});
+          // The measured drivers key off at zero and again on underflow.
+          if (note.repeat) note.repeat = false;
+          else this.#openGates.delete(slot);
         }
         const slide = this.#slides.get(slot);
         if (slide) {
@@ -184,8 +186,8 @@ export class Cps1Score {
               this.#targets.set(slot,target);
               if (row.fmPreview.slide) this.#slides.set(slot,{...row.fmPreview.slide,pc:row.pc});
               this.#openGates.delete(slot);
-              if (keyMask && !(state.noteFlags & 0x40) && state.gate > 0)
-                this.#openGates.set(slot, {notePc:row.pc, noteTick:this.#tick});
+              if (keyMask && !(state.noteFlags & 0x40) && (modeled || state.gate > 0))
+                this.#openGates.set(slot, {notePc:row.pc, noteTick:this.#tick, repeat:modeled && state.gate > 0});
             }
             if (state.noteFlags & 0x40) this.#tiedSlots.add(slot);
             else this.#tiedSlots.delete(slot);

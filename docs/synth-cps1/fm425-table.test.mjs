@@ -117,7 +117,7 @@ test('a new INSTR replaces the preceding note mask on the same track', () => {
 });
 
 test('FM pan routes one sustained note left, centre and right with no retrigger', async () => {
-  const text = 'TRACK FM3\nPAN 0\nINSTR 1\nGATE 0\nNOTE 13, 1\nPAN 16\nREST 1\nPAN 32\nREST 1\nEND';
+  const text = 'TRACK FM3\nPAN 0\nINSTR 1\nTOGGLE_TIE\nNOTE 13, 1\nPAN 16\nREST 1\nPAN 32\nREST 1\nEND';
   const score = Cps1Score.fromBinary(assembleSong(text,options),options);
   const chip = await Ym2151.create({moduleFactory:factory, moduleOptions:{
     wasmBinary:readFileSync(new URL('../generated/ym2151_wasm.wasm',import.meta.url))}});
@@ -157,7 +157,7 @@ test('unverified PAN operands preserve the last known routing across INSTR', () 
 test('4.25 VOL latches during a held note and each attack rewrites TL before pitch', async () => {
   const module = await factory({wasmBinary:readFileSync(new URL('../generated/ym2151_wasm.wasm',import.meta.url))});
   for (const instrument of [0,1]) {
-    const text = 'TRACK FM1\nVOL 127\nINSTR '+instrument+'\nGATE 0\nNOTE 13, 1\nVOL 111\nREST 1\nNOTE 13, 1\nVOL 127\nNOTE 13, 1\nEND';
+    const text = 'TRACK FM1\nVOL 127\nINSTR '+instrument+'\nTOGGLE_TIE\nNOTE 13, 1\nVOL 111\nREST 1\nNOTE 13, 1\nVOL 127\nTOGGLE_TIE\nNOTE 13, 1\nEND';
     const score = Cps1Score.fromBinary(assembleSong(text,options),options);
     const chip = await Ym2151.create({moduleFactory:async()=>module});
     const rms=[];
@@ -167,8 +167,8 @@ test('4.25 VOL latches during a held note and each attack rewrites TL before pit
         const writes=frame.instructions.flatMap(row=>row.fmPatch?.writes ?? row.fmPreview?.writes ?? []);
         if(tick===3)assert.deepEqual(writes,[]);
         if([0,6,9].includes(tick)){
-          assert.deepEqual(writes.slice(-7).map(w=>w.register),[96,104,112,120,40,48,8]);
-          assert.equal(writes.at(instrument ? -5 : -7).value,tick===6?37:21);
+          assert.deepEqual(writes.slice(tick===0?-7:-6).map(w=>w.register),[96,104,112,120,40,48,...(tick===0?[8]:[])]);
+          assert.equal(writes.slice(tick===0?-7:-6)[instrument?2:0].value,tick===6?37:21);
         }
         for(const {register,value} of writes){chip.write(0,register);chip.write(1,value);}
         const pcm=chip.generateStereo(8192).left.subarray(128);

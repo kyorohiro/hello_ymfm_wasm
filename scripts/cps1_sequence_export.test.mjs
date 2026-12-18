@@ -65,7 +65,7 @@ test('comparison CLI verifies the original duet and rejects mismatched private b
   const result=compare(config);
   assert.equal(result.status,0,result.stderr);
   const report=JSON.parse(result.stdout);
-  assert.equal(report.matchedPrefix,39);
+  assert.equal(report.matchedPrefix,41);
   assert.equal(report.maxPrefixDeltaSamples,0);
   const other=rom.slice();
   other[other.length-1]^=1;

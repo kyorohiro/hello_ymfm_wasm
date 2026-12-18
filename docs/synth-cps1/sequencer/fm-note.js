@@ -41,3 +41,18 @@ export function previewFmNote(channel, state, target, followsTie, keyMask, model
   else preview.writes.push({register:8,value:channel | (keyMask << 3)});
   return preview;
 }
+
+// Fixed TEMPO only. Each driver update advances tempo/256 logical ticks.
+// Keep the second boundary even when a short note crosses it in one update.
+export function fmGateWindow(start, duration, factor, tempo) {
+  if (!Number.isSafeInteger(start) || start < 0 || !Number.isInteger(duration) || duration < 0 ||
+      !Number.isInteger(factor) || factor < 0 || factor > 255 ||
+      !Number.isInteger(tempo) || tempo <= 0 || tempo > 65535)
+    throw RangeError('Expected nonnegative ticks, a gate byte and a positive 16-bit tempo');
+  const attack = Math.ceil(start * 256 / tempo);
+  const late = attack * tempo - start * 256;
+  const wait = Math.max(0,duration - Math.floor(late / 256));
+  const gate = Math.floor(wait * factor / 256) - (late % 256) / 256;
+  const first = attack + Math.max(1,Math.ceil(gate * 256 / tempo));
+  return {attack, first, last:attack + Math.ceil((gate+1) * 256 / tempo)};
+}

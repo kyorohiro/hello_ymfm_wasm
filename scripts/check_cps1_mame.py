@@ -370,13 +370,14 @@ END"""
     # D holds the factor, E the previous tie bit, D000 arms gate expiry.
     code, labels, jumps = bytearray(), {}, []
     emit('79 b7')
-    jump(0x28,'wait')
+    jump(0x28,'release')
     emit('0d')
     jump(0x20,'wait')
+    label('release')
     emit('3a00d0 b7')
     jump(0x28,'wait')
+    emit('3d 3200d0')
     code.extend(ym(8,0))
-    emit('af 3200d0')
     label('wait')
     emit('78 b7')
     jump(0x28,'init')
@@ -407,7 +408,7 @@ END"""
     label('legato')
     emit('3a04d0 5f b7')
     jump(0x20,'publish')
-    emit('79 3200d0')
+    emit('3e01 0c 0d 2801 3c 3200d0')  # one release if C=0, two otherwise
     label('publish')
     emit('af c9')
     label('end')
@@ -420,8 +421,8 @@ END"""
     timer = json.loads(trace.read_bytes())
     vectors = [e['id'] for e in timer['bus'] if e['port']=='vectorRead']
     keys = [(vectors.index(w['vectorEvent']),w['value']) for w in timer['writes'] if w['register']==8]
-    assert len(vectors)==28 and keys==[(0,120),(2,0),(3,120),(6,120),(7,0),(9,120),
-                                      (12,120),(13,0),(15,120),(22,0),(24,120),(25,0)], keys[:30]
+    assert len(vectors)==28 and keys==[(0,120),(2,0),(3,0),(3,120),(4,0),(6,120),(7,0),(8,0),(9,120),(10,0),
+                                      (12,120),(13,0),(14,0),(15,120),(22,0),(23,0),(24,120),(25,0),(26,0)], keys[:30]
     ram = dict(slot='FM1',compareVectors=True,compareKeys=True,boundary=0xd009,
                wait=[0xd005],gate=[0xd006],pc=[0xd007,0xd008],noteFlags=[0xd004],
                tempo=[0xd020,0xd021])
@@ -467,12 +468,10 @@ END"""
                           '3e30 3200f0 3a00d0 3201f0 c9')
     data[0x300:0x300+len(pitch)] = pitch
     code, labels, jumps = bytearray(), {}, []
-    emit('79 b7')
+    emit('7b b7')
     jump(0x28,'wait')
-    emit('0d 7b b7')
-    jump(0x28,'wait')
+    emit('1d 79 b7 2801 0d')
     code.extend(ym(8,0))
-    emit('1e00')
     label('wait')
     emit('78 b7')
     jump(0x28,'init')
@@ -499,7 +498,7 @@ END"""
     label('duration')
     emit('0603 0e00 fe20')
     jump(0x28,'publish')
-    emit('4a 1e01 cd0003')
+    emit('4a 5a 1c cd0003')
     code.extend(ym(8,0x78))
     label('publish')
     emit('af c9')
@@ -513,10 +512,10 @@ END"""
     writes = [(vectors.index(w['vectorEvent']),w['register'],w['value'])
               for w in timer['writes'] if w['register'] in (8,40,48)]
     assert len(vectors)==22 and writes==[
-        (0,40,16),(0,48,3),(0,8,120),
-        (12,40,16),(12,48,4),(12,8,120),(13,8,0),
-        (15,40,14),(15,48,252),(15,8,120),(16,8,0),
-        (18,40,16),(18,48,0),(18,8,120),(19,8,0)], writes[:30]
+        (0,40,16),(0,48,3),(0,8,120),(1,8,0),
+        (12,40,16),(12,48,4),(12,8,120),(13,8,0),(14,8,0),
+        (15,40,14),(15,48,252),(15,8,120),(16,8,0),(17,8,0),
+        (18,40,16),(18,48,0),(18,8,120),(19,8,0),(20,8,0)], writes[:30]
     ram.update(comparePitch=True,bendRaw=[0xd000],portamentoRate=[0xd001])
     config.write_text(json.dumps(dict(source=source,ticks=22,ramMap=ram)))
     result = subprocess.run(['node',scripts/'compare_cps1_sequence.mjs',trace,config],
@@ -558,8 +557,15 @@ END"""
     # PAN 0/16/32 indexes the three routes, retaining FB=4 and ALG=4.
     pan = bytes.fromhex('3e20 3200f0 3a01d0 b7 3e64 280b 3a01d0 fe10 3ee4 2802 3ea4 3201f0 c9')
     data[0x540:0x540+len(pan)] = pan
-    # E indicates an initialized patch. GATE 0 leaves the key held.
+    # E=2 arms one GATE 0 release, E=1 keeps the patch initialized.
     code, labels, jumps = bytearray(), {}, []
+    emit('78 b7')
+    jump(0x28,'init')
+    emit('7b fe02')
+    jump(0x20,'normal')
+    emit('1d')
+    code.extend(ym(8,0))
+    label('normal')
     emit('78 b7')
     jump(0x28,'init')
     emit('05')
@@ -590,7 +596,7 @@ END"""
     label('duration')
     emit('0603 fe20')
     jump(0x28,'publish')
-    emit("cd0005")
+    emit("1e02 cd0005")
     code.extend(ym(0x28,16)+ym(0x30,0)+ym(8,0x78))
     label('publish')
     emit('af c9')
@@ -605,7 +611,7 @@ END"""
                for w in timer['writes'] if w['register'] not in (0x12,0x14)]
     assert len(vectors)==13 and changes==[
         *((0,r,v) for r,v in zip(addresses,second,strict=True)),
-        (0,40,16),(0,48,0),(0,8,120),(3,32,100),
+        (0,40,16),(0,48,0),(0,8,120),(1,8,0),(3,32,100),
         (9,32,164),(12,32,228)
     ], changes[:40]
     ram = dict(slot='FM1',compareVectors=True,compareKeys=True,comparePitch=True,compareLevels=True,
@@ -616,7 +622,7 @@ END"""
                             capture_output=True,text=True)
     assert result.returncode==0, result.stdout or result.stderr
     assert json.loads(result.stdout)['matchedTicks']==13
-    print('Synthetic volume, pan and master latch matched 13 ticks and 11 route/TL/pitch/key writes')
+    print('Synthetic volume, pan and master latch matched 13 ticks and 12 route/TL/pitch/key writes')
 
     # Ninth fixture. Two original ADPCM ranges with clearly separated end
     # times. A short phrase ending while the long one survives distinguishes

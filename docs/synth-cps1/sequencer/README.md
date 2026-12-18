@@ -217,7 +217,7 @@ for (let frame; (frame = score.stepTick()) !== null;) {
 
 At tick 6 FM2 completes its loop and ends, and OKI1 reaches its note. OKI1 ends at tick 9. The runner visits FM1–FM8 then OKI1–OKI4 in header slot order, draining ready instructions for each slot before visiting the next. This order makes tests reproducible; the Z80's order within an IRQ still needs a reference capture. Score ticks have no wall-clock duration here. The per-track operand latches show what the track has read; the audition clock follows TEMPO writes in that slot order.
 
-A tick with only waiting tracks returns an empty instruction array. Gate expiry can still occur on that tick: inspect `frame.gateReleases` for the slot, original `notePc`, starting `noteTick` and register/value pair. Releases are displayed in slot order before new instruction fetches. A positive gate ends an untied note. During portamento, optional `frame.updates` contains Glide events with the originating NOTE PC. On a decode error or a zero-time loop that exhausts the per-tick instruction budget (default 4096), the result retains the completed instructions and reports the slot, PC and cause. After a fault or the last END, further calls return null. Use `getState()` to inspect the tracks or `reset()` to replay.
+A tick with only waiting tracks returns an empty instruction array. Gate expiry can still occur on that tick: inspect `frame.gateReleases` for the slot, original `notePc`, starting `noteTick` and register/value pair. Releases are displayed in slot order before new instruction fetches. For 2.00 and 4.25 FM, the logical preview sends Key Off on positive gate expiry and once more on the following tick. GATE 0 releases on the next tick. Use TOGGLE_TIE for legato. See [driver updates](VERIFICATION.md#fm-gate-updates) for timing limits. During portamento, optional `frame.updates` contains Glide events with the originating NOTE PC. On a decode error or a zero-time loop that exhausts the per-tick instruction budget (default 4096), the result retains the completed instructions and reports the slot, PC and cause. After a fault or the last END, further calls return null. Use `getState()` to inspect the tracks or `reset()` to replay.
 
 ## Step a song binary
 
@@ -285,7 +285,7 @@ For V4.25 FM audition, `PAN 0` selects left, `PAN 16` both outputs and `PAN 32` 
 TRACK FM1
     PAN 0
     INSTR 1
-    GATE 0
+    TOGGLE_TIE
     NOTE 13, 1
     PAN 16
     REST 1

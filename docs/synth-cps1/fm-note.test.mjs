@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {fmGateWindow} from './sequencer/fm-note.js';
 import {assembleSong} from './sequencer/assembler.js';
 import {eventsForTick} from './sequencer/dispatch.js';
 import {Cps1Score} from './sequencer/score.js';
@@ -43,10 +44,10 @@ test('FM gate expiry links back to each note instance and stays separate from op
   const score = load('TRACK FM8\nriff:\nNOTE 13, 1\nLOOP 0, 1, riff\nEND');
   for (let tick=0; tick<=6; tick++) {
     const frame = score.stepTick();
-    if (tick === 2 || tick === 5) {
-      assert.deepEqual(frame.instructions, []);
+    if ([2,3,5,6].includes(tick)) {
+      assert.equal(frame.instructions.length === 0, tick % 3 !== 0);
       assert.deepEqual(frame.gateReleases, [
-        {slot:'FM8',notePc:0x4019,noteTick:tick-2,write:{register:8,value:7}}
+        {slot:'FM8',notePc:0x4019,noteTick:tick<4?0:3,write:{register:8,value:7}}
       ]);
     } else assert.deepEqual(frame.gateReleases, []);
   }
@@ -65,8 +66,8 @@ test('two FM gates can expire together; reset clears outstanding notes', () => {
   assert.deepEqual(frame.instructions.map(e=>[e.slot,e.mnemonic]),[['OKI1','END']]);
 });
 
-test('zero gates, rests and unpreviewed notes produce no speculative key-off', () => {
-  for (const part of ['GATE 0\nNOTE 13, 1','TOGGLE_TIE\nNOTE 13, 1','REST 1']) {
+test('rests and tied notes produce no speculative key-off', () => {
+  for (const part of ['TOGGLE_TIE\nNOTE 13, 1','REST 1']) {
     const score = load('TRACK FM2\n'+part+'\nEND');
     while (!score.ended) assert.deepEqual(score.stepTick().gateReleases, []);
   }
@@ -120,7 +121,7 @@ test('tie changes pitch without retrigger and normal key timing returns',()=>{
       for(const row of frame.instructions)
         for(const w of row.fmPreview?.writes??[]) if(w.register===8) keys.push([frame.tick,w.value]);
     }
-    assert.deepEqual(keys,[[0,120],[5,0],[6,120],[8,0]]);
+    assert.deepEqual(keys,[[0,120],[5,0],[6,0],[6,120],[8,0],[9,0]]);
   }
 });
 
@@ -168,5 +169,30 @@ END`);
       ? [65,65,64,62,61,60,58,57,56,54,53,52,50] : [65,65,64,62,62]);
     score.reset();
     assert.deepEqual(render(true),writes);
+  });
+}
+
+test('fixed tempo gate windows include zero, carry and repeated releases',()=>{
+  assert.deepEqual(fmGateWindow(0,3,0,256),{attack:0,first:1,last:1});
+  assert.deepEqual(fmGateWindow(0,3,86,64),{attack:0,first:4,last:8});
+  assert.deepEqual(fmGateWindow(3,6,170,512),{attack:2,first:4,last:4});
+  assert.deepEqual(fmGateWindow(3,6,85,320),{attack:3,first:4,last:4});
+  assert.throws(()=>fmGateWindow(0,3,0,0),RangeError);
+});
+
+for(const version of ['2.00','4.25','3.50','5.00','5.02']){
+  test(version+' zero gate and positive gate before a repeated attack',()=>{
+    const options={version,base:0x4000};
+    const bytes=assembleSong('TRACK FM1\nGATE 0\nNOTE 13, 1\nGATE 255\nNOTE 13, 1\nNOTE 14, 1\nEND',options);
+    const score=Cps1Score.fromBinary(bytes,options);
+    const keys=[];
+    while(!score.ended){
+      const frame=score.stepTick();
+      for(const event of eventsForTick(frame))
+        for(const w of event.fmPreview?.writes??[]) if(w.register===8)keys.push([frame.tick,w.value]);
+    }
+    assert.deepEqual(keys,['2.00','4.25'].includes(version)
+      ? [[0,120],[1,0],[3,120],[5,0],[6,0],[6,120],[8,0],[9,0]]
+      : [[0,120],[3,120],[5,0],[6,120],[8,0]]);
   });
 }

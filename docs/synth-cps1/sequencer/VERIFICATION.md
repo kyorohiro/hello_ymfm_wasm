@@ -760,16 +760,16 @@ The sixth Z80 fixture in `python3 scripts/check_cps1_mame.py` exercises the curr
 
 | Tick starting the note | Factor | Gate ticks | Key On / Off ticks |
 | --- | --- | --- | --- |
-| 0 | 255 | 2 | 0 / 2 |
-| 3 | 85 | 0 | 3 / none |
-| 6 | 86 | 1 | 6 / 7 |
-| 9 | 0 | 0 | 9 / none |
-| 12 | 128 | 1 | 12 / 13 |
+| 0 | 255 | 2 | 0 / 2, 3 |
+| 3 | 85 | 0 | 3 / 4 |
+| 6 | 86 | 1 | 6 / 7, 8 |
+| 9 | 0 | 0 | 9 / 10 |
+| 12 | 128 | 1 | 12 / 13, 14 |
 | 15, 18 | 128 | 1 | attack at 15 only, tie holds |
-| 21 | 128 | 1 | no attack, release at 22 |
-| 24 | 128 | 1 | 24 / 25 |
+| 21 | 128 | 1 | no attack, release at 22, 23 |
+| 24 | 128 | 1 | 24 / 25, 26 |
 
-The test ends at tick 27. MAME 0.289 matched 28 snapshots and 12 key writes. See [driver pitch probes](#driver-pitch-probes) for the separate game driver experiment.
+The test ends at tick 27. MAME 0.289 matched 28 snapshots and 19 key writes. See [driver pitch probes](#driver-pitch-probes) for the separate game driver experiment.
 
 To check a local capture, add `"compareKeys": true` to the RAM map and regenerate the trace JSON with `trace_cps1_mame.mjs`. Choose boundaries after both track publication and key writes. The comparison includes every YM $08 data byte for mapped FM channels since the previous boundary (or the window start). The report's `keys` lists ordered decimal bytes including repeated values. An empty string means no writes. A zero byte is FM1 Key Off. Use a matching INSTR and instrument table because the audition only dispatches initialized slots. This checks tick placement and order. Use the separate ordered bus comparison for sub-tick timing.
 
@@ -779,21 +779,21 @@ The seventh synthetic Z80 program in `python3 scripts/check_cps1_mame.py` target
 
 | Tick | Commands and observed register writes in hex |
 | --- | --- |
-| 0 | BEND 3, KC $10, KF $03, Key On |
+| 0, 1 | BEND 3, KC $10, KF $03, Key On then Key Off |
 | 3, 6, 9 | BEND 127, 128 and 255 change the latch only |
 | 12 | BEND 4 followed by NOTE writes $10/$04 then Key On |
-| 13 | Key Off |
-| 15 | BEND 252 followed by NOTE writes $0E/$FC then Key On, release at 16 |
-| 18, 19 | BEND 0 and PORTAMENTO 0 restore $10/$00 and Key On, then Key Off |
+| 13, 14 | Key Off |
+| 15 | BEND 252 followed by NOTE writes $0E/$FC then Key On, release at 16 and 17 |
+| 18, 19, 20 | BEND 0 and PORTAMENTO 0 restore $10/$00 and Key On, then Key Off |
 | 21 | BEND 12 updates RAM without sending pitch after release. END |
 
-MAME 0.289 matched 22 snapshots and 15 writes (four pitch pairs, seven key commands).
+MAME 0.289 matched 22 snapshots and 19 writes (four pitch pairs, eleven key commands).
 
 For a RAM comparison set `comparePitch` on the RAM map. Also set `compareKeys` to check key and pitch order together. The report's `pitchWrites` contains decimal register=value pairs in bus order for mapped FM channels, preserving duplicates. Optional per-track fields `bendRaw` and `portamentoRate` use address lists like `noteFlags`. This fixture uses $D000 and $D001 respectively. Set both operands explicitly before the first compared boundary when mapping both fields. An unset latch has no assumed reset byte. See [the gate procedure](#gate-rounding-and-tie-preview) for alignment and [held pitch ramps](#held-pitch-ramps) for separate VGM observations.
 
 ### Volume, pan and master operand
 
-The eighth program in `python3 scripts/check_cps1_mame.py` plays demo instrument 1 (algorithm 4, feedback 4) on FM1 with GATE 0. It writes the patch once and changes routing and the volume latch without another attack. The test uses the 4.25 audition rules, including the absence of scaling for MASTER_VOL.
+The eighth program in `python3 scripts/check_cps1_mame.py` plays demo instrument 1 (algorithm 4, feedback 4) on FM1 with GATE 0. It releases at tick 1, writes the patch once and changes routing and the volume latch without another attack. The test uses the 4.25 audition rules, including the absence of scaling for MASTER_VOL.
 
 | Tick | Raw changes (decimal) | Selected YM2151 writes (hex) |
 | --- | --- | --- |
@@ -803,7 +803,7 @@ The eighth program in `python3 scripts/check_cps1_mame.py` plays demo instrument
 | 9 | VOL 0, PAN 32 | $20=A4 |
 | 12 | VOL 127, PAN 16, MASTER_VOL 127, END | $20=E4 |
 
-MAME 0.289 matched 13 snapshots and 11 selected writes. VOL changes the latch while PAN writes the route immediately.
+MAME 0.289 matched 13 snapshots and 12 selected writes. VOL changes the latch while PAN writes the route immediately.
 
 Set `ramMap.compareLevels` to true to include routing/FB/algorithm ($20–27) and TL ($60–7F) for the selected FM channels. The report's `levelWrites` preserves order with any selected key and pitch writes. Optional track fields `volume`, `pan` and `masterVolume` take byte addresses as arrays ($D000, $D001 and $D002 in this fixture). Initialize mapped operands before the first boundary. These fields compare the last operand on the issuing track. They cannot establish whether the original driver scales all tracks, how it combines levels or when it updates held notes. Intermediate pan values also remain unverified.
 
@@ -913,7 +913,7 @@ For sf2ce, using the big-endian table pointers at $1102 and $1104, eight FM INST
 
 ## NOTE levels
 
-Repeat the [audio ROM comparison](#audio-rom-comparison) first. In the observed sf2ce window, the same-channel TL write counts between consecutive opcode reads were 116 after NOTE, zero after INSTR and zero after VOL. For each of 29 comparable attacks the filtered TL, KC, KF and key register stream was identical in order and value (203 writes). One further NOTE lacked an associated attack. The 21-write patch comparison starts at the route register and excludes timer traffic and earlier modulation programming. The two-attack duet now produces 39 writes over seven ticks.
+Repeat the [audio ROM comparison](#audio-rom-comparison) first. In the observed sf2ce window, the same-channel TL write counts between consecutive opcode reads were 116 after NOTE, zero after INSTR and zero after VOL. For each of 29 comparable attacks the filtered TL, KC, KF and key register stream was identical in order and value (203 writes). One further NOTE lacked an associated attack. The 21-write patch comparison starts at the route register and excludes timer traffic and earlier modulation programming. The two-attack duet now produces 41 writes over seven ticks.
 
 In 1941 the corresponding counts were 32 after VOL, 32 after INSTR and zero after NOTE. The [1941 model](#1941-fm-records) now matches all 16 groups of four TL writes.
 
@@ -959,3 +959,26 @@ Run `python3 scripts/probe_cps1_hoot.py /path/to/roms --pitch` with the SHA-1 ch
 BEND values 0, 1, 3, 4, 124, 128, 252 and 255 appeared in the raw KF byte on NOTE. Negative offsets borrow one semitone from KC. The YM2151 uses the high six fraction bits. BEND followed by REST gave no new pitch pair. With tie set the first note attacks, the following notes write pitch without Key On, including the first NOTE after clearing the flag.
 
 For rates 0, 1, 4, 16, 64, 127, 128 and 255, the tested nonzero slides started from the previous target, including interrupted slides. The model steps by twice the unsigned rate in 1/256-semitone units on intervening ticks. Rising results clamp at the target. SF2CE descending results stop after passing it and writing the target, repeating an exact landing once. In 1941 a rate-128 descent from KC $41 to $3E continued through $3D down to $32 within the twelve-tick note. The model stops updates outside the preview pitch range. Long-run underflow, combined BEND and glide, REST transitions, and IRQ offsets remain unverified.
+
+## FM gate updates
+
+Run `python3 scripts/probe_cps1_hoot.py /path/to/roms --gates` with the audio images above. The [original fixture](../../../scripts/cps1_pitch_probe.mjs) uses FM1–8 with factors 0, 1, 85, 86, 128, 170, 171, 255. Four notes include a tied transition and end with a rest. The probe checks initialization and 1941 cleanup separately. It matches YM $08 values in order per slot and indexes each event by that slot's wait decrement count. A gate decrement precedes the wait decrement in the same update.
+
+| Program | FM1 base, slot stride | Gate store PC / offset | Wait store PC / offset |
+| --- | --- | --- | --- |
+| 1941 | $D280, $20 | $056E / +6 | $0588 / +4 |
+| SF2CE | $D300, $20 | $0741 / +5 | $075B / +3 |
+
+| TEMPO | Updates per track | Matched key writes per game |
+| --- | ---: | ---: |
+| 64 | 108 | 137 |
+| 128 | 54 | 89 |
+| 192 | 36 | 76 |
+| 256 | 27 | 65 |
+| 320 | 22 | 63 |
+| 384 | 18 | 59 |
+| 512 | 14 | 55 |
+
+MAME 0.289 matched 544 writes per game. At TEMPO 256 the score runner itself produced the expected stream. Positive gate values produced Key Off at zero and again on decrement to $FF. Initial zero produced only the latter. Tie inhibited these writes. Other tempos use the separate `fmGateWindow` calculation in [fm-note.js](fm-note.js). It projects score note positions onto fixed updates, subtracts whole ticks of lateness before multiplying the wait by the gate factor, then accounts for fractional lateness. At TEMPO 512, tick 3 begins on update 2 and a six-tick wait loads as five. Factor 170 gives gate 3 and a single release at update 4. At TEMPO 64 a gate of one generates five releases on updates 4–8.
+
+At TEMPO 256 the 26 FM1 wait intervals averaged 16.018 ms in 1941 and 14.639 ms in SF2CE. The $0038 vector tap counted 6–7 and 2–6 entries per interval respectively. The SF2CE intervals varied from 7.911 to 24.474 ms during this short eight-track run. These are RAM write intervals including processing latency. They cannot establish a constant IRQ frequency. Browser playback and exported traces still quantize releases to logical ticks. Exact intra-tick timing, tempo changes, simultaneous channel ordering and long waits require further tests.

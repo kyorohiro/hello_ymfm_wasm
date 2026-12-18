@@ -92,6 +92,8 @@ def run(root, game, command, batch=None):
             script = probe.replace('print("SEND")', '\n'.join(edits)+'\nprint("SEND")')
         (Path(tmp) / 'probe.lua').write_text(script)
         env = {k:v for k,v in os.environ.items() if not k.startswith('CPS1_')}
+        if batch and batch.get('name','').startswith('gates'):
+            env.update(CPS1_VECTOR='0038', CPS1_RAM_FIRST='D280', CPS1_RAM_LAST='D3FF')
         for song in ([command] if batch else [0, command]):
             result = subprocess.run(['mame', game, '-noreadconfig','-rompath',tmp,'-bench','4',
                                      '-autoboot_delay','0','-autoboot_script','probe.lua'],
@@ -100,6 +102,9 @@ def run(root, game, command, batch=None):
             if result.returncode or 'SEND\n' not in result.stdout:
                 raise RuntimeError(result.stderr[-500:] + result.stdout[-300:])
             if batch:
+                if batch.get('name','').startswith('gates'):
+                    check_gates(result.stdout.partition('SEND\n')[2],batch)
+                    return
                 if 'name' in batch:
                     check_pitch(result.stdout.partition('SEND\n')[2], batch)
                     return
@@ -107,6 +112,54 @@ def run(root, game, command, batch=None):
                 return
             subprocess.run(['node', scripts / 'compare_cps1_hoot.mjs', game, program, str(song)],
                            input=result.stdout.partition('SEND\n')[2], text=True, check=True)
+
+
+def check_gates(log, batch):
+    early = batch['early']
+    base, gate_pc, wait_pc = (0xd280, '056E', '0588') if early else (0xd300, '0741', '075B')
+    tick = [0]*8
+    events = [[] for _ in tick]
+    pending = [None]*8
+    waits = []
+    vectors = 0
+    register = None
+    for line in log.splitlines():
+        if not line.startswith('CPS1BUS '):
+            continue
+        _, sec, frac, pc, kind, port, raw = line.split()
+        value = int(raw,16)
+        if kind == 'V' and pc == '0038':
+            vectors += 1
+        if kind != 'W':
+            continue
+        ch, offset = divmod(int(port,16)-base,32)
+        if 0 <= ch < 8 and pc == gate_pc and offset == (6 if early else 5):
+            pending[ch] = (tick[ch]+1, value)
+        if 0 <= ch < 8 and pc == wait_pc and offset == (4 if early else 3):
+            tick[ch] += 1
+            pending[ch] = None
+            if ch == 0:
+                waits.append((vectors, int(sec)*10**18 + int(frac)))
+        if port == 'F000':
+            register = value
+        elif port == 'F001' and register == 8:
+            ch = value & 7
+            if pending[ch] and pending[ch][1] not in (0,255,254):
+                raise ValueError('Key write at unexpected gate value')
+            events[ch].append([pending[ch][0] if pending[ch] else tick[ch],value])
+    for ch, expected in enumerate(batch['expected']):
+        actual = events[ch][2:-2] if early else events[ch][2:]
+        if events[ch][:2] != [[0,120+ch],[0,ch]] or (early and events[ch][-2:] != [[batch['updates'],120+ch],[batch['updates'],ch]]):
+            raise ValueError(f'Unexpected initialization or cleanup key writes {events[ch]} ticks {tick}')
+        if actual != expected:
+            raise ValueError(f'FM{ch+1} {actual} vs {expected}, ticks {tick}')
+    if tick != [batch['updates']]*8 or not vectors:
+        raise ValueError('Incomplete tick or vector capture')
+    counts = [b[0]-a[0] for a,b in zip(waits,waits[1:])]
+    delays = [(b[1]-a[1])/1e15 for a,b in zip(waits,waits[1:])]
+    print('1941' if early else 'sf2ce', batch['name'], sum(map(len,batch['expected'])),
+          'matched key writes, vectors/tick',min(counts),max(counts),
+          'interval ms (min, mean, max)',*(round(v,3) for v in (min(delays),sum(delays)/len(delays),max(delays))), flush=True)
 
 
 def check_pitch(log, batch):
@@ -136,8 +189,8 @@ def check_pitch(log, batch):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) == 3 and sys.argv[2] == '--pitch':
-        batches = json.loads(subprocess.check_output(['node', scripts / 'cps1_pitch_probe.mjs']))
+    if len(sys.argv) == 3 and sys.argv[2] in ('--pitch','--gates'):
+        batches = json.loads(subprocess.check_output(['node', scripts / 'cps1_pitch_probe.mjs', sys.argv[2]]))
         for batch in batches:
             early = batch['early']
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
@@ -149,6 +202,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --pitch]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --pitch | --gates]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)
