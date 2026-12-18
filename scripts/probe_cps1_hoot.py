@@ -74,13 +74,13 @@ status_taps = """
 local pending = nil
 table.insert(cps1_bus_taps, space:install_write_tap(0xf002,0xf002,"oki_probe",function(a,d)
     local pc = cpu.state["PC"].value
-    if pc >= 0x600 then
+    if pc >= 0x5cc then
         assert(not pending)
         pending = pc
         print("BEFORE " .. space:read_u8(0xf002))
     end
 end))
-table.insert(cps1_bus_taps, space:install_read_tap(0x0600,0x08ff,"oki_after",function(a,d)
+table.insert(cps1_bus_taps, space:install_read_tap(0x05cc,0x08ff,"oki_after",function(a,d)
     if a == pending then
         pending = nil
         print("AFTER " .. space:read_u8(0xf002))
@@ -275,7 +275,7 @@ def replay_busy(lengths, writes, observations):
             first = at
         elif pc == '06FB':
             gaps.append((at-first)/10**12)
-        if pc in ('088C','06BD'):
+        if pc in ('088C','06BD','05CC'):
             bit = value >> 3
         elif pc in ('07F7','06DB','06F6'):
             # The trigger byte selects the voice independently of the phrase ID.
@@ -288,7 +288,12 @@ def replay_busy(lengths, writes, observations):
             raise ValueError('Status reads do not bracket the command')
         for access,data,time in [('R',before,pre),('W',value,at),('R',after,post)]:
             sample = (time*44100+5*10**17)//10**18
-            bus.append(dict(id=len(bus),sample=sample,z80Pc=pc,port='oki',access=access,value=data,targetBit=bit,attoseconds=str(time)))
+            event = dict(id=len(bus),sample=sample,z80Pc=pc,port='oki',access=access,value=data,attoseconds=str(time))
+            if bit in (1,2,4,8):
+                event['targetBit'] = bit
+            elif pc != '05CC' or bit != 15:
+                raise ValueError('Unexpected target mask')
+            bus.append(event)
     with tempfile.TemporaryDirectory() as tmp:
         trace,bank = Path(tmp)/'trace.json',Path(tmp)/'bank.rom'
         trace.write_text(json.dumps(dict(timebaseHz=44100,bus=bus)))
@@ -303,7 +308,7 @@ def replay_busy(lengths, writes, observations):
                 clocks = {key:value['mismatches'] for key,value in reports.items()}
                 if clocks['mame']:
                     raise ValueError(f"Fixed clock mismatch: {reports['mame']}")
-            if report['targetReads'] != 2*len(writes):
+            if report['targetReads'] != sum(e['access']=='R' and 'targetBit' in e for e in bus):
                 raise ValueError(f'Target mismatch at pin {pin}: {report}')
             differences.append((report['targetMismatches'],report['mismatches']))
     return differences, clocks, ([round(min(gaps),2),round(max(gaps),2)] if gaps else [])
@@ -469,20 +474,90 @@ def effect_sweep(root,batches):
                 print('OKI',voice+1,frame,priority,length,ownership,'writes',len(writes),flush=True)
 
 
-def priority_case(first, second, priority):
-    # Four independent pairs. Leave 16 video frames after each challenger.
+def effect_sequence(records):
+    # Send A/B/C two frames apart on each slot. Earlier loops remain active.
     patch, sends = {}, {}
     for voice in range(4):
-        for offset,(kind,rank) in enumerate(((first,3),(second,priority))):
-            command = 0x25 + voice*2 + offset
-            address = 0x228a + 8*voice + 4*offset
+        for offset,(kind,rank) in enumerate(records):
+            index = voice*len(records)+offset
+            command = 0x25 + index
+            address = 0x228a + 4*index
             patch[0x1106+2*command] = address >> 8
             patch[0x1107+2*command] = address & 255
             for i,v in enumerate((kind,5+offset,16<<voice,rank)):
                 patch[address+i] = v
             sends[30+18*voice+2*offset] = command
     return dict(name='bus-priority',early=False,patch=patch,sends=sends,
-                lengths=[2]*4+[240,160],observe=True)
+                lengths=[2]*4+[240,160,120],observe=True)
+
+
+def priority_case(first, second, priority):
+    return effect_sequence([(first,3),(second,priority)])
+
+
+def extended_cases():
+    # (sample type, priority). Numbers in the expected sequences are phrase IDs.
+    a,b = 0x80,0x81
+    for name,records,prefix,repeat,stops in [
+        ('zero-alone',[(b,0)],[5],None,0),
+        ('zero-tie',[(b,0),(b,0)],[5,6],None,1),
+        ('zero-first',[(b,0),(a,1)],[5,6],None,1),
+        ('zero-lower',[(a,3),(b,0)],[5],None,0),
+        ('zero-vs-loop',[(b,3),(a,0)],[5],5,0),
+        ('restore',[(b,3),(a,5),(a,7)],[5,6,7],5,2),
+        ('replace',[(b,3),(a,5),(b,4)],[5,6],7,1),
+        ('retain',[(b,3),(a,5),(b,2)],[5,6],5,1),
+        ('replace-equal',[(b,3),(a,5),(b,3)],[5,6],7,1),
+        ('lower-single',[(b,3),(a,5),(a,3)],[5,6],5,1),
+        ('new-loop',[(b,3),(a,5),(b,7)],[5,6,7],7,2),
+    ]:
+        yield name,effect_sequence(records),(prefix,repeat,stops)
+    for frame in (37,38):
+        for cmd in (0xf0,0xf2,0xf3,0xf4,0xf5,0xf6):
+            for rank in (1,3):
+                batch = priority_case(0x81,0x80,rank)
+                batch['sends'] = {30+2*i:0x25+2*i for i in range(4)}
+                batch['sends'][frame] = cmd
+                batch['sends'].update({42+2*i:0x26+2*i for i in range(4)})
+                yield f'cancel-{cmd:02x}-{rank}-{frame}',batch,(cmd,rank)
+
+
+def effect_commands(observations, *, require_busy=True):
+    # Earlier voices can continue looping during the later pairs.
+    by_mask = {1:[],2:[],4:[],8:[]}
+    for index,row in enumerate(observations):
+        _,pc,value,*_ = row
+        if pc in ('06BD','05CC'):
+            for mask in by_mask:
+                if (value >> 3) & mask:
+                    by_mask[mask].append(row)
+            continue
+        elif pc in ('06DB','06F6'):
+            target = observations[index+1][2] >> 4
+        else:
+            target = value >> 4
+        by_mask[target].append(row)
+    for voice,(mask,rows) in enumerate(by_mask.items()):
+        cursor = 0
+        phrases = []
+        while cursor < len(rows):
+            if rows[cursor][1] in ('06BD','05CC'):
+                _,pc,value,before,after,_,_ = rows[cursor]
+                if after & mask or (pc=='06BD' and (value!=8*mask or (require_busy and not before & mask))):
+                    raise ValueError('Expected active effect to stop')
+                phrases.append(pc)
+                cursor += 1
+                continue
+            block = rows[cursor:cursor+4]
+            phrase = block[0][2]-128
+            if [row[1:3] for row in block] != [('06DB',128+phrase),('06E1',16*mask),
+                                                ('06F6',128+phrase),('06FB',16*mask)]:
+                raise ValueError('Unexpected effect command order')
+            if block[1][3] & mask or not block[1][4] & mask or not block[3][3] & mask:
+                raise ValueError('Unexpected busy state on effect start')
+            phrases.append(phrase)
+            cursor += 4
+        yield phrases
 
 
 def check_priority(first,second,priority,observations,ram):
@@ -494,36 +569,10 @@ def check_priority(first,second,priority,observations,ram):
         repeat,rank = 5,3
     else:
         repeat,rank = None,0
-    # Earlier voices can continue looping during the later pairs.
-    by_mask = {1:[],2:[],4:[],8:[]}
-    for index,row in enumerate(observations):
-        _,pc,value,*_ = row
-        if pc == '06BD':
-            target = value >> 3
-        elif pc in ('06DB','06F6'):
-            target = observations[index+1][2] >> 4
-        else:
-            target = value >> 4
-        by_mask[target].append(row)
-    for voice,(mask,rows) in enumerate(by_mask.items()):
-        cursor = 0
-        phrases = []
-        while cursor < len(rows):
-            stop = interrupt and len(phrases)==1
-            if stop:
-                _,pc,value,before,after,_,_ = rows[cursor]
-                if (pc,value)!=('06BD',8*mask) or not before & mask or after & mask:
-                    raise ValueError('Expected active effect to stop')
-                cursor += 1
-            block = rows[cursor:cursor+4]
-            phrase = block[0][2]-128
-            if [row[1:3] for row in block] != [('06DB',128+phrase),('06E1',16*mask),
-                                                ('06F6',128+phrase),('06FB',16*mask)]:
-                raise ValueError('Unexpected effect command order')
-            if block[1][3] & mask or not block[1][4] & mask or not block[3][3] & mask:
-                raise ValueError('Unexpected busy state on effect start')
-            phrases.append(phrase)
-            cursor += 4
+    for voice,commands in enumerate(effect_commands(observations)):
+        if commands.count('06BD') != int(interrupt) or (interrupt and commands[1:2] != ['06BD']):
+            raise ValueError('Expected active effect to stop')
+        phrases = [p for p in commands if p!='06BD']
         prefix = [5,6] if interrupt else [5]
         if phrases[:len(prefix)] != prefix:
             raise ValueError(f'Wrong winner: {phrases}')
@@ -539,6 +588,72 @@ def check_priority(first,second,priority,observations,ram):
         if (saved or [0])[-1] != rank:
             raise ValueError(f'Unexpected saved priority {saved}')
     return interrupt,repeat
+
+
+def check_extended(batch,expected,observations,ram):
+    if 37 in batch['sends'] or 38 in batch['sends']:
+        cmd,rank = expected
+        mask = 15 if cmd in (0xf0,0xf2) else 1 << (cmd-0xf3)
+        stops = [(v,pre,post) for _,pc,v,pre,post,_,_ in observations if pc=='05CC']
+        if len(stops)!=1 or stops[0][0]!=mask*8:
+            raise ValueError(f'Unexpected cancellation mask: {stops}')
+        _,before,after = stops[0]
+        if after != before & ~mask or (37 in batch['sends'] and cmd!=0xf0 and before!=15):
+            raise ValueError(f'Unexpected cancellation transition: {stops}')
+        # A non-target voice may end between the saved poll and its later replacement.
+        for voice,events in enumerate(effect_commands(observations,require_busy=False)):
+            base = 0xd440+16*voice
+            active = [v for a,v in ram if a==base+1]
+            saved = [v for a,v in ram if a==base+4]
+            if mask & (1<<voice):
+                pos = events.index('05CC')
+                cleared = cmd <= 0xf4
+                accepted = cleared or rank==3
+                if not pos or events[:pos]!=[5]*pos or events[pos+1:]!=([6] if accepted else []):
+                    raise ValueError(f'Unexpected post-stop starts: {events}')
+                priorities = [3]*pos + ([0] if cleared else []) + ([rank,0] if accepted else [])
+                if active!=priorities or saved!=([3,0] if accepted else [3]):
+                    raise ValueError(f'Unexpected post-stop priorities: {active}, {saved}')
+            elif rank==1:
+                if len(events)<4 or set(events)!={5}:
+                    raise ValueError('Unrelated loop interrupted')
+            else:
+                prior = events[:-2] if events[-2:-1]==['06BD'] else events[:-1]
+                if events[-1:]!=[6] or set(prior)!={5}:
+                    raise ValueError(f'Unexpected equal-priority replacement: {events}')
+        return
+
+    prefix,repeat,stops = expected
+    for voice,events in enumerate(effect_commands(observations)):
+        start = [prefix[0]]
+        for i,phrase in enumerate(prefix[1:]):
+            if i < stops:
+                start.append('06BD')
+            start.append(phrase)
+        tail = events[len(start):]
+        if events[:len(start)]!=start or (repeat and len(tail)<2) or any(p!=repeat for p in tail):
+            raise ValueError(f'Unexpected effect order: {events}')
+        base = 0xd440+16*voice
+        active = [v for a,v in ram if a==base+1]
+        saved = [v for a,v in ram if a==base+4]
+        def priority(phrase):
+            return batch['patch'][0x228a+4*(phrase-5)+3]
+        ranks = [priority(p) for p in prefix+tail]
+        if not repeat:
+            ranks.append(0)
+        if active!=ranks or (saved or [0])[-1]!=(priority(repeat) if repeat else 0):
+            raise ValueError(f'Unexpected priority history: {active}, {saved}')
+
+
+def extended_sweep(root):
+    for name,batch,expected in extended_cases():
+        writes,obs,ram = run(root,'sf2ce',0x25,batch)
+        control,_,control_ram = run(root,'sf2ce',0x25,dict(batch,observe=False))
+        if writes != control or ram != control_ram:
+            raise ValueError('Status taps changed effect behavior')
+        check_extended(batch,expected,obs,ram)
+        replay_busy(batch['lengths'],writes,obs)
+        print(name,'writes',len(writes),flush=True)
 
 
 def priority_sweep(root):
@@ -694,6 +809,9 @@ def check_pitch(log, batch):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[2] == '--oki-extended':
+        extended_sweep(Path(sys.argv[1]).resolve())
+        sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] == '--oki-priority':
         priority_sweep(Path(sys.argv[1]).resolve())
         sys.exit(0)
@@ -720,6 +838,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --pitch | --gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-stop | --oki-effects | --oki-priority]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --pitch | --gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-stop | --oki-effects | --oki-priority | --oki-extended]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

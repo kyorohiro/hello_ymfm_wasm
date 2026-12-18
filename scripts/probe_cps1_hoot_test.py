@@ -2,7 +2,7 @@
 """ROM-free checks for the SF2CE status and ownership probes."""
 import unittest
 
-from probe_cps1_hoot import stop_trace, verify_stops, verify_effect, check_priority
+from probe_cps1_hoot import stop_trace, verify_stops, verify_effect, check_priority, check_extended, extended_cases
 
 
 class StopProbeTest(unittest.TestCase):
@@ -94,6 +94,30 @@ class PriorityProbeTest(unittest.TestCase):
             check_priority(0x81,0x80,5,events,ram+[(0xd444,0)])
         with self.assertRaisesRegex(ValueError,'active effect'):
             check_priority(0x81,0x80,5,events[:4]+events[5:],ram)
+
+
+class ExtendedProbeTest(unittest.TestCase):
+    def test_zero_priority_does_not_loop(self):
+        name,batch,expected = next(extended_cases())
+        self.assertEqual(name,'zero-alone')
+        events,ram = [],[]
+        for voice in range(4):
+            mask = 1 << voice
+            base = 0xd440+voice*16
+            ram.extend([(base+1,0),(base+4,0),(base+1,0)])
+            events.extend([(1,'06DB',133,0,0,0,0),
+                           (1,'06E1',mask*16,0,mask,0,0),
+                           (1,'06F6',133,mask,mask,0,0),
+                           (1,'06FB',mask*16,mask,mask,0,0)])
+        check_extended(batch,expected,events,ram)
+        with self.assertRaisesRegex(ValueError,'effect order'):
+            check_extended(batch,expected,events+events[:4],ram)
+
+    def test_cancel_requires_mask_and_status_transition(self):
+        _,batch,expected = next(case for case in extended_cases() if case[0]=='cancel-f5-1-37')
+        for value,after in [(8,14),(32,15)]:
+            with self.assertRaisesRegex(ValueError,'cancellation'):
+                check_extended(batch,expected,[(1,'05CC',value,15,after,0,0)],[])
 
 
 if __name__ == '__main__':

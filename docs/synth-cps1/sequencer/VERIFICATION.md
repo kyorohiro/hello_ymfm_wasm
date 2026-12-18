@@ -1172,3 +1172,36 @@ For these nonzero priorities an equal or higher B stopped the active voice and s
 The probe checks each stop and its busy transition, the first start pair, the immediate busy retry and the later starts on an idle slot. A repeat means at least two further starts in the observation window. These are fresh sample commands, not continuation at a saved sample offset. For each slot, RAM writes at $D440 + 16 × (voice − 1) + 1 tracked active priority. The last priority at offset +4 (zero if never written) agreed with the repeating phrase or idle outcome.
 
 All 12 paired runs with observer status reads disabled matched command bytes, PCs, timestamps and the sequence of tracked RAM writes. The [fixed-high clock comparison](#oki-short-phrase-end-timing) matched all 4280 status observations around 2140 command bytes. The [ROM-free tests](../../../scripts/probe_cps1_hoot_test.py) reject missing stops, incorrect saved priorities and incorrect returns. Priority zero, a third competing effect, explicit cancellation and other driver revisions remain open. This diagnostic does not change interactive playback.
+
+## SF2CE priority zero, cancellation and three effects
+
+Run `python3 scripts/probe_cps1_hoot.py /path/to/roms --oki-extended` with the same private SF2CE 4.25 audio program, original temporary records and MAME 0.289. The [probe](../../../scripts/probe_cps1_hoot.py) uses phrases A/B/C (IDs 5/6/7, 240/160/120 bytes). For priority and three-effect trials, send the records two video frames apart, starting at frames 30/48/66/84 on V1–V4. Observe through frame 102. Verify stops, select/trigger pairs, busy retries, fresh starts and active/saved priorities in work RAM.
+
+**Priority zero.** A type $81 request at priority 0 starts on an idle slot but does not repeat after its natural end. A second $81 at 0 replaces it, as does a type $80 at 1. A lower $81 at 0 sent during a priority-3 $80 does not start after it ends. A priority-0 $80 does not interrupt a priority-3 $81 loop. These five trials on each voice distinguish permission to start from a nonzero saved restart priority.
+
+**Three effects.** A is $81 priority 3. B is $80 priority 5 and interrupts A. While B plays, the next request C can compete separately with B and with the saved A.
+
+| C type | C priority | Immediate interrupt of B | Repeats after the one-shot |
+| --- | ---: | --- | --- |
+| $81 | 2 | No | A |
+| $81 | 3 | No | C |
+| $81 | 4 | No | C |
+| $81 | 7 | Yes | C |
+| $80 | 3 | No | A |
+| $80 | 7 | Yes | A |
+
+The equal saved rank (3) case is distinguishable by phrase ID even though the rank is unchanged. After a higher one-shot C, A starts again without replaying B. This supports a single saved repeating effect in the tested sequences.
+
+**Explicit cancellation.** Start four $81 loops at priority 3 on frames 30/32/34/36. Send one control on frame 37 or 38, then a $80 on each slot at frames 42/44/46/48, using priority 1 or 3 in separate trials. Observe the mask written at PC $05CC and both status reads. Frame 37 caught all four voices busy for $F2–$F6. By the $F0 stop write, some voices had already ended. At frame 38 V3 was between starts. All stopped slots ceased repeating.
+
+| Latch command | OKI stop byte | Target | Priority after stop | Priority 1 accepted | Priority 3 accepted |
+| --- | --- | --- | ---: | --- | --- |
+| $F0, $F2 | $78 | All four | 0 | Yes | Yes |
+| $F3 | $08 | V1 | 0 | Yes | Yes |
+| $F4 | $10 | V2 | 0 | Yes | Yes |
+| $F5 | $20 | V3 | 3 | No | Yes |
+| $F6 | $40 | V4 | 3 | No | Yes |
+
+For $F5/$F6 the active and saved priority bytes remained 3 despite silence. Local inspection of the SHA-1 checked sound program with MAME unidasm shows direct addresses at $045A/$0461 and indirect loads at $0468/$046F before the common clearing path. This may explain the asymmetry. It does not establish design intent or behavior on another revision. The table only describes OKI effects. In particular $F0 and $F2 need not be equivalent for music.
+
+All 35 runs (5 zero, 6 triple, 24 cancellation) matched their controls without status taps for command PCs, bytes, timestamps and tracked RAM writes. All 9352 bracketing status reads around 4676 OKI command bytes matched the fixed-high MAME clock comparison. A multi-voice stop is checked against the full mask. No commercial audio assets are distributed. These tests do not change the Synth's interactive playback.
