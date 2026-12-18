@@ -3,7 +3,7 @@ import {assembleSong} from './assembler.js';
 import {PlaybackClock} from './audition-clock.js';
 import {dispatch, duetTable, eventsForTick} from './dispatch.js';
 import {demoFm200, demoFm425} from './fm-audition.js';
-import {createOkiAuditionRom, okiStartBytes, okiStop425} from './oki-audition.js';
+import {createOkiAuditionRom, okiStartBytes, okiStop425, OkiSlots425} from './oki-audition.js';
 import {Cps1Score} from './score.js';
 import {playableSamples} from '../sample-view.js';
 
@@ -20,10 +20,14 @@ function build(source, {version='4.25',base=0x4000}={}) {
 }
 
 export function createSequenceApi(host) {
-  let active;
+  let active, report;
   function create(source, options={}) {
     const {version='4.25',base=0x4000,voice=1,attenuation=1,sampleBank} = options;
     okiStartBytes(1,voice,attenuation);
+    const mode=options.okiMode ?? 'manual';
+    if (mode!=='manual' && (mode!=='driver' || version!=='4.25'))
+      throw Error('OKI driver mode requires version 4.25');
+    const slots=mode==='driver' ? new OkiSlots425() : null;
     const rom = sampleBank ?? createOkiAuditionRom();
     if (!(rom instanceof Uint8Array) || rom.length < 8 || rom.length > 0x40000)
       throw RangeError('Expected an OKI sample ROM of 8–262144 bytes');
@@ -37,7 +41,9 @@ export function createSequenceApi(host) {
     function stop() {
       generation++;
       clearTimeout(timer);
+      slots?.reset();
       if (active === song) {
+        report=null;
         active = null;
         host.stop();
       }
@@ -58,29 +64,48 @@ export function createSequenceApi(host) {
       active?.stop();
       if (state !== 'ready') reset();
       active = song;
+      report = slots ? (ticket,busy)=>{
+        const starts=slots.poll(ticket,busy);
+        sendEffects(starts,'Effect restart');
+      } : null;
       const current = ++generation;
       state = 'starting';
       try { await host.prepare(bank); }
       catch (error) { if (generation === current) stop(); throw error; }
       return current;
     }
+    function requireDriver() {
+      if (!slots || active!==song || state==='starting') throw Error('Start a 4.25 driver sequence first');
+    }
+    function sendEffects(groups,mnemonic) {
+      const commands=groups.flatMap(g=>g.commands);
+      if (!commands.length) return;
+      for (const group of groups) trace.push({tick:score.getState().tick ?? 0,
+        timeMs:lastTime,slot:group.voice ? 'OKI'+group.voice : 'MSM6295',pc:null,
+        mnemonic,writes:[],commands:group.commands});
+      if (trace.length>1024) trace.splice(0,trace.length-1024);
+      host.write([],commands,slots.sent());
+    }
+    let lastTime=0;
     function advance(single=false) {
       const frame = clock.advance(score,{single,live:state === 'playing'});
       if (frame.fault) {
         stop();
         throw Error(frame.fault.slot+' · '+frame.fault.message);
       }
+      lastTime=frame.timeMs ?? 0;
       const writes = [], commands = [];
       for (const item of eventsForTick(frame)) {
-        const group = dispatch(item,audible,version,phrases,voice,attenuation);
-        if (!group.writes.length && !group.commands.length) continue;
+        const group = dispatch(item,audible,version,phrases,voice,attenuation,slots);
+        if (!group.writes.length && !group.commands.length && !group.blocked) continue;
         writes.push(...group.writes);
         commands.push(...group.commands);
-        trace.push({tick:item.tick ?? frame.tick,timeMs:item.timeMs ?? frame.timeMs,slot:item.slot,pc:item.pc,mnemonic:item.mnemonic,
+        trace.push({tick:item.tick ?? frame.tick,timeMs:item.timeMs ?? frame.timeMs,slot:item.slot,pc:item.pc,mnemonic:group.blocked?'NOTE skipped · effect':item.mnemonic,
           writes:group.writes,commands:group.commands});
       }
       if (trace.length > 1024) trace.splice(0,trace.length-1024);
-      if (writes.length || commands.length) host.write(writes,commands);
+      if (commands.length && slots) host.write(writes,commands,slots.sent());
+      else if (writes.length || commands.length) host.write(writes,commands);
       delay = frame.delay;
       if (score.ended) {
         stop();
@@ -100,7 +125,18 @@ export function createSequenceApi(host) {
     }
     const song = {
       stop, reset,
-      getState:()=>({...score.getState(),status:state}),
+      getState:()=>({...score.getState(),status:state,...(slots && {oki:slots.state()})}),
+      effect(target,phrase,settings={}) {
+        requireDriver();
+        if (!phrases.includes(phrase)) throw Error('Empty OKI phrase');
+        const commands=slots.effect(target,phrase,{attenuation,...settings});
+        sendEffects([{voice:target,commands}],'Effect');
+        return commands.length>0;
+      },
+      stopEffects(target) {
+        requireDriver();
+        sendEffects([{voice:target,commands:slots.stop(target)}],'Stop effect');
+      },
       getTrace:()=>structuredClone(trace),
       async play() {
         if (state === 'playing') return;
@@ -139,6 +175,7 @@ export function createSequenceApi(host) {
   }
   return {
     get active() { return !!active; },
+    reportOki(ticket,busy) { report?.(ticket,busy); },
     sequence:{
       build,create,okiStop425,
       async load(path,options={}) {

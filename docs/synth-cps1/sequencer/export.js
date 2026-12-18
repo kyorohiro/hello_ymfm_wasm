@@ -3,7 +3,7 @@ import {Cps1Score} from './score.js';
 import {PlaybackClock} from './audition-clock.js';
 import {eventsForTick, dispatch} from './dispatch.js';
 import {playableSamples} from '../sample-view.js';
-import {okiStartBytes} from './oki-audition.js';
+import {okiStartBytes,replaySlots} from './oki-audition.js';
 
 async function fingerprint(bytes) {
   if (!bytes) return null;
@@ -19,6 +19,7 @@ export async function exportTrace(bytes, options, sampleBank, voice, attenuation
   const {version,base,headerAddress,fmInstrumentTable,okiInstrumentTable} = options;
   const score = Cps1Score.fromBinary(bytes,options);
   const phrases = playableSamples(sampleBank), audible = new Set(), clock = new PlaybackClock();
+  const slots = replaySlots(options.okiMode,version,sampleBank);
   const writes = [];
   let elapsed = 0, completed = 0, instructions = 0;
   while ((completed<ticks || clock.hasUpdates) && !score.ended) {
@@ -28,9 +29,10 @@ export async function exportTrace(bytes, options, sampleBank, voice, attenuation
     instructions += frame.instructions.length;
     if (instructions>100000) throw Error('Too many instructions. Reduce the tick window.');
     const sample = Math.round(elapsed*44.1);
+    slots?.seek(sample);
     for (const item of eventsForTick(frame)) {
       const {slot,pc,mnemonic} = item;
-      const {writes:fm,commands} = dispatch(item,audible,version,phrases,voice,attenuation);
+      const {writes:fm,commands} = dispatch(item,audible,version,phrases,voice,attenuation,slots);
       const origin = {sample,tick:frame.tick,pc,slot,mnemonic};
       for (const {register,value} of fm) writes.push({...origin,chip:'YM2151',register,value});
       for (const value of commands) writes.push({...origin,chip:'MSM6295',register:0,value});
@@ -42,7 +44,7 @@ export async function exportTrace(bytes, options, sampleBank, voice, attenuation
   if (!writes.length) throw Error('No chip writes in this window. Check ticks and instrument banks.');
   const [imageSha256,fmSha256,okiSha256,sampleSha256] = await Promise.all(
     [bytes,fmInstrumentTable,okiInstrumentTable,sampleBank].map(fingerprint));
-  const settings = {version,base,headerAddress,voice,attenuation,ticks:completed,
+  const settings = {version,base,headerAddress,voice,attenuation,ticks:completed,...(slots && {okiMode:'driver'}),
     imageSha256,fmSha256,okiSha256,sampleSha256};
   const config = {score:'sequence.bin',...settings};
   if (!okiInstrumentTable) config.okiInstrumentTable = null;

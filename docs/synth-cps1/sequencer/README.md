@@ -71,7 +71,44 @@ await song.play();
 - `build` also accepts a complete score string. `create(sourceOrBytes, options)` returns a player synchronously. `load(pathOrBytes, options)` resolves Files paths asynchronously. Supply a mapped song image as a Uint8Array with the same version and base used for assembly. Defaults are version `'4.25'`, base 0x4000 and headerAddress equal to base.
 - Use raw FM records for the selected revision (2.00 or 4.25) in `fmInstrumentTable`. The `okiInstrumentTable` option uses V4.25 records. `sampleBank` accepts a sample ROM as a Uint8Array or, with load, a Files bank path. The defaults are the original duet banks, OKI voice 1 and attenuation 1. Use `voice` (1–4) and `attenuation` (0–15) to change audition routing. These settings are independent of the Sequencer panel.
 - Await `play()` to start. Playback continues after the script returns. One Code song can be active at a time. `pause()` freezes both chip renderers. `await song.step()` advances one logical tick across all tracks while paused or idle. The paused renderers remain frozen until `resume()`. Step returns null at end. `stop()` silences the player and preserves inspection data until the next start. `reset()` also clears the trace and rewinds. The Code Stop button ends the worker.
-- `getState()` snapshots the score and transport. `getTrace()` returns up to 1024 recent groups of FM writes and OKI commands with their tick, nominal elapsed milliseconds (`timeMs`), slot, PC and mnemonic. Pause and manual step time do not contribute to `timeMs`. It excludes transport cleanup. This is a trace of the preview engine. Timing uses the same approximate audition clock as the panel. Original driver IRQ timing and OKI voice allocation remain open.
+- `getState()` snapshots the score and transport. `getTrace()` returns up to 1024 recent groups of FM writes and OKI commands with their tick, nominal elapsed milliseconds (`timeMs`), slot, PC and mnemonic. Pause and manual step time do not contribute to `timeMs`. It excludes transport cleanup. This is a trace of the preview engine. Timing uses the same approximate audition clock as the panel. Original driver IRQ timing remains open.
+
+### SF2CE 4.25 driver slots
+
+Select **4.25**, enable **Driver slots** and press **Step tick** on the duet.
+Choose effect voice 1, sample 11, priority 1 and **Loop**, then press **Trigger**.
+Step through tick 3. The effect owns V1, so the music skips its OKI1 note.
+**Stop effects** frees all effect slots. A missed note stays silent until the
+next scheduled attack. **Stop selected voice** also works on a music slot.
+Changing modes resets playback. Manual routing remains the default.
+
+In Code, the same experiment uses the built-in kit and one physical voice.
+
+```js
+const song = cps1.sequence.create({
+  OKI1: [['REST', 1], ['INSTR', 1], ['NOTE', 12, 1], ['NOTE', 12, 1], ['END']]
+}, {version:'4.25', okiMode:'driver'});
+await song.step();
+song.effect(1, 11, {priority:1, loop:true});
+for (let i = 0; i < 3; i++) await song.step();
+console.log(song.getState().oki, song.getTrace());
+song.stopEffects();
+await song.play();
+```
+
+- OKI1–4 use V1–4 respectively. Attenuation remains an audition setting.
+- Call `effect(voice, phrase, {priority, loop, attenuation})` on an active song.
+  Defaults are priority 1, one shot, and the song's attenuation. A true result
+  means the start was sent. A lower-priority loop may be saved for later.
+  A higher-priority one-shot can interrupt a loop. Priority zero never repeats.
+- `stopEffects()` uses the ownership mask. `stopEffects(voice)` targets one
+  physical slot and retains priority on V3/V4. Transport Stop resets all slots.
+- `getState().oki` exposes busyMask, effectMask and four slots with active
+  and saved effects. Bit 0 is V1. Live restarts use renderer status reports.
+  Trace entries for effects use the latest score time and a null PC.
+- Export and CLI replay use the selected routing and sample lengths at 1 MHz
+  divided by 132. The exported score trace excludes interactive effects.
+  See [verification limits](VERIFICATION.md#driver-slots-in-the-preview).
 
 ### SF2CE 4.25 OKI stop byte
 

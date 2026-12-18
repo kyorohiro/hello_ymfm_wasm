@@ -294,7 +294,7 @@ function sequenceAudio(positions) {
       if (!seqPcm) {
         seqPcm = new AudioWorkletNode(context,'cps1-oki',{numberOfInputs:0,outputChannelCount:[2]});
         seqPcm.port.onmessage = ({data}) => {
-          if (data.voices && data.epoch === seqEpoch) positions?.(data.voices);
+          if (data.voices && data.epoch === seqEpoch) positions?.(data.voices,data.ticket);
         };
         seqPcm.connect(audio.buses.pcm);
       }
@@ -319,8 +319,13 @@ function sequenceAudio(positions) {
     }
   };
 }
-const sequencer = setupSequencer($,sequenceAudio(voices=>sequencer.positions(voices)));
-const codeAudio = sequenceAudio();
+const sequencer = setupSequencer($,sequenceAudio((voices,ticket)=>sequencer.positions(voices,ticket)));
+const codeAudio = sequenceAudio((voices,ticket)=>{
+  if (ticket && codePorts) {
+    const busy=voices.reduce((mask,v,i)=>v.playing ? mask|(1<<i) : mask,0);
+    worker?.postMessage({okiReport:{ticket,busy}});
+  }
+});
 let codePorts;
 function stopCodeSequence() {
   codePorts = null;
@@ -341,7 +346,7 @@ async function handleSequence(id, data) {
     else if (action === 'write' && codePorts) {
       if (data.writes.length) codePorts.fm.postMessage(data.writes.map(({register,value}) =>
         ({method:'writeRegister',args:[register,value]})));
-      if (data.commands.length) codePorts.oki.postMessage({commands:data.commands});
+      if (data.commands.length) codePorts.oki.postMessage({commands:data.commands,ticket:data.ticket});
     }
     if (request && id === runId) worker?.postMessage({sequenceReply:request,value});
   } catch (error) {

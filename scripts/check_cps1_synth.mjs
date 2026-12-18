@@ -175,6 +175,21 @@ try {
   assert.equal(await page.textContent('#seqStatus'),'Tick 6 · End');
   assert.ok(await page.locator('#seqStep').isDisabled());
   assert.deepEqual(await monitorRows.locator('td:nth-child(2)').allTextContents(), ['End','End']);
+  // A looping effect survives natural sample ends until explicitly stopped.
+  await page.check('#seqDriverOki');
+  await page.click('#seqStep');
+  await page.selectOption('#seqPhrase','11');
+  await page.check('#seqLoop');
+  const beforeLoop = await page.evaluate(()=>window.okiAuditions.length);
+  await page.click('#seqTrigger');
+  await page.waitForFunction(n=>window.okiAuditions.length>=n+2,beforeLoop);
+  assert.match(await page.textContent('#seqOwners'),/V2 · #11 P1/);
+  await page.click('#seqStopEffects');
+  assert.equal(await page.textContent('#seqOwners'),'No effects');
+  await page.uncheck('#seqLoop');
+  await page.click('#seqTrigger');
+  await page.waitForFunction(()=>document.querySelector('#seqOwners').textContent==='No effects');
+  await page.uncheck('#seqDriverOki');
   const counts = () => page.evaluate(()=>[window.fmBatches.length,window.okiAuditions.length]);
   await page.click('[aria-controls=seqFmMonitor]');
   await page.click('#seqReset');
@@ -720,6 +735,14 @@ try {
     song.resume();
     song.stop();
     const bytes = cps1.sequence.build({OKI1:[['INSTR',1],['NOTE',12,1],['END']]});
+    const driver = await cps1.sequence.load(bytes,{okiMode:'driver'});
+    await driver.step();
+    driver.effect(2,11,{loop:true});
+    for(let i=0;i<40 && !driver.getTrace().some(e=>e.mnemonic==='Effect restart');i++) await sleep(0.05);
+    if(!driver.getTrace().some(e=>e.mnemonic==='Effect restart')) throw Error('Missing worklet restart');
+    driver.stopEffects();
+    if(driver.getState().oki.effectMask) throw Error('Effect still owns OKI2');
+    driver.stop();
     const drum = await cps1.sequence.load(bytes);
     await drum.play();
   `);

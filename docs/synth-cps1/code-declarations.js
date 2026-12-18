@@ -6,7 +6,7 @@ type Cps1Source = string | Partial<Record<Cps1Slot,[string,...(string|number)[]]
 interface Cps1Options {
   version?:Cps1Version; base?:number; headerAddress?:number; maxInstructionsPerTick?:number;
   fmInstrumentTable?:Uint8Array; okiInstrumentTable?:Uint8Array;
-  sampleBank?:Uint8Array; voice?:1|2|3|4; attenuation?:number;
+  okiMode?:'manual'|'driver'; sampleBank?:Uint8Array; voice?:1|2|3|4; attenuation?:number;
 }
 interface Cps1TrackState {
   pc:number; tick:number; wait:number; gate:number; gateFactor:number; noteFlags:number;
@@ -18,12 +18,16 @@ interface Cps1TrackState {
 interface Cps1Write {register:number;value:number}
 type Cps1Frame = {tick:number;tickComplete:boolean;instructions:{pc:number;slot:Cps1Slot;mnemonic:string;bytes:number[];operands:unknown[]}[];
     gateReleases:{tick?:number;slot:Cps1Slot;notePc:number;noteTick:number;write:Cps1Write}[]};
+interface Cps1Effect {voice:number;phrase:number;priority:number;loop:boolean;attenuation:number}
 interface Cps1Song {
+  /** 4.25 driver mode only. Returns true for immediate starts. */
+  effect(voice:1|2|3|4,phrase:number,options?:{priority?:number;loop?:boolean;attenuation?:number}):boolean;
+  stopEffects(voice?:1|2|3|4):void;
   play():Promise<void>; pause():void; resume():void; stop():void; reset():void;
   step():Promise<Cps1Frame|null>;
   stepInstruction():Promise<Cps1Frame|null>;
-  getState():{tick:number|null;status:string;ended:boolean;fault:{slot:string;pc:number;message:string}|null;tracks:Partial<Record<Cps1Slot,Cps1TrackState>>};
-  getTrace():{tick:number;timeMs:number;slot:Cps1Slot;pc:number;mnemonic:string;writes:Cps1Write[];commands:number[]}[];
+  getState():{oki?:{busyMask:number;effectMask:number;slots:{priority:number;active:Cps1Effect|null;saved:Cps1Effect|null}[]};tick:number|null;status:string;ended:boolean;fault:{slot:string;pc:number;message:string}|null;tracks:Partial<Record<Cps1Slot,Cps1TrackState>>};
+  getTrace():{tick:number;timeMs:number;slot:Cps1Slot|'MSM6295';pc:number|null;mnemonic:string;writes:Cps1Write[];commands:number[]}[];
 }
 declare const cps1: {sequence:{
   /** SF2CE 4.25 OKI stop byte for effects ($F2) or music ($F7). Ownership bits V1–V4, not busy bits. Null skips the write. */

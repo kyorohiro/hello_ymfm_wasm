@@ -84,3 +84,12 @@ test('trace windows include intermediate releases up to the next tick boundary',
   scoreWrites(bytes,{...config,ticks:2,onTick:(_state,_tempo,_ms,writes)=>snapshots.push(releases(writes))});
   assert.deepEqual(snapshots,[[],samples]);
 });
+
+test('driver trace routes each track and stops only still-busy retriggers',async()=>{
+  const options={...mapping,okiMode:'driver'};
+  const bytes=build('TRACK OKI3\nTEMPO 128\nINSTR 1\nNOTE 12, 1\nNOTE 12, 1\nREST 7\nNOTE 12, 1\nEND\nTRACK OKI2\nINSTR 1\nNOTE 12, 1\nEND',options);
+  const {trace,config}=await exportTrace(bytes,options,rom,1,2,256);
+  assert.equal(config.okiMode,'driver');
+  assert.deepEqual(trace.writes,scoreWrites(bytes,config).writes);
+  assert.deepEqual(trace.writes.map(w=>w.value),[0x8b,0x22,0x8b,0x42,0x20,0x8b,0x42,0x8b,0x42]);
+});

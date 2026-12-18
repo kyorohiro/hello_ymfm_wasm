@@ -240,3 +240,30 @@ test('4.25 OKI stops use the ownership snapshot without issuing a write',()=>{
   assert.throws(()=>okiStop425(0xf1,3),RangeError);
   assert.deepEqual(calls,[]);
 });
+
+test('4.25 driver mode shares OKI3 with effects and ignores stale end reports',async()=>{
+  const batches=[];
+  const api=createSequenceApi({prepare(){},stop(){},write:(_,commands,ticket)=>batches.push({commands,ticket})});
+  const song=api.sequence.create({OKI3:[['REST',1],['INSTR',1],['NOTE',12,1],['NOTE',12,1],['END']]},{okiMode:'driver'});
+  assert.throws(()=>api.sequence.create(source,{version:'2.00',okiMode:'driver'}),/4.25/);
+  assert.throws(()=>song.effect(3,11),/Start/);
+  await song.step();
+  assert.throws(()=>song.effect(3,127),/Empty/);
+  assert.ok(song.effect(3,11,{loop:true}));
+  assert.ok(song.effect(3,11,{priority:2}));
+  api.reportOki(batches[0].ticket,0);
+  assert.equal(batches.length,2);
+  api.reportOki(batches[1].ticket,0);
+  assert.deepEqual(batches.map(b=>b.commands),[[0x8b,0x41],[0x20,0x8b,0x41],[0x8b,0x41]]);
+  for(let i=1;i<=3;i++) await song.step();
+  assert.match(song.getTrace().at(-1).mnemonic,/skipped/);
+  assert.equal(song.getState().oki.effectMask,4);
+  song.stopEffects();
+  assert.deepEqual(batches.at(-1).commands,[0x20]);
+  assert.equal(song.getState().oki.effectMask,0);
+  for(let i=4;i<=6;i++) await song.step();
+  assert.deepEqual(batches.at(-1).commands,[0x8b,0x41]);
+  song.stop();
+  api.reportOki(batches.at(-1).ticket,4);
+  assert.equal(song.getState().oki.busyMask,0);
+});

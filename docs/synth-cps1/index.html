@@ -103,8 +103,15 @@
 <label id="seqFmBank">FM instrument table <select id="seqFmTable"><option value="demo">Sine / FM pair (example)</option><option value="load">Load binary…</option></select></label><input hidden type="file" id="seqFmFile">
 <label id="seqOkiBank">OKI instrument table <select id="seqOkiTable"><option value="duet">Duet (example)</option><option value="none">None</option><option value="load">Load binary…</option></select></label><input hidden type="file" id="seqOkiFile">
 <label>OKI sample bank <select id="seqSampleBank"><option value="">Duet (example)</option></select></label>
-<label>OKI audition voice <select id="seqOkiVoice"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+<label id="seqDriverChoice"><input type="checkbox" id="seqDriverOki"> Driver slots</label>
+<label><span id="seqVoiceLabel">OKI audition voice</span> <select id="seqOkiVoice"><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
 <label>Attenuation <select id="seqOkiAtt"></select></label><button id="seqOkiStop">Stop selected voice</button>
+<span id="seqEffects" hidden>
+<label>Effect sample <select id="seqPhrase"></select></label>
+<label>Priority <input type="number" min="0" max="255" value="1" id="seqPriority"></label>
+<label><input type="checkbox" id="seqLoop"> Loop</label>
+<button id="seqTrigger">Trigger</button> <button id="seqStopEffects">Stop effects</button>
+<small id="seqOwners"></small></span>
 <button id="seqPlay" disabled>Play</button><button id="seqPause" disabled>Pause</button><button id="seqReset">Stop</button><button id="seqStep" disabled>Step tick</button><button id="seqInstruction" disabled>Step instruction</button><small>Audition clock · 62.5 Hz</small><output id="seqStatus" role="status"></output></div>
 <div class="voice-tabs bar" id="seqViews" aria-label="Sequence view" role="group">
 <button aria-controls="seqSource" aria-pressed="true">Editor</button><button aria-controls="seqListing" aria-pressed="false">Disassembly</button><button aria-controls="seqHex" aria-pressed="false">Hex</button></div>

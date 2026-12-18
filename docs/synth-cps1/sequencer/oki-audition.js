@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {Oki6295AudioEngine} from '../../js/okim6295audioengine.js';
 import {createKit} from '../kit.js';
 
 export function createOkiAuditionRom() {
@@ -98,4 +99,25 @@ export class OkiSlots425 {
     this.busy &= ~(command>>3);
     return [command];
   }
+}
+
+
+// Offline BGM-only replay. Count chip clocks instead of rendering silence
+// between events. The audition worklet uses 1 MHz with pin 7 high.
+export function replaySlots(mode,version,rom) {
+  if (mode === undefined || mode === 'manual') return;
+  if (mode !== 'driver' || version !== '4.25') throw Error('OKI driver mode requires version 4.25');
+  const chip = new Oki6295AudioEngine({clock:0x80000000+1000000});
+  chip.loadOki6295Rom(rom);
+  const slots = new OkiSlots425(), ends = [0,0,0,0];
+  let now = 0;
+  return {
+    seek(sample) { now = Math.floor(sample*1000000/(44100*132)); },
+    music(voice,phrase,attenuation) {
+      slots.busy = ends.reduce((mask,end,i)=>end>now ? mask|(1<<i) : mask,0);
+      const {start,stop} = chip.sampleRange(phrase);
+      ends[voice-1] = now + 2*(stop-start+1);
+      return slots.music(voice,phrase,attenuation);
+    }
+  };
 }

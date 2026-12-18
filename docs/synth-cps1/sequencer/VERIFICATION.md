@@ -1268,3 +1268,25 @@ The [probe](../../../scripts/probe_cps1_hoot.py) captures the driver's $D050 own
 With the one-shot on V1 and loop on V2, 220 and 235 bytes both gave status $0E before the stop. At 220 bytes $D050 had already fallen to $02, giving $10 for $F2 or $68 for $F7. At 235 bytes the driver read $03, giving $18 or $60 respectively. The same busy bits therefore produce different commands. After $F2 all four BGM tracks played their next two notes. After $F7 the loop continued without further BGM starts.
 
 The [Sequencer helper](oki-audition.js) predicted all 48 stop bytes from the captured ownership values. All 48 runs matched paired controls with the observer status reads disabled for command bytes, PCs, timestamps, tracked RAM accesses and FM key sequences. Fixed-high replay matched 3936 status reads around 1968 command bytes. The helper models the OKI byte for these two controls only. Ownership tracking, song state and polling times are not inferred by this API.
+
+## Driver slots in the preview
+
+The optional 4.25 player uses the [one-shot](#sf2ce-bgm-and-effect-ownership),
+[priority](#sf2ce-effect-priorities-and-restarts) and
+[stop](#sf2ce-priority-zero-cancellation-and-three-effects) experiments above.
+These tests use generated scores and the original Tetorica demo kit.
+
+- [Code test](../sequence-code.test.mjs) checks V3 ownership, a stale completion
+  after replacement, loop recovery, a suppressed note and the next BGM start.
+- [Browser test](../../../scripts/check_cps1_synth.mjs) exercises both the panel
+  and the Code worker through the audio worklet. A loop must produce another
+  start after the sample ends. Stopping it must clear ownership.
+- [Trace test](../../../scripts/cps1_sequence_export.test.mjs) compares exported
+  and CLI writes with explicit expected bytes for simultaneous V2/V3 starts,
+  a busy V3 retrigger and a later idle start.
+
+The live player tags each command batch and accepts status only for the latest
+batch. The offline player counts elapsed nibble clocks. Neither reproduces the
+Z80 saved-status read at $D022, the duplicate start pairs, nor the delay to the
+next interrupt. Browser scheduling can shift loop restarts. The tests establish
+preview behavior only. No additional ROM captures were used for this integration.

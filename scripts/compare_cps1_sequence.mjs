@@ -8,14 +8,14 @@ import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
 import {PlaybackClock} from '../docs/synth-cps1/sequencer/audition-clock.js';
 import {dispatch,duetTable,eventsForTick} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {demoFm200,demoFm425} from '../docs/synth-cps1/sequencer/fm-audition.js';
-import {createOkiAuditionRom,okiStartBytes} from '../docs/synth-cps1/sequencer/oki-audition.js';
+import {createOkiAuditionRom,okiStartBytes,replaySlots} from '../docs/synth-cps1/sequencer/oki-audition.js';
 import {playableSamples} from '../docs/synth-cps1/sample-view.js';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 
 export function scoreWrites(input,{version='4.25',base=0x4000,headerAddress=base,fmSha256,
   fmInstrumentTable=version==='2.00'?(fmSha256===null?undefined:demoFm200):demoFm425,
-  okiInstrumentTable=duetTable,sampleBank=createOkiAuditionRom(),voice=1,attenuation=1,ticks,onTick}={}) {
+  okiInstrumentTable=duetTable,sampleBank=createOkiAuditionRom(),voice=1,attenuation=1,okiMode,ticks,onTick}={}) {
   if (!Number.isSafeInteger(ticks) || ticks<1 || ticks>100000) throw Error('Expected ticks 1–100000');
   okiStartBytes(1,voice,attenuation);
   const options={version,base,headerAddress};
@@ -26,14 +26,16 @@ export function scoreWrites(input,{version='4.25',base=0x4000,headerAddress=base
   const bytes=typeof input==='string'?assembleSong(input,options):input;
   const score=Cps1Score.fromBinary(bytes,options), clock=new PlaybackClock();
   const audible=new Set(), phrases=playableSamples(sampleBank), writes=[];
+  const slots=replaySlots(okiMode,version,sampleBank);
   let ms=0, boundary=0;
   for(let count=0;(count<ticks || clock.hasUpdates) && !score.ended;){
     const frame=clock.advance(score,{live:true});
     const tick=frame.tick;
     if(!frame.subtick) count++;
     if(frame.fault) throw Error(frame.fault.slot+' '+frame.fault.message);
+    slots?.seek(Math.round(ms*44.1));
     for(const item of eventsForTick(frame)){
-      const {writes:fm,commands}=dispatch(item,audible,version,phrases,voice,attenuation);
+      const {writes:fm,commands}=dispatch(item,audible,version,phrases,voice,attenuation,slots);
       const origin={sample:Math.round(ms*44.1),tick,pc:item.pc,slot:item.slot,mnemonic:item.mnemonic};
       for(const w of fm) writes.push({...origin,chip:'YM2151',...w});
       for(const value of commands) writes.push({...origin,chip:'MSM6295',register:0,value});
