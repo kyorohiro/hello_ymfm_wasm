@@ -189,7 +189,11 @@ try {
   await page.uncheck('#seqLoop');
   await page.click('#seqTrigger');
   await page.waitForFunction(()=>document.querySelector('#seqOwners').textContent==='No effects');
+  assert.equal(await page.textContent('#seqAttLabel'),'Effect attenuation');
+  for(let i=0;i<3;i++) await page.click('#seqStep');
+  assert.match(await page.textContent('#seqTrace tbody'),/Start \$10 · Voice 1 · Attenuation 0/);
   await page.uncheck('#seqDriverOki');
+  assert.equal(await page.textContent('#seqAttLabel'),'Attenuation');
   const counts = () => page.evaluate(()=>[window.fmBatches.length,window.okiAuditions.length]);
   await page.click('[aria-controls=seqFmMonitor]');
   await page.click('#seqReset');

@@ -20,7 +20,7 @@ const commands = new Map([
   ['NOTE_STATE', [[byte], 'Mask the old note flags with $97 and merge this byte.']],
   ['TEMPO', [['increment 0–65535'], 'Units of 1/256 tick per audition clock update (62.5 Hz).']],
   ['GATE', [['factor 0–255'], 'FM gate ticks = floor(duration ticks × factor / 256). In 2.00 and 4.25 use TOGGLE_TIE to sustain. GATE 0 releases on the next update.']],
-  ['VOL', [[byte], 'V2.00 writes TL immediately. V4.25 FM preview uses 0–127 to adjust carrier TL.']],
+  ['VOL', [[byte], 'V2.00 writes TL immediately. V4.25 FM uses 0–127 for carrier TL. Driver slots use 0–8 for OKI at default master (8 loudest).']],
   ['INSTR', [['index 0–255'], 'Select an instrument within this track.']],
   ['OCTAVE', [[byte], 'Select the octave using the low three bits.']],
   ['GLOBAL_TRANSPOSE', [[byte], 'Signed semitones for all FM tracks. $FF means −1.']],
@@ -33,7 +33,7 @@ const commands = new Map([
   ['GOTO', [['label or address'], 'Jump to a local label or 16-bit address.']],
   ['END', [[], 'End this track.']],
   ['PAN', [[byte], 'V2.00 routes with bits 7–6. V4.25 FM preview supports 0 left, 16 center and 32 right.']],
-  ['MASTER_VOL', [[byte], 'Store master volume. Audio scaling is unverified.']],
+  ['MASTER_VOL', [[byte], '4.25 Driver slots share this level across OKI tracks. FM scaling remains unverified.']],
   ['DB', [[byte,'…'], 'Insert raw bytes into the track.']]
 ]);
 

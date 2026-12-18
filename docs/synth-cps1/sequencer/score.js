@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {fm200Patch, fm200Levels, fm200Route, readFm200Table, fm425KeyMask, fm425Patch, fm425Route, fm425VolumeWrites, readFm425Table} from './fm-audition.js';
-import {previewOkiPhrase, readOkiInstrumentTable} from './oki-phrase.js';
+import {okiAttenuation425, previewOkiPhrase, readOkiInstrumentTable} from './oki-phrase.js';
 import {fmBasePitch, previewFmNote, pitchWrites, nextSlide} from './fm-note.js';
 import {Cps1Track} from './track.js';
 
@@ -28,6 +28,7 @@ export class Cps1Score {
   #partial;
   #count;
   #globalTranspose;
+  #okiMaster;
   #tiedSlots;
   #openGates;
 
@@ -64,6 +65,7 @@ export class Cps1Score {
     this.#targets = new Map();
     this.#slides = new Map();
     this.#globalTranspose = 0;
+    this.#okiMaster = null;
     this.#tiedSlots = new Set();
     this.#openGates = new Map();
     this.#tick = null;
@@ -201,8 +203,12 @@ export class Cps1Score {
             if (state.noteFlags & 0x40) this.#tiedSlots.add(slot);
             else this.#tiedSlots.delete(slot);
           }
-          if (row.mnemonic === 'NOTE' && slot.startsWith('OKI'))
-            row.okiPreview = previewOkiPhrase(this.#version, track.getState(), this.#okiTable);
+          if (this.#version === '4.25' && row.mnemonic === 'MASTER_VOL') this.#okiMaster = row.bytes[1];
+          if (row.mnemonic === 'NOTE' && slot.startsWith('OKI')) {
+            const state = track.getState();
+            row.okiPreview = previewOkiPhrase(this.#version, state, this.#okiTable);
+            if (this.#version === '4.25') row.okiAttenuation = okiAttenuation425(state.volume,this.#okiMaster);
+          }
           instructions.push(row);
           this.#count++;
           if (single) {

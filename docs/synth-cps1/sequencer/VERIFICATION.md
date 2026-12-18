@@ -1316,3 +1316,46 @@ pairs together. Separate Web Audio ports do not guarantee cross-chip timing.
 A worklet batch contains no emulated Z80 delay between requests, so it cannot
 reproduce an idle retry caused by a sample ending within that gap. For the
 observed range of gaps see [busy and idle voices](#oki-retries-on-busy-and-idle-voices).
+
+## SF2CE OKI volume
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-volume`.
+The [generator](../../../scripts/cps1_oki_volume_probe.mjs) assembles original
+scores for the same private SF2CE 4.25 program as the busy tests. Each has FM4,
+OKI1–4, TEMPO 256 and attacks three updates apart. Use generated 18-byte
+phrases for idle starts and 2048-byte phrases for the busy case. Compare every
+write to $F002 from updates 1–99 in order, including stops, retries and missing
+commands. The expected stream uses the Synth dispatcher. Initial starts use
+no VOL or MASTER_VOL.
+
+| Sweep | Cases | Matched bytes |
+| --- | ---: | ---: |
+| VOL 0–255 with initial master | 2 | 68 |
+| MASTER_VOL 0–255 with VOL 8, 12, 15 and 16 | 8 | 2,284 |
+| Single master writer on FM4 or OKI2 | 2 | 1,056 |
+| Busy voices with VOL 8, 9, 10, 255, 7, 0, 1, 8 | 1 | 416 |
+| VOL 0–31 at master 0, 3, 31, 63, 64, 66, 67, 127, 128 and 255 | 10 | 1,600 |
+| INSTR record offsets +2 and +3 separately, 0–255 at VOL 5 | 8 | 4,224 |
+
+The total is 31 cases and 9,648 command bytes. Tables use at most 64 records
+per run to keep the patch at $2222 clear of the score at $23B6. Neither
+trailing byte changed the observed attenuation for these type $80 records.
+
+The following integer model fits those observations. It describes external
+behavior. The exact Z80 arithmetic and untested operand combinations remain
+open.
+
+- The initial output is consistent with track volume 8 and master offset 0.
+- For a written master byte M, the offset is 15 at 0–2 and 128–255.
+  For 3–127 use `((66 - M) >> 2) & 15` with arithmetic right shift.
+  Thus 63–66 select offset 0, and 67 returns to 15.
+- Compute `8 - VOL + offset`. Codes 0–8 go into the low nibble of both
+  triggers. Results outside that range produce no command, including no stop
+  on an already busy voice. A later valid note can still retrigger.
+- A master write on FM4 affects OKI3 and OKI4 in the same update. OKI1
+  and OKI2 already ran. A write on OKI2 before NOTE affects OKI2–4.
+  The model captures the level on each note, including during stepping.
+
+Manual audition, interactive effect attenuation and the Web Audio Master
+slider remain separate. No conclusion about 1941, FM TL scaling, fades or
+the original sample bank follows from this comparison.

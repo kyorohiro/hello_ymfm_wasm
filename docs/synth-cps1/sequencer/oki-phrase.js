@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {octaveOffset} from './encoding.js';
 
+// Empirical SF2CE mapping, see VERIFICATION.md. A rejected NOTE leaves
+// even a busy slot alone. Do not mask an out-of-range result into a start.
+export function okiAttenuation425(volume,master) {
+  const offset = master == null ? 0 : master < 3 || master >= 128 ? 15 : ((66-master)>>2)&15;
+  const code = 8 - (volume ?? 8) + offset;
+  return code >= 0 && code <= 8 ? code : null;
+}
+
 // The v4.25 sample instrument table is in the program image, separate from
 // the OKI sample ROM. Keep its raw phrase byte until a note requests it.
 export function readOkiInstrumentTable(bytes) {

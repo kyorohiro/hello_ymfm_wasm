@@ -16,7 +16,7 @@ interface Cps1TrackState {
   portamentoRate:number|null; masterVolume:number|null;
 }
 interface Cps1Write {register:number;value:number}
-type Cps1Frame = {tick:number;tickComplete:boolean;instructions:{pc:number;slot:Cps1Slot;mnemonic:string;bytes:number[];operands:unknown[]}[];
+type Cps1Frame = {tick:number;tickComplete:boolean;instructions:{pc:number;slot:Cps1Slot;mnemonic:string;okiAttenuation?:number|null;bytes:number[];operands:unknown[]}[];
     gateReleases:{tick?:number;slot:Cps1Slot;notePc:number;noteTick:number;write:Cps1Write}[]};
 interface Cps1Effect {voice:number;phrase:number;priority:number;loop:boolean;attenuation:number}
 interface Cps1Song {

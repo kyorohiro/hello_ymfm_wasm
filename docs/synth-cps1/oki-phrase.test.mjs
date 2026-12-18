@@ -72,3 +72,22 @@ test('V4.25 phrase 11 plays the waveform stored at the selected bank entry', () 
   assert.ok(kick.some(v=>v!==0) && snare.some(v=>v!==0));
   assert.notDeepEqual(kick,snare);
 });
+
+test('SF2CE OKI volume boundaries on original generated scores',()=>{
+  const options={version:'4.25',base:0x4000,okiInstrumentTable:Uint8Array.of(128,1,0,0)};
+  const cases=[
+    [0,15,8],[2,16,7],[3,15,8],[7,15,7],[30,8,null],[31,8,8],[35,8,7],
+    [62,9,0],[63,9,null],[63,8,0],[64,8,0],[66,8,0],[67,8,null],[67,15,8],
+    [127,8,0],[128,8,null],[128,15,8],[255,16,7]
+  ];
+  const source=['TRACK OKI1','INSTR 0',...cases.flatMap(([m,v])=>
+    ['MASTER_VOL '+m,'VOL '+v,'NOTE 13, 1']),'END'].join('\n');
+  const score=Cps1Score.fromBinary(assembleSong(source,options),options);
+  const levels=[];
+  while(!score.ended) {
+    const frame=score.stepTick();
+    assert.equal(frame.fault,null);
+    for(const row of frame.instructions) if(row.mnemonic==='NOTE') levels.push(row.okiAttenuation);
+  }
+  assert.deepEqual(levels,cases.map(c=>c[2]));
+});

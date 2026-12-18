@@ -96,10 +96,10 @@ export function createSequenceApi(host) {
       lastTime=frame.timeMs ?? 0;
       const writes = [], commands = [];
       for (const [item,group] of dispatchTick(frame,audible,version,phrases,voice,attenuation,slots)) {
-        if (!group.writes.length && !group.commands.length && !group.blocked) continue;
+        if (!group.writes.length && !group.commands.length && !group.blocked && !group.volumeSkipped) continue;
         writes.push(...group.writes);
         commands.push(...group.commands);
-        trace.push({tick:item.tick ?? frame.tick,timeMs:item.timeMs ?? frame.timeMs,slot:item.slot,pc:item.pc,mnemonic:group.blocked?'NOTE skipped · effect':item.mnemonic,
+        trace.push({tick:item.tick ?? frame.tick,timeMs:item.timeMs ?? frame.timeMs,slot:item.slot,pc:item.pc,mnemonic:group.volumeSkipped?'NOTE skipped · volume':group.blocked?'NOTE skipped · effect':item.mnemonic,
           writes:group.writes,commands:group.commands});
       }
       if (trace.length > 1024) trace.splice(0,trace.length-1024);

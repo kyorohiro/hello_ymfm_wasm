@@ -89,6 +89,7 @@ export function setupSequencer($, audio) {
   function configureSlots() {
     slots = driver.checked ? new OkiSlots425() : null;
     $('seqEffects').hidden = !slots;
+    $('seqAttLabel').textContent = slots ? 'Effect attenuation' : 'Attenuation';
     $('seqVoiceLabel').textContent = slots ? 'Effect voice' : 'OKI audition voice';
     reset();
   }
@@ -347,9 +348,9 @@ export function setupSequencer($, audio) {
           }).join(' · ');
         } else if (result.commands.length) {
           preview.textContent = 'Phrase $'+hex(item.okiPreview.phrase)+' · Select $'+hex(result.commands.at(-2))+
-            ' · Start $'+hex(result.commands.at(-1))+' · Voice '+(slots ? item.slot.slice(3) : voice.value)+' · Attenuation '+attenuation.value;
+            ' · Start $'+hex(result.commands.at(-1))+' · Voice '+(slots ? item.slot.slice(3) : voice.value)+' · Attenuation '+(result.commands.at(-1)&15);
         }
-        const reason = explainEvent(item,result,$('seqVersion').value);
+        const reason = explainEvent(item,result,$('seqVersion').value,!!slots);
         if (reason) preview.prepend(reason+(preview.textContent ? ' · ' : ''));
         const badge = document.createElement('span');
         badge.className = 'seq-result';

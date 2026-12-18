@@ -35,7 +35,8 @@ export function dispatch(item, audible, version, phrases, voice, attenuation, sl
   } else if (item.okiPreview?.phrase && phrases.includes(item.okiPreview.phrase)) {
     if (slots) {
       const target = Number(slot.slice(3));
-      commands.push(...slots.music(target,item.okiPreview.phrase,attenuation));
+      if (item.okiAttenuation === null) return {writes,commands,volumeSkipped:true};
+      commands.push(...slots.music(target,item.okiPreview.phrase,item.okiAttenuation ?? 0));
       if (!commands.length) return {writes,commands,blocked:true};
     } else commands.push(...okiStartBytes(item.okiPreview.phrase,voice,attenuation));
   }

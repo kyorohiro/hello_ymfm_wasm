@@ -1067,7 +1067,23 @@ def check_pitch(log, batch):
           batch['name'], sum(map(len, batch['expected'])), flush=True)
 
 
+def volume_sweep(root):
+    batches = json.loads(subprocess.check_output(['node', scripts / 'cps1_oki_volume_probe.mjs']))
+    for batch in batches:
+        writes, _ = run(root, 'sf2ce', 1, batch)
+        actual = [[u, byte] for u, _, byte, _, _ in writes]
+        expected = batch['expected']
+        if actual != expected:
+            i = next((i for i, pair in enumerate(zip(actual, expected)) if pair[0] != pair[1]),
+                     min(len(actual), len(expected)))
+            raise ValueError(f"{batch['name']} byte {i}: {actual[i:i+5]} vs {expected[i:i+5]}")
+        print(batch['name'], len(actual), 'OKI bytes matched', flush=True)
+
+
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[2] == '--oki-volume':
+        volume_sweep(Path(sys.argv[1]).resolve())
+        sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] == '--oki-end':
         end_sweep(Path(sys.argv[1]).resolve())
         sys.exit(0)
@@ -1106,6 +1122,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --pitch | --gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-stop | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --pitch | --gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-volume | --oki-stop | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

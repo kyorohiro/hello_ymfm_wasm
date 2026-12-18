@@ -262,7 +262,7 @@ test('4.25 driver mode shares OKI3 with effects and ignores stale end reports',a
   assert.deepEqual(batches.at(-1).commands,[0x20]);
   assert.equal(song.getState().oki.effectMask,0);
   for(let i=4;i<=6;i++) await song.step();
-  assert.deepEqual(batches.at(-1).commands,[0x8b,0x41,0x8b,0x41]);
+  assert.deepEqual(batches.at(-1).commands,[0x8b,0x40,0x8b,0x40]);
   song.stop();
   api.reportOki(batches.at(-1).ticket,4);
   assert.equal(song.getState().oki.busyMask,0);
@@ -292,5 +292,31 @@ test('driver snapshots busy once across instructions and retries between FM slot
   assert.equal(boundary.getState().oki.busyMask,0);
   assert.equal(boundary.getState().oki.savedBusyMask,1);
   await boundary.stepInstruction();
-  assert.deepEqual(batches.at(-1).commands,[8,0x8b,0x11,0x8b,0x11]);
+  assert.deepEqual(batches.at(-1).commands,[8,0x8b,0x10,0x8b,0x10]);
+});
+
+test('4.25 master level reaches later OKI slots before earlier ones, reset clears it',async()=>{
+  const {sequence}=fixture();
+  const notes=[['INSTR',1],['NOTE',12,1],['NOTE',12,1],['END']];
+  const tracks={OKI1:notes,FM4:[['MASTER_VOL',31],['REST',1],['END']],OKI3:notes};
+  const song=sequence.create(tracks,{okiMode:'driver',attenuation:6});
+  for(let pass=0;pass<2;pass++){
+    for(let i=0;i<=3;i++) await song.step();
+    const attacks=song.getTrace().filter(g=>g.mnemonic==='NOTE' && g.commands.length);
+    assert.deepEqual(attacks.map(g=>g.commands.at(-1)),[0x10,0x48,0x18,0x48]);
+    song.reset();
+  }
+  const manual=sequence.create(tracks,{voice:2,attenuation:6});
+  await manual.step();
+  assert.deepEqual(manual.getTrace().filter(g=>g.commands.length).map(g=>g.commands),[[139,38],[139,38]]);
+});
+
+test('4.25 out-of-range VOL leaves the sounding sample alone until a valid note',async()=>{
+  const {sequence,calls}=fixture();
+  const song=sequence.create({OKI1:[['INSTR',1],['VOL',0],['NOTE',12,1],['VOL',9],['NOTE',12,1],
+    ['VOL',7],['NOTE',12,1],['END']]},{okiMode:'driver'});
+  for(let i=0;i<=6;i++) await song.step();
+  assert.deepEqual(calls.filter(c=>c.commands).map(c=>c.commands),
+    [[139,24,139,24],[8,139,17,139,17]]);
+  assert.equal(song.getTrace().filter(g=>g.mnemonic==='NOTE skipped · volume').length,1);
 });
