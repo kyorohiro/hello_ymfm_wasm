@@ -14,9 +14,9 @@ export function compareOkiBus({bus,timebaseHz},rom,initialPin,onPcm){
   chip.loadOki6295Rom(rom);
   const decode=createOkiCommandReader();
   let pin=initialPin, rendered=0, reads=0, mismatches=0, firstMismatch=null, lastCommand=null;
-  let starts=0, stops=0, busyRequests=0;
+  let starts=0, stops=0, busyRequests=0, targetReads=0, targetMismatches=0;
   if(pin!==undefined) chip.writeOki6295(12,pin);
-  for(const {id,port,access,value,sample,z80Pc} of bus){
+  for(const {id,port,access,value,sample,z80Pc,targetBit} of bus){
     if(port!=='oki' && port!=='okiPin7') continue;
     if(!Number.isSafeInteger(sample)||sample<rendered||!Number.isInteger(value)||value<0||value>255)
       throw Error('Invalid OKI bus event '+id);
@@ -33,6 +33,13 @@ export function compareOkiBus({bus,timebaseHz},rom,initialPin,onPcm){
     }else if(access==='R'){
       reads++;
       const expected=value&15, actual=chip.readStatus()&15;
+      // Optional annotation for an instrumented read around a single-voice write.
+      // Always retain the full mask comparison, including unrelated voices.
+      if(targetBit!==undefined){
+        if(![1,2,4,8].includes(targetBit)) throw Error('Invalid target voice bit');
+        targetReads++;
+        if((actual^expected)&targetBit) targetMismatches++;
+      }
       if(actual!==expected){
         mismatches++;
         firstMismatch??={id,sample,z80Pc,expected,actual,lastCommand};
@@ -52,7 +59,7 @@ export function compareOkiBus({bus,timebaseHz},rom,initialPin,onPcm){
     }else throw Error('Invalid OKI access');
   }
   if(!reads) throw Error('No OKI status reads');
-  return {starts,stops,busyRequests,reads,mismatches,firstMismatch};
+  return {starts,stops,busyRequests,reads,mismatches,firstMismatch,...(targetReads?{targetReads,targetMismatches}:{})};
 }
 
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){

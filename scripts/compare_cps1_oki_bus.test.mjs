@@ -126,3 +126,46 @@ test('VGM OKI bank register changes subsequent reads without restarting the samp
   assert.deepEqual(switched,render(composite,false));
   assert.notDeepEqual(switched,render(image,false));
 });
+
+test('SF2CE retry can start a finished two-byte phrase but leaves a busy cursor alone',()=>{
+  // Representative 1 MHz board timings from the --oki-busy tempo 256 runs.
+  // The short gap is 163 us, the longer gap is about 2.3 ms.
+  for(const pin of [0,1]) for(const voice of [1,2,3,4]){
+    const bit=1<<(voice-1);
+    for(const length of [2,32,256,2048]) for(const gap of [7,101]){
+      const image=new Uint8Array(0x40000);
+      const last=0x1000+length-1;
+      image.set([0,16,0,0,last>>8,last&255],8*voice);
+      image.fill(0x19,0x1000,last+1);
+      const chip=new Oki6295AudioEngine({clock:1000000});
+      chip.loadOki6295Rom(image);
+      chip.writeOki6295(12,pin);
+      const start=()=>{
+        chip.writeOki6295(0,128+voice);
+        chip.writeOki6295(0,bit<<4);
+      };
+      start();
+      chip.processFrames(gap);
+      const idle=length===2 && gap===101;
+      assert.equal(chip.readStatus()&15,idle?0:bit);
+      const cursor=chip.voices[voice-1].cursor;
+      start();
+      assert.equal(chip.readStatus()&15,bit);
+      assert.equal(chip.voices[voice-1].cursor,idle?0:cursor);
+      chip.processFrames(20);
+      assert.equal(chip.readStatus()&15,length===2 && !idle && pin?0:bit);
+    }
+  }
+});
+
+test('an OKI target bit never hides differences on other voices',()=>{
+  const bus=trace(write(129),write(16),
+    {...status(3),targetBit:1}, // V1 agrees, V2 differs
+    {...status(0),targetBit:1});
+  const result=compareOkiBus(bus,rom,1);
+  assert.equal(result.reads,2);
+  assert.equal(result.mismatches,2);
+  assert.equal(result.targetReads,2);
+  assert.equal(result.targetMismatches,1);
+  assert.throws(()=>compareOkiBus(trace({...status(0),targetBit:3}),rom,1),/target voice/);
+});

@@ -59,6 +59,36 @@ def check_levels(log, batch):
     print('Matched TL set', batch['start'], sum(map(len,batch['expected'])))
 
 
+def sample_image(lengths):
+    image = bytearray(0x40000)
+    for phrase, size in enumerate(lengths,1):
+        start = phrase * 0x1000
+        image[phrase*8:phrase*8+6] = start.to_bytes(3,'big') + (start+size-1).to_bytes(3,'big')
+        image[start:start+size] = bytes([0x19])*size
+    return image
+
+
+# Read the status in the write tap and at the next opcode fetch. The
+# observer's reads do not represent instructions executed by the driver.
+status_taps = """
+local pending = nil
+table.insert(cps1_bus_taps, space:install_write_tap(0xf002,0xf002,"oki_probe",function(a,d)
+    local pc = cpu.state["PC"].value
+    if pc >= 0x600 then
+        assert(not pending)
+        pending = pc
+        print("BEFORE " .. space:read_u8(0xf002))
+    end
+end))
+table.insert(cps1_bus_taps, space:install_read_tap(0x0600,0x08ff,"oki_after",function(a,d)
+    if a == pending then
+        pending = nil
+        print("AFTER " .. space:read_u8(0xf002))
+    end
+end))
+"""
+
+
 def run(root, game, command, batch=None):
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp) / game
@@ -74,6 +104,11 @@ def run(root, game, command, batch=None):
                     raise ValueError(f'MAME SHA-1 mismatch for {source}')
                 if region == 'audiocpu':
                     program = source
+                if region == 'oki' and batch and 'lengths' in batch:
+                    image = sample_image(batch['lengths'])
+                    start = int(rom.get('offset'),16)
+                    path.write_bytes(image[start:start+int(rom.get('size'))])
+                    continue
                 path.symlink_to(source)
                 continue
             # SP, reset vector and BRA.S self. The two boards load 68k words differently.
@@ -89,6 +124,8 @@ def run(root, game, command, batch=None):
         if batch:
             edits = ['local rom=machine.memory.regions[":audiocpu"]']
             edits.extend(f'rom:write_u8({int(k)},{int(v)})' for k,v in batch['patch'].items())
+            if batch.get('observe'):
+                edits.append(status_taps)
             script = probe.replace('print("SEND")', '\n'.join(edits)+'\nprint("SEND")')
         (Path(tmp) / 'probe.lua').write_text(script)
         env = {k:v for k,v in os.environ.items() if not k.startswith('CPS1_')}
@@ -105,6 +142,8 @@ def run(root, game, command, batch=None):
                 raise RuntimeError(result.stderr[-500:] + result.stdout[-300:])
             if batch:
                 if batch.get('name','').startswith('bus-'):
+                    if 'lengths' in batch:
+                        return check_busy(result.stdout.partition('SEND\n')[2],batch)
                     check_bus(result.stdout.partition('SEND\n')[2],batch)
                     return
                 if batch.get('name','').startswith('gates'):
@@ -117,6 +156,129 @@ def run(root, game, command, batch=None):
                 return
             subprocess.run(['node', scripts / 'compare_cps1_hoot.mjs', game, program, str(song)],
                            input=result.stdout.partition('SEND\n')[2], text=True, check=True)
+
+
+def check_busy(log, batch):
+    early = batch['early']
+    marker = ('00E3','D01C') if early else ('00CA','D047')
+    update = -1
+    before = pending = None
+    writes, observations = [], []
+    for line in log.splitlines():
+        if line.startswith('BEFORE '):
+            before = int(line.split()[1]) & 15
+        elif line.startswith('AFTER ') and pending:
+            observations.append((*pending,int(line.split()[1]) & 15))
+            pending = None
+        elif line.startswith('CPS1BUS '):
+            _, sec, frac, pc, kind, port, raw = line.split()
+            if kind != 'W':
+                continue
+            if (pc,port) == marker:
+                update += 1
+                if update > batch['end']:
+                    break
+            if port == 'F002' and update >= 1:
+                value = int(raw,16)
+                writes.append((update,pc,value,sec,frac))
+                if batch['observe']:
+                    if before is None or pending:
+                        raise ValueError('Missing before/after status read')
+                    pending = (update,pc,value,before)
+                    before = None
+    if batch['observe'] and len(observations) != len(writes):
+        raise ValueError('Incomplete status capture')
+    return writes, observations
+
+
+def verify_busy(batch, observations):
+    early = batch['early']
+    starts = [u for u,r,v in batch['expected'] if r == 0xf002 and v == 0x81]
+    if not early:
+        starts = starts[::2]
+    counts = dict(stop_idle=0,stop_busy=0,retry_idle=0,retry_busy=0)
+    expected = []
+    for start in starts:
+        for voice in range(4):
+            mask = 1 << voice
+            if early:
+                expected.append((start-1,'088C',mask*8))
+            else:
+                # Sample the target voice at the next stop or first select.
+                first = next(row for row in observations if row[0]==start and
+                             (row[1:3]==('06BD',mask*8) or row[1:3]==('06DB',0x81+voice)))
+                if first[3] & mask:
+                    expected.append((start,'06BD',mask*8))
+                expected.extend([(start,'06DB',0x81+voice),(start,'06E1',mask*16),
+                                 (start,'06F6',0x81+voice),(start,'06FB',mask*16)])
+        if early:
+            for voice in range(4):
+                expected.extend([(start,'07F7',0x81+voice),(start,'0800',16<<voice)])
+    if [row[:3] for row in observations] != expected:
+        raise ValueError(f"Unexpected OKI sequence in {batch['name']}: {observations}")
+    for update,pc,value,before,after in observations:
+        if pc in ('088C','06BD'):
+            mask = value >> 3
+            counts['stop_busy' if before & mask else 'stop_idle'] += 1
+            if after & mask:
+                raise ValueError('Stop left target active')
+        elif pc in ('0800','06E1','06FB'):
+            mask = value >> 4
+            if pc == '06FB':
+                counts['retry_busy' if before & mask else 'retry_idle'] += 1
+            elif before & mask:
+                raise ValueError('First start targeted a busy slot')
+            if not after & mask:
+                raise ValueError('Target idle after start')
+    return counts
+
+
+def replay_busy(lengths, writes, observations):
+    bus = []
+    gaps = []
+    for (_,pc,value,sec,frac),(_,_,_,before,after) in zip(writes,observations,strict=True):
+        at = int(sec)*10**18 + int(frac)
+        if pc == '06E1':
+            first = at
+        elif pc == '06FB':
+            gaps.append((at-first)/10**12)
+        sample = (at*44100+5*10**17)//10**18
+        if pc in ('088C','06BD'):
+            bit = value >> 3
+        elif pc in ('07F7','06DB','06F6'):
+            bit = 1 << ((value & 127)-1)
+        else:
+            bit = value >> 4
+        for access,data in [('R',before),('W',value),('R',after)]:
+            bus.append(dict(id=len(bus),sample=sample,z80Pc=pc,port='oki',access=access,value=data,targetBit=bit))
+    with tempfile.TemporaryDirectory() as tmp:
+        trace,bank = Path(tmp)/'trace.json',Path(tmp)/'bank.rom'
+        trace.write_text(json.dumps(dict(timebaseHz=44100,bus=bus)))
+        bank.write_bytes(sample_image(lengths))
+        differences = []
+        for pin in (0,1):
+            result = subprocess.run(['node',scripts/'compare_cps1_oki_bus.mjs',trace,bank,str(pin)],
+                                    stdout=subprocess.PIPE,text=True)
+            report = json.loads(result.stdout)
+            if report['targetReads'] != 2*len(writes):
+                raise ValueError(f'Target mismatch at pin {pin}: {report}')
+            differences.append((report['targetMismatches'],report['mismatches']))
+    return differences, ([round(min(gaps),2),round(max(gaps),2)] if gaps else [])
+
+
+def busy_sweep(root, batches):
+    for batch in batches:
+        early = batch['early']
+        args = root, '1941' if early else 'sf2ce', 0x40 if early else 1
+        for lengths in ([2,32,256,2048],[2048,256,32,2]):
+            case = dict(batch,lengths=lengths,observe=True)
+            writes, observations = run(*args,case)
+            control,_ = run(*args,dict(case,observe=False))
+            if writes != control:
+                raise ValueError('Status taps changed OKI command timing or bytes')
+            counts = verify_busy(batch,observations)
+            differences, gaps = replay_busy(lengths,writes,observations)
+            print(args[1],batch['name'],lengths,len(writes),counts,'(target, mask) deltas low/high',differences,'retry us',gaps,flush=True)
 
 
 def check_bus(log, batch):
@@ -242,9 +404,12 @@ def check_pitch(log, batch):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) == 3 and sys.argv[2] in ('--pitch','--gates','--tempo','--tempo-conflicts','--bus'):
-        script = 'cps1_bus_probe.mjs' if sys.argv[2] == '--bus' else 'cps1_pitch_probe.mjs'
+    if len(sys.argv) == 3 and sys.argv[2] in ('--pitch','--gates','--tempo','--tempo-conflicts','--bus','--oki-busy'):
+        script = 'cps1_bus_probe.mjs' if sys.argv[2] in ('--bus','--oki-busy') else 'cps1_pitch_probe.mjs'
         batches = json.loads(subprocess.check_output(['node', scripts / script, sys.argv[2]]))
+        if sys.argv[2] == '--oki-busy':
+            busy_sweep(Path(sys.argv[1]).resolve(),batches)
+            sys.exit(0)
         for batch in batches:
             early = batch['early']
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
@@ -256,6 +421,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --pitch | --gates | --tempo | --tempo-conflicts | --bus]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --pitch | --gates | --tempo | --tempo-conflicts | --bus | --oki-busy]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

@@ -1048,4 +1048,32 @@ The following OKI behavior is an **offline prediction for this fixture**. The pa
 - 1941 issued stops $08, $10, $20, $40 after the FM slots on every attack. The next update issued $81 $10, $82 $20, $83 $40, $84 $80 after that update's FM writes. At tempo 320 the first starts followed the FM releases on update 4.
 - SF2CE issued each start pair twice in one update. For OKI1 the first pair preceded FM1 and the second preceded FM2. OKI2–4 followed the same pattern with the next FM pairs. The second request persisted with missing FM slots. Each retrigger added one stop before its first pair. The initial attack had no stop inside the comparison window.
 
-A repeated request does not establish two audible attacks. The tests use the local sample ROMs and a fixed note spacing. Vary the busy state and sample lengths before generalizing the stop and retry rules. The comparison checks port writes, not final audio or cross-chip Web Audio synchronization.
+A repeated request does not establish two audible attacks. The tests use the local sample ROMs and a fixed note spacing. See [busy and idle voices](#oki-retries-on-busy-and-idle-voices) for the follow-up. The comparison checks port writes, not final audio or cross-chip Web Audio synchronization.
+
+## OKI retries on busy and idle voices
+
+Run `python3 scripts/probe_cps1_hoot.py /path/to/roms --oki-busy`. The [probe](../../../scripts/probe_cps1_hoot.py) uses the same two private Z80 programs and simultaneous attack scores as above. It substitutes a temporary original sample image with phrase lengths 2, 32, 256 and 2048 bytes, then reverses the assignment. All four phrases repeat byte $19. Each driver runs both assignments with FM4 alone and FM1–8 at TEMPO 128, 256 and 320. Each trial attacks three times per voice.
+
+In MAME 0.289 the write tap samples the low four bits of $F002 before each command byte and again at the following opcode fetch. These are observer reads. No conclusion about which driver instruction polls status follows from them. Repeating every trial with the observer disabled gave identical command bytes, PCs, update indices and emulated write times in all 24 comparisons. The window starts at update 1 and ends at the tick 12 rest, excluding initialization and cleanup.
+
+| Observed behavior | 1941 (2.00) | SF2CE (4.25) |
+| --- | ---: | ---: |
+| First start pairs | 144 | 144 |
+| Stops targeting busy / idle voices | 40 / 104 | 40 / 0 |
+| Retry pairs targeting busy / idle voices | 0 / 0 | 126 / 18 |
+| Command bytes | 432 | 616 |
+
+- 1941 wrote a stop at PC $088C before every attack, including all idle targets. The following update wrote the select and trigger at $07F7 and $0800.
+- SF2CE issued a stop at $06BD only for targets observed busy. Every first pair ($06DB, $06E1) was followed by a retry ($06F6, $06FB). All 18 idle retries switched the target from idle to active. For the 126 busy retries the bit remained set. The bit alone cannot distinguish a running sample from a restart. The earlier [independent busy replacement test](#msm6295-status-replay-against-mame) checks that distinction over longer intervals.
+- The gap between trigger bytes in SF2CE was 162.59 microseconds with FM4 alone and 2174.30–2404.22 microseconds with all FM tracks. In the latter layout the two-byte phrase on V1 or V4 ended before each retry. At the shorter interval the same phrase was still active. Dropping repeated bytes unconditionally would lose real starts. These timings depend on the code path and are not fixed delays for the Synth.
+
+### Replay and limits
+
+The [replay](../../../scripts/compare_cps1_oki_bus.mjs) drives Tetorica's existing MSM6295 renderer at 1 MHz. Command times are rounded to 44,100 Hz and both status checks use the command frame. Pin 7 low and high are separate sensitivity checks. Neither result establishes the physical pin level. The probe reports differences on the addressed voice separately from differences in the complete four-bit status.
+
+| Driver | Status observations per pin setting | Addressed bit differences low / high | Full mask differences low / high |
+| --- | ---: | ---: | ---: |
+| 1941 | 864 | 4 / 0 | 80 / 12 |
+| SF2CE | 1232 | 0 / 0 | 48 / 0 |
+
+The four addressed-bit differences with pin 7 low occurred at TEMPO 128 with only FM4 in the 1941 fixture. Other voices can reach their sample ends between adjacent writes. The exact end boundary on 1941 remains open. These tests compare status, not PCM waveform equality. The [ROM-free tests](../../../scripts/compare_cps1_oki_bus.test.mjs) check cursor preservation and restart on all four voices with representative gaps. Interactive audition still sends one pair using the selected voice and attenuation. Driver scheduling and the audio renderer are unchanged.
