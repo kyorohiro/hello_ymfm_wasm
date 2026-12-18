@@ -1064,7 +1064,7 @@ In MAME 0.289 the write tap samples the low four bits of $F002 before each comma
 | Command bytes | 432 | 616 |
 
 - 1941 wrote a stop at PC $088C before every attack, including all idle targets. The following update wrote the select and trigger at $07F7 and $0800.
-- SF2CE issued a stop at $06BD only for targets observed busy. Every first pair ($06DB, $06E1) was followed by a retry ($06F6, $06FB). All 18 idle retries switched the target from idle to active. For the 126 busy retries the bit remained set. The bit alone cannot distinguish a running sample from a restart. The earlier [independent busy replacement test](#msm6295-status-replay-against-mame) checks that distinction over longer intervals.
+- In those trials SF2CE issued a stop at $06BD only for targets observed busy. The [boundary sweep](#sf2ce-stop-decision-at-natural-end) below tests the interval between polling and writing. Every first pair ($06DB, $06E1) was followed by a retry ($06F6, $06FB). All 18 idle retries switched the target from idle to active. For the 126 busy retries the bit remained set. The bit alone cannot distinguish a running sample from a restart. The earlier [independent busy replacement test](#msm6295-status-replay-against-mame) checks that distinction over longer intervals.
 - The gap between trigger bytes in SF2CE was 162.59 microseconds with FM4 alone and 2174.30–2404.22 microseconds with all FM tracks. In the latter layout the two-byte phrase on V1 or V4 ended before each retry. At the shorter interval the same phrase was still active. Dropping repeated bytes unconditionally would lose real starts. These timings depend on the code path and are not fixed delays for the Synth.
 
 ### Replay and limits
@@ -1100,3 +1100,35 @@ Frames are derived at 44,100 Hz from capture origin, rounding the predicted MAME
 | Original Z80 test | 6432 | 539 | 544 | 115 | 0 |
 
 Run `python3 scripts/check_cps1_mame.py` for the independent Z80 test (32 starts with varied delays, 201 reads each). For a full fixed-pin trace with attosecond timestamps use `node scripts/compare_cps1_oki_bus.mjs trace.json bank.rom 1 --clocks`. Only the integer/raw comparison determines success in this mode. The result explains the emulator observations without changing playback, allocation or retry behavior. It does not establish a rounded clock on physical hardware.
+
+## SF2CE stop decision at natural end
+
+Run `python3 scripts/probe_cps1_hoot.py /path/to/roms --oki-stop` with the private SF2CE sound program and MAME 0.289. Run `python3 -B scripts/probe_cps1_hoot_test.py` without ROMs to check the trace analysis. This experiment targets driver 4.25, the simultaneous attack score above and original test samples.
+
+The decision follows the **saved status bit**. A voice can expire before the stop reaches the chip. The PCs below are the register values logged by the bus taps at access time.
+
+| PC | Access | Observation |
+| --- | --- | --- |
+| $05D9 | Read $F002 | Poll MSM6295 status |
+| $05DD | Write $D022 | Save the polled byte in work RAM |
+| $06B4 | Read $D022 | Read the saved byte before handling this voice |
+| $06BD | Write $F002 | Send the stop mask when the saved bit is set |
+| $06DB / $06E1 | Write $F002 | Send the first sample and voice pair |
+| $06F6 / $06FB | Write $F002 | Repeat the pair |
+
+The probe distinguishes the poll at $05D9 from observer reads and the driver's read at $06C0 after a stop. For every attack it checks the polled byte against both RAM accesses, then checks the presence or absence of the stop, its mask and the two pairs. A separate run without the extra status and RAM read taps checks command PCs, bytes, update indices and timestamps.
+
+At each tempo and FM layout the first run uses 2048 bytes per phrase. For each voice, count the whole 7575 Hz ticks from its first trigger to the poll preceding its second attack. Divide by two and round down for a short length in bytes. Repeat with that length, one extra byte, and both alternating assignments across voices. These lengths target the second attack. The third attack is also counted, with its own poll and timing.
+
+| TEMPO | FM tracks | Idle at poll, no stop | Ended after poll, stop | Still busy, stop | Status reads around commands |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 256 | 1–8 | 24 | 8 | 8 | 512 |
+| 256 | 4 | 17 | 15 | 8 | 526 |
+| 128 | 1–8 | 10 | 22 | 8 | 540 |
+| 128 | 4 | 17 | 15 | 8 | 526 |
+| 320 | 1–8 | 24 | 8 | 8 | 512 |
+| 320 | 4 | 24 | 8 | 8 | 512 |
+
+All 240 retriggers followed the saved bit. Of these, 116 skipped the stop, 76 stopped an already idle voice and 48 stopped a busy voice. The gap from poll to the first command (stop or select) ranged from 459.83 to 15684.95 microseconds. For example, at TEMPO 256 with FM1–8, increasing the four lengths from 159/141/122/103 bytes to 160/142/123/104 produced four stops on already idle voices across eight retriggers, up from zero.
+
+All 30 controls matched. All 3128 observer reads matched the fixed-high [MAME clock diagnostic](#oki-short-phrase-end-timing), including the 120 initial attacks excluded from the retrigger counts. This result applies to these BGM tracks. Effect arbitration and other RAM flags remain untested. The interactive player does not simulate this cache or the measured gaps.

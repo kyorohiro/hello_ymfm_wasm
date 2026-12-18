@@ -126,6 +126,9 @@ def run(root, game, command, batch=None):
             edits.extend(f'rom:write_u8({int(k)},{int(v)})' for k,v in batch['patch'].items())
             if batch.get('observe'):
                 edits.append(status_taps)
+            if batch.get('stopProbe'):
+                edits.append("""table.insert(cps1_bus_taps,space:install_read_tap(0xd022,0xd022,
+                    "oki_cache",function(a,d) record("R",a,d) end))""")
             script = probe.replace('print("SEND")', '\n'.join(edits)+'\nprint("SEND")')
         (Path(tmp) / 'probe.lua').write_text(script)
         env = {k:v for k,v in os.environ.items() if not k.startswith('CPS1_')}
@@ -190,6 +193,8 @@ def check_busy(log, batch):
                     before = None
     if batch['observe'] and len(observations) != len(writes):
         raise ValueError('Incomplete status capture')
+    if batch.get('stopProbe'):
+        return writes, observations, stop_trace(log,batch)
     return writes, observations
 
 
@@ -206,7 +211,8 @@ def verify_busy(batch, observations):
             if early:
                 expected.append((start-1,'088C',mask*8))
             else:
-                # Sample the target voice at the next stop or first select.
+                # These coarse lengths have no ends between poll and command.
+                # Use --oki-stop to test that interval against the saved status.
                 first = next(row for row in observations if row[0]==start and
                              (row[1:3]==('06BD',mask*8) or row[1:3]==('06DB',0x81+voice)))
                 if first[3] & mask:
@@ -273,6 +279,97 @@ def replay_busy(lengths, writes, observations):
                 raise ValueError(f'Target mismatch at pin {pin}: {report}')
             differences.append((report['targetMismatches'],report['mismatches']))
     return differences, clocks, ([round(min(gaps),2),round(max(gaps),2)] if gaps else [])
+
+
+def stop_trace(log, batch):
+    """Match driver status polls and RAM reads separately from observer reads."""
+    update = -1
+    poll = stored = None
+    decisions = []
+    for line in log.splitlines():
+        if not line.startswith('CPS1BUS '):
+            continue
+        _, sec, frac, pc, kind, port, raw = line.split()
+        if (pc,kind,port) == ('00CA','W','D047'):
+            update += 1
+            if update > batch['end']:
+                break
+        time = int(sec)*10**18 + int(frac)
+        if (pc,kind,port) == ('05D9','R','F002'):
+            poll = (time,int(raw,16))
+            stored = None
+        elif (pc,kind,port) == ('05DD','W','D022'):
+            stored = int(raw,16)
+        elif (pc,kind,port) == ('06B4','R','D022') and update >= 1:
+            if poll is None or poll[1] != stored or stored != int(raw,16):
+                raise ValueError(f'Unexpected status cache at update {update}: {poll}, {stored}, {raw}')
+            decisions.append((update,*poll,time))
+    return decisions
+
+
+def verify_stops(batch, writes, observations, decisions):
+    starts = [u for u,r,v in batch['expected'] if r == 0xf002 and v == 0x81][::2]
+    if [row[0] for row in decisions] != [u for u in starts for _ in range(4)]:
+        raise ValueError(f'Missing status decision: {decisions}')
+    counts = dict(idle=0,expired=0,busy=0)
+    cursor = 0
+    lengths = []
+    delays = []
+    for i,(update,poll,status,decision) in enumerate(decisions):
+        voice = i % 4
+        bit = 1 << voice
+        stop = bool(status & bit)
+        commands = ([('06BD',bit*8)] if stop else []) + [
+            ('06DB',0x81+voice),('06E1',bit*16),('06F6',0x81+voice),('06FB',bit*16)]
+        block = observations[cursor:cursor+len(commands)]
+        if [row[:3] for row in block] != [(update,*pair) for pair in commands]:
+            raise ValueError(f'Unexpected stop or start at update {update}, voice {voice+1}')
+        if not poll <= decision <= block[0][5]:
+            raise ValueError('Status decision outside polling interval')
+        if block[0][3] & bit and not stop:
+            raise ValueError('Unexpected busy target after idle poll')
+        # The last four commands are always the first and retry pairs.
+        trigger, retry = block[-3], block[-1]
+        if trigger[3] & bit or not trigger[4] & bit or not retry[3] & bit:
+            raise ValueError('Unexpected first start or retry status')
+        if i >= 4:
+            counts['busy' if block[0][3] & bit else 'expired' if stop else 'idle'] += 1
+            delays.append(block[0][5]-poll)
+        else:
+            # Compute the two-nibbles-per-byte boundary for the second attack.
+            _,_,_,sec,frac = writes[cursor+len(commands)-3]
+            at = int(sec)*10**18 + int(frac)
+            next_poll = decisions[i+4][1]
+            lengths.append((next_poll*7575//10**18 - at*7575//10**18)//2)
+        cursor += len(commands)
+    if cursor != len(writes):
+        raise ValueError('Extra command after retry')
+    return lengths,counts,delays
+
+
+def stop_sweep(root,batches):
+    for batch in batches:
+        if batch['early']:
+            continue
+        totals = dict(idle=0,expired=0,busy=0)
+        boundary = None
+        for offsets in (None,[0]*4,[1]*4,[0,1,0,1],[1,0,1,0]):
+            lengths = [2048]*4 if offsets is None else [a+b for a,b in zip(boundary,offsets)]
+            case = dict(batch,lengths=lengths,observe=True,stopProbe=True)
+            writes,observations,decisions = run(root,'sf2ce',1,case)
+            control,_ = run(root,'sf2ce',1,dict(case,observe=False,stopProbe=False))
+            if writes != control:
+                raise ValueError('Observer changed command stream')
+            measured,counts,delays = verify_stops(batch,writes,observations,decisions)
+            if boundary is None:
+                boundary = measured
+            replay_busy(lengths,writes,observations)
+            for key,count in counts.items():
+                totals[key] += count
+            print(batch['name'],lengths,counts,'reads',2*len(writes),'poll gap us',
+                  round(min(delays)/10**12,2),round(max(delays)/10**12,2),flush=True)
+        if not all(totals.values()):
+            raise ValueError(f'Incomplete stop coverage: {totals}')
 
 
 def busy_sweep(root, batches):
@@ -413,9 +510,12 @@ def check_pitch(log, batch):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) == 3 and sys.argv[2] in ('--pitch','--gates','--tempo','--tempo-conflicts','--bus','--oki-busy'):
-        script = 'cps1_bus_probe.mjs' if sys.argv[2] in ('--bus','--oki-busy') else 'cps1_pitch_probe.mjs'
+    if len(sys.argv) == 3 and sys.argv[2] in ('--pitch','--gates','--tempo','--tempo-conflicts','--bus','--oki-busy','--oki-stop'):
+        script = 'cps1_bus_probe.mjs' if sys.argv[2] in ('--bus','--oki-busy','--oki-stop') else 'cps1_pitch_probe.mjs'
         batches = json.loads(subprocess.check_output(['node', scripts / script, sys.argv[2]]))
+        if sys.argv[2] == '--oki-stop':
+            stop_sweep(Path(sys.argv[1]).resolve(),batches)
+            sys.exit(0)
         if sys.argv[2] == '--oki-busy':
             busy_sweep(Path(sys.argv[1]).resolve(),batches)
             sys.exit(0)
@@ -430,6 +530,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --pitch | --gates | --tempo | --tempo-conflicts | --bus | --oki-busy]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --pitch | --gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-stop]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)
