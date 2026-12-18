@@ -30,3 +30,72 @@ export function okiStop425(control, effectMask) {
   const targets = control === 0xf2 ? effectMask : 15 ^ effectMask;
   return targets ? targets << 3 : null;
 }
+
+// One owner per physical slot. The saved effect is a restart record, not
+// a stack. Only the current sample and its pending replacement are retained.
+let serial = 0;
+export class OkiSlots425 {
+  constructor() { this.reset(); }
+  reset() {
+    this.busy = 0;
+    this.ticket = null;
+    this.slots = Array.from({length:4},()=>({active:null,saved:null,priority:0}));
+  }
+  get mask() {
+    return this.slots.reduce((m,s,i)=>s.active ? m | (1<<i) : m,0);
+  }
+  state() {
+    return structuredClone({effectMask:this.mask,busyMask:this.busy,slots:this.slots});
+  }
+  // Ignore delayed worklet reports from before a replacement, reset or Stop.
+  sent() { return this.ticket = ++serial; }
+  start({voice,phrase,attenuation}) {
+    const bit = 1<<(voice-1);
+    const commands = this.busy & bit ? [okiStopByte(voice)] : [];
+    this.busy |= bit;
+    return commands.concat(okiStartBytes(phrase,voice,attenuation));
+  }
+  music(voice,phrase,attenuation) {
+    return this.slots[voice-1].active ? [] : this.start({voice,phrase,attenuation});
+  }
+  effect(voice,phrase,{priority=1,loop=false,attenuation=0}={}) {
+    okiStartBytes(phrase,voice,attenuation);
+    if (!Number.isInteger(priority) || priority<0 || priority>255 || typeof loop!=='boolean')
+      throw RangeError('Expected priority 0–255 and a boolean loop flag');
+    const slot = this.slots[voice-1];
+    const effect = {voice,phrase,attenuation,priority,loop};
+    if (priority<slot.priority) {
+      if (slot.active && loop && priority && priority>=(slot.saved?.priority ?? 0)) slot.saved=effect;
+      return [];
+    }
+    if (loop) slot.saved = priority ? effect : null;
+    else if (slot.saved?.priority===priority) slot.saved=null;
+    slot.active=effect;
+    slot.priority=priority;
+    return this.start(effect);
+  }
+  poll(ticket,busy) {
+    if (!ticket || ticket!==this.ticket) return [];
+    this.busy=busy&15;
+    const restarts=[];
+    this.slots.forEach((slot,i)=>{
+      if (!slot.active || (this.busy & (1<<i))) return;
+      slot.active=slot.saved;
+      slot.priority=slot.active?.priority ?? 0;
+      if (slot.active) restarts.push({voice:i+1,commands:this.start(slot.active)});
+    });
+    return restarts;
+  }
+  stop(voice) {
+    const command=voice===undefined ? okiStop425(0xf2,this.mask) : okiStopByte(voice);
+    this.slots.forEach((slot,i)=>{
+      if (voice!==undefined && voice!==i+1) return;
+      slot.active=slot.saved=null;
+      // Individual $F5/$F6 leave the priority behind on SF2CE.
+      if (voice===undefined || voice<=2) slot.priority=0;
+    });
+    if (command===null) return [];
+    this.busy &= ~(command>>3);
+    return [command];
+  }
+}

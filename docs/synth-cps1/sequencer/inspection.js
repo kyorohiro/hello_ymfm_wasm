@@ -38,6 +38,7 @@ export function explainEvent(item, result, version) {
       return 'No operators enabled';
     return '';
   }
+  if (result.blocked) return 'Effect owns this OKI voice · note skipped';
   if (fm?.reason || oki?.reason) return fm?.reason ?? oki.reason;
   if (fm?.writes) return 'Preview only · no active FM patch. Set a valid INSTR';
   if (oki?.phrase) return 'Phrase '+oki.phrase+' · Empty in selected sample bank';

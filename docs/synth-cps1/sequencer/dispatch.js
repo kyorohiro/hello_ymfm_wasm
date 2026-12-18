@@ -19,7 +19,7 @@ export function eventsForTick(frame) {
 }
 
 // Both editors audition only initialized FM slots and populated OKI phrases.
-export function dispatch(item, audible, version, phrases, voice, attenuation) {
+export function dispatch(item, audible, version, phrases, voice, attenuation, slots) {
   const {slot, mnemonic, bytes} = item;
   const writes = [], commands = [];
   let patch;
@@ -33,7 +33,11 @@ export function dispatch(item, audible, version, phrases, voice, attenuation) {
   } else if (item.fmPreview?.writes && (audible.has(slot) || (version === '2.00' && ['VOL','PAN'].includes(mnemonic)))) {
     writes.push(...item.fmPreview.writes);
   } else if (item.okiPreview?.phrase && phrases.includes(item.okiPreview.phrase)) {
-    commands.push(...okiStartBytes(item.okiPreview.phrase,voice,attenuation));
+    if (slots) {
+      const target = Number(slot.slice(3));
+      commands.push(...slots.music(target,item.okiPreview.phrase,attenuation));
+      if (!commands.length) return {writes,commands,blocked:true};
+    } else commands.push(...okiStartBytes(item.okiPreview.phrase,voice,attenuation));
   }
   return {patch,writes,commands};
 }
