@@ -199,3 +199,28 @@ END`,{version});
     }
   });
 }
+
+for(const version of ['2.00','4.25']){
+  test(version+' a simultaneous retrigger releases each FM slot immediately before its own attack',async()=>{
+    const {sequence}=fixture();
+    const source=['FM2','OKI1','FM1'].map(slot=>[
+      'TRACK '+slot,'TEMPO 256','INSTR '+(slot==='OKI1'?1:0),'GATE 192',
+      'REST 1','NOTE 13, 1','NOTE 14, 1','REST 1','END'
+    ].join('\n')).join('\n');
+    const song=sequence.create(source,{version});
+    while(await song.step()) {}
+    const trace=song.getTrace();
+    const fm=['FM1 Gate end','FM1 NOTE','FM2 Gate end','FM2 NOTE'];
+    assert.deepEqual(trace.filter(g=>g.timeMs===96).map(g=>g.slot+' '+g.mnemonic),
+      version==='4.25'?['OKI1 NOTE',...fm]:[...fm,'OKI1 NOTE']);
+    song.reset();
+    while(await song.stepInstruction()) {}
+    assert.deepEqual(song.getTrace(),trace);
+    song.reset();
+    while(song.getState().tick!==6) await song.stepInstruction();
+    const first=version==='4.25'?['OKI1 NOTE']:fm.slice(0,2);
+    assert.deepEqual(song.getTrace().filter(g=>g.timeMs===96).map(g=>g.slot+' '+g.mnemonic),first);
+    while(await song.step()) {}
+    assert.deepEqual(song.getTrace(),trace);
+  });
+}

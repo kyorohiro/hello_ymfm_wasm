@@ -1027,3 +1027,25 @@ The [probe](../../../scripts/probe_cps1_hoot.py) indexes the low byte, high byte
 | All in header order | 80 through 256 by 16 | 48 / 35 | 33 / 30 |
 
 MAME 0.289 matched 202 tempo/reset triplets and 535 key writes in 12 runs per driver. The last writer sets the next increment. Replaying the local unmodified songs also matched the first slot and all 280 and 240 compared per-slot fetch addresses respectively. These results establish TEMPO order for the two measured drivers. They do not establish the complete ordering of interleaved FM and OKI bus traffic or the behavior of other revisions.
+
+## Simultaneous FM and OKI attacks
+
+Run `python3 scripts/probe_cps1_hoot.py /path/to/roms --bus` with the private, SHA-1 checked images above. The [fixture](../../../scripts/cps1_bus_probe.mjs) replaces the score and instrument data in temporary emulator memory. It selects phrases 1–4 on OKI1–4, using an original four-byte-per-entry table at $2222 for SF2CE. FM uses the demo patch, octave 3 and gate 192. All parts wait three ticks, attack at ticks 3, 6 and 9, then rest at 12. The two layouts use all eight FM slots or just FM4. Each layout keeps all four OKI slots.
+
+The [capture check](../../../scripts/probe_cps1_hoot.py) compares one ordered stream of (driver update, register or port, value) from update 1 through the update reaching tick 12. The global increment stores above mark update boundaries. The comparison includes YM2151 data for key ($08), KC/KF ($28–37), TL ($60–7F) and all MSM6295 command bytes ($F002). It excludes patch setup, final cleanup, timers, bank writes, address latch timing and sub-update latency.
+
+| Driver | Tempo | YM writes, FM1–8 / FM4 only | OKI bytes per layout |
+| --- | ---: | ---: | ---: |
+| 1941 | 128 | 144 / 18 | 36 |
+| 1941 | 256, 320 each | 120 / 15 | 36 |
+| SF2CE | 128 | 240 / 30 | 56 |
+| SF2CE | 256, 320 each | 216 / 27 | 56 |
+
+All 12 runs matched in MAME 0.289. The playback clock and dispatcher now order each boundary Key Off before that channel's next attack. At tempo 256, update 6 has FM1 Key Off, FM1 pitch and Key On, FM2 Key Off, FM2 pitch and Key On, and so on. SF2CE also writes TL before pitch. The [stepping test](../sequence-code.test.mjs) checks tick, instruction and mixed stepping.
+
+The following OKI behavior is an **offline prediction for this fixture**. The panel and Code API still use the chosen audition voice, one start pair per playable NOTE and the chosen attenuation.
+
+- 1941 issued stops $08, $10, $20, $40 after the FM slots on every attack. The next update issued $81 $10, $82 $20, $83 $40, $84 $80 after that update's FM writes. At tempo 320 the first starts followed the FM releases on update 4.
+- SF2CE issued each start pair twice in one update. For OKI1 the first pair preceded FM1 and the second preceded FM2. OKI2–4 followed the same pattern with the next FM pairs. The second request persisted with missing FM slots. Each retrigger added one stop before its first pair. The initial attack had no stop inside the comparison window.
+
+A repeated request does not establish two audible attacks. The tests use the local sample ROMs and a fixed note spacing. Vary the busy state and sample lengths before generalizing the stop and retry rules. The comparison checks port writes, not final audio or cross-chip Web Audio synchronization.

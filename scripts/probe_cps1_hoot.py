@@ -94,6 +94,8 @@ def run(root, game, command, batch=None):
         env = {k:v for k,v in os.environ.items() if not k.startswith('CPS1_')}
         if batch and batch.get('name','').startswith('gates'):
             env.update(CPS1_VECTOR='0038', CPS1_RAM_FIRST='D000' if batch.get('tempoWrites') else 'D280', CPS1_RAM_LAST='D3FF')
+        if batch and batch.get('name','').startswith('bus-'):
+            env.update(CPS1_RAM_FIRST='D000', CPS1_RAM_LAST='D049')
         for song in ([command] if batch else [0, command]):
             result = subprocess.run(['mame', game, '-noreadconfig','-rompath',tmp,'-bench','4',
                                      '-autoboot_delay','0','-autoboot_script','probe.lua'],
@@ -102,6 +104,9 @@ def run(root, game, command, batch=None):
             if result.returncode or 'SEND\n' not in result.stdout:
                 raise RuntimeError(result.stderr[-500:] + result.stdout[-300:])
             if batch:
+                if batch.get('name','').startswith('bus-'):
+                    check_bus(result.stdout.partition('SEND\n')[2],batch)
+                    return
                 if batch.get('name','').startswith('gates'):
                     check_gates(result.stdout.partition('SEND\n')[2],batch)
                     return
@@ -112,6 +117,36 @@ def run(root, game, command, batch=None):
                 return
             subprocess.run(['node', scripts / 'compare_cps1_hoot.mjs', game, program, str(song)],
                            input=result.stdout.partition('SEND\n')[2], text=True, check=True)
+
+
+def check_bus(log, batch):
+    early = batch['early']
+    marker = ('00E3','D01C') if early else ('00CA','D047')
+    update, register = -1, None
+    actual = []
+    for line in log.splitlines():
+        if not line.startswith('CPS1BUS '):
+            continue
+        _, _, _, pc, kind, port, raw = line.split()
+        if kind != 'W':
+            continue
+        value = int(raw,16)
+        if (pc,port) == marker:
+            update += 1
+        if port == 'F000':
+            register = value
+        if not 1 <= update <= batch['end']:
+            continue
+        if port == 'F002':
+            actual.append([update,0xf002,value])
+        if port == 'F001' and (register == 8 or 0x28 <= register <= 0x37 or 0x60 <= register <= 0x7f):
+            actual.append([update,register,value])
+    expected = batch['expected']
+    if actual != expected:
+        i = next((i for i,(a,b) in enumerate(zip(actual,expected)) if a != b),min(len(actual),len(expected)))
+        raise ValueError(f"{batch['name']} write {i}: {actual[i:i+4]} vs {expected[i:i+4]}")
+    oki = sum(port == 0xf002 for _,port,_ in actual)
+    print('1941' if early else 'sf2ce',batch['name'],len(actual)-oki,'YM',oki,'OKI ordered writes matched',flush=True)
 
 
 def check_gates(log, batch):
@@ -207,8 +242,9 @@ def check_pitch(log, batch):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) == 3 and sys.argv[2] in ('--pitch','--gates','--tempo','--tempo-conflicts'):
-        batches = json.loads(subprocess.check_output(['node', scripts / 'cps1_pitch_probe.mjs', sys.argv[2]]))
+    if len(sys.argv) == 3 and sys.argv[2] in ('--pitch','--gates','--tempo','--tempo-conflicts','--bus'):
+        script = 'cps1_bus_probe.mjs' if sys.argv[2] == '--bus' else 'cps1_pitch_probe.mjs'
+        batches = json.loads(subprocess.check_output(['node', scripts / script, sys.argv[2]]))
         for batch in batches:
             early = batch['early']
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
@@ -220,6 +256,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --pitch | --gates | --tempo | --tempo-conflicts]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --pitch | --gates | --tempo | --tempo-conflicts | --bus]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

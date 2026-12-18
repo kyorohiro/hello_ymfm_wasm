@@ -45,6 +45,7 @@ export class PlaybackClock extends AuditionClock {
   #gates = new Map();
   #pending = [];
   #boundary = [];
+  #deferredSlides = [];
   #nextMs = 0;
   #index = 0;
 
@@ -78,7 +79,7 @@ export class PlaybackClock extends AuditionClock {
       if (last <= steps) this.#gates.delete(slot);
     }
     for (const n of [...groups.keys()].sort((a,b)=>a-b)) {
-      this.#pending.push({tick,timeMs:origin+n*16,gateReleases:groups.get(n),
+      this.#pending.push({tick,timeMs:origin+n*16,gateReleases:groups.get(n).sort((a,b)=>a.write.value-b.write.value),
         tickComplete:false,subtick:true,instructions:[]});
     }
   }
@@ -103,7 +104,19 @@ export class PlaybackClock extends AuditionClock {
       this.#interval(this.nextTick);
     }
     for (const update of frame.updates ?? []) update.timeMs = times.get(update.tick);
-    if (score.driverGates) frame.gateReleases = releases;
+    if (score.driverGates) {
+      frame.executionOrder = score.executionOrder;
+      // A single instruction may stop before another slot's release or glide.
+      const limit = frame.tickComplete ? Infinity : frame.executionOrder.indexOf(frame.instructions[0].slot);
+      const due = event => event.tick < frame.tick || frame.executionOrder.indexOf(event.slot) <= limit;
+      frame.gateReleases = releases.filter(due);
+      this.#boundary = releases.filter(event=>!due(event));
+      if (frame.updates || this.#deferredSlides.length) {
+        const slides = [...this.#deferredSlides,...(frame.updates ?? [])];
+        frame.updates = slides.filter(due);
+        this.#deferredSlides = slides.filter(event=>!due(event));
+      }
+    }
     frame.timeMs = this.#nextMs;
     if (score.driverGates && frame.instructions.some(row=>row.mnemonic === 'TEMPO')) {
       // TEMPO clears the shared fractional accumulator even on a same-value

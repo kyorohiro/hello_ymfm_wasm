@@ -10,8 +10,8 @@ const fmPanAnchors = new Map([[0,0x40], [0x10,0xc0], [0x20,0x80]]);
 
 // SF2CE interleaves OKI with FM pairs. Binary pointers stay in header order.
 // See VERIFICATION.md, simultaneous tempo writes.
-const order425 = ['OKI1','FM1','FM2','OKI2','FM3','FM4',
-  'OKI3','FM5','FM6','OKI4','FM7','FM8'];
+const order425 = Object.freeze(['OKI1','FM1','FM2','OKI2','FM3','FM4',
+  'OKI3','FM5','FM6','OKI4','FM7','FM8']);
 
 export class Cps1Score {
   #tracks;
@@ -46,9 +46,8 @@ export class Cps1Score {
       if (!slotOrder.includes(slot) || bySlot.has(slot)) throw Error('Invalid or duplicate slot: ' + slot);
       bySlot.set(slot, new Cps1Track(bytes, {version, base, entry}));
     }
-    const order = version === '4.25' ? order425 : slotOrder;
-    this.#tracks = order.filter(slot => bySlot.has(slot)).map(slot => [slot, bySlot.get(slot)]);
     this.#version = version;
+    this.#tracks = this.executionOrder.filter(slot => bySlot.has(slot)).map(slot => [slot, bySlot.get(slot)]);
     if (fmInstrumentTable !== undefined) {
       if (version === '2.00') this.#fmTable = readFm200Table(fmInstrumentTable);
       else if (version !== '4.25') throw RangeError('FM instrument table requires driver 4.25 or 2.00');
@@ -74,6 +73,7 @@ export class Cps1Score {
     for (const [, track] of this.#tracks) track.reset();
   }
 
+  get executionOrder() { return this.#version === '4.25' ? order425 : slotOrder; }
   get driverGates() { return this.#version === '2.00' || this.#version === '4.25'; }
 
   get globalTranspose() { return this.#globalTranspose; }

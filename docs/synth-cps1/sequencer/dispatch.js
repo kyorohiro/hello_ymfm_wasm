@@ -8,6 +8,12 @@ export function eventsForTick(frame) {
   const releases = frame.gateReleases.map(({slot,notePc,noteTick,write,tick,timeMs}) => ({
     slot, tick, timeMs, pc:notePc, mnemonic:'Gate end', operands:['(note at tick '+noteTick+')'], fmPreview:{writes:[write]}
   }));
+  if (frame.executionOrder) {
+    const rank = event => frame.executionOrder.indexOf(event.slot);
+    return [...releases,...(frame.updates ?? []),...frame.instructions].sort((a,b)=>
+      (a.tick ?? frame.tick)-(b.tick ?? frame.tick) ||
+      (a.timeMs ?? frame.timeMs)-(b.timeMs ?? frame.timeMs) || rank(a)-rank(b));
+  }
   const timed = frame.updates ? [...releases,...frame.updates].sort((a,b)=>a.tick-b.tick || (a.timeMs ?? 0)-(b.timeMs ?? 0)) : releases;
   return [...timed, ...frame.instructions];
 }
