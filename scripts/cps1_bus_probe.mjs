@@ -5,7 +5,7 @@ import {assembleSong} from '../docs/synth-cps1/sequencer/assembler.js';
 import {PlaybackClock} from '../docs/synth-cps1/sequencer/audition-clock.js';
 import {eventsForTick} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {demoFm200,demoFm425} from '../docs/synth-cps1/sequencer/fm-audition.js';
-import {okiStartBytes,okiStopByte} from '../docs/synth-cps1/sequencer/oki-audition.js';
+import {okiStartBytes,okiStopByte,okiStop425} from '../docs/synth-cps1/sequencer/oki-audition.js';
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
 import {slotOrder} from '../docs/synth-cps1/sequencer/song-header.js';
 
@@ -71,4 +71,7 @@ const batches=[];
 for(const early of [true,false]) for(const tempo of [256,128,320]){
   for(const channels of [[1,2,3,4,5,6,7,8],[4]]) batches.push(fixture(early,tempo,channels));
 }
-console.log(JSON.stringify(batches));
+const result = process.argv[2]==='--oki-stop-table'
+  ? Object.fromEntries([0xf2,0xf7].map(cmd=>[cmd,Array.from({length:16},(_,mask)=>okiStop425(cmd,mask))]))
+  : batches;
+console.log(JSON.stringify(result));

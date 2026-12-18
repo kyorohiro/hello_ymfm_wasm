@@ -73,6 +73,18 @@ await song.play();
 - Await `play()` to start. Playback continues after the script returns. One Code song can be active at a time. `pause()` freezes both chip renderers. `await song.step()` advances one logical tick across all tracks while paused or idle. The paused renderers remain frozen until `resume()`. Step returns null at end. `stop()` silences the player and preserves inspection data until the next start. `reset()` also clears the trace and rewinds. The Code Stop button ends the worker.
 - `getState()` snapshots the score and transport. `getTrace()` returns up to 1024 recent groups of FM writes and OKI commands with their tick, nominal elapsed milliseconds (`timeMs`), slot, PC and mnemonic. Pause and manual step time do not contribute to `timeMs`. It excludes transport cleanup. This is a trace of the preview engine. Timing uses the same approximate audition clock as the panel. Original driver IRQ timing and OKI voice allocation remain open.
 
+### SF2CE 4.25 OKI stop byte
+
+`cps1.sequence.okiStop425(control, effectMask)` computes the OKI write for $F2 (stop effects) or $F7 (stop music). Supply the four ownership bits, V1 at bit 0 through V4 at bit 3. Keep the mask in your script. The chip's busy bits can differ [near the end of a sample](VERIFICATION.md#sf2ce-stop-decisions-near-a-one-shot-end).
+
+```js
+const effects = 0b0101; // V1 and V3
+const command = cps1.sequence.okiStop425(0xf2, effects); // 0x28
+if (command !== null) oki.write(command);
+```
+
+The helper returns null for an empty target set. Only the explicit write affects the chip. This example does not stop FM tracks, update ownership or prevent future triggers.
+
 ### Step instruction
 
 In Sequencer, open `duet.seq` and press Stop to rewind. Press **Step instruction** three times. With driver 4.25, tick 0 runs OKI1 REST, FM1 INSTR and FM1 NOTE in that order. The next press advances to OKI1 INSTR on tick 3. The register monitor still credits the intervening Key Off to tick 2. Manual stepping skips the elapsed listening time.

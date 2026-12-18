@@ -26,6 +26,8 @@ interface Cps1Song {
   getTrace():{tick:number;timeMs:number;slot:Cps1Slot;pc:number;mnemonic:string;writes:Cps1Write[];commands:number[]}[];
 }
 declare const cps1: {sequence:{
+  /** SF2CE 4.25 OKI stop byte for effects ($F2) or music ($F7). Ownership bits V1–V4, not busy bits. Null skips the write. */
+  okiStop425(control:0xf2|0xf7,effectMask:number):number|null;
   build(source:Cps1Source,options?:{version?:Cps1Version;base?:number}):Uint8Array;
   create(source:Cps1Source|Uint8Array,options?:Cps1Options):Cps1Song;
   load(pathOrBytes:string|Uint8Array,options?:Omit<Cps1Options,'sampleBank'>&{sampleBank?:string|Uint8Array}):Promise<Cps1Song>;

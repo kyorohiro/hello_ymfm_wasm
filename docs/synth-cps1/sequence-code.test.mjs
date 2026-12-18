@@ -224,3 +224,19 @@ for(const version of ['2.00','4.25']){
     assert.deepEqual(song.getTrace(),trace);
   });
 }
+
+test('4.25 OKI stops use the ownership snapshot without issuing a write',()=>{
+  const {sequence,calls}=fixture();
+  const {okiStop425}=sequence;
+  for (let mask=0;mask<16;mask++) {
+    const fx=okiStop425(0xf2,mask), bgm=okiStop425(0xf7,mask);
+    assert.equal(fx,mask ? mask*8 : null);
+    assert.equal(bgm,mask===15 ? null : (15-mask)*8);
+  }
+  // V1 ended while V2 loops. Before ownership clears, $F2 still includes V1.
+  assert.equal(okiStop425(0xf2,3),0x18);
+  assert.equal(okiStop425(0xf2,2),0x10);
+  for (const mask of [-1,16,1.5,'3',NaN]) assert.throws(()=>okiStop425(0xf7,mask),RangeError);
+  assert.throws(()=>okiStop425(0xf1,3),RangeError);
+  assert.deepEqual(calls,[]);
+});

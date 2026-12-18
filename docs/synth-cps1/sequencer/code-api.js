@@ -3,7 +3,7 @@ import {assembleSong} from './assembler.js';
 import {PlaybackClock} from './audition-clock.js';
 import {dispatch, duetTable, eventsForTick} from './dispatch.js';
 import {demoFm200, demoFm425} from './fm-audition.js';
-import {createOkiAuditionRom, okiStartBytes} from './oki-audition.js';
+import {createOkiAuditionRom, okiStartBytes, okiStop425} from './oki-audition.js';
 import {Cps1Score} from './score.js';
 import {playableSamples} from '../sample-view.js';
 
@@ -140,7 +140,7 @@ export function createSequenceApi(host) {
   return {
     get active() { return !!active; },
     sequence:{
-      build,create,
+      build,create,okiStop425,
       async load(path,options={}) {
         const input = typeof path === 'string' ? await host.read(path,'sequence') : path;
         if (typeof options.sampleBank === 'string')

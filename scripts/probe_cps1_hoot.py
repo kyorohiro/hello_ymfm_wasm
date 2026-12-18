@@ -142,6 +142,10 @@ def run(root, game, command, batch=None):
                 script = script.replace('print("SEND")','''table.insert(cps1_bus_taps,
                     space:install_write_tap(0xd050,0xd050,"owner",function(a,d) record("W",a,d) end))
                 print("SEND")''')
+            if batch.get('endProbe'):
+                script = script.replace('print("SEND")','''table.insert(cps1_bus_taps,
+                    space:install_read_tap(0xd050,0xd050,"owner_read",function(a,d) record("R",a,d) end))
+                print("SEND")''')
             env.update(CPS1_RAM_FIRST='D440', CPS1_RAM_LAST='D47F')
         elif batch and batch.get('effect'):
             frame = batch['effect'][1]
@@ -197,6 +201,8 @@ def check_busy(log, batch):
             pending = None
         elif line.startswith('CPS1BUS '):
             _, sec, frac, pc, kind, port, raw = line.split()
+            if batch.get('endProbe') and port=='D050' and kind=='R' and pc in ('0452','0453','04CA'):
+                ownership.append(('read',pc,int(raw,16)))
             if port == 'F002' and kind == 'R':
                 last_read = int(sec)*10**18 + int(frac)
             if kind != 'W':
@@ -587,6 +593,72 @@ def check_song(params,observations,ram):
             starts.extend([5,5])
         if [v for v in events if isinstance(v,int)] != starts:
             raise ValueError(f'Unexpected OKI starts: {params} V{slot+1} {events}')
+
+
+def end_cases():
+    batches = json.loads(subprocess.check_output(['node',scripts/'cps1_bus_probe.mjs','--oki-song']))
+    base = next(b for b in batches if not b['early'] and b['name']=='bus-128-4')
+    for voice in range(4):
+        loop = (voice+1)%4
+        for cmd in (0xf2,0xf7):
+            for length in (160,220,235,250,300,400):
+                batch = priority_case(0x81,0x80,3)
+                batch['patch'].update(base['patch'])
+                sends = {30:1,32:0x25+2*loop,35:0x26+2*voice,39:cmd}
+                batch.update(songProbe=True,endProbe=True,lengths=[2048]*5+[length],sends=sends)
+                yield (voice,cmd,length),batch
+
+
+def check_end(params,observations,ram,table):
+    voice,cmd,length = params
+    single = 1 << voice
+    loop = 1 << ((voice+1)%4)
+    both = single | loop
+    reads = ('0452','0453') if cmd==0xf2 else ('04CA',)
+    snapshots = [(pc,value) for kind,pc,value in (r for r in ram if len(r)==3)
+                 if kind=='read' and pc in reads]
+    if not snapshots or snapshots[0][1] not in (loop,both):
+        raise ValueError(f'Missing owner snapshot: {params}')
+    mask = snapshots[0][1]
+    if snapshots != [(pc,mask) for pc in reads]:
+        raise ValueError(f'Owner changed across control reads: {params}')
+    owners = [loop,both]
+    if mask==loop or cmd==0xf7:
+        owners.append(loop)
+    if cmd==0xf2:
+        owners.append(0)
+    if [row[2] for row in ram if row[0]==1] != owners:
+        raise ValueError(f'Unexpected owner sequence: {params}')
+    stops = [(v,pre,post) for _,pc,v,pre,post,_,_ in observations if pc=='05CC']
+    if len(stops)!=2 or stops[0]!=(0x78,0,0):
+        raise ValueError(f'Unexpected control count: {params}')
+    value,before,after = stops[1]
+    if value!=table[str(cmd)][mask] or after!=before & ~(value>>3):
+        raise ValueError(f'Stop disagrees with ownership: {params} {mask} {stops}')
+    if before not in (15,15^single) or (mask==loop and before==15):
+        raise ValueError(f'Unexpected pre-stop status: {params}')
+    for slot,events in enumerate(effect_commands(observations)):
+        bit = 1 << slot
+        starts = [6 if bit==single else 5 if bit==loop else slot+1]
+        if cmd==0xf2:
+            starts.extend([slot+1]*2)
+        elif bit==loop:
+            starts.extend([5,5])
+        if [v for v in events if isinstance(v,int)] != starts:
+            raise ValueError(f'Unexpected OKI starts: {params} {slot} {events}')
+    return 'released' if mask==loop else 'busy' if before==15 else 'ended-owned'
+
+
+def end_sweep(root):
+    table = json.loads(subprocess.check_output(['node',scripts/'cps1_bus_probe.mjs','--oki-stop-table']))
+    coverage = set()
+    def verify(params,obs,ram):
+        state = check_end(params,obs,ram,table)
+        coverage.add((*params[:2],state))
+        print(state,end=' ')
+    song_sweep(root,end_cases,verify)
+    if len(coverage)!=4*2*3:
+        raise ValueError('Missing a voice, control or end state')
 
 
 def multi_cases():
@@ -985,6 +1057,9 @@ def check_pitch(log, batch):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[2] == '--oki-end':
+        end_sweep(Path(sys.argv[1]).resolve())
+        sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] == '--oki-multi':
         song_sweep(Path(sys.argv[1]).resolve(),multi_cases,check_multi)
         sys.exit(0)
@@ -1020,6 +1095,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --pitch | --gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-stop | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --pitch | --gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-stop | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

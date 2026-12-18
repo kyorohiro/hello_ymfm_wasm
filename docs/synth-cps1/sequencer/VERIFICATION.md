@@ -1253,3 +1253,18 @@ For example, V1 and V3 give E = $05. With all slots busy, $F2 sends $28 and leav
 Six more runs start with all four slots owned by effects. $F0 stops all four and ends FM attacks. $F3–$F6 each release just one slot. That slot plays the two remaining BGM notes while the other three effects keep repeating. This includes V3 and V4 despite their retained effect priority. Switching to song 2 produces the YM key sweep and three new FM4 attacks, with no OKI stop or song 2 sample starts. Occupying all OKI voices does not suspend FM sequencing.
 
 All 39 controls without observer reads matched OKI command bytes, PCs, timestamps, tracked RAM writes and YM key sequences. The fixed-high MAME clock comparison matched 3746 status reads around 1873 command bytes. The [ROM-free tests](../../../scripts/probe_cps1_hoot_test.py) reject swapped masks, a spurious full stop, lost ownership and missing restarts. These results cover individual looping effects assigned before the first note. They do not establish arbitration for simultaneous natural ends or shared multi-bit effect records. Interactive playback is unchanged.
+
+## SF2CE stop decisions near a one-shot end
+
+Run `python3 scripts/probe_cps1_hoot.py /path/to/roms --oki-end` with the local SF2CE 4.25 sound program and MAME 0.289. As in the multiple-owner test, start the TEMPO 128 FM4 score at frame 30. Send a priority-3 loop (phrase 5, 2048 bytes) at frame 32, a priority-3 one-shot (phrase 6) at frame 35 and $F2 or $F7 at frame 39. Rotate the one-shot across V1–V4, with the loop on the next slot wrapping V4 to V1. Vary the one-shot length across 160, 220, 235, 250, 300 and 400 bytes. These lengths bracket this fixture's boundary only.
+
+The [probe](../../../scripts/probe_cps1_hoot.py) captures the driver's $D050 ownership reads at tap PCs $0452/$0453 for $F2 and $04CA for $F7. The two reads for $F2 agreed. Independently observe the physical busy mask immediately before and after the OKI stop write at $05CC. These instants differ. An idle bit at the write does not establish that the sample had ended when the driver read ownership.
+
+| Control | Released before ownership read | Owned at read, idle at write | Owned at read, busy at write |
+| --- | ---: | ---: | ---: |
+| $F2 | 8 | 4 | 12 |
+| $F7 | 8 | 8 | 8 |
+
+With the one-shot on V1 and loop on V2, 220 and 235 bytes both gave status $0E before the stop. At 220 bytes $D050 had already fallen to $02, giving $10 for $F2 or $68 for $F7. At 235 bytes the driver read $03, giving $18 or $60 respectively. The same busy bits therefore produce different commands. After $F2 all four BGM tracks played their next two notes. After $F7 the loop continued without further BGM starts.
+
+The [Sequencer helper](oki-audition.js) predicted all 48 stop bytes from the captured ownership values. All 48 runs matched paired controls with the observer status reads disabled for command bytes, PCs, timestamps, tracked RAM accesses and FM key sequences. Fixed-high replay matched 3936 status reads around 1968 command bytes. The helper models the OKI byte for these two controls only. Ownership tracking, song state and polling times are not inferred by this API.
