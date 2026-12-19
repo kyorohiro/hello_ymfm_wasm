@@ -287,3 +287,35 @@ test('SF2CE charges GATE and the table lookup even when Key Off shares an attack
   assert.equal(v1(0x54).timing[93].interval,14833);
   assert.equal(trials.reduce((n,t)=>n+t.timing.slice(t.manualPoll+2,300).filter(e=>!e.busy).length,0),1385);
 });
+
+test('SF2CE changing gates use the previous release even on a silent REST',()=>{
+  const script=fileURLToPath(new URL('./cps1_fade_probe.mjs',import.meta.url));
+  const trials=JSON.parse(execFileSync(process.execPath,[script,'--loop-changing-gates'],
+    {maxBuffer:8*1024*1024}));
+  assert.equal(trials.length,56);
+  const trial=(mask,voice=1)=>trials.find(t=>t.fmMask===mask && t.voice===voice);
+  const keys=(mask,tick)=>{
+    const data=trial(mask).fmWrites[tick];
+    return data.filter((_,i)=>i%2===1 && data[i-1]===8);
+  };
+  // FM1 alternates 127/128 or 255/0. The *prior* factor decides
+  // whether its second Key Off immediately precedes the new attack.
+  assert.deepEqual(keys(7,23).slice(0,1),[120]);
+  assert.deepEqual(keys(7,25).slice(0,2),[0,120]);
+  assert.deepEqual(keys(0x49,23).slice(0,2),[0,120]);
+  assert.deepEqual(keys(0x49,25).slice(0,1),[120]);
+  // The last part's second note reaches the next rest with a pending Key Off.
+  for(const [mask,tick,interval] of [[0x55,27,16650],[0x0f,29,32085],[0x87,33,23987]]){
+    assert.equal(keys(mask,tick).at(-1),Math.floor(Math.log2(mask)));
+    assert.equal(trial(mask).timing[4*(tick+1)-3].interval,interval);
+  }
+  // Moving the rest from FM7 to FM8 moves the work past V4's retry.
+  for(const [mask,retry] of [[0x55,1690],[0xaa,719]]){
+    const scan=trial(mask,4).timing[110];
+    assert.equal(scan.busy,false);
+    assert.equal(scan.clocks,14719);
+    assert.equal(scan.retry,retry);
+    assert.equal(scan.interval,17229);
+  }
+  assert.equal(trials.reduce((n,t)=>n+t.timing.slice(t.manualPoll+2,300).filter(e=>!e.busy).length,0),1928);
+});

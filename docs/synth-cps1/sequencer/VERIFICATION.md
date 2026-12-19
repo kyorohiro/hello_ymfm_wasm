@@ -3170,3 +3170,40 @@ triggers and 1385 automatic returns including retry timing. The prior 40
 independent rhythm captures passed on replay. These tests keep the gate
 constant after tick 21. Changes between successive notes, absolute YM
 write offsets and browser delivery are outside this check.
+
+### SF2CE changing gates between notes
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-loop-changing-gates425`
+or `node --test scripts/cps1_bus_probe.test.mjs` for the ROM-free regression.
+At tick 21 start issuing GATE before every NOTE. Each track alternates
+its two factors independently. REST does not advance the alternation.
+Use the same startup, 2/4/8-tick parts and four OKI phases as above.
+
+| FM masks (hex) | Gate pairs in active channel order | Rest after each two-tick note on part 4 |
+| --- | --- | --- |
+| 07, 85 | 127/128, 191/192, 223/224 | — |
+| 54, A8 | 128/127, 192/191, 224/223 | — |
+| 49, 92 | 255/0 on all three parts | — |
+| 0B, 83 | 1/128, 64/192, 128/224 | — |
+| 55, AA | 128/127, 192/191, 224/223, 64/128 | 2 ticks |
+| 0F, F0 | same four pairs | 4 ticks |
+| 87, 4B | same four pairs | 8 ticks |
+
+The previous factor determines whether the second Key Off coincides
+with the new command. For mask 07, FM1 attacks without a simultaneous
+Key Off at tick 23 and with one at tick 25. Mask 49 reverses that order.
+
+Mask 55 exposed an uncharged Key Off at tick 27 when FM7 entered
+REST. V1 poll 109 took 16650 clocks versus 16463 predicted. The same
+187-clock difference (563 minus 376) appeared inside V4 poll 110's
+retry gap, increasing it from 1503 to 1690. Charge 971 clocks for the
+combined visit and keep 784 for REST alone. With mask AA, FM8 handles
+the same work after the retry. Both V4 scans took 17229 clocks and
+triggered at 14719, but AA retried after only 719 clocks.
+
+All 56 local MAME captures matched across 16744 closed intervals,
+43124 non-timer YM register/value pairs in scan order, 56 manual OKI
+triggers and 1928 automatic returns including retry timing. On replay
+all 128 prior sparse, independent rhythm and fixed-gate captures passed.
+This comparison covers the synthetic 4.25 table-zero loop fixtures,
+excluding individual YM write offsets and real-time browser scheduling.

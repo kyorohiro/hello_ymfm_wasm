@@ -149,7 +149,8 @@ function shiftedEffect(groups,voice,sendFrame,effectLength,songFrame=30,tracks=8
   return {timing,manualPoll,latch,origin,shift};
 }
 
-const gated=process.argv[2]==='--loop-gate-work';
+const changing=process.argv[2]==='--loop-changing-gates';
+const gated=changing || process.argv[2]==='--loop-gate-work';
 const independent=gated || process.argv[2]==='--loop-independent-work';
 const sparse=independent || process.argv[2]==='--loop-sparse-work';
 const light=sparse || process.argv[2]==='--loop-light-work';
@@ -176,6 +177,8 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
     [0x49,[255,255,255]], [0x92,[255,255,255]],
     [0x0b,[1,64,128]], [0x83,[1,64,128]],
   ]);
+  if(changing)for(const mask of [0x0f,0xf0,0x87,0x4b])
+    gateSets.set(mask,[128,192,224,64]);
   const masks=gated ? [...gateSets.keys()] : independent ? [0x07,0x85,0x54,0xa8,0x55,0xaa,0x0f,0xf0,0x87,0x4b] : [0x85,0x07,0x54,0xa8,0x80,0x01,0x55,0xaa,0x0f,0xf0,0x7f,0xfe];
   const layouts=sparse ? masks.flatMap(fmMask=>[1,2,3,4].map(voice=>({
     fmMask,ch:fmMask.toString(2).match(/1/g).length,voice,pattern:''})))
@@ -203,6 +206,7 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
     }
     const options={version:'4.25',base:0x23b6,fmInstrumentTable:record,
       okiInstrumentTable:Uint8Array.of(128,0,0,0,128,1,0,0)};
+    const gatePatterns=[];
     if(independent){
       // Share the startup, then separate attacks, waits and note releases.
       const prefix=['TEMPO 256','INSTR 0','VOL 127','REST 1','TOGGLE_TABLE',...Array(9).fill('NOTE 13, 1')];
@@ -211,9 +215,26 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
       source.length=0;
       let part=0;
       for(let i=0;i<8;i++)if(fmMask & (1<<i)){
-        const controls=gated ? ['GATE '+gateSets.get(fmMask)[part]] : [];
-        const rhythm=parts[part++];
-        source.push('TRACK FM'+(i+1),...prefix,...controls,...Array.from({length:80},(_,j)=>rhythm[j%rhythm.length]),'END');
+        const rhythm=parts[part];
+        const factors=[];
+        if(gated){
+          const first=gateSets.get(fmMask)[part];
+          const boundary=[128,192,224,128][part];
+          factors.push(first);
+          if(changing)factors.push(first===255 ? 0 : first>=boundary ? boundary-1 : boundary);
+          gatePatterns.push('FM'+(i+1)+'='+factors.join('/'));
+        }
+        part++;
+        source.push('TRACK FM'+(i+1),...prefix);
+        let note=0;
+        for(let j=0;j<80;j++){
+          const event=rhythm[j%rhythm.length];
+          // Rests consume time without advancing the alternation.
+          if(gated && event.startsWith('NOTE') && (changing || j===0))
+            source.push('GATE '+factors[note++%factors.length]);
+          source.push(event);
+        }
+        source.push('END');
       }
     }
     const bytes=assembleSong(source.join('\n'),options);
@@ -276,7 +297,7 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
     const trial={ch,voice,gate,oki,length,volume,rest,pattern,overloaded,effectLength,patch:edits,timing,music,offsets};
     if(sparse){
       const songFrame=[24,29,38,40][voice-1];
-      trials.push({...trial,fmMask,fmWrites,songFrame,sendFrame:61,
+      trials.push({...trial,fmMask,fmWrites,gate:gatePatterns.join(' ') || gate,songFrame,sendFrame:61,
         ...shiftedEffect(shiftGroups,voice,61,effectLength,songFrame,ch)});
     }else if(light){
       const frames=voice===2 ? [29] : voice===3 ? [38] : [24,31,35,40];

@@ -408,7 +408,13 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
     slots.loopTick=frame.tick;
     slots.loopFm.clear();
     for(const [ch,gate] of gates) {
-      if(gate.restUntil>frame.tick)slots.loopFm.set(ch,gate.restStart===frame.tick ? 784 : 317);
+      if(gate.restStart===frame.tick) {
+        // The previous gate can issue its final Key Off on the REST
+        // update. Its measured overhead is 563 - 376 clocks.
+        const regs=loopFm.get(ch);
+        const keyOff=regs?.length===1 && regs[0]===8;
+        slots.loopFm.set(ch,784+(keyOff ? 187 : 0));
+      } else if(gate.restUntil>frame.tick)slots.loopFm.set(ch,317);
     }
     for(const [ch,regs] of loopFm) {
       const work=fmWorkClocks(regs,ch,gates,frame.tick,true);
