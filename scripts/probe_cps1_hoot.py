@@ -1180,6 +1180,139 @@ def check_loop200(log, trial):
     return reads,restarts,interruptions,mismatch
 
 
+def check_concurrent200(log, trial, stats=None):
+    """Check complete scans after all requested loops have started."""
+    voices = trial['voices']
+    pairs = {v: trial['repeat'][2*i:2*i+2] for i,v in enumerate(sorted(voices))}
+    starts, counts = set(), dict.fromkeys(voices, 0)
+    free = set(range(1,5)) - set(voices)
+    stops = {8 << (v-1) for v in free}
+    phrases = {0x84+v:v for v in free}
+    music = dict.fromkeys(free,0)
+    selected = None
+    ready = False
+    index = reads = before = between = attacks = 0
+    pending = []
+    irq = 0
+    register = None
+    keys = [0]*8
+    triggered = {}
+    scale = 10**18
+    measuring = False
+    last = None
+    for line in log.splitlines():
+        if not line.startswith('CPS1BUS '):
+            continue
+        _,sec,frac,pc,access,port,data = line.split()
+        value = int(data,16)
+        time = int(sec)*10**18 + int(frac)
+        # Common 0.7 <= t < 3.3 s window inside both music performances.
+        window = stats is not None and 7*scale <= time*10 < 33*scale
+        if access == 'W' and port == 'F000':
+            register = value
+        if window and access == 'W' and port == 'F001' and register == 8 and value & 0x78:
+            keys[value & 7] += 1
+        if not trial.get('fm') and (pc,access,port) == ('0055','R','F008'):
+            if ready and (index != 4 or pending):
+                raise ValueError('Incomplete concurrent scan')
+            ready = starts == set(voices)
+            index = 0
+        if not ready:
+            if (pc,access,port) == ('07A1','W','F002'):
+                voice = (value >> 4).bit_length()
+                starts.add(voice)
+                triggered[voice] = time
+                if trial.get("fm") and starts == set(voices):
+                    ready = True
+                    index = voice
+            continue
+        if pending and (pc,access,port) == ('003E','R','F001'):
+            irq = value & 3
+        if port != 'F002':
+            continue
+        if pending:
+            target,byte,delay = pending.pop(0)
+            if (pc,access,value) != (target,'W',byte):
+                raise ValueError('Missing or reordered loop command')
+            cycles = ((time-last)*3579545 + 5*10**17)//10**18
+            if irq == 3 or cycles != delay + (0,555,429)[irq]:
+                raise ValueError(f'Unexpected {pc} delay: {cycles}')
+            if pending:
+                before += bool(irq)
+            else:
+                between += bool(irq)
+                triggered[index] = time
+                counts[index] += 1
+            if measuring and irq:
+                stats['irq_a' if irq == 1 else 'irq_b'] += 1
+            last,irq = time,0
+        elif selected is not None:
+            if (pc,access,value) != ('0800','W',(16 << (selected-1)) | 2):
+                raise ValueError('Wrong music trigger')
+            attacks += 1
+            music[selected] += 1
+            selected = None
+        elif (pc,access) == ('077B','R'):
+            # Timer B can interrupt a scan. Its command read is not a slot boundary.
+            if index == 4 and not trial.get('fm'):
+                raise ValueError('Unexpected fifth poll')
+            index = index % 4 + 1
+            reads += 1
+            if window:
+                stats['reads'] += 1
+            if index in pairs and not value & (1 << (index-1)):
+                select,trigger = pairs[index]
+                pending = [('079D',select,183),('07A1',trigger,17)]
+                last = time
+                measuring = window
+                if measuring:
+                    end_tick = triggered[index]*7575//scale + 2*trial['lengths'][0]
+                    wait = time - (end_tick*scale + 7574)//7575
+                    stats['waits'].append(wait)
+                    stats['short'] += wait < 0
+        elif (pc,access) == ('07F7','W') and value in phrases:
+            selected = phrases[value]
+        elif (pc,access) == ('088C','W') and value in stops:
+            continue
+        else:
+            raise ValueError(f'Unexpected concurrent bus event at {pc}')
+    # One of the 60 notes was played before the effects were sent.
+    if pending or selected is not None or index != 4 or min(counts.values()) < 2 or any(n != 59 for n in music.values()):
+        raise ValueError('Incomplete concurrent playback')
+    if stats is not None and any((n < 50 if trial['fm'] else n != 0) for n in keys):
+        raise ValueError(f"Unexpected YM2151 key-on counts: {keys}")
+    return reads,sum(counts.values()),before,between,attacks
+
+
+def verify_fm_load200(root):
+    from statistics import median
+    for fm in (False,True):
+        args = ['node',scripts/'cps1_oki_effects200_probe.mjs','--concurrent']
+        trials = json.loads(subprocess.check_output(args + (['--fm8'] if fm else [])))
+        for length in (11,200):
+            stats = dict(waits=[],reads=0,short=0,irq_a=0,irq_b=0)
+            for trial in trials:
+                if trial['lengths'][0] != length:
+                    continue
+                log = run(root,'1941',64,dict(trial,okiControls=True))
+                check_concurrent200(log,trial,stats)
+            waits = sorted(stats.pop('waits'))
+            print('FM8' if fm else 'control',length,stats,'restarts',len(waits),
+                  'wait us median/p95/max',*[round(x/1e12,2) for x in
+                  (median(waits),waits[(95*len(waits)-1)//100],max(waits))],flush=True)
+
+
+def verify_concurrent200(root):
+    trials = json.loads(subprocess.check_output(['node', scripts/'cps1_oki_effects200_probe.mjs','--concurrent']))
+    totals = [0]*5
+    for trial in trials:
+        log = run(root,'1941',64,dict(trial,okiControls=True))
+        counts = check_concurrent200(log,trial)
+        totals = [a+b for a,b in zip(totals,counts)]
+        print(trial['name'],counts,flush=True)
+    print('Reads, restarts, IRQ before select, IRQ between bytes, music attacks:',totals)
+
+
 def verify_loop200(root):
     trials = json.loads(subprocess.check_output(['node', scripts/'cps1_oki_effects200_probe.mjs','--timing']))
     totals = [0]*4
@@ -1583,6 +1716,12 @@ def volume_sweep(root, mode):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[2] == '--oki-fm-load200':
+        verify_fm_load200(Path(sys.argv[1]).resolve())
+        sys.exit(0)
+    if len(sys.argv) == 3 and sys.argv[2] == '--oki-concurrent200':
+        verify_concurrent200(Path(sys.argv[1]).resolve())
+        sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] == '--oki-loop200':
         verify_loop200(Path(sys.argv[1]).resolve())
         sys.exit(0)
@@ -1657,6 +1796,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

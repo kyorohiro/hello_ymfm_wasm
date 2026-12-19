@@ -40,7 +40,7 @@ let finishOnEnd = false;
 const player = createSequenceApi({
   read:(path,kind)=>request({action:'read',path,kind}),
   prepare:bank=>request({action:'prepare',bank}),
-  write:(writes,commands,ticket)=>send({action:'write',writes,commands,ticket}),
+  write:(writes,commands,ticket,loops)=>send({action:'write',writes,commands,ticket,loops}),
   pause:paused=>send({action:'pause',paused}),
   stop(){
     send({action:'stop'});
@@ -58,7 +58,7 @@ const runtime=createPlaygroundCodeRuntime({
   onState:({status})=>{if(status.startsWith('Loop error'))postMessage({status});},
 });
 onmessage=async ({data})=>{
-  if(data.okiReport) return player.reportOki(data.okiReport.ticket,data.okiReport.busy);
+  if(data.okiReport) return player.reportOki(data.okiReport.ticket,data.okiReport.busy,data.okiReport.local);
   if(data.timedReply || data.sequenceReply){
     const seq=data.sequenceReply ?? data.timedReply.seq,call=pending.get(seq);
     if(call){pending.delete(seq);if(data.failure)call.reject(Error(data.failure));else call.resolve(data.value);}

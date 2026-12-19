@@ -89,12 +89,12 @@ export class OkiSlots425 {
     slot.priority=priority;
     return this.startEffect(effect);
   }
-  poll(ticket,busy) {
+  poll(ticket,busy,localMask=0) {
     if (!ticket || ticket!==this.ticket) return [];
     this.busy=busy&15;
     const restarts=[];
     this.slots.forEach((slot,i)=>{
-      if (!slot.active || (this.busy & (1<<i))) return;
+      if (!slot.active || ((this.busy|localMask) & (1<<i))) return;
       slot.active=slot.saved;
       slot.priority=slot.active?.priority ?? 0;
       if (slot.active) restarts.push({voice:i+1,commands:this.startEffect(slot.active,true)});
@@ -120,6 +120,11 @@ export class OkiSlots425 {
 // 1941 shares priority and loop retention with SF2CE. Only effects use
 // these slots here. The playback clock handles deferred BGM starts.
 export class OkiSlots200 extends OkiSlots425 {
+  // Only repeat an unchanged owner locally. Priority handoffs stay on the host.
+  loopPairs() {
+    return this.slots.flatMap(({active,saved})=>active && active===saved ?
+      [{voice:active.voice,commands:okiStartBytes(active.phrase,active.voice,active.attenuation)}] : []);
+  }
   effect(voice,phrase,settings={}) {
     const commands=super.effect(voice,phrase,settings);
     // Priority zero triggers the chip but leaves $D084–87 clear for BGM.

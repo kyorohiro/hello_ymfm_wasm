@@ -115,6 +115,11 @@ voice. Inspect `song.getState().oki.effectMask` for ownership and
 `song.getTrace()` for the actual command bytes. The 4.25 retry described
 below does not run on 2.00.
 
+In 2.00, repeating the same effect uses the audio clock in both Sequencer and
+Code. The host still decides which loop resumes after a higher-priority
+one-shot. [Browser timing measurements](VERIFICATION.md#1941-browser-loop-timing)
+cover the unloaded driver cadence and page-thread stalls.
+
 ### SF2CE 4.25 driver slots
 
 Select **4.25**, enable **Driver slots** and press **Step tick** on the duet.

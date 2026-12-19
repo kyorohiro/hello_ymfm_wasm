@@ -68,8 +68,10 @@ export function createSequenceApi(host) {
       active?.stop();
       if (state !== 'ready') reset();
       active = song;
-      report = slots ? (ticket,busy)=>{
-        const starts=slots.poll(ticket,busy);
+      report = slots ? (ticket,busy,local)=>{
+        if (ticket!==slots.ticket) return;
+        if (local?.restarts.length) recordEffects(local.restarts,'Effect restart');
+        const starts=slots.poll(ticket,busy,local?.mask);
         sendEffects(starts,'Effect restart');
       } : null;
       const current = ++generation;
@@ -81,14 +83,17 @@ export function createSequenceApi(host) {
     function requireDriver() {
       if (!slots || active!==song || state==='starting') throw Error('Start a 2.00 or 4.25 driver sequence first');
     }
-    function sendEffects(groups,mnemonic) {
-      const commands=groups.flatMap(g=>g.commands);
-      if (!commands.length) return;
+    function recordEffects(groups,mnemonic) {
       for (const group of groups) trace.push({tick:score.getState().tick ?? 0,
         timeMs:lastTime,slot:group.voice ? 'OKI'+group.voice : 'MSM6295',pc:null,
         mnemonic,writes:[],commands:group.commands});
       if (trace.length>1024) trace.splice(0,trace.length-1024);
-      host.write([],commands,slots.sent());
+    }
+    function sendEffects(groups,mnemonic) {
+      const commands=groups.flatMap(g=>g.commands);
+      if (!commands.length) return;
+      recordEffects(groups,mnemonic);
+      host.write([],commands,slots.sent(),slots.loopPairs?.());
     }
     let lastTime=0;
     function advance(single=false) {
@@ -110,7 +115,7 @@ export function createSequenceApi(host) {
           writes:group.writes,commands:group.commands});
       }
       if (trace.length > 1024) trace.splice(0,trace.length-1024);
-      if (commands.length && slots) host.write(writes,commands,slots.sent());
+      if (commands.length && slots) host.write(writes,commands,slots.sent(),slots.loopPairs?.());
       else if (writes.length || commands.length) host.write(writes,commands);
       delay = frame.delay;
       if (score.ended) {
@@ -196,7 +201,7 @@ export function createSequenceApi(host) {
   }
   return {
     get active() { return !!active; },
-    reportOki(ticket,busy) { report?.(ticket,busy); },
+    reportOki(ticket,busy,local) { report?.(ticket,busy,local); },
     sequence:{
       build,create,okiStop425,fadeState425,
       async load(path,options={}) {

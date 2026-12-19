@@ -6,6 +6,10 @@ class OkiProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
     this.chip = new Oki6295AudioEngine({clock:0x80000000 + 1000000, outputSampleRate:sampleRate});
+    this.pollFrames=sampleRate*11*1024/3579545;
+    this.armed=0;
+    this.loops=[];
+    this.restarts=[];
     this.gates=new Map();
     this.commands=[];
     this.timeline=createChipTimeline('msm6295',(_r,v,owner)=>{
@@ -24,6 +28,8 @@ class OkiProcessor extends AudioWorkletProcessor {
       if ('epoch' in data) {
         this.epoch = data.epoch;
         this.ticket = undefined;
+        this.restarts.length=0;
+        this.setLoops([]);
         if (!data.rom) this.chip.reset();
       }
       if ('auditionPaused' in data) {
@@ -32,7 +38,10 @@ class OkiProcessor extends AudioWorkletProcessor {
         return;
       }
       if(this.timeline.receive(data)){if(data.clearTimeline)this.chip.pending=-1;return;}
-      if (data.commands) this.ticket=data.ticket;
+      if (data.commands) {
+        this.ticket=data.ticket;
+        this.setLoops(data.loops ?? []);
+      }
       if (data.rom) {
         if (!data.extended) this.chip.reset();
         this.chip.loadOki6295Rom(data.rom);
@@ -60,6 +69,42 @@ class OkiProcessor extends AudioWorkletProcessor {
     }
     return result;
   }
+  setLoops(loops) {
+    if (!this.loops.length) this.untilPoll=this.pollFrames;
+    this.loops=loops;
+    this.loopMask=loops.reduce((mask,g)=>mask|(1<<(g.voice-1)),0);
+    this.armed &= this.loopMask;
+    // Keep completed starts for the forced report on a new command batch.
+    // An epoch change above discards reports belonging to the old song.
+  }
+  renderLoops(offset,n,left,right) {
+    // 1941 timer B reload $F5. Approximate the unloaded scan on the audio
+    // clock. Keep the fractional remainder across render quanta.
+    while(n>0) {
+      const step=Math.min(n,Math.ceil(this.untilPoll),this.armed ? this.delay : n);
+      const pcm=this.chip.processFrames(step);
+      left.set(pcm.left,offset);
+      right.set(pcm.right,offset);
+      offset+=step;
+      n-=step;
+      this.untilPoll-=step;
+      if(this.armed)this.delay-=step;
+      if(this.armed && this.delay===0) {
+        const idle=this.armed & ~this.chip.readStatus();
+        for(const group of this.loops) {
+          if(!(idle & (1<<(group.voice-1))))continue;
+          for(const byte of group.commands)this.command(byte,false);
+          this.restarts.push(group);
+        }
+        this.armed=0;
+      }
+      if(this.untilPoll<=0) {
+        this.untilPoll+=this.pollFrames;
+        this.armed=this.loopMask & ~this.chip.readStatus();
+        this.delay=Math.max(1,Math.round(sampleRate*200/3579545));
+      }
+    }
+  }
   report(afterCommand=false) {
     const status = this.chip.readStatus();
     if (this.epoch !== undefined && (afterCommand || status !== this.status ||
@@ -67,7 +112,9 @@ class OkiProcessor extends AudioWorkletProcessor {
       this.nextReport = currentFrame + sampleRate / 20;
       const voices = this.chip.voices.map(({playing,sample,attenuation,cursor,count}) =>
         ({playing,sample,attenuation,cursor,count}));
-      this.port.postMessage({epoch:this.epoch,voices,ticket:this.ticket});
+      const local=this.loopMask || this.restarts.length ? {mask:this.loopMask,restarts:this.restarts} : undefined;
+      this.port.postMessage({epoch:this.epoch,voices,ticket:this.ticket,local});
+      this.restarts.length=0;
     }
     if (status !== this.status || (afterCommand && this.chip.voices.some((v,i)=>v.sample!==this.samples?.[i]))) {
       this.status = status;
@@ -79,6 +126,7 @@ class OkiProcessor extends AudioWorkletProcessor {
     if(this.auditionPaused)return true;
     const [left,right] = outputs[0];
     this.timeline.render(left.length,(offset,n)=>{
+      if(this.loops.length)return this.renderLoops(offset,n,left,right);
       const pcm=this.chip.processFrames(n);
       left.set(pcm.left,offset);right.set(pcm.right,offset);
     });

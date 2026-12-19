@@ -140,7 +140,10 @@ export function setupSequencer($, audio) {
     showOwners();
     const commands = groups.flatMap(g=>g.commands);
     if (!commands.length) return;
-    driverPort.postMessage({commands,ticket:slots.sent()});
+    driverPort.postMessage({commands,ticket:slots.sent(),loops:slots.loopPairs?.()});
+    recordEffects(groups);
+  }
+  function recordEffects(groups) {
     const state = score.getState();
     monitors.record(state.tick,state,groups.map(({voice,commands})=>({
       slot:voice ? 'SFX V'+voice : 'SFX',writes:[],commands
@@ -443,7 +446,7 @@ export function setupSequencer($, audio) {
         }
         if (slots && okiPort) driverPort = okiPort;
         if (okiCommands.length) {
-          okiPort.postMessage({commands:okiCommands,ticket:slots?.sent()});
+          okiPort.postMessage({commands:okiCommands,ticket:slots?.sent(),loops:slots?.loopPairs?.()});
           markSent(false);
         }
       }
@@ -655,12 +658,13 @@ export function setupSequencer($, audio) {
       }
       reset();
     },
-    positions(voices,ticket) {
+    positions(voices,ticket,local) {
       monitors.positions(voices);
       if (!slots || !driverPort || ticket !== slots.ticket) return;
       const busy = voices.reduce((mask,v,i)=>v.playing ? mask|(1<<i) : mask,0);
       const before = slots.mask;
-      const restarts = slots.poll(ticket,busy);
+      if (local?.restarts.length) recordEffects(local.restarts);
+      const restarts = slots.poll(ticket,busy,local?.mask);
       if (restarts.length || slots.mask !== before) sendEffects(restarts);
     },
     setBanks(entries) {

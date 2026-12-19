@@ -1842,3 +1842,52 @@ All 7,518 restarts followed the observed target read. In 7,503 cases the phrase 
 **Independent end prediction.** For each read compare the low nibble against a busy interval ending at floor(trigger time in seconds × 7575) + 2 × byte length, using the integer MAME stream rate at pin 7 high. Of 71,280 reads, 71,279 matched. In both runs the 12-byte V4 case read idle at 1.079999832380874720 s, about 0.168 microseconds before the predicted 1.080 s boundary. The cause remains open. The checker prints these differences separately from driver decision failures. No correction offset is applied.
 
 The measurement covers isolated looping effects. It does not establish the scan schedule with concurrent music or multiple effects. The browser still responds to worklet status reports and does not reproduce Z80 instruction timing.
+
+### 1941 concurrent OKI loop timing
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-concurrent200` with the same MAME 0.289 setup. The [fixture generator](../../../scripts/cps1_oki_effects200_probe.mjs) assembles four original OKI tracks at TEMPO 256, each playing 60 notes at VOL 6 with phrases 5–8. Command $40 starts music at frame 30. Starting at frame 35, one priority-4 looping effect is requested per frame. Test all six pairs of slots and the reversed order V4, V3, V2, V1 with both 11- and 200-byte effect phrases.
+
+The [checker](../../../scripts/probe_cps1_hoot.py) begins on the first $0055 scan after all requested effects have triggered. The first music note on each track precedes the comparison. Each scan must poll V1 through V4. For an idle effect slot the next two OKI accesses must match the Synth's select and trigger in physical voice order. Check delays independently on either side of the select. Reject music stops and starts on owned voices. Each free voice must receive the remaining 59 music attacks with its own phrase and attenuation.
+
+| Effect bytes | Slots | Status reads | Restarts | IRQ before select | IRQ between writes | Music attacks |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 11 | Six pairs | 25,932 | 12,072 | 62 | 6 | 708 |
+| 11 | All four | 4,280 | 3,987 | 14 | 0 | 0 |
+| 200 | Six pairs | 25,932 | 756 | 3 | 0 | 708 |
+| 200 | All four | 4,280 | 251 | 2 | 0 | 0 |
+
+All 17,066 restarts matched the observed status decisions and expected bytes. Normally $077B to $079D took 183 clocks and $079D to $07A1 took 17. A timer A interruption added 555 clocks to the affected interval. In six cases (two V1/V4, four V3/V4), the delay occurred **after** the select, making the byte gap 572 clocks. Treating the pair as an atomic write would conceal this difference.
+
+Counts span the capture window, including loops continuing past the end of the score. This experiment uses measured polls and does not predict the chip end boundary, measure simultaneous FM load, or implement CPU scheduling in Web Audio. The isolated V4 status discrepancy above remains open.
+
+### 1941 FM load and OKI polling
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-fm-load200` with the same 1941 setup. Compare the preceding seven slot combinations at each of two lengths, with and without eight FM tracks (28 runs). The [generator](../../../scripts/cps1_oki_effects200_probe.mjs) adds the original demo bank, INSTR 0, octave 3, gate 192, a rest and 60 changing notes per FM track. OKI score, effect requests and frame numbers stay fixed. The [checker](../../../scripts/probe_cps1_hoot.py) requires at least 50 key-on writes to YM register $08 per channel in the loaded window and none in the control. Music triggers on the remaining OKI slots and effect command order are checked as above.
+
+Under FM load, a timer B interrupt can read $F008 at $0055 during a scan. Anchor the slot index at the final new effect trigger and advance cyclically on $077B reads. Check the selected phrase and physical voice against the expected pair on every restart. The unloaded control retains the additional per-command-read scan check. [Tests](../../../scripts/probe_cps1_hoot_test.py) include a command read between a poll and select and reject absent FM activity.
+
+Pool events by poll time over 0.7 ≤ t < 3.3 seconds of machine time in each run. For each restart, estimate the end of that voice's previous sample from its measured trigger and twice the byte count at the integer 7575 Hz stream rate described above. Wait is the elapsed time from this estimated end to the idle read that causes the restart. No negative waits occurred. Percentiles below use the nearest rank for p95. Counts are sums over seven runs per row.
+
+| Bytes | FM channels | Status reads | Restarts | Median wait (ms) | p95 (ms) | Max (ms) | Timer A / B interruptions during restart |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 11 | 0 | 23128 | 12258 | 0.26449 | 2.48435 | 3.33213 | 61 / 0 |
+| 11 | 8 | 21172 | 10404 | 0.28978 | 5.32918 | 7.42151 | 46 / 15 |
+| 200 | 0 | 23128 | 775 | 0.70220 | 1.95034 | 2.98880 | 5 / 0 |
+| 200 | 8 | 21228 | 775 | 0.72389 | 4.91842 | 7.55848 | 3 / 0 |
+
+For the 11-byte fixture, FM load reduced restart count by 15.1%. For 200 bytes the count stayed constant despite a longer tail of waits. After a qualifying read the usual select and trigger delays remained 183 and 17 clocks. The observed timer B interruption added 429 clocks (629 total), versus 555 added by timer A. These results measure the particular MAME Z80 workload and use observed bus timestamps. They do not establish a general slowdown factor, an exact physical sample end, or an equivalent delay for Web Audio.
+
+### 1941 browser loop timing
+
+Run `node scripts/check_cps1_loop_latency.mjs` with Playwright Chromium installed. The [benchmark](../../../scripts/check_cps1_loop_latency.mjs) uses the Sequence API and actual OKI AudioWorklet with a silent output gain, original synthetic ROM bytes and a 48 kHz AudioContext. It timestamps accepted voice starts by counting rendered frames in a test-only wrapper. Each 1.6 s trial stalls the page thread for 35 ms every 120 ms. The control omits loop metadata to force the old message round trip. Both paths run in the same page without the editor or Code worker. Numbers are start-to-start intervals including the sample itself, not the end-to-poll waits in the MAME experiment.
+
+| Bytes | Restart path | Starts | Median frames | Maximum frames | Maximum ms |
+| ---: | --- | ---: | ---: | ---: | ---: |
+| 11 | Host | 228 | 256 | 1792 | 37.33 |
+| 11 | Worklet | 509 | 151 | 155 | 3.23 |
+| 200 | Host | 28 | 2560 | 3328 | 69.33 |
+| 200 | Worklet | 30 | 2568 | 2571 | 53.56 |
+
+The [worklet](../oki-worklet.js) approximates the unloaded $F5 timer B cadence using 11 × 1024 / 3579545 seconds, retaining the fractional frame remainder. At each scan it tests all managed voices together and issues the select/trigger pair after the normal 200-clock delay rounded to frames. It does not simulate a staggered Z80 scan, the 17-clock separation of the command bytes, timer interrupts or FM-load stalls. The longer sample has a slightly longer median with this cadence. Host results depend on scheduling. Rendered frames do not measure device latency or underruns.
+
+Only a 2.00 effect that is its own saved loop is managed locally. Priority changes and one-shot completion remain host decisions. Reports include the managed mask so a transient idle status cannot cause a duplicate host trigger. Restart entries are returned with voice reports and use the host score time, not a Z80 timestamp. The [processor test](../oki-loop.test.mjs) covers pause during a pending trigger, delayed message handling, interruption and recovery, targeted stop and epoch reset.

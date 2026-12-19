@@ -2,7 +2,7 @@
 """ROM-free checks for 1941 and SF2CE status and ownership probes."""
 import unittest
 
-from probe_cps1_hoot import check_loop200, stop_trace, verify_stops, verify_effect, check_priority, check_extended, extended_cases, check_song, check_multi
+from probe_cps1_hoot import check_concurrent200, check_loop200, stop_trace, verify_stops, verify_effect, check_priority, check_extended, extended_cases, check_song, check_multi
 
 
 class Loop200Test(unittest.TestCase):
@@ -40,6 +40,54 @@ class Loop200Test(unittest.TestCase):
     def test_report_clock_difference_separately(self):
         result = check_loop200(self.capture(),dict(self.trial,lengths=[200]))
         self.assertEqual(len(result[3]),2)
+
+
+class ConcurrentLoopTest(unittest.TestCase):
+    trial = dict(voices=[4,3,2,1], repeat=[129,16,130,32,131,64,132,128])
+
+    def capture(self, timer_b=False):
+        lines = []
+
+        def emit(cycle, event):
+            lines.append(f'CPS1BUS 0 {cycle*279365114840} {event}')
+
+        for i in range(4):
+            emit(i*100,f'07A1 W F002 {16 << i:02X}')
+        for start in (1000,6000):
+            emit(start,'0055 R F008 26')
+            for i in range(4):
+                t = start+100+1000*i
+                emit(t,f'077B R F002 {240+(1<<i)-1:02X}')
+                if timer_b and i == 1:
+                    emit(t+30,'003E R F001 02')
+                    emit(t+340,'0055 R F008 26')
+                    t += 429
+                emit(t+183,f'079D W F002 {129+i:02X}')
+                if i == 3:
+                    emit(t+190,'003E R F001 01')
+                emit(t+(755 if i == 3 else 200),f'07A1 W F002 {16<<i:02X}')
+        return '\n'.join(lines)
+
+    def test_irq_between_select_and_trigger(self):
+        self.assertEqual(check_concurrent200(self.capture(),self.trial),(8,8,0,2,0))
+
+    def test_timer_b_does_not_reset_voice_index(self):
+        trial = dict(self.trial,fm=True)
+        log = self.capture(timer_b=True)
+        self.assertEqual(check_concurrent200(log,trial),(8,8,2,2,0))
+        with self.assertRaisesRegex(ValueError,'delay'):
+            check_concurrent200(log.replace('003E R F001 02','003E R F001 01'),trial)
+
+    def test_missing_fm_load_is_rejected(self):
+        with self.assertRaisesRegex(ValueError,'key-on counts'):
+            check_concurrent200(self.capture(),dict(self.trial,fm=True),{})
+
+    def test_reject_missing_irq_wrong_voice_and_music_stop_on_effect(self):
+        for old,new in [('003E R F001 01','003E R F001 02'),
+                        ('079D W F002 82','079D W F002 83'),
+                        ('077B R F002 F0','088C W F002 08')]:
+            with self.subTest(change=new), self.assertRaises(ValueError):
+                check_concurrent200(self.capture().replace(old,new,1),self.trial)
 
 
 class StopProbeTest(unittest.TestCase):

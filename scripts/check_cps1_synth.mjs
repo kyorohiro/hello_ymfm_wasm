@@ -49,9 +49,15 @@ try {
     window.fmBatches = [];
     window.okiAuditions = [];
     window.okiStops = [];
+    window.okiRestarts = [];
     const romByPort = new WeakMap();
     MessagePort.prototype.postMessage = function(message, ...rest) {
-      if (message?.rom) romByPort.set(this,message.rom);
+      if (message?.rom) {
+        if(!romByPort.has(this))this.addEventListener('message',({data})=>{
+          for(const g of data?.local?.restarts??[])window.okiRestarts.push(g.commands);
+        });
+        romByPort.set(this,message.rom);
+      }
       if (message?.ticket && message.commands?.length === 1 && romByPort.has(this)) window.okiStops.push(message.commands[0]);
       if ((message?.commands?.length === 2 || message?.ticket && message.commands?.length >= 3) && romByPort.has(this))
         window.okiAuditions.push({bytes:message.commands,rom:romByPort.get(this)});
@@ -352,9 +358,10 @@ try {
   await page.check('#seqLoop');
   const beforeEarly=await page.evaluate(()=>window.okiAuditions.length);
   await page.click('#seqTrigger');
-  await page.waitForFunction(n=>window.okiAuditions.length>=n+2,beforeEarly);
-  assert.deepEqual(await page.evaluate(n=>window.okiAuditions.slice(n,n+2).map(a=>a.bytes),beforeEarly),
-    [[16,129,36],[129,36]]);
+  await page.waitForFunction(()=>window.okiRestarts.length>0);
+  assert.deepEqual(await page.evaluate(n=>window.okiAuditions.slice(n).map(a=>a.bytes),beforeEarly),
+    [[16,129,36]]);
+  assert.deepEqual(await page.evaluate(()=>window.okiRestarts[0]),[129,36]);
   assert.match(await page.textContent('#seqOwners'),/V2 · #1/);
   await page.click('#seqStopEffects');
   assert.equal(await page.textContent('#seqOwners'),'No effects');
