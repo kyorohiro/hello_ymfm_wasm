@@ -1,4 +1,4 @@
-import {createChipTimeline,sf2ceElapsed,sf2ceLoopTiming,sf2cePeriod,sf2cePoll} from './timed-audio.js';
+import {SequenceQueue,createChipTimeline,sf2ceElapsed,sf2ceLoopTiming,sf2cePeriod,sf2cePoll} from './timed-audio.js';
 import {writePerformanceCommand} from './pcm-performance.js';
 import {Oki6295AudioEngine} from '../js/okim6295audioengine.js';
 
@@ -13,6 +13,8 @@ class OkiProcessor extends AudioWorkletProcessor {
     this.loops=[];
     this.pendingTicks=[];
     this.restarts=[];
+    this.sequence=new SequenceQueue();
+    this.applyBatch=data=>this.receiveBatch(data);
     this.gates=new Map();
     this.commands=[];
     this.timeline=createChipTimeline('msm6295',(_r,v,owner)=>{
@@ -28,38 +30,41 @@ class OkiProcessor extends AudioWorkletProcessor {
       }
     },this.port);
     this.port.onmessage = ({data}) => {
-      if ('epoch' in data) {
-        this.epoch = data.epoch;
-        this.ticket = undefined;
-        this.queued.length=0;
-        this.restarts.length=0;
-        this.setLoops([]);
-        if (!data.rom) this.chip.reset();
-      }
-      if ('auditionPaused' in data) {
-        this.auditionPaused = data.auditionPaused;
-        if (this.auditionPaused) this.report(true);
-        return;
-      }
-      if(this.timeline.receive(data)){if(data.clearTimeline)this.chip.pending=-1;return;}
-      if (data.commands) {
-        this.ticket=data.ticket;
-        this.setLoops(data.loops ?? []);
-      }
-      if (data.rom) {
-        if (!data.extended) this.chip.reset();
-        this.chip.loadOki6295Rom(data.rom);
-      } else if (data.voiceMutes) {
-        data.voiceMutes.forEach((muted,i) => this.chip.setVoiceMuted(i,muted));
-      } else if('codeAttenuation' in data || 'codeSamples' in data){
-        if('codeAttenuation' in data)this.codeAttenuation=data.codeAttenuation;
-        if('codeSamples' in data)this.codeSamples=data.codeSamples;
-      } else if(data.code){
-        const commands=data.commands.map(byte=>this.command(byte,true));
-        this.port.postMessage({commands});
-      } else this.writeBatch(data.commands,data.retries);
-      this.report(true);
+      if(!this.sequence.receive(data,this.auditionPaused,this.applyBatch))this.receiveBatch(data);
     };
+  }
+  receiveBatch(data) {
+    if ('epoch' in data) {
+      this.epoch = data.epoch;
+      this.ticket = undefined;
+      this.queued.length=0;
+      this.restarts.length=0;
+      this.setLoops([]);
+      if (!data.rom) this.chip.reset();
+    }
+    if ('auditionPaused' in data) {
+      this.auditionPaused = data.auditionPaused;
+      if (this.auditionPaused) this.report(true);
+      return;
+    }
+    if(this.timeline.receive(data)){if(data.clearTimeline)this.chip.pending=-1;return;}
+    if (data.commands) {
+      this.ticket=data.ticket;
+      this.setLoops(data.loops ?? []);
+    }
+    if (data.rom) {
+      if (!data.extended) this.chip.reset();
+      this.chip.loadOki6295Rom(data.rom);
+    } else if (data.voiceMutes) {
+      data.voiceMutes.forEach((muted,i) => this.chip.setVoiceMuted(i,muted));
+    } else if('codeAttenuation' in data || 'codeSamples' in data){
+      if('codeAttenuation' in data)this.codeAttenuation=data.codeAttenuation;
+      if('codeSamples' in data)this.codeSamples=data.codeSamples;
+    } else if(data.code){
+      const commands=data.commands.map(byte=>this.command(byte,true));
+      this.port.postMessage({commands});
+    } else this.writeBatch(data.commands,data.retries);
+    this.report(true);
   }
   writeBatch(commands,retries=[]) {
     if(!this.queued.length && !retries.length) {
@@ -229,10 +234,14 @@ class OkiProcessor extends AudioWorkletProcessor {
   process(inputs,outputs) {
     if(this.auditionPaused)return true;
     const [left,right] = outputs[0];
-    this.timeline.render(left.length,(offset,n)=>{
+    const render=(offset,n)=>{
       if(this.loops.length || this.queued.length)return this.renderTimed(offset,n,left,right);
       const pcm=this.chip.processFrames(n);
       left.set(pcm.left,offset);right.set(pcm.right,offset);
+    };
+    this.timeline.render(left.length,(offset,n)=>{
+      if(!this.sequence.pending.length)return render(offset,n);
+      this.sequence.render(offset,n,this.applyBatch,render);
     });
     if(this.commands.length){this.port.postMessage({commands:this.commands});this.commands.length=0;}
     this.report(this.notifyHandoff);

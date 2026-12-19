@@ -54,13 +54,16 @@ async function measureGates(page){
       mute.gain.value=0;
       node.connect(mute).connect(ctx.destination);
       const polls=[],pairs=[],sent=[],received=[];
+      const {sequenceClock,postSequence}=await import('/synth-cps1/timed-audio.js');
+      const clock=sequenceClock(ctx);
       const host={
         prepare:rom=>node.port.postMessage({rom,epoch:1}),
-        write:(_,commands,ticket,loops,retries)=>{
+        write:(_,commands,ticket,loops,retries,ms)=>{
+          const at=clock.frame(ms);
           if(!commands.length && !loops)return;
           const tick=loops?.[0]?.music?.tick;
           if(tick!=null)sent.push(tick);
-          node.port.postMessage({commands,ticket,loops,retries});
+          postSequence(node.port,{commands,ticket,loops,retries},at);
         },
         stop:()=>node.port.postMessage({epoch:2,commands:[120]}),
         error:e=>{throw e;}
@@ -105,7 +108,7 @@ async function measureGates(page){
               host.prepare(a.bank);
               worker.postMessage({sequenceReply:a.request});
             }
-            if(a?.action==='write')host.write(a.writes,a.commands,a.ticket,a.loops,a.retries);
+            if(a?.action==='write')host.write(a.writes,a.commands,a.ticket,a.loops,a.retries,a.at);
           };
           worker.postMessage({path:'/index.js',source:
             'await ('+play.toString()+')(cps1.sequence,'+JSON.stringify(score)+','+JSON.stringify(bank)+');'});

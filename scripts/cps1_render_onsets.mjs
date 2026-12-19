@@ -26,11 +26,12 @@ registerProcessor('onsets',OnsetMeter);`;
 
 export async function measureOnsets(page){
   const results=[];
+  const sampleRate=process.argv.includes('--44100') ? 44100 : 48000;
   for(const workerMode of [false,true])for(const [stall,gate] of [[0,0],[35,0],[35,192]]){
     const count=12;
-    const {frames,attacks,keys,rate}=await page.evaluate(async ({workerMode,stall,gate,count})=>{
+    const {frames,attacks,keys,rate}=await page.evaluate(async ({workerMode,stall,gate,count,sampleRate})=>{
       const {createSequenceApi}=await import('/synth-cps1/sequencer/code-api.js');
-      const ctx=new AudioContext({sampleRate:48000});
+      const ctx=new AudioContext({sampleRate});
       const wasmBinary=await (await fetch('/generated/ym2151_wasm.wasm')).arrayBuffer();
       for(const url of ['/synth-cps1/fm-worklet.js','/synth-cps1/oki-worklet.js','/onsets.js'])
         await ctx.audioWorklet.addModule(url);
@@ -52,14 +53,17 @@ export async function measureOnsets(page){
         };
         setTimeout(()=>reject(Error('FM startup timeout')),5000);
       });
+      const {sequenceClock,postSequence}=await import('/synth-cps1/timed-audio.js');
+      const clock=sequenceClock(ctx);
       const host={
         prepare:rom=>oki.port.postMessage({rom,epoch:1}),
-        write(writes,commands,ticket,loops,retries){
+        write(writes,commands,ticket,loops,retries,ms){
+          const at=clock.frame(ms);
           const key=writes.some(w=>w.register===8 && (w.value&120));
           const sample=commands.includes(0x81);
           if(key||sample)attacks.push([key,sample]);
-          if(writes.length)fm.port.postMessage(writes.map(w=>({method:'writeRegister',args:[w.register,w.value]})));
-          if(commands.length||loops)oki.port.postMessage({commands,ticket,loops,retries});
+          if(writes.length)postSequence(fm.port,writes.map(w=>({method:'writeRegister',args:[w.register,w.value]})),at);
+          if(commands.length||loops)postSequence(oki.port,{commands,ticket,loops,retries},at);
         },
         stop(){},error:e=>{throw e;}
       };
@@ -92,7 +96,7 @@ export async function measureOnsets(page){
               host.prepare(a.bank);
               worker.postMessage({sequenceReply:a.request});
             }
-            if(a?.action==='write')host.write(a.writes,a.commands,a.ticket,a.loops,a.retries);
+            if(a?.action==='write')host.write(a.writes,a.commands,a.ticket,a.loops,a.retries,a.at);
           };
           worker.postMessage({path:'/index.js',source:'await ('+start.toString()+')(cps1.sequence,'+count+','+gate+');'});
         });
@@ -103,7 +107,7 @@ export async function measureOnsets(page){
       if(worker)worker.terminate();
       await ctx.close();
       return {frames,attacks,keys,rate:ctx.sampleRate};
-    },{workerMode,stall,gate,count});
+    },{workerMode,stall,gate,count,sampleRate});
     assert.deepEqual(attacks,Array.from({length:count},()=>[true,true]));
     const [fm,oki]=frames;
     assert.equal(oki.length,count);
@@ -127,7 +131,11 @@ export async function measureOnsets(page){
     results.push({path:workerMode?'worker':'page',stall,gate,fm:fm.length,oki:oki.length,
       collapsed:collapsed.length,min:Math.min(...delta),max:Math.max(...delta),intervalErrorMs:jitter.toFixed(2)});
     assert.deepEqual(silent,collapsed,JSON.stringify({frames,keys,stall,gate,workerMode}));
-    if(gate || !stall)assert.equal(silent.length,0);
+    assert.equal(silent.length,0);
+    assert.equal(rate,sampleRate);
+    // Allow chip clock/threshold variation, but catch a whole late render block.
+    assert.ok(delta.every(d=>Math.abs(d)<rate/1000),'Chip onset separation reached 1 ms');
+    assert.ok(jitter<1,'OKI interval error reached 1 ms');
   }
   console.table(results);
 }

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {Ym2151Processor} from '../js/playground_ym2151_worklet.js';
-import {createChipTimeline} from './timed-audio.js';
+import {SequenceQueue,createChipTimeline} from './timed-audio.js';
 
 class Cps1FmProcessor extends Ym2151Processor {
   constructor(options){
     super(options);
+    this.sequence=new SequenceQueue();
+    this.applyBatch=batch=>super.receive(batch,this.port);
     this.gates=new Map();
     this.mutes=[];
     this.updates=[];
@@ -26,6 +28,7 @@ class Cps1FmProcessor extends Ym2151Processor {
     super.apply(data,...args);
   }
   receive(data,port){
+    if(this.sequence.receive(data,this.auditionPaused,this.applyBatch))return;
     if ('auditionPaused' in data) {this.auditionPaused=data.auditionPaused;return;}
     if(data.fmMutes){this.mutes=data.fmMutes;return;}
     if(!this.timeline.receive(data,port))super.receive(data,port);
@@ -34,7 +37,11 @@ class Cps1FmProcessor extends Ym2151Processor {
     if(this.dead)return false;
     if(this.auditionPaused)return true;
     const [left,right]=outputs[0];
-    this.timeline.render(left.length,(offset,n)=>this.renderFrames(left,right,offset,n));
+    this.timeline.render(left.length,(offset,n)=>{
+      if(!this.sequence.pending.length)return this.renderFrames(left,right,offset,n);
+      this.sequence.render(offset,n,this.applyBatch,
+        (start,count)=>this.renderFrames(left,right,start,count));
+    });
     if(this.updates.length){this.remote?.postMessage({timedWrites:this.updates});this.updates.length=0;}
     return true;
   }

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {postSequence} from '../timed-audio.js';
 import {installSequenceLanguage, validateSequence} from './language.js';
 import {trackFields, explainEvent} from './inspection.js';
 import {createMonitors} from './monitors.js';
@@ -89,8 +90,8 @@ export function setupSequencer($, audio) {
   let slots = null, driverPort = null, fmPort = null, fade = null;
   const speed = $('seqFadeSpeed');
   speed.oninput = () => { $('seqFadeValue').value = speed.value; };
-  function sendFm(port,writes) {
-    port.postMessage(writes.map(({register,value}) => ({method:'writeRegister',args:[register,value]})));
+  function sendFm(port,writes,at) {
+    postSequence(port,writes.map(({register,value}) => ({method:'writeRegister',args:[register,value]})),at);
   }
   function sendFade(command,value) {
     if (!fade || !driverPort || pendingAudio) return;
@@ -210,12 +211,12 @@ export function setupSequencer($, audio) {
     playing = paused = false;
     audio.pause(false);
   }
-  function stopChips() {
+  function stopChips(ms) {
     driverPort = fmPort = null;
     fade = slots && !(slots instanceof OkiSlots200) ? new MusicFade425() : null;
     slots?.reset();
     showOwners();
-    audio.stop();
+    audio.stop(ms);
     monitors.silence();
   }
   function silence() {
@@ -443,22 +444,24 @@ export function setupSequencer($, audio) {
             badge.dataset.sent = '';
           }
         }
+        const at=playing ? audio.frame?.(frame.timeMs) : undefined;
         if (slots && port) fmPort = port;
         if (writes.length) {
-          sendFm(port,writes);
+          sendFm(port,writes,at);
           markSent(true);
         }
         if (slots && okiPort) driverPort = okiPort;
         if (okiCommands.length || refreshLoops) {
-          okiPort.postMessage({commands:okiCommands,retries,ticket:slots?.sent(),loops:slots?.loopPairs(score,fade?.state,playing)});
+          postSequence(okiPort,{commands:okiCommands,retries,ticket:slots?.sent(),loops:slots?.loopPairs(score,fade?.state,playing)},at);
           markSent(false);
         }
       }
       monitors.record(frame.tick,state,groups);
       remaining = frame.delay;
       if (score.ended) {
+        const end=playing ? frame.timeMs : undefined;
         cancelPlayback();
-        stopChips();
+        stopChips(end);
       }
       controls();
     } catch (error) {

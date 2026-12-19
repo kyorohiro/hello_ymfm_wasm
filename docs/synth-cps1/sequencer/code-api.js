@@ -41,14 +41,14 @@ export function createSequenceApi(host) {
     const score = Cps1Score.fromBinary(bytes,{...defaults,...options,version,base});
     const audible = new Set(), trace = [];
     let clock = new PlaybackClock(earlyOki), timer, deadline, delay = 0, state = 'ready';
-    function stop() {
+    function stop(endMs) {
       generation++;
       clearTimeout(timer);
       slots?.reset();
       if (active === song) {
         report=null;
         active = null;
-        host.stop();
+        host.stop(endMs);
       }
       state = 'stopped';
     }
@@ -116,12 +116,13 @@ export function createSequenceApi(host) {
           writes:group.writes,commands:group.commands});
       }
       if (trace.length > 1024) trace.splice(0,trace.length-1024);
+      const at=state==='playing' ? frame.timeMs : undefined;
       const refreshLoops=slots?.refreshLoops(frame,fading!==fade?.state.active);
-      if ((commands.length || refreshLoops) && slots) host.write(writes,commands,slots.sent(),slots.loopPairs(score,fade?.state,state==='playing'),retries);
-      else if (writes.length || commands.length) host.write(writes,commands);
+      if ((commands.length || refreshLoops) && slots) host.write(writes,commands,slots.sent(),slots.loopPairs(score,fade?.state,state==='playing'),retries,at);
+      else if (writes.length || commands.length) host.write(writes,commands,undefined,undefined,undefined,at);
       delay = frame.delay;
       if (score.ended) {
-        stop();
+        stop(at);
         state = 'ended';
       }
       return frame;

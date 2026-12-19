@@ -40,10 +40,10 @@ let finishOnEnd = false;
 const player = createSequenceApi({
   read:(path,kind)=>request({action:'read',path,kind}),
   prepare:bank=>request({action:'prepare',bank}),
-  write:(writes,commands,ticket,loops,retries)=>send({action:'write',writes,commands,ticket,loops,retries}),
+  write:(writes,commands,ticket,loops,retries,at)=>send({action:'write',writes,commands,ticket,loops,retries,at}),
   pause:paused=>send({action:'pause',paused}),
-  stop(){
-    send({action:'stop'});
+  stop(at){
+    send({action:'stop',at});
     if (finishOnEnd) setTimeout(()=>{if(finishOnEnd && !player.active)postMessage({done:true});},0);
   },
   error:error=>postMessage({error:error.message})

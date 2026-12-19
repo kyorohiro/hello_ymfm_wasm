@@ -51,7 +51,8 @@ try {
     window.okiStops = [];
     window.okiRestarts = [];
     const romByPort = new WeakMap();
-    MessagePort.prototype.postMessage = function(message, ...rest) {
+    MessagePort.prototype.postMessage = function(packet, ...rest) {
+      const message=Number.isSafeInteger(packet?.sequenceFrame) ? packet.batch : packet;
       if (message?.rom) {
         if(!romByPort.has(this))this.addEventListener('message',({data})=>{
           for(const g of data?.local?.restarts??[])window.okiRestarts.push(g.commands);
@@ -63,7 +64,7 @@ try {
         window.okiAuditions.push({bytes:message.commands,rom:romByPort.get(this)});
       if (Array.isArray(message) && message.every(command => command.method === 'writeRegister'))
         window.fmBatches.push(message.map(command => command.args));
-      return post.call(this,message,...rest);
+      return post.call(this,packet,...rest);
     };
     const readSpectrum=AnalyserNode.prototype.getFloatFrequencyData;
     AnalyserNode.prototype.getFloatFrequencyData=function(buffer){

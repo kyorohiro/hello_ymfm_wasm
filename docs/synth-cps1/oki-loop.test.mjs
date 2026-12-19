@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {OkiSlots425} from './sequencer/oki-audition.js';
-import {sf2ceElapsed,sf2ceLoopClocks,sf2ceLoopTiming,sf2cePoll,sf2ceScanClocks} from './timed-audio.js';
+import {SequenceQueue,sequenceClock,postSequence,sf2ceElapsed,sf2ceLoopClocks,sf2ceLoopTiming,sf2cePoll,sf2ceScanClocks} from './timed-audio.js';
 import {createSequenceApi} from './sequencer/code-api.js';
 
 test('eight FM attacks span four services and recover without charging them twice',()=>{
@@ -670,4 +670,51 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
   render(2048);
   flush();
   assert.equal(audio.chip.readStatus()&15,0);
+});
+
+test('sequence clock retains spacing after late callbacks and shifts both ports on resume',()=>{
+  const context={sampleRate:44100,currentTime:1};
+  const clock=sequenceClock(context);
+  const start=clock.frame(96);
+  assert.equal(start,44100+2205);
+  context.currentTime+=0.035;
+  assert.equal(clock.frame(112)-start,706);
+  assert.equal(clock.frame(128)-start,1411);
+  clock.pause(true);
+  context.currentTime+=1;
+  assert.equal(clock.pause(false),44100);
+  assert.equal(clock.frame(128)-start,44100+1411);
+  clock.reset();
+  assert.equal(clock.frame(undefined),undefined);
+  assert.equal(clock.frame(0),Math.round(context.currentTime*44100)+2205);
+});
+
+test('same-frame batches stay ordered and a boundary belongs to the next render quantum',t=>{
+  globalThis.currentFrame=128;
+  t.after(()=>delete globalThis.currentFrame);
+  const q=new SequenceQueue(),trace=[];
+  const port={postMessage:data=>q.receive(data)};
+  for(const [at,value] of [[120,'late'],[143,'a'],[143,'b'],[256,'end']])
+    postSequence(port,value,at);
+  const render=(start,n)=>trace.push([start,n]);
+  q.render(0,128,value=>trace.push(value),render);
+  assert.deepEqual(trace,['late',[0,15],'a','b',[15,113]]);
+  globalThis.currentFrame=256;
+  q.receive({auditionPaused:false,sequenceShift:10});
+  q.render(0,128,value=>trace.push(value),render);
+  assert.deepEqual(trace.slice(-3),[[0,10],'end',[10,118]]);
+});
+
+test('stop cancels future batches and a frozen step cannot overtake a live command',()=>{
+  for(const stop of [{epoch:2,commands:[120]},{method:'allNotesOff'}]){
+    const q=new SequenceQueue(),seen=[];
+    q.receive({sequenceFrame:100,batch:'attack'});
+    assert.equal(q.receive({commands:[8]}),true);
+    assert.equal(q.receive(stop),false);
+    assert.equal(q.pending.length,0);
+    q.receive({sequenceFrame:200,batch:'next'});
+    assert.equal(q.receive([],true,batch=>seen.push(batch)),false);
+    assert.deepEqual(seen,['next']);
+    assert.equal(q.pending.length,0);
+  }
 });

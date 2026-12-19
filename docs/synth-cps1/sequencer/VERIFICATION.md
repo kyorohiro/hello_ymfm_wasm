@@ -3298,8 +3298,38 @@ largest deviation of the OKI inter-onset interval from 192 ms.
 All 144 OKI onsets and all 144 FM Key On writes were observed.
 Exactly seven FM attacks lacked an onset. In each case the next
 Key Off was applied in the same rendering quantum as Key On. The
-probe accepts this known failure for stalled GATE 0 only and checks
+original probe accepted this failure for stalled GATE 0 only and checked
 the missing indices against the register trace. The 255-frame outlier
 (5.31 ms) also warrants checking cross-port delivery. This test does
 not establish a fixed bound, MAME parity or device latency. The live
 loop timing queue covers OKI work estimates, not the actual FM writes.
+
+### Shared sequence render frames
+
+Repeat the [onset probe](#browser-fm-and-oki-onset-alignment) with
+`node scripts/check_cps1_loop_latency.mjs --onsets` and add `--44100`
+for 44.1 kHz. The probe now requires all attacks and rejects onset
+separation or OKI interval error of 1 ms or more for this fixture.
+
+The Sequencer panel and Code relay use a shared frame origin for each
+sequence's FM and OKI nodes. The first timed batch reserves 50 ms of
+headroom in the AudioContext. Later batches use absolute score time
+relative to that origin, rounding only the final frame. Worklets split
+render blocks at queued boundaries. Pausing shifts pending deadlines on
+resume. Natural end is scheduled, explicit Stop clears pending work.
+Keyboard and manual steps do not start this clock. Interactive commands
+on a running sequencer follow already queued score writes in port order.
+
+| Chromium output | Paired attacks | Missing FM | OKI minus FM frames | Max OKI interval error |
+| --- | ---: | ---: | ---: | ---: |
+| 48 kHz, two runs | 144 | 0 | −6 to +1 | 0.08 ms |
+| 44.1 kHz, one run | 72 | 0 | −5 to +1 | 0.07 ms |
+
+The same page and worker cases include 35 ms stalls every 120 ms.
+The gate delivery probe also consumed 432 of 432 updates. Its worklet
+wait now starts when the scheduled batch executes, excluding queue time.
+These are synthetic browser checks. They do not establish a bound on
+device latency, verify board timing or cover stalls longer than the
+50 ms reserve. Late writes run at the next available frame and can
+still coincide. The reserve is a browser playback choice, not driver
+behavior. Monitor state may lead audible output by that amount.

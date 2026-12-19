@@ -91,3 +91,69 @@ export function sf2ceElapsed(work,commands,phase) {
   const services=Math.max(0,1+Math.floor((phase+work-13936)/(14336-570)));
   return work+570*services;
 }
+
+// The two sequence endpoints share one AudioContext. Anchor absolute
+// score milliseconds once, so a burst of late page callbacks keeps its
+// original spacing. Keyboard and single-step writes bypass this clock.
+export function sequenceClock(context){
+  let base,pausedAt;
+  const now=()=>Math.round(context.currentTime*context.sampleRate);
+  return {
+    frame(ms){
+      if(!Number.isFinite(ms))return;
+      const offset=ms*context.sampleRate/1000;
+      base??=now()+Math.round(context.sampleRate*0.05)-offset;
+      return Math.round(base+offset);
+    },
+    pause(paused){
+      if(paused){pausedAt??=now();return 0;}
+      if(pausedAt===undefined)return 0;
+      const shift=now()-pausedAt;
+      if(base!==undefined)base+=shift;
+      pausedAt=undefined;
+      return shift;
+    },
+    reset(){base=pausedAt=undefined;}
+  };
+}
+
+export function postSequence(port,data,frame){
+  port.postMessage(Number.isFinite(frame) ? {sequenceFrame:frame,batch:data} : data);
+}
+
+// Only used on dedicated sequencer nodes. Split the output quantum at
+// score boundaries; the normal register timeline still owns other nodes.
+export class SequenceQueue {
+  pending=[];
+  receive(data,paused,apply){
+    if(Number.isSafeInteger(data.sequenceFrame)){
+      this.pending.push(data);
+      return true;
+    }
+    if(data.sequenceShift)for(const event of this.pending)event.sequenceFrame+=data.sequenceShift;
+    if(data.method==='allNotesOff' || 'epoch' in data)this.pending.length=0;
+    if(this.pending.length && (Array.isArray(data) || data.commands)){
+      // An interactive effect/stop must not be overtaken by an earlier
+      // score batch. A paused step advances frozen state without rendering.
+      if(paused){
+        while(this.pending.length)apply(this.pending.shift().batch);
+      }else{
+        this.pending.push({sequenceFrame:this.pending.at(-1).sequenceFrame,batch:data});
+        return true;
+      }
+    }
+    return false;
+  }
+  render(offset,length,apply,render){
+    const end=offset+length;
+    while(this.pending.length){
+      const {sequenceFrame,batch}=this.pending[0];
+      const at=sequenceFrame-currentFrame;
+      if(at>=end)break;
+      if(at>offset){render(offset,at-offset);offset=at;}
+      this.pending.shift();
+      apply(batch);
+    }
+    render(offset,end-offset);
+  }
+}

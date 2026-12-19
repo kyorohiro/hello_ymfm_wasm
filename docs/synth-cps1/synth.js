@@ -1,3 +1,4 @@
+import {postSequence,sequenceClock} from './timed-audio.js';
 import {setupSequencer} from './sequencer/panel.js';
 import {arrangeVoiceSections} from './voice-tabs.js';
 import {setupSynthMenu} from '../synth/synth_menu.js';
@@ -278,8 +279,10 @@ let codeView = 'code', lastCodeChip='fm';
 let files;
 let pcmKeyboard=false;
 function sequenceAudio(positions) {
-  let seqFm, seqStarting, seqPcm, seqRom, seqEpoch = 0;
+  let seqFm, seqStarting, seqPcm, seqRom, seqEpoch = 0, clock;
+  const frame=ms=>Number.isFinite(ms) ? (clock??=sequenceClock(context)).frame(ms) : undefined;
   return {
+    frame,
     async prepare() {
       await startAudio();
       if (!seqFm) {
@@ -305,17 +308,20 @@ function sequenceAudio(positions) {
       return seqPcm.port;
     },
     pause(paused) {
-      seqPcm?.port.postMessage({auditionPaused:paused});
-      seqFm?.port.postMessage({auditionPaused:paused});
+      const sequenceShift=clock?.pause(paused);
+      seqPcm?.port.postMessage({auditionPaused:paused,sequenceShift});
+      seqFm?.port.postMessage({auditionPaused:paused,sequenceShift});
     },
     stopOki(byte) {
       if (!seqPcm) return false;
       seqPcm.port.postMessage({commands:[byte]});
       return true;
     },
-    stop() {
-      seqFm?.port.postMessage({method:'allNotesOff'});
-      seqPcm?.port.postMessage({commands:[0x78],epoch:++seqEpoch});
+    stop(ms) {
+      const at=clock?.frame(ms);
+      if(seqFm)postSequence(seqFm.port,{method:'allNotesOff'},at);
+      if(seqPcm)postSequence(seqPcm.port,{commands:[0x78],epoch:++seqEpoch},at);
+      clock?.reset();
     }
   };
 }
@@ -327,10 +333,10 @@ const codeAudio = sequenceAudio((voices,ticket,local)=>{
   }
 });
 let codePorts;
-function stopCodeSequence() {
+function stopCodeSequence(ms) {
   codePorts = null;
   codeAudio.pause(false);
-  codeAudio.stop();
+  codeAudio.stop(ms);
 }
 async function handleSequence(id, data) {
   const {action,request} = data;
@@ -341,12 +347,13 @@ async function handleSequence(id, data) {
       const [fm,oki] = await Promise.all([codeAudio.prepare(),codeAudio.prepareOki(data.bank)]);
       if (id !== runId) return;
       codePorts = {fm,oki};
-    } else if (action === 'stop') stopCodeSequence();
+    } else if (action === 'stop') stopCodeSequence(data.at);
     else if (action === 'pause') codeAudio.pause(data.paused);
     else if (action === 'write' && codePorts) {
-      if (data.writes.length) codePorts.fm.postMessage(data.writes.map(({register,value}) =>
-        ({method:'writeRegister',args:[register,value]})));
-      if (data.commands.length || data.loops) codePorts.oki.postMessage({commands:data.commands,ticket:data.ticket,loops:data.loops,retries:data.retries});
+      const at=codeAudio.frame(data.at);
+      if (data.writes.length) postSequence(codePorts.fm,data.writes.map(({register,value}) =>
+        ({method:'writeRegister',args:[register,value]})),at);
+      if (data.commands.length || data.loops) postSequence(codePorts.oki,{commands:data.commands,ticket:data.ticket,loops:data.loops,retries:data.retries},at);
     }
     if (request && id === runId) worker?.postMessage({sequenceReply:request,value});
   } catch (error) {
