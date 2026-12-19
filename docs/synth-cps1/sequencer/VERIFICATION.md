@@ -2382,3 +2382,36 @@ update number, 144 OKI attack updates and 144 relative retry gaps.
 The previous 20103 relative offsets still matched saved traces.
 This measures one FM and one OKI track. It does not establish absolute
 bus phase or the gaps between independently moving OKI voices.
+
+### SF2CE four independent OKI tracks
+
+Run the generated scores against the local SF2CE sound driver in MAME.
+The Node and Python unit tests need no ROM.
+
+```sh
+python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-poly425
+node --test scripts/cps1_bus_probe.test.mjs
+python3 -B scripts/probe_cps1_hoot_test.py
+```
+
+Each score starts with a three-tick rest. Four OKI voices use distinct
+two-byte phrases. The eight schedules run at TEMPO 256, 224 and 128.
+Three permute fast (3 ticks), medium (6), slow (12) and changing
+(3, 6, 12, 3) waits. Four add FM1, FM2, FM4 or FM6 playing 12-tick
+notes at GATE 192. The last alternates voices 1 and 3 with 2 and 4.
+
+The V1 retry to V2 trigger gap measured 2239 clocks when FM2 held a
+note. Counting only register writes gave 1863. With OKI2 and OKI3
+waiting, the V1 retry to V4 trigger took 5269 clocks, including 1515
+for each waiting OKI slot and 376 for the waiting FM slot. The driver
+visits FM2 between V1 and V2, FM4 between V2 and V3, and FM6 between
+V3 and V4. The comparison resets the previous retry at each $D047
+update so separate passes cannot create an inter-slot gap.
+
+All 24 traces matched 80 YM2151 key writes and 1848 OKI command bytes
+by update and order, including both sample selections and triggers.
+Across 192 attack updates, all 462 retry gaps and 270 inter-slot gaps
+matched. All 732 offsets from the first trigger in each update matched
+including timer service. The previous 20247 offsets still matched
+saved traces. These short samples finish before another attack on
+the same voice. Busy restarts in this matrix remain unverified.

@@ -6,6 +6,21 @@ from probe_cps1_hoot import preview_offsets, check_retry425, check_loop425, chec
 
 
 class Retry425Test(unittest.TestCase):
+    def test_separate_updates_and_sample_selection(self):
+        log = '\n'.join(f'CPS1BUS 0 {t*279365114840} {pc} W {port} {data}'
+                        for t,pc,port,data in [
+                            (0,'00CA','D047','00'),(1,'06DB','F002','81'),
+                            (31,'06E1','F002','10'),(587,'06F6','F002','81'),
+                            (613,'06FB','F002','10'),(57000,'00CA','D047','01'),
+                            (57001,'06DB','F002','82'),(57031,'06E1','F002','20'),
+                            (57587,'06F6','F002','82'),(57613,'06FB','F002','20')])
+        self.assertEqual(check_retry425(log,[[1,582],[2,582]],[]),0)
+        commands=[[0,129],[0,16]]*2+[[1,130],[1,32]]*2
+        batch=dict(elapsed=[[582],[582]],okiUpdates=commands)
+        self.assertEqual(preview_offsets(log,batch),[0,0])
+        with self.assertRaisesRegex(ValueError,'OKI command 4'):
+            preview_offsets(log.replace('06DB W F002 82','06DB W F002 83'),batch)
+
     def test_attack_update_independent_of_write_gap(self):
         log = '\n'.join(['CPS1BUS 0 0 00CA W D047 00', 'CPS1BUS 0 1 00CA W D047 01',
                          'CPS1BUS 0 2 06E1 W F002 10', 'CPS1BUS 0 3 06FB W F002 10'])

@@ -336,8 +336,10 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
         // After retry V1 the driver visits FM2, OKI2, FM3, FM4, OKI3...
         for(let v=previousRetry.target+1;v<target;v++)
           clocks+=previousRetry.oki[v] ?? ((frame.waitingOki & (1<<(v-1))) ? 1515 : 1333);
-        for(const [ch,registers] of previousRetry.fm)
-          clocks+=fmWorkClocks(registers,ch,gates,frame.tick);
+        // The driver visits waiting FM tracks even when they write nothing.
+        // V1 → V2 covers FM2, V1 → V3 also includes FM3 and FM4.
+        for(let ch=2*previousRetry.target-1;ch<2*(target-1);ch++)
+          clocks+=fmWorkClocks(previousRetry.fm.get(ch) ?? [],ch,gates,frame.tick);
         result.delayClocks=clocks+pendingControl;
       }
       pendingControl=0;
