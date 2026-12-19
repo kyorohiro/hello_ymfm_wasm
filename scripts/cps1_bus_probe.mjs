@@ -10,12 +10,13 @@ import {OkiSlots425,okiStop425} from '../docs/synth-cps1/sequencer/oki-audition.
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
 import {slotOrder} from '../docs/synth-cps1/sequencer/song-header.js';
 
-const timing=['--retry425','--skip425','--active425','--mixed425','--phase425','--holdout425','--steady425','--alternate425','--tempo425','--change425','--gate425','--duration425','--table425','--table-edge425'].includes(process.argv[2]);
-function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[],gate=192,durations) {
+const timing=['--retry425','--skip425','--active425','--mixed425','--phase425','--holdout425','--steady425','--alternate425','--tempo425','--change425','--gate425','--duration425','--table425','--table-edge425','--rhythm425'].includes(process.argv[2]);
+function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[],gate=192,durations,okiDurations) {
   const version=early?'2.00':'4.25', base=early?0x1f16:0x23b6;
   const fmInstrumentTable=early?demoFm200:demoFm425;
   const okiInstrumentTable=Uint8Array.from([0,1,2,3,4].flatMap(i=>[128,i,0,0]));
-  const notes=durations?.map((d,i)=>d<0?'REST '+(-d):'NOTE '+(13+i%3)+', '+d) ?? Array.from({length:['--steady425','--alternate425','--tempo425','--change425','--gate425'].includes(process.argv[2])?12:3},(_,i)=>'NOTE '+(13+i%3)+', 1');
+  const makeNotes=values=>values?.map((d,i)=>d<0?'REST '+(-d):'NOTE '+(13+i%3)+', '+d) ?? Array.from({length:['--steady425','--alternate425','--tempo425','--change425','--gate425'].includes(process.argv[2])?12:3},(_,i)=>'NOTE '+(13+i%3)+', 1');
+  const notes=makeNotes(durations), drums=okiDurations?makeNotes(okiDurations):notes;
   const tracks=slotOrder.flatMap((slot,i)=>{
     if(i<8 && !channels.includes(i+1)) return [];
     if(i>=8 && voices && !voices.includes(i-7)){
@@ -28,7 +29,7 @@ function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[],
       // The effect case keeps the usual notes on the intervening track.
     }
     const setup=i<8?['INSTR 0','OCTAVE 3','GATE '+(Array.isArray(gate)?gate[i]:gate)]:['INSTR '+(i-7)];
-    const line=notes.flatMap((note,index)=>[
+    const line=(i<8?notes:drums).flatMap((note,index)=>[
       ...changes.filter(([track,attack])=>(track===slot || track==='*') && attack===index+1).map(([, ,value,op='TEMPO'])=>value===null?op:op+' '+value),
       note
     ]);
@@ -95,6 +96,20 @@ if (process.argv[2]==='--saved-status') {
   const [,tempo,channels]=name.split('-');
   const {expected}=fixture(false,Number(tempo),Array.from(channels,Number),polls);
   console.log(JSON.stringify(expected.filter(([,port])=>port===0xf002).map(([u,,v])=>[u,v])));
+} else if(process.argv[2]==='--rhythm425'){
+  const batches=[];
+  const fast=Array(8).fill(1), medium=Array(4).fill(2);
+  for(const tempo of [256,128,224])for(const [name,fm,oki,gate=192] of [
+    ['fast-fm',fast,medium],['fast-oki',medium,fast],
+    ['half',[3,3],fast,128],['early',[3,3],fast,64],['tail',[3,3],fast,112],
+    ['long-fm',[3,3],fast],['cross',[1,2,3,1],[2,1,1,3]]
+  ]){
+    const batch=fixture(false,tempo,[1],null,false,[1],null,[],gate,fm,oki);
+    batch.name='rhythm-'+tempo+'-'+name;
+    batch.benchSeconds=2;
+    batches.push(batch);
+  }
+  console.log(JSON.stringify(batches));
 } else if(process.argv[2]==='--table-edge425'){
   const batches=[];
   const changes=[1,2,3,4,5].map(i=>['*',i,null,'NEXT_TABLE']);

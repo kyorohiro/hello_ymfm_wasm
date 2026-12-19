@@ -59,12 +59,19 @@ export function effectRetries(groups) {
 
 // Measured paths without timer service. Unclassified FM paths retain
 // the short baseline rather than extrapolating a cost per register.
-function fmWorkClocks(registers,ch,regular) {
+function fmWorkClocks(registers,ch,gates,tick) {
+  const gate=gates?.get(ch);
+  // Between attacks the driver still visits a waiting FM slot. The
+  // last release clears its gate, taking two extra Z80 clocks.
+  if (gate && tick<gate.end) {
+    if (!registers.length) return 376;
+    if (registers.length===1 && registers[0]===8) return tick>gate.release ? 563 : 561;
+  }
   const note=[96+ch,104+ch,112+ch,120+ch,40+ch,48+ch,8];
   const keyOff=registers.length===8 && registers[0]===8;
   const offset=keyOff ? 1 : 0;
   if(registers.length===7+offset && note.every((r,i)=>registers[i+offset]===r))
-    return (keyOff ? 7447 : 7201)+(regular?.gates.get(ch)?.extra ?? 0);
+    return (keyOff ? 7447 : 7201)+(gate?.extra ?? 0);
   return 0;
 }
 
@@ -264,15 +271,13 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
     }
   }
   const regular=slots?.startup?.regular;
-  // A REST breaks the regular attack model. We can still measure the
-  // intervening FM slot locally without predicting the polling phase.
-  if (slots && !frame.subtick && frame.tick===0) slots.zeroWaitWork=null;
-  if (slots && frame.zeroWait && !regular) slots.zeroWaitWork ??= {gates:new Map()};
-  const localWork=!regular && slots?.zeroWaitWork;
+  // Keep per-slot history when independent rhythms break the shared
+  // polling-phase model. A wait can span several OKI attacks.
+  const gates=slots?.fmGates;
   let controlWork=0, pendingControl=0;
   function takeRetry() {
     const {item,commands,voice:target} = slots.retry;
-    const delayClocks=intervening && 582+fmWorkClocks(intervening,2*target-2,regular || localWork)+pendingControl;
+    const delayClocks=intervening && 582+fmWorkClocks(intervening,2*target-2,gates,frame.tick)+pendingControl;
     pendingControl=0;
     previousRetry={target,fm:new Map(),oki:[],setup:[]};
     intervening=undefined;
@@ -285,15 +290,16 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
   for (const item of eventsForTick(frame)) {
     if (slots?.retry && frame.executionOrder.indexOf(item.slot) >=
         frame.executionOrder.indexOf('FM'+(2*slots.retry.voice))) yield takeRetry();
-    if(localWork && item.slot.startsWith('FM')) {
+    if(gates && item.slot.startsWith('FM')) {
       const ch=Number(item.slot.slice(2))-1;
-      if(item.mnemonic==='REST')localWork.gates.delete(ch);
+      if(item.mnemonic==='REST' || item.mnemonic==='END')gates.delete(ch);
       if(item.fmGate) {
         const {factor,duration}=item.fmGate;
-        localWork.gates.set(ch,gate425(factor,duration,localWork.gates.get(ch),item.afterZeroWait));
+        const gate=regular?.gates.get(ch) ?? gate425(factor,duration,gates.get(ch),item.afterZeroWait);
+        gates.set(ch,{...gate,end:frame.tick+duration,release:frame.tick+gate.ticks});
       }
     }
-    if(localWork || (regular && frame.tick===regular.next)) {
+    if((!regular && intervening) || (regular && frame.tick===regular.next)) {
       // Charge only the next write gap, and the complete update once.
       const clocks=controlClocks425(item);
       pendingControl+=clocks;
@@ -331,7 +337,7 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
         for(let v=previousRetry.target+1;v<target;v++)
           clocks+=previousRetry.oki[v] ?? ((frame.waitingOki & (1<<(v-1))) ? 1515 : 1333);
         for(const [ch,registers] of previousRetry.fm)
-          clocks+=fmWorkClocks(registers,ch,regular);
+          clocks+=fmWorkClocks(registers,ch,gates,frame.tick);
         result.delayClocks=clocks+pendingControl;
       }
       pendingControl=0;

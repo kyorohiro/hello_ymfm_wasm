@@ -7,7 +7,7 @@ import test from 'node:test';
 // MAME SF2CE observations for the generated scores, no ROM required.
 // See docs/synth-cps1/sequencer/VERIFICATION.md, variable note durations.
 const probe=fileURLToPath(new URL('./cps1_bus_probe.mjs',import.meta.url));
-const batches=['--duration425','--table425','--table-edge425'].flatMap(mode=>
+const batches=['--duration425','--table425','--table-edge425','--rhythm425'].flatMap(mode=>
   JSON.parse(execFileSync(process.execPath,[probe,mode],{maxBuffer:4*1024*1024})));
 for(const [name,updates,offsets] of [
   ['bus-256-12345678-both-2',[3,6,10,28,37,39,42],[25770,28384,28360,27799,25505,28256,26508]],
@@ -39,4 +39,17 @@ for (const [kind,updates,clocks] of [
   const batch=batches.find(b=>b.name==='zero128'+kind);
   assert.deepEqual(batch.attackUpdates,updates);
   assert.deepEqual(batch.elapsed,clocks.map(n=>[n]));
+});
+
+for(const [name,updates,gaps] of [
+  ['256-fast-fm',[3,9,15,21],[7783,8029,8029,8029]],
+  ['128-fast-oki',[6,12,18,24,30,36,42,48],[7783,958,7842,958,7842,958,7842,958]],
+  ['224-cross',[4,11,14,18],[7783,958,7842,958]],
+  ['224-long-fm',[4,7,11,14,18,21,24,28],[7783,958,958,1143,7842,958,958,1143]],
+  ['256-half',[3,6,9,12,15,18,21,24],[7777,958,1143,958,7836,958,1143,958]],
+  ['256-tail',[3,6,9,12,15,18,21,24],[7789,958,1145,958,7848,958,1145,958]]
+]) test('SF2CE independent FM1 and OKI1 rhythms '+name,()=>{
+  const batch=batches.find(b=>b.name==='rhythm-'+name);
+  assert.deepEqual(batch.attackUpdates,updates);
+  assert.deepEqual(batch.elapsed,gaps.map(n=>[n]));
 });

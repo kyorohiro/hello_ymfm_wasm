@@ -2345,3 +2345,40 @@ All counts matched the MAME traces, including timer service for the
 relative offsets. The previous 19879 offsets also matched saved traces.
 Other revisions, tempos above 256 and arbitrary asynchronous patterns
 have not been verified for zero waits.
+
+### SF2CE independent FM and OKI rhythms
+
+Run the original generated scores on the local SF2CE driver in MAME.
+The sample fixture is two bytes long so each subsequent attack finds
+the OKI voice idle. No game sequence, instrument or sample is required
+by the Node tests.
+
+```sh
+python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-rhythm425
+node --test scripts/cps1_bus_probe.test.mjs
+```
+
+All tracks start with a three-tick rest. The table gives successive
+waits in score ticks. Repeat each case at TEMPO 256, 224 and 128.
+
+| FM1 | OKI1 | FM GATE |
+| --- | --- | --- |
+| 8 × 3 | 4 × 6 | 192 |
+| 4 × 6 | 8 × 3 | 192 |
+| 2 × 12 | 8 × 3 | 64, 112, 128, 192 |
+| 3, 6, 12, 3 | 6, 3, 3, 12 | 192 |
+
+The driver visits FM1 between the first OKI1 trigger and its retry.
+The old prediction of 582 Z80 clocks omitted FM work whenever no new
+note started. With FM1 waiting, the measured gap was 958 clocks.
+It rose to 1143 on a Key Off and 1145 on the final Key Off.
+For example, six ticks into a 12-tick note, GATE 128 starts release
+there while GATE 112 started one tick earlier and finishes there.
+Keeping the previous FM gate across independent OKI events also
+restores the 59-clock repeat cost for an attack after release.
+
+All 21 traces matched 244 YM2151 register $08 writes in order and
+update number, 144 OKI attack updates and 144 relative retry gaps.
+The previous 20103 relative offsets still matched saved traces.
+This measures one FM and one OKI track. It does not establish absolute
+bus phase or the gaps between independently moving OKI voices.
