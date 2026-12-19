@@ -17,7 +17,8 @@ const falls=bends.map((_,i)=>['PORTAMENTO 128','TOGGLE_TIE','NOTE '+(14+i)+', 1'
 const gates=[0,1,85,86,128,170,171,255].map(g=>['GATE '+g,'NOTE 13, 1','NOTE 14, 2','TOGGLE_TIE','NOTE 15, 1','TOGGLE_TIE','NOTE 16, 3','REST 1']);
 const conflicts=process.argv[2]==='--tempo-conflicts';
 const glideTempo=process.argv[2]==='--glide-tempo';
-const rangeProbe=process.argv[2]==='--pitch-range';
+const pitchLevels=process.argv[2]==='--pitch-levels';
+const rangeProbe=pitchLevels || process.argv[2]==='--pitch-range';
 const glideFloor=process.argv[2]==='--glide-floor';
 const changes=glideTempo || conflicts || process.argv[2]==='--tempo';
 const initial=process.argv[2]==='--initial-gates';
@@ -117,22 +118,51 @@ if(rangeProbe){
       'OCTAVE 7','NOTE 10, 2','PORTAMENTO '+rate,'TRANSPOSE '+(n+4),'NOTE 10, 3']);
   }
 }
+if(pitchLevels){
+  edges['gates256-all-scales']=Array.from({length:8},()=>[
+    'OCTAVE 8','NOTE 2, 2','BEND 255','NOTE 2, 2','BEND 0','OCTAVE 3','NOTE 10, 2']);
+  edges['gates256-scale']=[9,10,11,12,40,86,87,88].map(k=>[
+    'OCTAVE 0','TRANSPOSE '+(k-1),'NOTE 2, 2','BEND 127','NOTE 2, 2','BEND 128','NOTE 2, 2']);
+  edges['gates256-scale-slide']=[0,1,2,3,4,5,6,7].map(n=>[
+    'OCTAVE 0','NOTE 2, 2','PORTAMENTO 32','TRANSPOSE '+(93+n),'NOTE 2, 3','TRANSPOSE 0','NOTE 2, 3']);
+}
+
+// One algorithm per channel, with distinguishable levels and key scaling per slot.
+function levelBank(early,allScales){
+  const size=early?32:40, bank=new Uint8Array(8*size);
+  for(let ch=0;ch<8;ch++){
+    const record=(early?demoFm200:demoFm425).slice(0,size);
+    if(early){
+      record[7]=56+ch;
+      record.set([11,22,33,44],12);
+    }else{
+      record[5]=8|ch;
+      for(let i=0;i<4;i++){
+        const scale=allScales?(ch*4+i)%16:[1,5,10,15][i];
+        record.set([3*i,scale,0],8+3*i);
+      }
+    }
+    bank.set(record,ch*size);
+  }
+  return bank;
+}
 const fixtures=rangeProbe || glideTempo || glideFloor ? edges : tieGlide ? glides : breakKeys ? branches : initial ? initialGates : conflicts ? simultaneous : changes ? transitions : gateMode ? fixed : pitch;
 const batches=[];
 for(const early of [true,false]){
   const version=early?'2.00':'4.25', base=early?0x1f16:0x23b6;
   for(const [name,parts] of Object.entries(fixtures)){
+    const fmInstrumentTable=pitchLevels?levelBank(early,name==='gates256-all-scales'):(early?demoFm200:demoFm425);
     const tempo=gateMode?parseInt(name.slice(5),10):256;
     const patch={};
     // Distinguish all initial writes while keeping the last operand at 320.
     const last=early?11:7;
     const tracks=parts.flatMap((part,i)=>['TRACK '+slotOrder[i],
       'TEMPO '+(conflicts && parts.length===12 && i!==last ? 257+i : tempo),
-      ...(i<8?['INSTR 0','OCTAVE 3',...(initial?[]:['GATE 192'])]:[]),...part,'END']);
+      ...(i<8?[...(pitchLevels?['INSTR '+i,'VOL 96']:['INSTR 0']),'OCTAVE 3',...(initial?[]:['GATE 192'])]:[]),...part,'END']);
     const bytes=assembleSong(tracks.join('\n'),{base,version});
     bytes.forEach((v,i)=>patch[base+i]=v);
-    (early?demoFm200:demoFm425).forEach((v,i)=>patch[(early?0x10db:0x1222)+i]=v);
-    const score=Cps1Score.fromBinary(bytes,{version,base,fmInstrumentTable:early?demoFm200:demoFm425});
+    fmInstrumentTable.forEach((v,i)=>patch[(early?0x10db:0x1222)+i]=v);
+    const score=Cps1Score.fromBinary(bytes,{version,base,fmInstrumentTable});
     const clock=new PlaybackClock();
     const expected=parts.slice(0,8).map(()=>[]);
     const targets=rangeProbe ? parts.map(()=>[]) : undefined;
@@ -151,9 +181,10 @@ for(const early of [true,false]){
           targets[Number(event.slot.slice(2))-1].push((Math.floor(fmTargetPitch(pitch,bend,version)/256)+2)&255);
         }
         if(changes && event.mnemonic==='TEMPO') tempoWrites.push([updates,event.bytes[1]*256+event.bytes[2]]);
-        for(const {register:r,value:v} of event.fmPreview?.writes??[]){
+        const writes=event.fmPreview?.writes??[];
+        for(const {register:r,value:v} of pitchLevels ? [...(event.fmPatch?.writes??[]),...writes] : writes){
           if(gateMode){
-            if(pitchKeys && (r===8 || (r>=40 && r<56)))
+            if(pitchKeys && (r===8 || (r>=40 && r<56) || (pitchLevels && r>=96 && r<128)))
               pitchKeys[Number(event.slot.slice(2))-1].push([updates,r,v]);
             if(r===8)expected[Number(event.slot.slice(2))-1].push([frame.timeMs/16,v]);
           }else if((r>=40&&r<56)||(r===8&&(v&120)))expected[Number(event.slot.slice(2))-1].push([r,v]);
@@ -161,7 +192,7 @@ for(const early of [true,false]){
       }
     }
     const gateStores=initial ? (name.endsWith('-default') ? [0] : [0,Number(name.split('-')[1])]) : undefined;
-    batches.push({patch,name,early,expected,updates,tempo,tempoWrites,gateStores,pitchKeys,targets});
+    batches.push({patch,name,early,expected,updates,tempo,tempoWrites,gateStores,pitchKeys,targets,pitchLevels:pitchLevels||undefined});
   }
 }
 console.log(JSON.stringify(batches));

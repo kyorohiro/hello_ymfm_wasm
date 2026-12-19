@@ -930,7 +930,7 @@ For a controlled run use `python3 scripts/probe_cps1_hoot.py /path/to/roms --lev
 - One run covered eight algorithms, nine volumes (127, 126, 119, 111, 96, 80, 64, 32, 0) and four operator slots. All 288 values matched.
 - An exploratory held-note test with VOL 127, 80 and 60 and rests between commands produced no intermediate TL group. The next attack used 60.
 
-The following integer model fits those observations. For transposed semitone index k (OCTAVE 3 and NOTE 1 give 36 before transpose), compute s = max(0, floor((k − 10) × 2 / 3)), then m = min(255, round(s × 256 / 52)). Add floor(m × lowScale / 128) to the existing static slot level. Carriers add 3 + 127 − VOL and clamp at 127. Modulators retain the low seven bits. This is an empirical fit. See [FM master volume](#sf2ce-fm-master-volume) for the additional carrier offset. Upper scale bits, extreme overflow, ties and other revisions need separate experiments.
+The following integer model fits those observations. For [one-based attack KC semitone](#attack-tl-at-pitch-boundaries) k (OCTAVE 3 and NOTE 1 give 36 before transpose), compute s = max(0, floor((k − 10) × 2 / 3)), then m = min(255, round(s × 256 / 52)). Add floor(m × lowScale / 128) to the existing static slot level. Carriers add 3 + 127 − VOL and clamp at 127. Modulators retain the low seven bits. This is an empirical fit. See [FM master volume](#sf2ce-fm-master-volume) for the additional carrier offset. Upper scale bits, extreme overflow, ties and other revisions need separate experiments.
 
 ## 1941 FM records
 
@@ -3696,3 +3696,41 @@ For example, starting at OCTAVE 7, NOTE 10 and applying TRANSPOSE 5
 to another NOTE 10 requests n = 97. At PORTAMENTO 128, 1941 writes
 KC $7A, $7C, $7D, $7E for the second note and its glide. SF2CE writes
 $7A, $79, $78, $76, $75, $74, $72, $71, $71.
+
+## Attack TL at pitch boundaries
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --pitch-levels`.
+The same two local MAME audio CPU images as [FM pitch range](#fm-pitch-range)
+ran 13 synthetic sequences each at TEMPO 256, GATE 192 and VOL 96. FM1–8
+use algorithms 0–7 respectively. The extra sequences cover key scaling
+thresholds, all 16 scale nibbles at the high edge and a long slide in
+each direction. No commercial sequence or instrument is required in
+the test fixtures.
+
+All 26 runs matched. The comparison includes RAM pitch targets and
+per-channel ordering and driver update numbers for TL, KC, KF and key
+writes. Counts below exclude the separately checked initialization and
+cleanup writes.
+
+| Image | NOTE targets | TL writes | Total compared FM writes |
+| --- | ---: | ---: | ---: |
+| 1941 (2.00) | 264 | 832 | 2660 |
+| SF2CE (4.25) | 264 | 1056 | 2968 |
+
+- 1941 wrote four TL values on INSTR and four on VOL per track. NOTE,
+  bend and glide steps produced no additional TL writes in these runs.
+- SF2CE wrote four TL values immediately before the attack KC/KF pair.
+  For [NOTE levels](#note-levels), use k = KC − floor(KC / 4) + 1.
+  In direct0 on FM2, changing BEND from 127 to 128 moves KC from $72
+  to $71. The last TL changes from 88 to 87. Scaling from the unbent
+  target incorrectly retained 88.
+- OCTAVE 8 NOTE 2 with zero bend writes $3A. Its TL matched OCTAVE 3
+  NOTE 10 for every scale nibble. On the scale-slide FM2 track, TL
+  in register order was 16/19/22/59 for both the low note and the
+  upward glide, then 17/28/41/88 on the downward glide. The glide
+  starts at the previous target and intermediate KC/KF updates did
+  not rewrite TL.
+
+This is a fit to the observed bus values. It does not establish the
+Z80 instruction sequence, cycle offsets within an update, or behavior
+of other driver revisions.

@@ -41,7 +41,7 @@ export function fm425Route(channel, record, outputBits) {
 export const firstCarrierAlgorithm = [7,5,4,0];
 
 // Empirical 4.25 model for SF2CE. See VERIFICATION.md, NOTE levels.
-// key is the transposed semitone index before the YM2151 C# offset.
+// key is the one-based semitone corresponding to the attack KC.
 function slotLevel(record, slot, trackVolume, key, bias, master) {
   const packed = record[10 + slot * 3];
   // SF2CE $19 uses bits 2–6. Both middle positions give zero offset.

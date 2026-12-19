@@ -223,8 +223,14 @@ export class Cps1Score {
             row.fmPreview = previewFmNote(channel,state,target,row.fmTiePending ?? this.#tiedSlots.has(slot),
               row.afterZeroWait?0:keyMask,modeled,start,this.#version);
             if (row.fmPreview.writes) {
-              if (record && !early) row.fmPreview.writes.unshift(...fm425VolumeWrites(
-                channel,record,this.#fmVolumes.get(slot),pitch/64+1,state.tlBias,this.#master425 ?? 127));
+              if (record && !early) {
+                // SF2CE scales TL once from the attack KC, including bend and
+                // the start of a glide. OPM skips every fourth key code.
+                const kc = row.fmPreview.writes[0].value;
+                const levelKey = kc - (kc >> 2) + 1;
+                row.fmPreview.writes.unshift(...fm425VolumeWrites(
+                  channel,record,this.#fmVolumes.get(slot),levelKey,state.tlBias,this.#master425 ?? 127));
+              }
               if (!early && record && (record[1] & 2) && !row.fmPreview.legato)
                 row.fmPreview.writes.push({register:1,value:2},{register:1,value:0});
               if (modeled) row.fmGate = {duration:state.wait,factor:state.gateFactor,
