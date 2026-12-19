@@ -9,12 +9,16 @@ import {OkiSlots425,okiStop425} from '../docs/synth-cps1/sequencer/oki-audition.
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
 import {slotOrder} from '../docs/synth-cps1/sequencer/song-header.js';
 
-function fixture(early,tempo,channels,polls,busy=false) {
+const timing=['--retry425','--skip425'].includes(process.argv[2]);
+function fixture(early,tempo,channels,polls,busy=false,voices,waiting=false) {
   const version=early?'2.00':'4.25', base=early?0x1f16:0x23b6;
   const fmInstrumentTable=early?demoFm200:demoFm425;
   const okiInstrumentTable=Uint8Array.from([0,1,2,3,4].flatMap(i=>[128,i,0,0]));
   const tracks=slotOrder.flatMap((slot,i)=>{
     if(i<8 && !channels.includes(i+1)) return [];
+    if(i>=8 && voices && !voices.includes(i-7)){
+      return waiting && i-7>voices[0] && i-7<voices[1]?['TRACK '+slot,'REST 6','END']:[];
+    }
     const setup=i<8?['INSTR 0','OCTAVE 3','GATE 192']:['INSTR '+(i-7)];
     return ['TRACK '+slot,'TEMPO '+tempo,...setup,'REST 1','NOTE 13, 1','NOTE 14, 1','NOTE 15, 1','REST 1','END'];
   });
@@ -39,7 +43,7 @@ function fixture(early,tempo,channels,polls,busy=false) {
     const update=frame.timeMs/16;
     if(frame.tick===12 && !frame.subtick) end=update;
     // Synthetic two-byte samples finish well before the next attack.
-    if (process.argv[2]==='--retry425' && !busy) slots.busy=0;
+    if (timing && !busy) slots.busy=0;
     if (polls && Object.hasOwn(polls,update)) slots.busy = polls[update]&15;
     for (const [event,result] of dispatchTick(frame,audible,version,[1,2,3,4],1,0,slots)) {
       if(result.restartClocks)restarts.push([result.commands[0]>>3,result.restartClocks]);
@@ -51,7 +55,7 @@ function fixture(early,tempo,channels,polls,busy=false) {
       for(const {register,value} of event.fmPreview?.writes ?? []) expected.push([update,register,value]);
     }
   }
-  return {name:'bus-'+tempo+'-'+channels.join(''),early,patch,end,expected,...(process.argv[2]==='--retry425'?{retries,transitions,restarts,lengths:Array(4).fill(busy?2048:2)}:{})};
+  return {name:'bus-'+tempo+'-'+channels.join(''),early,patch,end,expected,...(timing?{retries,transitions,restarts,lengths:Array(4).fill(busy?2048:2)}:{})};
 }
 
 if (process.argv[2]==='--saved-status') {
@@ -59,20 +63,26 @@ if (process.argv[2]==='--saved-status') {
   const [,tempo,channels]=name.split('-');
   const {expected}=fixture(false,Number(tempo),Array.from(channels,Number),polls);
   console.log(JSON.stringify(expected.filter(([,port])=>port===0xf002).map(([u,,v])=>[u,v])));
-  process.exit(0);
-}
-
-if(process.argv[2]==='--retry425'){
+} else if(process.argv[2]==='--skip425'){
+  const batches=[];
+  for(const channels of [[],[4],[1,2,3,4,5,6,7,8]])for(const voices of [[1,3],[2,4],[1,4]])for(const busy of [false,true]){
+    for(const waiting of [false,true]){
+      const batch=fixture(false,256,channels,null,busy,voices,waiting);
+      batch.name+='-v'+voices.join('')+'-'+batch.lengths[0]+(waiting?'-wait':'');
+      batches.push(batch);
+    }
+  }
+  console.log(JSON.stringify(batches));
+} else if(process.argv[2]==='--retry425'){
   const layouts=[[1],[2],[3],[4],[5],[6],[7],[8],[1,2,3,4,5,6,7,8]];
   console.log(JSON.stringify(layouts.flatMap(channels=>[false,true].map(busy=>fixture(false,256,channels,null,busy)))));
-  process.exit(0);
+} else {
+  const batches=[];
+  for(const early of [true,false]) for(const tempo of [256,128,320]){
+    for(const channels of [[1,2,3,4,5,6,7,8],[4]]) batches.push(fixture(early,tempo,channels));
+  }
+  const result = process.argv[2]==='--oki-stop-table'
+    ? Object.fromEntries([0xf2,0xf7].map(cmd=>[cmd,Array.from({length:16},(_,mask)=>okiStop425(cmd,mask))]))
+    : batches;
+  console.log(JSON.stringify(result));
 }
-
-const batches=[];
-for(const early of [true,false]) for(const tempo of [256,128,320]){
-  for(const channels of [[1,2,3,4,5,6,7,8],[4]]) batches.push(fixture(early,tempo,channels));
-}
-const result = process.argv[2]==='--oki-stop-table'
-  ? Object.fromEntries([0xf2,0xf7].map(cmd=>[cmd,Array.from({length:16},(_,mask)=>okiStop425(cmd,mask))]))
-  : batches;
-console.log(JSON.stringify(result));

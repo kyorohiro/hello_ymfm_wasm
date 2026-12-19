@@ -1955,7 +1955,7 @@ Also measure from the retry at $06FB to the next adjacent voice trigger at $06E1
 
 Across both measurements, the timer register sequence $10, $11, $14 added 570 clocks in 33 gaps (three each for FM1 through FM7 alone and twelve with all channels). The probe checks the register sequence and the elapsed time. Browser playback uses the base delays only. Unclassified FM paths provisionally use the corresponding no-write delay. Initial interactive effects use the 719-clock interval observed in the effect loop tests.
 
-The [worklet regression](../oki-loop.test.mjs) counts actual voice starts at 48 kHz. Without FM1, the retry at frame 8 finds V1 busy. With FM1, the retry at frame 104 starts V1 again. A Stop before the next retry cancels V1 while preserving the queued V2 attack. Times are rounded to audio frames. V2 starts at frame 33 without FM and frame 129 with either FM1 or FM2. Only FM1 delays the V1 retry. See [busy destinations](#sf2ce-stop-before-bgm-restart) for the second run. Skipped slots remain unmeasured. Manual instruction stepping across batches supplies its own delay. Trace exports keep score time and do not measure audio delivery.
+The [worklet regression](../oki-loop.test.mjs) counts actual voice starts at 48 kHz. Without FM1, the retry at frame 8 finds V1 busy. With FM1, the retry at frame 104 starts V1 again. A Stop before the next retry cancels V1 while preserving the queued V2 attack. Times are rounded to audio frames. V2 starts at frame 33 without FM and frame 129 with either FM1 or FM2. Only FM1 delays the V1 retry. See [busy destinations](#sf2ce-stop-before-bgm-restart) for the second run. See [skipped OKI slots](#sf2ce-skipped-oki-slots) for nonadjacent attacks. Manual instruction stepping across batches supplies its own delay. Trace exports keep score time and do not measure audio delivery.
 
 ### SF2CE Stop before BGM restart
 
@@ -1968,3 +1968,20 @@ The same `--oki-retry425` command also runs each layout with four 2048-byte phra
 | Stop ($06BD) to same-voice trigger ($06E1) | 72 | 160 |
 
 All 108 retry gaps, 27 idle transitions, 54 transitions to Stop and 72 restarts matched after accounting for 33 timer services in the long run. The 160 clocks include sample selection at $06DB. At 48 kHz the worklet sends the pair together about two frames after Stop. The regression checks the busy bit on both sides of this gap and cancellation during it. Both editors use the same offsets. This covers BGM only. The even FM attack without Key Off before a busy destination uses the idle-path FM cost provisionally.
+
+### SF2CE skipped OKI slots
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-skip425` with the same local set. The [generator](../../../scripts/cps1_bus_probe.mjs) pairs V1→V3, V2→V4 and V1→V4. Each intervening OKI track is either absent or counting down REST 6. Cross these cases with no FM tracks, FM4 only or all eight FM tracks, and two-byte or 2048-byte samples. The [checker](../../../scripts/probe_cps1_hoot.py) measures from the first voice's retry to the destination's trigger or Stop within one score update.
+
+| Intermediate OKI slots | Retry to idle trigger | Retry to Stop |
+| --- | ---: | ---: |
+| One absent | 3196 | 3080 |
+| One waiting | 3378 | 3262 |
+| Two absent | 4529 | 4413 |
+| Two waiting | 4893 | 4777 |
+
+Units are Z80 clocks without FM writes or interrupts. Relative to adjacent voices each absent slot adds 1333 clocks and each waiting slot adds 1515. Each intervening FM attack adds 7201 clocks, or 7447 with the preceding Key Off. For V1→V4 this includes FM2 through FM6. Collect writes by FM channel so that multiple attacks in this gap remain identifiable.
+
+All 36 cases matched for 108 transitions, 216 retries and 72 Stop-to-start gaps after accounting for 154 complete timer services across those intervals. Browser playback omits interrupt cost. The [48 kHz worklet test](../oki-loop.test.mjs) checks that V4 first becomes busy at frame 69 with V2/V3 absent and frame 73 with both waiting, measured from the first V1 trigger without FM.
+
+A track executing a new rest, a tied note or a blocked request during the gap currently uses the absent-slot estimate. Waiting during a held note uses the REST countdown estimate. These paths still need separate measurements.

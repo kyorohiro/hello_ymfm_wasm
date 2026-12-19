@@ -84,7 +84,7 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
   function takeRetry() {
     const {item,commands,voice:target} = slots.retry;
     const delayClocks=intervening && 582+fmWorkClocks(intervening,2*target-2);
-    previousRetry={target,registers:[]};
+    previousRetry={target,fm:new Map()};
     intervening=undefined;
     slots.retry = null;
     return [{...item,mnemonic:'OKI retry',bytes:null,operands:[]},{writes:[],commands,delayClocks}];
@@ -94,16 +94,27 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
     if (slots?.retry && frame.executionOrder.indexOf(item.slot) >=
         frame.executionOrder.indexOf('FM'+(2*slots.retry.voice))) yield takeRetry();
     const result = dispatch(item,audible,version,phrases,voice,attenuation,slots);
-    const registers=intervening ?? previousRetry?.registers;
-    if (registers) for(const w of result.writes)registers.push(w.register);
+    if (result.writes.length && item.slot.startsWith('FM')) {
+      const ch=Number(item.slot.slice(2))-1;
+      if(previousRetry && !previousRetry.fm.has(ch))previousRetry.fm.set(ch,[]);
+      const registers=intervening ?? previousRetry?.fm.get(ch);
+      if(registers) for(const w of result.writes)registers.push(w.register);
+    }
     if (slots && result.commands.length) {
       const target=Number(item.slot.slice(3));
       // The next write is either Stop ($06BD) or an idle start ($06E1).
       // A busy start follows its Stop even for the first slot in a batch.
       const stop=result.commands.length===3;
       if(stop) result.restartClocks=160;
-      if(previousRetry?.target===target-1)
-        result.delayClocks=(stop?1747:1863)+fmWorkClocks(previousRetry.registers,2*target-3);
+      if(previousRetry && previousRetry.target<target) {
+        let clocks=stop?1747:1863;
+        // After retry V1 the driver visits FM2, OKI2, FM3, FM4, OKI3...
+        for(let v=previousRetry.target+1;v<target;v++)
+          clocks+=(frame.waitingOki & (1<<(v-1))) ? 1515 : 1333;
+        for(const [ch,registers] of previousRetry.fm)
+          clocks+=fmWorkClocks(registers,ch);
+        result.delayClocks=clocks;
+      }
       previousRetry=undefined;
       intervening=[];
       slots.retry = {item:{...item,tick:frame.tick,timeMs:frame.timeMs},

@@ -70,6 +70,32 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
     }
     messages.length=0;
   });
+  await t.test('SF2CE skips absent and waiting OKI tracks at different speeds',async()=>{
+    for(const [from,to,waiting,frame] of [[1,3,false,51],[2,4,true,53],[1,4,false,69],[1,4,true,73]]){
+      const audio=new Processor();
+      const send=data=>audio.port.onmessage({data});
+      const rom=new Uint8Array(0x40000);
+      rom.set([0,16,0,0,16,1],8);
+      const api=createSequenceApi({
+        prepare:rom=>send({rom,epoch:1}),
+        write:(_,commands,ticket,loops,retries)=>send({commands,ticket,loops,retries}),
+        stop:()=>send({epoch:2,commands:[120]})
+      });
+      const note=[['TEMPO',256],['INSTR',0],['REST',1],['NOTE',13,1],['REST',1],['END']];
+      const tracks={['OKI'+from]:note,['OKI'+to]:note};
+      if(waiting)for(let v=from+1;v<to;v++)tracks['OKI'+v]=[['REST',6],['END']];
+      const song=api.sequence.create(tracks,{okiMode:'driver',sampleBank:rom});
+      const render=n=>audio.process([],[[new Float32Array(n),new Float32Array(n)]]);
+      for(let i=0;i<=3;i++)await song.step();
+      assert.equal(audio.chip.readStatus()&15,1<<(from-1));
+      render(frame-1);
+      assert.equal(audio.chip.readStatus()&15,0);
+      render(1);
+      assert.equal(audio.chip.readStatus()&15,1<<(to-1));
+      song.stop();
+    }
+    messages.length=0;
+  });
   await t.test('a sounding BGM voice stops immediately and restarts two frames later',async()=>{
     const audio=new Processor();
     const send=data=>audio.port.onmessage({data});

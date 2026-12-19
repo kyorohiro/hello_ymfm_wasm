@@ -15,6 +15,16 @@ class Retry425Test(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'inter-slot'):
             check_retry425(log,retries,[[2,1864]])
 
+    def test_skipped_slots_with_two_interrupts(self):
+        events = [(0,'06E1','F002','10'),(582,'06FB','F002','10')]
+        events.extend((t,'003E','F000',reg) for t,reg in
+                      enumerate(['10','11','14']*2,600))
+        start = 582 + 4529 + 2*570
+        events.extend([(start,'06E1','F002','80'),(start+582,'06FB','F002','80')])
+        log = '\n'.join(f'CPS1BUS 0 {t*279365114840} {pc} W {port} {value}'
+                        for t,pc,port,value in events)
+        self.assertEqual(check_retry425(log,[[1,582],[8,582]],[[8,4529]]),2)
+
     def test_busy_slot(self):
         log = '\n'.join(f'CPS1BUS 0 {t*279365114840} {pc} W F002 {data}'
                         for t,pc,data in [(0,'06E1','10'),(582,'06FB','10'),

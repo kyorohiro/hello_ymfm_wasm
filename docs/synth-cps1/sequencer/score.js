@@ -130,7 +130,10 @@ export class Cps1Score {
     }
     this.#partial = false;
     const instructions = [];
+    let waitingOki=0;
     slots: for (const [slot, track] of this.#tracks) {
+      if(this.#version==='4.25' && slot.startsWith('OKI') && !track.ready && !track.ended)
+        waitingOki |= 1 << (Number(slot.slice(3))-1);
       try {
         while (track.ready) {
           if (this.#count >= this.#limit) throw Error('Per-tick instruction limit reached');
@@ -224,6 +227,6 @@ export class Cps1Score {
         break;
       }
     }
-    return {tick: this.#tick, tickComplete: !this.#partial, instructions, gateReleases, ...(updates.length ? {updates} : {}), fault: structuredClone(this.#fault)};
+    return {tick: this.#tick, tickComplete: !this.#partial, ...(waitingOki ? {waitingOki} : {}), instructions, gateReleases, ...(updates.length ? {updates} : {}), fault: structuredClone(this.#fault)};
   }
 }
