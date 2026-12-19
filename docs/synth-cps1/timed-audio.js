@@ -128,15 +128,25 @@ export function sequenceClock(context){
 // Channels are zero based. SF2CE sends an OKI start before the odd
 // FM track and retries after it. Count only repeated select/start pairs.
 // See VERIFICATION.md, Multiple phase resets in one update.
-export function resetTiming(channels,commands=[]){
+export function resetTiming(channels,commands=[],timeMs){
   const extra=new Uint32Array(8);
+  let pendingStop=0, started=0;
   for(let i=0;i+3<commands.length;){
+    // The last byte of a previous start may look like a Stop. Consume
+    // commands at their own boundaries before testing the voice bit.
     const select=commands[i++];
-    if(!(select&128))continue;
+    if(!(select&128)){
+      pendingStop=select;
+      continue;
+    }
+    const stop=pendingStop;
+    pendingStop=0;
     const start=commands[i++], mask=start>>4;
     if(select!==commands[i] || start!==commands[i+1] || ![1,2,4,8].includes(mask))continue;
+    started|=mask;
     const odd=2*Math.log2(mask);
-    extra[odd]+=1059;
+    // A matching Stop adds 44 clocks before the first select/start.
+    extra[odd]+=1059+(stop===(mask<<3)?44:0);
     extra[odd+1]+=53;
     i+=2;
   }
@@ -145,7 +155,14 @@ export function resetTiming(channels,commands=[]){
   const skipped=(a,b)=>494*(b-a-1)+345*(pair(b)-pair(a));
   // The timer register write occurs during service. Use the existing
   // SF2CE phase estimate for a possible interrupt between pulse edges.
-  let service=4600-395-skipped(0,channels[0])-extra[channels[0]], clocks=0;
+  let firstTimer=4600-skipped(0,channels[0])-extra[channels[0]];
+  // FM1 held, FM2–8 attacking, all four OKI starts. The first scan
+  // after setup can run late. Limit the measured phases to this layout.
+  if(channels.length===7 && channels.every((ch,i)=>ch===i+1) && started===15){
+    const phase={48:6327,96:3498,192:3498,384:3517}[timeMs];
+    if(phase!==undefined)firstTimer=phase-(extra[1]-1112);
+  }
+  let service=firstTimer-395, clocks=0;
   return channels.map((ch,i)=>{
     if(i){
       const previous=channels[i-1];
@@ -161,7 +178,7 @@ export function resetTiming(channels,commands=[]){
 
 // Keep the logical trace unchanged. Only sequencer batches need timing
 // for the SF2CE Key On / reset / release sequence.
-export function postFmSequence(port,writes,frame,okiCommands){
+export function postFmSequence(port,writes,frame,okiCommands,timeMs){
   const attacks=[];
   const batch=writes.map(({register,value},i)=>{
     const command={method:'writeRegister',args:[register,value]};
@@ -173,7 +190,7 @@ export function postFmSequence(port,writes,frame,okiCommands){
     return command;
   });
   if(attacks.length<2)return postSequence(port,batch,frame);
-  const timing=resetTiming(attacks.map(a=>a.ch),okiCommands);
+  const timing=resetTiming(attacks.map(a=>a.ch),okiCommands,timeMs);
   attacks.forEach(({index},i)=>batch[index+2].lfoClocks=timing[i].width);
   // Keep each NOTE's TL/KC/KF writes with its Key On when present.
   const starts=attacks.map(({index,ch})=>

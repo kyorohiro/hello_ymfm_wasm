@@ -5,7 +5,7 @@ import {assembleSong} from '../docs/synth-cps1/sequencer/assembler.js';
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
 import {dispatchTick} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {demoFm200,demoFm425,demoLfoBank} from '../docs/synth-cps1/sequencer/fm-audition.js';
-import {OkiSlots425} from '../docs/synth-cps1/sequencer/oki-audition.js';
+import {OkiSlots425,replaySlots} from '../docs/synth-cps1/sequencer/oki-audition.js';
 
 function fixture(early) {
   const stride=early?32:40;
@@ -53,7 +53,7 @@ function tied(early,mode,competing){
 }
 
 // Only bit 1 differs between each pair. FM2 never loads the shared depths.
-function phase(mode,reset,delay,writers=[2],oki=[]){
+function phase(mode,reset,delay,writers=[2],oki=[],busyMask){
   const table=demoLfoBank('4.25',mode);
   table.set(demoFm425.slice(0,40),40);
   if(reset) table[41]=2;
@@ -61,14 +61,27 @@ function phase(mode,reset,delay,writers=[2],oki=[]){
   for(const ch of writers)
     source.push('TRACK FM'+ch,'TEMPO 256','GATE 192','INSTR 1','REST '+delay,'NOTE 13, 3','END');
   for(const voice of oki)
-    source.push('TRACK OKI'+voice,'TEMPO 256','INSTR '+voice,'REST '+delay,'NOTE 13, 3','END');
-  const trial=trace(false,source,table,oki.length>0);
-  const commands=trial.expected.filter(([,r])=>r===0xf002).map(([, ,byte])=>byte);
-  const timing=resetTiming(writers.map(ch=>ch-1),commands);
-  return {...trial,mode,reset,delay,writers,oki,offsets:timing.map(x=>x.offset),widths:timing.map(x=>x.width)};
+    source.push('TRACK OKI'+voice,'TEMPO 256','INSTR '+voice,
+      busyMask===undefined?'REST '+delay:'NOTE 13, '+delay,'NOTE 13, 3','END');
+  const lengths=busyMask===undefined?undefined:[1,2,4,8].map(bit=>busyMask&bit?2048:18);
+  const trial=trace(false,source,table,oki.length>0,lengths);
+  const attack=trial.expected.find(([,r])=>r===1)?.[0];
+  const commands=trial.expected.filter(([t,r])=>t===attack && r===0xf002).map(([, ,byte])=>byte);
+  const timing=resetTiming(writers.map(ch=>ch-1),commands,attack*16);
+  return {...trial,mode,reset,delay,writers,oki,busyMask,lengths,offsets:timing.map(x=>x.offset),widths:timing.map(x=>x.width)};
 }
 
-function trace(early,source,table,mixed=false){
+// Match the private probe's synthetic phrase addresses and inclusive ends.
+function phraseSlots(lengths){
+  const rom=new Uint8Array(0x40000);
+  lengths.forEach((length,i)=>{
+    const start=(i+1)*4096,end=start+length-1;
+    rom.set([0,start>>8,0,0,end>>8,end&255],(i+1)*8);
+  });
+  return replaySlots('driver','4.25',rom);
+}
+
+function trace(early,source,table,mixed=false,lengths){
   const version=early?'2.00':'4.25', base=early?0x1f16:0x23b6, bank=early?0x10db:0x1222;
   const bytes=assembleSong(source.join('\n'),{version,base});
   const patch={};
@@ -78,11 +91,12 @@ function trace(early,source,table,mixed=false){
   const okiInstrumentTable=mixed?Uint8Array.from([0,...phrases].flatMap(v=>[128,v,0,0])):undefined;
   okiInstrumentTable?.forEach((v,i)=>patch[0x2222+i]=v);
   const score=Cps1Score.fromBinary(bytes,{version,base,fmInstrumentTable:table,okiInstrumentTable});
-  const audible=new Set(), slots=early?null:new OkiSlots425(), expected=[];
+  const audible=new Set(), slots=early?null:lengths?phraseSlots(lengths):new OkiSlots425(), expected=[];
   const clock=new PlaybackClock();
   while(!score.ended){
     const frame=mixed?clock.advance(score,{live:true}):score.stepTick();
     if(frame.fault) throw Error(frame.fault.message);
+    if(lengths) slots.seek(Math.round(frame.timeMs*44.1));
     for(const [,result] of dispatchTick(frame,audible,version,phrases,1,0,slots)){
       for(const {register,value} of result.writes) expected.push([frame.tick,register,value]);
       for(const byte of result.commands) expected.push([frame.tick,0xf002,byte]);
@@ -91,7 +105,11 @@ function trace(early,source,table,mixed=false){
   return {early,patch,expected};
 }
 const trials=[];
-if(process.argv[2]==='--oki-lfo'){
+if(process.argv[2]==='--restart-lfo'){
+  for(const [mode,delay] of [['vibrato',1],['tremolo',2],['vibrato',3],['tremolo',4]])
+    for(let mask=0;mask<16;mask++)
+      trials.push(phase(mode,true,delay,[2,3,4,5,6,7,8],[1,2,3,4],mask));
+}else if(process.argv[2]==='--oki-lfo'){
   const dense=[2,3,4,5,6,7,8];
   for(const [writers,delay] of [[dense,3],[[2,8],3],[[2,3,6,7,8],4],[[2,5,8],4]]){
     for(const oki of [[1],[2],[3],[4],[1,2,3,4],[2,4]])

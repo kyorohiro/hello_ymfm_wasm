@@ -3921,3 +3921,45 @@ The worklet test checks pulse edges at 48 kHz for all cases and at
 against the FM-only control. It does not mix OKI audio into that
 comparison. Busy-voice Stop/restart, SFX conflicts, other timer
 phases and absolute FM-to-OKI audio alignment remain unverified here.
+
+## SF2CE OKI retriggers during phase resets
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --restart-lfo`
+and `node --test docs/synth-cps1/sequence-phase.test.mjs`.
+The [fixture](../../../scripts/cps1_lfo_probe.mjs) starts four synthetic
+OKI phrases at update zero, then repeats them with FM2–8 attacking
+after 3, 6, 12 or 24 updates. FM1 holds a modulated note. Each phrase
+uses 18 bytes (finished) or 2,048 bytes (busy). The offline player
+derives the busy bits from sample ranges and elapsed chip clocks.
+The test covers every combination of the four lengths per delay.
+
+All 64 MAME captures matched 17,024 non-timer YM writes and 2,176
+MSM6295 command bytes by update, order, address and value. All 448
+reset pulses matched at both edges relative to the first reset.
+The comparison also checks for a timer control write inside each
+extended pulse. These are observations of the local SF2CE Z80 image.
+
+Each busy voice added a Stop before its repeated select/start pairs.
+This added 44 clocks before the odd FM slot. At update 12, with OKI2
+alone busy, FM3 reset at 10,010 clocks instead of 9,966 relative to FM2.
+An OKI1 Stop precedes the reference FM2 reset and affects timer phase.
+
+| Attack update | Estimated first timer write relative to FM2, OKI1 idle (clocks) | Busy counts extending FM7 reset from 144 to 714 clocks |
+| --- | ---: | --- |
+| 3 | 6327 | none |
+| 6 | 3498 | 0–2 |
+| 12 | 3498 | 0–2 |
+| 24 | 3517 | 0–3 |
+
+The first 12-update model missed four of the 24-update cases. With
+three Stops the timer service moved inside the pulse. In total 37
+pulses included a 570-clock service. The [timing model](../timed-audio.js)
+uses these empirical phase estimates only for the displayed attack
+times and FM2–8 with all four OKI starts. Other timings retain the
+general estimate. Different prior CPU work can change the phase even
+at the same elapsed time. This is not a cycle-accurate CPU simulation.
+
+The worklet tests cover all masks at 48 kHz. At 44.1, 48 and 96 kHz
+they compare isolated FM1 PCM for all-busy and all-finished controls.
+They do not compare MAME PCM. Near-end busy transitions, effect
+conflicts and absolute inter-chip audio timing remain outside this test.

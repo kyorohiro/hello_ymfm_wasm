@@ -478,7 +478,7 @@ export function setupSequencer($, audio) {
         at=playing ? audio.frame?.(frame.timeMs) : undefined;
         if (slots && port) fmPort = port;
         if (writes.length) {
-          postFmSequence(port,writes,at,okiCommands);
+          postFmSequence(port,writes,at,okiCommands,frame.timeMs);
           markSent(true);
         }
         if (slots && okiPort) driverPort = okiPort;

@@ -44,7 +44,7 @@ test('SF2CE shared phase resets follow the triggering FM attacks',async t=>{
         const commands=rows.filter(([,r])=>r===0xf002).map(([, ,v])=>v);
         const batch=rows.filter(([,r])=>r!==0xf002).map(([,r,v])=>
           ({register:r,value:r>32 && r<40?v&63:v}));
-        postFmSequence(port,batch,pad+tick*frames,commands);
+        postFmSequence(port,batch,pad+tick*frames,commands,tick*16);
       }
       while(currentFrame<pcm.length){
         const left=pcm.subarray(currentFrame,currentFrame+128);
@@ -124,6 +124,33 @@ test('SF2CE shared phase resets follow the triggering FM attacks',async t=>{
         const control=await render(fmOnly.expected,attack,fmOnly.offsets);
         const first=pcm.findIndex((v,i)=>v!==control[i]);
         const second=attack*Math.round(rate*0.016)+Math.round(rate*8907/3579545);
+        assert.ok(first>=second && first<second+rate*0.016);
+      }
+    }
+  }
+
+  const restarts=JSON.parse(execFileSync(process.execPath,[probe,'--restart-lfo']));
+  assert.equal(restarts.length,64);
+  const controls=new Map();
+  for(const {expected,offsets,widths,delay,busyMask} of restarts){
+    const attack=3*2**(delay-1);
+    const bytes=expected.filter(([t,r])=>t===attack && r===0xf002).map(row=>row[2]);
+    const starts=[1,2,4,8].flatMap((bit,i)=>{
+      const pair=[129+i,bit<<4];
+      return [...(busyMask&bit?[bit<<3]:[]),...pair,...pair];
+    });
+    assert.deepEqual(bytes,starts);
+    const stops=[1,2,4,8].filter(bit=>busyMask&bit).length;
+    assert.equal(widths[5],attack===3 || stops>=(attack===24?4:3)?144:714);
+    if(attack===12 && busyMask===2)assert.deepEqual(offsets,[0,10010,18625,28021,36636,46032,54647]);
+    if(attack===12 && busyMask===15)assert.deepEqual(offsets,[0,10010,18625,28065,36680,46690,54735]);
+    for(const rate of busyMask===0 || busyMask===15?[44100,48000,96000]:[48000]){
+      sampleRate=rate;
+      const pcm=await render(expected,attack,offsets,false,widths);
+      if(busyMask===0)controls.set(rate,pcm);
+      if(busyMask===15){
+        const first=pcm.findIndex((v,i)=>v!==controls.get(rate)[i]);
+        const second=attack*Math.round(rate*0.016)+Math.round(rate*9966/3579545);
         assert.ok(first>=second && first<second+rate*0.016);
       }
     }

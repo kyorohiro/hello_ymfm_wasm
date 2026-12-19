@@ -354,7 +354,7 @@ async function handleSequence(id, data) {
     else if (action === 'pause') codeAudio.pause(data.paused);
     else if (action === 'write' && codePorts) {
       const at=codeAudio.frame(data.at);
-      if (data.writes.length) postFmSequence(codePorts.fm,data.writes,at,data.commands);
+      if (data.writes.length) postFmSequence(codePorts.fm,data.writes,at,data.commands,data.at);
       if (data.commands.length || data.loops) postSequence(codePorts.oki,{commands:data.commands,ticket:data.ticket,loops:data.loops,retries:data.retries},at);
     }
     if (request && id === runId) worker?.postMessage({sequenceReply:request,value});
