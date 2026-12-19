@@ -558,6 +558,69 @@ def effect_sequence(records):
                 lengths=[2]*4+[240,160,120],observe=True)
 
 
+def check_loop425(log):
+    """Check repeated phrase 5 on V1..4 against the driver's own busy reads."""
+    last = {}
+    groups = []
+    early_idle = restarts = scans = 0
+    # The benchmark can end partway through V1..4. Only compare scans
+    # bounded by consecutive status reads.
+    log = log.rpartition(' 05D9 R F002 ')[0].rpartition('\n')[0]
+
+    def check_scan():
+        for bit,previous in last.items():
+            due = scans-previous >= 2 and not (busy & bit)
+            if due != (bit in started):
+                raise ValueError(f'Unexpected restart decision at scan {scans}, bit {bit}')
+
+    for line in log.splitlines():
+        if not line.startswith('CPS1BUS '):
+            continue
+        _,sec,frac,pc,access,port,data = line.split()
+        if port != 'F002':
+            continue
+        value = int(data,16)
+        if (pc,access) == ('05D9','R'):
+            if groups:
+                raise ValueError('Missing retry')
+            if scans:
+                check_scan()
+                last.update(dict.fromkeys(started,scans))
+            scans += 1
+            busy = value & 15
+            early_idle += sum(scans-prev == 1 and not busy & bit for bit,prev in last.items())
+            started = []
+            continue
+        if not scans or access != 'W' or pc != ('06DB','06E1','06F6','06FB')[len(groups)]:
+            raise ValueError('Unexpected OKI access')
+        groups.append((int(sec)*10**18+int(frac),value))
+        if len(groups) == 4:
+            bit = groups[1][1] >> 4
+            if bit not in (1,2,4,8) or [v for _,v in groups] != [0x85,bit<<4]*2:
+                raise ValueError('Unexpected loop pair')
+            if started and bit <= started[-1]:
+                raise ValueError('Unexpected slot order')
+            gap = ((groups[3][0]-groups[1][0])*3579545+5*10**17)//10**18
+            if gap != 719:
+                raise ValueError(f'Unexpected retry gap {gap}')
+            if bit in last:
+                restarts += 1
+            started.append(bit)
+            groups.clear()
+    if groups or len(last)!=4 or not restarts:
+        raise ValueError('Incomplete SF2CE loop capture')
+    check_scan()
+    return scans,restarts,early_idle
+
+
+def verify_loop425(root):
+    for length in (2,11,16,200,240):
+        batch = effect_sequence([(0x81,3)])
+        batch.update(okiControls=True,observe=False,lengths=[2]*4+[length])
+        log = run(root,'sf2ce',37,batch)
+        print(length,'bytes, scans/restarts/first idle polls skipped:',check_loop425(log),flush=True)
+
+
 def priority_case(first, second, priority):
     return effect_sequence([(first,3),(second,priority)])
 
@@ -1722,6 +1785,9 @@ if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[2] == '--oki-concurrent200':
         verify_concurrent200(Path(sys.argv[1]).resolve())
         sys.exit(0)
+    if len(sys.argv) == 3 and sys.argv[2] == '--oki-loop425':
+        verify_loop425(Path(sys.argv[1]).resolve())
+        sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] == '--oki-loop200':
         verify_loop200(Path(sys.argv[1]).resolve())
         sys.exit(0)
@@ -1796,6 +1862,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

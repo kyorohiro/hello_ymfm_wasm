@@ -1318,8 +1318,8 @@ dispatcher. All 1,564 command bytes matched across 30 trials, including
 This checks the decision given the poll, not prediction of poll time.
 
 The trace places each music retry between the corresponding odd and even FM
-slots, including when either slot is absent. Interactive effects send both
-pairs together. Separate Web Audio ports do not guarantee cross-chip timing.
+slots, including when either slot is absent. Initial interactive effect triggers send both
+pairs together. [Automatic restarts](#sf2ce-browser-loop-timing) schedule a separate retry. Separate Web Audio ports do not guarantee cross-chip timing.
 A worklet batch contains no emulated Z80 delay between requests, so it cannot
 reproduce an idle retry caused by a sample ending within that gap. For the
 observed range of gaps see [busy and idle voices](#oki-retries-on-busy-and-idle-voices).
@@ -1905,4 +1905,31 @@ Run `node scripts/check_cps1_loop_latency.mjs`. After the steady-loop test, trig
 | 11 | 4096–4352 | 158–268 | 5.58 ms |
 | 200 | 4096–4352 | 2541–2685 | 55.94 ms |
 
-This checks independence from page stalls after the request reaches the renderer. UI updates, Code state and new priority decisions still depend on message delivery. These figures do not model CPU load or measure physical output latency. The 4.25 driver keeps its own retry and priority logic.
+This checks independence from page stalls after the request reaches the renderer. UI updates, Code state and new priority decisions still depend on message delivery. These figures do not model CPU load or measure physical output latency. See the [4.25 follow-up](#sf2ce-browser-loop-timing) for its separate retry timing.
+
+### SF2CE browser loop timing
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-loop425` with MAME 0.289 and the same SHA-1 checked SF2CE sound program. The [probe](../../../scripts/probe_cps1_hoot.py) uses four original $81 records selecting phrase 5 at priority 3, attenuation 0. Send one per voice at frames 30, 48, 66 and 84. The sample data is synthetic. Each trial has 874 complete intervals bounded by consecutive $05D9 reads. The trailing partial interval is excluded.
+
+| Bytes | Restarts | Idle first scans with no restart |
+| ---: | ---: | ---: |
+| 2 | 1519 | 1522 |
+| 11 | 1519 | 931 |
+| 16 | 1519 | 0 |
+| 200 | 216 | 0 |
+| 240 | 183 | 0 |
+
+All 4,956 restarts matched the following rule for these isolated effects. Use the busy mask read at $05D9. Skip the first scan after a start even if already idle. On subsequent scans restart each idle owned voice in ascending order. At $06DB/$06E1 and $06F6/$06FB the same select and trigger bytes occurred twice. All 4,976 groups including the 20 initial triggers had a 719-clock trigger-to-trigger gap at 3,579,545 Hz. [ROM-free tests](../../../scripts/probe_cps1_hoot_test.py) reject a premature restart, changed retry byte or incorrect gap.
+
+The [worklet](../oki-worklet.js) approximates the timer A cadence ($C8, $00) at 14,336 clocks per scan. For automatic restarts it uses representative poll-to-trigger offsets of 934, 2378, 3822 and 5266 clocks for V1–V4, then 719 clocks to the retry. These are observed offsets from the effects-only runs. Other work in a scan can shift them, e.g. V4 also reached 6202 clocks. The two bytes in each pair are applied together, rounded to audio frames. A stop or replacement cancels pending writes for that voice. Priority handoffs share the saved-loop mechanism with 2.00. The first manual trigger and BGM batches keep their existing immediate pairs. The comparison checks the driver's decisions on measured reads, not cycle identity with browser output.
+
+Run `node scripts/check_cps1_loop_latency.mjs` for both profiles. Under the [same page stalls](#1941-browser-loop-timing), one 48 kHz Chromium run gave the following SF2CE start-to-start intervals. The final column includes the duration of the higher-priority phrase as in the [handoff test](#1941-browser-effect-handoff).
+
+| Bytes | Path | Median frames | Maximum frames | Maximum handoff (ms) |
+| ---: | --- | ---: | ---: | ---: |
+| 11 | Host | 256 | 1792 | 90.67 |
+| 11 | Worklet | 384 | 398 | 8.10 |
+| 200 | Host | 2560 | 3328 | 90.67 |
+| 200 | Worklet | 2691 | 2705 | 56.17 |
+
+All 32 SF2CE handoffs restored priority 1. The longer median on short loops reflects the two-scan minimum. [Processor tests](../oki-loop.test.mjs) check the separate retry and stop between pairs. The page test checks the reported bytes, ownership and fade controls.

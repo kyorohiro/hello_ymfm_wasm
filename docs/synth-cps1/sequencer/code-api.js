@@ -93,7 +93,7 @@ export function createSequenceApi(host) {
       const commands=groups.flatMap(g=>g.commands);
       if (!commands.length) return;
       recordEffects(groups,mnemonic);
-      host.write([],commands,slots.sent(),slots.loopPairs?.());
+      host.write([],commands,slots.sent(),slots.loopPairs());
     }
     let lastTime=0;
     function advance(single=false) {
@@ -115,7 +115,7 @@ export function createSequenceApi(host) {
           writes:group.writes,commands:group.commands});
       }
       if (trace.length > 1024) trace.splice(0,trace.length-1024);
-      if (commands.length && slots) host.write(writes,commands,slots.sent(),slots.loopPairs?.());
+      if (commands.length && slots) host.write(writes,commands,slots.sent(),slots.loopPairs());
       else if (writes.length || commands.length) host.write(writes,commands);
       delay = frame.delay;
       if (score.ended) {
@@ -145,7 +145,7 @@ export function createSequenceApi(host) {
           trace.push({tick:score.getState().tick,timeMs:lastTime,slot:'Driver',pc:null,
             mnemonic:'Fade in',writes,commands});
           if(trace.length>1024) trace.shift();
-          host.write(writes,commands,slots.sent());
+          host.write(writes,commands,slots.sent(),slots.loopPairs());
         }
         return {...fade.state};
       },

@@ -6,8 +6,8 @@ class OkiProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
     this.chip = new Oki6295AudioEngine({clock:0x80000000 + 1000000, outputSampleRate:sampleRate});
-    this.pollFrames=sampleRate*11*1024/3579545;
-    this.armed=0;
+    this.scan=[];
+    this.cooldown=0;
     this.resumed=0;
     this.loops=[];
     this.restarts=[];
@@ -71,50 +71,67 @@ class OkiProcessor extends AudioWorkletProcessor {
     return result;
   }
   setLoops(loops) {
+    // SF2CE uses timer A ($C8:0), 1941 timer B ($F5).
+    this.retryLoops=loops[0]?.commands.length===4;
+    this.pollFrames=sampleRate*(this.retryLoops ? 224*64 : 11*1024)/3579545;
     if (!this.loops.length) this.untilPoll=this.pollFrames;
+    this.scan=this.scan.filter(event=>loops.some(g=>
+      g.voice===event.group.voice && g.revision===event.group.revision));
     for(const group of loops) {
       const old=this.loops.find(g=>g.voice===group.voice);
       if(old?.revision!==group.revision) {
         this.armed &= ~(1<<(group.voice-1));
         this.resumed &= ~(1<<(group.voice-1));
+        if(this.retryLoops)this.cooldown |= 1<<(group.voice-1);
       }
     }
     this.loops=loops;
     this.loopMask=loops.reduce((mask,g)=>mask|(1<<(g.voice-1)),0);
-    this.armed &= this.loopMask;
+    this.cooldown &= this.loopMask;
     this.resumed &= this.loopMask;
     // Keep completed starts for the forced report on a new command batch.
     // An epoch change above discards reports belonging to the old song.
   }
+  scheduleScan() {
+    const idle=this.loopMask & ~this.chip.readStatus() & ~this.cooldown;
+    this.cooldown=0;
+    for(const group of this.loops) {
+      if(!(idle & (1<<(group.voice-1))))continue;
+      // Representative unloaded poll-to-trigger offsets. Earlier work in
+      // the same scan can move the actual Z80 writes later.
+      const clocks=this.retryLoops ? [934,2378,3822,5266][group.voice-1] : 200;
+      this.scan.push({group,delay:Math.round(sampleRate*clocks/3579545),retry:false});
+      if(this.retryLoops)this.scan.push({group,delay:Math.round(sampleRate*(clocks+719)/3579545),retry:true});
+    }
+  }
+  sendLoopPair({group,retry}) {
+    const bit=1<<(group.voice-1);
+    const at=retry ? 2 : 0;
+    this.command(group.commands[at],false);
+    this.command(group.commands[at+1],false);
+    if(!retry) {
+      if(this.retryLoops)this.cooldown |= bit;
+      if(group.handoff && !(this.resumed & bit)) {
+        this.resumed |= bit;
+        this.notifyHandoff=true;
+      }
+    }
+    if(retry || !this.retryLoops)this.restarts.push(group);
+  }
   renderLoops(offset,n,left,right) {
-    // 1941 timer B reload $F5. Approximate the unloaded scan on the audio
-    // clock. Keep the fractional remainder across render quanta.
     while(n>0) {
-      const step=Math.min(n,Math.ceil(this.untilPoll),this.armed ? this.delay : n);
+      const step=Math.min(n,Math.ceil(this.untilPoll),this.scan[0]?.delay ?? n);
       const pcm=this.chip.processFrames(step);
       left.set(pcm.left,offset);
       right.set(pcm.right,offset);
       offset+=step;
       n-=step;
       this.untilPoll-=step;
-      if(this.armed)this.delay-=step;
-      if(this.armed && this.delay===0) {
-        const idle=this.armed & ~this.chip.readStatus();
-        for(const group of this.loops) {
-          if(!(idle & (1<<(group.voice-1))))continue;
-          for(const byte of group.commands)this.command(byte,false);
-          this.restarts.push(group);
-          if(group.handoff && !(this.resumed & (1<<(group.voice-1)))) {
-            this.resumed |= 1<<(group.voice-1);
-            this.notifyHandoff=true;
-          }
-        }
-        this.armed=0;
-      }
+      for(const event of this.scan)event.delay-=step;
+      while(this.scan[0]?.delay===0)this.sendLoopPair(this.scan.shift());
       if(this.untilPoll<=0) {
         this.untilPoll+=this.pollFrames;
-        this.armed=this.loopMask & ~this.chip.readStatus();
-        this.delay=Math.max(1,Math.round(sampleRate*200/3579545));
+        this.scheduleScan();
       }
     }
   }

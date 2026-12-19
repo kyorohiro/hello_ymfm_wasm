@@ -194,7 +194,9 @@ try {
   await page.check('#seqLoop');
   const beforeLoop = await page.evaluate(()=>window.okiAuditions.length);
   await page.click('#seqTrigger');
-  await page.waitForFunction(n=>window.okiAuditions.length>=n+2,beforeLoop);
+  await page.waitForFunction(()=>window.okiRestarts.length>0);
+  assert.deepEqual(await page.evaluate(()=>window.okiRestarts[0]),[139,36,139,36]);
+  assert.equal(await page.evaluate(()=>window.okiAuditions.length),beforeLoop+1);
   assert.match(await page.textContent('#seqOwners'),/V2 · #11 P1/);
   const fadeTop = () => page.locator('#seqViews').evaluate(el=>el.offsetTop);
   const beforeFade = await fadeTop();
@@ -356,7 +358,10 @@ try {
   await page.selectOption('#seqPhrase','1');
   await page.selectOption('#seqOkiAtt','4');
   await page.check('#seqLoop');
-  const beforeEarly=await page.evaluate(()=>window.okiAuditions.length);
+  const beforeEarly=await page.evaluate(()=>{
+    window.okiRestarts=[];
+    return window.okiAuditions.length;
+  });
   await page.click('#seqTrigger');
   await page.waitForFunction(()=>window.okiRestarts.length>0);
   assert.deepEqual(await page.evaluate(n=>window.okiAuditions.slice(n).map(a=>a.bytes),beforeEarly),

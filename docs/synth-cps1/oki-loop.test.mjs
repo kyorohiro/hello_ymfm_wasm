@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createSequenceApi} from './sequencer/code-api.js';
 
-test('1941 loops run on the audio clock across pause, interruption, and stop',async t=>{
+test('OKI audio-clock loops, interruptions, and stops',async t=>{
   let Processor;
   const messages=[];
   Object.assign(globalThis,{
@@ -13,6 +13,37 @@ test('1941 loops run on the audio clock across pause, interruption, and stop',as
   });
   t.after(()=>{for(const key of ['sampleRate','currentFrame','AudioWorkletProcessor','registerProcessor'])delete globalThis[key];});
   await import('./oki-worklet.js');
+  await t.test('SF2CE skips the first idle scan and cancels an outstanding retry on stop',()=>{
+    const audio=new Processor();
+    const send=data=>audio.port.onmessage({data});
+    const rom=new Uint8Array(0x40000);
+    rom.set([0,16,0,0,16,1],8);
+    const commands=[129,16,129,16];
+    const loops=[{voice:1,revision:1,commands}];
+    const writes=[];
+    let frame=0;
+    const original=audio.chip.command.bind(audio.chip);
+    audio.chip.command=byte=>{writes.push([frame,byte]);original(byte);};
+    const render=n=>{
+      for(let i=0;i<n;i++){
+        frame++;
+        audio.process([],[[new Float32Array(1),new Float32Array(1)]]);
+      }
+    };
+    send({epoch:1,rom});
+    send({ticket:1,loops,commands});
+    render(397);
+    assert.equal(writes.length,4);
+    render(11);
+    assert.deepEqual(writes.slice(4),[[398,129],[398,16],[407,129],[407,16]]);
+    render(374);
+    assert.equal(writes.length,10);
+    send({ticket:2,commands:[8],loops:[]});
+    render(512);
+    assert.equal(writes.length,11);
+    assert.equal(audio.chip.readStatus()&15,0);
+    messages.length=0;
+  });
   const audio=new Processor();
   const send=data=>audio.port.onmessage({data});
   const writes=[];
@@ -83,8 +114,8 @@ test('1941 loops run on the audio clock across pause, interruption, and stop',as
   assert.equal(song.getState().oki.effectMask,8);
   // A pending restart is cancelled even in the three-frame trigger gap.
   song.effect(4,2,{priority:8});
-  for(let i=0;i<6 && !audio.armed;i++)render(Math.ceil(audio.untilPoll));
-  assert.equal(audio.armed,8);
+  for(let i=0;i<6 && !audio.scan.length;i++)render(Math.ceil(audio.untilPoll));
+  assert.equal(audio.scan[0].group.voice,4);
   song.stopEffects(4);
   render(256);
   flush();

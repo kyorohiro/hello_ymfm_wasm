@@ -96,7 +96,7 @@ export function setupSequencer($, audio) {
     if (!fade || !driverPort || pendingAudio) return;
     const {writes,commands} = fade.send(command,value,slots);
     if (writes.length) sendFm(fmPort,writes);
-    if (commands.length) driverPort.postMessage({commands,ticket:slots.sent()});
+    if (commands.length) driverPort.postMessage({commands,ticket:slots.sent(),loops:slots.loopPairs()});
     if (writes.length || commands.length) {
       const state = score.getState();
       const groups = [];
@@ -140,7 +140,7 @@ export function setupSequencer($, audio) {
     showOwners();
     const commands = groups.flatMap(g=>g.commands);
     if (!commands.length) return;
-    driverPort.postMessage({commands,ticket:slots.sent(),loops:slots.loopPairs?.()});
+    driverPort.postMessage({commands,ticket:slots.sent(),loops:slots.loopPairs()});
     recordEffects(groups);
   }
   function recordEffects(groups) {
@@ -447,7 +447,7 @@ export function setupSequencer($, audio) {
         }
         if (slots && okiPort) driverPort = okiPort;
         if (okiCommands.length) {
-          okiPort.postMessage({commands:okiCommands,ticket:slots?.sent(),loops:slots?.loopPairs?.()});
+          okiPort.postMessage({commands:okiCommands,ticket:slots?.sent(),loops:slots?.loopPairs()});
           markSent(false);
         }
       }

@@ -68,6 +68,18 @@ export class OkiSlots425 {
   music(voice,phrase,attenuation) {
     return this.slots[voice-1].active ? [] : this.start({voice,phrase,attenuation},this.savedBusy ?? this.busy);
   }
+  // A command for another voice changes the batch ticket but must leave
+  // a completed handoff on this voice observable until the host catches up.
+  revisions = [0,0,0,0];
+  loopPairs() {
+    return this.slots.flatMap(({active,saved},i)=>active && saved ?
+      [{voice:i+1,revision:this.revisions[i],handoff:active!==saved,
+        commands:this.loopCommands(saved)}] : []);
+  }
+  loopCommands({voice,phrase,attenuation}) {
+    const pair=okiStartBytes(phrase,voice,attenuation);
+    return pair.concat(pair);
+  }
   startEffect(effect) {
     const commands = this.start(effect);
     return commands.concat(commands.slice(-2));
@@ -78,10 +90,16 @@ export class OkiSlots425 {
       throw RangeError('Expected priority 0–255 and a boolean loop flag');
     const slot = this.slots[voice-1];
     const effect = {voice,phrase,attenuation,priority,loop};
+    this.deferred=false;
     if (priority<slot.priority) {
-      if (slot.active && loop && priority && priority>=(slot.saved?.priority ?? 0)) slot.saved=effect;
+      if (slot.active && loop && priority && priority>=(slot.saved?.priority ?? 0)) {
+        slot.saved=effect;
+        this.deferred=true;
+        this.revisions[voice-1]++;
+      }
       return [];
     }
+    this.revisions[voice-1]++;
     if (loop) slot.saved = priority ? effect : null;
     else if (slot.saved?.priority===priority) slot.saved=null;
     if (this.retry?.voice === voice) this.retry = null;
@@ -89,11 +107,15 @@ export class OkiSlots425 {
     slot.priority=priority;
     return this.startEffect(effect);
   }
-  poll(ticket,busy,localMask=0) {
+  poll(ticket,busy,localMask=0,resumed=0) {
     if (!ticket || ticket!==this.ticket) return [];
     this.busy=busy&15;
     const restarts=[];
     this.slots.forEach((slot,i)=>{
+      if (slot.saved && (localMask & resumed & (1<<i))) {
+        slot.active=slot.saved;
+        slot.priority=slot.saved.priority;
+      }
       if (!slot.active || ((this.busy|localMask) & (1<<i))) return;
       slot.active=slot.saved;
       slot.priority=slot.active?.priority ?? 0;
@@ -120,29 +142,11 @@ export class OkiSlots425 {
 // 1941 shares priority and loop retention with SF2CE. Only effects use
 // these slots here. The playback clock handles deferred BGM starts.
 export class OkiSlots200 extends OkiSlots425 {
-  // A command for another voice changes the batch ticket but must leave
-  // a completed handoff on this voice observable until the host catches up.
-  revisions = [0,0,0,0];
-  loopPairs() {
-    return this.slots.flatMap(({active,saved},i)=>active && saved ?
-      [{voice:i+1,revision:this.revisions[i],handoff:active!==saved,
-        commands:okiStartBytes(saved.phrase,i+1,saved.attenuation)}] : []);
-  }
-  poll(ticket,busy,localMask=0,resumed=0) {
-    if (!ticket || ticket!==this.ticket) return [];
-    this.slots.forEach((slot,i)=>{
-      if (slot.saved && (localMask & resumed & (1<<i))) {
-        slot.active=slot.saved;
-        slot.priority=slot.saved.priority;
-      }
-    });
-    return super.poll(ticket,busy,localMask);
+  loopCommands({voice,phrase,attenuation}) {
+    return okiStartBytes(phrase,voice,attenuation);
   }
   effect(voice,phrase,settings={}) {
-    const previous=this.slots[voice-1]?.saved;
     const commands=super.effect(voice,phrase,settings);
-    this.deferred=!commands.length && previous!==this.slots[voice-1].saved;
-    if (commands.length || this.deferred) this.revisions[voice-1]++;
     // Priority zero triggers the chip but leaves $D084–87 clear for BGM.
     if (commands.length && settings.priority===0) this.slots[voice-1].active=null;
     return commands;

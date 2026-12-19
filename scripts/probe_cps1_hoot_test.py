@@ -2,7 +2,7 @@
 """ROM-free checks for 1941 and SF2CE status and ownership probes."""
 import unittest
 
-from probe_cps1_hoot import check_concurrent200, check_loop200, stop_trace, verify_stops, verify_effect, check_priority, check_extended, extended_cases, check_song, check_multi
+from probe_cps1_hoot import check_loop425, check_concurrent200, check_loop200, stop_trace, verify_stops, verify_effect, check_priority, check_extended, extended_cases, check_song, check_multi
 
 
 class Loop200Test(unittest.TestCase):
@@ -88,6 +88,33 @@ class ConcurrentLoopTest(unittest.TestCase):
                         ('077B R F002 F0','088C W F002 08')]:
             with self.subTest(change=new), self.assertRaises(ValueError):
                 check_concurrent200(self.capture().replace(old,new,1),self.trial)
+
+
+class Loop425Test(unittest.TestCase):
+    def capture(self,early=False,gap=719):
+        rows=[]
+        def emit(t,pc,op,data):
+            rows.append(f'CPS1BUS 0 {t*279365114840} {pc} {op} F002 {data:02X}')
+        for scan in range(4):
+            base=scan*14336
+            emit(base,'05D9','R',240)
+            if scan in (0,1 if early else 2):
+                for i in range(4):
+                    t=base+900+1500*i
+                    emit(t-30,'06DB','W',133)
+                    emit(t,'06E1','W',16<<i)
+                    emit(t+gap-26,'06F6','W',133)
+                    emit(t+gap,'06FB','W',16<<i)
+        return '\n'.join(rows)
+
+    def test_skip_idle_after_start(self):
+        self.assertEqual(check_loop425(self.capture()),(3,4,4))
+
+    def test_reject_early_start_and_wrong_retry(self):
+        for log in (self.capture(True),self.capture(gap=718),
+                    self.capture().replace('06F6 W F002 85','06F6 W F002 86',1)):
+            with self.assertRaises(ValueError):
+                check_loop425(log)
 
 
 class StopProbeTest(unittest.TestCase):

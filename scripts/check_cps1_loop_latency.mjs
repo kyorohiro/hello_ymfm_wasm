@@ -38,8 +38,8 @@ try{
   const page=await browser.newPage();
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.click('button');
-  for(const length of [11,200]){
-    const results=await page.evaluate(async length=>{
+  for(const version of ['2.00','4.25'])for(const length of [11,200]){
+    const results=await page.evaluate(async ({version,length})=>{
       const {createSequenceApi}=await import('/synth-cps1/sequencer/code-api.js');
       const context=new AudioContext({sampleRate:48000});
       await context.audioWorklet.addModule('/measure.js');
@@ -73,7 +73,7 @@ try{
           if(data.voices)api.reportOki(data.ticket,+data.voices[0].playing,data.local);
         };
         const song=api.sequence.create({OKI1:[['REST',2],['END']]},
-          {version:'2.00',okiMode:'driver',sampleBank:rom});
+          {version,okiMode:'driver',sampleBank:rom});
         await song.step();
         song.effect(1,1,{loop:true});
         const block=setInterval(()=>{const end=performance.now()+35;while(performance.now()<end){}},120);
@@ -90,19 +90,22 @@ try{
         }
         song.stop();
         node.disconnect();
-        results.push({local,length,starts,median:gaps[Math.floor(gaps.length/2)],max:gaps.at(-1),
+        results.push({version,local,length,starts,median:gaps[Math.floor(gaps.length/2)],max:gaps.at(-1),
           resumed:handoffs.length,minResume:Math.min(...handoffs),maxResume:Math.max(...handoffs)});
       }
       await context.close();
       return results;
-    },length);
+    },{version,length});
     console.table(results);
     assert.ok(results.every(r=>r.starts>10 && r.resumed===8));
-    const period=48000*11*1024/3579545;
+    const retry=version==='4.25';
+    const period=48000*(retry?224*64:11*1024)/3579545;
+    const offset=Math.round(48000*(retry?934:200)/3579545);
     const duration=length*2*132*48000/1e6;
-    assert.ok(results[1].minResume>=duration-7 && results[1].maxResume<=duration+period+10,
-      'Local handoff outside one scan of sample end');
-    const ticks=Math.ceil(length*2*132*48000/1e6/period);
-    assert.ok(results[1].max<=Math.ceil(ticks*period)+3,'Local loop missed its scan');
+    assert.ok(results[1].minResume>=duration-7 && results[1].maxResume<=Math.max(duration+period+offset+7,retry?2*period+offset+1:0),
+      'Local handoff outside expected scan window');
+    const ticks=Math.max(retry?2:1,Math.ceil((duration+offset)/period));
+    assert.ok(Math.abs(results[1].median-ticks*period)<1,'Unexpected loop cadence');
+    assert.ok(results[1].max<=Math.ceil(ticks*period)+offset,'Local loop missed its scan');
   }
 }finally{await browser?.close();server.close();}

@@ -161,12 +161,15 @@ await song.play();
 - `stopEffects()` uses the ownership mask. `stopEffects(voice)` targets one
   physical slot and retains priority on V3/V4. Transport Stop resets all slots.
 - `getState().oki` exposes busyMask, effectMask and four slots with active
-  and saved effects. Bit 0 is V1. Live restarts use renderer status reports.
+  and saved effects. Bit 0 is V1. In Sequencer and Code the worklet restarts
+  saved loops on the audio clock and reports the restored owner. For 4.25
+  it skips the first scan after a start and sends the retry about 0.20 ms
+  after each automatic restart. See [SF2CE loop timing](VERIFICATION.md#sf2ce-browser-loop-timing).
   `savedBusyMask` holds the BGM stop decision snapshot for the current score
   tick, even across Step instruction calls. A second select/trigger pair appears
   as **OKI retry** after the odd FM slot. It uses the same source PC and
   consumes no additional score instruction. The chip ignores busy starts.
-  The two requests share a preview timestamp. Very short samples may differ
+  The two BGM requests share a preview timestamp. Very short samples may differ
   from Z80 playback if they would have ended between the requests.
   Trace entries for effects use the latest score time and a null PC.
 - Export and CLI replay use the selected routing and sample lengths at 1 MHz
