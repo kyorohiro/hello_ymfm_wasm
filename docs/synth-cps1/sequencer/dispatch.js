@@ -101,7 +101,7 @@ function gate425(factor,duration,previous,afterZeroWait) {
   return {ticks,keyOff,lastAtAttack:ticks===duration-1,
     // After a zero wait the driver takes the zero-mask path instead
     // of a normal first attack or the 59-clock repeated attack.
-    extra:6*(bits-2)+(afterZeroWait?-223:previous && !keyOff?59:0)};
+    extra:6*(bits-2)+(afterZeroWait?-223:previous && !previous.restUntil && !keyOff?59:0)};
 }
 
 function regular425(rows,fmCount,tempo) {
@@ -313,10 +313,14 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
     if(gates && item.slot.startsWith('FM')) {
       const ch=Number(item.slot.slice(2))-1;
       if(item.mnemonic==='REST' || item.mnemonic==='END')gates.delete(ch);
+      // Keep the silent interval distinct from a sustained gate. Measured
+      // with table zero selectors 1–3 in the SF2CE loop probe.
+      if(loopFm && item.mnemonic==='REST' && item.durationTable===0 && item.durationTicks<=8)
+        gates.set(ch,{restStart:frame.tick,restUntil:frame.tick+item.durationTicks});
       if(item.fmGate) {
         const {factor,duration}=item.fmGate;
         const gate=regular?.gates.get(ch) ?? gate425(factor,duration,gates.get(ch),item.afterZeroWait);
-        gates.set(ch,{...gate,twoTick:item.durationTable===0 && duration===2,end:frame.tick+duration,release:frame.tick+gate.ticks});
+        gates.set(ch,{...gate,tableZero:item.durationTable===0 && duration<=8,end:frame.tick+duration,release:frame.tick+gate.ticks});
       }
     }
     if((!regular && intervening) || (regular && frame.tick===regular.next)) {
@@ -397,12 +401,15 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
   if(loopFm) {
     slots.loopTick=frame.tick;
     slots.loopFm.clear();
+    for(const [ch,gate] of gates) {
+      if(gate.restUntil>frame.tick)slots.loopFm.set(ch,gate.restStart===frame.tick ? 784 : 317);
+    }
     for(const [ch,regs] of loopFm) {
       const work=fmWorkClocks(regs,ch,gates,frame.tick,true);
       // Repeated attacks in the SF2CE loop probe cost 13 clocks less
       // than the corresponding inter-OKI estimate. See VERIFICATION.md.
-      // The two-tick table takes 32 more clocks on a repeated attack.
-      const tableWork=regs.length===7 && gates?.get(ch)?.twoTick ? 32 : 0;
+      // Duration table zero takes 32 more clocks on a repeated attack.
+      const tableWork=regs.length===7 && gates?.get(ch)?.tableZero ? 32 : 0;
       if(work) slots.loopFm.set(ch,work+tableWork);
     }
   }

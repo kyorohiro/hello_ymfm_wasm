@@ -221,3 +221,45 @@ test('SF2CE light FM load follows idle passes and the running MAME sample clock'
   }
   assert.deepEqual(returns,[355,350,335,341,292,291,226]);
 });
+
+test('SF2CE sparse FM placement changes OKI command offsets at the same track count',()=>{
+  const script=fileURLToPath(new URL('./cps1_fade_probe.mjs',import.meta.url));
+  const trials=JSON.parse(execFileSync(process.execPath,[script,'--loop-sparse-work'],
+    {maxBuffer:8*1024*1024}));
+  assert.equal(new Set(trials.map(t=>[t.fmMask,t.voice].join(':'))).size,48);
+  let returns=0,writes=0;
+  for(const {fmMask,voice,manualPoll,timing,fmWrites,shift} of trials){
+    const keys=fmWrites[3].filter((_,i)=>i%14===13);
+    assert.deepEqual(keys,Array.from({length:8},(_,i)=>0x78+i).filter((_,i)=>fmMask&(1<<i)));
+    writes+=fmWrites.slice(0,Math.floor((299+shift)/4)).reduce((n,w)=>n+w.length/2,0);
+    returns+=timing.slice(manualPoll+2,300).filter(e=>!e.busy).length;
+    if(voice===2 && [7,0x85].includes(fmMask)){
+      assert.equal(timing[138].busy,false);
+      assert.equal(timing[138].interval,7786);
+      assert.equal(timing[138].clocks,fmMask===7 ? 2343 : 2305);
+    }
+  }
+  assert.equal(writes,54516);
+  assert.equal(returns,1569);
+});
+
+test('SF2CE independent FM durations and silent rests change poll and OKI retry clocks',()=>{
+  const script=fileURLToPath(new URL('./cps1_fade_probe.mjs',import.meta.url));
+  const trials=JSON.parse(execFileSync(process.execPath,[script,'--loop-independent-work'],
+    {maxBuffer:8*1024*1024}));
+  assert.equal(trials.length,40);
+  const scans=(mask,voice)=>trials.find(t=>t.fmMask===mask && t.voice===voice).timing;
+  // Two longer notes each need the extra 32 clocks on table zero.
+  assert.equal(scans(7,1)[85].interval,28992);
+  // The fourth part rests for 2, 4 or 8 ticks before its next attack.
+  for(const [mask,expected] of [[0x55,[29309,15424]],[0x0f,[21848,21848]],[0x87,[21848,14957]]]){
+    const timing=scans(mask,1);
+    assert.equal(timing[93].interval,15424);
+    assert.equal(timing[97].interval,14343);
+    assert.deepEqual([timing[101].interval,timing[109].interval],expected);
+  }
+  // Only FM7's rest falls between the two V4 trigger writes.
+  assert.equal(scans(0x55,4)[94].retry,2073);
+  assert.equal(scans(0xaa,4)[94].retry,1289);
+  assert.equal(trials.reduce((n,t)=>n+t.timing.slice(t.manualPoll+2,300).filter(e=>!e.busy).length,0),1381);
+});

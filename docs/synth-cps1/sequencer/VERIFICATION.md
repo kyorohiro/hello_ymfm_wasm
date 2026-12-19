@@ -3070,3 +3070,70 @@ startup scans checked for FM address counts. All 70 manual starts and
 shifted effect and 136 shifted song traces still passed on replay.
 Sparse FM layouts, different instruments and browser delivery remain
 outside this comparison.
+
+### SF2CE sparse FM tracks
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-loop-sparse-work425`
+with local SF2CE data. The ROM-free regression is in
+`scripts/cps1_bus_probe.test.mjs`. Bit zero selects FM1. Each active
+track points to the same test phrase used above. Masks in hex:
+
+| Active tracks | Masks |
+| ---: | --- |
+| 1 | 80, 01 |
+| 3 | 85, 07, 54, A8 |
+| 4 | 55, AA, 0F, F0 |
+| 7 | 7F, FE |
+
+For each mask, request the song at frame 24, 29, 38 or 40 for OKI
+V1, V2, V3 or V4 respectively. Send the looping 63-byte effect at
+frame 61. Compare 299 closed status intervals per two-second run,
+starting at the first poll after the song latch read. Pair YM address
+and data writes at F000/F001, excluding timer registers 10, 11 and
+14 (hex). Check register, value and order inside each interval,
+including intervals with no expected FM writes. The YM comparison
+does not measure individual write offsets within the interval.
+
+Across 48 MAME runs, all 14352 intervals and 54516 YM register/value
+pairs matched. All 48 manual triggers and 1569 automatic returns matched
+the predicted poll, OKI command order, trigger offset and retry delay.
+At V2 poll 138 both masks 07 and 85 took 7786 clocks to the next
+poll. The trigger arrived 2343 clocks after the read with FM1/2/3
+and 2305 with FM1/3/8. Counting active tracks alone would miss the
+38-clock difference. Both retries followed 757 clocks later.
+
+The existing timing model passed without changes. The 70 contiguous
+light-load captures also passed on replay. Independent FM rhythms,
+other instrument records and browser delivery remain unverified here.
+
+### SF2CE independent FM rhythms
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-loop-independent-work425`.
+The ROM-free timing regression is in `scripts/cps1_bus_probe.test.mjs`.
+Use the sparse probe's four song/effect phases and 299 closed intervals.
+After the same initial rest and nine two-tick notes on every track,
+the first three active FM tracks repeat notes of 2, 4 and 8 ticks
+respectively. The optional fourth alternates a two-tick note with a rest.
+
+| Masks (hex) | Fourth part | V1 poll 101 / 109 interval (Z80 clocks) |
+| --- | --- | --- |
+| 07, 85, 54, A8 | absent | 21531 / 14640 |
+| 55, AA | rest 2 ticks | 29309 / 15424 |
+| 0F, F0 | rest 4 ticks | 21848 / 21848 |
+| 87, 4B | rest 8 ticks | 21848 / 14957 |
+
+The former two-tick correction missed 64 clocks at V1 poll 85 on
+mask 07 (28928 predicted, 28992 observed). Both longer seven-write
+attacks also cost 32 extra clocks on table zero. At poll 93 mask 55
+needed 408 more clocks than an ordinary 376-clock wait. Model the
+silent REST as 784 clocks, subsequent rest waits as 317, and the next
+attack without the repeated-note surcharge of 59. V4 poll 94 confirms
+the placement: the retry took 2073 clocks with FM7 resting and 1289
+with FM8 resting. The first trigger took 13110 clocks in both cases.
+
+After correction, all 11960 intervals, 30730 non-timer YM writes
+(register, data and order within scans), 40 manual triggers and 1381
+automatic returns matched across 40 local MAME runs. The previous 48
+sparse captures passed on replay. These costs are for the tested
+4.25 loop path with table zero selectors 1–3. Longer rests, different
+gate factors and real-time browser delivery remain separate checks.

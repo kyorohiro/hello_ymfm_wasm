@@ -104,6 +104,17 @@ class Retry425Test(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'latch phase'):
                 check_loop_work425('\n'.join(lines),trial,check_busy=True)
 
+    def test_sparse_probe_checks_fm_order_and_values_with_timer_writes(self):
+        trial=dict(voice=1,shift=3,fmWrites=[[40,14,48,0]])
+        poll='CPS1BUS 0 0 05D9 R F002 F0'
+        for actual,index in [([(48,0),(40,14)],1), ([(40,14),(48,1)],2)]:
+            lines=[poll]
+            for reg,value in [(0x14,0x15),*actual]:
+                lines.extend([f'CPS1BUS 0 0 06A0 W F000 {reg:02X}',
+                              f'CPS1BUS 0 0 06A6 W F001 {value:02X}'])
+            with self.assertRaisesRegex(ValueError,f'Poll 1 FM write {index}:'):
+                check_loop_work425('\n'.join(lines+[poll]),trial)
+
     def test_rhythm_probe_rejects_early_idle_and_missed_restart(self):
         trial=dict(voice=1,timing={65:dict(busy=False),66:dict(busy=False)})
         setup=['CPS1BUS 0 0 05D9 R F002 F0']*64+['CPS1BUS 0 0 06E1 W F002 10']

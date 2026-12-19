@@ -149,7 +149,9 @@ function shiftedEffect(groups,voice,sendFrame,effectLength,songFrame=30,tracks=8
   return {timing,manualPoll,latch,origin,shift};
 }
 
-const light=process.argv[2]==='--loop-light-work';
+const independent=process.argv[2]==='--loop-independent-work';
+const sparse=independent || process.argv[2]==='--loop-sparse-work';
+const light=sparse || process.argv[2]==='--loop-light-work';
 const songShift=light || process.argv[2]==='--loop-song-work';
 const shifted=songShift || process.argv[2]==='--loop-shift-work';
 const sustained=shifted || process.argv[2]==='--loop-sustained-work';
@@ -164,7 +166,11 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
   if(mixedWork)cases.push([1,2,0,1,18,9],[1,2,0,1,18,8,2],[1,1,0,1,18,8,2]);
   // Each letter is one OKI track. FM7 follows the last tested effect retry.
   const rhythms=['R','T','NN','NNN','NNNN','RTN','NTR','TNR'];
-  const layouts=light ? [1,2,3,4,5,6,7].flatMap(ch=>[1,2,3,4].map(voice=>({ch,voice,pattern:''})))
+  // Matched widths with different FM neighbours before and between OKI pairs.
+  const masks=independent ? [0x07,0x85,0x54,0xa8,0x55,0xaa,0x0f,0xf0,0x87,0x4b] : [0x85,0x07,0x54,0xa8,0x80,0x01,0x55,0xaa,0x0f,0xf0,0x7f,0xfe];
+  const layouts=sparse ? masks.flatMap(fmMask=>[1,2,3,4].map(voice=>({
+    fmMask,ch:fmMask.toString(2).match(/1/g).length,voice,pattern:''})))
+    : light ? [1,2,3,4,5,6,7].flatMap(ch=>[1,2,3,4].map(voice=>({ch,voice,pattern:''})))
     : shifted ? [1,2,3,4].map(voice=>({ch:8,voice,pattern:''}))
     : loadWork ? (sustained ? [7,8] : [3,4,5,6,7,8]).flatMap(ch=>[1,2,3,4].map(voice=>({ch,voice,pattern:''})))
     : rhythmWork ? rhythms.flatMap(pattern=>[1,2,3].map(voice=>
@@ -176,7 +182,7 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
   if(sustained && !shifted)for(const effectLength of [80,100,120]){
     for(const voice of [1,2,3,4])layouts.push({ch:8,voice,pattern:'',effectLength});
   }
-  for(const {ch,voice,gate,oki,effectLength=63,length=18,volume=8,rest=3,pattern} of layouts){
+  for(const {ch,fmMask,voice,gate,oki,effectLength=63,length=18,volume=8,rest=3,pattern} of layouts){
     const source=['TRACK FM'+(loadWork ? 1 : ch),'TEMPO 256','INSTR 0','VOL 127',...(gate?['GATE '+gate]:[]),
       'REST 1',...(sustained ? ['TOGGLE_TABLE'] : []),...Array(sustained ? 104 : 105).fill('NOTE 13, 1'),'END'];
     for(const [i,kind] of [...pattern].entries()){
@@ -188,11 +194,27 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
     }
     const options={version:'4.25',base:0x23b6,fmInstrumentTable:record,
       okiInstrumentTable:Uint8Array.of(128,0,0,0,128,1,0,0)};
+    if(independent){
+      // Share the startup, then separate attacks, waits and note releases.
+      const prefix=['TEMPO 256','INSTR 0','VOL 127','REST 1','TOGGLE_TABLE',...Array(9).fill('NOTE 13, 1')];
+      const rest=({0x0f:2,0xf0:2,0x87:3,0x4b:3})[fmMask] ?? 1;
+      const parts=[['NOTE 13, 1'],['NOTE 13, 2'],['NOTE 13, 3'],['NOTE 13, 1','REST '+rest]];
+      source.length=0;
+      let part=0;
+      for(let i=0;i<8;i++)if(fmMask & (1<<i)){
+        const rhythm=parts[part++];
+        source.push('TRACK FM'+(i+1),...prefix,...Array.from({length:80},(_,j)=>rhythm[j%rhythm.length]),'END');
+      }
+    }
     const bytes=assembleSong(source.join('\n'),options);
-    if(loadWork)for(let i=1;i<ch;i++)bytes.copyWithin(1+2*i,1,3);
+    if(loadWork && !independent){
+      const pointer=bytes.slice(1,3);
+      const mask=fmMask ?? (1<<ch)-1;
+      for(let i=0;i<8;i++)bytes.set(mask & (1<<i) ? pointer : [0,0],1+2*i);
+    }
     const score=Cps1Score.fromBinary(bytes,options);
     const clock=new PlaybackClock(), slots=new OkiSlots425(), audible=new Set();
-    const shiftGroups=[],edits={}, timing=[],music={},offsets={};
+    const shiftGroups=[],fmWrites=[],edits={}, timing=[],music={},offsets={};
     // Predict from the initial phase without feeding back observed polls.
     const duration=effectLength*2*132*3579545/1e6;
     // Estimated manual request lateness for this fixture only. The
@@ -213,6 +235,8 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
       if(length===18)slots.busy &= slots.mask;
       const frame=clock.advance(score,{effectMask:slots.mask});
       const groups=Array.from(dispatchTick(frame,audible,'4.25',[1],1,0,slots));
+      if(sparse && tick<75)
+        fmWrites.push(groups.flatMap(([,g])=>g.writes.flatMap(w=>[w.register,w.value])));
       const commands=groups.flatMap(([,g])=>g.commands);
       if(commands.length){
         music[4*(tick+1)]=commands;
@@ -240,7 +264,11 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
       }
     }
     const trial={ch,voice,gate,oki,length,volume,rest,pattern,overloaded,effectLength,patch:edits,timing,music,offsets};
-    if(light){
+    if(sparse){
+      const songFrame=[24,29,38,40][voice-1];
+      trials.push({...trial,fmMask,fmWrites,songFrame,sendFrame:61,
+        ...shiftedEffect(shiftGroups,voice,61,effectLength,songFrame,ch)});
+    }else if(light){
       const frames=voice===2 ? [29] : voice===3 ? [38] : [24,31,35,40];
       for(const songFrame of frames)
         trials.push({...trial,songFrame,sendFrame:61,...shiftedEffect(shiftGroups,voice,61,effectLength,songFrame,ch)});
