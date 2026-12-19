@@ -2,7 +2,23 @@
 """ROM-free checks for 1941 and SF2CE status and ownership probes."""
 import unittest
 
-from probe_cps1_hoot import check_loop425, check_concurrent200, check_loop200, stop_trace, verify_stops, verify_effect, check_priority, check_extended, extended_cases, check_song, check_multi
+from probe_cps1_hoot import check_retry425, check_loop425, check_concurrent200, check_loop200, stop_trace, verify_stops, verify_effect, check_priority, check_extended, extended_cases, check_song, check_multi
+
+
+class Retry425Test(unittest.TestCase):
+    def test_timer_service(self):
+        log = '\n'.join([
+            'CPS1BUS 0 0 06E1 W F002 10',
+            *[f'CPS1BUS 0 {i*279365114840} 003E W F000 {reg}'
+              for i,reg in enumerate(('10','11','14'),1)],
+            f'CPS1BUS 0 {8353*279365114840} 06FB W F002 10',
+        ])
+        expected = [[1,7783]]
+        self.assertEqual(check_retry425(log,expected),1)
+        for bad in (log.replace('F000 11','F000 12'),log[:-2]+'20',
+                    log.replace(str(8353*279365114840),str(8354*279365114840))):
+            with self.assertRaises(ValueError):
+                check_retry425(bad,expected)
 
 
 class Loop200Test(unittest.TestCase):

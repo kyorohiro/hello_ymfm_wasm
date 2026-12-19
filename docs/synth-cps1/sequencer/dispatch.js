@@ -46,20 +46,49 @@ export function dispatch(item, audible, version, phrases, voice, attenuation, sl
   return {patch,writes,commands};
 }
 
+// SF2CE effect records send two pairs, optionally preceded by Stop.
+export function effectRetries(groups) {
+  let offset=0;
+  const retries=[];
+  for (const {commands} of groups) {
+    offset+=commands.length;
+    if (commands.length===4 || commands.length===5) retries.push({offset:offset-2,clocks:719});
+  }
+  return retries;
+}
+
+// Measured paths without timer service. Unclassified FM paths retain
+// the short baseline rather than extrapolating a cost per register.
+export function musicRetryClocks(registers,voice) {
+  const ch=2*(voice-1);
+  const note=[96+ch,104+ch,112+ch,120+ch,40+ch,48+ch,8];
+  const keyOff=registers.length===8 && registers[0]===8;
+  const offset=keyOff ? 1 : 0;
+  if(registers.length===7+offset && note.every((r,i)=>registers[i+offset]===r))
+    return keyOff ? 8029 : 7783;
+  return 582;
+}
+
 // SF2CE polls once, then visits OKI1, FM1, retry 1, FM2, OKI2, ...
 // A retry is a second select/trigger pair, never another stop or score fetch.
 export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,slots) {
+  // A manual Step may have sent the first pair in a previous batch.
+  let intervening;
   function takeRetry() {
-    const {item,commands} = slots.retry;
+    const {item,commands,voice:target} = slots.retry;
+    const retryClocks=intervening && musicRetryClocks(intervening,target);
+    intervening=undefined;
     slots.retry = null;
-    return [{...item,mnemonic:'OKI retry',bytes:null,operands:[]},{writes:[],commands}];
+    return [{...item,mnemonic:'OKI retry',bytes:null,operands:[]},{writes:[],commands,retryClocks}];
   }
   if (slots && !frame.subtick) slots.beginUpdate(frame.tick);
   for (const item of eventsForTick(frame)) {
     if (slots?.retry && frame.executionOrder.indexOf(item.slot) >=
         frame.executionOrder.indexOf('FM'+(2*slots.retry.voice))) yield takeRetry();
     const result = dispatch(item,audible,version,phrases,voice,attenuation,slots);
+    if (intervening) for(const w of result.writes)intervening.push(w.register);
     if (slots && result.commands.length) {
+      intervening=[];
       slots.retry = {item:{...item,tick:frame.tick,timeMs:frame.timeMs},
         voice:Number(item.slot.slice(3)),commands:result.commands.slice(-2)};
     }

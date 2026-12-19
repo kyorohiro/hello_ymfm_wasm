@@ -8,7 +8,7 @@ import {PlaybackClock} from './audition-clock.js';
 import {playableSamples} from '../sample-view.js';
 import {createOkiAuditionRom, okiStopByte, OkiSlots200, OkiSlots425} from './oki-audition.js';
 import {loadMonacoRuntime} from '../../playground/playground_monaco.js?v=fm2610-code-monaco-1';
-import {dispatchTick, duetTable} from "./dispatch.js";
+import {dispatchTick, duetTable, effectRetries} from "./dispatch.js";
 import {demoLfoBank, demoFm200, readFm200Table, demoFm425, readFm425Table, patchRegisterLines} from './fm-audition.js';
 import {inspectImage, address} from './image.js';
 import {createPcView} from './pc-view.js';
@@ -140,7 +140,7 @@ export function setupSequencer($, audio) {
     showOwners();
     const commands = groups.flatMap(g=>g.commands);
     if (!commands.length) return;
-    driverPort.postMessage({commands,ticket:slots.sent(),loops:slots.loopPairs()});
+    driverPort.postMessage({commands,ticket:slots.sent(),loops:slots.loopPairs(),retries:effectRetries(groups)});
     recordEffects(groups);
   }
   function recordEffects(groups) {
@@ -355,9 +355,10 @@ export function setupSequencer($, audio) {
       for (const row of frame.instructions) lastPcs.set(row.slot,row.pc);
       table.replaceChildren();
       markings?.clear();
-      const writes = [], okiCommands = [], groups = [];
+      const writes = [], okiCommands = [], groups = [], retries = [];
       for (const [item,result] of dispatchTick(frame,audibleSlots,$('seqVersion').value,phrases,Number(voice.value),Number(attenuation.value),fade ? slots : null)) {
         writes.push(...result.writes);
+        if (result.retryClocks) retries.push({offset:okiCommands.length,clocks:result.retryClocks});
         okiCommands.push(...result.commands);
         const row = table.insertRow();
         const line = binary ? address(item.pc) : lines.get(item.pc);
@@ -447,7 +448,7 @@ export function setupSequencer($, audio) {
         }
         if (slots && okiPort) driverPort = okiPort;
         if (okiCommands.length) {
-          okiPort.postMessage({commands:okiCommands,ticket:slots?.sent(),loops:slots?.loopPairs()});
+          okiPort.postMessage({commands:okiCommands,retries,ticket:slots?.sent(),loops:slots?.loopPairs()});
           markSent(false);
         }
       }

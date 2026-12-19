@@ -60,7 +60,7 @@ try{
         let interrupt;
         const api=createSequenceApi({
           prepare:bank=>node.port.postMessage({rom:bank,epoch:1}),
-          write:(_,commands,ticket,loops)=>node.port.postMessage({commands,ticket,loops:local?loops:undefined}),
+          write:(_,commands,ticket,loops,retries)=>node.port.postMessage({commands,ticket,retries,loops:local?loops:undefined}),
           stop:()=>node.port.postMessage({epoch:2,commands:[120]})
         });
         node.port.onmessage=({data})=>{

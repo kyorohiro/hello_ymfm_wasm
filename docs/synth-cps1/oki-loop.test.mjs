@@ -13,6 +13,56 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
   });
   t.after(()=>{for(const key of ['sampleRate','currentFrame','AudioWorkletProcessor','registerProcessor'])delete globalThis[key];});
   await import('./oki-worklet.js');
+  await t.test('SF2CE retries start a second short phrase only after the first ended',async()=>{
+    for(const fm of [false,true]){
+      const audio=new Processor(), starts=[], batches=[];
+      const send=data=>audio.port.onmessage({data});
+      const rom=new Uint8Array(0x40000);
+      rom.set([0,16,0,0,16,1],8);
+      const api=createSequenceApi({
+        prepare:rom=>send({rom,epoch:1}),
+        write(_,commands,ticket,loops,retries){
+          if(!commands.length)return;
+          batches.push(retries);
+          send({commands,ticket,loops,retries});
+        },
+        stop:()=>send({epoch:2,commands:[120]})
+      });
+      const notes=[['REST',1],['NOTE',13,1],['NOTE',14,1],['REST',1],['END']];
+      const music=[['TEMPO',256],['INSTR',0],...notes];
+      const tracks={OKI1:music,OKI2:music};
+      if(fm)tracks.FM1=[['TEMPO',256],['INSTR',0],['OCTAVE',3],['GATE',192],...notes];
+      const song=api.sequence.create(tracks,{okiMode:'driver',sampleBank:rom});
+      let frame=0;
+      const start=audio.chip.startVoice.bind(audio.chip);
+      audio.chip.startVoice=(i,...args)=>{starts.push([frame,i]);start(i,...args);};
+      const render=n=>{
+        for(let i=0;i<n;i++){
+          frame++;
+          audio.process([],[[new Float32Array(1),new Float32Array(1)]]);
+        }
+      };
+      for(let i=0;i<=3;i++)await song.step();
+      assert.deepEqual(batches.at(-1),[{offset:2,clocks:fm?7783:582},{offset:6,clocks:582}]);
+      render(128);
+      assert.deepEqual(starts,fm?[[0,0],[104,0],[104,1]]:[[0,0],[8,1]]);
+      for(let i=4;i<=6;i++)await song.step();
+      assert.equal(batches.at(-1)[0].clocks,fm?8029:582);
+      const beforeStop=starts.length;
+      song.stopEffects(1);
+      render(160);
+      assert.deepEqual(starts.slice(beforeStop),[[128+(fm?108:8),1]]);
+      assert.equal(audio.chip.readStatus()&15,0);
+      assert.equal(starts.at(-1)[1],1);
+      song.effect(1,1);
+      assert.deepEqual(batches.at(-1),[{offset:2,clocks:719}]);
+      assert.equal(audio.queued[0].delay,10);
+      song.stopEffects(1);
+      assert.equal(audio.queued.length,0);
+      song.stop();
+    }
+    messages.length=0;
+  });
   await t.test('SF2CE skips the first idle scan and cancels an outstanding retry on stop',()=>{
     const audio=new Processor();
     const send=data=>audio.port.onmessage({data});
@@ -49,7 +99,7 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
   const writes=[];
   const api=createSequenceApi({
     prepare:rom=>send({rom,epoch:1}),
-    write(_,commands,ticket,loops){writes.push(commands);send({commands,ticket,loops});},
+    write(_,commands,ticket,loops,retries){writes.push(commands);send({commands,ticket,loops,retries});},
     stop:()=>send({epoch:2,commands:[120]})
   });
   const rom=new Uint8Array(0x40000);

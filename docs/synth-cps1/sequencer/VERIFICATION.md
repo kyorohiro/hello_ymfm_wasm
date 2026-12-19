@@ -1318,10 +1318,9 @@ dispatcher. All 1,564 command bytes matched across 30 trials, including
 This checks the decision given the poll, not prediction of poll time.
 
 The trace places each music retry between the corresponding odd and even FM
-slots, including when either slot is absent. Initial interactive effect triggers send both
-pairs together. [Automatic restarts](#sf2ce-browser-loop-timing) schedule a separate retry. Separate Web Audio ports do not guarantee cross-chip timing.
-A worklet batch contains no emulated Z80 delay between requests, so it cannot
-reproduce an idle retry caused by a sample ending within that gap. For the
+slots, including when either slot is absent. The worklet schedules [initial and BGM retries](#sf2ce-initial-and-music-retry-timing)
+and [automatic restarts](#sf2ce-browser-loop-timing) separately from the first request.
+Separate Web Audio ports do not guarantee cross-chip timing. For the
 observed range of gaps see [busy and idle voices](#oki-retries-on-busy-and-idle-voices).
 
 ## SF2CE OKI volume
@@ -1921,7 +1920,7 @@ Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-loop425` with MAM
 
 All 4,956 restarts matched the following rule for these isolated effects. Use the busy mask read at $05D9. Skip the first scan after a start even if already idle. On subsequent scans restart each idle owned voice in ascending order. At $06DB/$06E1 and $06F6/$06FB the same select and trigger bytes occurred twice. All 4,976 groups including the 20 initial triggers had a 719-clock trigger-to-trigger gap at 3,579,545 Hz. [ROM-free tests](../../../scripts/probe_cps1_hoot_test.py) reject a premature restart, changed retry byte or incorrect gap.
 
-The [worklet](../oki-worklet.js) approximates the timer A cadence ($C8, $00) at 14,336 clocks per scan. For automatic restarts it uses representative poll-to-trigger offsets of 934, 2378, 3822 and 5266 clocks for V1–V4, then 719 clocks to the retry. These are observed offsets from the effects-only runs. Other work in a scan can shift them, e.g. V4 also reached 6202 clocks. The two bytes in each pair are applied together, rounded to audio frames. A stop or replacement cancels pending writes for that voice. Priority handoffs share the saved-loop mechanism with 2.00. The first manual trigger and BGM batches keep their existing immediate pairs. The comparison checks the driver's decisions on measured reads, not cycle identity with browser output.
+The [worklet](../oki-worklet.js) approximates the timer A cadence ($C8, $00) at 14,336 clocks per scan. For automatic restarts it uses representative poll-to-trigger offsets of 934, 2378, 3822 and 5266 clocks for V1–V4, then 719 clocks to the retry. These are observed offsets from the effects-only runs. Other work in a scan can shift them, e.g. V4 also reached 6202 clocks. The two bytes in each pair are applied together, rounded to audio frames. A stop or replacement cancels pending writes for that voice. Priority handoffs share the saved-loop mechanism with 2.00. The comparison checks the driver's decisions on measured reads, not cycle identity with browser output.
 
 Run `node scripts/check_cps1_loop_latency.mjs` for both profiles. Under the [same page stalls](#1941-browser-loop-timing), one 48 kHz Chromium run gave the following SF2CE start-to-start intervals. The final column includes the duration of the higher-priority phrase as in the [handoff test](#1941-browser-effect-handoff).
 
@@ -1933,3 +1932,19 @@ Run `node scripts/check_cps1_loop_latency.mjs` for both profiles. Under the [sam
 | 200 | Worklet | 2691 | 2705 | 56.17 |
 
 All 32 SF2CE handoffs restored priority 1. The longer median on short loops reflects the two-scan minimum. [Processor tests](../oki-loop.test.mjs) check the separate retry and stop between pairs. The page test checks the reported bytes, ownership and fade controls.
+
+### SF2CE initial and music retry timing
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-retry425` with the local SF2CE set. The [fixture generator](../../../scripts/cps1_bus_probe.mjs) supplies original notes, instrument tables and the [probe](../../../scripts/probe_cps1_hoot.py) uses two-byte OKI phrases. MAME runs the 4.25 Z80 driver. Each of V1–V4 plays three notes (13, 14, 15) at TEMPO 256. The six FM layouts are FM4 only, each of FM1, FM3, FM5 and FM7 alone, and all eight. FM uses instrument 0, octave 3 and gate 192.
+
+Measure the gap between trigger writes to $F002 at PCs $06E1 and $06FB in 3,579,545 Hz clocks. All 72 matched the following base delays after accounting for timer service.
+
+| Intervening odd FM slot | Cases | Base clocks |
+| --- | ---: | ---: |
+| No FM writes | 48 | 582 |
+| Four TL writes, KC, KF, Key On | 8 | 7783 |
+| Key Off followed by the same attack | 16 | 8029 |
+
+In 13 gaps the timer register sequence $10, $11, $14 added 570 clocks (three each for FM5 and FM7, seven with all channels). The probe checks the register sequence and the elapsed time. Browser playback uses the base delays only. Other FM paths provisionally use 582 clocks. Initial interactive effects use the 719-clock interval observed in the effect loop tests.
+
+The [worklet regression](../oki-loop.test.mjs) counts actual voice starts at 48 kHz. Without FM1, the retry at frame 8 finds V1 busy. With FM1, the retry at frame 104 starts V1 again. A Stop before the next retry cancels V1 while preserving the queued V2 attack. Times are rounded to audio frames. Later OKI pairs in a batch follow the preceding retry without additional inter-slot cost. Manual instruction stepping across batches supplies its own delay. Trace exports keep score time and do not measure audio delivery.

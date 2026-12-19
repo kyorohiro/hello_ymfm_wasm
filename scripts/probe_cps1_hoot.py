@@ -558,6 +558,51 @@ def effect_sequence(records):
                 lengths=[2]*4+[240,160,120],observe=True)
 
 
+def check_retry425(log,expected):
+    """Compare the Synth's musical paths, counting observed timer service separately."""
+    actual = []
+    pending = None
+    interrupted = 0
+    for line in log.splitlines():
+        if not line.startswith('CPS1BUS '):
+            continue
+        _,sec,frac,pc,access,port,data = line.split()
+        if access != 'W':
+            continue
+        if pending and port == 'F000' and data in ('10','11','14'):
+            timers.append(data)
+        if port != 'F002':
+            continue
+        time = int(sec)*10**18 + int(frac)
+        if pc == '06E1':
+            if pending:
+                raise ValueError('Missing prior retry')
+            pending = time,data
+            timers = []
+        elif pc == '06FB':
+            if not pending or pending[1] != data:
+                raise ValueError('Unpaired trigger')
+            if timers not in ([],['10','11','14']):
+                raise ValueError('Unexpected timer service')
+            gap = ((time-pending[0])*3579545 + 5*10**17)//10**18
+            if timers:
+                gap -= 570
+                interrupted += 1
+            actual.append([int(data,16)>>4,gap])
+            pending = None
+    if pending or actual != expected:
+        raise ValueError(f'Wrong BGM retry timing: {actual} vs {expected}')
+    return interrupted
+
+
+def verify_retry425(root):
+    batches = json.loads(subprocess.check_output(['node',scripts/'cps1_bus_probe.mjs','--retry425']))
+    for batch in batches:
+        log = run(root,'sf2ce',1,dict(batch,okiControls=True,lengths=[2]*4))
+        extra = check_retry425(log,batch['retries'])
+        print(batch['name'],len(batch['retries']),'base gaps matched, timer service:',extra,flush=True)
+
+
 def check_loop425(log):
     """Check repeated phrase 5 on V1..4 against the driver's own busy reads."""
     last = {}
@@ -1785,6 +1830,9 @@ if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[2] == '--oki-concurrent200':
         verify_concurrent200(Path(sys.argv[1]).resolve())
         sys.exit(0)
+    if len(sys.argv) == 3 and sys.argv[2] == '--oki-retry425':
+        verify_retry425(Path(sys.argv[1]).resolve())
+        sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] == '--oki-loop425':
         verify_loop425(Path(sys.argv[1]).resolve())
         sys.exit(0)
@@ -1862,6 +1910,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

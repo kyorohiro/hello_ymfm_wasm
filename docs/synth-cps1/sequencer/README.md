@@ -169,8 +169,10 @@ await song.play();
   tick, even across Step instruction calls. A second select/trigger pair appears
   as **OKI retry** after the odd FM slot. It uses the same source PC and
   consumes no additional score instruction. The chip ignores busy starts.
-  The two BGM requests share a preview timestamp. Very short samples may differ
-  from Z80 playback if they would have ended between the requests.
+  Both requests retain their score timestamp in the trace. The audio worklet
+  [delays the retry](VERIFICATION.md#sf2ce-initial-and-music-retry-timing)
+  according to the intervening FM writes. A short sample can finish and play
+  again during that interval.
   Trace entries for effects use the latest score time and a null PC.
 - Export and CLI replay use the selected routing and sample lengths at 1 MHz
   divided by 132. The exported score trace excludes interactive effects.

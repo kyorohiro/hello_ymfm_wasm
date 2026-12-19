@@ -7,6 +7,7 @@ class OkiProcessor extends AudioWorkletProcessor {
     super();
     this.chip = new Oki6295AudioEngine({clock:0x80000000 + 1000000, outputSampleRate:sampleRate});
     this.scan=[];
+    this.queued=[];
     this.cooldown=0;
     this.resumed=0;
     this.loops=[];
@@ -29,6 +30,7 @@ class OkiProcessor extends AudioWorkletProcessor {
       if ('epoch' in data) {
         this.epoch = data.epoch;
         this.ticket = undefined;
+        this.queued.length=0;
         this.restarts.length=0;
         this.setLoops([]);
         if (!data.rom) this.chip.reset();
@@ -54,9 +56,33 @@ class OkiProcessor extends AudioWorkletProcessor {
       } else if(data.code){
         const commands=data.commands.map(byte=>this.command(byte,true));
         this.port.postMessage({commands});
-      } else for(const byte of data.commands)this.command(byte,false);
+      } else this.writeBatch(data.commands,data.retries);
       this.report(true);
     };
+  }
+  writeBatch(commands,retries=[]) {
+    if(!this.queued.length && !retries.length) {
+      for(const byte of commands)this.command(byte,false);
+      return;
+    }
+    // Driver batches contain whole select/trigger pairs or single stops.
+    // Keep later voices behind the preceding retry in dispatch order.
+    let clocks=0, retry=0, targets=0;
+    const events=[];
+    for(let i=0;i<commands.length;) {
+      if(retries[retry]?.offset===i)clocks+=retries[retry++].clocks;
+      const select=commands[i++];
+      const trigger=select&128 ? commands[i++] : undefined;
+      const mask=trigger===undefined ? (select>>3)&15 : trigger>>4;
+      targets|=mask;
+      if(clocks)events.push({select,trigger,mask,delay:Math.round(sampleRate*clocks/3579545)});
+      else {
+        this.command(select,false);
+        if(trigger!==undefined)this.command(trigger,false);
+      }
+    }
+    // A later stop or replacement supersedes only the affected slot.
+    this.queued=this.queued.filter(e=>!(targets&e.mask)).concat(events).sort((a,b)=>a.delay-b.delay);
   }
   command(byte,code,owner){
     const before=this.chip.readStatus();
@@ -118,18 +144,25 @@ class OkiProcessor extends AudioWorkletProcessor {
     }
     if(retry || !this.retryLoops)this.restarts.push(group);
   }
-  renderLoops(offset,n,left,right) {
+  renderTimed(offset,n,left,right) {
     while(n>0) {
-      const step=Math.min(n,Math.ceil(this.untilPoll),this.scan[0]?.delay ?? n);
+      const step=Math.min(n,this.loops.length ? Math.ceil(this.untilPoll) : n,
+        this.scan[0]?.delay ?? n,this.queued[0]?.delay ?? n);
       const pcm=this.chip.processFrames(step);
       left.set(pcm.left,offset);
       right.set(pcm.right,offset);
       offset+=step;
       n-=step;
-      this.untilPoll-=step;
+      if(this.loops.length)this.untilPoll-=step;
+      for(const event of this.queued)event.delay-=step;
+      while(this.queued[0]?.delay===0) {
+        const {select,trigger}=this.queued.shift();
+        this.command(select,false);
+        if(trigger!==undefined)this.command(trigger,false);
+      }
       for(const event of this.scan)event.delay-=step;
       while(this.scan[0]?.delay===0)this.sendLoopPair(this.scan.shift());
-      if(this.untilPoll<=0) {
+      if(this.loops.length && this.untilPoll<=0) {
         this.untilPoll+=this.pollFrames;
         this.scheduleScan();
       }
@@ -156,7 +189,7 @@ class OkiProcessor extends AudioWorkletProcessor {
     if(this.auditionPaused)return true;
     const [left,right] = outputs[0];
     this.timeline.render(left.length,(offset,n)=>{
-      if(this.loops.length)return this.renderLoops(offset,n,left,right);
+      if(this.loops.length || this.queued.length)return this.renderTimed(offset,n,left,right);
       const pcm=this.chip.processFrames(n);
       left.set(pcm.left,offset);right.set(pcm.right,offset);
     });

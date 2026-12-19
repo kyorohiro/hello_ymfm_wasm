@@ -2,7 +2,7 @@
 import {MusicFade425} from './fade425.js';
 import {assembleSong} from './assembler.js';
 import {PlaybackClock, fadeState425} from './audition-clock.js';
-import {dispatchTick, duetTable} from './dispatch.js';
+import {dispatchTick, duetTable, effectRetries} from './dispatch.js';
 import {demoFm200, demoFm425} from './fm-audition.js';
 import {createOkiAuditionRom, okiStartBytes, okiStop425, OkiSlots200, OkiSlots425} from './oki-audition.js';
 import {Cps1Score} from './score.js';
@@ -93,7 +93,7 @@ export function createSequenceApi(host) {
       const commands=groups.flatMap(g=>g.commands);
       if (!commands.length) return;
       recordEffects(groups,mnemonic);
-      host.write([],commands,slots.sent(),slots.loopPairs());
+      host.write([],commands,slots.sent(),slots.loopPairs(),effectRetries(groups));
     }
     let lastTime=0;
     function advance(single=false) {
@@ -104,18 +104,19 @@ export function createSequenceApi(host) {
       }
       lastTime=frame.timeMs ?? 0;
       fade?.apply(frame);
-      const writes = [], commands = [];
+      const writes = [], commands = [], retries = [];
       for (const [item,group] of dispatchTick(frame,audible,version,phrases,voice,attenuation,earlyOki ? null : slots)) {
         const skipped = item.okiPreview?.tied ? 'tie' : group.blocked ? 'effect' : group.volumeSkipped ? 'volume' : null;
         if (!group.writes.length && !group.commands.length && !skipped) continue;
         writes.push(...group.writes);
+        if (group.retryClocks) retries.push({offset:commands.length,clocks:group.retryClocks});
         commands.push(...group.commands);
         trace.push({tick:item.tick ?? frame.tick,timeMs:item.timeMs ?? frame.timeMs,slot:item.slot,pc:item.pc,
           mnemonic:skipped ? 'NOTE skipped · '+skipped : item.mnemonic,
           writes:group.writes,commands:group.commands});
       }
       if (trace.length > 1024) trace.splice(0,trace.length-1024);
-      if (commands.length && slots) host.write(writes,commands,slots.sent(),slots.loopPairs());
+      if (commands.length && slots) host.write(writes,commands,slots.sent(),slots.loopPairs(),retries);
       else if (writes.length || commands.length) host.write(writes,commands);
       delay = frame.delay;
       if (score.ended) {
