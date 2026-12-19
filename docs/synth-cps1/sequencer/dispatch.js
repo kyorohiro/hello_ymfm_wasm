@@ -68,6 +68,14 @@ function fmWorkClocks(registers,ch) {
   return 0;
 }
 
+// The worklet consumes relative clock delays at command byte offsets.
+export function appendOkiBatch(commands,delays,group) {
+  const offset=commands.length;
+  if(group.delayClocks) delays.push({offset,clocks:group.delayClocks});
+  if(group.restartClocks) delays.push({offset:offset+1,clocks:group.restartClocks});
+  commands.push(...group.commands);
+}
+
 // SF2CE polls once, then visits OKI1, FM1, retry 1, FM2, OKI2, ...
 // A retry is a second select/trigger pair, never another stop or score fetch.
 export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,slots) {
@@ -90,10 +98,12 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
     if (registers) for(const w of result.writes)registers.push(w.register);
     if (slots && result.commands.length) {
       const target=Number(item.slot.slice(3));
-      // Measured from the previous retry trigger to the next idle slot's
-      // trigger. Skipped slots and Stop-before-start paths are unmeasured.
-      if(previousRetry?.target===target-1 && result.commands.length===2)
-        result.delayClocks=1863+fmWorkClocks(previousRetry.registers,2*target-3);
+      // The next write is either Stop ($06BD) or an idle start ($06E1).
+      // A busy start follows its Stop even for the first slot in a batch.
+      const stop=result.commands.length===3;
+      if(stop) result.restartClocks=160;
+      if(previousRetry?.target===target-1)
+        result.delayClocks=(stop?1747:1863)+fmWorkClocks(previousRetry.registers,2*target-3);
       previousRetry=undefined;
       intervening=[];
       slots.retry = {item:{...item,tick:frame.tick,timeMs:frame.timeMs},

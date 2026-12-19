@@ -9,7 +9,7 @@ import {OkiSlots425,okiStop425} from '../docs/synth-cps1/sequencer/oki-audition.
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
 import {slotOrder} from '../docs/synth-cps1/sequencer/song-header.js';
 
-function fixture(early,tempo,channels,polls) {
+function fixture(early,tempo,channels,polls,busy=false) {
   const version=early?'2.00':'4.25', base=early?0x1f16:0x23b6;
   const fmInstrumentTable=early?demoFm200:demoFm425;
   const okiInstrumentTable=Uint8Array.from([0,1,2,3,4].flatMap(i=>[128,i,0,0]));
@@ -32,16 +32,17 @@ function fixture(early,tempo,channels,polls) {
   const score=Cps1Score.fromBinary(bytes,{base,version,fmInstrumentTable,okiInstrumentTable});
   const clock=new PlaybackClock(early), expected=[], slots=early ? null : new OkiSlots425(), audible=new Set();
   let end;
-  const retries=[],transitions=[];
+  const retries=[],transitions=[],restarts=[];
   while(!score.ended){
     const frame=clock.advance(score,{live:true});
     if(frame.fault) throw Error(frame.fault.message);
     const update=frame.timeMs/16;
     if(frame.tick===12 && !frame.subtick) end=update;
     // Synthetic two-byte samples finish well before the next attack.
-    if (process.argv[2]==='--retry425') slots.busy=0;
+    if (process.argv[2]==='--retry425' && !busy) slots.busy=0;
     if (polls && Object.hasOwn(polls,update)) slots.busy = polls[update]&15;
     for (const [event,result] of dispatchTick(frame,audible,version,[1,2,3,4],1,0,slots)) {
+      if(result.restartClocks)restarts.push([result.commands[0]>>3,result.restartClocks]);
       if(result.delayClocks){
         const gaps=event.mnemonic==='OKI retry'?retries:transitions;
         gaps.push([result.commands.at(-1)>>4,result.delayClocks]);
@@ -50,7 +51,7 @@ function fixture(early,tempo,channels,polls) {
       for(const {register,value} of event.fmPreview?.writes ?? []) expected.push([update,register,value]);
     }
   }
-  return {name:'bus-'+tempo+'-'+channels.join(''),early,patch,end,expected,...(process.argv[2]==='--retry425'?{retries,transitions}:{})};
+  return {name:'bus-'+tempo+'-'+channels.join(''),early,patch,end,expected,...(process.argv[2]==='--retry425'?{retries,transitions,restarts,lengths:Array(4).fill(busy?2048:2)}:{})};
 }
 
 if (process.argv[2]==='--saved-status') {
@@ -63,7 +64,7 @@ if (process.argv[2]==='--saved-status') {
 
 if(process.argv[2]==='--retry425'){
   const layouts=[[1],[2],[3],[4],[5],[6],[7],[8],[1,2,3,4,5,6,7,8]];
-  console.log(JSON.stringify(layouts.map(channels=>fixture(false,256,channels))));
+  console.log(JSON.stringify(layouts.flatMap(channels=>[false,true].map(busy=>fixture(false,256,channels,null,busy)))));
   process.exit(0);
 }
 

@@ -15,6 +15,19 @@ class Retry425Test(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'inter-slot'):
             check_retry425(log,retries,[[2,1864]])
 
+    def test_busy_slot(self):
+        log = '\n'.join(f'CPS1BUS 0 {t*279365114840} {pc} W F002 {data}'
+                        for t,pc,data in [(0,'06E1','10'),(582,'06FB','10'),
+                                          (2329,'06BD','10'),(2489,'06E1','20'),
+                                          (3071,'06FB','20')])
+        expected = ([[1,582],[2,582]],[[2,1747]],[[2,160]])
+        self.assertEqual(check_retry425(log,*expected),0)
+        for bad in (log.replace('06BD W F002 10','06BD W F002 08'),
+                    log.replace(str(2489*279365114840),str(2490*279365114840)),
+                    log.split('06E1 W F002 20')[0].rsplit('CPS1BUS',1)[0]):
+            with self.assertRaisesRegex(ValueError,'Stop'):
+                check_retry425(bad,*expected)
+
     def test_timer_service(self):
         log = '\n'.join([
             'CPS1BUS 0 0 06E1 W F002 10',

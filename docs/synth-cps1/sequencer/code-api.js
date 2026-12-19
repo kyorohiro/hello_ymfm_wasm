@@ -2,7 +2,7 @@
 import {MusicFade425} from './fade425.js';
 import {assembleSong} from './assembler.js';
 import {PlaybackClock, fadeState425} from './audition-clock.js';
-import {dispatchTick, duetTable, effectRetries} from './dispatch.js';
+import {appendOkiBatch, dispatchTick, duetTable, effectRetries} from './dispatch.js';
 import {demoFm200, demoFm425} from './fm-audition.js';
 import {createOkiAuditionRom, okiStartBytes, okiStop425, OkiSlots200, OkiSlots425} from './oki-audition.js';
 import {Cps1Score} from './score.js';
@@ -109,8 +109,7 @@ export function createSequenceApi(host) {
         const skipped = item.okiPreview?.tied ? 'tie' : group.blocked ? 'effect' : group.volumeSkipped ? 'volume' : null;
         if (!group.writes.length && !group.commands.length && !skipped) continue;
         writes.push(...group.writes);
-        if (group.delayClocks) retries.push({offset:commands.length,clocks:group.delayClocks});
-        commands.push(...group.commands);
+        appendOkiBatch(commands,retries,group);
         trace.push({tick:item.tick ?? frame.tick,timeMs:item.timeMs ?? frame.timeMs,slot:item.slot,pc:item.pc,
           mnemonic:skipped ? 'NOTE skipped · '+skipped : item.mnemonic,
           writes:group.writes,commands:group.commands});

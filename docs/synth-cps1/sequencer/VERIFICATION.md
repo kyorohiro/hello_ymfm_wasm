@@ -1955,4 +1955,16 @@ Also measure from the retry at $06FB to the next adjacent voice trigger at $06E1
 
 Across both measurements, the timer register sequence $10, $11, $14 added 570 clocks in 33 gaps (three each for FM1 through FM7 alone and twelve with all channels). The probe checks the register sequence and the elapsed time. Browser playback uses the base delays only. Unclassified FM paths provisionally use the corresponding no-write delay. Initial interactive effects use the 719-clock interval observed in the effect loop tests.
 
-The [worklet regression](../oki-loop.test.mjs) counts actual voice starts at 48 kHz. Without FM1, the retry at frame 8 finds V1 busy. With FM1, the retry at frame 104 starts V1 again. A Stop before the next retry cancels V1 while preserving the queued V2 attack. Times are rounded to audio frames. V2 starts at frame 33 without FM and frame 129 with either FM1 or FM2. Only FM1 delays the V1 retry. The preview applies the inter-slot delay only to adjacent starts without a preceding Stop on the destination. Skipped slots and Stop-before-start timing remain unmeasured. Manual instruction stepping across batches supplies its own delay. Trace exports keep score time and do not measure audio delivery.
+The [worklet regression](../oki-loop.test.mjs) counts actual voice starts at 48 kHz. Without FM1, the retry at frame 8 finds V1 busy. With FM1, the retry at frame 104 starts V1 again. A Stop before the next retry cancels V1 while preserving the queued V2 attack. Times are rounded to audio frames. V2 starts at frame 33 without FM and frame 129 with either FM1 or FM2. Only FM1 delays the V1 retry. See [busy destinations](#sf2ce-stop-before-bgm-restart) for the second run. Skipped slots remain unmeasured. Manual instruction stepping across batches supplies its own delay. Trace exports keep score time and do not measure audio delivery.
+
+### SF2CE Stop before BGM restart
+
+The same `--oki-retry425` command also runs each layout with four 2048-byte phrases. All four voices remain busy at the second and third attacks. The probe checks the Stop mask against the following trigger and measures two separate intervals on $F002.
+
+| Interval | Cases | Base clocks |
+| --- | ---: | ---: |
+| Previous retry ($06FB) to next Stop ($06BD), no intervening FM writes | 42 | 1747 |
+| Same, with Key Off and the next FM attack | 12 | 9194 |
+| Stop ($06BD) to same-voice trigger ($06E1) | 72 | 160 |
+
+All 108 retry gaps, 27 idle transitions, 54 transitions to Stop and 72 restarts matched after accounting for 33 timer services in the long run. The 160 clocks include sample selection at $06DB. At 48 kHz the worklet sends the pair together about two frames after Stop. The regression checks the busy bit on both sides of this gap and cancellation during it. Both editors use the same offsets. This covers BGM only. The even FM attack without Key Off before a busy destination uses the idle-path FM cost provisionally.

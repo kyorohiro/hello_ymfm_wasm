@@ -8,7 +8,7 @@ import {PlaybackClock} from './audition-clock.js';
 import {playableSamples} from '../sample-view.js';
 import {createOkiAuditionRom, okiStopByte, OkiSlots200, OkiSlots425} from './oki-audition.js';
 import {loadMonacoRuntime} from '../../playground/playground_monaco.js?v=fm2610-code-monaco-1';
-import {dispatchTick, duetTable, effectRetries} from "./dispatch.js";
+import {appendOkiBatch, dispatchTick, duetTable, effectRetries} from "./dispatch.js";
 import {demoLfoBank, demoFm200, readFm200Table, demoFm425, readFm425Table, patchRegisterLines} from './fm-audition.js';
 import {inspectImage, address} from './image.js';
 import {createPcView} from './pc-view.js';
@@ -358,8 +358,7 @@ export function setupSequencer($, audio) {
       const writes = [], okiCommands = [], groups = [], retries = [];
       for (const [item,result] of dispatchTick(frame,audibleSlots,$('seqVersion').value,phrases,Number(voice.value),Number(attenuation.value),fade ? slots : null)) {
         writes.push(...result.writes);
-        if (result.delayClocks) retries.push({offset:okiCommands.length,clocks:result.delayClocks});
-        okiCommands.push(...result.commands);
+        appendOkiBatch(okiCommands,retries,result);
         const row = table.insertRow();
         const line = binary ? address(item.pc) : lines.get(item.pc);
         for (const value of [item.slot, '$'+item.pc.toString(16).toUpperCase(), line,
