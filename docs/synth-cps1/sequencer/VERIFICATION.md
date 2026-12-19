@@ -3025,3 +3025,48 @@ did the command order and offsets of 136 manual starts and 7432 returns.
 The last poll is a boundary, not a counted start. This checks address
 counts during startup, not every FM data byte. The calibration is confined
 to the offline eight-track fixture and does not change browser playback.
+
+### SF2CE light FM startup
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-loop-light-work425`
+or `node --test scripts/cps1_bus_probe.test.mjs` for the ROM-free regression.
+Use the same two-tick FM stream on FM1 through FMn. Send the 63-byte
+effect at frame 61. V1 and V4 use song frames 24, 31, 35 and 40. The
+additional checks use V2 at frame 29 and V3 at frame 38. Each capture
+lasts two seconds. Compare through poll 300, excluding its open scan.
+
+| FM tracks | Frame 24 first interval (Z80 clocks) | Automatic returns over ten runs |
+| ---: | ---: | ---: |
+| 1 | 14458 | 355 |
+| 2 | 22865 | 350 |
+| 3 | 30702 | 335 |
+| 4 | 39109 | 341 |
+| 5 | 46946 | 292 |
+| 6 | 55353 | 291 |
+| 7 | 63190 | 226 |
+
+The eight-track estimates of 7837, 317, 317 and 7645 incremental
+clocks per track held without refitting. With fewer tracks the Z80
+often finishes before the next timer service. Subtracting modeled work
+and observed services left multiples of 42 clocks. Relative to the
+calibrated grid the idle loop exits at the first pass reaching −21
+clocks (range −21 through +20). The command dispatch cost follows
+that wait. The manual trigger cost belongs inside the following scan.
+The [clock helper](../timed-audio.js) uses whole passes only when the
+caller supplies an aligned phase. The browser still uses its nominal
+period because it lacks the MAME start phase.
+
+For FM1 alone with V4, counting 16.632 ms from each trigger missed
+sample ends. At frame 24, poll 170 read idle about 62 microseconds
+earlier than that estimate. The shifted probes now count MAME stream
+ticks from the absolute trigger and read times at 7575 Hz, as in the
+earlier status replay. The 126th tick can arrive between polls even
+when less than 126 whole periods have elapsed since the trigger.
+This MAME-specific calculation does not change the chip emulation.
+
+Across 70 runs all 20930 intervals matched in clocks, including 4270
+startup scans checked for FM address counts. All 70 manual starts and
+2190 automatic returns matched in poll, byte order and timing. The 64
+shifted effect and 136 shifted song traces still passed on replay.
+Sparse FM layouts, different instruments and browser delivery remain
+outside this comparison.

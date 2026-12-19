@@ -82,9 +82,9 @@ function matrix(command) {
 }
 const mixedWork=process.argv[2]==='--loop-mixed-work';
 const rhythmWork=process.argv[2]==='--loop-rhythm-work';
-// Frame and timer grid for the SF2CE eight-track fixture. Poll 62
+// Frame and timer grid for the SF2CE FM fixtures. Poll 62
 // precedes the first shifted command. No trace reads during prediction.
-function shiftedEffect(groups,voice,sendFrame,duration,songFrame=30){
+function shiftedEffect(groups,voice,sendFrame,effectLength,songFrame=30,tracks=8){
   const timing=[];
   const hz=3579545;
   // First timer read after the BGM request, relative to the frame-30 run.
@@ -95,16 +95,16 @@ function shiftedEffect(groups,voice,sendFrame,duration,songFrame=30){
   // pass can start the song. See VERIFICATION.md for the fitted range.
   const drift=((6-2*Math.floor(periods/4)-19*shift)%42+42)%42-6;
   const firstPoll=0.520479837521222+(periods*sf2cePeriod+drift)/hz;
-  // Eight-track fixture. Incremental clocks per track on update scans:
+  // Incremental clocks per track on update scans:
   // instrument setup, two waits and first attack (table switch).
   const startup=[7837,317,317,7645];
   let now=0,late=48770+drift;
   for(let i=1;i<62;i++){
     const phase=(i+shift)%4,index=Math.floor((i+shift)/4);
     const group=!phase && index<=startup.length
-      ? {music:{scan:{update:8*startup[index-1]}}}
+      ? {music:{scan:{update:tracks*startup[index-1]}}}
       : groups[Math.max(1,index)];
-    const poll=sf2cePoll(group,phase,0,0,true,late);
+    const poll=sf2cePoll(group,phase,0,0,true,late,0,{aligned:true});
     timing[i]={interval:poll.interval};
     now+=poll.interval;
     late=poll.late;
@@ -116,17 +116,21 @@ function shiftedEffect(groups,voice,sendFrame,duration,songFrame=30){
   const offset=now-6403+drift;
   const latch=Math.ceil((request+offset)/sf2cePeriod)*sf2cePeriod-offset;
   now=0;
+  // MAME advances a 7575 Hz stream even between commands. A trigger
+  // can land partway through a sample period.
+  const streamTick=clocks=>Math.floor((origin+clocks/hz)*7575);
   let manualPoll=null,nextIdle=0,queued=false;
   for(let i=62;i<620;i++){
     const phase=(i+shift)%4,group=groups[Math.floor((i+shift)/4)];
     const mask=manualPoll===null ? 0 : 1<<(voice-1);
     const manual=i===manualPoll;
     const event=sf2ceLoopTiming(group,0,phase,mask,true,late,manual);
-    event.busy=now<nextIdle;
+    event.busy=streamTick(now)<nextIdle;
     const start=mask && !event.busy && i!==manualPoll+1;
-    if(start)nextIdle=now+event.clocks+duration;
-    const scan=extra=>sf2cePoll(group,phase,mask,Number(start && !manual),true,late,extra);
-    let poll=scan(manual ? 280 : 0);
+    if(start)nextIdle=streamTick(now+event.clocks)+2*effectLength;
+    const scan=dispatch=>sf2cePoll(group,phase,mask,Number(start && !manual),true,late,
+      manual ? 280 : 0,{aligned:true,dispatch});
+    let poll=scan(0);
     if(queued){
       manualPoll=i+1;
       poll=scan(1092+52*(voice-1));
@@ -145,7 +149,8 @@ function shiftedEffect(groups,voice,sendFrame,duration,songFrame=30){
   return {timing,manualPoll,latch,origin,shift};
 }
 
-const songShift=process.argv[2]==='--loop-song-work';
+const light=process.argv[2]==='--loop-light-work';
+const songShift=light || process.argv[2]==='--loop-song-work';
 const shifted=songShift || process.argv[2]==='--loop-shift-work';
 const sustained=shifted || process.argv[2]==='--loop-sustained-work';
 const loadWork=sustained || process.argv[2]==='--loop-load-work';
@@ -159,7 +164,8 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
   if(mixedWork)cases.push([1,2,0,1,18,9],[1,2,0,1,18,8,2],[1,1,0,1,18,8,2]);
   // Each letter is one OKI track. FM7 follows the last tested effect retry.
   const rhythms=['R','T','NN','NNN','NNNN','RTN','NTR','TNR'];
-  const layouts=shifted ? [1,2,3,4].map(voice=>({ch:8,voice,pattern:''}))
+  const layouts=light ? [1,2,3,4,5,6,7].flatMap(ch=>[1,2,3,4].map(voice=>({ch,voice,pattern:''})))
+    : shifted ? [1,2,3,4].map(voice=>({ch:8,voice,pattern:''}))
     : loadWork ? (sustained ? [7,8] : [3,4,5,6,7,8]).flatMap(ch=>[1,2,3,4].map(voice=>({ch,voice,pattern:''})))
     : rhythmWork ? rhythms.flatMap(pattern=>[1,2,3].map(voice=>
     ({ch:7,voice,pattern}))) : cases.map(([ch,voice,gate,oki,length,volume,rest])=>
@@ -234,16 +240,20 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
       }
     }
     const trial={ch,voice,gate,oki,length,volume,rest,pattern,overloaded,effectLength,patch:edits,timing,music,offsets};
-    if(songShift){
+    if(light){
+      const frames=voice===2 ? [29] : voice===3 ? [38] : [24,31,35,40];
+      for(const songFrame of frames)
+        trials.push({...trial,songFrame,sendFrame:61,...shiftedEffect(shiftGroups,voice,61,effectLength,songFrame,ch)});
+    }else if(songShift){
       for(let songFrame=22;songFrame<=48;songFrame++){
         if(songFrame===30)continue;
         const requests=songFrame>=45 ? [68] : songFrame>=31 && songFrame<=38 ? [57,61] : [61];
         for(const sendFrame of requests)
-          trials.push({...trial,songFrame,sendFrame,...shiftedEffect(shiftGroups,voice,sendFrame,duration,songFrame)});
+          trials.push({...trial,songFrame,sendFrame,...shiftedEffect(shiftGroups,voice,sendFrame,effectLength,songFrame)});
       }
     }else if(shifted){
       for(let sendFrame=46;sendFrame<=61;sendFrame++)
-        trials.push({...trial,sendFrame,...shiftedEffect(shiftGroups,voice,sendFrame,duration)});
+        trials.push({...trial,sendFrame,...shiftedEffect(shiftGroups,voice,sendFrame,effectLength)});
     }else trials.push(trial);
   }
   console.log(JSON.stringify(trials));

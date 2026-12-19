@@ -33,13 +33,17 @@ function updateCost(command) {
 // Minimum poll-to-poll work, including one timer service. Timer A stays
 // periodic: a late poll shortens the remaining wait for the following one.
 export const sf2cePeriod=14336;
-export function sf2ceScanClocks(group,phase,mask,starts,fresh,late,extra=0) {
+export function sf2ceScanClocks(group,phase,mask,starts,fresh,late,extra=0,aligned=false) {
   const scan=group.music?.scan;
   let work=6463+468*starts+extra;
   for(let bits=mask;bits;bits>>>=1)work+=111*(bits&1);
   if(!phase)work+=updateCost(group.fadeCommand);
   if(scan)work+=phase ? scan.ordinary : fresh ? scan.update : scan.waiting;
-  return Math.max(work,sf2cePeriod-late);
+  if(!aligned)return Math.max(work,sf2cePeriod-late);
+  // Idle passes take 42 clocks. Relative to the nominal poll grid,
+  // the first eligible pass lands between -21 and +20 clocks.
+  const idle=Math.max(0,Math.ceil((sf2cePeriod-late-work-21)/42));
+  return work+idle*42;
 }
 
 // Lateness is CPU work in excess of the budget, excluding extra timer
@@ -49,8 +53,9 @@ function serviceDelay(work) {
   return 570*Math.floor((work+395)/(sf2cePeriod-570));
 }
 
-export function sf2cePoll(group,phase,mask,starts,fresh,late,extra=0) {
-  const work=sf2ceScanClocks(group,phase,mask,starts,fresh,late,extra);
+export function sf2cePoll(group,phase,mask,starts,fresh,late,extra=0,options) {
+  // A newly latched request is dispatched after the idle loop exits.
+  const work=sf2ceScanClocks(group,phase,mask,starts,fresh,late,extra,options?.aligned)+(options?.dispatch ?? 0);
   const next=late+work-sf2cePeriod;
   return {interval:work+serviceDelay(next)-serviceDelay(late),late:next};
 }

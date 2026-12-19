@@ -199,3 +199,25 @@ test('SF2CE changes FM update phase when the song request moves',()=>{
   }
   assert.equal(returns,7432);
 });
+
+test('SF2CE light FM load follows idle passes and the running MAME sample clock',()=>{
+  const script=fileURLToPath(new URL('./cps1_fade_probe.mjs',import.meta.url));
+  const trials=JSON.parse(execFileSync(process.execPath,[script,'--loop-light-work'],
+    {maxBuffer:8*1024*1024}));
+  assert.equal(trials.length,70);
+  const returns=Array(7).fill(0);
+  for(const {ch,voice,songFrame,manualPoll,timing} of trials){
+    if(songFrame===24){
+      assert.equal(timing[1].interval,[14458,22865,30702,39109,46946,55353,63190][ch-1]);
+      if(ch===1 && voice===4){
+        assert.equal(timing[8].interval,12003);
+        // The 126th stream tick precedes a full 16.632 ms since trigger.
+        assert.equal(timing[169].busy,true);
+        assert.equal(timing[170].busy,false);
+        assert.equal(timing[171].busy,true);
+      }
+    }
+    returns[ch-1]+=timing.slice(manualPoll+2,300).filter(e=>!e.busy).length;
+  }
+  assert.deepEqual(returns,[355,350,335,341,292,291,226]);
+});

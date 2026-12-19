@@ -1035,6 +1035,8 @@ def check_loop_fade425(log,mode,cmd):
 
 def loop_end_poll425(trial):
     if 'songFrame' in trial:
+        if trial.get('ch',8)<8:
+            return 300
         # Later song requests leave fewer closed scans in three seconds.
         return 512 if trial['songFrame']>=43 else 552
     return 606 if trial.get('overloaded') else 623
@@ -1081,7 +1083,11 @@ def check_loop_work425(log,trial,*,check_busy=False):
             actual=(delta*3579545+5*10**17)//10**18
             if actual!=clocks[label]:
                 raise ValueError(f"Poll {poll} {label} {actual} vs {clocks[label]}")
-        next_idle=trigger+duration
+        if shifted:
+            end_tick=trigger*7575//10**18+2*trial.get('effectLength',63)
+            next_idle=(end_tick*10**18+7574)//7575
+        else:
+            next_idle=trigger+duration
         return int(poll!=manual)
 
     for line in log.splitlines():
@@ -1109,7 +1115,7 @@ def check_loop_work425(log,trial,*,check_busy=False):
             if check_busy and poll>=(1 if song_shift else 62 if shifted else 64 if overloaded else 66):
                 actual=((now-origin)*3579545+5*10**17)//10**18
                 interval=trial['timing'][poll]['interval']
-                if abs(actual-interval)>=(1 if overloaded else 42):
+                if abs(actual-interval)>=(1 if overloaded or song_shift else 42):
                     raise ValueError(f'Poll {poll} interval {actual} vs {interval}')
             writes.clear()
             poll+=1
@@ -1120,10 +1126,10 @@ def check_loop_work425(log,trial,*,check_busy=False):
                     setup=4-trial['shift']
                     for scan in range(1,first):
                         age=scan-setup
-                        count=176 if not age else 0
+                        count=22 if not age else 0
                         if age>=12 and age%4==0:
-                            count=56 if (age-12)%8==0 else 8
-                        if startup_writes[scan]!=count:
+                            count=7 if (age-12)%8==0 else 1
+                        if startup_writes[scan]!=count*trial.get('ch',8):
                             raise ValueError(f'Unexpected FM write count at poll {scan}')
                 if song_shift and round((anchor/10**18-trial['origin'])*3579545):
                     raise ValueError(f"Unexpected BGM origin at poll {poll}")
@@ -1144,7 +1150,7 @@ def check_loop_work425(log,trial,*,check_busy=False):
         raise ValueError(f'Incomplete rhythm run: {poll} polls')
     # The three-second capture can end midway through the final pair.
     # Only closed scans count. Still reject an unexpected command prefix.
-    if overloaded:
+    if overloaded or song_shift:
         expected=[] if busy else effect
         if [value for _,value,_ in writes]!=expected[:len(writes)]:
             raise ValueError('Unexpected partial final effect')
@@ -1163,7 +1169,9 @@ def verify_loop_work425(root,mode='--loop-work'):
                    lengths=[trial['length']]*4+[trial['effectLength']],sends={30:1,trial.get('sendFrame',45):37},benchSeconds=3)
         if 'songFrame' in trial:
             batch['songFrame']=trial['songFrame']
-        timed=mode in ('--loop-song-work','--loop-shift-work','--loop-rhythm-work','--loop-load-work','--loop-sustained-work')
+        if mode=='--loop-light-work':
+            batch['benchSeconds']=2
+        timed=mode in ('--loop-light-work','--loop-song-work','--loop-shift-work','--loop-rhythm-work','--loop-load-work','--loop-sustained-work')
         starts=check_loop_work425(run(root,'sf2ce',1,batch),trial,check_busy=timed)
         if timed:
             window=slice(65,606) if trial['overloaded'] else slice(66,624)
@@ -2386,6 +2394,7 @@ if __name__ == '__main__':
         sys.exit(0)
     loop_modes={'--oki-loop-work425':'--loop-work',
                 '--oki-loop-mixed-work425':'--loop-mixed-work',
+                '--oki-loop-light-work425':'--loop-light-work',
                 '--oki-loop-song-work425':'--loop-song-work',
                 '--oki-loop-shift-work425':'--loop-shift-work',
                 '--oki-loop-sustained-work425':'--loop-sustained-work',
@@ -2480,6 +2489,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-loop-mixed-work425 | --oki-loop-song-work425 | --oki-loop-shift-work425 | --oki-loop-sustained-work425 | --oki-loop-load-work425 | --oki-loop-rhythm-work425 | --oki-loop-work425 | --oki-loop-fade425 | --oki-loop-phase425 | --oki-joint425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-loop-mixed-work425 | --oki-loop-light-work425 | --oki-loop-song-work425 | --oki-loop-shift-work425 | --oki-loop-sustained-work425 | --oki-loop-load-work425 | --oki-loop-rhythm-work425 | --oki-loop-work425 | --oki-loop-fade425 | --oki-loop-phase425 | --oki-joint425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)
