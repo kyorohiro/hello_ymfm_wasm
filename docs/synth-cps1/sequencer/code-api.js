@@ -93,7 +93,7 @@ export function createSequenceApi(host) {
       const commands=groups.flatMap(g=>g.commands);
       if (!commands.length) return;
       recordEffects(groups,mnemonic);
-      host.write([],commands,slots.sent(),slots.loopPairs(score),effectRetries(groups,score));
+      host.write([],commands,slots.sent(),slots.loopPairs(score,fade?.state),effectRetries(groups,score));
     }
     let lastTime=0;
     function advance(single=false) {
@@ -103,6 +103,7 @@ export function createSequenceApi(host) {
         throw Error(frame.fault.slot+' · '+frame.fault.message);
       }
       lastTime=frame.timeMs ?? 0;
+      const fading=fade?.state.active;
       fade?.apply(frame);
       const writes = [], commands = [], retries = [];
       for (const [item,group] of dispatchTick(frame,audible,version,phrases,voice,attenuation,earlyOki ? null : slots)) {
@@ -115,8 +116,8 @@ export function createSequenceApi(host) {
           writes:group.writes,commands:group.commands});
       }
       if (trace.length > 1024) trace.splice(0,trace.length-1024);
-      const refreshLoops=slots?.mask && frame.instructions.some(row=>row.mnemonic==='END');
-      if ((commands.length || refreshLoops) && slots) host.write(writes,commands,slots.sent(),slots.loopPairs(score),retries);
+      const refreshLoops=slots?.mask && (fading!==fade?.state.active || frame.instructions.some(row=>row.mnemonic==='END'));
+      if ((commands.length || refreshLoops) && slots) host.write(writes,commands,slots.sent(),slots.loopPairs(score,fade?.state),retries);
       else if (writes.length || commands.length) host.write(writes,commands);
       delay = frame.delay;
       if (score.ended) {
@@ -146,8 +147,9 @@ export function createSequenceApi(host) {
           trace.push({tick:score.getState().tick,timeMs:lastTime,slot:'Driver',pc:null,
             mnemonic:'Fade in',writes,commands});
           if(trace.length>1024) trace.shift();
-          host.write(writes,commands,slots.sent(),slots.loopPairs(score));
         }
+        const loops=slots.loopPairs(score,fade.state);
+        if(writes.length || commands.length || loops.length) host.write(writes,commands,slots.sent(),loops);
         return {...fade.state};
       },
       effect(target,phrase,settings={}) {
@@ -155,7 +157,7 @@ export function createSequenceApi(host) {
         if (!phrases.includes(phrase)) throw Error('Empty OKI phrase');
         const commands=slots.effect(target,phrase,{attenuation,...settings});
         if (commands.length && earlyOki) clock.cancelOkiStart(target);
-        if (slots.deferred) host.write([],[],slots.sent(),slots.loopPairs(score));
+        if (slots.deferred) host.write([],[],slots.sent(),slots.loopPairs(score,fade?.state));
         else sendEffects([{voice:target,commands}],'Effect');
         return commands.length>0;
       },

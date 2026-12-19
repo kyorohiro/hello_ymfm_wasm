@@ -82,9 +82,10 @@ export class OkiSlots425 {
   // A command for another voice changes the batch ticket but must leave
   // a completed handoff on this voice observable until the host catches up.
   revisions = [0,0,0,0];
-  loopPairs(score) {
+  loopPairs(score,fade) {
     return this.slots.flatMap(({active,saved},i)=>active && saved ?
       [{voice:i+1,revision:this.revisions[i],handoff:active!==saved,
+        ...(fade?.active && {fadeCommand:fade.command}),
         retryClocks:effectRetryClocks(score?.effectTrackCount(i+1)),
         commands:this.loopCommands(saved)}] : []);
   }

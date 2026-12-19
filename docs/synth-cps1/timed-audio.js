@@ -21,8 +21,10 @@ export function createChipTimeline(chip,write,release,port){
 
 // SF2CE effects-only scans. A preceding automatic start takes 468
 // more Z80 clocks than visiting a still-busy voice (VERIFICATION.md).
-export function sf2ceLoopClocks(voice, precedingStarts, scanPhase=1) {
-  return 934 + 1444*(voice-1) + 468*precedingStarts + (scanPhase===0 ? 158 : 0);
+export function sf2ceLoopClocks(voice, precedingStarts, scanPhase=1, fadeCommand=null) {
+  // $D038 active, non-overflow update. $F8 complements the high byte.
+  const update=fadeCommand===0xf8 ? 318 : fadeCommand===0xf9 ? 319 : 158;
+  return 934 + 1444*(voice-1) + 468*precedingStarts + (scanPhase===0 ? update : 0);
 }
 
 // SF2CE only. Cumulative work since the first OKI write, in Z80 clocks.

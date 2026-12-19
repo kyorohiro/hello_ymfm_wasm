@@ -15,7 +15,7 @@ function fixture() {
       if (kind === 'bank' && path === '/banks/kit.rom') return createKit();
       throw Error('Unknown file');
     },
-    prepare:()=>calls.push('prepare'), write:(writes,commands)=>calls.push({writes,commands}),
+    prepare:()=>calls.push('prepare'), write:(writes,commands,ticket,loops)=>calls.push({writes,commands,loops}),
     pause:paused=>calls.push(paused), stop:()=>calls.push('stop'), error:assert.fail
   });
   return {sequence,calls};
@@ -388,6 +388,23 @@ test('SF2CE live fades use update time, ignore repeated speed and preserve the l
   const manual=sequence.create(source);
   await manual.step();
   assert.throws(()=>manual.fade(0xf8,1),/driver/);
+});
+
+test('fade changes update running loops without creating chip writes',async()=>{
+  const {sequence,calls}=fixture();
+  const song=sequence.create({FM1:[['TEMPO',256],['INSTR',0],['NOTE',13,1],['END']]},{okiMode:'driver'});
+  await song.step();
+  song.effect(1,11,{loop:true});
+  const initial=calls.at(-1).loops[0];
+  const traceLength=song.getTrace().length;
+  for(const [command,speed] of [[0xf9,128],[0xf8,128],[0xf8,0]]){
+    song.fade(command,speed);
+    const {writes,commands,loops}=calls.at(-1);
+    assert.deepEqual(writes,[]);
+    assert.deepEqual(commands,[]);
+    assert.deepEqual(loops,[speed ? {...initial,fadeCommand:command} : initial]);
+    assert.equal(song.getTrace().length,traceLength);
+  }
 });
 
 test('SF2CE fresh fade-in clears music slots, preserves an effect and does not rekey rests',async()=>{

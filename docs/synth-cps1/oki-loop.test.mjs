@@ -2,8 +2,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {OkiSlots425} from './sequencer/oki-audition.js';
-import {sf2ceElapsed} from './timed-audio.js';
+import {sf2ceElapsed,sf2ceLoopClocks} from './timed-audio.js';
 import {createSequenceApi} from './sequencer/code-api.js';
+
+test('SF2CE active fade costs occur once per fourth scan, before slot work',()=>{
+  for(const [command,offset] of [[null,1092],[0xf8,1252],[0xf9,1253]]){
+    assert.equal(sf2ceLoopClocks(1,0,0,command),offset);
+    assert.equal(sf2ceLoopClocks(2,1,0,command),offset+1912);
+    for(const phase of [1,2,3])assert.equal(sf2ceLoopClocks(1,0,phase,command),934);
+  }
+});
 
 test('OKI audio-clock loops, interruptions, and stops',async t=>{
   let Processor;

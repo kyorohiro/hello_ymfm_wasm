@@ -943,6 +943,104 @@ def check_loop_phase425(log):
     return counts
 
 
+def loop_fade_cases425():
+    for mode in ('solo','fm','mixed'):
+        for cmd in (0,0xf8,0xf9):
+            if mode=='solo':
+                patch=effect_sequence([(0x81,3)])['patch']
+                events=[]
+            else:
+                patch=json.loads(subprocess.check_output(['node',scripts/'cps1_fade_probe.mjs','--loop-'+mode]))['patch']
+                patch.update({0x228a:0x81,0x228b:5,0x228c:34 if mode=='mixed' else 18,0x228d:3})
+                events=[(45,37,0)]
+            if cmd:
+                events.append((55,cmd,128))
+            yield mode,cmd,dict(patch=patch,okiControls=True,loopPhase425=True,
+                lengths=[18]*4+[63],fade425=events,benchSeconds=3,sends={30:37 if mode=='solo' else 1})
+
+
+def check_loop_fade425(log,mode,cmd):
+    """Classify BGM work by observed writes, independently of the fade cost."""
+    first=True
+    starts=active=0
+    trigger=sample=origin=None
+    expected_byte={'solo':16,'fm':18,'mixed':34}[mode]
+    for line in log.splitlines():
+        if not line.startswith('CPS1BUS '):
+            continue
+        _,sec,frac,pc,access,port,data=line.split()
+        value=int(data,16)
+        time=int(sec)*10**18+int(frac)
+        if pc=='00A0' and port=='D000':
+            phase=value&3
+            fading=False
+        if pc=='05D9' and port=='F002':
+            origin=time
+            ym=oki=0
+        if port=='D038' and access=='R':
+            fading=bool(value)
+        if access!='W':
+            continue
+        if origin is None:
+            continue
+        if port=='F001':
+            if trigger is not None:
+                between+=1
+            else:
+                ym+=1
+        if port!='F002':
+            continue
+        if pc=='06DB':
+            sample=value
+        if pc=='06E1' and sample==0x85:
+            trigger=time
+            between=0
+            clocks=((time-origin)*3579545+5*10**17)//10**18
+            before=(ym,oki-1)
+            retry_select=None
+            if value!=expected_byte:
+                raise ValueError('Wrong effect voice or attenuation')
+        if pc=='06F6' and trigger is not None:
+            retry_select=value
+        if pc=='06FB' and trigger is not None:
+            if (retry_select,value)!=(0x85,expected_byte):
+                raise ValueError('Wrong effect retry')
+            gap=((time-trigger)*3579545+5*10**17)//10**18
+            trigger=None
+            if first:
+                first=False
+                continue
+            if fading and (phase or not cmd):
+                raise ValueError('Unexpected fade update')
+            extra=(160 if cmd==0xf8 else 161) if fading else 0
+            if mode=='mixed':
+                # Fixture-specific V1 activity before V2. Not a general BGM model.
+                base={(0,0):2983,(1,0):3170,(7,4):10772,(7,0):10468}.get(before) if not phase else 2343
+            else:
+                base=934 if phase else 1092
+            retry=719
+            if mode=='fm':
+                retry={0:1095,1:1282,7:7954}.get(between) if not phase else 757
+            if base is None or clocks!=base+extra or gap!=retry:
+                raise ValueError(f'{mode} phase {phase}, work {before}/{between}, clocks {clocks}, retry {gap}')
+            starts+=1
+            active+=int(fading)
+        oki+=1
+    if trigger is not None or not starts or (cmd and not active):
+        raise ValueError('Incomplete fade comparison')
+    return starts,active
+
+
+def verify_loop_fade425(root):
+    for mode,cmd,batch in loop_fade_cases425():
+        log=run(root,'sf2ce',batch['sends'][30],batch)
+        result=check_loop_fade425(log,mode,cmd)
+        counts=(124,26) if mode=='solo' else (111+int(cmd==0xf8),25)
+        if result!=(counts[0],counts[1] if cmd else 0):
+            raise ValueError(f'Unexpected starts and active updates {result}')
+        print(mode,hex(cmd),result,flush=True)
+
+
 def verify_loop_phase425(root):
     for reverse,mask,batch,_,_ in joint_cases425():
         if mask!=15:
@@ -2139,6 +2237,9 @@ if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[2] in ('--oki-retry425','--oki-skip425','--oki-active425','--oki-mixed425','--oki-phase425','--oki-holdout425','--oki-steady425','--oki-alternate425','--oki-tempo425','--oki-change425','--oki-gate425','--oki-duration425','--oki-table425','--oki-table-edge425','--oki-rhythm425','--oki-poly425','--oki-poly-busy425','--oki-poly-effect425','--oki-poly-resume425','--oki-poly-replace425'):
         verify_retry425(Path(sys.argv[1]).resolve(),sys.argv[2].replace('--oki-','--'))
         sys.exit(0)
+    if len(sys.argv) == 3 and sys.argv[2] == '--oki-loop-fade425':
+        verify_loop_fade425(Path(sys.argv[1]).resolve())
+        sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] == '--oki-loop-phase425':
         verify_loop_phase425(Path(sys.argv[1]).resolve())
         sys.exit(0)
@@ -2222,6 +2323,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-loop-phase425 | --oki-joint425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-loop-fade425 | --oki-loop-phase425 | --oki-joint425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

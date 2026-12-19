@@ -2,7 +2,7 @@
 """ROM-free checks for 1941 and SF2CE status and ownership probes."""
 import unittest
 
-from probe_cps1_hoot import check_loop_phase425, check_joint425, check_joint_repeats425, preview_offsets, check_retry425, check_loop425, check_concurrent200, check_loop200, stop_trace, verify_stops, verify_effect, check_priority, check_extended, extended_cases, check_song, check_multi
+from probe_cps1_hoot import check_loop_fade425, check_loop_phase425, check_joint425, check_joint_repeats425, preview_offsets, check_retry425, check_loop425, check_concurrent200, check_loop200, stop_trace, verify_stops, verify_effect, check_priority, check_extended, extended_cases, check_song, check_multi
 
 
 class Retry425Test(unittest.TestCase):
@@ -37,6 +37,20 @@ class Retry425Test(unittest.TestCase):
         starts[1]['clocks']-=468
         with self.assertRaisesRegex(ValueError,'trigger clocks'):
             check_joint425(log,range(4),[(5,starts)])
+
+    def test_fade_direction_moves_trigger_by_one_clock(self):
+        lines=[]
+        for t in (746,1252):
+            lines.extend(['CPS1BUS 0 0 00A0 W D000 80','CPS1BUS 0 0 05D9 R F002 F0',
+                          'CPS1BUS 0 0 00CD R D038 FF'])
+            for pc,data,c in [('06DB','85',t-30),('06E1','10',t),('06F6','85',t+693),('06FB','10',t+719)]:
+                lines.append(f'CPS1BUS 0 {c*279365114840} {pc} W F002 {data}')
+        log='\n'.join(lines)
+        self.assertEqual(check_loop_fade425(log,'solo',0xf8),(1,1))
+        with self.assertRaisesRegex(ValueError,'clocks'):
+            check_loop_fade425(log,'solo',0xf9)
+        with self.assertRaisesRegex(ValueError,'retry'):
+            check_loop_fade425(log.replace('06F6 W F002 85','06F6 W F002 86'),'solo',0xf8)
 
     def test_loop_phase_uses_ram_counter_across_wrap(self):
         lines = []

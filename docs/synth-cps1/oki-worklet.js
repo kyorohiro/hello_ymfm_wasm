@@ -133,7 +133,7 @@ class OkiProcessor extends AudioWorkletProcessor {
     let precedingStarts=0;
     for(const group of this.loops) {
       if(!(idle & (1<<(group.voice-1))))continue;
-      const clocks=this.retryLoops ? sf2ceLoopClocks(group.voice,precedingStarts,this.loopPhase) : 200;
+      const clocks=this.retryLoops ? sf2ceLoopClocks(group.voice,precedingStarts,this.loopPhase,group.fadeCommand) : 200;
       precedingStarts++;
       this.scan.push({group,delay:Math.round(sampleRate*clocks/3579545),retry:false});
       if(this.retryLoops)this.scan.push({group,delay:Math.round(sampleRate*(clocks+(group.retryClocks ?? 719))/3579545),retry:true});

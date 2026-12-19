@@ -2635,5 +2635,44 @@ counter was $79. The test also covers the byte wrapping through zero.
 All 874 starts and 874 retries matched. The 4.25 worklet anchors the first
 loop command to phase 1 and advances on each subsequent scan, including
 busy and cooldown scans. It retains phase across changes to active slots.
-The starting phase after a gap without loops is an estimate. The experiment
-does not establish the phase under BGM load or the cost of an active fade.
+The starting phase after a gap without loops is an estimate. See the [fade and music comparison](#sf2ce-loop-returns-with-fades-and-music) for additional work.
+
+### SF2CE loop returns with fades and music
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-loop-fade425`.
+Use the same local MAME setup, a 63-byte synthetic loop and three conditions
+per arrangement (no fade, $F8 or $F9 at speed 128 on frame 55). Send
+the solo effect at frame 30, or start synthetic music at 30 and send the
+effect at 45. Exclude the initial manual trigger. Count Z80 clocks from
+$05D9 to $06E1 and from there to $06FB.
+
+| Music and effect | No fade | $F8 | $F9 | Starts on active fade updates |
+| --- | ---: | ---: | ---: | ---: |
+| V1 effect alone | 124 | 124 | 124 | 52 |
+| FM1 and V1 effect | 111 | 112 | 111 | 50 |
+| FM1 + OKI1 and V2 effect | 111 | 112 | 111 | 50 |
+
+All 1040 restart timings and retry gaps matched the trace classification
+below. The probe uses observed RAM and intervening bus writes to classify
+work. This is a regression baseline for these scores, not a prediction of
+arbitrary BGM execution time.
+
+On every fourth scan, an active $D038 adds 160 clocks for $F8 or 161 for
+$F9 to the usual 158. The branch at $00EB costs five more clocks when
+taken, skipping the four-clock complement at $00ED. V1 therefore starts
+at 934 clocks on ordinary scans, 1092 on inactive updates and 1252 or
+1253 on active updates. The worklet includes this common cost once per
+scan. Both Sequencer and Code send the active direction with loop state,
+including direction changes without chip writes. The final accumulator
+overflow update was outside this capture.
+
+* Solo retry gap was 719. With FM1 the ordinary gap was 757. On fourth
+  scans the gaps were 1095, 1282 and 7954 for 0, 1 and 7 intervening YM
+  data writes respectively.
+* With FM1 + OKI1, V2 started at 2343 on ordinary scans. On fourth scans
+  subtract the active fade increment above. For preceding (YM data, OKI)
+  write counts (0,0), (1,0), (7,4) and (7,0) the offsets were 2983,
+  3170, 10772 and 10468. V2 retry gap stayed at 719.
+
+The worklet still estimates the initial phase and BGM workload. These
+score-specific timings are confined to the probe.

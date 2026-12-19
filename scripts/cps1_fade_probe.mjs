@@ -14,7 +14,8 @@ record[5]=7;
 for(let i=0;i<4;i++) record.set([2*i,0,((7-i)<<4)|i],8+3*i);
 record.forEach((v,i)=>patch[0x1222+i]=v);
 [128,1,0,0].forEach((v,i)=>patch[0x2226+i]=v);
-const tracks=['FM1','OKI1'].flatMap(slot=>['TRACK '+slot,'TEMPO 256',
+const channels=process.argv[2]==='--loop-fm' ? ['FM1'] : ['FM1','OKI1'];
+const tracks=channels.flatMap(slot=>['TRACK '+slot,'TEMPO 256',
   slot==='FM1'?'INSTR 0':'INSTR 1',slot==='FM1'?'VOL 127':'VOL 8',
   'REST 1',...Array(105).fill('NOTE 13, 1'),'END']);
 assembleSong(tracks.join('\n'),{version:'4.25',base:0x23b6}).forEach((v,i)=>patch[0x23b6+i]=v);

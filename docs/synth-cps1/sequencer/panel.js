@@ -96,7 +96,8 @@ export function setupSequencer($, audio) {
     if (!fade || !driverPort || pendingAudio) return;
     const {writes,commands} = fade.send(command,value,slots);
     if (writes.length) sendFm(fmPort,writes);
-    if (commands.length) driverPort.postMessage({commands,ticket:slots.sent(),loops:slots.loopPairs(score)});
+    const loops=slots.loopPairs(score,fade.state);
+    if (commands.length || loops.length) driverPort.postMessage({commands,ticket:slots.sent(),loops});
     if (writes.length || commands.length) {
       const state = score.getState();
       const groups = [];
@@ -140,7 +141,7 @@ export function setupSequencer($, audio) {
     showOwners();
     const commands = groups.flatMap(g=>g.commands);
     if (!commands.length) return;
-    driverPort.postMessage({commands,ticket:slots.sent(),loops:slots.loopPairs(score),retries:effectRetries(groups,score)});
+    driverPort.postMessage({commands,ticket:slots.sent(),loops:slots.loopPairs(score,fade?.state),retries:effectRetries(groups,score)});
     recordEffects(groups);
   }
   function recordEffects(groups) {
@@ -157,7 +158,7 @@ export function setupSequencer($, audio) {
       priority:priority.valueAsNumber,loop:$('seqLoop').checked,attenuation:Number(attenuation.value)
     });
     if (commands.length) clock.cancelOkiStart(target);
-    if (slots.deferred) driverPort.postMessage({commands:[],ticket:slots.sent(),loops:slots.loopPairs(score)});
+    if (slots.deferred) driverPort.postMessage({commands:[],ticket:slots.sent(),loops:slots.loopPairs(score,fade?.state)});
     else sendEffects([{voice:target,commands}]);
     if (!commands.length) status.textContent = 'Lower priority · no immediate start';
   };
@@ -350,6 +351,7 @@ export function setupSequencer($, audio) {
         lines = built.lines;
       }
       const frame = clock.advance(score,{single,live:playing,effectMask:slots?.mask});
+      const fading=fade?.state.active;
       fade?.apply(frame);
       const state = score.getState();
       for (const row of frame.instructions) lastPcs.set(row.slot,row.pc);
@@ -423,7 +425,7 @@ export function setupSequencer($, audio) {
         if (!binary) showLine(lines.get(frame.fault.pc));
         throw Error(frame.fault.slot+' · '+frame.fault.message);
       }
-      const refreshLoops=slots?.mask && frame.instructions.some(row=>row.mnemonic==='END');
+      const refreshLoops=slots?.mask && (fading!==fade?.state.active || frame.instructions.some(row=>row.mnemonic==='END'));
       const needOki = okiCommands.length || refreshLoops || (slots && !driverPort);
       if (writes.length || needOki) {
         pendingAudio = true;
@@ -448,7 +450,7 @@ export function setupSequencer($, audio) {
         }
         if (slots && okiPort) driverPort = okiPort;
         if (okiCommands.length || refreshLoops) {
-          okiPort.postMessage({commands:okiCommands,retries,ticket:slots?.sent(),loops:slots?.loopPairs(score)});
+          okiPort.postMessage({commands:okiCommands,retries,ticket:slots?.sent(),loops:slots?.loopPairs(score,fade?.state)});
           markSent(false);
         }
       }
