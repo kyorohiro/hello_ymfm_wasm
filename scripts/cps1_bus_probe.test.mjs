@@ -7,8 +7,13 @@ import test from 'node:test';
 // MAME SF2CE observations for the generated scores, no ROM required.
 // See docs/synth-cps1/sequencer/VERIFICATION.md, variable note durations.
 const probe=fileURLToPath(new URL('./cps1_bus_probe.mjs',import.meta.url));
-const batches=JSON.parse(execFileSync(process.execPath,[probe,'--duration425'],{maxBuffer:4*1024*1024}));
+const batches=['--duration425','--table425'].flatMap(mode=>
+  JSON.parse(execFileSync(process.execPath,[probe,mode],{maxBuffer:4*1024*1024})));
 for(const [name,updates,offsets] of [
+  ['bus-256-12345678-both-2',[3,6,10,28,37,39,42],[25770,28384,28360,27799,25505,28256,26508]],
+  ['bus-224-1234567-triplets',[4,6,11,20,38,75,148,294],[27628,26618,25487,25487,25487,25487,25487,27677]],
+  ['bus-224-1234567-dotted',[4,14,35,76,158,323],[27604,27781,27781,27781,27781,25359]],
+  ['bus-224-1234567-repeat',[4,14,21,31],[29264,29425,27781,25359]],
   ['bus-256-12345678-FM1-2',[3,9,12,24,30,54,57,63],[25770,26560,26940,26608,26795,26771,26946,25377]],
   ['bus-128-1234567-both-2',[6,12,26,33,43,48,64],[42045,43883,42364,42989,42965,42340,42340]],
   ['bus-224-12345678-long',[4,59,168,388,391],[25200,26608,25600,27414,25781]]

@@ -675,6 +675,30 @@ def preview_offsets(log,batch,diagnostics=None):
     return residuals
 
 
+def table_edge_events(log):
+    """First FM1 key writes and OKI1 starts in driver update order."""
+    update, register, events = -1, None, []
+    for line in log.splitlines():
+        if not line.startswith('CPS1BUS '):
+            continue
+        _, _, _, pc, access, port, value = line.split()
+        if access!='W':
+            continue
+        if port=='D047' and pc=='00CA':
+            update += 1
+        if port=='F000':
+            register = value
+        if update<0:
+            continue
+        if port=='F001' and register=='08' and int(value,16)&7==0:
+            events.append((update,'FM1 $'+value))
+        if port=='F002' and pc=='06E1' and int(value,16)>>4==1:
+            events.append((update,'OKI1'))
+        if len(events)==4:
+            return events
+    raise ValueError('Incomplete NEXT_TABLE boundary trace')
+
+
 def verify_retry425(root,mode='--retry425'):
     batches = json.loads(subprocess.check_output(['node',scripts/'cps1_bus_probe.mjs',mode]))
     residuals = []
@@ -683,7 +707,7 @@ def verify_retry425(root,mode='--retry425'):
         residuals.extend(preview_offsets(log,batch,print))
         extra = check_retry425(log,batch['retries'],batch['transitions'],batch['restarts'])
         print(batch['name'],len(batch['restarts']),'restarts,',len(batch['retries']),'retries,',len(batch['transitions']),'transitions matched, timer service:',extra,flush=True)
-    if mode in ('--gate425','--duration425'):
+    if mode in ('--gate425','--duration425','--table425'):
         print(sum(len(b['keyUpdates']) for b in batches),'YM2151 key writes and',
               sum(len(b['attackUpdates']) for b in batches),'OKI attack updates matched')
     print('Including timer service:',residuals.count(0),'of',len(residuals),
@@ -1917,8 +1941,13 @@ if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[2] == '--oki-concurrent200':
         verify_concurrent200(Path(sys.argv[1]).resolve())
         sys.exit(0)
-    if len(sys.argv) == 3 and sys.argv[2] in ('--oki-retry425','--oki-skip425','--oki-active425','--oki-mixed425','--oki-phase425','--oki-holdout425','--oki-steady425','--oki-alternate425','--oki-tempo425','--oki-change425','--oki-gate425','--oki-duration425'):
+    if len(sys.argv) == 3 and sys.argv[2] in ('--oki-retry425','--oki-skip425','--oki-active425','--oki-mixed425','--oki-phase425','--oki-holdout425','--oki-steady425','--oki-alternate425','--oki-tempo425','--oki-change425','--oki-gate425','--oki-duration425','--oki-table425'):
         verify_retry425(Path(sys.argv[1]).resolve(),sys.argv[2].replace('--oki-','--'))
+        sys.exit(0)
+    if len(sys.argv) == 3 and sys.argv[2] == '--oki-table-edge425':
+        for batch in json.loads(subprocess.check_output(['node',scripts/'cps1_bus_probe.mjs','--table-edge425'])):
+            log = run(Path(sys.argv[1]).resolve(),'sf2ce',1,dict(batch,okiControls=True))
+            print(batch['name'],'MAME only',table_edge_events(log))
         sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] == '--oki-loop425':
         verify_loop425(Path(sys.argv[1]).resolve())
@@ -1997,6 +2026,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

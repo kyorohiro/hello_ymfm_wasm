@@ -114,10 +114,9 @@ function regular425(rows,fmCount,tempo) {
   return {tracks,gates,f,o,tempo,next:3,phase,resetTick:0};
 }
 
-// All active tracks must still attack together. The default duration
-// table remains selected because this path excludes flag changes.
+// Use the resolved wait, since identical selectors can use different tables.
 function prepareAttack425(state,rows) {
-  let selector;
+  let wait;
   const pending=new Set(state.tracks);
   for(const row of rows) {
     if(!pending.has(row.slot))return false;
@@ -126,12 +125,13 @@ function prepareAttack425(state,rows) {
       if(tempo<96 || tempo>256)return false;
       state.tempo=tempo;
       state.resetTick=state.next;
-    } else if(row.mnemonic==='GATE' && row.slot.startsWith('FM')) {
-      // The score resolves the new factor on NOTE. Dispatch charges the write.
+    } else if(row.mnemonic==='NEXT_TABLE' || row.mnemonic==='TOGGLE_TABLE' ||
+              (row.mnemonic==='GATE' && row.slot.startsWith('FM'))) {
+      // NOTE already carries the resolved table and gate.
       continue;
     } else if(row.mnemonic==='NOTE') {
-      selector ??= row.bytes[0]>>5;
-      if((row.bytes[0]>>5)!==selector)return false;
+      wait ??= row.durationTicks;
+      if(!wait || row.durationTicks!==wait)return false;
       if(row.slot.startsWith('FM')) {
         if(!row.fmGate?.enabled)return false;
         const ch=Number(row.slot.slice(2))-1;
@@ -227,6 +227,19 @@ export function appendOkiBatch(commands,delays,group) {
 }
 
 // SF2CE polls once, then visits OKI1, FM1, retry 1, FM2, OKI2, ...
+// Measured additional SF2CE work between writes. Repeated table
+// commands each cost time, but only one lookup occurs per note.
+function controlClocks425(item) {
+  switch(item.mnemonic) {
+    case 'TEMPO': return item.slot.startsWith('FM')?894:904;
+    case 'GATE': return 625;
+    case 'TOGGLE_TABLE': return 437;
+    case 'NEXT_TABLE': return 415;
+    case 'NOTE': return [32,0,48][item.durationTable];
+    default: return 0;
+  }
+}
+
 // A retry is a second select/trigger pair, never another stop or score fetch.
 export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,slots) {
   // A manual Step may have sent the first pair in a previous batch.
@@ -262,9 +275,9 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
   for (const item of eventsForTick(frame)) {
     if (slots?.retry && frame.executionOrder.indexOf(item.slot) >=
         frame.executionOrder.indexOf('FM'+(2*slots.retry.voice))) yield takeRetry();
-    if(regular && frame.tick===regular.next && (item.mnemonic==='TEMPO' || item.mnemonic==='GATE')) {
+    if(regular && frame.tick===regular.next) {
       // Charge only the next write gap, and the complete update once.
-      const clocks=item.mnemonic==='GATE'?625:item.slot.startsWith('FM')?894:904;
+      const clocks=controlClocks425(item);
       pendingControl+=clocks;
       controlWork+=clocks;
     }

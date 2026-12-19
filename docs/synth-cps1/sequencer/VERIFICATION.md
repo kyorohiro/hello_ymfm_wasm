@@ -2271,3 +2271,56 @@ the long waits would invalidate the always-busy assumption.
 All 17571 prior relative offsets still match saved traces. This estimate
 requires synchronous notes on the default table. Independent rhythms,
 alternate duration tables and exact FM sub-update timestamps remain open.
+
+### SF2CE alternate duration tables
+
+Use the same local SF2CE Z80 driver and MAME 0.289 setup as above.
+The first command compares generated synchronous scores. The second
+observes boundary cases separately. The last needs no ROM.
+
+```sh
+python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-table425
+python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-table-edge425
+node --test scripts/cps1_bus_probe.test.mjs
+```
+
+| Schedule | Cases | FM key writes | OKI attack updates | OKI offsets |
+| --- | ---: | ---: | ---: | ---: |
+| Toggle, one-shot and both at TEMPO 256 and 192 | 12 | 2144 | 84 | 732 |
+| Full triplet and nonzero dotted ranges, repeated commands at 256 and 224 | 6 | 805 | 36 | 180 |
+
+All entries above matched in value/order and update number for YM2151
+$08, and in update number and relative write times for MSM6295. All
+18967 previous relative offsets still matched recorded traces. These
+figures exclude the six boundary observations below.
+
+TOGGLE_TABLE ($00) selects 2, 4, 8, 16, 32, 64 and 128 ticks until
+toggled back. NEXT_TABLE ($02) takes precedence for one lookup. Its
+selectors 2–6 give 9, 18, 36, 72 and 144 ticks. The previous selection
+then resumes. Capture the table and wait before clearing the one-shot
+bit. Only retain the regular timing estimate when the actual waits agree.
+
+After subtracting timer service, the first OKI1 trigger followed the
+$D047 marker by 1557 clocks on a standard attack, 2026 on entry into
+triplets, 1589 on the next triplet, and 1994 when toggling back. This
+fits 437 clocks per toggle and 32 extra per triplet lookup. A one-shot
+attack measured 2020 clocks, or 2435 with two NEXT_TABLE commands.
+This fits 415 per command and 48 extra per dotted lookup. The repeated
+commands incur both costs but consume just one lookup.
+
+#### Zero waits remain open
+
+For selectors 1 and 7, play NEXT_TABLE and the selected NOTE followed
+by NEXT_TABLE and NOTE with selector 3. Both selectors gave these first
+two OKI1 starts and corresponding FM1 register $08 data in driver updates.
+
+| TEMPO | First OKI1 and FM1 $78 | Second OKI1 and FM1 $00 |
+| --- | ---: | ---: |
+| 256 | 3 | 4 |
+| 224 | 4 | 5 |
+| 128 | 6 | 7 |
+
+The Synth consumes zero waits in the same score tick. At TEMPO 128
+one score tick spans two updates, so replacing zero with one tick
+would also be wrong. The next FM1 write was a release. The interaction
+with subsequent attacks and rests needs a separate playback-clock test.

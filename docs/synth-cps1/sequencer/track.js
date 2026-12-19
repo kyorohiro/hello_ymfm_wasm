@@ -3,9 +3,9 @@ import {decodeInstruction} from './disassembler.js';
 import {usesRelativeBranches} from './encoding.js';
 
 // Logical score ticks, derived from the duration tables documented in OPCODES.md.
-function durationTicks(selector, flags) {
-  if (flags & 0x10) return selector === 1 || selector === 7 ? 0 : 9 << (selector - 2);
-  return ((flags & 0x20) ? 2 : 3) << (selector - 1);
+function durationTicks(selector, table) {
+  if (table === 2) return selector === 1 || selector === 7 ? 0 : 9 << (selector - 2);
+  return (table === 0 ? 2 : 3) << (selector - 1);
 }
 
 // Operand latches for inspection. Hardware side effects are a separate stage.
@@ -88,7 +88,10 @@ export class Cps1Track {
     const [op, value] = row.bytes;
     let next = (state.pc + row.bytes.length) & 0xffff;
     if (op >= 0x20) {
-      state.wait = durationTicks(op >> 5, state.noteFlags);
+      // Capture the lookup before consuming the one-shot override.
+      row.durationTable = state.noteFlags & 0x10 ? 2 : state.noteFlags & 0x20 ? 0 : 1;
+      row.durationTicks = durationTicks(op >> 5, row.durationTable);
+      state.wait = row.durationTicks;
       state.noteFlags &= ~0x10;
       state.noteCode = (op & 31) || null;
       if (this.#okiDriver) {
