@@ -1720,6 +1720,7 @@ def check_gates(log, batch):
     tempo_writes = []
     tick = [0]*8
     events = [[] for _ in tick]
+    targets = [[] for _ in tick]
     pitch_keys = [[] for _ in tick]
     gate_stores = [[] for _ in tick]
     pending = [None]*8
@@ -1745,6 +1746,8 @@ def check_gates(log, batch):
         ch, offset = divmod(address-base,32)
         if 0 <= ch < 8 and offset == (5 if early else 4):
             gate_stores[ch].append(value)
+        if 0 <= ch < 8 and pc == ('067A' if early else '0880') and offset == (14 if early else 13):
+            targets[ch].append(value)
         if 0 <= ch < 8 and pc == gate_pc and offset == (6 if early else 5):
             pending[ch] = (tick[ch]+1, value)
         if 0 <= ch < 8 and pc == wait_pc and offset == (4 if early else 3):
@@ -1777,6 +1780,8 @@ def check_gates(log, batch):
             raise ValueError(f'Unexpected initialization or cleanup key writes {events[ch]} ticks {tick}')
         if actual != expected:
             raise ValueError(f'FM{ch+1} {actual} vs {expected}, ticks {tick}')
+        if 'targets' in batch and targets[ch] != batch['targets'][ch]:
+            raise ValueError(f"FM{ch+1} pitch targets {targets[ch]} vs {batch['targets'][ch]}")
         if 'pitchKeys' in batch:
             seen = pitch_keys[ch][2:-2] if early else pitch_keys[ch][2:]
             if seen != batch['pitchKeys'][ch]:
@@ -2693,7 +2698,7 @@ if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[2] == '--oki-priority':
         priority_sweep(Path(sys.argv[1]).resolve())
         sys.exit(0)
-    if len(sys.argv) == 3 and sys.argv[2] in ('--pitch','--tie-glide','--break-keys','--gates','--initial-gates','--tempo','--tempo-conflicts','--bus','--oki-busy','--oki-stop','--oki-effects'):
+    if len(sys.argv) == 3 and sys.argv[2] in ('--pitch','--pitch-range','--glide-tempo','--glide-floor','--tie-glide','--break-keys','--gates','--initial-gates','--tempo','--tempo-conflicts','--bus','--oki-busy','--oki-stop','--oki-effects'):
         script = 'cps1_bus_probe.mjs' if sys.argv[2] in ('--bus','--oki-busy','--oki-stop','--oki-effects') else 'cps1_pitch_probe.mjs'
         batches = json.loads(subprocess.check_output(['node', scripts / script, sys.argv[2]]))
         if sys.argv[2] == '--oki-effects':
@@ -2718,6 +2723,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--tie-glide | --break-keys | --break-flags | --loop-counters | --bank-branches | --banks | --fade-boundary425 | --levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-loop-mixed-work425 | --oki-loop-changing-gates425 | --oki-loop-gate-work425 | --oki-loop-independent-work425 | --oki-loop-sparse-work425 | --oki-loop-light-work425 | --oki-loop-song-work425 | --oki-loop-shift-work425 | --oki-loop-sustained-work425 | --oki-loop-load-work425 | --oki-loop-rhythm-work425 | --oki-loop-work425 | --oki-loop-fade425 | --oki-loop-phase425 | --oki-joint425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--pitch-range | --glide-tempo | --glide-floor | --tie-glide | --break-keys | --break-flags | --loop-counters | --bank-branches | --banks | --fade-boundary425 | --levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-loop-mixed-work425 | --oki-loop-changing-gates425 | --oki-loop-gate-work425 | --oki-loop-independent-work425 | --oki-loop-sparse-work425 | --oki-loop-light-work425 | --oki-loop-song-work425 | --oki-loop-shift-work425 | --oki-loop-sustained-work425 | --oki-loop-load-work425 | --oki-loop-rhythm-work425 | --oki-loop-work425 | --oki-loop-fade425 | --oki-loop-phase425 | --oki-joint425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

@@ -180,3 +180,45 @@ END`,options);
     assert.deepEqual([6,7,17,18,19].map(t=>pitch[t]),expected);
   }
 });
+
+test('a second FM track changes tempo twice without restarting the glide',()=>{
+  for(const version of ['2.00','4.25']){
+    const options={version,base:0x4000};
+    const {bytes}=assembleSongWithLines(`TRACK FM1
+TEMPO 192
+REST 2
+REST 1
+TEMPO 320
+REST 2
+TEMPO 192
+REST 1
+REST 2
+END
+TRACK FM2
+TEMPO 192
+OCTAVE 3
+GATE 192
+PORTAMENTO 1
+NOTE 13, 2
+NOTE 19, 3
+REST 2
+END`,options);
+    for(const mode of [{live:true},{},{single:true}]){
+      const score=Cps1Score.fromBinary(bytes,options),clock=new PlaybackClock();
+      const kf=[], tempo=[];
+      while(!score.ended){
+        const frame=clock.advance(score,mode);
+        assert.ok(!frame.fault);
+        for(const row of eventsForTick(frame)){
+          const update=(row.timeMs??frame.timeMs)/16;
+          if(row.mnemonic==='TEMPO')tempo.push(update);
+          for(const write of row.fmPreview?.writes??[])
+            if(write.register===49)kf.push([update,write.value]);
+        }
+      }
+      assert.deepEqual(tempo,[0,0,12,17]);
+      const updates=[8,9,10,11,12,13,14,15,16,17,18,19,20,22,23,24,25,26,27,28];
+      assert.deepEqual(kf,[[0,0],...updates.map((u,i)=>[u,2*i])]);
+    }
+  }
+});

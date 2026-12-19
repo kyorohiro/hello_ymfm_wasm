@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {fm200Patch, fm200Levels, fm200Route, readFm200Table, fm425KeyMask, fm425Patch, fm425VolumeWrites, readFm425Table} from './fm-audition.js';
 import {okiAttenuation425, previewOkiPhrase, readOkiInstrumentTable} from './oki-phrase.js';
-import {fmBasePitch, previewFmNote, pitchWrites, nextSlide} from './fm-note.js';
+import {fmBasePitch, fmTargetPitch, previewFmNote, slideWrites} from './fm-note.js';
 import {Cps1Track} from './track.js';
 
 import {readSongHeader, slotOrder} from './song-header.js';
@@ -130,9 +130,8 @@ export class Cps1Score {
           if (track.ended || (track.ready && !this.driverGates)) this.#slides.delete(slot);
           else if (track.ready) continue;
           else {
-            const done = nextSlide(slide,this.#version);
-            const fmPreview = pitchWrites(Number(slot.slice(2))-1,slide.current);
-            if (done || !fmPreview.writes) this.#slides.delete(slot);
+            const {done,fmPreview} = slideWrites(Number(slot.slice(2))-1,slide,this.#version);
+            if (done) this.#slides.delete(slot);
             updates.push({slot,pc:slide.pc,tick:this.#tick,mnemonic:'Glide',operands:[],fmPreview});
           }
         }
@@ -214,15 +213,15 @@ export class Cps1Score {
             const instrumentTranspose = transposeByte < 128 ? transposeByte : transposeByte - 256;
             const transpose = this.#globalTranspose + instrumentTranspose;
             const modeled = this.driverGates;
-            const pitch = fmBasePitch(state,transpose);
+            const pitch = fmBasePitch(state,transpose,this.#version);
             // 1941 re-bends the old note. SF2CE retains its bent target.
             const bend = (state.bendRaw << 24) >> 24;
-            const target = pitch*4 + bend;
+            const target = fmTargetPitch(pitch,bend,this.#version);
             const previous = this.#targets.get(slot);
             const start = previous === undefined ? undefined : previous + (this.#version === '2.00' ? bend : 0);
             const channel = Number(slot.slice(2))-1;
             row.fmPreview = previewFmNote(channel,state,target,row.fmTiePending ?? this.#tiedSlots.has(slot),
-              row.afterZeroWait?0:keyMask,modeled,start);
+              row.afterZeroWait?0:keyMask,modeled,start,this.#version);
             if (row.fmPreview.writes) {
               if (record && !early) row.fmPreview.writes.unshift(...fm425VolumeWrites(
                 channel,record,this.#fmVolumes.get(slot),pitch/64+1,state.tlBias,this.#master425 ?? 127));

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {slotOrder} from '../docs/synth-cps1/sequencer/song-header.js';
 import {PlaybackClock} from '../docs/synth-cps1/sequencer/audition-clock.js';
+import {fmBasePitch,fmTargetPitch} from '../docs/synth-cps1/sequencer/fm-note.js';
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
 import {eventsForTick} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {assembleSong} from '../docs/synth-cps1/sequencer/assembler.js';
@@ -15,11 +16,14 @@ const ties=bends.map(v=>['TOGGLE_TIE','NOTE 13, 1','BEND '+v,'NOTE 13, 1','TOGGL
 const falls=bends.map((_,i)=>['PORTAMENTO 128','TOGGLE_TIE','NOTE '+(14+i)+', 1','TOGGLE_TIE','NOTE '+(12+i)+', 3']);
 const gates=[0,1,85,86,128,170,171,255].map(g=>['GATE '+g,'NOTE 13, 1','NOTE 14, 2','TOGGLE_TIE','NOTE 15, 1','TOGGLE_TIE','NOTE 16, 3','REST 1']);
 const conflicts=process.argv[2]==='--tempo-conflicts';
-const changes=conflicts || process.argv[2]==='--tempo';
+const glideTempo=process.argv[2]==='--glide-tempo';
+const rangeProbe=process.argv[2]==='--pitch-range';
+const glideFloor=process.argv[2]==='--glide-floor';
+const changes=glideTempo || conflicts || process.argv[2]==='--tempo';
 const initial=process.argv[2]==='--initial-gates';
 const breakKeys=process.argv[2]==='--break-keys';
 const tieGlide=process.argv[2]==='--tie-glide';
-const gateMode=tieGlide || breakKeys || initial || changes || process.argv[2]==='--gates';
+const gateMode=rangeProbe || glideFloor || tieGlide || breakKeys || initial || changes || process.argv[2]==='--gates';
 const transitions={};
 for(const [from,to] of [[64,256],[256,64],[192,320],[320,192],[128,512],[512,128],[320,320]]){
   for(const conductor of [8,1]){
@@ -74,7 +78,46 @@ if(tieGlide)for(const bend of [false,true])for(const tempo of [256,192,320])for(
     'NOTE_STATE '+(i&2?64:0),...(bend?['BEND 127']:[]),'NOTE '+(i&4?10:16)+', 3',
     'NOTE_STATE 0',...(bend?['BEND 128']:[]),'NOTE 13, 2','REST 2']);
 }
-const fixtures=tieGlide ? glides : breakKeys ? branches : initial ? initialGates : conflicts ? simultaneous : changes ? transitions : gateMode ? fixed : pitch;
+const edges={};
+if(glideTempo)for(const [from,to] of [[192,320],[320,192],[128,512],[512,128]])for(const conductor of [1,8]){
+  const parts=[1,16,32,64,127,128,255].map((rate,i)=>[
+    'PORTAMENTO '+rate,...(i&1?['TOGGLE_TIE']:[]),'NOTE 13, 2',
+    'NOTE_STATE 0','NOTE '+(i&2?7:19)+', 3','REST 2']);
+  parts.splice(conductor-1,0,['REST 2','REST 1','TEMPO '+to,'REST 2','TEMPO '+from,'REST 1','REST 2']);
+  edges['gates'+from+'-glide-to'+to+'-FM'+conductor]=parts;
+}
+if(glideFloor)for(const octave of [0,1]){
+  edges['gates256-floor'+octave]=[128,127,129,255,64,32,16,1].map(rate=>[
+    'OCTAVE '+octave,'PORTAMENTO '+rate,'NOTE 5, 2','NOTE 2, 4']);
+}
+// Probe fractional values around the two lower KC boundaries.
+if(glideFloor)for(const target of [3,4]){
+  edges['gates256-floor-bend'+target]=[0,1,127,128,129,254,255,64].map(bend=>[
+    'OCTAVE 0','PORTAMENTO 128','NOTE 5, 2','BEND '+bend,'NOTE '+target+', 4']);
+}
+if(rangeProbe){
+  const offsets=[-3,-2,-1,0,1,2,3,4];
+  for(const base of [0,96]){
+    edges['gates256-direct'+base]=offsets.map(n=>[
+      'OCTAVE '+base/12,'TRANSPOSE '+(n&255),
+      ...[0,127,128,255].flatMap(b=>['BEND '+b,'NOTE 2, 2'])]);
+  }
+  for(const [index,values] of [[-128,-127,-99,-13,-12,-5,-4,-3],[96,97,107,108,109,120,126,127]].entries()){
+    edges['gates256-wide'+index]=values.map(n=>[
+      'OCTAVE 0','TRANSPOSE '+(n&255),'NOTE 2, 2','BEND 255','NOTE 2, 2']);
+  }
+  for(const global of [127,128]){
+    edges['gates256-global'+global]=[-128,-127,-32,-31,0,1,126,127].map(n=>[
+      'GLOBAL_TRANSPOSE '+global,'OCTAVE 0','TRANSPOSE '+(n&255),'NOTE 2, 2','BEND 128','NOTE 2, 2']);
+  }
+  edges['gates256-natural']=[1,2,3,4,5,6,7,8].map(n=>[
+    'OCTAVE 0','NOTE '+n+', 2','BEND 128','NOTE '+n+', 2']);
+  for(const rate of [64,128,255]){
+    edges['gates256-up'+rate]=offsets.map(n=>[
+      'OCTAVE 7','NOTE 10, 2','PORTAMENTO '+rate,'TRANSPOSE '+(n+4),'NOTE 10, 3']);
+  }
+}
+const fixtures=rangeProbe || glideTempo || glideFloor ? edges : tieGlide ? glides : breakKeys ? branches : initial ? initialGates : conflicts ? simultaneous : changes ? transitions : gateMode ? fixed : pitch;
 const batches=[];
 for(const early of [true,false]){
   const version=early?'2.00':'4.25', base=early?0x1f16:0x23b6;
@@ -92,7 +135,8 @@ for(const early of [true,false]){
     const score=Cps1Score.fromBinary(bytes,{version,base,fmInstrumentTable:early?demoFm200:demoFm425});
     const clock=new PlaybackClock();
     const expected=parts.slice(0,8).map(()=>[]);
-    const pitchKeys=(breakKeys || tieGlide) ? parts.map(()=>[]) : undefined;
+    const targets=rangeProbe ? parts.map(()=>[]) : undefined;
+    const pitchKeys=(rangeProbe || breakKeys || tieGlide || glideTempo || glideFloor) ? parts.map(()=>[]) : undefined;
     const tempoWrites=changes ? [] : undefined;
     let updates;
     while(!score.ended){
@@ -100,6 +144,12 @@ for(const early of [true,false]){
       updates=frame.timeMs/16;
       if(frame.fault)throw Error(frame.fault.message);
       for(const event of eventsForTick(frame)){
+        if(targets && event.mnemonic==='NOTE'){
+          const state=score.getState().tracks[event.slot];
+          const pitch=fmBasePitch(state,score.globalTranspose,version);
+          const bend=(state.bendRaw<<24)>>24;
+          targets[Number(event.slot.slice(2))-1].push((Math.floor(fmTargetPitch(pitch,bend,version)/256)+2)&255);
+        }
         if(changes && event.mnemonic==='TEMPO') tempoWrites.push([updates,event.bytes[1]*256+event.bytes[2]]);
         for(const {register:r,value:v} of event.fmPreview?.writes??[]){
           if(gateMode){
@@ -111,7 +161,7 @@ for(const early of [true,false]){
       }
     }
     const gateStores=initial ? (name.endsWith('-default') ? [0] : [0,Number(name.split('-')[1])]) : undefined;
-    batches.push({patch,name,early,expected,updates,tempo,tempoWrites,gateStores,pitchKeys});
+    batches.push({patch,name,early,expected,updates,tempo,tempoWrites,gateStores,pitchKeys,targets});
   }
 }
 console.log(JSON.stringify(batches));

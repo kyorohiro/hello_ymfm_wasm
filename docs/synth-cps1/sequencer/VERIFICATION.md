@@ -965,7 +965,7 @@ Run `python3 scripts/probe_cps1_hoot.py /path/to/roms --pitch` with the SHA-1 ch
 
 BEND values 0, 1, 3, 4, 124, 128, 252 and 255 appeared in the raw KF byte on NOTE. Negative offsets borrow one semitone from KC. The YM2151 uses the high six fraction bits. BEND followed by REST gave no new pitch pair. With tie set the first note attacks, the following notes write pitch without Key On, including the first NOTE after clearing the flag.
 
-For rates 0, 1, 4, 16, 64, 127, 128 and 255, the tested nonzero slides started from the previous target, including interrupted slides. The model steps by twice the unsigned rate in 1/256-semitone units on intervening ticks. Rising results clamp at the target. SF2CE descending results stop after passing it and writing the target, repeating an exact landing once. In 1941 a rate-128 descent from KC $41 to $3E continued through $3D down to $32 within the twelve-tick note. The model stops updates outside the preview pitch range. See [FM tie and glide timing](#fm-tie-and-glide-timing) for the later BEND and REST tests. Long-run underflow and IRQ offsets remain unverified.
+For rates 0, 1, 4, 16, 64, 127, 128 and 255, the tested nonzero slides started from the previous target, including interrupted slides. The model steps by twice the unsigned rate in 1/256-semitone units on intervening ticks. Rising results clamp at the target. SF2CE descending results stop after passing it and writing the target, repeating an exact landing once. In 1941 a rate-128 descent from KC $41 to $3E continued through $3D down to $32 within the twelve-tick note. The [lower boundary probe](#glide-tempo-and-lower-boundary) extends the descending model below the normal KC range. See [FM tie and glide timing](#fm-tie-and-glide-timing) for the later BEND and REST tests. Exact IRQ offsets remain unverified.
 
 ## FM gate updates
 
@@ -3605,5 +3605,94 @@ time. PlaybackClock models an update as 16 ms.
   1941, compared to 62/0 then 66/127 in SF2CE (decimal).
 - Use PlaybackClock for the measured update cadence. Bare Cps1Score
   steps retain a logical tick timebase. Node tests compare live,
-  tick and instruction stepping through the clock. Tempo changes
-  during a glide and long downward underflow remain unverified.
+  tick and instruction stepping through the clock. See the [tempo and lower boundary tests](#glide-tempo-and-lower-boundary) below.
+
+### Glide tempo and lower boundary
+
+Run the [pitch fixture](../../../scripts/cps1_pitch_probe.mjs) against
+the same private audio images with both commands.
+
+```sh
+python3 -B scripts/probe_cps1_hoot.py /path/to/roms --glide-tempo
+python3 -B scripts/probe_cps1_hoot.py /path/to/roms --glide-floor
+```
+
+| Test | Driver | Runs | KC + KF | Key writes |
+| --- | --- | ---: | ---: | ---: |
+| Tempo change | 1941 | 8 | 1,932 | 292 |
+| Tempo change | SF2CE | 8 | 1,604 | 292 |
+| Lower boundary | 1941 | 4 | 808 | 192 |
+| Lower boundary | SF2CE | 4 | 512 | 192 |
+
+All 5,824 writes matched in order within each FM channel, including
+the update number, register and value. The [gate comparison](#fm-gate-updates)
+handles initialization and cleanup separately. This does not measure
+cross-channel ordering, CPU cycles or the resulting analog signal.
+
+**Tempo.** FM1 or FM8 changes TEMPO at score ticks 9 and 15 while
+the other seven channels glide at rates 1, 16, 32, 64, 127, 128 and 255.
+Test both directions of 192 ↔ 320 and 128 ↔ 512, restoring the initial
+tempo on the second change. Compare shared tempo and phase stores too.
+For 192 → 320 → 192 the changes land on updates 12 and 17. The rate-1
+track starts its glide on update 8, reaching KF 8 and 18 at the two
+changes without restarting. REST consumes update 21. The next KF is
+26 at update 22. Live, tick and instruction stepping reproduce this
+case through PlaybackClock.
+
+**Lower boundary.** Descend from note 5 to note 2 at octaves 0 and 1
+with rates 128, 127, 129, 255, 64, 32, 16 and 1. Two further runs per
+driver target notes 3 and 4 at octave 0 and rate 128, with BEND bytes
+0, 1, 127, 128, 129, 254, 255 and 64 across FM1–8.
+
+The following model fits the captures in units of 1/256 semitone
+relative to the lowest regular key code. A descending 1941 slide
+writes KC $00 from −256 through −1 and KC $0F from −512 through −257,
+retaining the low byte as KF. When the next step would fall below
+−512 it writes the target and finishes. For example at octave 0,
+rate 128, note 5 → 2, KC from the second NOTE onward is 4, 2, 1,
+0, 0, 15, 0. SF2CE gives 4, 2, 1, 0, 0 and stops at the target.
+These are register bytes. The comparison does not identify the
+underlying Z80 lookup table. The following experiment tests direct NOTE separately.
+
+### FM pitch range
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --pitch-range`.
+The [fixture](../../../scripts/cps1_pitch_probe.mjs) supplies original
+FM tracks and demo instruments to both private drivers. Each program
+runs ten eight-track scores at TEMPO 256. Compare the high byte of
+the target pitch at each NOTE and the ordered KC, KF and key writes
+per channel using the [gate probe](#fm-gate-updates) update index.
+
+| Driver | FM1 target, stride $20 | Store PC | Target stores | KC and KF | Key writes |
+| --- | --- | --- | ---: | ---: | ---: |
+| 1941 | $D28E | $067A | 192 | 540 | 576 |
+| SF2CE | $D30D | $0880 | 192 | 624 | 576 |
+
+All 384 target bytes and 2,316 register writes matched. Cases cover
+OCTAVE 0 and 8 with track offsets −3 through +4 and BEND 0, 127, 128
+and 255, wider signed offsets including −128 and 127, combined global
+and track transpose, low note codes 1–8 and upward slides at rates
+64, 128 and 255. The comparison excludes TL, cross-channel ordering,
+CPU cycle counts and acoustic output.
+
+The following integer model fits these observations. Let n be the
+transposed semitone relative to OCTAVE 0, NOTE 2, before bend.
+
+- 1941 takes the low byte of n + 2 and limits it to 97.
+- SF2CE takes the low byte of n + 1, adds one, then subtracts 12
+  repeatedly while the result exceeds 98.
+- Subtract 2 from that result and multiply by 256. Add the signed
+  BEND byte. SF2CE adds 3,072 units if this drops below −256.
+  Choose glide direction using the resulting target.
+
+The exceptional KC writes are local observations for these images.
+For the integer semitone after taking the floor of the bent pitch,
+1941 gives $38, $0F and $00 at −3, −2 and −1. SF2CE gives $00 at −1
+and $3A at 96. KF retains the low byte. These bytes do not establish
+a general YM2151 pitch conversion rule. Unmeasured driver profiles
+retain the previous range guard.
+
+For example, starting at OCTAVE 7, NOTE 10 and applying TRANSPOSE 5
+to another NOTE 10 requests n = 97. At PORTAMENTO 128, 1941 writes
+KC $7A, $7C, $7D, $7E for the second note and its glide. SF2CE writes
+$7A, $79, $78, $76, $75, $74, $72, $71, $71.

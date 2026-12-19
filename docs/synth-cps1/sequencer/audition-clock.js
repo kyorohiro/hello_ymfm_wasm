@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {nextSlide,pitchWrites} from './fm-note.js';
+import {slideWrites} from './fm-note.js';
 
 // Preview clock derived from the pinned VGMTrans V2 tempo interpretation.
 export class AuditionClock {
@@ -140,8 +140,7 @@ export class PlaybackClock extends AuditionClock {
       for (let n=1;n<=steps;n++) {
         const boundary=n===steps && !this.#sameTick;
         if (boundary && tick+1+Math.floor(this.carry/256)>=slide.until) break;
-        const done=nextSlide(slide,slide.version);
-        const fmPreview=pitchWrites(Number(slot.slice(2))-1,slide.current);
+        const {done,fmPreview}=slideWrites(Number(slot.slice(2))-1,slide,slide.version);
         const timeMs=origin+n*16;
         const event={slot,pc:slide.pc,tick:boundary?tick+1:tick,timeMs,mnemonic:'Glide',operands:[],fmPreview};
         if (n===steps) this.#deferredSlides.push(event);
@@ -154,7 +153,7 @@ export class PlaybackClock extends AuditionClock {
           }
           (frame.updates??=[]).push(event);
         }
-        if (done || !fmPreview.writes) {
+        if (done) {
           this.#slides.delete(slot);
           break;
         }
