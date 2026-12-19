@@ -316,7 +316,7 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
       if(item.fmGate) {
         const {factor,duration}=item.fmGate;
         const gate=regular?.gates.get(ch) ?? gate425(factor,duration,gates.get(ch),item.afterZeroWait);
-        gates.set(ch,{...gate,end:frame.tick+duration,release:frame.tick+gate.ticks});
+        gates.set(ch,{...gate,twoTick:item.durationTable===0 && duration===2,end:frame.tick+duration,release:frame.tick+gate.ticks});
       }
     }
     if((!regular && intervening) || (regular && frame.tick===regular.next)) {
@@ -401,7 +401,9 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
       const work=fmWorkClocks(regs,ch,gates,frame.tick,true);
       // Repeated attacks in the SF2CE loop probe cost 13 clocks less
       // than the corresponding inter-OKI estimate. See VERIFICATION.md.
-      if(work) slots.loopFm.set(ch,work);
+      // The two-tick table takes 32 more clocks on a repeated attack.
+      const tableWork=regs.length===7 && gates?.get(ch)?.twoTick ? 32 : 0;
+      if(work) slots.loopFm.set(ch,work+tableWork);
     }
   }
   if(regular && !frame.subtick && frame.tick===regular.next) {

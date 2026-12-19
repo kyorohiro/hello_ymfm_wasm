@@ -82,7 +82,8 @@ function matrix(command) {
 }
 const mixedWork=process.argv[2]==='--loop-mixed-work';
 const rhythmWork=process.argv[2]==='--loop-rhythm-work';
-const loadWork=process.argv[2]==='--loop-load-work';
+const sustained=process.argv[2]==='--loop-sustained-work';
+const loadWork=sustained || process.argv[2]==='--loop-load-work';
 if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
   const trials=[];
   const pairs=[[1,1],[1,2],[2,2],[3,2],[4,2],[1,3],[1,4],[5,3],[7,4],[2,1]];
@@ -93,16 +94,19 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
   if(mixedWork)cases.push([1,2,0,1,18,9],[1,2,0,1,18,8,2],[1,1,0,1,18,8,2]);
   // Each letter is one OKI track. FM7 follows the last tested effect retry.
   const rhythms=['R','T','NN','NNN','NNNN','RTN','NTR','TNR'];
-  const layouts=loadWork ? [3,4,5,6,7,8].flatMap(ch=>[1,2,3,4].map(voice=>({ch,voice,pattern:''})))
+  const layouts=loadWork ? (sustained ? [7,8] : [3,4,5,6,7,8]).flatMap(ch=>[1,2,3,4].map(voice=>({ch,voice,pattern:''})))
     : rhythmWork ? rhythms.flatMap(pattern=>[1,2,3].map(voice=>
     ({ch:7,voice,pattern}))) : cases.map(([ch,voice,gate,oki,length,volume,rest])=>
       ({ch,voice,gate,oki,length,volume,rest,pattern:oki ? '-'.repeat(oki-1)+'N' : ''}));
   // Additional placements outside the original FM7 matrix.
   if(rhythmWork)layouts.push({ch:5,voice:1,pattern:'NNNN'},
     {ch:5,voice:2,pattern:'NNNN'},{ch:7,voice:1,pattern:'NNNT'});
-  for(const {ch,voice,gate,oki,length=18,volume=8,rest=3,pattern} of layouts){
+  if(sustained)for(const effectLength of [80,100,120]){
+    for(const voice of [1,2,3,4])layouts.push({ch:8,voice,pattern:'',effectLength});
+  }
+  for(const {ch,voice,gate,oki,effectLength=63,length=18,volume=8,rest=3,pattern} of layouts){
     const source=['TRACK FM'+(loadWork ? 1 : ch),'TEMPO 256','INSTR 0','VOL 127',...(gate?['GATE '+gate]:[]),
-      'REST 1',...Array(105).fill('NOTE 13, 1'),'END'];
+      'REST 1',...(sustained ? ['TOGGLE_TABLE'] : []),...Array(sustained ? 104 : 105).fill('NOTE 13, 1'),'END'];
     for(const [i,kind] of [...pattern].entries()){
       if(kind==='-')continue;
       source.push('TRACK OKI'+(i+1),'TEMPO 256','INSTR 1','VOL '+volume,
@@ -117,11 +121,17 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
     const score=Cps1Score.fromBinary(bytes,options);
     const clock=new PlaybackClock(), slots=new OkiSlots425(), audible=new Set();
     const edits={}, timing=[],music={},offsets={};
-    // Free run from the manual request at poll 64. No captured poll times.
-    const duration=63*2*132*3579545/1e6;
+    // Predict from the initial phase without feeding back observed polls.
+    const duration=effectLength*2*132*3579545/1e6;
     // Estimated manual request lateness for this fixture only. The
     // unserviced effect slot moves the first poll by 52 clocks per voice.
     let now=0,late=loadWork ? 1209+52*(voice-1) : 0,nextIdle=duration;
+    const overloaded=sustained && ch===8;
+    if(overloaded){
+      // Calibrated poll 64 after the manual request at poll 62.
+      late=18074+52*(voice-1);
+      nextIdle=duration+746+1409*(voice-1)-(2*6878+280-570);
+    }
     record.forEach((v,i)=>edits[0x1222+i]=v);
     if(pattern)options.okiInstrumentTable.slice(4).forEach((v,i)=>edits[0x2226+i]=v);
     bytes.forEach((v,i)=>edits[options.base+i]=v);
@@ -144,11 +154,11 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
         timing[4*(tick+1)+phase]=event;
         if(!rhythmWork && !loadWork)continue;
         event.busy=now<nextIdle;
-        const start=!event.busy && !(tick===15 && phase===1);
+        const start=!event.busy && (overloaded || tick!==15 || phase!==1);
         if(start)nextIdle=now+event.clocks+duration;
         // The manual request costs 280 extra clocks, 188 less than
         // an automatic start. Its first follow-up scan cannot restart.
-        const manual=loadWork && tick===15 && phase===0;
+        const manual=loadWork && !overloaded && tick===15 && phase===0;
         if(manual)nextIdle=event.clocks-188+duration;
         const poll=sf2cePoll(group,phase,slots.mask,Number(start),true,late+(manual ? 280 : 0));
         event.interval=poll.interval+(manual ? 280 : 0);
@@ -156,7 +166,7 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
         late=poll.late;
       }
     }
-    trials.push({ch,voice,gate,oki,length,volume,rest,pattern,patch:edits,timing,music,offsets});
+    trials.push({ch,voice,gate,oki,length,volume,rest,pattern,overloaded,effectLength,patch:edits,timing,music,offsets});
   }
   console.log(JSON.stringify(trials));
 }else if(process.argv[2]==='--matrix'){

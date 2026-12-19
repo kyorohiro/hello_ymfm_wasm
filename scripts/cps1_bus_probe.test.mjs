@@ -131,3 +131,25 @@ test('SF2CE competing loops compare the active and saved priorities separately',
       [first,first+34,first+68].flatMap(u=>Array(2).fill([u,rank>=2?0x87:0x85])),name);
   }
 });
+
+test('SF2CE sustained two-tick attacks accumulate poll debt across the capture',()=>{
+  const script=fileURLToPath(new URL('./cps1_fade_probe.mjs',import.meta.url));
+  const trials=JSON.parse(execFileSync(process.execPath,[script,'--loop-sustained-work'],
+    {maxBuffer:4*1024*1024}));
+  assert.equal(trials.length,20);
+  for(const {ch,voice,effectLength,timing} of trials){
+    if(ch===7){
+      assert.equal(timing[64].interval,59591);
+      assert.equal(timing.slice(66,624).filter(e=>!e.busy).length,voice===4?69:70);
+      continue;
+    }
+    // Last poll is incomplete. Compare only intervals with both endpoints.
+    const elapsed=timing.slice(64,606).reduce((n,e)=>n+e.interval,0);
+    const starts=timing.slice(65,606).filter(e=>!e.busy).length;
+    assert.equal(timing[64].interval,67148);
+    const totals=effectLength===120 ? [8008016,8008016,8008016,8004740]
+      : [8008484,8008484,8009054,8009054];
+    assert.equal(elapsed,totals[voice-1]);
+    assert.equal(starts,effectLength===120 ? (voice===4?60:67) : 68);
+  }
+});

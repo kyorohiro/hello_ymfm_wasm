@@ -46,7 +46,7 @@ export function sf2ceScanClocks(group,phase,mask,starts,fresh,late) {
 // services. Convert to wall time only at event boundaries. The phase
 // estimate is specific to the SF2CE poll site (see VERIFICATION.md).
 function serviceDelay(work) {
-  return 570*Math.floor((work+500)/(sf2cePeriod-570));
+  return 570*Math.floor((work+394)/(sf2cePeriod-570));
 }
 
 export function sf2cePoll(group,phase,mask,starts,fresh,late) {
