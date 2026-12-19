@@ -21,13 +21,14 @@ export function createChipTimeline(chip,write,release,port){
 
 // SF2CE effects-only scans. A preceding automatic start takes 468
 // more Z80 clocks than visiting a still-busy voice (VERIFICATION.md).
-export function sf2ceLoopClocks(voice, precedingStarts, scanPhase=1, fadeCommand=null) {
-  return 934 + 1444*(voice-1) + 468*precedingStarts + (scanPhase===0 ? updateCost(fadeCommand) : 0);
+export function sf2ceLoopClocks(voice, precedingStarts, scanPhase=1, fadeCommand=null, carry=false) {
+  return 934 + 1444*(voice-1) + 468*precedingStarts + (scanPhase===0 ? updateCost(fadeCommand,carry) : 0);
 }
 
-function updateCost(command) {
-  // $D038 active, non-overflow update. $F8 complements the high byte.
-  return command===0xf8 ? 318 : command===0xf9 ? 319 : 158;
+function updateCost(command,carry) {
+  // The final update also clears $D038 at $00E2 before visiting V1.
+  if(command!==0xf8 && command!==0xf9)return 158;
+  return (command===0xf8 ? 318 : 319)+(carry ? 22 : 0);
 }
 
 // Minimum poll-to-poll work, including one timer service. Timer A stays
@@ -37,7 +38,7 @@ export function sf2ceScanClocks(group,phase,mask,starts,fresh,late,extra=0,align
   const scan=group.music?.scan;
   let work=6463+468*starts+extra;
   for(let bits=mask;bits;bits>>>=1)work+=111*(bits&1);
-  if(!phase)work+=updateCost(group.fadeCommand);
+  if(!phase)work+=updateCost(group.fadeCommand,group.fadeCarry);
   if(scan)work+=phase ? scan.ordinary : fresh ? scan.update : scan.waiting;
   if(!aligned)return Math.max(work,sf2cePeriod-late);
   // Idle passes take 42 clocks. Relative to the nominal poll grid,
@@ -64,7 +65,7 @@ export function sf2cePoll(group,phase,mask,starts,fresh,late,extra=0,options) {
 // intervenes only before the retry, earlier FM pairs delay both writes.
 export function sf2ceLoopTiming(group,precedingStarts,phase,mask,fresh,late=0,manual=false) {
   const {voice,music}=group;
-  let clocks=sf2ceLoopClocks(voice,precedingStarts,phase,group.fadeCommand);
+  let clocks=sf2ceLoopClocks(voice,precedingStarts,phase,group.fadeCommand,group.fadeCarry);
   let retry=group.retryClocks ?? 719;
   for(let i=0;i<voice-1;i++)if(!(mask & (1<<i)))clocks-=111;
   if(music) {

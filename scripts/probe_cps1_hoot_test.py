@@ -2,6 +2,7 @@
 """ROM-free checks for 1941 and SF2CE status and ownership probes."""
 import unittest
 
+from probe_cps1_hoot import bank_reads, check_fade_boundary
 from probe_cps1_hoot import check_loop_work425, check_loop_fade425, check_loop_phase425, check_joint425, check_joint_repeats425, preview_offsets, check_retry425, check_loop425, check_concurrent200, check_loop200, stop_trace, verify_stops, verify_effect, check_priority, check_extended, extended_cases, check_song, check_multi
 
 
@@ -558,6 +559,33 @@ class MultiEffectTest(unittest.TestCase):
         for cmd,wrong in [(0xf2,10),(0xf7,5)]:
             with self.assertRaisesRegex(ValueError,'stop mask'):
                 check_multi((5,cmd),[setup,(1,'05CC',wrong*8,15,15^wrong,0,0)],[])
+
+
+class BoundaryTests(unittest.TestCase):
+    def test_each_fetch_needs_its_own_bank_write(self):
+        trace = 'CPS1BUS 0 0 0578 W F004 01\nCPS1BUS 0 1 0579 R 8000 17'
+        self.assertEqual(bank_reads(trace, 'sf2ce'), [(1, 0x8000, 23)])
+        with self.assertRaisesRegex(ValueError, 'Missing bank'):
+            bank_reads(trace+'\nCPS1BUS 0 2 0579 R 8001 20', 'sf2ce')
+
+    def test_last_fade_update_and_first_inactive_scan(self):
+        def event(clocks, details):
+            return f'CPS1BUS 0 {round(clocks*10**18/3579545)} {details}'
+
+        rows = []
+        for update in range(82):
+            rows.append(event(0, '05D9 R F002 00'))
+            rows.append(event(100, '00D0 R D038 '+('FF' if update < 81 else '00')))
+            if update == 80:
+                rows.append(event(200, '00E2 W D038 00'))
+            cost = 808 if update < 80 else 830 if update == 80 else 648
+            rows.append(event(cost, '0CDA R D440 00'))
+        self.assertEqual(check_fade_boundary('\n'.join(rows), 0xf8, 255), 81)
+        with self.assertRaisesRegex(ValueError, 'Incomplete'):
+            check_fade_boundary('\n'.join(rows[:-3]), 0xf8, 255)
+        rows[-4] = event(808, '0CDA R D440 00')
+        with self.assertRaisesRegex(ValueError, '808 vs 830'):
+            check_fade_boundary('\n'.join(rows), 0xf8, 255)
 
 
 if __name__ == '__main__':

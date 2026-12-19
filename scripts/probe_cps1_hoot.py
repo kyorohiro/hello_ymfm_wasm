@@ -124,6 +124,14 @@ def run(root, game, command, batch=None):
         if batch:
             edits = ['local rom=machine.memory.regions[":audiocpu"]']
             edits.extend(f'rom:write_u8({int(k)},{int(v)})' for k,v in batch['patch'].items())
+            if batch.get('bankProbe'):
+                edits.append("""table.insert(cps1_bus_taps,space:install_read_tap(0x8000,0xbfff,
+                    "window",function(a,d) record("R",a,d) end))""")
+            if batch.get('boundaryProbe'):
+                edits.append("""table.insert(cps1_bus_taps,space:install_read_tap(0xd440,0xd440,
+                    "slot_read",function(a,d) record("R",a,d) end))
+                    table.insert(cps1_bus_taps,space:install_write_tap(0xd038,0xd038,
+                    "fade_clear",function(a,d) record("W",a,d) end))""")
             if batch.get('dispatch200'):
                 edits.append("""table.insert(cps1_bus_taps,space:install_read_tap(0x0891,0x0b1b,
                     "dispatch200",function(a,d)
@@ -2401,7 +2409,115 @@ def volume_sweep(root, mode):
         print(batch['name'], len(actual), 'OKI bytes matched', flush=True)
 
 
+def bank_reads(log, game):
+    """Pair each window read with its preceding program bank selection."""
+    select, fetch = ('0B32', '0B36') if game == '1941' else ('0578', '0579')
+    bank = None
+    reads = []
+    for line in log.splitlines():
+        if not line.startswith('CPS1BUS '):
+            continue
+        _, _, _, pc, op, port, value = line.split()
+        if (op, port) == ('W', 'F004'):
+            bank = int(value, 16) if pc == select else None
+        if pc == fetch and op == 'R' and 0x8000 <= int(port, 16) < 0xc000:
+            if bank not in (0, 1):
+                raise ValueError('Missing bank selection before score read')
+            reads.append((bank, int(port, 16), int(value, 16)))
+            bank = None
+    return reads
+
+
+def verify_banks(root):
+    for game, command, header in [('1941', 64, 0x1f16), ('sf2ce', 1, 0x23b6)]:
+        log = run(root, game, command, dict(patch={}, bankProbe=True, okiControls=True))
+        selections = [line.split()[-1] for line in log.splitlines()
+                      if line.startswith('CPS1BUS ') and ' W F004 ' in line]
+        window = [line for line in log.splitlines() if line.startswith('CPS1BUS ')
+                  and line.split()[4] == 'R' and 0x8000 <= int(line.split()[5], 16) < 0xc000]
+        if window or selections != ['00'] * (280 if game == '1941' else 277):
+            raise ValueError(f'{game} unexpected original bank activity')
+        print(game, len(selections), 'original song bank selects, no window reads', flush=True)
+        for slot in (0, 8):
+            for start in (0xbffc, 0xbffd, 0xbffe, 0xbfff, 0xc010):
+                patch = dict.fromkeys(range(header, header+25), 0)
+                patch[header+1+slot*2] = start >> 8
+                patch[header+2+slot*2] = start & 255
+                # Both possible continuations use only original commands.
+                for offset in (0, 16):
+                    for i, byte in enumerate([32, 32, 32, 23]):
+                        patch[0x10000+offset+i] = byte
+                for i, byte in enumerate([5, 1, 0, 32, 23]):
+                    patch[start+0x8000+i] = byte
+                log = run(root, game, command, dict(patch=patch, bankProbe=True, okiControls=True, benchSeconds=2))
+                actual = bank_reads(log, game)
+                expected = []
+                addr = start
+                for _ in range(8):
+                    bank, window = int(addr >= 0xc000), addr & 0xbfff
+                    byte = patch[0x10000+bank*0x4000+(window & 0x3fff)]
+                    expected.append((bank, window, byte))
+                    if byte == 23:
+                        break
+                    addr = (window if game == '1941' else addr)+1
+                if game == 'sf2ce':
+                    expected.insert(0, expected[0])
+                if actual != expected:
+                    raise ValueError(f'{game} slot {slot} {start:X}: {actual[:8]} vs {expected}')
+                print(game, slot, hex(start), len(actual), 'banked reads matched', flush=True)
+
+
+def check_fade_boundary(log, cmd, speed):
+    # Cost to the first V1 ownership read, including scans without a restart.
+    phase = 0xb000 if cmd == 0xf8 else 1
+    steps = (0xffff-phase)//speed+1
+    count = 0
+    origin = active = None
+    cleared = False
+    following = False
+    for line in log.splitlines():
+        if not line.startswith('CPS1BUS '):
+            continue
+        _, sec, frac, pc, op, port, data = line.split()
+        time = int(sec)*10**18+int(frac)
+        if (pc, op, port) == ('05D9', 'R', 'F002'):
+            origin, active = time, None
+        if (op, port) == ('R', 'D038'):
+            active = data == 'FF'
+        if (pc, op, port, data) == ('00E2', 'W', 'D038', '00'):
+            if cleared or not active or count+1 != steps:
+                raise ValueError('Unexpected fade carry')
+            cleared = True
+        if (pc, op, port) != ('0CDA', 'R', 'D440') or active is None:
+            continue
+        if active:
+            count += 1
+        elif cleared:
+            following = True
+        expected = 648 + (160 + (cmd == 0xf9) + 22*(count == steps) if active else 0)
+        clocks = ((time-origin)*3579545+5*10**17)//10**18
+        if clocks != expected:
+            raise ValueError(f'Fade update {count}: {clocks} vs {expected}')
+    if not following or count != steps:
+        raise ValueError('Incomplete fade boundary')
+    return count
+
+
+def verify_fade_boundary(root):
+    for mode, cmd, batch in loop_fade_cases425():
+        if mode != 'solo' or not cmd:
+            continue
+        for speed in (128, 255):
+            batch.update(fade425=[(55, cmd, speed)], benchSeconds=10, boundaryProbe=True)
+            log = run(root, 'sf2ce', 37, batch)
+            print(hex(cmd), speed, check_fade_boundary(log, cmd, speed), 'updates matched', flush=True)
+
+
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[2] in ('--banks', '--fade-boundary425'):
+        action = verify_banks if sys.argv[2] == '--banks' else verify_fade_boundary
+        action(Path(sys.argv[1]).resolve())
+        sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] == '--oki-fm-load200':
         verify_fm_load200(Path(sys.argv[1]).resolve())
         sys.exit(0)
@@ -2512,6 +2628,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-loop-mixed-work425 | --oki-loop-changing-gates425 | --oki-loop-gate-work425 | --oki-loop-independent-work425 | --oki-loop-sparse-work425 | --oki-loop-light-work425 | --oki-loop-song-work425 | --oki-loop-shift-work425 | --oki-loop-sustained-work425 | --oki-loop-load-work425 | --oki-loop-rhythm-work425 | --oki-loop-work425 | --oki-loop-fade425 | --oki-loop-phase425 | --oki-joint425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--banks | --fade-boundary425 | --levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-loop-mixed-work425 | --oki-loop-changing-gates425 | --oki-loop-gate-work425 | --oki-loop-independent-work425 | --oki-loop-sparse-work425 | --oki-loop-light-work425 | --oki-loop-song-work425 | --oki-loop-shift-work425 | --oki-loop-sustained-work425 | --oki-loop-load-work425 | --oki-loop-rhythm-work425 | --oki-loop-work425 | --oki-loop-fade425 | --oki-loop-phase425 | --oki-joint425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

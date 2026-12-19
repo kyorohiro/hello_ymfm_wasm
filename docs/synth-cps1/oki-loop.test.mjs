@@ -47,6 +47,23 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
   });
   t.after(()=>{for(const key of ['sampleRate','currentFrame','AudioWorkletProcessor','registerProcessor'])delete globalThis[key];});
   await import('./oki-worklet.js');
+  await t.test('fade carry affects one complete update even across empty scans',()=>{
+    for(const command of [0xf8,0xf9]){
+      const audio=new Processor(), slots=new OkiSlots425();
+      slots.effect(1,5,{loop:true});
+      const groups=slots.loopPairs(null,{active:false,command},true,true);
+      const group=groups[0], extra=command===0xf8 ? 340 : 341;
+      assert.equal(sf2ceLoopTiming(group,0,0,1,true).clocks,934+extra);
+      assert.equal(sf2ceScanClocks(group,0,1,0,true,20000),6463+111+extra);
+      audio.setLoops(groups);
+      audio.scheduleScan();
+      assert.equal(group.fadeCarry,true);
+      audio.loopPhase=3;
+      audio.scheduleScan();
+      assert.equal(sf2ceLoopTiming(group,0,0,1,false).clocks,1092);
+      assert.equal(sf2ceScanClocks(group,0,1,0,false,20000),6463+111+158);
+    }
+  });
   await t.test('live timing bursts are bounded and cannot replay replaced commands',()=>{
     const audio=new Processor();
     const update=(tick,revision=1)=>audio.setLoops([{voice:1,revision,liveTick:true,

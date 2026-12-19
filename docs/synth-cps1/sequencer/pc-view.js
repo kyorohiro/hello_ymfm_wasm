@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {formatInstruction} from './disassembler.js';
-import {address} from './image.js';
+import {address,programWindow} from './image.js';
 
 const hex = byte => byte.toString(16).toUpperCase().padStart(2,'0');
 
@@ -52,6 +52,14 @@ export function createPcView($) {
     if (!current || !image.rows.has(pc)) return;
     picker.value = slot;
     info.textContent = 'PC '+address(pc)+(next == null ? '' : '  ·  Next '+address(next));
+    const reads=programWindow(image.mapping?.version,pc,image.rows.get(pc).bytes.length);
+    if (reads.length) {
+      const banks=reads.filter((r,i)=>r.bank!==reads[i-1]?.bank).map(r=>r.bank);
+      info.textContent+=' · $F004 '+banks.join('→');
+      info.title='Z80 program reads · '+reads.map(r=>'Bank '+r.bank+' '+address(r.window)).join(' → ');
+      if(image.mapping?.version==='2.00' && banks.includes(1))
+        info.title+=' · 1941 returns to bank 0 after one upper byte. Playback follows the flat image.';
+    } else info.title='';
     if (active === pc) return;
     active = pc;
     for (const line of previous) line.textContent = line.textContent;

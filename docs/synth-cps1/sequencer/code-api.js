@@ -118,7 +118,7 @@ export function createSequenceApi(host) {
       if (trace.length > 1024) trace.splice(0,trace.length-1024);
       const at=state==='playing' ? frame.timeMs : undefined;
       const refreshLoops=slots?.refreshLoops(frame,fading!==fade?.state.active);
-      if ((commands.length || refreshLoops) && slots) host.write(writes,commands,slots.sent(),slots.loopPairs(score,fade?.state,state==='playing'),retries,at);
+      if ((commands.length || refreshLoops) && slots) host.write(writes,commands,slots.sent(),slots.loopPairs(score,fade?.state,state==='playing',fading && !fade.state.active),retries,at);
       else if (writes.length || commands.length) host.write(writes,commands,undefined,undefined,undefined,at);
       delay = frame.delay;
       if (score.ended) {

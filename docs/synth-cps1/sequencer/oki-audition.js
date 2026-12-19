@@ -119,7 +119,7 @@ export class OkiSlots425 {
       +(same ? (this.loopOki.get(voice) ?? 182)-182 : 0);
     return {music:{tick:this.loopTick,...this.trackWork(tracks,neighbour),retry,retryWait,scan}};
   }
-  loopPairs(score,fade,live=false) {
+  loopPairs(score,fade,live=false,fadeCarry=false) {
     const tracks=score?.loopTracks425?.();
     // Work after a retry still contributes to the next status poll.
     const scan=this.hasLoops && (tracks?.fm || tracks?.oki) ? this.trackWork(tracks,8) : null;
@@ -127,7 +127,8 @@ export class OkiSlots425 {
       [{voice:i+1,revision:this.revisions[i],handoff:active!==saved,
         ...this.loopWork(i+1,tracks,scan),
         ...(live && scan && this.loopTick!=null && {liveTick:true}),
-        ...(fade?.active && {fadeCommand:fade.command}),
+        ...((fade?.active || fadeCarry) && {fadeCommand:fade.command}),
+        ...(fadeCarry && {fadeCarry:true}),
         retryClocks:effectRetryClocks(score?.effectTrackCount(i+1)),
         commands:this.loopCommands(saved)}] : []);
   }

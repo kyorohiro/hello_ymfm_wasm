@@ -170,6 +170,12 @@ class OkiProcessor extends AudioWorkletProcessor {
     }
     if(this.retryLoops) {
       const poll=sf2cePoll(timing[0],this.loopPhase,this.loopMask,precedingStarts,fresh,this.pollLate);
+      // A timing snapshot can outlive its update during a long rest.
+      // Consume the carry only after every voice and the poll used it.
+      if(!this.loopPhase && timing[0].fadeCarry)for(const item of timing) {
+        item.fadeCommand=null;
+        item.fadeCarry=false;
+      }
       this.pollLate=poll.late;
       this.pollFrames=sampleRate*poll.interval/3579545;
     }

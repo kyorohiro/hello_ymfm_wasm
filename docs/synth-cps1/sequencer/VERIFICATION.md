@@ -880,7 +880,7 @@ A separate Node test changes the generic OKI renderer's VGM bank register $0F mi
 
 The [image tests](../sequence-image.test.mjs) compare reachable rows with PCs visited by the Tetorica interpreter on a shared two-track loop across all five revision profiles. They also cover a cyclic GOTO with unused bytes, out-of-window and overlapping targets, unknown opcodes and truncated operands.
 
-The [browser test](../../../scripts/check_cps1_synth.mjs) imports an original 4.25 image at $5000 with its header at $5006. FM1 INSTR spans $501F and $5020. Both bytes highlight across the row boundary, then Step instruction advances to NOTE at $5021. The test checks invalid header rejection, OKI1 selection, the event jump, unsaved text recovery, exact cassette bytes and mapping after reload. Both the textarea build and the packaged build with Monaco passed. These checks establish agreement between the inspector and the preview interpreter. The displayed PC is the track bytecode address, distinct from the CPU instruction address in a MAME capture.
+The [browser test](../../../scripts/check_cps1_synth.mjs) imports an original 4.25 image at $BFE0 with its header at $BFE6. FM1 INSTR spans $BFFF and $C000. Both bytes highlight across the row boundary, then Step instruction advances to NOTE at $C001. The test checks invalid header rejection, OKI1 selection, the event jump, unsaved text recovery, exact cassette bytes and mapping after reload. The new fixture checks the bank display across the two rows. These checks establish agreement between the inspector and the preview interpreter. The displayed PC is the track bytecode address, distinct from the CPU instruction address in a MAME capture.
 
 ## Reproducible sequence exports
 
@@ -3368,3 +3368,76 @@ driver actions directly. `node scripts/check_cps1_synth.mjs` observes
 the first tick against the posted frame and checks pause, resume,
 reset and natural end. Display refresh can lag the audio clock. This
 does not measure the time sound reaches the speakers.
+
+### SF2CE fade carry
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --fade-boundary425`.
+MAME 0.289, SF2CE 4.25, same local audio CPU and synthetic V1 effect as
+[the earlier loop experiment](#sf2ce-loop-returns-with-fades-and-music).
+Start the loop on frame 30 and issue the fade on frame 55. Measure from
+the OKI read at $05D9 to the V1 ownership read at $0CDA ($D440).
+This works even when the chip is busy and there is no start command.
+Count $D038 reads of $FF and verify that the clear at $00E2 occurs
+on the final active update. The next inactive update takes 648 clocks.
+
+| Command | Updates at 128 | Updates at 255 | Active clocks | Carry clocks |
+| --- | ---: | ---: | ---: | ---: |
+| $F8 | 160 | 81 | 808 | 830 |
+| $F9 | 512 | 257 | 809 | 831 |
+
+All 1,010 active updates matched. The shared work increases by 22 Z80
+clocks on carry. The worklet charges this once for the update before
+slot processing. It applies to both the poll budget and the estimated
+start offset. The measured endpoint is the slot read. A simultaneous
+restart at every possible carry phase has not been measured.
+A step that jumps across multiple driver updates can only report the
+transition on the delivered snapshot.
+
+### Z80 program bank boundary
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --banks`.
+MAME 0.289 with the [local audio CPUs](#audio-rom-comparison).
+Inject original TEMPO 256, REST, END fixtures into the audio CPU region
+at offset $10000 plus the logical address minus $8000. Put distinct
+continuations in bank 0. In each revision, run FM1 and OKI1 separately
+at $BFFC, $BFFD, $BFFE, $BFFF and $C010. Match each score window read
+to its own preceding write to $F004, including address and returned byte.
+Only the indicated reader PCs enter the counts.
+
+| Game | Select PC | Read PC | Cases | Window reads |
+| --- | --- | --- | ---: | ---: |
+| 1941 2.00 | $0B32 | $0B36 | 10 | 54 |
+| SF2CE 4.25 | $0578 | $0579 | 10 | 60 |
+
+SF2CE reads the entry byte twice and retains bank 1 after reaching
+$C000. 1941 reads $C000 from bank 1 at $8000, then reads the next
+byte from bank 0 at $8001. Direct entry at $C010 also returns to
+bank 0 at $8011. The logical file offset and Z80 bus address are
+therefore different. The UI projects reads within a selected row.
+Branches, skipped operands and cross-row continuation on 1941 still
+need a separate execution model.
+
+For comparison the four-second original song probes ($40 and $01)
+selected bank 0 on all 280 and 277 writes respectively. Neither song
+read the bank window in that interval. These are program banks.
+See the [separate board experiment](#msm6295-pin-7-and-z80-program-bank) above
+for the limits of inferring OKI sample bank changes.
+
+### Five-minute render drift
+
+Run `node scripts/check_cps1_loop_latency.mjs --onsets --long`.
+Chromium, 48 kHz, Worker, gate 0, 1,563 synthetic pairs 192 ms apart.
+Block the page for 90 ms every 240 ms during the first and last 30 s.
+The first probe closed the context at a wall-clock deadline and counted
+only 1,561 OKI onsets. The repeat logged 1,561 on both chips at that
+deadline, with the last target still 192 ms ahead of the audio clock.
+Waiting through the last target plus 100 ms yielded all 1,563 pairs.
+Maximum absolute OKI deviation from its scheduled frame was seven
+frames. OKI minus FM ranged from −6 to +2 frames.
+
+Relative to the first target, scheduled time minus nominal score time
+was +51.333 ms at 30.720, 149.760, 268.800 and 299.904 score seconds.
+Peak absolute interval error was 26.60 ms overall and 0.0834 ms or less
+in the unstressed middle (attacks 160–1400, zero based). The tempo
+recovered while the offset persisted. This single run measures audio
+frames, not device output latency or wall-clock synchronization.

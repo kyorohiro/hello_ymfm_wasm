@@ -23,6 +23,8 @@ The file opens read-only under **Files → sequences/**. Import never starts pla
 
 In **Disassembly** or **Hex**, choose **Follow** to select a track. Before playback the marker indicates its entry. Follow FM1 in the duet and step through INSTR at `$4019`, GATE at `$401B` and NOTE at `$401D`. While waiting, the highlight stays on NOTE and **Next** shows `$401E`, the PC in the track monitor. Pause to inspect the last instruction of a tick or use Step instruction for individual changes. Binary event and register links jump to the responsible instruction.
 
+For mapped 2.00 and 4.25 binaries above $7FFF, **$F004** beside the PC shows the projected Z80 program bank for the highlighted bytes. Hover over it to see each address in the $8000–$BFFF window. For example, 4.25 INSTR at $BFFF reads the operand at bank 1, $8000. The [1941 probe](VERIFICATION.md#z80-program-bank-boundary) observed a return to bank 0 after one upper-bank byte. The inspector projects each instruction independently. Playback and highlighting still use the supplied flat file, so the continuation can differ on 1941. This indicator does not change the ADPCM sample bank.
+
 Disassembly follows reachable branches and labels shared entries. Hex includes padding and unused bytes. Invalid headers are rejected. Reachable unknown or truncated instructions, overlaps and invalid destinations restrict the binary to inspection. The importer assumes a single supplied address window and does not scan a game ROM or emulate bank switching.
 
 ### Export a sequence and register trace

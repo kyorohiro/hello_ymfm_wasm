@@ -28,10 +28,11 @@ export async function measureOnsets(page){
   const results=[];
   const sampleRate=process.argv.includes('--44100') ? 44100 : 48000;
   const stress=process.argv.includes('--stalls');
-  const cases=stress ? [[65,0],[90,0],[90,192]] : [[0,0],[35,0],[35,192]];
-  for(const workerMode of [false,true])for(const [stall,gate] of cases){
-    const count=12;
-    const {frames,targets,attacks,keys,rate}=await page.evaluate(async ({workerMode,stall,gate,count,sampleRate})=>{
+  const long=process.argv.includes('--long');
+  const cases=long ? [[90,0]] : stress ? [[65,0],[90,0],[90,192]] : [[0,0],[35,0],[35,192]];
+  for(const workerMode of (long?[true]:[false,true]))for(const [stall,gate] of cases){
+    const count=long ? 1563 : 12;
+    const {frames,targets,attacks,keys,cutoff,rate}=await page.evaluate(async ({workerMode,stall,gate,count,sampleRate})=>{
       const {createSequenceApi}=await import('/synth-cps1/sequencer/code-api.js');
       const ctx=new AudioContext({sampleRate});
       const wasmBinary=await (await fetch('/generated/ym2151_wasm.wasm')).arrayBuffer();
@@ -103,13 +104,26 @@ export async function measureOnsets(page){
           worker.postMessage({path:'/index.js',source:'await ('+start.toString()+')(cps1.sequence,'+count+','+gate+');'});
         });
       }else await start(api.sequence,count,gate);
-      const block=stall && setInterval(()=>{const end=performance.now()+stall;while(performance.now()<end){}},stall>50 ? 240 : 120);
+      const startTime=performance.now();
+      const block=stall && setInterval(()=>{
+        // Leave the middle four minutes free of intentional stalls.
+        const elapsed=performance.now()-startTime;
+        if(count>12 && elapsed>30000 && elapsed<270000)return;
+        const end=performance.now()+stall;while(performance.now()<end){}},stall>50 ? 240 : 120);
       await new Promise(r=>setTimeout(r,(count*12+16)*16));
       clearInterval(block);
+      const cutoff={counts:frames.map(x=>x.length),scheduled:targets.length,
+        remainingMs:targets.at(-1)*1000/ctx.sampleRate-ctx.currentTime*1000};
+      // Audio time need not follow wall time. Drain the last queued gates.
+      const limit=performance.now()+10000;
+      while(performance.now()<limit && (targets.length<count || ctx.currentTime<targets.at(-1)/ctx.sampleRate+0.1))
+        await new Promise(r=>setTimeout(r,50));
       if(worker)worker.terminate();
       await ctx.close();
-      return {frames,targets,attacks,keys,rate:ctx.sampleRate};
+      return {frames,targets,attacks,keys,cutoff,rate:ctx.sampleRate};
     },{workerMode,stall,gate,count,sampleRate});
+    if(long)console.log({cutoff,counts:frames.map(x=>x.length),scheduled:targets.length,
+      driftMs:(targets.at(-1)-targets[0])*1000/rate-192*(count-1)});
     assert.deepEqual(attacks,Array.from({length:count},()=>[true,true]));
     const [fm,oki]=frames;
     assert.equal(oki.length,count);
@@ -139,7 +153,13 @@ export async function measureOnsets(page){
     assert.equal(rate,sampleRate);
     // Allow chip clock/threshold variation, but catch a whole late render block.
     assert.ok(delta.every(d=>Math.abs(d)<rate/1000),'Chip onset separation reached 1 ms');
-    if(!stress)assert.ok(jitter<1,'OKI interval error reached 1 ms');
+    if(long){
+      const drift=i=>(targets[i]-targets[0])*1000/rate-i*192;
+      const checkpoints=[0,160,780,1400,count-1];
+      console.table(checkpoints.map(i=>({attack:i,elapsedMs:i*192,driftMs:drift(i).toFixed(3)})));
+      console.log('Peak interval error in quiet section (ms)',Math.max(...oki.slice(161,1401).map((f,i)=>Math.abs((f-oki[i+160])*1000/rate-192))));
+    }
+    if(!stress && !long)assert.ok(jitter<1,'OKI interval error reached 1 ms');
   }
   console.table(results);
 }

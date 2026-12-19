@@ -523,3 +523,22 @@ test('1941 resumes an interrupted loop once per report and stops only owned slot
   assert.equal(song.getState().oki.slots[2].priority,0);
   song.stop();
 });
+
+test('4.25 delivers one fade carry to an existing loop, including a silent tick',async()=>{
+  for(const [command,steps] of [[0xf8,81],[0xf9,257]]){
+    const {sequence,calls}=fixture();
+    const song=sequence.create({FM1:[['TEMPO',256],['again:'],['REST',1],['GOTO','again']]},{okiMode:'driver'});
+    await song.step();
+    song.effect(1,11,{loop:true});
+    song.fade(command,255);
+    for(let n=0;n<steps-1;n++)await song.step();
+    assert.equal(song.getState().fade.active,true);
+    await song.step();
+    assert.equal(song.getState().fade.active,false);
+    const carries=()=>calls.flatMap(call=>call.loops??[]).filter(group=>group.fadeCarry);
+    assert.deepEqual(carries().map(group=>group.fadeCommand),[command]);
+    await song.step();
+    assert.equal(carries().length,1);
+    song.reset();
+  }
+});

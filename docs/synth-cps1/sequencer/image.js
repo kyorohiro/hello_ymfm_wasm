@@ -47,3 +47,17 @@ export function inspectImage(bytes, {version,base,headerAddress}) {
   }
   return {tracks,rows,problem};
 }
+
+// Program ROM, not MSM6295 sample ROM. This is a straight-line projection
+// starting at the supplied logical PC. Branches can change the next fetch.
+export function programWindow(version,pc,size) {
+  if (!['2.00','4.25'].includes(version) || pc<0x8000 || pc>0xffff) return [];
+  const reads=[];
+  for(let i=0;i<size && pc<=0xffff;i++) {
+    const window=0x8000+(pc&0x3fff);
+    reads.push({bank:pc>>14&1,window});
+    // 1941 increments the window address after reading the upper bank.
+    pc=(version==='2.00' ? window : pc)+1;
+  }
+  return reads;
+}

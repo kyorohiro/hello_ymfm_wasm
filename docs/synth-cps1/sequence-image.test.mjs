@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {assembleSong} from './sequencer/assembler.js';
 import {revisions} from './sequencer/encoding.js';
-import {inspectImage,parseAddress} from './sequencer/image.js';
+import {inspectImage,parseAddress,programWindow} from './sequencer/image.js';
 import {Cps1Score} from './sequencer/score.js';
 
 test('hex mapping fields require a 16-bit address',()=>{
@@ -62,4 +62,22 @@ test('1941 inspection never assumes an operand or successor beyond the dispatch 
     assert.deepEqual([...rows.keys()],[0x4019,0x401b]);
     assert.deepEqual(rows.get(0x401b).bytes,[op]);
   }
+});
+
+test('program window tracks the bank change inside a mapped TEMPO operand',()=>{
+  const options={version:'4.25',base:0xbfe5,headerAddress:0xbfe5};
+  const bytes=assembleSong('TRACK FM1\nTEMPO 256\nREST 1\nEND',options);
+  const {rows,problem}=inspectImage(bytes,options);
+  assert.equal(problem,'');
+  const tempo=rows.get(0xbffe);
+  assert.deepEqual(programWindow('4.25',tempo.pc,tempo.bytes.length),[
+    {bank:0,window:0xbffe},{bank:0,window:0xbfff},{bank:1,window:0x8000}
+  ]);
+  assert.deepEqual(programWindow('2.00',0xbfff,3),[
+    {bank:0,window:0xbfff},{bank:1,window:0x8000},{bank:0,window:0x8001}
+  ]);
+  assert.deepEqual(programWindow('4.25',0xc010,2),[{bank:1,window:0x8010},{bank:1,window:0x8011}]);
+  assert.deepEqual(programWindow('2.00',0xc010,2),[{bank:1,window:0x8010},{bank:0,window:0x8011}]);
+  assert.deepEqual(programWindow('4.25',0x5000,2),[]);
+  assert.deepEqual(programWindow('3.50',0xc010,2),[]);
 });
