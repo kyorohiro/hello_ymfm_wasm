@@ -2456,3 +2456,45 @@ timer service.
 These cases use short synthetic tracks and compare relative bus times.
 They do not establish behavior for a sample ending between the status
 poll and the trigger or an effect taking ownership during playback.
+
+### SF2CE one-shot effects over independent tracks
+
+```sh
+python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-poly-effect425
+node --test scripts/cps1_bus_probe.test.mjs docs/synth-cps1/oki-slots.test.mjs
+```
+
+Use the outer, rotate, FM2 and FM4 schedules from the four-track probe
+at TEMPO 256 with 2048-byte BGM samples. On video frame 35 send command
+$25 for an original priority-5 one-shot on V1, V2, V3 or V4. Phrase 5
+has 400 or 800 bytes. Count updates from $00CA writes to $D047 and
+compare $D050 ownership separately from the OKI command stream.
+
+| Effect length | Voice | Claim update | Release update |
+| --- | --- | ---: | ---: |
+| 400 | V1–V4 | 4 | 11 |
+| 800 | V1–V2 | 4 | 17 |
+| 800 | V3–V4 | 4 | 18 |
+
+A blocked BGM note advances the score without extending the physical
+sample. Only accepted starts replace its end time. The next BGM note
+can start on the release update. The driver does not replay missed notes.
+
+The fixture calibrates the frame-35 input against these MAME traces.
+The effect starts two Timer A periods into update 4 plus about 1754
+Z80 clocks for V1 and 1423 more per subsequent slot. The probe polls
+at 14336-clock intervals using the replay sample clock. These are
+fixture timings, not a prediction of arbitrary interactive input latency
+or the browser audio callback schedule.
+
+An owned waiting voice costs 111 more clocks than an unowned wait.
+A release on the current pass adds 231 clocks before the next trigger.
+When V1 is blocked and V2 starts first, include the blocked slot and
+FM1/FM2 work in the timer phase. In the FM2 score with an 800-byte V1
+effect this accounts for one 570-clock interrupt affecting three offsets.
+
+All 32 MAME traces matched 64 ownership writes, 96 YM2151 key writes
+and 2769 OKI bytes by update and order. The 429 Stop-to-start gaps,
+585 retries and 297 transitions matched after removing timer service.
+All 1311 relative offsets matched including timer service. Looping and
+replacement effects are outside this matrix.

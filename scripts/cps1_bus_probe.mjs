@@ -10,7 +10,7 @@ import {OkiSlots425,okiStop425,replaySlots} from '../docs/synth-cps1/sequencer/o
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
 import {slotOrder} from '../docs/synth-cps1/sequencer/song-header.js';
 
-const timing=['--retry425','--skip425','--active425','--mixed425','--phase425','--holdout425','--steady425','--alternate425','--tempo425','--change425','--gate425','--duration425','--table425','--table-edge425','--rhythm425','--poly425','--poly-busy425'].includes(process.argv[2]);
+const timing=['--retry425','--skip425','--active425','--mixed425','--phase425','--holdout425','--steady425','--alternate425','--tempo425','--change425','--gate425','--duration425','--table425','--table-edge425','--rhythm425','--poly425','--poly-busy425','--poly-effect425'].includes(process.argv[2]);
 // Match sample_image() in probe_cps1_hoot.py. Use the same busy
 // calculation as trace export, without feeding MAME status back in.
 function replayBank(lengths) {
@@ -23,7 +23,7 @@ function replayBank(lengths) {
   return replaySlots('driver','4.25',rom);
 }
 
-function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[],gate=192,durations,okiDurations) {
+function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[],gate=192,durations,okiDurations,takeover) {
   const version=early?'2.00':'4.25', base=early?0x1f16:0x23b6;
   const fmInstrumentTable=early?demoFm200:demoFm425;
   const okiInstrumentTable=Uint8Array.from([0,1,2,3,4].flatMap(i=>[128,i,0,0]));
@@ -63,6 +63,7 @@ function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[],
   const effectVoice=Array.isArray(middle)
     ? (middle[0]==='effect' || middle[0]==='tieEffect' ? 2 : 0)
     : middle==='effect'?voices[0]+1:0;
+  if(takeover)put(0x228a,[0x80,5,16<<(takeover-1),5]);
   if(effectVoice)put(0x228a,[0x80,5,16<<(effectVoice-1),5]);
   const score=Cps1Score.fromBinary(bytes,{base,version,fmInstrumentTable,okiInstrumentTable});
   // Legacy boolean fixtures force idle or retain busy until stopped.
@@ -71,7 +72,12 @@ function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[],
   const lengths=simulateEnds ? busy : Array(4).fill(busy?2048:2);
   const slots=early ? null : simulateEnds ? replayBank(lengths) : new OkiSlots425();
   const clock=new PlaybackClock(early), expected=[], audible=new Set();
-  let end;
+  let end, nextPoll;
+  // SF2CE frame 35 lands halfway through update 4. Express the measured
+  // trigger latency and the intervening status polls in Timer A periods.
+  const timerClocks=14336, z80=3579545;
+  const sampleAt=clocks=>Math.round(clocks*44100/z80);
+  const ownership=[];
   const retries=[],transitions=[],restarts=[],elapsed=[],attackUpdates=[];
   if(effectVoice){
     const commands=slots.effect(effectVoice,5,{priority:5});
@@ -83,9 +89,33 @@ function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[],
     if(frame.fault) throw Error(frame.fault.message);
     const update=frame.timeMs/16;
     if(frame.tick===12 && !frame.subtick) end=update;
-    if (simulateEnds) slots.seek(Math.round(frame.timeMs*44.1));
+    if(takeover){
+      while(slots.mask && nextPoll<=4*update){
+        slots.seek(sampleAt(nextPoll*timerClocks));
+        slots.poll(slots.ticket,slots.busy);
+        if(!slots.mask)ownership.push([Math.floor(nextPoll/4),0]);
+        if(nextPoll%4)slots.beginUpdate(nextPoll/4);
+        nextPoll++;
+      }
+      slots.seek(sampleAt(update*4*timerClocks));
+    } else if (simulateEnds) slots.seek(Math.round(frame.timeMs*44.1));
     else if (timing && !busy) slots.busy=0;
     if (polls && Object.hasOwn(polls,update)) slots.busy = polls[update]&15;
+    if(takeover && update===4 && !frame.subtick){
+      const trigger=(4*update+2)*timerClocks+1754+1423*(takeover-1);
+      slots.seek(sampleAt(trigger));
+      nextPoll=4*update+3;
+      const commands=slots.effect(takeover,5,{priority:5});
+      ownership.push([update,slots.mask]);
+      slots.sent();
+      const [retry]=effectRetries([{commands,activeTracks:score.effectTrackCount(takeover)}]);
+      const mask=1<<(takeover-1);
+      retries.push([mask,retry.clocks]);
+      restarts.push([mask,160]);
+      attackUpdates.push(update);
+      elapsed.push([160,160+retry.clocks]);
+      for(const value of commands)expected.push([update,0xf002,value]);
+    }
     const commands=[],delays=[];
     for (const [event,result] of dispatchTick(frame,audible,version,[1,2,3,4],1,0,slots)) {
       if(timing)appendOkiBatch(commands,delays,result);
@@ -103,7 +133,7 @@ function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[],
       elapsed.push(delays.map(d=>sf2ceElapsed(work+=d.clocks,commands,delays[0].phase)));
     }
   }
-  const checks={};
+  const checks=takeover?{ownership}:{};
   if(changes.length || durations || process.argv[2]==='--gate425')checks.attackUpdates=attackUpdates;
   if(durations || process.argv[2]==='--gate425')
     checks.keyUpdates=expected.filter(([,register])=>register===8).map(([u,,value])=>[u,value]);
@@ -115,12 +145,13 @@ if (process.argv[2]==='--saved-status') {
   const [,tempo,channels]=name.split('-');
   const {expected}=fixture(false,Number(tempo),Array.from(channels,Number),polls);
   console.log(JSON.stringify(expected.filter(([,port])=>port===0xf002).map(([u,,v])=>[u,v])));
-} else if(['--poly425','--poly-busy425'].includes(process.argv[2])){
+} else if(['--poly425','--poly-busy425','--poly-effect425'].includes(process.argv[2])){
+  const steal=process.argv[2]==='--poly-effect425';
   const banks=process.argv[2]==='--poly425' ? [['poly',false]]
     : [['held',[2048,2048,2048,2048]],['mixed-length',[2048,300,560,2048]]];
   const batches=[];
   const fast=Array(8).fill(1), medium=Array(4).fill(2), slow=[3,3], cross=[1,2,3,1];
-  for(const [prefix,bank] of banks)for(const tempo of [256,224,128])for(const [name,channels,pattern] of [
+  const patterns=[
     ['outer',[],[fast,slow,medium,fast]],
     ['rotate',[],[slow,medium,fast,cross]],
     ['inner',[],[medium,fast,fast,slow]],
@@ -129,10 +160,17 @@ if (process.argv[2]==='--saved-status') {
     ['fm4',[4],[medium,fast,cross,slow]],
     ['fm6',[6],[fast,slow,medium,fast]],
     ['stagger',[],[medium,[-1,2,2,2,1],medium,[-1,2,2,2,1]]]
-  ]){
-    const batch=fixture(false,tempo,channels,null,bank,[1,2,3,4],null,[],192,slow,pattern);
+  ];
+  const cases=steal ? [400,800].flatMap(size=>[1,2,3,4].map(v=>['steal',[2048,2048,2048,2048,size],v])) : banks;
+  for(const [prefix,bank,voice] of cases)for(const tempo of steal?[256]:[256,224,128])for(const [name,channels,pattern] of patterns){
+    if(steal && !['outer','rotate','fm2','fm4'].includes(name))continue;
+    const batch=fixture(false,tempo,channels,null,bank,[1,2,3,4],null,[],192,slow,pattern,voice);
     batch.okiUpdates=batch.expected.filter(([,port])=>port===0xf002).map(([update,,value])=>[update,value]);
     batch.name=prefix+'-'+tempo+'-'+name;
+    if(steal){
+      batch.name='steal-'+name+'-'+bank[4]+'-'+voice;
+      batch.takeover=[voice,bank[4]];
+    }
     batch.benchSeconds=2;
     batches.push(batch);
   }

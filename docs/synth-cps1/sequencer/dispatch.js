@@ -255,7 +255,7 @@ function controlClocks425(item) {
 // A retry is a second select/trigger pair, never another stop or score fetch.
 export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,slots) {
   // A manual Step may have sent the first pair in a previous batch.
-  let intervening, previousRetry, phase, stops=0, starts=0;
+  let intervening, previousRetry, phase, blockedLead, stops=0, starts=0;
   if(slots && !frame.subtick) {
     if(!frame.tickComplete)slots.startup=null;
     else if(frame.tick===0)slots.startup=startup425(frame.instructions);
@@ -306,10 +306,11 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
       controlWork+=clocks;
     }
     const result = dispatch(item,audible,version,phrases,voice,attenuation,slots);
+    if (result.blocked && item.slot==='OKI1') blockedLead=[[],[]];
     if (result.writes.length && item.slot.startsWith('FM')) {
       const ch=Number(item.slot.slice(2))-1;
       if(previousRetry && !previousRetry.fm.has(ch))previousRetry.fm.set(ch,[]);
-      const registers=intervening ?? previousRetry?.fm.get(ch);
+      const registers=intervening ?? previousRetry?.fm.get(ch) ?? blockedLead?.[ch];
       if(registers) for(const w of result.writes)registers.push(w.register);
     }
     // A silent slot still consumes driver time. Record the terminal
@@ -328,14 +329,28 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
       // A busy start follows its Stop even for the first slot in a batch.
       const stop=result.commands.length===3;
       if(!previousRetry)phase=entryPhase425(frame,slots,target,stop);
+      // V2 is the first audible slot after an effect blocks V1. FM1
+      // and FM2 still advance the timer phase before the first write.
+      if(!previousRetry && blockedLead && target===2 && phase===undefined) {
+        phase=(stop?2200:2320)+2176;
+        blockedLead.forEach((regs,ch)=>{phase+=fmWorkClocks(regs,ch,gates,frame.tick);});
+      }
+      blockedLead=undefined;
       if(phase!==undefined)phase=(phase+pendingControl)%timerWork;
       starts++;
       if(stop){stops++; result.restartClocks=160;}
       if(previousRetry && previousRetry.target<target) {
         let clocks=stop?1747:1863;
         // After retry V1 the driver visits FM2, OKI2, FM3, FM4, OKI3...
-        for(let v=previousRetry.target+1;v<target;v++)
-          clocks+=previousRetry.oki[v] ?? ((frame.waitingOki & (1<<(v-1))) ? 1515 : 1333);
+        // SF2CE checks effect ownership even when a BGM slot is waiting.
+        // Releasing the slot also costs work on the first free update.
+        for(let v=previousRetry.target+1;v<target;v++) {
+          const bit=1<<(v-1);
+          const wait=(slots.mask & bit) ? 1626 : 1515;
+          clocks+=previousRetry.oki[v] ?? ((frame.waitingOki & bit) ? wait : 1333);
+        }
+        for(let v=previousRetry.target+1;v<=target;v++)
+          if(slots.releasedMask & (1<<(v-1)))clocks+=231;
         // The driver visits waiting FM tracks even when they write nothing.
         // V1 → V2 covers FM2, V1 → V3 also includes FM3 and FM4.
         for(let ch=2*previousRetry.target-1;ch<2*(target-1);ch++)

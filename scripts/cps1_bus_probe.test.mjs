@@ -7,7 +7,7 @@ import test from 'node:test';
 // MAME SF2CE observations for the generated scores, no ROM required.
 // See docs/synth-cps1/sequencer/VERIFICATION.md, variable note durations.
 const probe=fileURLToPath(new URL('./cps1_bus_probe.mjs',import.meta.url));
-const batches=['--duration425','--table425','--table-edge425','--rhythm425','--poly425','--poly-busy425'].flatMap(mode=>
+const batches=['--duration425','--table425','--table-edge425','--rhythm425','--poly425','--poly-busy425','--poly-effect425'].flatMap(mode=>
   JSON.parse(execFileSync(process.execPath,[probe,mode],{maxBuffer:4*1024*1024})));
 for(const [name,updates,offsets] of [
   ['bus-256-12345678-both-2',[3,6,10,28,37,39,42],[25770,28384,28360,27799,25505,28256,26508]],
@@ -79,4 +79,24 @@ for (const [bank,tempo,masks] of [
   assert.deepEqual(batch.restarts,Array(3).fill(masks).flat().map(mask=>[mask,160]));
   // V3 is still playing at faster tempos, shortening the gap to Stop.
   assert.deepEqual(batch.transitions[2],[4,masks.includes(4)?3262:3378]);
+});
+
+test('SF2CE one-shot ownership and release on four independent tracks',()=>{
+  const cases=batches.filter(b=>b.takeover);
+  assert.equal(cases.length,32);
+  for(const {name,takeover:[voice,size],ownership,okiUpdates} of cases){
+    const bit=1<<(voice-1);
+    const release=size===400 ? 11 : voice<=2 ? 17 : 18;
+    assert.deepEqual(ownership,[[4,bit],[release,0]],name);
+    assert.deepEqual(okiUpdates.filter(([u])=>u===4).map(([,v])=>v),
+      [bit<<3,0x85,bit<<4,0x85,bit<<4],name);
+    assert.ok(!okiUpdates.some(([u,v])=>u>4 && u<release && v===128+voice),name);
+  }
+});
+
+test('SF2CE effect checks and timer service between OKI voices',()=>{
+  const find=name=>batches.find(b=>b.name==='steal-'+name);
+  assert.deepEqual(find('outer-400-2').transitions.slice(3,5),[[8,4888],[4,3373]]);
+  assert.deepEqual(find('outer-800-4').transitions[6],[8,5124]);
+  assert.deepEqual(find('fm2-800-1').elapsed[5],[160,742,3059,3219,3801]);
 });

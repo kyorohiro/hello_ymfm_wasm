@@ -40,6 +40,8 @@ export class OkiSlots425 {
   reset() {
     this.busy = 0;
     this.savedBusy = null;
+    this.releasedMask = 0;
+    this.pendingRelease = 0;
     this.update = null;
     this.retry = null;
     this.startup = null;
@@ -60,6 +62,8 @@ export class OkiSlots425 {
     if (this.update === tick) return;
     this.update = tick;
     this.savedBusy = this.busy;
+    this.releasedMask = this.pendingRelease;
+    this.pendingRelease = 0;
   }
   start({voice,phrase,attenuation},busy=this.busy) {
     const bit = 1<<(voice-1);
@@ -120,6 +124,7 @@ export class OkiSlots425 {
       }
       if (!slot.active || ((this.busy|localMask) & (1<<i))) return;
       slot.active=slot.saved;
+      if (!slot.active) this.pendingRelease |= 1<<i;
       slot.priority=slot.active?.priority ?? 0;
       if (slot.active) restarts.push({voice:i+1,commands:this.startEffect(slot.active,true)});
     });
@@ -187,10 +192,13 @@ export function replaySlots(mode,version,rom) {
       this.now = Math.floor(sample*1000000/(44100*132));
       this.busy = ends.reduce((mask,end,i)=>end>this.now ? mask|(1<<i) : mask,0);
     }
-    music(voice,phrase,attenuation) {
+    // Only an accepted start replaces the physical sample. A BGM note
+    // blocked by an effect must not extend the effect's lifetime.
+    start(event,busy) {
+      const {voice,phrase}=event;
       const {start,stop} = chip.sampleRange(phrase);
       ends[voice-1] = this.now + 2*(stop-start+1);
-      return super.music(voice,phrase,attenuation);
+      return super.start(event,busy);
     }
   }
   return new ReplaySlots();
