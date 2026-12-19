@@ -3881,3 +3881,43 @@ routed to output, the PCM matches the single-reset control until
 the second reset and differs within the next 16 ms. Stopping after
 the first of seven requests cancels the rest. These audio comparisons
 use YM2151 WASM, not MAME audio.
+
+## SF2CE OKI starts during phase resets
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-lfo`
+and `node --test docs/synth-cps1/sequence-phase.test.mjs`.
+The [fixtures](../../../scripts/cps1_lfo_probe.mjs) add synthetic 18-byte
+phrases on idle OKI voices to the previous FM test. All 15 nonempty
+OKI combinations run with FM2–8 after REST 3. The full combination
+also runs after REST 4. Three sparser FM layouts use six combinations
+each. FM1 holds a note throughout.
+
+Across 34 MAME runs the Z80 and Synth matched 6,866 non-timer YM2151
+writes and 264 MSM6295 command bytes by update, order, address and
+value. The comparison checks both edges of 172 resets relative to the
+first one in each attack batch. Times below are 3,579,545 Hz clocks.
+
+| OKI starts | FM2 | FM3 | FM4 | FM5 | FM6 | FM7 | FM8 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| None | 0 | 8907 | 16899 | 25806 | 34368 | 42705 | 51267 |
+| OKI2 | 0 | 9966 | 18011 | 26918 | 35480 | 43817 | 52379 |
+| OKI1–4 | 0 | 9966 | 18581 | 27977 | 36592 | 45988 | 54603 |
+
+The [timing model](../timed-audio.js) recognizes repeated select/start
+pairs. Relative to an absent OKI track, the measured 1,112 extra
+clocks split into 1,059 before the odd FM slot and 53 before the even
+slot. Work before the first reset affects timer phase. The estimate
+uses the existing 395-clock correction for the timer service boundary.
+It is an empirical fit, not a generally measured interrupt latency.
+
+170 pulses lasted 144 clocks. In both full FM2–8 and OKI1–4 runs,
+FM7 held reset from 45,988 to 46,702. A timer control write ($14)
+occurred inside each pulse, adding 570 clocks. The worklet now holds
+the reset bit for the extended duration. The editor and Code forward
+the same OKI commands to the FM timing calculation.
+
+The worklet test checks pulse edges at 48 kHz for all cases and at
+44.1 and 96 kHz for both full runs. It compares isolated FM1 PCM
+against the FM-only control. It does not mix OKI audio into that
+comparison. Busy-voice Stop/restart, SFX conflicts, other timer
+phases and absolute FM-to-OKI audio alignment remain unverified here.

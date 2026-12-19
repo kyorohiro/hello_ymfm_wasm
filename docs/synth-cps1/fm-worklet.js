@@ -57,10 +57,9 @@ class Cps1FmProcessor extends Ym2151Processor {
       return;
     }
     if(['reset','allNotesOff','stopVoices','dispose'].includes(data.method))this.deferred.length=0;
-    // YMFM samples register 1 while generating PCM. SF2CE holds bit 1
-    // for 144 clocks, rounded to the nearest device frame here.
-    if(data.releaseLfo){
-      this.lfoFrames=Math.max(1,Math.round(sampleRate*144/3579545));
+    // Keep bit 1 asserted while YMFM advances, including timer service.
+    if(data.lfoClocks){
+      this.lfoFrames=Math.max(1,Math.round(sampleRate*data.lfoClocks/3579545));
       return;
     }
     if(data.method==='reset' || (data.method==='writeRegister' && data.args[0]===1))this.lfoFrames=0;

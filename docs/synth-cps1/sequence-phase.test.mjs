@@ -18,7 +18,7 @@ test('SF2CE shared phase resets follow the triggering FM attacks',async t=>{
   const probe=fileURLToPath(new URL('../../scripts/cps1_lfo_probe.mjs',import.meta.url));
   const trials=JSON.parse(execFileSync(process.execPath,[probe,'--phase-lfo']));
   assert.equal(trials.length,8);
-  async function render(writes,attack,offsets=[0],stop=false){
+  async function render(writes,attack,offsets=[0],stop=false,widths=[]){
     currentFrame=0;
     const processor=new Processor({processorOptions:{wasmBinary}});
     try{
@@ -40,9 +40,11 @@ test('SF2CE shared phase resets follow the triggering FM attacks',async t=>{
       };
       for(const tick of new Set(writes.map(([t])=>t))){
         // Isolate FM1 while retaining all other Key On writes.
-        const batch=writes.filter(([t])=>t===tick).map(([,r,v])=>
+        const rows=writes.filter(([t])=>t===tick);
+        const commands=rows.filter(([,r])=>r===0xf002).map(([, ,v])=>v);
+        const batch=rows.filter(([,r])=>r!==0xf002).map(([,r,v])=>
           ({register:r,value:r>32 && r<40?v&63:v}));
-        postFmSequence(port,batch,pad+tick*frames);
+        postFmSequence(port,batch,pad+tick*frames,commands);
       }
       while(currentFrame<pcm.length){
         const left=pcm.subarray(currentFrame,currentFrame+128);
@@ -55,9 +57,9 @@ test('SF2CE shared phase resets follow the triggering FM attacks',async t=>{
       if(writes.some(([,r])=>r===1)){
         const native=frame=>Math.floor(frame*processor.rate/sampleRate);
         const device=clocks=>Math.round(clocks*sampleRate/3579545);
-        assert.deepEqual(releases,offsets.flatMap(clocks=>{
+        assert.deepEqual(releases,offsets.flatMap((clocks,i)=>{
           const start=pad+attack*frames+device(clocks);
-          return [[native(start),2],[native(start+device(144)),0]];
+          return [[native(start),2],[native(start+device(widths[i]??144)),0]];
         }));
       }
       return pcm.subarray(pad);
@@ -101,6 +103,28 @@ test('SF2CE shared phase resets follow the triggering FM attacks',async t=>{
       if(writers.length===7){
         const stopped=await render(expected,attack,[0],true);
         assert.ok(stopped.subarray(second).every(v=>v===0));
+      }
+    }
+  }
+
+  const mixed=JSON.parse(execFileSync(process.execPath,[probe,'--oki-lfo']));
+  assert.equal(mixed.length,34);
+  for(const {expected,offsets,widths,delay,oki,writers} of mixed){
+    const attack=delay===3?12:24;
+    const full=writers.length===7 && oki.length===4;
+    if(full){
+      assert.deepEqual(offsets,[0,9966,18581,27977,36592,45988,54603]);
+      assert.deepEqual(widths,[144,144,144,144,144,714,144]);
+    }else assert.ok(widths.every(n=>n===144));
+    for(const rate of full?[44100,48000,96000]:[48000]){
+      sampleRate=rate;
+      const pcm=await render(expected,attack,offsets,false,widths);
+      if(full){
+        const fmOnly=multi.find(x=>x.delay===delay && x.writers.length===7);
+        const control=await render(fmOnly.expected,attack,fmOnly.offsets);
+        const first=pcm.findIndex((v,i)=>v!==control[i]);
+        const second=attack*Math.round(rate*0.016)+Math.round(rate*8907/3579545);
+        assert.ok(first>=second && first<second+rate*0.016);
       }
     }
   }

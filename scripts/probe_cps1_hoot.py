@@ -2148,8 +2148,11 @@ def verify_fm(root, kind, *options):
         early = trial['early']
         game = '1941' if early else 'sf2ce'
         marker = ('00E3', 'D01C') if early else ('00CA', 'D047')
-        log = run(root, game, 0x40 if early else 1, dict(patch=trial['patch'], fmTrace=True))
-        pulse_times = []
+        batch = dict(patch=trial['patch'], fmTrace=True)
+        if trial.get('oki'):
+            batch['lengths'] = [18]*4
+        log = run(root, game, 0x40 if early else 1, batch)
+        pulse_times, timer_times = [], []
         actual, update, reg = [], -1, None
         for line in log.splitlines():
             if not line.startswith('CPS1BUS '):
@@ -2165,6 +2168,10 @@ def verify_fm(root, kind, *options):
                 actual.append([update, reg, int(value, 16)])
                 if reg == 1:
                     pulse_times.append(int(sec)*10**18 + int(frac))
+            if port == 'F001' and reg == 20:
+                timer_times.append(int(sec)*10**18 + int(frac))
+            if trial.get('oki') and port == 'F002' and update >= 0:
+                actual.append([update,0xf002,int(value,16)])
         # Both drivers initialize all channels. 1941 repeats the reset
         # for the populated FM tracks at END (contiguous from FM1 here).
         if actual[175][1:] != [8,7]:
@@ -2188,10 +2195,14 @@ def verify_fm(root, kind, *options):
             detail = f"{trial['mode']} REST {trial['delay']} reset={trial['reset']}"
             if trial['reset']:
                 times = [round((t-pulse_times[0])*3579545/10**18) for t in pulse_times]
-                wanted = [t for start in trial['offsets'] for t in (start,start+144)]
+                wanted = [t for start,width in zip(trial['offsets'],trial['widths']) for t in (start,start+width)]
                 if times != wanted:
                     raise ValueError(f"SF2CE FM {trial['writers']} reset clocks {times} vs {wanted}")
-                detail += f", FM {trial['writers']}, reset clocks {times}"
+                for begin,end in zip(pulse_times[::2],pulse_times[1::2]):
+                    services = sum(begin < t < end for t in timer_times)
+                    if round((end-begin)*3579545/10**18) != 144 + 570*services:
+                        raise ValueError('Unexpected timer service within reset pulse')
+                detail += f", FM {trial['writers']}, OKI {trial['oki']}, reset clocks {times}"
         print(game, len(actual), 'matched writes,', detail, flush=True)
 
 
@@ -2694,7 +2705,7 @@ if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[2] == '--pan':
         verify_fm(Path(sys.argv[1]).resolve(), 'pan')
         sys.exit(0)
-    if len(sys.argv) == 3 and sys.argv[2] in ('--tie-lfo','--phase-lfo','--multi-lfo'):
+    if len(sys.argv) == 3 and sys.argv[2] in ('--tie-lfo','--phase-lfo','--multi-lfo','--oki-lfo'):
         verify_fm(Path(sys.argv[1]).resolve(), 'lfo', sys.argv[2])
         sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] == '--lfo':
@@ -2756,6 +2767,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--pitch-range | --pitch-levels | --tie-levels | --tie-lfo | --phase-lfo | --multi-lfo | --glide-tempo | --glide-floor | --tie-glide | --break-keys | --break-flags | --loop-counters | --bank-branches | --banks | --fade-boundary425 | --levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-loop-mixed-work425 | --oki-loop-changing-gates425 | --oki-loop-gate-work425 | --oki-loop-independent-work425 | --oki-loop-sparse-work425 | --oki-loop-light-work425 | --oki-loop-song-work425 | --oki-loop-shift-work425 | --oki-loop-sustained-work425 | --oki-loop-load-work425 | --oki-loop-rhythm-work425 | --oki-loop-work425 | --oki-loop-fade425 | --oki-loop-phase425 | --oki-joint425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--pitch-range | --pitch-levels | --tie-levels | --tie-lfo | --phase-lfo | --multi-lfo | --oki-lfo | --glide-tempo | --glide-floor | --tie-glide | --break-keys | --break-flags | --loop-counters | --bank-branches | --banks | --fade-boundary425 | --levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-loop-mixed-work425 | --oki-loop-changing-gates425 | --oki-loop-gate-work425 | --oki-loop-independent-work425 | --oki-loop-sparse-work425 | --oki-loop-light-work425 | --oki-loop-song-work425 | --oki-loop-shift-work425 | --oki-loop-sustained-work425 | --oki-loop-load-work425 | --oki-loop-rhythm-work425 | --oki-loop-work425 | --oki-loop-fade425 | --oki-loop-phase425 | --oki-joint425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

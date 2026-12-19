@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {resetOffsets} from '../docs/synth-cps1/timed-audio.js';
+import {PlaybackClock} from '../docs/synth-cps1/sequencer/audition-clock.js';
+import {resetTiming} from '../docs/synth-cps1/timed-audio.js';
 import {assembleSong} from '../docs/synth-cps1/sequencer/assembler.js';
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
 import {dispatchTick} from '../docs/synth-cps1/sequencer/dispatch.js';
@@ -52,34 +53,54 @@ function tied(early,mode,competing){
 }
 
 // Only bit 1 differs between each pair. FM2 never loads the shared depths.
-function phase(mode,reset,delay,writers=[2]){
+function phase(mode,reset,delay,writers=[2],oki=[]){
   const table=demoLfoBank('4.25',mode);
   table.set(demoFm425.slice(0,40),40);
   if(reset) table[41]=2;
   const source=['TRACK FM1','TEMPO 256','GATE 255','INSTR 0','OCTAVE 4','NOTE 10, 5','END'];
   for(const ch of writers)
     source.push('TRACK FM'+ch,'TEMPO 256','GATE 192','INSTR 1','REST '+delay,'NOTE 13, 3','END');
-  return {...trace(false,source,table),mode,reset,delay,writers,offsets:resetOffsets(writers.map(ch=>ch-1))};
+  for(const voice of oki)
+    source.push('TRACK OKI'+voice,'TEMPO 256','INSTR '+voice,'REST '+delay,'NOTE 13, 3','END');
+  const trial=trace(false,source,table,oki.length>0);
+  const commands=trial.expected.filter(([,r])=>r===0xf002).map(([, ,byte])=>byte);
+  const timing=resetTiming(writers.map(ch=>ch-1),commands);
+  return {...trial,mode,reset,delay,writers,oki,offsets:timing.map(x=>x.offset),widths:timing.map(x=>x.width)};
 }
 
-function trace(early,source,table){
+function trace(early,source,table,mixed=false){
   const version=early?'2.00':'4.25', base=early?0x1f16:0x23b6, bank=early?0x10db:0x1222;
   const bytes=assembleSong(source.join('\n'),{version,base});
   const patch={};
   bytes.forEach((v,i)=>patch[base+i]=v);
   table.forEach((v,i)=>patch[bank+i]=v);
-  const score=Cps1Score.fromBinary(bytes,{version,base,fmInstrumentTable:table});
+  const phrases=mixed?[1,2,3,4]:[];
+  const okiInstrumentTable=mixed?Uint8Array.from([0,...phrases].flatMap(v=>[128,v,0,0])):undefined;
+  okiInstrumentTable?.forEach((v,i)=>patch[0x2222+i]=v);
+  const score=Cps1Score.fromBinary(bytes,{version,base,fmInstrumentTable:table,okiInstrumentTable});
   const audible=new Set(), slots=early?null:new OkiSlots425(), expected=[];
+  const clock=new PlaybackClock();
   while(!score.ended){
-    const frame=score.stepTick();
+    const frame=mixed?clock.advance(score,{live:true}):score.stepTick();
     if(frame.fault) throw Error(frame.fault.message);
-    for(const [,result] of dispatchTick(frame,audible,version,[],1,0,slots))
+    for(const [,result] of dispatchTick(frame,audible,version,phrases,1,0,slots)){
       for(const {register,value} of result.writes) expected.push([frame.tick,register,value]);
+      for(const byte of result.commands) expected.push([frame.tick,0xf002,byte]);
+    }
   }
   return {early,patch,expected};
 }
 const trials=[];
-if(process.argv[2]==='--multi-lfo'){
+if(process.argv[2]==='--oki-lfo'){
+  const dense=[2,3,4,5,6,7,8];
+  for(const [writers,delay] of [[dense,3],[[2,8],3],[[2,3,6,7,8],4],[[2,5,8],4]]){
+    for(const oki of [[1],[2],[3],[4],[1,2,3,4],[2,4]])
+      trials.push(phase(delay===4?'tremolo':'vibrato',true,delay,writers,oki));
+  }
+  for(const oki of [[1,2],[1,3],[1,4],[2,3],[3,4],[1,2,3],[1,2,4],[1,3,4],[2,3,4]])
+    trials.push(phase('vibrato',true,3,dense,oki));
+  trials.push(phase('tremolo',true,4,dense,[1,2,3,4]));
+}else if(process.argv[2]==='--multi-lfo'){
   for(const writers of [[2,3],[3,4],[2,4],[2,8],[2,3,4,5,6,7,8],[4,6,7],[2,5,8],[3,5,6,8]])
     for(const delay of [3,4]) trials.push(phase(delay===3?'vibrato':'tremolo',true,delay,writers));
 }else if(process.argv[2]==='--phase-lfo'){

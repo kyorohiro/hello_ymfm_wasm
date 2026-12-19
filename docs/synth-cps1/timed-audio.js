@@ -125,46 +125,62 @@ export function sequenceClock(context){
 }
 
 // SF2CE plain attacks following REST, relative to the first reset.
-// Channels are zero based. Timer phase is estimated for this FM-only path.
+// Channels are zero based. SF2CE sends an OKI start before the odd
+// FM track and retries after it. Count only repeated select/start pairs.
 // See VERIFICATION.md, Multiple phase resets in one update.
-export function resetOffsets(channels){
+export function resetTiming(channels,commands=[]){
+  const extra=new Uint32Array(8);
+  for(let i=0;i+3<commands.length;){
+    const select=commands[i++];
+    if(!(select&128))continue;
+    const start=commands[i++], mask=start>>4;
+    if(select!==commands[i] || start!==commands[i+1] || ![1,2,4,8].includes(mask))continue;
+    const odd=2*Math.log2(mask);
+    extra[odd]+=1059;
+    extra[odd+1]+=53;
+    i+=2;
+  }
+  for(let ch=1;ch<8;ch++)extra[ch]+=extra[ch-1];
   const pair=ch=>ch>>1;
   const skipped=(a,b)=>494*(b-a-1)+345*(pair(b)-pair(a));
-  let service=4600-skipped(0,channels[0]), clocks=0;
+  // The timer register write occurs during service. Use the existing
+  // SF2CE phase estimate for a possible interrupt between pulse edges.
+  let service=4600-395-skipped(0,channels[0])-extra[channels[0]], clocks=0;
   return channels.map((ch,i)=>{
     if(i){
       const previous=channels[i-1];
-      clocks+=7992+(ch>previous?skipped(previous,ch):0);
+      clocks+=7992+(ch>previous?skipped(previous,ch)+extra[ch]-extra[previous]:0);
       while(clocks>=service){
         clocks+=570;
         service+=sf2cePeriod;
       }
     }
-    return clocks;
+    return {offset:clocks,width:clocks+144>=service?714:144};
   });
 }
 
 // Keep the logical trace unchanged. Only sequencer batches need timing
 // for the SF2CE Key On / reset / release sequence.
-export function postFmSequence(port,writes,frame){
+export function postFmSequence(port,writes,frame,okiCommands){
   const attacks=[];
   const batch=writes.map(({register,value},i)=>{
     const command={method:'writeRegister',args:[register,value]};
     if(register===1 && value===0 && writes[i-1]?.register===1 && writes[i-1].value===2){
-      command.releaseLfo=true;
+      command.lfoClocks=144;
       const key=writes[i-2];
       if(key?.register===8 && (key.value&120))attacks.push({index:i-2,ch:key.value&7});
     }
     return command;
   });
   if(attacks.length<2)return postSequence(port,batch,frame);
-  const offsets=resetOffsets(attacks.map(a=>a.ch));
+  const timing=resetTiming(attacks.map(a=>a.ch),okiCommands);
+  attacks.forEach(({index},i)=>batch[index+2].lfoClocks=timing[i].width);
   // Keep each NOTE's TL/KC/KF writes with its Key On when present.
   const starts=attacks.map(({index,ch})=>
     [96,104,112,120,40,48].every((r,j)=>writes[index-6+j]?.register===r+ch)?index-6:index);
   const groups=batch.slice(0,starts[1]);
   for(let i=1;i<starts.length;i++){
-    groups.push({method:'deferFm',clocks:offsets[i],batch:batch.slice(starts[i],starts[i+1])});
+    groups.push({method:'deferFm',clocks:timing[i].offset,batch:batch.slice(starts[i],starts[i+1])});
   }
   postSequence(port,groups,frame);
 }
