@@ -2,12 +2,11 @@
 import {assembleSong} from '../docs/synth-cps1/sequencer/assembler.js';
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
 import {dispatchTick} from '../docs/synth-cps1/sequencer/dispatch.js';
-import {demoFm200,demoFm425} from '../docs/synth-cps1/sequencer/fm-audition.js';
+import {demoFm200,demoFm425,demoLfoBank} from '../docs/synth-cps1/sequencer/fm-audition.js';
 import {OkiSlots425} from '../docs/synth-cps1/sequencer/oki-audition.js';
 
 function fixture(early) {
-  const version=early?'2.00':'4.25', base=early?0x1f16:0x23b6;
-  const stride=early?32:40, bank=early?0x10db:0x1222;
+  const stride=early?32:40;
   const flags=[0,1,2,4,8,16,32,64,128,160,192,224,130,162,194,226,255,127,3,0];
   const table=new Uint8Array(flags.length*stride);
   flags.forEach((flag,i)=>{
@@ -27,6 +26,32 @@ function fixture(early) {
     }
     source.push('END');
   }
+  return trace(early,source,table);
+}
+
+// FM1 holds a single note. FM2 changes the shared depths without a new
+// attack. In the competing case FM3 writes zero depths on the same tick.
+function tied(early,mode,competing){
+  const version=early?'2.00':'4.25', stride=early?32:40;
+  const table=new Uint8Array(3*stride);
+  const active=demoLfoBank(version,mode).slice(0,stride);
+  const silent=active.slice();
+  silent.fill(0,early?4:3,early?6:5);
+  if(!early) active[1]|=2; // reset on the next fresh attack
+  table.set(silent);
+  table.set(active,stride);
+  table.set((early?demoFm200:demoFm425).slice(0,stride),2*stride);
+  const source=['TRACK FM1','TEMPO 256','GATE 255','INSTR 0','OCTAVE 4','NOTE 10, 5','END',
+    'TRACK FM2','TEMPO 256','GATE 192','INSTR 2','TOGGLE_TIE','NOTE 13, 3',
+    'INSTR 1','NOTE 13, 3','INSTR 2','NOTE 14, 3',
+    'INSTR 1','TOGGLE_TIE','NOTE 15, 2','NOTE 16, 2','END'];
+  if(competing) source.push('TRACK FM3','TEMPO 256','GATE 192','INSTR 2','TOGGLE_TIE',
+    'NOTE 10, 3','INSTR 0','TOGGLE_TIE','NOTE 11, 3','REST 4','END');
+  return {...trace(early,source,table),mode,competing,channels:competing?3:2};
+}
+
+function trace(early,source,table){
+  const version=early?'2.00':'4.25', base=early?0x1f16:0x23b6, bank=early?0x10db:0x1222;
   const bytes=assembleSong(source.join('\n'),{version,base});
   const patch={};
   bytes.forEach((v,i)=>patch[base+i]=v);
@@ -41,4 +66,11 @@ function fixture(early) {
   }
   return {early,patch,expected};
 }
-console.log(JSON.stringify([fixture(true),fixture(false)]));
+const trials=[];
+for(const early of [true,false]){
+  if(process.argv[2]==='--tie-lfo'){
+    for(const mode of ['vibrato','tremolo'])
+      for(const competing of [false,true]) trials.push(tied(early,mode,competing));
+  }else trials.push(fixture(early));
+}
+console.log(JSON.stringify(trials));

@@ -3771,3 +3771,38 @@ targets in RAM. Reset writes are checked separately from these counts.
 These tests use instruments without shared LFO changes. They measure
 register writes per driver update, without claiming CPU cycle accuracy
 or measuring the resulting analog output.
+
+## Shared LFO during ties
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --tie-lfo`
+and `node --test docs/synth-cps1/sequence-lfo.test.mjs`.
+The [original sequences](../../../scripts/cps1_lfo_probe.mjs) use the
+two MAME audio programs from [hardware LFO on instrument load](#hardware-lfo-on-instrument-load).
+FM1 holds a note with PM or AM sensitivity enabled but shared depths
+initially zero. FM2 changes instruments during a tie. In the competing
+runs FM3 writes zero depths after FM2 in the same update.
+
+MAME and the Synth agreed on update, order, register and value for
+1,580 non-timer writes, excluding initialization and cleanup. Per mode
+(vibrato or tremolo), 1941 had 163 writes with FM2 and 226 with FM2
+and FM3. SF2CE had 169 and 232 respectively.
+
+- Update 12 loads waveform 2, rate 200 and either PM depth 48 or AM
+  depth 24. FM1 receives no new channel writes. FM3, when present,
+  overwrites both depths before the end of this update.
+- Update 24 switches FM2 to an unmodulated instrument. It clears FM2
+  sensitivity ($39) and leaves the shared depths and FM1 sensitivity
+  intact. FM2 reloads the modulated instrument at update 36.
+- SF2CE writes $02 then $00 to $01 at the fresh FM2 attack (update
+  42). The tied changes do not reset phase. No reset appeared on 1941.
+
+The [YM2151 WASM test](../sequence-lfo.test.mjs) omits the other
+channels' key commands to isolate FM1. It renders the ordered writes
+at nominal 16 ms intervals. In the two 12-update windows starting at
+12 and 24, vibrato increased the range of positive zero-crossing
+periods from 1 to 6 samples. Tremolo raised the ratio of maximum to
+minimum 512-sample RMS to 5.86 and 6.54 respectively (rounded for
+both profiles). With FM3 writing last, period range remained 1 and
+the RMS ratio stayed below 1.01. These are Synth measurements.
+The MAME comparison checks the bus, without comparing audio samples
+or resolving short transients between writes within an update.

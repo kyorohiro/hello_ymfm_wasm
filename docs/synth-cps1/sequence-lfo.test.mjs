@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -44,21 +46,58 @@ test('YM2151 example banks modulate pitch and amplitude independently on both pr
         chip.write(1,value);
       }
       const data=chip.generateStereo(65536).left;
-      const levels=[],periods=[];
-      let last=0;
-      for(let i=512;i<data.length;i+=512){
-        const block=data.subarray(i,i+512);
-        levels.push(Math.sqrt(block.reduce((sum,x)=>sum+x*x,0)/block.length));
-        for(let j=i;j<i+512;j++) if(data[j-1]<=0 && data[j]>0){
-          if(last) periods.push(j-last);
-          last=j;
-        }
-      }
-      assert.ok(periods.length>450);
-      const ratio=Math.max(...levels)/Math.min(...levels);
-      const span=Math.max(...periods)-Math.min(...periods);
+      const {span,ratio}=modulation(data,450);
       if(mode==='vibrato') assert.ok(span>=4 && ratio<1.1);
       else assert.ok(span<=1 && ratio>5);
+    } finally {chip.dispose();}
+  }
+});
+
+function modulation(data,minPeriods=60){
+  const levels=[],periods=[];
+  let last=0;
+  for(let i=512;i+512<=data.length;i+=512){
+    const block=data.subarray(i,i+512);
+    levels.push(Math.sqrt(block.reduce((sum,x)=>sum+x*x,0)/block.length));
+    for(let j=i;j<i+512;j++) if(data[j-1]<=0 && data[j]>0){
+      if(last) periods.push(j-last);
+      last=j;
+    }
+  }
+  assert.ok(periods.length>minPeriods);
+  return {ratio:Math.max(...levels)/Math.min(...levels),span:Math.max(...periods)-Math.min(...periods)};
+}
+
+test('tied instrument changes modulate a held FM1 through shared YM2151 writes',async()=>{
+  const probe=fileURLToPath(new URL('../../scripts/cps1_lfo_probe.mjs',import.meta.url));
+  const trials=JSON.parse(execFileSync(process.execPath,[probe,'--tie-lfo']));
+  assert.equal(trials.length,8);
+  const module=await factory({wasmBinary:readFileSync(new URL('../generated/ym2151_wasm.wasm',import.meta.url))});
+  for(const {early,mode,competing,expected} of trials){
+    const chip=await Ym2151.create({moduleFactory:async()=>module});
+    try{
+      assert.deepEqual(expected.filter(([,r])=>r===1),early?[]:[[42,1,2],[42,1,0]]);
+      assert.deepEqual(expected.filter(([t,r])=>t===24 && (r===57 || r<32)),[[24,57,0]]);
+      assert.ok(!expected.some(([t,r,v])=>t>0 && t<36 &&
+        ((r===8 && (v&7)===0) || (r>=32 && r%8===0))));
+      const frames=Math.round(chip.sampleRate()*0.016);
+      const data=new Float32Array(36*frames);
+      for(let tick=0;tick<36;tick++){
+        for(const [t,r,v] of expected){
+          // Silence the writers by omitting their key commands only.
+          if(t!==tick || (r===8 && (v&7)!==0)) continue;
+          chip.write(0,r);
+          chip.write(1,v);
+        }
+        data.set(chip.generateStereo(frames).left,tick*frames);
+      }
+      for(const start of [0,12,24]){
+        const {ratio,span}=modulation(data.subarray(start*frames,(start+12)*frames));
+        const active=start!==0 && !competing;
+        const context=JSON.stringify({early,mode,competing,start,ratio,span});
+        assert.ok(active && mode==='vibrato' ? span>=4 : span<=1,context);
+        assert.ok(active && mode==='tremolo' ? ratio>5 : ratio<1.1,context);
+      }
     } finally {chip.dispose();}
   }
 });
