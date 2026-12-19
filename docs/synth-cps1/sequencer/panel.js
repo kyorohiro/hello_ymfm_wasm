@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {postSequence} from '../timed-audio.js';
+import {postFmSequence,postSequence} from '../timed-audio.js';
 import {installSequenceLanguage, validateSequence} from './language.js';
 import {trackFields, explainEvent} from './inspection.js';
 import {createMonitors} from './monitors.js';
@@ -90,13 +90,10 @@ export function setupSequencer($, audio) {
   let slots = null, driverPort = null, fmPort = null, fade = null;
   const speed = $('seqFadeSpeed');
   speed.oninput = () => { $('seqFadeValue').value = speed.value; };
-  function sendFm(port,writes,at) {
-    postSequence(port,writes.map(({register,value}) => ({method:'writeRegister',args:[register,value]})),at);
-  }
   function sendFade(command,value) {
     if (!fade || !driverPort || pendingAudio) return;
     const {writes,commands} = fade.send(command,value,slots);
-    if (writes.length) sendFm(fmPort,writes);
+    if (writes.length) postFmSequence(fmPort,writes);
     const loops=slots.loopPairs(score,fade.state);
     if (commands.length || loops.length) driverPort.postMessage({commands,ticket:slots.sent(),loops});
     if (writes.length || commands.length) {
@@ -481,7 +478,7 @@ export function setupSequencer($, audio) {
         at=playing ? audio.frame?.(frame.timeMs) : undefined;
         if (slots && port) fmPort = port;
         if (writes.length) {
-          sendFm(port,writes,at);
+          postFmSequence(port,writes,at);
           markSent(true);
         }
         if (slots && okiPort) driverPort = okiPort;

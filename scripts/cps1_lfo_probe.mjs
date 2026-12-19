@@ -50,6 +50,16 @@ function tied(early,mode,competing){
   return {...trace(early,source,table),mode,competing,channels:competing?3:2};
 }
 
+// Only bit 1 differs between each pair. FM2 never loads the shared depths.
+function phase(mode,reset,delay){
+  const table=demoLfoBank('4.25',mode);
+  table.set(demoFm425.slice(0,40),40);
+  if(reset) table[41]=2;
+  const source=['TRACK FM1','TEMPO 256','GATE 255','INSTR 0','OCTAVE 4','NOTE 10, 5','END',
+    'TRACK FM2','TEMPO 256','GATE 192','INSTR 1','REST '+delay,'NOTE 13, 3','END'];
+  return {...trace(false,source,table),mode,reset,delay};
+}
+
 function trace(early,source,table){
   const version=early?'2.00':'4.25', base=early?0x1f16:0x23b6, bank=early?0x10db:0x1222;
   const bytes=assembleSong(source.join('\n'),{version,base});
@@ -67,7 +77,11 @@ function trace(early,source,table){
   return {early,patch,expected};
 }
 const trials=[];
-for(const early of [true,false]){
+if(process.argv[2]==='--phase-lfo'){
+  for(const mode of ['vibrato','tremolo'])
+    for(const delay of [3,4])
+      for(const reset of [false,true]) trials.push(phase(mode,reset,delay));
+}else for(const early of [true,false]){
   if(process.argv[2]==='--tie-lfo'){
     for(const mode of ['vibrato','tremolo'])
       for(const competing of [false,true]) trials.push(tied(early,mode,competing));

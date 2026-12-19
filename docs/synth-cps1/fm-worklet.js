@@ -6,6 +6,7 @@ class Cps1FmProcessor extends Ym2151Processor {
   constructor(options){
     super(options);
     this.sequence=new SequenceQueue();
+    this.lfoFrames=0;
     this.applyBatch=batch=>super.receive(batch,this.port);
     this.gates=new Map();
     this.mutes=[];
@@ -23,7 +24,22 @@ class Cps1FmProcessor extends Ym2151Processor {
     this.apply({method:'writeRegister',args:[r,r>=32&&r<40&&this.mutes[r-32]?v&63:v]},this.port);
     this.updates.push([r,v]);
   }
+  renderFrames(left,right,start,length){
+    if(!this.lfoFrames)return super.renderFrames(left,right,start,length);
+    const held=Math.min(length,this.lfoFrames);
+    const frames=super.renderFrames(left,right,start,held);
+    this.lfoFrames-=held;
+    if(!this.lfoFrames)super.apply({method:'writeRegister',args:[1,0]},this.port);
+    return frames+(held<length?super.renderFrames(left,right,start+held,length-held):0);
+  }
   apply(data,...args){
+    // YMFM samples register 1 while generating PCM. SF2CE holds bit 1
+    // for 144 clocks, rounded to the nearest device frame here.
+    if(data.releaseLfo){
+      this.lfoFrames=Math.max(1,Math.round(sampleRate*144/3579545));
+      return;
+    }
+    if(data.method==='reset' || (data.method==='writeRegister' && data.args[0]===1))this.lfoFrames=0;
     if(data.method==='writeRegister' && data.args[0]===8)this.gates.delete(data.args[1]&7);
     super.apply(data,...args);
   }

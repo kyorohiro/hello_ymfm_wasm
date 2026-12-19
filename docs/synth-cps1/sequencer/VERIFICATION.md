@@ -3806,3 +3806,33 @@ both profiles). With FM3 writing last, period range remained 1 and
 the RMS ratio stayed below 1.01. These are Synth measurements.
 The MAME comparison checks the bus, without comparing audio samples
 or resolving short transients between writes within an update.
+
+## SF2CE phase reset during a held note
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --phase-lfo`
+and `node --test docs/synth-cps1/sequence-phase.test.mjs`.
+These [synthetic pairs](../../../scripts/cps1_lfo_probe.mjs) differ only
+in FM2 record byte +1 bit 1. FM1 sustains vibrato or tremolo. FM2
+attacks at update 12 or 24 without loading shared LFO settings.
+
+The eight SF2CE MAME runs matched 536 non-timer YM writes after
+initialization. Each control had 66 writes. Each reset run added
+$01 = $02 then $01 = $00 immediately after $08 = $79 in the trace.
+All four pulses measured 40.228577 microseconds between the two
+$F001 writes (144 clocks at 3,579,545 Hz).
+
+[YMFM](../../../src/ymfm_opm.cpp) samples the reset bit as the LFO
+advances. Back-to-back writes in one audio batch previously produced
+identical FM1 samples with and without reset. The CPS1 sequencer now
+holds the bit for the measured interval rounded to device frames,
+without inserting extra PCM or changing the logical trace. Both the
+editor and Code use the same FM sender.
+
+The [worklet test](../sequence-phase.test.mjs) disables FM2 stereo
+output and starts the pulse on the last frame of a 128-frame block.
+At 44.1, 48 and 96 kHz (2, 2 and 4 frames respectively), all 12 pairs
+matched until FM2 attacked and diverged within the following 16 ms.
+With FM1 sensitivity cleared at 48 kHz the four pairs stayed identical.
+This checks Synth PCM against controls. MAME supplies bus timing only.
+The isolated pulse measurement does not establish timing for multiple
+resets in one batch. Overlapping pulses can merge in the worklet.

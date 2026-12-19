@@ -1,4 +1,4 @@
-import {postSequence,sequenceClock} from './timed-audio.js';
+import {postFmSequence,postSequence,sequenceClock} from './timed-audio.js';
 import {setupSequencer} from './sequencer/panel.js';
 import {arrangeVoiceSections} from './voice-tabs.js';
 import {setupSynthMenu} from '../synth/synth_menu.js';
@@ -354,8 +354,7 @@ async function handleSequence(id, data) {
     else if (action === 'pause') codeAudio.pause(data.paused);
     else if (action === 'write' && codePorts) {
       const at=codeAudio.frame(data.at);
-      if (data.writes.length) postSequence(codePorts.fm,data.writes.map(({register,value}) =>
-        ({method:'writeRegister',args:[register,value]})),at);
+      if (data.writes.length) postFmSequence(codePorts.fm,data.writes,at);
       if (data.commands.length || data.loops) postSequence(codePorts.oki,{commands:data.commands,ticket:data.ticket,loops:data.loops,retries:data.retries},at);
     }
     if (request && id === runId) worker?.postMessage({sequenceReply:request,value});

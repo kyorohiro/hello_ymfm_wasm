@@ -124,6 +124,17 @@ export function sequenceClock(context){
   };
 }
 
+// Keep the trace unchanged. Only SF2CE sequencer batches need a timed
+// release for adjacent LFO reset writes. Raw chip commands are independent.
+export function postFmSequence(port,writes,frame){
+  postSequence(port,writes.map(({register,value},i)=>{
+    const command={method:'writeRegister',args:[register,value]};
+    if(register===1 && value===0 && writes[i-1]?.register===1 && writes[i-1].value===2)
+      command.releaseLfo=true;
+    return command;
+  }),frame);
+}
+
 export function postSequence(port,data,frame){
   port.postMessage(Number.isFinite(frame) ? {sequenceFrame:frame,batch:data} : data);
 }
