@@ -53,7 +53,7 @@ function tied(early,mode,competing){
 }
 
 // Only bit 1 differs between each pair. FM2 never loads the shared depths.
-function phase(mode,reset,delay,writers=[2],oki=[],busyMask){
+function phase(mode,reset,delay,writers=[2],oki=[],busyMask,pollTicks){
   const table=demoLfoBank('4.25',mode);
   table.set(demoFm425.slice(0,40),40);
   if(reset) table[41]=2;
@@ -63,8 +63,9 @@ function phase(mode,reset,delay,writers=[2],oki=[],busyMask){
   for(const voice of oki)
     source.push('TRACK OKI'+voice,'TEMPO 256','INSTR '+voice,
       busyMask===undefined?'REST '+delay:'NOTE 13, '+delay,'NOTE 13, 3','END');
-  const lengths=busyMask===undefined?undefined:[1,2,4,8].map(bit=>busyMask&bit?2048:18);
-  const trial=trace(false,source,table,oki.length>0,lengths);
+  const lengths=pollTicks?pollTicks.map((ticks,i)=>Math.floor(ticks/2)+((busyMask>>i)&1)):
+    busyMask===undefined?undefined:[1,2,4,8].map(bit=>busyMask&bit?2048:18);
+  const trial=trace(false,source,table,oki.length>0,lengths,pollTicks);
   const attack=trial.expected.find(([,r])=>r===1)?.[0];
   const commands=trial.expected.filter(([t,r])=>t===attack && r===0xf002).map(([, ,byte])=>byte);
   const timing=resetTiming(writers.map(ch=>ch-1),commands,attack*16);
@@ -81,7 +82,7 @@ function phraseSlots(lengths){
   return replaySlots('driver','4.25',rom);
 }
 
-function trace(early,source,table,mixed=false,lengths){
+function trace(early,source,table,mixed=false,lengths,pollTicks){
   const version=early?'2.00':'4.25', base=early?0x1f16:0x23b6, bank=early?0x10db:0x1222;
   const bytes=assembleSong(source.join('\n'),{version,base});
   const patch={};
@@ -93,22 +94,33 @@ function trace(early,source,table,mixed=false,lengths){
   const score=Cps1Score.fromBinary(bytes,{version,base,fmInstrumentTable:table,okiInstrumentTable});
   const audible=new Set(), slots=early?null:lengths?phraseSlots(lengths):new OkiSlots425(), expected=[];
   const clock=new PlaybackClock();
+  let edge;
   while(!score.ended){
     const frame=mixed?clock.advance(score,{live:true}):score.stepTick();
     if(frame.fault) throw Error(frame.fault.message);
     if(lengths) slots.seek(Math.round(frame.timeMs*44.1));
+    // The second attack is the only OKI dispatch after tick zero.
+    // Compare nominal seek with a poll timed from an independent control run.
+    if(pollTicks && frame.tick>0 && frame.instructions.some(e=>e.slot==='OKI1' && e.mnemonic==='NOTE')){
+      if(edge) throw Error('Unexpected extra attack');
+      edge={pollTicks,nominalMask:slots.busy};
+      slots.busy=lengths.reduce((mask,n,i)=>n*2>pollTicks[i]?mask|(1<<i):mask,0);
+    }
     for(const [,result] of dispatchTick(frame,audible,version,phrases,1,0,slots)){
       for(const {register,value} of result.writes) expected.push([frame.tick,register,value]);
       for(const byte of result.commands) expected.push([frame.tick,0xf002,byte]);
     }
   }
-  return {early,patch,expected};
+  return {early,patch,expected,edge};
 }
 const trials=[];
-if(process.argv[2]==='--restart-lfo'){
+// SF2CE short-phrase control. Rechecked from MAME timestamps in every trial.
+const edges=[[352,291,248,204],[662,601,558,514],[1391,1330,1287,1243],[2847,2786,2743,2699]];
+if(['--restart-lfo','--edge-lfo'].includes(process.argv[2])){
   for(const [mode,delay] of [['vibrato',1],['tremolo',2],['vibrato',3],['tremolo',4]])
     for(let mask=0;mask<16;mask++)
-      trials.push(phase(mode,true,delay,[2,3,4,5,6,7,8],[1,2,3,4],mask));
+      trials.push(phase(mode,true,delay,[2,3,4,5,6,7,8],[1,2,3,4],mask,
+        process.argv[2]==='--edge-lfo'?edges[delay-1]:undefined));
 }else if(process.argv[2]==='--oki-lfo'){
   const dense=[2,3,4,5,6,7,8];
   for(const [writers,delay] of [[dense,3],[[2,8],3],[[2,3,6,7,8],4],[[2,5,8],4]]){

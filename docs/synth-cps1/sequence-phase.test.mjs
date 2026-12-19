@@ -131,6 +131,16 @@ test('SF2CE shared phase resets follow the triggering FM attacks',async t=>{
 
   const restarts=JSON.parse(execFileSync(process.execPath,[probe,'--restart-lfo']));
   assert.equal(restarts.length,64);
+  const boundaries=JSON.parse(execFileSync(process.execPath,[probe,'--edge-lfo']));
+  assert.equal(boundaries.length,restarts.length);
+  for(const [i,trial] of boundaries.entries()){
+    const {edge,lengths,busyMask}=trial;
+    assert.equal(busyMask,i%16);
+    assert.equal(edge.pollTicks.length,4);
+    assert.deepEqual(lengths,edge.pollTicks.map((n,j)=>Math.floor(n/2)+((busyMask>>j)&1)));
+    for(const field of ['expected','offsets','widths'])
+      assert.deepEqual(trial[field],restarts[i][field]);
+  }
   const controls=new Map();
   for(const {expected,offsets,widths,delay,busyMask} of restarts){
     const attack=3*2**(delay-1);

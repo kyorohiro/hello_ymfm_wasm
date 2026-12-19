@@ -2,8 +2,22 @@
 """ROM-free checks for 1941 and SF2CE status and ownership probes."""
 import unittest
 
-from probe_cps1_hoot import bank_reads, check_fade_boundary
+from probe_cps1_hoot import bank_reads, check_fade_boundary, check_edge_lfo
 from probe_cps1_hoot import check_loop_work425, check_loop_fade425, check_loop_phase425, check_joint425, check_joint_repeats425, preview_offsets, check_retry425, check_loop425, check_concurrent200, check_loop200, stop_trace, verify_stops, verify_effect, check_priority, check_extended, extended_cases, check_song, check_multi
+
+
+class EdgeLfoTest(unittest.TestCase):
+    def test_last_poll_and_first_triggers(self):
+        rows = ['CPS1BUS 0 %d 06E1 W F002 %02X' % (i*10**15, 16 << i) for i in range(4)]
+        rows += ['CPS1BUS 0 4000000000000000 05D9 R F002 FF',
+                 'CPS1BUS 0 5000000000000000 05D9 R F002 F5',
+                 'CPS1BUS 0 6000000000000000 06E1 W F002 10']
+        trial = dict(edge=dict(pollTicks=[37,30,22,15], nominalMask=0), busyMask=5)
+        log = '\n'.join(rows)
+        self.assertEqual(check_edge_lfo(log,trial), 2)
+        for invalid in (log.replace('F5','F4'), log.replace('500000','600000'), '\n'.join(rows[:-1])):
+            with self.assertRaises(ValueError):
+                check_edge_lfo(invalid,trial)
 
 
 class Retry425Test(unittest.TestCase):

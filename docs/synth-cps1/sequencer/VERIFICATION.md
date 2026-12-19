@@ -3963,3 +3963,34 @@ The worklet tests cover all masks at 48 kHz. At 44.1, 48 and 96 kHz
 they compare isolated FM1 PCM for all-busy and all-finished controls.
 They do not compare MAME PCM. Near-end busy transitions, effect
 conflicts and absolute inter-chip audio timing remain outside this test.
+
+### SF2CE sample-end boundaries during phase resets
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --edge-lfo`.
+Use the [same synthetic score](#sf2ce-oki-retriggers-during-phase-resets)
+and replace the long/short samples with adjacent byte lengths.
+For each voice, measure from the first trigger ($06E1, excluding retry)
+to the last status read ($05D9) before the second attack. Convert each
+absolute MAME timestamp to a tick with floor(seconds × 7575) before
+subtracting. The 18-byte controls gave these elapsed nibble counts.
+
+| Updates | OKI1 | OKI2 | OKI3 | OKI4 |
+|---|---:|---:|---:|---:|
+| 3 | 352 | 291 | 248 | 204 |
+| 6 | 662 | 601 | 558 | 514 |
+| 12 | 1391 | 1330 | 1287 | 1243 |
+| 24 | 2847 | 2786 | 2743 | 2699 |
+
+At floor(count / 2) bytes the voice was idle. One more byte produced
+a busy bit and a Stop before the two start pairs. All 16 combinations
+per delay retained the control timings. The probe predicts the busy
+bits from length and those timings, then checks the actual poll,
+ordered writes, relative reset offsets and widths. All 256 decisions,
+19,200 writes and 448 resets matched under this timing assumption.
+
+**Open playback discrepancy.** The normal replay clock starts all four
+voices together and seeks to the nominal next attack. It reported all
+four idle in every case, missing 128 Stops in 60 of 64 trials. These
+deliberately selected boundary cases do not estimate the frequency in
+music. Only the probe uses measured timing. Predicting the individual
+start and poll times from driver work remains open.
