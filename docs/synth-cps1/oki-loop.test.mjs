@@ -2,8 +2,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {OkiSlots425} from './sequencer/oki-audition.js';
-import {sf2ceElapsed,sf2ceLoopClocks,sf2ceLoopTiming,sf2ceScanClocks} from './timed-audio.js';
+import {sf2ceElapsed,sf2ceLoopClocks,sf2ceLoopTiming,sf2cePoll,sf2ceScanClocks} from './timed-audio.js';
 import {createSequenceApi} from './sequencer/code-api.js';
+
+test('eight FM attacks span four services and recover without charging them twice',()=>{
+  const group={voice:4,retryClocks:757,music:{ordinary:6*38,update:6*7235,retry:7235-38,
+    scan:{ordinary:8*38,update:8*7235}}};
+  const attack=sf2cePoll(group,0,8,0,true,0);
+  assert.equal(attack.interval,66322);
+  assert.deepEqual(sf2ceLoopTiming(group,0,0,8,true,0),{clocks:50211,retry:8524});
+  assert.deepEqual(sf2ceLoopTiming(group,0,1,8,false,attack.late),{clocks:5731,retry:757});
+  const restart=sf2cePoll(group,1,8,1,false,attack.late);
+  assert.equal(restart.interval,7346);
+  const recovery=sf2cePoll(group,2,8,0,false,restart.late);
+  assert.equal(recovery.interval,6308);
+  assert.equal(sf2cePoll(group,3,8,0,false,recovery.late).interval,6878);
+});
 
 test('SF2CE active fade costs occur once per fourth scan, before slot work',()=>{
   for(const [command,offset] of [[null,1092],[0xf8,1252],[0xf9,1253]]){
@@ -142,6 +156,33 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
       }
       assert.equal(starts.length,voice===1?116:111,rate+' Hz V'+voice);
       assert.equal(starts.filter((p,i)=>p-starts[i-1]===4).length,voice===1?22:0);
+      song.stop();
+    }
+  });
+  await t.test('an eight-track attack also shifts the following worklet trigger',async t=>{
+    t.after(()=>{globalThis.sampleRate=48000; messages.length=0;});
+    for(const rate of [44100,48000]){
+      globalThis.sampleRate=rate;
+      const audio=new Processor();
+      const api=createSequenceApi({
+        prepare(){},stop(){},
+        write(_,commands,ticket,loops,retries){
+          if(loops)audio.port.onmessage({data:{commands,ticket,loops,retries}});
+        }
+      });
+      const tracks=Object.fromEntries(Array.from({length:8},(_,i)=>['FM'+(i+1),
+        [['TEMPO',256],['INSTR',0],['VOL',127],['REST',1],['NOTE',13,1],['NOTE',13,1],['END']]]));
+      const song=api.sequence.create(tracks,{okiMode:'driver'});
+      await song.step();
+      song.effect(4,11,{loop:true,priority:3});
+      for(let i=1;i<=6;i++)await song.step();
+      audio.chip.readStatus=()=>8;
+      for(let i=0;i<4;i++)audio.scheduleScan();
+      assert.equal(audio.pollFrames,rate*66322/3579545);
+      audio.chip.readStatus=()=>0;
+      audio.scheduleScan();
+      assert.deepEqual(audio.scan.map(e=>e.delay),[5731,6488].map(c=>Math.round(rate*c/3579545)));
+      assert.equal(audio.pollFrames,rate*7346/3579545);
       song.stop();
     }
   });

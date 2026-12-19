@@ -1045,7 +1045,7 @@ def check_loop_work425(log,trial,*,check_busy=False):
         nonlocal next_idle
         music=trial.get('music',{}).get(str(poll),[])
         values=[value for _,value,_ in writes]
-        if check_busy and (values==music)!=busy:
+        if check_busy and (values==music)!=(busy or poll==65):
             raise ValueError(f'Poll {poll} restart disagrees with busy bit')
         if values==music:
             return 0
@@ -1111,9 +1111,9 @@ def verify_loop_work425(root,mode='--loop-work'):
         ch,v=trial['ch'],trial['voice']
         batch=dict(patch=trial['patch'],okiControls=True,loopPhase425=True,
                    lengths=[trial['length']]*4+[63],sends={30:1,45:37},benchSeconds=3)
-        starts=check_loop_work425(run(root,'sf2ce',1,batch),trial,check_busy=mode=='--loop-rhythm-work')
-        if mode=='--loop-rhythm-work':
-            expected=sum(not event['busy'] for event in trial['timing'][65:624])
+        starts=check_loop_work425(run(root,'sf2ce',1,batch),trial,check_busy=mode in ('--loop-rhythm-work','--loop-load-work'))
+        if mode in ('--loop-rhythm-work','--loop-load-work'):
+            expected=sum(not event['busy'] for event in trial['timing'][66:624])
         else:
             expected=110 if (ch,v)==(1,4) else 111
         if starts!=expected:
@@ -2330,6 +2330,7 @@ if __name__ == '__main__':
         sys.exit(0)
     loop_modes={'--oki-loop-work425':'--loop-work',
                 '--oki-loop-mixed-work425':'--loop-mixed-work',
+                '--oki-loop-load-work425':'--loop-load-work',
                 '--oki-loop-rhythm-work425':'--loop-rhythm-work'}
     if len(sys.argv) == 3 and sys.argv[2] in loop_modes:
         verify_loop_work425(Path(sys.argv[1]).resolve(),loop_modes[sys.argv[2]])
@@ -2420,6 +2421,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-loop-mixed-work425 | --oki-loop-rhythm-work425 | --oki-loop-work425 | --oki-loop-fade425 | --oki-loop-phase425 | --oki-joint425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-loop-mixed-work425 | --oki-loop-load-work425 | --oki-loop-rhythm-work425 | --oki-loop-work425 | --oki-loop-fade425 | --oki-loop-phase425 | --oki-joint425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

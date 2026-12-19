@@ -42,9 +42,22 @@ export function sf2ceScanClocks(group,phase,mask,starts,fresh,late) {
   return Math.max(work,sf2cePeriod-late);
 }
 
+// Lateness is CPU work in excess of the budget, excluding extra timer
+// services. Convert to wall time only at event boundaries. The phase
+// estimate is specific to the SF2CE poll site (see VERIFICATION.md).
+function serviceDelay(work) {
+  return 570*Math.floor((work+500)/(sf2cePeriod-570));
+}
+
+export function sf2cePoll(group,phase,mask,starts,fresh,late) {
+  const work=sf2ceScanClocks(group,phase,mask,starts,fresh,late);
+  const next=late+work-sf2cePeriod;
+  return {interval:work+serviceDelay(next)-serviceDelay(late),late:next};
+}
+
 // Empty effect slots take 111 fewer clocks. An odd FM neighbour
 // intervenes only before the retry, earlier FM pairs delay both writes.
-export function sf2ceLoopTiming(group,precedingStarts,phase,mask,fresh) {
+export function sf2ceLoopTiming(group,precedingStarts,phase,mask,fresh,late=0) {
   const {voice,music}=group;
   let clocks=sf2ceLoopClocks(voice,precedingStarts,phase,group.fadeCommand);
   let retry=group.retryClocks ?? 719;
@@ -53,7 +66,9 @@ export function sf2ceLoopTiming(group,precedingStarts,phase,mask,fresh) {
     clocks+=phase ? music.ordinary : fresh ? music.update : music.waiting;
     if(!phase)retry+=fresh ? music.retry : music.retryWait;
   }
-  return {clocks,retry};
+  const atTrigger=serviceDelay(late+clocks);
+  return {clocks:clocks+atTrigger-serviceDelay(late),
+    retry:retry+serviceDelay(late+clocks+retry)-atTrigger};
 }
 
 // SF2CE only. Cumulative work since the first OKI write, in Z80 clocks.

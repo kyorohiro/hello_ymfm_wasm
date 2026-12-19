@@ -2826,3 +2826,38 @@ and renders the real OKI engine at 44100 and 48000 Hz. Both rates gave
 22 four-poll gaps on V1. Browser message jitter, the initial phase of a
 manual effect between ticks, and prolonged multi-interrupt overload
 remain unverified. The 2.00 timer path is unchanged.
+
+### SF2CE multi-period FM bursts
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-loop-load-work425`
+with the same local SF2CE 4.25 setup as above. The six synthetic scores
+point FM1 through FM3–8 at one note stream. Each score runs once per
+effect slot, with no OKI music. The 63-byte effect starts manually at
+poll 64. The next poll skips a restart even if the chip is already idle,
+as observed with eight tracks and V1. Poll 66 can restart it.
+
+The [worklet](../oki-worklet.js) carries excess CPU work between polls.
+The previous scan estimate already includes one 570-clock service per
+14336-clock period. Each additional period has 13766 usable clocks.
+For accumulated excess work x, estimate extra service time as
+`570 * floor((x + 500) / 13766)`. Add the difference between the end
+and start estimates to each interval, including poll to trigger and
+trigger to retry. This also removes the budgeted service on a short
+recovery scan that contains none. With eight attacks and no restart,
+the interval was 66322 clocks, including four services. A following
+restart took 7346 clocks, then the next scan took 6308.
+
+Calibration limits: 500 is an estimated phase at this poll site.
+The probe alone estimates manual request lateness at 1209 clocks for
+V1 plus 52 per subsequent slot (observed V1 range 1192–1226), and
+charges 280 extra clocks for the manual command instead of 468 for an
+automatic one. These constants were fitted on this matrix. The check
+replays the same conditions with no per-poll trace input.
+
+Across 24 runs of 623 polls, all 13416 status predictions after poll 64
+matched. All 2319 automatic returns matched in poll number, bytes, order,
+trigger offset and retry gap. The 13368 intervals from poll 66 onward
+differed by −40 to +40 clocks. The worklet test checks scheduling at
+44100 and 48000 Hz with controlled status bits. This does not validate
+browser message delivery, arbitrary starting phases, or continuous
+overload without a recovery period.

@@ -1,4 +1,4 @@
-import {createChipTimeline,sf2ceElapsed,sf2ceLoopTiming,sf2cePeriod,sf2ceScanClocks} from './timed-audio.js';
+import {createChipTimeline,sf2ceElapsed,sf2ceLoopTiming,sf2cePeriod,sf2cePoll} from './timed-audio.js';
 import {writePerformanceCommand} from './pcm-performance.js';
 import {Oki6295AudioEngine} from '../js/okim6295audioengine.js';
 
@@ -141,16 +141,16 @@ class OkiProcessor extends AudioWorkletProcessor {
     for(const group of this.loops) {
       if(!(idle & (1<<(group.voice-1))))continue;
       const {clocks,retry}=this.retryLoops
-        ? sf2ceLoopTiming(group,precedingStarts,this.loopPhase,this.loopMask,fresh)
+        ? sf2ceLoopTiming(group,precedingStarts,this.loopPhase,this.loopMask,fresh,this.pollLate)
         : {clocks:200};
       precedingStarts++;
       this.scan.push({group,delay:Math.round(sampleRate*clocks/3579545),retry:false});
       if(this.retryLoops)this.scan.push({group,delay:Math.round(sampleRate*(clocks+retry)/3579545),retry:true});
     }
     if(this.retryLoops) {
-      const clocks=sf2ceScanClocks(this.loops[0],this.loopPhase,this.loopMask,precedingStarts,fresh,this.pollLate);
-      this.pollLate+=clocks-sf2cePeriod;
-      this.pollFrames=sampleRate*clocks/3579545;
+      const poll=sf2cePoll(this.loops[0],this.loopPhase,this.loopMask,precedingStarts,fresh,this.pollLate);
+      this.pollLate=poll.late;
+      this.pollFrames=sampleRate*poll.interval/3579545;
     }
     // Heavy music updates may outlast the next poll.
     if(precedingStarts)this.scan.sort((a,b)=>a.delay-b.delay);

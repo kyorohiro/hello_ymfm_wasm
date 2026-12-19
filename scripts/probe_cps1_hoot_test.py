@@ -79,10 +79,10 @@ class Retry425Test(unittest.TestCase):
                 check_loop_work425('\n'.join(polls+wrong),trial)
 
     def test_rhythm_probe_rejects_early_idle_and_missed_restart(self):
-        trial=dict(voice=1,timing={65:dict(busy=False)})
+        trial=dict(voice=1,timing={65:dict(busy=False),66:dict(busy=False)})
         setup=['CPS1BUS 0 0 05D9 R F002 F0']*64+['CPS1BUS 0 0 06E1 W F002 10']
         for us,error in [(16000,'sample end'),(17000,'restart disagrees')]:
-            lines=setup+[f'CPS1BUS 0 {us*10**12} 05D9 R F002 F0']*2
+            lines=setup+[f'CPS1BUS 0 {us*10**12} 05D9 R F002 F0']*3
             with self.assertRaisesRegex(ValueError,error):
                 check_loop_work425('\n'.join(lines),trial,check_busy=True)
 
