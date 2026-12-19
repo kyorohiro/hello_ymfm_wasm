@@ -190,6 +190,7 @@ await song.play();
   [One-shot effects](VERIFICATION.md#sf2ce-one-shot-effects-over-independent-tracks) suppress notes on their own voice. BGM resumes on the next scheduled note after release.
   [Interrupted loops](VERIFICATION.md#sf2ce-interrupted-loops-over-independent-tracks) restart the saved phrase from the beginning when a higher-priority one-shot ends.
   [Competing loops](VERIFICATION.md#sf2ce-competing-loops-during-interruption) can replace the saved phrase without interrupting the active one-shot.
+  [Simultaneous returns](VERIFICATION.md#sf2ce-simultaneous-loop-returns) resume in voice order with 468 extra clocks per earlier start in the scan.
   A short sample can finish and play
   again during that interval.
   Trace entries for effects use the latest score time and a null PC.

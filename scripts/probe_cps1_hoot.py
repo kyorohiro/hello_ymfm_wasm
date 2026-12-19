@@ -784,6 +784,118 @@ def check_loop425(log):
     return scans,restarts,early_idle
 
 
+def joint_cases425():
+    batches = json.loads(subprocess.check_output(['node',scripts/'cps1_bus_probe.mjs','--joint425']))
+    starts = {(b['reverse'],b['mask']):b['starts'] for b in batches}
+    for b in batches:
+        reverse,mask = b['reverse'],b['mask']
+        order = [3,2,1,0] if reverse else [0,1,2,3]
+        # Compensate for staggered latch writes. Longer phrases deliberately
+        # stay busy through the first return and form a second cohort.
+        sizes = [612,747,867,987] if reverse else [991,868,745,607]
+        lengths = [size if mask & (1<<i) else size+300 for i,size in enumerate(sizes)]
+        batch = effect_sequence([(0x81,2),(0x80,5)])
+        for i in range(4):
+            batch['patch'][0x228a+8*i+5] = 6+i
+        sends = {30+2*i:37+2*i for i in range(4)}
+        sends.update({40+2*i:38+2*v for i,v in enumerate(order)})
+        batch.update(sends=sends,lengths=[2]*4+[3500]+lengths,observe=False,okiControls=True,benchSeconds=2)
+        groups = [(m,starts[reverse,m]) for m in (mask,15^mask) if m]
+        yield reverse,mask,batch,order,groups
+
+
+def check_joint425(log,order,groups):
+    """Check the complete setup and first automatic return of all four voices."""
+    setup = []
+    for i in range(4):
+        setup.extend([0x85,16<<i]*2)
+    for i in order:
+        setup.extend([8<<i]+[0x86+i,16<<i]*2)
+    scans = []
+    for line in log.splitlines():
+        if not line.startswith('CPS1BUS '):
+            continue
+        _,sec,frac,pc,access,port,data = line.split()
+        if port!='F002':
+            continue
+        time = int(sec)*10**18+int(frac)
+        value = int(data,16)
+        if pc=='05D9' and access=='R':
+            if len(scans)==len(groups):
+                break
+            origin,busy = time,value & 15
+            current = None
+        elif access=='W' and pc in ('06BD','06DB','06E1','06F6','06FB'):
+            if setup:
+                if setup.pop(0)!=value:
+                    raise ValueError('Unexpected initial loop or interruption')
+                continue
+            if current is None:
+                current = []
+                scans.append((15^busy,current))
+            clocks = ((time-origin)*3579545+5*10**17)//10**18
+            current.append((value,clocks))
+    if setup or len(scans)!=len(groups):
+        raise ValueError('Incomplete joint loop return')
+    for (idle,writes),(mask,starts) in zip(scans,groups):
+        if idle!=mask:
+            raise ValueError(f'Idle mask {idle} vs {mask}')
+        values = [v for start in starts for v in start['commands']]
+        if [v for v,_ in writes]!=values:
+            raise ValueError(f'Wrong loop commands for mask {mask}')
+        expected = [s[k] for s in starts for k in ('clocks','retry')]
+        actual = [t for _,t in writes[1::2]]
+        if actual!=expected:
+            raise ValueError(f'Mask {mask} trigger clocks {actual} vs {expected}')
+
+
+def check_joint_repeats425(log,groups):
+    """Measure a second pass against the observed idle bits in this fixture."""
+    # These scan numbers are relative to this probe's first $05D9 read.
+    # Do not infer a general four-scan phase from this one sample length.
+    by_voice = {s['voice']:s for _,starts in groups for s in starts}
+    expected,actual,seen = [],[],0
+    poll = 0
+    for line in log.splitlines():
+        if not line.startswith('CPS1BUS '):
+            continue
+        _,sec,frac,pc,access,port,data = line.split()
+        if port!='F002':
+            continue
+        time = int(sec)*10**18+int(frac)
+        if pc=='05D9' and access=='R':
+            poll += 1
+            if poll<=129:
+                continue
+            origin = time
+            idle = 15 ^ (int(data,16) & 15)
+            if not idle:
+                continue
+            if poll not in (340,341,360,361) or seen & idle:
+                raise ValueError(f'Unexpected repeat at poll {poll}, mask {idle}')
+            seen |= idle
+            extra = 158 if poll in (340,360) else 0
+            for voice in range(1,5):
+                if idle & (1<<(voice-1)):
+                    commands = by_voice[voice]['commands']
+                    clocks = 934 + (voice-1)*1444 + extra
+                    expected.extend([(poll,v,t) for v,t in zip(commands,(None,clocks,None,clocks+719))])
+                    extra += 468
+        elif poll>129 and access=='W':
+            clocks = ((time-origin)*3579545+5*10**17)//10**18
+            actual.append((poll,int(data,16),clocks if pc in ('06E1','06FB') else None))
+    if seen!=15 or actual!=expected:
+        raise ValueError(f'Unexpected loop repeat writes {actual} vs {expected}')
+
+
+def verify_joint425(root):
+    for reverse,mask,batch,order,groups in joint_cases425():
+        log = run(root,'sf2ce',37,batch)
+        check_joint425(log,order,groups)
+        check_joint_repeats425(log,groups)
+        print('Reverse' if reverse else 'Forward',mask,'matched',flush=True)
+
+
 def verify_loop425(root):
     for length in (2,11,16,200,240):
         batch = effect_sequence([(0x81,3)])
@@ -1959,6 +2071,9 @@ if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[2] in ('--oki-retry425','--oki-skip425','--oki-active425','--oki-mixed425','--oki-phase425','--oki-holdout425','--oki-steady425','--oki-alternate425','--oki-tempo425','--oki-change425','--oki-gate425','--oki-duration425','--oki-table425','--oki-table-edge425','--oki-rhythm425','--oki-poly425','--oki-poly-busy425','--oki-poly-effect425','--oki-poly-resume425','--oki-poly-replace425'):
         verify_retry425(Path(sys.argv[1]).resolve(),sys.argv[2].replace('--oki-','--'))
         sys.exit(0)
+    if len(sys.argv) == 3 and sys.argv[2] == '--oki-joint425':
+        verify_joint425(Path(sys.argv[1]).resolve())
+        sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] == '--oki-loop425':
         verify_loop425(Path(sys.argv[1]).resolve())
         sys.exit(0)
@@ -2036,6 +2151,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-joint425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

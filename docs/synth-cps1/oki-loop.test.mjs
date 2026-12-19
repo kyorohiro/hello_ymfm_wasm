@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {OkiSlots425} from './sequencer/oki-audition.js';
 import {sf2ceElapsed} from './timed-audio.js';
 import {createSequenceApi} from './sequencer/code-api.js';
 
@@ -14,6 +15,40 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
   });
   t.after(()=>{for(const key of ['sampleRate','currentFrame','AudioWorkletProcessor','registerProcessor'])delete globalThis[key];});
   await import('./oki-worklet.js');
+  await t.test('SF2CE simultaneous handoffs follow slot order and cumulative poll delays',async t=>{
+    t.after(()=>{globalThis.sampleRate=48000; messages.length=0;});
+    for(const rate of [44100,48000])for(const mask of [1,5,10,15]){
+      globalThis.sampleRate=rate;
+      const audio=new Processor(), slots=new OkiSlots425();
+      const rom=new Uint8Array(0x40000);
+      for(let id=5;id<=9;id++)rom.set([0,id*16,0,0,id*16+4,0],id*8);
+      audio.port.onmessage({data:{epoch:1,rom}});
+      for(const v of [1,2,3,4])slots.effect(v,5,{loop:true,priority:2});
+      for(const v of [4,3,2,1]){
+        slots.effect(v,5+v,{priority:5});
+        if(!(mask & (1<<(v-1))))audio.writeBatch([0x85+v,16<<(v-1)]);
+      }
+      audio.setLoops(slots.loopPairs());
+      // Skip the initial cooldown poll, then let all idle voices return.
+      audio.scheduleScan();
+      assert.equal(audio.scan.length,0);
+      audio.scheduleScan();
+      const observed=[];
+      let frame=0;
+      const send=audio.sendLoopPair.bind(audio);
+      audio.sendLoopPair=event=>{
+        observed.push([event.group.voice,frame,event.retry]);
+        send(event);
+      };
+      for(;frame<120;frame++)audio.renderTimed(0,1,new Float32Array(1),new Float32Array(1));
+      const times={1:[[1,934]],5:[[1,934],[3,4290]],10:[[2,2378],[4,5734]],
+        15:[[1,934],[2,2846],[3,4758],[4,6670]]};
+      assert.deepEqual(observed,times[mask].flatMap(([v,clocks])=>[false,true].map(retry=>
+        [v,Math.round((clocks+(retry?719:0))*rate/3579545)-1,retry])));
+      assert.equal(audio.resumed,mask);
+      for(let i=0;i<4;i++)assert.equal(audio.chip.voices[i].sample,mask&(1<<i)?5:6+i);
+    }
+  });
   await t.test('SF2CE keeps, defers or immediately starts a competing loop',async()=>{
     for(const priority of [0,1,2,4,5,6]){
       const audio=new Processor();

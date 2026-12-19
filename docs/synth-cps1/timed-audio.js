@@ -19,6 +19,12 @@ export function createChipTimeline(chip,write,release,port){
   };
 }
 
+// SF2CE effects-only scans. A preceding automatic start takes 468
+// more Z80 clocks than visiting a still-busy voice (VERIFICATION.md).
+export function sf2ceLoopClocks(voice, precedingStarts) {
+  return 934 + 1444*(voice-1) + 468*precedingStarts;
+}
+
 // SF2CE only. Cumulative work since the first OKI write, in Z80 clocks.
 // Timer A expires every 14336 clocks. Each service consumes 570 of them.
 // The starting phase is an estimate unless supplied by a captured trace.

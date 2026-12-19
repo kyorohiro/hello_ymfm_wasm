@@ -1,4 +1,4 @@
-import {createChipTimeline,sf2ceElapsed} from './timed-audio.js';
+import {createChipTimeline,sf2ceElapsed,sf2ceLoopClocks} from './timed-audio.js';
 import {writePerformanceCommand} from './pcm-performance.js';
 import {Oki6295AudioEngine} from '../js/okim6295audioengine.js';
 
@@ -124,11 +124,11 @@ class OkiProcessor extends AudioWorkletProcessor {
   scheduleScan() {
     const idle=this.loopMask & ~this.chip.readStatus() & ~this.cooldown;
     this.cooldown=0;
+    let precedingStarts=0;
     for(const group of this.loops) {
       if(!(idle & (1<<(group.voice-1))))continue;
-      // Representative unloaded poll-to-trigger offsets. Earlier work in
-      // the same scan can move the actual Z80 writes later.
-      const clocks=this.retryLoops ? [934,2378,3822,5266][group.voice-1] : 200;
+      const clocks=this.retryLoops ? sf2ceLoopClocks(group.voice,precedingStarts) : 200;
+      precedingStarts++;
       this.scan.push({group,delay:Math.round(sampleRate*clocks/3579545),retry:false});
       if(this.retryLoops)this.scan.push({group,delay:Math.round(sampleRate*(clocks+(group.retryClocks ?? 719))/3579545),retry:true});
     }

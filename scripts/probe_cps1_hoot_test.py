@@ -2,7 +2,7 @@
 """ROM-free checks for 1941 and SF2CE status and ownership probes."""
 import unittest
 
-from probe_cps1_hoot import preview_offsets, check_retry425, check_loop425, check_concurrent200, check_loop200, stop_trace, verify_stops, verify_effect, check_priority, check_extended, extended_cases, check_song, check_multi
+from probe_cps1_hoot import check_joint425, check_joint_repeats425, preview_offsets, check_retry425, check_loop425, check_concurrent200, check_loop200, stop_trace, verify_stops, verify_effect, check_priority, check_extended, extended_cases, check_song, check_multi
 
 
 class Retry425Test(unittest.TestCase):
@@ -20,6 +20,38 @@ class Retry425Test(unittest.TestCase):
         self.assertEqual(preview_offsets(log,batch),[0,0])
         with self.assertRaisesRegex(ValueError,'OKI command 4'):
             preview_offsets(log.replace('06DB W F002 82','06DB W F002 83'),batch)
+
+    def test_joint_loop_return_checks_each_trigger_from_one_poll(self):
+        setup = [[0x85,16<<v]*2 for v in range(4)]
+        setup += [[8<<v]+[0x86+v,16<<v]*2 for v in range(4)]
+        lines = [f'CPS1BUS 0 0 06DB W F002 {v:02X}' for group in setup for v in group]
+        lines.append('CPS1BUS 0 0 05D9 R F002 FA')
+        starts = []
+        for voice,clocks in [(1,934),(3,4290)]:
+            commands = [0x85,16<<(voice-1)]*2
+            starts.append(dict(voice=voice,commands=commands,clocks=clocks,retry=clocks+719))
+            for value,t in zip(commands,[clocks-30,clocks,clocks+693,clocks+719]):
+                lines.append(f'CPS1BUS 0 {t*279365114840} 06E1 W F002 {value:02X}')
+        log = '\n'.join(lines)
+        check_joint425(log,range(4),[(5,starts)])
+        starts[1]['clocks']-=468
+        with self.assertRaisesRegex(ValueError,'trigger clocks'):
+            check_joint425(log,range(4),[(5,starts)])
+
+    def test_joint_repeat_shift_is_specific_to_the_observed_scan(self):
+        lines = ['CPS1BUS 0 0 05D9 R F002 FF']*339
+        starts = []
+        for mask,voices in [(3,[(1,1092),(2,3004)]),(12,[(3,3822),(4,5734)])]:
+            lines.append(f'CPS1BUS 0 0 05D9 R F002 {255^mask:02X}')
+            for voice,t in voices:
+                commands = [0x85,16<<(voice-1)]*2
+                starts.append(dict(voice=voice,commands=commands))
+                for pc,value,c in zip(('06DB','06E1','06F6','06FB'),commands,(t-30,t,t+693,t+719)):
+                    lines.append(f'CPS1BUS 0 {c*279365114840} {pc} W F002 {value:02X}')
+        log = '\n'.join(lines)
+        check_joint_repeats425(log,[(15,starts)])
+        with self.assertRaisesRegex(ValueError,'repeat writes'):
+            check_joint_repeats425(log.replace(str(1092*279365114840),str(934*279365114840)),[(15,starts)])
 
     def test_saved_loop_change_without_an_audio_write(self):
         log = '\n'.join(f'CPS1BUS 0 0 {pc} W {port} {value}' for pc,port,value in [

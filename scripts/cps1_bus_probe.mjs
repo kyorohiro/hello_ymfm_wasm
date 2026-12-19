@@ -3,7 +3,7 @@
 import {readFileSync} from 'node:fs';
 import {assembleSong} from '../docs/synth-cps1/sequencer/assembler.js';
 import {PlaybackClock} from '../docs/synth-cps1/sequencer/audition-clock.js';
-import {sf2ceElapsed} from '../docs/synth-cps1/timed-audio.js';
+import {sf2ceElapsed,sf2ceLoopClocks} from '../docs/synth-cps1/timed-audio.js';
 import {appendOkiBatch,dispatchTick,effectRetries} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {demoFm200,demoFm425} from '../docs/synth-cps1/sequencer/fm-audition.js';
 import {OkiSlots425,okiStop425,replaySlots} from '../docs/synth-cps1/sequencer/oki-audition.js';
@@ -174,7 +174,22 @@ function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[],
   return {...checks,name:'bus-'+tempo+'-'+channels.join(''),early,patch,end,expected,...(timing?{retries,transitions,restarts,elapsed,lengths}:{})};
 }
 
-if (process.argv[2]==='--saved-status') {
+if (process.argv[2]==='--joint425') {
+  const batches=[];
+  for(const reverse of [false,true])for(let mask=1;mask<=15;mask++){
+    const slots=new OkiSlots425();
+    for(let voice=1;voice<=4;voice++)slots.effect(voice,5,{loop:true,priority:2});
+    const order=reverse?[4,3,2,1]:[1,2,3,4];
+    for(const voice of order)slots.effect(voice,5+voice,{priority:5});
+    const starts=slots.poll(slots.sent(),15^mask).map(({voice,commands},index)=>{
+      const clocks=sf2ceLoopClocks(voice,index);
+      const [retry]=effectRetries([{commands}]);
+      return {voice,commands,clocks,retry:clocks+retry.clocks};
+    });
+    batches.push({reverse,mask,starts});
+  }
+  console.log(JSON.stringify(batches));
+} else if (process.argv[2]==='--saved-status') {
   const {name,polls}=JSON.parse(readFileSync(0,'utf8'));
   const [,tempo,channels]=name.split('-');
   const {expected}=fixture(false,Number(tempo),Array.from(channels,Number),polls);

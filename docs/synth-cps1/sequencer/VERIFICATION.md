@@ -1920,7 +1920,7 @@ Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-loop425` with MAM
 
 All 4,956 restarts matched the following rule for these isolated effects. Use the busy mask read at $05D9. Skip the first scan after a start even if already idle. On subsequent scans restart each idle owned voice in ascending order. At $06DB/$06E1 and $06F6/$06FB the same select and trigger bytes occurred twice. All 4,976 groups including the 20 initial triggers had a 719-clock trigger-to-trigger gap at 3,579,545 Hz. [ROM-free tests](../../../scripts/probe_cps1_hoot_test.py) reject a premature restart, changed retry byte or incorrect gap.
 
-The [worklet](../oki-worklet.js) approximates the timer A cadence ($C8, $00) at 14,336 clocks per scan. For automatic restarts it uses representative poll-to-trigger offsets of 934, 2378, 3822 and 5266 clocks for V1–V4, then 719 clocks to the retry. These are observed offsets from the effects-only runs. Other work in a scan can shift them, e.g. V4 also reached 6202 clocks. The two bytes in each pair are applied together, rounded to audio frames. A stop or replacement cancels pending writes for that voice. Priority handoffs share the saved-loop mechanism with 2.00. The comparison checks the driver's decisions on measured reads, not cycle identity with browser output.
+The [worklet](../oki-worklet.js) approximates the timer A cadence ($C8, $00) at 14,336 clocks per scan. For 4.25 automatic restarts it uses the [measured simultaneous return offsets](#sf2ce-simultaneous-loop-returns). Other work in a scan can shift them. The two bytes in each pair are applied together, rounded to audio frames. A stop or replacement cancels pending writes for that voice. Priority handoffs share the saved-loop mechanism with 2.00. The comparison checks the driver's decisions on measured reads, not cycle identity with browser output.
 
 Run `node scripts/check_cps1_loop_latency.mjs` for both profiles. Under the [same page stalls](#1941-browser-loop-timing), one 48 kHz Chromium run gave the following SF2CE start-to-start intervals. The final column includes the duration of the higher-priority phrase as in the [handoff test](#1941-browser-effect-handoff).
 
@@ -2575,4 +2575,36 @@ The 2086 relative offsets also matched including timer service.
 A separate AudioWorklet test covers all six priorities on V1 and checks
 both the playing phrase and the priority returned to the host. The
 same timing calibration and playback limits as the interruption probe
-apply. Multiple simultaneous loop returns are outside this matrix.
+apply. The next matrix covers simultaneous returns.
+
+### SF2CE simultaneous loop returns
+
+Use the same local MAME setup with synthetic effects and no BGM.
+Start a priority 2 loop of 3500 bytes on each voice. Interrupt each one
+with a priority 5 one-shot, first in V1–V4 order and then in reverse.
+For each order, vary the lengths to make every nonempty subset of the
+four voices idle together. The other voices get 300 more bytes and
+return on a later scan. See `joint_cases425` for the latch schedule.
+
+Across 30 runs and 58 groups the driver resumed idle slots in ascending
+voice order. All 480 first-return command bytes and 240 trigger and retry
+offsets matched. Count Z80 clocks from the $05D9 read of $F002 to the
+second byte at $06E1. For voice v (1–4) with n earlier starts in this scan,
+the offset was `934 + 1444 × (v − 1) + 468 × n`. The retry at $06FB followed
+719 clocks later. With all four idle the first triggers were at 934, 2846,
+4758 and 6670 clocks. The worklet applies this rule to the 4.25 path and
+rounds each offset to the audio frame. Tests exercise four masks at both
+44.1 and 48 kHz.
+
+The first returns fell on polls 109 and 129, counting the first logged
+$05D9 read as 1. For the next 120 starts, 68 on polls 340 and 360 needed
+another 158 clocks each. The other 52 on polls 341 and 361 needed none.
+The probe checks the second pass separately against these observed shifts
+and the measured idle bits. The reason for the shift and its phase under
+other loads remain unknown. The browser does not apply this correction.
+
+```sh
+python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-joint425
+python3 -B scripts/probe_cps1_hoot_test.py
+node --test docs/synth-cps1/oki-loop.test.mjs
+```
