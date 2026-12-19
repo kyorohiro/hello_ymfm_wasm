@@ -16,13 +16,15 @@ class Measured extends OkiProcessor {
   setLoops(loops){
     super.setLoops(loops);
     const tick=loops[0]?.music?.tick;
-    if(tick!=null)this.port.postMessage({received:tick});
+    if(tick!=null)this.port.postMessage({received:tick,at:this.chip.frames??0});
   }
   scheduleScan(){
     const frame=this.chip.frames??0;
-    const group=this.loops[0],late=this.pollLate,last=this.lastLoopTick;
+    const current=this.loops[0],pending=this.pendingTicks[0]?.[0];
+    const late=this.pollLate,last=this.lastLoopTick;
     super.scheduleScan();
-    this.port.postMessage({poll:{frame,group,late,last,phase:this.loopPhase}});
+    const group=!this.loopPhase && pending ? pending : current;
+    this.port.postMessage({poll:{frame,group,late,last,phase:this.loopPhase,used:this.lastLoopTick}});
     for(const e of this.scan)e.origin??=frame;
   }
   sendLoopPair(event){
@@ -36,11 +38,11 @@ async function measureGates(page){
   const probe=fileURLToPath(new URL('./cps1_fade_probe.mjs',import.meta.url));
   const trials=JSON.parse(execFileSync(process.execPath,[probe,'--loop-changing-gates'],{maxBuffer:8*1024*1024}));
   const results=[];
-  for(const mask of [0x55,0xaa])for(const stall of [0,35]){
+  for(const workerMode of [false,true])for(const mask of [0x55,0xaa])for(const stall of [0,35]){
     const {patch}=trials.find(t=>t.fmMask===mask && t.voice===4);
     const slice=(start,n)=>Array.from({length:n},(_,i)=>patch[start+i]);
-    const params={stall,score:slice(0x23b6,Math.max(...Object.keys(patch).map(Number))-0x23b6+1),bank:slice(0x1222,40)};
-    const {polls,pairs,sent,received,rate}=await page.evaluate(async ({score,bank,stall})=>{
+    const params={workerMode,stall,score:slice(0x23b6,Math.max(...Object.keys(patch).map(Number))-0x23b6+1),bank:slice(0x1222,40)};
+    const {polls,pairs,sent,received,rate}=await page.evaluate(async ({score,bank,stall,workerMode})=>{
       const {createSequenceApi}=await import('/synth-cps1/sequencer/code-api.js');
       const ctx=new AudioContext({sampleRate:48000});
       await ctx.audioWorklet.addModule('/measure.js');
@@ -51,7 +53,7 @@ async function measureGates(page){
       mute.gain.value=0;
       node.connect(mute).connect(ctx.destination);
       const polls=[],pairs=[],sent=[],received=[];
-      const api=createSequenceApi({
+      const host={
         prepare:rom=>node.port.postMessage({rom,epoch:1}),
         write:(_,commands,ticket,loops,retries)=>{
           if(!commands.length && !loops)return;
@@ -61,41 +63,72 @@ async function measureGates(page){
         },
         stop:()=>node.port.postMessage({epoch:2,commands:[120]}),
         error:e=>{throw e;}
-      });
+      };
+      const api=createSequenceApi(host);
+      const worker=workerMode && new Worker('/synth-cps1/code-worker.js',{type:'module'});
       node.port.onmessage=({data})=>{
-        if(data.received!=null)received.push(data.received);
+        if(data.received!=null)received.push([data.received,data.at]);
         if(data.poll)polls.push(data.poll);
         if(data.pair)pairs.push(data.pair);
-        if(data.voices)api.reportOki(data.ticket,data.voices[3].playing?8:0,data.local);
+        if(data.voices && data.ticket){
+          const busy=data.voices[3].playing?8:0;
+          if(worker)worker.postMessage({okiReport:{ticket:data.ticket,busy,local:data.local}});
+          else api.reportOki(data.ticket,busy,data.local);
+        }
       };
-      const rom=new Uint8Array(0x40000);
-      rom.set([0,16,0,0,16,62],8);
-      rom.fill(0x19,4096,4096+63);
-      const song=api.sequence.create(Uint8Array.from(score),{version:'4.25',base:0x23b6,
-        fmInstrumentTable:Uint8Array.from(bank),okiMode:'driver',sampleBank:rom});
+      async function play(sequence,score,bank){
+        const rom=new Uint8Array(0x40000);
+        rom.set([0,16,0,0,16,62],8);
+        rom.fill(0x19,4096,4096+63);
+        const song=sequence.create(Uint8Array.from(score),{version:'4.25',base:0x23b6,
+          fmInstrumentTable:Uint8Array.from(bank),okiMode:'driver',sampleBank:rom});
+        await song.play();
+        song.effect(4,1,{loop:true});
+        return song;
+      }
       // Let the output device start before the first song deadline.
       const deadline=performance.now()+3000;
       while(ctx.currentTime<0.05){
         if(performance.now()>deadline)throw Error('AudioContext did not start');
         await new Promise(resolve=>setTimeout(resolve,10));
       }
-      await song.play();
-      song.effect(4,1,{loop:true});
+      let song;
+      if(worker){
+        await new Promise((resolve,reject)=>{
+          worker.onerror=e=>reject(Error(e.message));
+          worker.onmessage=({data})=>{
+            if(data.error)return reject(Error(data.error));
+            if(data.status==='Sequence active')resolve();
+            const a=data.sequenceAction;
+            if(a?.action==='prepare'){
+              host.prepare(a.bank);
+              worker.postMessage({sequenceReply:a.request});
+            }
+            if(a?.action==='write')host.write(a.writes,a.commands,a.ticket,a.loops,a.retries);
+          };
+          worker.postMessage({path:'/index.js',source:
+            'await ('+play.toString()+')(cps1.sequence,'+JSON.stringify(score)+','+JSON.stringify(bank)+');'});
+        });
+      }else song=await play(api.sequence,score,bank);
       const block=stall && setInterval(()=>{const end=performance.now()+stall;while(performance.now()<end){}},120);
       await new Promise(resolve=>setTimeout(resolve,1450));
       clearInterval(block);
-      song.stop();
+      if(worker)worker.terminate();else song.stop();
       await ctx.close();
       return {polls,pairs,sent,received,rate:ctx.sampleRate};
     },params);
     assert.ok(polls.length>200 && pairs.length>60,'Insufficient polls/pairs: '+polls.length+'/'+pairs.length);
     const scans=new Map(polls.map(p=>[p.frame,p]));
-    const used=new Set(polls.filter(p=>!p.phase).map(p=>p.group.music.tick));
+    const used=polls.filter(p=>!p.phase && p.used!==p.last).map(p=>p.used);
     // Limit comparison to the complete independent-rhythm window.
     const window=t=>t>=21 && t<75;
     const updates=sent.filter(window);
     assert.deepEqual(updates,Array.from({length:54},(_,i)=>21+i));
-    assert.deepEqual(received.filter(window),updates,'Lost or reordered port messages');
+    const arrival=new Map(received);
+    assert.deepEqual(received.map(([t])=>t).filter(window),updates,'Lost or reordered port messages');
+    assert.deepEqual(used.filter(window),updates,'Skipped or reordered live timing updates');
+    const waits=polls.filter(p=>!p.phase && p.used!==p.last && window(p.used))
+      .map(p=>(p.frame-arrival.get(p.used))*1000/rate);
     let maxError=0;
     for(const {frame,origin,retry} of pairs){
       const {group,phase,late,last}=scans.get(origin);
@@ -104,8 +137,8 @@ async function measureGates(page){
       maxError=Math.max(maxError,Math.abs(frame-origin-ideal));
     }
     assert.ok(maxError<=0.5,'Loop command outside nearest render frame');
-    results.push({mask:mask.toString(16),stall,received:updates.length,
-      missed:updates.filter(t=>!used.has(t)).length,pairs:pairs.length,maxFrameError:maxError.toFixed(4)});
+    results.push({path:workerMode?'worker':'page',mask:mask.toString(16),stall,received:updates.length,
+      used:used.filter(window).length,maxWaitMs:Math.max(...waits).toFixed(2),pairs:pairs.length,maxFrameError:maxError.toFixed(4)});
   }
   console.table(results);
 }

@@ -47,6 +47,30 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
   });
   t.after(()=>{for(const key of ['sampleRate','currentFrame','AudioWorkletProcessor','registerProcessor'])delete globalThis[key];});
   await import('./oki-worklet.js');
+  await t.test('live timing bursts are bounded and cannot replay replaced commands',()=>{
+    const audio=new Processor();
+    const update=(tick,revision=1)=>audio.setLoops([{voice:1,revision,liveTick:true,
+      commands:[128+revision,16,128+revision,16],music:{tick,ordinary:0,update:0,waiting:0,
+        retry:tick*100,retryWait:0,scan:{ordinary:38,update:376,waiting:376}}}]);
+    function consume(tick){
+      audio.scan=[];
+      audio.cooldown=0;
+      audio.loopPhase=3;
+      audio.scheduleScan();
+      assert.equal(audio.lastLoopTick,tick);
+      assert.equal(audio.scan[1].delay,Math.round((1092+719+tick*100)*48000/3579545));
+    }
+    for(const tick of [1,2,3,4,4,5])update(tick);
+    for(const tick of [2,3,4,5])consume(tick);
+    update(6);
+    update(7,2);
+    consume(7);
+    assert.equal(audio.scan[0].group.commands[0],130);
+    update(8,2);
+    audio.setLoops([]);
+    assert.equal(audio.pendingTicks.length,0);
+    assert.equal(audio.scan.length,0);
+  });
   await t.test('FM1 delays V1 retry or V2 trigger once per music tick',async()=>{
     for(const [voice,start,gap] of [[1,1092,7954],[2,9660,719]]) {
       const audio=new Processor();

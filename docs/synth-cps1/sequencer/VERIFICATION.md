@@ -3238,3 +3238,32 @@ update before an automatic V1 trigger. At 48 kHz its offset rounds to
 15 frames instead of 13. This explains a 399-frame short handoff and
 a 386-frame median for two-scan loops. All 64 host/worklet priority
 handoffs passed across both versions and phrase lengths on rerun.
+
+### Bounded live timing queue
+
+Repeat `node scripts/check_cps1_loop_latency.mjs --gates` after the
+[initial delivery probe](#sf2ce-browser-gate-delivery). The probe now
+also runs the same score in the production Code worker with a page
+relay to the OKI processor. It verifies the ordered phase-zero ticks,
+including delivery after a 35 ms page stall every 120 ms. One 48 kHz
+Chromium run gave the following results over ticks 21–74 per mask.
+
+| Source | Stall (ms) | Used / received ($55 and $AA) | Max wait $55 / $AA (ms) |
+| --- | ---: | ---: | ---: |
+| Page | 0 | 108 / 108 | 1.85 / 1.85 |
+| Page | 35 | 108 / 108 | 17.50 / 33.52 |
+| Code worker | 0 | 108 / 108 | 17.88 / 17.88 |
+| Code worker | 35 | 108 / 108 | 48.65 / 49.92 |
+
+Wait measures rendered frames between receipt by the OKI processor
+and use in a music scan. It excludes message transit and device latency.
+The largest local command rounding error was 0.4970 frame. This does
+not verify alignment with the separate YM processor or actual note onset.
+
+Live 4.25 timing reports now retain up to four distinct updates for
+successive phase-zero scans. This host policy trades latency for order.
+Longer bursts discard the oldest pending estimates. Stop, revision
+changes and manual stepping discard pending history. Only timing uses
+queued snapshots. Commands still use current slot ownership. The
+[processor test](../oki-loop.test.mjs) exercises duplicates, overflow,
+replacement and stop. The queue is not a claim about Z80 hardware.

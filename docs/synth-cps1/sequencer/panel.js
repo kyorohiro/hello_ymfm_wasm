@@ -450,7 +450,7 @@ export function setupSequencer($, audio) {
         }
         if (slots && okiPort) driverPort = okiPort;
         if (okiCommands.length || refreshLoops) {
-          okiPort.postMessage({commands:okiCommands,retries,ticket:slots?.sent(),loops:slots?.loopPairs(score,fade?.state)});
+          okiPort.postMessage({commands:okiCommands,retries,ticket:slots?.sent(),loops:slots?.loopPairs(score,fade?.state,playing)});
           markSent(false);
         }
       }

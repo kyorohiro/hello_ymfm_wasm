@@ -11,6 +11,7 @@ class OkiProcessor extends AudioWorkletProcessor {
     this.cooldown=0;
     this.resumed=0;
     this.loops=[];
+    this.pendingTicks=[];
     this.restarts=[];
     this.gates=new Map();
     this.commands=[];
@@ -121,6 +122,20 @@ class OkiProcessor extends AudioWorkletProcessor {
         if(this.retryLoops)this.cooldown |= 1<<(group.voice-1);
       }
     }
+    // Live score updates can arrive in bursts after a page stall. Queue
+    // timing only, never a request to replay an old effect or sample.
+    const pending=this.pendingTicks;
+    if(!loops[0]?.liveTick || loops.length!==this.loops.length ||
+       loops.some((g,i)=>g.voice!==this.loops[i].voice || g.revision!==this.loops[i].revision))
+      pending.length=0;
+    if(loops[0]?.liveTick) {
+      const tick=loops[0].music.tick;
+      if(pending.length && pending[pending.length-1][0].music.tick===tick)pending.pop();
+      if(tick!==this.lastLoopTick)pending.push(loops);
+      // At most four music updates (~64 ms). Prefer recent work after
+      // longer stalls rather than allowing latency to grow indefinitely.
+      if(pending.length>4)pending.shift();
+    }
     this.loops=loops;
     this.loopMask=loops.reduce((mask,g)=>mask|(1<<(g.voice-1)),0);
     this.cooldown &= this.loopMask;
@@ -134,21 +149,22 @@ class OkiProcessor extends AudioWorkletProcessor {
     for(const event of this.scan)idle &= ~(1<<(event.group.voice-1));
     this.cooldown=0;
     if(this.retryLoops)this.loopPhase=(this.loopPhase+1)&3;
-    const tick=this.loops[0]?.music?.tick;
+    const timing=(!this.loopPhase && this.pendingTicks.shift()) || this.loops;
+    const tick=timing[0]?.music?.tick;
     const fresh=tick!=null && tick!==this.lastLoopTick;
     if(!this.loopPhase)this.lastLoopTick=tick;
     let precedingStarts=0;
-    for(const group of this.loops) {
+    for(const [i,group] of this.loops.entries()) {
       if(!(idle & (1<<(group.voice-1))))continue;
       const {clocks,retry}=this.retryLoops
-        ? sf2ceLoopTiming(group,precedingStarts,this.loopPhase,this.loopMask,fresh,this.pollLate)
+        ? sf2ceLoopTiming(timing[i],precedingStarts,this.loopPhase,this.loopMask,fresh,this.pollLate)
         : {clocks:200};
       precedingStarts++;
       this.scan.push({group,delay:Math.round(sampleRate*clocks/3579545),retry:false});
       if(this.retryLoops)this.scan.push({group,delay:Math.round(sampleRate*(clocks+retry)/3579545),retry:true});
     }
     if(this.retryLoops) {
-      const poll=sf2cePoll(this.loops[0],this.loopPhase,this.loopMask,precedingStarts,fresh,this.pollLate);
+      const poll=sf2cePoll(timing[0],this.loopPhase,this.loopMask,precedingStarts,fresh,this.pollLate);
       this.pollLate=poll.late;
       this.pollFrames=sampleRate*poll.interval/3579545;
     }
