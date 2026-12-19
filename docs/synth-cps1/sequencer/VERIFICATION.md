@@ -3267,3 +3267,39 @@ changes and manual stepping discard pending history. Only timing uses
 queued snapshots. Commands still use current slot ownership. The
 [processor test](../oki-loop.test.mjs) exercises duplicates, overflow,
 replacement and stop. The queue is not a claim about Z80 hardware.
+
+### Browser FM and OKI onset alignment
+
+Run `node scripts/check_cps1_loop_latency.mjs --onsets` with the local
+YM2151 WASM build. The [probe](../../../scripts/cps1_render_onsets.mjs)
+routes the production FM and OKI worklets to separate stereo inputs of
+a silent meter in one 48 kHz AudioContext. An onset is the first sample
+at or above 0.001 absolute amplitude on either side after at least 20 ms
+below threshold. Match within 60 ms of the OKI onset; reject overlapping
+search windows. A test-only hook reports currentFrame at YM register 08
+writes. This is the rendering quantum, not the physical output time.
+
+Use 4.25 TEMPO 256, the demo sine, a synthetic 63-byte sample and 12
+same-batch FM1/OKI1 attacks spaced 12 ticks (192 ms) apart. The worker
+path uses code-worker.js with a page relay. Stalls block the page for
+35 ms every 120 ms. Two Chromium runs gave these results. Delta is
+OKI minus FM in frames for matched attacks. Interval error is the
+largest deviation of the OKI inter-onset interval from 192 ms.
+
+| Path | Stall ms | FM GATE | FM count (runs 1, 2) | Delta range (1 / 2) | Interval error ms (1 / 2) |
+| --- | ---: | ---: | --- | --- | --- |
+| Page | 0 | 0 | 12, 12 | −5…1 / −6…255 | 0.08 / 5.35 |
+| Page | 35 | 0 | 12, 10 | −5…0 / −5…1 | 21.31 / 21.44 |
+| Page | 35 | 192 | 12, 12 | −5…0 / −5…0 | 16.04 / 21.44 |
+| Worker | 0 | 0 | 12, 12 | −6…1 / −6…1 | 5.35 / 0.08 |
+| Worker | 35 | 0 | 10, 9 | −6…1 / −5…1 | 37.29 / 32.02 |
+| Worker | 35 | 192 | 12, 12 | −6…0 / −6…1 | 37.29 / 32.02 |
+
+All 144 OKI onsets and all 144 FM Key On writes were observed.
+Exactly seven FM attacks lacked an onset. In each case the next
+Key Off was applied in the same rendering quantum as Key On. The
+probe accepts this known failure for stalled GATE 0 only and checks
+the missing indices against the register trace. The 255-frame outlier
+(5.31 ms) also warrants checking cross-port delivery. This test does
+not establish a fixed bound, MAME parity or device latency. The live
+loop timing queue covers OKI work estimates, not the actual FM writes.

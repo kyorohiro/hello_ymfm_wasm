@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {sf2ceLoopTiming} from '../docs/synth-cps1/timed-audio.js';
+import {measureOnsets,onsetMeter} from './cps1_render_onsets.mjs';
 const gates=process.argv.includes('--gates');
 
 // Inspect actual chip render positions without changing the shipped processor.
@@ -148,8 +149,13 @@ const server=createServer(async(req,res)=>{
   try {
     if(req.url==='/') {res.setHeader('Content-Type','text/html');return res.end('<button>Start</button>');}
     const file=new URL('.'+req.url,root);
+    if(req.url==='/generated/ym2151_wasm.wasm'){
+      res.setHeader('Content-Type','application/wasm');
+      return res.end(await readFile(file));
+    }
     if(!file.href.startsWith(root.href)||!file.pathname.endsWith('.js'))throw Error();
     res.setHeader('Content-Type','text/javascript');
+    if(req.url==='/onsets.js')return res.end(onsetMeter);
     if(req.url==='/measure.js')return res.end(`
       import {Oki6295AudioEngine} from '/js/okim6295audioengine.js';
       const chip=Oki6295AudioEngine.prototype;
@@ -165,6 +171,11 @@ const server=createServer(async(req,res)=>{
       };
     `);
     const js=await readFile(file,'utf8');
+    if(req.url==='/synth-cps1/fm-worklet.js' && process.argv.includes('--onsets'))
+      return res.end(js.replace('super.apply(data,...args);',`
+        super.apply(data,...args);
+        if(data.method==='writeRegister' && data.args[0]===8)
+          this.port.postMessage({key:data.args[1],frame:currentFrame});`));
     res.end(req.url==='/synth-cps1/oki-worklet.js'?
       js.replace('this.gates=new Map();','this.chip.measurePort=this.port; this.gates=new Map();')
         .replace("registerProcessor('cps1-oki',OkiProcessor);",match=>gates?measuredProcessor:match):js);
@@ -177,7 +188,8 @@ try{
   const page=await browser.newPage();
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.click('button');
-  if(gates)await measureGates(page);
+  if(process.argv.includes('--onsets'))await measureOnsets(page);
+  else if(gates)await measureGates(page);
   else for(const version of ['2.00','4.25'])for(const length of [11,200]){
     const results=await page.evaluate(async ({version,length})=>{
       const {createSequenceApi}=await import('/synth-cps1/sequencer/code-api.js');
