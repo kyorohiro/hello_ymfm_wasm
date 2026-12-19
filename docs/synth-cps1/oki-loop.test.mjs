@@ -718,3 +718,24 @@ test('stop cancels future batches and a frozen step cannot overtake a live comma
     assert.equal(q.pending.length,0);
   }
 });
+
+test('a stalled host shifts only unsent frames and preserves short gates',()=>{
+  const context={sampleRate:48000,currentTime:0};
+  const clock=sequenceClock(context);
+  assert.equal(clock.planned(0),undefined);
+  assert.equal(clock.frame(0),2400);
+  context.currentTime=0.09;
+  assert.equal(clock.planned(16),3168);
+  const attack=clock.frame(16);
+  assert.equal(attack,4320+256);
+  context.currentTime+=0.002;
+  assert.equal(clock.frame(16),attack);
+  assert.equal(clock.frame(20),attack+192);
+  assert.equal(clock.planned(32),attack+768);
+  clock.pause(true);
+  context.currentTime+=1;
+  assert.equal(clock.pause(false),48000);
+  assert.equal(clock.planned(32),attack+768+48000);
+  clock.reset();
+  assert.equal(clock.planned(0),undefined);
+});

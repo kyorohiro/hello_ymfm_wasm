@@ -96,13 +96,19 @@ export function sf2ceElapsed(work,commands,phase) {
 // score milliseconds once, so a burst of late page callbacks keeps its
 // original spacing. Keyboard and single-step writes bypass this clock.
 export function sequenceClock(context){
-  let base,pausedAt;
+  let base,pausedAt,lastMs;
   const now=()=>Math.round(context.currentTime*context.sampleRate);
   return {
+    planned:ms=>base===undefined ? undefined : Math.round(base+ms*context.sampleRate/1000),
     frame(ms){
       if(!Number.isFinite(ms))return;
       const offset=ms*context.sampleRate/1000;
-      base??=now()+Math.round(context.sampleRate*0.05)-offset;
+      const current=pausedAt??now();
+      base??=current+Math.round(context.sampleRate*0.05)-offset;
+      // After a host stall, move only the unsent suffix, keeping even
+      // short gate intervals intact. Reserve two render quanta for transit.
+      if(ms!==lastMs)base=Math.max(base,current+256-offset);
+      lastMs=ms;
       return Math.round(base+offset);
     },
     pause(paused){
@@ -113,7 +119,7 @@ export function sequenceClock(context){
       pausedAt=undefined;
       return shift;
     },
-    reset(){base=pausedAt=undefined;}
+    reset(){base=pausedAt=lastMs=undefined;}
   };
 }
 

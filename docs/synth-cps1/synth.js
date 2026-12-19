@@ -283,6 +283,8 @@ function sequenceAudio(positions) {
   const frame=ms=>Number.isFinite(ms) ? (clock??=sequenceClock(context)).frame(ms) : undefined;
   return {
     frame,
+    planned:ms=>clock?.planned(ms),
+    renderFrame:()=>Math.round(context.currentTime*context.sampleRate),
     async prepare() {
       await startAudio();
       if (!seqFm) {
@@ -311,6 +313,7 @@ function sequenceAudio(positions) {
       const sequenceShift=clock?.pause(paused);
       seqPcm?.port.postMessage({auditionPaused:paused,sequenceShift});
       seqFm?.port.postMessage({auditionPaused:paused,sequenceShift});
+      return sequenceShift;
     },
     stopOki(byte) {
       if (!seqPcm) return false;

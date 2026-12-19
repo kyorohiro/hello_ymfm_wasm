@@ -27,9 +27,11 @@ registerProcessor('onsets',OnsetMeter);`;
 export async function measureOnsets(page){
   const results=[];
   const sampleRate=process.argv.includes('--44100') ? 44100 : 48000;
-  for(const workerMode of [false,true])for(const [stall,gate] of [[0,0],[35,0],[35,192]]){
+  const stress=process.argv.includes('--stalls');
+  const cases=stress ? [[65,0],[90,0],[90,192]] : [[0,0],[35,0],[35,192]];
+  for(const workerMode of [false,true])for(const [stall,gate] of cases){
     const count=12;
-    const {frames,attacks,keys,rate}=await page.evaluate(async ({workerMode,stall,gate,count,sampleRate})=>{
+    const {frames,targets,attacks,keys,rate}=await page.evaluate(async ({workerMode,stall,gate,count,sampleRate})=>{
       const {createSequenceApi}=await import('/synth-cps1/sequencer/code-api.js');
       const ctx=new AudioContext({sampleRate});
       const wasmBinary=await (await fetch('/generated/ym2151_wasm.wasm')).arrayBuffer();
@@ -39,7 +41,7 @@ export async function measureOnsets(page){
       const fm=new AudioWorkletNode(ctx,'cps1-fm',{...options,processorOptions:{wasmBinary}});
       const oki=new AudioWorkletNode(ctx,'cps1-oki',options);
       const meter=new AudioWorkletNode(ctx,'onsets',{numberOfInputs:2,outputChannelCount:[2]});
-      const frames=[[],[]],attacks=[],keys=[];
+      const frames=[[],[]],targets=[],attacks=[],keys=[];
       meter.port.onmessage=({data})=>frames[data.chip].push(data.frame);
       fm.connect(meter,0,0);
       oki.connect(meter,0,1);
@@ -61,7 +63,7 @@ export async function measureOnsets(page){
           const at=clock.frame(ms);
           const key=writes.some(w=>w.register===8 && (w.value&120));
           const sample=commands.includes(0x81);
-          if(key||sample)attacks.push([key,sample]);
+          if(key||sample){targets.push(at);attacks.push([key,sample]);}
           if(writes.length)postSequence(fm.port,writes.map(w=>({method:'writeRegister',args:[w.register,w.value]})),at);
           if(commands.length||loops)postSequence(oki.port,{commands,ticket,loops,retries},at);
         },
@@ -101,12 +103,12 @@ export async function measureOnsets(page){
           worker.postMessage({path:'/index.js',source:'await ('+start.toString()+')(cps1.sequence,'+count+','+gate+');'});
         });
       }else await start(api.sequence,count,gate);
-      const block=stall && setInterval(()=>{const end=performance.now()+stall;while(performance.now()<end){}},120);
+      const block=stall && setInterval(()=>{const end=performance.now()+stall;while(performance.now()<end){}},stall>50 ? 240 : 120);
       await new Promise(r=>setTimeout(r,(count*12+16)*16));
       clearInterval(block);
       if(worker)worker.terminate();
       await ctx.close();
-      return {frames,attacks,keys,rate:ctx.sampleRate};
+      return {frames,targets,attacks,keys,rate:ctx.sampleRate};
     },{workerMode,stall,gate,count,sampleRate});
     assert.deepEqual(attacks,Array.from({length:count},()=>[true,true]));
     const [fm,oki]=frames;
@@ -127,15 +129,17 @@ export async function measureOnsets(page){
       const off=keys[keys.indexOf(on)+1];
       return off?.key===0 && off.frame===on.frame ? [i] : [];
     });
+    const late=Math.max(...oki.map((f,i)=>Math.abs(f-targets[i])));
+    assert.ok(late<rate/1000,'OKI missed scheduled frame by 1 ms or more: '+late);
     const jitter=Math.max(...oki.slice(1).map((f,i)=>Math.abs((f-oki[i])*1000/rate-192)));
     results.push({path:workerMode?'worker':'page',stall,gate,fm:fm.length,oki:oki.length,
-      collapsed:collapsed.length,min:Math.min(...delta),max:Math.max(...delta),intervalErrorMs:jitter.toFixed(2)});
+      late,collapsed:collapsed.length,min:Math.min(...delta),max:Math.max(...delta),intervalErrorMs:jitter.toFixed(2)});
     assert.deepEqual(silent,collapsed,JSON.stringify({frames,keys,stall,gate,workerMode}));
     assert.equal(silent.length,0);
     assert.equal(rate,sampleRate);
     // Allow chip clock/threshold variation, but catch a whole late render block.
     assert.ok(delta.every(d=>Math.abs(d)<rate/1000),'Chip onset separation reached 1 ms');
-    assert.ok(jitter<1,'OKI interval error reached 1 ms');
+    if(!stress)assert.ok(jitter<1,'OKI interval error reached 1 ms');
   }
   console.table(results);
 }

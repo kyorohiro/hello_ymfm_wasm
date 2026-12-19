@@ -3328,8 +3328,43 @@ on a running sequencer follow already queued score writes in port order.
 The same page and worker cases include 35 ms stalls every 120 ms.
 The gate delivery probe also consumed 432 of 432 updates. Its worklet
 wait now starts when the scheduled batch executes, excluding queue time.
-These are synthetic browser checks. They do not establish a bound on
-device latency, verify board timing or cover stalls longer than the
-50 ms reserve. Late writes run at the next available frame and can
-still coincide. The reserve is a browser playback choice, not driver
-behavior. Monitor state may lead audible output by that amount.
+These synthetic browser checks measure worklet output. Board timing and
+device latency are outside their scope.
+
+### Host stalls and monitor timing
+
+Run `node scripts/check_cps1_loop_latency.mjs --onsets --stalls` and
+repeat with `--44100`. Each rate covers the page and Worker paths,
+65 ms stalls with gate 0 and 90 ms stalls with gates 0 and 192. The
+page spins every 240 ms. Each case has 12 synthetic FM/OKI attacks
+192 ms apart. Before recovery, the 48 kHz Worker run lost two FM
+attacks at 65 ms and one at 90 ms with gate 0. All OKI attacks sounded.
+
+The browser starts with 50 ms of lead. When a new score timestamp
+would leave fewer than 256 frames for delivery, move that timestamp
+and the unsent suffix forward together. Equal timestamps still share
+one frame. Already posted writes keep their dates. This host policy
+preserves spacing within a burst, at the cost of stretching the interval
+across a stall. Accumulated delay persists until reset. Further stalls
+between posting and rendering can still miss a deadline.
+
+| Chromium run | Paired attacks | Missing FM | Max absolute OKI error vs scheduled frame | Max interval error vs 192 ms |
+| --- | ---: | ---: | ---: | ---: |
+| 48 kHz, 0 and 35 ms | 72 | 0 | 6 frames | 0.08 ms |
+| 48 kHz, 65 and 90 ms | 72 | 0 | 6 frames | 48.13 ms |
+| 44.1 kHz, 65 and 90 ms | 72 | 0 | 5 frames | 44.67 ms |
+
+The stall test checks detected audio against both the other chip and
+the scheduled frame. It reports interval error separately because the
+host can deliberately delay a batch. These measurements are individual
+runs, not worst-case guarantees.
+
+The panel defers the track snapshot, PC, instruction rows, FM state
+and write history until AudioContext time reaches the batch frame.
+Resume shifts pending snapshots with the worklet queues. Manual stepping
+drains frozen snapshots first. Reset discards them. OKI positions still
+come from the chip, and interactive effects and fade controls report
+driver actions directly. `node scripts/check_cps1_synth.mjs` observes
+the first tick against the posted frame and checks pause, resume,
+reset and natural end. Display refresh can lag the audio clock. This
+does not measure the time sound reaches the speakers.

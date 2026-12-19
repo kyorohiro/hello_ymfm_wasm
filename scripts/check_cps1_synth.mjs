@@ -46,12 +46,16 @@ try {
   page.on('pageerror',e => errors.push(e.stack || e.message));
   await page.addInitScript(() => {
     const post = MessagePort.prototype.postMessage;
+    window.AudioContext = class extends AudioContext {
+      constructor(...args) { super(...args); window.testContext=this; }
+    };
     window.fmBatches = [];
     window.okiAuditions = [];
     window.okiStops = [];
     window.okiRestarts = [];
     const romByPort = new WeakMap();
     MessagePort.prototype.postMessage = function(packet, ...rest) {
+      if (Number.isSafeInteger(packet?.sequenceFrame)) window.firstTarget ??= packet.sequenceFrame;
       const message=Number.isSafeInteger(packet?.sequenceFrame) ? packet.batch : packet;
       if (message?.rom) {
         if(!romByPort.has(this))this.addEventListener('message',({data})=>{
@@ -239,9 +243,19 @@ try {
   const counts = () => page.evaluate(()=>[window.fmBatches.length,window.okiAuditions.length]);
   await page.click('[aria-controls=seqFmMonitor]');
   await page.click('#seqReset');
+  await page.evaluate(()=>{
+    window.firstTarget = undefined;
+    const observer = new MutationObserver(()=>{
+      const ctx = window.testContext;
+      window.firstPaint = Math.round(ctx.currentTime*ctx.sampleRate);
+      observer.disconnect();
+    });
+    observer.observe(document.querySelector('#seqStatus'),{childList:true});
+  });
   await page.click('#seqPlay');
-  await page.click('#seqPause');
   await page.waitForFunction(()=>document.querySelector('#seqFmMonitor tbody tr')?.cells[1].textContent==='On');
+  await page.click('#seqPause');
+  assert.ok(await page.evaluate(()=>window.firstPaint >= window.firstTarget),'Monitor led the first scheduled render frame');
   assert.equal(await page.locator('#seqFmMonitor tbody tr').count(),8);
   await page.click('[aria-controls=seqPcmMonitor]');
   assert.equal(await page.locator('#seqPcmMonitor tbody tr').count(),4);
@@ -287,6 +301,7 @@ try {
   await page.click('#seqPlay');
   await page.click('#seqPause');
   await page.click('#seqReset');
+  await page.waitForTimeout(100);
   assert.equal(await page.textContent('#seqStatus'),'');
   assert.ok(await page.locator('#seqStep').isEnabled());
   // Dense instructions, empty ticks and the Pause/Resume label must all fit

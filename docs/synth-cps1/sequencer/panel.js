@@ -44,7 +44,7 @@ export function setupSequencer($, audio) {
   }
   $('seqFollow').onchange = () => {
     selectedSlot = $('seqFollow').value;
-    if (score) showTracks(score.getState());
+    if (visibleState) showTracks(visibleState);
     else followPc();
   };
   function selectPanel(group, id) {
@@ -65,7 +65,7 @@ export function setupSequencer($, audio) {
     try {
       pcView.render(id,inspect());
       $('seqLocation').hidden = false;
-      followPc(score?.getState());
+      followPc(visibleState);
     } catch (error) {
       const output = id === 'seqHex' ? $('seqHex').querySelector('pre') : $('seqListing');
       output.textContent = error.message;
@@ -196,6 +196,26 @@ export function setupSequencer($, audio) {
   const play = $('seqPlay'), pause = $('seqPause');
   let playing = false, paused = false, timer, deadline = 0, remaining = 0;
   let clock = new PlaybackClock();
+  // The driver prepares writes ahead of the worklets. Present the matching
+  // snapshot only after the audio clock has reached its scheduled frame.
+  const presentations = [];
+  let visibleState, animation;
+  function presentDue() {
+    if (paused || !presentations.length) return;
+    const now = audio.renderFrame();
+    while (presentations.length && presentations[0].at <= now) presentations.shift().paint();
+    if (presentations.length && animation === undefined) {
+      animation = requestAnimationFrame(() => {
+        animation = undefined;
+        presentDue();
+      });
+    }
+  }
+  function clearPresentations() {
+    cancelAnimationFrame(animation);
+    animation = undefined;
+    presentations.length = 0;
+  }
   function controls() {
     showFade();
     $('seqStopEffects').disabled = !driverPort || pendingAudio;
@@ -217,10 +237,11 @@ export function setupSequencer($, audio) {
     slots?.reset();
     showOwners();
     audio.stop(ms);
-    monitors.silence();
+    if (!Number.isFinite(ms)) monitors.silence();
   }
   function silence() {
     cancelPlayback();
+    clearPresentations();
     generation++;
     pendingAudio = false;
     stopChips();
@@ -229,6 +250,7 @@ export function setupSequencer($, audio) {
 
   function reset() {
     silence();
+    visibleState = undefined;
     monitors.reset();
     audibleSlots.clear();
     const view = $('seqHex').hidden ? 'seqListing' : 'seqHex';
@@ -256,7 +278,7 @@ export function setupSequencer($, audio) {
     if (binary) {
       if (focus) {
         selectedSlot = slot;
-        showTracks(score.getState());
+        showTracks(visibleState);
         if ($('seqListing').hidden) selectView('seqListing');
         pcView.follow(slot,parseInt(line.slice(1),16));
       }
@@ -288,7 +310,7 @@ export function setupSequencer($, audio) {
   function showFields(track) {
     $('seqSlot').textContent = selectedSlot ?? '—';
     $('seqSkipped').textContent = 'Last skipped NOTE · '+(skippedNotes.get(selectedSlot) ?? '—');
-    for (const [name, value] of Object.entries(trackFields(track,score?.globalTranspose))) {
+    for (const [name, value] of Object.entries(trackFields(track,visibleState?.globalTranspose))) {
       const cell = fields.get(name), text = String(value ?? '—');
       if (cell.textContent !== text) cell.textContent = text;
     }
@@ -309,7 +331,7 @@ export function setupSequencer($, audio) {
         button.onclick = () => {
           selectedSlot = slot;
           $('seqState').open = true;
-          showTracks(score.getState());
+          showTracks(visibleState);
         };
         row.insertCell().append(button);
       }
@@ -351,18 +373,19 @@ export function setupSequencer($, audio) {
         score = Cps1Score.fromBinary(built.bytes,options);
         lines = built.lines;
       }
+      if (!playing) while (presentations.length) presentations.shift().paint();
       const frame = clock.advance(score,{single,live:playing,effectMask:slots?.mask});
       const fading=fade?.state.active;
       fade?.apply(frame);
-      const state = score.getState();
-      for (const row of frame.instructions) lastPcs.set(row.slot,row.pc);
-      table.replaceChildren();
-      markings?.clear();
+      const state = {...score.getState(),globalTranspose:score.globalTranspose};
+      const ended = score.ended;
+      const rows = document.createElement('tbody'), skipped = new Map();
+      let at;
       const writes = [], okiCommands = [], groups = [], retries = [];
       for (const [item,result] of dispatchTick(frame,audibleSlots,$('seqVersion').value,phrases,Number(voice.value),Number(attenuation.value),fade ? slots : null)) {
         writes.push(...result.writes);
         appendOkiBatch(okiCommands,retries,result);
-        const row = table.insertRow();
+        const row = rows.insertRow();
         const line = binary ? address(item.pc) : lines.get(item.pc);
         for (const value of [item.slot, '$'+item.pc.toString(16).toUpperCase(), line,
           [item.mnemonic, item.operands.join(', ')].join(' ').trim()]) row.insertCell().textContent = value;
@@ -416,13 +439,24 @@ export function setupSequencer($, audio) {
           groups.push({tick:item.tick ?? frame.tick,timeMs:item.timeMs ?? frame.timeMs,slot:item.slot,line,writes:result.writes,commands:result.commands});
         } else {
           badge.textContent = 'No write · ';
-          if (item.mnemonic === 'NOTE') skippedNotes.set(item.slot,'Tick '+frame.tick+(binary?' · PC ':' · Line ')+line+' · '+reason);
+          if (item.mnemonic === 'NOTE') skipped.set(item.slot,'Tick '+frame.tick+(binary?' · PC ':' · Line ')+line+' · '+reason);
         }
       }
-      showTracks(state);
-      status.textContent = 'Tick '+frame.tick+(single && frame.instructions.length ? ' · '+frame.instructions[0].slot+' '+frame.instructions[0].mnemonic : '')+(score.ended ? ' · End' : '');
-      if (!binary && !$('seqSource').hidden) showLine(lines.get(lastPcs.get(selectedSlot)));
+      const paint = () => {
+        visibleState = state;
+        for (const row of frame.instructions) lastPcs.set(row.slot,row.pc);
+        for (const [slot,reason] of skipped) skippedNotes.set(slot,reason);
+        table.replaceChildren(...Array.from(rows.rows));
+        markings?.clear();
+        showTracks(state);
+        status.textContent = 'Tick '+frame.tick+(single && frame.instructions.length ? ' · '+frame.instructions[0].slot+' '+frame.instructions[0].mnemonic : '')+(ended ? ' · End' : '');
+        if (!binary && !$('seqSource').hidden) showLine(lines.get(lastPcs.get(selectedSlot)));
+        if (!Number.isFinite(frame.delay) && !ended && !single) status.textContent += ' · TEMPO 0';
+        monitors.record(frame.tick,state,groups);
+        if (ended) monitors.silence();
+      };
       if (frame.fault) {
+        paint();
         if (!binary) showLine(lines.get(frame.fault.pc));
         throw Error(frame.fault.slot+' · '+frame.fault.message);
       }
@@ -444,7 +478,7 @@ export function setupSequencer($, audio) {
             badge.dataset.sent = '';
           }
         }
-        const at=playing ? audio.frame?.(frame.timeMs) : undefined;
+        at=playing ? audio.frame?.(frame.timeMs) : undefined;
         if (slots && port) fmPort = port;
         if (writes.length) {
           sendFm(port,writes,at);
@@ -456,7 +490,12 @@ export function setupSequencer($, audio) {
           markSent(false);
         }
       }
-      monitors.record(frame.tick,state,groups);
+      if (playing && at === undefined) at = ended ? audio.frame?.(frame.timeMs) : audio.planned?.(frame.timeMs);
+      if (Number.isFinite(at)) {
+        // Also drain on ticks when a background tab suspends animation frames.
+        presentations.push({at,paint});
+        presentDue();
+      } else paint();
       remaining = frame.delay;
       if (score.ended) {
         const end=playing ? frame.timeMs : undefined;
@@ -469,6 +508,7 @@ export function setupSequencer($, audio) {
       for (const {badge} of deliveries)
         if (!badge.hasAttribute('data-sent')) badge.textContent = 'Not sent · ';
       pendingAudio = false;
+      clearPresentations();
       cancelPlayback();
       stopChips();
       controls();
@@ -479,10 +519,7 @@ export function setupSequencer($, audio) {
   step.onclick = () => advance();
   instruction.onclick = () => advance(true);
   function schedule(delay, origin = performance.now()) {
-    if (!Number.isFinite(delay)) {
-      status.textContent += ' · TEMPO 0';
-      return;
-    }
+    if (!Number.isFinite(delay)) return;
     deadline = origin + delay;
     timer = setTimeout(run, Math.max(0, deadline - performance.now()));
   }
@@ -503,7 +540,9 @@ export function setupSequencer($, audio) {
     if (paused) {
       paused = false;
       playing = true;
-      audio.pause(false);
+      const shift = audio.pause(false) ?? 0;
+      for (const item of presentations) item.at += shift;
+      presentDue();
       schedule(remaining);
     } else {
       clearTimeout(timer);
