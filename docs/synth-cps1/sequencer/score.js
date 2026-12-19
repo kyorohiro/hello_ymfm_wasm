@@ -80,6 +80,16 @@ export class Cps1Score {
   get executionOrder() { return this.#version === '4.25' ? order425 : slotOrder; }
   get driverGates() { return this.#version === '2.00' || this.#version === '4.25'; }
 
+  loopTracks425() {
+    let fm=0,oki=0;
+    if(this.#version==='4.25')for(const [slot,track] of this.#tracks) {
+      if(track.ended)continue;
+      if(slot.startsWith('FM'))fm |= 1<<(Number(slot.slice(2))-1);
+      else if(slot.startsWith('OKI'))oki |= 1<<(Number(slot.slice(3))-1);
+    }
+    return {fm,oki};
+  }
+
   effectTrackCount(voice) {
     // The 4.25 retry follows this OKI slot and its odd FM neighbour.
     const oki='OKI'+voice, fm='FM'+(2*voice-1);

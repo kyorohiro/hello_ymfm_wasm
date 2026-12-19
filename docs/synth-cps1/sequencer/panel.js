@@ -425,7 +425,7 @@ export function setupSequencer($, audio) {
         if (!binary) showLine(lines.get(frame.fault.pc));
         throw Error(frame.fault.slot+' · '+frame.fault.message);
       }
-      const refreshLoops=slots?.mask && (fading!==fade?.state.active || frame.instructions.some(row=>row.mnemonic==='END'));
+      const refreshLoops=slots?.refreshLoops(frame,fading!==fade?.state.active);
       const needOki = okiCommands.length || refreshLoops || (slots && !driverPort);
       if (writes.length || needOki) {
         pendingAudio = true;

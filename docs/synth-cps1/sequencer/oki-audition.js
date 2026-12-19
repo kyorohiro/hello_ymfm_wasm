@@ -51,6 +51,8 @@ export class OkiSlots425 {
     this.retry = null;
     this.startup = null;
     this.fmGates = new Map();
+    this.loopFm = new Map();
+    this.loopTick = null;
     this.ticket = null;
     this.slots = Array.from({length:4},()=>({active:null,saved:null,priority:0}));
   }
@@ -82,9 +84,37 @@ export class OkiSlots425 {
   // A command for another voice changes the batch ticket but must leave
   // a completed handoff on this voice observable until the host catches up.
   revisions = [0,0,0,0];
+  get hasLoops() { return this.slots.some(s=>s.active && s.saved); }
+  refreshLoops(frame,fadeChanged) {
+    return this.mask && (fadeChanged || (this.hasLoops && this.loopTick===frame.tick && this.loopFm.size>0)
+      || frame.instructions.some(row=>row.mnemonic==='END'));
+  }
+  loopWork(voice,tracks) {
+    if(!tracks?.fm)return {};
+    const neighbour=2*(voice-1);
+    let ordinary=0,update=0,waiting=0;
+    for(let ch=0;ch<neighbour;ch++) {
+      if(tracks.fm & (1<<ch)) {
+        ordinary+=38;
+        update+=this.loopFm.get(ch) ?? 376;
+        waiting+=376;
+      }
+      if(!(ch&1) && (tracks.oki & (1<<(ch/2)))) {
+        ordinary+=38;
+        update+=182;
+        waiting+=182;
+      }
+    }
+    const odd=!!(tracks.fm & (1<<neighbour));
+    return {music:{tick:this.loopTick,ordinary,update,waiting,
+      retry:odd ? (this.loopFm.get(neighbour) ?? 376)-38 : 0,
+      retryWait:odd ? 376-38 : 0}};
+  }
   loopPairs(score,fade) {
+    const tracks=score?.loopTracks425?.();
     return this.slots.flatMap(({active,saved},i)=>active && saved ?
       [{voice:i+1,revision:this.revisions[i],handoff:active!==saved,
+        ...this.loopWork(i+1,tracks),
         ...(fade?.active && {fadeCommand:fade.command}),
         retryClocks:effectRetryClocks(score?.effectTrackCount(i+1)),
         commands:this.loopCommands(saved)}] : []);

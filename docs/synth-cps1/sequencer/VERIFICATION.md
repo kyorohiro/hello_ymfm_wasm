@@ -2676,3 +2676,38 @@ overflow update was outside this capture.
 
 The worklet still estimates the initial phase and BGM workload. These
 score-specific timings are confined to the probe.
+
+### SF2CE FM work during loop returns
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-loop-work425`.
+The [probe](../../../scripts/cps1_fade_probe.mjs) assembles a single FM
+track with TEMPO 256, a rest and repeated three-tick notes. The same bytes
+feed the score and the local SF2CE driver. Request a synthetic 63-byte loop
+at frame 45. Exclude the manual request at poll 64. Tick 0 starts at poll
+4. For each observed automatic return, use the poll number to look up
+the Synth's predicted offsets, independently of the observed YM writes.
+Compare both command pairs, poll to trigger and trigger to retry.
+
+* Ten FM channel / voice combinations (1/1, 1/2, 2/2, 3/2, 4/2, 1/3,
+  1/4, 5/3, 7/4 and 2/1) produced 1109 returns.
+* Five further FM1/V1 runs with GATE 1, 64, 128, 192 and 255 produced 555.
+* All 1664 command groups and 3328 clock differences matched. This
+  conditions on the actual return poll. It does not establish identical
+  audio frame placement or predict when the chip becomes idle.
+
+A preceding empty slot costs 1333 clocks, versus 1444 for a busy loop.
+The two FM channels after each OKI slot affect subsequent slots. Only
+the odd channel lies between that slot's trigger and retry. On ordinary
+scans each live FM track costs 38 clocks. On music updates, waiting takes
+376, key-off takes 561 or 563, and the repeated GATE 0 attack takes 7235.
+The measured repeated attacks are 13 clocks shorter than the inter-OKI
+estimate in this score. The reason for this difference is still open.
+The same gate calculation accounts for the extra six clocks per set
+GATE bit. With GATE 192 the final key-off shares the attack and the
+V1 retry gap becomes 8153 clocks.
+
+The worklet consumes each reported FM tick at most once, then falls back
+to waiting costs. The browser's alignment to the music update and behavior
+under late messages remain approximate. Simultaneous BGM OKI attacks,
+multiple heavy FM tracks crossing a timer interrupt, and other instruments
+or pitch paths need separate comparisons.

@@ -23,6 +23,36 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
   });
   t.after(()=>{for(const key of ['sampleRate','currentFrame','AudioWorkletProcessor','registerProcessor'])delete globalThis[key];});
   await import('./oki-worklet.js');
+  await t.test('FM1 delays V1 retry or V2 trigger once per music tick',async()=>{
+    for(const [voice,start,gap] of [[1,1092,7954],[2,9660,719]]) {
+      const audio=new Processor();
+      const api=createSequenceApi({
+        prepare(){},stop(){},
+        write(_,commands,ticket,loops,retries){
+          if(loops)audio.port.onmessage({data:{commands,ticket,loops,retries}});
+        }
+      });
+      const song=api.sequence.create({FM1:[['TEMPO',256],['INSTR',0],['VOL',127],['REST',1],
+        ['NOTE',13,1],['NOTE',13,1],['NOTE',13,1],['END']]},{okiMode:'driver'});
+      await song.step();
+      song.effect(voice,11,{loop:true,priority:3});
+      for(let i=1;i<=6;i++)await song.step();
+      assert.equal(audio.loops[0].music.tick,6);
+      audio.chip.readStatus=()=>0;
+      const check=(clocks,retry)=>{
+        audio.scan=[];
+        audio.cooldown=0;
+        audio.loopPhase=3;
+        audio.scheduleScan();
+        assert.deepEqual(audio.scan.map(e=>e.delay),
+          [clocks,clocks+retry].map(c=>Math.round(48000*c/3579545)));
+      };
+      check(start,gap);
+      if(voice===1)check(1092,1095);
+      else check(2801,719);
+      song.stop();
+    }
+  });
   await t.test('SF2CE fourth scan shifts both triggers even across busy scans and ticket updates',()=>{
     const audio=new Processor(), slots=new OkiSlots425();
     slots.effect(1,5,{loop:true,priority:2});

@@ -59,7 +59,7 @@ export function effectRetries(groups,score) {
 
 // Measured paths without timer service. Unclassified FM paths retain
 // the short baseline rather than extrapolating a cost per register.
-function fmWorkClocks(registers,ch,gates,tick) {
+function fmWorkClocks(registers,ch,gates,tick,loopReturn=false) {
   const gate=gates?.get(ch);
   // Between attacks the driver still visits a waiting FM slot. The
   // last release clears its gate, taking two extra Z80 clocks.
@@ -71,7 +71,7 @@ function fmWorkClocks(registers,ch,gates,tick) {
   const keyOff=registers.length===8 && registers[0]===8;
   const offset=keyOff ? 1 : 0;
   if(registers.length===7+offset && note.every((r,i)=>registers[i+offset]===r))
-    return (keyOff ? 7447 : 7201)+(gate?.extra ?? 0);
+    return (keyOff ? 7447 : 7201)+(gate?.extra ?? 0)-(loopReturn ? 13 : 0);
   return 0;
 }
 
@@ -274,6 +274,11 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
   // Keep per-slot history when independent rhythms break the shared
   // polling-phase model. A wait can span several OKI attacks.
   const gates=slots?.fmGates;
+  const loopFm=slots?.hasLoops && frame.tickComplete && !frame.subtick ? new Map() : null;
+  if(slots && !loopFm) {
+    slots.loopTick=null;
+    slots.loopFm.clear();
+  }
   let controlWork=0, pendingControl=0;
   function takeRetry() {
     const {item,commands,voice:target} = slots.retry;
@@ -309,6 +314,10 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
     if (result.blocked && item.slot==='OKI1') blockedLead=[[],[]];
     if (result.writes.length && item.slot.startsWith('FM')) {
       const ch=Number(item.slot.slice(2))-1;
+      if(loopFm) {
+        if(!loopFm.has(ch))loopFm.set(ch,[]);
+        for(const w of result.writes)loopFm.get(ch).push(w.register);
+      }
       if(previousRetry && !previousRetry.fm.has(ch))previousRetry.fm.set(ch,[]);
       const registers=intervening ?? previousRetry?.fm.get(ch) ?? blockedLead?.[ch];
       if(registers) for(const w of result.writes)registers.push(w.register);
@@ -366,6 +375,16 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
     yield [item,result];
   }
   if (slots?.retry && frame.tickComplete) yield takeRetry();
+  if(loopFm) {
+    slots.loopTick=frame.tick;
+    slots.loopFm.clear();
+    for(const [ch,regs] of loopFm) {
+      const work=fmWorkClocks(regs,ch,gates,frame.tick,true);
+      // Repeated attacks in the SF2CE loop probe cost 13 clocks less
+      // than the corresponding inter-OKI estimate. See VERIFICATION.md.
+      if(work) slots.loopFm.set(ch,work);
+    }
+  }
   if(regular && !frame.subtick && frame.tick===regular.next) {
     if(starts===4-regular.o)advance425(regular,stops,controlWork,frame.continuesTick);
     else slots.startup.regular=null;

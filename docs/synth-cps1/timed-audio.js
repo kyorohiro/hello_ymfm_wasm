@@ -27,6 +27,20 @@ export function sf2ceLoopClocks(voice, precedingStarts, scanPhase=1, fadeCommand
   return 934 + 1444*(voice-1) + 468*precedingStarts + (scanPhase===0 ? update : 0);
 }
 
+// Empty effect slots take 111 fewer clocks. An odd FM neighbour
+// intervenes only before the retry, earlier FM pairs delay both writes.
+export function sf2ceLoopTiming(group,precedingStarts,phase,mask,fresh) {
+  const {voice,music}=group;
+  let clocks=sf2ceLoopClocks(voice,precedingStarts,phase,group.fadeCommand);
+  let retry=group.retryClocks ?? 719;
+  for(let i=0;i<voice-1;i++)if(!(mask & (1<<i)))clocks-=111;
+  if(music) {
+    clocks+=phase ? music.ordinary : fresh ? music.update : music.waiting;
+    if(!phase)retry+=fresh ? music.retry : music.retryWait;
+  }
+  return {clocks,retry};
+}
+
 // SF2CE only. Cumulative work since the first OKI write, in Z80 clocks.
 // Timer A expires every 14336 clocks. Each service consumes 570 of them.
 // The starting phase is an estimate unless supplied by a captured trace.

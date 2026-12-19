@@ -1,4 +1,4 @@
-import {createChipTimeline,sf2ceElapsed,sf2ceLoopClocks} from './timed-audio.js';
+import {createChipTimeline,sf2ceElapsed,sf2ceLoopTiming} from './timed-audio.js';
 import {writePerformanceCommand} from './pcm-performance.js';
 import {Oki6295AudioEngine} from '../js/okim6295audioengine.js';
 
@@ -108,6 +108,7 @@ class OkiProcessor extends AudioWorkletProcessor {
       // The effects-only probe starts at $D000=$79. No Z80 clock is
       // available in the worklet, so anchor phase 1 to the first command.
       this.loopPhase=1;
+      this.lastLoopTick=null;
     }
     this.scan=this.scan.filter(event=>loops.some(g=>
       g.voice===event.group.voice && g.revision===event.group.revision));
@@ -127,17 +128,26 @@ class OkiProcessor extends AudioWorkletProcessor {
     // An epoch change above discards reports belonging to the old song.
   }
   scheduleScan() {
-    const idle=this.loopMask & ~this.chip.readStatus() & ~this.cooldown;
+    let idle=this.loopMask & ~this.chip.readStatus() & ~this.cooldown;
+    // A long FM update can leave an earlier trigger or retry in flight.
+    for(const event of this.scan)idle &= ~(1<<(event.group.voice-1));
     this.cooldown=0;
     if(this.retryLoops)this.loopPhase=(this.loopPhase+1)&3;
+    const tick=this.loops[0]?.music?.tick;
+    const fresh=tick!=null && tick!==this.lastLoopTick;
+    if(!this.loopPhase)this.lastLoopTick=tick;
     let precedingStarts=0;
     for(const group of this.loops) {
       if(!(idle & (1<<(group.voice-1))))continue;
-      const clocks=this.retryLoops ? sf2ceLoopClocks(group.voice,precedingStarts,this.loopPhase,group.fadeCommand) : 200;
+      const {clocks,retry}=this.retryLoops
+        ? sf2ceLoopTiming(group,precedingStarts,this.loopPhase,this.loopMask,fresh)
+        : {clocks:200};
       precedingStarts++;
       this.scan.push({group,delay:Math.round(sampleRate*clocks/3579545),retry:false});
-      if(this.retryLoops)this.scan.push({group,delay:Math.round(sampleRate*(clocks+(group.retryClocks ?? 719))/3579545),retry:true});
+      if(this.retryLoops)this.scan.push({group,delay:Math.round(sampleRate*(clocks+retry)/3579545),retry:true});
     }
+    // Heavy music updates may outlast the next poll.
+    if(precedingStarts)this.scan.sort((a,b)=>a.delay-b.delay);
   }
   sendLoopPair({group,retry}) {
     const bit=1<<(group.voice-1);

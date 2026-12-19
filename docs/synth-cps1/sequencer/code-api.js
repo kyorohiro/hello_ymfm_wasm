@@ -116,7 +116,7 @@ export function createSequenceApi(host) {
           writes:group.writes,commands:group.commands});
       }
       if (trace.length > 1024) trace.splice(0,trace.length-1024);
-      const refreshLoops=slots?.mask && (fading!==fade?.state.active || frame.instructions.some(row=>row.mnemonic==='END'));
+      const refreshLoops=slots?.refreshLoops(frame,fading!==fade?.state.active);
       if ((commands.length || refreshLoops) && slots) host.write(writes,commands,slots.sent(),slots.loopPairs(score,fade?.state),retries);
       else if (writes.length || commands.length) host.write(writes,commands);
       delay = frame.delay;
