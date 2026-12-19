@@ -29,6 +29,8 @@ export class Cps1Score {
   #master425;
   #tiedSlots;
   #openGates;
+  #zeroWait = new Set();
+  #resuming = new Set();
 
   static fromBinary(bytes, {version, base = 0, headerAddress = base, maxInstructionsPerTick, okiInstrumentTable, fmInstrumentTable} = {}) {
     const {tracks} = readSongHeader(bytes, {version, base, headerAddress});
@@ -66,6 +68,8 @@ export class Cps1Score {
     this.#master425 = null;
     this.#tiedSlots = new Set();
     this.#openGates = new Map();
+    this.#zeroWait.clear();
+    this.#resuming.clear();
     this.#tick = null;
     this.#partial = false;
     this.#count = 0;
@@ -124,16 +128,24 @@ export class Cps1Score {
     }
   }
 
-  stepTick() { return this.#advance(false); }
-  stepInstruction() { return this.#advance(true); }
+  stepTick(options) { return this.#advance(false,options); }
+  stepInstruction(options) { return this.#advance(true,options); }
 
-  #advance(single) {
+  #advance(single,{driverUpdate=false,sameTick=false}={}) {
     if (this.ended || this.#fault) return null;
     const gateReleases = [], updates = [];
     if (!this.#partial) {
-      do {
-        this.#beginTick(gateReleases, single, updates);
-      } while (single && !this.#tracks.some(([,track]) => track.ready));
+      // SF2CE consumes at most one timed event per slot per driver update.
+      // At slow tempos the next update can still belong to this score tick.
+      const previous=this.#resuming;
+      this.#resuming=this.#zeroWait;
+      this.#zeroWait=previous;
+      this.#zeroWait.clear();
+      if (!sameTick) {
+        do {
+          this.#beginTick(gateReleases, single, updates);
+        } while (single && !this.#tracks.some(([,track]) => track.ready));
+      }
     }
     this.#partial = false;
     const instructions = [];
@@ -142,9 +154,12 @@ export class Cps1Score {
       if(this.#version==='4.25' && slot.startsWith('OKI') && !track.ready && !track.ended)
         waitingOki |= 1 << (Number(slot.slice(3))-1);
       try {
-        while (track.ready) {
+        while (track.ready && !this.#zeroWait.has(slot)) {
           if (this.#count >= this.#limit) throw Error('Per-tick instruction limit reached');
           const row = {slot, ...track.stepInstruction()};
+          if (this.#resuming.has(slot) && row.mnemonic==='NOTE') row.afterZeroWait=true;
+          if (driverUpdate && this.#version==='4.25' && row.durationTicks===0)
+            this.#zeroWait.add(slot);
           if (row.bytes[0] === 0x0a) this.#globalTranspose = row.bytes[1] << 24 >> 24;
           const early = this.#version === '2.00' && !!this.#fmTable;
           if (early && slot.startsWith('FM') && ['INSTR','PAN','VOL'].includes(row.mnemonic)) {
@@ -190,18 +205,18 @@ export class Cps1Score {
             const target = pitch*4 + ((state.bendRaw << 24) >> 24);
             const channel = Number(slot.slice(2))-1;
             row.fmPreview = previewFmNote(channel,state,target,this.#tiedSlots.has(slot),
-              keyMask,modeled,this.#targets.get(slot));
+              row.afterZeroWait?0:keyMask,modeled,this.#targets.get(slot));
             if (row.fmPreview.writes) {
               if (record && !early) row.fmPreview.writes.unshift(...fm425VolumeWrites(
                 channel,record,this.#fmVolumes.get(slot),pitch/64+1,state.tlBias,this.#master425 ?? 127));
               if (!early && record && (record[1] & 2) && !row.fmPreview.legato)
                 row.fmPreview.writes.push({register:1,value:2},{register:1,value:0});
               if (modeled) row.fmGate = {duration:state.wait,factor:state.gateFactor,
-                enabled:!!keyMask && !(state.noteFlags & 0x40)};
+                enabled:!!keyMask && !this.#zeroWait.has(slot) && !(state.noteFlags & 0x40)};
               this.#targets.set(slot,target);
               if (row.fmPreview.slide) this.#slides.set(slot,{...row.fmPreview.slide,pc:row.pc});
               this.#openGates.delete(slot);
-              if (keyMask && !(state.noteFlags & 0x40) && (modeled || state.gate > 0))
+              if (keyMask && !this.#zeroWait.has(slot) && !(state.noteFlags & 0x40) && (modeled || state.gate > 0))
                 this.#openGates.set(slot, {notePc:row.pc, noteTick:this.#tick, repeat:modeled && state.gate > 0});
             }
             if (state.noteFlags & 0x40) this.#tiedSlots.add(slot);
@@ -225,7 +240,7 @@ export class Cps1Score {
           instructions.push(row);
           this.#count++;
           if (single) {
-            this.#partial = this.#tracks.some(([,next]) => next.ready);
+            this.#partial = this.#tracks.some(([name,next]) => next.ready && !this.#zeroWait.has(name));
             break slots;
           }
         }
@@ -234,6 +249,6 @@ export class Cps1Score {
         break;
       }
     }
-    return {tick: this.#tick, tickComplete: !this.#partial, ...(waitingOki ? {waitingOki} : {}), instructions, gateReleases, ...(updates.length ? {updates} : {}), fault: structuredClone(this.#fault)};
+    return {tick: this.#tick, tickComplete: !this.#partial, ...(this.#zeroWait.size ? {zeroWait:true} : {}), ...(waitingOki ? {waitingOki} : {}), instructions, gateReleases, ...(updates.length ? {updates} : {}), fault: structuredClone(this.#fault)};
   }
 }

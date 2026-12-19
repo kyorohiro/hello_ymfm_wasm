@@ -10,12 +10,12 @@ import {OkiSlots425,okiStop425} from '../docs/synth-cps1/sequencer/oki-audition.
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
 import {slotOrder} from '../docs/synth-cps1/sequencer/song-header.js';
 
-const timing=['--retry425','--skip425','--active425','--mixed425','--phase425','--holdout425','--steady425','--alternate425','--tempo425','--change425','--gate425','--duration425','--table425'].includes(process.argv[2]);
+const timing=['--retry425','--skip425','--active425','--mixed425','--phase425','--holdout425','--steady425','--alternate425','--tempo425','--change425','--gate425','--duration425','--table425','--table-edge425'].includes(process.argv[2]);
 function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[],gate=192,durations) {
   const version=early?'2.00':'4.25', base=early?0x1f16:0x23b6;
   const fmInstrumentTable=early?demoFm200:demoFm425;
   const okiInstrumentTable=Uint8Array.from([0,1,2,3,4].flatMap(i=>[128,i,0,0]));
-  const notes=durations?.map((d,i)=>'NOTE '+(13+i%3)+', '+d) ?? Array.from({length:['--steady425','--alternate425','--tempo425','--change425','--gate425'].includes(process.argv[2])?12:3},(_,i)=>'NOTE '+(13+i%3)+', 1');
+  const notes=durations?.map((d,i)=>d<0?'REST '+(-d):'NOTE '+(13+i%3)+', '+d) ?? Array.from({length:['--steady425','--alternate425','--tempo425','--change425','--gate425'].includes(process.argv[2])?12:3},(_,i)=>'NOTE '+(13+i%3)+', 1');
   const tracks=slotOrder.flatMap((slot,i)=>{
     if(i<8 && !channels.includes(i+1)) return [];
     if(i>=8 && voices && !voices.includes(i-7)){
@@ -45,8 +45,6 @@ function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[],
   }
   put(early?0x10db:0x1222,fmInstrumentTable);
   if(!early) put(0x2222,okiInstrumentTable);
-  if(process.argv[2]==='--table-edge425')
-    return {name:'bus-'+tempo+'-edge'+durations[0],patch,lengths:[2,2,2,2],benchSeconds:8};
   const effectVoice=Array.isArray(middle)
     ? (middle[0]==='effect' || middle[0]==='tieEffect' ? 2 : 0)
     : middle==='effect'?voices[0]+1:0;
@@ -98,11 +96,22 @@ if (process.argv[2]==='--saved-status') {
   const {expected}=fixture(false,Number(tempo),Array.from(channels,Number),polls);
   console.log(JSON.stringify(expected.filter(([,port])=>port===0xf002).map(([u,,v])=>[u,v])));
 } else if(process.argv[2]==='--table-edge425'){
-  // Reference only. A zero wait currently advances immediately in the Synth.
   const batches=[];
   const changes=[1,2,3,4,5].map(i=>['*',i,null,'NEXT_TABLE']);
-  for(const tempo of [256,224,128])for(const edge of [1,7])
-    batches.push(fixture(false,tempo,[1,2,3,4,5,6,7],null,false,[1,2,4],null,changes,128,[edge,3,4,5,6,1]));
+  for(const tempo of [256,224,128])for(const edge of [1,7]){
+    const batch=fixture(false,tempo,[1,2,3,4,5,6,7],null,false,[1,2,4],null,changes,128,[edge,3,4,5,6,1]);
+    batch.name='bus-'+tempo+'-edge'+edge;
+    batch.benchSeconds=tempo===128?11:8;
+    batches.push(batch);
+  }
+  for(const tempo of [128,256,224,96])for(const kind of ['nn','rn','nr','rr','chain']){
+    const controls=kind==='chain'?changes.slice(0,2):changes.slice(0,1);
+    const notes=[kind[0]==='r'?-1:1,kind[1]==='r'?-1:1,1];
+    const batch=fixture(false,tempo,[1],null,false,[1],null,controls,128,notes);
+    batch.name='zero'+tempo+kind;
+    batch.benchSeconds=2;
+    batches.push(batch);
+  }
   console.log(JSON.stringify(batches));
 } else if(process.argv[2]==='--table425'){
   const batches=[];

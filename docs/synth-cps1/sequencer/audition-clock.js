@@ -84,16 +84,21 @@ export class PlaybackClock extends AuditionClock {
   #boundary = [];
   #deferredSlides = [];
   #nextMs = 0;
+  #sameTick = false;
   #index = 0;
 
   get nextMs() { return this.#pending[this.#index]?.timeMs ?? this.#nextMs; }
   get hasUpdates() { return this.#index < this.#pending.length; }
 
-  #interval(tick) {
+  #interval(tick,zeroWait=false) {
     const origin = this.#nextMs;
-    const delay = this.nextDelay([]);
+    // Stop after one 16 ms update when a zero wait needs another fetch.
+    // Only advance other tracks if the shared tempo actually crossed a tick.
+    this.#sameTick = zeroWait && this.tempo>0 && this.carry+this.tempo<256;
+    const delay = this.#sameTick ? 16 : this.nextDelay([]);
     this.#nextMs += delay;
-    this.nextTick++;
+    if (this.#sameTick) this.carry+=this.tempo;
+    else this.nextTick++;
     this.#index = 0;
     this.#pending = [];
     if (delay > 16 && this.#starts.some(s=>s.timeMs===origin+16)) {
@@ -107,7 +112,7 @@ export class PlaybackClock extends AuditionClock {
       const last = Math.max(1,Math.ceil((gate.left + 256) / this.tempo));
       for (let n=first;n<=Math.min(last,steps);n++) {
         const release = {slot,notePc:gate.pc,noteTick:gate.tick,
-          tick:n===steps ? tick+1 : tick, timeMs:origin+n*16,
+          tick:n===steps && !this.#sameTick ? tick+1 : tick, timeMs:origin+n*16,
           write:{register:8,value:Number(slot.slice(2))-1}};
         if (n===steps) this.#boundary.push(release);
         else {
@@ -132,7 +137,8 @@ export class PlaybackClock extends AuditionClock {
       update.delay = this.nextMs - update.timeMs;
       return update;
     }
-    const frame = single ? score.stepInstruction() : score.stepTick();
+    const options={driverUpdate:true,sameTick:this.#sameTick};
+    const frame = single ? score.stepInstruction(options) : score.stepTick(options);
     if (!frame) return null;
     const releases = [];
     const times = frame.updates && new Map();
@@ -177,7 +183,10 @@ export class PlaybackClock extends AuditionClock {
       const left = Math.floor(wait * row.fmGate.factor / 256)*256 - this.carry%256;
       this.#gates.set(row.slot,{pc:row.pc,tick:frame.tick,left});
     }
-    if (frame.tickComplete) this.#interval(frame.tick);
+    if (frame.tickComplete) {
+      this.#interval(frame.tick,frame.zeroWait);
+      if (this.#sameTick) frame.continuesTick=true;
+    }
     frame.delay = this.nextMs - frame.timeMs;
     return frame;
   }

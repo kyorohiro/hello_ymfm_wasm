@@ -182,7 +182,8 @@ await song.play();
   [Per-channel GATE settings](VERIFICATION.md#sf2ce-gate-work-between-oki-writes) affect the spacing of OKI writes. The estimate also covers
   [variable note durations and mid-song GATE writes](VERIFICATION.md#sf2ce-variable-note-durations) when tracks attack together.
   [Alternate duration tables](VERIFICATION.md#sf2ce-alternate-duration-tables) include triplets and one-shot dotted notes.
-  Use selectors 2–6 for NEXT_TABLE. The two zero waits still differ from the Z80 driver.
+  In SF2CE, NEXT_TABLE selectors 1 and 7 resume the track on the next
+  [driver update](VERIFICATION.md#sf2ce-zero-waits), even within the same tick.
   A short sample can finish and play
   again during that interval.
   Trace entries for effects use the latest score time and a null PC.

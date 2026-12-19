@@ -84,7 +84,7 @@ function update425(tick,tempo) {
 
 // Relative to GATE 192, the measured multiply path
 // costs six clocks per additional set bit, even for equal gate lengths.
-function gate425(factor,duration,previous) {
+function gate425(factor,duration,previous,afterZeroWait) {
   let bits=0;
   for(let v=factor;v;v>>>=1)bits+=v&1;
   // The preceding note determines whether a final Key Off shares this
@@ -92,7 +92,9 @@ function gate425(factor,duration,previous) {
   const keyOff=previous?.lastAtAttack ?? false;
   const ticks=(duration*factor)>>8;
   return {ticks,keyOff,lastAtAttack:ticks===duration-1,
-    extra:6*(bits-2)+(previous && !keyOff?59:0)};
+    // After a zero wait the driver takes the zero-mask path instead
+    // of a normal first attack or the 59-clock repeated attack.
+    extra:6*(bits-2)+(afterZeroWait?-223:previous && !keyOff?59:0)};
 }
 
 function regular425(rows,fmCount,tempo) {
@@ -131,13 +133,14 @@ function prepareAttack425(state,rows) {
       continue;
     } else if(row.mnemonic==='NOTE') {
       wait ??= row.durationTicks;
-      if(!wait || row.durationTicks!==wait)return false;
+      if(wait===undefined || row.durationTicks!==wait)return false;
       if(row.slot.startsWith('FM')) {
-        if(!row.fmGate?.enabled)return false;
+        if(!row.fmGate || (!row.fmGate.enabled && wait!==0))return false;
         const ch=Number(row.slot.slice(2))-1;
         const {factor,duration}=row.fmGate;
         state.duration=duration;
-        state.gates.set(ch,gate425(factor,duration,state.gates.get(ch)));
+        const gate=gate425(factor,duration,state.gates.get(ch),row.afterZeroWait);
+        state.gates.set(ch,gate);
       }
       pending.delete(row.slot);
     } else return false;
@@ -145,16 +148,18 @@ function prepareAttack425(state,rows) {
   return !pending.size;
 }
 
-function advance425(state,stops,controlWork) {
+function advance425(state,stops,controlWork,continuesTick) {
   const {f,o}=state;
   const tick=state.next-state.resetTick;
-  const start=update425(tick,state.tempo);
-  const end=update425(tick+state.duration,state.tempo);
+  const start=state.resumeUpdate ?? update425(tick,state.tempo);
+  const end=state.duration ? update425(tick+state.duration,state.tempo) : start+1;
+  state.resumeUpdate=state.duration ? undefined : end;
   const idle=28834-490*f-296*o;
   let work=87154-7315*f-1226*o+44*stops+controlWork+(end-start-1)*idle;
   for(const gate of state.gates.values()) {
     work+=gate.extra;
     if(gate.keyOff)work+=246;
+    if(!state.duration)continue;
     // The final Key Off costs two more clocks. For a gate ending one tick before retrigger
     // it falls on the next attack, already counted in that attack.
     const off=Math.max(start+1,update425(tick+gate.ticks,state.tempo));
@@ -163,7 +168,7 @@ function advance425(state,stops,controlWork) {
     if(last<end)work+=2;
   }
   state.phase=poll425(state.phase+work-4*(end-start)*timerWork);
-  state.next+=state.duration;
+  state.next+=state.duration || (continuesTick?0:1);
 }
 
 function regularPhase425(state,stop) {
@@ -235,7 +240,7 @@ function controlClocks425(item) {
     case 'GATE': return 625;
     case 'TOGGLE_TABLE': return 437;
     case 'NEXT_TABLE': return 415;
-    case 'NOTE': return [32,0,48][item.durationTable];
+    case 'NOTE': return [32,0,48][item.durationTable]-(item.afterZeroWait && item.slot.startsWith('OKI')?95:0);
     default: return 0;
   }
 }
@@ -259,10 +264,15 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
     }
   }
   const regular=slots?.startup?.regular;
+  // A REST breaks the regular attack model. We can still measure the
+  // intervening FM slot locally without predicting the polling phase.
+  if (slots && !frame.subtick && frame.tick===0) slots.zeroWaitWork=null;
+  if (slots && frame.zeroWait && !regular) slots.zeroWaitWork ??= {gates:new Map()};
+  const localWork=!regular && slots?.zeroWaitWork;
   let controlWork=0, pendingControl=0;
   function takeRetry() {
     const {item,commands,voice:target} = slots.retry;
-    const delayClocks=intervening && 582+fmWorkClocks(intervening,2*target-2,regular)+pendingControl;
+    const delayClocks=intervening && 582+fmWorkClocks(intervening,2*target-2,regular || localWork)+pendingControl;
     pendingControl=0;
     previousRetry={target,fm:new Map(),oki:[],setup:[]};
     intervening=undefined;
@@ -271,11 +281,19 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
     phase=undefined;
     return [{...item,mnemonic:'OKI retry',bytes:null,operands:[]},retry];
   }
-  if (slots && !frame.subtick) slots.beginUpdate(frame.tick);
+  if (slots && !frame.subtick) slots.beginUpdate(frame.timeMs ?? frame.tick);
   for (const item of eventsForTick(frame)) {
     if (slots?.retry && frame.executionOrder.indexOf(item.slot) >=
         frame.executionOrder.indexOf('FM'+(2*slots.retry.voice))) yield takeRetry();
-    if(regular && frame.tick===regular.next) {
+    if(localWork && item.slot.startsWith('FM')) {
+      const ch=Number(item.slot.slice(2))-1;
+      if(item.mnemonic==='REST')localWork.gates.delete(ch);
+      if(item.fmGate) {
+        const {factor,duration}=item.fmGate;
+        localWork.gates.set(ch,gate425(factor,duration,localWork.gates.get(ch),item.afterZeroWait));
+      }
+    }
+    if(localWork || (regular && frame.tick===regular.next)) {
       // Charge only the next write gap, and the complete update once.
       const clocks=controlClocks425(item);
       pendingControl+=clocks;
@@ -326,7 +344,7 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
   }
   if (slots?.retry && frame.tickComplete) yield takeRetry();
   if(regular && !frame.subtick && frame.tick===regular.next) {
-    if(starts===4-regular.o)advance425(regular,stops,controlWork);
+    if(starts===4-regular.o)advance425(regular,stops,controlWork,frame.continuesTick);
     else slots.startup.regular=null;
   }
   if(slots?.startup && !slots.startup.regular && !frame.subtick && frame.tick===3) {

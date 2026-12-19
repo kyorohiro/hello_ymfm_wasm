@@ -2276,7 +2276,7 @@ alternate duration tables and exact FM sub-update timestamps remain open.
 
 Use the same local SF2CE Z80 driver and MAME 0.289 setup as above.
 The first command compares generated synchronous scores. The second
-observes boundary cases separately. The last needs no ROM.
+compares zero waits separately. The last needs no ROM.
 
 ```sh
 python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-table425
@@ -2292,7 +2292,7 @@ node --test scripts/cps1_bus_probe.test.mjs
 All entries above matched in value/order and update number for YM2151
 $08, and in update number and relative write times for MSM6295. All
 18967 previous relative offsets still matched recorded traces. These
-figures exclude the six boundary observations below.
+figures exclude the 26 boundary cases below.
 
 TOGGLE_TABLE ($00) selects 2, 4, 8, 16, 32, 64 and 128 ticks until
 toggled back. NEXT_TABLE ($02) takes precedence for one lookup. Its
@@ -2308,7 +2308,7 @@ attack measured 2020 clocks, or 2435 with two NEXT_TABLE commands.
 This fits 415 per command and 48 extra per dotted lookup. The repeated
 commands incur both costs but consume just one lookup.
 
-#### Zero waits remain open
+#### SF2CE zero waits
 
 For selectors 1 and 7, play NEXT_TABLE and the selected NOTE followed
 by NEXT_TABLE and NOTE with selector 3. Both selectors gave these first
@@ -2320,7 +2320,28 @@ two OKI1 starts and corresponding FM1 register $08 data in driver updates.
 | 224 | 4 | 5 |
 | 128 | 6 | 7 |
 
-The Synth consumes zero waits in the same score tick. At TEMPO 128
-one score tick spans two updates, so replacing zero with one tick
-would also be wrong. The next FM1 write was a release. The interaction
-with subsequent attacks and rests needs a separate playback-clock test.
+The 4.25 playback clock now consumes one driver update per zero wait.
+At TEMPO 128 the first two attacks share tick 3. Only the waiting slot
+resumes early. At TEMPO 256 all tracks advance to the next tick.
+An FM NOTE immediately following either zero event writes a zero key
+mask. A REST after the zero NOTE produces no separate gate release.
+The raw score API without a playback clock still reports logical ticks.
+
+The six scores above use seven FM and three OKI slots. Twenty more pair
+FM1 and OKI1 at TEMPO 96, 128, 224 and 256 with GATE 128. Each tests
+NOTE/NOTE, REST/NOTE, NOTE/REST, REST/REST or two successive zero NOTEs,
+then an ordinary NOTE. The first event uses NEXT_TABLE selector 1.
+At TEMPO 128 the consecutive zero case starts OKI1 on updates 6, 7 and 8.
+The retry gaps measure 8240, 8017 and 7554 clocks. Relative to a first
+attack the FM zero-mask path saves 223 clocks. The corresponding OKI
+path saves 95 in the dense model. These are empirical timing differences.
+
+| SF2CE comparison | FM $08 writes | OKI attack updates | Relative OKI offsets |
+| --- | ---: | ---: | ---: |
+| Seven FM and three OKI slots | 742 | 36 | 180 |
+| FM1 and OKI1 | 121 | 44 | 44 |
+
+All counts matched the MAME traces, including timer service for the
+relative offsets. The previous 19879 offsets also matched saved traces.
+Other revisions, tempos above 256 and arbitrary asynchronous patterns
+have not been verified for zero waits.

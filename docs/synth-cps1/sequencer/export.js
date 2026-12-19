@@ -38,7 +38,7 @@ export async function exportTrace(bytes, options, sampleBank, voice, attenuation
       if (writes.length>50000) throw Error('Too many writes. Reduce the tick window.');
     }
     elapsed += frame.delay;
-    if (!frame.subtick) completed++;
+    if (!frame.subtick && !frame.continuesTick) completed++;
   }
   if (!writes.length) throw Error('No chip writes in this window. Check ticks and instrument banks.');
   const [imageSha256,fmSha256,okiSha256,sampleSha256] = await Promise.all(

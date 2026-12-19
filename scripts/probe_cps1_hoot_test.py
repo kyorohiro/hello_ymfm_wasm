@@ -2,7 +2,7 @@
 """ROM-free checks for 1941 and SF2CE status and ownership probes."""
 import unittest
 
-from probe_cps1_hoot import table_edge_events, preview_offsets, check_retry425, check_loop425, check_concurrent200, check_loop200, stop_trace, verify_stops, verify_effect, check_priority, check_extended, extended_cases, check_song, check_multi
+from probe_cps1_hoot import preview_offsets, check_retry425, check_loop425, check_concurrent200, check_loop200, stop_trace, verify_stops, verify_effect, check_priority, check_extended, extended_cases, check_song, check_multi
 
 
 class Retry425Test(unittest.TestCase):
@@ -22,12 +22,13 @@ class Retry425Test(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'YM2151 key write 0'):
             preview_offsets(log,batch)
 
-    def test_table_boundary_excludes_retry_and_other_channels(self):
+    def test_table_boundary_counts_all_channels_and_skips_retry(self):
         log = '\n'.join(f'CPS1BUS 0 0 {pc} W {port} {value}' for pc,port,value in [
             ('00CA','D047','00'), ('06E1','F002','10'), ('06FB','F002','10'),
             ('0000','F000','08'), ('0000','F001','78'), ('0000','F001','79'),
-            ('00CA','D047','01'), ('06E1','F002','10'), ('0000','F001','00')])
-        self.assertEqual(table_edge_events(log),[(0,'OKI1'),(0,'FM1 $78'),(1,'OKI1'),(1,'FM1 $00')])
+            ('00CA','D047','01'), ('06E1','F002','10'), ('06FB','F002','10'), ('0000','F001','00')])
+        batch=dict(elapsed=[[0],[0]],attackUpdates=[0,1],keyUpdates=[[0,120],[0,121],[1,0]])
+        self.assertEqual(preview_offsets(log,batch),[0,0])
 
     def test_adjacent_slots(self):
         log = '\n'.join(f'CPS1BUS 0 {t*279365114840} {pc} W F002 {data}'

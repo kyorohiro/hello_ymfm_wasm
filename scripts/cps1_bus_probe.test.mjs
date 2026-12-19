@@ -7,7 +7,7 @@ import test from 'node:test';
 // MAME SF2CE observations for the generated scores, no ROM required.
 // See docs/synth-cps1/sequencer/VERIFICATION.md, variable note durations.
 const probe=fileURLToPath(new URL('./cps1_bus_probe.mjs',import.meta.url));
-const batches=['--duration425','--table425'].flatMap(mode=>
+const batches=['--duration425','--table425','--table-edge425'].flatMap(mode=>
   JSON.parse(execFileSync(process.execPath,[probe,mode],{maxBuffer:4*1024*1024})));
 for(const [name,updates,offsets] of [
   ['bus-256-12345678-both-2',[3,6,10,28,37,39,42],[25770,28384,28360,27799,25505,28256,26508]],
@@ -27,4 +27,16 @@ test('a new GATE on FM1 preserves the preceding release before retrigger',()=>{
   const batch=batches.find(b=>b.name==='bus-256-12345678-FM1-2');
   const keys=batch.keyUpdates.filter(([update,value])=>update>=24 && update<=56 && (value&7)===0);
   assert.deepEqual(keys,[[24,120],[29,0],[30,0],[30,120],[53,0],[54,0],[54,120],[55,0],[56,0]]);
+});
+
+for (const [kind,updates,clocks] of [
+  ['nn',[6,7,12],[8240,7554,7836]],
+  ['rn',[7,12],[7554,7836]],
+  ['nr',[6,12],[8240,7777]],
+  ['rr',[12],[7777]],
+  ['chain',[6,7,8],[8240,8017,7554]]
+]) test('SF2CE NEXT_TABLE zero wait and retry '+kind,()=>{
+  const batch=batches.find(b=>b.name==='zero128'+kind);
+  assert.deepEqual(batch.attackUpdates,updates);
+  assert.deepEqual(batch.elapsed,clocks.map(n=>[n]));
 });

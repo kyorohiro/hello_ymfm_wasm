@@ -76,3 +76,34 @@ for (const version of ['2.00','4.25']) {
     }
   });
 }
+
+for (const single of [false,true]) {
+  test(`SF2CE zero waits resume on the next driver update without advancing FM2 (single=${single})`,()=>{
+    const options={version:'4.25',base:0x4000};
+    const {bytes}=assembleSongWithLines(`TRACK FM1
+TEMPO 128
+GATE 128
+REST 1
+NEXT_TABLE
+REST 7
+NEXT_TABLE
+NOTE 13, 1
+NOTE 14, 1
+NOTE 15, 1
+REST 1
+END
+TRACK FM2
+REST 2
+NOTE 13, 1
+END`,options);
+    const score=Cps1Score.fromBinary(bytes,options), clock=new PlaybackClock();
+    const notes=[];
+    while (!score.ended) {
+      const frame=clock.advance(score,{single});
+      for (const row of frame.instructions) if (row.mnemonic==='NOTE') {
+        notes.push([row.slot,frame.timeMs/16,row.fmPreview.writes.find(w=>w.register===8).value]);
+      }
+    }
+    assert.deepEqual(notes,[['FM1',7,0],['FM1',8,0],['FM2',12,121],['FM1',14,120]]);
+  });
+}
