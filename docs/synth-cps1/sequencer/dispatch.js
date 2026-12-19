@@ -68,11 +68,48 @@ function fmWorkClocks(registers,ch) {
   return 0;
 }
 
+// Fitted startup phase for the measured TEMPO 256 / three-tick lead-in.
+// Keep the normal phase outside the dense initial FM setup path.
+function startup425(rows) {
+  const fm=new Set(), rests=new Set(), gates=new Set(), octaves=new Set();
+  let setup=0;
+  for(const {slot,mnemonic,bytes} of rows) {
+    if(mnemonic==='TEMPO' && (bytes[1]!==1 || bytes[2]!==0))return null;
+    if(slot.startsWith('FM')) {
+      if(mnemonic==='INSTR')fm.add(slot);
+      if(mnemonic==='GATE' && bytes[1]===192)gates.add(slot);
+      if(mnemonic==='OCTAVE' && bytes[1]===3)octaves.add(slot);
+      if(mnemonic==='REST' && bytes[0]===32)rests.add(slot);
+    } else {
+      setup+=({REST:1312,INSTR:727,TEMPO:907,TOGGLE_TIE:437})[mnemonic] ?? 0;
+    }
+  }
+  if(fm.size<6 || !rows.some(r=>r.mnemonic==='TEMPO') ||
+      [...fm].some(slot=>!rests.has(slot) || !gates.has(slot) || !octaves.has(slot)))return null;
+  // Six loaded FM channels and four initialized OKI tracks give 4592.
+  return {fm,phase:4592+(fm.size-6)*9893+setup-4*2946};
+}
+
+function entryPhase425(frame,slots,target,stop) {
+  const startup=slots.startup;
+  if(!startup || target>2 || (frame.tick!==3 && frame.tick!==6))return;
+  const {fm,phase}=startup;
+  // Two FM tracks are visited before V2. The second attack includes Key Off.
+  let clocks=Math.max(2320,phase)-(stop?116:0);
+  if(target===2) {
+    clocks+=1333;
+    for(const slot of ['FM1','FM2'])if(fm.has(slot))clocks+=frame.tick===3?320:566;
+  }
+  return clocks%13766;
+}
+
 // The worklet consumes relative clock delays at command byte offsets.
 export function appendOkiBatch(commands,delays,group) {
   const offset=commands.length;
   if(group.delayClocks) delays.push({offset,clocks:group.delayClocks});
   if(group.restartClocks) delays.push({offset:offset+1,clocks:group.restartClocks});
+  // Store the batch origin once, including when a Stop precedes the pair.
+  if(group.phase!==undefined && delays.length)delays[0].phase=group.phase;
   commands.push(...group.commands);
 }
 
@@ -80,14 +117,21 @@ export function appendOkiBatch(commands,delays,group) {
 // A retry is a second select/trigger pair, never another stop or score fetch.
 export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,slots) {
   // A manual Step may have sent the first pair in a previous batch.
-  let intervening, previousRetry;
+  let intervening, previousRetry, phase;
+  if(slots && !frame.subtick) {
+    if(!frame.tickComplete || frame.tick>6)slots.startup=null;
+    else if(frame.tick===0)slots.startup=startup425(frame.instructions);
+    else if(frame.tick===3 && slots.startup && slots.mask)slots.startup.phase+=2730;
+  }
   function takeRetry() {
     const {item,commands,voice:target} = slots.retry;
     const delayClocks=intervening && 582+fmWorkClocks(intervening,2*target-2);
     previousRetry={target,fm:new Map(),oki:[],setup:[]};
     intervening=undefined;
     slots.retry = null;
-    return [{...item,mnemonic:'OKI retry',bytes:null,operands:[]},{writes:[],commands,delayClocks}];
+    const retry={writes:[],commands,delayClocks,phase};
+    phase=undefined;
+    return [{...item,mnemonic:'OKI retry',bytes:null,operands:[]},retry];
   }
   if (slots && !frame.subtick) slots.beginUpdate(frame.tick);
   for (const item of eventsForTick(frame)) {
@@ -115,6 +159,7 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
       // The next write is either Stop ($06BD) or an idle start ($06E1).
       // A busy start follows its Stop even for the first slot in a batch.
       const stop=result.commands.length===3;
+      if(!previousRetry)phase=entryPhase425(frame,slots,target,stop);
       if(stop) result.restartClocks=160;
       if(previousRetry && previousRetry.target<target) {
         let clocks=stop?1747:1863;
@@ -133,4 +178,20 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
     yield [item,result];
   }
   if (slots?.retry && frame.tickComplete) yield takeRetry();
+  if(slots?.startup && !frame.subtick && frame.tick===3) {
+    // Only the eight-FM case still exhibited backlog at the second attack.
+    const state=slots.startup;
+    if(state.fm.size<8)slots.startup=null;
+    else {
+      let cost=0;
+      for(const row of frame.instructions)if(row.slot.startsWith('OKI')){
+        if(row.mnemonic==='REST')cost+=1921;
+        if(row.mnemonic==='NOTE'){
+          const owned=slots.mask & (1<<(Number(row.slot.slice(3))-1));
+          cost+=owned ? 2176 : 2445;
+        }
+      }
+      state.phase+=cost-4*2445-18894+(slots.mask?1220:0);
+    }
+  }
 }

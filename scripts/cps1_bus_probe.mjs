@@ -10,7 +10,7 @@ import {OkiSlots425,okiStop425} from '../docs/synth-cps1/sequencer/oki-audition.
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
 import {slotOrder} from '../docs/synth-cps1/sequencer/song-header.js';
 
-const timing=['--retry425','--skip425','--active425','--mixed425'].includes(process.argv[2]);
+const timing=['--retry425','--skip425','--active425','--mixed425','--phase425','--holdout425'].includes(process.argv[2]);
 function fixture(early,tempo,channels,polls,busy=false,voices,middle) {
   const version=early?'2.00':'4.25', base=early?0x1f16:0x23b6;
   const fmInstrumentTable=early?demoFm200:demoFm425;
@@ -74,7 +74,7 @@ function fixture(early,tempo,channels,polls,busy=false,voices,middle) {
     }
     if(delays.length){
       let work=0;
-      elapsed.push(delays.map(d=>sf2ceElapsed(work+=d.clocks,commands)));
+      elapsed.push(delays.map(d=>sf2ceElapsed(work+=d.clocks,commands,delays[0].phase)));
     }
   }
   return {name:'bus-'+tempo+'-'+channels.join(''),early,patch,end,expected,...(timing?{retries,transitions,restarts,elapsed,lengths:Array(4).fill(busy?2048:2)}:{})};
@@ -85,6 +85,27 @@ if (process.argv[2]==='--saved-status') {
   const [,tempo,channels]=name.split('-');
   const {expected}=fixture(false,Number(tempo),Array.from(channels,Number),polls);
   console.log(JSON.stringify(expected.filter(([,port])=>port===0xf002).map(([u,,v])=>[u,v])));
+} else if(process.argv[2]==='--holdout425'){
+  const batches=[];
+  for(const fm of [[1,2,4,5,7,8],[1,2,3,4,6,7,8]]) {
+    for(const voices of [[1,3,4],[1,2,3]])for(const busy of [false,true]){
+      const batch=fixture(false,256,fm,null,busy,voices);
+      batch.name+='-v'+voices.join('')+'-'+batch.lengths[0];
+      batches.push(batch);
+    }
+  }
+  console.log(JSON.stringify(batches));
+} else if(process.argv[2]==='--phase425'){
+  const batches=[];
+  for(const n of [6,7,8]){
+    const fm=Array.from({length:n},(_,i)=>i+1);
+    for(const voices of [[1,2,3,4],[1,2,4],[1,4],[2,3,4]]){
+      const batch=fixture(false,256,fm,null,false,voices);
+      batch.name+='-v'+voices.join('');
+      batches.push(batch);
+    }
+  }
+  console.log(JSON.stringify(batches));
 } else if(process.argv[2]==='--mixed425'){
   const batches=[];
   for(const channels of [[],[1,2,3,4,5,6,7,8]])for(const busy of [false,true]){

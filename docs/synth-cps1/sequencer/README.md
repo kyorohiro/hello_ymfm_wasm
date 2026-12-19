@@ -175,7 +175,8 @@ await song.play();
   [skipped OKI slots](VERIFICATION.md#sf2ce-skipped-oki-slots), including
   [REST, Tie and effect ownership](VERIFICATION.md#sf2ce-active-oki-tracks). A busy
   BGM voice receives [Stop before restart](VERIFICATION.md#sf2ce-stop-before-bgm-restart).
-  [Timer service](VERIFICATION.md#sf2ce-mixed-commands-and-timer-phase) is estimated within each batch.
+  [Timer service](VERIFICATION.md#sf2ce-mixed-commands-and-timer-phase) is estimated within each batch, including
+  [startup load](VERIFICATION.md#sf2ce-startup-phase) for dense FM setups.
   A short sample can finish and play
   again during that interval.
   Trace entries for effects use the latest score time and a null PC.

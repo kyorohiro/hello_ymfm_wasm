@@ -76,7 +76,7 @@ class OkiProcessor extends AudioWorkletProcessor {
       const mask=trigger===undefined ? (select>>3)&15 : trigger>>4;
       targets|=mask;
       if(clocks) {
-        const elapsed=sf2ceElapsed(clocks,commands);
+        const elapsed=sf2ceElapsed(clocks,commands,retries[0]?.phase);
         events.push({select,trigger,mask,delay:Math.round(sampleRate*elapsed/3579545)});
       }
       else {

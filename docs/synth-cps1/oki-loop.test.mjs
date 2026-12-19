@@ -147,6 +147,32 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
     assert.equal(batches.at(-1)[2].clocks,5780);
     song.stop();
   });
+  await t.test('dense SF2CE startup shifts the first retry and then settles',async()=>{
+    const rom=new Uint8Array(0x40000);
+    rom.set([0,16,0,0,16,1],8);
+    const audio=new Processor(), batches=[];
+    const send=data=>audio.port.onmessage({data});
+    const api=createSequenceApi({
+      prepare:rom=>send({rom,epoch:1}),
+      write(_,commands,ticket,loops,retries){
+        if(!commands.length)return;
+        send({commands,ticket,loops,retries});
+        batches.push({phase:retries[0].phase,delay:audio.queued[0].delay});
+      },
+      stop:()=>send({epoch:2,commands:[120]})
+    });
+    const notes=[['REST',1],['NOTE',13,1],['NOTE',14,1],['NOTE',15,1],['REST',1],['END']];
+    const tracks={};
+    for(let i=1;i<=8;i++)tracks['FM'+i]=[['TEMPO',256],['INSTR',0],['OCTAVE',3],['GATE',192],...notes];
+    for(let i=1;i<=4;i++)tracks['OKI'+i]=[['TEMPO',256],['INSTR',0],...notes];
+    const song=api.sequence.create(tracks,{okiMode:'driver',sampleBank:rom});
+    for(let i=0;i<=9;i++)await song.step();
+    assert.equal(batches[0].delay,Math.round(48000*(7783+570)/3579545));
+    assert.ok(batches[1].phase<batches[0].phase);
+    assert.equal(batches[2].phase,undefined);
+    song.stop();
+    messages.length=0;
+  });
   await t.test('timer service accumulates across the whole OKI batch',()=>{
     const audio=new Processor();
     audio.writeBatch([129,16,129,16,129,128,129,128],[

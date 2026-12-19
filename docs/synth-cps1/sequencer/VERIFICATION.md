@@ -2008,7 +2008,7 @@ Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-mixed425`. The [f
 * INSTR 2 added 727 clocks and VOL 64 added 640 before REST. Together they added 1367. Other operands, orders and terminal instructions remain unverified.
 * Initial effect retries took 795 clocks with both the corresponding OKI track and its odd FM neighbour present. With V2 assigned, individual FM1–8 controls gave 795 for FM3 and 757 for the others. V1/FM1, V3/FM5 and V4/FM7 also gave 795. Both editors estimate 719 plus 38 per non-ended matching track. FM alone without the OKI track remains an extrapolation.
 
-The [worklet](../oki-worklet.js) sums base work from the first Stop or trigger in each batch. The [timing helper](../timed-audio.js) charges 570 clocks per timer service. The measured period is 14336 clocks, leaving 13766 work clocks between services. For these captures, using the time since the last timer register $14 write at batch entry, the last boundary without an additional service was 13898 clocks and the first with it was 13939 (after subtracting complete work periods). The preview uses 13920 as a fitted threshold. Its starting phase estimate is 2320 clocks for a V1 trigger or 2200 for Stop, plus 1333 per earlier slot. The first two values approximate the common observed ranges 2308–2337 and 2192–2221. Earlier slots are assumed absent. Heavy prior FM work can move the phase.
+The [worklet](../oki-worklet.js) sums base work from the first Stop or trigger in each batch. The [timing helper](../timed-audio.js) charges 570 clocks per timer service. The measured period is 14336 clocks, leaving 13766 work clocks between services. For these captures, using the time since the last timer register $14 write at batch entry, the last boundary without an additional service was 13898 clocks and the first with it was 13939 (after subtracting complete work periods). The initial preview used 13920 as a fitted threshold. See [startup phase](#sf2ce-startup-phase) for the revised estimate. Its starting phase estimate is 2320 clocks for a V1 trigger or 2200 for Stop, plus 1333 per earlier slot. The first two values approximate the common observed ranges 2308–2337 and 2192–2221. Earlier slots are assumed absent. Heavy prior FM work can move the phase.
 
 The [checker](../../../scripts/probe_cps1_hoot.py) also compares cumulative offsets **including** interrupts. Run each option below with the same ROM directory. Offset zero and the initial effect pair are excluded. These are calibration results from MAME logs compared to the worklet calculation before rounding to audio frames.
 
@@ -2019,4 +2019,24 @@ The [checker](../../../scripts/probe_cps1_hoot.py) also compares cumulative offs
 | `--oki-active425` | 280 | 280 |
 | `--oki-mixed425` | 200 | 236 |
 
-Across 98 cases the preview was one service (570 clocks, about 159 µs) early at 55 of 1362 offsets. The other 1307 matched. This does not measure host scheduling latency, timing between batches or synchronization with the FM audio port.
+Across 98 cases the initial preview was one service (570 clocks, about 159 µs) early at 55 of 1362 offsets. The other 1307 matched. This does not measure host scheduling latency, timing between batches or synchronization with the FM audio port.
+
+### SF2CE startup phase
+
+The first 55 early offsets all occurred with eight FM tracks. The $00CA writes to $D047 and Timer A register $14 writes show that an update can start late after instrument setup. The time since the last $14 write at the first OKI trigger varied from 2308 to 10612 clocks in the V1 fixtures without effects and reached 11712 with an effect. The standard estimate of 2320 clocks missed timer services near the start of dense songs.
+
+Run the [probe](../../../scripts/probe_cps1_hoot.py) with the same local SF2CE set and the four options above, then `--oki-phase425` and `--oki-holdout425`. The [generator](../../../scripts/cps1_bus_probe.mjs) varies the FM and OKI track counts. The probe reports each residual with batch and event numbers, elapsed clocks and the measured phase at batch entry. Phase measurements are diagnostic only.
+
+The [dispatcher](dispatch.js) uses a fitted model for full ticks with TEMPO 256, six to eight initial FM instruments, OCTAVE 3, GATE 192 and REST 1. The calibration uses demo instrument 0. It estimates the first OKI delay at tick 3 and remaining work at tick 6. Other tempos and instruction stepping retain the ordinary phase estimate.
+
+* With four OKI tracks, first V1 phases for six, seven and eight FM tracks were 4592, 716 and 10612. Unwrapping by 13766 work clocks per timer period gives an average increment of 9893 per FM track. The OKI setup terms estimate 2946 per fully initialized track and 1312 per wait-only track. These are combined workload estimates, not individual opcode timings.
+* The eight-FM, four-OKI second attack starts near 5484 clocks. Its fitted recovery of 18894 clocks is adjusted for the preceding OKI workload and an intervening effect. V2 starts account for the preceding FM pair. The estimate expires after the second attack. No Z80 program or ROM contents are shipped.
+* The new fixtures narrow the timer boundary to (13932,13939] clocks after removing complete work periods. The [timing helper](../timed-audio.js) uses 13936. This is an empirical boundary, not a hardware constant.
+
+| Comparison including timer service | Exact offsets | Total |
+| --- | ---: | ---: |
+| Original retry / active / skipped / mixed, 98 configurations | 1361 | 1362 |
+| Phase calibration, 12 configurations | 177 | 180 |
+| Separate nonconsecutive FM layouts, 8 configurations | 142 | 144 |
+
+The phase set includes a repeat of the original eight-FM four-OKI short sample case. In the first two sets every remaining discrepancy is batch 3, event 3 with phase 2337 instead of the ordinary 2320. MAME measured 26508 clocks and the preview predicted 25938. The separate layouts also had two offsets early by 570 clocks. The estimates do not reproduce individual instruction boundaries or host audio latency. Tests compare offsets before rounding to audio frames.

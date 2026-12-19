@@ -42,6 +42,7 @@ export class OkiSlots425 {
     this.savedBusy = null;
     this.update = null;
     this.retry = null;
+    this.startup = null;
     this.ticket = null;
     this.slots = Array.from({length:4},()=>({active:null,saved:null,priority:0}));
   }
