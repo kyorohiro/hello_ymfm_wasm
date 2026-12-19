@@ -238,6 +238,19 @@ export function appendOkiBatch(commands,delays,group) {
   commands.push(...group.commands);
 }
 
+// Music work relative to an absent track on an SF2CE loop scan.
+// REST and a tied continuation still consume time without a chip write.
+function loopOkiClocks(item,result) {
+  if(item.mnemonic==='REST')return 588;
+  if(item.mnemonic!=='NOTE')return null;
+  if(item.okiPreview?.tied)return 668;
+  if(result.blocked)return 732;
+  if(result.volumeSkipped)return 808;
+  if(result.commands.length===3)return 1156; // Stop before start
+  if(result.commands.length===2)return 1112;
+  return null;
+}
+
 // SF2CE polls once, then visits OKI1, FM1, retry 1, FM2, OKI2, ...
 // Measured additional SF2CE work between writes. Repeated table
 // commands each cost time, but only one lookup occurs per note.
@@ -313,11 +326,8 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
       controlWork+=clocks;
     }
     const result = dispatch(item,audible,version,phrases,voice,attenuation,slots);
-    if(captureLoopWork && item.slot.startsWith('OKI') && item.mnemonic==='NOTE' && !item.okiPreview?.tied) {
-      // SF2CE music work above an absent track, relative to the scan
-      // that owns the effect. A busy restart also sends a Stop.
-      const cost=result.blocked ? 732 : result.volumeSkipped ? 808 : result.commands.length===3 ? 1156 :
-        result.commands.length===2 ? 1112 : null;
+    if(captureLoopWork && item.slot.startsWith('OKI')) {
+      const cost=loopOkiClocks(item,result);
       if(cost!==null)slots.loopOki.set(Number(item.slot.slice(3)),cost);
     }
     if (result.blocked && item.slot==='OKI1') blockedLead=[[],[]];

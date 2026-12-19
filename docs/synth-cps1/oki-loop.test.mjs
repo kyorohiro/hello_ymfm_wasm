@@ -80,6 +80,26 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
       song.stop();
     }
   });
+  await t.test('REST, Tie and simultaneous music slots charge the correct side of a loop trigger',async()=>{
+    for(const [voice,start,retry] of [[1,1092,1307],[2,3013,1387],[3,5014,1451]]){
+      let group;
+      const api=createSequenceApi({
+        prepare(){},stop(){},
+        write(_,commands,ticket,loops){ if(loops?.length)group=loops[0]; }
+      });
+      const note=['NOTE',13,1],rest=['REST',1];
+      const track=(event,tie=false)=>[['TEMPO',256],['INSTR',1],['VOL',8],
+        ...(tie ? [['TOGGLE_TIE']] : []),rest,event,event,event,['END']];
+      const song=api.sequence.create({OKI1:track(rest),OKI2:track(note,true),OKI3:track(note)},
+        {okiMode:'driver'});
+      await song.step();
+      song.effect(voice,11,{loop:true,priority:3});
+      for(let i=1;i<=6;i++)await song.step();
+      assert.equal(group.music.tick,6);
+      assert.deepEqual(sf2ceLoopTiming(group,0,0,1<<(voice-1),true),{clocks:start,retry});
+      song.stop();
+    }
+  });
   await t.test('SF2CE fourth scan shifts both triggers even across busy scans and ticket updates',()=>{
     const audio=new Processor(), slots=new OkiSlots425();
     slots.effect(1,5,{loop:true,priority:2});

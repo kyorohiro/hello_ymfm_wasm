@@ -53,7 +53,7 @@ class Retry425Test(unittest.TestCase):
 
     def test_loop_work_checks_music_order_and_stop(self):
         music=[8,129,16,129,16]
-        trial=dict(voice=2,oki=1,timing={65:dict(clocks=10816,retry=719)},music={'65':music})
+        trial=dict(voice=2,oki=1,timing={65:dict(clocks=10816,retry=719)},music={'65':music},offsets={'65':len(music)})
         polls=['CPS1BUS 0 0 05D9 R F002 F1']*65
         bgm=[f'CPS1BUS 0 0 {pc} W F002 {v:02X}' for pc,v in
              zip(['06BD','06DB','06E1','06F6','06FB'],music)]
@@ -63,6 +63,28 @@ class Retry425Test(unittest.TestCase):
         for bad in [effect+bgm,bgm[1:]+effect,bgm+effect[:-1]]:
             with self.assertRaisesRegex(ValueError,'bytes'):
                 check_loop_work425('\n'.join(polls+bad),trial)
+
+    def test_loop_return_between_two_music_tracks(self):
+        music=[129,16,129,16,129,64,129,64]
+        trial=dict(voice=2,timing={65:dict(clocks=3537,retry=1451)},music={'65':music},offsets={'65':4})
+        polls=['CPS1BUS 0 0 05D9 R F002 F0']*65
+        def group(v,t,gap):
+            return [f'CPS1BUS 0 {c*279365114840} {pc} W F002 {d:02X}' for pc,d,c in zip(
+                ['06DB','06E1','06F6','06FB'],[133 if v==2 else 129,16<<(v-1)]*2,
+                [t-30,t,t+gap-26,t+gap])]
+        a,b,c=group(1,934,719),group(2,3537,1451),group(3,6000,719)
+        self.assertEqual(check_loop_work425('\n'.join(polls+a+b+c),trial),1)
+        for wrong in (b+a+c,a+c+b):
+            with self.assertRaisesRegex(ValueError,'bytes'):
+                check_loop_work425('\n'.join(polls+wrong),trial)
+
+    def test_rhythm_probe_rejects_early_idle_and_missed_restart(self):
+        trial=dict(voice=1)
+        setup=['CPS1BUS 0 0 05D9 R F002 F0']*64+['CPS1BUS 0 0 06E1 W F002 10']
+        for us,error in [(16000,'sample end'),(17000,'restart disagrees')]:
+            lines=setup+[f'CPS1BUS 0 {us*10**12} 05D9 R F002 F0']*2
+            with self.assertRaisesRegex(ValueError,error):
+                check_loop_work425('\n'.join(lines),trial,check_busy=True)
 
     def test_fade_direction_moves_trigger_by_one_clock(self):
         lines=[]

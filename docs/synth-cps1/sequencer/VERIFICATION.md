@@ -2746,5 +2746,45 @@ single-FM baseline also passed again (1664 groups). The timing comparison
 uses the observed return poll. The fixture predicts music busy state from
 the two fixed lengths. It does not measure browser thread alignment,
 arbitrary phrase endings, or the timing of individual music writes.
-Tie, new REST, multiple simultaneous OKI music notes and timer crossings
-still need independent loop timing comparisons.
+See [rhythm comparisons](#sf2ce-rest-tie-and-concurrent-oki-music) for silent commands and multiple music slots.
+
+### SF2CE REST, Tie and concurrent OKI music
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-loop-rhythm-work425`
+with the same local MAME configuration. The [generator](../../../scripts/cps1_fade_probe.mjs)
+places FM7 after the V1–V3 retries. Each letter denotes an OKI music
+track in slot order. R repeats REST, T enables Tie before the initial
+rest and repeats a note, and N repeats ordinary attacks. Test R, T, NN,
+NNN, NNNN, RTN, NTR and TNR with a 63-byte effect on each of V1–V3.
+Music samples are 18 bytes. The manual effect at poll 64 is excluded.
+
+| Activity on a music update | Clocks above an absent track |
+| --- | ---: |
+| Waiting between events | 182 |
+| New REST | 588 |
+| Tied continuation without a sample command | 668 |
+
+For V1 the isolated REST and Tie cases leave the trigger at 1092 clocks
+and move the retry to 1307 and 1387 clocks after the trigger. With the
+effect on V2, OKI1 instead moves the trigger to 3013 and 3093 clocks.
+The retry gap stays at 719. The first attack of a tied series still
+uses the ordinary note path.
+
+The checker inserts the effect pair and retry at the position predicted
+by the score, including between earlier and later music commands. All
+24 runs matched the combined OKI byte order, 2669 trigger offsets and
+2669 retry gaps. The previous mixed matrix also matched all 1998 returns.
+
+**Polling limitation.** At the recorded poll times, the nominal duration
+of 63 × 2 × 132 microseconds (16.632 ms) predicted every busy bit across
+13416 reads after the manual trigger. The checker measures from the
+first trigger byte at $06E1, ignoring its duplicate at $06FB. The closest
+busy read was at 16.488 ms and the closest idle read at 16.784 ms. This
+does not establish the exact end cycle.
+
+NNNN on V1 gave 116 automatic returns over 623 polls, compared with 111
+in each other run. Of those 116 intervals, 22 took four polls and 94
+took five. At four polls the 22 idle reads were already beyond the sample
+duration. The browser charges the measured REST and Tie work but still
+uses a fixed timer period. Predicting the next poll from accumulated Z80
+work, especially across timer interrupts, remains open.

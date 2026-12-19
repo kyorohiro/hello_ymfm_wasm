@@ -81,7 +81,8 @@ function matrix(command) {
   return {command,patch,expected,effects};
 }
 const mixedWork=process.argv[2]==='--loop-mixed-work';
-if(mixedWork || process.argv[2]==='--loop-work'){
+const rhythmWork=process.argv[2]==='--loop-rhythm-work';
+if(rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
   const trials=[];
   const pairs=[[1,1],[1,2],[2,2],[3,2],[4,2],[1,3],[1,4],[5,3],[7,4],[2,1]];
   const mixed=[[1,2,1],[3,2,1],[1,2,2],[3,2,2],[1,1,1],[2,1,1],[1,3,2],[2,1,2],[4,2,1],[5,3,1]];
@@ -89,34 +90,48 @@ if(mixedWork || process.argv[2]==='--loop-work'){
     (o<v ? [18,512] : [18]).map(length=>[ch,v,undefined,o,length]))
     : [...pairs,...[1,64,128,192,255].map(g=>[1,1,g])];
   if(mixedWork)cases.push([1,2,0,1,18,9],[1,2,0,1,18,8,2],[1,1,0,1,18,8,2]);
-  for(const [ch,voice,gate,oki,length=18,volume=8,rest=3] of cases){
+  // Each letter is one OKI track. FM7 follows the last tested effect retry.
+  const rhythms=['R','T','NN','NNN','NNNN','RTN','NTR','TNR'];
+  const layouts=rhythmWork ? rhythms.flatMap(pattern=>[1,2,3].map(voice=>
+    ({ch:7,voice,pattern}))) : cases.map(([ch,voice,gate,oki,length,volume,rest])=>
+      ({ch,voice,gate,oki,length,volume,rest,pattern:oki ? '-'.repeat(oki-1)+'N' : ''}));
+  for(const {ch,voice,gate,oki,length=18,volume=8,rest=3,pattern} of layouts){
     const source=['TRACK FM'+ch,'TEMPO 256','INSTR 0','VOL 127',...(gate?['GATE '+gate]:[]),
       'REST 1',...Array(105).fill('NOTE 13, 1'),'END'];
-    if(oki)source.push('TRACK OKI'+oki,'TEMPO 256','INSTR 1','VOL '+volume,
-      ...(rest===2 ? ['TOGGLE_TABLE','REST 1','TOGGLE_TABLE'] : ['REST 1']),...Array(105).fill('NOTE 13, 1'),'END');
+    for(const [i,kind] of [...pattern].entries()){
+      if(kind==='-')continue;
+      source.push('TRACK OKI'+(i+1),'TEMPO 256','INSTR 1','VOL '+volume,
+        ...(kind==='T' ? ['TOGGLE_TIE'] : []),
+        ...(rest===2 ? ['TOGGLE_TABLE','REST 1','TOGGLE_TABLE'] : ['REST 1']),
+        ...Array(105).fill(kind==='R' ? 'REST 1' : 'NOTE 13, 1'),'END');
+    }
     const options={version:'4.25',base:0x23b6,fmInstrumentTable:record,
       okiInstrumentTable:Uint8Array.of(128,0,0,0,128,1,0,0)};
     const bytes=assembleSong(source.join('\n'),options);
     const score=Cps1Score.fromBinary(bytes,options);
     const clock=new PlaybackClock(), slots=new OkiSlots425(), audible=new Set();
-    const edits={}, timing=[],music={};
+    const edits={}, timing=[],music={},offsets={};
     record.forEach((v,i)=>edits[0x1222+i]=v);
-    if(oki)options.okiInstrumentTable.slice(4).forEach((v,i)=>edits[0x2226+i]=v);
+    if(pattern)options.okiInstrumentTable.slice(4).forEach((v,i)=>edits[0x2226+i]=v);
     bytes.forEach((v,i)=>edits[options.base+i]=v);
     [0x81,5,16<<(voice-1),3].forEach((v,i)=>edits[0x228a+i]=v);
     for(let tick=0;tick<160;tick++){
       if(tick===15)slots.effect(voice,5,{loop:true,priority:3});
-      if(oki && length===18)slots.busy &= ~(1<<(oki-1));
+      if(length===18)slots.busy &= slots.mask;
       const frame=clock.advance(score,{effectMask:slots.mask});
       const groups=Array.from(dispatchTick(frame,audible,'4.25',[1],1,0,slots));
       const commands=groups.flatMap(([,g])=>g.commands);
-      if(commands.length)music[4*(tick+1)]=commands;
+      if(commands.length){
+        music[4*(tick+1)]=commands;
+        offsets[4*(tick+1)]=groups.reduce((n,[item,g])=>
+          n+(Number(item.slot.slice(3))<voice ? g.commands.length : 0),0);
+      }
       if(tick<15)continue;
       const [group]=slots.loopPairs(score);
       for(let phase=0;phase<4;phase++)
         timing[4*(tick+1)+phase]=sf2ceLoopTiming(group,0,phase,slots.mask,true);
     }
-    trials.push({ch,voice,gate,oki,length,volume,rest,patch:edits,timing,music});
+    trials.push({ch,voice,gate,oki,length,volume,rest,pattern,patch:edits,timing,music,offsets});
   }
   console.log(JSON.stringify(trials));
 }else if(process.argv[2]==='--matrix'){
