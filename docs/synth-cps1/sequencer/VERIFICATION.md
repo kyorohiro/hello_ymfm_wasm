@@ -2226,3 +2226,48 @@ The earlier 11742 OKI offsets still matched saved traces. The FM checks
 resolve driver updates and order, not exact sub-update FM timestamps.
 Other note durations and GATE changes during playback remain unverified
 for this timing estimate.
+
+### SF2CE variable note durations
+
+Run with the same local SF2CE Z80 driver and MAME 0.289 setup. The second
+command rechecks selected offsets and key ordering without a ROM.
+
+```sh
+python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-duration425
+node --test scripts/cps1_bus_probe.test.mjs
+```
+
+All tracks start with REST 1 and attack together. The default duration
+table supplies 3, 6, 12, 24, 48, 96 and 192 ticks. As in the preceding
+sweep, compare register $08 values, order and driver update numbers,
+then each OKI attack update and the write offsets from its first command.
+
+| Durations in ticks | Cases | FM key writes | OKI attack updates | OKI offsets |
+| --- | ---: | ---: | ---: | ---: |
+| 6, 3, 12, 6, 24, 3, 6, 3 | 16 | 3246 | 128 | 1120 |
+| 3, 12, 6, 6, 3, 12, 3 | 4 | 646 | 28 | 176 |
+| 48, 96, 192, 3, 6 | 4 | 404 | 20 | 100 |
+
+All comparisons matched. The first set uses TEMPO 256 or 200, eight FM
+channels and V1–4. Keep GATE 192 or change FM1, FM2 or FM5 before
+attacks 2–7 to 0, 128, 255, 255, 86 and 192. At TEMPO 256 the second
+attack's V1 retry gap was 7842 clocks without a change and 8455 with
+GATE 0 on FM1. Accounting for the 12-clock decrease in multiply work
+gives 625 clocks for the opcode. A repeat of GATE 255 at attack 5
+also incurs this cost. Charge the next write gap and the update workload.
+
+Use the preceding note's gate to decide whether a final Key Off shares
+the new attack. Use the new note's duration and factor to compute its
+own release. For example, at update 54 FM1 writes Key Off then Key On,
+even though its new factor is 86. The new note releases at 55 and 56.
+
+The second set combines GATE and TEMPO changes on the same update,
+including both commands on FM3, with V2 absent. Both sets use two-byte
+and 2048-byte phrases. The long set uses six or eight FM channels,
+TEMPO 256 or 224, V1/2/4 and simultaneous GATE changes on multiple FM
+tracks. It uses an eight-second capture and only short phrases because
+the long waits would invalidate the always-busy assumption.
+
+All 17571 prior relative offsets still match saved traces. This estimate
+requires synchronous notes on the default table. Independent rhythms,
+alternate duration tables and exact FM sub-update timestamps remain open.

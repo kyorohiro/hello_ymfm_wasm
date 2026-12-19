@@ -179,7 +179,8 @@ await song.play();
   [startup load](VERIFICATION.md#sf2ce-startup-phase) for dense FM setups and
   [polling between regular attacks](VERIFICATION.md#sf2ce-polling-between-attacks) at [fixed tempos from 96 to 256](VERIFICATION.md#sf2ce-polling-at-different-tempos)
   and on [mid-song TEMPO writes before NOTE](VERIFICATION.md#sf2ce-tempo-writes-before-note).
-  [Per-channel GATE settings](VERIFICATION.md#sf2ce-gate-work-between-oki-writes) affect the spacing of OKI writes during regular three-tick attacks.
+  [Per-channel GATE settings](VERIFICATION.md#sf2ce-gate-work-between-oki-writes) affect the spacing of OKI writes. The estimate also covers
+  [variable note durations and mid-song GATE writes](VERIFICATION.md#sf2ce-variable-note-durations) when tracks attack together.
   A short sample can finish and play
   again during that interval.
   Trace entries for effects use the latest score time and a null PC.

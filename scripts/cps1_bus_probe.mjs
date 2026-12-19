@@ -10,12 +10,12 @@ import {OkiSlots425,okiStop425} from '../docs/synth-cps1/sequencer/oki-audition.
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
 import {slotOrder} from '../docs/synth-cps1/sequencer/song-header.js';
 
-const timing=['--retry425','--skip425','--active425','--mixed425','--phase425','--holdout425','--steady425','--alternate425','--tempo425','--change425','--gate425'].includes(process.argv[2]);
-function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[],gate=192) {
+const timing=['--retry425','--skip425','--active425','--mixed425','--phase425','--holdout425','--steady425','--alternate425','--tempo425','--change425','--gate425','--duration425'].includes(process.argv[2]);
+function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[],gate=192,durations) {
   const version=early?'2.00':'4.25', base=early?0x1f16:0x23b6;
   const fmInstrumentTable=early?demoFm200:demoFm425;
   const okiInstrumentTable=Uint8Array.from([0,1,2,3,4].flatMap(i=>[128,i,0,0]));
-  const notes=Array.from({length:['--steady425','--alternate425','--tempo425','--change425','--gate425'].includes(process.argv[2])?12:3},(_,i)=>'NOTE '+(13+i%3)+', 1');
+  const notes=durations?.map((d,i)=>'NOTE '+(13+i%3)+', '+d) ?? Array.from({length:['--steady425','--alternate425','--tempo425','--change425','--gate425'].includes(process.argv[2])?12:3},(_,i)=>'NOTE '+(13+i%3)+', 1');
   const tracks=slotOrder.flatMap((slot,i)=>{
     if(i<8 && !channels.includes(i+1)) return [];
     if(i>=8 && voices && !voices.includes(i-7)){
@@ -29,7 +29,7 @@ function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[],
     }
     const setup=i<8?['INSTR 0','OCTAVE 3','GATE '+(Array.isArray(gate)?gate[i]:gate)]:['INSTR '+(i-7)];
     const line=notes.flatMap((note,index)=>[
-      ...changes.filter(([track,attack])=>track===slot && attack===index+1).map(([, ,value])=>'TEMPO '+value),
+      ...changes.filter(([track,attack])=>track===slot && attack===index+1).map(([, ,value,op='TEMPO'])=>op+' '+value),
       note
     ]);
     return ['TRACK '+slot,'TEMPO '+tempo,...setup,'REST 1',...line,'REST 1','END'];
@@ -84,8 +84,8 @@ function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[],
     }
   }
   const checks={};
-  if(changes.length || process.argv[2]==='--gate425')checks.attackUpdates=attackUpdates;
-  if(process.argv[2]==='--gate425')
+  if(changes.length || durations || process.argv[2]==='--gate425')checks.attackUpdates=attackUpdates;
+  if(durations || process.argv[2]==='--gate425')
     checks.keyUpdates=expected.filter(([,register])=>register===8).map(([u,,value])=>[u,value]);
   return {...checks,name:'bus-'+tempo+'-'+channels.join(''),early,patch,end,expected,...(timing?{retries,transitions,restarts,elapsed,lengths:Array(4).fill(busy?2048:2)}:{})};
 }
@@ -95,6 +95,33 @@ if (process.argv[2]==='--saved-status') {
   const [,tempo,channels]=name.split('-');
   const {expected}=fixture(false,Number(tempo),Array.from(channels,Number),polls);
   console.log(JSON.stringify(expected.filter(([,port])=>port===0xf002).map(([u,,v])=>[u,v])));
+} else if(process.argv[2]==='--duration425'){
+  const batches=[];
+  for(const slot of ['none','FM1','FM2','FM5'])for(const tempo of [256,200])for(const busy of [false,true]){
+    const changes=slot==='none'?[]:[[2,0],[3,128],[4,255],[5,255],[6,86],[7,192]].map(([i,v])=>[slot,i,v,'GATE']);
+    const batch=fixture(false,tempo,[1,2,3,4,5,6,7,8],null,busy,[1,2,3,4],null,changes,192,[2,1,3,2,4,1,2,1]);
+    batch.name+='-'+slot+'-'+batch.lengths[0];
+    batches.push(batch);
+  }
+  // Change both controls on an attack, including two writes on FM3.
+  for(const tempo of [128,240])for(const busy of [false,true]){
+    const changes=[['FM3',2,224],['FM3',2,171,'GATE'],['FM2',4,1,'GATE'],
+      ['OKI1',4,160],['FM6',4,254,'GATE'],['FM3',5,64,'GATE'],['FM6',6,192]];
+    const batch=fixture(false,tempo,[1,2,3,4,5,6,7],null,busy,[1,3,4],null,changes,128,[1,3,2,2,1,3,1]);
+    batch.name+='-both-'+batch.lengths[0];
+    batches.push(batch);
+  }
+  // Long notes outlast the synthetic busy phrase. Use the short bank.
+  for(const tempo of [256,224])for(const n of [6,8]){
+    const fm=Array.from({length:n},(_,i)=>i+1);
+    const changes=[['FM1',2,255,'GATE'],['FM4',2,0,'GATE'],['FM6',3,127,'GATE'],
+      ['FM1',4,64,'GATE'],['FM2',4,255,'GATE']];
+    const batch=fixture(false,tempo,fm,null,false,[1,2,4],null,changes,192,[5,6,7,1,2]);
+    batch.name+='-long';
+    batch.benchSeconds=8;
+    batches.push(batch);
+  }
+  console.log(JSON.stringify(batches));
 } else if(process.argv[2]==='--gate425'){
   const batches=[];
   for(const tempo of [256,128,224])for(const gate of [128,0,85,86,170,171,255]){
