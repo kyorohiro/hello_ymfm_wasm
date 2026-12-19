@@ -7,7 +7,7 @@ import test from 'node:test';
 // MAME SF2CE observations for the generated scores, no ROM required.
 // See docs/synth-cps1/sequencer/VERIFICATION.md, variable note durations.
 const probe=fileURLToPath(new URL('./cps1_bus_probe.mjs',import.meta.url));
-const batches=['--duration425','--table425','--table-edge425','--rhythm425','--poly425','--poly-busy425','--poly-effect425','--poly-resume425'].flatMap(mode=>
+const batches=['--duration425','--table425','--table-edge425','--rhythm425','--poly425','--poly-busy425','--poly-effect425','--poly-resume425','--poly-replace425'].flatMap(mode=>
   JSON.parse(execFileSync(process.execPath,[probe,mode],{maxBuffer:4*1024*1024})));
 for(const [name,updates,offsets] of [
   ['bus-256-12345678-both-2',[3,6,10,28,37,39,42],[25770,28384,28360,27799,25505,28256,26508]],
@@ -102,7 +102,7 @@ test('SF2CE effect checks and timer service between OKI voices',()=>{
 });
 
 test('SF2CE restores the loop priority and restarts the original sample',()=>{
-  const cases=batches.filter(b=>b.resumeLoop);
+  const cases=batches.filter(b=>b.resumeLoop && b.challenger===undefined);
   assert.equal(cases.length,32);
   for(const {name,resumeLoop:[voice,size],ownership,priorities,okiUpdates} of cases){
     const mask=1<<(voice-1);
@@ -113,5 +113,21 @@ test('SF2CE restores the loop priority and restarts the original sample',()=>{
     assert.deepEqual(okiUpdates.filter(([,v])=>v===0x85 || v===0x86),
       expected.flatMap(([u,p])=>Array(2).fill([u,p===5?0x86:0x85])),name);
     assert.ok(!okiUpdates.some(([u,v])=>u>=4 && v===128+voice),name);
+  }
+});
+
+test('SF2CE competing loops compare the active and saved priorities separately',()=>{
+  const cases=batches.filter(b=>b.challenger!==undefined);
+  assert.equal(cases.length,48);
+  for(const {name,resumeLoop:[voice],challenger:rank,savedWrites,priorities,okiUpdates} of cases){
+    const mask=16<<(voice-1);
+    const saved=[[4,2,0x85,mask]];
+    if(rank>=2)saved.push([10,rank,0x87,mask]);
+    assert.deepEqual(savedWrites,saved,name);
+    const first=rank>=5?10:14;
+    const winner=rank>=2?rank:2;
+    assert.deepEqual(priorities,[[4,2],[7,5],[first,winner],[first+34,winner],[first+68,winner]],name);
+    assert.deepEqual(okiUpdates.filter(([u,v])=>u>7 && (v===0x85 || v===0x87)),
+      [first,first+34,first+68].flatMap(u=>Array(2).fill([u,rank>=2?0x87:0x85])),name);
   }
 });

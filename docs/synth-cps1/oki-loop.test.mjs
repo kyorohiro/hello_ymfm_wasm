@@ -14,6 +14,35 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
   });
   t.after(()=>{for(const key of ['sampleRate','currentFrame','AudioWorkletProcessor','registerProcessor'])delete globalThis[key];});
   await import('./oki-worklet.js');
+  await t.test('SF2CE keeps, defers or immediately starts a competing loop',async()=>{
+    for(const priority of [0,1,2,4,5,6]){
+      const audio=new Processor();
+      const send=data=>audio.port.onmessage({data});
+      const rom=new Uint8Array(0x40000);
+      for(const id of [5,6,7])rom.set([0,id*16,0,0,id*16,63],8*id);
+      const api=createSequenceApi({
+        prepare:rom=>send({rom,epoch:1}),
+        write(_,commands,ticket,loops,retries){send({commands,ticket,loops,retries});},
+        stop:()=>send({epoch:2,commands:[120]})
+      });
+      const song=api.sequence.create({OKI1:[['REST',3],['END']]},{okiMode:'driver',sampleBank:rom});
+      await song.step();
+      song.effect(1,5,{priority:2,loop:true});
+      song.effect(1,6,{priority:5});
+      assert.equal(song.effect(1,7,{priority,loop:true}),priority>=5);
+      assert.equal(audio.chip.voices[0].sample,priority>=5?7:6);
+      const winner=priority>=2?7:5;
+      assert.equal(song.getState().oki.slots[0].saved.phrase,winner);
+      for(let n=0;n<10;n++)audio.process([],[[new Float32Array(128),new Float32Array(128)]]);
+      assert.equal(audio.chip.voices[0].sample,winner);
+      for(const {voices,ticket,local} of messages.splice(0)){
+        if(voices)api.reportOki(ticket,voices.reduce((m,v,i)=>m|(v.playing<<i),0),local);
+      }
+      assert.equal(song.getState().oki.slots[0].priority,Math.max(2,priority));
+      song.stop();
+      messages.length=0;
+    }
+  });
   await t.test('SF2CE handoff retry follows the active track count even on a silent END',async()=>{
     const audio=new Processor();
     const rom=new Uint8Array(0x40000);

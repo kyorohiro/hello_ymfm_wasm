@@ -2540,3 +2540,39 @@ All 1310 offsets relative to the first write in each batch matched
 including timer service. Simultaneous saved loops on different voices
 and replacement of the saved loop during interruption remain outside
 this matrix.
+
+### SF2CE competing loops during interruption
+
+```sh
+python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-poly-replace425
+node --test scripts/cps1_bus_probe.test.mjs docs/synth-cps1/oki-loop.test.mjs
+python3 -B scripts/probe_cps1_hoot_test.py
+```
+
+Repeat the outer and FM2 schedules above at TEMPO 256 on each voice.
+Start loop 5 at priority 2 on frame 35, then interrupt it with the
+400-byte one-shot 6 at priority 5 on frame 38. On frame 41 (update 10)
+send command $27 for a different 2048-byte loop, phrase 7.
+
+| Requested priority | Action on update 10 | Next loop starts |
+| --- | --- | --- |
+| 0 or 1 | Keep the saved phrase 5 | 5 at updates 14, 48, 82 |
+| 2 or 4 | Save phrase 7 while phrase 6 continues | 7 at updates 14, 48, 82 |
+| 5 or 6 | Stop phrase 6 and start phrase 7 immediately | 7 at updates 10, 44, 78 |
+
+The two equalities matter. Matching the saved priority replaces the
+pending loop. Matching the active priority interrupts the one-shot.
+For the deferred path the Z80 writes the saved priority, sample select
+and trigger bytes at $D444–$D446 plus 16 times the zero-based voice
+index (PCs $0347, $034A, $034D). There is no OKI command for the
+replacement at that point. The comparison checks those RAM writes
+independently of the active priority and sample output.
+
+All 48 MAME traces matched 240 saved-record bytes, 240 active-priority
+writes, 112 ownership writes, 144 FM key writes and 4720 OKI commands.
+All 688 Stop-to-start gaps, 1008 retries and 390 transitions matched.
+The 2086 relative offsets also matched including timer service.
+A separate AudioWorklet test covers all six priorities on V1 and checks
+both the playing phrase and the priority returned to the host. The
+same timing calibration and playback limits as the interruption probe
+apply. Multiple simultaneous loop returns are outside this matrix.

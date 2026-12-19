@@ -21,6 +21,15 @@ class Retry425Test(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'OKI command 4'):
             preview_offsets(log.replace('06DB W F002 82','06DB W F002 83'),batch)
 
+    def test_saved_loop_change_without_an_audio_write(self):
+        log = '\n'.join(f'CPS1BUS 0 0 {pc} W {port} {value}' for pc,port,value in [
+            ('00CA','D047','00'), ('0347','D464','02'),
+            ('034A','D465','87'), ('034D','D466','40')])
+        batch=dict(resumeLoop=[3,400],savedWrites=[[0,2,135,64]],priorities=[],elapsed=[])
+        self.assertEqual(preview_offsets(log,batch),[])
+        with self.assertRaisesRegex(ValueError,'Saved loop writes'):
+            preview_offsets(log.replace('D465 87','D465 85'),batch)
+
     def test_attack_update_independent_of_write_gap(self):
         log = '\n'.join(['CPS1BUS 0 0 00CA W D047 00', 'CPS1BUS 0 1 00CA W D047 01',
                          'CPS1BUS 0 2 06E1 W F002 10', 'CPS1BUS 0 3 06FB W F002 10'])
