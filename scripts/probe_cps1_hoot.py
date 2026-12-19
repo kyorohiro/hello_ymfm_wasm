@@ -558,18 +558,28 @@ def effect_sequence(records):
                 lengths=[2]*4+[240,160,120],observe=True)
 
 
-def check_retry425(log,expected):
+def check_retry425(log,expected,transitions=None):
     """Compare the Synth's musical paths, counting observed timer service separately."""
-    actual = []
-    pending = None
+    actual, gaps, timers = [], [], []
+    pending = previous = None
     interrupted = 0
+    def interval(start,end):
+        nonlocal interrupted
+        if timers not in ([],['10','11','14']):
+            raise ValueError('Unexpected timer service')
+        gap = ((end-start)*3579545 + 5*10**17)//10**18
+        if timers:
+            gap -= 570
+            interrupted += 1
+        return gap
+
     for line in log.splitlines():
         if not line.startswith('CPS1BUS '):
             continue
         _,sec,frac,pc,access,port,data = line.split()
         if access != 'W':
             continue
-        if pending and port == 'F000' and data in ('10','11','14'):
+        if (pending or previous) and port == 'F000' and data in ('10','11','14'):
             timers.append(data)
         if port != 'F002':
             continue
@@ -577,19 +587,22 @@ def check_retry425(log,expected):
         if pc == '06E1':
             if pending:
                 raise ValueError('Missing prior retry')
+            mask = int(data,16)>>4
+            if previous and mask == previous[1]*2:
+                gaps.append([mask,interval(previous[0],time)])
+            previous = None
             pending = time,data
-            timers = []
+            timers.clear()
         elif pc == '06FB':
             if not pending or pending[1] != data:
                 raise ValueError('Unpaired trigger')
-            if timers not in ([],['10','11','14']):
-                raise ValueError('Unexpected timer service')
-            gap = ((time-pending[0])*3579545 + 5*10**17)//10**18
-            if timers:
-                gap -= 570
-                interrupted += 1
-            actual.append([int(data,16)>>4,gap])
+            mask = int(data,16)>>4
+            actual.append([mask,interval(pending[0],time)])
             pending = None
+            previous = time,mask
+            timers.clear()
+    if transitions is not None and gaps != transitions:
+        raise ValueError(f'Wrong inter-slot timing: {gaps} vs {transitions}')
     if pending or actual != expected:
         raise ValueError(f'Wrong BGM retry timing: {actual} vs {expected}')
     return interrupted
@@ -599,8 +612,8 @@ def verify_retry425(root):
     batches = json.loads(subprocess.check_output(['node',scripts/'cps1_bus_probe.mjs','--retry425']))
     for batch in batches:
         log = run(root,'sf2ce',1,dict(batch,okiControls=True,lengths=[2]*4))
-        extra = check_retry425(log,batch['retries'])
-        print(batch['name'],len(batch['retries']),'base gaps matched, timer service:',extra,flush=True)
+        extra = check_retry425(log,batch['retries'],batch['transitions'])
+        print(batch['name'],len(batch['retries']),'retries,',len(batch['transitions']),'transitions matched, timer service:',extra,flush=True)
 
 
 def check_loop425(log):

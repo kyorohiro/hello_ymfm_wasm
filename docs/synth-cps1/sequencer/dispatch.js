@@ -59,38 +59,45 @@ export function effectRetries(groups) {
 
 // Measured paths without timer service. Unclassified FM paths retain
 // the short baseline rather than extrapolating a cost per register.
-export function musicRetryClocks(registers,voice) {
-  const ch=2*(voice-1);
+function fmWorkClocks(registers,ch) {
   const note=[96+ch,104+ch,112+ch,120+ch,40+ch,48+ch,8];
   const keyOff=registers.length===8 && registers[0]===8;
   const offset=keyOff ? 1 : 0;
   if(registers.length===7+offset && note.every((r,i)=>registers[i+offset]===r))
-    return keyOff ? 8029 : 7783;
-  return 582;
+    return keyOff ? 7447 : 7201;
+  return 0;
 }
 
 // SF2CE polls once, then visits OKI1, FM1, retry 1, FM2, OKI2, ...
 // A retry is a second select/trigger pair, never another stop or score fetch.
 export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,slots) {
   // A manual Step may have sent the first pair in a previous batch.
-  let intervening;
+  let intervening, previousRetry;
   function takeRetry() {
     const {item,commands,voice:target} = slots.retry;
-    const retryClocks=intervening && musicRetryClocks(intervening,target);
+    const delayClocks=intervening && 582+fmWorkClocks(intervening,2*target-2);
+    previousRetry={target,registers:[]};
     intervening=undefined;
     slots.retry = null;
-    return [{...item,mnemonic:'OKI retry',bytes:null,operands:[]},{writes:[],commands,retryClocks}];
+    return [{...item,mnemonic:'OKI retry',bytes:null,operands:[]},{writes:[],commands,delayClocks}];
   }
   if (slots && !frame.subtick) slots.beginUpdate(frame.tick);
   for (const item of eventsForTick(frame)) {
     if (slots?.retry && frame.executionOrder.indexOf(item.slot) >=
         frame.executionOrder.indexOf('FM'+(2*slots.retry.voice))) yield takeRetry();
     const result = dispatch(item,audible,version,phrases,voice,attenuation,slots);
-    if (intervening) for(const w of result.writes)intervening.push(w.register);
+    const registers=intervening ?? previousRetry?.registers;
+    if (registers) for(const w of result.writes)registers.push(w.register);
     if (slots && result.commands.length) {
+      const target=Number(item.slot.slice(3));
+      // Measured from the previous retry trigger to the next idle slot's
+      // trigger. Skipped slots and Stop-before-start paths are unmeasured.
+      if(previousRetry?.target===target-1 && result.commands.length===2)
+        result.delayClocks=1863+fmWorkClocks(previousRetry.registers,2*target-3);
+      previousRetry=undefined;
       intervening=[];
       slots.retry = {item:{...item,tick:frame.tick,timeMs:frame.timeMs},
-        voice:Number(item.slot.slice(3)),commands:result.commands.slice(-2)};
+        voice:target,commands:result.commands.slice(-2)};
     }
     yield [item,result];
   }

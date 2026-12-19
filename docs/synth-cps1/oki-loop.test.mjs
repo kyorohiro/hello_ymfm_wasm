@@ -14,7 +14,7 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
   t.after(()=>{for(const key of ['sampleRate','currentFrame','AudioWorkletProcessor','registerProcessor'])delete globalThis[key];});
   await import('./oki-worklet.js');
   await t.test('SF2CE retries start a second short phrase only after the first ended',async()=>{
-    for(const fm of [false,true]){
+    for(const fm of [0,1,2]){
       const audio=new Processor(), starts=[], batches=[];
       const send=data=>audio.port.onmessage({data});
       const rom=new Uint8Array(0x40000);
@@ -31,7 +31,7 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
       const notes=[['REST',1],['NOTE',13,1],['NOTE',14,1],['REST',1],['END']];
       const music=[['TEMPO',256],['INSTR',0],...notes];
       const tracks={OKI1:music,OKI2:music};
-      if(fm)tracks.FM1=[['TEMPO',256],['INSTR',0],['OCTAVE',3],['GATE',192],...notes];
+      if(fm)tracks['FM'+fm]=[['TEMPO',256],['INSTR',0],['OCTAVE',3],['GATE',192],...notes];
       const song=api.sequence.create(tracks,{okiMode:'driver',sampleBank:rom});
       let frame=0;
       const start=audio.chip.startVoice.bind(audio.chip);
@@ -43,15 +43,17 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
         }
       };
       for(let i=0;i<=3;i++)await song.step();
-      assert.deepEqual(batches.at(-1),[{offset:2,clocks:fm?7783:582},{offset:6,clocks:582}]);
-      render(128);
-      assert.deepEqual(starts,fm?[[0,0],[104,0],[104,1]]:[[0,0],[8,1]]);
+      assert.deepEqual(batches.at(-1),[{offset:2,clocks:fm===1?7783:582},{offset:4,clocks:fm===2?9064:1863},{offset:6,clocks:582}]);
+      render(160);
+      assert.deepEqual(starts,fm===1?[[0,0],[104,0],[129,1]]:[[0,0],[fm===2?129:33,1]]);
       for(let i=4;i<=6;i++)await song.step();
-      assert.equal(batches.at(-1)[0].clocks,fm?8029:582);
+      assert.equal(batches.at(-1)[0].clocks,fm===1?8029:582);
+      // No busy report between steps, so the second batch includes Stop.
+      assert.equal(batches.at(-1).length,2);
       const beforeStop=starts.length;
       song.stopEffects(1);
       render(160);
-      assert.deepEqual(starts.slice(beforeStop),[[128+(fm?108:8),1]]);
+      assert.deepEqual(starts.slice(beforeStop),[[160+(fm===1?108:8),1]]);
       assert.equal(audio.chip.readStatus()&15,0);
       assert.equal(starts.at(-1)[1],1);
       song.effect(1,1);

@@ -32,20 +32,25 @@ function fixture(early,tempo,channels,polls) {
   const score=Cps1Score.fromBinary(bytes,{base,version,fmInstrumentTable,okiInstrumentTable});
   const clock=new PlaybackClock(early), expected=[], slots=early ? null : new OkiSlots425(), audible=new Set();
   let end;
-  const retries=[];
+  const retries=[],transitions=[];
   while(!score.ended){
     const frame=clock.advance(score,{live:true});
     if(frame.fault) throw Error(frame.fault.message);
     const update=frame.timeMs/16;
     if(frame.tick===12 && !frame.subtick) end=update;
+    // Synthetic two-byte samples finish well before the next attack.
+    if (process.argv[2]==='--retry425') slots.busy=0;
     if (polls && Object.hasOwn(polls,update)) slots.busy = polls[update]&15;
     for (const [event,result] of dispatchTick(frame,audible,version,[1,2,3,4],1,0,slots)) {
-      if(result.retryClocks)retries.push([result.commands[1]>>4,result.retryClocks]);
+      if(result.delayClocks){
+        const gaps=event.mnemonic==='OKI retry'?retries:transitions;
+        gaps.push([result.commands.at(-1)>>4,result.delayClocks]);
+      }
       for(const value of result.commands) expected.push([update,0xf002,value]);
       for(const {register,value} of event.fmPreview?.writes ?? []) expected.push([update,register,value]);
     }
   }
-  return {name:'bus-'+tempo+'-'+channels.join(''),early,patch,end,expected,...(process.argv[2]==='--retry425'?{retries}:{})};
+  return {name:'bus-'+tempo+'-'+channels.join(''),early,patch,end,expected,...(process.argv[2]==='--retry425'?{retries,transitions}:{})};
 }
 
 if (process.argv[2]==='--saved-status') {
@@ -57,7 +62,7 @@ if (process.argv[2]==='--saved-status') {
 }
 
 if(process.argv[2]==='--retry425'){
-  const layouts=[[4],[1],[3],[5],[7],[1,2,3,4,5,6,7,8]];
+  const layouts=[[1],[2],[3],[4],[5],[6],[7],[8],[1,2,3,4,5,6,7,8]];
   console.log(JSON.stringify(layouts.map(channels=>fixture(false,256,channels))));
   process.exit(0);
 }

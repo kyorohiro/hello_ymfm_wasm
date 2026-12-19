@@ -109,7 +109,7 @@ export function createSequenceApi(host) {
         const skipped = item.okiPreview?.tied ? 'tie' : group.blocked ? 'effect' : group.volumeSkipped ? 'volume' : null;
         if (!group.writes.length && !group.commands.length && !skipped) continue;
         writes.push(...group.writes);
-        if (group.retryClocks) retries.push({offset:commands.length,clocks:group.retryClocks});
+        if (group.delayClocks) retries.push({offset:commands.length,clocks:group.delayClocks});
         commands.push(...group.commands);
         trace.push({tick:item.tick ?? frame.tick,timeMs:item.timeMs ?? frame.timeMs,slot:item.slot,pc:item.pc,
           mnemonic:skipped ? 'NOTE skipped · '+skipped : item.mnemonic,

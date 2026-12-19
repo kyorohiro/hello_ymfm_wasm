@@ -171,7 +171,8 @@ await song.play();
   consumes no additional score instruction. The chip ignores busy starts.
   Both requests retain their score timestamp in the trace. The audio worklet
   [delays the retry](VERIFICATION.md#sf2ce-initial-and-music-retry-timing)
-  according to the intervening FM writes. A short sample can finish and play
+  and the next adjacent idle voice according to intervening FM writes.
+  A short sample can finish and play
   again during that interval.
   Trace entries for effects use the latest score time and a null PC.
 - Export and CLI replay use the selected routing and sample lengths at 1 MHz

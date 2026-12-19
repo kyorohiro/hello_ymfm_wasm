@@ -358,7 +358,7 @@ export function setupSequencer($, audio) {
       const writes = [], okiCommands = [], groups = [], retries = [];
       for (const [item,result] of dispatchTick(frame,audibleSlots,$('seqVersion').value,phrases,Number(voice.value),Number(attenuation.value),fade ? slots : null)) {
         writes.push(...result.writes);
-        if (result.retryClocks) retries.push({offset:okiCommands.length,clocks:result.retryClocks});
+        if (result.delayClocks) retries.push({offset:okiCommands.length,clocks:result.delayClocks});
         okiCommands.push(...result.commands);
         const row = table.insertRow();
         const line = binary ? address(item.pc) : lines.get(item.pc);

@@ -1935,16 +1935,24 @@ All 32 SF2CE handoffs restored priority 1. The longer median on short loops refl
 
 ### SF2CE initial and music retry timing
 
-Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-retry425` with the local SF2CE set. The [fixture generator](../../../scripts/cps1_bus_probe.mjs) supplies original notes, instrument tables and the [probe](../../../scripts/probe_cps1_hoot.py) uses two-byte OKI phrases. MAME runs the 4.25 Z80 driver. Each of V1–V4 plays three notes (13, 14, 15) at TEMPO 256. The six FM layouts are FM4 only, each of FM1, FM3, FM5 and FM7 alone, and all eight. FM uses instrument 0, octave 3 and gate 192.
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-retry425` with the local SF2CE set. The [fixture generator](../../../scripts/cps1_bus_probe.mjs) supplies original notes, instrument tables and the [probe](../../../scripts/probe_cps1_hoot.py) uses two-byte OKI phrases. MAME runs the 4.25 Z80 driver. Each of V1–V4 plays three notes (13, 14, 15) at TEMPO 256. The nine layouts exercise FM1 through FM8 individually and then all eight together. FM uses instrument 0, octave 3 and gate 192.
 
-Measure the gap between trigger writes to $F002 at PCs $06E1 and $06FB in 3,579,545 Hz clocks. All 72 matched the following base delays after accounting for timer service.
+Measure the gap between trigger writes to $F002 at PCs $06E1 and $06FB in 3,579,545 Hz clocks. All 108 matched the following base delays after accounting for timer service.
 
 | Intervening odd FM slot | Cases | Base clocks |
 | --- | ---: | ---: |
-| No FM writes | 48 | 582 |
+| No FM writes | 84 | 582 |
 | Four TL writes, KC, KF, Key On | 8 | 7783 |
 | Key Off followed by the same attack | 16 | 8029 |
 
-In 13 gaps the timer register sequence $10, $11, $14 added 570 clocks (three each for FM5 and FM7, seven with all channels). The probe checks the register sequence and the elapsed time. Browser playback uses the base delays only. Other FM paths provisionally use 582 clocks. Initial interactive effects use the 719-clock interval observed in the effect loop tests.
+Also measure from the retry at $06FB to the next adjacent voice trigger at $06E1 in the same update. FM2 sits between V1 and V2, FM4 between V2 and V3, and FM6 between V3 and V4. All 81 gaps matched after accounting for timer service.
 
-The [worklet regression](../oki-loop.test.mjs) counts actual voice starts at 48 kHz. Without FM1, the retry at frame 8 finds V1 busy. With FM1, the retry at frame 104 starts V1 again. A Stop before the next retry cancels V1 while preserving the queued V2 attack. Times are rounded to audio frames. Later OKI pairs in a batch follow the preceding retry without additional inter-slot cost. Manual instruction stepping across batches supplies its own delay. Trace exports keep score time and do not measure audio delivery.
+| Intervening even FM slot | Cases | Base clocks |
+| --- | ---: | ---: |
+| No FM writes | 63 | 1863 |
+| Four TL writes, KC, KF, Key On | 6 | 9064 |
+| Key Off followed by the same attack | 12 | 9310 |
+
+Across both measurements, the timer register sequence $10, $11, $14 added 570 clocks in 33 gaps (three each for FM1 through FM7 alone and twelve with all channels). The probe checks the register sequence and the elapsed time. Browser playback uses the base delays only. Unclassified FM paths provisionally use the corresponding no-write delay. Initial interactive effects use the 719-clock interval observed in the effect loop tests.
+
+The [worklet regression](../oki-loop.test.mjs) counts actual voice starts at 48 kHz. Without FM1, the retry at frame 8 finds V1 busy. With FM1, the retry at frame 104 starts V1 again. A Stop before the next retry cancels V1 while preserving the queued V2 attack. Times are rounded to audio frames. V2 starts at frame 33 without FM and frame 129 with either FM1 or FM2. Only FM1 delays the V1 retry. The preview applies the inter-slot delay only to adjacent starts without a preceding Stop on the destination. Skipped slots and Stop-before-start timing remain unmeasured. Manual instruction stepping across batches supplies its own delay. Trace exports keep score time and do not measure audio delivery.

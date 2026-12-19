@@ -6,6 +6,15 @@ from probe_cps1_hoot import check_retry425, check_loop425, check_concurrent200, 
 
 
 class Retry425Test(unittest.TestCase):
+    def test_adjacent_slots(self):
+        log = '\n'.join(f'CPS1BUS 0 {t*279365114840} {pc} W F002 {data}'
+                        for t,pc,data in [(0,'06E1','10'),(582,'06FB','10'),
+                                          (2445,'06E1','20'),(3027,'06FB','20')])
+        retries = [[1,582],[2,582]]
+        self.assertEqual(check_retry425(log,retries,[[2,1863]]),0)
+        with self.assertRaisesRegex(ValueError,'inter-slot'):
+            check_retry425(log,retries,[[2,1864]])
+
     def test_timer_service(self):
         log = '\n'.join([
             'CPS1BUS 0 0 06E1 W F002 10',
