@@ -7,7 +7,7 @@ import test from 'node:test';
 // MAME SF2CE observations for the generated scores, no ROM required.
 // See docs/synth-cps1/sequencer/VERIFICATION.md, variable note durations.
 const probe=fileURLToPath(new URL('./cps1_bus_probe.mjs',import.meta.url));
-const batches=['--duration425','--table425','--table-edge425','--rhythm425','--poly425','--poly-busy425','--poly-effect425'].flatMap(mode=>
+const batches=['--duration425','--table425','--table-edge425','--rhythm425','--poly425','--poly-busy425','--poly-effect425','--poly-resume425'].flatMap(mode=>
   JSON.parse(execFileSync(process.execPath,[probe,mode],{maxBuffer:4*1024*1024})));
 for(const [name,updates,offsets] of [
   ['bus-256-12345678-both-2',[3,6,10,28,37,39,42],[25770,28384,28360,27799,25505,28256,26508]],
@@ -99,4 +99,19 @@ test('SF2CE effect checks and timer service between OKI voices',()=>{
   assert.deepEqual(find('outer-400-2').transitions.slice(3,5),[[8,4888],[4,3373]]);
   assert.deepEqual(find('outer-800-4').transitions[6],[8,5124]);
   assert.deepEqual(find('fm2-800-1').elapsed[5],[160,742,3059,3219,3801]);
+});
+
+test('SF2CE restores the loop priority and restarts the original sample',()=>{
+  const cases=batches.filter(b=>b.resumeLoop);
+  assert.equal(cases.length,32);
+  for(const {name,resumeLoop:[voice,size],ownership,priorities,okiUpdates} of cases){
+    const mask=1<<(voice-1);
+    const resume=size===400?14:19;
+    assert.deepEqual(ownership,[[4,mask],[7,mask]],name);
+    const expected=[[4,2],[7,5],[resume,2],[resume+34,2],[resume+68,2]];
+    assert.deepEqual(priorities,expected,name);
+    assert.deepEqual(okiUpdates.filter(([,v])=>v===0x85 || v===0x86),
+      expected.flatMap(([u,p])=>Array(2).fill([u,p===5?0x86:0x85])),name);
+    assert.ok(!okiUpdates.some(([u,v])=>u>=4 && v===128+voice),name);
+  }
 });

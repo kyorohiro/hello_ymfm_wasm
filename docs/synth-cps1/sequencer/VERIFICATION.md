@@ -2498,3 +2498,45 @@ and 2769 OKI bytes by update and order. The 429 Stop-to-start gaps,
 585 retries and 297 transitions matched after removing timer service.
 All 1311 relative offsets matched including timer service. Looping and
 replacement effects are outside this matrix.
+
+### SF2CE interrupted loops over independent tracks
+
+```sh
+python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-poly-resume425
+node --test scripts/cps1_bus_probe.test.mjs docs/synth-cps1/oki-loop.test.mjs
+```
+
+Repeat the outer, rotate, FM2 and FM4 scores at TEMPO 256 for V1–V4.
+On video frame 35 command $25 starts a 2048-byte looping phrase 5
+(priority 2). Frame 38 sends $26 for one-shot phrase 6 (priority 5)
+on the same voice. Check ownership at $D050 and priority at
+$D441 + 16 × (voice − 1) as well as every OKI command.
+
+| One-shot bytes | Loop start | Interruption | First return | Further loop starts |
+| --- | ---: | ---: | ---: | --- |
+| 400 | 4 | 7 | 14 | 48, 82 |
+| 700 | 4 | 7 | 19 | 53, 87 |
+
+Numbers are driver updates from $00CA. The effect keeps ownership.
+Priority returns to 2 and the driver selects phrase 5 again from its
+start. No intervening BGM note on that slot is replayed. This is a
+fresh sample trigger, not a continuation at the interrupted position.
+
+The measured interval from trigger to retry was 757 Z80 clocks on
+first return with the OKI track active, then 719 after the score ended.
+The worklet now uses the same active-track count as direct effects.
+The fixture approximates the returning trigger at 750 + 1333 ×
+(voice − 1) clocks after the poll. Starting the sample at the status
+read instead made the third loop one update early. This calibration
+is specific to these schedules. The worklet rounds delays to audio
+frames. Its test checks a silent track end at 48 kHz. The extended
+post-song observations use the probe, as the Synth stops playback
+at the end of the score.
+
+All 32 MAME traces matched 64 ownership writes, 160 priority writes,
+96 FM key writes and 3016 OKI command bytes by update and order.
+All 424 Stop-to-start gaps, 648 retries and 238 inter-slot gaps matched.
+All 1310 offsets relative to the first write in each batch matched
+including timer service. Simultaneous saved loops on different voices
+and replacement of the saved loop during interruption remain outside
+this matrix.

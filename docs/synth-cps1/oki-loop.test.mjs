@@ -14,6 +14,37 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
   });
   t.after(()=>{for(const key of ['sampleRate','currentFrame','AudioWorkletProcessor','registerProcessor'])delete globalThis[key];});
   await import('./oki-worklet.js');
+  await t.test('SF2CE handoff retry follows the active track count even on a silent END',async()=>{
+    const audio=new Processor();
+    const rom=new Uint8Array(0x40000);
+    rom.set([0,16,0,0,16,1],8);
+    rom.set([0,32,0,0,32,1],16);
+    const api=createSequenceApi({
+      prepare(){},stop(){},
+      write(_,commands,ticket,loops,retries){
+        if(loops)audio.port.onmessage({data:{commands,ticket,loops,retries}});
+      }
+    });
+    const song=api.sequence.create({
+      OKI1:[['TEMPO',256],['REST',1],['END']],
+      OKI2:[['REST',3],['END']]
+    },{okiMode:'driver',sampleBank:rom});
+    await song.step();
+    song.effect(1,1,{priority:2,loop:true});
+    song.effect(1,2,{priority:5});
+    assert.equal(audio.loops[0].handoff,true);
+    function check(clocks){
+      assert.equal(audio.loops[0].retryClocks,clocks);
+      audio.cooldown=0;
+      audio.scan=[];
+      audio.scheduleScan();
+      assert.equal(audio.scan[1].delay,Math.round(48000*(934+clocks)/3579545));
+    }
+    check(757);
+    for(let i=0;i<3;i++)await song.step();
+    check(719);
+    song.stop();
+  });
   await t.test('SF2CE retries start a second short phrase only after the first ended',async()=>{
     for(const fm of [0,1,2]){
       const audio=new Processor(), starts=[], batches=[];

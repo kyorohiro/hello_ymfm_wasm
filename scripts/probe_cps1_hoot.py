@@ -185,6 +185,11 @@ def run(root, game, command, batch=None):
                     space:install_read_tap(0xd050,0xd050,"owner_read",function(a,d) record("R",a,d) end))
                 print("SEND")''')
             env.update(CPS1_RAM_FIRST='D440', CPS1_RAM_LAST='D47F')
+        elif batch and batch.get('resumeLoop'):
+            script = script.replace('if frames == 30 then', '''
+    if frames == 35 then machine.devices[":maincpu"].spaces["program"]:write_u16(0x800180,0x25) end
+    if frames == 38 then machine.devices[":maincpu"].spaces["program"]:write_u16(0x800180,0x26) end
+    if frames == 30 then''')
         elif batch and (batch.get('effect') or batch.get('takeover')):
             frame = 35 if batch.get('takeover') else batch['effect'][1]
             script = script.replace('if frames == 30 then', f"""
@@ -628,7 +633,8 @@ def check_retry425(log,expected,transitions=None,restarts=None):
 def preview_offsets(log,batch,diagnostics=None):
     """Compare trigger and Stop times including interrupts, relative to each first write."""
     writes, phases, updates = [], [], []
-    commands, ownership = [], []
+    commands, ownership, priorities = [], [], []
+    priority_port = f"{0xd441+16*(batch['resumeLoop'][0]-1):04X}" if batch.get('resumeLoop') else None
     keys, register = [], None
     update = -1
     timer = None
@@ -646,6 +652,8 @@ def preview_offsets(log,batch,diagnostics=None):
             keys.append([update,int(value,16)])
         if port=='D047' and pc=='00CA':
             update += 1
+        if port==priority_port and update>=0:
+            priorities.append([update,int(value,16)])
         if port=='D050' and update>=0 and 'ownership' in batch:
             ownership.append([update,int(value,16)])
         if port=='F002' and update>=0 and 'okiUpdates' in batch:
@@ -655,6 +663,8 @@ def preview_offsets(log,batch,diagnostics=None):
             now = int(sec)*10**18+int(frac)
             writes.append(now)
             phases.append(None if timer is None else ((now-timer)*3579545+5*10**17)//10**18)
+    if priority_port and priorities!=batch['priorities']:
+        raise ValueError(f"Effect priorities: {priorities} vs {batch['priorities']}")
     if 'ownership' in batch and ownership!=batch['ownership']:
         raise ValueError(f"Effect ownership: {ownership} vs {batch['ownership']}")
     if 'okiUpdates' in batch and commands!=batch['okiUpdates']:
@@ -698,10 +708,10 @@ def verify_retry425(root,mode='--retry425'):
         residuals.extend(preview_offsets(log,batch,print))
         extra = check_retry425(log,batch['retries'],batch['transitions'],batch['restarts'])
         print(batch['name'],len(batch['restarts']),'restarts,',len(batch['retries']),'retries,',len(batch['transitions']),'transitions matched, timer service:',extra,flush=True)
-    if mode in ('--gate425','--duration425','--table425','--table-edge425','--rhythm425','--poly425','--poly-busy425','--poly-effect425'):
+    if mode in ('--gate425','--duration425','--table425','--table-edge425','--rhythm425','--poly425','--poly-busy425','--poly-effect425','--poly-resume425'):
         print(sum(len(b['keyUpdates']) for b in batches),'YM2151 key writes and',
               sum(len(b['attackUpdates']) for b in batches),'OKI attack updates matched')
-    if mode in ('--poly425','--poly-busy425','--poly-effect425'):
+    if mode in ('--poly425','--poly-busy425','--poly-effect425','--poly-resume425'):
         print(sum(len(b['okiUpdates']) for b in batches),'OKI command bytes matched in order and update,',
               sum(len(b['restarts']) for b in batches),'Stop-to-start intervals matched')
     print('Including timer service:',residuals.count(0),'of',len(residuals),
@@ -1935,7 +1945,7 @@ if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[2] == '--oki-concurrent200':
         verify_concurrent200(Path(sys.argv[1]).resolve())
         sys.exit(0)
-    if len(sys.argv) == 3 and sys.argv[2] in ('--oki-retry425','--oki-skip425','--oki-active425','--oki-mixed425','--oki-phase425','--oki-holdout425','--oki-steady425','--oki-alternate425','--oki-tempo425','--oki-change425','--oki-gate425','--oki-duration425','--oki-table425','--oki-table-edge425','--oki-rhythm425','--oki-poly425','--oki-poly-busy425','--oki-poly-effect425'):
+    if len(sys.argv) == 3 and sys.argv[2] in ('--oki-retry425','--oki-skip425','--oki-active425','--oki-mixed425','--oki-phase425','--oki-holdout425','--oki-steady425','--oki-alternate425','--oki-tempo425','--oki-change425','--oki-gate425','--oki-duration425','--oki-table425','--oki-table-edge425','--oki-rhythm425','--oki-poly425','--oki-poly-busy425','--oki-poly-effect425','--oki-poly-resume425'):
         verify_retry425(Path(sys.argv[1]).resolve(),sys.argv[2].replace('--oki-','--'))
         sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] == '--oki-loop425':
@@ -2015,6 +2025,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

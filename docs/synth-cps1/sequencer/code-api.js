@@ -93,7 +93,7 @@ export function createSequenceApi(host) {
       const commands=groups.flatMap(g=>g.commands);
       if (!commands.length) return;
       recordEffects(groups,mnemonic);
-      host.write([],commands,slots.sent(),slots.loopPairs(),effectRetries(groups));
+      host.write([],commands,slots.sent(),slots.loopPairs(score),effectRetries(groups,score));
     }
     let lastTime=0;
     function advance(single=false) {
@@ -115,7 +115,8 @@ export function createSequenceApi(host) {
           writes:group.writes,commands:group.commands});
       }
       if (trace.length > 1024) trace.splice(0,trace.length-1024);
-      if (commands.length && slots) host.write(writes,commands,slots.sent(),slots.loopPairs(),retries);
+      const refreshLoops=slots?.mask && frame.instructions.some(row=>row.mnemonic==='END');
+      if ((commands.length || refreshLoops) && slots) host.write(writes,commands,slots.sent(),slots.loopPairs(score),retries);
       else if (writes.length || commands.length) host.write(writes,commands);
       delay = frame.delay;
       if (score.ended) {
@@ -145,7 +146,7 @@ export function createSequenceApi(host) {
           trace.push({tick:score.getState().tick,timeMs:lastTime,slot:'Driver',pc:null,
             mnemonic:'Fade in',writes,commands});
           if(trace.length>1024) trace.shift();
-          host.write(writes,commands,slots.sent(),slots.loopPairs());
+          host.write(writes,commands,slots.sent(),slots.loopPairs(score));
         }
         return {...fade.state};
       },
@@ -154,8 +155,8 @@ export function createSequenceApi(host) {
         if (!phrases.includes(phrase)) throw Error('Empty OKI phrase');
         const commands=slots.effect(target,phrase,{attenuation,...settings});
         if (commands.length && earlyOki) clock.cancelOkiStart(target);
-        if (slots.deferred) host.write([],[],slots.sent(),slots.loopPairs());
-        else sendEffects([{voice:target,commands,activeTracks:score.effectTrackCount(target)}],'Effect');
+        if (slots.deferred) host.write([],[],slots.sent(),slots.loopPairs(score));
+        else sendEffects([{voice:target,commands}],'Effect');
         return commands.length>0;
       },
       stopEffects(target) {

@@ -130,7 +130,7 @@ class OkiProcessor extends AudioWorkletProcessor {
       // the same scan can move the actual Z80 writes later.
       const clocks=this.retryLoops ? [934,2378,3822,5266][group.voice-1] : 200;
       this.scan.push({group,delay:Math.round(sampleRate*clocks/3579545),retry:false});
-      if(this.retryLoops)this.scan.push({group,delay:Math.round(sampleRate*(clocks+719)/3579545),retry:true});
+      if(this.retryLoops)this.scan.push({group,delay:Math.round(sampleRate*(clocks+(group.retryClocks ?? 719))/3579545),retry:true});
     }
   }
   sendLoopPair({group,retry}) {

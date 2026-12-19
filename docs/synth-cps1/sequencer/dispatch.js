@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {auditionPatch, driverPatch425} from './fm-audition.js';
-import {okiStartBytes,okiStopByte} from './oki-audition.js';
+import {okiStartBytes,okiStopByte,effectRetryClocks} from './oki-audition.js';
 
 export const duetTable = Uint8Array.of(0x80,1,0,0, 0x80,11,0,0);
 
@@ -47,12 +47,12 @@ export function dispatch(item, audible, version, phrases, voice, attenuation, sl
 }
 
 // SF2CE effect records send two pairs, optionally preceded by Stop.
-export function effectRetries(groups) {
+export function effectRetries(groups,score) {
   let offset=0;
   const retries=[];
-  for (const {commands,activeTracks=0} of groups) {
+  for (const {commands,voice,activeTracks} of groups) {
     offset+=commands.length;
-    if (commands.length===4 || commands.length===5) retries.push({offset:offset-2,clocks:719+38*activeTracks});
+    if (commands.length===4 || commands.length===5) retries.push({offset:offset-2,clocks:effectRetryClocks(activeTracks ?? score?.effectTrackCount(voice))});
   }
   return retries;
 }

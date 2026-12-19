@@ -10,7 +10,8 @@ import {OkiSlots425,okiStop425,replaySlots} from '../docs/synth-cps1/sequencer/o
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
 import {slotOrder} from '../docs/synth-cps1/sequencer/song-header.js';
 
-const timing=['--retry425','--skip425','--active425','--mixed425','--phase425','--holdout425','--steady425','--alternate425','--tempo425','--change425','--gate425','--duration425','--table425','--table-edge425','--rhythm425','--poly425','--poly-busy425','--poly-effect425'].includes(process.argv[2]);
+const resumeLoop=process.argv[2]==='--poly-resume425';
+const timing=resumeLoop || ['--retry425','--skip425','--active425','--mixed425','--phase425','--holdout425','--steady425','--alternate425','--tempo425','--change425','--gate425','--duration425','--table425','--table-edge425','--rhythm425','--poly425','--poly-busy425','--poly-effect425'].includes(process.argv[2]);
 // Match sample_image() in probe_cps1_hoot.py. Use the same busy
 // calculation as trace export, without feeding MAME status back in.
 function replayBank(lengths) {
@@ -63,7 +64,11 @@ function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[],
   const effectVoice=Array.isArray(middle)
     ? (middle[0]==='effect' || middle[0]==='tieEffect' ? 2 : 0)
     : middle==='effect'?voices[0]+1:0;
-  if(takeover)put(0x228a,[0x80,5,16<<(takeover-1),5]);
+  if(takeover){
+    const mask=16<<(takeover-1);
+    put(0x228a,resumeLoop?[0x81,5,mask,2,0x80,6,mask,5]:[0x80,5,mask,5]);
+    if(resumeLoop)put(0x1152,[0x22,0x8e]); // command $26
+  }
   if(effectVoice)put(0x228a,[0x80,5,16<<(effectVoice-1),5]);
   const score=Cps1Score.fromBinary(bytes,{base,version,fmInstrumentTable,okiInstrumentTable});
   // Legacy boolean fixtures force idle or retain busy until stopped.
@@ -77,12 +82,36 @@ function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[],
   // trigger latency and the intervening status polls in Timer A periods.
   const timerClocks=14336, z80=3579545;
   const sampleAt=clocks=>Math.round(clocks*44100/z80);
-  const ownership=[];
+  const ownership=[], priorities=[];
   const retries=[],transitions=[],restarts=[],elapsed=[],attackUpdates=[];
   if(effectVoice){
     const commands=slots.effect(effectVoice,5,{priority:5});
     const [retry]=effectRetries([{commands,activeTracks:score.effectTrackCount(effectVoice)}]);
     retries.push([1<<(effectVoice-1),retry.clocks]);
+  }
+  function recordEffect(update,commands){
+    if(resumeLoop)priorities.push([update,slots.slots[takeover-1].priority]);
+    const [retry]=effectRetries([{commands,voice:takeover}],score);
+    const mask=1<<(takeover-1), stop=commands.length===5;
+    retries.push([mask,retry.clocks]);
+    if(stop)restarts.push([mask,160]);
+    attackUpdates.push(update);
+    elapsed.push(stop?[160,160+retry.clocks]:[retry.clocks]);
+    for(const value of commands)expected.push([update,0xf002,value]);
+  }
+  function pollThrough(update){
+    while(slots.mask && nextPoll<=4*update){
+      slots.seek(sampleAt(nextPoll*timerClocks));
+      const busy=slots.busy;
+      // Sample the status before the driver visits the returning voice.
+      if(resumeLoop && !(busy & slots.mask))
+        slots.seek(sampleAt(nextPoll*timerClocks+750+1333*(takeover-1)));
+      for(const {commands} of slots.poll(slots.ticket,busy))
+        recordEffect(Math.floor(nextPoll/4),commands);
+      if(!slots.mask)ownership.push([Math.floor(nextPoll/4),0]);
+      if(nextPoll%4)slots.beginUpdate(nextPoll/4);
+      nextPoll++;
+    }
   }
   while(!score.ended){
     const frame=clock.advance(score,{live:true});
@@ -90,31 +119,20 @@ function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[],
     const update=frame.timeMs/16;
     if(frame.tick===12 && !frame.subtick) end=update;
     if(takeover){
-      while(slots.mask && nextPoll<=4*update){
-        slots.seek(sampleAt(nextPoll*timerClocks));
-        slots.poll(slots.ticket,slots.busy);
-        if(!slots.mask)ownership.push([Math.floor(nextPoll/4),0]);
-        if(nextPoll%4)slots.beginUpdate(nextPoll/4);
-        nextPoll++;
-      }
+      pollThrough(update);
       slots.seek(sampleAt(update*4*timerClocks));
     } else if (simulateEnds) slots.seek(Math.round(frame.timeMs*44.1));
     else if (timing && !busy) slots.busy=0;
     if (polls && Object.hasOwn(polls,update)) slots.busy = polls[update]&15;
-    if(takeover && update===4 && !frame.subtick){
+    if(takeover && (update===4 || (resumeLoop && update===7)) && !frame.subtick){
       const trigger=(4*update+2)*timerClocks+1754+1423*(takeover-1);
       slots.seek(sampleAt(trigger));
       nextPoll=4*update+3;
-      const commands=slots.effect(takeover,5,{priority:5});
+      const loop=resumeLoop && update===4;
+      const commands=slots.effect(takeover,update===4?5:6,{loop,priority:loop?2:5});
       ownership.push([update,slots.mask]);
       slots.sent();
-      const [retry]=effectRetries([{commands,activeTracks:score.effectTrackCount(takeover)}]);
-      const mask=1<<(takeover-1);
-      retries.push([mask,retry.clocks]);
-      restarts.push([mask,160]);
-      attackUpdates.push(update);
-      elapsed.push([160,160+retry.clocks]);
-      for(const value of commands)expected.push([update,0xf002,value]);
+      recordEffect(update,commands);
     }
     const commands=[],delays=[];
     for (const [event,result] of dispatchTick(frame,audible,version,[1,2,3,4],1,0,slots)) {
@@ -133,7 +151,9 @@ function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[],
       elapsed.push(delays.map(d=>sf2ceElapsed(work+=d.clocks,commands,delays[0].phase)));
     }
   }
+  if(resumeLoop)pollThrough(90); // include two more loops after the score ends
   const checks=takeover?{ownership}:{};
+  if(resumeLoop)checks.priorities=priorities;
   if(changes.length || durations || process.argv[2]==='--gate425')checks.attackUpdates=attackUpdates;
   if(durations || process.argv[2]==='--gate425')
     checks.keyUpdates=expected.filter(([,register])=>register===8).map(([u,,value])=>[u,value]);
@@ -145,8 +165,8 @@ if (process.argv[2]==='--saved-status') {
   const [,tempo,channels]=name.split('-');
   const {expected}=fixture(false,Number(tempo),Array.from(channels,Number),polls);
   console.log(JSON.stringify(expected.filter(([,port])=>port===0xf002).map(([u,,v])=>[u,v])));
-} else if(['--poly425','--poly-busy425','--poly-effect425'].includes(process.argv[2])){
-  const steal=process.argv[2]==='--poly-effect425';
+} else if(resumeLoop || ['--poly425','--poly-busy425','--poly-effect425'].includes(process.argv[2])){
+  const steal=resumeLoop || process.argv[2]==='--poly-effect425';
   const banks=process.argv[2]==='--poly425' ? [['poly',false]]
     : [['held',[2048,2048,2048,2048]],['mixed-length',[2048,300,560,2048]]];
   const batches=[];
@@ -161,15 +181,17 @@ if (process.argv[2]==='--saved-status') {
     ['fm6',[6],[fast,slow,medium,fast]],
     ['stagger',[],[medium,[-1,2,2,2,1],medium,[-1,2,2,2,1]]]
   ];
-  const cases=steal ? [400,800].flatMap(size=>[1,2,3,4].map(v=>['steal',[2048,2048,2048,2048,size],v])) : banks;
+  const cases=resumeLoop ? [400,700].flatMap(size=>[1,2,3,4].map(v=>['resume',[2048,2048,2048,2048,2048,size],v]))
+    : steal ? [400,800].flatMap(size=>[1,2,3,4].map(v=>['steal',[2048,2048,2048,2048,size],v])) : banks;
   for(const [prefix,bank,voice] of cases)for(const tempo of steal?[256]:[256,224,128])for(const [name,channels,pattern] of patterns){
     if(steal && !['outer','rotate','fm2','fm4'].includes(name))continue;
     const batch=fixture(false,tempo,channels,null,bank,[1,2,3,4],null,[],192,slow,pattern,voice);
     batch.okiUpdates=batch.expected.filter(([,port])=>port===0xf002).map(([update,,value])=>[update,value]);
     batch.name=prefix+'-'+tempo+'-'+name;
     if(steal){
-      batch.name='steal-'+name+'-'+bank[4]+'-'+voice;
-      batch.takeover=[voice,bank[4]];
+      batch.name=prefix+'-'+name+'-'+bank.at(-1)+'-'+voice;
+      if(resumeLoop)batch.resumeLoop=[voice,bank.at(-1)];
+      else batch.takeover=[voice,bank[4]];
     }
     batch.benchSeconds=2;
     batches.push(batch);

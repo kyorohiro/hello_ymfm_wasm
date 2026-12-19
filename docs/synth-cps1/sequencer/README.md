@@ -188,6 +188,7 @@ await song.play();
   [Four independent OKI tracks](VERIFICATION.md#sf2ce-four-independent-oki-tracks) include waiting FM slots between voices even when they send no register writes.
   [Busy restart tests](VERIFICATION.md#sf2ce-independent-busy-restarts) compare per-voice Stop masks for long and mixed-length samples.
   [One-shot effects](VERIFICATION.md#sf2ce-one-shot-effects-over-independent-tracks) suppress notes on their own voice. BGM resumes on the next scheduled note after release.
+  [Interrupted loops](VERIFICATION.md#sf2ce-interrupted-loops-over-independent-tracks) restart the saved phrase from the beginning when a higher-priority one-shot ends.
   A short sample can finish and play
   again during that interval.
   Trace entries for effects use the latest score time and a null PC.

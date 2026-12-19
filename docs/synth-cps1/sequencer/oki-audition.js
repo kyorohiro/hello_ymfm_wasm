@@ -17,6 +17,11 @@ export function okiStartBytes(phrase, voice, attenuation) {
   return [0x80 | phrase, (0x10 << (voice - 1)) | attenuation];
 }
 
+// The retry follows the corresponding OKI track and odd FM neighbour.
+export function effectRetryClocks(activeTracks=0) {
+  return 719+38*activeTracks;
+}
+
 export function okiStopByte(voice) {
   if (!Number.isInteger(voice) || voice < 1 || voice > 4) throw RangeError('Expected voice 1–4');
   return 8 << (voice - 1);
@@ -77,9 +82,10 @@ export class OkiSlots425 {
   // A command for another voice changes the batch ticket but must leave
   // a completed handoff on this voice observable until the host catches up.
   revisions = [0,0,0,0];
-  loopPairs() {
+  loopPairs(score) {
     return this.slots.flatMap(({active,saved},i)=>active && saved ?
       [{voice:i+1,revision:this.revisions[i],handoff:active!==saved,
+        retryClocks:effectRetryClocks(score?.effectTrackCount(i+1)),
         commands:this.loopCommands(saved)}] : []);
   }
   loopCommands({voice,phrase,attenuation}) {
