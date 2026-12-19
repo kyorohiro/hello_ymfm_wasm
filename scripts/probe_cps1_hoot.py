@@ -1034,8 +1034,30 @@ def check_loop_fade425(log,mode,cmd):
 def check_loop_work425(log,trial):
     """Poll 4 starts tick 0. The manual command at poll 64 is excluded."""
     poll=starts=0
-    commands=[]
-    expected=[0x85,16<<(trial['voice']-1)]*2
+    writes=[]
+    effect=[0x85,16<<(trial['voice']-1)]*2
+    music_first=trial.get('oki',0)<trial['voice']
+
+    def check_scan():
+        music=trial.get('music',{}).get(str(poll),[])
+        values=[value for _,value,_ in writes]
+        if values==music:
+            return 0
+        expected=music+effect if music_first else effect+music
+        if values!=expected:
+            raise ValueError(f'Poll {poll} bytes {values} vs {expected}')
+        offset=len(music) if music_first else 0
+        group=writes[offset:offset+4]
+        if [pc for pc,_,_ in group]!=['06DB','06E1','06F6','06FB']:
+            raise ValueError(f'Poll {poll} wrong effect write order')
+        clocks=trial['timing'][poll]
+        trigger=group[1][2]
+        for label,delta in [('clocks',trigger-origin),('retry',group[3][2]-trigger)]:
+            actual=(delta*3579545+5*10**17)//10**18
+            if actual!=clocks[label]:
+                raise ValueError(f"Poll {poll} {label} {actual} vs {clocks[label]}")
+        return 1
+
     for line in log.splitlines():
         if not line.startswith('CPS1BUS '):
             continue
@@ -1044,39 +1066,32 @@ def check_loop_work425(log,trial):
             continue
         now=int(sec)*10**18+int(frac)
         if pc=='05D9' and op=='R':
-            if commands:
-                raise ValueError('Incomplete restart before next poll')
+            if poll>64:
+                starts+=check_scan()
+            writes.clear()
             poll+=1
             origin=now
         elif op=='W' and poll>64:
-            commands.append(int(val,16))
-            if pc=='06E1':
-                trigger=now
-            if pc=='06FB':
-                if commands!=expected:
-                    raise ValueError(f'Poll {poll} bytes {commands} vs {expected}')
-                clocks=trial['timing'][poll]
-                for label,delta in [('clocks',trigger-origin),('retry',now-trigger)]:
-                    actual=(delta*3579545+5*10**17)//10**18
-                    if actual!=clocks[label]:
-                        raise ValueError(f"Poll {poll} {label} {actual} vs {clocks[label]}")
-                commands.clear()
-                starts+=1
-    if commands or not starts:
+            writes.append((pc,int(val,16),now))
+    if writes:
+        starts+=check_scan()
+    if not starts:
         raise ValueError('Incomplete loop work comparison')
     return starts
 
 
-def verify_loop_work425(root):
-    trials=json.loads(subprocess.check_output(['node',scripts/'cps1_fade_probe.mjs','--loop-work']))
+def verify_loop_work425(root,mixed=False):
+    mode='--loop-mixed-work' if mixed else '--loop-work'
+    trials=json.loads(subprocess.check_output(['node',scripts/'cps1_fade_probe.mjs',mode]))
     for trial in trials:
         ch,v=trial['ch'],trial['voice']
         batch=dict(patch=trial['patch'],okiControls=True,loopPhase425=True,
-                   lengths=[18]*4+[63],sends={30:1,45:37},benchSeconds=3)
+                   lengths=[trial['length']]*4+[63],sends={30:1,45:37},benchSeconds=3)
         starts=check_loop_work425(run(root,'sf2ce',1,batch),trial)
         if starts!=(110 if (ch,v)==(1,4) else 111):
             raise ValueError(f'Unexpected restart count {starts}')
-        print('FM',ch,'V',v,'gate',trial.get('gate',0),'starts',starts,flush=True)
+        print('FM',ch,'V',v,'gate',trial.get('gate',0),'OKI',trial.get('oki'),trial['length'],
+              'volume',trial['volume'],'rest',trial['rest'],'starts',starts,flush=True)
 
 
 def verify_loop_fade425(root):
@@ -2285,6 +2300,9 @@ if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[2] in ('--oki-retry425','--oki-skip425','--oki-active425','--oki-mixed425','--oki-phase425','--oki-holdout425','--oki-steady425','--oki-alternate425','--oki-tempo425','--oki-change425','--oki-gate425','--oki-duration425','--oki-table425','--oki-table-edge425','--oki-rhythm425','--oki-poly425','--oki-poly-busy425','--oki-poly-effect425','--oki-poly-resume425','--oki-poly-replace425'):
         verify_retry425(Path(sys.argv[1]).resolve(),sys.argv[2].replace('--oki-','--'))
         sys.exit(0)
+    if len(sys.argv) == 3 and sys.argv[2] == '--oki-loop-mixed-work425':
+        verify_loop_work425(Path(sys.argv[1]).resolve(),mixed=True)
+        sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] == '--oki-loop-work425':
         verify_loop_work425(Path(sys.argv[1]).resolve())
         sys.exit(0)
@@ -2374,6 +2392,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-loop-work425 | --oki-loop-fade425 | --oki-loop-phase425 | --oki-joint425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-loop-mixed-work425 | --oki-loop-work425 | --oki-loop-fade425 | --oki-loop-phase425 | --oki-joint425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

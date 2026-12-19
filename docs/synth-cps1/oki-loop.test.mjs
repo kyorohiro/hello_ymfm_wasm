@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {OkiSlots425} from './sequencer/oki-audition.js';
-import {sf2ceElapsed,sf2ceLoopClocks} from './timed-audio.js';
+import {sf2ceElapsed,sf2ceLoopClocks,sf2ceLoopTiming} from './timed-audio.js';
 import {createSequenceApi} from './sequencer/code-api.js';
 
 test('SF2CE active fade costs occur once per fourth scan, before slot work',()=>{
@@ -50,6 +50,33 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
       check(start,gap);
       if(voice===1)check(1092,1095);
       else check(2801,719);
+      song.stop();
+    }
+  });
+  await t.test('mixed FM1 + OKI1 delays an effect according to ownership, Stop and volume',async()=>{
+    // [effect slot, volume, previous sample busy, trigger, retry gap]
+    for(const [voice,volume,busy,start,gap] of [
+      [1,8,0,1092,8686],[2,8,0,10772,719],[2,8,1,10816,719],[2,9,0,10468,719]
+    ]){
+      const audio=new Processor();
+      const api=createSequenceApi({
+        prepare(){},stop(){},
+        write(_,commands,ticket,loops,retries){
+          if(loops)audio.port.onmessage({data:{commands,ticket,loops,retries}});
+        }
+      });
+      const track=(instrument,vol)=>[['TEMPO',256],['INSTR',instrument],['VOL',vol],['REST',1],
+        ['NOTE',13,1],['NOTE',13,1],['NOTE',13,1],['END']];
+      const song=api.sequence.create({FM1:track(0,127),OKI1:track(1,volume)},{okiMode:'driver'});
+      await song.step();
+      song.effect(voice,11,{loop:true,priority:3});
+      for(let i=1;i<6;i++)await song.step();
+      api.reportOki(audio.ticket,busy);
+      await song.step();
+      const [group]=audio.loops;
+      assert.deepEqual(sf2ceLoopTiming(group,0,0,audio.loopMask,true),{clocks:start,retry:gap});
+      assert.deepEqual(sf2ceLoopTiming(group,0,0,audio.loopMask,false),voice===1
+        ? {clocks:1092,retry:1277} : {clocks:2983,retry:719});
       song.stop();
     }
   });

@@ -274,7 +274,9 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
   // Keep per-slot history when independent rhythms break the shared
   // polling-phase model. A wait can span several OKI attacks.
   const gates=slots?.fmGates;
-  const loopFm=slots?.hasLoops && frame.tickComplete && !frame.subtick ? new Map() : null;
+  const captureLoopWork=slots?.hasLoops && frame.tickComplete && !frame.subtick;
+  const loopFm=captureLoopWork ? new Map() : null;
+  if(slots)slots.loopOki.clear();
   if(slots && !loopFm) {
     slots.loopTick=null;
     slots.loopFm.clear();
@@ -311,6 +313,13 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
       controlWork+=clocks;
     }
     const result = dispatch(item,audible,version,phrases,voice,attenuation,slots);
+    if(captureLoopWork && item.slot.startsWith('OKI') && item.mnemonic==='NOTE' && !item.okiPreview?.tied) {
+      // SF2CE music work above an absent track, relative to the scan
+      // that owns the effect. A busy restart also sends a Stop.
+      const cost=result.blocked ? 732 : result.volumeSkipped ? 808 : result.commands.length===3 ? 1156 :
+        result.commands.length===2 ? 1112 : null;
+      if(cost!==null)slots.loopOki.set(Number(item.slot.slice(3)),cost);
+    }
     if (result.blocked && item.slot==='OKI1') blockedLead=[[],[]];
     if (result.writes.length && item.slot.startsWith('FM')) {
       const ch=Number(item.slot.slice(2))-1;

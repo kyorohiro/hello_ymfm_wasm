@@ -80,30 +80,43 @@ function matrix(command) {
   }
   return {command,patch,expected,effects};
 }
-if(process.argv[2]==='--loop-work'){
+const mixedWork=process.argv[2]==='--loop-mixed-work';
+if(mixedWork || process.argv[2]==='--loop-work'){
   const trials=[];
   const pairs=[[1,1],[1,2],[2,2],[3,2],[4,2],[1,3],[1,4],[5,3],[7,4],[2,1]];
-  for(const [ch,voice,gate] of [...pairs,...[1,64,128,192,255].map(g=>[1,1,g])]){
+  const mixed=[[1,2,1],[3,2,1],[1,2,2],[3,2,2],[1,1,1],[2,1,1],[1,3,2],[2,1,2],[4,2,1],[5,3,1]];
+  const cases=mixedWork ? mixed.flatMap(([ch,v,o])=>
+    (o<v ? [18,512] : [18]).map(length=>[ch,v,undefined,o,length]))
+    : [...pairs,...[1,64,128,192,255].map(g=>[1,1,g])];
+  if(mixedWork)cases.push([1,2,0,1,18,9],[1,2,0,1,18,8,2],[1,1,0,1,18,8,2]);
+  for(const [ch,voice,gate,oki,length=18,volume=8,rest=3] of cases){
     const source=['TRACK FM'+ch,'TEMPO 256','INSTR 0','VOL 127',...(gate?['GATE '+gate]:[]),
       'REST 1',...Array(105).fill('NOTE 13, 1'),'END'];
-    const options={version:'4.25',base:0x23b6,fmInstrumentTable:record};
+    if(oki)source.push('TRACK OKI'+oki,'TEMPO 256','INSTR 1','VOL '+volume,
+      ...(rest===2 ? ['TOGGLE_TABLE','REST 1','TOGGLE_TABLE'] : ['REST 1']),...Array(105).fill('NOTE 13, 1'),'END');
+    const options={version:'4.25',base:0x23b6,fmInstrumentTable:record,
+      okiInstrumentTable:Uint8Array.of(128,0,0,0,128,1,0,0)};
     const bytes=assembleSong(source.join('\n'),options);
     const score=Cps1Score.fromBinary(bytes,options);
     const clock=new PlaybackClock(), slots=new OkiSlots425(), audible=new Set();
-    const edits={}, timing=[];
+    const edits={}, timing=[],music={};
     record.forEach((v,i)=>edits[0x1222+i]=v);
+    if(oki)options.okiInstrumentTable.slice(4).forEach((v,i)=>edits[0x2226+i]=v);
     bytes.forEach((v,i)=>edits[options.base+i]=v);
     [0x81,5,16<<(voice-1),3].forEach((v,i)=>edits[0x228a+i]=v);
     for(let tick=0;tick<160;tick++){
       if(tick===15)slots.effect(voice,5,{loop:true,priority:3});
+      if(oki && length===18)slots.busy &= ~(1<<(oki-1));
       const frame=clock.advance(score,{effectMask:slots.mask});
-      Array.from(dispatchTick(frame,audible,'4.25',[],1,0,slots));
+      const groups=Array.from(dispatchTick(frame,audible,'4.25',[1],1,0,slots));
+      const commands=groups.flatMap(([,g])=>g.commands);
+      if(commands.length)music[4*(tick+1)]=commands;
       if(tick<15)continue;
       const [group]=slots.loopPairs(score);
       for(let phase=0;phase<4;phase++)
         timing[4*(tick+1)+phase]=sf2ceLoopTiming(group,0,phase,slots.mask,true);
     }
-    trials.push({ch,voice,gate,patch:edits,timing});
+    trials.push({ch,voice,gate,oki,length,volume,rest,patch:edits,timing,music});
   }
   console.log(JSON.stringify(trials));
 }else if(process.argv[2]==='--matrix'){

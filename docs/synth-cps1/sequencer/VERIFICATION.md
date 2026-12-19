@@ -2708,6 +2708,43 @@ V1 retry gap becomes 8153 clocks.
 
 The worklet consumes each reported FM tick at most once, then falls back
 to waiting costs. The browser's alignment to the music update and behavior
-under late messages remain approximate. Simultaneous BGM OKI attacks,
-multiple heavy FM tracks crossing a timer interrupt, and other instruments
+under late messages remain approximate. See [mixed music](#sf2ce-mixed-music-during-loop-returns) for BGM OKI attacks.
+Multiple heavy FM tracks crossing a timer interrupt and other instruments
 or pitch paths need separate comparisons.
+
+### SF2CE mixed music during loop returns
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-loop-mixed-work425`.
+The [generator](../../../scripts/cps1_fade_probe.mjs) adds one OKI music
+track to the single-FM experiment above. Ten track placements cover music
+before, on and after the effect slot. Five placements also use a 512-byte
+phrase instead of 18 bytes, keeping it busy until the next three-tick
+attack. One case uses VOL 9 and two change only the initial OKI rest
+from three ticks to two. The effect is still a 63-byte loop.
+
+| OKI music activity | Extra Z80 clocks over an absent track |
+| --- | ---: |
+| Ordinary scan | 38 |
+| Music update, waiting | 182 |
+| NOTE blocked by the effect on the same slot | 732 |
+| NOTE rejected at VOL 9 | 808 |
+| NOTE starting an idle slot | 1112 |
+| NOTE stopping and restarting a busy slot | 1156 |
+
+Work in an earlier slot delays both effect writes. Work on the effect
+slot falls between the trigger and retry. Later slots do not affect
+either time. For example, with FM1 attacking and OKI1 starting an idle
+phrase, V2 triggers 10772 clocks after the poll. Stop adds 44 clocks.
+The retry follows 719 clocks later. With V1 owned by the effect, the
+same music instead gives a 1092-clock trigger offset and 8686-clock
+retry gap. The blocked music note emits no OKI command.
+
+All 18 runs matched 111 automatic returns each (1998 groups, 3996 timing
+differences). The checker compares the combined OKI byte order including
+music Stops, and times the effect triggers at $06E1 and $06FB. The
+single-FM baseline also passed again (1664 groups). The timing comparison
+uses the observed return poll. The fixture predicts music busy state from
+the two fixed lengths. It does not measure browser thread alignment,
+arbitrary phrase endings, or the timing of individual music writes.
+Tie, new REST, multiple simultaneous OKI music notes and timer crossings
+still need independent loop timing comparisons.

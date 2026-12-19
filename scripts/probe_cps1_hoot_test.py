@@ -51,6 +51,19 @@ class Retry425Test(unittest.TestCase):
                 check_loop_work425(log,trial)
             trial['timing'][65][key]-=1
 
+    def test_loop_work_checks_music_order_and_stop(self):
+        music=[8,129,16,129,16]
+        trial=dict(voice=2,oki=1,timing={65:dict(clocks=10816,retry=719)},music={'65':music})
+        polls=['CPS1BUS 0 0 05D9 R F002 F1']*65
+        bgm=[f'CPS1BUS 0 0 {pc} W F002 {v:02X}' for pc,v in
+             zip(['06BD','06DB','06E1','06F6','06FB'],music)]
+        effect=[f'CPS1BUS 0 {c*279365114840} {pc} W F002 {v}' for pc,v,c in [
+            ('06DB','85',10786),('06E1','20',10816),('06F6','85',11509),('06FB','20',11535)]]
+        self.assertEqual(check_loop_work425('\n'.join(polls+bgm+effect),trial),1)
+        for bad in [effect+bgm,bgm[1:]+effect,bgm+effect[:-1]]:
+            with self.assertRaisesRegex(ValueError,'bytes'):
+                check_loop_work425('\n'.join(polls+bad),trial)
+
     def test_fade_direction_moves_trigger_by_one_clock(self):
         lines=[]
         for t in (746,1252):
