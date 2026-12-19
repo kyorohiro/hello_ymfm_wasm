@@ -136,6 +136,7 @@ test('SF2CE shared phase resets follow the triggering FM attacks',async t=>{
   for(const [i,trial] of boundaries.entries()){
     const {edge,lengths,busyMask}=trial;
     assert.equal(busyMask,i%16);
+    assert.equal(edge.nominalMask,0);
     assert.equal(edge.pollTicks.length,4);
     assert.deepEqual(lengths,edge.pollTicks.map((n,j)=>Math.floor(n/2)+((busyMask>>j)&1)));
     for(const field of ['expected','offsets','widths'])
@@ -164,5 +165,23 @@ test('SF2CE shared phase resets follow the triggering FM attacks',async t=>{
         assert.ok(first>=second && first<second+rate*0.016);
       }
     }
+  }
+});
+
+test('SF2CE startup poll is single-use and invalidated by changes of ownership',async()=>{
+  const {OkiSlots425}=await import('./sequencer/oki-audition.js');
+  const {dispatchTick}=await import('./sequencer/dispatch.js');
+  const slots=new OkiSlots425();
+  const advance=tick=>Array.from(dispatchTick({tick,timeMs:tick*16,tickComplete:true,
+    instructions:[],gateReleases:[]},new Set(),'4.25',[],1,0,slots));
+  slots.firstPoll={duration:3,mask:5};
+  advance(3);
+  assert.equal(slots.savedBusy,5);
+  advance(4);
+  assert.equal(slots.savedBusy,0);
+  for(const cancel of [()=>slots.effect(1,1),()=>slots.stop(1),()=>slots.reset()]){
+    slots.firstPoll={duration:6,mask:10};
+    cancel();
+    assert.equal(slots.firstPoll,null);
   }
 });

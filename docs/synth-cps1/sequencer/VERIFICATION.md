@@ -3988,9 +3988,28 @@ bits from length and those timings, then checks the actual poll,
 ordered writes, relative reset offsets and widths. All 256 decisions,
 19,200 writes and 448 resets matched under this timing assumption.
 
-**Open playback discrepancy.** The normal replay clock starts all four
+**Baseline.** The nominal replay clock starts all four
 voices together and seeks to the nominal next attack. It reported all
 four idle in every case, missing 128 Stops in 60 of 64 trials. These
 deliberately selected boundary cases do not estimate the frequency in
-music. Only the probe uses measured timing. Predicting the individual
-start and poll times from driver work remains open.
+music. The [dispatch model](dispatch.js) now estimates this initial interval
+in both live and exported 4.25 driver traces. From the first poll the
+four triggers arrive at 3868, 32858, 53065 and 73842 Z80 clocks.
+The initial four scans take 91470 + 6349 + 6919 + 6349 clocks. Waiting
+updates replace 91470 with 9944. Once the backlog clears, use the
+Timer A grid (57344 clocks per update less 27092 clocks of initial
+lateness, within 21 clocks). Convert both endpoints at 3579545 Hz,
+with estimated starting phase 0.148 of an OKI tick. These are empirical
+startup parameters, not constants of the OKI chip.
+
+The probe uses the table above only to construct sample lengths. With
+production dispatch the same 64 traces matched, including the 128 Stops
+previously missing. Four additional MAME runs with FM1 NOTE 15 instead
+of 10 and masks 5, 10, 5, 10 in delay order matched 1200 writes and
+28 resets. The live comparison exercises dispatch with no worklet
+reports. It does not measure audible output or callback latency.
+
+Only the first simultaneous retrigger after the measured eight-FM,
+four-OKI setup at tempo 256 is covered. Effects, incomplete steps and
+intervening commands invalidate the prediction. Other layouts and
+later attacks continue to use the existing status source.

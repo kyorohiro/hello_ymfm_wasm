@@ -266,6 +266,45 @@ function controlClocks425(item) {
 }
 
 // A retry is a second select/trigger pair, never another stop or score fetch.
+// SF2CE dense startup with a sustained FM1 and seven resting FM tracks.
+// See VERIFICATION.md, SF2CE sample-end boundaries during phase resets.
+// The initial load overruns Timer A. Four scans per update catch up
+// until the timer grid becomes the limiting factor (±21 idle clocks).
+export function densePollTicks425(updates) {
+  const work=91470+6349*2+6919+(updates-1)*(9944+6349*2+6919);
+  const poll=Math.max(work,updates*4*14336-27092);
+  const nibble=clocks=>Math.floor(0.148+clocks*7575/3579545);
+  // First select/trigger, then one loaded FM pair between voices.
+  return [3868,32858,53065,73842].map(start=>nibble(poll)-nibble(start));
+}
+
+function denseStartup425(rows,slots,phrases) {
+  if(!slots.rom || slots.mask || slots.busy || rows.length!==45)return null;
+  const track=name=>rows.filter(item=>item.slot===name);
+  const lead=track('FM1');
+  const duration=track('OKI1')[2]?.durationTicks;
+  if(![3,6,12,24].includes(duration))return null;
+  const tempo=item=>item?.mnemonic==='TEMPO' && item.bytes[1]===1 && item.bytes[2]===0;
+  const setup=(items,gate,count)=>tempo(items[0]) && items[1]?.mnemonic==='GATE' &&
+    items[1].bytes[1]===gate && items[2]?.fmPatch?.writes.length===count;
+  if(!setup(lead,255,26) || lead[3]?.mnemonic!=='OCTAVE' || lead[4]?.mnemonic!=='NOTE' ||
+      lead[4].durationTicks!==48)return null;
+  for(let ch=2;ch<=8;ch++){
+    const fm=track('FM'+ch);
+    if(!setup(fm,192,21) || fm[3]?.mnemonic!=='REST' || fm[3].durationTicks!==duration)return null;
+  }
+  const elapsed=densePollTicks425(duration);
+  let mask=0;
+  for(let i=0;i<4;i++){
+    const [speed,instr,note]=track('OKI'+(i+1));
+    const id=note?.okiPreview?.phrase;
+    if(!tempo(speed) || instr?.mnemonic!=='INSTR' || note?.mnemonic!=='NOTE' ||
+        note.durationTicks!==duration || note.okiAttenuation===null || !phrases.includes(id))return null;
+    if(2*slots.phraseLength(id)>elapsed[i])mask|=1<<i;
+  }
+  return {duration,mask};
+}
+
 export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,slots) {
   // A manual Step may have sent the first pair in a previous batch.
   let intervening, previousRetry, phase, blockedLead, stops=0, starts=0;
@@ -307,7 +346,18 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
     phase=undefined;
     return [{...item,mnemonic:'OKI retry',bytes:null,operands:[]},retry];
   }
-  if (slots && !frame.subtick) slots.beginUpdate(frame.timeMs ?? frame.tick);
+  if(slots && !frame.tickComplete)slots.firstPoll=null;
+  if (slots && !frame.subtick) {
+    slots.beginUpdate(frame.timeMs ?? frame.tick);
+    if(frame.tickComplete && frame.tick===0)slots.firstPoll=denseStartup425(frame.instructions,slots,phrases);
+    else if(slots.firstPoll){
+      const {duration,mask}=slots.firstPoll;
+      if(frame.tick===duration && !slots.mask && frame.timeMs===16*duration)
+        slots.savedBusy=mask;
+      if(frame.tick>=duration || slots.mask || frame.instructions.length || frame.updates?.length)
+        slots.firstPoll=null;
+    }
+  }
   for (const item of eventsForTick(frame)) {
     if (slots?.retry && frame.executionOrder.indexOf(item.slot) >=
         frame.executionOrder.indexOf('FM'+(2*slots.retry.voice))) yield takeRetry();

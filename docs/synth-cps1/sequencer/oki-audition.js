@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {Oki6295AudioEngine} from '../../js/okim6295audioengine.js';
 import {createKit} from '../kit.js';
 
 export function createOkiAuditionRom() {
@@ -41,7 +40,13 @@ export function okiStop425(control, effectMask) {
 // a stack. Only the current sample and its pending replacement are retained.
 let serial = 0;
 export class OkiSlots425 {
-  constructor() { this.reset(); }
+  constructor(rom) { this.rom=rom; this.reset(); }
+  phraseLength(id) {
+    if(!this.rom || id*8+6>this.rom.length)return 0;
+    const address=i=>((this.rom[i]<<16)|(this.rom[i+1]<<8)|this.rom[i+2])&0x3ffff;
+    const start=address(id*8), stop=address(id*8+3);
+    return stop>start && stop<this.rom.length ? stop-start+1 : 0;
+  }
   reset() {
     this.busy = 0;
     this.savedBusy = null;
@@ -50,6 +55,7 @@ export class OkiSlots425 {
     this.update = null;
     this.retry = null;
     this.startup = null;
+    this.firstPoll = null;
     this.fmGates = new Map();
     this.loopFm = new Map();
     this.loopOki = new Map();
@@ -144,6 +150,7 @@ export class OkiSlots425 {
     okiStartBytes(phrase,voice,attenuation);
     if (!Number.isInteger(priority) || priority<0 || priority>255 || typeof loop!=='boolean')
       throw RangeError('Expected priority 0–255 and a boolean loop flag');
+    this.firstPoll=null;
     const slot = this.slots[voice-1];
     const effect = {voice,phrase,attenuation,priority,loop};
     this.deferred=false;
@@ -181,6 +188,7 @@ export class OkiSlots425 {
     return restarts;
   }
   stop(voice) {
+    this.firstPoll=null;
     if (voice !== undefined && this.retry?.voice === voice) this.retry = null;
     const command=voice===undefined ? okiStop425(0xf2,this.mask) : okiStopByte(voice);
     this.slots.forEach((slot,i)=>{
@@ -234,8 +242,6 @@ export function replaySlots(mode,version,rom) {
   if (mode === undefined || mode === 'manual') return;
   if (mode === 'driver' && version === '2.00') return;
   if (mode !== 'driver' || version !== '4.25') throw Error('OKI driver mode requires version 4.25');
-  const chip = new Oki6295AudioEngine({clock:0x80000000+1000000});
-  chip.loadOki6295Rom(rom);
   const ends = [0,0,0,0];
   class ReplaySlots extends OkiSlots425 {
     seek(sample) {
@@ -246,10 +252,9 @@ export function replaySlots(mode,version,rom) {
     // blocked by an effect must not extend the effect's lifetime.
     start(event,busy) {
       const {voice,phrase}=event;
-      const {start,stop} = chip.sampleRange(phrase);
-      ends[voice-1] = this.now + 2*(stop-start+1);
+      ends[voice-1] = this.now + 2*this.phraseLength(phrase);
       return super.start(event,busy);
     }
   }
-  return new ReplaySlots();
+  return new ReplaySlots(rom);
 }

@@ -36,6 +36,7 @@ export function createSequenceApi(host) {
       throw RangeError('Expected an OKI sample ROM of 8–262144 bytes');
     const bank = new Uint8Array(rom);
     const phrases = playableSamples(bank);
+    if(slots instanceof OkiSlots425)slots.rom=bank;
     const bytes = source instanceof Uint8Array ? new Uint8Array(source) : build(source,options);
     const defaults = version === '4.25' ? {fmInstrumentTable:demoFm425,okiInstrumentTable:duetTable} : version === '2.00' ? {fmInstrumentTable:demoFm200} : {};
     const score = Cps1Score.fromBinary(bytes,{...defaults,...options,version,base});

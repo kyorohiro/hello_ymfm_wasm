@@ -232,6 +232,7 @@ export function setupSequencer($, audio) {
     driverPort = fmPort = null;
     fade = slots && !(slots instanceof OkiSlots200) ? new MusicFade425() : null;
     slots?.reset();
+    if(slots instanceof OkiSlots425)slots.rom=rom;
     showOwners();
     audio.stop(ms);
     if (!Number.isFinite(ms)) monitors.silence();

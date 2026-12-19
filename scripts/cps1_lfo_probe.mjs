@@ -3,7 +3,7 @@ import {PlaybackClock} from '../docs/synth-cps1/sequencer/audition-clock.js';
 import {resetTiming} from '../docs/synth-cps1/timed-audio.js';
 import {assembleSong} from '../docs/synth-cps1/sequencer/assembler.js';
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
-import {dispatchTick} from '../docs/synth-cps1/sequencer/dispatch.js';
+import {densePollTicks425,dispatchTick} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {demoFm200,demoFm425,demoLfoBank} from '../docs/synth-cps1/sequencer/fm-audition.js';
 import {OkiSlots425,replaySlots} from '../docs/synth-cps1/sequencer/oki-audition.js';
 
@@ -65,7 +65,11 @@ function phase(mode,reset,delay,writers=[2],oki=[],busyMask,pollTicks){
       busyMask===undefined?'REST '+delay:'NOTE 13, '+delay,'NOTE 13, 3','END');
   const lengths=pollTicks?pollTicks.map((ticks,i)=>Math.floor(ticks/2)+((busyMask>>i)&1)):
     busyMask===undefined?undefined:[1,2,4,8].map(bit=>busyMask&bit?2048:18);
-  const trial=trace(false,source,table,oki.length>0,lengths,pollTicks);
+  const trial=trace(false,source,table,oki.length>0,lengths,!!pollTicks);
+  if(pollTicks){
+    const live=trace(false,source,table,true,lengths,true,true);
+    if(JSON.stringify(live.expected)!==JSON.stringify(trial.expected))throw Error('Live and replay commands differ');
+  }
   const attack=trial.expected.find(([,r])=>r===1)?.[0];
   const commands=trial.expected.filter(([t,r])=>t===attack && r===0xf002).map(([, ,byte])=>byte);
   const timing=resetTiming(writers.map(ch=>ch-1),commands,attack*16);
@@ -73,16 +77,16 @@ function phase(mode,reset,delay,writers=[2],oki=[],busyMask,pollTicks){
 }
 
 // Match the private probe's synthetic phrase addresses and inclusive ends.
-function phraseSlots(lengths){
+function phraseSlots(lengths,live){
   const rom=new Uint8Array(0x40000);
   lengths.forEach((length,i)=>{
     const start=(i+1)*4096,end=start+length-1;
     rom.set([0,start>>8,0,0,end>>8,end&255],(i+1)*8);
   });
-  return replaySlots('driver','4.25',rom);
+  return live?new OkiSlots425(rom):replaySlots('driver','4.25',rom);
 }
 
-function trace(early,source,table,mixed=false,lengths,pollTicks){
+function trace(early,source,table,mixed=false,lengths,boundary=false,live=false){
   const version=early?'2.00':'4.25', base=early?0x1f16:0x23b6, bank=early?0x10db:0x1222;
   const bytes=assembleSong(source.join('\n'),{version,base});
   const patch={};
@@ -92,19 +96,18 @@ function trace(early,source,table,mixed=false,lengths,pollTicks){
   const okiInstrumentTable=mixed?Uint8Array.from([0,...phrases].flatMap(v=>[128,v,0,0])):undefined;
   okiInstrumentTable?.forEach((v,i)=>patch[0x2222+i]=v);
   const score=Cps1Score.fromBinary(bytes,{version,base,fmInstrumentTable:table,okiInstrumentTable});
-  const audible=new Set(), slots=early?null:lengths?phraseSlots(lengths):new OkiSlots425(), expected=[];
+  const audible=new Set(), slots=early?null:lengths?phraseSlots(lengths,live):new OkiSlots425(), expected=[];
   const clock=new PlaybackClock();
   let edge;
   while(!score.ended){
     const frame=mixed?clock.advance(score,{live:true}):score.stepTick();
     if(frame.fault) throw Error(frame.fault.message);
-    if(lengths) slots.seek(Math.round(frame.timeMs*44.1));
+    if(lengths && !live) slots.seek(Math.round(frame.timeMs*44.1));
     // The second attack is the only OKI dispatch after tick zero.
-    // Compare nominal seek with a poll timed from an independent control run.
-    if(pollTicks && frame.tick>0 && frame.instructions.some(e=>e.slot==='OKI1' && e.mnemonic==='NOTE')){
+    // Record the nominal mask before production dispatch predicts the poll.
+    if(boundary && frame.tick>0 && frame.instructions.some(e=>e.slot==='OKI1' && e.mnemonic==='NOTE')){
       if(edge) throw Error('Unexpected extra attack');
-      edge={pollTicks,nominalMask:slots.busy};
-      slots.busy=lengths.reduce((mask,n,i)=>n*2>pollTicks[i]?mask|(1<<i):mask,0);
+      edge={pollTicks:densePollTicks425(frame.tick),nominalMask:slots.busy};
     }
     for(const [,result] of dispatchTick(frame,audible,version,phrases,1,0,slots)){
       for(const {register,value} of result.writes) expected.push([frame.tick,register,value]);
