@@ -17,7 +17,7 @@ All entries below describe the [pinned VGMTrans V2 decoder and its tables](../RE
 | 0A | 1 | Global transpose, signed. | Test scope and FM pitch boundaries. |
 | 0B | 1 | Track transpose. | 1941 OKI stores $0B–0D, SF2CE OKI skips them. [No phrase change](VERIFICATION.md#oki-control-instructions). |
 | 0C | 1 | Signed pitch offset in 1/256 semitone units. | 2.00 and 4.25 FM latch until NOTE and write all eight KF bits. |
-| 0D | 1 | Unsigned portamento rate. | 2.00 and 4.25 FM move 2 × rate units per waiting tick. [Descending behavior differs](VERIFICATION.md#driver-pitch-probes). |
+| 0D | 1 | Unsigned portamento rate. | 2.00 and 4.25 FM move 2 × rate units per [waiting driver update](VERIFICATION.md#fm-tie-and-glide-timing). [Descending behavior differs](VERIFICATION.md#driver-pitch-probes). |
 | 0E–11 | 2 or 3 | Four loop-counter slots. Count byte then destination. 2.00 clears and exits on equality, otherwise increments modulo 256 and jumps. 4.25 loads and jumps at zero, otherwise decrements and jumps if still nonzero. | [FM1 and OKI1 trace](VERIFICATION.md#original-loop-counters). Other revisions provisional. |
 | 12–15 | 3 | For corresponding slot at count 1, clear slot, merge first operand into note state as in 04, and jump using next two bytes. Otherwise skip operands. | Tests raw counter 1, reached on the first return in 2.00. Branch and clear measured on 2.00 and 4.25. [Flag merge verified](VERIFICATION.md#original-loop-break-flags) on FM1 and OKI1. [FM bit 7](VERIFICATION.md#loop_break-fm-key-writes) suppresses the immediate attack, bit 6 ties into the following note. |
 | 16 | 2 | Unconditional jump. | Compare cycle length and event order at loop boundary. |

@@ -965,7 +965,7 @@ Run `python3 scripts/probe_cps1_hoot.py /path/to/roms --pitch` with the SHA-1 ch
 
 BEND values 0, 1, 3, 4, 124, 128, 252 and 255 appeared in the raw KF byte on NOTE. Negative offsets borrow one semitone from KC. The YM2151 uses the high six fraction bits. BEND followed by REST gave no new pitch pair. With tie set the first note attacks, the following notes write pitch without Key On, including the first NOTE after clearing the flag.
 
-For rates 0, 1, 4, 16, 64, 127, 128 and 255, the tested nonzero slides started from the previous target, including interrupted slides. The model steps by twice the unsigned rate in 1/256-semitone units on intervening ticks. Rising results clamp at the target. SF2CE descending results stop after passing it and writing the target, repeating an exact landing once. In 1941 a rate-128 descent from KC $41 to $3E continued through $3D down to $32 within the twelve-tick note. The model stops updates outside the preview pitch range. Long-run underflow, combined BEND and glide, REST transitions, and IRQ offsets remain unverified.
+For rates 0, 1, 4, 16, 64, 127, 128 and 255, the tested nonzero slides started from the previous target, including interrupted slides. The model steps by twice the unsigned rate in 1/256-semitone units on intervening ticks. Rising results clamp at the target. SF2CE descending results stop after passing it and writing the target, repeating an exact landing once. In 1941 a rate-128 descent from KC $41 to $3E continued through $3D down to $32 within the twelve-tick note. The model stops updates outside the preview pitch range. See [FM tie and glide timing](#fm-tie-and-glide-timing) for the later BEND and REST tests. Long-run underflow and IRQ offsets remain unverified.
 
 ## FM gate updates
 
@@ -3565,3 +3565,45 @@ All 12 runs matched 836 writes to $08 and 768 KC/KF writes. Compare
 register, byte and driver update in order within each channel, excluding
 startup and cleanup as in the gate probe. This does not measure cycles
 within an update, cross-channel interleaving or arbitrary patches.
+
+### FM tie and glide timing
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --tie-glide`.
+The [pitch probe](../../../scripts/cps1_pitch_probe.mjs) uses the private
+1941 and SF2CE drivers and original generated scores and FM patches.
+Each run plays eight tracks. The channel index selects tie into the
+second note, tie out of it and ascending or descending motion independently.
+Starting at OCTAVE 3 and GATE 192, play note 13 for six ticks, note 16
+or 10 for twelve, then 13 for six, followed by a six-tick rest. Test
+TEMPO 192, 256 and 320 with PORTAMENTO 32 and 127. Repeat with BEND 127
+before the second note and BEND 128 (signed −128) before the third.
+
+| Driver | Bend sequence | Runs | KC + KF writes | Key writes |
+| --- | --- | ---: | ---: | ---: |
+| 1941 | 0, 0, 0 | 6 | 2,024 | 288 |
+| 1941 | 0, 127, −128 | 6 | 2,024 | 288 |
+| SF2CE | 0, 0, 0 | 6 | 1,664 | 288 |
+| SF2CE | 0, 127, −128 | 6 | 1,616 | 288 |
+
+All 8,480 writes matched by update number, register and value in order
+within each FM slot. The [gate probe](#fm-gate-updates) supplies the
+update index and excludes startup and cleanup. The comparison does not
+establish ordering across channels, exact CPU cycles or elapsed audio
+time. PlaybackClock models an update as 16 ms.
+
+- Tie controls articulation. KC and KF continue through Key Off.
+  A pending glide advances by twice the rate in 1/256 semitone units
+  per waiting driver update. TEMPO changes how many such updates fit
+  between notes. A REST consumes its own update and keeps the glide
+  for later waiting updates. For FM1 at tempo 256 and rate 32 without
+  bend, the descending KF goes from 192 at update 23 to 128 at 25.
+  REST at 24 emits no pitch pair.
+- An interrupted glide starts at the previous target pitch. In 1941
+  the new bend applies to both endpoints. SF2CE keeps the previous
+  target's bend at the start. With the bends above, FM1 at tempo 256
+  and rate 32 writes KC/KF 62/127 then 65/128 on updates 6 and 18 in
+  1941, compared to 62/0 then 66/127 in SF2CE (decimal).
+- Use PlaybackClock for the measured update cadence. Bare Cps1Score
+  steps retain a logical tick timebase. Node tests compare live,
+  tick and instruction stepping through the clock. Tempo changes
+  during a glide and long downward underflow remain unverified.

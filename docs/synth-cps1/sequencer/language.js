@@ -26,7 +26,7 @@ const commands = new Map([
   ['GLOBAL_TRANSPOSE', [[byte], 'Signed semitones for all FM tracks. $FF means −1.']],
   ['TRANSPOSE', [[byte], 'Signed track transpose. $FF means −1 semitone.']],
   ['BEND', [[byte], '2.00 and 4.25 FM apply signed 1/256-semitone units at the next NOTE. 128 lowers pitch by half a semitone.']],
-  ['PORTAMENTO', [[byte], '2.00 and 4.25 FM slide by twice the rate in fractional pitch units per tick. 0 disables the slide.']],
+  ['PORTAMENTO', [[byte], '2.00 and 4.25 FM slide by twice the rate in fractional pitch units per driver update. A rest skips one step. 0 disables the slide.']],
   ['LOOP', [loop, 'Repeat from a local target. In 5.x use LOOP.L beyond 127 bytes.']],
   ['LOOP.L', [loop, 'Long backward loop for 5.x.']],
   ['LOOP_BREAK', [['slot 0–3','note state 0–255','label or address'], 'At counter 1, clear the slot, merge note flags and jump.']],

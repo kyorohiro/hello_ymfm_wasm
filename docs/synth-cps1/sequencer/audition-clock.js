@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {nextSlide,pitchWrites} from './fm-note.js';
+
 // Preview clock derived from the pinned VGMTrans V2 tempo interpretation.
 export class AuditionClock {
   tempo = 32;
@@ -80,6 +82,7 @@ export class PlaybackClock extends AuditionClock {
   }
 
   #gates = new Map();
+  #slides = new Map();
   #pending = [];
   #boundary = [];
   #deferredSlides = [];
@@ -128,11 +131,42 @@ export class PlaybackClock extends AuditionClock {
       if (n===1 && this.#pending.length) this.#pending[0].gateReleases = gateReleases;
       else this.#pending.push({tick,timeMs:origin+n*16,gateReleases,tickComplete:false,subtick:true,instructions:[]});
     }
+
+    // Portamento advances once per driver update, even between logical ticks.
+    // Fetching NOTE or REST replaces the slide step on that update.
+    if (!this.#slides.size) return;
+    const byTime=new Map(this.#pending.map(frame=>[frame.timeMs,frame]));
+    for (const [slot,slide] of this.#slides) {
+      for (let n=1;n<=steps;n++) {
+        const boundary=n===steps && !this.#sameTick;
+        if (boundary && tick+1+Math.floor(this.carry/256)>=slide.until) break;
+        const done=nextSlide(slide,slide.version);
+        const fmPreview=pitchWrites(Number(slot.slice(2))-1,slide.current);
+        const timeMs=origin+n*16;
+        const event={slot,pc:slide.pc,tick:boundary?tick+1:tick,timeMs,mnemonic:'Glide',operands:[],fmPreview};
+        if (n===steps) this.#deferredSlides.push(event);
+        else {
+          let frame=byTime.get(timeMs);
+          if (!frame) {
+            frame={tick,timeMs,gateReleases:[],tickComplete:false,subtick:true,instructions:[]};
+            byTime.set(timeMs,frame);
+            this.#pending.push(frame);
+          }
+          (frame.updates??=[]).push(event);
+        }
+        if (done || !fmPreview.writes) {
+          this.#slides.delete(slot);
+          break;
+        }
+      }
+    }
+    if (this.#pending.length>1) this.#pending.sort((a,b)=>a.timeMs-b.timeMs);
   }
 
   advance(score, {single=false,live=false,effectMask=0}={}) {
     if (live && this.hasUpdates) {
       const update = this.#pending[this.#index++];
+      if (update.updates) update.executionOrder=score.executionOrder;
       this.#okiEvents(update,effectMask);
       update.delay = this.nextMs - update.timeMs;
       return update;
@@ -145,7 +179,11 @@ export class PlaybackClock extends AuditionClock {
     // Instruction stepping can jump across several wait-only ticks.
     for (;;) {
       times?.set(this.nextTick,this.#nextMs);
-      while (this.hasUpdates) releases.push(...this.#pending[this.#index++].gateReleases);
+      while (this.hasUpdates) {
+        const pending=this.#pending[this.#index++];
+        releases.push(...pending.gateReleases);
+        if (pending.updates) this.#deferredSlides.push(...pending.updates);
+      }
       releases.push(...this.#boundary);
       this.#boundary = [];
       if (this.nextTick >= frame.tick) break;
@@ -176,6 +214,13 @@ export class PlaybackClock extends AuditionClock {
     }
     this.updateTempo(frame.instructions);
     for (const row of frame.instructions) {
+      if (score.driverGates && row.slot.startsWith('FM')) {
+        if (row.mnemonic==='NOTE' || row.mnemonic==='END') this.#slides.delete(row.slot);
+        if (row.fmPreview?.slide) this.#slides.set(row.slot,
+          {...row.fmPreview.slide,version:score.version,pc:row.pc,until:frame.tick+row.durationTicks});
+        if (row.mnemonic==='REST' && this.#slides.has(row.slot))
+          this.#slides.get(row.slot).until=frame.tick+row.durationTicks;
+      }
       if (!row.fmGate) continue;
       this.#gates.delete(row.slot);
       if (!row.fmGate.enabled) continue;

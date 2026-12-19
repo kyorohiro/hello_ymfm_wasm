@@ -522,7 +522,7 @@ In **4.25 (SF2CE)** the same [PAN commands](VERIFICATION.md#fm-pan-on-two-driver
 In the V4.25 FM audition, play `NOTE 13, 1`, then `VOL 111` and the same NOTE again. VOL stores a track value for the next attack. The first note retains its level. INSTR sets modulation sensitivity before the route and twenty operator settings. Each previewed NOTE writes all four TL values before KC, KF and Key On. Values above 127 retain the previous valid volume. See [NOTE levels](VERIFICATION.md#note-levels) for measured limits.
 
 
-For 2.00 and 4.25 FM, BEND stores a signed byte until the next NOTE. Try [fm-bend.seq](fm-bend.seq). TOGGLE_TIE before a NOTE keeps the next NOTE connected without another Key On. A second TOGGLE_TIE before the last NOTE restores its normal gate. BEND 128 lowers that next pitch by half a semitone. PORTAMENTO 64 moves by half a semitone per waiting tick. See [driver measurements](VERIFICATION.md#driver-pitch-probes) for version differences.
+For 2.00 and 4.25 FM, BEND stores a signed byte until the next NOTE. Try [fm-bend.seq](fm-bend.seq). TOGGLE_TIE before a NOTE keeps the next NOTE connected without another Key On. A second TOGGLE_TIE before the last NOTE restores its normal gate. BEND 128 lowers that next pitch by half a semitone. PORTAMENTO 64 moves by half a semitone per waiting driver update. Changing TEMPO changes the number of updates per note. A REST skips the step on its own update, then the remaining glide continues. In 2.00, a new BEND applies to both endpoints on the next NOTE. In 4.25, the start retains the preceding note’s bend. [Timing examples](VERIFICATION.md#fm-tie-and-glide-timing). See [driver measurements](VERIFICATION.md#driver-pitch-probes) for version differences.
 
 
 ### Audition clock

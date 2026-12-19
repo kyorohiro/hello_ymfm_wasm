@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {eventsForTick} from './sequencer/dispatch.js';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {AuditionClock, PlaybackClock} from './sequencer/audition-clock.js';
@@ -107,3 +108,75 @@ END`,options);
     assert.deepEqual(notes,[['FM1',7,0],['FM1',8,0],['FM2',12,121],['FM1',14,120]]);
   });
 }
+
+test('FM glide follows driver updates through key off and rest in live and stepped playback',()=>{
+  for(const version of ['2.00','4.25'])for(const tempo of [192,256,320]){
+    const options={version,base:0x4000};
+    const {bytes}=assembleSongWithLines(`TRACK FM1
+TEMPO ${tempo}
+OCTAVE 3
+GATE 192
+PORTAMENTO 32
+TOGGLE_TIE
+NOTE 13, 2
+TOGGLE_TIE
+NOTE 16, 3
+NOTE 13, 2
+REST 2
+END`,options);
+    function render(mode){
+      const score=Cps1Score.fromBinary(bytes,options),clock=new PlaybackClock();
+      const trace=[];
+      while(!score.ended){
+        const frame=clock.advance(score,mode);
+        assert.ok(!frame.fault);
+        for(const row of eventsForTick(frame)){
+          for(const {register,value} of row.fmPreview?.writes??[])
+            trace.push([(row.timeMs??frame.timeMs)/16,register,value]);
+        }
+      }
+      return trace;
+    }
+    const live=render({live:true});
+    assert.deepEqual(render({}),live);
+    assert.deepEqual(render({single:true}),live);
+    const start=Math.ceil(6*256/tempo), down=Math.ceil(18*256/tempo);
+    const rest=Math.ceil(24*256/tempo);
+    const kf=new Map(live.filter(([,r])=>r===48).map(([t,,v])=>[t,v]));
+    assert.equal(kf.get(start+1),64);
+    assert.equal(kf.get(down+1),192);
+    assert.equal(kf.has(rest),false);
+    assert.equal(kf.get(rest+1),(-64*(rest-down))&255);
+    assert.ok(!live.some(([t,r])=>t===start && r===8));
+  }
+});
+
+test('1941 re-bends the start of an interrupted glide while SF2CE keeps the previous bent target',()=>{
+  for(const version of ['2.00','4.25']){
+    const options={version,base:0x4000};
+    const {bytes}=assembleSongWithLines(`TRACK FM1
+TEMPO 256
+OCTAVE 3
+PORTAMENTO 32
+TOGGLE_TIE
+NOTE 13, 2
+BEND 127
+NOTE 16, 3
+BEND 128
+NOTE 13, 2
+END`,options);
+    const score=Cps1Score.fromBinary(bytes,options),clock=new PlaybackClock();
+    const pitch=[];
+    while(!score.ended){
+      const frame=clock.advance(score,{live:true});
+      for(const row of eventsForTick(frame)){
+        const writes=row.fmPreview?.writes;
+        if(writes) pitch[frame.timeMs/16]=writes.filter(w=>w.register>=40).map(w=>w.value);
+      }
+    }
+    const expected=version==='2.00'
+      ? [[62,127],[62,191],[66,63],[65,128],[65,64]]
+      : [[62,0],[62,64],[65,192],[66,127],[66,63]];
+    assert.deepEqual([6,7,17,18,19].map(t=>pitch[t]),expected);
+  }
+});

@@ -78,6 +78,7 @@ export class Cps1Score {
   }
 
   get executionOrder() { return this.#version === '4.25' ? order425 : slotOrder; }
+  get version() { return this.#version; }
   get driverGates() { return this.#version === '2.00' || this.#version === '4.25'; }
 
   loopTracks425() {
@@ -126,7 +127,8 @@ export class Cps1Score {
         }
         const slide = this.#slides.get(slot);
         if (slide) {
-          if (track.ready || track.ended) this.#slides.delete(slot);
+          if (track.ended || (track.ready && !this.driverGates)) this.#slides.delete(slot);
+          else if (track.ready) continue;
           else {
             const done = nextSlide(slide,this.#version);
             const fmPreview = pitchWrites(Number(slot.slice(2))-1,slide.current);
@@ -204,6 +206,7 @@ export class Cps1Score {
             if (record) row.fmPatch = fm425Patch(Number(slot.slice(2))-1, record);
           }
           if (row.mnemonic === 'NOTE' && slot.startsWith('FM')) {
+            this.#slides.delete(slot);
             const state = track.getState();
             const record = this.#fmTable?.[state.instrument];
             const keyMask = record ? (early ? (record[0]>>3)&15 : fm425KeyMask(record)) : 15;
@@ -212,10 +215,14 @@ export class Cps1Score {
             const transpose = this.#globalTranspose + instrumentTranspose;
             const modeled = this.driverGates;
             const pitch = fmBasePitch(state,transpose);
-            const target = pitch*4 + ((state.bendRaw << 24) >> 24);
+            // 1941 re-bends the old note. SF2CE retains its bent target.
+            const bend = (state.bendRaw << 24) >> 24;
+            const target = pitch*4 + bend;
+            const previous = this.#targets.get(slot);
+            const start = previous === undefined ? undefined : previous + (this.#version === '2.00' ? bend : 0);
             const channel = Number(slot.slice(2))-1;
             row.fmPreview = previewFmNote(channel,state,target,row.fmTiePending ?? this.#tiedSlots.has(slot),
-              row.afterZeroWait?0:keyMask,modeled,this.#targets.get(slot));
+              row.afterZeroWait?0:keyMask,modeled,start);
             if (row.fmPreview.writes) {
               if (record && !early) row.fmPreview.writes.unshift(...fm425VolumeWrites(
                 channel,record,this.#fmVolumes.get(slot),pitch/64+1,state.tlBias,this.#master425 ?? 127));
@@ -223,8 +230,8 @@ export class Cps1Score {
                 row.fmPreview.writes.push({register:1,value:2},{register:1,value:0});
               if (modeled) row.fmGate = {duration:state.wait,factor:state.gateFactor,
                 enabled:!!keyMask && !this.#zeroWait.has(slot) && !(state.noteFlags & 0x40)};
-              this.#targets.set(slot,target);
-              if (row.fmPreview.slide) this.#slides.set(slot,{...row.fmPreview.slide,pc:row.pc});
+              this.#targets.set(slot,this.#version === '2.00' ? pitch*4 : target);
+              if ((!driverUpdate || !modeled) && row.fmPreview.slide) this.#slides.set(slot,{...row.fmPreview.slide,pc:row.pc});
               this.#openGates.delete(slot);
               if (keyMask && !this.#zeroWait.has(slot) && !(state.noteFlags & 0x40) && (modeled || state.gate > 0))
                 this.#openGates.set(slot, {notePc:row.pc, noteTick:this.#tick, repeat:modeled && state.gate > 0});
