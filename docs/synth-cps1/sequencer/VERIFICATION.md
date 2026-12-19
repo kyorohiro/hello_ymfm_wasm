@@ -4043,6 +4043,78 @@ MAME matched all 40 runs, including 8712 ordered writes, 160 reset
 pulses and 320 per-voice decisions across both retriggers. 32 runs
 targeted the first boundary. Eight targeted the second at update 36
 after an idle update 24 restart. The live dispatch comparison stops
-at the targeted attack since it has no worklet reports. The model
-still falls back for a second boundary following Stops, other lead
-durations, odd FM counts and subsequent repeats. No audio comparison.
+at the targeted attack since it has no worklet reports. The next section extends this to shorter leads following Stops. No audio comparison.
+
+### SF2CE second retrigger after Stops
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --stop-lfo`.
+The repeated-attack setup above uses leads of 3, 6 or 12 updates,
+then a fixed 12-update interval. Twelve 2048-byte control runs gave
+the last idle lengths for the four-Stop case. The probe brackets those
+lengths with alternating one-byte increments. In mixed runs either
+voices 1 and 3 or voices 2 and 4 use 18-byte samples. The other two
+straddle the boundary in both orders.
+
+Each Stop delays its own trigger and subsequent triggers by 44 Z80
+clocks. At update 3, a timer service adds 570 clocks before voice 2
+with six or eight FM tracks, and before voice 4 with eight. The first
+restart poll also has a small residual relative to the estimated
+grid or backlog. These offsets in clocks were measured before the
+Stops using the control runs.
+
+| FM tracks | Update 3 | Update 6 | Update 12 |
+|---|---:|---:|---:|
+| 2 | +3 | +12 | −12 |
+| 4 | −11 | +22 | +4 |
+| 6 | 0 | −10 | +20 |
+| 8 | 0 | 0 | −6 |
+
+With Stops on 1 and 3, voice 3 started 44 clocks earlier than with
+four Stops. At 696 bytes it was already idle by the second retrigger
+for FM4/update 3 and FM6 or FM8/update 6. The verifier independently
+computes remaining nibbles from the actual $06E1 and $05D9 timestamps
+and checks the status reads before comparing the ordered bus writes.
+
+MAME matched 72 cases, 576 voice decisions across two retriggers,
+15765 ordered writes and 288 relative LFO reset timings. The last
+24 cases reversed the mixed sample-length ordering. Predictions are
+limited to these startup shapes and prior Stop masks $05, $0A and $0F.
+The next probe extends coverage to the other masks.
+No host audio timing or PCM equivalence is implied.
+
+### SF2CE all prior Stop masks
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --mask-lfo`.
+For each contiguous FM count 1–8, use all 16 possible busy masks at
+the first retrigger. The lead is 3, 6 or 12 updates, selected by
+(mask + FM count − 1) modulo 3. This rotates the lead across 128
+cases rather than testing every lead for each pair. All four OKI
+voices restart again 12 updates later. The probe uses independent
+2048-byte control traces to set sample lengths near the first or
+second poll boundary. Another 16 cases use 24-update leads with odd
+FM counts and alternating masks, using 18-byte controls.
+
+Measured odd-count startup offsets in Z80 clocks from the initial poll:
+
+| FM count | OKI1 | OKI2 | OKI3 | OKI4 | OKI phase |
+|---|---:|---:|---:|---:|---:|
+| 1 | 3868 | 24460 | 28441 | 32992 | 0.45936 |
+| 3 | 3868 | 32858 | 45237 | 49218 | 0.94185 |
+| 5 | 3868 | 32858 | 53065 | 65444 | 0.42435 |
+| 7 | 3868 | 32858 | 53065 | 73842 | 0.90684 |
+
+The dispatch model uses the measured first poll offset relative to
+the timer grid, including initial backlog. At seven FM tracks and
+a three-update lead the first timer write followed the first reset
+by 1474 clocks with no Stop on voice 1, or 1426 with Stop. The
+fourth service precedes FM7. The relative pulse model uses the
+existing 44-clock Stop cost, sufficient for this ordering.
+
+MAME matched 28758 ordered writes, 1152 voice decisions and 496 LFO
+reset pulses. FM1 alone has no reset writer. The ROM-free regression
+keeps the low four status bits of the second retrigger for each of
+the 128 short-lead cases. The empirical model is limited to this
+startup structure, tempo 256 and a shared second interval. A 24-update
+lead only predicts the second boundary after an idle first poll.
+Later retriggers, intervening effects, independent rhythms and host
+audio timing are outside this comparison.

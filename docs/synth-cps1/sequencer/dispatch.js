@@ -268,21 +268,33 @@ function controlClocks425(item) {
 // A retry is a second select/trigger pair, never another stop or score fetch.
 // SF2CE startup with a sustained FM1 and resting FM pairs.
 // See VERIFICATION.md, SF2CE repeated attacks with fewer FM tracks.
-export function densePollTicks425(updates,count=8,second=false) {
-  const missing=(8-count)/2;
-  const grid=t=>t*4*14336-27092+228*missing;
-  const work=91470+6349*2+6919+(updates-1)*(9944+6349*2+6919)-18178*missing;
-  const poll=Math.max(work,grid(updates));
-  const phase=[0.7006,0.1831,0.6656,0.1481][count/2-1];
+export function densePollTicks425(updates,count=8,second=false,stopMask=0) {
+  const grid=t=>t*4*14336-27092+114*(8-count);
+  // Elapsed clocks from the first poll. An unmatched FM track
+  // changes both the OKI trigger schedule and the idle-loop phase.
+  const phase=[0.45936,0.7006,0.94185,0.1831,0.42435,0.6656,0.90684,0.1481][count-1];
   const nibble=clocks=>Math.floor(phase+clocks*7575/3579545);
+  // Residual from the 42-clock idle passes, measured before any Stops.
+  // Rows: FM counts 1..8, columns: 3/6/12 updates. At 3 updates
+  // the last three rows are still paying off the initial load.
+  const residual=[[-11,7,1],[3,12,-12],[17,17,17],[-11,22,4],
+    [3,-15,-9],[6863,-10,20],[16351,-5,7],[25269,0,-6]];
+  const poll=grid(updates)+(residual[count-1][[3,6,12].indexOf(updates)] ?? 0);
   if(second){
-    // 24-update lead, no Stops, then a 12-update note on all tracks except FM1.
-    const starts=[1762,12081,count>=4?30662:15096,count>=6?48673:count>=4?33107:17541];
-    return starts.map(start=>nibble(grid(updates+12))-nibble(poll+start));
+    const starts=[1762,count===1?4583:12081,
+      [7028,15096,22594,30662][Math.min(3,count-1)],
+      [9473,17541,25039,33107,40605,48673][Math.min(5,count-1)]];
+    if(updates===3 && count>=6)starts[1]+=570;
+    if(updates===3 && count===8)starts[3]+=570;
+    let extra=0;
+    return starts.map((start,i)=>{
+      if(stopMask & (1<<i))extra+=44;
+      return nibble(grid(updates+12))-nibble(poll+start+extra);
+    });
   }
-  const starts=[3868,32858];
-  starts.push(count>=4?53065:starts[1]+3981);
-  starts.push(count>=6?73842:starts[2]+3981);
+  const starts=[3868,count===1?24460:32858,
+    [28441,36839,45237,53065][Math.min(3,count-1)],
+    [32992,40820,49218,57046,65444,73842][Math.min(5,count-1)]];
   return starts.map(start=>nibble(poll)-nibble(start));
 }
 
@@ -300,7 +312,7 @@ function pollMask425(rows,slots,phrases,elapsed,duration) {
 
 function denseStartup425(rows,slots,phrases) {
   const count=(rows.length-13)/4;
-  if(!slots.rom || slots.mask || slots.busy || ![2,4,6,8].includes(count))return null;
+  if(!slots.rom || slots.mask || slots.busy || !Number.isInteger(count) || count<1 || count>8)return null;
   const track=name=>rows.filter(item=>item.slot===name);
   const lead=track('FM1');
   const duration=track('OKI1')[2]?.durationTicks;
@@ -322,11 +334,12 @@ function denseStartup425(rows,slots,phrases) {
   return mask===null ? null : {duration,mask,count};
 }
 
-function followingPoll425(rows,slots,phrases,{duration,mask,count}) {
-  if(duration!==24 || mask || rows.length!==count+3 ||
+function followingPoll425(rows,slots,phrases,{duration,mask,count,second}) {
+  const supported=duration!==24 || mask===0;
+  if(second || !supported || rows.length!==count+3 ||
       !rows.every(r=>r.mnemonic==='NOTE' && r.durationTicks===12))return null;
-  const next=pollMask425(rows,slots,phrases,densePollTicks425(duration,count,true),12);
-  return next===null ? null : {duration:36,mask:next,count};
+  const next=pollMask425(rows,slots,phrases,densePollTicks425(duration,count,true,mask),12);
+  return next===null ? null : {duration:duration+12,mask:next,count,second:true};
 }
 
 export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,slots) {

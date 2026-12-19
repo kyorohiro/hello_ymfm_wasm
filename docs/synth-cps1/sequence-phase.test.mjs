@@ -186,26 +186,68 @@ test('SF2CE startup poll is single-use and invalidated by changes of ownership',
   }
 });
 
+// Parse Stop only at a command boundary. Trigger bytes can alias Stop.
+function stops(expected,tick){
+  const bytes=expected.filter(([t,r])=>t===tick && r===0xf002).map(row=>row[2]);
+  let mask=0;
+  for(let i=0;i<bytes.length;){
+    const command=bytes[i++];
+    if(command&128)i++;
+    else mask|=command>>3;
+  }
+  return mask;
+}
+
 test('SF2CE lighter FM loads and a second boundary after an idle restart',()=>{
   const probe=fileURLToPath(new URL('../../scripts/cps1_lfo_probe.mjs',import.meta.url));
   const trials=JSON.parse(execFileSync(process.execPath,[probe,'--repeat-lfo']));
   assert.equal(trials.length,40);
   for(const {expected,delay,busyMask,boundaryAttack,writers,offsets} of trials){
     const first=3*2**(delay-1);
-    // Parse Stop only at a command boundary. Trigger bytes can alias Stop.
-    function stops(tick){
-      const bytes=expected.filter(([t,r])=>t===tick && r===0xf002).map(row=>row[2]);
-      let mask=0;
-      for(let i=0;i<bytes.length;){
-        const command=bytes[i++];
-        if(command&128)i++;
-        else mask|=command>>3;
-      }
-      return mask;
-    }
-    assert.equal(stops(first),boundaryAttack===1?busyMask:0);
-    assert.equal(stops(first+12),boundaryAttack===2?busyMask:delay===4?15:0);
+    assert.equal(stops(expected,first),boundaryAttack===1?busyMask:0);
+    assert.equal(stops(expected,first+12),boundaryAttack===2?busyMask:delay===4?15:0);
     if(writers.length===5 && delay===1)
       assert.deepEqual(offsets,busyMask===5?[0,9396,18011,28021,36066]:[0,9440,18055,28021,36066]);
   }
+});
+
+test('SF2CE second retrigger after four or alternating Stops',()=>{
+  const probe=fileURLToPath(new URL('../../scripts/cps1_lfo_probe.mjs',import.meta.url));
+  const trials=JSON.parse(execFileSync(process.execPath,[probe,'--stop-lfo']));
+  assert.equal(trials.length,72);
+  for(const {expected,delay,priorMask,busyMask,writers} of trials){
+    const first=3*2**(delay-1);
+    assert.equal(stops(expected,first),priorMask);
+    // Three measured exceptions to the four-Stop byte boundary.
+    const earlier=priorMask===5 && busyMask===4 &&
+      ((writers.length===3 && delay===1) || (writers.length>=5 && delay===2));
+    assert.equal(stops(expected,first+12),earlier?0:busyMask);
+  }
+});
+
+test('SF2CE all prior Stop masks with one through eight FM tracks',()=>{
+  const probe=fileURLToPath(new URL('../../scripts/cps1_lfo_probe.mjs',import.meta.url));
+  const trials=JSON.parse(execFileSync(process.execPath,[probe,'--mask-lfo']));
+  // MAME $05D9 before attack three. One hex digit per prior Stop mask.
+  const observed=[
+    '0121052581A181A5','00024042080A484A','0121052581A185A5','00020002080A084A',
+    '0121012581A185A5','00024042080A480A','0121052581A181A5','00020002080A084A',
+  ];
+  assert.equal(trials.length,144);
+  const covered=new Set();
+  for(const {expected,delay,priorMask,busyMask,boundaryAttack,writers,offsets} of trials){
+    const first=3*2**(delay-1);
+    const count=writers.length+1;
+    if(delay===4){
+      assert.equal(count%2,1);
+      assert.equal(stops(expected,first),boundaryAttack===1?busyMask:0);
+      assert.equal(stops(expected,first+12),boundaryAttack===2?busyMask:15);
+      continue;
+    }
+    covered.add(count*16+priorMask);
+    assert.equal(stops(expected,first),priorMask);
+    assert.equal(stops(expected,first+12),parseInt(observed[count-1][priorMask],16));
+    if(count===7 && priorMask===0)assert.equal(offsets[5],46558);
+  }
+  assert.equal(covered.size,128);
 });

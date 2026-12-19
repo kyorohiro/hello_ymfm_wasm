@@ -7,6 +7,17 @@ from probe_cps1_hoot import check_loop_work425, check_loop_fade425, check_loop_p
 
 
 class EdgeLfoTest(unittest.TestCase):
+    def test_mixed_stops_use_elapsed_ticks_at_last_poll(self):
+        rows = []
+        for ms,mask in [(0,0),(5,5),(10,4)]:
+            rows.append(f'CPS1BUS 0 {ms*10**15} 05D9 R F002 F{mask:X}')
+            rows.extend(f'CPS1BUS 0 {ms*10**15} 06E1 W F002 {1<<i:X}0' for i in range(4))
+        trial = dict(boundaryAttack=2, priorMask=5, busyMask=4, lengths=[19,1,20,1])
+        log = '\n'.join(rows)
+        check_repeat_lfo(log,trial)
+        with self.assertRaises(ValueError):
+            check_repeat_lfo(log,dict(trial,lengths=[20,1,20,1]))
+
     def test_second_poll_after_idle_restart(self):
         rows = []
         for mask in (0,0,10):

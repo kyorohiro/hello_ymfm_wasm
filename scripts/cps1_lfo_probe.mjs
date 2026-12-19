@@ -122,7 +122,67 @@ function trace(early,source,table,mixed=false,lengths,boundary=false,live=false)
 const trials=[];
 // SF2CE short-phrase control. Rechecked from MAME timestamps in every trial.
 const edges=[[352,291,248,204],[662,601,558,514],[1391,1330,1287,1243],[2847,2786,2743,2699]];
-if(process.argv[2]==='--repeat-lfo'){
+if(process.argv[2]==='--mask-lfo'){
+  // Independent 2048-byte controls: [first, second] last-idle byte
+  // lengths per delay. Keep the fixture independent of dispatch timing.
+  const limits=[
+    [[[150,128,124,119],[726,723,721,718]],[[332,310,306,301],[726,723,720,718]],[[696,674,670,665],[726,723,720,718]]],
+    [[[150,119,115,110],[726,715,712,709]],[[332,301,297,292],[726,715,712,709]],[[696,665,661,657],[726,715,712,709]]],
+    [[[149,119,106,101],[726,715,704,701]],[[331,301,288,283],[726,715,704,701]],[[696,665,652,648],[726,715,704,701]]],
+    [[[149,119,97,93],[726,715,695,693]],[[331,301,279,275],[726,715,695,693]],[[696,665,644,640],[726,715,695,693]]],
+    [[[149,119,97,84],[726,715,695,685]],[[331,301,279,266],[726,715,695,685]],[[696,665,644,631],[726,715,695,685]]],
+    [[[157,126,105,83],[719,707,688,669]],[[331,300,279,257],[726,715,695,676]],[[696,665,644,622],[726,715,695,676]]],
+    [[[166,136,114,92],[709,697,678,659]],[[331,300,279,257],[726,715,695,676]],[[695,665,643,621],[726,715,695,676]]],
+    [[[176,145,124,102],[699,688,669,649]],[[331,300,279,257],[726,715,695,676]],[[695,665,643,621],[726,715,695,676]]]
+  ];
+  for(const [index,leads] of limits.entries()){
+    const writers=Array.from({length:index},(_,i)=>i+2);
+    for(let priorMask=0;priorMask<16;priorMask++){
+      const delay=1+(priorMask+index)%3;
+      const [first,second]=leads[delay-1];
+      const ticks=first.map((n,i)=>2*(priorMask&(1<<i)?second[i]:n));
+      const increment=priorMask & ((priorMask+index)%2?5:10);
+      const trial=phase(delay%2?'vibrato':'tremolo',true,delay,writers,
+        [1,2,3,4],increment,ticks,2);
+      trials.push({...trial,boundaryAttack:2,priorMask});
+    }
+  }
+  // Longer lead, alternating voices on either side of each boundary.
+  const long=[
+    [[1424,1402,1398,1393],[726,723,720,718]],
+    [[1424,1393,1380,1376],[726,715,704,701]],
+    [[1424,1393,1372,1359],[726,715,695,685]],
+    [[1423,1393,1371,1349],[726,715,695,676]],
+  ];
+  for(const [index,pair] of long.entries()){
+    const writers=Array.from({length:2*index},(_,i)=>i+2);
+    for(const [attack,bytes] of pair.entries())for(const mask of [5,10]){
+      const trial=phase('tremolo',true,4,writers,[1,2,3,4],mask,bytes.map(n=>n*2),attack+1);
+      trials.push({...trial,boundaryAttack:attack+1});
+    }
+  }
+}else if(process.argv[2]==='--stop-lfo'){
+  // Last idle bytes at the second retrigger, measured with 2048-byte controls.
+  const limits=[
+    [[726,715,712,709],[726,715,712,709],[726,715,712,709]],
+    [[726,715,695,693],[726,715,695,693],[726,715,695,693]],
+    [[719,707,688,669],[726,715,695,676],[726,715,695,676]],
+    [[699,688,669,649],[726,715,695,676],[726,715,695,676]],
+  ];
+  for(const count of [2,4,6,8]){
+    for(const [index,bytes] of limits[count/2-1].entries()){
+      const delay=index+1;
+      for(const variant of ['all','upper','lower'])for(const mask of [5,10]){
+        const priorMask=variant==='all'?15:mask;
+        const target=mask & (variant==='all'?15:variant==='upper'?12:3);
+        const ticks=bytes.map((n,i)=>priorMask&(1<<i)?2*n:36);
+        const trial=phase(delay%2?'vibrato':'tremolo',true,delay,Array.from({length:count-1},(_,i)=>i+2),
+          [1,2,3,4],target,ticks,2);
+        trials.push({...trial,boundaryAttack:2,priorMask});
+      }
+    }
+  }
+}else if(process.argv[2]==='--repeat-lfo'){
   // Last idle byte lengths from independent 18-byte MAME controls.
   const limits=[
     [[150,119,115,110],[332,301,297,292],[696,665,661,657],[1424,1393,1389,1385],[726,715,712,709]],
