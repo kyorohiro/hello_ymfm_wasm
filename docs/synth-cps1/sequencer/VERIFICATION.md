@@ -2600,11 +2600,40 @@ The first returns fell on polls 109 and 129, counting the first logged
 $05D9 read as 1. For the next 120 starts, 68 on polls 340 and 360 needed
 another 158 clocks each. The other 52 on polls 341 and 361 needed none.
 The probe checks the second pass separately against these observed shifts
-and the measured idle bits. The reason for the shift and its phase under
-other loads remain unknown. The browser does not apply this correction.
+and the measured idle bits. The [scan counter comparison](#sf2ce-fourth-scan-delay) below explains the shift.
 
 ```sh
 python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-joint425
 python3 -B scripts/probe_cps1_hoot_test.py
 node --test docs/synth-cps1/oki-loop.test.mjs
 ```
+
+### SF2CE fourth scan delay
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-loop-phase425`
+with the same SF2CE program. The local Z80 program increments $D000 at
+$009F. After polling OKI, $00AC–$00AE tests its low two bits. When both
+are zero, the driver updates two words ($D040 and $D046), then checks
+the fade flag at $D038. With fading inactive the extra cost is
+`2 × (16 + 13 + 7 + 4 + 11 + 16) + 13 + 4 + 12 − 5 = 158` Z80 clocks.
+The last subtraction accounts for the shorter branch at $00AE.
+These are driver cycles before the first voice, charged once per scan.
+
+Repeat the all-idle first return in both request orders with loop lengths
+63, 128, 257, 511 and 3500 bytes. Observe the RAM counter, both word
+writes and the fade read. From poll 109 onward, use each complete poll's
+idle bits to predict command bytes and trigger times. The first logged
+counter was $79. The test also covers the byte wrapping through zero.
+
+| $D000 low bits | Starts | Extra clocks per trigger and retry |
+| --- | ---: | ---: |
+| 0 | 185 | 158 |
+| 1 | 265 | 0 |
+| 2 | 196 | 0 |
+| 3 | 228 | 0 |
+
+All 874 starts and 874 retries matched. The 4.25 worklet anchors the first
+loop command to phase 1 and advances on each subsequent scan, including
+busy and cooldown scans. It retains phase across changes to active slots.
+The starting phase after a gap without loops is an estimate. The experiment
+does not establish the phase under BGM load or the cost of an active fade.

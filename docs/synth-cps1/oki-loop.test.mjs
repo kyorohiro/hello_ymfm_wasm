@@ -15,6 +15,26 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
   });
   t.after(()=>{for(const key of ['sampleRate','currentFrame','AudioWorkletProcessor','registerProcessor'])delete globalThis[key];});
   await import('./oki-worklet.js');
+  await t.test('SF2CE fourth scan shifts both triggers even across busy scans and ticket updates',()=>{
+    const audio=new Processor(), slots=new OkiSlots425();
+    slots.effect(1,5,{loop:true,priority:2});
+    audio.setLoops(slots.loopPairs());
+    audio.scheduleScan(); // phase 2, cooldown
+    audio.setLoops(slots.loopPairs());
+    audio.scheduleScan(); // phase 3
+    const frames=clocks=>Math.round(48000*clocks/3579545);
+    assert.deepEqual(audio.scan.map(e=>e.delay),[934,1653].map(frames));
+    audio.scan.length=0;
+    audio.scheduleScan(); // phase 0
+    assert.deepEqual(audio.scan.map(e=>e.delay),[1092,1811].map(frames));
+    audio.scan.length=0;
+    audio.chip.readStatus=()=>1;
+    for(let i=0;i<3;i++)audio.scheduleScan();
+    assert.equal(audio.scan.length,0);
+    audio.chip.readStatus=()=>0;
+    audio.scheduleScan();
+    assert.deepEqual(audio.scan.map(e=>e.delay),[1092,1811].map(frames));
+  });
   await t.test('SF2CE simultaneous handoffs follow slot order and cumulative poll delays',async t=>{
     t.after(()=>{globalThis.sampleRate=48000; messages.length=0;});
     for(const rate of [44100,48000])for(const mask of [1,5,10,15]){

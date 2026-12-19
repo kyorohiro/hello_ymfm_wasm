@@ -2,7 +2,7 @@
 """ROM-free checks for 1941 and SF2CE status and ownership probes."""
 import unittest
 
-from probe_cps1_hoot import check_joint425, check_joint_repeats425, preview_offsets, check_retry425, check_loop425, check_concurrent200, check_loop200, stop_trace, verify_stops, verify_effect, check_priority, check_extended, extended_cases, check_song, check_multi
+from probe_cps1_hoot import check_loop_phase425, check_joint425, check_joint_repeats425, preview_offsets, check_retry425, check_loop425, check_concurrent200, check_loop200, stop_trace, verify_stops, verify_effect, check_priority, check_extended, extended_cases, check_song, check_multi
 
 
 class Retry425Test(unittest.TestCase):
@@ -37,6 +37,26 @@ class Retry425Test(unittest.TestCase):
         starts[1]['clocks']-=468
         with self.assertRaisesRegex(ValueError,'trigger clocks'):
             check_joint425(log,range(4),[(5,starts)])
+
+    def test_loop_phase_uses_ram_counter_across_wrap(self):
+        lines = []
+        for n in range(110):
+            counter = (n-108)&255
+            lines.append(f'CPS1BUS 0 0 00A0 W D000 {counter:02X}')
+            lines.append(f'CPS1BUS 0 0 05D9 R F002 {254 if n==108 else 255:02X}')
+            if counter%4==0:
+                for addr in ('D040','D041','D046','D047'):
+                    lines.append(f'CPS1BUS 0 0 00BD W {addr} 00')
+                lines.append('CPS1BUS 0 0 00CD R D038 00')
+            if n==108:
+                for pc,data,t in [('06DB','85',1062),('06E1','10',1092),('06F6','85',1785),('06FB','10',1811)]:
+                    lines.append(f'CPS1BUS 0 {t*279365114840} {pc} W F002 {data}')
+        log = '\n'.join(lines)
+        self.assertEqual(check_loop_phase425(log),[1,0,0,0])
+        with self.assertRaisesRegex(ValueError,'active fade'):
+            check_loop_phase425(log.replace('D038 00','D038 01'))
+        with self.assertRaisesRegex(ValueError,'phase 0'):
+            check_loop_phase425(log.replace(str(1092*279365114840),str(934*279365114840)))
 
     def test_joint_repeat_shift_is_specific_to_the_observed_scan(self):
         lines = ['CPS1BUS 0 0 05D9 R F002 FF']*339

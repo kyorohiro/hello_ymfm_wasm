@@ -103,7 +103,12 @@ class OkiProcessor extends AudioWorkletProcessor {
     // SF2CE uses timer A ($C8:0), 1941 timer B ($F5).
     this.retryLoops=loops[0]?.commands.length===4;
     this.pollFrames=sampleRate*(this.retryLoops ? 224*64 : 11*1024)/3579545;
-    if (!this.loops.length) this.untilPoll=this.pollFrames;
+    if (!this.loops.length) {
+      this.untilPoll=this.pollFrames;
+      // The effects-only probe starts at $D000=$79. No Z80 clock is
+      // available in the worklet, so anchor phase 1 to the first command.
+      this.loopPhase=1;
+    }
     this.scan=this.scan.filter(event=>loops.some(g=>
       g.voice===event.group.voice && g.revision===event.group.revision));
     for(const group of loops) {
@@ -124,10 +129,11 @@ class OkiProcessor extends AudioWorkletProcessor {
   scheduleScan() {
     const idle=this.loopMask & ~this.chip.readStatus() & ~this.cooldown;
     this.cooldown=0;
+    if(this.retryLoops)this.loopPhase=(this.loopPhase+1)&3;
     let precedingStarts=0;
     for(const group of this.loops) {
       if(!(idle & (1<<(group.voice-1))))continue;
-      const clocks=this.retryLoops ? sf2ceLoopClocks(group.voice,precedingStarts) : 200;
+      const clocks=this.retryLoops ? sf2ceLoopClocks(group.voice,precedingStarts,this.loopPhase) : 200;
       precedingStarts++;
       this.scan.push({group,delay:Math.round(sampleRate*clocks/3579545),retry:false});
       if(this.retryLoops)this.scan.push({group,delay:Math.round(sampleRate*(clocks+(group.retryClocks ?? 719))/3579545),retry:true});

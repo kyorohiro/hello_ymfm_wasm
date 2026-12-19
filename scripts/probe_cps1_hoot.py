@@ -143,6 +143,13 @@ def run(root, game, command, batch=None):
                     end))""")
             if batch.get('observe'):
                 edits.append(status_taps)
+            if batch.get('loopPhase425'):
+                edits.append("""table.insert(cps1_bus_taps,space:install_write_tap(0xd000,0xd000,
+                    "scan_counter",function(a,d) record("W",a,d) end))
+                    table.insert(cps1_bus_taps,space:install_write_tap(0xd040,0xd047,
+                    "scan_updates",function(a,d) record("W",a,d) end))
+                    table.insert(cps1_bus_taps,space:install_read_tap(0xd038,0xd038,
+                    "fade_active",function(a,d) record("R",a,d) end))""")
             if batch.get('stopProbe'):
                 edits.append("""table.insert(cps1_bus_taps,space:install_read_tap(0xd022,0xd022,
                     "oki_cache",function(a,d) record("R",a,d) end))""")
@@ -851,8 +858,7 @@ def check_joint425(log,order,groups):
 
 def check_joint_repeats425(log,groups):
     """Measure a second pass against the observed idle bits in this fixture."""
-    # These scan numbers are relative to this probe's first $05D9 read.
-    # Do not infer a general four-scan phase from this one sample length.
+    # The first logged poll has $D000 = $79 in this fixture.
     by_voice = {s['voice']:s for _,starts in groups for s in starts}
     expected,actual,seen = [],[],0
     poll = 0
@@ -874,7 +880,7 @@ def check_joint_repeats425(log,groups):
             if poll not in (340,341,360,361) or seen & idle:
                 raise ValueError(f'Unexpected repeat at poll {poll}, mask {idle}')
             seen |= idle
-            extra = 158 if poll in (340,360) else 0
+            extra = 158 if poll % 4 == 0 else 0
             for voice in range(1,5):
                 if idle & (1<<(voice-1)):
                     commands = by_voice[voice]['commands']
@@ -886,6 +892,68 @@ def check_joint_repeats425(log,groups):
             actual.append((poll,int(data,16),clocks if pc in ('06E1','06FB') else None))
     if seen!=15 or actual!=expected:
         raise ValueError(f'Unexpected loop repeat writes {actual} vs {expected}')
+
+
+def check_loop_phase425(log):
+    """Effects only, mask 15. Compare complete scans after the one-shots."""
+    counts = [0]*4
+    poll = 0
+    counter = None
+    for line in log.splitlines():
+        if not line.startswith('CPS1BUS '):
+            continue
+        _,sec,frac,pc,access,port,data = line.split()
+        value = int(data,16)
+        if pc=='00A0' and port=='D000' and access=='W':
+            if counter is not None:
+                if origin is None or value != ((counter+1)&255):
+                    raise ValueError('Missing scan counter')
+                phase = counter & 3
+                if updates != (['D040','D041','D046','D047','D038'] if phase==0 else []):
+                    raise ValueError(f'Unexpected updates at scan {counter}')
+                if poll>=109:
+                    expected = []
+                    for voice in range(4):
+                        if idle & (1<<voice):
+                            t = 934 + voice*1444 + 468*(len(expected)//4) + (158 if phase==0 else 0)
+                            expected.extend([(0x85,None),(16<<voice,t),(0x85,None),(16<<voice,t+719)])
+                            counts[phase] += 1
+                    if writes!=expected:
+                        raise ValueError(f'Poll {poll}, phase {phase}: {writes} vs {expected}')
+            counter = value
+            updates,writes = [],[]
+            origin = None
+        if counter is None:
+            continue
+        if pc=='05D9' and port=='F002' and access=='R':
+            if origin is not None:
+                raise ValueError('Duplicate status poll')
+            poll += 1
+            origin = int(sec)*10**18+int(frac)
+            idle = 15 ^ (value & 15)
+        elif port in ('D040','D041','D046','D047','D038'):
+            if origin is None or (port=='D038' and value):
+                raise ValueError('Update before poll or active fade')
+            updates.append(port)
+        elif port=='F002' and access=='W' and origin is not None:
+            clocks = ((int(sec)*10**18+int(frac)-origin)*3579545+5*10**17)//10**18
+            writes.append((value,clocks if pc in ('06E1','06FB') else None))
+    if not sum(counts):
+        raise ValueError('Missing loop starts')
+    return counts
+
+
+def verify_loop_phase425(root):
+    for reverse,mask,batch,_,_ in joint_cases425():
+        if mask!=15:
+            continue
+        for length in (3500,63,128,257,511):
+            batch['lengths'][4] = length
+            log = run(root,'sf2ce',37,dict(batch,loopPhase425=True))
+            counts = check_loop_phase425(log)
+            if sum(counts)!={3500:8,63:216,128:120,257:61,511:32}[length]:
+                raise ValueError(f'Unexpected restart count for {length} bytes: {counts}')
+            print(reverse,length,counts,flush=True)
 
 
 def verify_joint425(root):
@@ -2071,6 +2139,9 @@ if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[2] in ('--oki-retry425','--oki-skip425','--oki-active425','--oki-mixed425','--oki-phase425','--oki-holdout425','--oki-steady425','--oki-alternate425','--oki-tempo425','--oki-change425','--oki-gate425','--oki-duration425','--oki-table425','--oki-table-edge425','--oki-rhythm425','--oki-poly425','--oki-poly-busy425','--oki-poly-effect425','--oki-poly-resume425','--oki-poly-replace425'):
         verify_retry425(Path(sys.argv[1]).resolve(),sys.argv[2].replace('--oki-','--'))
         sys.exit(0)
+    if len(sys.argv) == 3 and sys.argv[2] == '--oki-loop-phase425':
+        verify_loop_phase425(Path(sys.argv[1]).resolve())
+        sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] == '--oki-joint425':
         verify_joint425(Path(sys.argv[1]).resolve())
         sys.exit(0)
@@ -2151,6 +2222,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-joint425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-loop-phase425 | --oki-joint425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)
