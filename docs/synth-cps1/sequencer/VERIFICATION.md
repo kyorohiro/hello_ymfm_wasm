@@ -3207,3 +3207,34 @@ triggers and 1928 automatic returns including retry timing. On replay
 all 128 prior sparse, independent rhythm and fixed-gate captures passed.
 This comparison covers the synthetic 4.25 table-zero loop fixtures,
 excluding individual YM write offsets and real-time browser scheduling.
+
+### SF2CE browser gate delivery
+
+Run `node scripts/check_cps1_loop_latency.mjs --gates`. The local test
+server instruments the OKI processor in memory. Chromium runs the
+sequence API on the page at 48 kHz with the changing-gate FM7/FM8
+fixtures and a synthetic 63-byte V4 loop. FM instructions contribute
+work estimates only. The harness does not render YM audio or exercise
+the Code worker relay. It stalls the page for 35 ms every 120 ms in
+the loaded runs. Results from one run:
+
+| Mask | Stall (ms) | Updates received (ticks 21–74) | Not sampled at phase zero | Select/trigger pairs including retries | Maximum local error (frames) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 55 | 0 | 54 | 0 | 132 | 0.4823 |
+| 55 | 35 | 54 | 11 | 134 | 0.4823 |
+| AA | 0 | 54 | 0 | 132 | 0.4970 |
+| AA | 35 | 54 | 14 | 136 | 0.4970 |
+
+The probe checks delivery order and measures each automatic command
+pair's render position relative to its own poll over the entire run.
+It compares with the unrounded SF2CE model using the state available
+at that poll. This checks frame rounding, not absolute MAME alignment.
+The counts vary with scheduling. A later setLoops message can replace
+the previous FM work before the next phase-zero poll. Missing an FM
+work estimate here does not establish that a YM note was dropped.
+
+The default latency probe now includes the phase-zero 158-clock
+update before an automatic V1 trigger. At 48 kHz its offset rounds to
+15 frames instead of 13. This explains a 399-frame short handoff and
+a 386-frame median for two-scan loops. All 64 host/worklet priority
+handoffs passed across both versions and phrase lengths on rerun.

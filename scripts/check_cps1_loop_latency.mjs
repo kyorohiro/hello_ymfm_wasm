@@ -5,6 +5,111 @@ import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 import assert from 'node:assert/strict';
 
+import {fileURLToPath} from 'node:url';
+import {execFileSync} from 'node:child_process';
+import {sf2ceLoopTiming} from '../docs/synth-cps1/timed-audio.js';
+const gates=process.argv.includes('--gates');
+
+// Inspect actual chip render positions without changing the shipped processor.
+const measuredProcessor=`
+class Measured extends OkiProcessor {
+  setLoops(loops){
+    super.setLoops(loops);
+    const tick=loops[0]?.music?.tick;
+    if(tick!=null)this.port.postMessage({received:tick});
+  }
+  scheduleScan(){
+    const frame=this.chip.frames??0;
+    const group=this.loops[0],late=this.pollLate,last=this.lastLoopTick;
+    super.scheduleScan();
+    this.port.postMessage({poll:{frame,group,late,last,phase:this.loopPhase}});
+    for(const e of this.scan)e.origin??=frame;
+  }
+  sendLoopPair(event){
+    this.port.postMessage({pair:{frame:this.chip.frames??0,origin:event.origin,retry:event.retry}});
+    super.sendLoopPair(event);
+  }
+}
+registerProcessor('cps1-oki',Measured);`;
+
+async function measureGates(page){
+  const probe=fileURLToPath(new URL('./cps1_fade_probe.mjs',import.meta.url));
+  const trials=JSON.parse(execFileSync(process.execPath,[probe,'--loop-changing-gates'],{maxBuffer:8*1024*1024}));
+  const results=[];
+  for(const mask of [0x55,0xaa])for(const stall of [0,35]){
+    const {patch}=trials.find(t=>t.fmMask===mask && t.voice===4);
+    const slice=(start,n)=>Array.from({length:n},(_,i)=>patch[start+i]);
+    const params={stall,score:slice(0x23b6,Math.max(...Object.keys(patch).map(Number))-0x23b6+1),bank:slice(0x1222,40)};
+    const {polls,pairs,sent,received,rate}=await page.evaluate(async ({score,bank,stall})=>{
+      const {createSequenceApi}=await import('/synth-cps1/sequencer/code-api.js');
+      const ctx=new AudioContext({sampleRate:48000});
+      await ctx.audioWorklet.addModule('/measure.js');
+      await ctx.audioWorklet.addModule('/synth-cps1/oki-worklet.js');
+      await ctx.resume();
+      const node=new AudioWorkletNode(ctx,'cps1-oki',{numberOfInputs:0,outputChannelCount:[2]});
+      const mute=ctx.createGain();
+      mute.gain.value=0;
+      node.connect(mute).connect(ctx.destination);
+      const polls=[],pairs=[],sent=[],received=[];
+      const api=createSequenceApi({
+        prepare:rom=>node.port.postMessage({rom,epoch:1}),
+        write:(_,commands,ticket,loops,retries)=>{
+          if(!commands.length && !loops)return;
+          const tick=loops?.[0]?.music?.tick;
+          if(tick!=null)sent.push(tick);
+          node.port.postMessage({commands,ticket,loops,retries});
+        },
+        stop:()=>node.port.postMessage({epoch:2,commands:[120]}),
+        error:e=>{throw e;}
+      });
+      node.port.onmessage=({data})=>{
+        if(data.received!=null)received.push(data.received);
+        if(data.poll)polls.push(data.poll);
+        if(data.pair)pairs.push(data.pair);
+        if(data.voices)api.reportOki(data.ticket,data.voices[3].playing?8:0,data.local);
+      };
+      const rom=new Uint8Array(0x40000);
+      rom.set([0,16,0,0,16,62],8);
+      rom.fill(0x19,4096,4096+63);
+      const song=api.sequence.create(Uint8Array.from(score),{version:'4.25',base:0x23b6,
+        fmInstrumentTable:Uint8Array.from(bank),okiMode:'driver',sampleBank:rom});
+      // Let the output device start before the first song deadline.
+      const deadline=performance.now()+3000;
+      while(ctx.currentTime<0.05){
+        if(performance.now()>deadline)throw Error('AudioContext did not start');
+        await new Promise(resolve=>setTimeout(resolve,10));
+      }
+      await song.play();
+      song.effect(4,1,{loop:true});
+      const block=stall && setInterval(()=>{const end=performance.now()+stall;while(performance.now()<end){}},120);
+      await new Promise(resolve=>setTimeout(resolve,1450));
+      clearInterval(block);
+      song.stop();
+      await ctx.close();
+      return {polls,pairs,sent,received,rate:ctx.sampleRate};
+    },params);
+    assert.ok(polls.length>200 && pairs.length>60,'Insufficient polls/pairs: '+polls.length+'/'+pairs.length);
+    const scans=new Map(polls.map(p=>[p.frame,p]));
+    const used=new Set(polls.filter(p=>!p.phase).map(p=>p.group.music.tick));
+    // Limit comparison to the complete independent-rhythm window.
+    const window=t=>t>=21 && t<75;
+    const updates=sent.filter(window);
+    assert.deepEqual(updates,Array.from({length:54},(_,i)=>21+i));
+    assert.deepEqual(received.filter(window),updates,'Lost or reordered port messages');
+    let maxError=0;
+    for(const {frame,origin,retry} of pairs){
+      const {group,phase,late,last}=scans.get(origin);
+      const timing=sf2ceLoopTiming(group,0,phase,8,group.music.tick!=null && group.music.tick!==last,late);
+      const ideal=(timing.clocks+(retry?timing.retry:0))*rate/3579545;
+      maxError=Math.max(maxError,Math.abs(frame-origin-ideal));
+    }
+    assert.ok(maxError<=0.5,'Loop command outside nearest render frame');
+    results.push({mask:mask.toString(16),stall,received:updates.length,
+      missed:updates.filter(t=>!used.has(t)).length,pairs:pairs.length,maxFrameError:maxError.toFixed(4)});
+  }
+  console.table(results);
+}
+
 const root=new URL('../docs/',import.meta.url);
 const server=createServer(async(req,res)=>{
   try {
@@ -28,7 +133,8 @@ const server=createServer(async(req,res)=>{
     `);
     const js=await readFile(file,'utf8');
     res.end(req.url==='/synth-cps1/oki-worklet.js'?
-      js.replace('this.gates=new Map();','this.chip.measurePort=this.port; this.gates=new Map();'):js);
+      js.replace('this.gates=new Map();','this.chip.measurePort=this.port; this.gates=new Map();')
+        .replace("registerProcessor('cps1-oki',OkiProcessor);",match=>gates?measuredProcessor:match):js);
   }catch{res.writeHead(404).end();}
 });
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
@@ -38,7 +144,8 @@ try{
   const page=await browser.newPage();
   await page.goto('http://127.0.0.1:'+server.address().port);
   await page.click('button');
-  for(const version of ['2.00','4.25'])for(const length of [11,200]){
+  if(gates)await measureGates(page);
+  else for(const version of ['2.00','4.25'])for(const length of [11,200]){
     const results=await page.evaluate(async ({version,length})=>{
       const {createSequenceApi}=await import('/synth-cps1/sequencer/code-api.js');
       const context=new AudioContext({sampleRate:48000});
@@ -100,12 +207,16 @@ try{
     assert.ok(results.every(r=>r.starts>10 && r.resumed===8));
     const retry=version==='4.25';
     const period=48000*(retry?224*64:11*1024)/3579545;
+    // V1 has no earlier voices. Phase zero spends another 158 clocks
+    // before triggering, even with no FM tracks. Two-scan loops can
+    // alternate between the two rounded offsets.
     const offset=Math.round(48000*(retry?934:200)/3579545);
+    const maxOffset=retry ? Math.round(48000*(934+158)/3579545) : offset;
     const duration=length*2*132*48000/1e6;
-    assert.ok(results[1].minResume>=duration-7 && results[1].maxResume<=Math.max(duration+period+offset+7,retry?2*period+offset+1:0),
+    assert.ok(results[1].minResume>=duration-7 && results[1].maxResume<=Math.max(duration+period+maxOffset+7,retry?Math.ceil(2*period)+maxOffset:0),
       'Local handoff outside expected scan window');
     const ticks=Math.max(retry?2:1,Math.ceil((duration+offset)/period));
-    assert.ok(Math.abs(results[1].median-ticks*period)<1,'Unexpected loop cadence');
-    assert.ok(results[1].max<=Math.ceil(ticks*period)+offset,'Local loop missed its scan');
+    assert.ok(Math.abs(results[1].median-ticks*period)<1+maxOffset-offset,'Unexpected loop cadence');
+    assert.ok(results[1].max<=Math.ceil(ticks*period)+maxOffset,'Local loop missed its scan');
   }
 }finally{await browser?.close();server.close();}
