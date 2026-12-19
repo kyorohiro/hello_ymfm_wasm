@@ -296,3 +296,30 @@ test('SF2CE repeated OKI cycles keep separate lifetimes through FM1 END',()=>{
     }
   }
 });
+
+test('SF2CE cycles use driver updates across tempo changes and FM1 release',()=>{
+  const probe=fileURLToPath(new URL('../../scripts/cps1_lfo_probe.mjs',import.meta.url));
+  // $06BD masks at the successive attacks starting at score tick 18.
+  const controls=new Map([
+    [0,'C00000008000000000000000'],[17,'C1315111D1117111D1111111'],
+    [34,'C1317131F1317131D1317131'],[51,'C1317131F1317131F1317131'],
+    [64,'C1317131F000000001317131'],[66,'C1317131F000400001317131'],
+    [77,'9262E262F240C0001262E262'],[79,'D262E262F242C0001262E262'],
+  ]);
+  const coverage=new Set();
+  let index=0;
+  for(const mode of ['--loads-lfo','--tempo-lfo','--tempo-loads-lfo']){
+    const trials=JSON.parse(execFileSync(process.execPath,[probe,mode]));
+    assert.equal(trials.length,64);
+    for(const {expected,polls,tempoChange,writers} of trials){
+      const step=tempoChange===128?6:tempoChange===192?4:3;
+      const updates=Array.from({length:24},(_,j)=>18+3*j+(step-3)*Math.min(8,Math.max(0,j-8)));
+      assert.deepEqual(polls.map(([u])=>u),updates.slice(1));
+      if(tempoChange)coverage.add([writers.length+1,tempoChange].join('/'));
+      if(controls.has(index))
+        assert.equal(updates.map(t=>stops(expected,t).toString(16)).join('').toUpperCase(),controls.get(index));
+      index++;
+    }
+  }
+  assert.equal(coverage.size,16);
+});

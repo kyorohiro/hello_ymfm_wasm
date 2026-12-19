@@ -344,9 +344,19 @@ function denseStartup425(rows,slots,phrases) {
 // Store separate end times so a later trigger only replaces its own voice.
 function rhythmPoll425(rows,slots,phrases,state) {
   const {duration,mask,count}=state;
-  if(![1,4,7,8].includes(count) || duration>=87 || (duration===18 && state.skew < -2))return null;
+  if(duration>=87 || (duration===18 && state.skew < -2))return null;
   const voices=state.voices?.slice() ?? Array(4).fill(null);
-  const notes=rows.filter(r=>r.slot.startsWith('OKI'));
+  const notes=rows.filter(r=>r.slot.startsWith('OKI') && r.mnemonic==='NOTE');
+  const update=state.update ?? duration;
+  let tempo=state.tempo ?? 256;
+  const change=rows.find(r=>r.mnemonic==='TEMPO');
+  if(change){
+    const value=change.bytes[1]*256+change.bytes[2];
+    if(change!==rows[0] || change.slot!=='OKI1' || !state.cycling ||
+        !(duration===42 && [192,128].includes(value) ||
+          duration===66 && tempo!==256 && value===256))return null;
+    tempo=value;
+  }else if(duration===66 && tempo!==256)return null;
   const cycling=state.cycling || (duration===21 && notes.length===1 && notes[0].durationTicks===3);
   if(duration===18){
     const ends=rows.filter(r=>r.mnemonic==='END' && r.slot.startsWith('FM') && r.slot!=='FM1');
@@ -355,13 +365,13 @@ function rhythmPoll425(rows,slots,phrases,state) {
     if(!waits.every(t=>t===12) && ![3,6,12,24].every(t=>waits.includes(t)))return null;
   }else if(cycling){
     const end=duration===48 ? 1 : 0;
-    if(rows.length!==notes.length+end || (end && !rows.some(r=>r.slot==='FM1' && r.mnemonic==='END')))
+    if(rows.length!==notes.length+end+Number(!!change) || (end && !rows.some(r=>r.slot==='FM1' && r.mnemonic==='END')))
       return null;
   }else if(!state.voices || notes.length!==rows.length ||
       notes.some(r=>r.durationTicks!==(notes.length===4?12:48)))return null;
   // At update 18 the first retrigger's Stops shift the idle pass
   // by 44 mod 42 clocks each (measured at three and four Stops).
-  const residual=duration===18 ? {1:-15,4:12,7:-3,8:20}[count]+state.skew : cycling ? state.residual : 0;
+  const residual=duration===18 ? [-15,8,-11,12,-7,16,-3,20][count-1]+state.skew : cycling ? state.residual : 0;
   let extra=0;
   for(let i=0;i<4;i++){
     const note=notes.find(r=>r.slot==='OKI'+(i+1));
@@ -382,22 +392,27 @@ function rhythmPoll425(rows,slots,phrases,state) {
     // FM1 contributes 376 while held and 971 on its final update.
     const earlier=notes.filter(r=>Number(r.slot.slice(3))<=i).length;
     const lead=i===0 || duration>48 ? 0 : duration===48 ? 971 : 376;
-    const start=1762+1515*i+lead+930*earlier+784*ended+(ended===5?570:0)+extra;
+    const start=1762+(change?904:0)+1515*i+lead+930*earlier+784*ended+(ended===5?570:0)+extra;
     voices[i]={due:duration+note.durationTicks,wait:note.durationTicks,
-      end:nibble425(count,pollGrid425(count,duration)+residual+start)+2*slots.phraseLength(id)};
+      end:nibble425(count,pollGrid425(count,update)+residual+start)+2*slots.phraseLength(id)};
   }
   const next=Math.min(...voices.map(v=>v.due));
   if(next>(cycling?87:42))return null;
   // Observed three-update cadence, modulo the 42-clock idle loop.
   // FM1 releases at 47 then exits at 48. See VERIFICATION.md.
-  const fmWork=duration===45?17:duration===48?5:0;
-  const carry=duration===18 && count===8 ? -14 : 0;
-  const advance=18+6*notes.length+extra+fmWork+carry;
+  // In these schedules three score ticks span exactly 3, 4 or 6
+  // driver updates. The offsets are measured modulo 42, not CPU costs.
+  const nextUpdate=update+(next-duration)*256/tempo;
+  const carry=duration===18 ? [0,-14,14][(count-1)%3] : 0;
+  const work=tempo===192 ? {42:14,45:9,48:11}[duration] ?? 6 :
+    tempo===128 ? {42:40,45:10,48:23}[duration] ?? 18 :
+    change ? 22 : duration===45 ? 17 : duration===48 ? 5 : 0;
+  const advance=18+6*notes.length+extra+work+carry;
   const nextResidual=next-duration===3 ? (residual+advance+18)%42-18 : 0;
-  const at=nibble425(count,pollGrid425(count,next)+nextResidual);
+  const at=nibble425(count,pollGrid425(count,nextUpdate)+nextResidual);
   const busy=voices.reduce((bits,v,i)=>v.end>at?bits|(1<<i):bits,0);
-  return {duration:next,mask:busy,count,voices,second:true,cycling,residual:nextResidual,
-    pollClocks:pollGrid425(count,next)+nextResidual};
+  return {duration:next,update:nextUpdate,tempo,mask:busy,count,voices,second:true,cycling,residual:nextResidual,
+    pollClocks:pollGrid425(count,nextUpdate)+nextResidual};
 }
 
 function followingPoll425(rows,slots,phrases,state) {
@@ -452,13 +467,15 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
     phase=undefined;
     return [{...item,mnemonic:'OKI retry',bytes:null,operands:[]},retry];
   }
-  if(slots && !frame.tickComplete)slots.firstPoll=null;
+  // At tempo 128, FM1 releases between score ticks 47 and 48.
+  const gateOnly=frame.subtick && frame.gateReleases.length && !frame.instructions.length && !frame.updates?.length;
+  if(slots && !frame.tickComplete && !gateOnly)slots.firstPoll=null;
   if (slots && !frame.subtick) {
     slots.beginUpdate(frame.timeMs ?? frame.tick);
     if(frame.tickComplete && frame.tick===0)slots.firstPoll=denseStartup425(frame.instructions,slots,phrases);
     else if(slots.firstPoll){
       const {duration,mask}=slots.firstPoll;
-      if(frame.tick===duration && !slots.mask && frame.timeMs===16*duration){
+      if(frame.tick===duration && !slots.mask && frame.timeMs===16*(slots.firstPoll.update ?? duration)){
         slots.savedBusy=mask;
         slots.firstPoll=followingPoll425(frame.instructions,slots,phrases,slots.firstPoll);
       }else if(frame.tick>=duration || slots.mask || frame.instructions.length || frame.updates?.length)

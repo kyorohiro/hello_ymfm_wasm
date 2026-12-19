@@ -4179,3 +4179,40 @@ the actual status bit before each start using each voice's previous
 trigger, independently of the predicted Stop. The live dispatch test
 has no worklet reports. Other tempos, changes to the repeating intervals,
 effects and playback after update 87 remain outside this model.
+
+### SF2CE tempo changes during OKI cycles
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms FLAG` with each
+flag below. These use the same four rotations as the independent cycles.
+
+| Flag | FM tracks | Tempo | Cases | Ordered writes |
+|---|---|---|---:|---:|
+| `--loads-lfo` | 2, 3, 5, 6 | 256 | 64 | 23872 |
+| `--tempo-lfo` | 1, 4, 7, 8 | 256 → 192 or 128 → 256 | 64 | 26580 |
+| `--tempo-loads-lfo` | 2, 3, 5, 6 | same changes | 64 | 24472 |
+
+OKI1 issues TEMPO before its note at score ticks 42 and 66.
+A three-tick interval takes four driver updates at 192 and six at 128.
+The return to 256 occurs at update 74 or 90 respectively. The probe
+compares the playback clock's update positions with the Z80 marker,
+and independently derives each voice's due updates from score ticks.
+Tempo trials use two lengths per voice around the slowed attack
+intervals. No MIDI or PCM comparison is involved.
+
+Measured corrections to the previous modulo-42 recurrence:
+
+- The four-Stop update 18 residuals for FM counts 2, 3, 5, 6 are
+  +8, −11, −7, +16 clocks. The following transition adds −14, +14,
+  −14, +14 respectively. A TEMPO command on OKI1 adds 904 clocks
+  before its trigger and subsequent triggers in the same update.
+- Replace the FM release and end corrections during the slow section.
+  For intervals starting at ticks 42, 45, 48 and later, add 14, 9,
+  11, 6 at 192 or 40, 10, 23, 18 at 128. At tick 66 add 22 instead.
+  These are empirical residues for this schedule. At 128 the separate
+  FM1 release between ticks 47 and 48 must preserve the pending poll.
+
+All 192 cases matched 74924 ordered writes, 10176 triggers including
+initial starts and 4416 relative poll timestamps. The estimator only
+covers these command positions and integral intervals. Fractional
+tempo carry, changes on other tracks, and other change positions
+are outside this comparison.

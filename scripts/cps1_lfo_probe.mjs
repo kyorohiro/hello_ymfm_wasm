@@ -53,16 +53,25 @@ function tied(early,mode,competing){
 }
 
 // Only bit 1 differs between each pair. FM2 never loads the shared depths.
-function phase(mode,reset,delay,writers=[2],oki=[],busyMask,pollTicks,boundaryAttack=0,rhythm){
+function phase(mode,reset,delay,writers=[2],oki=[],busyMask,pollTicks,boundaryAttack=0,rhythm,tempoChange){
   const table=demoLfoBank('4.25',mode);
   table.set(demoFm425.slice(0,40),40);
   if(reset) table[41]=2;
   const source=['TRACK FM1','TEMPO 256','GATE 255','INSTR 0','OCTAVE 4','NOTE 10, 5','END'];
   for(const ch of writers)
     source.push('TRACK FM'+ch,'TEMPO 256','GATE 192','INSTR 1','REST '+delay,'NOTE 13, 3','END');
-  for(const voice of oki)
+  for(const voice of oki){
     source.push('TRACK OKI'+voice,'TEMPO 256','INSTR '+voice,
-      busyMask===undefined?'REST '+delay:'NOTE 13, '+delay,'NOTE 13, 3',...(rhythm?rhythm[voice-1].map(d=>'NOTE 13, '+d):boundaryAttack?['NOTE 13, 3']:[]),'END');
+      busyMask===undefined?'REST '+delay:'NOTE 13, '+delay,'NOTE 13, 3');
+    let tick=3*2**(delay-1)+12;
+    for(const d of rhythm?.[voice-1] ?? (boundaryAttack?[3]:[])){
+      if(tempoChange && voice===1 && (tick===42 || tick===66))
+        source.push('TEMPO '+(tick===42?tempoChange:256));
+      source.push('NOTE 13, '+d);
+      tick+=3*2**(d-1);
+    }
+    source.push('END');
+  }
   const lengths=pollTicks?pollTicks.map((ticks,i)=>Math.floor(ticks/2)+((busyMask>>i)&1)):
     busyMask===undefined?undefined:[1,2,4,8].map(bit=>busyMask&bit?2048:18);
   const trial=trace(false,source,table,oki.length>0,lengths,!!pollTicks && !boundaryAttack && !rhythm);
@@ -114,29 +123,35 @@ function trace(early,source,table,mixed=false,lengths,boundary=false,live=false)
       edge={pollTicks:densePollTicks425(frame.tick),nominalMask:slots.busy};
     }
     for(const [,result] of dispatchTick(frame,audible,version,phrases,1,0,slots)){
-      for(const {register,value} of result.writes) expected.push([frame.tick,register,value]);
-      for(const byte of result.commands) expected.push([frame.tick,0xf002,byte]);
+      for(const {register,value} of result.writes) expected.push([mixed?frame.timeMs/16:frame.tick,register,value]);
+      for(const byte of result.commands) expected.push([frame.timeMs/16,0xf002,byte]);
     }
     if(slots?.firstPoll?.pollClocks && slots.firstPoll.duration===frame.tick+3)
-      polls.push([slots.firstPoll.duration,slots.firstPoll.pollClocks]);
+      polls.push([slots.firstPoll.update,slots.firstPoll.pollClocks]);
   }
   return {early,patch,expected,edge,polls};
 }
 const trials=[];
 // SF2CE short-phrase control. Rechecked from MAME timestamps in every trial.
 const edges=[[352,291,248,204],[662,601,558,514],[1391,1330,1287,1243],[2847,2786,2743,2699]];
-if(process.argv[2]==='--cycles-lfo'){
-  for(const count of [1,4,7,8])for(let rot=0;rot<4;rot++){
+if(['--cycles-lfo','--loads-lfo','--tempo-lfo','--tempo-loads-lfo'].includes(process.argv[2])){
+  const tempoRun=process.argv[2].startsWith('--tempo');
+  for(const count of process.argv[2].endsWith('loads-lfo')?[2,3,5,6]:[1,4,7,8])for(let rot=0;rot<4;rot++){
     const rhythm=Array.from({length:4},(_,i)=>{
       const shift=(i+rot)%4;
       return Array(24>>shift).fill(1+shift);
     });
     const writers=Array.from({length:count-1},(_,i)=>i+2);
     const limits=[[180,358,720,1446],[362,723,1448,172],[726,1451,174,354],[1454,177,356,718]];
+    const slow=[[239,479,962,1930],[361,722,1448,2901],[482,965,1933,231],[725,1450,2904,353],
+      [968,1935,234,474],[1453,2906,355,717],[1938,236,477,960],[2909,358,719,1445]];
     for(let extra=0;extra<4;extra++){
-      const ticks=limits[rot].map(n=>2*(n+extra));
-      const trial=phase('tremolo',true,2,writers,[1,2,3,4],0,ticks,0,rhythm);
-      trials.push({...trial,rhythm,cycles:true});
+      const mode=extra>>1;
+      const tempoChange=tempoRun?[192,128][mode]:undefined;
+      const base=tempoRun?slow[2*rot+mode]:limits[rot];
+      const ticks=base.map(n=>2*(n+(tempoRun?2*(extra%2):extra)));
+      const trial=phase('tremolo',true,2,writers,[1,2,3,4],0,ticks,0,rhythm,tempoChange);
+      trials.push({...trial,rhythm,cycles:true,tempoChange});
     }
   }
 }else if(process.argv[2]==='--rhythm-lfo'){
