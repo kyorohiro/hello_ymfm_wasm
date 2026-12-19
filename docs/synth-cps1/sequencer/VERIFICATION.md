@@ -2934,3 +2934,44 @@ matched, including command bytes, order, trigger and retry offsets.
 The frame grid and initial debt belong to this MAME experiment only.
 The worklet uses the refined service boundary, not a fixed video frame
 schedule. Other song start phases and host delivery jitter remain open.
+
+### SF2CE shifted song starts
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-loop-song-work425`
+or `node --test scripts/cps1_bus_probe.test.mjs` for the ROM-free regression.
+The same synthetic eight-track load starts on frames 31–42 instead of
+30. Send the 63-byte effect on frame 61 for all twelve starts and on
+frame 57 for starts 31–38, testing each of the four slots separately.
+
+| Song frame | First FM update after polling begins | Manual trigger poll at frame 57 | Manual trigger poll at frame 61 |
+| --- | --- | --- | --- |
+| 31–34 | 4 | 105, 105, 97, 97 | 121, 120, 113, 113 |
+| 35–38 | 3 | 88, 87, 80, 79 | 104, 103, 96, 95 |
+| 39 | 3 | untested | 88 |
+| 40–42 | 2 | untested | 85, 79, 77 |
+
+The [predictor](../../../scripts/cps1_fade_probe.mjs) counts 14336-clock
+periods from the reference BGM latch read (11483 clocks after frame 30).
+The period count modulo four shifts the FM update schedule. The poll
+origin also drifts within a 42-clock idle iteration. For this fixture,
+fit −2 clocks per frame and −19 per phase, wrapping into [−6, 35].
+This is empirical. The first poll and poll 62 were 856659 clocks apart
+in all 80 runs. The checker tests both endpoints and the first non-timer
+FM address write after polling starts. It does not compare every startup
+interval.
+
+Frame 57 illustrates why the old one-service deferral estimate was too
+wide. After subtracting modeled command work, the latch preceded the
+poll by about 79 clocks for song frame 30 and 469 for frame 38. Only
+the former deferred. The probe uses 256 as an interim cutoff between
+these observations. Neither the exact test instruction nor its threshold
+has been established. The 32 frame-61 runs with song starts 31–38 were
+checked separately after this adjustment.
+
+All 39200 intervals from poll 62 to 552 matched in Z80 clocks. All 80
+manual pairs and 4512 automatic returns matched in poll, command order,
+trigger and retry offsets. The previous 64 frame-30 runs still passed.
+These are offline comparisons. No MAME video timing is imposed on the
+browser. Exploratory starts on frames 24–29 already showed FM work on
+poll 1 and different startup intervals. They are outside this model and
+are not counted as passes.

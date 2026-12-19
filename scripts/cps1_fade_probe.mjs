@@ -84,14 +84,22 @@ const mixedWork=process.argv[2]==='--loop-mixed-work';
 const rhythmWork=process.argv[2]==='--loop-rhythm-work';
 // Frame and timer grid for the SF2CE eight-track fixture. Poll 62
 // precedes the first shifted command. No trace reads during prediction.
-function shiftedEffect(groups,voice,sendFrame,duration){
+function shiftedEffect(groups,voice,sendFrame,duration,songFrame=30){
   const timing=[];
-  const origin=0.75980047743494, hz=3579545;
+  const hz=3579545;
+  // First timer read after the BGM request, relative to the frame-30 run.
+  const frames=songFrame-30;
+  const periods=Math.ceil((frames*0.016768*hz-11483)/sf2cePeriod);
+  const shift=periods%4;
+  // Idle passes are 42 clocks. The initial counter phase changes which
+  // pass can start the song. See VERIFICATION.md for the fitted range.
+  const drift=((6-2*frames-19*shift)%42+42)%42-6;
+  const origin=0.75980047743494+(periods*sf2cePeriod+drift)/hz;
   const request=(sendFrame*0.016768-origin)*hz;
-  const latch=Math.ceil((request+4432)/sf2cePeriod)*sf2cePeriod-4432;
-  let now=0,late=31503,manualPoll=null,nextIdle=0,queued=false;
+  const latch=Math.ceil((request+4432+drift)/sf2cePeriod)*sf2cePeriod-4432-drift;
+  let now=0,late=31503+drift,manualPoll=null,nextIdle=0,queued=false;
   for(let i=62;i<620;i++){
-    const phase=i%4,group=groups[Math.floor(i/4)];
+    const phase=(i+shift)%4,group=groups[Math.floor((i+shift)/4)];
     const mask=manualPoll===null ? 0 : 1<<(voice-1);
     const manual=i===manualPoll;
     const event=sf2ceLoopTiming(group,0,phase,mask,true,late,manual);
@@ -105,9 +113,9 @@ function shiftedEffect(groups,voice,sendFrame,duration){
       poll=scan(1092+52*(voice-1));
       queued=false;
     }else if(!mask && now+poll.interval>latch){
-      // Near a poll boundary the latch changes during the interrupt,
-      // after the driver has already checked for a pending command.
-      queued=now+poll.interval-latch<570;
+      // Empirical cutoff: frame 57 defers with a frame-30 song but
+      // not with a frame-38 song. The exact boundary is unknown.
+      queued=now+poll.interval-latch<256;
       if(!queued)manualPoll=i+1;
       poll=scan(queued ? 115 : 1207+52*(voice-1));
     }
@@ -115,10 +123,11 @@ function shiftedEffect(groups,voice,sendFrame,duration){
     now+=poll.interval;
     late=poll.late;
   }
-  return {timing,manualPoll,latch};
+  return {timing,manualPoll,latch,origin,shift};
 }
 
-const shifted=process.argv[2]==='--loop-shift-work';
+const songShift=process.argv[2]==='--loop-song-work';
+const shifted=songShift || process.argv[2]==='--loop-shift-work';
 const sustained=shifted || process.argv[2]==='--loop-sustained-work';
 const loadWork=sustained || process.argv[2]==='--loop-load-work';
 if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
@@ -206,7 +215,12 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
       }
     }
     const trial={ch,voice,gate,oki,length,volume,rest,pattern,overloaded,effectLength,patch:edits,timing,music,offsets};
-    if(shifted){
+    if(songShift){
+      for(let songFrame=31;songFrame<=42;songFrame++){
+        for(const sendFrame of songFrame<=38 ? [57,61] : [61])
+          trials.push({...trial,songFrame,sendFrame,...shiftedEffect(shiftGroups,voice,sendFrame,duration,songFrame)});
+      }
+    }else if(shifted){
       for(let sendFrame=46;sendFrame<=61;sendFrame++)
         trials.push({...trial,sendFrame,...shiftedEffect(shiftGroups,voice,sendFrame,duration)});
     }else trials.push(trial);

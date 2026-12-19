@@ -78,6 +78,15 @@ class Retry425Test(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'bytes'):
                 check_loop_work425('\n'.join(polls+wrong),trial)
 
+    def test_song_shift_rejects_wrong_fm_phase_and_poll_origin(self):
+        trial=dict(voice=1,songFrame=35,sendFrame=57,shift=1,origin=1,
+                   manualPoll=88,overloaded=True)
+        polls=['CPS1BUS 0 0 05D9 R F002 F0']*62
+        for position,error in [(4,'first FM update'),(3,'BGM origin')]:
+            lines=polls[:position]+['CPS1BUS 0 0 06A0 W F000 20']+polls[position:]
+            with self.assertRaisesRegex(ValueError,error):
+                check_loop_work425('\n'.join(lines),trial,check_busy=True)
+
     def test_shifted_probe_requires_command_latch_before_trigger(self):
         trial=dict(voice=1,sendFrame=46,manualPoll=63,latch=100,overloaded=True,
                    timing={62:dict(interval=1000,busy=False)})

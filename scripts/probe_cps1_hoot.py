@@ -211,6 +211,8 @@ def run(root, game, command, batch=None):
             env.update(CPS1_RAM_FIRST='D047', CPS1_RAM_LAST='D050')
         elif batch and batch.get('name','').startswith('bus-'):
             env.update(CPS1_RAM_FIRST='D000', CPS1_RAM_LAST='D049')
+        if batch and 'songFrame' in batch:
+            script = script.replace('if frames == 30 then',f"if frames == {batch['songFrame']} then")
         (Path(tmp) / 'probe.lua').write_text(script)
         seconds = 6 if batch and batch.get('fade425') else 4
         if batch and batch.get('benchSeconds'):
@@ -1038,7 +1040,9 @@ def check_loop_work425(log,trial,*,check_busy=False):
     manual=trial.get('manualPoll',62 if overloaded else 64)
     first=62 if shifted else 65
     latch=None
-    end=606 if overloaded else 623
+    song_shift='songFrame' in trial
+    first_fm=None
+    end=552 if song_shift else 606 if overloaded else 623
     poll=starts=0
     writes=[]
     next_idle=None
@@ -1077,6 +1081,8 @@ def check_loop_work425(log,trial,*,check_busy=False):
             continue
         _,sec,frac,pc,op,port,val=line.split()
         now=int(sec)*10**18+int(frac)
+        if song_shift and poll and first_fm is None and port=='F000' and op=='W' and val not in ('10','11','14'):
+            first_fm=poll
         if shifted and latch is None and (pc,op,port,val)==('0044','R','F008','25'):
             latch=now
         if port!='F002':
@@ -1096,8 +1102,16 @@ def check_loop_work425(log,trial,*,check_busy=False):
             writes.clear()
             poll+=1
             origin=now
+            if song_shift and poll==1:
+                first_poll=now
             if shifted and poll==first:
                 anchor=now
+                if song_shift and first_fm!=4-trial['shift']:
+                    raise ValueError(f'Unexpected first FM update at poll {first_fm}')
+                if song_shift and round((anchor/10**18-trial['origin'])*3579545):
+                    raise ValueError(f"Unexpected BGM origin at poll {poll}")
+                if song_shift and round((anchor-first_poll)*3579545/10**18)!=856659:
+                    raise ValueError('Unexpected initial OKI poll')
             if shifted and poll==manual:
                 if latch is None or abs(round((latch-anchor)*3579545/10**18)-trial['latch'])>100:
                     raise ValueError('Unexpected command latch phase')
@@ -1132,18 +1146,20 @@ def verify_loop_work425(root,mode='--loop-work'):
         ch,v=trial['ch'],trial['voice']
         batch=dict(patch=trial['patch'],okiControls=True,loopPhase425=True,
                    lengths=[trial['length']]*4+[trial['effectLength']],sends={30:1,trial.get('sendFrame',45):37},benchSeconds=3)
-        timed=mode in ('--loop-shift-work','--loop-rhythm-work','--loop-load-work','--loop-sustained-work')
+        if 'songFrame' in trial:
+            batch['songFrame']=trial['songFrame']
+        timed=mode in ('--loop-song-work','--loop-shift-work','--loop-rhythm-work','--loop-load-work','--loop-sustained-work')
         starts=check_loop_work425(run(root,'sf2ce',1,batch),trial,check_busy=timed)
         if timed:
             window=slice(65,606) if trial['overloaded'] else slice(66,624)
             if 'sendFrame' in trial:
-                window=slice(trial['manualPoll']+2,606)
+                window=slice(trial['manualPoll']+2,552 if 'songFrame' in trial else 606)
             expected=sum(not event['busy'] for event in trial['timing'][window])
         else:
             expected=110 if (ch,v)==(1,4) else 111
         if starts!=expected:
             raise ValueError(f'Unexpected restart count {starts}')
-        print('send',trial.get('sendFrame',45),'FM',ch,'V',v,'gate',trial.get('gate',0),'OKI',trial['pattern'],trial['length'],
+        print('song',trial.get('songFrame',30),'send',trial.get('sendFrame',45),'FM',ch,'V',v,'gate',trial.get('gate',0),'OKI',trial['pattern'],trial['length'],
               'volume',trial['volume'],'rest',trial['rest'],'effect bytes',trial['effectLength'],'starts',starts,flush=True)
 
 
@@ -2355,6 +2371,7 @@ if __name__ == '__main__':
         sys.exit(0)
     loop_modes={'--oki-loop-work425':'--loop-work',
                 '--oki-loop-mixed-work425':'--loop-mixed-work',
+                '--oki-loop-song-work425':'--loop-song-work',
                 '--oki-loop-shift-work425':'--loop-shift-work',
                 '--oki-loop-sustained-work425':'--loop-sustained-work',
                 '--oki-loop-load-work425':'--loop-load-work',
@@ -2448,6 +2465,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-loop-mixed-work425 | --oki-loop-shift-work425 | --oki-loop-sustained-work425 | --oki-loop-load-work425 | --oki-loop-rhythm-work425 | --oki-loop-work425 | --oki-loop-fade425 | --oki-loop-phase425 | --oki-joint425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-loop-mixed-work425 | --oki-loop-song-work425 | --oki-loop-shift-work425 | --oki-loop-sustained-work425 | --oki-loop-load-work425 | --oki-loop-rhythm-work425 | --oki-loop-work425 | --oki-loop-fade425 | --oki-loop-phase425 | --oki-joint425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)
