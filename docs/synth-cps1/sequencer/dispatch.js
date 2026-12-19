@@ -50,9 +50,9 @@ export function dispatch(item, audible, version, phrases, voice, attenuation, sl
 export function effectRetries(groups) {
   let offset=0;
   const retries=[];
-  for (const {commands,bgmActive} of groups) {
+  for (const {commands,activeTracks=0} of groups) {
     offset+=commands.length;
-    if (commands.length===4 || commands.length===5) retries.push({offset:offset-2,clocks:bgmActive?757:719});
+    if (commands.length===4 || commands.length===5) retries.push({offset:offset-2,clocks:719+38*activeTracks});
   }
   return retries;
 }
@@ -84,7 +84,7 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
   function takeRetry() {
     const {item,commands,voice:target} = slots.retry;
     const delayClocks=intervening && 582+fmWorkClocks(intervening,2*target-2);
-    previousRetry={target,fm:new Map(),oki:[]};
+    previousRetry={target,fm:new Map(),oki:[],setup:[]};
     intervening=undefined;
     slots.retry = null;
     return [{...item,mnemonic:'OKI retry',bytes:null,operands:[]},{writes:[],commands,delayClocks}];
@@ -104,8 +104,10 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
     // instruction separately from a wait counter already in progress.
     if(previousRetry && item.slot.startsWith('OKI') && !result.commands.length) {
       const v=Number(item.slot.slice(3));
-      if(item.mnemonic==='REST') previousRetry.oki[v]=1921;
-      else if(item.okiPreview?.tied) previousRetry.oki[v]=2001;
+      if(item.mnemonic==='INSTR' || item.mnemonic==='VOL')
+        previousRetry.setup[v]=(previousRetry.setup[v] ?? 0)+(item.mnemonic==='INSTR'?727:640);
+      else if(item.mnemonic==='REST') previousRetry.oki[v]=1921+(previousRetry.setup[v] ?? 0);
+      else if(item.okiPreview?.tied) previousRetry.oki[v]=(slots.mask & (1<<(v-1)))?2112:2001;
       else if(result.blocked) previousRetry.oki[v]=2176;
     }
     if (slots && result.commands.length) {

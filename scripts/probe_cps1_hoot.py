@@ -619,12 +619,42 @@ def check_retry425(log,expected,transitions=None,restarts=None):
     return interrupted
 
 
+def preview_offsets(log,batch):
+    """Compare trigger and Stop times including interrupts, relative to each first write."""
+    writes = []
+    for line in log.splitlines():
+        if not line.startswith('CPS1BUS '):
+            continue
+        _,sec,frac,pc,access,port,_ = line.split()
+        if access=='W' and port=='F002' and pc in ('06BD','06E1','06FB'):
+            writes.append(int(sec)*10**18+int(frac))
+    # The initial interactive effect is a separate batch before the score.
+    index = 2 if batch.get('effect') else 0
+    residuals = []
+    for group in batch['elapsed']:
+        if index+len(group)>=len(writes):
+            raise ValueError('Missing OKI timestamps')
+        origin = writes[index]
+        for expected in group:
+            index += 1
+            measured = ((writes[index]-origin)*3579545+5*10**17)//10**18
+            residuals.append(measured-expected)
+        index += 1
+    if index!=len(writes):
+        raise ValueError('Extra OKI timestamps')
+    return residuals
+
+
 def verify_retry425(root,mode='--retry425'):
     batches = json.loads(subprocess.check_output(['node',scripts/'cps1_bus_probe.mjs',mode]))
+    residuals = []
     for batch in batches:
         log = run(root,'sf2ce',1,dict(batch,okiControls=True))
+        residuals.extend(preview_offsets(log,batch))
         extra = check_retry425(log,batch['retries'],batch['transitions'],batch['restarts'])
         print(batch['name'],len(batch['restarts']),'restarts,',len(batch['retries']),'retries,',len(batch['transitions']),'transitions matched, timer service:',extra,flush=True)
+    print('Including timer service:',residuals.count(0),'of',len(residuals),
+          'offsets exact, observed minus preview clocks:',sorted(set(residuals)))
 
 
 def check_loop425(log):
@@ -1854,7 +1884,7 @@ if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[2] == '--oki-concurrent200':
         verify_concurrent200(Path(sys.argv[1]).resolve())
         sys.exit(0)
-    if len(sys.argv) == 3 and sys.argv[2] in ('--oki-retry425','--oki-skip425','--oki-active425'):
+    if len(sys.argv) == 3 and sys.argv[2] in ('--oki-retry425','--oki-skip425','--oki-active425','--oki-mixed425'):
         verify_retry425(Path(sys.argv[1]).resolve(),sys.argv[2].replace('--oki-','--'))
         sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] == '--oki-loop425':
@@ -1934,6 +1964,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

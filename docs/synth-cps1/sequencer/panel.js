@@ -158,7 +158,7 @@ export function setupSequencer($, audio) {
     });
     if (commands.length) clock.cancelOkiStart(target);
     if (slots.deferred) driverPort.postMessage({commands:[],ticket:slots.sent(),loops:slots.loopPairs()});
-    else sendEffects([{voice:target,commands,bgmActive:score.hasActiveOki(target)}]);
+    else sendEffects([{voice:target,commands,activeTracks:score.effectTrackCount(target)}]);
     if (!commands.length) status.textContent = 'Lower priority · no immediate start';
   };
   $('seqStopEffects').onclick = () => sendEffects([{commands:slots.stop()}]);

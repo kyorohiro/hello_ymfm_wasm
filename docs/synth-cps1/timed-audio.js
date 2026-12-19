@@ -18,3 +18,17 @@ export function createChipTimeline(chip,write,release,port){
     },
   };
 }
+
+// SF2CE only. Cumulative work since the first OKI write, in Z80 clocks.
+// Timer A expires every 14336 clocks. Each service consumes 570 of them.
+// The starting phase is an estimate unless supplied by a captured trace.
+// See sequencer/VERIFICATION.md, SF2CE mixed commands and timer phase.
+export function sf2ceElapsed(work,commands,phase) {
+  if(phase===undefined) {
+    const stop=!(commands[0]&128);
+    const mask=stop ? commands[0]>>3 : commands[1]>>4;
+    phase=(stop?2200:2320)+1333*Math.max(0,Math.log2(mask || 1));
+  }
+  const services=Math.max(0,1+Math.floor((phase+work-13920)/(14336-570)));
+  return work+570*services;
+}

@@ -1953,7 +1953,7 @@ Also measure from the retry at $06FB to the next adjacent voice trigger at $06E1
 | Four TL writes, KC, KF, Key On | 6 | 9064 |
 | Key Off followed by the same attack | 12 | 9310 |
 
-Across both measurements, the timer register sequence $10, $11, $14 added 570 clocks in 33 gaps (three each for FM1 through FM7 alone and twelve with all channels). The probe checks the register sequence and the elapsed time. Browser playback uses the base delays only. Unclassified FM paths provisionally use the corresponding no-write delay. For initial interactive effects see [active OKI tracks](#sf2ce-active-oki-tracks).
+Across both measurements, the timer register sequence $10, $11, $14 added 570 clocks in 33 gaps (three each for FM1 through FM7 alone and twelve with all channels). The probe checks the register sequence and the elapsed time. The [timer estimate](#sf2ce-mixed-commands-and-timer-phase) builds on these base delays. Unclassified FM paths provisionally use the corresponding no-write delay. For initial interactive effects see [active OKI tracks](#sf2ce-active-oki-tracks).
 
 The [worklet regression](../oki-loop.test.mjs) counts actual voice starts at 48 kHz. Without FM1, the retry at frame 8 finds V1 busy. With FM1, the retry at frame 104 starts V1 again. A Stop before the next retry cancels V1 while preserving the queued V2 attack. Times are rounded to audio frames. V2 starts at frame 33 without FM and frame 129 with either FM1 or FM2. Only FM1 delays the V1 retry. See [busy destinations](#sf2ce-stop-before-bgm-restart) for the second run. See [skipped OKI slots](#sf2ce-skipped-oki-slots) for nonadjacent attacks. Manual instruction stepping across batches supplies its own delay. Trace exports keep score time and do not measure audio delivery.
 
@@ -1982,7 +1982,7 @@ Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-skip425` with the
 
 Units are Z80 clocks without FM writes or interrupts. Relative to adjacent voices each absent slot adds 1333 clocks and each waiting slot adds 1515. Each intervening FM attack adds 7201 clocks, or 7447 with the preceding Key Off. For V1→V4 this includes FM2 through FM6. Collect writes by FM channel so that multiple attacks in this gap remain identifiable.
 
-All 36 cases matched for 108 transitions, 216 retries and 72 Stop-to-start gaps after accounting for 154 complete timer services across those intervals. Browser playback omits interrupt cost. The [48 kHz worklet test](../oki-loop.test.mjs) checks that V4 first becomes busy at frame 69 with V2/V3 absent and frame 73 with both waiting, measured from the first V1 trigger without FM.
+All 36 cases matched for 108 transitions, 216 retries and 72 Stop-to-start gaps after accounting for 154 complete timer services across those intervals. The [48 kHz worklet test](../oki-loop.test.mjs) checks that V4 first becomes busy at frame 69 with V2/V3 absent and frame 73 with both waiting, measured from the first V1 trigger without FM.
 
 Waiting during a held note still uses the REST countdown estimate.
 
@@ -1998,4 +1998,25 @@ Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-active425`. The [
 
 Times are Z80 clocks excluding FM work and timer service. The existing FM4 attack costs also held in these cases. All 80 slot transitions, 160 retries (including eight effect triggers) and 48 restarts matched after separately accounting for 36 timer services. The [worklet tests](../oki-loop.test.mjs) check the delays emitted by the Code API.
 
-For an initial effect on V2 or V3 with the corresponding BGM track waiting, the retry took 757 clocks. Additional controls moved command $25 between V1 and V4 on the REST fixtures. With tracks 1–3 present the gaps were 757 and 719 respectively. With tracks 2–4 present they were 719 and 757. Both editors use 757 for a manual trigger with a matching non-ended BGM track, 719 otherwise. Automatic loop restarts retain their effects-only timing. The controls do not establish the cost of every other track state. Mixed skipped commands, setup instructions before the terminal command and simultaneous Tie and effect ownership remain unverified.
+For an initial effect on V2 or V3 with the corresponding BGM track waiting, the retry took 757 clocks. Additional controls moved command $25 between V1 and V4 on the REST fixtures. With tracks 1–3 present the gaps were 757 and 719 respectively. With tracks 2–4 present they were 719 and 757. These controls had no active odd FM neighbour. See the follow-up below. Automatic loop restarts retain their effects-only timing. The controls do not establish the cost of every other track state.
+
+### SF2CE mixed commands and timer phase
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-mixed425`. The [fixtures](../../../scripts/cps1_bus_probe.mjs) exercise V1→V4 with V2/V3 executing REST and Tie in both orders, an effect-owned NOTE or tied NOTE followed by REST, and setup before REST with V3 waiting. Each runs with zero or eight FM tracks and 2 or 2048 bytes per BGM phrase. The 20 cases matched for 68 transitions, 136 retries and 40 restarts after separating 122 timer services.
+
+* With effect ownership, a tied NOTE cost 2112 clocks (5896 minus 1863 and 1921). The same NOTE without Tie cost 2176. A tied NOTE without the effect cost 2001.
+* INSTR 2 added 727 clocks and VOL 64 added 640 before REST. Together they added 1367. Other operands, orders and terminal instructions remain unverified.
+* Initial effect retries took 795 clocks with both the corresponding OKI track and its odd FM neighbour present. With V2 assigned, individual FM1–8 controls gave 795 for FM3 and 757 for the others. V1/FM1, V3/FM5 and V4/FM7 also gave 795. Both editors estimate 719 plus 38 per non-ended matching track. FM alone without the OKI track remains an extrapolation.
+
+The [worklet](../oki-worklet.js) sums base work from the first Stop or trigger in each batch. The [timing helper](../timed-audio.js) charges 570 clocks per timer service. The measured period is 14336 clocks, leaving 13766 work clocks between services. For these captures, using the time since the last timer register $14 write at batch entry, the last boundary without an additional service was 13898 clocks and the first with it was 13939 (after subtracting complete work periods). The preview uses 13920 as a fitted threshold. Its starting phase estimate is 2320 clocks for a V1 trigger or 2200 for Stop, plus 1333 per earlier slot. The first two values approximate the common observed ranges 2308–2337 and 2192–2221. Earlier slots are assumed absent. Heavy prior FM work can move the phase.
+
+The [checker](../../../scripts/probe_cps1_hoot.py) also compares cumulative offsets **including** interrupts. Run each option below with the same ROM directory. Offset zero and the initial effect pair are excluded. These are calibration results from MAME logs compared to the worklet calculation before rounding to audio frames.
+
+| Option | Exact offsets | Total |
+| --- | ---: | ---: |
+| `--oki-retry425` | 439 | 450 |
+| `--oki-skip425` | 388 | 396 |
+| `--oki-active425` | 280 | 280 |
+| `--oki-mixed425` | 200 | 236 |
+
+Across 98 cases the preview was one service (570 clocks, about 159 µs) early at 55 of 1362 offsets. The other 1307 matched. This does not measure host scheduling latency, timing between batches or synchronization with the FM audio port.

@@ -1,4 +1,4 @@
-import {createChipTimeline} from './timed-audio.js';
+import {createChipTimeline,sf2ceElapsed} from './timed-audio.js';
 import {writePerformanceCommand} from './pcm-performance.js';
 import {Oki6295AudioEngine} from '../js/okim6295audioengine.js';
 
@@ -75,7 +75,10 @@ class OkiProcessor extends AudioWorkletProcessor {
       const trigger=select&128 ? commands[i++] : undefined;
       const mask=trigger===undefined ? (select>>3)&15 : trigger>>4;
       targets|=mask;
-      if(clocks)events.push({select,trigger,mask,delay:Math.round(sampleRate*clocks/3579545)});
+      if(clocks) {
+        const elapsed=sf2ceElapsed(clocks,commands);
+        events.push({select,trigger,mask,delay:Math.round(sampleRate*elapsed/3579545)});
+      }
       else {
         this.command(select,false);
         if(trigger!==undefined)this.command(trigger,false);

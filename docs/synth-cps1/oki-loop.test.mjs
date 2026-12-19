@@ -62,8 +62,8 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
       assert.equal(audio.chip.readStatus()&15,0);
       assert.equal(starts.at(-1)[1],1);
       song.effect(1,1);
-      assert.deepEqual(batches.at(-1),[{offset:fm?3:2,clocks:757}]);
-      assert.equal(audio.queued[0].delay,10);
+      assert.deepEqual(batches.at(-1),[{offset:fm?3:2,clocks:fm===1?795:757}]);
+      assert.equal(audio.queued[0].delay,fm===1?11:10);
       song.stopEffects(1);
       assert.equal(audio.queued.length,0);
       song.stop();
@@ -124,6 +124,37 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
         [160,582,gap-116,160,582]:[582,gap,582]);
       song.stop();
     }
+  });
+  await t.test('SF2CE combines setup, REST and Tie under effect ownership',async()=>{
+    const rom=new Uint8Array(0x40000);
+    rom.set([0,16,0,0,16,1],8);
+    const batches=[];
+    const api=createSequenceApi({
+      prepare(){},stop(){},
+      write(_,commands,ticket,loops,delays){if(commands.length)batches.push(delays);}
+    });
+    const notes=[['REST',1],['NOTE',13,1],['NOTE',14,1],['REST',1],['END']];
+    const track=[['TEMPO',256],['INSTR',0],...notes];
+    const song=api.sequence.create({
+      OKI1:track,OKI2:[['INSTR',0],['TOGGLE_TIE'],...notes],
+      OKI3:[['REST',1],['INSTR',0],['VOL',64],['REST',1],['REST',1],['END']],OKI4:track
+    },{okiMode:'driver',sampleBank:rom});
+    await song.step();
+    song.effect(2,1);
+    for(let i=1;i<=3;i++)await song.step();
+    assert.equal(batches.at(-1)[1].clocks,5960+727+640);
+    for(let i=4;i<=6;i++)await song.step();
+    assert.equal(batches.at(-1)[2].clocks,5780);
+    song.stop();
+  });
+  await t.test('timer service accumulates across the whole OKI batch',()=>{
+    const audio=new Processor();
+    audio.writeBatch([129,16,129,16,129,128,129,128],[
+      {offset:2,clocks:7783},{offset:4,clocks:40534},{offset:6,clocks:7783}
+    ]);
+    const frames=clocks=>Math.round(48000*clocks/3579545);
+    assert.deepEqual(audio.queued.map(e=>e.delay),
+      [frames(7783),frames(48317+3*570),frames(56100+4*570)]);
   });
   await t.test('a sounding BGM voice stops immediately and restarts two frames later',async()=>{
     const audio=new Processor();
