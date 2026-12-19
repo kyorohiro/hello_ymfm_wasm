@@ -155,7 +155,7 @@ export function createSequenceApi(host) {
         const commands=slots.effect(target,phrase,{attenuation,...settings});
         if (commands.length && earlyOki) clock.cancelOkiStart(target);
         if (slots.deferred) host.write([],[],slots.sent(),slots.loopPairs());
-        else sendEffects([{voice:target,commands}],'Effect');
+        else sendEffects([{voice:target,commands,bgmActive:score.hasActiveOki(target)}],'Effect');
         return commands.length>0;
       },
       stopEffects(target) {

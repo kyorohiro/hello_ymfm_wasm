@@ -62,7 +62,7 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
       assert.equal(audio.chip.readStatus()&15,0);
       assert.equal(starts.at(-1)[1],1);
       song.effect(1,1);
-      assert.deepEqual(batches.at(-1),[{offset:fm?3:2,clocks:719}]);
+      assert.deepEqual(batches.at(-1),[{offset:fm?3:2,clocks:757}]);
       assert.equal(audio.queued[0].delay,10);
       song.stopEffects(1);
       assert.equal(audio.queued.length,0);
@@ -95,6 +95,35 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
       song.stop();
     }
     messages.length=0;
+  });
+  await t.test('SF2CE times a new REST, a tied note and an effect-owned middle slot',async()=>{
+    for(const [kind,gap] of [['rest',3784],['tie',3864],['effect',4039]]){
+      const batches=[];
+      const rom=new Uint8Array(0x40000);
+      rom.set([0,16,0,0,16,1],8);
+      const api=createSequenceApi({
+        prepare(){},stop(){},
+        write(_,commands,ticket,loops,delays){if(commands.length)batches.push(delays);}
+      });
+      const notes=[['REST',1],['NOTE',13,1],['NOTE',14,1],['REST',1],['END']];
+      const track=[['TEMPO',256],['INSTR',0],...notes];
+      const middle=kind==='rest'?[['REST',1],['REST',1],['END']]:
+        kind==='tie'?[['INSTR',0],['TOGGLE_TIE'],...notes]:track;
+      const song=api.sequence.create({OKI1:track,OKI2:middle,OKI3:track},{okiMode:'driver',sampleBank:rom});
+      await song.step();
+      if(kind==='effect'){
+        song.effect(4,1);
+        assert.equal(batches.at(-1)[0].clocks,719);
+        song.effect(2,1);
+        assert.equal(batches.at(-1)[0].clocks,757);
+      }
+      for(let i=1;i<=(kind==='tie'?6:3);i++)await song.step();
+      const transitions=batches.at(-1);
+      // The second attack in the tie case also stops the busy destination.
+      assert.deepEqual(transitions.map(d=>d.clocks),kind==='tie'?
+        [160,582,gap-116,160,582]:[582,gap,582]);
+      song.stop();
+    }
   });
   await t.test('a sounding BGM voice stops immediately and restarts two frames later',async()=>{
     const audio=new Processor();

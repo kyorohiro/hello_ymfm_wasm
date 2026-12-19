@@ -3,21 +3,25 @@
 import {readFileSync} from 'node:fs';
 import {assembleSong} from '../docs/synth-cps1/sequencer/assembler.js';
 import {PlaybackClock} from '../docs/synth-cps1/sequencer/audition-clock.js';
-import {dispatchTick} from '../docs/synth-cps1/sequencer/dispatch.js';
+import {dispatchTick,effectRetries} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {demoFm200,demoFm425} from '../docs/synth-cps1/sequencer/fm-audition.js';
 import {OkiSlots425,okiStop425} from '../docs/synth-cps1/sequencer/oki-audition.js';
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
 import {slotOrder} from '../docs/synth-cps1/sequencer/song-header.js';
 
-const timing=['--retry425','--skip425'].includes(process.argv[2]);
-function fixture(early,tempo,channels,polls,busy=false,voices,waiting=false) {
+const timing=['--retry425','--skip425','--active425'].includes(process.argv[2]);
+function fixture(early,tempo,channels,polls,busy=false,voices,middle) {
   const version=early?'2.00':'4.25', base=early?0x1f16:0x23b6;
   const fmInstrumentTable=early?demoFm200:demoFm425;
   const okiInstrumentTable=Uint8Array.from([0,1,2,3,4].flatMap(i=>[128,i,0,0]));
   const tracks=slotOrder.flatMap((slot,i)=>{
     if(i<8 && !channels.includes(i+1)) return [];
     if(i>=8 && voices && !voices.includes(i-7)){
-      return waiting && i-7>voices[0] && i-7<voices[1]?['TRACK '+slot,'REST 6','END']:[];
+      if(i-7<=voices[0] || i-7>=voices[1] || !middle)return [];
+      if(middle==='wait')return ['TRACK '+slot,'REST 6','END'];
+      if(middle==='rest')return ['TRACK '+slot,'REST 1','REST 1','REST 1','REST 1','END'];
+      if(middle==='tie')return ['TRACK '+slot,'INSTR '+(i-7),'TOGGLE_TIE','REST 1','NOTE 13, 1','NOTE 14, 1','NOTE 15, 1','END'];
+      // The effect case keeps the usual notes on the intervening track.
     }
     const setup=i<8?['INSTR 0','OCTAVE 3','GATE 192']:['INSTR '+(i-7)];
     return ['TRACK '+slot,'TEMPO '+tempo,...setup,'REST 1','NOTE 13, 1','NOTE 14, 1','NOTE 15, 1','REST 1','END'];
@@ -33,10 +37,17 @@ function fixture(early,tempo,channels,polls,busy=false,voices,waiting=false) {
   }
   put(early?0x10db:0x1222,fmInstrumentTable);
   if(!early) put(0x2222,okiInstrumentTable);
+  const effectVoice=middle==='effect'?voices[0]+1:0;
+  if(effectVoice)put(0x228a,[0x80,5,16<<(effectVoice-1),5]);
   const score=Cps1Score.fromBinary(bytes,{base,version,fmInstrumentTable,okiInstrumentTable});
   const clock=new PlaybackClock(early), expected=[], slots=early ? null : new OkiSlots425(), audible=new Set();
   let end;
   const retries=[],transitions=[],restarts=[];
+  if(effectVoice){
+    const commands=slots.effect(effectVoice,5,{priority:5});
+    const [retry]=effectRetries([{commands,bgmActive:score.hasActiveOki(effectVoice)}]);
+    retries.push([1<<(effectVoice-1),retry.clocks]);
+  }
   while(!score.ended){
     const frame=clock.advance(score,{live:true});
     if(frame.fault) throw Error(frame.fault.message);
@@ -63,11 +74,26 @@ if (process.argv[2]==='--saved-status') {
   const [,tempo,channels]=name.split('-');
   const {expected}=fixture(false,Number(tempo),Array.from(channels,Number),polls);
   console.log(JSON.stringify(expected.filter(([,port])=>port===0xf002).map(([u,,v])=>[u,v])));
+} else if(process.argv[2]==='--active425'){
+  const batches=[];
+  for(const channels of [[],[4]])for(const voices of [[1,3],[2,4]])for(const busy of [false,true]){
+    for(const middle of ['rest','tie','effect']){
+      const batch=fixture(false,256,channels,null,busy,voices,middle);
+      batch.name+='-v'+voices.join('')+'-'+batch.lengths[0]+'-'+middle;
+      if(middle==='effect'){
+        // Command $25 owns the middle voice before the first BGM attack.
+        batch.effect=[voices[0],32,5,2048];
+        batch.lengths.push(2048);
+      }
+      batches.push(batch);
+    }
+  }
+  console.log(JSON.stringify(batches));
 } else if(process.argv[2]==='--skip425'){
   const batches=[];
   for(const channels of [[],[4],[1,2,3,4,5,6,7,8]])for(const voices of [[1,3],[2,4],[1,4]])for(const busy of [false,true]){
     for(const waiting of [false,true]){
-      const batch=fixture(false,256,channels,null,busy,voices,waiting);
+      const batch=fixture(false,256,channels,null,busy,voices,waiting?'wait':null);
       batch.name+='-v'+voices.join('')+'-'+batch.lengths[0]+(waiting?'-wait':'');
       batches.push(batch);
     }

@@ -50,9 +50,9 @@ export function dispatch(item, audible, version, phrases, voice, attenuation, sl
 export function effectRetries(groups) {
   let offset=0;
   const retries=[];
-  for (const {commands} of groups) {
+  for (const {commands,bgmActive} of groups) {
     offset+=commands.length;
-    if (commands.length===4 || commands.length===5) retries.push({offset:offset-2,clocks:719});
+    if (commands.length===4 || commands.length===5) retries.push({offset:offset-2,clocks:bgmActive?757:719});
   }
   return retries;
 }
@@ -84,7 +84,7 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
   function takeRetry() {
     const {item,commands,voice:target} = slots.retry;
     const delayClocks=intervening && 582+fmWorkClocks(intervening,2*target-2);
-    previousRetry={target,fm:new Map()};
+    previousRetry={target,fm:new Map(),oki:[]};
     intervening=undefined;
     slots.retry = null;
     return [{...item,mnemonic:'OKI retry',bytes:null,operands:[]},{writes:[],commands,delayClocks}];
@@ -100,6 +100,14 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
       const registers=intervening ?? previousRetry?.fm.get(ch);
       if(registers) for(const w of result.writes)registers.push(w.register);
     }
+    // A silent slot still consumes driver time. Record the terminal
+    // instruction separately from a wait counter already in progress.
+    if(previousRetry && item.slot.startsWith('OKI') && !result.commands.length) {
+      const v=Number(item.slot.slice(3));
+      if(item.mnemonic==='REST') previousRetry.oki[v]=1921;
+      else if(item.okiPreview?.tied) previousRetry.oki[v]=2001;
+      else if(result.blocked) previousRetry.oki[v]=2176;
+    }
     if (slots && result.commands.length) {
       const target=Number(item.slot.slice(3));
       // The next write is either Stop ($06BD) or an idle start ($06E1).
@@ -110,7 +118,7 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
         let clocks=stop?1747:1863;
         // After retry V1 the driver visits FM2, OKI2, FM3, FM4, OKI3...
         for(let v=previousRetry.target+1;v<target;v++)
-          clocks+=(frame.waitingOki & (1<<(v-1))) ? 1515 : 1333;
+          clocks+=previousRetry.oki[v] ?? ((frame.waitingOki & (1<<(v-1))) ? 1515 : 1333);
         for(const [ch,registers] of previousRetry.fm)
           clocks+=fmWorkClocks(registers,ch);
         result.delayClocks=clocks;

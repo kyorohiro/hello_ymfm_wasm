@@ -172,7 +172,8 @@ await song.play();
   Both requests retain their score timestamp in the trace. The audio worklet
   [delays the retry](VERIFICATION.md#sf2ce-initial-and-music-retry-timing)
   and the next voice according to intervening FM writes and
-  [skipped OKI slots](VERIFICATION.md#sf2ce-skipped-oki-slots). A busy
+  [skipped OKI slots](VERIFICATION.md#sf2ce-skipped-oki-slots), including
+  [REST, Tie and effect ownership](VERIFICATION.md#sf2ce-active-oki-tracks). A busy
   BGM voice receives [Stop before restart](VERIFICATION.md#sf2ce-stop-before-bgm-restart).
   A short sample can finish and play
   again during that interval.

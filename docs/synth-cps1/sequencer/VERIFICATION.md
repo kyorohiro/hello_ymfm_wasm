@@ -1953,7 +1953,7 @@ Also measure from the retry at $06FB to the next adjacent voice trigger at $06E1
 | Four TL writes, KC, KF, Key On | 6 | 9064 |
 | Key Off followed by the same attack | 12 | 9310 |
 
-Across both measurements, the timer register sequence $10, $11, $14 added 570 clocks in 33 gaps (three each for FM1 through FM7 alone and twelve with all channels). The probe checks the register sequence and the elapsed time. Browser playback uses the base delays only. Unclassified FM paths provisionally use the corresponding no-write delay. Initial interactive effects use the 719-clock interval observed in the effect loop tests.
+Across both measurements, the timer register sequence $10, $11, $14 added 570 clocks in 33 gaps (three each for FM1 through FM7 alone and twelve with all channels). The probe checks the register sequence and the elapsed time. Browser playback uses the base delays only. Unclassified FM paths provisionally use the corresponding no-write delay. For initial interactive effects see [active OKI tracks](#sf2ce-active-oki-tracks).
 
 The [worklet regression](../oki-loop.test.mjs) counts actual voice starts at 48 kHz. Without FM1, the retry at frame 8 finds V1 busy. With FM1, the retry at frame 104 starts V1 again. A Stop before the next retry cancels V1 while preserving the queued V2 attack. Times are rounded to audio frames. V2 starts at frame 33 without FM and frame 129 with either FM1 or FM2. Only FM1 delays the V1 retry. See [busy destinations](#sf2ce-stop-before-bgm-restart) for the second run. See [skipped OKI slots](#sf2ce-skipped-oki-slots) for nonadjacent attacks. Manual instruction stepping across batches supplies its own delay. Trace exports keep score time and do not measure audio delivery.
 
@@ -1984,4 +1984,18 @@ Units are Z80 clocks without FM writes or interrupts. Relative to adjacent voice
 
 All 36 cases matched for 108 transitions, 216 retries and 72 Stop-to-start gaps after accounting for 154 complete timer services across those intervals. Browser playback omits interrupt cost. The [48 kHz worklet test](../oki-loop.test.mjs) checks that V4 first becomes busy at frame 69 with V2/V3 absent and frame 73 with both waiting, measured from the first V1 trigger without FM.
 
-A track executing a new rest, a tied note or a blocked request during the gap currently uses the absent-slot estimate. Waiting during a held note uses the REST countdown estimate. These paths still need separate measurements.
+Waiting during a held note still uses the REST countdown estimate.
+
+### SF2CE active OKI tracks
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-active425`. The [fixture](../../../scripts/cps1_bus_probe.mjs) crosses V1→V3 and V2→V4 with FM4 present or absent, 2 or 2048 bytes per BGM sample, and three intermediate track programs. Each plays three updates with attacks. The tie case plays the middle slot on the first attack and suppresses the next two. For the effect case command $25 at frame 32 assigns sample 5 (2048 bytes, priority 5) to the middle voice before the first BGM attack.
+
+| Intermediate slot | Slot cost | Previous retry to idle trigger | Previous retry to Stop |
+| --- | ---: | ---: | ---: |
+| Execute REST 1 | 1921 | 3784 | 3668 |
+| NOTE suppressed by Tie | 2001 | 3864 | 3748 |
+| NOTE blocked by effect ownership | 2176 | 4039 | 3923 |
+
+Times are Z80 clocks excluding FM work and timer service. The existing FM4 attack costs also held in these cases. All 80 slot transitions, 160 retries (including eight effect triggers) and 48 restarts matched after separately accounting for 36 timer services. The [worklet tests](../oki-loop.test.mjs) check the delays emitted by the Code API.
+
+For an initial effect on V2 or V3 with the corresponding BGM track waiting, the retry took 757 clocks. Additional controls moved command $25 between V1 and V4 on the REST fixtures. With tracks 1–3 present the gaps were 757 and 719 respectively. With tracks 2–4 present they were 719 and 757. Both editors use 757 for a manual trigger with a matching non-ended BGM track, 719 otherwise. Automatic loop restarts retain their effects-only timing. The controls do not establish the cost of every other track state. Mixed skipped commands, setup instructions before the terminal command and simultaneous Tie and effect ownership remain unverified.

@@ -76,6 +76,10 @@ export class Cps1Score {
   get executionOrder() { return this.#version === '4.25' ? order425 : slotOrder; }
   get driverGates() { return this.#version === '2.00' || this.#version === '4.25'; }
 
+  hasActiveOki(voice) {
+    return this.#tracks.some(([slot,track])=>slot==='OKI'+voice && !track.ended);
+  }
+
   get globalTranspose() { return this.#globalTranspose; }
 
   get ended() {
