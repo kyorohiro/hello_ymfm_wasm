@@ -3835,4 +3835,49 @@ matched until FM2 attacked and diverged within the following 16 ms.
 With FM1 sensitivity cleared at 48 kHz the four pairs stayed identical.
 This checks Synth PCM against controls. MAME supplies bus timing only.
 The isolated pulse measurement does not establish timing for multiple
-resets in one batch. Overlapping pulses can merge in the worklet.
+resets in one batch. See [multiple resets](#multiple-phase-resets-in-one-update).
+
+## Multiple phase resets in one update
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --multi-lfo`
+and `node --test docs/synth-cps1/sequence-phase.test.mjs`. The
+[fixtures](../../../scripts/cps1_lfo_probe.mjs) hold FM1 while other
+voices attack after REST 3 (vibrato) or REST 4 (tremolo). They keep
+the instrument bank and tempo of the single-reset comparison.
+
+The SF2CE Z80 in MAME matched all 2,210 non-timer writes after
+initialization across 16 runs. Each of the 50 resets lasted 144
+clocks. The table gives measured $F001 times for $01 = $02 in
+3,579,545 Hz clocks relative to the first reset in that update.
+Both delays gave the same relative times.
+
+| FM writers | Reset starts |
+| --- | --- |
+| 2, 3 | 0, 8907 |
+| 3, 4 | 0, 8562 |
+| 2, 4 | 0, 9401 |
+| 2, 8 | 0, 12067 |
+| 2 through 8 | 0, 8907, 16899, 25806, 34368, 42705, 51267 |
+| 4, 6, 7 | 0, 9401, 18308 |
+| 2, 5, 8 | 0, 10240, 20135 |
+| 3, 5, 6, 8 | 0, 9401, 17393, 26794 |
+
+The [timing model](../timed-audio.js) fits the intervals with 7,992
+clocks per subsequent attack, 494 per skipped FM slot, 345 per
+channel-pair boundary and 570 per timer service. The first service
+is estimated at 4,600 clocks after FM2's reset, adjusted for the
+first writer. Later services follow the 14,336-clock period. These
+are empirical offsets for plain attacks after rests. Active intervening
+tracks, instrument loads, different timer phases and OKI work can
+change the intervals. The model extrapolates in those cases.
+
+The worklet used to merge adjacent pulses. It now schedules each
+following attack group relative to the first, keeping the four TL
+writes, KC, KF and Key On together. It does not model individual
+bus delays inside a group. The logical trace remains in driver updates.
+At 44.1, 48 and 96 kHz the [worklet test](../sequence-phase.test.mjs)
+checks both pulse edges in generated native samples. With only FM1
+routed to output, the PCM matches the single-reset control until
+the second reset and differs within the next 16 ms. Stopping after
+the first of seven requests cancels the rest. These audio comparisons
+use YM2151 WASM, not MAME audio.

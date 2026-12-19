@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {resetOffsets} from '../docs/synth-cps1/timed-audio.js';
 import {assembleSong} from '../docs/synth-cps1/sequencer/assembler.js';
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
 import {dispatchTick} from '../docs/synth-cps1/sequencer/dispatch.js';
@@ -51,13 +52,14 @@ function tied(early,mode,competing){
 }
 
 // Only bit 1 differs between each pair. FM2 never loads the shared depths.
-function phase(mode,reset,delay){
+function phase(mode,reset,delay,writers=[2]){
   const table=demoLfoBank('4.25',mode);
   table.set(demoFm425.slice(0,40),40);
   if(reset) table[41]=2;
-  const source=['TRACK FM1','TEMPO 256','GATE 255','INSTR 0','OCTAVE 4','NOTE 10, 5','END',
-    'TRACK FM2','TEMPO 256','GATE 192','INSTR 1','REST '+delay,'NOTE 13, 3','END'];
-  return {...trace(false,source,table),mode,reset,delay};
+  const source=['TRACK FM1','TEMPO 256','GATE 255','INSTR 0','OCTAVE 4','NOTE 10, 5','END'];
+  for(const ch of writers)
+    source.push('TRACK FM'+ch,'TEMPO 256','GATE 192','INSTR 1','REST '+delay,'NOTE 13, 3','END');
+  return {...trace(false,source,table),mode,reset,delay,writers,offsets:resetOffsets(writers.map(ch=>ch-1))};
 }
 
 function trace(early,source,table){
@@ -77,7 +79,10 @@ function trace(early,source,table){
   return {early,patch,expected};
 }
 const trials=[];
-if(process.argv[2]==='--phase-lfo'){
+if(process.argv[2]==='--multi-lfo'){
+  for(const writers of [[2,3],[3,4],[2,4],[2,8],[2,3,4,5,6,7,8],[4,6,7],[2,5,8],[3,5,6,8]])
+    for(const delay of [3,4]) trials.push(phase(delay===3?'vibrato':'tremolo',true,delay,writers));
+}else if(process.argv[2]==='--phase-lfo'){
   for(const mode of ['vibrato','tremolo'])
     for(const delay of [3,4])
       for(const reset of [false,true]) trials.push(phase(mode,reset,delay));

@@ -7,6 +7,8 @@ class Cps1FmProcessor extends Ym2151Processor {
     super(options);
     this.sequence=new SequenceQueue();
     this.lfoFrames=0;
+    this.fmFrame=0;
+    this.deferred=[];
     this.applyBatch=batch=>super.receive(batch,this.port);
     this.gates=new Map();
     this.mutes=[];
@@ -25,6 +27,21 @@ class Cps1FmProcessor extends Ym2151Processor {
     this.updates.push([r,v]);
   }
   renderFrames(left,right,start,length){
+    let generated=0;
+    const end=this.fmFrame+length;
+    while(this.deferred.length && this.deferred[0].at<end){
+      const {at,batch}=this.deferred.shift();
+      const count=at-this.fmFrame;
+      if(count)generated+=this.renderPulse(left,right,start,count);
+      start+=count;
+      this.fmFrame=at;
+      for(const command of batch)this.apply(command,this.port);
+    }
+    const remaining=end-this.fmFrame;
+    this.fmFrame=end;
+    return generated+this.renderPulse(left,right,start,remaining);
+  }
+  renderPulse(left,right,start,length){
     if(!this.lfoFrames)return super.renderFrames(left,right,start,length);
     const held=Math.min(length,this.lfoFrames);
     const frames=super.renderFrames(left,right,start,held);
@@ -33,6 +50,13 @@ class Cps1FmProcessor extends Ym2151Processor {
     return frames+(held<length?super.renderFrames(left,right,start+held,length-held):0);
   }
   apply(data,...args){
+    if(data.method==='deferFm'){
+      const at=this.fmFrame+Math.round(sampleRate*data.clocks/3579545);
+      this.deferred.push({at,batch:data.batch});
+      this.deferred.sort((a,b)=>a.at-b.at);
+      return;
+    }
+    if(['reset','allNotesOff','stopVoices','dispose'].includes(data.method))this.deferred.length=0;
     // YMFM samples register 1 while generating PCM. SF2CE holds bit 1
     // for 144 clocks, rounded to the nearest device frame here.
     if(data.releaseLfo){

@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 import {readFileSync} from 'node:fs';
 import {postFmSequence} from './timed-audio.js';
 
-test('SF2CE FM2 phase reset changes held FM1 only after the attack',async t=>{
+test('SF2CE shared phase resets follow the triggering FM attacks',async t=>{
   let Processor;
   Object.assign(globalThis,{sampleRate:48000,currentFrame:0,
     AudioWorkletProcessor:class {constructor(){this.port={};}},
@@ -18,7 +18,7 @@ test('SF2CE FM2 phase reset changes held FM1 only after the attack',async t=>{
   const probe=fileURLToPath(new URL('../../scripts/cps1_lfo_probe.mjs',import.meta.url));
   const trials=JSON.parse(execFileSync(process.execPath,[probe,'--phase-lfo']));
   assert.equal(trials.length,8);
-  async function render(writes,attack){
+  async function render(writes,attack,offsets=[0],stop=false){
     currentFrame=0;
     const processor=new Processor({processorOptions:{wasmBinary}});
     try{
@@ -30,15 +30,18 @@ test('SF2CE FM2 phase reset changes held FM1 only after the attack',async t=>{
       const pad=127-(attack*frames)%128;
       const pcm=new Float32Array(pad+(attack+12)*frames);
       const releases=[];
+      let generated=0;
+      const generate=processor.chip.generateStereo.bind(processor.chip);
+      processor.chip.generateStereo=n=>{generated+=n;return generate(n);};
       const write=processor.writeRegister.bind(processor);
       processor.writeRegister=(r,v)=>{
-        if(r===1)releases.push([currentFrame,v]);
+        if(r===1)releases.push([generated,v]);
         write(r,v);
       };
       for(const tick of new Set(writes.map(([t])=>t))){
-        // Keep FM2 key commands but disable its stereo outputs.
+        // Isolate FM1 while retaining all other Key On writes.
         const batch=writes.filter(([t])=>t===tick).map(([,r,v])=>
-          ({register:r,value:r===33?v&63:v}));
+          ({register:r,value:r>32 && r<40?v&63:v}));
         postFmSequence(port,batch,pad+tick*frames);
       }
       while(currentFrame<pcm.length){
@@ -47,10 +50,15 @@ test('SF2CE FM2 phase reset changes held FM1 only after the attack',async t=>{
         if(currentFrame+left.length===pad+attack*frames+1 && releases.length)
           assert.equal(processor.lfoFrames,Math.round(sampleRate*144/3579545)-1);
         currentFrame+=left.length;
+        if(stop && currentFrame===pad+attack*frames+1)processor.receive({method:'allNotesOff'});
       }
       if(writes.some(([,r])=>r===1)){
-        const boundary=pad+attack*frames+1;
-        assert.deepEqual(releases,[[boundary-128,2],[boundary,0]]);
+        const native=frame=>Math.floor(frame*processor.rate/sampleRate);
+        const device=clocks=>Math.round(clocks*sampleRate/3579545);
+        assert.deepEqual(releases,offsets.flatMap(clocks=>{
+          const start=pad+attack*frames+device(clocks);
+          return [[native(start),2],[native(start+device(144)),0]];
+        }));
       }
       return pcm.subarray(pad);
     }finally{processor.dispose();}
@@ -73,6 +81,27 @@ test('SF2CE FM2 phase reset changes held FM1 only after the attack',async t=>{
       const at=attack*Math.round(sampleRate*0.016);
       const first=reset.findIndex((v,i)=>v!==plain[i]);
       assert.ok(first>=at && first<at+sampleRate*0.016,JSON.stringify({mode,delay,first,at,rate}));
+    }
+  }
+
+  const multi=JSON.parse(execFileSync(process.execPath,[probe,'--multi-lfo']));
+  assert.equal(multi.length,16);
+  for(const {writers,expected,offsets,delay,mode} of multi){
+    const attack=delay===3?12:24;
+    const control=trials.find(x=>x.reset && x.mode===mode && x.delay===delay);
+    assert.equal(offsets.length,writers.length);
+    if(writers.length===7)assert.deepEqual(offsets,[0,8907,16899,25806,34368,42705,51267]);
+    for(const rate of [44100,48000,96000]){
+      sampleRate=rate;
+      const one=await render(control.expected,attack);
+      const many=await render(expected,attack,offsets);
+      const second=attack*Math.round(rate*0.016)+Math.round(rate*offsets[1]/3579545);
+      const first=many.findIndex((v,i)=>v!==one[i]);
+      assert.ok(first>=second && first<second+rate*0.016,JSON.stringify({writers,first,second,rate}));
+      if(writers.length===7){
+        const stopped=await render(expected,attack,[0],true);
+        assert.ok(stopped.subarray(second).every(v=>v===0));
+      }
     }
   }
 });

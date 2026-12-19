@@ -124,15 +124,49 @@ export function sequenceClock(context){
   };
 }
 
-// Keep the trace unchanged. Only SF2CE sequencer batches need a timed
-// release for adjacent LFO reset writes. Raw chip commands are independent.
+// SF2CE plain attacks following REST, relative to the first reset.
+// Channels are zero based. Timer phase is estimated for this FM-only path.
+// See VERIFICATION.md, Multiple phase resets in one update.
+export function resetOffsets(channels){
+  const pair=ch=>ch>>1;
+  const skipped=(a,b)=>494*(b-a-1)+345*(pair(b)-pair(a));
+  let service=4600-skipped(0,channels[0]), clocks=0;
+  return channels.map((ch,i)=>{
+    if(i){
+      const previous=channels[i-1];
+      clocks+=7992+(ch>previous?skipped(previous,ch):0);
+      while(clocks>=service){
+        clocks+=570;
+        service+=sf2cePeriod;
+      }
+    }
+    return clocks;
+  });
+}
+
+// Keep the logical trace unchanged. Only sequencer batches need timing
+// for the SF2CE Key On / reset / release sequence.
 export function postFmSequence(port,writes,frame){
-  postSequence(port,writes.map(({register,value},i)=>{
+  const attacks=[];
+  const batch=writes.map(({register,value},i)=>{
     const command={method:'writeRegister',args:[register,value]};
-    if(register===1 && value===0 && writes[i-1]?.register===1 && writes[i-1].value===2)
+    if(register===1 && value===0 && writes[i-1]?.register===1 && writes[i-1].value===2){
       command.releaseLfo=true;
+      const key=writes[i-2];
+      if(key?.register===8 && (key.value&120))attacks.push({index:i-2,ch:key.value&7});
+    }
     return command;
-  }),frame);
+  });
+  if(attacks.length<2)return postSequence(port,batch,frame);
+  const offsets=resetOffsets(attacks.map(a=>a.ch));
+  // Keep each NOTE's TL/KC/KF writes with its Key On when present.
+  const starts=attacks.map(({index,ch})=>
+    [96,104,112,120,40,48].every((r,j)=>writes[index-6+j]?.register===r+ch)?index-6:index);
+  const groups=batch.slice(0,starts[1]);
+  for(let i=1;i<starts.length;i++){
+    groups.push({method:'deferFm',clocks:offsets[i],batch:batch.slice(starts[i],starts[i+1])});
+  }
+  postSequence(port,groups,frame);
 }
 
 export function postSequence(port,data,frame){
