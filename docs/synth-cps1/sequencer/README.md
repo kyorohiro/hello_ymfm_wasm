@@ -186,6 +186,7 @@ await song.play();
   [driver update](VERIFICATION.md#sf2ce-zero-waits), even within the same tick.
   [Independent rhythms](VERIFICATION.md#sf2ce-independent-fm-and-oki-rhythms) also account for a held FM note or a release between the OKI start and retry.
   [Four independent OKI tracks](VERIFICATION.md#sf2ce-four-independent-oki-tracks) include waiting FM slots between voices even when they send no register writes.
+  [Busy restart tests](VERIFICATION.md#sf2ce-independent-busy-restarts) compare per-voice Stop masks for long and mixed-length samples.
   A short sample can finish and play
   again during that interval.
   Trace entries for effects use the latest score time and a null PC.

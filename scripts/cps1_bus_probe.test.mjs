@@ -7,7 +7,7 @@ import test from 'node:test';
 // MAME SF2CE observations for the generated scores, no ROM required.
 // See docs/synth-cps1/sequencer/VERIFICATION.md, variable note durations.
 const probe=fileURLToPath(new URL('./cps1_bus_probe.mjs',import.meta.url));
-const batches=['--duration425','--table425','--table-edge425','--rhythm425','--poly425'].flatMap(mode=>
+const batches=['--duration425','--table425','--table-edge425','--rhythm425','--poly425','--poly-busy425'].flatMap(mode=>
   JSON.parse(execFileSync(process.execPath,[probe,mode],{maxBuffer:4*1024*1024})));
 for(const [name,updates,offsets] of [
   ['bus-256-12345678-both-2',[3,6,10,28,37,39,42],[25770,28384,28360,27799,25505,28256,26508]],
@@ -65,4 +65,18 @@ for(const [name,checks] of [
     for(const [index,mask,clocks] of checks)
       assert.deepEqual(batch.transitions[index],[mask,clocks]);
   }
+});
+
+// The stagger score alternates V1/V3 with V2/V4 every three ticks.
+// Each voice repeats after six ticks. Only a still busy slot gets Stop.
+for (const [bank,tempo,masks] of [
+  ['held',128,[1,4,2,8]],
+  ['mixed-length',256,[1,4,8]],
+  ['mixed-length',224,[1,4,8]],
+  ['mixed-length',128,[1,8]]
+]) test('SF2CE staggered restarts '+bank+' at '+tempo,()=>{
+  const batch=batches.find(b=>b.name===bank+'-'+tempo+'-stagger');
+  assert.deepEqual(batch.restarts,Array(3).fill(masks).flat().map(mask=>[mask,160]));
+  // V3 is still playing at faster tempos, shortening the gap to Stop.
+  assert.deepEqual(batch.transitions[2],[4,masks.includes(4)?3262:3378]);
 });

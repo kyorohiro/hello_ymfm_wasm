@@ -6,11 +6,23 @@ import {PlaybackClock} from '../docs/synth-cps1/sequencer/audition-clock.js';
 import {sf2ceElapsed} from '../docs/synth-cps1/timed-audio.js';
 import {appendOkiBatch,dispatchTick,effectRetries} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {demoFm200,demoFm425} from '../docs/synth-cps1/sequencer/fm-audition.js';
-import {OkiSlots425,okiStop425} from '../docs/synth-cps1/sequencer/oki-audition.js';
+import {OkiSlots425,okiStop425,replaySlots} from '../docs/synth-cps1/sequencer/oki-audition.js';
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
 import {slotOrder} from '../docs/synth-cps1/sequencer/song-header.js';
 
-const timing=['--retry425','--skip425','--active425','--mixed425','--phase425','--holdout425','--steady425','--alternate425','--tempo425','--change425','--gate425','--duration425','--table425','--table-edge425','--rhythm425','--poly425'].includes(process.argv[2]);
+const timing=['--retry425','--skip425','--active425','--mixed425','--phase425','--holdout425','--steady425','--alternate425','--tempo425','--change425','--gate425','--duration425','--table425','--table-edge425','--rhythm425','--poly425','--poly-busy425'].includes(process.argv[2]);
+// Match sample_image() in probe_cps1_hoot.py. Use the same busy
+// calculation as trace export, without feeding MAME status back in.
+function replayBank(lengths) {
+  const rom=new Uint8Array(0x40000);
+  lengths.forEach((size,i)=>{
+    const start=(i+1)*0x1000, end=start+size-1;
+    rom.set([start>>16,start>>8,start,end>>16,end>>8,end],(i+1)*8);
+    rom.fill(0x19,start,end+1);
+  });
+  return replaySlots('driver','4.25',rom);
+}
+
 function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[],gate=192,durations,okiDurations) {
   const version=early?'2.00':'4.25', base=early?0x1f16:0x23b6;
   const fmInstrumentTable=early?demoFm200:demoFm425;
@@ -53,7 +65,12 @@ function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[],
     : middle==='effect'?voices[0]+1:0;
   if(effectVoice)put(0x228a,[0x80,5,16<<(effectVoice-1),5]);
   const score=Cps1Score.fromBinary(bytes,{base,version,fmInstrumentTable,okiInstrumentTable});
-  const clock=new PlaybackClock(early), expected=[], slots=early ? null : new OkiSlots425(), audible=new Set();
+  // Legacy boolean fixtures force idle or retain busy until stopped.
+  // A length vector instead lets the export clock expire each voice.
+  const simulateEnds=Array.isArray(busy);
+  const lengths=simulateEnds ? busy : Array(4).fill(busy?2048:2);
+  const slots=early ? null : simulateEnds ? replayBank(lengths) : new OkiSlots425();
+  const clock=new PlaybackClock(early), expected=[], audible=new Set();
   let end;
   const retries=[],transitions=[],restarts=[],elapsed=[],attackUpdates=[];
   if(effectVoice){
@@ -66,8 +83,8 @@ function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[],
     if(frame.fault) throw Error(frame.fault.message);
     const update=frame.timeMs/16;
     if(frame.tick===12 && !frame.subtick) end=update;
-    // Synthetic two-byte samples finish well before the next attack.
-    if (timing && !busy) slots.busy=0;
+    if (simulateEnds) slots.seek(Math.round(frame.timeMs*44.1));
+    else if (timing && !busy) slots.busy=0;
     if (polls && Object.hasOwn(polls,update)) slots.busy = polls[update]&15;
     const commands=[],delays=[];
     for (const [event,result] of dispatchTick(frame,audible,version,[1,2,3,4],1,0,slots)) {
@@ -90,7 +107,7 @@ function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[],
   if(changes.length || durations || process.argv[2]==='--gate425')checks.attackUpdates=attackUpdates;
   if(durations || process.argv[2]==='--gate425')
     checks.keyUpdates=expected.filter(([,register])=>register===8).map(([u,,value])=>[u,value]);
-  return {...checks,name:'bus-'+tempo+'-'+channels.join(''),early,patch,end,expected,...(timing?{retries,transitions,restarts,elapsed,lengths:Array(4).fill(busy?2048:2)}:{})};
+  return {...checks,name:'bus-'+tempo+'-'+channels.join(''),early,patch,end,expected,...(timing?{retries,transitions,restarts,elapsed,lengths}:{})};
 }
 
 if (process.argv[2]==='--saved-status') {
@@ -98,10 +115,12 @@ if (process.argv[2]==='--saved-status') {
   const [,tempo,channels]=name.split('-');
   const {expected}=fixture(false,Number(tempo),Array.from(channels,Number),polls);
   console.log(JSON.stringify(expected.filter(([,port])=>port===0xf002).map(([u,,v])=>[u,v])));
-} else if(process.argv[2]==='--poly425'){
+} else if(['--poly425','--poly-busy425'].includes(process.argv[2])){
+  const banks=process.argv[2]==='--poly425' ? [['poly',false]]
+    : [['held',[2048,2048,2048,2048]],['mixed-length',[2048,300,560,2048]]];
   const batches=[];
   const fast=Array(8).fill(1), medium=Array(4).fill(2), slow=[3,3], cross=[1,2,3,1];
-  for(const tempo of [256,224,128])for(const [name,channels,pattern] of [
+  for(const [prefix,bank] of banks)for(const tempo of [256,224,128])for(const [name,channels,pattern] of [
     ['outer',[],[fast,slow,medium,fast]],
     ['rotate',[],[slow,medium,fast,cross]],
     ['inner',[],[medium,fast,fast,slow]],
@@ -111,9 +130,9 @@ if (process.argv[2]==='--saved-status') {
     ['fm6',[6],[fast,slow,medium,fast]],
     ['stagger',[],[medium,[-1,2,2,2,1],medium,[-1,2,2,2,1]]]
   ]){
-    const batch=fixture(false,tempo,channels,null,false,[1,2,3,4],null,[],192,slow,pattern);
+    const batch=fixture(false,tempo,channels,null,bank,[1,2,3,4],null,[],192,slow,pattern);
     batch.okiUpdates=batch.expected.filter(([,port])=>port===0xf002).map(([update,,value])=>[update,value]);
-    batch.name='poly-'+tempo+'-'+name;
+    batch.name=prefix+'-'+tempo+'-'+name;
     batch.benchSeconds=2;
     batches.push(batch);
   }

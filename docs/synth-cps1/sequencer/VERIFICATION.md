@@ -2414,4 +2414,45 @@ Across 192 attack updates, all 462 retry gaps and 270 inter-slot gaps
 matched. All 732 offsets from the first trigger in each update matched
 including timer service. The previous 20247 offsets still matched
 saved traces. These short samples finish before another attack on
-the same voice. Busy restarts in this matrix remain unverified.
+the same voice. The next section covers busy restarts.
+
+### SF2CE independent busy restarts
+
+Repeat the eight four-track schedules above at TEMPO 256, 224 and
+128 with each of two synthetic banks. Run the first command against
+a local SF2CE driver. The second needs no ROM.
+
+```sh
+python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-poly-busy425
+node --test scripts/cps1_bus_probe.test.mjs
+```
+
+The probe builds the same phrase addresses, inclusive end addresses
+and synthetic bytes as the MAME fixture. It calls the trace exporter's
+replaySlots and seek at each update using the 44.1 kHz score position.
+It receives no busy flags from MAME. The comparison checks the update
+and value of every OKI command, including Stop masks, both sample
+selections and both triggers. It separately measures each interval
+from Stop to the first trigger, excluding observed timer service.
+
+| Phrase lengths in bytes, V1–V4 | Stop counts, V1–V4 | OKI bytes | Relative offsets |
+| --- | --- | ---: | ---: |
+| 2048 / 2048 / 2048 / 2048 | 114 / 84 / 84 / 84 | 2214 | 1098 |
+| 2048 / 300 / 560 / 2048 | 114 / 28 / 65 / 84 | 2139 | 1023 |
+
+In the staggered score, each voice repeats every six ticks. With the
+mixed bank, V2 finishes before the next attack at all three tempos.
+V3 still needs Stop at 256 and 224 but finishes in time at 128.
+V1 and V4 always need Stop on repeat. Each Stop precedes the trigger
+by 160 work clocks. In the V1 to V3 transition, the gap from the V1
+retry to the next write is 3262 clocks with Stop or 3378 without.
+
+Across 48 MAME traces all 4353 OKI bytes and 160 YM2151 key writes
+matched in order and driver update. All 657 Stop-to-trigger gaps,
+924 retries and 540 inter-slot gaps matched. The 2121 offsets relative
+to the first write in each of 384 attack updates also matched including
+timer service.
+
+These cases use short synthetic tracks and compare relative bus times.
+They do not establish behavior for a sample ending between the status
+poll and the trigger or an effect taking ownership during playback.
