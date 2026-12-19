@@ -97,19 +97,39 @@ function regular425(rows,fmCount,tempo) {
   const wait=28362-431*f-296*o;
   const lead=update425(3,tempo);
   const phase=poll425(origin+load+(lead-1)*wait-(4*lead-1)*timerWork);
-  return {tracks,f,o,tempo,next:3,phase};
+  return {tracks,f,o,tempo,next:3,phase,resetTick:0};
 }
 
-function advance425(state,first,stops) {
+// Only the measured simultaneous three-tick pattern may keep the estimate.
+// A TEMPO immediately before NOTE resets the fractional tick on that track's
+// turn, even if its operand repeats the current value.
+function prepareAttack425(state,rows) {
+  const pending=new Set(state.tracks);
+  for(const row of rows) {
+    if(!pending.has(row.slot))return false;
+    if(row.mnemonic==='TEMPO') {
+      const tempo=row.bytes[1]*256+row.bytes[2];
+      if(tempo<96 || tempo>256)return false;
+      state.tempo=tempo;
+      state.resetTick=state.next;
+    } else if(row.mnemonic==='NOTE' && (row.bytes[0]>>5)===1) {
+      pending.delete(row.slot);
+    } else return false;
+  }
+  return !pending.size;
+}
+
+function advance425(state,first,stops,tempoWork) {
   const {f,o}=state;
   const attack=87154-7315*f-1226*o+(first?0:246*(8-f))+44*stops;
   const release=28834-490*f-296*o;
   const wait=30314-675*f-296*o;
   // GATE 192 on a three-tick note releases after two score ticks.
-  const start=update425(state.next,state.tempo);
-  const off=update425(state.next+2,state.tempo);
-  const end=update425(state.next+3,state.tempo);
-  const work=attack+(off-start-1)*release+(end-off)*wait;
+  const tick=state.next-state.resetTick;
+  const start=update425(tick,state.tempo);
+  const off=update425(tick+2,state.tempo);
+  const end=update425(tick+3,state.tempo);
+  const work=attack+tempoWork+(off-start-1)*release+(end-off)*wait;
   state.phase=poll425(state.phase+work-4*(end-start)*timerWork);
   state.next+=3;
 }
@@ -185,18 +205,19 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
       const regular=slots.startup.regular;
       if(regular) {
         const due=frame.tick===regular.next;
-        const valid=due ? frame.instructions.length===regular.tracks.size &&
-          frame.instructions.every(r=>regular.tracks.has(r.slot) && r.mnemonic==='NOTE' &&
-            (r.bytes[0]>>5)===1) : !frame.instructions.length;
+        const valid=due ? prepareAttack425(regular,frame.instructions) : !frame.instructions.length;
         if(!valid || slots.mask)slots.startup.regular=null;
       }
       if((frame.tick>6 || slots.startup.tempo!==256) && !slots.startup.regular)slots.startup=null;
       else if(frame.tick===3 && slots.mask)slots.startup.phase+=2730;
     }
   }
+  const regular=slots?.startup?.regular;
+  let tempoWork=0, pendingTempo=0;
   function takeRetry() {
     const {item,commands,voice:target} = slots.retry;
-    const delayClocks=intervening && 582+fmWorkClocks(intervening,2*target-2);
+    const delayClocks=intervening && 582+fmWorkClocks(intervening,2*target-2)+pendingTempo;
+    pendingTempo=0;
     previousRetry={target,fm:new Map(),oki:[],setup:[]};
     intervening=undefined;
     slots.retry = null;
@@ -208,6 +229,12 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
   for (const item of eventsForTick(frame)) {
     if (slots?.retry && frame.executionOrder.indexOf(item.slot) >=
         frame.executionOrder.indexOf('FM'+(2*slots.retry.voice))) yield takeRetry();
+    if(regular && item.mnemonic==='TEMPO') {
+      // Charge only the next write gap, and the complete update once.
+      const clocks=item.slot.startsWith('FM')?894:904;
+      pendingTempo+=clocks;
+      tempoWork+=clocks;
+    }
     const result = dispatch(item,audible,version,phrases,voice,attenuation,slots);
     if (result.writes.length && item.slot.startsWith('FM')) {
       const ch=Number(item.slot.slice(2))-1;
@@ -231,6 +258,7 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
       // A busy start follows its Stop even for the first slot in a batch.
       const stop=result.commands.length===3;
       if(!previousRetry)phase=entryPhase425(frame,slots,target,stop);
+      if(phase!==undefined)phase=(phase+pendingTempo)%timerWork;
       starts++;
       if(stop){stops++; result.restartClocks=160;}
       if(previousRetry && previousRetry.target<target) {
@@ -240,8 +268,9 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
           clocks+=previousRetry.oki[v] ?? ((frame.waitingOki & (1<<(v-1))) ? 1515 : 1333);
         for(const [ch,registers] of previousRetry.fm)
           clocks+=fmWorkClocks(registers,ch);
-        result.delayClocks=clocks;
+        result.delayClocks=clocks+pendingTempo;
       }
+      pendingTempo=0;
       previousRetry=undefined;
       intervening=[];
       slots.retry = {item:{...item,tick:frame.tick,timeMs:frame.timeMs},
@@ -250,9 +279,8 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
     yield [item,result];
   }
   if (slots?.retry && frame.tickComplete) yield takeRetry();
-  const regular=slots?.startup?.regular;
   if(regular && !frame.subtick && frame.tick===regular.next) {
-    if(starts===4-regular.o)advance425(regular,frame.tick===3,stops);
+    if(starts===4-regular.o)advance425(regular,frame.tick===3,stops,tempoWork);
     else slots.startup.regular=null;
   }
   if(slots?.startup && !slots.startup.regular && !frame.subtick && frame.tick===3) {

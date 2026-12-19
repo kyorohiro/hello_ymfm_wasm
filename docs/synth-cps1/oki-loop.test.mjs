@@ -149,11 +149,13 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
     song.stop();
   });
   // Third OKI event offset after the first write in each MAME batch, measured in Z80 clocks.
-  for(const [tempo,fmCount,expected] of [
+  for(const [tempo,fmCount,expected,writer] of [
     [256,8,[25770,26508,26508,25938,25938,25938,25938,25938,25938,25938,26508,26508]],
+    [256,8,[25770,27402,26508,25938,27402,25938,27402,25938,25938,27402,25938,25938],'FM1'],
+    [256,8,[25770,26508,25938,26508,26508,26508,26508,26508,25938,26508,25938,25938],'OKI1'],
     [224,7,[25200,25938,25938,26508,26508,25938,25938,25938,26508,25938,25938,25938]],
     [128,8,[25200,25938,26508,26508,25938,25938,25938,26508,25938,25938,25938,26508]]
-  ]) await t.test('dense SF2CE attacks retain the polling remainder at TEMPO '+tempo,async()=>{
+  ]) await t.test('dense SF2CE attacks retain the polling remainder at TEMPO '+tempo+(writer?' with changes on '+writer:''),async()=>{
     const rom=new Uint8Array(0x40000);
     rom.set([0,16,0,0,16,1],8);
     const audio=new Processor(), batches=[];
@@ -175,6 +177,14 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
     const tracks={};
     for(let i=1;i<=fmCount;i++)tracks['FM'+i]=[['TEMPO',tempo],['INSTR',0],['OCTAVE',3],['GATE',192],...notes];
     for(let i=1;i<=4;i++)tracks['OKI'+i]=[['TEMPO',tempo],['INSTR',0],...notes];
+    if(writer){
+      const changes=new Map([[2,128],[5,224],[7,224],[10,256]]);
+      let attack=0;
+      tracks[writer]=tracks[writer].flatMap(row=>{
+        if(row[0]==='NOTE' && changes.has(++attack))return [['TEMPO',changes.get(attack)],row];
+        return [row];
+      });
+    }
     const song=api.sequence.create(tracks,{okiMode:'driver',sampleBank:rom});
     for(let i=0;i<=42;i++){
       await song.step();

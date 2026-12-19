@@ -2138,6 +2138,47 @@ run after setting this threshold.
 | 144, 200, 255 | 1, 2, 4 | 18 | 1377 / 1377 |
 
 These offsets are relative to the first write of each attack. The
-implementation interpolates between tested tempos in 96–256. A subsequent
-TEMPO instruction invalidates the regular pattern. Mid-song changes,
-other gate lengths and absolute playback latency remain unverified here.
+implementation interpolates between tested tempos in 96–256. The next section covers
+mid-song TEMPO writes. Other gate lengths and absolute playback latency
+remain unverified here.
+
+### SF2CE TEMPO writes before NOTE
+
+Run the generated 4.25 scores with the local SF2CE sound driver under MAME 0.289.
+
+```sh
+python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-change425
+```
+
+Count $D047 writes from PC $00CA starting at update zero. Compare the
+update containing the first OKI write of each attack with the Synth
+playback clock. Separately compare offsets from that write in Z80 clocks,
+including timer service. Check Stop, retry and inter-slot work after
+removing the observed timer services.
+
+* With eight FM tracks and four OKI voices, the second attack normally
+  took 89122 work clocks between update markers for a two-byte sample.
+  Inserting TEMPO immediately before NOTE raised this to 90016 on FM1
+  and 90026 on OKI1. The measured increments are 894 and 904 clocks.
+* FM1 extended the first retry gap from 8029 to 8923. FM2 instead
+  extended the following inter-slot gap from 9310 to 10204. OKI3
+  raised its incoming gap from 9310 to 10214. OKI1 shifted the first
+  trigger itself from 1557 to 2461 clocks after the update marker.
+* Charge each increment at its position in driver execution order and
+  once in the complete attack workload. Keep the timer phase, but restart
+  the fractional score tick calculation at the write. Even a same-value
+  TEMPO clears the fraction. For simultaneous writes the last writer in
+  driver order determines the next interval.
+
+| Schedule (one-based attack numbers) | Configurations | Attack updates | Relative offsets |
+| --- | ---: | ---: | ---: |
+| Initial 256, then 128 at 2, 224 at 5 and 7, 256 at 10 | 20 | 240 / 240 | 2120 / 2120 |
+| Initial 192, then 160 at 3, both 128 and 200 at 6, 255 at 9 | 4 | 48 / 48 | 306 / 306 |
+
+The first set places the changes on OKI1, FM1, FM2, OKI3 or FM6, using
+six or eight FM tracks. The second set uses seven FM tracks, omits V3
+and writes on FM3, OKI2, FM7 or OKI4, then FM5. Both use two-byte and
+2048-byte samples. All 9316 earlier offsets still match recorded traces.
+These estimates cover the regular three-tick pattern with GATE 192.
+Changes during a rest, competing effects and other gate lengths require
+separate measurements.

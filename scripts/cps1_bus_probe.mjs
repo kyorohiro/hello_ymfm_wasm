@@ -10,12 +10,12 @@ import {OkiSlots425,okiStop425} from '../docs/synth-cps1/sequencer/oki-audition.
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
 import {slotOrder} from '../docs/synth-cps1/sequencer/song-header.js';
 
-const timing=['--retry425','--skip425','--active425','--mixed425','--phase425','--holdout425','--steady425','--alternate425','--tempo425'].includes(process.argv[2]);
-function fixture(early,tempo,channels,polls,busy=false,voices,middle) {
+const timing=['--retry425','--skip425','--active425','--mixed425','--phase425','--holdout425','--steady425','--alternate425','--tempo425','--change425'].includes(process.argv[2]);
+function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[]) {
   const version=early?'2.00':'4.25', base=early?0x1f16:0x23b6;
   const fmInstrumentTable=early?demoFm200:demoFm425;
   const okiInstrumentTable=Uint8Array.from([0,1,2,3,4].flatMap(i=>[128,i,0,0]));
-  const notes=Array.from({length:['--steady425','--alternate425','--tempo425'].includes(process.argv[2])?12:3},(_,i)=>'NOTE '+(13+i%3)+', 1');
+  const notes=Array.from({length:['--steady425','--alternate425','--tempo425','--change425'].includes(process.argv[2])?12:3},(_,i)=>'NOTE '+(13+i%3)+', 1');
   const tracks=slotOrder.flatMap((slot,i)=>{
     if(i<8 && !channels.includes(i+1)) return [];
     if(i>=8 && voices && !voices.includes(i-7)){
@@ -28,7 +28,11 @@ function fixture(early,tempo,channels,polls,busy=false,voices,middle) {
       // The effect case keeps the usual notes on the intervening track.
     }
     const setup=i<8?['INSTR 0','OCTAVE 3','GATE 192']:['INSTR '+(i-7)];
-    return ['TRACK '+slot,'TEMPO '+tempo,...setup,'REST 1',...notes,'REST 1','END'];
+    const line=notes.flatMap((note,index)=>[
+      ...changes.filter(([track,attack])=>track===slot && attack===index+1).map(([, ,value])=>'TEMPO '+value),
+      note
+    ]);
+    return ['TRACK '+slot,'TEMPO '+tempo,...setup,'REST 1',...line,'REST 1','END'];
   });
   const bytes=assembleSong(tracks.join('\n'),{version,base});
   const patch={};
@@ -48,7 +52,7 @@ function fixture(early,tempo,channels,polls,busy=false,voices,middle) {
   const score=Cps1Score.fromBinary(bytes,{base,version,fmInstrumentTable,okiInstrumentTable});
   const clock=new PlaybackClock(early), expected=[], slots=early ? null : new OkiSlots425(), audible=new Set();
   let end;
-  const retries=[],transitions=[],restarts=[],elapsed=[];
+  const retries=[],transitions=[],restarts=[],elapsed=[],attackUpdates=[];
   if(effectVoice){
     const commands=slots.effect(effectVoice,5,{priority:5});
     const [retry]=effectRetries([{commands,activeTracks:score.effectTrackCount(effectVoice)}]);
@@ -74,11 +78,12 @@ function fixture(early,tempo,channels,polls,busy=false,voices,middle) {
       for(const {register,value} of event.fmPreview?.writes ?? []) expected.push([update,register,value]);
     }
     if(delays.length){
+      attackUpdates.push(update);
       let work=0;
       elapsed.push(delays.map(d=>sf2ceElapsed(work+=d.clocks,commands,delays[0].phase)));
     }
   }
-  return {name:'bus-'+tempo+'-'+channels.join(''),early,patch,end,expected,...(timing?{retries,transitions,restarts,elapsed,lengths:Array(4).fill(busy?2048:2)}:{})};
+  return {...(changes.length?{attackUpdates}:{}),name:'bus-'+tempo+'-'+channels.join(''),early,patch,end,expected,...(timing?{retries,transitions,restarts,elapsed,lengths:Array(4).fill(busy?2048:2)}:{})};
 }
 
 if (process.argv[2]==='--saved-status') {
@@ -86,6 +91,25 @@ if (process.argv[2]==='--saved-status') {
   const [,tempo,channels]=name.split('-');
   const {expected}=fixture(false,Number(tempo),Array.from(channels,Number),polls);
   console.log(JSON.stringify(expected.filter(([,port])=>port===0xf002).map(([u,,v])=>[u,v])));
+} else if(process.argv[2]==='--change425'){
+  const batches=[];
+  for(const slot of ['OKI1','FM1','FM2','OKI3','FM6']){
+    for(const n of [8,6])for(const busy of [false,true]){
+      const fm=Array.from({length:n},(_,i)=>i+1);
+      const changes=[[slot,2,128],[slot,5,224],[slot,7,224],[slot,10,256]];
+      const batch=fixture(false,256,fm,null,busy,[1,2,3,4],null,changes);
+      batch.name+='-'+slot+'-'+batch.lengths[0];
+      batches.push(batch);
+    }
+  }
+  // Different initial fraction, missing V3 and multiple writers at one attack.
+  for(const busy of [false,true])for(const last of ['FM7','OKI4']){
+    const changes=[['FM3',3,160],['OKI2',6,128],[last,6,200],['FM5',9,255]];
+    const batch=fixture(false,192,[1,2,3,4,5,6,7],null,busy,[1,2,4],null,changes);
+    batch.name+='-double-'+last+'-'+batch.lengths[0];
+    batches.push(batch);
+  }
+  console.log(JSON.stringify(batches));
 } else if(process.argv[2]==='--tempo425'){
   const batches=[];
   for(const tempo of [128,192,224,240,160,96,144,200,255]){

@@ -6,6 +6,13 @@ from probe_cps1_hoot import preview_offsets, check_retry425, check_loop425, chec
 
 
 class Retry425Test(unittest.TestCase):
+    def test_attack_update_independent_of_write_gap(self):
+        log = '\n'.join(['CPS1BUS 0 0 00CA W D047 00', 'CPS1BUS 0 1 00CA W D047 01',
+                         'CPS1BUS 0 2 06E1 W F002 10', 'CPS1BUS 0 3 06FB W F002 10'])
+        self.assertEqual(preview_offsets(log,dict(elapsed=[[0]],attackUpdates=[1])),[0])
+        with self.assertRaisesRegex(ValueError,'Attack 1 at update 1'):
+            preview_offsets(log,dict(elapsed=[[0]],attackUpdates=[0]))
+
     def test_adjacent_slots(self):
         log = '\n'.join(f'CPS1BUS 0 {t*279365114840} {pc} W F002 {data}'
                         for t,pc,data in [(0,'06E1','10'),(582,'06FB','10'),
