@@ -9,7 +9,7 @@ interface Cps1Options {
   okiMode?:'manual'|'driver'; sampleBank?:Uint8Array; voice?:1|2|3|4; attenuation?:number;
 }
 interface Cps1TrackState {
-  pc:number; tick:number; wait:number; gate:number; gateFactor:number; noteFlags:number;
+  pc:number; tick:number; wait:number; gate:number; gateFactor:number; noteFlags:number; fmOctave?:number;
   noteCode:number|null; ended:boolean; loops:({pc:number;counter?:number;remaining:number}|null)[];
   tempoRaw:number|null; instrument:number|null; volume:number|null; pan:number|null;
   globalTransposeRaw:number|null; transposeRaw:number|null; bendRaw:number|null;

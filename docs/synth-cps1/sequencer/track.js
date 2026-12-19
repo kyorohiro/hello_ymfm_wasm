@@ -44,6 +44,7 @@ export class Cps1Track {
 
   reset() {
     this.#state = {
+      ...(!this.#oki && ['2.00','4.25'].includes(this.#version) && {fmOctave:0}),
       pc: this.#entry, tick: 0, wait: 0, gate: 0, noteFlags: 0,
       gateFactor: this.#okiDriver ? null : (this.#version === '2.00' || this.#version === '4.25') ? 0 : 255,
       ...(this.#okiDriver && {okiOctave:null,okiPan:0}),
@@ -94,16 +95,21 @@ export class Cps1Track {
       state.wait = row.durationTicks;
       state.noteFlags &= ~0x10;
       state.noteCode = (op & 31) || null;
-      if (this.#okiDriver) {
-        // OKI uses bit 0 for rest and bit 7 to suppress the next attack.
-        // 1941 consumes bit 6 on NOTE. SF2CE keeps it until toggled.
+      if (!this.#okiDriver) state.gate = state.noteCode === null ? 0 : (state.wait * state.gateFactor) >> 8;
+      if (this.#okiDriver || state.fmOctave !== undefined) {
+        // Both track types use bit 0 for rest and bit 7 to suppress the next attack.
+        // Only 1941 OKI consumes bit 6 on NOTE.
         if (state.noteCode === null) state.noteFlags |= 1;
         else {
-          if (state.noteFlags & 0x80) row.okiPreview = {tied:true,reason:'Tie · no sample retrigger'};
+          if (this.#okiDriver && (state.noteFlags & 0x80)) row.okiPreview = {tied:true,reason:'Tie · no sample retrigger'};
+          // LOOP_BREAK or NOTE_STATE may set bit 7 even after an untied note.
+          if (!this.#oki) row.fmTiePending = !!(state.noteFlags & 0x80);
           const nextTie = (state.noteFlags & 0x40) << 1;
-          state.noteFlags = (state.noteFlags & (this.#version === '2.00' ? 0x3e : 0x7e)) | nextTie;
+          state.noteFlags = (state.noteFlags & (this.#okiDriver && this.#version === '2.00' ? 0x3e : 0x7e)) | nextTie;
         }
-      } else state.gate = state.noteCode === null ? 0 : (state.wait * state.gateFactor) >> 8;
+      }
+    } else if (state.fmOctave !== undefined && op === 9) {
+      state.fmOctave = value;
     } else if (this.#okiDriver && op === 9) {
       if (this.#version === '2.00') state.okiOctave = value;
     } else if (this.#okiDriver && this.#version === '4.25' && [3,6,11,12,13].includes(op)) {

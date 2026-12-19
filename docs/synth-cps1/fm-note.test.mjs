@@ -217,3 +217,42 @@ test('1941 and SF2CE reset FM gate to zero until GATE is executed',()=>{
     }
   }
 });
+
+test('LOOP_BREAK bit 7 suppresses this attack, bit 6 controls the next one',()=>{
+  for(const version of ['2.00','4.25'])for(const take of [true,false]){
+    for(const prior of [false,true])for(const operand of [0,64,128,192]){
+      const options={version,base:0x4000};
+      const source=`TRACK FM1
+GATE 192
+${prior?'TOGGLE_TIE':''}
+NOTE 13, 2
+${take?'LOOP 0, 1, setup':''}
+setup:
+LOOP_BREAK 0, ${operand}, next
+next:
+NOTE 14, 2
+NOTE_STATE 0
+NOTE 15, 2
+NOTE 16, 2
+REST 2
+END`;
+      const score=Cps1Score.fromBinary(assembleSong(source,options),options);
+      const attacks=[], releases=[], pitches=[];
+      while(!score.ended){
+        const frame=score.stepTick();
+        assert.equal(frame.fault,null);
+        for(const row of eventsForTick(frame)){
+          for(const write of row.fmPreview?.writes??[]){
+            if(write.register===8)(write.value?attacks:releases).push(frame.tick);
+            if(write.register===0x28)pitches.push(frame.tick);
+          }
+        }
+      }
+      const pending=prior || (take && (operand&128));
+      const tie=take?operand&64:prior;
+      assert.deepEqual(attacks,[0,...(pending?[]:[6]),...(tie?[]:[12]),18]);
+      assert.deepEqual(releases,[...(prior?[]:[4,5]),...(tie?[]:[10,11]),16,17,22,23]);
+      assert.deepEqual(pitches,[0,6,12,18]);
+    }
+  }
+});

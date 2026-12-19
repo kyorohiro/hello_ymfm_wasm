@@ -17,7 +17,8 @@ const gates=[0,1,85,86,128,170,171,255].map(g=>['GATE '+g,'NOTE 13, 1','NOTE 14,
 const conflicts=process.argv[2]==='--tempo-conflicts';
 const changes=conflicts || process.argv[2]==='--tempo';
 const initial=process.argv[2]==='--initial-gates';
-const gateMode=initial || changes || process.argv[2]==='--gates';
+const breakKeys=process.argv[2]==='--break-keys';
+const gateMode=breakKeys || initial || changes || process.argv[2]==='--gates';
 const transitions={};
 for(const [from,to] of [[64,256],[256,64],[192,320],[320,192],[128,512],[512,128],[320,320]]){
   for(const conductor of [8,1]){
@@ -51,7 +52,20 @@ for(const tempo of [256,128,384]){
     initialGates['gates'+tempo+'-'+(factor??'default')]=parts;
   }
 }
-const fixtures=initial ? initialGates : conflicts ? simultaneous : changes ? transitions : gateMode ? fixed : pitch;
+// FM1–8 vary prior tie, new tie and forced pending tie independently.
+const branches={};
+if(breakKeys)for(const take of [true,false])for(const tempo of [256,192,320]){
+  const parts=Array.from({length:8},(_,i)=>{
+    const slot=i%4;
+    const flags=(i&2?64:0)|(i&4?128:0);
+    return [...(i&1?['TOGGLE_TIE']:[]),'NOTE 13, 2',
+      ...(take?['LOOP '+slot+', 1, setup']:[]),'setup:',
+      'LOOP_BREAK '+slot+', '+flags+', next','next:',
+      'NOTE 14, 2','NOTE_STATE 0','NOTE 15, 2','NOTE 16, 2','REST 2'];
+  });
+  branches['gates'+tempo+(take?'-break':'-skip')]=parts;
+}
+const fixtures=breakKeys ? branches : initial ? initialGates : conflicts ? simultaneous : changes ? transitions : gateMode ? fixed : pitch;
 const batches=[];
 for(const early of [true,false]){
   const version=early?'2.00':'4.25', base=early?0x1f16:0x23b6;
@@ -69,6 +83,7 @@ for(const early of [true,false]){
     const score=Cps1Score.fromBinary(bytes,{version,base,fmInstrumentTable:early?demoFm200:demoFm425});
     const clock=new PlaybackClock();
     const expected=parts.slice(0,8).map(()=>[]);
+    const pitchKeys=breakKeys ? parts.map(()=>[]) : undefined;
     const tempoWrites=changes ? [] : undefined;
     let updates;
     while(!score.ended){
@@ -79,13 +94,15 @@ for(const early of [true,false]){
         if(changes && event.mnemonic==='TEMPO') tempoWrites.push([updates,event.bytes[1]*256+event.bytes[2]]);
         for(const {register:r,value:v} of event.fmPreview?.writes??[]){
           if(gateMode){
+            if(breakKeys && (r===8 || (r>=40 && r<56)))
+              pitchKeys[Number(event.slot.slice(2))-1].push([updates,r,v]);
             if(r===8)expected[Number(event.slot.slice(2))-1].push([frame.timeMs/16,v]);
           }else if((r>=40&&r<56)||(r===8&&(v&120)))expected[Number(event.slot.slice(2))-1].push([r,v]);
         }
       }
     }
     const gateStores=initial ? (name.endsWith('-default') ? [0] : [0,Number(name.split('-')[1])]) : undefined;
-    batches.push({patch,name,early,expected,updates,tempo,tempoWrites,gateStores});
+    batches.push({patch,name,early,expected,updates,tempo,tempoWrites,gateStores,pitchKeys});
   }
 }
 console.log(JSON.stringify(batches));

@@ -4,7 +4,7 @@ import {opmPitchFromSteps} from '../../js/soundchip_pitch.js';
 
 export function fmBasePitch(state, globalTranspose) {
   const transpose = (state.transposeRaw << 24) >> 24;
-  const key = 12 + octaveOffset(state.noteFlags) + state.noteCode - 1 + transpose + globalTranspose;
+  const key = 12 + octaveOffset(state.noteFlags, state.fmOctave) + state.noteCode - 1 + transpose + globalTranspose;
   return (key - 13) * 64;
 }
 

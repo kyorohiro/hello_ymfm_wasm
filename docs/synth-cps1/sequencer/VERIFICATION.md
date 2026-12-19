@@ -759,7 +759,7 @@ The fifth fixture in `python3 scripts/check_cps1_mame.py` runs a synthetic FM1 t
 
 All 39 post-tick snapshots matched for wait, gate, tempo, next PC, note flags, counter bytes and relative vector count. A separate check at the Z80 opcode reader verified 26 fetches including multiple commands during one tick. The fixture consumes TEMPO before the first interrupt. For this program only, $D000–$D003 hold the counters and $D004 holds flags. Set optional `noteFlags` to `[53252]` in the corresponding RAM track map. Identify the correct address separately for any other program.
 
-Node tests exercise zero, nested reuse and all four break slots in profiles 2.00, 3.50, 4.25, 5.00 and 5.02, including preserving octave bits while replacing tie and duration flags. See [original loop counters](#original-loop-counters) for the two measured profiles. The flag mask remains provisional.
+Node tests exercise zero, nested reuse and all four break slots in profiles 2.00, 3.50, 4.25, 5.00 and 5.02, including independent FM octave storage on 2.00 and 4.25. See [original loop counters](#original-loop-counters) for the two measured profiles. See [break flags](#original-loop-break-flags) for the later mask comparison.
 
 ### Gate rounding and tie preview
 
@@ -3502,3 +3502,66 @@ and the next zero comparison exits.
 All 26 trials matched 7,370 reads and 1,874 counter writes. These tests
 cover control flow and counter values. They do not establish CPU cycle
 costs, LOOP_BREAK flag merging with nonzero operands or other revisions.
+
+### Original loop break flags
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --break-flags`.
+The same private MAME setup runs the original drivers with synthetic
+tracks at $8100. Set TEMPO 256 and OCTAVE 3, prepare slot 0 at count
+1 or leave it inactive, then execute NOTE_STATE and LOOP_BREAK. Both
+paths lead to two NOTE 2, 2 events and END. The presence of the two
+destination reads distinguishes the paths.
+
+| Old flags | Operand | Taken | Result | First and second waits (ticks) |
+| --- | --- | --- | --- | --- |
+| $FF | $00 | Yes | $97 | 9, 6 |
+| $00 | $FF | Yes | $FF | 9, 4 |
+| $7D | $20 | Yes | $35 | 9, 4 |
+| $20 | $48 | Yes | $48 | 6, 6 |
+| $02 | $15 | Yes | $17 | 9, 6 |
+| $68 | $97 | No | $68 | 4, 4 |
+
+All 24 runs matched 420 score reads and 72 RAM snapshots. Sample flags
+before each NOTE and END, and retain the first wait store after each
+NOTE. Flags and wait occupy adjacent bytes starting at $D283/$D383
+(1941 FM1/OKI1) and $D302/$D482 (SF2CE FM1/OKI1). Taken breaks give
+`(old & $97) | operand`. Bit 4 overrides the duration table once.
+NOTE clears bit 0 and copies bit 6 to bit 7. Only 1941 OKI clears
+bit 6 in the same step. For example $48 becomes $88 then $08 there,
+and $C8 then $C8 in the other three tracks.
+
+FM base octave stays at 36 semitones in $D287 and $D306. Separate
+OCTAVE 8 and 255 probes stored $60 and $F4. The interpreter keeps
+the operand as `fmOctave` and wraps the semitone product to a byte.
+Bit 3 adds two octaves independently. These snapshots cover track RAM
+and sequence reads. They do not compare final YM key writes or pitch
+outside the normal range. Other driver revisions remain unverified.
+
+### LOOP_BREAK FM key writes
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --break-keys`.
+The pitch fixture replaces song and patch data in temporary memory.
+1941 and SF2CE each play two eight-track scores at TEMPO 192, 256 and
+320. Each channel uses GATE 192, OCTAVE 3 and notes 13–16 of duration
+selector 2, then a rest. Channel index bits select a tie on note 13,
+operand $40 and operand $80 respectively. The first score primes a loop
+counter to 1 before LOOP_BREAK. The control leaves it inactive. Both
+paths reach note 14, then NOTE_STATE 0 precedes note 15.
+
+| State before note 14 | Effect |
+| --- | --- |
+| Bit 7 set by note 13 or by the taken break | Write KC and KF without Key On for note 14. |
+| Bit 6 set | Suppress note 14 gate expiry and copy the tie into bit 7 for note 15. |
+| Bit 6 clear | Schedule normal gate expiry even if note 14 omitted Key On. |
+| Skipped break | Ignore both operand bits and keep the existing state. |
+
+At TEMPO 256 on FM5, note 13 keys on at update 0 and keys off at 4
+and 5. The taken $80 break suppresses the attack at 6 despite the
+previous release. Key Off still occurs at 10 and 11. Key On resumes
+at 12. A model based solely on the previous note's tie added an
+unwanted Key On at 6.
+
+All 12 runs matched 836 writes to $08 and 768 KC/KF writes. Compare
+register, byte and driver update in order within each channel, excluding
+startup and cleanup as in the gate probe. This does not measure cycles
+within an update, cross-channel interleaving or arbitrary patches.

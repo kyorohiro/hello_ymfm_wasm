@@ -533,7 +533,7 @@ Play uses 62.5 iterations per second. Each iteration adds the big-endian TEMPO o
 
 Open **Track**, then click a slot such as **FM1** or **OKI1**. **Track state** follows that slot until Stop or a score reset. Collapse it to keep just the counters. A dash means unset or inapplicable. Zero is a value. The table shows the remaining gate ticks, while **Gate factor** is the multiplier used at a note.
 
-- On FM, **Octave** shows bits 0–2. **Octave +2** shows bit 3. **Octave offset** combines both in semitones. **Duration table** is the base table. **Next table** overrides it for one NOTE or REST.
+- On FM, **Octave** shows the separate OCTAVE operand in 2.00 and 4.25 and bits 0–2 elsewhere. In the two measured profiles, changing the low bits through NOTE_STATE or LOOP_BREAK leaves the base octave intact. **Octave +2** shows bit 3. **Octave offset** combines both in semitones. **Duration table** is the base table. **Next table** overrides it for one NOTE or REST.
 - **Transpose** and **Global cmd** show signed operands from the selected track. **Global FM** shows the current shared transpose used by FM pitch calculations, initially zero. An instruction on another track can change it.
 - **Bend raw**, **Portamento**, **Volume**, **Pan cmd**, **TL bias** and **Master cmd** show operand bytes. In particular, MASTER_VOL does not move the browser's Master slider. Master cmd shows the last operand issued by the selected track. All 4.25 tracks share the most recently executed setting.
 - **Sent** means the browser posted a register batch or OKI commands to the audio port. A Key Off or muted instrument can still be silent. **No write** explains state changes, waits, and suppressed events. **Preview only** marks calculated register values withheld from the chip. The most recent skipped NOTE for each track remains visible with its tick and source line.
@@ -574,3 +574,12 @@ Switch between **Track**, **YM2151**, **MSM6295** and **Register** below the sco
 - **YM2151** shows eight key gates, score INSTR and VOL operands, raw KC/KF bytes, pan, algorithm and OP1–4 total levels in algorithm order. A blank VOL means no operand was read. Gate tracks Key On and Key Off, including the end of the gate before a release tail fades.
 - **MSM6295** shows four renderer voices, the accepted phrase, attenuation code and decoded sample count. A request to a busy voice can appear in the log while the voice continues playing its previous phrase.
 - **Register writes** groups the last 64 audition events by tick and track, newest first. Click a line number to reveal its instruction. Gate releases link to the original NOTE. A manual selected-voice stop has no score line. Stop clears the history.
+
+### Reading a tied FM note
+
+In 2.00 and 4.25, **Tie · pitch updated without Key On** means the
+driver updates pitch without restarting the operators. A taken
+`LOOP_BREAK 0, $80, next` can do this even after the previous sound
+was released. Use $40 to tie the destination note into the following
+note instead. A skipped break leaves the flags unchanged.
+See [the 1941 and SF2CE comparison](VERIFICATION.md#loop_break-fm-key-writes).

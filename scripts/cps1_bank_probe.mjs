@@ -100,3 +100,37 @@ done${i}:`),
   }
   return trials;
 }
+
+export function breakTrials(){
+  const trials=[], entry=0x8100;
+  for(const version of ['2.00','4.25'])for(const slot of [0,8]){
+    for(const [initial,operand,take] of [[255,0,true],[0,255,true],[125,32,true],
+      [32,72,true],[2,21,true],[104,151,false]]){
+      const options={version,base:entry,slot:slot?'OKI1':'FM1'};
+      const source=`TEMPO 256
+OCTAVE 3
+${take?'LOOP 0, 1, setup':''}
+setup:
+NOTE_STATE ${initial}
+LOOP_BREAK 0, ${operand}, notes
+notes:
+NOTE 2, 2
+NOTE 2, 2
+END`;
+      const bytes=assembleTrack(source,options);
+      const patch=Object.fromEntries(Array.from(bytes,(v,i)=>[entry+i,v]));
+      const track=new Cps1Track(bytes,options), expected=[], snapshots=[];
+      while(!track.ended){
+        const row=track.stepInstruction();
+        for(let i=0;i<(row.fetchCount??row.bytes.length);i++)expected.push([0,row.pc+i,row.bytes[i]]);
+        const {noteFlags,wait,fmOctave}=track.getState();
+        if(row.mnemonic==='LOOP_BREAK'||row.mnemonic==='NOTE')
+          snapshots.push([noteFlags,wait,slot?null:fmOctave*12]);
+        while(track.advanceTick()){}
+      }
+      if(version==='4.25')expected.unshift(expected[0]);
+      trials.push({version,slot,name:`flags-${initial}-${operand}`,entry,patch,expected,snapshots});
+    }
+  }
+  return trials;
+}

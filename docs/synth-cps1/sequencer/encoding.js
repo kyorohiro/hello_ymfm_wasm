@@ -20,6 +20,6 @@ export function usesRelativeBranches(version) {
   return version === '5.00' || version === '5.02';
 }
 
-export function octaveOffset(noteFlags) {
-  return 12 * ((noteFlags & 7) + ((noteFlags & 8) ? 2 : 0));
+export function octaveOffset(noteFlags, octave = noteFlags & 7) {
+  return ((12 * octave) & 255) + ((noteFlags & 8) ? 24 : 0);
 }

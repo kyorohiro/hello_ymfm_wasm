@@ -214,7 +214,7 @@ export class Cps1Score {
             const pitch = fmBasePitch(state,transpose);
             const target = pitch*4 + ((state.bendRaw << 24) >> 24);
             const channel = Number(slot.slice(2))-1;
-            row.fmPreview = previewFmNote(channel,state,target,this.#tiedSlots.has(slot),
+            row.fmPreview = previewFmNote(channel,state,target,row.fmTiePending ?? this.#tiedSlots.has(slot),
               row.afterZeroWait?0:keyMask,modeled,this.#targets.get(slot));
             if (row.fmPreview.writes) {
               if (record && !early) row.fmPreview.writes.unshift(...fm425VolumeWrites(
@@ -229,8 +229,10 @@ export class Cps1Score {
               if (keyMask && !this.#zeroWait.has(slot) && !(state.noteFlags & 0x40) && (modeled || state.gate > 0))
                 this.#openGates.set(slot, {notePc:row.pc, noteTick:this.#tick, repeat:modeled && state.gate > 0});
             }
-            if (state.noteFlags & 0x40) this.#tiedSlots.add(slot);
-            else this.#tiedSlots.delete(slot);
+            if (!modeled) {
+              if (state.noteFlags & 0x40) this.#tiedSlots.add(slot);
+              else this.#tiedSlots.delete(slot);
+            }
           }
           if (this.#version === '4.25' && row.mnemonic === 'MASTER_VOL') this.#master425 = row.bytes[1];
           if (this.#version === '2.00' && slot.startsWith('OKI') && row.mnemonic === 'PAN') {

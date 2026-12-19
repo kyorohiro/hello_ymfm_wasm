@@ -2,6 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {assembleTrack} from './sequencer/assembler.js';
+import {fmBasePitch} from './sequencer/fm-note.js';
+import {trackFields} from './sequencer/inspection.js';
 import {Cps1Track} from './sequencer/track.js';
 
 function makeTrack(source, version = '4.25') {
@@ -107,15 +109,16 @@ NOTE 17, 1
 END`,version);
       track.stepInstruction();
       track.stepInstruction();
-      for(const remaining of (version==="2.00" ? [null,2] : [null,2,1])){
+      const measured=version==='2.00'||version==='4.25';
+      for(const remaining of (version==='2.00' ? [null,2] : [null,2,1])){
         assert.equal(track.getState().loops[slot]?.remaining??null,remaining);
         assert.equal(track.stepInstruction().mnemonic,'LOOP_BREAK');
         if(remaining===(version==='2.00'?2:1)) break;
-        assert.equal(track.getState().noteFlags,0x45);
+        assert.equal(track.getState().noteFlags,measured?0x40:0x45);
         assert.equal(track.stepInstruction().mnemonic,'LOOP');
       }
       assert.equal(track.getState().loops[slot],null);
-      assert.equal(track.getState().noteFlags,0x25);
+      assert.equal(track.getState().noteFlags,measured?0x20:0x25);
       assert.equal(track.stepInstruction().mnemonic,'NOTE');
       assert.equal(track.getState().wait,2);
     }
@@ -148,7 +151,7 @@ test('every leading byte executes one step or faults without consuming an unknow
       assert.equal(state.ended,op===0x17,context);
       if(op<5) assert.equal(state.noteFlags,[32,64,16,8,5][op],context);
       if(op===5) assert.equal(state.tempoRaw,0x0506,context);
-      if(op===9) assert.equal(state.noteFlags,5,context);
+      if(op===9) assert.equal(state.fmOctave ?? state.noteFlags,5,context);
       if(operands.has(op)) assert.equal(state[operands.get(op)],5,context);
       if(op>=0x0e && op<=0x11) assert.equal(state.loops[op-0x0e].remaining,2,context);
       if(op>=0x20){
@@ -194,5 +197,62 @@ test('all four loop slots nest independently on both measured revisions',()=>{
     }
     assert.deepEqual(track.getState().loops,[null,null,null,null]);
     assert.equal(track.stepInstruction().mnemonic,'END');
+  }
+});
+
+test('LOOP_BREAK keeps the FM octave independent of flags and consumes NEXT_TABLE once',()=>{
+  for(const version of ['2.00','4.25']){
+    const track=makeTrack(`OCTAVE 3
+LOOP 0, 1, setup
+setup:
+NOTE_STATE $7D
+LOOP_BREAK 0, $20, notes
+END
+notes:
+NOTE 2, 2
+NOTE 2, 2
+END`,version);
+    for(let i=0;i<4;i++)track.stepInstruction();
+    assert.equal(track.getState().noteFlags,0x35);
+    assert.equal(track.stepInstruction().durationTicks,9);
+    const state=track.getState();
+    assert.equal(state.noteFlags,0x24);
+    assert.equal(trackFields(state,0)['Octave offset'],36);
+    assert.equal(fmBasePitch(state,0),36*64);
+    while(track.advanceTick()){}
+    assert.equal(track.stepInstruction().durationTicks,4);
+  }
+});
+
+test('FM octave offset wraps at one byte and the two-octave toggle is independent',()=>{
+  for(const version of ['2.00','4.25']){
+    const track=makeTrack('OCTAVE 255\nTOGGLE_OCTAVE\nOCTAVE 3\nEND',version);
+    for(const offset of [244,268,60]){
+      track.stepInstruction();
+      assert.equal(trackFields(track.getState(),0)['Octave offset'],offset);
+    }
+  }
+});
+
+test('break tie flag, pending attack and rest bit follow measured FM and OKI RAM',()=>{
+  for(const version of ['2.00','4.25'])for(const slot of ['FM1','OKI1']){
+    const options={version,slot,base:0x8100};
+    const track=new Cps1Track(assembleTrack(`LOOP 0, 1, setup
+setup:
+NOTE_STATE $20
+LOOP_BREAK 0, $48, notes
+notes:
+NOTE 2, 2
+NOTE 2, 2
+REST 2
+END`,options),options);
+    for(let i=0;i<3;i++)track.stepInstruction();
+    assert.equal(track.getState().noteFlags,0x48);
+    const earlyOki=slot==='OKI1' && version==='2.00';
+    for(const flags of earlyOki?[0x88,0x08,0x09]:[0xc8,0xc8,0xc9]){
+      assert.equal(track.stepInstruction().durationTicks,6);
+      assert.equal(track.getState().noteFlags,flags);
+      while(track.advanceTick()){}
+    }
   }
 });

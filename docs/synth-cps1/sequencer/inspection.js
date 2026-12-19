@@ -11,9 +11,9 @@ export function trackFields(track, globalTranspose) {
   const bit = mask => !track ? null : flags & mask ? 'On' : 'Off';
   return {
     'Instrument': track?.instrument,
-    'Octave': oki ? track.okiOctave : track && (flags & 7),
+    'Octave': oki ? track.okiOctave : track && (track.fmOctave ?? (flags & 7)),
     'Octave +2': bit(8),
-    'Octave offset': oki ? null : track && octaveOffset(flags),
+    'Octave offset': oki ? null : track && octaveOffset(flags, track.fmOctave),
     'Tie': track?.okiTiePending ? (flags & 64 ? 'On · hold' : 'Off · hold') : bit(0x40),
     'Duration table': track && (flags & 0x20 ? 0 : 1),
     'Next table': track && (flags & 0x10 ? 2 : 'Off'),
@@ -37,7 +37,8 @@ export function explainEvent(item, result, version, driverSlots=false) {
   if (result.writes.length || result.commands.length) {
     if (op === 'PAN' && slot.startsWith('OKI')) return '1941 · FM'+slot.slice(3)+' pitch';
     if (op === 'INSTR' && !result.patch) return 'Missing instrument · Key Off only';
-    if (op === 'NOTE' && fm && !fm.legato && !result.writes.some(w=>w.register===8 && (w.value & 0x78)))
+    if (op === 'NOTE' && fm?.legato) return 'Tie · pitch updated without Key On';
+    if (op === 'NOTE' && fm && !result.writes.some(w=>w.register===8 && (w.value & 0x78)))
       return 'No operators enabled';
     return '';
   }

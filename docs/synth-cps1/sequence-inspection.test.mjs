@@ -95,3 +95,25 @@ END`;
   assert.deepEqual(sent,song.getTrace());
   assert.deepEqual(sent.filter(g=>g.mnemonic==='NOTE').map(g=>g.slot),['FM2','FM3','FM2','FM2']);
 });
+
+test('trace explains a pitch write without retrigger after a forced break tie',()=>{
+  const score=scoreFor(`TRACK FM1
+INSTR 0
+LOOP 0, 1, setup
+setup:
+LOOP_BREAK 0, $80, tied
+tied:
+NOTE 13, 1
+END`);
+  const active=new Set();
+  const frame=score.stepTick();
+  for(const row of frame.instructions){
+    const result=dispatch(row,active,'4.25',[],1,1);
+    if(row.mnemonic==='NOTE'){
+      assert.ok(result.writes.some(w=>w.register===0x28));
+      assert.ok(!result.writes.some(w=>w.register===8));
+      assert.match(explainEvent(row,result,'4.25'),/Tie.*without Key On/);
+    }
+  }
+  assert.equal(frame.instructions.at(-1).mnemonic,'NOTE');
+});

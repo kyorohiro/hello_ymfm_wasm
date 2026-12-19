@@ -407,7 +407,7 @@ END"""
     jump(0x20,'legato')
     code.extend(ym(8,0x78))
     label('legato')
-    emit('3a04d0 5f b7')
+    emit('3a04d0 e640 5f 87 b3 3204d0')  # mirror tie bit 6 into bit 7 on NOTE
     jump(0x20,'publish')
     emit('3e01 0c 0d 2801 3c 3200d0')  # one release if C=0, two otherwise
     label('publish')
@@ -497,8 +497,8 @@ END"""
     emit('7e23 07 57')  # 0 or 128 rotated to 0 or 1
     jump(0x18,'fetch')
     label('duration')
-    emit('0603 0e00 fe20')
-    jump(0x28,'publish')
+    emit('0603 0e00 fe20 3e01 2801 af 3204d0 b7')  # REST sets flag 0, NOTE clears it
+    jump(0x20,'publish')
     emit('4a 5a 1c cd0003')
     code.extend(ym(8,0x78))
     label('publish')
