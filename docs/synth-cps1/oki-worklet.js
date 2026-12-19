@@ -1,4 +1,4 @@
-import {createChipTimeline,sf2ceElapsed,sf2ceLoopTiming} from './timed-audio.js';
+import {createChipTimeline,sf2ceElapsed,sf2ceLoopTiming,sf2cePeriod,sf2ceScanClocks} from './timed-audio.js';
 import {writePerformanceCommand} from './pcm-performance.js';
 import {Oki6295AudioEngine} from '../js/okim6295audioengine.js';
 
@@ -102,12 +102,13 @@ class OkiProcessor extends AudioWorkletProcessor {
   setLoops(loops) {
     // SF2CE uses timer A ($C8:0), 1941 timer B ($F5).
     this.retryLoops=loops[0]?.commands.length===4;
-    this.pollFrames=sampleRate*(this.retryLoops ? 224*64 : 11*1024)/3579545;
+    this.pollFrames=sampleRate*(this.retryLoops ? sf2cePeriod : 11*1024)/3579545;
     if (!this.loops.length) {
       this.untilPoll=this.pollFrames;
-      // The effects-only probe starts at $D000=$79. No Z80 clock is
-      // available in the worklet, so anchor phase 1 to the first command.
-      this.loopPhase=1;
+      // Approximate the first command phase from the two probes:
+      // music tick ($D000 mod 4 = 0) or standalone effect ($D000=$79).
+      this.loopPhase=loops[0]?.music ? 0 : 1;
+      this.pollLate=0;
       this.lastLoopTick=null;
     }
     this.scan=this.scan.filter(event=>loops.some(g=>
@@ -146,6 +147,11 @@ class OkiProcessor extends AudioWorkletProcessor {
       this.scan.push({group,delay:Math.round(sampleRate*clocks/3579545),retry:false});
       if(this.retryLoops)this.scan.push({group,delay:Math.round(sampleRate*(clocks+retry)/3579545),retry:true});
     }
+    if(this.retryLoops) {
+      const clocks=sf2ceScanClocks(this.loops[0],this.loopPhase,this.loopMask,precedingStarts,fresh,this.pollLate);
+      this.pollLate+=clocks-sf2cePeriod;
+      this.pollFrames=sampleRate*clocks/3579545;
+    }
     // Heavy music updates may outlast the next poll.
     if(precedingStarts)this.scan.sort((a,b)=>a.delay-b.delay);
   }
@@ -182,8 +188,8 @@ class OkiProcessor extends AudioWorkletProcessor {
       for(const event of this.scan)event.delay-=step;
       while(this.scan[0]?.delay===0)this.sendLoopPair(this.scan.shift());
       if(this.loops.length && this.untilPoll<=0) {
-        this.untilPoll+=this.pollFrames;
         this.scheduleScan();
+        this.untilPoll+=this.pollFrames;
       }
     }
   }

@@ -22,9 +22,24 @@ export function createChipTimeline(chip,write,release,port){
 // SF2CE effects-only scans. A preceding automatic start takes 468
 // more Z80 clocks than visiting a still-busy voice (VERIFICATION.md).
 export function sf2ceLoopClocks(voice, precedingStarts, scanPhase=1, fadeCommand=null) {
+  return 934 + 1444*(voice-1) + 468*precedingStarts + (scanPhase===0 ? updateCost(fadeCommand) : 0);
+}
+
+function updateCost(command) {
   // $D038 active, non-overflow update. $F8 complements the high byte.
-  const update=fadeCommand===0xf8 ? 318 : fadeCommand===0xf9 ? 319 : 158;
-  return 934 + 1444*(voice-1) + 468*precedingStarts + (scanPhase===0 ? update : 0);
+  return command===0xf8 ? 318 : command===0xf9 ? 319 : 158;
+}
+
+// Minimum poll-to-poll work, including one timer service. Timer A stays
+// periodic: a late poll shortens the remaining wait for the following one.
+export const sf2cePeriod=14336;
+export function sf2ceScanClocks(group,phase,mask,starts,fresh,late) {
+  const scan=group.music?.scan;
+  let work=6463+468*starts;
+  for(let bits=mask;bits;bits>>>=1)work+=111*(bits&1);
+  if(!phase)work+=updateCost(group.fadeCommand);
+  if(scan)work+=phase ? scan.ordinary : fresh ? scan.update : scan.waiting;
+  return Math.max(work,sf2cePeriod-late);
 }
 
 // Empty effect slots take 111 fewer clocks. An odd FM neighbour

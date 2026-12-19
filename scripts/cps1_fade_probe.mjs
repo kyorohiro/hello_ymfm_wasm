@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {sf2ceLoopTiming} from '../docs/synth-cps1/timed-audio.js';
+import {sf2ceLoopTiming,sf2cePeriod,sf2ceScanClocks} from '../docs/synth-cps1/timed-audio.js';
 import {dispatchTick} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {MusicFade425} from '../docs/synth-cps1/sequencer/fade425.js';
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
@@ -95,6 +95,9 @@ if(rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
   const layouts=rhythmWork ? rhythms.flatMap(pattern=>[1,2,3].map(voice=>
     ({ch:7,voice,pattern}))) : cases.map(([ch,voice,gate,oki,length,volume,rest])=>
       ({ch,voice,gate,oki,length,volume,rest,pattern:oki ? '-'.repeat(oki-1)+'N' : ''}));
+  // Additional placements outside the original FM7 matrix.
+  if(rhythmWork)layouts.push({ch:5,voice:1,pattern:'NNNN'},
+    {ch:5,voice:2,pattern:'NNNN'},{ch:7,voice:1,pattern:'NNNT'});
   for(const {ch,voice,gate,oki,length=18,volume=8,rest=3,pattern} of layouts){
     const source=['TRACK FM'+ch,'TEMPO 256','INSTR 0','VOL 127',...(gate?['GATE '+gate]:[]),
       'REST 1',...Array(105).fill('NOTE 13, 1'),'END'];
@@ -111,6 +114,9 @@ if(rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
     const score=Cps1Score.fromBinary(bytes,options);
     const clock=new PlaybackClock(), slots=new OkiSlots425(), audible=new Set();
     const edits={}, timing=[],music={},offsets={};
+    // Free run from the manual request at poll 64. No captured poll times.
+    const duration=63*2*132*3579545/1e6;
+    let now=0,late=0,nextIdle=duration;
     record.forEach((v,i)=>edits[0x1222+i]=v);
     if(pattern)options.okiInstrumentTable.slice(4).forEach((v,i)=>edits[0x2226+i]=v);
     bytes.forEach((v,i)=>edits[options.base+i]=v);
@@ -128,8 +134,16 @@ if(rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
       }
       if(tick<15)continue;
       const [group]=slots.loopPairs(score);
-      for(let phase=0;phase<4;phase++)
-        timing[4*(tick+1)+phase]=sf2ceLoopTiming(group,0,phase,slots.mask,true);
+      for(let phase=0;phase<4;phase++){
+        const event=sf2ceLoopTiming(group,0,phase,slots.mask,true);
+        timing[4*(tick+1)+phase]=event;
+        if(!rhythmWork)continue;
+        event.busy=now<nextIdle;
+        if(!event.busy)nextIdle=now+event.clocks+duration;
+        event.interval=sf2ceScanClocks(group,phase,slots.mask,Number(!event.busy),true,late);
+        now+=event.interval;
+        late+=event.interval-sf2cePeriod;
+      }
     }
     trials.push({ch,voice,gate,oki,length,volume,rest,pattern,patch:edits,timing,music,offsets});
   }

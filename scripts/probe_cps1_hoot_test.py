@@ -79,12 +79,22 @@ class Retry425Test(unittest.TestCase):
                 check_loop_work425('\n'.join(polls+wrong),trial)
 
     def test_rhythm_probe_rejects_early_idle_and_missed_restart(self):
-        trial=dict(voice=1)
+        trial=dict(voice=1,timing={65:dict(busy=False)})
         setup=['CPS1BUS 0 0 05D9 R F002 F0']*64+['CPS1BUS 0 0 06E1 W F002 10']
         for us,error in [(16000,'sample end'),(17000,'restart disagrees')]:
             lines=setup+[f'CPS1BUS 0 {us*10**12} 05D9 R F002 F0']*2
             with self.assertRaisesRegex(ValueError,error):
                 check_loop_work425('\n'.join(lines),trial,check_busy=True)
+
+    def test_rhythm_probe_rejects_wrong_prediction_and_full_idle_iteration(self):
+        setup=['CPS1BUS 0 0 05D9 R F002 F0']*64+['CPS1BUS 0 0 06E1 W F002 10']
+        lines=setup+[f'CPS1BUS 0 {n*14336*279365114840} 05D9 R F002 F1' for n in (1,2,3)]
+        trial=dict(voice=1,timing={65:dict(busy=False),66:dict(busy=True,interval=14336+42)})
+        with self.assertRaisesRegex(ValueError,'predicted busy'):
+            check_loop_work425('\n'.join(lines),trial,check_busy=True)
+        trial['timing'][65]['busy']=True
+        with self.assertRaisesRegex(ValueError,'interval'):
+            check_loop_work425('\n'.join(lines),trial,check_busy=True)
 
     def test_fade_direction_moves_trigger_by_one_clock(self):
         lines=[]

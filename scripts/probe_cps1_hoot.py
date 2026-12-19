@@ -1076,6 +1076,13 @@ def check_loop_work425(log,trial,*,check_busy=False):
         if pc=='05D9' and op=='R':
             if poll>64:
                 starts+=check_scan()
+            # Exclude the manual command and its recovery scan. The
+            # unloaded Z80 waits in whole 42-clock idle iterations.
+            if check_busy and poll>=66:
+                actual=((now-origin)*3579545+5*10**17)//10**18
+                interval=trial['timing'][poll]['interval']
+                if abs(actual-interval)>=42:
+                    raise ValueError(f'Poll {poll} interval {actual} vs {interval}')
             writes.clear()
             poll+=1
             origin=now
@@ -1083,6 +1090,8 @@ def check_loop_work425(log,trial,*,check_busy=False):
                 busy=bool(int(val,16)&bit)
                 if next_idle is None or busy!=(origin<next_idle):
                     raise ValueError(f'Poll {poll} unexpected sample end')
+                if busy!=trial['timing'][poll]['busy']:
+                    raise ValueError(f'Poll {poll} predicted busy bit differs')
         elif poll==64 and pc=='06E1' and op=='W' and int(val,16)==effect[1]:
             next_idle=now+duration
         elif op=='W' and poll>64:
@@ -1103,9 +1112,10 @@ def verify_loop_work425(root,mode='--loop-work'):
         batch=dict(patch=trial['patch'],okiControls=True,loopPhase425=True,
                    lengths=[trial['length']]*4+[63],sends={30:1,45:37},benchSeconds=3)
         starts=check_loop_work425(run(root,'sf2ce',1,batch),trial,check_busy=mode=='--loop-rhythm-work')
-        expected=110 if (ch,v)==(1,4) else 111
-        if trial['pattern']=='NNNN' and v==1:
-            expected=116
+        if mode=='--loop-rhythm-work':
+            expected=sum(not event['busy'] for event in trial['timing'][65:624])
+        else:
+            expected=110 if (ch,v)==(1,4) else 111
         if starts!=expected:
             raise ValueError(f'Unexpected restart count {starts}')
         print('FM',ch,'V',v,'gate',trial.get('gate',0),'OKI',trial['pattern'],trial['length'],

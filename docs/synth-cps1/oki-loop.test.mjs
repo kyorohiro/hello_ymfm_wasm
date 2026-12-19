@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {OkiSlots425} from './sequencer/oki-audition.js';
-import {sf2ceElapsed,sf2ceLoopClocks,sf2ceLoopTiming} from './timed-audio.js';
+import {sf2ceElapsed,sf2ceLoopClocks,sf2ceLoopTiming,sf2ceScanClocks} from './timed-audio.js';
 import {createSequenceApi} from './sequencer/code-api.js';
 
 test('SF2CE active fade costs occur once per fourth scan, before slot work',()=>{
@@ -11,6 +11,16 @@ test('SF2CE active fade costs occur once per fourth scan, before slot work',()=>
     assert.equal(sf2ceLoopClocks(2,1,0,command),offset+1912);
     for(const phase of [1,2,3])assert.equal(sf2ceLoopClocks(1,0,phase,command),934);
   }
+});
+
+test('late OKI scans recover against the original timer cadence',()=>{
+  const group={music:{scan:{update:7235+732+3*1112,waiting:376+4*182,ordinary:5*38}}};
+  const attack=sf2ceScanClocks(group,0,1,0,true,0);
+  assert.equal(attack,18035);
+  assert.equal(sf2ceScanClocks(group,1,1,1,false,attack-14336),10637);
+  assert.equal(sf2ceScanClocks(group,0,1,0,false,0),14336);
+  // A large backlog cannot shorten the next scan below its own work.
+  assert.equal(sf2ceScanClocks(group,1,1,1,false,20000),6463+111+468+5*38);
 });
 
 test('OKI audio-clock loops, interruptions, and stops',async t=>{
@@ -97,6 +107,41 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
       for(let i=1;i<=6;i++)await song.step();
       assert.equal(group.music.tick,6);
       assert.deepEqual(sf2ceLoopTiming(group,0,0,1<<(voice-1),true),{clocks:start,retry});
+      song.stop();
+    }
+  });
+  await t.test('four OKI music tracks delay the poll past the end of a 63-byte effect',async t=>{
+    t.after(()=>{globalThis.sampleRate=48000; messages.length=0;});
+    for(const rate of [44100,48000])for(const voice of [1,2,3]){
+      globalThis.sampleRate=rate;
+      const audio=new Processor(), rom=new Uint8Array(0x40000);
+      rom.set([0,16,0,0,16,17],8);
+      rom.set([0,32,0,0,32,62],40);
+      const api=createSequenceApi({
+        prepare(){audio.port.onmessage({data:{epoch:1,rom}});},stop(){},
+        write(_,commands,ticket,loops,retries){
+          if(loops)audio.port.onmessage({data:{commands,ticket,loops,retries}});
+        }
+      });
+      const track=(instrument,vol)=>[['TEMPO',256],['INSTR',instrument],['VOL',vol],['REST',1],
+        ...Array(105).fill(['NOTE',13,1]),['END']];
+      const song=api.sequence.create({FM7:track(0,127),OKI1:track(1,8),OKI2:track(1,8),
+        OKI3:track(1,8),OKI4:track(1,8)},{okiMode:'driver',sampleBank:rom,
+          okiInstrumentTable:Uint8Array.of(128,0,0,0,128,1,0,0)});
+      for(let i=0;i<=15;i++)await song.step();
+      song.effect(voice,5,{loop:true,priority:3});
+      const starts=[];
+      for(let poll=65;poll<=623;poll++){
+        if(poll%4===0){
+          api.reportOki(audio.ticket,audio.chip.readStatus()&15);
+          await song.step();
+        }
+        const n=Math.ceil(audio.untilPoll);
+        audio.renderTimed(0,n,new Float32Array(n),new Float32Array(n));
+        if(audio.scan.some(e=>!e.retry))starts.push(poll);
+      }
+      assert.equal(starts.length,voice===1?116:111,rate+' Hz V'+voice);
+      assert.equal(starts.filter((p,i)=>p-starts[i-1]===4).length,voice===1?22:0);
       song.stop();
     }
   });

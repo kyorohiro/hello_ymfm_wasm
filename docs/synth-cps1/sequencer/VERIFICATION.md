@@ -2785,6 +2785,44 @@ does not establish the exact end cycle.
 NNNN on V1 gave 116 automatic returns over 623 polls, compared with 111
 in each other run. Of those 116 intervals, 22 took four polls and 94
 took five. At four polls the 22 idle reads were already beyond the sample
-duration. The browser charges the measured REST and Tie work but still
-uses a fixed timer period. Predicting the next poll from accumulated Z80
-work, especially across timer interrupts, remains open.
+duration. The [variable poll comparison](#sf2ce-variable-oki-poll-intervals) below tests whether the Synth can predict those polls independently.
+
+### SF2CE variable OKI poll intervals
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-loop-rhythm-work425`
+and `node --test docs/synth-cps1/oki-loop.test.mjs`. The [score generator](../../../scripts/cps1_fade_probe.mjs)
+predicts status before the MAME run. It advances in Z80 clocks from the
+manual command at poll 64, using the synthetic 63-byte duration and the
+predicted trigger offset. Neither MAME timestamps nor busy bits feed this
+calculation. The [checker](../../../scripts/probe_cps1_hoot.py) separately
+compares the predicted bit, observed sample duration, command order,
+trigger and retry offsets, and elapsed poll intervals.
+
+The [scan model](../timed-audio.js) uses an empirical base of 6463 clocks
+including one timer service. Add 111 per retained loop, 468 per automatic
+start, fourth-scan overhead and work on all active tracks, including those
+after the last retry. For example, the four-note V1 case with no restart
+on the attack scan took
+`6463 + 111 + 158 + 7235 + 732 + 3 × 1112 = 18035` clocks.
+Timer A still runs every 14336 clocks. The next poll is 3699 clocks late,
+so the next interval can shrink to 10637 clocks if the remaining work fits.
+Excess work carries forward without moving the underlying timer.
+
+| Conditions | Runs | Predicted and observed automatic returns |
+| --- | ---: | ---: |
+| Original FM7 matrix | 24 | 2669 |
+| FM5 with NNNN on V1 and V2 | 2 | 116 + 111 |
+| FM7 with NNNT on V1 | 1 | 116 |
+
+All 15093 predicted busy bits after poll 64 matched. All 3012 returns
+occurred on the predicted polls. From poll 66 through 623, the 15039
+intervals differed by −41 to +40 clocks (observed minus predicted).
+The model omits the precise phase of the driver's 42-clock idle loop.
+The first manual scan and its recovery are excluded from interval error.
+
+The Node worklet test feeds score ticks at the music update boundary
+and renders the real OKI engine at 44100 and 48000 Hz. Both rates gave
+116, 111 and 111 returns for NNNN on V1, V2 and V3 respectively, with
+22 four-poll gaps on V1. Browser message jitter, the initial phase of a
+manual effect between ticks, and prolonged multi-interrupt overload
+remain unverified. The 2.00 timer path is unchanged.

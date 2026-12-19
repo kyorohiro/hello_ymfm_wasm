@@ -91,11 +91,9 @@ export class OkiSlots425 {
     return this.mask && (fadeChanged || (this.hasLoops && changed)
       || frame.instructions.some(row=>row.mnemonic==='END'));
   }
-  loopWork(voice,tracks) {
-    if(!tracks || !(tracks.fm || tracks.oki))return {};
-    const neighbour=2*(voice-1);
+  trackWork(tracks,limit) {
     let ordinary=0,update=0,waiting=0;
-    for(let ch=0;ch<neighbour;ch++) {
+    for(let ch=0;ch<limit;ch++) {
       if(tracks.fm & (1<<ch)) {
         ordinary+=38;
         update+=this.loopFm.get(ch) ?? 376;
@@ -107,6 +105,11 @@ export class OkiSlots425 {
         waiting+=182;
       }
     }
+    return {ordinary,update,waiting};
+  }
+  loopWork(voice,tracks,scan) {
+    if(!scan)return {};
+    const neighbour=2*(voice-1);
     const odd=!!(tracks.fm & (1<<neighbour));
     // The retry already includes 38 clocks per active track on normal
     // scans. On music updates replace that visit with the measured work.
@@ -114,13 +117,15 @@ export class OkiSlots425 {
     const retryWait=(odd ? 376-38 : 0)+(same ? 182-38 : 0);
     const retry=retryWait+(odd ? (this.loopFm.get(neighbour) ?? 376)-376 : 0)
       +(same ? (this.loopOki.get(voice) ?? 182)-182 : 0);
-    return {music:{tick:this.loopTick,ordinary,update,waiting,retry,retryWait}};
+    return {music:{tick:this.loopTick,...this.trackWork(tracks,neighbour),retry,retryWait,scan}};
   }
   loopPairs(score,fade) {
     const tracks=score?.loopTracks425?.();
+    // Work after a retry still contributes to the next status poll.
+    const scan=this.hasLoops && (tracks?.fm || tracks?.oki) ? this.trackWork(tracks,8) : null;
     return this.slots.flatMap(({active,saved},i)=>active && saved ?
       [{voice:i+1,revision:this.revisions[i],handoff:active!==saved,
-        ...this.loopWork(i+1,tracks),
+        ...this.loopWork(i+1,tracks,scan),
         ...(fade?.active && {fadeCommand:fade.command}),
         retryClocks:effectRetryClocks(score?.effectTrackCount(i+1)),
         commands:this.loopCommands(saved)}] : []);
