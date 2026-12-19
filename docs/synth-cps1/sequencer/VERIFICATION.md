@@ -2083,8 +2083,8 @@ next    = P(phase + attack + release + wait - 12*13766)
 ```
 
 V1 select follows the update by 1557 clocks, or Stop by 1441.
-A five-clock alignment maps the fitted boundary of 13931 to the existing
-13936 threshold. These are empirical timing estimates. The model drops
+The original five-clock alignment mapped the fitted boundary of 13931 to the existing
+13936 threshold. The tempo comparison below refines this to four clocks. These are empirical timing estimates. The model drops
 out on a cadence change, other score commands or effect ownership.
 
 | Probe | Configurations | Exact offsets / compared |
@@ -2099,3 +2099,45 @@ Totals include the previously noted repeated fixture. The six prior
 one-service differences are resolved in this comparison. Absolute song
 latency, other tempos, different FM workloads and longer runs remain
 unverified.
+
+### SF2CE polling at different tempos
+
+```sh
+python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-tempo425
+```
+
+Same SF2CE driver and MAME setup as above. Each tempo uses six, seven and
+eight FM tracks with two-byte and 2048-byte OKI samples, twelve attacks
+each. The previous TEMPO 256-only estimate put 63 offsets one timer
+service early in the first 36 configurations.
+
+For a fixed TEMPO T, count updates from the initial tempo reset with
+U(t) = ceil(256 × t / T). The initial wait count becomes U(3) − 1 and
+the initial timer count becomes 4 × U(3) − 1. For an attack at tick t,
+the measured GATE 192 workload splits at tick t + 2. Using the prior
+work coefficients, the phase recurrence becomes
+
+```
+a = U(t)
+b = U(t+2)
+c = U(t+3)
+next = P(phase + attack + (b-a-1)*release + (c-b)*wait - 4*(c-a)*13766)
+```
+
+Rounding each note separately would lose the fractional tick carry.
+With the original alignment, TEMPO 224, seven FM tracks, two-byte samples,
+attack 8, event 3 was predicted at 26508 clocks. MAME measured 25938.
+The normalized position of 13931 was still before service. Moving the
+fitted threshold to 13932 corrected this offset. All previous 4123
+offsets still match. The three additional tempos with V3 absent were
+run after setting this threshold.
+
+| TEMPO | OKI voices | Configurations | Exact offsets / compared |
+| --- | --- | ---: | ---: |
+| 96, 128, 160, 192, 224, 240 | 1, 2, 3, 4 | 36 | 3816 / 3816 |
+| 144, 200, 255 | 1, 2, 4 | 18 | 1377 / 1377 |
+
+These offsets are relative to the first write of each attack. The
+implementation interpolates between tested tempos in 96–256. A subsequent
+TEMPO instruction invalidates the regular pattern. Mid-song changes,
+other gate lengths and absolute playback latency remain unverified here.

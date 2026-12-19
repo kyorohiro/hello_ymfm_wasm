@@ -177,7 +177,7 @@ await song.play();
   BGM voice receives [Stop before restart](VERIFICATION.md#sf2ce-stop-before-bgm-restart).
   [Timer service](VERIFICATION.md#sf2ce-mixed-commands-and-timer-phase) is estimated within each batch, including
   [startup load](VERIFICATION.md#sf2ce-startup-phase) for dense FM setups and
-  [polling between regular attacks](VERIFICATION.md#sf2ce-polling-between-attacks) at TEMPO 256.
+  [polling between regular attacks](VERIFICATION.md#sf2ce-polling-between-attacks) at [fixed tempos from 96 to 256](VERIFICATION.md#sf2ce-polling-at-different-tempos).
   A short sample can finish and play
   again during that interval.
   Trace entries for effects use the latest score time and a null PC.

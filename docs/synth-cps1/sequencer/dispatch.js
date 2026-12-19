@@ -76,7 +76,13 @@ function poll425(work) {
   return work+42*Math.max(0,Math.ceil((745-work)/42));
 }
 
-function regular425(rows,fmCount) {
+// Count driver updates from the last TEMPO reset. Rounding a single
+// note length independently discards fractional ticks at e.g. TEMPO 224.
+function update425(tick,tempo) {
+  return Math.ceil(tick*256/tempo);
+}
+
+function regular425(rows,fmCount,tempo) {
   const tracks=new Set(rows.map(row=>row.slot));
   const okiCount=tracks.size-fmCount;
   if(!tracks.has('OKI1') || okiCount<3 || okiCount>4)return null;
@@ -89,7 +95,9 @@ function regular425(rows,fmCount) {
   const origin=13519-114*(f+o);
   const load=104002-8915*f-2238*o;
   const wait=28362-431*f-296*o;
-  return {tracks,f,o,next:3,phase:poll425(origin+load+2*wait-11*timerWork)};
+  const lead=update425(3,tempo);
+  const phase=poll425(origin+load+(lead-1)*wait-(4*lead-1)*timerWork);
+  return {tracks,f,o,tempo,next:3,phase};
 }
 
 function advance425(state,first,stops) {
@@ -97,24 +105,33 @@ function advance425(state,first,stops) {
   const attack=87154-7315*f-1226*o+(first?0:246*(8-f))+44*stops;
   const release=28834-490*f-296*o;
   const wait=30314-675*f-296*o;
-  state.phase=poll425(state.phase+attack+release+wait-12*timerWork);
+  // GATE 192 on a three-tick note releases after two score ticks.
+  const start=update425(state.next,state.tempo);
+  const off=update425(state.next+2,state.tempo);
+  const end=update425(state.next+3,state.tempo);
+  const work=attack+(off-start-1)*release+(end-off)*wait;
+  state.phase=poll425(state.phase+work-4*(end-start)*timerWork);
   state.next+=3;
 }
 
 function regularPhase425(state,stop) {
   // $D047 to V1 select is 1557 clocks. Align the unrounded origin
-  // with the elapsed helper's timer threshold (13936 vs fitted 13931).
-  const alignment=13936-13931;
+  // with the elapsed helper's timer threshold (13936 vs fitted 13932).
+  const alignment=13936-13932;
   return (state.phase+1557+alignment-(stop?116:0))%timerWork;
 }
 
-// Fitted startup phase for the measured TEMPO 256 / three-tick lead-in.
+// Regular attacks use the tempo accumulator. The startup-only fallback requires TEMPO 256.
 // Keep the normal phase outside the dense initial FM setup path.
 function startup425(rows) {
   const fm=new Set(), rests=new Set(), gates=new Set(), octaves=new Set();
-  let setup=0;
+  let setup=0,tempo;
   for(const {slot,mnemonic,bytes} of rows) {
-    if(mnemonic==='TEMPO' && (bytes[1]!==1 || bytes[2]!==0))return null;
+    if(mnemonic==='TEMPO') {
+      const value=bytes[1]*256+bytes[2];
+      if(value<96 || value>256 || (tempo!==undefined && tempo!==value))return null;
+      tempo=value;
+    }
     if(slot.startsWith('FM')) {
       if(mnemonic==='INSTR')fm.add(slot);
       if(mnemonic==='GATE' && bytes[1]===192)gates.add(slot);
@@ -124,16 +141,18 @@ function startup425(rows) {
       setup+=({REST:1312,INSTR:727,TEMPO:907,TOGGLE_TIE:437})[mnemonic] ?? 0;
     }
   }
-  if(fm.size<6 || !rows.some(r=>r.mnemonic==='TEMPO') ||
+  if(fm.size<6 || tempo===undefined ||
       [...fm].some(slot=>!rests.has(slot) || !gates.has(slot) || !octaves.has(slot)))return null;
   // Six loaded FM channels and four initialized OKI tracks give 4592.
-  return {fm,regular:regular425(rows,fm.size),phase:4592+(fm.size-6)*9893+setup-4*2946};
+  const regular=regular425(rows,fm.size,tempo);
+  if(tempo!==256 && !regular)return null;
+  return {fm,regular,tempo,phase:4592+(fm.size-6)*9893+setup-4*2946};
 }
 
 function entryPhase425(frame,slots,target,stop) {
   const startup=slots.startup;
   if(startup?.regular && target===1)return regularPhase425(startup.regular,stop);
-  if(!startup || target>2 || (frame.tick!==3 && frame.tick!==6))return;
+  if(startup?.tempo!==256 || target>2 || (frame.tick!==3 && frame.tick!==6))return;
   const {fm,phase}=startup;
   // Two FM tracks are visited before V2. The second attack includes Key Off.
   let clocks=Math.max(2320,phase)-(stop?116:0);
@@ -171,7 +190,7 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
             (r.bytes[0]>>5)===1) : !frame.instructions.length;
         if(!valid || slots.mask)slots.startup.regular=null;
       }
-      if(frame.tick>6 && !slots.startup.regular)slots.startup=null;
+      if((frame.tick>6 || slots.startup.tempo!==256) && !slots.startup.regular)slots.startup=null;
       else if(frame.tick===3 && slots.mask)slots.startup.phase+=2730;
     }
   }

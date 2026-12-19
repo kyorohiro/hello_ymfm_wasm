@@ -148,7 +148,12 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
     assert.equal(batches.at(-1)[2].clocks,5780);
     song.stop();
   });
-  await t.test('dense SF2CE attacks retain the idle polling remainder',async()=>{
+  // Third OKI event offset after the first write in each MAME batch, measured in Z80 clocks.
+  for(const [tempo,fmCount,expected] of [
+    [256,8,[25770,26508,26508,25938,25938,25938,25938,25938,25938,25938,26508,26508]],
+    [224,7,[25200,25938,25938,26508,26508,25938,25938,25938,26508,25938,25938,25938]],
+    [128,8,[25200,25938,26508,26508,25938,25938,25938,26508,25938,25938,25938,26508]]
+  ]) await t.test('dense SF2CE attacks retain the polling remainder at TEMPO '+tempo,async()=>{
     const rom=new Uint8Array(0x40000);
     rom.set([0,16,0,0,16,1],8);
     const audio=new Processor(), batches=[];
@@ -168,8 +173,8 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
     });
     const notes=[['REST',1],...Array.from({length:12},(_,i)=>['NOTE',13+i%3,1]),['REST',1],['NOTE',13,1],['END']];
     const tracks={};
-    for(let i=1;i<=8;i++)tracks['FM'+i]=[['TEMPO',256],['INSTR',0],['OCTAVE',3],['GATE',192],...notes];
-    for(let i=1;i<=4;i++)tracks['OKI'+i]=[['TEMPO',256],['INSTR',0],...notes];
+    for(let i=1;i<=fmCount;i++)tracks['FM'+i]=[['TEMPO',tempo],['INSTR',0],['OCTAVE',3],['GATE',192],...notes];
+    for(let i=1;i<=4;i++)tracks['OKI'+i]=[['TEMPO',tempo],['INSTR',0],...notes];
     const song=api.sequence.create(tracks,{okiMode:'driver',sampleBank:rom});
     for(let i=0;i<=42;i++){
       await song.step();
@@ -178,12 +183,12 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
         lastTicket=undefined;
       }
     }
-    assert.equal(batches[0].delay,Math.round(48000*(7783+570)/3579545));
-    assert.ok(batches[1].phase<batches[0].phase);
+    if(tempo===256){
+      assert.equal(batches[0].delay,Math.round(48000*(7783+570)/3579545));
+      assert.ok(batches[1].phase<batches[0].phase);
+    }
     // Twelve measured trigger offsets, then a REST breaks the cadence.
-    assert.deepEqual(batches.slice(0,12).map(b=>b.elapsed),[
-      25770,26508,26508,25938,25938,25938,25938,25938,25938,25938,26508,26508
-    ]);
+    assert.deepEqual(batches.slice(0,12).map(b=>b.elapsed),expected);
     assert.equal(batches[12].phase,undefined);
     song.stop();
     messages.length=0;
