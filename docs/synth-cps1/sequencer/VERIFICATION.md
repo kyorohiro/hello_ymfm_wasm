@@ -3734,3 +3734,40 @@ cleanup writes.
 This is a fit to the observed bus values. It does not establish the
 Z80 instruction sequence, cycle offsets within an update, or behavior
 of other driver revisions.
+
+## Instrument changes during ties
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --tie-levels`.
+The [pitch probe](../../../scripts/cps1_pitch_probe.mjs) drives the
+same MAME images and eight FM algorithms as [the attack TL test](#attack-tl-at-pitch-boundaries).
+Each track starts tied at VOL 96. At update 6 it changes VOL, changes
+INSTR, combines them in either order, combines them with PORTAMENTO 32,
+repeats the old INSTR, or changes both before REST 1. The replacement
+reverses algorithm order and changes the first multiplier and key mask.
+
+Both images matched across all seven cases per image. The comparison
+uses the Synth dispatch path and checks the per-channel order, values
+and driver updates for YM2151 register $08 and $20–FF plus pitch
+targets in RAM. Reset writes are checked separately from these counts.
+
+| Image | NOTE targets | TL writes | Total channel writes including TL |
+| --- | ---: | ---: | ---: |
+| 1941 (2.00) | 280 | 800 | 4176 |
+| SF2CE (4.25) | 280 | 1120 | 4496 |
+
+- On FM1, changing algorithm 0 to 7 and setting VOL 0 on 1941 gave
+  TL 11/22/33/127 then 127/127/127/127 when VOL came first. With
+  INSTR first, it gave 42/53/64/75 then 127/127/127/127. Each command
+  uses the algorithm and volume in effect at its own execution.
+- SF2CE gave identical channel writes for the two orders. With REST 1,
+  FM1 wrote algorithm/feedback/route $CF and DT1/MUL $08 at update 6.
+  The four TL writes waited for NOTE at update 9. No Key Off occurred
+  during this tied rest on either image.
+- Both drivers reprogrammed a repeated INSTR. Switching FM1 from
+  key mask $48 to $78 left the initial Key On in place through the
+  tied notes. The new mask appeared at the fresh Key On at update 27
+  (30 with the extra rest). The existing dispatch behavior matched.
+
+These tests use instruments without shared LFO changes. They measure
+register writes per driver update, without claiming CPU cycle accuracy
+or measuring the resulting analog output.

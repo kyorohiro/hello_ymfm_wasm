@@ -5,7 +5,7 @@ All entries below describe the [pinned VGMTrans V2 decoder and its tables](../RE
 | Hex | Operand bytes | Reader interpretation and state | Chip question for capture |
 | --- | --- | --- | --- |
 | 00 | 0 | Toggle duration-table bit 5. | Changes later event spacing. |
-| 01 | 0 | Toggle tie bit 6. | 2.00 and 4.25 FM suppress gate expiry and the next attack. [OKI](VERIFICATION.md#oki-control-instructions) suppresses retrigger across rests. 1941 consumes tie on NOTE, SF2CE retains it. [Measurements](VERIFICATION.md#driver-pitch-probes). |
+| 01 | 0 | Toggle tie bit 6. | 2.00 and 4.25 FM suppress gate expiry and the next attack. [OKI](VERIFICATION.md#oki-control-instructions) suppresses retrigger across rests. 1941 consumes tie on NOTE, SF2CE retains it. [Instrument changes during ties](VERIFICATION.md#instrument-changes-during-ties). [Measurements](VERIFICATION.md#driver-pitch-probes). |
 | 02 | 0 | Set bit 4 for one duration-table lookup. | Changes next event spacing. |
 | 03 | 0 | Toggle the +24 semitone flag (bit 3). | Measure FM pitch and late-version OKI phrase selection. |
 | 04 | 1 | Merge operand with note state after masking old state with 97 hex. | Can change multiple later note properties. |

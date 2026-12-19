@@ -3,7 +3,7 @@ import {slotOrder} from '../docs/synth-cps1/sequencer/song-header.js';
 import {PlaybackClock} from '../docs/synth-cps1/sequencer/audition-clock.js';
 import {fmBasePitch,fmTargetPitch} from '../docs/synth-cps1/sequencer/fm-note.js';
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
-import {eventsForTick} from '../docs/synth-cps1/sequencer/dispatch.js';
+import {dispatch,eventsForTick} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {assembleSong} from '../docs/synth-cps1/sequencer/assembler.js';
 import {demoFm200,demoFm425} from '../docs/synth-cps1/sequencer/fm-audition.js';
 
@@ -17,7 +17,8 @@ const falls=bends.map((_,i)=>['PORTAMENTO 128','TOGGLE_TIE','NOTE '+(14+i)+', 1'
 const gates=[0,1,85,86,128,170,171,255].map(g=>['GATE '+g,'NOTE 13, 1','NOTE 14, 2','TOGGLE_TIE','NOTE 15, 1','TOGGLE_TIE','NOTE 16, 3','REST 1']);
 const conflicts=process.argv[2]==='--tempo-conflicts';
 const glideTempo=process.argv[2]==='--glide-tempo';
-const pitchLevels=process.argv[2]==='--pitch-levels';
+const tieLevels=process.argv[2]==='--tie-levels';
+const pitchLevels=tieLevels || process.argv[2]==='--pitch-levels';
 const rangeProbe=pitchLevels || process.argv[2]==='--pitch-range';
 const glideFloor=process.argv[2]==='--glide-floor';
 const changes=glideTempo || conflicts || process.argv[2]==='--tempo';
@@ -96,7 +97,7 @@ if(glideFloor)for(const target of [3,4]){
   edges['gates256-floor-bend'+target]=[0,1,127,128,129,254,255,64].map(bend=>[
     'OCTAVE 0','PORTAMENTO 128','NOTE 5, 2','BEND '+bend,'NOTE '+target+', 4']);
 }
-if(rangeProbe){
+if(rangeProbe && !tieLevels){
   const offsets=[-3,-2,-1,0,1,2,3,4];
   for(const base of [0,96]){
     edges['gates256-direct'+base]=offsets.map(n=>[
@@ -118,7 +119,23 @@ if(rangeProbe){
       'OCTAVE 7','NOTE 10, 2','PORTAMENTO '+rate,'TRANSPOSE '+(n+4),'NOTE 10, 3']);
   }
 }
-if(pitchLevels){
+if(tieLevels){
+  for(const mode of ['volume','instrument','before','after','slide','repeat','rest']){
+    edges['gates256-tie-'+mode]=Array.from({length:8},(_,ch)=>{
+      const change=['INSTR '+(mode==='repeat'?ch:7-ch)];
+      const volume=['VOL '+[0,16,32,48,64,80,112,127][ch]];
+      return [
+        'TOGGLE_TIE','NOTE 13, 2',
+        ...(mode==='slide'?['PORTAMENTO 32']:[]),
+        ...(mode==='before'?volume:[]),
+        ...(mode==='volume'?[]:change),
+        ...(['after','slide','volume','rest'].includes(mode)?volume:[]),
+        ...(mode==='rest'?['REST 1']:[]),
+        'NOTE 13, 2','NOTE 18, 2','TOGGLE_TIE','NOTE 10, 2','REST 1','NOTE 10, 2',
+      ];
+    });
+  }
+}else if(pitchLevels){
   edges['gates256-all-scales']=Array.from({length:8},()=>[
     'OCTAVE 8','NOTE 2, 2','BEND 255','NOTE 2, 2','BEND 0','OCTAVE 3','NOTE 10, 2']);
   edges['gates256-scale']=[9,10,11,12,40,86,87,88].map(k=>[
@@ -142,6 +159,10 @@ function levelBank(early,allScales){
         record.set([3*i,scale,0],8+3*i);
       }
     }
+    if(tieLevels){
+      record[early?0:7]=ch%2?0x78:0x48;
+      record[early?8:20]=ch+1;
+    }
     bank.set(record,ch*size);
   }
   return bank;
@@ -163,7 +184,7 @@ for(const early of [true,false]){
     bytes.forEach((v,i)=>patch[base+i]=v);
     fmInstrumentTable.forEach((v,i)=>patch[(early?0x10db:0x1222)+i]=v);
     const score=Cps1Score.fromBinary(bytes,{version,base,fmInstrumentTable});
-    const clock=new PlaybackClock();
+    const clock=new PlaybackClock(), audible=new Set();
     const expected=parts.slice(0,8).map(()=>[]);
     const targets=rangeProbe ? parts.map(()=>[]) : undefined;
     const pitchKeys=(rangeProbe || breakKeys || tieGlide || glideTempo || glideFloor) ? parts.map(()=>[]) : undefined;
@@ -181,10 +202,10 @@ for(const early of [true,false]){
           targets[Number(event.slot.slice(2))-1].push((Math.floor(fmTargetPitch(pitch,bend,version)/256)+2)&255);
         }
         if(changes && event.mnemonic==='TEMPO') tempoWrites.push([updates,event.bytes[1]*256+event.bytes[2]]);
-        const writes=event.fmPreview?.writes??[];
-        for(const {register:r,value:v} of pitchLevels ? [...(event.fmPatch?.writes??[]),...writes] : writes){
+        const writes=pitchLevels ? dispatch(event,audible,version,[]).writes : event.fmPreview?.writes??[];
+        for(const {register:r,value:v} of writes){
           if(gateMode){
-            if(pitchKeys && (r===8 || (r>=40 && r<56) || (pitchLevels && r>=96 && r<128)))
+            if(pitchKeys && (tieLevels || r===8 || (r>=40 && r<56) || (pitchLevels && r>=96 && r<128)))
               pitchKeys[Number(event.slot.slice(2))-1].push([updates,r,v]);
             if(r===8)expected[Number(event.slot.slice(2))-1].push([frame.timeMs/16,v]);
           }else if((r>=40&&r<56)||(r===8&&(v&120)))expected[Number(event.slot.slice(2))-1].push([r,v]);
@@ -192,7 +213,7 @@ for(const early of [true,false]){
       }
     }
     const gateStores=initial ? (name.endsWith('-default') ? [0] : [0,Number(name.split('-')[1])]) : undefined;
-    batches.push({patch,name,early,expected,updates,tempo,tempoWrites,gateStores,pitchKeys,targets,pitchLevels:pitchLevels||undefined});
+    batches.push({patch,name,early,expected,updates,tempo,tempoWrites,gateStores,pitchKeys,targets,pitchLevels:pitchLevels||undefined,tieLevels:tieLevels||undefined});
   }
 }
 console.log(JSON.stringify(batches));
