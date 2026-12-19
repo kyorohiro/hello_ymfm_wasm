@@ -157,7 +157,8 @@ export function setupSequencer($, audio) {
       priority:priority.valueAsNumber,loop:$('seqLoop').checked,attenuation:Number(attenuation.value)
     });
     if (commands.length) clock.cancelOkiStart(target);
-    sendEffects([{voice:target,commands}]);
+    if (slots.deferred) driverPort.postMessage({commands:[],ticket:slots.sent(),loops:slots.loopPairs()});
+    else sendEffects([{voice:target,commands}]);
     if (!commands.length) status.textContent = 'Lower priority · no immediate start';
   };
   $('seqStopEffects').onclick = () => sendEffects([{commands:slots.stop()}]);
@@ -663,9 +664,12 @@ export function setupSequencer($, audio) {
       if (!slots || !driverPort || ticket !== slots.ticket) return;
       const busy = voices.reduce((mask,v,i)=>v.playing ? mask|(1<<i) : mask,0);
       const before = slots.mask;
+      const handoff = local?.resumed && slots.slots.some((s,i)=>
+        (local.resumed & (1<<i)) && s.active!==s.saved);
       if (local?.restarts.length) recordEffects(local.restarts);
-      const restarts = slots.poll(ticket,busy,local?.mask);
+      const restarts = slots.poll(ticket,busy,local?.mask,local?.resumed);
       if (restarts.length || slots.mask !== before) sendEffects(restarts);
+      else if (handoff) showOwners();
     },
     setBanks(entries) {
       const selected = sampleBank.value;

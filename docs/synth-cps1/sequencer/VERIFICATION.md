@@ -1890,4 +1890,19 @@ Run `node scripts/check_cps1_loop_latency.mjs` with Playwright Chromium installe
 
 The [worklet](../oki-worklet.js) approximates the unloaded $F5 timer B cadence using 11 × 1024 / 3579545 seconds, retaining the fractional frame remainder. At each scan it tests all managed voices together and issues the select/trigger pair after the normal 200-clock delay rounded to frames. It does not simulate a staggered Z80 scan, the 17-clock separation of the command bytes, timer interrupts or FM-load stalls. The longer sample has a slightly longer median with this cadence. Host results depend on scheduling. Rendered frames do not measure device latency or underruns.
 
-Only a 2.00 effect that is its own saved loop is managed locally. Priority changes and one-shot completion remain host decisions. Reports include the managed mask so a transient idle status cannot cause a duplicate host trigger. Restart entries are returned with voice reports and use the host score time, not a Z80 timestamp. The [processor test](../oki-loop.test.mjs) covers pause during a pending trigger, delayed message handling, interruption and recovery, targeted stop and epoch reset.
+The initial implementation measured here handled steady loops only. The [follow-up](#1941-browser-effect-handoff) extends this to saved loops. Reports include the managed mask so a transient idle status cannot cause a duplicate host trigger. Restart entries are returned with voice reports and use the host score time, not a Z80 timestamp. The [processor test](../oki-loop.test.mjs) covers pause during a pending trigger, delayed message handling, interruption and recovery, targeted stop and epoch reset.
+
+### 1941 browser effect handoff
+
+The host decides which loop to retain using the [1941 priority rules](#1941-interactive-effects). It passes the saved select and trigger bytes to the OKI worklet even while a higher-priority one-shot plays. A deferred loop can change that record without issuing any chip writes. Once the voice becomes idle, the worklet restarts the saved phrase from its beginning on the same scan schedule as a steady loop. The report updates the host's owner and priority without sending a duplicate trigger.
+
+Each slot has a revision so unrelated command batches preserve an unacknowledged handoff. A replacement invalidates an armed restart on that slot. Stop clears the associated record. The [processor test](../oki-loop.test.mjs) delays reports across another voice's trigger, replaces a pending loop, stops during the poll-to-trigger gap and verifies cancellation. Hosts without worklet loop support retain the status-report fallback.
+
+Run `node scripts/check_cps1_loop_latency.mjs`. After the steady-loop test, trigger a priority 7 one-shot over a priority 1 loop eight times per configuration. The phrases use distinct IDs with identical synthetic bytes. Stall the page for 90 ms immediately after each request. The 48 kHz render-frame interval runs **from the accepted one-shot start to the first accepted loop restart**, including the one-shot duration. All 32 attempts resumed and restored priority 1.
+
+| Bytes | Host fallback frames (min–max) | Worklet frames (min–max) | Worklet maximum |
+| ---: | ---: | ---: | ---: |
+| 11 | 4096–4352 | 158–268 | 5.58 ms |
+| 200 | 4096–4352 | 2541–2685 | 55.94 ms |
+
+This checks independence from page stalls after the request reaches the renderer. UI updates, Code state and new priority decisions still depend on message delivery. These figures do not model CPU load or measure physical output latency. The 4.25 driver keeps its own retry and priority logic.

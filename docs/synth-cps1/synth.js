@@ -346,7 +346,7 @@ async function handleSequence(id, data) {
     else if (action === 'write' && codePorts) {
       if (data.writes.length) codePorts.fm.postMessage(data.writes.map(({register,value}) =>
         ({method:'writeRegister',args:[register,value]})));
-      if (data.commands.length) codePorts.oki.postMessage({commands:data.commands,ticket:data.ticket,loops:data.loops});
+      if (data.commands.length || data.loops) codePorts.oki.postMessage({commands:data.commands,ticket:data.ticket,loops:data.loops});
     }
     if (request && id === runId) worker?.postMessage({sequenceReply:request,value});
   } catch (error) {

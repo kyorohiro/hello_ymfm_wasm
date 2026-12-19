@@ -53,16 +53,49 @@ test('1941 loops run on the audio clock across pause, interruption, and stop',as
   assert.ok(song.getTrace().filter(r=>r.mnemonic==='Effect restart').length>10);
   song.effect(1,2,{priority:5});
   render(1024);
-  assert.equal(audio.chip.voices[0].playing,false);
+  // Audio resumes before any port messages reach the host.
+  assert.equal(audio.chip.voices[0].sample,1);
+  assert.equal(song.getState().oki.slots[0].priority,5);
+  assert.equal(writes.length,2);
+  // An unrelated ticket supersedes the first report.
+  song.effect(4,1,{priority:3,loop:true});
   flush();
   assert.equal(writes.length,3);
-  assert.equal(audio.chip.voices[0].sample,1);
-  song.effect(4,1,{priority:3,loop:true});
+  assert.equal(song.getState().oki.slots[0].priority,2);
+  assert.equal(song.getState().oki.slots[0].active.phrase,1);
+  // Replace the saved loop without interrupting a higher priority one-shot.
+  song.effect(1,2,{priority:6});
+  assert.equal(song.effect(1,1,{priority:4,loop:true,attenuation:5}),false);
+  assert.deepEqual(writes.at(-1),[]);
+  assert.equal(audio.chip.voices[0].sample,2);
+  render(1024);
+  assert.equal(audio.chip.voices[0].attenuation,5);
+  flush();
+  assert.equal(song.getState().oki.slots[0].priority,4);
+  // Stop before a pending handoff and reject the old report.
+  song.effect(1,2,{priority:7});
+  render(1024);
+  song.effect(1,2,{priority:8});
   song.stopEffects(1);
   render(2048);
   flush();
   assert.equal(audio.chip.voices[0].playing,false);
   assert.equal(song.getState().oki.effectMask,8);
+  // A pending restart is cancelled even in the three-frame trigger gap.
+  song.effect(4,2,{priority:8});
+  for(let i=0;i<6 && !audio.armed;i++)render(Math.ceil(audio.untilPoll));
+  assert.equal(audio.armed,8);
+  song.stopEffects(4);
+  render(256);
+  flush();
+  assert.equal(audio.chip.readStatus()&15,0);
+  assert.equal(song.getState().oki.effectMask,0);
+  song.effect(1,2,{priority:6});
+  assert.equal(song.effect(1,1,{priority:3,loop:true}),false);
+  render(1024);
+  assert.equal(audio.chip.voices[0].sample,1);
+  flush();
+  assert.equal(song.getState().oki.slots[0].priority,3);
   song.stop();
   render(2048);
   flush();

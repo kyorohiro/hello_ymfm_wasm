@@ -8,6 +8,7 @@ class OkiProcessor extends AudioWorkletProcessor {
     this.chip = new Oki6295AudioEngine({clock:0x80000000 + 1000000, outputSampleRate:sampleRate});
     this.pollFrames=sampleRate*11*1024/3579545;
     this.armed=0;
+    this.resumed=0;
     this.loops=[];
     this.restarts=[];
     this.gates=new Map();
@@ -71,9 +72,17 @@ class OkiProcessor extends AudioWorkletProcessor {
   }
   setLoops(loops) {
     if (!this.loops.length) this.untilPoll=this.pollFrames;
+    for(const group of loops) {
+      const old=this.loops.find(g=>g.voice===group.voice);
+      if(old?.revision!==group.revision) {
+        this.armed &= ~(1<<(group.voice-1));
+        this.resumed &= ~(1<<(group.voice-1));
+      }
+    }
     this.loops=loops;
     this.loopMask=loops.reduce((mask,g)=>mask|(1<<(g.voice-1)),0);
     this.armed &= this.loopMask;
+    this.resumed &= this.loopMask;
     // Keep completed starts for the forced report on a new command batch.
     // An epoch change above discards reports belonging to the old song.
   }
@@ -95,6 +104,10 @@ class OkiProcessor extends AudioWorkletProcessor {
           if(!(idle & (1<<(group.voice-1))))continue;
           for(const byte of group.commands)this.command(byte,false);
           this.restarts.push(group);
+          if(group.handoff && !(this.resumed & (1<<(group.voice-1)))) {
+            this.resumed |= 1<<(group.voice-1);
+            this.notifyHandoff=true;
+          }
         }
         this.armed=0;
       }
@@ -112,7 +125,7 @@ class OkiProcessor extends AudioWorkletProcessor {
       this.nextReport = currentFrame + sampleRate / 20;
       const voices = this.chip.voices.map(({playing,sample,attenuation,cursor,count}) =>
         ({playing,sample,attenuation,cursor,count}));
-      const local=this.loopMask || this.restarts.length ? {mask:this.loopMask,restarts:this.restarts} : undefined;
+      const local=this.loopMask || this.restarts.length ? {mask:this.loopMask,resumed:this.resumed,restarts:this.restarts} : undefined;
       this.port.postMessage({epoch:this.epoch,voices,ticket:this.ticket,local});
       this.restarts.length=0;
     }
@@ -131,7 +144,8 @@ class OkiProcessor extends AudioWorkletProcessor {
       left.set(pcm.left,offset);right.set(pcm.right,offset);
     });
     if(this.commands.length){this.port.postMessage({commands:this.commands});this.commands.length=0;}
-    this.report();
+    this.report(this.notifyHandoff);
+    this.notifyHandoff=false;
     return true;
   }
 }

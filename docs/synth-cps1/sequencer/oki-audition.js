@@ -120,13 +120,29 @@ export class OkiSlots425 {
 // 1941 shares priority and loop retention with SF2CE. Only effects use
 // these slots here. The playback clock handles deferred BGM starts.
 export class OkiSlots200 extends OkiSlots425 {
-  // Only repeat an unchanged owner locally. Priority handoffs stay on the host.
+  // A command for another voice changes the batch ticket but must leave
+  // a completed handoff on this voice observable until the host catches up.
+  revisions = [0,0,0,0];
   loopPairs() {
-    return this.slots.flatMap(({active,saved})=>active && active===saved ?
-      [{voice:active.voice,commands:okiStartBytes(active.phrase,active.voice,active.attenuation)}] : []);
+    return this.slots.flatMap(({active,saved},i)=>active && saved ?
+      [{voice:i+1,revision:this.revisions[i],handoff:active!==saved,
+        commands:okiStartBytes(saved.phrase,i+1,saved.attenuation)}] : []);
+  }
+  poll(ticket,busy,localMask=0,resumed=0) {
+    if (!ticket || ticket!==this.ticket) return [];
+    this.slots.forEach((slot,i)=>{
+      if (slot.saved && (localMask & resumed & (1<<i))) {
+        slot.active=slot.saved;
+        slot.priority=slot.saved.priority;
+      }
+    });
+    return super.poll(ticket,busy,localMask);
   }
   effect(voice,phrase,settings={}) {
+    const previous=this.slots[voice-1]?.saved;
     const commands=super.effect(voice,phrase,settings);
+    this.deferred=!commands.length && previous!==this.slots[voice-1].saved;
+    if (commands.length || this.deferred) this.revisions[voice-1]++;
     // Priority zero triggers the chip but leaves $D084–87 clear for BGM.
     if (commands.length && settings.priority===0) this.slots[voice-1].active=null;
     return commands;

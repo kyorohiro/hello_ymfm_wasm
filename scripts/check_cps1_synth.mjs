@@ -362,7 +362,15 @@ try {
   assert.deepEqual(await page.evaluate(n=>window.okiAuditions.slice(n).map(a=>a.bytes),beforeEarly),
     [[16,129,36]]);
   assert.deepEqual(await page.evaluate(()=>window.okiRestarts[0]),[129,36]);
-  assert.match(await page.textContent('#seqOwners'),/V2 · #1/);
+  assert.match(await page.textContent('#seqOwners'),/V2 · #1 P1/);
+  await page.uncheck('#seqLoop');
+  await page.fill('#seqPriority','7');
+  await page.selectOption('#seqOkiAtt','3');
+  await page.click('#seqTrigger');
+  await page.waitForFunction(()=>document.querySelector('#seqOwners').textContent.includes('V2 · #1 P1'));
+  assert.deepEqual(await page.evaluate(n=>window.okiAuditions.slice(n).map(a=>a.bytes),beforeEarly),
+    [[16,129,36],[16,129,35]]);
+  await page.fill('#seqPriority','1');
   await page.click('#seqStopEffects');
   assert.equal(await page.textContent('#seqOwners'),'No effects');
   assert.equal(await page.evaluate(()=>window.okiStops.at(-1)),16);
@@ -854,6 +862,13 @@ try {
     driver.stopEffects();
     if(driver.getState().oki.effectMask) throw Error('Effect still owns OKI2');
     driver.stop();
+    const early = cps1.sequence.create({OKI1:[['REST',2],['END']]},{version:'2.00',okiMode:'driver'});
+    await early.step();
+    early.effect(1,11,{priority:7});
+    early.effect(1,1,{priority:3,loop:true});
+    for(let i=0;i<40 && early.getState().oki.slots[0].priority!==3;i++) await sleep(0.05);
+    if(early.getState().oki.slots[0].active?.phrase!==1) throw Error('Missing deferred loop');
+    early.stop();
     const drum = await cps1.sequence.load(bytes);
     await drum.play();
   `);

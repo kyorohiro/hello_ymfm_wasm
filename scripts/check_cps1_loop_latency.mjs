@@ -22,7 +22,7 @@ const server=createServer(async(req,res)=>{
         return out;
       };
       chip.startVoice=function(...args){
-        this.measurePort.postMessage({frame:this.frames??0});
+        this.measurePort.postMessage({frame:this.frames??0,phrase:this.voices[args[0]].sample});
         start.apply(this,args);
       };
     `);
@@ -50,12 +50,14 @@ try{
       mute.connect(context.destination);
       const rom=new Uint8Array(0x40000);
       rom.set([0,16,0,0,16,length-1],8);
+      rom.copyWithin(16,8,14);
       rom.fill(0x19,4096,4096+length);
       const results=[];
       for(const local of [false,true]){
         const node=new AudioWorkletNode(context,'cps1-oki',{numberOfInputs:0,outputChannelCount:[2]});
         node.connect(mute);
-        const frames=[];
+        const frames=[],handoffs=[];
+        let interrupt;
         const api=createSequenceApi({
           prepare:bank=>node.port.postMessage({rom:bank,epoch:1}),
           write:(_,commands,ticket,loops)=>node.port.postMessage({commands,ticket,loops:local?loops:undefined}),
@@ -63,6 +65,11 @@ try{
         });
         node.port.onmessage=({data})=>{
           if(data.frame!==undefined)frames.push(data.frame);
+          if(data.phrase===2)interrupt=data.frame;
+          if(data.phrase===1 && interrupt!==undefined){
+            handoffs.push(data.frame-interrupt);
+            interrupt=undefined;
+          }
           if(data.voices)api.reportOki(data.ticket,+data.voices[0].playing,data.local);
         };
         const song=api.sequence.create({OKI1:[['REST',2],['END']]},
@@ -72,17 +79,29 @@ try{
         const block=setInterval(()=>{const end=performance.now()+35;while(performance.now()<end){}},120);
         await new Promise(r=>setTimeout(r,1600));
         clearInterval(block);
+        const gaps=frames.slice(1).map((f,i)=>f-frames[i]).sort((a,b)=>a-b);
+        const starts=frames.length;
+        for(let i=0;i<8;i++){
+          song.effect(1,2,{priority:7});
+          const end=performance.now()+90;
+          while(performance.now()<end){}
+          await new Promise(r=>setTimeout(r,40));
+          if(song.getState().oki.slots[0].priority!==1)throw Error('Loop priority not restored');
+        }
         song.stop();
         node.disconnect();
-        const gaps=frames.slice(1).map((f,i)=>f-frames[i]).sort((a,b)=>a-b);
-        results.push({local,length,starts:frames.length,median:gaps[Math.floor(gaps.length/2)],max:gaps.at(-1)});
+        results.push({local,length,starts,median:gaps[Math.floor(gaps.length/2)],max:gaps.at(-1),
+          resumed:handoffs.length,minResume:Math.min(...handoffs),maxResume:Math.max(...handoffs)});
       }
       await context.close();
       return results;
     },length);
     console.table(results);
-    assert.ok(results.every(r=>r.starts>10));
+    assert.ok(results.every(r=>r.starts>10 && r.resumed===8));
     const period=48000*11*1024/3579545;
+    const duration=length*2*132*48000/1e6;
+    assert.ok(results[1].minResume>=duration-7 && results[1].maxResume<=duration+period+10,
+      'Local handoff outside one scan of sample end');
     const ticks=Math.ceil(length*2*132*48000/1e6/period);
     assert.ok(results[1].max<=Math.ceil(ticks*period)+3,'Local loop missed its scan');
   }

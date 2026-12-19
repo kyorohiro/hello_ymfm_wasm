@@ -115,10 +115,13 @@ voice. Inspect `song.getState().oki.effectMask` for ownership and
 `song.getTrace()` for the actual command bytes. The 4.25 retry described
 below does not run on 2.00.
 
-In 2.00, repeating the same effect uses the audio clock in both Sequencer and
-Code. The host still decides which loop resumes after a higher-priority
-one-shot. [Browser timing measurements](VERIFICATION.md#1941-browser-loop-timing)
-cover the unloaded driver cadence and page-thread stalls.
+In 2.00, Sequencer and Code use the audio clock for repeated starts and for
+[resuming the saved loop](VERIFICATION.md#1941-browser-effect-handoff) after
+a higher-priority one-shot. Try a priority 2 loop followed by a priority 5
+one-shot on the same voice. The loop starts again from its beginning. You
+can also request a priority 3 loop while the one-shot plays. It replaces the
+saved priority 2 loop without cutting off the one-shot. The owner display
+and Code state follow the next audio report.
 
 ### SF2CE 4.25 driver slots
 
