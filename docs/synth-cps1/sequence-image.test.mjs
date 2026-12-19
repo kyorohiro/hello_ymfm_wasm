@@ -81,3 +81,52 @@ test('program window tracks the bank change inside a mapped TEMPO operand',()=>{
   assert.deepEqual(programWindow('4.25',0x5000,2),[]);
   assert.deepEqual(programWindow('3.50',0xc010,2),[]);
 });
+
+function bankImage(entry,segments){
+  const bytes=new Uint8Array(0xc030-0x7f00);
+  bytes.set([entry>>8,entry&255],1);
+  for(const [pc,data] of segments)bytes.set(data,pc-0x7f00);
+  return bytes;
+}
+
+for(const version of ['2.00','4.25']){
+  const options={version,base:0x7f00,headerAddress:0x7f00};
+  const early=version==='2.00';
+  test(version+' reads the mapped GOTO target without rewriting the image',()=>{
+    const bytes=bankImage(0xbfff,[[0xbfff,[22,192,16]],[0x8001,[32]],[0xc010,[23]],[0xc020,[23]]]);
+    const {rows,problem}=inspectImage(bytes,options);
+    assert.equal(problem,'');
+    const target=early ? 0xc020 : 0xc010;
+    assert.deepEqual([...rows.keys()],[0xbfff,target]);
+    assert.equal(rows.get(0xbfff).target,target);
+    const score=Cps1Score.fromBinary(bytes,options);
+    assert.deepEqual(score.stepTick().instructions.map(row=>row.pc),[0xbfff,target]);
+    assert.equal(bytes[0xc001-options.base],16);
+  });
+
+  for(const pc of [0xbffd,0xbffe,0xbfff]){
+    const end=early && pc===0xbfff ? 0x8003 : pc+4;
+    const mirror=pc===0xbfff ? [192,16,23] : [16,23];
+    const back=[22,pc>>8,pc&255];
+    for(const op of [14,18])test(version+' skips untaken target word at '+pc.toString(16)+' opcode '+op,()=>{
+      const bytes=bankImage(pc,[[pc,[op,op===14?1:0,192,16,23]],[0x8001,mirror],[0xc010,back],[0x8011,back.slice(1)]]);
+      const {rows,problem}=inspectImage(bytes,options);
+      assert.equal(problem,'');
+      assert.ok(rows.has(end));
+      const score=Cps1Score.fromBinary(bytes,options);
+      const result=score.stepTick();
+      assert.equal(result.fault??null,null);
+      assert.deepEqual(result.instructions.map(r=>[r.pc,r.fetchCount??r.bytes.length]),
+        [...(op===14?[[pc,4],[0xc010,3]]:[]),[pc,2],[end,1]]);
+    });
+  }
+}
+
+test('1941 rejects a missing lower-bank operand even if the upper bytes are present',()=>{
+  const options={version:'2.00',base:0xbfe6,headerAddress:0xbfe6};
+  const bytes=new Uint8Array(28);
+  bytes.set([0,191,255]);
+  bytes.set([22,192,16],25);
+  assert.match(inspectImage(bytes,options).problem,/truncated/);
+  assert.match(Cps1Score.fromBinary(bytes,options).stepTick().fault.message,/truncated/);
+});

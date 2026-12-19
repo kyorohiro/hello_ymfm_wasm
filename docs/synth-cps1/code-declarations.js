@@ -10,7 +10,7 @@ interface Cps1Options {
 }
 interface Cps1TrackState {
   pc:number; tick:number; wait:number; gate:number; gateFactor:number; noteFlags:number;
-  noteCode:number|null; ended:boolean; loops:({pc:number;remaining:number}|null)[];
+  noteCode:number|null; ended:boolean; loops:({pc:number;counter?:number;remaining:number}|null)[];
   tempoRaw:number|null; instrument:number|null; volume:number|null; pan:number|null;
   globalTransposeRaw:number|null; transposeRaw:number|null; bendRaw:number|null;
   portamentoRate:number|null; masterVolume:number|null; tlBias:number|null;

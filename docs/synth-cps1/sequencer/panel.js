@@ -25,7 +25,7 @@ export function setupSequencer($, audio) {
   const source = $('seqText'), host = $('seqEditor'), status = $('seqStatus');
   const step = $('seqStep'), instruction = $('seqInstruction'), table = $('seqTrace').tBodies[0];
   const tracksBody = $('seqTracks').querySelector('tbody');
-  const pcView = createPcView($), lastPcs = new Map();
+  const pcView = createPcView($), lastRows = new Map();
   let binary = null, image = null, textVersion = $('seqVersion').value;
   function inspect() {
     if (!image) {
@@ -39,8 +39,8 @@ export function setupSequencer($, audio) {
     if ($('seqLocation').hidden || !image) return;
     const track = image.tracks.find(t=>t.slot===selectedSlot) ?? image.tracks[0];
     const current = state?.tracks[track.slot];
-    const pc = state?.fault?.slot === track.slot ? state.fault.pc : lastPcs.get(track.slot) ?? track.entry;
-    pcView.follow(track.slot,pc,current?.ended ? null : current?.pc);
+    const pc = state?.fault?.slot === track.slot ? state.fault.pc : lastRows.get(track.slot)?.pc ?? track.entry;
+    pcView.follow(track.slot,pc,current?.ended ? null : current?.pc,state?.fault?.slot===track.slot ? undefined : lastRows.get(track.slot)?.fetchCount);
   }
   $('seqFollow').onchange = () => {
     selectedSlot = $('seqFollow').value;
@@ -254,7 +254,7 @@ export function setupSequencer($, audio) {
     monitors.reset();
     audibleSlots.clear();
     const view = $('seqHex').hidden ? 'seqListing' : 'seqHex';
-    lastPcs.clear();
+    lastRows.clear();
     pcView.clear();
     image = binary;
     tracksBody.replaceChildren();
@@ -336,7 +336,7 @@ export function setupSequencer($, audio) {
         row.insertCell().append(button);
       }
       row.cells[0].firstChild.setAttribute('aria-pressed',String(slot === selectedSlot));
-      const loops = track.loops.flatMap((loop, index) => loop ? [index+' / '+loop.remaining] : []);
+      const loops = track.loops.flatMap((loop, index) => loop ? [index+' / '+(loop.counter ?? loop.remaining)] : []);
       const state = fault?.slot === slot ? 'Fault' : track.ended ? 'End' : track.wait ? 'Waiting' : 'Ready';
       const values = [state, '$'+hex(track.pc,4), track.wait, track.okiTiePending === undefined ? track.gate : '—', loops.join(', ') || '—'];
       values.forEach((value,i) => {
@@ -444,13 +444,13 @@ export function setupSequencer($, audio) {
       }
       const paint = () => {
         visibleState = state;
-        for (const row of frame.instructions) lastPcs.set(row.slot,row.pc);
+        for (const row of frame.instructions) lastRows.set(row.slot,row);
         for (const [slot,reason] of skipped) skippedNotes.set(slot,reason);
         table.replaceChildren(...Array.from(rows.rows));
         markings?.clear();
         showTracks(state);
         status.textContent = 'Tick '+frame.tick+(single && frame.instructions.length ? ' · '+frame.instructions[0].slot+' '+frame.instructions[0].mnemonic : '')+(ended ? ' · End' : '');
-        if (!binary && !$('seqSource').hidden) showLine(lines.get(lastPcs.get(selectedSlot)));
+        if (!binary && !$('seqSource').hidden) showLine(lines.get(lastRows.get(selectedSlot)?.pc));
         if (!Number.isFinite(frame.delay) && !ended && !single) status.textContent += ' · TEMPO 0';
         monitors.record(frame.tick,state,groups);
         if (ended) monitors.silence();

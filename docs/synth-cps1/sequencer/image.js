@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {usesRelativeBranches} from './encoding.js';
 import {readSongHeader, songHeaderSize} from './song-header.js';
-import {decodeInstruction} from './disassembler.js';
+import {decodeMapped,fallthrough,fetchPc} from './disassembler.js';
 
 export const address = n => '$'+n.toString(16).toUpperCase().padStart(4,'0');
 
@@ -26,11 +26,12 @@ export function inspectImage(bytes, {version,base,headerAddress}) {
   while (pending.length) {
     const pc = pending.pop();
     if (rows.has(pc)) continue;
-    const row = decodeInstruction(bytes,pc-base,base,relative,version);
+    const row = decodeMapped(bytes,pc-base,base,relative,version);
     rows.set(pc,row);
-    const next = pc+row.bytes.length;
+    const next = fallthrough(version,row);
     if (row.status === 'decoded') {
-      for (let p=pc;p<next;p++) {
+      for (let i=0;i<row.bytes.length;i++) {
+        const p=fetchPc(version,pc,i);
         if (inHeader(p)) { row.status='instruction overlaps header'; break; }
         if (owner[p-base] !== -1) { row.status='overlapping instructions'; break; }
         owner[p-base]=pc;
@@ -53,11 +54,11 @@ export function inspectImage(bytes, {version,base,headerAddress}) {
 export function programWindow(version,pc,size) {
   if (!['2.00','4.25'].includes(version) || pc<0x8000 || pc>0xffff) return [];
   const reads=[];
-  for(let i=0;i<size && pc<=0xffff;i++) {
+  for(let i=0;i<size && pc>=0x8000 && pc<=0xffff;i++) {
     const window=0x8000+(pc&0x3fff);
     reads.push({bank:pc>>14&1,window});
     // 1941 increments the window address after reading the upper bank.
-    pc=(version==='2.00' ? window : pc)+1;
+    pc=fetchPc(version,pc,1);
   }
   return reads;
 }

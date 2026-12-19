@@ -2428,6 +2428,51 @@ def bank_reads(log, game):
     return reads
 
 
+def verify_bank_branches(root, counters=False):
+    js = """import {branchCases,predict} from './cps1_bank_probe.mjs';
+    const cases=[];
+    for(const version of ['2.00','4.25'])for(const slot of [0,8])
+        for(const t of branchCases())cases.push({...t,version,slot,expected:predict(t,version,slot)});
+    console.log(JSON.stringify(cases));"""
+    if counters:
+        js = "import {loopTrials} from './cps1_bank_probe.mjs'; console.log(JSON.stringify(loopTrials()))"
+    cases = json.loads(subprocess.check_output(['node','--input-type=module','-e',js], cwd=scripts))
+    for trial in cases:
+        slot, entry = trial['slot'], trial['entry']
+        game, command, header = ('1941',64,0x1f16) if trial['version']=='2.00' else ('sf2ce',1,0x23b6)
+        patch = dict.fromkeys(range(header, header+25), 0)
+        patch[header+1+slot*2] = entry >> 8
+        patch[header+2+slot*2] = entry & 255
+        patch.update({int(addr)+0x8000:value for addr,value in trial['patch'].items()})
+        log = run(root, game, command, dict(patch=patch, bankProbe=True, okiControls=True, benchSeconds=2))
+        actual = bank_reads(log, game)
+        expected = [tuple(row) for row in trial['expected']]
+        label = f"{game} slot {slot} {trial['name']} {entry:04X}"
+        if actual != expected:
+            raise ValueError(f'{label}: {actual[:15]} vs {expected[:15]}')
+        if counters:
+            base = (0xd299 if not slot else 0xd399) if game == '1941' else (0xd31c if not slot else 0xd48c)
+            writes = []
+            started = False
+            for line in log.splitlines():
+                if not line.startswith('CPS1BUS '):
+                    continue
+                _, _, _, pc, op, port, value = line.split()
+                address = int(port, 16)
+                if op == 'R' and pc == ('0B36' if game == '1941' else '0579'):
+                    if address == entry:
+                        started = True
+                    if address == actual[-1][1]:
+                        break
+                if started and op == 'W' and base <= address < base+4:
+                    writes.append([address-base, int(value, 16)])
+            if not writes or writes != trial['writes']:
+                raise ValueError(f'''{label}: {writes[:16]} vs {trial['writes'][:16]}''')
+            print(label, len(actual), 'reads and', len(writes), 'writes matched', flush=True)
+        else:
+            print(label, len(actual), 'branch reads matched', flush=True)
+
+
 def verify_banks(root):
     for game, command, header in [('1941', 64, 0x1f16), ('sf2ce', 1, 0x23b6)]:
         log = run(root, game, command, dict(patch={}, bankProbe=True, okiControls=True))
@@ -2514,6 +2559,9 @@ def verify_fade_boundary(root):
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[2] in ('--bank-branches', '--loop-counters'):
+        verify_bank_branches(Path(sys.argv[1]).resolve(), sys.argv[2] == '--loop-counters')
+        sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] in ('--banks', '--fade-boundary425'):
         action = verify_banks if sys.argv[2] == '--banks' else verify_fade_boundary
         action(Path(sys.argv[1]).resolve())
@@ -2628,6 +2676,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--banks | --fade-boundary425 | --levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-loop-mixed-work425 | --oki-loop-changing-gates425 | --oki-loop-gate-work425 | --oki-loop-independent-work425 | --oki-loop-sparse-work425 | --oki-loop-light-work425 | --oki-loop-song-work425 | --oki-loop-shift-work425 | --oki-loop-sustained-work425 | --oki-loop-load-work425 | --oki-loop-rhythm-work425 | --oki-loop-work425 | --oki-loop-fade425 | --oki-loop-phase425 | --oki-joint425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--loop-counters | --bank-branches | --banks | --fade-boundary425 | --levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-loop-mixed-work425 | --oki-loop-changing-gates425 | --oki-loop-gate-work425 | --oki-loop-independent-work425 | --oki-loop-sparse-work425 | --oki-loop-light-work425 | --oki-loop-song-work425 | --oki-loop-shift-work425 | --oki-loop-sustained-work425 | --oki-loop-load-work425 | --oki-loop-rhythm-work425 | --oki-loop-work425 | --oki-loop-fade425 | --oki-loop-phase425 | --oki-joint425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

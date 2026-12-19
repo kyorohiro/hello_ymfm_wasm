@@ -83,3 +83,18 @@ test('switching step size preserves the tick budget and fault PC',()=>{
   score.reset();
   assert.equal(score.stepTick().instructions.length,3);
 });
+
+test('LOOP zero skips its target on 2.00 but always branches on 4.25 within the tick budget',()=>{
+  for(const version of ['2.00','4.25']){
+    const track=part('FM1','again:\nLOOP 0, 0, again\nEND',0x8100,version);
+    const frame=new Cps1Score([track],{version,maxInstructionsPerTick:4}).stepTick();
+    if(version==='2.00'){
+      assert.equal(frame.fault,null);
+      assert.equal(frame.instructions[0].fetchCount,2);
+      assert.equal(frame.instructions[1].mnemonic,'END');
+    }else{
+      assert.equal(frame.fault.pc,0x8100);
+      assert.deepEqual(frame.instructions.map(r=>r.pc),Array(4).fill(0x8100));
+    }
+  }
+});

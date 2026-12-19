@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {formatInstruction} from './disassembler.js';
+import {formatInstruction,fetchPc} from './disassembler.js';
 import {address,programWindow} from './image.js';
 
 const hex = byte => byte.toString(16).toUpperCase().padStart(2,'0');
@@ -48,20 +48,22 @@ export function createPcView($) {
     target.replaceChildren(fragment);
     picker.replaceChildren(...tracks.map(({slot})=>new Option(slot,slot)));
   }
-  function follow(slot,pc,next) {
+  function follow(slot,pc,next,fetchCount) {
     if (!current || !image.rows.has(pc)) return;
     picker.value = slot;
     info.textContent = 'PC '+address(pc)+(next == null ? '' : '  ·  Next '+address(next));
-    const reads=programWindow(image.mapping?.version,pc,image.rows.get(pc).bytes.length);
+    const version=image.mapping?.version;
+    const size=fetchCount ?? image.rows.get(pc).bytes.length;
+    const reads=programWindow(version,pc,size);
     if (reads.length) {
       const banks=reads.filter((r,i)=>r.bank!==reads[i-1]?.bank).map(r=>r.bank);
       info.textContent+=' · $F004 '+banks.join('→');
       info.title='Z80 program reads · '+reads.map(r=>'Bank '+r.bank+' '+address(r.window)).join(' → ');
-      if(image.mapping?.version==='2.00' && banks.includes(1))
-        info.title+=' · 1941 returns to bank 0 after one upper byte. Playback follows the flat image.';
+      if(fetchCount)info.title+=' · Target word skipped';
     } else info.title='';
-    if (active === pc) return;
-    active = pc;
+    const key=pc+':'+size;
+    if (active === key) return;
+    active = key;
     for (const line of previous) line.textContent = line.textContent;
     previous = [];
     function highlight(line, start, count) {
@@ -74,17 +76,19 @@ export function createPcView($) {
       const line = index.get(pc);
       highlight(line,0,line.textContent.length);
     } else {
-      let offset = pc-image.base, remaining = image.rows.get(pc).bytes.length;
-      while (remaining) {
-        const col = offset%16, length = Math.min(remaining,16-col);
+      for(let i=0;i<size;){
+        const offset=fetchPc(version,pc,i)-image.base;
+        const col=offset%16;
+        let length=1;
+        while(i+length<size && col+length<16 &&
+            fetchPc(version,pc,i+length)===image.base+offset+length)length++;
         highlight(index.get(image.base+offset-col),7+col*3,3*length-1);
-        remaining-=length;
-        offset+=length;
+        i+=length;
       }
     }
     const first = previous[0].querySelector('mark'), last = previous.at(-1).querySelector('mark');
     const top = first.offsetTop, bottom = last.offsetTop+last.offsetHeight;
-    if (top < current.scrollTop || bottom > current.scrollTop+current.clientHeight)
+    if (top < current.scrollTop || first.offsetTop+first.offsetHeight > current.scrollTop+current.clientHeight || bottom > current.scrollTop+current.clientHeight)
       current.scrollTop = Math.max(0,top-current.clientHeight/3);
     if (first.offsetLeft < current.scrollLeft || first.offsetLeft >= current.scrollLeft+current.clientWidth)
       current.scrollLeft = Math.max(0,first.offsetLeft-current.clientWidth/3);

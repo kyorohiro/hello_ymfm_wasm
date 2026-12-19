@@ -64,7 +64,7 @@ test('faults preserve current PC; a zero-wait jump is single-steppable', () => {
 });
 
 test('zero duration resumes immediately; conflicting loop slot reports both execution boundary and cause', () => {
-  const track = makeTrack('NEXT_TABLE\nREST 1\nGOTO second\nfirst:\nLOOP 0, 1, first\nsecond:\nLOOP 0, 2, first');
+  const track = makeTrack('NEXT_TABLE\nREST 1\nGOTO second\nfirst:\nLOOP 0, 1, first\nsecond:\nLOOP 0, 2, first','3.50');
   track.stepInstruction();
   track.stepInstruction();
   assert.equal(track.advanceTick(), false);
@@ -76,7 +76,7 @@ test('zero duration resumes immediately; conflicting loop slot reports both exec
 });
 
 test('zero count falls through and an inner slot can restart on every outer pass',()=>{
-  for(const version of ['2.00','3.50','4.25','5.00','5.02']){
+  for(const version of ['2.00','3.50','5.00','5.02']){
     const track=makeTrack(`zero:
 LOOP 0, 0, zero
 outer:
@@ -94,7 +94,7 @@ END`,version);
   }
 });
 
-test('all break slots skip at inactive and two, then clear at one and merge flags',()=>{
+test('all break slots clear at raw count one and merge flags',()=>{
   for(const version of ['2.00','3.50','4.25','5.00','5.02']){
     for(let slot=0;slot<4;slot++){
       const track=makeTrack(`OCTAVE 5
@@ -107,10 +107,10 @@ NOTE 17, 1
 END`,version);
       track.stepInstruction();
       track.stepInstruction();
-      for(const remaining of [null,2,1]){
+      for(const remaining of (version==="2.00" ? [null,2] : [null,2,1])){
         assert.equal(track.getState().loops[slot]?.remaining??null,remaining);
         assert.equal(track.stepInstruction().mnemonic,'LOOP_BREAK');
-        if(remaining===1) break;
+        if(remaining===(version==='2.00'?2:1)) break;
         assert.equal(track.getState().noteFlags,0x45);
         assert.equal(track.stepInstruction().mnemonic,'LOOP');
       }
@@ -171,4 +171,28 @@ test('1941 skips a literal byte and faults at the first out-of-table opcode',()=
   assert.throws(()=>makeTrack('MASTER_VOL 1','2.00'),/MASTER_VOL/);
   assert.throws(()=>makeTrack('SKIP_BYTE 1','4.25'),/SKIP_BYTE/);
   assert.deepEqual(makeTrack('MASTER_VOL 1').stepInstruction().bytes,[0x1a,1]);
+});
+
+test('active slots follow the RAM byte across PCs, including a smaller operand',()=>{
+  for(const [version,expected] of [['2.00',[1,2,3]],['4.25',[4,3,2]]]){
+    const track=makeTrack('LOOP 0, 4, a\na:\nLOOP 0, 4, b\nb:\nLOOP 0, 1, c\nc:\nEND',version);
+    for(const counter of expected){
+      track.stepInstruction();
+      assert.equal(track.getState().loops[0].counter,counter);
+    }
+    track.reset();
+    assert.equal(track.getState().loops[0],null);
+  }
+});
+
+test('all four loop slots nest independently on both measured revisions',()=>{
+  for(const version of ['2.00','4.25']){
+    const track=makeTrack('inner:\nLOOP 0, 1, inner\nLOOP 1, 1, inner\nLOOP 2, 1, inner\nLOOP 3, 1, inner\nEND',version);
+    for(let i=1;i<=30;i++){
+      assert.equal(track.stepInstruction().mnemonic,'LOOP');
+      if(i===26)assert.deepEqual(track.getState().loops.map(l=>l?.counter??0),[1,1,1,1]);
+    }
+    assert.deepEqual(track.getState().loops,[null,null,null,null]);
+    assert.equal(track.stepInstruction().mnemonic,'END');
+  }
 });

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {decodeInstruction} from './disassembler.js';
+import {decodeMapped,fallthrough} from './disassembler.js';
 import {usesRelativeBranches} from './encoding.js';
 
 // Logical score ticks, derived from the duration tables documented in OPCODES.md.
@@ -83,10 +83,10 @@ export class Cps1Track {
     const fault = message => Error('CPS1 ' + this.#version + ' at $' +
       state.pc.toString(16).padStart(4, '0') + ': ' + message);
     if (offset < 0 || offset >= this.#input.length) throw fault('PC outside track slice');
-    const row = decodeInstruction(this.#input, offset, this.#base, this.#relative, this.#version);
+    const row = decodeMapped(this.#input, offset, this.#base, this.#relative, this.#version);
     if (row.status !== 'decoded') throw fault(row.status + ' instruction: ' + row.operands.join(', '));
     const [op, value] = row.bytes;
-    let next = (state.pc + row.bytes.length) & 0xffff;
+    let next = fallthrough(this.#version,row);
     if (op >= 0x20) {
       // Capture the lookup before consuming the one-shot override.
       row.durationTable = state.noteFlags & 0x10 ? 2 : state.noteFlags & 0x20 ? 0 : 1;
@@ -127,17 +127,31 @@ export class Cps1Track {
     } else if (op >= 0x0e && op <= 0x11) {
       const slot = op - 0x0e;
       const loop = state.loops[slot];
-      if (loop && loop.pc !== state.pc) throw fault('Loop slot already in use: ' + slot);
-      const remaining = loop ? loop.remaining - 1 : value;
-      state.loops[slot] = remaining ? {pc: state.pc, remaining} : null;
-      if (remaining) next = row.target;
+      // The two measured drivers share four RAM bytes across all loop PCs.
+      if (this.#version === '2.00' || this.#version === '4.25') {
+        const current = loop?.counter ?? 0;
+        const up = this.#version === '2.00';
+        const take = up ? current !== value : current !== 1;
+        const counter = up ? (take ? (current + 1) & 255 : 0)
+          : (current ? current - 1 : value);
+        const remaining = up ? (value - current) & 255 : counter;
+        state.loops[slot] = counter ? {pc: state.pc, counter, remaining} : null;
+        if (take) next = row.target;
+        else row.fetchCount = 2;
+      } else {
+        if (loop && loop.pc !== state.pc) throw fault('Loop slot already in use: ' + slot);
+        const remaining = loop ? loop.remaining - 1 : value;
+        state.loops[slot] = remaining ? {pc: state.pc, remaining} : null;
+        if (remaining) next = row.target;
+      }
     } else if (op >= 0x12 && op <= 0x15) {
       const slot = op - 0x12;
-      if (state.loops[slot]?.remaining === 1) {
+      const loop = state.loops[slot];
+      if ((loop?.counter ?? loop?.remaining) === 1) {
         state.loops[slot] = null;
         state.noteFlags = (state.noteFlags & 0x97) | value;
         next = row.target;
-      }
+      } else if (this.#version==='2.00' || this.#version==='4.25') row.fetchCount=2;
     } else if (op === 0x16) {
       next = row.target;
     } else if (op === 0x17) {

@@ -750,7 +750,7 @@ The fifth fixture in `python3 scripts/check_cps1_mame.py` runs a synthetic FM1 t
 
 | Tick | Observed synthetic execution |
 | --- | --- |
-| 3 | Slot 0 loads zero and falls through. The first note plays once. |
+| 3 | Slot 0 loads zero and jumps to the immediately following instruction. The first note plays once. |
 | 9, 12 | Slot 1 goes from 1 to 0. Slot 2 branches back with 1 remaining on tick 12. |
 | 18, 21 | Slots 1 and 2 both hold 1 at tick 18. Both clear on tick 21. |
 | 24, 30 | Slot 3 is inactive, then has 2 remaining. Both breaks fall through without changing flags. |
@@ -759,7 +759,7 @@ The fifth fixture in `python3 scripts/check_cps1_mame.py` runs a synthetic FM1 t
 
 All 39 post-tick snapshots matched for wait, gate, tempo, next PC, note flags, counter bytes and relative vector count. A separate check at the Z80 opcode reader verified 26 fetches including multiple commands during one tick. The fixture consumes TEMPO before the first interrupt. For this program only, $D000–$D003 hold the counters and $D004 holds flags. Set optional `noteFlags` to `[53252]` in the corresponding RAM track map. Identify the correct address separately for any other program.
 
-Node tests exercise zero, nested reuse and all four break slots in profiles 2.00, 3.50, 4.25, 5.00 and 5.02, including preserving octave bits while replacing tie and duration flags. Original zero-count underflow, counter representation and the break mask remain unverified.
+Node tests exercise zero, nested reuse and all four break slots in profiles 2.00, 3.50, 4.25, 5.00 and 5.02, including preserving octave bits while replacing tie and duration flags. See [original loop counters](#original-loop-counters) for the two measured profiles. The flag mask remains provisional.
 
 ### Gate rounding and tie preview
 
@@ -3413,9 +3413,8 @@ SF2CE reads the entry byte twice and retains bank 1 after reaching
 $C000. 1941 reads $C000 from bank 1 at $8000, then reads the next
 byte from bank 0 at $8001. Direct entry at $C010 also returns to
 bank 0 at $8011. The logical file offset and Z80 bus address are
-therefore different. The UI projects reads within a selected row.
-Branches, skipped operands and cross-row continuation on 1941 still
-need a separate execution model.
+therefore different. The [branch comparison](#banked-branches) extends this result to
+operand fetches, skipped destinations and execution across rows.
 
 For comparison the four-second original song probes ($40 and $01)
 selected bank 0 on all 280 and 277 writes respectively. Neither song
@@ -3441,3 +3440,65 @@ Peak absolute interval error was 26.60 ms overall and 0.0834 ms or less
 in the unstressed middle (attacks 160–1400, zero based). The tempo
 recovered while the offset persisted. This single run measures audio
 frames, not device output latency or wall-clock synchronization.
+
+### Banked branches
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --bank-branches`
+with the same MAME 0.289 setup as [the window probe](#z80-program-bank-boundary).
+The [generator](../../../scripts/cps1_bank_probe.mjs) builds 14 original
+fixtures for each revision and each of FM1 and OKI1. It runs the
+Sequencer and projects the selected instruction bytes onto the Z80
+window. The [probe](../../../scripts/probe_cps1_hoot.py) compares the
+ordered triples of bank, CPU address and value against MAME. SF2CE's
+additional entry check is included once per trial. No game data or bus
+dumps are stored.
+
+| Driver | GOTO | LOOP, both visits | Break skipped | Break taken including setup | Total |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1941 2.00 | 28 | 110 | 18 | 60 | 216 |
+| SF2CE 4.25 | 36 | 120 | 24 | 66 | 246 |
+
+All 56 trials matched. At $BFFF the GOTO has its high operand at $C000.
+With different low operands at $8001 and $C001 the two drivers jump to
+$C020 and $C010 respectively. At $BFFE an exhausted LOOP reads $BFFE
+and $BFFF then skips the destination word, landing at $C002 in both
+drivers. Moving it to $BFFF puts the count at $C000, so 1941 falls
+through to $8003 while SF2CE continues to $C003. LOOP_BREAK shows the
+same skip behavior. The comparison covers slot 0 with count 1 and a
+zero flag byte. The next experiment extends this to four counters, nesting and zero counts.
+
+Mapped decoding and playback now share the address calculation. The
+browser test checks the 1941 GOTO listing, three separate Hex marks,
+bank transitions, next PC and unmodified binary export. The linear
+file disassembler remains a contiguous byte dump. The reachability
+check conservatively requires both possible destinations of conditional
+branches, even if a particular run will skip one. These tests establish
+read order, not cycle counts or changes to the OKI sample ROM.
+
+### Original loop counters
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --loop-counters`.
+The bank probe places original short scores at $8100 in memory. For each
+trial it compares two ordered lists independently against Cps1Track.
+The first contains each bank, window address and fetched byte, including
+the extra 4.25 entry check. The second contains counter slot and value
+for each store between the first score fetch and END. No ROM or song
+excerpt is needed in the test source.
+
+| Game | FM1 RAM | OKI1 RAM | LOOP at zero | Active slot |
+| --- | --- | --- | --- | --- |
+| 1941 (2.00) | $D299–29C | $D399–39C | Zero operand exits, otherwise increment and jump | Compare with this operand. Clear on equality, otherwise increment modulo 256 and jump. |
+| SF2CE (4.25) | $D31C–31F | $D48C–48F | Load operand and jump even for zero | Ignore operand, decrement, exit when zero. |
+
+Each game and track ran six cases. Zero targets the very next instruction
+so the two extra address reads distinguish a jump from a skip. Two reuse
+cases switch LOOP PCs with larger and smaller operands. Four nested slots
+produce 30 stores. A break before each count-2 LOOP clears raw byte 1
+on the first return in 1941 and the second in SF2CE. Count 255 completes
+after 256 stores. Two additional 1941 trials chain 255 forward jumps
+then change the operand to zero. The byte wraps to zero on a taken jump
+and the next zero comparison exits.
+
+All 26 trials matched 7,370 reads and 1,874 counter writes. These tests
+cover control flow and counter values. They do not establish CPU cycle
+costs, LOOP_BREAK flag merging with nonzero operands or other revisions.

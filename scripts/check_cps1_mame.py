@@ -230,7 +230,7 @@ with tempfile.TemporaryDirectory() as tmp:
 TEMPO 256
 zero:
 NOTE 12, 1
-LOOP 0, 0, zero
+LOOP 0, 0, outer
 outer:
 NOTE 13, 1
 inner:
@@ -246,7 +246,7 @@ done:
 NOTE 17, 1
 END"""
     song = assemble(source)
-    assert song[25:]==bytes.fromhex('05 0100 2c 0e00401c 2d 2e 0f014022 10014021 '
+    assert song[25:]==bytes.fromhex('05 0100 2c 0e004021 2d 2e 0f014022 10014021 '
                                    '2f 15204035 30 1102402b 31 17')
     data = bytearray(audio.stat().st_size)
     # Clear four counters and flags, then consume the fixed TEMPO at startup.
@@ -285,8 +285,8 @@ END"""
     jump(0x30,'break')
     emit('5f 16d0 1a b7')  # read selected counter
     jump(0x20,'decrement')
-    emit('7e')
-    jump(0x18,'store')
+    emit('7e 12 23')  # load and jump even for zero (4.25)
+    jump(0x18,'target')
     label('decrement')
     emit('3d')
     label('store')

@@ -18,8 +18,8 @@ All entries below describe the [pinned VGMTrans V2 decoder and its tables](../RE
 | 0B | 1 | Track transpose. | 1941 OKI stores $0B–0D, SF2CE OKI skips them. [No phrase change](VERIFICATION.md#oki-control-instructions). |
 | 0C | 1 | Signed pitch offset in 1/256 semitone units. | 2.00 and 4.25 FM latch until NOTE and write all eight KF bits. |
 | 0D | 1 | Unsigned portamento rate. | 2.00 and 4.25 FM move 2 × rate units per waiting tick. [Descending behavior differs](VERIFICATION.md#driver-pitch-probes). |
-| 0E–11 | 2 or 3 | Four loop-counter slots. Count byte then destination. On first visit load count, on revisit decrement; branch while nonzero. | Verify zero count and reuse of an active slot. |
-| 12–15 | 3 | For corresponding slot at count 1, clear slot, merge first operand into note state as in 04, and jump using next two bytes. Otherwise skip operands. | Verify last iteration and state at destination. |
+| 0E–11 | 2 or 3 | Four loop-counter slots. Count byte then destination. 2.00 clears and exits on equality, otherwise increments modulo 256 and jumps. 4.25 loads and jumps at zero, otherwise decrements and jumps if still nonzero. | [FM1 and OKI1 trace](VERIFICATION.md#original-loop-counters). Other revisions provisional. |
+| 12–15 | 3 | For corresponding slot at count 1, clear slot, merge first operand into note state as in 04, and jump using next two bytes. Otherwise skip operands. | Tests raw counter 1, reached on the first return in 2.00. Branch and clear measured on 2.00 and 4.25. Flag mask provisional. |
 | 16 | 2 | Unconditional jump. | Compare cycle length and event order at loop boundary. |
 | 17 | 0 | End track. | Measure key release and remaining OKI playback. |
 | 18 | 1 | PAN byte | [1941 FM](VERIFICATION.md#fm-pan-on-two-drivers) writes (previous & $3F) OR operand immediately. SF2CE FM consumes the byte without changing routing. All 256 values tested on both sets. 1941 OKI1–4 write FM1–4 KC using an independent latch. SF2CE OKI skips PAN. |
@@ -36,6 +36,8 @@ In 1941 (2.00) $1A–$1F and in SF2CE (4.25) $1B–$1F have **no established ope
 The widths above for those rows apply only to the reader for other
 profiles. Linear disassembly emits the opcode alone as DB. Execution and
 reachable-image inspection stop at its address.
+
+In the [banked branch experiments](VERIFICATION.md#banked-branches), 1941 and SF2CE fetch the opcode and count or flag byte on every $0E and $12 visit. If the branch falls through, they add two to the resulting PC without fetching the destination. GOTO and taken branches read each target byte separately. After reading $C000 the next sequential byte is at $8001 for 1941 and $C001 for SF2CE. This distinction also applies within an address word.
 
 For loop destinations through 4.25, the reader takes a two-byte big-endian absolute address. In 5.00/5.02, counted loops use a one-byte backwards distance when its high bit is clear, otherwise a signed big-endian two-byte displacement. Break and unconditional jump use signed two-byte displacements. Relative offsets are based at the end of the instruction.
 

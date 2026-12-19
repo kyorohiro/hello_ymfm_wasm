@@ -164,7 +164,7 @@ export function compareRam(bus,input,{ramMap,...options}){
         expected[key+name]=track[name];
       }
       for(const n of Object.keys(loops))
-        expected[key+'loop'+n]=track.loops[n]?.remaining??0;
+        expected[key+'loop'+n]=track.loops[n]?.counter??track.loops[n]?.remaining??0;
       if(track.ended) ended.add(slot);
     }
     while(i<bus.length){

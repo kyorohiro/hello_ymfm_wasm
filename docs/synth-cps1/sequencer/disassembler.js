@@ -33,6 +33,35 @@ export function disassembleTrack(input, {version, base = 0} = {}) {
   return rows;
 }
 
+// 1941 increments the window address after each read. Unread branch
+// operands are skipped by arithmetic on the PC, without a bank select.
+export function fetchPc(version,pc,count) {
+  if(version!=='2.00' || pc+count<=0xc000)return (pc+count)&0xffff;
+  for(let i=0;i<count;i++)pc=(pc>=0xc000 ? pc-0x4000 : pc)+1;
+  return pc;
+}
+
+export function fallthrough(version,row) {
+  if(version==='2.00' && (row.mnemonic==='LOOP' || row.mnemonic==='LOOP_BREAK'))
+    return fetchPc(version,row.pc,2)+2;
+  return fetchPc(version,row.pc,row.bytes.length);
+}
+
+// Linear disassembly stays byte-for-byte. Only mapped inspection and
+// execution gather non-contiguous operands from the 1941 program window.
+export function decodeMapped(input,offset,base,relative,version) {
+  const pc=base+offset;
+  if(version!=='2.00' || pc<0xbffe)return decodeInstruction(input,offset,base,relative,version);
+  const size=instructionSize(input[offset],input,offset,relative);
+  const data=[];
+  for(let i=0;i<size;i++) {
+    const index=fetchPc(version,pc,i)-base;
+    if(index<0 || index>=input.length)break;
+    data.push(input[index]);
+  }
+  return decodeInstruction(Uint8Array.from(data),0,pc,relative,version);
+}
+
 // Called with an in-bounds offset and a validated revision/address context.
 export function decodeInstruction(input, offset, base, relative, version) {
   const pc = base + offset;
