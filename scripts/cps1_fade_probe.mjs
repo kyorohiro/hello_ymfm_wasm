@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {sf2ceLoopTiming,sf2cePoll} from '../docs/synth-cps1/timed-audio.js';
+import {sf2ceLoopTiming,sf2cePoll,sf2cePeriod} from '../docs/synth-cps1/timed-audio.js';
 import {dispatchTick} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {MusicFade425} from '../docs/synth-cps1/sequencer/fade425.js';
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
@@ -82,7 +82,44 @@ function matrix(command) {
 }
 const mixedWork=process.argv[2]==='--loop-mixed-work';
 const rhythmWork=process.argv[2]==='--loop-rhythm-work';
-const sustained=process.argv[2]==='--loop-sustained-work';
+// Frame and timer grid for the SF2CE eight-track fixture. Poll 62
+// precedes the first shifted command. No trace reads during prediction.
+function shiftedEffect(groups,voice,sendFrame,duration){
+  const timing=[];
+  const origin=0.75980047743494, hz=3579545;
+  const request=(sendFrame*0.016768-origin)*hz;
+  const latch=Math.ceil((request+4432)/sf2cePeriod)*sf2cePeriod-4432;
+  let now=0,late=31503,manualPoll=null,nextIdle=0,queued=false;
+  for(let i=62;i<620;i++){
+    const phase=i%4,group=groups[Math.floor(i/4)];
+    const mask=manualPoll===null ? 0 : 1<<(voice-1);
+    const manual=i===manualPoll;
+    const event=sf2ceLoopTiming(group,0,phase,mask,true,late,manual);
+    event.busy=now<nextIdle;
+    const start=mask && !event.busy && i!==manualPoll+1;
+    if(start)nextIdle=now+event.clocks+duration;
+    const scan=extra=>sf2cePoll(group,phase,mask,Number(start && !manual),true,late,extra);
+    let poll=scan(manual ? 280 : 0);
+    if(queued){
+      manualPoll=i+1;
+      poll=scan(1092+52*(voice-1));
+      queued=false;
+    }else if(!mask && now+poll.interval>latch){
+      // Near a poll boundary the latch changes during the interrupt,
+      // after the driver has already checked for a pending command.
+      queued=now+poll.interval-latch<570;
+      if(!queued)manualPoll=i+1;
+      poll=scan(queued ? 115 : 1207+52*(voice-1));
+    }
+    timing[i]={...event,interval:poll.interval};
+    now+=poll.interval;
+    late=poll.late;
+  }
+  return {timing,manualPoll,latch};
+}
+
+const shifted=process.argv[2]==='--loop-shift-work';
+const sustained=shifted || process.argv[2]==='--loop-sustained-work';
 const loadWork=sustained || process.argv[2]==='--loop-load-work';
 if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
   const trials=[];
@@ -94,14 +131,15 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
   if(mixedWork)cases.push([1,2,0,1,18,9],[1,2,0,1,18,8,2],[1,1,0,1,18,8,2]);
   // Each letter is one OKI track. FM7 follows the last tested effect retry.
   const rhythms=['R','T','NN','NNN','NNNN','RTN','NTR','TNR'];
-  const layouts=loadWork ? (sustained ? [7,8] : [3,4,5,6,7,8]).flatMap(ch=>[1,2,3,4].map(voice=>({ch,voice,pattern:''})))
+  const layouts=shifted ? [1,2,3,4].map(voice=>({ch:8,voice,pattern:''}))
+    : loadWork ? (sustained ? [7,8] : [3,4,5,6,7,8]).flatMap(ch=>[1,2,3,4].map(voice=>({ch,voice,pattern:''})))
     : rhythmWork ? rhythms.flatMap(pattern=>[1,2,3].map(voice=>
     ({ch:7,voice,pattern}))) : cases.map(([ch,voice,gate,oki,length,volume,rest])=>
       ({ch,voice,gate,oki,length,volume,rest,pattern:oki ? '-'.repeat(oki-1)+'N' : ''}));
   // Additional placements outside the original FM7 matrix.
   if(rhythmWork)layouts.push({ch:5,voice:1,pattern:'NNNN'},
     {ch:5,voice:2,pattern:'NNNN'},{ch:7,voice:1,pattern:'NNNT'});
-  if(sustained)for(const effectLength of [80,100,120]){
+  if(sustained && !shifted)for(const effectLength of [80,100,120]){
     for(const voice of [1,2,3,4])layouts.push({ch:8,voice,pattern:'',effectLength});
   }
   for(const {ch,voice,gate,oki,effectLength=63,length=18,volume=8,rest=3,pattern} of layouts){
@@ -120,7 +158,7 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
     if(loadWork)for(let i=1;i<ch;i++)bytes.copyWithin(1+2*i,1,3);
     const score=Cps1Score.fromBinary(bytes,options);
     const clock=new PlaybackClock(), slots=new OkiSlots425(), audible=new Set();
-    const edits={}, timing=[],music={},offsets={};
+    const shiftGroups=[],edits={}, timing=[],music={},offsets={};
     // Predict from the initial phase without feeding back observed polls.
     const duration=effectLength*2*132*3579545/1e6;
     // Estimated manual request lateness for this fixture only. The
@@ -137,7 +175,7 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
     bytes.forEach((v,i)=>edits[options.base+i]=v);
     [0x81,5,16<<(voice-1),3].forEach((v,i)=>edits[0x228a+i]=v);
     for(let tick=0;tick<160;tick++){
-      if(tick===15)slots.effect(voice,5,{loop:true,priority:3});
+      if(tick===(shifted ? 14 : 15))slots.effect(voice,5,{loop:true,priority:3});
       if(length===18)slots.busy &= slots.mask;
       const frame=clock.advance(score,{effectMask:slots.mask});
       const groups=Array.from(dispatchTick(frame,audible,'4.25',[1],1,0,slots));
@@ -147,8 +185,9 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
         offsets[4*(tick+1)]=groups.reduce((n,[item,g])=>
           n+(Number(item.slot.slice(3))<voice ? g.commands.length : 0),0);
       }
-      if(tick<15)continue;
+      if(tick<(shifted ? 14 : 15))continue;
       const [group]=slots.loopPairs(score);
+      if(shifted){shiftGroups[tick+1]=group;continue;}
       for(let phase=0;phase<4;phase++){
         const event=sf2ceLoopTiming(group,0,phase,slots.mask,true,late);
         timing[4*(tick+1)+phase]=event;
@@ -166,7 +205,11 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
         late=poll.late;
       }
     }
-    trials.push({ch,voice,gate,oki,length,volume,rest,pattern,overloaded,effectLength,patch:edits,timing,music,offsets});
+    const trial={ch,voice,gate,oki,length,volume,rest,pattern,overloaded,effectLength,patch:edits,timing,music,offsets};
+    if(shifted){
+      for(let sendFrame=46;sendFrame<=61;sendFrame++)
+        trials.push({...trial,sendFrame,...shiftedEffect(shiftGroups,voice,sendFrame,duration)});
+    }else trials.push(trial);
   }
   console.log(JSON.stringify(trials));
 }else if(process.argv[2]==='--matrix'){

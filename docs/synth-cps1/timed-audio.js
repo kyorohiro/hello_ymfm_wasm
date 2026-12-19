@@ -33,9 +33,9 @@ function updateCost(command) {
 // Minimum poll-to-poll work, including one timer service. Timer A stays
 // periodic: a late poll shortens the remaining wait for the following one.
 export const sf2cePeriod=14336;
-export function sf2ceScanClocks(group,phase,mask,starts,fresh,late) {
+export function sf2ceScanClocks(group,phase,mask,starts,fresh,late,extra=0) {
   const scan=group.music?.scan;
-  let work=6463+468*starts;
+  let work=6463+468*starts+extra;
   for(let bits=mask;bits;bits>>>=1)work+=111*(bits&1);
   if(!phase)work+=updateCost(group.fadeCommand);
   if(scan)work+=phase ? scan.ordinary : fresh ? scan.update : scan.waiting;
@@ -46,18 +46,18 @@ export function sf2ceScanClocks(group,phase,mask,starts,fresh,late) {
 // services. Convert to wall time only at event boundaries. The phase
 // estimate is specific to the SF2CE poll site (see VERIFICATION.md).
 function serviceDelay(work) {
-  return 570*Math.floor((work+394)/(sf2cePeriod-570));
+  return 570*Math.floor((work+395)/(sf2cePeriod-570));
 }
 
-export function sf2cePoll(group,phase,mask,starts,fresh,late) {
-  const work=sf2ceScanClocks(group,phase,mask,starts,fresh,late);
+export function sf2cePoll(group,phase,mask,starts,fresh,late,extra=0) {
+  const work=sf2ceScanClocks(group,phase,mask,starts,fresh,late,extra);
   const next=late+work-sf2cePeriod;
   return {interval:work+serviceDelay(next)-serviceDelay(late),late:next};
 }
 
 // Empty effect slots take 111 fewer clocks. An odd FM neighbour
 // intervenes only before the retry, earlier FM pairs delay both writes.
-export function sf2ceLoopTiming(group,precedingStarts,phase,mask,fresh,late=0) {
+export function sf2ceLoopTiming(group,precedingStarts,phase,mask,fresh,late=0,manual=false) {
   const {voice,music}=group;
   let clocks=sf2ceLoopClocks(voice,precedingStarts,phase,group.fadeCommand);
   let retry=group.retryClocks ?? 719;
@@ -66,6 +66,8 @@ export function sf2ceLoopTiming(group,precedingStarts,phase,mask,fresh,late=0) {
     clocks+=phase ? music.ordinary : fresh ? music.update : music.waiting;
     if(!phase)retry+=fresh ? music.retry : music.retryWait;
   }
+  // Manual request uses a shorter path before the first pair.
+  if(manual)clocks-=188;
   const atTrigger=serviceDelay(late+clocks);
   return {clocks:clocks+atTrigger-serviceDelay(late),
     retry:retry+serviceDelay(late+clocks+retry)-atTrigger};

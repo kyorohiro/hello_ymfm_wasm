@@ -153,3 +153,23 @@ test('SF2CE sustained two-tick attacks accumulate poll debt across the capture',
     assert.equal(starts,effectLength===120 ? (voice===4?60:67) : 68);
   }
 });
+
+test('SF2CE shifted command latch and first OKI pair under sustained load',()=>{
+  const script=fileURLToPath(new URL('./cps1_fade_probe.mjs',import.meta.url));
+  const trials=JSON.parse(execFileSync(process.execPath,[script,'--loop-shift-work'],
+    {maxBuffer:4*1024*1024}));
+  assert.equal(trials.length,64);
+  const polls=[65,70,73,77,81,87,89,95,97,103,105,113,113,120,121,128];
+  let returns=0;
+  for(const {voice,sendFrame,manualPoll,timing} of trials){
+    assert.equal(manualPoll,polls[sendFrame-46]);
+    assert.equal(timing[manualPoll].busy,false);
+    if(sendFrame===57){
+      assert.equal(timing[111].interval,6882);
+      assert.equal(timing[112].interval,67559+52*(voice-1));
+      assert.equal(timing[113].clocks,[746,2155,4134,5543][voice-1]);
+    }
+    returns+=timing.slice(manualPoll+2,606).filter(e=>!e.busy).length;
+  }
+  assert.equal(returns,4060);
+});

@@ -78,6 +78,15 @@ class Retry425Test(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'bytes'):
                 check_loop_work425('\n'.join(polls+wrong),trial)
 
+    def test_shifted_probe_requires_command_latch_before_trigger(self):
+        trial=dict(voice=1,sendFrame=46,manualPoll=63,latch=100,overloaded=True,
+                   timing={62:dict(interval=1000,busy=False)})
+        polls=['CPS1BUS 0 0 05D9 R F002 F0']*62
+        for extra in [[], ['CPS1BUS 0 200000000000000 0044 R F008 25']]:
+            lines=polls+extra+['CPS1BUS 0 279365114840000 05D9 R F002 F0']
+            with self.assertRaisesRegex(ValueError,'latch phase'):
+                check_loop_work425('\n'.join(lines),trial,check_busy=True)
+
     def test_rhythm_probe_rejects_early_idle_and_missed_restart(self):
         trial=dict(voice=1,timing={65:dict(busy=False),66:dict(busy=False)})
         setup=['CPS1BUS 0 0 05D9 R F002 F0']*64+['CPS1BUS 0 0 06E1 W F002 10']

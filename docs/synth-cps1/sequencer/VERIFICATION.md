@@ -2840,14 +2840,14 @@ The [worklet](../oki-worklet.js) carries excess CPU work between polls.
 The previous scan estimate already includes one 570-clock service per
 14336-clock period. Each additional period has 13766 usable clocks.
 For accumulated excess work x, estimate extra service time as
-`570 * floor((x + 394) / 13766)`. Add the difference between the end
+`570 * floor((x + 395) / 13766)`. Add the difference between the end
 and start estimates to each interval, including poll to trigger and
 trigger to retry. This also removes the budgeted service on a short
 recovery scan that contains none. With eight attacks and no restart,
 the interval was 66322 clocks, including four services. A following
 restart took 7346 clocks, then the next scan took 6308.
 
-The original phase estimate of 500 was refined to 394 in the sustained load study below.
+The original phase estimate of 500 was refined to 394 under sustained load and then 395 with shifted requests.
 The probe alone estimates manual request lateness at 1209 clocks for
 V1 plus 52 per subsequent slot (observed V1 range 1192–1226), and
 charges 280 extra clocks for the manual command instead of 468 for an
@@ -2899,3 +2899,38 @@ at the capture cutoff. Check its status and command prefix but count only
 returns through poll 605. The earlier 24 burst and 27 rhythm runs also
 passed on replay. Independent start phases and wall-clock scheduling
 of browser messages during sustained overload have not been checked.
+
+### SF2CE shifted effect requests
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-loop-shift-work425`
+or the ROM-free regression `node --test scripts/cps1_bus_probe.test.mjs`.
+Keep the eight-track two-tick stream at frame 30. Send the synthetic
+63-byte looping effect on each slot at frames 46 through 61. Compare
+the common window from poll 62 through 606 (last poll not counted as
+a complete scan). No MAME event times feed back into individual runs.
+
+The [probe](../../../scripts/cps1_fade_probe.mjs) uses a common calibrated
+origin at poll 62 (0.75980047743494 s, 31503 clocks of CPU debt before
+dispatch). Frame callbacks are 16.768 ms apart. Estimate the first
+$F008 read after a request on a 14336-clock grid with a read 4432 clocks
+before the origin. Observed minus estimated latch time ranged from −9
+to +84 clocks. The checker allows 100 clocks on this read only.
+
+The first pairs occurred at polls 65, 70, 73, 77, 81, 87, 89, 95, 97,
+103, 105, 113, 113, 120, 121 and 128 in frame order. Dispatch adds
+1207 clocks plus 52 per preceding slot. In frame 57 the latch changed
+just before poll 112, but the first pair arrived at 113. The measured
+extra work split into 115 clocks and the remaining 1092 plus slot cost.
+Deferring dispatch within one 570-clock service is a working hypothesis,
+not a verified instruction boundary.
+
+At phase offset 394 three intervals were one service too short and the
+next intervals one service too long. In all three cases the work was
+one clock before the modeled boundary. Offset 395 resolved these and
+retained all 71 prior rhythm, burst and sustained cases on replay.
+Frames 58–61 were tested after this adjustment. Across all 64 runs,
+34816 poll intervals, 64 manual starts and 4060 automatic returns
+matched, including command bytes, order, trigger and retry offsets.
+The frame grid and initial debt belong to this MAME experiment only.
+The worklet uses the refined service boundary, not a fixed video frame
+schedule. Other song start phases and host delivery jitter remain open.
