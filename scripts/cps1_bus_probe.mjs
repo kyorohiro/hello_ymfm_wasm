@@ -10,12 +10,12 @@ import {OkiSlots425,okiStop425} from '../docs/synth-cps1/sequencer/oki-audition.
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
 import {slotOrder} from '../docs/synth-cps1/sequencer/song-header.js';
 
-const timing=['--retry425','--skip425','--active425','--mixed425','--phase425','--holdout425','--steady425','--alternate425','--tempo425','--change425'].includes(process.argv[2]);
-function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[]) {
+const timing=['--retry425','--skip425','--active425','--mixed425','--phase425','--holdout425','--steady425','--alternate425','--tempo425','--change425','--gate425'].includes(process.argv[2]);
+function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[],gate=192) {
   const version=early?'2.00':'4.25', base=early?0x1f16:0x23b6;
   const fmInstrumentTable=early?demoFm200:demoFm425;
   const okiInstrumentTable=Uint8Array.from([0,1,2,3,4].flatMap(i=>[128,i,0,0]));
-  const notes=Array.from({length:['--steady425','--alternate425','--tempo425','--change425'].includes(process.argv[2])?12:3},(_,i)=>'NOTE '+(13+i%3)+', 1');
+  const notes=Array.from({length:['--steady425','--alternate425','--tempo425','--change425','--gate425'].includes(process.argv[2])?12:3},(_,i)=>'NOTE '+(13+i%3)+', 1');
   const tracks=slotOrder.flatMap((slot,i)=>{
     if(i<8 && !channels.includes(i+1)) return [];
     if(i>=8 && voices && !voices.includes(i-7)){
@@ -27,7 +27,7 @@ function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[])
       if(action==='tie' || action==='tieEffect')return ['TRACK '+slot,'INSTR '+(i-7),'TOGGLE_TIE','REST 1','NOTE 13, 1','NOTE 14, 1','NOTE 15, 1','END'];
       // The effect case keeps the usual notes on the intervening track.
     }
-    const setup=i<8?['INSTR 0','OCTAVE 3','GATE 192']:['INSTR '+(i-7)];
+    const setup=i<8?['INSTR 0','OCTAVE 3','GATE '+(Array.isArray(gate)?gate[i]:gate)]:['INSTR '+(i-7)];
     const line=notes.flatMap((note,index)=>[
       ...changes.filter(([track,attack])=>track===slot && attack===index+1).map(([, ,value])=>'TEMPO '+value),
       note
@@ -83,7 +83,11 @@ function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[])
       elapsed.push(delays.map(d=>sf2ceElapsed(work+=d.clocks,commands,delays[0].phase)));
     }
   }
-  return {...(changes.length?{attackUpdates}:{}),name:'bus-'+tempo+'-'+channels.join(''),early,patch,end,expected,...(timing?{retries,transitions,restarts,elapsed,lengths:Array(4).fill(busy?2048:2)}:{})};
+  const checks={};
+  if(changes.length || process.argv[2]==='--gate425')checks.attackUpdates=attackUpdates;
+  if(process.argv[2]==='--gate425')
+    checks.keyUpdates=expected.filter(([,register])=>register===8).map(([u,,value])=>[u,value]);
+  return {...checks,name:'bus-'+tempo+'-'+channels.join(''),early,patch,end,expected,...(timing?{retries,transitions,restarts,elapsed,lengths:Array(4).fill(busy?2048:2)}:{})};
 }
 
 if (process.argv[2]==='--saved-status') {
@@ -91,6 +95,23 @@ if (process.argv[2]==='--saved-status') {
   const [,tempo,channels]=name.split('-');
   const {expected}=fixture(false,Number(tempo),Array.from(channels,Number),polls);
   console.log(JSON.stringify(expected.filter(([,port])=>port===0xf002).map(([u,,v])=>[u,v])));
+} else if(process.argv[2]==='--gate425'){
+  const batches=[];
+  for(const tempo of [256,128,224])for(const gate of [128,0,85,86,170,171,255]){
+    for(const busy of [false,true]){
+      const batch=fixture(false,tempo,[1,2,3,4,5,6,7,8],null,busy,[1,2,3,4],null,[],gate);
+      batch.name+='-gate'+gate+'-'+batch.lengths[0];
+      batches.push(batch);
+    }
+  }
+  const mixed=[1,63,87,127,169,172,201,254];
+  for(const tempo of [96,200,255])for(const n of [6,7,8])for(const busy of [false,true]){
+    const fm=Array.from({length:n},(_,i)=>i+1);
+    const batch=fixture(false,tempo,fm,null,busy,[1,2,4],null,[],mixed);
+    batch.name+='-mixed-'+batch.lengths[0];
+    batches.push(batch);
+  }
+  console.log(JSON.stringify(batches));
 } else if(process.argv[2]==='--change425'){
   const batches=[];
   for(const slot of ['OKI1','FM1','FM2','OKI3','FM6']){

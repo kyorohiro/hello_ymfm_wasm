@@ -59,12 +59,12 @@ export function effectRetries(groups) {
 
 // Measured paths without timer service. Unclassified FM paths retain
 // the short baseline rather than extrapolating a cost per register.
-function fmWorkClocks(registers,ch) {
+function fmWorkClocks(registers,ch,regular) {
   const note=[96+ch,104+ch,112+ch,120+ch,40+ch,48+ch,8];
   const keyOff=registers.length===8 && registers[0]===8;
   const offset=keyOff ? 1 : 0;
   if(registers.length===7+offset && note.every((r,i)=>registers[i+offset]===r))
-    return keyOff ? 7447 : 7201;
+    return (keyOff ? 7447 : 7201)+(regular?.gates.get(ch)?.extra ?? 0);
   return 0;
 }
 
@@ -82,7 +82,16 @@ function update425(tick,tempo) {
   return Math.ceil(tick*256/tempo);
 }
 
+// Three-tick notes. Relative to GATE 192, the measured multiply path
+// costs six clocks per additional set bit, even for equal gate lengths.
+function gate425(factor) {
+  let bits=0;
+  for(let v=factor;v;v>>>=1)bits+=v&1;
+  return {ticks:(3*factor)>>8, multiply:6*(bits-2), extra:0};
+}
+
 function regular425(rows,fmCount,tempo) {
+  const gates=new Map();
   const tracks=new Set(rows.map(row=>row.slot));
   const okiCount=tracks.size-fmCount;
   if(!tracks.has('OKI1') || okiCount<3 || okiCount>4)return null;
@@ -90,6 +99,7 @@ function regular425(rows,fmCount,tempo) {
     const setup=rows.filter(r=>r.slot===slot);
     const opcodes=slot.startsWith('FM')?'TEMPO INSTR OCTAVE GATE REST':'TEMPO INSTR REST';
     if(setup.map(r=>r.mnemonic).join(' ')!==opcodes || setup.at(-1).bytes[0]!==32)return null;
+    if(slot.startsWith('FM'))gates.set(Number(slot.slice(2))-1,gate425(setup[3].bytes[1]));
   }
   const f=8-fmCount, o=4-okiCount;
   const origin=13519-114*(f+o);
@@ -97,13 +107,16 @@ function regular425(rows,fmCount,tempo) {
   const wait=28362-431*f-296*o;
   const lead=update425(3,tempo);
   const phase=poll425(origin+load+(lead-1)*wait-(4*lead-1)*timerWork);
-  return {tracks,f,o,tempo,next:3,phase,resetTick:0};
+  return {tracks,gates,f,o,tempo,next:3,phase,resetTick:0};
 }
 
 // Only the measured simultaneous three-tick pattern may keep the estimate.
 // A TEMPO immediately before NOTE resets the fractional tick on that track's
 // turn, even if its operand repeats the current value.
 function prepareAttack425(state,rows) {
+  // A repeated note without a simultaneous Key Off still costs 59 clocks.
+  for(const gate of state.gates.values())
+    gate.extra=gate.multiply+(state.next>3 && gate.ticks<2?59:0);
   const pending=new Set(state.tracks);
   for(const row of rows) {
     if(!pending.has(row.slot))return false;
@@ -121,15 +134,21 @@ function prepareAttack425(state,rows) {
 
 function advance425(state,first,stops,tempoWork) {
   const {f,o}=state;
-  const attack=87154-7315*f-1226*o+(first?0:246*(8-f))+44*stops;
-  const release=28834-490*f-296*o;
-  const wait=30314-675*f-296*o;
-  // GATE 192 on a three-tick note releases after two score ticks.
   const tick=state.next-state.resetTick;
   const start=update425(tick,state.tempo);
-  const off=update425(tick+2,state.tempo);
   const end=update425(tick+3,state.tempo);
-  const work=attack+tempoWork+(off-start-1)*release+(end-off)*wait;
+  const idle=28834-490*f-296*o;
+  let work=87154-7315*f-1226*o+44*stops+tempoWork+(end-start-1)*idle;
+  for(const gate of state.gates.values()) {
+    work+=gate.extra;
+    if(!first && gate.ticks===2)work+=246;
+    // The final Key Off costs two more clocks. For a two-tick gate
+    // it falls on the next attack, already counted in that attack.
+    const off=Math.max(start+1,update425(tick+gate.ticks,state.tempo));
+    const last=update425(tick+gate.ticks+1,state.tempo);
+    work+=(Math.min(last+1,end)-off)*185;
+    if(last<end)work+=2;
+  }
   state.phase=poll425(state.phase+work-4*(end-start)*timerWork);
   state.next+=3;
 }
@@ -154,7 +173,7 @@ function startup425(rows) {
     }
     if(slot.startsWith('FM')) {
       if(mnemonic==='INSTR')fm.add(slot);
-      if(mnemonic==='GATE' && bytes[1]===192)gates.add(slot);
+      if(mnemonic==='GATE')gates.add(slot);
       if(mnemonic==='OCTAVE' && bytes[1]===3)octaves.add(slot);
       if(mnemonic==='REST' && bytes[0]===32)rests.add(slot);
     } else {
@@ -165,14 +184,15 @@ function startup425(rows) {
       [...fm].some(slot=>!rests.has(slot) || !gates.has(slot) || !octaves.has(slot)))return null;
   // Six loaded FM channels and four initialized OKI tracks give 4592.
   const regular=regular425(rows,fm.size,tempo);
-  if(tempo!==256 && !regular)return null;
-  return {fm,regular,tempo,phase:4592+(fm.size-6)*9893+setup-4*2946};
+  const fallback=tempo===256 && rows.every(r=>r.mnemonic!=='GATE' || r.bytes[1]===192);
+  if(!fallback && !regular)return null;
+  return {fm,regular,fallback,phase:4592+(fm.size-6)*9893+setup-4*2946};
 }
 
 function entryPhase425(frame,slots,target,stop) {
   const startup=slots.startup;
   if(startup?.regular && target===1)return regularPhase425(startup.regular,stop);
-  if(startup?.tempo!==256 || target>2 || (frame.tick!==3 && frame.tick!==6))return;
+  if(!startup?.fallback || target>2 || (frame.tick!==3 && frame.tick!==6))return;
   const {fm,phase}=startup;
   // Two FM tracks are visited before V2. The second attack includes Key Off.
   let clocks=Math.max(2320,phase)-(stop?116:0);
@@ -208,7 +228,7 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
         const valid=due ? prepareAttack425(regular,frame.instructions) : !frame.instructions.length;
         if(!valid || slots.mask)slots.startup.regular=null;
       }
-      if((frame.tick>6 || slots.startup.tempo!==256) && !slots.startup.regular)slots.startup=null;
+      if((frame.tick>6 || !slots.startup.fallback) && !slots.startup.regular)slots.startup=null;
       else if(frame.tick===3 && slots.mask)slots.startup.phase+=2730;
     }
   }
@@ -216,7 +236,7 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
   let tempoWork=0, pendingTempo=0;
   function takeRetry() {
     const {item,commands,voice:target} = slots.retry;
-    const delayClocks=intervening && 582+fmWorkClocks(intervening,2*target-2)+pendingTempo;
+    const delayClocks=intervening && 582+fmWorkClocks(intervening,2*target-2,regular)+pendingTempo;
     pendingTempo=0;
     previousRetry={target,fm:new Map(),oki:[],setup:[]};
     intervening=undefined;
@@ -267,7 +287,7 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
         for(let v=previousRetry.target+1;v<target;v++)
           clocks+=previousRetry.oki[v] ?? ((frame.waitingOki & (1<<(v-1))) ? 1515 : 1333);
         for(const [ch,registers] of previousRetry.fm)
-          clocks+=fmWorkClocks(registers,ch);
+          clocks+=fmWorkClocks(registers,ch,regular);
         result.delayClocks=clocks+pendingTempo;
       }
       pendingTempo=0;

@@ -2182,3 +2182,47 @@ and writes on FM3, OKI2, FM7 or OKI4, then FM5. Both use two-byte and
 These estimates cover the regular three-tick pattern with GATE 192.
 Changes during a rest, competing effects and other gate lengths require
 separate measurements.
+
+### SF2CE GATE work between OKI writes
+
+Run with the same local SF2CE Z80 driver and MAME 0.289 setup.
+
+```sh
+python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-gate425
+```
+
+Each score sets a GATE factor per FM track before the lead-in, then plays
+twelve simultaneous three-tick notes. Compare every YM2151 register $08
+data byte in order, including repeated Key Off writes, at the update
+identified by the $D047 store from PC $00CA. Also compare the update of
+each first OKI write and subsequent offsets in Z80 clocks within the attack.
+
+| Test | Configurations | FM key writes | OKI attack updates | OKI offsets |
+| --- | ---: | ---: | ---: | ---: |
+| Eight FM, V1–4, TEMPO 128/224/256 | 42 | 12480 | 504 | 4452 |
+| Six to eight FM, V1/2/4, TEMPO 96/200/255 | 18 | 5112 | 216 | 1377 |
+
+All comparisons matched. The first set uses uniform factors 0, 85, 86,
+128, 170, 171 and 255. The second tests a separate mix of factors
+1, 63, 87, 127, 169, 172, 201 and 254 in FM order, truncated to the
+channel count. Both sets cover two-byte and 2048-byte samples.
+
+The existing key scheduler matched the reference. The OKI preview needed
+to account for FM work between writes. With TEMPO 256 and short samples,
+the first V1 retry to V2 start gap was 9052 clocks at GATE 0, 9058 at
+128, 9064 at 192 and 9076 at 85. Factors 85 and 86 give different
+release times but the same first gap. The observed fit is six extra
+clocks per set bit of the factor. This does not establish the precise
+Z80 multiplication routine.
+
+For these notes the integer gate is floor(3 × factor / 256), changing
+at 86 and 171. Intermediate updates with a Key Off add 185 clocks per
+channel to the idle path, plus two on the last release. A subsequent
+attack costs 59 extra clocks when release has finished, or 246 when
+the final Key Off coincides with that attack. Count the latter once.
+This adjusts CPU timing only. It does not send a gate command to MSM6295.
+
+The earlier 11742 OKI offsets still matched saved traces. The FM checks
+resolve driver updates and order, not exact sub-update FM timestamps.
+Other note durations and GATE changes during playback remain unverified
+for this timing estimate.

@@ -149,13 +149,17 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
     song.stop();
   });
   // Third OKI event offset after the first write in each MAME batch, measured in Z80 clocks.
-  for(const [tempo,fmCount,expected,writer] of [
+  for(const [tempo,fmCount,expected,writer,gate=192] of [
     [256,8,[25770,26508,26508,25938,25938,25938,25938,25938,25938,25938,26508,26508]],
     [256,8,[25770,27402,26508,25938,27402,25938,27402,25938,25938,27402,25938,25938],'FM1'],
     [256,8,[25770,26508,25938,26508,26508,26508,26508,26508,25938,26508,25938,25938],'OKI1'],
+    [256,8,[25734,25911,...Array(10).fill(25341)],null,0],
+    [256,8,[25752,25929,...Array(10).fill(25359)],null,128],
+    [256,8,[25824,...Array(11).fill(26562)],null,171],
+    [255,8,[25236,...Array(11).fill(25413)],null,[1,63,87,127,169,172,201,254]],
     [224,7,[25200,25938,25938,26508,26508,25938,25938,25938,26508,25938,25938,25938]],
     [128,8,[25200,25938,26508,26508,25938,25938,25938,26508,25938,25938,25938,26508]]
-  ]) await t.test('dense SF2CE attacks retain the polling remainder at TEMPO '+tempo+(writer?' with changes on '+writer:''),async()=>{
+  ]) await t.test('dense SF2CE attacks retain the polling remainder at TEMPO '+tempo+' GATE '+gate+(writer?' with changes on '+writer:''),async()=>{
     const rom=new Uint8Array(0x40000);
     rom.set([0,16,0,0,16,1],8);
     const audio=new Processor(), batches=[];
@@ -175,7 +179,7 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
     });
     const notes=[['REST',1],...Array.from({length:12},(_,i)=>['NOTE',13+i%3,1]),['REST',1],['NOTE',13,1],['END']];
     const tracks={};
-    for(let i=1;i<=fmCount;i++)tracks['FM'+i]=[['TEMPO',tempo],['INSTR',0],['OCTAVE',3],['GATE',192],...notes];
+    for(let i=1;i<=fmCount;i++)tracks['FM'+i]=[['TEMPO',tempo],['INSTR',0],['OCTAVE',3],['GATE',Array.isArray(gate)?gate[i-1]:gate],...notes];
     for(let i=1;i<=4;i++)tracks['OKI'+i]=[['TEMPO',tempo],['INSTR',0],...notes];
     if(writer){
       const changes=new Map([[2,128],[5,224],[7,224],[10,256]]);
@@ -193,7 +197,7 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
         lastTicket=undefined;
       }
     }
-    if(tempo===256){
+    if(tempo===256 && gate===192){
       assert.equal(batches[0].delay,Math.round(48000*(7783+570)/3579545));
       assert.ok(batches[1].phase<batches[0].phase);
     }

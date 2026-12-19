@@ -13,6 +13,15 @@ class Retry425Test(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'Attack 1 at update 1'):
             preview_offsets(log,dict(elapsed=[[0]],attackUpdates=[0]))
 
+    def test_key_order_on_the_same_update(self):
+        log = '\n'.join(['CPS1BUS 0 0 00CA W D047 00', 'CPS1BUS 0 1 0000 W F000 08',
+                         'CPS1BUS 0 2 0000 W F001 00', 'CPS1BUS 0 3 0000 W F001 78'])
+        batch = dict(elapsed=[],keyUpdates=[[0,0],[0,120]])
+        self.assertEqual(preview_offsets(log,batch),[])
+        batch['keyUpdates'].reverse()
+        with self.assertRaisesRegex(ValueError,'YM2151 key write 0'):
+            preview_offsets(log,batch)
+
     def test_adjacent_slots(self):
         log = '\n'.join(f'CPS1BUS 0 {t*279365114840} {pc} W F002 {data}'
                         for t,pc,data in [(0,'06E1','10'),(582,'06FB','10'),
