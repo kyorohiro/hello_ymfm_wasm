@@ -2,11 +2,26 @@
 """ROM-free checks for 1941 and SF2CE status and ownership probes."""
 import unittest
 
-from probe_cps1_hoot import bank_reads, check_fade_boundary, check_edge_lfo, check_repeat_lfo
+from probe_cps1_hoot import bank_reads, check_fade_boundary, check_edge_lfo, check_repeat_lfo, check_rhythm_lfo
 from probe_cps1_hoot import check_loop_work425, check_loop_fade425, check_loop_phase425, check_joint425, check_joint_repeats425, preview_offsets, check_retry425, check_loop425, check_concurrent200, check_loop200, stop_trace, verify_stops, verify_effect, check_priority, check_extended, extended_cases, check_song, check_multi
 
 
 class EdgeLfoTest(unittest.TestCase):
+    def test_separate_voice_polls(self):
+        rows = []
+        for tick in range(43):
+            rows.append('CPS1BUS 0 0 00CA W D047 00')
+            for voice, due in enumerate([21,24,30,42]):
+                if tick in (0,6,18,due):
+                    rows.append(f'CPS1BUS 0 {tick*10**15} 05D9 R F002 F0')
+                    rows.append(f'CPS1BUS 0 {tick*10**15} 06E1 W F002 {1<<voice:X}0')
+        trial = dict(rhythm=[[n,5] for n in range(1,5)], lengths=[10]*4)
+        log = '\n'.join(rows)
+        check_rhythm_lfo(log,trial)
+        for invalid in (log.replace('F002 F0','F002 FF'), '\n'.join(rows[:-1])):
+            with self.assertRaises(ValueError):
+                check_rhythm_lfo(invalid,trial)
+
     def test_mixed_stops_use_elapsed_ticks_at_last_poll(self):
         rows = []
         for ms,mask in [(0,0),(5,5),(10,4)]:

@@ -268,12 +268,18 @@ function controlClocks425(item) {
 // A retry is a second select/trigger pair, never another stop or score fetch.
 // SF2CE startup with a sustained FM1 and resting FM pairs.
 // See VERIFICATION.md, SF2CE repeated attacks with fewer FM tracks.
+function pollGrid425(count,tick) {
+  return tick*4*14336-27092+114*(8-count);
+}
+function nibble425(count,clocks) {
+  const phase=[0.45936,0.7006,0.94185,0.1831,0.42435,0.6656,0.90684,0.1481][count-1];
+  return Math.floor(phase+clocks*7575/3579545);
+}
 export function densePollTicks425(updates,count=8,second=false,stopMask=0) {
-  const grid=t=>t*4*14336-27092+114*(8-count);
+  const grid=t=>pollGrid425(count,t);
   // Elapsed clocks from the first poll. An unmatched FM track
   // changes both the OKI trigger schedule and the idle-loop phase.
-  const phase=[0.45936,0.7006,0.94185,0.1831,0.42435,0.6656,0.90684,0.1481][count-1];
-  const nibble=clocks=>Math.floor(phase+clocks*7575/3579545);
+  const nibble=clocks=>nibble425(count,clocks);
   // Residual from the 42-clock idle passes, measured before any Stops.
   // Rows: FM counts 1..8, columns: 3/6/12 updates. At 3 updates
   // the last three rows are still paying off the initial load.
@@ -334,12 +340,59 @@ function denseStartup425(rows,slots,phrases) {
   return mask===null ? null : {duration,mask,count};
 }
 
-function followingPoll425(rows,slots,phrases,{duration,mask,count,second}) {
+// After FM2 and up end at update 18, FM1 sustains until update 48.
+// Store separate end times so a later trigger only replaces its own voice.
+function rhythmPoll425(rows,slots,phrases,state) {
+  const {duration,mask,count}=state;
+  if(![1,4,7,8].includes(count) || duration>=42 || (duration===18 && state.skew < -2))return null;
+  const voices=state.voices?.slice() ?? Array(4).fill(null);
+  const notes=rows.filter(r=>r.slot.startsWith('OKI'));
+  if(duration===18){
+    const ends=rows.filter(r=>r.mnemonic==='END' && r.slot.startsWith('FM') && r.slot!=='FM1');
+    if(ends.length!==count-1 || rows.length!==count+3 || notes.length!==4)return null;
+    const waits=notes.map(r=>r.durationTicks);
+    if(!waits.every(t=>t===12) && ![3,6,12,24].every(t=>waits.includes(t)))return null;
+  }else if(!state.voices || notes.length!==rows.length ||
+      notes.some(r=>r.durationTicks!==(notes.length===4?12:48)))return null;
+  // At update 18 the first retrigger's Stops shift the idle pass
+  // by 44 mod 42 clocks each (measured at three and four Stops).
+  const residual=duration===18 ? {1:-15,4:12,7:-3,8:20}[count]+state.skew : 0;
+  let extra=0;
+  for(let i=0;i<4;i++){
+    const note=notes.find(r=>r.slot==='OKI'+(i+1));
+    if(voices[i] && (voices[i].due===duration)!==Boolean(note))return null;
+    if(!note){
+      if(!voices[i])return null;
+      continue;
+    }
+    const id=note.okiPreview?.phrase;
+    if(note.mnemonic!=='NOTE' || note.okiPreview?.tied || note.okiAttenuation===null ||
+        !id || !phrases.includes(id) || ![3,6,12,24,48].includes(note.durationTicks))return null;
+    if(mask&(1<<i))extra+=44;
+    // FM END adds 784 clocks per intervening track. With 7 or 8
+    // tracks a timer service also intervenes before voice four.
+    const ended=duration===18 ? Math.min(Math.max(0,2*i-1),count-1) : 0;
+    const base=notes.length===1 ? [1762,3653,5168,6683] : [1762,4583,7028,9473];
+    const start=base[i]+784*ended+(ended===5?570:0)+extra;
+    voices[i]={due:duration+note.durationTicks,
+      end:nibble425(count,pollGrid425(count,duration)+residual+start)+2*slots.phraseLength(id)};
+  }
+  const next=Math.min(...voices.map(v=>v.due));
+  if(next>42)return null;
+  const at=nibble425(count,pollGrid425(count,next));
+  const busy=voices.reduce((bits,v,i)=>v.end>at?bits|(1<<i):bits,0);
+  return {duration:next,mask:busy,count,voices,second:true};
+}
+
+function followingPoll425(rows,slots,phrases,state) {
+  const {duration,mask,count,second}=state;
+  if(second)return rhythmPoll425(rows,slots,phrases,state);
   const supported=duration!==24 || mask===0;
-  if(second || !supported || rows.length!==count+3 ||
+  if(!supported || rows.length!==count+3 ||
       !rows.every(r=>r.mnemonic==='NOTE' && r.durationTicks===12))return null;
   const next=pollMask425(rows,slots,phrases,densePollTicks425(duration,count,true,mask),12);
-  return next===null ? null : {duration:duration+12,mask:next,count,second:true};
+  const stops=[1,2,4,8].filter(bit=>mask&bit).length;
+  return next===null ? null : {duration:duration+12,mask:next,count,second:true,skew:2*(stops-4)};
 }
 
 export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,slots) {

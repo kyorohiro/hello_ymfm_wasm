@@ -4118,3 +4118,34 @@ startup structure, tempo 256 and a shared second interval. A 24-update
 lead only predicts the second boundary after an idle first poll.
 Later retriggers, intervening effects, independent rhythms and host
 audio timing are outside this comparison.
+
+### SF2CE later OKI rhythms
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --rhythm-lfo`.
+With 1, 4, 7 or 8 FM tracks, sustain FM1 through update 48 and end
+the other FM tracks at 18. All four OKI voices start at 0, 6 and 18.
+One pattern restarts all four at 30 and 42. Four more patterns rotate
+the waits 3, 6, 12 and 24 across voices so each restarts once more.
+The 20 control runs used 2048-byte samples. Measure the last idle byte
+length at each voice's third retrigger and add one byte to voices
+selected by masks 0, 5, 10 and 15 for the 80 boundary cases.
+
+At 18, each intervening FM END costs 784 clocks. A timer service adds
+570 before voice four with seven or eight FM tracks. The update 18 poll
+deviates from the estimated grid by −15, +12, −3 and +20 clocks for
+the four respective FM loads following four Stops at update 6. With
+three Stops the offsets decrease by two clocks. This matters with FM1
+alone and waits in ascending order. Voice three starts 7028 clocks
+after the poll and its 721 bytes have finished by update 30. Two
+cases incorrectly sent Stop before accounting for the residual.
+After the FM tracks end, an isolated attack has lower overhead than
+a four-voice attack. The model retains separate end times in nibble
+ticks and replaces only the retriggered voice.
+
+MAME matched 19326 ordered writes and 320 relative LFO reset pulses.
+The verifier also checks each trigger's update and status bit against
+that voice's actual previous trigger and the last driver poll. The
+live dispatch check runs without worklet reports. No audio comparison.
+Prediction is limited to the measured startup, three or four initial
+Stops and the waits above through update 42. Independent sustained
+polyrhythms, effects and other tempos remain outside this test.

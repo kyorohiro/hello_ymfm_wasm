@@ -53,7 +53,7 @@ function tied(early,mode,competing){
 }
 
 // Only bit 1 differs between each pair. FM2 never loads the shared depths.
-function phase(mode,reset,delay,writers=[2],oki=[],busyMask,pollTicks,boundaryAttack=0){
+function phase(mode,reset,delay,writers=[2],oki=[],busyMask,pollTicks,boundaryAttack=0,rhythm){
   const table=demoLfoBank('4.25',mode);
   table.set(demoFm425.slice(0,40),40);
   if(reset) table[41]=2;
@@ -62,12 +62,12 @@ function phase(mode,reset,delay,writers=[2],oki=[],busyMask,pollTicks,boundaryAt
     source.push('TRACK FM'+ch,'TEMPO 256','GATE 192','INSTR 1','REST '+delay,'NOTE 13, 3','END');
   for(const voice of oki)
     source.push('TRACK OKI'+voice,'TEMPO 256','INSTR '+voice,
-      busyMask===undefined?'REST '+delay:'NOTE 13, '+delay,'NOTE 13, 3',...(boundaryAttack?['NOTE 13, 3']:[]),'END');
+      busyMask===undefined?'REST '+delay:'NOTE 13, '+delay,'NOTE 13, 3',...(rhythm?rhythm[voice-1].map(d=>'NOTE 13, '+d):boundaryAttack?['NOTE 13, 3']:[]),'END');
   const lengths=pollTicks?pollTicks.map((ticks,i)=>Math.floor(ticks/2)+((busyMask>>i)&1)):
     busyMask===undefined?undefined:[1,2,4,8].map(bit=>busyMask&bit?2048:18);
-  const trial=trace(false,source,table,oki.length>0,lengths,!!pollTicks && !boundaryAttack);
+  const trial=trace(false,source,table,oki.length>0,lengths,!!pollTicks && !boundaryAttack && !rhythm);
   if(pollTicks){
-    const live=trace(false,source,table,true,lengths,!boundaryAttack,true);
+    const live=trace(false,source,table,true,lengths,!boundaryAttack && !rhythm,true);
     // Without worklet reports, compare only through the predicted attack.
     const until=boundaryAttack ? 3*2**(delay-1)+(boundaryAttack===2?12:0) : Infinity;
     const window=run=>JSON.stringify(run.expected.filter(([t])=>t<=until));
@@ -122,7 +122,22 @@ function trace(early,source,table,mixed=false,lengths,boundary=false,live=false)
 const trials=[];
 // SF2CE short-phrase control. Rechecked from MAME timestamps in every trial.
 const edges=[[352,291,248,204],[662,601,558,514],[1391,1330,1287,1243],[2847,2786,2743,2699]];
-if(process.argv[2]==='--mask-lfo'){
+if(process.argv[2]==='--rhythm-lfo'){
+  const limits=[
+    [[726,723,720,718],[180,359,720,1446],[362,723,1448,172],[726,1451,174,354],[1454,177,356,718]],
+    [[726,722,718,715],[180,358,718,1443],[362,722,1446,169],[726,1450,172,351],[1454,176,354,715]],
+    [[726,722,718,713],[180,358,718,1441],[362,722,1446,167],[726,1450,172,349],[1454,176,354,713]],
+    [[726,722,718,713],[180,358,718,1441],[362,722,1446,167],[726,1450,172,349],[1454,176,354,713]]
+  ];
+  for(const [index,count] of [1,4,7,8].entries())for(let rot=0;rot<5;rot++){
+    const rhythm=Array.from({length:4},(_,i)=>rot===0?[3,3,5]:[1+(i+rot-1)%4,5]);
+    const writers=Array.from({length:count-1},(_,i)=>i+2);
+    for(const mask of [0,5,10,15]){
+      const trial=phase('tremolo',true,2,writers,[1,2,3,4],mask,limits[index][rot].map(n=>2*n),0,rhythm);
+      trials.push({...trial,rhythm});
+    }
+  }
+}else if(process.argv[2]==='--mask-lfo'){
   // Independent 2048-byte controls: [first, second] last-idle byte
   // lengths per delay. Keep the fixture independent of dispatch timing.
   const limits=[

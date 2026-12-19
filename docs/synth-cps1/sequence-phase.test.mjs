@@ -251,3 +251,23 @@ test('SF2CE all prior Stop masks with one through eight FM tracks',()=>{
   }
   assert.equal(covered.size,128);
 });
+
+test('SF2CE later attacks use each OKI voice lifetime independently',()=>{
+  const probe=fileURLToPath(new URL('../../scripts/cps1_lfo_probe.mjs',import.meta.url));
+  const trials=JSON.parse(execFileSync(process.execPath,[probe,'--rhythm-lfo']));
+  assert.equal(trials.length,80);
+  for(const {expected,rhythm,busyMask,writers} of trials){
+    if(rhythm[0].length===3){
+      assert.equal(stops(expected,30),busyMask);
+      assert.equal(stops(expected,42),writers.length?busyMask&1:busyMask);
+    }else{
+      for(const [i,[duration]] of rhythm.entries()){
+        const tick=18+3*2**(duration-1);
+        const bit=1<<i;
+        // FM1 only, third voice at update 30: 721 bytes already idle.
+        const expired=!writers.length && i===2 && tick===30;
+        assert.equal(stops(expected,tick),expired?0:busyMask&bit);
+      }
+    }
+  }
+});
