@@ -263,3 +263,27 @@ test('SF2CE independent FM durations and silent rests change poll and OKI retry 
   assert.equal(scans(0xaa,4)[94].retry,1289);
   assert.equal(trials.reduce((n,t)=>n+t.timing.slice(t.manualPoll+2,300).filter(e=>!e.busy).length,0),1381);
 });
+
+test('SF2CE charges GATE and the table lookup even when Key Off shares an attack',()=>{
+  const script=fileURLToPath(new URL('./cps1_fade_probe.mjs',import.meta.url));
+  const trials=JSON.parse(execFileSync(process.execPath,[script,'--loop-gate-work'],
+    {maxBuffer:8*1024*1024}));
+  assert.equal(trials.length,40);
+  const v1=mask=>trials.find(t=>t.fmMask===mask && t.voice===1);
+  // Poll 85 includes three GATE commands. At poll 117 all three attack again.
+  for(const [mask,first,repeat] of [[7,30993,29118],[0x54,30903,29589],[0x49,31011,29697]]){
+    const {timing,fmWrites}=v1(mask);
+    assert.equal(timing[85].interval,first);
+    assert.equal(timing[117].interval,repeat);
+    const data=fmWrites[29];
+    const keys=data.filter((_,i)=>i%2===1 && data[i-1]===8);
+    const expected=[];
+    for(let ch=0;ch<8;ch++)if(mask & (1<<ch)){
+      if(mask!==7)expected.push(ch);
+      expected.push(0x78+ch);
+    }
+    assert.deepEqual(keys,expected);
+  }
+  assert.equal(v1(0x54).timing[93].interval,14833);
+  assert.equal(trials.reduce((n,t)=>n+t.timing.slice(t.manualPoll+2,300).filter(e=>!e.busy).length,0),1385);
+});

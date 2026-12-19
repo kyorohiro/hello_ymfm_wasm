@@ -3137,3 +3137,36 @@ automatic returns matched across 40 local MAME runs. The previous 48
 sparse captures passed on replay. These costs are for the tested
 4.25 loop path with table zero selectors 1–3. Longer rests, different
 gate factors and real-time browser delivery remain separate checks.
+
+### SF2CE independent gates
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-loop-gate-work425`
+or use `node --test scripts/cps1_bus_probe.test.mjs` for the ROM-free regression.
+Reuse the independent rhythm startup and four OKI request phases. At tick
+21 each active FM track issues one GATE before the first divergent note.
+Factors are in ascending active channel order. The first three parts use
+2, 4 and 8 ticks. The fourth alternates a two-tick note and two-tick rest.
+
+| FM masks (hex) | GATE factors (decimal) | V1 intervals at polls 85 / 117 (clocks) |
+| --- | --- | --- |
+| 07, 85 | 127, 191, 223 | 30993 / 29118 |
+| 54, A8 | 128, 192, 224 | 30903 / 29589 |
+| 55, AA | 128, 192, 224, 64 | 38801 / 36803 |
+| 49, 92 | 255, 255, 255 | 31011 / 29697 |
+| 0B, 83 | 1, 64, 128 | 30885 / 29010 |
+
+For mask 07 the former prediction missed 1875 clocks on poll 85,
+exactly three 625-clock GATE operations. Charge each to its FM track.
+With durations d and factors f at the boundary, floor(d × f / 256)
+equals d − 1. The second Key Off then precedes the new attack on
+the same update. At tick 29 mask 54 writes YM register 08 values
+02, 7A, 04, 7C, 06, 7E in hex. The eight-write attack still pays
+the 32-clock table-zero lookup. V1 poll 93 measured 14833 clocks
+instead of the prior 14801. A standalone Key Off pays no such cost.
+
+All 40 local MAME captures matched across 11960 closed intervals,
+29600 non-timer YM register/value pairs in scan order, 40 manual OKI
+triggers and 1385 automatic returns including retry timing. The prior 40
+independent rhythm captures passed on replay. These tests keep the gate
+constant after tick 21. Changes between successive notes, absolute YM
+write offsets and browser delivery are outside this check.

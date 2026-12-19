@@ -149,7 +149,8 @@ function shiftedEffect(groups,voice,sendFrame,effectLength,songFrame=30,tracks=8
   return {timing,manualPoll,latch,origin,shift};
 }
 
-const independent=process.argv[2]==='--loop-independent-work';
+const gated=process.argv[2]==='--loop-gate-work';
+const independent=gated || process.argv[2]==='--loop-independent-work';
 const sparse=independent || process.argv[2]==='--loop-sparse-work';
 const light=sparse || process.argv[2]==='--loop-light-work';
 const songShift=light || process.argv[2]==='--loop-song-work';
@@ -167,7 +168,15 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
   // Each letter is one OKI track. FM7 follows the last tested effect retry.
   const rhythms=['R','T','NN','NNN','NNNN','RTN','NTR','TNR'];
   // Matched widths with different FM neighbours before and between OKI pairs.
-  const masks=independent ? [0x07,0x85,0x54,0xa8,0x55,0xaa,0x0f,0xf0,0x87,0x4b] : [0x85,0x07,0x54,0xa8,0x80,0x01,0x55,0xaa,0x0f,0xf0,0x7f,0xfe];
+  // Factors immediately below and at the final-tick release boundary.
+  const gateSets=new Map([
+    [0x07,[127,191,223]], [0x85,[127,191,223]],
+    [0x54,[128,192,224]], [0xa8,[128,192,224]],
+    [0x55,[128,192,224,64]], [0xaa,[128,192,224,64]],
+    [0x49,[255,255,255]], [0x92,[255,255,255]],
+    [0x0b,[1,64,128]], [0x83,[1,64,128]],
+  ]);
+  const masks=gated ? [...gateSets.keys()] : independent ? [0x07,0x85,0x54,0xa8,0x55,0xaa,0x0f,0xf0,0x87,0x4b] : [0x85,0x07,0x54,0xa8,0x80,0x01,0x55,0xaa,0x0f,0xf0,0x7f,0xfe];
   const layouts=sparse ? masks.flatMap(fmMask=>[1,2,3,4].map(voice=>({
     fmMask,ch:fmMask.toString(2).match(/1/g).length,voice,pattern:''})))
     : light ? [1,2,3,4,5,6,7].flatMap(ch=>[1,2,3,4].map(voice=>({ch,voice,pattern:''})))
@@ -202,8 +211,9 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
       source.length=0;
       let part=0;
       for(let i=0;i<8;i++)if(fmMask & (1<<i)){
+        const controls=gated ? ['GATE '+gateSets.get(fmMask)[part]] : [];
         const rhythm=parts[part++];
-        source.push('TRACK FM'+(i+1),...prefix,...Array.from({length:80},(_,j)=>rhythm[j%rhythm.length]),'END');
+        source.push('TRACK FM'+(i+1),...prefix,...controls,...Array.from({length:80},(_,j)=>rhythm[j%rhythm.length]),'END');
       }
     }
     const bytes=assembleSong(source.join('\n'),options);
