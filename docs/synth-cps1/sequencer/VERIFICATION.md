@@ -4149,3 +4149,33 @@ live dispatch check runs without worklet reports. No audio comparison.
 Prediction is limited to the measured startup, three or four initial
 Stops and the waits above through update 42. Independent sustained
 polyrhythms, effects and other tempos remain outside this test.
+
+### SF2CE independent OKI cycles
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --cycles-lfo`.
+After the common attacks at updates 0 and 6, rotate the four intervals
+3, 6, 12 and 24 across voices. Repeat from update 18 to END at 90.
+FM2 and above end at 18, FM1 releases at 47 and ends at 48. The four
+FM loads (1, 4, 7, 8) and four rotations were first measured with
+2048-byte controls. Near each rotation's measured short-lifetime
+boundary the probe adds 0, 1, 2 or 3 bytes to all four lengths.
+
+Observed timing for this tempo-256 schedule:
+
+- The first possible trigger is 1762 clocks after the poll. Each earlier
+  slot adds 1515 clocks and another 930 if it starts. Each Stop through
+  the current voice adds 44. For voices 2–4 FM1 adds 376 while held,
+  971 at END and zero afterward. The FM END costs at 18 still apply.
+- Every three updates, advance the previous poll residual by 18 clocks
+  plus six per start and two per Stop, wrapping into −18 through +23
+  in steps of 42. The transitions from 45 and 48 add 17 and 5. With
+  eight FM tracks the transition from 18 subtracts 14. These are
+  empirical corrections for this load, not general Z80 instruction costs.
+
+All 64 MAME trials matched 25973 ordered writes, 3392 trigger decisions
+including initial starts, and 1472 poll timestamps at updates 21–87
+in Z80 clocks relative to the initial poll. The comparison checks
+the actual status bit before each start using each voice's previous
+trigger, independently of the predicted Stop. The live dispatch test
+has no worklet reports. Other tempos, changes to the repeating intervals,
+effects and playback after update 87 remain outside this model.

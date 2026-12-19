@@ -102,11 +102,12 @@ function trace(early,source,table,mixed=false,lengths,boundary=false,live=false)
   const audible=new Set(), slots=early?null:lengths?phraseSlots(lengths,live):new OkiSlots425(), expected=[];
   const clock=new PlaybackClock();
   let edge;
+  const polls=[];
   while(!score.ended){
     const frame=mixed?clock.advance(score,{live:true}):score.stepTick();
     if(frame.fault) throw Error(frame.fault.message);
     if(lengths && !live) slots.seek(Math.round(frame.timeMs*44.1));
-    // The second attack is the only OKI dispatch after tick zero.
+    // Only the edge probe has exactly two attacks.
     // Record the nominal mask before production dispatch predicts the poll.
     if(boundary && frame.tick>0 && frame.instructions.some(e=>e.slot==='OKI1' && e.mnemonic==='NOTE')){
       if(edge) throw Error('Unexpected extra attack');
@@ -116,13 +117,29 @@ function trace(early,source,table,mixed=false,lengths,boundary=false,live=false)
       for(const {register,value} of result.writes) expected.push([frame.tick,register,value]);
       for(const byte of result.commands) expected.push([frame.tick,0xf002,byte]);
     }
+    if(slots?.firstPoll?.pollClocks && slots.firstPoll.duration===frame.tick+3)
+      polls.push([slots.firstPoll.duration,slots.firstPoll.pollClocks]);
   }
-  return {early,patch,expected,edge};
+  return {early,patch,expected,edge,polls};
 }
 const trials=[];
 // SF2CE short-phrase control. Rechecked from MAME timestamps in every trial.
 const edges=[[352,291,248,204],[662,601,558,514],[1391,1330,1287,1243],[2847,2786,2743,2699]];
-if(process.argv[2]==='--rhythm-lfo'){
+if(process.argv[2]==='--cycles-lfo'){
+  for(const count of [1,4,7,8])for(let rot=0;rot<4;rot++){
+    const rhythm=Array.from({length:4},(_,i)=>{
+      const shift=(i+rot)%4;
+      return Array(24>>shift).fill(1+shift);
+    });
+    const writers=Array.from({length:count-1},(_,i)=>i+2);
+    const limits=[[180,358,720,1446],[362,723,1448,172],[726,1451,174,354],[1454,177,356,718]];
+    for(let extra=0;extra<4;extra++){
+      const ticks=limits[rot].map(n=>2*(n+extra));
+      const trial=phase('tremolo',true,2,writers,[1,2,3,4],0,ticks,0,rhythm);
+      trials.push({...trial,rhythm,cycles:true});
+    }
+  }
+}else if(process.argv[2]==='--rhythm-lfo'){
   const limits=[
     [[726,723,720,718],[180,359,720,1446],[362,723,1448,172],[726,1451,174,354],[1454,177,356,718]],
     [[726,722,718,715],[180,358,718,1443],[362,722,1446,169],[726,1450,172,351],[1454,176,354,715]],

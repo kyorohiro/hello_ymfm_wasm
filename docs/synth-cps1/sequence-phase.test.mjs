@@ -271,3 +271,28 @@ test('SF2CE later attacks use each OKI voice lifetime independently',()=>{
     }
   }
 });
+
+test('SF2CE repeated OKI cycles keep separate lifetimes through FM1 END',()=>{
+  const probe=fileURLToPath(new URL('../../scripts/cps1_lfo_probe.mjs',import.meta.url));
+  const trials=JSON.parse(execFileSync(process.execPath,[probe,'--cycles-lfo']));
+  assert.equal(trials.length,64);
+  // $06BD Stop masks at updates 18,21,...,87, including the FM1 END at 48.
+  const controls=new Map([
+    [0,'800000000000000000000000'],[1,'81111111D1117111D1111111'],
+    [4,'400000000000000000000000'],[22,'681038107818381078103810'],
+    [33,'C1315111D1117111D1111111'],[63,'9262E262F262E262F262E262'],
+  ]);
+  for(const [i,{expected,polls,rhythm}] of trials.entries()){
+    assert.deepEqual(polls.map(([tick])=>tick),Array.from({length:23},(_,j)=>21+3*j));
+    for(let v=0;v<4;v++){
+      const events=expected.filter(([,reg,val])=>reg===0xf002 && val===129+v);
+      const step=3*2**(rhythm[v][0]-1);
+      const attacks=[0,6,...rhythm[v].map((_,j)=>18+j*step)];
+      assert.deepEqual(events.map(([tick])=>tick),attacks.flatMap(t=>[t,t]));
+    }
+    if(controls.has(i)){
+      const masks=Array.from({length:24},(_,j)=>stops(expected,18+3*j).toString(16));
+      assert.equal(masks.join('').toUpperCase(),controls.get(i));
+    }
+  }
+});

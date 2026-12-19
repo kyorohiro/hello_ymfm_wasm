@@ -344,19 +344,24 @@ function denseStartup425(rows,slots,phrases) {
 // Store separate end times so a later trigger only replaces its own voice.
 function rhythmPoll425(rows,slots,phrases,state) {
   const {duration,mask,count}=state;
-  if(![1,4,7,8].includes(count) || duration>=42 || (duration===18 && state.skew < -2))return null;
+  if(![1,4,7,8].includes(count) || duration>=87 || (duration===18 && state.skew < -2))return null;
   const voices=state.voices?.slice() ?? Array(4).fill(null);
   const notes=rows.filter(r=>r.slot.startsWith('OKI'));
+  const cycling=state.cycling || (duration===21 && notes.length===1 && notes[0].durationTicks===3);
   if(duration===18){
     const ends=rows.filter(r=>r.mnemonic==='END' && r.slot.startsWith('FM') && r.slot!=='FM1');
     if(ends.length!==count-1 || rows.length!==count+3 || notes.length!==4)return null;
     const waits=notes.map(r=>r.durationTicks);
     if(!waits.every(t=>t===12) && ![3,6,12,24].every(t=>waits.includes(t)))return null;
+  }else if(cycling){
+    const end=duration===48 ? 1 : 0;
+    if(rows.length!==notes.length+end || (end && !rows.some(r=>r.slot==='FM1' && r.mnemonic==='END')))
+      return null;
   }else if(!state.voices || notes.length!==rows.length ||
       notes.some(r=>r.durationTicks!==(notes.length===4?12:48)))return null;
   // At update 18 the first retrigger's Stops shift the idle pass
   // by 44 mod 42 clocks each (measured at three and four Stops).
-  const residual=duration===18 ? {1:-15,4:12,7:-3,8:20}[count]+state.skew : 0;
+  const residual=duration===18 ? {1:-15,4:12,7:-3,8:20}[count]+state.skew : cycling ? state.residual : 0;
   let extra=0;
   for(let i=0;i<4;i++){
     const note=notes.find(r=>r.slot==='OKI'+(i+1));
@@ -368,20 +373,31 @@ function rhythmPoll425(rows,slots,phrases,state) {
     const id=note.okiPreview?.phrase;
     if(note.mnemonic!=='NOTE' || note.okiPreview?.tied || note.okiAttenuation===null ||
         !id || !phrases.includes(id) || ![3,6,12,24,48].includes(note.durationTicks))return null;
+    if(cycling && voices[i]?.wait!==note.durationTicks)return null;
     if(mask&(1<<i))extra+=44;
     // FM END adds 784 clocks per intervening track. With 7 or 8
     // tracks a timer service also intervenes before voice four.
     const ended=duration===18 ? Math.min(Math.max(0,2*i-1),count-1) : 0;
-    const base=notes.length===1 ? [1762,3653,5168,6683] : [1762,4583,7028,9473];
-    const start=base[i]+784*ended+(ended===5?570:0)+extra;
-    voices[i]={due:duration+note.durationTicks,
+    // Each preceding start costs 930 clocks beyond the waiting path.
+    // FM1 contributes 376 while held and 971 on its final update.
+    const earlier=notes.filter(r=>Number(r.slot.slice(3))<=i).length;
+    const lead=i===0 || duration>48 ? 0 : duration===48 ? 971 : 376;
+    const start=1762+1515*i+lead+930*earlier+784*ended+(ended===5?570:0)+extra;
+    voices[i]={due:duration+note.durationTicks,wait:note.durationTicks,
       end:nibble425(count,pollGrid425(count,duration)+residual+start)+2*slots.phraseLength(id)};
   }
   const next=Math.min(...voices.map(v=>v.due));
-  if(next>42)return null;
-  const at=nibble425(count,pollGrid425(count,next));
+  if(next>(cycling?87:42))return null;
+  // Observed three-update cadence, modulo the 42-clock idle loop.
+  // FM1 releases at 47 then exits at 48. See VERIFICATION.md.
+  const fmWork=duration===45?17:duration===48?5:0;
+  const carry=duration===18 && count===8 ? -14 : 0;
+  const advance=18+6*notes.length+extra+fmWork+carry;
+  const nextResidual=next-duration===3 ? (residual+advance+18)%42-18 : 0;
+  const at=nibble425(count,pollGrid425(count,next)+nextResidual);
   const busy=voices.reduce((bits,v,i)=>v.end>at?bits|(1<<i):bits,0);
-  return {duration:next,mask:busy,count,voices,second:true};
+  return {duration:next,mask:busy,count,voices,second:true,cycling,residual:nextResidual,
+    pollClocks:pollGrid425(count,next)+nextResidual};
 }
 
 function followingPoll425(rows,slots,phrases,state) {
