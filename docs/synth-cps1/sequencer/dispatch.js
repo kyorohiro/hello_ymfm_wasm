@@ -68,6 +68,46 @@ function fmWorkClocks(registers,ch) {
   return 0;
 }
 
+// Measured SF2CE $D047 update intervals, excluding timer service.
+// See VERIFICATION.md "SF2CE polling between attacks". The idle loop
+// advances in whole 42-clock passes, retaining the remainder across notes.
+const timerWork=14336-570;
+function poll425(work) {
+  return work+42*Math.max(0,Math.ceil((745-work)/42));
+}
+
+function regular425(rows,fmCount) {
+  const tracks=new Set(rows.map(row=>row.slot));
+  const okiCount=tracks.size-fmCount;
+  if(!tracks.has('OKI1') || okiCount<3 || okiCount>4)return null;
+  for(const slot of tracks) {
+    const setup=rows.filter(r=>r.slot===slot);
+    const opcodes=slot.startsWith('FM')?'TEMPO INSTR OCTAVE GATE REST':'TEMPO INSTR REST';
+    if(setup.map(r=>r.mnemonic).join(' ')!==opcodes || setup.at(-1).bytes[0]!==32)return null;
+  }
+  const f=8-fmCount, o=4-okiCount;
+  const origin=13519-114*(f+o);
+  const load=104002-8915*f-2238*o;
+  const wait=28362-431*f-296*o;
+  return {tracks,f,o,next:3,phase:poll425(origin+load+2*wait-11*timerWork)};
+}
+
+function advance425(state,first,stops) {
+  const {f,o}=state;
+  const attack=87154-7315*f-1226*o+(first?0:246*(8-f))+44*stops;
+  const release=28834-490*f-296*o;
+  const wait=30314-675*f-296*o;
+  state.phase=poll425(state.phase+attack+release+wait-12*timerWork);
+  state.next+=3;
+}
+
+function regularPhase425(state,stop) {
+  // $D047 to V1 select is 1557 clocks. Align the unrounded origin
+  // with the elapsed helper's timer threshold (13936 vs fitted 13931).
+  const alignment=13936-13931;
+  return (state.phase+1557+alignment-(stop?116:0))%timerWork;
+}
+
 // Fitted startup phase for the measured TEMPO 256 / three-tick lead-in.
 // Keep the normal phase outside the dense initial FM setup path.
 function startup425(rows) {
@@ -87,11 +127,12 @@ function startup425(rows) {
   if(fm.size<6 || !rows.some(r=>r.mnemonic==='TEMPO') ||
       [...fm].some(slot=>!rests.has(slot) || !gates.has(slot) || !octaves.has(slot)))return null;
   // Six loaded FM channels and four initialized OKI tracks give 4592.
-  return {fm,phase:4592+(fm.size-6)*9893+setup-4*2946};
+  return {fm,regular:regular425(rows,fm.size),phase:4592+(fm.size-6)*9893+setup-4*2946};
 }
 
 function entryPhase425(frame,slots,target,stop) {
   const startup=slots.startup;
+  if(startup?.regular && target===1)return regularPhase425(startup.regular,stop);
   if(!startup || target>2 || (frame.tick!==3 && frame.tick!==6))return;
   const {fm,phase}=startup;
   // Two FM tracks are visited before V2. The second attack includes Key Off.
@@ -100,7 +141,7 @@ function entryPhase425(frame,slots,target,stop) {
     clocks+=1333;
     for(const slot of ['FM1','FM2'])if(fm.has(slot))clocks+=frame.tick===3?320:566;
   }
-  return clocks%13766;
+  return clocks%timerWork;
 }
 
 // The worklet consumes relative clock delays at command byte offsets.
@@ -117,11 +158,22 @@ export function appendOkiBatch(commands,delays,group) {
 // A retry is a second select/trigger pair, never another stop or score fetch.
 export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,slots) {
   // A manual Step may have sent the first pair in a previous batch.
-  let intervening, previousRetry, phase;
+  let intervening, previousRetry, phase, stops=0, starts=0;
   if(slots && !frame.subtick) {
-    if(!frame.tickComplete || frame.tick>6)slots.startup=null;
+    if(!frame.tickComplete)slots.startup=null;
     else if(frame.tick===0)slots.startup=startup425(frame.instructions);
-    else if(frame.tick===3 && slots.startup && slots.mask)slots.startup.phase+=2730;
+    else if(slots.startup) {
+      const regular=slots.startup.regular;
+      if(regular) {
+        const due=frame.tick===regular.next;
+        const valid=due ? frame.instructions.length===regular.tracks.size &&
+          frame.instructions.every(r=>regular.tracks.has(r.slot) && r.mnemonic==='NOTE' &&
+            (r.bytes[0]>>5)===1) : !frame.instructions.length;
+        if(!valid || slots.mask)slots.startup.regular=null;
+      }
+      if(frame.tick>6 && !slots.startup.regular)slots.startup=null;
+      else if(frame.tick===3 && slots.mask)slots.startup.phase+=2730;
+    }
   }
   function takeRetry() {
     const {item,commands,voice:target} = slots.retry;
@@ -160,7 +212,8 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
       // A busy start follows its Stop even for the first slot in a batch.
       const stop=result.commands.length===3;
       if(!previousRetry)phase=entryPhase425(frame,slots,target,stop);
-      if(stop) result.restartClocks=160;
+      starts++;
+      if(stop){stops++; result.restartClocks=160;}
       if(previousRetry && previousRetry.target<target) {
         let clocks=stop?1747:1863;
         // After retry V1 the driver visits FM2, OKI2, FM3, FM4, OKI3...
@@ -178,7 +231,12 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
     yield [item,result];
   }
   if (slots?.retry && frame.tickComplete) yield takeRetry();
-  if(slots?.startup && !frame.subtick && frame.tick===3) {
+  const regular=slots?.startup?.regular;
+  if(regular && !frame.subtick && frame.tick===regular.next) {
+    if(starts===4-regular.o)advance425(regular,frame.tick===3,stops);
+    else slots.startup.regular=null;
+  }
+  if(slots?.startup && !slots.startup.regular && !frame.subtick && frame.tick===3) {
     // Only the eight-FM case still exhibited backlog at the second attack.
     const state=slots.startup;
     if(state.fm.size<8)slots.startup=null;

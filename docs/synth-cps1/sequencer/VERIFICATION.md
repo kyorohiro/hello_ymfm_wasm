@@ -2040,3 +2040,62 @@ The [dispatcher](dispatch.js) uses a fitted model for full ticks with TEMPO 256,
 | Separate nonconsecutive FM layouts, 8 configurations | 142 | 144 |
 
 The phase set includes a repeat of the original eight-FM four-OKI short sample case. In the first two sets every remaining discrepancy is batch 3, event 3 with phase 2337 instead of the ordinary 2320. MAME measured 26508 clocks and the preview predicted 25938. The separate layouts also had two offsets early by 570 clocks. The estimates do not reproduce individual instruction boundaries or host audio latency. Tests compare offsets before rounding to audio frames.
+
+### SF2CE polling between attacks
+
+Run these synthetic 4.25 scores against the local SF2CE Z80 driver under
+MAME 0.289 with the same ROM and probe setup as above.
+
+```sh
+python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-steady425
+python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-alternate425
+```
+
+Both probes issue twelve attacks three ticks apart at TEMPO 256 with six
+to eight FM tracks and three or four OKI tracks. Two-byte samples finish
+before the next attack. The 2048-byte case exercises Stop and restart.
+Compare each subsequent OKI write time to the first write of its batch,
+in Z80 clocks before conversion to audio frames.
+
+We observed writes to $D047 at PC $00CA relative to the periodic YM $14
+timer writes. Removing 570 clocks per service leaves 13766 work clocks
+per 14336-clock period. Idle waits advance in multiples of 42 clocks.
+Using the most recent timer write as a fresh origin loses the remainder.
+For example, attacks 10 and 11 of the eight-FM, four-OKI short case both
+started 2330 clocks after that write, but the third offset changed from
+25938 to 26508 clocks.
+
+The [dispatch estimate](dispatch.js) fits whole update intervals. Let f
+and o count missing FM and OKI tracks. P(x) adds the fewest nonnegative
+42-clock passes needed to reach at least 745. Starting at tick 3, retain
+the unrounded phase across attacks.
+
+```
+origin  = 13519 - 114*(f+o)
+load    = 104002 - 8915*f - 2238*o
+lead    = 28362 - 431*f - 296*o
+phase   = P(origin + load + 2*lead - 11*13766)
+attack  = 87154 - 7315*f - 1226*o + 44*stops
+          plus 246*(8-f) after the first attack
+release = 28834 - 490*f - 296*o
+wait    = 30314 - 675*f - 296*o
+next    = P(phase + attack + release + wait - 12*13766)
+```
+
+V1 select follows the update by 1557 clocks, or Stop by 1441.
+A five-clock alignment maps the fitted boundary of 13931 to the existing
+13936 threshold. These are empirical timing estimates. The model drops
+out on a cadence change, other score commands or effect ownership.
+
+| Probe | Configurations | Exact offsets / compared |
+| --- | ---: | ---: |
+| Steady | 12 | 1095 / 1095 |
+| Alternate FM and OKI layouts used during fitting | 12 | 918 / 918 |
+| Additional nonconsecutive FM layouts with all four OKI tracks after fitting | 4 | 424 / 424 |
+| Previous retry, active, skipped and mixed sets | 98 | 1362 / 1362 |
+| Previous phase and separate layout sets | 20 | 324 / 324 |
+
+Totals include the previously noted repeated fixture. The six prior
+one-service differences are resolved in this comparison. Absolute song
+latency, other tempos, different FM workloads and longer runs remain
+unverified.

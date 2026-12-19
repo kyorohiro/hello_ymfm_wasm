@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {sf2ceElapsed} from './timed-audio.js';
 import {createSequenceApi} from './sequencer/code-api.js';
 
 test('OKI audio-clock loops, interruptions, and stops',async t=>{
@@ -147,29 +148,43 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
     assert.equal(batches.at(-1)[2].clocks,5780);
     song.stop();
   });
-  await t.test('dense SF2CE startup shifts the first retry and then settles',async()=>{
+  await t.test('dense SF2CE attacks retain the idle polling remainder',async()=>{
     const rom=new Uint8Array(0x40000);
     rom.set([0,16,0,0,16,1],8);
     const audio=new Processor(), batches=[];
+    let lastTicket;
     const send=data=>audio.port.onmessage({data});
     const api=createSequenceApi({
       prepare:rom=>send({rom,epoch:1}),
       write(_,commands,ticket,loops,retries){
         if(!commands.length)return;
+        lastTicket=ticket;
         send({commands,ticket,loops,retries});
-        batches.push({phase:retries[0].phase,delay:audio.queued[0].delay});
+        const phase=retries[0].phase;
+        const work=retries.slice(0,3).reduce((sum,r)=>sum+r.clocks,0);
+        batches.push({phase,delay:audio.queued[0].delay,elapsed:sf2ceElapsed(work,commands,phase)});
       },
       stop:()=>send({epoch:2,commands:[120]})
     });
-    const notes=[['REST',1],['NOTE',13,1],['NOTE',14,1],['NOTE',15,1],['REST',1],['END']];
+    const notes=[['REST',1],...Array.from({length:12},(_,i)=>['NOTE',13+i%3,1]),['REST',1],['NOTE',13,1],['END']];
     const tracks={};
     for(let i=1;i<=8;i++)tracks['FM'+i]=[['TEMPO',256],['INSTR',0],['OCTAVE',3],['GATE',192],...notes];
     for(let i=1;i<=4;i++)tracks['OKI'+i]=[['TEMPO',256],['INSTR',0],...notes];
     const song=api.sequence.create(tracks,{okiMode:'driver',sampleBank:rom});
-    for(let i=0;i<=9;i++)await song.step();
+    for(let i=0;i<=42;i++){
+      await song.step();
+      if(lastTicket!==undefined){
+        api.reportOki(lastTicket,0);
+        lastTicket=undefined;
+      }
+    }
     assert.equal(batches[0].delay,Math.round(48000*(7783+570)/3579545));
     assert.ok(batches[1].phase<batches[0].phase);
-    assert.equal(batches[2].phase,undefined);
+    // Twelve measured trigger offsets, then a REST breaks the cadence.
+    assert.deepEqual(batches.slice(0,12).map(b=>b.elapsed),[
+      25770,26508,26508,25938,25938,25938,25938,25938,25938,25938,26508,26508
+    ]);
+    assert.equal(batches[12].phase,undefined);
     song.stop();
     messages.length=0;
   });
