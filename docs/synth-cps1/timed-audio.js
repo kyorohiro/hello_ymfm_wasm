@@ -162,6 +162,10 @@ export function resetTiming(channels,commands=[],timeMs){
     const phase={48:6327,96:3498,192:3498,384:3517}[timeMs];
     if(phase!==undefined)firstTimer=phase-(extra[1]-1112);
   }
+  // Six FM tracks leave less backlog. At update 3 the first timer
+  // write follows FM3 instead of preceding it (SF2CE repeat probe).
+  if(timeMs===48 && started===15 && channels.length===5 && channels.every((ch,i)=>ch===i+1))
+    firstTimer=10398-(extra[1]-1112);
   let service=firstTimer-395, clocks=0;
   return channels.map((ch,i)=>{
     if(i){

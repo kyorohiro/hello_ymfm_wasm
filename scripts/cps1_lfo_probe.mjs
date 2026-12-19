@@ -53,7 +53,7 @@ function tied(early,mode,competing){
 }
 
 // Only bit 1 differs between each pair. FM2 never loads the shared depths.
-function phase(mode,reset,delay,writers=[2],oki=[],busyMask,pollTicks){
+function phase(mode,reset,delay,writers=[2],oki=[],busyMask,pollTicks,boundaryAttack=0){
   const table=demoLfoBank('4.25',mode);
   table.set(demoFm425.slice(0,40),40);
   if(reset) table[41]=2;
@@ -62,13 +62,16 @@ function phase(mode,reset,delay,writers=[2],oki=[],busyMask,pollTicks){
     source.push('TRACK FM'+ch,'TEMPO 256','GATE 192','INSTR 1','REST '+delay,'NOTE 13, 3','END');
   for(const voice of oki)
     source.push('TRACK OKI'+voice,'TEMPO 256','INSTR '+voice,
-      busyMask===undefined?'REST '+delay:'NOTE 13, '+delay,'NOTE 13, 3','END');
+      busyMask===undefined?'REST '+delay:'NOTE 13, '+delay,'NOTE 13, 3',...(boundaryAttack?['NOTE 13, 3']:[]),'END');
   const lengths=pollTicks?pollTicks.map((ticks,i)=>Math.floor(ticks/2)+((busyMask>>i)&1)):
     busyMask===undefined?undefined:[1,2,4,8].map(bit=>busyMask&bit?2048:18);
-  const trial=trace(false,source,table,oki.length>0,lengths,!!pollTicks);
+  const trial=trace(false,source,table,oki.length>0,lengths,!!pollTicks && !boundaryAttack);
   if(pollTicks){
-    const live=trace(false,source,table,true,lengths,true,true);
-    if(JSON.stringify(live.expected)!==JSON.stringify(trial.expected))throw Error('Live and replay commands differ');
+    const live=trace(false,source,table,true,lengths,!boundaryAttack,true);
+    // Without worklet reports, compare only through the predicted attack.
+    const until=boundaryAttack ? 3*2**(delay-1)+(boundaryAttack===2?12:0) : Infinity;
+    const window=run=>JSON.stringify(run.expected.filter(([t])=>t<=until));
+    if(window(live)!==window(trial))throw Error('Live and replay commands differ');
   }
   const attack=trial.expected.find(([,r])=>r===1)?.[0];
   const commands=trial.expected.filter(([t,r])=>t===attack && r===0xf002).map(([, ,byte])=>byte);
@@ -119,7 +122,25 @@ function trace(early,source,table,mixed=false,lengths,boundary=false,live=false)
 const trials=[];
 // SF2CE short-phrase control. Rechecked from MAME timestamps in every trial.
 const edges=[[352,291,248,204],[662,601,558,514],[1391,1330,1287,1243],[2847,2786,2743,2699]];
-if(['--restart-lfo','--edge-lfo'].includes(process.argv[2])){
+if(process.argv[2]==='--repeat-lfo'){
+  // Last idle byte lengths from independent 18-byte MAME controls.
+  const limits=[
+    [[150,119,115,110],[332,301,297,292],[696,665,661,657],[1424,1393,1389,1385],[726,715,712,709]],
+    [[149,119,97,93],[331,301,279,275],[696,665,644,640],[1424,1393,1372,1368],[726,715,695,693]],
+    [[157,126,105,83],[331,300,279,257],[696,665,644,622],[1424,1393,1372,1350],[726,715,695,676]],
+    [[176,145,124,102],[331,300,279,257],[695,665,643,621],[1423,1393,1371,1349],[726,715,695,676]],
+  ];
+  for(const count of [2,4,6,8]){
+    for(const [index,bytes] of limits[count/2-1].entries()){
+      const delay=Math.min(index+1,4);
+      for(const mask of [5,10]){
+        const trial=phase(delay%2?'vibrato':'tremolo',true,delay,Array.from({length:count-1},(_,i)=>i+2),
+          [1,2,3,4],mask,bytes.map(n=>2*n),index===4?2:1);
+        trials.push({...trial,boundaryAttack:index===4?2:1});
+      }
+    }
+  }
+}else if(['--restart-lfo','--edge-lfo'].includes(process.argv[2])){
   for(const [mode,delay] of [['vibrato',1],['tremolo',2],['vibrato',3],['tremolo',4]])
     for(let mask=0;mask<16;mask++)
       trials.push(phase(mode,true,delay,[2,3,4,5,6,7,8],[1,2,3,4],mask,

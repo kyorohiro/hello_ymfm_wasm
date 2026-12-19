@@ -266,20 +266,41 @@ function controlClocks425(item) {
 }
 
 // A retry is a second select/trigger pair, never another stop or score fetch.
-// SF2CE dense startup with a sustained FM1 and seven resting FM tracks.
-// See VERIFICATION.md, SF2CE sample-end boundaries during phase resets.
-// The initial load overruns Timer A. Four scans per update catch up
-// until the timer grid becomes the limiting factor (±21 idle clocks).
-export function densePollTicks425(updates) {
-  const work=91470+6349*2+6919+(updates-1)*(9944+6349*2+6919);
-  const poll=Math.max(work,updates*4*14336-27092);
-  const nibble=clocks=>Math.floor(0.148+clocks*7575/3579545);
-  // First select/trigger, then one loaded FM pair between voices.
-  return [3868,32858,53065,73842].map(start=>nibble(poll)-nibble(start));
+// SF2CE startup with a sustained FM1 and resting FM pairs.
+// See VERIFICATION.md, SF2CE repeated attacks with fewer FM tracks.
+export function densePollTicks425(updates,count=8,second=false) {
+  const missing=(8-count)/2;
+  const grid=t=>t*4*14336-27092+228*missing;
+  const work=91470+6349*2+6919+(updates-1)*(9944+6349*2+6919)-18178*missing;
+  const poll=Math.max(work,grid(updates));
+  const phase=[0.7006,0.1831,0.6656,0.1481][count/2-1];
+  const nibble=clocks=>Math.floor(phase+clocks*7575/3579545);
+  if(second){
+    // 24-update lead, no Stops, then a 12-update note on all tracks except FM1.
+    const starts=[1762,12081,count>=4?30662:15096,count>=6?48673:count>=4?33107:17541];
+    return starts.map(start=>nibble(grid(updates+12))-nibble(poll+start));
+  }
+  const starts=[3868,32858];
+  starts.push(count>=4?53065:starts[1]+3981);
+  starts.push(count>=6?73842:starts[2]+3981);
+  return starts.map(start=>nibble(poll)-nibble(start));
+}
+
+function pollMask425(rows,slots,phrases,elapsed,duration) {
+  let mask=0;
+  for(let i=0;i<4;i++){
+    const note=rows.find(item=>item.slot==='OKI'+(i+1) && item.mnemonic==='NOTE');
+    const id=note?.okiPreview?.phrase;
+    if(!id || note.durationTicks!==duration || note.okiAttenuation===null ||
+        note.okiPreview.tied || !phrases.includes(id))return null;
+    if(2*slots.phraseLength(id)>elapsed[i])mask|=1<<i;
+  }
+  return mask;
 }
 
 function denseStartup425(rows,slots,phrases) {
-  if(!slots.rom || slots.mask || slots.busy || rows.length!==45)return null;
+  const count=(rows.length-13)/4;
+  if(!slots.rom || slots.mask || slots.busy || ![2,4,6,8].includes(count))return null;
   const track=name=>rows.filter(item=>item.slot===name);
   const lead=track('FM1');
   const duration=track('OKI1')[2]?.durationTicks;
@@ -289,20 +310,23 @@ function denseStartup425(rows,slots,phrases) {
     items[1].bytes[1]===gate && items[2]?.fmPatch?.writes.length===count;
   if(!setup(lead,255,26) || lead[3]?.mnemonic!=='OCTAVE' || lead[4]?.mnemonic!=='NOTE' ||
       lead[4].durationTicks!==48)return null;
-  for(let ch=2;ch<=8;ch++){
+  for(let ch=2;ch<=count;ch++){
     const fm=track('FM'+ch);
     if(!setup(fm,192,21) || fm[3]?.mnemonic!=='REST' || fm[3].durationTicks!==duration)return null;
   }
-  const elapsed=densePollTicks425(duration);
-  let mask=0;
-  for(let i=0;i<4;i++){
-    const [speed,instr,note]=track('OKI'+(i+1));
-    const id=note?.okiPreview?.phrase;
-    if(!tempo(speed) || instr?.mnemonic!=='INSTR' || note?.mnemonic!=='NOTE' ||
-        note.durationTicks!==duration || note.okiAttenuation===null || !phrases.includes(id))return null;
-    if(2*slots.phraseLength(id)>elapsed[i])mask|=1<<i;
+  for(let i=1;i<=4;i++){
+    const [speed,instr]=track('OKI'+i);
+    if(!tempo(speed) || instr?.mnemonic!=='INSTR')return null;
   }
-  return {duration,mask};
+  const mask=pollMask425(rows,slots,phrases,densePollTicks425(duration,count),duration);
+  return mask===null ? null : {duration,mask,count};
+}
+
+function followingPoll425(rows,slots,phrases,{duration,mask,count}) {
+  if(duration!==24 || mask || rows.length!==count+3 ||
+      !rows.every(r=>r.mnemonic==='NOTE' && r.durationTicks===12))return null;
+  const next=pollMask425(rows,slots,phrases,densePollTicks425(duration,count,true),12);
+  return next===null ? null : {duration:36,mask:next,count};
 }
 
 export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,slots) {
@@ -352,9 +376,10 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
     if(frame.tickComplete && frame.tick===0)slots.firstPoll=denseStartup425(frame.instructions,slots,phrases);
     else if(slots.firstPoll){
       const {duration,mask}=slots.firstPoll;
-      if(frame.tick===duration && !slots.mask && frame.timeMs===16*duration)
+      if(frame.tick===duration && !slots.mask && frame.timeMs===16*duration){
         slots.savedBusy=mask;
-      if(frame.tick>=duration || slots.mask || frame.instructions.length || frame.updates?.length)
+        slots.firstPoll=followingPoll425(frame.instructions,slots,phrases,slots.firstPoll);
+      }else if(frame.tick>=duration || slots.mask || frame.instructions.length || frame.updates?.length)
         slots.firstPoll=null;
     }
   }

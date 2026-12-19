@@ -4013,3 +4013,36 @@ Only the first simultaneous retrigger after the measured eight-FM,
 four-OKI setup at tempo 256 is covered. Effects, incomplete steps and
 intervening commands invalidate the prediction. Other layouts and
 later attacks continue to use the existing status source.
+
+### SF2CE repeated attacks with fewer FM tracks
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --repeat-lfo`.
+Keep FM1 held and populate contiguous FM tracks up to 2, 4, 6 or 8.
+All four OKI tracks attack at update 0, again at 3, 6, 12 or 24,
+then 12 updates later. The original 16 control runs used 18-byte
+samples. The probe's byte limits come from converting each control's
+$06E1 and subsequent $05D9 timestamps to OKI ticks as above. Add one
+byte on alternating voices (masks 5 and 10) to straddle a boundary.
+
+| FM tracks | OKI triggers from initial poll, Z80 clocks | Initial OKI phase | Triggers from update 24 poll, no Stops |
+|---|---|---:|---|
+| 2 | 3868, 32858, 36839, 40820 | 0.7006 | 1762, 12081, 15096, 17541 |
+| 4 | 3868, 32858, 53065, 57046 | 0.1831 | 1762, 12081, 30662, 33107 |
+| 6 | 3868, 32858, 53065, 73842 | 0.6656 | 1762, 12081, 30662, 48673 |
+| 8 | 3868, 32858, 53065, 73842 | 0.1481 | 1762, 12081, 30662, 48673 |
+
+The empirical grid moves 228 clocks later per missing FM pair.
+At update 3 the six-track poll followed the first by 152031 clocks,
+18178 earlier than with eight tracks. The two- and four-track runs
+were already on the grid. Only the byte boundary is predicted here.
+The six-track timer write at 48 ms came 10354 or 10398 clocks after
+the first reset depending on the OKI1 Stop. Moving that service past
+FM3 corrected a 570-clock error in the relative reset offsets.
+
+MAME matched all 40 runs, including 8712 ordered writes, 160 reset
+pulses and 320 per-voice decisions across both retriggers. 32 runs
+targeted the first boundary. Eight targeted the second at update 36
+after an idle update 24 restart. The live dispatch comparison stops
+at the targeted attack since it has no worklet reports. The model
+still falls back for a second boundary following Stops, other lead
+durations, odd FM counts and subsequent repeats. No audio comparison.
