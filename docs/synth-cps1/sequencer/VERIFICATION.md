@@ -2939,7 +2939,7 @@ schedule. Other song start phases and host delivery jitter remain open.
 
 Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-loop-song-work425`
 or `node --test scripts/cps1_bus_probe.test.mjs` for the ROM-free regression.
-The same synthetic eight-track load starts on frames 31–42 instead of
+The original matrix (expanded below) starts the synthetic eight-track load on frames 31–42 instead of
 30. Send the 63-byte effect on frame 61 for all twelve starts and on
 frame 57 for starts 31–38, testing each of the four slots separately.
 
@@ -2972,6 +2972,56 @@ All 39200 intervals from poll 62 to 552 matched in Z80 clocks. All 80
 manual pairs and 4512 automatic returns matched in poll, command order,
 trigger and retry offsets. The previous 64 frame-30 runs still passed.
 These are offline comparisons. No MAME video timing is imposed on the
-browser. Exploratory starts on frames 24–29 already showed FM work on
-poll 1 and different startup intervals. They are outside this model and
-are not counted as passes.
+browser. The initial observation of FM activity on poll 1 for frames 24–29
+included a pre-command scan at frame 29. See the corrected alignment below.
+
+### SF2CE first-poll FM startup
+
+The expanded `--oki-loop-song-work425` probe counts polls after the Z80
+reads song 1 at $F008 (PC $0044). Frame 29 has an OKI read and FM
+writes after the host sends the command but **before** this latch read.
+Including them misidentified the first song update as poll 1 instead of
+poll 4. Frame 30 remains covered by `--oki-loop-shift-work425`.
+
+| Song frame | First FM update poll | Effect frame |
+| --- | --- | --- |
+| 22–23 | 2 | 61 |
+| 24–28 | 1 | 61 |
+| 29 | 4 | 61 |
+| 31–34 | 4 | 57 and 61 |
+| 35–38 | 3 | 57 and 61 |
+| 39 | 3 | 61 |
+| 40–44 | 2 | 61 |
+| 45–48 | 1 | 68 |
+
+For signed timer count p relative to frame 30, use floor(p/4) and a
+nonnegative remainder for the two drift terms in the previous study.
+The frame-30 first poll is at 0.520479837521222 s. The calibrated CPU
+debt there is 48770 clocks before drift. The model now accumulates the
+first 61 intervals instead of assuming a fixed delay to poll 62.
+
+Counting timer reads between polls and subtracting 570 clocks per
+service gave these CPU costs. The per-track column divides the excess
+over the 6051-clock update baseline by eight. These are fitted costs
+for this score, not measurements on a single track.
+
+| Update | CPU clocks | Per track | FM address writes excluding timers |
+| --- | ---: | ---: | ---: |
+| Setup | 68747 | 7837 | 176 |
+| Two waits, each | 8587 | 317 | 0 |
+| First attack with table change | 67211 | 7645 | 56 |
+| Release | 10555 | 563 | 8 |
+| Repeated attack | 64187 | 7267 | 56 |
+
+When setup falls on poll 1, another attack fits on poll 61. It replaces
+6197 clocks of ordinary work with 64187 and adds four timer services.
+The resulting 60270 extra clocks explain the increase from 856659 to
+916929 clocks. The separate frame 45–48 runs also reproduced this path.
+
+Across 136 runs (four slots each), the first 61 intervals and FM write
+counts matched in all 8296 scans. Through poll 552 for song frames up to
+42 and poll 512 thereafter, all 73976 intervals matched in clocks, as
+did the command order and offsets of 136 manual starts and 7432 returns.
+The last poll is a boundary, not a counted start. This checks address
+counts during startup, not every FM data byte. The calibration is confined
+to the offline eight-track fixture and does not change browser playback.

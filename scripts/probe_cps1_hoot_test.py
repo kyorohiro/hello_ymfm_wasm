@@ -80,10 +80,18 @@ class Retry425Test(unittest.TestCase):
 
     def test_song_shift_rejects_wrong_fm_phase_and_poll_origin(self):
         trial=dict(voice=1,songFrame=35,sendFrame=57,shift=1,origin=1,
-                   manualPoll=88,overloaded=True)
+                   manualPoll=88,overloaded=True,timing={i:dict(interval=0) for i in range(1,62)})
         polls=['CPS1BUS 0 0 05D9 R F002 F0']*62
-        for position,error in [(4,'first FM update'),(3,'BGM origin')]:
-            lines=polls[:position]+['CPS1BUS 0 0 06A0 W F000 20']+polls[position:]
+        for position,error in [(4,'FM write count'),(3,'BGM origin')]:
+            # The first scan belongs to an older request, before the latch.
+            fm='CPS1BUS 0 0 06A0 W F000 20'
+            lines=polls[:1]+[fm,'CPS1BUS 0 0 0044 R F008 01']
+            for i,line in enumerate(polls,1):
+                lines.append(line)
+                if i==position:
+                    lines.extend([fm]*176)
+                if i>=15 and (i-15)%4==0:
+                    lines.extend([fm]*(56 if (i-15)%8==0 else 8))
             with self.assertRaisesRegex(ValueError,error):
                 check_loop_work425('\n'.join(lines),trial,check_busy=True)
 

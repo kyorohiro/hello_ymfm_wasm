@@ -90,14 +90,33 @@ function shiftedEffect(groups,voice,sendFrame,duration,songFrame=30){
   // First timer read after the BGM request, relative to the frame-30 run.
   const frames=songFrame-30;
   const periods=Math.ceil((frames*0.016768*hz-11483)/sf2cePeriod);
-  const shift=periods%4;
+  const shift=(periods%4+4)%4;
   // Idle passes are 42 clocks. The initial counter phase changes which
   // pass can start the song. See VERIFICATION.md for the fitted range.
-  const drift=((6-2*frames-19*shift)%42+42)%42-6;
-  const origin=0.75980047743494+(periods*sf2cePeriod+drift)/hz;
+  const drift=((6-2*Math.floor(periods/4)-19*shift)%42+42)%42-6;
+  const firstPoll=0.520479837521222+(periods*sf2cePeriod+drift)/hz;
+  // Eight-track fixture. Incremental clocks per track on update scans:
+  // instrument setup, two waits and first attack (table switch).
+  const startup=[7837,317,317,7645];
+  let now=0,late=48770+drift;
+  for(let i=1;i<62;i++){
+    const phase=(i+shift)%4,index=Math.floor((i+shift)/4);
+    const group=!phase && index<=startup.length
+      ? {music:{scan:{update:8*startup[index-1]}}}
+      : groups[Math.max(1,index)];
+    const poll=sf2cePoll(group,phase,0,0,true,late);
+    timing[i]={interval:poll.interval};
+    now+=poll.interval;
+    late=poll.late;
+  }
+  const origin=firstPoll+now/hz;
   const request=(sendFrame*0.016768-origin)*hz;
-  const latch=Math.ceil((request+4432+drift)/sf2cePeriod)*sf2cePeriod-4432-drift;
-  let now=0,late=31503+drift,manualPoll=null,nextIdle=0,queued=false;
+  // Latch grid is independent of how much scan work precedes poll 62.
+  // Its reference edge is 6403 clocks after the frame-30 first poll.
+  const offset=now-6403+drift;
+  const latch=Math.ceil((request+offset)/sf2cePeriod)*sf2cePeriod-offset;
+  now=0;
+  let manualPoll=null,nextIdle=0,queued=false;
   for(let i=62;i<620;i++){
     const phase=(i+shift)%4,group=groups[Math.floor((i+shift)/4)];
     const mask=manualPoll===null ? 0 : 1<<(voice-1);
@@ -184,7 +203,7 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
     bytes.forEach((v,i)=>edits[options.base+i]=v);
     [0x81,5,16<<(voice-1),3].forEach((v,i)=>edits[0x228a+i]=v);
     for(let tick=0;tick<160;tick++){
-      if(tick===(shifted ? 14 : 15))slots.effect(voice,5,{loop:true,priority:3});
+      if(tick===(shifted ? 0 : 15))slots.effect(voice,5,{loop:true,priority:3});
       if(length===18)slots.busy &= slots.mask;
       const frame=clock.advance(score,{effectMask:slots.mask});
       const groups=Array.from(dispatchTick(frame,audible,'4.25',[1],1,0,slots));
@@ -194,7 +213,7 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
         offsets[4*(tick+1)]=groups.reduce((n,[item,g])=>
           n+(Number(item.slot.slice(3))<voice ? g.commands.length : 0),0);
       }
-      if(tick<(shifted ? 14 : 15))continue;
+      if(tick<(shifted ? 0 : 15))continue;
       const [group]=slots.loopPairs(score);
       if(shifted){shiftGroups[tick+1]=group;continue;}
       for(let phase=0;phase<4;phase++){
@@ -216,8 +235,10 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
     }
     const trial={ch,voice,gate,oki,length,volume,rest,pattern,overloaded,effectLength,patch:edits,timing,music,offsets};
     if(songShift){
-      for(let songFrame=31;songFrame<=42;songFrame++){
-        for(const sendFrame of songFrame<=38 ? [57,61] : [61])
+      for(let songFrame=22;songFrame<=48;songFrame++){
+        if(songFrame===30)continue;
+        const requests=songFrame>=45 ? [68] : songFrame>=31 && songFrame<=38 ? [57,61] : [61];
+        for(const sendFrame of requests)
           trials.push({...trial,songFrame,sendFrame,...shiftedEffect(shiftGroups,voice,sendFrame,duration,songFrame)});
       }
     }else if(shifted){

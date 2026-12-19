@@ -178,13 +178,24 @@ test('SF2CE changes FM update phase when the song request moves',()=>{
   const script=fileURLToPath(new URL('./cps1_fade_probe.mjs',import.meta.url));
   const trials=JSON.parse(execFileSync(process.execPath,[script,'--loop-song-work'],
     {maxBuffer:8*1024*1024}));
-  assert.equal(trials.length,80);
-  const pairs={57:[105,105,97,97,88,87,80,79],61:[121,120,113,113,104,103,96,95,88,85,79,77]};
+  assert.equal(trials.length,136);
+  const pairs={
+    57:[105,105,97,97,88,87,80,79],
+    61:[159,155,150,145,142,137,134,129,null,121,120,113,113,104,103,96,95,88,85,79,77,71,70],
+    68:[94,87,86,79]
+  };
+  const base={57:31,61:22,68:45};
   let returns=0;
   for(const {songFrame,sendFrame,shift,manualPoll,timing} of trials){
-    assert.equal(4-shift,songFrame<35 ? 4 : songFrame<40 ? 3 : 2);
-    assert.equal(manualPoll,pairs[sendFrame][songFrame-31]);
-    returns+=timing.slice(manualPoll+2,552).filter(e=>!e.busy).length;
+    const first=songFrame<24 ? 2 : songFrame<29 ? 1 : songFrame<35 ? 4
+      : songFrame<40 ? 3 : songFrame<45 ? 2 : 1;
+    assert.equal(4-shift,first);
+    assert.equal(timing[first].interval,71597);
+    assert.equal(timing[first+12].interval,70061);
+    const elapsed=timing.slice(1,62).reduce((n,e)=>n+e.interval,0);
+    assert.equal(elapsed,first===1 ? 916929 : 856659);
+    assert.equal(manualPoll,pairs[sendFrame][songFrame-base[sendFrame]]);
+    returns+=timing.slice(manualPoll+2,songFrame>=43 ? 512 : 552).filter(e=>!e.busy).length;
   }
-  assert.equal(returns,4512);
+  assert.equal(returns,7432);
 });

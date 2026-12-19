@@ -1033,6 +1033,13 @@ def check_loop_fade425(log,mode,cmd):
     return starts,active
 
 
+def loop_end_poll425(trial):
+    if 'songFrame' in trial:
+        # Later song requests leave fewer closed scans in three seconds.
+        return 512 if trial['songFrame']>=43 else 552
+    return 606 if trial.get('overloaded') else 623
+
+
 def check_loop_work425(log,trial,*,check_busy=False):
     """Compare closed scans. Shifted runs include the manual command."""
     overloaded=trial.get('overloaded',False)
@@ -1041,8 +1048,9 @@ def check_loop_work425(log,trial,*,check_busy=False):
     first=62 if shifted else 65
     latch=None
     song_shift='songFrame' in trial
-    first_fm=None
-    end=552 if song_shift else 606 if overloaded else 623
+    startup_writes=[0]*62
+    song_seen=not song_shift
+    end=loop_end_poll425(trial)
     poll=starts=0
     writes=[]
     next_idle=None
@@ -1081,8 +1089,12 @@ def check_loop_work425(log,trial,*,check_busy=False):
             continue
         _,sec,frac,pc,op,port,val=line.split()
         now=int(sec)*10**18+int(frac)
-        if song_shift and poll and first_fm is None and port=='F000' and op=='W' and val not in ('10','11','14'):
-            first_fm=poll
+        if not song_seen:
+            # SEND is a host write. A scan can precede the Z80 latch read.
+            song_seen=(pc,op,port,val)==('0044','R','F008','01')
+            continue
+        if song_shift and 0<poll<first and port=='F000' and op=='W' and val not in ('10','11','14'):
+            startup_writes[poll]+=1
         if shifted and latch is None and (pc,op,port,val)==('0044','R','F008','25'):
             latch=now
         if port!='F002':
@@ -1094,7 +1106,7 @@ def check_loop_work425(log,trial,*,check_busy=False):
                 starts+=check_scan()
             # Exclude the manual command and its recovery scan. The
             # unloaded Z80 waits in whole 42-clock idle iterations.
-            if check_busy and poll>=(62 if shifted else 64 if overloaded else 66):
+            if check_busy and poll>=(1 if song_shift else 62 if shifted else 64 if overloaded else 66):
                 actual=((now-origin)*3579545+5*10**17)//10**18
                 interval=trial['timing'][poll]['interval']
                 if abs(actual-interval)>=(1 if overloaded else 42):
@@ -1102,16 +1114,19 @@ def check_loop_work425(log,trial,*,check_busy=False):
             writes.clear()
             poll+=1
             origin=now
-            if song_shift and poll==1:
-                first_poll=now
             if shifted and poll==first:
                 anchor=now
-                if song_shift and first_fm!=4-trial['shift']:
-                    raise ValueError(f'Unexpected first FM update at poll {first_fm}')
+                if song_shift:
+                    setup=4-trial['shift']
+                    for scan in range(1,first):
+                        age=scan-setup
+                        count=176 if not age else 0
+                        if age>=12 and age%4==0:
+                            count=56 if (age-12)%8==0 else 8
+                        if startup_writes[scan]!=count:
+                            raise ValueError(f'Unexpected FM write count at poll {scan}')
                 if song_shift and round((anchor/10**18-trial['origin'])*3579545):
                     raise ValueError(f"Unexpected BGM origin at poll {poll}")
-                if song_shift and round((anchor-first_poll)*3579545/10**18)!=856659:
-                    raise ValueError('Unexpected initial OKI poll')
             if shifted and poll==manual:
                 if latch is None or abs(round((latch-anchor)*3579545/10**18)-trial['latch'])>100:
                     raise ValueError('Unexpected command latch phase')
@@ -1153,7 +1168,7 @@ def verify_loop_work425(root,mode='--loop-work'):
         if timed:
             window=slice(65,606) if trial['overloaded'] else slice(66,624)
             if 'sendFrame' in trial:
-                window=slice(trial['manualPoll']+2,552 if 'songFrame' in trial else 606)
+                window=slice(trial['manualPoll']+2,loop_end_poll425(trial))
             expected=sum(not event['busy'] for event in trial['timing'][window])
         else:
             expected=110 if (ch,v)==(1,4) else 111
