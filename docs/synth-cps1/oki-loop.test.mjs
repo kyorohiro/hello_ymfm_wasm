@@ -373,7 +373,17 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
     const {fileURLToPath}=await import('node:url');
     const script=fileURLToPath(new URL('../../scripts/cps1_fade_probe.mjs',import.meta.url));
     const trials=JSON.parse(execFileSync(process.execPath,[script,'--loop-effect-burst']));
-    const mixed=JSON.parse(execFileSync(process.execPath,[script,'--loop-mixed-burst']));
+    const lengths=[61,62,63,64,65,66,67];
+    const sweep=lengths.map(bytes=>JSON.parse(execFileSync(process.execPath,[script,'--loop-mixed-burst',String(bytes)])));
+    const mixed=sweep[lengths.indexOf(63)];
+    const cases=[...trials,...sweep.flat()];
+    for(const group of sweep){
+      assert.equal(group.length,180);
+      for(const trial of group){
+        if(trial.window==='111' && new Set(trial.targets).size===3 && trial.levels.join()==='10,9,11')
+          for(const phase of [0.25,0.5,0.75])cases.push({...trial,phase});
+      }
+    }
     assert.equal(mixed.length,180);
     const winner=window=>mixed.find(t=>t.window===window && t.targets.join('')==='111' &&
       t.levels.join(',')==='10,11,9').writes.map(w=>[w.commands[1],w.times[0]]);
@@ -388,14 +398,15 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
     assert.deepEqual(starts('414'),[[138,73567,73727,74484],[139,78451,78611,79368]]);
     assert.deepEqual(starts('111'),[[139,73255,73415,74172]]);
     const score={loopTracks425:()=>({fm:255,oki:0}),effectTrackCount:()=>1};
-    for(const rate of [44100,48000])for(const {targets,early,priority,writes,pairs,window,levels,polls,returns} of [...trials,...mixed]){
+    for(const rate of [44100,48000])for(const {targets,early,priority,writes,pairs,window,levels,polls,returns,effectBytes,phase=0} of cases){
       globalThis.sampleRate=rate;
       globalThis.currentFrame=0;
       const audio=new Processor(),slots=new OkiSlots425(),actual=[];
       const send=data=>audio.port.onmessage({data});
       const rom=new Uint8Array(0x40000);
-      for(let id=5;id<=11;id++)rom.set(window && id>=9 ? [0,16,0,0,16,62] : [0,16,0,0,23,255],8*id);
+      for(let id=5;id<=11;id++)rom.set(window && id>=9 ? [0,16,0,0,16,effectBytes-1] : [0,16,0,0,23,255],8*id);
       send({rom,epoch:1});
+      audio.chip.phase=phase;
       for(let v=1;v<=4;v++)slots.effect(v,4+v,{loop:true,priority:3});
       slots.loopTick=24;
       for(let i=0;i<8;i++)slots.loopFm.set(i,7235);
@@ -410,7 +421,7 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
       const scans=[];
       const scan=audio.scheduleScan.bind(audio);
       audio.scheduleScan=()=>{
-        scans.push([currentFrame+1,audio.chip.readStatus()&15]);
+        scans.push([currentFrame+1,audio.chip.readStatus()&15,audio.pollLate]);
         scan();
       };
       const times=early ? [1092,9020,9046] : window==='21' ? [1092,9020,26087] :
@@ -454,23 +465,30 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
         }
         // The native ADPCM clock is independent of the output frames.
         // Only allow a different idle decision within one chip tick
-        // plus one output frame of the end of a 126-nibble phrase.
+        // plus one output frame of the end of the effect.
         for(const {commands,times:[,start]} of writes){
           const bit=commands[0]>>3;
+          const ticks=f=>Math.floor(phase+f*1e6/(132*rate));
+          const elapsed=ticks(scans[8][0])-ticks(frame(start));
+          assert.equal(Boolean(scans[8][1]&bit),elapsed<2*effectBytes);
           if((scans[8][1]^polls[9][1])&bit){
             const age=polls[9][0]-start;
             const tick=3579545*132/1e6;
-            assert.ok(Math.abs(age-126*tick)<=tick+3579545/rate);
+            assert.ok(Math.abs(age-2*effectBytes*tick)<=tick+3579545/rate);
           }
         }
         const restored=[];
-        for(const [at,status] of scans.slice(8)){
+        for(const [at,status,late] of scans.slice(8)){
+          // A late V4 return can cross another timer A service.
+          const services=t=>Math.floor((late+t+395)/(14336-570));
           let earlier=0;
           for(let i=0;i<4;i++){
             if(status&(1<<i))continue;
             const start=934+1520*i+468*earlier++;
-            for(const t of [start,start+757])
-              restored.push([at+frame(t),133+i],[at+frame(t),16<<i]);
+            for(const t of [start,start+757]){
+              const when=at+frame(t+570*(services(t)-services(0)));
+              restored.push([when,133+i],[when,16<<i]);
+            }
           }
         }
         assert.equal(restored.length,returns.length*4);

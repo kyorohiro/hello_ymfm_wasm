@@ -170,10 +170,14 @@ const loadWork=groupStop || sustained || process.argv[2]==='--loop-load-work';
 // Anchor only the sample clock at poll 100. All subsequent poll times,
 // busy bits and return pairs are predictions, not copied trace events.
 function predictReturns(all,release,burst){
+  // In this range every replacement ends at scan 109 or 110.
+  const effectBytes=Number(process.argv[3] ?? 63);
+  if(!Number.isInteger(effectBytes) || effectBytes<61 || effectBytes>67)
+    throw RangeError('Expected 61–67 effect bytes');
   const {writes,dispatchWork,startWork}=burst;
   const origin=0.902865867030539160;
   const tick=t=>Math.floor((origin+t/3579545)*7575);
-  const active=new Map(writes.map(({group,times})=>[group.voice,tick(times[1])+126]));
+  const active=new Map(writes.map(({group,times})=>[group.voice,tick(times[1])+2*effectBytes]));
   const polls=[], returns=[];
   let time=0, late=0;
   for(let i=0;i<=10;i++){
@@ -194,7 +198,7 @@ function predictReturns(all,release,burst){
     late=poll.late;
   }
   if(active.size)throw Error('Incomplete effect return prediction');
-  return {polls,returns};
+  return {effectBytes,polls,returns};
 }
 
 function effectBursts(trial,all,release){

@@ -5410,3 +5410,37 @@ close enough to the poll 109 read to change its return by one scan.
 Tests constrain this discrepancy to one chip tick plus one output
 frame around sample end and check all writes against the actual
 busy mask. Other sample lengths and starting phases remain unverified.
+
+### SF2CE effect length and OKI phase
+
+Run `python3 scripts/probe_cps1_hoot.py <roms> --oki-burst-lengths`.
+For each size from 61 through 67 bytes, rotate three distinct targets
+through V1–V4 with priorities 10, 9, 11 and separate latch reads.
+All 28 MAME runs passed the preceding scan and relative timing checks
+(43 bytes each, 1204 total, including the 63-byte controls).
+
+The worklet covers all 180 patterns per size at 44100 and 48000 Hz.
+At initial phase zero the following counts differ from the anchored
+MAME **prediction** at scan 109. Each difference moved one voice
+by one scan. Only the 28 cases above were run in MAME for this sweep.
+
+| Bytes | Voice | 44100 Hz | 48000 Hz |
+| --- | --- | ---: | ---: |
+| 61 | V4 | 7 | 7 |
+| 62 | — | 0 | 0 |
+| 63 | V3 | 31 | 26 |
+| 64 | — | 0 | 0 |
+| 65 | V2 | 0 | 3 |
+| 66 | V1 | 8 | 10 |
+| 67 | — | 0 | 0 |
+
+The four rotations also run at initial phases 1/4, 1/2 and 3/4
+of a tick. Across 2688 worklet runs the busy bit agreed with
+counting elapsed chip ticks between the rounded trigger frame and
+the actual scan frame. For each frame f use
+`floor(phase + f * 1000000 / (132 * outputRate))` and subtract
+the two counts. The sample ends at two ticks per byte.
+Changing length moves the boundary between slots, so a fixed V3
+correction would be inappropriate. Loop writes follow actual idle
+bits, including timer service when a late V4 write crosses it.
+The initial phase of arbitrary song playback remains unknown.
