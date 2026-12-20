@@ -1,4 +1,4 @@
-import {SequenceQueue,createChipTimeline,sf2ceElapsed,sf2ceLoopTiming,sf2cePeriod,sf2ceStopDelay,sf2ceDispatch,sf2ceRetryShift,sf2ceReplacementTiming,sf2cePoll} from './timed-audio.js';
+import {SequenceQueue,createChipTimeline,sf2ceElapsed,sf2ceLoopTiming,sf2cePeriod,sf2ceStopDelay,sf2ceDispatch,sf2ceRetryShift,sf2ceReplacementTiming,sf2ceJointEffects,nextLatch,sf2cePoll} from './timed-audio.js';
 import {writePerformanceCommand} from './pcm-performance.js';
 import {Oki6295AudioEngine} from '../js/okim6295audioengine.js';
 
@@ -59,7 +59,11 @@ class OkiProcessor extends AudioWorkletProcessor {
     const dispatch=remaining=>sf2ceDispatch(remaining,overrun.group,overrun.mask,overrun.poll,
       overrun.late,overrun.phase,next?.[0]);
     const pending=data.groupStop && this.scan.filter(event=>event.poll?.started);
-    const replacement=data.oneShot && this.returnStarted && overrun?.mask===15 && this.loops.find(g=>g.voice===data.oneShot && g.music && !g.handoff);
+    const first=overrun?.first;
+    const elapsedNow=first && overrun.poll.interval-this.untilPoll*3579545/sampleRate;
+    const joint=first && (data.oneShot===1 || data.oneShot===4) &&
+      elapsedNow>first.read;
+    const replacement=data.oneShot && this.returnStarted && overrun?.mask===15 && this.loops.find(g=>g.voice===data.oneShot && g.music && (!g.handoff || (joint && g.voice===4)));
     const inFlight=replacement && this.scan.slice();
     if (data.commands) {
       this.ticket=data.ticket;
@@ -85,21 +89,31 @@ class OkiProcessor extends AudioWorkletProcessor {
       this.scan=inFlight;
       for(const event of this.scan){
         const shift=sf2ceRetryShift(elapsed,event.triggerClock,overrun.late);
-        if(shift)event.delay=Math.round((event.triggerClock+shift-elapsed)*scale);
+        if(shift){
+          event.triggerClock+=shift;
+          event.delay=Math.round((event.triggerClock-elapsed)*scale);
+        }
       }
-      if(data.commands.length){
-        const mask=1<<(replacement.voice-1);
-        const equal=!(this.loopMask & mask);
-        const {delay,phase}=dispatch(remaining);
-        const [stop,start,retry]=sf2ceReplacementTiming(elapsed+delay,replacement,equal,
-          overrun.late,phase,next?.find(g=>g.voice===replacement.voice))
-          .map(clock=>Math.round((clock-elapsed)*scale));
-        const [select,trigger]=data.commands.slice(-2);
-        this.queued=this.queued.filter(event=>!(event.mask & mask));
+      const equal=!(this.loopMask & (1<<(replacement.voice-1)));
+      const request={group:replacement,equal,commands:data.commands};
+      const {delay,phase}=dispatch(remaining);
+      const boundary=elapsed+delay;
+      const writes=joint ? sf2ceJointEffects(first.boundary,first,request,overrun.poll,nextLatch(elapsed,0)) :
+        data.commands.length ? [{...request,times:sf2ceReplacementTiming(boundary,replacement,equal,
+          overrun.late,phase,next?.find(g=>g.voice===replacement.voice))}] : [];
+      overrun.first=!first && overrun.starts===4 && !overrun.phase && !overrun.late && phase===1 &&
+        replacement.voice===4 && !equal && data.commands.length ?
+        {...request,boundary,read:nextLatch(elapsed,0)} : null;
+      const replaced=writes.reduce((mask,w)=>mask|(1<<(w.group.voice-1)),0);
+      this.queued=this.queued.filter(event=>!(event.mask & replaced));
+      for(const {group,commands,times} of writes){
+        const mask=1<<(group.voice-1);
+        const [stop,start,retry]=times.map(clock=>Math.round((clock-elapsed)*scale));
+        const [select,trigger]=commands.slice(-2);
         this.queued.push({select:mask<<3,mask,delay:stop},
           {select,trigger,mask,delay:start,replacement:true},{select,trigger,mask,delay:retry,replacement:true});
-        this.queued.sort((a,b)=>a.delay-b.delay);
       }
+      this.queued.sort((a,b)=>a.delay-b.delay);
     } else if(deferStop || pending?.length) {
       const stop=data.commands[0], mask=stop>>3;
       this.queued=this.queued.filter(event=>!(event.mask & mask));
@@ -244,7 +258,7 @@ class OkiProcessor extends AudioWorkletProcessor {
       if(!this.loopPhase)this.attackCycle=attack;
       const recovery=this.loopPhase!==0 && (this.pollLate>0 || this.attackCycle);
       if(precedingStarts && (attack || recovery))
-        this.overrun={group:timing[0],mask:this.loopMask,poll,late:this.pollLate,phase:this.loopPhase};
+        this.overrun={group:timing[0],starts:precedingStarts,mask:this.loopMask,poll,late:this.pollLate,phase:this.loopPhase};
       this.pollLate=poll.late;
       this.pollFrames=sampleRate*poll.interval/3579545;
     }

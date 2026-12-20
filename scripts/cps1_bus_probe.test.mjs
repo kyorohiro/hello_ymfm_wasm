@@ -335,3 +335,18 @@ test('SF2CE second attack inherits the table switch and eight intervening scan i
   const high=replacements.find(t=>t.idle===15 && t.voice===4 && t.priority===10);
   assert.deepEqual(high.times,[75875,76035,77362]);
 });
+
+test('two SF2CE host requests can share dispatch or start in separate scans',()=>{
+  const script=fileURLToPath(new URL('./cps1_fade_probe.mjs',import.meta.url));
+  const trials=JSON.parse(execFileSync(process.execPath,[script,'--loop-joint-effects']));
+  assert.equal(trials.length,180);
+  assert.equal(trials.filter(t=>t.shared).length,80);
+  const starts=(ch,index,voice,priority)=>trials.find(t=>t.ch===ch &&
+    t.secondIndex===index && t.voice===voice && t.priority===priority)
+    .writes.map(w=>[w.commands[1],...w.times]);
+  assert.deepEqual(starts(3,1,1,11),[[138,34350,34510,35267],[137,39120,39280,39999]]);
+  assert.deepEqual(starts(3,1,4,9),[[137,38804,38964,39683]]);
+  assert.deepEqual(starts(3,1,4,10),[[138,38952,39112,39831]]);
+  assert.deepEqual(starts(3,2,4,10),[[137,37620,37780,38499],[138,52748,52908,53627]]);
+  assert.deepEqual(starts(8,3,4,10),[[137,75734,75894,76651],[138,83916,84076,84833]]);
+});

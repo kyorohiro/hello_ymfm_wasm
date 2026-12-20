@@ -43,7 +43,7 @@ export const sf2ceLatchLead=sf2cePeriod-13870;
 export function sf2ceStopDelay(remainingClocks) {
   return remainingClocks+sf2ceGroupStopOffset+(remainingClocks<sf2ceLatchLead?sf2cePeriod:0);
 }
-function nextLatch(elapsed,late) {
+export function nextLatch(elapsed,late) {
   // Lateness counts CPU work. Timer service also consumed wall time
   // before this poll, so restore it before locating the next read.
   const offset=late+serviceDelay(late)+sf2ceLatchLead;
@@ -80,18 +80,48 @@ export function sf2ceDispatch(remaining,group,mask,poll,late=0,phase=0,nextGroup
 // SF2CE one-shot interrupting four loops during a dense FM attack.
 // Positions are wall clocks from the current poll. The dispatcher
 // visits preceding busy slots and their FM neighbours before Stop.
-export function sf2ceReplacementTiming(boundary,group,equal,late,phase,next){
+export function sf2ceReplacementTiming(boundary,group,equal,late,phase,next,extra=0){
   const {voice,music,retryClocks}=group;
   // The dispatch pass itself can be the next music tick.
   const update=phase===0;
   const earlier=update ? updateCost(group.fadeCommand,group.fadeCarry)+(next?.music?.update ?? music.waiting) : music.ordinary;
   const retry=retryClocks+(update ? next?.music?.retry ?? music.retryWait : 0);
-  const stop=boundary+(equal?6:-50)+1496*(voice-1)+earlier;
+  const stop=boundary+extra+(equal?6:-50)+1496*(voice-1)+earlier;
   const start=stop+160;
   // Recovery polls begin off the nominal timer grid.
   const offset=late+serviceDelay(late);
   const service=(Math.floor((boundary+offset)/sf2cePeriod)+1)*sf2cePeriod-offset-570-395;
   return [stop,start,start+retry].map(t=>t+(t>=service?570:0));
+}
+
+// SF2CE: two distinct latch reads during a dense attack. Costs
+// include the second read. Only the four-loop V4 -> V1/V4 paths have
+// been measured. The first request outranks the saved loop.
+export function sf2ceJointEffects(boundary,first,second,poll,read){
+  const same=first.group.voice===second.group.voice;
+  const accepted=second.commands.length>0;
+  const timed=(request,extra)=>({...request,times:sf2ceReplacementTiming(
+    boundary,request.group,request.equal,0,1,null,extra)});
+  if(read>=poll.interval){
+    // The first request has already been dispatched. Timer service
+    // may still delay its writes, but the second cannot cancel them.
+    const initial=timed(first,0);
+    initial.times=initial.times.map(t=>t+(t>read?115:0));
+    if(!accepted)return [initial];
+    // Measured first dispatch poll relative to the $F2 reference.
+    // The first start adds 324 clocks to that scan. A later read
+    // can require another ordinary pass before dispatch.
+    const pass=sf2cePoll(first.group,1,15,0,false,poll.late,324);
+    let delay=pass.interval;
+    if(read>=boundary-524+delay)
+      delay+=sf2cePoll(first.group,2,15,0,false,pass.late).interval;
+    const stop=boundary-50+delay+1332+(second.equal?56:0)
+      +1496*(second.group.voice-1)+second.group.music.ordinary;
+    return [initial,{...second,times:[stop,stop+160,stop+160+second.group.retryClocks]}];
+  }
+  if(same)return [accepted ? timed(second,1332) : timed(first,1184)];
+  if(!accepted)return [timed(first,1028)];
+  return [timed(second,1332),timed(first,1500+(second.equal?56:0))];
 }
 
 export function sf2ceScanClocks(group,phase,mask,starts,fresh,late,extra=0,aligned=false) {

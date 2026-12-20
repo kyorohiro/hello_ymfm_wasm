@@ -5247,3 +5247,37 @@ The worklet now retains timing for a fresh overloaded attack even
 when it starts late. The four-return V4 replacement test runs at
 44100 and 48000 Hz. This checks one new command per capture, not
 a second request arriving before the first finishes dispatching.
+
+### SF2CE two requests during four-loop return
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-joint-effects`.
+Use the four idle slots at poll 100 with 3–8 simultaneous FM attacks.
+Inject $29 (sample 9, V4, priority 10) at V1 retry select. Inject $2A
+(sample 10, V1 or V4, priority 2, 3, 9, 10 or 11) at V2, V3 or V4
+retry select. Both samples are 63 bytes. Check that the Z80 actually
+reads each request at $0044 and compare every OKI write from poll
+100 up to but excluding poll 104, including automatic loop returns.
+
+| Second read | Cases | Bytes matching in value, order and Z80 clocks |
+| --- | ---: | ---: |
+| Before poll 101 | 80 | 1840 |
+| After poll 101 | 100 | 2400 |
+
+With three FM tracks the reads at +13862 and +28201 both preceded
+dispatch. An accepted V1 request ran first despite arriving second.
+At priority 11 the V1 and V4 stops were at +34350 and +39120.
+On V4 alone, priority 9 left sample 9 selected, whereas priority 10
+or 11 selected only sample 10. Moving the second request to V3 retry
+moved its read to +42526. Both priority-10 starts now occurred,
+at +37780 and +52908. A later latch can still delay the first
+effect by 115 clocks if its writes have not completed.
+
+The timing offsets in sf2ceJointEffects are empirical for these
+paths. For separate passes the first dispatch poll was 524 clocks
+before the group-stop reference. The first start added 324 clocks
+to an ordinary scan, before timer service corrections. The worklet
+tests at 44100 and 48000 Hz check the first four loop pairs and the
+subsequent stops, starts and retries at sample resolution.
+
+This does not cover two requests before the first read, a third
+request, other initial target slots, or later loop restoration.
