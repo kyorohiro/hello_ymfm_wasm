@@ -4637,3 +4637,43 @@ target 12 and lengths 241, 410, 2048 and 2048 bytes.
 
 These results apply to the measured SF2CE start phase and track load.
 They do not establish sample equality or mixed timing for 1941.
+
+### Tempo changes across loop breaks and FM track ends
+
+Run both probes with the local 1941 and SF2CE sets.
+
+```sh
+python3 -B scripts/probe_cps1_hoot.py /path/to/roms --loop-tempo
+python3 -B scripts/probe_cps1_hoot.py /path/to/roms --loop-end
+```
+
+The original eight-track fixtures use FM1 or FM8 to change TEMPO three
+ticks into a 12-tick wait and restore it six ticks later. The first pass
+adds a six-tick note. LOOP_BREAK skips that note on pass two. The final
+note lasts six ticks with or without a tie. The second probe extends the
+conductor's final note to twelve ticks. Gate factors by track are
+0, 1, 64, 128, 192, 254, 255, 0. Initial and temporary tempos are
+256/160, 160/256, 224/320, 320/224, 128/512 and 512/128.
+
+For 256/160 with FM1 conducting, the tempo writes occur on updates
+3, 13, 25 and 35. FM8 (Gate 0) keys off at update 1. FM7 (Gate 255)
+keys off at 15 and 16 before attacking again at 16. After the break,
+the last attack is at 38. An untied FM7 releases at 43 and 44.
+A tied FM7 omits both gate releases.
+
+| Driver | Observed FM END writes after gate processing |
+| --- | --- |
+| 1941 (2.00) | Four writes per operator group in order $60, $80, $A0, $C0, $E0 with values 127, 0, 0, 0, 255 respectively. Then $08 receives $78 plus the zero-based channel and finally the channel alone. |
+| SF2CE (4.25) | No additional non-timer YM write, even for the tied ending. |
+
+The 1941 reset occurs per track. Seven channels reset at update 44
+while FM1 continues to update 50 in the staggered example. The audition
+applies this reset to initialized FM slots. Explicit host Stop and
+end-of-playback cleanup remain separate from the score trace.
+
+All 96 runs matched 46128 ordered non-timer YM writes after chip
+initialization, including 8448 track reset writes, and 1152 tempo
+commands with their phase resets. The comparison uses driver updates,
+not CPU-cycle spacing. The earlier LFO and PAN probes now include
+1941 cleanup in the ordered comparison. This experiment does not
+cover OKI track ends, effect ownership or other driver revisions.

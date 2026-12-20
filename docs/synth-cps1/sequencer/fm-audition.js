@@ -1,5 +1,15 @@
 // SPDX-License-Identifier: BSD-3-Clause
 
+// 1941 issues this reset per FM track at END. SF2CE also uses the
+// sequence on a host fade command, but not on a score END.
+export function silenceFmChannel(ch){
+  const writes=[];
+  for(const [base,value] of [[0x60,127],[0x80,0],[0xa0,0],[0xc0,0],[0xe0,255]])
+    for(let i=0;i<4;i++)writes.push({register:base+ch+i*8,value});
+  writes.push({register:8,value:120+ch},{register:8,value:ch});
+  return writes;
+}
+
 // Original audition instrument 0: four independent sine operators, one audible.
 // Order describes the demo patch loader; driver instrument timing is still open.
 export function auditionPatch(channel, instrument) {

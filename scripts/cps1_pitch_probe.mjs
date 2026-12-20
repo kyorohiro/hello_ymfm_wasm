@@ -21,7 +21,9 @@ const tieLevels=process.argv[2]==='--tie-levels';
 const pitchLevels=tieLevels || process.argv[2]==='--pitch-levels';
 const rangeProbe=pitchLevels || process.argv[2]==='--pitch-range';
 const glideFloor=process.argv[2]==='--glide-floor';
-const changes=glideTempo || conflicts || process.argv[2]==='--tempo';
+const stagger=process.argv[2]==='--loop-end';
+const loopTempo=stagger || process.argv[2]==='--loop-tempo';
+const changes=loopTempo || glideTempo || conflicts || process.argv[2]==='--tempo';
 const initial=process.argv[2]==='--initial-gates';
 const breakKeys=process.argv[2]==='--break-keys';
 const intervals=process.argv[2]==='--retarget-intervals';
@@ -30,13 +32,26 @@ const retarget=fractional || intervals || process.argv[2]==='--retarget-glide';
 const tieGlide=retarget || process.argv[2]==='--tie-glide';
 const gateMode=rangeProbe || glideFloor || tieGlide || breakKeys || initial || changes || process.argv[2]==='--gates';
 const transitions={};
-for(const [from,to] of [[64,256],[256,64],[192,320],[320,192],[128,512],[512,128],[320,320]]){
+if(!loopTempo)for(const [from,to] of [[64,256],[256,64],[192,320],[320,192],[128,512],[512,128],[320,320]]){
   for(const conductor of [8,1]){
     const parts=[63,64,85,128,170,192,255].map(g=>['GATE '+g,'NOTE 13, 3','NOTE 15, 2','REST 1']);
     parts.splice(conductor-1,0,['REST 1','TEMPO '+to,'REST 2','TEMPO '+from,'REST 3']);
     transitions['gates'+from+'-'+to+'-FM'+conductor]=parts;
   }
 }
+// Change tempo during the first note of each pass. All tracks take
+// the break on pass two. Optionally extend just the conductor by six ticks.
+if(loopTempo)for(const [from,to] of [[256,160],[160,256],[224,320],[320,224],[128,512],[512,128]])
+  for(const conductor of [1,8])for(const tie of [false,true]){
+    const parts=[0,1,64,128,192,254,255,0].map((gate,i)=>{
+      const slot=i%4;
+      const lead=i+1===conductor?['REST 1','TEMPO '+to,'REST 2','TEMPO '+from,'REST 1']:['NOTE 13, 3'];
+      return ['GATE '+gate,'again:',...lead,'LOOP_BREAK '+slot+', 0, finish',
+        'NOTE 15, 2','LOOP '+slot+', 1, again','finish:',
+        ...(tie?['TOGGLE_TIE']:[]),'NOTE 17, '+(stagger && i+1===conductor?3:2)];
+    });
+    transitions['gates'+from+'-'+to+'-loop-FM'+conductor+(tie?'-tie':'')]=parts;
+  }
 const simultaneous={};
 for(const slots of [[8,9],[9,12],[1,4,8],[1,8],[3,4],Array.from({length:12},(_,i)=>i+1)]){
   for(const reverse of [false,true]){
@@ -208,14 +223,20 @@ for(const early of [true,false]){
     const clock=new PlaybackClock(), audible=new Set();
     const expected=parts.slice(0,8).map(()=>[]);
     const targets=rangeProbe ? parts.map(()=>[]) : undefined;
-    const pitchKeys=(rangeProbe || breakKeys || tieGlide || glideTempo || glideFloor) ? parts.map(()=>[]) : undefined;
+    const pitchKeys=(loopTempo || rangeProbe || breakKeys || tieGlide || glideTempo || glideFloor) ? parts.map(()=>[]) : undefined;
     const tempoWrites=changes ? [] : undefined;
+    const endUpdates=loopTempo?[]:undefined, bus=loopTempo?[]:undefined;
     let updates;
     while(!score.ended){
       const frame=clock.advance(score,{live:true});
       updates=frame.timeMs/16;
       if(frame.fault)throw Error(frame.fault.message);
       for(const event of eventsForTick(frame)){
+        if(loopTempo){
+          if(event.mnemonic==='END')endUpdates[Number(event.slot.slice(2))-1]=updates;
+          for(const {register,value} of dispatch(event,audible,version,[]).writes)
+            bus.push([updates,register,value]);
+        }
         if(targets && event.mnemonic==='NOTE'){
           const state=score.getState().tracks[event.slot];
           const pitch=fmBasePitch(state,score.globalTranspose,version);
@@ -223,7 +244,7 @@ for(const early of [true,false]){
           targets[Number(event.slot.slice(2))-1].push((Math.floor(fmTargetPitch(pitch,bend,version)/256)+2)&255);
         }
         if(changes && event.mnemonic==='TEMPO') tempoWrites.push([updates,event.bytes[1]*256+event.bytes[2]]);
-        const writes=pitchLevels ? dispatch(event,audible,version,[]).writes : event.fmPreview?.writes??[];
+        const writes=pitchLevels && event.mnemonic!=='END' ? dispatch(event,audible,version,[]).writes : event.fmPreview?.writes??[];
         for(const {register:r,value:v} of writes){
           if(gateMode){
             if(pitchKeys && (tieLevels || r===8 || (r>=40 && r<56) || (pitchLevels && r>=96 && r<128)))
@@ -234,7 +255,7 @@ for(const early of [true,false]){
       }
     }
     const gateStores=initial ? (name.endsWith('-default') ? [0] : [0,Number(name.split('-')[1])]) : undefined;
-    batches.push({patch,name,early,expected,updates,tempo,tempoWrites,gateStores,pitchKeys,targets,pitchLevels:pitchLevels||undefined,tieLevels:tieLevels||undefined});
+    batches.push({patch,name,early,expected,updates,endUpdates,bus,tempo,tempoWrites,gateStores,pitchKeys,targets,pitchLevels:pitchLevels||undefined,tieLevels:tieLevels||undefined});
   }
 }
 console.log(JSON.stringify(batches));

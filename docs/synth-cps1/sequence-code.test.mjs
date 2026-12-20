@@ -192,6 +192,12 @@ END`,{version});
       while (await song.step()) {}
       const trace=song.getTrace();
       const keys=trace.filter(g=>g.slot==='FM1' && g.writes.some(w=>w.register===8));
+      if(version==='2.00'){
+        const reset=keys.pop();
+        assert.equal(reset.mnemonic,'END');
+        assert.equal(reset.writes.length,22);
+        assert.deepEqual(reset.writes.slice(-2).map(w=>w.value),[120,0]);
+      }
       assert.deepEqual(keys.map(g=>g.timeMs/16),updates,from+' → '+to);
       song.reset();
       while (await song.stepInstruction()) {}

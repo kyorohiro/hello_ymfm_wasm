@@ -1718,6 +1718,8 @@ def check_gates(log, batch):
     update_pc = '00E3' if early else '00CA'
     update = -1
     tempo_writes = []
+    ends = batch.get('endUpdates', [batch['updates']]*8)
+    bus = []
     tick = [0]*8
     events = [[] for _ in tick]
     targets = [[] for _ in tick]
@@ -1755,6 +1757,8 @@ def check_gates(log, batch):
             pending[ch] = None
             if ch == 0:
                 waits.append((vectors, int(sec)*10**18 + int(frac)))
+        if 'bus' in batch and port == 'F001' and register not in (16,17,18,20):
+            bus.append([update,register,value])
         if port == 'F000':
             register = value
         elif port == 'F001' and register == 8:
@@ -1778,7 +1782,7 @@ def check_gates(log, batch):
             raise ValueError(f'Unexpected tempo or phase writes {tempo_writes}')
     for ch, expected in enumerate(batch['expected']):
         actual = events[ch][2:-2] if early else events[ch][2:]
-        if events[ch][:2] != [[0,120+ch],[0,ch]] or (early and events[ch][-2:] != [[batch['updates'],120+ch],[batch['updates'],ch]]):
+        if events[ch][:2] != [[0,120+ch],[0,ch]] or (early and events[ch][-2:] != [[ends[ch],120+ch],[ends[ch],ch]]):
             raise ValueError(f'Unexpected initialization or cleanup key writes {events[ch]} ticks {tick}')
         if actual != expected:
             raise ValueError(f'FM{ch+1} {actual} vs {expected}, ticks {tick}')
@@ -1793,12 +1797,18 @@ def check_gates(log, batch):
                 return levels + [[update,8,120+ch],[update,8,ch]]
             wanted = reset_writes(0) + batch['pitchKeys'][ch]
             if early:
-                wanted.extend(reset_writes(batch['updates']))
+                wanted.extend(reset_writes(ends[ch]))
             seen = pitch_keys[ch]
             if seen != wanted:
                 i = next((i for i,(a,b) in enumerate(zip(seen,wanted)) if a != b),min(len(seen),len(wanted)))
                 raise ValueError(f"{batch['name']} FM{ch+1} pitch/key/TL write {i}: {seen[i:i+4]} vs {wanted[i:i+4]}")
-    if tick != [batch['updates']]*8 or not vectors:
+    if 'bus' in batch:
+        actual = bus[176:]  # skip chip initialization, retain track END writes
+        expected = batch['bus']
+        if actual != expected:
+            i = next((i for i,(a,b) in enumerate(zip(actual,expected)) if a != b),min(len(actual),len(expected)))
+            raise ValueError(f"FM bus write {i}: {actual[i:i+3]} vs {expected[i:i+3]}")
+    if tick != ends or not vectors:
         raise ValueError('Incomplete tick or vector capture')
     counts = [b[0]-a[0] for a,b in zip(waits,waits[1:])]
     delays = [(b[1]-a[1])/1e15 for a,b in zip(waits,waits[1:])]
@@ -2422,7 +2432,7 @@ def verify_fm(root, kind, *options):
             count = 22 * trial.get('channels',8)
             if [w[1:] for w in actual[-count:]] != [w[1:] for w in actual[:count]]:
                 raise ValueError(f'{game}: unexpected channel cleanup')
-            actual = actual[:-count]
+            # Keep the reset in the comparison with dispatchTick.
         actual = actual[176:]
         expected = trial['expected']
         if actual != expected:
@@ -2991,7 +3001,7 @@ if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[2] == '--oki-priority':
         priority_sweep(Path(sys.argv[1]).resolve())
         sys.exit(0)
-    if len(sys.argv) == 3 and sys.argv[2] in ('--pitch','--pitch-range','--pitch-levels','--tie-levels','--glide-tempo','--glide-floor','--tie-glide','--retarget-glide','--retarget-intervals','--fractional-glide','--break-keys','--gates','--initial-gates','--tempo','--tempo-conflicts','--bus','--oki-busy','--oki-stop','--oki-effects'):
+    if len(sys.argv) == 3 and sys.argv[2] in ('--pitch','--pitch-range','--pitch-levels','--tie-levels','--glide-tempo','--glide-floor','--tie-glide','--retarget-glide','--retarget-intervals','--fractional-glide','--break-keys','--gates','--initial-gates','--tempo','--loop-tempo','--loop-end','--tempo-conflicts','--bus','--oki-busy','--oki-stop','--oki-effects'):
         script = 'cps1_bus_probe.mjs' if sys.argv[2] in ('--bus','--oki-busy','--oki-stop','--oki-effects') else 'cps1_pitch_probe.mjs'
         batches = json.loads(subprocess.check_output(['node', scripts / script, sys.argv[2]]))
         if sys.argv[2] == '--oki-effects':
@@ -3016,6 +3026,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--pitch-range | --pitch-levels | --tie-levels | --tie-lfo | --phase-lfo | --multi-lfo | --oki-lfo | --restart-lfo | --edge-lfo | --repeat-lfo | --stop-lfo | --mask-lfo | --rhythm-lfo | --cycles-lfo | --loads-lfo | --tempo-lfo | --tempo-loads-lfo | --fraction-lfo | --writer-lfo | --handoff-lfo | --mixed-tempo-lfo | --fm-writer-lfo | --fm-pair-lfo | --fm-group-lfo | --mixed-group-lfo | --timer-edge-lfo | --timer-frames | --redirect-lfo | --long-redirect-lfo | --rate-redirect-lfo | --fractional-redirect-lfo | --slide-lfo | --glide-tempo | --glide-floor | --tie-glide | --retarget-glide | --retarget-intervals | --fractional-glide | --break-keys | --break-flags | --loop-counters | --bank-branches | --banks | --fade-boundary425 | --levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-loop-mixed-work425 | --oki-loop-changing-gates425 | --oki-loop-gate-work425 | --oki-loop-independent-work425 | --oki-loop-sparse-work425 | --oki-loop-light-work425 | --oki-loop-song-work425 | --oki-loop-shift-work425 | --oki-loop-sustained-work425 | --oki-loop-load-work425 | --oki-loop-rhythm-work425 | --oki-loop-work425 | --oki-loop-fade425 | --oki-loop-phase425 | --oki-joint425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--pitch-range | --pitch-levels | --tie-levels | --tie-lfo | --phase-lfo | --multi-lfo | --oki-lfo | --restart-lfo | --edge-lfo | --repeat-lfo | --stop-lfo | --mask-lfo | --rhythm-lfo | --cycles-lfo | --loads-lfo | --tempo-lfo | --tempo-loads-lfo | --fraction-lfo | --writer-lfo | --handoff-lfo | --mixed-tempo-lfo | --fm-writer-lfo | --fm-pair-lfo | --fm-group-lfo | --mixed-group-lfo | --timer-edge-lfo | --timer-frames | --redirect-lfo | --long-redirect-lfo | --rate-redirect-lfo | --fractional-redirect-lfo | --slide-lfo | --glide-tempo | --glide-floor | --tie-glide | --retarget-glide | --retarget-intervals | --fractional-glide | --break-keys | --break-flags | --loop-counters | --bank-branches | --banks | --fade-boundary425 | --levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --loop-tempo | --loop-end | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-loop-mixed-work425 | --oki-loop-changing-gates425 | --oki-loop-gate-work425 | --oki-loop-independent-work425 | --oki-loop-sparse-work425 | --oki-loop-light-work425 | --oki-loop-song-work425 | --oki-loop-shift-work425 | --oki-loop-sustained-work425 | --oki-loop-load-work425 | --oki-loop-rhythm-work425 | --oki-loop-work425 | --oki-loop-fade425 | --oki-loop-phase425 | --oki-joint425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

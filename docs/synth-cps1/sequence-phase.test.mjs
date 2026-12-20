@@ -653,3 +653,30 @@ test('SF2CE tied reversals align OKI starts with the idle loop and timer service
   }
   assert.equal(coverage.size,384);
 });
+
+test('Tempo changes on both loop passes preserve gate boundaries and per-track END timing',()=>{
+  const probe=fileURLToPath(new URL('../../scripts/cps1_pitch_probe.mjs',import.meta.url));
+  for(const stagger of [false,true]){
+    const trials=JSON.parse(execFileSync(process.execPath,[probe,stagger?'--loop-end':'--loop-tempo'],{maxBuffer:2**22}));
+    assert.equal(trials.length,48);
+    for(const {name,early,endUpdates,tempoWrites,bus,expected} of trials){
+      const conductor=name.includes('FM1')?0:7;
+      const tied=name.endsWith('-tie');
+      assert.equal(tempoWrites.length,12);
+      assert.equal(new Set(endUpdates).size,stagger?2:1);
+      assert.equal(endUpdates[conductor],Math.max(...endUpdates));
+      for(const [ch,end] of endUpdates.entries()){
+        const reset=bus.filter(([u,r,v])=>u===end && r===8 && (v&7)===ch);
+        const keys=expected[ch].filter(([u])=>u===end).map(([,v])=>v);
+        if(early)keys.push(120+ch,ch);
+        assert.deepEqual(reset.map(([, ,v])=>v),keys);
+      }
+      if(!name.startsWith('gates256-160-loop-FM1'))continue;
+      assert.deepEqual(tempoWrites.slice(-4),[[3,160],[13,256],[25,160],[35,256]]);
+      assert.equal(endUpdates[0],stagger?50:44);
+      // FM8 gate 0 releases after one update. FM7 gate 255 spans the tempo change.
+      assert.deepEqual(expected[7].map(([u])=>u),tied?[0,1,16,17,22,23,38]:[0,1,16,17,22,23,38,39]);
+      assert.deepEqual(expected[6].map(([u])=>u),tied?[0,15,16,16,21,22,22,37,38,38]:[0,15,16,16,21,22,22,37,38,38,43,44]);
+    }
+  }
+});

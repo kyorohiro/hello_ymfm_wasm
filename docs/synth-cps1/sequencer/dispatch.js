@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {auditionPatch, driverPatch425} from './fm-audition.js';
+import {auditionPatch, driverPatch425, silenceFmChannel} from './fm-audition.js';
 import {okiStartBytes,okiStopByte,effectRetryClocks} from './oki-audition.js';
 
 export const duetTable = Uint8Array.of(0x80,1,0,0, 0x80,11,0,0);
@@ -31,6 +31,8 @@ export function dispatch(item, audible, version, phrases, voice, attenuation, sl
       audible.add(slot);
       writes.push(...(version === '4.25' ? driverPatch425(channel,item.fmPatch) : patch));
     } else if (audible.delete(slot)) writes.push({register:8,value:channel});
+  } else if (version==='2.00' && mnemonic==='END' && slot.startsWith('FM') && audible.delete(slot)) {
+    writes.push(...silenceFmChannel(Number(slot.slice(2))-1));
   } else if (item.fmPreview?.writes && (audible.has(slot) || (version === '2.00' && ['VOL','PAN'].includes(mnemonic)))) {
     writes.push(...item.fmPreview.writes);
   } else if (item.okiPreview?.phrase && phrases.includes(item.okiPreview.phrase)) {

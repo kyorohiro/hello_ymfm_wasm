@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {firstCarrierAlgorithm, driverPatch425} from './fm-audition.js';
+import {firstCarrierAlgorithm, driverPatch425, silenceFmChannel} from './fm-audition.js';
 import {okiAttenuation425} from './oki-phrase.js';
 import {okiStop425} from './oki-audition.js';
 
@@ -53,9 +53,7 @@ export class MusicFade425 {
     if(this.state.send(command,speed)){
       for(let ch=0;ch<8;ch++){
         const slot='FM'+(ch+1), patch=this.#patches.get(slot);
-        for(const [base,value] of [[0x60,127],[0x80,0],[0xa0,0],[0xc0,0],[0xe0,255]])
-          for(let i=0;i<4;i++) writes.push({register:base+ch+i*8,value});
-        writes.push({register:8,value:120+ch},{register:8,value:ch});
+        writes.push(...silenceFmChannel(ch));
         if(!patch) continue;
         writes.push(...driverPatch425(ch,patch));
         const note=this.#notes.get(slot);

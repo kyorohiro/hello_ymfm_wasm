@@ -466,7 +466,7 @@ With a clear slot, `LOOP 0, 0, phrase` skips the destination in 2.00. In 4.25 it
 
 **Events this tick** includes the hexadecimal opcode and operand bytes fetched at each PC. A gate release shows a dash in the Bytes column because the counter expired without fetching an instruction. Select **Hex** to inspect the assembled song header and track bodies at their mapped addresses, 16 bytes per row.
 
-**Step tick** auditions FM on the Synth FM mixer bus. Each note starts on its step and stays audible until a later step releases it. Stop, leaving Sequencer, or reaching the end silences the audition.
+**Step tick** auditions FM on the Synth FM mixer bus. Each note starts on its step and stays audible until a later step releases it. Stop, leaving Sequencer, or reaching the end silences the audition. In the driver trace, [FM track END](VERIFICATION.md#tempo-changes-across-loop-breaks-and-fm-track-ends) resets each initialized 2.00 channel separately. In 4.25 a tied final note can reach END without an extra Key Off.
 
 #### Try the hardware LFO
 
