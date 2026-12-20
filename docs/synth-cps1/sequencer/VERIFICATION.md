@@ -4735,3 +4735,30 @@ During scheduled playback the final music batch retains the worklet loop.
 Code reports the song as ended while the effect remains active. Stop
 effects can still target one voice or all owners. Starting another score
 clears the old audition. Manual stepping still stops immediately at END.
+
+### Multiple looping effects across END
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-multi-end`.
+For each driver, use all six pairs, four triples and the full set of four
+voices, starting them in ascending and descending order. In the temporary
+image, redirect consecutive commands from $25 to distinct type $81
+records with synthetic phrases 5–8. Issue one per frame from frame 35.
+The four music tracks finish together at update 12. Send $F2 at frame 130.
+
+| Driver | Cases | END fetches | $F002 bytes | Stop at update 103 |
+| --- | ---: | ---: | ---: | --- |
+| 1941 | 22 | 88 | 712 | One byte per owner in ascending voice order |
+| SF2CE | 22 | 88 | 1102 | One byte combining the owned bits shifted left three |
+
+All 44 traces matched. For example, after starting V4 through V1, 1941
+wrote $08, $10, $20, $40 and SF2CE wrote $78. Each of 112 effects
+restarted twice. For start index i from zero the observed updates were
+4+i, 38+i and 72+i, retaining the offset through END. The prediction
+uses the prior single-effect poll interval for these 2048-byte samples.
+The checker compares transitions at $D084–87 or $D050 and chip busy bits
+on frames 55–60, 80–95 and 115–160. No effect remained busy at frame 131.
+
+The [worklet regression](../oki-loop.test.mjs) also stops V2 alone
+after END and checks that V1, V3 and V4 restart until Stop effects.
+Individual stop on 1941 is a Synth control. The ROM comparison above
+uses only the driver's group stop. No audio samples are compared here.
