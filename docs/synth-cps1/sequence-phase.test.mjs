@@ -436,3 +436,37 @@ test('SF2CE FM writers before another note or END compete in driver visit order'
   }
   assert.equal(pairs.size,30);
 });
+
+test('SF2CE tie keeps FM1 keyed through TEMPO and all FM2–8 pairs use the later writer',()=>{
+  const probe=fileURLToPath(new URL('../../scripts/cps1_lfo_probe.mjs',import.meta.url));
+  const trials=JSON.parse(execFileSync(process.execPath,[probe,'--fm-pair-lfo'],{maxBuffer:2**22}));
+  assert.equal(trials.length,138);
+  const pairs=new Set();
+  // First MAME poll after the tempo change and the first two Stop masks.
+  const controls=new Map([
+    [0,[3012163,0,4]], [1,[3012163,1,6]], [8,[1291836,1,3]], [68,[1291836,1,1]],
+    [69,[2954785,0,5]], [74,[2954785,1,7]], [75,[1234458,0,1]], [137,[1234458,1,1]],
+  ]);
+  for(const [i,t] of trials.entries()){
+    const {expected,polls,changeTick,tempoChange,fmWriter,secondWriter}=t;
+    if(secondWriter==='tie'){
+      const keys=expected.filter(([,r,v])=>r===8 && (v&7)===0);
+      const end=tempoChange===160?111:100;
+      assert.deepEqual(keys,[[0,8,120],[end-1,8,0],[end,8,0]]);
+      assert.equal(t.widths[5],714);
+      assert.equal(t.offsets[5],46120);
+    }else{
+      assert.ok(secondWriter>fmWriter);
+      pairs.add(fmWriter+'/'+secondWriter);
+    }
+    assert.equal(polls.length,23);
+    const after=polls.slice((changeTick-18)/3);
+    for(const [j,[u]] of after.entries()){
+      const ticks=3*(j+1),slow=Math.min(24,ticks);
+      assert.equal(u,changeTick+Math.ceil(slow*256/tempoChange)+ticks-slow);
+    }
+    const [[u,clocks],[v]]=after;
+    if(controls.has(i))assert.deepEqual([clocks,stops(expected,u),stops(expected,v)],controls.get(i));
+  }
+  assert.equal(pairs.size,21);
+});

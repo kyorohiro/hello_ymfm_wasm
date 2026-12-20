@@ -4360,3 +4360,35 @@ All 180 cases matched 92974 ordered writes, 9540 trigger decisions,
 892 rhythm cases also matched. The second note is a retrigger, not a
 tie. Other note and patch combinations, concurrent FM writers and
 PCM waveform equality remain unverified in this experiment.
+
+### SF2CE tied lead and simultaneous FM pairs
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --fm-pair-lfo`.
+Keep the eight-track load, OKI waits and three sample lengths from
+the FM writer test. Compare two final tempos (160 and 224).
+
+* In 12 runs FM1 toggles tie before its initial NOTE 10, 5 and clears
+  it after TEMPO immediately before the same note at tick 48. OKI1 or
+  OKI2 competes and restores 256 at tick 72. YM register $08 for FM1
+  receives $78 at update 0 and no further write until the release at
+  update 110 or 99 respectively. No new key edge occurs at tick 48.
+* In 126 runs each of the 21 pairs from FM2–8 writes TEMPO before
+  END at tick 18. The lower track writes 208 and the higher track sets
+  the final value. OKI1 restores 256 at tick 42. Each FM write adds
+  894 clocks only to subsequent starts, including when both writers
+  fall between two OKI tracks. Even FM7 and FM8, after all starts,
+  contribute to the next poll.
+
+The tied FM1 path contributes 317 clocks during the first hold and
+8006 at the continuation, excluding TEMPO. Its update-6 status read
+moves by five clocks. With OKI1 idle at that read the first Timer A
+write after FM2's reset occurs at relative clock 3542. Service crosses
+FM7's reset at 46120, stretching the pulse from 144 to 714 clocks.
+The playback scheduler uses the tied startup flag for this layout.
+
+All 138 boundary runs matched 71230 ordered writes, 7314 trigger
+decisions, 3174 relative poll times and 1056 read-to-start intervals
+on the two TEMPO ticks. Rechecked 1072 earlier rhythm cases. These
+measurements cover same-key tie and two FM writers. Changed-key
+ties, portamento and three simultaneous FM writers remain outside
+this comparison. No PCM waveform comparison was performed.

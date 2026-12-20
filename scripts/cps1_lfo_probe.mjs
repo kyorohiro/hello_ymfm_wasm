@@ -53,16 +53,19 @@ function tied(early,mode,competing){
 }
 
 // Only bit 1 differs between each pair. FM2 never loads the shared depths.
-function phase(mode,reset,delay,writers=[2],oki=[],busyMask,pollTicks,boundaryAttack=0,rhythm,tempoChange,changeTick=42,tempoVoice=1,restoreVoice=tempoVoice,fmTempo,fmWriter){
+function phase(mode,reset,delay,writers=[2],oki=[],busyMask,pollTicks,boundaryAttack=0,rhythm,tempoChange,changeTick=42,tempoVoice=1,restoreVoice=tempoVoice,fmTempo,fmWriter,secondWriter){
   const table=demoLfoBank('4.25',mode);
   table.set(demoFm425.slice(0,40),40);
   if(reset) table[41]=2;
   const source=['TRACK FM1','TEMPO 256','GATE 255','INSTR 0','OCTAVE 4','NOTE 10, 5','END'];
+  if(secondWriter==='tie')source.splice(-2,0,'TOGGLE_TIE');
   if(fmTempo && !fmWriter)source.splice(-1,0,'TEMPO '+fmTempo);
   if(fmWriter===1)source.splice(-1,0,'TEMPO '+fmTempo,'NOTE 10, 5');
+  if(secondWriter==='tie')source.splice(-2,0,'TOGGLE_TIE');
   for(const ch of writers){
     source.push('TRACK FM'+ch,'TEMPO 256','GATE 192','INSTR 1','REST '+delay,'NOTE 13, 3');
     if(fmWriter===ch)source.push('TEMPO '+fmTempo);
+    if(secondWriter===ch)source.push('TEMPO '+tempoChange);
     source.push('END');
   }
   for(const voice of oki){
@@ -92,7 +95,7 @@ function phase(mode,reset,delay,writers=[2],oki=[],busyMask,pollTicks,boundaryAt
   }
   const attack=trial.expected.find(([,r])=>r===1)?.[0];
   const commands=trial.expected.filter(([t,r])=>t===attack && r===0xf002).map(([, ,byte])=>byte);
-  const timing=resetTiming(writers.map(ch=>ch-1),commands,attack*16);
+  const timing=resetTiming(writers.map(ch=>ch-1),commands,attack*16,trial.tiedLead);
   return {...trial,mode,reset,delay,writers,oki,busyMask,lengths,offsets:timing.map(x=>x.offset),widths:timing.map(x=>x.width)};
 }
 
@@ -118,7 +121,7 @@ function trace(early,source,table,mixed=false,lengths,boundary=false,live=false)
   const score=Cps1Score.fromBinary(bytes,{version,base,fmInstrumentTable:table,okiInstrumentTable});
   const audible=new Set(), slots=early?null:lengths?phraseSlots(lengths,live):new OkiSlots425(), expected=[];
   const clock=new PlaybackClock();
-  let edge;
+  let edge,tiedLead;
   const polls=[];
   while(!score.ended){
     const frame=mixed?clock.advance(score,{live:true}):score.stepTick();
@@ -134,15 +137,38 @@ function trace(early,source,table,mixed=false,lengths,boundary=false,live=false)
       for(const {register,value} of result.writes) expected.push([mixed?frame.timeMs/16:frame.tick,register,value]);
       for(const byte of result.commands) expected.push([frame.timeMs/16,0xf002,byte]);
     }
+    if(frame.timeMs===96 && slots?.firstPoll?.tied)tiedLead=true;
     if(slots?.firstPoll?.pollClocks && slots.firstPoll.duration===frame.tick+3)
       polls.push([slots.firstPoll.update,slots.firstPoll.pollClocks]);
   }
-  return {early,patch,expected,edge,polls};
+  return {early,patch,expected,edge,polls,tiedLead};
 }
 const trials=[];
 // SF2CE short-phrase control. Rechecked from MAME timestamps in every trial.
 const edges=[[352,291,248,204],[662,601,558,514],[1391,1330,1287,1243],[2847,2786,2743,2699]];
-if(process.argv[2]==='--fm-writer-lfo'){
+if(process.argv[2]==='--fm-pair-lfo'){
+  const writers=[2,3,4,5,6,7,8];
+  const rhythm=Array.from({length:4},(_,i)=>Array(24>>i).fill(i+1));
+  for(const tempoChange of [160,224]){
+    const add=(fmWriter,secondWriter,restoreVoice)=>{
+      const tied=secondWriter==='tie';
+      const changeTick=tied?48:18;
+      const fmTempo=tied && restoreVoice===1?tempoChange:208;
+      const values=rhythm.map((_,i)=>tied && i+1===restoreVoice?(fmTempo===208?tempoChange:208):0);
+      const limits=tied ?
+        (tempoChange===160?[300,592,2048,2048]:[240,410,2048,2048]) :
+        (tempoChange===160?[300,599,1201,2349]:[240,417,837,1682]);
+      for(const extra of [0,1,2]){
+        const ticks=limits.map(n=>2*(n===2048?n:n+extra));
+        const trial=phase('tremolo',true,2,writers,[1,2,3,4],0,ticks,0,rhythm,tempoChange,changeTick,values,restoreVoice,fmTempo,fmWriter,secondWriter);
+        trials.push({...trial,rhythm,cycles:true,tempoChange,changeTick,tempoVoice:values,restoreVoice,fmTempo,fmWriter,secondWriter});
+      }
+    };
+    add(1,'tie',1);
+    add(1,'tie',2);
+    for(let a=2;a<8;a++)for(let b=a+1;b<=8;b++)add(a,b,1);
+  }
+}else if(process.argv[2]==='--fm-writer-lfo'){
   const writers=[2,3,4,5,6,7,8];
   const rhythm=Array.from({length:4},(_,i)=>Array(24>>i).fill(i+1));
   for(let fmWriter=1;fmWriter<=8;fmWriter++)for(const tempoChange of [160,224]){

@@ -275,7 +275,7 @@ function nibble425(count,clocks) {
   const phase=[0.45936,0.7006,0.94185,0.1831,0.42435,0.6656,0.90684,0.1481][count-1];
   return Math.floor(phase+clocks*7575/3579545);
 }
-export function densePollTicks425(updates,count=8,second=false,stopMask=0) {
+export function densePollTicks425(updates,count=8,second=false,stopMask=0,tied=false) {
   const grid=t=>pollGrid425(count,t);
   // Elapsed clocks from the first poll. An unmatched FM track
   // changes both the OKI trigger schedule and the idle-loop phase.
@@ -285,7 +285,7 @@ export function densePollTicks425(updates,count=8,second=false,stopMask=0) {
   // the last three rows are still paying off the initial load.
   const residual=[[-11,7,1],[3,12,-12],[17,17,17],[-11,22,4],
     [3,-15,-9],[6863,-10,20],[16351,-5,7],[25269,0,-6]];
-  const poll=grid(updates)+(residual[count-1][[3,6,12].indexOf(updates)] ?? 0);
+  const poll=grid(updates)+(tied?5:0)+(residual[count-1][[3,6,12].indexOf(updates)] ?? 0);
   if(second){
     const starts=[1762,count===1?4583:12081,
       [7028,15096,22594,30662][Math.min(3,count-1)],
@@ -295,13 +295,13 @@ export function densePollTicks425(updates,count=8,second=false,stopMask=0) {
     let extra=0;
     return starts.map((start,i)=>{
       if(stopMask & (1<<i))extra+=44;
-      return nibble(grid(updates+12))-nibble(poll+start+extra);
+      return nibble(grid(updates+12)+(tied?-11:0))-nibble(poll+start+extra-(tied && i?59:0));
     });
   }
   const starts=[3868,count===1?24460:32858,
     [28441,36839,45237,53065][Math.min(3,count-1)],
     [32992,40820,49218,57046,65444,73842][Math.min(5,count-1)]];
-  return starts.map(start=>nibble(poll)-nibble(start));
+  return starts.map((start,i)=>nibble(poll)-nibble(start+(tied && i?6:0)));
 }
 
 function pollMask425(rows,slots,phrases,elapsed,duration) {
@@ -317,7 +317,8 @@ function pollMask425(rows,slots,phrases,elapsed,duration) {
 }
 
 function denseStartup425(rows,slots,phrases) {
-  const count=(rows.length-13)/4;
+  const tied=rows.some(r=>r.slot==='FM1' && r.mnemonic==='TOGGLE_TIE');
+  const count=(rows.length-13-Number(tied))/4;
   if(!slots.rom || slots.mask || slots.busy || !Number.isInteger(count) || count<1 || count>8)return null;
   const track=name=>rows.filter(item=>item.slot===name);
   const lead=track('FM1');
@@ -326,6 +327,10 @@ function denseStartup425(rows,slots,phrases) {
   const tempo=item=>item?.mnemonic==='TEMPO' && item.bytes[1]===1 && item.bytes[2]===0;
   const setup=(items,gate,count)=>tempo(items[0]) && items[1]?.mnemonic==='GATE' &&
     items[1].bytes[1]===gate && items[2]?.fmPatch?.writes.length===count;
+  if(tied){
+    if(count!==8 || duration!==6 || lead[4]?.mnemonic!=='TOGGLE_TIE' || lead[5]?.bytes[0]!==0xaa)return null;
+    lead.splice(4,1);
+  }
   if(!setup(lead,255,26) || lead[3]?.mnemonic!=='OCTAVE' || lead[4]?.mnemonic!=='NOTE' ||
       lead[4].durationTicks!==48)return null;
   for(let ch=2;ch<=count;ch++){
@@ -336,8 +341,8 @@ function denseStartup425(rows,slots,phrases) {
     const [speed,instr]=track('OKI'+i);
     if(!tempo(speed) || instr?.mnemonic!=='INSTR')return null;
   }
-  const mask=pollMask425(rows,slots,phrases,densePollTicks425(duration,count),duration);
-  return mask===null ? null : {duration,mask,count};
+  const mask=pollMask425(rows,slots,phrases,densePollTicks425(duration,count,false,0,tied),duration);
+  return mask===null ? null : {duration,mask,count,tied};
 }
 
 // After FM2 and up end at update 18, FM1 sustains until update 48.
@@ -351,20 +356,25 @@ function rhythmPoll425(rows,slots,phrases,state) {
   let {tempo=256,restoreTick,tempoVoice,fraction=0}=state;
   const changes=rows.filter(r=>r.mnemonic==='TEMPO');
   // OKI1, FM1–2, OKI2, FM3–4, OKI3, FM5–6, OKI4, FM7–8.
-  const fmChange=changes.find(r=>r.slot.startsWith('FM'));
-  const fmWriter=fmChange?Number(fmChange.slot.slice(2)):0;
+  const fmChanges=changes.filter(r=>r.slot.startsWith('FM'));
+  const fmWriters=fmChanges.map(r=>Number(r.slot.slice(2)));
+  const tied=state.tied && duration<=48;
+  const continuation=tied && duration===48;
   const writers=changes.filter(r=>r.slot.startsWith('OKI')).map(r=>Number(r.slot.slice(3)));
-  const early=duration===18 && count===8 && fmWriter>=2;
+  const early=duration===18 && count===8 && fmWriters.length>0 && fmWriters.every(n=>n>=2);
   let sustaining=state.sustaining;
   if(changes.length){
     if(!state.cycling && !early)return null;
-    if(changes.length!==writers.length+Number(!!fmChange))return null;
+    if(fmChanges.length>1 && (!early || fmChanges.length!==2 || writers.length || tied))return null;
     for(const change of changes){
-      const following=rows[rows.indexOf(change)+1];
+      const index=rows.indexOf(change);
+      const toggle=continuation && change.slot==='FM1';
+      if(toggle && (rows[index+1]?.mnemonic!=='TOGGLE_TIE' || rows[index+1].slot!=='FM1'))return null;
+      const following=rows[index+(toggle?2:1)];
       if(following?.slot!==change.slot)return null;
-      if(change===fmChange){
-        if(!writers.length)return null;
-        if(!early && (duration!==48 || fmWriter!==1))return null;
+      if(fmChanges.includes(change)){
+        if(!writers.length && fmChanges.length!==2)return null;
+        if(!early && (duration!==48 || fmWriters[0]!==1))return null;
         if(!early && count===8 && following.mnemonic==='NOTE' && following.durationTicks===48 &&
             following.bytes[0]===0xaa)sustaining=true;
         else if(following.mnemonic!=='END')return null;
@@ -374,7 +384,7 @@ function rhythmPoll425(rows,slots,phrases,state) {
     const change=changes.at(-1);
     const value=change.bytes[1]*256+change.bytes[2];
     const writer=writers.at(-1);
-    const handoff=tempo===256 ? (duration===42 || !!fmChange) && [160,224].includes(value) :
+    const handoff=tempo===256 ? (duration===42 || fmChanges.length>0) && [160,224].includes(value) :
       [42,66,72].includes(restoreTick) && [160,224].includes(tempo);
     if(changes.length>1 && !handoff)return null;
     if(tempo===256){
@@ -395,14 +405,14 @@ function rhythmPoll425(rows,slots,phrases,state) {
     const waits=notes.map(r=>r.durationTicks);
     if((early || !waits.every(t=>t===12)) && ![3,6,12,24].every(t=>waits.includes(t)))return null;
   }else if(cycling){
-    const end=duration===48 ? 1 : 0;
+    const end=duration===48 ? 1+Number(continuation) : 0;
     if(rows.length!==notes.length+end+changes.length || (end && !rows.some(r=>r.slot==='FM1' && r.mnemonic===(sustaining?'NOTE':'END'))))
       return null;
   }else if(!state.voices || notes.length!==rows.length ||
       notes.some(r=>r.durationTicks!==(notes.length===4?12:48)))return null;
   // At update 18 the first retrigger's Stops shift the idle pass
   // by 44 mod 42 clocks each (measured at three and four Stops).
-  const residual=duration===18 ? [-15,8,-11,12,-7,16,-3,20][count-1]+state.skew : cycling ? state.residual : 0;
+  const residual=duration===18 ? (tied?-11:[-15,8,-11,12,-7,16,-3,20][count-1])+state.skew : cycling ? state.residual : 0;
   let extra=0;
   for(let i=0;i<4;i++){
     const note=notes.find(r=>r.slot==='OKI'+(i+1));
@@ -424,10 +434,10 @@ function rhythmPoll425(rows,slots,phrases,state) {
     // measured second NOTE 10,5. TEMPO is accounted for separately.
     const earlier=notes.filter(r=>Number(r.slot.slice(3))<=i).length;
     const lead=i===0 || (duration>48 && !sustaining) ? 0 :
-      duration===48 ? (sustaining?8049:971) : 376;
+      duration===48 ? (continuation?8006:sustaining?8049:971) : tied?317:376;
     // TEMPO delays only the starts not yet serviced in this pass.
     const writes=writers.filter(v=>v<=i+1).length;
-    const start=1762+904*writes+(fmWriter && fmWriter<=2*i?894:0)+1515*i+lead+930*earlier+784*ended+(ended===5?570:0)+extra;
+    const start=1762+904*writes+894*fmWriters.filter(n=>n<=2*i).length+1515*i+lead+930*earlier+784*ended+(ended===5?570:0)+extra;
     voices[i]={due:duration+note.durationTicks,wait:note.durationTicks,
       end:nibble425(count,pollGrid425(count,update)+residual+start)+2*slots.phraseLength(id)};
   }
@@ -442,15 +452,16 @@ function rhythmPoll425(rows,slots,phrases,state) {
   const carry=duration===18 ? [0,-14,14][(count-1)%3] : 0;
   // Observed modulo the 42-clock idle loop. Extra driver updates
   // have different residues before and after FM1 releases.
-  const release=duration===45?17:duration===48?5:0;
+  // Tied FM1 skips the release pass and continues without a second key-on.
+  const release=tied?(continuation?4:-9):duration===45?17:duration===48?5:0;
   const wait=(steps-3)*(duration<48 || sustaining?-8:6);
   const work=tempo===128 ? {42:40,45:10,48:23}[duration] ?? 18 :
-    duration===45 && steps===5 ? 18 : release+wait+22*writers.length+(fmChange?12:0);
+    duration===45 && steps===5 ? 18 : release+wait+22*writers.length+12*fmWriters.length;
   const advance=18+6*notes.length+extra+work+carry;
   const nextResidual=next-duration===3 ? (residual+advance+18)%42-18 : 0;
   const at=nibble425(count,pollGrid425(count,nextUpdate)+nextResidual);
   const busy=voices.reduce((bits,v,i)=>v.end>at?bits|(1<<i):bits,0);
-  return {duration:next,update:nextUpdate,tempo,fraction,restoreTick,tempoVoice,sustaining,mask:busy,count,voices,second:true,cycling,residual:nextResidual,
+  return {duration:next,update:nextUpdate,tempo,fraction,restoreTick,tempoVoice,sustaining,tied:tied && !continuation,mask:busy,count,voices,second:true,cycling,residual:nextResidual,
     pollClocks:pollGrid425(count,nextUpdate)+nextResidual};
 }
 
@@ -460,9 +471,9 @@ function followingPoll425(rows,slots,phrases,state) {
   const supported=duration!==24 || mask===0;
   if(!supported || rows.length!==count+3 ||
       !rows.every(r=>r.mnemonic==='NOTE' && r.durationTicks===12))return null;
-  const next=pollMask425(rows,slots,phrases,densePollTicks425(duration,count,true,mask),12);
+  const next=pollMask425(rows,slots,phrases,densePollTicks425(duration,count,true,mask,state.tied),12);
   const stops=[1,2,4,8].filter(bit=>mask&bit).length;
-  return next===null ? null : {duration:duration+12,mask:next,count,second:true,skew:2*(stops-4)};
+  return next===null ? null : {duration:duration+12,mask:next,count,second:true,tied:state.tied,skew:2*(stops-4)};
 }
 
 export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,slots) {

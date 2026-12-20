@@ -128,7 +128,7 @@ export function sequenceClock(context){
 // Channels are zero based. SF2CE sends an OKI start before the odd
 // FM track and retries after it. Count only repeated select/start pairs.
 // See VERIFICATION.md, Multiple phase resets in one update.
-export function resetTiming(channels,commands=[],timeMs){
+export function resetTiming(channels,commands=[],timeMs,tiedLead=false){
   const extra=new Uint32Array(8);
   let pendingStop=0, started=0;
   for(let i=0;i+3<commands.length;){
@@ -159,7 +159,7 @@ export function resetTiming(channels,commands=[],timeMs){
   // FM1 held, FM2–8 attacking, all four OKI starts. The first scan
   // after setup can run late. Limit the measured phases to this layout.
   if(channels.length===7 && channels.every((ch,i)=>ch===i+1) && started===15){
-    const phase={48:6327,96:3498,192:3498,384:3517}[timeMs];
+    const phase={48:6327,96:tiedLead?3542:3498,192:3498,384:3517}[timeMs];
     if(phase!==undefined)firstTimer=phase-(extra[1]-1112);
   }
   // Six FM tracks leave less backlog. At update 3 the first timer
@@ -185,7 +185,7 @@ export function resetTiming(channels,commands=[],timeMs){
 
 // Keep the logical trace unchanged. Only sequencer batches need timing
 // for the SF2CE Key On / reset / release sequence.
-export function postFmSequence(port,writes,frame,okiCommands,timeMs){
+export function postFmSequence(port,writes,frame,okiCommands,timeMs,tiedLead=false){
   const attacks=[];
   const batch=writes.map(({register,value},i)=>{
     const command={method:'writeRegister',args:[register,value]};
@@ -197,7 +197,7 @@ export function postFmSequence(port,writes,frame,okiCommands,timeMs){
     return command;
   });
   if(attacks.length<2)return postSequence(port,batch,frame);
-  const timing=resetTiming(attacks.map(a=>a.ch),okiCommands,timeMs);
+  const timing=resetTiming(attacks.map(a=>a.ch),okiCommands,timeMs,tiedLead);
   attacks.forEach(({index},i)=>batch[index+2].lfoClocks=timing[i].width);
   // Keep each NOTE's TL/KC/KF writes with its Key On when present.
   const starts=attacks.map(({index,ch})=>
