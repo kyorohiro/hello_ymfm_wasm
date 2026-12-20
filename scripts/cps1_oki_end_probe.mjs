@@ -6,7 +6,8 @@ import {PlaybackClock} from '../docs/synth-cps1/sequencer/audition-clock.js';
 import {dispatchTick} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {OkiSlots200,OkiSlots425} from '../docs/synth-cps1/sequencer/oki-audition.js';
 
-const interrupted=process.argv.includes('--interrupt-effects');
+const stopPending=process.argv.includes('--stop-pending');
+const interrupted=stopPending || process.argv.includes('--interrupt-effects');
 const multi=interrupted || process.argv.includes('--multi-effects');
 const looping=multi || process.argv.includes('--loop-effects');
 function trial(early,voice,loop,tie,stagger,effect,voices=[voice],interruptBytes=0){
@@ -50,7 +51,10 @@ function trial(early,voice,loop,tie,stagger,effect,voices=[voice],interruptBytes
     const i=u-4;
     if(effect && voices[i])emit(slots.effect(voices[i],5+i,{loop:looping,priority:early?8:1}));
   }
-  if(looping){
+  if(stopPending){
+    for(const byte of slots.stop())expected.push([13,byte]);
+    if(slots.hasLoops || slots.poll(slots.sent(),0).length)throw Error('Stopped loop resumed');
+  }else if(looping){
     // Poll at the measured idle boundaries for the 2048-byte test sample.
     const polls=voices.flatMap((v,i)=>{
       const first=i===0 && interruptBytes ? (interruptBytes===400?14:19) : 38+i;
@@ -64,7 +68,7 @@ function trial(early,voice,loop,tie,stagger,effect,voices=[voice],interruptBytes
     }
     for(const byte of slots.stop())expected.push([103,byte]);
   }
-  return {interruptBytes,voices,looping,early,voice,loop,tie,stagger,effect,patch,expected,ends,endPC,lengths:interruptBytes?[...Array(6).fill(2048),interruptBytes]:Array(4+voices.length).fill(2048)};
+  return {stopPending,interruptBytes,voices,looping,early,voice,loop,tie,stagger,effect,patch,expected,ends,endPC,lengths:interruptBytes?[...Array(6).fill(2048),interruptBytes]:Array(4+voices.length).fill(2048)};
 }
 
 const cases=[];

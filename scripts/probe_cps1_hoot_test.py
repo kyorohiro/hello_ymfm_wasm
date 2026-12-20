@@ -40,6 +40,30 @@ class EdgeLfoTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_oki_track_end(invalid,trial)
 
+    def test_pending_stop_clears_saved_loop_and_preserves_music(self):
+        trial = dict(early=False, voice=1, effect=True, looping=True, stopPending=True,
+                     interruptBytes=400, expected=[[13,8]], endPC=[0x2400], ends=[12])
+        rows = []
+        for u in range(14):
+            rows.append('CPS1BUS 0 0 00CA W D047 00')
+            if u == 4:
+                for addr, value in [('D050','01'),('D441','01'),('D444','01'),('D445','85'),('D446','10')]:
+                    rows.append(f'CPS1BUS 0 0 0000 W {addr} {value}')
+            if u == 7:
+                rows.append('CPS1BUS 0 0 0000 W D441 0A')
+            if u == 12:
+                rows.append('FETCH 0579 2400 D200 0 0')
+        for addr in ['D050','D441','D444','D445','D446']:
+            rows.append(f'CPS1BUS 0 0 0000 W {addr} 00')
+        rows.append('CPS1BUS 0 0 0000 W F002 08')
+        rows.extend(f'OKISTATUS {f} {15 if f <= 44 else 14 if f < 67 else 0}' for f in range(42,161))
+        log = '\n'.join(rows)
+        self.assertEqual(check_oki_track_end(log,trial),1)
+        for invalid in (log.replace('D445 00','D445 85'),log.replace('45 14','45 0'),
+                        log.replace('99 0','99 1'),log+'\nCPS1BUS 0 0 0000 W F002 85'):
+            with self.assertRaises(ValueError):
+                check_oki_track_end(invalid,trial)
+
     def test_interrupted_loop_uses_first_idle_poll_after_last_nibble(self):
         trial = dict(voice=1, interruptBytes=400, lengths=[2048]*5)
         rows = []

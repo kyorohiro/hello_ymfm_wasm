@@ -48,12 +48,12 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
   t.after(()=>{for(const key of ['sampleRate','currentFrame','AudioWorkletProcessor','registerProcessor'])delete globalThis[key];});
   await import('./oki-worklet.js');
   await t.test('a queued END keeps effect restarts alive and a following stop cannot be overtaken',async()=>{
-    for(const version of ['2.00','4.25'])for(const voices of [[1],[4,3,2,1]])for(const interrupt of [false,true]){
+    for(const version of ['2.00','4.25'])for(const voices of [[1],[4,3,2,1]])for(const interrupt of ['none','resume','stop']){
       globalThis.currentFrame=0;
       const audio=new Processor(),rom=new Uint8Array(0x40000),bytes=[];
       for(const v of voices)rom.set([0,16,0,0,16,10],8*v);
       // 400 bytes lasts beyond the scheduled 48 ms END at 48 kHz.
-      if(interrupt)rom.set([0,32,0,0,33,143],8*5);
+      if(interrupt!=='none')rom.set([0,32,0,0,33,143],8*5);
       const original=audio.chip.command.bind(audio.chip);
       audio.chip.command=byte=>{bytes.push(byte);original(byte);};
       const port={postMessage:data=>audio.port.onmessage({data})};
@@ -72,16 +72,25 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
       const song=api.sequence.create('TRACK FM1\nTEMPO 256\nREST 1\nEND',{version,okiMode:'driver',sampleBank:rom});
       await song.play();
       for(const v of voices)song.effect(v,v,{loop:true,attenuation:0});
-      if(interrupt)song.effect(1,5,{priority:10});
+      if(interrupt!=='none')song.effect(1,5,{priority:10});
       for(let i=0;i<100 && !song.getState().ended;i++)await new Promise(resolve=>setTimeout(resolve,5));
       assert.equal(song.getState().status,'ended');
-      if(interrupt){
+      if(interrupt!=='none'){
         assert.ok(bytes.includes(133));
         bytes.length=0;
         render(24);
         assert.ok(audio.chip.readStatus()&1);
         assert.ok(!bytes.includes(129));
         bytes.length=0; // The 4.25 driver already retried the one-shot.
+        if(interrupt==='stop'){
+          song.stopEffects();
+          render(128);
+          assert.deepEqual(bytes,voices.length===1?[8]:version==='2.00'?[8,16,32,64]:[120]);
+          assert.equal(audio.chip.readStatus()&15,0);
+          assert.equal(api.active,false);
+          messages.length=0;
+          continue;
+        }
         render(32);
         assert.ok(bytes.includes(129));
         assert.ok(!bytes.includes(133));

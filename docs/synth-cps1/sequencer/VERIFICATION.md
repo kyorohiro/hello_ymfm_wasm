@@ -4801,3 +4801,28 @@ The [worklet test](../oki-loop.test.mjs) schedules a 48 ms music END
 during a 400-byte one-shot with one or four loops. It checks that the
 original select is absent through 64 ms, returns by 149.4 ms, and can
 still be stopped. No game assets are required for this test.
+
+### Group stop before loop return
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-stop-pending`.
+Repeat the preceding 64 interruption cases with $F2 on video frame 44.
+All music tracks fetch END at update 12. The driver handles the group
+stop at 13, before phrase 5 would return at 14 or 19 in the controls.
+
+| Driver | Cases | $F002 bytes | Saved priority, select and trigger for zero-based slot i |
+| --- | ---: | ---: | --- |
+| 1941 | 32 | 704 | $D090+i, $D094+i, $D098+i |
+| SF2CE | 32 | 984 | $D444–$D446 plus 16 × i |
+
+All 256 END fetches and 1688 command bytes matched. Across 112 effect
+slots the driver cleared all three saved fields at update 13. The
+interrupted slot went directly from priority 10 to zero. The optional
+second loop stopped too. No further $F002 writes occurred in the capture.
+The busy mask was $F on frames 42–44. On frames 45–66 only the unowned
+music voices remained busy. All four were idle on frames 67–160.
+
+The worklet test calls Stop effects at 64 ms, after the scheduled 48 ms
+END and during a 400-byte interruption. With one or four loops it checks
+the exact stop bytes and absence of restarts for 128 more render blocks.
+These results cover a stop before the idle poll. A stop racing a restart
+in the same driver update remains unverified.
