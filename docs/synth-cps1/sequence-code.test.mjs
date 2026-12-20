@@ -7,6 +7,12 @@ import {demoFm425} from './sequencer/fm-audition.js';
 import {createKit} from './kit.js';
 
 const source = readFileSync(new URL('./sequencer/duet.seq',import.meta.url),'utf8');
+const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const until=async predicate=>{
+  for(let i=0;i<200 && !predicate();i++) await wait(10);
+  assert.ok(predicate());
+};
+
 function fixture() {
   const calls = [];
   const {sequence} = createSequenceApi({
@@ -143,11 +149,6 @@ END`);
   assert.deepEqual(song.getTrace(),expected);
   song.reset();
   await song.play();
-  const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
-  const until=async predicate=>{
-    for(let i=0;i<200 && !predicate();i++) await wait(10);
-    assert.ok(predicate());
-  };
   await until(()=>song.getTrace().some(g=>g.mnemonic==='Gate end'));
   song.pause();
   const count=calls.length;
@@ -547,4 +548,23 @@ test('4.25 delivers one fade carry to an existing loop, including a silent tick'
     assert.equal(carries().length,1);
     song.reset();
   }
+});
+
+test('a finished Code song can cut its tail until the next song takes over',async()=>{
+  const stops=[];
+  const api=createSequenceApi({prepare(){},write(){},stop:at=>stops.push(at),error:assert.fail});
+  const create=()=>api.sequence.create('TRACK OKI1\nTEMPO 256\nINSTR 1\nNOTE 13, 1\nEND',
+    {okiMode:'driver',sampleBank:createKit()});
+  const first=create(),second=create();
+  await first.play();
+  await until(()=>!api.active);
+  assert.deepEqual(stops,[48]);
+  first.stop();
+  assert.deepEqual(stops,[48,undefined]);
+  await first.play();
+  await until(()=>!api.active);
+  await second.play();
+  first.stop();
+  assert.deepEqual(stops,[48,undefined,48,undefined]);
+  second.stop();
 });

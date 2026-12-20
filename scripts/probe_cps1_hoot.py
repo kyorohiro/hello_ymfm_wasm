@@ -173,6 +173,11 @@ def run(root, game, command, batch=None):
             """ for frame,command425,speed in events)
             script = script.replace('if frames == 30 then',schedule+'if frames == 30 then')
             env.update(CPS1_RAM_FIRST='D006', CPS1_RAM_LAST='D050')
+        if batch and batch.get('sampleStatus'):
+            script = script.replace('frames = frames + 1', '''frames = frames + 1
+    if frames >= 31 and frames <= 95 then
+        print("OKISTATUS "..frames.." "..space:read_u8(0xf002))
+    end''')
         if batch and batch.get('tieEffect'):
             script = script.replace('if frames == 30 then', '''
     if frames == 35 then machine.devices[":maincpu"].spaces["program"]:write_u16(0x800180,0x25) end
@@ -2075,6 +2080,61 @@ def verify_effects200(root):
         print(trial['name'], len(actual), 'OKI bytes matched', flush=True)
 
 
+def check_oki_track_end(log, trial):
+    early = trial['early']
+    marker = ('00E3','D01C') if early else ('00CA','D047')
+    owner = 0xd083+trial['voice'] if early else 0xd050
+    fetch = '0B36' if early else '0579'
+    update = -1
+    observed, changes, ends, status = [], [], [], {}
+    for line in log.splitlines():
+        if line.startswith('OKISTATUS '):
+            _, frame, value = line.split()
+            status[int(frame)] = int(value) & 15
+        elif line.startswith('FETCH '):
+            _, pc, address, *_ = line.split()
+            if pc == fetch and int(address,16) in trial['endPC']:
+                ends.append((trial['endPC'].index(int(address,16)), update))
+        elif line.startswith('CPS1BUS '):
+            _, _, _, pc, op, port, raw = line.split()
+            if op != 'W':
+                continue
+            if (pc,port) == marker:
+                update += 1
+            if update < 0:
+                continue
+            value = int(raw,16)
+            if port == 'F002':
+                observed.append([update,value])
+            if int(port,16) == owner and value != (changes[-1][1] if changes else 0):
+                changes.append([update,value])
+    if sorted(ends) != list(enumerate(trial['ends'])):
+        raise ValueError(f'Unexpected END fetches {ends}')
+    if observed != trial['expected']:
+        raise ValueError(f'Unexpected OKI commands {observed}')
+    owners = [[4,8 if early else 1<<(trial['voice']-1)],[38,0]] if trial['effect'] else []
+    if changes != owners:
+        raise ValueError(f'Unexpected effect ownership {changes}')
+    # Score ends by update 21. The four 2048-byte one-shots must all
+    # still be active afterwards, then finish without a driver Stop.
+    if any(status.get(f) != 15 for f in range(55,61)) or any(status.get(f) != 0 for f in range(80,96)):
+        raise ValueError(f'Unexpected OKI tail {status}')
+    return len(observed)
+
+
+def verify_oki_track_end(root):
+    trials = json.loads(subprocess.check_output(['node', scripts/'cps1_oki_end_probe.mjs']))
+    for trial in trials:
+        early = trial['early']
+        game = '1941' if early else 'sf2ce'
+        batch = dict(patch=trial['patch'], lengths=trial['lengths'], okiControls=True,
+                     sampleStatus=True, tieEffect=trial['effect'])
+        log = run(root, game, 64 if early else 1, batch)
+        count = check_oki_track_end(log, trial)
+        print(game, trial['ends'], 'tie', trial['tie'], 'effect', trial['voice'] if trial['effect'] else 0,
+              count, 'commands and tail matched', flush=True)
+
+
 def verify_oki_ties(root):
     for trial in json.loads(subprocess.check_output(['node', scripts/'cps1_oki_tie_probe.mjs'])):
         early, v = trial['early'], trial['voice']-1
@@ -2952,6 +3012,9 @@ if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[2] == '--oki-effects200':
         verify_effects200(Path(sys.argv[1]).resolve())
         sys.exit(0)
+    if len(sys.argv) == 3 and sys.argv[2] == '--oki-track-end':
+        verify_oki_track_end(Path(sys.argv[1]).resolve())
+        sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] == '--oki-ties':
         verify_oki_ties(Path(sys.argv[1]).resolve())
         sys.exit(0)
@@ -3026,6 +3089,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--pitch-range | --pitch-levels | --tie-levels | --tie-lfo | --phase-lfo | --multi-lfo | --oki-lfo | --restart-lfo | --edge-lfo | --repeat-lfo | --stop-lfo | --mask-lfo | --rhythm-lfo | --cycles-lfo | --loads-lfo | --tempo-lfo | --tempo-loads-lfo | --fraction-lfo | --writer-lfo | --handoff-lfo | --mixed-tempo-lfo | --fm-writer-lfo | --fm-pair-lfo | --fm-group-lfo | --mixed-group-lfo | --timer-edge-lfo | --timer-frames | --redirect-lfo | --long-redirect-lfo | --rate-redirect-lfo | --fractional-redirect-lfo | --slide-lfo | --glide-tempo | --glide-floor | --tie-glide | --retarget-glide | --retarget-intervals | --fractional-glide | --break-keys | --break-flags | --loop-counters | --bank-branches | --banks | --fade-boundary425 | --levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --loop-tempo | --loop-end | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-loop-mixed-work425 | --oki-loop-changing-gates425 | --oki-loop-gate-work425 | --oki-loop-independent-work425 | --oki-loop-sparse-work425 | --oki-loop-light-work425 | --oki-loop-song-work425 | --oki-loop-shift-work425 | --oki-loop-sustained-work425 | --oki-loop-load-work425 | --oki-loop-rhythm-work425 | --oki-loop-work425 | --oki-loop-fade425 | --oki-loop-phase425 | --oki-joint425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--pitch-range | --pitch-levels | --tie-levels | --tie-lfo | --phase-lfo | --multi-lfo | --oki-lfo | --restart-lfo | --edge-lfo | --repeat-lfo | --stop-lfo | --mask-lfo | --rhythm-lfo | --cycles-lfo | --loads-lfo | --tempo-lfo | --tempo-loads-lfo | --fraction-lfo | --writer-lfo | --handoff-lfo | --mixed-tempo-lfo | --fm-writer-lfo | --fm-pair-lfo | --fm-group-lfo | --mixed-group-lfo | --timer-edge-lfo | --timer-frames | --redirect-lfo | --long-redirect-lfo | --rate-redirect-lfo | --fractional-redirect-lfo | --slide-lfo | --glide-tempo | --glide-floor | --tie-glide | --retarget-glide | --retarget-intervals | --fractional-glide | --break-keys | --break-flags | --loop-counters | --bank-branches | --banks | --fade-boundary425 | --levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --loop-tempo | --loop-end | --tempo-conflicts | --bus | --oki-busy | --oki-track-end | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-loop-mixed-work425 | --oki-loop-changing-gates425 | --oki-loop-gate-work425 | --oki-loop-independent-work425 | --oki-loop-sparse-work425 | --oki-loop-light-work425 | --oki-loop-song-work425 | --oki-loop-shift-work425 | --oki-loop-sustained-work425 | --oki-loop-load-work425 | --oki-loop-rhythm-work425 | --oki-loop-work425 | --oki-loop-fade425 | --oki-loop-phase425 | --oki-joint425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {OkiSlots425} from './sequencer/oki-audition.js';
-import {SequenceQueue,sequenceClock,postSequence,sf2ceElapsed,sf2ceLoopClocks,sf2ceLoopTiming,sf2cePoll,sf2ceScanClocks} from './timed-audio.js';
+import {SequenceQueue,sequenceClock,postSequence,endOkiSequence,sf2ceElapsed,sf2ceLoopClocks,sf2ceLoopTiming,sf2cePoll,sf2ceScanClocks} from './timed-audio.js';
 import {createSequenceApi} from './sequencer/code-api.js';
 
 test('eight FM attacks span four services and recover without charging them twice',()=>{
@@ -47,6 +47,34 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
   });
   t.after(()=>{for(const key of ['sampleRate','currentFrame','AudioWorkletProcessor','registerProcessor'])delete globalThis[key];});
   await import('./oki-worklet.js');
+  await t.test('scheduled END lets a one-shot finish, explicit Stop cuts it and cancels queued commands',()=>{
+    const audio=new Processor(),rom=new Uint8Array(0x40000);
+    rom.set([0,16,0,0,16,127],8);
+    rom.fill(0x19,4096,4224);
+    const port={postMessage:data=>audio.port.onmessage({data})};
+    const render=()=>{
+      const left=new Float32Array(128);
+      audio.process([],[[left,new Float32Array(128)]]);
+      globalThis.currentFrame+=128;
+      return left;
+    };
+    port.postMessage({rom,epoch:1});
+    port.postMessage({commands:[129,16],loops:[{voice:1,commands:[129,16]}]});
+    endOkiSequence(port,64,1);
+    render();
+    assert.equal(audio.loopMask,0);
+    assert.equal(audio.chip.readStatus()&15,1);
+    assert.ok(render().some(v=>v!==0));
+    for(let i=0;i<16;i++)render();
+    assert.equal(audio.chip.readStatus()&15,0);
+    port.postMessage({commands:[129,16]});
+    postSequence(port,{commands:[129,32]},currentFrame+64);
+    endOkiSequence(port,undefined,2);
+    render();
+    assert.equal(audio.chip.readStatus()&15,0);
+    globalThis.currentFrame=0;
+    messages.length=0;
+  });
   await t.test('fade carry affects one complete update even across empty scans',()=>{
     for(const command of [0xf8,0xf9]){
       const audio=new Processor(), slots=new OkiSlots425();

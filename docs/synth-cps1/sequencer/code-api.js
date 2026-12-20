@@ -21,7 +21,7 @@ function build(source, {version='4.25',base=0x4000}={}) {
 }
 
 export function createSequenceApi(host) {
-  let active, report;
+  let active, report, tail;
   function create(source, options={}) {
     const {version='4.25',base=0x4000,voice=1,attenuation=1,sampleBank} = options;
     okiStartBytes(1,voice,attenuation);
@@ -46,9 +46,10 @@ export function createSequenceApi(host) {
       generation++;
       clearTimeout(timer);
       slots?.reset();
-      if (active === song) {
+      if (active === song || tail === song) {
         report=null;
         active = null;
+        tail = Number.isFinite(endMs) ? song : null;
         host.stop(endMs);
       }
       state = 'stopped';
@@ -67,6 +68,7 @@ export function createSequenceApi(host) {
       if (state === 'starting') throw Error('Sequence is starting');
       if (active === song) return generation;
       active?.stop();
+      if (tail) { tail=null; host.stop(); }
       if (state !== 'ready') reset();
       active = song;
       report = slots ? (ticket,busy,local)=>{

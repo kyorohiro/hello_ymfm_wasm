@@ -86,9 +86,9 @@ export function createMonitors($, showLine) {
       voices = snapshot;
       renderPcm();
     },
-    silence() {
+    silence(keepPcm=false) {
       inspector.keyMasks.fill(0);
-      voices = [];
+      if(!keepPcm) voices = [];
       renderFm();
       renderPcm();
     },

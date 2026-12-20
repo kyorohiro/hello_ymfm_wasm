@@ -451,7 +451,7 @@ export function setupSequencer($, audio) {
         if (!binary && !$('seqSource').hidden) showLine(lines.get(lastRows.get(selectedSlot)?.pc));
         if (!Number.isFinite(frame.delay) && !ended && !single) status.textContent += ' · TEMPO 0';
         monitors.record(frame.tick,state,groups);
-        if (ended) monitors.silence();
+        if (ended) monitors.silence(Number.isFinite(at));
       };
       if (frame.fault) {
         paint();

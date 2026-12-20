@@ -4677,3 +4677,39 @@ commands with their phase resets. The comparison uses driver updates,
 not CPU-cycle spacing. The earlier LFO and PAN probes now include
 1941 cleanup in the ordered comparison. This experiment does not
 cover OKI track ends, effect ownership or other driver revisions.
+
+### ADPCM track END and one-shot tails
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-track-end`
+with local 1941 and SF2CE audio ROMs. The [generator](../../../scripts/cps1_oki_end_probe.mjs)
+assembles four original tracks at TEMPO 256 with 2048-byte synthetic
+samples. Each plays at update 3 after a rest. An optional LOOP repeats
+the note at 6. Test with and without TOGGLE_TIE. Finish all tracks
+together or keep three tracks waiting another 12 ticks. Send an optional
+one-shot at frame 35, rotating the target across V1–V4.
+
+Check the actual fetch address of every END (1941 PC $0B36, SF2CE
+$0579) against the assembled PC and update. Compare all $F002 commands
+after the first update, including writes after the score ends. Read the
+chip status from the MAME frame callback separately from Z80 reads.
+In 12 controls, removing those observer reads left every command and
+its timestamp unchanged.
+
+| Driver | Cases | END fetches | Ordered OKI bytes |
+| --- | ---: | ---: | ---: |
+| 1941 2.00 | 52 | 208 | 852 |
+| SF2CE 4.25 | 52 | 208 | 1212 |
+
+All matched. END at update 6 or 9 (18 or 21 on delayed tracks)
+issued no Stop. An untied loop retriggers the music on free voices.
+Tie suppresses that second attack. In the 64 effect trials, ownership
+changed at update 4 and cleared at 38, surviving every music END.
+All four busy bits remained set on frames 55–60 and cleared by frame
+80 through 95. This establishes continued playback and natural completion
+for these samples. It does not measure the precise last nibble or prove
+equivalence for looping effects or other driver revisions.
+
+Scheduled playback retires automatic effect repeats at the end of the
+score and lets the current OKI voices finish. Stop and reset still cancel
+queued writes and silence the chip. Manual stepping keeps immediate
+cleanup. These transport choices are separate from the driver trace.

@@ -213,6 +213,13 @@ export function postSequence(port,data,frame){
   port.postMessage(Number.isFinite(frame) ? {sequenceFrame:frame,batch:data} : data);
 }
 
+// At scheduled score END, retire effect loops without resetting the chip.
+// An explicit Stop cancels pending batches and cuts all four voices.
+export function endOkiSequence(port,frame,epoch){
+  if(Number.isFinite(frame))postSequence(port,{commands:[]},frame);
+  else postSequence(port,{commands:[0x78],epoch});
+}
+
 // Only used on dedicated sequencer nodes. Split the output quantum at
 // score boundaries; the normal register timeline still owns other nodes.
 export class SequenceQueue {

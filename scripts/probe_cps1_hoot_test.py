@@ -2,11 +2,25 @@
 """ROM-free checks for 1941 and SF2CE status and ownership probes."""
 import unittest
 
-from probe_cps1_hoot import check_timer_edge_lfo, bank_reads, check_fade_boundary, check_edge_lfo, check_repeat_lfo, check_rhythm_lfo
+from probe_cps1_hoot import check_oki_track_end, check_timer_edge_lfo, bank_reads, check_fade_boundary, check_edge_lfo, check_repeat_lfo, check_rhythm_lfo
 from probe_cps1_hoot import check_loop_work425, check_loop_fade425, check_loop_phase425, check_joint425, check_joint_repeats425, preview_offsets, check_retry425, check_loop425, check_concurrent200, check_loop200, stop_trace, verify_stops, verify_effect, check_priority, check_extended, extended_cases, check_song, check_multi
 
 
 class EdgeLfoTest(unittest.TestCase):
+    def test_oki_end_requires_fetch_busy_tail_and_natural_finish(self):
+        trial = dict(early=False, voice=1, effect=False, expected=[[0,129],[0,16]],
+                     endPC=[0x2400], ends=[1])
+        marker = 'CPS1BUS 0 0 00CA W D047 00'
+        rows = [marker, 'CPS1BUS 0 0 06DE W F002 81', 'CPS1BUS 0 0 06E1 W F002 10',
+                marker, 'FETCH 0579 2400 D200 0 0']
+        rows += [f'OKISTATUS {frame} {15 if frame < 67 else 0}' for frame in range(31,96)]
+        log = '\n'.join(rows)
+        self.assertEqual(check_oki_track_end(log,trial),2)
+        for invalid in (log.replace('FETCH','SKIP'), log.replace('55 15','55 14'),
+                        log.replace('80 0','80 1'),log+'\nCPS1BUS 0 0 06BD W F002 08'):
+            with self.assertRaises(ValueError):
+                check_oki_track_end(invalid,trial)
+
     def test_timer_phase_and_stop_are_checked_separately(self):
         rows = ['CPS1BUS 0 0 00CA W D047 00'] * 18
         rows += ['CPS1BUS 0 0 05D9 R F002 F0', 'CPS1BUS 0 0 00CA W D047 00',

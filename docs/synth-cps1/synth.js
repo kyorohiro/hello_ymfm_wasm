@@ -1,4 +1,4 @@
-import {postFmSequence,postSequence,sequenceClock} from './timed-audio.js';
+import {postFmSequence,postSequence,sequenceClock,endOkiSequence} from './timed-audio.js';
 import {setupSequencer} from './sequencer/panel.js';
 import {arrangeVoiceSections} from './voice-tabs.js';
 import {setupSynthMenu} from '../synth/synth_menu.js';
@@ -323,7 +323,10 @@ function sequenceAudio(positions) {
     stop(ms) {
       const at=clock?.frame(ms);
       if(seqFm)postSequence(seqFm.port,{method:'allNotesOff'},at);
-      if(seqPcm)postSequence(seqPcm.port,{commands:[0x78],epoch:++seqEpoch},at);
+      if(seqPcm){
+        if(!Number.isFinite(at))seqEpoch++;
+        endOkiSequence(seqPcm.port,at,seqEpoch);
+      }
       clock?.reset();
     }
   };
