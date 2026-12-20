@@ -21,6 +21,25 @@ class EdgeLfoTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_oki_track_end(invalid,trial)
 
+    def test_loop_tail_requires_ownership_until_stop(self):
+        trial = dict(early=False, voice=2, effect=True, looping=True,
+                     expected=[[103,16]], endPC=[0x2400], ends=[6])
+        rows = []
+        for update in range(104):
+            rows.append('CPS1BUS 0 0 00CA W D047 00')
+            if update == 4:
+                rows.append('CPS1BUS 0 0 0000 W D050 02')
+            if update == 6:
+                rows.append('FETCH 0579 2400 D200 0 0')
+        rows.extend(['CPS1BUS 0 0 0000 W D050 00','CPS1BUS 0 0 0000 W F002 10'])
+        rows.extend(f'OKISTATUS {f} {15 if f < 67 else 2 if f < 131 else 0}' for f in range(31,161))
+        log = '\n'.join(rows)
+        self.assertEqual(check_oki_track_end(log,trial),1)
+        for invalid in (log.replace('D050 02','D050 01'),log.replace('130 2','130 0'),
+                        log.replace('131 0','131 2'),log.replace('F002 10','F002 78')):
+            with self.assertRaises(ValueError):
+                check_oki_track_end(invalid,trial)
+
     def test_timer_phase_and_stop_are_checked_separately(self):
         rows = ['CPS1BUS 0 0 00CA W D047 00'] * 18
         rows += ['CPS1BUS 0 0 05D9 R F002 F0', 'CPS1BUS 0 0 00CA W D047 00',

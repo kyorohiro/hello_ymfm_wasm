@@ -47,6 +47,43 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
   });
   t.after(()=>{for(const key of ['sampleRate','currentFrame','AudioWorkletProcessor','registerProcessor'])delete globalThis[key];});
   await import('./oki-worklet.js');
+  await t.test('a queued END keeps effect restarts alive and a following stop cannot be overtaken',async()=>{
+    for(const version of ['2.00','4.25']){
+      globalThis.currentFrame=0;
+      const audio=new Processor(),rom=new Uint8Array(0x40000),bytes=[];
+      rom.set([0,16,0,0,16,10],8);
+      const original=audio.chip.command.bind(audio.chip);
+      audio.chip.command=byte=>{bytes.push(byte);original(byte);};
+      const port={postMessage:data=>audio.port.onmessage({data})};
+      const frame=ms=>Number.isFinite(ms)?ms*48:undefined;
+      const render=()=>{
+        for(let i=0;i<64;i++){
+          audio.process([],[[new Float32Array(128),new Float32Array(128)]]);
+          globalThis.currentFrame+=128;
+        }
+      };
+      const api=createSequenceApi({
+        prepare:()=>port.postMessage({rom,epoch:1}),
+        write:(_,commands,ticket,loops,retries,ms)=>postSequence(port,{commands,ticket,loops,retries},frame(ms)),
+        stop:ms=>endOkiSequence(port,frame(ms),2),error:assert.fail
+      });
+      const song=api.sequence.create('TRACK FM1\nTEMPO 256\nREST 1\nEND',{version,okiMode:'driver',sampleBank:rom});
+      await song.play();
+      song.effect(1,1,{loop:true});
+      for(let i=0;i<100 && !song.getState().ended;i++)await new Promise(resolve=>setTimeout(resolve,5));
+      assert.equal(song.getState().status,'ended');
+      render();
+      bytes.length=0;
+      render();
+      assert.ok(bytes.includes(129));
+      song.stopEffects();
+      render();
+      assert.equal(bytes.at(-1),8);
+      assert.equal(audio.chip.readStatus()&15,0);
+      messages.length=0;
+    }
+    globalThis.currentFrame=0;
+  });
   await t.test('scheduled END lets a one-shot finish, explicit Stop cuts it and cancels queued commands',()=>{
     const audio=new Processor(),rom=new Uint8Array(0x40000);
     rom.set([0,16,0,0,16,127],8);

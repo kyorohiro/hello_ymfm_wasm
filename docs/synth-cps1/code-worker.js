@@ -42,6 +42,7 @@ const player = createSequenceApi({
   prepare:bank=>request({action:'prepare',bank}),
   write:(writes,commands,ticket,loops,retries,at,tiedLead)=>send({action:'write',writes,commands,ticket,loops,retries,at,tiedLead}),
   pause:paused=>send({action:'pause',paused}),
+  finishFm:at=>send({action:'finishFm',at}),
   stop(at){
     send({action:'stop',at});
     if (finishOnEnd) setTimeout(()=>{if(finishOnEnd && !player.active)postMessage({done:true});},0);

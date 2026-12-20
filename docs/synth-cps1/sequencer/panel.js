@@ -111,7 +111,7 @@ export function setupSequencer($, audio) {
   function showFade() {
     if (!fade) return;
     const {command,active,speed,fm,oki} = fade.state;
-    const busy = !driverPort || pendingAudio;
+    const busy = !driverPort || pendingAudio || !!score?.ended;
     $('seqFadeIn').disabled = busy || command === 0xf8;
     $('seqFadeOut').disabled = busy || command === 0xf9;
     $('seqFadeClear').disabled = busy || !command;
@@ -135,11 +135,17 @@ export function setupSequencer($, audio) {
       active ? ['V'+(i+1)+' · #'+active.phrase+' P'+active.priority] : []);
     $('seqOwners').textContent = names?.length ? names.join(' / ') : 'No effects';
   }
+  let loopEndMs;
   function sendEffects(groups) {
     showOwners();
     const commands = groups.flatMap(g=>g.commands);
     if (!commands.length) return;
-    driverPort.postMessage({commands,ticket:slots.sent(),loops:slots.loopPairs(score,fade?.state),retries:effectRetries(groups,score)});
+    // Queue stops behind the final music batch, even during audio lookahead.
+    postSequence(driverPort,{commands,ticket:slots.sent(),loops:slots.loopPairs(score,fade?.state),retries:effectRetries(groups,score)},loopEndMs===undefined ? undefined : audio.planned?.(loopEndMs));
+    if (loopEndMs!==undefined && !slots.hasLoops) {
+      stopChips(loopEndMs);
+      controls();
+    }
     recordEffects(groups);
   }
   function recordEffects(groups) {
@@ -216,7 +222,7 @@ export function setupSequencer($, audio) {
   function controls() {
     showFade();
     $('seqStopEffects').disabled = !driverPort || pendingAudio;
-    $('seqTrigger').disabled = !driverPort || pendingAudio || !phrases.length;
+    $('seqTrigger').disabled = !driverPort || pendingAudio || !!score?.ended || !phrases.length;
     $('seqOkiStop').disabled = !!slots && (!driverPort || pendingAudio);
     instruction.disabled = step.disabled = !currentPath || !!binary?.problem || playing || pendingAudio || !!score?.ended || !!score?.getState().fault;
     play.disabled = !currentPath || !!binary?.problem || playing || paused || pendingAudio;
@@ -229,6 +235,7 @@ export function setupSequencer($, audio) {
     audio.pause(false);
   }
   function stopChips(ms) {
+    loopEndMs=undefined;
     driverPort = fmPort = null;
     fade = slots && !(slots instanceof OkiSlots200) ? new MusicFade425() : null;
     slots?.reset();
@@ -498,7 +505,10 @@ export function setupSequencer($, audio) {
       if (score.ended) {
         const end=playing ? frame.timeMs : undefined;
         cancelPlayback();
-        stopChips(end);
+        if (Number.isFinite(end) && slots?.hasLoops) {
+          loopEndMs=end;
+          audio.finishFm(end);
+        } else stopChips(end);
       }
       controls();
     } catch (error) {

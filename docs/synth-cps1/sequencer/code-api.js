@@ -83,7 +83,8 @@ export function createSequenceApi(host) {
       catch (error) { if (generation === current) stop(); throw error; }
       return current;
     }
-    function requireDriver() {
+    function requireDriver(stopping=false) {
+      if (state==='ended' && !stopping) throw Error('Sequence has ended');
       if (!slots || active!==song || state==='starting') throw Error('Start a 2.00 or 4.25 driver sequence first');
     }
     function recordEffects(groups,mnemonic) {
@@ -96,7 +97,7 @@ export function createSequenceApi(host) {
       const commands=groups.flatMap(g=>g.commands);
       if (!commands.length) return;
       recordEffects(groups,mnemonic);
-      host.write([],commands,slots.sent(),slots.loopPairs(score,fade?.state),effectRetries(groups,score));
+      host.write([],commands,slots.sent(),slots.loopPairs(score,fade?.state),effectRetries(groups,score),state==='ended' ? lastTime : undefined);
     }
     let lastTime=0;
     function advance(single=false) {
@@ -125,7 +126,9 @@ export function createSequenceApi(host) {
       else if (writes.length || commands.length) host.write(writes,commands,undefined,undefined,undefined,at);
       delay = frame.delay;
       if (score.ended) {
-        stop(at);
+        // Keep the worklet ticket live until the last owned loop is stopped.
+        if (Number.isFinite(at) && slots?.hasLoops) host.finishFm?.(at);
+        else stop(at);
         state = 'ended';
       }
       return frame;
@@ -166,15 +169,20 @@ export function createSequenceApi(host) {
         return commands.length>0;
       },
       stopEffects(target) {
-        requireDriver();
+        requireDriver(true);
         const commands=slots.stop(target);
         if (target && earlyOki) clock.cancelOkiStart(target);
         sendEffects([{voice:target,commands}],'Stop effect');
+        if (state==='ended' && !slots.hasLoops) {
+          stop(lastTime);
+          state='ended';
+        }
       },
       getTrace:()=>structuredClone(trace),
       async play() {
         if (state === 'playing') return;
         if (state === 'paused') return song.resume();
+        if (state==='ended' && active===song) reset();
         const current = await acquire();
         if (current !== generation) throw Error('Sequence cancelled');
         state = 'playing';

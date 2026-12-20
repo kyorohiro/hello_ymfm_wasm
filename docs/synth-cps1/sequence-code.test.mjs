@@ -568,3 +568,35 @@ test('a finished Code song can cut its tail until the next song takes over',asyn
   assert.deepEqual(stops,[48,undefined,48,undefined]);
   second.stop();
 });
+
+test('natural END retains looping OKI effects until the last stop or replay',async()=>{
+  for(const version of ['2.00','4.25']){
+    const calls=[],stops=[],ends=[];
+    const api=createSequenceApi({prepare(){},write:(...args)=>calls.push(args),
+      finishFm:at=>ends.push(at),stop:at=>stops.push(at),error:assert.fail});
+    const song=api.sequence.create('TRACK FM1\nTEMPO 256\nREST 1\nEND',
+      {version,okiMode:'driver',sampleBank:createKit()});
+    await song.play();
+    for(const v of [1,3]) song.effect(v,1,{loop:true});
+    await until(()=>song.getState().status==='ended');
+    assert.equal(api.active,true);
+    assert.deepEqual(stops,[]);
+    assert.deepEqual(ends,[48]);
+    assert.deepEqual(calls.at(-1)[3].map(l=>l.voice),[1,3]);
+    song.stopEffects(1);
+    assert.deepEqual(calls.at(-1)[1],[8]);
+    assert.equal(calls.at(-1)[5],48);
+    assert.equal(api.active,true);
+    song.stopEffects();
+    assert.deepEqual(calls.at(-1)[1],[32]);
+    assert.deepEqual(stops,[48]);
+    assert.equal(api.active,false);
+    await song.play();
+    song.effect(2,1,{loop:true});
+    await until(()=>song.getState().status==='ended');
+    await song.play();
+    assert.equal(song.getState().status,'playing');
+    assert.deepEqual(stops,[48,undefined,undefined]);
+    song.stop();
+  }
+});

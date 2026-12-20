@@ -320,6 +320,9 @@ function sequenceAudio(positions) {
       seqPcm.port.postMessage({commands:[byte]});
       return true;
     },
+    finishFm(ms) {
+      if(seqFm)postSequence(seqFm.port,{method:'allNotesOff'},frame(ms));
+    },
     stop(ms) {
       const at=clock?.frame(ms);
       if(seqFm)postSequence(seqFm.port,{method:'allNotesOff'},at);
@@ -354,6 +357,7 @@ async function handleSequence(id, data) {
       if (id !== runId) return;
       codePorts = {fm,oki};
     } else if (action === 'stop') stopCodeSequence(data.at);
+    else if (action === 'finishFm') codeAudio.finishFm(data.at);
     else if (action === 'pause') codeAudio.pause(data.paused);
     else if (action === 'write' && codePorts) {
       const at=codeAudio.frame(data.at);

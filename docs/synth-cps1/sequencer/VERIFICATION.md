@@ -2529,9 +2529,7 @@ The fixture approximates the returning trigger at 750 + 1333 ×
 (voice − 1) clocks after the poll. Starting the sample at the status
 read instead made the third loop one update early. This calibration
 is specific to these schedules. The worklet rounds delays to audio
-frames. Its test checks a silent track end at 48 kHz. The extended
-post-song observations use the probe, as the Synth stops playback
-at the end of the score.
+frames. Its test checks a silent track end at 48 kHz. See also [looping effects after music END](#looping-effects-after-music-end).
 
 All 32 MAME traces matched 64 ownership writes, 160 priority writes,
 96 FM key writes and 3016 OKI command bytes by update and order.
@@ -4709,7 +4707,31 @@ All four busy bits remained set on frames 55–60 and cleared by frame
 for these samples. It does not measure the precise last nibble or prove
 equivalence for looping effects or other driver revisions.
 
-Scheduled playback retires automatic effect repeats at the end of the
-score and lets the current OKI voices finish. Stop and reset still cancel
+Scheduled playback lets one-shots finish at the end of the score. Stop and reset still cancel
 queued writes and silence the chip. Manual stepping keeps immediate
 cleanup. These transport choices are separate from the driver trace.
+
+### Looping effects after music END
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-loop-end`.
+Repeat the four-track test above with a type $81 effect on one voice at
+frame 35 and send $F2 at frame 130. Cross V1–V4 with tie on/off, a music
+repeat on/off and simultaneous/staggered endings. Each driver ran 32 cases.
+
+| Driver | END fetches | $F002 bytes | Restart writes per idle poll |
+| --- | ---: | ---: | --- |
+| 1941 (2.00) | 128 | 712 | One select/start pair |
+| SF2CE (4.25) | 128 | 1080 | Two identical pairs |
+
+All cases matched. Music ended by update 21. The effect acquired its slot
+at update 4, restarted at 38 and 72 and released ownership at 103 with a
+single voice-specific stop. Only that voice was busy on frames 80–95 and
+115–130. All were idle on frames 131–160. The comparison uses measured
+idle and stop updates for these 2048-byte samples as regression inputs.
+It checks the resulting command stream and ownership, without predicting
+the poll times for other phrase lengths.
+
+During scheduled playback the final music batch retains the worklet loop.
+Code reports the song as ended while the effect remains active. Stop
+effects can still target one voice or all owners. Starting another score
+clears the old audition. Manual stepping still stops immediately at END.
