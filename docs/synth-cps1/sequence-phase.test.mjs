@@ -323,3 +323,116 @@ test('SF2CE cycles use driver updates across tempo changes and FM1 release',()=>
   }
   assert.equal(coverage.size,16);
 });
+
+test('SF2CE TEMPO 224 carries fractional updates until the restore command',()=>{
+  const probe=fileURLToPath(new URL('../../scripts/cps1_lfo_probe.mjs',import.meta.url));
+  const trials=JSON.parse(execFileSync(process.execPath,[probe,'--fraction-lfo'],{maxBuffer:2**21}));
+  assert.equal(trials.length,160);
+  // MAME $06BD Stop masks per attack, from tick 18 through 87.
+  const masks=new Map([
+    [0,'C13171305131213171317131'],[1,'C1317131F1317131F1317131'],
+    [6,'C1317131F130711101317131'],[14,'C1317131F131713150111131'],
+    [20,'C1317130D131213171317131'],[39,'34C4D4C4F4C4D4C4F4C4D4C4'],
+  ]);
+  const covered=new Set();
+  for(const [index,{expected,changeTick,polls,writers}] of trials.entries()){
+    covered.add([writers.length+1,changeTick].join('/'));
+    const updates=[18];
+    const intervals=[4,3,4,3,4,3,3,4];
+    for(let tick=18;tick<87;tick+=3)
+      updates.push(updates.at(-1)+(intervals[(tick-changeTick)/3] ?? 3));
+    assert.deepEqual(polls.map(([update])=>update),updates.slice(1));
+    if(masks.has(index))
+      assert.equal(updates.map(t=>stops(expected,t).toString(16)).join('').toUpperCase(),masks.get(index));
+  }
+  assert.equal(covered.size,24);
+});
+
+test('SF2CE TEMPO writer shifts only the OKI starts at or after its track',()=>{
+  const probe=fileURLToPath(new URL('../../scripts/cps1_lfo_probe.mjs',import.meta.url));
+  const trials=JSON.parse(execFileSync(process.execPath,[probe,'--writer-lfo'],{maxBuffer:2**21}));
+  const covered=new Set();
+  for(const {expected,polls,tempoChange,tempoVoice,writers} of trials){
+    covered.add([writers.length+1,tempoChange,tempoVoice].join('/'));
+    const update=tick=>{
+      const slow=Math.min(24,Math.max(0,tick-42));
+      return tick-slow+Math.ceil(slow*256/tempoChange);
+    };
+    assert.deepEqual(polls.map(([u])=>u),Array.from({length:23},(_,i)=>update(21+i*3)));
+    if(!writers.length){
+      // MAME Stop bits at each voice's own first retrigger after tick 42.
+      const mask=[1,2,4,8].reduce((bits,b)=>bits|(stops(expected,update(42+3*b))&b),0);
+      assert.equal(mask,[7,6,4,0][tempoVoice-1]);
+    }
+  }
+  assert.equal(covered.size,160);
+});
+
+test('SF2CE shared TEMPO takes the last value but charges each OKI writer',()=>{
+  const probe=fileURLToPath(new URL('../../scripts/cps1_lfo_probe.mjs',import.meta.url));
+  const trials=JSON.parse(execFileSync(process.execPath,[probe,'--handoff-lfo'],{maxBuffer:2**21}));
+  assert.equal(trials.length,140);
+  // MAME clocks at the first poll after each change, Stop mask at tick 66.
+  const controls=new Map([
+    [0,[2668879,4790588,4]], [1,[2668859,4790612,12]],
+    [2,[2668879,4790610,4]], [3,[2668859,4790592,12]],
+    [30,[2668861,4790596,12]], [31,[2668881,4790592,12]],
+    [65,[2611525,4159815,8]], [100,[2668084,4789819,12]],
+    [139,[2610726,4159036,8]],
+  ]);
+  for(const [i,{polls,expected,tempoChange}] of trials.entries()){
+    const updates=tempoChange===160?[5,10,15,20,24,29,34,39]:[4,7,11,14,18,21,24,28];
+    assert.deepEqual(polls.slice(8,16).map(([u])=>u-42),updates);
+    assert.deepEqual(polls.slice(16).map(([u])=>u-42-updates.at(-1)),[3,6,9,12,15,18,21]);
+    if(controls.has(i))
+      assert.deepEqual([polls[8][1],polls[16][1],stops(expected,polls[15][0])],controls.get(i));
+  }
+});
+
+test('SF2CE visits OKI1 before FM1 and later OKI writers after FM1',()=>{
+  const probe=fileURLToPath(new URL('../../scripts/cps1_lfo_probe.mjs',import.meta.url));
+  const trials=JSON.parse(execFileSync(process.execPath,[probe,'--mixed-tempo-lfo'],{maxBuffer:2**21}));
+  assert.equal(trials.length,96);
+  // MAME clocks of the first poll after tick 48 and the next two Stop masks.
+  const controls=new Map([
+    [0,[3012939,0,4]], [1,[3012939,1,6]], [3,[3012939,1,7]],
+    [5,[3012961,1,6]], [7,[3012939,8,3]], [13,[3012939,4,9]],
+    [25,[2955589,1,7]], [49,[3012162,1,6]], [73,[2954812,1,7]],
+  ]);
+  for(const [i,{polls,expected,tempoVoice,fmTempo,tempoChange}] of trials.entries()){
+    const [oki1,...later]=tempoVoice;
+    assert.equal([oki1,fmTempo,...later].filter(Boolean).at(-1),tempoChange);
+    const elapsed=tempoChange===160?[5,10,15,20,24,29,34,39]:[4,7,11,14,18,21,24,28];
+    assert.deepEqual(polls.slice(10,18).map(([u])=>u-48),elapsed);
+    assert.deepEqual(polls.slice(18).map(([u])=>u-48-elapsed.at(-1)),[3,6,9,12,15]);
+    if(controls.has(i))
+      assert.deepEqual([polls[10][1],stops(expected,polls[10][0]),stops(expected,polls[11][0])],controls.get(i));
+  }
+});
+
+test('SF2CE FM writers before another note or END compete in driver visit order',()=>{
+  const probe=fileURLToPath(new URL('../../scripts/cps1_lfo_probe.mjs',import.meta.url));
+  const trials=JSON.parse(execFileSync(process.execPath,[probe,'--fm-writer-lfo'],{maxBuffer:2**22}));
+  assert.equal(trials.length,180);
+  const order=['OKI1','FM1','FM2','OKI2','FM3','FM4','OKI3','FM5','FM6','OKI4','FM7','FM8'];
+  const controls=new Map([
+    [0,[3012134,0,4]], [1,[3012134,1,6]], [4,[3012134,0,6]],
+    [8,[2954798,1,7]], [12,[1291804,0,0]], [13,[1291804,1,2]],
+    [14,[1291804,1,3]], [25,[1234468,1,3]],
+  ]);
+  const pairs=new Set();
+  for(const [i,{changeTick,polls,expected,fmWriter,fmTempo,tempoVoice,restoreVoice}] of trials.entries()){
+    pairs.add(fmWriter+'/'+restoreVoice);
+    const fmLast=order.indexOf('FM'+fmWriter)>order.indexOf('OKI'+restoreVoice);
+    const tempo=fmLast?fmTempo:tempoVoice[restoreVoice-1];
+    const offset=(changeTick-18)/3;
+    assert.equal(polls.length,23);
+    for(const [j,[u]] of polls.slice(offset).entries()){
+      const ticks=3*(j+1),slow=Math.min(24,ticks);
+      assert.equal(u,changeTick+Math.ceil(slow*256/tempo)+ticks-slow);
+    }
+    const [[u,clocks],[v]]=polls.slice(offset);
+    if(controls.has(i))assert.deepEqual([clocks,stops(expected,u),stops(expected,v)],controls.get(i));
+  }
+  assert.equal(pairs.size,30);
+});

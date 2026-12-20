@@ -348,24 +348,55 @@ function rhythmPoll425(rows,slots,phrases,state) {
   const voices=state.voices?.slice() ?? Array(4).fill(null);
   const notes=rows.filter(r=>r.slot.startsWith('OKI') && r.mnemonic==='NOTE');
   const update=state.update ?? duration;
-  let tempo=state.tempo ?? 256;
-  const change=rows.find(r=>r.mnemonic==='TEMPO');
-  if(change){
+  let {tempo=256,restoreTick,tempoVoice,fraction=0}=state;
+  const changes=rows.filter(r=>r.mnemonic==='TEMPO');
+  // OKI1, FM1–2, OKI2, FM3–4, OKI3, FM5–6, OKI4, FM7–8.
+  const fmChange=changes.find(r=>r.slot.startsWith('FM'));
+  const fmWriter=fmChange?Number(fmChange.slot.slice(2)):0;
+  const writers=changes.filter(r=>r.slot.startsWith('OKI')).map(r=>Number(r.slot.slice(3)));
+  const early=duration===18 && count===8 && fmWriter>=2;
+  let sustaining=state.sustaining;
+  if(changes.length){
+    if(!state.cycling && !early)return null;
+    if(changes.length!==writers.length+Number(!!fmChange))return null;
+    for(const change of changes){
+      const following=rows[rows.indexOf(change)+1];
+      if(following?.slot!==change.slot)return null;
+      if(change===fmChange){
+        if(!writers.length)return null;
+        if(!early && (duration!==48 || fmWriter!==1))return null;
+        if(!early && count===8 && following.mnemonic==='NOTE' && following.durationTicks===48 &&
+            following.bytes[0]===0xaa)sustaining=true;
+        else if(following.mnemonic!=='END')return null;
+      }else if(!notes.includes(following))return null;
+    }
+    // The last write sets the shared tempo. Every write takes Z80 time.
+    const change=changes.at(-1);
     const value=change.bytes[1]*256+change.bytes[2];
-    if(change!==rows[0] || change.slot!=='OKI1' || !state.cycling ||
-        !(duration===42 && [192,128].includes(value) ||
-          duration===66 && tempo!==256 && value===256))return null;
+    const writer=writers.at(-1);
+    const handoff=tempo===256 ? (duration===42 || !!fmChange) && [160,224].includes(value) :
+      [42,66,72].includes(restoreTick) && [160,224].includes(tempo);
+    if(changes.length>1 && !handoff)return null;
+    if(tempo===256){
+      const supported=handoff || (duration===42 && [176,208,240].includes(value));
+      const firstOnly=writer===1 && ((value===224 && [30,54].includes(duration)) ||
+        (duration===42 && [192,128].includes(value)));
+      if(!supported && !firstOnly)return null;
+      tempoVoice=writer;
+      restoreTick=duration+24;
+    }else if(duration!==restoreTick || value!==256 || (!handoff && writer!==tempoVoice))return null;
     tempo=value;
-  }else if(duration===66 && tempo!==256)return null;
-  const cycling=state.cycling || (duration===21 && notes.length===1 && notes[0].durationTicks===3);
+    fraction=0;
+  }else if(duration===restoreTick)return null;
+  const cycling=early || state.cycling || (duration===21 && notes.length===1 && notes[0].durationTicks===3);
   if(duration===18){
     const ends=rows.filter(r=>r.mnemonic==='END' && r.slot.startsWith('FM') && r.slot!=='FM1');
-    if(ends.length!==count-1 || rows.length!==count+3 || notes.length!==4)return null;
+    if(ends.length!==count-1 || rows.length!==count+3+changes.length || notes.length!==4)return null;
     const waits=notes.map(r=>r.durationTicks);
-    if(!waits.every(t=>t===12) && ![3,6,12,24].every(t=>waits.includes(t)))return null;
+    if((early || !waits.every(t=>t===12)) && ![3,6,12,24].every(t=>waits.includes(t)))return null;
   }else if(cycling){
     const end=duration===48 ? 1 : 0;
-    if(rows.length!==notes.length+end+Number(!!change) || (end && !rows.some(r=>r.slot==='FM1' && r.mnemonic==='END')))
+    if(rows.length!==notes.length+end+changes.length || (end && !rows.some(r=>r.slot==='FM1' && r.mnemonic===(sustaining?'NOTE':'END'))))
       return null;
   }else if(!state.voices || notes.length!==rows.length ||
       notes.some(r=>r.durationTicks!==(notes.length===4?12:48)))return null;
@@ -383,35 +414,43 @@ function rhythmPoll425(rows,slots,phrases,state) {
     const id=note.okiPreview?.phrase;
     if(note.mnemonic!=='NOTE' || note.okiPreview?.tied || note.okiAttenuation===null ||
         !id || !phrases.includes(id) || ![3,6,12,24,48].includes(note.durationTicks))return null;
-    if(cycling && voices[i]?.wait!==note.durationTicks)return null;
+    if(cycling && !early && voices[i]?.wait!==note.durationTicks)return null;
     if(mask&(1<<i))extra+=44;
     // FM END adds 784 clocks per intervening track. With 7 or 8
     // tracks a timer service also intervenes before voice four.
     const ended=duration===18 ? Math.min(Math.max(0,2*i-1),count-1) : 0;
     // Each preceding start costs 930 clocks beyond the waiting path.
-    // FM1 contributes 376 while held and 971 on its final update.
+    // FM1 contributes 376 while held, 971 at END or 8049 for the
+    // measured second NOTE 10,5. TEMPO is accounted for separately.
     const earlier=notes.filter(r=>Number(r.slot.slice(3))<=i).length;
-    const lead=i===0 || duration>48 ? 0 : duration===48 ? 971 : 376;
-    const start=1762+(change?904:0)+1515*i+lead+930*earlier+784*ended+(ended===5?570:0)+extra;
+    const lead=i===0 || (duration>48 && !sustaining) ? 0 :
+      duration===48 ? (sustaining?8049:971) : 376;
+    // TEMPO delays only the starts not yet serviced in this pass.
+    const writes=writers.filter(v=>v<=i+1).length;
+    const start=1762+904*writes+(fmWriter && fmWriter<=2*i?894:0)+1515*i+lead+930*earlier+784*ended+(ended===5?570:0)+extra;
     voices[i]={due:duration+note.durationTicks,wait:note.durationTicks,
       end:nibble425(count,pollGrid425(count,update)+residual+start)+2*slots.phraseLength(id)};
   }
   const next=Math.min(...voices.map(v=>v.due));
   if(next>(cycling?87:42))return null;
-  // Observed three-update cadence, modulo the 42-clock idle loop.
-  // FM1 releases at 47 then exits at 48. See VERIFICATION.md.
-  // In these schedules three score ticks span exactly 3, 4 or 6
-  // driver updates. The offsets are measured modulo 42, not CPU costs.
-  const nextUpdate=update+(next-duration)*256/tempo;
+  // Preserve surplus tempo units between polls. Only a TEMPO write
+  // clears the accumulator, as in PlaybackClock.
+  const units=(next-duration)*256-fraction;
+  const steps=Math.ceil(units/tempo);
+  const nextUpdate=update+steps;
+  fraction=steps*tempo-units;
   const carry=duration===18 ? [0,-14,14][(count-1)%3] : 0;
-  const work=tempo===192 ? {42:14,45:9,48:11}[duration] ?? 6 :
-    tempo===128 ? {42:40,45:10,48:23}[duration] ?? 18 :
-    change ? 22 : duration===45 ? 17 : duration===48 ? 5 : 0;
+  // Observed modulo the 42-clock idle loop. Extra driver updates
+  // have different residues before and after FM1 releases.
+  const release=duration===45?17:duration===48?5:0;
+  const wait=(steps-3)*(duration<48 || sustaining?-8:6);
+  const work=tempo===128 ? {42:40,45:10,48:23}[duration] ?? 18 :
+    duration===45 && steps===5 ? 18 : release+wait+22*writers.length+(fmChange?12:0);
   const advance=18+6*notes.length+extra+work+carry;
   const nextResidual=next-duration===3 ? (residual+advance+18)%42-18 : 0;
   const at=nibble425(count,pollGrid425(count,nextUpdate)+nextResidual);
   const busy=voices.reduce((bits,v,i)=>v.end>at?bits|(1<<i):bits,0);
-  return {duration:next,update:nextUpdate,tempo,mask:busy,count,voices,second:true,cycling,residual:nextResidual,
+  return {duration:next,update:nextUpdate,tempo,fraction,restoreTick,tempoVoice,sustaining,mask:busy,count,voices,second:true,cycling,residual:nextResidual,
     pollClocks:pollGrid425(count,nextUpdate)+nextResidual};
 }
 

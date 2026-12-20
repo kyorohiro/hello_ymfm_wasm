@@ -4216,3 +4216,147 @@ initial starts and 4416 relative poll timestamps. The estimator only
 covers these command positions and integral intervals. Fractional
 tempo carry, changes on other tracks, and other change positions
 are outside this comparison.
+
+### SF2CE fractional tempo and change position
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --fraction-lfo`.
+Keep the independent OKI cycles and FM loads 1–8. OKI1 changes 256
+to 224 at tick 30, 42 or 54 and restores 256 exactly 24 ticks later.
+Use the three rotations in which OKI1 attacks at both commands for
+30 and 54, and all four rotations for 42. From 2048-byte controls,
+take the longest last-idle length per voice in the changed interval
+with FM1 alone. Test those lengths and one byte longer for each FM load.
+
+The successive three-tick waits took 4, 3, 4, 3, 4, 3, 3, 4 driver
+updates. At the restore command 28 updates have elapsed. The dispatch
+model carries surplus units after crossing each 256-unit tick boundary.
+TEMPO clears the surplus. The independent Python check rounds up once
+for the whole portion of the elapsed score played at 224. Rounding up
+each three-tick wait separately would incorrectly consume 32 updates.
+
+The extra update in a four-update wait changes the poll residue by
+−8 before FM1 ends and +6 from its END at tick 48 onward. A tempo
+write contributes +22 modulo 42 in addition to the 904 clocks before
+the trigger. These are empirical offsets for the tested schedules.
+
+All 160 cases matched 64937 ordered writes, 8480 trigger decisions
+and 3680 relative poll times in Z80 clocks. The existing 336 independent
+and staggered rhythm cases also matched. Coverage is limited to the
+listed positions and 24-tick tempo windows on OKI1. It does not establish
+arbitrary tempo automation or audible PCM equivalence.
+
+### SF2CE fractional tempo on different OKI tracks
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --writer-lfo`.
+Use FM loads 1–8 and independent OKI waits of 3, 6, 12 and 24 ticks
+in voice order. One OKI track writes TEMPO immediately before its note
+at tick 42 and restores 256 at tick 66. Cross all four writers with
+160, 176, 208, 224 and 240. Choose each sample length at the last idle
+byte for its first subsequent attack with FM1 alone and OKI4 writing TEMPO.
+
+In the all-busy control at tick 42, times from the status read at $05D9
+to each second start byte at $06E1 were as follows (Z80 clocks).
+
+| TEMPO writer | OKI1 | OKI2 | OKI3 | OKI4 |
+| --- | ---: | ---: | ---: | ---: |
+| OKI1 | 2710 | 5575 | 8064 | 10553 |
+| OKI2 | 1806 | 5575 | 8064 | 10553 |
+| OKI3 | 1806 | 4671 | 8064 | 10553 |
+| OKI4 | 1806 | 4671 | 7160 | 10553 |
+
+The 904 clocks affect the writer and subsequent voices. With FM1 alone,
+combining each voice's Stop bit at its own next attack gives $7, $6,
+$4 and $0 respectively at all five tempos. The next poll also depends
+on how many Stops ran. For five-update waits the measured additions
+modulo 42 at ticks 42, 45 and 48 were 6, 18 and 17, then 12 after
+FM1 ended. Tick 45 needs a separate observation in the model.
+
+All 160 cases matched 64169 ordered writes, 8480 trigger decisions,
+3680 relative status read times and 1280 read-to-start intervals on
+the two TEMPO ticks. Rechecked the previous 496 rhythm cases. This
+covers a single writer and a 24-tick window. Different writers for
+change and restore, simultaneous writes and PCM output remain unverified.
+
+### SF2CE TEMPO handoff and simultaneous OKI writes
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --handoff-lfo`.
+Use the same sample boundaries and ticks 42 and 66 as the single-writer
+probe. Test FM loads 1 and 8 with final slow values 160 and 224. Each
+combination covers 12 ordered handoffs between distinct OKI tracks,
+six pairs writing at the change, restore or both (18 cases), four
+triples and all four tracks. Competing commands use different values.
+
+The last OKI writer in track order determines the shared tempo.
+The 24-tick window takes 39 updates at 160 and 28 at 224. Restoring
+256 on a different track works. Each TEMPO still costs 904 Z80 clocks
+before its own start and every later start, and adds 22 modulo 42 to
+the next poll residue. With FM1 alone, OKI1 writing 160 and OKI2
+restoring 256 gave Stop mask $4 at tick 66. Inserting 208 on OKI1
+and moving 160 to OKI2 gave $C at that tick. The extra command delayed
+OKI4 enough to require a Stop despite identical elapsed driver updates.
+
+All 140 cases matched 56163 ordered writes, 7420 trigger decisions,
+3220 relative poll times and 1120 read-to-start intervals. The previous
+656 cases also matched. The timing model for competing writes is limited
+to these two final tempos and this window. Mixed FM/OKI writers, other
+window lengths and audible PCM equality remain outside this comparison.
+
+### SF2CE FM1 and OKI tempo competition
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --mixed-tempo-lfo`.
+FM1 writes TEMPO just before END at tick 48. One or both OKI tracks
+attacking at that tick also write TEMPO, immediately before NOTE. The
+last selected OKI track restores 256 at tick 72. Rotate the 3/6/12/24
+tick waits through all four voices. Use initial FM loads 1 and 8 and
+final slow values 160 and 224, with 208 as the competing value.
+From 48 controls using 2048-byte samples, take the FM1-only last idle
+lengths at each affected voice's next attack. Check these lengths and
+one byte longer for each load.
+
+OKI1 writes before FM1, which writes before OKI2–4. When OKI1 writes
+208 and FM1 writes 160, the next 24 ticks take 39 driver updates. The
+same interval takes 28 updates when FM1 writes 208 and OKI2 writes 224.
+For either ordering the final write wins, including when the OKI pair
+straddles FM1. Earlier starts still incur only the work done so far.
+
+For the unrotated all-busy controls, the intervals from the status read
+to the OKI1 and OKI2 second start bytes were 2710 and 7064 clocks with
+OKI1 and FM1 writing, 1806 and 7064 with FM1 and OKI2, and 2710 and
+7968 with all three. Compared with the previous FM1 END baseline,
+the FM1 command adds 894 clocks after OKI1 (12 modulo 42), while each
+OKI command adds 904 (22 modulo 42).
+
+All 96 boundary runs matched 38454 ordered writes, 5088 trigger decisions,
+2208 relative poll times and 384 read-to-start intervals across the two
+command ticks. Rechecked 796 earlier rhythm cases. The measured FM cost
+is specific to FM1 immediately before END. Other FM slots, a continuing
+FM note and PCM waveform equivalence remain unverified here.
+
+### SF2CE FM1 retrigger and FM2 to FM8 tempo writers
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --fm-writer-lfo`.
+Use eight FM tracks and OKI waits of 3, 6, 12 and 24 ticks. FM1 writes
+TEMPO before a second NOTE 10, 5 at tick 48, competing with OKI1 or
+OKI2. In separate runs one of FM2–8 writes TEMPO before END at tick
+18, competing with one of OKI1–4. The earlier writer requests 208,
+the later writer requests 160 or 224. The OKI writer restores 256
+after 24 ticks. Test three consecutive byte lengths per active sample
+starting at the FM1 or FM2 vs OKI1 idle boundary from 2048-byte controls.
+
+The order was OKI1, FM1–2, OKI2, FM3–4, OKI3, FM5–6, OKI4, FM7–8.
+Each intervening FM TEMPO added 894 clocks. For example, with all
+voices busy and OKI1 writing, moving the competing command from FM6
+to FM7 reduced the OKI4 start offset from 15937 to 15043 clocks.
+FM7 and FM8 can determine the final tempo after all four starts.
+
+At tick 48, with OKI1 writing, the OKI2 start was 14142 clocks after
+the poll versus 7064 with FM1 END. The measured FM1 contribution
+excluding TEMPO therefore rises from 971 to 8049 clocks. The second
+note keeps the 376-clock FM1 path on subsequent updates and the −8
+residue per extra wait update through the measured interval.
+
+All 180 cases matched 92974 ordered writes, 9540 trigger decisions,
+4140 relative poll times and 1392 read-to-start intervals. The previous
+892 rhythm cases also matched. The second note is a retrigger, not a
+tie. Other note and patch combinations, concurrent FM writers and
+PCM waveform equality remain unverified in this experiment.
