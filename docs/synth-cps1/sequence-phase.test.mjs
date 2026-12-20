@@ -494,3 +494,38 @@ test('SF2CE tied pitch changes preserve KC/KF steps and shift OKI Stop boundarie
       assert.deepEqual([polls[10][1],polls[11][1],stops(expected,polls[11][0])],controls.get(i));
   }
 });
+
+test('SF2CE simultaneous TEMPO writes from three through seven FM tracks',()=>{
+  const probe=fileURLToPath(new URL('../../scripts/cps1_lfo_probe.mjs',import.meta.url));
+  const trials=JSON.parse(execFileSync(process.execPath,[probe,'--fm-group-lfo'],{maxBuffer:2**22}));
+  const groups=new Set();
+  // First poll clocks after FM2–4, FM2–5 and FM2–8 change TEMPO in MAME.
+  const clocks={160:{3:1291806,4:1291818,7:1291812},224:{3:1234470,7:1234476}};
+  for(const {group,polls,tempoChange} of trials){
+    groups.add(group.join(',')+'/'+tempoChange);
+    assert.equal(polls.length,23);
+    for(const [j,[u]] of polls.entries()){
+      const ticks=3*(j+1),slow=Math.min(24,ticks);
+      assert.equal(u,18+Math.ceil(slow*256/tempoChange)+ticks-slow);
+    }
+    const first=clocks[tempoChange][group.length];
+    if(first && group.every((ch,i)=>ch===i+2))assert.equal(polls[0][1],first);
+  }
+  assert.equal(groups.size,198);
+});
+
+test('1941 and SF2CE retarget a tied glide from the previous destination',()=>{
+  const probe=fileURLToPath(new URL('../../scripts/cps1_pitch_probe.mjs',import.meta.url));
+  const trials=JSON.parse(execFileSync(process.execPath,[probe,'--retarget-glide'],{maxBuffer:2**22}));
+  assert.equal(trials.length,48);
+  for(const {name,pitchKeys} of trials){
+    assert.equal(pitchKeys.length,8);
+    for(const writes of pitchKeys)assert.equal(writes.filter(([,r,v])=>r===8 && (v&120)).length,1);
+    if(!name.startsWith('gates256-retarget-32-'))continue;
+    // FM1 was only at $3e80 on update 8. The old destination is $4600.
+    const rate=Number(name.split('-').at(-1));
+    const pitch=pitchKeys[0].filter(([u,r])=>u>=8 && u<=10 && r!==8);
+    assert.deepEqual(pitch.slice(0,4),[[8,40,62],[8,48,128],[9,40,rate?70:57],[9,48,0]]);
+    assert.deepEqual(pitch.slice(4),rate?[[10,40,69],[10,48,rate===32?192:128]]:[]);
+  }
+});

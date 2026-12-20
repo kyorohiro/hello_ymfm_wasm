@@ -383,7 +383,7 @@ function rhythmPoll425(rows,slots,phrases,state) {
   const portamento=continuation && rows.find(r=>r.slot==='FM1' && r.mnemonic==='PORTAMENTO');
   if(changes.length){
     if(!state.cycling && !early)return null;
-    if(fmChanges.length>1 && (!early || fmChanges.length!==2 || writers.length || tied))return null;
+    if(fmChanges.length>1 && (!early || writers.length || tied))return null;
     for(const change of changes){
       let index=rows.indexOf(change)+1;
       if(continuation && change.slot==='FM1'){
@@ -394,7 +394,7 @@ function rhythmPoll425(rows,slots,phrases,state) {
       const following=rows[index];
       if(following?.slot!==change.slot)return null;
       if(fmChanges.includes(change)){
-        if(!writers.length && fmChanges.length!==2)return null;
+        if(!writers.length && fmChanges.length<2)return null;
         if(!early && (duration!==48 || fmWriters[0]!==1))return null;
         if(!early && count===8 && following.mnemonic==='NOTE' && following.durationTicks===48){
           if(portamento || following.bytes[0]!==0xaa){

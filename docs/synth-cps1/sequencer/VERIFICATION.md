@@ -4423,3 +4423,42 @@ decisions, 1656 relative polls and 576 poll-to-start intervals
 The modulo-42 corrections are empirical for these waits, pitches
 and rates. Other intervals, overlapping glides and audible PCM
 equivalence remain unverified.
+
+### Retargeting a tied glide
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --retarget-glide`.
+Both 1941 and SF2CE play eight synthetic FM parts at TEMPO 160, 224,
+256 and 320. Start a six-semitone glide with PORTAMENTO 16 or 32.
+Three score ticks later redirect it, continue farther, return to the
+original pitch or request the same destination. Exercise both directions
+and retain the rate, set it to 64 or clear it. The new NOTE completes
+the tie. Compare KC, KF and key writes per channel and driver update.
+
+When portamento remains active, the next glide starts at the previous
+NOTE's destination. For example, at TEMPO 256 and rate 32, FM1 has
+reached KC/KF $3E/$80 at update 8. Reversing at update 9 writes
+$46/$00, then $45/$C0 at update 10 ($45/$80 with rate 64). Clearing
+the rate instead writes the new destination $39/$00 immediately.
+There is no second key-on. The existing pitch implementation matched
+13848 score writes in 48 runs (384 track cases), excluding initialization
+and cleanup. This checks driver update indices, not cycle-level spacing,
+simultaneous OKI activity or PCM output.
+
+### SF2CE simultaneous FM groups
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --fm-group-lfo`.
+Test all 99 subsets of three or more tracks from FM2–8. At tick 18
+each selected track writes TEMPO before END. The first requests 208,
+intermediate tracks request 180 plus the channel number and the last
+requests 160 or 224. OKI1 restores 256 at tick 42. Use the same four
+OKI rhythms as the pair test with byte lengths 301/600/1202/2350 at
+160 and 241/418/838/1683 at 224.
+
+Each additional FM writer contributes 894 clocks to subsequent starts
+in the same pass and 12 modulo 42 to the next poll. The highest selected
+FM number determines the eventual tempo. Removing the two-writer limit
+in the timing model matched 101857 ordered writes, 10494 trigger
+decisions, 4554 relative poll times and 1584 read-to-start intervals
+in 198 runs. The previous 1282 rhythm runs also matched. This experiment
+does not include competing OKI writes at tick 18, FM1 in the group,
+or groups writing before another note.

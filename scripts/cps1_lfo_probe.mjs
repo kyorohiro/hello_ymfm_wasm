@@ -67,6 +67,8 @@ function phase(mode,reset,delay,writers=[2],oki=[],busyMask,pollTicks,boundaryAt
     source.push('TRACK FM'+ch,'TEMPO 256','GATE 192','INSTR 1','REST '+delay,'NOTE 13, 3');
     if(fmWriter===ch)source.push('TEMPO '+fmTempo);
     if(secondWriter===ch)source.push('TEMPO '+tempoChange);
+    if(Array.isArray(secondWriter) && secondWriter.includes(ch))
+      source.push('TEMPO '+(ch===secondWriter.at(-1)?tempoChange:180+ch));
     source.push('END');
   }
   for(const voice of oki){
@@ -147,7 +149,18 @@ function trace(early,source,table,mixed=false,lengths,boundary=false,live=false)
 const trials=[];
 // SF2CE short-phrase control. Rechecked from MAME timestamps in every trial.
 const edges=[[352,291,248,204],[662,601,558,514],[1391,1330,1287,1243],[2847,2786,2743,2699]];
-if(process.argv[2]==='--slide-lfo'){
+if(process.argv[2]==='--fm-group-lfo'){
+  const writers=[2,3,4,5,6,7,8];
+  const rhythm=Array.from({length:4},(_,i)=>Array(24>>i).fill(i+1));
+  for(const tempoChange of [160,224])for(let mask=1;mask<128;mask++){
+    const group=writers.filter((_,i)=>mask&(1<<i));
+    if(group.length<3)continue;
+    const tempoVoice=[0,0,0,0];
+    const lengths=tempoChange===160?[301,600,1202,2350]:[241,418,838,1683];
+    const trial=phase('tremolo',true,2,writers,[1,2,3,4],0,lengths.map(n=>2*n),0,rhythm,tempoChange,18,tempoVoice,1,208,group[0],group.slice(1));
+    trials.push({...trial,rhythm,cycles:true,tempoChange,changeTick:18,tempoVoice,restoreVoice:1,fmTempo:208,fmWriter:group[0],group});
+  }
+}else if(process.argv[2]==='--slide-lfo'){
   const writers=[2,3,4,5,6,7,8];
   const rhythm=Array.from({length:4},(_,i)=>Array(24>>i).fill(i+1));
   for(const tempoChange of [160,224])for(const target of [8,12])for(const rate of [0,32,128]){
