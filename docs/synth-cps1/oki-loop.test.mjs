@@ -110,7 +110,7 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
           rendered+=128;
         }
         assert.equal(starts.length,8);
-        // After the first note SF2CE sends Stop, then triggers 160 Z80 clocks later.
+        // Without live busy reports, each later note includes a 160-clock Stop-to-start gap.
         const lead=Math.round(rate*0.05),restart=Math.round(rate*160/3579545);
         starts.forEach((p,i)=>{
           const at=origin+lead+Math.round(i*0.512*rate)+(i?restart:0);

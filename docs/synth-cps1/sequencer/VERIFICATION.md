@@ -5457,8 +5457,8 @@ At both rates all eight starts per run matched the divider remainder
 `(frames * 1000000 % (132 * rate)) / (132 * rate)`. Count frames since
 the last regular ROM load or explicit Stop, including silent frames
 before Play and the 50 ms scheduling lead. Add the rounded score offset
-(512 ms per hit) and, after hit one, the rounded 160-clock Stop-to-start
-delay (two frames here). Three runs per rate covered 48 starts.
+(512 ms per hit) and, in this prequeued test without busy feedback, the rounded
+160-clock Stop-to-start delay after hit one (two frames here). Three runs per rate covered 48 starts.
 
 - Scheduled END lets the divider continue through silence.
 - Explicit Stop clears phase when received. Waiting a block before
@@ -5471,3 +5471,31 @@ delay (two frames here). Three runs per rate covered 48 starts.
 This determines phase given the reset and render frames. It does not
 establish the reset frame from a score alone, browser message latency,
 or absolute alignment with the Z80 driver in MAME.
+
+### Browser delivery and busy feedback
+
+Run `node scripts/check_cps1_score_phase.mjs`. Chromium opens the Synth,
+selects bass-and-drums and Driver slots, then pauses between hits two
+and three. The test server instruments only its copy of the processor.
+The page samples AudioContext time at postMessage. The processor records
+currentFrame on receipt and adds the within-block render offset at
+startVoice. Delivery is the difference between two render-clock readings.
+Zero means the same reported frame, not zero wall-clock latency.
+
+In a paired run, normal delivery took 0 frames at 44100 Hz and 0–256 at
+48000 Hz. The smallest remaining lead was 1847 and 2144 frames respectively.
+These are observations, not latency guarantees. The processor paused for
+9600 and 10496 frames, matching the requested schedule shifts in that run.
+
+| Voice reports to the panel | Starts at target | Starts two frames later | Stop commands |
+| --- | ---: | ---: | ---: |
+| Normal | 16 | 0 | 0 |
+| Suppressed by the test | 2 | 14 | 14 |
+
+With reports, the preceding drum had already finished by the next hit.
+Suppressing only the voice reports left the driver slot marked busy. It
+sent Stop before each subsequent trigger. The 160 Z80 clocks round to two
+frames at both rates, reproducing the prequeued test. All 32 divider
+phases matched the rendered frame count since reset. These measurements
+end at chip start. They exclude DAC and device latency and do not test
+pausing between a command's arrival and its scheduled start.

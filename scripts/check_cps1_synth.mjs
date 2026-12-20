@@ -11,26 +11,12 @@ import {createKit} from '../docs/synth-cps1/kit.js';
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
-import {createServer} from 'node:http';
+import {cps1Server} from './cps1_browser_server.mjs';
 import {readFile} from 'node:fs/promises';
 import {chromium} from 'playwright';
 
 const root = process.argv[2] ? pathToFileURL(resolve(process.argv[2])+'/') : new URL('../docs/',import.meta.url);
-const server = createServer(async (req,res) => {
-  try {
-    const file = new URL('.'+new URL(req.url,'http://local').pathname,root);
-    if (!file.href.startsWith(root.href)) throw Error();
-    const type = file.pathname.split('.').at(-1);
-    res.setHeader('Content-Type',({js:'text/javascript',html:'text/html',wasm:'application/wasm',css:'text/css'})[type] ?? 'application/octet-stream');
-    if(process.env.MONACO_MIN && file.pathname.includes('/__monaco/')){
-      const path=file.pathname.split('/__monaco/')[1].replace('loader.min.js','loader.js');
-      res.end(await readFile(process.env.MONACO_MIN+'/'+path));
-    }else if(process.env.MONACO_MIN && file.pathname.endsWith('/playground_monaco.js')){
-      const source=await readFile(file,'utf8');
-      res.end(source.replaceAll('https://cdnjs.cloudflare.com/ajax/libs/monaco-editor/0.52.2/min','http://127.0.0.1:'+server.address().port+'/__monaco'));
-    }else res.end(await readFile(file));
-  } catch {res.writeHead(404).end();}
-});
+const server = cps1Server(root);
 await new Promise(resolve => server.listen(0,'127.0.0.1',resolve));
 let browser;
 try {
