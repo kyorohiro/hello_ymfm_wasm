@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Synthetic music and an optional effect on the first track to finish.
+import {sf2ceLoopTiming,sf2cePeriod,sf2ceGroupStopOffset} from '../docs/synth-cps1/timed-audio.js';
 import {assembleSong} from '../docs/synth-cps1/sequencer/assembler.js';
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
 import {PlaybackClock} from '../docs/synth-cps1/sequencer/audition-clock.js';
 import {dispatchTick} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {OkiSlots200,OkiSlots425} from '../docs/synth-cps1/sequencer/oki-audition.js';
 
-const retryStop=process.argv.includes('--stop-retry');
+const loadStop=process.argv.includes('--stop-load');
+const retryStop=loadStop || process.argv.includes('--stop-retry');
 const boundary=retryStop || process.argv.includes('--stop-boundary');
 const stopPending=boundary || process.argv.includes('--stop-pending');
 const interrupted=stopPending || process.argv.includes('--interrupt-effects');
@@ -31,7 +33,9 @@ function trial(early,voice,loop,tie,stagger,effect,voices=[voice],interruptBytes
     if(multi)put((early?0x104d:0x1150)+2*i,[addr>>8,addr&255]);
     put(addr,early?[type,5+i,0,bit,priority]:[type,5+i,16*bit,priority]);
   }
-  voices.forEach((v,i)=>record(v,i,type,early?8:1));
+  // Reserve phrase 7 and update 7 for the interruption.
+  const indices=voices.map((_,i)=>loadStop && i>=2?i+2:i);
+  voices.forEach((v,i)=>record(v,indices[i],type,early?8:1));
   if(interruptBytes)record(voice,2,128,10);
   const score=Cps1Score.fromBinary(bytes,{base,version,okiInstrumentTable});
   const clock=new PlaybackClock(early),slots=early?new OkiSlots200():new OkiSlots425();
@@ -50,16 +54,21 @@ function trial(early,voice,loop,tie,stagger,effect,voices=[voice],interruptBytes
       }
     }
     if(interruptBytes && u===7)emit(slots.effect(voice,7,{priority:10}));
-    const i=u-4;
-    if(effect && voices[i])emit(slots.effect(voices[i],5+i,{loop:looping,priority:early?8:1}));
+    const i=indices.indexOf(u-4);
+    if(effect && i>=0)emit(slots.effect(voices[i],5+indices[i],{loop:looping,priority:early?8:1}));
   }
+  let timing;
   if(stopPending){
-    // The first idle poll occurs in update 14 for this 400-byte interruption.
+    const restart=interruptBytes===440?15:14;
+    if(loadStop){
+      const {clocks,retry}=sf2ceLoopTiming({voice},0,restart===14?1:0,slots.mask,false);
+      timing={pollToRetry:clocks+retry,pollToStop:sf2cePeriod+sf2ceGroupStopOffset};
+    }
     if(retryStop || stopPhase==='late' || stopPhase==='after'){
       for(const group of slots.poll(slots.sent(),15 ^ (1<<(voice-1))))
-        for(const byte of group.commands)expected.push([14,byte]);
+        for(const byte of group.commands)expected.push([restart,byte]);
     }
-    const stopUpdate=retryStop?14:{before:13,marker:14,late:14,after:15}[stopPhase];
+    const stopUpdate=retryStop?restart:{before:13,marker:14,late:14,after:15}[stopPhase];
     for(const byte of slots.stop())expected.push([stopUpdate,byte]);
     if(slots.hasLoops || slots.poll(slots.sent(),0).length)throw Error('Stopped loop resumed');
   }else if(looping){
@@ -76,11 +85,17 @@ function trial(early,voice,loop,tie,stagger,effect,voices=[voice],interruptBytes
     }
     for(const byte of slots.stop())expected.push([103,byte]);
   }
-  return {stopPhase,stopPending,interruptBytes,voices,looping,early,voice,loop,tie,stagger,effect,patch,expected,ends,endPC,lengths:interruptBytes?[...Array(6).fill(2048),interruptBytes]:Array(4+voices.length).fill(2048)};
+  return {timing,loadStop,stopPhase,stopPending,interruptBytes,voices,looping,early,voice,loop,tie,stagger,effect,patch,expected,ends,endPC,lengths:interruptBytes?[...Array(6).fill(2048),interruptBytes,...(loadStop?[2048,2048,2048]:[])]:Array(4+voices.length).fill(2048)};
 }
 
 const cases=[];
-if(interrupted){
+if(loadStop){
+  for(const bytes of [400,440])for(let voice=1;voice<=4;voice++)for(let mask=1;mask<16;mask++){
+    if(!(mask & (1<<(voice-1))))continue;
+    const companions=[1,2,3,4].filter(v=>v!==voice && (mask & (1<<(v-1))));
+    cases.push(trial(false,voice,false,false,false,true,[voice,...companions],bytes,'middle'));
+  }
+}else if(interrupted){
   for(const early of retryStop?[false]:[true,false])for(const bytes of boundary?[400]:[400,700])
     for(const voice of [1,2,3,4])for(const other of [0,1,2,3,4]){
       if(other===voice)continue;

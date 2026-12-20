@@ -34,6 +34,9 @@ function updateCost(command,carry) {
 // Minimum poll-to-poll work, including one timer service. Timer A stays
 // periodic: a late poll shortens the remaining wait for the following one.
 export const sf2cePeriod=14336;
+// SF2CE post-END group stop latched between the two automatic starts.
+// Measured from the next nominal OKI poll, not from the host request.
+export const sf2ceGroupStopOffset=1856;
 export function sf2ceScanClocks(group,phase,mask,starts,fresh,late,extra=0,aligned=false) {
   const scan=group.music?.scan;
   let work=6463+468*starts+extra;

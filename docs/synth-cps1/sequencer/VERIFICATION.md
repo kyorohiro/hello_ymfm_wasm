@@ -4883,10 +4883,47 @@ loops, chip status and all 1668 command bytes. The observed delay
 ranges are measurements for these tracks and alignments only.
 
 For post-END group stops in Code and Sequencer the worklet retains
-the outstanding retry when the first pair was already sent. It sends
-the stop immediately after the retry in the same audio frame. The
-additional 2.9–4.1 ms measured above remains unmodeled. A stop before
+the outstanding retry when the first pair was already sent. The [slot timing experiment](#sf2ce-group-stop-delay-by-slot) below
+adds the delay between retry and stop. A stop before
 the first pair cancels both. The worklet regression covers all three
 positions within a render block. Individual voice stops and transport
 reset still cancel pending retries. This experiment concerns the 4.25
 automatic loop return, not other driver commands or 1941.
+
+### SF2CE group stop delay by slot
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-stop-load`.
+Choose one returning voice and any subset of the other three as busy
+loop companions. The target starts on frame 35. Use frames 36, 39 and
+40 for up to three companions, leaving frame 38 for the priority-10
+interruption. Send $F2 at $0179, 361 clocks after the returning trigger.
+A 400-byte interruption returns on an ordinary poll in update 14.
+The 440-byte case returns on a music update poll in update 15. These
+are observed idle boundaries for the test scores.
+
+| Returning slot | 400 bytes, retry to stop in clocks | 440 bytes, retry to stop in clocks |
+| --- | ---: | ---: |
+| V1 | 14524–14554 | 14356–14413 |
+| V2 | 13080–13221 | 12927–13080 |
+| V3 | 11636–11888 | 11495–11720 |
+| V4 | 10177–10513 | 10051–10387 |
+
+All 64 captures matched 2464 command bytes. Measure from the $05D9
+status poll to the retry at $06FB and the group stop at $05CC. The
+existing timing model matched every retry exactly. Each preceding
+slot adds 1333 clocks to the retry offset, plus 111 if owned. The
+music update adds 158. Later slots therefore have less time left
+before the next latch read. The measured retry-to-stop range was
+2.81–4.07 ms at 3579545 Hz.
+
+The worklet schedules Stop effects after the next nominal poll plus
+1856 clocks, an empirical offset from the earlier two-owner traces.
+The checker compares the measured stop to 14336 + 1856 clocks from
+the observed poll. Residuals ranged from −30 to +32 clocks across
+these cases, within one 42-clock idle pass. The original 400-byte
+one- and two-owner conditions overlap the calibration set. This
+comparison does not predict the absolute alignment of browser audio
+with MAME. Worklet tests cover all masks at 44100 and 48000 Hz with
+one-frame rendering to check rounding. The estimate applies to a
+post-END group stop during the retry window. No simultaneous idle
+companions, heavy FM work or timer overruns were tested here.

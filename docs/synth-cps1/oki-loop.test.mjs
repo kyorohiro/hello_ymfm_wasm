@@ -148,6 +148,44 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
     globalThis.currentFrame=0;
     messages.length=0;
   });
+  await t.test('post-END group stop follows the next poll across SF2CE masks and scan phases',()=>{
+    for(const rate of [44100,48000])for(const phase of [0,1])
+      for(let voice=1;voice<=4;voice++)for(let mask=1;mask<16;mask++){
+        const bit=1<<(voice-1);
+        if(!(mask&bit))continue;
+        globalThis.sampleRate=rate;
+        globalThis.currentFrame=0;
+        const audio=new Processor(),slots=new OkiSlots425(),writes=[];
+        const send=data=>audio.port.onmessage({data});
+        const rom=new Uint8Array(0x40000);
+        rom.set([0,16,0,0,16,255],8);
+        send({rom,epoch:1});
+        for(let i=0;i<4;i++)if(mask&(1<<i)){
+          slots.effect(i+1,1,{loop:true});
+          if(i+1!==voice)send({commands:[129,16<<i]});
+        }
+        audio.setLoops(slots.loopPairs(null));
+        audio.loopPhase=(phase+3)%4;
+        audio.cooldown=0;
+        audio.scheduleScan();
+        audio.untilPoll=audio.pollFrames;
+        const [first,retry]=audio.scan;
+        const at=first.delay+1;
+        assert.ok(at<retry.delay);
+        const original=audio.chip.command.bind(audio.chip);
+        audio.chip.command=byte=>{writes.push([currentFrame+1,byte]);original(byte);};
+        send({sequenceFrame:at,batch:{commands:slots.stop(),loops:[],groupStop:true}});
+        const end=Math.round(16192*rate/3579545);
+        const output=[[new Float32Array(1),new Float32Array(1)]];
+        for(;currentFrame<end+16;globalThis.currentFrame++)audio.process([],output);
+        assert.deepEqual(writes.map(row=>row[1]),[129,bit<<4,129,bit<<4,mask<<3]);
+        assert.equal(writes.at(-1)[0],end);
+        assert.equal(audio.chip.readStatus()&15,0);
+        messages.length=0;
+      }
+    globalThis.currentFrame=0;
+    globalThis.sampleRate=48000;
+  });
   await t.test('scheduled END lets a one-shot finish, explicit Stop cuts it and cancels queued commands',()=>{
     const audio=new Processor(),rom=new Uint8Array(0x40000);
     rom.set([0,16,0,0,16,127],8);

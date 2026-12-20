@@ -1,4 +1,4 @@
-import {SequenceQueue,createChipTimeline,sf2ceElapsed,sf2ceLoopTiming,sf2cePeriod,sf2cePoll} from './timed-audio.js';
+import {SequenceQueue,createChipTimeline,sf2ceElapsed,sf2ceLoopTiming,sf2cePeriod,sf2ceGroupStopOffset,sf2cePoll} from './timed-audio.js';
 import {writePerformanceCommand} from './pcm-performance.js';
 import {Oki6295AudioEngine} from '../js/okim6295audioengine.js';
 
@@ -74,7 +74,8 @@ class OkiProcessor extends AudioWorkletProcessor {
         const [select,trigger]=group.commands.slice(2);
         this.queued.push({select,trigger,mask:1<<(group.voice-1),delay});
       }
-      this.queued.push({select:stop,mask,delay:pending.at(-1).delay});
+      const due=Math.round(this.untilPoll+sampleRate*sf2ceGroupStopOffset/3579545);
+      this.queued.push({select:stop,mask,delay:Math.max(pending.at(-1).delay,due)});
       this.queued.sort((a,b)=>a.delay-b.delay);
     } else this.writeBatch(data.commands,data.retries);
     this.report(true);
