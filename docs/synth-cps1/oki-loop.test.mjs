@@ -148,6 +148,41 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
     globalThis.currentFrame=0;
     messages.length=0;
   });
+  await t.test('SF2CE group stop waits for timer reads and overloaded FM scans',()=>{
+    // FM count, returning voice, FM tracks preceding it, measured stop clock.
+    for(const rate of [44100,48000])for(const [tracks,voice,before,stop] of [
+      [3,4,3,44852],[4,4,4,45293],[8,3,4,68647]
+    ]){
+      globalThis.sampleRate=rate;
+      globalThis.currentFrame=0;
+      const audio=new Processor(),slots=new OkiSlots425(),writes=[];
+      const send=data=>audio.port.onmessage({data});
+      const rom=new Uint8Array(0x40000);
+      rom.set([0,16,0,0,16,62],8);
+      send({rom,epoch:1});
+      slots.effect(voice,1,{loop:true});
+      const groups=slots.loopPairs(null);
+      groups[0].music={tick:1,update:before*7235,retry:tracks>before?7235-38:0,
+        scan:{ordinary:tracks*38,update:tracks*7235}};
+      audio.setLoops(groups);
+      audio.loopPhase=3;
+      audio.cooldown=0;
+      audio.scheduleScan();
+      audio.untilPoll=audio.pollFrames;
+      const [,retry]=audio.scan;
+      const original=audio.chip.command.bind(audio.chip);
+      audio.chip.command=byte=>{writes.push([currentFrame+1,byte]);original(byte);};
+      send({sequenceFrame:retry.delay-1,batch:{commands:slots.stop(),loops:[],groupStop:true}});
+      const end=Math.round(stop*rate/3579545);
+      const output=[[new Float32Array(1),new Float32Array(1)]];
+      for(;currentFrame<end+32;globalThis.currentFrame++)audio.process([],output);
+      assert.deepEqual(writes.map(w=>w[1]),[129,8<<voice,129,8<<voice,4<<voice]);
+      assert.ok(Math.abs(writes.at(-1)[0]-end)<=1);
+      messages.length=0;
+    }
+    globalThis.currentFrame=0;
+    globalThis.sampleRate=48000;
+  });
   await t.test('post-END group stop follows the latch boundary across SF2CE masks and scan phases',()=>{
     for(const rate of [44100,48000])for(const phase of [0,1])
       for(let mask=1;mask<16;mask++)for(let idle=1;idle<=mask;idle++)for(const request of [1,2,3,4,'complete','preLatch','postLatch']){

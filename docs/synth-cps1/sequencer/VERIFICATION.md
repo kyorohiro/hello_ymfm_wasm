@@ -5025,3 +5025,41 @@ select different periods near the boundary. An exact tie is treated
 as on time but was not measured. This model covers requests after
 a return starts and before the following poll. Timer overruns and
 requests coincident with another return scan remain open.
+
+### SF2CE group stop during an FM overrun
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-stop-overrun`.
+Use the loop-load FM attacks and a single 63-byte looping effect.
+Count $05D9 reads from frame 30. At the selected scan send $F2 on
+$06F6, the retry sample select 26 clocks before its trigger. Verify
+that the slot was idle, both pairs and their times, the first $F2
+latch read after the retry, the stop mask and the absence of further
+OKI writes through the two-second capture.
+
+Use the first eligible attack and the first after poll 125 for each
+placement. Both start without inherited lateness. Polls 76, 88 or
+100 form the first set and 136 or 148 the second. These are active
+music scans, distinct from the post-END tests above.
+
+| FM tracks | Returning voice | Cases | Predicted stop from poll | Observed |
+| --- | --- | ---: | ---: | ---: |
+| 3 | V1–3 | 6 | 31331 | 31332 |
+| 3 | V4 | 2 | 44864 | 44852, 44894 |
+| 4 | V1–2 | 4 | 38566 | 38567 |
+| 4 | V3–4 | 4 | 45292 | 45293 |
+| 5–8 | V3 | 8 | 46371, 53606, 61411, 68646 | prediction +1 |
+
+All 24 cases matched the four return bytes and the final stop (120
+bytes). Trigger and retry offsets matched exactly. Timer reads continue
+while a long FM scan runs. With three FM tracks and V4 at poll 76,
+the previous command was read at +28214. The request at +28629
+missed it. Two busy polls at +29475 and +35593 preceded the first
+$F2 read at +42546. The stop arrived at +44852. With eight tracks
+and V3 the read at +42525 preceded completion of the long scan,
+so the stop still waited until +68647.
+
+The worklet projects ordinary busy scans until the first boundary
+after the estimated read and adds the existing dispatch offset.
+At 44.1 and 48 kHz tests inject one frame before retry for three
+representative placements. Multiple owners, carried lateness at
+attack entry, and replacement commands during recovery remain open.

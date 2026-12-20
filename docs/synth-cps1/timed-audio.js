@@ -43,6 +43,20 @@ export const sf2ceLatchLead=sf2cePeriod-13870;
 export function sf2ceStopDelay(remainingClocks) {
   return remainingClocks+sf2ceGroupStopOffset+(remainingClocks<sf2ceLatchLead?sf2cePeriod:0);
 }
+// Single returning loop on a fresh FM attack. Timer reads continue
+// during an overrun, but dispatch waits for a scan boundary. The
+// following ordinary scans visit the still-busy effect without starting it.
+export function sf2ceOverrunStopDelay(remaining,group,mask,poll) {
+  const elapsed=poll.interval-remaining;
+  const read=Math.ceil((elapsed+sf2ceLatchLead)/sf2cePeriod)*sf2cePeriod-sf2ceLatchLead;
+  let end=poll.interval;
+  for(let phase=1;phase<=3 && end<read;phase++){
+    poll=sf2cePoll(group,phase,mask,0,false,poll.late);
+    end+=poll.interval;
+  }
+  return end-elapsed+sf2ceGroupStopOffset;
+}
+
 export function sf2ceScanClocks(group,phase,mask,starts,fresh,late,extra=0,aligned=false) {
   const scan=group.music?.scan;
   let work=6463+468*starts+extra;

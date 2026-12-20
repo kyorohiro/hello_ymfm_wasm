@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {sf2ceLoopTiming,sf2cePoll,sf2cePeriod} from '../docs/synth-cps1/timed-audio.js';
+import {sf2ceLoopTiming,sf2cePoll,sf2cePeriod,sf2ceOverrunStopDelay} from '../docs/synth-cps1/timed-audio.js';
 import {dispatchTick} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {MusicFade425} from '../docs/synth-cps1/sequencer/fade425.js';
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
@@ -290,6 +290,11 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
         if(manual)nextIdle=event.clocks-188+duration;
         const poll=sf2cePoll(group,phase,slots.mask,Number(start),true,late+(manual ? 280 : 0));
         event.interval=poll.interval+(manual ? 280 : 0);
+        if(loadWork && !phase && !late && start && !manual && poll.interval>sf2cePeriod){
+          // Host writes on the retry sample select, 26 clocks before trigger.
+          const at=event.clocks+event.retry-26;
+          event.stop=at+sf2ceOverrunStopDelay(poll.interval-at,group,slots.mask,poll);
+        }
         now+=event.interval;
         late=poll.late;
       }

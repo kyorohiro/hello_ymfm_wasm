@@ -1,4 +1,4 @@
-import {SequenceQueue,createChipTimeline,sf2ceElapsed,sf2ceLoopTiming,sf2cePeriod,sf2ceStopDelay,sf2cePoll} from './timed-audio.js';
+import {SequenceQueue,createChipTimeline,sf2ceElapsed,sf2ceLoopTiming,sf2cePeriod,sf2ceStopDelay,sf2ceOverrunStopDelay,sf2cePoll} from './timed-audio.js';
 import {writePerformanceCommand} from './pcm-performance.js';
 import {Oki6295AudioEngine} from '../js/okim6295audioengine.js';
 
@@ -52,6 +52,7 @@ class OkiProcessor extends AudioWorkletProcessor {
     // SF2CE finishes all starts from the same idle poll before reading $F2.
     // The latch read precedes the next poll even after the last retry.
     const deferStop=data.groupStop && this.returnStarted;
+    const overrun=this.overrun;
     const pending=data.groupStop && this.scan.filter(event=>event.poll?.started);
     if (data.commands) {
       this.ticket=data.ticket;
@@ -76,7 +77,10 @@ class OkiProcessor extends AudioWorkletProcessor {
         const select=group.commands[at],trigger=group.commands[at+1];
         this.queued.push({select,trigger,mask:1<<(group.voice-1),delay});
       }
-      const due=Math.round(sf2ceStopDelay(this.untilPoll*3579545/sampleRate)*sampleRate/3579545);
+      const remaining=this.untilPoll*3579545/sampleRate;
+      const delay=overrun ? sf2ceOverrunStopDelay(remaining,overrun.group,overrun.mask,overrun.poll)
+        : sf2ceStopDelay(remaining);
+      const due=Math.round(delay*sampleRate/3579545);
       this.queued.push({select:stop,mask,delay:Math.max(pending.at(-1)?.delay ?? 0,due)});
       this.queued.sort((a,b)=>a.delay-b.delay);
     } else this.writeBatch(data.commands,data.retries);
@@ -123,7 +127,7 @@ class OkiProcessor extends AudioWorkletProcessor {
   }
   setLoops(loops) {
     // SF2CE uses timer A ($C8:0), 1941 timer B ($F5).
-    if(!loops.length)this.returnStarted=false;
+    if(!loops.length){this.returnStarted=false;this.overrun=null;}
     this.retryLoops=loops[0]?.commands.length===4;
     this.pollFrames=sampleRate*(this.retryLoops ? sf2cePeriod : 11*1024)/3579545;
     if (!this.loops.length) {
@@ -167,6 +171,7 @@ class OkiProcessor extends AudioWorkletProcessor {
   }
   scheduleScan() {
     this.returnStarted=false;
+    this.overrun=null;
     let idle=this.loopMask & ~this.chip.readStatus() & ~this.cooldown;
     // A long FM update can leave an earlier trigger or retry in flight.
     for(const event of this.scan)idle &= ~(1<<(event.group.voice-1));
@@ -195,6 +200,8 @@ class OkiProcessor extends AudioWorkletProcessor {
         item.fadeCommand=null;
         item.fadeCarry=false;
       }
+      if(fresh && !this.pollLate && this.loops.length===1 && precedingStarts && poll.interval>sf2cePeriod)
+        this.overrun={group:timing[0],mask:this.loopMask,poll};
       this.pollLate=poll.late;
       this.pollFrames=sampleRate*poll.interval/3579545;
     }

@@ -2,7 +2,7 @@
 """ROM-free checks for 1941 and SF2CE status and ownership probes."""
 import unittest
 
-from probe_cps1_hoot import check_stop_load, check_retry_stop, interrupted_returns200, check_oki_track_end, check_timer_edge_lfo, bank_reads, check_fade_boundary, check_edge_lfo, check_repeat_lfo, check_rhythm_lfo
+from probe_cps1_hoot import check_overrun_stop, check_stop_load, check_retry_stop, interrupted_returns200, check_oki_track_end, check_timer_edge_lfo, bank_reads, check_fade_boundary, check_edge_lfo, check_repeat_lfo, check_rhythm_lfo
 from probe_cps1_hoot import check_loop_work425, check_loop_fade425, check_loop_phase425, check_joint425, check_joint_repeats425, preview_offsets, check_retry425, check_loop425, check_concurrent200, check_loop200, stop_trace, verify_stops, verify_effect, check_priority, check_extended, extended_cases, check_song, check_multi
 
 
@@ -51,6 +51,19 @@ class EdgeLfoTest(unittest.TestCase):
                     rows[:-1]+[event(16245,'05CC W F002 08')]]:
             with self.assertRaises(ValueError):
                 check_stop_load('\n'.join(bad),trial)
+
+    def test_overrun_stop_waits_for_latch_and_recovery_scan(self):
+        trial = dict(voice=4,timing=[None,dict(clocks=27366,retry=1289,stop=44864)])
+        rows = [(0,'05D9 R F002 F0'),(27336,'06DB W F002 85'),(27366,'06E1 W F002 80'),
+                (28629,'06F6 SEND 800180 F2'),(28629,'06F6 W F002 85'),(28655,'06FB W F002 80'),
+                (29475,'05D9 R F002 F8'),(35593,'05D9 R F002 F8'),(42546,'0044 R F008 F2'),
+                (44852,'05CC W F002 40')]
+        log = '\n'.join(f'CPS1BUS 0 {t*10**18//3579545} {event}' for t,event in rows)
+        self.assertEqual(check_overrun_stop(log,trial,1),-12)
+        for bad in (log.replace('F008 F2','F008 25'),log.replace('F002 40','F002 08'),
+                    log.replace('F002 F0','F002 F8')):
+            with self.assertRaises(ValueError):
+                check_overrun_stop(bad,trial,1)
 
     def test_group_stop_misses_first_latch(self):
         trial = dict(stopPhase='postLatch',timing=dict(pollToStop=30528,pollToRetry=1653))
