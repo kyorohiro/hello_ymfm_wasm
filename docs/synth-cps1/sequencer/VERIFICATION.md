@@ -5187,3 +5187,33 @@ start. They check restoration without requiring its exact timestamp.
 This timing model is limited to four owners during the initial overrun.
 Recovery scans, further incoming requests and fresh attacks with
 inherited load remain unverified for replacement.
+
+### SF2CE one-shot replacement during recovery
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-replace-recovery`.
+Repeat the four-owner $29 matrix above on polls 101, 102 and 103
+after the FM attack on poll 100. The previous polls must still see
+all four slots busy. Times below are relative to the target poll.
+
+| Poll | Cases | OKI bytes | Observed dispatch minus prediction (Z80 clocks) |
+| --- | ---: | ---: | --- |
+| 101 | 144 | 2208 | 0 |
+| 102 | 144 | 2208 | 0 |
+| 103 | 144 | 2208 | 0, +5 or +17 |
+
+All 6624 bytes matched in order. At poll 103 with three FM tracks the
+CPU had caught up. The preceding interval was 7189 clocks (prediction
+7217). In 16 accepted requests the five replacement writes moved
+together by +5 clocks for idle mask $5 or +17 for $F. The probe permits
+a single common shift of at most one 42-clock idle pass only after
+recovery. It still requires exact intervals and exact in-flight writes.
+Priority and subsequent loop ownership checks are unchanged.
+
+The timer grid retains lateness from earlier scans. If dispatch itself
+lands on a music tick, include the update overhead and work on earlier
+tracks before Stop, plus the neighbouring track before retry. For six
+FM releases at poll 101, mask $5, this adds 158 clocks before V1 and
+3308 before V4 compared with ordinary track visits. The worklet uses
+queued update costs when available and otherwise estimates waiting
+costs. Tests cover each recovery phase at 44.1 and 48 kHz. Fresh FM
+attacks with inherited load and repeated requests remain unverified.

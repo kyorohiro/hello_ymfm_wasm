@@ -60,27 +60,38 @@ export function sf2ceRetryShift(elapsed,trigger,late=0) {
 // during an overrun, but dispatch waits for a scan boundary. The
 // following ordinary scans visit the still-busy effect without starting it.
 export function sf2ceOverrunStopDelay(remaining,group,mask,poll,late=0,phase=0,nextGroup) {
+  return sf2ceDispatch(remaining,group,mask,poll,late,phase,nextGroup).delay;
+}
+
+export function sf2ceDispatch(remaining,group,mask,poll,late=0,phase=0,nextGroup) {
   const elapsed=poll.interval-remaining;
   const read=nextLatch(elapsed,late);
   let end=poll.interval;
-  for(let step=1;step<=3 && end<read;step++){
+  let step=1;
+  for(;step<=3 && end<read;step++){
     const next=(phase+step)&3;
     const update=!next && nextGroup;
     poll=sf2cePoll(update || group,next,mask,0,!!update,poll.late);
     end+=poll.interval;
   }
-  return end-elapsed+sf2ceGroupStopOffset;
+  return {delay:end-elapsed+sf2ceGroupStopOffset,phase:(phase+step)&3};
 }
 
 // SF2CE one-shot interrupting four loops during a dense FM attack.
-// Positions are wall clocks from the attack poll. The dispatcher
+// Positions are wall clocks from the current poll. The dispatcher
 // visits preceding busy slots and their FM neighbours before Stop.
-export function sf2ceReplacementTiming(boundary,group,equal){
+export function sf2ceReplacementTiming(boundary,group,equal,late,phase,next){
   const {voice,music,retryClocks}=group;
-  const stop=boundary+(equal?6:-50)+1496*(voice-1)+music.ordinary;
+  // The dispatch pass itself can be the next music tick.
+  const update=phase===0;
+  const earlier=update ? updateCost(group.fadeCommand,group.fadeCarry)+(next?.music?.update ?? music.waiting) : music.ordinary;
+  const retry=retryClocks+(update ? next?.music?.retry ?? music.retryWait : 0);
+  const stop=boundary+(equal?6:-50)+1496*(voice-1)+earlier;
   const start=stop+160;
-  const service=Math.floor(boundary/sf2cePeriod)*sf2cePeriod+sf2cePeriod-570-395;
-  return [stop,start,start+retryClocks].map(t=>t+(t>=service?570:0));
+  // Recovery polls begin off the nominal timer grid.
+  const offset=late+serviceDelay(late);
+  const service=(Math.floor((boundary+offset)/sf2cePeriod)+1)*sf2cePeriod-offset-570-395;
+  return [stop,start,start+retry].map(t=>t+(t>=service?570:0));
 }
 
 export function sf2ceScanClocks(group,phase,mask,starts,fresh,late,extra=0,aligned=false) {

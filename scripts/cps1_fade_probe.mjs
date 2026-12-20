@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {sf2ceLoopTiming,sf2cePoll,sf2cePeriod,sf2ceOverrunStopDelay,sf2ceRetryShift,sf2ceReplacementTiming} from '../docs/synth-cps1/timed-audio.js';
+import {sf2ceLoopTiming,sf2cePoll,sf2cePeriod,sf2ceDispatch,sf2ceRetryShift,sf2ceReplacementTiming} from '../docs/synth-cps1/timed-audio.js';
 import {dispatchTick} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {MusicFade425} from '../docs/synth-cps1/sequencer/fade425.js';
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
@@ -157,8 +157,8 @@ const light=sparse || process.argv[2]==='--loop-light-work';
 const songShift=light || process.argv[2]==='--loop-song-work';
 const shifted=songShift || process.argv[2]==='--loop-shift-work';
 const sustained=shifted || process.argv[2]==='--loop-sustained-work';
-const replace=process.argv[2]==='--loop-replace';
-const carryPhase=replace?0:['--loop-group-stop','--loop-carry-stop','--loop-carry2-stop','--loop-carry3-stop'].indexOf(process.argv[2]);
+const replace=['--loop-replace','--loop-replace1','--loop-replace2','--loop-replace3'].indexOf(process.argv[2]);
+const carryPhase=replace>=0?replace:['--loop-group-stop','--loop-carry-stop','--loop-carry2-stop','--loop-carry3-stop'].indexOf(process.argv[2]);
 const groupStop=carryPhase>=0;
 const loadWork=groupStop || sustained || process.argv[2]==='--loop-load-work';
 if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
@@ -278,7 +278,7 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
           [129,5+i,16<<i,3].forEach((v,j)=>edits[addr+j]=v);
           if(i)slots.effect(i+1,5+i,{loop:true,priority:3});
         }
-        if(replace){
+        if(replace>=0){
           edits[0x1158]=0x22;
           edits[0x1159]=0x9a;
         }
@@ -293,7 +293,7 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
         }
         const nextFrame=clock.advance(score,{effectMask:slots.mask});
         Array.from(dispatchTick(nextFrame,audible,'4.25',[1],1,0,slots));
-        const nextGroup=slots.loopPairs(score)[0];
+        const nextGroups=slots.loopPairs(score);
         for(let idle=1;idle<=15;idle++){
           if(!(idle & (idle-1)))continue;
           const returning=all.filter(g=>idle & (1<<(g.voice-1)));
@@ -304,11 +304,12 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
           });
           for(const [index,[,,retry]] of pairs.entries()){
             const at=retry-26;
-            const stop=at+sf2ceOverrunStopDelay(poll.interval-at,all[0],15,poll,backlog,phase,nextGroup);
+            const dispatch=sf2ceDispatch(poll.interval-at,all[0],15,poll,backlog,phase,nextGroups[0]);
+            const stop=at+dispatch.delay;
             const adjusted=pairs.map(([v,start,end])=>
               [v,start+sf2ceRetryShift(at,start,backlog),end+sf2ceRetryShift(at,end,backlog)]);
             const trial={ch,idle,index,pairs:adjusted,stop,patch:edits,intervals,recovered:phase>0 && !backlog};
-            if(!replace)trials.push(trial);
+            if(replace<0)trials.push(trial);
             else if((idle===15 && index===0) || (idle===5 && index===1)){
               for(const priority of [2,3,10])for(const target of all){
                 const {voice}=target;
@@ -317,7 +318,7 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
                 const model=new OkiSlots425();
                 model.effect(voice,4+voice,{priority:3,loop:true});
                 const commands=model.effect(voice,9,{priority});
-                const times=commands.length?sf2ceReplacementTiming(stop,target,priority===3):[];
+                const times=commands.length?sf2ceReplacementTiming(stop,target,priority===3,backlog,dispatch.phase,nextGroups[voice-1]):[];
                 trials.push({...trial,patch,voice,priority,commands,times,
                   resume:model.slots[voice-1].saved!=null});
               }
@@ -353,7 +354,7 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
         if(loadWork && !phase && !late && start && !manual && poll.interval>sf2cePeriod){
           // Host writes on the retry sample select, 26 clocks before trigger.
           const at=event.clocks+event.retry-26;
-          event.stop=at+sf2ceOverrunStopDelay(poll.interval-at,group,slots.mask,poll);
+          event.stop=at+sf2ceDispatch(poll.interval-at,group,slots.mask,poll).delay;
         }
         now+=event.interval;
         late=poll.late;

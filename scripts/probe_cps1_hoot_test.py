@@ -81,6 +81,12 @@ class EdgeLfoTest(unittest.TestCase):
         rows.append((114700,'05D9 R F002 FF'))
         log='\n'.join(f'CPS1BUS 0 {t*10**18//3579545} {event}' for t,event in rows)
         self.assertEqual(check_overrun_stop(log,trial,1),9)
+        shifted = dict(trial,recovered=True,times=[t-17 for t in trial['times']])
+        self.assertEqual(check_overrun_stop(log,shifted,1),9)
+        for bad in (dict(shifted,recovered=False),dict(shifted,times=[33001,33161,33919]),
+                    dict(shifted,times=[t-43 for t in trial['times']])):
+            with self.assertRaises(ValueError):
+                check_overrun_stop(log,bad,1)
         for bad in (log.replace('F002 FF','F002 FE',1),log.replace('06BD W F002 08','06BD W F002 78'),
                     log.replace('F008 29','F008 28')):
             with self.assertRaises(ValueError):
