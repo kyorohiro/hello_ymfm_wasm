@@ -66,6 +66,21 @@ class EdgeLfoTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_overrun_stop(bad,trial,1)
 
+    def test_recovery_requires_busy_attack_and_measured_interval(self):
+        trial = dict(pairs=[[1,934,1691],[3,4442,5769]],index=1,stop=23627,attackInterval=51615)
+        rows = [(-51615,'05D9 R F002 FF'),(0,'05D9 R F002 FA'),
+                (904,'06DB W F002 85'),(934,'06E1 W F002 10'),
+                (1665,'06F6 W F002 85'),(1691,'06FB W F002 10'),
+                (4412,'06DB W F002 87'),(4442,'06E1 W F002 40'),
+                (5743,'06F6 SEND 800180 F2'),(5743,'06F6 W F002 87'),
+                (5769,'06FB W F002 40'),(19610,'0044 R F008 F2'),(23628,'05CC W F002 78')]
+        log = '\n'.join(f'CPS1BUS 0 {(t+51615)*10**18//3579545} {event}' for t,event in rows)
+        self.assertEqual(check_overrun_stop(log,trial,2),1)
+        with self.assertRaisesRegex(ValueError,'before recovery'):
+            check_overrun_stop(log.replace('F002 FF','F002 FE'),trial,2)
+        with self.assertRaisesRegex(ValueError,'scan duration'):
+            check_overrun_stop(log,dict(trial,attackInterval=51614),2)
+
     def test_overrun_stop_waits_for_latch_and_recovery_scan(self):
         trial = dict(voice=4,timing=[None,dict(clocks=27366,retry=1289,stop=44864)])
         rows = [(0,'05D9 R F002 F0'),(27336,'06DB W F002 85'),(27366,'06E1 W F002 80'),

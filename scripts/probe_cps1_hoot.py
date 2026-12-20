@@ -1273,8 +1273,14 @@ def check_overrun_stop(log, trial, target):
         value = int(raw,16)
         if (pc,op,port)==('05D9','R','F002'):
             poll += 1
+            if poll == target-1 and 'attackInterval' in trial:
+                attack = stamp
+                if value & mask != mask:
+                    raise ValueError('Effect ended before recovery')
             if poll == target:
                 origin = stamp
+                if 'attackInterval' in trial and round((stamp-attack)*3579545/10**18)!=trial['attackInterval']:
+                    raise ValueError('Unexpected preceding FM scan duration')
                 if value & mask != mask ^ idle:
                     raise ValueError('Unexpected busy slots at overrun')
         if poll < target:
@@ -1303,12 +1309,17 @@ def check_overrun_stop(log, trial, target):
     return stop-event['stop']
 
 
-def verify_group_overrun(root):
-    trials=json.loads(subprocess.check_output(['node',scripts/'cps1_fade_probe.mjs','--loop-group-stop']))
-    # Midpoint between polls 99 and 100, relative to each manual trigger,
+def verify_group_overrun(root, carry=False):
+    mode='--loop-carry-stop' if carry else '--loop-group-stop'
+    target=101 if carry else 100
+    trials=json.loads(subprocess.check_output(['node',scripts/'cps1_fade_probe.mjs',mode]))
+    # Midpoint between the preceding and target polls, relative to each manual trigger,
     # rounded to whole sample bytes. Longer companions stay busy.
     sizes={3:[536,473,411,325],4:[536,473,410,318],5:[536,473,410,309],
            6:[536,472,410,302],7:[536,471,410,302],8:[536,462,404,302]}
+    if carry:
+        sizes={3:[559,496,434,348],4:[563,500,437,345],5:[567,504,441,340],
+               6:[571,507,445,337],7:[575,510,449,341],8:[579,505,446,345]}
     if len(trials)!=168:
         raise ValueError('Expected 168 multi-loop cases')
     for trial in trials:
@@ -1316,8 +1327,8 @@ def verify_group_overrun(root):
         lengths=[size if idle & (1<<i) else 2048 for i,size in enumerate(sizes[ch])]
         batch=dict(patch=trial['patch'],okiControls=True,loopPhase425=True,
                    lengths=[18]*4+lengths,sends={30:1,45:37,46:38,47:39,48:40},
-                   benchSeconds=2,stopPoll=100,stopIndex=index)
-        error=check_overrun_stop(run(root,'sf2ce',1,batch),trial,100)
+                   benchSeconds=2,stopPoll=target,stopIndex=index)
+        error=check_overrun_stop(run(root,'sf2ce',1,batch),trial,target)
         print('SF2CE FM tracks',ch,'idle mask',idle,'stop index',index,'error',error,flush=True)
 
 
@@ -3352,8 +3363,8 @@ if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[2] in ('--oki-retry425','--oki-skip425','--oki-active425','--oki-mixed425','--oki-phase425','--oki-holdout425','--oki-steady425','--oki-alternate425','--oki-tempo425','--oki-change425','--oki-gate425','--oki-duration425','--oki-table425','--oki-table-edge425','--oki-rhythm425','--oki-poly425','--oki-poly-busy425','--oki-poly-effect425','--oki-poly-resume425','--oki-poly-replace425'):
         verify_retry425(Path(sys.argv[1]).resolve(),sys.argv[2].replace('--oki-','--'))
         sys.exit(0)
-    if len(sys.argv)==3 and sys.argv[2]=='--oki-stop-group-overrun':
-        verify_group_overrun(Path(sys.argv[1]).resolve())
+    if len(sys.argv)==3 and sys.argv[2] in ('--oki-stop-group-overrun','--oki-stop-carry'):
+        verify_group_overrun(Path(sys.argv[1]).resolve(),sys.argv[2]=='--oki-stop-carry')
         sys.exit(0)
     if len(sys.argv)==3 and sys.argv[2]=='--oki-stop-overrun':
         verify_overrun_stop(Path(sys.argv[1]).resolve())
@@ -3468,6 +3479,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--pitch-range | --pitch-levels | --tie-levels | --tie-lfo | --phase-lfo | --multi-lfo | --oki-lfo | --restart-lfo | --edge-lfo | --repeat-lfo | --stop-lfo | --mask-lfo | --rhythm-lfo | --cycles-lfo | --loads-lfo | --tempo-lfo | --tempo-loads-lfo | --fraction-lfo | --writer-lfo | --handoff-lfo | --mixed-tempo-lfo | --fm-writer-lfo | --fm-pair-lfo | --fm-group-lfo | --mixed-group-lfo | --timer-edge-lfo | --timer-frames | --redirect-lfo | --long-redirect-lfo | --rate-redirect-lfo | --fractional-redirect-lfo | --slide-lfo | --glide-tempo | --glide-floor | --tie-glide | --retarget-glide | --retarget-intervals | --fractional-glide | --break-keys | --break-flags | --loop-counters | --bank-branches | --banks | --fade-boundary425 | --levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --loop-tempo | --loop-end | --tempo-conflicts | --bus | --oki-busy | --oki-track-end | --oki-loop-end | --oki-multi-end | --oki-interrupt-end | --oki-stop-pending | --oki-stop-boundary | --oki-stop-retry | --oki-stop-load | --oki-stop-joint | --oki-stop-mixed | --oki-stop-complete | --oki-stop-latch | --oki-stop-overrun | --oki-stop-group-overrun | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-loop-mixed-work425 | --oki-loop-changing-gates425 | --oki-loop-gate-work425 | --oki-loop-independent-work425 | --oki-loop-sparse-work425 | --oki-loop-light-work425 | --oki-loop-song-work425 | --oki-loop-shift-work425 | --oki-loop-sustained-work425 | --oki-loop-load-work425 | --oki-loop-rhythm-work425 | --oki-loop-work425 | --oki-loop-fade425 | --oki-loop-phase425 | --oki-joint425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--pitch-range | --pitch-levels | --tie-levels | --tie-lfo | --phase-lfo | --multi-lfo | --oki-lfo | --restart-lfo | --edge-lfo | --repeat-lfo | --stop-lfo | --mask-lfo | --rhythm-lfo | --cycles-lfo | --loads-lfo | --tempo-lfo | --tempo-loads-lfo | --fraction-lfo | --writer-lfo | --handoff-lfo | --mixed-tempo-lfo | --fm-writer-lfo | --fm-pair-lfo | --fm-group-lfo | --mixed-group-lfo | --timer-edge-lfo | --timer-frames | --redirect-lfo | --long-redirect-lfo | --rate-redirect-lfo | --fractional-redirect-lfo | --slide-lfo | --glide-tempo | --glide-floor | --tie-glide | --retarget-glide | --retarget-intervals | --fractional-glide | --break-keys | --break-flags | --loop-counters | --bank-branches | --banks | --fade-boundary425 | --levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --loop-tempo | --loop-end | --tempo-conflicts | --bus | --oki-busy | --oki-track-end | --oki-loop-end | --oki-multi-end | --oki-interrupt-end | --oki-stop-pending | --oki-stop-boundary | --oki-stop-retry | --oki-stop-load | --oki-stop-joint | --oki-stop-mixed | --oki-stop-complete | --oki-stop-latch | --oki-stop-overrun | --oki-stop-group-overrun | --oki-stop-carry | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-loop-mixed-work425 | --oki-loop-changing-gates425 | --oki-loop-gate-work425 | --oki-loop-independent-work425 | --oki-loop-sparse-work425 | --oki-loop-light-work425 | --oki-loop-song-work425 | --oki-loop-shift-work425 | --oki-loop-sustained-work425 | --oki-loop-load-work425 | --oki-loop-rhythm-work425 | --oki-loop-work425 | --oki-loop-fade425 | --oki-loop-phase425 | --oki-joint425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

@@ -78,12 +78,12 @@ class OkiProcessor extends AudioWorkletProcessor {
       for(const {group,delay,retry,triggerClock} of pending){
         const at=retry?2:0;
         const select=group.commands[at],trigger=group.commands[at+1];
-        const shift=overrun ? sf2ceRetryShift(elapsed,triggerClock) : 0;
+        const shift=overrun ? sf2ceRetryShift(elapsed,triggerClock,overrun.late) : 0;
         const due=shift ? Math.round((triggerClock+shift-elapsed)*sampleRate/3579545) : delay;
         last=Math.max(last,due);
         this.queued.push({select,trigger,mask:1<<(group.voice-1),delay:due});
       }
-      const delay=overrun ? sf2ceOverrunStopDelay(remaining,overrun.group,overrun.mask,overrun.poll)
+      const delay=overrun ? sf2ceOverrunStopDelay(remaining,overrun.group,overrun.mask,overrun.poll,overrun.late,overrun.phase)
         : sf2ceStopDelay(remaining);
       const due=Math.round(delay*sampleRate/3579545);
       this.queued.push({select:stop,mask,delay:Math.max(last,due)});
@@ -205,8 +205,10 @@ class OkiProcessor extends AudioWorkletProcessor {
         item.fadeCommand=null;
         item.fadeCarry=false;
       }
-      if(fresh && !this.pollLate && precedingStarts && poll.interval>sf2cePeriod)
-        this.overrun={group:timing[0],mask:this.loopMask,poll};
+      const attack=fresh && !this.pollLate && poll.interval>sf2cePeriod;
+      const recovery=this.loopPhase===1 && this.pollLate>0;
+      if(precedingStarts && (attack || recovery))
+        this.overrun={group:timing[0],mask:this.loopMask,poll,late:this.pollLate,phase:this.loopPhase};
       this.pollLate=poll.late;
       this.pollFrames=sampleRate*poll.interval/3579545;
     }

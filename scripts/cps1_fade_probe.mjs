@@ -157,7 +157,8 @@ const light=sparse || process.argv[2]==='--loop-light-work';
 const songShift=light || process.argv[2]==='--loop-song-work';
 const shifted=songShift || process.argv[2]==='--loop-shift-work';
 const sustained=shifted || process.argv[2]==='--loop-sustained-work';
-const groupStop=process.argv[2]==='--loop-group-stop';
+const carryStop=process.argv[2]==='--loop-carry-stop';
+const groupStop=carryStop || process.argv[2]==='--loop-group-stop';
 const loadWork=groupStop || sustained || process.argv[2]==='--loop-load-work';
 if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
   const trials=[];
@@ -277,20 +278,23 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
           if(i)slots.effect(i+1,5+i,{loop:true,priority:3});
         }
         const all=slots.loopPairs(score);
+        const phase=carryStop?1:0;
+        const attack=sf2cePoll(all[0],0,15,0,true,0);
+        const backlog=carryStop?attack.late:0;
         for(let idle=1;idle<=15;idle++){
           if(!(idle & (idle-1)))continue;
           const returning=all.filter(g=>idle & (1<<(g.voice-1)));
-          const poll=sf2cePoll(all[0],0,15,returning.length,true,0);
+          const poll=sf2cePoll(all[0],phase,15,returning.length,!carryStop,backlog);
           const pairs=returning.map((g,i)=>{
-            const {clocks,retry}=sf2ceLoopTiming(g,i,0,15,true);
+            const {clocks,retry}=sf2ceLoopTiming(g,i,phase,15,!carryStop,backlog);
             return [g.voice,clocks,clocks+retry];
           });
           for(const [index,[,,retry]] of pairs.entries()){
             const at=retry-26;
-            const stop=at+sf2ceOverrunStopDelay(poll.interval-at,all[0],15,poll);
+            const stop=at+sf2ceOverrunStopDelay(poll.interval-at,all[0],15,poll,backlog,phase);
             const adjusted=pairs.map(([v,start,end])=>
-              [v,start+sf2ceRetryShift(at,start),end+sf2ceRetryShift(at,end)]);
-            trials.push({ch,idle,index,pairs:adjusted,stop,patch:edits});
+              [v,start+sf2ceRetryShift(at,start,backlog),end+sf2ceRetryShift(at,end,backlog)]);
+            trials.push({ch,idle,index,pairs:adjusted,stop,patch:edits,attackInterval:carryStop?attack.interval:undefined});
           }
         }
         break;

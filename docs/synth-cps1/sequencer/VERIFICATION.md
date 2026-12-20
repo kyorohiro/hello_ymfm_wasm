@@ -5098,3 +5098,27 @@ frame of stop error. Scope is a fresh attack without inherited
 lateness. This experiment does not establish timing for a replacement
 command, another sample ending during recovery, or a scan starting
 with a CPU backlog.
+
+### SF2CE first recovery scan after FM overload
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-stop-carry`.
+Repeat the four-loop experiment with the short samples ending between
+polls 100 and 101. Check that all four slots are busy at poll 100,
+the interval to poll 101 matches the predicted attack duration, and
+the requested subset is idle there. Send $F2 on each returning slot's
+retry select in separate runs. Times below are relative to poll 101.
+
+With eight FM tracks the preceding scan took 66655 clocks. When all
+four slots returned, a request at +1665 preceded the latch read at
++4576. The later V3 and V4 starts shifted by 115 clocks to +5595 and
++7583. The stop arrived at +10940. A request at +8199 missed that
+read, leaving V3 and V4 at +5480 and +7468 and moving the stop to
++24792. To predict the next read, account for both the CPU backlog
+and timer service time already consumed before the recovery poll.
+
+All 168 MAME cases matched the 1992 OKI bytes and the preceding scan
+interval. All select, trigger and retry offsets matched. Every stop
+was one clock later than predicted. Worklet tests at 44.1 and 48 kHz
+exercise five placements with 3, 4, 6 and 8 FM tracks. The result is
+limited to the first recovery scan. Later recovery scans, replacement
+commands and newly idle companions during stop dispatch remain open.
