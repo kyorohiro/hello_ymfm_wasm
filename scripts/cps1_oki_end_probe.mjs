@@ -7,7 +7,8 @@ import {PlaybackClock} from '../docs/synth-cps1/sequencer/audition-clock.js';
 import {dispatchTick} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {OkiSlots200,OkiSlots425} from '../docs/synth-cps1/sequencer/oki-audition.js';
 
-const loadStop=process.argv.includes('--stop-load');
+const joint=process.argv.includes('--stop-joint');
+const loadStop=joint || process.argv.includes('--stop-load');
 const retryStop=loadStop || process.argv.includes('--stop-retry');
 const boundary=retryStop || process.argv.includes('--stop-boundary');
 const stopPending=boundary || process.argv.includes('--stop-pending');
@@ -61,11 +62,14 @@ function trial(early,voice,loop,tie,stagger,effect,voices=[voice],interruptBytes
   if(stopPending){
     const restart=interruptBytes===440?15:14;
     if(loadStop){
-      const {clocks,retry}=sf2ceLoopTiming({voice},0,restart===14?1:0,slots.mask,false);
-      timing={pollToRetry:clocks+retry,pollToStop:sf2cePeriod+sf2ceGroupStopOffset};
+      const pairs=(joint?[...voices].sort((a,b)=>a-b):[voice]).map((v,i)=>{
+        const {clocks,retry}=sf2ceLoopTiming({voice:v},i,restart===14?1:0,slots.mask,false);
+        return [clocks,clocks+retry];
+      });
+      timing={pairs,pollToRetry:pairs[0][1],pollToStop:sf2cePeriod+sf2ceGroupStopOffset};
     }
     if(retryStop || stopPhase==='late' || stopPhase==='after'){
-      for(const group of slots.poll(slots.sent(),15 ^ (1<<(voice-1))))
+      for(const group of slots.poll(slots.sent(),joint?0:15 ^ (1<<(voice-1))))
         for(const byte of group.commands)expected.push([restart,byte]);
     }
     const stopUpdate=retryStop?restart:{before:13,marker:14,late:14,after:15}[stopPhase];
@@ -85,11 +89,27 @@ function trial(early,voice,loop,tie,stagger,effect,voices=[voice],interruptBytes
     }
     for(const byte of slots.stop())expected.push([103,byte]);
   }
-  return {timing,loadStop,stopPhase,stopPending,interruptBytes,voices,looping,early,voice,loop,tie,stagger,effect,patch,expected,ends,endPC,lengths:interruptBytes?[...Array(6).fill(2048),interruptBytes,...(loadStop?[2048,2048,2048]:[])]:Array(4+voices.length).fill(2048)};
+  const result={joint,timing,loadStop,stopPhase,stopPending,interruptBytes,voices,looping,early,voice,loop,tie,stagger,effect,patch,expected,ends,endPC,lengths:interruptBytes?[...Array(6).fill(2048),interruptBytes,...(loadStop?[2048,2048,2048]:[])]:Array(4+voices.length).fill(2048)};
+  if(joint){
+    const shift=interruptBytes===440?45:0;
+    result.lengths[5]=520+shift;
+    result.lengths[8]=336+shift;
+    result.lengths[9]=258+shift;
+  }
+  return result;
 }
 
 const cases=[];
-if(loadStop){
+if(joint){
+  for(const bytes of [400,440])for(let mask=1;mask<16;mask++){
+    const voices=[1,2,3,4].filter(v=>mask & (1<<(v-1)));
+    if(voices.length<2)continue;
+    for(const order of [voices,[...voices].reverse()]){
+      const base=trial(false,order[0],false,false,false,true,order,bytes,'middle');
+      for(let stopIndex=0;stopIndex<voices.length;stopIndex++)cases.push({...base,stopIndex});
+    }
+  }
+}else if(loadStop){
   for(const bytes of [400,440])for(let voice=1;voice<=4;voice++)for(let mask=1;mask<16;mask++){
     if(!(mask & (1<<(voice-1))))continue;
     const companions=[1,2,3,4].filter(v=>v!==voice && (mask & (1<<(v-1))));

@@ -48,10 +48,9 @@ class OkiProcessor extends AudioWorkletProcessor {
       return;
     }
     if(this.timeline.receive(data)){if(data.clearTimeline)this.chip.pending=-1;return;}
-    // SF2CE reads the group stop latch only after the in-flight retry.
-    // Preserve that pair across loop teardown, but never a future start.
-    const pending=data.groupStop && this.scan.filter(event=>event.retry &&
-      !this.scan.some(first=>!first.retry && first.group===event.group));
+    // SF2CE finishes all starts from the same idle poll before reading $F2.
+    // Keep only scans that have already started writing to the chip.
+    const pending=data.groupStop && this.scan.filter(event=>event.poll?.started);
     if (data.commands) {
       this.ticket=data.ticket;
       this.setLoops(data.loops ?? []);
@@ -70,8 +69,9 @@ class OkiProcessor extends AudioWorkletProcessor {
     } else if(pending?.length) {
       const stop=data.commands[0], mask=stop>>3;
       this.queued=this.queued.filter(event=>!(event.mask & mask));
-      for(const {group,delay} of pending){
-        const [select,trigger]=group.commands.slice(2);
+      for(const {group,delay,retry} of pending){
+        const at=retry?2:0;
+        const select=group.commands[at],trigger=group.commands[at+1];
         this.queued.push({select,trigger,mask:1<<(group.voice-1),delay});
       }
       const due=Math.round(this.untilPoll+sampleRate*sf2ceGroupStopOffset/3579545);
@@ -172,6 +172,7 @@ class OkiProcessor extends AudioWorkletProcessor {
     const tick=timing[0]?.music?.tick;
     const fresh=tick!=null && tick!==this.lastLoopTick;
     if(!this.loopPhase)this.lastLoopTick=tick;
+    const poll=this.retryLoops && idle ? {started:false} : null;
     let precedingStarts=0;
     for(const [i,group] of this.loops.entries()) {
       if(!(idle & (1<<(group.voice-1))))continue;
@@ -179,8 +180,8 @@ class OkiProcessor extends AudioWorkletProcessor {
         ? sf2ceLoopTiming(timing[i],precedingStarts,this.loopPhase,this.loopMask,fresh,this.pollLate)
         : {clocks:200};
       precedingStarts++;
-      this.scan.push({group,delay:Math.round(sampleRate*clocks/3579545),retry:false});
-      if(this.retryLoops)this.scan.push({group,delay:Math.round(sampleRate*(clocks+retry)/3579545),retry:true});
+      this.scan.push({group,poll,delay:Math.round(sampleRate*clocks/3579545),retry:false});
+      if(this.retryLoops)this.scan.push({group,poll,delay:Math.round(sampleRate*(clocks+retry)/3579545),retry:true});
     }
     if(this.retryLoops) {
       const poll=sf2cePoll(timing[0],this.loopPhase,this.loopMask,precedingStarts,fresh,this.pollLate);
@@ -196,7 +197,8 @@ class OkiProcessor extends AudioWorkletProcessor {
     // Heavy music updates may outlast the next poll.
     if(precedingStarts)this.scan.sort((a,b)=>a.delay-b.delay);
   }
-  sendLoopPair({group,retry}) {
+  sendLoopPair({group,retry,poll}) {
+    if(poll)poll.started=true;
     const bit=1<<(group.voice-1);
     const at=retry ? 2 : 0;
     this.command(group.commands[at],false);

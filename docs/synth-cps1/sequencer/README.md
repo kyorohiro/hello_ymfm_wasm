@@ -165,7 +165,9 @@ await song.play();
   physical slot and retains priority on V3/V4. Transport Stop resets all slots.
   After music END in 4.25, if the first restart pair has already reached
   the chip, Stop effects and `stopEffects()` let the [pending retry](VERIFICATION.md#sf2ce-stop-inside-the-retry-window)
-  finish before stopping the group. The worklet estimates the
+  finish before stopping the group. Other voices found idle in the
+  [same scan](VERIFICATION.md#sf2ce-group-stop-during-simultaneous-returns)
+  also complete their starts and retries. The worklet estimates the
   [stop time from the next poll](VERIFICATION.md#sf2ce-group-stop-delay-by-slot).
   Individual stops remain immediate.
 - `getState().oki` exposes busyMask, effectMask and four slots with active

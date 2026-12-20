@@ -4927,3 +4927,37 @@ with MAME. Worklet tests cover all masks at 44100 and 48000 Hz with
 one-frame rendering to check rounding. The estimate applies to a
 post-END group stop during the retry window. No simultaneous idle
 companions, heavy FM work or timer overruns were tested here.
+
+### SF2CE group stop during simultaneous returns
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-stop-joint`.
+Use the preceding schedule with all 11 combinations of two to four
+voices. Start the loops in ascending and descending order. To make all
+owned slots idle at the same status poll, set the companion lengths
+in launch order to 520, 336 and 258 bytes for the 400-byte interruption.
+Add 45 bytes to each companion for the 440-byte case. Send $F2 at
+$0179, 361 clocks after the first trigger of the chosen slot. Repeat
+for each position in the restart order.
+
+| Returning voices | Cases | $F002 bytes |
+| --- | ---: | ---: |
+| 2 | 48 | 1920 |
+| 3 | 48 | 2352 |
+| 4 | 16 | 928 |
+
+In all 112 cases the Z80 completed the entire scan in ascending slot
+order before reading $F2. Even when the host wrote during V1's retry
+window, later idle slots received both pairs. For example, with four
+returns on the ordinary scan the first triggers were 934, 2846, 4758
+and 6670 clocks after $05D9. Each retry followed by 719 clocks.
+Every trigger and retry offset matched the model. The group stop was
+36 clocks early to 30 clocks late relative to the 16192-clock estimate.
+This measures timing from the captured poll. It does not predict the
+absolute poll time.
+
+The worklet now keeps all remaining pairs from a scan that has begun
+writing when a post-END group stop arrives. The 44.1 and 48 kHz tests
+cover ordinary and music-update scans, varying which voice receives
+the request during its retry window. Individual stops and transport
+reset remain separate. Mixed busy and returning companions in the
+same group and overruns spanning multiple scans remain unverified.

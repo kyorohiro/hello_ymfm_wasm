@@ -52,6 +52,24 @@ class EdgeLfoTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_stop_load('\n'.join(bad),trial)
 
+    def test_joint_stop_checks_each_trigger_and_injection_slot(self):
+        def event(clk, text):
+            return f'CPS1BUS 0 {clk*10**18//3579545} {text}'
+        rows = [event(0,'05D9 R F002 FC')]
+        for start, sample, trigger in [(934,'85','10'),(2846,'86','20')]:
+            rows += [event(start-30,'06DB W F002 '+sample),event(start,'06E1 W F002 '+trigger),
+                     event(start+693,'06F6 W F002 '+sample),event(start+719,'06FB W F002 '+trigger)]
+        rows.insert(7,event(3207,'0179 SEND 800180 F2'))
+        rows += [event(13870,'0044 R F008 F2'),event(16192,'05CC W F002 18')]
+        log = '\n'.join(rows)
+        trial = dict(joint=True,timing=dict(pairs=[[934,1653],[2846,3565]],pollToStop=16192))
+        check_retry_stop(log,'middle',2,1)
+        self.assertEqual(check_stop_load(log,trial),(12627,0))
+        with self.assertRaises(ValueError):
+            check_retry_stop(log,'middle',2,0)
+        with self.assertRaises(ValueError):
+            check_stop_load(log.replace(rows[2],event(935,'06E1 W F002 10')),trial)
+
     def test_retry_stop_distinguishes_host_write_from_latch_read(self):
         def event(clk, text):
             return f'CPS1BUS 0 {clk*10**18//3579545} {text}'
