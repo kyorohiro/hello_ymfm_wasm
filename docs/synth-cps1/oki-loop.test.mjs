@@ -373,6 +373,13 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
     const {fileURLToPath}=await import('node:url');
     const script=fileURLToPath(new URL('../../scripts/cps1_fade_probe.mjs',import.meta.url));
     const trials=JSON.parse(execFileSync(process.execPath,[script,'--loop-effect-burst']));
+    const mixed=JSON.parse(execFileSync(process.execPath,[script,'--loop-mixed-burst']));
+    assert.equal(mixed.length,180);
+    const winner=window=>mixed.find(t=>t.window===window && t.targets.join('')==='111' &&
+      t.levels.join(',')==='10,11,9').writes.map(w=>[w.commands[1],w.times[0]]);
+    assert.deepEqual(winner('111'),[[138,73107]]);
+    assert.deepEqual(winner('21'),[[138,71931]]);
+    assert.deepEqual(winner('12'),[[137,71931]]);
     assert.equal(trials.length,128);
     // Independent MAME anchors for reordered and superseded requests.
     const starts=order=>trials.find(t=>!t.early && t.targets.join('')===order)
@@ -381,7 +388,7 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
     assert.deepEqual(starts('414'),[[138,73567,73727,74484],[139,78451,78611,79368]]);
     assert.deepEqual(starts('111'),[[139,73255,73415,74172]]);
     const score={loopTracks425:()=>({fm:255,oki:0}),effectTrackCount:()=>1};
-    for(const rate of [44100,48000])for(const {targets,early,priority,writes,pairs} of trials){
+    for(const rate of [44100,48000])for(const {targets,early,priority,writes,pairs,window,levels} of [...trials,...mixed]){
       globalThis.sampleRate=rate;
       globalThis.currentFrame=0;
       const audio=new Processor(),slots=new OkiSlots425(),actual=[];
@@ -400,9 +407,10 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
       const original=audio.chip.command.bind(audio.chip);
       audio.chip.command=byte=>{actual.push([currentFrame+1,byte]);original(byte);};
       const frame=t=>Math.round(t*rate/3579545);
-      const times=early?[1092,9020,9046]:[9020,26087,43724];
+      const times=early ? [1092,9020,9046] : window==='21' ? [1092,9020,26087] :
+        window==='12' ? [9020,26087,26113] : [9020,26087,43724];
       targets.forEach((v,i)=>{
-        const options={priority:i===targets.length-1?priority:10};
+        const options={priority:levels?.[i] ?? (i===targets.length-1?priority:10)};
         const oneShot=slots.oneShotRequest(v,9+i,options);
         const commands=slots.effect(v,9+i,options);
         send({sequenceFrame:frame(times[i]),batch:{commands,oneShot,ticket:slots.sent(),loops:slots.loopPairs(score)}});
@@ -414,7 +422,20 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
         expected.push([frame(stop),commands[0]]);
         for(const t of [start,retry])expected.push([frame(t),commands[1]],[frame(t),commands[2]]);
       }
-      assert.deepEqual(actual,expected,JSON.stringify({rate,targets,early,priority}));
+      assert.deepEqual(actual,expected,JSON.stringify({rate,targets,early,priority,window,levels}));
+      if(window){
+        if(window!=='111'){
+          const {ticket,local}=messages.find(m=>m.ticket===slots.ticket && m.local?.overwrite);
+          slots.poll(ticket,15,local.mask,local.resumed,local.overwrite);
+        }
+        const owners=[0,1,2,3].map(i=>[5+i,3]);
+        const reads=window==='21' ? [1,2] : window==='12' ? [0,2] : [0,1,2];
+        for(const i of reads){
+          const slot=targets[i]-1;
+          if(levels[i]>=owners[slot][1])owners[slot]=[9+i,levels[i]];
+        }
+        assert.deepEqual(slots.slots.map(s=>[s.active.phrase,s.priority]),owners);
+      }
       if(early){
         const {ticket,local}=messages.find(m=>m.ticket===slots.ticket && m.local?.overwrite);
         slots.poll(ticket,15,local.mask,local.resumed,local.overwrite);

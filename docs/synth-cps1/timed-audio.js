@@ -94,7 +94,7 @@ export function sf2ceReplacementTiming(boundary,group,equal,late,phase,next,extr
   return [stop,start,start+retry].map(t=>t+(t>=service?570:0));
 }
 
-// Equal high priorities, separate latch reads, one dispatch pass.
+// Priorities above the saved loop, separate reads, one dispatch pass.
 // Each read pays for looking up its target, even if a later request
 // supersedes that slot. Only actual earlier starts add 324 clocks.
 export function sf2ceEffectBurst(boundary,requests){
@@ -103,7 +103,9 @@ export function sf2ceEffectBurst(boundary,requests){
   for(const request of requests){
     const voice=request.group.voice;
     work+=52*(voice-1);
-    latest.set(voice,request);
+    // A lower-priority request still consumes dispatch time.
+    if(!request.commands.length)work-=148;
+    else latest.set(voice,request);
   }
   return [...latest.values()].sort((a,b)=>a.group.voice-b.group.voice).map((request,i)=>{
     const group=request.group;

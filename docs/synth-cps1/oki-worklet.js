@@ -64,33 +64,41 @@ class OkiProcessor extends AudioWorkletProcessor {
     const elapsedNow=first && overrun.poll.interval-this.untilPoll*3579545/sampleRate;
     const target=data.oneShot?.voice;
     const read=target && first && nextLatch(elapsedNow,0);
-    const overwrite=target && first?.requests.length===1 && elapsedNow<first.read;
+    const overwrite=target && first && elapsedNow<first.read;
     const distinct=target && first && elapsedNow>first.read;
-    const burst=distinct && read<overrun.poll.interval &&
-      first.priority===data.oneShot.priority && data.commands.length;
+    const burst=(distinct || overwrite) && read<overrun.poll.interval &&
+      data.oneShot.priority>data.oneShot.savedPriority;
     const joint=distinct && !burst && first.requests.length===1 &&
       first.requests[0].group.voice===4 && (target===1 || target===4);
     const replacement=target && this.returnStarted && overrun?.mask===15 &&
       this.loops.find(g=>g.voice===target && g.music && (!g.handoff ||
         ((joint || burst || overwrite) && first.requests.some(r=>r.group.voice===target))));
-    if(overwrite && replacement){
-      // All writes before the same $F008 read compete against the
-      // original loop. A delayed report may have skipped earlier tickets.
-      const prior=first.requests[0].group.voice;
-      first.discarded.add(prior);
-      this.queued=this.queued.filter(event=>!(event.mask & (1<<(prior-1))));
-      const {voice,phrase,priority,attenuation,savedPriority}=data.oneShot;
-      const effect=priority>=savedPriority ? {voice,phrase,priority,attenuation,loop:false} : null;
-      const loops=data.loops.filter(g=>g.voice!==target || priority!==savedPriority)
-        .map(g=>g.voice===target ? {...g,handoff:!!effect} :
-          first.discarded.has(g.voice) ? {...g,handoff:false} : g);
-      data={...data,loops,commands:effect ? okiStartBytes(phrase,voice,attenuation) : []};
-      this.overwrite={voices:[...first.discarded],effect};
+    if(replacement && (overwrite || burst)){
+      // Only the last host write in each latch window reaches the driver.
+      // Keep the priority of any earlier read on this slot, even when
+      // the latest speculative host decision was based on a lost write.
+      if(overwrite){
+        const prior=first.requests.pop().group.voice;
+        first.discarded.add(prior);
+        this.queued=this.queued.filter(event=>!(event.mask & (1<<(prior-1))));
+      }
+      if(first.discarded.size){
+        const {voice,phrase,priority,attenuation,savedPriority}=data.oneShot;
+        const winners=new Map();
+        for(const r of first.requests)if(r.commands.length)winners.set(r.group.voice,r.effect);
+        const accepted=priority>=(winners.get(voice)?.priority ?? savedPriority);
+        if(accepted)winners.set(voice,{voice,phrase,priority,attenuation,loop:false});
+        const loops=data.loops.filter(g=>g.voice!==voice || !accepted || priority!==savedPriority)
+          .map(g=>g.voice===voice || first.discarded.has(g.voice) ?
+            {...g,handoff:winners.has(g.voice)} : g);
+        data={...data,loops,commands:accepted ? okiStartBytes(phrase,voice,attenuation) : []};
+        this.overwrite={voices:[...first.discarded],effects:[...winners.values()]};
+      }
     }
     const inFlight=replacement && this.scan.slice();
     if (data.commands) {
       this.ticket=data.ticket;
-      if(overwrite || !data.oneShot || data.commands.length)this.setLoops(data.loops ?? []);
+      if(this.overwrite || !data.oneShot || data.commands.length)this.setLoops(data.loops ?? []);
     }
     if (data.rom) {
       if (!data.extended) this.chip.reset();
@@ -118,7 +126,9 @@ class OkiProcessor extends AudioWorkletProcessor {
         }
       }
       const equal=!(this.loopMask & (1<<(replacement.voice-1)));
-      const request={group:replacement,equal,commands:data.commands};
+      const {voice,phrase,priority,attenuation}=data.oneShot;
+      const request={group:replacement,equal,commands:data.commands,
+        effect:{voice,phrase,priority,attenuation,loop:false}};
       const {delay,phase}=dispatch(remaining);
       const boundary=elapsed+delay;
       let writes=[];
@@ -135,7 +145,7 @@ class OkiProcessor extends AudioWorkletProcessor {
         if((!first || overwrite) && overrun.starts===4 && !overrun.phase &&
             !overrun.late && phase===1 && !equal){
           overrun.first={requests:[request],boundary,read:nextLatch(elapsed,0),
-            priority:data.oneShot.priority,discarded:first?.discarded ?? new Set()};
+            discarded:new Set()};
         }
       }
       const replaced=writes.reduce((mask,w)=>mask|(1<<(w.group.voice-1)),0);

@@ -5347,3 +5347,36 @@ The AudioWorklet regression replays all 128 cases at 44100 and 48000 Hz
 and checks the last ticket's ownership correction for the one-read
 cases. Mixed read windows, unequal priorities on three separate reads
 and later restoration timing remain outside this matrix.
+
+### SF2CE mixed priorities and read windows
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-mixed-burst`.
+Use the same eight FM tracks, four priority-3 loops and three
+one-shots ($29, $2A, $2B, samples 9, 10, 11). Starting on each of
+V1–V4, let A be the starting slot and B and C the next two cyclic
+slots. Test AAA, AAB, ABA, ABB and ABC with priorities (10,9,11),
+(10,11,9) and (9,10,11). All host times are relative to poll 100.
+
+| Host writes (Z80 clocks) | Commands read in order, ignoring repeats | Cases | Matching OKI bytes |
+| --- | --- | ---: | ---: |
+| 9020, 26087, 43724 | $29, $2A, $2B | 60 | 1560 |
+| 1092, 9020, 26087 | $2A, $2B | 60 | 1440 |
+| 9020, 26087, 26113 | $29, $2B | 60 | 1440 |
+
+The Z80 compares only requests that survive until a latch read.
+A lower priority on an already requested slot loses, but still
+consumes time. Its measured contribution was 148 clocks less than
+an accepted request at the same slot. An overwritten request has
+no separate lookup cost. The worklet corrects speculative host
+ownership using the winners from all surviving reads.
+
+For three V1 requests with priorities 10, 11 and 9, separate reads
+selected sample 10 and stopped V1 at +73107. Overwriting the first
+request still selected sample 10, with Stop at +71931. Overwriting
+the second selected sample 9 at the same earlier Stop time.
+
+All 4440 bytes matched in value, order and timing through poll 103.
+At 44100 and 48000 Hz the worklet tests check the corresponding
+frame positions and the last host ticket's slot owners. This matrix
+does not establish restoration timing after sample end, requests
+tied with the saved loop's priority, or exact latch-edge behaviour.

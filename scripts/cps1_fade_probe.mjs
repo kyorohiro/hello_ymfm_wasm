@@ -159,7 +159,8 @@ const shifted=songShift || process.argv[2]==='--loop-shift-work';
 const sustained=shifted || process.argv[2]==='--loop-sustained-work';
 const inherited=['--loop-inherited-stop','--loop-inherited-replace'].includes(process.argv[2]);
 const beforeRead=process.argv[2]==='--loop-before-read';
-const burst=process.argv[2]==='--loop-effect-burst';
+const mixedBurst=process.argv[2]==='--loop-mixed-burst';
+const burst=mixedBurst || process.argv[2]==='--loop-effect-burst';
 const joint=burst || beforeRead || process.argv[2]==='--loop-joint-effects';
 const replacePhase=joint ? 0 : ['--loop-replace','--loop-replace1','--loop-replace2','--loop-replace3'].indexOf(process.argv[2]);
 const replace=replacePhase>=0 || process.argv[2]==='--loop-inherited-replace';
@@ -168,7 +169,7 @@ const groupStop=carryPhase>=0;
 const loadWork=groupStop || sustained || process.argv[2]==='--loop-load-work';
 function effectBursts(trial,all){
   const result=[];
-  function add(targets,priority=10,early=false){
+  function add(targets,priority=10,early=false,window,levels){
     const model=new OkiSlots425();
     for(const group of all)model.effect(group.voice,group.voice+4,{priority:3,loop:true});
     const patch={...trial.patch}, requests=[];
@@ -177,21 +178,31 @@ function effectBursts(trial,all){
       const addr=0x229a+i*4;
       patch[0x1158+2*i]=addr>>8;
       patch[0x1159+2*i]=addr&255;
-      const level=i===targets.length-1 ? priority : 10;
+      const level=levels?.[i] ?? (i===targets.length-1 ? priority : 10);
       [128,9+i,8<<voice,level].forEach((v,j)=>patch[addr+j]=v);
       if(early && i<targets.length-1)return;
-      if(!early && i){
-        const at=pairs[i][2]-26;
+      if((window==='21' && i===0) || (window==='12' && i===1))return;
+      if(requests.length){
+        const at=pairs[requests.length][2]-26;
         pairs=pairs.map(([v,a,b])=>[v,a+sf2ceRetryShift(at,a),b+sf2ceRetryShift(at,b)]);
       }
       const commands=model.effect(voice,9+i,{priority:level});
-      if(commands.length)requests.push({commands,group:all[voice-1]});
+      if(!early || commands.length)requests.push({commands,group:all[voice-1]});
     });
     const effects=early ? requests.map(r=>({...r,
       times:sf2ceReplacementTiming(trial.stop,r.group,priority===3,0,1)}))
       : sf2ceEffectBurst(trial.stop,requests);
     const writes=effects.map(({commands,times})=>({commands,times}));
-    result.push({...trial,patch,pairs,targets,priority,early,writes});
+    result.push({...trial,patch,pairs,targets,priority,early,window,levels,writes});
+  }
+  if(mixedBurst){
+    for(let a=1;a<=4;a++){
+      const b=a%4+1,c=b%4+1;
+      for(const targets of [[a,a,a],[a,a,b],[a,b,a],[a,b,b],[a,b,c]])
+        for(const levels of [[10,9,11],[10,11,9],[9,10,11]])
+          for(const window of ['111','21','12'])add(targets,levels[2],false,window,levels);
+    }
+    return result;
   }
   for(let a=1;a<=4;a++)for(let b=1;b<=4;b++){
     add([a,b]);
