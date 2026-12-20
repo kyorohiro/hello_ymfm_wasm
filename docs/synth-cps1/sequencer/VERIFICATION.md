@@ -4824,5 +4824,35 @@ music voices remained busy. All four were idle on frames 67–160.
 The worklet test calls Stop effects at 64 ms, after the scheduled 48 ms
 END and during a 400-byte interruption. With one or four loops it checks
 the exact stop bytes and absence of restarts for 128 more render blocks.
-These results cover a stop before the idle poll. A stop racing a restart
-in the same driver update remains unverified.
+These results cover a stop before the idle poll. See the [same-update experiment](#stop-and-restart-in-one-update) below.
+
+### Stop and restart in one update
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-stop-boundary`.
+Use the preceding 400-byte interruption and the same 16 voice combinations
+per driver. Music ends at update 12. The uninterrupted control path would
+restart phrase 5 at update 14. Send $F2 four ways through the main CPU
+sound latch at $800180. For the marker case a MAME write tap sends it
+at update 14 (1941 PC $00E3 writing $D01C, SF2CE PC $00CA writing $D047).
+The other cases use the video frame callback.
+
+| Injection | First $F008 read of $F2, update | Observed command order | First video frame with effects idle |
+| --- | ---: | --- | ---: |
+| Frame 44 | 13 | Stop only | 45 |
+| Update 14 marker | 14 | Stop only | 45 |
+| Frame 45 | 14 | Restart, then stop in the same update | 46 |
+| Frame 46 | 15 | Restart at 14, stop at 15 | 47 |
+
+All 128 runs matched 512 END fetches and 3568 OKI command bytes
+(1472 for 1941 and 2096 for SF2CE). The checker locates the first
+$F2 latch read relative to every $F002 write. In the late cases the
+driver had already restored priority and issued one select/start pair
+on 1941 or two on SF2CE before that read. No loop returned after the
+stop. The update number alone cannot determine which action wins.
+
+The [worklet regression](../oki-loop.test.mjs) queues a stop within the
+same 128-frame block, one audio frame before the first pending pair or
+one after the final pair. It checks command order and silence over eight
+blocks. This checks cancellation semantics without equating audio frames
+with Z80 cycles. Neither MAME case injects a stop between the two SF2CE
+pairs. The tests do not establish whether the brief restart is audible.

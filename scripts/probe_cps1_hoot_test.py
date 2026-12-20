@@ -53,13 +53,14 @@ class EdgeLfoTest(unittest.TestCase):
                 rows.append('CPS1BUS 0 0 0000 W D441 0A')
             if u == 12:
                 rows.append('FETCH 0579 2400 D200 0 0')
+        rows.append('CPS1BUS 0 0 0044 R F008 F2')
         for addr in ['D050','D441','D444','D445','D446']:
             rows.append(f'CPS1BUS 0 0 0000 W {addr} 00')
         rows.append('CPS1BUS 0 0 0000 W F002 08')
         rows.extend(f'OKISTATUS {f} {15 if f <= 44 else 14 if f < 67 else 0}' for f in range(42,161))
         log = '\n'.join(rows)
         self.assertEqual(check_oki_track_end(log,trial),1)
-        for invalid in (log.replace('D445 00','D445 85'),log.replace('45 14','45 0'),
+        for invalid in (log.replace('F008 F2','F008 27'),log.replace('D445 00','D445 85'),log.replace('45 14','45 0'),
                         log.replace('99 0','99 1'),log+'\nCPS1BUS 0 0 0000 W F002 85'):
             with self.assertRaises(ValueError):
                 check_oki_track_end(invalid,trial)

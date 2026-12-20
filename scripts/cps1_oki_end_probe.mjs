@@ -6,11 +6,12 @@ import {PlaybackClock} from '../docs/synth-cps1/sequencer/audition-clock.js';
 import {dispatchTick} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {OkiSlots200,OkiSlots425} from '../docs/synth-cps1/sequencer/oki-audition.js';
 
-const stopPending=process.argv.includes('--stop-pending');
+const boundary=process.argv.includes('--stop-boundary');
+const stopPending=boundary || process.argv.includes('--stop-pending');
 const interrupted=stopPending || process.argv.includes('--interrupt-effects');
 const multi=interrupted || process.argv.includes('--multi-effects');
 const looping=multi || process.argv.includes('--loop-effects');
-function trial(early,voice,loop,tie,stagger,effect,voices=[voice],interruptBytes=0){
+function trial(early,voice,loop,tie,stagger,effect,voices=[voice],interruptBytes=0,stopPhase='before'){
   const version=early?'2.00':'4.25',base=early?0x1f16:0x23b6;
   const phrases=[1,2,3,4];
   const okiInstrumentTable=Uint8Array.from([0,...phrases].flatMap(i=>[128,i,0,0]));
@@ -52,7 +53,13 @@ function trial(early,voice,loop,tie,stagger,effect,voices=[voice],interruptBytes
     if(effect && voices[i])emit(slots.effect(voices[i],5+i,{loop:looping,priority:early?8:1}));
   }
   if(stopPending){
-    for(const byte of slots.stop())expected.push([13,byte]);
+    // The first idle poll occurs in update 14 for this 400-byte interruption.
+    if(stopPhase==='late' || stopPhase==='after'){
+      for(const group of slots.poll(slots.sent(),15 ^ (1<<(voice-1))))
+        for(const byte of group.commands)expected.push([14,byte]);
+    }
+    const stopUpdate={before:13,marker:14,late:14,after:15}[stopPhase];
+    for(const byte of slots.stop())expected.push([stopUpdate,byte]);
     if(slots.hasLoops || slots.poll(slots.sent(),0).length)throw Error('Stopped loop resumed');
   }else if(looping){
     // Poll at the measured idle boundaries for the 2048-byte test sample.
@@ -68,14 +75,16 @@ function trial(early,voice,loop,tie,stagger,effect,voices=[voice],interruptBytes
     }
     for(const byte of slots.stop())expected.push([103,byte]);
   }
-  return {stopPending,interruptBytes,voices,looping,early,voice,loop,tie,stagger,effect,patch,expected,ends,endPC,lengths:interruptBytes?[...Array(6).fill(2048),interruptBytes]:Array(4+voices.length).fill(2048)};
+  return {stopPhase,stopPending,interruptBytes,voices,looping,early,voice,loop,tie,stagger,effect,patch,expected,ends,endPC,lengths:interruptBytes?[...Array(6).fill(2048),interruptBytes]:Array(4+voices.length).fill(2048)};
 }
 
 const cases=[];
 if(interrupted){
-  for(const early of [true,false])for(const bytes of [400,700])
+  for(const early of [true,false])for(const bytes of boundary?[400]:[400,700])
     for(const voice of [1,2,3,4])for(const other of [0,1,2,3,4]){
-      if(other!==voice)cases.push(trial(early,voice,false,false,false,true,other?[voice,other]:[voice],bytes));
+      if(other===voice)continue;
+      for(const phase of boundary?['before','marker','late','after']:['before'])
+        cases.push(trial(early,voice,false,false,false,true,other?[voice,other]:[voice],bytes,phase));
     }
 }else if(multi){
   for(const early of [true,false])for(let mask=1;mask<16;mask++){

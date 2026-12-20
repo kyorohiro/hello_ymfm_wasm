@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {OkiSlots425} from './sequencer/oki-audition.js';
+import {OkiSlots200,OkiSlots425} from './sequencer/oki-audition.js';
 import {SequenceQueue,sequenceClock,postSequence,endOkiSequence,sf2ceElapsed,sf2ceLoopClocks,sf2ceLoopTiming,sf2cePoll,sf2ceScanClocks} from './timed-audio.js';
 import {createSequenceApi} from './sequencer/code-api.js';
 
@@ -115,6 +115,36 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
       messages.length=0;
     }
     globalThis.currentFrame=0;
+  });
+  await t.test('a stop in the restart quantum cancels only the writes still pending',()=>{
+    for(const Slots of [OkiSlots200,OkiSlots425])for(const late of [false,true]){
+      const audio=new Processor(),slots=new Slots(),bytes=[];
+      const port={postMessage:data=>audio.port.onmessage({data})};
+      const rom=new Uint8Array(0x40000);
+      rom.set([0,16,0,0,16,127],8);
+      port.postMessage({rom,epoch:1});
+      slots.effect(1,1,{priority:1,loop:true});
+      slots.effect(1,2,{priority:10});
+      // Model the first idle scan after the one-shot has finished.
+      const loops=slots.loopPairs(null);
+      audio.setLoops(loops);
+      audio.cooldown=0;
+      audio.untilPoll=256;
+      audio.scheduleScan();
+      const at=late ? audio.scan.at(-1).delay+1 : audio.scan[0].delay-1;
+      assert.ok(at>0 && at<128);
+      const original=audio.chip.command.bind(audio.chip);
+      audio.chip.command=byte=>{bytes.push(byte);original(byte);};
+      postSequence(port,{commands:slots.stop(),loops:[]},currentFrame+at);
+      for(let block=0;block<8;block++){
+        audio.process([],[[new Float32Array(128),new Float32Array(128)]]);
+        globalThis.currentFrame+=128;
+      }
+      assert.deepEqual(bytes,late?[...loops[0].commands,8]:[8]);
+      assert.equal(audio.chip.readStatus()&15,0);
+    }
+    globalThis.currentFrame=0;
+    messages.length=0;
   });
   await t.test('scheduled END lets a one-shot finish, explicit Stop cuts it and cancels queued commands',()=>{
     const audio=new Processor(),rom=new Uint8Array(0x40000);
