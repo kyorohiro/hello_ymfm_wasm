@@ -107,12 +107,15 @@ export function sf2ceEffectBurst(boundary,requests){
     if(!request.commands.length)work-=148;
     else latest.set(voice,request);
   }
-  return [...latest.values()].sort((a,b)=>a.group.voice-b.group.voice).map((request,i)=>{
+  const writes=[...latest.values()].sort((a,b)=>a.group.voice-b.group.voice).map((request,i)=>{
     const group=request.group;
     // Single-effect timing already includes its own lookup.
     const extra=work-52*(group.voice-1)+324*i;
     return {...request,times:sf2ceReplacementTiming(boundary,group,false,0,1,null,extra)};
   });
+  // The pending dispatch delays the next busy read. Starting each
+  // winning slot then extends the following scan (not the current one).
+  return {writes,dispatchWork:1176+work,startWork:324*writes.length};
 }
 
 // SF2CE: two distinct latch reads during a dense attack. Costs

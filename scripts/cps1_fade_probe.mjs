@@ -167,7 +167,37 @@ const replace=replacePhase>=0 || process.argv[2]==='--loop-inherited-replace';
 const carryPhase=inherited?8:replacePhase>=0?replacePhase:['--loop-group-stop','--loop-carry-stop','--loop-carry2-stop','--loop-carry3-stop'].indexOf(process.argv[2]);
 const groupStop=carryPhase>=0;
 const loadWork=groupStop || sustained || process.argv[2]==='--loop-load-work';
-function effectBursts(trial,all){
+// Anchor only the sample clock at poll 100. All subsequent poll times,
+// busy bits and return pairs are predictions, not copied trace events.
+function predictReturns(all,release,burst){
+  const {writes,dispatchWork,startWork}=burst;
+  const origin=0.902865867030539160;
+  const tick=t=>Math.floor((origin+t/3579545)*7575);
+  const active=new Map(writes.map(({group,times})=>[group.voice,tick(times[1])+126]));
+  const polls=[], returns=[];
+  let time=0, late=0;
+  for(let i=0;i<=10;i++){
+    const phase=i&3;
+    const groups=i===4 ? release : all;
+    let idle=0,starts=0;
+    for(const [voice,end] of active){
+      if(tick(time)<end)continue;
+      idle|=1<<(voice-1);
+      const {clocks,retry}=sf2ceLoopTiming(groups[voice-1],starts++,phase,15,false,late);
+      returns.push([voice,time+clocks,time+clocks+retry]);
+      active.delete(voice);
+    }
+    polls.push([time,i===0 ? 0 : 15^idle]);
+    const poll=sf2cePoll(groups[0],phase,15,i===0?4:starts,i===0 || i===4,late,
+      i===1 ? startWork : 0,{dispatch:i===0 ? dispatchWork : 0});
+    time+=poll.interval;
+    late=poll.late;
+  }
+  if(active.size)throw Error('Incomplete effect return prediction');
+  return {polls,returns};
+}
+
+function effectBursts(trial,all,release){
   const result=[];
   function add(targets,priority=10,early=false,window,levels){
     const model=new OkiSlots425();
@@ -189,11 +219,13 @@ function effectBursts(trial,all){
       const commands=model.effect(voice,9+i,{priority:level});
       if(!early || commands.length)requests.push({commands,group:all[voice-1]});
     });
+    const schedule=!early && sf2ceEffectBurst(trial.stop,requests);
     const effects=early ? requests.map(r=>({...r,
       times:sf2ceReplacementTiming(trial.stop,r.group,priority===3,0,1)}))
-      : sf2ceEffectBurst(trial.stop,requests);
+      : schedule.writes;
     const writes=effects.map(({commands,times})=>({commands,times}));
-    result.push({...trial,patch,pairs,targets,priority,early,window,levels,writes});
+    result.push({...trial,patch,pairs,targets,priority,early,window,levels,writes,
+      ...(mixedBurst && predictReturns(all,release,schedule))});
   }
   if(mixedBurst){
     for(let a=1;a<=4;a++){
@@ -373,7 +405,7 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
             if(joint){
               if(idle!==15 || index!==0)continue;
               if(burst){
-                if(ch===8)trials.push(...effectBursts(trial,all));
+                if(ch===8)trials.push(...effectBursts(trial,all,nextGroups));
                 continue;
               }
               for(const secondIndex of beforeRead ? [0] : [1,2,3]){

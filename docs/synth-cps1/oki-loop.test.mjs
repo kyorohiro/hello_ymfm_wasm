@@ -388,13 +388,13 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
     assert.deepEqual(starts('414'),[[138,73567,73727,74484],[139,78451,78611,79368]]);
     assert.deepEqual(starts('111'),[[139,73255,73415,74172]]);
     const score={loopTracks425:()=>({fm:255,oki:0}),effectTrackCount:()=>1};
-    for(const rate of [44100,48000])for(const {targets,early,priority,writes,pairs,window,levels} of [...trials,...mixed]){
+    for(const rate of [44100,48000])for(const {targets,early,priority,writes,pairs,window,levels,polls,returns} of [...trials,...mixed]){
       globalThis.sampleRate=rate;
       globalThis.currentFrame=0;
       const audio=new Processor(),slots=new OkiSlots425(),actual=[];
       const send=data=>audio.port.onmessage({data});
       const rom=new Uint8Array(0x40000);
-      for(let id=5;id<=11;id++)rom.set([0,16,0,0,23,255],8*id);
+      for(let id=5;id<=11;id++)rom.set(window && id>=9 ? [0,16,0,0,16,62] : [0,16,0,0,23,255],8*id);
       send({rom,epoch:1});
       for(let v=1;v<=4;v++)slots.effect(v,4+v,{loop:true,priority:3});
       slots.loopTick=24;
@@ -407,6 +407,12 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
       const original=audio.chip.command.bind(audio.chip);
       audio.chip.command=byte=>{actual.push([currentFrame+1,byte]);original(byte);};
       const frame=t=>Math.round(t*rate/3579545);
+      const scans=[];
+      const scan=audio.scheduleScan.bind(audio);
+      audio.scheduleScan=()=>{
+        scans.push([currentFrame+1,audio.chip.readStatus()&15]);
+        scan();
+      };
       const times=early ? [1092,9020,9046] : window==='21' ? [1092,9020,26087] :
         window==='12' ? [9020,26087,26113] : [9020,26087,43724];
       targets.forEach((v,i)=>{
@@ -435,6 +441,41 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
           if(levels[i]>=owners[slot][1])owners[slot]=[9+i,levels[i]];
         }
         assert.deepEqual(slots.slots.map(s=>[s.active.phrase,s.priority]),owners);
+        slots.loopTick=25;
+        for(let i=0;i<8;i++)slots.loopFm.set(i,563);
+        audio.setLoops(slots.loopPairs(score,null,true));
+        actual.length=0;
+        for(;currentFrame<frame(155000);globalThis.currentFrame++)audio.process([],output);
+        assert.equal(scans.length,10);
+        for(const [i,[at,status]] of scans.entries()){
+          // A different idle mask at poll 109 changes the work before 110.
+          if(i<9 || scans[8][1]===polls[9][1])assert.ok(Math.abs(at-frame(polls[i+1][0]))<=1);
+          if(i<8)assert.equal(status,15);
+        }
+        // The native ADPCM clock is independent of the output frames.
+        // Only allow a different idle decision within one chip tick
+        // plus one output frame of the end of a 126-nibble phrase.
+        for(const {commands,times:[,start]} of writes){
+          const bit=commands[0]>>3;
+          if((scans[8][1]^polls[9][1])&bit){
+            const age=polls[9][0]-start;
+            const tick=3579545*132/1e6;
+            assert.ok(Math.abs(age-126*tick)<=tick+3579545/rate);
+          }
+        }
+        const restored=[];
+        for(const [at,status] of scans.slice(8)){
+          let earlier=0;
+          for(let i=0;i<4;i++){
+            if(status&(1<<i))continue;
+            const start=934+1520*i+468*earlier++;
+            for(const t of [start,start+757])
+              restored.push([at+frame(t),133+i],[at+frame(t),16<<i]);
+          }
+        }
+        assert.equal(restored.length,returns.length*4);
+        assert.deepEqual(actual,restored);
+        assert.equal(audio.resumed,writes.reduce((mask,w)=>mask|(w.commands[0]>>3),0));
       }
       if(early){
         const {ticket,local}=messages.find(m=>m.ticket===slots.ticket && m.local?.overwrite);

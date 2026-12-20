@@ -61,7 +61,7 @@ class OkiProcessor extends AudioWorkletProcessor {
       overrun.late,overrun.phase,next?.[0]);
     const pending=data.groupStop && this.scan.filter(event=>event.poll?.started);
     const first=overrun?.first;
-    const elapsedNow=first && overrun.poll.interval-this.untilPoll*3579545/sampleRate;
+    const elapsedNow=first && overrun.poll.interval+(overrun.extension ?? 0)-this.untilPoll*3579545/sampleRate;
     const target=data.oneShot?.voice;
     const read=target && first && nextLatch(elapsedNow,0);
     const overwrite=target && first && elapsedNow<first.read;
@@ -115,7 +115,7 @@ class OkiProcessor extends AudioWorkletProcessor {
       // The Z80 finishes the interrupted scan, including the old revision.
       // A rejected request still costs time at the first latch read.
       const scale=sampleRate/3579545;
-      const remaining=this.untilPoll/scale;
+      const remaining=this.untilPoll/scale-(overrun.extension ?? 0);
       const elapsed=overrun.poll.interval-remaining;
       this.scan=inFlight;
       for(const event of this.scan){
@@ -135,7 +135,15 @@ class OkiProcessor extends AudioWorkletProcessor {
       overrun.first=null;
       if(burst){
         first.requests.push(request);
-        writes=sf2ceEffectBurst(first.boundary,first.requests);
+        const schedule=sf2ceEffectBurst(first.boundary,first.requests);
+        writes=schedule.writes;
+        // Recompute from the original poll so overwrites do not charge
+        // the same host request twice. Keep the timer debt for recovery.
+        const poll=sf2cePoll(overrun.group,0,15,4,true,0,0,{dispatch:schedule.dispatchWork});
+        overrun.extension=poll.interval-overrun.poll.interval;
+        this.untilPoll=(poll.interval-elapsed)*scale;
+        this.pollLate=poll.late;
+        this.startWork=schedule.startWork;
         if(first.requests.length<3)overrun.first={...first,read};
       } else if(joint){
         writes=sf2ceJointEffects(first.boundary,first.requests[0],request,overrun.poll,read);
@@ -221,7 +229,7 @@ class OkiProcessor extends AudioWorkletProcessor {
   }
   setLoops(loops) {
     // SF2CE uses timer A ($C8:0), 1941 timer B ($F5).
-    if(!loops.length){this.returnStarted=false;this.overrun=null;}
+    if(!loops.length){this.returnStarted=false;this.overrun=null;this.startWork=0;}
     this.retryLoops=loops[0]?.commands.length===4;
     this.pollFrames=sampleRate*(this.retryLoops ? sf2cePeriod : 11*1024)/3579545;
     if (!this.loops.length) {
@@ -291,7 +299,8 @@ class OkiProcessor extends AudioWorkletProcessor {
       if(this.retryLoops)this.scan.push({group,poll,triggerClock:clocks+retry,delay:Math.round(sampleRate*(clocks+retry)/3579545),retry:true});
     }
     if(this.retryLoops) {
-      const poll=sf2cePoll(timing[0],this.loopPhase,this.loopMask,precedingStarts,fresh,this.pollLate);
+      const poll=sf2cePoll(timing[0],this.loopPhase,this.loopMask,precedingStarts,fresh,this.pollLate,this.startWork);
+      this.startWork=0;
       // A timing snapshot can outlive its update during a long rest.
       // Consume the carry only after every voice and the poll used it.
       if(!this.loopPhase && timing[0].fadeCarry)for(const item of timing) {

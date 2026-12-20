@@ -1378,7 +1378,29 @@ def check_overrun_stop(log, trial, target):
                 stop,first,retry = effect['times']
                 expected.extend(zip(['06BD','06DB','06E1','06F6','06FB'],effect['commands'],
                                     [stop,first-30,first,retry-26,retry],strict=True))
-            actual = [w for w in writes if w[2]<status[4][0]]
+            end=4
+            if 'returns' in trial:
+                end=len(trial['polls'])
+                if len(status)<=end:
+                    raise ValueError('Missing post-effect scans')
+                for i,(predicted,busy) in enumerate(trial['polls']):
+                    observed,actual_busy=status[i]
+                    # A timer service can straddle poll 103. The driver
+                    # catches up at 110 with a final 42-clock idle pass.
+                    delta=observed-predicted
+                    if actual_busy!=busy or (delta and not (i==3 and delta==-570 or i==10 and abs(delta)<=42)):
+                        raise ValueError(f'Unexpected poll {target+i}: {delta} clocks, busy {actual_busy} vs {busy}')
+                for voice,first,retry in trial['returns']:
+                    bit=1<<(voice-1)
+                    i=next(j for j,(_,busy) in enumerate(status[1:end],1) if not busy & bit)
+                    shift=status[i][0]-trial['polls'][i][0]
+                    first+=shift
+                    retry+=shift
+                    if not status[i][0]<first<retry<status[i+1][0]:
+                        raise ValueError('Return outside first idle scan')
+                    expected.extend([('06DB',132+voice,first-30),('06E1',16*bit,first),
+                                     ('06F6',132+voice,retry-26),('06FB',16*bit,retry)])
+            actual = [w for w in writes if w[2]<status[end][0]]
             if actual!=expected:
                 raise ValueError(f'Unexpected joint effects {actual} vs {expected}')
             return len(expected)

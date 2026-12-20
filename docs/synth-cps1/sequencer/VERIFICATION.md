@@ -5380,3 +5380,33 @@ At 44100 and 48000 Hz the worklet tests check the corresponding
 frame positions and the last host ticket's slot owners. This matrix
 does not establish restoration timing after sample end, requests
 tied with the saved loop's priority, or exact latch-edge behaviour.
+
+### SF2CE loop restoration after mixed bursts
+
+Rechecking the same 180 saved MAME traces through poll 110 adds
+1248 bytes to the 4440 above. To repeat with local ROMs, use
+`python3 scripts/probe_cps1_hoot.py <roms> --oki-mixed-burst`.
+The model charges latch dispatch to poll 100 and the accepted
+starts to the following scan. It carries timer debt across scans
+and includes FM releases at poll 104.
+
+For these runs poll 100 shared a measured time of 0.902865867030539160 s.
+Count OKI ticks as floor((that time + elapsed Z80 clocks / 3579545)
+× 7575). Each 63-byte effect ends 126 ticks after its first trigger.
+The retry does not restart a busy voice. All busy masks matched.
+The driver restored 180 loops at poll 109 and 132 at poll 110,
+each on its first idle scan. Both select/start pairs per restoration
+matched in byte order, write PC and timing relative to that scan.
+
+Absolute scan times have two exceptions. Poll 103 was 570 clocks
+early in eight runs, consistent with a timer service crossing the
+read. Poll 104 was aligned again. Poll 110 differed by −2 to +34
+clocks. The checker allows one 42-clock idle pass there and uses
+the measured scan time for the subsequent write comparison.
+
+The worklet runs the chip at 1 MHz / 132 without seeding the MAME
+phase. In 31 of 180 runs at 44100 Hz and 26 at 48000 Hz, V3 ended
+close enough to the poll 109 read to change its return by one scan.
+Tests constrain this discrepancy to one chip tick plus one output
+frame around sample end and check all writes against the actual
+busy mask. Other sample lengths and starting phases remain unverified.
