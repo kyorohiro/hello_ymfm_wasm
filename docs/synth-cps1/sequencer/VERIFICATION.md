@@ -4856,3 +4856,37 @@ one after the final pair. It checks command order and silence over eight
 blocks. This checks cancellation semantics without equating audio frames
 with Z80 cycles. Neither MAME case injects a stop between the two SF2CE
 pairs. The tests do not establish whether the brief restart is audible.
+
+### SF2CE stop inside the retry window
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-stop-retry`.
+Use SF2CE, the 400-byte interruption and all 16 target/companion choices
+from the previous experiment. After frame 42 the next $06E1 trigger arms
+a MAME write tap. At one of the following RAM writes, send $F2 through the
+main CPU sound latch ($800180). Record the injection separately from the
+Z80 read at $F008. The tap leaves Z80 RAM and program execution untouched.
+
+| RAM write PC | Z80 clocks since trigger | Cases | $F002 bytes |
+| --- | ---: | ---: | ---: |
+| $0139 | 31 | 16 | 556 |
+| $0179 | 361 | 16 | 556 |
+| $019B | 538 | 16 | 556 |
+
+In all 48 cases, update 14 contained the first pair ($06DB/$06E1),
+the host write, the retry ($06F6/$06FB), the latch read ($0044) and
+the group stop, in that order. The second trigger followed the first
+by 719 clocks. The first $F2 read followed the second trigger by
+8094–12233 clocks, and the stop write by 10429–14554 clocks at
+3579545 Hz. The checker verifies both trigger PCs, injection offset,
+retry interval, latch ordering, priority transitions, cleared saved
+loops, chip status and all 1668 command bytes. The observed delay
+ranges are measurements for these tracks and alignments only.
+
+For post-END group stops in Code and Sequencer the worklet retains
+the outstanding retry when the first pair was already sent. It sends
+the stop immediately after the retry in the same audio frame. The
+additional 2.9–4.1 ms measured above remains unmodeled. A stop before
+the first pair cancels both. The worklet regression covers all three
+positions within a render block. Individual voice stops and transport
+reset still cancel pending retries. This experiment concerns the 4.25
+automatic loop return, not other driver commands or 1941.

@@ -48,6 +48,10 @@ class OkiProcessor extends AudioWorkletProcessor {
       return;
     }
     if(this.timeline.receive(data)){if(data.clearTimeline)this.chip.pending=-1;return;}
+    // SF2CE reads the group stop latch only after the in-flight retry.
+    // Preserve that pair across loop teardown, but never a future start.
+    const pending=data.groupStop && this.scan.filter(event=>event.retry &&
+      !this.scan.some(first=>!first.retry && first.group===event.group));
     if (data.commands) {
       this.ticket=data.ticket;
       this.setLoops(data.loops ?? []);
@@ -63,6 +67,15 @@ class OkiProcessor extends AudioWorkletProcessor {
     } else if(data.code){
       const commands=data.commands.map(byte=>this.command(byte,true));
       this.port.postMessage({commands});
+    } else if(pending?.length) {
+      const stop=data.commands[0], mask=stop>>3;
+      this.queued=this.queued.filter(event=>!(event.mask & mask));
+      for(const {group,delay} of pending){
+        const [select,trigger]=group.commands.slice(2);
+        this.queued.push({select,trigger,mask:1<<(group.voice-1),delay});
+      }
+      this.queued.push({select:stop,mask,delay:pending.at(-1).delay});
+      this.queued.sort((a,b)=>a.delay-b.delay);
     } else this.writeBatch(data.commands,data.retries);
     this.report(true);
   }

@@ -136,12 +136,12 @@ export function setupSequencer($, audio) {
     $('seqOwners').textContent = names?.length ? names.join(' / ') : 'No effects';
   }
   let loopEndMs;
-  function sendEffects(groups) {
+  function sendEffects(groups,groupStop=false) {
     showOwners();
     const commands = groups.flatMap(g=>g.commands);
     if (!commands.length) return;
     // Queue stops behind the final music batch, even during audio lookahead.
-    postSequence(driverPort,{commands,ticket:slots.sent(),loops:slots.loopPairs(score,fade?.state),retries:effectRetries(groups,score)},loopEndMs===undefined ? undefined : audio.planned?.(loopEndMs));
+    postSequence(driverPort,{commands,groupStop,ticket:slots.sent(),loops:slots.loopPairs(score,fade?.state),retries:effectRetries(groups,score)},loopEndMs===undefined ? undefined : audio.planned?.(loopEndMs));
     if (loopEndMs!==undefined && !slots.hasLoops) {
       stopChips(loopEndMs);
       controls();
@@ -166,7 +166,7 @@ export function setupSequencer($, audio) {
     else sendEffects([{voice:target,commands}]);
     if (!commands.length) status.textContent = 'Lower priority · no immediate start';
   };
-  $('seqStopEffects').onclick = () => sendEffects([{commands:slots.stop()}]);
+  $('seqStopEffects').onclick = () => sendEffects([{commands:slots.stop()}],loopEndMs!==undefined);
   $('seqOkiStop').onclick = () => {
     if (slots) clock.cancelOkiStart(Number(voice.value));
     if (slots) return sendEffects([{voice:voice.value,commands:slots.stop(Number(voice.value))}]);

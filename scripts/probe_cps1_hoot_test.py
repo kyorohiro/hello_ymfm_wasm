@@ -2,7 +2,7 @@
 """ROM-free checks for 1941 and SF2CE status and ownership probes."""
 import unittest
 
-from probe_cps1_hoot import interrupted_returns200, check_oki_track_end, check_timer_edge_lfo, bank_reads, check_fade_boundary, check_edge_lfo, check_repeat_lfo, check_rhythm_lfo
+from probe_cps1_hoot import check_retry_stop, interrupted_returns200, check_oki_track_end, check_timer_edge_lfo, bank_reads, check_fade_boundary, check_edge_lfo, check_repeat_lfo, check_rhythm_lfo
 from probe_cps1_hoot import check_loop_work425, check_loop_fade425, check_loop_phase425, check_joint425, check_joint_repeats425, preview_offsets, check_retry425, check_loop425, check_concurrent200, check_loop200, stop_trace, verify_stops, verify_effect, check_priority, check_extended, extended_cases, check_song, check_multi
 
 
@@ -39,6 +39,18 @@ class EdgeLfoTest(unittest.TestCase):
                         log.replace('131 0','131 2'),log.replace('F002 10','F002 78')):
             with self.assertRaises(ValueError):
                 check_oki_track_end(invalid,trial)
+
+    def test_retry_stop_distinguishes_host_write_from_latch_read(self):
+        def event(clk, text):
+            return f'CPS1BUS 0 {clk*10**18//3579545} {text}'
+        rows = [event(0,'06DB W F002 85'),event(30,'06E1 W F002 10'),
+                event(61,'0139 SEND 800180 F2'),event(720,'06F6 W F002 85'),
+                event(749,'06FB W F002 10'),event(9000,'0044 R F008 F2')]
+        check_retry_stop('\n'.join(rows),'first')
+        for bad in [rows[:3]+[rows[-1]]+rows[3:5],rows[:2]+rows[3:],
+                    rows[:2]+[event(800,'0139 SEND 800180 F2')]+rows[3:]]:
+            with self.assertRaises(ValueError):
+                check_retry_stop('\n'.join(bad),'first')
 
     def test_pending_stop_clears_saved_loop_and_preserves_music(self):
         trial = dict(early=False, voice=1, effect=True, looping=True, stopPending=True,

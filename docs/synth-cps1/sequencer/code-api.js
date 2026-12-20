@@ -93,11 +93,11 @@ export function createSequenceApi(host) {
         mnemonic,writes:[],commands:group.commands});
       if (trace.length>1024) trace.splice(0,trace.length-1024);
     }
-    function sendEffects(groups,mnemonic) {
+    function sendEffects(groups,mnemonic,groupStop=false) {
       const commands=groups.flatMap(g=>g.commands);
       if (!commands.length) return;
       recordEffects(groups,mnemonic);
-      host.write([],commands,slots.sent(),slots.loopPairs(score,fade?.state),effectRetries(groups,score),state==='ended' ? lastTime : undefined);
+      host.write([],commands,slots.sent(),slots.loopPairs(score,fade?.state),effectRetries(groups,score),state==='ended' ? lastTime : undefined,undefined,groupStop);
     }
     let lastTime=0;
     function advance(single=false) {
@@ -172,7 +172,7 @@ export function createSequenceApi(host) {
         requireDriver(true);
         const commands=slots.stop(target);
         if (target && earlyOki) clock.cancelOkiStart(target);
-        sendEffects([{voice:target,commands}],'Stop effect');
+        sendEffects([{voice:target,commands}],'Stop effect',target===undefined && state==='ended');
         if (state==='ended' && !slots.hasLoops) {
           stop(lastTime);
           state='ended';

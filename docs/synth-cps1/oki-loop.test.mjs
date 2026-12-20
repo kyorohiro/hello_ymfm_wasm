@@ -117,7 +117,7 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
     globalThis.currentFrame=0;
   });
   await t.test('a stop in the restart quantum cancels only the writes still pending',()=>{
-    for(const Slots of [OkiSlots200,OkiSlots425])for(const late of [false,true]){
+    for(const Slots of [OkiSlots200,OkiSlots425])for(const phase of Slots===OkiSlots200?['before','after']:['before','during','after']){
       const audio=new Processor(),slots=new Slots(),bytes=[];
       const port={postMessage:data=>audio.port.onmessage({data})};
       const rom=new Uint8Array(0x40000);
@@ -131,16 +131,18 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
       audio.cooldown=0;
       audio.untilPoll=256;
       audio.scheduleScan();
-      const at=late ? audio.scan.at(-1).delay+1 : audio.scan[0].delay-1;
+      const first=audio.scan[0].delay, last=audio.scan.at(-1).delay;
+      const at=phase==='before'?first-1:phase==='during'?first+1:last+1;
+      if(phase==='during')assert.ok(at<last);
       assert.ok(at>0 && at<128);
       const original=audio.chip.command.bind(audio.chip);
       audio.chip.command=byte=>{bytes.push(byte);original(byte);};
-      postSequence(port,{commands:slots.stop(),loops:[]},currentFrame+at);
+      postSequence(port,{commands:slots.stop(),loops:[],groupStop:true},currentFrame+at);
       for(let block=0;block<8;block++){
         audio.process([],[[new Float32Array(128),new Float32Array(128)]]);
         globalThis.currentFrame+=128;
       }
-      assert.deepEqual(bytes,late?[...loops[0].commands,8]:[8]);
+      assert.deepEqual(bytes,phase==='before'?[8]:[...loops[0].commands,8]);
       assert.equal(audio.chip.readStatus()&15,0);
     }
     globalThis.currentFrame=0;

@@ -163,6 +163,9 @@ await song.play();
   A higher-priority one-shot can interrupt a loop. Priority zero never repeats.
 - `stopEffects()` uses the ownership mask. `stopEffects(voice)` targets one
   physical slot and retains priority on V3/V4. Transport Stop resets all slots.
+  After music END in 4.25, if the first restart pair has already reached
+  the chip, Stop effects and `stopEffects()` let the [pending retry](VERIFICATION.md#sf2ce-stop-inside-the-retry-window)
+  finish before stopping the group. Individual stops remain immediate.
 - `getState().oki` exposes busyMask, effectMask and four slots with active
   and saved effects. Bit 0 is V1. In Sequencer and Code the worklet restarts
   saved loops on the audio clock and reports the restored owner. For 4.25

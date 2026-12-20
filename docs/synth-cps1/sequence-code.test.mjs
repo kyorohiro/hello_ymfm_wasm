@@ -586,9 +586,11 @@ test('natural END retains looping OKI effects until the last stop or replay',asy
     song.stopEffects(1);
     assert.deepEqual(calls.at(-1)[1],[8]);
     assert.equal(calls.at(-1)[5],48);
+    assert.equal(calls.at(-1)[7],false);
     assert.equal(api.active,true);
     song.stopEffects();
     assert.deepEqual(calls.at(-1)[1],[32]);
+    assert.equal(calls.at(-1)[7],true);
     assert.deepEqual(stops,[48]);
     assert.equal(api.active,false);
     await song.play();

@@ -6,7 +6,8 @@ import {PlaybackClock} from '../docs/synth-cps1/sequencer/audition-clock.js';
 import {dispatchTick} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {OkiSlots200,OkiSlots425} from '../docs/synth-cps1/sequencer/oki-audition.js';
 
-const boundary=process.argv.includes('--stop-boundary');
+const retryStop=process.argv.includes('--stop-retry');
+const boundary=retryStop || process.argv.includes('--stop-boundary');
 const stopPending=boundary || process.argv.includes('--stop-pending');
 const interrupted=stopPending || process.argv.includes('--interrupt-effects');
 const multi=interrupted || process.argv.includes('--multi-effects');
@@ -54,11 +55,11 @@ function trial(early,voice,loop,tie,stagger,effect,voices=[voice],interruptBytes
   }
   if(stopPending){
     // The first idle poll occurs in update 14 for this 400-byte interruption.
-    if(stopPhase==='late' || stopPhase==='after'){
+    if(retryStop || stopPhase==='late' || stopPhase==='after'){
       for(const group of slots.poll(slots.sent(),15 ^ (1<<(voice-1))))
         for(const byte of group.commands)expected.push([14,byte]);
     }
-    const stopUpdate={before:13,marker:14,late:14,after:15}[stopPhase];
+    const stopUpdate=retryStop?14:{before:13,marker:14,late:14,after:15}[stopPhase];
     for(const byte of slots.stop())expected.push([stopUpdate,byte]);
     if(slots.hasLoops || slots.poll(slots.sent(),0).length)throw Error('Stopped loop resumed');
   }else if(looping){
@@ -80,10 +81,10 @@ function trial(early,voice,loop,tie,stagger,effect,voices=[voice],interruptBytes
 
 const cases=[];
 if(interrupted){
-  for(const early of [true,false])for(const bytes of boundary?[400]:[400,700])
+  for(const early of retryStop?[false]:[true,false])for(const bytes of boundary?[400]:[400,700])
     for(const voice of [1,2,3,4])for(const other of [0,1,2,3,4]){
       if(other===voice)continue;
-      for(const phase of boundary?['before','marker','late','after']:['before'])
+      for(const phase of retryStop?['first','middle','last']:boundary?['before','marker','late','after']:['before'])
         cases.push(trial(early,voice,false,false,false,true,other?[voice,other]:[voice],bytes,phase));
     }
 }else if(multi){
