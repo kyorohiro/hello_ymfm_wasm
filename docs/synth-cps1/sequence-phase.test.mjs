@@ -597,13 +597,35 @@ test('CPS1 tied glide replacement after six or twelve score ticks',()=>{
   assert.equal(covered.size,4);
 });
 
+test('CPS1 non-divisor glides clamp upward but only SF2CE clamps downward at the target',()=>{
+  const probe=fileURLToPath(new URL('../../scripts/cps1_pitch_probe.mjs',import.meta.url));
+  const trials=JSON.parse(execFileSync(process.execPath,[probe,'--fractional-glide']));
+  assert.equal(trials.length,24);
+  for(const early of [true,false]){
+    const {pitchKeys}=trials.find(t=>t.early===early && t.name==='gates256-fractional-d4');
+    const pair=(ch,u)=>pitchKeys[ch].filter(([at,r])=>at===u && r!==8).map(row=>row[2]);
+    for(const [i,steps] of [22,11,6,3].entries()){
+      assert.deepEqual(pair(i,6+steps),[0x41,0]);
+      assert.deepEqual(pair(i,7+steps),[]);
+      if(!early){
+        assert.deepEqual(pair(i+4,6+steps),[0x3c,0]);
+        assert.deepEqual(pair(i+4,7+steps),[]);
+      }
+    }
+    assert.deepEqual(pair(4,27),[0x3c,8]);
+    assert.deepEqual(pair(4,28),early?[0x3a,240]:[0x3c,0]);
+    // The return starts from the previous destination even after overshoot.
+    assert.deepEqual(pair(4,30),[0x3c,0]);
+  }
+});
+
 test('SF2CE tied reversals align OKI starts with the idle loop and timer service',()=>{
   const probe=fileURLToPath(new URL('../../scripts/cps1_lfo_probe.mjs',import.meta.url));
-  const trials=['--long-redirect-lfo','--rate-redirect-lfo'].flatMap(flag=>
+  const trials=['--long-redirect-lfo','--rate-redirect-lfo','--fractional-redirect-lfo'].flatMap(flag=>
     JSON.parse(execFileSync(process.execPath,[probe,flag],{maxBuffer:2**22})));
-  assert.equal(trials.length,192);
+  assert.equal(trials.length,384);
   const coverage=new Set();
-  for(const {slide,starts,polls,tempoChange,restoreVoice,lengths} of trials){
+  for(const {slide,starts,polls,tempoChange,restoreVoice,lengths,expected} of trials){
     assert.equal(starts.length,24);
     assert.equal(polls.length,23);
     coverage.add([slide.target,slide.duration,slide.rate,tempoChange,restoreVoice,lengths[0]].join('/'));
@@ -612,16 +634,22 @@ test('SF2CE tied reversals align OKI starts with the idle loop and timer service
     assert.equal(offsets.length,3);
     // OKI3 includes one extra 570-clock service on a six-tick reversal.
     assert.equal(offsets[2]-offsets[1],slide.duration===2?3059:2489);
+    if(tempoChange===224 && slide.target===12 && lengths[0]===241 && [12,24,48,96].includes(slide.rate)){
+      // At 241 bytes OKI1 may finish just before the update-66 status read.
+      const stopRates=restoreVoice===2?[12,24,48]:slide.duration===2?[12,24]:[12,24,96];
+      assert.equal(Boolean(stops(expected,66)&1),stopRates.includes(slide.rate));
+    }
     if(tempoChange===160 && slide.target===8 && restoreVoice===1 && lengths[0]===300 &&
-        slide.duration===3 && [16,64].includes(slide.rate)){
-      // At update 58 rate 16 is still descending, rate 64 has arrived.
-      assert.equal(offsets[1],slide.rate===16?5206:4524);
-      assert.equal(new Map(polls).get(63),slide.rate===16?3585569:3585583);
+        slide.duration===3 && slide.rate!==8 && slide.rate!==32){
+      // At update 58 rates through 24 are still descending.
+      assert.equal(offsets[1],slide.rate<=24?5206:4524);
+      const measured={12:3585569,16:3585569,24:3585601,48:3585593,64:3585583,96:3585563};
+      assert.equal(new Map(polls).get(63),measured[slide.rate]);
     }
     if(tempoChange===160 && slide.target===8 && slide.rate===32 && restoreVoice===1){
       assert.equal(new Map(polls).get(58),lengths[0]===300?3298882:3298842);
       if(lengths[0]===300)assert.equal(offsets[1],slide.duration===2?11763:4524);
     }
   }
-  assert.equal(coverage.size,192);
+  assert.equal(coverage.size,384);
 });

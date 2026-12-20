@@ -25,7 +25,8 @@ const changes=glideTempo || conflicts || process.argv[2]==='--tempo';
 const initial=process.argv[2]==='--initial-gates';
 const breakKeys=process.argv[2]==='--break-keys';
 const intervals=process.argv[2]==='--retarget-intervals';
-const retarget=intervals || process.argv[2]==='--retarget-glide';
+const fractional=process.argv[2]==='--fractional-glide';
+const retarget=fractional || intervals || process.argv[2]==='--retarget-glide';
 const tieGlide=retarget || process.argv[2]==='--tie-glide';
 const gateMode=rangeProbe || glideFloor || tieGlide || breakKeys || initial || changes || process.argv[2]==='--gates';
 const transitions={};
@@ -76,7 +77,16 @@ if(breakKeys)for(const take of [true,false])for(const tempo of [256,192,320]){
 }
 // Vary tie into the glide, tie out of it and direction independently.
 const glides={};
-if(retarget)for(const duration of intervals?[2,3]:[1])for(const tempo of [160,224,256,320])for(const rate of [16,32])for(const next of [0,rate,64]){
+if(fractional){
+  // Same two-semitone move both ways. All four rates cross the
+  // destination between driver updates, including the return to 13.
+  for(const tempo of [160,224,256,320])for(const duration of [2,3,4]){
+    glides['gates'+tempo+'-fractional-d'+duration]=Array.from({length:8},(_,i)=>[
+      'TOGGLE_TIE','NOTE 13, 2','PORTAMENTO '+[12,24,48,96][i%4],
+      'NOTE '+(i<4?15:11)+', '+duration,'TOGGLE_TIE','NOTE 13, 5','REST 2'
+    ]);
+  }
+}else if(retarget)for(const duration of intervals?[2,3]:[1])for(const tempo of [160,224,256,320])for(const rate of [16,32])for(const next of [0,rate,64]){
   glides['gates'+tempo+'-retarget-'+rate+'-'+next+(intervals?'-d'+duration:'')]=Array.from({length:8},(_,i)=>{
     const sign=i<4?1:-1;
     // Change direction, continue, return to origin, or keep the same target.

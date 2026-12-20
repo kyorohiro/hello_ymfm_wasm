@@ -217,13 +217,14 @@ if(process.argv[2]==='--timer-edge-lfo'){
     const trial=phase('tremolo',true,2,writers,[1,2,3,4],0,lengths.map(n=>2*n),0,rhythm,tempoChange,18,tempoVoice,1,208,group[0],group.slice(1));
     trials.push({...trial,rhythm,cycles:true,tempoChange,changeTick:18,tempoVoice,restoreVoice:1,fmTempo:208,fmWriter:group[0],group});
   }
-}else if(['--slide-lfo','--redirect-lfo','--long-redirect-lfo','--rate-redirect-lfo'].includes(process.argv[2])){
+}else if(['--slide-lfo','--redirect-lfo','--long-redirect-lfo','--rate-redirect-lfo','--fractional-redirect-lfo'].includes(process.argv[2])){
   const extraRates=process.argv[2]==='--rate-redirect-lfo';
-  const longer=extraRates || process.argv[2]==='--long-redirect-lfo';
+  const fractional=process.argv[2]==='--fractional-redirect-lfo';
+  const longer=fractional || extraRates || process.argv[2]==='--long-redirect-lfo';
   const redirect=longer || process.argv[2]==='--redirect-lfo';
   const writers=[2,3,4,5,6,7,8];
   const rhythm=Array.from({length:4},(_,i)=>Array(24>>i).fill(i+1));
-  const rates=extraRates?[16,64]:longer?[8,32]:redirect?[32]:[0,32,128];
+  const rates=fractional?[12,24,48,96]:extraRates?[16,64]:longer?[8,32]:redirect?[32]:[0,32,128];
   for(const tempoChange of [160,224])for(const target of [8,12])
   for(const duration of longer?[2,3]:[1])for(const rate of rates){
     for(const restoreVoice of [1,2]){

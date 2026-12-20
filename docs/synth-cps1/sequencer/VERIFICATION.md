@@ -4574,8 +4574,7 @@ after the read at update 58 for rate 16 and 4524 for rate 64. The
 The calculation now accumulates work between polls instead of looking
 up one array per score. Some costs are constrained only modulo the
 42-clock idle cycle (including the rising finish represented by 683).
-Do not infer an absolute instruction count from those residues. Limit
-the prediction to the four tested rates, two tempos and this track load.
+Do not infer an absolute instruction count from those residues. See the fractional portamento test below for four additional rates.
 
 ### SF2CE host start frames
 
@@ -4597,3 +4596,44 @@ the 714-byte phrase had finished. These are reference observations,
 not browser matches. The score alone cannot identify the host command
 phase. Keep the browser's frame-30 calibration (13356) and do not
 apply the alternative thresholds globally.
+
+### Fractional portamento
+
+Run both probes with the local MAME sets and synthetic tracks.
+
+```sh
+python3 -B scripts/probe_cps1_hoot.py /path/to/roms --fractional-glide
+python3 -B scripts/probe_cps1_hoot.py /path/to/roms --fractional-redirect-lfo
+```
+
+The first probe moves two semitones from NOTE 13 to 15 or 11, then
+returns to 13 after 6, 12 or 24 ticks at TEMPO 160, 224, 256 or 320.
+The eight tracks cover both directions at rates 12, 24, 48 and 96.
+1941 and SF2CE matched 14062 KC, KF and key writes across 24 runs.
+
+For a distance of 512 pitch units the driver adds or subtracts twice
+the rate per update. SF2CE clamps on reaching or passing the ascending
+target, and only on passing the descending target. Thus the ascending
+count is ceil(256/rate) and the descending count is floor(256/rate)+1
+when uninterrupted. For these four rates both counts are 22, 11, 6
+and 3 respectively. At TEMPO 256, rate 12, FM5, the first descent
+begins at update 6. Both drivers write $3C/$08 at update 27. SF2CE
+writes $3C/$00 at 28 while 1941 continues to $3A/$F0. Both restart
+at $3C/$00 on update 30 for the 24-tick case. This confirms the
+existing pitch path. The mixed timing model needed integer counts.
+
+The second probe repeats the SF2CE longer glide test with the four
+rates. All 192 cases matched 108467 ordered non-timer writes by update,
+10176 trigger decisions, 4416 relative polls and 4608 read-to-trigger
+offsets. Live and replay commands agreed. In four of 48 groups changing
+only the rate changed the OKI1 Stop at update 66. Each used TEMPO 224,
+target 12 and lengths 241, 410, 2048 and 2048 bytes.
+
+| Competing tempo writer | First leg (ticks) | Rates issuing Stop |
+| --- | ---: | --- |
+| OKI1 | 6 | 12, 24 |
+| OKI1 | 12 | 12, 24, 96 |
+| OKI2 | 6 or 12 | 12, 24, 48 |
+
+These results apply to the measured SF2CE start phase and track load.
+They do not establish sample equality or mixed timing for 1941.

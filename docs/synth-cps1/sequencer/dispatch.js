@@ -376,16 +376,17 @@ function shortGlide425(note,tempo){
 function reversal425(note,rate,tempo){
   const wait=note.durationTicks,down=(note.bytes[0]&31)===8;
   if(wait===3 && rate===32)return shortGlide425(note.bytes[0],tempo);
-  if(![6,12].includes(wait) || ![8,16,32,64].includes(rate) || ![160,224].includes(tempo))return null;
+  if(![6,12].includes(wait) || ![8,12,16,24,32,48,64,96].includes(rate) || ![160,224].includes(tempo))return null;
   const reverse=Math.ceil(wait*256/tempo);
-  const span=256/rate;
-  const updates=reverse+span+Number(!down);
-  // Measured against held FM1. The descending path has one extra update.
-  function glide(elapsed,falling){
-    const end=span+Number(falling);
+  // Match nextSlide in fm-note.js. Up stops at >=, down at <.
+  // Only an exact hit needs the extra descending update.
+  const rising=Math.ceil(256/rate),falling=Math.floor(256/rate)+1;
+  const updates=reverse+(down?rising:falling);
+  function glide(elapsed,descending){
+    const end=descending?falling:rising;
     if(elapsed>end)return 0;
-    if(elapsed===end)return falling?702:683;
-    return falling?682:661;
+    if(elapsed===end)return descending?702:683;
+    return descending?682:661;
   }
   function cost(elapsed){
     if(!elapsed)return down?-134:-127;
