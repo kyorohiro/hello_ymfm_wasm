@@ -2,7 +2,7 @@
 """ROM-free checks for 1941 and SF2CE status and ownership probes."""
 import unittest
 
-from probe_cps1_hoot import check_oki_track_end, check_timer_edge_lfo, bank_reads, check_fade_boundary, check_edge_lfo, check_repeat_lfo, check_rhythm_lfo
+from probe_cps1_hoot import interrupted_returns200, check_oki_track_end, check_timer_edge_lfo, bank_reads, check_fade_boundary, check_edge_lfo, check_repeat_lfo, check_rhythm_lfo
 from probe_cps1_hoot import check_loop_work425, check_loop_fade425, check_loop_phase425, check_joint425, check_joint_repeats425, preview_offsets, check_retry425, check_loop425, check_concurrent200, check_loop200, stop_trace, verify_stops, verify_effect, check_priority, check_extended, extended_cases, check_song, check_multi
 
 
@@ -39,6 +39,29 @@ class EdgeLfoTest(unittest.TestCase):
                         log.replace('131 0','131 2'),log.replace('F002 10','F002 78')):
             with self.assertRaises(ValueError):
                 check_oki_track_end(invalid,trial)
+
+    def test_interrupted_loop_uses_first_idle_poll_after_last_nibble(self):
+        trial = dict(voice=1, interruptBytes=400, lengths=[2048]*5)
+        rows = []
+        def bus(tick, event):
+            fraction = (tick*10**18+7574)//7575
+            rows.append(f'CPS1BUS {fraction//10**18} {fraction%10**18} {event}')
+        for update in range(104):
+            bus(update*125, '00E3 W D01C 00')
+            tick = update*125
+            if update in (14,47,80):
+                for t, status in [(tick-1,'F1'),(tick,'F0')]:
+                    bus(t, '0055 R F008 00')
+                    bus(t, '077B R F002 '+status)
+            if update == 7:
+                bus(14*125-800, '07A1 W F002 10')
+            elif update in (14,47):
+                bus(tick+29, '07A1 W F002 10')
+        log = '\n'.join(rows)
+        self.assertEqual(interrupted_returns200(log,trial),[14,47,80])
+        for invalid in [log.replace('F002 F1','F002 F0'),log.replace('F002 F0','F002 F1')]:
+            with self.assertRaises(ValueError):
+                interrupted_returns200(invalid,trial)
 
     def test_timer_phase_and_stop_are_checked_separately(self):
         rows = ['CPS1BUS 0 0 00CA W D047 00'] * 18

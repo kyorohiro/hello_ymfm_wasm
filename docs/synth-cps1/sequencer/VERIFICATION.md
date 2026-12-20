@@ -4762,3 +4762,42 @@ The [worklet regression](../oki-loop.test.mjs) also stops V2 alone
 after END and checks that V1, V3 and V4 restart until Stop effects.
 Individual stop on 1941 is a Synth control. The ROM comparison above
 uses only the driver's group stop. No audio samples are compared here.
+
+### Interrupted effect loops across music END
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-interrupt-end`.
+Use the four music tracks above. Launch phrase 5 as a loop at update 4
+(priority 8 on 1941, 1 on SF2CE). Optionally start phrase 6 in a different
+slot at update 5. Interrupt phrase 5 at update 7 with a priority-10
+one-shot (phrase 7). All four tracks fetch END at update 12. Check each
+target voice alone and with each of the other three voices, using two
+one-shot lengths. Frame 130 sends $F2.
+
+| Driver | One-shot bytes | Observed updates selecting phrase 5 again | Cases |
+| --- | ---: | --- | ---: |
+| 1941 | 400 | 14, 48, 81 | 14 |
+| 1941 | 400 | 14, 48, 82 | 2 |
+| 1941 | 700 | 19, 52, 86 | 8 |
+| 1941 | 700 | 19, 53, 86 | 8 |
+| SF2CE | 400 | 14, 48, 82 | 16 |
+| SF2CE | 700 | 19, 53, 87 | 16 |
+
+The interrupted voice kept ownership through END. Its initial priority
+returned at the first restart. The driver selected the original sample
+from the beginning. Phrase 6, when present, restarted at 39 and 73.
+The group stop cleared ownership at update 103. All 256 END fetches
+and 2552 command bytes matched (992 on 1941, 1560 on SF2CE).
+
+The fixed 34-update interval initially missed 30 of 32 cases on 1941.
+For the interrupted slot the checker now takes observed trigger times
+at $07A1 and Z80 scan times at $077B, indexed from $0055. It counts
+two 7575 Hz sample ticks per byte, checks the busy bit at each target
+poll, and expects the new select/start pair on the first idle poll.
+This is a reconstruction using measured bus timing. SF2CE uses the
+previously measured 400/700-byte handoff and repeat intervals. Neither
+test establishes sample-exact browser timing.
+
+The [worklet test](../oki-loop.test.mjs) schedules a 48 ms music END
+during a 400-byte one-shot with one or four loops. It checks that the
+original select is absent through 64 ms, returns by 149.4 ms, and can
+still be stopped. No game assets are required for this test.

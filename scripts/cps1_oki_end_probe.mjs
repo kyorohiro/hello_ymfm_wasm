@@ -6,9 +6,10 @@ import {PlaybackClock} from '../docs/synth-cps1/sequencer/audition-clock.js';
 import {dispatchTick} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {OkiSlots200,OkiSlots425} from '../docs/synth-cps1/sequencer/oki-audition.js';
 
-const multi=process.argv.includes('--multi-effects');
+const interrupted=process.argv.includes('--interrupt-effects');
+const multi=interrupted || process.argv.includes('--multi-effects');
 const looping=multi || process.argv.includes('--loop-effects');
-function trial(early,voice,loop,tie,stagger,effect,voices=[voice]){
+function trial(early,voice,loop,tie,stagger,effect,voices=[voice],interruptBytes=0){
   const version=early?'2.00':'4.25',base=early?0x1f16:0x23b6;
   const phrases=[1,2,3,4];
   const okiInstrumentTable=Uint8Array.from([0,...phrases].flatMap(i=>[128,i,0,0]));
@@ -22,11 +23,13 @@ function trial(early,voice,loop,tie,stagger,effect,voices=[voice]){
   put(base,bytes);
   if(!early)put(0x2222,okiInstrumentTable);
   const type=looping?129:128;
-  voices.forEach((v,i)=>{
+  function record(v,i,type,priority){
     const bit=1<<(v-1),addr=early?0x1e8f+5*i:0x228a+4*i;
     if(multi)put((early?0x104d:0x1150)+2*i,[addr>>8,addr&255]);
-    put(addr,early?[type,5+i,0,bit,8]:[type,5+i,16*bit,1]);
-  });
+    put(addr,early?[type,5+i,0,bit,priority]:[type,5+i,16*bit,priority]);
+  }
+  voices.forEach((v,i)=>record(v,i,type,early?8:1));
+  if(interruptBytes)record(voice,2,128,10);
   const score=Cps1Score.fromBinary(bytes,{base,version,okiInstrumentTable});
   const clock=new PlaybackClock(early),slots=early?new OkiSlots200():new OkiSlots425();
   const expected=[],ends=[],endPC=[],audible=new Set();
@@ -43,23 +46,34 @@ function trial(early,voice,loop,tie,stagger,effect,voices=[voice]){
         endPC[index]=row.pc;
       }
     }
+    if(interruptBytes && u===7)emit(slots.effect(voice,7,{priority:10}));
     const i=u-4;
     if(effect && voices[i])emit(slots.effect(voices[i],5+i,{loop:looping,priority:early?8:1}));
   }
   if(looping){
     // Poll at the measured idle boundaries for the 2048-byte test sample.
-    for(const start of [38,72])for(const [i,v] of voices.entries()){
-      const u=start+i;
+    const polls=voices.flatMap((v,i)=>{
+      const first=i===0 && interruptBytes ? (interruptBytes===400?14:19) : 38+i;
+      const times=[];
+      for(let u=first;u<103;u+=34)times.push([u,v]);
+      return times;
+    });
+    for(const [u,v] of polls.sort(([a],[b])=>a-b)){
       for(const group of slots.poll(slots.sent(),slots.mask & ~(1<<(v-1))))
         for(const byte of group.commands)expected.push([u,byte]);
     }
     for(const byte of slots.stop())expected.push([103,byte]);
   }
-  return {voices,looping,early,voice,loop,tie,stagger,effect,patch,expected,ends,endPC,lengths:Array(4+voices.length).fill(2048)};
+  return {interruptBytes,voices,looping,early,voice,loop,tie,stagger,effect,patch,expected,ends,endPC,lengths:interruptBytes?[...Array(6).fill(2048),interruptBytes]:Array(4+voices.length).fill(2048)};
 }
 
 const cases=[];
-if(multi){
+if(interrupted){
+  for(const early of [true,false])for(const bytes of [400,700])
+    for(const voice of [1,2,3,4])for(const other of [0,1,2,3,4]){
+      if(other!==voice)cases.push(trial(early,voice,false,false,false,true,other?[voice,other]:[voice],bytes));
+    }
+}else if(multi){
   for(const early of [true,false])for(let mask=1;mask<16;mask++){
     const voices=[1,2,3,4].filter(v=>mask & (1<<(v-1)));
     if(voices.length<2)continue;

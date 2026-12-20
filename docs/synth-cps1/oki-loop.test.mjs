@@ -48,16 +48,18 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
   t.after(()=>{for(const key of ['sampleRate','currentFrame','AudioWorkletProcessor','registerProcessor'])delete globalThis[key];});
   await import('./oki-worklet.js');
   await t.test('a queued END keeps effect restarts alive and a following stop cannot be overtaken',async()=>{
-    for(const version of ['2.00','4.25'])for(const voices of [[1],[4,3,2,1]]){
+    for(const version of ['2.00','4.25'])for(const voices of [[1],[4,3,2,1]])for(const interrupt of [false,true]){
       globalThis.currentFrame=0;
       const audio=new Processor(),rom=new Uint8Array(0x40000),bytes=[];
       for(const v of voices)rom.set([0,16,0,0,16,10],8*v);
+      // 400 bytes lasts beyond the scheduled 48 ms END at 48 kHz.
+      if(interrupt)rom.set([0,32,0,0,33,143],8*5);
       const original=audio.chip.command.bind(audio.chip);
       audio.chip.command=byte=>{bytes.push(byte);original(byte);};
       const port={postMessage:data=>audio.port.onmessage({data})};
       const frame=ms=>Number.isFinite(ms)?ms*48:undefined;
-      const render=()=>{
-        for(let i=0;i<64;i++){
+      const render=(blocks=64)=>{
+        for(let i=0;i<blocks;i++){
           audio.process([],[[new Float32Array(128),new Float32Array(128)]]);
           globalThis.currentFrame+=128;
         }
@@ -69,9 +71,21 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
       });
       const song=api.sequence.create('TRACK FM1\nTEMPO 256\nREST 1\nEND',{version,okiMode:'driver',sampleBank:rom});
       await song.play();
-      for(const v of voices)song.effect(v,v,{loop:true});
+      for(const v of voices)song.effect(v,v,{loop:true,attenuation:0});
+      if(interrupt)song.effect(1,5,{priority:10});
       for(let i=0;i<100 && !song.getState().ended;i++)await new Promise(resolve=>setTimeout(resolve,5));
       assert.equal(song.getState().status,'ended');
+      if(interrupt){
+        assert.ok(bytes.includes(133));
+        bytes.length=0;
+        render(24);
+        assert.ok(audio.chip.readStatus()&1);
+        assert.ok(!bytes.includes(129));
+        bytes.length=0; // The 4.25 driver already retried the one-shot.
+        render(32);
+        assert.ok(bytes.includes(129));
+        assert.ok(!bytes.includes(133));
+      }
       render();
       bytes.length=0;
       render();
