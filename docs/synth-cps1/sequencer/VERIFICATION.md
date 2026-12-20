@@ -4462,3 +4462,40 @@ decisions, 4554 relative poll times and 1584 read-to-start intervals
 in 198 runs. The previous 1282 rhythm runs also matched. This experiment
 does not include competing OKI writes at tick 18, FM1 in the group,
 or groups writing before another note.
+
+### SF2CE glide reversal during OKI retriggers
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --redirect-lfo`.
+In the eight-track load, FM1 starts a tied glide from NOTE 10 toward
+8 or 12 at rate 32 on tick 48. After three ticks, clear tie and return
+to 10. Test final TEMPO 160 and 224 with the competing command on OKI1
+or OKI2. At tick 51 KC/KF starts the return at $48/$00 or $4D/$00.
+The first leg adds 7872 or 7879 FM clocks before OKI2 excluding TEMPO.
+At tick 54 the upward return adds 661 clocks above the held path and
+the downward return adds 682. At 160 the first OKI1 Stop on tick 51
+occurs at 301 bytes with OKI1 writing and 302 with OKI2 writing. At
+224 these thresholds are 241 and 242 bytes.
+
+All 24 runs matched 13270 ordered writes, 1272 trigger decisions, 552
+poll times and 192 read-to-start intervals. The timing corrections
+apply to this three-tick reversal, not arbitrary retargeting.
+
+### SF2CE mixed tempo groups
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --mixed-group-lfo`.
+At tick 18 use FM groups (2,3), (2,4,6), (3,5,7) and (2 through 8)
+against every nonempty subset of the four OKI tracks. The last writer
+sets 160 or 224. OKI1 restores 256 at tick 42. The 120 combinations
+include 24 where five or six TEMPO commands precede the OKI3 start.
+In those cases Timer A service adds 570 clocks before OKI3 instead of
+between OKI3 and OKI4. The longest observed offset without service
+was 13030 clocks and the shortest affected offset before adding service
+was 13914. The exact interrupt threshold is unresolved.
+
+For the 24 affected runs also test the last idle and first busy OKI3
+lengths at tick 30. With five commands, 1198/1199 bytes straddle the
+boundary at 160 and 834/835 at 224. Six commands shift both boundaries
+one byte earlier. All 168 runs matched 86756 ordered writes, 8904
+trigger decisions, 3864 polls and 1344 read-to-start intervals.
+The earlier 1480 rhythm runs also matched. No PCM waveform comparison
+was performed. Other FM groups and timing windows remain unverified.

@@ -62,13 +62,14 @@ function phase(mode,reset,delay,writers=[2],oki=[],busyMask,pollTicks,boundaryAt
   if(fmTempo && !fmWriter)source.splice(-1,0,'TEMPO '+fmTempo);
   if(fmWriter===1)source.splice(-1,0,'TEMPO '+fmTempo,
     ...(slide?.rate?['PORTAMENTO '+slide.rate]:[]),'NOTE '+(slide?.target??10)+', 5');
-  if(secondWriter==='tie')source.splice(-2,0,'TOGGLE_TIE');
+  if(slide?.redirect)source.splice(-2,1,'NOTE '+slide.target+', 1','TOGGLE_TIE','NOTE 10, 5');
+  else if(secondWriter==='tie')source.splice(-2,0,'TOGGLE_TIE');
   for(const ch of writers){
     source.push('TRACK FM'+ch,'TEMPO 256','GATE 192','INSTR 1','REST '+delay,'NOTE 13, 3');
     if(fmWriter===ch)source.push('TEMPO '+fmTempo);
     if(secondWriter===ch)source.push('TEMPO '+tempoChange);
     if(Array.isArray(secondWriter) && secondWriter.includes(ch))
-      source.push('TEMPO '+(ch===secondWriter.at(-1)?tempoChange:180+ch));
+      source.push('TEMPO '+(ch===secondWriter.at(-1) && !tempoVoice.includes(tempoChange)?tempoChange:180+ch));
     source.push('END');
   }
   for(const voice of oki){
@@ -149,7 +150,25 @@ function trace(early,source,table,mixed=false,lengths,boundary=false,live=false)
 const trials=[];
 // SF2CE short-phrase control. Rechecked from MAME timestamps in every trial.
 const edges=[[352,291,248,204],[662,601,558,514],[1391,1330,1287,1243],[2847,2786,2743,2699]];
-if(process.argv[2]==='--fm-group-lfo'){
+if(process.argv[2]==='--mixed-group-lfo'){
+  const writers=[2,3,4,5,6,7,8];
+  const rhythm=Array.from({length:4},(_,i)=>Array(24>>i).fill(i+1));
+  for(const tempoChange of [160,224])for(const group of [[2,3],[2,4,6],[3,5,7],writers]){
+    for(let mask=1;mask<16;mask++){
+      const last=32-Math.clz32(mask);
+      const fmLast=group.at(-1)>2*(last-1);
+      const tempoVoice=rhythm.map((_,i)=>mask&(1<<i)?(!fmLast && i+1===last?tempoChange:192+i):0);
+      const lengths=tempoChange===160?[301,600,1202,2350]:[241,418,838,1683];
+      const throughThird=group.filter(ch=>ch<=4).length+tempoVoice.slice(0,3).filter(Boolean).length;
+      const boundary=(tempoChange===160?1199:835)-(throughThird-5);
+      for(const third of throughThird>=5?[lengths[2],boundary-1,boundary]:[lengths[2]]){
+        lengths[2]=third;
+        const trial=phase('tremolo',true,2,writers,[1,2,3,4],0,lengths.map(n=>2*n),0,rhythm,tempoChange,18,tempoVoice,1,208,group[0],group.slice(1));
+        trials.push({...trial,rhythm,cycles:true,tempoChange,changeTick:18,tempoVoice,restoreVoice:1,fmTempo:208,fmWriter:group[0],group});
+      }
+    }
+  }
+}else if(process.argv[2]==='--fm-group-lfo'){
   const writers=[2,3,4,5,6,7,8];
   const rhythm=Array.from({length:4},(_,i)=>Array(24>>i).fill(i+1));
   for(const tempoChange of [160,224])for(let mask=1;mask<128;mask++){
@@ -160,14 +179,15 @@ if(process.argv[2]==='--fm-group-lfo'){
     const trial=phase('tremolo',true,2,writers,[1,2,3,4],0,lengths.map(n=>2*n),0,rhythm,tempoChange,18,tempoVoice,1,208,group[0],group.slice(1));
     trials.push({...trial,rhythm,cycles:true,tempoChange,changeTick:18,tempoVoice,restoreVoice:1,fmTempo:208,fmWriter:group[0],group});
   }
-}else if(process.argv[2]==='--slide-lfo'){
+}else if(['--slide-lfo','--redirect-lfo'].includes(process.argv[2])){
+  const redirect=process.argv[2]==='--redirect-lfo';
   const writers=[2,3,4,5,6,7,8];
   const rhythm=Array.from({length:4},(_,i)=>Array(24>>i).fill(i+1));
-  for(const tempoChange of [160,224])for(const target of [8,12])for(const rate of [0,32,128]){
+  for(const tempoChange of [160,224])for(const target of [8,12])for(const rate of redirect?[32]:[0,32,128]){
     for(const restoreVoice of [1,2]){
       const fmTempo=restoreVoice===1?tempoChange:208;
       const tempoVoice=rhythm.map((_,i)=>i+1===restoreVoice?(fmTempo===208?tempoChange:208):0);
-      const slide={target,rate};
+      const slide={target,rate,redirect};
       for(const extra of [0,1,2]){
         const limits=tempoChange===160?[300,591]:[240,409];
         const ticks=[...limits.map(n=>2*(n+extra)),4096,4096];

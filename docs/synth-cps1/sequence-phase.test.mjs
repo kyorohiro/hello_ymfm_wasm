@@ -529,3 +529,41 @@ test('1941 and SF2CE retarget a tied glide from the previous destination',()=>{
     assert.deepEqual(pitch.slice(4),rate?[[10,40,69],[10,48,rate===32?192:128]]:[]);
   }
 });
+
+test('SF2CE redirecting a tied glide shifts the OKI polls without a new key edge',()=>{
+  const probe=fileURLToPath(new URL('../../scripts/cps1_lfo_probe.mjs',import.meta.url));
+  const trials=JSON.parse(execFileSync(process.execPath,[probe,'--redirect-lfo']));
+  assert.equal(trials.length,24);
+  // MAME relative poll clocks at ticks 51 and 54.
+  const clocks={160:{8:[3012127,3298851],12:[3012134,3298847]},
+    224:{8:[2954798,3126830],12:[2954784,3126847]}};
+  for(const {tempoChange,slide,polls,expected,lengths,restoreVoice} of trials){
+    assert.equal(polls.length,23);
+    const [first,second]=clocks[tempoChange][slide.target];
+    assert.equal(polls[10][1],first);
+    const busy=lengths[0]>=(tempoChange===160?300:240)+restoreVoice;
+    assert.equal(stops(expected,polls[10][0]),busy?1:0);
+    assert.equal(polls[11][1],second+(busy?2:0));
+    const redirect=polls[10][0];
+    assert.deepEqual(expected.filter(([u,r])=>u===redirect && (r===40 || r===48)),
+      [[redirect,40,slide.target===8?72:77],[redirect,48,0]]);
+    assert.ok(!expected.some(([u,r,v])=>u>=48 && u<=redirect && r===8 && (v&7)===0));
+  }
+});
+
+test('SF2CE mixed FM and OKI writers move timer service ahead of OKI3',()=>{
+  const probe=fileURLToPath(new URL('../../scripts/cps1_lfo_probe.mjs',import.meta.url));
+  const trials=JSON.parse(execFileSync(process.execPath,[probe,'--mixed-group-lfo'],{maxBuffer:2**22}));
+  assert.equal(trials.length,168);
+  let boundaries=0;
+  for(const {group,tempoVoice,polls,expected,lengths,tempoChange} of trials){
+    assert.equal(polls.length,23);
+    assert.equal(polls[7][0],tempoChange===160?57:46);
+    if([1202,838].includes(lengths[2]))continue;
+    const count=group.filter(ch=>ch<=4).length+tempoVoice.slice(0,3).filter(Boolean).length;
+    const firstBusy=tempoChange===160?{5:1199,6:1198}:{5:835,6:834};
+    assert.equal(stops(expected,polls[3][0])&4,lengths[2]===firstBusy[count]?4:0);
+    boundaries++;
+  }
+  assert.equal(boundaries,48);
+});
