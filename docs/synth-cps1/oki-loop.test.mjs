@@ -47,6 +47,101 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
   });
   t.after(()=>{for(const key of ['sampleRate','currentFrame','AudioWorkletProcessor','registerProcessor'])delete globalThis[key];});
   await import('./oki-worklet.js');
+  await t.test('bass-and-drums preserves the OKI divider through pause and END, but not Stop',async t=>{
+    const {readFileSync}=await import('node:fs');
+    const source=readFileSync(new URL('./sequencer/bass-and-drums.seq',import.meta.url),'utf8');
+    // Queue the real Play batches without sleeping for the score duration.
+    // The audio clock below still renders every frame in 128-frame blocks.
+    const callbacks=[];
+    t.mock.method(globalThis,'setTimeout',fn=>callbacks.push(fn));
+    for(const rate of [44100,48000]){
+      globalThis.sampleRate=rate;
+      globalThis.currentFrame=0;
+      const audio=new Processor();
+      const port={postMessage:data=>audio.port.onmessage({data})};
+      const clock=sequenceClock({sampleRate:rate,get currentTime(){return currentFrame/rate;}});
+      const pause=paused=>port.postMessage({auditionPaused:paused,sequenceShift:clock.pause(paused)});
+      let epoch=0,bank,rendered=0;
+      const api=createSequenceApi({
+        prepare(rom){
+          if(rom!==bank)port.postMessage({rom,epoch:++epoch});
+          bank=rom;
+        },
+        write(_,commands,ticket,loops,retries,ms){
+          const at=clock.frame(ms);
+          if(commands.length || loops)postSequence(port,{commands,ticket,loops,retries},at);
+        },
+        stop(ms){
+          endOkiSequence(port,clock.frame(ms),Number.isFinite(ms)?epoch:++epoch);
+          clock.reset();
+        },error:assert.fail
+      });
+      const song=api.sequence.create(source,{okiMode:'driver'});
+      const starts=[];
+      const start=audio.chip.startVoice.bind(audio.chip);
+      audio.chip.startVoice=(...args)=>{
+        starts.push(audio.chip.phase);
+        start(...args);
+      };
+      const phase=f=>(f*1000000%(132*rate))/(132*rate);
+      const check=(actual,expected)=>assert.ok(Math.abs(actual-expected)<1e-9,
+        rate+' Hz: '+actual+' vs '+expected);
+      function block(){
+        const left=new Float32Array(128);
+        audio.process([],[[left,new Float32Array(128)]]);
+        globalThis.currentFrame+=128;
+        return left;
+      }
+      async function play(interrupt){
+        const origin=rendered;
+        starts.length=0;
+        await song.play();
+        for(let n=0;callbacks.length && n<1000;n++)callbacks.shift()();
+        assert.equal(song.getState().status,'ended');
+        const pcm=new Float32Array(Math.ceil(4.2*rate/128)*128);
+        for(let i=0;i<pcm.length;i+=128){
+          if(interrupt && i===4096){
+            pause(true);
+            for(let j=0;j<37;j++)assert.ok(!block().some(Boolean));
+            check(audio.chip.phase,phase(rendered));
+            pause(false);
+          }
+          pcm.set(block(),i);
+          rendered+=128;
+        }
+        assert.equal(starts.length,8);
+        // After the first note SF2CE sends Stop, then triggers 160 Z80 clocks later.
+        const lead=Math.round(rate*0.05),restart=Math.round(rate*160/3579545);
+        starts.forEach((p,i)=>{
+          const at=origin+lead+Math.round(i*0.512*rate)+(i?restart:0);
+          check(p,phase(at));
+        });
+        check(audio.chip.phase,phase(rendered));
+        assert.ok(pcm.some(Boolean));
+        return pcm;
+      }
+      const baseline=await play(false);
+      // A scheduled END leaves the dedicated node running in silence.
+      block();
+      rendered+=128;
+      check(audio.chip.phase,phase(rendered));
+      song.stop();
+      assert.equal(audio.chip.phase,0);
+      rendered=0;
+      assert.deepEqual(await play(true),baseline);
+      // Stop resets at receipt, not at the next Play. Reuse the same bank
+      // after one silent quantum and check the resulting nonzero offset.
+      song.stop();
+      block();
+      rendered=128;
+      await play(false);
+      port.postMessage({rom:bank.slice(),epoch:++epoch});
+      assert.equal(audio.chip.phase,0);
+      messages.length=0;
+    }
+    globalThis.currentFrame=0;
+    globalThis.sampleRate=48000;
+  });
   await t.test('a queued END keeps effect restarts alive and a following stop cannot be overtaken',async()=>{
     for(const version of ['2.00','4.25'])for(const voices of [[1],[4,3,2,1]])for(const interrupt of ['none','resume','stop']){
       globalThis.currentFrame=0;

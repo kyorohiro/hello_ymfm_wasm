@@ -5444,3 +5444,30 @@ Changing length moves the boundary between slots, so a fixed V3
 correction would be inappropriate. Loop writes follow actual idle
 bits, including timer service when a late V4 write crosses it.
 The initial phase of arbitrary song playback remains unknown.
+
+### Divider phase during score playback
+
+Run `node --test docs/synth-cps1/oki-loop.test.mjs`. The bass-and-drums
+test uses the bundled score, demonstration ROM, 4.25 driver Play API,
+sequence clock, queue and OKI processor. Host callbacks run ahead of
+rendering in this test. The processor renders 128-frame blocks at
+44100 and 48000 Hz. This isolates audio timing from browser scheduling.
+
+At both rates all eight starts per run matched the divider remainder
+`(frames * 1000000 % (132 * rate)) / (132 * rate)`. Count frames since
+the last regular ROM load or explicit Stop, including silent frames
+before Play and the 50 ms scheduling lead. Add the rounded score offset
+(512 ms per hit) and, after hit one, the rounded 160-clock Stop-to-start
+delay (two frames here). Three runs per rate covered 48 starts.
+
+- Scheduled END lets the divider continue through silence.
+- Explicit Stop clears phase when received. Waiting a block before
+  reusing the same bank shifts the next start by 128 rendered frames.
+- Pausing the processor after frame 4096 for 37 blocks froze phase.
+  After shifting queued events on resume and excluding the silent
+  blocks, the entire 4.2 s OKI output matched uninterrupted playback
+  sample for sample on the left channel (the chip emits dual mono).
+
+This determines phase given the reset and render frames. It does not
+establish the reset frame from a score alone, browser message latency,
+or absolute alignment with the Z80 driver in MAME.
