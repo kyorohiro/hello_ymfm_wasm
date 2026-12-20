@@ -254,7 +254,9 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
       [3,[1092,9046,18159,26113,27306,28595,29788,30507],37620,38499],
       [8,[934,1691,2922,3679,5595,6352,7583,8340],15605,16522,66655],
       [8,[934,1691,2922,3679,4910,5667,6898,7655],26124,27566,66655,7211],
-      [4,[934,1691,2922,3679,4910,5629,7507,8226],17635,18514,36575,7059,6489]
+      [4,[934,1691,2922,3679,4910,5629,7507,8226],17635,18514,36575,7059,6489],
+      [8,[1092,9648,18108,26779,35809,43795,52825,60811],75875,77362,
+        70407,7211,6641,7211,11569,6641,7211,6641]
     ]){
       globalThis.sampleRate=rate;
       globalThis.currentFrame=0;
@@ -266,19 +268,19 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
       send({rom,epoch:1});
       for(let voice=1;voice<=4;voice++)slots.effect(voice,1,{loop:true,priority:3});
       slots.loopTick=24;
-      for(let i=0;i<tracks;i++)slots.loopFm.set(i,7235);
+      for(let i=0;i<tracks;i++)slots.loopFm.set(i,prior.length===8 ? 7267+437 : 7235);
       const score={loopTracks425:()=>({fm:(1<<tracks)-1,oki:0}),effectTrackCount:v=>Number(2*(v-1)<tracks)};
       audio.setLoops(slots.loopPairs(score));
       audio.loopPhase=3;
-      for(const interval of prior){
+      for(const [step,interval] of prior.entries()){
         audio.cooldown=15;
         audio.scheduleScan();
         assert.equal(Math.round(audio.pollFrames*3579545/rate),interval);
-      }
-      if(prior.length){
-        slots.loopTick=25;
-        for(let i=0;i<tracks;i++)slots.loopFm.set(i,563);
-        audio.setLoops(slots.loopPairs(score,null,true));
+        if(step===0 || step===4){
+          slots.loopTick++;
+          for(let i=0;i<tracks;i++)slots.loopFm.set(i,step===0 ? 563 : 7267);
+          audio.setLoops(slots.loopPairs(score,null,true));
+        }
       }
       audio.cooldown=0;
       audio.scheduleScan();
@@ -289,7 +291,7 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
       const commands=slots.effect(4,2,{priority});
       send({sequenceFrame:frame(times[1]-26),batch:{commands,oneShot:4,loops:slots.loopPairs(score)}});
       const output=[[new Float32Array(1),new Float32Array(1)]];
-      for(;currentFrame<frame(130000);globalThis.currentFrame++)audio.process([],output);
+      for(;currentFrame<frame(175000);globalThis.currentFrame++)audio.process([],output);
       const expected=times
         .flatMap((t,i)=>[[frame(t),129],[frame(t),16<<(i>>1)]]);
       if(priority>=3){

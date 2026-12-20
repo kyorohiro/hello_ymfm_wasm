@@ -157,8 +157,10 @@ const light=sparse || process.argv[2]==='--loop-light-work';
 const songShift=light || process.argv[2]==='--loop-song-work';
 const shifted=songShift || process.argv[2]==='--loop-shift-work';
 const sustained=shifted || process.argv[2]==='--loop-sustained-work';
-const replace=['--loop-replace','--loop-replace1','--loop-replace2','--loop-replace3'].indexOf(process.argv[2]);
-const carryPhase=replace>=0?replace:['--loop-group-stop','--loop-carry-stop','--loop-carry2-stop','--loop-carry3-stop'].indexOf(process.argv[2]);
+const inherited=['--loop-inherited-stop','--loop-inherited-replace'].includes(process.argv[2]);
+const replacePhase=['--loop-replace','--loop-replace1','--loop-replace2','--loop-replace3'].indexOf(process.argv[2]);
+const replace=replacePhase>=0 || process.argv[2]==='--loop-inherited-replace';
+const carryPhase=inherited?8:replacePhase>=0?replacePhase:['--loop-group-stop','--loop-carry-stop','--loop-carry2-stop','--loop-carry3-stop'].indexOf(process.argv[2]);
 const groupStop=carryPhase>=0;
 const loadWork=groupStop || sustained || process.argv[2]==='--loop-load-work';
 if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
@@ -198,9 +200,14 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
     for(const voice of [1,2,3,4])layouts.push({ch:8,voice,pattern:'',effectLength});
   }
   for(const {ch,fmMask,voice,gate,oki,effectLength=63,length=18,volume=8,rest=3,pattern} of layouts){
-    if(groupStop && voice!==1)continue;
+    if(groupStop && (voice!==1 || (inherited && ch!==8)))continue;
     const source=['TRACK FM'+(loadWork ? 1 : ch),'TEMPO 256','INSTR 0','VOL 127',...(gate?['GATE '+gate]:[]),
-      'REST 1',...(sustained ? ['TOGGLE_TABLE'] : []),...Array(sustained ? 104 : 105).fill('NOTE 13, 1'),'END'];
+      'REST 1'];
+    // Switch from three to two ticks at poll 100 so the attack at
+    // poll 108 inherits load without perturbing the manual launches.
+    const notes=Array(105).fill('NOTE 13, 1');
+    if(inherited || sustained)notes[inherited ? 7 : 0]='TOGGLE_TABLE';
+    source.push(...notes,'END');
     for(const [i,kind] of [...pattern].entries()){
       if(kind==='-')continue;
       source.push('TRACK OKI'+(i+1),'TEMPO 256','INSTR 1','VOL '+volume,
@@ -278,18 +285,23 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
           [129,5+i,16<<i,3].forEach((v,j)=>edits[addr+j]=v);
           if(i)slots.effect(i+1,5+i,{loop:true,priority:3});
         }
-        if(replace>=0){
+        if(replace){
           edits[0x1158]=0x22;
           edits[0x1159]=0x9a;
         }
-        const all=slots.loopPairs(score);
-        const phase=carryPhase;
+        let all=slots.loopPairs(score);
+        const phase=carryPhase&3;
         const intervals=[];
         let backlog=0;
-        for(let step=0;step<phase;step++){
-          const prior=sf2cePoll(all[0],step,15,0,!step,backlog);
+        for(let step=0;step<carryPhase;step++){
+          const prior=sf2cePoll(all[0],step&3,15,0,!(step&3),backlog);
           intervals.push(prior.interval);
           backlog=prior.late;
+          if((step&3)===3){
+            const update=clock.advance(score,{effectMask:slots.mask});
+            Array.from(dispatchTick(update,audible,'4.25',[1],1,0,slots));
+            all=slots.loopPairs(score);
+          }
         }
         const nextFrame=clock.advance(score,{effectMask:slots.mask});
         Array.from(dispatchTick(nextFrame,audible,'4.25',[1],1,0,slots));
@@ -309,7 +321,7 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
             const adjusted=pairs.map(([v,start,end])=>
               [v,start+sf2ceRetryShift(at,start,backlog),end+sf2ceRetryShift(at,end,backlog)]);
             const trial={ch,idle,index,pairs:adjusted,stop,patch:edits,intervals,recovered:phase>0 && !backlog};
-            if(replace<0)trials.push(trial);
+            if(!replace)trials.push(trial);
             else if((idle===15 && index===0) || (idle===5 && index===1)){
               for(const priority of [2,3,10])for(const target of all){
                 const {voice}=target;

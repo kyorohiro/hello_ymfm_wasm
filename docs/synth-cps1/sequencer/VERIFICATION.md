@@ -5217,3 +5217,33 @@ FM releases at poll 101, mask $5, this adds 158 clocks before V1 and
 queued update costs when available and otherwise estimates waiting
 costs. Tests cover each recovery phase at 44.1 and 48 kHz. Fresh FM
 attacks with inherited load and repeated requests remain unverified.
+
+### SF2CE second attack with inherited load
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-inherited-attack`.
+Keep the same four synthetic loop launches. After seven three-tick
+notes, all eight FM tracks execute TOGGLE_TABLE at poll 100. Their
+next two-tick attack starts at poll 108 before the CPU has caught up.
+The first interval was 70407 clocks, versus 66911 when the loop
+prediction omitted the toggle. The difference is 8 × 437 clocks,
+consistent with the earlier independent control measurements.
+The remaining intervals were 7211, 6641, 7211, 11569, 6641, 7211 and
+6641 clocks. All eight intervals matched in every capture.
+
+Use 671, 597, 538 and 437 bytes for returning samples and 2048 for
+busy slots. Verify all four busy bits through poll 107 and the exact
+idle mask at 108. Relative to poll 108:
+
+* Group stop ($F2), 28 placements across 11 idle masks. All 332
+  bytes matched. All 28 stops were one clock later than predicted.
+  For all four returning and injection on V1 retry, V4 triggered at
+  +52825 and +60811. The driver wrote $78 at +71210.
+* One-shot ($29), 24 cases using masks $5 and $F, all target slots
+  and priorities 2, 3 and 10. All 368 bytes matched including times
+  through dispatch. For priority 10 targeting V4 with all returning,
+  stop, start and retry occurred at +75875, +76035 and +77362.
+
+The worklet now retains timing for a fresh overloaded attack even
+when it starts late. The four-return V4 replacement test runs at
+44100 and 48000 Hz. This checks one new command per capture, not
+a second request arriving before the first finishes dispatching.

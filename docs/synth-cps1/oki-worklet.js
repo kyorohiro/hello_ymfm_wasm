@@ -240,7 +240,7 @@ class OkiProcessor extends AudioWorkletProcessor {
         item.fadeCommand=null;
         item.fadeCarry=false;
       }
-      const attack=fresh && !this.pollLate && poll.interval>sf2cePeriod;
+      const attack=fresh && !this.loopPhase && poll.interval>sf2cePeriod;
       if(!this.loopPhase)this.attackCycle=attack;
       const recovery=this.loopPhase!==0 && (this.pollLate>0 || this.attackCycle);
       if(precedingStarts && (attack || recovery))

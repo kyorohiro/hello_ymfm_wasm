@@ -319,3 +319,19 @@ test('SF2CE changing gates use the previous release even on a silent REST',()=>{
   }
   assert.equal(trials.reduce((n,t)=>n+t.timing.slice(t.manualPoll+2,300).filter(e=>!e.busy).length,0),1928);
 });
+
+test('SF2CE second attack inherits the table switch and eight intervening scan intervals',()=>{
+  const script=fileURLToPath(new URL('./cps1_fade_probe.mjs',import.meta.url));
+  const trials=mode=>JSON.parse(execFileSync(process.execPath,[script,'--loop-inherited-'+mode]));
+  const stops=trials('stop'), replacements=trials('replace');
+  assert.equal(stops.length,28);
+  assert.equal(replacements.length,24);
+  for(const trial of [...stops,...replacements]){
+    assert.deepEqual(trial.intervals,[70407,7211,6641,7211,11569,6641,7211,6641]);
+  }
+  const first=stops.find(t=>t.idle===15 && t.index===0);
+  assert.deepEqual(first.pairs,[[1,1092,9648],[2,18108,26779],[3,35809,43795],[4,52825,60811]]);
+  assert.equal(first.stop,71209); // Measured $78 at +71210.
+  const high=replacements.find(t=>t.idle===15 && t.voice===4 && t.priority===10);
+  assert.deepEqual(high.times,[75875,76035,77362]);
+});

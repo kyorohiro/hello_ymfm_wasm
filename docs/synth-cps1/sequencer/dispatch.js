@@ -619,7 +619,7 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
   const gates=slots?.fmGates;
   const captureLoopWork=slots?.hasLoops && frame.tickComplete && !frame.subtick;
   const loopFm=captureLoopWork ? new Map() : null;
-  let gateWork;
+  let attackWork;
   if(slots)slots.loopOki.clear();
   if(slots && !loopFm) {
     slots.loopTick=null;
@@ -660,10 +660,10 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
         frame.executionOrder.indexOf('FM'+(2*slots.retry.voice))) yield takeRetry();
     if(gates && item.slot.startsWith('FM')) {
       const ch=Number(item.slot.slice(2))-1;
-      // GATE has no register write, but delays this channel's attack.
-      if(loopFm && item.mnemonic==='GATE') {
-        gateWork ??= new Map();
-        gateWork.set(ch,(gateWork.get(ch) ?? 0)+controlClocks425(item));
+      // GATE and TOGGLE_TABLE delay the attack without a chip write.
+      if(loopFm && (item.mnemonic==='GATE' || item.mnemonic==='TOGGLE_TABLE')) {
+        attackWork ??= new Map();
+        attackWork.set(ch,(attackWork.get(ch) ?? 0)+controlClocks425(item));
       }
       if(item.mnemonic==='REST' || item.mnemonic==='END')gates.delete(ch);
       // Keep the silent interval distinct from a sustained gate. Measured
@@ -771,7 +771,7 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
       // pay for the table lookup. A standalone Key Off does not.
       if(!work)continue;
       const attack=regs.length===7 || regs.length===8;
-      const extra=attack ? (gates.get(ch)?.tableZero ? 32 : 0)+(gateWork?.get(ch) ?? 0) : 0;
+      const extra=attack ? (gates.get(ch)?.tableZero ? 32 : 0)+(attackWork?.get(ch) ?? 0) : 0;
       slots.loopFm.set(ch,work+extra);
     }
   }
