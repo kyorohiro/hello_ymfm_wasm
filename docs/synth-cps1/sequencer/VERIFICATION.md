@@ -4959,5 +4959,24 @@ The worklet now keeps all remaining pairs from a scan that has begun
 writing when a post-END group stop arrives. The 44.1 and 48 kHz tests
 cover ordinary and music-update scans, varying which voice receives
 the request during its retry window. Individual stops and transport
-reset remain separate. Mixed busy and returning companions in the
-same group and overruns spanning multiple scans remain unverified.
+reset remain separate. See the mixed scans below.
+
+### SF2CE group stop with busy companions
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-stop-mixed`.
+Keep one or two companion samples at 2048 bytes. Cover all 22 owner
+and idle mask combinations with at least two returning slots and at
+least one busy owner. Interrupt the lowest or highest returning slot,
+launch the other effects in ascending or descending order respectively,
+and send $F2 during each return in turn on both scan phases.
+
+MAME matched 144 two-return cases (6720 bytes) and 48 three-return
+cases (2592 bytes). The low four bits at $05D9 confirmed the intended
+busy mask. Only idle owners received start and retry pairs. The final
+stop included busy owners too. For example, with V1 busy and V2/V3
+returning on an ordinary scan, the starts occurred at +2378 and +4290
+clocks, each retry followed 719 clocks later, and the stop byte was
+$38. All start and retry offsets matched. Stop error relative to
+poll +16192 ranged from −28 to +24 clocks. Worklet tests check each
+pair and the stop at rounded output frames for 44.1 and 48 kHz.
+Overruns spanning multiple scans remain unverified.

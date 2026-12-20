@@ -150,9 +150,9 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
   });
   await t.test('post-END group stop follows the next poll across SF2CE masks and scan phases',()=>{
     for(const rate of [44100,48000])for(const phase of [0,1])
-      for(let mask=1;mask<16;mask++)for(const joint of [false,true])for(let voice=1;voice<=4;voice++){
+      for(let mask=1;mask<16;mask++)for(let idle=1;idle<=mask;idle++)for(let voice=1;voice<=4;voice++){
         const bit=1<<(voice-1);
-        if(!(mask&bit) || (joint && mask===bit))continue;
+        if((mask&idle)!==idle || !(idle&bit))continue;
         globalThis.sampleRate=rate;
         globalThis.currentFrame=0;
         const audio=new Processor(),slots=new OkiSlots425(),writes=[];
@@ -162,7 +162,7 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
         send({rom,epoch:1});
         for(let i=0;i<4;i++)if(mask&(1<<i)){
           slots.effect(i+1,1,{loop:true});
-          if(!joint && i+1!==voice)send({commands:[129,16<<i]});
+          if(!(idle&(1<<i)))send({commands:[129,16<<i]});
         }
         audio.setLoops(slots.loopPairs(null));
         audio.loopPhase=(phase+3)%4;
@@ -179,10 +179,15 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
         const output=[[new Float32Array(1),new Float32Array(1)]];
         for(;currentFrame<end+16;globalThis.currentFrame++)audio.process([],output);
         const expected=[];
-        for(let v=1;v<=8;v<<=1)if((joint?mask:bit)&v)
-          expected.push(129,v<<4,129,v<<4);
-        assert.deepEqual(writes.map(row=>row[1]),[...expected,mask<<3]);
-        assert.equal(writes.at(-1)[0],end);
+        let preceding=0;
+        for(let v=1;v<=4;v++)if(idle&(1<<(v-1))){
+          const {clocks,retry}=sf2ceLoopTiming({voice:v},preceding++,phase,mask,false);
+          for(const time of [clocks,clocks+retry]){
+            const frame=Math.round(time*rate/3579545);
+            expected.push([frame,129],[frame,8<<v]);
+          }
+        }
+        assert.deepEqual(writes,[...expected,[end,mask<<3]]);
         assert.equal(audio.chip.readStatus()&15,0);
         messages.length=0;
       }

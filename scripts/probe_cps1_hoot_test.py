@@ -62,7 +62,9 @@ class EdgeLfoTest(unittest.TestCase):
         rows.insert(7,event(3207,'0179 SEND 800180 F2'))
         rows += [event(13870,'0044 R F008 F2'),event(16192,'05CC W F002 18')]
         log = '\n'.join(rows)
-        trial = dict(joint=True,timing=dict(pairs=[[934,1653],[2846,3565]],pollToStop=16192))
+        trial = dict(joint=True,returning=[1,2],timing=dict(pairs=[[934,1653],[2846,3565]],pollToStop=16192))
+        with self.assertRaisesRegex(ValueError,'busy mask'):
+            check_stop_load(log.replace('F002 FC','F002 F8'),trial)
         check_retry_stop(log,'middle',2,1)
         self.assertEqual(check_stop_load(log,trial),(12627,0))
         with self.assertRaises(ValueError):

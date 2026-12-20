@@ -7,7 +7,8 @@ import {PlaybackClock} from '../docs/synth-cps1/sequencer/audition-clock.js';
 import {dispatchTick} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {OkiSlots200,OkiSlots425} from '../docs/synth-cps1/sequencer/oki-audition.js';
 
-const joint=process.argv.includes('--stop-joint');
+const mixed=process.argv.includes('--stop-mixed');
+const joint=mixed || process.argv.includes('--stop-joint');
 const loadStop=joint || process.argv.includes('--stop-load');
 const retryStop=loadStop || process.argv.includes('--stop-retry');
 const boundary=retryStop || process.argv.includes('--stop-boundary');
@@ -15,7 +16,7 @@ const stopPending=boundary || process.argv.includes('--stop-pending');
 const interrupted=stopPending || process.argv.includes('--interrupt-effects');
 const multi=interrupted || process.argv.includes('--multi-effects');
 const looping=multi || process.argv.includes('--loop-effects');
-function trial(early,voice,loop,tie,stagger,effect,voices=[voice],interruptBytes=0,stopPhase='before'){
+function trial(early,voice,loop,tie,stagger,effect,voices=[voice],interruptBytes=0,stopPhase='before',returnMask=0){
   const version=early?'2.00':'4.25',base=early?0x1f16:0x23b6;
   const phrases=[1,2,3,4];
   const okiInstrumentTable=Uint8Array.from([0,...phrases].flatMap(i=>[128,i,0,0]));
@@ -58,18 +59,20 @@ function trial(early,voice,loop,tie,stagger,effect,voices=[voice],interruptBytes
     const i=indices.indexOf(u-4);
     if(effect && i>=0)emit(slots.effect(voices[i],5+indices[i],{loop:looping,priority:early?8:1}));
   }
+  const idleMask=joint?(returnMask || slots.mask):1<<(voice-1);
+  const returning=voices.filter(v=>idleMask & (1<<(v-1))).sort((a,b)=>a-b);
   let timing;
   if(stopPending){
     const restart=interruptBytes===440?15:14;
     if(loadStop){
-      const pairs=(joint?[...voices].sort((a,b)=>a-b):[voice]).map((v,i)=>{
+      const pairs=returning.map((v,i)=>{
         const {clocks,retry}=sf2ceLoopTiming({voice:v},i,restart===14?1:0,slots.mask,false);
         return [clocks,clocks+retry];
       });
       timing={pairs,pollToRetry:pairs[0][1],pollToStop:sf2cePeriod+sf2ceGroupStopOffset};
     }
     if(retryStop || stopPhase==='late' || stopPhase==='after'){
-      for(const group of slots.poll(slots.sent(),joint?0:15 ^ (1<<(voice-1))))
+      for(const group of slots.poll(slots.sent(),15 ^ idleMask))
         for(const byte of group.commands)expected.push([restart,byte]);
     }
     const stopUpdate=retryStop?restart:{before:13,marker:14,late:14,after:15}[stopPhase];
@@ -89,12 +92,12 @@ function trial(early,voice,loop,tie,stagger,effect,voices=[voice],interruptBytes
     }
     for(const byte of slots.stop())expected.push([103,byte]);
   }
-  const result={joint,timing,loadStop,stopPhase,stopPending,interruptBytes,voices,looping,early,voice,loop,tie,stagger,effect,patch,expected,ends,endPC,lengths:interruptBytes?[...Array(6).fill(2048),interruptBytes,...(loadStop?[2048,2048,2048]:[])]:Array(4+voices.length).fill(2048)};
+  const result={joint,returning,timing,loadStop,stopPhase,stopPending,interruptBytes,voices,looping,early,voice,loop,tie,stagger,effect,patch,expected,ends,endPC,lengths:interruptBytes?[...Array(6).fill(2048),interruptBytes,...(loadStop?[2048,2048,2048]:[])]:Array(4+voices.length).fill(2048)};
   if(joint){
     const shift=interruptBytes===440?45:0;
-    result.lengths[5]=520+shift;
-    result.lengths[8]=336+shift;
-    result.lengths[9]=258+shift;
+    // Leave busy companions at 2048 bytes. Shorter samples expire together.
+    for(const [i,length] of [520,336,258].entries())
+      if(returning.includes(voices[i+1]))result.lengths[indices[i+1]+4]=length+shift;
   }
   return result;
 }
@@ -103,10 +106,14 @@ const cases=[];
 if(joint){
   for(const bytes of [400,440])for(let mask=1;mask<16;mask++){
     const voices=[1,2,3,4].filter(v=>mask & (1<<(v-1)));
-    if(voices.length<2)continue;
-    for(const order of [voices,[...voices].reverse()]){
-      const base=trial(false,order[0],false,false,false,true,order,bytes,'middle');
-      for(let stopIndex=0;stopIndex<voices.length;stopIndex++)cases.push({...base,stopIndex});
+    for(let idle=mixed?1:mask;idle<=(mixed?mask-1:mask);idle++){
+      if((mask & idle)!==idle || !(idle & (idle-1)))continue;
+      for(const direction of [voices,[...voices].reverse()]){
+        const target=direction.find(v=>idle & (1<<(v-1)));
+        const order=[target,...direction.filter(v=>v!==target)];
+        const base=trial(false,target,false,false,false,true,order,bytes,'middle',idle);
+        for(let stopIndex=0;stopIndex<base.returning.length;stopIndex++)cases.push({...base,stopIndex});
+      }
     }
   }
 }else if(loadStop){
