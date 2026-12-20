@@ -150,9 +150,9 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
   });
   await t.test('post-END group stop follows the next poll across SF2CE masks and scan phases',()=>{
     for(const rate of [44100,48000])for(const phase of [0,1])
-      for(let mask=1;mask<16;mask++)for(let idle=1;idle<=mask;idle++)for(let voice=1;voice<=4;voice++){
-        const bit=1<<(voice-1);
-        if((mask&idle)!==idle || !(idle&bit))continue;
+      for(let mask=1;mask<16;mask++)for(let idle=1;idle<=mask;idle++)for(let voice=0;voice<=4;voice++){
+        // Zero requests the stop just after the last retry.
+        if((mask&idle)!==idle || (voice && !(idle&(1<<(voice-1)))))continue;
         globalThis.sampleRate=rate;
         globalThis.currentFrame=0;
         const audio=new Processor(),slots=new OkiSlots425(),writes=[];
@@ -170,8 +170,8 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
         audio.scheduleScan();
         audio.untilPoll=audio.pollFrames;
         const [first,retry]=audio.scan.filter(e=>e.group.voice===voice);
-        const at=first.delay+1;
-        assert.ok(at<retry.delay);
+        const at=voice?first.delay+1:audio.scan.at(-1).delay+1;
+        if(voice)assert.ok(at<retry.delay);
         const original=audio.chip.command.bind(audio.chip);
         audio.chip.command=byte=>{writes.push([currentFrame+1,byte]);original(byte);};
         send({sequenceFrame:at,batch:{commands:slots.stop(),loops:[],groupStop:true}});

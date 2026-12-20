@@ -8,7 +8,8 @@ import {dispatchTick} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {OkiSlots200,OkiSlots425} from '../docs/synth-cps1/sequencer/oki-audition.js';
 
 const mixed=process.argv.includes('--stop-mixed');
-const joint=mixed || process.argv.includes('--stop-joint');
+const complete=process.argv.includes('--stop-complete');
+const joint=complete || mixed || process.argv.includes('--stop-joint');
 const loadStop=joint || process.argv.includes('--stop-load');
 const retryStop=loadStop || process.argv.includes('--stop-retry');
 const boundary=retryStop || process.argv.includes('--stop-boundary');
@@ -103,7 +104,13 @@ function trial(early,voice,loop,tie,stagger,effect,voices=[voice],interruptBytes
 }
 
 const cases=[];
-if(joint){
+if(complete){
+  for(const bytes of [400,440])for(let mask=1;mask<16;mask++){
+    const voices=[1,2,3,4].filter(v=>mask & (1<<(v-1)));
+    const base=trial(false,voices[0],false,false,false,true,voices,bytes,'complete');
+    cases.push({...base,stopIndex:voices.length-1});
+  }
+}else if(joint){
   for(const bytes of [400,440])for(let mask=1;mask<16;mask++){
     const voices=[1,2,3,4].filter(v=>mask & (1<<(v-1)));
     for(let idle=mixed?1:mask;idle<=(mixed?mask-1:mask);idle++){

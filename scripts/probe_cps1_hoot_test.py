@@ -52,6 +52,16 @@ class EdgeLfoTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_stop_load('\n'.join(bad),trial)
 
+    def test_stop_after_last_retry(self):
+        def log(delay):
+            return '\n'.join(f'CPS1BUS 0 {t*10**18//3579545} {event}' for t,event in [
+                (904,'06DB W F002 85'),(934,'06E1 W F002 10'),(1627,'06F6 W F002 85'),
+                (1653,'06FB W F002 10'),(1653+delay,'0165 SEND 800180 F2'),
+                (13872,'0044 R F008 F2'),(16207,'05CC W F002 08')])
+        check_retry_stop(log(90),'complete')
+        with self.assertRaises(ValueError):
+            check_retry_stop(log(91),'complete')
+
     def test_joint_stop_checks_each_trigger_and_injection_slot(self):
         def event(clk, text):
             return f'CPS1BUS 0 {clk*10**18//3579545} {text}'

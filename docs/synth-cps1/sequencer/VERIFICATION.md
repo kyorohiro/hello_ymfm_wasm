@@ -4980,3 +4980,21 @@ $38. All start and retry offsets matched. Stop error relative to
 poll +16192 ranged from −28 to +24 clocks. Worklet tests check each
 pair and the stop at rounded output frames for 44.1 and 48 kHz.
 Overruns spanning multiple scans remain unverified.
+
+### SF2CE group stop just after the final retry
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-stop-complete`.
+Start the owned loops in ascending order, expire them together, and arm
+the host tap on the final $06FB write. Send $F2 at $0165, 90 clocks
+later. Check all 15 nonempty masks on ordinary and music-update scans.
+
+All 30 MAME runs matched the expected 1236 bytes at $F002. In the
+ordinary V1 case, relative to the $05D9 status read, the last retry was
+at +1653, host write at +1743, latch read at +13872 and stop at +16207.
+The stop error across masks ranged from −36 to +30 clocks relative
+to +16192. The worklet previously stopped immediately once its retry
+queue emptied. It now remembers the return until the next poll and
+schedules a group stop on the same boundary as an in-flight retry.
+Tests request the stop one output frame after the final retry at both
+44.1 and 48 kHz. Requests near the next latch read and scans spanning
+timer overruns are outside this measurement.
