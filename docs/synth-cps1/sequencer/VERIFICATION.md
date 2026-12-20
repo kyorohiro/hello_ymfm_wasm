@@ -4556,3 +4556,44 @@ poll times and 2304 read-to-trigger offsets (ticks 48 through 84).
 Live and replay paths agreed. Idle-loop corrections were fitted to these
 same traces. This does not verify arbitrary glide intervals, other
 startup phases or PCM waveform equality.
+
+### SF2CE reversal rates
+
+Run the longer glide test above and repeat with `--rate-redirect-lfo`
+for rates 16 and 64. The additional 96 runs matched 54298 ordered
+non-timer writes by update, 5088 trigger decisions, 2208 relative poll
+times and 2304 poll-to-start offsets. The earlier 96 runs still matched.
+
+For these two-step pitch moves the rising leg finishes after 256/rate
+driver updates and the falling leg takes one more. Count updates even
+when the score tick has not advanced. For TEMPO 160, target 8, a
+12-tick wait, OKI1 writing and 300 bytes, OKI2 starts 5206 clocks
+after the read at update 58 for rate 16 and 4524 for rate 64. The
+682-clock difference is the continuing downward step.
+
+The calculation now accumulates work between polls instead of looking
+up one array per score. Some costs are constrained only modulo the
+42-clock idle cycle (including the rising finish represented by 683).
+Do not infer an absolute instruction count from those residues. Limit
+the prediction to the four tested rates, two tempos and this track load.
+
+### SF2CE host start frames
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --timer-frames`.
+Send the same song command at MAME probe frames 31 through 38 instead
+of 30. Use the forward FM2 command order and sweep 13355 through
+13361 clocks before service. Observe register $14 relative to OKI3
+at update 18, then check the status bit and Stop at update 30.
+
+| Command frame | First observed service before trigger | Stops in 7 runs |
+| --- | ---: | ---: |
+| 31 | 13358 | 4 |
+| 32, 35 | 13360 | 2 each |
+| 33, 34, 36, 37, 38 | Not reached | 0 each |
+
+In 8 runs, service added 570 clocks and 1427 nibbles elapsed before
+the next poll. All issued Stop. In 48 runs, 1428 nibbles elapsed and
+the 714-byte phrase had finished. These are reference observations,
+not browser matches. The score alone cannot identify the host command
+phase. Keep the browser's frame-30 calibration (13356) and do not
+apply the alternative thresholds globally.

@@ -2,11 +2,27 @@
 """ROM-free checks for 1941 and SF2CE status and ownership probes."""
 import unittest
 
-from probe_cps1_hoot import bank_reads, check_fade_boundary, check_edge_lfo, check_repeat_lfo, check_rhythm_lfo
+from probe_cps1_hoot import check_timer_edge_lfo, bank_reads, check_fade_boundary, check_edge_lfo, check_repeat_lfo, check_rhythm_lfo
 from probe_cps1_hoot import check_loop_work425, check_loop_fade425, check_loop_phase425, check_joint425, check_joint_repeats425, preview_offsets, check_retry425, check_loop425, check_concurrent200, check_loop200, stop_trace, verify_stops, verify_effect, check_priority, check_extended, extended_cases, check_song, check_multi
 
 
 class EdgeLfoTest(unittest.TestCase):
+    def test_timer_phase_and_stop_are_checked_separately(self):
+        rows = ['CPS1BUS 0 0 00CA W D047 00'] * 18
+        rows += ['CPS1BUS 0 0 05D9 R F002 F0', 'CPS1BUS 0 0 00CA W D047 00',
+                 'CPS1BUS 0 1 0000 W F000 14', 'CPS1BUS 0 2 0000 W F001 15',
+                 f'CPS1BUS 0 {13928*10**18//3579545} 06E1 W F002 40']
+        rows += ['CPS1BUS 0 0 00CA W D047 00'] * 11
+        rows += ['CPS1BUS 0 192300000000000000 05D9 R F002 F4',
+                 'CPS1BUS 0 0 00CA W D047 00', 'CPS1BUS 0 0 06BD W F002 20']
+        trial = dict(work=3934, lengths=[301,600,714,2350])
+        log = '\n'.join(rows)
+        self.assertEqual(check_timer_edge_lfo(log, trial, 13358), (13928,1427,True))
+        with self.assertRaises(ValueError):
+            check_timer_edge_lfo(log, trial, 13360)
+        with self.assertRaises(ValueError):
+            check_timer_edge_lfo('\n'.join(rows[:-1]), trial, 13358)
+
     def test_separate_voice_polls(self):
         rows = []
         for tick in range(43):

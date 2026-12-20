@@ -2207,11 +2207,13 @@ def check_repeat_lfo(log, trial):
         raise ValueError(f'OKI repeated starts {starts}, polls {masks} vs {expected}')
 
 
-def check_timer_edge_lfo(log, trial):
+def check_timer_edge_lfo(log, trial, threshold=13356):
     # Compare the timer register write to the trigger independently
     # of the Stop prediction and of the command ordering check.
     update = -1
     reg = poll = timer = trigger = None
+    later = busy = None
+    stopped = False
     for line in log.splitlines():
         if not line.startswith('CPS1BUS '):
             continue
@@ -2222,11 +2224,15 @@ def check_timer_edge_lfo(log, trial):
         # The status read precedes the update marker.
         if (pc, op, port) == ('05D9', 'R', 'F002') and update == 17:
             poll = t
+        if update == 29 and (pc, op, port) == ('05D9', 'R', 'F002'):
+            later, busy = t, bool(int(value,16) & 4)
+        if update == 30 and (pc, op, port) == ('06BD', 'W', 'F002'):
+            stopped |= bool(int(value,16) & 32)
         if update != 18:
             continue
         if port == 'F000' and op == 'W':
             reg = int(value, 16)
-        if port == 'F001' and op == 'W' and reg == 20 and poll and timer is None:
+        if port == 'F001' and op == 'W' and reg == 20 and poll is not None and timer is None:
             timer = t
         if (pc, op, port) == ('06E1', 'W', 'F002') and int(value, 16) >> 4 == 4:
             trigger = t
@@ -2234,8 +2240,29 @@ def check_timer_edge_lfo(log, trial):
         raise ValueError('Missing timer or OKI3 timestamp')
     base = 9424 + trial['work']
     elapsed = round((trigger-poll)*3579545/10**18)
-    if (timer < trigger) != (base >= 13356) or elapsed != base + 570*(timer < trigger):
+    if (timer < trigger) != (threshold is not None and base >= threshold) or elapsed != base + 570*(timer < trigger):
         raise ValueError(f'Unexpected OKI3 service at {base}: {elapsed} clocks')
+    if later is None:
+        raise ValueError('Missing OKI3 status at update 30')
+    nibbles = later*7575//10**18 - trigger*7575//10**18
+    if busy != (nibbles < 2*trial['lengths'][2]) or stopped != busy:
+        raise ValueError(f'Unexpected OKI3 Stop after {nibbles} nibbles')
+    return elapsed, nibbles, stopped
+
+
+def verify_timer_frames(root):
+    # Characterize the reference only. The browser has no host video frame.
+    trials = json.loads(subprocess.check_output(['node', scripts/'cps1_lfo_probe.mjs', '--timer-edge-lfo']))
+    by_work = {}
+    for trial in trials:
+        by_work.setdefault(trial['work'], trial)
+    for frame, threshold in enumerate([13358,13360,None,None,13360,None,None,None], 31):
+        for base in range(13355,13362):
+            trial = by_work[base-9424]
+            batch = dict(patch=trial['patch'], fmTrace=True, lengths=trial['lengths'], songFrame=frame)
+            log = run(root, 'sf2ce', 1, batch)
+            elapsed, nibbles, stopped = check_timer_edge_lfo(log, trial, threshold)
+            print(f'frame={frame} base={base} start={elapsed} nibbles={nibbles} stop={int(stopped)}', flush=True)
 
 
 def check_rhythm_lfo(log, trial):
@@ -2921,10 +2948,13 @@ if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[2] == '--oki-controls':
         verify_oki_controls(Path(sys.argv[1]).resolve())
         sys.exit(0)
+    if len(sys.argv) == 3 and sys.argv[2] == '--timer-frames':
+        verify_timer_frames(Path(sys.argv[1]).resolve())
+        sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] == '--pan':
         verify_fm(Path(sys.argv[1]).resolve(), 'pan')
         sys.exit(0)
-    if len(sys.argv) == 3 and sys.argv[2] in ('--tie-lfo','--phase-lfo','--multi-lfo','--oki-lfo','--restart-lfo','--edge-lfo','--repeat-lfo','--stop-lfo','--mask-lfo','--rhythm-lfo','--cycles-lfo','--loads-lfo','--tempo-lfo','--tempo-loads-lfo','--fraction-lfo','--writer-lfo','--handoff-lfo','--mixed-tempo-lfo','--fm-writer-lfo','--fm-pair-lfo','--fm-group-lfo','--mixed-group-lfo','--timer-edge-lfo','--redirect-lfo','--long-redirect-lfo','--slide-lfo'):
+    if len(sys.argv) == 3 and sys.argv[2] in ('--tie-lfo','--phase-lfo','--multi-lfo','--oki-lfo','--restart-lfo','--edge-lfo','--repeat-lfo','--stop-lfo','--mask-lfo','--rhythm-lfo','--cycles-lfo','--loads-lfo','--tempo-lfo','--tempo-loads-lfo','--fraction-lfo','--writer-lfo','--handoff-lfo','--mixed-tempo-lfo','--fm-writer-lfo','--fm-pair-lfo','--fm-group-lfo','--mixed-group-lfo','--timer-edge-lfo','--redirect-lfo','--long-redirect-lfo','--rate-redirect-lfo','--slide-lfo'):
         verify_fm(Path(sys.argv[1]).resolve(), 'lfo', sys.argv[2])
         sys.exit(0)
     if len(sys.argv) == 3 and sys.argv[2] == '--lfo':
@@ -2986,6 +3016,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--pitch-range | --pitch-levels | --tie-levels | --tie-lfo | --phase-lfo | --multi-lfo | --oki-lfo | --restart-lfo | --edge-lfo | --repeat-lfo | --stop-lfo | --mask-lfo | --rhythm-lfo | --cycles-lfo | --loads-lfo | --tempo-lfo | --tempo-loads-lfo | --fraction-lfo | --writer-lfo | --handoff-lfo | --mixed-tempo-lfo | --fm-writer-lfo | --fm-pair-lfo | --fm-group-lfo | --mixed-group-lfo | --timer-edge-lfo | --redirect-lfo | --long-redirect-lfo | --slide-lfo | --glide-tempo | --glide-floor | --tie-glide | --retarget-glide | --retarget-intervals | --break-keys | --break-flags | --loop-counters | --bank-branches | --banks | --fade-boundary425 | --levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-loop-mixed-work425 | --oki-loop-changing-gates425 | --oki-loop-gate-work425 | --oki-loop-independent-work425 | --oki-loop-sparse-work425 | --oki-loop-light-work425 | --oki-loop-song-work425 | --oki-loop-shift-work425 | --oki-loop-sustained-work425 | --oki-loop-load-work425 | --oki-loop-rhythm-work425 | --oki-loop-work425 | --oki-loop-fade425 | --oki-loop-phase425 | --oki-joint425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--pitch-range | --pitch-levels | --tie-levels | --tie-lfo | --phase-lfo | --multi-lfo | --oki-lfo | --restart-lfo | --edge-lfo | --repeat-lfo | --stop-lfo | --mask-lfo | --rhythm-lfo | --cycles-lfo | --loads-lfo | --tempo-lfo | --tempo-loads-lfo | --fraction-lfo | --writer-lfo | --handoff-lfo | --mixed-tempo-lfo | --fm-writer-lfo | --fm-pair-lfo | --fm-group-lfo | --mixed-group-lfo | --timer-edge-lfo | --timer-frames | --redirect-lfo | --long-redirect-lfo | --rate-redirect-lfo | --slide-lfo | --glide-tempo | --glide-floor | --tie-glide | --retarget-glide | --retarget-intervals | --break-keys | --break-flags | --loop-counters | --bank-branches | --banks | --fade-boundary425 | --levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --tempo-conflicts | --bus | --oki-busy | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-loop-mixed-work425 | --oki-loop-changing-gates425 | --oki-loop-gate-work425 | --oki-loop-independent-work425 | --oki-loop-sparse-work425 | --oki-loop-light-work425 | --oki-loop-song-work425 | --oki-loop-shift-work425 | --oki-loop-sustained-work425 | --oki-loop-load-work425 | --oki-loop-rhythm-work425 | --oki-loop-work425 | --oki-loop-fade425 | --oki-loop-phase425 | --oki-joint425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

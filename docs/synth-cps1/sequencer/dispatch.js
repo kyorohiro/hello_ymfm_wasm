@@ -371,33 +371,42 @@ function shortGlide425(note,tempo){
     residues:fast?(down?[13,18,-2]:[-1,7,-2,8]):(down?[6,-4,-22]:[13,-15,-14])};
 }
 
-// Each pair is [fall then rise, rise then fall]. Measured idle-loop
-// corrections per three ticks, indexed by tempo / first wait / rate.
-const reversalResidues425={
-  '160/6/8':[[6,7,-4,-13,-2,-13,-13,-13,9,11],[13,-14,-15,8,-2,8,8,8,-12,-2]],
-  '160/6/32':[[6,-15,-4,20],[13,19,-15,-14]],
-  '160/12/8':[[6,7,7,7,7,-13,-13,-13,9,9,9,9],[13,-14,-14,-14,17,8,8,8,-12,-12,-12,-12,8]],
-  '160/12/32':[[6,-15,-1,-1,7,9],[13,19,-1,-1,17,8,-12]],
-  '224/6/8':[[13,-21,7,9,-2,9,9,-2,9,9,9,-11],[-1,0,17,-12,-2,-12,-12,-2,-12,-12,-12,-12,-12]],
-  '224/6/32':[[13,-21,7,9],[-1,0,17,-12,8]],
-  '224/12/8':[[13,-21,14,-21,7,9,9,-2,9,9,9,9,9],[-1,0,14,0,17,-12,-12,-2,-12,-12,-12,-12,-12]],
-  '224/12/32':[[13,-21,-18,-9,7,9],[-1,0,16,-9,17,-12,8]],
-};
-
+// SF2CE, FM1 tied 10 -> 8/12 -> 10. Accumulate measured FM work
+// between OKI polls, including driver updates without a score tick.
 function reversal425(note,rate,tempo){
   const wait=note.durationTicks,down=(note.bytes[0]&31)===8;
   if(wait===3 && rate===32)return shortGlide425(note.bytes[0],tempo);
-  const residues=reversalResidues425[tempo+'/'+wait+'/'+rate]?.[down?0:1];
-  if(!residues)return null;
+  if(![6,12].includes(wait) || ![8,16,32,64].includes(rate) || ![160,224].includes(tempo))return null;
   const reverse=Math.ceil(wait*256/tempo);
-  const updates=reverse+256/rate+(down?0:1);
-  // Relative to held FM1. OKI2–4 only retrigger every sixth tick or less.
-  function cost(tick,elapsed){
+  const span=256/rate;
+  const updates=reverse+span+Number(!down);
+  // Measured against held FM1. The descending path has one extra update.
+  function glide(elapsed,falling){
+    const end=span+Number(falling);
+    if(elapsed>end)return 0;
+    if(elapsed===end)return falling?702:683;
+    return falling?682:661;
+  }
+  function cost(elapsed){
     if(!elapsed)return down?-134:-127;
-    if(tick<48+wait)return -59+(elapsed>256/rate?0:down?682:661);
-    if(tick===48+wait)return down?7180:7169;
-    if(elapsed>updates)return 0;
-    return elapsed===updates?702:down?661:682;
+    if(elapsed<reverse)return -59+glide(elapsed,down);
+    if(elapsed===reverse)return down?7180:7169;
+    return glide(elapsed-reverse,!down);
+  }
+  // Before the return, a tied wait also changes the idle-loop remainder.
+  // TEMPO returns to 256 after 24 score ticks.
+  const at=t=>Math.ceil(Math.min(t,24)*256/tempo)+Math.max(t-24,0);
+  const residues=[];
+  for(let t=0;t<39;t+=3){
+    const first=at(t),next=at(t+3),steps=next-first;
+    let work=0;
+    if(t===0)work=(tempo===160?8:-17)+(down?0:7);
+    else if(t===wait)work=down?-2:-13;
+    else if(t<wait)work=({3:-9,4:16,5:-1})[steps];
+    for(let u=first;u<next;u++){
+      if(u!==0 && u!==reverse)work+=u<reverse?glide(u,down):glide(u-reverse,!down);
+    }
+    residues.push(work%42);
   }
   return {redirect:true,returnTick:48+wait,updates,residues,cost};
 }
@@ -534,7 +543,7 @@ function rhythmPoll425(rows,slots,phrases,state) {
       duration===48 ? (continuation?8006:sustaining?8049:971) : tied?317:376;
     // TEMPO delays only the starts not yet serviced in this pass.
     const writes=writers.filter(v=>v<=i+1).length;
-    const pitchCost=i && slide ? slide.cost?.(duration,update-48) ?? (duration===48?slide.attack:duration===54?slide.later??0:0) : 0;
+    const pitchCost=i && slide ? slide.cost?.(update-48) ?? (duration===48?slide.attack:duration===54?slide.later??0:0) : 0;
     const fmWrites=fmWriters.filter(n=>n<=2*i).length;
     const beforeService=1762+pitchCost+904*writes+894*fmWrites+1515*i+lead+930*earlier+
       784*ended+extra+(i?fmWork:0);
