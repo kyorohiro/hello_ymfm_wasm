@@ -158,7 +158,8 @@ const songShift=light || process.argv[2]==='--loop-song-work';
 const shifted=songShift || process.argv[2]==='--loop-shift-work';
 const sustained=shifted || process.argv[2]==='--loop-sustained-work';
 const inherited=['--loop-inherited-stop','--loop-inherited-replace'].includes(process.argv[2]);
-const joint=process.argv[2]==='--loop-joint-effects';
+const beforeRead=process.argv[2]==='--loop-before-read';
+const joint=beforeRead || process.argv[2]==='--loop-joint-effects';
 const replacePhase=joint ? 0 : ['--loop-replace','--loop-replace1','--loop-replace2','--loop-replace3'].indexOf(process.argv[2]);
 const replace=replacePhase>=0 || process.argv[2]==='--loop-inherited-replace';
 const carryPhase=inherited?8:replacePhase>=0?replacePhase:['--loop-group-stop','--loop-carry-stop','--loop-carry2-stop','--loop-carry3-stop'].indexOf(process.argv[2]);
@@ -324,20 +325,23 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
             const trial={ch,idle,index,pairs:adjusted,stop,patch:edits,intervals,recovered:phase>0 && !backlog};
             if(joint){
               if(idle!==15 || index!==0)continue;
-              for(const secondIndex of [1,2,3]){
+              for(const secondIndex of beforeRead ? [0] : [1,2,3]){
                 const secondAt=adjusted[secondIndex][2]-26;
                 const read=nextLatch(secondAt,0);
-                const shifted=adjusted.map(([v,a,b])=>[v,a+sf2ceRetryShift(secondAt,a),b+sf2ceRetryShift(secondAt,b)]);
+                const shifted=beforeRead ? adjusted : adjusted.map(([v,a,b])=>[v,a+sf2ceRetryShift(secondAt,a),b+sf2ceRetryShift(secondAt,b)]);
                 for(const voice of [1,4])for(const priority of [2,3,9,10,11]){
                   const patch={...edits,0x1158:0x22,0x1159:0x9a,0x115a:0x22,0x115b:0x9e};
                   [128,9,128,10,128,10,8<<voice,priority].forEach((v,j)=>patch[0x229a+j]=v);
                   const model=new OkiSlots425();
                   for(const v of [1,4])model.effect(v,v+4,{priority:3,loop:true});
-                  const first={group:all[3],commands:model.effect(4,9,{priority:10}),equal:false};
+                  const first=!beforeRead && {group:all[3],commands:model.effect(4,9,{priority:10}),equal:false};
                   const second={group:all[voice-1],commands:model.effect(voice,10,{priority}),
                     equal:!model.slots[voice-1].saved};
-                  const writes=sf2ceJointEffects(stop,first,second,poll,read).map(({commands,times})=>({commands,times}));
-                  trials.push({...trial,patch,voice,priority,secondIndex,shared:read<poll.interval,pairs:shifted,writes});
+                  const effects=beforeRead ? (second.commands.length ? [{...second,
+                    times:sf2ceReplacementTiming(stop,second.group,second.equal,0,1)}] : [])
+                    : sf2ceJointEffects(stop,first,second,poll,read);
+                  const writes=effects.map(({commands,times})=>({commands,times}));
+                  trials.push({...trial,patch,voice,priority,beforeRead,secondIndex,shared:read<poll.interval,pairs:shifted,writes});
                 }
               }
               continue;

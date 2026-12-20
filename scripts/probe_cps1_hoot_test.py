@@ -66,6 +66,20 @@ class EdgeLfoTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_overrun_stop(bad,trial,1)
 
+    def test_overwritten_effect_requires_no_intervening_read(self):
+        trial=dict(pairs=[[1,1092,9046]],index=0,secondIndex=0,beforeRead=True,
+                   shared=True,writes=[])
+        rows=[(0,'05D9 R F002 FE'),(1062,'06DB W F002 85'),(1092,'06E1 SEND 800180 29'),
+              (1092,'06E1 W F002 10'),(9020,'06F6 SEND 800180 2A'),(9020,'06F6 W F002 85'),
+              (9046,'06FB W F002 10'),(13862,'0044 R F008 2A')]
+        rows.extend((t,'05D9 R F002 FF') for t in (20000,30000,40000,50000))
+        def log(events):
+            return '\n'.join(f'CPS1BUS 0 {t*10**18//3579545} {event}' for t,event in sorted(events))
+        self.assertEqual(check_overrun_stop(log(rows),trial,1),4)
+        for extra in [(5000,'0044 R F008 29'),(5000,'0044 R F008 00'),(21000,'06BD W F002 40')]:
+            with self.assertRaises(ValueError):
+                check_overrun_stop(log(rows+[extra]),trial,1)
+
     def test_replacement_returns_on_first_idle_poll(self):
         trial = dict(pairs=[[1,1092,9046]],index=0,voice=1,resume=True,
                      commands=[8,137,16,137,16],times=[33018,33178,33935])

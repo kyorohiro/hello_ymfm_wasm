@@ -74,7 +74,7 @@ export function createSequenceApi(host) {
       report = slots ? (ticket,busy,local)=>{
         if (ticket!==slots.ticket) return;
         if (local?.restarts.length) recordEffects(local.restarts,'Effect restart');
-        const starts=slots.poll(ticket,busy,local?.mask,local?.resumed);
+        const starts=slots.poll(ticket,busy,local?.mask,local?.resumed,local?.overwrite);
         sendEffects(starts,'Effect restart');
       } : null;
       const current = ++generation;
@@ -162,7 +162,7 @@ export function createSequenceApi(host) {
       effect(target,phrase,settings={}) {
         requireDriver();
         if (!phrases.includes(phrase)) throw Error('Empty OKI phrase');
-        const oneShot=!earlyOki && !settings.loop && slots.loopPairs(score).length===4 ? target : undefined;
+        const oneShot=earlyOki ? undefined : slots.oneShotRequest(target,phrase,{attenuation,...settings});
         const commands=slots.effect(target,phrase,{attenuation,...settings});
         if (commands.length && earlyOki) clock.cancelOkiStart(target);
         if (slots.deferred) host.write([],[],slots.sent(),slots.loopPairs(score,fade?.state));

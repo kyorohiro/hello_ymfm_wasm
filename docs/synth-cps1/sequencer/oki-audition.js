@@ -146,6 +146,12 @@ export class OkiSlots425 {
     const commands = this.start(effect);
     return commands.concat(commands.slice(-2));
   }
+  // Keep the raw request even if speculative host priority rejects it.
+  // Only the audio clock knows whether an earlier request was read.
+  oneShotRequest(voice,phrase,{priority=1,loop=false,attenuation=0}={}) {
+    if(loop || !this.slots.every(slot=>slot.saved && slot.active))return;
+    return {voice,phrase,priority,attenuation,savedPriority:this.slots[voice-1]?.saved?.priority};
+  }
   effect(voice,phrase,{priority=1,loop=false,attenuation=0}={}) {
     okiStartBytes(phrase,voice,attenuation);
     if (!Number.isInteger(priority) || priority<0 || priority>255 || typeof loop!=='boolean')
@@ -170,8 +176,16 @@ export class OkiSlots425 {
     slot.priority=priority;
     return this.startEffect(effect);
   }
-  poll(ticket,busy,localMask=0,resumed=0) {
+  poll(ticket,busy,localMask=0,resumed=0,overwrite) {
     if (!ticket || ticket!==this.ticket) return [];
+    if(overwrite){
+      const slot=this.slots[overwrite.voice-1];
+      if(slot.saved){
+        slot.active=overwrite.effect ?? slot.saved;
+        slot.priority=slot.active.priority;
+        if(overwrite.effect && slot.priority===slot.saved.priority)slot.saved=null;
+      }
+    }
     this.busy=busy&15;
     const restarts=[];
     this.slots.forEach((slot,i)=>{

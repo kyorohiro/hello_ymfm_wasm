@@ -158,10 +158,9 @@ export function setupSequencer($, audio) {
     const target = Number(voice.value);
     const priority = $('seqPriority');
     if (!priority.reportValidity() || !priority.value) return;
-    const oneShot=!$('seqLoop').checked && slots.loopPairs(score).length===4 ? target : undefined;
-    const commands = slots.effect(target,Number(phrase.value),{
-      priority:priority.valueAsNumber,loop:$('seqLoop').checked,attenuation:Number(attenuation.value)
-    });
+    const settings={priority:priority.valueAsNumber,loop:$('seqLoop').checked,attenuation:Number(attenuation.value)};
+    const oneShot=slots instanceof OkiSlots200 ? undefined : slots.oneShotRequest(target,Number(phrase.value),settings);
+    const commands=slots.effect(target,Number(phrase.value),settings);
     if (commands.length) clock.cancelOkiStart(target);
     if (slots.deferred) driverPort.postMessage({commands:[],ticket:slots.sent(),loops:slots.loopPairs(score,fade?.state)});
     else sendEffects([{voice:target,commands}],false,oneShot);
@@ -721,9 +720,9 @@ export function setupSequencer($, audio) {
       const handoff = local?.resumed && slots.slots.some((s,i)=>
         (local.resumed & (1<<i)) && s.active!==s.saved);
       if (local?.restarts.length) recordEffects(local.restarts);
-      const restarts = slots.poll(ticket,busy,local?.mask,local?.resumed);
+      const restarts = slots.poll(ticket,busy,local?.mask,local?.resumed,local?.overwrite);
       if (restarts.length || slots.mask !== before) sendEffects(restarts);
-      else if (handoff) showOwners();
+      else if (handoff || local?.overwrite) showOwners();
     },
     setBanks(entries) {
       const selected = sampleBank.value;

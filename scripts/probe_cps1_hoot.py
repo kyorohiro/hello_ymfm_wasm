@@ -181,6 +181,8 @@ def run(root, game, command, batch=None):
     end''')
         if batch and batch.get('stopPoll'):
             poll_command = batch.get('pollCommand',0xf2)
+            before_read = batch.get('beforeRead',False)
+            first_pc = '06e1' if before_read else '06f6'
             script = script.replace('print("SEND")', f"""
     local polls, retries = 0, 0
     local requests = {{[{1+batch.get('stopIndex',0)}]={poll_command}, [{1+batch.get('secondIndex',-1)}]={batch.get('secondCommand',0)}}}
@@ -188,7 +190,8 @@ def run(root, game, command, batch=None):
         if cpu.state["PC"].value == 0x05d9 then polls = polls + 1 end
     end))
     table.insert(cps1_bus_taps, space:install_write_tap(0xf002,0xf002,"stop_retry",function(a,d)
-        if polls == {batch['stopPoll']} and cpu.state["PC"].value == 0x06f6 then
+        local pc = cpu.state["PC"].value
+        if polls == {batch['stopPoll']} and (pc == 0x{first_pc} or pc == 0x06f6) then
             retries = retries + 1
             local request = requests[retries]
             if not request then return end
@@ -1270,11 +1273,13 @@ def check_overrun_stop(log, trial, target):
     intervals = trial.get('intervals',[])
     start = target-len(intervals)
     writes, reads, requests = [], [], []
+    before_read = trial.get('beforeRead', False)
     joint = 'writes' in trial
     replace = joint or 'commands' in trial
     command = '29' if replace else 'F2'
     status = []
     second_requests, second_reads = [], []
+    latch_reads = []
     for line in log.splitlines():
         if not line.startswith('CPS1BUS '):
             continue
@@ -1304,11 +1309,13 @@ def check_overrun_stop(log, trial, target):
             status.append((clocks,value & 15))
         if (op,port)==('W','F002'):
             writes.append((pc,value,clocks))
+        if before_read and (pc,op,port)==('0044','R','F008'):
+            latch_reads.append(clocks)
         if joint and (pc,op,port,raw)==('06F6','SEND','800180','2A'):
             second_requests.append(clocks)
         if joint and (pc,op,port,raw)==('0044','R','F008','2A'):
             second_reads.append(clocks)
-        if (pc,op,port,raw)==('06F6','SEND','800180',command):
+        if (pc,op,port,raw)==('06E1' if before_read else '06F6','SEND','800180',command):
             requests.append(clocks)
         if (pc,op,port,raw)==('0044','R','F008',command):
             reads.append(clocks)
@@ -1320,12 +1327,18 @@ def check_overrun_stop(log, trial, target):
                          ('06F6',sample,retry-26),('06FB',trigger,retry)])
     if replace:
         requested = pairs[trial['index']][2]-26
-        if requests!=[requested] or not reads or reads[0]<=requested:
+        if before_read:
+            requested = pairs[0][1]
+            if reads or not second_reads or next((t for t in latch_reads if t>=requested),None)!=second_reads[0]:
+                raise ValueError('First request must be overwritten before the next latch read')
+        elif not reads or reads[0]<=requested:
+            raise ValueError('Missing replacement read after request')
+        if requests!=[requested]:
             raise ValueError('Unexpected replacement latch order')
         if joint:
             second = pairs[trial['secondIndex']][2]-26
             if (second_requests!=[second] or not second_reads or len(status)<5 or
-                    not reads[0]<second<second_reads[0] or
+                    not (requested if before_read else reads[0])<second<second_reads[0] or
                     (second_reads[0]<status[1][0])!=trial['shared']):
                 raise ValueError('Unexpected latch order for joint effects')
             for effect in trial['writes']:
@@ -1385,8 +1398,11 @@ def check_overrun_stop(log, trial, target):
     return stop-event['stop']
 
 
-def verify_group_overrun(root, phase=0, replace=False, joint=False):
-    if joint:
+def verify_group_overrun(root, phase=0, replace=False, joint=False, before_read=False):
+    if before_read:
+        joint=replace=True
+        mode='--loop-before-read'
+    elif joint:
         mode='--loop-joint-effects'
     elif phase==8:
         mode='--loop-inherited-replace' if replace else '--loop-inherited-stop'
@@ -1411,7 +1427,7 @@ def verify_group_overrun(root, phase=0, replace=False, joint=False):
                6:[609,545,483,375],7:[617,552,491,383],8:[626,552,493,391]}
     elif phase==8:
         sizes={8:[671,597,538,437]}
-    if len(trials)!=(180 if joint else len(sizes)*(24 if replace else 28)):
+    if len(trials)!=(60 if before_read else 180 if joint else len(sizes)*(24 if replace else 28)):
         raise ValueError('Unexpected multi-loop case count')
     for trial in trials:
         ch,idle,index=trial['ch'],trial['idle'],trial['index']
@@ -1423,7 +1439,10 @@ def verify_group_overrun(root, phase=0, replace=False, joint=False):
             batch['pollCommand']=41
             batch['lengths'].append(63)
             if joint:
-                batch.update(secondIndex=trial['secondIndex'],secondCommand=42)
+                if before_read:
+                    batch.update(beforeRead=True,secondIndex=1,secondCommand=42)
+                else:
+                    batch.update(secondIndex=trial['secondIndex'],secondCommand=42)
                 batch['lengths'].append(63)
             count=check_overrun_stop(run(root,'sf2ce',1,batch),trial,target)
             print('poll',target,'FM',ch,'idle',idle,'target',trial['voice'],'priority',trial['priority'],'bytes',count,flush=True)
@@ -3463,6 +3482,9 @@ if __name__ == '__main__':
     if len(sys.argv) == 3 and sys.argv[2] in ('--oki-retry425','--oki-skip425','--oki-active425','--oki-mixed425','--oki-phase425','--oki-holdout425','--oki-steady425','--oki-alternate425','--oki-tempo425','--oki-change425','--oki-gate425','--oki-duration425','--oki-table425','--oki-table-edge425','--oki-rhythm425','--oki-poly425','--oki-poly-busy425','--oki-poly-effect425','--oki-poly-resume425','--oki-poly-replace425'):
         verify_retry425(Path(sys.argv[1]).resolve(),sys.argv[2].replace('--oki-','--'))
         sys.exit(0)
+    if len(sys.argv)==3 and sys.argv[2]=='--oki-before-read':
+        verify_group_overrun(Path(sys.argv[1]).resolve(),before_read=True)
+        sys.exit(0)
     if len(sys.argv)==3 and sys.argv[2]=='--oki-joint-effects':
         verify_group_overrun(Path(sys.argv[1]).resolve(),replace=True,joint=True)
         sys.exit(0)
@@ -3597,6 +3619,6 @@ if __name__ == '__main__':
             run(Path(sys.argv[1]).resolve(), '1941' if early else 'sf2ce', 0x40 if early else 1, batch)
         sys.exit(0)
     if len(sys.argv) != 2:
-        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--pitch-range | --pitch-levels | --tie-levels | --tie-lfo | --phase-lfo | --multi-lfo | --oki-lfo | --restart-lfo | --edge-lfo | --repeat-lfo | --stop-lfo | --mask-lfo | --rhythm-lfo | --cycles-lfo | --loads-lfo | --tempo-lfo | --tempo-loads-lfo | --fraction-lfo | --writer-lfo | --handoff-lfo | --mixed-tempo-lfo | --fm-writer-lfo | --fm-pair-lfo | --fm-group-lfo | --mixed-group-lfo | --timer-edge-lfo | --timer-frames | --redirect-lfo | --long-redirect-lfo | --rate-redirect-lfo | --fractional-redirect-lfo | --slide-lfo | --glide-tempo | --glide-floor | --tie-glide | --retarget-glide | --retarget-intervals | --fractional-glide | --break-keys | --break-flags | --loop-counters | --bank-branches | --banks | --fade-boundary425 | --levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --loop-tempo | --loop-end | --tempo-conflicts | --bus | --oki-busy | --oki-track-end | --oki-loop-end | --oki-multi-end | --oki-interrupt-end | --oki-stop-pending | --oki-stop-boundary | --oki-stop-retry | --oki-stop-load | --oki-stop-joint | --oki-stop-mixed | --oki-stop-complete | --oki-stop-latch | --oki-stop-overrun | --oki-stop-group-overrun | --oki-stop-carry | --oki-stop-late-carry | --oki-replace-overrun | --oki-replace-recovery | --oki-inherited-attack | --oki-joint-effects | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-loop-mixed-work425 | --oki-loop-changing-gates425 | --oki-loop-gate-work425 | --oki-loop-independent-work425 | --oki-loop-sparse-work425 | --oki-loop-light-work425 | --oki-loop-song-work425 | --oki-loop-shift-work425 | --oki-loop-sustained-work425 | --oki-loop-load-work425 | --oki-loop-rhythm-work425 | --oki-loop-work425 | --oki-loop-fade425 | --oki-loop-phase425 | --oki-joint425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
+        sys.exit('Usage: python3 scripts/probe_cps1_hoot.py /path/to/roms [--pitch-range | --pitch-levels | --tie-levels | --tie-lfo | --phase-lfo | --multi-lfo | --oki-lfo | --restart-lfo | --edge-lfo | --repeat-lfo | --stop-lfo | --mask-lfo | --rhythm-lfo | --cycles-lfo | --loads-lfo | --tempo-lfo | --tempo-loads-lfo | --fraction-lfo | --writer-lfo | --handoff-lfo | --mixed-tempo-lfo | --fm-writer-lfo | --fm-pair-lfo | --fm-group-lfo | --mixed-group-lfo | --timer-edge-lfo | --timer-frames | --redirect-lfo | --long-redirect-lfo | --rate-redirect-lfo | --fractional-redirect-lfo | --slide-lfo | --glide-tempo | --glide-floor | --tie-glide | --retarget-glide | --retarget-intervals | --fractional-glide | --break-keys | --break-flags | --loop-counters | --bank-branches | --banks | --fade-boundary425 | --levels | --levels200 | --bias425 | --master425 | --tie425 | --fade425 | --fade-changes425 | --fade-matrix425 | --lfo | --pan | --pitch | --gates | --initial-gates | --tempo | --loop-tempo | --loop-end | --tempo-conflicts | --bus | --oki-busy | --oki-track-end | --oki-loop-end | --oki-multi-end | --oki-interrupt-end | --oki-stop-pending | --oki-stop-boundary | --oki-stop-retry | --oki-stop-load | --oki-stop-joint | --oki-stop-mixed | --oki-stop-complete | --oki-stop-latch | --oki-stop-overrun | --oki-stop-group-overrun | --oki-stop-carry | --oki-stop-late-carry | --oki-replace-overrun | --oki-replace-recovery | --oki-inherited-attack | --oki-joint-effects | --oki-before-read | --oki-ties | --oki-controls | --oki-volume | --oki-volume200 | --dispatch200 | --oki-stop | --oki-fm-load200 | --oki-concurrent200 | --oki-retry425 | --oki-skip425 | --oki-active425 | --oki-mixed425 | --oki-phase425 | --oki-holdout425 | --oki-steady425 | --oki-alternate425 | --oki-tempo425 | --oki-change425 | --oki-gate425 | --oki-duration425 | --oki-table425 | --oki-table-edge425 | --oki-rhythm425 | --oki-poly425 | --oki-poly-busy425 | --oki-poly-effect425 | --oki-poly-resume425 | --oki-poly-replace425 | --oki-loop-mixed-work425 | --oki-loop-changing-gates425 | --oki-loop-gate-work425 | --oki-loop-independent-work425 | --oki-loop-sparse-work425 | --oki-loop-light-work425 | --oki-loop-song-work425 | --oki-loop-shift-work425 | --oki-loop-sustained-work425 | --oki-loop-load-work425 | --oki-loop-rhythm-work425 | --oki-loop-work425 | --oki-loop-fade425 | --oki-loop-phase425 | --oki-joint425 | --oki-loop425 | --oki-loop200 | --oki-effects200 | --oki-effects | --oki-priority | --oki-extended | --oki-song | --oki-multi | --oki-end]')
     for game, song in [('1941', 0x40), ('sf2ce', 0x01)]:
         run(Path(sys.argv[1]).resolve(), game, song)

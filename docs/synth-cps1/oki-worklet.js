@@ -1,4 +1,5 @@
 import {SequenceQueue,createChipTimeline,sf2ceElapsed,sf2ceLoopTiming,sf2cePeriod,sf2ceStopDelay,sf2ceDispatch,sf2ceRetryShift,sf2ceReplacementTiming,sf2ceJointEffects,nextLatch,sf2cePoll} from './timed-audio.js';
+import {okiStartBytes} from './sequencer/oki-audition.js';
 import {writePerformanceCommand} from './pcm-performance.js';
 import {Oki6295AudioEngine} from '../js/okim6295audioengine.js';
 
@@ -61,13 +62,34 @@ class OkiProcessor extends AudioWorkletProcessor {
     const pending=data.groupStop && this.scan.filter(event=>event.poll?.started);
     const first=overrun?.first;
     const elapsedNow=first && overrun.poll.interval-this.untilPoll*3579545/sampleRate;
-    const joint=first && (data.oneShot===1 || data.oneShot===4) &&
-      elapsedNow>first.read;
-    const replacement=data.oneShot && this.returnStarted && overrun?.mask===15 && this.loops.find(g=>g.voice===data.oneShot && g.music && (!g.handoff || (joint && g.voice===4)));
+    const target=data.oneShot?.voice;
+    const paired=first && (target===1 || target===4);
+    const joint=paired && elapsedNow>first.read;
+    const overwrite=paired && elapsedNow<first.read;
+    const replacement=target && this.returnStarted && overrun?.mask===15 &&
+      this.loops.find(g=>g.voice===target && g.music && (!g.handoff || (paired && g.voice===4)));
+    if(overwrite && replacement){
+      // Only the latest request reaches $F008. Remove the speculative
+      // V4 start and arbitrate against the loop, not the unread effect.
+      this.queued=this.queued.filter(event=>!(event.mask & 8));
+      let effect;
+      let loops=data.loops.map(g=>g.voice===4 ? {...g,handoff:false} : g);
+      if(target===4){
+        const {voice,phrase,priority,attenuation,savedPriority}=data.oneShot;
+        if(priority>=savedPriority){
+          effect={voice,phrase,priority,attenuation,loop:false};
+          loops=priority===savedPriority ? loops.filter(g=>g.voice!==4) :
+            loops.map(g=>g.voice===4 ? {...g,handoff:true} : g);
+        }
+        data={...data,commands:effect ? okiStartBytes(phrase,voice,attenuation) : []};
+      }
+      data={...data,loops};
+      this.overwrite={voice:4,effect};
+    }
     const inFlight=replacement && this.scan.slice();
     if (data.commands) {
       this.ticket=data.ticket;
-      if(!data.oneShot || data.commands.length)this.setLoops(data.loops ?? []);
+      if(overwrite || !data.oneShot || data.commands.length)this.setLoops(data.loops ?? []);
     }
     if (data.rom) {
       if (!data.extended) this.chip.reset();
@@ -88,7 +110,7 @@ class OkiProcessor extends AudioWorkletProcessor {
       const elapsed=overrun.poll.interval-remaining;
       this.scan=inFlight;
       for(const event of this.scan){
-        const shift=sf2ceRetryShift(elapsed,event.triggerClock,overrun.late);
+        const shift=overwrite ? 0 : sf2ceRetryShift(elapsed,event.triggerClock,overrun.late);
         if(shift){
           event.triggerClock+=shift;
           event.delay=Math.round((event.triggerClock-elapsed)*scale);
@@ -312,6 +334,8 @@ class OkiProcessor extends AudioWorkletProcessor {
       const voices = this.chip.voices.map(({playing,sample,attenuation,cursor,count}) =>
         ({playing,sample,attenuation,cursor,count}));
       const local=this.loopMask || this.restarts.length ? {mask:this.loopMask,resumed:this.resumed,restarts:this.restarts} : undefined;
+      if(local && this.overwrite)local.overwrite=this.overwrite;
+      this.overwrite=null;
       this.port.postMessage({epoch:this.epoch,voices,ticket:this.ticket,local});
       this.restarts.length=0;
     }

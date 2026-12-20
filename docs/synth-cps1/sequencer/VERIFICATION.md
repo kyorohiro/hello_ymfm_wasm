@@ -5281,3 +5281,29 @@ subsequent stops, starts and retries at sample resolution.
 
 This does not cover two requests before the first read, a third
 request, other initial target slots, or later loop restoration.
+
+### SF2CE two requests before one latch read
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-before-read`.
+Use the paired-request fixture above, but write $29 on the V1
+trigger ($06E1, +1092 clocks) and $2A on its retry select ($06F6,
++9020). Check the first $0044 read of $F008 after the initial write,
+including reads of unrelated values. In all 60 runs it returned $2A.
+No read returned $29. With three FM tracks the read was at +13862.
+
+The first V4 priority-10 request never reached the driver. The second
+request competed with the original priority-3 loop on V1 or V4.
+Priority 2 left both loops alone, priority 3 removed the target loop
+and 9, 10 or 11 interrupted it with the saved loop retained in the
+model. In particular a priority-9 V4 request started sample 10 even
+though the host had just requested priority 10 for that same slot.
+There was only one 115-clock change in latch handling.
+
+All 1200 OKI bytes through poll 103 matched in value, order and clock:
+16 return bytes in every run and five additional bytes in 48 accepted
+runs. The 44.1/48 kHz tests check output commands and host ownership
+after the worklet report. The synchronous API return and host trace
+still describe the submitted request before audio-clock arbitration.
+The capture window does not establish later restoration times. Other
+initial targets, exact read/write coincidences and three requests
+before dispatch remain unverified.

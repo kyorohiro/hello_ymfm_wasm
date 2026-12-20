@@ -288,8 +288,9 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
       const original=audio.chip.command.bind(audio.chip);
       audio.chip.command=byte=>{writes.push([currentFrame+1,byte]);original(byte);};
       const frame=t=>Math.round(t*rate/3579545);
+      const oneShot=slots.oneShotRequest(4,2,{priority});
       const commands=slots.effect(4,2,{priority});
-      send({sequenceFrame:frame(times[1]-26),batch:{commands,oneShot:4,loops:slots.loopPairs(score)}});
+      send({sequenceFrame:frame(times[1]-26),batch:{commands,oneShot,loops:slots.loopPairs(score)}});
       const output=[[new Float32Array(1),new Float32Array(1)]];
       for(;currentFrame<frame(175000);globalThis.currentFrame++)audio.process([],output);
       const expected=times
@@ -309,6 +310,11 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
   });
   await t.test('two latched effects share or cross a dispatch poll during a four-slot return',()=>{
     for(const rate of [44100,48000])for(const [at,voice,priority,starts] of [
+      [9020,1,2,[]],
+      [9020,1,9,[[3,1,33018]]],
+      [9020,4,2,[]],
+      [9020,4,3,[[3,4,37676]]],
+      [9020,4,9,[[3,4,37620]]],
       [26087,1,11,[[3,1,34350],[2,4,39120]]],
       [26087,4,9,[[2,4,38804]]],
       [26087,4,10,[[3,4,38952]]],
@@ -334,9 +340,10 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
       const original=audio.chip.command.bind(audio.chip);
       audio.chip.command=byte=>{writes.push([currentFrame+1,byte]);original(byte);};
       const frame=t=>Math.round(t*rate/3579545);
-      for(const [time,v,id,level] of [[9020,4,2,10],[at,voice,3,priority]]){
+      for(const [time,v,id,level] of [[at===9020?1092:9020,4,2,10],[at,voice,3,priority]]){
+        const oneShot=slots.oneShotRequest(v,id,{priority:level});
         const commands=slots.effect(v,id,{priority:level});
-        send({sequenceFrame:frame(time),batch:{commands,oneShot:v,loops:slots.loopPairs(score)}});
+        send({sequenceFrame:frame(time),batch:{commands,oneShot,ticket:slots.sent(),loops:slots.loopPairs(score)}});
       }
       const output=[[new Float32Array(1),new Float32Array(1)]];
       for(;currentFrame<frame(60000);globalThis.currentFrame++)audio.process([],output);
@@ -347,6 +354,15 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
         for(const t of [stop+160,stop+(v===1?917:879)])expected.push([frame(t),128+id],[frame(t),8<<v]);
       }
       assert.deepEqual(writes,expected);
+      if(at===9020){
+        const {ticket,local}=messages.find(m=>m.local?.overwrite);
+        slots.poll(ticket,15,local.mask,local.resumed,local.overwrite);
+        const v4=slots.slots[3];
+        assert.equal(v4.active.phrase,voice===4 && priority>=3 ? 3 : 1);
+        assert.equal(v4.priority,voice===4 ? Math.max(priority,3) : 3);
+        assert.equal(v4.saved===null,voice===4 && priority===3);
+        assert.equal(slots.loopPairs(score).length,audio.loops.length);
+      }
       messages.length=0;
     }
     globalThis.currentFrame=0;
