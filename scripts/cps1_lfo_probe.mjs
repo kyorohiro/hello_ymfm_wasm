@@ -53,14 +53,15 @@ function tied(early,mode,competing){
 }
 
 // Only bit 1 differs between each pair. FM2 never loads the shared depths.
-function phase(mode,reset,delay,writers=[2],oki=[],busyMask,pollTicks,boundaryAttack=0,rhythm,tempoChange,changeTick=42,tempoVoice=1,restoreVoice=tempoVoice,fmTempo,fmWriter,secondWriter){
+function phase(mode,reset,delay,writers=[2],oki=[],busyMask,pollTicks,boundaryAttack=0,rhythm,tempoChange,changeTick=42,tempoVoice=1,restoreVoice=tempoVoice,fmTempo,fmWriter,secondWriter,slide){
   const table=demoLfoBank('4.25',mode);
   table.set(demoFm425.slice(0,40),40);
   if(reset) table[41]=2;
   const source=['TRACK FM1','TEMPO 256','GATE 255','INSTR 0','OCTAVE 4','NOTE 10, 5','END'];
   if(secondWriter==='tie')source.splice(-2,0,'TOGGLE_TIE');
   if(fmTempo && !fmWriter)source.splice(-1,0,'TEMPO '+fmTempo);
-  if(fmWriter===1)source.splice(-1,0,'TEMPO '+fmTempo,'NOTE 10, 5');
+  if(fmWriter===1)source.splice(-1,0,'TEMPO '+fmTempo,
+    ...(slide?.rate?['PORTAMENTO '+slide.rate]:[]),'NOTE '+(slide?.target??10)+', 5');
   if(secondWriter==='tie')source.splice(-2,0,'TOGGLE_TIE');
   for(const ch of writers){
     source.push('TRACK FM'+ch,'TEMPO 256','GATE 192','INSTR 1','REST '+delay,'NOTE 13, 3');
@@ -138,7 +139,7 @@ function trace(early,source,table,mixed=false,lengths,boundary=false,live=false)
       for(const byte of result.commands) expected.push([frame.timeMs/16,0xf002,byte]);
     }
     if(frame.timeMs===96 && slots?.firstPoll?.tied)tiedLead=true;
-    if(slots?.firstPoll?.pollClocks && slots.firstPoll.duration===frame.tick+3)
+    if(!frame.subtick && slots?.firstPoll?.pollClocks && slots.firstPoll.duration===frame.tick+3)
       polls.push([slots.firstPoll.update,slots.firstPoll.pollClocks]);
   }
   return {early,patch,expected,edge,polls,tiedLead};
@@ -146,7 +147,23 @@ function trace(early,source,table,mixed=false,lengths,boundary=false,live=false)
 const trials=[];
 // SF2CE short-phrase control. Rechecked from MAME timestamps in every trial.
 const edges=[[352,291,248,204],[662,601,558,514],[1391,1330,1287,1243],[2847,2786,2743,2699]];
-if(process.argv[2]==='--fm-pair-lfo'){
+if(process.argv[2]==='--slide-lfo'){
+  const writers=[2,3,4,5,6,7,8];
+  const rhythm=Array.from({length:4},(_,i)=>Array(24>>i).fill(i+1));
+  for(const tempoChange of [160,224])for(const target of [8,12])for(const rate of [0,32,128]){
+    for(const restoreVoice of [1,2]){
+      const fmTempo=restoreVoice===1?tempoChange:208;
+      const tempoVoice=rhythm.map((_,i)=>i+1===restoreVoice?(fmTempo===208?tempoChange:208):0);
+      const slide={target,rate};
+      for(const extra of [0,1,2]){
+        const limits=tempoChange===160?[300,591]:[240,409];
+        const ticks=[...limits.map(n=>2*(n+extra)),4096,4096];
+        const trial=phase('tremolo',true,2,writers,[1,2,3,4],0,ticks,0,rhythm,tempoChange,48,tempoVoice,restoreVoice,fmTempo,1,'tie',slide);
+        trials.push({...trial,rhythm,cycles:true,tempoChange,changeTick:48,tempoVoice,restoreVoice,fmTempo,fmWriter:1,secondWriter:'tie',slide});
+      }
+    }
+  }
+}else if(process.argv[2]==='--fm-pair-lfo'){
   const writers=[2,3,4,5,6,7,8];
   const rhythm=Array.from({length:4},(_,i)=>Array(24>>i).fill(i+1));
   for(const tempoChange of [160,224]){

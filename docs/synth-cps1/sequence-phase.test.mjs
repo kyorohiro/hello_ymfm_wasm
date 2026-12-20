@@ -470,3 +470,27 @@ test('SF2CE tie keeps FM1 keyed through TEMPO and all FM2–8 pairs use the late
   }
   assert.equal(pairs.size,21);
 });
+
+test('SF2CE tied pitch changes preserve KC/KF steps and shift OKI Stop boundaries',()=>{
+  const probe=fileURLToPath(new URL('../../scripts/cps1_lfo_probe.mjs',import.meta.url));
+  const trials=JSON.parse(execFileSync(process.execPath,[probe,'--slide-lfo'],{maxBuffer:2**22}));
+  assert.equal(trials.length,72);
+  // FM1 register pairs from MAME, including the repeated descending endpoint.
+  const steps={
+    8:{0:'4800',32:'4a0049c049804940490048c04880484048004800',128:'4a00490048004800'},
+    12:{0:'4d00',32:'4a004a404a804ac04c004c404c804cc04d00',128:'4a004c004d00'},
+  };
+  const controls=new Map([
+    [1,[3012125,3298855,4]], [7,[3012139,3298855,6]], [12,[3012149,3298877,4]],
+    [24,[3012146,3298852,4]], [42,[2954793,3126837,5]], [60,[2954779,3126844,5]],
+  ]);
+  for(const [i,{expected,slide,polls}] of trials.entries()){
+    const pitch=Buffer.from(steps[slide.target][slide.rate],'hex');
+    assert.deepEqual(expected.filter(([u,r])=>u>=48 && (r===40 || r===48)),
+      Array.from(pitch,(v,j)=>[48+(j>>1),j%2?48:40,v]));
+    assert.ok(!expected.some(([u,r,v])=>u>=48 && u<99 && r===8 && (v&7)===0));
+    assert.equal(polls.length,23);
+    if(controls.has(i))
+      assert.deepEqual([polls[10][1],polls[11][1],stops(expected,polls[11][0])],controls.get(i));
+  }
+});

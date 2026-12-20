@@ -4392,3 +4392,34 @@ on the two TEMPO ticks. Rechecked 1072 earlier rhythm cases. These
 measurements cover same-key tie and two FM writers. Changed-key
 ties, portamento and three simultaneous FM writers remain outside
 this comparison. No PCM waveform comparison was performed.
+
+### SF2CE tied pitch changes during tempo competition
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --slide-lfo`.
+Use the eight-track tied FM1 setup above. At tick 48 move from NOTE 10
+to 8 or 12 for 48 ticks. Compare no PORTAMENTO command with rates 32
+and 128 after TEMPO and before TOGGLE_TIE. Vary the competing writer
+(OKI1 or OKI2), final tempo (160 or 224), and three adjacent sample
+lengths starting at 300/591 or 240/409 bytes for OKI1/2 respectively.
+
+YM2151 KC/KF pairs advance on driver updates including those between
+score ticks. No FM1 key edge occurs at the transition. Without glide
+the driver immediately writes the destination. At 32 the descending
+path takes 10 pairs including the repeated endpoint $48/$00, the
+ascending path takes 9. At 128 the counts are 4 and 3. The existing
+pitch calculation matched these sequences.
+
+The OKI timing model now keeps the predicted poll through those
+FM1 glide updates. Relative to the same-key path, downward/upward
+changes add 4/0 clocks before OKI2 without glide and 734/741 with
+glide at tick 48. At tempo 224 and rate 32, tick 54 still has an
+extra 682/661 clocks before OKI2 and OKI3. At tempo 160 with OKI1
+writing and 301/592 bytes, the tick 54 Stop mask changes from $4
+to $6 on adding PORTAMENTO 32 to the descent.
+
+All 72 boundary runs matched 38195 ordered writes, 3816 trigger
+decisions, 1656 relative polls and 576 poll-to-start intervals
+(ticks 48, 51, 54 and 72). The earlier 1210 rhythm runs also matched.
+The modulo-42 corrections are empirical for these waits, pitches
+and rates. Other intervals, overlapping glides and audible PCM
+equivalence remain unverified.

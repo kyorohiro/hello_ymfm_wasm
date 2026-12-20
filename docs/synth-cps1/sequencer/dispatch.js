@@ -345,6 +345,23 @@ function denseStartup425(rows,slots,phrases) {
   return mask===null ? null : {duration,mask,count,tied};
 }
 
+// FM1 tied NOTE 10 -> 8 or 12. Measured against the same-key path.
+// Residues are differences modulo 42 for successive three-tick waits.
+// Only at 224/32 does the glide still run before OKI2 at tick 54.
+function tiedPitch425(note,rate,tempo){
+  const down=note===0xa8;
+  if(!down && note!==0xac)return null;
+  if(!rate)return {attack:down?4:0,residues:[down?4:0]};
+  if(rate===128)return {attack:down?734:741,residues:[down?-14:-15],updates:down?3:2};
+  if(rate!==32)return null;
+  const fast=tempo===224;
+  return {
+    attack:down?734:741,updates:down?9:8,
+    later:fast?(down?682:661):0,
+    residues:fast?(down?[8,-12,8]:[-6,9]):(down?[18,-14]:[-17,-22]),
+  };
+}
+
 // After FM2 and up end at update 18, FM1 sustains until update 48.
 // Store separate end times so a later trigger only replaces its own voice.
 function rhythmPoll425(rows,slots,phrases,state) {
@@ -362,22 +379,33 @@ function rhythmPoll425(rows,slots,phrases,state) {
   const continuation=tied && duration===48;
   const writers=changes.filter(r=>r.slot.startsWith('OKI')).map(r=>Number(r.slot.slice(3)));
   const early=duration===18 && count===8 && fmWriters.length>0 && fmWriters.every(n=>n>=2);
-  let sustaining=state.sustaining;
+  let sustaining=state.sustaining,slide=state.slide;
+  const portamento=continuation && rows.find(r=>r.slot==='FM1' && r.mnemonic==='PORTAMENTO');
   if(changes.length){
     if(!state.cycling && !early)return null;
     if(fmChanges.length>1 && (!early || fmChanges.length!==2 || writers.length || tied))return null;
     for(const change of changes){
-      const index=rows.indexOf(change);
-      const toggle=continuation && change.slot==='FM1';
-      if(toggle && (rows[index+1]?.mnemonic!=='TOGGLE_TIE' || rows[index+1].slot!=='FM1'))return null;
-      const following=rows[index+(toggle?2:1)];
+      let index=rows.indexOf(change)+1;
+      if(continuation && change.slot==='FM1'){
+        if(portamento && rows[index++]!==portamento)return null;
+        if(rows[index]?.mnemonic!=='TOGGLE_TIE' || rows[index].slot!=='FM1')return null;
+        index++;
+      }
+      const following=rows[index];
       if(following?.slot!==change.slot)return null;
       if(fmChanges.includes(change)){
         if(!writers.length && fmChanges.length!==2)return null;
         if(!early && (duration!==48 || fmWriters[0]!==1))return null;
-        if(!early && count===8 && following.mnemonic==='NOTE' && following.durationTicks===48 &&
-            following.bytes[0]===0xaa)sustaining=true;
-        else if(following.mnemonic!=='END')return null;
+        if(!early && count===8 && following.mnemonic==='NOTE' && following.durationTicks===48){
+          if(portamento || following.bytes[0]!==0xaa){
+            if(!continuation || writers.length!==1 || writers[0]>2 ||
+                !voices.every((v,i)=>v?.wait===(3<<i)))return null;
+            const last=changes.at(-1).bytes;
+            slide=tiedPitch425(following.bytes[0],portamento?.bytes[1],last[1]*256+last[2]);
+            if(!slide)return null;
+          }
+          sustaining=true;
+        }else if(following.mnemonic!=='END')return null;
       }else if(!notes.includes(following))return null;
     }
     // The last write sets the shared tempo. Every write takes Z80 time.
@@ -405,7 +433,7 @@ function rhythmPoll425(rows,slots,phrases,state) {
     const waits=notes.map(r=>r.durationTicks);
     if((early || !waits.every(t=>t===12)) && ![3,6,12,24].every(t=>waits.includes(t)))return null;
   }else if(cycling){
-    const end=duration===48 ? 1+Number(continuation) : 0;
+    const end=duration===48 ? 1+Number(continuation)+Number(!!portamento) : 0;
     if(rows.length!==notes.length+end+changes.length || (end && !rows.some(r=>r.slot==='FM1' && r.mnemonic===(sustaining?'NOTE':'END'))))
       return null;
   }else if(!state.voices || notes.length!==rows.length ||
@@ -437,7 +465,8 @@ function rhythmPoll425(rows,slots,phrases,state) {
       duration===48 ? (continuation?8006:sustaining?8049:971) : tied?317:376;
     // TEMPO delays only the starts not yet serviced in this pass.
     const writes=writers.filter(v=>v<=i+1).length;
-    const start=1762+904*writes+894*fmWriters.filter(n=>n<=2*i).length+1515*i+lead+930*earlier+784*ended+(ended===5?570:0)+extra;
+    const pitchCost=i && slide ? (duration===48?slide.attack:duration===54?slide.later??0:0) : 0;
+    const start=1762+pitchCost+904*writes+894*fmWriters.filter(n=>n<=2*i).length+1515*i+lead+930*earlier+784*ended+(ended===5?570:0)+extra;
     voices[i]={due:duration+note.durationTicks,wait:note.durationTicks,
       end:nibble425(count,pollGrid425(count,update)+residual+start)+2*slots.phraseLength(id)};
   }
@@ -457,11 +486,11 @@ function rhythmPoll425(rows,slots,phrases,state) {
   const wait=(steps-3)*(duration<48 || sustaining?-8:6);
   const work=tempo===128 ? {42:40,45:10,48:23}[duration] ?? 18 :
     duration===45 && steps===5 ? 18 : release+wait+22*writers.length+12*fmWriters.length;
-  const advance=18+6*notes.length+extra+work+carry;
+  const advance=18+6*notes.length+extra+work+carry+(slide?.residues[(duration-48)/3]??0);
   const nextResidual=next-duration===3 ? (residual+advance+18)%42-18 : 0;
   const at=nibble425(count,pollGrid425(count,nextUpdate)+nextResidual);
   const busy=voices.reduce((bits,v,i)=>v.end>at?bits|(1<<i):bits,0);
-  return {duration:next,update:nextUpdate,tempo,fraction,restoreTick,tempoVoice,sustaining,tied:tied && !continuation,mask:busy,count,voices,second:true,cycling,residual:nextResidual,
+  return {duration:next,update:nextUpdate,tempo,fraction,restoreTick,tempoVoice,sustaining,slide:duration<57?slide:null,tied:tied && !continuation,mask:busy,count,voices,second:true,cycling,residual:nextResidual,
     pollClocks:pollGrid425(count,nextUpdate)+nextResidual};
 }
 
@@ -519,7 +548,10 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
   }
   // At tempo 128, FM1 releases between score ticks 47 and 48.
   const gateOnly=frame.subtick && frame.gateReleases.length && !frame.instructions.length && !frame.updates?.length;
-  if(slots && !frame.tickComplete && !gateOnly)slots.firstPoll=null;
+  const glideOnly=slots?.firstPoll?.slide?.updates && frame.timeMs<=16*(48+slots.firstPoll.slide.updates) &&
+    !frame.instructions.length && frame.updates?.length===1 &&
+    frame.updates[0].slot==='FM1' && frame.updates[0].mnemonic==='Glide';
+  if(slots && !frame.tickComplete && !gateOnly && !glideOnly)slots.firstPoll=null;
   if (slots && !frame.subtick) {
     slots.beginUpdate(frame.timeMs ?? frame.tick);
     if(frame.tickComplete && frame.tick===0)slots.firstPoll=denseStartup425(frame.instructions,slots,phrases);
@@ -528,7 +560,7 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
       if(frame.tick===duration && !slots.mask && frame.timeMs===16*(slots.firstPoll.update ?? duration)){
         slots.savedBusy=mask;
         slots.firstPoll=followingPoll425(frame.instructions,slots,phrases,slots.firstPoll);
-      }else if(frame.tick>=duration || slots.mask || frame.instructions.length || frame.updates?.length)
+      }else if(frame.tick>=duration || slots.mask || frame.instructions.length || (frame.updates?.length && !glideOnly))
         slots.firstPoll=null;
     }
   }
