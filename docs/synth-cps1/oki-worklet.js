@@ -1,4 +1,4 @@
-import {SequenceQueue,createChipTimeline,sf2ceElapsed,sf2ceLoopTiming,sf2cePeriod,sf2ceGroupStopOffset,sf2cePoll} from './timed-audio.js';
+import {SequenceQueue,createChipTimeline,sf2ceElapsed,sf2ceLoopTiming,sf2cePeriod,sf2ceStopDelay,sf2cePoll} from './timed-audio.js';
 import {writePerformanceCommand} from './pcm-performance.js';
 import {Oki6295AudioEngine} from '../js/okim6295audioengine.js';
 
@@ -50,7 +50,7 @@ class OkiProcessor extends AudioWorkletProcessor {
     }
     if(this.timeline.receive(data)){if(data.clearTimeline)this.chip.pending=-1;return;}
     // SF2CE finishes all starts from the same idle poll before reading $F2.
-    // The latch is still pending after the last retry, until the next poll.
+    // The latch read precedes the next poll even after the last retry.
     const deferStop=data.groupStop && this.returnStarted;
     const pending=data.groupStop && this.scan.filter(event=>event.poll?.started);
     if (data.commands) {
@@ -76,7 +76,7 @@ class OkiProcessor extends AudioWorkletProcessor {
         const select=group.commands[at],trigger=group.commands[at+1];
         this.queued.push({select,trigger,mask:1<<(group.voice-1),delay});
       }
-      const due=Math.round(this.untilPoll+sampleRate*sf2ceGroupStopOffset/3579545);
+      const due=Math.round(sf2ceStopDelay(this.untilPoll*3579545/sampleRate)*sampleRate/3579545);
       this.queued.push({select:stop,mask,delay:Math.max(pending.at(-1)?.delay ?? 0,due)});
       this.queued.sort((a,b)=>a.delay-b.delay);
     } else this.writeBatch(data.commands,data.retries);

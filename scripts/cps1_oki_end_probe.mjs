@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Synthetic music and an optional effect on the first track to finish.
-import {sf2ceLoopTiming,sf2cePeriod,sf2ceGroupStopOffset} from '../docs/synth-cps1/timed-audio.js';
+import {sf2ceLoopTiming,sf2cePeriod,sf2ceGroupStopOffset,sf2ceLatchLead,sf2ceStopDelay} from '../docs/synth-cps1/timed-audio.js';
 import {assembleSong} from '../docs/synth-cps1/sequencer/assembler.js';
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
 import {PlaybackClock} from '../docs/synth-cps1/sequencer/audition-clock.js';
@@ -8,7 +8,8 @@ import {dispatchTick} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {OkiSlots200,OkiSlots425} from '../docs/synth-cps1/sequencer/oki-audition.js';
 
 const mixed=process.argv.includes('--stop-mixed');
-const complete=process.argv.includes('--stop-complete');
+const latch=process.argv.includes('--stop-latch');
+const complete=latch || process.argv.includes('--stop-complete');
 const joint=complete || mixed || process.argv.includes('--stop-joint');
 const loadStop=joint || process.argv.includes('--stop-load');
 const retryStop=loadStop || process.argv.includes('--stop-retry');
@@ -70,7 +71,7 @@ function trial(early,voice,loop,tie,stagger,effect,voices=[voice],interruptBytes
         const {clocks,retry}=sf2ceLoopTiming({voice:v},i,restart===14?1:0,slots.mask,false);
         return [clocks,clocks+retry];
       });
-      timing={pairs,pollToRetry:pairs[0][1],pollToStop:sf2cePeriod+sf2ceGroupStopOffset};
+      timing={pairs,pollToRetry:pairs[0][1],pollToStop:sf2cePeriod+sf2ceGroupStopOffset,sf2ceLatchLead,sf2ceStopDelay};
     }
     if(retryStop || stopPhase==='late' || stopPhase==='after'){
       for(const group of slots.poll(slots.sent(),15 ^ idleMask))
@@ -107,8 +108,14 @@ const cases=[];
 if(complete){
   for(const bytes of [400,440])for(let mask=1;mask<16;mask++){
     const voices=[1,2,3,4].filter(v=>mask & (1<<(v-1)));
-    const base=trial(false,voices[0],false,false,false,true,voices,bytes,'complete');
-    cases.push({...base,stopIndex:voices.length-1});
+    for(const phase of latch?['preLatch','postLatch']:['complete']){
+      const base=trial(false,voices[0],false,false,false,true,voices,bytes,phase);
+      if(latch){
+        const remaining=sf2ceLatchLead+(phase==='preLatch'?59:-40);
+        base.timing.pollToStop=sf2cePeriod-remaining+sf2ceStopDelay(remaining);
+      }
+      cases.push({...base,stopIndex:voices.length-1});
+    }
   }
 }else if(joint){
   for(const bytes of [400,440])for(let mask=1;mask<16;mask++){

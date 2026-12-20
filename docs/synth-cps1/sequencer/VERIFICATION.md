@@ -4998,3 +4998,30 @@ schedules a group stop on the same boundary as an in-flight retry.
 Tests request the stop one output frame after the final retry at both
 44.1 and 48 kHz. Requests near the next latch read and scans spanning
 timer overruns are outside this measurement.
+
+### SF2CE group stop at the latch boundary
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-stop-latch`.
+Repeat the final-retry experiment for all 15 masks and both phases.
+After the last $06FB write, send $F2 on either the $06A6 write of $15
+to $F001 or the $0066 write to $D001. Compare the request to the
+$0044 read of $F008 and the group stop at $05CC. All times below are
+Z80 clocks relative to the original $05D9 return poll.
+
+| Host request relative to first read | First read | Predicted stop | Observed minus predicted |
+| --- | --- | ---: | ---: |
+| −59 | $F2 | 16192 | −36 to +30 |
+| +40 | previous command | 30528 | −35 to +31 |
+
+All 60 MAME trials matched the 2472 expected OKI bytes. In the late
+case the next read took $F2. The extra 14336 clocks are one timer
+period (about 4 ms). For V1 on the ordinary scan, the first read was
+at 13872. Requests at 13813 and 13912 stopped at 16207 and 30509.
+
+The worklet estimates the read at 13870, midway through the measured
+13849–13891 range. Tests place requests on either side of that estimate
+at 44.1 and 48 kHz. Frame rounding and the ±21-clock variation can
+select different periods near the boundary. An exact tie is treated
+as on time but was not measured. This model covers requests after
+a return starts and before the following poll. Timer overruns and
+requests coincident with another return scan remain open.

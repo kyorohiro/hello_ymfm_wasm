@@ -52,6 +52,17 @@ class EdgeLfoTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_stop_load('\n'.join(bad),trial)
 
+    def test_group_stop_misses_first_latch(self):
+        trial = dict(stopPhase='postLatch',timing=dict(pollToStop=30528,pollToRetry=1653))
+        events = [(0,'05D9 R F002 FE'),(1653,'06FB W F002 10'),(13872,'0044 R F008 27'),
+                  (13912,'0066 SEND 800180 F2'),(14350,'05D9 R F002 FF'),
+                  (28203,'0044 R F008 F2'),(30509,'05CC W F002 08')]
+        log = '\n'.join(f'CPS1BUS 0 {t*10**18//3579545} {event}' for t,event in events)
+        self.assertEqual(check_stop_load(log,trial),(28856,-19))
+        for bad in (log.replace('F008 27','F008 F2'),log.replace('F008 F2','F008 27')):
+            with self.assertRaisesRegex(ValueError,'latch boundary'):
+                check_stop_load(bad,trial)
+
     def test_stop_after_last_retry(self):
         def log(delay):
             return '\n'.join(f'CPS1BUS 0 {t*10**18//3579545} {event}' for t,event in [

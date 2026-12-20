@@ -37,6 +37,12 @@ export const sf2cePeriod=14336;
 // SF2CE post-END group stop latched between the two automatic starts.
 // Measured from the next nominal OKI poll, not from the host request.
 export const sf2ceGroupStopOffset=1856;
+// Post-END $0044 reads occurred 13849..13891 clocks after the return
+// poll. Use the midpoint for the worklet's fractional frame countdown.
+export const sf2ceLatchLead=sf2cePeriod-13870;
+export function sf2ceStopDelay(remainingClocks) {
+  return remainingClocks+sf2ceGroupStopOffset+(remainingClocks<sf2ceLatchLead?sf2cePeriod:0);
+}
 export function sf2ceScanClocks(group,phase,mask,starts,fresh,late,extra=0,aligned=false) {
   const scan=group.music?.scan;
   let work=6463+468*starts+extra;
