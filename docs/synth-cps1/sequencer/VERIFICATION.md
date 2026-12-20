@@ -5063,3 +5063,38 @@ after the estimated read and adds the existing dispatch offset.
 At 44.1 and 48 kHz tests inject one frame before retry for three
 representative placements. Multiple owners, carried lateness at
 attack entry, and replacement commands during recovery remain open.
+
+### SF2CE group stop with four loops during FM overruns
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-stop-group-overrun`.
+Use the same FM attacks with 3–8 tracks. Send effects 37–40 on
+frames 45–48 to V1–4. To calibrate lengths, first use four 2048-byte
+effects. Measure from each manual trigger to the midpoint between
+polls 99 and 100 and round to whole bytes at 7575 nibbles/s. Keep
+busy companions at 2048 bytes. Check the actual busy bits at poll
+100. On that scan send $F2 on the selected $06F6 write, once per
+return position in separate runs. The check covers all subsequent
+$F002 writes through the two-second capture.
+
+| Returning slots | Idle masks | Cases | $F002 bytes |
+| --- | ---: | ---: | ---: |
+| 2 | 6 | 72 | 648 |
+| 3 | 4 | 72 | 936 |
+| 4 | 1 | 24 | 408 |
+
+All 168 cases matched 1992 bytes. The first read of the new $F2
+during the scan added 115 clocks to later pairs, once even when
+subsequent timer services read $F2 again. With eight FM tracks and
+V1/V4 returning, the request at +9020 was read at +13890. V4
+triggered at +51127 and retried at +59651. The stop at +69448
+used $78, including the busy V2 and V3. All select, trigger and
+retry clocks matched. Every stop was one clock later than predicted.
+The shift affects pending writes. The stop estimate already includes
+dispatch work and does not add the shift again.
+
+The worklet tests compare three placements at 44.1 and 48 kHz.
+They use the nearest frame for each trigger and retry and allow one
+frame of stop error. Scope is a fresh attack without inherited
+lateness. This experiment does not establish timing for a replacement
+command, another sample ending during recovery, or a scan starting
+with a CPU backlog.

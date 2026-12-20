@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {sf2ceLoopTiming,sf2cePoll,sf2cePeriod,sf2ceOverrunStopDelay} from '../docs/synth-cps1/timed-audio.js';
+import {sf2ceLoopTiming,sf2cePoll,sf2cePeriod,sf2ceOverrunStopDelay,sf2ceRetryShift} from '../docs/synth-cps1/timed-audio.js';
 import {dispatchTick} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {MusicFade425} from '../docs/synth-cps1/sequencer/fade425.js';
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
@@ -157,7 +157,8 @@ const light=sparse || process.argv[2]==='--loop-light-work';
 const songShift=light || process.argv[2]==='--loop-song-work';
 const shifted=songShift || process.argv[2]==='--loop-shift-work';
 const sustained=shifted || process.argv[2]==='--loop-sustained-work';
-const loadWork=sustained || process.argv[2]==='--loop-load-work';
+const groupStop=process.argv[2]==='--loop-group-stop';
+const loadWork=groupStop || sustained || process.argv[2]==='--loop-load-work';
 if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
   const trials=[];
   const pairs=[[1,1],[1,2],[2,2],[3,2],[4,2],[1,3],[1,4],[5,3],[7,4],[2,1]];
@@ -195,6 +196,7 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
     for(const voice of [1,2,3,4])layouts.push({ch:8,voice,pattern:'',effectLength});
   }
   for(const {ch,fmMask,voice,gate,oki,effectLength=63,length=18,volume=8,rest=3,pattern} of layouts){
+    if(groupStop && voice!==1)continue;
     const source=['TRACK FM'+(loadWork ? 1 : ch),'TEMPO 256','INSTR 0','VOL 127',...(gate?['GATE '+gate]:[]),
       'REST 1',...(sustained ? ['TOGGLE_TABLE'] : []),...Array(sustained ? 104 : 105).fill('NOTE 13, 1'),'END'];
     for(const [i,kind] of [...pattern].entries()){
@@ -266,6 +268,33 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
       if(length===18)slots.busy &= slots.mask;
       const frame=clock.advance(score,{effectMask:slots.mask});
       const groups=Array.from(dispatchTick(frame,audible,'4.25',[1],1,0,slots));
+      if(groupStop && tick===24){
+        for(let i=0;i<4;i++){
+          const addr=0x228a+i*4;
+          edits[0x1150+i*2]=addr>>8;
+          edits[0x1151+i*2]=addr&255;
+          [129,5+i,16<<i,3].forEach((v,j)=>edits[addr+j]=v);
+          if(i)slots.effect(i+1,5+i,{loop:true,priority:3});
+        }
+        const all=slots.loopPairs(score);
+        for(let idle=1;idle<=15;idle++){
+          if(!(idle & (idle-1)))continue;
+          const returning=all.filter(g=>idle & (1<<(g.voice-1)));
+          const poll=sf2cePoll(all[0],0,15,returning.length,true,0);
+          const pairs=returning.map((g,i)=>{
+            const {clocks,retry}=sf2ceLoopTiming(g,i,0,15,true);
+            return [g.voice,clocks,clocks+retry];
+          });
+          for(const [index,[,,retry]] of pairs.entries()){
+            const at=retry-26;
+            const stop=at+sf2ceOverrunStopDelay(poll.interval-at,all[0],15,poll);
+            const adjusted=pairs.map(([v,start,end])=>
+              [v,start+sf2ceRetryShift(at,start),end+sf2ceRetryShift(at,end)]);
+            trials.push({ch,idle,index,pairs:adjusted,stop,patch:edits});
+          }
+        }
+        break;
+      }
       if(sparse && tick<75)
         fmWrites.push(groups.flatMap(([,g])=>g.writes.flatMap(w=>[w.register,w.value])));
       const commands=groups.flatMap(([,g])=>g.commands);
@@ -299,6 +328,7 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
         late=poll.late;
       }
     }
+    if(groupStop)continue;
     const trial={ch,voice,gate,oki,length,volume,rest,pattern,overloaded,effectLength,patch:edits,timing,music,offsets};
     if(sparse){
       const songFrame=[24,29,38,40][voice-1];

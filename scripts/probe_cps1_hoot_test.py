@@ -52,6 +52,20 @@ class EdgeLfoTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_stop_load('\n'.join(bad),trial)
 
+    def test_overrun_keeps_busy_companions_and_finishes_later_pairs(self):
+        trial = dict(pairs=[[1,1092,9046],[4,51127,59651]],index=0,stop=69447)
+        rows = [(0,'05D9 R F002 F6'),(1062,'06DB W F002 85'),(1092,'06E1 W F002 10'),
+                (9020,'06F6 SEND 800180 F2'),(9020,'06F6 W F002 85'),(9046,'06FB W F002 10'),
+                (13890,'0044 R F008 F2'),(28218,'0044 R F008 F2'),
+                (51097,'06DB W F002 88'),(51127,'06E1 W F002 80'),
+                (59625,'06F6 W F002 88'),(59651,'06FB W F002 80'),(69448,'05CC W F002 78')]
+        log = '\n'.join(f'CPS1BUS 0 {t*10**18//3579545} {event}' for t,event in rows)
+        self.assertEqual(check_overrun_stop(log,trial,1),1)
+        for bad in (log.replace('F002 F6','F002 F0'),log.replace('F002 78','F002 48'),
+                    log.replace('F002 88','F002 86')):
+            with self.assertRaises(ValueError):
+                check_overrun_stop(bad,trial,1)
+
     def test_overrun_stop_waits_for_latch_and_recovery_scan(self):
         trial = dict(voice=4,timing=[None,dict(clocks=27366,retry=1289,stop=44864)])
         rows = [(0,'05D9 R F002 F0'),(27336,'06DB W F002 85'),(27366,'06E1 W F002 80'),

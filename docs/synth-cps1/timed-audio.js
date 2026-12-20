@@ -43,12 +43,22 @@ export const sf2ceLatchLead=sf2cePeriod-13870;
 export function sf2ceStopDelay(remainingClocks) {
   return remainingClocks+sf2ceGroupStopOffset+(remainingClocks<sf2ceLatchLead?sf2cePeriod:0);
 }
-// Single returning loop on a fresh FM attack. Timer reads continue
+function nextLatch(elapsed) {
+  return Math.ceil((elapsed+sf2ceLatchLead)/sf2cePeriod)*sf2cePeriod-sf2ceLatchLead;
+}
+
+// The first read of a changed command costs 115 additional clocks.
+// Subsequent reads of the same command do not repeat that work.
+export function sf2ceRetryShift(elapsed,trigger) {
+  return trigger>nextLatch(elapsed)?115:0;
+}
+
+// Returning loops on a fresh FM attack. Timer reads continue
 // during an overrun, but dispatch waits for a scan boundary. The
 // following ordinary scans visit the still-busy effect without starting it.
 export function sf2ceOverrunStopDelay(remaining,group,mask,poll) {
   const elapsed=poll.interval-remaining;
-  const read=Math.ceil((elapsed+sf2ceLatchLead)/sf2cePeriod)*sf2cePeriod-sf2ceLatchLead;
+  const read=nextLatch(elapsed);
   let end=poll.interval;
   for(let phase=1;phase<=3 && end<read;phase++){
     poll=sf2cePoll(group,phase,mask,0,false,poll.late);
