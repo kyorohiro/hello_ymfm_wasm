@@ -567,3 +567,32 @@ test('SF2CE mixed FM and OKI writers move timer service ahead of OKI3',()=>{
   }
   assert.equal(boundaries,48);
 });
+
+test('SF2CE OKI3 Timer A boundary changes Stop for a 714-byte phrase',()=>{
+  const probe=fileURLToPath(new URL('../../scripts/cps1_lfo_probe.mjs',import.meta.url));
+  const trials=JSON.parse(execFileSync(process.execPath,[probe,'--timer-edge-lfo']));
+  assert.equal(trials.length,32);
+  const covered=new Set();
+  for(const {expected,polls,work} of trials){
+    const before=9424+work;
+    covered.add(before);
+    assert.equal(polls.length,23);
+    assert.equal(stops(expected,30)&4,before>=13356?4:0);
+  }
+  assert.ok(covered.has(13355) && covered.has(13356));
+});
+
+test('CPS1 tied glide replacement after six or twelve score ticks',()=>{
+  const probe=fileURLToPath(new URL('../../scripts/cps1_pitch_probe.mjs',import.meta.url));
+  const trials=JSON.parse(execFileSync(process.execPath,[probe,'--retarget-intervals'],{maxBuffer:2**22}));
+  assert.equal(trials.length,96);
+  const covered=new Set();
+  for(const {early,name,pitchKeys} of trials){
+    if(!name.startsWith('gates256-retarget-32-32-'))continue;
+    const short=name.endsWith('-d2'), at=short?12:18;
+    covered.add([early,at].join('/'));
+    const pitch=pitchKeys[0].filter(([u,r])=>u>=at-1 && u<=at && r!==8);
+    assert.deepEqual(pitch,[[at-1,40,short?64:65],[at-1,48,short?64:192],[at,40,70],[at,48,0]]);
+  }
+  assert.equal(covered.size,4);
+});

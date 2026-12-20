@@ -4490,7 +4490,7 @@ include 24 where five or six TEMPO commands precede the OKI3 start.
 In those cases Timer A service adds 570 clocks before OKI3 instead of
 between OKI3 and OKI4. The longest observed offset without service
 was 13030 clocks and the shortest affected offset before adding service
-was 13914. The exact interrupt threshold is unresolved.
+was 13914. The [FM2 sweep](#sf2ce-oki3-single-clock-timer-boundary) narrows the boundary for this phase.
 
 For the 24 affected runs also test the last idle and first busy OKI3
 lengths at tick 30. With five commands, 1198/1199 bytes straddle the
@@ -4499,3 +4499,38 @@ one byte earlier. All 168 runs matched 86756 ordered writes, 8904
 trigger decisions, 3864 polls and 1344 read-to-start intervals.
 The earlier 1480 rhythm runs also matched. No PCM waveform comparison
 was performed. Other FM groups and timing windows remain unverified.
+
+### SF2CE OKI3 single-clock timer boundary
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --timer-edge-lfo`.
+At tick 18 use eight FM tracks, TEMPO 256, one Stop at tick 6 and
+busy mask $C. OKI1–4 play 301, 600, 714 and 2350 bytes. Insert commands
+before FM2 END while preserving tempo. Single-command MAME controls
+gave 9424 Z80 clocks from status read to OKI3 trigger without extra work.
+GATE 192, TOGGLE_TABLE, NEXT_TABLE, TEMPO 256, OCTAVE 3, NOTE_STATE 0
+and PAN 0 added 625, 437, 415, 894, 979, 659 and 606 clocks respectively.
+The probe checks 16 combinations in both orders. Compare the Timer A
+control write with the second OKI3 start byte and the next Stop.
+
+| Work before service | Timer write | Trigger | Nibbles elapsed at tick 30 | Stop |
+| ---: | ---: | ---: | ---: | --- |
+| 13355 | 13804 | 13355 | 1428 | No |
+| 13356 | 13792 | 13926 | 1427 | Yes |
+
+One more clock of work moved 570 clocks of service ahead of the trigger.
+The 714-byte phrase therefore still had one nibble left at the next poll.
+All 32 runs matched 16620 ordered writes and 736 relative poll times.
+The 1672 earlier rhythm runs also matched. This threshold is relative to
+the measured poll and driver phase. It is not a universal timer period
+or a threshold for other startup loads.
+
+### Longer tied glide intervals
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --retarget-intervals`.
+Repeat the [retargeting experiment](#retargeting-a-tied-glide) at 6 and
+12 ticks. Both drivers matched all 38064 KC/KF and key writes across
+96 runs (768 track cases). At TEMPO 256 and rate 32 the ascending FM1
+trajectory reaches $40/$40 or $41/$C0 on the update before reversal.
+At updates 12 and 18 respectively, both restart at $46/$00. The existing
+pitch logic already handles these intervals. Concurrent OKI timing at
+those longer intervals and audible PCM equality remain unverified.

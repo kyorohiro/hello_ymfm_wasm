@@ -53,7 +53,7 @@ function tied(early,mode,competing){
 }
 
 // Only bit 1 differs between each pair. FM2 never loads the shared depths.
-function phase(mode,reset,delay,writers=[2],oki=[],busyMask,pollTicks,boundaryAttack=0,rhythm,tempoChange,changeTick=42,tempoVoice=1,restoreVoice=tempoVoice,fmTempo,fmWriter,secondWriter,slide){
+function phase(mode,reset,delay,writers=[2],oki=[],busyMask,pollTicks,boundaryAttack=0,rhythm,tempoChange,changeTick=42,tempoVoice=1,restoreVoice=tempoVoice,fmTempo,fmWriter,secondWriter,slide,controls=[]){
   const table=demoLfoBank('4.25',mode);
   table.set(demoFm425.slice(0,40),40);
   if(reset) table[41]=2;
@@ -66,6 +66,7 @@ function phase(mode,reset,delay,writers=[2],oki=[],busyMask,pollTicks,boundaryAt
   else if(secondWriter==='tie')source.splice(-2,0,'TOGGLE_TIE');
   for(const ch of writers){
     source.push('TRACK FM'+ch,'TEMPO 256','GATE 192','INSTR 1','REST '+delay,'NOTE 13, 3');
+    if(ch===2)source.push(...controls);
     if(fmWriter===ch)source.push('TEMPO '+fmTempo);
     if(secondWriter===ch)source.push('TEMPO '+tempoChange);
     if(Array.isArray(secondWriter) && secondWriter.includes(ch))
@@ -150,7 +151,39 @@ function trace(early,source,table,mixed=false,lengths,boundary=false,live=false)
 const trials=[];
 // SF2CE short-phrase control. Rechecked from MAME timestamps in every trial.
 const edges=[[352,291,248,204],[662,601,558,514],[1391,1330,1287,1243],[2847,2786,2743,2699]];
-if(process.argv[2]==='--mixed-group-lfo'){
+if(process.argv[2]==='--timer-edge-lfo'){
+  // FM2 commands before END. Independently vary work before OKI3
+  // without changing the score tempo or issuing extra chip writes.
+  const ops=['GATE 192','TOGGLE_TABLE','NEXT_TABLE','TEMPO 256','OCTAVE 3','NOTE_STATE 0','PAN 0'];
+  const costs=[625,437,415,894,979,659,606];
+  const counts=[
+    [0,5,1,0,0,2,0],
+    [1,0,0,0,0,5,0],
+    [1,0,4,0,1,1,0],
+    [0,0,0,1,0,0,5],
+    [0,2,1,0,0,4,0],
+    [0,0,1,1,2,1,0],
+    [0,0,3,3,0,0,0],
+    [0,2,5,0,1,0,0],
+    [0,3,2,2,0,0,0],
+    [0,6,1,1,0,0,0],
+    [1,0,2,0,0,1,3],
+    [0,9,0,0,0,0,0],
+    [1,0,2,1,1,0,1],
+    [0,0,0,0,2,3,0],
+    [0,0,2,2,0,2,0],
+    [0,1,1,1,1,0,2]
+  ];
+  const rhythm=Array.from({length:4},(_,i)=>Array(24>>i).fill(i+1));
+  for(const row of counts)for(const reverse of [false,true]){
+    const controls=row.flatMap((n,i)=>Array(n).fill(ops[i]));
+    if(reverse)controls.reverse();
+    const work=row.reduce((total,n,i)=>total+n*costs[i],0);
+    const trial=phase('tremolo',true,2,[2,3,4,5,6,7,8],[1,2,3,4],0,
+      [602,1200,1428,4700],0,rhythm,undefined,42,1,1,undefined,undefined,undefined,undefined,controls);
+    trials.push({...trial,rhythm,cycles:true,work});
+  }
+}else if(process.argv[2]==='--mixed-group-lfo'){
   const writers=[2,3,4,5,6,7,8];
   const rhythm=Array.from({length:4},(_,i)=>Array(24>>i).fill(i+1));
   for(const tempoChange of [160,224])for(const group of [[2,3],[2,4,6],[3,5,7],writers]){

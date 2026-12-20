@@ -24,7 +24,8 @@ const glideFloor=process.argv[2]==='--glide-floor';
 const changes=glideTempo || conflicts || process.argv[2]==='--tempo';
 const initial=process.argv[2]==='--initial-gates';
 const breakKeys=process.argv[2]==='--break-keys';
-const retarget=process.argv[2]==='--retarget-glide';
+const intervals=process.argv[2]==='--retarget-intervals';
+const retarget=intervals || process.argv[2]==='--retarget-glide';
 const tieGlide=retarget || process.argv[2]==='--tie-glide';
 const gateMode=rangeProbe || glideFloor || tieGlide || breakKeys || initial || changes || process.argv[2]==='--gates';
 const transitions={};
@@ -75,12 +76,12 @@ if(breakKeys)for(const take of [true,false])for(const tempo of [256,192,320]){
 }
 // Vary tie into the glide, tie out of it and direction independently.
 const glides={};
-if(retarget)for(const tempo of [160,224,256,320])for(const rate of [16,32])for(const next of [0,rate,64]){
-  glides['gates'+tempo+'-retarget-'+rate+'-'+next]=Array.from({length:8},(_,i)=>{
+if(retarget)for(const duration of intervals?[2,3]:[1])for(const tempo of [160,224,256,320])for(const rate of [16,32])for(const next of [0,rate,64]){
+  glides['gates'+tempo+'-retarget-'+rate+'-'+next+(intervals?'-d'+duration:'')]=Array.from({length:8},(_,i)=>{
     const sign=i<4?1:-1;
     // Change direction, continue, return to origin, or keep the same target.
     const target=13+sign*[-4,8,0,6][i%4];
-    return ['TOGGLE_TIE','NOTE 13, 2','PORTAMENTO '+rate,'NOTE '+(13+sign*6)+', 1',
+    return ['TOGGLE_TIE','NOTE 13, 2','PORTAMENTO '+rate,'NOTE '+(13+sign*6)+', '+duration,
       ...(next===rate?[]:['PORTAMENTO '+next]),'TOGGLE_TIE','NOTE '+target+', 4','REST 2'];
   });
 }

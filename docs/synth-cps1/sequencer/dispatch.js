@@ -371,6 +371,10 @@ function shortGlide425(note,tempo){
     residues:fast?(down?[13,18,-2]:[-1,7,-2,8]):(down?[6,-4,-22]:[13,-15,-14])};
 }
 
+// Timed on SF2CE before FM2 END. Do not extend these costs to OKI.
+const fmEndCosts425={GATE:625,TOGGLE_TABLE:437,NEXT_TABLE:415,TEMPO:894,
+  OCTAVE:979,NOTE_STATE:659,PAN:606};
+
 // After FM2 and up end at update 18, FM1 sustains until update 48.
 // Store separate end times so a later trigger only replaces its own voice.
 function rhythmPoll425(rows,slots,phrases,state) {
@@ -380,6 +384,16 @@ function rhythmPoll425(rows,slots,phrases,state) {
   const notes=rows.filter(r=>r.slot.startsWith('OKI') && r.mnemonic==='NOTE');
   const update=state.update ?? duration;
   let {tempo=256,restoreTick,tempoVoice,fraction=0}=state;
+  let fmWork=0;
+  if(duration===18 && count===8 && !state.tied && state.skew===-2 && mask===12){
+    const setup=rows.filter(r=>r.slot==='FM2' && r.mnemonic!=='END');
+    if(setup.length && setup.every(r=>Object.hasOwn(fmEndCosts425,r.mnemonic) &&
+        (r.mnemonic!=='TEMPO' || (r.bytes[1]===1 && r.bytes[2]===0)))){
+      fmWork=setup.reduce((n,r)=>n+fmEndCosts425[r.mnemonic],0);
+      if(fmWork>3937)return null;
+      rows=rows.filter(r=>!setup.includes(r));
+    }
+  }
   const changes=rows.filter(r=>r.mnemonic==='TEMPO');
   // OKI1, FM1–2, OKI2, FM3–4, OKI3, FM5–6, OKI4, FM7–8.
   const fmChanges=changes.filter(r=>r.slot.startsWith('FM'));
@@ -489,11 +503,13 @@ function rhythmPoll425(rows,slots,phrases,state) {
     const writes=writers.filter(v=>v<=i+1).length;
     const pitchCost=i && slide ? (duration===48?slide.attack:duration===54?slide.later??0:0) : 0;
     const fmWrites=fmWriters.filter(n=>n<=2*i).length;
-    // With five or more TEMPO writes through OKI3 at tick 18,
-    // the same timer service already precedes OKI3 (not twice on OKI4).
-    const service=ended===5 || (early && i===2 && writes+fmWrites>=5);
-    const start=1762+pitchCost+904*writes+894*fmWrites+1515*i+lead+930*earlier+
-      784*ended+(service?570:0)+extra;
+    const beforeService=1762+pitchCost+904*writes+894*fmWrites+1515*i+lead+930*earlier+
+      784*ended+extra+(i?fmWork:0);
+    // Tick 18, eight FM tracks and one Stop at tick 6. Service
+    // moves ahead of OKI3 at 13356, and is counted only once on OKI4.
+    const service=ended===5 || (i===2 && duration===18 && count===8 &&
+      (state.skew===-2 ? beforeService>=13356 : early && writes+fmWrites>=5));
+    const start=beforeService+(service?570:0);
     voices[i]={due:duration+note.durationTicks,wait:note.durationTicks,
       end:nibble425(count,pollGrid425(count,update)+residual+start)+2*slots.phraseLength(id)};
   }
@@ -513,7 +529,7 @@ function rhythmPoll425(rows,slots,phrases,state) {
   const wait=(steps-3)*(duration<48 || sustaining?-8:6);
   const work=tempo===128 ? {42:40,45:10,48:23}[duration] ?? 18 :
     duration===45 && steps===5 ? 18 : release+wait+22*writers.length+12*fmWriters.length;
-  const advance=18+6*notes.length+extra+work+carry+(slide?.residues[(duration-48)/3]??0);
+  const advance=18+fmWork+6*notes.length+extra+work+carry+(slide?.residues[(duration-48)/3]??0);
   const nextResidual=next-duration===3 ? (residual+advance+18)%42-18 : 0;
   const at=nibble425(count,pollGrid425(count,nextUpdate)+nextResidual);
   const busy=voices.reduce((bits,v,i)=>v.end>at?bits|(1<<i):bits,0);
