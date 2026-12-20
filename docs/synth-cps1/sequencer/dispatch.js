@@ -366,9 +366,40 @@ function tiedPitch425(note,rate,tempo){
 // only the first leg is known. Confirm the return before using later costs.
 function shortGlide425(note,tempo){
   const down=note===0x28,fast=tempo===224;
-  return {redirect:true,attack:down?-134:-127,later:down?661:682,
+  return {redirect:true,returnTick:51,attack:down?-134:-127,later:down?661:682,
     updates:(fast?4:5)+(down?8:9),
     residues:fast?(down?[13,18,-2]:[-1,7,-2,8]):(down?[6,-4,-22]:[13,-15,-14])};
+}
+
+// Each pair is [fall then rise, rise then fall]. Measured idle-loop
+// corrections per three ticks, indexed by tempo / first wait / rate.
+const reversalResidues425={
+  '160/6/8':[[6,7,-4,-13,-2,-13,-13,-13,9,11],[13,-14,-15,8,-2,8,8,8,-12,-2]],
+  '160/6/32':[[6,-15,-4,20],[13,19,-15,-14]],
+  '160/12/8':[[6,7,7,7,7,-13,-13,-13,9,9,9,9],[13,-14,-14,-14,17,8,8,8,-12,-12,-12,-12,8]],
+  '160/12/32':[[6,-15,-1,-1,7,9],[13,19,-1,-1,17,8,-12]],
+  '224/6/8':[[13,-21,7,9,-2,9,9,-2,9,9,9,-11],[-1,0,17,-12,-2,-12,-12,-2,-12,-12,-12,-12,-12]],
+  '224/6/32':[[13,-21,7,9],[-1,0,17,-12,8]],
+  '224/12/8':[[13,-21,14,-21,7,9,9,-2,9,9,9,9,9],[-1,0,14,0,17,-12,-12,-2,-12,-12,-12,-12,-12]],
+  '224/12/32':[[13,-21,-18,-9,7,9],[-1,0,16,-9,17,-12,8]],
+};
+
+function reversal425(note,rate,tempo){
+  const wait=note.durationTicks,down=(note.bytes[0]&31)===8;
+  if(wait===3 && rate===32)return shortGlide425(note.bytes[0],tempo);
+  const residues=reversalResidues425[tempo+'/'+wait+'/'+rate]?.[down?0:1];
+  if(!residues)return null;
+  const reverse=Math.ceil(wait*256/tempo);
+  const updates=reverse+256/rate+(down?0:1);
+  // Relative to held FM1. OKI2–4 only retrigger every sixth tick or less.
+  function cost(tick,elapsed){
+    if(!elapsed)return down?-134:-127;
+    if(tick<48+wait)return -59+(elapsed>256/rate?0:down?682:661);
+    if(tick===48+wait)return down?7180:7169;
+    if(elapsed>updates)return 0;
+    return elapsed===updates?702:down?661:682;
+  }
+  return {redirect:true,returnTick:48+wait,updates,residues,cost};
 }
 
 // Timed on SF2CE before FM2 END. Do not extend these costs to OKI.
@@ -411,10 +442,12 @@ function rhythmPoll425(rows,slots,phrases,state) {
       let index=rows.indexOf(change)+1;
       if(continuation && change.slot==='FM1'){
         if(portamento && rows[index++]!==portamento)return null;
-        if(portamento?.bytes[1]===32 && [0x28,0x2c].includes(rows[index]?.bytes[0])){
+        if(portamento && [0x28,0x2c,0x48,0x4c,0x68,0x6c].includes(rows[index]?.bytes[0])){
           if(count!==8 || writers.length!==1 || writers[0]>2 ||
               !voices.every((v,i)=>v?.wait===(3<<i)))return null;
-          slide=shortGlide425(rows[index].bytes[0],changes.at(-1).bytes[2]);
+          const last=changes.at(-1).bytes;
+          slide=reversal425(rows[index],portamento.bytes[1],last[1]*256+last[2]);
+          if(!slide)return null;
         }else{
           if(rows[index]?.mnemonic!=='TOGGLE_TIE' || rows[index].slot!=='FM1')return null;
           index++;
@@ -425,7 +458,7 @@ function rhythmPoll425(rows,slots,phrases,state) {
       if(fmChanges.includes(change)){
         if(!writers.length && fmChanges.length<2)return null;
         if(!early && (duration!==48 || fmWriters[0]!==1))return null;
-        if(continuation && slide?.redirect && following.mnemonic==='NOTE' && following.durationTicks===3){
+        if(continuation && slide?.redirect && following.mnemonic==='NOTE' && duration+following.durationTicks===slide.returnTick){
           sustaining=true;
         }else if(!early && count===8 && following.mnemonic==='NOTE' && following.durationTicks===48){
           if(portamento || following.bytes[0]!==0xaa){
@@ -464,7 +497,7 @@ function rhythmPoll425(rows,slots,phrases,state) {
     const waits=notes.map(r=>r.durationTicks);
     if((early || !waits.every(t=>t===12)) && ![3,6,12,24].every(t=>waits.includes(t)))return null;
   }else if(cycling){
-    const returning=duration===51 && slide?.redirect;
+    const returning=duration===slide?.returnTick;
     if(returning){
       const fm=rows.filter(r=>r.slot==='FM1');
       if(fm[0]?.mnemonic!=='TOGGLE_TIE' || fm[1]?.bytes[0]!==0xaa || fm[1].durationTicks!==48)return null;
@@ -501,16 +534,16 @@ function rhythmPoll425(rows,slots,phrases,state) {
       duration===48 ? (continuation?8006:sustaining?8049:971) : tied?317:376;
     // TEMPO delays only the starts not yet serviced in this pass.
     const writes=writers.filter(v=>v<=i+1).length;
-    const pitchCost=i && slide ? (duration===48?slide.attack:duration===54?slide.later??0:0) : 0;
+    const pitchCost=i && slide ? slide.cost?.(duration,update-48) ?? (duration===48?slide.attack:duration===54?slide.later??0:0) : 0;
     const fmWrites=fmWriters.filter(n=>n<=2*i).length;
     const beforeService=1762+pitchCost+904*writes+894*fmWrites+1515*i+lead+930*earlier+
       784*ended+extra+(i?fmWork:0);
     // Tick 18, eight FM tracks and one Stop at tick 6. Service
     // moves ahead of OKI3 at 13356, and is counted only once on OKI4.
-    const service=ended===5 || (i===2 && duration===18 && count===8 &&
+    const service=ended===5 || (i===2 && duration===54 && slide?.returnTick===54) || (i===2 && duration===18 && count===8 &&
       (state.skew===-2 ? beforeService>=13356 : early && writes+fmWrites>=5));
     const start=beforeService+(service?570:0);
-    voices[i]={due:duration+note.durationTicks,wait:note.durationTicks,
+    voices[i]={due:duration+note.durationTicks,wait:note.durationTicks,start,
       end:nibble425(count,pollGrid425(count,update)+residual+start)+2*slots.phraseLength(id)};
   }
   const next=Math.min(...voices.map(v=>v.due));
@@ -530,10 +563,13 @@ function rhythmPoll425(rows,slots,phrases,state) {
   const work=tempo===128 ? {42:40,45:10,48:23}[duration] ?? 18 :
     duration===45 && steps===5 ? 18 : release+wait+22*writers.length+12*fmWriters.length;
   const advance=18+fmWork+6*notes.length+extra+work+carry+(slide?.residues[(duration-48)/3]??0);
-  const nextResidual=next-duration===3 ? (residual+advance+18)%42-18 : 0;
+  // A negative remainder would move the poll one idle loop too early.
+  const phase=(residual+advance+18)%42;
+  const nextResidual=next-duration===3 ? (phase<0?phase+42:phase)-18 : 0;
   const at=nibble425(count,pollGrid425(count,nextUpdate)+nextResidual);
   const busy=voices.reduce((bits,v,i)=>v.end>at?bits|(1<<i):bits,0);
-  return {duration:next,update:nextUpdate,tempo,fraction,restoreTick,tempoVoice,sustaining,slide:duration<(slide?.redirect?60:57)?slide:null,tied:tied && !continuation,mask:busy,count,voices,second:true,cycling,residual:nextResidual,
+  if(!slide?.cost && duration>=(slide?.redirect?60:57))slide=null;
+  return {duration:next,update:nextUpdate,tempo,fraction,restoreTick,tempoVoice,sustaining,slide,tied:tied && !continuation,mask:busy,count,voices,second:true,cycling,residual:nextResidual,
     pollClocks:pollGrid425(count,nextUpdate)+nextResidual};
 }
 

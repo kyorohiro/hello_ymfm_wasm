@@ -62,7 +62,7 @@ function phase(mode,reset,delay,writers=[2],oki=[],busyMask,pollTicks,boundaryAt
   if(fmTempo && !fmWriter)source.splice(-1,0,'TEMPO '+fmTempo);
   if(fmWriter===1)source.splice(-1,0,'TEMPO '+fmTempo,
     ...(slide?.rate?['PORTAMENTO '+slide.rate]:[]),'NOTE '+(slide?.target??10)+', 5');
-  if(slide?.redirect)source.splice(-2,1,'NOTE '+slide.target+', 1','TOGGLE_TIE','NOTE 10, 5');
+  if(slide?.redirect)source.splice(-2,1,'NOTE '+slide.target+', '+(slide.duration??1),'TOGGLE_TIE','NOTE 10, 5');
   else if(secondWriter==='tie')source.splice(-2,0,'TOGGLE_TIE');
   for(const ch of writers){
     source.push('TRACK FM'+ch,'TEMPO 256','GATE 192','INSTR 1','REST '+delay,'NOTE 13, 3');
@@ -96,7 +96,7 @@ function phase(mode,reset,delay,writers=[2],oki=[],busyMask,pollTicks,boundaryAt
     // Without worklet reports, compare only through the predicted attack.
     const until=boundaryAttack ? 3*2**(delay-1)+(boundaryAttack===2?12:0) : Infinity;
     const window=run=>JSON.stringify(run.expected.filter(([t])=>t<=until));
-    if(window(live)!==window(trial))throw Error('Live and replay commands differ');
+    if(window(live)!==window(trial) || JSON.stringify(live.starts)!==JSON.stringify(trial.starts))throw Error('Live and replay commands differ');
   }
   const attack=trial.expected.find(([,r])=>r===1)?.[0];
   const commands=trial.expected.filter(([t,r])=>t===attack && r===0xf002).map(([, ,byte])=>byte);
@@ -127,7 +127,7 @@ function trace(early,source,table,mixed=false,lengths,boundary=false,live=false)
   const audible=new Set(), slots=early?null:lengths?phraseSlots(lengths,live):new OkiSlots425(), expected=[];
   const clock=new PlaybackClock();
   let edge,tiedLead;
-  const polls=[];
+  const polls=[],starts=[];
   while(!score.ended){
     const frame=mixed?clock.advance(score,{live:true}):score.stepTick();
     if(frame.fault) throw Error(frame.fault.message);
@@ -145,8 +145,13 @@ function trace(early,source,table,mixed=false,lengths,boundary=false,live=false)
     if(frame.timeMs===96 && slots?.firstPoll?.tied)tiedLead=true;
     if(!frame.subtick && slots?.firstPoll?.pollClocks && slots.firstPoll.duration===frame.tick+3)
       polls.push([slots.firstPoll.update,slots.firstPoll.pollClocks]);
+    if(!frame.subtick && frame.tick>=48 && slots?.firstPoll?.slide?.cost){
+      slots.firstPoll.voices.forEach(({due,wait,start},i)=>{
+        if(due-wait===frame.tick)starts.push([frame.timeMs/16,i,start]);
+      });
+    }
   }
-  return {early,patch,expected,edge,polls,tiedLead};
+  return {early,patch,expected,edge,polls,tiedLead,...(starts.length?{starts}:{})};
 }
 const trials=[];
 // SF2CE short-phrase control. Rechecked from MAME timestamps in every trial.
@@ -212,15 +217,16 @@ if(process.argv[2]==='--timer-edge-lfo'){
     const trial=phase('tremolo',true,2,writers,[1,2,3,4],0,lengths.map(n=>2*n),0,rhythm,tempoChange,18,tempoVoice,1,208,group[0],group.slice(1));
     trials.push({...trial,rhythm,cycles:true,tempoChange,changeTick:18,tempoVoice,restoreVoice:1,fmTempo:208,fmWriter:group[0],group});
   }
-}else if(['--slide-lfo','--redirect-lfo'].includes(process.argv[2])){
-  const redirect=process.argv[2]==='--redirect-lfo';
+}else if(['--slide-lfo','--redirect-lfo','--long-redirect-lfo'].includes(process.argv[2])){
+  const longer=process.argv[2]==='--long-redirect-lfo';
+  const redirect=longer || process.argv[2]==='--redirect-lfo';
   const writers=[2,3,4,5,6,7,8];
   const rhythm=Array.from({length:4},(_,i)=>Array(24>>i).fill(i+1));
-  for(const tempoChange of [160,224])for(const target of [8,12])for(const rate of redirect?[32]:[0,32,128]){
+  for(const tempoChange of [160,224])for(const target of [8,12])for(const duration of longer?[2,3]:[1])for(const rate of longer?[8,32]:redirect?[32]:[0,32,128]){
     for(const restoreVoice of [1,2]){
       const fmTempo=restoreVoice===1?tempoChange:208;
       const tempoVoice=rhythm.map((_,i)=>i+1===restoreVoice?(fmTempo===208?tempoChange:208):0);
-      const slide={target,rate,redirect};
+      const slide={target,rate,redirect,duration};
       for(const extra of [0,1,2]){
         const limits=tempoChange===160?[300,591]:[240,409];
         const ticks=[...limits.map(n=>2*(n+extra)),4096,4096];

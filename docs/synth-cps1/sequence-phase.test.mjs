@@ -596,3 +596,25 @@ test('CPS1 tied glide replacement after six or twelve score ticks',()=>{
   }
   assert.equal(covered.size,4);
 });
+
+test('SF2CE tied reversals align OKI starts with the idle loop and timer service',()=>{
+  const probe=fileURLToPath(new URL('../../scripts/cps1_lfo_probe.mjs',import.meta.url));
+  const trials=JSON.parse(execFileSync(process.execPath,[probe,'--long-redirect-lfo'],{maxBuffer:2**22}));
+  assert.equal(trials.length,96);
+  const coverage=new Set();
+  for(const {slide,starts,polls,tempoChange,restoreVoice,lengths} of trials){
+    assert.equal(starts.length,24);
+    assert.equal(polls.length,23);
+    coverage.add([slide.target,slide.duration,slide.rate,tempoChange,restoreVoice,lengths[0]].join('/'));
+    const update=tempoChange===160?58:55;
+    const offsets=starts.filter(([u])=>u===update).map(row=>row[2]);
+    assert.equal(offsets.length,3);
+    // OKI3 includes one extra 570-clock service on a six-tick reversal.
+    assert.equal(offsets[2]-offsets[1],slide.duration===2?3059:2489);
+    if(tempoChange===160 && slide.target===8 && slide.rate===32 && restoreVoice===1){
+      assert.equal(new Map(polls).get(58),lengths[0]===300?3298882:3298842);
+      if(lengths[0]===300)assert.equal(offsets[1],slide.duration===2?11763:4524);
+    }
+  }
+  assert.equal(coverage.size,96);
+});

@@ -4532,5 +4532,27 @@ Repeat the [retargeting experiment](#retargeting-a-tied-glide) at 6 and
 96 runs (768 track cases). At TEMPO 256 and rate 32 the ascending FM1
 trajectory reaches $40/$40 or $41/$C0 on the update before reversal.
 At updates 12 and 18 respectively, both restart at $46/$00. The existing
-pitch logic already handles these intervals. Concurrent OKI timing at
-those longer intervals and audible PCM equality remain unverified.
+pitch logic already handles these intervals. See the SF2CE test below for concurrent OKI timing.
+
+### SF2CE longer glides with OKI
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --long-redirect-lfo`.
+Repeat the three-tick reversal experiment with 6 and 12 ticks, rates 8
+and 32, both directions, TEMPO 160 and 224, a competing write by OKI1
+or OKI2 and three phrase lengths per configuration. Restore TEMPO 256
+at tick 72. The four OKI tracks repeat every 3, 6, 12 and 24 ticks.
+
+At tick 54 the OKI2 to OKI3 gap was 3059 clocks for all 48 six-tick
+turns, with one YM register $14 write in the gap. All 48 twelve-tick
+cases took 2489 clocks with no such write. The difference matches the
+570-clock timer service. At TEMPO 160, rate 32, target 8 with OKI1
+writing, length 300 produced a poll at 3298882 clocks on update 58.
+Length 301 produced 3298842. Normalizing negative idle-loop remainders
+fixed nine polls that were a full 42 clocks early.
+
+The 96 synthetic scores matched the local MAME traces for 56597 ordered
+non-timer writes by driver update, 5088 trigger decisions, 2208 relative
+poll times and 2304 read-to-trigger offsets (ticks 48 through 84).
+Live and replay paths agreed. Idle-loop corrections were fitted to these
+same traces. This does not verify arbitrary glide intervals, other
+startup phases or PCM waveform equality.
