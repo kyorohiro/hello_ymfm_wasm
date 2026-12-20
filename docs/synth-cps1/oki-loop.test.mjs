@@ -248,6 +248,46 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
     globalThis.currentFrame=0;
     globalThis.sampleRate=48000;
   });
+  await t.test('a one-shot during a dense scan preserves pending starts and respects loop priority',()=>{
+    for(const rate of [44100,48000])for(const priority of [2,3,10]){
+      globalThis.sampleRate=rate;
+      globalThis.currentFrame=0;
+      const audio=new Processor(),slots=new OkiSlots425(),writes=[];
+      const send=data=>audio.port.onmessage({data});
+      const rom=new Uint8Array(0x40000);
+      rom.set([0,16,0,0,23,255],8);
+      rom.set([0,24,0,0,24,62],16);
+      send({rom,epoch:1});
+      for(let voice=1;voice<=4;voice++)slots.effect(voice,1,{loop:true,priority:3});
+      slots.loopTick=24;
+      for(let i=0;i<3;i++)slots.loopFm.set(i,7235);
+      const score={loopTracks425:()=>({fm:7,oki:0}),effectTrackCount:v=>Number(v<=2)};
+      audio.setLoops(slots.loopPairs(score));
+      audio.loopPhase=3;
+      audio.cooldown=0;
+      audio.scheduleScan();
+      audio.untilPoll=audio.pollFrames;
+      const original=audio.chip.command.bind(audio.chip);
+      audio.chip.command=byte=>{writes.push([currentFrame+1,byte]);original(byte);};
+      const frame=t=>Math.round(t*rate/3579545);
+      const commands=slots.effect(4,2,{priority});
+      send({sequenceFrame:frame(9020),batch:{commands,oneShot:4,loops:slots.loopPairs(score)}});
+      const output=[[new Float32Array(1),new Float32Array(1)]];
+      for(;currentFrame<frame(130000);globalThis.currentFrame++)audio.process([],output);
+      const expected=[1092,9046,18159,26113,27306,28595,29788,30507]
+        .flatMap((t,i)=>[[frame(t),129],[frame(t),16<<(i>>1)]]);
+      if(priority>=3){
+        const stop=priority===3?37676:37620;
+        expected.push([frame(stop),64]);
+        for(const t of [stop+160,stop+879])expected.push([frame(t),130],[frame(t),128]);
+      }
+      assert.deepEqual(writes.slice(0,expected.length),expected);
+      assert.deepEqual(writes.slice(expected.length).map(w=>w[1]),priority===10?[129,128,129,128]:[]);
+      messages.length=0;
+    }
+    globalThis.currentFrame=0;
+    globalThis.sampleRate=48000;
+  });
   await t.test('post-END group stop follows the latch boundary across SF2CE masks and scan phases',()=>{
     for(const rate of [44100,48000])for(const phase of [0,1])
       for(let mask=1;mask<16;mask++)for(let idle=1;idle<=mask;idle++)for(const request of [1,2,3,4,'complete','preLatch','postLatch']){

@@ -72,6 +72,17 @@ export function sf2ceOverrunStopDelay(remaining,group,mask,poll,late=0,phase=0,n
   return end-elapsed+sf2ceGroupStopOffset;
 }
 
+// SF2CE one-shot interrupting four loops during a dense FM attack.
+// Positions are wall clocks from the attack poll. The dispatcher
+// visits preceding busy slots and their FM neighbours before Stop.
+export function sf2ceReplacementTiming(boundary,group,equal){
+  const {voice,music,retryClocks}=group;
+  const stop=boundary+(equal?6:-50)+1496*(voice-1)+music.ordinary;
+  const start=stop+160;
+  const service=Math.floor(boundary/sf2cePeriod)*sf2cePeriod+sf2cePeriod-570-395;
+  return [stop,start,start+retryClocks].map(t=>t+(t>=service?570:0));
+}
+
 export function sf2ceScanClocks(group,phase,mask,starts,fresh,late,extra=0,aligned=false) {
   const scan=group.music?.scan;
   let work=6463+468*starts+extra;

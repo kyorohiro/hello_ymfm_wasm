@@ -66,6 +66,26 @@ class EdgeLfoTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_overrun_stop(bad,trial,1)
 
+    def test_replacement_returns_on_first_idle_poll(self):
+        trial = dict(pairs=[[1,1092,9046]],index=0,voice=1,resume=True,
+                     commands=[8,137,16,137,16],times=[33018,33178,33935])
+        rows = [(0,'05D9 R F002 FE'),(1062,'06DB W F002 85'),(1092,'06E1 W F002 10'),
+                (9020,'06F6 SEND 800180 29'),(9020,'06F6 W F002 85'),(9046,'06FB W F002 10'),
+                (13862,'0044 R F008 29'),(33018,'06BD W F002 08'),
+                (33148,'06DB W F002 89'),(33178,'06E1 W F002 10'),
+                (33909,'06F6 W F002 89'),(33935,'06FB W F002 10'),
+                (86032,'05D9 R F002 FF'),(100349,'05D9 R F002 F0')]
+        for i in range(4):
+            for j,(pc,byte) in enumerate(zip(['06DB','06E1','06F6','06FB'],[133+i,16<<i]*2)):
+                rows.append((101000+2000*i+100*j,f'{pc} W F002 {byte:02X}'))
+        rows.append((114700,'05D9 R F002 FF'))
+        log='\n'.join(f'CPS1BUS 0 {t*10**18//3579545} {event}' for t,event in rows)
+        self.assertEqual(check_overrun_stop(log,trial,1),9)
+        for bad in (log.replace('F002 FF','F002 FE',1),log.replace('06BD W F002 08','06BD W F002 78'),
+                    log.replace('F008 29','F008 28')):
+            with self.assertRaises(ValueError):
+                check_overrun_stop(bad,trial,1)
+
     def test_recovery_requires_busy_attack_and_measured_interval(self):
         trial = dict(pairs=[[1,934,1691],[3,4442,5769]],index=1,stop=23627,intervals=[51615])
         rows = [(-51615,'05D9 R F002 FF'),(0,'05D9 R F002 FA'),

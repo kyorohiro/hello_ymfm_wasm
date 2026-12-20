@@ -5151,3 +5151,39 @@ and projects across the phase 3 to 0 boundary. Without a queued update
 it uses waiting costs. Tests at 44.1 and 48 kHz cover five additional
 placements. This does not verify a replacement effect, another sample
 ending while dispatch waits, or a fresh FM attack with inherited load.
+
+### SF2CE one-shot replacement during FM overruns
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-replace-overrun`
+with the local SF2CE MAME setup. Start four synthetic priority-3 loops
+on frames 45–48 and attack 3–8 FM tracks at poll 100. With idle mask
+$F inject effect $29 at V1's retry. With idle mask $5 inject it at
+V3's retry, leaving V2 and V4 busy. In both cases the injection point
+is PC $06F6, 26 Z80 clocks before the trigger. Target each of V1–V4
+with a 63-byte one-shot (sample 9).
+
+| Priority | Cases | Timed OKI bytes | Target after the in-flight scan |
+| --- | ---: | ---: | --- |
+| 2 | 48 | 576 | Reject request, keep looping |
+| 3 | 48 | 816 | Stop, start and retry, discard saved loop |
+| 10 | 48 | 816 | Stop, start and retry, restore saved loop on first idle poll |
+
+All 2208 bytes and timestamps matched through the replacement retry
+(or the end of the interrupted scan for priority 2). Even a rejected
+request shifts outstanding writes after the latch read by 115 clocks.
+The rest of each two-second capture was checked for loop identity and
+the first idle poll for restoration. Later timestamps were not fitted.
+
+For three FM tracks, all slots returning and V4 targeted, relative to
+poll 100 the host wrote at +9020 and the driver read at +13862. The
+old V4 triggers finished at +29788 and +30507. Priority 10 stopped V4
+($40) at +37620 and triggered at +37780 and +38499. The first idle
+poll at +100349 led to V4 returning at +105729. Priority 3 stopped
+at +37676 and triggered at +37836 and +38555 without a V4 return.
+
+AudioWorklet tests at 44.1 and 48 kHz cover these three priorities
+for V4, including suppression of a spurious loop between stop and
+start. They check restoration without requiring its exact timestamp.
+This timing model is limited to four owners during the initial overrun.
+Recovery scans, further incoming requests and fresh attacks with
+inherited load remain unverified for replacement.

@@ -136,17 +136,17 @@ export function setupSequencer($, audio) {
     $('seqOwners').textContent = names?.length ? names.join(' / ') : 'No effects';
   }
   let loopEndMs;
-  function sendEffects(groups,groupStop=false) {
+  function sendEffects(groups,groupStop=false,oneShot) {
     showOwners();
     const commands = groups.flatMap(g=>g.commands);
-    if (!commands.length) return;
+    if (!commands.length && !oneShot) return;
     // Queue stops behind the final music batch, even during audio lookahead.
-    postSequence(driverPort,{commands,groupStop,ticket:slots.sent(),loops:slots.loopPairs(score,fade?.state),retries:effectRetries(groups,score)},loopEndMs===undefined ? undefined : audio.planned?.(loopEndMs));
+    postSequence(driverPort,{commands,groupStop,oneShot,ticket:slots.sent(),loops:slots.loopPairs(score,fade?.state),retries:effectRetries(groups,score)},loopEndMs===undefined ? undefined : audio.planned?.(loopEndMs));
     if (loopEndMs!==undefined && !slots.hasLoops) {
       stopChips(loopEndMs);
       controls();
     }
-    recordEffects(groups);
+    if(commands.length)recordEffects(groups);
   }
   function recordEffects(groups) {
     const state = score.getState();
@@ -158,12 +158,13 @@ export function setupSequencer($, audio) {
     const target = Number(voice.value);
     const priority = $('seqPriority');
     if (!priority.reportValidity() || !priority.value) return;
+    const oneShot=!$('seqLoop').checked && slots.loopPairs(score).length===4 ? target : undefined;
     const commands = slots.effect(target,Number(phrase.value),{
       priority:priority.valueAsNumber,loop:$('seqLoop').checked,attenuation:Number(attenuation.value)
     });
     if (commands.length) clock.cancelOkiStart(target);
     if (slots.deferred) driverPort.postMessage({commands:[],ticket:slots.sent(),loops:slots.loopPairs(score,fade?.state)});
-    else sendEffects([{voice:target,commands}]);
+    else sendEffects([{voice:target,commands}],false,oneShot);
     if (!commands.length) status.textContent = 'Lower priority · no immediate start';
   };
   $('seqStopEffects').onclick = () => sendEffects([{commands:slots.stop()}],loopEndMs!==undefined);

@@ -93,11 +93,11 @@ export function createSequenceApi(host) {
         mnemonic,writes:[],commands:group.commands});
       if (trace.length>1024) trace.splice(0,trace.length-1024);
     }
-    function sendEffects(groups,mnemonic,groupStop=false) {
+    function sendEffects(groups,mnemonic,groupStop=false,oneShot) {
       const commands=groups.flatMap(g=>g.commands);
-      if (!commands.length) return;
-      recordEffects(groups,mnemonic);
-      host.write([],commands,slots.sent(),slots.loopPairs(score,fade?.state),effectRetries(groups,score),state==='ended' ? lastTime : undefined,undefined,groupStop);
+      if (!commands.length && !oneShot) return;
+      if(commands.length)recordEffects(groups,mnemonic);
+      host.write([],commands,slots.sent(),slots.loopPairs(score,fade?.state),effectRetries(groups,score),state==='ended' ? lastTime : undefined,undefined,groupStop,oneShot);
     }
     let lastTime=0;
     function advance(single=false) {
@@ -162,10 +162,11 @@ export function createSequenceApi(host) {
       effect(target,phrase,settings={}) {
         requireDriver();
         if (!phrases.includes(phrase)) throw Error('Empty OKI phrase');
+        const oneShot=!earlyOki && !settings.loop && slots.loopPairs(score).length===4 ? target : undefined;
         const commands=slots.effect(target,phrase,{attenuation,...settings});
         if (commands.length && earlyOki) clock.cancelOkiStart(target);
         if (slots.deferred) host.write([],[],slots.sent(),slots.loopPairs(score,fade?.state));
-        else sendEffects([{voice:target,commands}],'Effect');
+        else sendEffects([{voice:target,commands}],'Effect',false,oneShot);
         return commands.length>0;
       },
       stopEffects(target) {

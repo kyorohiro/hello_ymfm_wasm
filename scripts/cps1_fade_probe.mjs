@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {sf2ceLoopTiming,sf2cePoll,sf2cePeriod,sf2ceOverrunStopDelay,sf2ceRetryShift} from '../docs/synth-cps1/timed-audio.js';
+import {sf2ceLoopTiming,sf2cePoll,sf2cePeriod,sf2ceOverrunStopDelay,sf2ceRetryShift,sf2ceReplacementTiming} from '../docs/synth-cps1/timed-audio.js';
 import {dispatchTick} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {MusicFade425} from '../docs/synth-cps1/sequencer/fade425.js';
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
@@ -157,7 +157,8 @@ const light=sparse || process.argv[2]==='--loop-light-work';
 const songShift=light || process.argv[2]==='--loop-song-work';
 const shifted=songShift || process.argv[2]==='--loop-shift-work';
 const sustained=shifted || process.argv[2]==='--loop-sustained-work';
-const carryPhase=['--loop-group-stop','--loop-carry-stop','--loop-carry2-stop','--loop-carry3-stop'].indexOf(process.argv[2]);
+const replace=process.argv[2]==='--loop-replace';
+const carryPhase=replace?0:['--loop-group-stop','--loop-carry-stop','--loop-carry2-stop','--loop-carry3-stop'].indexOf(process.argv[2]);
 const groupStop=carryPhase>=0;
 const loadWork=groupStop || sustained || process.argv[2]==='--loop-load-work';
 if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
@@ -277,6 +278,10 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
           [129,5+i,16<<i,3].forEach((v,j)=>edits[addr+j]=v);
           if(i)slots.effect(i+1,5+i,{loop:true,priority:3});
         }
+        if(replace){
+          edits[0x1158]=0x22;
+          edits[0x1159]=0x9a;
+        }
         const all=slots.loopPairs(score);
         const phase=carryPhase;
         const intervals=[];
@@ -302,7 +307,21 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
             const stop=at+sf2ceOverrunStopDelay(poll.interval-at,all[0],15,poll,backlog,phase,nextGroup);
             const adjusted=pairs.map(([v,start,end])=>
               [v,start+sf2ceRetryShift(at,start,backlog),end+sf2ceRetryShift(at,end,backlog)]);
-            trials.push({ch,idle,index,pairs:adjusted,stop,patch:edits,intervals,recovered:phase>0 && !backlog});
+            const trial={ch,idle,index,pairs:adjusted,stop,patch:edits,intervals,recovered:phase>0 && !backlog};
+            if(!replace)trials.push(trial);
+            else if((idle===15 && index===0) || (idle===5 && index===1)){
+              for(const priority of [2,3,10])for(const target of all){
+                const {voice}=target;
+                const patch={...edits};
+                [128,9,8<<voice,priority].forEach((v,j)=>patch[0x229a+j]=v);
+                const model=new OkiSlots425();
+                model.effect(voice,4+voice,{priority:3,loop:true});
+                const commands=model.effect(voice,9,{priority});
+                const times=commands.length?sf2ceReplacementTiming(stop,target,priority===3):[];
+                trials.push({...trial,patch,voice,priority,commands,times,
+                  resume:model.slots[voice-1].saved!=null});
+              }
+            }
           }
         }
         break;

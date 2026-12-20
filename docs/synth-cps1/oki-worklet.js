@@ -1,4 +1,4 @@
-import {SequenceQueue,createChipTimeline,sf2ceElapsed,sf2ceLoopTiming,sf2cePeriod,sf2ceStopDelay,sf2ceOverrunStopDelay,sf2ceRetryShift,sf2cePoll} from './timed-audio.js';
+import {SequenceQueue,createChipTimeline,sf2ceElapsed,sf2ceLoopTiming,sf2cePeriod,sf2ceStopDelay,sf2ceOverrunStopDelay,sf2ceRetryShift,sf2ceReplacementTiming,sf2cePoll} from './timed-audio.js';
 import {writePerformanceCommand} from './pcm-performance.js';
 import {Oki6295AudioEngine} from '../js/okim6295audioengine.js';
 
@@ -56,9 +56,12 @@ class OkiProcessor extends AudioWorkletProcessor {
     // setLoops clears queued timing when the stop retires the group.
     const nextGroup=overrun && (this.pendingTicks[0] ?? this.loops)[0];
     const pending=data.groupStop && this.scan.filter(event=>event.poll?.started);
+    const replacement=data.oneShot && this.returnStarted && overrun?.phase===0 &&
+      overrun.mask===15 && this.loops.find(g=>g.voice===data.oneShot && g.music && !g.handoff);
+    const inFlight=replacement && this.scan.slice();
     if (data.commands) {
       this.ticket=data.ticket;
-      this.setLoops(data.loops ?? []);
+      if(!data.oneShot || data.commands.length)this.setLoops(data.loops ?? []);
     }
     if (data.rom) {
       if (!data.extended) this.chip.reset();
@@ -71,6 +74,29 @@ class OkiProcessor extends AudioWorkletProcessor {
     } else if(data.code){
       const commands=data.commands.map(byte=>this.command(byte,true));
       this.port.postMessage({commands});
+    } else if(replacement) {
+      // The Z80 finishes the interrupted scan, including the old revision.
+      // A rejected request still costs time at the first latch read.
+      const scale=sampleRate/3579545;
+      const remaining=this.untilPoll/scale;
+      const elapsed=overrun.poll.interval-remaining;
+      this.scan=inFlight;
+      for(const event of this.scan){
+        const shift=sf2ceRetryShift(elapsed,event.triggerClock);
+        if(shift)event.delay=Math.round((event.triggerClock+shift-elapsed)*scale);
+      }
+      if(data.commands.length){
+        const mask=1<<(replacement.voice-1);
+        const equal=!(this.loopMask & mask);
+        const boundary=elapsed+sf2ceOverrunStopDelay(remaining,overrun.group,15,overrun.poll);
+        const [stop,start,retry]=sf2ceReplacementTiming(boundary,replacement,equal)
+          .map(clock=>Math.round((clock-elapsed)*scale));
+        const [select,trigger]=data.commands.slice(-2);
+        this.queued=this.queued.filter(event=>!(event.mask & mask));
+        this.queued.push({select:mask<<3,mask,delay:stop},
+          {select,trigger,mask,delay:start,replacement:true},{select,trigger,mask,delay:retry,replacement:true});
+        this.queued.sort((a,b)=>a.delay-b.delay);
+      }
     } else if(deferStop || pending?.length) {
       const stop=data.commands[0], mask=stop>>3;
       this.queued=this.queued.filter(event=>!(event.mask & mask));
@@ -181,6 +207,9 @@ class OkiProcessor extends AudioWorkletProcessor {
     this.returnStarted=false;
     this.overrun=null;
     let idle=this.loopMask & ~this.chip.readStatus() & ~this.cooldown;
+    // A poll between a replacement Stop and its start must not revive
+    // the saved loop in the brief gap.
+    for(const event of this.queued)if(event.replacement)idle &= ~event.mask;
     // A long FM update can leave an earlier trigger or retry in flight.
     for(const event of this.scan)idle &= ~(1<<(event.group.voice-1));
     this.cooldown=0;
