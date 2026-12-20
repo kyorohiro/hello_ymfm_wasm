@@ -184,8 +184,8 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
     globalThis.sampleRate=48000;
   });
   await t.test('a latched SF2CE stop delays subsequent pairs once during a dense scan',()=>{
-    // MAME poll 100 (attack) or 101 (recovery after the specified interval).
-    for(const rate of [44100,48000])for(const [tracks,idle,request,times,stop,attackInterval] of [
+    // MAME polls 100–103. Each prior interval ends with all effects still owned.
+    for(const rate of [44100,48000])for(const [tracks,idle,request,times,stop,attackInterval,...recovery] of [
       [3,15,9020,[1092,9046,18159,26113,27306,28595,29788,30507],33069],
       [3,15,30366,[1092,9046,18044,25998,27191,28480,29673,30392],46541],
       [8,9,9020,[1092,9046,51127,59651],69448],
@@ -193,7 +193,12 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
       [4,10,3185,[2454,3211,6571,7290],9852,36575],
       [6,5,5743,[934,1691,4442,5769],23628,51615],
       [8,15,1665,[934,1691,2922,3679,5595,6352,7583,8340],10940,66655],
-      [8,15,8199,[934,1691,2922,3679,5480,6237,7468,8225],24792,66655]
+      [8,15,8199,[934,1691,2922,3679,5480,6237,7468,8225],24792,66655],
+      [5,15,8123,[934,1691,2922,3679,4910,6237,7430,8149],27233,44380,6527],
+      [8,15,1665,[934,1691,2922,3679,4910,5667,6898,7655],17581,66655,7211],
+      [4,15,1665,[934,1691,2922,3679,4910,5629,7507,8226],10788,36575,7059,6489],
+      [7,5,5173,[934,1691,4442,5199],20402,59420,6603,7173],
+      [8,15,8199,[934,1691,2922,3679,5480,6237,7468,8225],22509,66655,7211,6641]
     ]){
       globalThis.sampleRate=rate;
       globalThis.currentFrame=0;
@@ -212,10 +217,17 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
         effectTrackCount:v=>Number(2*(v-1)<tracks)};
       audio.setLoops(slots.loopPairs(score));
       audio.loopPhase=3;
-      if(attackInterval){
+      for(const interval of [attackInterval,...recovery]){
+        if(!interval)break;
         audio.cooldown=15;
         audio.scheduleScan();
-        assert.equal(Math.round(audio.pollFrames*3579545/rate),attackInterval);
+        assert.equal(Math.round(audio.pollFrames*3579545/rate),interval);
+      }
+      if(recovery.length){
+        // Tick 25 releases the FM notes. Its cost can delay group dispatch.
+        slots.loopTick=25;
+        for(let i=0;i<tracks;i++)slots.loopFm.set(i,563);
+        audio.setLoops(slots.loopPairs(score,null,true));
       }
       audio.cooldown=0;
       audio.scheduleScan();

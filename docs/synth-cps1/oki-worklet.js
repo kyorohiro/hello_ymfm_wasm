@@ -53,6 +53,8 @@ class OkiProcessor extends AudioWorkletProcessor {
     // The latch read precedes the next poll even after the last retry.
     const deferStop=data.groupStop && this.returnStarted;
     const overrun=this.overrun;
+    // setLoops clears queued timing when the stop retires the group.
+    const nextGroup=overrun && (this.pendingTicks[0] ?? this.loops)[0];
     const pending=data.groupStop && this.scan.filter(event=>event.poll?.started);
     if (data.commands) {
       this.ticket=data.ticket;
@@ -83,7 +85,8 @@ class OkiProcessor extends AudioWorkletProcessor {
         last=Math.max(last,due);
         this.queued.push({select,trigger,mask:1<<(group.voice-1),delay:due});
       }
-      const delay=overrun ? sf2ceOverrunStopDelay(remaining,overrun.group,overrun.mask,overrun.poll,overrun.late,overrun.phase)
+      const delay=overrun ? sf2ceOverrunStopDelay(remaining,overrun.group,overrun.mask,overrun.poll,overrun.late,overrun.phase,
+          nextGroup?.music?.tick!==this.lastLoopTick ? nextGroup : undefined)
         : sf2ceStopDelay(remaining);
       const due=Math.round(delay*sampleRate/3579545);
       this.queued.push({select:stop,mask,delay:Math.max(last,due)});
@@ -206,7 +209,7 @@ class OkiProcessor extends AudioWorkletProcessor {
         item.fadeCarry=false;
       }
       const attack=fresh && !this.pollLate && poll.interval>sf2cePeriod;
-      const recovery=this.loopPhase===1 && this.pollLate>0;
+      const recovery=this.loopPhase!==0 && this.pollLate>0;
       if(precedingStarts && (attack || recovery))
         this.overrun={group:timing[0],mask:this.loopMask,poll,late:this.pollLate,phase:this.loopPhase};
       this.pollLate=poll.late;

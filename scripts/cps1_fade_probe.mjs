@@ -157,8 +157,8 @@ const light=sparse || process.argv[2]==='--loop-light-work';
 const songShift=light || process.argv[2]==='--loop-song-work';
 const shifted=songShift || process.argv[2]==='--loop-shift-work';
 const sustained=shifted || process.argv[2]==='--loop-sustained-work';
-const carryStop=process.argv[2]==='--loop-carry-stop';
-const groupStop=carryStop || process.argv[2]==='--loop-group-stop';
+const carryPhase=['--loop-group-stop','--loop-carry-stop','--loop-carry2-stop','--loop-carry3-stop'].indexOf(process.argv[2]);
+const groupStop=carryPhase>=0;
 const loadWork=groupStop || sustained || process.argv[2]==='--loop-load-work';
 if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
   const trials=[];
@@ -278,23 +278,31 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
           if(i)slots.effect(i+1,5+i,{loop:true,priority:3});
         }
         const all=slots.loopPairs(score);
-        const phase=carryStop?1:0;
-        const attack=sf2cePoll(all[0],0,15,0,true,0);
-        const backlog=carryStop?attack.late:0;
+        const phase=carryPhase;
+        const intervals=[];
+        let backlog=0;
+        for(let step=0;step<phase;step++){
+          const prior=sf2cePoll(all[0],step,15,0,!step,backlog);
+          intervals.push(prior.interval);
+          backlog=prior.late;
+        }
+        const nextFrame=clock.advance(score,{effectMask:slots.mask});
+        Array.from(dispatchTick(nextFrame,audible,'4.25',[1],1,0,slots));
+        const nextGroup=slots.loopPairs(score)[0];
         for(let idle=1;idle<=15;idle++){
           if(!(idle & (idle-1)))continue;
           const returning=all.filter(g=>idle & (1<<(g.voice-1)));
-          const poll=sf2cePoll(all[0],phase,15,returning.length,!carryStop,backlog);
+          const poll=sf2cePoll(all[0],phase,15,returning.length,!phase,backlog);
           const pairs=returning.map((g,i)=>{
-            const {clocks,retry}=sf2ceLoopTiming(g,i,phase,15,!carryStop,backlog);
+            const {clocks,retry}=sf2ceLoopTiming(g,i,phase,15,!phase,backlog);
             return [g.voice,clocks,clocks+retry];
           });
           for(const [index,[,,retry]] of pairs.entries()){
             const at=retry-26;
-            const stop=at+sf2ceOverrunStopDelay(poll.interval-at,all[0],15,poll,backlog,phase);
+            const stop=at+sf2ceOverrunStopDelay(poll.interval-at,all[0],15,poll,backlog,phase,nextGroup);
             const adjusted=pairs.map(([v,start,end])=>
               [v,start+sf2ceRetryShift(at,start,backlog),end+sf2ceRetryShift(at,end,backlog)]);
-            trials.push({ch,idle,index,pairs:adjusted,stop,patch:edits,attackInterval:carryStop?attack.interval:undefined});
+            trials.push({ch,idle,index,pairs:adjusted,stop,patch:edits,intervals,recovered:phase>0 && !backlog});
           }
         }
         break;

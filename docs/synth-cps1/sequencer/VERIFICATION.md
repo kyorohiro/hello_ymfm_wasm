@@ -5122,3 +5122,32 @@ was one clock later than predicted. Worklet tests at 44.1 and 48 kHz
 exercise five placements with 3, 4, 6 and 8 FM tracks. The result is
 limited to the first recovery scan. Later recovery scans, replacement
 commands and newly idle companions during stop dispatch remain open.
+
+### SF2CE second and third recovery scans
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-stop-late-carry`.
+Repeat the four-loop matrix with short sample ends between polls
+101–102 or 102–103. Check that all slots stay busy from poll 100
+until the target, and compare every preceding interval independently.
+At three FM tracks the backlog clears on entry to poll 103. That
+interval measured 7189 clocks against a nominal 7217. Allow one
+42-clock idle pass only on the final interval when caught up. Earlier
+intervals and intervals with remaining backlog must match exactly.
+
+| Target poll | Cases | OKI bytes | Observed stop minus prediction (clocks) |
+| --- | ---: | ---: | ---: |
+| 102 | 168 | 1992 | −22 to +1 |
+| 103 | 168 | 1992 | −2 to +18 |
+
+All 336 runs matched the return pairs, their timestamps and the stop
+byte. The stop time matched within 22 clocks. On the eight-track
+attack with all four slots returning at poll 103, preceding intervals
+were 66655, 7211 and 6641 clocks. Relative to poll 103 the request
+at +8199 missed the +5062 read. The next music update included FM
+key-offs. The driver read the stop at +19396 and wrote $78 at +22509.
+
+The worklet saves the next queued music timing before retiring loops
+and projects across the phase 3 to 0 boundary. Without a queued update
+it uses waiting costs. Tests at 44.1 and 48 kHz cover five additional
+placements. This does not verify a replacement effect, another sample
+ending while dispatch waits, or a fresh FM attack with inherited load.

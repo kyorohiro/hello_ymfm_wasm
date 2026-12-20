@@ -56,15 +56,17 @@ export function sf2ceRetryShift(elapsed,trigger,late=0) {
   return trigger>nextLatch(elapsed,late)?115:0;
 }
 
-// Returning loops on an FM attack or its first recovery scan. Timer reads continue
+// Returning loops on an FM attack or its recovery scans. Timer reads continue
 // during an overrun, but dispatch waits for a scan boundary. The
 // following ordinary scans visit the still-busy effect without starting it.
-export function sf2ceOverrunStopDelay(remaining,group,mask,poll,late=0,phase=0) {
+export function sf2ceOverrunStopDelay(remaining,group,mask,poll,late=0,phase=0,nextGroup) {
   const elapsed=poll.interval-remaining;
   const read=nextLatch(elapsed,late);
   let end=poll.interval;
-  for(let next=phase+1;next<=3 && end<read;next++){
-    poll=sf2cePoll(group,next,mask,0,false,poll.late);
+  for(let step=1;step<=3 && end<read;step++){
+    const next=(phase+step)&3;
+    const update=!next && nextGroup;
+    poll=sf2cePoll(update || group,next,mask,0,!!update,poll.late);
     end+=poll.interval;
   }
   return end-elapsed+sf2ceGroupStopOffset;
