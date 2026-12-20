@@ -94,6 +94,25 @@ export function sf2ceReplacementTiming(boundary,group,equal,late,phase,next,extr
   return [stop,start,start+retry].map(t=>t+(t>=service?570:0));
 }
 
+// Equal high priorities, separate latch reads, one dispatch pass.
+// Each read pays for looking up its target, even if a later request
+// supersedes that slot. Only actual earlier starts add 324 clocks.
+export function sf2ceEffectBurst(boundary,requests){
+  const latest=new Map();
+  let work=1176*(requests.length-1);
+  for(const request of requests){
+    const voice=request.group.voice;
+    work+=52*(voice-1);
+    latest.set(voice,request);
+  }
+  return [...latest.values()].sort((a,b)=>a.group.voice-b.group.voice).map((request,i)=>{
+    const group=request.group;
+    // Single-effect timing already includes its own lookup.
+    const extra=work-52*(group.voice-1)+324*i;
+    return {...request,times:sf2ceReplacementTiming(boundary,group,false,0,1,null,extra)};
+  });
+}
+
 // SF2CE: two distinct latch reads during a dense attack. Costs
 // include the second read. Only the four-loop V4 -> V1/V4 paths have
 // been measured. The first request outranks the saved loop.

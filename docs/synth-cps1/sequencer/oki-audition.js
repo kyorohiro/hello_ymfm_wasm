@@ -178,12 +178,13 @@ export class OkiSlots425 {
   }
   poll(ticket,busy,localMask=0,resumed=0,overwrite) {
     if (!ticket || ticket!==this.ticket) return [];
-    if(overwrite){
-      const slot=this.slots[overwrite.voice-1];
+    for(const voice of overwrite?.voices ?? []){
+      const slot=this.slots[voice-1];
+      const effect=overwrite.effect?.voice===voice ? overwrite.effect : null;
       if(slot.saved){
-        slot.active=overwrite.effect ?? slot.saved;
+        slot.active=effect ?? slot.saved;
         slot.priority=slot.active.priority;
-        if(overwrite.effect && slot.priority===slot.saved.priority)slot.saved=null;
+        if(effect && slot.priority===slot.saved.priority)slot.saved=null;
       }
     }
     this.busy=busy&15;

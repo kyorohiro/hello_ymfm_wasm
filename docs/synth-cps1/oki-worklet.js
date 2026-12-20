@@ -1,4 +1,4 @@
-import {SequenceQueue,createChipTimeline,sf2ceElapsed,sf2ceLoopTiming,sf2cePeriod,sf2ceStopDelay,sf2ceDispatch,sf2ceRetryShift,sf2ceReplacementTiming,sf2ceJointEffects,nextLatch,sf2cePoll} from './timed-audio.js';
+import {SequenceQueue,createChipTimeline,sf2ceElapsed,sf2ceLoopTiming,sf2cePeriod,sf2ceStopDelay,sf2ceDispatch,sf2ceRetryShift,sf2ceReplacementTiming,sf2ceJointEffects,sf2ceEffectBurst,nextLatch,sf2cePoll} from './timed-audio.js';
 import {okiStartBytes} from './sequencer/oki-audition.js';
 import {writePerformanceCommand} from './pcm-performance.js';
 import {Oki6295AudioEngine} from '../js/okim6295audioengine.js';
@@ -63,28 +63,29 @@ class OkiProcessor extends AudioWorkletProcessor {
     const first=overrun?.first;
     const elapsedNow=first && overrun.poll.interval-this.untilPoll*3579545/sampleRate;
     const target=data.oneShot?.voice;
-    const paired=first && (target===1 || target===4);
-    const joint=paired && elapsedNow>first.read;
-    const overwrite=paired && elapsedNow<first.read;
+    const read=target && first && nextLatch(elapsedNow,0);
+    const overwrite=target && first?.requests.length===1 && elapsedNow<first.read;
+    const distinct=target && first && elapsedNow>first.read;
+    const burst=distinct && read<overrun.poll.interval &&
+      first.priority===data.oneShot.priority && data.commands.length;
+    const joint=distinct && !burst && first.requests.length===1 &&
+      first.requests[0].group.voice===4 && (target===1 || target===4);
     const replacement=target && this.returnStarted && overrun?.mask===15 &&
-      this.loops.find(g=>g.voice===target && g.music && (!g.handoff || (paired && g.voice===4)));
+      this.loops.find(g=>g.voice===target && g.music && (!g.handoff ||
+        ((joint || burst || overwrite) && first.requests.some(r=>r.group.voice===target))));
     if(overwrite && replacement){
-      // Only the latest request reaches $F008. Remove the speculative
-      // V4 start and arbitrate against the loop, not the unread effect.
-      this.queued=this.queued.filter(event=>!(event.mask & 8));
-      let effect;
-      let loops=data.loops.map(g=>g.voice===4 ? {...g,handoff:false} : g);
-      if(target===4){
-        const {voice,phrase,priority,attenuation,savedPriority}=data.oneShot;
-        if(priority>=savedPriority){
-          effect={voice,phrase,priority,attenuation,loop:false};
-          loops=priority===savedPriority ? loops.filter(g=>g.voice!==4) :
-            loops.map(g=>g.voice===4 ? {...g,handoff:true} : g);
-        }
-        data={...data,commands:effect ? okiStartBytes(phrase,voice,attenuation) : []};
-      }
-      data={...data,loops};
-      this.overwrite={voice:4,effect};
+      // All writes before the same $F008 read compete against the
+      // original loop. A delayed report may have skipped earlier tickets.
+      const prior=first.requests[0].group.voice;
+      first.discarded.add(prior);
+      this.queued=this.queued.filter(event=>!(event.mask & (1<<(prior-1))));
+      const {voice,phrase,priority,attenuation,savedPriority}=data.oneShot;
+      const effect=priority>=savedPriority ? {voice,phrase,priority,attenuation,loop:false} : null;
+      const loops=data.loops.filter(g=>g.voice!==target || priority!==savedPriority)
+        .map(g=>g.voice===target ? {...g,handoff:!!effect} :
+          first.discarded.has(g.voice) ? {...g,handoff:false} : g);
+      data={...data,loops,commands:effect ? okiStartBytes(phrase,voice,attenuation) : []};
+      this.overwrite={voices:[...first.discarded],effect};
     }
     const inFlight=replacement && this.scan.slice();
     if (data.commands) {
@@ -120,12 +121,23 @@ class OkiProcessor extends AudioWorkletProcessor {
       const request={group:replacement,equal,commands:data.commands};
       const {delay,phase}=dispatch(remaining);
       const boundary=elapsed+delay;
-      const writes=joint ? sf2ceJointEffects(first.boundary,first,request,overrun.poll,nextLatch(elapsed,0)) :
-        data.commands.length ? [{...request,times:sf2ceReplacementTiming(boundary,replacement,equal,
-          overrun.late,phase,next?.find(g=>g.voice===replacement.voice))}] : [];
-      overrun.first=!first && overrun.starts===4 && !overrun.phase && !overrun.late && phase===1 &&
-        replacement.voice===4 && !equal && data.commands.length ?
-        {...request,boundary,read:nextLatch(elapsed,0)} : null;
+      let writes=[];
+      overrun.first=null;
+      if(burst){
+        first.requests.push(request);
+        writes=sf2ceEffectBurst(first.boundary,first.requests);
+        if(first.requests.length<3)overrun.first={...first,read};
+      } else if(joint){
+        writes=sf2ceJointEffects(first.boundary,first.requests[0],request,overrun.poll,read);
+      } else if(data.commands.length){
+        writes=[{...request,times:sf2ceReplacementTiming(boundary,replacement,equal,
+          overrun.late,phase,next?.find(g=>g.voice===replacement.voice))}];
+        if((!first || overwrite) && overrun.starts===4 && !overrun.phase &&
+            !overrun.late && phase===1 && !equal){
+          overrun.first={requests:[request],boundary,read:nextLatch(elapsed,0),
+            priority:data.oneShot.priority,discarded:first?.discarded ?? new Set()};
+        }
+      }
       const replaced=writes.reduce((mask,w)=>mask|(1<<(w.group.voice-1)),0);
       this.queued=this.queued.filter(event=>!(event.mask & replaced));
       for(const {group,commands,times} of writes){

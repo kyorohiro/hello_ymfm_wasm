@@ -5307,3 +5307,43 @@ still describe the submitted request before audio-clock arbitration.
 The capture window does not establish later restoration times. Other
 initial targets, exact read/write coincidences and three requests
 before dispatch remain unverified.
+
+### SF2CE two and three requests across V1–V4
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-effect-burst`.
+At poll 100 use eight simultaneous FM attacks and four returning
+priority-3 loops. Host commands $29, $2A and $2B select synthetic
+samples 9, 10 and 11 respectively. The probe checks the host write
+times, values seen by the Z80 at $0044, and all OKI bus writes up to
+but excluding poll 104. Times are Z80 clocks relative to poll 100.
+
+| Requests | Cases | Bytes matching in order, value and time |
+| --- | ---: | ---: |
+| Two separate reads, all ordered V1–V4 pairs | 16 | 396 |
+| Three separate reads, all ordered V1–V4 triples | 64 | 1764 |
+| Three writes before one read | 48 | 928 |
+
+For separate reads, send priority 10 on successive retry selects
+(+9020, +26087, +43724). All commands reached the driver before
+dispatch. For each slot the last request won. The driver processed
+winning slots in ascending order. For V3, V1, V2 the sample starts
+were 10 at +73571, 11 at +75415 and 9 at +77259. V1 three times
+started only sample 11 at +73415.
+
+The measured timing model adds 1176 clocks per additional request
+and 52 per slot preceding each requested slot, including superseded
+requests. In the dispatch pass each preceding slot adds 1444 clocks
+plus neighbouring track work. Each earlier winning slot adds 324.
+Timer service is applied separately. These are fitted costs for this
+fixture, not an instruction-by-instruction Z80 timing proof.
+
+For one read send at +1092, +9020 and +9046. Start on each possible
+slot, send the second to the next slot cyclically, then target any
+slot at priority 2, 3 or 9. Only $2B reached the driver. Its priority
+was compared with the loop's 3, even on a slot previously targeted
+at priority 10. No earlier effect started when priority 2 lost.
+
+The AudioWorklet regression replays all 128 cases at 44100 and 48000 Hz
+and checks the last ticket's ownership correction for the one-read
+cases. Mixed read windows, unequal priorities on three separate reads
+and later restoration timing remain outside this matrix.

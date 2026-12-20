@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {sf2ceLoopTiming,sf2cePoll,sf2cePeriod,sf2ceDispatch,sf2ceRetryShift,sf2ceJointEffects,nextLatch,sf2ceReplacementTiming} from '../docs/synth-cps1/timed-audio.js';
+import {sf2ceLoopTiming,sf2cePoll,sf2cePeriod,sf2ceDispatch,sf2ceRetryShift,sf2ceJointEffects,sf2ceEffectBurst,nextLatch,sf2ceReplacementTiming} from '../docs/synth-cps1/timed-audio.js';
 import {dispatchTick} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {MusicFade425} from '../docs/synth-cps1/sequencer/fade425.js';
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
@@ -159,12 +159,48 @@ const shifted=songShift || process.argv[2]==='--loop-shift-work';
 const sustained=shifted || process.argv[2]==='--loop-sustained-work';
 const inherited=['--loop-inherited-stop','--loop-inherited-replace'].includes(process.argv[2]);
 const beforeRead=process.argv[2]==='--loop-before-read';
-const joint=beforeRead || process.argv[2]==='--loop-joint-effects';
+const burst=process.argv[2]==='--loop-effect-burst';
+const joint=burst || beforeRead || process.argv[2]==='--loop-joint-effects';
 const replacePhase=joint ? 0 : ['--loop-replace','--loop-replace1','--loop-replace2','--loop-replace3'].indexOf(process.argv[2]);
 const replace=replacePhase>=0 || process.argv[2]==='--loop-inherited-replace';
 const carryPhase=inherited?8:replacePhase>=0?replacePhase:['--loop-group-stop','--loop-carry-stop','--loop-carry2-stop','--loop-carry3-stop'].indexOf(process.argv[2]);
 const groupStop=carryPhase>=0;
 const loadWork=groupStop || sustained || process.argv[2]==='--loop-load-work';
+function effectBursts(trial,all){
+  const result=[];
+  function add(targets,priority=10,early=false){
+    const model=new OkiSlots425();
+    for(const group of all)model.effect(group.voice,group.voice+4,{priority:3,loop:true});
+    const patch={...trial.patch}, requests=[];
+    let pairs=trial.pairs;
+    targets.forEach((voice,i)=>{
+      const addr=0x229a+i*4;
+      patch[0x1158+2*i]=addr>>8;
+      patch[0x1159+2*i]=addr&255;
+      const level=i===targets.length-1 ? priority : 10;
+      [128,9+i,8<<voice,level].forEach((v,j)=>patch[addr+j]=v);
+      if(early && i<targets.length-1)return;
+      if(!early && i){
+        const at=pairs[i][2]-26;
+        pairs=pairs.map(([v,a,b])=>[v,a+sf2ceRetryShift(at,a),b+sf2ceRetryShift(at,b)]);
+      }
+      const commands=model.effect(voice,9+i,{priority:level});
+      if(commands.length)requests.push({commands,group:all[voice-1]});
+    });
+    const effects=early ? requests.map(r=>({...r,
+      times:sf2ceReplacementTiming(trial.stop,r.group,priority===3,0,1)}))
+      : sf2ceEffectBurst(trial.stop,requests);
+    const writes=effects.map(({commands,times})=>({commands,times}));
+    result.push({...trial,patch,pairs,targets,priority,early,writes});
+  }
+  for(let a=1;a<=4;a++)for(let b=1;b<=4;b++){
+    add([a,b]);
+    for(let c=1;c<=4;c++)add([a,b,c]);
+    for(const level of [2,3,9])add([a,a%4+1,b],level,true);
+  }
+  return result;
+}
+
 if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
   const trials=[];
   const pairs=[[1,1],[1,2],[2,2],[3,2],[4,2],[1,3],[1,4],[5,3],[7,4],[2,1]];
@@ -325,6 +361,10 @@ if(loadWork || rhythmWork || mixedWork || process.argv[2]==='--loop-work'){
             const trial={ch,idle,index,pairs:adjusted,stop,patch:edits,intervals,recovered:phase>0 && !backlog};
             if(joint){
               if(idle!==15 || index!==0)continue;
+              if(burst){
+                if(ch===8)trials.push(...effectBursts(trial,all));
+                continue;
+              }
               for(const secondIndex of beforeRead ? [0] : [1,2,3]){
                 const secondAt=adjusted[secondIndex][2]-26;
                 const read=nextLatch(secondAt,0);
