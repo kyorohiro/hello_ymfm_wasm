@@ -281,3 +281,74 @@ export function replaySlots(mode,version,rom) {
   }
   return new ReplaySlots(rom);
 }
+
+// Magic Sword's direct OKI requests ($80/$81) are separate from the
+// priority song header. The saved loop is a single replacement record.
+export class OkiSlots350 extends OkiSlots425 {
+  reset() {
+    super.reset();
+    clearTimeout(this.restartTimer);
+    this.restartTimer=null;
+  }
+  // Keep SF2CE worklet timing and speculative one-shot handling out of 3.50.
+  loopPairs() { return []; }
+  oneShotRequest() { return undefined; }
+  refreshLoops() { return false; }
+
+  startEffect(effect) {
+    const slot=this.slots[effect.voice-1];
+    slot.pending=false;
+    this.busy |= 1<<(effect.voice-1);
+    return [okiStopByte(effect.voice),...this.loopCommands(effect)];
+  }
+
+  scan(busy,started=0) {
+    this.busy=busy & 15;
+    const groups=[];
+    this.slots.forEach((slot,i)=>{
+      const bit=1<<i;
+      if (!slot.active || (started & bit)) return;
+      if (slot.pending) {
+        groups.push({voice:i+1,commands:this.startEffect(slot.active)});
+      } else if (!(this.busy & bit)) {
+        slot.active=slot.saved;
+        slot.priority=slot.active?.priority ?? 0;
+        slot.pending=!!slot.active;
+      }
+    });
+    // A single scan queues one combined stop before all repeated pairs.
+    if (groups.length>1) {
+      let mask=0;
+      for (const group of groups) mask |= group.commands.shift();
+      groups[0].commands.unshift(mask);
+    }
+    return groups;
+  }
+
+  poll(ticket,busy) {
+    if (!ticket || ticket!==this.ticket) return [];
+    this.reportedTicket=ticket;
+    return this.scan(busy);
+  }
+
+  // An idle chip need not report again. Schedule the second scan using
+  // the preview interval. Replacement, stop or reset invalidates pending starts.
+  resumePending(send) {
+    if (this.restartTimer!==null || !this.slots.some(s=>s.pending)) return;
+    this.restartTimer=setTimeout(()=>{
+      this.restartTimer=null;
+      const groups=this.scan(this.busy);
+      if (groups.length) send(groups);
+    },16);
+  }
+
+  stop(voice) {
+    if (voice!==undefined) okiStopByte(voice);
+    const mask=voice===undefined ? this.mask : 1<<(voice-1);
+    this.slots.forEach((slot,i)=>{
+      if (mask & (1<<i)) Object.assign(slot,{active:null,saved:null,priority:0,pending:false});
+    });
+    this.busy &= ~mask;
+    return mask ? [mask<<3] : [];
+  }
+}

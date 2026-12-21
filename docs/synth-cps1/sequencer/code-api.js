@@ -4,7 +4,7 @@ import {assembleSong} from './assembler.js';
 import {recoverOkiGap,scheduleGates,PlaybackClock, fadeState425} from './audition-clock.js';
 import {appendOkiBatch, dispatchTick, duetTable, effectRetries} from './dispatch.js';
 import {demoFm350, demoFm200, demoFm425} from './fm-audition.js';
-import {createOkiAuditionRom, okiStartBytes, okiStop425, OkiSlots200, OkiSlots425} from './oki-audition.js';
+import {createOkiAuditionRom, okiStartBytes, okiStop425, OkiSlots200, OkiSlots350, OkiSlots425} from './oki-audition.js';
 import {Cps1Score} from './score.js';
 import {playableSamples} from '../sample-view.js';
 
@@ -29,8 +29,9 @@ export function createSequenceApi(host) {
     if (mode!=='manual' && (mode!=='driver' || !['2.00','3.50','4.25'].includes(version)))
       throw Error('OKI driver mode requires version 4.25, 3.50 or 2.00');
     const earlyOki=mode==='driver' && version==='2.00';
-    const slots=earlyOki ? new OkiSlots200() : mode==='driver' && version==='4.25' ? new OkiSlots425() : null;
-    let fade=slots && !earlyOki ? new MusicFade425() : null;
+    const slots=mode!=='driver' ? null : earlyOki ? new OkiSlots200() :
+      version==='3.50' ? new OkiSlots350() : new OkiSlots425();
+    let fade=slots && version==='4.25' ? new MusicFade425() : null;
     const rom = sampleBank ?? createOkiAuditionRom();
     if (!(rom instanceof Uint8Array) || rom.length < 8 || rom.length > 0x40000)
       throw RangeError('Expected an OKI sample ROM of 8–262144 bytes');
@@ -76,6 +77,7 @@ export function createSequenceApi(host) {
         if (local?.restarts.length) recordEffects(local.restarts,'Effect restart');
         const starts=slots.poll(ticket,busy,local?.mask,local?.resumed,local?.overwrite);
         sendEffects(starts,'Effect restart');
+        slots.resumePending?.(groups=>sendEffects(groups,'Effect restart'));
       } : null;
       const current = ++generation;
       state = 'starting';
@@ -85,7 +87,7 @@ export function createSequenceApi(host) {
     }
     function requireDriver(stopping=false) {
       if (state==='ended' && !stopping) throw Error('Sequence has ended');
-      if (!slots || active!==song || state==='starting') throw Error('Start a 2.00 or 4.25 driver sequence first');
+      if (!slots || active!==song || state==='starting') throw Error('Start a 2.00, 3.50 or 4.25 driver sequence first');
     }
     function recordEffects(groups,mnemonic) {
       for (const group of groups) trace.push({tick:score.getState().tick ?? 0,

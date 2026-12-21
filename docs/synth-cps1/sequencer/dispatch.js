@@ -50,6 +50,7 @@ export function dispatch(item, audible, version, phrases, voice, attenuation, sl
 
 // SF2CE effect records send two pairs, optionally preceded by Stop.
 export function effectRetries(groups,score) {
+  if (score?.version==='3.50') return [];
   let offset=0;
   const retries=[];
   for (const {commands,voice,activeTracks} of groups) {

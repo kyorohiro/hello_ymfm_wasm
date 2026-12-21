@@ -72,7 +72,7 @@ await song.play();
 
 - `build` also accepts a complete score string. `create(sourceOrBytes, options)` returns a player synchronously. `load(pathOrBytes, options)` resolves Files paths asynchronously. Supply a mapped song image as a Uint8Array with the same version and base used for assembly. Defaults are version `'4.25'`, base 0x4000 and headerAddress equal to base.
 - Use raw FM records for the selected revision (2.00, 3.50 or 4.25) in `fmInstrumentTable`. The `okiInstrumentTable` option uses V4.25 records. `sampleBank` accepts a sample ROM as a Uint8Array or, with load, a Files bank path. The defaults are the original duet banks, OKI voice 1 and attenuation 1. Use `voice` (1–4) and `attenuation` (0–15) to change audition routing. These settings are independent of the Sequencer panel.
-- During normal Sequencer and Code playback, [END lets active MSM6295 samples finish](VERIFICATION.md#adpcm-track-end-and-one-shot-tails). A song can report `ended` while the last sample is still audible. In 2.00 and 4.25 driver mode, [looping effects continue after END](VERIFICATION.md#looping-effects-after-music-end). Use Stop effects or `song.stopEffects()` to silence them. Stop, reset or starting another song on the same player cuts the tail. Manual stepping still silences the audition at the end.
+- During normal Sequencer and Code playback, [END lets active MSM6295 samples finish](VERIFICATION.md#adpcm-track-end-and-one-shot-tails). A song can report `ended` while the last sample is still audible. In 2.00, 3.50 and 4.25 driver mode, [looping effects continue after END](VERIFICATION.md#looping-effects-after-music-end). Use Stop effects or `song.stopEffects()` to silence them. Stop, reset or starting another song on the same player cuts the tail. Manual stepping still silences the audition at the end.
 - Await `play()` to start. Playback continues after the script returns. One Code song can be active at a time. `pause()` freezes both chip renderers. `await song.step()` advances one logical tick across all tracks while paused or idle. The paused renderers remain frozen until `resume()`. Step returns null at end. `stop()` silences the player and preserves inspection data until the next start. `reset()` also clears the trace and rewinds. The Code Stop button ends the worker.
 - `getState()` snapshots the score and transport. `getTrace()` returns up to 1024 recent groups of FM writes and OKI commands with their tick, nominal elapsed milliseconds (`timeMs`), slot, PC and mnemonic. Pause and manual step time do not contribute to `timeMs`. It excludes transport cleanup. This is a trace of the preview engine. Timing uses the same approximate audition clock as the panel. Original driver IRQ timing remains open.
 
@@ -199,8 +199,16 @@ The first attack sends $20 then $81 $41 twice. The music master adds one
 attenuation step. The second attack would reach 9 so it sends nothing,
 leaving any remaining tail alone. Add `PRIORITY 1` before TRACK and both
 notes start, with attenuation 0 and 8. Turn Driver slots off to audition
-through the manual voice and attenuation controls instead. Interactive
-effects and fades are unavailable for this revision.
+through the manual voice and attenuation controls instead.
+
+To try a direct effect over BGM, enable Driver slots, press Step tick,
+select Effect voice 3 and sample 1, then check Loop and press Trigger.
+Try a higher Priority with Loop unchecked. The saved loop returns after
+the one-shot. Stop effects releases the slot. The next music NOTE can
+then claim it. Code exposes the same controls via `song.effect(3,1,
+{priority:4,loop:true})` and `song.stopEffects(3)`. This priority belongs
+to one OKI slot, independently of the song header. Fades remain unavailable.
+See [direct effect ownership](VERIFICATION.md#magic-sword-350-direct-effects).
 See the [3.50 OKI measurements](VERIFICATION.md#magic-sword-350-oki-starts).
 
 ### SF2CE 4.25 driver slots

@@ -6366,3 +6366,35 @@ This tests a drained queue and injected ownership, not live arbitration,
 fade changes, interrupt spacing or sample-end timing. The preview sends
 the bytes together at the score boundary. The UI plays one context at a
 time. Missing sample entries remain filtered by the audition bank.
+
+### Magic Sword 3.50 direct effects
+
+Run `python3 -B scripts/probe_cps1_priority350.py /path/to/roms` with
+the local msword program identified above. Each case submits original
+$80 or $81 effect descriptors via $016B and a scripted music NOTE or
+REST. Invoke the complete OKI scan at $0B5D with D022 busy bits supplied
+before each scan. Record D050 (ownership), the pending flag, current and
+saved priorities at D440 + 16 × slot index and writes to $F002 after
+draining the queue. Compare against the JS slot scan and score dispatch.
+
+All four slots matched individually for 22 scans and 65 command bytes
+each (88 scans and 260 bytes). No game audio assets are needed.
+
+- $02B2 accepts a request at equal or higher priority. Even a priority
+  zero one-shot holds the slot while busy. A lower one-shot is ignored.
+- A priority 4 loop interrupted by an 8 one-shot survives a request
+  for a 3 loop. A 6 loop replaces that saved 4 without interrupting 8.
+  A later 6 one-shot clears the saved 6.
+- $0CD5 checks the busy snapshot. When idle with no saved loop it
+  clears ownership before music runs. A coincident music NOTE starts
+  immediately. A REST stays silent and skipped notes are never replayed.
+  With a saved loop, ownership persists. One scan restores its priority
+  and marks it pending, the following scan issues Stop and two start pairs.
+
+The probe controls busy transitions, not their wall-clock timing. The
+browser uses worklet reports and requests another scan after 16 ms if
+an idle chip stops reporting. This is preview scheduling, not measured
+IRQ spacing. Chromium tests exercise actual sample completion and loop
+restart through both Trigger and Code. Simultaneous priority song
+arbitration (D036/D037), cross-slot queue timing and host Stop timing
+are outside this comparison.

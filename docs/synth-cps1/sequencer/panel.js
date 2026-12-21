@@ -7,7 +7,7 @@ import {slotOrder} from './song-header.js';
 import {MusicFade425} from './fade425.js';
 import {recoverOkiGap,scheduleGates,PlaybackClock} from './audition-clock.js';
 import {playableSamples} from '../sample-view.js';
-import {createOkiAuditionRom, okiStopByte, OkiSlots200, OkiSlots425} from './oki-audition.js';
+import {createOkiAuditionRom, okiStopByte, OkiSlots200, OkiSlots350, OkiSlots425} from './oki-audition.js';
 import {loadMonacoRuntime} from '../../playground/playground_monaco.js?v=fm2610-code-monaco-1';
 import {appendOkiBatch, dispatchTick, duetTable, effectRetries} from "./dispatch.js";
 import {demoFm350, demoLfoBank, demoFm200, readFm200Table, demoFm425, readFm425Table, patchRegisterLines} from './fm-audition.js';
@@ -123,12 +123,13 @@ export function setupSequencer($, audio) {
   function configureSlots() {
     const early = driver.checked && $('seqVersion').value === '2.00';
     const magic = driver.checked && $('seqVersion').value === '3.50';
-    slots = early ? new OkiSlots200() : driver.checked && !magic ? new OkiSlots425() : null;
-    attenuation.closest('label').hidden = magic;
-    $('seqFade').hidden = !slots || early;
+    slots?.reset();
+    slots = !driver.checked ? null : early ? new OkiSlots200() :
+      magic ? new OkiSlots350() : new OkiSlots425();
+    $('seqFade').hidden = !slots || early || magic;
     $('seqEffects').hidden = !slots;
     $('seqAttLabel').textContent = slots ? 'Effect attenuation' : 'Attenuation';
-    $('seqVoiceLabel').textContent = slots ? 'Effect voice' : magic ? 'Stop voice' : 'OKI audition voice';
+    $('seqVoiceLabel').textContent = slots ? 'Effect voice' : 'OKI audition voice';
     reset();
   }
   driver.onchange = configureSlots;
@@ -239,7 +240,7 @@ export function setupSequencer($, audio) {
   function stopChips(ms) {
     loopEndMs=undefined;
     driverPort = fmPort = null;
-    fade = slots && !(slots instanceof OkiSlots200) ? new MusicFade425() : null;
+    fade = slots && $('seqVersion').value==='4.25' ? new MusicFade425() : null;
     slots?.reset();
     if(slots instanceof OkiSlots425)slots.rom=rom;
     showOwners();
@@ -742,6 +743,7 @@ export function setupSequencer($, audio) {
         (local.resumed & (1<<i)) && s.active!==s.saved);
       if (local?.restarts.length) recordEffects(local.restarts);
       const restarts = slots.poll(ticket,busy,local?.mask,local?.resumed,local?.overwrite);
+      slots.resumePending?.(sendEffects);
       if (restarts.length || slots.mask !== before) sendEffects(restarts);
       else if (handoff || local?.overwrite) showOwners();
     },

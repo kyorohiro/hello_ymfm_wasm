@@ -709,3 +709,53 @@ test('Magic Sword effect master differs from BGM and ties suppress a retrigger',
   assert.deepEqual(song.getTrace().flatMap(g=>g.commands),[64,129,128,129,128]);
   assert.equal(song.getTrace().at(-1).mnemonic,'NOTE skipped · tie');
 });
+
+test('3.50 direct effects claim exactly one slot until idle, then wait for a new music NOTE',async()=>{
+  const batches=[];
+  const api=createSequenceApi({prepare(){},stop(){},write:(_,commands,ticket)=>batches.push({commands,ticket})});
+  const song=api.sequence.create({OKI2:[['INSTR',1],['NOTE',1,1],['NOTE',1,1],['NOTE',1,1],['END']]},
+    {version:'3.50',okiMode:'driver'});
+  await song.step();
+  assert.ok(song.effect(2,11,{priority:5}));
+  const old=batches.at(-1);
+  assert.ok(!song.effect(2,1,{priority:4}));
+  assert.ok(song.effect(2,1,{priority:5}));
+  assert.ok(song.effect(2,11,{priority:6}));
+  assert.deepEqual(batches.at(-1).commands,[16,139,33,139,33]);
+  api.reportOki(old.ticket,0);
+  assert.equal(song.getState().oki.effectMask,2);
+  for(let i=0;i<3;i++)await song.step();
+  assert.equal(song.getTrace().at(-1).mnemonic,'NOTE skipped · effect');
+  const count=batches.length;
+  api.reportOki(batches.at(-1).ticket,0);
+  assert.equal(song.getState().oki.effectMask,0);
+  assert.equal(batches.length,count);
+  for(let i=0;i<3;i++)await song.step();
+  assert.deepEqual(batches.at(-1).commands,[16,129,33,129,33]);
+  song.stop();
+});
+
+test('3.50 restores the highest saved loop and cancels a pending restart on Stop',async()=>{
+  const batches=[];
+  const api=createSequenceApi({prepare(){},stop(){},write:(_,commands,ticket)=>batches.push({commands,ticket})});
+  const song=api.sequence.create('TRACK OKI1\nREST 3\nEND',{version:'3.50',okiMode:'driver'});
+  await song.step();
+  assert.ok(song.effect(4,11,{priority:4,loop:true}));
+  assert.ok(song.effect(4,1,{priority:8}));
+  assert.ok(!song.effect(4,1,{priority:3,loop:true}));
+  assert.equal(song.getState().oki.slots[3].saved.priority,4);
+  assert.ok(!song.effect(4,11,{priority:6,loop:true}));
+  api.reportOki(batches.at(-1).ticket,0);
+  assert.equal(song.getState().oki.slots[3].pending,true);
+  await until(()=>song.getTrace().at(-1).mnemonic==='Effect restart');
+  assert.deepEqual(batches.at(-1).commands,[64,139,129,139,129]);
+  api.reportOki(batches.at(-1).ticket,0);
+  song.stopEffects(4);
+  const count=batches.length;
+  await wait(32);
+  assert.equal(batches.length,count);
+  assert.equal(song.getState().oki.slots[3].priority,0);
+  assert.ok(song.effect(4,1,{priority:0}));
+  assert.equal(song.getState().oki.effectMask,8);
+  song.stop();
+});
