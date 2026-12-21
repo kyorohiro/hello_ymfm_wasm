@@ -33,7 +33,7 @@ test('each note uses current local and score-global transpose in slot order', ()
 });
 
 test('unmeasured revisions retain the range guard without halting the score', () => {
-  for (const version of ['3.50','5.00','5.02']) {
+  for (const version of ['5.00','5.02']) {
     const options={version,base:0x4000};
     const frame=Cps1Score.fromBinary(assembleSong('TRACK FM1\nNOTE 1, 1\nEND',options),options).stepTick();
     assert.equal(frame.fault,null);
@@ -96,7 +96,7 @@ test('held bend ends at gate release and does not leak to other tracks or after 
 });
 
 test('unmeasured versions retain their bend preview limits', () => {
-  for (const version of ['3.50','5.00','5.02']) {
+  for (const version of ['5.00','5.02']) {
     const options={version,base:0x4000};
     const image=assembleSong('TRACK FM1\nBEND 4\nNOTE 13, 1\nEND',options);
     assert.ok(Cps1Score.fromBinary(image,options).stepTick().instructions[1].fmPreview.reason);
@@ -127,7 +127,7 @@ test('tie changes pitch without retrigger and normal key timing returns',()=>{
   }
 });
 
-for(const version of ['2.00','4.25']){
+for(const version of ['2.00','3.50','4.25']){
   const options={version,base:0x4000};
   const create=text=>Cps1Score.fromBinary(assembleSong(text,options),options);
   test(version+' BEND latches all 256 values until NOTE, including tied octave crossings',()=>{
@@ -193,14 +193,14 @@ for(const version of ['2.00','4.25','3.50','5.00','5.02']){
       for(const event of eventsForTick(frame))
         for(const w of event.fmPreview?.writes??[]) if(w.register===8)keys.push([frame.tick,w.value]);
     }
-    assert.deepEqual(keys,['2.00','4.25'].includes(version)
+    assert.deepEqual(keys,['2.00','3.50','4.25'].includes(version)
       ? [[0,120],[1,0],[3,120],[5,0],[6,0],[6,120],[8,0],[9,0]]
       : [[0,120],[3,120],[5,0],[6,120],[8,0]]);
   });
 }
 
 test('1941 and SF2CE reset FM gate to zero until GATE is executed',()=>{
-  for(const version of ['2.00','4.25']){
+  for(const version of ['2.00','3.50','4.25']){
     const options={version,base:0x4000};
     for(const factor of [null,0,255]){
       const lines=['TRACK FM1','TEMPO 256'];
@@ -295,7 +295,7 @@ test('driver range handling precedes BEND and preserves the attack at edge notes
     ['OCTAVE 8\nBEND 255\nNOTE 2, 1',0x7d,0x7e,255],
     ['OCTAVE 8\nNOTE 3, 1',0x7e,0x71,0],
     ['GLOBAL_TRANSPOSE 128\nTRANSPOSE 127\nBEND 128\nNOTE 2, 1',0x0f,0x0d,128],
-  ])for(const [version,kc] of [['2.00',early],['4.25',late]]){
+  ])for(const [version,kc] of [['2.00',early],['3.50',late===0x3a?0x3e:late],['4.25',late]]){
     const options={version,base:0x4000};
     const score=Cps1Score.fromBinary(assembleSong('TRACK FM1\n'+source+'\nEND',options),options);
     const frame=score.stepTick();
@@ -439,3 +439,29 @@ for (const version of ['5.00','5.02']) {
     }
   });
 }
+
+test('3.50 slides from the last target only across integer pitch boundaries',()=>{
+  const options={version:'3.50',base:0x4000};
+  const score=Cps1Score.fromBinary(assembleSong(`TRACK FM1
+OCTAVE 3
+PORTAMENTO 1
+NOTE 13, 1
+BEND 32
+NOTE 13, 1
+BEND 255
+NOTE 13, 1
+NOTE 14, 1
+END`,options),options);
+  const trace=[];
+  while(!score.ended){
+    const frame=score.stepTick();
+    for(const row of eventsForTick(frame)){
+      if(row.mnemonic==='NOTE'||row.mnemonic==='Glide')
+        trace.push([frame.tick,...row.fmPreview.writes.slice(0,2).map(w=>w.value)]);
+    }
+  }
+  assert.deepEqual(trace,[
+    [0,62,0],[3,62,32],[6,62,32],[7,62,30],[8,62,28],
+    [9,61,255],[10,62,1],[11,62,3]
+  ]);
+});

@@ -109,7 +109,7 @@ NOTE 17, 1
 END`,version);
       track.stepInstruction();
       track.stepInstruction();
-      const measured=version==='2.00'||version==='4.25';
+      const measured=['2.00','3.50','4.25'].includes(version);
       for(const remaining of (version==='2.00' ? [null,2] : [null,2,1])){
         assert.equal(track.getState().loops[slot]?.remaining??null,remaining);
         assert.equal(track.stepInstruction().mnemonic,'LOOP_BREAK');
@@ -158,7 +158,7 @@ test('every leading byte executes one step or faults without consuming an unknow
         const duration=[0,3,6,12,24,48,96,192][op>>5];
         assert.equal(state.noteCode,(op&31)||null,context);
         assert.equal(state.wait,duration,context);
-        assert.equal(state.gate,(op&31) && !['2.00','4.25'].includes(version)?duration-1:0,context);
+        assert.equal(state.gate,(op&31) && !['2.00','3.50','4.25'].includes(version)?duration-1:0,context);
       }
     }
   }

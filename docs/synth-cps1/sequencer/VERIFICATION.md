@@ -6398,3 +6398,43 @@ IRQ spacing. Chromium tests exercise actual sample completion and loop
 restart through both Trigger and Code. Simultaneous priority song
 arbitration (D036/D037), cross-slot queue timing and host Stop timing
 are outside this comparison.
+
+### Magic Sword 3.50 FM pitch
+
+Run `python3 -B scripts/probe_cps1_pitch350.py /path/to/roms` from the
+repository root with the local msword set and the MAME setup used above.
+The probe installs synthetic notes and a full-mask patch, calls the
+original FM handler at $068D with IX=$D300 and records YM2151 writes
+at $F000/$F001. The JS side preloads the same patch via INSTR and runs
+FM1 through PlaybackClock. Compare the ordered triples of update index,
+register ($28 KC, $30 KF or $08 key) and byte. The first attack is update
+zero. The harness supplies the fractional tempo accumulator at $D046,
+with no IRQ or other track running.
+
+| Tempo | Tie, gate, bend and REST | Range and interrupted glide |
+| --- | ---: | ---: |
+| 32 | 108 | 264 |
+| 96 | 72 | 118 |
+| 128 | 72 | 96 |
+| 256 | 56 | 64 |
+
+All 850 writes matched. At tempo 128 two additional runs with patch
+transpose −1 and +1 matched 30 writes each. The zeroed track tests gate
+factor 0 and the first series sets 192. This does not establish every
+song loader's initial gate setting.
+
+- BEND is signed in 1/256 semitone units. The driver writes the full
+  fractional byte, including the two bits the chip ignores. With OCTAVE 8
+  and NOTE 2 at zero bend the bus KC is $3E, distinct from SF2CE's $3A.
+- A tie suppresses gate release and the following attack. Pitch writes
+  continue. A REST skips the slide on the fetch update.
+- PORTAMENTO compares the integer parts of the bent targets. A change
+  within one semitone bucket takes effect immediately. A new glide starts
+  at the preceding target even if playback has yet to reach it.
+- Each waiting update moves twice the rate. An exact upward landing ends
+  the glide. An exact downward landing writes the destination again on
+  the next waiting update.
+
+[Regression tests](../fm-note.test.mjs) also exercise all 256 bend bytes
+without a ROM. The Z80 comparison samples bends and excludes absolute IRQ
+spacing, instrument loading, operator levels and interactions with effects.

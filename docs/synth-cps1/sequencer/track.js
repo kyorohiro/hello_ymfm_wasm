@@ -44,10 +44,10 @@ export class Cps1Track {
 
   reset() {
     this.#state = {
-      ...(!this.#oki && ['2.00','4.25'].includes(this.#version) && {fmOctave:0}),
+      ...(!this.#oki && ['2.00','3.50','4.25'].includes(this.#version) && {fmOctave:0}),
       ...(this.#relative && {vibratoIndex:null,vibratoRate:null,vibratoFlags:0}),
       pc: this.#entry, tick: 0, wait: 0, gate: 0, noteFlags: 0,
-      gateFactor: this.#okiDriver ? null : (this.#version === '2.00' || this.#version === '4.25') ? 0 : 255,
+      gateFactor: this.#okiDriver ? null : ['2.00','3.50','4.25'].includes(this.#version) ? 0 : 255,
       ...(this.#okiDriver && {okiOctave:null,okiPan:0}),
       noteCode: null, loops: [null, null, null, null], ended: false,
       tempoRaw: null, instrument: null, volume: null, pan: null,

@@ -2,36 +2,37 @@
 import {octaveOffset} from './encoding.js';
 import {opmPitchFromSteps} from '../../js/soundchip_pitch.js';
 
-export function fmBasePitch(state, globalTranspose, version) {
+export function fmBasePitch(state, globalTranspose, version, instrumentTranspose=0) {
   const transpose = (state.transposeRaw << 24) >> 24;
   const key = 12 + octaveOffset(state.noteFlags, state.fmOctave) + state.noteCode - 1 + transpose + globalTranspose;
-  // Normalize the integer note before adding BEND. The two drivers
+  // Normalize the integer note before adding BEND. Drivers
   // truncate at different points (see VERIFICATION.md, FM pitch range).
   const index = key - 13;
-  if (version === '2.00') return (Math.min(97, (index + 2) & 255) - 2) * 64;
-  if (version === '4.25') {
-    let note = ((index + 1) & 255) + 1;
-    while (note > 98) note -= 12;
-    return (note - 2) * 64;
+  if (version === '3.50' || version === '4.25') {
+    let note = (index + 1) & 255;
+    const octave = version === '3.50' && instrumentTranspose < 0 ? 12 : -12;
+    while (note >= 98) note = (note + octave) & 255;
+    return (note - 1) * 64;
   }
+  if (version === '2.00') return (Math.min(97, (index + 2) & 255) - 2) * 64;
   return index * 64;
 }
 
 export function fmTargetPitch(base, bend, version) {
   const units = base * 4 + bend;
-  // SF2CE raises a negative bend below its lowest note by one octave.
-  return version === '4.25' && units < -256 ? units + 12 * 256 : units;
+  // Magic Sword and SF2CE raise a negative bend below its lowest note by one octave.
+  return ['3.50','4.25'].includes(version) && units < -256 ? units + 12 * 256 : units;
 }
 
 // The driver writes a full fractional byte. Only the top six KF bits affect pitch.
 export function pitchWrites(channel, units, version) {
-  // Raw KC bus values at the edges, specific to the two observed programs.
+  // Raw KC bus values at the edges, specific to the observed programs.
   const note = Math.floor(units / 256);
   if (version === '2.00' && note >= -3 && note < 0)
     return keyPair(channel, [0x38,0x0f,0][note+3], units);
-  if (version === '4.25') {
+  if (version === '4.25' || version === '3.50') {
     if (note === -1) return keyPair(channel,0,units);
-    if (note === 96) return keyPair(channel,0x3a,units);
+    if (note === 96) return keyPair(channel,version === '3.50' ? 0x3e : 0x3a,units);
   }
   if (units < 0 || units >= 96 * 256) return {reason:'Outside preview pitch range'};
   const {keyCode} = opmPitchFromSteps(units >> 2);
@@ -52,7 +53,7 @@ export function nextSlide(slide, version) {
   const candidate = slide.current + slide.step;
   // 1941 continues past a descending destination during the measured wait.
   const done = slide.step > 0 ? candidate >= slide.target :
-    version === '4.25' ? candidate < slide.target : version === '2.00' && candidate < -512;
+    ['3.50','4.25'].includes(version) ? candidate < slide.target : version === '2.00' && candidate < -512;
   slide.current = done ? slide.target : candidate;
   return done;
 }
@@ -63,10 +64,11 @@ export function previewFmNote(channel, state, target, followsTie, keyMask, model
     if (state.noteFlags & 0x40) skipped.push('Tie enabled');
     else if (followsTie) skipped.push('Note follows a tie');
     if (state.portamentoRate) skipped.push('Portamento '+state.portamentoRate);
-    if (state.bendRaw) skipped.push('Bend requires 2.00 or 4.25');
+    if (state.bendRaw) skipped.push('Bend requires 2.00, 3.50 or 4.25');
     if (skipped.length) return {reason:skipped.join(' · ')+' · skipped in audition'};
   }
-  const glide = state.portamentoRate && previous !== undefined && previous !== target;
+  const glide = state.portamentoRate && previous !== undefined && previous !== target &&
+    (version !== '3.50' || Math.floor(previous/256) !== Math.floor(target/256));
   const preview = pitchWrites(channel,glide ? previous : target,version);
   if (!preview.writes) return preview;
   if (glide) preview.slide = {current:previous,target,step:Math.sign(target-previous)*2*state.portamentoRate};

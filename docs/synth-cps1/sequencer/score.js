@@ -83,7 +83,7 @@ export class Cps1Score {
 
   get executionOrder() { return this.#version === '4.25' ? order425 : slotOrder; }
   get version() { return this.#version; }
-  get driverGates() { return this.#version === '2.00' || this.#version === '4.25'; }
+  get driverGates() { return ['2.00','3.50','4.25'].includes(this.#version); }
 
   loopTracks425() {
     let fm=0,oki=0;
@@ -189,7 +189,7 @@ export class Cps1Score {
           if (this.#count >= this.#limit) throw Error('Per-tick instruction limit reached');
           const row = {slot, ...track.stepInstruction()};
           if (this.#resuming.has(slot) && row.mnemonic==='NOTE') row.afterZeroWait=true;
-          if (driverUpdate && this.#version==='4.25' && row.durationTicks===0)
+          if (driverUpdate && ['3.50','4.25'].includes(this.#version) && row.durationTicks===0)
             this.#zeroWait.add(slot);
           if (row.bytes[0] === 0x0a) this.#globalTranspose = row.bytes[1] << 24 >> 24;
           const early = this.#version === '2.00' && !!this.#fmTable;
@@ -234,7 +234,7 @@ export class Cps1Score {
             const instrumentTranspose = transposeByte < 128 ? transposeByte : transposeByte - 256;
             const transpose = this.#globalTranspose + instrumentTranspose;
             const modeled = this.driverGates;
-            const pitch = fmBasePitch(state,transpose,this.#version);
+            const pitch = fmBasePitch(state,transpose,this.#version,instrumentTranspose);
             // 1941 re-bends the old note. SF2CE retains its bent target.
             const bend = (state.bendRaw << 24) >> 24;
             const target = fmTargetPitch(pitch,bend,this.#version);
