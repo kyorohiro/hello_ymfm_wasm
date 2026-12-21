@@ -5570,3 +5570,32 @@ forward to retain spacing. The longer first gap persisted as a
 shared time offset. Later stalls did not accumulate the same delay
 in this run. This test covers chip commands, not DAC output or a
 stalled audio thread.
+
+### FM gate duration after Resume
+
+Run `node scripts/check_cps1_score_phase.mjs --stalls`. For each FM1
+attack in bass-and-drums, pair the YM2151 register $08 Key On with
+the first following Key Off. Ignore repeated Key Off writes until
+the next attack. Measure the difference in FM render counters and
+cross-check against elapsed context frames minus frozen blocks.
+The unstalled score holds the key for 176 ms (11 updates of 16 ms).
+This interval excludes the chip's release tail.
+
+| Page stall | Rate | First gate in frames | Remaining 11 gates in frames |
+| --- | --- | ---: | ---: |
+| 90 ms | 44100 Hz | 7762 | 7761–7762 |
+| 90 ms | 48000 Hz | 8448 | 8448 |
+| 320 ms | 44100 Hz | 12899 | 7761–7762 |
+| 320 ms | 48000 Hz | 13984 | 8448 |
+
+All 96 measured edges landed on their FM queue deadlines. At 320 ms
+the first attack was queued before the stall. Its release was still
+unsent when the page blocked, so the scheduler moved the release
+and subsequent events together. The first gate lasted 292.5 ms at
+44100 Hz and 291.3 ms at 48000 Hz in this run. Later gates retained
+their duration despite the shifted song. The next drum moved by
+5138 and 5536 frames respectively. Exact delays depend on the run.
+
+The sequenceClock unit test isolates a late release submission at
+both rates using a fixed 50 ms lead and a 256-frame scheduling reserve.
+It checks the gate crossing the stall and the following intact gate.

@@ -1418,3 +1418,24 @@ test('a stalled host shifts only unsent frames and preserves short gates',()=>{
   clock.reset();
   assert.equal(clock.planned(0),undefined);
 });
+
+test('a stall after Resume extends only the gate whose attack was already queued',()=>{
+  for(const sampleRate of [44100,48000])for(const stall of [90,320]){
+    const context={sampleRate,currentTime:0};
+    const clock=sequenceClock(context);
+    const frames=ms=>Math.round(sampleRate*ms/1000);
+    const first=clock.frame(0);
+    clock.pause(true);
+    context.currentTime=0.18;
+    const attack=first+clock.pause(false);
+    const original=clock.planned(176);
+    context.currentTime+=stall/1000;
+    const off=clock.frame(176);
+    const shift=stall===90?0:frames(320)+256-frames(50)-frames(176);
+    assert.equal(off-original,shift);
+    assert.equal(off-attack,frames(176)+shift);
+    const next=clock.frame(256);
+    assert.equal(next-attack,frames(256)+shift);
+    assert.ok(Math.abs(clock.frame(432)-next-frames(176))<=1);
+  }
+});

@@ -29,9 +29,28 @@ function instrument(source){
           this.blockStart=this.fmFrame;
           return super.process(...args);
         }
+        receive(data,port){
+          super.receive(data,port);
+          // Record the deadlines as seen by the FM queue, including Resume.
+          if(data.sequenceShift || data.sequenceFrame!==undefined){
+            for(const event of this.sequence.pending){
+              if(!Array.isArray(event.batch))continue;
+              for(const command of event.batch)command.probeTarget=event.sequenceFrame;
+            }
+          }
+        }
+        apply(data,...args){
+          this.probeTarget=data.probeTarget;
+          super.apply(data,...args);
+        }
         writeRegister(r,v){
           super.writeRegister(r,v);
-          if(r===8 && (v&120))this.port.postMessage({keyOn:{channel:v&7,
+          if(r!==8)return;
+          // The driver repeats Key Off. Only the first release ends a gate.
+          const on=!!(v&120);
+          if(!on && !this.held)return;
+          this.held=on;
+          this.port.postMessage({keyEdge:{on,channel:v&7,age:this.fmFrame,target:this.probeTarget,
             frame:currentFrame+this.fmFrame-this.blockStart}});
         }
       }
@@ -118,7 +137,7 @@ try{
           super(ctx,name,options);
           this.port.addEventListener('message',({data})=>{
             if(data?.boundary)renderEdges.push(data.boundary);
-            if(data?.keyOn)keysFm.push(data.keyOn);
+            if(data?.keyEdge)keysFm.push(data.keyEdge);
           });
           if(name!=='cps1-oki')return;
           const post=this.port.postMessage.bind(this.port);
@@ -182,7 +201,7 @@ try{
       await page.click('#seqPause');
     }
     await wait(8);
-    if(stall)await page.waitForFunction(n=>keysFm.length>=12 && blocks.length===n,queuedHits.length,{timeout:3000});
+    if(stall)await page.waitForFunction(n=>keysFm.length>=24 && blocks.length===n,queuedHits.length,{timeout:3000});
     const events=await page.evaluate(()=>eventsOki);
     const select=kind=>events.filter(e=>e.kind===kind);
     const arrivals=select('arrival'),starts=select('start');
@@ -213,7 +232,29 @@ try{
     const stops=arrivals.filter(a=>a.commands[0]===8).length;
     const fmMinusOki=await compareBoundaries(page,pauses.length);
     if(stall){
-      const {keys,blocks}=await page.evaluate(()=>({keys:keysFm,blocks:window.blocks}));
+      const {edges,blocks,fm}=await page.evaluate(()=>({edges:keysFm,blocks:window.blocks,
+        fm:renderEdges.filter(e=>e.chip==='fm')}));
+      assert.equal(edges.length,24);
+      assert.ok(edges.every(e=>e.channel===0));
+      const keys=edges.filter(e=>e.on);
+      assert.equal(keys.length,12);
+      const gates=keys.map((key,i)=>{
+        const off=edges[2*i+1];
+        assert.equal(edges[2*i].on,true);
+        assert.equal(off.on,false);
+        const frames=off.age-key.age;
+        let frozen=0;
+        for(let j=0;j<fm.length;j+=2){
+          if(key.frame<fm[j].frame && fm[j+1].frame<=off.frame)
+            frozen+=fm[j+1].frame-fm[j].frame;
+        }
+        assert.equal(frames,off.frame-key.frame-frozen);
+        assert.ok(frames>0);
+        return frames;
+      });
+      const lateness=edges.map(e=>e.frame-e.target);
+      assert.deepEqual(lateness,Array(24).fill(0),'FM gate missed its queue deadline');
+      console.log({rate,stall,gates});
       // Four bars of bass (three notes per bar), drums on beats one and three.
       const paired=keys.filter((_,i)=>i%3!==1);
       const keyOffsets=paired.map((key,i)=>key.frame-starts[i].frame);
@@ -226,8 +267,6 @@ try{
       console.log({rate,stall,keyOffsets,drift,blocks,starts:starts.map(s=>s.frame)});
       assert.equal(drift[0],0);
       assert.ok(drift.every((frames,i)=>!i || frames>=drift[i-1]-1),'score advanced after stall');
-      assert.equal(keys.length,12);
-      assert.ok(keys.every(k=>k.channel===0));
       assert.deepEqual(keyOffsets,Array(8).fill(0));
       for(const [i,hit] of queuedHits.entries()){
         const [first,last]=blocks[i];
