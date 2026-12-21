@@ -1443,7 +1443,7 @@ test('a stall after Resume extends only the gate whose attack was already queued
 test('rest recovery keeps held channels, short gaps and deliberate pauses intact',()=>{
   const context={sampleRate:48000,currentTime:0};
   const clock=sequenceClock(context);
-  const attack={register:8,value:120,afterRest:true};
+  const attack={register:8,value:120,fmRecoveryAllowed:true};
   const release={register:8,value:0};
   const origin=clock.frame(0,[{register:8,value:121}]);
   context.currentTime=0.32;

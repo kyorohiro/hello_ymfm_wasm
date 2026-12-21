@@ -173,13 +173,15 @@ export class PlaybackClock extends AuditionClock {
     const options={driverUpdate:true,sameTick:this.#sameTick};
     // Sample the outgoing rests before fetching the next set of notes.
     const idle=live && !single && !effectMask && okiIdle;
-    const afterRest=idle && score.resting;
+    // For FM-only scores sequenceClock also checks the actual key mask.
+    const fmRecoveryAllowed=idle && (score.resting || (score.driverGates && score.fmOnly));
     const frame = single ? score.stepInstruction(options) : score.stepTick(options);
     if (!frame) return null;
-    if(afterRest) frame.afterRest=true;
-    // 4.25 starts the sample in this update. With no FM tracks, idle
-    // feedback also covers short samples between consecutive NOTE rows.
-    if(idle && score.version==='4.25' && score.okiOnly) frame.okiIdleGap=true;
+    if(fmRecoveryAllowed) frame.fmRecoveryAllowed=true;
+    if(idle && score.okiOnly){
+      if(score.version==='4.25')frame.okiIdleGap=true;
+      if(this.#earlyOki && !this.#starts.length)frame.okiStopGap=true;
+    }
     const releases = [];
     const times = frame.updates && new Map();
     // Instruction stepping can jump across several wait-only ticks.
@@ -253,12 +255,19 @@ export class PlaybackClock extends AuditionClock {
   }
 }
 
+// Move a 2.00 Stop and the following start together. Never recover on
+// the deferred start or on a batch that also starts another sample.
+export function recoverOkiGap(frame,commands){
+  if(frame.okiStopGap)return commands.length>0 && commands.every(byte=>byte<128);
+  return !!frame.okiIdleGap && commands[0]>=128;
+}
+
 // Keep scheduling hints out of the logical register trace and manual steps.
 export function scheduleGates(writes,frame){
-  if(!frame.gateMs && !frame.afterRest)return writes;
+  if(!frame.gateMs && !frame.fmRecoveryAllowed)return writes;
   return writes.map(write=>{
     if(write.register!==8 || !(write.value&120))return write;
-    if(frame.afterRest)write={...write,afterRest:true};
+    if(frame.fmRecoveryAllowed)write={...write,fmRecoveryAllowed:true};
     const gateMs=frame.gateMs?.[write.value&7];
     return gateMs ? {...write,gateMs} : write;
   });

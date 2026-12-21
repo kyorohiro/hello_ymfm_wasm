@@ -342,7 +342,7 @@ test('live FM release hints stop before another track can change tempo',()=>{
   assert.equal(plan('TRACK FM2\nREST 1\nTEMPO 96\nEND',true,'',2).gateMs,undefined);
 });
 
-test('only a live attack after a common rest with idle OKI can recover time',()=>{
+test('only a live mixed attack after a common rest with idle OKI can recover time',()=>{
   function next(other,options={}) {
     const score=load('TRACK FM1\nTEMPO 48\nREST 1\nNOTE 1, 1\nEND\nTRACK OKI1\n'+other+'\nEND');
     const clock=new PlaybackClock();
@@ -351,9 +351,9 @@ test('only a live attack after a common rest with idle OKI can recover time',()=
       if(frame.instructions?.some(row=>row.fmPreview)){
         const writes=[{register:8,value:120},{register:8,value:0}];
         const scheduled=scheduleGates(writes,frame);
-        assert.equal(writes[0].afterRest,undefined);
-        assert.equal(scheduled[1].afterRest,undefined);
-        return !!scheduled[0].afterRest;
+        assert.equal(writes[0].fmRecoveryAllowed,undefined);
+        assert.equal(scheduled[1].fmRecoveryAllowed,undefined);
+        return !!scheduled[0].fmRecoveryAllowed;
       }
     }
     assert.fail('missing attack');

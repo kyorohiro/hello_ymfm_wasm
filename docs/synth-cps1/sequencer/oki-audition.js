@@ -61,7 +61,13 @@ export class OkiSlots425 {
     this.loopOki = new Map();
     this.loopTick = null;
     this.ticket = null;
+    this.reportedTicket = null;
     this.slots = Array.from({length:4},()=>({active:null,saved:null,priority:0}));
+  }
+  // The early driver does not predict music starts in busy. Require
+  // a fresh worklet report before using a gap after a submitted batch.
+  get idleForRecovery() {
+    return !this.busy && this.reportedTicket===this.ticket;
   }
   get mask() {
     return this.slots.reduce((m,s,i)=>s.active ? m | (1<<i) : m,0);
@@ -187,6 +193,7 @@ export class OkiSlots425 {
         if(effect && slot.priority===slot.saved.priority)slot.saved=null;
       }
     }
+    this.reportedTicket=ticket;
     this.busy=busy&15;
     const restarts=[];
     this.slots.forEach((slot,i)=>{

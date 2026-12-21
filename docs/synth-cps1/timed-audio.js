@@ -225,7 +225,7 @@ export function sequenceClock(context){
       if(ms!==lastMs){
         // Repay lateness only at a new attack after an idle gap. Keep
         // at least one driver update between previously sent audio and it.
-        if(!held && base>anchor && (okiIdleGap || writes.some(w=>w.afterRest))){
+        if(!held && base>anchor && (okiIdleGap || writes.some(w=>w.fmRecoveryAllowed))){
           const spare=Math.max(0,ms-lastMs-16)*context.sampleRate/1000;
           base=Math.max(anchor,base-spare);
         }

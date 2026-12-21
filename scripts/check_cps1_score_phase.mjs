@@ -79,6 +79,11 @@ function instrument(source){
           this.age+=n;
           return out;
         };
+        const command=chip.command.bind(chip);
+        chip.command=byte=>{
+          if(byte===8)this.port.postMessage({probe:{kind:'stopByte',frame:currentFrame+this.offset}});
+          return command(byte);
+        };
         const reset=chip.reset.bind(chip);
         chip.reset=()=>{this.age=0;reset();};
         chip.startVoice=(v,...args)=>{
@@ -117,7 +122,8 @@ let browser;
 try{
   browser=await chromium.launch();
   const drums=process.argv.includes('--drums');
-  const cases=drums ? [true,false].map(rest=>({mode:'queued',stall:720,rest})) : process.argv.includes('--stalls') ?
+  const gaps=process.argv.includes('--gaps');
+  const cases=gaps ? ['early','fm'].map(mode=>({mode,stall:620})) : drums ? [true,false].map(rest=>({mode:'queued',stall:720,rest})) : process.argv.includes('--stalls') ?
     [90,320].map(stall=>({mode:'queued',stall})) :
     ['queued','cancel','live','control'].map(mode=>({mode,stall:0}));
   for(const rate of [44100,48000])for(const {mode,stall,rest} of cases){
@@ -139,6 +145,13 @@ try{
           this.port.addEventListener('message',({data})=>{
             if(data?.boundary)renderEdges.push(data.boundary);
             if(data?.keyEdge)keysFm.push(data.keyEdge);
+            if(!blocks.length && ((mode==='early' && data?.probe?.kind==='start') ||
+                (mode==='fm' && data?.keyEdge?.on))){
+              const start=ctx.currentTime;
+              const end=performance.now()+stall;
+              while(performance.now()<end){}
+              blocks.push([start,ctx.currentTime]);
+            }
           });
           if(name!=='cps1-oki')return;
           const post=this.port.postMessage.bind(this.port);
@@ -175,6 +188,7 @@ try{
       };
     },{rate,feedback,mode,stall,queuedHits});
     await page.goto('http://127.0.0.1:'+server.address().port+'/synth-cps1/index.html');
+    await page.waitForFunction(()=>document.querySelector("#seqFile")?.options.length>0);
     await page.click('#seqMode');
     await page.selectOption('#seqFile','/sequences/bass-and-drums.seq');
     if(drums){
@@ -183,9 +197,50 @@ try{
       await page.fill('#seqText','TRACK OKI1\n    TEMPO '+(rest?48:24)+'\n'+
         (rest?pattern:pattern.replaceAll('    REST 1\n','')));
     }
+    if(gaps){
+      const early=mode==='early';
+      if(early)await page.selectOption('#seqVersion','2.00');
+      const track=early?'TRACK OKI1':'TRACK FM1';
+      await page.fill('#seqText',[track,'TEMPO 24','INSTR 1',...(early?[]:['GATE 128']),
+        ...Array(6).fill(early?'NOTE 13, 1':'NOTE 1, 1'),'END'].join('\n'));
+    }
     await page.check('#seqDriverOki');
     await page.click('#seqPlay');
     const wait=n=>page.waitForFunction(n=>eventsOki.filter(e=>e.kind==='start').length>=n,n,{timeout:8000});
+    if(gaps){
+      const early=mode==='early';
+      if(early)await wait(6);
+      else await page.waitForFunction(()=>keysFm.length>=12,null,{timeout:7000});
+      const {events,edges}=await page.evaluate(()=>({events:eventsOki,edges:keysFm}));
+      const hits=early?events.filter(e=>e.kind==='start'):edges.filter(e=>e.on);
+      assert.equal(hits.length,6);
+      const drift=hits.map((e,i)=>e.frame-hits[0].frame-Math.round(rate*0.512*i));
+      console.log({rate,mode,drift});
+      if(early){
+        const batches=events.filter(e=>e.kind==='arrival');
+        const stops=events.filter(e=>e.kind==='stopByte');
+        assert.equal(stops.length,6);
+        assert.equal(batches.length,12);
+        for(const [i,hit] of hits.entries()){
+          const stop=batches[2*i],start=batches[2*i+1];
+          assert.deepEqual(stop.commands,[8]);
+          assert.deepEqual(start.commands,[129,16]);
+          assert.equal(stops[i].frame,stop.target);
+          assert.equal(hit.frame,start.target);
+          assert.ok(Math.abs(hit.frame-stop.target-rate*0.016)<=1);
+        }
+      }else{
+        assert.equal(edges.length,12);
+        const gates=hits.map((e,i)=>edges[i*2+1].frame-e.frame);
+        console.log({gates});
+        assert.ok(gates.every(n=>Math.abs(n-rate*0.176)<=1));
+      }
+      assert.ok(drift[1]>0);
+      assert.ok(drift.every(n=>n>=-1));
+      assert.ok(drift.slice(early?2:4).every(n=>Math.abs(n)<=1));
+      await page.close();
+      continue;
+    }
     if(mode==='cancel'){
       await page.waitForFunction(()=>eventsOki.some(e=>e.kind==='stop' && e.frame>eventsOki.find(p=>p.kind==='pause')?.frame),null,{timeout:4000});
       await page.waitForTimeout(160);

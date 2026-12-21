@@ -622,3 +622,27 @@ test('4.25 drum recovery needs idle feedback for every voice and the current tic
     assert.equal(gaps[1],feedback==='idle',feedback);
   }
 });
+
+test('2.00 recovers on a confirmed idle Stop, never on the deferred start',async()=>{
+  for(const feedback of ['idle','busy','missing','stale']){
+    const batches=[];
+    const api=createSequenceApi({
+      prepare(){},stop(){},error:assert.fail,
+      write(writes,commands,ticket,loops,retries,ms,tied,stop,oneShot,gap){
+        if(!commands.length)return;
+        batches.push({commands,gap,ms});
+        if(feedback!=='missing')api.reportOki(feedback==='stale'?ticket-1:ticket,feedback==='busy'?1:0);
+      }
+    });
+    const song=api.sequence.create('TRACK OKI1\nTEMPO 256\nINSTR 1\nNOTE 13, 1\nNOTE 13, 1\nEND',
+      {version:'2.00',okiMode:'driver'});
+    await song.play();
+    await until(()=>song.getState().ended);
+    assert.deepEqual(batches.map(b=>b.commands),[[8],[129,16],[8],[129,16]]);
+    assert.equal(batches[2].gap,feedback==='idle');
+    for(const i of [1,3]){
+      assert.equal(batches[i].ms-batches[i-1].ms,16);
+      assert.equal(batches[i].gap,false);
+    }
+  }
+});

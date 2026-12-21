@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {MusicFade425} from './fade425.js';
 import {assembleSong} from './assembler.js';
-import {scheduleGates,PlaybackClock, fadeState425} from './audition-clock.js';
+import {recoverOkiGap,scheduleGates,PlaybackClock, fadeState425} from './audition-clock.js';
 import {appendOkiBatch, dispatchTick, duetTable, effectRetries} from './dispatch.js';
 import {demoFm200, demoFm425} from './fm-audition.js';
 import {createOkiAuditionRom, okiStartBytes, okiStop425, OkiSlots200, OkiSlots425} from './oki-audition.js';
@@ -101,7 +101,7 @@ export function createSequenceApi(host) {
     }
     let lastTime=0;
     function advance(single=false) {
-      const frame = clock.advance(score,{single,live:state === 'playing',effectMask:slots?.mask,okiIdle:slots?.busy===0});
+      const frame = clock.advance(score,{single,live:state === 'playing',effectMask:slots?.mask,okiIdle:slots?.idleForRecovery ?? score.fmOnly});
       if (frame.fault) {
         stop();
         throw Error(frame.fault.slot+' · '+frame.fault.message);
@@ -123,7 +123,7 @@ export function createSequenceApi(host) {
       const at=state==='playing' ? frame.timeMs : undefined;
       const refreshLoops=slots?.refreshLoops(frame,fading!==fade?.state.active);
       const scheduled=scheduleGates(writes,frame);
-      if ((commands.length || refreshLoops) && slots) host.write(scheduled,commands,slots.sent(),slots.loopPairs(score,fade?.state,state==='playing',fading && !fade.state.active),retries,at,slots.firstPoll?.tied,undefined,undefined,frame.okiIdleGap && commands[0]>=128);
+      if ((commands.length || refreshLoops) && slots) host.write(scheduled,commands,slots.sent(),slots.loopPairs(score,fade?.state,state==='playing',fading && !fade.state.active),retries,at,slots.firstPoll?.tied,undefined,undefined,recoverOkiGap(frame,commands));
       else if (writes.length || commands.length) host.write(scheduled,commands,undefined,undefined,undefined,at);
       delay = frame.delay;
       if (score.ended) {

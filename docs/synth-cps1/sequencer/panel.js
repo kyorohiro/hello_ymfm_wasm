@@ -5,7 +5,7 @@ import {trackFields, explainEvent} from './inspection.js';
 import {createMonitors} from './monitors.js';
 import {slotOrder} from './song-header.js';
 import {MusicFade425} from './fade425.js';
-import {scheduleGates,PlaybackClock} from './audition-clock.js';
+import {recoverOkiGap,scheduleGates,PlaybackClock} from './audition-clock.js';
 import {playableSamples} from '../sample-view.js';
 import {createOkiAuditionRom, okiStopByte, OkiSlots200, OkiSlots425} from './oki-audition.js';
 import {loadMonacoRuntime} from '../../playground/playground_monaco.js?v=fm2610-code-monaco-1';
@@ -379,7 +379,7 @@ export function setupSequencer($, audio) {
         lines = built.lines;
       }
       if (!playing) while (presentations.length) presentations.shift().paint();
-      const frame = clock.advance(score,{single,live:playing,effectMask:slots?.mask,okiIdle:slots?.busy===0});
+      const frame = clock.advance(score,{single,live:playing,effectMask:slots?.mask,okiIdle:slots?.idleForRecovery ?? score.fmOnly});
       const fading=fade?.state.active;
       fade?.apply(frame);
       const state = {...score.getState(),globalTranspose:score.globalTranspose};
@@ -484,7 +484,7 @@ export function setupSequencer($, audio) {
           }
         }
         const scheduled=scheduleGates(writes,frame);
-        at=playing ? audio.frame?.(frame.timeMs,scheduled,frame.okiIdleGap && okiCommands[0]>=128) : undefined;
+        at=playing ? audio.frame?.(frame.timeMs,scheduled,recoverOkiGap(frame,okiCommands)) : undefined;
         if (slots && port) fmPort = port;
         if (writes.length) {
           postFmSequence(port,scheduled,at,okiCommands,frame.timeMs,slots?.firstPoll?.tied);

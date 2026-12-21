@@ -5681,3 +5681,32 @@ OKI tracks. A fresh sample select may recover time when all slots are
 idle and no effect owns a voice. No sample is cut to create that gap.
 The 2.00 driver separates Stop and start across updates and is excluded.
 Mixed scores still use the FM rest rule above.
+
+### Early OKI stops and FM gaps without REST
+
+Run `node scripts/check_cps1_score_phase.mjs --gaps`. In Chromium,
+block the UI for 620 ms on the first rendered attack of six consecutive
+notes at TEMPO 24 (512 ms spacing). Measure the chip command frames,
+relative to the first attack. Before recovery the 44.1 kHz 2.00 run
+retained 5935–5936 frames of delay on hits 2–6.
+
+| Driver and track | Hz | Delay in output frames, hits 1–6 |
+| --- | --- | --- |
+| 2.00 OKI1 | 44100 | 0, 5936, 0, -1, -1, 0 |
+| 2.00 OKI1 | 48000 | 0, 6560, 0, 0, 0, 0 |
+| 4.25 FM1 | 44100 | 0, 14147, 7797, 1446, 0, 0 |
+| 4.25 FM1 | 48000 | 0, 15520, 8608, 1696, 0, 0 |
+
+The host delay varies. All 12 Stop bytes reached the OKI chip one
+16 ms update before their starts within one output frame. The clock
+can recover on the Stop batch only after feedback for the latest
+ticket confirms all voices idle, with no effect or deferred start.
+The deferred start itself never requests recovery.
+
+FM-only playback can use gaps between Key Off and the next attack
+without an explicit REST. At GATE 128 all 12 gates measured 176 ms
+within one frame. Repeated releases reduce the available gap, so
+several attacks may be needed. The clock cannot recover during a
+held key, including sustained legato. Release tails may overlap
+sooner. Mixed scores still require a shared rest. These are host
+scheduling checks, not measurements of Z80 execution.
