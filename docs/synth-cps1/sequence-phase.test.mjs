@@ -15,6 +15,61 @@ test('SF2CE shared phase resets follow the triggering FM attacks',async t=>{
   t.after(()=>{for(const key of ['sampleRate','currentFrame','AudioWorkletProcessor','registerProcessor'])delete globalThis[key];});
   await import('./fm-worklet.js');
   const wasmBinary=readFileSync(new URL('../generated/ym2151_wasm.wasm',import.meta.url));
+  await t.test('prequeued gate survives pause and yields to live writes, Step and Stop',async()=>{
+    const fm=new Processor({processorOptions:{wasmBinary}});
+    try{
+      const ready=await new Promise(resolve=>{fm.port.postMessage=resolve;});
+      assert.equal(ready.ready,true);
+      const port={postMessage:data=>fm.receive(data,fm.port)};
+      const keys=[];
+      const write=fm.writeRegister.bind(fm);
+      fm.writeRegister=(r,v)=>{
+        if(r===8)keys.push([fm.fmFrame,v]);
+        write(r,v);
+      };
+      const play=(value,gateMs,at=currentFrame)=>postFmSequence(port,[{register:8,value,gateMs}],at);
+      function render(n){
+        while(n>0){
+          const size=Math.min(n,128);
+          fm.process([],[[new Float32Array(size),new Float32Array(size)]]);
+          currentFrame+=size;
+          n-=size;
+        }
+      }
+      play(120,16);
+      render(256);
+      port.postMessage({auditionPaused:true});
+      render(512);
+      port.postMessage({auditionPaused:false,sequenceShift:512});
+      render(513);
+      assert.deepEqual(keys,[[0,120],[768,0]]);
+      play(0);
+      render(1);
+      assert.equal(keys.length,2); // late duplicate
+      play(0);
+      render(1);
+      assert.deepEqual(keys.at(-1),[770,0]); // subsequent driver repeat
+      keys.length=0;
+      play(121,16);
+      play(1,undefined,currentFrame+768);
+      render(769);
+      assert.deepEqual(keys,[[771,121],[1539,1]]);
+      assert.equal(fm.released,0);
+      play(120,16);
+      render(128);
+      port.postMessage({auditionPaused:true});
+      postFmSequence(port,[{register:8,value:120}]); // manual Step
+      port.postMessage({auditionPaused:false});
+      render(900);
+      assert.deepEqual(keys.slice(2),[[1540,120],[1668,120]]);
+      play(120,16);
+      render(128);
+      port.postMessage({method:'allNotesOff'});
+      keys.length=0;
+      render(900);
+      assert.deepEqual(keys,[]);
+    }finally{fm.dispose();currentFrame=0;}
+  });
   const probe=fileURLToPath(new URL('../../scripts/cps1_lfo_probe.mjs',import.meta.url));
   const trials=JSON.parse(execFileSync(process.execPath,[probe,'--phase-lfo']));
   assert.equal(trials.length,8);

@@ -55,6 +55,8 @@ export class Cps1Track {
     };
   }
 
+  get wait() { return this.#state.wait; }
+
   get gate() { return this.#state.gate; }
 
   get ended() { return this.#state.ended; }

@@ -5599,3 +5599,31 @@ their duration despite the shifted song. The next drum moved by
 The sequenceClock unit test isolates a late release submission at
 both rates using a fixed 50 ms lead and a 256-frame scheduling reserve.
 It checks the gate crossing the stall and the following intact gate.
+
+### FM release scheduled with Key On
+
+The previous 320 ms measurements describe playback before the fix.
+The Sequencer panel and Code playback now attach a release delay to a
+timed Key On when the driver's gate counter reaches zero strictly
+before the next possible instruction fetch on **any** track. The
+calculation uses the current fractional carry and 16 ms updates.
+A tempo write or a tie could otherwise invalidate the prediction.
+Manual stepping, zero waits, stopped tempo and unresolved timing
+continue to use the normal driver writes. The hint stays out of the
+logical score trace.
+
+The FM worklet measures from the batch origin, including for staggered
+operators on separate channels. A normal Key Off at the deadline takes
+precedence. If the page is late, the worklet sends the first Key Off
+and skips its late duplicate. Later driver repeats remain intact.
+Pause freezes the countdown. A replacement key command cancels that
+channel's pending release. Stop clears pending releases and duplicate
+tracking. This is a browser playback safeguard, not a new CPS1 opcode.
+
+Repeat `node scripts/check_cps1_score_phase.mjs --stalls`. In the
+post-fix run all 48 gates lasted 176 ms within one output frame.
+At 320 ms the first gate used the fallback at both rates (7762 frames
+at 44100 Hz and 8448 at 48000 Hz). All 32 paired FM and OKI attacks
+remained aligned. The shared delay of later notes after a long stall
+remains. This test does not establish timing across a possible tempo
+change or for an attack that the host has not yet sent.

@@ -5,7 +5,7 @@ import {trackFields, explainEvent} from './inspection.js';
 import {createMonitors} from './monitors.js';
 import {slotOrder} from './song-header.js';
 import {MusicFade425} from './fade425.js';
-import {PlaybackClock} from './audition-clock.js';
+import {scheduleGates,PlaybackClock} from './audition-clock.js';
 import {playableSamples} from '../sample-view.js';
 import {createOkiAuditionRom, okiStopByte, OkiSlots200, OkiSlots425} from './oki-audition.js';
 import {loadMonacoRuntime} from '../../playground/playground_monaco.js?v=fm2610-code-monaco-1';
@@ -486,7 +486,7 @@ export function setupSequencer($, audio) {
         at=playing ? audio.frame?.(frame.timeMs) : undefined;
         if (slots && port) fmPort = port;
         if (writes.length) {
-          postFmSequence(port,writes,at,okiCommands,frame.timeMs,slots?.firstPoll?.tied);
+          postFmSequence(port,scheduleGates(writes,frame),at,okiCommands,frame.timeMs,slots?.firstPoll?.tied);
           markSent(true);
         }
         if (slots && okiPort) driverPort = okiPort;

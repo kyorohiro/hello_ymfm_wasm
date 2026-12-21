@@ -9,7 +9,11 @@ class Cps1FmProcessor extends Ym2151Processor {
     this.lfoFrames=0;
     this.fmFrame=0;
     this.deferred=[];
-    this.applyBatch=batch=>super.receive(batch,this.port);
+    this.released=0;
+    this.applyBatch=batch=>{
+      this.batchFrame=this.fmFrame;
+      super.receive(batch,this.port);
+    };
     this.gates=new Map();
     this.mutes=[];
     this.updates=[];
@@ -30,11 +34,12 @@ class Cps1FmProcessor extends Ym2151Processor {
     let generated=0;
     const end=this.fmFrame+length;
     while(this.deferred.length && this.deferred[0].at<end){
-      const {at,batch}=this.deferred.shift();
+      const {at,batch,origin}=this.deferred.shift();
       const count=at-this.fmFrame;
       if(count)generated+=this.renderPulse(left,right,start,count);
       start+=count;
       this.fmFrame=at;
+      this.batchFrame=origin;
       for(const command of batch)this.apply(command,this.port);
     }
     const remaining=end-this.fmFrame;
@@ -52,18 +57,37 @@ class Cps1FmProcessor extends Ym2151Processor {
   apply(data,...args){
     if(data.method==='deferFm'){
       const at=this.fmFrame+Math.round(sampleRate*data.clocks/3579545);
-      this.deferred.push({at,batch:data.batch});
+      this.deferred.push({at,batch:data.batch,origin:this.batchFrame});
       this.deferred.sort((a,b)=>a.at-b.at);
       return;
     }
-    if(['reset','allNotesOff','stopVoices','dispose'].includes(data.method))this.deferred.length=0;
+    if(['reset','allNotesOff','stopVoices','dispose'].includes(data.method)){
+      this.deferred.length=0;
+      this.released=0;
+    }
     // Keep bit 1 asserted while YMFM advances, including timer service.
     if(data.lfoClocks){
       this.lfoFrames=Math.max(1,Math.round(sampleRate*data.lfoClocks/3579545));
       return;
     }
     if(data.method==='reset' || (data.method==='writeRegister' && data.args[0]===1))this.lfoFrames=0;
-    if(data.method==='writeRegister' && data.args[0]===8)this.gates.delete(data.args[1]&7);
+    if(data.method==='writeRegister' && data.args[0]===8){
+      const value=data.args[1],ch=value&7,bit=1<<ch;
+      this.gates.delete(ch);
+      // renderFrames excludes its end frame, so an on-time score write
+      // cancels the fallback before it fires. A new attack supersedes it too.
+      const pending=this.deferred.findIndex(event=>event.release===ch);
+      if(pending>=0)this.deferred.splice(pending,1);
+      const late=this.released&bit;
+      this.released&=~bit;
+      if(data.fallback)this.released|=bit;
+      else if(late && !(value&120))return; // already emitted the first Key Off
+      if(data.gateMs){
+        const at=Math.max(this.fmFrame,this.batchFrame+Math.round(sampleRate*data.gateMs/1000));
+        this.deferred.push({at,release:ch,batch:[{method:'writeRegister',args:[8,ch],fallback:true}]});
+        this.deferred.sort((a,b)=>a.at-b.at);
+      }
+    }
     super.apply(data,...args);
   }
   receive(data,port){

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {MusicFade425} from './fade425.js';
 import {assembleSong} from './assembler.js';
-import {PlaybackClock, fadeState425} from './audition-clock.js';
+import {scheduleGates,PlaybackClock, fadeState425} from './audition-clock.js';
 import {appendOkiBatch, dispatchTick, duetTable, effectRetries} from './dispatch.js';
 import {demoFm200, demoFm425} from './fm-audition.js';
 import {createOkiAuditionRom, okiStartBytes, okiStop425, OkiSlots200, OkiSlots425} from './oki-audition.js';
@@ -122,8 +122,9 @@ export function createSequenceApi(host) {
       if (trace.length > 1024) trace.splice(0,trace.length-1024);
       const at=state==='playing' ? frame.timeMs : undefined;
       const refreshLoops=slots?.refreshLoops(frame,fading!==fade?.state.active);
-      if ((commands.length || refreshLoops) && slots) host.write(writes,commands,slots.sent(),slots.loopPairs(score,fade?.state,state==='playing',fading && !fade.state.active),retries,at,slots.firstPoll?.tied);
-      else if (writes.length || commands.length) host.write(writes,commands,undefined,undefined,undefined,at);
+      const scheduled=scheduleGates(writes,frame);
+      if ((commands.length || refreshLoops) && slots) host.write(scheduled,commands,slots.sent(),slots.loopPairs(score,fade?.state,state==='playing',fading && !fade.state.active),retries,at,slots.firstPoll?.tied);
+      else if (writes.length || commands.length) host.write(scheduled,commands,undefined,undefined,undefined,at);
       delay = frame.delay;
       if (score.ended) {
         // Keep the worklet ticket live until the last owned loop is stopped.

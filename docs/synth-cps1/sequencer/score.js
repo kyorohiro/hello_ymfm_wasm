@@ -98,6 +98,12 @@ export class Cps1Score {
       n+Number(!track.ended && (slot===oki || slot===fm)),0);
   }
 
+  get ticksToFetch() {
+    let ticks=Infinity;
+    for(const [,track] of this.#tracks)if(!track.ended)ticks=Math.min(ticks,track.wait);
+    return ticks;
+  }
+
   get globalTranspose() { return this.#globalTranspose; }
 
   get ended() {

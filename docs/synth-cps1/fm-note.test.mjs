@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {PlaybackClock,scheduleGates} from './sequencer/audition-clock.js';
 import {fmGateWindow} from './sequencer/fm-note.js';
 import {assembleSong} from './sequencer/assembler.js';
 import {eventsForTick} from './sequencer/dispatch.js';
@@ -325,4 +326,18 @@ END`;
     }
     assert.deepEqual(kc,version==='2.00'?[122,122,124,125,126]:[122,122,121,120,118,117,116,114,113,113]);
   }
+});
+
+test('live FM release hints stop before another track can change tempo',()=>{
+  const plan=(extra='',live=true,tie='',duration=1)=>{
+    const score=load('TRACK FM1\nTEMPO 48\nGATE 255\n'+tie+'NOTE 1, '+duration+'\nEND\n'+extra);
+    return new PlaybackClock().advance(score,{live});
+  };
+  const frame=plan();
+  const writes=[{register:8,value:120},{register:8,value:0},{register:8,value:121}];
+  assert.deepEqual(scheduleGates(writes,frame),[{...writes[0],gateMs:176},writes[1],writes[2]]);
+  assert.equal(writes[0].gateMs,undefined);
+  assert.equal(plan('',false).gateMs,undefined);
+  assert.equal(plan('',true,'TOGGLE_TIE\n').gateMs,undefined);
+  assert.equal(plan('TRACK FM2\nREST 1\nTEMPO 96\nEND',true,'',2).gateMs,undefined);
 });

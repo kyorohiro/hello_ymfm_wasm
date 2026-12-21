@@ -227,6 +227,16 @@ export class PlaybackClock extends AuditionClock {
       const left = Math.floor(wait * row.fmGate.factor / 256)*256 - this.carry%256;
       this.#gates.set(row.slot,{pc:row.pc,tick:frame.tick,left});
     }
+    // A different track can rewrite TEMPO at its next fetch. Only promise
+    // a release strictly before that boundary, using the live gate counter.
+    if(live && frame.tickComplete && !frame.zeroWait && this.tempo && this.carry<256 && this.#gates.size){
+      const fetch=Math.ceil((score.ticksToFetch*256-this.carry)/this.tempo);
+      for(const [slot,gate] of this.#gates){
+        if(gate.tick!==frame.tick)continue;
+        const steps=Math.max(1,Math.ceil(gate.left/this.tempo));
+        if(steps<fetch)(frame.gateMs??={})[Number(slot.slice(2))-1]=steps*16;
+      }
+    }
     if (frame.tickComplete) {
       this.#interval(frame.tick,frame.zeroWait);
       if (this.#sameTick) frame.continuesTick=true;
@@ -234,6 +244,15 @@ export class PlaybackClock extends AuditionClock {
     frame.delay = this.nextMs - frame.timeMs;
     return frame;
   }
+}
+
+// Keep scheduling hints out of the logical register trace and manual steps.
+export function scheduleGates(writes,frame){
+  if(!frame.gateMs)return writes;
+  return writes.map(write=>{
+    const gateMs=write.register===8 && (write.value&120) && frame.gateMs[write.value&7];
+    return gateMs ? {...write,gateMs} : write;
+  });
 }
 
 // Driver commands from the main CPU, separate from the score command stream.
