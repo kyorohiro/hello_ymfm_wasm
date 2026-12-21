@@ -26,10 +26,10 @@ export function createSequenceApi(host) {
     const {version='4.25',base=0x4000,voice=1,attenuation=1,sampleBank} = options;
     okiStartBytes(1,voice,attenuation);
     const mode=options.okiMode ?? 'manual';
-    if (mode!=='manual' && (mode!=='driver' || !['2.00','4.25'].includes(version)))
-      throw Error('OKI driver mode requires version 4.25 or 2.00');
+    if (mode!=='manual' && (mode!=='driver' || !['2.00','3.50','4.25'].includes(version)))
+      throw Error('OKI driver mode requires version 4.25, 3.50 or 2.00');
     const earlyOki=mode==='driver' && version==='2.00';
-    const slots=earlyOki ? new OkiSlots200() : mode==='driver' ? new OkiSlots425() : null;
+    const slots=earlyOki ? new OkiSlots200() : mode==='driver' && version==='4.25' ? new OkiSlots425() : null;
     let fade=slots && !earlyOki ? new MusicFade425() : null;
     const rom = sampleBank ?? createOkiAuditionRom();
     if (!(rom instanceof Uint8Array) || rom.length < 8 || rom.length > 0x40000)
@@ -110,7 +110,7 @@ export function createSequenceApi(host) {
       const fading=fade?.state.active;
       fade?.apply(frame);
       const writes = [], commands = [], retries = [];
-      for (const [item,group] of dispatchTick(frame,audible,version,phrases,voice,attenuation,earlyOki ? null : slots)) {
+      for (const [item,group] of dispatchTick(frame,audible,version,phrases,voice,attenuation,earlyOki ? null : slots,mode)) {
         const skipped = item.okiPreview?.tied ? 'tie' : group.blocked ? 'effect' : group.volumeSkipped ? 'volume' : null;
         if (!group.writes.length && !group.commands.length && !skipped) continue;
         writes.push(...group.writes);

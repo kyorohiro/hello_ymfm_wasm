@@ -201,6 +201,7 @@ export class PlaybackClock extends AuditionClock {
       && !this.#starts.length && !score.tiePending;
     const frame = single ? score.stepInstruction(options) : score.stepTick(options);
     if (!frame) return null;
+    if (score.version==='3.50' && effectMask) frame.effectMask=effectMask;
     if(recover){
       frame.fmRecoveryAllowed=true;
       if(score.version==='4.25')frame.okiIdleGap=true;

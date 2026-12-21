@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {masterAttenuation350, fm200Patch, fm200Levels, fm200Route, readFm200Table, fm425KeyMask, fm425Patch, fm350VolumeWrites, fm425VolumeWrites, readFm425Table} from './fm-audition.js';
-import {okiAttenuation425, previewOkiPhrase, readOkiInstrumentTable} from './oki-phrase.js';
+import {okiAttenuation350, okiAttenuation425, previewOkiPhrase, readOkiInstrumentTable} from './oki-phrase.js';
 import {fmBasePitch, fmTargetPitch, previewFmNote, slideWrites} from './fm-note.js';
 import {Cps1Track} from './track.js';
 
@@ -288,6 +288,10 @@ export class Cps1Score {
               // 1941 ORs the entire 8-bit difference into the voice mask.
               row.okiTrigger = (0x10 << (Number(slot.slice(3))-1)) | ((8-(state.volume ?? 8))&255);
               row.okiAttenuation = row.okiTrigger & 15;
+            }
+            if (this.#version === '3.50') {
+              row.priority=this.#priority;
+              row.okiAttenuation=okiAttenuation350(state.volume,masterAttenuation350(this.#fmMaster ?? 127,this.#priority));
             }
             if (this.#version === '4.25') row.okiAttenuation = okiAttenuation425(state.volume,this.#fmMaster);
           }

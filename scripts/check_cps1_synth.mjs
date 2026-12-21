@@ -50,7 +50,7 @@ try {
         romByPort.set(this,message.rom);
       }
       if (message?.ticket && message.commands?.length === 1 && romByPort.has(this)) window.okiStops.push(message.commands[0]);
-      if ((message?.commands?.length === 2 || message?.ticket && message.commands?.length >= 3) && romByPort.has(this))
+      if (message?.commands?.length >= 2 && romByPort.has(this))
         window.okiAuditions.push({bytes:message.commands,rom:romByPort.get(this)});
       if (Array.isArray(message) && message.every(command => command.method === 'writeRegister'))
         window.fmBatches.push(message.map(command => command.args));
@@ -458,6 +458,17 @@ try {
   await page.click('#seqStep');
   assert.match(await page.textContent('#seqTrace tbody'),/Effect 1 · next FM carrier attenuation/);
   assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1).slice(-7,-6)),[[96,31]]);
+  await page.check('#seqDriverOki');
+  assert.ok(await page.locator('#seqOkiAtt').isHidden());
+  assert.ok(await page.locator('#seqEffects').isHidden());
+  await fillSequence(['TRACK OKI3','INSTR 1','VOL 8','NOTE 1, 1','VOL 0','NOTE 1, 1','END'].join('\n'));
+  await page.click('#seqStep');
+  await page.waitForFunction(()=>window.okiAuditions.at(-1)?.bytes.join(',')==='32,129,65,129,65');
+  assert.match(await page.textContent('#seqTrace tbody'),/Voice 3 · Attenuation 1/);
+  for(let i=0;i<3;i++) await page.click('#seqStep');
+  assert.match(await page.textContent('#seqTrace tbody'),/outside OKI range/);
+  await page.uncheck('#seqDriverOki');
+  assert.ok(await page.locator('#seqOkiAtt').isVisible());
   await fillSequence("TRACK FM1\nREST 1\nEND");
   await page.click('#seqReset');
   await page.selectOption('#seqVersion','4.25');

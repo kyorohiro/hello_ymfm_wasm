@@ -50,6 +50,7 @@ export function explainEvent(item, result, version, driverSlots=false) {
     +' · next FM carrier attenuation +'+Math.min(127,item.fmMasterAttenuation);
   if (version === '4.25' && op === 'MASTER_VOL') return driverSlots
     ? 'Shared level stored for next FM and OKI notes' : 'Shared level stored for next FM notes';
+  if (driverSlots && version==='3.50' && op==='VOL' && slot.startsWith('OKI')) return 'Level stored for next OKI note';
   if (driverSlots && op === 'VOL' && slot.startsWith('OKI')) return 'Track level stored for next OKI note';
   if (result.blocked) return 'Effect owns this OKI voice · note skipped';
   if (fm?.reason || oki?.reason) return fm?.reason ?? oki.reason;

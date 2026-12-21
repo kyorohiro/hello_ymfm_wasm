@@ -122,11 +122,13 @@ export function setupSequencer($, audio) {
   }
   function configureSlots() {
     const early = driver.checked && $('seqVersion').value === '2.00';
-    slots = early ? new OkiSlots200() : driver.checked ? new OkiSlots425() : null;
+    const magic = driver.checked && $('seqVersion').value === '3.50';
+    slots = early ? new OkiSlots200() : driver.checked && !magic ? new OkiSlots425() : null;
+    attenuation.closest('label').hidden = magic;
     $('seqFade').hidden = !slots || early;
     $('seqEffects').hidden = !slots;
     $('seqAttLabel').textContent = slots ? 'Effect attenuation' : 'Attenuation';
-    $('seqVoiceLabel').textContent = slots ? 'Effect voice' : 'OKI audition voice';
+    $('seqVoiceLabel').textContent = slots ? 'Effect voice' : magic ? 'Stop voice' : 'OKI audition voice';
     reset();
   }
   driver.onchange = configureSlots;
@@ -389,7 +391,7 @@ export function setupSequencer($, audio) {
       const rows = document.createElement('tbody'), skipped = new Map();
       let at;
       const writes = [], okiCommands = [], groups = [], retries = [];
-      for (const [item,result] of dispatchTick(frame,audibleSlots,$('seqVersion').value,phrases,Number(voice.value),Number(attenuation.value),fade ? slots : null)) {
+      for (const [item,result] of dispatchTick(frame,audibleSlots,$('seqVersion').value,phrases,Number(voice.value),Number(attenuation.value),fade ? slots : null,driver.checked ? 'driver' : 'manual')) {
         writes.push(...result.writes);
         appendOkiBatch(okiCommands,retries,result);
         const row = rows.insertRow();
@@ -433,7 +435,7 @@ export function setupSequencer($, audio) {
             ' · Voice mask $'+hex(item.okiTrigger>>4)+' · Attenuation '+item.okiAttenuation;
         } else if (result.commands.length) {
           preview.textContent = 'Phrase $'+hex(item.okiPreview.phrase)+' · Select $'+hex(result.commands.at(-2))+
-            ' · Start $'+hex(result.commands.at(-1))+' · Voice '+(slots ? item.slot.slice(3) : voice.value)+' · Attenuation '+(result.commands.at(-1)&15);
+            ' · Start $'+hex(result.commands.at(-1))+' · Voice '+(driver.checked ? item.slot.slice(3) : voice.value)+' · Attenuation '+(result.commands.at(-1)&15);
         }
         const reason = explainEvent(item,result,$('seqVersion').value,driver.checked);
         if (reason) preview.prepend(reason+(preview.textContent ? ' · ' : ''));
@@ -593,7 +595,7 @@ export function setupSequencer($, audio) {
       custom.disabled = custom.hidden = customVersion !== version;
       if (custom.disabled && selectedFm === 'custom') fmBank.value = selectedFm = 'demo';
     }
-    $('seqDriverChoice').hidden = !['2.00','4.25'].includes(version);
+    $('seqDriverChoice').hidden = !['2.00','3.50','4.25'].includes(version);
     if (driver.checked) {
       driver.checked = !$('seqDriverChoice').hidden;
       configureSlots();

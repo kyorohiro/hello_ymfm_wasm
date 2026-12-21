@@ -263,7 +263,7 @@ export class OkiSlots200 extends OkiSlots425 {
 // between events. The audition worklet uses 1 MHz with pin 7 high.
 export function replaySlots(mode,version,rom) {
   if (mode === undefined || mode === 'manual') return;
-  if (mode === 'driver' && version === '2.00') return;
+  if (mode === 'driver' && (version === '2.00' || version === '3.50')) return;
   if (mode !== 'driver' || version !== '4.25') throw Error('OKI driver mode requires version 4.25');
   const ends = [0,0,0,0];
   class ReplaySlots extends OkiSlots425 {

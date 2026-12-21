@@ -6337,3 +6337,32 @@ is music. The earlier 512-attack test exercised effects.
   the existing header byte. It does not implement concurrent playback,
   priority arbitration, fades, OKI attenuation or interrupt timing.
   The four-unit music offset is specific to this program.
+
+### Magic Sword 3.50 OKI starts
+
+Run `python3 -B scripts/probe_cps1_oki350.py /path/to/roms` with the local
+msword archive identified above. Enter the OKI fetch at $0C3C using
+synthetic MASTER_VOL, VOL, INSTR 1 and NOTE commands. Inject the context,
+slot and ownership bits, flush at $0BBD and alternate the queue readers
+$04EA and $04DD until drained. A Lua tap collects every write to $F002.
+The comparison uses the assembler, playback clock and Driver slots dispatch.
+
+| Input | Cases |
+| --- | ---: |
+| All master bytes at VOL 8 in both contexts, rotating slots | 512 |
+| Four slots at VOL 0, 1, 7, 8, 9, 10 and 255 in both contexts | 14 |
+| Four slots at VOL 8 with all 16 ownership masks in both contexts | 32 |
+
+All 558 batches matched, including 307 silent batches and 1,611 bytes
+in the remaining batches. Music skips slots claimed in D020. Priority
+effects bypass that test. With D03E zero, use bits 2–5 of the selected
+[master latch](#magic-sword-350-master-volume). Add 8 minus VOL modulo
+256. A result above 8 does not queue a stop or a start. For example,
+VOL 9 plus a music offset of 1 wraps to zero. Valid slots contribute to
+one stop mask shifted left three, followed by two identical select/start
+pairs per slot in ascending order. The low nibble is attenuation.
+
+This tests a drained queue and injected ownership, not live arbitration,
+fade changes, interrupt spacing or sample-end timing. The preview sends
+the bytes together at the score boundary. The UI plays one context at a
+time. Missing sample entries remain filtered by the audition bank.

@@ -252,7 +252,7 @@ test('4.25 driver mode shares OKI3 with effects and ignores stale end reports',a
   const batches=[];
   const api=createSequenceApi({prepare(){},stop(){},write:(_,commands,ticket)=>batches.push({commands,ticket})});
   const song=api.sequence.create({OKI3:[['REST',1],['INSTR',1],['NOTE',12,1],['NOTE',12,1],['END']]},{okiMode:'driver'});
-  assert.throws(()=>api.sequence.create(source,{version:'3.50',okiMode:'driver'}),/4.25/);
+  assert.throws(()=>api.sequence.create(source,{version:'5.00',okiMode:'driver'}),/4.25/);
   assert.throws(()=>song.effect(3,11),/Start/);
   await song.step();
   assert.throws(()=>song.effect(3,127),/Empty/);
@@ -683,4 +683,29 @@ test('Code ignores pending render lead replies across Stop and Pause/Resume',asy
     assert.deepEqual(errors,action==='error'?['host failed']:[]);
     assert.equal(song.getState().status,'stopped');
   }
+});
+
+test('Magic Sword groups OKI stops, repeats pairs and skips out-of-range attacks',async()=>{
+  const {sequence,calls}=fixture();
+  const text=['TRACK OKI3','INSTR 11','VOL 8','NOTE 1, 1','VOL 0','NOTE 1, 1','END',
+    'TRACK OKI1','INSTR 1','VOL 1','NOTE 1, 1','END'].join('\n');
+  const options={version:'3.50',okiMode:'driver',voice:2,attenuation:7};
+  const song=sequence.create(text,options);
+  await song.step();
+  assert.deepEqual(calls.find(c=>c.commands)?.commands,[40,129,24,129,24,139,65,139,65]);
+  for(let i=0;i<3;i++)await song.step();
+  assert.equal(song.getTrace().at(-1).mnemonic,'NOTE skipped · volume');
+  assert.equal(calls.filter(c=>c.commands?.length).length,1);
+  const manual=sequence.create(text,{...options,okiMode:'manual'});
+  await manual.step();
+  assert.deepEqual(manual.getTrace().flatMap(g=>g.commands),[129,39,139,39]);
+});
+
+test('Magic Sword effect master differs from BGM and ties suppress a retrigger',async()=>{
+  const {sequence}=fixture();
+  const song=sequence.create('PRIORITY 1\nTRACK OKI4\nINSTR 1\nVOL 8\nTOGGLE_TIE\nNOTE 1, 1\nNOTE 1, 1\nEND',
+    {version:'3.50',okiMode:'driver'});
+  for(let i=0;i<=3;i++)await song.step();
+  assert.deepEqual(song.getTrace().flatMap(g=>g.commands),[64,129,128,129,128]);
+  assert.equal(song.getTrace().at(-1).mnemonic,'NOTE skipped · tie');
 });

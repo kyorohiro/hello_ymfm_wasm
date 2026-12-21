@@ -117,3 +117,11 @@ test('LFO examples replay from exported fingerprints without external banks',asy
     assert.deepEqual(replay.writes,trace.writes);
   }
 });
+
+test('3.50 driver slot trace retains Stop, duplicate starts and skipped notes on replay',async()=>{
+  const options={version:'3.50',base:0x5000,headerAddress:0x5006,okiMode:'driver'};
+  const bytes=build('TRACK OKI2\nINSTR 1\nVOL 8\nNOTE 1, 1\nVOL 0\nNOTE 1, 1\nEND',options);
+  const {trace,config}=await exportTrace(bytes,options,rom,1,4,16);
+  assert.deepEqual(trace.writes.map(w=>w.value),[16,129,33,129,33]);
+  assert.deepEqual(scoreWrites(bytes,config).writes,trace.writes);
+});

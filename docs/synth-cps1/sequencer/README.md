@@ -179,6 +179,30 @@ can also request a priority 3 loop while the one-shot plays. It replaces the
 saved priority 2 loop without cutting off the one-shot. The owner display
 and Code state follow the next audio report.
 
+### Magic Sword 3.50 driver slots
+
+Choose **3.50**, **Driver slots** and the example sample bank. Use **Step tick**
+to send the combined stop and repeated starts. Step instruction sends only
+the slots reached in that step. Code uses `{version:'3.50',okiMode:'driver'}`.
+
+```text
+TRACK OKI3
+INSTR 1
+VOL 8
+NOTE 1, 1
+VOL 0
+NOTE 1, 1
+END
+```
+
+The first attack sends $20 then $81 $41 twice. The music master adds one
+attenuation step. The second attack would reach 9 so it sends nothing,
+leaving any remaining tail alone. Add `PRIORITY 1` before TRACK and both
+notes start, with attenuation 0 and 8. Turn Driver slots off to audition
+through the manual voice and attenuation controls instead. Interactive
+effects and fades are unavailable for this revision.
+See the [3.50 OKI measurements](VERIFICATION.md#magic-sword-350-oki-starts).
+
 ### SF2CE 4.25 driver slots
 
 Select **4.25**, enable **Driver slots** and press **Step tick** on the duet.

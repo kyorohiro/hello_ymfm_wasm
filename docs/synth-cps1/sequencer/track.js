@@ -34,7 +34,7 @@ export class Cps1Track {
       throw RangeError('Track entry outside supplied bytes');
     this.#entry = entry;
     this.#oki = slot.startsWith('OKI');
-    this.#okiDriver = this.#oki && (version === '2.00' || version === '4.25');
+    this.#okiDriver = this.#oki && ['2.00','3.50','4.25'].includes(version);
     this.#version = version;
     this.#relative = usesRelativeBranches(version);
     this.#base = base;

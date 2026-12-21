@@ -45,7 +45,7 @@ export function scoreWrites(input,{version='4.25',base=0x4000,headerAddress=base
     if(!frame.subtick) count++;
     if(frame.fault) throw Error(frame.fault.slot+' '+frame.fault.message);
     slots?.seek(Math.round(ms*44.1));
-    for(const [item,{writes:fm,commands}] of dispatchTick(frame,audible,version,phrases,voice,attenuation,slots)){
+    for(const [item,{writes:fm,commands}] of dispatchTick(frame,audible,version,phrases,voice,attenuation,slots,okiMode)){
       const origin={sample:Math.round(ms*44.1),tick,pc:item.pc,slot:item.slot,mnemonic:item.mnemonic};
       for(const w of fm) writes.push({...origin,chip:'YM2151',...w});
       for(const value of commands) writes.push({...origin,chip:'MSM6295',register:0,value});

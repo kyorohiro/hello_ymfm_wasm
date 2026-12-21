@@ -30,7 +30,7 @@ export async function exportTrace(bytes, options, sampleBank, voice, attenuation
     if (instructions>100000) throw Error('Too many instructions. Reduce the tick window.');
     const sample = Math.round(elapsed*44.1);
     slots?.seek(sample);
-    for (const [item,{writes:fm,commands}] of dispatchTick(frame,audible,version,phrases,voice,attenuation,slots)) {
+    for (const [item,{writes:fm,commands}] of dispatchTick(frame,audible,version,phrases,voice,attenuation,slots,options.okiMode)) {
       const {slot,pc,mnemonic} = item;
       const origin = {sample,tick:frame.tick,pc,slot,mnemonic};
       for (const {register,value} of fm) writes.push({...origin,chip:'YM2151',register,value});

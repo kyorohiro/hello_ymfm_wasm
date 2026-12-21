@@ -791,7 +791,36 @@ function followingPoll425(rows,slots,phrases,state) {
   return next===null ? null : {duration:duration+12,mask:next,count,second:true,tied:state.tied,skew:2*(stops-4)};
 }
 
-export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,slots) {
+// Magic Sword builds one stop mask, then issues the selected pairs twice
+// in physical slot order. Manual instruction stepping flushes a partial frame.
+function* dispatch350(frame,audible,phrases,voice,attenuation) {
+  let first, mask=0;
+  const groups=[];
+  for (const item of eventsForTick(frame)) {
+    if (!item.okiPreview?.phrase || !phrases.includes(item.okiPreview.phrase)) {
+      groups.push([item,dispatch(item,audible,'3.50',phrases,voice,attenuation)]);
+      continue;
+    }
+    const target=Number(item.slot.slice(3));
+    const bit=1<<(target-1);
+    const result={writes:[],commands:[]};
+    if (!item.priority && (frame.effectMask & bit)) result.blocked=true;
+    else if (item.okiAttenuation===null) result.volumeSkipped=true;
+    else {
+      first ??= result;
+      mask |= bit;
+      const pair=okiStartBytes(item.okiPreview.phrase,target,item.okiAttenuation);
+      result.commands.push(...pair,...pair);
+    }
+    groups.push([item,result]);
+  }
+  if (first) first.commands.unshift(mask<<3);
+  yield* groups;
+}
+
+export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,slots,mode) {
+  if (version==='3.50' && mode==='driver')
+    return yield* dispatch350(frame,audible,phrases,voice,attenuation);
   // A manual Step may have sent the first pair in a previous batch.
   let intervening, previousRetry, phase, blockedLead, stops=0, starts=0;
   if(slots && !frame.subtick) {
