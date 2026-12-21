@@ -397,16 +397,16 @@ test('SF2CE alternating Stop positions reflect FM work and mid-song tempo change
   }
 });
 
-function checkAlternating(fm,gates,size,stops,masks=null){
+function checkAlternating(fm,gates,size,stops,masks=null,offset=0){
   const {expected}=JSON.parse(execFileSync(process.execPath,
-    [probe,'--alternating425',String(size),'96',JSON.stringify(fm),'0',JSON.stringify(gates),JSON.stringify(masks)]));
+    [probe,'--alternating425',String(size),'96',JSON.stringify(fm),'0',JSON.stringify(gates),JSON.stringify(masks),String(offset)]));
   const commands=[];
   for(const [i,u] of [0,8,16,24,32,40,48,56,104,112,120,128].entries()){
     const mask=1<<(i%2);
     if(stops.includes(u))commands.push([u,mask*8]);
     for(let pair=0;pair<2;pair++)commands.push([u,139],[u,mask*16]);
   }
-  assert.deepEqual(expected,commands,JSON.stringify({fm,gates,size,masks}));
+  assert.deepEqual(expected,commands,JSON.stringify({fm,gates,size,masks,offset}));
 }
 
 test('SF2CE alternating OKI stops with sparse FM tracks and mixed gates',()=>{
@@ -447,6 +447,22 @@ test('SF2CE independent FM rests during and between alternating OKI attacks',()=
       checkAlternating(fm,192,951,second===2 && pattern==='01230123012301230'?[16,40]:single,masks);
       checkAlternating(fm,192,960,second===2?pair:sparse,masks);
       checkAlternating(fm,192,968,all,masks);
+    }
+  }
+});
+
+test('SF2CE FM attacks one or two ticks after alternating OKI beats',()=>{
+  for(const second of [2,8])for(const offset of [2,4]){
+    for(const pattern of ['33333333000003333','12121212121212121','31203120213120312','01230123012301230']){
+      const masks=Array.from(pattern,Number);
+      let short=[16];
+      if(second===2 && offset===4){
+        if(pattern==='33333333000003333')short=[16,40,56];
+        if(pattern==='01230123012301230')short=[16,56];
+      }
+      checkAlternating([1,second],192,966,short,masks,offset);
+      for(const size of [967,968])
+        checkAlternating([1,second],192,size,[16,24,40,56,128],masks,offset);
     }
   }
 });

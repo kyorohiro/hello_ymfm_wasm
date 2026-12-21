@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
-export function okiRhythm(early,alternating,tempo=96,fm=0,nextTempo,gates=192,fmMasks){
+export function okiRhythm(early,alternating,tempo=96,fm=0,nextTempo,gates=192,fmMasks,offset=0){
   const hit=early?'NOTE 13, 1':'NOTE 12, 1';
   const rhythm=[...Array(8).fill(hit),...Array(5).fill('REST 1'),...Array(4).fill(hit)];
   const channels=Array.isArray(fm)?fm:Array.from({length:fm},(_,i)=>i+1);
   const tracks=channels.map((channel,i)=>[
     'TRACK FM'+channel,'INSTR 0','OCTAVE 3','GATE '+(Array.isArray(gates)?gates[i]:gates),
+    ...(offset?['TOGGLE_TABLE','REST '+(offset/2),'TOGGLE_TABLE']:[]),
     ...rhythm.map((row,beat)=>(fmMasks?fmMasks[beat]&(1<<i):row===hit)?'NOTE '+(13+i)+', 1':'REST 1'),'END'
   ]).flat();
   return tracks.concat((alternating?[0,1]:[0]).flatMap(voice=>[

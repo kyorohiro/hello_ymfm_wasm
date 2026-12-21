@@ -346,19 +346,49 @@ function alternatingFm425(instruments,tempo){
   return {fm,channels,gates,standard,profile,lead};
 }
 
+const pairCount=[0,1,1,2];
+function independentPair425(state){
+  return state.tempo===96 && state.gates.every(g=>g===192) &&
+    ['FM1,FM2','FM1,FM8'].includes(state.channels.join());
+}
+
 // TEMPO 96, two GATE 192 FM tracks. One bit per track in score order.
 // A rest still costs 693 clocks. The previous attack adds a Key Off
 // even when the current instruction is a rest.
 function independentFm425(state,mask,rest,initial){
-  const count=[0,1,1,2];
-  const previous=state.fmMask??0;
+  const previous=state.fmMask;
   const before=state.channels[1]==='FM2'?3:1;
-  const attacks=count[mask&before];
-  const lead=693*count[before]+6508*attacks+246*count[previous&before]+(attacks===2?570:0);
+  const attacks=pairCount[mask&before];
+  const lead=693*pairCount[before]+6508*attacks+246*pairCount[previous&before]+(attacks===2?570:0);
   // Phase at the next poll, modulo the 42-clock idle loop. FM8 affects
   // this residue even though it executes after the OKI2 trigger.
-  const phase=initial?26+25*count[mask]:(rest?34:12)+25*count[mask]-6*count[previous];
+  const phase=initial?26+25*pairCount[mask]:(rest?34:12)+25*pairCount[mask]-6*pairCount[previous];
   return {lead,phase:phase%42};
+}
+
+// SF2CE, TEMPO 96. A table-0 rest shifts both FM tracks relative
+// to the OKI grid. Account for their work before the next $05D9 poll.
+function offsetFm425(state,frame){
+  if(frame.tick!==state.nextFm)return frame.instructions.length?null:state;
+  const first=frame.tick===state.offset;
+  const rows=frame.instructions;
+  if(rows.length!==(first?4:2))return null;
+  let mask=0;
+  for(const [i,slot] of state.channels.entries()){
+    const track=rows.filter(r=>r.slot===slot);
+    if(track.length!==(first?2:1) || (first && track[0].mnemonic!=='TOGGLE_TABLE'))return null;
+    const row=track.at(-1);
+    if(row.durationTicks!==3)return null;
+    if(row.mnemonic==='REST')continue;
+    if(row.mnemonic!=='NOTE' || row.fmGate?.factor!==192)return null;
+    mask|=1<<i;
+  }
+  const current=pairCount[mask],previous=pairCount[state.fmMask];
+  const delta=state.offset===2?15*current-21*previous:12*previous-18*current-(first?8:0);
+  state.phase=(state.phase+delta+84)%42;
+  state.fmMask=mask;
+  state.nextFm+=3;
+  return state;
 }
 
 function alternatingPoll425(frame,slots,phrases) {
@@ -366,7 +396,10 @@ function alternatingPoll425(frame,slots,phrases) {
   const update=frame.timeMs/16;
   let state=slots.alternatingPoll;
   const rows=frame.instructions;
-  if(state && update<state.next && frame.tick!==0)return rows.length?null:state;
+  if(state && update<state.next && frame.tick!==0){
+    if(state.offset)return offsetFm425(state,frame);
+    return rows.length?null:state;
+  }
   if(!state && frame.tick!==0)return null;
   const oki=rows.filter(r=>r.slot.startsWith('OKI'));
   const tempo=oki[0]?.mnemonic==='TEMPO' && oki[0].slot==='OKI1' && oki[0].bytes[1]===0
@@ -377,13 +410,19 @@ function alternatingPoll425(frame,slots,phrases) {
     const layout=alternatingFm425(instruments,tempo);
     if(!layout || slots.busy || oki.length!==5 ||
        oki[1].mnemonic!=='INSTR' || oki[3].mnemonic!=='INSTR')return null;
-    state={...layout,next:0,ends:[0,0],voice:0,phase:layout.profile[0],tempo,rest:false};
+    state={...layout,next:0,ends:[0,0],voice:0,fmMask:0,phase:layout.profile[0],tempo,rest:false};
+    if(instruments[3]?.mnemonic==='TOGGLE_TABLE'){
+      const offset=instruments[4]?.durationTicks;
+      if(![2,4].includes(offset) || !independentPair425(state))return null;
+      state.offset=state.nextFm=offset;
+      state.phase=offset===2?28:40;
+    }
   }
   if(update!==state.next || frame.tick>48)return null;
   const {fm}=state;
   const change=!initial && tempo!==0;
   if(change){
-    if(state.independent || !state.standard || state.tempo!==96 || tempo!==128 || state.voice!==0 || state.rest)return null;
+    if(state.offset || state.independent || !state.standard || state.tempo!==96 || tempo!==128 || state.voice!==0 || state.rest)return null;
     state.tempo=tempo;
     state.profile=alternatingPhases[tempo][fm];
   }
@@ -391,14 +430,19 @@ function alternatingPoll425(frame,slots,phrases) {
   const pair=initial?[oki[2],oki[4]]:oki.slice(Number(change));
   if(!pair.every((r,i)=>r.slot==='OKI'+(i+1) && r.durationTicks===3))return null;
   const rest=pair.every(r=>r.mnemonic==='REST');
-  if(instruments.length!==fm*(initial?4:1))return null;
+  const trackSize=state.offset?(initial?5:0):(initial?4:1);
+  if(instruments.length!==fm*trackSize || (state.offset && state.nextFm<=frame.tick))return null;
   let mask=0;
-  for(let i=0;i<fm;i++){
+  for(let i=0;trackSize && i<fm;i++){
     const track=instruments.filter(r=>r.slot===state.channels[i]);
-    if(track.length!==(initial?4:1))return null;
+    if(track.length!==trackSize)return null;
     if(initial && (!track[0]?.fmPatch || track[1]?.mnemonic!=='OCTAVE' ||
        track[2]?.mnemonic!=='GATE'))return null;
     const row=track.at(-1);
+    if(state.offset){
+      if(track[3].mnemonic!=='TOGGLE_TABLE' || row.mnemonic!=='REST' || row.durationTicks!==state.offset)return null;
+      continue;
+    }
     if(row?.durationTicks!==3)return null;
     if(row.mnemonic==='REST')continue;
     if(row.mnemonic!=='NOTE' || row.fmGate?.factor!==state.gates[i])return null;
@@ -408,16 +452,21 @@ function alternatingPoll425(frame,slots,phrases) {
   const [,attack,release,waiting,resume]=state.profile;
   let lead=state.lead;
   let advance=state.rest?(rest?waiting:resume):(rest?release:attack);
-  if(mask!==(rest?0:(1<<fm)-1))state.independent=true;
-  if(state.independent){
-    if(state.tempo!==96 || change || !state.gates.every(g=>g===192) ||
-       !['FM1,FM2','FM1,FM8'].includes(state.channels.join()))return null;
+  if(state.offset){
+    // Waiting FM tracks before OKI2 cost 317 clocks, plus 59 while
+    // sounding or 244 when the gate expires on this update.
+    const before=state.channels[1]==='FM2'?3:1;
+    lead=317*pairCount[before]+(state.offset===2?59:244)*pairCount[state.fmMask&before];
+    advance=rest?34:12;
+  }else if(state.independent || mask!==(rest?0:(1<<fm)-1)){
+    state.independent=true;
+    if(change || !independentPair425(state))return null;
     const timing=independentFm425(state,mask,rest,initial);
     lead=timing.lead;
     if(initial)state.phase=timing.phase;
     else advance=timing.phase;
   }
-  state.fmMask=mask;
+  if(!state.offset)state.fmMask=mask;
   if(rest){
     if(initial || change)return null;
     state.phase=(state.phase+advance)%42;

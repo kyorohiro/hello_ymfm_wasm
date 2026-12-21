@@ -6113,5 +6113,48 @@ with FM1+8. The ROM-free bus test checks all 48 sequences.
 `node scripts/check_cps1_score_phase.mjs --alternating-independent`
 checked six cases at 44100 and 48000 Hz in Chromium. All 144 starts
 matched slot, overlap and Stop placement within one output frame after
-dispatch adjustment. Attacks between grid points, independent rests
+dispatch adjustment. The next experiment shifts both FM tracks. Independent rests
 with other gates and arbitrary tempo changes remain unverified.
+
+### FM attacks between alternating OKI beats
+
+Run `python3 scripts/probe_cps1_hoot.py /path/to/roms --oki-alternating-offset425`
+with the local SF2CE set. The generated FM tracks use TOGGLE_TABLE,
+REST 1 or REST 2, then TOGGLE_TABLE to resume three-tick notes.
+The first FM event falls at tick 2 or 4, then repeats every three ticks.
+Tick 4 is one tick after the second OKI beat. Both FM tracks use
+GATE 192 and the score uses TEMPO 96.
+
+With a 400-byte phrase, six mask/offset combinations per layout gave
+the following idle-target intervals from the saved poll to OKI2.
+Only FM1 and FM2 are visited before OKI2. A waiting track adds 317
+clocks to the 3683-clock baseline. An attack on the preceding FM
+event adds another 59 clocks for offset 2 or 244 for offset 4.
+
+| FM tracks | Initial rest | Both resting | Both playing |
+| --- | ---: | ---: | ---: |
+| FM1+2 | 2 | 4317 | 4435 |
+| FM1+2 | 4 | 4317 | 4805 |
+| FM1+8 | 2 | 4000 | 4059 |
+| FM1+8 | 4 | 4000 | 4244 |
+
+The empirical poll residue modulo 42 starts at 28 or 40 respectively.
+Add 12 for each subsequent OKI attack or 34 for an OKI rest, plus
+44 per Stop. For each intervening FM event, let C and P count current
+and previous attacks across both tracks. Offset 2 adds 15C − 21P.
+Offset 4 adds 12P − 18C and subtracts 8 once at the first FM event.
+These measurements cover matching offsets only.
+
+Four FM masks across two layouts, two offsets and three sample lengths
+gave 48 comparisons. All 2483 command bytes (576 starts, 179 Stops)
+matched MAME in value, order and update. At 966 bytes the usual Stop
+was at update 16. With FM1+2 and offset 4, pattern 33333333000003333
+also stopped at 40 and 56, and 01230123012301230 also stopped at 56.
+At 967 and 968 bytes every case stopped at 16, 24, 40, 56 and 128.
+The ROM-free bus tests repeat all 48 comparisons.
+
+`node scripts/check_cps1_score_phase.mjs --alternating-offset` ran
+six scores at 44100 and 48000 Hz in Chromium. All 144 starts matched
+the expected voice, overlap and Stop positions. Adjusted spacing
+stayed within one output frame. Individual Z80 write cycles and
+independently shifted FM tracks remain outside this comparison.

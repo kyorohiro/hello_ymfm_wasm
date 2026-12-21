@@ -179,7 +179,9 @@ if(process.argv[2]==='--alternating425'){
   const base=0x23b6,version='4.25',patch={};
   const tempo=Number(process.argv[4]??96),fm=JSON.parse(process.argv[5]??'0');
   const gates=JSON.parse(process.argv[7]??'192');
-  const bytes=assembleSong(okiRhythm(false,true,tempo,fm,Number(process.argv[6]),gates,JSON.parse(process.argv[8]??'null')),{base,version});
+  const masks=JSON.parse(process.argv[8]??'null'),offset=Number(process.argv[9]??0);
+  const pattern=okiRhythm(false,true,tempo,fm,Number(process.argv[6]),gates,masks,offset);
+  const bytes=assembleSong(pattern,{base,version});
   if(fm)demoFm425.forEach((v,i)=>patch[0x1222+i]=v);
   bytes.forEach((v,i)=>patch[base+i]=v);
   duetTable.forEach((v,i)=>patch[0x2222+i]=v);
