@@ -395,3 +395,23 @@ test('live glide planning stops before another fetch and preserves manual writes
     assert.equal(updates,32);
   }
 });
+
+test('untied glide queues releases once while keeping the complete register trace',()=>{
+  const score=load('TRACK FM1\nTEMPO 24\nINSTR 1\nOCTAVE 3\nGATE 128\nNOTE 13, 1\nPORTAMENTO 24\nNOTE 19, 1\nEND');
+  const clock=new PlaybackClock();
+  let count=0;
+  while(!score.ended){
+    const frame=clock.advance(score,{live:true});
+    const writes=eventsForTick(frame).flatMap(e=>e.fmPreview?.writes??[]);
+    const scheduled=scheduleGates(writes,frame);
+    if(frame.timeMs===512){
+      const {glide}=scheduled.find(w=>w.glide);
+      assert.equal(glide.length,31);
+      assert.deepEqual(glide.flatMap((p,i)=>p[2]?[i+1]:[]),[11,12,13,14,15,16,17,18,19,20,21,22]);
+    }else if(frame.timeMs>512 && frame.timeMs<1024){
+      count+=writes.length;
+      assert.deepEqual(scheduled,[]);
+    }
+  }
+  assert.equal(count,31*2+12);
+});

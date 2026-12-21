@@ -211,7 +211,7 @@ export function sf2ceElapsed(work,commands,phase) {
 // score milliseconds once, so a burst of late page callbacks keeps its
 // original spacing. Keyboard and single-step writes bypass this clock.
 export function sequenceClock(context){
-  let anchor,base,pausedAt,lastMs,held=0;
+  let anchor,base,pausedAt,lastMs,held=0,glideEnd=0;
   const now=()=>Math.round(context.currentTime*context.sampleRate);
   return {
     planned:ms=>base===undefined ? undefined : Math.round(base+ms*context.sampleRate/1000),
@@ -227,13 +227,20 @@ export function sequenceClock(context){
         // at least one driver update between previously sent audio and it.
         if(!held && base>anchor && (okiIdleGap || writes.some(w=>w.fmRecoveryAllowed))){
           const spare=Math.max(0,ms-lastMs-16)*context.sampleRate/1000;
-          base=Math.max(anchor,base-spare);
+          base=Math.max(anchor,base-spare,Math.min(base,glideEnd-offset));
         }
         base=Math.max(base,current+256-offset);
       }
       for(const {register,value} of writes)if(register===8){
         const bit=1<<(value&7);
         held=value&120 ? held|bit : held&~bit;
+      }
+      // A closed gate can still have scheduled KC/KF updates. Leave
+      // a full driver step after the last pair before the next attack.
+      for(const {register,glide} of writes)if(glide){
+        // The reservation protects this key through its queued release.
+        if(glide.some(pair=>pair[2]))held&=~(1<<(register-40));
+        glideEnd=Math.max(glideEnd,base+offset+(glide.length+1)*16*context.sampleRate/1000);
       }
       lastMs=ms;
       return Math.round(base+offset);
@@ -242,11 +249,11 @@ export function sequenceClock(context){
       if(paused){pausedAt??=now();return 0;}
       if(pausedAt===undefined)return 0;
       const shift=now()-pausedAt;
-      if(base!==undefined){base+=shift;anchor+=shift;}
+      if(base!==undefined){base+=shift;anchor+=shift;glideEnd+=shift;}
       pausedAt=undefined;
       return shift;
     },
-    reset(){anchor=base=pausedAt=lastMs=undefined;held=0;}
+    reset(){anchor=base=pausedAt=lastMs=undefined;held=0;glideEnd=0;}
   };
 }
 

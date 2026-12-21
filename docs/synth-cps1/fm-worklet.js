@@ -76,9 +76,10 @@ class Cps1FmProcessor extends Ym2151Processor {
       // A manual pitch write while paused replaces the remaining ramp.
       if(this.deferred.length)this.deferred=this.deferred.filter(e=>e.glide!==ch);
       if(data.glide){
-        data.glide.forEach(([kc,kf],i)=>{
+        data.glide.forEach(([kc,kf,release],i)=>{
           const at=this.batchFrame+Math.round(sampleRate*(i+1)*16/1000);
           this.deferred.push({at,glide:ch,batch:[
+            ...(release?[{method:'writeRegister',args:[8,ch]}]:[]),
             {method:'writeRegister',args:[40+ch,kc],glideStep:true},
             {method:'writeRegister',args:[48+ch,kf],glideStep:true}
           ]});

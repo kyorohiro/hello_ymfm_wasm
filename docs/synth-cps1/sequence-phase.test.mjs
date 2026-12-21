@@ -105,6 +105,21 @@ test('SF2CE shared phase resets follow the triggering FM attacks',async t=>{
       pitch.length=0;
       render(14);
       assert.deepEqual(pitch,[]);
+
+      // The planned release replaces the fallback gate on the same frame.
+      const start=fm.fmFrame;
+      fm.writeRegister=(r,v)=>{
+        if([8,40,48].includes(r))pitch.push([fm.fmFrame-start,r,v]);
+        write(r,v);
+      };
+      postFmSequence(port,[{register:40,value:62,glide:[[62,48,true],[62,96,true]]},
+        {register:48,value:0},{register:8,value:120,gateMs:16}],currentFrame);
+      render(13);
+      assert.deepEqual(pitch,[
+        [0,40,62],[0,48,0],[0,8,120],
+        [768,8,0],[768,40,62],[768,48,48],
+        [1536,8,0],[1536,40,62],[1536,48,96]
+      ]);
     }finally{fm.dispose();currentFrame=0;}
   });
   const probe=fileURLToPath(new URL('../../scripts/cps1_lfo_probe.mjs',import.meta.url));

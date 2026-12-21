@@ -5823,7 +5823,7 @@ zero at 48000 Hz. Each stalled run required at least 16 pitch changes
 inside the measured UI block. The 2.00 Stop/start spacing, 4.25
 simultaneous starts and FM release edges also passed.
 
-Only live legato slides continuing a tie are queued in advance. The
+The initial test queued only live legato slides continuing a tie. The
 planner uses the existing integer slide model on a copy, stopping at
 completion, 64 steps or before any track's next fetch. The worklet
 uses its pausable FM frame counter. Scheduled steps still appear in
@@ -5832,3 +5832,32 @@ TEMPO boundary, manual stepping, Pause, pitch replacement and Stop.
 This does not cover a stall crossing the next instruction fetch, an
 untied attack, or an audio thread stall. The timing measurements concern
 browser playback, not a comparison against new Z80 traces.
+
+### Untied Portamento and delayed fetches
+
+Run `node scripts/check_cps1_score_phase.mjs --attacks` for separate
+attacks and `--glide` for ties. Repeat both with `--code`. Each run
+crosses driver profiles 2.00 and 4.25, 44100 and 48000 Hz, and UI
+blocks of 0, 320 and 620 ms. The score uses seven notes 512 ms apart,
+including ascending and descending slides. Each run checks 12 cases.
+
+Without prequeued steps, untied slides missed updates during the
+320 ms block. Queuing pitch alone allowed catch-up to cut the ramp
+short. The live player now reserves the last pitch pair plus one
+16 ms update before reclaiming a gap. Within a ramp the worklet
+issues Key Off before KC/KF on the same update, including repeated
+releases from the gate counter. The score trace retains those writes.
+The FM1 unit fixture checks 31 pitch pairs and 12 releases (steps
+11 through 22) without duplicate host delivery.
+
+Across 48 Chromium cases, all 69 KC/KF pairs per case matched in value
+and order. With 0 or 320 ms blocking, timing stayed within one output
+frame of the score relative to the first attack. A 620 ms block crossed
+the next fetch. The third note arrived late, but the steps within each
+slide stayed within one frame relative to that slide's onset. All cases
+were back on the score grid by note six. The measured FM gate duration
+was 176 ms. OKI starts followed the corresponding FM pitch by 16 ms in
+2.00 and coincided in 4.25 (one frame tolerance).
+
+This checks browser scheduling. It does not establish Z80 timing or
+cover an audio thread stall. No instruction is predicted across a fetch.

@@ -6,6 +6,11 @@ import {slideWrites} from './fm-note.js';
 const glidePlans=new WeakMap();
 const glideUpdates=new WeakMap();
 
+function gateWindow(gate,tempo){
+  return {first:Math.max(1,Math.ceil(gate.left/tempo)),
+    last:Math.max(1,Math.ceil((gate.left+256)/tempo))};
+}
+
 // Preview clock derived from the pinned VGMTrans V2 tempo interpretation.
 export class AuditionClock {
   tempo = 32;
@@ -122,12 +127,12 @@ export class PlaybackClock extends AuditionClock {
     const steps = delay / 16;
     const groups = new Map();
     for (const [slot,gate] of this.#gates) {
-      const first = Math.max(1,Math.ceil(gate.left / this.tempo));
-      const last = Math.max(1,Math.ceil((gate.left + 256) / this.tempo));
+      const {first,last}=gateWindow(gate,this.tempo);
       for (let n=first;n<=Math.min(last,steps);n++) {
         const release = {slot,notePc:gate.pc,noteTick:gate.tick,
           tick:n===steps && !this.#sameTick ? tick+1 : tick, timeMs:origin+n*16,
           write:{register:8,value:Number(slot.slice(2))-1}};
+        if(gate.plan && release.timeMs<=gate.plan.until)glideUpdates.set(release.write,gate.plan);
         if (n===steps) this.#boundary.push(release);
         else {
           if (!groups.has(n)) groups.set(n,[]);
@@ -256,10 +261,10 @@ export class PlaybackClock extends AuditionClock {
     // a release strictly before that boundary, using the live gate counter.
     if(live && frame.tickComplete && !frame.zeroWait && this.tempo && this.carry<256 && (this.#gates.size || this.#slides.size)){
       const fetch=Math.ceil((score.ticksToFetch*256-this.carry)/this.tempo);
-      // A held legato slide needs no further key command. Plan at most
+      // Plan both held and retriggered slides. Plan at most
       // 64 updates and never cross a possible tempo or note change.
       for(const row of frame.instructions){
-        if(!row.fmPreview?.slide || !row.fmPreview.legato || row.fmGate?.enabled)continue;
+        if(!row.fmPreview?.slide)continue;
         const slide=this.#slides.get(row.slot);
         if(!slide || slide.pc!==row.pc)continue;
         const ch=Number(row.slot.slice(2))-1;
@@ -273,12 +278,21 @@ export class PlaybackClock extends AuditionClock {
         }
         if(kc && pairs.length){
           slide.plan={pairs,until:frame.timeMs+pairs.length*16,sent:false};
+          // Key Off precedes KC/KF on the same driver update. Include
+          // repeats too, so late host releases cannot move the next note.
+          const gate=this.#gates.get(row.slot);
+          if(gate && gate.pc===row.pc){
+            const {first,last:finalRelease}=gateWindow(gate,this.tempo);
+            const last=Math.min(pairs.length,finalRelease);
+            for(let n=first;n<=last;n++)pairs[n-1].push(true);
+            if(first<=last)gate.plan=slide.plan;
+          }
           glidePlans.set(kc,slide.plan);
         }
       }
       for(const [slot,gate] of this.#gates){
         if(gate.tick!==frame.tick)continue;
-        const steps=Math.max(1,Math.ceil(gate.left/this.tempo));
+        const {first:steps}=gateWindow(gate,this.tempo);
         if(steps<fetch)(frame.gateMs??={})[Number(slot.slice(2))-1]=steps*16;
       }
     }

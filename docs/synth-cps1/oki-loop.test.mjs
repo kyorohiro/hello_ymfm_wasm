@@ -1497,3 +1497,16 @@ test('mixed drum attacks cannot recover through a held FM note',()=>{
   assert.equal(clock.frame(768,[{register:8,value:1}],true),late+(768-176)*48);
   assert.equal(clock.frame(1024,[],true),start+1024*48);
 });
+
+test('catch-up preserves queued glide frames across pause and releases the remaining gap',()=>{
+  const context={sampleRate:48000,currentTime:0};
+  const clock=sequenceClock(context);
+  clock.frame(0);
+  context.currentTime=0.3;
+  const start=clock.frame(100,[{register:40,glide:[[62,48,true],[62,96]]},{register:8,value:120}]);
+  clock.pause(true);
+  context.currentTime=0.4;
+  clock.pause(false);
+  const next=clock.frame(180,[{register:8,value:120,fmRecoveryAllowed:true}]);
+  assert.equal(next,start+4800+3*768);
+});

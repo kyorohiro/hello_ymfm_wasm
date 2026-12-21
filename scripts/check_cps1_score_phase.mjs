@@ -125,11 +125,12 @@ try{
   browser=await chromium.launch();
   const drums=process.argv.includes('--drums');
   const code=process.argv.includes('--code');
-  const glide=process.argv.includes('--glide');
-  const ties=glide || process.argv.includes('--ties');
-  const mixed=ties || code || process.argv.includes('--mixed');
+  const attacks=process.argv.includes('--attacks');
+  const glide=attacks || process.argv.includes('--glide');
+  const ties=(glide && !attacks) || process.argv.includes('--ties');
+  const mixed=glide || ties || code || process.argv.includes('--mixed');
   const gaps=mixed || process.argv.includes('--gaps');
-  const cases=gaps ? ['early','fm'].flatMap(mode=>(glide?[0,320]:(code || ties)?[0,620]:[620]).map(stall=>({mode,stall}))) : drums ? [true,false].map(rest=>({mode:'queued',stall:720,rest})) : process.argv.includes('--stalls') ?
+  const cases=gaps ? ['early','fm'].flatMap(mode=>(glide?[0,320,620]:(code || ties)?[0,620]:[620]).map(stall=>({mode,stall}))) : drums ? [true,false].map(rest=>({mode:'queued',stall:720,rest})) : process.argv.includes('--stalls') ?
     [90,320].map(stall=>({mode:'queued',stall})) :
     ['queued','cancel','live','control'].map(mode=>({mode,stall:0}));
   for(const rate of [44100,48000])for(const {mode,stall,rest} of cases){
@@ -203,7 +204,7 @@ try{
         'PORTAMENTO 0','TOGGLE_TIE',...Array(4).fill('NOTE 13, 1')]:ties?['OCTAVE 3','TOGGLE_TIE','NOTE 13, 1','NOTE 13, 1','BEND 64','NOTE 17, 1',
         'TOGGLE_TIE','BEND 0','NOTE 20, 1',...Array(3).fill('NOTE 13, 1')]:Array(7).fill('NOTE 1, 1')),
       'END','TRACK OKI1','INSTR 1',
-      ...Array(7).fill(early?'NOTE 13, 1':'NOTE 12, 1'),'END'].join('\n');
+      ...Array(7).fill(early?'NOTE 13, 1':'NOTE 12, 1'),'END'].filter(row=>!attacks || row!=='TOGGLE_TIE').join('\n');
     if(code){
       await page.click('#codeMode');
       const options={version:early?'2.00':'4.25',okiMode:'driver'};
@@ -260,8 +261,13 @@ try{
           const errors=units.map((_,i)=>{
             const at=pitch[2*i].frame;
             assert.equal(at,pitch[2*i+1].frame);
-            const ms=i===0?0:i<=65?512+(i-1)*16:(i-62)*512;
-            return at-frames[0]-Math.round(ms*rate/1000);
+            if(stall!==620){
+              const ms=i===0?0:i<=65?512+(i-1)*16:(i-62)*512;
+              return at-frames[0]-Math.round(ms*rate/1000);
+            }
+            // A missed fetch delays the next ramp, not its internal steps.
+            const start=i>=1 && i<=32?1:i>=33 && i<=64?33:i;
+            return at-pitch[2*start].frame-Math.round((i-start)*rate*0.016);
           });
           console.log({rate,early,code,stall,maxError:Math.max(...errors.map(Math.abs))});
           assert.ok(errors.every(n=>Math.abs(n)<=1),'Portamento missed a 16 ms update');
@@ -280,10 +286,14 @@ try{
         });
         console.log({rate,code,early,ties,stall,drift,offsets,gates});
         assert.ok(gates.every(n=>Math.abs(n-rate*0.176)<=1));
-        if(ties)assert.ok(drift.slice(1,4).every(n=>Math.abs(n-drift[1])<=1),'tie shortened');
+        if(glide && stall===620){
+          assert.ok(drift[2]>0 && Math.abs(drift[1])<=1);
+          if(ties)assert.ok(Math.abs(drift[2]-drift[3])<=1);
+        }else if(ties)assert.ok(drift.slice(1,4).every(n=>Math.abs(n-drift[1])<=1),'tie shortened');
         assert.ok(offsets.every(n=>Math.abs(n-(early?rate*0.016:0))<=1));
         stops.forEach((e,i)=>assert.equal(e.frame,frames[i]));
-        if(stall && !glide)assert.ok(drift[1]>0 && drift.every(n=>n>=-1));
+        if(glide && stall===620)assert.ok(drift.every(n=>n>=-1));
+        else if(stall && !glide)assert.ok(drift[1]>0 && drift.every(n=>n>=-1));
         else assert.ok(drift.every(n=>Math.abs(n)<=1),'unblocked Code timing drift');
         assert.ok(drift.slice(-2).every(n=>Math.abs(n)<=1),'mixed score stayed late');
         await page.close();
