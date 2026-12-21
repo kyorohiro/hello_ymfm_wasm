@@ -5888,3 +5888,33 @@ the original grid within one frame. The player does not shorten
 active samples to erase accumulated lateness. An uninterrupted run
 without an idle gap may remain late. This test checks browser delivery,
 not Z80 execution or contention with effects on other voices.
+
+### Alternating OKI voices across a UI stall
+
+Run `node scripts/check_cps1_score_phase.mjs --alternating` and repeat
+with `--code`. Compare with `--busy` on both paths. Use the same
+12 hits, output rates, UI blocks and driver versions as above. Alternate
+OKI1 and OKI2 every 128 ms, so each voice has 256 ms to finish a
+237.6 ms kick. Both tracks rest together after hit eight.
+
+The probe checks the chip's active mask immediately before each start.
+The previous kick is still active except at the start of each group
+and on hit two after the 320 ms block. The 160 ms block keeps the
+first kick active through hit two. The test distinguishes a trigger's
+second byte from a Stop and checks each Stop's target and delay.
+
+After subtracting the measured driver dispatch interval, hits two to
+eight retained their spacing within one output frame. The delay did
+not grow during alternation. The first hit after the common rest and
+the following three returned to the original grid within one frame.
+This does not demonstrate recovery while either voice remains active.
+
+All 288 starts across 24 alternating cases reached the expected voice.
+In this run 2.00 sent 12 Stops per case. Version 4.25 sent eight
+without a stall or with a 160 ms stall, and seven with a 320 ms stall.
+All Stops targeted an already idle voice. The test verifies
+their timing and destination without requiring a fixed count. The
+[Z80 natural-end experiment](#sf2ce-stop-decision-at-natural-end)
+established that status is sampled earlier. Browser feedback and the
+Z80 poll can occur at different times. Matching the exact Stop decisions
+for this alternating score still requires a reference trace.

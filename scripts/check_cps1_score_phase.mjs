@@ -83,13 +83,13 @@ function instrument(source){
         };
         const command=chip.command.bind(chip);
         chip.command=byte=>{
-          if(byte===8)this.port.postMessage({probe:{kind:'stopByte',busy:chip.readStatus()&1,frame:currentFrame+this.offset}});
+          if(chip.pending<0 && (byte===8 || byte===16))this.port.postMessage({probe:{kind:'stopByte',mask:byte>>3,busy:chip.readStatus()&(byte>>3),frame:currentFrame+this.offset}});
           return command(byte);
         };
         const reset=chip.reset.bind(chip);
         chip.reset=()=>{this.age=0;reset();};
         chip.startVoice=(v,...args)=>{
-          if(this.epoch!==undefined)this.port.postMessage({probe:{kind:'start',frame:currentFrame+this.offset,
+          if(this.epoch!==undefined)this.port.postMessage({probe:{kind:'start',voice:v,active:chip.readStatus()&15,frame:currentFrame+this.offset,
             age:this.age,phase:chip.phase,phrase:chip.voices[v].sample}});
           start(v,...args);
         };
@@ -123,7 +123,8 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 let browser;
 try{
   browser=await chromium.launch();
-  const busy=process.argv.includes('--busy');
+  const alternating=process.argv.includes('--alternating');
+  const busy=alternating || process.argv.includes('--busy');
   const drums=process.argv.includes('--drums');
   const code=process.argv.includes('--code');
   const attacks=process.argv.includes('--attacks');
@@ -202,8 +203,11 @@ try{
     await page.waitForFunction(()=>document.querySelector("#seqFile")?.options.length>0);
     const early=mode==='early';
     const hit=early?'NOTE 13, 1':'NOTE 12, 1';
-    const pattern=busy?['TRACK OKI1','TEMPO 96','INSTR 1',...Array(8).fill(hit),
-      ...Array(5).fill('REST 1'),...Array(4).fill(hit),'END'].join('\n'):['TRACK FM1','TEMPO 24','INSTR 1','GATE 128',
+    const rhythm=[...Array(8).fill(hit),...Array(5).fill('REST 1'),...Array(4).fill(hit)];
+    const pattern=busy?(alternating?[0,1]:[0]).flatMap(voice=>[
+      'TRACK OKI'+(voice+1),...(voice?[]:['TEMPO 96']),'INSTR 1',
+      ...rhythm.map((row,i)=>alternating && (i<8?i:i-5)%2!==voice?'REST 1':row),'END'
+    ]).join('\n'):['TRACK FM1','TEMPO 24','INSTR 1','GATE 128',
       ...(glide?['OCTAVE 3','TOGGLE_TIE','NOTE 13, 1','PORTAMENTO 24','NOTE 19, 1','NOTE 13, 1',
         'PORTAMENTO 0','TOGGLE_TIE',...Array(4).fill('NOTE 13, 1')]:ties?['OCTAVE 3','TOGGLE_TIE','NOTE 13, 1','NOTE 13, 1','BEND 64','NOTE 17, 1',
         'TOGGLE_TIE','BEND 0','NOTE 20, 1',...Array(3).fill('NOTE 13, 1')]:Array(7).fill('NOTE 1, 1')),
@@ -242,15 +246,29 @@ try{
       const delay=Math.round(rate*(early?0.016:160/3579545));
       // The 900-byte kick lasts 237.6 ms. The long block lets it finish.
       const active=i=>i!==0 && i!==8 && !(stall===320 && i===1);
-      const retriggers=hits.map((_,i)=>early || active(i));
-      const drift=hits.map((e,i)=>e.frame-hits[0].frame-Math.round(rate*0.128*(i<8?i:i+5))
-        -(!early && retriggers[i]?delay:0));
-      console.log({rate,early,code,stall,drift,stops:stops.length});
       assert.equal(hits.length,12);
-      const repeated=hits.filter((_,i)=>retriggers[i]);
-      assert.equal(stops.length,repeated.length);
-      assert.deepEqual(stops.map(e=>e.busy),hits.flatMap((_,i)=>retriggers[i]?[Number(active(i))]:[]));
-      stops.forEach((e,i)=>assert.ok(Math.abs(repeated[i].frame-e.frame-delay)<=(early?1:0)));
+      let stopIndex=0;
+      const drift=hits.map((e,i)=>{
+        const voice=alternating?i%2:0;
+        assert.equal(e.voice,voice);
+        // The other voice must still be sounding at every overlap.
+        assert.equal(e.active,alternating && active(i)?1<<(1-voice):0);
+        const stop=stops[stopIndex];
+        const stopped=stop && stop.frame<=e.frame;
+        // Saved busy can predate natural sample end. Do not equate
+        // the 4.25 Stop decision with status at the write itself.
+        if(early || !alternating)assert.equal(!!stopped,early || active(i));
+        if(stopped){
+          stopIndex++;
+          assert.equal(stop.mask,1<<voice);
+          assert.equal(stop.busy,Number(!alternating && active(i)));
+          assert.ok(Math.abs(e.frame-stop.frame-delay)<=(early?1:0));
+        }
+        const target=Math.round(rate*0.128*(i<8?i:i+5));
+        return e.frame-hits[0].frame-target-(!early && stopped?delay:0);
+      });
+      assert.equal(stopIndex,stops.length);
+      console.log({rate,early,code,alternating,stall,drift,stops:stops.length});
       assert.ok(drift.slice(1,8).every(d=>Math.abs(d-drift[1])<=1),'retrigger spacing changed');
       assert.ok(drift.slice(8).every(d=>Math.abs(d)<=1));
       if(!stall)assert.ok(drift.every(d=>Math.abs(d)<=1));
