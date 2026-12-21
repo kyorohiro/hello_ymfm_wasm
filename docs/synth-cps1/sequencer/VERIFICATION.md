@@ -5520,3 +5520,24 @@ error against the shifted score target. The worklet test also injects
 −256, 0 and +128 frames of shift relative to a fixed freeze. These
 values are examples, not bounds. Whether FM and OKI freeze on the
 same render quantum requires a paired measurement.
+
+### Paired FM and OKI pause boundaries
+
+Run `node scripts/check_cps1_score_phase.mjs` with Chromium. The test
+server wraps both processors and captures AudioWorklet currentFrame
+at the first frozen block and the first running block. Each node's
+render counter stays fixed on the first frozen block and advances by
+the block length on return. Resume keeps the previous counter value.
+Stop releases the pause and resets the OKI epoch, so its counter
+starts again at zero.
+
+At each of 44100 and 48000 Hz we checked three queued pauses, one
+pause followed by Stop, one between hits and one with OKI feedback
+suppressed. All 24 paired boundaries had zero FM minus OKI frames.
+In one 48000 Hz run both nodes froze for 8448 frames while the page
+shifted the score by 8704. The 256-frame difference belonged to the
+shared score shift. Neither node resumed ahead of the other.
+
+This comparison measures processing boundaries in a shared context.
+It does not establish identical audible attack times or rule out
+separate port deliveries under other loads.

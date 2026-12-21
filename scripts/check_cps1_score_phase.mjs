@@ -4,7 +4,27 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {cps1Server} from './cps1_browser_server.mjs';
 
+// Timestamp the first frozen and first running process() calls on each
+// node. Message arrival alone cannot show whether a block was rendered.
+function boundaries(Processor,chip){
+  return class extends Processor {
+    process(inputs,outputs){
+      const paused=!!this.auditionPaused;
+      if(paused===!!this.frozen)return super.process(inputs,outputs);
+      const before=chip==='fm'?this.fmFrame:this.age;
+      const result=super.process(inputs,outputs);
+      this.frozen=paused;
+      const after=chip==='fm'?this.fmFrame:this.age;
+      this.port.postMessage({boundary:{chip,paused,frame:currentFrame,before,after,size:outputs[0][0].length}});
+      return result;
+    }
+  };
+}
+
 function instrument(source){
+  if(source.includes("registerProcessor('cps1-fm',Cps1FmProcessor);"))
+    return source.replace("registerProcessor('cps1-fm',Cps1FmProcessor);",
+      `registerProcessor('cps1-fm',(${boundaries})(Cps1FmProcessor,'fm'));`);
   return source.replace("registerProcessor('cps1-oki',OkiProcessor);",`
     class Probe extends OkiProcessor {
       constructor(){
@@ -39,8 +59,28 @@ function instrument(source){
       }
       process(...args){this.offset=0;return super.process(...args);}
     }
-    registerProcessor('cps1-oki',Probe);`);
+    registerProcessor('cps1-oki',(${boundaries})(Probe,'oki'));`);
 }
+async function compareBoundaries(page,count,cancel=false){
+  await page.waitForFunction(n=>['fm','oki'].every(chip=>
+    renderEdges.filter(e=>e.chip===chip).length>=n),count*2,{timeout:3000});
+  const edges=await page.evaluate(()=>renderEdges);
+  const trace=chip=>edges.filter(e=>e.chip===chip);
+  const fm=trace('fm'),oki=trace('oki');
+  for(const stream of [fm,oki]){
+    assert.equal(stream.length,count*2);
+    stream.forEach((edge,i)=>{
+      assert.equal(edge.paused,i%2===0);
+      assert.equal(edge.after-edge.before,edge.paused?0:edge.size);
+      // Explicit Stop resets the OKI epoch before the first running block.
+      if(!edge.paused)assert.equal(edge.before,cancel && edge.chip==='oki'?0:stream[i-1].after);
+    });
+  }
+  const delta=fm.map((edge,i)=>edge.frame-oki[i].frame);
+  assert.deepEqual(delta,Array(count*2).fill(0),'FM minus OKI in render frames');
+  return delta;
+}
+
 const server=cps1Server(new URL('../docs/',import.meta.url),instrument);
 await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 let browser;
@@ -52,12 +92,16 @@ try{
     await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
     await page.addInitScript(({rate,feedback,mode})=>{
       window.eventsOki=[];
+      window.renderEdges=[];
       window.AudioContext=class extends AudioContext {
         constructor(options){super({...options,sampleRate:rate});}
       };
       window.AudioWorkletNode=class extends AudioWorkletNode {
         constructor(ctx,name,options){
           super(ctx,name,options);
+          this.port.addEventListener('message',({data})=>{
+            if(data?.boundary)renderEdges.push(data.boundary);
+          });
           if(name!=='cps1-oki')return;
           const post=this.port.postMessage.bind(this.port);
           this.port.postMessage=(d,...args)=>{
@@ -98,7 +142,8 @@ try{
       assert.ok(paused.frame<arrival.target);
       assert.equal(events.findLast(e=>e.kind==='stop').pending,0);
       assert.equal(events.filter(e=>e.kind==='start').length,0);
-      console.log({rate,mode,remaining:arrival.target-paused.frame});
+      const fmMinusOki=await compareBoundaries(page,1,true);
+      console.log({rate,mode,fmMinusOki,remaining:arrival.target-paused.frame});
       await page.close();
       continue;
     }
@@ -137,7 +182,8 @@ try{
         frozen,shift:resume.shift,phaseOffsetFrames:resume.shift-frozen};
     });
     const stops=arrivals.filter(a=>a.commands[0]===8).length;
-    console.log({rate,mode,delivery:arrivals.map(e=>e.frame-e.sent),lead:arrivals.map(e=>e.target-e.frame),
+    const fmMinusOki=await compareBoundaries(page,pauses.length);
+    console.log({rate,mode,fmMinusOki,delivery:arrivals.map(e=>e.frame-e.sent),lead:arrivals.map(e=>e.target-e.frame),
       offsets,stops,holds});
     for(const s of starts){
       const expected=(s.age*1000000%(132*rate))/(132*rate);

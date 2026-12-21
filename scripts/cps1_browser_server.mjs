@@ -9,7 +9,7 @@ export function cps1Server(root,instrument){
       if (!file.href.startsWith(root.href)) throw Error();
       const type = file.pathname.split('.').at(-1);
       res.setHeader('Content-Type',({js:'text/javascript',html:'text/html',wasm:'application/wasm',css:'text/css'})[type] ?? 'application/octet-stream');
-      if(instrument && file.pathname.endsWith('/oki-worklet.js')){
+      if(instrument && /\/(oki|fm)-worklet\.js$/.test(file.pathname)){
         res.end(instrument(await readFile(file,'utf8')));
       }else if(process.env.MONACO_MIN && file.pathname.includes('/__monaco/')){
         const path=file.pathname.split('/__monaco/')[1].replace('loader.min.js','loader.js');
