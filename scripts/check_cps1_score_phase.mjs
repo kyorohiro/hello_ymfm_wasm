@@ -124,20 +124,22 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 let browser;
 try{
   browser=await chromium.launch();
-  const alternating=process.argv.includes('--alternating');
+  const edge=process.argv.includes('--alternating-edge');
+  const alternating=edge || process.argv.includes('--alternating');
   const busy=alternating || process.argv.includes('--busy');
   const drums=process.argv.includes('--drums');
-  const code=process.argv.includes('--code');
+  const code=edge || process.argv.includes('--code');
   const attacks=process.argv.includes('--attacks');
   const glide=attacks || process.argv.includes('--glide');
   const ties=(glide && !attacks) || process.argv.includes('--ties');
   const mixed=glide || ties || code || process.argv.includes('--mixed');
   const gaps=mixed || process.argv.includes('--gaps');
-  const cases=busy ? ['early','busy'].flatMap(mode=>[0,160,320].map(stall=>({mode,stall}))) :
+  const cases=edge ? [939,940,967,968,969,970].map(size=>({mode:'busy',stall:0,size})) :
+    busy ? ['early','busy'].flatMap(mode=>[0,160,320].map(stall=>({mode,stall}))) :
     gaps ? ['early','fm'].flatMap(mode=>(glide?[0,320,620]:(code || ties)?[0,620]:[620]).map(stall=>({mode,stall}))) : drums ? [true,false].map(rest=>({mode:'queued',stall:720,rest})) : process.argv.includes('--stalls') ?
     [90,320].map(stall=>({mode:'queued',stall})) :
     ['queued','cancel','live','control'].map(mode=>({mode,stall:0}));
-  for(const rate of [44100,48000])for(const {mode,stall,rest} of cases){
+  for(const rate of [44100,48000])for(const {mode,stall,rest,size} of cases){
     const queuedHits=drums?[0]:[0,2,7];
     const feedback=mode!=='control';
     const page=await browser.newPage();
@@ -212,7 +214,14 @@ try{
     if(code){
       await page.click('#codeMode');
       const options={version:early?'2.00':'4.25',okiMode:'driver'};
-      await page.fill('#editor',`await cps1.sequence.create(${JSON.stringify(pattern)},${JSON.stringify(options)}).play();`);
+      const setup=edge?`const bank=new Uint8Array(2048);
+const end=1024+${size}-1;
+bank.set([0,4,0,0,end>>8,end&255],11*8);
+bank.fill(0x19,1024);
+options.sampleBank=bank;`:'';
+      await page.fill('#editor',`const options=${JSON.stringify(options)};
+${setup}
+await cps1.sequence.create(${JSON.stringify(pattern)},options).play();`);
       await page.click('#run');
     }else{
       await page.click('#seqMode');
@@ -253,18 +262,19 @@ try{
         const stopped=stop && stop.frame<=e.frame;
         // Saved busy can predate natural sample end. Do not equate
         // the 4.25 Stop decision with status at the write itself.
-        assert.equal(!!stopped,early || (!alternating && active(i)));
+        const threshold=[Infinity,Infinity,940,968,970,968,970,968,Infinity,Infinity,969,968][i];
+        assert.equal(!!stopped,edge?size>=threshold:early || (!alternating && active(i)));
         if(stopped){
           stopIndex++;
           assert.equal(stop.mask,1<<voice);
-          assert.equal(stop.busy,Number(!alternating && active(i)));
+          if(!edge)assert.equal(stop.busy,Number(!alternating && active(i)));
           assert.ok(Math.abs(e.frame-stop.frame-delay)<=(early?1:0));
         }
         const target=Math.round(rate*0.128*(i<8?i:i+5));
         return e.frame-hits[0].frame-target-(!early && stopped?delay:0);
       });
       assert.equal(stopIndex,stops.length);
-      console.log({rate,early,code,alternating,stall,drift,stops:stops.length});
+      console.log({rate,early,code,alternating,size,stall,drift,stops:stops.length});
       assert.ok(drift.slice(1,8).every(d=>Math.abs(d-drift[1])<=1),'retrigger spacing changed');
       assert.ok(drift.slice(8).every(d=>Math.abs(d)<=1));
       if(!stall)assert.ok(drift.every(d=>Math.abs(d)<=1));

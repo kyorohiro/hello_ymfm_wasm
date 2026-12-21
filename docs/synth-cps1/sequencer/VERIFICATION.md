@@ -5953,3 +5953,44 @@ at the chip. All 12 early-driver cases retained 12 Stops. The 24 same-slot
 cases also passed. In the earlier no-feedback bass-and-drums control,
 seven provisional Stops still arrive at the worklet but no longer delay
 the starts. The 1024-byte comparison above covers MAME and offline replay.
+
+### Alternating natural ends
+
+Use the SF2CE 4.25 setup above with `--oki-alternating-edge425` to
+repeat the full sweep with an observer-free control at every length.
+The original measurement used MAME 0.289 with 935–981 bytes inclusive,
+one byte per step. All 47 Stop position lists matched the dispatcher.
+For the six lengths below we also compared the command stream with and
+without the observer, and checked each write against offline replay.
+
+| Bytes | Driver updates with Stop | Total OKI writes |
+| --- | --- | --- |
+| 939 | none | 48 |
+| 940 | 16 | 49 |
+| 967 | 16 | 49 |
+| 968 | 16, 24, 40, 56, 128 | 53 |
+| 969 | 16, 24, 40, 56, 120, 128 | 54 |
+| 970 | 16, 24, 32, 40, 48, 56, 120, 128 | 56 |
+
+The elapsed time from the first trigger to the next V1 poll was
+247.992 ms. Later same-voice intervals were about 255.28–255.83 ms.
+The first trigger includes song setup. Counting nominal 256 ms note
+intervals alone misses the early Stop at 940 bytes.
+
+The model fits the observed poll times to a 4 × 14336 Z80-clock grid
+per update with a startup offset of −25970 clocks and a 42-clock idle
+loop. The phase was 24 at update 8. It advanced by 8 after an attack,
+10 with Stop, or 30 after a common rest. Poll to first trigger took
+3868 clocks at startup and 1762 or 3683 for V1 or V2 thereafter,
+plus 44 with Stop. Project each timestamp separately onto MAME's
+7575 Hz divider with initial fraction 0.73563. Compare elapsed nibbles
+against twice the previous sample length.
+
+Run `node scripts/check_cps1_score_phase.mjs --alternating-edge` for
+Code playback at 44100 and 48000 Hz. All 12 cases matched the Stop
+positions and retained all 144 starts. The ROM-free bus probe test
+checks all 47 lengths. This fit applies to the measured two-track
+startup at TEMPO 96 with alternating three-tick notes and rests through
+update 128. Other layouts retain their existing behavior. The 16 ms
+worklet safeguard remains for late delivery. Other start phases,
+FM workloads and physical boards have not been verified here.

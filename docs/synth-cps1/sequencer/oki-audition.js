@@ -56,6 +56,7 @@ export class OkiSlots425 {
     this.retry = null;
     this.startup = null;
     this.firstPoll = null;
+    this.alternatingPoll = null;
     this.fmGates = new Map();
     this.loopFm = new Map();
     this.loopOki = new Map();

@@ -350,3 +350,19 @@ test('two SF2CE host requests can share dispatch or start in separate scans',()=
   assert.deepEqual(starts(3,2,4,10),[[137,37620,37780,38499],[138,52748,52908,53627]]);
   assert.deepEqual(starts(8,3,4,10),[[137,75734,75894,76651],[138,83916,84076,84833]]);
 });
+
+test('alternating SF2CE voices follow the saved poll at each natural-end boundary',()=>{
+  // First sample length in bytes for which MAME issued Stop at this update.
+  const edges=[[16,940],[24,968],[32,970],[40,968],[48,970],[56,968],[120,969],[128,968]];
+  for(let size=935;size<=981;size++){
+    const {expected}=JSON.parse(execFileSync(process.execPath,[probe,'--alternating425',String(size)]));
+    const commands=[];
+    for(let i=0;i<12;i++){
+      const update=(i<8?i:i+5)*8;
+      const mask=1<<(i%2);
+      if(edges.some(([u,min])=>u===update && size>=min))commands.push([update,mask<<3]);
+      for(let pair=0;pair<2;pair++)commands.push([update,139],[update,mask<<4]);
+    }
+    assert.deepEqual(expected,commands,size+' bytes');
+  }
+});

@@ -306,6 +306,49 @@ export function densePollTicks425(updates,count=8,second=false,stopMask=0,tied=f
   return starts.map((start,i)=>nibble(poll)-nibble(start+(tied && i?6:0)));
 }
 
+// SF2CE, two OKI slots without FM. See VERIFICATION.md, alternating
+// natural ends. Project both the trigger and the saved poll onto MAME's
+// nibble clock. The first trigger includes setup and misses part of a tick.
+function alternatingPoll425(frame,slots,phrases) {
+  if(!frame.tickComplete || slots.mask || !slots.rom)return null;
+  const rows=frame.instructions;
+  const update=frame.timeMs/16;
+  let state=slots.alternatingPoll;
+  if(frame.tick===0){
+    if(slots.busy || rows.length!==5 || rows[0].slot!=='OKI1' ||
+       rows[0].mnemonic!=='TEMPO' || rows[0].bytes[1]!==0 || rows[0].bytes[2]!==96 ||
+       rows[1].mnemonic!=='INSTR' || rows[3].mnemonic!=='INSTR')return null;
+    state={next:0,ends:[0,0],voice:0,phase:24};
+  }
+  if(!state || update>128)return null;
+  if(update<state.next)return rows.length?null:state;
+  if(update!==state.next || rows.length!==(update?2:5))return null;
+  const pair=update?rows:[rows[2],rows[4]];
+  if(!pair.every((r,i)=>r.slot==='OKI'+(i+1) && r.durationTicks===3))return null;
+  state.next+=8;
+  // The 42-clock idle loop advances by 8 per attack, 10 after
+  // Stop, or 30 when both tracks rest.
+  if(pair.every(r=>r.mnemonic==='REST')){
+    state.phase=(state.phase+30)%42;
+    return update?state:null;
+  }
+  const v=state.voice, note=pair[v], id=note.okiPreview?.phrase;
+  if(pair[1-v].mnemonic!=='REST' || note.mnemonic!=='NOTE' || !id ||
+     note.okiPreview.tied || note.okiAttenuation===null || !phrases.includes(id))return null;
+  const length=slots.phraseLength(id);
+  if(!length)return null;
+  const nibble=clocks=>Math.floor(0.73563+clocks*7575/3579545);
+  const poll=update?update*4*14336-25970+state.phase:0;
+  const busy=state.ends[v]>nibble(poll);
+  const bit=1<<v;
+  slots.savedBusy=(slots.savedBusy&~bit)|(busy?bit:0);
+  const latency=update===0?3868:v===0?1762:3683;
+  state.ends[v]=nibble(poll+latency+(busy?44:0))+2*length;
+  if(update)state.phase=(state.phase+(busy?10:8))%42;
+  state.voice=1-v;
+  return state;
+}
+
 function pollMask425(rows,slots,phrases,elapsed,duration) {
   let mask=0;
   for(let i=0;i<4;i++){
@@ -645,6 +688,7 @@ export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,sl
   if(slots && !frame.tickComplete && !gateOnly && !glideOnly)slots.firstPoll=null;
   if (slots && !frame.subtick) {
     slots.beginUpdate(frame.timeMs ?? frame.tick);
+    if(version==='4.25')slots.alternatingPoll=alternatingPoll425(frame,slots,phrases);
     if(frame.tickComplete && frame.tick===0)slots.firstPoll=denseStartup425(frame.instructions,slots,phrases);
     else if(slots.firstPoll){
       const {duration,mask}=slots.firstPoll;
