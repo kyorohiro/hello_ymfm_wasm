@@ -45,6 +45,7 @@ export class Cps1Track {
   reset() {
     this.#state = {
       ...(!this.#oki && ['2.00','4.25'].includes(this.#version) && {fmOctave:0}),
+      ...(this.#relative && {vibratoIndex:null,vibratoRate:null,vibratoFlags:0}),
       pc: this.#entry, tick: 0, wait: 0, gate: 0, noteFlags: 0,
       gateFactor: this.#okiDriver ? null : (this.#version === '2.00' || this.#version === '4.25') ? 0 : 255,
       ...(this.#okiDriver && {okiOctave:null,okiPan:0}),
@@ -128,9 +129,17 @@ export class Cps1Track {
     } else if (op === 5) {
       state.tempoRaw = value * 256 + row.bytes[2];
     } else if (row.mnemonic === 'TL_BIAS') {
-      if (!this.#oki) state.tlBias = value;
-    } else if (row.mnemonic === 'SKIP_BYTE') {
-      // 1941 consumes the operand without latching a score parameter.
+      if (!this.#oki || this.#version==='3.50') state.tlBias = value;
+    } else if (op===0x1b) {
+      // Doubling the operand in A wraps. Store the index, not ROM data.
+      state.vibratoIndex = value & 127;
+    } else if (op===0x1d) {
+      state.vibratoRate = value;
+    } else if (op===0x1e) {
+      state.vibratoFlags = (state.vibratoFlags & 0xfe) | value;
+    } else if (row.mnemonic.startsWith('SKIP_') ||
+               (op===0x18 && (this.#relative || this.#version==='3.50'))) {
+      // Advance past the operand without updating a parameter.
     } else if (parameters.has(op)) {
       state[parameters.get(op)] = value;
     } else if (op >= 0x0e && op <= 0x11) {

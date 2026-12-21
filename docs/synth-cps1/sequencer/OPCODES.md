@@ -1,6 +1,6 @@
 # CPS1 V2 opcode survey
 
-All entries below describe the [pinned VGMTrans V2 decoder and its tables](../REFERENCES.md). Operand lengths exclude the opcode. A range covers every byte in the range. These are decoder observations for the revisions listed in the [design](README.md). See [audio ROM comparisons](VERIFICATION.md#audio-rom-comparison) for measured exceptions to the decoder-only evidence. Mnemonics are working editor names.
+The baseline is the [pinned VGMTrans V2 decoder and its tables](../REFERENCES.md). Operand lengths exclude the opcode. A range covers every byte in the range. These are decoder observations for the revisions listed in the [design](README.md). See [audio ROM comparisons](VERIFICATION.md#audio-rom-comparison) for measured exceptions to the decoder-only evidence. Mnemonics are working editor names.
 
 | Hex | Operand bytes | Reader interpretation and state | Chip question for capture |
 | --- | --- | --- | --- |
@@ -22,19 +22,18 @@ All entries below describe the [pinned VGMTrans V2 decoder and its tables](../RE
 | 12–15 | 3 | For corresponding slot at count 1, clear slot, merge first operand into note state as in 04, and jump using next two bytes. Otherwise skip operands. | Tests raw counter 1, reached on the first return in 2.00. Branch and clear measured on 2.00 and 4.25. [Flag merge verified](VERIFICATION.md#original-loop-break-flags) on FM1 and OKI1. [FM bit 7](VERIFICATION.md#loop_break-fm-key-writes) suppresses the immediate attack, bit 6 ties into the following note. |
 | 16 | 2 | Unconditional jump. | Compare cycle length and event order at loop boundary. |
 | 17 | 0 | End track. | Measure key release and remaining OKI playback. |
-| 18 | 1 | PAN byte | [1941 FM](VERIFICATION.md#fm-pan-on-two-drivers) writes (previous & $3F) OR operand immediately. SF2CE FM consumes the byte without changing routing. All 256 values tested on both sets. 1941 OKI1–4 write FM1–4 KC using an independent latch. SF2CE OKI skips PAN. |
-| 19 | 1 | 1941 SKIP_BYTE consumes one literal. [SF2CE TL_BIAS](VERIFICATION.md#sf2ce-operator-level-bias) stores the FM operand for NOTE, while OKI consumes it. Other revisions unknown. | [1941 FM1 and OKI1](VERIFICATION.md#1941-opcode-table-boundary) matched controls for all 256 values, excluding timers. |
+| 18 | 1 | PAN byte | [1941 FM](VERIFICATION.md#fm-pan-on-two-drivers) writes (previous & $3F) OR operand immediately. 3.50, SF2CE and 5.x consume the byte without changing routing. All 256 values tested on both sets. 1941 OKI1–4 write FM1–4 KC using an independent latch. SF2CE OKI skips PAN. |
+| 19 | 1 | 1941 SKIP_BYTE consumes one literal. [SF2CE TL_BIAS](VERIFICATION.md#sf2ce-operator-level-bias) stores the FM operand for NOTE, while OKI consumes it. 3.50 stores TL_BIAS at IX+$14. 5.x skips one byte. | [1941 FM1 and OKI1](VERIFICATION.md#1941-opcode-table-boundary) matched controls for all 256 values, excluding timers. |
 | 1A | 1 | Reader updates sequence master volume. | [SF2CE](VERIFICATION.md#sf2ce-oki-volume) changes the shared offset for subsequent OKI starts in slot order. [FM attacks](VERIFICATION.md#sf2ce-fm-master-volume) apply the shared level to carrier TL. Outside the 1941 dispatch table. |
-| 1B | 1 | Possible vibrato depth. | Unknown. |
-| 1C | 1 | Possible tremolo. | Unknown. |
-| 1D | 1 | Possible LFO rate. | Unknown. |
-| 1E | 1 | Possible LFO reset. | Unknown. |
-| 1F | 1 | Unknown. | Unknown. |
+| 1B | 1 in 5.x | VIB_DEPTH loads a two-byte depth using the low seven bits. | Software pitch modulation. Preview stores the index. |
+| 1C | 1 in 5.x | SKIP_1C advances the data pointer. | No tremolo action in either tested 5.x handler. |
+| 1D | 1 in 5.x | VIB_RATE stores the phase increment at IX+$21. | No direct chip write. |
+| 1E | 1 in 5.x | VIB_FLAGS updates IX+$20 with (old AND $FE) OR operand. | Bit 0 participates in conditional phase reset. |
+| 1F | 1 in 5.x | SKIP_1F advances the data pointer. | No direct chip write. |
 | 20–FF | 0 | Upper three bits select duration (1–7); low five select rest (0) or note (1–31). | FM pitch/key events; OKI sample start and stop depend on revision and driver. |
 
-In 1941 (2.00) $1A–$1F and in SF2CE (4.25) $1B–$1F have **no established operand length**.
-The widths above for those rows apply only to the reader for other
-profiles. Linear disassembly emits the opcode alone as DB. Execution and
+In 1941 (2.00) $1A–$1F and in Magic Sword (3.50) and SF2CE (4.25) $1B–$1F have **no established operand length**.
+These values lie outside the measured tables. See the [Z80 handler checks](VERIFICATION.md#upper-control-tables-in-350-500-and-502). Linear disassembly emits the opcode alone as DB. Execution and
 reachable-image inspection stop at its address.
 
 In the [banked branch experiments](VERIFICATION.md#banked-branches), 1941 and SF2CE fetch the opcode and count or flag byte on every $0E and $12 visit. If the branch falls through, they add two to the resulting PC without fetching the destination. GOTO and taken branches read each target byte separately. After reading $C000 the next sequential byte is at $8001 for 1941 and $C001 for SF2CE. This distinction also applies within an address word.

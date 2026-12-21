@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Encoding sources and version boundaries are listed in OPCODES.md.
-import {controls, settings, usesRelativeBranches} from './encoding.js';
+import {lateControls, controls, settings, usesRelativeBranches} from './encoding.js';
 
 function hex(value, width = 2) {
   return '$' + value.toString(16).toUpperCase().padStart(width, '0');
@@ -67,7 +67,7 @@ export function decodeInstruction(input, offset, base, relative, version) {
   const pc = base + offset;
   const op = input[offset];
   // Unknown length outside the measured dispatch table. Keep the next byte intact.
-  if (op < 0x20 && ((version === '2.00' && op >= 0x1a) || (version === '4.25' && op >= 0x1b)))
+  if (op < 0x20 && ((version === '2.00' && op >= 0x1a) || (['3.50','4.25'].includes(version) && op >= 0x1b)))
     return {pc,bytes:[op],mnemonic:'DB',operands:[hex(op)],target:null,status:'unknown'};
   const size = instructionSize(op, input, offset, relative);
   const bytes = Array.from(input.subarray(offset, offset + size));
@@ -100,8 +100,8 @@ export function decodeInstruction(input, offset, base, relative, version) {
     row.operands.push(hex(row.target, 4));
   } else {
     row.mnemonic = op === 0x17 ? 'END' : controls[op] ?? settings[op - 0x18];
-    if (op === 0x19 && version === '2.00') row.mnemonic = 'SKIP_BYTE';
-    if (op === 0x19 && version === '4.25') row.mnemonic = 'TL_BIAS';
+    if (op === 0x19) row.mnemonic = relative || version === '2.00' ? 'SKIP_BYTE' : 'TL_BIAS';
+    if (relative && op >= 0x1b) row.mnemonic = lateControls[op-0x1b];
     if (!row.mnemonic) {
       row.mnemonic = 'DB';
       row.status = 'unknown';

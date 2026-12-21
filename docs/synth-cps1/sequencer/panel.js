@@ -304,7 +304,7 @@ export function setupSequencer($, audio) {
 
   let selectedSlot = null;
   const fields = new Map(), skippedNotes = new Map();
-  for (const name of Object.keys(trackFields())) {
+  for (const name of Object.keys(trackFields({vibratoIndex:null}))) {
     const pair = document.createElement('div');
     const label = document.createElement('dt'), value = document.createElement('dd');
     label.textContent = name;
@@ -315,8 +315,10 @@ export function setupSequencer($, audio) {
   function showFields(track) {
     $('seqSlot').textContent = selectedSlot ?? '—';
     $('seqSkipped').textContent = 'Last skipped NOTE · '+(skippedNotes.get(selectedSlot) ?? '—');
-    for (const [name, value] of Object.entries(trackFields(track,visibleState?.globalTranspose))) {
-      const cell = fields.get(name), text = String(value ?? '—');
+    const values=trackFields(track,visibleState?.globalTranspose);
+    for (const [name,cell] of fields) {
+      cell.parentElement.hidden=!(name in values);
+      const text=String(values[name] ?? '—');
       if (cell.textContent !== text) cell.textContent = text;
     }
   }

@@ -31,10 +31,12 @@ test('completion resolves track-local labels, unused slots and active tables',()
 });
 
 test('command suggestions follow the selected dispatch table',()=>{
-  for(const version of ['2.00','4.25']){
+  for(const version of ['2.00','3.50','4.25','5.00','5.02']){
     const names=labels(suggestions([''],0,'',{version}));
-    assert.equal(names.includes('TL_BIAS'),version==='4.25');
-    assert.equal(names.includes('SKIP_BYTE'),version==='2.00');
-    assert.equal(names.includes('MASTER_VOL'),version==='4.25');
+    assert.equal(names.includes('TL_BIAS'),version==='3.50'||version==='4.25');
+    assert.equal(names.includes('SKIP_BYTE'),version==='2.00'||version.startsWith('5.'));
+    assert.equal(names.includes('MASTER_VOL'),version!=='2.00');
+    for(const cmd of ['SKIP_1C','SKIP_1F','VIB_DEPTH','VIB_RATE','VIB_FLAGS'])
+      assert.equal(names.includes(cmd),version.startsWith('5.'),cmd);
   }
 });

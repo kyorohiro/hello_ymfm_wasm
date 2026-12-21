@@ -32,9 +32,14 @@ const commands = new Map([
   ['LOOP_BREAK', [['slot 0–3','note state 0–255','label or address'], 'At counter 1, clear the slot, merge note flags and jump.']],
   ['GOTO', [['label or address'], 'Jump to a local label or 16-bit address.']],
   ['END', [[], 'End this track.']],
-  ['PAN', [[byte], '1941 FM: 0 mute, 64 left, 128 right, 192 both. Low bits OR into feedback/algorithm. 1941 OKI1–4 write FM1–4 pitch. SF2CE consumes PAN without changing output.']],
-  ['TL_BIAS', [[byte], 'SF2CE FM operator level offset on NOTE, weighted by the patch. OKI skips the byte.']],
-  ['SKIP_BYTE', [[byte], '1941 (2.00) reads one byte. No sound change observed.']],
+  ['PAN', [[byte], '1941 FM: 0 mute, 64 left, 128 right, 192 both. Low bits OR into feedback/algorithm. 1941 OKI1–4 write FM1–4 pitch. 3.50, 4.25 and 5.x skip this operand.']],
+  ['TL_BIAS', [[byte], '3.50 stores a level bias. SF2CE FM operator level offset on NOTE, weighted by the patch. OKI skips the byte.']],
+  ['SKIP_BYTE', [[byte], '2.00 and 5.x consume the $19 operand without a sound change.']],
+  ['VIB_DEPTH', [[byte], '5.x software vibrato depth table index (low 7 bits). State only.']],
+  ['VIB_RATE', [[byte], '5.x software vibrato phase increment. State only.']],
+  ['VIB_FLAGS', [[byte], '5.x clears bit 0 then ORs the full operand into the flags. State only.']],
+  ['SKIP_1C', [[byte], '5.x skips one operand at $1C. No tremolo in the measured handler.']],
+  ['SKIP_1F', [[byte], '5.x skips one operand at $1F.']],
   ['MASTER_VOL', [[byte], '4.25 shares this level across tracks. Next FM attack adjusts carrier TL. Driver slots also apply it to OKI starts.']],
   ['DB', [[byte,'…'], 'Insert raw bytes into the track.']]
 ]);

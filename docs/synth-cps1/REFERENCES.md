@@ -6,6 +6,7 @@ Source inspection used VGMTrans commit `cf8eddb0ebbd2bd3f43076d2410ac42fe5aea802
 
 | Source | What it establishes for this investigation |
 | --- | --- |
+| [VGMTrans contributors, mame_roms.json](https://github.com/vgmtrans/vgmtrans/blob/cf8eddb0ebbd2bd3f43076d2410ac42fe5aea802/bin/mame_roms.json) | Candidate game revisions and audio members. Check the program version string separately. The local mercs program reports 2.00 despite its 3.50 catalogue label. See [Z80 measurements](sequencer/VERIFICATION.md#upper-control-tables-in-350-500-and-502). |
 | [VGMTrans contributors, CPS1Scanner.cpp](https://github.com/vgmtrans/vgmtrans/blob/cf8eddb0ebbd2bd3f43076d2410ac42fe5aea802/src/main/formats/CPS/CPS1Scanner.cpp) | Driver revision names, program and OKI ROM regions, per-version table discovery. |
 | [CPS1Seq.cpp](https://github.com/vgmtrans/vgmtrans/blob/cf8eddb0ebbd2bd3f43076d2410ac42fe5aea802/src/main/formats/CPS/CPS1Seq.cpp) | Track slots, empty pointers, byte order and pointer base. |
 | [CPS1TrackV2.cpp](https://github.com/vgmtrans/vgmtrans/blob/cf8eddb0ebbd2bd3f43076d2410ac42fe5aea802/src/main/formats/CPS/CPS1TrackV2.cpp) and [CPSCommon.h](https://github.com/vgmtrans/vgmtrans/blob/cf8eddb0ebbd2bd3f43076d2410ac42fe5aea802/src/main/formats/CPS/CPSCommon.h) | Opcode boundaries, duration tables, control flow, revision differences and explicitly uncertain labels. Track source credits VGMTrans under zlib. |

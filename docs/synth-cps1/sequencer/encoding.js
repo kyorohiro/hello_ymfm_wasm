@@ -7,10 +7,13 @@ export const controls = [
 ];
 export const settings = ['PAN', null, 'MASTER_VOL', null, null, null, null, null];
 
-// The two measured programs dispatch $19 to different handlers.
+// $1B–1F exist in the two measured 5.x tables. Keep skipped bytes
+// distinct so that a disassembled track can be reassembled exactly.
+export const lateControls = ['VIB_DEPTH','SKIP_1C','VIB_RATE','VIB_FLAGS','SKIP_1F'];
 export function supportsCommand(version,name) {
-  if (name === 'TL_BIAS') return version === '4.25';
-  if (name === 'SKIP_BYTE') return version === '2.00';
+  if (lateControls.includes(name)) return usesRelativeBranches(version);
+  if (name === 'TL_BIAS') return version === '3.50' || version === '4.25';
+  if (name === 'SKIP_BYTE') return version === '2.00' || usesRelativeBranches(version);
   if (name === 'MASTER_VOL') return version !== '2.00';
   return true;
 }

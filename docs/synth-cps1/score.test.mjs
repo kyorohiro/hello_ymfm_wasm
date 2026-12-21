@@ -56,7 +56,7 @@ test('fault preserves the partial tick, prevents silent replay and reset rewinds
   assert.equal(score.stepTick(), null);
   score.reset();
   assert.deepEqual(score.stepTick(), result);
-  const bad = new Cps1Score([part('FM8','DB $1B, 0',0x1234,version)], {version});
+  const bad = new Cps1Score([part('FM8','DB $1B, 0',0x1234,'3.50')], {version:'3.50'});
   assert.match(bad.stepTick().fault.message,/1234.*unknown/);
 });
 

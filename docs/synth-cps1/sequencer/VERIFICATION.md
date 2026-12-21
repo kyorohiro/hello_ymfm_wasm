@@ -6197,3 +6197,54 @@ checked six scores at 44100 and 48000 Hz. All 144 starts matched
 voice, overlap and Stop placement with adjusted spacing within one
 frame. A track on the OKI beat paired with a shifted track remains
 untested.
+
+### Upper control tables in 3.50, 5.00 and 5.02
+
+Run `python3 -B scripts/probe_cps1_opcodes.py /path/to/roms` with the
+local msword, qtono2j and megaman ZIP sets. The script checks audio
+program SHA-1 against installed MAME (tested with 0.289). The short
+qtono2j dump matches after padding the unused half with $FF. See the
+[pinned ROM catalogue](../REFERENCES.md#driver-and-score-format).
+No ROM data, depth tables or game scores are included.
+
+| Set and version string | Audio CPU SHA-1 after normalization | Dispatch | Table | Targets from $18 in order |
+| --- | --- | --- | --- | --- |
+| msword 3.50 | a6b4fc2b9595d1a49f2b93581f107b68d484d156 | D20 | D24 | F68 F6C F73 |
+| qtono2j 5.00 | 18a0b9fd3a1eb4d1364b0e8601cd49a9574406c8 | A61 | A6E | AAE AAE D8B DB4 AAE DCA DD2 AAE |
+| megaman 5.02 | d1441d880f98034645cb4fcecd7bb746bde638af | A6B | A78 | AB8 AB8 DA1 DC8 AB8 DDE DE6 AB8 |
+
+Addresses are hexadecimal. MAME unidasm inspection identified 27
+little-endian targets in msword. The first handler starts at D5A,
+exactly where entry $1B would be. Both fetch paths at 73A and C3F
+dispatch controls through D20. Out-of-table values were never executed.
+The two 5.x tables each contain 32 entries.
+
+The probe runs an original interrupt-disabled test harness in a temporary
+audio program image. It calls the original dispatch entry with A set to
+the opcode and an isolated IX track. Each operand (00, 01, 36, FF) is
+followed by a synthetic packed REST. In 3.50 the handler returns after
+one operand. In 5.x the dispatcher also fetches that next event before
+returning. MAME reports expected checksum warnings for the temporary
+test image and empty non-audio regions. All 12 + 32 + 32 pointer and
+RAM comparisons passed. This tests isolated handlers, not a booted game.
+
+- In 3.50, $18 advances the pointer, $19 stores IX+14 (read by the
+  level calculation at 919), and $1A writes 127 minus the operand
+  modulo 256 to D045 with D030 bit 0 set. Other master modes and
+  rendered operator levels still require separate tests.
+- In both 5.x programs, $18, $19, $1C and $1F share a single skip
+  target. $1A writes the high byte of the product of the wrapped
+  odd multiplier (2 × operand + 1) and the base level to D031 in
+  the tested enabled mode (D005=1, base level 127).
+- $1B doubles the operand in an eight-bit register. The pair at
+  DEE (5.00) or E02 (5.02) plus that offset goes to IX+24 then
+  IX+23. $1D sets IX+21. $1E clears bit 0 of IX+20 and ORs the
+  full operand, so C3 followed by 36 yields F6. Inspection at EEE
+  and F02 shows phase accumulation in IX+22 and quadrant changes
+  on carry. The 5.00 pitch path uses both depth bytes at F61.
+  These are software controls. The preview stores the table index
+  and command latches only. It does not reproduce modulation,
+  master gain or revision-specific FM/OKI output for these handlers.
+
+The editor tests cover byte round trips, skipped operands, reset,
+version-specific completion, and the live Tracks display in Chromium.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {controls, settings, supportsCommand, usesRelativeBranches} from './encoding.js';
+import {lateControls, controls, settings, supportsCommand, usesRelativeBranches} from './encoding.js';
 
 import {slotOrder, songHeaderSize} from './song-header.js';
 
@@ -9,6 +9,7 @@ for (const [op, name] of controls.entries()) operations.set(name, op);
 for (const [i, name] of settings.entries()) {
   if (name) operations.set(name, 0x18 + i);
 }
+for (const [i,name] of lateControls.entries()) operations.set(name,0x1b+i);
 operations.set('END', 0x17);
 operations.set('SKIP_BYTE', 0x19);
 operations.set('TL_BIAS', 0x19);

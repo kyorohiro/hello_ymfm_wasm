@@ -126,7 +126,6 @@ END`,version);
 });
 
 test('every leading byte executes one step or faults without consuming an unknown command',()=>{
-  const unsupported=new Set([0x19,0x1b,0x1c,0x1d,0x1e,0x1f]);
   const operands=new Map([[0x06,'gateFactor'],[0x07,'volume'],[0x08,'instrument'],[0x0a,'globalTransposeRaw'],
     [0x0b,'transposeRaw'],[0x0c,'bendRaw'],[0x0d,'portamentoRate'],[0x18,'pan'],[0x1a,'masterVolume']]);
   for(const version of ['2.00','3.50','4.25','5.00','5.02']){
@@ -137,7 +136,7 @@ test('every leading byte executes one step or faults without consuming an unknow
       const target=relative?[255,op===0x16?253:252]:[0x40,0];
       const bytes=branch?[op,...(op===0x16?[]:[2]),...target]:[op,5,6];
       const track=new Cps1Track(Uint8Array.from(bytes),{version,base:0x4000});
-      if(version==='2.00' ? op>=0x1a && op<0x20 : version==='4.25' ? op>=0x1b && op<0x20 : unsupported.has(op)){
+      if(version==='2.00' ? op>=0x1a && op<0x20 : !relative && op>=0x1b && op<0x20){
         const before=track.getState();
         assert.throws(()=>track.stepInstruction(),/unknown instruction/,context);
         assert.deepEqual(track.getState(),before,context);
@@ -152,7 +151,8 @@ test('every leading byte executes one step or faults without consuming an unknow
       if(op<5) assert.equal(state.noteFlags,[32,64,16,8,5][op],context);
       if(op===5) assert.equal(state.tempoRaw,0x0506,context);
       if(op===9) assert.equal(state.fmOctave ?? state.noteFlags,5,context);
-      if(operands.has(op)) assert.equal(state[operands.get(op)],5,context);
+      if(operands.has(op)) assert.equal(state[operands.get(op)],
+        op===0x18 && (relative || version==='3.50')?null:5,context);
       if(op>=0x0e && op<=0x11) assert.equal(state.loops[op-0x0e].remaining,2,context);
       if(op>=0x20){
         const duration=[0,3,6,12,24,48,96,192][op>>5];
@@ -254,5 +254,37 @@ END`,options),options);
       assert.equal(track.getState().noteFlags,flags);
       while(track.advanceTick()){}
     }
+  }
+});
+
+test('3.50 skips PAN, latches $19 and has no control entries past $1A',()=>{
+  const track=makeTrack('PAN 64\nTL_BIAS 54\nDB $1B, $17','3.50');
+  track.stepInstruction();
+  assert.equal(track.getState().pan,null);
+  assert.equal(track.stepInstruction().bytes[0],0x19);
+  assert.equal(track.getState().tlBias,54);
+  assert.throws(()=>track.stepInstruction(),/unknown/);
+  assert.equal(track.getState().pc,0x4004);
+  assert.throws(()=>makeTrack('VIB_RATE 1','3.50'),/unavailable/);
+});
+
+test('5.x preserves each skipped opcode and stores software modulation operands',()=>{
+  for(const version of ['5.00','5.02']){
+    const track=makeTrack('PAN 64\nSKIP_BYTE 23\nMASTER_VOL 1\nVIB_DEPTH 255\nSKIP_1C 23\nVIB_RATE 54\nVIB_FLAGS 195\nSKIP_1F 23\nVIB_FLAGS 54\nEND',version);
+    for(let op=0x18;op<=0x1f;op++){
+      const row=track.stepInstruction();
+      assert.equal(row.bytes[0],op);
+      assert.deepEqual([...assembleTrack(row.mnemonic+' '+row.operands[0],{version})],row.bytes);
+    }
+    track.stepInstruction();
+    const state=track.getState();
+    assert.equal(state.pan,null);
+    assert.equal(state.vibratoIndex,127);
+    assert.equal(state.vibratoRate,54);
+    assert.equal(state.vibratoFlags,246);
+    assert.equal(trackFields(state)['Vibrato rate'],54);
+    assert.equal(track.stepInstruction().mnemonic,'END');
+    track.reset();
+    assert.equal(track.getState().vibratoRate,null);
   }
 });
