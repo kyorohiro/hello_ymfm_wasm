@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {slideWrites} from './fm-note.js';
 
+// Associate live delivery with the original register objects without
+// adding scheduling data to the trace or the manual step interface.
+const glidePlans=new WeakMap();
+const glideUpdates=new WeakMap();
+
 // Preview clock derived from the pinned VGMTrans V2 tempo interpretation.
 export class AuditionClock {
   tempo = 32;
@@ -149,6 +154,9 @@ export class PlaybackClock extends AuditionClock {
         const {done,fmPreview}=slideWrites(Number(slot.slice(2))-1,slide,slide.version);
         const timeMs=origin+n*16;
         const event={slot,pc:slide.pc,tick:boundary?tick+1:tick,timeMs,mnemonic:'Glide',operands:[],fmPreview};
+        if(slide.plan && timeMs<=slide.plan.until){
+          for(const w of fmPreview.writes??[])glideUpdates.set(w,slide.plan);
+        }
         if (n===steps) this.#deferredSlides.push(event);
         else {
           let frame=byTime.get(timeMs);
@@ -169,6 +177,7 @@ export class PlaybackClock extends AuditionClock {
   }
 
   advance(score, {single=false,live=false,effectMask=0,okiIdle=false}={}) {
+    if(!live)for(const slide of this.#slides.values())if(slide.plan)slide.plan.sent=false;
     if (live && this.hasUpdates) {
       const update = this.#pending[this.#index++];
       if (update.updates) update.executionOrder=score.executionOrder;
@@ -245,8 +254,28 @@ export class PlaybackClock extends AuditionClock {
     }
     // A different track can rewrite TEMPO at its next fetch. Only promise
     // a release strictly before that boundary, using the live gate counter.
-    if(live && frame.tickComplete && !frame.zeroWait && this.tempo && this.carry<256 && this.#gates.size){
+    if(live && frame.tickComplete && !frame.zeroWait && this.tempo && this.carry<256 && (this.#gates.size || this.#slides.size)){
       const fetch=Math.ceil((score.ticksToFetch*256-this.carry)/this.tempo);
+      // A held legato slide needs no further key command. Plan at most
+      // 64 updates and never cross a possible tempo or note change.
+      for(const row of frame.instructions){
+        if(!row.fmPreview?.slide || !row.fmPreview.legato || row.fmGate?.enabled)continue;
+        const slide=this.#slides.get(row.slot);
+        if(!slide || slide.pc!==row.pc)continue;
+        const ch=Number(row.slot.slice(2))-1;
+        const kc=row.fmPreview.writes.find(w=>w.register===40+ch);
+        const copy={...slide}, pairs=[];
+        for(let n=1;n<fetch && n<=64;n++){
+          const {fmPreview,done}=slideWrites(ch,copy,score.version);
+          if(!fmPreview.writes)break;
+          pairs.push(fmPreview.writes.map(w=>w.value));
+          if(done)break;
+        }
+        if(kc && pairs.length){
+          slide.plan={pairs,until:frame.timeMs+pairs.length*16,sent:false};
+          glidePlans.set(kc,slide.plan);
+        }
+      }
       for(const [slot,gate] of this.#gates){
         if(gate.tick!==frame.tick)continue;
         const steps=Math.max(1,Math.ceil(gate.left/this.tempo));
@@ -271,8 +300,12 @@ export function recoverOkiGap(frame,commands){
 
 // Keep scheduling hints out of the logical register trace and manual steps.
 export function scheduleGates(writes,frame){
-  if(!frame.gateMs && !frame.fmRecoveryAllowed)return writes;
-  return writes.map(write=>{
+  return writes.filter(w=>!glideUpdates.get(w)?.sent).map(write=>{
+    const plan=glidePlans.get(write);
+    if(plan){
+      plan.sent=true;
+      return {...write,glide:plan.pairs};
+    }
     if(write.register!==8 || !(write.value&120))return write;
     if(frame.fmRecoveryAllowed)write={...write,fmRecoveryAllowed:true};
     const gateMs=frame.gateMs?.[write.value&7];

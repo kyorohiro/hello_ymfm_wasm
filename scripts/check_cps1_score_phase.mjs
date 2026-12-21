@@ -125,10 +125,11 @@ try{
   browser=await chromium.launch();
   const drums=process.argv.includes('--drums');
   const code=process.argv.includes('--code');
-  const ties=process.argv.includes('--ties');
+  const glide=process.argv.includes('--glide');
+  const ties=glide || process.argv.includes('--ties');
   const mixed=ties || code || process.argv.includes('--mixed');
   const gaps=mixed || process.argv.includes('--gaps');
-  const cases=gaps ? ['early','fm'].flatMap(mode=>((code || ties)?[0,620]:[620]).map(stall=>({mode,stall}))) : drums ? [true,false].map(rest=>({mode:'queued',stall:720,rest})) : process.argv.includes('--stalls') ?
+  const cases=gaps ? ['early','fm'].flatMap(mode=>(glide?[0,320]:(code || ties)?[0,620]:[620]).map(stall=>({mode,stall}))) : drums ? [true,false].map(rest=>({mode:'queued',stall:720,rest})) : process.argv.includes('--stalls') ?
     [90,320].map(stall=>({mode:'queued',stall})) :
     ['queued','cancel','live','control'].map(mode=>({mode,stall:0}));
   for(const rate of [44100,48000])for(const {mode,stall,rest} of cases){
@@ -136,7 +137,7 @@ try{
     const feedback=mode!=='control';
     const page=await browser.newPage();
     await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
-    await page.addInitScript(({rate,feedback,mode,stall,queuedHits})=>{
+    await page.addInitScript(({rate,feedback,mode,stall,queuedHits,glide})=>{
       window.eventsOki=[];
       window.renderEdges=[];
       window.keysFm=[];
@@ -152,7 +153,7 @@ try{
             if(data?.boundary)renderEdges.push(data.boundary);
             if(data?.keyEdge)keysFm.push(data.keyEdge);
             if(data?.pitchEdge)pitchFm.push(data.pitchEdge);
-            if(stall && !blocks.length && ((mode==='early' && data?.probe?.kind==='start') ||
+            if(stall && !blocks.length && (glide ? data?.pitchEdge?.r===0x30 && data.pitchEdge.v===48 : (mode==='early' && data?.probe?.kind==='start') ||
                 (mode==='fm' && data?.keyEdge?.on))){
               const start=ctx.currentTime;
               const end=performance.now()+stall;
@@ -193,12 +194,13 @@ try{
           });
         }
       };
-    },{rate,feedback,mode,stall,queuedHits});
+    },{rate,feedback,mode,stall,queuedHits,glide});
     await page.goto('http://127.0.0.1:'+server.address().port+'/synth-cps1/index.html');
     await page.waitForFunction(()=>document.querySelector("#seqFile")?.options.length>0);
     const early=mode==='early';
     const pattern=['TRACK FM1','TEMPO 24','INSTR 1','GATE 128',
-      ...(ties?['OCTAVE 3','TOGGLE_TIE','NOTE 13, 1','NOTE 13, 1','BEND 64','NOTE 17, 1',
+      ...(glide?['OCTAVE 3','TOGGLE_TIE','NOTE 13, 1','PORTAMENTO 24','NOTE 19, 1','NOTE 13, 1',
+        'PORTAMENTO 0','TOGGLE_TIE',...Array(4).fill('NOTE 13, 1')]:ties?['OCTAVE 3','TOGGLE_TIE','NOTE 13, 1','NOTE 13, 1','BEND 64','NOTE 17, 1',
         'TOGGLE_TIE','BEND 0','NOTE 20, 1',...Array(3).fill('NOTE 13, 1')]:Array(7).fill('NOTE 1, 1')),
       'END','TRACK OKI1','INSTR 1',
       ...Array(7).fill(early?'NOTE 13, 1':'NOTE 12, 1'),'END'].join('\n');
@@ -240,8 +242,30 @@ try{
         assert.equal(stops.length,early?7:0);
         // A legato NOTE writes pitch but does not generate a key edge.
         const pitch=pitches.filter(e=>e.frame>=keys[0].frame);
-        const frames=ties?pitch.filter(e=>e.r===0x28).map(e=>e.frame):keys.map(e=>e.frame);
-        if(ties){
+        const frames=glide?[0,1,33,65,66,67,68].map(i=>pitch[2*i]?.frame):ties?pitch.filter(e=>e.r===0x28).map(e=>e.frame):keys.map(e=>e.frame);
+        if(glide){
+          const blocks=await page.evaluate(()=>window.blocks);
+          assert.equal(blocks.length,stall?1:0);
+          if(stall){
+            const [start,end]=blocks[0];
+            assert.ok(pitch.filter(e=>e.r===40 && e.frame>=start*rate && e.frame<end*rate).length>=16,
+              'expected pitch updates during the blocked UI interval');
+          }
+          // Six semitones at 48 fractional units per 16 ms update. The
+          // next NOTE takes over at step 32 in both directions.
+          const kc=[62,64,65,66,68,69,70];
+          const steps=Array.from({length:32},(_,i)=>i*48);
+          const units=[0,...steps,...steps.map(n=>1536-n),0,0,0,0];
+          assert.deepEqual(pitch.map(e=>[e.r,e.v]),units.flatMap(n=>[[40,kc[n>>8]],[48,n&255]]));
+          const errors=units.map((_,i)=>{
+            const at=pitch[2*i].frame;
+            assert.equal(at,pitch[2*i+1].frame);
+            const ms=i===0?0:i<=65?512+(i-1)*16:(i-62)*512;
+            return at-frames[0]-Math.round(ms*rate/1000);
+          });
+          console.log({rate,early,code,stall,maxError:Math.max(...errors.map(Math.abs))});
+          assert.ok(errors.every(n=>Math.abs(n)<=1),'Portamento missed a 16 ms update');
+        }else if(ties){
           assert.deepEqual(pitch.map(e=>[e.r,e.v]),[[62,0],[62,0],[68,64],[72,0],[62,0],[62,0],[62,0]]
             .flatMap(([kc,kf])=>[[0x28,kc],[0x30,kf]]));
           pitch.forEach((e,i)=>assert.equal(e.frame,frames[i>>1]));
@@ -259,7 +283,7 @@ try{
         if(ties)assert.ok(drift.slice(1,4).every(n=>Math.abs(n-drift[1])<=1),'tie shortened');
         assert.ok(offsets.every(n=>Math.abs(n-(early?rate*0.016:0))<=1));
         stops.forEach((e,i)=>assert.equal(e.frame,frames[i]));
-        if(stall)assert.ok(drift[1]>0 && drift.every(n=>n>=-1));
+        if(stall && !glide)assert.ok(drift[1]>0 && drift.every(n=>n>=-1));
         else assert.ok(drift.every(n=>Math.abs(n)<=1),'unblocked Code timing drift');
         assert.ok(drift.slice(-2).every(n=>Math.abs(n)<=1),'mixed score stayed late');
         await page.close();

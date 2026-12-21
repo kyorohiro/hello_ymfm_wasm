@@ -313,8 +313,9 @@ export function resetTiming(channels,commands=[],timeMs,tiedLead=false){
 // for the SF2CE Key On / reset / release sequence.
 export function postFmSequence(port,writes,frame,okiCommands,timeMs,tiedLead=false){
   const attacks=[];
-  const batch=writes.map(({register,value,gateMs},i)=>{
+  const batch=writes.map(({register,value,gateMs,glide},i)=>{
     const command={method:'writeRegister',args:[register,value]};
+    if(glide && Number.isFinite(frame))command.glide=glide;
     if(gateMs && Number.isFinite(frame))command.gateMs=gateMs;
     if(register===1 && value===0 && writes[i-1]?.register===1 && writes[i-1].value===2){
       command.lfoClocks=144;

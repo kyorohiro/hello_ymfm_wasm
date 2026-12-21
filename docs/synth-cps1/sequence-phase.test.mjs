@@ -70,6 +70,43 @@ test('SF2CE shared phase resets follow the triggering FM attacks',async t=>{
       assert.deepEqual(keys,[]);
     }finally{fm.dispose();currentFrame=0;}
   });
+  await t.test('queued slide follows the audio clock and yields to manual pitch and Stop',async()=>{
+    const fm=new Processor({processorOptions:{wasmBinary}});
+    try{
+      await new Promise(resolve=>{fm.port.postMessage=resolve;});
+      const port={postMessage:data=>fm.receive(data,fm.port)};
+      const pitch=[];
+      const write=fm.writeRegister.bind(fm);
+      fm.writeRegister=(r,v)=>{
+        if(r===40 || r===48)pitch.push([fm.fmFrame,r,v]);
+        write(r,v);
+      };
+      function render(n){
+        for(let i=0;i<n;i++){
+          fm.process([],[[new Float32Array(128),new Float32Array(128)]]);
+          currentFrame+=128;
+        }
+      }
+      const slide=()=>postFmSequence(port,[{register:40,value:62,glide:[[62,48],[62,96]]}],currentFrame);
+      slide();
+      render(2);
+      port.postMessage({auditionPaused:true});
+      render(10);
+      assert.deepEqual(pitch,[[0,40,62]]);
+      port.postMessage({auditionPaused:false,sequenceShift:1280});
+      render(5);
+      assert.deepEqual(pitch.slice(1),[[768,40,62],[768,48,48]]);
+      postFmSequence(port,[{register:40,value:65}]);
+      render(8);
+      assert.deepEqual(pitch.slice(3),[[896,40,65]]);
+      slide();
+      render(1);
+      port.postMessage({method:'allNotesOff'});
+      pitch.length=0;
+      render(14);
+      assert.deepEqual(pitch,[]);
+    }finally{fm.dispose();currentFrame=0;}
+  });
   const probe=fileURLToPath(new URL('../../scripts/cps1_lfo_probe.mjs',import.meta.url));
   const trials=JSON.parse(execFileSync(process.execPath,[probe,'--phase-lfo']));
   assert.equal(trials.length,8);

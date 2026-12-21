@@ -5804,3 +5804,31 @@ acknowledgement follows that report on the same port. If no reply
 arrives within 32 ms playback uses the last known state. The test
 observed no extra Stop after the change. A unit test checks report
 order and preservation of an already queued sample.
+
+### Portamento during a blocked UI
+
+Run `node scripts/check_cps1_score_phase.mjs --glide` and repeat with
+`--code`. FM1 ties pitches 13, 19 and 13 at octave 3, TEMPO 24 and
+PORTAMENTO 24. Each ramp changes pitch by 48 fractional units every
+16 ms. The next NOTE replaces update 32. Four further notes at 13
+include the end of the tie. OKI1 plays on every beat. The stalled case
+blocks the UI for 320 ms on the first rising step (KF 48).
+
+Before the fix the 2.00 panel run at 44100 Hz retained the right pitch
+values but missed their deadlines by up to 11752 frames (266.5 ms).
+Across both paths, two driver versions, two output rates and both load
+conditions, all 1104 KC/KF pairs matched the expected values and order.
+The maximum error from the first attack was one frame at 44100 Hz and
+zero at 48000 Hz. Each stalled run required at least 16 pitch changes
+inside the measured UI block. The 2.00 Stop/start spacing, 4.25
+simultaneous starts and FM release edges also passed.
+
+Only live legato slides continuing a tie are queued in advance. The
+planner uses the existing integer slide model on a copy, stopping at
+completion, 64 steps or before any track's next fetch. The worklet
+uses its pausable FM frame counter. Scheduled steps still appear in
+the logical trace but are not sent twice. Tests cover another track's
+TEMPO boundary, manual stepping, Pause, pitch replacement and Stop.
+This does not cover a stall crossing the next instruction fetch, an
+untied attack, or an audio thread stall. The timing measurements concern
+browser playback, not a comparison against new Z80 traces.

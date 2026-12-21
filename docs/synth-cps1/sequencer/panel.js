@@ -467,7 +467,14 @@ export function setupSequencer($, audio) {
       }
       const refreshLoops=slots?.refreshLoops(frame,fading!==fade?.state.active);
       const needOki = okiCommands.length || refreshLoops || (slots && !driverPort);
-      if (writes.length || needOki) {
+      const scheduled=playing ? scheduleGates(writes,frame) : writes;
+      if(writes.length && !scheduled.length){
+        for(const {badge,fm} of deliveries)if(fm){
+          badge.textContent='Sent · ';
+          badge.dataset.sent='';
+        }
+      }
+      if (scheduled.length || needOki) {
         pendingAudio = true;
         controls();
         const [port, okiPort] = await Promise.all([
@@ -483,10 +490,9 @@ export function setupSequencer($, audio) {
             badge.dataset.sent = '';
           }
         }
-        const scheduled=scheduleGates(writes,frame);
         at=playing ? audio.frame?.(frame.timeMs,scheduled,recoverOkiGap(frame,okiCommands)) : undefined;
         if (slots && port) fmPort = port;
-        if (writes.length) {
+        if (scheduled.length) {
           postFmSequence(port,scheduled,at,okiCommands,frame.timeMs,slots?.firstPoll?.tied);
           markSent(true);
         }

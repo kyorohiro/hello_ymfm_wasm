@@ -124,7 +124,7 @@ export function createSequenceApi(host) {
       const refreshLoops=slots?.refreshLoops(frame,fading!==fade?.state.active);
       const scheduled=scheduleGates(writes,frame);
       if ((commands.length || refreshLoops) && slots) host.write(scheduled,commands,slots.sent(),slots.loopPairs(score,fade?.state,state==='playing',fading && !fade.state.active),retries,at,slots.firstPoll?.tied,undefined,undefined,recoverOkiGap(frame,commands));
-      else if (writes.length || commands.length) host.write(scheduled,commands,undefined,undefined,undefined,at);
+      else if (scheduled.length || commands.length) host.write(scheduled,commands,undefined,undefined,undefined,at);
       delay = frame.delay;
       if (score.ended) {
         // Keep the worklet ticket live until the last owned loop is stopped.

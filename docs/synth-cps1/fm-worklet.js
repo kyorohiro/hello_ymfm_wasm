@@ -71,6 +71,21 @@ class Cps1FmProcessor extends Ym2151Processor {
       return;
     }
     if(data.method==='reset' || (data.method==='writeRegister' && data.args[0]===1))this.lfoFrames=0;
+    if(data.method==='writeRegister' && data.args[0]>=40 && data.args[0]<48 && !data.glideStep){
+      const ch=data.args[0]-40;
+      // A manual pitch write while paused replaces the remaining ramp.
+      if(this.deferred.length)this.deferred=this.deferred.filter(e=>e.glide!==ch);
+      if(data.glide){
+        data.glide.forEach(([kc,kf],i)=>{
+          const at=this.batchFrame+Math.round(sampleRate*(i+1)*16/1000);
+          this.deferred.push({at,glide:ch,batch:[
+            {method:'writeRegister',args:[40+ch,kc],glideStep:true},
+            {method:'writeRegister',args:[48+ch,kf],glideStep:true}
+          ]});
+        });
+        this.deferred.sort((a,b)=>a.at-b.at);
+      }
+    }
     if(data.method==='writeRegister' && data.args[0]===8){
       const value=data.args[1],ch=value&7,bit=1<<ch;
       this.gates.delete(ch);

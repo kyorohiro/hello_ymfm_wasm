@@ -366,3 +366,32 @@ test('mixed attacks can recover after a finished sample without REST, unless tie
   assert.equal(next('REST 1',{okiIdle:false}),false);
   assert.equal(next('REST 1',{live:false}),false);
 });
+
+test('live glide planning stops before another fetch and preserves manual writes',()=>{
+  for(const live of [true,false]){
+    const score=load('TRACK FM1\nTEMPO 24\nOCTAVE 3\nTOGGLE_TIE\nNOTE 13, 1\nPORTAMENTO 24\nNOTE 19, 2\nEND\nTRACK FM2\nREST 1\nREST 1\nTEMPO 48\nEND');
+    const clock=new PlaybackClock();
+    let planned=false,updates=0;
+    while(!score.ended){
+      const frame=clock.advance(score,{live});
+      for(const row of eventsForTick(frame)){
+        if(row.slot!=='FM1')continue;
+        const writes=row.fmPreview?.writes;
+        if(row.fmPreview?.slide){
+          const [kc]=scheduleGates(writes,frame);
+          assert.equal(kc.glide?.length,live?31:undefined);
+          assert.equal(writes[0].glide,undefined);
+          planned=true;
+        }
+        if(row.mnemonic==='Glide'){
+          assert.equal(writes.length,2);
+          const scheduled=scheduleGates(writes,frame);
+          assert.equal(scheduled.length,live && row.timeMs<1024?0:2);
+          updates++;
+        }
+      }
+    }
+    assert.ok(planned);
+    assert.equal(updates,32);
+  }
+});
