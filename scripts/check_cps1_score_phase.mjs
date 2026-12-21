@@ -267,7 +267,8 @@ try{
       });
       console.log({rate,stall,keyOffsets,drift,blocks,starts:starts.map(s=>s.frame)});
       assert.equal(drift[0],0);
-      assert.ok(drift.every((frames,i)=>!i || frames>=drift[i-1]-1),'score advanced after stall');
+      assert.ok(drift.every(frames=>frames>=-1),'score advanced ahead of original clock');
+      for(const i of [2,4,6])assert.ok(Math.abs(drift[i])<=1,'late after common rest');
       assert.deepEqual(keyOffsets,Array(8).fill(0));
       for(const [i,hit] of queuedHits.entries()){
         const [first,last]=blocks[i];

@@ -106,6 +106,10 @@ export class Cps1Score {
 
   get globalTranspose() { return this.#globalTranspose; }
 
+  get resting() {
+    return !this.ended && this.#tracks.every(([,track])=>track.ended || track.resting);
+  }
+
   get ended() {
     return this.#tracks.every(([, track]) => track.ended);
   }

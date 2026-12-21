@@ -5627,3 +5627,31 @@ at 44100 Hz and 8448 at 48000 Hz). All 32 paired FM and OKI attacks
 remained aligned. The shared delay of later notes after a long stall
 remains. This test does not establish timing across a possible tempo
 change or for an attack that the host has not yet sent.
+
+### Rest recovery after UI stalls
+
+Run `node scripts/check_cps1_score_phase.mjs --stalls` in addition to
+the normal browser phase check. The browser subtracts deliberate pause
+shifts from rendered OKI attacks, then compares against the first target
+plus 512 ms per drum hit. The previous clock retained the whole late
+offset for subsequent bars. With recovery, these were the measured
+offsets in output frames for the 320 ms stalls in bass-and-drums.seq.
+
+| Hz | Bar 1 | Bar 2 | Bar 3 | Bar 4 |
+| --- | --- | --- | --- | --- |
+| 44100 | 0, 5010 | 0, 4651 | 0, 0 | 0, 0 |
+| 48000 | 0, 5792 | 0, 5024 | 0, 0 | 0, 0 |
+
+The amount of host delay varies. At both rates with 90 and 320 ms
+stalls, all 32 FM/OKI pairs started on the same frame and all 48 FM
+gates stayed within one frame of 176 ms. The next downbeat after each
+common rest returned to the pause-adjusted clock within one frame.
+
+This is a playback policy for the panel and Code. It shortens a shared
+rest before a fresh FM attack only when no FM key remains down, the
+driver reports idle OKI slots and no effect owns a slot. A rest with a
+pending tie is excluded. Key Off does not imply a silent release tail.
+The clock retains at least 16 ms of a longer scheduling gap and the
+usual two render quanta for delivery. Drift can persist on shorter
+rests, continuous lines, OKI-only songs or without driver feedback.
+Manual stepping and register traces keep their original score times.

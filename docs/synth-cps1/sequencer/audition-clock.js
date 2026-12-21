@@ -162,7 +162,7 @@ export class PlaybackClock extends AuditionClock {
     if (this.#pending.length>1) this.#pending.sort((a,b)=>a.timeMs-b.timeMs);
   }
 
-  advance(score, {single=false,live=false,effectMask=0}={}) {
+  advance(score, {single=false,live=false,effectMask=0,okiIdle=false}={}) {
     if (live && this.hasUpdates) {
       const update = this.#pending[this.#index++];
       if (update.updates) update.executionOrder=score.executionOrder;
@@ -171,8 +171,11 @@ export class PlaybackClock extends AuditionClock {
       return update;
     }
     const options={driverUpdate:true,sameTick:this.#sameTick};
+    // Sample the outgoing rests before fetching the next set of notes.
+    const afterRest=live && !single && !effectMask && okiIdle && score.resting;
     const frame = single ? score.stepInstruction(options) : score.stepTick(options);
     if (!frame) return null;
+    if(afterRest) frame.afterRest=true;
     const releases = [];
     const times = frame.updates && new Map();
     // Instruction stepping can jump across several wait-only ticks.
@@ -248,9 +251,11 @@ export class PlaybackClock extends AuditionClock {
 
 // Keep scheduling hints out of the logical register trace and manual steps.
 export function scheduleGates(writes,frame){
-  if(!frame.gateMs)return writes;
+  if(!frame.gateMs && !frame.afterRest)return writes;
   return writes.map(write=>{
-    const gateMs=write.register===8 && (write.value&120) && frame.gateMs[write.value&7];
+    if(write.register!==8 || !(write.value&120))return write;
+    if(frame.afterRest)write={...write,afterRest:true};
+    const gateMs=frame.gateMs?.[write.value&7];
     return gateMs ? {...write,gateMs} : write;
   });
 }

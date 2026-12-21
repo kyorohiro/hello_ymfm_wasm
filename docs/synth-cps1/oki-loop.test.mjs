@@ -1439,3 +1439,28 @@ test('a stall after Resume extends only the gate whose attack was already queued
     assert.ok(Math.abs(clock.frame(432)-next-frames(176))<=1);
   }
 });
+
+test('rest recovery keeps held channels, short gaps and deliberate pauses intact',()=>{
+  const context={sampleRate:48000,currentTime:0};
+  const clock=sequenceClock(context);
+  const attack={register:8,value:120,afterRest:true};
+  const release={register:8,value:0};
+  const origin=clock.frame(0,[{register:8,value:121}]);
+  context.currentTime=0.32;
+  const late=clock.frame(176,[release]);
+  const debt=late-origin-176*48;
+  assert.ok(debt>0);
+  // CH2 is still held, even if the score has already ended that track.
+  assert.equal(clock.frame(512,[attack]),origin+512*48+debt);
+  const off=clock.frame(688,[release,{register:8,value:1}]);
+  const partial=clock.frame(720,[attack]);
+  assert.equal(partial-off,16*48);
+  assert.equal(clock.frame(720,[attack]),partial);
+  assert.equal(clock.frame(896,[release]),partial+176*48);
+  clock.pause(true);
+  context.currentTime+=1;
+  assert.equal(clock.pause(false),48000);
+  assert.equal(clock.frame(1152,[attack]),origin+48000+1152*48);
+  clock.reset();
+  assert.equal(clock.frame(0),Math.round(1.37*48000));
+});

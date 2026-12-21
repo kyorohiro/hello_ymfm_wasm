@@ -379,7 +379,7 @@ export function setupSequencer($, audio) {
         lines = built.lines;
       }
       if (!playing) while (presentations.length) presentations.shift().paint();
-      const frame = clock.advance(score,{single,live:playing,effectMask:slots?.mask});
+      const frame = clock.advance(score,{single,live:playing,effectMask:slots?.mask,okiIdle:slots?.busy===0});
       const fading=fade?.state.active;
       fade?.apply(frame);
       const state = {...score.getState(),globalTranspose:score.globalTranspose};
@@ -483,10 +483,11 @@ export function setupSequencer($, audio) {
             badge.dataset.sent = '';
           }
         }
-        at=playing ? audio.frame?.(frame.timeMs) : undefined;
+        const scheduled=scheduleGates(writes,frame);
+        at=playing ? audio.frame?.(frame.timeMs,scheduled) : undefined;
         if (slots && port) fmPort = port;
         if (writes.length) {
-          postFmSequence(port,scheduleGates(writes,frame),at,okiCommands,frame.timeMs,slots?.firstPoll?.tied);
+          postFmSequence(port,scheduled,at,okiCommands,frame.timeMs,slots?.firstPoll?.tied);
           markSent(true);
         }
         if (slots && okiPort) driverPort = okiPort;
@@ -498,6 +499,8 @@ export function setupSequencer($, audio) {
       if (playing && at === undefined) at = ended ? audio.frame?.(frame.timeMs) : audio.planned?.(frame.timeMs);
       if (Number.isFinite(at)) {
         // Also drain on ticks when a background tab suspends animation frames.
+        // Recovery can bring the next attack ahead of pending rest snapshots.
+        for(let i=presentations.length-1;i>=0 && presentations[i].at>at;i--) presentations[i].at=at;
         presentations.push({at,paint});
         presentDue();
       } else paint();

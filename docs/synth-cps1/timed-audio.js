@@ -211,18 +211,30 @@ export function sf2ceElapsed(work,commands,phase) {
 // score milliseconds once, so a burst of late page callbacks keeps its
 // original spacing. Keyboard and single-step writes bypass this clock.
 export function sequenceClock(context){
-  let base,pausedAt,lastMs;
+  let anchor,base,pausedAt,lastMs,held=0;
   const now=()=>Math.round(context.currentTime*context.sampleRate);
   return {
     planned:ms=>base===undefined ? undefined : Math.round(base+ms*context.sampleRate/1000),
-    frame(ms){
+    frame(ms,writes=[]){
       if(!Number.isFinite(ms))return;
       const offset=ms*context.sampleRate/1000;
       const current=pausedAt??now();
-      base??=current+Math.round(context.sampleRate*0.05)-offset;
+      if(base===undefined)anchor=base=current+Math.round(context.sampleRate*0.05)-offset;
       // After a host stall, move only the unsent suffix, keeping even
       // short gate intervals intact. Reserve two render quanta for transit.
-      if(ms!==lastMs)base=Math.max(base,current+256-offset);
+      if(ms!==lastMs){
+        // Repay lateness only at a new attack after a common rest. Keep
+        // at least one driver update between previously sent audio and it.
+        if(!held && base>anchor && writes.some(w=>w.afterRest)){
+          const spare=Math.max(0,ms-lastMs-16)*context.sampleRate/1000;
+          base=Math.max(anchor,base-spare);
+        }
+        base=Math.max(base,current+256-offset);
+      }
+      for(const {register,value} of writes)if(register===8){
+        const bit=1<<(value&7);
+        held=value&120 ? held|bit : held&~bit;
+      }
       lastMs=ms;
       return Math.round(base+offset);
     },
@@ -230,11 +242,11 @@ export function sequenceClock(context){
       if(paused){pausedAt??=now();return 0;}
       if(pausedAt===undefined)return 0;
       const shift=now()-pausedAt;
-      if(base!==undefined)base+=shift;
+      if(base!==undefined){base+=shift;anchor+=shift;}
       pausedAt=undefined;
       return shift;
     },
-    reset(){base=pausedAt=lastMs=undefined;}
+    reset(){anchor=base=pausedAt=lastMs=undefined;held=0;}
   };
 }
 
