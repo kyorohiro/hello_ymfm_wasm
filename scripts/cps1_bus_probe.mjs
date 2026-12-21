@@ -177,8 +177,9 @@ function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[],
 
 if(process.argv[2]==='--alternating425'){
   const base=0x23b6,version='4.25',patch={};
-  const tempo=Number(process.argv[4]??96),fm=Number(process.argv[5]??0);
-  const bytes=assembleSong(okiRhythm(false,true,tempo,fm,Number(process.argv[6])),{base,version});
+  const tempo=Number(process.argv[4]??96),fm=JSON.parse(process.argv[5]??'0');
+  const gates=JSON.parse(process.argv[7]??'192');
+  const bytes=assembleSong(okiRhythm(false,true,tempo,fm,Number(process.argv[6]),gates),{base,version});
   if(fm)demoFm425.forEach((v,i)=>patch[0x1222+i]=v);
   bytes.forEach((v,i)=>patch[base+i]=v);
   duetTable.forEach((v,i)=>patch[0x2222+i]=v);

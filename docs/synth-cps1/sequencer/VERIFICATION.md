@@ -6030,8 +6030,8 @@ added 904 clocks to the OKI1 path. The startup poll shifted by 114
 clocks per FM track. The dispatcher uses the measured 42-clock loop
 residues for consecutive notes, entry into rest, continuing rests and
 resumption. The initial phase and residues are fitted to this capture
-setup. Sparse FM layouts, different gates and other tempo changes
-remain unverified. Unrecognized patterns fall back to normal busy
+setup. The next section extends this to sparse FM and different gates.
+Other tempo changes remain unverified. Unrecognized patterns fall back to normal busy
 feedback. The previous 16 ms late-delivery guard remains in place.
 
 Run `node scripts/check_cps1_score_phase.mjs --alternating-load` for
@@ -6039,3 +6039,39 @@ six representative Code scores at both 44100 and 48000 Hz. All 144
 starts reached the correct voice, with the expected Stop positions
 and score spacing within one output frame after dispatch adjustment.
 The ROM-free bus probe test covers all 36 rows and FM combinations.
+
+### Alternating OKI with sparse FM and mixed gates
+
+Run `python3 scripts/probe_cps1_hoot.py /path/to/roms --oki-alternating-sparse425`
+with the local SF2CE set. The 4.25 Z80 driver ran the generated alternating
+score at TEMPO 96 in MAME. Each FM track attacks on every hit and shares
+the five rests. All 38 cases matched the dispatcher in update number,
+command order and value (456 attacks, 120 Stops, 1944 command bytes).
+The probe also checked the saved busy bit and overlap at the first trigger.
+
+| FM tracks | Gate | Sample bytes | Stop counts in size order |
+| --- | --- | --- | --- |
+| 1 or 2 alone, 1+8, 2+7 | 192 | 955, 965 | 1, 5 |
+| 8 alone, 3+8 | 192 | 955, 965 | 1, 1 |
+| 1+2 | 192 | 955, 965 | 5, 5 |
+| 1+2 | 64, 128 or 64+128 | 951, 952 | 1, 5 |
+| 1+2 | 255 | 951, 952 | 5, 5 |
+| 1+2 | 128+192 or 192+128 | 951, 952 | 4, 5 |
+| 1+8 | same six Gate combinations | 959, 960 | 1, 5 |
+
+One Stop occurs at update 16. Five occur at 16, 24, 40, 56 and 128.
+The four-Stop case omits update 24. With Gate 192 the idle-target
+poll-to-OKI2 trigger interval was 3683 clocks for FM3+8, 11130 for
+FM1+8 or FM2+7 and 19147 for FM1+2. Only FM1 and FM2 contribute
+before OKI2. For FM1+8, changing FM1 to Gate 64 or 128 gave 10937
+clocks and Gate 255 gave 11166. Both tracks still affect the 42-clock
+poll residue. The phase profiles in dispatch.js are empirical. Other
+placements of one or two Gate 192 tracks use the same ordering rule
+by inference. Mixed gates are limited to the measured pairs and layouts.
+Independent FM rests and staggered attacks remain unverified.
+
+The ROM-free bus probe test repeats all 38 command comparisons.
+`node scripts/check_cps1_score_phase.mjs --alternating-sparse` checked
+six scores at 44100 and 48000 Hz in Chromium. All 144 starts matched
+the expected slot and overlap, Stop masks and positions matched, and
+spacing after dispatch adjustment stayed within one output frame.

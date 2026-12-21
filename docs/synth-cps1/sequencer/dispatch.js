@@ -316,6 +316,36 @@ const alternatingPhases={
   128:{0:[20,4,26,26,4],1:[11,11,0,6,17],2:[2,18,16,28,30],8:[20,6,28,34,12]}
 };
 
+// Two FM attacks at TEMPO 96. Gate changes both the idle-loop
+// residue and the work done before the second OKI trigger.
+const pairPhases425={
+  '64,64':[18,38,26,34,4], '128,128':[10,30,26,34,38],
+  '255,255':[22,38,22,34,8], '64,128':[35,13,26,34,21],
+  '128,192':[22,19,3,34,8], '192,128':[22,19,3,34,8]
+};
+
+function alternatingFm425(instruments,tempo){
+  const channels=instruments.filter(r=>r.mnemonic==='INSTR').map(r=>r.slot);
+  const fm=channels.length;
+  const gates=channels.map(slot=>instruments.find(r=>r.slot===slot && r.mnemonic==='GATE')?.bytes[1]);
+  const standard=channels.every((slot,i)=>slot==='FM'+(i+1) && gates[i]===192);
+  let profile=alternatingPhases[tempo]?.[fm];
+  if(!profile || new Set(channels).size!==fm)return null;
+  if(!standard){
+    if(tempo!==96 || fm>2)return null;
+    if(gates.some(g=>g!==192)){
+      if(!['FM1,FM2','FM1,FM8'].includes(channels.join()))return null;
+      profile=pairPhases425[gates.join()];
+      if(!profile)return null;
+    }
+  }
+  // Only FM1 and FM2 precede OKI2. With both, one timer service intervenes.
+  const costs={64:7254,128:7254,192:7447,255:7483};
+  const before=channels.filter(slot=>slot==='FM1' || slot==='FM2');
+  const lead=before.reduce((sum,slot)=>sum+costs[gates[channels.indexOf(slot)]],before.length===2?570:0);
+  return {fm,channels,gates,standard,profile,lead};
+}
+
 function alternatingPoll425(frame,slots,phrases) {
   if(!frame.tickComplete || slots.mask || !slots.rom)return null;
   const update=frame.timeMs/16;
@@ -326,19 +356,19 @@ function alternatingPoll425(frame,slots,phrases) {
   const oki=rows.filter(r=>r.slot.startsWith('OKI'));
   const tempo=oki[0]?.mnemonic==='TEMPO' && oki[0].slot==='OKI1' && oki[0].bytes[1]===0
     ? oki[0].bytes[2] : 0;
+  const instruments=rows.filter(r=>r.slot.startsWith('FM'));
   const initial=frame.tick===0;
   if(initial){
-    const fm=(rows.length-5)/4;
-    const profile=alternatingPhases[tempo]?.[fm];
-    if(!profile || slots.busy || oki.length!==5 ||
+    const layout=alternatingFm425(instruments,tempo);
+    if(!layout || slots.busy || oki.length!==5 ||
        oki[1].mnemonic!=='INSTR' || oki[3].mnemonic!=='INSTR')return null;
-    state={next:0,ends:[0,0],voice:0,phase:profile[0],profile,tempo,fm,rest:false};
+    state={...layout,next:0,ends:[0,0],voice:0,phase:layout.profile[0],tempo,rest:false};
   }
   if(update!==state.next || frame.tick>48)return null;
   const {fm}=state;
   const change=!initial && tempo!==0;
   if(change){
-    if(state.tempo!==96 || tempo!==128 || state.voice!==0 || state.rest)return null;
+    if(!state.standard || state.tempo!==96 || tempo!==128 || state.voice!==0 || state.rest)return null;
     state.tempo=tempo;
     state.profile=alternatingPhases[tempo][fm];
   }
@@ -346,14 +376,14 @@ function alternatingPoll425(frame,slots,phrases) {
   const pair=initial?[oki[2],oki[4]]:oki.slice(Number(change));
   if(!pair.every((r,i)=>r.slot==='OKI'+(i+1) && r.durationTicks===3))return null;
   const rest=pair.every(r=>r.mnemonic==='REST');
-  const instruments=rows.filter(r=>r.slot.startsWith('FM'));
   if(instruments.length!==fm*(initial?4:1))return null;
   for(let i=0;i<fm;i++){
-    const track=instruments.filter(r=>r.slot==='FM'+(i+1));
+    const track=instruments.filter(r=>r.slot===state.channels[i]);
+    if(track.length!==(initial?4:1))return null;
     if(initial && (!track[0]?.fmPatch || track[1]?.mnemonic!=='OCTAVE' ||
        track[2]?.mnemonic!=='GATE'))return null;
     const row=track.at(-1);
-    if(row?.durationTicks!==3 || (rest?row.mnemonic!=='REST':row.fmGate?.factor!==192))return null;
+    if(row?.durationTicks!==3 || (rest?row.mnemonic!=='REST':row.fmGate?.factor!==state.gates[i]))return null;
   }
   state.next+=768/state.tempo;
   const [,attack,release,waiting,resume]=state.profile;
@@ -373,9 +403,7 @@ function alternatingPoll425(frame,slots,phrases) {
   const busy=state.ends[v]>nibble(poll);
   const bit=1<<v;
   slots.savedBusy=(slots.savedBusy&~bit)|(busy?bit:0);
-  // FM1 and FM2 precede OKI2. With both, one timer service intervenes.
-  const fmLead=fm===0?0:fm===1?7447:2*7447+570;
-  const latency=initial?3868:v===0?1762:3683+fmLead;
+  const latency=initial?3868:v===0?1762:3683+state.lead;
   const extra=(busy?44:0)+(change?904:0);
   state.ends[v]=nibble(poll+latency+extra)+2*length;
   if(!initial)state.phase=(state.phase+(state.rest?resume:attack)+extra)%42;

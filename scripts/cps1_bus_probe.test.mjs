@@ -396,3 +396,33 @@ test('SF2CE alternating Stop positions reflect FM work and mid-song tempo change
     }
   }
 });
+
+test('SF2CE alternating OKI stops with sparse FM tracks and mixed gates',()=>{
+  const single=[16], all=[16,24,40,56,128], late=[16,40,56,128];
+  function check(fm,gates,size,stops){
+    const {expected}=JSON.parse(execFileSync(process.execPath,
+      [probe,'--alternating425',String(size),'96',JSON.stringify(fm),'0',JSON.stringify(gates)]));
+    const commands=[];
+    for(const [i,u] of [0,8,16,24,32,40,48,56,104,112,120,128].entries()){
+      const mask=1<<(i%2);
+      if(stops.includes(u))commands.push([u,mask*8]);
+      for(let pair=0;pair<2;pair++)commands.push([u,139],[u,mask*16]);
+    }
+    assert.deepEqual(expected,commands,JSON.stringify({fm,gates,size}));
+  }
+  for(const [fm,short,long] of [
+    [[1],single,all],[[2],single,all],[[8],single,single],[[1,2],all,all],
+    [[1,8],single,all],[[2,7],single,all],[[3,8],single,single]
+  ]){
+    check(fm,192,955,short);
+    check(fm,192,965,long);
+  }
+  for(const [gates,at951] of [
+    [64,single],[128,single],[255,all],[[64,128],single],[[128,192],late],[[192,128],late]
+  ]){
+    check([1,2],gates,951,at951);
+    check([1,2],gates,952,all);
+    check([1,8],gates,959,single);
+    check([1,8],gates,960,all);
+  }
+});
