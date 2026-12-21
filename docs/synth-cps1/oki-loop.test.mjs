@@ -142,6 +142,35 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
     globalThis.currentFrame=0;
     globalThis.sampleRate=48000;
   });
+  await t.test('a pending drum follows the shared shift even when the render pause differs',()=>{
+    const rom=new Uint8Array(0x40000);
+    rom.set([0,16,0,0,16,62],8);
+    for(const skew of [-256,0,128]){
+      const audio=new Processor();
+      const send=data=>audio.port.onmessage({data});
+      const render=n=>{
+        audio.process([],[[new Float32Array(n),new Float32Array(n)]]);
+        globalThis.currentFrame+=n;
+      };
+      globalThis.currentFrame=0;
+      send({rom,epoch:1});
+      send({sequenceFrame:640,batch:{commands:[129,16]}});
+      render(128);
+      send({auditionPaused:true});
+      const phase=audio.chip.phase;
+      render(8704);
+      assert.equal(audio.chip.phase,phase);
+      assert.equal(audio.chip.readStatus()&15,0);
+      send({auditionPaused:false,sequenceShift:8704+skew});
+      render(512+skew);
+      assert.equal(audio.chip.readStatus()&15,0);
+      render(1);
+      assert.equal(audio.chip.readStatus()&15,1);
+      assert.equal(audio.sequence.pending.length,0);
+      messages.length=0;
+    }
+    globalThis.currentFrame=0;
+  });
   await t.test('a queued END keeps effect restarts alive and a following stop cannot be overtaken',async()=>{
     for(const version of ['2.00','4.25'])for(const voices of [[1],[4,3,2,1]])for(const interrupt of ['none','resume','stop']){
       globalThis.currentFrame=0;

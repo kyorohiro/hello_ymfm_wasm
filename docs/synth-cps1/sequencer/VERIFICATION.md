@@ -5499,3 +5499,24 @@ frames at both rates, reproducing the prequeued test. All 32 divider
 phases matched the rendered frame count since reset. These measurements
 end at chip start. They exclude DAC and device latency and do not test
 pausing between a command's arrival and its scheduled start.
+
+### Pause before a queued drum
+
+The same browser script clicks Pause on receipt of the OKI worklet's
+acknowledgement for hits 1, 3 and 8, then clicks Resume after 180 ms.
+At 44100 and 48000 Hz all six pauses crossed the original target with
+one batch pending. No voice started during a pause. The chip's frame
+count stayed constant. The pending target moved once by the shared
+score shift and each drum started once at the new frame. All 16 starts
+in these two plays were on schedule. In a separate run per rate, Stop
+during the first pause emptied the queue and no voice started through
+160 ms after Stop.
+
+The processor's frozen interval and the host's shift can differ. For
+hit 3 at 48000 Hz one run froze 8704 frames and shifted 8448. Another
+run at 44100 Hz froze 7808 and shifted 8064. The difference changes
+the number of active divider frames before the hit, even with zero
+error against the shifted score target. The worklet test also injects
+−256, 0 and +128 frames of shift relative to a fixed freeze. These
+values are examples, not bounds. Whether FM and OKI freeze on the
+same render quantum requires a paired measurement.

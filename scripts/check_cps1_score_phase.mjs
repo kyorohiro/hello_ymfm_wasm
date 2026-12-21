@@ -15,9 +15,12 @@ function instrument(source){
           if(d.batch?.commands?.length){
             this.port.postMessage({probe:{kind:'arrival',frame:currentFrame,target:d.sequenceFrame,sent:d.sent,commands:d.batch.commands}});
           }
-          if(d.auditionPaused!==undefined)
-            this.port.postMessage({probe:{kind:d.auditionPaused?'pause':'resume',frame:currentFrame,shift:d.sequenceShift}});
           receive(e);
+          if(d.auditionPaused!==undefined)
+            this.port.postMessage({probe:{kind:d.auditionPaused?'pause':'resume',frame:currentFrame,shift:d.sequenceShift,
+              age:this.age,pending:this.sequence.pending.map(item=>item.sequenceFrame)}});
+          if(d.epoch!==undefined && !d.rom)
+            this.port.postMessage({probe:{kind:'stop',frame:currentFrame,pending:this.sequence.pending.length}});
         };
         const chip=this.chip, render=chip.processFrames.bind(chip), start=chip.startVoice.bind(chip);
         chip.processFrames=n=>{
@@ -43,10 +46,11 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 let browser;
 try{
   browser=await chromium.launch();
-  for(const rate of [44100,48000])for(const feedback of [true,false]){
+  for(const rate of [44100,48000])for(const mode of ['queued','cancel','live','control']){
+    const feedback=mode!=='control';
     const page=await browser.newPage();
     await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
-    await page.addInitScript(({rate,feedback})=>{
+    await page.addInitScript(({rate,feedback,mode})=>{
       window.eventsOki=[];
       window.AudioContext=class extends AudioContext {
         constructor(options){super({...options,sampleRate:rate});}
@@ -63,37 +67,81 @@ try{
           this.port.addEventListener('message',event=>{
             const {data}=event;
             if(data.probe)eventsOki.push(data.probe);
+            // Act on the worklet acknowledgement, not a host-side timeout.
+            if(data.probe?.kind==='arrival'){
+              const hit=eventsOki.filter(e=>e.kind==='arrival').length;
+              if((mode==='queued' && [1,3,8].includes(hit)) || (mode==='cancel' && hit===1)){
+                const button=document.querySelector('#seqPause');
+                button.click();
+                setTimeout(()=>mode==='cancel'?document.querySelector('#seqReset').click():button.click(),180);
+              }
+            }
             // Negative control: reproduce the prequeued test's missing busy feedback.
             if(!feedback && data.voices)event.stopImmediatePropagation();
           });
         }
       };
-    },{rate,feedback});
+    },{rate,feedback,mode});
     await page.goto('http://127.0.0.1:'+server.address().port+'/synth-cps1/index.html');
     await page.click('#seqMode');
     await page.selectOption('#seqFile','/sequences/bass-and-drums.seq');
     await page.check('#seqDriverOki');
     await page.click('#seqPlay');
     const wait=n=>page.waitForFunction(n=>eventsOki.filter(e=>e.kind==='start').length>=n,n,{timeout:8000});
-    await wait(2);
-    await page.click('#seqPause');
-    await page.waitForTimeout(180);
-    await page.click('#seqPause');
+    if(mode==='cancel'){
+      await page.waitForFunction(()=>eventsOki.some(e=>e.kind==='stop' && e.frame>eventsOki.find(p=>p.kind==='pause')?.frame),null,{timeout:4000});
+      await page.waitForTimeout(160);
+      const events=await page.evaluate(()=>eventsOki);
+      const arrival=events.find(e=>e.kind==='arrival');
+      const paused=events.find(e=>e.kind==='pause');
+      assert.deepEqual(paused.pending,[arrival.target]);
+      assert.ok(paused.frame<arrival.target);
+      assert.equal(events.findLast(e=>e.kind==='stop').pending,0);
+      assert.equal(events.filter(e=>e.kind==='start').length,0);
+      console.log({rate,mode,remaining:arrival.target-paused.frame});
+      await page.close();
+      continue;
+    }
+    if(mode!=='queued'){
+      await wait(2);
+      await page.click('#seqPause');
+      await page.waitForTimeout(180);
+      await page.click('#seqPause');
+    }
     await wait(8);
     const events=await page.evaluate(()=>eventsOki);
     const select=kind=>events.filter(e=>e.kind===kind);
     const arrivals=select('arrival'),starts=select('start');
-    const pause=select('pause').at(-1),resume=select('resume').at(-1);
-    const offsets=starts.map((s,i)=>s.frame-arrivals[i].target);
-    const stops=arrivals.filter(a=>a.commands[0]===8).length;
-    console.log({rate,feedback,delivery:arrivals.map(e=>e.frame-e.sent),lead:arrivals.map(e=>e.target-e.frame),
-      offsets,stops,paused:resume.frame-pause.frame,shift:resume.shift});
+    const pauses=select('pause');
+    assert.equal(pauses.length,mode==='queued'?3:1);
     assert.equal(arrivals.length,8);
     assert.deepEqual(starts.map(s=>s.phrase),[11,1,11,1,11,1,11,1]);
+    const offsets=starts.map((s,i)=>s.frame-arrivals[i].target);
+    const holds=pauses.map((pause,i)=>{
+      const resume=events.slice(events.indexOf(pause)+1).find(e=>e.kind==='resume');
+      assert.ok(resume);
+      assert.equal(resume.age,pause.age);
+      assert.ok(resume.shift>0);
+      if(mode==='queued'){
+        const hit=[0,2,7][i],target=arrivals[hit].target;
+        assert.ok(pause.frame<target && target<resume.frame);
+        assert.deepEqual(pause.pending,[target]);
+        assert.deepEqual(resume.pending,[target+resume.shift]);
+        offsets[hit]-=resume.shift;
+      }
+      assert.ok(starts.every(s=>s.frame<pause.frame || s.frame>=resume.frame));
+      // The common score clock shifts both chips. Port delivery can make
+      // the processor's frozen interval differ from that common shift.
+      const frozen=resume.frame-pause.frame;
+      return {lead:pause.pending.length ? pause.pending[0]-pause.frame : null,
+        frozen,shift:resume.shift,phaseOffsetFrames:resume.shift-frozen};
+    });
+    const stops=arrivals.filter(a=>a.commands[0]===8).length;
+    console.log({rate,mode,delivery:arrivals.map(e=>e.frame-e.sent),lead:arrivals.map(e=>e.target-e.frame),
+      offsets,stops,holds});
     for(const s of starts){
       const expected=(s.age*1000000%(132*rate))/(132*rate);
       assert.ok(Math.abs(expected-s.phase)<1e-9);
-      assert.ok(s.frame<=pause.frame || s.frame>=resume.frame);
     }
     assert.equal(stops,feedback?0:7);
     assert.deepEqual(offsets,arrivals.map(a=>a.commands[0]===8?Math.round(160*rate/3579545):0));
