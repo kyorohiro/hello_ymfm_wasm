@@ -110,12 +110,8 @@ export class Cps1Score {
     return this.#tracks.every(([slot])=>slot.startsWith('FM'));
   }
 
-  get okiOnly() {
-    return this.#tracks.every(([slot])=>slot.startsWith('OKI'));
-  }
-
-  get resting() {
-    return !this.ended && this.#tracks.every(([,track])=>track.ended || track.resting);
+  get tiePending() {
+    return this.#tracks.some(([,track])=>!track.ended && track.tiePending);
   }
 
   get ended() {

@@ -1464,3 +1464,16 @@ test('rest recovery keeps held channels, short gaps and deliberate pauses intact
   clock.reset();
   assert.equal(clock.frame(0),Math.round(1.37*48000));
 });
+
+test('mixed drum attacks cannot recover through a held FM note',()=>{
+  const context={sampleRate:48000,currentTime:0};
+  const clock=sequenceClock(context);
+  const start=clock.frame(0,[{register:8,value:121}]);
+  context.currentTime=0.3;
+  const late=clock.frame(176);
+  assert.ok(late>start+176*48);
+  assert.equal(clock.frame(512,[],true),late+(512-176)*48);
+  // A release in this batch is not a gap before the batch.
+  assert.equal(clock.frame(768,[{register:8,value:1}],true),late+(768-176)*48);
+  assert.equal(clock.frame(1024,[],true),start+1024*48);
+});

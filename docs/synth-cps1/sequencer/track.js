@@ -55,10 +55,7 @@ export class Cps1Track {
     };
   }
 
-  get resting() {
-    const {wait,noteCode,noteFlags}=this.#state;
-    return wait>0 && noteCode===null && !(noteFlags&0xc0);
-  }
+  get tiePending() { return !!(this.#state.noteFlags&0xc0); }
   get wait() { return this.#state.wait; }
 
   get gate() { return this.#state.gate; }

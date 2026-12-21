@@ -342,7 +342,7 @@ test('live FM release hints stop before another track can change tempo',()=>{
   assert.equal(plan('TRACK FM2\nREST 1\nTEMPO 96\nEND',true,'',2).gateMs,undefined);
 });
 
-test('only a live mixed attack after a common rest with idle OKI can recover time',()=>{
+test('mixed attacks can recover after a finished sample without REST, unless tied',()=>{
   function next(other,options={}) {
     const score=load('TRACK FM1\nTEMPO 48\nREST 1\nNOTE 1, 1\nEND\nTRACK OKI1\n'+other+'\nEND');
     const clock=new PlaybackClock();
@@ -359,7 +359,9 @@ test('only a live mixed attack after a common rest with idle OKI can recover tim
     assert.fail('missing attack');
   }
   assert.equal(next('REST 1'),true);
-  assert.equal(next('NOTE 2, 1'),false);
+  assert.equal(next('NOTE 2, 1'),true);
+  assert.equal(next('TOGGLE_TIE\nNOTE 2, 1'),false);
+  assert.equal(next('NOTE 2, 1',{okiIdle:false}),false);
   assert.equal(next('REST 1',{effectMask:1}),false);
   assert.equal(next('REST 1',{okiIdle:false}),false);
   assert.equal(next('REST 1',{live:false}),false);

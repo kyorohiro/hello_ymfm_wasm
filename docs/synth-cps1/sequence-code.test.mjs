@@ -619,7 +619,7 @@ test('4.25 drum recovery needs idle feedback for every voice and the current tic
     await song.play();
     await until(()=>song.getState().ended);
     assert.equal(gaps.length,2,feedback);
-    assert.equal(gaps[1],feedback==='idle',feedback);
+    assert.equal(gaps[1],feedback==='idle' || feedback==='mixed',feedback);
   }
 });
 

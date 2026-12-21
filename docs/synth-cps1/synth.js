@@ -285,6 +285,10 @@ function sequenceAudio(positions) {
     frame,
     planned:ms=>clock?.planned(ms),
     renderFrame:()=>Math.round(context.currentTime*context.sampleRate),
+    leadMs(ms){
+      const target=clock?.planned(ms);
+      return Number.isFinite(target) && context.state==='running' ? target*1000/context.sampleRate-context.currentTime*1000 : 0;
+    },
     async prepare() {
       await startAudio();
       if (!seqFm) {

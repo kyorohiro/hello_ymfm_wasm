@@ -5710,3 +5710,36 @@ several attacks may be needed. The clock cannot recover during a
 held key, including sustained legato. Release tails may overlap
 sooner. Mixed scores still require a shared rest. These are host
 scheduling checks, not measurements of Z80 execution.
+
+### Mixed attacks without REST
+
+Run `node scripts/check_cps1_score_phase.mjs --mixed`. The panel plays
+seven FM1 and OKI1 attacks 512 ms apart at TEMPO 24 with no REST.
+Block the UI for 620 ms on the first OKI start (2.00) or FM attack
+(4.25). Compare the rendered key edges, OKI Stop bytes and sample
+starts to the first FM attack. Before this change 2.00 at 44.1 kHz
+retained 20753–20754 frames of delay through the last attack.
+
+| Driver | Hz | FM attack delay in output frames |
+| --- | --- | --- |
+| 2.00 | 44100 | 0, 14147, 7797, 1446, 0, 0, 0 |
+| 4.25 | 44100 | 0, 14147, 7797, 1446, 0, 0, 0 |
+| 2.00 | 48000 | 0, 16032, 9120, 2208, 0, 0, 0 |
+| 4.25 | 48000 | 0, 15520, 8608, 1696, 0, 0, 0 |
+
+The delay depends on host scheduling. All 28 FM gates lasted 176 ms
+within one frame. All 14 early Stops coincided with FM Key On, followed
+by the sample 16 ms later within one frame. All 14 later-driver samples
+started on the FM frame. The regression requires recovery within one
+frame by attack six.
+
+Both playback paths allow recovery at an attack when no FM key remains
+held, the latest OKI report is idle, no effect owns a slot and there is
+no pending tie or deferred start. The panel can otherwise run ahead of
+the worklet and repeatedly see a busy voice. With more than 160 ms of
+lead and no intermediate update or active effect, it rechecks pending
+OKI feedback every 16 ms while retaining the original deadline. These
+are browser scheduling choices. The Code worker shares the recovery
+rules but does not wait for browser feedback in this way. The measured
+times apply to the panel. With overlapping gates or continuous sample
+playback, the clock can still remain late.

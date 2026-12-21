@@ -171,16 +171,17 @@ export class PlaybackClock extends AuditionClock {
       return update;
     }
     const options={driverUpdate:true,sameTick:this.#sameTick};
-    // Sample the outgoing rests before fetching the next set of notes.
-    const idle=live && !single && !effectMask && okiIdle;
-    // For FM-only scores sequenceClock also checks the actual key mask.
-    const fmRecoveryAllowed=idle && (score.resting || (score.driverGates && score.fmOnly));
+    // Sample before fetching new notes. sequenceClock also checks the
+    // dispatched FM key mask, so a short gate can free a mixed score
+    // even when no track explicitly executes REST.
+    const recover=live && !single && score.driverGates && okiIdle && !effectMask
+      && !this.#starts.length && !score.tiePending;
     const frame = single ? score.stepInstruction(options) : score.stepTick(options);
     if (!frame) return null;
-    if(fmRecoveryAllowed) frame.fmRecoveryAllowed=true;
-    if(idle && score.okiOnly){
+    if(recover){
+      frame.fmRecoveryAllowed=true;
       if(score.version==='4.25')frame.okiIdleGap=true;
-      if(this.#earlyOki && !this.#starts.length)frame.okiStopGap=true;
+      if(this.#earlyOki)frame.okiStopGap=true;
     }
     const releases = [];
     const times = frame.updates && new Map();

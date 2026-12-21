@@ -122,7 +122,8 @@ let browser;
 try{
   browser=await chromium.launch();
   const drums=process.argv.includes('--drums');
-  const gaps=process.argv.includes('--gaps');
+  const mixed=process.argv.includes('--mixed');
+  const gaps=mixed || process.argv.includes('--gaps');
   const cases=gaps ? ['early','fm'].map(mode=>({mode,stall:620})) : drums ? [true,false].map(rest=>({mode:'queued',stall:720,rest})) : process.argv.includes('--stalls') ?
     [90,320].map(stall=>({mode:'queued',stall})) :
     ['queued','cancel','live','control'].map(mode=>({mode,stall:0}));
@@ -200,15 +201,43 @@ try{
     if(gaps){
       const early=mode==='early';
       if(early)await page.selectOption('#seqVersion','2.00');
-      const track=early?'TRACK OKI1':'TRACK FM1';
-      await page.fill('#seqText',[track,'TEMPO 24','INSTR 1',...(early?[]:['GATE 128']),
-        ...Array(6).fill(early?'NOTE 13, 1':'NOTE 1, 1'),'END'].join('\n'));
+      if(mixed){
+        await page.fill('#seqText',['TRACK FM1','TEMPO 24','INSTR 1','GATE 128',
+          ...Array(7).fill('NOTE 1, 1'),'END','TRACK OKI1','INSTR 1',
+          ...Array(7).fill(early?'NOTE 13, 1':'NOTE 12, 1'),'END'].join('\n'));
+      }else{
+        const track=early?'TRACK OKI1':'TRACK FM1';
+        await page.fill('#seqText',[track,'TEMPO 24','INSTR 1',...(early?[]:['GATE 128']),
+          ...Array(6).fill(early?'NOTE 13, 1':'NOTE 1, 1'),'END'].join('\n'));
+      }
     }
     await page.check('#seqDriverOki');
     await page.click('#seqPlay');
     const wait=n=>page.waitForFunction(n=>eventsOki.filter(e=>e.kind==='start').length>=n,n,{timeout:8000});
     if(gaps){
       const early=mode==='early';
+      if(mixed){
+        await wait(7);
+        await page.waitForFunction(()=>keysFm.length>=14,null,{timeout:5000});
+        const {events,edges}=await page.evaluate(()=>({events:eventsOki,edges:keysFm}));
+        const hits=events.filter(e=>e.kind==='start'),stops=events.filter(e=>e.kind==='stopByte');
+        const keys=edges.filter(e=>e.on);
+        assert.equal(hits.length,7);
+        assert.equal(keys.length,7);
+        assert.equal(edges.length,14);
+        assert.equal(stops.length,early?7:0);
+        const drift=keys.map((e,i)=>e.frame-keys[0].frame-Math.round(rate*0.512*i));
+        const offsets=hits.map((e,i)=>e.frame-keys[i].frame);
+        const gates=keys.map((e,i)=>edges[2*i+1].frame-e.frame);
+        console.log({rate,early,drift,offsets,gates});
+        assert.ok(gates.every(n=>Math.abs(n-rate*0.176)<=1));
+        assert.ok(offsets.every(n=>Math.abs(n-(early?rate*0.016:0))<=1));
+        stops.forEach((e,i)=>assert.equal(e.frame,keys[i].frame));
+        assert.ok(drift[1]>0 && drift.every(n=>n>=-1));
+        assert.ok(drift.slice(-2).every(n=>Math.abs(n)<=1),'mixed score stayed late');
+        await page.close();
+        continue;
+      }
       if(early)await wait(6);
       else await page.waitForFunction(()=>keysFm.length>=12,null,{timeout:7000});
       const {events,edges}=await page.evaluate(()=>({events:eventsOki,edges:keysFm}));
