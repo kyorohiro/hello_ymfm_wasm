@@ -116,11 +116,12 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 let browser;
 try{
   browser=await chromium.launch();
-  const cases=process.argv.includes('--stalls') ?
+  const drums=process.argv.includes('--drums');
+  const cases=drums ? [true,false].map(rest=>({mode:'queued',stall:720,rest})) : process.argv.includes('--stalls') ?
     [90,320].map(stall=>({mode:'queued',stall})) :
     ['queued','cancel','live','control'].map(mode=>({mode,stall:0}));
-  for(const rate of [44100,48000])for(const {mode,stall} of cases){
-    const queuedHits=[0,2,7];
+  for(const rate of [44100,48000])for(const {mode,stall,rest} of cases){
+    const queuedHits=drums?[0]:[0,2,7];
     const feedback=mode!=='control';
     const page=await browser.newPage();
     await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
@@ -176,6 +177,12 @@ try{
     await page.goto('http://127.0.0.1:'+server.address().port+'/synth-cps1/index.html');
     await page.click('#seqMode');
     await page.selectOption('#seqFile','/sequences/bass-and-drums.seq');
+    if(drums){
+      const source=await page.inputValue('#seqText');
+      const pattern=source.slice(source.indexOf('drums:'));
+      await page.fill('#seqText','TRACK OKI1\n    TEMPO '+(rest?48:24)+'\n'+
+        (rest?pattern:pattern.replaceAll('    REST 1\n','')));
+    }
     await page.check('#seqDriverOki');
     await page.click('#seqPlay');
     const wait=n=>page.waitForFunction(n=>eventsOki.filter(e=>e.kind==='start').length>=n,n,{timeout:8000});
@@ -201,7 +208,7 @@ try{
       await page.click('#seqPause');
     }
     await wait(8);
-    if(stall)await page.waitForFunction(n=>keysFm.length>=24 && blocks.length===n,queuedHits.length,{timeout:3000});
+    if(stall && !drums)await page.waitForFunction(n=>keysFm.length>=24 && blocks.length===n,queuedHits.length,{timeout:3000});
     const events=await page.evaluate(()=>eventsOki);
     const select=kind=>events.filter(e=>e.kind===kind);
     const arrivals=select('arrival'),starts=select('start');
@@ -231,7 +238,13 @@ try{
     });
     const stops=arrivals.filter(a=>a.commands[0]===8).length;
     const fmMinusOki=await compareBoundaries(page,pauses.length);
-    if(stall){
+    if(drums){
+      const drift=starts.map((start,i)=>start.frame-holds[0].shift-arrivals[0].target-Math.round(i*0.512*rate));
+      console.log({rate,rest,drift});
+      assert.equal(drift[0],0);
+      assert.ok(drift[1]>rate*0.05,'second drum must actually miss its target');
+      assert.ok(drift.slice(2).every(n=>Math.abs(n)<=1),'drums stayed late after idle feedback');
+    }else if(stall){
       const {edges,blocks,fm}=await page.evaluate(()=>({edges:keysFm,blocks:window.blocks,
         fm:renderEdges.filter(e=>e.chip==='fm')}));
       assert.equal(edges.length,24);

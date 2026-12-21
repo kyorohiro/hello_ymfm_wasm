@@ -172,10 +172,14 @@ export class PlaybackClock extends AuditionClock {
     }
     const options={driverUpdate:true,sameTick:this.#sameTick};
     // Sample the outgoing rests before fetching the next set of notes.
-    const afterRest=live && !single && !effectMask && okiIdle && score.resting;
+    const idle=live && !single && !effectMask && okiIdle;
+    const afterRest=idle && score.resting;
     const frame = single ? score.stepInstruction(options) : score.stepTick(options);
     if (!frame) return null;
     if(afterRest) frame.afterRest=true;
+    // 4.25 starts the sample in this update. With no FM tracks, idle
+    // feedback also covers short samples between consecutive NOTE rows.
+    if(idle && score.version==='4.25' && score.okiOnly) frame.okiIdleGap=true;
     const releases = [];
     const times = frame.updates && new Map();
     // Instruction stepping can jump across several wait-only ticks.

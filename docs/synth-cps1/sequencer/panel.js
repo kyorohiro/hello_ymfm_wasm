@@ -484,7 +484,7 @@ export function setupSequencer($, audio) {
           }
         }
         const scheduled=scheduleGates(writes,frame);
-        at=playing ? audio.frame?.(frame.timeMs,scheduled) : undefined;
+        at=playing ? audio.frame?.(frame.timeMs,scheduled,frame.okiIdleGap && okiCommands[0]>=128) : undefined;
         if (slots && port) fmPort = port;
         if (writes.length) {
           postFmSequence(port,scheduled,at,okiCommands,frame.timeMs,slots?.firstPoll?.tied);

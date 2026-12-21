@@ -602,3 +602,23 @@ test('natural END retains looping OKI effects until the last stop or replay',asy
     song.stop();
   }
 });
+
+test('4.25 drum recovery needs idle feedback for every voice and the current ticket',async()=>{
+  for(const feedback of ['idle','other busy','missing','stale','mixed']){
+    const gaps=[];
+    const api=createSequenceApi({
+      prepare(){},stop(){},error:assert.fail,
+      write(writes,commands,ticket,loops,retries,ms,tied,stop,oneShot,okiIdleGap){
+        if(!commands.length)return;
+        gaps.push(!!okiIdleGap);
+        if(feedback!=='missing')api.reportOki(feedback==='stale'?ticket-1:ticket,feedback==='other busy'?2:0);
+      }
+    });
+    const song=api.sequence.create('TRACK OKI1\nTEMPO 256\nINSTR 1\nNOTE 12, 1\nNOTE 12, 1\nEND'+
+      (feedback==='mixed'?'\nTRACK FM1\nNOTE 1, 1\nEND':''),{okiMode:'driver'});
+    await song.play();
+    await until(()=>song.getState().ended);
+    assert.equal(gaps.length,2,feedback);
+    assert.equal(gaps[1],feedback==='idle',feedback);
+  }
+});

@@ -5655,3 +5655,29 @@ The clock retains at least 16 ms of a longer scheduling gap and the
 usual two render quanta for delivery. Drift can persist on shorter
 rests, continuous lines, OKI-only songs or without driver feedback.
 Manual stepping and register traces keep their original score times.
+
+### OKI-only recovery between samples
+
+Run `node scripts/check_cps1_score_phase.mjs --drums`. Keep the OKI1
+part of bass-and-drums.seq at TEMPO 48, then remove REST and use TEMPO
+24 to keep the same 512 ms attack spacing. Block the UI for 720 ms
+after resuming the first queued hit. Subtract the pause shift and
+compare chip starts with the original clock. Before the change the
+44.1 kHz REST case retained 7599–7600 frames of delay through hit 8.
+
+| Hz | REST | Hit 2 delay (frames) | Hits 3–8 delay (frames) |
+| --- | --- | --- | --- |
+| 44100 | yes | 7856 | 0 |
+| 44100 | no | 7344 | 0 |
+| 48000 | yes | 8352 | 0 |
+| 48000 | no | 8096 | 0 |
+
+The second hit was already overdue. All 32 hits played in order with
+no Stop commands. The browser check also verifies the divider phase.
+The Code test covers missing, stale and nonzero busy reports.
+
+This scheduling policy applies to live 4.25 driver playback with only
+OKI tracks. A fresh sample select may recover time when all slots are
+idle and no effect owns a voice. No sample is cut to create that gap.
+The 2.00 driver separates Stop and start across updates and is excluded.
+Mixed scores still use the FM rest rule above.

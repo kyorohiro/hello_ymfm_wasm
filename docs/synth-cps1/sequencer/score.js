@@ -106,6 +106,10 @@ export class Cps1Score {
 
   get globalTranspose() { return this.#globalTranspose; }
 
+  get okiOnly() {
+    return this.#tracks.every(([slot])=>slot.startsWith('OKI'));
+  }
+
   get resting() {
     return !this.ended && this.#tracks.every(([,track])=>track.ended || track.resting);
   }

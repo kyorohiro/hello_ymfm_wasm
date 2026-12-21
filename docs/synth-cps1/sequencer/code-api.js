@@ -123,7 +123,7 @@ export function createSequenceApi(host) {
       const at=state==='playing' ? frame.timeMs : undefined;
       const refreshLoops=slots?.refreshLoops(frame,fading!==fade?.state.active);
       const scheduled=scheduleGates(writes,frame);
-      if ((commands.length || refreshLoops) && slots) host.write(scheduled,commands,slots.sent(),slots.loopPairs(score,fade?.state,state==='playing',fading && !fade.state.active),retries,at,slots.firstPoll?.tied);
+      if ((commands.length || refreshLoops) && slots) host.write(scheduled,commands,slots.sent(),slots.loopPairs(score,fade?.state,state==='playing',fading && !fade.state.active),retries,at,slots.firstPoll?.tied,undefined,undefined,frame.okiIdleGap && commands[0]>=128);
       else if (writes.length || commands.length) host.write(scheduled,commands,undefined,undefined,undefined,at);
       delay = frame.delay;
       if (score.ended) {

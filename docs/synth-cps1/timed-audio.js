@@ -215,7 +215,7 @@ export function sequenceClock(context){
   const now=()=>Math.round(context.currentTime*context.sampleRate);
   return {
     planned:ms=>base===undefined ? undefined : Math.round(base+ms*context.sampleRate/1000),
-    frame(ms,writes=[]){
+    frame(ms,writes=[],okiIdleGap=false){
       if(!Number.isFinite(ms))return;
       const offset=ms*context.sampleRate/1000;
       const current=pausedAt??now();
@@ -223,9 +223,9 @@ export function sequenceClock(context){
       // After a host stall, move only the unsent suffix, keeping even
       // short gate intervals intact. Reserve two render quanta for transit.
       if(ms!==lastMs){
-        // Repay lateness only at a new attack after a common rest. Keep
+        // Repay lateness only at a new attack after an idle gap. Keep
         // at least one driver update between previously sent audio and it.
-        if(!held && base>anchor && writes.some(w=>w.afterRest)){
+        if(!held && base>anchor && (okiIdleGap || writes.some(w=>w.afterRest))){
           const spare=Math.max(0,ms-lastMs-16)*context.sampleRate/1000;
           base=Math.max(anchor,base-spare);
         }

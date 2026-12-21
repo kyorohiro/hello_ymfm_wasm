@@ -280,7 +280,7 @@ let files;
 let pcmKeyboard=false;
 function sequenceAudio(positions) {
   let seqFm, seqStarting, seqPcm, seqRom, seqEpoch = 0, clock;
-  const frame=(ms,writes)=>Number.isFinite(ms) ? (clock??=sequenceClock(context)).frame(ms,writes) : undefined;
+  const frame=(ms,writes,okiIdleGap)=>Number.isFinite(ms) ? (clock??=sequenceClock(context)).frame(ms,writes,okiIdleGap) : undefined;
   return {
     frame,
     planned:ms=>clock?.planned(ms),
@@ -360,7 +360,7 @@ async function handleSequence(id, data) {
     else if (action === 'finishFm') codeAudio.finishFm(data.at);
     else if (action === 'pause') codeAudio.pause(data.paused);
     else if (action === 'write' && codePorts) {
-      const at=codeAudio.frame(data.at,data.writes);
+      const at=codeAudio.frame(data.at,data.writes,data.okiIdleGap);
       if (data.writes.length) postFmSequence(codePorts.fm,data.writes,at,data.commands,data.at,data.tiedLead);
       if (data.commands.length || data.loops) postSequence(codePorts.oki,{commands:data.commands,ticket:data.ticket,loops:data.loops,retries:data.retries,groupStop:data.groupStop,oneShot:data.oneShot},at);
     }
