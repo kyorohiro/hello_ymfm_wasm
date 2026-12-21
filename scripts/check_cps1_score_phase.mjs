@@ -83,7 +83,7 @@ function instrument(source){
         };
         const command=chip.command.bind(chip);
         chip.command=byte=>{
-          if(byte===8)this.port.postMessage({probe:{kind:'stopByte',frame:currentFrame+this.offset}});
+          if(byte===8)this.port.postMessage({probe:{kind:'stopByte',busy:chip.readStatus()&1,frame:currentFrame+this.offset}});
           return command(byte);
         };
         const reset=chip.reset.bind(chip);
@@ -123,6 +123,7 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 let browser;
 try{
   browser=await chromium.launch();
+  const busy=process.argv.includes('--busy');
   const drums=process.argv.includes('--drums');
   const code=process.argv.includes('--code');
   const attacks=process.argv.includes('--attacks');
@@ -130,7 +131,8 @@ try{
   const ties=(glide && !attacks) || process.argv.includes('--ties');
   const mixed=glide || ties || code || process.argv.includes('--mixed');
   const gaps=mixed || process.argv.includes('--gaps');
-  const cases=gaps ? ['early','fm'].flatMap(mode=>(glide?[0,320,620]:(code || ties)?[0,620]:[620]).map(stall=>({mode,stall}))) : drums ? [true,false].map(rest=>({mode:'queued',stall:720,rest})) : process.argv.includes('--stalls') ?
+  const cases=busy ? ['early','busy'].flatMap(mode=>[0,160,320].map(stall=>({mode,stall}))) :
+    gaps ? ['early','fm'].flatMap(mode=>(glide?[0,320,620]:(code || ties)?[0,620]:[620]).map(stall=>({mode,stall}))) : drums ? [true,false].map(rest=>({mode:'queued',stall:720,rest})) : process.argv.includes('--stalls') ?
     [90,320].map(stall=>({mode:'queued',stall})) :
     ['queued','cancel','live','control'].map(mode=>({mode,stall:0}));
   for(const rate of [44100,48000])for(const {mode,stall,rest} of cases){
@@ -154,7 +156,7 @@ try{
             if(data?.boundary)renderEdges.push(data.boundary);
             if(data?.keyEdge)keysFm.push(data.keyEdge);
             if(data?.pitchEdge)pitchFm.push(data.pitchEdge);
-            if(stall && !blocks.length && (glide ? data?.pitchEdge?.r===0x30 && data.pitchEdge.v===48 : (mode==='early' && data?.probe?.kind==='start') ||
+            if(stall && !blocks.length && (glide ? data?.pitchEdge?.r===0x30 && data.pitchEdge.v===48 : (['early','busy'].includes(mode) && data?.probe?.kind==='start') ||
                 (mode==='fm' && data?.keyEdge?.on))){
               const start=ctx.currentTime;
               const end=performance.now()+stall;
@@ -199,7 +201,9 @@ try{
     await page.goto('http://127.0.0.1:'+server.address().port+'/synth-cps1/index.html');
     await page.waitForFunction(()=>document.querySelector("#seqFile")?.options.length>0);
     const early=mode==='early';
-    const pattern=['TRACK FM1','TEMPO 24','INSTR 1','GATE 128',
+    const hit=early?'NOTE 13, 1':'NOTE 12, 1';
+    const pattern=busy?['TRACK OKI1','TEMPO 96','INSTR 1',...Array(8).fill(hit),
+      ...Array(5).fill('REST 1'),...Array(4).fill(hit),'END'].join('\n'):['TRACK FM1','TEMPO 24','INSTR 1','GATE 128',
       ...(glide?['OCTAVE 3','TOGGLE_TIE','NOTE 13, 1','PORTAMENTO 24','NOTE 19, 1','NOTE 13, 1',
         'PORTAMENTO 0','TOGGLE_TIE',...Array(4).fill('NOTE 13, 1')]:ties?['OCTAVE 3','TOGGLE_TIE','NOTE 13, 1','NOTE 13, 1','BEND 64','NOTE 17, 1',
         'TOGGLE_TIE','BEND 0','NOTE 20, 1',...Array(3).fill('NOTE 13, 1')]:Array(7).fill('NOTE 1, 1')),
@@ -219,16 +223,41 @@ try{
         await page.fill('#seqText','TRACK OKI1\n    TEMPO '+(rest?48:24)+'\n'+
           (rest?part:part.replaceAll('    REST 1\n','')));
       }
-      if(gaps){
+      if(gaps || busy){
         if(early)await page.selectOption('#seqVersion','2.00');
         const track=early?'TRACK OKI1':'TRACK FM1';
-        await page.fill('#seqText',mixed?pattern:[track,'TEMPO 24','INSTR 1',...(early?[]:['GATE 128']),
+        await page.fill('#seqText',(mixed || busy)?pattern:[track,'TEMPO 24','INSTR 1',...(early?[]:['GATE 128']),
           ...Array(6).fill(early?'NOTE 13, 1':'NOTE 1, 1'),'END'].join('\n'));
       }
       await page.check('#seqDriverOki');
       await page.click('#seqPlay');
     }
     const wait=n=>page.waitForFunction(n=>eventsOki.filter(e=>e.kind==='start').length>=n,n,{timeout:8000});
+    if(busy){
+      await wait(12);
+      const events=await page.evaluate(()=>eventsOki);
+      const hits=events.filter(e=>e.kind==='start');
+      const stops=events.filter(e=>e.kind==='stopByte');
+      // The 4.25 busy path waits 160 Z80 clocks after Stop.
+      const delay=Math.round(rate*(early?0.016:160/3579545));
+      // The 900-byte kick lasts 237.6 ms. The long block lets it finish.
+      const active=i=>i!==0 && i!==8 && !(stall===320 && i===1);
+      const retriggers=hits.map((_,i)=>early || active(i));
+      const drift=hits.map((e,i)=>e.frame-hits[0].frame-Math.round(rate*0.128*(i<8?i:i+5))
+        -(!early && retriggers[i]?delay:0));
+      console.log({rate,early,code,stall,drift,stops:stops.length});
+      assert.equal(hits.length,12);
+      const repeated=hits.filter((_,i)=>retriggers[i]);
+      assert.equal(stops.length,repeated.length);
+      assert.deepEqual(stops.map(e=>e.busy),hits.flatMap((_,i)=>retriggers[i]?[Number(active(i))]:[]));
+      stops.forEach((e,i)=>assert.ok(Math.abs(repeated[i].frame-e.frame-delay)<=(early?1:0)));
+      assert.ok(drift.slice(1,8).every(d=>Math.abs(d-drift[1])<=1),'retrigger spacing changed');
+      assert.ok(drift.slice(8).every(d=>Math.abs(d)<=1));
+      if(!stall)assert.ok(drift.every(d=>Math.abs(d)<=1));
+      else assert.ok(drift[1]>0);
+      await page.close();
+      continue;
+    }
     if(gaps){
       if(mixed){
         await wait(7);

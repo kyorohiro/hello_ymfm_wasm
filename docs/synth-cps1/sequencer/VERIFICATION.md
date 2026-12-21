@@ -5861,3 +5861,30 @@ was 176 ms. OKI starts followed the corresponding FM pitch by 16 ms in
 
 This checks browser scheduling. It does not establish Z80 timing or
 cover an audio thread stall. No instruction is predicted across a fetch.
+
+### Continuous OKI retriggers across a UI stall
+
+Run `node scripts/check_cps1_score_phase.mjs --busy` and repeat with
+`--code`. The single OKI1 track at TEMPO 96 retriggers the bundled
+900-byte kick (237.6 ms) every 128 ms for eight hits, rests for five
+note lengths, then plays four more. Block the UI for 0, 160 or 320 ms
+on the first rendered start. The probe samples the chip's V1 busy bit
+immediately before every Stop and records the actual start frames.
+
+| Profile | Stop count for 0 / 160 / 320 ms | Stop to start |
+| --- | --- | --- |
+| 2.00 | 12 / 12 / 12 | 16 ms within one frame |
+| 4.25 | 10 / 10 / 9 | 160 clocks, two frames at both rates |
+
+The short stall leaves hit one busy when hit two replaces it. With
+the long stall the kick ends before hit two, so 4.25 omits that Stop.
+2.00 still sends it with V1 idle. For 4.25 subtract the two-frame
+dispatch cost only on busy retriggers when comparing score positions.
+
+In Chromium at 44100 and 48000 Hz, all 24 cases produced 12 starts.
+Hits two through eight kept their relative timing within one frame
+even when hit two was late. The first hit after the rest returned to
+the original grid within one frame. The player does not shorten
+active samples to erase accumulated lateness. An uninterrupted run
+without an idle gap may remain late. This test checks browser delivery,
+not Z80 execution or contention with effects on other voices.
