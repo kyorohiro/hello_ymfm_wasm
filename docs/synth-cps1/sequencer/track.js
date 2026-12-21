@@ -47,7 +47,7 @@ export class Cps1Track {
       ...(!this.#oki && ['2.00','3.50','4.25'].includes(this.#version) && {fmOctave:0}),
       ...(this.#relative && {vibratoIndex:null,vibratoRate:null,vibratoFlags:0}),
       pc: this.#entry, tick: 0, wait: 0, gate: 0, noteFlags: 0,
-      gateFactor: this.#okiDriver ? null : this.#oki ? 255 : 0,
+      gateFactor: this.#oki ? null : 0,
       ...(this.#okiDriver && {okiOctave:null,okiPan:0}),
       noteCode: null, loops: [null, null, null, null], ended: false,
       tempoRaw: null, instrument: null, volume: null, pan: null,
@@ -67,7 +67,7 @@ export class Cps1Track {
 
   getState() {
     const state = structuredClone(this.#state);
-    if (this.#okiDriver) state.okiTiePending = !!(state.noteFlags & 0x80);
+    if (this.#oki) state.okiTiePending = !!(state.noteFlags & 0x80);
     return state;
   }
 
@@ -99,12 +99,13 @@ export class Cps1Track {
       state.wait = row.durationTicks;
       state.noteFlags &= ~0x10;
       state.noteCode = (op & 31) || null;
-      if (!this.#okiDriver) state.gate = state.noteCode === null ? 0 : (state.wait * state.gateFactor) >> 8;
-      if (this.#relative && !this.#oki) {
+      if (!this.#oki) state.gate = state.noteCode === null ? 0 : (state.wait * state.gateFactor) >> 8;
+      if (this.#relative) {
         if (state.noteCode !== null) {
-          row.fmTiePending = !!(state.noteFlags & 0x80);
+          if (!this.#oki) row.fmTiePending = !!(state.noteFlags & 0x80);
+          else if (state.noteFlags & 128) row.okiPreview={tied:true,reason:'Tie · no sample retrigger'};
           state.noteFlags = (state.noteFlags & 127) | ((state.noteFlags & 64) << 1);
-          state.gate = state.noteFlags & 64 ? 0 : Math.ceil(state.wait * state.gateFactor / 256);
+          state.gate = this.#oki || (state.noteFlags & 64) ? 0 : Math.ceil(state.wait * state.gateFactor / 256);
         }
       } else if (this.#okiDriver || state.fmOctave !== undefined) {
         // Both track types use bit 0 for rest and bit 7 to suppress the next attack.

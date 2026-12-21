@@ -3,7 +3,7 @@ import {Cps1Score} from './score.js';
 import {PlaybackClock} from './audition-clock.js';
 import {dispatchTick} from './dispatch.js';
 import {playableSamples} from '../sample-view.js';
-import {okiStartBytes,replaySlots} from './oki-audition.js';
+import {okiStartBytes,OkiReplay5,replaySlots} from './oki-audition.js';
 
 async function fingerprint(bytes) {
   if (!bytes) return null;
@@ -19,6 +19,7 @@ export async function exportTrace(bytes, options, sampleBank, voice, attenuation
   const {version,base,headerAddress,fmInstrumentTable,okiInstrumentTable} = options;
   const score = Cps1Score.fromBinary(bytes,options);
   const phrases = playableSamples(sampleBank), audible = new Set(), clock = new PlaybackClock(options.okiMode==='driver' && version==='2.00');
+  const poll5=options.okiMode==='driver' && version.startsWith('5.') ? new OkiReplay5(sampleBank) : null;
   const slots = replaySlots(options.okiMode,version,sampleBank);
   const writes = [];
   let elapsed = 0, completed = 0, instructions = 0;
@@ -29,14 +30,17 @@ export async function exportTrace(bytes, options, sampleBank, voice, attenuation
     instructions += frame.instructions.length;
     if (instructions>100000) throw Error('Too many instructions. Reduce the tick window.');
     const sample = Math.round(elapsed*44.1);
+    poll5?.advance(Math.round(elapsed*44.1),writes);
     slots?.seek(sample);
-    for (const [item,{writes:fm,commands}] of dispatchTick(frame,audible,version,phrases,voice,attenuation,slots,options.okiMode)) {
+    for (const [item,{writes:fm,commands,request5}] of dispatchTick(frame,audible,version,phrases,voice,attenuation,slots,options.okiMode)) {
       const {slot,pc,mnemonic} = item;
       const origin = {sample,tick:frame.tick,pc,slot,mnemonic};
       for (const {register,value} of fm) writes.push({...origin,chip:'YM2151',register,value});
-      for (const value of commands) writes.push({...origin,chip:'MSM6295',register:0,value});
+      if(request5!==undefined)poll5.request(request5,commands,origin,origin.sample);
+      else for (const value of commands) writes.push({...origin,chip:'MSM6295',register:0,value});
       if (writes.length>50000) throw Error('Too many writes. Reduce the tick window.');
     }
+    if(poll5 && Number.isFinite(frame.delay))poll5.advance(Math.round((elapsed+frame.delay)*44.1),writes);
     elapsed += frame.delay;
     if (!frame.subtick && !frame.continuesTick) completed++;
   }

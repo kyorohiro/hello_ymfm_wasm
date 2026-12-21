@@ -35,7 +35,7 @@ export function dispatch(item, audible, version, phrases, voice, attenuation, sl
     writes.push(...silenceFmChannel(Number(slot.slice(2))-1));
   } else if (item.fmPreview?.writes && (audible.has(slot) || (version === '2.00' && ['VOL','PAN'].includes(mnemonic)))) {
     writes.push(...item.fmPreview.writes);
-  } else if (item.okiPreview?.phrase && phrases.includes(item.okiPreview.phrase)) {
+  } else if (item.okiPreview?.phrase != null && phrases.includes(item.okiPreview.phrase)) {
     if (item.okiStop) commands.push(okiStopByte(Number(slot.slice(3))));
     else if (item.okiStart) commands.push(item.okiPreview.selectByte,item.okiTrigger);
     else if (slots) {
@@ -820,6 +820,14 @@ function* dispatch350(frame,audible,phrases,voice,attenuation) {
 }
 
 export function* dispatchTick(frame,audible,version,phrases,voice,attenuation,slots,mode) {
+  if (version.startsWith('5.') && mode==='driver') {
+    for (const item of eventsForTick(frame)) {
+      if (item.okiTrigger!==undefined && phrases.includes(item.okiPreview.phrase))
+        yield [item,{commands:[item.okiPreview.selectByte,item.okiTrigger],writes:[],request5:Number(item.slot.slice(3))-1}];
+      else yield [item,dispatch(item,audible,version,phrases,voice,attenuation)];
+    }
+    return;
+  }
   if (version==='3.50' && mode==='driver')
     return yield* dispatch350(frame,audible,phrases,voice,attenuation);
   // A manual Step may have sent the first pair in a previous batch.

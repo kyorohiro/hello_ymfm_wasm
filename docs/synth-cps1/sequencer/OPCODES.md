@@ -32,6 +32,14 @@ The baseline is the [pinned VGMTrans V2 decoder and its tables](../REFERENCES.md
 | 1F | 1 in 5.x | SKIP_1F advances the data pointer. | No direct chip write. |
 | 20–FF | 0 | Upper three bits select duration (1–7); low five select rest (0) or note (1–31). | FM pitch/key events; OKI sample start and stop depend on revision and driver. |
 
+**5.00 and 5.02 OKI music.** NOTE selects
+`(noteCode - 1 + octaveOffset) & 127`, including phrase zero. INSTR
+does not select the sample. Incoming tie (flag bit 7) suppresses the
+request. NOTE then copies bit 6 into bit 7 even after suppression.
+REST preserves the tie. The tested gate and pitch controls did not
+alter the observed sample commands. VOL and MASTER_VOL determine
+the second start byte. See [busy polling and volume sweeps](VERIFICATION.md#oki-music-slots-in-500-and-502).
+
 In 1941 (2.00) $1A–$1F and in Magic Sword (3.50) and SF2CE (4.25) $1B–$1F have **no established operand length**.
 These values lie outside the measured tables. See the [Z80 handler checks](VERIFICATION.md#upper-control-tables-in-350-500-and-502). Linear disassembly emits the opcode alone as DB. Execution and
 reachable-image inspection stop at its address.

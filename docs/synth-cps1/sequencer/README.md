@@ -138,6 +138,31 @@ Tracks shows the command latch, not the running quadrant.
 In 3.50, TL_BIAS stores the operand and $1B–$1F are outside the table.
 See [driver checks](VERIFICATION.md#upper-control-tables-in-350-500-and-502).
 
+### OKI music in 5.00 and 5.02
+
+Choose **5.00** or **5.02**, enable **Driver slots** and keep the
+**Duet (example)** sample bank. Try the kick (phrase 11) on two slots.
+
+```text
+TRACK OKI1
+  TEMPO 256
+  VOL 8
+  NOTE 12, 1
+  NOTE 12, 1
+  END
+TRACK OKI2
+  VOL 7
+  NOTE 12, 1
+  END
+```
+
+In Code pass `{version:'5.02', okiMode:'driver'}`. Use VOL 0–8.
+Zero still triggers a sample. Larger values can select additional slots.
+**Queued** and `getTrace()` show start requests. Export the register
+trace to inspect the actual command order in offline chip replay,
+including stops before retriggers. The preview polls every 2 ms.
+See [MAME comparison and timing limits](VERIFICATION.md#oki-music-slots-in-500-and-502).
+
 ### 1941 2.00 driver slots
 
 In 2.00, step through `SKIP_BYTE $17` followed by `END`. The PC advances

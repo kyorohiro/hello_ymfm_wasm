@@ -388,7 +388,7 @@ async function handleSequence(id, data) {
     else if (action === 'write' && codePorts) {
       const at=codeAudio.frame(data.at,data.writes,data.okiIdleGap);
       if (data.writes.length) postFmSequence(codePorts.fm,data.writes,at,data.commands,data.at,data.tiedLead);
-      if (data.commands.length || data.loops) postSequence(codePorts.oki,{commands:data.commands,ticket:data.ticket,loops:data.loops,retries:data.retries,groupStop:data.groupStop,oneShot:data.oneShot},at);
+      if (data.commands.length || data.loops) postSequence(codePorts.oki,{commands:data.commands,ticket:data.ticket,loops:data.loops,retries:data.retries,groupStop:data.groupStop,oneShot:data.oneShot,requests5:data.requests5},at);
     }
     if (request && id === runId) worker?.postMessage({sequenceReply:request,value});
   } catch (error) {

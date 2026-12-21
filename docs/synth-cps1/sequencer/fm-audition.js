@@ -220,8 +220,13 @@ export function fm5Master(master=127) {
   return (((master&127)*2+1)*255)>>8;
 }
 
+// FM and OKI use the same BGM high-byte multiply before chip-specific scaling.
+export function bgmLevel5(volume,master) {
+  return (((volume ? volume+1 : 0)&255)*fm5Master(master))>>8;
+}
+
 export function fm5Levels(channel,record,volume=0,master) {
-  const level=(((volume ? volume+1 : 0)&255)*fm5Master(master))>>8;
+  const level=bgmLevel5(volume,master);
   return firstCarrierAlgorithm.map((threshold,i)=>{
     const raw=record[28+i];
     const fixed=(raw&128) || (record[7]&7)<threshold;

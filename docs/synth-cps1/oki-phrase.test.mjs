@@ -28,8 +28,8 @@ test('missing, terminated, truncated and out-of-range records are explicit', () 
   assert.match(note('4.25',source,Uint8Array.of(128,2,0,0,0,0,0,0,128,4,0,0)).reason,/Missing/);
   assert.throws(()=>readOkiInstrumentTable(Uint8Array.of(128,2)),/Incomplete/);
   assert.match(note('2.00','NOTE 2, 1').reason,/INSTR/);
-  assert.match(note('5.02','NOTE 1, 1').reason,/range/);
-  assert.match(note('5.00','OCTAVE 15\nNOTE 31, 1').reason,/range/);
+  assert.deepEqual(note('5.02','NOTE 1, 1'),{phrase:0,selectByte:128});
+  assert.deepEqual(note('5.00','OCTAVE 15\nNOTE 31, 1'),{phrase:10,selectByte:138});
   assert.match(note('4.25','INSTR 0\nNOTE 1, 1',Uint8Array.of(128,255,0,0)).reason,/range/);
 });
 

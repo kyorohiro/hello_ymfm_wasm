@@ -32,7 +32,8 @@ export function readOkiInstrumentTable(bytes) {
 export function previewOkiPhrase(version, state, table) {
   let phrase;
   if (version === '5.00' || version === '5.02') {
-    phrase = state.noteCode - 1 + octaveOffset(state.noteFlags);
+    phrase = (state.noteCode - 1 + octaveOffset(state.noteFlags)) & 127;
+    return {phrase,selectByte:128|phrase};
   } else {
     const instrument = state.instrument;
     if (instrument === null) return {reason:'Set INSTR to select a phrase'};

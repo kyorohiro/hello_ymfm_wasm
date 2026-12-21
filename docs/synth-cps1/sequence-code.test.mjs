@@ -252,7 +252,7 @@ test('4.25 driver mode shares OKI3 with effects and ignores stale end reports',a
   const batches=[];
   const api=createSequenceApi({prepare(){},stop(){},write:(_,commands,ticket)=>batches.push({commands,ticket})});
   const song=api.sequence.create({OKI3:[['REST',1],['INSTR',1],['NOTE',12,1],['NOTE',12,1],['END']]},{okiMode:'driver'});
-  assert.throws(()=>api.sequence.create(source,{version:'5.00',okiMode:'driver'}),/4.25/);
+  assert.throws(()=>api.sequence.create(source,{version:'5.00',okiMode:'invalid'}),/driver mode/);
   assert.throws(()=>song.effect(3,11),/Start/);
   await song.step();
   assert.throws(()=>song.effect(3,127),/Empty/);

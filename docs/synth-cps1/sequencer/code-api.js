@@ -26,10 +26,10 @@ export function createSequenceApi(host) {
     const {version='4.25',base=0x4000,voice=1,attenuation=1,sampleBank} = options;
     okiStartBytes(1,voice,attenuation);
     const mode=options.okiMode ?? 'manual';
-    if (mode!=='manual' && (mode!=='driver' || !['2.00','3.50','4.25'].includes(version)))
-      throw Error('OKI driver mode requires version 4.25, 3.50 or 2.00');
+    const poll5=mode==='driver' && version.startsWith('5.');
+    if (mode!=='manual' && mode!=='driver') throw Error('Expected manual or driver mode for OKI');
     const earlyOki=mode==='driver' && version==='2.00';
-    const slots=mode!=='driver' ? null : earlyOki ? new OkiSlots200() :
+    const slots=poll5 || mode!=='driver' ? null : earlyOki ? new OkiSlots200() :
       version==='3.50' ? new OkiSlots350() : new OkiSlots425();
     let fade=slots && version==='4.25' ? new MusicFade425() : null;
     const rom = sampleBank ?? createOkiAuditionRom();
@@ -112,13 +112,15 @@ export function createSequenceApi(host) {
       lastTime=frame.timeMs ?? 0;
       const fading=fade?.state.active;
       fade?.apply(frame);
-      const writes = [], commands = [], retries = [];
+      const writes = [], commands = [], retries = [], requests5=[];
       for (const [item,group] of dispatchTick(frame,audible,version,phrases,voice,attenuation,earlyOki ? null : slots,mode)) {
         const skipped = item.okiPreview?.tied ? 'tie' : group.blocked ? 'effect' : group.volumeSkipped ? 'volume' : null;
         if (!group.writes.length && !group.commands.length && !skipped) continue;
         writes.push(...group.writes);
+        if(group.request5!==undefined)requests5.push(group.request5);
         appendOkiBatch(commands,retries,group);
         trace.push({tick:item.tick ?? frame.tick,timeMs:item.timeMs ?? frame.timeMs,slot:item.slot,pc:item.pc,
+          ...(group.request5!==undefined && {request5:true}),
           mnemonic:skipped ? 'NOTE skipped · '+skipped : item.mnemonic,
           writes:group.writes,commands:group.commands});
       }
@@ -127,6 +129,7 @@ export function createSequenceApi(host) {
       const refreshLoops=slots?.refreshLoops(frame,fading!==fade?.state.active);
       const scheduled=scheduleGates(writes,frame);
       if ((commands.length || refreshLoops) && slots) host.write(scheduled,commands,slots.sent(),slots.loopPairs(score,fade?.state,state==='playing',fading && !fade.state.active),retries,at,slots.firstPoll?.tied,undefined,undefined,recoverOkiGap(frame,commands));
+      else if (requests5.length) host.write(scheduled,commands,undefined,undefined,undefined,at,undefined,undefined,undefined,undefined,requests5);
       else if (scheduled.length || commands.length) host.write(scheduled,commands,undefined,undefined,undefined,at);
       delay = frame.delay;
       if (score.ended) {

@@ -7,7 +7,7 @@ const signed = byte => byte == null ? null : (byte << 24) >> 24;
 // a shared transpose which may have been set on a different track.
 export function trackFields(track, globalTranspose) {
   const flags = track?.noteFlags;
-  const oki = track?.okiTiePending !== undefined;
+  const oki = track?.okiOctave !== undefined;
   const bit = mask => !track ? null : flags & mask ? 'On' : 'Off';
   return {
     'Instrument': track?.instrument,
@@ -47,17 +47,22 @@ export function explainEvent(item, result, version, driverSlots=false) {
     return '';
   }
   if (result.volumeSkipped) return 'VOL / MASTER_VOL outside OKI range · note skipped';
-  if (op==='MASTER_VOL' && version?.startsWith('5.')) return 'Shared gain stored for next FM notes';
+  if (op==='MASTER_VOL' && version?.startsWith('5.')) return driverSlots ? 'Shared gain stored for next FM and OKI notes' : 'Shared gain stored for next FM notes';
   if (version==='3.50' && op==='MASTER_VOL') return (item.priority ? 'Effect '+item.priority : 'BGM')
     +' · next FM carrier attenuation +'+Math.min(127,item.fmMasterAttenuation);
   if (version === '4.25' && op === 'MASTER_VOL') return driverSlots
     ? 'Shared level stored for next FM and OKI notes' : 'Shared level stored for next FM notes';
   if (driverSlots && version==='3.50' && op==='VOL' && slot.startsWith('OKI')) return 'Level stored for next OKI note';
+  if (driverSlots && version.startsWith('5.') && slot.startsWith('OKI')) {
+    if(op==='INSTR')return 'Phrase selected by octave and note';
+    if(op==='TOGGLE_TIE')return 'Tie suppresses the next trigger across rests';
+    if(['TRANSPOSE','BEND','PORTAMENTO','GATE'].includes(op))return 'No OKI pitch or timed stop';
+  }
   if (driverSlots && op === 'VOL' && slot.startsWith('OKI')) return 'Track level stored for next OKI note';
   if (result.blocked) return 'Effect owns this OKI voice · note skipped';
   if (fm?.reason || oki?.reason) return fm?.reason ?? oki.reason;
   if (fm?.writes) return 'Preview only · no active FM patch. Set a valid INSTR';
-  if (oki?.phrase) return 'Phrase '+oki.phrase+' · Empty in selected sample bank';
+  if (oki?.phrase!=null) return 'Phrase '+oki.phrase+' · Empty in selected sample bank';
   if (op === 'MASTER_VOL') return 'State only · master gain not implemented in audition';
   if (op === 'PAN' && ['3.50','5.00','5.02'].includes(version)) return 'PAN operand skipped by driver';
   if (op === 'TL_BIAS' && version==='3.50' && slot.startsWith('OKI')) return 'State only · level bias stored';

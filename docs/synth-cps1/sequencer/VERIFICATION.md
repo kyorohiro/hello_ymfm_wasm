@@ -6528,3 +6528,44 @@ The comparison excludes loader timing, host fades, concurrent BGM and
 effects, cross-channel LFO interactions and bus cycle spacing. The
 operator masks were valid multiples of eight. Other flag bits in +2
 and malformed key masks remain unverified.
+
+### OKI music slots in 5.00 and 5.02
+
+Run `python3 -B scripts/probe_cps1_oki5.py /path/to/roms` from the project
+root with local MAME and the [identified programs](#upper-control-tables-in-350-500-and-502).
+The harness calls the original track and status routines in temporary
+copies of qtono2j ($0673, $0143) and megaman ($067D, $0150). It supplies
+busy bits on reads of $F002 and compares each write there by scan index,
+order and byte against the score, dispatcher and OkiPoll5. All 128 IDs
+are available in the probe. Song gain is 255 and $D031 starts at 254.
+
+| Synthetic input | Scans per program | Matching bytes per program |
+| --- | ---: | ---: |
+| Four simultaneous requests and busy retriggers | 16 | 22 |
+| ID zero, octave wrap, tie across rest, pitch controls and missing acknowledgement | 6 | 11 |
+| VOL 0–255 at initial master | 256 | 512 |
+| MASTER_VOL 0–255 with VOL 8 | 256 | 512 |
+| Total | 534 | 1,057 |
+
+Both programs matched all 2,114 bytes combined. Each slot has eight
+bytes at $D180 + 8 × index. The scan visits OKI1 through OKI4 and issues
+at most one stop or start pair. A pending request on a busy slot sends
+`8 << index` and waits for another scan. An idle slot gets the start
+pair. Busy on the following scan confirms playback and lets the scan
+continue to the next slot. Missing confirmation causes a stop and retry.
+Once confirmed, a clear busy bit frees the slot. A very short sample
+can repeatedly miss confirmation. Stop clears pending preview requests.
+
+For BGM, use the [FM gain arithmetic](#fm-instruments-and-levels-in-500-and-502).
+The start bytes are `$80 | phrase` and `($10 << index) | ((8 - level) & 255)`
+with zero-based index and level equal to the high byte of stored VOL
+times shared gain. VOL 0 still starts with attenuation 8. Values above
+the usual 0–8 range can set extra voice bits through subtraction wrap.
+
+In qtono2j the IRQ at $0038 increments $D000. Every eighth increment
+advances $D003 for the track update at $01DE. The loop at $0138 checks
+$D000 for polling. Preview uses eight scans per estimated 16 ms update.
+[ROM-free tests](../oki5.test.mjs) cover the preview boundary where
+polling precedes a simultaneous NOTE. The probe controls status and
+call order. Actual IRQ spacing, natural sample end timing, bank changes,
+host fades, song loading and concurrent effect priority remain open.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {fm5Patch, fm5Levels, fm5Master, masterAttenuation350, fm200Patch, fm200Levels, fm200Route, readFm32Table, fm425KeyMask, fm425Patch, fm350VolumeWrites, fm425VolumeWrites, readFm425Table} from './fm-audition.js';
+import {fm5Patch, fm5Levels, fm5Master, bgmLevel5, masterAttenuation350, fm200Patch, fm200Levels, fm200Route, readFm32Table, fm425KeyMask, fm425Patch, fm350VolumeWrites, fm425VolumeWrites, readFm425Table} from './fm-audition.js';
 import {okiAttenuation350, okiAttenuation425, previewOkiPhrase, readOkiInstrumentTable} from './oki-phrase.js';
 import {fmBasePitch, fmTargetPitch, previewFmNote, slideWrites} from './fm-note.js';
 import {Cps1Track} from './track.js';
@@ -285,6 +285,11 @@ export class Cps1Score {
           if (row.mnemonic === 'NOTE' && slot.startsWith('OKI') && !row.okiPreview) {
             const state = track.getState();
             row.okiPreview = previewOkiPhrase(this.#version, state, this.#okiTable);
+            if (this.fractionalGates) {
+              const level=bgmLevel5(state.volume,this.#fmMaster ?? 127);
+              row.okiTrigger=(0x10 << (Number(slot.slice(3))-1)) | ((8-level)&255);
+              row.okiAttenuation=row.okiTrigger&15;
+            }
             if (this.#version === '2.00') {
               // 1941 ORs the entire 8-bit difference into the voice mask.
               row.okiTrigger = (0x10 << (Number(slot.slice(3))-1)) | ((8-(state.volume ?? 8))&255);

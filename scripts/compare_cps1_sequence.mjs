@@ -8,7 +8,7 @@ import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
 import {PlaybackClock} from '../docs/synth-cps1/sequencer/audition-clock.js';
 import {dispatchTick,duetTable} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {demoFmBank,demoLfoBank} from '../docs/synth-cps1/sequencer/fm-audition.js';
-import {createOkiAuditionRom,okiStartBytes,replaySlots} from '../docs/synth-cps1/sequencer/oki-audition.js';
+import {createOkiAuditionRom,okiStartBytes,OkiReplay5,replaySlots} from '../docs/synth-cps1/sequencer/oki-audition.js';
 import {playableSamples} from '../docs/synth-cps1/sample-view.js';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -37,6 +37,7 @@ export function scoreWrites(input,{version='4.25',base=0x4000,headerAddress=base
   const bytes=typeof input==='string'?assembleSong(input,options):input;
   const score=Cps1Score.fromBinary(bytes,options), clock=new PlaybackClock(okiMode==='driver' && version==='2.00');
   const audible=new Set(), phrases=playableSamples(sampleBank), writes=[];
+  const poll5=okiMode==='driver' && version.startsWith('5.') ? new OkiReplay5(sampleBank) : null;
   const slots=replaySlots(okiMode,version,sampleBank);
   let ms=0, boundary=0;
   for(let count=0;(count<ticks || clock.hasUpdates) && !score.ended;){
@@ -44,11 +45,13 @@ export function scoreWrites(input,{version='4.25',base=0x4000,headerAddress=base
     const tick=frame.tick;
     if(!frame.subtick) count++;
     if(frame.fault) throw Error(frame.fault.slot+' '+frame.fault.message);
+    poll5?.advance(Math.round(ms*44.1),writes);
     slots?.seek(Math.round(ms*44.1));
-    for(const [item,{writes:fm,commands}] of dispatchTick(frame,audible,version,phrases,voice,attenuation,slots,okiMode)){
+    for(const [item,{writes:fm,commands,request5}] of dispatchTick(frame,audible,version,phrases,voice,attenuation,slots,okiMode)){
       const origin={sample:Math.round(ms*44.1),tick,pc:item.pc,slot:item.slot,mnemonic:item.mnemonic};
       for(const w of fm) writes.push({...origin,chip:'YM2151',...w});
-      for(const value of commands) writes.push({...origin,chip:'MSM6295',register:0,value});
+      if(request5!==undefined)poll5.request(request5,commands,origin,origin.sample);
+      else for(const value of commands) writes.push({...origin,chip:'MSM6295',register:0,value});
       if(writes.length>1000000) throw Error('Reduce the tick window');
     }
     const delay=frame.delay;
@@ -57,6 +60,7 @@ export function scoreWrites(input,{version='4.25',base=0x4000,headerAddress=base
       onTick(score.getState(),clock.tempo,ms,writes.slice(boundary));
       boundary=writes.length;
     }
+    if(poll5 && Number.isFinite(frame.delay))poll5.advance(Math.round((ms+frame.delay)*44.1),writes);
     ms+=delay;
     if(!Number.isFinite(ms) && tick+1<ticks && !score.ended) throw Error('Tempo stopped before requested tick');
   }

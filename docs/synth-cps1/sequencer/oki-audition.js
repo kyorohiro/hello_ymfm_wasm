@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {Oki6295AudioEngine} from '../../js/okim6295audioengine.js';
 import {createKit} from '../kit.js';
 
 export function createOkiAuditionRom() {
@@ -263,7 +264,7 @@ export class OkiSlots200 extends OkiSlots425 {
 // between events. The audition worklet uses 1 MHz with pin 7 high.
 export function replaySlots(mode,version,rom) {
   if (mode === undefined || mode === 'manual') return;
-  if (mode === 'driver' && (version === '2.00' || version === '3.50')) return;
+  if (mode === 'driver' && (version === '2.00' || version === '3.50' || version.startsWith('5.'))) return;
   if (mode !== 'driver' || version !== '4.25') throw Error('OKI driver mode requires version 4.25');
   const ends = [0,0,0,0];
   class ReplaySlots extends OkiSlots425 {
@@ -350,5 +351,65 @@ export class OkiSlots350 extends OkiSlots425 {
     });
     this.busy &= ~mask;
     return mask ? [mask<<3] : [];
+  }
+}
+
+// 5.x scans in slot order. Only one slot may send a command per scan.
+// A start must be acknowledged busy on a later scan before it can finish.
+export class OkiPoll5 {
+  slots=Array(4).fill(null);
+  next=null;
+
+  request(index,pair,origin,frame=0,rate=44100) {
+    // Eight status scans per 16 ms preview update. Keep fractional frames.
+    if(this.next===null)this.next=frame+rate/500;
+    this.slots[index]={pair,origin,phase:1};
+  }
+
+  scan(busy) {
+    for(let i=0;i<4;i++){
+      const slot=this.slots[i];
+      if(!slot)continue;
+      const playing=busy&(1<<i);
+      if(slot.phase===3){
+        if(!playing)this.slots[i]=null;
+      }else if(slot.phase===2 && playing){
+        slot.phase=3;
+      }else{
+        const start=slot.phase===1 && !playing;
+        slot.phase=start?2:1;
+        return {commands:start?slot.pair:[8<<i],origin:slot.origin};
+      }
+    }
+  }
+}
+
+// Offline replay uses the same chip and polling state as the audio worklet.
+export class OkiReplay5 extends OkiPoll5 {
+  frame=0;
+  chip=new Oki6295AudioEngine({clock:0x80000000+1000000,outputSampleRate:44100});
+
+  constructor(rom) {
+    super();
+    this.chip.loadOki6295Rom(rom);
+  }
+
+  advance(end,writes) {
+    while(this.next!==null && Math.round(this.next)<=end){
+      const sample=Math.round(this.next);
+      this.chip.processFrames(sample-this.frame);
+      this.frame=sample;
+      const group=this.scan(this.chip.readStatus());
+      if(group)for(const value of group.commands){
+        this.chip.command(value);
+        writes.push({...group.origin,sample,chip:'MSM6295',register:0,value});
+      }
+      this.next=this.slots.some(Boolean) ? this.next+44100/500 : null;
+    }
+    if(this.next===null && end>this.frame){
+      // Keep the sample clock running over silent gaps without allocating PCM.
+      this.chip.phase=(this.chip.phase+(end-this.frame)*this.chip.clock/(132*44100))%1;
+      this.frame=end;
+    }
   }
 }

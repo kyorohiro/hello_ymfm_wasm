@@ -451,6 +451,13 @@ try {
   assert.match(await page.textContent('#seqTrace tbody'),/Vibrato/);
   for(const version of ['5.00','5.02']){
     await page.selectOption('#seqVersion',version);
+    await page.check('#seqDriverOki');
+    assert.ok(await page.locator('#seqEffects').isHidden());
+    assert.ok(await page.locator('#seqOkiVoice').isHidden());
+    await fillSequence(['TRACK OKI3','VOL 8','NOTE 12, 1','END'].join('\n'));
+    await page.click('#seqStep');
+    assert.match(await page.textContent('#seqTrace tbody'),/Queued · Phrase \$0B · Select \$8B · Start \$40/);
+    await page.uncheck('#seqDriverOki');
     assert.ok(await page.isVisible('#seqFmBank'));
     await page.selectOption('#seqFmTable','demo');
     await fillSequence(['TRACK FM1','INSTR 1','VOL 64','NOTE 13, 1','END'].join('\n'));

@@ -1,5 +1,5 @@
 import {SequenceQueue,createChipTimeline,sf2ceElapsed,sf2ceLoopTiming,sf2cePeriod,sf2ceStopDelay,sf2ceDispatch,sf2ceRetryShift,sf2ceReplacementTiming,sf2ceJointEffects,sf2ceEffectBurst,nextLatch,sf2cePoll} from './timed-audio.js';
-import {okiStartBytes} from './sequencer/oki-audition.js';
+import {OkiPoll5,okiStartBytes} from './sequencer/oki-audition.js';
 import {writePerformanceCommand} from './pcm-performance.js';
 import {Oki6295AudioEngine} from '../js/okim6295audioengine.js';
 
@@ -58,6 +58,7 @@ class OkiProcessor extends AudioWorkletProcessor {
       return;
     }
     if ('epoch' in data) {
+      this.poll5=null;
       this.epoch = data.epoch;
       this.ticket = undefined;
       this.naturalEnd.fill(Infinity);
@@ -122,7 +123,13 @@ class OkiProcessor extends AudioWorkletProcessor {
       this.ticket=data.ticket;
       if(this.overwrite || !data.oneShot || data.commands.length)this.setLoops(data.loops ?? []);
     }
+    if(data.requests5?.length){
+      this.poll5??=new OkiPoll5();
+      data.requests5.forEach((index,i)=>this.poll5.request(index,data.commands.slice(i*2,i*2+2),null,this.renderedFrames,sampleRate));
+      return;
+    }
     if (data.rom) {
+      this.poll5=null;
       if (!data.extended) this.chip.reset();
       this.chip.loadOki6295Rom(data.rom);
     } else if (data.voiceMutes) {
@@ -405,11 +412,29 @@ class OkiProcessor extends AudioWorkletProcessor {
   process(inputs,outputs) {
     if(this.auditionPaused)return true;
     const [left,right] = outputs[0];
-    const render=(offset,n)=>{
+    const renderBlock=(offset,n)=>{
       if(this.loops.length || this.queued.length)return this.renderTimed(offset,n,left,right);
       const pcm=this.chip.processFrames(n);
       this.renderedFrames+=n;
       left.set(pcm.left,offset);right.set(pcm.right,offset);
+    };
+    const render=(offset,n)=>{
+      while(this.poll5){
+        const remaining=Math.round(this.poll5.next)-this.renderedFrames;
+        if(!n && remaining>0)break;
+        const count=Math.min(n,remaining);
+        if(count>0){
+          renderBlock(offset,count);
+          offset+=count;
+          n-=count;
+          continue;
+        }
+        const group=this.poll5.scan(this.chip.readStatus());
+        if(group)for(const value of group.commands)this.command(value,false);
+        if(this.poll5.slots.some(Boolean))this.poll5.next+=sampleRate/500;
+        else this.poll5=null;
+      }
+      if(n)renderBlock(offset,n);
     };
     this.timeline.render(left.length,(offset,n)=>{
       if(!this.sequence.pending.length)return render(offset,n);

@@ -38,7 +38,7 @@ def harness(entry, late, cases):
     return code
 
 
-def capture(root, game, code, payload, lua, *, fm5=None):
+def capture(root, game, code, payload, lua, *, fm5=None, scan5=False):
     member = PROFILES[game][0]
     with zipfile.ZipFile(root/(game+'.zip')) as archive:
         data = archive.read(member)
@@ -59,6 +59,9 @@ def capture(root, game, code, payload, lua, *, fm5=None):
                 image[:3] = bytes([0xc3,0,0x50])
                 image[0x5000:0x5000+len(code)] = code
                 image[0x7000:0x7000+len(payload)] = payload
+                if scan5:
+                    # Return immediately after the original OKI scan.
+                    image[{"qtono2j":0x1b0,"megaman":0x1bd}[game]] = 0xc9
                 if fm5 is not None:
                     if game not in ("qtono2j","megaman") or not 0 < len(fm5) <= 8192 or len(fm5)%32:
                         raise ValueError("Expected 5.x FM records")
