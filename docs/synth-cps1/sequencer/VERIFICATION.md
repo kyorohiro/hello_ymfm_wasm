@@ -6068,10 +6068,50 @@ clocks and Gate 255 gave 11166. Both tracks still affect the 42-clock
 poll residue. The phase profiles in dispatch.js are empirical. Other
 placements of one or two Gate 192 tracks use the same ordering rule
 by inference. Mixed gates are limited to the measured pairs and layouts.
-Independent FM rests and staggered attacks remain unverified.
+The following experiment varies rests on the same three-tick grid.
 
 The ROM-free bus probe test repeats all 38 command comparisons.
 `node scripts/check_cps1_score_phase.mjs --alternating-sparse` checked
 six scores at 44100 and 48000 Hz in Chromium. All 144 starts matched
 the expected slot and overlap, Stop masks and positions matched, and
 spacing after dispatch adjustment stayed within one output frame.
+
+### Independent FM rests between alternating OKI attacks
+
+Run `python3 scripts/probe_cps1_hoot.py /path/to/roms --oki-alternating-independent425`
+with the local SF2CE set. Keep the alternating OKI score at TEMPO 96
+and GATE 192 on FM1+2 or FM1+8. Each digit in the generated pattern
+selects which FM tracks attack on that three-tick beat (0 neither,
+1 first, 2 second, 3 both). FM can continue through the five OKI rests.
+
+With a short 400-byte phrase, six patterns per layout gave the following
+poll-to-OKI2 trigger intervals in Z80 clocks for an idle target.
+
+| FM1 state with FM8 behind OKI2 | Clocks |
+| --- | ---: |
+| Rest after rest | 4376 |
+| Rest after attack | 4622 |
+| Attack after rest | 10884 |
+| Attack after attack | 11130 |
+
+Subtracting the 3683-clock baseline gives 693 clocks for a rest and
+7201 for an attack. A preceding attack adds 246 for Key Off. FM1+2
+contribute both costs plus a 570-clock timer service when both attack.
+FM8 contributes only to the next poll phase. The measured initial
+residue is (26 + 25 × current FM attacks) modulo 42. Subsequent
+increments start at 12 for an OKI attack or 34 for an OKI rest,
+add 25 per current FM attack and subtract 6 per preceding FM attack.
+A Stop still adds 44 clocks. These fits apply to this capture setup.
+
+Eight patterns across both layouts and 951, 960 and 968 bytes gave
+48 cases. MAME and the dispatcher agreed on update, order and value
+for all 2459 command bytes (576 starts, 155 Stops). For example,
+alternating the two FM tracks throughout at 960 bytes produced Stops
+at updates 16, 24, 40, 56 and 128 with FM1+2, but only 16 and 128
+with FM1+8. The ROM-free bus test checks all 48 sequences.
+
+`node scripts/check_cps1_score_phase.mjs --alternating-independent`
+checked six cases at 44100 and 48000 Hz in Chromium. All 144 starts
+matched slot, overlap and Stop placement within one output frame after
+dispatch adjustment. Attacks between grid points, independent rests
+with other gates and arbitrary tempo changes remain unverified.

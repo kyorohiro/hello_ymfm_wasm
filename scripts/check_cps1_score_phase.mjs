@@ -124,8 +124,9 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 let browser;
 try{
   browser=await chromium.launch();
+  const independent=process.argv.includes('--alternating-independent');
   const sparse=process.argv.includes('--alternating-sparse');
-  const load=sparse || process.argv.includes('--alternating-load');
+  const load=independent || sparse || process.argv.includes('--alternating-load');
   const edge=load || process.argv.includes('--alternating-edge');
   const alternating=edge || process.argv.includes('--alternating');
   const busy=alternating || process.argv.includes('--busy');
@@ -136,7 +137,14 @@ try{
   const ties=(glide && !attacks) || process.argv.includes('--ties');
   const mixed=glide || ties || code || process.argv.includes('--mixed');
   const gaps=mixed || process.argv.includes('--gaps');
-  const cases=load ? (sparse ? [
+  const cases=load ? (independent ? [
+    {size:951,fm:[1,2],masks:'01230123012301230',stopHits:[2,5]},
+    {size:960,fm:[1,2],masks:'30320312102103123',stopHits:[2,5,7,11]},
+    {size:960,fm:[1,2],masks:'12121212121212121',stopHits:[2,3,5,7,11]},
+    {size:960,fm:[1,8],masks:'12121212121212121',stopHits:[2,11]},
+    {size:960,fm:[1,8],masks:'31203120213120312',stopHits:[2,3,7,11]},
+    {size:960,fm:[1,8],masks:'20202020000002020',stopHits:[2]}
+  ] : sparse ? [
     {size:965,fm:[8],stopHits:[2]},
     {size:965,fm:[2,7],stopHits:[2,3,5,7,11]},
     {size:965,fm:[3,8],stopHits:[2]},
@@ -155,7 +163,7 @@ try{
     gaps ? ['early','fm'].flatMap(mode=>(glide?[0,320,620]:(code || ties)?[0,620]:[620]).map(stall=>({mode,stall}))) : drums ? [true,false].map(rest=>({mode:'queued',stall:720,rest})) : process.argv.includes('--stalls') ?
     [90,320].map(stall=>({mode:'queued',stall})) :
     ['queued','cancel','live','control'].map(mode=>({mode,stall:0}));
-  for(const rate of [44100,48000])for(const {mode,stall,rest,size,tempo=96,fm=0,nextTempo,gates,stopHits} of cases){
+  for(const rate of [44100,48000])for(const {mode,stall,rest,size,tempo=96,fm=0,nextTempo,gates,masks,stopHits} of cases){
     const queuedHits=drums?[0]:[0,2,7];
     const feedback=mode!=='control';
     const page=await browser.newPage();
@@ -221,7 +229,7 @@ try{
     await page.goto('http://127.0.0.1:'+server.address().port+'/synth-cps1/index.html');
     await page.waitForFunction(()=>document.querySelector("#seqFile")?.options.length>0);
     const early=mode==='early';
-    const pattern=busy?okiRhythm(early,alternating,tempo,fm,nextTempo,gates):['TRACK FM1','TEMPO 24','INSTR 1','GATE 128',
+    const pattern=busy?okiRhythm(early,alternating,tempo,fm,nextTempo,gates,masks && Array.from(masks,Number)):['TRACK FM1','TEMPO 24','INSTR 1','GATE 128',
       ...(glide?['OCTAVE 3','TOGGLE_TIE','NOTE 13, 1','PORTAMENTO 24','NOTE 19, 1','NOTE 13, 1',
         'PORTAMENTO 0','TOGGLE_TIE',...Array(4).fill('NOTE 13, 1')]:ties?['OCTAVE 3','TOGGLE_TIE','NOTE 13, 1','NOTE 13, 1','BEND 64','NOTE 17, 1',
         'TOGGLE_TIE','BEND 0','NOTE 20, 1',...Array(3).fill('NOTE 13, 1')]:Array(7).fill('NOTE 1, 1')),
@@ -292,7 +300,7 @@ await cps1.sequence.create(${JSON.stringify(pattern)},options).play();`);
         return e.frame-hits[0].frame-target-(!early && stopped?delay:0);
       });
       assert.equal(stopIndex,stops.length);
-      console.log({rate,early,code,alternating,size,tempo,fm,nextTempo,gates,stall,drift,stops:stops.length});
+      console.log({rate,early,code,alternating,size,tempo,fm,nextTempo,gates,masks,stall,drift,stops:stops.length});
       assert.ok(drift.slice(1,8).every(d=>Math.abs(d-drift[1])<=1),'retrigger spacing changed');
       assert.ok(drift.slice(8).every(d=>Math.abs(d)<=1));
       if(!stall)assert.ok(drift.every(d=>Math.abs(d)<=1));

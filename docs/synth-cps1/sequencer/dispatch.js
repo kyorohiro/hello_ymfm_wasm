@@ -346,6 +346,21 @@ function alternatingFm425(instruments,tempo){
   return {fm,channels,gates,standard,profile,lead};
 }
 
+// TEMPO 96, two GATE 192 FM tracks. One bit per track in score order.
+// A rest still costs 693 clocks. The previous attack adds a Key Off
+// even when the current instruction is a rest.
+function independentFm425(state,mask,rest,initial){
+  const count=[0,1,1,2];
+  const previous=state.fmMask??0;
+  const before=state.channels[1]==='FM2'?3:1;
+  const attacks=count[mask&before];
+  const lead=693*count[before]+6508*attacks+246*count[previous&before]+(attacks===2?570:0);
+  // Phase at the next poll, modulo the 42-clock idle loop. FM8 affects
+  // this residue even though it executes after the OKI2 trigger.
+  const phase=initial?26+25*count[mask]:(rest?34:12)+25*count[mask]-6*count[previous];
+  return {lead,phase:phase%42};
+}
+
 function alternatingPoll425(frame,slots,phrases) {
   if(!frame.tickComplete || slots.mask || !slots.rom)return null;
   const update=frame.timeMs/16;
@@ -368,7 +383,7 @@ function alternatingPoll425(frame,slots,phrases) {
   const {fm}=state;
   const change=!initial && tempo!==0;
   if(change){
-    if(!state.standard || state.tempo!==96 || tempo!==128 || state.voice!==0 || state.rest)return null;
+    if(state.independent || !state.standard || state.tempo!==96 || tempo!==128 || state.voice!==0 || state.rest)return null;
     state.tempo=tempo;
     state.profile=alternatingPhases[tempo][fm];
   }
@@ -377,19 +392,35 @@ function alternatingPoll425(frame,slots,phrases) {
   if(!pair.every((r,i)=>r.slot==='OKI'+(i+1) && r.durationTicks===3))return null;
   const rest=pair.every(r=>r.mnemonic==='REST');
   if(instruments.length!==fm*(initial?4:1))return null;
+  let mask=0;
   for(let i=0;i<fm;i++){
     const track=instruments.filter(r=>r.slot===state.channels[i]);
     if(track.length!==(initial?4:1))return null;
     if(initial && (!track[0]?.fmPatch || track[1]?.mnemonic!=='OCTAVE' ||
        track[2]?.mnemonic!=='GATE'))return null;
     const row=track.at(-1);
-    if(row?.durationTicks!==3 || (rest?row.mnemonic!=='REST':row.fmGate?.factor!==state.gates[i]))return null;
+    if(row?.durationTicks!==3)return null;
+    if(row.mnemonic==='REST')continue;
+    if(row.mnemonic!=='NOTE' || row.fmGate?.factor!==state.gates[i])return null;
+    mask|=1<<i;
   }
   state.next+=768/state.tempo;
   const [,attack,release,waiting,resume]=state.profile;
+  let lead=state.lead;
+  let advance=state.rest?(rest?waiting:resume):(rest?release:attack);
+  if(mask!==(rest?0:(1<<fm)-1))state.independent=true;
+  if(state.independent){
+    if(state.tempo!==96 || change || !state.gates.every(g=>g===192) ||
+       !['FM1,FM2','FM1,FM8'].includes(state.channels.join()))return null;
+    const timing=independentFm425(state,mask,rest,initial);
+    lead=timing.lead;
+    if(initial)state.phase=timing.phase;
+    else advance=timing.phase;
+  }
+  state.fmMask=mask;
   if(rest){
     if(initial || change)return null;
-    state.phase=(state.phase+(state.rest?waiting:release))%42;
+    state.phase=(state.phase+advance)%42;
     state.rest=true;
     return state;
   }
@@ -403,10 +434,10 @@ function alternatingPoll425(frame,slots,phrases) {
   const busy=state.ends[v]>nibble(poll);
   const bit=1<<v;
   slots.savedBusy=(slots.savedBusy&~bit)|(busy?bit:0);
-  const latency=initial?3868:v===0?1762:3683+state.lead;
+  const latency=initial?3868:v===0?1762:3683+lead;
   const extra=(busy?44:0)+(change?904:0);
   state.ends[v]=nibble(poll+latency+extra)+2*length;
-  if(!initial)state.phase=(state.phase+(state.rest?resume:attack)+extra)%42;
+  if(!initial)state.phase=(state.phase+advance+extra)%42;
   state.rest=false;
   state.voice=1-v;
   return state;
