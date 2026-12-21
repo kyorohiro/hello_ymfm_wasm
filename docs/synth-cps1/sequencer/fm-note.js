@@ -20,6 +20,10 @@ export function fmBasePitch(state, globalTranspose, version, instrumentTranspose
 
 export function fmTargetPitch(base, bend, version) {
   const units = base * 4 + bend;
+  if (version === '5.00' || version === '5.02') {
+    // Clamp the unsigned high byte after adding the signed bend.
+    return (Math.min(95, ((units >> 8) + 1) & 255) - 1) * 256 + (units & 255);
+  }
   // Magic Sword and SF2CE raise a negative bend below its lowest note by one octave.
   return ['3.50','4.25'].includes(version) && units < -256 ? units + 12 * 256 : units;
 }
@@ -28,6 +32,7 @@ export function fmTargetPitch(base, bend, version) {
 export function pitchWrites(channel, units, version) {
   // Raw KC bus values at the edges, specific to the observed programs.
   const note = Math.floor(units / 256);
+  if (note === -1 && (version === '5.00' || version === '5.02')) return keyPair(channel,0,units);
   if (version === '2.00' && note >= -3 && note < 0)
     return keyPair(channel, [0x38,0x0f,0][note+3], units);
   if (version === '4.25' || version === '3.50') {
@@ -53,25 +58,21 @@ export function nextSlide(slide, version) {
   const candidate = slide.current + slide.step;
   // 1941 continues past a descending destination during the measured wait.
   const done = slide.step > 0 ? candidate >= slide.target :
-    ['3.50','4.25'].includes(version) ? candidate < slide.target : version === '2.00' && candidate < -512;
+    ['3.50','4.25'].includes(version) ? candidate < slide.target : version === '2.00' ? candidate < -512 : candidate <= slide.target;
   slide.current = done ? slide.target : candidate;
   return done;
 }
 
-export function previewFmNote(channel, state, target, followsTie, keyMask, modeled, previous, version) {
-  if (!modeled) {
-    const skipped = [];
-    if (state.noteFlags & 0x40) skipped.push('Tie enabled');
-    else if (followsTie) skipped.push('Note follows a tie');
-    if (state.portamentoRate) skipped.push('Portamento '+state.portamentoRate);
-    if (state.bendRaw) skipped.push('Bend requires 2.00, 3.50 or 4.25');
-    if (skipped.length) return {reason:skipped.join(' · ')+' · skipped in audition'};
-  }
-  const glide = state.portamentoRate && previous !== undefined && previous !== target &&
-    (version !== '3.50' || Math.floor(previous/256) !== Math.floor(target/256));
+export function previewFmNote(channel, state, target, followsTie, keyMask, previous, version) {
+  const fixed = version === '5.00' || version === '5.02';
+  const rate = fixed ? (2*state.portamentoRate)&255 : 2*state.portamentoRate;
+  const glide = rate && previous !== undefined && previous !== target &&
+    (!fixed || previous >= 0) &&
+    (!(fixed || version === '3.50') || Math.floor(previous/256) !== Math.floor(target/256));
   const preview = pitchWrites(channel,glide ? previous : target,version);
   if (!preview.writes) return preview;
-  if (glide) preview.slide = {current:previous,target,step:Math.sign(target-previous)*2*state.portamentoRate};
+  if (fixed) preview.pitchUnits = glide ? previous : target;
+  if (glide) preview.slide = {current:previous,target,step:Math.sign(target-previous)*rate};
   if (followsTie) preview.legato = true;
   else preview.writes.push({register:8,value:channel | (keyMask << 3)});
   return preview;
@@ -105,7 +106,10 @@ export function vibratoDepth(value) {
   return 2088+96*(i-117);
 }
 
+// Both 5.x drivers add vibrato to the current glide position before one KC/KF pair.
 export class SoftwareVibrato {
+  constructor(version) { this.version=version; }
+
   phase=0;
   flags=0;
   rate=0;
@@ -117,15 +121,11 @@ export class SoftwareVibrato {
       case 'VIB_RATE': this.rate=row.bytes[1]; break;
       case 'VIB_FLAGS': this.flags=(this.flags & 254) | row.bytes[1]; break;
       case 'NOTE': {
-        const pair=row.fmPreview?.writes;
-        this.base=undefined;
-        if (pair) {
-          const kc=pair[0].value;
-          this.base=(kc-(kc>>2))*256+pair[1].value;
-          if (this.flags & 1) {
-            this.phase=0;
-            this.flags &= 63;
-          }
+        this.slide=row.fmPreview?.slide && {...row.fmPreview.slide};
+        this.base=row.fmPreview?.pitchUnits;
+        if ((this.flags & 1) && !row.fmPreview?.legato) {
+          this.phase=0;
+          this.flags &= 63;
         }
         this.pc=row.pc;
         this.until=tick+row.durationTicks;
@@ -139,9 +139,15 @@ export class SoftwareVibrato {
     const sum=this.phase+this.rate;
     this.phase=sum & 255;
     if (sum>255) this.flags=(this.flags+64)&255;
-    if (this.base===undefined || !(this.phase || this.depth)) return;
+    const moving=!!this.slide;
+    if (moving) {
+      const done=nextSlide(this.slide,this.version);
+      this.base=this.slide.current;
+      if (done) this.slide=undefined;
+    }
+    if (this.base===undefined || !(moving || this.phase || this.depth)) return;
     const triangle=this.flags & 64 ? 255-this.phase : this.phase;
     const delta=(triangle*this.depth)>>8;
-    return pitchWrites(channel,this.base+(this.flags & 128 ? -delta : delta));
+    return pitchWrites(channel,this.base+(this.flags & 128 ? -delta : delta),this.version);
   }
 }

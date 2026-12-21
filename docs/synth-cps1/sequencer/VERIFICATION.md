@@ -6438,3 +6438,44 @@ song loader's initial gate setting.
 [Regression tests](../fm-note.test.mjs) also exercise all 256 bend bytes
 without a ROM. The Z80 comparison samples bends and excludes absolute IRQ
 spacing, instrument loading, operator levels and interactions with effects.
+
+### FM gates and slides in 5.00 and 5.02
+
+Run `python3 -B scripts/probe_cps1_pitch5.py /path/to/roms` from the
+repository root. The [program hashes](#upper-control-tables-in-350-500-and-502)
+identify qtono2j and megaman. The harness reuses the vibrato probe, sets
+FM1's operator mask to $78, and calls $0673 or $067D with a zeroed track
+and fixed tempo. Each of three original ten-event phrases ends with a
+guard REST. Compare through that REST fetch, including any gate expiry
+on its update. The guard keeps END cleanup outside the comparison.
+
+Ordered YM2151 writes per program, matching update index, register and
+value for KC, KF and Key On/Off ($28, $30, $08):
+
+| Tempo word | Tie, gate, bend, REST | Range and interrupted slide | Rate wrap and vibrato |
+| --- | ---: | ---: | ---: |
+| 32 | 66 | 180 | 307 |
+| 96 | 66 | 84 | 115 |
+| 100 | 66 | 82 | 111 |
+| 128 | 66 | 72 | 91 |
+| 256 | 54 | 54 | 55 |
+
+Both drivers matched all 1,469 writes each. The following addresses
+refer to 5.00. See [ROM-free tests](../fm-note.test.mjs).
+
+- $067C and $0982 use a 16-bit wait in 1/256 ticks, including the
+  previous wait's remainder. Gate starts at floor(wait × factor / 256).
+  A nonzero gate fires once when subtraction reaches or crosses zero.
+  Zero disables automatic release. The preview starts from the cleared
+  harness state. Song-loader defaults remain unverified.
+- $08F6 and $096B suppress attack and phase reset on incoming tie.
+  Outgoing tie clears the gate. A REST preserves the pending tie.
+- $07CE adds signed BEND before clamping the unsigned high byte to 95.
+  Negative underflow also clamps high. The low byte survives intact.
+- $0CD0 doubles the rate modulo 256. $07EB starts from the previous
+  target only if its high byte is nonzero and changes. $0F01 steps
+  until the target is reached or crossed in either direction. $0F9F
+  adds software vibrato after the step and emits one KC/KF pair.
+- These comparisons isolate unmasked FM1 with a synthetic key mask.
+  They do not measure IRQ spacing, concurrent slots, hardware LFO,
+  extreme vibrato outside the KC table, or the driver's END sequence.

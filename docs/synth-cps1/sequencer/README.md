@@ -632,6 +632,8 @@ END
 
 The first note starts at KC $7A. The second rises to $7E in 1941 but descends to $71 in SF2CE. The transpose raises the requested pitch beyond the regular range. SF2CE moves this target down an octave before starting the glide.
 
+In [5.x](VERIFICATION.md#fm-gates-and-slides-in-500-and-502), use GATE 192 for a release three quarters through the remaining wait. GATE 0 disables timed release. A tied NOTE changes pitch without retriggering or resetting vibrato. BEND sets a signed fraction for the next NOTE. PORTAMENTO 64 moves half a semitone per waiting update. The doubled rate wraps to a byte, so 128 turns the glide off. Software vibrato follows the moving pitch.
+
 For 2.00, 3.50 and 4.25 FM, BEND stores a signed byte until the next NOTE. Try [fm-bend.seq](fm-bend.seq). TOGGLE_TIE before a NOTE keeps the next NOTE connected without another Key On. A second TOGGLE_TIE before the last NOTE restores its normal gate. BEND 128 lowers that next pitch by half a semitone. PORTAMENTO 64 moves by half a semitone per waiting driver update. Changing TEMPO changes the number of updates per note. A REST skips the step on its own update, then the remaining glide continues. In 2.00, a new BEND applies to both endpoints on the next NOTE. In 3.50 and 4.25, the start retains the preceding note’s bend. [3.50](VERIFICATION.md#magic-sword-350-fm-pitch) applies a change within the same integer semitone immediately. [Timing examples](VERIFICATION.md#fm-tie-and-glide-timing). A 1941 descending slide can pass its destination and briefly write KC $0F near the [lower boundary](VERIFICATION.md#glide-tempo-and-lower-boundary) before returning to the target. See [driver measurements](VERIFICATION.md#driver-pitch-probes) for version differences.
 
 

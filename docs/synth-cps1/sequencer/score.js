@@ -28,7 +28,6 @@ export class Cps1Score {
   #globalTranspose;
   #fmMaster;
   #priority;
-  #tiedSlots;
   #openGates;
   #zeroWait = new Set();
   #resuming = new Set();
@@ -70,7 +69,6 @@ export class Cps1Score {
     this.#slides = new Map();
     this.#globalTranspose = 0;
     this.#fmMaster = null;
-    this.#tiedSlots = new Set();
     this.#openGates = new Map();
     this.#zeroWait.clear();
     this.#resuming.clear();
@@ -83,7 +81,8 @@ export class Cps1Score {
 
   get executionOrder() { return this.#version === '4.25' ? order425 : slotOrder; }
   get version() { return this.#version; }
-  get driverGates() { return ['2.00','3.50','4.25'].includes(this.#version); }
+  get fractionalGates() { return this.#version==='5.00' || this.#version==='5.02'; }
+  get driverGates() { return !this.fractionalGates; }
 
   loopTracks425() {
     let fm=0,oki=0;
@@ -147,7 +146,7 @@ export class Cps1Score {
         }
         const slide = this.#slides.get(slot);
         if (slide) {
-          if (track.ended || (track.ready && !this.driverGates)) this.#slides.delete(slot);
+          if (track.ended) this.#slides.delete(slot);
           else if (track.ready) continue;
           else {
             const {done,fmPreview} = slideWrites(Number(slot.slice(2))-1,slide,this.#version);
@@ -233,7 +232,7 @@ export class Cps1Score {
             const transposeByte = early ? 0 : record?.[0] ?? 0;
             const instrumentTranspose = transposeByte < 128 ? transposeByte : transposeByte - 256;
             const transpose = this.#globalTranspose + instrumentTranspose;
-            const modeled = this.driverGates;
+            const fixed = this.fractionalGates;
             const pitch = fmBasePitch(state,transpose,this.#version,instrumentTranspose);
             // 1941 re-bends the old note. SF2CE retains its bent target.
             const bend = (state.bendRaw << 24) >> 24;
@@ -241,8 +240,8 @@ export class Cps1Score {
             const previous = this.#targets.get(slot);
             const start = previous === undefined ? undefined : previous + (this.#version === '2.00' ? bend : 0);
             const channel = Number(slot.slice(2))-1;
-            row.fmPreview = previewFmNote(channel,state,target,row.fmTiePending ?? this.#tiedSlots.has(slot),
-              row.afterZeroWait?0:keyMask,modeled,start,this.#version);
+            row.fmPreview = previewFmNote(channel,state,target,row.fmTiePending,
+              row.afterZeroWait?0:keyMask,start,this.#version);
             if (row.fmPreview.writes) {
               if (record && this.#version==='3.50') {
                 row.fmPreview.writes.unshift(...fm350VolumeWrites(
@@ -257,17 +256,13 @@ export class Cps1Score {
               }
               if (!early && record && (record[1] & 2) && !row.fmPreview.legato)
                 row.fmPreview.writes.push({register:1,value:2},{register:1,value:0});
-              if (modeled) row.fmGate = {duration:state.wait,factor:state.gateFactor,
+              row.fmGate = {fixed,duration:state.wait,factor:state.gateFactor,
                 enabled:!!keyMask && !this.#zeroWait.has(slot) && !(state.noteFlags & 0x40)};
               this.#targets.set(slot,this.#version === '2.00' ? pitch*4 : target);
-              if ((!driverUpdate || !modeled) && row.fmPreview.slide) this.#slides.set(slot,{...row.fmPreview.slide,pc:row.pc});
+              if (!driverUpdate && row.fmPreview.slide) this.#slides.set(slot,{...row.fmPreview.slide,pc:row.pc});
               this.#openGates.delete(slot);
-              if (keyMask && !this.#zeroWait.has(slot) && !(state.noteFlags & 0x40) && (modeled || state.gate > 0))
-                this.#openGates.set(slot, {notePc:row.pc, noteTick:this.#tick, repeat:modeled && state.gate > 0});
-            }
-            if (!modeled) {
-              if (state.noteFlags & 0x40) this.#tiedSlots.add(slot);
-              else this.#tiedSlots.delete(slot);
+              if (keyMask && !this.#zeroWait.has(slot) && !(state.noteFlags & 0x40) && (!fixed || state.gate > 0))
+                this.#openGates.set(slot, {notePc:row.pc, noteTick:this.#tick, repeat:!fixed && state.gate > 0});
             }
           }
           if (['3.50','4.25'].includes(this.#version) && row.mnemonic === 'MASTER_VOL') {

@@ -7,10 +7,9 @@ const glidePlans=new WeakMap();
 const glideUpdates=new WeakMap();
 
 function gateWindow(gate,tempo){
-  return {first:Math.max(1,Math.ceil(gate.left/tempo)),
-    last:Math.max(1,Math.ceil((gate.left+256)/tempo))};
+  const first=Math.max(1,Math.ceil(gate.left/tempo));
+  return {first,last:gate.fixed ? first : Math.max(1,Math.ceil((gate.left+256)/tempo))};
 }
-
 // Preview clock derived from the pinned VGMTrans V2 tempo interpretation.
 export class AuditionClock {
   tempo = 32;
@@ -158,10 +157,11 @@ export class PlaybackClock extends AuditionClock {
         if (boundary && tick+1+Math.floor(this.carry/256)>=slide.until) break;
         const channel=Number(slot.slice(2))-1;
         const vibrato=slide instanceof SoftwareVibrato;
+        const moving=vibrato && !!slide.slide;
         const {done,fmPreview}=vibrato ? {fmPreview:slide.step(channel)} : slideWrites(channel,slide,slide.version);
         if (!fmPreview) continue;
         const timeMs=origin+n*16;
-        const event={slot,pc:slide.pc,tick:boundary?tick+1:tick,timeMs,mnemonic:vibrato?'Vibrato':'Glide',operands:[],fmPreview};
+        const event={slot,pc:slide.pc,tick:boundary?tick+1:tick,timeMs,mnemonic:vibrato && !moving?'Vibrato':'Glide',operands:[],fmPreview};
         if(slide.plan && timeMs<=slide.plan.until){
           for(const w of fmPreview.writes??[])glideUpdates.set(w,slide.plan);
         }
@@ -197,7 +197,7 @@ export class PlaybackClock extends AuditionClock {
     // Sample before fetching new notes. sequenceClock also checks the
     // dispatched FM key mask, so a short gate can free a mixed score
     // even when no track explicitly executes REST.
-    const recover=live && !single && score.driverGates && okiIdle && !effectMask
+    const recover=live && !single && !score.fractionalGates && okiIdle && !effectMask
       && !this.#starts.length && !score.tiePending;
     const frame = single ? score.stepInstruction(options) : score.stepTick(options);
     if (!frame) return null;
@@ -223,12 +223,12 @@ export class PlaybackClock extends AuditionClock {
       this.#interval(this.nextTick);
     }
     for (const update of frame.updates ?? []) update.timeMs = times.get(update.tick);
-    if (score.driverGates || this.#deferredPitch.length) {
+    {
       frame.executionOrder = score.executionOrder;
       // A single instruction may stop before another slot's release or glide.
       const limit = frame.tickComplete ? Infinity : frame.executionOrder.indexOf(frame.instructions[0].slot);
       const due = event => event.tick < frame.tick || frame.executionOrder.indexOf(event.slot) <= limit;
-      if (score.driverGates) frame.gateReleases = releases.filter(due);
+      frame.gateReleases = releases.filter(due);
       this.#boundary = releases.filter(event=>!due(event));
       if (frame.updates || this.#deferredPitch.length) {
         const slides = [...this.#deferredPitch,...(frame.updates ?? [])];
@@ -238,7 +238,7 @@ export class PlaybackClock extends AuditionClock {
     }
     frame.timeMs = this.#nextMs;
     this.#okiEvents(frame,effectMask);
-    if (score.driverGates && frame.instructions.some(row=>row.mnemonic === 'TEMPO')) {
+    if (!score.fractionalGates && frame.instructions.some(row=>row.mnemonic === 'TEMPO')) {
       // TEMPO clears the shared fractional accumulator even on a same-value
       // write. Undo that fraction in every outstanding gate, keeping whole ticks.
       const phase = this.carry % 256;
@@ -247,15 +247,15 @@ export class PlaybackClock extends AuditionClock {
     }
     this.updateTempo(frame.instructions);
     for (const row of frame.instructions) {
-      if ((score.version==='5.00' || score.version==='5.02') && row.slot.startsWith('FM')) {
+      if (score.fractionalGates && row.slot.startsWith('FM')) {
         if (row.mnemonic==='END') this.#pitchUpdates.delete(row.slot);
         else {
-          const vib=this.#pitchUpdates.get(row.slot) ?? new SoftwareVibrato();
+          const vib=this.#pitchUpdates.get(row.slot) ?? new SoftwareVibrato(score.version);
           vib.latch(row,frame.tick);
           this.#pitchUpdates.set(row.slot,vib);
         }
       }
-      if (score.driverGates && row.slot.startsWith('FM')) {
+      else if (row.slot.startsWith('FM')) {
         if (row.mnemonic==='NOTE' || row.mnemonic==='END') this.#pitchUpdates.delete(row.slot);
         if (row.fmPreview?.slide) this.#pitchUpdates.set(row.slot,
           {...row.fmPreview.slide,version:score.version,pc:row.pc,until:frame.tick+row.durationTicks});
@@ -265,13 +265,19 @@ export class PlaybackClock extends AuditionClock {
       if (!row.fmGate) continue;
       this.#gates.delete(row.slot);
       if (!row.fmGate.enabled) continue;
+      if (row.fmGate.fixed) {
+        const wait=Math.max(0,row.fmGate.duration*256-this.carry);
+        const left=Math.floor(wait*row.fmGate.factor/256);
+        if (left) this.#gates.set(row.slot,{fixed:true,pc:row.pc,tick:frame.tick,left});
+        continue;
+      }
       const wait = Math.max(0,row.fmGate.duration - Math.floor(this.carry / 256));
       const left = Math.floor(wait * row.fmGate.factor / 256)*256 - this.carry%256;
       this.#gates.set(row.slot,{pc:row.pc,tick:frame.tick,left});
     }
     // A different track can rewrite TEMPO at its next fetch. Only promise
     // a release strictly before that boundary, using the live gate counter.
-    if(score.driverGates && live && frame.tickComplete && !frame.zeroWait && this.tempo && this.carry<256 && (this.#gates.size || this.#pitchUpdates.size)){
+    if(!score.fractionalGates && live && frame.tickComplete && !frame.zeroWait && this.tempo && this.carry<256 && (this.#gates.size || this.#pitchUpdates.size)){
       const fetch=Math.ceil((score.ticksToFetch*256-this.carry)/this.tempo);
       // Plan both held and retriggered slides. Plan at most
       // 64 updates and never cross a possible tempo or note change.

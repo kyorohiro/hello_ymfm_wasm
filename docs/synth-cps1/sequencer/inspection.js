@@ -79,8 +79,11 @@ export function explainEvent(item, result, version, driverSlots=false) {
     return 'State only · no MSM6295 command';
   }
   if (op === 'INSTR') return 'No audition instrument for this INSTR';
-  if (op === 'PORTAMENTO' && item.bytes[1] && !['2.00','3.50','4.25'].includes(version)) return 'State only · glide not implemented in audition';
-  if (op === 'BEND') return ['2.00','3.50','4.25'].includes(version) ? 'Bend stored for next NOTE' : 'State only · bend audition requires 2.00, 3.50 or 4.25';
+  if (op === 'PORTAMENTO') {
+    const step = version.startsWith('5.') ? (2*item.bytes[1])&255 : 2*item.bytes[1];
+    return step ? 'Glide step · '+step+'/256 semitone per update' : 'Glide disabled';
+  }
+  if (op === 'BEND') return 'Bend stored for next NOTE';
   if (op === 'PAN' || op === 'VOL')
     return ['2.00','3.50','4.25'].includes(version) ? 'State · waiting for a valid INSTR' : 'State only · FM audition of '+op+' requires 4.25';
   return 'State · no immediate write';

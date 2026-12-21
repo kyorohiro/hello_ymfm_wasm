@@ -32,13 +32,12 @@ test('each note uses current local and score-global transpose in slot order', ()
   assert.deepEqual(score.stepTick(),frame);
 });
 
-test('unmeasured revisions retain the range guard without halting the score', () => {
+test('5.x maps pitch index zero to KC zero', () => {
   for (const version of ['5.00','5.02']) {
     const options={version,base:0x4000};
     const frame=Cps1Score.fromBinary(assembleSong('TRACK FM1\nNOTE 1, 1\nEND',options),options).stepTick();
     assert.equal(frame.fault,null);
-    assert.ok(frame.instructions.at(-1).fmPreview.reason);
-    assert.equal(frame.instructions.at(-1).fmPreview.writes,undefined);
+    assert.deepEqual(frame.instructions.at(-1).fmPreview.writes.map(w=>w.value),[0,0,120]);
   }
 });
 
@@ -95,11 +94,11 @@ test('held bend ends at gate release and does not leak to other tracks or after 
   assert.deepEqual(score.stepTick(),first);
 });
 
-test('unmeasured versions retain their bend preview limits', () => {
+test('5.x applies the raw fractional bend at attack', () => {
   for (const version of ['5.00','5.02']) {
     const options={version,base:0x4000};
     const image=assembleSong('TRACK FM1\nBEND 4\nNOTE 13, 1\nEND',options);
-    assert.ok(Cps1Score.fromBinary(image,options).stepTick().instructions[1].fmPreview.reason);
+    assert.deepEqual(Cps1Score.fromBinary(image,options).stepTick().instructions[1].fmPreview.writes.map(w=>w.value),[14,4,120]);
   }
 });
 
@@ -195,7 +194,7 @@ for(const version of ['2.00','4.25','3.50','5.00','5.02']){
     }
     assert.deepEqual(keys,['2.00','3.50','4.25'].includes(version)
       ? [[0,120],[1,0],[3,120],[5,0],[6,0],[6,120],[8,0],[9,0]]
-      : [[0,120],[3,120],[5,0],[6,120],[8,0]]);
+      : [[0,120],[3,120],[6,0],[6,120],[9,0]]);
   });
 }
 
@@ -465,3 +464,41 @@ END`,options),options);
     [9,61,255],[10,62,1],[11,62,3]
   ]);
 });
+
+for (const version of ['5.00','5.02']) {
+  function trace(tempo,track,mode) {
+    const bytes=Uint8Array.from([...track,23]);
+    const score=new Cps1Score([{slot:'FM1',bytes}],{version});
+    const clock=new PlaybackClock();
+    clock.tempo=tempo;
+    const result=[];
+    for(let frame; (frame=clock.advance(score,mode));) {
+      for(const row of eventsForTick(frame)) {
+        if (row.fmPreview) result.push([(row.timeMs??frame.timeMs)/16,...row.fmPreview.writes.map(w=>w.value)]);
+      }
+    }
+    return result;
+  }
+
+  test(version+' scales remaining fractional wait and expires each nonzero gate once',()=>{
+    for(const mode of [{live:true},{},{single:true}])
+      assert.deepEqual(trace(100,[6,192,45,46,6,1,45,32],mode),[
+        [0,14,0,120],[6,0],[8,16,0,120],[14,0],[16,14,0,120],[17,0]
+      ]);
+  });
+
+  test(version+' suppresses tied attacks, stops on exact landings and wraps doubled rates',()=>{
+    for(const mode of [{live:true},{},{single:true}])
+      assert.deepEqual(trace(128,[9,3,13,64,1,45,46,1,45,13,128,46,13,129,45],mode),[
+        [0,62,0,120],[6,62,0],[7,62,128],[8,64,0],[12,64,0],[13,62,128],[14,62,0],
+        [18,64,0,120],[24,64,0,120],[25,62,254],[26,62,252],[27,62,250],[28,62,248],[29,62,246]
+      ]);
+  });
+
+  test(version+' adds software vibrato to each slide step without resetting phase on legato',()=>{
+    const rows=trace(128,[9,3,27,69,29,97,30,1,13,64,1,45,46,1,45],{live:true});
+    assert.deepEqual(rows.slice(6,12),[
+      [6,62,0],[7,62,57],[8,62,87],[9,62,6],[10,62,104],[11,62,203]
+    ]);
+  });
+}
