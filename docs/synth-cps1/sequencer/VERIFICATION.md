@@ -5772,3 +5772,35 @@ All four unstalled controls had zero drift. Across all eight cases,
 with FM Key On and its sample started 16 ms later within one frame.
 All 4.25 samples started on the FM frame without Stop. This measures
 Chromium UI stalls, not a blocked worker or audio device.
+
+### Tied pitches across UI stalls
+
+Run `node scripts/check_cps1_score_phase.mjs --ties` for the panel and
+append `--code` for the worker. Each path covers 2.00 and 4.25, 44100
+and 48000 Hz, with and without a 620 ms UI stall. Use the mixed test's
+seven beats. Tie the first four FM notes at octave 3, repeating 13,
+then moving to 17 with BEND 64 and 20 with BEND 0. The last three
+notes are separate attacks on 13.
+
+In 16 runs the worklet wrote all 112 FM1 KC/KF pairs in order
+(62/0, 62/0, 68/64, 72/0, then 62/0 three times per run). Each pair
+shared a render frame. Only beats 1, 5, 6 and 7 triggered Key On. The
+first release followed pitch 4 by 176 ms, and the three subsequent
+gates also lasted 176 ms within one frame. The probe counts release
+edges, ignoring repeated Key Off writes after release.
+
+All unstalled controls had zero drift. The delay first observed on
+beat 2 persisted through beat 4 within one frame. Beat 5 recovered
+fully except for a 160-frame remainder on the 48 kHz 2.00 panel run.
+All runs recovered by beat 6. A longer tie with no gap can remain late.
+The test compares pitch frames against all 112 OKI starts, allowing
+one frame for the 2.00 16 ms offset. It checks browser delivery, not
+hardware timing.
+
+An initial stalled 4.25 Code run at 44100 Hz sent one unexpected
+Stop. When the requested score time has passed, the UI now asks the
+OKI worklet to report current state before answering the worker. The
+acknowledgement follows that report on the same port. If no reply
+arrives within 32 ms playback uses the last known state. The test
+observed no extra Stop after the change. A unit test checks report
+order and preservation of an already queued sample.

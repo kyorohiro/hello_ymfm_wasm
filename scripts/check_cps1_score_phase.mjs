@@ -45,6 +45,8 @@ function instrument(source){
         }
         writeRegister(r,v){
           super.writeRegister(r,v);
+          if(r===0x28 || r===0x30)this.port.postMessage({pitchEdge:{
+            r,v,frame:currentFrame+this.fmFrame-this.blockStart}});
           if(r!==8)return;
           // The driver repeats Key Off. Only the first release ends a gate.
           const on=!!(v&120);
@@ -123,9 +125,10 @@ try{
   browser=await chromium.launch();
   const drums=process.argv.includes('--drums');
   const code=process.argv.includes('--code');
-  const mixed=code || process.argv.includes('--mixed');
+  const ties=process.argv.includes('--ties');
+  const mixed=ties || code || process.argv.includes('--mixed');
   const gaps=mixed || process.argv.includes('--gaps');
-  const cases=gaps ? ['early','fm'].flatMap(mode=>(code?[0,620]:[620]).map(stall=>({mode,stall}))) : drums ? [true,false].map(rest=>({mode:'queued',stall:720,rest})) : process.argv.includes('--stalls') ?
+  const cases=gaps ? ['early','fm'].flatMap(mode=>((code || ties)?[0,620]:[620]).map(stall=>({mode,stall}))) : drums ? [true,false].map(rest=>({mode:'queued',stall:720,rest})) : process.argv.includes('--stalls') ?
     [90,320].map(stall=>({mode:'queued',stall})) :
     ['queued','cancel','live','control'].map(mode=>({mode,stall:0}));
   for(const rate of [44100,48000])for(const {mode,stall,rest} of cases){
@@ -137,6 +140,7 @@ try{
       window.eventsOki=[];
       window.renderEdges=[];
       window.keysFm=[];
+      window.pitchFm=[];
       window.blocks=[];
       window.AudioContext=class extends AudioContext {
         constructor(options){super({...options,sampleRate:rate});}
@@ -147,6 +151,7 @@ try{
           this.port.addEventListener('message',({data})=>{
             if(data?.boundary)renderEdges.push(data.boundary);
             if(data?.keyEdge)keysFm.push(data.keyEdge);
+            if(data?.pitchEdge)pitchFm.push(data.pitchEdge);
             if(stall && !blocks.length && ((mode==='early' && data?.probe?.kind==='start') ||
                 (mode==='fm' && data?.keyEdge?.on))){
               const start=ctx.currentTime;
@@ -193,7 +198,9 @@ try{
     await page.waitForFunction(()=>document.querySelector("#seqFile")?.options.length>0);
     const early=mode==='early';
     const pattern=['TRACK FM1','TEMPO 24','INSTR 1','GATE 128',
-      ...Array(7).fill('NOTE 1, 1'),'END','TRACK OKI1','INSTR 1',
+      ...(ties?['OCTAVE 3','TOGGLE_TIE','NOTE 13, 1','NOTE 13, 1','BEND 64','NOTE 17, 1',
+        'TOGGLE_TIE','BEND 0','NOTE 20, 1',...Array(3).fill('NOTE 13, 1')]:Array(7).fill('NOTE 1, 1')),
+      'END','TRACK OKI1','INSTR 1',
       ...Array(7).fill(early?'NOTE 13, 1':'NOTE 12, 1'),'END'].join('\n');
     if(code){
       await page.click('#codeMode');
@@ -222,21 +229,36 @@ try{
     if(gaps){
       if(mixed){
         await wait(7);
-        await page.waitForFunction(()=>keysFm.length>=14,null,{timeout:5000});
-        const {events,edges}=await page.evaluate(()=>({events:eventsOki,edges:keysFm}));
+        await page.waitForFunction(n=>keysFm.length>=n,ties?8:14,{timeout:5000});
+        const {events,edges,pitches}=await page.evaluate(()=>({events:eventsOki,edges:keysFm,pitches:pitchFm}));
         const hits=events.filter(e=>e.kind==='start'),stops=events.filter(e=>e.kind==='stopByte');
         const keys=edges.filter(e=>e.on);
         assert.equal(hits.length,7);
-        assert.equal(keys.length,7);
-        assert.equal(edges.length,14);
+        const notes=ties?[0,4,5,6]:[0,1,2,3,4,5,6];
+        assert.equal(keys.length,notes.length);
+        assert.equal(edges.length,notes.length*2);
         assert.equal(stops.length,early?7:0);
-        const drift=keys.map((e,i)=>e.frame-keys[0].frame-Math.round(rate*0.512*i));
-        const offsets=hits.map((e,i)=>e.frame-keys[i].frame);
-        const gates=keys.map((e,i)=>edges[2*i+1].frame-e.frame);
-        console.log({rate,code,early,stall,drift,offsets,gates});
+        // A legato NOTE writes pitch but does not generate a key edge.
+        const pitch=pitches.filter(e=>e.frame>=keys[0].frame);
+        const frames=ties?pitch.filter(e=>e.r===0x28).map(e=>e.frame):keys.map(e=>e.frame);
+        if(ties){
+          assert.deepEqual(pitch.map(e=>[e.r,e.v]),[[62,0],[62,0],[68,64],[72,0],[62,0],[62,0],[62,0]]
+            .flatMap(([kc,kf])=>[[0x28,kc],[0x30,kf]]));
+          pitch.forEach((e,i)=>assert.equal(e.frame,frames[i>>1]));
+        }
+        const drift=frames.map((at,i)=>at-frames[0]-Math.round(rate*0.512*i));
+        const offsets=hits.map((e,i)=>e.frame-frames[i]);
+        const gates=notes.map((note,i)=>{
+          assert.equal(keys[i].frame,frames[note]);
+          assert.equal(edges[2*i+1].on,false);
+          // Only the last pitch in a tied group starts a release countdown.
+          return edges[2*i+1].frame-frames[ties && !i?3:note];
+        });
+        console.log({rate,code,early,ties,stall,drift,offsets,gates});
         assert.ok(gates.every(n=>Math.abs(n-rate*0.176)<=1));
+        if(ties)assert.ok(drift.slice(1,4).every(n=>Math.abs(n-drift[1])<=1),'tie shortened');
         assert.ok(offsets.every(n=>Math.abs(n-(early?rate*0.016:0))<=1));
-        stops.forEach((e,i)=>assert.equal(e.frame,keys[i].frame));
+        stops.forEach((e,i)=>assert.equal(e.frame,frames[i]));
         if(stall)assert.ok(drift[1]>0 && drift.every(n=>n>=-1));
         else assert.ok(drift.every(n=>Math.abs(n)<=1),'unblocked Code timing drift');
         assert.ok(drift.slice(-2).every(n=>Math.abs(n)<=1),'mixed score stayed late');

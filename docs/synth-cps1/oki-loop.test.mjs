@@ -47,6 +47,26 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
   });
   t.after(()=>{for(const key of ['sampleRate','currentFrame','AudioWorkletProcessor','registerProcessor'])delete globalThis[key];});
   await import('./oki-worklet.js');
+  await t.test('late worker poll reports current OKI state before acknowledging without consuming a queued start',()=>{
+    const audio=new Processor();
+    const send=data=>audio.port.onmessage({data});
+    const rom=new Uint8Array(0x40000);
+    rom.set([0,16,0,0,16,32],8);
+    send({epoch:1,rom});
+    send({ticket:5,commands:[129,16]});
+    send({sequenceFrame:512,batch:{ticket:6,commands:[129,32]}});
+    for(const playing of [true,false]){
+      if(!playing)audio.chip.command(8);
+      messages.length=0;
+      send({sequencePoll:42});
+      assert.equal(messages[0].ticket,5);
+      assert.equal(messages[0].voices[0].playing,playing);
+      assert.equal(messages[0].voices[1].playing,false);
+      assert.deepEqual(messages.at(-1),{sequencePolled:42});
+      assert.equal(audio.sequence.pending.length,1);
+    }
+    messages.length=0;
+  });
   await t.test('bass-and-drums preserves the OKI divider through pause and END, but not Stop',async t=>{
     const {readFileSync}=await import('node:fs');
     const source=readFileSync(new URL('./sequencer/bass-and-drums.seq',import.meta.url),'utf8');

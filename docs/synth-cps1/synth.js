@@ -345,7 +345,25 @@ const codeAudio = sequenceAudio((voices,ticket,local)=>{
     worker?.postMessage({okiReport:{ticket,busy,local}});
   }
 });
-let codePorts;
+let codePorts, sequencePoll=0;
+// After a UI stall the worker request can overtake queued OKI reports.
+// Wait for the same port to forward current status before replying.
+function pollSequenceOki(port) {
+  const poll=++sequencePoll;
+  return new Promise(resolve=>{
+    const timeout=setTimeout(done,32);
+    function done(){
+      clearTimeout(timeout);
+      port.removeEventListener('message',receive);
+      resolve();
+    }
+    function receive({data}){
+      if(data.sequencePolled===poll)done();
+    }
+    port.addEventListener('message',receive);
+    port.postMessage({sequencePoll:poll});
+  });
+}
 function stopCodeSequence(ms) {
   codePorts = null;
   codeAudio.pause(false);
@@ -356,7 +374,10 @@ async function handleSequence(id, data) {
   try {
     let value;
     if (action === 'read') value = files.readSequenceFile(data.path,data.kind);
-    else if (action === 'leadMs') value = codeAudio.leadMs(data.at);
+    else if (action === 'leadMs') {
+      if(codePorts && codeAudio.leadMs(data.at)<=0)await pollSequenceOki(codePorts.oki);
+      value=codeAudio.leadMs(data.at);
+    }
     else if (action === 'prepare') {
       const [fm,oki] = await Promise.all([codeAudio.prepare(),codeAudio.prepareOki(data.bank)]);
       if (id !== runId) return;

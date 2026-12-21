@@ -36,6 +36,11 @@ class OkiProcessor extends AudioWorkletProcessor {
     };
   }
   receiveBatch(data) {
+    if (data.sequencePoll!==undefined) {
+      this.report(true);
+      this.port.postMessage({sequencePolled:data.sequencePoll});
+      return;
+    }
     if ('epoch' in data) {
       this.epoch = data.epoch;
       this.ticket = undefined;
