@@ -415,3 +415,27 @@ test('untied glide queues releases once while keeping the complete register trac
   }
   assert.equal(count,31*2+12);
 });
+
+for (const version of ['5.00','5.02']) {
+  test(version+' software vibrato follows waiting updates, reset and rest in both playback modes',()=>{
+    const bytes=Uint8Array.of(9,3,27,69,29,97,30,1,45,45,32,23);
+    for (const mode of [{live:true},{},{single:true}]) {
+      const clock=new PlaybackClock();
+      clock.tempo=128;
+      const score=new Cps1Score([{slot:'FM1',bytes},{slot:'FM2',bytes:Uint8Array.of(9,3,45,23)},
+        {slot:'OKI1',bytes}],{version});
+      const pitch=[];
+      for (let frame; (frame=clock.advance(score,mode));) {
+        for (const event of eventsForTick(frame)) {
+          if (event.mnemonic!=='Vibrato') continue;
+          assert.equal(event.slot,'FM1');
+          assert.deepEqual(event.fmPreview.writes.map(w=>w.register),[40,48]);
+          pitch.push([event.timeMs/16,...event.fmPreview.writes.map(w=>w.value)]);
+        }
+      }
+      const first=[98,197,223,124,26];
+      assert.deepEqual(pitch,[...first.map((kf,i)=>[i+1,62,kf]),...first.map((kf,i)=>[i+7,62,kf]),
+        ...[185,87,6,104,203].map((kf,i)=>[i+13,61,kf])]);
+    }
+  });
+}

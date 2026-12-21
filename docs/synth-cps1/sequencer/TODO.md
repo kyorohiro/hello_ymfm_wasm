@@ -46,7 +46,7 @@ The [external MAME capture path](VERIFICATION.md#external-mame-bus-capture) pass
 | 2 | $01 tie off/on with same and changed notes, then $0D zero/nonzero in both directions | Log target and current pitch, gate, KC/KF and key masks through release. Include fractional endpoints and the first update after Key Off. |
 | 3 | $05 tempo, $06 gate, packed events, loops and END | Measure IRQ and accumulator carry, gate zero/underflow, simultaneous ready tracks, loop count zero and final release. |
 | 4 | $07 volume, $0C bend, $18 pan, $1A master outside 2.00 | Compare carrier and modulator TL, pitch borrow and effect on held notes. Separate FM and OKI. |
-| 5 | [Upper opcode handlers](VERIFICATION.md#upper-control-tables-in-350-500-and-502) checked in 3.50 and 5.x | Next compare 5.x software vibrato with KC/KF writes across phase wrap and retrigger. Check 3.50 TL bias against operator levels. |
+| 5 | [Upper opcode handlers](VERIFICATION.md#upper-control-tables-in-350-500-and-502) checked in 3.50 and 5.x | [5.x software vibrato](VERIFICATION.md#software-vibrato-in-500-and-502) matched for FM waits, wrap and retrigger. Check 3.50 TL bias against operator levels. |
 | 6 | Overlap BGM and effects, then repeat a busy phrase | Capture logical owner, status reads, stop/start bytes, attenuation and board bank latches while voices remain active. |
 
 The pitch, modulation, spacing and OKI allocation surveys are offline experiments. Keep unresolved commands guarded. A new model needs a driver-linked prediction and an independent trace to test it.

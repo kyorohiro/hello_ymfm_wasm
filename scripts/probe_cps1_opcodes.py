@@ -38,13 +38,12 @@ def harness(entry, late, cases):
     return code
 
 
-def run(root, game):
-    member, entry, table, depth = PROFILES[game]
+def capture(root, game, code, payload, lua):
+    member = PROFILES[game][0]
     with zipfile.ZipFile(root/(game+'.zip')) as archive:
         data = archive.read(member)
     if game=='qtono2j' and len(data)==32768:
         data += bytes([255])*32768
-    cases = [(op,v) for op in range(0x18,0x20 if depth else 0x1b) for v in (0,1,0x36,0xff)]
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)/game
         folder.mkdir()
@@ -58,13 +57,25 @@ def run(root, game):
                     raise ValueError(f'{game} audio ROM SHA-1 mismatch')
                 image = bytearray(data)
                 image[:3] = bytes([0xc3,0,0x50])
-                code = harness(entry,depth,cases)
                 image[0x5000:0x5000+len(code)] = code
-                for i,(_,v) in enumerate(cases):
-                    image[0x7000+2*i:0x7002+2*i] = bytes([v,0x20])
+                image[0x7000:0x7000+len(payload)] = payload
             path.write_bytes(image)
         script = Path(tmp)/'check.lua'
-        script.write_text("""
+        script.write_text(lua)
+        result = subprocess.run(['mame',game,'-noreadconfig','-rompath',tmp,
+            '-bench','1','-autoboot_delay','0','-autoboot_script',str(script)],
+            cwd=tmp,text=True,capture_output=True,env=dict(os.environ, SDL_VIDEO_DRIVER="dummy"),timeout=40)
+        if result.returncode:
+            raise RuntimeError(result.stderr[-600:])
+        output = result.stdout
+    return data, output
+
+
+def run(root, game):
+    _, entry, table, depth = PROFILES[game]
+    cases = [(op,v) for op in range(0x18,0x20 if depth else 0x1b) for v in (0,1,0x36,0xff)]
+    payload = bytes(x for _,v in cases for x in (v,0x20))
+    data, output = capture(root, game, harness(entry,depth,cases), payload, """
 local s = manager.machine.devices[":audiocpu"].spaces["program"]
 emu.register_frame_done(function()
   if s:read_u8(0xd0ff) == 0xab then
@@ -80,12 +91,6 @@ emu.register_frame_done(function()
   end
 end)
 """ % (len(cases)-1))
-        result = subprocess.run(['mame',game,'-noreadconfig','-rompath',tmp,
-            '-bench','1','-autoboot_delay','0','-autoboot_script',str(script)],
-            cwd=tmp,text=True,capture_output=True,env=dict(os.environ, SDL_VIDEO_DRIVER="dummy"),timeout=40)
-        if result.returncode:
-            raise RuntimeError(result.stderr[-600:])
-        output = result.stdout
     rows = [list(map(int,l.split()[1:])) for l in output.splitlines() if l.startswith('CHECK ')]
     if len(rows)!=len(cases):
         raise ValueError(f'{game}: incomplete probe ({len(rows)} results)')

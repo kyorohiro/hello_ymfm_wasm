@@ -25,10 +25,10 @@ The baseline is the [pinned VGMTrans V2 decoder and its tables](../REFERENCES.md
 | 18 | 1 | PAN byte | [1941 FM](VERIFICATION.md#fm-pan-on-two-drivers) writes (previous & $3F) OR operand immediately. 3.50, SF2CE and 5.x consume the byte without changing routing. All 256 values tested on both sets. 1941 OKI1–4 write FM1–4 KC using an independent latch. SF2CE OKI skips PAN. |
 | 19 | 1 | 1941 SKIP_BYTE consumes one literal. [SF2CE TL_BIAS](VERIFICATION.md#sf2ce-operator-level-bias) stores the FM operand for NOTE, while OKI consumes it. 3.50 stores TL_BIAS at IX+$14. 5.x skips one byte. | [1941 FM1 and OKI1](VERIFICATION.md#1941-opcode-table-boundary) matched controls for all 256 values, excluding timers. |
 | 1A | 1 | Reader updates sequence master volume. | [SF2CE](VERIFICATION.md#sf2ce-oki-volume) changes the shared offset for subsequent OKI starts in slot order. [FM attacks](VERIFICATION.md#sf2ce-fm-master-volume) apply the shared level to carrier TL. Outside the 1941 dispatch table. |
-| 1B | 1 in 5.x | VIB_DEPTH loads a two-byte depth using the low seven bits. | Software pitch modulation. Preview stores the index. |
+| 1B | 1 in 5.x | VIB_DEPTH loads a two-byte depth using the low seven bits. | Software pitch modulation. [FM wait updates](VERIFICATION.md#software-vibrato-in-500-and-502) write KC then KF. |
 | 1C | 1 in 5.x | SKIP_1C advances the data pointer. | No tremolo action in either tested 5.x handler. |
 | 1D | 1 in 5.x | VIB_RATE stores the phase increment at IX+$21. | No direct chip write. |
-| 1E | 1 in 5.x | VIB_FLAGS updates IX+$20 with (old AND $FE) OR operand. | Bit 0 participates in conditional phase reset. |
+| 1E | 1 in 5.x | VIB_FLAGS updates IX+$20 with (old AND $FE) OR operand. | Bit 0 resets phase and quadrant on the tested FM retriggers. |
 | 1F | 1 in 5.x | SKIP_1F advances the data pointer. | No direct chip write. |
 | 20–FF | 0 | Upper three bits select duration (1–7); low five select rest (0) or note (1–31). | FM pitch/key events; OKI sample start and stop depend on revision and driver. |
 

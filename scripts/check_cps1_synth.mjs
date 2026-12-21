@@ -441,12 +441,14 @@ try {
   assert.ok(await page.locator('#seqHex').isHidden());
   assert.equal(await page.textContent('#seqHex pre'),'');
   await fillSequence(['TRACK FM1','VIB_DEPTH 255','VIB_RATE 54','VIB_FLAGS 1',
-    'SKIP_1C 23','SKIP_1F 23','REST 1','END'].join('\n'));
+    'SKIP_1C 23','SKIP_1F 23','INSTR 0','OCTAVE 3','NOTE 13, 1','END'].join('\n'));
   await page.click('[aria-controls=seqTracks]');
   await page.click('#seqStep');
   await page.click('#seqTracks button:text-is("FM1")');
   assert.match(await page.textContent('#seqFields'),/Vibrato index127Vibrato rate54Vibrato flags1/);
-  assert.match(await page.textContent('#seqTrace tbody'),/software vibrato not rendered/);
+  assert.match(await page.textContent('#seqTrace tbody'),/Software vibrato · KC.KF during FM waits/);
+  await page.click('#seqStep');
+  assert.match(await page.textContent('#seqTrace tbody'),/Vibrato/);
   await page.click('#seqReset');
   await page.selectOption('#seqVersion','4.25');
   await page.selectOption('#seqFmTable','demo');

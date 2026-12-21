@@ -89,3 +89,57 @@ export function fmGateWindow(start, duration, factor, tempo) {
   const first = attack + Math.max(1,Math.ceil(gate * 256 / tempo));
   return {attack, first, last:attack + Math.ceil((gate+1) * 256 / tempo)};
 }
+
+// Integer fit to all 128 measured depth settings in both 5.x drivers.
+// Return 1/256-semitone units. No driver data is needed at runtime.
+export function vibratoDepth(value) {
+  const i=value & 127;
+  if (!i) return 0;
+  if (i<18) return 12+Math.floor(((i-1)*4+2)/5);
+  if (i<35) return 26+Math.floor(((i-18)*13+3)/8);
+  if (i<50) return 56+Math.floor((i-35)*13/4);
+  if (i<69) return 106+8*(i-50);
+  if (i<117) return (260+16*((i-69)&15)) << ((i-69)>>4);
+  return 2088+96*(i-117);
+}
+
+export class SoftwareVibrato {
+  phase=0;
+  flags=0;
+  rate=0;
+  depth=0;
+
+  latch(row,tick) {
+    switch (row.mnemonic) {
+      case 'VIB_DEPTH': this.depth=vibratoDepth(row.bytes[1]); break;
+      case 'VIB_RATE': this.rate=row.bytes[1]; break;
+      case 'VIB_FLAGS': this.flags=(this.flags & 254) | row.bytes[1]; break;
+      case 'NOTE': {
+        const pair=row.fmPreview?.writes;
+        this.base=undefined;
+        if (pair) {
+          const kc=pair[0].value;
+          this.base=(kc-(kc>>2))*256+pair[1].value;
+          if (this.flags & 1) {
+            this.phase=0;
+            this.flags &= 63;
+          }
+        }
+        this.pc=row.pc;
+        this.until=tick+row.durationTicks;
+        break;
+      }
+      case 'REST': this.until=tick+row.durationTicks; break;
+    }
+  }
+
+  step(channel) {
+    const sum=this.phase+this.rate;
+    this.phase=sum & 255;
+    if (sum>255) this.flags=(this.flags+64)&255;
+    if (this.base===undefined || !(this.phase || this.depth)) return;
+    const triangle=this.flags & 64 ? 255-this.phase : this.phase;
+    const delta=(triangle*this.depth)>>8;
+    return pitchWrites(channel,this.base+(this.flags & 128 ? -delta : delta));
+  }
+}

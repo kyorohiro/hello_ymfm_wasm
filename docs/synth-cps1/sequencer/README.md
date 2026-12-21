@@ -85,22 +85,28 @@ the next NOTE calculation and persists until overwritten. Inspect
 `tracks.FM1.tlBias` and the NOTE writes to $60/$68/$70/$78. OKI consumes
 the byte without applying an FM bias. See [measurements](VERIFICATION.md#sf2ce-operator-level-bias).
 
-### Inspect software vibrato operands in 5.00 and 5.02
+### Play software vibrato in 5.00 and 5.02
 
 Select either driver and step through this original example in Tracks.
 
 ```text
 TRACK FM1
+INSTR 0
+OCTAVE 3
 VIB_DEPTH 54
 VIB_RATE 12
 VIB_FLAGS 1
 SKIP_1C $17
+NOTE 13, 1
+NOTE 13, 1
 REST 1
 END
 ```
 
 The monitor shows the depth index, phase increment and flag latch.
-The first $17 is skipped data. The preview does not yet modulate pitch.
+The first $17 is skipped data. Step by tick to see Vibrato rows with KC and
+KF writes between attacks. Try VIB_FLAGS 0 to keep the phase on retrigger.
+Tracks shows the command latch, not the running quadrant.
 In 3.50, TL_BIAS stores the operand and $1B–$1F are outside the table.
 See [driver checks](VERIFICATION.md#upper-control-tables-in-350-500-and-502).
 

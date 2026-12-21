@@ -6242,9 +6242,41 @@ RAM comparisons passed. This tests isolated handlers, not a booted game.
   full operand, so C3 followed by 36 yields F6. Inspection at EEE
   and F02 shows phase accumulation in IX+22 and quadrant changes
   on carry. The 5.00 pitch path uses both depth bytes at F61.
-  These are software controls. The preview stores the table index
-  and command latches only. It does not reproduce modulation,
-  master gain or revision-specific FM/OKI output for these handlers.
+  These are software controls. The pitch comparison below covers FM waits.
+  Master gain and revision-specific patch loading remain unverified.
 
 The editor tests cover byte round trips, skipped operands, reset,
 version-specific completion, and the live Tracks display in Chromium.
+
+### Software vibrato in 5.00 and 5.02
+
+Run `python3 -B scripts/probe_cps1_vibrato.py /path/to/roms` with the
+same local archives and MAME setup as the upper-control probe. The harness
+calls the Z80 FM1 update entry ($0673 or $067D) once per numbered update.
+A Lua tap observes $F000/$F001. Compare the ordered register and value
+pairs, including both low KF bits, to PlaybackClock on the same synthetic
+sequence. Both local depth tables also matched the integer fit in
+`vibratoDepth` at all 128 indices. The fit describes measured values,
+not the historical table generation method.
+
+| Tempo word | Updates per program | Matched KC/KF writes in qtono2j | Matched KC/KF writes in megaman |
+| --- | ---: | ---: | ---: |
+| 32 | 240 | 474 | 474 |
+| 96 | 80 | 154 | 154 |
+| 128 | 60 | 114 | 114 |
+| 256 | 30 | 54 | 54 |
+
+- NOTE and REST fetches replace the phase step. While waiting, add the
+  rate to the phase byte. Carry adds $40 to the flags modulo 256.
+  Bit 6 reflects the phase around 255. Multiply that magnitude by the
+  depth, truncate by 256, then negate if bit 7 is set. Add to the base
+  pitch in 1/256 semitones. Zero phase and zero depth together suppress
+  the wait write. The chip receives KC then KF, without a hardware LFO write.
+- With bit 0 set, the tested attacks reset phase and clear both quadrant
+  bits. A rest preserves the pitch base. Further pitch writes during a
+  rest do not trigger a key. The test also covers free running phase,
+  depth aliasing, zero depth and a stopped phase with high flags set.
+- This checks update indices, not interrupt spacing or bus cycle timing.
+  The preview retains the existing 16 ms clock and demo patch restrictions.
+  Ties, slides, bend, pitches outside the preview range, hardware LFO
+  patches and masked channels are outside this comparison.

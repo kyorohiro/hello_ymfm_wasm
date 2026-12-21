@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {slideWrites} from './fm-note.js';
+import {slideWrites, SoftwareVibrato} from './fm-note.js';
 
 // Associate live delivery with the original register objects without
 // adding scheduling data to the trace or the manual step interface.
@@ -92,10 +92,10 @@ export class PlaybackClock extends AuditionClock {
   }
 
   #gates = new Map();
-  #slides = new Map();
+  #pitchUpdates = new Map();
   #pending = [];
   #boundary = [];
-  #deferredSlides = [];
+  #deferredPitch = [];
   #nextMs = 0;
   #sameTick = false;
   #index = 0;
@@ -150,19 +150,22 @@ export class PlaybackClock extends AuditionClock {
 
     // Portamento advances once per driver update, even between logical ticks.
     // Fetching NOTE or REST replaces the slide step on that update.
-    if (!this.#slides.size) return;
+    if (!this.#pitchUpdates.size) return;
     const byTime=new Map(this.#pending.map(frame=>[frame.timeMs,frame]));
-    for (const [slot,slide] of this.#slides) {
+    for (const [slot,slide] of this.#pitchUpdates) {
       for (let n=1;n<=steps;n++) {
         const boundary=n===steps && !this.#sameTick;
         if (boundary && tick+1+Math.floor(this.carry/256)>=slide.until) break;
-        const {done,fmPreview}=slideWrites(Number(slot.slice(2))-1,slide,slide.version);
+        const channel=Number(slot.slice(2))-1;
+        const vibrato=slide instanceof SoftwareVibrato;
+        const {done,fmPreview}=vibrato ? {fmPreview:slide.step(channel)} : slideWrites(channel,slide,slide.version);
+        if (!fmPreview) continue;
         const timeMs=origin+n*16;
-        const event={slot,pc:slide.pc,tick:boundary?tick+1:tick,timeMs,mnemonic:'Glide',operands:[],fmPreview};
+        const event={slot,pc:slide.pc,tick:boundary?tick+1:tick,timeMs,mnemonic:vibrato?'Vibrato':'Glide',operands:[],fmPreview};
         if(slide.plan && timeMs<=slide.plan.until){
           for(const w of fmPreview.writes??[])glideUpdates.set(w,slide.plan);
         }
-        if (n===steps) this.#deferredSlides.push(event);
+        if (n===steps) this.#deferredPitch.push(event);
         else {
           let frame=byTime.get(timeMs);
           if (!frame) {
@@ -173,7 +176,7 @@ export class PlaybackClock extends AuditionClock {
           (frame.updates??=[]).push(event);
         }
         if (done) {
-          this.#slides.delete(slot);
+          this.#pitchUpdates.delete(slot);
           break;
         }
       }
@@ -182,7 +185,7 @@ export class PlaybackClock extends AuditionClock {
   }
 
   advance(score, {single=false,live=false,effectMask=0,okiIdle=false}={}) {
-    if(!live)for(const slide of this.#slides.values())if(slide.plan)slide.plan.sent=false;
+    if(!live)for(const slide of this.#pitchUpdates.values())if(slide.plan)slide.plan.sent=false;
     if (live && this.hasUpdates) {
       const update = this.#pending[this.#index++];
       if (update.updates) update.executionOrder=score.executionOrder;
@@ -211,7 +214,7 @@ export class PlaybackClock extends AuditionClock {
       while (this.hasUpdates) {
         const pending=this.#pending[this.#index++];
         releases.push(...pending.gateReleases);
-        if (pending.updates) this.#deferredSlides.push(...pending.updates);
+        if (pending.updates) this.#deferredPitch.push(...pending.updates);
       }
       releases.push(...this.#boundary);
       this.#boundary = [];
@@ -219,17 +222,17 @@ export class PlaybackClock extends AuditionClock {
       this.#interval(this.nextTick);
     }
     for (const update of frame.updates ?? []) update.timeMs = times.get(update.tick);
-    if (score.driverGates) {
+    if (score.driverGates || this.#deferredPitch.length) {
       frame.executionOrder = score.executionOrder;
       // A single instruction may stop before another slot's release or glide.
       const limit = frame.tickComplete ? Infinity : frame.executionOrder.indexOf(frame.instructions[0].slot);
       const due = event => event.tick < frame.tick || frame.executionOrder.indexOf(event.slot) <= limit;
-      frame.gateReleases = releases.filter(due);
+      if (score.driverGates) frame.gateReleases = releases.filter(due);
       this.#boundary = releases.filter(event=>!due(event));
-      if (frame.updates || this.#deferredSlides.length) {
-        const slides = [...this.#deferredSlides,...(frame.updates ?? [])];
+      if (frame.updates || this.#deferredPitch.length) {
+        const slides = [...this.#deferredPitch,...(frame.updates ?? [])];
         frame.updates = slides.filter(due);
-        this.#deferredSlides = slides.filter(event=>!due(event));
+        this.#deferredPitch = slides.filter(event=>!due(event));
       }
     }
     frame.timeMs = this.#nextMs;
@@ -243,12 +246,20 @@ export class PlaybackClock extends AuditionClock {
     }
     this.updateTempo(frame.instructions);
     for (const row of frame.instructions) {
+      if ((score.version==='5.00' || score.version==='5.02') && row.slot.startsWith('FM')) {
+        if (row.mnemonic==='END') this.#pitchUpdates.delete(row.slot);
+        else {
+          const vib=this.#pitchUpdates.get(row.slot) ?? new SoftwareVibrato();
+          vib.latch(row,frame.tick);
+          this.#pitchUpdates.set(row.slot,vib);
+        }
+      }
       if (score.driverGates && row.slot.startsWith('FM')) {
-        if (row.mnemonic==='NOTE' || row.mnemonic==='END') this.#slides.delete(row.slot);
-        if (row.fmPreview?.slide) this.#slides.set(row.slot,
+        if (row.mnemonic==='NOTE' || row.mnemonic==='END') this.#pitchUpdates.delete(row.slot);
+        if (row.fmPreview?.slide) this.#pitchUpdates.set(row.slot,
           {...row.fmPreview.slide,version:score.version,pc:row.pc,until:frame.tick+row.durationTicks});
-        if (row.mnemonic==='REST' && this.#slides.has(row.slot))
-          this.#slides.get(row.slot).until=frame.tick+row.durationTicks;
+        if (row.mnemonic==='REST' && this.#pitchUpdates.has(row.slot))
+          this.#pitchUpdates.get(row.slot).until=frame.tick+row.durationTicks;
       }
       if (!row.fmGate) continue;
       this.#gates.delete(row.slot);
@@ -259,13 +270,13 @@ export class PlaybackClock extends AuditionClock {
     }
     // A different track can rewrite TEMPO at its next fetch. Only promise
     // a release strictly before that boundary, using the live gate counter.
-    if(live && frame.tickComplete && !frame.zeroWait && this.tempo && this.carry<256 && (this.#gates.size || this.#slides.size)){
+    if(score.driverGates && live && frame.tickComplete && !frame.zeroWait && this.tempo && this.carry<256 && (this.#gates.size || this.#pitchUpdates.size)){
       const fetch=Math.ceil((score.ticksToFetch*256-this.carry)/this.tempo);
       // Plan both held and retriggered slides. Plan at most
       // 64 updates and never cross a possible tempo or note change.
       for(const row of frame.instructions){
         if(!row.fmPreview?.slide)continue;
-        const slide=this.#slides.get(row.slot);
+        const slide=this.#pitchUpdates.get(row.slot);
         if(!slide || slide.pc!==row.pc)continue;
         const ch=Number(row.slot.slice(2))-1;
         const kc=row.fmPreview.writes.find(w=>w.register===40+ch);

@@ -56,7 +56,8 @@ export function explainEvent(item, result, version, driverSlots=false) {
   if (op === 'MASTER_VOL') return 'State only · master gain not implemented in audition';
   if (op === 'PAN' && ['3.50','5.00','5.02'].includes(version)) return 'PAN operand skipped by driver';
   if (op === 'TL_BIAS' && version==='3.50') return 'State only · level bias stored';
-  if (op?.startsWith('VIB_')) return 'State only · software vibrato not rendered';
+  if (op?.startsWith('VIB_')) return slot.startsWith('FM')
+    ? 'Software vibrato · KC/KF during FM waits' : 'No pitch modulation on OKI';
   if (op === 'TL_BIAS') return slot.startsWith('OKI') ? 'Operand skipped on OKI' : 'Operator level bias stored for next FM NOTE';
   if (op?.startsWith('SKIP_')) return 'One byte consumed · no sound change observed';
   if (op === 'REST') return 'Wait · no trigger';
