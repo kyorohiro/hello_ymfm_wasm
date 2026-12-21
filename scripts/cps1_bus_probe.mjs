@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Original simultaneous attacks. Use the Synth's 2.00 and 4.25 driver routing.
 import {readFileSync} from 'node:fs';
+import {okiRhythm} from './cps1_oki_rhythm.mjs';
 import {assembleSong} from '../docs/synth-cps1/sequencer/assembler.js';
 import {PlaybackClock} from '../docs/synth-cps1/sequencer/audition-clock.js';
 import {sf2ceElapsed,sf2ceLoopClocks} from '../docs/synth-cps1/timed-audio.js';
-import {appendOkiBatch,dispatchTick,effectRetries} from '../docs/synth-cps1/sequencer/dispatch.js';
+import {appendOkiBatch,dispatchTick,duetTable,effectRetries} from '../docs/synth-cps1/sequencer/dispatch.js';
 import {demoFm200,demoFm425} from '../docs/synth-cps1/sequencer/fm-audition.js';
 import {OkiSlots425,okiStop425,replaySlots} from '../docs/synth-cps1/sequencer/oki-audition.js';
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
@@ -174,7 +175,24 @@ function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[],
   return {...checks,name:'bus-'+tempo+'-'+channels.join(''),early,patch,end,expected,...(timing?{retries,transitions,restarts,elapsed,lengths}:{})};
 }
 
-if (process.argv[2]==='--joint425') {
+if(process.argv[2]==='--alternating425'){
+  const base=0x23b6,version='4.25',patch={};
+  const bytes=assembleSong(okiRhythm(false,true),{base,version});
+  bytes.forEach((v,i)=>patch[base+i]=v);
+  duetTable.forEach((v,i)=>patch[0x2222+i]=v);
+  const score=Cps1Score.fromBinary(bytes,{base,version,okiInstrumentTable:duetTable});
+  const lengths=[...Array(10).fill(2),Number(process.argv[3]??900)];
+  const clock=new PlaybackClock(),expected=[],slots=replayBank(lengths);
+  while(!score.ended){
+    const frame=clock.advance(score,{live:true});
+    if(frame.fault)throw Error(frame.fault.message);
+    slots.seek(Math.round(frame.timeMs*44.1));
+    for(const [,result] of dispatchTick(frame,new Set(),version,[11],1,0,slots)){
+      for(const byte of result.commands)expected.push([frame.timeMs/16,byte]);
+    }
+  }
+  console.log(JSON.stringify({name:'bus-alternating',early:false,patch,expected,lengths,firstUpdate:0,end:135}));
+} else if (process.argv[2]==='--joint425') {
   const batches=[];
   for(const reverse of [false,true])for(let mask=1;mask<=15;mask++){
     const slots=new OkiSlots425();

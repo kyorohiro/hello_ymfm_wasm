@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 // Observe the UI's actual MessagePort and chip without shipping diagnostics.
 import assert from 'node:assert/strict';
+import {okiRhythm} from './cps1_oki_rhythm.mjs';
 import {chromium} from 'playwright';
 import {cps1Server} from './cps1_browser_server.mjs';
 
@@ -202,12 +203,7 @@ try{
     await page.goto('http://127.0.0.1:'+server.address().port+'/synth-cps1/index.html');
     await page.waitForFunction(()=>document.querySelector("#seqFile")?.options.length>0);
     const early=mode==='early';
-    const hit=early?'NOTE 13, 1':'NOTE 12, 1';
-    const rhythm=[...Array(8).fill(hit),...Array(5).fill('REST 1'),...Array(4).fill(hit)];
-    const pattern=busy?(alternating?[0,1]:[0]).flatMap(voice=>[
-      'TRACK OKI'+(voice+1),...(voice?[]:['TEMPO 96']),'INSTR 1',
-      ...rhythm.map((row,i)=>alternating && (i<8?i:i-5)%2!==voice?'REST 1':row),'END'
-    ]).join('\n'):['TRACK FM1','TEMPO 24','INSTR 1','GATE 128',
+    const pattern=busy?okiRhythm(early,alternating):['TRACK FM1','TEMPO 24','INSTR 1','GATE 128',
       ...(glide?['OCTAVE 3','TOGGLE_TIE','NOTE 13, 1','PORTAMENTO 24','NOTE 19, 1','NOTE 13, 1',
         'PORTAMENTO 0','TOGGLE_TIE',...Array(4).fill('NOTE 13, 1')]:ties?['OCTAVE 3','TOGGLE_TIE','NOTE 13, 1','NOTE 13, 1','BEND 64','NOTE 17, 1',
         'TOGGLE_TIE','BEND 0','NOTE 20, 1',...Array(3).fill('NOTE 13, 1')]:Array(7).fill('NOTE 1, 1')),
@@ -257,7 +253,7 @@ try{
         const stopped=stop && stop.frame<=e.frame;
         // Saved busy can predate natural sample end. Do not equate
         // the 4.25 Stop decision with status at the write itself.
-        if(early || !alternating)assert.equal(!!stopped,early || active(i));
+        assert.equal(!!stopped,early || (!alternating && active(i)));
         if(stopped){
           stopIndex++;
           assert.equal(stop.mask,1<<voice);
@@ -487,7 +483,7 @@ try{
       assert.ok(Math.abs(expected-s.phase)<1e-9);
     }
     assert.equal(stops,feedback?0:7);
-    assert.deepEqual(offsets,arrivals.map(a=>a.commands[0]===8?Math.round(160*rate/3579545):0));
+    assert.deepEqual(offsets,Array(8).fill(0));
     await page.close();
   }
 }finally{await browser?.close();server.close();}

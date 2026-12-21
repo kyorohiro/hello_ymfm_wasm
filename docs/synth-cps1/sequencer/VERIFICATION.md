@@ -5910,11 +5910,46 @@ the following three returned to the original grid within one frame.
 This does not demonstrate recovery while either voice remains active.
 
 All 288 starts across 24 alternating cases reached the expected voice.
-In this run 2.00 sent 12 Stops per case. Version 4.25 sent eight
+Before the audio-thread correction, 2.00 sent 12 Stops per case. Version 4.25 sent eight
 without a stall or with a 160 ms stall, and seven with a 320 ms stall.
 All Stops targeted an already idle voice. The test verifies
 their timing and destination without requiring a fixed count. The
 [Z80 natural-end experiment](#sf2ce-stop-decision-at-natural-end)
 established that status is sampled earlier. Browser feedback and the
-Z80 poll can occur at different times. Matching the exact Stop decisions
-for this alternating score still requires a reference trace.
+Z80 poll can occur at different times. The following comparison checks this score against SF2CE.
+
+### SF2CE alternating Stop decisions
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-alternating425`
+with the private SF2CE sound program and MAME 0.289. The browser and
+bus probes assemble the same original rhythm from `scripts/cps1_oki_rhythm.mjs`.
+The reference uses generated constant ADPCM bytes for phrase 11. No
+browser stall is injected into MAME. The two attacks on a given slot
+are 16 driver updates apart within each group.
+
+| Phrase bytes | Decisions | Stops at $06BD | OKI bytes including retries |
+| --- | --- | --- | --- |
+| 900 | 12 | 0 | 48 |
+| 1024 | 12 | 8 | 56 |
+
+Both captures matched the offline dispatcher in update number, byte
+value and order without passing it the reference busy bits. Removing
+the observer reads preserved all writes and timestamps. The driver
+polled at $05D9, stored at $05DD and used the cached bit at $06B4.
+The 1024-byte control stopped the target at updates 16, 24, 32, 40,
+48, 56, 120 and 128. The other voice continued playing.
+
+For 900 bytes, the live host could still see an earlier busy report
+when scheduling ahead. The worklet now drops a redundant Stop and
+its 160-clock delay for a single scheduled 4.25 BGM restart when the
+target has naturally ended at least 16 ms earlier. It retains the retry.
+The guard uses rendered frames, the OKI divider phase and nibble count.
+One update is a conservative browser policy. Exact Z80 poll timing near
+expiry, multiple starts in one batch and effect arbitration are outside
+this correction. Host messages may still contain the provisional Stop.
+
+After the change, all 12 browser 4.25 alternating cases sent zero Stops
+at the chip. All 12 early-driver cases retained 12 Stops. The 24 same-slot
+cases also passed. In the earlier no-feedback bass-and-drums control,
+seven provisional Stops still arrive at the worklet but no longer delay
+the starts. The 1024-byte comparison above covers MAME and offline replay.

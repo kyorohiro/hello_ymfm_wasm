@@ -16,7 +16,9 @@ class OkiProcessor extends AudioWorkletProcessor {
     this.pendingTicks=[];
     this.restarts=[];
     this.sequence=new SequenceQueue();
-    this.applyBatch=data=>this.receiveBatch(data);
+    this.renderedFrames=0;
+    this.naturalEnd=Array(4).fill(Infinity);
+    this.applyBatch=data=>this.receiveBatch(this.checkMusicStop(data));
     this.gates=new Map();
     this.commands=[];
     this.timeline=createChipTimeline('msm6295',(_r,v,owner)=>{
@@ -35,6 +37,20 @@ class OkiProcessor extends AudioWorkletProcessor {
       if(!this.sequence.receive(data,this.auditionPaused,this.applyBatch))this.receiveBatch(data);
     };
   }
+  checkMusicStop(data) {
+    // Only a single scheduled 4.25 music restart has a 160-clock gap
+    // followed by one retry. Never rewrite effects or multi-voice timing.
+    const {commands:c,retries:r}=data;
+    if(c?.length!==5 || r?.length!==2 || r[0].offset!==1 || r[0].clocks!==160 ||
+       r[1].offset!==3 || data.oneShot || data.groupStop || data.loops?.length ||
+       this.loops.length || this.queued.length || c[1]!==c[3] || c[2]!==c[4])return data;
+    const voice=[8,16,32,64].indexOf(c[0]);
+    if(voice<0 || (c[2]>>4)!==(1<<voice) || this.chip.voices[voice].playing)return data;
+    // A saved busy bit can legitimately outlive the sample. Keep the
+    // original decision within one driver update of the natural end.
+    if(this.renderedFrames-this.naturalEnd[voice]<sampleRate*0.016)return data;
+    return {...data,commands:c.slice(1),retries:[{offset:2,clocks:r[1].clocks}]};
+  }
   receiveBatch(data) {
     if (data.sequencePoll!==undefined) {
       this.report(true);
@@ -44,6 +60,7 @@ class OkiProcessor extends AudioWorkletProcessor {
     if ('epoch' in data) {
       this.epoch = data.epoch;
       this.ticket = undefined;
+      this.naturalEnd.fill(Infinity);
       this.queued.length=0;
       this.restarts.length=0;
       this.setLoops([]);
@@ -227,6 +244,9 @@ class OkiProcessor extends AudioWorkletProcessor {
     this.pendingOwner=this.chip.pending>=0?owner:null;
     const after=this.chip.readStatus();
     for(let i=0;i<4;i++)if((before^after)&(1<<i)){
+      const voice=this.chip.voices[i];
+      this.naturalEnd[i]=voice.playing ? this.renderedFrames+
+        Math.ceil((voice.count-this.chip.phase)*132*sampleRate/this.chip.clock) : Infinity;
       if(owner && (after&(1<<i)))this.gates.set(i,owner);
       else this.gates.delete(i);
     }
@@ -343,6 +363,7 @@ class OkiProcessor extends AudioWorkletProcessor {
       const step=Math.min(n,this.loops.length ? Math.ceil(this.untilPoll) : n,
         this.scan[0]?.delay ?? n,this.queued[0]?.delay ?? n);
       const pcm=this.chip.processFrames(step);
+      this.renderedFrames+=step;
       left.set(pcm.left,offset);
       right.set(pcm.right,offset);
       offset+=step;
@@ -387,6 +408,7 @@ class OkiProcessor extends AudioWorkletProcessor {
     const render=(offset,n)=>{
       if(this.loops.length || this.queued.length)return this.renderTimed(offset,n,left,right);
       const pcm=this.chip.processFrames(n);
+      this.renderedFrames+=n;
       left.set(pcm.left,offset);right.set(pcm.right,offset);
     };
     this.timeline.render(left.length,(offset,n)=>{

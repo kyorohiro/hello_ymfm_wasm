@@ -67,6 +67,31 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
     }
     messages.length=0;
   });
+  await t.test('scheduled music keeps a recent saved Stop but drops an expired one',()=>{
+    const audio=new Processor();
+    const rom=new Uint8Array(0x40000);
+    rom.set([0,16,0,0,16,1],8);
+    audio.receiveBatch({epoch:1,rom});
+    const restart={commands:[8,129,16,129,16],retries:[{offset:1,clocks:160},{offset:3,clocks:582}]};
+    const render=n=>audio.process([],[[new Float32Array(n),new Float32Array(n)]]);
+    audio.receiveBatch({commands:[129,16]});
+    assert.equal(audio.checkMusicStop(restart),restart);
+    render(26); // four nibbles at 1 MHz / 132
+    assert.equal(audio.chip.readStatus()&1,0);
+    render(767);
+    assert.equal(audio.checkMusicStop(restart),restart);
+    render(1);
+    assert.deepEqual(audio.checkMusicStop(restart),{
+      commands:[129,16,129,16],retries:[{offset:2,clocks:582}]
+    });
+    for(const extra of [{oneShot:true},{groupStop:true},{loops:[{}]}]){
+      const effect={...restart,...extra};
+      assert.equal(audio.checkMusicStop(effect),effect);
+    }
+    audio.receiveBatch({epoch:2,rom});
+    assert.equal(audio.checkMusicStop(restart),restart);
+    messages.length=0;
+  });
   await t.test('bass-and-drums preserves the OKI divider through pause and END, but not Stop',async t=>{
     const {readFileSync}=await import('node:fs');
     const source=readFileSync(new URL('./sequencer/bass-and-drums.seq',import.meta.url),'utf8');
@@ -130,10 +155,10 @@ test('OKI audio-clock loops, interruptions, and stops',async t=>{
           rendered+=128;
         }
         assert.equal(starts.length,8);
-        // Without live busy reports, each later note includes a 160-clock Stop-to-start gap.
-        const lead=Math.round(rate*0.05),restart=Math.round(rate*160/3579545);
+        // Even without host feedback the previous kick has long since expired.
+        const lead=Math.round(rate*0.05);
         starts.forEach((p,i)=>{
-          const at=origin+lead+Math.round(i*0.512*rate)+(i?restart:0);
+          const at=origin+lead+Math.round(i*0.512*rate);
           check(p,phase(at));
         });
         check(audio.chip.phase,phase(rendered));
