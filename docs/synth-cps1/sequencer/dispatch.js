@@ -306,45 +306,80 @@ export function densePollTicks425(updates,count=8,second=false,stopMask=0,tied=f
   return starts.map((start,i)=>nibble(poll)-nibble(start+(tied && i?6:0)));
 }
 
-// SF2CE, two OKI slots without FM. See VERIFICATION.md, alternating
-// natural ends. Project both the trigger and the saved poll onto MAME's
-// nibble clock. The first trigger includes setup and misses part of a tick.
+// SF2CE alternating OKI slots. See VERIFICATION.md, tempo and FM load.
+// Residues modulo the 42-clock idle loop measured at $05D9, indexed by
+// tempo and number of consecutive FM tracks starting with FM1.
+// [initial phase, repeating attack, first rest, continued rest, resume]
+const alternatingPhases={
+  64: {0:[32,16,38,38,16],1:[15,15,36,0,21],2:[40,14,34,4,26],8:[10,38,22,28,2]},
+  96: {0:[24,8,30,30,8],1:[29,29,26,32,35],2:[34,8,22,34,20],8:[10,38,40,4,2]},
+  128:{0:[20,4,26,26,4],1:[11,11,0,6,17],2:[2,18,16,28,30],8:[20,6,28,34,12]}
+};
+
 function alternatingPoll425(frame,slots,phrases) {
   if(!frame.tickComplete || slots.mask || !slots.rom)return null;
-  const rows=frame.instructions;
   const update=frame.timeMs/16;
   let state=slots.alternatingPoll;
-  if(frame.tick===0){
-    if(slots.busy || rows.length!==5 || rows[0].slot!=='OKI1' ||
-       rows[0].mnemonic!=='TEMPO' || rows[0].bytes[1]!==0 || rows[0].bytes[2]!==96 ||
-       rows[1].mnemonic!=='INSTR' || rows[3].mnemonic!=='INSTR')return null;
-    state={next:0,ends:[0,0],voice:0,phase:24};
+  const rows=frame.instructions;
+  if(state && update<state.next && frame.tick!==0)return rows.length?null:state;
+  if(!state && frame.tick!==0)return null;
+  const oki=rows.filter(r=>r.slot.startsWith('OKI'));
+  const tempo=oki[0]?.mnemonic==='TEMPO' && oki[0].slot==='OKI1' && oki[0].bytes[1]===0
+    ? oki[0].bytes[2] : 0;
+  const initial=frame.tick===0;
+  if(initial){
+    const fm=(rows.length-5)/4;
+    const profile=alternatingPhases[tempo]?.[fm];
+    if(!profile || slots.busy || oki.length!==5 ||
+       oki[1].mnemonic!=='INSTR' || oki[3].mnemonic!=='INSTR')return null;
+    state={next:0,ends:[0,0],voice:0,phase:profile[0],profile,tempo,fm,rest:false};
   }
-  if(!state || update>128)return null;
-  if(update<state.next)return rows.length?null:state;
-  if(update!==state.next || rows.length!==(update?2:5))return null;
-  const pair=update?rows:[rows[2],rows[4]];
+  if(update!==state.next || frame.tick>48)return null;
+  const {fm}=state;
+  const change=!initial && tempo!==0;
+  if(change){
+    if(state.tempo!==96 || tempo!==128 || state.voice!==0 || state.rest)return null;
+    state.tempo=tempo;
+    state.profile=alternatingPhases[tempo][fm];
+  }
+  if(!initial && oki.length!==2+Number(change))return null;
+  const pair=initial?[oki[2],oki[4]]:oki.slice(Number(change));
   if(!pair.every((r,i)=>r.slot==='OKI'+(i+1) && r.durationTicks===3))return null;
-  state.next+=8;
-  // The 42-clock idle loop advances by 8 per attack, 10 after
-  // Stop, or 30 when both tracks rest.
-  if(pair.every(r=>r.mnemonic==='REST')){
-    state.phase=(state.phase+30)%42;
-    return update?state:null;
+  const rest=pair.every(r=>r.mnemonic==='REST');
+  const instruments=rows.filter(r=>r.slot.startsWith('FM'));
+  if(instruments.length!==fm*(initial?4:1))return null;
+  for(let i=0;i<fm;i++){
+    const track=instruments.filter(r=>r.slot==='FM'+(i+1));
+    if(initial && (!track[0]?.fmPatch || track[1]?.mnemonic!=='OCTAVE' ||
+       track[2]?.mnemonic!=='GATE'))return null;
+    const row=track.at(-1);
+    if(row?.durationTicks!==3 || (rest?row.mnemonic!=='REST':row.fmGate?.factor!==192))return null;
+  }
+  state.next+=768/state.tempo;
+  const [,attack,release,waiting,resume]=state.profile;
+  if(rest){
+    if(initial || change)return null;
+    state.phase=(state.phase+(state.rest?waiting:release))%42;
+    state.rest=true;
+    return state;
   }
   const v=state.voice, note=pair[v], id=note.okiPreview?.phrase;
   if(pair[1-v].mnemonic!=='REST' || note.mnemonic!=='NOTE' || !id ||
      note.okiPreview.tied || note.okiAttenuation===null || !phrases.includes(id))return null;
   const length=slots.phraseLength(id);
   if(!length)return null;
-  const nibble=clocks=>Math.floor(0.73563+clocks*7575/3579545);
-  const poll=update?update*4*14336-25970+state.phase:0;
+  const nibble=clocks=>Math.floor(0.73563+(clocks+114*fm)*7575/3579545);
+  const poll=update?update*4*14336-25970-114*fm+state.phase:0;
   const busy=state.ends[v]>nibble(poll);
   const bit=1<<v;
   slots.savedBusy=(slots.savedBusy&~bit)|(busy?bit:0);
-  const latency=update===0?3868:v===0?1762:3683;
-  state.ends[v]=nibble(poll+latency+(busy?44:0))+2*length;
-  if(update)state.phase=(state.phase+(busy?10:8))%42;
+  // FM1 and FM2 precede OKI2. With both, one timer service intervenes.
+  const fmLead=fm===0?0:fm===1?7447:2*7447+570;
+  const latency=initial?3868:v===0?1762:3683+fmLead;
+  const extra=(busy?44:0)+(change?904:0);
+  state.ends[v]=nibble(poll+latency+extra)+2*length;
+  if(!initial)state.phase=(state.phase+(state.rest?resume:attack)+extra)%42;
+  state.rest=false;
   state.voice=1-v;
   return state;
 }

@@ -177,21 +177,23 @@ function fixture(early,tempo,channels,polls,busy=false,voices,middle,changes=[],
 
 if(process.argv[2]==='--alternating425'){
   const base=0x23b6,version='4.25',patch={};
-  const bytes=assembleSong(okiRhythm(false,true),{base,version});
+  const tempo=Number(process.argv[4]??96),fm=Number(process.argv[5]??0);
+  const bytes=assembleSong(okiRhythm(false,true,tempo,fm,Number(process.argv[6])),{base,version});
+  if(fm)demoFm425.forEach((v,i)=>patch[0x1222+i]=v);
   bytes.forEach((v,i)=>patch[base+i]=v);
   duetTable.forEach((v,i)=>patch[0x2222+i]=v);
-  const score=Cps1Score.fromBinary(bytes,{base,version,okiInstrumentTable:duetTable});
+  const score=Cps1Score.fromBinary(bytes,{base,version,okiInstrumentTable:duetTable,fmInstrumentTable:demoFm425});
   const lengths=[...Array(10).fill(2),Number(process.argv[3]??900)];
-  const clock=new PlaybackClock(),expected=[],slots=replayBank(lengths);
+  const clock=new PlaybackClock(),expected=[],slots=replayBank(lengths),audible=new Set();
   while(!score.ended){
     const frame=clock.advance(score,{live:true});
     if(frame.fault)throw Error(frame.fault.message);
     slots.seek(Math.round(frame.timeMs*44.1));
-    for(const [,result] of dispatchTick(frame,new Set(),version,[11],1,0,slots)){
+    for(const [,result] of dispatchTick(frame,audible,version,[11],1,0,slots)){
       for(const byte of result.commands)expected.push([frame.timeMs/16,byte]);
     }
   }
-  console.log(JSON.stringify({name:'bus-alternating',early:false,patch,expected,lengths,firstUpdate:0,end:135}));
+  console.log(JSON.stringify({name:'bus-alternating',early:false,patch,expected,lengths,firstUpdate:0,end:expected.at(-1)[0]+1}));
 } else if (process.argv[2]==='--joint425') {
   const batches=[];
   for(const reverse of [false,true])for(let mask=1;mask<=15;mask++){

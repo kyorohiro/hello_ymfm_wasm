@@ -366,3 +366,33 @@ test('alternating SF2CE voices follow the saved poll at each natural-end boundar
     assert.deepEqual(expected,commands,size+' bytes');
   }
 });
+
+test('SF2CE alternating Stop positions reflect FM work and mid-song tempo changes',()=>{
+  // MAME 0.289, --oki-alternating-load425. Compare by attack index so
+  // the expected update mapping is independent of the JS playback clock.
+  for(const [tempo,change,sizes] of [[64,0,[1440,1450]],[96,0,[955,960,969]],
+      [128,0,[715,725]],[96,128,[725,835]]]){
+    for(const fm of [0,1,2,8])for(const size of sizes){
+      const {expected}=JSON.parse(execFileSync(process.execPath,
+        [probe,'--alternating425',size,tempo,fm,change].map(String)));
+      let stops;
+      if(change){
+        stops=size===725?[7,11]:[6,7,10,11];
+        if(size===835 && fm>=2)stops.unshift(5);
+      }else{
+        const minFm={1440:2,1450:1,955:2,960:1,969:0,715:2,725:0};
+        stops=fm>=minFm[size]?[2,3,5,7,11]:[2];
+        if(size===969)stops.push(10);
+      }
+      const commands=[];
+      for(let i=0;i<12;i++){
+        const beat=i<8?i:i+5;
+        const u=Math.min(beat,4)*768/tempo+Math.max(0,beat-4)*768/(change||tempo);
+        const mask=1<<(i%2);
+        if(stops.includes(i))commands.push([u,mask*8]);
+        for(let pair=0;pair<2;pair++)commands.push([u,139],[u,mask*16]);
+      }
+      assert.deepEqual(expected,commands,JSON.stringify({tempo,change,fm,size}));
+    }
+  }
+});

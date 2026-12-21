@@ -5994,3 +5994,48 @@ startup at TEMPO 96 with alternating three-tick notes and rests through
 update 128. Other layouts retain their existing behavior. The 16 ms
 worklet safeguard remains for late delivery. Other start phases,
 FM workloads and physical boards have not been verified here.
+
+### Alternating OKI tempo and FM load
+
+Run `python3 -B scripts/probe_cps1_hoot.py /path/to/roms --oki-alternating-load425`
+with the private SF2CE sound program and MAME 0.289. Use the same
+two alternating OKI tracks as above. Add 0, 1, 2 or 8 FM tracks starting
+at FM1 with the demo instrument, GATE 192, three-tick notes on every
+hit and the same five rests. The tempo change occurs on hit five in OKI1.
+Each cell gives the number of Stops in twelve hits.
+
+| TEMPO | Bytes | No FM | FM1 | FM1–2 | FM1–8 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 64 | 1440 | 1 | 1 | 5 | 5 |
+| 64 | 1450 | 1 | 5 | 5 | 5 |
+| 96 | 955 | 1 | 1 | 5 | 5 |
+| 96 | 960 | 1 | 5 | 5 | 5 |
+| 96 | 969 | 6 | 6 | 6 | 6 |
+| 128 | 715 | 1 | 1 | 5 | 5 |
+| 128 | 725 | 5 | 5 | 5 | 5 |
+| 96 to 128 | 725 | 2 | 2 | 2 | 2 |
+| 96 to 128 | 835 | 4 | 4 | 5 | 5 |
+
+All 1866 OKI bytes (432 first pairs, 432 retries, 138 Stops)
+matched by value, order and driver update across 36 captures.
+The probe also checked the cached status at each decision and the
+overlapping voice at each trigger. This comparison does not assert
+cycle-exact placement of every byte within an update.
+
+FM1 and FM2 execute before OKI2. The measured idle-target latency
+from poll to OKI2 trigger was 3683 clocks without FM, 11130 with FM1
+and 19147 with two or eight FM channels. The latter increment fits
+two 7447-clock attacks and one 570-clock timer service. A tempo write
+added 904 clocks to the OKI1 path. The startup poll shifted by 114
+clocks per FM track. The dispatcher uses the measured 42-clock loop
+residues for consecutive notes, entry into rest, continuing rests and
+resumption. The initial phase and residues are fitted to this capture
+setup. Sparse FM layouts, different gates and other tempo changes
+remain unverified. Unrecognized patterns fall back to normal busy
+feedback. The previous 16 ms late-delivery guard remains in place.
+
+Run `node scripts/check_cps1_score_phase.mjs --alternating-load` for
+six representative Code scores at both 44100 and 48000 Hz. All 144
+starts reached the correct voice, with the expected Stop positions
+and score spacing within one output frame after dispatch adjustment.
+The ROM-free bus probe test covers all 36 rows and FM combinations.
