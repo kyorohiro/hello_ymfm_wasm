@@ -10,7 +10,7 @@ import {playableSamples} from '../sample-view.js';
 import {createOkiAuditionRom, okiStopByte, OkiSlots200, OkiSlots350, OkiSlots425} from './oki-audition.js';
 import {loadMonacoRuntime} from '../../playground/playground_monaco.js?v=fm2610-code-monaco-1';
 import {appendOkiBatch, dispatchTick, duetTable, effectRetries} from "./dispatch.js";
-import {demoFm350, demoLfoBank, demoFm200, readFm200Table, demoFm425, readFm425Table, patchRegisterLines} from './fm-audition.js';
+import {demoFmBank, demoLfoBank, readFm32Table, readFm425Table, patchRegisterLines} from './fm-audition.js';
 import {inspectImage, address} from './image.js';
 import {createPcView} from './pc-view.js';
 import {assembleSongWithLines} from './assembler.js';
@@ -360,11 +360,9 @@ export function setupSequencer($, audio) {
 
   function scoreOptions() {
     const options = {...(binary?.mapping ?? {version:$('seqVersion').value,base:0x4000,headerAddress:0x4000})};
-    if (['2.00','3.50','4.25'].includes(options.version)) {
-      if (fmBank.value === 'custom' && customVersion === options.version) options.fmInstrumentTable = customFm;
-      else if (['vibrato','tremolo'].includes(fmBank.value)) options.fmInstrumentTable = demoLfoBank(options.version,fmBank.value);
-      else options.fmInstrumentTable = options.version === '2.00' ? demoFm200 : options.version==='3.50' ? demoFm350 : demoFm425;
-    }
+    if (fmBank.value === 'custom' && customVersion === options.version) options.fmInstrumentTable = customFm;
+    else if (['vibrato','tremolo'].includes(fmBank.value)) options.fmInstrumentTable = demoLfoBank(options.version,fmBank.value);
+    else options.fmInstrumentTable = demoFmBank(options.version);
     if (options.version === '4.25') {
       if (bank.value === 'duet') options.okiInstrumentTable = duetTable;
       if (bank.value === 'custom') options.okiInstrumentTable = customTable;
@@ -590,7 +588,6 @@ export function setupSequencer($, audio) {
   };
   function updateVersion() {
     const version = $('seqVersion').value;
-    $('seqFmBank').hidden = !['2.00','3.50','4.25'].includes(version);
     const custom = fmBank.querySelector('[value="custom"]');
     if (custom) {
       custom.disabled = custom.hidden = customVersion !== version;
@@ -626,11 +623,11 @@ export function setupSequencer($, audio) {
     fmFile.value = '';
     try {
       const version = $('seqVersion').value;
-      const early = version === '2.00';
-      if (picked.size > (early ? 8192 : 5120)) throw Error('Expected an extracted FM table');
+      const shortRecord = version === '2.00' || version.startsWith('5.');
+      if (picked.size > (shortRecord ? 8192 : 5120)) throw Error('Expected an extracted FM table');
       const bytes = new Uint8Array(await picked.arrayBuffer());
       if (version !== $('seqVersion').value) return;
-      if (early) readFm200Table(bytes);
+      if (shortRecord) readFm32Table(bytes);
       else readFm425Table(bytes);
       customVersion = version;
       customFm = bytes;

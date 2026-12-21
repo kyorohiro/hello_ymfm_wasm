@@ -40,12 +40,14 @@ export function explainEvent(item, result, version, driverSlots=false) {
   if (result.writes.length || result.commands.length) {
     if (op === 'PAN' && slot.startsWith('OKI')) return '1941 · FM'+slot.slice(3)+' pitch';
     if (op === 'INSTR' && !result.patch) return 'Missing instrument · Key Off only';
+    if (fm?.needsVolume) return 'Initial VOL 0 · set VOL 127 before NOTE';
     if (op === 'NOTE' && fm?.legato) return 'Tie · pitch updated without Key On';
     if (op === 'NOTE' && fm && !result.writes.some(w=>w.register===8 && (w.value & 0x78)))
       return 'No operators enabled';
     return '';
   }
   if (result.volumeSkipped) return 'VOL / MASTER_VOL outside OKI range · note skipped';
+  if (op==='MASTER_VOL' && version?.startsWith('5.')) return 'Shared gain stored for next FM notes';
   if (version==='3.50' && op==='MASTER_VOL') return (item.priority ? 'Effect '+item.priority : 'BGM')
     +' · next FM carrier attenuation +'+Math.min(127,item.fmMasterAttenuation);
   if (version === '4.25' && op === 'MASTER_VOL') return driverSlots

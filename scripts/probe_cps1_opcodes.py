@@ -38,7 +38,7 @@ def harness(entry, late, cases):
     return code
 
 
-def capture(root, game, code, payload, lua):
+def capture(root, game, code, payload, lua, *, fm5=None):
     member = PROFILES[game][0]
     with zipfile.ZipFile(root/(game+'.zip')) as archive:
         data = archive.read(member)
@@ -59,6 +59,10 @@ def capture(root, game, code, payload, lua):
                 image[:3] = bytes([0xc3,0,0x50])
                 image[0x5000:0x5000+len(code)] = code
                 image[0x7000:0x7000+len(payload)] = payload
+                if fm5 is not None:
+                    if game not in ("qtono2j","megaman") or not 0 < len(fm5) <= 8192 or len(fm5)%32:
+                        raise ValueError("Expected 5.x FM records")
+                    image[0x1000:0x1000+len(fm5)] = fm5
             path.write_bytes(image)
         script = Path(tmp)/'check.lua'
         script.write_text(lua)

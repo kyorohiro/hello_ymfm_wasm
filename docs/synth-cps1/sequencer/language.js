@@ -2,7 +2,7 @@
 import {assembleSong} from './assembler.js';
 import {supportsCommand, usesRelativeBranches} from './encoding.js';
 import {slotOrder} from './song-header.js';
-import {readFm200Table, readFm425Table} from './fm-audition.js';
+import {readFm32Table, readFm425Table} from './fm-audition.js';
 import {readOkiInstrumentTable} from './oki-phrase.js';
 
 const language = 'cps1-sequence';
@@ -21,7 +21,7 @@ const commands = new Map([
   ['NOTE_STATE', [[byte], 'Mask the old note flags with $97 and merge this byte.']],
   ['TEMPO', [['increment 0–65535'], 'Units of 1/256 tick per audition clock update (62.5 Hz).']],
   ['GATE', [['factor 0–255'], 'FM through 4.25 rounds down to ticks and releases GATE 0 on the next update. 5.x multiplies the fractional wait by factor/256. Zero disables timed release. No timed OKI stop in 1941 or SF2CE.']],
-  ['VOL', [[byte], 'V2.00 writes TL immediately. 3.50 and 4.25 FM use 0–127 for carrier TL. Driver slots use 0–8 for OKI at default master (8 loudest).']],
+  ['VOL', [[byte], 'V2.00 writes TL immediately. 3.50, 4.25 and 5.x use 0–127 for carrier TL at NOTE. Driver slots use 0–8 for OKI at default master (8 loudest).']],
   ['INSTR', [['index 0–255'], 'Select an instrument within this track.']],
   ['OCTAVE', [[byte], 'Select the FM octave. 2.00, 3.50 and 4.25 store the semitone offset separately.']],
   ['GLOBAL_TRANSPOSE', [[byte], 'Signed semitones for all FM tracks. $FF means −1.']],
@@ -41,7 +41,7 @@ const commands = new Map([
   ['VIB_FLAGS', [[byte], '5.x clears bit 0 then ORs the full operand into the flags.']],
   ['SKIP_1C', [[byte], '5.x skips one operand at $1C. No tremolo in the measured handler.']],
   ['SKIP_1F', [[byte], '5.x skips one operand at $1F.']],
-  ['MASTER_VOL', [[byte], '3.50 and 4.25 share this level across tracks. Next FM attack adjusts carrier TL. Driver slots also apply it to OKI starts.']],
+  ['MASTER_VOL', [[byte], '3.50, 4.25 and 5.x share this level across tracks. Next FM attack adjusts carrier TL. Driver slots also apply it to OKI starts.']],
   ['DB', [[byte,'…'], 'Insert raw bytes into the track.']]
 ]);
 
@@ -81,8 +81,8 @@ export function suggestions(lines,index,prefix,options) {
   }
   if (!/^INSTR\s+\d*$/.test(text)) return [];
   const fm = /^\s*TRACK\s+FM[1-8]\b/i.test(lines[first]);
-  if (fm && options.version==='2.00' && options.fmInstrumentTable)
-    return readFm200Table(options.fmInstrumentTable).map((record,i)=>({
+  if (fm && (options.version==='2.00' || options.version?.startsWith('5.')) && options.fmInstrumentTable)
+    return readFm32Table(options.fmInstrumentTable).map((record,i)=>({
       label:String(i),detail:'FM · Alg '+(record[7]&7)+' · FB '+((record[7]>>3)&7)
     }));
   if (options.version!=='4.25' && !(fm && options.version==='3.50' && options.fmInstrumentTable)) return fm ? [{label:'0',detail:'Demo FM voice'}] : [];

@@ -449,6 +449,15 @@ try {
   assert.match(await page.textContent('#seqTrace tbody'),/Software vibrato · KC.KF during FM waits/);
   await page.click('#seqStep');
   assert.match(await page.textContent('#seqTrace tbody'),/Vibrato/);
+  for(const version of ['5.00','5.02']){
+    await page.selectOption('#seqVersion',version);
+    assert.ok(await page.isVisible('#seqFmBank'));
+    await page.selectOption('#seqFmTable','demo');
+    await fillSequence(['TRACK FM1','INSTR 1','VOL 64','NOTE 13, 1','END'].join('\n'));
+    await page.click('#seqStep');
+    assert.match(await page.textContent('#seqTrace tbody'),/Voice 1 · Alg 4/);
+    assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1).slice(-7,-3)),[[96,28],[104,127],[112,81],[120,127]]);
+  }
   await page.selectOption('#seqVersion','3.50');
   assert.ok(await page.locator('#seqFmBank').isVisible());
   await fillSequence(['TRACK FM1','INSTR 0','OCTAVE 3','TL_BIAS 0','NOTE 13, 1','END'].join('\n'));

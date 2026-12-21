@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {masterAttenuation350, fm200Patch, fm200Levels, fm200Route, readFm200Table, fm425KeyMask, fm425Patch, fm350VolumeWrites, fm425VolumeWrites, readFm425Table} from './fm-audition.js';
+import {fm5Patch, fm5Levels, fm5Master, masterAttenuation350, fm200Patch, fm200Levels, fm200Route, readFm32Table, fm425KeyMask, fm425Patch, fm350VolumeWrites, fm425VolumeWrites, readFm425Table} from './fm-audition.js';
 import {okiAttenuation350, okiAttenuation425, previewOkiPhrase, readOkiInstrumentTable} from './oki-phrase.js';
 import {fmBasePitch, fmTargetPitch, previewFmNote, slideWrites} from './fm-note.js';
 import {Cps1Track} from './track.js';
@@ -53,8 +53,7 @@ export class Cps1Score {
     this.#version = version;
     this.#tracks = this.executionOrder.filter(slot => bySlot.has(slot)).map(slot => [slot, bySlot.get(slot)]);
     if (fmInstrumentTable !== undefined) {
-      if (version === '2.00') this.#fmTable = readFm200Table(fmInstrumentTable);
-      else if (!['3.50','4.25'].includes(version)) throw RangeError('FM instrument table requires driver 4.25 or 2.00 or 3.50');
+      if (version === '2.00' || this.fractionalGates) this.#fmTable = readFm32Table(fmInstrumentTable);
       else this.#fmTable = readFm425Table(fmInstrumentTable);
     }
     if (okiInstrumentTable !== undefined) this.#okiTable = readOkiInstrumentTable(okiInstrumentTable);
@@ -125,6 +124,7 @@ export class Cps1Score {
     return {
       ...(this.#version==='3.50' && {priority:this.#priority,
         fmMasterAttenuation:masterAttenuation350(this.#fmMaster ?? 127,this.#priority)}),
+      ...(this.fractionalGates && {fmMasterGain:fm5Master(this.#fmMaster ?? 127)}),
       tick: this.#tick, ended: this.ended, fault: structuredClone(this.#fault),
       tracks: Object.fromEntries(this.#tracks.map(([slot, track]) => [slot, track.getState()]))
     };
@@ -213,7 +213,7 @@ export class Cps1Score {
           }
           if (!early && this.#fmTable && row.mnemonic === 'VOL' && slot.startsWith('FM')) {
             const volume = row.bytes[1];
-            if (volume > 127) row.fmPreview = {reason:'Unverified FM volume'};
+            if (volume > 127 && !this.fractionalGates) row.fmPreview = {reason:'Unverified FM volume'};
             else {
               this.#fmVolumes.set(slot, volume);
               row.fmPreview = {reason:'Volume stored for next NOTE'};
@@ -221,15 +221,15 @@ export class Cps1Score {
           }
           if (!early && this.#fmTable && row.mnemonic === 'INSTR' && slot.startsWith('FM')) {
             const record = this.#fmTable[row.bytes[1]];
-            if (!record && this.#version==='3.50') row.fmPatch=null;
-            if (record) row.fmPatch = fm425Patch(Number(slot.slice(2))-1, record);
+            if (!record && (this.#version==='3.50' || this.fractionalGates)) row.fmPatch=null;
+            if (record) row.fmPatch = (this.fractionalGates ? fm5Patch : fm425Patch)(Number(slot.slice(2))-1, record);
           }
           if (row.mnemonic === 'NOTE' && slot.startsWith('FM')) {
             this.#slides.delete(slot);
             const state = track.getState();
             const record = this.#fmTable?.[state.instrument];
-            const keyMask = record ? (early ? (record[0]>>3)&15 : fm425KeyMask(record)) : 15;
-            const transposeByte = early ? 0 : record?.[0] ?? 0;
+            const keyMask = record ? (early || this.fractionalGates ? (record[0]>>3)&15 : fm425KeyMask(record)) : 15;
+            const transposeByte = early || this.fractionalGates ? 0 : record?.[0] ?? 0;
             const instrumentTranspose = transposeByte < 128 ? transposeByte : transposeByte - 256;
             const transpose = this.#globalTranspose + instrumentTranspose;
             const fixed = this.fractionalGates;
@@ -243,7 +243,13 @@ export class Cps1Score {
             row.fmPreview = previewFmNote(channel,state,target,row.fmTiePending,
               row.afterZeroWait?0:keyMask,start,this.#version);
             if (row.fmPreview.writes) {
-              if (record && this.#version==='3.50') {
+              if (record && fixed) {
+                if (state.volume===null) row.fmPreview.needsVolume=true;
+                const writes=row.fmPreview.writes;
+                if (record[1] && !row.fmPreview.legato)
+                  writes.splice(2,0,{register:1,value:record[2]&2},{register:1,value:0});
+                writes.unshift(...fm5Levels(channel,record,state.volume ?? 0,this.#fmMaster ?? 127));
+              } else if (record && this.#version==='3.50') {
                 row.fmPreview.writes.unshift(...fm350VolumeWrites(
                   channel,record,this.#fmVolumes.get(slot),row.fmPreview.writes[0].value,state.tlBias,this.#fmMaster ?? 127,this.#priority));
               } else if (record && !early) {
@@ -254,7 +260,7 @@ export class Cps1Score {
                 row.fmPreview.writes.unshift(...fm425VolumeWrites(
                   channel,record,this.#fmVolumes.get(slot),levelKey,state.tlBias,this.#fmMaster ?? 127));
               }
-              if (!early && record && (record[1] & 2) && !row.fmPreview.legato)
+              if (!fixed && !early && record && (record[1] & 2) && !row.fmPreview.legato)
                 row.fmPreview.writes.push({register:1,value:2},{register:1,value:0});
               row.fmGate = {fixed,duration:state.wait,factor:state.gateFactor,
                 enabled:!!keyMask && !this.#zeroWait.has(slot) && !(state.noteFlags & 0x40)};
@@ -265,7 +271,7 @@ export class Cps1Score {
                 this.#openGates.set(slot, {notePc:row.pc, noteTick:this.#tick, repeat:!fixed && state.gate > 0});
             }
           }
-          if (['3.50','4.25'].includes(this.#version) && row.mnemonic === 'MASTER_VOL') {
+          if (this.#version !== '2.00' && row.mnemonic === 'MASTER_VOL') {
             this.#fmMaster = row.bytes[1];
             if (this.#version==='3.50') {
               row.priority=this.#priority;

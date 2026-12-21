@@ -181,10 +181,53 @@ export const demoFm200 = Uint8Array.of(
   31,31,31,31,0,0,0,0, 0,0,0,0,15,15,15,15
 );
 
-export function readFm200Table(bytes) {
+export function readFm32Table(bytes) {
   if (!(bytes instanceof Uint8Array) || !bytes.length || bytes.length % 32 || bytes.length > 256 * 32)
     throw RangeError('Expected 1–256 complete 32-byte FM instruments');
   return Array.from({length: bytes.length / 32}, (_, i) => new Uint8Array(bytes.subarray(i*32,i*32+32)));
+}
+
+export const readFm200Table = readFm32Table;
+
+// 5.00 and 5.02 share the record size with 2.00, but TL comes last.
+export const demoFm5 = new Uint8Array(64);
+for (const start of [0,32]) {
+  const src=demoFm200.subarray(start,start+32);
+  demoFm5.set([src[0],0,0,0,0,0,0,192|src[7],...src.slice(8,12),
+    ...src.slice(16),...src.slice(12,16)],start);
+}
+
+export function demoFmBank(version) {
+  if (version==='2.00') return demoFm200;
+  if (version==='3.50') return demoFm350;
+  if (version==='4.25') return demoFm425;
+  if (version==='5.00' || version==='5.02') return demoFm5;
+  throw RangeError('Unsupported FM driver version');
+}
+
+export function fm5Patch(channel,record) {
+  const writes=[];
+  if (record[1]) writes.push({register:24,value:record[1]},
+    {register:25,value:record[3]},{register:25,value:record[4]},{register:27,value:record[5]});
+  writes.push({register:56+channel,value:record[1]?record[6]:0},{register:32+channel,value:record[7]});
+  for (let i=0;i<20;i++)
+    writes.push({register:64+channel+8*i+(i>=4?32:0),value:record[8+i]});
+  return {writes,algorithm:record[7]&7,feedback:(record[7]>>3)&7,keyMask:(record[0]>>3)&15};
+}
+
+// BGM with full song gain ($D019 in 5.00 or $D01B in 5.02 = 255), no host fade.
+export function fm5Master(master=127) {
+  return (((master&127)*2+1)*255)>>8;
+}
+
+export function fm5Levels(channel,record,volume=0,master) {
+  const level=(((volume ? volume+1 : 0)&255)*fm5Master(master))>>8;
+  return firstCarrierAlgorithm.map((threshold,i)=>{
+    const raw=record[28+i];
+    const fixed=(raw&128) || (record[7]&7)<threshold;
+    const value=fixed ? raw&127 : Math.min(127,raw+(level^127));
+    return {register:96+channel+8*i,value};
+  });
 }
 
 export function fm200Route(channel, previous, operand) {
@@ -216,15 +259,16 @@ export function fm200Patch(channel, record, previous=192, volume) {
 
 // Keep the original pair's pitches and levels. Enable only PM or only AM.
 export function demoLfoBank(version, mode) {
+  const late = version==='5.00' || version==='5.02';
   const early = version === '2.00', vibrato = mode === 'vibrato';
-  if ((!early && version !== '4.25' && version !== '3.50') || (!vibrato && mode !== 'tremolo'))
-    throw RangeError('Expected a 2.00, 3.50 or 4.25 vibrato or tremolo bank');
-  const table = (early ? demoFm200 : version==='3.50' ? demoFm350 : demoFm425).slice();
+  if ((!late && !early && version !== '4.25' && version !== '3.50') || (!vibrato && mode !== 'tremolo'))
+    throw RangeError('Expected a 2.00, 3.50 4.25 or 5.x vibrato or tremolo bank');
+  const table = demoFmBank(version).slice();
   const rate = 0xc8, pm = vibrato ? 48 : 0, am = vibrato ? 0 : 24;
-  for (let start=0;start<table.length;start+=early ? 32 : 40) {
-    table.set(early ? [1,2,rate,pm,am] : [0xc0,rate,pm,am], start+1);
+  for (let start=0;start<table.length;start+=early || late ? 32 : 40) {
+    table.set(late ? [rate,2,128|pm,am,2] : early ? [1,2,rate,pm,am] : [0xc0,rate,pm,am], start+1);
     table[start+6] = vibrato ? 0x50 : 3;
-    if (!vibrato) for (let op=0;op<4;op++) table[start+(early ? 20 : 28)+op] |= 128;
+    if (!vibrato) for (let op=0;op<4;op++) table[start+(late ? 16 : early ? 20 : 28)+op] |= 128;
   }
   return table;
 }

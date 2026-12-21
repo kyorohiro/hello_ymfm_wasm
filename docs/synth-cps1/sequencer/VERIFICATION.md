@@ -6479,3 +6479,52 @@ refer to 5.00. See [ROM-free tests](../fm-note.test.mjs).
 - These comparisons isolate unmasked FM1 with a synthetic key mask.
   They do not measure IRQ spacing, concurrent slots, hardware LFO,
   extreme vibrato outside the KC table, or the driver's END sequence.
+
+### FM instruments and levels in 5.00 and 5.02
+
+Run `python3 -B scripts/probe_cps1_fm5.py /path/to/roms` from the repository
+root. [Program identifiers](#upper-control-tables-in-350-500-and-502)
+and [ROM-free tests](../fm5-table.test.mjs). The probe checks the audio
+ROM hash before replacing the instrument area at $1000 in a temporary
+copy with eight synthetic records. A cleared BGM track at $D228 uses
+an unmasked slot, tempo $0300, no fade and full song gain. The gain
+byte is **$D019** in qtono2j and **$D01B** in megaman. Setting $D019
+alone in megaman left $D01B at zero and muted carriers after MASTER_VOL.
+The harness seeds $D031 with 254, the result of the full-scale loader
+multiply. It calls the FM handler at $0673 or $067D once per three-tick
+note. The comparator runs the same notes through Cps1Score and dispatch.
+
+| Ordered ($F000 address, $F001 value) pairs by update | qtono2j | megaman |
+| --- | ---: | ---: |
+| FM1, eight algorithms, LFO on/off and tied notes | 880 | 880 |
+| FM8, same sequence | 880 | 880 |
+| FM4, all 256 VOL operands | 2,330 | 2,330 |
+| FM4, all 256 MASTER_VOL operands | 2,330 | 2,330 |
+
+All 12,840 pairs matched. Each sweep uses algorithm 7 and a fixed fourth
+slot. The following handler addresses are for qtono2j.
+
+- $0B40 indexes 32-byte records. Byte 0 supplies the operator key bits.
+  A nonzero rate at +1 writes $18, then +3 and +4 to $19 in order,
+  +5 to $1B and +6 to PMS/AMS. With zero rate only PMS/AMS is cleared.
+  +7 supplies the entire route, feedback and algorithm byte. +8 through
+  +27 are five groups of four in bus order for $40, $80, $A0, $C0 and
+  $E0. INSTR stores the last four bytes as TL but does not emit them.
+- $0B0F stores zero or (VOL + 1) modulo 256 in BGM mode. $0D8B sets
+  shared gain to floor(((2 × (MASTER_VOL & 127)) + 1) × song gain / 256).
+  Preview assumes song gain 255. $0829 takes the high byte of the stored
+  volume times shared gain and XORs it with 127 to obtain attenuation.
+  The BGM initialization at $039B clears the track, including VOL.
+- $0C63 marks fixed slots by algorithm. In register order the first
+  carrier is slot 4 for algorithms 0–3, slot 3 for 4, slot 2 for 5–6,
+  and slot 1 for 7. Bit 7 of a stored TL also forces a fixed level.
+  Fixed slots output the low seven bits. Other slots add attenuation
+  and saturate at 127.
+- NOTE emits all four levels, KC and KF. For a hardware LFO attack,
+  $08FC writes the reset bit from +2 to $01 then clears $01 before
+  Key On. Incoming tie skips reset and Key On but still updates TL.
+
+The comparison excludes loader timing, host fades, concurrent BGM and
+effects, cross-channel LFO interactions and bus cycle spacing. The
+operator masks were valid multiples of eight. Other flag bits in +2
+and malformed key masks remain unverified.

@@ -71,7 +71,7 @@ await song.play();
 ```
 
 - `build` also accepts a complete score string. `create(sourceOrBytes, options)` returns a player synchronously. `load(pathOrBytes, options)` resolves Files paths asynchronously. Supply a mapped song image as a Uint8Array with the same version and base used for assembly. Defaults are version `'4.25'`, base 0x4000 and headerAddress equal to base.
-- Use raw FM records for the selected revision (2.00, 3.50 or 4.25) in `fmInstrumentTable`. The `okiInstrumentTable` option uses V4.25 records. `sampleBank` accepts a sample ROM as a Uint8Array or, with load, a Files bank path. The defaults are the original duet banks, OKI voice 1 and attenuation 1. Use `voice` (1–4) and `attenuation` (0–15) to change audition routing. These settings are independent of the Sequencer panel.
+- Use raw FM records for the selected revision (2.00 through 5.02) in `fmInstrumentTable`. The `okiInstrumentTable` option uses V4.25 records. `sampleBank` accepts a sample ROM as a Uint8Array or, with load, a Files bank path. The defaults are the original duet banks, OKI voice 1 and attenuation 1. Use `voice` (1–4) and `attenuation` (0–15) to change audition routing. These settings are independent of the Sequencer panel.
 - During normal Sequencer and Code playback, [END lets active MSM6295 samples finish](VERIFICATION.md#adpcm-track-end-and-one-shot-tails). A song can report `ended` while the last sample is still audible. In 2.00, 3.50 and 4.25 driver mode, [looping effects continue after END](VERIFICATION.md#looping-effects-after-music-end). Use Stop effects or `song.stopEffects()` to silence them. Stop, reset or starting another song on the same player cuts the tail. Manual stepping still silences the audition at the end.
 - Await `play()` to start. Playback continues after the script returns. One Code song can be active at a time. `pause()` freezes both chip renderers. `await song.step()` advances one logical tick across all tracks while paused or idle. The paused renderers remain frozen until `resume()`. Step returns null at end. `stop()` silences the player and preserves inspection data until the next start. `reset()` also clears the trace and rewinds. The Code Stop button ends the worker.
 - `getState()` snapshots the score and transport. `getTrace()` returns up to 1024 recent groups of FM writes and OKI commands with their tick, nominal elapsed milliseconds (`timeMs`), slot, PC and mnemonic. Pause and manual step time do not contribute to `timeMs`. It excludes transport cleanup. This is a trace of the preview engine. Timing uses the same approximate audition clock as the panel. Original driver IRQ timing remains open.
@@ -382,7 +382,7 @@ Each press executes one CPS1 score opcode across the active tracks. A single opc
 
 ### Monaco editing
 
-Press Ctrl+Space for instructions. After `TRACK` the editor lists unused slots. After `GOTO` or the final comma of `LOOP` and `LOOP_BREAK`, it lists labels from the current track. Type `INSTR ` to inspect FM algorithms and feedback in 2.00 or 4.25, and OKI phrase numbers in 4.25. The OKI sample bank determines whether a phrase is playable.
+Press Ctrl+Space for instructions. After `TRACK` the editor lists unused slots. After `GOTO` or the final comma of `LOOP` and `LOOP_BREAK`, it lists labels from the current track. Type `INSTR ` to inspect FM algorithms and feedback in all five profiles, and OKI phrase numbers in 4.25. The OKI sample bank determines whether a phrase is playable.
 
 Hover over an instruction for its operand ranges and audition behavior. A space or comma opens parameter help. Red underlines identify the first assembler error. Editing the source or changing the driver revision runs validation again. The fallback text area still checks assembly on Play or Step.
 
@@ -581,6 +581,30 @@ after a key write resets the shared LFO phase when requested by the record.
 #### Load an instrument table
 
 In driver **2.00**, use **FM instrument table → Load binary…** for a raw slice starting at instrument 0 (32 bytes per entry, up to 256 entries). The two example instruments are original. Step through `INSTR 1`, `VOL 100`, `PAN 192` and inspect the register monitor. Use 64, 128 or 192 to select output bits. Low PAN bits can change the algorithm and feedback. See [1941 FM records](VERIFICATION.md#1941-fm-records). Switching revisions resets an incompatible table selection.
+
+For **5.00 and 5.02**, choose **FM instrument table → Sine / FM pair**
+or load 1–256 consecutive 32-byte records starting at instrument 0.
+The [5.x layout](VERIFICATION.md#fm-instruments-and-levels-in-500-and-502)
+places TL in bytes 28–31. A 2.00 table has the same length but a different
+layout. Select the matching driver before loading a table.
+
+Try this with either 5.x driver. Set VOL before the first note because
+BGM starts at zero. Step through the second VOL and watch the four TL
+writes appear on the following NOTE. With instrument 1, the modulator
+at $60 stays fixed and the carrier at $70 gets quieter.
+
+```text
+TRACK FM1
+    TEMPO 48
+    INSTR 1
+    VOL 127
+    OCTAVE 3
+    GATE 192
+    NOTE 13, 3
+    VOL 96
+    NOTE 13, 3
+    END
+```
 
 In driver **4.25**, choose **FM instrument table**. The example bank has two original voices. **Load binary…** accepts an extracted table starting at instrument 0, with 1–128 complete 40-byte records. Expand an INSTR event to inspect Algorithm, Feedback and the patch writes. 3.50 and 5.x retain the single original audition instrument. To compare both V4.25 voices on the same note, step through:
 
