@@ -5541,3 +5541,32 @@ shared score shift. Neither node resumed ahead of the other.
 This comparison measures processing boundaries in a shared context.
 It does not establish identical audible attack times or rule out
 separate port deliveries under other loads.
+
+### First attacks after Resume under UI load
+
+Run `node scripts/check_cps1_score_phase.mjs --stalls`. Immediately after
+Resume for drum hits 1, 3 and 8, the page blocks its own thread for
+90 or 320 ms. The worklets keep rendering. Timestamp YM2151 register
+$08 Key On writes within the block and compare the first and third
+bass notes of each bar to OKI startVoice. The test requires all
+three resumed pairs to occur inside the measured stalls.
+
+Across four plays, all 48 bass attacks arrived and all 32 paired
+attacks had zero frame difference, including the 12 resumed pairs.
+All OKI starts met their scheduled targets. Original score timing
+is a separate check. Subtract the explicit pause shifts, the first
+target and the rounded 512 ms per drum interval from each start.
+
+| UI block | Rate | Hit 1 drift | Hits 2–8 drift |
+| --- | --- | ---: | ---: |
+| 90 ms | 44100 Hz | 0 | 0 |
+| 90 ms | 48000 Hz | 0 | 0 |
+| 320 ms | 44100 Hz | 0 | 4881–4882 frames (111 ms) |
+| 320 ms | 48000 Hz | 0 | 5792 frames (121 ms) |
+
+These are measurements from one Chromium run. When a page callback
+misses a deadline, sequenceClock moves the unsent part of the score
+forward to retain spacing. The longer first gap persisted as a
+shared time offset. Later stalls did not accumulate the same delay
+in this run. This test covers chip commands, not DAC output or a
+stalled audio thread.

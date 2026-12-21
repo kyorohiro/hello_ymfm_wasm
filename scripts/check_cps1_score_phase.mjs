@@ -24,7 +24,18 @@ function boundaries(Processor,chip){
 function instrument(source){
   if(source.includes("registerProcessor('cps1-fm',Cps1FmProcessor);"))
     return source.replace("registerProcessor('cps1-fm',Cps1FmProcessor);",
-      `registerProcessor('cps1-fm',(${boundaries})(Cps1FmProcessor,'fm'));`);
+      `class FmProbe extends Cps1FmProcessor {
+        process(...args){
+          this.blockStart=this.fmFrame;
+          return super.process(...args);
+        }
+        writeRegister(r,v){
+          super.writeRegister(r,v);
+          if(r===8 && (v&120))this.port.postMessage({keyOn:{channel:v&7,
+            frame:currentFrame+this.fmFrame-this.blockStart}});
+        }
+      }
+      registerProcessor('cps1-fm',(${boundaries})(FmProbe,'fm'));`);
   return source.replace("registerProcessor('cps1-oki',OkiProcessor);",`
     class Probe extends OkiProcessor {
       constructor(){
@@ -86,13 +97,19 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 let browser;
 try{
   browser=await chromium.launch();
-  for(const rate of [44100,48000])for(const mode of ['queued','cancel','live','control']){
+  const cases=process.argv.includes('--stalls') ?
+    [90,320].map(stall=>({mode:'queued',stall})) :
+    ['queued','cancel','live','control'].map(mode=>({mode,stall:0}));
+  for(const rate of [44100,48000])for(const {mode,stall} of cases){
+    const queuedHits=[0,2,7];
     const feedback=mode!=='control';
     const page=await browser.newPage();
     await page.route('https://cdnjs.cloudflare.com/**',route=>route.abort());
-    await page.addInitScript(({rate,feedback,mode})=>{
+    await page.addInitScript(({rate,feedback,mode,stall,queuedHits})=>{
       window.eventsOki=[];
       window.renderEdges=[];
+      window.keysFm=[];
+      window.blocks=[];
       window.AudioContext=class extends AudioContext {
         constructor(options){super({...options,sampleRate:rate});}
       };
@@ -101,6 +118,7 @@ try{
           super(ctx,name,options);
           this.port.addEventListener('message',({data})=>{
             if(data?.boundary)renderEdges.push(data.boundary);
+            if(data?.keyOn)keysFm.push(data.keyOn);
           });
           if(name!=='cps1-oki')return;
           const post=this.port.postMessage.bind(this.port);
@@ -114,10 +132,20 @@ try{
             // Act on the worklet acknowledgement, not a host-side timeout.
             if(data.probe?.kind==='arrival'){
               const hit=eventsOki.filter(e=>e.kind==='arrival').length;
-              if((mode==='queued' && [1,3,8].includes(hit)) || (mode==='cancel' && hit===1)){
+              if((mode==='queued' && queuedHits.includes(hit-1)) || (mode==='cancel' && hit===1)){
                 const button=document.querySelector('#seqPause');
                 button.click();
-                setTimeout(()=>mode==='cancel'?document.querySelector('#seqReset').click():button.click(),180);
+                setTimeout(()=>{
+                  if(mode==='cancel')return document.querySelector('#seqReset').click();
+                  button.click();
+                  if(stall){
+                    // Block only the UI thread after Resume has posted to both ports.
+                    const first=Math.round(ctx.currentTime*ctx.sampleRate);
+                    const end=performance.now()+stall;
+                    while(performance.now()<end){}
+                    blocks.push([first,Math.round(ctx.currentTime*ctx.sampleRate)]);
+                  }
+                },180);
               }
             }
             // Negative control: reproduce the prequeued test's missing busy feedback.
@@ -125,7 +153,7 @@ try{
           });
         }
       };
-    },{rate,feedback,mode});
+    },{rate,feedback,mode,stall,queuedHits});
     await page.goto('http://127.0.0.1:'+server.address().port+'/synth-cps1/index.html');
     await page.click('#seqMode');
     await page.selectOption('#seqFile','/sequences/bass-and-drums.seq');
@@ -154,11 +182,12 @@ try{
       await page.click('#seqPause');
     }
     await wait(8);
+    if(stall)await page.waitForFunction(n=>keysFm.length>=12 && blocks.length===n,queuedHits.length,{timeout:3000});
     const events=await page.evaluate(()=>eventsOki);
     const select=kind=>events.filter(e=>e.kind===kind);
     const arrivals=select('arrival'),starts=select('start');
     const pauses=select('pause');
-    assert.equal(pauses.length,mode==='queued'?3:1);
+    assert.equal(pauses.length,mode==='queued'?queuedHits.length:1);
     assert.equal(arrivals.length,8);
     assert.deepEqual(starts.map(s=>s.phrase),[11,1,11,1,11,1,11,1]);
     const offsets=starts.map((s,i)=>s.frame-arrivals[i].target);
@@ -168,7 +197,7 @@ try{
       assert.equal(resume.age,pause.age);
       assert.ok(resume.shift>0);
       if(mode==='queued'){
-        const hit=[0,2,7][i],target=arrivals[hit].target;
+        const hit=queuedHits[i],target=arrivals[hit].target;
         assert.ok(pause.frame<target && target<resume.frame);
         assert.deepEqual(pause.pending,[target]);
         assert.deepEqual(resume.pending,[target+resume.shift]);
@@ -183,6 +212,28 @@ try{
     });
     const stops=arrivals.filter(a=>a.commands[0]===8).length;
     const fmMinusOki=await compareBoundaries(page,pauses.length);
+    if(stall){
+      const {keys,blocks}=await page.evaluate(()=>({keys:keysFm,blocks:window.blocks}));
+      // Four bars of bass (three notes per bar), drums on beats one and three.
+      const paired=keys.filter((_,i)=>i%3!==1);
+      const keyOffsets=paired.map((key,i)=>key.frame-starts[i].frame);
+      // Compare to the original score as well as to the shifted deadlines.
+      // Remove the intentional pauses, not the clock's late-host correction.
+      const drift=starts.map((start,i)=>{
+        const paused=holds.reduce((sum,h,j)=>sum+(queuedHits[j]<=i?h.shift:0),0);
+        return start.frame-paused-arrivals[0].target-Math.round(i*0.512*rate);
+      });
+      console.log({rate,stall,keyOffsets,drift,blocks,starts:starts.map(s=>s.frame)});
+      assert.equal(drift[0],0);
+      assert.ok(drift.every((frames,i)=>!i || frames>=drift[i-1]-1),'score advanced after stall');
+      assert.equal(keys.length,12);
+      assert.ok(keys.every(k=>k.channel===0));
+      assert.deepEqual(keyOffsets,Array(8).fill(0));
+      for(const [i,hit] of queuedHits.entries()){
+        const [first,last]=blocks[i];
+        assert.ok(first<=starts[hit].frame && starts[hit].frame<last,'attack outside UI stall');
+      }
+    }
     console.log({rate,mode,fmMinusOki,delivery:arrivals.map(e=>e.frame-e.sent),lead:arrivals.map(e=>e.target-e.frame),
       offsets,stops,holds});
     for(const s of starts){
