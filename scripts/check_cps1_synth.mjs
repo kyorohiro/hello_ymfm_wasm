@@ -449,6 +449,11 @@ try {
   assert.match(await page.textContent('#seqTrace tbody'),/Software vibrato · KC.KF during FM waits/);
   await page.click('#seqStep');
   assert.match(await page.textContent('#seqTrace tbody'),/Vibrato/);
+  await page.selectOption('#seqVersion','3.50');
+  assert.ok(await page.locator('#seqFmBank').isVisible());
+  await fillSequence(['TRACK FM1','INSTR 0','OCTAVE 3','TL_BIAS 0','NOTE 13, 1','END'].join('\n'));
+  await page.click('#seqStep');
+  assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1).slice(-7,-3)),[[96,31],[104,127],[112,127],[120,127]]);
   await page.click('#seqReset');
   await page.selectOption('#seqVersion','4.25');
   await page.selectOption('#seqFmTable','demo');

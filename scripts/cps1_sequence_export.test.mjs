@@ -108,7 +108,7 @@ test('1941 exports stop then start on the next update at slow and fast tempos',a
 });
 
 test('LFO examples replay from exported fingerprints without external banks',async()=>{
-  for(const version of ['2.00','4.25']) for(const mode of ['vibrato','tremolo']){
+  for(const version of ['2.00','3.50','4.25']) for(const mode of ['vibrato','tremolo']){
     const options={...mapping,version,fmInstrumentTable:demoLfoBank(version,mode)};
     const bytes=build('TRACK FM1\nINSTR 0\nNOTE 13, 1\nEND',options);
     const {trace,config}=await exportTrace(bytes,options,rom,1,1,4);

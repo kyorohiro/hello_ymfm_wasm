@@ -71,10 +71,31 @@ await song.play();
 ```
 
 - `build` also accepts a complete score string. `create(sourceOrBytes, options)` returns a player synchronously. `load(pathOrBytes, options)` resolves Files paths asynchronously. Supply a mapped song image as a Uint8Array with the same version and base used for assembly. Defaults are version `'4.25'`, base 0x4000 and headerAddress equal to base.
-- Use raw FM records for the selected revision (2.00 or 4.25) in `fmInstrumentTable`. The `okiInstrumentTable` option uses V4.25 records. `sampleBank` accepts a sample ROM as a Uint8Array or, with load, a Files bank path. The defaults are the original duet banks, OKI voice 1 and attenuation 1. Use `voice` (1–4) and `attenuation` (0–15) to change audition routing. These settings are independent of the Sequencer panel.
+- Use raw FM records for the selected revision (2.00, 3.50 or 4.25) in `fmInstrumentTable`. The `okiInstrumentTable` option uses V4.25 records. `sampleBank` accepts a sample ROM as a Uint8Array or, with load, a Files bank path. The defaults are the original duet banks, OKI voice 1 and attenuation 1. Use `voice` (1–4) and `attenuation` (0–15) to change audition routing. These settings are independent of the Sequencer panel.
 - During normal Sequencer and Code playback, [END lets active MSM6295 samples finish](VERIFICATION.md#adpcm-track-end-and-one-shot-tails). A song can report `ended` while the last sample is still audible. In 2.00 and 4.25 driver mode, [looping effects continue after END](VERIFICATION.md#looping-effects-after-music-end). Use Stop effects or `song.stopEffects()` to silence them. Stop, reset or starting another song on the same player cuts the tail. Manual stepping still silences the audition at the end.
 - Await `play()` to start. Playback continues after the script returns. One Code song can be active at a time. `pause()` freezes both chip renderers. `await song.step()` advances one logical tick across all tracks while paused or idle. The paused renderers remain frozen until `resume()`. Step returns null at end. `stop()` silences the player and preserves inspection data until the next start. `reset()` also clears the trace and rewinds. The Code Stop button ends the worker.
 - `getState()` snapshots the score and transport. `getTrace()` returns up to 1024 recent groups of FM writes and OKI commands with their tick, nominal elapsed milliseconds (`timeMs`), slot, PC and mnemonic. Pause and manual step time do not contribute to `timeMs`. It excludes transport cleanup. This is a trace of the preview engine. Timing uses the same approximate audition clock as the panel. Original driver IRQ timing remains open.
+
+### Magic Sword 3.50 operator levels
+
+Choose driver 3.50 and the Sine / FM pair example. Step through the
+two attacks and compare register $60. The same pitch and patch give
+TL 31 then 4. Lower TL means louder output.
+
+```text
+TRACK FM1
+INSTR 0
+OCTAVE 3
+TL_BIAS 0
+NOTE 13, 3
+TL_BIAS 127
+NOTE 13, 3
+END
+```
+
+The 3.50 demo adds a bias weight to the audible carrier. Load a raw
+40-byte-per-instrument table to inspect other weights. See the
+[Z80 comparison](VERIFICATION.md#magic-sword-350-attack-levels).
 
 ### SF2CE 4.25 operator levels
 

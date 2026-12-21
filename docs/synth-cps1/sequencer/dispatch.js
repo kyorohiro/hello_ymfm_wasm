@@ -29,7 +29,7 @@ export function dispatch(item, audible, version, phrases, voice, attenuation, sl
     patch = version === '4.25' || item.fmPatch !== undefined ? item.fmPatch?.writes : auditionPatch(channel, bytes[1]);
     if (patch) {
       audible.add(slot);
-      writes.push(...(version === '4.25' ? driverPatch425(channel,item.fmPatch) : patch));
+      writes.push(...(item.fmPatch && ['3.50','4.25'].includes(version) ? driverPatch425(channel,item.fmPatch) : patch));
     } else if (audible.delete(slot)) writes.push({register:8,value:channel});
   } else if (version==='2.00' && mnemonic==='END' && slot.startsWith('FM') && audible.delete(slot)) {
     writes.push(...silenceFmChannel(Number(slot.slice(2))-1));

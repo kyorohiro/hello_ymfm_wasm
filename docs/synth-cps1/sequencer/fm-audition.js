@@ -50,6 +50,32 @@ export function fm425Route(channel, record, outputBits) {
 // that slot feeds the output rather than another operator.
 export const firstCarrierAlgorithm = [7,5,4,0];
 
+// 3.50 indexes two key response curves by KC bits 1..6.
+// Integer fits, including the end stops measured in msword.
+function keyScale350(kc, falling) {
+  const x=(kc>>1)-6;
+  if (!falling) return x===52 ? 254 : Math.min(255,Math.max(0,Math.round(x*256/52)));
+  if (x<=0) return 255;
+  if (x>52) return 0;
+  const curve=n=>Math.round(n*n*128/676);
+  return x<=26 ? 255-curve(x) : Math.max(1,curve(52-x)-1);
+}
+
+export function fm350VolumeWrites(channel,record,volume=127,kc=0,bias=127,master=127) {
+  const position=(bias>>2)&31;
+  const distance=position<16 ? 15-position : 16-position;
+  const attenuation=((127-volume)&255)+((127-master)&255);
+  return firstCarrierAlgorithm.map((threshold,slot)=>{
+    const offset=8+slot*3;
+    const scale=record[offset+1], weight=record[offset+2];
+    const keyLevel=(keyScale350(kc,scale&128)*(scale&15))>>7;
+    const adjustment=Math.trunc(distance*((weight>>4)&7)/8);
+    const level=record[offset]+(weight&15)+keyLevel+(position<16 ? 16 : 15)+adjustment;
+    const carrier=(record[5]&7)>=threshold;
+    return {register:0x60+channel+slot*8,value:Math.min(127,level+(carrier?attenuation:0))};
+  });
+}
+
 // Empirical 4.25 model for SF2CE. See VERIFICATION.md, NOTE levels.
 // key is the one-based semitone corresponding to the attack KC.
 function slotLevel(record, slot, trackVolume, key, bias, master) {
@@ -106,6 +132,11 @@ export const demoFm425 = Uint8Array.of(
   0,0,0,0,0,0x24,0,0x78, 0,0,0, 111,0,0, 2,0,0, 111,0,0,
   3,1,1,1, 31,31,31,31, 0,0,0,0, 0,0,0,0, 15,15,15,15
 );
+
+// Give the audible carrier a nonzero bias weight in each 3.50 example.
+export const demoFm350 = demoFm425.slice();
+demoFm350[10]=0x70;
+demoFm350[40+16]=0x50;
 
 // The event view must preserve bus order for both slot-major and grouped patches.
 export function patchRegisterLines(writes, keyMask=15) {
@@ -179,9 +210,9 @@ export function fm200Patch(channel, record, previous=192, volume) {
 // Keep the original pair's pitches and levels. Enable only PM or only AM.
 export function demoLfoBank(version, mode) {
   const early = version === '2.00', vibrato = mode === 'vibrato';
-  if ((!early && version !== '4.25') || (!vibrato && mode !== 'tremolo'))
-    throw RangeError('Expected a 2.00 or 4.25 vibrato or tremolo bank');
-  const table = (early ? demoFm200 : demoFm425).slice();
+  if ((!early && version !== '4.25' && version !== '3.50') || (!vibrato && mode !== 'tremolo'))
+    throw RangeError('Expected a 2.00, 3.50 or 4.25 vibrato or tremolo bank');
+  const table = (early ? demoFm200 : version==='3.50' ? demoFm350 : demoFm425).slice();
   const rate = 0xc8, pm = vibrato ? 48 : 0, am = vibrato ? 0 : 24;
   for (let start=0;start<table.length;start+=early ? 32 : 40) {
     table.set(early ? [1,2,rate,pm,am] : [0xc0,rate,pm,am], start+1);

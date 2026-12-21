@@ -20,7 +20,7 @@ const commands = new Map([
   ['NOTE_STATE', [[byte], 'Mask the old note flags with $97 and merge this byte.']],
   ['TEMPO', [['increment 0–65535'], 'Units of 1/256 tick per audition clock update (62.5 Hz).']],
   ['GATE', [['factor 0–255'], 'FM gate ticks = floor(duration ticks × factor / 256). 2.00 and 4.25 FM default to GATE 0. Use TOGGLE_TIE to sustain. GATE 0 releases on the next update. No timed OKI stop in 1941 or SF2CE.']],
-  ['VOL', [[byte], 'V2.00 writes TL immediately. V4.25 FM uses 0–127 for carrier TL. Driver slots use 0–8 for OKI at default master (8 loudest).']],
+  ['VOL', [[byte], 'V2.00 writes TL immediately. 3.50 and 4.25 FM use 0–127 for carrier TL. Driver slots use 0–8 for OKI at default master (8 loudest).']],
   ['INSTR', [['index 0–255'], 'Select an instrument within this track.']],
   ['OCTAVE', [[byte], 'Select the FM octave. 2.00 and 4.25 store the semitone offset separately.']],
   ['GLOBAL_TRANSPOSE', [[byte], 'Signed semitones for all FM tracks. $FF means −1.']],
@@ -33,14 +33,14 @@ const commands = new Map([
   ['GOTO', [['label or address'], 'Jump to a local label or 16-bit address.']],
   ['END', [[], 'End this track.']],
   ['PAN', [[byte], '1941 FM: 0 mute, 64 left, 128 right, 192 both. Low bits OR into feedback/algorithm. 1941 OKI1–4 write FM1–4 pitch. 3.50, 4.25 and 5.x skip this operand.']],
-  ['TL_BIAS', [[byte], '3.50 stores a level bias. SF2CE FM operator level offset on NOTE, weighted by the patch. OKI skips the byte.']],
+  ['TL_BIAS', [[byte], '3.50 and 4.25 FM operator level offset on NOTE, weighted by the patch. 4.25 OKI skips the byte.']],
   ['SKIP_BYTE', [[byte], '2.00 and 5.x consume the $19 operand without a sound change.']],
   ['VIB_DEPTH', [[byte], '5.x software vibrato depth table index (low 7 bits).']],
   ['VIB_RATE', [[byte], '5.x software vibrato phase increment.']],
   ['VIB_FLAGS', [[byte], '5.x clears bit 0 then ORs the full operand into the flags.']],
   ['SKIP_1C', [[byte], '5.x skips one operand at $1C. No tremolo in the measured handler.']],
   ['SKIP_1F', [[byte], '5.x skips one operand at $1F.']],
-  ['MASTER_VOL', [[byte], '4.25 shares this level across tracks. Next FM attack adjusts carrier TL. Driver slots also apply it to OKI starts.']],
+  ['MASTER_VOL', [[byte], '3.50 and 4.25 share this level across tracks. Next FM attack adjusts carrier TL. Driver slots also apply it to OKI starts.']],
   ['DB', [[byte,'…'], 'Insert raw bytes into the track.']]
 ]);
 
@@ -82,7 +82,7 @@ export function suggestions(lines,index,prefix,options) {
     return readFm200Table(options.fmInstrumentTable).map((record,i)=>({
       label:String(i),detail:'FM · Alg '+(record[7]&7)+' · FB '+((record[7]>>3)&7)
     }));
-  if (options.version!=='4.25') return fm ? [{label:'0',detail:'Demo FM voice'}] : [];
+  if (options.version!=='4.25' && !(fm && options.version==='3.50' && options.fmInstrumentTable)) return fm ? [{label:'0',detail:'Demo FM voice'}] : [];
   if (fm) return readFm425Table(options.fmInstrumentTable).map((record,i)=>({
     label:String(i),detail:'FM · Alg '+(record[5]&7)+' · FB '+((record[5]>>3)&7)
   }));

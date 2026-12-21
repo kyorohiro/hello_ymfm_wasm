@@ -7,21 +7,21 @@ import {assembleSong} from '../docs/synth-cps1/sequencer/assembler.js';
 import {Cps1Score} from '../docs/synth-cps1/sequencer/score.js';
 import {PlaybackClock} from '../docs/synth-cps1/sequencer/audition-clock.js';
 import {dispatchTick,duetTable} from '../docs/synth-cps1/sequencer/dispatch.js';
-import {demoFm200,demoFm425,demoLfoBank} from '../docs/synth-cps1/sequencer/fm-audition.js';
+import {demoFm200,demoFm350,demoFm425,demoLfoBank} from '../docs/synth-cps1/sequencer/fm-audition.js';
 import {createOkiAuditionRom,okiStartBytes,replaySlots} from '../docs/synth-cps1/sequencer/oki-audition.js';
 import {playableSamples} from '../docs/synth-cps1/sample-view.js';
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 
 function exampleBank(version, fingerprint) {
-  if (version==='2.00' && fingerprint===null) return undefined;
-  if (fingerprint && (version==='2.00' || version==='4.25')) {
+  if (['2.00','3.50'].includes(version) && fingerprint===null) return undefined;
+  if (fingerprint && ['2.00','3.50','4.25'].includes(version)) {
     for (const mode of ['vibrato','tremolo']) {
       const bank=demoLfoBank(version,mode);
       if (hash(bank)===fingerprint) return bank;
     }
   }
-  return version==='2.00' ? demoFm200 : demoFm425;
+  return version==='2.00' ? demoFm200 : version==='3.50' ? demoFm350 : demoFm425;
 }
 
 export function scoreWrites(input,{version='4.25',base=0x4000,headerAddress=base,fmSha256,
@@ -30,7 +30,7 @@ export function scoreWrites(input,{version='4.25',base=0x4000,headerAddress=base
   if (!Number.isSafeInteger(ticks) || ticks<1 || ticks>100000) throw Error('Expected ticks 1–100000');
   okiStartBytes(1,voice,attenuation);
   const options={version,base,headerAddress};
-  if(version==='2.00'||version==='4.25') options.fmInstrumentTable=fmInstrumentTable;
+  if(['2.00','3.50','4.25'].includes(version)) options.fmInstrumentTable=fmInstrumentTable;
   if(version==='4.25'){
     options.okiInstrumentTable=okiInstrumentTable??undefined;
   }

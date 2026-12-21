@@ -52,7 +52,7 @@ export class Cps1Track {
       noteCode: null, loops: [null, null, null, null], ended: false,
       tempoRaw: null, instrument: null, volume: null, pan: null,
       globalTransposeRaw: null, transposeRaw: null, bendRaw: null,
-      portamentoRate: null, masterVolume: null, tlBias: this.#version === '4.25' && !this.#oki ? 127 : null
+      portamentoRate: null, masterVolume: null, tlBias: ['3.50','4.25'].includes(this.#version) && !this.#oki ? 127 : null
     };
   }
 

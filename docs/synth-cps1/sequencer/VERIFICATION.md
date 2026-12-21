@@ -6280,3 +6280,35 @@ not the historical table generation method.
   The preview retains the existing 16 ms clock and demo patch restrictions.
   Ties, slides, bend, pitches outside the preview range, hardware LFO
   patches and masked channels are outside this comparison.
+
+### Magic Sword 3.50 attack levels
+
+Run `python3 -B scripts/probe_cps1_levels350.py /path/to/roms` from the
+repository root with the same local msword archive and MAME setup as
+the upper-control probe. No game patches or songs are required as test inputs.
+
+The Z80 loads the FM track bias with 127 at $025F. INSTR uses a stride
+of 40 bytes at $0DC8. The harness enters at $0DDF with IY already
+pointing to a synthetic record. It dispatches VOL, MASTER_VOL and
+TL_BIAS through $0D20 with D030 bit 0 set, then enters NOTE at $080D
+with a supplied KC and KF zero. Lua taps both YM ports. The comparison
+covers register order and data, not cycle timing, note-to-KC mapping,
+bank lookup, effect mode, ties or hardware LFO patches.
+
+All 3,760 writes matched across algorithms 0–7. Each record produced
+22 setup writes followed by 64 attacks of seven writes each (four TL,
+KC, KF, Key On). The sweep visits each even KC from 0 to 126 including
+synthetic key codes. All 256 bias bytes occur twice across the eight
+records. This is a combined sweep, not a Cartesian product.
+
+- $19 latches a byte at IX+14. At $0919 the driver uses bits 2–6.
+  For position p below 16 the contribution is 16 + floor((15−p) × w / 8).
+  Otherwise it is 15 − floor((p−16) × w / 8). Here w is bits 4–6
+  of the last byte of each TL triple. Even zero weight leaves a one-unit
+  change at the midpoint. Reusing a common baseline failed 768 writes.
+- $093F uses KC shifted right by one and the scale byte's high bit to
+  select rising or falling response. The low nibble scales that response.
+  The implementation fits the measured curves with integer rounding.
+- $0870 adds the track and master attenuations only for carriers.
+  In register order the first carrier algorithms are 7, 5, 4 and 0.
+  Both carrier and modulator TL saturate at 127.

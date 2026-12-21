@@ -3,7 +3,7 @@ import {MusicFade425} from './fade425.js';
 import {assembleSong} from './assembler.js';
 import {recoverOkiGap,scheduleGates,PlaybackClock, fadeState425} from './audition-clock.js';
 import {appendOkiBatch, dispatchTick, duetTable, effectRetries} from './dispatch.js';
-import {demoFm200, demoFm425} from './fm-audition.js';
+import {demoFm350, demoFm200, demoFm425} from './fm-audition.js';
 import {createOkiAuditionRom, okiStartBytes, okiStop425, OkiSlots200, OkiSlots425} from './oki-audition.js';
 import {Cps1Score} from './score.js';
 import {playableSamples} from '../sample-view.js';
@@ -38,7 +38,7 @@ export function createSequenceApi(host) {
     const phrases = playableSamples(bank);
     if(slots instanceof OkiSlots425)slots.rom=bank;
     const bytes = source instanceof Uint8Array ? new Uint8Array(source) : build(source,options);
-    const defaults = version === '4.25' ? {fmInstrumentTable:demoFm425,okiInstrumentTable:duetTable} : version === '2.00' ? {fmInstrumentTable:demoFm200} : {};
+    const defaults = version === '4.25' ? {fmInstrumentTable:demoFm425,okiInstrumentTable:duetTable} : version === '3.50' ? {fmInstrumentTable:demoFm350} : version === '2.00' ? {fmInstrumentTable:demoFm200} : {};
     const score = Cps1Score.fromBinary(bytes,{...defaults,...options,version,base});
     const audible = new Set(), trace = [];
     let clock = new PlaybackClock(earlyOki), timer, deadline, delay = 0, state = 'ready';

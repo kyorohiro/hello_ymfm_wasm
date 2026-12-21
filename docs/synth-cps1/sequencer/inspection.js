@@ -46,6 +46,7 @@ export function explainEvent(item, result, version, driverSlots=false) {
     return '';
   }
   if (result.volumeSkipped) return 'VOL / MASTER_VOL outside OKI range · note skipped';
+  if (version==='3.50' && op==='MASTER_VOL') return 'Shared level stored for next FM notes';
   if (version === '4.25' && op === 'MASTER_VOL') return driverSlots
     ? 'Shared level stored for next FM and OKI notes' : 'Shared level stored for next FM notes';
   if (driverSlots && op === 'VOL' && slot.startsWith('OKI')) return 'Track level stored for next OKI note';
@@ -55,7 +56,7 @@ export function explainEvent(item, result, version, driverSlots=false) {
   if (oki?.phrase) return 'Phrase '+oki.phrase+' · Empty in selected sample bank';
   if (op === 'MASTER_VOL') return 'State only · master gain not implemented in audition';
   if (op === 'PAN' && ['3.50','5.00','5.02'].includes(version)) return 'PAN operand skipped by driver';
-  if (op === 'TL_BIAS' && version==='3.50') return 'State only · level bias stored';
+  if (op === 'TL_BIAS' && version==='3.50' && slot.startsWith('OKI')) return 'State only · level bias stored';
   if (op?.startsWith('VIB_')) return slot.startsWith('FM')
     ? 'Software vibrato · KC/KF during FM waits' : 'No pitch modulation on OKI';
   if (op === 'TL_BIAS') return slot.startsWith('OKI') ? 'Operand skipped on OKI' : 'Operator level bias stored for next FM NOTE';

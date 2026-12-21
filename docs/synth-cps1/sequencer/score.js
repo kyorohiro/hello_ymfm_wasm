@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {fm200Patch, fm200Levels, fm200Route, readFm200Table, fm425KeyMask, fm425Patch, fm425VolumeWrites, readFm425Table} from './fm-audition.js';
+import {fm200Patch, fm200Levels, fm200Route, readFm200Table, fm425KeyMask, fm425Patch, fm350VolumeWrites, fm425VolumeWrites, readFm425Table} from './fm-audition.js';
 import {okiAttenuation425, previewOkiPhrase, readOkiInstrumentTable} from './oki-phrase.js';
 import {fmBasePitch, fmTargetPitch, previewFmNote, slideWrites} from './fm-note.js';
 import {Cps1Track} from './track.js';
@@ -26,7 +26,7 @@ export class Cps1Score {
   #partial;
   #count;
   #globalTranspose;
-  #master425;
+  #fmMaster;
   #tiedSlots;
   #openGates;
   #zeroWait = new Set();
@@ -51,7 +51,7 @@ export class Cps1Score {
     this.#tracks = this.executionOrder.filter(slot => bySlot.has(slot)).map(slot => [slot, bySlot.get(slot)]);
     if (fmInstrumentTable !== undefined) {
       if (version === '2.00') this.#fmTable = readFm200Table(fmInstrumentTable);
-      else if (version !== '4.25') throw RangeError('FM instrument table requires driver 4.25 or 2.00');
+      else if (!['3.50','4.25'].includes(version)) throw RangeError('FM instrument table requires driver 4.25 or 2.00 or 3.50');
       else this.#fmTable = readFm425Table(fmInstrumentTable);
     }
     if (okiInstrumentTable !== undefined) this.#okiTable = readOkiInstrumentTable(okiInstrumentTable);
@@ -65,7 +65,7 @@ export class Cps1Score {
     this.#targets = new Map();
     this.#slides = new Map();
     this.#globalTranspose = 0;
-    this.#master425 = null;
+    this.#fmMaster = null;
     this.#tiedSlots = new Set();
     this.#openGates = new Map();
     this.#zeroWait.clear();
@@ -206,7 +206,7 @@ export class Cps1Score {
           if (this.#version === '4.25' && row.mnemonic === 'PAN' && slot.startsWith('FM')) {
             row.fmPreview = {reason:'SF2CE · PAN consumed without changing FM output'};
           }
-          if (this.#version === '4.25' && this.#fmTable && row.mnemonic === 'VOL' && slot.startsWith('FM')) {
+          if (!early && this.#fmTable && row.mnemonic === 'VOL' && slot.startsWith('FM')) {
             const volume = row.bytes[1];
             if (volume > 127) row.fmPreview = {reason:'Unverified FM volume'};
             else {
@@ -214,8 +214,9 @@ export class Cps1Score {
               row.fmPreview = {reason:'Volume stored for next NOTE'};
             }
           }
-          if (this.#version === '4.25' && this.#fmTable && row.mnemonic === 'INSTR' && slot.startsWith('FM')) {
+          if (!early && this.#fmTable && row.mnemonic === 'INSTR' && slot.startsWith('FM')) {
             const record = this.#fmTable[row.bytes[1]];
+            if (!record && this.#version==='3.50') row.fmPatch=null;
             if (record) row.fmPatch = fm425Patch(Number(slot.slice(2))-1, record);
           }
           if (row.mnemonic === 'NOTE' && slot.startsWith('FM')) {
@@ -237,13 +238,16 @@ export class Cps1Score {
             row.fmPreview = previewFmNote(channel,state,target,row.fmTiePending ?? this.#tiedSlots.has(slot),
               row.afterZeroWait?0:keyMask,modeled,start,this.#version);
             if (row.fmPreview.writes) {
-              if (record && !early) {
+              if (record && this.#version==='3.50') {
+                row.fmPreview.writes.unshift(...fm350VolumeWrites(
+                  channel,record,this.#fmVolumes.get(slot),row.fmPreview.writes[0].value,state.tlBias,this.#fmMaster ?? 127));
+              } else if (record && !early) {
                 // SF2CE scales TL once from the attack KC, including bend and
                 // the start of a glide. OPM skips every fourth key code.
                 const kc = row.fmPreview.writes[0].value;
                 const levelKey = kc - (kc >> 2) + 1;
                 row.fmPreview.writes.unshift(...fm425VolumeWrites(
-                  channel,record,this.#fmVolumes.get(slot),levelKey,state.tlBias,this.#master425 ?? 127));
+                  channel,record,this.#fmVolumes.get(slot),levelKey,state.tlBias,this.#fmMaster ?? 127));
               }
               if (!early && record && (record[1] & 2) && !row.fmPreview.legato)
                 row.fmPreview.writes.push({register:1,value:2},{register:1,value:0});
@@ -260,7 +264,7 @@ export class Cps1Score {
               else this.#tiedSlots.delete(slot);
             }
           }
-          if (this.#version === '4.25' && row.mnemonic === 'MASTER_VOL') this.#master425 = row.bytes[1];
+          if (['3.50','4.25'].includes(this.#version) && row.mnemonic === 'MASTER_VOL') this.#fmMaster = row.bytes[1];
           if (this.#version === '2.00' && slot.startsWith('OKI') && row.mnemonic === 'PAN') {
             // 1941 indexes beyond the eight FM routing registers into KC.
             row.fmPreview = {writes:[{register:0x28 + Number(slot.slice(3))-1, value:track.getState().okiPan}]};
@@ -273,7 +277,7 @@ export class Cps1Score {
               row.okiTrigger = (0x10 << (Number(slot.slice(3))-1)) | ((8-(state.volume ?? 8))&255);
               row.okiAttenuation = row.okiTrigger & 15;
             }
-            if (this.#version === '4.25') row.okiAttenuation = okiAttenuation425(state.volume,this.#master425);
+            if (this.#version === '4.25') row.okiAttenuation = okiAttenuation425(state.volume,this.#fmMaster);
           }
           instructions.push(row);
           this.#count++;

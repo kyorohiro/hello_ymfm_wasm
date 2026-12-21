@@ -10,7 +10,7 @@ import {playableSamples} from '../sample-view.js';
 import {createOkiAuditionRom, okiStopByte, OkiSlots200, OkiSlots425} from './oki-audition.js';
 import {loadMonacoRuntime} from '../../playground/playground_monaco.js?v=fm2610-code-monaco-1';
 import {appendOkiBatch, dispatchTick, duetTable, effectRetries} from "./dispatch.js";
-import {demoLfoBank, demoFm200, readFm200Table, demoFm425, readFm425Table, patchRegisterLines} from './fm-audition.js';
+import {demoFm350, demoLfoBank, demoFm200, readFm200Table, demoFm425, readFm425Table, patchRegisterLines} from './fm-audition.js';
 import {inspectImage, address} from './image.js';
 import {createPcView} from './pc-view.js';
 import {assembleSongWithLines} from './assembler.js';
@@ -357,10 +357,10 @@ export function setupSequencer($, audio) {
 
   function scoreOptions() {
     const options = {...(binary?.mapping ?? {version:$('seqVersion').value,base:0x4000,headerAddress:0x4000})};
-    if (['2.00','4.25'].includes(options.version)) {
+    if (['2.00','3.50','4.25'].includes(options.version)) {
       if (fmBank.value === 'custom' && customVersion === options.version) options.fmInstrumentTable = customFm;
       else if (['vibrato','tremolo'].includes(fmBank.value)) options.fmInstrumentTable = demoLfoBank(options.version,fmBank.value);
-      else options.fmInstrumentTable = options.version === '2.00' ? demoFm200 : demoFm425;
+      else options.fmInstrumentTable = options.version === '2.00' ? demoFm200 : options.version==='3.50' ? demoFm350 : demoFm425;
     }
     if (options.version === '4.25') {
       if (bank.value === 'duet') options.okiInstrumentTable = duetTable;
@@ -587,7 +587,7 @@ export function setupSequencer($, audio) {
   };
   function updateVersion() {
     const version = $('seqVersion').value;
-    $('seqFmBank').hidden = !['2.00','4.25'].includes(version);
+    $('seqFmBank').hidden = !['2.00','3.50','4.25'].includes(version);
     const custom = fmBank.querySelector('[value="custom"]');
     if (custom) {
       custom.disabled = custom.hidden = customVersion !== version;
