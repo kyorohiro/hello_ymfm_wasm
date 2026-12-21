@@ -137,12 +137,30 @@ export function createSequenceApi(host) {
     function schedule(origin=performance.now()) {
       if (!Number.isFinite(delay)) return;
       deadline = origin + delay;
-      timer = setTimeout(() => {
-        try {
-          advance();
-          if (state === 'playing') schedule(deadline);
-        } catch (error) { stop(); host.error(error); }
-      },Math.max(0,deadline-performance.now()));
+      timer=setTimeout(runTick,Math.max(0,deadline-performance.now()));
+    }
+    async function runTick() {
+      // A busy UI may have queued both writes and OKI feedback. Preserve
+      // the score deadline and ignore replies from before Pause or Stop.
+      if(host.leadMs && clock.needsOkiFeedback(score,slots)){
+        const current=generation, id=timer;
+        const cancelled=()=>id!==timer || current!==generation || state!=='playing';
+        let lead;
+        try { lead=await host.leadMs(clock.nextMs); }
+        catch(error){
+          if(!cancelled()){stop();host.error(error);}
+          return;
+        }
+        if(cancelled())return;
+        if(lead>160 && clock.needsOkiFeedback(score,slots)){
+          timer=setTimeout(runTick,16);
+          return;
+        }
+      }
+      try {
+        advance();
+        if (state === 'playing') schedule(deadline);
+      } catch (error) { stop(); host.error(error); }
     }
     const song = {
       stop, reset,

@@ -538,7 +538,7 @@ export function setupSequencer($, audio) {
     // After a stall the UI can overtake the previous sample by several
     // hundred ms. Let the worklet report its end before deciding whether
     // to retrigger. Keep the original deadline and ample delivery time.
-    if(score && slots && !slots.idleForRecovery && !slots.mask && !clock.hasUpdates
+    if(score && clock.needsOkiFeedback(score,slots)
         && audio.leadMs(clock.nextMs)>160){
       timer=setTimeout(run,16);
       return;

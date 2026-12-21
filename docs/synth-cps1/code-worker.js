@@ -40,6 +40,7 @@ let finishOnEnd = false;
 const player = createSequenceApi({
   read:(path,kind)=>request({action:'read',path,kind}),
   prepare:bank=>request({action:'prepare',bank}),
+  leadMs:at=>request({action:'leadMs',at}),
   write:(writes,commands,ticket,loops,retries,at,tiedLead,groupStop,oneShot,okiIdleGap)=>send({action:'write',writes,commands,ticket,loops,retries,at,tiedLead,groupStop,oneShot,okiIdleGap}),
   pause:paused=>send({action:'pause',paused}),
   finishFm:at=>send({action:'finishFm',at}),

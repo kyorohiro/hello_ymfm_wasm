@@ -91,6 +91,12 @@ export class PlaybackClock extends AuditionClock {
   #index = 0;
 
   get nextMs() { return this.#pending[this.#index]?.timeMs ?? this.#nextMs; }
+  // Ask for the render lead only at a possible fetch. Pending gate,
+  // slide and delayed start updates must still reach the worklet on time.
+  needsOkiFeedback(score,slots) {
+    return slots && !slots.idleForRecovery && !slots.mask && !this.hasUpdates
+      && !this.#starts.length && score.ticksToFetch<=1;
+  }
   get hasUpdates() { return this.#index < this.#pending.length; }
 
   #interval(tick,zeroWait=false) {

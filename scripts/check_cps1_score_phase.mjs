@@ -122,9 +122,10 @@ let browser;
 try{
   browser=await chromium.launch();
   const drums=process.argv.includes('--drums');
-  const mixed=process.argv.includes('--mixed');
+  const code=process.argv.includes('--code');
+  const mixed=code || process.argv.includes('--mixed');
   const gaps=mixed || process.argv.includes('--gaps');
-  const cases=gaps ? ['early','fm'].map(mode=>({mode,stall:620})) : drums ? [true,false].map(rest=>({mode:'queued',stall:720,rest})) : process.argv.includes('--stalls') ?
+  const cases=gaps ? ['early','fm'].flatMap(mode=>(code?[0,620]:[620]).map(stall=>({mode,stall}))) : drums ? [true,false].map(rest=>({mode:'queued',stall:720,rest})) : process.argv.includes('--stalls') ?
     [90,320].map(stall=>({mode:'queued',stall})) :
     ['queued','cancel','live','control'].map(mode=>({mode,stall:0}));
   for(const rate of [44100,48000])for(const {mode,stall,rest} of cases){
@@ -146,7 +147,7 @@ try{
           this.port.addEventListener('message',({data})=>{
             if(data?.boundary)renderEdges.push(data.boundary);
             if(data?.keyEdge)keysFm.push(data.keyEdge);
-            if(!blocks.length && ((mode==='early' && data?.probe?.kind==='start') ||
+            if(stall && !blocks.length && ((mode==='early' && data?.probe?.kind==='start') ||
                 (mode==='fm' && data?.keyEdge?.on))){
               const start=ctx.currentTime;
               const end=performance.now()+stall;
@@ -190,32 +191,35 @@ try{
     },{rate,feedback,mode,stall,queuedHits});
     await page.goto('http://127.0.0.1:'+server.address().port+'/synth-cps1/index.html');
     await page.waitForFunction(()=>document.querySelector("#seqFile")?.options.length>0);
-    await page.click('#seqMode');
-    await page.selectOption('#seqFile','/sequences/bass-and-drums.seq');
-    if(drums){
-      const source=await page.inputValue('#seqText');
-      const pattern=source.slice(source.indexOf('drums:'));
-      await page.fill('#seqText','TRACK OKI1\n    TEMPO '+(rest?48:24)+'\n'+
-        (rest?pattern:pattern.replaceAll('    REST 1\n','')));
-    }
-    if(gaps){
-      const early=mode==='early';
-      if(early)await page.selectOption('#seqVersion','2.00');
-      if(mixed){
-        await page.fill('#seqText',['TRACK FM1','TEMPO 24','INSTR 1','GATE 128',
-          ...Array(7).fill('NOTE 1, 1'),'END','TRACK OKI1','INSTR 1',
-          ...Array(7).fill(early?'NOTE 13, 1':'NOTE 12, 1'),'END'].join('\n'));
-      }else{
+    const early=mode==='early';
+    const pattern=['TRACK FM1','TEMPO 24','INSTR 1','GATE 128',
+      ...Array(7).fill('NOTE 1, 1'),'END','TRACK OKI1','INSTR 1',
+      ...Array(7).fill(early?'NOTE 13, 1':'NOTE 12, 1'),'END'].join('\n');
+    if(code){
+      await page.click('#codeMode');
+      const options={version:early?'2.00':'4.25',okiMode:'driver'};
+      await page.fill('#editor',`await cps1.sequence.create(${JSON.stringify(pattern)},${JSON.stringify(options)}).play();`);
+      await page.click('#run');
+    }else{
+      await page.click('#seqMode');
+      await page.selectOption('#seqFile','/sequences/bass-and-drums.seq');
+      if(drums){
+        const source=await page.inputValue('#seqText');
+        const part=source.slice(source.indexOf('drums:'));
+        await page.fill('#seqText','TRACK OKI1\n    TEMPO '+(rest?48:24)+'\n'+
+          (rest?part:part.replaceAll('    REST 1\n','')));
+      }
+      if(gaps){
+        if(early)await page.selectOption('#seqVersion','2.00');
         const track=early?'TRACK OKI1':'TRACK FM1';
-        await page.fill('#seqText',[track,'TEMPO 24','INSTR 1',...(early?[]:['GATE 128']),
+        await page.fill('#seqText',mixed?pattern:[track,'TEMPO 24','INSTR 1',...(early?[]:['GATE 128']),
           ...Array(6).fill(early?'NOTE 13, 1':'NOTE 1, 1'),'END'].join('\n'));
       }
+      await page.check('#seqDriverOki');
+      await page.click('#seqPlay');
     }
-    await page.check('#seqDriverOki');
-    await page.click('#seqPlay');
     const wait=n=>page.waitForFunction(n=>eventsOki.filter(e=>e.kind==='start').length>=n,n,{timeout:8000});
     if(gaps){
-      const early=mode==='early';
       if(mixed){
         await wait(7);
         await page.waitForFunction(()=>keysFm.length>=14,null,{timeout:5000});
@@ -229,11 +233,12 @@ try{
         const drift=keys.map((e,i)=>e.frame-keys[0].frame-Math.round(rate*0.512*i));
         const offsets=hits.map((e,i)=>e.frame-keys[i].frame);
         const gates=keys.map((e,i)=>edges[2*i+1].frame-e.frame);
-        console.log({rate,early,drift,offsets,gates});
+        console.log({rate,code,early,stall,drift,offsets,gates});
         assert.ok(gates.every(n=>Math.abs(n-rate*0.176)<=1));
         assert.ok(offsets.every(n=>Math.abs(n-(early?rate*0.016:0))<=1));
         stops.forEach((e,i)=>assert.equal(e.frame,keys[i].frame));
-        assert.ok(drift[1]>0 && drift.every(n=>n>=-1));
+        if(stall)assert.ok(drift[1]>0 && drift.every(n=>n>=-1));
+        else assert.ok(drift.every(n=>Math.abs(n)<=1),'unblocked Code timing drift');
         assert.ok(drift.slice(-2).every(n=>Math.abs(n)<=1),'mixed score stayed late');
         await page.close();
         continue;

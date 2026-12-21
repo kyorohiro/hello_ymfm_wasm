@@ -646,3 +646,41 @@ test('2.00 recovers on a confirmed idle Stop, never on the deferred start',async
     }
   }
 });
+
+test('Code ignores pending render lead replies across Stop and Pause/Resume',async()=>{
+  for(const action of ['stop','resume','error']){
+    const requests=[],writes=[],errors=[];
+    const api=createSequenceApi({
+      prepare(){},stop(){},pause(){},error:e=>errors.push(e.message),
+      leadMs:at=>new Promise((resolve,reject)=>requests.push({at,resolve,reject})),
+      write:(_,commands,ticket)=>writes.push({commands,ticket})
+    });
+    const song=api.sequence.create('TRACK OKI1\nTEMPO 256\nINSTR 1\nNOTE 12, 1\nNOTE 12, 1\nEND',{okiMode:'driver'});
+    await song.play();
+    await until(()=>requests.length===1);
+    assert.equal(requests[0].at,48);
+    if(action==='resume'){
+      song.pause();
+      song.resume();
+      await until(()=>requests.length===2);
+      requests[0].resolve(0);
+      await wait(10);
+      assert.equal(writes.length,1);
+      requests[1].resolve(240);
+      await until(()=>requests.length===3);
+      assert.equal(requests[2].at,48);
+      api.reportOki(writes[0].ticket,0);
+      requests[2].resolve(220);
+      await until(()=>writes.length===2);
+      assert.deepEqual(writes[1].commands,writes[0].commands);
+      song.stop();
+    }else{
+      if(action==='stop')song.stop();
+      requests[0].reject(Error('host failed'));
+      await wait(10);
+      assert.equal(writes.length,1);
+    }
+    assert.deepEqual(errors,action==='error'?['host failed']:[]);
+    assert.equal(song.getState().status,'stopped');
+  }
+});

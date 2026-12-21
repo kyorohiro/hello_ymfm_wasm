@@ -5739,7 +5739,36 @@ no pending tie or deferred start. The panel can otherwise run ahead of
 the worklet and repeatedly see a busy voice. With more than 160 ms of
 lead and no intermediate update or active effect, it rechecks pending
 OKI feedback every 16 ms while retaining the original deadline. These
-are browser scheduling choices. The Code worker shares the recovery
-rules but does not wait for browser feedback in this way. The measured
+are browser scheduling choices. The Code worker measurements
+are reported below. The measured
 times apply to the panel. With overlapping gates or continuous sample
 playback, the clock can still remain late.
+
+### Mixed attacks from Code
+
+Run `node scripts/check_cps1_score_phase.mjs --code` in addition to
+`--mixed`. Code runs the same seven-note pattern through
+`cps1.sequence.create(...).play()` in driver mode. At 44.1 kHz before
+the fix, 2.00 stayed 20369–20370 frames late and 4.25 sent six extra
+Stop bytes. The worker could keep advancing while the UI was unable
+to forward OKI status.
+
+The worker now queries the host for render lead before a possible
+fetch when waiting on OKI feedback. Both paths recheck after 16 ms
+if lead exceeds 160 ms. They retain the original deadline and skip
+this check for pending driver updates, deferred starts and active
+effects. Unit tests cover a stale reply across Pause/Resume, rejection
+after Stop and failure during playback.
+
+| Driver | Hz | FM attack delay in frames after a 620 ms UI stall |
+| --- | --- | --- |
+| 2.00 | 44100 | 0, 14147, 7797, 1446, 0, 0, 0 |
+| 4.25 | 44100 | 0, 13507, 7157, 806, 0, 0, 0 |
+| 2.00 | 48000 | 0, 15520, 8608, 1696, 0, 0, 0 |
+| 4.25 | 48000 | 0, 14752, 7840, 928, 0, 0, 0 |
+
+All four unstalled controls had zero drift. Across all eight cases,
+56 FM gates matched 176 ms within one frame. Each 2.00 Stop coincided
+with FM Key On and its sample started 16 ms later within one frame.
+All 4.25 samples started on the FM frame without Stop. This measures
+Chromium UI stalls, not a blocked worker or audio device.

@@ -356,6 +356,7 @@ async function handleSequence(id, data) {
   try {
     let value;
     if (action === 'read') value = files.readSequenceFile(data.path,data.kind);
+    else if (action === 'leadMs') value = codeAudio.leadMs(data.at);
     else if (action === 'prepare') {
       const [fm,oki] = await Promise.all([codeAudio.prepare(),codeAudio.prepareOki(data.bank)]);
       if (id !== runId) return;
