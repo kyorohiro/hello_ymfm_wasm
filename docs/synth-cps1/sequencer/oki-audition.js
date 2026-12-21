@@ -360,10 +360,35 @@ export class OkiPoll5 {
   slots=Array(4).fill(null);
   next=null;
 
+  // Direct effect ownership outlives the busy bit until the track pass.
+  priorities=Array(4).fill(null);
+
+  requestEffect(record,origin,frame=0,rate=44100) {
+    if(record?.length!==4 || !Array.from(record).every(v=>Number.isInteger(v)&&v>=0&&v<=255))
+      throw RangeError('Expected four direct effect bytes');
+    const [flags,phrase,command,priority]=record;
+    const index=[16,32,64,128].indexOf(command&240);
+    if(!(flags&128)||index<0)throw RangeError('Expected a direct effect targeting one OKI voice');
+    if(this.priorities[index]!==null && priority<this.priorities[index])return false;
+    this.priorities[index]=priority;
+    this.queue(index,[phrase|128,command],origin,frame,rate,!!(flags&127));
+    return true;
+  }
+
+  updateTracks() {
+    for(let i=0;i<4;i++)if(!this.slots[i])this.priorities[i]=null;
+  }
+
   request(index,pair,origin,frame=0,rate=44100) {
+    if(this.priorities[index]!==null)return false;
+    this.queue(index,pair,origin,frame,rate,false);
+    return true;
+  }
+
+  queue(index,pair,origin,frame,rate,repeat) {
     // Eight status scans per 16 ms preview update. Keep fractional frames.
     if(this.next===null)this.next=frame+rate/500;
-    this.slots[index]={pair,origin,phase:1};
+    this.slots[index]={pair,origin,phase:1,repeat};
   }
 
   scan(busy) {
@@ -372,7 +397,10 @@ export class OkiPoll5 {
       if(!slot)continue;
       const playing=busy&(1<<i);
       if(slot.phase===3){
-        if(!playing)this.slots[i]=null;
+        if(!playing){
+          if(slot.repeat)slot.phase=1;
+          else this.slots[i]=null;
+        }
       }else if(slot.phase===2 && playing){
         slot.phase=3;
       }else{

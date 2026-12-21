@@ -6569,3 +6569,37 @@ $D000 for polling. Preview uses eight scans per estimated 16 ms update.
 polling precedes a simultaneous NOTE. The probe controls status and
 call order. Actual IRQ spacing, natural sample end timing, bank changes,
 host fades, song loading and concurrent effect priority remain open.
+
+### Direct OKI effect priority in 5.00 and 5.02
+
+Run `python3 -B scripts/probe_cps1_effects5.py /path/to/roms` with the
+[same local programs](#upper-control-tables-in-350-500-and-502).
+The probe invokes the direct command reader ($0295/$02A4), the four
+effect/BGM track pairs ($01FC/$0209) and the status scan ($0143/$0150)
+in qtono2j/megaman respectively. Temporary copies return after the
+track loop and scan. The harness supplies synthetic records, fresh
+BGM notes and scripted busy bits. Each program matched 100 snapshots
+(slot phase, effect owner and priority) and 92 ordered $F002 bytes
+against [OkiPoll5](oki-audition.js). Each of the four voices ran the
+same 25 scans separately.
+
+- The tested record is flags, phrase, second OKI command byte and
+  unsigned priority. $80 plays once. $81 requests another start after
+  a confirmed sample finishes. The reader sets bit 7 of the phrase.
+  The preview accepts a single voice bit in the second command byte.
+- A direct effect replaces BGM even at priority zero. Against 128,
+  priority 127 loses, 128 replaces and 255 replaces. A busy replacement
+  sends Stop before restarting. BGM requests during ownership are
+  discarded. Track code checks $D006 before writing the slot.
+- When status clears, the next track pass clears the owner at
+  $D480 + 80 × index and priority at +$25. A priority-zero request
+  before that pass still loses to 255. The BGM NOTE on that pass can
+  start. A repeating effect keeps the slot pending and blocks BGM.
+
+[ROM-free tests](../oki5.test.mjs) exercise the same transitions.
+Use `requestEffect(record)` for a direct command, `updateTracks()` once
+before the music pass, `request()` for a music NOTE and `scan(busy)`
+for a status scan. This is a low-level comparison API. The Sequencer
+panel and Code transport still play 5.x music only. Host command queue
+timing, simultaneous effect songs, other repeat values and malformed
+voice masks remain unverified.

@@ -75,3 +75,57 @@ test('5.x worklet polls the actual chip, preserves pause and cancels on epoch ch
   render(256);
   assert.deepEqual(writes,[...expected,[2373,0x78]]);
 });
+
+for(let i=0;i<4;i++)test('5.x OKI'+(i+1)+' direct effects retain priority until track update',()=>{
+  const p=new OkiPoll5(),busy=1<<i,voice=busy<<4;
+  const effect=(id,priority,flags=128)=>p.requestEffect([flags,id,voice|2,priority]);
+  const music=()=>p.request(i,[139,voice]);
+  const scan=bits=>p.scan(bits)?.commands;
+  music();
+  assert.deepEqual(scan(0),[139,voice]);
+  assert.equal(effect(1,128),true);
+  assert.deepEqual(scan(busy),[busy<<3]);
+  p.updateTracks();
+  assert.equal(music(),false);
+  assert.deepEqual(scan(0),[129,voice|2]);
+  assert.equal(effect(2,127),false);
+  assert.equal(scan(busy),undefined);
+  assert.equal(effect(3,128),true);
+  assert.deepEqual(scan(busy),[busy<<3]);
+  assert.deepEqual(scan(0),[131,voice|2]);
+  assert.equal(effect(4,255),true);
+  assert.deepEqual(scan(busy),[busy<<3]);
+  assert.deepEqual(scan(0),[132,voice|2]);
+  scan(busy);
+  scan(0);
+  assert.equal(effect(5,0),false);
+  p.updateTracks();
+  assert.equal(music(),true);
+  assert.deepEqual(scan(0),[139,voice]);
+  assert.equal(effect(6,0,129),true);
+  assert.deepEqual(scan(busy),[busy<<3]);
+  assert.deepEqual(scan(0),[134,voice|2]);
+  scan(busy);
+  scan(0);
+  p.updateTracks();
+  assert.equal(music(),false);
+  assert.deepEqual(scan(0),[134,voice|2]);
+  assert.equal(effect(7,1),true);
+  assert.deepEqual(scan(busy),[busy<<3]);
+  assert.deepEqual(scan(0),[135,voice|2]);
+  scan(busy);
+  scan(0);
+  p.updateTracks();
+  assert.equal(music(),true);
+});
+
+test('5.x effect leaves other slots available and rejects ambiguous records',()=>{
+  const poll=new OkiPoll5();
+  for(const bad of [[],[0,1,16,1],[128,1,48,1],[128,1,16,256]])
+    assert.throws(()=>poll.requestEffect(bad),RangeError);
+  poll.requestEffect(Uint8Array.of(128,1,32,0));
+  assert.equal(poll.request(0,[139,16]),true);
+  assert.equal(poll.request(1,[139,32]),false);
+  assert.deepEqual(poll.scan(0).commands,[139,16]);
+  assert.deepEqual(poll.scan(1).commands,[129,32]);
+});
