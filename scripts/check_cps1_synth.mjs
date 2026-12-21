@@ -453,7 +453,12 @@ try {
   assert.ok(await page.locator('#seqFmBank').isVisible());
   await fillSequence(['TRACK FM1','INSTR 0','OCTAVE 3','TL_BIAS 0','NOTE 13, 1','END'].join('\n'));
   await page.click('#seqStep');
-  assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1).slice(-7,-3)),[[96,31],[104,127],[112,127],[120,127]]);
+  assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1).slice(-7,-3)),[[96,35],[104,127],[112,127],[120,127]]);
+  await fillSequence(['PRIORITY 1','TRACK FM1','INSTR 0','OCTAVE 3','TL_BIAS 0','MASTER_VOL 127','NOTE 13, 1','END'].join('\n'));
+  await page.click('#seqStep');
+  assert.match(await page.textContent('#seqTrace tbody'),/Effect 1 · next FM carrier attenuation/);
+  assert.deepEqual(await page.evaluate(()=>window.fmBatches.at(-1).slice(-7,-6)),[[96,31]]);
+  await fillSequence("TRACK FM1\nREST 1\nEND");
   await page.click('#seqReset');
   await page.selectOption('#seqVersion','4.25');
   await page.selectOption('#seqFmTable','demo');

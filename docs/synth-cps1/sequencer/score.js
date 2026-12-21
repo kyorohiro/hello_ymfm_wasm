@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {fm200Patch, fm200Levels, fm200Route, readFm200Table, fm425KeyMask, fm425Patch, fm350VolumeWrites, fm425VolumeWrites, readFm425Table} from './fm-audition.js';
+import {masterAttenuation350, fm200Patch, fm200Levels, fm200Route, readFm200Table, fm425KeyMask, fm425Patch, fm350VolumeWrites, fm425VolumeWrites, readFm425Table} from './fm-audition.js';
 import {okiAttenuation425, previewOkiPhrase, readOkiInstrumentTable} from './oki-phrase.js';
 import {fmBasePitch, fmTargetPitch, previewFmNote, slideWrites} from './fm-note.js';
 import {Cps1Track} from './track.js';
@@ -27,18 +27,19 @@ export class Cps1Score {
   #count;
   #globalTranspose;
   #fmMaster;
+  #priority;
   #tiedSlots;
   #openGates;
   #zeroWait = new Set();
   #resuming = new Set();
 
   static fromBinary(bytes, {version, base = 0, headerAddress = base, maxInstructionsPerTick, okiInstrumentTable, fmInstrumentTable} = {}) {
-    const {tracks} = readSongHeader(bytes, {version, base, headerAddress});
+    const {tracks,flags} = readSongHeader(bytes, {version, base, headerAddress});
     return new Cps1Score(tracks.map(({slot, entry}) => ({slot, entry, base, bytes})),
-      {version, maxInstructionsPerTick, okiInstrumentTable, fmInstrumentTable});
+      {version, maxInstructionsPerTick, okiInstrumentTable, fmInstrumentTable, priority:version==='3.50' ? flags : 0});
   }
 
-  constructor(tracks, {version, maxInstructionsPerTick = 4096, okiInstrumentTable, fmInstrumentTable} = {}) {
+  constructor(tracks, {version, priority=0, maxInstructionsPerTick = 4096, okiInstrumentTable, fmInstrumentTable} = {}) {
     if (!Array.isArray(tracks) || !tracks.length) throw TypeError('Expected one or more tracks');
     if (!Number.isSafeInteger(maxInstructionsPerTick) || maxInstructionsPerTick < 1)
       throw RangeError('Expected a positive per-tick instruction limit');
@@ -47,6 +48,9 @@ export class Cps1Score {
       if (!slotOrder.includes(slot) || bySlot.has(slot)) throw Error('Invalid or duplicate slot: ' + slot);
       bySlot.set(slot, new Cps1Track(bytes, {version, base, entry, slot}));
     }
+    if (!Number.isInteger(priority) || priority<0 || priority>127 || (priority && version!=='3.50'))
+      throw RangeError('Expected 3.50 priority 0–127');
+    this.#priority=priority;
     this.#version = version;
     this.#tracks = this.executionOrder.filter(slot => bySlot.has(slot)).map(slot => [slot, bySlot.get(slot)]);
     if (fmInstrumentTable !== undefined) {
@@ -120,6 +124,8 @@ export class Cps1Score {
 
   getState() {
     return {
+      ...(this.#version==='3.50' && {priority:this.#priority,
+        fmMasterAttenuation:masterAttenuation350(this.#fmMaster ?? 127,this.#priority)}),
       tick: this.#tick, ended: this.ended, fault: structuredClone(this.#fault),
       tracks: Object.fromEntries(this.#tracks.map(([slot, track]) => [slot, track.getState()]))
     };
@@ -240,7 +246,7 @@ export class Cps1Score {
             if (row.fmPreview.writes) {
               if (record && this.#version==='3.50') {
                 row.fmPreview.writes.unshift(...fm350VolumeWrites(
-                  channel,record,this.#fmVolumes.get(slot),row.fmPreview.writes[0].value,state.tlBias,this.#fmMaster ?? 127));
+                  channel,record,this.#fmVolumes.get(slot),row.fmPreview.writes[0].value,state.tlBias,this.#fmMaster ?? 127,this.#priority));
               } else if (record && !early) {
                 // SF2CE scales TL once from the attack KC, including bend and
                 // the start of a glide. OPM skips every fourth key code.
@@ -264,7 +270,13 @@ export class Cps1Score {
               else this.#tiedSlots.delete(slot);
             }
           }
-          if (['3.50','4.25'].includes(this.#version) && row.mnemonic === 'MASTER_VOL') this.#fmMaster = row.bytes[1];
+          if (['3.50','4.25'].includes(this.#version) && row.mnemonic === 'MASTER_VOL') {
+            this.#fmMaster = row.bytes[1];
+            if (this.#version==='3.50') {
+              row.priority=this.#priority;
+              row.fmMasterAttenuation=masterAttenuation350(this.#fmMaster,this.#priority);
+            }
+          }
           if (this.#version === '2.00' && slot.startsWith('OKI') && row.mnemonic === 'PAN') {
             // 1941 indexes beyond the eight FM routing registers into KC.
             row.fmPreview = {writes:[{register:0x28 + Number(slot.slice(3))-1, value:track.getState().okiPan}]};

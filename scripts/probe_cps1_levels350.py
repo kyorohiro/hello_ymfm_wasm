@@ -22,7 +22,7 @@ const writes=[];
 for(const [record,volume,master,keys] of JSON.parse(process.argv[1])) {
   writes.push(...driverPatch425(0,fm425Patch(0,record)));
   for(const [bias,kc] of keys) {
-    writes.push(...fm350VolumeWrites(0,record,volume,kc,bias,master),
+    writes.push(...fm350VolumeWrites(0,record,volume,kc,bias,master,1),
       {register:40,value:kc},{register:48,value:0},{register:8,value:120});
   }
 }

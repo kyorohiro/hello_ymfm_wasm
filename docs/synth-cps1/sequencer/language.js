@@ -10,6 +10,7 @@ const loop = ['slot 0–3','count 0–255','label or address'];
 const duration = 'duration 1–7';
 const byte = 'byte 0–255';
 const commands = new Map([
+  ['PRIORITY', [['0–127'], '3.50 header before TRACK. 0 selects music, 1–127 select priority effects. Changes FM master attenuation.']],
   ['TRACK', [['FM1–FM8 or OKI1–OKI4'], 'Start a track with its own labels.']],
   ['NOTE', [['note 1–31',duration], 'Play a note. Duration selects a table entry, in ticks.']],
   ['REST', [[duration], 'Wait using the active duration table.']],
@@ -54,7 +55,9 @@ export function suggestions(lines,index,prefix,options) {
   if (prefix.includes(';;')) return [];
   const relative = usesRelativeBranches(options.version);
   if (/^\s*[\w.]*$/.test(prefix)) {
-    return [...commands.keys()].filter(name=>supportsCommand(options.version,name) && (name!=='LOOP.L'||relative)).map(label=>{
+    const headerFree=options.version==='3.50' && !lines.some((line,i)=>
+      (i<index && /^\s*TRACK\b/i.test(line)) || (i!==index && /^\s*PRIORITY\b/i.test(line)));
+    return [...commands.keys()].filter(name=>(name!=='PRIORITY'||headerFree) && supportsCommand(options.version,name) && (name!=='LOOP.L'||relative)).map(label=>{
       const help = commandHelp(label);
       return {label,detail:help.label,documentation:help.documentation};
     });

@@ -130,6 +130,7 @@ function buildSong(source, {version, base = 0} = {}, sourceLines) {
   if (!Number.isInteger(base) || base < 0 || base + songHeaderSize > 0xffff)
     throw RangeError('Song header and first track must fit in the 16-bit address space');
   const header = new Uint8Array(songHeaderSize);
+  let hasPriority=false;
   const bodies = [];
   let length = header.length;
   let section;
@@ -149,6 +150,13 @@ function buildSong(source, {version, base = 0} = {}, sourceLines) {
   const lines = source.split(/\r?\n/);
   for (const [index, line] of lines.entries()) {
     const text = line.split(';;', 1)[0].trim();
+    if (version==='3.50' && /^PRIORITY(?:\s|$)/i.test(text)) {
+      if (section || hasPriority) throw SyntaxError('Line '+(index+1)+': use PRIORITY once before TRACK');
+      try { header[0]=number(text.slice(8).trim(),127); }
+      catch(error) { throw SyntaxError('Line '+(index+1)+': '+error.message); }
+      hasPriority=true;
+      continue;
+    }
     if (/^TRACK(?:\s|$)/i.test(text)) {
       finishSection();
       const slot = text.slice(5).trim().toUpperCase();

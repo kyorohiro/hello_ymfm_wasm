@@ -6230,8 +6230,7 @@ RAM comparisons passed. This tests isolated handlers, not a booted game.
 
 - In 3.50, $18 advances the pointer, $19 stores IX+14 (read by the
   level calculation at 919), and $1A writes 127 minus the operand
-  modulo 256 to D045 with D030 bit 0 set. Other master modes and
-  rendered operator levels still require separate tests.
+  modulo 256 to D045 with D030 bit 0 set. See the later 3.50 tests below for both master paths and operator levels.
 - In both 5.x programs, $18, $19, $1C and $1F share a single skip
   target. $1A writes the high byte of the product of the wrapped
   odd multiplier (2 × operand + 1) and the base level to D031 in
@@ -6312,3 +6311,29 @@ records. This is a combined sweep, not a Cartesian product.
 - $0870 adds the track and master attenuations only for carriers.
   In register order the first carrier algorithms are 7, 5, 4 and 0.
   Both carrier and modulator TL saturate at 127.
+
+### Magic Sword 3.50 master volume
+
+Run `python3 -B scripts/probe_cps1_master350.py /path/to/roms` using the
+local msword program identified above. This corrects the earlier mode
+label. D030 bit 0 **set** is the priority effect path. Bit 0 **clear**
+is music. The earlier 512-attack test exercised effects.
+
+- The header read at $016B selects D300 for zero, D200 for a nonzero
+  accepted priority below 128. The scheduler at $063E visits D200 first
+  with an odd counter, then D300 with an even counter.
+- For operand M the handler at $0F73 computes (127 − M) modulo 256.
+  Effects store this byte at D045. Music adds 127 minus the program's
+  base level at $1001 (123 here), saturating at 127 in D04B. Thus
+  master 127 gives attenuation 0 and 4 respectively. The music fade
+  offset at D03D is zero in this test.
+- Two synthetic headers, priorities 0 and 1, initialize both contexts
+  in the same run. Select FM1 algorithm 7 explicitly and enter the
+  attack handler with KC 62, KF 0. Exercise the initial level and all
+  256 master operands in each context. At each $60 write compare the
+  selected latch and TL with an assembled score, and check that the
+  other latch retains its preceding value. All 514 observations matched.
+- The preview models one header at a time. The PRIORITY directive writes
+  the existing header byte. It does not implement concurrent playback,
+  priority arbitration, fades, OKI attenuation or interrupt timing.
+  The four-unit music offset is specific to this program.

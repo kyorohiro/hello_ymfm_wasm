@@ -80,7 +80,7 @@ await song.play();
 
 Choose driver 3.50 and the Sine / FM pair example. Step through the
 two attacks and compare register $60. The same pitch and patch give
-TL 31 then 4. Lower TL means louder output.
+TL 35 then 8. Lower TL means louder output.
 
 ```text
 TRACK FM1
@@ -92,6 +92,13 @@ TL_BIAS 127
 NOTE 13, 3
 END
 ```
+
+For 3.50 only, add `PRIORITY 1` above the first TRACK to try the effect
+path. The same example now gives TL 31 then 4. The directive sets the
+song header byte. Zero (default) selects music and 1–127 select effects.
+A MASTER_VOL command affects subsequent carrier levels across the tracks
+of this score. See [the measured offsets](VERIFICATION.md#magic-sword-350-master-volume).
+The preview runs one score at a time.
 
 The 3.50 demo adds a bias weight to the audible carrier. Load a raw
 40-byte-per-instrument table to inspect other weights. See the

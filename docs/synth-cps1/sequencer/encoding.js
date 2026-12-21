@@ -11,6 +11,7 @@ export const settings = ['PAN', null, 'MASTER_VOL', null, null, null, null, null
 // distinct so that a disassembled track can be reassembled exactly.
 export const lateControls = ['VIB_DEPTH','SKIP_1C','VIB_RATE','VIB_FLAGS','SKIP_1F'];
 export function supportsCommand(version,name) {
+  if (name==='PRIORITY') return version==='3.50';
   if (lateControls.includes(name)) return usesRelativeBranches(version);
   if (name === 'TL_BIAS') return version === '3.50' || version === '4.25';
   if (name === 'SKIP_BYTE') return version === '2.00' || usesRelativeBranches(version);

@@ -46,7 +46,8 @@ export function explainEvent(item, result, version, driverSlots=false) {
     return '';
   }
   if (result.volumeSkipped) return 'VOL / MASTER_VOL outside OKI range · note skipped';
-  if (version==='3.50' && op==='MASTER_VOL') return 'Shared level stored for next FM notes';
+  if (version==='3.50' && op==='MASTER_VOL') return (item.priority ? 'Effect '+item.priority : 'BGM')
+    +' · next FM carrier attenuation +'+Math.min(127,item.fmMasterAttenuation);
   if (version === '4.25' && op === 'MASTER_VOL') return driverSlots
     ? 'Shared level stored for next FM and OKI notes' : 'Shared level stored for next FM notes';
   if (driverSlots && op === 'VOL' && slot.startsWith('OKI')) return 'Track level stored for next OKI note';

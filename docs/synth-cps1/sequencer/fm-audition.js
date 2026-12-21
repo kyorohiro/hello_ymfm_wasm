@@ -61,10 +61,17 @@ function keyScale350(kc, falling) {
   return x<=26 ? 255-curve(x) : Math.max(1,curve(52-x)-1);
 }
 
-export function fm350VolumeWrites(channel,record,volume=127,kc=0,bias=127,master=127) {
+// Magic Sword's music header uses base level 123. Priority effects
+// use the wrapped operand directly, without the music adjustment.
+export function masterAttenuation350(master,priority) {
+  const raw=(127-master)&255;
+  return priority ? raw : Math.min(127,4+raw);
+}
+
+export function fm350VolumeWrites(channel,record,volume=127,kc=0,bias=127,master=127,priority=0) {
   const position=(bias>>2)&31;
   const distance=position<16 ? 15-position : 16-position;
-  const attenuation=((127-volume)&255)+((127-master)&255);
+  const attenuation=((127-volume)&255)+masterAttenuation350(master,priority);
   return firstCarrierAlgorithm.map((threshold,slot)=>{
     const offset=8+slot*3;
     const scale=record[offset+1], weight=record[offset+2];
