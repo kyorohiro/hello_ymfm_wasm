@@ -179,7 +179,7 @@ if(process.argv[2]==='--alternating425'){
   const base=0x23b6,version='4.25',patch={};
   const tempo=Number(process.argv[4]??96),fm=JSON.parse(process.argv[5]??'0');
   const gates=JSON.parse(process.argv[7]??'192');
-  const masks=JSON.parse(process.argv[8]??'null'),offset=Number(process.argv[9]??0);
+  const masks=JSON.parse(process.argv[8]??'null'),offset=JSON.parse(process.argv[9]??'0');
   const pattern=okiRhythm(false,true,tempo,fm,Number(process.argv[6]),gates,masks,offset);
   const bytes=assembleSong(pattern,{base,version});
   if(fm)demoFm425.forEach((v,i)=>patch[0x1222+i]=v);
@@ -187,16 +187,21 @@ if(process.argv[2]==='--alternating425'){
   duetTable.forEach((v,i)=>patch[0x2222+i]=v);
   const score=Cps1Score.fromBinary(bytes,{base,version,okiInstrumentTable:duetTable,fmInstrumentTable:demoFm425});
   const lengths=[...Array(10).fill(2),Number(process.argv[3]??900)];
-  const clock=new PlaybackClock(),expected=[],slots=replayBank(lengths),audible=new Set();
+  const clock=new PlaybackClock(),expected=[],timing=[],slots=replayBank(lengths),audible=new Set();
   while(!score.ended){
     const frame=clock.advance(score,{live:true});
     if(frame.fault)throw Error(frame.fault.message);
     slots.seek(Math.round(frame.timeMs*44.1));
+    const before=expected.length;
     for(const [,result] of dispatchTick(frame,audible,version,[11],1,0,slots)){
       for(const byte of result.commands)expected.push([frame.timeMs/16,byte]);
     }
+    if(expected.length>before && slots.alternatingPoll){
+      const {pollClock,triggerClock}=slots.alternatingPoll;
+      timing.push([pollClock,triggerClock]);
+    }
   }
-  console.log(JSON.stringify({name:'bus-alternating',early:false,patch,expected,lengths,firstUpdate:0,end:expected.at(-1)[0]+1}));
+  console.log(JSON.stringify({name:'bus-alternating',early:false,patch,expected,timing,lengths,firstUpdate:0,end:expected.at(-1)[0]+1}));
 } else if (process.argv[2]==='--joint425') {
   const batches=[];
   for(const reverse of [false,true])for(let mask=1;mask<=15;mask++){

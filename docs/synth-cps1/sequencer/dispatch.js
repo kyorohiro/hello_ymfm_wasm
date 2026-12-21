@@ -366,29 +366,31 @@ function independentFm425(state,mask,rest,initial){
   return {lead,phase:phase%42};
 }
 
-// SF2CE, TEMPO 96. A table-0 rest shifts both FM tracks relative
-// to the OKI grid. Account for their work before the next $05D9 poll.
+// SF2CE, TEMPO 96. Each FM track starts with its own table-0 rest.
+// Only update the tracks due on this tick, retaining the other gate.
 function offsetFm425(state,frame){
-  if(frame.tick!==state.nextFm)return frame.instructions.length?null:state;
-  const first=frame.tick===state.offset;
-  const rows=frame.instructions;
-  if(rows.length!==(first?4:2))return null;
-  let mask=0;
+  let consumed=0;
   for(const [i,slot] of state.channels.entries()){
-    const track=rows.filter(r=>r.slot===slot);
+    const offset=state.offsets[i];
+    if(frame.tick<state.nextFm[i])continue;
+    if(frame.tick!==state.nextFm[i])return null;
+    const first=frame.tick===offset;
+    const track=frame.instructions.filter(r=>r.slot===slot);
     if(track.length!==(first?2:1) || (first && track[0].mnemonic!=='TOGGLE_TABLE'))return null;
     const row=track.at(-1);
     if(row.durationTicks!==3)return null;
-    if(row.mnemonic==='REST')continue;
-    if(row.mnemonic!=='NOTE' || row.fmGate?.factor!==192)return null;
-    mask|=1<<i;
+    const attack=row.mnemonic==='NOTE';
+    if(attack?row.fmGate?.factor!==192:row.mnemonic!=='REST')return null;
+    const bit=1<<i,previous=Number(!!(state.fmMask&bit));
+    // Measured residues modulo the 42-clock idle loop. The first
+    // table switch after a four-tick rest adds 17 per track.
+    const delta=offset===2?15*attack-21*previous:12*previous-18*attack+(first?17:0);
+    state.phase=(state.phase+delta+42)%42;
+    state.fmMask=attack?state.fmMask|bit:state.fmMask&~bit;
+    state.nextFm[i]+=3;
+    consumed+=track.length;
   }
-  const current=pairCount[mask],previous=pairCount[state.fmMask];
-  const delta=state.offset===2?15*current-21*previous:12*previous-18*current-(first?8:0);
-  state.phase=(state.phase+delta+84)%42;
-  state.fmMask=mask;
-  state.nextFm+=3;
-  return state;
+  return consumed===frame.instructions.length?state:null;
 }
 
 function alternatingPoll425(frame,slots,phrases) {
@@ -397,7 +399,7 @@ function alternatingPoll425(frame,slots,phrases) {
   let state=slots.alternatingPoll;
   const rows=frame.instructions;
   if(state && update<state.next && frame.tick!==0){
-    if(state.offset)return offsetFm425(state,frame);
+    if(state.offsets)return offsetFm425(state,frame);
     return rows.length?null:state;
   }
   if(!state && frame.tick!==0)return null;
@@ -412,17 +414,18 @@ function alternatingPoll425(frame,slots,phrases) {
        oki[1].mnemonic!=='INSTR' || oki[3].mnemonic!=='INSTR')return null;
     state={...layout,next:0,ends:[0,0],voice:0,fmMask:0,phase:layout.profile[0],tempo,rest:false};
     if(instruments[3]?.mnemonic==='TOGGLE_TABLE'){
-      const offset=instruments[4]?.durationTicks;
-      if(![2,4].includes(offset) || !independentPair425(state))return null;
-      state.offset=state.nextFm=offset;
-      state.phase=offset===2?28:40;
+      if(!independentPair425(state))return null;
+      state.offsets=state.channels.map(slot=>instruments.find(r=>r.slot===slot && r.mnemonic==='REST')?.durationTicks);
+      if(!state.offsets.every(n=>n===2 || n===4))return null;
+      state.nextFm=state.offsets.slice();
+      state.phase=(40+15*state.offsets.filter(n=>n===2).length)%42;
     }
   }
   if(update!==state.next || frame.tick>48)return null;
   const {fm}=state;
   const change=!initial && tempo!==0;
   if(change){
-    if(state.offset || state.independent || !state.standard || state.tempo!==96 || tempo!==128 || state.voice!==0 || state.rest)return null;
+    if(state.offsets || state.independent || !state.standard || state.tempo!==96 || tempo!==128 || state.voice!==0 || state.rest)return null;
     state.tempo=tempo;
     state.profile=alternatingPhases[tempo][fm];
   }
@@ -430,8 +433,8 @@ function alternatingPoll425(frame,slots,phrases) {
   const pair=initial?[oki[2],oki[4]]:oki.slice(Number(change));
   if(!pair.every((r,i)=>r.slot==='OKI'+(i+1) && r.durationTicks===3))return null;
   const rest=pair.every(r=>r.mnemonic==='REST');
-  const trackSize=state.offset?(initial?5:0):(initial?4:1);
-  if(instruments.length!==fm*trackSize || (state.offset && state.nextFm<=frame.tick))return null;
+  const trackSize=state.offsets?(initial?5:0):(initial?4:1);
+  if(instruments.length!==fm*trackSize || (state.offsets && state.nextFm.some(t=>t<=frame.tick)))return null;
   let mask=0;
   for(let i=0;trackSize && i<fm;i++){
     const track=instruments.filter(r=>r.slot===state.channels[i]);
@@ -439,8 +442,8 @@ function alternatingPoll425(frame,slots,phrases) {
     if(initial && (!track[0]?.fmPatch || track[1]?.mnemonic!=='OCTAVE' ||
        track[2]?.mnemonic!=='GATE'))return null;
     const row=track.at(-1);
-    if(state.offset){
-      if(track[3].mnemonic!=='TOGGLE_TABLE' || row.mnemonic!=='REST' || row.durationTicks!==state.offset)return null;
+    if(state.offsets){
+      if(track[3].mnemonic!=='TOGGLE_TABLE' || row.mnemonic!=='REST' || row.durationTicks!==state.offsets[i])return null;
       continue;
     }
     if(row?.durationTicks!==3)return null;
@@ -452,11 +455,15 @@ function alternatingPoll425(frame,slots,phrases) {
   const [,attack,release,waiting,resume]=state.profile;
   let lead=state.lead;
   let advance=state.rest?(rest?waiting:resume):(rest?release:attack);
-  if(state.offset){
+  if(state.offsets){
     // Waiting FM tracks before OKI2 cost 317 clocks, plus 59 while
     // sounding or 244 when the gate expires on this update.
-    const before=state.channels[1]==='FM2'?3:1;
-    lead=317*pairCount[before]+(state.offset===2?59:244)*pairCount[state.fmMask&before];
+    lead=0;
+    for(const [i,slot] of state.channels.entries()){
+      if(slot==='FM8')continue;
+      lead+=317;
+      if(state.fmMask&(1<<i))lead+=state.offsets[i]===2?59:244;
+    }
     advance=rest?34:12;
   }else if(state.independent || mask!==(rest?0:(1<<fm)-1)){
     state.independent=true;
@@ -466,7 +473,7 @@ function alternatingPoll425(frame,slots,phrases) {
     if(initial)state.phase=timing.phase;
     else advance=timing.phase;
   }
-  if(!state.offset)state.fmMask=mask;
+  if(!state.offsets)state.fmMask=mask;
   if(rest){
     if(initial || change)return null;
     state.phase=(state.phase+advance)%42;
@@ -485,7 +492,9 @@ function alternatingPoll425(frame,slots,phrases) {
   slots.savedBusy=(slots.savedBusy&~bit)|(busy?bit:0);
   const latency=initial?3868:v===0?1762:3683+lead;
   const extra=(busy?44:0)+(change?904:0);
-  state.ends[v]=nibble(poll+latency+extra)+2*length;
+  state.pollClock=poll;
+  state.triggerClock=poll+latency+extra;
+  state.ends[v]=nibble(state.triggerClock)+2*length;
   if(!initial)state.phase=(state.phase+advance+extra)%42;
   state.rest=false;
   state.voice=1-v;

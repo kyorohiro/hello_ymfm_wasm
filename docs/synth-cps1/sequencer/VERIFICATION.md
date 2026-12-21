@@ -6156,5 +6156,44 @@ The ROM-free bus tests repeat all 48 comparisons.
 `node scripts/check_cps1_score_phase.mjs --alternating-offset` ran
 six scores at 44100 and 48000 Hz in Chromium. All 144 starts matched
 the expected voice, overlap and Stop positions. Adjusted spacing
-stayed within one output frame. Individual Z80 write cycles and
-independently shifted FM tracks remain outside this comparison.
+stayed within one output frame. The next comparison checks clock positions and different FM start times.
+
+### Independent FM start times
+
+Run `python3 scripts/probe_cps1_hoot.py /path/to/roms --oki-alternating-staggered425`
+with the local SF2CE set. The same generated rhythms now have initial
+FM rests of 2 and 4 ticks in both orders. Each track then advances
+every three ticks and retains its gate while the other track runs.
+TEMPO is 96 and both GATE values are 192.
+
+The initial poll residue before the intervening FM work is 40 plus
+15 per two-tick rest, modulo 42. Each four-tick track contributes
+17 on its first return to the normal table (34 modulo 42 is −8 for
+two such tracks). Apply the preceding section's attack and release
+terms separately to each track. Each active track before OKI2 adds
+59 or 244 clocks according to its own rest length. FM8 changes the
+poll residue but runs after OKI2.
+
+For FM1+2 with 966 bytes and pattern 31203120213120312, the observed
+Z80 clocks relative to the first cached busy read were:
+
+| Initial rests | Update 24 trigger | Update 40 poll | Update 40 Stop | Update 40 trigger |
+| --- | ---: | ---: | --- | ---: |
+| 2, 4 | 1354413 | 2267591 | No | 2271967 |
+| 4, 2 | 1354719 | 2267591 | Yes | 2272011 |
+
+Moving the previous trigger 306 clocks later changed the saved busy
+bit at the same poll. Stop then added 44 clocks. The ROM-free bus
+test checks these timestamps and all 48 command sequences.
+
+The new 48 cases matched MAME in value, order and update for 2483
+command bytes including 179 Stops. Both this sweep and the previous
+`--oki-alternating-offset425` sweep now compare the cached read
+and first trigger ($06E1) against elapsed MAME time rounded to
+3579545 Hz clocks. All 1152 pairs across 96 cases matched. This
+does not check the exact cycle of the retry ($06FB) or every write.
+`node scripts/check_cps1_score_phase.mjs --alternating-staggered`
+checked six scores at 44100 and 48000 Hz. All 144 starts matched
+voice, overlap and Stop placement with adjusted spacing within one
+frame. A track on the OKI beat paired with a shifted track remains
+untested.

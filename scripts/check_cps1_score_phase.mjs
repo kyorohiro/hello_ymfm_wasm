@@ -124,10 +124,11 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 let browser;
 try{
   browser=await chromium.launch();
+  const staggered=process.argv.includes('--alternating-staggered');
   const shifted=process.argv.includes('--alternating-offset');
   const independent=process.argv.includes('--alternating-independent');
   const sparse=process.argv.includes('--alternating-sparse');
-  const load=shifted || independent || sparse || process.argv.includes('--alternating-load');
+  const load=staggered || shifted || independent || sparse || process.argv.includes('--alternating-load');
   const edge=load || process.argv.includes('--alternating-edge');
   const alternating=edge || process.argv.includes('--alternating');
   const busy=alternating || process.argv.includes('--busy');
@@ -138,7 +139,14 @@ try{
   const ties=(glide && !attacks) || process.argv.includes('--ties');
   const mixed=glide || ties || code || process.argv.includes('--mixed');
   const gaps=mixed || process.argv.includes('--gaps');
-  const cases=load ? (shifted ? [
+  const cases=load ? (staggered ? [
+    {size:966,fm:[1,2],offset:[2,4],masks:'31203120213120312',stopHits:[2]},
+    {size:966,fm:[1,2],offset:[4,2],masks:'31203120213120312',stopHits:[2,5]},
+    {size:966,fm:[1,2],offset:[2,4],stopHits:[2,5]},
+    {size:967,fm:[1,2],offset:[4,2],masks:'12121212121212121',stopHits:[2,3,5,7,11]},
+    {size:966,fm:[1,8],offset:[2,4],stopHits:[2]},
+    {size:968,fm:[1,8],offset:[4,2],stopHits:[2,3,5,7,11]}
+  ] : shifted ? [
     {size:966,fm:[1,2],offset:2,stopHits:[2]},
     {size:966,fm:[1,2],offset:4,stopHits:[2,5,7]},
     {size:966,fm:[1,2],offset:4,masks:'01230123012301230',stopHits:[2,7]},

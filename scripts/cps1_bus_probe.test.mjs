@@ -398,8 +398,8 @@ test('SF2CE alternating Stop positions reflect FM work and mid-song tempo change
 });
 
 function checkAlternating(fm,gates,size,stops,masks=null,offset=0){
-  const {expected}=JSON.parse(execFileSync(process.execPath,
-    [probe,'--alternating425',String(size),'96',JSON.stringify(fm),'0',JSON.stringify(gates),JSON.stringify(masks),String(offset)]));
+  const {expected,timing}=JSON.parse(execFileSync(process.execPath,
+    [probe,'--alternating425',String(size),'96',JSON.stringify(fm),'0',JSON.stringify(gates),JSON.stringify(masks),JSON.stringify(offset)]));
   const commands=[];
   for(const [i,u] of [0,8,16,24,32,40,48,56,104,112,120,128].entries()){
     const mask=1<<(i%2);
@@ -407,6 +407,7 @@ function checkAlternating(fm,gates,size,stops,masks=null,offset=0){
     for(let pair=0;pair<2;pair++)commands.push([u,139],[u,mask*16]);
   }
   assert.deepEqual(expected,commands,JSON.stringify({fm,gates,size,masks,offset}));
+  return timing;
 }
 
 test('SF2CE alternating OKI stops with sparse FM tracks and mixed gates',()=>{
@@ -461,6 +462,25 @@ test('SF2CE FM attacks one or two ticks after alternating OKI beats',()=>{
         if(pattern==='01230123012301230')short=[16,56];
       }
       checkAlternating([1,second],192,966,short,masks,offset);
+      for(const size of [967,968])
+        checkAlternating([1,second],192,size,[16,24,40,56,128],masks,offset);
+    }
+  }
+});
+
+test('SF2CE staggered FM tracks retain independent gate and poll timing',()=>{
+  for(const second of [2,8])for(const offset of [[2,4],[4,2]]){
+    for(const pattern of ['33333333000003333','12121212121212121','31203120213120312','01230123012301230']){
+      const masks=Array.from(pattern,Number);
+      const mixed=pattern==='31203120213120312';
+      const stop40=second===2 && (pattern==='33333333000003333' || (mixed && offset[0]===4));
+      const timing=checkAlternating([1,second],192,966,stop40?[16,40]:[16],masks,offset);
+      if(second===2 && mixed){
+        // The previous OKI2 trigger shifts by 306 clocks. Its next
+        // poll stays fixed, but the extra Stop costs 44 clocks.
+        assert.deepEqual(timing[3],stop40?[1350099,1354719]:[1350096,1354413]);
+        assert.deepEqual(timing[5],[2267591,stop40?2272011:2271967]);
+      }
       for(const size of [967,968])
         checkAlternating([1,second],192,size,[16,24,40,56,128],masks,offset);
     }
