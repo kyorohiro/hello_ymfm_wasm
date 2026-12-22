@@ -161,7 +161,7 @@ class OkiProcessor extends AudioWorkletProcessor {
         this.retireDirect5();
         this.reportEffects5();
       }
-      data.requests5.forEach((index,i)=>this.poll5.request(index,data.commands.slice(i*2,i*2+2),null,this.renderedFrames,sampleRate,data.loadClocks5));
+      data.requests5.forEach((index,i)=>this.poll5.request(index,data.commands.slice(i*2,i*2+2),null,this.renderedFrames,sampleRate,data.passTiming5));
       return;
     }
     if (data.rom) {

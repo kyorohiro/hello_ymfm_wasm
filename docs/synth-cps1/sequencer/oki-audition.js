@@ -452,6 +452,15 @@ export class OkiPoll5 {
     }
   }
 
+  canDelayPass({retrigger,count}){
+    if(!retrigger)return this.next===null;
+    // Only postpone an acknowledged BGM group. Never move a pending
+    // bus byte, another slot's request or the effect clock.
+    return !this.trigger && this.resumeAt===null && !this.effects.some(Boolean) &&
+      !this.peers.slots.some(Boolean) &&
+      this.slots.every((slot,i)=>i<count ? slot?.phase===3 : !slot);
+  }
+
   resumeAt=null;
   nextPoll(rate){
     const at=this.resumeAt ?? this.next+rate*irqSeconds5;
@@ -459,9 +468,10 @@ export class OkiPoll5 {
     return at;
   }
 
-  request(index,pair,origin,frame=0,rate=44100,loadClocks=0) {
+  request(index,pair,origin,frame=0,rate=44100,timing=null) {
     if(this.priorities[index]!==null)return false;
-    if(index===0 && this.next===null && loadClocks>7168){
+    if(index===0 && timing?.clocks>7168 && this.canDelayPass(timing)){
+      const loadClocks=timing.clocks;
       this.next=frame+rate*loadClocks/3579545;
       // Return to the IRQ grid after both command bytes.
       this.resumeAt=frame+rate*irqSeconds5*(1+Math.floor((loadClocks+26)/7168));

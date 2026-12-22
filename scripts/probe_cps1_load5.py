@@ -57,13 +57,13 @@ end)
 
 PREVIEW = '''
 import {Cps1Score} from './docs/synth-cps1/sequencer/score.js';
-import {okiLoadClocks5} from './docs/synth-cps1/sequencer/timer5.js';
+import {okiPassTiming5} from './docs/synth-cps1/sequencer/timer5.js';
 const {version,bank,cases}=JSON.parse(process.argv[1]);
 console.log(JSON.stringify(cases.map(tracks=>{
   const rows=tracks.map((track,i)=>({slot:'FM'+(i+1),bytes:Uint8Array.of(...track,23)}));
   rows.push({slot:'OKI1',bytes:Uint8Array.of(7,8,34,23)});
   const score=new Cps1Score(rows,{version,fmInstrumentTable:Uint8Array.from(bank)});
-  return okiLoadClocks5(score.stepTick(),version);
+  return okiPassTiming5(score.stepTick(),version).clocks;
 })));
 '''
 

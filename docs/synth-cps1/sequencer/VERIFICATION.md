@@ -6879,7 +6879,42 @@ a calibration check on synthetic workloads. The probe fails above 716
 clocks (0.2 ms). These costs are estimates, not instruction cycle counts.
 
 Driver playback and trace replay apply the estimate only on the initial
-pass with idle polling. They keep the 26-clock command gap and resume on
+pass with idle polling. The follow-up below extends this to busy retriggers. Both keep the 26-clock command gap and resume on
 the Timer B grid. The grid phase after an overrun is provisional. This
-does not model delays to FM writes, overlapping effects, later passes,
+does not model delays to FM writes, overlapping effects, arbitrary later passes,
 or differences due to operand values and prior driver state.
+
+### Concurrent OKI starts and retriggers in 5.x
+
+Run `python3 -B scripts/probe_cps1_retrigger5.py /path/to/roms` from the
+repository root with the same local audio programs as the startup probe.
+MAME runs the original Z80 loop and Timer B interrupts. Lua supplies busy
+bits immediately after a start and clears them on stop, so samples cannot
+finish naturally. The second note comes from normal track advancement,
+without resetting the track or forcing another fetch.
+
+For each version, use 1–8 consecutive FM tracks, 1–4 consecutive OKI
+tracks, and either plain FM notes or algorithm 7 INSTR + VOL before
+each note. At TEMPO 256 the second attack occurs three updates later.
+Measure from the $D003 decrement of each attack pass to its first $F002
+write. Compare all command bytes against the JS score, dispatch and poll
+logic. Each busy slot gets a stop before its next select/start pair.
+
+| Driver | Ordered bytes matched | Max first select error | Max first stop error | Max other byte error |
+| --- | ---: | ---: | ---: | ---: |
+| 5.00 | 800/800 | 497 | 240 | 16739 |
+| 5.02 | 800/800 | 354 | 340 | 16791 |
+
+Errors are Z80 clocks at 3,579,545 Hz. The script checks the first
+select and first stop against a 716-clock tolerance. The remaining bytes
+are checked for value and order only, with timing error reported separately.
+The worst discrepancy (4.69 ms) occurred with seven FM tracks.
+
+The fitted cost per additional OKI track was 1563 clocks at startup
+and 1514 on the second attack before IRQ overhead. The later estimate
+requires acknowledged music slots with no pending bus byte or effect
+owner. Regular polling resumes after the first command. Further attacks
+with the same instruction shape use the same estimate. Different tempos,
+longer runs, natural sample ends and CPU backlog across passes remain
+unverified. [ROM-free tests](../oki5.test.mjs) exercise trace export and
+CLI replay with a synthetic kit.

@@ -799,11 +799,13 @@ For 2.00, 3.50 and 4.25 FM, BEND stores a signed byte until the next NOTE. Try [
 
 ### Audition clock
 
-In 5.x driver mode, a simultaneous FM attack can delay the first OKI1
-sample. The [startup estimate](VERIFICATION.md#fm-load-before-oki1-in-500-and-502)
+In 5.x driver mode, simultaneous FM attacks can delay the first OKI
+command. The [startup estimate](VERIFICATION.md#fm-load-before-oki1-in-500-and-502)
 covers consecutive FM tracks starting at FM1, optionally loading algorithm
-4 or 7 instruments, and one OKI1 VOL + NOTE. Other layouts retain the
-regular scan interval. FM register batches still share a timestamp.
+4 or 7 instruments, and consecutive OKI slots starting at OKI1 (VOL + NOTE).
+[Busy retriggers](VERIFICATION.md#concurrent-oki-starts-and-retriggers-in-5x)
+also account for plain FM notes or matching algorithm 7 reloads. Other
+layouts retain regular polling. FM register batches still share a timestamp.
 
 Play uses [YM2151 Timer B](VERIFICATION.md#timer-b-and-irq-cadence-in-500-and-502) for 5.00 and 5.02 (about 62.4223 updates per second). Earlier versions retain 62.5 updates per second. Each iteration adds the big-endian TEMPO operand to an accumulator; each 256 units advances one score tick. The audition starts tick 0 immediately and defaults to 32 units per iteration (about 128 ms per tick) until TEMPO is set. TEMPO 0 suspends further clock advances once accumulated ticks are exhausted. Step remains a manual logical tick. Browser timers deliver events on the main thread, so actual audio timing depends on browser load. [Model and verification](VERIFICATION.md#tempo-and-transport-audition)
 

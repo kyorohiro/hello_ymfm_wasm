@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {okiLoadClocks5} from './timer5.js';
+import {okiPassTiming5} from './timer5.js';
 import {postEffect5,postFmSequence,postSequence} from '../timed-audio.js';
 import {installSequenceLanguage, validateSequence} from './language.js';
 import {trackFields, explainEvent} from './inspection.js';
@@ -537,7 +537,7 @@ export function setupSequencer($, audio) {
         }
         if ((slots || poll5) && okiPort) driverPort = okiPort;
         if (okiCommands.length || refreshLoops) {
-          postSequence(okiPort,{commands:okiCommands,retries,requests5,loadClocks5:requests5.length?okiLoadClocks5(frame,$('seqVersion').value):0,ticket:slots?.sent(),loops:slots?.loopPairs(score,fade?.state,playing,fading && !fade.state.active)},at);
+          postSequence(okiPort,{commands:okiCommands,retries,requests5,passTiming5:requests5.length?okiPassTiming5(frame,$('seqVersion').value):0,ticket:slots?.sent(),loops:slots?.loopPairs(score,fade?.state,playing,fading && !fade.state.active)},at);
           markSent(false);
         }
       }

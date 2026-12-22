@@ -236,7 +236,7 @@ for(const [version,measured] of [['5.00',[13202,39052,73426]],['5.02',[13261,393
       assert.deepEqual(scoreWrites(text,{...options,ticks:4}).writes,trace.writes);
       const pair=trace.writes.filter(w=>w.chip==='MSM6295').slice(0,2);
       let clocks;
-      const api=createSequenceApi({prepare(){},stop(){},write:(...args)=>{if(args[10])clocks=args[11];}});
+      const api=createSequenceApi({prepare(){},stop(){},write:(...args)=>{if(args[10])clocks=args[11]?.clocks;}});
       const song=api.sequence.create(text,options);
       await song.step();
       song.stop();
@@ -248,7 +248,7 @@ for(const [version,measured] of [['5.00',[13202,39052,73426]],['5.02',[13261,393
 
 test('5.x delayed select resumes on the next IRQ after the start byte',()=>{
   const poll=new OkiPoll5();
-  poll.request(0,[129,16],null,100,3579545,14330);
+  poll.request(0,[129,16],null,100,3579545,{clocks:14330,count:1,retrigger:false});
   assert.equal(poll.next,14430);
   poll.service(3579545,0,()=>{});
   assert.equal(poll.nextBus,14456);
@@ -261,5 +261,34 @@ test('5.x unsupported startup shapes retain ordinary polling',async()=>{
     const text=track+'\nEND\nTRACK OKI1\nVOL 8\nNOTE 2, 1\nEND';
     const {trace}=await exportTrace(assembleSong(text,options),options,createOkiAuditionRom(),1,1,4);
     assert.equal(trace.writes.find(w=>w.chip==='MSM6295').sample,88);
+  }
+});
+
+for(const [version,select,stop] of [['5.00',26593,26086],['5.02',26809,26273]]){
+  test(version+' four acknowledged BGM voices stop and restart in slot order under FM load',async()=>{
+    const text=Array.from({length:4},(_,i)=>
+      'TRACK FM'+(i+1)+'\nTEMPO 256\nNOTE 13, 1\nNOTE 13, 1\nEND\n'+
+      'TRACK OKI'+(i+1)+'\nVOL 8\nNOTE 2, 1\nNOTE 3, 1\nEND').join('\n');
+    const options={version,base:0x4000,okiMode:'driver',fmInstrumentTable:demoFmBank(version)};
+    const rom=createOkiAuditionRom();
+    for(let i=1;i<=2;i++)rom.copyWithin(i*8,0,8);
+    const {trace}=await exportTrace(assembleSong(text,options),options,rom,1,1,6);
+    assert.deepEqual(scoreWrites(text,{...options,ticks:6,sampleBank:rom}).writes,trace.writes);
+    const bus=trace.writes.filter(w=>w.chip==='MSM6295');
+    assert.deepEqual(bus.map(w=>w.value),[129,16,129,32,129,64,129,128,
+      8,130,16,16,130,32,32,130,64,64,130,128]);
+    const samples=clocks=>Math.round(clocks*44100/3579545);
+    assert.ok(Math.abs(bus[0].sample-samples(select))<=9);
+    assert.ok(Math.abs(bus[8].sample-samples(24*7168+stop))<=9);
+  });
+}
+
+test('retrigger delay leaves an unacknowledged start or unrelated slot on its original clock',()=>{
+  for(const phases of [[2],[3,3]]){
+    const poll=new OkiPoll5();
+    poll.next=123;
+    phases.forEach((phase,i)=>poll.slots[i]={phase});
+    poll.request(0,[129,16],null,100,44100,{clocks:38000,count:1,retrigger:true});
+    assert.equal(poll.next,123);
   }
 });
