@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {prepareEffect5} from './effect-song5.js';
 import {MusicFade5} from './fade5.js';
 import {MusicFade425} from './fade425.js';
 import {assembleSong} from './assembler.js';
@@ -189,6 +190,13 @@ export function createSequenceApi(host) {
         const loops=slots?.loopPairs(score,fade.state) ?? [];
         if(writes.length || commands.length || loops.length) host.write(writes,commands,slots.sent(),loops);
         return {...fade.state};
+      },
+      triggerSequence(source,priority) {
+        requireDriver();
+        if(!poll5)throw Error('Effect sequence requires 5.x driver slots');
+        const bytes=source instanceof Uint8Array ? source : build(source,{version,base});
+        const effect=prepareEffect5(bytes,version,phrases,priority,base);
+        host.effect5({ticket:ticket5,song:effect});
       },
       effect(target,phrase,settings={}) {
         requireDriver();

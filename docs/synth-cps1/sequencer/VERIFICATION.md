@@ -6648,3 +6648,40 @@ command arrival between frames and concurrent effect songs remain open.
 
 [ROM-free tests](../fade5.test.mjs) cover both Code profiles, zero speed,
 phase reversal, overflow, fixed TL, skipped starts and reset.
+
+### Paired OKI music and effect sequences in 5.00 and 5.02
+
+Run `python3 -B scripts/probe_cps1_song5.py /path/to/roms` with the
+[identified programs](#upper-control-tables-in-350-500-and-502).
+The harness calls the priority song loader at $0300/$030F, then the
+[paired track and status passes](#direct-oki-effect-priority-in-500-and-502).
+It seeds a music pointer at $7100 and an effect image at $7000.
+The effect base occupies $D016 in qtono2j and $D018 in megaman.
+The test sets the effective music increment at $D028 to $0300 and
+the effect increment at $D022 to $0200. Busy status is scripted.
+
+Each voice runs separately for 12 updates. Compare the two PC low
+bytes (within their respective pages), effect priority and slot phase
+after each scan as well as the ordered $F002 bytes. Each program
+matched 48 snapshots and 68 bytes across its four voices.
+
+- At update 1, priority 6 starts an effect. Priority 5 at update 2
+  leaves it running. Priority 6 at update 3 restarts it.
+- At update 5 the effect enters REST and keeps ownership. The music
+  PC advances throughout. The next effect NOTE arrives at update 6
+  with the previous wait overshoot carried forward. Effect VOL 6
+  and 8 yield attenuation 2 and 0 respectively.
+- At update 8 effect END clears priority before music is processed.
+  The same-pass music request replaces the pending stop. With Busy
+  high the scan sends Stop. At update 9 the new music NOTE replaces
+  the pending pair before the idle scan.
+
+[Regression tests](../effect-song5.test.mjs) also cover per-slot
+selection, explicit stop, a direct effect replacing a sequence and
+bounded preparation. Live preview advances the effect tracks once
+per eight status scans and uses 32 as a fallback increment on a new
+poller. Set TEMPO explicitly. The comparison uses one controlled scan
+per update and does not measure host arrival phase or absolute IRQ
+timing. Simultaneous FM effect tracks, shared global changes across
+songs, banked tracks and priority interactions across multiple games
+beyond these two programs remain open.

@@ -125,11 +125,12 @@ class OkiProcessor extends AudioWorkletProcessor {
       if(this.overwrite || !data.oneShot || data.commands.length)this.setLoops(data.loops ?? []);
     }
     if(data.effect5 || (data.endSequence && this.poll5)){
-      const {record,target,ticket}=data.effect5 ?? {};
-      if(record){
+      const {record,song,target,ticket}=data.effect5 ?? {};
+      if(record||song){
         this.poll5??=new OkiPoll5();
         this.effectTicket5=ticket;
-        this.poll5.requestEffect(record,null,this.renderedFrames,sampleRate);
+        if(song)this.poll5.loadSong(song,this.renderedFrames,sampleRate);
+        else this.poll5.requestEffect(record,null,this.renderedFrames,sampleRate);
       }else{
         const stop=this.poll5?.stopEffects(target);
         if(stop)this.command(stop,false);
@@ -139,7 +140,7 @@ class OkiProcessor extends AudioWorkletProcessor {
     }
     if(data.requests5?.length){
       this.poll5??=new OkiPoll5();
-      if(this.poll5.effects.some((e,i)=>e&&!this.poll5.slots[i])){
+      if(this.poll5.effects.some((e,i)=>e&&!e.sequence&&!this.poll5.slots[i])){
         this.poll5.updateTracks();
         this.reportEffects5();
       }
@@ -457,9 +458,10 @@ class OkiProcessor extends AudioWorkletProcessor {
         const group=this.poll5.scan(this.chip.readStatus());
         if(group)for(const value of group.commands)this.command(value,false);
         // Even on a rest, the estimated 16 ms track pass retires owners.
-        if(++this.poll5.scans%8===0 && this.poll5.effects.some((e,i)=>e&&!this.poll5.slots[i])){
-          this.poll5.updateTracks();
-          this.reportEffects5();
+        if(++this.poll5.scans%8===0){
+          const stale=this.poll5.effects.some((e,i)=>e&&!e.sequence&&!this.poll5.slots[i]);
+          if(stale)this.poll5.updateTracks();
+          if(this.poll5.advanceSongs()||stale)this.reportEffects5();
         }
         if(this.poll5.slots.some(Boolean)||this.poll5.effects.some(Boolean))this.poll5.next+=sampleRate/500;
         else this.poll5=null;

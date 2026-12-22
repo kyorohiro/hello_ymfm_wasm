@@ -94,7 +94,7 @@ table {width:100%;border-collapse:collapse;font-size:.88rem}
 .mode-switch button[aria-pressed=true] {background:var(--green);color:#182915}
 .mode-switch button:focus-visible {outline:2px solid white;outline-offset:1px}
 header::after {margin-left:0}
-#workbench {display:grid;grid-template-columns:minmax(0,1fr);gap:.2rem;margin-top:.75rem}
+#workbench {display:grid;align-content:start;grid-template-columns:minmax(0,1fr);gap:.2rem;margin-top:.75rem}
 #workbench nav {margin:0;padding:.35rem .5rem}
 #sourceTabs {grid-row:1}
 #workbench > section {grid-row:2;min-width:0;padding:.65rem;border:1px solid var(--line);border-radius:.7rem;background:var(--panel)}
@@ -416,7 +416,7 @@ main:has(#referenceSong:not([hidden])) .output canvas {height:48px;margin:.25rem
 #seqWrites td:last-child {white-space:normal;overflow-wrap:anywhere}
 #seqWrites button {padding:.05rem .35rem}
 
-#seqFile {max-width:min(100%,22rem)}
+#seqFile, #seqEffectSong {max-width:min(100%,22rem)}
 
 #seqExport, #seqImport {max-width:min(95vw,28rem);background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:.65rem}
 #seqExportForm, #seqImportForm {display:grid;gap:.5rem}

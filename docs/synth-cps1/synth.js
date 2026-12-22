@@ -39,7 +39,7 @@ for(const option of Array.from($('codeFile').options).slice(1)){
   if(!response.ok)throw Error('Could not load '+option.value);
   defaults.set(option.value,await response.text());
 }
-const sequences = new Map(await Promise.all(['duet','bass-and-drums','fm-bend'].map(async name => {
+const sequences = new Map(await Promise.all(['duet','bass-and-drums','fm-bend','oki-hit'].map(async name => {
   const response = await fetch(new URL('./sequencer/'+name+'.seq', import.meta.url));
   if (!response.ok) throw Error('Could not load '+name+'.seq');
   return ['/sequences/'+name+'.seq', await response.text()];

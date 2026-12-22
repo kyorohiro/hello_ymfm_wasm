@@ -466,6 +466,9 @@ try {
     assert.match(await page.textContent('#seqFadeState'),/Gain 247\/256/);
     await page.click('#seqFadeIn');
     assert.ok(await page.locator('#seqFadeClear').isHidden());
+    await page.selectOption('#seqEffectSong','/sequences/oki-hit.seq');
+    await page.click('#seqTriggerSong');
+    await page.waitForFunction(()=>document.querySelector('#seqOwners').textContent.includes('V1 · Seq #1 P6'));
     await page.fill('#seqPriority','6');
     await page.check('#seqLoop');
     await page.click('#seqTrigger');
@@ -969,6 +972,9 @@ try {
       late.stopEffects(1);
       for(let i=0;i<40 && late.getState().effects5.length;i++)await sleep(0.05);
       if(late.getState().effects5.length)throw Error('Stale 5.x effect owner');
+      late.triggerSequence({OKI2:[['TEMPO',32],['VOL',7],['NOTE',2,2],['END']]},4);
+      for(let i=0;i<40 && !late.getState().effects5[0]?.phrase;i++)await sleep(0.05);
+      if(late.getState().effects5[0]?.voice!==2)throw Error('Missing OKI sequence');
       late.stop();
     }
     const drum = await cps1.sequence.load(bytes);

@@ -111,6 +111,10 @@
 <label>Priority <input type="number" min="0" max="255" value="1" id="seqPriority"></label>
 <label><input type="checkbox" id="seqLoop"> Loop</label>
 <button id="seqTrigger">Trigger</button> <button id="seqStopEffects">Stop effects</button>
+<span id="seqSongControls" hidden>
+<label>OKI sequence <select id="seqEffectSong"></select></label>
+<label>Priority <input id="seqSongPriority" type="number" min="1" max="127" value="6"></label>
+<button id="seqTriggerSong" disabled>Trigger sequence</button></span>
 <small id="seqOwners"></small></span>
 <button id="seqPlay" disabled>Play</button><button id="seqPause" disabled>Pause</button><button id="seqReset">Stop</button><button id="seqStep" disabled>Step tick</button><button id="seqInstruction" disabled>Step instruction</button><small>Audition clock · 62.5 Hz</small><output id="seqStatus" role="status"></output></div>
 <div id="seqFade" class="bar" role="group" aria-label="SF2CE music fade" hidden>

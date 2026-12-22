@@ -4,6 +4,7 @@ import {installSequenceLanguage, validateSequence} from './language.js';
 import {trackFields, explainEvent} from './inspection.js';
 import {createMonitors} from './monitors.js';
 import {slotOrder} from './song-header.js';
+import {prepareEffect5} from './effect-song5.js';
 import {MusicFade5} from './fade5.js';
 import {MusicFade425} from './fade425.js';
 import {recoverOkiGap,scheduleGates,PlaybackClock} from './audition-clock.js';
@@ -128,6 +129,7 @@ export function setupSequencer($, audio) {
     slots?.reset();
     poll5 = driver.checked && $('seqVersion').value.startsWith('5.');
     $('seqOkiStop').hidden = poll5;
+    $('seqSongControls').hidden = !poll5;
     slots = !driver.checked || poll5 ? null : early ? new OkiSlots200() :
       magic ? new OkiSlots350() : new OkiSlots425();
     $('seqFade').hidden = !driver.checked || early || magic;
@@ -144,7 +146,8 @@ export function setupSequencer($, audio) {
   driver.onchange = configureSlots;
   function showOwners() {
     const names = (poll5 ? owners5.map(active=>({active})) : slots?.slots)?.flatMap(({active},i) =>
-      active ? ['V'+(i+1)+' · #'+active.phrase+' P'+active.priority] : []);
+      active ? ['V'+(i+1)+' · '+(active.sequence ? 'Seq ' : '')+
+        (active.phrase===undefined ? '—' : '#'+active.phrase)+' P'+active.priority] : []);
     $('seqOwners').textContent = names?.length ? names.join(' / ') : 'No effects';
   }
   let loopEndMs;
@@ -166,6 +169,16 @@ export function setupSequencer($, audio) {
       slot:voice ? 'SFX V'+voice : 'SFX',writes:[],commands
     })));
   }
+  let effectSource;
+  $('seqTriggerSong').onclick=()=>{
+    try{
+      const version=$('seqVersion').value;
+      const source=effectSource($('seqEffectSong').value);
+      const {bytes}=assembleSongWithLines(source,{version,base:0x4000});
+      const song=prepareEffect5(bytes,version,phrases,$('seqSongPriority').valueAsNumber);
+      driverPort.postMessage({commands:[],effect5:{song}});
+    }catch(error){ status.textContent=error.message; }
+  };
   $('seqTrigger').onclick = () => {
     const target = Number(voice.value);
     const priority = $('seqPriority');
@@ -239,6 +252,7 @@ export function setupSequencer($, audio) {
   function controls() {
     showFade();
     $('seqStopEffects').disabled = !driverPort || pendingAudio;
+    $('seqTriggerSong').disabled = !driverPort || pendingAudio || !!score?.ended || !$('seqEffectSong').value;
     $('seqTrigger').disabled = !driverPort || pendingAudio || !!score?.ended || !phrases.length;
     $('seqOkiStop').disabled = !!slots && (!driverPort || pendingAudio);
     instruction.disabled = step.disabled = !currentPath || !!binary?.problem || playing || pendingAudio || !!score?.ended || !!score?.getState().fault;
@@ -715,6 +729,14 @@ export function setupSequencer($, audio) {
       if (driver.checked) options.okiMode = 'driver';
       const {bytes} = binary ?? assembleSongWithLines(source.value,options);
       return {bytes,options,rom,voice:Number(voice.value),attenuation:Number(attenuation.value)};
+    },
+    setEffectSources(paths,read){
+      const select=$('seqEffectSong'), previous=select.value;
+      effectSource=read;
+      select.replaceChildren(...paths.map(path=>new Option(path.split('/').pop(),path)));
+      if(paths.includes(previous))select.value=previous;
+      else if(paths.includes('/sequences/oki-hit.seq'))select.value='/sequences/oki-hit.seq';
+      controls();
     },
     setBinary(path,file) {
       if (currentPath === path && binary?.bytes === file.bytes) return;

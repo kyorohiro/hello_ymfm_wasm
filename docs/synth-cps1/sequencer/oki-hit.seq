@@ -1,0 +1,9 @@
+;; Trigger over music with Driver slots on 5.00 or 5.02.
+TRACK OKI1
+    TEMPO 64
+    VOL 8
+    NOTE 2, 2
+    REST 1
+    VOL 6
+    NOTE 3, 2
+    END

@@ -192,6 +192,36 @@ are separate from [measured priority behavior](VERIFICATION.md#direct-oki-effect
 Code trace records requests even if a higher priority effect wins.
 Offline export replays the score without interactive triggers.
 
+### Play an OKI effect sequence over BGM
+
+In **5.00** or **5.02**, turn on **Driver slots** and start a song.
+Under **OKI sequence**, select **oki-hit.seq** and press **Trigger
+sequence**. The example is included in new cassettes. For an existing
+cassette create a sequence using [the example](oki-hit.seq). Files
+containing only OKI tracks appear in the picker. The sequence specifies
+voice, volume and rhythm. Use the adjacent priority field (1–127).
+**Stop effects** releases the slots. A rest keeps the slot reserved.
+
+Code can trigger a sequence on a running 5.x driver song.
+
+```js
+song.triggerSequence({
+  OKI1: [['TEMPO', 64], ['VOL', 8], ['NOTE', 2, 2],
+         ['REST', 1], ['VOL', 6], ['NOTE', 3, 2], ['END']]
+}, 6);
+```
+
+The first argument also accepts sequence text or a complete Uint8Array
+song image. Priority defaults to the nonzero header value or 1.
+Read `song.getState().effects5` for owners and their latest instruction
+PC. The four effect tracks share a tempo separate from music. Higher
+or equal priority can replace individual tracks. Music keeps advancing
+and can take the slot on the same update as effect END.
+
+Use finite OKI1–4 tracks, populated phrases and VOL 0–8. The preview
+expands at most 4096 instructions off the audio thread. Host timing
+and FM effect tracks are still open. See the [paired track comparison](VERIFICATION.md#paired-oki-music-and-effect-sequences-in-500-and-502).
+
 ### 1941 2.00 driver slots
 
 In 2.00, step through `SKIP_BYTE $17` followed by `END`. The PC advances

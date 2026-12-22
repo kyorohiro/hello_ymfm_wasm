@@ -371,12 +371,54 @@ export class OkiPoll5 {
   priorities=Array(4).fill(null);
   effects=Array(4).fill(null);
   scans=0;
+  songs=Array(4).fill(null);
+  tempo=32;
+
+  loadSong({tracks,priority},frame=0,rate=44100) {
+    for(const {index:i,events} of tracks){
+      if(priority<(this.priorities[i]??0))continue;
+      this.priorities[i]=priority;
+      this.songs[i]={events,cursor:0,wait:0};
+      this.effects[i]={voice:i+1,priority,sequence:true,loop:false};
+      this.slots[i]={phase:255};
+      if(this.next===null)this.next=frame+rate/500;
+    }
+  }
+
+  // The driver fetches at most one timed instruction per track pass.
+  // Overshoot carries into the next wait, including fractional ticks.
+  advanceSongs() {
+    let changed=false;
+    for(let i=0;i<4;i++){
+      const track=this.songs[i];
+      if(!track)continue;
+      if(track.wait)track.wait=(track.wait-this.tempo)&65535;
+      if(track.wait && track.wait<=0xc000)continue;
+      const event=track.events[track.cursor++];
+      changed=true;
+      if(event.tempo!==undefined)this.tempo=event.tempo;
+      if(event.end){
+        this.songs[i]=this.effects[i]=this.priorities[i]=null;
+        this.slots[i]={phase:255};
+        continue;
+      }
+      track.wait=(track.wait+event.wait)&65535;
+      const owner=this.effects[i];
+      owner.pc=event.pc;
+      if(event.phrase!==undefined){
+        owner.phrase=event.phrase;
+        owner.attenuation=8-event.volume;
+        this.slots[i]={phase:1,pair:okiStartBytes(event.phrase,i+1,owner.attenuation)};
+      }
+    }
+    return changed;
+  }
 
   stopEffects(target) {
     let mask=0;
     for(let i=0;i<4;i++){
       if(this.priorities[i]===null || (target!==undefined && target!==i+1))continue;
-      this.slots[i]=this.effects[i]=this.priorities[i]=null;
+      this.songs[i]=this.slots[i]=this.effects[i]=this.priorities[i]=null;
       mask|=8<<i;
     }
     return mask;
@@ -389,6 +431,7 @@ export class OkiPoll5 {
     const index=[16,32,64,128].indexOf(command&240);
     if(!(flags&128)||index<0)throw RangeError('Expected a direct effect targeting one OKI voice');
     if(this.priorities[index]!==null && priority<this.priorities[index])return false;
+    this.songs[index]=null;
     this.priorities[index]=priority;
     this.effects[index]={voice:index+1,phrase:phrase&127,priority,loop:!!(flags&127),attenuation:command&15};
     this.queue(index,[phrase|128,command],origin,frame,rate,!!(flags&127));
@@ -396,7 +439,7 @@ export class OkiPoll5 {
   }
 
   updateTracks() {
-    for(let i=0;i<4;i++)if(!this.slots[i])this.effects[i]=this.priorities[i]=null;
+    for(let i=0;i<4;i++)if(!this.slots[i]&&!this.songs[i])this.effects[i]=this.priorities[i]=null;
   }
 
   request(index,pair,origin,frame=0,rate=44100) {
@@ -416,7 +459,10 @@ export class OkiPoll5 {
       const slot=this.slots[i];
       if(!slot)continue;
       const playing=busy&(1<<i);
-      if(slot.phase===3){
+      if(slot.phase===255){
+        if(playing)return {commands:[8<<i]};
+        this.slots[i]=null;
+      }else if(slot.phase===3){
         if(!playing){
           if(slot.repeat)slot.phase=1;
           else this.slots[i]=null;
