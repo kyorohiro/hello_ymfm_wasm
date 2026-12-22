@@ -1,5 +1,5 @@
 import {SequenceQueue,createChipTimeline,sf2ceElapsed,sf2ceLoopTiming,sf2cePeriod,sf2ceStopDelay,sf2ceDispatch,sf2ceRetryShift,sf2ceReplacementTiming,sf2ceJointEffects,sf2ceEffectBurst,nextLatch,sf2cePoll} from './timed-audio.js';
-import {irqSeconds5,scansPerUpdate5} from './sequencer/timer5.js';
+import {scansPerUpdate5} from './sequencer/timer5.js';
 import {OkiPoll5,okiStartBytes} from './sequencer/oki-audition.js';
 import {writePerformanceCommand} from './pcm-performance.js';
 import {Oki6295AudioEngine} from '../js/okim6295audioengine.js';
@@ -161,7 +161,7 @@ class OkiProcessor extends AudioWorkletProcessor {
         this.retireDirect5();
         this.reportEffects5();
       }
-      data.requests5.forEach((index,i)=>this.poll5.request(index,data.commands.slice(i*2,i*2+2),null,this.renderedFrames,sampleRate));
+      data.requests5.forEach((index,i)=>this.poll5.request(index,data.commands.slice(i*2,i*2+2),null,this.renderedFrames,sampleRate,data.loadClocks5));
       return;
     }
     if (data.rom) {
@@ -482,7 +482,7 @@ class OkiProcessor extends AudioWorkletProcessor {
           if(stale)this.retireDirect5();
           if(this.poll5.advanceSongs()||stale)this.reportEffects5();
         }
-        if(this.poll5.slots.some(Boolean)||this.poll5.effects.some(Boolean)||this.poll5.peers.slots.some(Boolean))this.poll5.next+=sampleRate*irqSeconds5;
+        if(this.poll5.slots.some(Boolean)||this.poll5.effects.some(Boolean)||this.poll5.peers.slots.some(Boolean))this.poll5.next=this.poll5.nextPoll(sampleRate);
         else this.poll5=null;
       }
       if(n)renderBlock(offset,n);

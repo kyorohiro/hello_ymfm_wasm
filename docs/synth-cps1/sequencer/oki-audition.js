@@ -452,8 +452,20 @@ export class OkiPoll5 {
     }
   }
 
-  request(index,pair,origin,frame=0,rate=44100) {
+  resumeAt=null;
+  nextPoll(rate){
+    const at=this.resumeAt ?? this.next+rate*irqSeconds5;
+    this.resumeAt=null;
+    return at;
+  }
+
+  request(index,pair,origin,frame=0,rate=44100,loadClocks=0) {
     if(this.priorities[index]!==null)return false;
+    if(index===0 && this.next===null && loadClocks>7168){
+      this.next=frame+rate*loadClocks/3579545;
+      // Return to the IRQ grid after both command bytes.
+      this.resumeAt=frame+rate*irqSeconds5*(1+Math.floor((loadClocks+26)/7168));
+    }
     this.queue(index,pair,origin,frame,rate,false);
     return true;
   }
@@ -529,7 +541,7 @@ export class OkiReplay5 extends OkiPoll5 {
         this.chip.command(value);
         writes.push({...origin,sample,chip:'MSM6295',register:0,value});
       });
-      if(scanned)this.next=this.slots.some(Boolean) ? this.next+44100*irqSeconds5 : null;
+      if(scanned)this.next=this.slots.some(Boolean) ? this.nextPoll(44100) : null;
     }
     if(this.next===null && end>this.frame){
       // Keep the sample clock running over silent gaps without allocating PCM.

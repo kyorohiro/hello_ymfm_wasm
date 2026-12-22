@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {okiLoadClocks5} from '../docs/synth-cps1/sequencer/timer5.js';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {resolve,dirname} from 'node:path';
@@ -50,7 +51,7 @@ export function scoreWrites(input,{version='4.25',base=0x4000,headerAddress=base
     for(const [item,{writes:fm,commands,request5}] of dispatchTick(frame,audible,version,phrases,voice,attenuation,slots,okiMode)){
       const origin={sample:Math.round(ms*44.1),tick,pc:item.pc,slot:item.slot,mnemonic:item.mnemonic};
       for(const w of fm) writes.push({...origin,chip:'YM2151',...w});
-      if(request5!==undefined)poll5.request(request5,commands,origin,origin.sample);
+      if(request5!==undefined)poll5.request(request5,commands,origin,origin.sample,44100,okiLoadClocks5(frame,version));
       else for(const value of commands) writes.push({...origin,chip:'MSM6295',register:0,value});
       if(writes.length>1000000) throw Error('Reduce the tick window');
     }

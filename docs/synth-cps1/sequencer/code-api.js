@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {okiLoadClocks5} from './timer5.js';
 import {musicWrites5} from './fm-effects5.js';
 import {prepareEffect5} from './effect-song5.js';
 import {MusicFade5} from './fade5.js';
@@ -138,7 +139,7 @@ export function createSequenceApi(host) {
       const refreshLoops=slots?.refreshLoops(frame,fading!==fade?.state.active);
       const scheduled=scheduleGates(writes,frame);
       if ((commands.length || refreshLoops) && slots) host.write(scheduled,commands,slots.sent(),slots.loopPairs(score,fade?.state,state==='playing',fading && !fade.state.active),retries,at,slots.firstPoll?.tied,undefined,undefined,recoverOkiGap(frame,commands));
-      else if (requests5.length) host.write(scheduled,commands,undefined,undefined,undefined,at,undefined,undefined,undefined,undefined,requests5);
+      else if (requests5.length) host.write(scheduled,commands,undefined,undefined,undefined,at,undefined,undefined,undefined,undefined,requests5,okiLoadClocks5(frame,version));
       else if (scheduled.length || commands.length) host.write(scheduled,commands,undefined,undefined,undefined,at);
       delay = frame.delay;
       if (score.ended) {

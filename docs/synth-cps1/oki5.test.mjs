@@ -226,3 +226,40 @@ test('5.x select and start keep the 26-clock offset without shifting the next po
       .map(([cycles,value])=>[Math.round(cycles*rate/3579545),value]));
   }
 });
+
+for(const [version,measured] of [['5.00',[13202,39052,73426]],['5.02',[13261,39357,74027]]]){
+  test(version+' FM startup delays OKI1 in Code, CLI and export',async()=>{
+    const options={version,base:0x4000,okiMode:'driver',fmInstrumentTable:demoFmBank(version)};
+    for(const [i,n] of [1,4,8].entries()){
+      const text=Array.from({length:n},(_,ch)=>'TRACK FM'+(ch+1)+'\nINSTR 0\nVOL 96\nNOTE 13, 1\nEND\n').join('')+'TRACK OKI1\nVOL 8\nNOTE 2, 1\nEND';
+      const {trace}=await exportTrace(assembleSong(text,options),options,createOkiAuditionRom(),1,1,4);
+      assert.deepEqual(scoreWrites(text,{...options,ticks:4}).writes,trace.writes);
+      const pair=trace.writes.filter(w=>w.chip==='MSM6295').slice(0,2);
+      let clocks;
+      const api=createSequenceApi({prepare(){},stop(){},write:(...args)=>{if(args[10])clocks=args[11];}});
+      const song=api.sequence.create(text,options);
+      await song.step();
+      song.stop();
+      assert.ok(Math.abs(clocks-measured[i])<716,String(clocks));
+      assert.deepEqual(pair.map(w=>w.sample),[clocks,clocks+26].map(c=>Math.round(c*44100/3579545)));
+    }
+  });
+}
+
+test('5.x delayed select resumes on the next IRQ after the start byte',()=>{
+  const poll=new OkiPoll5();
+  poll.request(0,[129,16],null,100,3579545,14330);
+  assert.equal(poll.next,14430);
+  poll.service(3579545,0,()=>{});
+  assert.equal(poll.nextBus,14456);
+  assert.equal(Math.round(poll.nextPoll(3579545)),100+3*7168);
+});
+
+test('5.x unsupported startup shapes retain ordinary polling',async()=>{
+  const options={version:'5.02',base:0x4000,okiMode:'driver',fmInstrumentTable:demoFmBank('5.02')};
+  for(const track of ['TRACK FM2\nNOTE 13, 1','TRACK FM1\nTOGGLE_TIE\nNOTE 13, 1']){
+    const text=track+'\nEND\nTRACK OKI1\nVOL 8\nNOTE 2, 1\nEND';
+    const {trace}=await exportTrace(assembleSong(text,options),options,createOkiAuditionRom(),1,1,4);
+    assert.equal(trace.writes.find(w=>w.chip==='MSM6295').sample,88);
+  }
+});

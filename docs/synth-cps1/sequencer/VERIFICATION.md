@@ -6849,6 +6849,37 @@ start and 156 to stop after missing acknowledgement. Replaying the
 observed poll times and pending slot requests with those offsets
 matched all 423 bytes and their cycle positions. This checks the
 command logic given the service times. It does not predict those times
-from the score. The megaman window contained no OKI writes. Live play
-and normal export retain regular Timer B polling and apply the pair
-interval only. The OKI1 offsets are specific to this probe.
+from the score. The megaman window contained no OKI writes. Regular Timer B polling remains the fallback outside the startup case below. The OKI1 offsets are specific to this probe.
+
+### FM load before OKI1 in 5.00 and 5.02
+
+Run `python3 -B scripts/probe_cps1_load5.py /path/to/roms` from the repo
+root with local qtono2j and megaman audio programs and MAME 0.289.
+The probe supplies synthetic tracks and a 32-byte FM record. It resets
+track state at the $D003 decrement and measures to the first $F002 sample
+select with Timer B interrupts enabled. Blank samples make later commands
+unsuitable for measuring normal retriggers.
+
+Each program has two sets of six groups with FM1 through FMn (1–8) and
+OKI1 VOL 8, NOTE 2. Zero-FM controls are excluded. Algorithm 7 groups
+cover NOTE alone, VOL, INSTR + VOL, INSTR, a mix of those four, and
+OCTAVE + INSTR + VOL. Algorithm 4 groups cover TEMPO, OCTAVE, GATE,
+INSTR + VOL, INSTR, and INSTR + OCTAVE + GATE before NOTE.
+
+| Driver | 1 FM | 4 FM | 8 FM | Worst absolute error across 96 cases |
+| --- | ---: | ---: | ---: | ---: |
+| 5.00 | 13202 | 39052 | 73426 | 390 clocks |
+| 5.02 | 13261 | 39357 | 74027 | 518 clocks |
+
+The middle columns are measured Z80 clocks for algorithm 7 INSTR + VOL
++ NOTE. The [model](timer5.js) adds fitted instruction costs to a 4661
+clock baseline and estimates interrupt overhead per 7168 clocks. The
+mixed group differed by at most 41 and 61 clocks respectively. This is
+a calibration check on synthetic workloads. The probe fails above 716
+clocks (0.2 ms). These costs are estimates, not instruction cycle counts.
+
+Driver playback and trace replay apply the estimate only on the initial
+pass with idle polling. They keep the 26-clock command gap and resume on
+the Timer B grid. The grid phase after an overrun is provisional. This
+does not model delays to FM writes, overlapping effects, later passes,
+or differences due to operand values and prior driver state.
