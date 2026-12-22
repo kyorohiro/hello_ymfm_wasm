@@ -38,15 +38,15 @@ test('assembled phrase repeats with independent instruction and tick stepping', 
   }
 });
 
-test('break on last pass restores flags; one-shot duration overrides persistent table', () => {
+test('5.02 loop break restores the persistent table before NEXT_TABLE', () => {
   const track = makeTrack('again:\nLOOP_BREAK 2, $20, done\nLOOP 2, 1, again\ndone:\nNEXT_TABLE\nREST 3\nREST 3\nEND','5.02');
   const names = Array.from({length:5}, () => track.stepInstruction().mnemonic);
   assert.deepEqual(names,['LOOP_BREAK','LOOP','LOOP_BREAK','NEXT_TABLE','REST']);
-  assert.equal(track.getState().wait,18);
+  assert.equal(track.getState().wait,84);
   assert.equal(track.getState().gate,0);
   assert.equal(track.getState().noteFlags,0x20);
   assert.deepEqual(track.getState().loops,[null,null,null,null]);
-  for (let i=0; i<18; i++) track.advanceTick();
+  for (let i=0; i<84; i++) track.advanceTick();
   track.stepInstruction();
   assert.equal(track.getState().wait,8);
 });
@@ -311,6 +311,27 @@ test('3.50 and later LOOP zero keeps branching with revision-specific break read
       assert.equal(once.getState().pc,8);
       assert.equal(once.getState().noteFlags,8);
       assert.equal(once.getState().loops[i],null);
+    }
+  }
+});
+
+test('5.x combined duration flags select table 3 for one event on both chips',()=>{
+  const waits=[36,60,84,36,60,84,108];
+  for(const version of ['5.00','5.02'])for(const slot of ['FM1','OKI1']){
+    for(const setup of [[4,0x30],[0,2],[2,0],[9,0x30]]){
+      for(const pitch of [0,13])for(const [i,ticks] of waits.entries()){
+        const bytes=Uint8Array.of(...setup,32*(i+1)+pitch,0x60);
+        const track=new Cps1Track(bytes,{version,slot});
+        while(track.getState().pc<setup.length)track.stepInstruction();
+        assert.equal(trackFields(track.getState())['Next table'],3);
+        const row=track.stepInstruction();
+        assert.equal(row.durationTable,3);
+        assert.equal(track.wait,ticks);
+        assert.equal(track.getState().noteFlags,0x20);
+        assert.equal(trackFields(track.getState())['Next table'],'Off');
+        for(let j=0;j<ticks;j++)track.advanceTick();
+        assert.equal(track.stepInstruction().durationTicks,8);
+      }
     }
   }
 });

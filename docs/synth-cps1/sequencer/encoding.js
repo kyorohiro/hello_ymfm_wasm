@@ -27,3 +27,8 @@ export function usesRelativeBranches(version) {
 export function octaveOffset(noteFlags, octave = noteFlags & 7) {
   return ((12 * octave) & 255) + ((noteFlags & 8) ? 24 : 0);
 }
+
+export function durationTable(flags, late) {
+  if (flags & 0x10) return late && (flags & 0x20) ? 3 : 2;
+  return flags & 0x20 ? 0 : 1;
+}

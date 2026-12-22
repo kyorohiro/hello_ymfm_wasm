@@ -16,7 +16,7 @@ const commands = new Map([
   ['REST', [[duration], 'Wait using the active duration table.']],
   ['TOGGLE_TABLE', [[], 'Switch between standard and triplet lengths for subsequent notes and rests.']],
   ['TOGGLE_TIE', [[], 'Toggle the tie flag. FM tracks keep the next NOTE legato. OKI skips retrigger once in 1941, repeatedly in SF2CE and 5.x until cleared.']],
-  ['NEXT_TABLE', [[], 'Use the dotted table once for the next NOTE or REST. In SF2CE, selectors 1 and 7 wait one driver update.']],
+  ['NEXT_TABLE', [[], 'Use the dotted table for one NOTE or REST. With triplets active, 5.x uses table 3 instead. In SF2CE, selectors 1 and 7 wait one driver update.']],
   ['TOGGLE_OCTAVE', [[], 'Toggle octave flag bit 3.']],
   ['NOTE_STATE', [[byte], 'Mask the old note flags with $97 and merge this byte.']],
   ['TEMPO', [['increment 0–65535'], 'Units of 1/256 tick per audition clock update (5.x 62.422 Hz, earlier previews 62.5 Hz).']],

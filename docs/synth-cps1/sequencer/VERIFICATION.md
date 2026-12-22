@@ -7016,3 +7016,37 @@ directions. Counts 0 and 255 are bounded to the first four notes.
 
 These are control-flow and RAM comparisons. They do not measure chip
 write timing, bank crossings or a complete 255-count repetition.
+
+## Packed note flags in 5.00 and 5.02
+
+Run `python3 -B scripts/probe_cps1_octave5.py /path/to/roms` with the local
+qtono2j and megaman sets and the [MAME capture harness](../../../scripts/probe_cps1_opcodes.py).
+The [probe](../../../scripts/probe_cps1_octave5.py) clears scratch track and
+voice RAM for each short synthetic stream, calls the original event handler
+and runs the OKI scan with idle status for OKI1. It compares IX+$06 (flags),
+IX+$04 (integer wait) and ordered YM2151 $28/$30/$08 or MSM6295 command
+writes with instruction stepping in Cps1Score.
+
+Each driver and slot runs 640 cases at volume 8.
+
+- Sweep every byte x in TOGGLE_OCTAVE then OCTAVE x, and OCTAVE 5 then
+  NOTE_STATE x. Both end with NOTE 13, 2. The results agree with masking
+  old flags by $F8 and $97 respectively before ORing the full operand.
+- Compare NOTE 13 and REST at all seven selectors under four duration modes,
+  both via NOTE_STATE and via the corresponding $00/$02 switches (112 cases).
+- Toggle the octave once and twice at each octave 0–7 (16 cases).
+
+All 2,560 cases matched after correcting the combined flag mode. With bits
+4 and 5 both set, selector 2 waited 60 ticks where the preview used 9.
+Both chips gave the same waits for notes and rests.
+
+| Flags masked by $30 | Wait for selectors 1–7 | Remaining duration bits |
+| --- | --- | --- |
+| $00 | 3, 6, 12, 24, 48, 96, 192 | $00 |
+| $10 | 0, 9, 18, 36, 72, 144, 0 | $00 |
+| $20 | 2, 4, 8, 16, 32, 64, 128 | $20 |
+| $30 | 36, 60, 84, 36, 60, 84, 108 | $20 |
+
+Table 3 is a local label for the observed $30 behavior. Whether the driver
+authors intended this combination is unknown. These snapshots do not measure
+IRQ spacing, the next fetch after zero wait, or busy OKI arbitration.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {octaveOffset} from './encoding.js';
+import {durationTable,octaveOffset} from './encoding.js';
 
 const signed = byte => byte == null ? null : (byte << 24) >> 24;
 
@@ -16,7 +16,7 @@ export function trackFields(track, globalTranspose) {
     'Octave offset': oki ? null : track && octaveOffset(flags, track.fmOctave),
     'Tie': track?.okiTiePending ? (flags & 64 ? 'On · hold' : 'Off · hold') : bit(0x40),
     'Duration table': track && (flags & 0x20 ? 0 : 1),
-    'Next table': track && (flags & 0x10 ? 2 : 'Off'),
+    'Next table': track && (flags & 0x10 ? durationTable(flags, 'vibratoIndex' in track) : 'Off'),
     'Gate factor': track?.gateFactor,
     'Transpose': signed(track?.transposeRaw),
     'Global cmd': signed(track?.globalTransposeRaw),

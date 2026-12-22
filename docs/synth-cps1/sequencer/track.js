@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {decodeMapped,fallthrough} from './disassembler.js';
-import {usesRelativeBranches} from './encoding.js';
+import {durationTable,usesRelativeBranches} from './encoding.js';
 
 // Logical score ticks, derived from the duration tables documented in OPCODES.md.
 function durationTicks(selector, table) {
+  // Both bits set in 5.00/5.02. Observed waits, no assumption about intent.
+  if (table === 3) return [36,60,84,36,60,84,108][selector - 1];
   if (table === 2) return selector === 1 || selector === 7 ? 0 : 9 << (selector - 2);
   return (table === 0 ? 2 : 3) << (selector - 1);
 }
@@ -94,7 +96,7 @@ export class Cps1Track {
     let next = fallthrough(this.#version,row);
     if (op >= 0x20) {
       // Capture the lookup before consuming the one-shot override.
-      row.durationTable = state.noteFlags & 0x10 ? 2 : state.noteFlags & 0x20 ? 0 : 1;
+      row.durationTable = durationTable(state.noteFlags, this.#relative);
       row.durationTicks = durationTicks(op >> 5, row.durationTable);
       state.wait = row.durationTicks;
       state.noteFlags &= ~0x10;
