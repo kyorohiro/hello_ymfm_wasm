@@ -60,5 +60,23 @@ export function okiPassTiming5(frame,version){
     }
   }
   const interrupt=version==='5.00'?279:338;
-  return {clocks:clocks+Math.floor(clocks/(7168-interrupt))*interrupt,count,retrigger};
+  clocks+=Math.floor(clocks/(7168-interrupt))*interrupt;
+  const timing={clocks,count,retrigger};
+  // When the track pass overruns eight IRQs the driver runs a pending
+  // wait update between the first two polls. Only model the measured
+  // uniform algorithm 7 reloads with a wait still pending on every track.
+  if((retrigger || count>1) && clocks>=7168*scansPerUpdate5 && tracks.size>=6 &&
+      frame.instructions.every(item=>item.mnemonic!=='NOTE' || item.durationTicks>=3) &&
+      [...tracks.values()].every(hasWaitReload5)){
+    const waitPass=3314+606*tracks.size+368*(count-1)+interrupt;
+    timing.followClocks=clocks+waitPass+(retrigger?332:523);
+  }
+  return timing;
+}
+
+function hasWaitReload5(rows){
+  if(rows.at(-3)?.fmPatch?.algorithm!==7 || rows.at(-2).mnemonic!=='VOL')return false;
+  if(rows.length===3)return true;
+  const [tempo]=rows;
+  return rows.length===4 && tempo.mnemonic==='TEMPO' && tempo.bytes[1]===1 && tempo.bytes[2]===0;
 }

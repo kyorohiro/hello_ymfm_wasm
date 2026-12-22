@@ -17,6 +17,9 @@ local function log(v)
  local t=m.time
  print(string.format("BUS %d %d %d %018d",n,v,t.seconds,t.attoseconds))
 end
+irqTap=s:install_write_tap(0xd000,0xd001,"timer",function(a,d)
+ if n>=0 and n<48 and (cpu.state["PC"].value==0x57 or cpu.state["PC"].value==POLL) then log(a==0xd000 and -2 or -3) end
+end)
 trackTap=s:install_write_tap(0xd003,0xd003,"pass",function(a,d)
  if cpu.state["PC"].value~=PASS then return end
  n=n+1
@@ -97,8 +100,9 @@ def run(root, game, fm):
     oki = [[7,8,34+i,35+i,23] for i in range(4)]
     payload += b''.join(bytes(t).ljust(16,b'\0') for t in oki)
     bank = bytes([120,0,0,0,0,0,0,199,*range(1,21),3,25,67,4])
-    lua = LUA.replace('PASS',str(entry)).replace('FM',str(fm))
+    lua = LUA.replace('POLL',str(0x143 if game=='qtono2j' else 0x150)).replace('PASS',str(entry)).replace('FM',str(fm))
     _, out = capture(root, game, None, payload, lua, fm5=bank)
+    passes = [[] for _ in range(16)]
     groups = [[] for _ in range(8)]
     for line in out.splitlines():
         if not line.startswith('BUS '):
@@ -108,24 +112,47 @@ def run(root, game, fm):
         if v==-1:
             if n%3==0:
                 start=t
+        if v<0:
+            passes[n//3].append((v,t-start))
         else:
             groups[n//6].append((v,t-start))
     data = json.dumps(dict(version='5.00' if game=='qtono2j' else '5.02',
                            bank=list(bank), fm=fm, tracks=tracks, oki=oki))
     preview = json.loads(subprocess.check_output(['node','--input-type=module','-e',PREVIEW,data]))
-    errors = [0,0,0]
+    errors = [0,0,0,0]
+    delayed = 0
     for k, (actual, predicted) in enumerate(zip(groups,preview,strict=True)):
         count = k%4+1
         if len(actual)!=5*count or [v for v,t in actual]!=[v for v,t in predicted]:
             raise ValueError((game,fm,k,actual,predicted))
+        # When the first scan crosses an update boundary, the pending
+        # track pass must precede the next poll. Check the actual IRQs.
+        for phase, offset in enumerate((0,2*count)):
+            events = passes[2*k+phase]
+            polls = [t for v,t in events if v==-3]
+            updates = [t for v,t in events if v==-1]
+            if len(polls)<2 or len(updates)!=3:
+                raise ValueError((game,fm,k,phase,events))
+            if sum(v==-2 and t<polls[0] for v,t in events)<8:
+                continue
+            if not polls[0]<updates[1]<polls[1]:
+                raise ValueError((game,fm,k,phase,events))
+            if phase or count>1:
+                j = offset+(1 if phase else 2)
+                errors[3] = max(errors[3],abs(actual[j][1]-predicted[j][1]))
+                delayed += 1
         for j, ((_,t),(_,p)) in enumerate(zip(actual,predicted)):
             index = 0 if j==0 else 1 if j==2*count else 2
             errors[index] = max(errors[index], abs(p-t))
-    print(game, fm, 'FM, max clocks (first select, first stop, remaining)', errors, flush=True)
-    return max(errors[:2])
+    print(game, fm, 'FM, max clocks (select, stop, rest, delayed follow-up)', errors, delayed, flush=True)
+    if delayed != (7 if fm>=6 else 0):
+        raise ValueError((game,fm,'unexpected delayed follow-up count',delayed))
+    if errors[2]>10752:
+        raise ValueError((game,fm,'later byte exceeds 1.5 IRQ periods',errors[2]))
+    return max(errors[0],errors[1],errors[3])
 
 
 if __name__=='__main__':
     worst = max(run(Path(sys.argv[1]),game,fm) for game in ('qtono2j','megaman') for fm in range(1,9))
     if worst>716:
-        raise SystemExit(f'First select/stop exceeded 0.2 ms tolerance ({worst} clocks)')
+        raise SystemExit(f'First select/stop or delayed follow-up exceeded 0.2 ms tolerance ({worst} clocks)')

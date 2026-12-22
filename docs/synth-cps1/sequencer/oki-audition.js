@@ -461,8 +461,14 @@ export class OkiPoll5 {
       this.slots.every((slot,i)=>i<count ? slot?.phase===3 : !slot);
   }
 
+  followAt=null;
   resumeAt=null;
   nextPoll(rate){
+    if(this.followAt!==null){
+      const at=this.followAt;
+      this.followAt=null;
+      return at;
+    }
     const at=this.resumeAt ?? this.next+rate*irqSeconds5;
     this.resumeAt=null;
     return at;
@@ -473,8 +479,11 @@ export class OkiPoll5 {
     if(index===0 && timing?.clocks>7168 && this.canDelayPass(timing)){
       const loadClocks=timing.clocks;
       this.next=frame+rate*loadClocks/3579545;
-      // Return to the IRQ grid after both command bytes.
-      this.resumeAt=frame+rate*irqSeconds5*(1+Math.floor((loadClocks+26)/7168));
+      // A pending track pass can occupy the next IRQ(s). Keep the
+      // original phase when returning to the grid after the delayed scan.
+      if(timing.followClocks)this.followAt=frame+rate*timing.followClocks/3579545;
+      const last=timing.followClocks ?? loadClocks;
+      this.resumeAt=frame+rate*irqSeconds5*(1+Math.floor((last+26)/7168));
     }
     this.queue(index,pair,origin,frame,rate,false);
     return true;

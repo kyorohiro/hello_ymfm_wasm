@@ -292,3 +292,22 @@ test('retrigger delay leaves an unacknowledged start or unrelated slot on its or
     assert.equal(poll.next,123);
   }
 });
+
+for(const [version,select,restart] of [['5.00',81058,80241],['5.02',81776,80959]]){
+  test(version+' seven FM reloads leave a wait update before the second OKI poll',async()=>{
+    const fm='TEMPO 256\nINSTR 0\nVOL 96\nNOTE 13, 1\nINSTR 0\nVOL 96\nNOTE 13, 1\nEND';
+    const text=[...Array.from({length:7},(_,i)=>'TRACK FM'+(i+1)+'\n'+fm),
+      ...Array.from({length:4},(_,i)=>'TRACK OKI'+(i+1)+'\nVOL 8\nNOTE 2, 1\nNOTE 3, 1\nEND')].join('\n');
+    const options={version,base:0x4000,okiMode:'driver',fmInstrumentTable:demoFmBank(version)};
+    const rom=createOkiAuditionRom();
+    for(let i=1;i<=2;i++)rom.copyWithin(i*8,0,8);
+    const {trace}=await exportTrace(assembleSong(text,options),options,rom,1,1,6);
+    assert.deepEqual(scoreWrites(text,{...options,ticks:6,sampleBank:rom}).writes,trace.writes);
+    const bus=trace.writes.filter(w=>w.chip==='MSM6295');
+    assert.equal(bus.length,20);
+    const samples=clocks=>Math.round(clocks*44100/3579545);
+    assert.ok(Math.abs(bus[2].sample-samples(select))<=9);
+    assert.ok(Math.abs(bus[9].sample-samples(24*7168+restart))<=9);
+    assert.equal(bus[4].sample,samples(12*7168));
+  });
+}

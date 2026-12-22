@@ -6906,15 +6906,44 @@ logic. Each busy slot gets a stop before its next select/start pair.
 | 5.02 | 800/800 | 354 | 340 | 16791 |
 
 Errors are Z80 clocks at 3,579,545 Hz. The script checks the first
-select and first stop against a 716-clock tolerance. The remaining bytes
-are checked for value and order only, with timing error reported separately.
+select and first stop against a 716-clock tolerance. These numbers precede the delayed second poll correction below.
 The worst discrepancy (4.69 ms) occurred with seven FM tracks.
 
 The fitted cost per additional OKI track was 1563 clocks at startup
 and 1514 on the second attack before IRQ overhead. The later estimate
 requires acknowledged music slots with no pending bus byte or effect
-owner. Regular polling resumes after the first command. Further attacks
+owner. Regular polling originally resumed after the first command. Further attacks
 with the same instruction shape use the same estimate. Different tempos,
 longer runs, natural sample ends and CPU backlog across passes remain
 unverified. [ROM-free tests](../oki5.test.mjs) exercise trace export and
 CLI replay with a synthetic kit.
+
+### Pending track update after an OKI overrun
+
+Repeat the concurrent test above with the same 128 synthetic cases.
+The probe now logs interrupt increments ($D000), poll acknowledgements
+($D001) and track updates ($D003). With 6–8 FM tracks reloading algorithm
+7, eight or more IRQs elapsed before the first poll. A second track pass
+then ran between the first and second polls. In 42 cases that second poll
+sent a command (OKI2 select at startup or OKI1 select after a stop).
+A single voice starting from idle only needed a busy acknowledgement.
+
+The fitted wait cost in Z80 clocks is 3314 + 606 per FM track + 368 per
+additional OKI track + one interrupt allowance. Add 332 clocks from stop
+to select or 523 from select to select for the bus and pass boundaries.
+The estimate is applied once, then polling returns to the original Timer B
+grid. This assumes the notes last through the pending update. Calibration
+used TEMPO 256 and three-tick notes. Other tempos and longer holds are
+extrapolations.
+
+| Version | Delayed selects | Max delayed select error | Max error across all bytes |
+| --- | ---: | ---: | ---: |
+| 5.00 | 21 | 283 clocks | 10000 clocks |
+| 5.02 | 21 | 384 clocks | 9923 clocks |
+
+All 1600 command bytes still match in order. The probe checks delayed
+selects within 716 clocks and all later writes within 1.5 IRQ periods
+(10752 clocks). The latter is a regression bound. The largest residual
+occurs on a plain eight-FM attack where the first poll precedes the
+update boundary. Whether the next scan runs before or after the track
+pass depends on IRQ phase. That ordering remains unmodeled.
