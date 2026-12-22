@@ -1,0 +1,10 @@
+;; Trigger on FM1 over bass-and-drums in 5.00 or 5.02.
+TRACK FM1
+    TEMPO 48
+    INSTR 1
+    VOL 100
+    GATE 192
+    OCTAVE 4
+    NOTE 13, 2
+    NOTE 8, 2
+    END

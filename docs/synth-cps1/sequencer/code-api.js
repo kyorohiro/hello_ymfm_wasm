@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {musicWrites5} from './fm-effects5.js';
 import {prepareEffect5} from './effect-song5.js';
 import {MusicFade5} from './fade5.js';
 import {MusicFade425} from './fade425.js';
@@ -28,7 +29,7 @@ export function createSequenceApi(host) {
     const {version='4.25',base=0x4000,voice=1,attenuation=1,sampleBank} = options;
     okiStartBytes(1,voice,attenuation);
     const mode=options.okiMode ?? 'manual';
-    let ticket5, effects5=[];
+    let ticket5, effects5=[], fmEffects5=[];
     const poll5=mode==='driver' && version.startsWith('5.');
     if (mode!=='manual' && mode!=='driver') throw Error('Expected manual or driver mode for OKI');
     const earlyOki=mode==='driver' && version==='2.00';
@@ -50,7 +51,7 @@ export function createSequenceApi(host) {
     function stop(endMs) {
       generation++;
       clearTimeout(timer);
-      effects5=[];
+      effects5=[];fmEffects5=[];
       slots?.reset();
       if (active === song || tail === song) {
         report=null;
@@ -79,6 +80,7 @@ export function createSequenceApi(host) {
       active = song;
       if(poll5)ticket5='oki5-'+(++serial5);
       report = poll5 ? (ticket,busy,local)=>{
+        if(ticket===ticket5 && local?.fmEffects5)fmEffects5=local.fmEffects5;
         if(ticket===ticket5 && local?.effects5)effects5=local.effects5.filter(Boolean);
       } : slots ? (ticket,busy,local)=>{
         if (ticket!==slots.ticket) return;
@@ -123,7 +125,7 @@ export function createSequenceApi(host) {
       for (const [item,group] of dispatchTick(frame,audible,version,phrases,voice,attenuation,earlyOki ? null : slots,mode)) {
         const skipped = item.okiPreview?.tied ? 'tie' : group.blocked ? 'effect' : group.fadeSkipped ? 'fade' : group.volumeSkipped ? 'volume' : null;
         if (!group.writes.length && !group.commands.length && !skipped) continue;
-        writes.push(...group.writes);
+        writes.push(...(poll5 ? musicWrites5(item,group.writes) : group.writes));
         if(group.request5!==undefined)requests5.push(group.request5);
         appendOkiBatch(commands,retries,group);
         trace.push({tick:item.tick ?? frame.tick,timeMs:item.timeMs ?? frame.timeMs,slot:item.slot,pc:item.pc,
@@ -177,7 +179,7 @@ export function createSequenceApi(host) {
     }
     const song = {
       stop, reset,
-      getState:()=>({...score.getState(),status:state,...(poll5 && {effects5:structuredClone(effects5)}),...(slots && {oki:slots.state()}),...(fade && {fade:{...fade.state}})}),
+      getState:()=>({...score.getState(),status:state,...(poll5 && {effects5:structuredClone(effects5),fmEffects5:structuredClone(fmEffects5)}),...(slots && {oki:slots.state()}),...(fade && {fade:{...fade.state}})}),
       fade(command,speed) {
         requireDriver();
         if (!fade) throw Error('Fade requires a 4.25 or 5.x driver sequence');
@@ -195,7 +197,7 @@ export function createSequenceApi(host) {
         requireDriver();
         if(!poll5)throw Error('Effect sequence requires 5.x driver slots');
         const bytes=source instanceof Uint8Array ? source : build(source,{version,base});
-        const effect=prepareEffect5(bytes,version,phrases,priority,base);
+        const effect=prepareEffect5(bytes,version,phrases,priority,base,options.fmInstrumentTable??defaults.fmInstrumentTable);
         host.effect5({ticket:ticket5,song:effect});
       },
       effect(target,phrase,settings={}) {

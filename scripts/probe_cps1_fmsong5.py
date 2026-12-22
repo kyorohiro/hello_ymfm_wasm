@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: BSD-3-Clause
+"""Run paired FM tracks in the local CPS1 Z80 and compare update/scan order."""
+import json
+from pathlib import Path
+import subprocess
+import sys
+from probe_cps1_opcodes import capture
+from probe_cps1_fm5 import LUA
+
+def measure(root,game,i):
+    load,update=(0x300,0x1fc) if game=='qtono2j' else (0x30f,0x209)
+    code=bytearray([0xf3,0x31,0xff,0xd7,0x3a,0xfe,0xd0,0xb7,0x28,0xfa])
+    def store(addr,value):
+        code.extend([0x3e,value,0x32,addr&255,addr>>8])
+    def call(addr):
+        code.extend([0xcd,addr&255,addr>>8])
+    track=0xd200+80*i
+
+    for addr,value in [(0xd031,254),(track+40,255),(track+42,113),(0xd029,3),
+                       (0xd023,2),(0xd017 if game=='qtono2j' else 0xd019,112)]:
+        store(addr,value)
+    # $7000 effect image and $7100 music. NOTE duration 3, tempo 2 vs 3 ticks/update.
+    payload=bytearray(25)
+    payload[2+2*i]=25
+    payload.extend([8,1,6,128,7,60,45,32,7,100,46,23])
+    payload=payload.ljust(256,b'\0')+bytes([8,0,7,95,40,41,42,43,8,2,44,45,46,47,32,48,49,50,23])
+    for n in range(12):
+        store(0xd0ff,n)
+
+        if n in (1,2,3):
+            code.extend([0x21,1,112,0x3e,5 if n==2 else 6])
+            call(load)
+        code.extend([0xdd,0x21,0,210,0xfd,0x21,64,209,6,12])
+        call(update)
+
+        store(0xd0fc,n)
+    code.append(0x76)
+    bank=bytes(b for alg in (7,4,6) for b in [120,0,0,0,0,0,0,192+alg,*range(1,21),3,25,67,4])
+    _,out=capture(root,game,code,payload,LUA+f"""
+stateTap=s:install_write_tap(0xd0fc,0xd0fc,"slot",function(addr,n)
+  local t={track}
+  print("STATE "..n.." "..s:read_u8(t+37).." "..s:read_u8(t+3).." "..s:read_u8(t+43).." "..s:read_u8(t+78))
+end)
+""",fm5=bank,tracks5=True)
+    actual=[[tag,*map(int,values)] for line in out.splitlines() if line.startswith(('FM ','STATE '))
+            for tag,*values in [line.split()]]
+    options=[i,'5.00' if game=='qtono2j' else '5.02',list(payload),list(bank)]
+    expected=json.loads(subprocess.check_output(['node','--input-type=module','-e',PREVIEW,json.dumps(options)],
+        cwd=Path(__file__).resolve().parents[1]/'docs/synth-cps1/sequencer'))
+    if not actual or actual!=expected:
+        k=next((n for n,pair in enumerate(zip(actual,expected)) if pair[0]!=pair[1]),min(len(actual),len(expected)))
+        raise ValueError((game,i,k,actual[k:k+6],expected[k:k+6]))
+    print(game,i+1,len(actual)-12,'FM writes and 12 states matched',flush=True)
+
+
+PREVIEW = """
+import {prepareEffect5} from './effect-song5.js';
+import {FmEffects5,musicWrites5} from './fm-effects5.js';
+import {Cps1Score} from './score.js';
+import {dispatchTick} from './dispatch.js';
+const [i,version,input,bank]=JSON.parse(process.argv[1]),bytes=Uint8Array.from(input);
+const slot='FM'+(i+1),fmInstrumentTable=Uint8Array.from(bank);
+const score=new Cps1Score([{slot,bytes:bytes.slice(256)}],{version,fmInstrumentTable});
+const fx=new FmEffects5(),rows=[],audible=new Set();
+fx.tempo=512;
+let pc=0;
+for(let n=0;n<12;n++){
+  const write=(r,v)=>rows.push(['FM',n,r,v]);
+  if([1,2,3].includes(n)){
+    const {fm,priority}=prepareEffect5(bytes,version,[],n===2?5:6,0,fmInstrumentTable);
+    fx.load({tracks:fm,priority},write);
+  }
+  fx.advance(write);
+  const track=fx.tracks[i];
+  if(track)pc=track.events[track.cursor-1].next;
+  const frame=score.stepTick();
+  for(const [item,g] of dispatchTick(frame,audible,version,[],1,1,null,'driver'))
+    for(const w of musicWrites5(item,g.writes))
+      if(fx.accept(w.register,w.value,w.owner5,w.patch5))write(w.register,w.value);
+  const bgm=score.getState().tracks[slot];
+  rows.push(['STATE',n,track?.priority??0,pc,bgm.pc,bgm.instrument]);
+  score.stepTick();score.stepTick();
+}
+console.log(JSON.stringify(rows));
+"""
+
+
+if __name__=='__main__':
+    for game in ('qtono2j','megaman'):
+        for i in range(8):
+            measure(Path(sys.argv[1]),game,i)

@@ -230,8 +230,8 @@ export function fm5FadeMask(record) {
     (record[28+i]&128)||(record[7]&7)<threshold ? mask : mask|(1<<i),0);
 }
 
-export function fm5Levels(channel,record,volume=0,master) {
-  const level=bgmLevel5(volume,master), mask=fm5FadeMask(record);
+export function fm5Levels(channel,record,volume=0,master,effect=false) {
+  const level=effect ? volume : bgmLevel5(volume,master), mask=fm5FadeMask(record);
   return firstCarrierAlgorithm.map((threshold,i)=>{
     const raw=record[28+i];
     const fixed=!(mask&(1<<i));

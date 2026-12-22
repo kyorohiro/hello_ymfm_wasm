@@ -39,7 +39,7 @@ for(const option of Array.from($('codeFile').options).slice(1)){
   if(!response.ok)throw Error('Could not load '+option.value);
   defaults.set(option.value,await response.text());
 }
-const sequences = new Map(await Promise.all(['duet','bass-and-drums','fm-bend','oki-hit'].map(async name => {
+const sequences = new Map(await Promise.all(['duet','bass-and-drums','fm-bend','oki-hit','fm-hit'].map(async name => {
   const response = await fetch(new URL('./sequencer/'+name+'.seq', import.meta.url));
   if (!response.ok) throw Error('Could not load '+name+'.seq');
   return ['/sequences/'+name+'.seq', await response.text()];
@@ -293,7 +293,12 @@ function sequenceAudio(positions) {
       await startAudio();
       if (!seqFm) {
         seqStarting ??= createFmBusEndpoint(audio.buses.fm)
-          .then(endpoint => seqFm = endpoint).finally(() => { seqStarting = null; });
+          .then(endpoint => {
+            seqFm=endpoint;
+            endpoint.port.onmessage=({data})=>{
+              if(data.fmEffects5)positions?.([],data.ticket,{fmEffects5:data.fmEffects5});
+            };
+          }).finally(() => { seqStarting = null; });
         await seqStarting;
       }
       return seqFm.port;
@@ -385,7 +390,12 @@ async function handleSequence(id, data) {
     } else if (action === 'stop') stopCodeSequence(data.at);
     else if (action === 'finishFm') codeAudio.finishFm(data.at);
     else if (action === 'pause') codeAudio.pause(data.paused);
-    else if (action === 'effect5' && codePorts) codePorts.oki.postMessage({commands:[],effect5:data.effect5});
+    else if (action === 'effect5' && codePorts) {
+      const fx=data.effect5;
+      if(fx.song?.fm?.length || (!fx.song && !fx.record && fx.target===undefined))
+        codePorts.fm.postMessage({commands:[],fmEffect5:fx});
+      if(!fx.song || fx.song.tracks.length)codePorts.oki.postMessage({commands:[],effect5:fx});
+    }
     else if (action === 'write' && codePorts) {
       const at=codeAudio.frame(data.at,data.writes,data.okiIdleGap);
       if (data.writes.length) postFmSequence(codePorts.fm,data.writes,at,data.commands,data.at,data.tiedLead);

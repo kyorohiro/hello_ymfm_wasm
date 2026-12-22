@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
+import {FmEffects5} from './sequencer/fm-effects5.js';
 import {Ym2151Processor} from '../js/playground_ym2151_worklet.js';
 import {SequenceQueue,createChipTimeline} from './timed-audio.js';
 
@@ -6,11 +7,14 @@ class Cps1FmProcessor extends Ym2151Processor {
   constructor(options){
     super(options);
     this.sequence=new SequenceQueue();
+    this.fx=new FmEffects5();
+    this.fxWrite=(register,value)=>super.apply({method:'writeRegister',args:[register,value]},this.port);
     this.lfoFrames=0;
     this.fmFrame=0;
     this.deferred=[];
     this.released=0;
     this.applyBatch=batch=>{
+      if(batch.fmEffect5)return this.triggerFm(batch.fmEffect5);
       this.batchFrame=this.fmFrame;
       super.receive(batch,this.port);
     };
@@ -25,6 +29,33 @@ class Cps1FmProcessor extends Ym2151Processor {
         if((name===undefined||gate.patternName===name)&&(!scope?.owner||gate.owner===scope.owner))this.scheduledWrite(8,ch);
       }
     },{postMessage:message=>this.remote?.postMessage(message)});
+  }
+  triggerFm({song,ticket}){
+    this.fxTicket=ticket;
+    if(song){
+      this.fx.load({tracks:song.fm,priority:song.priority},this.fxWrite);
+      this.deferred=this.deferred.filter(e=>!this.fx.tracks[e.glide??e.release]);
+      if(!this.deferred.some(e=>e.fx)){
+        this.fxAt=this.fmFrame;
+        this.stepFm();
+      }else this.reportFm();
+    }else{
+      this.deferred=this.deferred.filter(e=>!e.fx);
+      for(let ch=0;ch<8;ch++)this.fx.stop(ch,this.fxWrite);
+      this.reportFm();
+    }
+  }
+  reportFm(){
+    const fmEffects5=this.fx.tracks.flatMap((t,ch)=>t?[{channel:ch+1,priority:t.priority,pc:t.pc}]:[]);
+    this.remote?.postMessage({fmEffects5,ticket:this.fxTicket});
+  }
+  stepFm(){
+    if(this.fx.advance(this.fxWrite))this.reportFm();
+    if(this.fx.tracks.some(Boolean)){
+      this.fxAt+=sampleRate*0.016;
+      this.deferred.push({at:Math.round(this.fxAt),fx:true,batch:[{method:'stepFm5'}]});
+      this.deferred.sort((a,b)=>a.at-b.at);
+    }
   }
   scheduledWrite(r,v){
     this.apply({method:'writeRegister',args:[r,r>=32&&r<40&&this.mutes[r-32]?v&63:v]},this.port);
@@ -55,6 +86,8 @@ class Cps1FmProcessor extends Ym2151Processor {
     return frames+(held<length?super.renderFrames(left,right,start+held,length-held):0);
   }
   apply(data,...args){
+    if(data.method==='stepFm5')return this.stepFm();
+    if(data.method==='writeRegister' && !this.fx.accept(data.args[0],data.args[1],data.owner5,data.patch5))return;
     if(data.method==='deferFm'){
       const at=this.fmFrame+Math.round(sampleRate*data.clocks/3579545);
       this.deferred.push({at,batch:data.batch,origin:this.batchFrame});
@@ -62,6 +95,7 @@ class Cps1FmProcessor extends Ym2151Processor {
       return;
     }
     if(['reset','allNotesOff','stopVoices','dispose'].includes(data.method)){
+      this.fx=new FmEffects5();
       this.deferred.length=0;
       this.released=0;
     }
@@ -108,6 +142,7 @@ class Cps1FmProcessor extends Ym2151Processor {
   }
   receive(data,port){
     if(this.sequence.receive(data,this.auditionPaused,this.applyBatch))return;
+    if(data.fmEffect5)return this.triggerFm(data.fmEffect5);
     if ('auditionPaused' in data) {this.auditionPaused=data.auditionPaused;return;}
     if(data.fmMutes){this.mutes=data.fmMutes;return;}
     if(!this.timeline.receive(data,port))super.receive(data,port);

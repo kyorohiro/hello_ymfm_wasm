@@ -6685,3 +6685,36 @@ per update and does not measure host arrival phase or absolute IRQ
 timing. Simultaneous FM effect tracks, shared global changes across
 songs, banked tracks and priority interactions across multiple games
 beyond these two programs remain open.
+
+### Paired FM music and effect sequences in 5.00 and 5.02
+
+Run `python3 -B scripts/probe_cps1_fmsong5.py /path/to/roms` from
+the repository root with local qtono2j and megaman sets. See the
+[identified programs](#upper-control-tables-in-350-500-and-502) and
+[paired OKI probe](#paired-oki-music-and-effect-sequences-in-500-and-502).
+The harness supplies original test tracks and three synthetic patches.
+It invokes the priority loader at $0300 / $030F and the twelve-slot
+pass at $01FC / $0209 respectively under MAME.
+
+For each of FM1–8 separately, compare twelve passes with music tempo
+$0300, effect tempo $0200 and music gain 254. Pass numbers start at 0.
+Priority 6 takes the channel on pass 1. Priority 5 fails to replace it
+on pass 2. Equal priority restarts it on pass 3. The music selects
+instrument 2 on pass 4 during the interruption. The effect retains
+ownership through its rest and attacks again on pass 6. END on pass 8
+coincides with a music rest. Music attacks on pass 9.
+
+Accepted loads and END clear PMS/AMS, set all four TL values to 127
+and SL/RR bytes to 255, then key all operators on and off. END also
+writes the latest music patch (22 writes here). TL and Key On for the
+music follow on its next attack. Effect levels use VOL directly for
+the tested values 60 and 100.
+
+All 16 cases matched the ordered 173 YM2151 writes per case and all
+12 snapshots per case (priority, low bytes of both track PCs and saved
+music instrument). The ROM-free regression is in
+[fm-effects5.test.mjs](../fm-effects5.test.mjs). The browser uses
+16 ms updates and an initial effect tempo of 32 until TEMPO. This
+comparison checks per-pass order with injected tempos. IRQ phase,
+cycle spacing, simultaneous effects on both chips, shared LFO changes
+and interrupting a glide remain unverified.

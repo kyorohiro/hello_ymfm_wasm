@@ -192,13 +192,13 @@ are separate from [measured priority behavior](VERIFICATION.md#direct-oki-effect
 Code trace records requests even if a higher priority effect wins.
 Offline export replays the score without interactive triggers.
 
-### Play an OKI effect sequence over BGM
+### Play an FM or OKI effect sequence over BGM
 
 In **5.00** or **5.02**, turn on **Driver slots** and start a song.
-Under **OKI sequence**, select **oki-hit.seq** and press **Trigger
-sequence**. The example is included in new cassettes. For an existing
-cassette create a sequence using [the example](oki-hit.seq). Files
-containing only OKI tracks appear in the picker. The sequence specifies
+Under **Effect sequence**, select [fm-hit.seq](fm-hit.seq) or
+[oki-hit.seq](oki-hit.seq) and press **Trigger sequence**. New cassettes
+include both examples. In an existing cassette, create a sequence from
+either example. The picker accepts FM-only and OKI-only scores. The sequence specifies
 voice, volume and rhythm. Use the adjacent priority field (1–127).
 **Stop effects** releases the slots. A rest keeps the slot reserved.
 
@@ -218,9 +218,30 @@ PC. The four effect tracks share a tempo separate from music. Higher
 or equal priority can replace individual tracks. Music keeps advancing
 and can take the slot on the same update as effect END.
 
-Use finite OKI1–4 tracks, populated phrases and VOL 0–8. The preview
-expands at most 4096 instructions off the audio thread. Host timing
-and FM effect tracks are still open. See the [paired track comparison](VERIFICATION.md#paired-oki-music-and-effect-sequences-in-500-and-502).
+For OKI1–4 use populated phrases and VOL 0–8. See the
+[OKI comparison](VERIFICATION.md#paired-oki-music-and-effect-sequences-in-500-and-502).
+
+For FM1–8 use the song's FM table. Select INSTR before NOTE and use
+VOL 0–127. Try this with the example table and bass-and-drums.seq.
+
+```js
+song.triggerSequence({
+  FM1: [['TEMPO', 48], ['INSTR', 1], ['VOL', 100], ['GATE', 192],
+        ['OCTAVE', 4], ['NOTE', 13, 2], ['NOTE', 8, 2], ['END']]
+}, 6);
+```
+
+Inspect `song.getState().fmEffects5` for active channels, priorities
+and PCs. BGM changes to the borrowed channel's instrument are remembered.
+END restores the latest instrument. The next BGM attack supplies levels
+and Key On. Use `song.stopEffects()` to release both kinds of effects.
+A numbered stop targets an OKI slot only.
+
+Use finite sequences of at most 4096 expanded instructions per trigger.
+Mixed FM/OKI effect files, shared LFO patches, global transpose, slides
+and vibrato in FM effects are unsupported. The two audio processors
+maintain separate effect clocks. See the [FM comparison](VERIFICATION.md#paired-fm-music-and-effect-sequences-in-500-and-502)
+for timing limits.
 
 ### 1941 2.00 driver slots
 

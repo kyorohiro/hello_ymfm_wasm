@@ -116,10 +116,10 @@ export function setupFiles({sequencer,sequences,onBanksChanged,resetCreator,insp
     };
   }
   el('seqFile').onchange=()=>open(el('seqFile').value);
-  const isOkiScore=file=>file?.kind==='sequence' &&
-    /^\s*TRACK\s+OKI/im.test(file.text) && !/^\s*TRACK\s+FM/im.test(file.text);
+  const isEffectScore=file=>file?.kind==='sequence' &&
+    /^\s*TRACK\s+OKI/im.test(file.text) !== /^\s*TRACK\s+FM/im.test(file.text);
   function renderEffectSources(){
-    sequencer.setEffectSources([...files].filter(([,file])=>isOkiScore(file)).map(([path])=>path),
+    sequencer.setEffectSources([...files].filter(([,file])=>isEffectScore(file)).map(([path])=>path),
       path=>files.get(path)?.text);
   }
   function renderSequences() {
@@ -224,7 +224,7 @@ export function setupFiles({sequencer,sequences,onBanksChanged,resetCreator,insp
   function editFile(path,value,previous=files.get(path)) {
     if(!el('fileAuto').checked&&!pending.has(path))pending.set(path,previous);
     files.set(path,value);updateButtons();persist();
-    if(isOkiScore(previous)!==isOkiScore(value))renderEffectSources();
+    if(isEffectScore(previous)!==isEffectScore(value))renderEffectSources();
   }
   function save(all=false,path=selected){
     if(all)pending.clear();else pending.delete(path);

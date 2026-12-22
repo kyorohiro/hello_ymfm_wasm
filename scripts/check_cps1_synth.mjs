@@ -466,6 +466,10 @@ try {
     assert.match(await page.textContent('#seqFadeState'),/Gain 247\/256/);
     await page.click('#seqFadeIn');
     assert.ok(await page.locator('#seqFadeClear').isHidden());
+    await page.selectOption('#seqEffectSong','/sequences/fm-hit.seq');
+    await page.click('#seqTriggerSong');
+    await page.waitForFunction(()=>document.querySelector('#seqOwners').textContent.includes('FM1 · Seq P6'));
+    await page.waitForFunction(()=>!document.querySelector('#seqOwners').textContent.includes('FM1 · Seq'));
     await page.selectOption('#seqEffectSong','/sequences/oki-hit.seq');
     await page.click('#seqTriggerSong');
     await page.waitForFunction(()=>document.querySelector('#seqOwners').textContent.includes('V1 · Seq #1 P6'));
@@ -975,6 +979,10 @@ try {
       late.triggerSequence({OKI2:[['TEMPO',32],['VOL',7],['NOTE',2,2],['END']]},4);
       for(let i=0;i<40 && !late.getState().effects5[0]?.phrase;i++)await sleep(0.05);
       if(late.getState().effects5[0]?.voice!==2)throw Error('Missing OKI sequence');
+      late.triggerSequence({FM1:[['TEMPO',64],['INSTR',1],['VOL',100],['NOTE',13,2],['END']]},6);
+      for(let i=0;i<40&&!late.getState().fmEffects5.length;i++)await sleep(0.05);
+      if(late.getState().fmEffects5[0]?.channel!==1)throw Error('Missing FM sequence');
+      late.stopEffects();
       late.stop();
     }
     const drum = await cps1.sequence.load(bytes);
