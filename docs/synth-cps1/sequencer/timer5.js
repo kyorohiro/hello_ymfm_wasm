@@ -68,7 +68,7 @@ export function okiPassTiming5(frame,version){
   if((retrigger || count>1) && clocks>=7168*scansPerUpdate5 && tracks.size>=6 &&
       frame.instructions.every(item=>item.mnemonic!=='NOTE' || item.durationTicks>=3) &&
       [...tracks.values()].every(hasWaitReload5)){
-    const waitPass=3314+606*tracks.size+368*(count-1)+interrupt;
+    const waitPass=waitPassClocks5(tracks.size,count)+interrupt;
     timing.followClocks=clocks+waitPass+(retrigger?332:523);
   }
   return timing;
@@ -79,4 +79,11 @@ function hasWaitReload5(rows){
   if(rows.length===3)return true;
   const [tempo]=rows;
   return rows.length===4 && tempo.mnemonic==='TEMPO' && tempo.bytes[1]===1 && tempo.bytes[2]===0;
+}
+
+// Work between track entry and the next OKI poll, excluding interrupts.
+// A wait only precedes the boundary poll if the IRQ counter was already
+// sampled. The score alone does not encode that main-loop phase.
+export function waitPassClocks5(fmCount,okiCount){
+  return 3314+606*fmCount+368*(okiCount-1);
 }

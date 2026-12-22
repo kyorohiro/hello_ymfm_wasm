@@ -6947,3 +6947,36 @@ selects within 716 clocks and all later writes within 1.5 IRQ periods
 occurs on a plain eight-FM attack where the first poll precedes the
 update boundary. Whether the next scan runs before or after the track
 pass depends on IRQ phase. That ordering remains unmodeled.
+
+### IRQ phase at OKI poll boundaries
+
+Run `python3 -B scripts/probe_cps1_retrigger5.py /path/to/roms` from the
+repository root. The probe repeats the same 128 cases one track update
+later, keeping the bytecode, bank and controlled busy policy identical.
+For each attack it checks the eighth and sixteenth IRQs. It uses only
+main-loop reads (SP $D800) and snapshots the phase at the $D000 increment,
+before inspecting the next $D001 acknowledgement or $D003 decrement.
+
+In these runs, if the main loop had sampled $D000 equal to $D001 and
+had yet to read $D003, the track update ran first. Otherwise the OKI
+poll ran first. A counter read alone misclassified two 5.00 boundaries
+with six FM tracks. In both, an earlier interrupt still awaited service.
+The equality check accounts for those cases.
+
+| Driver | Track first | Poll first | Pairs changing order | Max wait cost error |
+| --- | ---: | ---: | ---: | ---: |
+| 5.00 | 330 | 182 | 80 | 334 clocks |
+| 5.02 | 324 | 188 | 56 | 393 clocks |
+
+For the 136 pairs that changed order, subtract IRQ-to-poll latency in
+the poll-first run from the track-first run. Compare the result with
+`waitPassClocks5` using a 716-clock tolerance. The error includes any
+additional interrupt cost. With seven FM tracks and four busy OKI slots
+in 5.00 the two delays were 9114 and 204 clocks (difference 2.49 ms).
+The [ROM-free regression](../oki5.test.mjs) checks four paired delays.
+
+These measurements explain why a score cannot determine every write
+time. All 3200 command bytes across both starts agreed in value and
+order. The 2.79 ms maximum write-time error remains in score-only
+playback. The probe observes the Z80 phase, which the browser does not
+have. No constant delay is added at these ambiguous boundaries.

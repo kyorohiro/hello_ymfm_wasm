@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {demoFmBank} from './sequencer/fm-audition.js';
+import {waitPassClocks5} from './sequencer/timer5.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {assembleSong} from './sequencer/assembler.js';
@@ -311,3 +312,15 @@ for(const [version,select,restart] of [['5.00',81058,80241],['5.02',81776,80959]
     assert.equal(bus[4].sample,samples(12*7168));
   });
 }
+
+test('5.x wait pass cost accounts for opposite IRQ phases with identical notes',()=>{
+  // MAME clocks from interrupt increment to poll acknowledgement, with
+  // the track pass before or after that acknowledgement respectively.
+  for(const [version,fm,oki,first,last] of [
+    ['5.00',7,4,9114,204], ['5.00',8,2,9044,190],
+    ['5.02',8,2,9165,259], ['5.02',8,4,9891,259]
+  ]){
+    const error=Math.abs(first-last-waitPassClocks5(fm,oki));
+    assert.ok(error<=716,version+' wait cost error: '+error);
+  }
+});
