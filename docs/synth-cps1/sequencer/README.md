@@ -246,6 +246,10 @@ If FM1 has priority 7 and OKI1 has priority 6, triggering another
 FM1 + OKI1 effect at priority 6 restarts only OKI1. Its TEMPO changes
 also affect the continuing FM1. Commands on the rejected FM1 track do
 not run. See [overlapping sequences](VERIFICATION.md#overlapping-priority-sequences-in-500-and-502).
+A direct OKI effect (`song.effect` or **Trigger**) at equal or higher
+priority replaces that voice's sequence. Its pending TEMPO commands
+are discarded. The FM track continues. A lower priority direct request
+leaves the sequence running. See [direct interruption](VERIFICATION.md#direct-oki-interruption-of-a-mixed-sequence).
 The audio processors run separately, so the preview does not guarantee
 sample alignment. See the [mixed probe](VERIFICATION.md#mixed-priority-effects-in-500-and-502). See the [FM comparison](VERIFICATION.md#paired-fm-music-and-effect-sequences-in-500-and-502)
 for timing limits.

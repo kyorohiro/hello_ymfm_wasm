@@ -19,10 +19,22 @@ export class TempoPeers5 {
       this.slots[index]={events,priority,cursor:0,wait:0};
     }
   }
+  // Direct samples have no timed instructions. Only the OKI processor
+  // sees the busy bit, so it retires the matching reservation explicitly.
+  direct(record,id){
+    const index=[16,32,64,128].indexOf(record[2]&240);
+    const priority=record[3];
+    if(index>=0 && priority>=(this.slots[index]?.priority??0))
+      this.slots[index]={priority,directId:id};
+  }
+  retire(id){
+    const index=this.slots.findIndex(t=>t?.directId===id);
+    if(index>=0)this.slots[index]=null;
+  }
   advance(clock){
     for(let i=0;i<this.slots.length;i++){
       const t=this.slots[i];
-      if(t && nextEffect5(clock,t)?.end)this.slots[i]=null;
+      if(t?.events && nextEffect5(clock,t)?.end)this.slots[i]=null;
     }
   }
 }

@@ -428,7 +428,7 @@ export class OkiPoll5 {
     return mask;
   }
 
-  requestEffect(record,origin,frame=0,rate=44100) {
+  requestEffect(record,origin,frame=0,rate=44100,directId) {
     if(record?.length!==4 || !Array.from(record).every(v=>Number.isInteger(v)&&v>=0&&v<=255))
       throw RangeError('Expected four direct effect bytes');
     const [flags,phrase,command,priority]=record;
@@ -438,12 +438,17 @@ export class OkiPoll5 {
     this.songs[index]=null;
     this.priorities[index]=priority;
     this.effects[index]={voice:index+1,phrase:phrase&127,priority,loop:!!(flags&127),attenuation:command&15};
+    if(directId!==undefined)this.effects[index].directId=directId;
     this.queue(index,[phrase|128,command],origin,frame,rate,!!(flags&127));
     return true;
   }
 
-  updateTracks() {
-    for(let i=0;i<4;i++)if(!this.slots[i]&&!this.songs[i])this.effects[i]=this.priorities[i]=null;
+  updateTracks(retire) {
+    for(let i=0;i<4;i++)if(!this.slots[i]&&!this.songs[i]){
+      const id=this.effects[i]?.directId;
+      if(id!==undefined)retire?.(id);
+      this.effects[i]=this.priorities[i]=null;
+    }
   }
 
   request(index,pair,origin,frame=0,rate=44100) {

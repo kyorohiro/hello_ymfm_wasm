@@ -188,7 +188,7 @@ export function setupSequencer($, audio) {
     const settings={priority:priority.valueAsNumber,loop:$('seqLoop').checked,attenuation:Number(attenuation.value)};
     if(poll5){
       const record=effectRecord5(target,Number(phrase.value),settings);
-      driverPort.postMessage({commands:[],effect5:{record}});
+      postEffect5(fmPort,driverPort,{record});
       return;
     }
     const oneShot=slots instanceof OkiSlots200 ? undefined : slots.oneShotRequest(target,Number(phrase.value),settings);

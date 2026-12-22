@@ -138,7 +138,7 @@ class OkiProcessor extends AudioWorkletProcessor {
             this.poll5.advanceSongs();
           }
         }
-        else this.poll5.requestEffect(record,null,this.renderedFrames,sampleRate);
+        else this.poll5.requestEffect(record,null,this.renderedFrames,sampleRate,data.effect5.directId);
       }else{
         const stop=this.poll5?.stopEffects(target);
         if(stop)this.command(stop,false);
@@ -149,7 +149,7 @@ class OkiProcessor extends AudioWorkletProcessor {
     if(data.requests5?.length){
       this.poll5??=new OkiPoll5();
       if(this.poll5.effects.some((e,i)=>e&&!e.sequence&&!this.poll5.slots[i])){
-        this.poll5.updateTracks();
+        this.retireDirect5();
         this.reportEffects5();
       }
       data.requests5.forEach((index,i)=>this.poll5.request(index,data.commands.slice(i*2,i*2+2),null,this.renderedFrames,sampleRate));
@@ -417,6 +417,9 @@ class OkiProcessor extends AudioWorkletProcessor {
       }
     }
   }
+  retireDirect5(){
+    this.poll5.updateTracks(retired=>this.port.postMessage({epoch:this.epoch,retired}));
+  }
   reportEffects5() {
     if(this.epoch===undefined)return;
     const effects5=this.poll5?.effects ?? [];
@@ -468,7 +471,7 @@ class OkiProcessor extends AudioWorkletProcessor {
         // Even on a rest, the estimated 16 ms track pass retires owners.
         if(++this.poll5.scans%8===0){
           const stale=this.poll5.effects.some((e,i)=>e&&!e.sequence&&!this.poll5.slots[i]);
-          if(stale)this.poll5.updateTracks();
+          if(stale)this.retireDirect5();
           if(this.poll5.advanceSongs()||stale)this.reportEffects5();
         }
         if(this.poll5.slots.some(Boolean)||this.poll5.effects.some(Boolean)||this.poll5.peers.slots.some(Boolean))this.poll5.next+=sampleRate/500;

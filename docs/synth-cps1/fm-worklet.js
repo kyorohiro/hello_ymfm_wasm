@@ -30,7 +30,9 @@ class Cps1FmProcessor extends Ym2151Processor {
       }
     },{postMessage:message=>this.remote?.postMessage(message)});
   }
-  triggerFm({song,ticket,target}){
+  triggerFm({song,ticket,target,record,directId,retired}){
+    if(record)return this.fx.peers.direct(record,directId);
+    if(retired!==undefined)return this.fx.peers.retire(retired);
     if(target!==undefined){
       this.fx.peers.slots[target-1]=null;
       return;
@@ -56,7 +58,7 @@ class Cps1FmProcessor extends Ym2151Processor {
   }
   stepFm(){
     if(this.fx.advance(this.fxWrite))this.reportFm();
-    if(this.fx.tracks.some(Boolean) || this.fx.peers.slots.some(Boolean)){
+    if(this.fx.tracks.some(Boolean) || this.fx.peers.slots.some(t=>t?.events)){
       this.fxAt+=sampleRate*0.016;
       this.deferred.push({at:Math.round(this.fxAt),fx:true,batch:[{method:'stepFm5'}]});
       this.deferred.sort((a,b)=>a.at-b.at);

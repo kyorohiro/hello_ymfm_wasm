@@ -6762,3 +6762,27 @@ four OKI voices. Across 16 runs all 2,608 YM2151 writes, 192 OKI bytes,
 The Z80 test drives the loader before the track pass. Browser triggers
 are asynchronous. A direct OKI sample request has a different lifetime
 from an OKI sequence and is outside this comparison.
+
+### Direct OKI interruption of a mixed sequence
+
+Run `python3 -B scripts/probe_cps1_fmsong5.py /path/to/roms --direct`.
+The [overlap harness](#overlapping-priority-sequences-in-500-and-502)
+calls the direct request entry at $0295 (5.00) or $02A4 (5.02) before
+the track pass. The OKI scanner runs once after each pass, with the
+selected busy bit set on passes 1, 3, 5, 7 and 10.
+
+| Pass | Observation |
+| --- | --- |
+| 1–2 | A mixed P6 effect starts at tempo 256. A direct P5 request fails to interrupt it. |
+| 4–5 | FM sets 512. Direct P6 replaces the resting OKI sequence, cancelling its pending TEMPO 768. |
+| 6–7 | The P5 OKI sequence cannot take the slot. The direct start is acknowledged busy. FM continues at 512. |
+| 8–9 | The scanner observes idle on pass 8. Priority remains 6 until the track pass at 9. |
+| 10 | An OKI-only P4 sequence takes the released slot and sets 384. |
+
+Across eight FM/OKI pairs per driver, 2,224 FM writes, 144 OKI bytes,
+192 FM snapshots, 192 OKI snapshots and 192 tempo reads matched MAME.
+The ROM-free checks in [fm-effects5.test.mjs](../fm-effects5.test.mjs)
+also cover stale notifications after replacement. In the browser the
+OKI processor reports retirement to the FM processor through the host.
+The test prescribes busy transitions and checks logical passes. Delivery
+latency at the exact boundary of an audio block remains unmeasured.

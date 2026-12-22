@@ -181,3 +181,67 @@ for(const version of ['5.00','5.02'])test(version+' independent priority challen
   assert.deepEqual(states,[[512,0,0],[256,6,6],[384,7,6],[256,7,6],
     [256,7,6],[256,7,6],[512,7,7],[512,7,7],[512,7,7],[512,7,7],[512,0,7],[512,0,0]]);
 });
+
+for(const version of ['5.00','5.02'])test(version+' direct OKI interruption cancels pending TEMPO until the slot retires',async()=>{
+  const {postEffect5}=await import('./timed-audio.js');
+  const fm=new FmEffects5(),oki=new OkiPoll5();
+  fm.tempo=oki.tempo=512;
+  const fmPort={postMessage:({fmEffect5:fx})=>fm.peers.direct(fx.record,fx.directId)};
+  const okiPort={postMessage:({effect5:fx})=>oki.requestEffect(fx.record,null,0,44100,fx.directId)};
+  const both=`TRACK FM1
+    INSTR 1
+    VOL 60
+    NOTE 13, 1
+    TEMPO 512
+    REST 1
+    NOTE 14, 1
+    END
+  TRACK OKI1
+    TEMPO 256
+    VOL 6
+    NOTE 2, 1
+    REST 1
+    TEMPO 768
+    NOTE 3, 1
+    REST 1
+    END`;
+  const single=`TRACK OKI1
+    TEMPO 384
+    VOL 7
+    NOTE 3, 1
+    REST 1
+    NOTE 2, 1
+    END`;
+  const tempos=[],owners=[],commands=[];
+  for(let n=0;n<12;n++){
+    if(n===1||n===6||n===10){
+      const bytes=assembleSong(n===1?both:single,{version,base:0});
+      const song=prepareEffect5(bytes,version,[1,2],n===1?6:n===6?5:4,0,bank);
+      fm.load(song,()=>{});
+      oki.loadSong(song);
+    }
+    if(n===2||n===5)postEffect5(fmPort,okiPort,{record:n===2?[128,3,17,5]:[128,4,18,6]});
+    fm.advance(()=>{});
+    oki.updateTracks(id=>fm.peers.retire(id));
+    oki.advanceSongs();
+    assert.equal(fm.tempo,oki.tempo);
+    assert.equal(fm.peers.slots[0]?.priority??null,oki.priorities[0]);
+    tempos.push(fm.tempo);
+    owners.push(oki.priorities[0]);
+    commands.push(...(oki.scan([1,3,5,7,10].includes(n)?1:0)?.commands??[]));
+  }
+  assert.deepEqual(tempos,[512,256,256,256,512,512,512,512,512,512,384,384]);
+  assert.deepEqual(owners,[null,6,6,6,6,6,6,6,6,null,4,4]);
+  assert.deepEqual(commands,[8,129,18,8,132,18,8,130,17]);
+});
+
+test('late OKI retirement cannot release a replacement',()=>{
+  const {peers}=new FmEffects5();
+  peers.direct([128,3,16,7],1);
+  peers.direct([128,4,16,7],2);
+  peers.retire(1);
+  assert.equal(peers.slots[0].directId,2);
+  peers.load([{index:0,events:[]}],7);
+  peers.retire(2);
+  assert.deepEqual(peers.slots[0].events,[]);
+});

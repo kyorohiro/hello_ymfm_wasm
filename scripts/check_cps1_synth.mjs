@@ -1007,6 +1007,9 @@ try {
         if(i===39)throw Error('Missing independent FM and OKI priorities');
         await sleep(0.05);
       }
+      late.effect(1,1,{priority:6,loop:true});
+      for(let i=0;i<40 && late.getState().effects5[0]?.phrase!==1;i++)await sleep(0.05);
+      if(late.getState().effects5[0]?.phrase!==1)throw Error('Missing direct OKI interruption');
       late.stopEffects(1);
       for(let i=0;i<40 && late.getState().effects5.length;i++)await sleep(0.05);
       if(late.getState().effects5.length || late.getState().fmEffects5[0]?.priority!==7)

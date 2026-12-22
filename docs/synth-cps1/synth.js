@@ -308,6 +308,8 @@ function sequenceAudio(positions) {
       if (!seqPcm) {
         seqPcm = new AudioWorkletNode(context,'cps1-oki',{numberOfInputs:0,outputChannelCount:[2]});
         seqPcm.port.onmessage = ({data}) => {
+          if(data.retired!==undefined && data.epoch===seqEpoch)
+            seqFm?.port.postMessage({commands:[],fmEffect5:{retired:data.retired}});
           if (data.voices && data.epoch === seqEpoch) positions?.(data.voices,data.ticket,data.local);
         };
         seqPcm.connect(audio.buses.pcm);
