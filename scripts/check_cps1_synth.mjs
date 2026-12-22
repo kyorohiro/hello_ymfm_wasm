@@ -81,6 +81,13 @@ try {
   assert.deepEqual(await tabOrder('sourceTabs'),['sequence','fm','pcm','rom-creator','mixer','setting','keyboardPanel']);
   await page.waitForFunction(()=>!document.querySelector('#seqStep').disabled);
   if(process.env.MONACO_MIN) await page.waitForSelector('#seqEditor .monaco-editor');
+  await page.click('#seqRefToggle');
+  await page.fill('#seqRef input','$19');
+  assert.match(await page.innerText('#seqRef'),/TL_BIAS/);
+  await page.selectOption('#seqVersion','5.02');
+  assert.match(await page.innerText('#seqRef'),/SKIP_BYTE/);
+  await page.selectOption('#seqVersion','4.25');
+  await page.click('#seqRefToggle');
   await page.click('#seqInstruction');
   await page.waitForFunction(()=>!document.querySelector('#seqInstruction').disabled);
   assert.equal(await page.textContent('#seqStatus'),'Tick 0 · OKI1 REST');
@@ -144,6 +151,34 @@ try {
   assert.deepEqual(dumpBytes.slice(0x19,0x1e), ['08','00','06','FF','2D']);
   assert.equal(await page.textContent('#seqHex pre mark'),'2D');
   await page.click('#codeMode');
+  await page.click('#codeRefToggle');
+  await page.fill('#codeRef input','song.triggerSequence');
+  await page.click('#codeRef summary');
+  assert.match(await page.innerText('#codeRef'),/mixed score/);
+  const readReference=name=>readFile(new URL('synth-cps1/'+name,root),'utf8');
+  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{async writeText(text){window.refCopied=text;}}}));
+  await page.getByRole('button',{name:'Copy for AI'}).click();
+  await page.waitForFunction(()=>document.querySelector('#codeRef .ref-tools button:last-child').textContent==='Copied');
+  assert.equal(await page.evaluate(()=>window.refCopied),await readReference('for-ai.md'));
+  await page.click('#codeRefToggle');
+  const filesHidden=await page.isHidden('#files');
+  if(filesHidden)await page.click('#filesToggle');
+  await page.click('#referenceFiles summary');
+  for(const name of ['tetorica-cps1.d.ts','for-ai.md']){
+    await page.locator('#referenceFiles button',{hasText:name}).click();
+    assert.equal(await page.inputValue('#refDialog textarea'),await readReference(name));
+    await page.click('#refCopy');
+    assert.equal(await page.evaluate(()=>window.refCopied),await readReference(name));
+    const pending=page.waitForEvent('download');
+    await page.click('#refSave');
+    const file=await pending;
+    assert.equal(file.suggestedFilename(),name);
+    assert.equal(await readFile(await file.path(),'utf8'),await readReference(name));
+    await page.click('#refClose');
+  }
+  await page.click('#referenceFiles summary');
+  if(filesHidden)await page.click('#filesToggle');
+  await page.evaluate(()=>{delete navigator.clipboard;delete window.refCopied;});
   assert.deepEqual((await tabOrder('sourceTabs')).slice(0,2),['code','sequence']);
   await page.click('[data-tab=sequence]');
   assert.ok(await page.isVisible('#seqHex'));

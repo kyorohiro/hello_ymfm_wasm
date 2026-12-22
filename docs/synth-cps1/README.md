@@ -2,6 +2,16 @@
 
 Open `synth-cps1/index.html` from the docs HTTP server. Choose a YM2151 channel and play the guitar keyboard. The first note starts browser audio automatically. **Start audio** enables it in advance. A held note responds to operator edits. The central operator value supports horizontal dragging. Each operator row uses the Playground editor's logical M1, M2, C1, C2 order. The generated JavaScript uses the existing OPM client's register order M1, C1, M2, C2.
 
+### Look up a command or share the API
+
+Open **Reference** beside the Sequencer or Code editor. Search for a mnemonic, hex byte such as `$19`, or a JavaScript method. Changing Driver updates the command list. **Getting started** shows a short example.
+
+In **Files → reference/**, open [tetorica-cps1.d.ts](tetorica-cps1.d.ts) for the Code globals or [for-ai.md](for-ai.md) for the complete guide with examples, opcodes and types. Choose **Copy** or **Download**. **Copy for AI** in either editor copies that same guide. These read-only files are independent of the cassette and contain no user scripts, scores or samples.
+
+To update the published files after editing the Monaco declarations or opcode help, run `node scripts/generate_cps1_reference.mjs` at the repository root.
+
+### Inspect a score
+
 Use **☰ → Import → CPS1 Sequence Binary…** for a [mapped score and PC tracking](sequencer/README.md#inspect-a-sequence-binary). Open a .seq file under **Files → sequences/** to play or step through a CPS1 V2 score. Use **New sequence…** for a new score. Cassette export includes the sequence files. **☰ → Export** can also [save a binary and register trace](sequencer/README.md#export-a-sequence-and-register-trace). Select a trace line to locate its source. In Code, run [/examples/sequence.js](examples/sequence.js) to play a Files score and inspect the [JavaScript API](sequencer/README.md#javascript-in-code). For details, see the [Sequencer design](sequencer/README.md), [opcode survey](sequencer/OPCODES.md) and [implementation checklist](sequencer/TODO.md). The [source index](REFERENCES.md) records the driver, board and chip references.
 
 The browser combines the existing ymfm-backed YM2151 worklet and Tetorica's OKIM6295 renderer. The latter uses the BSD-3-Clause MAME/libvgm adaptation credited in [the core](../js/okim6295audioengine.js). This first configuration uses a 3,579,545 Hz OPM and 1 MHz OKI with pin 7 high. The two sources feed a common output with separate left/right FM routing for inspection. The original board's analog mix and per-game clock settings are outside this first version. [MAME CPS-1 machine configurations](https://github.com/mamedev/mame/blob/master/src/mame/capcom/cps1.cpp)

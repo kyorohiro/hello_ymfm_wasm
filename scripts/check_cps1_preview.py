@@ -28,6 +28,9 @@ def check_docs(bundle):
             target = posixpath.normpath(posixpath.join(posixpath.dirname(path), link))
             if target not in names:
                 raise ValueError(f'{path}: missing {link}')
+    for name in ['llms.txt', 'tetorica-cps1.d.ts', 'for-ai.md']:
+        if bundle.read(base + name) != (ROOT / 'docs/synth-cps1' / name).read_bytes():
+            raise ValueError(f'Reference differs: {name}')
     for score in (ROOT / 'docs/synth-cps1/sequencer').glob('*.seq'):
         if bundle.read(base + 'sequencer/' + score.name) != score.read_bytes():
             raise ValueError(f'Score differs: {score.name}')

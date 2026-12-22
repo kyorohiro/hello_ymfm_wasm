@@ -1,3 +1,4 @@
+import {setupReference} from './reference-panel.js';
 import {postEffect5,postFmSequence,postSequence,sequenceClock,endOkiSequence} from './timed-audio.js';
 import {setupSequencer} from './sequencer/panel.js';
 import {arrangeVoiceSections} from './voice-tabs.js';
@@ -1152,3 +1153,5 @@ files = setupFiles({sequencer,sequences,onBanksChanged:sequencer.setBanks,resetC
 $('filesToggle').disabled=false;
 
 files.layoutCode();
+
+setupReference($);

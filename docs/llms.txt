@@ -12,6 +12,10 @@ Use the common Playground type definitions together with the type definition for
 - [Documentation](./index.html): Human-oriented project documentation and demos
 - [Playground](./playground/): Interactive JavaScript Playground
 
+## Standalone synthesizers
+
+- [CPS1 Synth](./synth-cps1/llms.txt) — separate Code globals and CPS1 V2 Sequencer commands
+
 ## Type definitions
 
 - [Common Playground API](./playground/tetorica-playground-globals.d.ts): Globals, live coding, samples, noise, effects, files, FM, and PSG APIs

@@ -21,7 +21,7 @@ try{
     await mkdir(dirname(join(web,destination)),{recursive:true});
     await cp(join(root,source),join(web,destination),{recursive:true});
   }
-  for(const path of ['playground/samples/sonic-pi','synth-cps1/sequencer/duet.seq',
+  for(const path of ['synth-cps1/tetorica-cps1.d.ts','synth-cps1/for-ai.md','synth-cps1/llms.txt','playground/samples/sonic-pi','synth-cps1/sequencer/duet.seq',
     'synth-cps1/sequencer/bass-and-drums.seq','synth-cps1/sequencer/fm-bend.seq','synth-cps1/sequencer/oki-hit.seq','synth-cps1/sequencer/fm-hit.seq',
     'synth-cps1/sequencer/mixed-hit.seq','synth-cps1/examples','tetorica_cps1_synth.webp',
     'generated/ym2151_wasm.js','generated/ym2151_wasm.wasm','playground/tetorica-playground-globals.d.ts',

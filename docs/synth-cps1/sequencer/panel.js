@@ -623,6 +623,7 @@ export function setupSequencer($, audio) {
     if (currentPath && !binary) onEdit(source.value);
   };
   function updateVersion() {
+    $('seqVersion').dispatchEvent(new Event('revisionchange'));
     const version = $('seqVersion').value;
     const custom = fmBank.querySelector('[value="custom"]');
     if (custom) {

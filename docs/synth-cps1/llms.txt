@@ -1,0 +1,7 @@
+# Tetorica CPS1 Synth
+
+- [Self-contained guide](./for-ai.md) — worker environment, JavaScript and score examples, driver-specific commands and ambient types
+- [Type declarations](./tetorica-cps1.d.ts) — standalone Code globals used by Monaco
+- [Sequence examples and playback constraints](./sequencer/README.md)
+- [CPS1 V2 opcode survey](./sequencer/OPCODES.md)
+- [Evidence and limitations](./sequencer/VERIFICATION.md)

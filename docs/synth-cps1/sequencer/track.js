@@ -3,7 +3,7 @@ import {decodeMapped,fallthrough} from './disassembler.js';
 import {durationTable,usesRelativeBranches} from './encoding.js';
 
 // Logical score ticks, derived from the duration tables documented in OPCODES.md.
-function durationTicks(selector, table) {
+export function durationTicks(selector, table) {
   // Both bits set in 5.00/5.02. Observed waits, no assumption about intent.
   if (table === 3) return [36,60,84,36,60,84,108][selector - 1];
   if (table === 2) return selector === 1 || selector === 7 ? 0 : 9 << (selector - 2);

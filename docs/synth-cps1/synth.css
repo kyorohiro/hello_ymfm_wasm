@@ -427,3 +427,32 @@ main:has(#referenceSong:not([hidden])) .output canvas {height:48px;margin:.25rem
 #seqMapping {color:var(--deep-green)}
 #seqHex pre,#seqListing {position:relative;white-space:pre}
 #sequence pre mark {background:#ffe28d;color:#241c0b}
+
+/* Reference stays beside the active editor, including the binary views. */
+.reference-bar,.ref-tools {display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
+#seqViews {flex:1 1 auto}
+.reference-bar>button,.ref-panel button,#referenceFiles button {font-size:.8rem;padding:.18rem .45rem}
+:is(#codeRefToggle,#seqRefToggle)[aria-expanded=true] {background:var(--deep-green);color:white}
+.with-reference {display:flex;container-type:inline-size;flex-wrap:wrap}
+.editor-area {min-width:0;flex:1 1 21rem}
+.ref-panel {flex:1 1 17rem;min-width:0;max-width:23rem;margin:.45rem 0 .45rem .55rem;
+  height:clamp(16rem,43vh,32rem);display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;
+  gap:.35rem;padding:.5rem;background:#fffdf5;border:1px solid var(--line);border-radius:.45rem;font-size:.82rem}
+#codeRef {height:clamp(18rem,45vh,40rem);margin-block:0}
+.ref-panel>div:first-of-type {overflow:auto;overscroll-behavior:contain}
+.ref-panel input {min-width:0;width:100%}
+.ref-panel summary,#referenceFiles summary {cursor:pointer}
+.ref-panel summary {font:600 .8rem/1.55 monospace;padding:.24rem;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.ref-panel small {color:var(--deep-green);margin-left:.55rem}
+.ref-panel pre {white-space:pre-wrap;overflow-wrap:anywhere;background:var(--shell);padding:.4rem}
+.ref-panel :is(summary:hover,details[open]>summary){background:#e1efcb}
+.ref-tools {justify-content:space-between}
+#referenceFiles {margin:.25rem 0;font-size:.86rem}
+#referenceFiles button {display:block;background:none;border:none;overflow-wrap:anywhere;text-align:left}
+#referenceFiles button:hover {text-decoration:underline}
+#refDialog {width:min(46rem,95vw);background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:.7rem}
+#refDialog textarea {height:55vh;margin:.6rem 0;resize:vertical}
+#refClose {margin-left:auto}
+@container (max-width:39rem) {
+  .ref-panel {flex-basis:100%;max-width:none;margin-left:0}
+}

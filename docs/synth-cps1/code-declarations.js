@@ -27,15 +27,29 @@ interface Cps1Song {
   setTempoAdjust(value:number):Cps1MusicTempo5;
   /** Driver $F8 fade in, $F9 fade out. Speed 0 clears in 4.25. In 5.x it holds fade-in or drops fade-out gain to zero. */
   fade(command:0xf8|0xf9,speed:number):Cps1Fade;
-  /** Driver slots. In 5.x true means queued. Check getState().effects5 for confirmed ownership. */
+  /** Driver slots. Use voices 1–4. In 5.x true means queued. Check getState().effects5 for confirmed ownership. */
   effect(voice:1|2|3|4,phrase:number,options?:{priority?:number;loop?:boolean;attenuation?:number}):boolean;
-  /** 5.x driver slots. Trigger a finite FM-only or OKI-only score with priority 1–127. */
+  /** 5.x driver slots. Trigger a finite FM, OKI or mixed score with priority 1–127. */
   triggerSequence(source:Cps1Source|Uint8Array,priority?:number):void;
+  /** Stop driver effects on one voice (1–4) or all voices. */
   stopEffects(voice?:1|2|3|4):void;
-  play():Promise<void>; pause():void; resume():void; stop():void; reset():void;
+  /** Start playback. Await startup, then use getState() to inspect progress. */
+  play():Promise<void>;
+  /** Pause the running song and keep its position. */
+  pause():void;
+  /** Continue a paused song. */
+  resume():void;
+  /** Stop playback and release the song. */
+  stop():void;
+  /** Rewind the score and clear the trace. */
+  reset():void;
+  /** Pause playback before stepping. Advance one logical tick. Returns null when there is no next frame. */
   step():Promise<Cps1Frame|null>;
+  /** Pause playback before stepping. Run one instruction and return its frame. */
   stepInstruction():Promise<Cps1Frame|null>;
+  /** Inspect playback status, faults and per-track counters. */
   getState():{musicTempo5?:Cps1MusicTempo5;fmEffects5?:{channel:number;priority:number;pc?:number}[];effects5?:(Cps1Effect|Cps1EffectSequence)[];fade?:Cps1Fade;oki?:{savedBusyMask:number|null;busyMask:number;effectMask:number;slots:{priority:number;pending?:boolean;active:Cps1Effect|null;saved:Cps1Effect|null}[]};tick:number|null;status:string;ended:boolean;fault:{slot:string;pc:number;message:string}|null;tracks:Partial<Record<Cps1Slot,Cps1TrackState>>};
+  /** Read recent instructions and ordered chip writes. */
   getTrace():{tick:number;timeMs:number;slot:Cps1Slot|'MSM6295'|'Driver';pc:number|null;mnemonic:string;writes:Cps1Write[];commands:number[]}[];
 }
 declare const cps1: {sequence:{
@@ -43,14 +57,22 @@ declare const cps1: {sequence:{
   fadeState425(command:0xf8|0xf9,speed:number,updates:number):{active:boolean;phase:number;fm:number;oki:number};
   /** SF2CE 4.25 OKI stop byte for effects ($F2) or music ($F7). Ownership bits V1–V4, not busy bits. Null skips the write. */
   okiStop425(control:0xf2|0xf7,effectMask:number):number|null;
+  /** Assemble text or track rows into a mapped binary. Defaults to 4.25 at $4000. */
   build(source:Cps1Source,options?:{version?:Cps1Version;base?:number}):Uint8Array;
+  /** Create a song from text, rows or binary without starting it. */
   create(source:Cps1Source|Uint8Array,options?:Cps1Options):Cps1Song;
+  /** Read a Files path or binary and return a song. Use await. */
   load(pathOrBytes:string|Uint8Array,options?:Omit<Cps1Options,'sampleBank'>&{sampleBank?:string|Uint8Array}):Promise<Cps1Song>;
 }};
+/** Repeat an async function by name. Include an awaited beat or sleep. */
 declare function liveLoop(name: string, play: () => Promise<void>): void;
+/** Wait in beats at the current BPM. Use await. */
 declare function beat(beats?: number): Promise<void>;
+/** Wait in seconds. Use await. */
 declare function sleep(seconds: number): Promise<void>;
+/** Set the tempo for beat(). Sequence TEMPO is independent. */
 declare function setBpm(bpm: number): void;
+/** Stop the named live loop. */
 declare function stopLoop(name: string): void;
 interface TimedWrite {offsetSeconds:number; register:number; value:number}
 interface TimedPlan {version:1; chip:string; referenceSampleRate:number; writes:TimedWrite[]}
@@ -65,29 +87,49 @@ interface OkiRecorder extends RecorderTime {
   write(byte:number):this; play(voice:number,sample:number,attenuation?:number):this; stop(voice:number):this;
 }
 interface ChipTiming<B> {
+  /** Record a timed write plan with the supplied callback. */
   build(record:(b:B)=>void, options?:{referenceSampleRate?:number}):TimedPlan;
+  /** Compile a timed plan into ordered register writes. */
   compile(plan:TimedPlan):Promise<TimedWrite[]>;
+  /** Schedule a named plan. Optional repeatSeconds sets the loop period. */
   schedule(plan:TimedPlan,options:{name:string; repeatSeconds?:number}):Promise<unknown>;
+  /** Cancel a named schedule. */
   clearSchedule(name:string):Promise<unknown>;
 }
 declare const opm: ChipTiming<OpmRecorder> & {
+  /** Load a Files preset on FM channel 0–7. Bank entries start at 0. */
   loadVoice(channel: number, path: string, index?: number): void;
+  /** Write a YM2151 register byte. */
   writeRegister(address: number, value: number): void;
+  /** Edit operator 0–3 in register order M1, C1, M2, C2 on FM channel 0–7. */
   setOperator(channel: number, operator: number, patch: {dt1?:number, dt2?:number, mul?:number, tl?:number, ks?:number, ar?:number, d1r?:number, d2r?:number, d1l?:number, rr?:number, am?:0 | 1}): void;
+  /** Select algorithm 0–7 and optional feedback 0–7. */
   setAlgo(channel: number, algorithm: number, feedback?: number): void;
+  /** Enable the left and right outputs independently. */
   setPan(channel: number, left: boolean, right: boolean): void;
+  /** Set the note without keying on. */
   setNote(channel: number, note: string | number): void;
+  /** Set YM2151 key code and key fraction. */
   setPitch(channel: number, keyCode: number, keyFraction?: number): void;
+  /** Set pitch in Hz without keying on. */
   setFrequency(channel: number, hz: number): void;
+  /** Set pitch and key on FM channel 0–7. */
   noteOn(channel: number, note: string | number): void;
+  /** Key on the selected operators at the current pitch. */
   keyOn(channel: number, mask?: number): void;
+  /** Release FM channel 0–7. */
   keyOff(channel: number): void;
+  /** Configure noise on the last operator of FM channel 7 (CH8). */
   setNoise(enabled: boolean, frequency?: number): void;
 };
 declare const oki: ChipTiming<OkiRecorder> & {
+  /** Send one MSM6295 command byte. */
   write(command: number): void;
+  /** Play a sample on MSM6295 voice 0–3. Attenuation 0 is loudest. */
   play(voice: number, sample: number, attenuation?: number): void;
+  /** Stop MSM6295 voice 0–3. */
   stop(voice: number): void;
+  /** Mute a voice (0–3) without stopping its decoder. */
   setVoiceMuted(voice: number, muted: boolean): void;
 };
 `;

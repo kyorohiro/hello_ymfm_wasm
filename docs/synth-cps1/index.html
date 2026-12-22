@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en">
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="describedby" href="./llms.txt" type="text/markdown">
 <title>Tetorica CPS1 Synth</title>
 <link rel="icon" href="../tetorica_cps1_synth.webp"><link rel="stylesheet" href="./synth.css">
 <main data-mode="synth">
@@ -19,7 +20,10 @@
 <div id="workspace"><aside id="files" hidden><div class="files-heading"><h2>Files</h2><button id="saveVoice" data-tree-action="instrument" title="Create an instrument from the selected CH">＋ Instrument</button><button data-tree-action="code">＋ JS</button><button data-tree-action="sequence">＋ Seq</button></div><p id="cassetteName">tetorica-cps1.cassette.zip</p>
 
 <div class="file-tools"><label><input id="fileAuto" type="checkbox" checked>Auto apply</label><button id="fileSave">Save</button><button id="fileSaveAll">Save all</button><button id="fileDiscard">Discard</button></div>
-<output id="filePath"></output><div id="fileTree" aria-label="Cassette files"></div><button id="copyChannelFile" hidden>Load voice on selected CH</button>
+<output id="filePath"></output><details id="referenceFiles"><summary>reference/ <small>read-only</small></summary>
+<button data-reference-file="types">tetorica-cps1.d.ts</button>
+<button data-reference-file="guide">for-ai.md</button></details>
+<div id="fileTree" aria-label="Cassette files"></div><button id="copyChannelFile" hidden>Load voice on selected CH</button>
 <div class="bar"><label id="opmPick" hidden>OPM voice <select id="opmVoice"></select></label><button id="opmGlobals" hidden>Apply shared LFO / CH8 noise</button></div>
 
 <output id="fileStatus" role="status"></output></aside>
@@ -122,11 +126,11 @@
 <button id="seqFadeIn" disabled>Fade in</button><button id="seqFadeOut" disabled>Fade out</button><button id="seqFadeClear" disabled>Clear fade</button>
 <span id="seqFadeState" title="Driver attenuation for subsequent notes. Higher values are quieter."></span>
 </div>
-<div class="voice-tabs bar" id="seqViews" aria-label="Sequence view" role="group">
-<button aria-controls="seqSource" aria-pressed="true">Editor</button><button aria-controls="seqListing" aria-pressed="false">Disassembly</button><button aria-controls="seqHex" aria-pressed="false">Hex</button></div>
+<div class="reference-bar"><div class="voice-tabs bar" id="seqViews" aria-label="Sequence view" role="group">
+<button aria-controls="seqSource" aria-pressed="true">Editor</button><button aria-controls="seqListing" aria-pressed="false">Disassembly</button><button aria-controls="seqHex" aria-pressed="false">Hex</button></div><button id="seqRefToggle" aria-expanded="false" aria-controls="seqRef">Reference</button></div>
 <div id="seqLocation" hidden><label>Follow <select id="seqFollow"></select></label> <span id="seqPc"></span> <small id="seqMapping"></small></div>
-<div id="seqSource"><textarea id="seqText" aria-label="Sequence source" spellcheck="false" disabled></textarea><div id="seqEditor" hidden></div></div>
-<pre hidden id="seqListing"></pre><div id="seqHex" hidden><pre></pre></div>
+<div class="with-reference"><div class="editor-area"><div id="seqSource"><textarea id="seqText" aria-label="Sequence source" spellcheck="false" disabled></textarea><div id="seqEditor" hidden></div></div>
+<pre hidden id="seqListing"></pre><div id="seqHex" hidden><pre></pre></div></div><aside class="ref-panel" id="seqRef" hidden></aside></div>
 <div class="voice-tabs bar" id="seqMonitors" role="group" aria-label="Sequence monitor">
 <button aria-controls="seqTracks" aria-pressed="true">Track</button><button aria-controls="seqFmMonitor" aria-pressed="false">YM2151</button><button aria-controls="seqPcmMonitor" aria-pressed="false">MSM6295</button><button aria-controls="seqWrites" aria-pressed="false">Register</button></div>
 <div id="seqTracks"><div class="seq-monitor">
@@ -147,8 +151,14 @@
 <button id="run" title="Run (Ctrl/Cmd+Enter)">Run</button>
 <button id="applyCode" title="Apply (Ctrl/Cmd+Shift+Enter)" disabled>Apply</button>
 <button id="stop">Stop</button>
+<button id="codeRefToggle" aria-expanded="false" aria-controls="codeRef">Reference</button>
 <select id="codeFile" aria-label="Code file"><option>/index.js</option><option>/examples/round-start.js</option><option>/examples/opm-algorithms.js</option><option>/examples/live-round.js</option><option>/examples/scheduled-response.js</option><option>/examples/sequence.js</option></select>
 </div>
-<label class="sr" for="editor">Live code</label><textarea id="editor" rows="12" spellcheck="false"></textarea><div id="codeEditorHost"></div><small id="editorNote" hidden></small>
+<div class="with-reference"><div class="editor-area"><label class="sr" for="editor">Live code</label><textarea id="editor" rows="12" spellcheck="false"></textarea><div id="codeEditorHost"></div><small id="editorNote" hidden></small></div><aside class="ref-panel" id="codeRef" hidden></aside></div>
 </section>
+<dialog id="refDialog" aria-labelledby="refName">
+<div class="bar"><strong id="refName"></strong><button id="refClose">Close</button></div>
+<textarea readonly spellcheck="false" aria-labelledby="refName"></textarea>
+<div class="bar"><button id="refCopy">Copy</button><button id="refSave">Download</button><output role="status"></output></div>
+</dialog>
 </div></div></main><script type="module" src="./synth.js"></script></html>
