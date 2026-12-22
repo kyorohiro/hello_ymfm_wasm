@@ -354,6 +354,13 @@ export class OkiSlots350 extends OkiSlots425 {
   }
 }
 
+export function effectRecord5(voice,phrase,{priority=1,loop=false,attenuation=1}={}) {
+  const [,command]=okiStartBytes(phrase,voice,attenuation);
+  if(!Number.isInteger(priority)||priority<0||priority>255||typeof loop!=='boolean')
+    throw RangeError('Expected priority 0–255 and a boolean loop flag');
+  return [loop ? 129 : 128,phrase,command,priority];
+}
+
 // 5.x scans in slot order. Only one slot may send a command per scan.
 // A start must be acknowledged busy on a later scan before it can finish.
 export class OkiPoll5 {
@@ -362,6 +369,18 @@ export class OkiPoll5 {
 
   // Direct effect ownership outlives the busy bit until the track pass.
   priorities=Array(4).fill(null);
+  effects=Array(4).fill(null);
+  scans=0;
+
+  stopEffects(target) {
+    let mask=0;
+    for(let i=0;i<4;i++){
+      if(this.priorities[i]===null || (target!==undefined && target!==i+1))continue;
+      this.slots[i]=this.effects[i]=this.priorities[i]=null;
+      mask|=8<<i;
+    }
+    return mask;
+  }
 
   requestEffect(record,origin,frame=0,rate=44100) {
     if(record?.length!==4 || !Array.from(record).every(v=>Number.isInteger(v)&&v>=0&&v<=255))
@@ -371,12 +390,13 @@ export class OkiPoll5 {
     if(!(flags&128)||index<0)throw RangeError('Expected a direct effect targeting one OKI voice');
     if(this.priorities[index]!==null && priority<this.priorities[index])return false;
     this.priorities[index]=priority;
+    this.effects[index]={voice:index+1,phrase:phrase&127,priority,loop:!!(flags&127),attenuation:command&15};
     this.queue(index,[phrase|128,command],origin,frame,rate,!!(flags&127));
     return true;
   }
 
   updateTracks() {
-    for(let i=0;i<4;i++)if(!this.slots[i])this.priorities[i]=null;
+    for(let i=0;i<4;i++)if(!this.slots[i])this.effects[i]=this.priorities[i]=null;
   }
 
   request(index,pair,origin,frame=0,rate=44100) {

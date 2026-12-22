@@ -351,7 +351,7 @@ export function postSequence(port,data,frame){
 // At scheduled score END, retire effect loops without resetting the chip.
 // An explicit Stop cancels pending batches and cuts all four voices.
 export function endOkiSequence(port,frame,epoch){
-  if(Number.isFinite(frame))postSequence(port,{commands:[]},frame);
+  if(Number.isFinite(frame))postSequence(port,{commands:[],endSequence:true},frame);
   else postSequence(port,{commands:[0x78],epoch});
 }
 

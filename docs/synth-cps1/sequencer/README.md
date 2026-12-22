@@ -163,6 +163,35 @@ trace to inspect the actual command order in offline chip replay,
 including stops before retriggers. The preview polls every 2 ms.
 See [MAME comparison and timing limits](VERIFICATION.md#oki-music-slots-in-500-and-502).
 
+### Trigger an effect over 5.x music
+
+Enable **Driver slots** in 5.00 or 5.02. Play or step the example above,
+choose **Effect voice** 1 and **Effect sample** #1, set priority 6,
+check **Loop** and press **Trigger**. Try #2 at priority 5, then 6.
+The owner readout stays on #1 at 5 and switches to #2 at 6.
+**Stop effects** releases the effect slots. BGM can reclaim each slot
+on the next NOTE. Missed notes are discarded.
+
+```js
+const song = cps1.sequence.create({
+  OKI1: [['VOL', 8], ['NOTE', 12, 1], ['END']]
+}, {version: '5.02', okiMode: 'driver'});
+await song.step();
+song.effect(1, 1, {priority: 6, loop: true, attenuation: 2});
+await sleep(0.5);
+console.log(song.getState().effects5);
+song.stopEffects(1);
+```
+
+In 5.x, true from `effect()` means the request was queued. The audio
+worklet decides ownership. Read `effects5` after the asynchronous reply
+for the owners and their requested settings. Pause freezes audio and
+polling. The preview stops direct effects at song END and lets BGM
+samples finish. Explicit Stop cuts all voices. These transport choices
+are separate from [measured priority behavior](VERIFICATION.md#direct-oki-effect-priority-in-500-and-502).
+Code trace records requests even if a higher priority effect wins.
+Offline export replays the score without interactive triggers.
+
 ### 1941 2.00 driver slots
 
 In 2.00, step through `SKIP_BYTE $17` followed by `END`. The PC advances

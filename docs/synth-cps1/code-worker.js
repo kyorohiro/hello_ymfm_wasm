@@ -43,6 +43,7 @@ const player = createSequenceApi({
   leadMs:at=>request({action:'leadMs',at}),
   write:(writes,commands,ticket,loops,retries,at,tiedLead,groupStop,oneShot,okiIdleGap,requests5)=>send({action:'write',writes,commands,ticket,loops,retries,at,tiedLead,groupStop,oneShot,okiIdleGap,requests5}),
   pause:paused=>send({action:'pause',paused}),
+  effect5:effect5=>send({action:'effect5',effect5}),
   finishFm:at=>send({action:'finishFm',at}),
   stop(at){
     send({action:'stop',at});

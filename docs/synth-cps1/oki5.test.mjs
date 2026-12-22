@@ -54,6 +54,51 @@ test('5.x worklet polls the actual chip, preserves pause and cancels on epoch ch
   });
   t.after(()=>{for(const key of ['sampleRate','currentFrame','AudioWorkletProcessor','registerProcessor'])delete globalThis[key];});
   await import('./oki-worklet.js');
+  for(const version of ['5.00','5.02']){
+    const processor=new Processor();
+    const post=data=>processor.port.onmessage({data});
+    const run=frames=>processor.process([],[[new Float32Array(frames),new Float32Array(frames)]]);
+    const api=createSequenceApi({
+      prepare:rom=>post({rom,epoch:1}),
+      write:(_fm,commands,...args)=>post({commands,requests5:args[8]}),
+      effect5:effect5=>post({commands:[],effect5}),
+      stop:()=>post({commands:[120],epoch:2})
+    });
+    processor.port.postMessage=({ticket,local})=>api.reportOki(ticket,0,local);
+    const song=api.sequence.create(source,{version,okiMode:'driver'});
+    await song.step();
+    run(300);
+    assert.equal(processor.chip.readStatus()&3,3);
+    assert.throws(()=>song.effect(1,1,{priority:256}),RangeError);
+    assert.throws(()=>song.stopEffects(5),RangeError);
+    song.effect(1,1,{priority:6,loop:true,attenuation:2});
+    run(300);
+    song.effect(1,2,{priority:5});
+    assert.deepEqual(song.getState().effects5,[{voice:1,phrase:1,priority:6,loop:true,attenuation:2}]);
+    assert.equal(processor.chip.voices[0].sample,1);
+    post({auditionPaused:true});
+    const cursor=processor.chip.voices[0].cursor;
+    run(256);
+    assert.equal(processor.chip.voices[0].cursor,cursor);
+    post({auditionPaused:false});
+    song.effect(3,1,{loop:true});
+    run(300);
+    song.stopEffects(1);
+    assert.equal(processor.chip.readStatus()&7,6);
+    assert.equal(song.getState().effects5[0].voice,3);
+    for(let i=0;i<3;i++)await song.step();
+    run(300);
+    assert.equal(processor.chip.voices[0].sample,11);
+    assert.equal(processor.chip.readStatus()&7,7);
+    post({endSequence:true,commands:[]});
+    assert.equal(processor.chip.readStatus()&7,3);
+    assert.deepEqual(song.getState().effects5,[]);
+    song.effect(4,1);
+    run(44100);
+    assert.deepEqual(song.getState().effects5,[]);
+    song.stop();
+    assert.equal(processor.chip.readStatus()&15,0);
+  }
   const audio=new Processor(),writes=[];
   const send=data=>audio.port.onmessage({data});
   const render=n=>audio.process([],[[new Float32Array(n),new Float32Array(n)]]);

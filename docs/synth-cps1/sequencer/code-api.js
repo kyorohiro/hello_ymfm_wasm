@@ -4,7 +4,7 @@ import {assembleSong} from './assembler.js';
 import {recoverOkiGap,scheduleGates,PlaybackClock, fadeState425} from './audition-clock.js';
 import {appendOkiBatch, dispatchTick, duetTable, effectRetries} from './dispatch.js';
 import {demoFmBank} from './fm-audition.js';
-import {createOkiAuditionRom, okiStartBytes, okiStop425, OkiSlots200, OkiSlots350, OkiSlots425} from './oki-audition.js';
+import {effectRecord5, okiStopByte, createOkiAuditionRom, okiStartBytes, okiStop425, OkiSlots200, OkiSlots350, OkiSlots425} from './oki-audition.js';
 import {Cps1Score} from './score.js';
 import {playableSamples} from '../sample-view.js';
 
@@ -21,11 +21,12 @@ function build(source, {version='4.25',base=0x4000}={}) {
 }
 
 export function createSequenceApi(host) {
-  let active, report, tail;
+  let active, report, tail, serial5=0;
   function create(source, options={}) {
     const {version='4.25',base=0x4000,voice=1,attenuation=1,sampleBank} = options;
     okiStartBytes(1,voice,attenuation);
     const mode=options.okiMode ?? 'manual';
+    let ticket5, effects5=[];
     const poll5=mode==='driver' && version.startsWith('5.');
     if (mode!=='manual' && mode!=='driver') throw Error('Expected manual or driver mode for OKI');
     const earlyOki=mode==='driver' && version==='2.00';
@@ -47,6 +48,7 @@ export function createSequenceApi(host) {
     function stop(endMs) {
       generation++;
       clearTimeout(timer);
+      effects5=[];
       slots?.reset();
       if (active === song || tail === song) {
         report=null;
@@ -73,7 +75,10 @@ export function createSequenceApi(host) {
       if (tail) { tail=null; host.stop(); }
       if (state !== 'ready') reset();
       active = song;
-      report = slots ? (ticket,busy,local)=>{
+      if(poll5)ticket5='oki5-'+(++serial5);
+      report = poll5 ? (ticket,busy,local)=>{
+        if(ticket===ticket5 && local?.effects5)effects5=local.effects5.filter(Boolean);
+      } : slots ? (ticket,busy,local)=>{
         if (ticket!==slots.ticket) return;
         if (local?.restarts.length) recordEffects(local.restarts,'Effect restart');
         const starts=slots.poll(ticket,busy,local?.mask,local?.resumed,local?.overwrite);
@@ -88,7 +93,7 @@ export function createSequenceApi(host) {
     }
     function requireDriver(stopping=false) {
       if (state==='ended' && !stopping) throw Error('Sequence has ended');
-      if (!slots || active!==song || state==='starting') throw Error('Start a 2.00, 3.50 or 4.25 driver sequence first');
+      if ((!slots && !poll5) || active!==song || state==='starting') throw Error('Start a driver sequence first');
     }
     function recordEffects(groups,mnemonic) {
       for (const group of groups) trace.push({tick:score.getState().tick ?? 0,
@@ -170,7 +175,7 @@ export function createSequenceApi(host) {
     }
     const song = {
       stop, reset,
-      getState:()=>({...score.getState(),status:state,...(slots && {oki:slots.state()}),...(fade && {fade:{...fade.state}})}),
+      getState:()=>({...score.getState(),status:state,...(poll5 && {effects5:structuredClone(effects5)}),...(slots && {oki:slots.state()}),...(fade && {fade:{...fade.state}})}),
       fade(command,speed) {
         requireDriver();
         if (!fade) throw Error('Fade requires a 4.25 driver sequence');
@@ -187,6 +192,12 @@ export function createSequenceApi(host) {
       effect(target,phrase,settings={}) {
         requireDriver();
         if (!phrases.includes(phrase)) throw Error('Empty OKI phrase');
+        if(poll5){
+          const record=effectRecord5(target,phrase,{attenuation,...settings});
+          host.effect5({ticket:ticket5,record});
+          recordEffects([{voice:target,commands:[128|phrase,record[2]]}],'Effect requested');
+          return true;
+        }
         const oneShot=earlyOki ? undefined : slots.oneShotRequest(target,phrase,{attenuation,...settings});
         const commands=slots.effect(target,phrase,{attenuation,...settings});
         if (commands.length && earlyOki) clock.cancelOkiStart(target);
@@ -196,6 +207,11 @@ export function createSequenceApi(host) {
       },
       stopEffects(target) {
         requireDriver(true);
+        if(poll5){
+          if(target!==undefined)okiStopByte(target);
+          host.effect5({ticket:ticket5,target});
+          return;
+        }
         const commands=slots.stop(target);
         if (target && earlyOki) clock.cancelOkiStart(target);
         sendEffects([{voice:target,commands}],'Stop effect',target===undefined && state==='ended');

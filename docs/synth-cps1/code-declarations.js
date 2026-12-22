@@ -23,13 +23,13 @@ interface Cps1Fade {command:0xf8|0xf9|null;speed:number;active:boolean;phase:num
 interface Cps1Song {
   /** 4.25 driver mode. $F8 fade in, $F9 fade out, speed 0 cancels. */
   fade(command:0xf8|0xf9,speed:number):Cps1Fade;
-  /** 2.00, 3.50 and 4.25 driver slots. Returns true for immediate starts. */
+  /** Driver slots. In 5.x true means queued. Check getState().effects5 for confirmed ownership. */
   effect(voice:1|2|3|4,phrase:number,options?:{priority?:number;loop?:boolean;attenuation?:number}):boolean;
   stopEffects(voice?:1|2|3|4):void;
   play():Promise<void>; pause():void; resume():void; stop():void; reset():void;
   step():Promise<Cps1Frame|null>;
   stepInstruction():Promise<Cps1Frame|null>;
-  getState():{fade?:Cps1Fade;oki?:{savedBusyMask:number|null;busyMask:number;effectMask:number;slots:{priority:number;pending?:boolean;active:Cps1Effect|null;saved:Cps1Effect|null}[]};tick:number|null;status:string;ended:boolean;fault:{slot:string;pc:number;message:string}|null;tracks:Partial<Record<Cps1Slot,Cps1TrackState>>};
+  getState():{effects5?:Cps1Effect[];fade?:Cps1Fade;oki?:{savedBusyMask:number|null;busyMask:number;effectMask:number;slots:{priority:number;pending?:boolean;active:Cps1Effect|null;saved:Cps1Effect|null}[]};tick:number|null;status:string;ended:boolean;fault:{slot:string;pc:number;message:string}|null;tracks:Partial<Record<Cps1Slot,Cps1TrackState>>};
   getTrace():{tick:number;timeMs:number;slot:Cps1Slot|'MSM6295'|'Driver';pc:number|null;mnemonic:string;writes:Cps1Write[];commands:number[]}[];
 }
 declare const cps1: {sequence:{

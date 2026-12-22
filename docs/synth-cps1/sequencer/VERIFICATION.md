@@ -6599,7 +6599,11 @@ same 25 scans separately.
 [ROM-free tests](../oki5.test.mjs) exercise the same transitions.
 Use `requestEffect(record)` for a direct command, `updateTracks()` once
 before the music pass, `request()` for a music NOTE and `scan(busy)`
-for a status scan. This is a low-level comparison API. The Sequencer
-panel and Code transport still play 5.x music only. Host command queue
+for a status scan. This is a low-level comparison API. The [Sequencer and Code](README.md#trigger-an-effect-over-5x-music)
+send direct records to the audio worklet. Integration tests cover
+priority rejection, pause, selective stop, BGM recovery, natural
+completion and scheduled END on the preview chip. The preview checks
+for released owners before a music request and every eight scans
+during rests. Stop effects and END cleanup are preview policies. Host command queue
 timing, simultaneous effect songs, other repeat values and malformed
 voice masks remain unverified.

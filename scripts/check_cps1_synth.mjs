@@ -452,11 +452,22 @@ try {
   for(const version of ['5.00','5.02']){
     await page.selectOption('#seqVersion',version);
     await page.check('#seqDriverOki');
-    assert.ok(await page.locator('#seqEffects').isHidden());
-    assert.ok(await page.locator('#seqOkiVoice').isHidden());
+    assert.ok(await page.locator('#seqEffects').isVisible());
+    assert.ok(await page.locator('#seqOkiVoice').isVisible());
     await fillSequence(['TRACK OKI3','VOL 8','NOTE 12, 1','END'].join('\n'));
     await page.click('#seqStep');
     assert.match(await page.textContent('#seqTrace tbody'),/Queued · Phrase \$0B · Select \$8B · Start \$40/);
+    await page.selectOption('#seqOkiVoice','3');
+    await page.selectOption('#seqPhrase','1');
+    await page.fill('#seqPriority','6');
+    await page.check('#seqLoop');
+    await page.click('#seqTrigger');
+    await page.waitForFunction(()=>document.querySelector('#seqOwners').textContent.includes('V3 · #1 P6'));
+    await page.fill('#seqPriority','5');
+    await page.click('#seqTrigger');
+    await page.click('#seqStopEffects');
+    await page.waitForFunction(()=>document.querySelector('#seqOwners').textContent==='No effects');
+    await page.uncheck('#seqLoop');
     await page.uncheck('#seqDriverOki');
     assert.ok(await page.isVisible('#seqFmBank'));
     await page.selectOption('#seqFmTable','demo');
@@ -942,6 +953,17 @@ try {
     for(let i=0;i<40 && !magic.getTrace().some(e=>e.mnemonic==='Effect restart');i++) await sleep(0.05);
     if(!magic.getTrace().some(e=>e.mnemonic==='Effect restart')) throw Error('Missing 3.50 restart');
     magic.stop();
+    for(const version of ['5.00','5.02']){
+      const late=cps1.sequence.create({OKI1:[['VOL',8],['NOTE',12,1],['END']]},{version,okiMode:'driver'});
+      await late.step();
+      late.effect(1,1,{priority:7,loop:true});
+      for(let i=0;i<40 && !late.getState().effects5.length;i++)await sleep(0.05);
+      if(late.getState().effects5[0]?.priority!==7)throw Error('Missing 5.x effect owner');
+      late.stopEffects(1);
+      for(let i=0;i<40 && late.getState().effects5.length;i++)await sleep(0.05);
+      if(late.getState().effects5.length)throw Error('Stale 5.x effect owner');
+      late.stop();
+    }
     const drum = await cps1.sequence.load(bytes);
     await drum.play();
   `);

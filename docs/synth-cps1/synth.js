@@ -385,6 +385,7 @@ async function handleSequence(id, data) {
     } else if (action === 'stop') stopCodeSequence(data.at);
     else if (action === 'finishFm') codeAudio.finishFm(data.at);
     else if (action === 'pause') codeAudio.pause(data.paused);
+    else if (action === 'effect5' && codePorts) codePorts.oki.postMessage({commands:[],effect5:data.effect5});
     else if (action === 'write' && codePorts) {
       const at=codeAudio.frame(data.at,data.writes,data.okiIdleGap);
       if (data.writes.length) postFmSequence(codePorts.fm,data.writes,at,data.commands,data.at,data.tiedLead);
