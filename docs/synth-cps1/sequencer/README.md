@@ -1,6 +1,6 @@
 # CPS1 Sound Driver / Sequencer V2
 
-Start with [what works and what remains](TODO.md). The [ROM-independent tasks](TODO.md#next-work-without-a-game-rom) cover editor and inspection improvements. The [driver capture plan](TODO.md#next-driver-captures) lists experiments that need an identified driver.
+Start with the [preview checklist](TODO.md#preview-completion-criteria), [opcode coverage](TODO.md#interpreter-coverage) and [driver comparisons](TODO.md#driver-evidence).
 
 Choose a score under **Files → sequences/** or use **New sequence…**. Right-click a file to duplicate, rename or delete it. Drop a UTF-8 .seq file into Files to import it. **Auto apply** follows the Files setting. With it off, use Cmd/Ctrl+S to save the current score or **Discard** to restore the saved text. Cassette export includes current source text, comments and the active sequence path. For text scores the driver version and audition controls are session settings.
 

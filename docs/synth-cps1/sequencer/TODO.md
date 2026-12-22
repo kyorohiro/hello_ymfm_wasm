@@ -1,5 +1,22 @@
 # Sequencer work list
 
+## Preview completion criteria
+
+Close the preview when the following checks pass. Reopen a driver investigation for a reproducible score, a mismatched trace or a new feature that depends on the distinction.
+
+1. Every leading byte has a defined result for each supported revision. Unsupported bytes preserve the fault PC. See [coverage](#interpreter-coverage).
+2. The [editor and transport checks](#editor-and-transport) cover creation, editing, stepping, playback, monitoring, binary inspection, export and cassette recovery.
+3. The packaged browser app runs from its own index with the six original scores and the learning material. The automated checks exercise FM and OKI playback. No game ROM is required.
+4. The [driver evidence](#driver-evidence) identifies the revision and conditions for each comparison. Cycle-exact scheduling, arbitrary board banking and a host port emulator remain outside this preview.
+
+From the repository root with Playwright Chromium installed, run:
+
+```sh
+python3 -B scripts/check_cps1_preview.py
+```
+
+This runs Node and Python tests, builds a temporary Web ZIP, checks local Markdown file links and score contents, and runs Chromium against the unpacked app with the CDN blocked. Set `MONACO_MIN` to the absolute path of Monaco 0.52.2's `min` directory to repeat the browser pass with the full editor. No release is published.
+
 ## What can ship in the preview
 
 The interpreter executes score bytes. The audition translates a subset of those events into chip writes. Neither a passing synthetic test nor an ordered VGM match proves the original driver used that translation. The [opcode inventory](OPCODES.md) and [verification log](VERIFICATION.md) record the evidence separately.
@@ -23,11 +40,11 @@ The [one-step inventory](../track.test.mjs) checks 256 leading bytes for each of
 | 26 controls in 2.00, 27 in 3.50 and 4.25, 32 in 5.00 and 5.02 | Execute a control or store its operands | Tie and portamento playback applies to 2.00, [3.50](VERIFICATION.md#magic-sword-350-fm-pitch), 4.25 and [5.x](VERIFICATION.md#fm-gates-and-slides-in-500-and-502) FM. 2.00 skips a literal. [4.25 TL_BIAS](VERIFICATION.md#sf2ce-operator-level-bias) affects FM NOTE levels. 4.25 applies MASTER_VOL to FM carriers and Driver slots OKI starts. |
 | Outside the table: 6 in 2.00 ($1A–1F), 5 in 3.50 and 4.25 ($1B–1F), none in 5.x | Disassembly preserves raw bytes. Execution faults at the original PC without changing track state. | 5.x software vibrato updates FM pitch during waits. |
 
-Evidence levels are separate. [VGM observations](VERIFICATION.md) establish emitted register sequences. [Synthetic Z80 programs](VERIFICATION.md#external-mame-bus-capture) check the comparison tools and selected chip behavior. No original driver revision has a matched score, RAM and chip trace yet. The eleven synthetic fixtures do not close the six driver experiments below.
+Evidence levels are separate. [VGM observations](VERIFICATION.md) establish emitted register sequences. [Synthetic Z80 programs](VERIFICATION.md#external-mame-bus-capture) check the comparison tools and selected chip behavior. The [original audio CPU runs](VERIFICATION.md#audio-rom-comparison) use controlled inputs. An individual match only covers the recorded revision, state and outputs.
 
-## Next work without a game ROM
+## Editor and transport
 
-Work in this order. Each item should include a test and a short example using an original score.
+These checks use original scores.
 
 - [x] **1. Explain silent events in the editor.** Show the difference between an operand update, a proposed register write and a dispatched write. Cover MASTER_VOL, tied notes, nonzero PORTAMENTO, an FM note without an initialized patch and an empty OKI phrase. Compare the event view with the write monitor and Code trace. [Results](VERIFICATION.md#track-inspection-and-dispatch)
 - [x] **2. Expose decoded track state.** Add a compact optional view for the selected track. Show octave, tie and duration flags, gate factor, transposes, bend, portamento, raw volume, pan and master operand. Distinguish unset from zero. Demonstrate changes across Step instruction, Step tick and Reset. [Example](README.md#inspect-a-track-and-its-writes)
@@ -37,18 +54,18 @@ Work in this order. Each item should include a test and a short example using an
 
 For each driver experiment, an existing private trace can substitute for running the original locally if it identifies the revision and includes the necessary inputs and observations. Keep ROMs, samples and full commercial traces outside the repository.
 
-## Next driver captures
+## Driver evidence
 
-The [external MAME capture path](VERIFICATION.md#external-mame-bus-capture) passed an original Z80 fixture. Continue the [two audio ROM captures](VERIFICATION.md#audio-rom-comparison). [TL timing measured](VERIFICATION.md#note-levels). Examine the repeated OKI writes on 4.25 and trace IX-relative RAM counters on both builds. Follow the [capture procedure](VERIFICATION.md#reference-verification) and retain a baseline with one FM note, one OKI request and one loop. Record the score PC as well as the Z80 PC, raw operands, update boundaries and ordered writes. Change one input at a time. Do not extend one revision's result to another without a matching trace.
+The six original investigations have comparison data. The linked reports preserve the scope and exceptions. For new regressions, use the [reference procedure](VERIFICATION.md#reference-verification) with the same driver version, input and starting state.
 
-| Priority | Experiment | Evidence needed to change playback |
+| ID | Experiment | Measurements |
 | --- | --- | --- |
-| 1 | $08 INSTR followed by the same record, then a different one | Record address, prior channel state, every YM address/data pair and busy waits. Distinguish unchanged writes from capture omissions and check KF at the next attack. |
-| 2 | $01 tie off/on with same and changed notes, then $0D zero/nonzero in both directions | Log target and current pitch, gate, KC/KF and key masks through release. Include fractional endpoints and the first update after Key Off. |
-| 3 | $05 tempo, $06 gate, packed events, loops and END | Measure IRQ and accumulator carry, gate zero/underflow, simultaneous ready tracks, loop count zero and final release. |
-| 4 | $07 volume, $0C bend, $18 pan, $1A master outside 2.00 | Compare carrier and modulator TL, pitch borrow and effect on held notes. Separate FM and OKI. |
+| 1 | Instrument loads | [Attack programming order](VERIFICATION.md#instrument-programming-order-and-attack-kf), [changes during ties](VERIFICATION.md#instrument-changes-during-ties) and [hardware LFO](VERIFICATION.md#hardware-lfo-on-instrument-load) |
+| 2 | Tie and portamento | [Key timing](VERIFICATION.md#fm-tie-and-glide-timing) and [fractional endpoints](VERIFICATION.md#fractional-portamento) |
+| 3 | Tempo, gate, loops and END | [Counter slots](VERIFICATION.md#original-loop-counters), [gate updates](VERIFICATION.md#fm-gate-updates) and [tempo across loop exits](VERIFICATION.md#tempo-changes-across-loop-breaks-and-fm-track-ends) |
+| 4 | Volume, bend, pan and master | [FM pitch](VERIFICATION.md#fm-pitch-range), [SF2CE FM master](VERIFICATION.md#sf2ce-fm-master-volume), [OKI levels](VERIFICATION.md#sf2ce-oki-volume) and the revision-specific results below |
 | 5 | [Upper opcode handlers](VERIFICATION.md#upper-control-tables-in-350-500-and-502) checked in 3.50 and 5.x | [5.x](VERIFICATION.md#fm-gates-and-slides-in-500-and-502) gates, ties, bend and slides matched 2,938 writes in 30 traces. [5.x software vibrato](VERIFICATION.md#software-vibrato-in-500-and-502) matched for FM waits, wrap and retrigger. [3.50 TL bias](VERIFICATION.md#magic-sword-350-attack-levels) matched for all eight algorithms. [3.50 FM master](VERIFICATION.md#magic-sword-350-master-volume) matched in both contexts. [3.50 OKI](VERIFICATION.md#magic-sword-350-oki-starts) matched for attenuation, injected ownership masks and repeated starts. [Direct effects](VERIFICATION.md#magic-sword-350-direct-effects) matched on all four slots with prescribed busy bits. [3.50 FM pitch](VERIFICATION.md#magic-sword-350-fm-pitch) matched 910 writes across ten traces. [5.x FM](VERIFICATION.md#fm-instruments-and-levels-in-500-and-502) matched 12,840 writes across all algorithms and both 256-value volume sweeps. [5.x OKI music](VERIFICATION.md#oki-music-slots-in-500-and-502) matched 2,114 bytes under prescribed busy transitions. [5.x direct effect priority](VERIFICATION.md#direct-oki-effect-priority-in-500-and-502) matched 200 states and 184 bytes in the low-level model. [5.x direct effects](README.md#trigger-an-effect-over-5x-music) connected to Sequencer and Code. [5.x host fades](VERIFICATION.md#host-fades-in-500-and-502) matched 32 states, 928 FM writes and 44 OKI bytes. [Paired 5.x OKI tracks](VERIFICATION.md#paired-oki-music-and-effect-sequences-in-500-and-502) matched 96 snapshots and 136 bytes. [Paired 5.x FM tracks](VERIFICATION.md#paired-fm-music-and-effect-sequences-in-500-and-502) matched 192 snapshots and 2,768 writes. [Mixed priority scores](VERIFICATION.md#mixed-priority-effects-in-500-and-502) matched 16 cases with FM and OKI tempo changes. [Overlapping sequence triggers](VERIFICATION.md#overlapping-priority-sequences-in-500-and-502) matched 16 cases with independent priorities. [Direct OKI interruption](VERIFICATION.md#direct-oki-interruption-of-a-mixed-sequence) matched 16 cases including delayed priority release. [Timer B](VERIFICATION.md#timer-b-and-irq-cadence-in-500-and-502) measured and applied for 5.x. [OKI bus timing](VERIFICATION.md#oki-command-spacing-and-delayed-scans-in-500-and-502) applied to play and export. Predicting stalls from driver workload and cross-worklet delivery near a track boundary remain open. |
-| 6 | Overlap BGM and effects, then repeat a busy phrase | Capture logical owner, status reads, stop/start bytes, attenuation and board bank latches while voices remain active. |
+| 6 | Overlap BGM and effects, then repeat a busy phrase | [SF2CE ownership](VERIFICATION.md#sf2ce-bgm-and-effect-ownership), [busy retries](VERIFICATION.md#oki-retries-on-busy-and-idle-voices) and [5.x host bursts](VERIFICATION.md#host-bursts-in-500-and-502). [Z80 program banking](VERIFICATION.md#banked-branches) does not imply sample bank switching. |
 
 The pitch, modulation, spacing and OKI allocation surveys are offline experiments. Keep unresolved commands guarded. A new model needs a driver-linked prediction and an independent trace to test it.
 
@@ -62,7 +79,7 @@ The pitch, modulation, spacing and OKI allocation surveys are offline experiment
 | Record the standard CPS1 audio bus | [MAME 0.289 synthetic run](VERIFICATION.md#external-mame-bus-capture) | Lua taps, bus importer and ordered comparison | 161 accesses, 80 matched writes, 38 samples timing difference. [Timer B fixture](VERIFICATION.md#timer-b-and-score-reads-in-fixed-rom) verified four vector visits and five score reads. [Score PCs observed on two builds](VERIFICATION.md#audio-rom-comparison). RAM and IRQ comparison pending |
 | Compare Wait, Gate and Tempo | [MAME work RAM procedure](VERIFICATION.md#work-ram-and-track-counters) | Configurable post-tick store and vector spacing | Synthetic FM1 matched 10 ticks over 16 vector visits. Identify actual field addresses and tick boundary per driver revision |
 | 5.00 and 5.02 $00, $02–04, $09 | [Packed flags](VERIFICATION.md#packed-note-flags-in-500-and-502) | Combined duration flags, octave and note state | 2,560 isolated FM1 and OKI1 cases matched. [Zero waits](VERIFICATION.md#zero-waits-in-500-and-502) matched 208 timed fetches and 660 writes at four constant tempos. [Music TEMPO changes](VERIFICATION.md#music-tempo-across-zero-waits) matched 16 paired runs. |
-| 5.00 and 5.02 host $FA | [Music tempo adjustment](VERIFICATION.md#music-tempo-adjustment-fa) | Code API and music countdowns | All 256 arguments and clearing after 255 checked. [Mid-pass delivery](VERIFICATION.md#live-host-tempo-adjustment) checked with FM1 and OKI1 at raw 100 and 0. Queue bursts remain unverified. |
+| 5.00 and 5.02 host $FA | [Music tempo adjustment](VERIFICATION.md#music-tempo-adjustment-fa) | Code API and music countdowns | All 256 arguments and clearing after 255 checked. [Mid-pass delivery](VERIFICATION.md#live-host-tempo-adjustment) checked with FM1 and OKI1 at raw 100 and 0. [Host bursts](VERIFICATION.md#host-bursts-in-500-and-502) checked at all eight IRQ offsets and across ring wrap. Port timing is outside the live API. |
 | 3.50, 5.00 and 5.02 $0E–16 | [FM1 and OKI1](VERIFICATION.md#branch-reads-in-350-500-and-502) | Absolute and relative 16-bit branches, counter reuse, conditional operand reads | 600 snapshots and 2326 reads matched. Counts 0 and 255 checked over four notes. |
 | Compare track order, next PC and LOOP counters | [Two-track Z80 fixture](VERIFICATION.md#track-order-and-loop-counters) | Per-track RAM markers and optional loop slots 0–3 | Synthetic FM1 and FM2 matched 13 ticks. Original driver order, zero counts and LOOP_BREAK pending |
 | SF2CE shared MASTER_VOL on FM attacks | [Original Z80 comparison](VERIFICATION.md#sf2ce-fm-master-volume) | Carrier TL in slot order | 19 cases, 41,616 matched writes. See the tie and fade measurements below. |
@@ -143,7 +160,7 @@ The pitch, modulation, spacing and OKI allocation surveys are offline experiment
 | Inspect assembled song bytes and fetched instructions | Assembler image and decoder | Addressed hex viewer and per-event bytes | Browser checks compare duet bytes at the FM1 entry and distinguish gate expiry |
 | Add chip monitors and write monitor | Dispatched FM writes and renderer OKI snapshots | Monitor tabs and source-linked history | [Browser playback, pause and step](VERIFICATION.md#sequencer-monitors) |
 | Monaco language support | Assembler syntax and selected tables | Highlighting, parameter help, scoped completions and first error | [Completion tests](../sequence-language.test.mjs) and browser checks |
-| Edit sequences in Files and round-trip Cassette | UTF-8 .seq source | Project tree, picker, drafts and three original scores | Browser edits and archive round-trip, assembler tests |
-| Package the original demo scores | Three original .seq files | Web ZIP assembled locally | [Package check](VERIFICATION.md#event-view-and-package-checks). Publication is separate |
+| Edit sequences in Files and round-trip Cassette | UTF-8 .seq source | Project tree, picker, drafts and six original scores | Browser edits and archive round-trip, assembler tests |
+| Package the original demo scores | Six original .seq files | Web ZIP assembled locally | [Package check](VERIFICATION.md#event-view-and-package-checks). Publication is separate |
 
 Track unresolved commands individually as observations arrive. Record hardware or ROM confirmation separately from passing a synthetic test.

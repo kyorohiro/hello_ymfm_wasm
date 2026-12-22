@@ -38,7 +38,7 @@ def harness(entry, late, cases):
     return code
 
 
-def capture(root, game, code, payload, lua, *, fm5=None, scan5=False, tracks5=False, fade5=False):
+def capture(root, game, code, payload, lua, *, fm5=None, scan5=False, tracks5=False, fade5=False, seconds=1):
     member = PROFILES[game][0]
     with zipfile.ZipFile(root/(game+'.zip')) as archive:
         data = archive.read(member)
@@ -77,7 +77,7 @@ def capture(root, game, code, payload, lua, *, fm5=None, scan5=False, tracks5=Fa
         script = Path(tmp)/'check.lua'
         script.write_text(lua)
         result = subprocess.run(['mame',game,'-noreadconfig','-rompath',tmp,
-            '-bench','1','-autoboot_delay','0','-autoboot_script',str(script)],
+            '-bench',str(seconds),'-autoboot_delay','0','-autoboot_script',str(script)],
             cwd=tmp,text=True,capture_output=True,env=dict(os.environ, SDL_VIDEO_DRIVER="dummy"),timeout=40)
         if result.returncode:
             raise RuntimeError(result.stderr[-600:])

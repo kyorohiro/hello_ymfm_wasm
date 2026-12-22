@@ -7170,3 +7170,41 @@ increments per run, copies to both slots, queue insertions, offset writes,
 stream byte reads and YM2151 KC/KF/key writes. The comparison uses pass
 numbers. It excludes CPU cycle offsets, OKI busy status and command bus
 timing, multiple pending host commands and browser scheduling latency.
+
+## Host bursts in 5.00 and 5.02
+
+Run from the repository root with local qtono2j and megaman archives and MAME.
+
+```sh
+python3 -B scripts/probe_cps1_host_burst5.py "$ROM_DIR"
+node --test scripts/cps1_host_burst5.test.mjs
+```
+
+The probe supplies synthetic port values and a private scratch table of original
+effect records to the Z80 driver. It observes ring cursor writes, dequeued bytes
+and music state every eight Timer B interrupts. The offline JS predictor
+uses the Synth tempo, fade and effect priority implementations. All 16 runs
+matched through IRQ 528, including 1,072 music snapshots. No 68000 game
+logic, real sample completion or busy music tracks were simulated here.
+
+- 5.00 accepts changes of the command byte at $F008, ignoring $FF. 5.02
+  latches the first non-$FF command at $F00A and commits it on return to $FF.
+  Holding the input active for FA/13, FA/255, F9/127 before idle delivered
+  FA/13 and F9/127 on 5.00, only FA/13 on 5.02.
+- With one idle IRQ after each command, the host loop consumed one pair at
+  IRQ 2, 6, 10 and so on. For FA arguments 13, 255, 0 at offsets 0 through 7
+  after the previous music pass, the next raw increment (base 100) was
+  969/969/144/144/144/144/100/100 on 5.00 and
+  969/144/144/144/144/100/100/100 on 5.02.
+- The same eight blocks included F9/127, F8/255, F9/0, F8/1. Fade phase
+  and direction matched after advancing once per host poll, including empty
+  polls. With OKI status held at 15, each voice received priorities
+  128, 127, 128, 255. The lower request left the previous selection intact.
+- Starting on IRQ 1 at twice the drain rate, bursts of 125 through 130
+  yielded 125, 126, 63, 64, 65 and 66 reads respectively. At 127 the write
+  cursor caught the read cursor. Entries 64 through 127 went unread.
+  This threshold depends on timing and starting occupancy.
+
+The live Code API applies calls directly. Port handshakes and ring loss are
+only modeled in the test. Reopen this investigation if adding a raw host
+input API or if a song trace demonstrates a playback difference.

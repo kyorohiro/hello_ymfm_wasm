@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: BSD-3-Clause
 import {execFileSync} from 'node:child_process';
 import {cp, link, mkdir, mkdtemp, readFile, rm, writeFile} from 'node:fs/promises';
-import {dirname, join} from 'node:path';
+import {dirname, join, posix} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {copyReadableModules} from './copy_readable_modules.mjs';
 
@@ -21,7 +21,7 @@ try{
     await mkdir(dirname(join(web,destination)),{recursive:true});
     await cp(join(root,source),join(web,destination),{recursive:true});
   }
-  for(const path of ['playground/samples/sonic-pi','synth-cps1/README.md','synth-cps1/sequencer/duet.seq',
+  for(const path of ['playground/samples/sonic-pi','synth-cps1/sequencer/duet.seq',
     'synth-cps1/sequencer/bass-and-drums.seq','synth-cps1/sequencer/fm-bend.seq','synth-cps1/sequencer/oki-hit.seq','synth-cps1/sequencer/fm-hit.seq',
     'synth-cps1/sequencer/mixed-hit.seq','synth-cps1/examples','tetorica_cps1_synth.webp',
     'generated/ym2151_wasm.js','generated/ym2151_wasm.wasm','playground/tetorica-playground-globals.d.ts',
@@ -33,6 +33,19 @@ try{
   await copy('third_party/tetorica-soundchip-native/LICENSE','licenses/tetorica-soundchip-native/LICENSE');
   await copy('third_party/tetorica-soundchip-native/vendor/ymfm/LICENSE','licenses/ymfm/LICENSE');
   await copy('packages/virtual-files/LICENSE','licenses/virtual-files/LICENSE');
+  // Keep the learning material usable offline. Link development-only sources
+  // to the repository instead of bundling probes and test harnesses.
+  for(const name of ['README.md','REFERENCES.md','sequencer/README.md',
+    'sequencer/OPCODES.md','sequencer/VERIFICATION.md','sequencer/TODO.md']){
+    const file='synth-cps1/'+name;
+    const markdown=await readFile(join(root,'docs',file),'utf8');
+    const linked=markdown.replace(/\]\(([^)#\s]+)/g,(match,target)=>{
+      if(!target.startsWith('../../../') && !target.endsWith('.test.mjs'))return match;
+      const source=posix.join('docs',posix.dirname(file),target);
+      return '](https://github.com/kyorohiro/hello_ymfm_wasm/blob/main/'+source;
+    });
+    await writeFile(join(web,file),linked);
+  }
   const html=(await readFile(join(root,'docs/synth-cps1/index.html'),'utf8'))
     .replace('href="../index.html"','href="https://kyorohiro.github.io/hello_ymfm_wasm/"');
   await writeFile(join(web,'synth-cps1/index.html'),html);
