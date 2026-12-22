@@ -11,10 +11,10 @@ oki.play(0, 0, 2);
 await sleep(0.25);
 opm.keyOff(0);
 oki.stop(0);`;
-export const codeExample=`const song = await cps1.sequence.load('/sequences/duet.seq');
-await song.play();
+export const codeExample=`const seq = await cps1.sequence.load('/sequences/duet.seq');
+await seq.play();
 await sleep(0.45);
-console.log(song.getState());`;
+console.log(seq.getState());`;
 export const scoreExample=`TRACK FM1
     INSTR 0
     GATE 255
@@ -29,7 +29,7 @@ export function apiEntries(){
   const entries=[];
   let prefixes=[],help='';
   for(const line of types.split('\n')){
-    if(line.startsWith('interface Cps1Song '))prefixes=['song.'];
+    if(line.startsWith('interface Cps1Sequencer '))prefixes=['seq.'];
     if(line.startsWith('declare const cps1:'))prefixes=['cps1.sequence.'];
     if(line.startsWith('interface ChipTiming'))prefixes=['opm.','oki.'];
     if(line.startsWith('declare const opm:'))prefixes=['opm.'];
@@ -47,11 +47,13 @@ export function apiEntries(){
       const detail=timing && method[1]==='build'
         ? 'RecorderTime '+types.split('interface RecorderTime ')[1].split('interface OpmRecorder')[0].trim()+'\n'+recorder+' '+
           types.split('interface '+recorder+' extends RecorderTime ')[1].split('\n}')[0]+'\n}' : '';
-      entries.push({title:prefix+method[1],help,syntax:prefix+(timing?signature.replace(/\bB\b/g,recorder):signature),detail});
+      const group=prefix==='seq.'?'seq · Cps1Sequencer':prefix.slice(0,-1)||'Timing';
+      entries.push({group,title:prefix+method[1],help,syntax:prefix+(timing?signature.replace(/\bB\b/g,recorder):signature),detail});
     }
     help='';
   }
-  return entries;
+  const groups=['cps1.sequence','seq · Cps1Sequencer','opm','oki','Timing'];
+  return entries.sort((a,b)=>groups.indexOf(a.group)-groups.indexOf(b.group));
 }
 
 const hex=n=>'$'+n.toString(16).toUpperCase().padStart(2,'0');
@@ -80,12 +82,12 @@ export function durations(version){
 export const typeName='tetorica-cps1.d.ts';
 export const aiName='for-ai.md';
 export const intro='Use Code for JavaScript in a worker with top-level await. Use Sequencer for .seq text. Keep the two languages separate. The examples use the default cassette and driver 4.25.';
-export const numbering='opm uses channels 0–7 and oki uses voices 0–3. Sequence slots are FM1–FM8 and OKI1–OKI4. song is the result of cps1.sequence.create or await cps1.sequence.load.';
+export const numbering='opm uses channels 0–7 and oki uses voices 0–3. Sequence slots are FM1–FM8 and OKI1–OKI4. seq is a local variable holding the Cps1Sequencer returned by cps1.sequence.create() or await cps1.sequence.load().';
 export const notation='Use ;; for comments and put labels on separate lines. NOTE takes a pitch code and a duration selector, not MIDI pitch and ticks. Duration selectors 1–7 index the rows below in ticks. Zero waits have driver-specific timing.';
 export function aiGuide(){
   const block=(lang,source)=>'\x60\x60\x60'+lang+'\n'+source.trimEnd()+'\n\x60\x60\x60';
   const lines=['# Tetorica CPS1 Synth',intro,numbering,
-    'Use only the declared globals. No DOM or imports. Host calls such as song.fade are JavaScript operations, not track opcodes. Use an explicit driver version when targeting a different revision.',
+    'Use only the declared globals. No DOM or imports. Host calls such as seq.fade are JavaScript operations, not track opcodes. Use an explicit driver version when targeting a different revision.',
     '## Play the chips directly',block('js',chipExample),'## Play a Files score in Code',block('js',codeExample),'## Sequencer',notation,block('text',scoreExample),
     '## Commands by driver revision'];
   const rows=new Map();

@@ -456,3 +456,4 @@ main:has(#referenceSong:not([hidden])) .output canvas {height:48px;margin:.25rem
 @container (max-width:39rem) {
   .ref-panel {flex-basis:100%;max-width:none;margin-left:0}
 }
+.ref-panel h3 {font-size:.84rem;color:var(--deep-green);margin:.7rem .2rem .15rem}

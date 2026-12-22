@@ -25,9 +25,14 @@ export function referencePanel(toggle,panel,{title,entries,start,openTypes,copyG
       first.append(node('summary','Getting started'),node('p',start().help),node('pre',start().example));
       list.append(first);
     }
+    let lastGroup;
     for(const row of rows){
       const {title,tag,syntax,help,detail,bytes}=row;
-      if(q && ![syntax,help,tag,detail,...bytes??[]].join(' ').toLowerCase().includes(q))continue;
+      if(q && ![row.group,syntax,help,tag,detail,...bytes??[]].join(' ').toLowerCase().includes(q))continue;
+      if(row.group && row.group!==lastGroup){
+        list.append(node('h3',row.group));
+        lastGroup=row.group;
+      }
       const entry=node('details'),summary=node('summary',title);
       if(tag)summary.append(node('small',tag));
       entry.append(summary,node('pre',syntax),node('p',help));

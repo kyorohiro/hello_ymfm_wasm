@@ -51,17 +51,19 @@ The config records SHA-256 fingerprints. For custom inputs add local file paths 
 
 ### JavaScript in Code
 
+`cps1.sequence.build()` assembles score bytes. `create()` and `load()` return a `Cps1Sequencer` that holds playback state and the register trace. The examples assign it to a local variable named `seq`. Existing scripts can keep their own variable names.
+
 Open [examples/sequence.js](../examples/sequence.js) and press Run. The example loads the current Files text, including unsaved edits. Look in the browser console for the state and trace.
 
 ```js
-const song = await cps1.sequence.load('/sequences/duet.seq');
-await song.play();
+const seq = await cps1.sequence.load('/sequences/duet.seq');
+await seq.play();
 await sleep(0.45);
-song.pause();
-console.log(song.getState().tracks.FM1);
-await song.step();
-console.table(song.getTrace());
-song.resume();
+seq.pause();
+console.log(seq.getState().tracks.FM1);
+await seq.step();
+console.table(seq.getTrace());
+seq.resume();
 ```
 
 Build an original song image with the same assembler used by the Sequencer editor. Each key selects a track slot. Each array is one instruction or label.
@@ -71,14 +73,14 @@ const bytes = cps1.sequence.build({
   FM1: [['INSTR', 0], ['riff:'], ['NOTE', 13, 1], ['LOOP', 0, 1, 'riff'], ['END']],
   OKI1: [['REST', 1], ['INSTR', 1], ['NOTE', 12, 1], ['END']]
 });
-const song = await cps1.sequence.load(bytes);
-await song.play();
+const seq = await cps1.sequence.load(bytes);
+await seq.play();
 ```
 
 - `build` also accepts a complete score string. `create(sourceOrBytes, options)` returns a player synchronously. `load(pathOrBytes, options)` resolves Files paths asynchronously. Supply a mapped song image as a Uint8Array with the same version and base used for assembly. Defaults are version `'4.25'`, base 0x4000 and headerAddress equal to base.
 - Use raw FM records for the selected revision (2.00 through 5.02) in `fmInstrumentTable`. The `okiInstrumentTable` option uses V4.25 records. `sampleBank` accepts a sample ROM as a Uint8Array or, with load, a Files bank path. The defaults are the original duet banks, OKI voice 1 and attenuation 1. Use `voice` (1–4) and `attenuation` (0–15) to change audition routing. These settings are independent of the Sequencer panel.
-- During normal Sequencer and Code playback, [END lets active MSM6295 samples finish](VERIFICATION.md#adpcm-track-end-and-one-shot-tails). A song can report `ended` while the last sample is still audible. In 2.00, 3.50 and 4.25 driver mode, [looping effects continue after END](VERIFICATION.md#looping-effects-after-music-end). Use Stop effects or `song.stopEffects()` to silence them. Stop, reset or starting another song on the same player cuts the tail. Manual stepping still silences the audition at the end.
-- Await `play()` to start. Playback continues after the script returns. One Code song can be active at a time. `pause()` freezes both chip renderers. `await song.step()` advances one logical tick across all tracks while paused or idle. The paused renderers remain frozen until `resume()`. Step returns null at end. `stop()` silences the player and preserves inspection data until the next start. `reset()` also clears the trace and rewinds. The Code Stop button ends the worker.
+- During normal Sequencer and Code playback, [END lets active MSM6295 samples finish](VERIFICATION.md#adpcm-track-end-and-one-shot-tails). A sequencer can report `ended` while the last sample is still audible. In 2.00, 3.50 and 4.25 driver mode, [looping effects continue after END](VERIFICATION.md#looping-effects-after-music-end). Use Stop effects or `seq.stopEffects()` to silence them. Stop, reset or starting another song on the same player cuts the tail. Manual stepping still silences the audition at the end.
+- Await `play()` to start. Playback continues after the script returns. One Code sequencer can be active at a time. `pause()` freezes both chip renderers. `await seq.step()` advances one logical tick across all tracks while paused or idle. The paused renderers remain frozen until `resume()`. Step returns null at end. `stop()` silences the player and preserves inspection data until the next start. `reset()` also clears the trace and rewinds. The Code Stop button ends the worker.
 - `getState()` snapshots the score and transport. `getTrace()` returns up to 1024 recent groups of FM writes and OKI commands with their tick, nominal elapsed milliseconds (`timeMs`), slot, PC and mnemonic. Pause and manual step time do not contribute to `timeMs`. It excludes transport cleanup. This is a trace of the preview engine. Timing uses the same approximate audition clock as the panel. Original driver IRQ timing remains open.
 
 ### Magic Sword 3.50 operator levels
@@ -178,14 +180,14 @@ The owner readout stays on #1 at 5 and switches to #2 at 6.
 on the next NOTE. Missed notes are discarded.
 
 ```js
-const song = cps1.sequence.create({
+const seq = cps1.sequence.create({
   OKI1: [['VOL', 8], ['NOTE', 12, 1], ['END']]
 }, {version: '5.02', okiMode: 'driver'});
-await song.step();
-song.effect(1, 1, {priority: 6, loop: true, attenuation: 2});
+await seq.step();
+seq.effect(1, 1, {priority: 6, loop: true, attenuation: 2});
 await sleep(0.5);
-console.log(song.getState().effects5);
-song.stopEffects(1);
+console.log(seq.getState().effects5);
+seq.stopEffects(1);
 ```
 
 In 5.x, true from `effect()` means the request was queued. The audio
@@ -210,7 +212,7 @@ voice, volume and rhythm. Use the adjacent priority field (1–127).
 Code can trigger a sequence on a running 5.x driver song.
 
 ```js
-song.triggerSequence({
+seq.triggerSequence({
   OKI1: [['TEMPO', 64], ['VOL', 8], ['NOTE', 2, 2],
          ['REST', 1], ['VOL', 6], ['NOTE', 3, 2], ['END']]
 }, 6);
@@ -218,7 +220,7 @@ song.triggerSequence({
 
 The first argument also accepts sequence text or a complete Uint8Array
 song image. Priority defaults to the nonzero header value or 1.
-Read `song.getState().effects5` for owners and their latest instruction
+Read `seq.getState().effects5` for owners and their latest instruction
 PC. The four effect tracks share a tempo separate from music. Higher
 or equal priority can replace individual tracks. Music keeps advancing
 and can take the slot on the same update as effect END.
@@ -230,16 +232,16 @@ For FM1–8 use the song's FM table. Select INSTR before NOTE and use
 VOL 0–127. Try this with the example table and bass-and-drums.seq.
 
 ```js
-song.triggerSequence({
+seq.triggerSequence({
   FM1: [['TEMPO', 48], ['INSTR', 1], ['VOL', 100], ['GATE', 192],
         ['OCTAVE', 4], ['NOTE', 13, 2], ['NOTE', 8, 2], ['END']]
 }, 6);
 ```
 
-Inspect `song.getState().fmEffects5` for active channels, priorities
+Inspect `seq.getState().fmEffects5` for active channels, priorities
 and PCs. BGM changes to the borrowed channel's instrument are remembered.
 END restores the latest instrument. The next BGM attack supplies levels
-and Key On. Use `song.stopEffects()` to release both kinds of effects.
+and Key On. Use `seq.stopEffects()` to release both kinds of effects.
 A numbered stop targets an OKI slot only.
 
 Use finite sequences of at most 4096 expanded instructions per trigger.
@@ -251,7 +253,7 @@ If FM1 has priority 7 and OKI1 has priority 6, triggering another
 FM1 + OKI1 effect at priority 6 restarts only OKI1. Its TEMPO changes
 also affect the continuing FM1. Commands on the rejected FM1 track do
 not run. See [overlapping sequences](VERIFICATION.md#overlapping-priority-sequences-in-500-and-502).
-A direct OKI effect (`song.effect` or **Trigger**) at equal or higher
+A direct OKI effect (`seq.effect` or **Trigger**) at equal or higher
 priority replaces that voice's sequence. Its pending TEMPO commands
 are discarded. The FM track continues. A lower priority direct request
 leaves the sequence running. See [direct interruption](VERIFICATION.md#direct-oki-interruption-of-a-mixed-sequence).
@@ -288,8 +290,8 @@ audition control. Fade remains specific to 4.25.
 The Code example below also works with `version:'2.00'`. Priority 0 can
 trigger a sample on a free slot but cannot reserve it against music or
 keep it looping. An accepted effect cancels a pending music start on that
-voice. Inspect `song.getState().oki.effectMask` for ownership and
-`song.getTrace()` for the actual command bytes. The 4.25 retry described
+voice. Inspect `seq.getState().oki.effectMask` for ownership and
+`seq.getTrace()` for the actual command bytes. The 4.25 retry described
 below does not run on 2.00.
 
 In 2.00, Sequencer and Code use the audio clock for repeated starts and for
@@ -326,8 +328,8 @@ To try a direct effect over BGM, enable Driver slots, press Step tick,
 select Effect voice 3 and sample 1, then check Loop and press Trigger.
 Try a higher Priority with Loop unchecked. The saved loop returns after
 the one-shot. Stop effects releases the slot. The next music NOTE can
-then claim it. Code exposes the same controls via `song.effect(3,1,
-{priority:4,loop:true})` and `song.stopEffects(3)`. This priority belongs
+then claim it. Code exposes the same controls via `seq.effect(3,1,
+{priority:4,loop:true})` and `seq.stopEffects(3)`. This priority belongs
 to one OKI slot, independently of the song header. Fades remain unavailable.
 See [direct effect ownership](VERIFICATION.md#magic-sword-350-direct-effects).
 See the [3.50 OKI measurements](VERIFICATION.md#magic-sword-350-oki-starts).
@@ -341,20 +343,20 @@ Step through tick 3. The effect owns V1, so the music skips its OKI1 note.
 next eligible attack. **Stop selected voice** also works on a music slot.
 Changing modes resets playback. Manual routing remains the default.
 
-A [tied NOTE blocked by an effect](VERIFICATION.md#oki-tie-during-effect-ownership) still arms the next tie. For example, if the effect blocks a tied note at tick 9 and ends before tick 12, the music can stay silent until tick 15. In Code, `song.getTrace()` distinguishes `NOTE skipped · effect` at 9 from `NOTE skipped · tie` at 12. Neither sends an OKI command. A tie does not restart the old sample.
+A [tied NOTE blocked by an effect](VERIFICATION.md#oki-tie-during-effect-ownership) still arms the next tie. For example, if the effect blocks a tied note at tick 9 and ends before tick 12, the music can stay silent until tick 15. In Code, `seq.getTrace()` distinguishes `NOTE skipped · effect` at 9 from `NOTE skipped · tie` at 12. Neither sends an OKI command. A tie does not restart the old sample.
 
 In Code, the same experiment uses the built-in kit and one physical voice.
 
 ```js
-const song = cps1.sequence.create({
+const seq = cps1.sequence.create({
   OKI1: [['REST', 1], ['INSTR', 1], ['NOTE', 12, 1], ['NOTE', 12, 1], ['END']]
 }, {version:'4.25', okiMode:'driver'});
-await song.step();
-song.effect(1, 11, {priority:1, loop:true});
-for (let i = 0; i < 3; i++) await song.step();
-console.log(song.getState().oki, song.getTrace());
-song.stopEffects();
-await song.play();
+await seq.step();
+seq.effect(1, 11, {priority:1, loop:true});
+for (let i = 0; i < 3; i++) await seq.step();
+console.log(seq.getState().oki, seq.getTrace());
+seq.stopEffects();
+await seq.play();
 ```
 
 - OKI1–4 use V1–4 respectively. **Effect attenuation** applies to manual
@@ -363,8 +365,8 @@ await song.play();
   (quietest accepted attack) before successive notes. A larger operand can
   skip a note without cutting off the previous sample. Inspect
   `okiAttenuation` on the NOTE returned by step (null means skipped by level).
-- Call `effect(voice, phrase, {priority, loop, attenuation})` on an active song.
-  Defaults are priority 1, one shot, and the song's attenuation. A true result
+- Call `effect(voice, phrase, {priority, loop, attenuation})` on an active sequencer.
+  Defaults are priority 1, one shot, and the sequencer's attenuation. A true result
   means the start was sent. A lower-priority loop may be saved for later.
   A higher-priority one-shot can interrupt a loop. Priority zero never repeats.
 - `stopEffects()` uses the ownership mask. `stopEffects(voice)` targets one
@@ -416,25 +418,25 @@ await song.play();
 
 ### BGM tempo adjustment in 5.00 and 5.02
 
-In Code, use the host command $FA on a song created with
+In Code, use the host command $FA on a sequencer created with
 `okiMode: 'driver'`. The argument is an unsigned byte, independent of
 the track's TEMPO operand. For example, 13 adds 44 units per update.
 
 ```js
-const song = cps1.sequence.create(`TRACK FM1
+const seq = cps1.sequence.create(`TRACK FM1
 TEMPO 100
 INSTR 0
 VOL 100
 NOTE 13, 4
 REST 3
 END`, {version:'5.02', okiMode:'driver'});
-song.setTempoAdjust(13);
-await song.play();
+seq.setTempoAdjust(13);
+await seq.play();
 ```
 
-Read `song.getState().musicTempo5` for `raw`, `adjust`, `offset` and
+Read `seq.getState().musicTempo5` for `raw`, `adjust`, `offset` and
 `effective`. Once TEMPO 100 executes, these are 100, 13, 44 and 144.
-Later TEMPO commands preserve the offset. Call `song.setTempoAdjust(0)`
+Later TEMPO commands preserve the offset. Call `seq.setTempoAdjust(0)`
 to clear it. Reset also clears it. During Code playback the next music
 pass uses the new adjustment for both chips. Even at TEMPO 0, a positive
 offset can advance the countdown without resetting the song. Clearing
@@ -451,9 +453,9 @@ effects keep their current level. A full sweep takes about 2.06 seconds
 at the preview clock. At speed 0, Fade in holds the gain and Fade out
 sets it to zero on the next update.
 
-In Code, call `song.fade(0xf9, 255)` for fade-out or
-`song.fade(0xf8, 128)` for fade-in after playback has started.
-Read `song.getState().fade.gain` for the multiplier in units of 1/256.
+In Code, call `seq.fade(0xf9, 255)` for fade-out or
+`seq.fade(0xf8, 128)` for fade-in after playback has started.
+Read `seq.getState().fade.gain` for the multiplier in units of 1/256.
 These are host commands. The sequence editor uses the track command
 table. See [Z80 measurements](VERIFICATION.md#host-fades-in-500-and-502).
 
@@ -474,22 +476,22 @@ same driver model as Code and do not add instructions to the sequence.
 
 ### SF2CE 4.25 playback fades in Code
 
-Start or step a 4.25 song in Driver slots mode before calling `song.fade`.
+Start or step a 4.25 song in Driver slots mode before calling `seq.fade`.
 Use $F9 to fade out and $F8 to fade in. Speed 1–255 advances the driver
 phase by that amount per update. Zero clears the fade. Larger values
 advance faster. The following example reverses direction during playback.
 
 ```js
-const song = cps1.sequence.create({
+const seq = cps1.sequence.create({
   FM1: [['TEMPO',256],['INSTR',0],['riff:'],['NOTE',13,1],['NOTE',17,1],['GOTO','riff']]
 }, {version:'4.25', okiMode:'driver'});
-await song.play();
-song.fade(0xf9, 255);
+await seq.play();
+seq.fade(0xf9, 255);
 await sleep(1);
-song.fade(0xf8, 128);
-console.log(song.getState().fade);
+seq.fade(0xf8, 128);
+console.log(seq.getState().fade);
 await sleep(2);
-song.stop();
+seq.stop();
 ```
 
 A repeated direction keeps the previous speed. A reversal changes speed
@@ -534,12 +536,12 @@ The helper returns null for an empty target set. Only the explicit write affects
 In Sequencer, open `duet.seq` and press Stop to rewind. Press **Step instruction** three times. With driver 4.25, tick 0 runs OKI1 REST, FM1 INSTR and FM1 NOTE in that order. The next press advances to OKI1 INSTR on tick 3. The register monitor still credits the intervening Key Off to tick 2. Manual stepping skips the elapsed listening time.
 
 ```js
-const song = await cps1.sequence.load('/sequences/duet.seq');
-const frame = await song.stepInstruction();
+const seq = await cps1.sequence.load('/sequences/duet.seq');
+const frame = await seq.stepInstruction();
 console.log(frame.instructions[0].pc, frame.tickComplete);
-console.log(song.getState().tracks.FM1.pc); // next PC
-await song.step(); // finish tick 0
-await song.play();
+console.log(seq.getState().tracks.FM1.pc); // next PC
+await seq.step(); // finish tick 0
+await seq.play();
 ```
 
 Each press executes one CPS1 score opcode across the active tracks. A single opcode can generate many register writes. This does not step Z80 machine instructions. While playing, pause first. A partial tick returns `tickComplete: false`. Step tick, Play or Resume finishes the remaining instructions before advancing time. The instruction limit applies across all steps within a tick. After END on all tracks the next step returns null.
@@ -878,7 +880,7 @@ TRACK FM1
     END
 ```
 
-Press **Step instruction** three times. FM1 now has octave 2 and master operand 0. The first NOTE has a pitch preview but no active patch, so **Register** is empty. Step through INSTR and the next NOTE to see the patch and pitch/key writes. MASTER_VOL 0 leaves the carriers at TL 127. Change it to 127 to hear the attack. The same distinction applies to the Code API. Compare a step's `fmPreview` with `song.getTrace()` for dispatched groups.
+Press **Step instruction** three times. FM1 now has octave 2 and master operand 0. The first NOTE has a pitch preview but no active patch, so **Register** is empty. Step through INSTR and the next NOTE to see the patch and pitch/key writes. MASTER_VOL 0 leaves the carriers at TL 127. Change it to 127 to hear the attack. The same distinction applies to the Code API. Compare a step's `fmPreview` with `seq.getTrace()` for dispatched groups.
 
 ### Inspect playback
 

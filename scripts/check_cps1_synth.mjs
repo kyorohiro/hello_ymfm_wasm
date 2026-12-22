@@ -152,7 +152,8 @@ try {
   assert.equal(await page.textContent('#seqHex pre mark'),'2D');
   await page.click('#codeMode');
   await page.click('#codeRefToggle');
-  await page.fill('#codeRef input','song.triggerSequence');
+  await page.fill('#codeRef input','seq.triggerSequence');
+  assert.match(await page.innerText('#codeRef'),/seq · Cps1Sequencer/);
   await page.click('#codeRef summary');
   assert.match(await page.innerText('#codeRef'),/mixed score/);
   const readReference=name=>readFile(new URL('synth-cps1/'+name,root),'utf8');
@@ -971,18 +972,18 @@ try {
   await page.selectOption('#codeFile','/index.js');
   const beforeSequence = await counts();
   await fillCode(`
-    const song = await cps1.sequence.load('/sequences/fm-bend.seq');
-    const first = await song.stepInstruction();
+    const seq = await cps1.sequence.load('/sequences/fm-bend.seq');
+    const first = await seq.stepInstruction();
     if(first.tickComplete || first.instructions.length!==1) throw Error('Expected one opcode');
-    await song.step();
-    await song.play();
-    song.pause();
+    await seq.step();
+    await seq.play();
+    seq.pause();
     await sleep(0.18);
-    if(song.getState().tick!==0) throw Error('Pause advanced');
-    await song.step();
-    if(song.getState().tick!==1 || !song.getTrace().length) throw Error('Missing step');
-    song.resume();
-    song.stop();
+    if(seq.getState().tick!==0) throw Error('Pause advanced');
+    await seq.step();
+    if(seq.getState().tick!==1 || !seq.getTrace().length) throw Error('Missing step');
+    seq.resume();
+    seq.stop();
     const bytes = cps1.sequence.build({OKI1:[['INSTR',1],['NOTE',12,1],['END']]});
     const driver = await cps1.sequence.load(bytes,{okiMode:'driver'});
     await driver.step();

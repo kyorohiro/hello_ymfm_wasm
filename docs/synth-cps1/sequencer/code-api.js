@@ -54,10 +54,10 @@ export function createSequenceApi(host) {
       clearTimeout(timer);
       effects5=[];fmEffects5=[];
       slots?.reset();
-      if (active === song || tail === song) {
+      if (active === seq || tail === seq) {
         report=null;
         active = null;
-        tail = Number.isFinite(endMs) ? song : null;
+        tail = Number.isFinite(endMs) ? seq : null;
         host.stop(endMs);
       }
       state = 'stopped';
@@ -74,11 +74,11 @@ export function createSequenceApi(host) {
     let generation = 0;
     async function acquire() {
       if (state === 'starting') throw Error('Sequence is starting');
-      if (active === song) return generation;
+      if (active === seq) return generation;
       active?.stop();
       if (tail) { tail=null; host.stop(); }
       if (state !== 'ready') reset();
-      active = song;
+      active = seq;
       if(poll5)ticket5='oki5-'+(++serial5);
       report = poll5 ? (ticket,busy,local)=>{
         if(ticket===ticket5 && local?.fmEffects5)fmEffects5=local.fmEffects5;
@@ -98,7 +98,7 @@ export function createSequenceApi(host) {
     }
     function requireDriver(stopping=false) {
       if (state==='ended' && !stopping) throw Error('Sequence has ended');
-      if ((!slots && !poll5) || active!==song || state==='starting') throw Error('Start a driver sequence first');
+      if ((!slots && !poll5) || active!==seq || state==='starting') throw Error('Start a driver sequence first');
     }
     function recordEffects(groups,mnemonic) {
       for (const group of groups) trace.push({tick:score.getState().tick ?? 0,
@@ -178,7 +178,7 @@ export function createSequenceApi(host) {
         if (state === 'playing') schedule(deadline);
       } catch (error) { stop(); host.error(error); }
     }
-    const song = {
+    const seq = {
       stop, reset,
       getState:()=>({...score.getState(),status:state,...(poll5 && {musicTempo5:clock.musicTempo5,effects5:structuredClone(effects5),fmEffects5:structuredClone(fmEffects5)}),...(slots && {oki:slots.state()}),...(fade && {fade:{...fade.state}})}),
       setTempoAdjust(value) {
@@ -241,8 +241,8 @@ export function createSequenceApi(host) {
       getTrace:()=>structuredClone(trace),
       async play() {
         if (state === 'playing') return;
-        if (state === 'paused') return song.resume();
-        if (state==='ended' && active===song) reset();
+        if (state === 'paused') return seq.resume();
+        if (state==='ended' && active===seq) reset();
         const current = await acquire();
         if (current !== generation) throw Error('Sequence cancelled');
         state = 'playing';
@@ -273,7 +273,7 @@ export function createSequenceApi(host) {
       if (state !== 'paused') state = 'stepping';
       return structuredClone(advance(single));
     }
-    return song;
+    return seq;
   }
   return {
     get active() { return !!active; },

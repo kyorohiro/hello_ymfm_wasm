@@ -21,7 +21,7 @@ interface Cps1EffectSequence {voice:number;sequence:true;priority:number;pc?:num
 interface Cps1Effect {voice:number;phrase:number;priority:number;loop:boolean;attenuation:number}
 interface Cps1Fade {command:0xf8|0xf9|null;speed:number;active:boolean;phase:number;fm?:number;oki?:number;gain?:number}
 interface Cps1MusicTempo5 {raw:number;adjust:number;offset:number;effective:number}
-interface Cps1Song {
+interface Cps1Sequencer {
   /** 5.x driver host $FA. Replace the music tempo adjustment (0–255). Zero clears it. */
   setTempoAdjust(value:number):Cps1MusicTempo5;
   /** Driver $F8 fade in, $F9 fade out. Speed 0 clears in 4.25. In 5.x it holds fade-in or drops fade-out gain to zero. */
@@ -34,11 +34,11 @@ interface Cps1Song {
   stopEffects(voice?:1|2|3|4):void;
   /** Start playback. Await startup, then use getState() to inspect progress. */
   play():Promise<void>;
-  /** Pause the running song and keep its position. */
+  /** Pause the sequencer and keep its position. */
   pause():void;
-  /** Continue a paused song. */
+  /** Resume a paused sequencer. */
   resume():void;
-  /** Stop playback and release the song. */
+  /** Stop the sequencer and preserve its trace. */
   stop():void;
   /** Rewind the score and clear the trace. */
   reset():void;
@@ -51,6 +51,8 @@ interface Cps1Song {
   /** Read recent instructions and ordered chip writes. */
   getTrace():{tick:number;timeMs:number;slot:Cps1Slot|'MSM6295'|'Driver';pc:number|null;mnemonic:string;writes:Cps1Write[];commands:number[]}[];
 }
+/** @deprecated Use Cps1Sequencer. */
+type Cps1Song = Cps1Sequencer;
 declare const cps1: {sequence:{
   /** Inspect a fresh SF2CE latch fade after N driver updates. Does not change playback. */
   fadeState425(command:0xf8|0xf9,speed:number,updates:number):{active:boolean;phase:number;fm:number;oki:number};
@@ -58,10 +60,10 @@ declare const cps1: {sequence:{
   okiStop425(control:0xf2|0xf7,effectMask:number):number|null;
   /** Assemble text or track rows into a mapped binary. Defaults to 4.25 at $4000. */
   build(source:Cps1Source,options?:{version?:Cps1Version;base?:number}):Uint8Array;
-  /** Create a song from text, rows or binary without starting it. */
-  create(source:Cps1Source|Uint8Array,options?:Cps1Options):Cps1Song;
-  /** Read a Files path or binary and return a song. Use await. */
-  load(pathOrBytes:string|Uint8Array,options?:Omit<Cps1Options,'sampleBank'>&{sampleBank?:string|Uint8Array}):Promise<Cps1Song>;
+  /** Create a sequencer from text, track rows or binary. Call seq.play() to start. */
+  create(source:Cps1Source|Uint8Array,options?:Cps1Options):Cps1Sequencer;
+  /** Read a Files path or binary. Use const seq = await cps1.sequence.load(path). */
+  load(pathOrBytes:string|Uint8Array,options?:Omit<Cps1Options,'sampleBank'>&{sampleBank?:string|Uint8Array}):Promise<Cps1Sequencer>;
 }};
 /** Repeat an async function by name. Include an awaited beat or sleep. */
 declare function liveLoop(name: string, play: () => Promise<void>): void;
