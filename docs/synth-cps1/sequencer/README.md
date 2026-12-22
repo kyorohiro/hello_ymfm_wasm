@@ -414,6 +414,32 @@ await song.play();
   divided by 132. The exported score trace excludes interactive effects.
   See [verification limits](VERIFICATION.md#driver-slots-in-the-preview).
 
+### BGM tempo adjustment in 5.00 and 5.02
+
+In Code, use the host command $FA on a song created with
+`okiMode: 'driver'`. The argument is an unsigned byte, independent of
+the track's TEMPO operand. For example, 13 adds 44 units per update.
+
+```js
+const song = cps1.sequence.create(`TRACK FM1
+TEMPO 100
+INSTR 0
+VOL 100
+NOTE 13, 4
+REST 3
+END`, {version:'5.02', okiMode:'driver'});
+song.setTempoAdjust(13);
+await song.play();
+```
+
+Read `song.getState().musicTempo5` for `raw`, `adjust`, `offset` and
+`effective`. Once TEMPO 100 executes, these are 100, 13, 44 and 144.
+Later TEMPO commands preserve the offset. Call `song.setTempoAdjust(0)`
+to clear it. Reset also clears it. Live changes apply to newly scheduled
+intervals. Already scheduled audio keeps its original timing. If the
+effective increment wraps to zero and the clock stops, reset the song
+before adjusting again. [Measurements](VERIFICATION.md#music-tempo-adjustment-fa).
+
 ### BGM fades in 5.00 and 5.02
 
 Select **Driver slots** and play or step a sequence with repeated notes.

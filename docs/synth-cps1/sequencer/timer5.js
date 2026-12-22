@@ -6,6 +6,13 @@ export const irqSeconds5=(256-0xf9)*16*32*2/3579545;
 export const scansPerUpdate5=8;
 export const updateMs5=irqSeconds5*scansPerUpdate5*1000;
 
+// Music host command $FA. It replaces the offset and leaves TEMPO intact.
+export function tempoAdjust5(value){
+  if(!Number.isInteger(value) || value<0 || value>255)
+    throw RangeError('Expected a $FA argument from 0 to 255');
+  return (873*value) >>> 8;
+}
+
 // Entry to the first OKI1 select or stop in Z80 clocks. Empirical
 // estimate only. See VERIFICATION.md and scripts/probe_cps1_load5.py.
 export function okiPassTiming5(frame,version){

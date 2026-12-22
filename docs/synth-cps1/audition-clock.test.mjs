@@ -257,3 +257,60 @@ for(const version of ['5.00','5.02']){
     }
   });
 }
+
+for(const version of ['5.00','5.02']){
+  test(version+' music TEMPO changes around zero waits preserve both slot countdowns',()=>{
+    // Full music pass, updates 0–39. See scripts/probe_cps1_zero5.py.
+    const cases=[
+      [[192,null,null],[0,8,12,16,20,24,28,32,36]],
+      [[null,64,null],[0,8,19,31]],
+      [[null,null,400],[0,8,12,14,16,18,20,21,23,25,27]],
+      [[400,64,128],[0,8,13,19,25,31,37]]
+    ];
+    for(const [changes,peerUpdates] of cases)for(const leader of ['FM1','OKI1']){
+      const peer=leader==='FM1'?'OKI1':'FM1';
+      const tempo=i=>changes[i]===null?'':'TEMPO '+changes[i];
+      const options={version,base:0x4000};
+      const {bytes}=assembleSongWithLines(`TRACK ${leader}
+VOL 8
+OCTAVE 3
+NOTE 13, 1
+${tempo(0)}
+NEXT_TABLE
+NOTE 14, 1
+${tempo(1)}
+NEXT_TABLE
+REST 7
+${tempo(2)}
+NOTE 15, 1
+NOTE 16, 1
+REST 7
+END
+TRACK ${peer}
+VOL 8
+OCTAVE 3
+${Array.from({length:10},(_,i)=>'NOTE '+(13+i)+', 1').join('\n')}
+REST 7
+END`,options);
+      for(const single of [false,true]){
+        const score=Cps1Score.fromBinary(bytes,options);
+        const clock=new PlaybackClock();
+        clock.tempo=100;
+        const fetches={FM1:[],OKI1:[]},writes=[];
+        for(let i=0;i<128 && !score.ended;i++){
+          const frame=clock.advance(score,{single,live:!single});
+          assert.equal(frame.fault,null);
+          const update=Math.round(frame.timeMs/clock.updateMs);
+          if(update>=40)break;
+          for(const row of frame.instructions){
+            if(row.mnemonic==='TEMPO')writes.push([update,clock.tempo]);
+            if(row.durationTicks!==undefined)fetches[row.slot].push(update);
+          }
+        }
+        assert.deepEqual(writes,changes.flatMap((v,i)=>v===null?[]:[[8+i,v]]));
+        assert.deepEqual(fetches[leader],[0,8,9,10,peerUpdates[2],peerUpdates[3]]);
+        assert.deepEqual(fetches[peer],peerUpdates);
+      }
+    }
+  });
+}

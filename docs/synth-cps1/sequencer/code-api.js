@@ -180,7 +180,13 @@ export function createSequenceApi(host) {
     }
     const song = {
       stop, reset,
-      getState:()=>({...score.getState(),status:state,...(poll5 && {effects5:structuredClone(effects5),fmEffects5:structuredClone(fmEffects5)}),...(slots && {oki:slots.state()}),...(fade && {fade:{...fade.state}})}),
+      getState:()=>({...score.getState(),status:state,...(poll5 && {musicTempo5:clock.musicTempo5,effects5:structuredClone(effects5),fmEffects5:structuredClone(fmEffects5)}),...(slots && {oki:slots.state()}),...(fade && {fade:{...fade.state}})}),
+      setTempoAdjust(value) {
+        if (!poll5) throw Error('Tempo adjustment requires a 5.x driver sequence');
+        if (state!=='ready') requireDriver();
+        if (!Number.isFinite(clock.nextMs)) throw Error('Reset the stopped tempo before adjusting');
+        return clock.setTempoAdjust5(value);
+      },
       fade(command,speed) {
         requireDriver();
         if (!fade) throw Error('Fade requires a 4.25 or 5.x driver sequence');

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {updateMs5} from './timer5.js';
+import {tempoAdjust5,updateMs5} from './timer5.js';
 import {slideWrites, SoftwareVibrato} from './fm-note.js';
 
 // Associate live delivery with the original register objects without
@@ -14,7 +14,19 @@ function gateWindow(gate,tempo){
 // Preview clock derived from the pinned VGMTrans V2 tempo interpretation.
 export class AuditionClock {
   updateMs = 16;
-  tempo = 32;
+  #rawTempo = 32;
+  #adjust = 0;
+  #offset = 0;
+  set tempo(value) { this.#rawTempo=value; }
+  get tempo() { return (this.#rawTempo+this.#offset)&0xffff; }
+  get musicTempo5() {
+    return {raw:this.#rawTempo,adjust:this.#adjust,offset:this.#offset,effective:this.tempo};
+  }
+  setTempoAdjust5(value) {
+    this.#offset=tempoAdjust5(value);
+    this.#adjust=value;
+    return this.musicTempo5;
+  }
   carry = 0;
 
   // A partial tick can latch TEMPO, but must not consume a timer interval.
@@ -100,7 +112,8 @@ export class PlaybackClock extends AuditionClock {
   #nextMs = 0;
   #passes = 0;
   #sameTick = false;
-  // 5.x slots can leave the shared tick phase after a zero-duration event.
+  // Each 5.x slot consumes at most one timed event per pass, even if
+  // the effective increment exceeds the duration of the next note.
   #local = new Map();
   #index = 0;
 
@@ -284,7 +297,7 @@ export class PlaybackClock extends AuditionClock {
     for (const row of frame.instructions) {
       if(score.fractionalGates){
         if(row.mnemonic==='END')this.#local.delete(row.slot);
-        if(row.durationTicks!==undefined && (row.durationTicks===0 || this.#local.has(row.slot))){
+        if(row.durationTicks!==undefined){
           const left=(this.#local.get(row.slot)?.left ?? -this.carry)+256*row.durationTicks;
           this.#local.set(row.slot,{left,ticks:0,remaining:row.durationTicks});
         }

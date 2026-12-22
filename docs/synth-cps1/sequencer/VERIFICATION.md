@@ -7055,10 +7055,11 @@ IRQ spacing, the next fetch after zero wait, or busy OKI arbitration.
 
 Run `python3 -B scripts/probe_cps1_zero5.py /path/to/roms` with the same
 local sets as the [packed flags probe](#packed-note-flags-in-500-and-502).
-The [synthetic harness](../../../scripts/probe_cps1_zero5.py) calls one
-track handler per update. All control operands are below $20, so the ROM
-read tap can identify each NOTE or REST by address. Compare update index,
-event PC and ordered YM2151 KC, KF and key writes or MSM6295 commands.
+The [synthetic harness](../../../scripts/probe_cps1_zero5.py) runs the music
+pass from $01E7 (5.00) or $01F4 (5.02) through the last OKI track.
+Compare the effective increment at $D028, the update index and address of
+every stream byte read, and ordered YM2151 KC, KF and key writes or MSM6295
+commands.
 OKI status is forced idle with one explicit scan per update on both sides.
 This exercises retries but does not reproduce full IRQ polling cadence.
 
@@ -7078,8 +7079,66 @@ update 10 with $0218 left. The following fetch is on update 16.
 | 400 | 0, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 |
 
 All 16 comparisons matched across both drivers and FM1 or OKI1 in
-isolation (208 fetches, 216 FM writes and 444 OKI bytes). The
+isolation (368 byte reads including 208 timed fetches, 216 FM writes and 444 OKI bytes). The
 [clock tests](../audition-clock.test.mjs) also run both slots together
 with an unaffected FM2 in live and single-instruction modes. This mixed
 case is a regression test. Raw score stepping still uses logical ticks.
-Tempo changes during the chain and extreme counter wrap remain unverified.
+Extreme counter wrap remains unverified.
+
+### Music tempo across zero waits
+
+The same probe runs FM1 and OKI1 together for 40 updates starting at raw
+tempo 100. One slot plays a three-tick note, a zero NOTE and zero REST,
+two three-tick notes and a guard REST. The other plays consecutive
+three-tick notes. Swap the roles and repeat for both drivers.
+
+The music TEMPO command writes $D024. Each pass computes $D028 from
+$D024 plus $D026 before visiting the tracks. The adjustment at $D026
+is zero in this probe. Entering directly at the track loop ($01FC or
+$0209) bypasses that computation and leaves an obsolete increment.
+Both slots use the new value starting on the next pass, including when
+FM1 changes TEMPO before OKI1 runs. Fractional waits carry through.
+
+| TEMPO writes by update | First six timed fetches on the changing track |
+| --- | --- |
+| 8 → 192 | 0, 8, 9, 10, 12, 16 |
+| 9 → 64 | 0, 8, 9, 10, 19, 31 |
+| 10 → 400 | 0, 8, 9, 10, 12, 14 |
+| 8 → 400, 9 → 64, 10 → 128 | 0, 8, 9, 10, 13, 19 |
+
+All 16 paired comparisons matched across 640 pass increments, 452 stream
+byte reads and 1,246 chip writes. The clock tests check both tracks in
+live and single-instruction modes without ROMs. These observations cover
+music only. Effect tempo uses a separate field at $D022.
+
+### Music tempo adjustment FA
+
+Run `python3 -B scripts/probe_cps1_adjust5.py /path/to/roms` and
+`python3 -B scripts/probe_cps1_zero5.py /path/to/roms` using the same
+local 5.00 and 5.02 drivers as above. The [host probe](../../../scripts/probe_cps1_adjust5.py)
+feeds $FA and an unsigned byte through the queue at $D100. It calls
+$025A in qtono2j or $0267 in megaman before each music pass. The command
+uses a separate argument area at $D140 in qtono2j and the adjacent byte
+in megaman. These are host queue commands, separate from the sequence
+byte stream.
+
+For each argument x from 0 to 255, then 0 again, compare the offset
+at $D026 and the effective increment latched at $D028 against PlaybackClock.
+The base at $D024 is $FF80 to exercise 16-bit wrap. All 514 pairs matched.
+
+- The offset is replaced by floor(873 × x / 256). It ranges from 0 to 869.
+- Music adds the offset to the current raw TEMPO modulo 65536.
+  For example $FA 13 (decimal argument) adds 44. TEMPO 100 becomes 144.
+- Changing the base with $05 leaves the adjustment in place. Sending
+  $FA with argument 0 clears the adjustment.
+
+The [paired track probe](../../../scripts/probe_cps1_zero5.py) also sends
+1, 13 or 255 before the three-change sequence above. All 12 adjusted
+runs matched 480 increments, 408 stream reads and 966 chip writes.
+With argument 255 the initial effective increment is 969, greater than
+a three-tick note (768 units). A slot still fetches only one timed
+event per update. This also applies to the companion track without
+zero waits. The [regression tests](../tempo-adjust5.test.mjs) cover
+both stepping modes. The sweep verifies wrap at the increment latch,
+not playback at every wrapped value. Delivery during a pass and
+adjustments to already queued audio are outside this comparison.

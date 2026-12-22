@@ -21,7 +21,10 @@ type Cps1Frame = {tick:number;tickComplete:boolean;instructions:{pc:number;slot:
 interface Cps1EffectSequence {voice:number;sequence:true;priority:number;pc?:number;phrase?:number;attenuation?:number;loop:false}
 interface Cps1Effect {voice:number;phrase:number;priority:number;loop:boolean;attenuation:number}
 interface Cps1Fade {command:0xf8|0xf9|null;speed:number;active:boolean;phase:number;fm?:number;oki?:number;gain?:number}
+interface Cps1MusicTempo5 {raw:number;adjust:number;offset:number;effective:number}
 interface Cps1Song {
+  /** 5.x driver host $FA. Replace the music tempo adjustment (0–255). Zero clears it. */
+  setTempoAdjust(value:number):Cps1MusicTempo5;
   /** Driver $F8 fade in, $F9 fade out. Speed 0 clears in 4.25. In 5.x it holds fade-in or drops fade-out gain to zero. */
   fade(command:0xf8|0xf9,speed:number):Cps1Fade;
   /** Driver slots. In 5.x true means queued. Check getState().effects5 for confirmed ownership. */
@@ -32,7 +35,7 @@ interface Cps1Song {
   play():Promise<void>; pause():void; resume():void; stop():void; reset():void;
   step():Promise<Cps1Frame|null>;
   stepInstruction():Promise<Cps1Frame|null>;
-  getState():{fmEffects5?:{channel:number;priority:number;pc?:number}[];effects5?:(Cps1Effect|Cps1EffectSequence)[];fade?:Cps1Fade;oki?:{savedBusyMask:number|null;busyMask:number;effectMask:number;slots:{priority:number;pending?:boolean;active:Cps1Effect|null;saved:Cps1Effect|null}[]};tick:number|null;status:string;ended:boolean;fault:{slot:string;pc:number;message:string}|null;tracks:Partial<Record<Cps1Slot,Cps1TrackState>>};
+  getState():{musicTempo5?:Cps1MusicTempo5;fmEffects5?:{channel:number;priority:number;pc?:number}[];effects5?:(Cps1Effect|Cps1EffectSequence)[];fade?:Cps1Fade;oki?:{savedBusyMask:number|null;busyMask:number;effectMask:number;slots:{priority:number;pending?:boolean;active:Cps1Effect|null;saved:Cps1Effect|null}[]};tick:number|null;status:string;ended:boolean;fault:{slot:string;pc:number;message:string}|null;tracks:Partial<Record<Cps1Slot,Cps1TrackState>>};
   getTrace():{tick:number;timeMs:number;slot:Cps1Slot|'MSM6295'|'Driver';pc:number|null;mnemonic:string;writes:Cps1Write[];commands:number[]}[];
 }
 declare const cps1: {sequence:{
