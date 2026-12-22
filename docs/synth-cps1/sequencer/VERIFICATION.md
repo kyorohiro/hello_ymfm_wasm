@@ -6737,6 +6737,28 @@ All 16 cases matched 2,752 ordered FM writes, 128 OKI bytes,
 
 Each worklet advances the other chip's event countdowns for tempo
 only. The probe checks logical passes. The browser estimates 16 ms
-per pass and polls OKI independently. Cross-worklet alignment, IRQ
-timing, and tempo ownership when a separate trigger or a targeted stop
-interrupts only one side of a mixed effect remain unverified.
+per pass and polls OKI independently. Cross-worklet alignment, IRQ timing and the effect of targeted host stops on the original driver remain unverified.
+
+### Overlapping priority sequences in 5.00 and 5.02
+
+Run `python3 -B scripts/probe_cps1_fmsong5.py /path/to/roms --overlap`.
+This extends the [mixed probe](#mixed-priority-effects-in-500-and-502)
+with two more pointer tables sharing the same base and a read of the
+OKI track priority and low byte of the PC after every pass.
+
+| Pass | New sequence | Result | Effect tempo after pass |
+| --- | --- | --- | --- |
+| 1 | Mixed P6 | Both start | 256 |
+| 2 | FM P7 | FM replaces P6, OKI continues | 384 |
+| 3 | Mixed P6 | Only OKI restarts | 256 |
+| 4 | OKI P5 | Rejected, TEMPO 512 skipped | 256 |
+| 5 | Mixed P5 | Neither slot restarts | 256 |
+| 6 | OKI P7 | OKI replaces P6, FM continues | 512 |
+| 10–11 | None | FM ends first, then OKI | 512 |
+
+For each driver, eight FM channels were paired cyclically with the
+four OKI voices. Across 16 runs all 2,608 YM2151 writes, 192 OKI bytes,
+192 FM state snapshots, 192 OKI snapshots and 192 tempo reads matched.
+The Z80 test drives the loader before the track pass. Browser triggers
+are asynchronous. A direct OKI sample request has a different lifetime
+from an OKI sequence and is outside this comparison.

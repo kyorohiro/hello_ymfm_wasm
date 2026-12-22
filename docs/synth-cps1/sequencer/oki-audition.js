@@ -379,6 +379,7 @@ export class OkiPoll5 {
 
   loadSong({tracks,priority,fm},frame=0,rate=44100) {
     this.peers.load(fm,priority);
+    if(fm?.length && this.next===null)this.next=frame+rate/500;
     for(const {index:i,events} of tracks){
       if(priority<(this.priorities[i]??0))continue;
       this.priorities[i]=priority;

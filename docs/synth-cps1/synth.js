@@ -1,4 +1,4 @@
-import {postFmSequence,postSequence,sequenceClock,endOkiSequence} from './timed-audio.js';
+import {postEffect5,postFmSequence,postSequence,sequenceClock,endOkiSequence} from './timed-audio.js';
 import {setupSequencer} from './sequencer/panel.js';
 import {arrangeVoiceSections} from './voice-tabs.js';
 import {setupSynthMenu} from '../synth/synth_menu.js';
@@ -391,10 +391,7 @@ async function handleSequence(id, data) {
     else if (action === 'finishFm') codeAudio.finishFm(data.at);
     else if (action === 'pause') codeAudio.pause(data.paused);
     else if (action === 'effect5' && codePorts) {
-      const fx=data.effect5;
-      if(fx.song?.fm?.length || (!fx.song && !fx.record && fx.target===undefined))
-        codePorts.fm.postMessage({commands:[],fmEffect5:fx});
-      if(!fx.song || fx.song.tracks.length)codePorts.oki.postMessage({commands:[],effect5:fx});
+      postEffect5(codePorts.fm,codePorts.oki,data.effect5);
     }
     else if (action === 'write' && codePorts) {
       const at=codeAudio.frame(data.at,data.writes,data.okiIdleGap);

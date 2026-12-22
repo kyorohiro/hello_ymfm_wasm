@@ -8,7 +8,8 @@ from probe_cps1_opcodes import capture
 from probe_cps1_fm5 import LUA
 from probe_cps1_oki5 import LUA as OKI
 
-def measure(root,game,i,mixed=False):
+def measure(root,game,i,mixed=False,overlap=False):
+    mixed=mixed or overlap
     load,update=(0x300,0x1fc) if game=='qtono2j' else (0x30f,0x209)
     code=bytearray([0xf3,0x31,0xff,0xd7,0x3a,0xfe,0xd0,0xb7,0x28,0xfa])
     def store(addr,value):
@@ -33,11 +34,20 @@ def measure(root,game,i,mixed=False):
         # OKI changes the shared tempo, then FM changes it before OKI runs.
         payload[48:61]=bytes([5,1,0,7,6,34,32,5,3,0,35,32,23])
         payload[25:40]=bytes([8,1,6,128,7,60,45,5,2,0,32,7,100,46,23])
+    triggers={1:(0,6),2:(0,5),3:(0,6)}
+    if overlap:
+        # Additional pointer tables share the original $7000 song base.
+        payload[64+2+2*i]=96
+        payload[96:108]=bytes([5,1,128,8,1,7,90,47,32,48,32,23])
+        payload[128+18+2*j]=160
+        payload[160:169]=bytes([5,2,0,7,7,35,32,34,23])
+        triggers={1:(0,6),2:(64,7),3:(0,6),4:(128,5),5:(0,5),6:(128,7)}
     for n in range(12):
         store(0xd0ff,n)
 
-        if n in (1,2,3):
-            code.extend([0x21,1,112,0x3e,5 if n==2 else 6])
+        if n in triggers:
+            offset,priority=triggers[n]
+            code.extend([0x21,offset+1,112,0x3e,priority])
             call(load)
         code.extend([0xdd,0x21,0,210,0xfd,0x21,64,209,6,12])
         call(update)
@@ -53,11 +63,15 @@ stateTap=s:install_write_tap(0xd0fc,0xd0fc,"slot",function(addr,n)
   local t={track}
   print("STATE "..n.." "..s:read_u8(t+37).." "..s:read_u8(t+3).." "..s:read_u8(t+43).." "..s:read_u8(t+78))
   if {int(mixed)}==1 then print("TEMPO "..n.." "..s:read_u16(0xd022)) end
+  if {int(overlap)}==1 then
+    local o={0xd480+80*(i%4)}
+    print("OKITRACK "..n.." "..s:read_u8(o+37).." "..s:read_u8(o+3))
+  end
 end)
 """,fm5=bank,tracks5=True,scan5=mixed)
-    actual=[[tag,*map(int,values)] for line in out.splitlines() if line.startswith(('FM ','STATE ','CMD ','TEMPO '))
+    actual=[[tag,*map(int,values)] for line in out.splitlines() if line.startswith(('FM ','STATE ','CMD ','TEMPO ','OKITRACK '))
             for tag,*values in [line.split()]]
-    options=[i,'5.00' if game=='qtono2j' else '5.02',list(payload),list(bank),mixed]
+    options=[i,'5.00' if game=='qtono2j' else '5.02',list(payload),list(bank),mixed,triggers,overlap]
     expected=json.loads(subprocess.check_output(['node','--input-type=module','-e',PREVIEW,json.dumps(options)],
         cwd=Path(__file__).resolve().parents[1]/'docs/synth-cps1/sequencer'))
     if not actual or actual!=expected:
@@ -72,17 +86,20 @@ import {FmEffects5,musicWrites5} from './fm-effects5.js';
 import {OkiPoll5} from './oki-audition.js';
 import {Cps1Score} from './score.js';
 import {dispatchTick} from './dispatch.js';
-const [i,version,input,bank,mixed]=JSON.parse(process.argv[1]),bytes=Uint8Array.from(input);
+const [i,version,input,bank,mixed,triggers,overlap]=JSON.parse(process.argv[1]),bytes=Uint8Array.from(input);
 const slot='FM'+(i+1),fmInstrumentTable=Uint8Array.from(bank);
 const score=new Cps1Score([{slot,bytes:bytes.slice(256)}],{version,fmInstrumentTable});
 const fx=new FmEffects5(),rows=[],audible=new Set();
 const poll=new OkiPoll5();
 fx.tempo=poll.tempo=512;
-let pc=0;
+let pc=0,okiPc=0;
 for(let n=0;n<12;n++){
   const write=(r,v)=>rows.push(['FM',n,r,v]);
-  if([1,2,3].includes(n)){
-    const song=prepareEffect5(bytes,version,[1,2],n===2?5:6,0,fmInstrumentTable);
+  if(triggers[n]){
+    const [offset,priority]=triggers[n];
+    const image=bytes.slice();
+    image.set(bytes.slice(offset,offset+25));
+    const song=prepareEffect5(image,version,[1,2],priority,0,fmInstrumentTable);
     fx.load(song,write);
     if(mixed)poll.loadSong(song);
   }
@@ -101,6 +118,11 @@ for(let n=0;n<12;n++){
   }
   rows.push(['STATE',n,track?.priority??0,pc,bgm.pc,bgm.instrument]);
   if(mixed)rows.push(['TEMPO',n,fx.tempo]);
+  if(overlap){
+    const t=poll.songs[i%4];
+    if(t)okiPc=t.events[t.cursor-1].next;
+    rows.push(['OKITRACK',n,poll.priorities[i%4]??0,okiPc]);
+  }
   score.stepTick();score.stepTick();
 }
 console.log(JSON.stringify(rows));
@@ -110,4 +132,4 @@ console.log(JSON.stringify(rows));
 if __name__=='__main__':
     for game in ('qtono2j','megaman'):
         for i in range(8):
-            measure(Path(sys.argv[1]),game,i,'--mixed' in sys.argv)
+            measure(Path(sys.argv[1]),game,i,'--mixed' in sys.argv,'--overlap' in sys.argv)

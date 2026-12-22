@@ -120,3 +120,64 @@ test('a shorter OKI track releases its slot while FM keeps changing tempo',()=>{
   assert.equal(fm.tracks[1],null);
   assert.equal(oki.songs[1],null);
 });
+
+for(const version of ['5.00','5.02'])test(version+' independent priority challenges share only accepted tempo changes',async()=>{
+  const {postEffect5}=await import('./timed-audio.js');
+  const both=`TRACK FM1
+    INSTR 1
+    GATE 128
+    VOL 60
+    NOTE 13, 1
+    TEMPO 512
+    REST 1
+    VOL 100
+    NOTE 14, 1
+    END
+  TRACK OKI1
+    TEMPO 256
+    VOL 6
+    NOTE 2, 1
+    REST 1
+    TEMPO 768
+    NOTE 3, 1
+    REST 1
+    END`;
+  const fmOnly=`TRACK FM1
+    TEMPO 384
+    INSTR 1
+    VOL 90
+    NOTE 15, 1
+    REST 1
+    NOTE 16, 1
+    REST 1
+    END`;
+  const okiOnly=`TRACK OKI1
+    TEMPO 512
+    VOL 7
+    NOTE 3, 1
+    REST 1
+    NOTE 2, 1
+    END`;
+  const fm=new FmEffects5(),oki=new OkiPoll5();
+  fm.tempo=oki.tempo=512;
+  const fmPort={postMessage:({fmEffect5})=>fm.load(fmEffect5.song,()=>{})};
+  const okiPort={postMessage:({effect5})=>oki.loadSong(effect5.song)};
+  const triggers=[null,[both,6],[fmOnly,7],[both,6],[okiOnly,5],[both,5],[okiOnly,7]];
+  const states=[];
+  for(let n=0;n<12;n++){
+    if(triggers[n]){
+      const [text,p]=triggers[n];
+      const song=prepareEffect5(assembleSong(text,{version,base:0}),version,[1,2],p,0,bank);
+      postEffect5(fmPort,okiPort,{song});
+      assert.ok(oki.next!==null);
+    }
+    fm.advance(()=>{});
+    oki.advanceSongs();
+    assert.equal(fm.tempo,oki.tempo);
+    assert.equal(fm.peers.slots[0]?.cursor,oki.songs[0]?.cursor);
+    assert.equal(oki.peers.slots[0]?.cursor,fm.tracks[0]?.cursor);
+    states.push([fm.tempo,fm.tracks[0]?.priority??0,oki.priorities[0]??0]);
+  }
+  assert.deepEqual(states,[[512,0,0],[256,6,6],[384,7,6],[256,7,6],
+    [256,7,6],[256,7,6],[512,7,7],[512,7,7],[512,7,7],[512,7,7],[512,0,7],[512,0,0]]);
+});

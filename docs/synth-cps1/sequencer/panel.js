@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: BSD-3-Clause
-import {postFmSequence,postSequence} from '../timed-audio.js';
+import {postEffect5,postFmSequence,postSequence} from '../timed-audio.js';
 import {installSequenceLanguage, validateSequence} from './language.js';
 import {trackFields, explainEvent} from './inspection.js';
 import {createMonitors} from './monitors.js';
@@ -178,8 +178,7 @@ export function setupSequencer($, audio) {
       const source=effectSource($('seqEffectSong').value);
       const {bytes}=assembleSongWithLines(source,{version,base:0x4000});
       const song=prepareEffect5(bytes,version,phrases,$('seqSongPriority').valueAsNumber,0x4000,scoreOptions().fmInstrumentTable);
-      if(song.fm.length)fmPort.postMessage({commands:[],fmEffect5:{song}});
-      if(song.tracks.length)driverPort.postMessage({commands:[],effect5:{song}});
+      postEffect5(fmPort,driverPort,{song});
     }catch(error){ status.textContent=error.message; }
   };
   $('seqTrigger').onclick = () => {
@@ -201,8 +200,7 @@ export function setupSequencer($, audio) {
   };
   $('seqStopEffects').onclick = () => {
     if(!poll5)return sendEffects([{commands:slots.stop()}],loopEndMs!==undefined);
-    driverPort.postMessage({commands:[],effect5:{}});
-    fmPort.postMessage({commands:[],fmEffect5:{}});
+    postEffect5(fmPort,driverPort,{});
   };
   $('seqOkiStop').onclick = () => {
     if (slots) clock.cancelOkiStart(Number(voice.value));

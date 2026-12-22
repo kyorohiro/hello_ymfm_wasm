@@ -30,7 +30,11 @@ class Cps1FmProcessor extends Ym2151Processor {
       }
     },{postMessage:message=>this.remote?.postMessage(message)});
   }
-  triggerFm({song,ticket}){
+  triggerFm({song,ticket,target}){
+    if(target!==undefined){
+      this.fx.peers.slots[target-1]=null;
+      return;
+    }
     this.fxTicket=ticket;
     if(song){
       this.fx.load(song,this.fxWrite);

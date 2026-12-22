@@ -2,6 +2,13 @@
 import {createRegisterTimedProcessor} from '../js/register_timed_processor.js';
 import {planTools} from './timed-plan.js';
 
+// A single-chip sequence can change the tempo of an already running
+// effect on the opposite chip. Both worklets need every sequence trigger.
+export function postEffect5(fm,oki,fx){
+  if(!fx.record)fm.postMessage({commands:[],fmEffect5:fx});
+  oki.postMessage({commands:[],effect5:fx});
+}
+
 export function createChipTimeline(chip,write,release,port){
   const timeline=createRegisterTimedProcessor({
     nowFrame:()=>currentFrame,sampleRate,write,release,defaultOwner:chip,

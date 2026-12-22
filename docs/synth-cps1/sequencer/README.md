@@ -242,6 +242,10 @@ Shared LFO patches, global transpose, slides
 and vibrato in FM effects are unsupported. In mixed-hit.seq, FM1 sets TEMPO 48
 and OKI1 doubles the tempo on its second note. Both follow the same
 effect tempo in FM1–8 then OKI1–4 order. Use an explicit initial TEMPO.
+If FM1 has priority 7 and OKI1 has priority 6, triggering another
+FM1 + OKI1 effect at priority 6 restarts only OKI1. Its TEMPO changes
+also affect the continuing FM1. Commands on the rejected FM1 track do
+not run. See [overlapping sequences](VERIFICATION.md#overlapping-priority-sequences-in-500-and-502).
 The audio processors run separately, so the preview does not guarantee
 sample alignment. See the [mixed probe](VERIFICATION.md#mixed-priority-effects-in-500-and-502). See the [FM comparison](VERIFICATION.md#paired-fm-music-and-effect-sequences-in-500-and-502)
 for timing limits.

@@ -998,6 +998,19 @@ try {
         if(i===39)throw Error('Missing mixed sequence');
         await sleep(0.05);
       }
+      late.triggerSequence({FM1:[['TEMPO',32],['INSTR',1],['NOTE',14,2],['END']]},7);
+      late.triggerSequence({FM1:[['TEMPO',768],['INSTR',1],['NOTE',15,2],['END']],
+        OKI1:[['VOL',6],['NOTE',3,2],['END']]},6);
+      for(let i=0;i<40;i++){
+        const state=late.getState();
+        if(state.fmEffects5[0]?.priority===7 && state.effects5[0]?.phrase===2)break;
+        if(i===39)throw Error('Missing independent FM and OKI priorities');
+        await sleep(0.05);
+      }
+      late.stopEffects(1);
+      for(let i=0;i<40 && late.getState().effects5.length;i++)await sleep(0.05);
+      if(late.getState().effects5.length || late.getState().fmEffects5[0]?.priority!==7)
+        throw Error('Targeted OKI stop changed FM playback');
       late.stop();
     }
     const drum = await cps1.sequence.load(bytes);

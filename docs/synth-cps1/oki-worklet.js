@@ -130,10 +130,10 @@ class OkiProcessor extends AudioWorkletProcessor {
         this.poll5??=new OkiPoll5();
         this.effectTicket5=ticket;
         if(song){
-          const startMixed=song.fm?.length && !this.poll5.songs.some(Boolean) && !this.poll5.peers.slots.some(Boolean);
+          const firstPass=!this.poll5.songs.some(Boolean) && !this.poll5.peers.slots.some(Boolean);
           this.poll5.loadSong(song,this.renderedFrames,sampleRate);
-          // Start the first mixed pass with FM. Keep chip polling independent.
-          if(startMixed && this.poll5.songs.some(Boolean)){
+          // Both clocks start on the trigger, even for a single-chip score.
+          if(firstPass){
             this.poll5.scans=0;
             this.poll5.advanceSongs();
           }
